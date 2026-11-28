@@ -34,7 +34,7 @@ for(const [element,opposite,title,ailment] of [
     p('b',title+' Shelter',`+5% ${element} resistance.`,m(element+'Res','flat',.05)),
   ],[
     p('pressure',title+' Pressure',`+5% ${element} penetration; +8% chance to inflict ${ailment}.`,m(element+'Pen','flat',.05),m('apply_'+ailment,'flat',.08)),
-    prepare(element+'_relay',title+' Relay',element,opposite,`Using a ${capElem.toLowerCase()} skill empowers your next ${opposite} hit within 5 seconds to deal 22% more damage.`,[m('damage','more',.22,[opposite])]),
+    prepare(element+'_relay',title+' Relay',element,opposite,`Using a ${capElem.toLowerCase()} art empowers your next ${opposite} hit within 5 seconds to deal 22% more damage.`,[m('damage','more',.22,[opposite])]),
     k('devotion',title+' Devotion',`25% more ${element} damage; 15% less ${opposite} damage. +1% maximum ${element} resistance.`,m('damage','more',.25,[element]),m('damage','more',-.15,[opposite]),m(element+'ResMax','flat',.01)),
   ]);
 }
