@@ -9,7 +9,8 @@ export const STRIKE_TIMING_CFG = {
 
 /** Casts own their resolved disciplines. Old/manual cast states can still
  *  resolve from a real instance; render shells without sockets use their mode. */
-export function strikeTimingsOf(cs: Pick<CastingState, 'mode' | 'inst' | 'strikeTimings'>): ResolvedStrikeTiming[] {
+export function strikeTimingsOf(cs: Pick<CastingState, 'mode' | 'inst' | 'strikeTimings' | 'gather'>): ResolvedStrikeTiming[] {
+  if (cs.mode === 'channel') return cs.gather && cs.strikeTimings ? cs.strikeTimings : [];
   if (cs.mode !== 'perfect' && cs.mode !== 'timed' && cs.mode !== 'overcharge') return [];
   if (cs.strikeTimings) return cs.strikeTimings;
   if (cs.inst.sockets) return instanceStrikeTimings(cs.inst);

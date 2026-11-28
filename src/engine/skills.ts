@@ -925,6 +925,17 @@ export function instanceSequel(inst: SkillInstance): SequelSpec | undefined {
   return inst.def.delivery.type === 'projectile' ? inst.def.delivery.sequel : undefined;
 }
 
+/** All sequels riding an instance (socketed sequel supports stack additively
+ *  with each other and with an innate projectile sequel). */
+export function instanceSequels(inst: SkillInstance): SequelSpec[] {
+  const out: SequelSpec[] = [];
+  if (inst.def.delivery.type === 'projectile' && inst.def.delivery.sequel) {
+    out.push(inst.def.delivery.sequel);
+  }
+  for (const s of hostSockets(inst)) if (s.def.sequel) out.push(s.def.sequel);
+  return out;
+}
+
 /** CONTAGION pacing defaults — the modular thresholds every spec omits to. */
 export const CONTAGION_CFG = {
   /** Hard generation lid, whatever a def asks for. */
@@ -6405,9 +6416,11 @@ export const SUPPORT_PAYLOAD_FIELDS: ReadonlySet<string> =
 
 /** Payload fields on `sup` that demand the player's seat — empty = rides. */
 export function minionSeatBoundFields(sup: SupportDef): string[] {
-  return Object.entries(sup)
+  const out = Object.entries(sup)
     .filter(([k, v]) => v !== undefined && MINION_SEAT_BOUND_SUPPORT_FIELDS.has(k))
     .map(([k]) => k);
+  if (sup.excludeTags?.includes('minion')) out.push('excludeTags:minion');
+  return out;
 }
 
 /** May this support board a summon skill's minions (forwarded into their
@@ -6514,7 +6527,7 @@ export const CHILD_GRANTING_FLIGHT_STATS: readonly string[] = [
   'forkCount', 'projReShatter', 'returnShrapnel', 'projShrapnel',
 ];
 
-export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: string) => boolean> = {
+export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: string, asking?: SupportDef) => boolean> = {
   /** Autonomous aimed casters whose action clocks inherit constructCastRate.
    * Single-use traps, event-driven relics and passive domes cannot benefit. */
   periodicConstruct: inst => {
@@ -6586,10 +6599,14 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
    *  extensions (aura-carried afflictions, mark-counted hits) are the
    *  promotion path — each lifts its family off this floor by making
    *  the host GENUINELY strike, never by faking the predicate. */
-  strikes: inst =>
-    !!inst.def.baseDamage
-    || inst.def.effects.some(e => e.type === 'damage')
-    || hostSockets(inst).some(s => STRIKE_GRANTING_GRAFTS.some(k => s.def[k] !== undefined)),
+  strikes: (inst, _param, asking) =>
+    instanceEffects(inst).some(e => e.type === 'damage' || e.type === 'spawnZone' || e.type === 'grabThrow')
+    || (!!inst.def.baseDamage && !inst.def.tags.includes('curse'))
+    || (!!inst.def.baseDamage && instanceMods(inst).some(m => (m.stat === 'hexBlast' || m.stat === 'curseRupture') && m.value > 0))
+    || hostSockets(inst).some(s => s.def !== asking
+      && (STRIKE_GRANTING_GRAFTS.some(k => s.def[k] !== undefined)
+        || s.def.mods.some(m => (m.stat === 'hexBlast' || m.stat === 'moveExplode'
+          || m.stat === 'departSplash' || m.stat === 'moveTrail' || m.stat === 'lingerField') && m.value > 0))),
   /** FLIGHT LINEAGE ('flight:children', 2026-07-22): the instance MINTS
    *  CHILD FLIGHTS mid-air — its own delivery carries a shatter/emit/fork
    *  spec, or a socketed graft grows them (fork counts, chain-leg
@@ -6652,8 +6669,8 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
    *  construction (no gem removes a native bank): the refusal is the
    *  "one economy per slot" law spoken at socket time instead of a silent
    *  no-op; it self-lifts the moment the munition gem beside it leaves. */
-  bankless: inst => !inst.def.useCharges
-    && !hostSockets(inst).some(s => s.def.munition !== undefined),
+  bankless: (inst, _param, asking) => !inst.def.useCharges
+    && !hostSockets(inst).some(s => s.def !== asking && s.def.munition !== undefined),
   /** A TRUE GUARD (2026-08-03, her word on the bank): the instance owns a
    *  MOMENT the answering blow can pay on — the guardBash grammar's five
    *  payout lanes (world.ts): a held stance's release/break (castMode
@@ -6755,25 +6772,222 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     if (d.type !== 'projectile') return false;
     return !d.trajectory?.orbit && !d.catchSpot;
   },
+  /** A STEERABLE channel: rotating or locking the channel's aim/facing
+   *  genuinely directs the working — beams/projectiles, cones, melee arcs,
+   *  ground placements, storms, targeted streams, constructs, or throngDirect
+   *  sweeps. Purely radial caster-centered circles (Whirlwind, Hurricane,
+   *  Choir of Light) refuse honestly — and SELF-LIFT the moment a directional
+   *  shape sigil (Square/Triangle Sigil) turns the circle into a faced polygon. */
+  steerable: inst => {
+    const d = instanceDelivery(inst);
+    if (d.type === 'projectile' || d.type === 'cone' || d.type === 'melee'
+      || d.type === 'ground' || d.type === 'storm' || d.type === 'target'
+      || d.type === 'construct') return true;
+    if (inst.def.effects.some(e => e.type === 'throngDirect')) return true;
+    if (d.type === 'nova' || d.type === 'aura') {
+      return instanceMods(inst).some(m => m.stat === 'aoeShape' && m.kind === 'override' && m.value > 0);
+    }
+    return false;
+  },
+  /** A BRIM gauge: innate brim channels OR any skill converted by Gathered
+   *  Casting (self-lifts when Gathered Casting is socketed beside it). */
+  brim: inst => !!instanceChannel(inst)?.brim || !!socketSpec(inst, 'gather'),
+  /** A FINISHING channel: capped (maxHold) or brim-fed (innate or Gathered
+   *  Casting) so the 'channelFinish' completion event can actually fire. */
+  channelFinish: inst => {
+    const ch = instanceChannel(inst);
+    return !!ch?.maxHold || !!ch?.brim || !!socketSpec(inst, 'gather');
+  },
+  /** Armed-charge release channels (Sparklattice's awaitRelease) where
+   *  releaseOrder ('random') can shuffle detonation order. */
+  awaitRelease: inst => {
+    const d = instanceDelivery(inst);
+    return d.type === 'storm' && !!d.awaitRelease;
+  },
+  /** Rate-limited channel turners where channelTurnRate (Weathervane) speeds
+   *  tracking; refuses instant-turning channels, guards, and Orbital Sweep. */
+  turnLimited: (inst, _param, asking) =>
+    instanceCastMode(inst) !== 'guard'
+    && !!instanceChannel(inst)?.turnRate
+    && !hostSockets(inst).some(s => s.def !== asking
+      && s.def.mods.some(m => m.stat === 'channelAutoSpin' && m.value > 0)),
+  /** Eligible for Gathered Casting conversion (matches supportBanks.gatheredCast,
+   *  refusing sub-0.3s flicks, concentration/charge/multitude, strobes, passive
+   *  replenish summons, Overcharge, and trigger meta-gems). */
+  gatherable: (inst, _param, asking) => {
+    const mode = instanceCastMode(inst);
+    const d = instanceDelivery(inst);
+    return (mode === 'cast' || mode === 'perfect' || mode === 'timed')
+      && !inst.def.concentration && !inst.def.pool && !inst.def.invokes
+      && !(d.type === 'ground' && d.strobe) && !(d.type === 'summon' && d.replenish)
+      && inst.def.useTime >= 0.3
+      && !hostSockets(inst).some(s => s.def !== asking
+        && (s.def.trigger !== undefined || s.def.overcharge !== undefined || !!s.def.guardCast));
+  },
+  /** Bar-cast disciplines ('barCast:overcharge' and 'barCast:timing'): refuses
+   *  charge/concentration/multitude/strobe/replenish/triggered/guardCast hosts; timing
+   *  refuses instant flicks unless Overcharge or Gathered Casting supplies a bar. */
+  barCast: (inst, param, asking) => {
+    const mode = instanceCastMode(inst);
+    const d = instanceDelivery(inst);
+    if (mode !== 'cast' && mode !== 'perfect' && mode !== 'timed' && mode !== 'overcharge') return false;
+    if (inst.def.concentration || inst.def.pool || inst.def.invokes) return false;
+    if ((d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
+    const others = hostSockets(inst).filter(s => s.def !== asking);
+    if (others.some(s => s.def.trigger !== undefined || !!s.def.guardCast)) return false;
+    if (param === 'overcharge') {
+      return !others.some(s => s.def.gather !== undefined || s.def.overcharge !== undefined);
+    }
+    if (param === 'timing') {
+      return inst.def.useTime > 0.05
+        || mode === 'overcharge'
+        || others.some(s => s.def.overcharge !== undefined || s.def.gather !== undefined);
+    }
+    return true;
+  },
+  /** Guarded Casting ('guardCastable'): fires instantly mid-block without
+   *  clobbering the guard stance; refuses held/timed/multitude cast modes,
+   *  concentration, strobes, and bar/totem/trigger conversions. */
+  guardCastable: (inst, _param, asking) => {
+    const mode = instanceCastMode(inst);
+    const d = instanceDelivery(inst);
+    if (mode !== 'cast' || inst.def.concentration || inst.def.pool || inst.def.invokes) return false;
+    if ((d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
+    return !hostSockets(inst).some(s => s.def !== asking
+      && (s.def.gather !== undefined || s.def.overcharge !== undefined
+        || s.def.strikeTiming !== undefined || s.def.trigger !== undefined
+        || s.def.mods.some(m => m.stat === 'castAsTotem' && m.value > 0)));
+  },
+  /** Spirit Totem ('totemable'): matches canPlantSkillTotem and refuses
+   *  strobes, passive replenish summons, triggers, and Guarded Casting. */
+  totemable: (inst, _param, asking) => {
+    const mode = instanceCastMode(inst);
+    const d = instanceDelivery(inst);
+    if (['construct', 'aura', 'detonate', 'summon', 'mark', 'dash', 'blink', 'leap', 'carom'].includes(d.type)) return false;
+    if (d.type === 'self' && mode !== 'guard') return false;
+    if ((d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
+    return !hostSockets(inst).some(s => s.def !== asking
+      && (s.def.trigger !== undefined || !!s.def.guardCast));
+  },
+  /** Trigger meta-gems ('triggerable'): refuses flasks, charge/concentration,
+   *  strobes, passive replenish summons, and bar/totem/unleash/guardCast gems. */
+  triggerable: (inst, _param, asking) => {
+    const mode = instanceCastMode(inst);
+    const d = instanceDelivery(inst);
+    if (inst.def.tags.includes('flask') || inst.def.channel || mode === 'guard'
+      || mode === 'charge' || !!inst.def.concentration
+      || d.type === 'aura' || d.type === 'dash' || d.type === 'blink'
+      || d.type === 'leap' || d.type === 'carom'
+      || inst.def.pool || inst.def.invokes || inst.def.comboChain
+      || (d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
+    return !hostSockets(inst).some(s => s.def !== asking
+      && (s.def.gather !== undefined || s.def.overcharge !== undefined
+        || s.def.strikeTiming !== undefined || !!s.def.guardCast
+        || s.def.mods.some(m => (m.stat === 'castAsTotem' || m.stat === 'unleashMax') && m.value > 0)));
+  },
+  /** Minion-affecting offering buffs ('offeringBuff') that read offeringShare. */
+  offeringBuff: inst =>
+    instanceEffects(inst).some(e => e.type === 'buff' && e.affects === 'minions'),
+  /** Melee swing deliveries ('meleeSwing' for true melee swings; 'meleeSwing:arc'
+   *  also admits cone wedges and crescent ground that read swingArc/meleeReach). */
+  meleeSwing: (inst, param) => {
+    const d = instanceDelivery(inst);
+    if (d.type === 'melee' || attackSequenceSweepInstances(inst).some(c => instanceDelivery(c).type === 'melee')) return true;
+    return param === 'arc' && (d.type === 'cone' || (d.type === 'ground' && d.shape === 'crescent'));
+  },
+  /** Long-cast skills (useTime > TRIGGER_CFG.maxUseTime) that require a
+   *  triggerPermit (Sequenced Invocation) to be triggered. */
+  longCast: inst => inst.def.useTime > TRIGGER_CFG.maxUseTime,
+  /** Re-armable ground embeds (constructs or projectile-planted lances/snares
+   *  with a runOver trigger) that read embedIcd. */
+  embed: inst => {
+    const d = instanceDelivery(inst);
+    return (d.type === 'construct' && !!d.embed?.runOver)
+      || (d.type === 'projectile' && !!d.plantOnLand?.embed?.runOver);
+  },
+  /** Spawns a world body that a caster-link tether (Transient Inferno) can
+   *  attach to — constructs, summons, or object-birthing support grafts. */
+  spawnedObject: (inst, _param, asking) => {
+    const d = instanceDelivery(inst);
+    if (d.type === 'construct' || d.type === 'summon') return true;
+    return hostSockets(inst).some(s => s.def !== asking
+      && (s.def.summon !== undefined || s.def.corpseSpawn !== undefined
+        || s.def.birth !== undefined
+        || s.def.mods.some(m => m.stat === 'castAsTotem' && m.value > 0)));
+  },
+  /** Delayed fuse payload (innate SkillDef.fuse or socketed Time Fuse). */
+  fuse: inst => !!inst.def.fuse || hostSockets(inst).some(s => s.def.fuse !== undefined),
+  /** Protection dome constructs (Sanctuary, Torpor Field) that read domeDeflects. */
+  dome: inst => {
+    const d = instanceDelivery(inst);
+    return d.type === 'construct' && d.kind === 'dome';
+  },
+  /** Minion lifecycle sub-economies ('decay' for decaying summons, 'respawn'
+   *  for auto-reviving/replenishing/reforming summons). */
+  minionLifecycle: (inst, param) => {
+    const d = instanceDelivery(inst);
+    if (d.type !== 'summon') return false;
+    if (param === 'decay') return !!d.decay;
+    if (param === 'respawn') {
+      return !!d.replenish || !!d.strikeRelease || !!d.persistent || !!d.frame;
+    }
+    return true;
+  },
+  /** Eligible for Unleash seal repeats (refuses toggled strobes, passive
+   *  replenish summons, and skills with castPolicy.repeats === false). */
+  unleashable: (inst, _param, asking) => {
+    const d = instanceDelivery(inst);
+    if (inst.def.castPolicy?.repeats === false) return false;
+    if ((d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
+    return !hostSockets(inst).some(s => s.def !== asking && s.def.trigger !== undefined);
+  },
+  /** Single-authority override lanes ('exclusive:<lane>'): prevents co-socketing
+   *  two mutually contradictory overrides where one would silently die while
+   *  still charging its cost/damage penalty. */
+  exclusive: (inst, param, asking) => {
+    const others = hostSockets(inst).filter(s => s.def !== asking);
+    switch (param) {
+      case 'aoeShape':
+        return !others.some(s => s.def.mods.some(m => m.stat === 'aoeShape' && m.kind === 'override'));
+      case 'projReturn':
+        return !others.some(s => s.def.mods.some(m => m.stat === 'projReturn' && m.kind === 'override'));
+      case 'cadence':
+        return !others.some(s => s.def.cadence !== undefined);
+      case 'curseField':
+        return !others.some(s => s.def.curseField !== undefined || s.def.curseOnHit !== undefined);
+      case 'auraReserve':
+        return !others.some(s => s.def.auraDuration !== undefined || s.def.reserveLife !== undefined);
+      case 'trigger':
+        return !others.some(s => s.def.trigger !== undefined);
+      case 'fissurePath':
+        return !others.some(s => s.def.fissurePath !== undefined);
+      case 'trail':
+        return !others.some(s => s.def.trail !== undefined);
+      case 'aim':
+        return !others.some(s => s.def.aim !== undefined);
+      default:
+        return true;
+    }
+  },
 };
 
 /** Resolve one requiresMechanisms entry — 'name' or 'name:param' (the
  *  parameterized form: 'affliction:bleed', 'status:power'). Unknown
  *  names pass open (the registry is the authority; a stale save's
  *  unknown mechanism must not brick a socket). */
-export function mechanismHolds(m: string, inst: SkillInstance): boolean {
+export function mechanismHolds(m: string, inst: SkillInstance, asking?: SupportDef): boolean {
   const sep = m.indexOf(':');
   const base = sep === -1 ? m : m.slice(0, sep);
   const param = sep === -1 ? undefined : m.slice(sep + 1);
   const pred = SUPPORT_MECHANISMS[base];
-  return pred ? pred(inst, param) : true;
+  return pred ? pred(inst, param, asking) : true;
 }
 
 /** The mechanism half of the socket gate, shared by the host lane and
  *  the crew hop. */
 export function supportMechanismsFit(sup: SupportDef, inst: SkillInstance): boolean {
   for (const m of sup.requiresMechanisms ?? []) {
-    if (!mechanismHolds(m, inst)) return false;
+    if (!mechanismHolds(m, inst, sup)) return false;
   }
   return true;
 }
@@ -6791,7 +7005,18 @@ export function supportFitsInst(sup: SupportDef, inst: SkillInstance, rolled?: S
 
 /** One delivery's gate. Component admission never widens the host's tags. */
 export function supportFitsOwnInst(sup: SupportDef, inst: SkillInstance, rolled?: SupportRolled): boolean {
-  if (!allowsSupport(inst.def, sup) || !supportFitsTags(sup, [...instanceBaseTags(inst), ...grantedTags(inst)])) return false;
+  if (!allowsSupport(inst.def, sup)) return false;
+  const serving = hostSockets(inst);
+  const tagPool = [...instanceBaseTags(inst)];
+  for (const s of serving) {
+    if (s.def.id !== sup.id && s.def.grantsTags?.length) tagPool.push(...s.def.grantsTags);
+  }
+  if (!supportFitsTags(sup, tagPool)) return false;
+  if (sup.grantsTags?.length) {
+    for (const s of serving) {
+      if (s.def.id !== sup.id && s.def.excludeTags?.some(ex => sup.grantsTags!.includes(ex))) return false;
+    }
+  }
   if (!supportMechanismsFit(sup, inst)) return false;
   // THE GATE READS THE CUT (the support base — her Card-D ruling): a
   // chassis gem's resolved rows add their own demands — refuse ONLY a cut
@@ -6799,7 +7024,7 @@ export function supportFitsOwnInst(sup: SupportDef, inst: SkillInstance, rolled?
   // workable cut sockets fine. Blob-less reads the canonical cut.
   if (sup.rollBase) {
     for (const m of veinMechanisms(sup.rollBase, rolled)) {
-      if (!mechanismHolds(m, inst)) return false;
+      if (!mechanismHolds(m, inst, sup)) return false;
     }
   }
   return true;
@@ -6913,7 +7138,33 @@ export function crewSkillsServed(sup: SupportDef, inst: SkillInstance, crew: Sum
         if (g.def.grantsTags) { pool.push(...g.def.grantsTags); grew = true; }
       }
     }
-    if (!supportFitsTags(sup, pool)) return false;
+    const admittedList = [...admitted];
+    let pruned = true;
+    while (pruned) {
+      pruned = false;
+      for (let i = admittedList.length - 1; i >= 0; i--) {
+        const g = admittedList[i];
+        if (!admitted.has(g)) continue;
+        const otherPool = [...cd.tags];
+        for (const o of admitted) {
+          if (o.def.id !== g.def.id && o.def.grantsTags?.length) otherPool.push(...o.def.grantsTags);
+        }
+        if (!supportFitsTags(g.def, otherPool)) {
+          admitted.delete(g);
+          pruned = true;
+        }
+      }
+    }
+    const finalPool = [...cd.tags];
+    for (const g of admitted) {
+      if (g.def.grantsTags?.length) finalPool.push(...g.def.grantsTags);
+    }
+    if (!supportFitsTags(sup, finalPool)) return false;
+    if (sup.grantsTags?.length) {
+      for (const g of admitted) {
+        if (g.def.excludeTags?.some(ex => sup.grantsTags!.includes(ex))) return false;
+      }
+    }
     // THE MECHANISM HOP (2026-07-21 — the crew-fit half of the golden
     // rule): requiresMechanisms resolves against the crew skill AS THE
     // MINION WILL CAST IT — a pseudo-instance of the crew def wearing
@@ -7232,6 +7483,29 @@ function getInstStructure(inst: SkillInstance): InstMemo {
           if (s.def.grantsTags) { pool.push(...s.def.grantsTags); grew = true; }
         }
       }
+      // Symmetric exclusion: verify each admitted gem against baseTags plus
+      // OTHER admitted gems' grantsTags (iterating from back to front so a
+      // later incompatible gem yields to an earlier one without self-evicting
+      // conversion gems whose grantsTags appear in their own excludeTags).
+      let pruned = true;
+      while (pruned) {
+        pruned = false;
+        for (let i = rawSockets.length - 1; i >= 0; i--) {
+          const s = rawSockets[i];
+          if (!s || !admitted[i]) continue;
+          const otherPool = baseTags.slice();
+          for (let j = 0; j < rawSockets.length; j++) {
+            const o = rawSockets[j];
+            if (i !== j && o && admitted[j] && o.def.id !== s.def.id && o.def.grantsTags?.length) {
+              otherPool.push(...o.def.grantsTags);
+            }
+          }
+          if (!supportFitsTags(s.def, otherPool)) {
+            admitted[i] = false;
+            pruned = true;
+          }
+        }
+      }
       const out: SupportInstance[] = [];
       let gOut: SkillTag[] | undefined;
       for (let i = 0; i < rawSockets.length; i++) {
@@ -7300,6 +7574,7 @@ function getInstStructure(inst: SkillInstance): InstMemo {
 
   const cSet = new Set<SkillTag>(baseTags);
   if (inst.sourceContextTags) for (const tag of inst.sourceContextTags) cSet.add(tag);
+  for (let i = 0; i < granted.length; i++) cSet.add(granted[i]);
   cSet.add(castScopeTag(inst));
   if (bodies.length > 0) {
     for (const tag of summonScopeTags(bodies)) cSet.add(tag);
@@ -7547,7 +7822,11 @@ export function castScopeTag(skill: SkillDef | SkillInstance): SkillTag {
   const inst = 'def' in skill ? skill : undefined, def = inst ? inst.def : skill as SkillDef;
   if (inst && socketSpec(inst, 'guardCast')) return 'cast:instant';
   const mode = inst ? instanceCastMode(inst) : def.castMode ?? 'cast';
-  if (mode === 'channel' || (inst && mode === 'cast' && !def.concentration && def.useTime >= .3 && socketSpec(inst, 'gather'))) return 'cast:channel';
+  const deliv = inst ? instanceDelivery(inst) : def.delivery;
+  if (mode === 'channel' || (inst && (mode === 'cast' || mode === 'perfect' || mode === 'timed')
+    && !def.concentration && !def.pool && !def.invokes
+    && !(deliv.type === 'ground' && deliv.strobe) && !(deliv.type === 'summon' && deliv.replenish)
+    && def.useTime >= .3 && socketSpec(inst, 'gather'))) return 'cast:channel';
   if (def.concentration || mode === 'guard' || mode === 'charge' || mode === 'overcharge'
     || (inst && ['cast', 'perfect', 'timed'].includes(mode) && instanceOvercharge(inst))) return 'cast:held';
   return def.useTime > 0 ? 'cast:timed' : 'cast:instant';

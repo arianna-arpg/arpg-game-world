@@ -36,8 +36,8 @@ import { attackSequenceOf, attackSequenceStatuses, attackSequenceSweepInstances 
 import { guardSurgePreview } from './guardSurge';
 import { instanceInvocation, makeInvocationPayload } from './invocation';
 import { resolveInvocation, RUNE_INFO, type RuneId } from '../data/invocations';
-import { CAST_TIMING, instanceCastMode, instanceChannel, instanceEffects, instanceStrikeTimings, instanceTrigger, instanceTriggerLimit, instanceUseCharges, type Delivery } from './skills';
-import { canPlantSkillTotem, gatheredCast } from './supportBanks';
+import { CAST_TIMING, instanceCastMode, instanceChannel, instanceCurseField, instanceEffects, instanceOvercharge, instanceStrikeTimings, instanceTrigger, instanceTriggerLimit, instanceUseCharges, SUPPORT_MECHANISMS, UNLEASH_CFG, type Delivery } from './skills';
+import { canPlantSkillTotem, gatheredCast, overchargeStageCap } from './supportBanks';
 import { costWard } from './costward';
 import { corpseTargetCount, grimoireForm, instanceTargeting, summonKitIds } from './skills';
 import type { Actor } from './actor';
@@ -45,7 +45,7 @@ import { MONSTERS } from '../data/monsters';
 import { SKILLS } from '../data/skills';
 import { replenishingDelivery, replenishShape } from './replenishment';
 import { summonBodyLimit, summonContractSlots } from './summonContracts';
-import { skillDamageBands } from './damage';
+import { skillCostFlatBonus, skillDamageBands } from './damage';
 import {
   instanceDelivery, instanceMods, skillContextTags, skillCooldownSeconds, socketSpec,
   type SkillInstance,
@@ -227,8 +227,17 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   }
 
   // ---- damage -------------------------------------------------------------
-  const dmgPreview = skillDamageBands(caster, inst);
-  const live = DAMAGE_TYPES.filter(t => dmgPreview.bands[t]);
+  const replenishing = replenishingDelivery(inst);
+  const cost = caster.skillCost(inst);
+  const cf = instanceCurseField(inst);
+  const cfAura = cf?.mode === 'follow';
+  const costFlat = caster.construct || cfAura ? undefined : skillCostFlatBonus(caster, inst, cost);
+  const dmgPreview = skillDamageBands(caster, inst, costFlat);
+  const dealsHitDamage = !def.tags.includes('curse')
+    || effects.some(fx => fx.type === 'damage')
+    || get('hexBlast') > 0
+    || get('curseRupture') > 0;
+  const live = dealsHitDamage ? DAMAGE_TYPES.filter(t => dmgPreview.bands[t]) : [];
   if (live.length) {
     push('damage', ['stat/damage'], 'Damage per hit', band(dmgPreview.total.lo, dmgPreview.total.hi),
       'headline', 'before the target\'s defenses');
@@ -246,18 +255,24 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   }
 
   // ---- cost & cadence -----------------------------------------------------
-  const replenishing = replenishingDelivery(inst);
-  const cost = caster.skillCost(inst);
   const ward = costWard(caster, inst, cost);
-  if (ward.amount > 0 && ward.duration > 0) push('costWard', ['rule/paymentShield'], 'Payment shield',
+  if (!cfAura && ward.amount > 0 && ward.duration > 0) push('costWard', ['rule/paymentShield'], 'Payment shield',
     `${Math.round(ward.amount)} absorb for ${secs(ward.duration)}`, 'headline', 'when paid from life/mana; excludes debt and energy shield; strongest pool wins');
-  if (cost.mana > 0 || cost.life > 0) {
+  if (cfAura) {
+    push('curseAuraReserve', ['stat/manaCost'], 'Reservation',
+      `${pct((cf.reservePct ?? 0.25) * get('manaCost'))} max mana`, 'headline',
+      `pulses every ${secs(cf.tickInterval ?? 0.75)} at ${pct(cf.damageScale ?? 0.4)} curse effect`);
+  } else if (cost.mana > 0 || cost.life > 0) {
     const parts: string[] = [];
     if (cost.mana > 0) parts.push(`${cost.mana} mana`);
     if (cost.life > 0) parts.push(`${cost.life} life`);
     push('cost', ['rule/skillCost'], 'Cost', parts.join(' + '));
   }
   const trigger = instanceTrigger(inst);
+  const guardCast = !!socketSpec(inst, 'guardCast');
+  if (guardCast) {
+    push('guardCastGate', ['rule/castGuard'], 'Requirement', 'While guarding', 'headline', 'fires instantly without dropping block');
+  }
   const guardArt = guardArtsOf(inst), guardArtShield = guardArtAbsorb(caster, inst);
   if (guardArtShield) {
     push('guardArtMode', ['rule/castGuard'], 'Mode', 'Instant absorb cast', 'headline');
@@ -279,20 +294,50 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     'detail', 'The throw completes after windup.');
   if (trigger?.on === 'meleeHit') push('trigger', ['rule/meleeRelease'], 'Release', 'Next landed melee attack', 'headline', 'Toggle on to arm; pays this skill’s cost each release.');
   const triggered = !!trigger && def.useTime <= instanceTriggerLimit(inst);
+  const gc = !triggered ? gatheredCast(inst) : undefined;
+  const oc = !triggered && !gc && !guardCast ? instanceOvercharge(inst) : undefined;
   const castTime = caster.skillUseTime(inst);
   const stamped = skillCooldownSeconds(caster, inst);
   const cd = stamped > 0 ? stamped / caster.cooldownTickRate(def.id) : 0;
-  if (def.useTime > 0 && !replenishing && !triggered) {
+  if (gc) {
+    const fillSec = Math.max(0.5, def.useTime * (gc.premium ?? 1.5))
+      / (caster.speedFactor(inst) * Math.max(0.1, get('brimFill')));
+    const bPow = get('brimPower');
+    push('gatherTime', [speedTopic, 'stat/brimFill'], 'Full gather time', secs(fillSec), 'headline',
+      `${pct((gc.minScale ?? 0.25) * bPow)}–${pct((gc.maxScale ?? 1) * bPow)} release power`);
+  } else if (def.useTime > 0 && !replenishing && !triggered && !cfAura) {
     const speed = caster.speedFactor(inst);
     const baseUseTime = d.type === 'summon' ? d.arts?.summonTime ?? def.useTime : def.useTime;
     push('castTime', [speedTopic], tags.has('attack') ? 'Attack time' : 'Cast time',
       secs(castTime), 'headline',
       Math.abs(speed - 1) > 0.005 ? `base ${secs(baseUseTime)}` : undefined);
   }
-  if (cd > 0 && !replenishing) {
+  if (oc) {
+    const stageSec = Math.max(0.2, Math.max(oc.time, def.useTime) / caster.speedFactor(inst));
+    const maxSt = overchargeStageCap(caster, oc, tags, extra);
+    push('overchargeStages', ['stat/overchargeStages', speedTopic], 'Overcharge stages',
+      `Up to ${maxSt} (${secs(stageSec)} each)`, 'headline',
+      `+${pct(oc.perStage)} more damage${oc.aoePerStage ? `, +${pct(oc.aoePerStage)} area` : ''} per stage`);
+  }
+  if (cd > 0 && !replenishing && !cfAura) {
     const guardArtCooldown = guardArt?.absorb?.cooldown ?? def.cooldown;
     push('cooldown', ['stat/cooldownRecovery'], 'Cooldown', secs(cd), 'headline',
       guardArtCooldown > 0 && Math.abs(cd - guardArtCooldown) > 0.005 ? `base ${secs(guardArtCooldown)}` : undefined);
+  }
+  if (cf?.mode === 'ground') {
+    push('curseGround', ['stat/effectDuration'], 'Cursed ground',
+      secs((cf.duration ?? 10) * get('effectDuration')), 'headline',
+      `pulses every ${secs(cf.tickInterval ?? 0.6)} at ${pct(cf.damageScale ?? 0.5)} curse effect`);
+  }
+  const unleashSeals = SUPPORT_MECHANISMS.unleashable(inst) ? Math.round(get('unleashMax')) : 0;
+  if (unleashSeals > 0) {
+    push('unleashSeals', ['stat/unleashMax'], 'Max seals', String(unleashSeals), 'headline',
+      `1 seal every ${secs(UNLEASH_CFG.interval)} while not casting`);
+  }
+  const autoSpin = (instanceCastMode(inst) === 'channel' || !!gc) ? get('channelAutoSpin') : 0;
+  if (autoSpin > 0) {
+    push('channelSpin', ['stat/channelAutoSpin'], 'Sweep rotation',
+      `${Math.round(autoSpin * 180 / Math.PI)}°/s`, 'detail');
   }
 
   // ---- how many things this cast puts in the world -------------------------
@@ -336,13 +381,17 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   if (Math.abs(aoe - 1) > 0.005 && ('radius' in d || 'arcDeg' in d)) {
     push('area', ['stat/aoeRadius'], 'Area', deltaPct(aoe), 'detail');
   }
+  const durScale = get('effectDuration');
+  if (d.type === 'melee' && get('meleeSweep') > 0) {
+    push('sweepWave', ['stat/sweepRange'], 'Wave range',
+      String(Math.round(210 * get('sweepRange') * Math.min(2, durScale))), 'detail');
+  }
 
   // ---- statuses this cast can inflict --------------------------------------
   // Authored rows first, through the SAME tuning + statusChance fold the hit
   // rolls (world.ts resolveHit), so an incidental bleed reads as the sliver it
   // actually is rather than the authored figure the engine never uses.
   const bonusChance = get('statusChance');
-  const durScale = get('effectDuration');
   const seen = new Set<string>();
   for (const id of attackSequenceStatuses(inst)) {
     seen.add(id);
@@ -374,12 +423,14 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   }
   // Then the GRANTED ones (gems, gear, passives: the apply_ family), which no
   // authored description could ever have known about.
-  for (const sid of caster.sheet.armedFamily('apply_', STATUS_IDS, extra)) {
-    if (seen.has(sid)) continue;
-    const ch = get('apply_' + sid);
-    if (ch <= 0) continue;
-    push(`apply_${sid}`, ['status/' + sid, 'stat/apply_' + sid], STATUS_DEFS[sid]?.label ?? sid,
-      pct(Math.min(1, ch + bonusChance)), 'detail', 'granted');
+  if (dealsHitDamage) {
+    for (const sid of caster.sheet.armedFamily('apply_', STATUS_IDS, extra)) {
+      if (seen.has(sid)) continue;
+      const ch = get('apply_' + sid);
+      if (ch <= 0) continue;
+      push(`apply_${sid}`, ['status/' + sid, 'stat/apply_' + sid], STATUS_DEFS[sid]?.label ?? sid,
+        pct(Math.min(1, ch + bonusChance)), 'detail', 'granted');
+    }
   }
 
   // ---- buff / minion shape -------------------------------------------------
@@ -447,7 +498,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     && !(get('castAsTotem') > 0 && !caster.construct && canPlantSkillTotem(inst))) {
     const mode = instanceCastMode(inst);
     let cycle = 0;
-    if (mode === 'cast' && !gatheredCast(inst, mode) && !instanceStrikeTimings(inst).length && !socketSpec(inst,'guardCast')) {
+    if (mode === 'cast' && !gatheredCast(inst, mode) && !oc && !instanceStrikeTimings(inst).length && !socketSpec(inst,'guardCast')) {
       const instant = castTime <= CAST_TIMING.instantThreshold;
       const windup = instant ? 0 : Math.max(CAST_TIMING.minBar, castTime);
       const lock = instant ? CAST_TIMING.afterInstant : CAST_TIMING.afterBar;

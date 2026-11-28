@@ -140,8 +140,10 @@ function addPopulationReadings(mark:SupportMark,view:ReturnType<typeof fittedVie
     if (cap>0) addReading(mark,{counter,readout:includeReadout ? readout : '',meter:{count,cap}});
   };
   if (view.vein) population(census('family',actor.owner ?? actor,supportFamily.vein(host,d.id)),view.vein.cap,'Living brood from this vein',d.presentation?.populationCounter);
-  if (d.corpseSpawn && socketSpec(inst,'corpseSpawn')===d.corpseSpawn)
-    population(census('family',actor,supportFamily.hive(host)),d.corpseSpawn.max,'Living corpse summons');
+  if (d.corpseSpawn) {
+    const hiveIdx=hostSockets(inst).filter(s=>!!s.def.corpseSpawn).findIndex(s=>s.def.corpseSpawn===d.corpseSpawn);
+    if (hiveIdx>=0) population(census('family',actor,supportFamily.hive(host,hiveIdx>0?d.id:undefined)),d.corpseSpawn.max,'Living corpse summons');
+  }
   if (d.dominate && socketSpec(inst,'dominate')===d.dominate)
     population(census('family',actor,supportFamily.dominate(host)),d.dominate.max,'Living dominated thralls');
   if (d.brood && instanceBrood(inst)===d.brood)

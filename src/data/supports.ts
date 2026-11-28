@@ -22,7 +22,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   crushing_impact: {
     id: 'crushing_impact', name: 'Crushing Impact',
     description: 'Enemies knocked back by supported skills take 80% of the skill\'s damage when they collide with a wall or are knocked into a pit.',
-    color: '#ff7040', requiresTags: ['melee'],
+    color: '#ff7040', requiresTags: ['melee'], requiresMechanisms: ['strikes'],
     mods: [mod('proc_collision_crush', 'flat', 1)],
     // No perLevel yet: the proc chance is already 100%, and the payload lives
     // in procs.ts — leveling growth is a balance-pass decision.
@@ -36,7 +36,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   battering_ram: {
     id: 'battering_ram', name: 'Battering Ram',
     description: 'Hits from supported skills gain heavy knockback, +25% shove force, and deal 40% more impact damage when knocked-back enemies collide with a wall or a heavy enemy.',
-    color: '#c8a068', requiresTags: ['melee'],
+    color: '#c8a068', requiresTags: ['melee'], requiresMechanisms: ['strikes'],
     mods: [
       mod('knockback', 'flat', 90),
       mod('shoveAuthority', 'flat', 0.25),
@@ -56,7 +56,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   overmatch: {
     id: 'overmatch', name: 'Overmatch',
     description: 'Supported skills deal 30% more damage to enemies of a higher level than you.',
-    color: '#e8c86a', requiresTags: ['attack', 'spell'],
+    color: '#e8c86a', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('overmatch', 'flat', 0.3)],
     perLevel: [mod('overmatch', 'flat', 0.02)],
     weight: 6,
@@ -64,7 +64,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   giantsbane: {
     id: 'giantsbane', name: 'Giantsbane',
     description: 'Supported skills deal 30% more damage to enemies at least 50% heavier than you.',
-    color: '#c8a068', requiresTags: ['attack', 'spell'],
+    color: '#c8a068', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('giantsbane', 'flat', 0.3)],
     perLevel: [mod('giantsbane', 'flat', 0.02)],
     weight: 6,
@@ -72,7 +72,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   regicide: {
     id: 'regicide', name: 'Regicide',
     description: 'Supported skills deal 22% more damage to magic, rare, champion, and boss enemies.',
-    color: '#e64db4', requiresTags: ['attack', 'spell'],
+    color: '#e64db4', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('regicide', 'flat', 0.22)],
     perLevel: [mod('regicide', 'flat', 0.015)],
     weight: 6,
@@ -84,7 +84,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   limbreaver: {
     id: 'limbreaver', name: 'Limbreaver',
     description: 'Supported skills deal 35% more damage to targetable monster parts and attachments, such as shields, censers, and mounted riders.',
-    color: '#d8b04a', requiresTags: ['attack', 'spell'],
+    color: '#d8b04a', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('limbreaver', 'flat', 0.35)],
     perLevel: [mod('limbreaver', 'flat', 0.025)],
     weight: 6,
@@ -99,7 +99,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   siegebreaker: {
     id: 'siegebreaker', name: 'Siegebreaker',
     description: 'Supported skills deal 30% more damage to immobile enemies and structures, such as siege engines, spawners, idols, and totems.',
-    color: '#e8823a', requiresTags: ['attack', 'spell'],
+    color: '#e8823a', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('siegebreaker', 'flat', 0.3)],
     perLevel: [mod('siegebreaker', 'flat', 0.02)],
     weight: 6,
@@ -114,7 +114,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   spentbane: {
     id: 'spentbane', name: 'Spentbane',
     description: 'Supported skills deal 40% more damage to enemies whose resource reserves are depleted or currently venting to refill.',
-    color: '#9ad0c8', requiresTags: ['attack', 'spell'],
+    color: '#9ad0c8', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('spentbane', 'flat', 0.4)],
     perLevel: [mod('spentbane', 'flat', 0.028)],
     weight: 6,
@@ -127,7 +127,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   uprooter: {
     id: 'uprooter', name: 'Uprooter',
     description: 'Supported skills deal 35% more damage to terrain-bound enemies that have been forced off their native ground.',
-    color: '#8fbf6a', requiresTags: ['attack', 'spell'],
+    color: '#8fbf6a', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('uprooter', 'flat', 0.35)],
     perLevel: [mod('uprooter', 'flat', 0.025)],
     weight: 6,
@@ -141,7 +141,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   bondbreaker: {
     id: 'bondbreaker', name: 'Bondbreaker',
     description: 'Supported skills deal 30% more damage to enemies tethered to and empowered by a warden.',
-    color: '#e0a94e', requiresTags: ['attack', 'spell'],
+    color: '#e0a94e', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('bondbreaker', 'flat', 0.3)],
     perLevel: [mod('bondbreaker', 'flat', 0.02)],
     weight: 6,
@@ -149,7 +149,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   quailbane: {
     id: 'quailbane', name: 'Quailbane',
     description: 'Supported skills deal 32% more damage to faltering enemies whose morale has broken.',
-    color: '#9aa8b8', requiresTags: ['attack', 'spell'],
+    color: '#9aa8b8', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('quailbane', 'flat', 0.32)],
     perLevel: [mod('quailbane', 'flat', 0.022)],
     weight: 6,
@@ -415,7 +415,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   chaotic_discharge: {
     id: 'chaotic_discharge', name: 'Chaotic Discharge',
     description: 'Supported channeled skills deal 10% increased damage and detonate their armed charges in a random order rather than in order of placement.',
-    color: '#ffe94a', requiresTags: ['channel'],
+    color: '#ffe94a', requiresTags: ['channel'], excludeTags: ['guard'],
+    requiresMechanisms: ['awaitRelease'],
     releaseOrder: 'random',
     mods: [mod('damage', 'increased', 0.1)],
     weight: 5,
@@ -738,6 +739,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'orbital_fault', name: 'Orbital Fault',
     description: 'Fissures from supported skills form a ring around you instead of a straight line, with additional fissures forming concentric rings.',
     color: '#c8a8e8', requiresTags: ['fissure'],
+    requiresMechanisms: ['exclusive:fissurePath'],
     fissurePath: { kind: 'orbit' },
     mods: [],
     perLevel: [mod('aoeRadius', 'increased', 0.05)],
@@ -747,6 +749,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'widening_fault', name: 'Widening Fault',
     description: 'Fissures from supported skills spiral outward from the impact point, with additional fissures forming extra spiral arms.',
     color: '#b8a8d8', requiresTags: ['fissure'],
+    requiresMechanisms: ['exclusive:fissurePath'],
     fissurePath: { kind: 'spiral', turns: 1.6 },
     mods: [],
     perLevel: [mod('aoeRadius', 'increased', 0.05)],
@@ -756,6 +759,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'serpentine_fault', name: 'Serpentine Fault',
     description: 'Fissures from supported skills weave in a serpentine path along their trajectory.',
     color: '#a8c89a', requiresTags: ['fissure'],
+    requiresMechanisms: ['exclusive:fissurePath'],
     fissurePath: { kind: 'serpent', waveDeg: 38 },
     mods: [],
     perLevel: [mod('damage', 'increased', 0.06)],
@@ -781,7 +785,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   cast_on_crit: {
     id: 'cast_on_crit', name: 'Cast on Critical Strike',
     description: "Supported skills cannot be cast manually and are instead toggled on or off. While active, critical strikes from your other skills have a 70% chance to trigger the supported skill, paying its full mana cost with a 0.15-second cooldown. Supports skills with a cast time of 0.5 seconds or less.",
-    color: '#e8c84a', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#e8c84a', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'crit', chance: 0.7, icd: 0.15 },
     mods: [],
     perLevel: [mod('triggerChance', 'flat', 0.06)],
@@ -791,7 +796,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
     presentation: { counter: 'shield' },
     id: 'cast_on_damage_taken', name: 'Cast when Damage Taken',
     description: "Supported skills cannot be cast manually and are instead toggled on or off. While active, taking cumulative damage equal to 30% of your maximum life triggers the supported skill at the attacker, with a 0.25-second cooldown. Supports skills with a cast time of 0.5 seconds or less.",
-    color: '#d87a6a', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#d87a6a', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'damageTaken', chance: 1, icd: 0.25, lifeFrac: 0.3 },
     mods: [],
     perLevel: [mod('triggerThreshold', 'flat', -0.02)],
@@ -800,7 +806,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   cast_while_channeling: {
     id: 'cast_while_channeling', name: 'Cast while Channelling',
     description: 'Supported skills cannot be cast manually and are instead toggled on or off. While active, the supported skill triggers every 0.35 seconds while you channel any skill. Supports non-channeled skills with a cast time of 0.5 seconds or less.',
-    color: '#8ab8e8', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#8ab8e8', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'channelBeat', chance: 1, icd: 0.35 },
     mods: [],
     perLevel: [mod('triggerChance', 'flat', 0.05)],
@@ -809,7 +816,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   cast_on_flawless: {
     id: 'cast_on_flawless', name: 'Cast on Flawless',
     description: 'Supported skills cannot be cast manually and are instead toggled on or off. While active, landing a Perfect or Flawless timed input triggers the supported skill. Supports skills with a cast time of 0.5 seconds or less.',
-    color: '#ffd700', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#ffd700', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'flawless', chance: 1 },
     mods: [],
     perLevel: [mod('damage', 'more', 0.04)],
@@ -818,7 +826,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   cast_while_guarding: {
     id: 'cast_while_guarding', name: 'Cast while Guarding',
     description: 'Supported skills cannot be cast manually and are instead toggled on or off. While active, the supported skill triggers periodically while you hold any guard stance. Supports skills with a cast time of 0.5 seconds or less.',
-    color: '#a8c090', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#a8c090', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     // No spec icd: the LARGE default clock (TRIGGER_CFG.icd.guardBeat)
     // rules, so the whole lane retunes from one place.
     trigger: { on: 'guardBeat', chance: 1 },
@@ -829,7 +838,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   cast_on_overcharge: {
     id: 'cast_on_overcharge', name: 'Cast on Overcharge',
     description: "Supported skills cannot be cast manually and are instead toggled on or off. While active, banking an overcharge stage triggers the supported skill. Supports skills with a cast time of 0.5 seconds or less.",
-    color: '#ffd24a', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#ffd24a', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'overchargeStage', chance: 1 },
     mods: [],
     perLevel: [mod('triggerChance', 'flat', 0.05)],
@@ -838,7 +848,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   cast_on_high_roll: {
     id: 'cast_on_high_roll', name: 'Cast on High Roll',
     description: "Supported skills cannot be cast manually and are instead toggled on or off. While active, hits that roll in the top 12% of their damage range trigger the supported skill at the target, paying its full mana cost with a 0.25-second cooldown. Supports skills with a cast time of 0.5 seconds or less.",
-    color: '#ffe97a', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#ffe97a', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'highRoll', chance: 1, icd: 0.25 },
     mods: [],
     perLevel: [mod('triggerChance', 'flat', 0.05)],
@@ -847,7 +858,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   culmination: {
     id: 'culmination', name: 'Culmination',
     description: 'Supported skills cannot be cast manually and are instead toggled on or off. While active, completing a full channel or gather triggers the supported skill for free at your cursor.',
-    color: '#e8d88a', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#e8d88a', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'channelFinish', chance: 1 },
     mods: [],
     perLevel: [mod('triggerChance', 'flat', 0.05)],
@@ -856,7 +868,9 @@ export const SUPPORTS: Record<string, SupportDef> = {
   culminant_frenzy: {
     id: 'culminant_frenzy', name: 'Culminant Frenzy',
     description: 'Channeling a supported skill to completion grants 2 Frenzy charges, up to a maximum of 6.',
-    color: '#e8a84a', requiresTags: ['channel'],
+    color: '#e8a84a', excludeTags: ['guard'],
+    requiresMechanisms: ['channelFinish'],
+    dropTags: ['channel'],
     chargeGain: [{ charge: 'frenzy', amount: 2, max: 6, on: 'channelFinish' }],
     mods: [],
     perLevel: [mod('chargeCap', 'flat', 0.5)],
@@ -867,6 +881,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'gathered_casting', name: 'Gathered Casting',
     description: 'Converts the supported skill into a gathered cast: hold to store cast progress up to 150% of its normal cast time while paying mana over time, then release on a later press to fire with power scaled to the stored amount. Stored casts can be released during cooldown.',
     color: '#c8b8e8', excludeTags: ['channel', 'guard', 'instant', 'movement', 'aura', 'overcharge'],
+    requiresMechanisms: ['gatherable'],
     gather: { premium: 1.5, minRelease: 0.15, releaseOnCooldown: true },
     mods: [],
     perLevel: [mod('brimFill', 'increased', 0.04)],
@@ -875,7 +890,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   sequenced_invocation: {
     id: 'sequenced_invocation', name: 'Sequenced Invocation',
     description: "Allows trigger supports socketed into the same supported skill to trigger skills with long cast times, performing their full cast when triggered.",
-    color: '#b8a8e8', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#b8a8e8', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['longCast'],
     triggerPermit: true,
     mods: [],
     perLevel: [mod('castSpeed', 'increased', 0.05)],
@@ -888,7 +904,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
     presentation: { counter: 'embers' },
     id: 'cast_on_ignition', name: 'Cast on Ignition',
     description: "Supported skills cannot be cast manually and are instead toggled on or off. While active, every third Ignite you inflict triggers the supported skill, with a 0.2-second cooldown. Supports skills with a cast time of 0.5 seconds or less.",
-    color: '#ff9a4a', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#ff9a4a', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'statusApply', status: 'burn', power: 3, chance: 1, icd: 0.2 },
     mods: [],
     perLevel: [mod('triggerPower', 'flat', -0.25)],
@@ -898,7 +915,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
     presentation: { counter: 'venom' },
     id: 'cast_on_poison', name: 'Cast on Poison',
     description: "Supported skills cannot be cast manually and are instead toggled on or off. While active, every fifth Poison you inflict triggers the supported skill, with a 0.2-second cooldown. Supports skills with a cast time of 0.5 seconds or less.",
-    color: '#7ec850', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#7ec850', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'statusApply', status: 'poison', power: 5, chance: 1, icd: 0.2 },
     mods: [],
     perLevel: [mod('triggerPower', 'flat', -0.4)],
@@ -908,7 +926,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
     presentation: { counter: 'wounds' },
     id: 'cast_on_bleed', name: 'Cast on Laceration',
     description: "Supported skills cannot be cast manually and are instead toggled on or off. While active, every fourth Bleed you inflict triggers the supported skill, with a 0.2-second cooldown. Supports skills with a cast time of 0.5 seconds or less.",
-    color: '#b03030', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#b03030', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'statusApply', status: 'bleed', power: 4, chance: 1, icd: 0.2 },
     mods: [],
     perLevel: [mod('triggerPower', 'flat', -0.3)],
@@ -917,7 +936,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   cast_on_block: {
     id: 'cast_on_block', name: 'Cast on Block',
     description: "Supported skills cannot be cast manually and are instead toggled on or off. While active, blocking or parrying a hit triggers the supported skill at the attacker, with a 0.5-second cooldown. Supports skills with a cast time of 0.5 seconds or less.",
-    color: '#8ab8d8', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#8ab8d8', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'block', chance: 1, icd: 0.5 },
     mods: [],
     perLevel: [mod('triggerChance', 'flat', 0.05)],
@@ -926,7 +946,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   cast_on_kill: {
     id: 'cast_on_kill', name: 'Cast on Kill',
     description: "Supported skills cannot be cast manually and are instead toggled on or off. While active, killing an enemy with your hits triggers the supported skill at the target's location, with a 0.4-second cooldown. Supports skills with a cast time of 0.5 seconds or less.",
-    color: '#c8a0e8', excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    color: '#c8a0e8', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
     trigger: { on: 'kill', chance: 1, icd: 0.4 },
     mods: [],
     perLevel: [mod('triggerChance', 'flat', 0.05)],
@@ -993,7 +1014,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   skewering_blows: {
     id: 'skewering_blows', name: 'Skewering Blows',
     description: 'Attacks from supported skills impale enemies for 20% of the physical damage dealt, causing the next hit against the target to deal that stored damage.',
-    color: '#c8ccd8', requiresTags: ['attack'],
+    color: '#c8ccd8', requiresTags: ['attack'], requiresMechanisms: ['strikes'],
     mods: [mod('impalePower', 'flat', 0.2)],
     perLevel: [mod('impalePower', 'flat', 0.04)],
     weight: 6,
@@ -1003,7 +1024,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   curse_on_hit: {
     id: 'curse_on_hit', name: 'Hexbrand',
     description: 'Converts the supported curse into a toggled reservation that reserves 25% of your mana. While active, your hits apply the supported curse at 30% effect.',
-    color: '#b06bd4', requiresTags: ['curse'],
+    color: '#b06bd4', requiresTags: ['curse'], requiresMechanisms: ['exclusive:curseField'],
     curseOnHit: { damageScale: 0.3, reservePct: 0.25 },
     mods: [],
     perLevel: [mod('damage', 'increased', 0.06)],
@@ -1174,7 +1195,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   creeping_fumes: {
     id: 'creeping_fumes', name: 'Creeping Fumes',
     description: 'Lingering ground from supported skills deals 30% more damage, but only affects enemies that have remained inside it for at least 0.5 seconds.',
-    color: '#9ab86a', requiresTags: ['duration'],
+    color: '#9ab86a', requiresTags: ['duration'], requiresMechanisms: ['surface:standing'],
     exposure: { after: 0.5 },
     mods: [mod('damage', 'more', 0.3)],
     perLevel: [mod('damage', 'increased', 0.05)],
@@ -1225,7 +1246,9 @@ export const SUPPORTS: Record<string, SupportDef> = {
   stillwater_discipline: {
     id: 'stillwater_discipline', name: 'Stillwater Discipline',
     description: 'The gauge of supported channeled skills no longer decays while not channeling, but grants 10% reduced stored power.',
-    color: '#7ab0c8', requiresTags: ['channel'],
+    color: '#7ab0c8', excludeTags: ['guard'],
+    requiresMechanisms: ['brim'],
+    dropTags: ['channel'],
     mods: [mod('brimDecay', 'increased', -1), mod('brimPower', 'increased', -0.1)],
     perLevel: [mod('brimPower', 'increased', 0.02)],
     weight: 5,
@@ -1233,7 +1256,9 @@ export const SUPPORTS: Record<string, SupportDef> = {
   overbrim: {
     id: 'overbrim', name: 'Overbrim',
     description: 'The gauge of supported channeled skills grants 30% increased stored power, but fills 20% slower.',
-    color: '#c8a85a', requiresTags: ['channel'],
+    color: '#c8a85a', excludeTags: ['guard'],
+    requiresMechanisms: ['brim'],
+    dropTags: ['channel'],
     mods: [mod('brimPower', 'increased', 0.3), mod('brimFill', 'increased', -0.2)],
     perLevel: [mod('brimPower', 'increased', 0.03)],
     weight: 5,
@@ -1244,6 +1269,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'fleeting_devotion', name: 'Fleeting Devotion',
     description: 'Supported aura skills no longer reserve mana and instead last for 12 seconds when cast.',
     color: '#e8d44a', requiresTags: ['aura'],
+    requiresMechanisms: ['exclusive:auraReserve'],
     auraDuration: { seconds: 12 },
     mods: [],
     perLevel: [mod('effectDuration', 'increased', 0.08)],
@@ -1253,6 +1279,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'blood_pact', name: 'Blood Pact',
     description: 'Supported aura skills reserve life instead of mana.',
     color: '#c02848', requiresTags: ['aura'],
+    requiresMechanisms: ['exclusive:auraReserve'],
     reserveLife: true,
     mods: [],
     weight: 4,
@@ -1357,7 +1384,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   point_blank: {
     id: 'point_blank', name: 'Point Blank',
     description: 'Supported projectile attack skills deal up to 50% more damage to targets at close range, scaling down with distance.',
-    color: '#e07050', requiresTags: ['projectile', 'attack'],
+    color: '#e07050', requiresTags: ['attack'], requiresMechanisms: ['flight:mints'],
+    dropTags: ['projectile', 'attack'],
     mods: [mod('proximityDamage', 'flat', 0.5)],
     perLevel: [mod('proximityDamage', 'flat', 0.06)],
     weight: 6,
@@ -1365,7 +1393,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   pulsating_missiles: {
     id: 'pulsating_missiles', name: 'Pulsating Missiles',
     description: 'Projectiles from supported skills pulse in size by ±40% as they travel.',
-    color: '#9ad8e8', requiresTags: ['projectile'],
+    color: '#9ad8e8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('projPulse', 'flat', 0.4)],
     perLevel: [mod('projPulse', 'flat', 0.05)],
     weight: 6,
@@ -1647,6 +1675,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'spooling', name: 'Spooling Barrage',
     description: 'Supported channeled projectile skills fire +1 projectile per 2.5 seconds of continuous channeling, up to +3 projectiles, and cost 25% more mana.',
     color: '#b06bd4', requiresTags: ['channel'], excludeTags: ['guard'],
+    requiresMechanisms: ['flight:mints'],
     mods: [mod('channelSpool', 'flat', 0.4), mod('manaCost', 'more', 0.25)],
     perLevel: [mod('channelSpool', 'flat', 0.1), mod('channelSpoolCap', 'flat', 0.5)],
     weight: 5,
@@ -1657,6 +1686,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'mounting_frenzy', name: 'Mounting Frenzy',
     description: "Supported channeled skills gain +1 projectile for every 8 hits landed during an unbroken channel, up to +3 projectiles, and cost 20% more mana.",
     color: '#e06a50', requiresTags: ['channel'], excludeTags: ['guard'],
+    requiresMechanisms: ['flight:mints'],
     mods: [mod('channelHitSpool', 'flat', 0.125), mod('manaCost', 'more', 0.2)],
     perLevel: [mod('channelHitSpool', 'flat', 0.03)],
     weight: 5,
@@ -1670,6 +1700,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     // Held modes can't refill a bar they don't have; deploy/utility casts
     // have no payoff to multiply (the no-op-socket discipline).
     excludeTags: ['channel', 'guard', 'movement', 'aura', 'summon', 'totem', 'trap', 'mine', 'buff', 'warcry'],
+    requiresMechanisms: ['barCast:overcharge'],
     // The granted tag is the composition seam: Spark Discipline gates on
     // it, so the release-window gem only sockets where a spark can exist.
     grantsTags: ['overcharge'],
@@ -1691,6 +1722,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: "Pressing the skill key again near the end of the cast bar (or releasing during the window while overcharging) causes the supported skill to deal 70% more damage.",
     color: '#ffd88a', requiresTags: ['attack', 'spell'],
     excludeTags: ['channel', 'guard', 'movement', 'aura', 'summon', 'totem', 'trap', 'mine', 'buff', 'warcry', 'instant'],
+    requiresMechanisms: ['barCast:timing'],
     mods: [],
     strikeTiming: { kind: 'perfect', bonus: 0.7 },
     perLevel: [mod('damage', 'increased', 0.05)],
@@ -1702,6 +1734,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: "Pressing the skill key again as the cast bar crosses a random marker (or releasing on the marker while overcharging) causes the supported skill to deal 120% more damage.",
     color: '#e8f0ff', requiresTags: ['attack', 'spell'],
     excludeTags: ['channel', 'guard', 'movement', 'aura', 'summon', 'totem', 'trap', 'mine', 'buff', 'warcry', 'instant'],
+    requiresMechanisms: ['barCast:timing'],
     mods: [],
     strikeTiming: { kind: 'timed', bonus: 1.2 },
     perLevel: [mod('damage', 'increased', 0.05)],
@@ -1872,7 +1905,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   mirror_coating: {
     id: 'mirror_coating', name: 'Mirror Coating',
     description: 'Protection domes from supported guard skills deflect enemy projectiles back at attackers instead of destroying them.',
-    color: '#9ad8c8', requiresTags: ['guard'],
+    color: '#9ad8c8', requiresTags: ['guard'], requiresMechanisms: ['dome'],
     mods: [mod('domeDeflects', 'flat', 1)],
     perLevel: [mod('aoeRadius', 'increased', 0.08)],
     weight: 4,
@@ -2331,6 +2364,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'accelerando', name: 'Accelerando',
     description: "Sequential pulses, cascades, and salvos from supported skills trigger progressively faster, reducing each interval to 70% of the previous one. Supported skills deal 10% less damage.",
     color: '#e8d088', requiresTags: ['aoe'],
+    requiresMechanisms: ['exclusive:cadence'],
     cadence: { intervalStep: 0.7 },
     mods: [mod('damage', 'more', -0.1)],
     perLevel: [mod('damage', 'increased', 0.05)],
@@ -2340,6 +2374,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'ritardando', name: 'Ritardando',
     description: "Sequential pulses, cascades, and salvos from supported skills trigger progressively slower, extending each interval to 140% of the previous one. Supported skills deal 25% more damage.",
     color: '#c8b078', requiresTags: ['aoe'],
+    requiresMechanisms: ['exclusive:cadence'],
     cadence: { intervalStep: 1.4 },
     mods: [mod('damage', 'more', 0.25)],
     perLevel: [mod('damage', 'increased', 0.05)],
@@ -2350,6 +2385,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'square_sigil', name: 'Square Sigil',
     description: "Converts the area of effect of supported skills into a square.",
     color: '#b8a8d8', requiresTags: ['aoe'],
+    requiresMechanisms: ['exclusive:aoeShape'],
     mods: [mod('aoeShape', 'override', AOE_SHAPE.square)],
     perLevel: [mod('aoeRadius', 'increased', 0.06)],
     weight: 6,
@@ -2359,6 +2395,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'triangle_sigil', name: 'Triangle Sigil',
     description: "Converts the area of effect of supported skills into a forward-pointing triangle that deals 15% more damage.",
     color: '#d8a8b8', requiresTags: ['aoe'],
+    requiresMechanisms: ['exclusive:aoeShape'],
     mods: [
       mod('aoeShape', 'override', AOE_SHAPE.triangle),
       mod('damage', 'more', 0.15),
@@ -2473,7 +2510,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   soul_tether: {
     id: 'soul_tether', name: 'Soul Tether',
     description: "Persistent minions from supported skills have 40% reduced respawn time.",
-    color: '#9ab8d8', requiresTags: ['summon'],
+    color: '#9ab8d8', requiresTags: ['summon'], requiresMechanisms: ['minionLifecycle:respawn'],
     mods: [mod('minionRespawnTime', 'increased', -0.4)],
     perLevel: [mod('minionRespawnTime', 'increased', -0.08)],
     weight: 7,
@@ -2782,7 +2819,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   fulminate: {
     id: 'fulminate', name: 'Fulminate',
     description: 'Supported projectiles pierce 2 additional targets, and explosive projectile payloads detonate on every hit rather than only at the end of their flight.',
-    color: '#f0a048', requiresTags: ['projectile'],
+    color: '#f0a048', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [
       mod('pierceCount', 'flat', 2),
       mod('projHitDetonate', 'flat', 1),
@@ -2918,7 +2955,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   polyphony: {
     id: 'polyphony', name: 'Polyphony',
     description: 'Supported skills deal 30% more damage after you have used three different skills in a row, and have 15% increased mana cost.',
-    color: '#b8a8e8', requiresTags: ['attack', 'spell'],
+    color: '#b8a8e8', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [
       mod('damage', 'more', 0.3, undefined, 'comboVaried'),
       mod('manaCost', 'increased', 0.15),
@@ -2930,7 +2967,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   ostinato: {
     id: 'ostinato', name: 'Ostinato',
     description: 'Supported skills deal 25% more damage after you have used the same skill three times in a row, and have 10% increased mana cost.',
-    color: '#d8a05a', requiresTags: ['attack', 'spell'],
+    color: '#d8a05a', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [
       mod('damage', 'more', 0.25, undefined, 'comboRepeated'),
       mod('manaCost', 'increased', 0.1),
@@ -3161,6 +3198,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     // 'totem' is the umbrella tag every deployed object carries (sentries,
     // totems, pylons); minions stay excluded by simply not being listed.
     color: '#c8b8a0', requiresTags: ['trap', 'mine', 'totem'],
+    grantsTags: ['tether'],
     mods: [],
     tether: { visual: 'tripwire', link: 'caster', dps: 7, damageType: 'physical', width: 8 },
     weight: 6,
@@ -3170,6 +3208,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'tripwire_web', name: 'Tripwire Web',
     description: 'Deployed traps, mines, and totems from supported skills tether razor wires to nearby devices of the same skill, dealing physical damage over time to enemies touching a line.',
     color: '#b0a890', requiresTags: ['trap', 'mine', 'totem'],
+    grantsTags: ['tether'],
     mods: [],
     tether: { visual: 'tripwire_web', link: 'network', dps: 7, damageType: 'physical', width: 8, radius: 380 },
     weight: 5,
@@ -3179,6 +3218,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'transient_inferno', name: 'Transient Inferno',
     description: 'Deployed objects from supported skills link a beam of fire back to you, dealing fire damage over time to enemies in the line.',
     color: '#ff8a3a', requiresTags: ['totem', 'aura'],
+    requiresMechanisms: ['spawnedObject'],
+    grantsTags: ['tether'],
     mods: [],
     tether: { visual: 'transient_inferno', link: 'caster', dps: 9, damageType: 'fire', width: 14 },
     weight: 5,
@@ -3188,6 +3229,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'lifeline', name: 'Lifeline',
     description: 'Supported targeted skills link you to the target for 8 seconds with a healing tether that restores life over time to you, the target, and any allies touching the line.',
     color: '#7ec88a', requiresTags: ['targeted'],
+    grantsTags: ['tether'],
     mods: [],
     tether: { visual: 'lifeline', link: 'target', affects: 'allies', healPerSec: 8, width: 16, duration: 8, color: '#7ec88a' },
     weight: 5,
@@ -3197,6 +3239,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'witchfire_leash', name: 'Witchfire Leash',
     description: 'Supported targeted skills link you to the target for 8 seconds with a witchfire tether that deals chaos damage over time to enemies touching the line.',
     color: '#9a5ad0', requiresTags: ['targeted'],
+    grantsTags: ['tether'],
     mods: [],
     tether: { visual: 'witchfire_leash', link: 'target', affects: 'enemies', dps: 8, damageType: 'chaos', width: 12, duration: 8 },
     weight: 5,
@@ -3205,7 +3248,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   taut_wire: {
     id: 'taut_wire', name: 'Taut Wire',
     description: 'Tethers from supported skills deal 50% increased damage and are 30% wider.',
-    color: '#d8c8b0',
+    color: '#d8c8b0', requiresTags: ['tether'],
     mods: [
       mod('tetherDamage', 'increased', 0.5),
       mod('tetherWidth', 'increased', 0.3),
@@ -3218,6 +3261,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'charged_span', name: 'Charged Span',
     description: 'Objects placed by supported movement skills tether a lightning arc between each other, dealing lightning damage over time to enemies touching the arc.',
     color: '#d8e84a', requiresTags: ['movement'],
+    requiresMechanisms: ['spawnedObject'],
+    grantsTags: ['tether'],
     mods: [],
     tether: { visual: 'charged_span', link: 'network', dps: 8, damageType: 'lightning', width: 10, radius: 800 },
     weight: 4,
@@ -3228,7 +3273,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   walking_meditation: {
     id: 'walking_meditation', name: 'Walking Meditation',
     description: "Allows you to move at 25% of normal movement speed while channeling supported skills, even if the skill normally roots you.",
-    color: '#a8d8c8', requiresTags: ['channel'],
+    color: '#a8d8c8', requiresTags: ['channel'], excludeTags: ['guard'],
     mods: [mod('channelMobility', 'flat', 0.25)],
     perLevel: [mod('channelMobility', 'flat', 0.1)],
     weight: 6,
@@ -3237,7 +3282,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   weathervane: {
     id: 'weathervane', name: 'Weathervane',
     description: "Grants 60% increased turn rate while channeling supported skills.",
-    color: '#c8d8e8', requiresTags: ['channel'],
+    color: '#c8d8e8', requiresTags: ['channel'], excludeTags: ['guard'],
+    requiresMechanisms: ['turnLimited'],
     mods: [mod('channelTurnRate', 'increased', 0.6)],
     perLevel: [mod('channelTurnRate', 'increased', 0.15)],
     weight: 6,
@@ -3265,6 +3311,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'alternating_strikes', name: 'Alternating Strikes',
     description: "Supported melee skills swing in a two-step sequence: one strike 70 degrees to one flank, followed 0.2 seconds later by an answering strike 70 degrees to the opposite flank.",
     color: '#88c0d8', requiresTags: ['melee'],
+    requiresMechanisms: ['exclusive:aim'],
     mods: [],
     aim: { sequence: { steps: [-70, 70], pause: 0.2 } },
     weight: 5,
@@ -3273,7 +3320,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   wild_abandon: {
     id: 'wild_abandon', name: 'Wild Abandon',
     description: "Supported melee skills strike at random angles across a 220-degree sector and have 50% increased random-strike arc.",
-    color: '#78c0e8',
+    color: '#78c0e8', requiresTags: ['melee'],
+    requiresMechanisms: ['exclusive:aim'],
     // The GRAFT is the identity (AimSpec.random on any strike — a socketed
     // transform wins over the innate one); randomArc then widens the
     // sector, here and on innately-random skills alike.
@@ -3286,7 +3334,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   measured_blade: {
     id: 'measured_blade', name: 'Measured Blade',
     description: "Supported melee skills have 60% less random-strike arc and 40% less swing arc, and deal 20% more damage.",
-    color: '#a8c8d8',
+    color: '#a8c8d8', requiresTags: ['melee'],
     mods: [
       mod('randomArc', 'more', -0.6),
       mod('swingArc', 'more', -0.4),
@@ -3436,7 +3484,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'detonating_passage', name: 'Detonating Passage',
     description: "Projectiles from supported skills trigger explosions along their flight path, each dealing 35% of the skill's damage.",
     color: '#f0b060', requiresTags: ['projectile'],
-    requiresMechanisms: ['flight:mints'],
+    requiresMechanisms: ['flight:mints', 'exclusive:trail'],
     mods: [],
     trail: { every: 80, blast: { radius: 55, damageScale: 0.35 } },
     weight: 5,
@@ -3446,7 +3494,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'scorched_wake', name: 'Scorched Wake',
     description: "Projectiles from supported skills leave patches of burning ground along their flight path for 2.5 seconds, dealing 30% of the skill's damage every 0.4 seconds.",
     color: '#e88a4a', requiresTags: ['projectile'],
-    requiresMechanisms: ['flight:mints'],
+    requiresMechanisms: ['flight:mints', 'exclusive:trail'],
     mods: [],
     trail: { every: 90, zone: { radius: 40, duration: 2.5, tickInterval: 0.4, damageScale: 0.3 } },
     weight: 5,
@@ -3456,7 +3504,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'sloughing_wake', name: 'Sloughing Wake',
     description: "Projectiles from supported skills shed shrinking ground patches along their flight path that deal 28% of the skill's damage over 2.8 seconds, lasting up to 2.2x longer when moving slowly and down to 0.5x when moving fast.",
     color: '#9ab84a', requiresTags: ['projectile'],
-    requiresMechanisms: ['flight:mints'],
+    requiresMechanisms: ['flight:mints', 'exclusive:trail'],
     mods: [],
     trail: {
       every: 74,
@@ -3482,7 +3530,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   slow_match: {
     id: 'slow_match', name: 'Slow Match',
     description: "Delayed fuse effects on supported skills have 50% longer fuse duration and 40% increased fuse damage.",
-    color: '#b08a5a',
+    color: '#b08a5a', requiresMechanisms: ['fuse'],
     mods: [mod('fuseDelay', 'increased', 0.5), mod('fusePower', 'increased', 0.4)],
     perLevel: [mod('fusePower', 'increased', 0.04)],
     weight: 4, minDropLevel: 8,
@@ -3748,7 +3796,9 @@ export const SUPPORTS: Record<string, SupportDef> = {
     presentation: { counter: 'runes' },
     id: 'unleash', name: 'Unleash',
     description: "Supported skills gain 1 Seal every 1.4 seconds while not casting, up to 2 Seals. Casting consumes all Seals to re-cast the skill once per Seal in rapid succession, and deals 25% less damage.",
-    color: '#b8d858', excludeTags: ['channel', 'movement', 'summon', 'aura', 'totem'],
+    color: '#b8d858',
+    excludeTags: ['channel', 'guard', 'movement', 'summon', 'aura', 'totem', 'trap', 'mine', 'flask'],
+    requiresMechanisms: ['unleashable'],
     mods: [
       mod('unleashMax', 'flat', 2),
       mod('damage', 'more', -0.25),
@@ -3762,7 +3812,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   reverberation: {
     id: 'reverberation', name: 'Reverberation',
     description: "Melee strikes from supported skills chain outward to hit 1 additional nearby enemy beyond the swing arc.",
-    color: '#c8a878', requiresTags: ['melee'],
+    color: '#c8a878', requiresTags: ['melee'], requiresMechanisms: ['meleeSwing'],
     mods: [mod('meleeReverb', 'flat', 1)],
     perLevel: [mod('meleeReverb', 'flat', 0.5)],
     weight: 8,
@@ -3889,6 +3939,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'returning', name: 'Returning',
     description: "Projectiles from supported skills return to their origin at the end of their flight, hitting enemies along the return path.",
     color: '#88b8d8', requiresTags: ['projectile'],
+    requiresMechanisms: ['exclusive:projReturn'],
     mods: [mod('projReturn', 'override', PROJ_RETURN.origin)],
     perLevel: [mod('damage', 'increased', 0.06)],
     weight: 8,
@@ -3898,6 +3949,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'boomerang', name: 'Boomerang',
     description: "Projectiles from supported skills return to your current position at the end of their flight, hitting enemies along the return path.",
     color: '#68a8c8', requiresTags: ['projectile'],
+    requiresMechanisms: ['exclusive:projReturn'],
     mods: [mod('projReturn', 'override', PROJ_RETURN.caster)],
     perLevel: [mod('damage', 'increased', 0.06)],
     weight: 7,
@@ -3973,6 +4025,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: "Supported skills are cast by a placed totem instead of by you and deal 25% less damage. Placing a totem takes twice the skill's cast time.",
     color: '#c89868',
     requiresTags: ['attack', 'spell'],
+    requiresMechanisms: ['totemable'],
     // 'mirage'/'clone' cross-exclusion: a totem-intercepted cast never runs
     // the echo hooks (the echo gem would be dead weight), and vice versa.
     excludeTags: ['aura', 'summon', 'totem', 'trap', 'mine', 'movement', 'warcry', 'buff', 'mirage', 'clone'],
@@ -4084,7 +4137,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'sweeping_blow', name: 'Sweeping Blow',
     description: "Supported melee cone skills project their swing forward as a traveling crescent wave that hits each enemy in its path once. Supported skills deal 20% less damage and cost 35% more mana.",
     color: '#c8a05e',
-    requiresTags: ['melee'],
+    requiresTags: ['melee'], requiresMechanisms: ['meleeSwing'],
     // Natively-sweeping skills (Reap) refuse the dead socket.
     excludeTags: ['sweep'],
     grantsTags: ['aoe', 'duration'],
@@ -4123,6 +4176,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: "Decaying minions from supported skills decay 40% slower and deal 20% less damage.",
     color: '#8a6ad8',
     requiresTags: ['minion'],
+    requiresMechanisms: ['minionLifecycle:decay'],
     mods: [
       mod('minionDecayRate', 'more', -0.4),
       mod('minionDamage', 'more', -0.2),
@@ -4165,7 +4219,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   bristling_riposte: {
     id: 'bristling_riposte', name: 'Bristling Riposte',
     description: 'Hits from supported skills gain 80% of your flat thorns as added physical damage.',
-    color: '#b09060', requiresTags: ['melee', 'attack'],
+    color: '#b09060', requiresTags: ['melee', 'attack'], requiresMechanisms: ['strikes'],
     mods: [mod('thornsToHit', 'flat', 0.8)],
     perLevel: [mod('thornsToHit', 'flat', 0.15)],
     weight: 5,
@@ -4303,6 +4357,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'anchored_focus', name: 'Anchored Focus',
     description: "Supported channeled skills lock their target location when channeling begins, keeping all pulses and releases on that point, and deal 15% more damage.",
     color: '#a8a8d8', requiresTags: ['channel'], excludeTags: ['guard'],
+    requiresMechanisms: ['steerable'],
     mods: [mod('channelLockAim', 'flat', 1), mod('damage', 'more', 0.15)],
     perLevel: [mod('damage', 'increased', 0.05)],
     weight: 5,
@@ -4311,7 +4366,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   reckless_breadth: {
     id: 'reckless_breadth', name: 'Reckless Breadth',
     description: "Supported melee skills have 80% increased swing arc and 30% less reach.",
-    color: '#e88a68', requiresTags: ['melee'],
+    color: '#e88a68', requiresTags: ['melee'], requiresMechanisms: ['meleeSwing:arc'],
     mods: [
       mod('swingArc', 'increased', 0.8),
       mod('meleeReach', 'more', -0.3),
@@ -4323,7 +4378,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   communal_rites: {
     id: 'communal_rites', name: 'Communal Rites',
     description: "35% of minion blessings granted by supported skills also apply to you.",
-    color: '#c8b8d8', requiresTags: ['minion'],
+    color: '#c8b8d8', requiresTags: ['minion'], requiresMechanisms: ['offeringBuff'],
     mods: [mod('offeringShare', 'flat', 0.35)],
     perLevel: [mod('offeringShare', 'flat', 0.08)],
     weight: 5,
@@ -4408,6 +4463,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     color: '#9ae0c8',
     requiresTags: ['attack', 'spell'],
     excludeTags: ['channel', 'flask', 'aura', 'summon', 'totem', 'guard'],
+    requiresMechanisms: ['bankless'],
     grantsTags: ['munition'],
     munition: { rounds: 3 },
     mods: [
@@ -4513,6 +4569,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'orbital_sweep', name: 'Orbital Sweep',
     description: "Supported channeled beam skills automatically rotate around you while channeled and deal 10% more damage.",
     color: '#b8c8e8', requiresTags: ['channel'], excludeTags: ['guard'],
+    requiresMechanisms: ['steerable'],
     mods: [mod('channelAutoSpin', 'flat', 1.7), mod('damage', 'more', 0.1)],
     perLevel: [mod('channelAutoSpin', 'flat', 0.3)],
     weight: 5,
@@ -4531,7 +4588,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
   enduring_snares: {
     id: 'enduring_snares', name: 'Enduring Snares',
     description: "Ground traps and snares from supported skills re-arm on a 3-second cooldown instead of being consumed when triggered, and deal 15% less damage.",
-    color: '#b0a888', requiresTags: ['duration', 'trap'],
+    color: '#b0a888', requiresTags: ['duration'], requiresMechanisms: ['embed'],
+    dropTags: ['duration', 'trap'],
     mods: [mod('embedIcd', 'flat', 3), mod('damage', 'more', -0.15)],
     perLevel: [mod('embedIcd', 'flat', -0.35)],
     weight: 5,
@@ -4571,7 +4629,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   deliberate_ruin: {
     id: 'deliberate_ruin', name: 'Deliberate Ruin',
     description: "Supported skills have 30% less cast speed and deal 35% more damage. Cannot support channeled, instant, or guard skills.",
-    color: '#b878b8', requiresTags: ['spell'],
+    color: '#b878b8', requiresTags: ['spell'], requiresMechanisms: ['strikes'],
     excludeTags: ['channel', 'instant', 'guard'],
     mods: [
       mod('castSpeed', 'more', -0.3),
@@ -4665,7 +4723,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'ritual_ground', name: 'Ritual Ground',
     constructLooks: { channelVessel: 'object_channel_vessel' },
     description: "Supported channeled skills instead place a vessel at the target location on cast that channels the skill autonomously for 4 seconds. Supported skills cost 35% more mana.",
-    color: '#b8a0d0', requiresTags: ['channel'], excludeTags: ['guard'],
+    color: '#b8a0d0', requiresTags: ['channel'], excludeTags: ['guard', 'totem'],
     mods: [mod('channelPersist', 'flat', 4), mod('manaCost', 'more', 0.35)],
     perLevel: [mod('channelPersist', 'flat', 0.8)],
     weight: 5,
@@ -4695,7 +4753,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     presentation: { counter: 'effigies' },
     id: 'risen_offering', name: 'Risen Offering',
     description: "Supported offering skills summon a mobile effigy at your feet that carries the offering aura and fires homing chaos wisps at enemies inside. Supported skills cost 25% more mana.",
-    color: '#b06888', requiresTags: ['corpse'], excludeTags: ['buff'],
+    color: '#b06888', requiresTags: ['corpse'], excludeTags: ['buff'], requiresMechanisms: ['surface:standing'],
     turret: { castSkillId: 'offering_wisp', life: 50, look: 'offering_effigy' },
     mods: [mod('manaCost', 'more', 0.25)],
     perLevel: [mod('effectDuration', 'increased', 0.08)],
@@ -4705,7 +4763,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   sundering_flight: {
     id: 'sundering_flight', name: 'Sundering Flight',
     description: "Projectiles from supported skills tear a fissure along their flight path that lingers for 1.2 seconds and deals 40% of the skill's damage. Supported skills cost 30% more mana.",
-    color: '#c8a058', requiresTags: ['projectile'],
+    color: '#c8a058', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     fissureTrail: { radius: 24, linger: 1.2, tickInterval: 0.4, damageScale: 0.4 },
     mods: [mod('manaCost', 'more', 0.3)],
     perLevel: [mod('damage', 'increased', 0.06)],
@@ -4741,7 +4799,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   miasma: {
     id: 'miasma', name: 'Miasma',
     description: "Supported curse skills become toggled auras that reserve 25% mana and apply the curse at 40% effect to nearby enemies every 0.75 seconds.",
-    color: '#a868c8', requiresTags: ['curse'],
+    color: '#a868c8', requiresTags: ['curse'], requiresMechanisms: ['exclusive:curseField'],
     curseField: { mode: 'follow', radius: 170, tickInterval: 0.75, damageScale: 0.4, reservePct: 0.25 },
     mods: [],
     perLevel: [mod('aoeRadius', 'increased', 0.06)],
@@ -4752,7 +4810,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     presentation: { counter: 'mires' },
     id: 'miasmic_ground', name: 'Miasmic Ground',
     description: "Supported curse skills create a cursed ground patch for 10 seconds (up to 1 active at a time) that applies the curse at 50% effect every 0.6 seconds.",
-    color: '#8858b8', requiresTags: ['curse'],
+    color: '#8858b8', requiresTags: ['curse'], requiresMechanisms: ['exclusive:curseField'],
     curseField: { mode: 'ground', radius: 150, tickInterval: 0.6, damageScale: 0.5, duration: 10 },
     mods: [],
     perLevel: [mod('effectDuration', 'increased', 0.08)],
@@ -4848,7 +4906,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'guarded_casting', name: 'Guarded Casting',
     description: "Supported skills can only be cast while guarding, firing instantly without interrupting block, dealing 20% more damage, and gaining +4 seconds to cooldown.",
     color: '#c8b890',
-    excludeTags: ['channel', 'guard', 'aura', 'movement'],
+    excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['guardCastable'],
     guardCast: true,
     gate: { guard: true },
     mods: [
@@ -5285,7 +5344,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   hunters_momentum: {
     id: 'hunters_momentum', name: "Hunter's Momentum",
     description: "Supported skills deal 20% more damage and grant 10% increased movement speed if you have killed an enemy recently.",
-    color: '#d8a060', requiresTags: ['attack', 'spell'],
+    color: '#d8a060', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('damage', 'more', 0.2, undefined, 'recentlyKilled'), mod('moveSpeed', 'increased', 0.1, undefined, 'recentlyKilled')],
     perLevel: [mod('damage', 'more', 0.03, undefined, 'recentlyKilled')],
     weight: 7, minDropLevel: 3,
@@ -5293,7 +5352,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   steady_nerve: {
     id: 'steady_nerve', name: 'Steady Nerve',
     description: "Supported skills deal 25% more damage if you have not been hit recently.",
-    color: '#8fa8d8', requiresTags: ['attack', 'spell'],
+    color: '#8fa8d8', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [mod('damage', 'more', 0.25, undefined, 'notHurtRecently')],
     perLevel: [mod('damage', 'more', 0.03, undefined, 'notHurtRecently')],
     weight: 7, minDropLevel: 3,
@@ -5302,7 +5361,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   deaths_door: {
     id: 'deaths_door', name: "Death's Door",
     description: "Supported skills deal 3% increased damage per 10% of your missing life.",
-    color: '#c85050', requiresTags: ['attack', 'spell'],
+    color: '#c85050', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [gaugeMod('damage', 'increased', 0.03, 'life:missing')],
     perLevel: [gaugeMod('damage', 'increased', 0.005, 'life:missing')],
     weight: 6, minDropLevel: 4,
@@ -5310,7 +5369,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   crowd_favor: {
     id: 'crowd_favor', name: 'Crowd Favor',
     description: "Supported skills deal 3% increased damage per nearby enemy, up to 30%.",
-    color: '#e8924a', requiresTags: ['attack', 'spell'],
+    color: '#e8924a', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [gaugeMod('damage', 'increased', 0.03, 'foes:near')],
     perLevel: [gaugeMod('damage', 'increased', 0.005, 'foes:near')],
     weight: 6, minDropLevel: 4,
@@ -5319,7 +5378,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   at_the_brink: {
     id: 'at_the_brink', name: 'At the Brink',
     description: "Supported skills gain +40% critical strike multiplier while you have at least 5 Fury charges.",
-    color: '#ff8a4a', requiresTags: ['attack', 'spell'],
+    color: '#ff8a4a', requiresTags: ['attack', 'spell'], requiresMechanisms: ['strikes'],
     mods: [gaugeGateMod('critMulti', 'flat', 0.4, 'charge:fury', 5)],
     perLevel: [gaugeGateMod('critMulti', 'flat', 0.06, 'charge:fury', 5)],
     weight: 5, minDropLevel: 6,

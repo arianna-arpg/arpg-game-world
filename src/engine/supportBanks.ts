@@ -23,7 +23,12 @@ export function channelSpoolBank(owner:Actor,seconds:number,hits:number,tags:Set
 }
 
 export function gatheredCast(inst:SkillInstance,mode=instanceCastMode(inst)) {
-  if (mode==='cast' && !inst.def.concentration && inst.def.useTime>=.3) return socketSpec(inst,'gather');
+  const d=inst.def.delivery;
+  if ((mode==='cast' || mode==='perfect' || mode==='timed')
+    && !inst.def.concentration && !inst.def.pool && !inst.def.invokes
+    && !(d.type==='ground' && d.strobe) && !(d.type==='summon' && d.replenish)
+    && !socketSpec(inst,'guardCast')
+    && inst.def.useTime>=.3) return socketSpec(inst,'gather');
 }
 
 export function canPlantSkillTotem(inst:SkillInstance) {

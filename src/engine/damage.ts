@@ -332,7 +332,7 @@ function foldSkillDamage(
     const th = caster.sheet.get('thorns');
     if (th > 0) {
       amounts.physical = (amounts.physical ?? 0)
-        + th * spikes * caster.sheet.get('damage', skillContextTags(def, SINGLE_DAMAGE_TAG.physical), extra);
+        + th * spikes * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
     }
   }
 
@@ -677,6 +677,32 @@ export interface SkillDamagePreview {
  * Never rolls, never touches the rng — safe to call from a hover, a HUD
  * sweep, or the sim, as often as a panel likes.
  */
+/** Shared cost-as-damage flat bonus (Mana Feeder / Blood Toll equivalents),
+ *  read identically by World.executeSkill and skillPreview.ts. */
+export function skillCostFlatBonus(
+  caster: Actor, inst: SkillInstance, paidCost: { mana: number; life: number },
+): Partial<Record<DamageType, number>> | undefined {
+  const tags = skillContextTags(inst);
+  const extra = instanceMods(inst);
+  const perMana = caster.sheet.get('costDamage_mana', tags, extra);
+  const perLife = caster.sheet.get('costDamage_life', tags, extra);
+  const total = (paidCost.mana * perMana + paidCost.life * perLife)
+    * (inst.def.addedEffectiveness ?? 1);
+  if (total <= 0) return undefined;
+  const out: Partial<Record<DamageType, number>> = {};
+  const entries = Object.entries(inst.def.baseDamage ?? {}) as [DamageType, [number, number]][];
+  let mass = 0;
+  for (const [, r] of entries) mass += (r[0] + r[1]) / 2;
+  if (mass > 0) {
+    for (const [k, r] of entries) {
+      out[k] = (out[k] ?? 0) + total * ((r[0] + r[1]) / 2 / mass);
+    }
+  } else {
+    out.physical = total;
+  }
+  return out;
+}
+
 export function skillDamageBands(
   caster: Actor, inst: SkillInstance,
   flatBonus?: Partial<Record<DamageType, number>>,

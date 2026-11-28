@@ -172,6 +172,9 @@ export interface CastingState {
   /** trackAim:false / anchored channels: the aim STAMPED at press — pulses
    *  fire at this point, not the live cursor (a black hole doesn't move). */
   lockedAim?: Vec2;
+  /** Initial cast distance for locked-aim Orbital Sweep channels so moving
+   *  while channeling sweeps a constant-radius orbit around the caster. */
+  orbitReach?: number;
   /** Landed hits banked during THIS unbroken channel (channelHitSpool). */
   hitSpool?: number;
   // overcharge state: banked stages + seconds since the last bar completed
@@ -250,6 +253,10 @@ export interface CastingState {
    *  press SPENT from its bank, carried to the bar's completion so the cast
    *  grows by them (executeSkill opts.ventRounds). */
   ventRounds?: number;
+  /** stepsFromBank count captured at press for non-instant casts/holds. */
+  bankSteps?: number;
+  /** True when this cast bar was started by a trigger permit (Sequenced Invocation). */
+  triggered?: boolean;
   /** INVOCATION weave clock: held channels bank one rune per second. */
   runeTick?: number;
   /** CAST-WHILE-HOLDING metronome: counts down to the next channelBeat /
@@ -352,6 +359,8 @@ export interface ConstructState {
   holdOnce?: boolean;
   /** holdOnce bookkeeping: the single cast has been started. */
   started?: boolean;
+  /** Single-use trap/mine detonated cleanly: scheduled repeats/salvos finish at its last spot. */
+  spentDevice?: boolean;
   /** FOLLOWER construct (Holy Relic): glides at the owner's shoulder. */
   follows?: boolean;
   /** THE BELL: casts its skill at itself when struck; next ring's clock. */
@@ -1507,6 +1516,7 @@ export class Actor {
   /** RESTORE STREAMS (restoreOverTime — the flask pours): each entry
    *  trickles a resource until spent. Life flows through healBy. */
   restoreStreams: { resource: 'life' | 'mana' | 'es'; perSec: number; remaining: number;
+    overheal?: number;
     onHeal?: (amount:number)=>void;
     feedingCue?: import('../data/feedingCues').FeedingCueSpec | false }[] = [];
   /** THE PRIMED POUR (pourPrime): full-pool sips BANKED at press — every
@@ -1713,7 +1723,7 @@ export class Actor {
    *  (SupportDef.gather — no def.channel to look up) decay correctly.
    *  Fed by held channels, drained by the decay sweep, spent by
    *  releases. Lazy — most bodies never brim. */
-  brims?: Map<string, { fill: number; inst: SkillInstance; spec: BrimSpec }>;
+  brims?: Map<string, { fill: number; inst: SkillInstance; spec: BrimSpec; paidMana?: number; paidLife?: number; indicatorAt?: number }>;
   /** The wake's runtime ledger: travel accrued toward the next shed, last
    *  frame's position (the displacement source), and the payload instance
    *  minted lazily at first shed. */
@@ -4171,7 +4181,7 @@ export class Actor {
         // would). Without the stat, spill evaporates exactly as before.
         const spill = step * this.sheet.get('healTaken') - landed;
         if (spill > 0.0001) {
-          const oh = this.sheet.get('overheal');
+          const oh = Math.max(this.sheet.get('overheal'), st.overheal ?? 0);
           if (oh > 0) {
             const restoreGainBefore = this.absorb;
             this.absorb = Math.min(this.maxLife() * 0.5, this.absorb + spill * oh);
