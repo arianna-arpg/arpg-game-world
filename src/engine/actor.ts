@@ -572,6 +572,7 @@ export interface LeapState {
   radius: number;
   inst: SkillInstance;
   dmgMult: number;
+  flatBonus?: Partial<Record<DamageType, number>>;
   wasUntargetable: boolean;
   /** CAST HONESTY (LeapDelivery.telegraph): the landing ring is painted at
    *  `dest` for the whole flight — drawn where it WILL land, read by the

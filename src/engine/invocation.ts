@@ -29,7 +29,8 @@ export function makeInvocationPayload(host: SkillInstance, recipe: SkillDef, las
   const payload = makeSkillInstance({ ...recipe, tags, leveling: { perLevel: [] }, thresholds: undefined }, effectiveSkillLevel(host));
   payload.extraMods = [...instanceInnateMods(host)];
   if (element && element !== 'physical') payload.extraMods.push(mod(conversionStat('physical', element), 'override', 1));
-  payload.sockets = hostSockets(host).map(s => ({ ...s }));
+  payload.sockets = hostSockets(host).filter(s => !s.def.levelBonus).map(s => ({ ...s }));
+  payload.state = (host.state ??= {});
   payload.invocationHost = host;
   return payload;
 }

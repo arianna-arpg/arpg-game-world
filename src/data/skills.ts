@@ -7030,6 +7030,7 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Conjure a non-damaging fog cloud for 5 seconds. Enemies that remain inside for 1.2 seconds have 35% less movement speed, 20% less attack and cast speed, and take 10% more damage while inside.",
     tags: ['spell', 'chaos', 'aoe', 'duration', 'curse'], color: '#b8a8d8',
     manaCost: 16, cooldown: 8, useTime: 0.7,
+    baseDamage: { chaos: [9, 14] },
     delivery: {
       // A pure fume DOMAIN: no impact, no ticks (the interval outlives the
       // linger — the rune_of_power trick); the stupor is the whole skill,
@@ -8683,6 +8684,7 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Marks an enemy as Prey, causing hunting creatures and packs from a wide radius to target them and increasing the damage the target takes.",
     tags: ['spell', 'curse', 'duration', 'aoe'], color: '#c8a86a',
     manaCost: 10, cooldown: 3, useTime: 0.45,
+    baseDamage: { chaos: [8, 12] },
     targeting: { target: 'enemy', castRange: 480 },
     delivery: { type: 'target' },
     effects: [{ type: 'status', status: 'prey_marked', chance: 1 }],

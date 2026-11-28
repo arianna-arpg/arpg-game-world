@@ -4928,11 +4928,13 @@ export class World {
     a.caromRun = null;
     const c = a as Actor & {
       caromSkill?: SkillInstance; caromHits?: Map<number, number>; caromRung?: Set<number>;
+      caromFlat?: Partial<Record<DamageType, number>>;
     };
     const inst = c.caromSkill;
     c.caromSkill = undefined;
     c.caromHits = undefined;
     c.caromRung = undefined;
+    c.caromFlat = undefined;
     a.endStatus(run.status);
     if (!opts?.quiet && inst && !a.dead) {
       this.movementMoment(a, inst, 'arrive');
@@ -23036,8 +23038,7 @@ export class World {
         for (const [id, inst] of prevInsts) {
           if (keep.get(id) === inst) continue;
           for (let i = 0; i < p.skills.length; i++) if (p.skills[i] === inst) p.skills[i] = null;
-          if (p.activeAuras.get(id)?.inst === inst) this.deactivateAura(p, id);
-          if (p.summonToggles.get(id)?.inst === inst) this.dismissSummonToggle(p, id);
+          this.shutdownSkillWorkings(p, inst);
         }
       }
       if (GRANT_CFG.autoSeat) {
@@ -23080,6 +23081,8 @@ export class World {
       const inst = m.knownSkills.get(skillId);
       const def = SUPPORTS[s.graft.support];
       if (!inst || !def) continue;
+      if (inst.sockets.some(x => x?.def.id === def.id)
+        || inst.grafts?.some(x => x.def.id === def.id)) continue;
       (inst.grafts ??= []).push({ def, level: s.graft.level ?? 1 });
     }
     // THE SKILL-MODE TREES (M1): a spent node's `graft` payload injects
@@ -23119,6 +23122,7 @@ export class World {
       scanMods(m.classDef.innate);
       scanMods(passiveMods);
       for (const mods of gearSheetMods.values()) scanMods(mods);
+      for (const mods of containerSheetMods.values()) scanMods(mods);
       const wornRows: WornGraftRow[] = [];
       for (const stat of wornGraftIds) {
         const seatRef = parseSlotGraftStat(stat);
@@ -23664,10 +23668,7 @@ export class World {
     for (let i = 0; i < p.skills.length; i++) {
       if (p.skills[i]?.def.id === skillId) p.skills[i] = null;
     }
-    if (p.activeAuras.has(skillId)) this.deactivateAura(p, skillId);
-    // A toggled summon contract dies with the skill that priced it — an
-    // unlearned skill must never keep an army running with no off-switch.
-    if (p.summonToggles.has(skillId)) this.dismissSummonToggle(p, skillId);
+    this.shutdownSkillWorkings(p, inst);
     // THE BOND DOES NOT LAUNDER: unlearning a companion skill kills its
     // tamed outright — no banking a living pet while the slot serves
     // another gem. The bond is REMEMBERED (stash): relearn the same skill
@@ -30011,7 +30012,8 @@ export class World {
     // A GRANTED skill sockets like a learned one — the stone lands on the
     // granting item's residence at the recalc below (THE LEGEND FABRIC).
     const inst = m.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
-    if (!gem || !inst || !supportFitsInstOrCrew(gem.def, inst, this.summonCrewSkills(inst), gem.rolled)) return false;
+    if (!gem || !inst || inst.sockets.some(s => s?.def.id === gem.def.id)
+      || !supportFitsInstOrCrew(gem.def, inst, this.summonCrewSkills(inst), gem.rolled)) return false;
     const free = inst.sockets.indexOf(null);
     if (free === -1) return false;
     // THE FIELD DISCIPLINE: socket surgery wants cold blades (sanctuary waives).
@@ -30036,6 +30038,7 @@ export class World {
     // copy yields to the real stone, and a dormant worn gem WAKES the
     // moment this socket grants the mechanism it was refused for.
     this.recalcSeat(seat);
+    this.reconcileSocketToggles(seat.actor, inst);
     this.resyncMinionSupports(inst);
     this.markMetaDirty(seat);
     return true;
@@ -30059,8 +30062,69 @@ export class World {
     // Re-derive worn slot grafts: a worn copy that yielded to this stone
     // returns, and a worn gem whose mechanism LEFT with it goes dormant.
     this.recalcSeat(seat);
+    this.reconcileSocketToggles(seat.actor, inst);
     this.resyncMinionSupports(inst);
+    this.markMetaDirty(seat);
     return true;
+  }
+
+  /** Shut down every standing toggle/reservation owned by a departing skill instance. */
+  private shutdownSkillWorkings(p: Actor, inst: SkillInstance): void {
+    const id = inst.def.id;
+    if (p.activeAuras.get(id)?.inst === inst) this.deactivateAura(p, id);
+    if (p.summonToggles.get(id)?.inst === inst) this.dismissSummonToggle(p, id);
+    const hx = p.hexToggles.get(id);
+    if (hx && hx.inst === inst) {
+      p.reservedMana = Math.max(0, p.reservedMana - hx.reserved);
+      p.hexToggles.delete(id);
+    }
+    const st = p.strobes.get(id);
+    if (st && st.inst === inst) {
+      p.reservedMana = Math.max(0, p.reservedMana - st.reserved);
+      p.strobes.delete(id);
+    }
+    for (let zi = this.zones.length - 1; zi >= 0; zi--) {
+      const z = this.zones[zi];
+      if (z.caster === p && z.toggled && z.inst === inst) {
+        this.expireZone(z);
+        this.zones.splice(zi, 1);
+      }
+    }
+    if (inst.state) { inst.state.triggerOff = undefined; inst.state.trigAccum = undefined; }
+  }
+
+  /** Reconcile active reservations/toggles when sockets change on `inst` so
+   *  unsocketing Miasma, Hexbrand, Cast on Crit, or Blood Covenant never strands
+   *  locked mana/life or stale aura modifiers. */
+  private reconcileSocketToggles(p: Actor, inst: SkillInstance): void {
+    const id = inst.def.id;
+    if (!instanceTrigger(inst) && inst.state) {
+      inst.state.triggerOff = undefined;
+      inst.state.trigAccum = undefined;
+    }
+    const hx = p.hexToggles.get(id);
+    if (hx && hx.inst === inst && !socketSpec(inst, 'curseOnHit')) {
+      p.reservedMana = Math.max(0, p.reservedMana - hx.reserved);
+      p.hexToggles.delete(id);
+    }
+    if (instanceCurseField(inst)?.mode !== 'follow') {
+      for (let zi = this.zones.length - 1; zi >= 0; zi--) {
+        const z = this.zones[zi];
+        if (z.caster === p && z.toggled && z.follow && z.inst === inst) {
+          this.expireZone(z);
+          this.zones.splice(zi, 1);
+        }
+      }
+    }
+    const au = p.activeAuras.get(id);
+    const dv = inst.def.delivery;
+    if (au && au.inst === inst && dv.type === 'aura' && dv.mode === 'toggle'
+      && !(dv.overdrive && (p.overdrive[dv.overdrive.lane]?.debt ?? 0) > 0)) {
+      this.deactivateAura(p, id, true);
+      if (socketSpec(inst, 'auraDuration') === undefined) {
+        this.activateAura(p, inst, dv, p.sheet.get('aoeRadius', skillContextTags(inst), instanceMods(inst)));
+      }
+    }
   }
 
   /** Recover a stored skill's support without seating it. The native bag and
@@ -36356,14 +36420,31 @@ export class World {
       const count = runes.length;
       const last = runes[runes.length - 1] as RuneId;
       caster.runes = [];
+      const invCd = def.cooldown + caster.sheet.get('addedCooldown', tags, extra);
+      if (!opts.noCooldown && !opts.cooldownStamped && invCd > 0 && !instanceUseCharges(inst)?.magazine) {
+        this.stampSkillCooldown(caster, inst, def.cooldown);
+      }
       this.showSelfRelease(caster, inst);
       const payload = makeInvocationPayload(inst, SKILLS[rule.skillId], last);
+      const runeMult = 1 + (instanceInvocation(inst)?.damagePerRune ?? rule.dmgPerRune ?? 0.15) * count;
+      for (const r of this.pendingRepeats) {
+        if (r.caster === caster && r.inst === inst) {
+          r.inst = payload;
+          r.dmgMult *= runeMult;
+        }
+      }
       noteProcCue(caster, rule.releaseCue === false ? false : {
         profile: 'rune', color: RUNE_INFO[last]?.color ?? def.color, ...rule.releaseCue,
       }, 'invoke', rule.id, count);
       this.executeSkill(caster, payload, aim, {
-        dmgMult: (1 + (instanceInvocation(inst)?.damagePerRune ?? rule.dmgPerRune ?? 0.15) * count) * useMult,
-        noCooldown: true, noRepeat: true,
+        dmgMult: runeMult * useMult,
+        cooldownStamped: true,
+        noCooldown: opts.noCooldown,
+        noRepeat: opts.noRepeat,
+        repeat: opts.repeat,
+        paidCost: opts.paidCost,
+        chargesSpent: opts.chargesSpent,
+        ventRounds: opts.ventRounds,
       });
       return true;
     }
@@ -38214,9 +38295,8 @@ export class World {
           pull: d.pull,
           pullRadius: d.pullRadius ? d.pullRadius * aoeScale : undefined,
           drift: d.drift,
-          // Growth: innate (Upheaval) or grafted (Overgrowth's zoneGrow —
-          // the delivery's own is the base and wins when present).
-          grow: d.grow ?? socketSpec(inst, 'zoneGrow'),
+          // Growth: innate (Upheaval) and grafted (Overgrowth's zoneGrow) sum additively.
+          grow: ((d.grow ?? 0) + (socketSpec(inst, 'zoneGrow') ?? 0)) || undefined,
           // The breathing envelope (resolved above): radius0 anchors the
           // walk; while it rides, grow/retract stand down.
           sizeOver,
@@ -38390,7 +38470,7 @@ export class World {
                 curseAllies,
                 pull: d.pull,
                 drift: d.drift,
-                grow: d.grow ?? socketSpec(inst, 'zoneGrow'),
+                grow: ((d.grow ?? 0) + (socketSpec(inst, 'zoneGrow') ?? 0)) || undefined,
                 // Ripples breathe too — each on the same walk from its own
                 // (scaleStep-shrunk) birth radius.
                 sizeOver,
@@ -38833,6 +38913,7 @@ export class World {
         // Damage along the corridor is applied during movement (update()).
         (caster as Actor & { dashSkill?: SkillInstance }).dashSkill = inst;
         (caster as Actor & { dashHits?: Set<number> }).dashHits = new Set();
+        (caster as Actor & { dashFlat?: Partial<Record<DamageType, number>> }).dashFlat = flatBonus;
         // Fire Walker: a trail spec from the delivery OR the moveTrail stat.
         const mt = caster.sheet.get('moveTrail', tags, extra);
         (caster as Actor & { dashTrailSpec?: typeof d.trailZone }).dashTrailSpec =
@@ -38896,6 +38977,7 @@ export class World {
         (caster as Actor & { caromSkill?: SkillInstance }).caromSkill = inst;
         (caster as Actor & { caromHits?: Map<number, number> }).caromHits = new Map();
         (caster as Actor & { caromRung?: Set<number> }).caromRung = new Set();
+        (caster as Actor & { caromFlat?: Partial<Record<DamageType, number>> }).caromFlat = flatBonus;
         // effectDuration folded into the scale here — applyStatus must not
         // fold it twice, so the ride's true seconds ride the ratio alone.
         const rideDef = STATUS_DEFS[rideStatus];
@@ -38986,7 +39068,7 @@ export class World {
           for (const e of this.enemiesOf(caster, effectTier)) {
             if (e.tier !== effectTier) continue; // (the sovereignty gate)
             if (dist(caster.pos, e.pos) - e.radius <= radius) {
-              this.resolveHit(caster, inst, e, useMult, undefined, undefined, undefined, undefined, undefined, undefined, effectTier);
+              this.resolveHit(caster, inst, e, useMult, undefined, flatBonus, undefined, undefined, undefined, undefined, effectTier);
             }
           }
           // THE MALLET: the repeated slam is a blast where it stands.
@@ -39017,7 +39099,7 @@ export class World {
           from: vec(caster.pos.x, caster.pos.y), dest,
           total: d.airTime, timer: d.airTime,
           radius: d.radius * aoeScale,
-          inst, dmgMult: useMult,
+          inst, dmgMult: useMult, flatBonus,
           wasUntargetable: caster.untargetable,
           // CAST HONESTY (LeapDelivery.telegraph): the landing ring rides
           // the leap state — drawn at dest all flight, dodge-readable.
@@ -40055,7 +40137,7 @@ export class World {
     // invoking skill sits on the bar. Channels bank on their own 1/s tick
     // instead (their pulses arrive here noCooldown and stay silent), and
     // invoke payloads never re-bank what they burned.
-    if (!opts.noRepeat && !opts.noCooldown && !caster.construct && !def.invokes) {
+    if (!opts.noRepeat && !opts.noCooldown && !caster.construct && !def.invokes && !inst.invocationHost) {
       this.bankRune(caster, def);
     }
     // THE COMBO GRAMMAR (engine/sequence.ts): a completed REAL use joins
@@ -40064,7 +40146,7 @@ export class World {
     // a cast the grammar may read; only what it BURNED never re-banks).
     if (!opts.noRepeat && !opts.noCooldown && !caster.construct) {
       // THE BEAT LAW: a chain step joins the ring as its HOST's beat.
-      this.recordCast(caster, def, inst.chainOf);
+      this.recordCast(caster, inst.invocationHost?.def ?? def, inst.chainOf);
       markBodyAction(caster, inst, this.time, angleTo(caster.pos, aim));
     }
     // THE WITNESS LANE (engine/mimic.ts mimicWitness): a completed enemy
@@ -40136,7 +40218,7 @@ export class World {
     if (!caster.dead) this.presenceMoment(caster, 'pulse');
     return true;
     } finally {
-      if (opts.keepFacing) caster.facing = savedFacing;
+      if (opts.keepFacing && caster.casting?.inst !== inst) caster.facing = savedFacing;
     }
   }
 
@@ -47272,6 +47354,15 @@ export class World {
               if (r > 0) {
                 rupture = dps * afflictionSpan * r;
                 ruptureType = sdef.dotType;
+              } else if (tags.has('curse')) {
+                const cr = caster.sheet.get('curseRupture', tags, extra);
+                if (cr > 0) {
+                  const rolled = Object.values(packet.amounts).reduce((s, v) => s + (v ?? 0), 0);
+                  if (rolled > 0) {
+                    rupture = rolled * cr;
+                    ruptureType = (['fire', 'cold', 'lightning'] as const).find(e => tags.has(e)) ?? 'chaos';
+                  }
+                }
               }
             }
           } else if (sdef && !sdef.dotType) {
@@ -47465,8 +47556,9 @@ export class World {
     // the standing read (Actor.isWet: wading / swimming / soaked / rain-wet
     // — the scald fold's own truth), so a river, a rainstorm and a shore all
     // arm it exactly as the basin's pools do.
-    const wetHere = dealt > 0 && target.isWet();
-    if (dealt > 0) {
+    const hitLanded = dealt > 0 || afflictionCarry > 0;
+    const wetHere = hitLanded && target.isWet();
+    if (hitLanded) {
       const wetArmed = wetHere
         ? caster.sheet.armedFamily('applyWet_', STATUS_IDS, extra) : [];
       const applyArmed = caster.sheet.armedFamily('apply_', STATUS_IDS, extra);
@@ -47479,7 +47571,7 @@ export class World {
         if (ch <= 0 || !chance(Math.min(1, ch + bonusChance))) continue;
         const sdef = STATUS_DEFS[sid];
         const dps = sdef.dotType
-          ? Math.max((sdef.hitMagnitude ?? 0) * this.projectileArts.basis(caster, inst, target, packet, dealt, sid), baselineStatusDps(sid, this.zone.level))
+          ? Math.max((sdef.hitMagnitude ?? 0) * (this.projectileArts.basis(caster, inst, target, packet, dealt, sid) + afflictionCarry), baselineStatusDps(sid, this.zone.level))
             * potencyFor(sid) / Math.max(0.5, durScale)
           : 0;
         // Stat-granted DOOMS (Creeping Doom): the derived power ARMS the
@@ -47488,7 +47580,7 @@ export class World {
         let armedType: DamageType | undefined;
         let dpsOut2 = dps;
         if (sdef.cullsAtLethal) {
-          armed = Math.max((sdef.hitMagnitude ?? 0.4) * dealt,
+          armed = Math.max((sdef.hitMagnitude ?? 0.4) * (dealt + afflictionCarry),
             baselineStatusDps(sid, this.zone.level)) * potencyFor(sid);
           armedType = 'chaos';
           dpsOut2 = armed * caster.sheet.get('doomDot', tags, extra);
@@ -47508,6 +47600,15 @@ export class World {
             if (r > 0) {
               armed = dps * sdef.duration * durScale * r;
               armedType = sdef.dotType;
+            } else if (tags.has('curse')) {
+              const cr = caster.sheet.get('curseRupture', tags, extra);
+              if (cr > 0) {
+                const rolled = Object.values(packet.amounts).reduce((s, v) => s + (v ?? 0), 0);
+                if (rolled > 0) {
+                  armed = rolled * cr;
+                  armedType = (['fire', 'cold', 'lightning'] as const).find(e => def.tags.includes(e)) ?? 'chaos';
+                }
+              }
             }
           }
         } else if (!sdef.dotType) {
@@ -53929,7 +54030,8 @@ export class World {
               noteBodyHit(enemy, nb.seg);
               // Corridor grazes can be tuned down (Closing Fang: the
               // arrival is the bite, not the trip past).
-              this.resolveHit(a, inst, enemy, inst.def.delivery.corridorScale ?? 1);
+              const dashFlat = (a as Actor & { dashFlat?: Partial<Record<DamageType, number>> }).dashFlat;
+              this.resolveHit(a, inst, enemy, inst.def.delivery.corridorScale ?? 1, undefined, dashFlat);
               // THE CHARGE CARRY (DashDelivery.onContact — the grab
               // fabric): the run's first valid CONTACT is seized and
               // dragged for the remainder of the run. The catch is a BODY
@@ -54046,7 +54148,7 @@ export class World {
           // grab or trail payload. Clear before arrival effects, which may
           // themselves launch a fresh dash with its own metadata.
           Object.assign(a, {
-            dashSkill: undefined, dashHits: undefined,
+            dashSkill: undefined, dashHits: undefined, dashFlat: undefined,
             dashConjureSpec: undefined, conjTrailDist: undefined,
             dashVentSpec: undefined, ventTrailDist: undefined,
             dashTrailSpec: undefined, trailDist: undefined,
@@ -54126,7 +54228,8 @@ export class World {
               if ((caromC.caromHits?.get(enemy.id) ?? -1) > this.time) continue;
               caromC.caromHits?.set(enemy.id, this.time + rehit);
               noteBodyHit(enemy, nb.seg);
-              this.resolveHit(a, inst, enemy, spec?.contactScale ?? 1);
+              const caromFlat = (a as Actor & { caromFlat?: Partial<Record<DamageType, number>> }).caromFlat;
+              this.resolveHit(a, inst, enemy, spec?.contactScale ?? 1, undefined, caromFlat);
             }
             // THE MALLET: bells rung and pots popped along the roll, once
             // per ride (the dash corridor's own ledger law).
@@ -56925,11 +57028,13 @@ export class World {
    *  The stance survives zone travel; death releases it (reserve refunded). */
   private updateStrobes(dt: number): void {
     for (const a of this.actors) {
-      // Drawn hexes (curseOnHit) die with their bearer — reserve refunded.
-      if (a.hexToggles.size && a.dead) {
+      // Drawn hexes (curseOnHit) die with their bearer or when unsocketed — reserve refunded.
+      if (a.hexToggles.size) {
         for (const [id, hx] of a.hexToggles) {
-          a.reservedMana = Math.max(0, a.reservedMana - hx.reserved);
-          a.hexToggles.delete(id);
+          if (a.dead || !socketSpec(hx.inst, 'curseOnHit')) {
+            a.reservedMana = Math.max(0, a.reservedMana - hx.reserved);
+            a.hexToggles.delete(id);
+          }
         }
       }
       if (!a.strobes.size) continue;
@@ -57171,7 +57276,7 @@ export class World {
         if (lShape
           ? inAoe(a.pos, L.radius, lShape, a.facing, e.pos, e.radius)
           : dist(a.pos, e.pos) - e.radius <= L.radius) {
-          this.resolveHit(a, L.inst, e, L.dmgMult);
+          this.resolveHit(a, L.inst, e, L.dmgMult, undefined, L.flatBonus);
         }
       }
       // THE MALLET: the slam's crater rings bells and pops brittle scenery
@@ -60877,12 +60982,14 @@ export class World {
         }
         // Facing: track the aim, optionally rate-limited (Infernal Ray) —
         // the limit itself is investable (channelTurnRate; Weathervane).
+        let lockChannelSpin = autoSpin > 0;
         if (autoSpin <= 0 && track) {
           const want = angleTo(a.pos, cs.aim);
           const rate = this.castTurnRate(a, ch.turnRate
             ? ch.turnRate * a.sheet.get('channelTurnRate', chTags, chExtra)
             : Infinity);
           if (Number.isFinite(rate)) {
+            lockChannelSpin = true;
             const diff = angleDiff(a.facing, want);
             const turn = Math.min(Math.abs(diff), rate * dt);
             a.facing += Math.sign(diff) * turn;
@@ -61184,6 +61291,7 @@ export class World {
             });
             break;
           }
+          const spinFacing = a.facing;
           this.executeSkill(a, cs.inst, effectiveAim, {
             dmgMult: dmg * cs.baseMult, aoeMult: aoe,
             fieldStrength: ch.ramp && ch.ramp.max > 0 ? Math.min(1, Math.max(0, rampT(ch.ramp) / ch.ramp.max)) : undefined,
@@ -61196,6 +61304,7 @@ export class World {
             // price — greed is the damage plan, and running dry ends it.
             paidCost: a.construct ? undefined : { mana: cost.mana, life: cost.life },
           });
+          if (lockChannelSpin) a.facing = spinFacing;
         }
         break;
       }
@@ -63169,7 +63278,7 @@ export class World {
       if (!this.isEnemyOf(p.caster, e, pTier)) continue;
       if (!within(e.pos, e.radius)) continue;
       if (p.parryDamage) this.resolveParryDamage(p.caster, e, p.parryDamage, scale, at);
-      else this.resolveHit(p.caster, p.inst, e, scale * p.mult, 1, undefined, false, false, undefined, p.origin, p.tier);
+      else this.resolveHit(p.caster, p.inst, e, scale * p.mult, 1, p.flat, false, false, undefined, p.origin, p.tier);
     }
     this.strikeSurfaces(p.caster, at, queryR, within, undefined, pTier, true, exceptLiteRow);
     const source = p.skillVisualId ?? p.inst.def.id;
@@ -64695,7 +64804,9 @@ export class World {
         // WORN fields ride their caster (Blizzard Coil's mantle) — the
         // field dies with them, mid-linger.
         if (z.follow) {
-          if (z.caster.dead) { this.expireZone(z); this.zones.splice(i, 1); continue; }
+          if (z.caster.dead || (z.toggled && instanceCurseField(z.inst)?.mode !== 'follow')) {
+            this.expireZone(z); this.zones.splice(i, 1); continue;
+          }
           z.pos.x = z.caster.pos.x; z.pos.y = z.caster.pos.y;
         }
         // ANCHORED fields ride an arbitrary actor and die with IT (Risen

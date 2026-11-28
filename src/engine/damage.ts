@@ -698,7 +698,8 @@ export function skillCostFlatBonus(
       out[k] = (out[k] ?? 0) + total * ((r[0] + r[1]) / 2 / mass);
     }
   } else {
-    out.physical = total;
+    const elem = (['fire', 'cold', 'lightning', 'chaos'] as const).find(t => inst.def.tags.includes(t)) ?? 'physical';
+    out[elem] = total;
   }
   return out;
 }

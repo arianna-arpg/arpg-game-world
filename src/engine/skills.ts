@@ -6669,7 +6669,8 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
    *  construction (no gem removes a native bank): the refusal is the
    *  "one economy per slot" law spoken at socket time instead of a silent
    *  no-op; it self-lifts the moment the munition gem beside it leaves. */
-  bankless: (inst, _param, asking) => !inst.def.useCharges
+  bankless: (inst, param, asking) => !inst.def.useCharges
+    && (param !== 'munition' || (!inst.def.convert && !inst.def.tags.includes('possession')))
     && !hostSockets(inst).some(s => s.def !== asking && s.def.munition !== undefined),
   /** A TRUE GUARD (2026-08-03, her word on the bank): the instance owns a
    *  MOMENT the answering blow can pay on — the guardBash grammar's five
@@ -6809,8 +6810,12 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   turnLimited: (inst, _param, asking) =>
     instanceCastMode(inst) !== 'guard'
     && !!instanceChannel(inst)?.turnRate
+    && !instanceInnateMods(inst).some(m => m.stat === 'channelAutoSpin' && m.value > 0)
     && !hostSockets(inst).some(s => s.def !== asking
       && s.def.mods.some(m => m.stat === 'channelAutoSpin' && m.value > 0)),
+  /** Curse skills that apply at least one status effect (excludes pure ground
+   *  domains like Soporific Veil that apply no status to rupture or carry on hit). */
+  statusCurse: inst => instanceEffects(inst).some(e => e.type === 'status'),
   /** Eligible for Gathered Casting conversion (matches supportBanks.gatheredCast,
    *  refusing sub-0.3s flicks, concentration/charge/multitude, strobes, passive
    *  replenish summons, Overcharge, and trigger meta-gems). */

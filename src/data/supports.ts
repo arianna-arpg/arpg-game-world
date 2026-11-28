@@ -1024,7 +1024,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   curse_on_hit: {
     id: 'curse_on_hit', name: 'Hexbrand',
     description: 'Converts the supported curse into a toggled reservation that reserves 25% of your mana. While active, your hits apply the supported curse at 30% effect.',
-    color: '#b06bd4', requiresTags: ['curse'], requiresMechanisms: ['exclusive:curseField'],
+    color: '#b06bd4', requiresTags: ['curse'], requiresMechanisms: ['statusCurse', 'exclusive:curseField'],
     curseOnHit: { damageScale: 0.3, reservePct: 0.25 },
     mods: [],
     perLevel: [mod('damage', 'increased', 0.06)],
@@ -3899,7 +3899,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   malfeasance: {
     id: 'malfeasance', name: 'Malfeasance',
     description: 'Curses applied by supported skills rupture when they expire, dealing 250% of the curse\'s base damage around the target.',
-    color: '#9858a8', requiresTags: ['curse'],
+    color: '#9858a8', requiresTags: ['curse'], requiresMechanisms: ['statusCurse'],
     mods: [mod('curseRupture', 'flat', 2.5)],
     perLevel: [mod('curseRupture', 'flat', 0.5)],
     weight: 7,
@@ -4462,8 +4462,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: 'Converts the supported skill into a 3-round munition skill that deals 20% more damage and has 30% increased area of effect, +25% ailment chance, and 25% increased effect duration. When all rounds are spent, the next use reloads the chamber.',
     color: '#9ae0c8',
     requiresTags: ['attack', 'spell'],
-    excludeTags: ['channel', 'flask', 'aura', 'summon', 'totem', 'guard'],
-    requiresMechanisms: ['bankless'],
+    excludeTags: ['channel', 'flask', 'aura', 'summon', 'totem', 'guard', 'possession'],
+    requiresMechanisms: ['bankless:munition'],
     grantsTags: ['munition'],
     munition: { rounds: 3 },
     mods: [
@@ -4642,7 +4642,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   grim_sentence: {
     id: 'grim_sentence', name: 'Grim Sentence',
     description: "Curses from supported skills have 30% reduced duration and rupture when they expire for 200% of their base damage.",
-    color: '#9858a8', requiresTags: ['curse'],
+    color: '#9858a8', requiresTags: ['curse'], requiresMechanisms: ['statusCurse'],
     mods: [
       mod('curseRupture', 'flat', 2),
       mod('effectDuration', 'increased', -0.3),

@@ -2335,5 +2335,206 @@ withSeededRandom(H_SEED, () => {
   }
 }
 
+// === RIG W — Pass 3 third-order refinements (lifecycles, Septic+apply_, DoT curses, Mana Feeder AoE/Leap, Invocation, Chambered) ===
+{
+  // --- W1: Unsocketing active Miasma / Hexbrand releases reservedMana & duplicate stone guard ---
+  {
+    const w = makeSimWorld('magician', 0x8301);
+    const seat = w.seats[0];
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 1000)]);
+    p.fillResources();
+
+    const agony = makeSkillInstance({ ...SKILLS.agony, requirements: undefined, useTime: 0, cooldown: 0 }, 1, 3);
+    agony.devGift = true;
+    seat.meta.knownSkills.set('agony', agony);
+    p.skills[0] = agony;
+    const miasmaItem = w.grantSupportGemItem(seat, { def: SUPPORTS.miasma, level: 1 })!;
+    const dupMiasma = w.grantSupportGemItem(seat, { def: SUPPORTS.miasma, level: 1 })!;
+    const sock1 = w.socketSupport(miasmaItem.uid, 'agony', seat);
+    const sockDup = w.socketSupport(dupMiasma.uid, 'agony', seat);
+    w.executeSkill(p, agony, p.pos);
+    const resWhileOn = p.reservedMana;
+    const zonesWhileOn = w.zones.filter(z => z.toggled && z.inst === agony).length;
+    w.unsocketSupport('agony', 0, seat);
+    check('W1a unsocketing active Miasma extinguishes toggled curse field and refunds reservedMana',
+      sock1 && !sockDup && resWhileOn > 100 && zonesWhileOn === 1
+      && p.reservedMana === 0 && w.zones.filter(z => z.toggled && z.inst === agony).length === 0,
+      `resOn=${resWhileOn} resAfter=${p.reservedMana}`);
+
+    const hexItem = w.grantSupportGemItem(seat, { def: SUPPORTS.curse_on_hit, level: 1 })!;
+    w.socketSupport(hexItem.uid, 'agony', seat);
+    p.useLock = 0;
+    w.useSkill(p, agony, p.pos, true);
+    const hexResOn = p.reservedMana;
+    w.unsocketSupport('agony', 0, seat);
+    check('W1b unsocketing active Hexbrand clears hexToggles and refunds reservedMana',
+      hexResOn > 100 && !p.hexToggles.has('agony') && p.reservedMana === 0,
+      `hexResOn=${hexResOn} resAfter=${p.reservedMana}`);
+  }
+
+  // --- W2: Septic Bargain (100% afflictionConvert) + Serrated Edge (apply_bleed) ---
+  {
+    const w = makeSimWorld('warrior', 0x8302);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('accuracy', 'flat', 5000), mod('statusChance', 'flat', 1), mod('damage', 'more', 4)]);
+    p.fillResources();
+    const mkTarget = (x: number) => {
+      const m = w.createMonster('zombie', 1, 'enemy');
+      m.sheet.setSource('probe', [
+        mod('life', 'override', 50000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+        mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+      ]);
+      m.fillResources();
+      m.pos = vec(x, p.pos.y);
+      w.actors.push(m);
+      return m;
+    };
+    const tBare = mkTarget(p.pos.x + 48);
+    const clBare = makeSkillInstance({ ...SKILLS.cleave, cooldown: 0 }, 1, 3);
+    clBare.sockets[0] = { def: SUPPORTS.serrated_edge, level: 1 };
+    w.executeSkill(p, clBare, tBare.pos);
+    const bareBleed = tBare.statuses.find(s => s.id === 'bleed')?.dps ?? 0;
+
+    const tSeptic = mkTarget(p.pos.x - 48);
+    p.facing = Math.PI;
+    const clSeptic = makeSkillInstance({ ...SKILLS.cleave, cooldown: 0 }, 1, 3);
+    clSeptic.sockets[0] = { def: SUPPORTS.serrated_edge, level: 1 };
+    clSeptic.sockets[1] = { def: SUPPORTS.septic_bargain, level: 1 };
+    const preLife = tSeptic.life;
+    w.executeSkill(p, clSeptic, tSeptic.pos);
+    const hitDealt = preLife - tSeptic.life;
+    const septicBleed = tSeptic.statuses.find(s => s.id === 'bleed')?.dps ?? 0;
+    check('W2 Septic Bargain + Serrated Edge deals 0 hit damage while applying boosted Bleed from afflictionCarry',
+      hitDealt === 0 && septicBleed > bareBleed * 1.15,
+      `hitDealt=${hitDealt} bareBleed=${bareBleed.toFixed(1)} septicBleed=${septicBleed.toFixed(1)}`);
+  }
+
+  // --- W3: Malfeasance on DoT curses + statusCurse refusal & Hex Blast on Soporific Veil ---
+  {
+    const veilInst = makeSkillInstance(SKILLS.soporific_veil, 1, 3);
+    const muskInst = makeSkillInstance(SKILLS.prey_musk, 1, 3);
+    const maledInst = makeSkillInstance(SKILLS.malediction, 1, 3);
+    check('W3a statusCurse refuses Malfeasance/Grim Sentence/Hexbrand on Soporific Veil while admitting Prey Musk & Malediction',
+      !supportFitsInst(SUPPORTS.malfeasance, veilInst)
+      && !supportFitsInst(SUPPORTS.grim_sentence, veilInst)
+      && !supportFitsInst(SUPPORTS.curse_on_hit, veilInst)
+      && supportFitsInst(SUPPORTS.malfeasance, muskInst)
+      && supportFitsInst(SUPPORTS.malfeasance, maledInst));
+
+    const w = makeSimWorld('magician', 0x8303);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('damage', 'more', 10)]);
+    p.fillResources();
+    const foe = w.createMonster('zombie', 1, 'enemy');
+    foe.sheet.setSource('probe', [
+      mod('life', 'override', 50000), mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    foe.fillResources();
+    foe.pos = vec(p.pos.x + 110, p.pos.y);
+    w.actors.push(foe);
+
+    // Malediction (DoT curse) + Grim Sentence arms chaos rupture on decay status!
+    const maled = makeSkillInstance({ ...SKILLS.malediction, requirements: undefined, cooldown: 0 }, 1, 3);
+    maled.sockets[0] = { def: SUPPORTS.grim_sentence, level: 1 };
+    w.executeSkill(p, maled, foe.pos);
+    for (let i = 0; i < 30; i++) w.update(1 / 60);
+    const decaySt = foe.statuses.find(s => s.id === 'decay');
+    const armedRupture = decaySt?.rupture ?? 0;
+
+    // Soporific Veil + Hex Blast deals profane blast damage while bare Soporific Veil deals 0!
+    const foe2 = w.createMonster('zombie', 1, 'enemy');
+    foe2.sheet.setSource('probe', [
+      mod('life', 'override', 50000), mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    foe2.fillResources();
+    foe2.pos = vec(p.pos.x - 110, p.pos.y);
+    w.actors.push(foe2);
+    const veilBare = makeSkillInstance({ ...SKILLS.soporific_veil, requirements: undefined, cooldown: 0 }, 1, 3);
+    w.executeSkill(p, veilBare, foe2.pos);
+    for (let i = 0; i < 75; i++) w.update(1 / 60);
+    const bareVeilUnscathed = foe2.life === foe2.maxLife();
+    const veilHex = makeSkillInstance({ ...SKILLS.soporific_veil, requirements: undefined, cooldown: 0 }, 1, 3);
+    veilHex.sockets[0] = { def: SUPPORTS.hex_blast, level: 1 };
+    w.executeSkill(p, veilHex, foe2.pos);
+    for (let i = 0; i < 75; i++) w.update(1 / 60);
+    check('W3b Grim Sentence arms rupture on Malediction DoT curse and Hex Blast detonates Soporific Veil',
+      armedRupture > 50 && bareVeilUnscathed && foe2.life < foe2.maxLife(),
+      `rupture=${armedRupture.toFixed(1)} bareUnscathed=${bareVeilUnscathed} afterHex=${foe2.life.toFixed(0)}`);
+  }
+
+  // --- W4: Mana Feeder flatBonus reaches projectile explosions & Crushing Leap slams ---
+  {
+    const runLeap = (withFeeder: boolean): number => {
+      const w = makeSimWorld('warrior', 0x8304);
+      const p = w.player;
+      p.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('accuracy', 'flat', 5000)]);
+      p.fillResources();
+      const foe = w.createMonster('zombie', 1, 'enemy');
+      foe.sheet.setSource('probe', [
+        mod('life', 'override', 50000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+        mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+      ]);
+      foe.fillResources();
+      foe.pos = vec(p.pos.x + 120, p.pos.y);
+      w.actors.push(foe);
+      const leap = makeSkillInstance({ ...SKILLS.crushing_leap, requirements: undefined, cooldown: 0, manaCost: 60 }, 1, 3);
+      if (withFeeder) leap.sockets[0] = { def: SUPPORTS.mana_feeder, level: 1 };
+      w.useSkill(p, leap, foe.pos);
+      for (let i = 0; i < 60; i++) w.update(1 / 60);
+      return foe.maxLife() - foe.life;
+    };
+    const leapBare = runLeap(false);
+    const leapFed = runLeap(true);
+    check('W4 Mana Feeder adds paid mana cost as flat damage on Crushing Leap landing slam',
+      leapFed > leapBare * 1.4, `bare=${leapBare.toFixed(1)} fed=${leapFed.toFixed(1)}`);
+  }
+
+  // --- W5: Invocation stamps cooldown, repeats via Spell Echo, & preserves Building Rhythm ---
+  {
+    const w = makeSimWorld('magician', 0x8305);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('accuracy', 'flat', 5000)]);
+    p.fillResources();
+    const foe = w.createMonster('zombie', 1, 'enemy');
+    foe.sheet.setSource('probe', [
+      mod('life', 'override', 50000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+      mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    foe.fillResources();
+    foe.pos = vec(p.pos.x + 140, p.pos.y);
+    w.actors.push(foe);
+
+    const inv = makeSkillInstance({ ...SKILLS.invocation, requirements: undefined }, 5, 3);
+    inv.sockets[0] = { def: SUPPORTS.spell_echo, level: 1 };
+    inv.sockets[1] = { def: SUPPORTS.building_rhythm, level: 1 };
+    p.skills[0] = inv;
+    p.runes = ['ember', 'ember', 'ember'];
+    let invokeExecs = 0;
+    const origExec = w.executeSkill.bind(w);
+    w.executeSkill = (...args) => {
+      if (args[1].invocationHost === inv) invokeExecs++;
+      return origExec(...args);
+    };
+    w.useSkill(p, inv, foe.pos);
+    for (let i = 0; i < 90; i++) w.update(1 / 60);
+    w.executeSkill = origExec;
+    const cdStamped = (p.cooldowns.get('invocation') ?? 0) > 0;
+    const stacksKept = (w.selfStacksOf(inv)?.count ?? 0) >= 1;
+    const runesStayEmpty = p.runes.length === 0;
+    check('W5 Invocation stamps cooldown, repeats payload via Spell Echo, keeps Building Rhythm stacks, and never re-banks runes',
+      cdStamped && invokeExecs >= 2 && stacksKept && runesStayEmpty && foe.life < foe.maxLife(),
+      `cd=${(p.cooldowns.get('invocation') ?? 0).toFixed(2)} execs=${invokeExecs} stacks=${w.selfStacksOf(inv)?.count ?? 0} runes=${p.runes.length}`);
+  }
+
+  // --- W6: Chambered Casting refuses innate convert / possession hosts ---
+  {
+    const wolf = makeSkillInstance(SKILLS.form_of_the_dire_wolf, 1, 3);
+    const fb = makeSkillInstance(SKILLS.firebolt, 1, 3);
+    check('W6 Chambered Casting refuses Form of the Dire Wolf (innate convert/possession) while fitting Firebolt',
+      !supportFitsInst(SUPPORTS.chambered_casting, wolf) && supportFitsInst(SUPPORTS.chambered_casting, fb));
+  }
+}
+
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
 process.exit(failed ? 1 : 0);
