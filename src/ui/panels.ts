@@ -5,7 +5,7 @@ import { SAVE_EXIT_DESTINATIONS, requestAppExit, type SaveExitDestination } from
 import { flushPendingDiskSaves } from '../meta/persistence';
 import { hollowWakeBrand, hollowWakeMenuHeader } from './brand';
 import type { SceneCardSpec } from '../data/scenes';
-import { mountSideScreen, refreshSideScreen, sideScreenContext, captureSideScreenFocus } from './sideScreen';
+import { renderSideScreen, sideScreenContext, captureSideScreenFocus } from './sideScreen';
 import { SIDE_SCREENS } from './sideScreenConfig';
 import { frontScreenHtml, bindFrontScreen, setFrontEntrance } from './frontScreen';
 import { newCodexState, renderCodex } from './codex';
@@ -668,6 +668,8 @@ export class UI {
    *  on an Unlock card (native mice AND the pad pointer both send one) —
    *  the keyboard lane is exactly the clicks arriving with no recent press. */
   private investPointerAt = 0;
+  private investPointerDown = false;
+  private vaultPressCleanup: (() => void) | null = null;
   /** THE RUMOR FOLD: the rumor wall's open/closed latch (the satchel idiom —
    *  remembered across re-renders, reopens and shelf flips this session). */
   private vaultRumorsOpen = true;
@@ -3359,14 +3361,12 @@ export class UI {
   /** The account / unlock store: spend credits on classes, gem pools, town
    *  features. `onClose` (if given) re-opens the screen we came from.
    *  Organized as SHELVES (VAULT_TABS + vaultShelfCensus, meta/unlocks.ts —
-   *  organization as data, the character sheet's idiom): the head and the
+   *  organization as data, the character sheet's idiom): the ribbon strip and
    *  Back footer stay PUT; only the shelf floor scrolls between them. THE
-   *  MYSTERY LAW: a shelf with nothing to show does not exist yet — the
-   *  player learns the store's shape by playing. THE GROWING STORE
-   *  (VAULT_SHELF_CFG): until the account has claimed enough to need
-   *  shelving, the whole Vault is one flat wall — its furniture rises with
-   *  the player's own knowledge of the game. */
-  showAccountScreen(onClose?: () => void): void {
+   *  MYSTERY & RIBBON LAWS: the Vault is always separated into its individual
+   *  ribbons, and any ribbon with nothing in it stays hidden so future systems
+   *  are never spoiled early. */
+  showAccountScreen(onClose?: () => void, initialTab?: string): void {
     const acc = this.getAccount();
     // Guard the shared entry point before changing screens or stamping the
     // Bounty Board lesson. Hidden buttons alone cannot protect other callers.
@@ -3379,6 +3379,7 @@ export class UI {
     // never crosses between runs). A Vault opened empty is plain browsing.
     const creditsAtOpen = acc.credits;
     let reckoningSealed = false;
+    if (settleClassUnlocks(acc).length) this.saveAccount();
     // THE DEATH LESSON (docs/design/bounty-first-writ.md §2 — the Mireille
     // laws on the account screen): live exactly while the board stands
     // unowned — ownership IS the graduation, no completion key. The full
@@ -3391,6 +3392,10 @@ export class UI {
       acc.ledger.bounty_lesson_prompted = 1;
       this.saveAccount();
     }
+    if (initialTab) this.vaultTab = initialTab;
+    else if (acc.roster.some(r => r.fallen)) this.vaultTab = vaultSeatOf('resurrect').id;
+    else if (acc.pendingClassUnlocks.size > 0) this.vaultTab = vaultSeatOf('class').id;
+    else if (boardLessonTalk) this.vaultTab = vaultSeatOf('feature').id;
     // What THIS visit poured, for the seal prompt's honest summary.
     const visitLog = new Map<string, { label: string; put: number; done: boolean }>();
     const logPour = (u: Unlockable, put: number): void => {
@@ -3402,43 +3407,86 @@ export class UI {
       row.done = unlockCompleted(acc, u);
       visitLog.set(u.id, row);
     };
-    // The store keeps your place PER AISLE ('_flat' = the young store's one
-    // wall): capture the outgoing scroll before anything replaces the body
-    // (shelf flips, fold flips and purchases alike — the bought card is
-    // usually mid-list; snapping loses the spot).
+    // The store keeps your place PER AISLE: capture the outgoing scroll before
+    // anything replaces the body (shelf flips, fold flips and completed unlocks
+    // alike — the bought card is usually mid-list; snapping loses the spot).
     const saveShelfScroll = (): void => {
       const b = this.accountScreen.querySelector<HTMLElement>('.vault-body');
-      if (b) this.vaultScroll[this.vaultTab || '_flat'] = b.scrollTop;
+      if (b) this.vaultScroll[this.vaultTab || '_empty'] = b.scrollTop;
+    };
+    const buyVerb = (u: Unlockable): string => u.kind === 'resurrect' ? 'Resurrect' : 'Unlock';
+    const investTitle = (u: Unlockable, free: boolean): string =>
+      free ? 'Click to Claim' : `Hold to Invest · Click to ${buyVerb(u)}`;
+    const investButtonLabel = (u: Unlockable): string => {
+      const inv = investedToward(acc, u), rem = remainingCost(acc, u);
+      return rem <= 0 ? 'Claim · free' : inv > 0 ? `${buyVerb(u)} · ${rem} more` : `${buyVerb(u)} · ${u.cost}`;
+    };
+    const describeRibbon = (c: ReturnType<typeof vaultShelfCensus>[number]) => {
+      const t = c.tab;
+      const stockN = c.stock.length, rumorN = c.rumors.length, sealedN = c.sealed.length;
+      const canBuy = c.stock.filter(u => acc.credits >= remainingCost(acc, u)).length;
+      const shown = stockN + c.pending.length;
+      const urgent = canBuy > 0 || c.pending.length > 0;
+      const detail = `: ${stockN} available${c.pending.length ? `; ${c.pending.length} ready to unlock` : ''}${canBuy ? `, ${canBuy} affordable now` : ''}${sealedN ? `; ${sealedN} sealed` : ''}${rumorN ? `; ${rumorN} shrouded` : ''}`;
+      return { title: t.blurb + detail, shown, urgent };
+    };
+    const acctHeadHtml = (): string => {
+      // THE REGISTER: what still stands unassigned, spoken as its fate —
+      // Mortal Essence never crosses between runs, and what the seal finds
+      // loose is lost to Mu (data/mu.ts names the place). Rendered only
+      // while something is LEFT to assign: an emptied pool says nothing.
+      const register = acc.credits > 0
+        ? ` &nbsp;·&nbsp; <span style="color:#e8b06a"><b id="vault-cred">${acc.credits}</b> ${META_CURRENCY_LABEL} will be lost to ${esc(MU_ZONE.name)}</span>`
+        : '';
+      return `Account Level <b>${acc.level}</b> &nbsp;·&nbsp; <b>${acc.lifetimeCredits}</b> ${META_CURRENCY_LABEL} lifetime${register}`;
+    };
+    // Sync partial hold-to-invest progress directly onto existing DOM nodes so
+    // releasing a held button or emptying the essence pool never replaces the
+    // card, drops hover tooltips, or disturbs smooth bar transitions.
+    const syncLiveInvestment = (): void => {
+      const headSummary = this.accountScreen.querySelector<HTMLElement>('.vault-head .acct-head');
+      if (headSummary) headSummary.innerHTML = acctHeadHtml();
+      const freshCensus = vaultShelfCensus(acc);
+      for (const c of freshCensus) {
+        if (c.tab.owned || !c.visible) continue;
+        const tabBtn = this.accountScreen.querySelector<HTMLButtonElement>(`[data-vtab="${CSS.escape(c.tab.id)}"]`);
+        if (!tabBtn) continue;
+        const info = describeRibbon(c);
+        tabBtn.title = info.title;
+        const badge = tabBtn.querySelector<HTMLElement>('.cnt');
+        if (badge && info.shown > 0) {
+          badge.textContent = String(info.shown);
+          badge.classList.toggle('now', info.urgent);
+        }
+      }
+      const availById = new Map(availableUnlocks(acc).map(u => [u.id, u] as const));
+      this.accountScreen.querySelectorAll<HTMLButtonElement>('[data-invest]').forEach(button => {
+        const u = availById.get(button.dataset.invest ?? '');
+        if (!u) return;
+        const inv = investedToward(acc, u), rem = remainingCost(acc, u);
+        const free = rem <= 0;
+        const canPour = acc.credits > 0 && rem > 0;
+        button.disabled = !(canPour || free);
+        button.title = investTitle(u, free);
+        button.textContent = investButtonLabel(u);
+        const bar = button.parentElement?.querySelector<HTMLElement>('.uinvest i');
+        if (bar && u.cost > 0) bar.style.width = `${Math.min(100, Math.round((inv / u.cost) * 100))}%`;
+      });
     };
     const render = (): void => {
+      this.vaultPressCleanup?.();
       const sideFocus = captureSideScreenFocus(this.accountScreen);
       // Record earned rewards without acknowledging them on the player's behalf.
       if (settleClassUnlocks(acc).length) this.saveAccount();
-      // THE CENSUS (vaultShelfCensus): every shelf's stock/owned/rumors and
-      // its mystery-law verdict in one read the strip, faces and floor share.
+      // THE CENSUS (vaultShelfCensus): every shelf's stock/owned/rumors/sealed
+      // and its mystery-law verdict in one read the strip, faces and floor share.
       const live = this.getWorld();
       if (live.account === acc && live.localSeat && !live.clientActionHook) {
         live.recalcPlayer(); live.markMetaDirty(live.localSeat);
       }
       const census = vaultShelfCensus(acc);
-      // THE SEALED CARDS (gatework, meta/unlocks.ts): tease-marked entries
-      // whose chain is walked but whose avenues still hold them shut hang
-      // beside the buyable stock — named, priced, locked, their roads
-      // printed in the hover story. Seated by shelf like everything else —
-      // and a sealed rack is EARNED knowledge, so it holds its shelf
-      // visible too (folding the sealed lane into the census proper is
-      // queued on the gatework landing).
-      const sealed = sealedUnlocks(acc);
-      const sealedBy = new Map<string, Unlockable[]>();
-      for (const s of sealed) {
-        const seat = vaultSeatOf(s.u.kind).id;
-        const arr = sealedBy.get(seat);
-        if (arr) arr.push(s.u); else sealedBy.set(seat, [s.u]);
-      }
-      const memoryRevealHistory = Object.keys(acc.memoryReceipts).length > 0;
-      const visible = census.filter(c => !c.tab.owned && (c.visible || (sealedBy.get(c.tab.id)?.length ?? 0) > 0
-        || (memoryRevealHistory && c.tab.kinds?.includes('memory')))); // Owned lives in the Codex.
-      const strip = visible.length > 0 && vaultStripVisible(acc, census);
+      const visible = census.filter(c => !c.tab.owned && c.visible); // Owned lives in the Codex.
+      const strip = vaultStripVisible(acc, census);
 
       // COMPACT BY DESIGN: name and price — the description lives in the
       // hover-intent tooltip (the accountScreen bind), so a shelf reads as a
@@ -3454,15 +3502,9 @@ export class UI {
       // is ever out of reach, only further away. The bar is rendered even
       // at zero so a live pour can fill it without a re-render (the hold
       // must never lose its button mid-press).
-      // The button's one word by kind: a resurrection is called what it is.
-      const buyVerb = (u: Unlockable): string => u.kind === 'resurrect' ? 'Resurrect' : 'Unlock';
       // THE DEATH LESSON's glow: while the board stands unowned, its row
       // wears the tutorial pulse (the gift-flask class — one lesson look).
       const lessonGlowId = !featureEnabled(acc, FEATURE.BOUNTY_BOARD) ? 'feat_bounty_board' : '';
-      // The button's hover names the two presses and nothing more — what a
-      // hold does past a click, the player sees the moment the bar fills.
-      const investTitle = (u: Unlockable, free: boolean): string =>
-        free ? 'Click to Claim' : `Hold to Invest · Click to ${buyVerb(u)}`;
       const cardHtml = (u: Unlockable): string => {
         const inv = investedToward(acc, u);
         const rem = remainingCost(acc, u);
@@ -3480,8 +3522,7 @@ export class UI {
               ${memoryDef ? `<div style="font-size:11px;color:var(--text-dim)">${memoryUnlockCandidates(acc, memoryDef).length} eligible · one new result per purchase</div>` : ''}
               ${memoryReceipt ? `<div data-memory-result="${u.id}" style="font-size:12px;color:var(--gold)">Last ${memoryReceipt.tier === 'discovery' ? 'discovered' : 'awakened'}: ${esc(memoryName)}</div>` : ''}
               <div class="uinvest"><i style="width:${pct}%"></i></div>
-              <button data-invest="${u.id}" ${(canPour || free) ? '' : 'disabled'} title="${investTitle(u, free)}">${
-                free ? 'Claim · free' : inv > 0 ? `${buyVerb(u)} · ${rem} more` : `${buyVerb(u)} · ${u.cost}`}</button>
+              <button data-invest="${u.id}" ${(canPour || free) ? '' : 'disabled'} title="${investTitle(u, free)}">${investButtonLabel(u)}</button>
             </div>`;
       };
       // Pending classes show the deeds that earned their free activation.
@@ -3511,9 +3552,9 @@ export class UI {
       const subHead = (label: string): string => `<h3 class="vault-sub">${esc(label)}</h3>`;
       // THE SECTION LAW (the face law's other half): classification is
       // printed ONCE, as a kind header over the cards that share it — in
-      // shelf order (vaultKindOrder), empty kinds silent. The ONE grouping
-      // for the young store and multi-kind buying shelves. Single-kind and
-      // Sealed / Shrouded sections already name their kind. Owned is in Codex.
+      // shelf order (vaultKindOrder), empty kinds silent. Multi-kind shelves
+      // group under these headers; single-kind shelves skip them because the
+      // ribbon face already names their kind. Owned lives in the Codex.
       const kindSections = (rows: Unlockable[], card: (u: Unlockable) => string): string =>
         vaultKindOrder()
           .map(k => ({ k, kr: rows.filter(u => u.kind === k) }))
@@ -3559,44 +3600,35 @@ export class UI {
         ? subHead(`Ready to unlock (${rows.length})`)
           + `<div class="unlock-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))">${rows.map(pendingCardHtml).join('')}</div>` : '';
       if (!strip) {
-        // THE YOUNG STORE: no shelving earned yet — one wall of everything
-        // visible, its kinds as section headers in shelf order (the same
-        // headers the shelves will wear once the furniture arrives), the
-        // sealed rack, the rumor fold, and whatever little is owned at the
-        // tail. The furniture arrives when the account outgrows this room.
         this.vaultTab = '';
-        const stock = visible.flatMap(c => c.stock);
-        body = stock.length ? kindSections(stock, cardHtml)
-          : `<div class="vault-empty">Nothing for sale right now; earn ${META_CURRENCY_LABEL} and milestones by playing.</div>`;
-        body = pendingSection(census.flatMap(c => c.pending)) + body;
-        body += sealedRack(sealed.map(s => s.u));
-        body += rumorSection(census.flatMap(c => c.rumors));
+        body = `<div class="vault-empty">Nothing for sale right now; earn ${META_CURRENCY_LABEL} and milestones by playing.</div>`;
       } else {
-        // Land on the remembered shelf if it still stands; else the first
-        // shelf with something to BUY, else the first standing shelf.
+        // Land on the remembered shelf if it still stands; else prioritize
+        // fallen vessels, pending class unlocks, free claims, affordable stock,
+        // any investable stock, then the first standing ribbon.
         if (!visible.some(c => c.tab.id === this.vaultTab)) {
-          this.vaultTab = (visible.find(c => c.pending.length > 0) ?? visible.find(c => c.stock.length > 0) ?? visible[0]).tab.id;
+          this.vaultTab = (
+            visible.find(c => c.tab.id === 'fallen')
+            ?? visible.find(c => c.pending.length > 0)
+            ?? visible.find(c => c.stock.some(u => remainingCost(acc, u) <= 0))
+            ?? visible.find(c => c.stock.some(u => acc.credits >= remainingCost(acc, u)))
+            ?? visible.find(c => c.stock.length > 0)
+            ?? visible[0]
+          ).tab.id;
         }
         const row = visible.find(c => c.tab.id === this.vaultTab)!;
         const tab = row.tab;
 
-        // THE SHELF STRIP — VISIBLE shelves only (the mystery law: what
-        // isn't there yet can't be read off a dimmed face; a new shelf
-        // APPEARING is the store growing). Each face wears its label plus
-        // a QUIET stock count — gold the moment any of that stock is
-        // affordable. Everything deeper rides the hover title.
+        // THE RIBBON STRIP — VISIBLE ribbons only (the mystery law: empty
+        // ribbons are hidden so unseen categories are never spoiled). Each face
+        // wears its label plus a quiet stock count — gold whenever any entry on
+        // that ribbon is ready to claim or affordable now.
         tabStrip = `<nav class="book-tabs vault-tabs" aria-label="Vault shelves">${visible.map(c => {
           const t = c.tab;
-          const stockN = c.stock.length, rumorN = c.rumors.length;
-          const sealedN = t.owned ? 0 : (sealedBy.get(t.id)?.length ?? 0);
-          const canBuy = c.stock.filter(u => acc.credits >= u.cost).length;
-          const shown = t.owned ? c.owned.length : stockN + c.pending.length;
-          const detail = t.owned
-            ? `: ${c.owned.length} claimed`
-            : `: ${stockN} available${c.pending.length ? `; ${c.pending.length} ready to unlock` : ''}${canBuy ? `, ${canBuy} affordable now` : ''}${sealedN ? `; ${sealedN} sealed` : ''}${rumorN ? `; ${rumorN} shrouded` : ''}`;
+          const info = describeRibbon(c);
           return `<button class="book-tab${t.id === this.vaultTab ? ' active' : ''}"
-            data-vtab="${t.id}" ${t.id === this.vaultTab ? 'aria-current="page"' : ''} title="${esc(t.blurb + detail)}">${t.label}${shown > 0
-              ? `<span class="cnt${canBuy > 0 || c.pending.length > 0 ? ' now' : ''}">${shown}</span>` : ''}</button>`;
+            data-vtab="${t.id}" ${t.id === this.vaultTab ? 'aria-current="page"' : ''} title="${esc(info.title)}">${t.label}${info.shown > 0
+              ? `<span class="cnt${info.urgent ? ' now' : ''}">${info.shown}</span>` : ''}</button>`;
         }).join('')}</nav>`;
 
         // The active shelf's floor. Multi-kind shelves group under kind
@@ -3604,8 +3636,8 @@ export class UI {
         // skip them, the face already says it.
         { // The buying floor; claimed entries are browsed in the Codex.
           const rows = row.stock;
-          const sealedRows = sealedBy.get(tab.id) ?? [];
-          if (rows.length === 0 && sealedRows.length === 0 && row.pending.length === 0) {
+          const sealedRows = row.sealed;
+          if (rows.length === 0 && sealedRows.length === 0 && row.pending.length === 0 && row.rumors.length === 0) {
             body = `<div class="vault-empty">${esc(tab.emptyNote
               ?? `Nothing here right now; earn more ${META_CURRENCY_LABEL} and milestones by playing.`)}</div>`;
           } else if ((tab.kinds?.length ?? 0) > 1) {
@@ -3620,38 +3652,32 @@ export class UI {
       }
 
       const reckoning = creditsAtOpen > 0;
-      // THE REGISTER: what still stands unassigned, spoken as its fate —
-      // Mortal Essence never crosses between runs, and what the seal finds
-      // loose is lost to Mu (data/mu.ts names the place). Rendered only
-      // while something is LEFT to assign: an emptied pool says nothing at
-      // all. The live pour writes the count in place (updateFaces), and the
-      // settle's re-render drops the line the moment the pool runs dry.
-      const register = acc.credits > 0
-        ? ` &nbsp;·&nbsp; <span style="color:#e8b06a"><b id="vault-cred">${acc.credits}</b> ${META_CURRENCY_LABEL} will be lost to ${esc(MU_ZONE.name)}</span>`
-        : '';
       const vaultHeading = `<div class="vault-head">
         <h1>${reckoning ? 'The Reckoning: Assign Your Essence' : 'The Vault: Account Unlocks'}</h1>
-        <div class="acct-head">Account Level <b>${acc.level}</b> &nbsp;·&nbsp;
-          <b>${acc.lifetimeCredits}</b> ${META_CURRENCY_LABEL} lifetime${register}</div>
+        <div class="acct-head">${acctHeadHtml()}</div>
       </div>`;
-      this.accountScreen.innerHTML = `
+      const markup = `
         ${tabStrip || vaultHeading}
         <div class="vault-body">
           ${strip ? vaultHeading : ''}
           ${boardLessonTalk && !featureEnabled(acc, FEATURE.BOUNTY_BOARD) ? `<div class="vault-lesson">Every run ends here: what you carried home became ${META_CURRENCY_LABEL}, and ${META_CURRENCY_LABEL} buys the town's standing services, which persist run after run.<br>The <b>Bounty Board</b> asks nothing. Claim it free, and Lastlight raises a posting board whose work pays the very essence this Vault spends.</div>` : ''}
-          ${!strip || this.vaultTab === vaultSeatOf('memory').id ? '<div class="memory-vault-tools" data-memory-tools></div>' : ''}
+          ${this.vaultTab === vaultSeatOf('memory').id ? '<div class="memory-vault-tools" data-memory-tools></div>' : ''}
           ${body}
         </div>
         <div class="vault-foot acct-btns"><button id="acct-codex">Codex · Owned</button><button id="acct-wardrobe">Wardrobe</button><button id="acct-close">${reckoning ? 'Seal &amp; Continue' : 'Back'}</button></div>`;
-      mountSideScreen(this.accountScreen, SIDE_SCREENS.vault, sideContext, sideFocus);
+      renderSideScreen(this.accountScreen, SIDE_SCREENS.vault, sideContext, markup, sideFocus);
       this.accountScreen.querySelector('#acct-codex')!.addEventListener('click', () => {
         saveShelfScroll(); this.codexView(this.accountScreen, render, 'owned');
       });
       this.memoryReveal.bindVault(this.accountScreen, acc, availableUnlocks(acc)
         .flatMap(u => u.kind === 'memory' ? [memoryUnlockDef(u.payload.memoryUnlockId)!] : []));
-      this.accountScreen.querySelector('#acct-wardrobe')!.addEventListener('click', () => this.wardrobeView(this.accountScreen, render));
+      this.accountScreen.querySelector('#acct-wardrobe')!.addEventListener('click', () => {
+        saveShelfScroll();
+        if (sideContext === 'entrance') setFrontEntrance(false);
+        this.wardrobeView(this.accountScreen, render);
+      });
       const bodyEl = this.accountScreen.querySelector<HTMLElement>('.vault-body');
-      if (bodyEl) bodyEl.scrollTop = this.vaultScroll[this.vaultTab || '_flat'] ?? 0;
+      if (bodyEl) bodyEl.scrollTop = this.vaultScroll[this.vaultTab || '_empty'] ?? 0;
       this.accountScreen.querySelectorAll<HTMLElement>('[data-vtab]').forEach(btn => {
         btn.addEventListener('click', () => {
           if (btn.dataset.vtab === this.vaultTab) return;
@@ -3670,7 +3696,7 @@ export class UI {
           this.vaultToast(`${u.label} unlocked`);
         });
       });
-      // The rumor fold's latch — one state, both store shapes.
+      // The rumor fold's latch — preserved across shelf flips.
       this.accountScreen.querySelectorAll<HTMLElement>('[data-fold]').forEach(h => {
         h.addEventListener('click', () => {
           saveShelfScroll();
@@ -3683,29 +3709,33 @@ export class UI {
       // covers the remainder (the typical intent: "Unlock" means unlock);
       // held past it, the press becomes THE POUR — the quiet investing
       // fallback that compounds while held and also serves when the pool
-      // falls short. Ticks write the button face, the fill bar, and the
-      // head's pool INLINE (never a re-render — the hold must keep its
-      // button); release, a dry pool, or completion settles: save +
-      // re-render (a completed card moves into Codex Owned).
-      let pourTimer = 0;
-      let holdTimer = 0;
+      // falls short. Ticks and partial-pour releases sync button faces,
+      // progress bars, header register and ribbon badges IN PLACE without
+      // rebuilding cards; completed unlocks refresh `.side-content` inside
+      // the standing `.side-pane` so the Vault never fades out and back in.
       this.accountScreen.querySelectorAll<HTMLButtonElement>('[data-invest]').forEach(btn => {
         const id = btn.dataset.invest!;
         const memorySequence = acc.memoryReceipts[id]?.sequence ?? 0;
         let memoryRevealPool: ReturnType<typeof memoryUnlockCandidates> = [];
+        const isVaultInteractive = (): boolean =>
+          btn.isConnected && !this.accountScreen.classList.contains('hidden') && !this.memoryReveal.isOpen;
         const findU = (): Unlockable | undefined => {
-          if (!btn.isConnected || this.memoryReveal.isOpen || (acc.memoryReceipts[id]?.sequence ?? 0) !== memorySequence) return undefined;
+          if (!isVaultInteractive() || (acc.memoryReceipts[id]?.sequence ?? 0) !== memorySequence) return undefined;
           const u = availableUnlocks(acc).find(x => x.id === id);
           const def = u?.kind === 'memory' ? memoryUnlockDef(u.payload.memoryUnlockId) : undefined;
           memoryRevealPool = def ? memoryUnlockCandidates(acc, def) : [];
           return u;
         };
         const updateFaces = (u: Unlockable): void => {
-          btn.textContent = `${buyVerb(u)} · ${remainingCost(acc, u)} more`;
+          btn.textContent = investButtonLabel(u);
           const bar = btn.parentElement?.querySelector<HTMLElement>('.uinvest i');
-          if (bar && u.cost > 0) bar.style.width = `${Math.round((investedToward(acc, u) / u.cost) * 100)}%`;
+          if (bar && u.cost > 0) bar.style.width = `${Math.min(100, Math.round((investedToward(acc, u) / u.cost) * 100))}%`;
           const cred = document.getElementById('vault-cred');
-          if (cred) cred.textContent = String(acc.credits);
+          if (cred && acc.credits > 0) cred.textContent = String(acc.credits);
+          else {
+            const headSummary = this.accountScreen.querySelector<HTMLElement>('.vault-head .acct-head');
+            if (headSummary) headSummary.innerHTML = acctHeadHtml();
+          }
         };
         const doneToast = (u: Unlockable): string => u.kind === 'memory'
           ? (() => {
@@ -3745,17 +3775,6 @@ export class UI {
           })) return;
           this.vaultToast(doneToast(u));
         };
-        const settle = (poured: boolean, done?: Unlockable): void => {
-          if (pourTimer) { window.clearInterval(pourTimer); pourTimer = 0; }
-          if (!poured && !done) return; // funded Memory overflow can complete without a new payment
-          saveShelfScroll();
-          this.saveAccount();
-          render();
-          if (done) memoryRevealDone(done);
-        };
-        // The one completion road every input shares: full unlock + log +
-        // settle theater (used by the click, the keyboard, and the pour's
-        // own terminal tick through settle above).
         const unlockOutright = (u: Unlockable): boolean => {
           const remBefore = remainingCost(acc, u);
           if (!applyUnlock(acc, u)) return false;
@@ -3767,52 +3786,91 @@ export class UI {
           return true;
         };
         btn.addEventListener('pointerdown', e => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
           e.preventDefault();
-          if (pourTimer || holdTimer) return; // one press at a time
+          if (this.vaultPressCleanup) return; // one press at a time
           const u = findU();
           if (!u) return;
-          // Stamp the press: the trailing synthetic click (a native mouse's,
-          // or THE PAD POINTER's — whose Ⓐ speaks real pointerdown/up, so a
-          // held Ⓐ pours natively) is suppressed by this mark; the keyboard
-          // lane is exactly the clicks that arrive with no recent press.
+          const pointerId = e.pointerId;
           this.investPointerAt = performance.now();
-          try { btn.setPointerCapture(e.pointerId); } catch { /* capture is best-effort */ }
+          this.investPointerDown = true;
+          try { btn.setPointerCapture(pointerId); } catch { /* capture is best-effort */ }
           let poured = 0;
           let held = false;
+          let holdTimer = 0;
+          let pourTimer = 0;
+          let settled = false;
+          const stopTimers = (): void => {
+            if (holdTimer) { window.clearTimeout(holdTimer); holdTimer = 0; }
+            if (pourTimer) { window.clearInterval(pourTimer); pourTimer = 0; }
+          };
+          const finishPress = (): void => {
+            stopTimers();
+            window.removeEventListener('pointerup', onPointerEnd, true);
+            window.removeEventListener('pointercancel', onPointerEnd, true);
+            window.removeEventListener('blur', onBlur);
+            this.investPointerDown = false;
+            this.investPointerAt = performance.now();
+            if (this.vaultPressCleanup === abortPress) this.vaultPressCleanup = null;
+          };
+          const settle = (didPour: boolean, done?: Unlockable): void => {
+            if (settled) return;
+            settled = true;
+            stopTimers();
+            if (!didPour && !done) return; // funded Memory overflow can complete without a new payment
+            this.saveAccount();
+            if (done) {
+              saveShelfScroll();
+              render();
+              memoryRevealDone(done);
+            } else {
+              syncLiveInvestment();
+            }
+          };
+          const abortPress = (): void => {
+            const wasPouring = held && !settled && poured > 0;
+            finishPress();
+            if (wasPouring) { settled = true; this.saveAccount(); }
+          };
           const beginPour = (): void => {
             holdTimer = 0;
-            if (!btn.isConnected || this.memoryReveal.isOpen) return;
+            if (!isVaultInteractive()) { finishPress(); return; }
             held = true;
             let rate = INVEST_CFG.baseRate;
-            let frac = INVEST_CFG.tapAmount; // the pour opens with the smallest step
+            let frac = INVEST_CFG.tapAmount; // the pour opens immediately with the smallest step
             let last = performance.now();
-            pourTimer = window.setInterval(() => {
-              if (!btn.isConnected || this.memoryReveal.isOpen) { settle(poured > 0); return; }
-              const now = performance.now();
-              const dt = (now - last) / 1000;
-              last = now;
-              rate = Math.min(INVEST_CFG.maxRate, rate * Math.pow(INVEST_CFG.accel, dt));
-              frac += rate * dt;
+            const stepPour = (dt: number): boolean => {
+              if (!isVaultInteractive()) { settle(poured > 0); return true; }
+              if (dt > 0) {
+                rate = Math.min(INVEST_CFG.maxRate, rate * Math.pow(INVEST_CFG.accel, dt));
+                frac += rate * dt;
+              }
               const whole = Math.floor(frac);
-              if (whole < 1) return;
+              if (whole < 1) return false;
               frac -= whole;
               const put = investUnlock(acc, u, whole);
               poured += put;
               logPour(u, put);
-              if (completed(u)) { settle(poured > 0, u); return; }
-              if (put < whole) { settle(poured > 0); return; } // pool ran dry
+              if (completed(u)) { settle(poured > 0, u); return true; }
+              if (put < whole) { settle(poured > 0); return true; } // pool ran dry
               updateFaces(u);
+              return false;
+            };
+            if (stepPour(0)) return;
+            pourTimer = window.setInterval(() => {
+              const now = performance.now();
+              const dt = (now - last) / 1000;
+              last = now;
+              stepPour(dt);
             }, INVEST_CFG.tickMs);
           };
-          holdTimer = window.setTimeout(beginPour, INVEST_CFG.holdDelayMs);
-          const release = (event: PointerEvent): void => {
-            btn.removeEventListener('pointerup', release);
-            btn.removeEventListener('pointercancel', release);
-            this.investPointerAt = performance.now(); // the release's own trailing click stays suppressed
-            if (holdTimer) { window.clearTimeout(holdTimer); holdTimer = 0; }
-            if (!held) {
+          const onPointerEnd = (event: PointerEvent): void => {
+            if (event.pointerId !== pointerId) return;
+            const wasHeld = held;
+            finishPress();
+            if (!wasHeld) {
               // A cancelled pointer is not a purchase (including pad retirement).
-              if (event.type === 'pointercancel' || !btn.isConnected || this.memoryReveal.isOpen) return;
+              if (event.type === 'pointercancel' || !isVaultInteractive()) return;
               // THE CLICK: unlock outright when the pool covers it; short,
               // point at the hold lane instead of quietly draining.
               if (!unlockOutright(u)) {
@@ -3820,10 +3878,18 @@ export class UI {
               }
               return;
             }
-            if (pourTimer) settle(poured > 0);
+            settle(poured > 0);
           };
-          btn.addEventListener('pointerup', release);
-          btn.addEventListener('pointercancel', release);
+          const onBlur = (): void => {
+            const wasHeld = held;
+            finishPress();
+            if (wasHeld) settle(poured > 0);
+          };
+          this.vaultPressCleanup = abortPress;
+          holdTimer = window.setTimeout(beginPour, INVEST_CFG.holdDelayMs);
+          window.addEventListener('pointerup', onPointerEnd, true);
+          window.addEventListener('pointercancel', onPointerEnd, true);
+          window.addEventListener('blur', onBlur);
         });
         // KEYBOARD activation (Enter/Space): the same click law — outright
         // when covered — and, holdless by nature, the covered-short press
@@ -3834,16 +3900,15 @@ export class UI {
         // suppresses them (the old `detail` heuristic misread the pad's
         // detail-0 clicks as keyboard).
         btn.addEventListener('click', () => {
-          if (performance.now() - this.investPointerAt < 500) return;
+          if (this.investPointerDown || performance.now() - this.investPointerAt < 500) return;
           const u = findU();
           if (!u) return;
           if (unlockOutright(u)) return;
           const put = investUnlock(acc, u, Math.min(acc.credits, remainingCost(acc, u)));
           logPour(u, put);
           if (put > 0) {
-            saveShelfScroll();
             this.saveAccount();
-            render();
+            syncLiveInvestment();
             this.vaultToast(`+${put} invested toward ${u.label}`);
           }
         });
@@ -11575,7 +11640,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       };
       const sortBtn = (id: typeof sort, label: string): string =>
         `<button data-chron-sort="${id}" class="${sort === id ? 'active' : ''}">${label}</button>`;
-      this.accountScreen.innerHTML = `
+      const markup = `
         <div class="vault-head">
           <h1>The Chronicle: Remembered Runs</h1>
           <div class="acct-head">Account Level <b>${acc.level}</b>
@@ -11593,7 +11658,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           : `<div class="vault-empty">No runs remembered yet. Conclude one — however it goes — and the chronicle begins.</div>`}
         </div>
         <div class="vault-foot acct-btns"><button id="chron-close">Back</button></div>`;
-      mountSideScreen(this.accountScreen, SIDE_SCREENS.chronicle, sideContext, sideFocus);
+      renderSideScreen(this.accountScreen, SIDE_SCREENS.chronicle, sideContext, markup, sideFocus);
       this.accountScreen.querySelectorAll<HTMLElement>('[data-chron-sort]').forEach(btn => {
         btn.addEventListener('click', () => {
           this.chronicleSort = btn.dataset.chronSort as typeof sort;
@@ -11877,16 +11942,8 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       <div class="options-body" role="tabpanel" id="${pageId}-options-page" aria-labelledby="${pageId}-tab-${tab}">
         ${OPTIONS_TABS[tab].render({settings:s,pending:this.savePortPending,note:this.savePortNote})}</div>
       <div class="interface-footer options-footer"><button type="button" data-options-wardrobe>Wardrobe</button><button id="esc-back">Back</button></div>`;
-    const existingSideContent = root === this.startMenu
-      ? root.querySelector<HTMLElement>(`:scope > .side-screen[data-screen="${SIDE_SCREENS.options.id}"] .side-content`)
-      : null;
-    if (existingSideContent) {
-      existingSideContent.innerHTML = optionsMarkup;
-      refreshSideScreen(root, SIDE_SCREENS.options, sideFocus);
-    } else {
-      root.innerHTML = optionsMarkup;
-      if (root === this.startMenu) mountSideScreen(root, SIDE_SCREENS.options, 'entrance', sideFocus);
-    }
+    if (root === this.startMenu) renderSideScreen(root, SIDE_SCREENS.options, 'entrance', optionsMarkup, sideFocus);
+    else root.innerHTML = optionsMarkup;
     presentInterfaceView(root, 'options');
     labelOptionControls(root.querySelector<HTMLElement>('.options-body')!);
     if (root !== this.startMenu) {
@@ -12233,33 +12290,25 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         this.renderOptions(root, onBack);
       });
     });
-    // UI SCALE: the accessibility dial (ui/uiScale.ts). Coalesce pointer drag
-    // events via rAF so `--ui-scale` updates at most once per display frame;
-    // flush synchronously on release (`change`) before saving.
+    // UI SCALE: the accessibility dial (ui/uiScale.ts). Apply synchronously on
+    // discrete step changes (`step="5"`), skipping no-op repeats, and persist on `change`.
     {
       const uiScaleEl = root.querySelector<HTMLInputElement>('#opt-uiscale');
       const uiScaleVal = root.querySelector<HTMLElement>('#val-uiscale');
       if (uiScaleEl && uiScaleVal) {
-        let pendingScale: number | null = null;
-        let uiScaleRaf = 0;
-        const flushScale = (): void => {
-          if (uiScaleRaf) { cancelAnimationFrame(uiScaleRaf); uiScaleRaf = 0; }
-          if (pendingScale !== null) {
-            const next = pendingScale;
-            pendingScale = null;
+        const syncScale = (): void => {
+          const v = Number(uiScaleEl.value);
+          const label = `${v}%`;
+          if (uiScaleVal.textContent !== label) uiScaleVal.textContent = label;
+          const next = v / 100;
+          if (this.getSettings().uiScale !== next) {
             this.getSettings().uiScale = next;
             applyUiScale(next);
           }
         };
-        uiScaleEl.addEventListener('input', () => {
-          const v = Number(uiScaleEl.value);
-          uiScaleVal.textContent = `${v}%`;
-          pendingScale = v / 100;
-          if (!uiScaleRaf) uiScaleRaf = requestAnimationFrame(flushScale);
-        });
+        uiScaleEl.addEventListener('input', syncScale);
         uiScaleEl.addEventListener('change', () => {
-          pendingScale = Number(uiScaleEl.value) / 100;
-          flushScale();
+          syncScale();
           this.saveSettings();
         });
       }
@@ -12554,7 +12603,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         </div>`;
     }).join('');
     const fallenN = acc.roster.filter(e => e.fallen).length;
-    this.startMenu.innerHTML = `
+    const markup = `
       <div class="roster-head">
         ${this.closeGlyphHtml('Back')}
         <h1>Immortal Vessels</h1>
@@ -12567,7 +12616,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         ${fallenN && isVaultAvailable(acc) ? '<button id="sm-imm-vault">Vault — the Fallen shelf</button>' : ''}
         <button id="sm-imm-back">Back</button>
       </div>`;
-    mountSideScreen(this.startMenu, SIDE_SCREENS.immortals, 'entrance', sideFocus);
+    renderSideScreen(this.startMenu, SIDE_SCREENS.immortals, 'entrance', markup, sideFocus);
     this.startMenu.querySelector<HTMLElement>('.roster-body')!.scrollTop = rosterScroll;
     this.startMenu.querySelectorAll<HTMLElement>('.sm-roster-go').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -12608,7 +12657,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.showAccountScreen(() => {
         this.returnToStartMenu();
         if (this.getAccount().roster.length) this.renderImmortalRoster();
-      }));
+      }, 'fallen'));
     document.getElementById('sm-imm-back')!.addEventListener('click', () => this.renderStartMenu());
   }
 
@@ -12803,6 +12852,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   hideAll(): void {
     this.menuBar.closeTray();
     if (this.treeFullWindow) this.closeTree();
+    this.vaultPressCleanup?.();
     this.memoryReveal.close();
     this.closeCodexView();
     this.conversation?.reset(); this.conversationSpeakerId = null;

@@ -62,6 +62,22 @@ export function mountSideScreen(root: HTMLElement, profile: SideScreenProfile,
   refreshSideScreen(root, profile, previousFocus);
 }
 
+/** Render or update content inside a stable side-screen shell. When the same
+ * screen and context are already visible, only `.side-content` refreshes so
+ * `.side-pane` never replays its entrance fade or wipes sibling overlays. */
+export function renderSideScreen(root: HTMLElement, profile: SideScreenProfile,
+  context: SideScreenContext, markup: string, previousFocus?: string): void {
+  const existing = !root.classList.contains('hidden')
+    ? root.querySelector<HTMLElement>(':scope > .side-screen') : null;
+  if (existing && existing.dataset.screen === profile.id && existing.dataset.context === context) {
+    existing.querySelector<HTMLElement>('.side-content')!.innerHTML = markup;
+    refreshSideScreen(root, profile, previousFocus);
+    return;
+  }
+  root.innerHTML = markup;
+  mountSideScreen(root, profile, context, previousFocus);
+}
+
 /** A reader can redraw within its existing shell without replaying the entrance animation. */
 export function refreshSideScreen(root: HTMLElement, profile: SideScreenProfile, previousFocus?: string): void {
   const shell = root.querySelector<HTMLElement>(':scope > .side-screen');
