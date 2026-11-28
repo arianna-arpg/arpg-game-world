@@ -37,9 +37,9 @@ function measuredSkill(body: NonNullable<SummonedRoster['selected']>, ability: S
   const hit = view.averageDirectHit;
   topics.set(key, {title:esc(name), description:`<p>${esc(ability.description)}</p>`
     + (hit !== undefined ? `<p>${format(hit)} average damage per direct hit · ${link('basis','before defenses')}</p>` : '')
-    + rowList(view.rows, key, topics), meta:[esc(body.name)+' · Skill level '+ability.level,mechanicLinks([skillReferenceKey(ability.id)])].filter(Boolean).join(' · ')});
+    + rowList(view.rows, key, topics), meta:[esc(body.name)+' · Art level '+ability.level,mechanicLinks([skillReferenceKey(ability.id)])].filter(Boolean).join(' · ')});
   const utility = view.rows.find(row => row.key === 'absorb' || row.key.startsWith('buff_') || row.key === 'minionCap');
-  return `<li>${link(key,name)}<strong>${esc(readout || (utility ? utility.label + ' · ' + utility.value : 'View skill'))}</strong></li>`;
+  return `<li>${link(key,name)}<strong>${esc(readout || (utility ? utility.label + ' · ' + utility.value : 'View art'))}</strong></li>`;
 }
 
 /** Only called for an expanded ribbon. The actor census and previews are read-only. */
@@ -66,7 +66,7 @@ export function skillInspection(inst: SkillInstance, preview: SkillPreview, rost
   if (body) {
     const skills = body.abilities;
     abilities = skills.length ? '<ul class="inspect-abilities">' + skills.map((s,i) => measuredSkill(body,s,topics,i)).join('') + '</ul>'
-      : '<p>This summon has no castable skills.</p>';
+      : '<p>This summon has no castable arts.</p>';
     if (skills.some(s => s.preview.averageDirectHit !== undefined)) abilities += `<p class="inspect-note">${link('basis','Direct hit estimates')} for this ${delivery.type === 'construct' ? 'construct' : 'summon'}.</p>`;
   } else if ((!roster || roster.pending) && (summon || delivery.type === 'construct' || bodies.length)) {
     abilities = '<p class="inspect-note">Waiting for the host’s summon details…</p>';

@@ -22,7 +22,7 @@ export function supportCompatibilityHtml(
     const fits = supportFitsInstOrCrew(gem.def, inst, crewOf(inst), gem.rolled);
     const face = fits ? cfg.compatible : cfg.incompatible;
     const capacity = fits && !inst.sockets.includes(null)
-      ? `<span style="color:${cfg.capacityColor};font-size:9px">${inst.sockets.length ? 'Sockets full' : 'No sockets'}</span>` : '';
+      ? `<span style="color:${cfg.capacityColor};font-size:9px">${inst.sockets.length ? 'Inscriptions full' : 'No inscription slots'}</span>` : '';
     return [`<div data-support-fit="${fits}" data-skill-slot="${slot}"
       style="display:flex;align-items:baseline;gap:8px;line-height:1.5">
       <span style="flex:1;min-width:0;overflow-wrap:anywhere;color:${face.color}">${esc(inst.def.name)}</span>
@@ -30,8 +30,8 @@ export function supportCompatibilityHtml(
     </div>`];
   });
   return `<div class="support-compatibility" style="margin-top:6px;padding-top:5px;border-top:1px solid var(--panel-border);font-size:10px">
-    <div style="color:var(--gold);margin-bottom:2px">Equipped skills
+    <div style="color:var(--gold);margin-bottom:2px">Equipped arts
       <span style="color:${cfg.compatible.color};font-size:9px"> · ${cfg.compatible.glyph} compatible</span></div>
-    ${rows.join('') || '<div style="color:var(--text-dim)">No equipped skills.</div>'}
+    ${rows.join('') || '<div style="color:var(--text-dim)">No equipped arts.</div>'}
   </div>`;
 }

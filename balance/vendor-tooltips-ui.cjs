@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
         const skillCard = hover(vendor.querySelector('[data-vgem="brandt:0"]'));
         check(detail + ' shelf skill explains its effect and retains requirements/price',
           skillCard.includes(plain(skill.description)) && skillCard.includes('Requires:') && skillCard.includes('click to buy'));
-        check(detail + ' shelf skill uses the actual instance level/socket count', skillCard.includes('Lv 3') && skillCard.includes('1 socket'));
+        check(detail + ' shelf skill uses the actual instance level/socket count', skillCard.includes('Lv 3') && skillCard.includes('1 inscription slot'));
         const supportCard = hover(vendor.querySelector('[data-vgem="brandt:1"]'));
         check(detail + ' shelf support explains its effect and actual roll', supportCard.includes(plain(support.description))
           && supportCard.includes('Lv 4') && cutLines.every(line => supportCard.includes(plain(line))));

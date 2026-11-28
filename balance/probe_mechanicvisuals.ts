@@ -216,5 +216,5 @@ const picked=[...treeGraph(inst.def)!.nodes.values()].find(g=>g.node.buffs?.some
 inst.treeNodes=[picked.id];
 const buff=instanceEffects(inst).find(e=>e.type==='buff' && e.id==='dash_escape')!;
 assert(buff.type==='buff'); p.addBuff(buff); const row=buffRows(p).find(b=>b.id==='dash_escape')!;
-assert(row.effectFace && row.label===picked.node.name); assert(buffRowDetails(p,row).some(line=>line.includes('Skill tree')));
+assert(row.effectFace && row.label===picked.node.name); assert(buffRowDetails(p,row).some(line=>line.includes('Art tree')));
 console.log('PASS real elemental transitions, shared cooldown, target cap, active links, tree buff provenance, danger marks, pickup, refund and co-op retirement');

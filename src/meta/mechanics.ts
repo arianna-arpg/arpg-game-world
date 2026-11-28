@@ -58,19 +58,19 @@ export function modifierSubjectName(id: string): string | undefined {
 /** Preview concepts that describe a rule rather than a single character statistic. */
 const previewRules: Record<string,{title:string; description:string; related:string[]}> = {
   invocation: {title:'Rune weaving',description:'Cast spells to bank runes. The runes you have woven determine which working an invocation can release.',related:['stat/runeCap']},
-  skillCost: {title:'Skill cost',description:'The cast lists the resources your character would spend for one use. Added costs, cost multipliers and effects that shift payment between life and mana can change the amount shown.',related:['stat/manaCost','stat/addedManaCost','stat/addedLifeCost','stat/costToLife','stat/costToMana']},
-  paymentShield: {title:'Payment shield',description:'Paying a skill cost with life or mana can grant a temporary absorb shield. The amount depends on the resources actually paid, up to a share of maximum life. The stronger pool survives.',related:['stat/costWard_life','stat/costWard_mana','stat/costWardCap','stat/costWardDuration']},
+  skillCost: {title:'Art cost',description:'The cast lists the resources your character would spend for one use. Added costs, cost multipliers and effects that shift payment between life and mana can change the amount shown.',related:['stat/manaCost','stat/addedManaCost','stat/addedLifeCost','stat/costToLife','stat/costToMana']},
+  paymentShield: {title:'Payment shield',description:'Paying an art cost with life or mana can grant a temporary absorb shield. The amount depends on the resources actually paid, up to a share of maximum life. The stronger pool survives.',related:['stat/costWard_life','stat/costWard_mana','stat/costWardCap','stat/costWardDuration']},
   castGuard: {title:'Cast guard',description:'Some guard disciplines turn a raised shield into an instant cast. A share of the guard’s capacity becomes a temporary absorb shield.',related:['stat/guardStrength','stat/absorbPower','stat/effectDuration']},
   patientShield: {title:'Patient shield',description:'After the required time without casting, your next qualifying guard cast grants a larger, longer-lasting shield.',related:['rule/castGuard']},
-  hitCycle: {title:'Landed-hit cycle',description:'Each qualifying hit advances the sequence. Its final hit completes the cycle and resets the count. The skill determines the reward for each stage.',related:['stat/damage']},
-  axeRecovery: {title:'Axe recovery',description:'Retrieve the thrown axe to use it again. A missed throw delays recovery. Skills with an airborne catch can release an additional attack when you intercept the returning axe before it lands.',related:['rule/hitCycle']},
+  hitCycle: {title:'Landed-hit cycle',description:'Each qualifying hit advances the sequence. Its final hit completes the cycle and resets the count. The art determines the reward for each stage.',related:['stat/damage']},
+  axeRecovery: {title:'Axe recovery',description:'Retrieve the thrown axe to use it again. A missed throw delays recovery. Arts with an airborne catch can release an additional attack when you intercept the returning axe before it lands.',related:['rule/hitCycle']},
   castingSweeps: {title:'Casting sweeps',description:'These attacks occur during the windup of the throw. Each sweep has its own timing in the casting sequence.',related:['stat/attackSpeed']},
-  meleeRelease: {title:'Armed melee release',description:'Toggle the skill on to arm it. A landed melee attack releases the armed skill and pays its cost.',related:['stat/manaCost']},
-  summonedForms: {title:'Summoned forms',description:'A summon can create a fixed creature or draw from a pool. Each form brings its own abilities. The Character skill ribbon shows the abilities of a particular summoned body.',related:['rule/minionArts','stat/minionMaxCount']},
-  minionArts: {title:'Minion abilities',description:'Each summoned form has its own skill set. Its summoning skill can add or replace abilities, so two forms can use different attacks or spells.',related:['stat/minionDamage','stat/minionHaste']},
+  meleeRelease: {title:'Armed melee release',description:'Toggle the art on to arm it. A landed melee attack releases the armed art and pays its cost.',related:['stat/manaCost']},
+  summonedForms: {title:'Summoned forms',description:'A summon can create a fixed creature or draw from a pool. Each form brings its own abilities. The Character art ribbon shows the abilities of a particular summoned body.',related:['rule/minionArts','stat/minionMaxCount']},
+  minionArts: {title:'Minion abilities',description:'Each summoned form has its own ability set. Its summoning art can add or replace abilities, so two forms can use different attacks or spells.',related:['stat/minionDamage','stat/minionHaste']},
   escort: {title:'Escort formation',description:'An escort stays near its keeper and attacks from its assigned position. The formation limits how far it will pursue a target.',related:['rule/summonedForms']},
   consolidation: {title:'Consolidated summon',description:'Several capacity slots can support one body. Additional slots strengthen that summon while the number of bodies stays the same.',related:['stat/minionMaxCount']},
-  replenishment: {title:'Passive replenishment',description:'While the skill is seated on the bar, free slots refill in batches after an interval. Where a toggle is available, pausing births preserves existing summons.',related:['stat/minionRespawnTime','stat/summonCount','stat/minionMaxCount']},
+  replenishment: {title:'Passive replenishment',description:'While the art is seated on the bar, free slots refill in batches after an interval. Where a toggle is available, pausing births preserves existing summons.',related:['stat/minionRespawnTime','stat/summonCount','stat/minionMaxCount']},
   minionLifespan: {title:'Minion lifespan',description:'A timed summon expires at the end of its lifespan. Effect Duration scales that timer. A summon with no lifespan limit can remain until destroyed or dismissed.',related:['stat/effectDuration','stat/minionLife']},
 };
 const TOPIC_CACHE_CAP = 512;
@@ -342,14 +342,14 @@ export function mechanicTopic(key: string): MechanicTopic | undefined {
       break;
     case 'rule': {
       const rule = previewRules[id];
-      topic.tags = ['Skill mechanic'];
+      topic.tags = ['Art mechanic'];
       topic.description = rule.description;
       topic.related = rule.related;
       break;
     }
     case 'skill': {
       const def = SKILLS[id];
-      topic.tags = ['Skill',...def.tags];
+      topic.tags = ['Art',...def.tags];
       topic.description = def.description;
       topic.facts = skillReferenceFacts(def);
       topic.related = skillMechanics(def);
@@ -430,9 +430,9 @@ export function mechanicTopic(key: string): MechanicTopic | undefined {
       const def = STATUS_DEFS[id], rules: string[] = def.description ? [def.description] : [];
       topic.tags = ['Status',...(def.element ? [def.element] : [])];
       if (def.dotType) rules.push('Deals ' + def.dotType + ' damage over time.');
-      if (def.hardCC) rules.push('Prevents movement and skill use.');
+      if (def.hardCC) rules.push('Prevents movement and art use.');
       if (def.immobilize) rules.push('Prevents voluntary movement.');
-      if (def.forbidsTags?.length) rules.push('Prevents the use of ' + def.forbidsTags.join(' and ') + ' skills.');
+      if (def.forbidsTags?.length) rules.push('Prevents the use of ' + def.forbidsTags.join(' and ') + ' arts.');
       if (def.invertMove) rules.push('Reverses movement direction.');
       if (def.panic) rules.push('Makes affected creatures flee.');
       if (def.flight) rules.push('Grants flight.');
@@ -450,22 +450,22 @@ export function mechanicTopic(key: string): MechanicTopic | undefined {
       if (def.lashOut) rules.push('The bearer strikes the nearest body every ' + number(def.lashOut.interval) + ' seconds.');
       if (def.dpsCurve) rules.push(def.dpsCurve === 'ramp' ? 'Damage builds over its duration.' : 'Damage is strongest at the start and fades over time.');
       if (def.pop) { rules.push('Reapplying the effect releases ' + number(def.pop.fraction,true) + ' of its remaining damage immediately.'); topic.related.push(stat('popPower_'+id)); }
-      if (def.interruptChance) rules.push('Skills may fizzle and briefly stun the bearer.');
-      if (def.scrambleChance) rules.push('Using a skill may trigger another ready skill.');
+      if (def.interruptChance) rules.push('Arts may fizzle and briefly stun the bearer.');
+      if (def.scrambleChance) rules.push('Using an art may trigger another ready art.');
       if (def.propagateOnDeath) rules.push('Spreads to nearby allies of the bearer on death.');
       if (def.buildup) { rules.push('At full stacks, becomes ' + STATUS_DEFS[def.buildup.into].label + '.'); topic.related.push(status(def.buildup.into)); }
-      if (def.hitVulnerability) rules.push('Each stack increases ' + def.hitVulnerability.type + ' damage taken from matching skills by ' + number(def.hitVulnerability.perStack,true) + '.');
+      if (def.hitVulnerability) rules.push('Each stack increases ' + def.hitVulnerability.type + ' damage taken from matching arts by ' + number(def.hitVulnerability.perStack,true) + '.');
       if (def.stackPolicy === 'strongest') rules.push('Only a stronger application replaces the current one.');
       if (def.independentStacks) rules.push('Each stack expires separately.');
       for (const m of def.mods ?? []) { fact(def.modsPerStack ? 'Per stack' : 'While affected',formatModLine(m,m.value)); topic.related.push(stat(m.stat)); }
-      topic.description = rules.join(' ') || (def.mods?.length ? 'Changes the bearer’s statistics while active.' : 'Skills and effects can apply or respond to ' + title + '.');
+      topic.description = rules.join(' ') || (def.mods?.length ? 'Changes the bearer’s statistics while active.' : 'Arts and effects can apply or respond to ' + title + '.');
       fact('Base duration',number(def.duration) + ' s');
       if (def.stacking && def.maxStacks) { fact('Base stack limit',String(def.maxStacks)); topic.related.push(stat('ailmentStacks')); }
       topic.related.push(stat('effectDuration'), stat('apply_' + id));
       break;
     }
     case 'basis':
-      topic.tags = ['Skill estimate','Damage'];
+      topic.tags = ['Art estimate','Damage'];
       topic.description = 'Average hit includes ordinary critical strikes before defenses. Hit DPS assumes one landed hit per use or channel pulse and uninterrupted casting. Additional hits and damage over time are excluded.';
       topic.related = ['damage','critChance','critMulti','attackSpeed','castSpeed'].map(stat);
       break;

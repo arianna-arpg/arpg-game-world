@@ -7,7 +7,7 @@ const graft = (node: Node, support: string): Node => ({ ...node, graft: { suppor
  * Only the trunk choices exclude; all descendants remain additive. */
 export const NECROMANCER_SACRAMENTS: Record<string, SkillTreeSpec> = {
   corpse_explosion: tree([
-    n('funeral_pyre', 'Funeral Pyre', 'The detonation leaves an 80-radius fire field for 2.5 seconds, striking every half-second for 40% skill damage without the corpse-life bonus. 20% less damage.', [mod('lingerField', 'flat', 2.5), mod('damage', 'more', -0.2)]),
+    n('funeral_pyre', 'Funeral Pyre', 'The detonation leaves an 80-radius fire field for 2.5 seconds, striking every half-second for 40% art damage without the corpse-life bonus. 20% less damage.', [mod('lingerField', 'flat', 2.5), mod('damage', 'more', -0.2)]),
     [n('spreading_ashes', 'Spreading Ashes', '30% increased area radius.', [mod('aoeRadius', 'increased', 0.3)]),
       n('long_cremation', 'Long Cremation', 'Fire fields linger for 2 additional seconds.', [mod('lingerField', 'flat', 2)]),
       n('mass_cremation', 'Mass Cremation', 'Consume up to two additional corpses into one greater blast; 15% less cast speed.', [mod('corpseBatch', 'flat', 2), mod('castSpeed', 'more', -0.15)])],
@@ -47,7 +47,7 @@ export const NECROMANCER_SACRAMENTS: Record<string, SkillTreeSpec> = {
     [n('deep_veins', 'Deep Veins', '35% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.35, ['physical'])]),
       n('layered_hemorrhage', 'Layered Hemorrhage', 'Apply two additional bleed stacks per enemy.', [mod('ailmentStacks', 'flat', 2, ['physical'])]),
       n('bursting_veins', 'Bursting Veins', 'Bleeds rupture on death or expiry for 40% of stored total damage as a physical explosion.', [mod('dotRupture', 'flat', 0.4)])],
-    [n('red_circulation', 'Red Circulation', 'Recover life equal to 4% of damage dealt by this skill\'s bleeds.', [mod('dotLeech_bleed', 'flat', 0.04)]),
+    [n('red_circulation', 'Red Circulation', 'Recover life equal to 4% of damage dealt by this art\'s bleeds.', [mod('dotLeech_bleed', 'flat', 0.04)]),
       n('hungry_pulse', 'Hungry Pulse', 'Blast hits leech 6% of their damage as life.', [mod('lifeLeech', 'flat', 0.06)]),
       n('widened_arteries', 'Widened Arteries', '30% increased area radius and 20% increased cooldown recovery.', [mod('aoeRadius', 'increased', 0.3), mod('cooldownRecovery', 'increased', 0.2)])],
   ], [

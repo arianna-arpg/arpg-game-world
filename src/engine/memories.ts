@@ -125,14 +125,14 @@ export const MEMORY_KINDS: Record<MemoryKind, MemoryKindDef> = {
   rough: {
     base: 'rough_memory', name: 'Rough Memory',
     color: '#b89ae0', glyph: '✦', facets: false,
-    rewardLabel: 'Unrevealed gem',
-    recallDescription: 'Spend one Memory to reveal a skill or support gem in your bag. Its source influences what you may find.',
+    rewardLabel: 'Unrevealed art or inscription',
+    recallDescription: 'Spend one Memory to reveal an Art or Inscription Memory in your bag. Its source influences what you may find.',
   },
   preformed: {
     base: 'preformed_memory', name: 'Preformed Memory',
     color: '#e8c07a', glyph: '❖', facets: true,
-    rewardLabel: 'Unrevealed skill',
-    recallDescription: 'Spend one Memory to reveal a skill gem in your bag. Choose a facet to seek skills using its attributes.',
+    rewardLabel: 'Unrevealed art',
+    recallDescription: 'Spend one Memory to reveal an Art Memory in your bag. Choose a facet to seek Arts using its attributes.',
   },
 };
 

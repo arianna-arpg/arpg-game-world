@@ -159,12 +159,12 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
     const { def, previewBodies, previewSummon, bound, owned, charges, preview } = state;
     const captionEl = root.querySelector<HTMLElement>('[data-wd-preview-caption]');
     if (captionEl) {
-      captionEl.innerHTML = `Preview · ${previewSummon ? esc(previewSummon.name) : slot === 'wispSkin' ? 'your Mu vessel' : slot === 'portalSkin' || slot === 'portalRecolor' ? 'your Town Portal' : slot === 'hotbarSkin' ? 'your skill bar' : 'character, companion &amp; skill effects'}`;
+      captionEl.innerHTML = `Preview · ${previewSummon ? esc(previewSummon.name) : slot === 'wispSkin' ? 'your Mu vessel' : slot === 'portalSkin' || slot === 'portalRecolor' ? 'your Town Portal' : slot === 'hotbarSkin' ? 'your art bar' : 'character, companion &amp; art effects'}`;
     }
     const bodyWrap = root.querySelector<HTMLElement>('[data-wd-body-wrap]');
     if (bodyWrap) {
       bodyWrap.innerHTML = previewBodies.length > 1
-        ? `<div class="wd-tools"><label>Preview form <select data-wd-body>${previewBodies.map(body => `<option value="${esc(body.id)}" ${previewBody === body.id ? 'selected' : ''}>${esc(body.name)}</option>`).join('')}</select></label><small>Your skill determines which form appears in play.</small></div>`
+        ? `<div class="wd-tools"><label>Preview form <select data-wd-body>${previewBodies.map(body => `<option value="${esc(body.id)}" ${previewBody === body.id ? 'selected' : ''}>${esc(body.name)}</option>`).join('')}</select></label><small>Your art determines which form appears in play.</small></div>`
         : '';
       bodyWrap.querySelector<HTMLSelectElement>('[data-wd-body]')?.addEventListener('change', e => {
         previewBody = (e.target as HTMLSelectElement).value;
@@ -199,7 +199,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
       if (!needSkillSelect) {
         if (skillWrap.innerHTML) skillWrap.innerHTML = '';
       } else if (!existingSelect) {
-        skillWrap.innerHTML = `<div class="wd-tools"><label>Apply to <select data-wd-skill><option value="">All skills by default</option>${opts.skills.map(s => `<option value="${esc(s.id)}" ${skill === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>`;
+        skillWrap.innerHTML = `<div class="wd-tools"><label>Apply to <select data-wd-skill><option value="">All arts by default</option>${opts.skills.map(s => `<option value="${esc(s.id)}" ${skill === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>`;
         skillWrap.querySelector<HTMLSelectElement>('[data-wd-skill]')?.addEventListener('change', e => {
           skill = (e.target as HTMLSelectElement).value;
           previewBody = '';
@@ -214,18 +214,18 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
     const detail = root.querySelector<HTMLElement>('.wd-detail')!;
     const grid = root.querySelector<HTMLElement>('.wd-grid')!;
     detail.innerHTML = `<div class="wd-eyebrow">${def ? esc(def.collection) : 'Your original look'}</div>
-      <h2>${def ? esc(def.name) : 'Original appearance'}</h2><p>${def ? esc(def.description) : 'Use the character or skill’s own appearance in this slot.'}</p>
-      ${def?.skills ? `<p class="wd-muted">Only for ${def.skills.map(id => esc(SKILLS[id]?.name ?? id)).join(', ')}. Other skills keep their own appearance.</p>` : ''}
+      <h2>${def ? esc(def.name) : 'Original appearance'}</h2><p>${def ? esc(def.description) : 'Use the character or art’s own appearance in this slot.'}</p>
+      ${def?.skills ? `<p class="wd-muted">Only for ${def.skills.map(id => esc(SKILLS[id]?.name ?? id)).join(', ')}. Other arts keep their own appearance.</p>` : ''}
       <small>${def ? esc(cosmeticAcquisition(def.id)) + ' · By ' + esc(def.author) : 'Always available'}</small>
-      ${def?.consume ? `<p><b>${charges}</b> ink${charges === 1 ? '' : 's'} remaining · ${bound ? 'Color picker permanently unlocked for this skill.' : skill ? 'One ink unlocks this skill permanently.' : 'Choose a specific skill above to use an ink.'}</p>
+      ${def?.consume ? `<p><b>${charges}</b> ink${charges === 1 ? '' : 's'} remaining · ${bound ? 'Color picker permanently unlocked for this art.' : skill ? 'One ink unlocks this art permanently.' : 'Choose a specific art above to use an ink.'}</p>
         ${skill ? `<div class="wd-color-controls"><label for="wd-color">Your color</label><input id="wd-color" data-wd-color type="color" value="${draftColor}"><input data-wd-hex aria-label="Hex color" maxlength="7" value="${draftColor}" spellcheck="false"><small>Preview freely before saving</small></div>` : ''}` : ''}
       ${slot === 'hotbarSkin' ? `<div class="wd-color-controls">
         <label>Slot frame <select data-wd-frame><option value="">Use finish’s frame</option>${Object.entries(HOTBAR_FRAMES).map(([id,name])=>`<option value="${id}" ${preview.hotbarFrame===id?'selected':''}>${name}</option>`).join('')}</select></label>
         <label>Frame color <input type="color" data-wd-frame-color value="${cosmeticHotbar(preview).border}"></label>
         <button data-wd-clear-color>Use finish’s color</button>
-        <label>Support sockets <select data-wd-socket-art><option value="painted">Painted portraits</option><option value="engraved" ${preview.hotbarSocketArt==='engraved'?'selected':''}>Engraved symbols</option></select></label>
+        <label>Inscription slots <select data-wd-socket-art><option value="painted">Painted portraits</option><option value="engraved" ${preview.hotbarSocketArt==='engraved'?'selected':''}>Engraved symbols</option></select></label>
         <label><input type="checkbox" style="min-width:0" data-wd-timers ${preview.hotbarTimers?'checked':''}> Show seconds beside buffs</label></div>` : ''}
-      <div class="wd-actions">${def?.consume && !bound ? `<button class="wd-primary" data-wd-bind ${!skill || !charges ? 'disabled' : ''}>Use 1 ink · unlock this skill</button>` : `<button class="wd-primary" data-wd-equip ${def && !owned ? 'disabled' : ''}>${slot === 'hotbarSkin' ? 'Save & equip' : def?.consume ? 'Save color & equip' : effectiveId() === selected ? 'Equipped' : 'Equip'}</button>`}
+      <div class="wd-actions">${def?.consume && !bound ? `<button class="wd-primary" data-wd-bind ${!skill || !charges ? 'disabled' : ''}>Use 1 ink · unlock this art</button>` : `<button class="wd-primary" data-wd-equip ${def && !owned ? 'disabled' : ''}>${slot === 'hotbarSkin' ? 'Save & equip' : def?.consume ? 'Save color & equip' : effectiveId() === selected ? 'Equipped' : 'Equip'}</button>`}
       ${def?.acquire.kind === 'credits' && (!owned || def.consume) ? `<button data-wd-buy ${account.credits < def.acquire.cost ? 'disabled' : ''}>${def.consume ? 'Buy 1 ink' : 'Unlock'} · ${def.acquire.cost} Mortal Essence</button>` : ''}
       ${skill ? '<button data-wd-inherit>Use account default</button>' : ''}</div>`;
 
@@ -264,7 +264,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
     detail.querySelector('[data-wd-bind]')?.addEventListener('click', () => {
       if (def && applySkillColorCosmetic(account, def.id, skill, opts.skills.map(s => s.id))) {
         setSkillCosmeticColor(account, def.id, skill, draftColor);
-        note = 'Color picker unlocked for this skill. Future color changes cost no ink.'; save(); syncView(true);
+        note = 'Color picker unlocked for this art. Future color changes cost no ink.'; save(); syncView(true);
       }
     });
     const updateColor = (value: string): void => {
@@ -369,7 +369,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
         <div data-wd-body-wrap></div>
         <div class="wd-outfit"></div>
         <p>Owned choices stay with your account through every run. Wear them freely, in any combination.</p>
-        <p class="wd-muted">Models change your silhouette; skins layer color and texture over it. Mu wisps have their own silhouettes. Your class, skills and attributes remain your own.</p>
+        <p class="wd-muted">Models change your silhouette; skins layer color and texture over it. Mu wisps have their own silhouettes. Your class, arts and attributes remain your own.</p>
         <p><button data-wd-casting aria-pressed="true"></button></p>
         <small>Extra preparation shapes for your casts. Cast bars and readiness cues stay visible.</small>
         <p><b data-wd-credits>${account.credits}</b> Mortal Essence available</p>

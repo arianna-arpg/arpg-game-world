@@ -71,7 +71,7 @@ export const IMPACT_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], [
     n('barbed_advance', 'Barbed Advance', 'Hits always inflict bleed and impale for 40% of physical hit damage, but cost 25% more mana.', [mod('impalePower', 'flat', 0.4), mod('apply_bleed', 'flat', 1), mod('manaCost', 'more', 0.25)]),
     [n('deep_advance', 'Deep Advance', '40% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.4, ['physical'])]),
-      n('feeding_advance', 'Feeding Advance', 'Recover life equal to 5% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.05)]),
+      n('feeding_advance', 'Feeding Advance', 'Recover life equal to 5% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.05)]),
       n('lasting_advance', 'Lasting Advance', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)])],
     [n('swift_return', 'Swift Return', '40% increased cooldown recovery.', [mod('cooldownRecovery', 'increased', 0.4)]),
       n('deep_steel', 'Deep Steel', 'Impales for an additional 20% of physical hit damage.', [mod('impalePower', 'flat', 0.2)]),
@@ -120,7 +120,7 @@ export const IMPACT_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('certain_skewer', 'Certain Skewer', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)]),
       n('open_skewer', 'Open Skewer', 'Ignores 20% of enemy armor.', [mod('armorPen', 'flat', 0.2)])],
     [n('barbed_skewer', 'Barbed Skewer', 'Hits always inflict bleed.', [mod('apply_bleed', 'flat', 1)]),
-      n('feeding_skewer', 'Feeding Skewer', 'Recover life equal to 5% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.05)]),
+      n('feeding_skewer', 'Feeding Skewer', 'Recover life equal to 5% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.05)]),
       n('hungry_skewer', 'Hungry Skewer', 'Leech 8% of hit damage as life.', [mod('lifeLeech', 'flat', 0.08)])],
   ], [
     n('raking_spear', 'Raking Spear', 'Strikes in a 150-degree arc, but deals 25% less damage.', [mod('damage', 'more', -0.25)], { arcDeg: 150 }),
@@ -143,7 +143,7 @@ export const IMPACT_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], [
     n('lodging_spear', 'Lodging Spear', 'Impales for 45% of physical hit damage and grants +70% chance to inflict bleed, but has 15% less attack speed.', [mod('impalePower', 'flat', 0.45), mod('apply_bleed', 'flat', 0.7), mod('attackSpeed', 'more', -0.15)]),
     [n('deep_pin', 'Deep Pin', '40% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.4, ['physical'])]),
-      n('feeding_pin', 'Feeding Pin', 'Recover life equal to 5% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.05)]),
+      n('feeding_pin', 'Feeding Pin', 'Recover life equal to 5% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.05)]),
       n('lasting_pin', 'Lasting Pin', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)])],
     [n('swift_pin', 'Swift Pin', '35% increased projectile speed.', [mod('projectileSpeed', 'increased', 0.35)]),
       n('open_pin', 'Open Pin', 'Ignores 20% of enemy armor.', [mod('armorPen', 'flat', 0.2)]),

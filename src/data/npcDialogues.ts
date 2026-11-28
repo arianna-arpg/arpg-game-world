@@ -61,7 +61,7 @@ export const NPC_DIALOGUES: NpcDialogueDef[] = [
     id: 'oracle_memory_choice', speaker: { defId: 'townsfolk_oracle' }, priority: 212,
     all: [{ fact: 'oracleAtHome' }, { fact: 'oracleMemoryWaiting' }],
     trigger: { kind: 'dwell', radius: 150, seconds: 0.4 },
-    lines: [{ text: 'A familiar shadow falls, and this life has room for a different answer. Choose a magic Memory in your Quest Journal.\n\nI can call upon the skills you have made your own. A calling glimpsed must first be welcomed in the Vault before its arts can answer by name.' }],
+    lines: [{ text: 'A familiar shadow falls, and this life has room for a different answer. Choose a magic Memory in your Quest Journal.\n\nI can call upon the arts you have made your own. A calling glimpsed must first be welcomed in the Vault before its arts can answer by name.' }],
   },
   {
     id: 'oracle_commander_pursuit', speaker: { defId: 'townsfolk_oracle' }, priority: 201,

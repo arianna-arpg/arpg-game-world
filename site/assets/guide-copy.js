@@ -6,7 +6,7 @@ window.HWGuideCopy = {
     warrior: 'Fight at close range with heavy strikes, sturdy armor, and a war cry to strengthen your offense.',
     magician: 'Start with fire, frost, and lightning spells. Mix elements or invest in your favorite.',
     rogue: 'Use stealth and quick attacks to pick your targets and control when a fight begins.',
-    berserker: 'Build Fury with heavy attacks, then tear through nearby enemies with Whirlwind and life leech.',
+    berserker: 'Build Fury with heavy attacks, then tear through nearby enemies with Steel Maelstrom and life leech.',
     sorcerer: 'Specialize in area spells that punish enemies for grouping together.',
     ranger: 'Pierce enemy ranks with arrows and cover a wider area with thrown knives.',
     guardian: 'Hold the front line with a durable defensive kit that draws pressure away from allies.',

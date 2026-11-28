@@ -24,7 +24,7 @@ try {
  assert.equal(p.sockets[0]!.rolled!.shape,'test-native-cargo','UI reader cannot edit cargo');
  const active=m.knownSkills.get('firebolt')!,liveBefore=canonical([active.sockets,[...w.player.cooldowns],w.player.skills.map(s=>s?.def.id??null)]);
  const html=storedSupportsHtml(m.items,null);
- assert.ok(html.includes('Remove Splitting')&&html.includes('Remove Arcing'));
+ assert.ok(html.includes('Remove Divided Flight')&&html.includes('Remove Arcing'));
  item.name='<unsafe name>';assert.ok(storedSupportsHtml(m.items,null).includes('&lt;unsafe name&gt;'));item.name=original.name;
  const count=m.items.length;
  w.requestMeta({t:'unsocketBagSkill',uid:item.uid,socket:0});

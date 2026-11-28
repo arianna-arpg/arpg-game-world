@@ -81,7 +81,7 @@ export class SheetSkillInspector {
     this.slot = slot;
     this.skill = id;
     if (remount) {
-      slot.innerHTML = inst ? SHEET_SKILL_SHELL : '<div class="sheet-skill-empty">Learn a skill to inspect its statistics.</div>';
+      slot.innerHTML = inst ? SHEET_SKILL_SHELL : '<div class="sheet-skill-empty">Learn an art to inspect its statistics.</div>';
       this.drawer = slot.querySelector<HTMLElement>('[data-skill-drawer]') ?? undefined;
     }
     if (!inst || !this.drawer) { choice.expanded = false; return; }

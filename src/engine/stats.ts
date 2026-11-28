@@ -445,9 +445,9 @@ export const STAT_DEFS: Record<string, StatDef> = {
   // them one at a time on their own clock instead of a cooldown. Both are
   // queried with the skill's tags, so "+1 melee skill charge" is a filter.
   /** Flat bonus to a skill's use-charge maximum. */
-  skillCharges:   { label: 'Additional Skill Charges', base: 0 },
+  skillCharges:   { label: 'Additional Art Charges', base: 0 },
   /** Multiplier on use-charge recovery speed. */
-  skillChargeRate:{ label: 'Skill Charge Recovery', base: 1, min: 0.1 },
+  skillChargeRate:{ label: 'Art Charge Recovery', base: 1, min: 0.1 },
   // THE AMMUNITION LANES (SkillDef.useCharges beyond the trickle):
   /** Multiplier on 'reload'-tagged cast/channel speed — the racking hand
    *  (folds into speedFactor beside attack/cast speed, so investment
@@ -1374,7 +1374,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** Flat ADD to a skill's cast-bar movement factor (SkillDef.castMove
    *  starts rooted at 0) — walking casters by investment (Fleetfoot). */
   castMobility:   { label: 'Cast Mobility', base: 0, min: 0 },
-  effectDuration: { label: 'Skill Effect Duration', base: 1, min: 0.1 },
+  effectDuration: { label: 'Art Effect Duration', base: 1, min: 0.1 },
   // The GATHER family (ChannelSpec.brim + FuseSpec) — multiplicative axes
   // so supports, passives and affixes all reach them by ordinary mods.
   brimFill:       { label: 'Gauge Fill Rate', base: 1, min: 0.1 },
@@ -1598,7 +1598,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** DoT statuses rupture at expiry for this fraction of their total damage. */
   dotRupture:     { label: 'DoT Rupture', base: 0 },
   /** > 0: cursed areas detonate shortly after cast (Hex Blast). */
-  hexBlast:       { label: 'Hex Blast', base: 0 },
+  hexBlast:       { label: 'Profane Detonation', base: 0 },
   /** Seconds of lingering damage field left behind by the skill's area. */
   lingerField:    { label: 'Lingering Field', base: 0 },
   /** > 0: curses also grant Hedonism haste, but may afflict your allies. */
@@ -1612,7 +1612,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
 
   // Repeats & salvos
   /** Extra executions after the real one (Multistrike, Spell Echo, Cascade). */
-  repeatCount:    { label: 'Skill Repeats', base: 0 },
+  repeatCount:    { label: 'Art Repeats', base: 0 },
   /** Per-repeat size & damage growth (+0.25 = each repeat 25% bigger). */
   repeatScale:    { label: 'Repeat Scaling', base: 0 },
   /** > 0: repeats re-aim at the nearest enemy (Multistrike). */
@@ -1620,7 +1620,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** > 0: the user is locked in place while the repeats play out. */
   repeatLock:     { label: 'Repeats Lock User', base: 0 },
   /** Unleash: max seals banked while the skill rests (1 salvo shot each). */
-  unleashMax:     { label: 'Maximum Unleash Seals', base: 0 },
+  unleashMax:     { label: 'Maximum Gathered Seals', base: 0 },
 
   // Melee impact behaviors
   /** Melee hits chain to this many extra nearby enemies. */

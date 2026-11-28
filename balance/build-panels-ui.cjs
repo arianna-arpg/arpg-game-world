@@ -77,10 +77,10 @@ app.whenReady().then(async () => {
   assert((await hover(point(0))).includes(treeCase.identity));
   assert((await hover(point(1))).includes(treeCase.ranked));
   assert.match(await hover(point(2)),/rank 2\/4/);
-  assert.match(await hover(point(3)),/Unlocks at skill level 20/);
+  assert.match(await hover(point(3)),/Unlocks at art level 20/);
   const baseCard=await hover('.skill-entry[data-skill-id="cleave"] .name');
   assert(baseCard.includes(treeCase.base)); assert.match(baseCard,/Cost/);
-  assert.match(await hover('.support-slot'),/Socket a support here/);
+  assert.match(await hover('.support-slot'),/Inscribe an inscription here/);
   const clean = await js(`(()=>{const p=document.querySelector('#skills-panel');return {text:p.textContent,unlearn:p.querySelectorAll('[data-unlearn]').length,levels:[...p.querySelectorAll('.skill-entry[data-skill-id="cleave"] .tree-point-level')].map(e=>e.textContent),tags:p.querySelector('.skill-entry .tags').textContent};})()`);
   assert.equal(clean.unlearn,0); assert.deepEqual(clean.levels,['5','10','15','20']); assert(clean.tags.length);
   assert(!/empty socket|\d+ sockets|the path opens|returns to your pack|\d+ mana|\d+s cd/i.test(clean.text));

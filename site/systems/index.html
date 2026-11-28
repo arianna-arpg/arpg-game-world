@@ -66,7 +66,7 @@
     <div class="kicker">Systems / Under the hood</div>
     <h1>The rules <em>beneath the world.</em></h1>
     <div class="lead" style="margin-top:16px">
-      <p class="big">Behind every strange discovery is a set of rules you can learn, combine, and turn to your advantage. Skills, creatures, equipment, and passive bonuses draw from one shared engine.</p>
+      <p class="big">Behind every strange discovery is a set of rules you can learn, combine, and turn to your advantage. Arts, creatures, equipment, and passive bonuses draw from one shared engine.</p>
       <p>Follow a bonus from its source to its final effect, discover what your enemies have in common with you, or step deeper into the code that holds the world together.</p>
     </div>
   </div>
@@ -88,10 +88,10 @@
   <section class="blk" data-nav="One pipeline">
     <div class="kick kicker">Actors</div>
     <h2>Players and enemies share combat rules</h2>
-    <p class="intro">Players, enemies, and minions use the same skill system: <span class="mono" style="color:var(--teal-hi)">World.useSkill()</span>. Their stats and skill choices differ, but attacks use common rules for targeting, damage, and effects. This also lets summoned creatures use skills from the monster roster.</p>
+    <p class="intro">Players, enemies, and minions use the same art system: <span class="mono" style="color:var(--teal-hi)">World.useSkill()</span>. Their stats and art choices differ, but attacks use common rules for targeting, damage, and effects. This also lets summoned creatures use arts from the monster roster.</p>
     <div class="cards2">
-      <div class="fcard"><h4>Build with the gems you find</h4><p>Find active skills and support gems as loot, spend essence to improve them, and fuse duplicates into higher-rarity skill gems at the Font. Branching skill trees and compatible supports let you specialize a skill, while character levels grant points for the shared passive tree.</p></div>
-      <div class="fcard"><h4>Reuse mechanics to add content</h4><p>Most content starts with an entry under <span class="mono">src/data/</span>. A new skill can combine existing attack types and effects. A new monster can reuse those skills with a different set of behaviors. New mechanics still need engine support.</p></div>
+      <div class="fcard"><h4>Build with the Memories you find</h4><p>Find active Arts and Inscriptions as Memories, spend essence to improve them, and fuse duplicates into higher-rarity Art Memories at the Font. Branching art trees and compatible inscriptions let you mutate and specialize an art, while character levels grant points for the shared passive tree.</p></div>
+      <div class="fcard"><h4>Reuse mechanics to add content</h4><p>Most content starts with an entry under <span class="mono">src/data/</span>. A new art can combine existing attack types and effects. A new monster can reuse those arts with a different set of behaviors. New mechanics still need engine support.</p></div>
     </div>
   </section>
 
@@ -115,7 +115,7 @@
     <h2>Testing a new build</h2>
     <p class="intro">Type checks and regression probes catch many errors before a change lands. Other checks run combat scenarios, generate maps, and measure frame times in the desktop game. Playtesting is still essential for finding awkward controls, unreadable fights, and balance problems.</p>
     <div class="harn">
-      <div class="hcard"><code>npm run sim</code><p>Compares skills and builds at matched investment, checks support interactions, and measures rewards and item drops.</p></div>
+      <div class="hcard"><code>npm run sim</code><p>Compares arts and builds at matched investment, checks inscription interactions, and measures rewards and item drops.</p></div>
       <div class="hcard"><code>npm run perf</code><p>Runs the desktop game and measures frame times across different environments, using town as a baseline.</p></div>
       <div class="hcard"><code>npm run genqa</code><p>Generates maps across the biome and layout roster, checking that routes, doors, and required destinations remain valid.</p></div>
       <div class="hcard"><code>npm run eventqa</code><p>Checks world event definitions, saved state, and ownership rules against the event tools used during development.</p></div>

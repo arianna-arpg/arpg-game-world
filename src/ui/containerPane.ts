@@ -328,7 +328,7 @@ export class ContainerPane {
     if (!containerBoard(def)) {
       return { text: `${def.glyph} Silent in the pack — ${isVaultAvailable(this.host.world().account) ? `the ${def.label} that could seat it waits in the Vault` : `find the ${def.label} to seat it`}.`, color: '#6a6478' };
     }
-    return { text: `${def.glyph} Silent in the pack — seat it in the ${def.label} (the ${def.label.toUpperCase()} ribbon beside SKILLS; right-click tap, or drag) to wake its lines.`, color: '#8a8678' };
+    return { text: `${def.glyph} Silent in the pack — seat it in the ${def.label} (the ${def.label.toUpperCase()} ribbon beside ARTS; right-click tap, or drag) to wake its lines.`, color: '#8a8678' };
   }
 
   /** THE LANDING LAW for a gear payload over a container cell — the engine's

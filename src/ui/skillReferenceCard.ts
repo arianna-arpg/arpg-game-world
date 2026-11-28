@@ -19,7 +19,7 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
   const titleFor = (name: string) => '<span class="skill-reference-title"><span aria-hidden="true">'+skillIconSvg(def,24)+'</span>'+esc(name)+'</span>';
   if (!world || !seat) {
     const base = mechanicTooltip(skillReferenceKey(id))!;
-    return {...base,title:titleFor(def.name),description:'<small class="skill-reference-source">Skill reference · Lv 1</small>'+base.description};
+    return {...base,title:titleFor(def.name),description:'<small class="skill-reference-source">Art reference · Lv 1</small>'+base.description};
   }
   const [kind, source] = parent?.split('/') ?? [];
   const effect = kind === 'proc' ? PROCS[source]?.effect : kind === 'combo' ? COMBO_RULES[source]?.effect : undefined;
@@ -31,7 +31,7 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
   const inst = held ?? makeSkillInstance(def);
   const preview = previewSkill(actor,inst);
   const related = skillMechanics(def,inst);
-  const sourceName = held ? (held.grantedBy ? 'Granted by '+held.grantedBy : 'Learned skill') : 'Skill reference';
+  const sourceName = held ? (held.grantedBy ? 'Granted by '+held.grantedBy : 'Learned art') : 'Art reference';
   const caption = [sourceName,'Lv '+effectiveSkillLevel(inst)];
   if (!held) caption.push('current character modifiers');
   const rows = preview.rows.filter(row => !payload || !['cost','castTime','cooldown','costWard'].includes(row.key));

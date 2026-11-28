@@ -41,7 +41,7 @@ app.whenReady().then(async () => {
     await js("window.oldPreview=document.querySelector('.skill-showcase');void 0");
     await click('[data-cx-page="supports"]');
     check('switching shelves removes the previous demonstration',await js("!oldPreview.isConnected"));
-    await search('Piercing');
+    await search('Bodkin Flight');
     check('support shows discovered compatible demonstration hosts', await js(`document.querySelector('[data-cx-host]').options.length>0 && document.querySelector('.cx-detail').textContent.includes('Per additional level')`));
     await js("document.querySelector('.cx-stage').scrollIntoView({block:'nearest'});void 0");
     await waitFor(`(window.__skillShowcases.stats().playing||'').includes('piercing')`);

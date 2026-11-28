@@ -25,7 +25,7 @@ export const PASS14_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Lengthened Pendulum', '+0.4s stagger window; 8% increased armor.', m('staggerWindow', 'flat', 0.4), m('armor', 'increased', 0.08)),
       n('b', 'small', 'Measured Pain', '8% increased life regeneration; +12 maximum endurance.', m('lifeRegen', 'increased', 0.08), m('endurance', 'flat', 12)),
       n('', 'keystone', 'Fractured Hourglass', '65% of incoming post-mitigation hit damage is deferred across your Stagger window instead of landing immediately, but deferred damage carries a 12% surcharge.', m('direDeferral', 'flat', 0.65)),
-      n('tailA', 'notable', 'Measured Pause', '+0.8s stagger window; slaying a foe or using a cooldown skill purges 12% of deferred Stagger damage.', m('staggerWindow', 'flat', 0.8), m('staggerPurge', 'flat', 0.12)),
+      n('tailA', 'notable', 'Measured Pause', '+0.8s stagger window; slaying a foe or using a cooldown art purges 12% of deferred Stagger damage.', m('staggerWindow', 'flat', 0.8), m('staggerPurge', 'flat', 0.12)),
       n('tailB', 'notable', 'Iron Endurance', 'Reduce incoming hit damage by 4 (+0.7 per level) while recently hurt; +22 maximum life.', m('flatHitReduction', 'flat', 4, undefined, 'recentlyHurt'), g('flatHitReduction', 'flat', 0.7, 'level', undefined, 'recentlyHurt'), m('life', 'flat', 22)),
     ],
   },
@@ -54,7 +54,7 @@ export const PASS14_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Friction Arc', '8% increased lightning damage; 5% increased attack speed.', m('damage', 'increased', 0.08, ['lightning']), m('attackSpeed', 'increased', 0.05)),
       n('a1', 'small', 'Copper Winding', '6% increased attack speed; +5% lightning penetration.', m('attackSpeed', 'increased', 0.06), m('lightningPen', 'flat', 0.05)),
       n('b1', 'small', 'Coil Capacity', '8% increased attack damage; 6% increased cooldown recovery.', m('damage', 'increased', 0.08, ['attack']), m('cooldownRecovery', 'increased', 0.06)),
-      n('mid', 'notable', 'Static Transferral', 'Non-cooldown attack hits bank Static Charges (up to 5, 0.25s ICD); mana-spending (>=8) or cooldown skills discharge all charges for 9% more damage per charge.', m('staticDischargeMore', 'flat', 0.09)),
+      n('mid', 'notable', 'Static Transferral', 'Non-cooldown attack hits bank Static Charges (up to 5, 0.25s ICD); mana-spending (>=8) or cooldown arts discharge all charges for 9% more damage per charge.', m('staticDischargeMore', 'flat', 0.09)),
       n('a2', 'small', 'Charged Cadence', '2% increased movement speed and 2% increased attack speed per Static Charge.', g('moveSpeed', 'increased', 0.02, 'staticCharge'), g('attackSpeed', 'increased', 0.02, 'staticCharge')),
       n('b2', 'small', 'Grounded Arc', '+3% lightning resistance and +2% critical strike chance per Static Charge.', g('lightningRes', 'flat', 0.03, 'staticCharge'), g('critChance', 'flat', 0.02, 'staticCharge')),
       n('', 'keystone', 'Overclocked Capacitor', '+7% additional MORE damage per discharged Static Charge (and arcs lightning to 2 nearby foes on discharge); non-cooldown attacks deal 20% less hit damage.', m('staticDischargeMore', 'flat', 0.07), m('staticBasicLess', 'flat', 0.20)),
@@ -69,7 +69,7 @@ export const PASS14_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Measured Lead', '8% increased projectile damage; +8% chance to chill.', m('damage', 'increased', 0.08, ['projectile']), m('apply_chill', 'flat', 0.08)),
       n('a', 'small', 'Distant Sightline', '10% increased projectile speed; 6% more long-range hit damage.', m('projectileSpeed', 'increased', 0.10), m('farShotDamage', 'flat', 0.06)),
-      n('b', 'small', 'Stolen Pace', '6% increased attack speed; 8% increased skill effect duration.', m('attackSpeed', 'increased', 0.06), m('effectDuration', 'increased', 0.08)),
+      n('b', 'small', 'Stolen Pace', '6% increased attack speed; 8% increased art effect duration.', m('attackSpeed', 'increased', 0.06), m('effectDuration', 'increased', 0.08)),
       n('', 'notable', 'Captured Velocity', 'Deal 20% more hit damage against Chilled, Slowed, Frozen, Stunned, or Temporal-Debt enemies; +12% chance to chill on hit.', m('chronoVsSlowMore', 'flat', 0.20), m('apply_chill', 'flat', 0.12)),
       procNode('tailA', 'notable', 'safe_horizon', 'Safe Horizon', 'Striking a chilled enemy grants 14% increased movement speed for 3 seconds (3s ICD); up to 16% more hit damage at long range.', '#9fbba2', {
         trigger: 'hit', vs: ['chill'], icd: 3,
@@ -89,7 +89,7 @@ export const PASS14_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Opening Edge', '+10% more hit damage against enemies at or above 85% life; +6% chance to bleed.', m('ambushBurstMore', 'flat', 0.10), m('apply_bleed', 'flat', 0.06)),
       n('b', 'small', 'Lethal Poise', '+3% critical strike chance; 5% increased movement speed.', m('critChance', 'flat', 0.03), m('moveSpeed', 'increased', 0.05)),
       n('', 'keystone', 'Opening Gambit', 'Hits against enemies at or above 85% life deal 35% more hit damage and gain +25% flat critical strike chance; hits against enemies below 50% life deal 18% less damage.', m('ambushBurstMore', 'flat', 0.35), m('ambushLowLifeLess', 'flat', 0.18)),
-      procNode('tailA', 'notable', 'clean_escape', 'Clean Escape', 'Killing an enemy recovers 1.5s of movement skill cooldown (3s ICD); 8% increased movement speed.', '#b8bd83', {
+      procNode('tailA', 'notable', 'clean_escape', 'Clean Escape', 'Killing an enemy recovers 1.5s of movement art cooldown (3s ICD); 8% increased movement speed.', '#b8bd83', {
         trigger: 'kill', icd: 3,
         effect: { type: 'cooldown', seconds: 1.5, tags: ['movement'] },
       }, m('moveSpeed', 'increased', 0.08)),
@@ -106,7 +106,7 @@ export const PASS14_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Triune Spark', '6% increased fire, cold, and lightning damage.', m('damage', 'increased', 0.06, ['fire']), m('damage', 'increased', 0.06, ['cold']), m('damage', 'increased', 0.06, ['lightning'])),
       n('a', 'small', 'Elemental Resonance', '+4% fire, cold, and lightning penetration.', m('firePen', 'flat', 0.04), m('coldPen', 'flat', 0.04), m('lightningPen', 'flat', 0.04)),
       n('b', 'small', 'Shifting Focus', '6% increased cast speed; +8% elemental ailment chance.', m('castSpeed', 'increased', 0.06), m('statusChance', 'flat', 0.08)),
-      n('', 'keystone', 'Triune Tempest', 'Fire, Cold, or Lightning hit damage unleashes a cascading area burst of the next element (Fire → Cold → Lightning → Fire) for 18 (+3.2 per level) area damage (1.4s ICD); elemental skills cost 12% more mana.', m('omniElemCascade', 'flat', 18), g('omniElemCascade', 'flat', 3.2, 'level'), m('manaCost', 'more', 0.12, ['fire']), m('manaCost', 'more', 0.12, ['cold']), m('manaCost', 'more', 0.12, ['lightning'])),
+      n('', 'keystone', 'Triune Tempest', 'Fire, Cold, or Lightning hit damage unleashes a cascading area burst of the next element (Fire → Cold → Lightning → Fire) for 18 (+3.2 per level) area damage (1.4s ICD); elemental arts cost 12% more mana.', m('omniElemCascade', 'flat', 18), g('omniElemCascade', 'flat', 3.2, 'level'), m('manaCost', 'more', 0.12, ['fire']), m('manaCost', 'more', 0.12, ['cold']), m('manaCost', 'more', 0.12, ['lightning'])),
       n('tailA', 'notable', 'Cyclone Conduit', '+10 (+1.8 per level) Triune Tempest cascade damage; 15% increased area of effect.', m('omniElemCascade', 'flat', 10), g('omniElemCascade', 'flat', 1.8, 'level'), m('aoeRadius', 'increased', 0.15)),
       n('tailB', 'notable', 'Prismatic Echo', '12% increased fire, cold, and lightning damage; +12% ailment chance.', m('damage', 'increased', 0.12, ['fire']), m('damage', 'increased', 0.12, ['cold']), m('damage', 'increased', 0.12, ['lightning']), m('statusChance', 'flat', 0.12)),
     ],
@@ -148,10 +148,10 @@ export const PASS14_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p14_cha_celestial_choir', wedge: 'cha', theme: 'chorus', shape: 'fork', pass: 14,
     nodes: [
-      n('entry', 'small', 'Aligned Harmonics', '8% increased skill effect duration; +10 maximum mana.', m('effectDuration', 'increased', 0.08), m('mana', 'flat', 10)),
+      n('entry', 'small', 'Aligned Harmonics', '8% increased art effect duration; +10 maximum mana.', m('effectDuration', 'increased', 0.08), m('mana', 'flat', 10)),
       n('a', 'small', 'Resonant Choir', '3% increased damage per active buff on you; 6% increased song damage.', g('damage', 'increased', 0.03, 'buffs'), m('damage', 'increased', 0.06, ['song'])),
       n('b', 'small', 'Shared Cadence', '2% increased movement and cast speed per active buff on you; 8% increased aura area.', g('moveSpeed', 'increased', 0.02, 'buffs'), g('castSpeed', 'increased', 0.02, 'buffs'), m('aoeRadius', 'increased', 0.08, ['aura'])),
-      n('', 'keystone', 'Astral Canticle', 'Casting a Song, Warcry, or Aura extends all your active buffs by 1.5s and pulses Ward and Haste to you and nearby allies (3.5s ICD); skills cost 15% more mana.', m('astralEchoBuff', 'flat', 0.50), m('manaCost', 'more', 0.15)),
+      n('', 'keystone', 'Astral Canticle', 'Casting a Song, Warcry, or Aura extends all your active buffs by 1.5s and pulses Ward and Haste to you and nearby allies (3.5s ICD); arts cost 15% more mana.', m('astralEchoBuff', 'flat', 0.50), m('manaCost', 'more', 0.15)),
       n('tailA', 'notable', 'Chorus of the Rings', '4% increased damage and +2% fire, cold, and lightning resistance per active buff on you.', g('damage', 'increased', 0.04, 'buffs'), g('fireRes', 'flat', 0.02, 'buffs'), g('coldRes', 'flat', 0.02, 'buffs'), g('lightningRes', 'flat', 0.02, 'buffs')),
       n('tailB', 'notable', 'Bell-Bearer\'s Grace', '+20% additional Astral Canticle buff extension; 18% increased song effect duration; 12% increased minion damage.', m('astralEchoBuff', 'flat', 0.20), m('effectDuration', 'increased', 0.18, ['song']), m('minionDamage', 'increased', 0.12)),
     ],

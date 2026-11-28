@@ -4,7 +4,7 @@ export const odysseyMilestoneKey = (stage: number): string => `odyssey_stage_${s
 
 export const POWER_PROGRESSION = {
   vocations: { odysseyStage: 1, label: 'Vocations' },
-  awakening: { odysseyStage: 2, label: 'Skill Awakening' },
+  awakening: { odysseyStage: 2, label: 'Art Awakening' },
 };
 export type PowerProgression = keyof typeof POWER_PROGRESSION;
 

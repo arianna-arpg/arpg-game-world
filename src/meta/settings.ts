@@ -439,11 +439,11 @@ export const DEFAULT_PAD_OPTIONS: PadOptions = {
 /** Human labels for the rebind UI, in display order. */
 export const ACTION_LABELS: Record<ActionId, string> = {
   moveUp: 'Move Up', moveDown: 'Move Down', moveLeft: 'Move Left', moveRight: 'Move Right',
-  skillSlot2: 'Skill 3', skillSlot3: 'Skill 4', skillSlot4: 'Skill 5',
-  skillSlot5: 'Skill 6', skillSlot6: 'Skill 7', skillSlot7: 'Skill 8',
-  metaModifier: 'Meta-Skill Modifier', pickup: 'Pick Up Item', inspectTooltips: 'Inspect tooltips (hold)',
+  skillSlot2: 'Art 3', skillSlot3: 'Art 4', skillSlot4: 'Art 5',
+  skillSlot5: 'Art 6', skillSlot6: 'Art 7', skillSlot7: 'Art 8',
+  metaModifier: 'Meta-Art Modifier', pickup: 'Pick Up Item', inspectTooltips: 'Inspect tooltips (hold)',
   focusItemTooltip: 'Focus item tooltip',
-  panelChar: 'Character Sheet', panelTree: 'Passive Tree', panelSkills: 'Skills', panelMap: 'World Map',
+  panelChar: 'Character Sheet', panelTree: 'Passive Tree', panelSkills: 'Arts', panelMap: 'World Map',
   panelInv: 'Inventory', panelMenu: 'Menu',
   townPortal: 'Town Portal', itemLock: 'Hold to Lock / Reserve (menus)',
   companionStance: 'Companion Stance (cycle)',
@@ -453,7 +453,7 @@ export const ACTION_LABELS: Record<ActionId, string> = {
 /** Labels for the pad-only actions; everything else reuses ACTION_LABELS. */
 export const PAD_ACTION_LABELS: Record<PadActionId, string> = {
   ...ACTION_LABELS,
-  skillSlot0: 'Skill 1 (Primary)', skillSlot1: 'Skill 2',
+  skillSlot0: 'Art 1 (Primary)', skillSlot1: 'Art 2',
 };
 
 /** Named keys whose stored value (KeyboardEvent.key, lowercased) is unreadable

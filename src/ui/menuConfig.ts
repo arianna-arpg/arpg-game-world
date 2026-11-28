@@ -27,7 +27,7 @@ export type MenuAnchorId = 'left' | 'right' | 'bar';
 export const MENU_ANCHORS: ReadonlyArray<{ id: MenuAnchorId; label: string; blurb: string }> = [
   { id: 'left', label: 'Bottom Left', blurb: 'The screen\'s lower-left corner.' },
   { id: 'right', label: 'Bottom Right', blurb: 'The screen\'s lower-right corner.' },
-  { id: 'bar', label: 'Beside the Bar', blurb: 'Just right of the mana orb, riding the skill bar.' },
+  { id: 'bar', label: 'Beside the Bar', blurb: 'Just right of the mana orb, riding the art bar.' },
 ];
 
 export const MENU_CFG = {

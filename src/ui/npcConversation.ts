@@ -141,7 +141,7 @@ export class NpcConversationUI implements DialogueWorkspace {
     let content = '';
     if (this.activity === 'flasks') content = '<h3>Your flask Memories</h3><p>'
       + (w.mireilleGiftOwed() ? 'Make room for two flask Memories in your pack, then linger here to receive them.'
-        : 'Find the highlighted flask Memories in your pack. Open Skills and drag each Memory onto an empty skill slot. You choose its binding.')
+        : 'Find the highlighted flask Memories in your pack. Open Arts and drag each Memory onto an empty art slot. You choose its binding.')
       + '</p><button type="button" data-conversation-inventory>Open Inventory</button>';
     for (const r of work) if (this.activity === 'work:' + r.questId) content = '<h3>' + esc(r.label) + '</h3><p>' + esc(r.target)
       + '</p><button type="button" data-conversation-accept="' + esc(r.questId) + '">Accept</button>';

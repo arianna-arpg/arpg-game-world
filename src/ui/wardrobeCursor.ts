@@ -36,7 +36,7 @@ export function renderWardrobeCursor(root: HTMLElement, options: WardrobeHudOpti
         <label>Opacity <span><input type="range" data-aim-alpha min="0" max="100" step="5"> <output data-alpha-value></output></span></label>
       </fieldset>
       <fieldset><legend>Artwork</legend>
-        <label>Skill icons <select data-hud-skills><option value="art">Illustrations</option><option value="letters">Initials</option></select></label>
+        <label>Art icons <select data-hud-skills><option value="art">Illustrations</option><option value="letters">Initials</option></select></label>
         <label>World map <select data-hud-map>${MAP_CHART_MODES.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label>
       </fieldset>
       <p class="wd-note" role="status" data-hud-note></p>

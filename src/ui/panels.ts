@@ -1568,7 +1568,7 @@ export class UI {
       refresh: fronted(() => this.refreshMercMenu()) }));
     enroll(this.folioLeaf('vocation', this.vocationMenu, () => 'A Calling', () => this.vocationOpen, () => this.closeVocationMenu(), {
       kind: 'modal', arrive: 'front', refresh: fronted(() => this.refreshVocationMenu()) }));
-    this.inventoryPages.register({ id: 'skills', el: this.buildPanel, title: () => 'Skills',
+    this.inventoryPages.register({ id: 'skills', el: this.buildPanel, title: () => 'Arts',
       width: BUILD_PANEL_CFG.skillsWidth, leave: () => this.closeMemorySellPrompt(),
       refresh: () => this.refreshInventory() });
     this.inventoryPages.register({ id: 'character', el: this.charSheet, title: () => 'Character',
@@ -2484,7 +2484,7 @@ export class UI {
     const c = this.panelSeat(this.charSheet).meta.classDef;
     return {
       title: esc(c.name), description: esc(c.description),
-      meta: `${c.innateText ? `Innate: ${esc(c.innateText)}. ` : ''}A class is only a starting point; you can allocate any attributes and bind any skill you qualify for.`,
+      meta: `${c.innateText ? `Innate: ${esc(c.innateText)}. ` : ''}A class is only a starting point; you can allocate any attributes and bind any art you qualify for.`,
     };
   }
 
@@ -2629,7 +2629,7 @@ export class UI {
 
   private skillThresholdTooltip(id: string, level: number): TooltipContent | null {
     const threshold = SKILLS[id]?.thresholds?.find(t => t.level === level);
-    return threshold ? {title:esc(threshold.label),description:threshold.mods.map(modifierHtml).join('<br>'),meta:'Skill level '+level} : null;
+    return threshold ? {title:esc(threshold.label),description:threshold.mods.map(modifierHtml).join('<br>'),meta:'Art level '+level} : null;
   }
 
   private socketedSupportTooltip(el: HTMLElement, seat: Seat): TooltipContent | null {
@@ -2651,7 +2651,7 @@ export class UI {
         const description=extended && SUPPORTS[mark.id]?.description;
         const def=SUPPORTS[mark.id], served=def && crewSkillsServed(def,inst,crew);
         const crewDetail=served && (crewBoardingOpen(inst)
-          ? 'Rides companion skills · '+(served==='unknowable'?'Depends on the raised creature':served.map(skill=>skill.name).join(', '))
+          ? 'Rides companion arts · '+(served==='unknowable'?'Depends on the raised creature':served.map(skill=>skill.name).join(', '))
           : 'Companion link dormant · Requires Resonance');
         const detail=supportCaption(mark).split(' · ').slice(1).join(' · ');
         const chamber=mark.useBank && mark.counter==='chamber' ? chamberGroupHint(actor.skillChargeCap(inst)) : undefined;
@@ -2662,7 +2662,7 @@ export class UI {
           +'<span><b>'+esc(mark.name)+'</b>'+ (mark.graft?' · Graft':'')+'<br>'+esc(text)
           +(description ? '<br>'+esc(description) : '')+'</span></div>';
       });
-      card.meta += '<div>Linked supports'+lines.join('')+'</div>';
+      card.meta += '<div>Linked inscriptions'+lines.join('')+'</div>';
     }
     return card;
   }
@@ -2816,7 +2816,7 @@ export class UI {
     const k = (a: ActionId): string => esc(keyDisplay(kb[a]));
     const move = (['moveUp', 'moveLeft', 'moveDown', 'moveRight'] as const).map(k).join('');
     const slots = (['skillSlot2', 'skillSlot3', 'skillSlot4', 'skillSlot5', 'skillSlot6', 'skillSlot7'] as const).map(k).join('/');
-    el.innerHTML = `[${move}] move &nbsp; [LMB/RMB/${slots}] skills &nbsp; [${k('panelChar')}] character &nbsp; `
+    el.innerHTML = `[${move}] move &nbsp; [LMB/RMB/${slots}] arts &nbsp; [${k('panelChar')}] character &nbsp; `
       + `[${k('panelInv')}] inventory &nbsp; `
       + (this.getSettings().gearPickup === 'key' ? `[${k('pickup')}] pick up &nbsp; ` : '')
       + `[${k('panelTree')}] passive tree &nbsp; [${k('panelMap')}] world map &nbsp; [Esc] menu`;
@@ -4229,7 +4229,7 @@ export class UI {
       <div class="sheet-heading">
         ${portrait ? `<img class="sheet-class-art" src="${esc(portrait)}" alt="" draggable="false">` : ''}
         ${this.closeGlyphHtml()}<h2><span data-tip="class">${m.classDef.name}</span>${vocTitle} <small>Level ${p.level}</small></h2>
-        <div class="sheet-starters">Starting skills · ${starterChips}</div>
+        <div class="sheet-starters">Starting arts · ${starterChips}</div>
       </div>
       <h3 class="folio-section-title">Attributes</h3>
       <div class="sheet-attributes">${attrRows}</div>
@@ -4650,13 +4650,13 @@ export class UI {
     let wide = false;
     if (e.kind === 'skill') {
       const r = SKILL_RARITIES[e.inst.rarity ?? 'common'];
-      lines.push(`<div style="color:#9a94a8;font-size:10px">Skill Memory · <span style="color:${esc(r.color)}">${esc(r.label)}</span> · Lv ${e.inst.level} · ${e.inst.sockets.length} socket${e.inst.sockets.length === 1 ? '' : 's'}</div>`);
+      lines.push(`<div style="color:#9a94a8;font-size:10px">Art Memory · <span style="color:${esc(r.color)}">${esc(r.label)}</span> · Lv ${e.inst.level} · ${e.inst.sockets.length} inscription slot${e.inst.sockets.length === 1 ? '' : 's'}</div>`);
       lines.push(overview.description);
       const preview = previewSkill(buyer.actor, e.inst);
       lines.push(this.previewRowsHtml(preview.rows, extended));
       wide = extended && preview.hasDetail;
       const socketed = e.inst.sockets.filter(s => s !== null);
-      if (socketed.length) lines.push(`<div style="color:#b8a2e8;font-size:10px">Socketed: ${socketed.map(s => `${esc(s.def.name)} L${s.level}`).join(' · ')}</div>`);
+      if (socketed.length) lines.push(`<div style="color:#b8a2e8;font-size:10px">Inscribed: ${socketed.map(s => `${esc(s.def.name)} L${s.level}`).join(' · ')}</div>`);
       // THE BUYER'S READ (2026-09-11, her ask): the attribute gates the
       // counter glass kept quiet — judged against the seat AT the counter
       // (the couch lens), in the bag card's own colours, with the engine's
@@ -4665,7 +4665,7 @@ export class UI {
       const short = world.reqShortfall(e.inst.def.id, buyer);
       if (short) lines.push(`<div style="color:#d05050;font-size:10px">You cannot use this yet — ${esc(short)}. It can still be bought and kept.</div>`);
     } else {
-      lines.push(`<div style="color:#9a94a8;font-size:10px">Support Memory · Lv ${e.gem.level}</div>`);
+      lines.push(`<div style="color:#9a94a8;font-size:10px">Inscription Memory · Lv ${e.gem.level}</div>`);
       lines.push(overview.description);
       lines.push(supportRollHtml(e.gem.def,e.gem.rolled));
       lines.push(supportCompatibilityHtml(e.gem, world.seatHero(buyer).skills, inst => world.summonCrewSkills(inst)));
@@ -4676,7 +4676,7 @@ export class UI {
     return {
       title: `<span style="color:${esc(col)}">${e.kind === 'skill' ? inspectionLink(skillReferenceKey(e.inst.def.id),name) : esc(name)}</span>`,
       description: lines.join(''),
-      meta: e.kind === 'skill' ? 'skill' : 'support',
+      meta: e.kind === 'skill' ? 'art' : 'inscription',
       wide,
     };
   }
@@ -4693,7 +4693,7 @@ export class UI {
       title: `<span style="color:${esc(def.color)}">${skill ? inspectionLink(skillReferenceKey(skill.id),skill.name) : esc(def.name)}</span>`,
       description: `<div>${skill ? mechanicProse(skill.description,skillMechanics(skill)) : supportDescription(SUPPORTS[id])}</div>` + (skill
         ? `<div style="color:#8a8678;font-size:10px">${skill.tags.map(esc).join(' · ')}</div>${this.requirementsLine(skill, seat)}` : ''),
-      meta: skill ? 'Skill Memory' : 'Support Memory',
+      meta: skill ? 'Art Memory' : 'Inscription Memory',
     };
   }
 
@@ -4742,13 +4742,13 @@ export class UI {
       // as it would cast, at its own level with its own supports.
       lines.push(skillShowcaseMarkup({ skillId: sp.skillId, level: sp.level,
         supports: sp.sockets.flatMap(s => s ? [{ id: s.supportId, level: s.level }] : []) }, { width: 258 }));
-      lines.push(`<div style="color:#9a94a8;font-size:10px">Skill Memory · <span style="color:${esc(r.color)};font-weight:bold">${esc(r.label)}</span> · ${sp.sockets.length} socket${sp.sockets.length === 1 ? '' : 's'}${sp.granted ? ' · <span style="color:#8a8678">granted</span>' : ''}</div>`);
+      lines.push(`<div style="color:#9a94a8;font-size:10px">Art Memory · <span style="color:${esc(r.color)};font-weight:bold">${esc(r.label)}</span> · ${sp.sockets.length} inscription slot${sp.sockets.length === 1 ? '' : 's'}${sp.granted ? ' · <span style="color:#8a8678">granted</span>' : ''}</div>`);
       lines.push(`<div style="color:#8a8678;font-size:10px">${def.tags.map(esc).join(' · ')}</div>`);
       lines.push(`<div>${mechanicProse(def.description,skillMechanics(def))}</div>`);
-      if (empowermentRank(sp)) lines.push(`<div style="color:#e8b878">${empowermentPoints(sp)} passive-only point${empowermentPoints(sp) === 1 ? '' : 's'} from empowerment${hasEmpowermentPassive(def) ? '' : ' · banked until this skill has a passive slot'}</div>`);
+      if (empowermentRank(sp)) lines.push(`<div style="color:#e8b878">${empowermentPoints(sp)} passive-only point${empowermentPoints(sp) === 1 ? '' : 's'} from empowerment${hasEmpowermentPassive(def) ? '' : ' · banked until this art has a passive slot'}</div>`);
       const socketed = sp.sockets.filter((s): s is NonNullable<typeof s> => !!s);
       if (socketed.length) {
-        lines.push(`<div style="color:#b8a2e8;font-size:10px">Socketed: ${socketed
+        lines.push(`<div style="color:#b8a2e8;font-size:10px">Inscribed: ${socketed
           .map(s => `${esc(SUPPORTS[s.supportId]?.name ?? s.supportId)} L${s.level}`).join(' · ')}</div>`);
       }
       lines.push(this.requirementsLine(def, seat));
@@ -4756,12 +4756,12 @@ export class UI {
         // THE ONE-COPY LAW: a copy of a known skill reads the same gesture
         // as any other tile — the drop swaps the knownCopy out to the bag
         // (shown by the seat lighting and the landing, never told here).
-        lines.push('<div style="color:#c8a84b;font-size:10px;margin-top:3px">drag onto a rack seat (SKILLS flap) to learn · right-click or double-click = first free seat</div>');
+        lines.push('<div style="color:#c8a84b;font-size:10px;margin-top:3px">drag onto a rack seat (ARTS flap) to learn · right-click or double-click = first free seat</div>');
       }
       return {
         title: `<span style="color:${esc(r.color)}">${inspectionLink(skillReferenceKey(def.id),skillInstanceName({ def, ...sp }))}</span> <span style="color:#ffd700;font-size:11px">Lv ${sp.level}</span>`,
         description: lines.join(''),
-        meta: `Skill Memory · ${esc(r.label)}`,
+        meta: `Art Memory · ${esc(r.label)}`,
       };
     }
     const gp = supportGemPayloadOf(item);
@@ -4775,23 +4775,23 @@ export class UI {
         lines.unshift(`<div style="color:#e8c87a;font-weight:bold">${salv === 'sell' ? '⚙' : '⚒'} Click to ${salv === 'sell' ? 'sell for' : 'break into'} ${this.essCostText(y)}</div>`);
       }
     }
-    lines.push('<div style="color:#9a94a8;font-size:10px">Support Memory</div>');
+    lines.push('<div style="color:#9a94a8;font-size:10px">Inscription Memory</div>');
     lines.push(`<div>${supportDescription(def)}</div>`);
     // THE CUT (the support base): the chase item must READ in the bag —
     // the rolled block is the gem's whole identity, shown before any
     // socket choice is made. Blob-less copies read the canonical cut.
     if (def.rollBase) {
       lines.push(supportRollHtml(def,gp.rolled));
-      lines.push('<div style="color:#9a94a8;font-size:10px">Cut once at the vein — fixed forever. Read it before you choose its skill.</div>');
+      lines.push('<div style="color:#9a94a8;font-size:10px">Cut once at the vein — fixed forever. Read it before you choose its art.</div>');
     }
     lines.push(supportCompatibilityHtml({ def, rolled: gp.rolled }, world.seatHero(seat).skills, inst => world.summonCrewSkills(inst)));
     if (inBag && !salv) {
-      lines.push('<div style="color:#c8a84b;font-size:10px;margin-top:3px">drag onto a skill in the SKILLS flap to socket it</div>');
+      lines.push('<div style="color:#c8a84b;font-size:10px;margin-top:3px">drag onto an art in the ARTS flap to inscribe it</div>');
     }
     return {
       title: `<span style="color:${esc(def.color)}">${esc(def.name)}</span> <span style="color:#ffd700;font-size:11px">Lv ${gp.level}</span>`,
       description: lines.join(''),
-      meta: 'Support Memory',
+      meta: 'Inscription Memory',
     };
   }
 
@@ -5045,8 +5045,8 @@ export class UI {
       <div class="build-ribbons ${this.inventory.classList.contains('couch-left') ? 'build-ribbons-right' : ''}"
         style="--build-rail:${BUILD_PANEL_CFG.railWidth}px">
         <button data-buildflap class="build-ribbon ${flapGlow ? 'tut-glow' : ''}"
-          aria-expanded="${this.skillsOpen}" aria-controls="skills-panel" title="Manage your learned skills and Memory Essences">
-          <span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} SKILLS</span>
+          aria-expanded="${this.skillsOpen}" aria-controls="skills-panel" title="Manage your learned arts and Memory Essences">
+          <span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} ARTS</span>
         </button>
         <button data-passiveflap class="build-ribbon" aria-expanded="${this.treeOpen}" aria-controls="passive-tree" title="Open your passive tree">
           <span class="build-ribbon-label">${iconSvg('tree','folio-ribbon-icon')} PASSIVES</span>
@@ -5058,7 +5058,7 @@ export class UI {
       </div>`;
     const skillsDrawn = this.skillsOpen && this.folioDrawn(this.buildPanel);
     const drawer = skillsDrawn ? `
-        ${this.closeGlyphHtml()}<h2>📖 Skills</h2>
+        ${this.closeGlyphHtml()}<h2>📖 Arts</h2>
         <div class="build-wallet-header">${walletChips}</div>
         ${this.learnedListHtml()}` : '';
     // THE BAG SORT (her ask 2026-09-05): a strip of GLYPH buttons on the
@@ -5775,8 +5775,8 @@ export class UI {
         }).join('')}
       </div>
       <div style="font-size:10px;color:#8a8678;margin-bottom:4px">${facetChosen
-        ? `committed to <span style="color:${mk.color}">${memoryFacets().find(f => f.id === this.recallFacet)?.label ?? ''}</span> — the recall grants a skill of that facet's attributes`
-        : 'commit to a FACET: the recall grants a skill asking those attributes (skills only — supports hold no attribute)'}</div>` : '';
+        ? `committed to <span style="color:${mk.color}">${memoryFacets().find(f => f.id === this.recallFacet)?.label ?? ''}</span> — the recall grants an art of that facet's attributes`
+        : 'commit to a FACET: the recall grants an art asking those attributes (arts only — inscriptions hold no attribute)'}</div>` : '';
     const chipStyle = 'display:inline-flex;align-items:center;gap:3px;padding:1px 5px;margin:1px 2px;'
       + 'background:#241d2e;border:1px solid #4a3a5a;border-radius:8px;font-size:9px';
     const revealHtml = (reveal: { name: string; color: string; sockets: number; itemUid: number; id: string; kind: string }): string =>
@@ -5946,17 +5946,17 @@ export class UI {
           const barred = plan.barred ? ' · ' + plan.barred + ' locked or granted' : '';
           const reward = result && empowermentRank(result)
             ? '<div style="color:#e8b878;font-size:10px">' + empowermentPoints(result) + ' passive-only point' + (empowermentPoints(result) === 1 ? '' : 's') + ' from empowerment'
-              + (hasEmpowermentPassive(result.def) ? '' : ' · banked until this skill has a passive slot') + '</div>' : '';
+              + (hasEmpowermentPassive(result.def) ? '' : ' · banked until this art has a passive slot') + '</div>' : '';
           return '<div class="skill-entry" style="border-left:3px solid ' + SKILL_RARITIES[g.rarity].color + '">'
             + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
             + '<span style="font-size:11px">' + esc(preview + barred) + '</span>'
             + '<button data-fontmerge="' + g.def.id + ':' + g.rarity + '" ' + (ready ? '' : 'disabled') + '>'
             + (g.rarity === 'legendary' ? 'Empower' : 'Reforge') + '</button></div>' + reward
             + '<div style="font-size:9px;color:#8a8678">' + (g.rarity === 'legendary'
-              ? 'Keeps the highest-rank copy’s tree, sockets and attunement. Donor supports return to your bag; overflow drops at your feet.'
-              : 'Keeps the highest input level. Supports return to your bag; overflow drops at your feet.') + '</div></div>';
+              ? 'Keeps the highest-rank copy’s tree, inscriptions and attunement. Donor inscriptions return to your bag; overflow drops at your feet.'
+              : 'Keeps the highest input level. Inscriptions return to your bag; overflow drops at your feet.') + '</div></div>';
         }).join('');
-      body = rows || '<div style="color:#8a8678;font-size:11px">Carry matching Skill Memories to reforge them. Matching legendary copies can be empowered.</div>';
+      body = rows || '<div style="color:#8a8678;font-size:11px">Carry matching Art Memories to reforge them. Matching legendary copies can be empowered.</div>';
     } else if (this.fontTab === 'convert') {
       body = ABILITY_ESSENCES.slice(0, -1).map((lo, i) => {
         const hi = ABILITY_ESSENCES[i + 1];
@@ -5998,7 +5998,7 @@ export class UI {
           </div>`;
         }).join('');
       body = rows || `<div style="color:#8a8678;font-size:11px">No spent Ability points to unmake.
-        The ritual refunds a skill's WHOLE tree (never node-wise), priced in its current band.</div>`;
+        The ritual refunds an art's WHOLE tree (never node-wise), priced in its current band.</div>`;
     }
 
     this.fontMenu.innerHTML = `
@@ -6094,7 +6094,7 @@ export class UI {
       ${this.closeGlyphHtml('Keep them')}<h2 style="color:${mk.color}">Sell the whole stack?</h2>
       <div style="font-size:11px;color:#a8a494;margin-bottom:6px">
         <b style="color:${mk.color}">${esc(mk.name)} ×${count}</b> — every memory in the stack sells at once
-        for <b style="color:#e8c87a">${this.essCostText(pay)}</b>. Recalled instead, each could become a skill or support.</div>
+        for <b style="color:#e8c87a">${this.essCostText(pay)}</b>. Recalled instead, each could become an art or inscription.</div>
       <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#8a8678;margin:6px 0 8px;cursor:var(--cursor-point, pointer)">
         <input type="checkbox" data-memsell-quiet> Don't ask again (Options → Gameplay → Confirm Memory Sales)</label>
       <div style="display:flex;gap:8px;justify-content:flex-end">
@@ -6325,7 +6325,7 @@ export class UI {
             'item', ITEM_RARITIES[r].label, gearAll.filter(i => i.rarity === r).map(itemY),
             r, ITEM_RARITIES[r].color)).join('')}
         </div>
-        <h3>Skill Memories${keptNote(skillLocked)}</h3>
+        <h3>Art Memories${keptNote(skillLocked)}</h3>
         <div class="bind-btns">
           ${bulkBtn('skill', `${verb} all`, skillAll.flatMap(r => { const inst = skillOfGemItem(r.item); return inst ? [skillY(inst)] : []; }))}
           ${(['common', 'magic', 'rare', 'legendary'] as const).map(r => bulkBtn(
@@ -6333,7 +6333,7 @@ export class UI {
             skillAll.filter(row => row.p.rarity === r).flatMap(row => { const inst = skillOfGemItem(row.item); return inst ? [skillY(inst)] : []; }),
             r, SKILL_RARITIES[r].color)).join('')}
         </div>
-        <h3>Support Memories${keptNote(supLocked)}</h3>
+        <h3>Inscription Memories${keptNote(supLocked)}</h3>
         <div class="bind-btns">
           ${bulkBtn('support', `${verb} all`, supAll.flatMap(i => { const g = supportOfGemItem(i); return g ? [supY(g)] : []; }))}
         </div>`;
@@ -6740,7 +6740,7 @@ export class UI {
           ${spectreAttunable(acc, def)
             ? (this.grimoireSkills().length
               ? '★ Mastered: drag this page (or click to lift it) onto a Spectre slot above to attune.'
-              : '★ Mastered: a Spectre skill, once learned, binds this form here at the book.')
+              : '★ Mastered: a Spectre art, once learned, binds this form here at the book.')
             : '★ Mastered: too mighty a form for spectral binding.'}</div>`;
       }
       // The STUDY PORTRAIT: the creature itself, large and alive, beside its
@@ -7157,7 +7157,7 @@ export class UI {
       return `<div data-tip="gem-overview" data-gem-kind="${r.kind}" data-gem-id="${esc(r.id)}"
         style="display:flex;align-items:center;gap:6px;margin:1px 0;${ready ? '' : 'opacity:0.55'}">
         <span style="color:${r.color};flex:1">${esc(r.name)}</span>
-        <span style="font-size:10px;color:#8a8678">${r.kind === 'skill' ? 'skill' : 'support'} · ${why}</span>
+        <span style="font-size:10px;color:#8a8678">${r.kind === 'skill' ? 'art' : 'inscription'} · ${why}</span>
         <button data-vcomm-pick="${v.id}:${r.kind}:${r.id}" ${ready ? '' : 'disabled'}>Commission</button>
       </div>`;
     };
@@ -7589,7 +7589,7 @@ export class UI {
       const lifted = this.liftedGraftKey === s.key;
       return `<span class="gem-chip graft-chip ${lifted ? 'lifted' : ''}" data-graft-lift="${s.key}"
         style="border-color:${sup.color ?? '#b8a2e8'}" title="${s.name}: ${sup.name} — ${sup.description}
-${carrier ? `Bound to ${carrier.name}. Click to lift and rebind.` : 'Unbound. Click, then click a skill to graft it on; no socket spent.'}">
+${carrier ? `Bound to ${carrier.name}. Click to lift and rebind.` : 'Unbound. Click, then click an art to graft it on; no inscription slot spent.'}">
         ✦ ${sup.name}${carrier ? ` → ${carrier.name}` : ' — unbound'}
         ${boundTo ? `<button data-graft-unbind="${s.key}">✕</button>` : ''}
       </span>`;
@@ -7602,13 +7602,13 @@ ${carrier ? `Bound to ${carrier.name}. Click to lift and rebind.` : 'Unbound. Cl
     const wornRows = seat.wornGrafts ?? [];
     const wornChips = wornRows.map(r => {
       const live = r.state === 'live';
-      const word = live ? 'live on the skill seated there'
-        : r.state === 'duplicate' ? 'DORMANT: that gem is already socketed there; the worn copy yields'
-          : r.state === 'unfit' ? 'DORMANT: it does not fit the skill seated there (a socketed gem granting the mechanism would wake it)'
-            : `EMPTY SEAT: bind a skill to Skill Slot ${r.slot + 1} and it rides`;
+      const word = live ? 'live on the art seated there'
+        : r.state === 'duplicate' ? 'DORMANT: that inscription is already inscribed there; the worn copy yields'
+          : r.state === 'unfit' ? 'DORMANT: it does not fit the art seated there (an inscription granting the mechanism would wake it)'
+            : `EMPTY SEAT: bind an art to Art Slot ${r.slot + 1} and it rides`;
       return `<span class="gem-chip graft-chip" style="border-color:${live ? (r.def.color ?? '#b8a2e8') : '#4a4458'}${live ? '' : ';opacity:0.62'}"
         title="${r.def.description}
-Worn graft: your gear grants this to Skill Slot ${r.slot + 1}; no socket spent. ${word}.">
+Worn inscription: your gear grants this to Art Slot ${r.slot + 1}; no inscription slot spent. ${word}.">
         ✦ ${r.def.name} <b>L${r.level}</b> → Slot ${r.slot + 1}${live ? '' : ' — dormant'}</span>`;
     }).join('');
     // THE GRANTED LEDGER (engine/world.ts GrantedSkillRow — THE LEGEND
@@ -7625,12 +7625,12 @@ Worn graft: your gear grants this to Skill Slot ${r.slot + 1}; no socket spent. 
       return `<span class="gem-chip graft-chip"${seated ? '' : ` data-drag="rackGrant:${r.def.id}"`}
         style="border-color:${r.def.color}${seated ? '' : ';opacity:0.78;cursor:var(--cursor-point, pointer)'}"
         title="${r.def.description}
-${boosted ? `+${r.level} levels to your equipped skill from ${r.source}; its supports and tree remain yours.` : `Granted by ${r.source} at Level ${r.level}. Triggers require no bar slot. Drag onto an empty seat for manual use; the granted copy’s sockets live on the item.`}">
-        ◆ ${r.def.name} <b>${boosted ? '+' : 'L'}${r.level}</b> ← ${r.source}${boosted ? ' — equipped skill bonus' : seated ? '' : ' — optional skill'}</span>`;
+${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscriptions and tree remain yours.` : `Granted by ${r.source} at Level ${r.level}. Triggers require no bar slot. Drag onto an empty seat for manual use; the granted copy’s inscriptions live on the item.`}">
+        ◆ ${r.def.name} <b>${boosted ? '+' : 'L'}${r.level}</b> ← ${r.source}${boosted ? ' — equipped art bonus' : seated ? '' : ' — optional art'}</span>`;
     }).join('');
     const graftBank = (graftSources.length || wornRows.length || grantRows.length) ? `
       <div class="graft-bank">
-        ${graftSources.length ? `<span style="color:#b8a2e8;font-size:10px">Grafts${this.liftedGraftKey ? ' (click a skill to bind)' : ''}:</span>
+        ${graftSources.length ? `<span style="color:#b8a2e8;font-size:10px">Grafts${this.liftedGraftKey ? ' (click an art to bind)' : ''}:</span>
         ${bankChips}` : ''}
         ${wornRows.length ? `<span style="color:#b8a2e8;font-size:10px">Worn:</span> ${wornChips}` : ''}
         ${grantRows.length ? `<span style="color:#e8a860;font-size:10px">Granted:</span> ${grantChips}` : ''}
@@ -7663,7 +7663,7 @@ ${boosted ? `+${r.level} levels to your equipped skill from ${r.source}; its sup
       if (!seated) {
         const teachSeat = lessonSkills.length > 0;
         return `<div data-drop="rackSeat:${slot}" class="${teachSeat ? 'tut-glow' : ''}"
-          title="Empty seat ${label} — drag a skill here to bind it"
+          title="Empty seat ${label} — drag an art here to bind it"
           style="height:${BUILD_PANEL_CFG.rackSeatHeight}px;border:1px dashed var(--inv-empty-edge,#4a4458);border-radius:5px;background:var(--inv-cell-fill,#1c1626);
             display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px">
           <span style="font-size:9px;color:#8a8678">${label}</span>
@@ -7680,7 +7680,7 @@ ${boosted ? `+${r.level} levels to your equipped skill from ${r.source}; its sup
         <div style="display:flex;justify-content:space-between;align-items:baseline">
           <span style="font-size:8px;color:var(--gold)">${label}</span>
           ${seated.grantedBy
-            ? `<span title="Granted by ${esc(seated.grantedBy)} — take the piece off to unseat it; there is no gem to unlearn"
+            ? `<span title="Granted by ${esc(seated.grantedBy)} — take the piece off to unseat it; there is no Memory to unlearn"
                 style="font-size:9px;color:#e8a860;padding:0 1px;line-height:1">◆</span>`
             : `<button data-rackunbind="${slot}" class="rack-unlearn" aria-label="Unlearn ${esc(skillInstanceName(seated))}"
               title="Unlearn ${esc(skillInstanceName(seated))}"
@@ -7706,7 +7706,7 @@ ${boosted ? `+${r.level} levels to your equipped skill from ${r.source}; its sup
         border-radius:5px;font-size:10px;color:#8a8678;min-height:36px;display:flex;align-items:center;justify-content:center;text-align:center">
         ${m.knownSkills.size
           ? `<span>Drag seats to reorder · drop here or press ✕ to unlearn</span>`
-          : `<span style="color:#5a5668">the eight seats above are your whole hand — drag a Skill Memory from your pack onto one to learn it</span>`}
+          : `<span style="color:#5a5668">the eight seats above are your whole hand — drag an Art Memory from your pack onto one to learn it</span>`}
       </div>`;
     // THE FIELD DISCIPLINE, spoken at the button (the engine gate's words):
     // unsocket shares one verdict; unlearn adds its per-skill clock below.
@@ -7743,8 +7743,8 @@ ${boosted ? `+${r.level} levels to your equipped skill from ${r.source}; its sup
         : doorOpen ? ' ⤳' : ' <span style="opacity:0.55">⤳✕</span>';
       const crewTip = (s: SupportInstance | null): string => !boardsCrew(s) ? ''
         : doorOpen
-          ? ' — boards the crew: forwarded to the minions’ own skills; its costs bill your cast.'
-          : ' — DORMANT: would board the crew, but the door is closed. Socket Resonance to open it (no effect, no cost until then).';
+          ? ' — boards the crew: forwarded to the minions’ own arts; its costs bill your cast.'
+          : ' — DORMANT: would board the crew, but the door is closed. Inscribe Resonance to open it (no effect, no cost until then).';
       const sockets = inst.sockets.map((s, i) => s ? `
         <span class="gem-chip" style="border-color:${s.def.color}"
           data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /,''))}">
@@ -7753,8 +7753,8 @@ ${boosted ? `+${r.level} levels to your equipped skill from ${r.source}; its sup
             ${!this.getWorld().canAffordAbilityEssence(seat, supportLevelAbilityCost(s.level + 1)) || s.level >= supportMaxLevel(s.def) ? 'disabled' : ''}
             title="Level up for ${supportLevelAbilityCost(s.level + 1).count}× ${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).label}">+${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).glyph}</button>
           <button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${unsocketWhy}"` : ''}>✕</button>
-        </span>` : `<span class="gem-chip empty support-slot" aria-label="Empty support socket"
-          title="${esc(socketWhy ?? 'Socket a support here by dragging a Support Memory onto this skill.')}">
+        </span>` : `<span class="gem-chip empty support-slot" aria-label="Empty inscription slot"
+          title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2 22 12 12 22 2 12Z M12 6 18 12 12 18 6 12Z M12 2V6 M22 12H18 M12 22V18 M2 12H6"
               fill="none" stroke="currentColor" stroke-width="1"/>
@@ -7803,7 +7803,7 @@ ${boosted ? `+${r.level} levels to your equipped skill from ${r.source}; its sup
       // Tree surfaces share one navigation verb; the whole summary is the
       // handle, while its level-band ticks retain their individual tooltips.
       let modeRow = empowermentRank(inst) && !hasEmpowermentPassive(def)
-        ? this.empowermentBudgetHtml(inst) + '<span style="color:#8a8678"> · banked until this skill has a passive slot</span>' : '';
+        ? this.empowermentBudgetHtml(inst) + '<span style="color:#8a8678"> · banked until this art has a passive slot</span>' : '';
       if (def.tree && !world.memorySecondaryRefusal(def.id)) {
         const tree = def.tree;
         const open = inst.level >= tree.level;
@@ -7832,14 +7832,14 @@ ${boosted ? `+${r.level} levels to your equipped skill from ${r.source}; its sup
             const src = graftSources.find(s => m.grafts[s.key] === def.id && SUPPORTS[s.graft.support] === g.def);
             const worn = src ? undefined : wornHere.find(r => r.state === 'live' && r.def === g.def);
             return `<span class="gem-chip graft-chip" style="border-color:${g.def.color ?? '#b8a2e8'}"
-              title="${g.def.description} — grafted by ${src ? src.name : worn ? `your worn gear (Skill Slot ${worn.slot + 1})` : 'a passive power'}; no socket spent.">
+              title="${g.def.description} — grafted by ${src ? src.name : worn ? `your worn gear (Art Slot ${worn.slot + 1})` : 'a passive power'}; no inscription slot spent.">
               ✦ ${g.def.name} <b>L${g.level}</b>${src ? `<button data-graft-unbind="${src.key}">✕</button>` : ''}</span>`;
           }).join('')}
           ${wornHere.filter(r => r.state !== 'live').map(r => `<span class="gem-chip graft-chip" style="border-color:#4a4458;opacity:0.62"
             title="${r.def.description}
-Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
-              ? 'this Memory is already socketed here; the worn copy yields.'
-              : 'it does not fit this skill; a socketed gem granting the mechanism would wake it, or seat a fitting skill here.'}">
+Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
+              ? 'this Memory is already inscribed here; the worn copy yields.'
+              : 'it does not fit this art; an inscription granting the mechanism would wake it, or seat a fitting art here.'}">
             ✦ ${r.def.name} <b>L${r.level}</b> — dormant</span>`).join('')}
           ${this.liftedGraftKey ? `<button class="graft-land" data-graft-bind="${def.id}">⊕ graft here</button>` : ''}
         </div>` : '';
@@ -7865,7 +7865,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           <div class="tags">${instanceBaseTags(inst).join(' · ')}</div>
           <div class="bind-btns">
             ${inst.grantedBy
-              ? `<span style="font-size:10px;color:#e8a860" title="Its level is the gear's to give; there is no gem to unlearn — take the piece off instead.">◆ granted by ${esc(inst.grantedBy)}</span>`
+              ? `<span style="font-size:10px;color:#e8a860" title="Its level is the gear's to give; there is no Memory to unlearn — take the piece off instead.">◆ granted by ${esc(inst.grantedBy)}</span>`
               : this.abilityLevelBtn(`data-levelup="${def.id}"`, inst.level, inst.level >= maxLv)}
           </div>
           <div class="sockets">${sockets}</div>
@@ -7876,8 +7876,8 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         </div>`;
     }).join('');
     return `<div class="build-rack">${rackHtml}</div><div class="build-scroll">${socketWhy
-      ? `<div data-socket-readiness data-socket-refusal role="status" style="color:#e4b58b;font-size:11px;line-height:1.5;padding:8px">Socket changes unavailable: ${esc(socketWhy)}.</div>` : `<div data-socket-readiness role="status" ${this.getSettings().supportReadyHint ? '' : 'hidden'} style="color:#a9bc9d;font-size:11px;line-height:1.5;padding:8px">${esc(swapReadinessText({ reason: null }, !world.clientActionHook, this.getSettings().supportReadyHint))}</div>`}${graftBank}${storedSupportsHtml(m.items, unsocketWhy)}${rows
-      || '<div style="color:#8a8678;font-size:11px">Nothing seated. Skill Memories drop from monsters — press one from your pack into an empty seat above.</div>'}</div>`;
+      ? `<div data-socket-readiness data-socket-refusal role="status" style="color:#e4b58b;font-size:11px;line-height:1.5;padding:8px">Inscription changes unavailable: ${esc(socketWhy)}.</div>` : `<div data-socket-readiness role="status" ${this.getSettings().supportReadyHint ? '' : 'hidden'} style="color:#a9bc9d;font-size:11px;line-height:1.5;padding:8px">${esc(swapReadinessText({ reason: null }, !world.clientActionHook, this.getSettings().supportReadyHint))}</div>`}${graftBank}${storedSupportsHtml(m.items, unsocketWhy)}${rows
+      || '<div style="color:#8a8678;font-size:11px">Nothing seated. Art Memories drop from monsters — press one from your pack into an empty seat above.</div>'}</div>`;
   }
 
   /** Wire the learned-list buttons in whichever container rendered it. */
@@ -9259,7 +9259,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     // real support at presentation time, without a data-registry import cycle.
     const choiceDescriptions = new Map(group.options.map(o => {
       const support = o.graft ? SUPPORTS[o.graft.support] : undefined;
-      return [o.id, o.description + (support ? ` ${support.name}: ${support.description}` : o.graft ? ' Support unavailable.' : '')];
+      return [o.id, o.description + (support ? ` ${support.name}: ${support.description}` : o.graft ? ' Inscription unavailable.' : '')];
     }));
     const choiceAttributeBenefits = new Map(group.options.map(o => [o.id,
       Object.entries(o.attributes ?? {}).flatMap(([id, amount]) =>
@@ -9489,7 +9489,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     this.inventoryPages.register({ id: `skilltree:${skillId}`, el,
       title: () => {
         const empowermentInst = this.panelSeat(el).meta.knownSkills.get(skillId);
-        return empowermentInst ? skillInstanceName(empowermentInst) : SKILLS[skillId]?.name ?? 'Skill Tree';
+        return empowermentInst ? skillInstanceName(empowermentInst) : SKILLS[skillId]?.name ?? 'Art Tree';
       }, width: BUILD_PANEL_CFG.passivesWidth,
       available: owner => !!this.couchSeatFor(owner).meta.knownSkills.get(skillId)?.def.tree
         && !this.getWorld().memorySecondaryRefusal(skillId),
@@ -9527,7 +9527,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       return `<span class="${classes}">${content}</span>`;
     }
     return `<button type="button" class="skill-tree-link ${classes}" data-treeopen="${inst.def.id}"
-      aria-label="${esc(`Open ${skillInstanceName(inst)} skill tree`)}">${content}</button>`;
+      aria-label="${esc(`Open ${skillInstanceName(inst)} art tree`)}">${content}</button>`;
   }
 
   private empowermentBudgetHtml(inst: SkillInstance): string {
@@ -9568,8 +9568,8 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       title: `${skillInstanceName(inst)} · Tree point ${point + 1}`,
       description: this.getWorld().memorySecondaryRefusal(skillId)
         ?? (inst.level >= level ? 'An Ability point is ready. Open the tree to choose an upgrade.'
-          : `Unlocks at skill level ${level}.`),
-      meta: inst.level >= level ? `Unlocked at Lv ${level} · unallocated` : `Current skill level: ${inst.level}`,
+          : `Unlocks at art level ${level}.`),
+      meta: inst.level >= level ? `Unlocked at Lv ${level} · unallocated` : `Current art level: ${inst.level}`,
     };
   }
 
@@ -9675,7 +9675,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const zPct = Math.round(pane.zoom * 100);
     const html = `
       ${this.closeGlyphHtml()}<h2 style="color:${def.color}"><span class="ability-icon-holder tree-skill-icon">${skillIconSvg(def,22)}</span> ${esc(skillInstanceName(inst))}
-        <span class="tree-page-kind">Skill tree</span>
+        <span class="tree-page-kind">Art tree</span>
         <span style="float:right;color:#8a8678;font-size:11px;font-weight:normal;text-transform:none;letter-spacing:0">
           <span class="tree-zoom-grp">
             <button class="tree-zoom" data-stz="out" title="zoom out">−</button>
@@ -9734,7 +9734,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const pop = document.createElement('div'); pop.className = 'choice-popup'; pop.setAttribute('role', 'dialog');
     const label = spec?.choicesLabel ?? node.name;
     pop.setAttribute('aria-label', label);
-    pop.innerHTML = '<div class="choice-head">' + esc(label) + (schools.length ? '<span class="choice-count">Choose one or more. Each change immediately dismisses this skill’s current minions.</span>' : '') + '</div>'
+    pop.innerHTML = '<div class="choice-head">' + esc(label) + (schools.length ? '<span class="choice-count">Choose one or more. Each change immediately dismisses this art’s current minions.</span>' : '') + '</div>'
       + schools.map(s => '<button class="choice-opt" data-st-school="' + s.id + '"><span class="opt-name">' + esc(s.name) + '</span></button>').join('')
       + actions.map(a => '<button class="choice-opt" data-st-action="' + a.action + '"' + (a.action === 'dismissFrame' && !frameActive ? ' disabled' : '') + '><span class="opt-name">' + esc(a.label) + '</span><span class="opt-desc">' + esc(a.description ?? '') + '</span></button>').join('')
       + '<button class="choice-opt" data-school-close>Close</button>';
@@ -9870,7 +9870,7 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     }
     if (node.graft) {
       const s = SUPPORTS[node.graft.support];
-      lines.push(`grafts ${esc(s?.name ?? node.graft.support)} L${node.graft.level ?? 1} — socket-free`);
+      lines.push(`inscribes ${esc(s?.name ?? node.graft.support)} L${node.graft.level ?? 1} — slot-free`);
       if (s) lines.push(supportDescription(s));
     }
     const triggerMods = [...(node.mods ?? []), ...(node.graft ? SUPPORTS[node.graft.support]?.mods ?? [] : [])];
@@ -11837,18 +11837,18 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     // confirm button's face update — typing never loses the input.
     this.accountScreen.innerHTML = `
       <div class="vault-head">
-        <h1>Skill Grafting: Choose the Rider</h1>
-        <div class="acct-head">One unlocked skill joins your class's kit at its plainest cut
+        <h1>Art Grafting: Choose the Rider</h1>
+        <div class="acct-head">One unlocked art joins your class's kit at its plainest cut
           (level 1, common) — learned where your young hands can hold it, packed where they cannot.
           The charge spends as this run begins; choose, or carry it on.</div>
         <div class="acct-head"><input id="graft-search" class="tree-search" type="text"
-            placeholder="search skills…" title="Matches skill names and descriptions.">
+            placeholder="search arts…" title="Matches art names and descriptions.">
           <span id="graft-search-n" class="tree-search-n"></span></div>
       </div>
       <div class="vault-body"><div class="unlock-grid" id="graft-grid"></div></div>
       <div class="vault-foot acct-btns">
-        <button id="graft-go" disabled>Choose a skill to graft</button>
-        <button id="graft-skip" title="The charge keeps — it only spends when a run begins with a chosen skill.">Begin Without a Graft</button>
+        <button id="graft-go" disabled>Choose an art to graft</button>
+        <button id="graft-skip" title="The charge keeps — it only spends when a run begins with a chosen art.">Begin Without a Graft</button>
       </div>`;
     const grid = this.accountScreen.querySelector<HTMLElement>('#graft-grid')!;
     const goBtn = this.accountScreen.querySelector<HTMLButtonElement>('#graft-go')!;
@@ -11856,16 +11856,16 @@ Worn graft (Skill Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const updateFoot = (): void => {
       goBtn.disabled = !chosen;
       goBtn.textContent = chosen
-        ? `Graft ${SKILLS[chosen]?.name ?? chosen} onto this run` : 'Choose a skill to graft';
+        ? `Graft ${SKILLS[chosen]?.name ?? chosen} onto this run` : 'Choose an art to graft';
     };
     const updateGrid = (): void => {
       const q = query.trim().toLowerCase();
       const shown = q ? skills.filter(s => corpus.get(s.id)!.includes(q)) : skills;
-      countEl.textContent = q ? `${shown.length} of ${skills.length}` : `${skills.length} skills`;
+      countEl.textContent = q ? `${shown.length} of ${skills.length}` : `${skills.length} arts`;
       grid.innerHTML = shown.length ? shown.map(s => `
         <div class="unlock-card graft-card${chosen === s.id ? ' graft-chosen' : ''}" data-graft-skill="${s.id}"
           title="${esc(s.description ?? s.name)}">
-          <div class="ukind" style="color:${s.color ?? 'var(--text-dim)'}">skill</div>
+          <div class="ukind" style="color:${s.color ?? 'var(--text-dim)'}">art</div>
           <div class="uname">${esc(s.name)}</div>
         </div>`).join('')
         : `<div class="vault-empty">Nothing answers to “${esc(query.trim())}”.</div>`;

@@ -68,8 +68,8 @@ app.whenReady().then(async () => {
           && rows[1].textContent.includes('✓') && rows[0].textContent.includes('—'));
         check(detail + ': item-granted equipped skill is included', rows[1].textContent.includes(firebolt.def.name));
         check(detail + ': summon compatibility follows the archer crew', fits(rows, 3));
-        check(detail + ': a full compatible skill keeps its check and reports capacity', fits(rows, 5) && rows[4].textContent.includes('Sockets full'));
-        check(detail + ': zero sockets are distinct from incompatibility', fits(rows, 6) && rows[5].textContent.includes('No sockets'));
+        check(detail + ': a full compatible skill keeps its check and reports capacity', fits(rows, 5) && rows[4].textContent.includes('Inscriptions full'));
+        check(detail + ': zero sockets are distinct from incompatibility', fits(rows, 6) && rows[5].textContent.includes('No inscription slots'));
       }
       check('hover never changes the bag or loadout', snapshot() === before);
       for (const mode of ['break', 'sell']) {
@@ -126,7 +126,7 @@ app.whenReady().then(async () => {
       check('possession still reads the original hero equipment bar', bagHover().length === 6);
       seat.actor = controlled; seat.home = undefined;
       setBar(seat, [null, null]);
-      check('empty loadout has an explicit empty state', bagHover().length === 0 && tip.textContent.includes('No equipped skills'));
+      check('empty loadout has an explicit empty state', bagHover().length === 0 && tip.textContent.includes('No equipped arts'));
       setBar(seat, [cleave]);
       check('a loadout with no matches still names its incompatible skill', bagHover().length === 1 && !fits(bagHover(), 0));
       setBar(seat, bar);

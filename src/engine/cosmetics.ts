@@ -5,7 +5,7 @@ import type { GateRow } from '../meta/gates';
 export const COSMETIC_SLOTS = {
   playerModel: 'Character models',
   playerSkin: 'Character skins', playerEffect: 'Character effects', footprints: 'Footprints',
-  avatar: 'Avatars', skillSkin: 'Skill skins', skillRecolor: 'Skill colors', summonSkin: 'Summon skins',
+  avatar: 'Avatars', skillSkin: 'Art skins', skillRecolor: 'Art colors', summonSkin: 'Summon skins',
   portalSkin: 'Town portals', portalRecolor: 'Portal colors', hotbarSkin: 'Hotbars', wispSkin: 'Mu wisps',
 } as const;
 export type CosmeticSlot = keyof typeof COSMETIC_SLOTS;

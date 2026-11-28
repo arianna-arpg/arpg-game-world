@@ -11,7 +11,7 @@ export const PRECISION_STARTER_TREES: Record<string, SkillTreeSpec> = {
   rend: tree([
     n('deep_incision', 'Deep Incision', '+30% chance to inflict bleed and 50% increased physical ailment magnitude, but deals 15% less hit damage.', [mod('apply_bleed', 'flat', 0.3), mod('statusMagnitude', 'increased', 0.5, ['physical']), mod('damage', 'more', -0.15)]),
     [n('patient_incision', 'Patient Incision', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)]),
-      n('feeding_incision', 'Feeding Incision', 'Recover life equal to 6% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.06)]),
+      n('feeding_incision', 'Feeding Incision', 'Recover life equal to 6% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.06)]),
       n('spreading_incision', 'Spreading Incision', 'Bleeds spread to nearby enemies when their victim dies.', [mod('dotPropagates', 'flat', 1)])],
     [n('surgical_reach', 'Surgical Reach', '35% increased melee reach.', [mod('meleeReach', 'increased', 0.35)]),
       n('wide_incision', 'Wide Incision', '50% increased arc width.', [mod('swingArc', 'increased', 0.5)]),
@@ -30,7 +30,7 @@ export const PRECISION_STARTER_TREES: Record<string, SkillTreeSpec> = {
     n('reopened_wound', 'Reopened Wound', 'Consumes the target\'s existing bleed and inflicts a new bleed on hit, but deals 20% less hit damage.', [mod('apply_bleed', 'flat', 1), mod('damage', 'more', -0.2)]),
     [n('deep_reopening', 'Deep Reopening', '40% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.4, ['physical'])]),
       n('patient_reopening', 'Patient Reopening', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)]),
-      n('sustaining_reopening', 'Sustaining Reopening', 'Recover life equal to 6% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.06)])],
+      n('sustaining_reopening', 'Sustaining Reopening', 'Recover life equal to 6% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.06)])],
     [n('ready_reopening', 'Ready Reopening', '40% increased cooldown recovery.', [mod('cooldownRecovery', 'increased', 0.4)]),
       n('certain_reopening', 'Certain Reopening', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)]),
       n('frugal_reopening', 'Frugal Reopening', '35% reduced mana cost.', [mod('manaCost', 'increased', -0.35)])],
@@ -65,7 +65,7 @@ export const PRECISION_STARTER_TREES: Record<string, SkillTreeSpec> = {
   iai_strike: tree([
     n('blood_draw', 'Blood Draw', 'Hits always inflict bleed and have 30% increased physical ailment magnitude, but deal 15% less hit damage.', [mod('apply_bleed', 'flat', 1), mod('statusMagnitude', 'increased', 0.3, ['physical']), mod('damage', 'more', -0.15)]),
     [n('patient_draw', 'Patient Draw', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)]),
-      n('feeding_draw', 'Feeding Draw', 'Recover life equal to 6% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.06)]),
+      n('feeding_draw', 'Feeding Draw', 'Recover life equal to 6% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.06)]),
       n('spreading_draw', 'Spreading Draw', 'Bleeds spread to nearby enemies when their victim dies.', [mod('dotPropagates', 'flat', 1)])],
     [n('ready_draw', 'Ready Draw', '40% increased cooldown recovery.', [mod('cooldownRecovery', 'increased', 0.4)]),
       n('piercing_draw', 'Piercing Draw', 'Ignores 20% of enemy armor.', [mod('armorPen', 'flat', 0.2)]),
@@ -145,7 +145,7 @@ export const PRECISION_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], [
     n('barbed_reel', 'Barbed Reel', 'Hits always inflict bleed and impale for 25% of physical hit damage.', [mod('apply_bleed', 'flat', 1), mod('impalePower', 'flat', 0.25)]),
     [n('deep_barbs', 'Deep Barbs', '40% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.4, ['physical'])]),
-      n('feeding_barbs', 'Feeding Barbs', 'Recover life equal to 5% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.05)]),
+      n('feeding_barbs', 'Feeding Barbs', 'Recover life equal to 5% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.05)]),
       n('lingering_barbs', 'Lingering Barbs', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)])],
     [n('swift_reel', 'Swift Reel', '40% increased projectile speed.', [mod('projectileSpeed', 'increased', 0.4)]),
       n('certain_reel', 'Certain Reel', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)]),

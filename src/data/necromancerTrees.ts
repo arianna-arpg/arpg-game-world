@@ -29,7 +29,7 @@ export const NECROMANCER_TREES: Record<string, SkillTreeSpec> = {
     [n('grave_rush', 'Grave Rush', '65% increased minion movement speed and 20% increased cast speed, but 40% less minion duration.', [speed(0.65), mod('effectDuration', 'more', -0.4), mod('castSpeed', 'increased', 0.2)]),
       n('funeral_charge', 'Funeral Charge', '+2 shamblers summoned per cast and +4 maximum shamblers, but costs 30% more mana.', [count(2), cap(4), mod('manaCost', 'more', 0.3)]),
       n('last_gasp', 'Last Gasp', 'Shamblers explode when their duration expires. 25% increased minion damage.', [mod('minionExpiryIsDeath', 'flat', 1), damage(0.25)])],
-    [n('corpse_engine', 'Corpse Engine', '-1 shambler summoned per cast and -2 maximum shamblers. Shamblers have 80% more life, and the skill costs 30% more mana.', [count(-1), cap(-2), mod('minionLife', 'more', 0.8), mod('manaCost', 'more', 0.3)]),
+    [n('corpse_engine', 'Corpse Engine', '-1 shambler summoned per cast and -2 maximum shamblers. Shamblers have 80% more life, and the art costs 30% more mana.', [count(-1), cap(-2), mod('minionLife', 'more', 0.8), mod('manaCost', 'more', 0.3)]),
       n('packed_flesh', 'Packed Flesh', '60% increased minion life and 40% increased duration.', [life(0.6), mod('effectDuration', 'increased', 0.4)]),
       n('relentless_engine', 'Relentless Engine', 'Shamblers take 30% less damage and gain 35% increased movement speed.', [dr(0.3), speed(0.35)])],
   ], n('stitched_flesh', 'Stitched Flesh', '25% increased minion life.', [life(0.25)])),

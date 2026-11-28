@@ -160,7 +160,7 @@ export function renderCodex(root: HTMLElement, opts: CodexOptions): () => void {
       <div class="cx-entry-heading">${icon(e, 56)}<div><div class="cx-state">${esc(e.state)}</div><h2 id="cx-entry-title" tabindex="-1" class="${e.locked ? 'runescript' : ''}">${esc(e.title)}</h2></div></div>
       <div class="cx-badges">${e.tags.map(t => `<button data-cx-filter="${esc(t)}" title="Filter by ${esc(t)}" aria-label="Filter by ${esc(t)}">${esc(t)}</button>`).join('')}</div>
       <p class="cx-description ${e.locked && page === 'classes' ? 'runescript' : ''}">${e.locked && page === 'classes' ? esc(e.description) : mechanicProse(e.description,related)}</p>
-      ${!e.locked && (e.preview || e.source?.kind === 'support') ? '<section class="cx-preview" aria-label="Skill demonstration"></section>' : ''}
+      ${!e.locked && (e.preview || e.source?.kind === 'support') ? '<section class="cx-preview" aria-label="Art demonstration"></section>' : ''}
       ${e.facts.length ? `<dl class="cx-facts">${e.facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${mechanicText(f.value,related)}</dd></div>`).join('')}</dl>` : ''}
       ${related.length ? `<div class="cx-related"><h3>Related mechanics</h3>${mechanicLinks(related)}</div>` : ''}
       ${e.conversion ? `<section class="cx-calculator"><h3>Try a conversion</h3><p>Start with 100 damage. The result uses the current combat rules.</p><div class="cx-convert">

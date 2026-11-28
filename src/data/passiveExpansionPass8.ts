@@ -53,7 +53,7 @@ export const PASS8_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Paced Absorption', '10% of incoming life damage is staggered over time; purge 8% of staggered damage on kill or cooldown cast.', m('staggerFrac', 'flat', 0.10), m('staggerPurge', 'flat', 0.08)),
       n('a', 'small', 'Drawn-Out Toll', 'Deferred stagger spreads over +0.60 seconds longer.', m('staggerWindow', 'flat', 0.60)),
-      n('b', 'small', 'Shrugged Debt', 'Purge 12% of staggered damage when slaying an enemy or casting a cooldown skill.', m('staggerPurge', 'flat', 0.12)),
+      n('b', 'small', 'Shrugged Debt', 'Purge 12% of staggered damage when slaying an enemy or casting a cooldown art.', m('staggerPurge', 'flat', 0.12)),
       n('', 'notable', 'Cleansing Exhale', '15% of incoming life damage is staggered over time; purge 20% of staggered damage on kill or cooldown cast.', m('staggerFrac', 'flat', 0.15), m('staggerPurge', 'flat', 0.20)),
       n('tail', 'keystone', 'Tally of Borrowed Seconds', '+40% of incoming life damage is staggered over +1.0s longer; purge +35% of staggered damage on kill or cooldown cast; take 15% more chaos damage.', m('staggerFrac', 'flat', 0.40), m('staggerWindow', 'flat', 1.0), m('staggerPurge', 'flat', 0.35), m('damageTaken', 'more', 0.15, ['chaos'])),
     ],
@@ -86,7 +86,7 @@ export const PASS8_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Closing Momentum', '6% increased attack speed while moving; 6% increased melee damage.', m('attackSpeed', 'increased', 0.06, undefined, 'moving'), m('damage', 'increased', 0.06, ['melee'])),
       n('a', 'small', 'Lunging Release', '10% increased melee damage if you have landed a hit recently.', m('damage', 'increased', 0.10, ['melee'], 'recentlyHit')),
-      n('b', 'small', 'Driven Footwork', '12% increased poise damage while your skills are varied; 4% increased movement speed if you have killed recently.', m('poiseDamage', 'increased', 0.12, undefined, 'comboVaried'), m('moveSpeed', 'increased', 0.04, undefined, 'recentlyKilled')),
+      n('b', 'small', 'Driven Footwork', '12% increased poise damage while your arts are varied; 4% increased movement speed if you have killed recently.', m('poiseDamage', 'increased', 0.12, undefined, 'comboVaried'), m('moveSpeed', 'increased', 0.04, undefined, 'recentlyKilled')),
       n('', 'notable', 'Lunge-Breaker', '12% increased attack speed while moving; 18% increased melee damage if you have hit recently; 20% increased poise damage while varied.', m('attackSpeed', 'increased', 0.12, undefined, 'moving'), m('damage', 'increased', 0.18, ['melee'], 'recentlyHit'), m('poiseDamage', 'increased', 0.20, undefined, 'comboVaried')),
     ],
   },
@@ -152,11 +152,11 @@ export const PASS8_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p8_int_harmony_prism', wedge: 'int', theme: 'arcana', shape: 'keystoneTail', pass: 8,
     nodes: [
-      n('entry', 'small', 'Second Voice', 'Alternating skill types builds Harmonic Pitch (up to 10 stacks); gain +1.2% more damage per stack.', m('harmonyPower', 'flat', 0.012)),
+      n('entry', 'small', 'Second Voice', 'Alternating art types builds Harmonic Pitch (up to 10 stacks); gain +1.2% more damage per stack.', m('harmonyPower', 'flat', 0.012)),
       n('a', 'small', 'Counterpoint Flow', '1.5% increased cast speed per Harmonic Pitch stack.', g('castSpeed', 'increased', 0.015, 'harmony')),
       n('b', 'small', 'Refracted Chord', '+1.5% more damage per Harmonic Pitch stack.', m('harmonyPower', 'flat', 0.015)),
       n('', 'notable', 'Polyphonic Prism', '+2.5% more damage and 2% increased cast speed per Harmonic Pitch stack.', m('harmonyPower', 'flat', 0.025), g('castSpeed', 'increased', 0.02, 'harmony')),
-      n('tail', 'keystone', 'Chromatic Fugue', 'Alternating skill types grants +6.0% more damage and 3% increased cast speed per Harmonic Pitch stack (unleashing a tri-elemental crescendo at 10 stacks); you deal 55% less damage while repeating a skill.', m('harmonyPower', 'flat', 0.060), g('castSpeed', 'increased', 0.03, 'harmony'), m('damage', 'more', -0.55, undefined, 'comboRepeated')),
+      n('tail', 'keystone', 'Chromatic Fugue', 'Alternating art types grants +6.0% more damage and 3% increased cast speed per Harmonic Pitch stack (unleashing a tri-elemental crescendo at 10 stacks); you deal 55% less damage while repeating an art.', m('harmonyPower', 'flat', 0.060), g('castSpeed', 'increased', 0.03, 'harmony'), m('damage', 'more', -0.55, undefined, 'comboRepeated')),
     ],
   },
 
@@ -199,7 +199,7 @@ export const PASS8_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p8_wis_death_ossuary', wedge: 'wis', theme: 'host', shape: 'diamond', pass: 8,
     nodes: [
-      n('entry', 'small', 'Last Rites', '10% increased minion death-effect power; 8% increased minion maximum life.', m('minionDeathEffectPower', 'increased', 0.10), m('minionLife', 'increased', 0.08)),
+      n('entry', 'small', 'Grave Benediction', '10% increased minion death-effect power; 8% increased minion maximum life.', m('minionDeathEffectPower', 'increased', 0.10), m('minionLife', 'increased', 0.08)),
       n('a', 'small', 'Rupturing Funerary', '12% increased minion death-effect power.', m('minionDeathEffectPower', 'increased', 0.12)),
       n('b', 'small', 'Parting Legacy', '10% increased area of effect; 8% increased minion maximum life.', m('aoeRadius', 'increased', 0.10), m('minionLife', 'increased', 0.08)),
       n('', 'notable', 'Ossuary Amplification', '22% increased minion death-effect power (scaling Martyrdom, death bursts, and death heals); 12% increased minion maximum life.', m('minionDeathEffectPower', 'increased', 0.22), m('minionLife', 'increased', 0.12)),

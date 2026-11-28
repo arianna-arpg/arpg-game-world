@@ -445,7 +445,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
           ],
         },
       ],
-      neutral: { id: 'lc_cold_snap', name: 'Cold Snap', description: '20% reduced mana cost.',
+      neutral: { id: 'lc_cold_snap', name: 'Brittle Snap', description: '20% reduced mana cost.',
         mods: [mod('manaCost', 'increased', -0.2)] },
     },
   },

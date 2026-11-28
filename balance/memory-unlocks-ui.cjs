@@ -114,7 +114,7 @@ app.whenReady().then(async () => {
     assert.equal(awakened.kind, 'skill');
     assert(await js(`__game.account().memorySecondary.has('skill:'+__game.account().memoryReceipts.memory_secondary.id)`));
     await click('[data-memory-skip]'); await wait(300); await shot('memory-unlocks');
-    assert(await js(`document.querySelector('[data-memory-next]').textContent.includes('Awaken another skill · 90 Mortal Essence')`), 'Awakening quotes its own price and action');
+    assert(await js(`document.querySelector('[data-memory-next]').textContent.includes('Awaken another art · 90 Mortal Essence')`), 'Awakening quotes its own price and action');
     await closeReveal();
     // Instant mode grants immediately without a modal; it survives reload.
     await js(`const mode=document.querySelector('[data-memory-mode]'); mode.value='instant'; mode.dispatchEvent(new Event('change')); void 0`);

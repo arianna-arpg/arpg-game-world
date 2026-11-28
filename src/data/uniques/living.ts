@@ -36,7 +36,7 @@ for (const def of kindRows) registerThrongSubstitution(def);
 export const GLEANER_CHOICES: UniqueChoiceGroup[] = [{
   id: 'gathered_kind', options: kindRows.map(def => ({ id: def.id, weight: 1, lines: [{
     stat: throngMorphStat(def.id), kind: 'flat', range: [0.45, 0.7], tierScale: 0,
-    text: `{v%} chance for your throng finds to become ${def.name}, keeping the original skill's roster and commands`,
+    text: `{v%} chance for your throng finds to become ${def.name}, keeping the original art's roster and commands`,
   }] })),
 }];
 

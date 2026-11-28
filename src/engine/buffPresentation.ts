@@ -144,7 +144,7 @@ export function wornBuffRows(actor: Actor, includeDetails = false): BuffRow[] {
   }
   if (actor.isPlayerKind() && actor.sheet.hasCondition('stationary') && actor.hasConditionalMods('stationary')) {
     rows.push({ kind:'stance', id:'stationary', label:'Planted', look:{subject:'roots',pose:'native'},
-      ...(includeDetails ? {details:['Stationary modifiers on your equipped skills are active.']} : {}) });
+      ...(includeDetails ? {details:['Stationary modifiers on your equipped arts are active.']} : {}) });
   }
   for (const [id, count] of actor.charges) {
     if (count <= 0) continue;
@@ -170,13 +170,13 @@ export function wornBuffRow(id: string, buff: ActiveBuff): BuffRow {
 function wornBuffDetails(buff?: ActiveBuff): string[] {
   if (!buff) return [];
   const {def} = buff, details: string[] = [];
-  if (def.supportSources?.length) details.push('Support · '+def.supportSources.map(id=>SUPPORTS[id]?.name ?? id).join(', '));
-  if (def.skillTreeGrants?.length) details.push('Skill tree · ' + def.skillTreeGrants.join(', '));
-  if (def.sourceSkill && (def.skillTreeGrants?.length || GRANTED_BUFF_LOOKS[def.id])) details.push('Skill · ' + def.sourceSkill.name);
+  if (def.supportSources?.length) details.push('Inscription · '+def.supportSources.map(id=>SUPPORTS[id]?.name ?? id).join(', '));
+  if (def.skillTreeGrants?.length) details.push('Art tree · ' + def.skillTreeGrants.join(', '));
+  if (def.sourceSkill && (def.skillTreeGrants?.length || GRANTED_BUFF_LOOKS[def.id])) details.push('Art · ' + def.sourceSkill.name);
   if (def.buffGrant) {
     if (def.buffGrant.proc !== (def.label ?? def.buffGrant.proc)) details.push(def.buffGrant.proc);
     if (def.buffGrant.nodes?.length) details.push('Tree grant · ' + def.buffGrant.nodes.join(', '));
-    if (def.sourceSkill) details.push('Triggering skill · ' + def.sourceSkill.name);
+    if (def.sourceSkill) details.push('Triggering art · ' + def.sourceSkill.name);
   }
   const spend = def.consumeOn ?? (def.consumeOnUse ? {on:'use', ...def.consumeOnUse} : undefined);
   if (def.nextHit && !spend) details.push('One charge per landed hit');

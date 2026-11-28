@@ -157,7 +157,7 @@ function addPopulationReadings(mark:SupportMark,view:ReturnType<typeof fittedVie
   const summon=d.summon && instanceDelivery(inst).type==='construct' && instanceSummon(inst)===d.summon ? d.summon : undefined;
   if (birth || summon) {
     const spec=summon ?? {type:'summon' as const,count:1,monsterId:birth?.monsterId,maxActive:birth?.cap ?? CLUTCH_CFG.minionCap};
-    population(census('primary',actor,host),summonCapacity(actor,inst,spec),'Living summons in this skill’s roster');
+    population(census('primary',actor,host),summonCapacity(actor,inst,spec),'Living summons in this art’s roster');
     mark.nativeReadout='roster';
   }
   if (d.echo && !actor.construct && echoableSkill(inst,d.echo)) {
@@ -170,7 +170,7 @@ function addPopulationReadings(mark:SupportMark,view:ReturnType<typeof fittedVie
   }
   if (view.totem && !actor.construct && canPlantSkillTotem(inst) &&
       actor.sheet.get('castAsTotem',skillContextTags(inst.def),instanceMods(inst))>0)
-    population(census('construct',actor,host),constructCapacity(actor,inst,graftConstructBaseCap),'Totems in this skill’s roster');
+    population(census('construct',actor,host),constructCapacity(actor,inst,graftConstructBaseCap),'Totems in this art’s roster');
   if (d.turret && instanceTurret(inst)===d.turret) {
     const delivery=instanceDelivery(inst);
     if (delivery.type==='ground' && (delivery.lingerDuration ?? 0)>0 && SKILLS[d.turret.castSkillId])
@@ -216,7 +216,7 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
     const reading=(meter:SupportReading['meter'],readout:string)=>addReading(mark,{meter,readout:includeReadout ? readout : '',counter:d.presentation?.counter});
     if (d.selfStack && d.selfStack===instanceSelfStack(inst)) {
       const pile=world.selfStacksOf(inst);
-      if (pile) reading({count:pile.count,cap:pile.max},'Skill stacks');
+      if (pile) reading({count:pile.count,cap:pile.max},'Art stacks');
     }
     if (facts && roles.includes('cooldown') && view.mods.some(isClockModifier)) {
       const remaining=actor.cooldowns.get(world.slotFaceOf(actor,inst).id) ?? 0;
@@ -257,7 +257,7 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
       reading({count:cast?.stage ?? 0,cap:overchargeStageCap(actor,d.overcharge,skillContextTags(inst.def),instanceMods(inst))},'Banked overcharge stages');
     }
     if (d.throngSource?.kind==='gauge' && inst.def.throng) {
-      reading({count:inst.state?.throngGauge ?? 0,cap:THRONG_CFG.gaugeCapacity},'Husk gauge on this skill');
+      reading({count:inst.state?.throngGauge ?? 0,cap:THRONG_CFG.gaugeCapacity},'Husk gauge on this art');
     }
     const channel=view.spool && instanceChannel(inst);
     if (channel && instanceDelivery(inst).type==='projectile' && channel.release?.pulses!==false) {
@@ -337,6 +337,6 @@ export function copySupportPresentation(rows:SupportPresentation):SupportPresent
 export function supportCaption(mark:SupportMark):string {
   const amount=mark.meter ? Number(mark.meter.count.toFixed(2))+' / '+Number(mark.meter.cap.toFixed(2)) : undefined;
   const destination=mark.serving ? (mark.roles ?? [mark.role]).map(r=>SUPPORT_ROLES[r]).join(' / ')
-    : mark.routedTo==='crew'?'Companion casts':mark.routedTo==='component'?'Component skill':'Outside the host cast';
+    : mark.routedTo==='crew'?'Companion casts':mark.routedTo==='component'?'Component art':'Outside the host cast';
   return [mark.name+(mark.graft?' (graft)':''),destination,mark.readout,amount,...(mark.extraReadings ?? []).map(r=>r.readout+' · '+r.meter.count+' / '+r.meter.cap)].filter(Boolean).join(' · ');
 }

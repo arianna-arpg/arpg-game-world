@@ -75,10 +75,10 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p12_fin_cast_lots', wedge: 'fin', theme: 'fortune', shape: 'keystoneTail', pass: 12,
     nodes: [
-      n('entry', 'small', 'Carved Knucklebone', 'Cooldown and movement skills (4.5s ICD) cast Fate\'s Lots for 6s tactical boons (+0.4 tier; scales with Luck).', m('fateDiceBonus', 'flat', 0.40)),
+      n('entry', 'small', 'Carved Knucklebone', 'Cooldown and movement arts (4.5s ICD) cast Fate\'s Lots for 6s tactical boons (+0.4 tier; scales with Luck).', m('fateDiceBonus', 'flat', 0.40)),
       n('a', 'small', 'Weighted Pip', '+0.40 Fate\'s Lots tier; +10% luck.', m('fateDiceBonus', 'flat', 0.40), m('luck', 'flat', 0.10)),
       n('b', 'small', 'Crooked Cup', '10% increased cooldown recovery rate; +3% critical strike chance.', m('cooldownRecovery', 'increased', 0.10), m('critChance', 'flat', 0.03)),
-      n('', 'notable', 'Cast the Lots', 'Cooldown and movement skills (4.5s ICD) cast Fate\'s Lots for 6s boons (Broadside, True Bearing, Sharpened Edge, or Swift Tide) with Luck-scaled double-match chance; +15% luck.', m('fateDiceBonus', 'flat', 0.80), m('luck', 'flat', 0.15)),
+      n('', 'notable', 'Cast the Lots', 'Cooldown and movement arts (4.5s ICD) cast Fate\'s Lots for 6s boons (Broadside, True Bearing, Sharpened Edge, or Swift Tide) with Luck-scaled double-match chance; +15% luck.', m('fateDiceBonus', 'flat', 0.80), m('luck', 'flat', 0.15)),
       n('tail', 'keystone', 'Loaded Bones', 'Fate\'s Lots always rolls 2 simultaneous tactical boons (with a Luck-scaled 25%+ chance for 3); each cast carries a 20% Snake-Eyes risk (+15% damage taken & +22% speed for 3s).', m('fateDiceBonus', 'flat', 2.00), m('luck', 'flat', 0.20)),
     ],
   },
@@ -92,7 +92,7 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Etched Charge', 'Spell casts stack Overload Runes (0..4, 8s decay) for +4% more spell damage per rune; non-spells discharge runes to restore 8% max mana each.', m('overloadPower', 'flat', 0.04)),
       n('a', 'small', 'Deep Wellspring', '+4% Overload Rune spell damage per stack; 10% increased maximum mana.', m('overloadPower', 'flat', 0.04), m('mana', 'increased', 0.10)),
       n('b', 'small', 'Volatile Conduit', '3% increased cast speed per Overload Rune; +12% mana regeneration.', g('castSpeed', 'increased', 0.03, 'overload'), m('manaRegen', 'increased', 0.12)),
-      n('', 'notable', 'Arcane Saturation', 'Spell casts bank up to 4 Overload Runes (+7% more spell damage per rune); non-spell skills discharge all runes for 8% max mana each; +15% maximum mana.', m('overloadPower', 'flat', 0.07), m('mana', 'increased', 0.15)),
+      n('', 'notable', 'Arcane Saturation', 'Spell casts bank up to 4 Overload Runes (+7% more spell damage per rune); non-spell arts discharge all runes for 8% max mana each; +15% maximum mana.', m('overloadPower', 'flat', 0.07), m('mana', 'increased', 0.15)),
       n('tail', 'keystone', 'Runic Overcharge', 'Overload Runes grant +16% more spell damage and +5% cast speed per stack (up to 4 = +64% more), while raising spell mana cost by +30% per stack; non-spell casts discharge all runes for 8% max mana each.', m('overloadPower', 'flat', 0.16), g('castSpeed', 'increased', 0.05, 'overload'), g('manaCost', 'increased', 0.30, 'overload', ['spell'])),
     ],
   },
@@ -136,7 +136,7 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Censer-Mending', '+6% Atonement damage-to-ally healing; 10% increased minion maximum life.', m('atonementHeal', 'flat', 0.06), m('minionLife', 'increased', 0.10)),
       n('b', 'small', 'Radiant Choir', '10% increased spell and song damage; 8% increased healing power.', m('damage', 'increased', 0.10, ['spell']), m('damage', 'increased', 0.10, ['song']), m('healPower', 'increased', 0.08)),
       n('', 'notable', 'Atonement Litany', '+12% of your direct spell and song hit damage heals your living minions, companions, and nearby allies (and yourself at 35% efficiency).', m('atonementHeal', 'flat', 0.12)),
-      n('tail', 'keystone', 'Choir of Atonement', '+32% of your direct spell and song hit damage heals your living minions, companions, and nearby allies; +18% more spell and song damage; your direct Heal-tagged skills have 50% less healing power.', m('atonementHeal', 'flat', 0.32), m('damage', 'more', 0.18, ['spell']), m('damage', 'more', 0.18, ['song']), m('healPower', 'more', -0.50, ['heal'])),
+      n('tail', 'keystone', 'Choir of Atonement', '+32% of your direct spell and song hit damage heals your living minions, companions, and nearby allies; +18% more spell and song damage; your direct Heal-tagged arts have 50% less healing power.', m('atonementHeal', 'flat', 0.32), m('damage', 'more', 0.18, ['spell']), m('damage', 'more', 0.18, ['song']), m('healPower', 'more', -0.50, ['heal'])),
     ],
   },
 
@@ -146,7 +146,7 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p12_cha_solstice_pendulum', wedge: 'cha', theme: 'time', shape: 'keystoneTail', pass: 12,
     nodes: [
-      n('entry', 'small', 'Turning Dial', 'Casting 3 Fire/Physical skills grants 6s Lunar Zenith (+10% more Cold/Lightning damage); 3 Cold/Lightning grants 6s Solar Zenith (+10% more Fire/Physical).', m('solsticePower', 'flat', 0.10)),
+      n('entry', 'small', 'Turning Dial', 'Casting 3 Fire/Physical arts grants 6s Lunar Zenith (+10% more Cold/Lightning damage); 3 Cold/Lightning grants 6s Solar Zenith (+10% more Fire/Physical).', m('solsticePower', 'flat', 0.10)),
       n('a', 'small', 'Sun-Phase Rhythm', '+8% Solstice Zenith power; 8% increased fire and physical damage.', m('solsticePower', 'flat', 0.08), m('damage', 'increased', 0.08, ['fire']), m('damage', 'increased', 0.08, ['physical'])),
       n('b', 'small', 'Moon-Phase Rhythm', '+8% Solstice Zenith power; 8% increased cold and lightning damage.', m('solsticePower', 'flat', 0.08), m('damage', 'increased', 0.08, ['cold']), m('damage', 'increased', 0.08, ['lightning'])),
       n('', 'notable', 'Equinox Measure', '+15% Solstice Zenith more damage (+15% cast and attack speed during either Zenith); 10% increased effect duration.', m('solsticePower', 'flat', 0.15), m('effectDuration', 'increased', 0.10)),

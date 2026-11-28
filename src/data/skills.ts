@@ -85,8 +85,8 @@ export const SKILLS: Record<string, SkillDef> = {
 
   mimicry: {
     id: 'mimicry', name: 'Mimicry',
-    description: 'Capture enemy skills that strike you once their monster type is studied to the'
-      + ' Arts tier of the bestiary, then cast the chosen skill at reduced power. Shift-press'
+    description: 'Capture enemy arts that strike you once their monster type is studied to the'
+      + ' Arts tier of the bestiary, then cast the chosen art at reduced power. Shift-press'
       + ' to cycle captured forms.',
     tags: ['mimic'], color: '#c8a0e8',
     manaCost: 0, cooldown: 0, useTime: 0,
@@ -100,7 +100,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   mimic_attune: {
     id: 'mimic_attune', name: 'Change Form',
-    description: 'Cycle to the next captured skill in your Mimicry repertoire.',
+    description: 'Cycle to the next captured art in your Mimicry repertoire.',
     tags: ['mimic', 'instant'], color: '#c8a0e8',
     manaCost: 0, cooldown: 0.25, useTime: 0,
     delivery: { type: 'self' },
@@ -191,7 +191,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   heavy_strike: {
     tree: DEVOTED_STARTER_TREES.heavy_strike,
-    id: 'heavy_strike', name: 'Heavy Strike',
+    id: 'heavy_strike', name: 'Felling Blow',
     description: "Deliver a crushing melee blow that knocks the target back and has a 35% chance to stun.",
     tags: ['attack', 'melee', 'physical'], color: '#e09040',
     manaCost: 4, cooldown: 2.5, useTime: 0.9,
@@ -207,7 +207,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   ground_slam: {
-    id: 'ground_slam', name: 'Ground Slam',
+    id: 'ground_slam', name: 'Tremor Slam',
     description: "Slam the ground to deal physical damage in a nova around you, with a 30% chance to stun enemies hit.",
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#b8865a',
     manaCost: 7, cooldown: 4, useTime: 0.9,
@@ -332,7 +332,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   whirlwind: {
     tree: DEVOTED_STARTER_TREES.whirlwind,
-    id: 'whirlwind', name: 'Whirlwind',
+    id: 'whirlwind', name: 'Steel Maelstrom',
     description: 'Channel a spinning blade attack that deals physical damage to nearby enemies'
       + ' while moving at 30% reduced speed.',
     tags: ['attack', 'melee', 'physical', 'aoe', 'channel'], color: '#d87060',
@@ -1196,7 +1196,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   storm_call: {
     tree: DEVOTED_STARTER_TREES.storm_call,
-    id: 'storm_call', name: 'Storm Call',
+    id: 'storm_call', name: 'Skybolt',
     description: 'Call down a bolt of lightning on the target point after a short delay, dealing'
       + ' lightning damage with a 60% chance to shock.',
     tags: ['spell', 'lightning', 'aoe'], color: '#c8e84a',
@@ -1463,7 +1463,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // reach nothing escapes. The Necromancer's signature.
   poison_nova: {
     tree: NECROMANCER_RITES.poison_nova,
-    id: 'poison_nova', name: 'Poison Nova',
+    id: 'poison_nova', name: 'Nightshade Nova',
     description: 'Release a ring of 24 slow venom bolts outward in all directions, dealing chaos'
       + ' damage and inflicting a strong poison lasting 11 seconds.',
     tags: ['spell', 'projectile', 'chaos', 'aoe'], color: '#66c83c',
@@ -1651,7 +1651,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // equipMods grant the liturgy grammar while it is socketed anywhere).
   antiphon: {
     id: 'antiphon', name: 'Antiphon',
-    description: "Releases a burst of fire and lightning around you. While equipped, alternating between two different song skills triggers Responsory, releasing a radiant burst that damages nearby enemies and heals nearby allies.",
+    description: "Releases a burst of fire and lightning around you. While equipped, alternating between two different song arts triggers Responsory, releasing a radiant burst that damages nearby enemies and heals nearby allies.",
     tags: ['spell', 'song', 'fire', 'aoe'], color: '#ffd97a',
     manaCost: 13, cooldown: 0, useTime: 0.55,
     baseDamage: { fire: [7, 12], lightning: [4, 8] },
@@ -1766,7 +1766,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // CROWD EMPOWERMENT made visible: the swing grows with the weighted mob
   // (a boss counts for six men — DEFENSE_CFG.empower).
   zeal: {
-    id: 'zeal', name: 'Zeal',
+    id: 'zeal', name: 'Hallowed Fervor',
     description: "Strike in a consecrated melee arc of physical and fire damage that deals 5% more damage and grants a 6-second stack of 2% increased attack speed (up to 10 stacks) per point of nearby enemy crowd power.",
     tags: ['attack', 'melee', 'physical', 'fire'], color: '#ffd24a',
     manaCost: 7, cooldown: 0, useTime: 0.55,
@@ -2032,7 +2032,7 @@ export const SKILLS: Record<string, SkillDef> = {
   summon_skeleton: {
     tree: NECROMANCER_TREES.summon_skeleton,
     id: 'summon_skeleton', name: 'Summon Skeleton Warrior',
-    description: "Summon a skeletal warrior to fight at your side, up to 3 active at once. Activate the skill's command ability to order your skeletons to focus a target.",
+    description: "Summon a skeletal warrior to fight at your side, up to 3 active at once. Activate the art's command ability to order your skeletons to focus a target.",
     tags: ['spell', 'summon', 'minion'], color: '#cfc8b8',
     manaCost: 22, cooldown: 1.5, useTime: 0.9,
     delivery: { type: 'summon', monsterId: 'skeleton_warrior', count: 1, maxActive: 3 },
@@ -2090,7 +2090,7 @@ export const SKILLS: Record<string, SkillDef> = {
   raise_dead: {
     tree: NECROMANCER_TREES.raise_dead,
     id: 'raise_dead', name: 'Raise Dead',
-    description: "Raise a corpse as either a skeletal warrior or a zombie at equal odds, up to 5 active at once. Activate the skill's command ability to order them to focus a target.",
+    description: "Raise a corpse as either a skeletal warrior or a zombie at equal odds, up to 5 active at once. Activate the art's command ability to order them to focus a target.",
     tags: ['spell', 'summon', 'minion'], color: '#9aa888',
     manaCost: 20, cooldown: 1.2, useTime: 0.85,
     delivery: {
@@ -2126,8 +2126,8 @@ export const SKILLS: Record<string, SkillDef> = {
   // Persistent minion: reserves mana while its contract lives, and respawns
   // 8 seconds after dying (Soul Tether shortens the timer).
   summon_stone_golem: {
-    id: 'summon_stone_golem', name: 'Summon Stone Golem',
-    description: "Toggle to reserve mana per golem slot and summon a Stone Golem. If destroyed, the golem automatically reassembles after 8 seconds while the skill remains active. Only one major golem contract can be active at a time.",
+    id: 'summon_stone_golem', name: 'Shape Stone Golem',
+    description: "Toggle to reserve mana per golem slot and summon a Stone Golem. If destroyed, the golem automatically reassembles after 8 seconds while the art remains active. Only one major golem contract can be active at a time.",
     tags: ['spell', 'summon', 'minion', 'persistent'], color: '#a8a090',
     manaCost: 15, cooldown: 4, useTime: 1,
     delivery: {
@@ -2146,8 +2146,8 @@ export const SKILLS: Record<string, SkillDef> = {
   // — the same binding contract as its kin, one shared golem slot.
   summon_bone_golem: {
     tree: NECROMANCER_TREES.summon_bone_golem,
-    id: 'summon_bone_golem', name: 'Summon Bone Golem',
-    description: "Toggle to reserve mana and summon a Bone Golem that resists poison and shatters the ground with its slams. If destroyed, the golem automatically reassembles after 8 seconds while the skill remains active. Only one major golem contract can be active at a time.",
+    id: 'summon_bone_golem', name: 'Shape Bone Golem',
+    description: "Toggle to reserve mana and summon a Bone Golem that resists poison and shatters the ground with its slams. If destroyed, the golem automatically reassembles after 8 seconds while the art remains active. Only one major golem contract can be active at a time.",
     tags: ['spell', 'summon', 'minion', 'persistent'], color: '#d8d0c0',
     manaCost: 14, cooldown: 4, useTime: 1,
     delivery: {
@@ -2202,7 +2202,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // ======================= Edge-band AoE ===================================
 
   shock_nova: {
-    id: 'shock_nova', name: 'Shock Nova',
+    id: 'shock_nova', name: 'Fulgent Ring',
     description: "Releases a ring of lightning that damages enemies along its outer edge with a 50% chance to shock, leaving an undamaged eye at the center.",
     tags: ['spell', 'lightning', 'aoe'], color: '#e8e86a',
     manaCost: 11, cooldown: 2.5, useTime: 0.7,
@@ -2233,7 +2233,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   wild_strike: {
     tree: DUELIST_STARTER_TREES.wild_strike,
-    id: 'wild_strike', name: 'Wild Strike',
+    id: 'wild_strike', name: 'Needle Flurry',
     description: "Channel a rapid flurry of rapier thrusts at random angles across a wide arc while moving at 70% of normal speed. Each hit has a 20% chance to inflict bleed.",
     tags: ['attack', 'melee', 'physical', 'channel'], color: '#6ab8d8',
     // ⚠ Batch 54 wild_strike solo-sustain re-seat (2026-08-15), unblessed:
@@ -2283,7 +2283,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   essence_drain: {
     tree: PACT_STEEL_STARTER_TREES.essence_drain,
-    id: 'essence_drain', name: 'Essence Drain',
+    id: 'essence_drain', name: 'Soulrot',
     description: "Fire a chaos bolt that deals light hit damage and inflicts Decay at 160% magnitude.",
     tags: ['spell', 'projectile', 'chaos', 'duration'], color: '#9a78c8',
     manaCost: 7, cooldown: 0, useTime: 0.7,
@@ -2298,8 +2298,8 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   contagion: {
-    id: 'contagion', name: 'Contagion',
-    description: "Afflicts enemies in the target area with Contagion, dealing chaos damage over time. When an afflicted enemy dies, Contagion spreads to nearby enemies.",
+    id: 'contagion', name: 'Virulent Blight',
+    description: "Afflicts enemies in the target area with Virulent Blight, dealing chaos damage over time. When an afflicted enemy dies, Virulent Blight spreads to nearby enemies.",
     tags: ['spell', 'chaos', 'aoe', 'duration'], color: '#78c878',
     manaCost: 12, cooldown: 2, useTime: 0.75,
     baseDamage: { chaos: [3, 5] },
@@ -2313,8 +2313,8 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   snipe: {
-    id: 'snipe', name: 'Snipe',
-    description: "Channel a long bow draw with a timing window near the end of the cast bar; pressing the skill key again inside the window fires an empowered arrow that pierces all enemies.",
+    id: 'snipe', name: 'Measured Draw',
+    description: "Channel a long bow draw with a timing window near the end of the cast bar; pressing the art key again inside the window fires an empowered arrow that pierces all enemies.",
     tags: ['attack', 'projectile', 'physical'], color: '#c8d8b0',
     manaCost: 8, cooldown: 0, useTime: 1.2,
     castMode: 'perfect',
@@ -2348,7 +2348,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   despair: {
     tree: NECROMANCER_RITES.despair,
-    id: 'despair', name: 'Despair',
+    id: 'despair', name: 'Desolation',
     description: "Curses enemies in the target area for 7 seconds, reducing all of their resistances by 25%.",
     tags: ['spell', 'curse', 'aoe', 'chaos', 'duration'], color: '#8a68b8',
     manaCost: 10, cooldown: 4, useTime: 0.6,
@@ -2455,7 +2455,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   lightning_blast: {
-    id: 'lightning_blast', name: 'Lightning Blast',
+    id: 'lightning_blast', name: 'Levin Burst',
     description: "Hold to charge and release to blast the target area with lightning, with a 45% chance to shock. Releasing immediately deals 50% of base damage, while charging to full deals 140% more damage in a 50% larger area.",
     tags: ['spell', 'lightning', 'aoe'], color: '#f0e84a',
     manaCost: 14, cooldown: 2, useTime: 0,
@@ -2569,7 +2569,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   static_strike: {
-    id: 'static_strike', name: 'Static Strike',
+    id: 'static_strike', name: 'Levinblade',
     description: "Strikes in a wide melee arc for physical and lightning damage with a 20% chance to shock, granting 1 Static charge per hit (up to 6). Every 0.7 seconds, consumes 1 Static charge to fire a lightning bolt at the nearest enemy for 55% of the hit's damage.",
     tags: ['attack', 'melee', 'lightning', 'physical'], color: '#ffe94a',
     manaCost: 4, cooldown: 0, useTime: 0.55,
@@ -2692,8 +2692,8 @@ export const SKILLS: Record<string, SkillDef> = {
 
   perfect_strike: {
     tree: DUELIST_STARTER_TREES.perfect_strike,
-    id: 'perfect_strike', name: 'Perfect Strike',
-    description: "Wind up a heavy melee strike with a timing window near the end of the cast bar; pressing the skill key again inside the window deals 70% more damage. Has a 30% chance to stun.",
+    id: 'perfect_strike', name: 'Faultless Blow',
+    description: "Wind up a heavy melee strike with a timing window near the end of the cast bar; pressing the art key again inside the window deals 70% more damage. Has a 30% chance to stun.",
     tags: ['attack', 'melee', 'physical'], color: '#f0c868',
     manaCost: 6, cooldown: 0, useTime: 1.1,
     castMode: 'perfect',
@@ -2709,7 +2709,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   timed_strike: {
     id: 'timed_strike', name: 'Timed Strike',
-    description: "Wind up a melee strike with a random marker on the cast bar; pressing the skill key again as the bar crosses the marker deals 120% more damage.",
+    description: "Wind up a melee strike with a random marker on the cast bar; pressing the art key again as the bar crosses the marker deals 120% more damage.",
     tags: ['attack', 'melee', 'physical'], color: '#c8e0f0',
     manaCost: 6, cooldown: 0, useTime: 1.2,
     castMode: 'timed',
@@ -2722,7 +2722,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   infinite_slashes: {
     id: 'infinite_slashes', name: 'Infinite Slashes',
-    description: "Repeatedly press the skill key during the cast to add extra melee slashes to the flurry, up to 15 slashes in a single use.",
+    description: "Repeatedly press the art key during the cast to add extra melee slashes to the flurry, up to 15 slashes in a single use.",
     tags: ['attack', 'melee', 'physical'], color: '#e0e8f0',
     manaCost: 8, cooldown: 1, useTime: 1.4,
     castMode: 'multitude',
@@ -2858,7 +2858,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   stealth: {
     id: 'stealth', name: 'Stealth',
-    description: "Grants 3 Stealth charges (up to 5) and 15% increased movement speed for 3 seconds. While Stealthed, enemies have reduced detection range, your hits count as backstabs, and your first attack or spell gains ambush bonuses. Using an offensive skill consumes 1 Stealth charge and briefly reveals you before remaining charges re-conceal you.",
+    description: "Grants 3 Stealth charges (up to 5) and 15% increased movement speed for 3 seconds. While Stealthed, enemies have reduced detection range, your hits count as backstabs, and your first attack or spell gains ambush bonuses. Using an offensive art consumes 1 Stealth charge and briefly reveals you before remaining charges re-conceal you.",
     tags: ['movement', 'buff', 'instant'], color: '#4a5a78',
     manaCost: 10, cooldown: 10, useTime: 0,
     delivery: { type: 'self' },
@@ -2891,7 +2891,7 @@ export const SKILLS: Record<string, SkillDef> = {
   invisibility: {
     tree: PRECISION_STARTER_TREES.invisibility,
     id: 'invisibility', name: 'Invisibility',
-    description: "Turns you invisible for 2.5 seconds, preventing enemies from seeing or targeting you. Using any offensive skill ends Invisibility immediately.",
+    description: "Turns you invisible for 2.5 seconds, preventing enemies from seeing or targeting you. Using any offensive art ends Invisibility immediately.",
     tags: ['spell', 'movement', 'buff', 'duration'], color: '#b8c8e8',
     manaCost: 22, cooldown: 14, useTime: 0.4,
     delivery: { type: 'self' },
@@ -2962,7 +2962,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   mark: {
     id: 'mark', name: 'Mark / Recall',
-    description: "Inscribe a rune at the target location and change this skill slot to Recall, which teleports you back to the rune once when activated.",
+    description: "Inscribe a rune at the target location and change this art slot to Recall, which teleports you back to the rune once when activated.",
     tags: ['spell', 'movement'], color: '#e8c868',
     manaCost: 8, cooldown: 2, useTime: 0,
     delivery: { type: 'mark', castRange: 400 },
@@ -2977,7 +2977,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   corpse_explosion: {
     tree: NECROMANCER_SACRAMENTS.corpse_explosion,
-    id: 'corpse_explosion', name: 'Corpse Explosion',
+    id: 'corpse_explosion', name: 'Charnel Rupture',
     description: "Detonate a targeted corpse, dealing fire damage plus 15% of the corpse's maximum life in an area with an 11% chance to ignite.",
     tags: ['spell', 'corpse', 'fire', 'aoe'], color: '#d86a4a',
     manaCost: 9, cooldown: 0.5, useTime: 0.6,
@@ -2993,7 +2993,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   dark_pact: {
-    id: 'dark_pact', name: 'Dark Pact',
+    id: 'dark_pact', name: 'Hollow Covenant',
     description: "Sacrifice 8% of a targeted minion's life to deal chaos damage in a ring around it, or sacrifice your own life to detonate around yourself if no minion is targeted.",
     tags: ['spell', 'chaos', 'aoe', 'minion'], color: '#9858b8',
     manaCost: 8, cooldown: 0, useTime: 0.65,
@@ -3088,8 +3088,8 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   raise_spectre: {
-    id: 'raise_spectre', name: 'Raise Spectre',
-    description: "Binds the spirit of a corpse into a permanent allied Spectre, up to 2 active Spectres at once. Once you master a creature type in the Tracker's bestiary, you can attune its page to this skill in your skill book to summon that Spectre directly without requiring a corpse.",
+    id: 'raise_spectre', name: 'Bind Spectre',
+    description: "Binds the spirit of a corpse into a permanent allied Spectre, up to 2 active Spectres at once. Once you master a creature type in the Tracker's bestiary, you can attune its page to this art in your art book to summon that Spectre directly without requiring a corpse.",
     tags: ['spell', 'summon', 'minion', 'corpse'], color: '#a8b8d8',
     manaCost: 30, cooldown: 2, useTime: 1,
     targeting: { target: 'corpse', castRange: 420, plural: true },
@@ -3109,8 +3109,8 @@ export const SKILLS: Record<string, SkillDef> = {
   // claim bleeds back out ('drain'); hold the gaze to the end and it's yours.
   tame_beast: {
     tree: BOND_STARTER_TREES.tame_beast,
-    id: 'tame_beast', name: 'Tame Beast',
-    description: "Hold your cursor on a living beast for 2.4 seconds to tame it as a permanent companion (guaranteed against beasts below 50% life, or a 35% chance against healthier beasts). Tamed companions become downed rather than dying when defeated, scale with your level and minion modifiers, and can be recalled, revived, and healed by pressing this skill when all companion slots are full. Hold Shift and press to cycle companion stances (Aggressive, Defensive, Passive).",
+    id: 'tame_beast', name: 'Beastbond',
+    description: "Hold your cursor on a living beast for 2.4 seconds to tame it as a permanent companion (guaranteed against beasts below 50% life, or a 35% chance against healthier beasts). Tamed companions become downed rather than dying when defeated, scale with your level and minion modifiers, and can be recalled, revived, and healed by pressing this art when all companion slots are full. Hold Shift and press to cycle companion stances (Aggressive, Defensive, Passive).",
     tags: ['spell', 'minion', 'duration', 'companion'], color: '#a8c87a',
     manaCost: 12, cooldown: 6, useTime: 0,
     targeting: { target: 'enemy', castRange: 320, requiresMonsterTags: ['beast'] },
@@ -3274,7 +3274,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // --- Golems: three skills, ONE shared cap ('golem' pool group) -----------
 
   summon_fire_golem: {
-    id: 'summon_fire_golem', name: 'Summon Fire Golem',
+    id: 'summon_fire_golem', name: 'Shape Fire Golem',
     description: "Summon a persistent fire golem that reserves mana and automatically reforms 6 seconds after dying. Cast again to dismiss. Shares your golem limit.",
     tags: ['spell', 'summon', 'minion', 'fire', 'persistent'], color: '#e86a3a',
     manaCost: 28, cooldown: 3, useTime: 1,
@@ -3289,7 +3289,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   summon_ice_golem: {
-    id: 'summon_ice_golem', name: 'Summon Ice Golem',
+    id: 'summon_ice_golem', name: 'Shape Ice Golem',
     description: "Summon a persistent ice golem that reserves mana and automatically reforms 6 seconds after dying. Cast again to dismiss. Shares your golem limit.",
     tags: ['spell', 'summon', 'minion', 'cold', 'persistent'], color: '#7ac8e8',
     manaCost: 28, cooldown: 3, useTime: 1,
@@ -3304,7 +3304,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   summon_blood_golem: {
-    id: 'summon_blood_golem', name: 'Summon Blood Golem',
+    id: 'summon_blood_golem', name: 'Shape Blood Golem',
     description: "Summon a persistent blood golem that reserves mana and automatically reforms 6 seconds after dying. Cast again to dismiss. Shares your golem limit.",
     tags: ['spell', 'summon', 'minion', 'physical', 'persistent'], color: '#b03848',
     manaCost: 28, cooldown: 3, useTime: 1,
@@ -3322,7 +3322,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   hammer_of_judgment: {
     tree: FRONTIER_STARTER_TREES.hammer_of_judgment,
-    id: 'hammer_of_judgment', name: 'Hammer of Judgment',
+    id: 'hammer_of_judgment', name: 'Gavel of Penance',
     description: "Hurl a spectral hammer that spirals outward around you, repeatedly striking enemies in its path with a 20% chance to stun.",
     tags: ['spell', 'projectile', 'physical', 'duration'], color: '#e8c878',
     manaCost: 8, cooldown: 2, useTime: 0.8,
@@ -3344,7 +3344,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   frozen_orb: {
-    id: 'frozen_orb', name: 'Frozen Orb',
+    id: 'frozen_orb', name: 'Winter Sphere',
     description: "Launch a slow-moving orb of ice that chills enemies it touches and continuously fires Frostbolts in a spiral as it travels.",
     tags: ['spell', 'projectile', 'cold', 'duration'], color: '#9ad8f8',
     manaCost: 22, cooldown: 4, useTime: 0.9,
@@ -3364,7 +3364,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   spectral_helix: {
-    id: 'spectral_helix', name: 'Spectral Helix',
+    id: 'spectral_helix', name: 'Phantom Spiral',
     description: "Throw a spinning blade that weaves in a figure-eight along its path, dealing physical and cold damage and capable of hitting the same target multiple times.",
     tags: ['attack', 'projectile', 'physical', 'cold'], color: '#b8d0e8',
     manaCost: 7, cooldown: 0, useTime: 0.7,
@@ -3380,7 +3380,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   orb_of_storms: {
-    id: 'orb_of_storms', name: 'Orb of Storms',
+    id: 'orb_of_storms', name: 'Tempest Sphere',
     description: "Place a destructible storm orb for 10 seconds (up to 1 active at a time) that casts Spark at a nearby enemy every 0.7 seconds.",
     tags: ['spell', 'totem', 'lightning', 'duration'], color: '#e8e84a',
     manaCost: 14, cooldown: 3, useTime: 0.7,
@@ -3398,7 +3398,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // Deployed objects that cast real catalog skills with your modifiers.
 
   flame_totem: {
-    id: 'flame_totem', name: 'Flame Totem',
+    id: 'flame_totem', name: 'Brazier Totem',
     description: "Place a destructible totem for 10 seconds (up to 2 active at once) that fires Firebolts at nearby enemies.",
     tags: ['spell', 'totem', 'fire', 'duration'], color: '#e8824a',
     manaCost: 14, cooldown: 1, useTime: 0.8,
@@ -3429,7 +3429,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   frost_trap: {
-    id: 'frost_trap', name: 'Frost Trap',
+    id: 'frost_trap', name: 'Hoarfrost Snare',
     description: "Place a trap lasting up to 25 seconds (up to 3 active at once) that triggers a Frost Nova when an enemy steps near it.",
     tags: ['spell', 'trap', 'cold', 'aoe', 'duration', 'totem'], color: '#9ad4e8',
     manaCost: 10, cooldown: 2.5, useTime: 0.6,
@@ -3444,7 +3444,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   fire_mine: {
-    id: 'fire_mine', name: 'Fire Mine',
+    id: 'fire_mine', name: 'Brimstone Mine',
     description: "Place a dormant mine lasting up to 30 seconds (up to 5 active at once). Detonate your placed mines to trigger an Immolation Blast at each mine.",
     tags: ['spell', 'mine', 'fire', 'aoe', 'duration', 'totem'], color: '#e8624a',
     manaCost: 8, cooldown: 0.8, useTime: 0.5,
@@ -3461,7 +3461,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   detonate_mines: {
-    id: 'detonate_mines', name: 'Detonate Mines',
+    id: 'detonate_mines', name: 'Trigger Mines',
     description: "Detonate all of your placed mines in rapid sequence.",
     tags: ['spell', 'mine'], color: '#ffaa4a',
     manaCost: 4, cooldown: 0.5, useTime: 0,
@@ -3507,7 +3507,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // Areas centered on you, moving with you, affecting those inside.
 
   righteous_fire: {
-    id: 'righteous_fire', name: 'Righteous Fire',
+    id: 'righteous_fire', name: "Martyr's Pyre",
     description: "Toggle to engulf yourself in holy flame, sacrificing 3.5% of your maximum life per second to burn nearby enemies for fire damage per second equal to 3.5% of their maximum life.",
     tags: ['spell', 'aura', 'fire', 'aoe'], color: '#ff9a2a',
     manaCost: 0, cooldown: 0.5, useTime: 0.3,
@@ -4061,7 +4061,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   thousand_cuts: {
     id: 'thousand_cuts', name: 'Thousand Cuts',
-    description: "Strike in a rapid melee slash that grants 5% increased damage and 5% increased attack speed with this skill per hit, stacking up to 8 times and decaying after 2.2 seconds without attacking.",
+    description: "Strike in a rapid melee slash that grants 5% increased damage and 5% increased attack speed with this art per hit, stacking up to 8 times and decaying after 2.2 seconds without attacking.",
     tags: ['attack', 'melee', 'physical'], color: '#e8d8c0',
     manaCost: 5, cooldown: 0, useTime: 0.42,
     baseDamage: { physical: [7, 12] },
@@ -4095,7 +4095,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   discipline: {
-    id: 'discipline', name: 'Discipline',
+    id: 'discipline', name: 'Lucent Vigil',
     description: "Toggle aura that reserves 35 mana to grant you and nearby allies +40 maximum energy shield.",
     tags: ['spell', 'aura', 'buff'], color: '#5ad8d8',
     manaCost: 10, cooldown: 1, useTime: 0,
@@ -4165,7 +4165,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   bone_prison: {
-    id: 'bone_prison', name: 'Bone Prison',
+    id: 'bone_prison', name: 'Ossuary Ring',
     description: "Raise a ring of 10 destructible bone wall segments around the target location for 6 seconds, trapping enemies inside.",
     tags: ['spell', 'summon', 'minion', 'physical', 'duration', 'totem'], color: '#d8d0b8',
     manaCost: 22, cooldown: 8, useTime: 0.8,
@@ -4187,7 +4187,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   bone_cage: {
-    id: 'bone_cage', name: 'Bone Cage',
+    id: 'bone_cage', name: 'Ossuary Cage',
     description: "Raise a tight ring of 8 destructible bone wall segments around a single target for 4 seconds.",
     tags: ['spell', 'summon', 'minion', 'physical', 'duration', 'totem'], color: '#c8bca0',
     manaCost: 16, cooldown: 6, useTime: 0.6,
@@ -4372,7 +4372,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // Speed, chains, current-life shocks, and storms that grow.
 
   ball_lightning: {
-    id: 'ball_lightning', name: 'Ball Lightning',
+    id: 'ball_lightning', name: 'Crackling Sphere',
     description: "Launch a slow-moving lightning orb that zaps nearby enemies every 0.35 seconds for 55% of its base damage, with a 30% chance to shock.",
     tags: ['spell', 'lightning', 'projectile', 'aoe', 'duration'], color: '#ffe14a',
     manaCost: 18, cooldown: 4, useTime: 0.8,
@@ -4650,7 +4650,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // marching fissures, traveling upchurns. See GroundCascadeSpec.
 
   sunder: {
-    id: 'sunder', name: 'Sunder',
+    id: 'sunder', name: 'Riven Earth',
     description: "Slam the ground to project 3 sequential shockwaves forward, each 15% smaller and dealing 15% less physical damage than the previous one, knocking enemies back with a 15% chance to stun.",
     tags: ['attack', 'melee', 'aoe', 'physical'], color: '#c89a5e',
     manaCost: 12, cooldown: 3, useTime: 0.7,
@@ -4692,7 +4692,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   earthquake: {
     tree: IMPACT_STARTER_TREES.earthquake,
-    id: 'earthquake', name: 'Earthquake',
+    id: 'earthquake', name: 'Deep Tremor',
     description: "Slam the ground at your feet for physical damage with a 12% chance to stun, followed 1 second later by an aftershock in a 25% larger radius for 240% damage.",
     tags: ['attack', 'melee', 'aoe', 'physical', 'pulse'], color: '#b89058',
     manaCost: 12, cooldown: 5, useTime: 0.8,
@@ -5048,7 +5048,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   rolling_cannonade: {
     id: 'rolling_cannonade', name: 'Rolling Cannonade',
-    description: "Fire a salvo of 2 explosive fire shells with an 11% chance to ignite. Pressing the skill key repeatedly while the barrel cycles queues additional salvos.",
+    description: "Fire a salvo of 2 explosive fire shells with an 11% chance to ignite. Pressing the art key repeatedly while the barrel cycles queues additional salvos.",
     tags: ['spell', 'fire', 'projectile', 'aoe'], color: '#ff7a38',
     manaCost: 14, cooldown: 5, useTime: 1.3,
     castMode: 'multitude',
@@ -5168,7 +5168,7 @@ export const SKILLS: Record<string, SkillDef> = {
   time_dilation: {
     tree: CONTROL_STARTER_TREES.time_dilation,
     id: 'time_dilation', name: 'Time Dilation',
-    description: "Reduce the remaining cooldowns of all your other skills by 2 seconds plus 25% of their remaining duration.",
+    description: "Reduce the remaining cooldowns of all your other arts by 2 seconds plus 25% of their remaining duration.",
     tags: ['spell', 'buff', 'instant'], color: '#8ae0e8',
     manaCost: 18, cooldown: 16, useTime: 0,
     delivery: { type: 'self' },
@@ -5344,7 +5344,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // so its scarcity can afford to be geographic.
   gather_cinderkin: {
     id: 'gather_cinderkin', name: 'Stoke the Cinderkin',
-    description: "Kills have a 28% chance to spawn a claimable Cinderkin husk, and hits dealt and taken by you and your minions fill a gauge that spawns 2–3 husks when full. Walk over husks to claim up to 10 Cinderkin that latch onto enemies and deal fire damage over time. Hold the skill key to direct your Cinderkin toward the cursor.",
+    description: "Kills have a 28% chance to spawn a claimable Cinderkin husk, and hits dealt and taken by you and your minions fill a gauge that spawns 2–3 husks when full. Walk over husks to claim up to 10 Cinderkin that latch onto enemies and deal fire damage over time. Hold the art key to direct your Cinderkin toward the cursor.",
     tags: ['spell', 'minion', 'summon', 'fire', 'channel'], color: '#e08848',
     manaCost: 2, cooldown: 0, useTime: 0,
     castMode: 'channel',
@@ -5365,7 +5365,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   beckon_palewisps: {
     id: 'beckon_palewisps', name: 'Gather the Palewisps',
-    description: "Reveals 1–2 wisp haunts per zone containing 3–5 Palewisps each; walk through them to claim up to 8 Palewisps that fire terrain-piercing bolts from range. Hold the skill key to direct your Palewisps toward the cursor.",
+    description: "Reveals 1–2 wisp haunts per zone containing 3–5 Palewisps each; walk through them to claim up to 8 Palewisps that fire terrain-piercing bolts from range. Hold the art key to direct your Palewisps toward the cursor.",
     tags: ['spell', 'minion', 'summon', 'cold', 'channel'], color: '#b8d8e8',
     manaCost: 2, cooldown: 0, useTime: 0,
     castMode: 'channel',
@@ -5384,7 +5384,7 @@ export const SKILLS: Record<string, SkillDef> = {
   raise_gnatveil: {
     tree: FRONTIER_STARTER_TREES.raise_gnatveil,
     id: 'raise_gnatveil', name: 'Raise the Gnatveil',
-    description: "Spawns claimable gnat clouds nearby every 4–7 seconds, up to 24 active gnats. Gnats swarm enemies and inflict stacking Harried, reducing enemy accuracy and attention. Hold the skill key to direct the swarm toward the cursor.",
+    description: "Spawns claimable gnat clouds nearby every 4–7 seconds, up to 24 active gnats. Gnats swarm enemies and inflict stacking Harried, reducing enemy accuracy and attention. Hold the art key to direct the swarm toward the cursor.",
     tags: ['spell', 'minion', 'summon', 'physical', 'channel'], color: '#a8b860',
     manaCost: 1, cooldown: 0, useTime: 0,
     castMode: 'channel',
@@ -5412,7 +5412,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // riding — the useSkill gate). Battle-fed per the latch doctrine.
   loose_marrowgrubs: {
     id: 'loose_marrowgrubs', name: 'Loose the Marrowgrubs',
-    description: "Kills have a 40% chance to spawn a claimable Marrowgrub, and hits dealt and taken by you and your minions fill a gauge that spawns 1–2 more (up to 8 active Marrowgrubs). Marrowgrubs burrow into enemies, becoming untargetable by the host's attacks while dealing continuous physical damage until shaken loose. Hold the skill key to direct the brood toward the cursor.",
+    description: "Kills have a 40% chance to spawn a claimable Marrowgrub, and hits dealt and taken by you and your minions fill a gauge that spawns 1–2 more (up to 8 active Marrowgrubs). Marrowgrubs burrow into enemies, becoming untargetable by the host's attacks while dealing continuous physical damage until shaken loose. Hold the art key to direct the brood toward the cursor.",
     tags: ['spell', 'minion', 'summon', 'physical', 'channel'], color: '#d8c8a8',
     manaCost: 2, cooldown: 0, useTime: 0,
     castMode: 'channel',
@@ -5993,7 +5993,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // --- The Purity auras (#9): resistance + ailment-shrug as toggles --------
   purity_of_elements: {
     tree: RESONATOR_STARTER_TREES.purity_of_elements,
-    id: 'purity_of_elements', name: 'Purity of Elements',
+    id: 'purity_of_elements', name: 'Temper of Elements',
     description: "Toggle aura that reserves 35 mana to grant you and nearby allies +20% to fire, cold, lightning, and chaos resistances and a 25% chance to avoid elemental and chaos ailments.",
     tags: ['spell', 'aura', 'buff'], color: '#d8e8f0',
     manaCost: 10, cooldown: 1, useTime: 0,
@@ -6015,7 +6015,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   purity_of_fire: {
-    id: 'purity_of_fire', name: 'Purity of Fire',
+    id: 'purity_of_fire', name: 'Temper of Flame',
     description: "Toggle aura that reserves 25 mana to grant you and nearby allies +35% fire resistance and a 50% chance to avoid ignite and sear.",
     tags: ['spell', 'aura', 'buff', 'fire'], color: '#f0b080',
     manaCost: 8, cooldown: 1, useTime: 0,
@@ -6033,7 +6033,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   purity_of_cold: {
-    id: 'purity_of_cold', name: 'Purity of Cold',
+    id: 'purity_of_cold', name: 'Temper of Frost',
     description: "Toggle aura that reserves 25 mana to grant you and nearby allies +35% cold resistance and a 50% chance to avoid chill and freeze.",
     tags: ['spell', 'aura', 'buff', 'cold'], color: '#a8d8f0',
     manaCost: 8, cooldown: 1, useTime: 0,
@@ -6051,7 +6051,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   purity_of_lightning: {
-    id: 'purity_of_lightning', name: 'Purity of Lightning',
+    id: 'purity_of_lightning', name: 'Temper of Storm',
     description: "Toggle aura that reserves 25 mana to grant you and nearby allies +35% lightning resistance and a 50% chance to avoid shock.",
     tags: ['spell', 'aura', 'buff', 'lightning'], color: '#f0e8a0',
     manaCost: 8, cooldown: 1, useTime: 0,
@@ -6069,7 +6069,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   determination: {
-    id: 'determination', name: 'Determination',
+    id: 'determination', name: 'Iron Resolve',
     description: "Toggle aura that reserves 40 mana to grant you and nearby allies +30 armor and 60% increased armor.",
     tags: ['spell', 'aura', 'buff'], color: '#c8c0a8',
     manaCost: 12, cooldown: 1, useTime: 0,
@@ -6094,7 +6094,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // never clamp its bursts back toward the caster.
 
   volcanic_fissure: {
-    id: 'volcanic_fissure', name: 'Volcanic Fissure',
+    id: 'volcanic_fissure', name: 'Cinder Fissure',
     description: "Tear a traveling fissure of physical and fire damage that erupts with magma gouts along its length, each hit having an 11% chance to ignite.",
     tags: ['attack', 'melee', 'fire', 'physical', 'aoe', 'duration'], color: '#e0562a',
     manaCost: 15, cooldown: 5, useTime: 0.75,
@@ -6590,7 +6590,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
   scatterhex: {
     id: 'scatterhex', name: 'Scatterhex',
-    description: "Hurls a hex that deals chaos damage and inflicts Addled, causing the target's skills to misfire and trigger a different ability.",
+    description: "Hurls a hex that deals chaos damage and inflicts Addled, causing the target's arts to misfire and trigger a different ability.",
     tags: ['spell', 'chaos', 'projectile'], color: '#e0b464',
     manaCost: 11, cooldown: 5.5, useTime: 0.6,
     baseDamage: { chaos: [8, 13] },
@@ -6703,7 +6703,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   summon_bats: {
     id: 'summon_bats', name: 'Summon Bats',
-    description: "Summon a crimson bat, up to 3 active at once. Activate the skill's command ability to order your bats to converge on a target.",
+    description: "Summon a crimson bat, up to 3 active at once. Activate the art's command ability to order your bats to converge on a target.",
     tags: ['spell', 'summon', 'minion'], color: '#a84a5a',
     manaCost: 16, cooldown: 2, useTime: 0.7,
     delivery: { type: 'summon', monsterId: 'crimson_bat', count: 1, maxActive: 3 },
@@ -7123,7 +7123,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   arcane_missiles: {
-    id: 'arcane_missiles', name: 'Arcane Missiles',
+    id: 'arcane_missiles', name: 'Threading Sparks',
     description: "Channel while moving at 40% reduced speed to fire a continuous stream of lightning missiles that weave toward your cursor, each with a 15% chance to shock.",
     tags: ['spell', 'lightning', 'projectile', 'channel'], color: '#b08ae8',
     manaCost: 4, cooldown: 0, useTime: 0,
@@ -7179,7 +7179,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   mirage_archer: {
-    id: 'mirage_archer', name: 'Mirage Archer',
+    id: 'mirage_archer', name: 'Phantom Fletcher',
     description: "Conjure an untargetable mirage at your shoulder for 12 seconds that periodically fires spectral arrows at nearby enemies for 75% of your damage.",
     tags: ['attack', 'projectile', 'mirage', 'duration', 'totem'], color: '#8fd4c8',
     manaCost: 22, cooldown: 5, useTime: 0.5,
@@ -7268,7 +7268,7 @@ export const SKILLS: Record<string, SkillDef> = {
   reap: {
     tree: NECROMANCER_RITES.reap,
     id: 'reap', name: 'Reap',
-    description: "Project a sweeping scythe crescent forward that deals physical and chaos damage once to each enemy it passes through, traveling farther with increased skill effect duration.",
+    description: "Project a sweeping scythe crescent forward that deals physical and chaos damage once to each enemy it passes through, traveling farther with increased art effect duration.",
     tags: ['attack', 'melee', 'physical', 'chaos', 'aoe', 'duration', 'sweep'], color: '#9a5ad8',
     manaCost: 11, lifeCost: 3, cooldown: 1.2, useTime: 0.8,
     baseDamage: { physical: [11, 16], chaos: [5, 8] },
@@ -7300,7 +7300,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   summon_raging_spirit: {
     tree: NECROMANCER_TREES.summon_raging_spirit,
-    id: 'summon_raging_spirit', name: 'Summon Raging Spirit',
+    id: 'summon_raging_spirit', name: 'Wake Cinderskulls',
     description: "Summon a flaming skull for 5 seconds (up to 20 active at once) that rushes and attacks nearby enemies.",
     tags: ['spell', 'summon', 'minion', 'fire', 'duration'], color: '#ff8a4a',
     manaCost: 7, cooldown: 0, useTime: 0.5,
@@ -7319,7 +7319,7 @@ export const SKILLS: Record<string, SkillDef> = {
   spirit_pyre: {
     tree: NECROMANCER_SACRAMENTS.spirit_pyre,
     id: 'spirit_pyre', name: 'Spirit Pyre',
-    description: "Channel while moving at 45% reduced speed to continuously summon Raging Spirits (up to the shared limit of 20). Spirits summoned later in the channel gain up to triple damage and size.",
+    description: "Channel while moving at 45% reduced speed to continuously summon Cinderskulls (up to the shared limit of 20). Skulls summoned later in the channel gain up to triple damage and size.",
     tags: ['spell', 'summon', 'minion', 'fire', 'channel', 'duration'], color: '#ff6a2a',
     manaCost: 5, cooldown: 0, useTime: 0,
     castMode: 'channel',
@@ -7411,7 +7411,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   convocation: {
-    id: 'convocation', name: 'Convocation',
+    id: 'convocation', name: 'Muster the Bound',
     description: "Teleport all of your mobile minions to your side and heal them for 1.5% of their maximum life per second for 2 seconds.",
     tags: ['spell', 'minion', 'buff', 'duration'], color: '#8ae0a0',
     manaCost: 12, cooldown: 8, useTime: 0.35,
@@ -7429,7 +7429,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   overclock: {
     id: 'overclock', name: 'Overclock',
-    description: "Toggle to allow casting skills even when you lack sufficient mana by reserving the unpaid mana cost up to 50% of your maximum mana. Reserved debt begins recovering after 2.5 seconds without overdrafting, and Overclock cannot be toggled off until the debt clears.",
+    description: "Toggle to allow casting arts even when you lack sufficient mana by reserving the unpaid mana cost up to 50% of your maximum mana. Reserved debt begins recovering after 2.5 seconds without overdrafting, and Overclock cannot be toggled off until the debt clears.",
     tags: ['spell', 'aura', 'overdrive', 'buff'], color: '#6a9aff',
     manaCost: 0, cooldown: 1, useTime: 0,
     delivery: {
@@ -7548,7 +7548,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   flame_imbuement: {
-    id: 'flame_imbuement', name: 'Flame Imbuement',
+    id: 'flame_imbuement', name: 'Cinder Temper',
     description: "Imbue your weapons for up to 20 seconds, causing your next 6 attacks to deal 8 added fire damage with a 35% chance to ignite.",
     tags: ['spell', 'fire', 'buff', 'duration'], color: '#ff8a3a',
     manaCost: 12, cooldown: 8, useTime: 0.4,
@@ -7639,7 +7639,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   overload: {
-    id: 'overload', name: 'Overload',
+    id: 'overload', name: 'Arc Discharge',
     description: "Release a wide lightning nova that consumes Shock on enemies hit to deal 80% more damage against them.",
     tags: ['spell', 'lightning', 'aoe'], color: '#ffe96a',
     manaCost: 20, cooldown: 6, useTime: 0.7,
@@ -7734,7 +7734,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   combustion_strike: {
-    id: 'combustion_strike', name: 'Combustion',
+    id: 'combustion_strike', name: 'Flashover',
     description: "Requires a burning target. Consumes their Ignite to deal all of its remaining burn damage immediately and splash fire damage and Ignite to nearby enemies.",
     tags: ['spell', 'fire', 'aoe', 'targeted'], color: '#ff5a24',
     manaCost: 15, cooldown: 4, useTime: 0.5,
@@ -7782,7 +7782,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   flame_blast: {
-    id: 'flame_blast', name: 'Flame Blast',
+    id: 'flame_blast', name: 'Searing Crucible',
     description: "Channel while moving at 50% speed to charge a fiery core at your cursor, then release to detonate it with an 18% chance to ignite. Charging increases damage up to 400% of base and radius by up to 60%.",
     tags: ['spell', 'fire', 'aoe', 'channel', 'duration'], color: '#ff7030',
     manaCost: 5, cooldown: 3, useTime: 0,
@@ -7808,7 +7808,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   infernal_cannonade: {
     id: 'infernal_cannonade', name: 'Infernal Cannonade',
-    description: "Repeatedly press the skill key during the cast to fire additional burning shells that explode on impact, dealing 60% splash damage with an 11% chance to ignite.",
+    description: "Repeatedly press the art key during the cast to fire additional burning shells that explode on impact, dealing 60% splash damage with an 11% chance to ignite.",
     tags: ['spell', 'fire', 'projectile', 'aoe'], color: '#ff6a30',
     manaCost: 16, cooldown: 5, useTime: 1.3,
     castMode: 'multitude',
@@ -7920,7 +7920,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   living_bomb: {
-    id: 'living_bomb', name: 'Living Bomb',
+    id: 'living_bomb', name: 'Tinderbrand',
     description: "Strikes a target for fire damage and plants a volatile mark that detonates for area fire damage when it expires or when the target dies.",
     tags: ['spell', 'fire', 'aoe', 'targeted', 'duration'], color: '#ff5a3a',
     manaCost: 18, cooldown: 6, useTime: 0.6,
@@ -7957,7 +7957,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   flame_wall: {
-    id: 'flame_wall', name: 'Flame Wall',
+    id: 'flame_wall', name: 'Pyre Curtain',
     description: "Create a wall of fire for 5 seconds that deals fire damage with a 60% chance to ignite enemies that cross it.",
     tags: ['spell', 'fire', 'aoe', 'duration'], color: '#ff7a36',
     manaCost: 17, cooldown: 7, useTime: 0.6,
@@ -7978,7 +7978,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // --- Four of the house's own design ----------------------------------------
 
   phoenix_dive: {
-    id: 'phoenix_dive', name: 'Phoenix Dive',
+    id: 'phoenix_dive', name: 'Pyre Plunge',
     description: "Leap untargetably to the target location and crash down in a fiery explosion that knocks nearby enemies back with a 60% chance to ignite.",
     tags: ['spell', 'fire', 'aoe', 'movement'], color: '#ff8c3a',
     manaCost: 15, cooldown: 6, useTime: 0,
@@ -8227,7 +8227,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   cold_snap: {
-    id: 'cold_snap', name: 'Cold Snap',
+    id: 'cold_snap', name: 'Rimeshatter',
     description: "Detonate one of your active cold projectiles in flight for 150% cold area damage, or trigger the burst around yourself if no cold projectile is active, with a 50% chance to chill.",
     tags: ['spell', 'cold', 'aoe'], color: '#9ad4f0',
     manaCost: 13, cooldown: 3, useTime: 0.5,
@@ -9181,7 +9181,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   grenado: {
-    id: 'grenado', name: 'Grenado',
+    id: 'grenado', name: 'Powder Bomb',
     description: "Lob an iron grenade that explodes on impact for fire damage in a wide area. Holds up to 3 grenades before automatically reloading over time.",
     tags: ['attack', 'projectile', 'fire', 'aoe', 'munition'], color: '#e07840',
     manaCost: 0, cooldown: 6, useTime: 0.6,
@@ -9387,7 +9387,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   quicksilver_flask: {
     tree: FLASK_TREES.quicksilver_flask,
-    id: 'quicksilver_flask', name: 'Quicksilver Flask',
+    id: 'quicksilver_flask', name: 'Mercury Flask',
     description: "Stores up to 3 charges from any orb picked up. Consumes 1 charge to grant 30% increased movement speed for 4 seconds. Can be used mid-cast or mid-dash. While equipped on your bar, your hits have a 2% chance each to spawn life and mana orbs (0.75s cooldown).",
     tags: ['instant', 'buff', 'duration', 'flask'], color: '#b8d8e8',
     manaCost: 0, cooldown: 6, useTime: 0, reflex: true,
@@ -9514,7 +9514,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   cindershell: {
     id: 'cindershell', name: 'Cindershell',
-    description: "Detonate your armor in a ring of fire and physical damage with a 9% chance to ignite, gaining +3 fire and +3 physical damage per 50 armor. While slotted, 8% of your hits and 30% of your kills drop a Wakeflame orb that reduces this skill's cooldown by 1 second on pickup.",
+    description: "Detonate your armor in a ring of fire and physical damage with a 9% chance to ignite, gaining +3 fire and +3 physical damage per 50 armor. While slotted, 8% of your hits and 30% of your kills drop a Wakeflame orb that reduces this art's cooldown by 1 second on pickup.",
     tags: ['spell', 'fire', 'physical', 'aoe'], color: '#ffb35a',
     manaCost: 14, cooldown: 9, useTime: 0.45,
     baseDamage: { fire: [10, 16], physical: [8, 14] },
@@ -9614,8 +9614,8 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   flickerstep: {
-    id: 'flickerstep', name: 'Flickerstep',
-    description: "Repeatedly press the skill key during the cast bar to queue extra blink-strikes. When the cast completes, executes all queued blinks in rapid succession against nearby enemies for physical damage.",
+    id: 'flickerstep', name: 'Blinkflurry',
+    description: "Repeatedly press the art key during the cast bar to queue extra blink-strikes. When the cast completes, executes all queued blinks in rapid succession against nearby enemies for physical damage.",
     tags: ['spell', 'movement', 'physical', 'aoe'], color: '#b0a0f0',
     manaCost: 14, cooldown: 6, useTime: 0.85,
     castMode: 'multitude',
@@ -9859,7 +9859,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   exhume: {
     id: 'exhume', name: 'Exhume',
-    description: "Unearth 2 fresh corpses at the target location that can be consumed or raised by corpse skills.",
+    description: "Unearth 2 fresh corpses at the target location that can be consumed or raised by corpse arts.",
     tags: ['spell', 'corpse', 'physical'], color: '#b8a888',
     manaCost: 8, cooldown: 2, useTime: 0.5,
     delivery: { type: 'self' },
@@ -9898,7 +9898,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // world.transplantStatus, so strength/duration knobs stay uniform.
 
   epidemic: {
-    id: 'epidemic', name: 'Epidemic',
+    id: 'epidemic', name: 'Outbreak',
     description: "Strike the target area for chaos damage and spread all active ailments on enemies hit to nearby enemies at full magnitude and refreshed duration.",
     tags: ['spell', 'chaos', 'aoe', 'duration'], color: '#8ac860',
     manaCost: 14, cooldown: 5, useTime: 0.55,
@@ -9946,7 +9946,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   malediction: {
     id: 'malediction', name: 'Malediction',
-    description: "Creates a lingering pool of chaos damage that inflicts Decay. Gains 30% more damage and 25% increased duration for each other curse skill equipped on your skill bar.",
+    description: "Creates a lingering pool of chaos damage that inflicts Decay. Gains 30% more damage and 25% increased duration for each other curse art equipped on your art bar.",
     tags: ['spell', 'chaos', 'curse', 'aoe', 'duration'], color: '#9a58c8',
     manaCost: 12, cooldown: 2.5, useTime: 0.7,
     baseDamage: { chaos: [6, 9] },
@@ -10229,7 +10229,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   devouring_swarm: {
-    id: 'devouring_swarm', name: 'Devouring Swarm',
+    id: 'devouring_swarm', name: 'Gnawing Swarm',
     description: "Surround yourself with a swarm for 4 seconds (up to 1 active at a time) that repeatedly deals damage over time to adjacent enemies with a 25% chance to poison.",
     tags: ['spell', 'chaos', 'aoe', 'duration'], color: '#8ac858',
     manaCost: 9, cooldown: 1, useTime: 0.4,
@@ -10439,7 +10439,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   wandering_spirits: {
-    id: 'wandering_spirits', name: 'Wandering Spirits',
+    id: 'wandering_spirits', name: 'Straying Shades',
     description: "Summon 4 spirits in a ring around you that wander erratically for 5 seconds, passing through enemies to inflict Torment and deal repeated hits.",
     tags: ['spell', 'chaos', 'projectile', 'duration'], color: '#9ab8d8',
     manaCost: 16, cooldown: 6, useTime: 0.55,
@@ -10464,7 +10464,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   creeping_frost: {
-    id: 'creeping_frost', name: 'Creeping Frost',
+    id: 'creeping_frost', name: 'Stalking Rime',
     description: "Fires an ice bolt that bursts on impact and leaves a creeping frost patch for 4.5 seconds that moves toward nearby enemies, dealing cold damage over time with a 60% chance to chill.",
     tags: ['spell', 'cold', 'projectile', 'aoe', 'duration'], color: '#7ad4e8',
     manaCost: 13, cooldown: 3, useTime: 0.6,
@@ -10520,8 +10520,8 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   frost_wall: {
-    id: 'frost_wall', name: 'Frost Wall',
-    description: "Raises a wall of 6 ice segments that pushes enemies back and pulses cold damage with a 90% chance to chill. Your attacks and cold skills shatter segments faster, causing them to burst into freezing shrapnel.",
+    id: 'frost_wall', name: 'Rime Palisade',
+    description: "Raises a wall of 6 ice segments that pushes enemies back and pulses cold damage with a 90% chance to chill. Your attacks and cold arts shatter segments faster, causing them to burst into freezing shrapnel.",
     tags: ['spell', 'cold', 'aoe', 'totem', 'duration'], color: '#9ad4f0',
     manaCost: 16, cooldown: 7, useTime: 0.6,
     baseDamage: { cold: [8, 13] },
@@ -11178,7 +11178,7 @@ export const SKILLS: Record<string, SkillDef> = {
   mantra_strike: {
     tree: DISCIPLINE_STARTER_TREES.mantra_strike,
     id: 'mantra_strike', name: 'Mantra Strike',
-    description: "Deliver an open-palm melee strike that grants 6% increased damage and 8% increased poise damage with this skill per hit, stacking up to 6 times and decaying one stack at a time when you stop attacking.",
+    description: "Deliver an open-palm melee strike that grants 6% increased damage and 8% increased poise damage with this art per hit, stacking up to 6 times and decaying one stack at a time when you stop attacking.",
     tags: ['attack', 'melee', 'physical'], color: '#e8e0c8',
     manaCost: 3, cooldown: 0, useTime: 0.5,
     baseDamage: { physical: [9, 15] },
@@ -11205,7 +11205,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // (it IS the player-grade claw).
   improvised_strike: {
     id: 'improvised_strike', name: 'Improvised Strike', noDrop: true,
-    description: "Swing a basic wide melee arc that costs no mana and requires no skill gem.",
+    description: "Swing a basic wide melee arc that costs no mana and requires no Art Memory.",
     tags: ['attack', 'melee', 'physical'], color: '#b8b0a0',
     manaCost: 0, cooldown: 0, useTime: 0.55,
     baseDamage: { physical: [4, 7] },
@@ -11267,7 +11267,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
   form_of_the_dire_wolf: {
     id: 'form_of_the_dire_wolf', name: 'Form of the Dire Wolf',
-    description: "Shapeshifts into a Dire Wolf scaled to your level, replacing your skills with wolf attacks while protecting your true body inside the form. If the wolf form is defeated, you revert to your body and are briefly staggered. Press again to revert early.",
+    description: "Shapeshifts into a Dire Wolf scaled to your level, replacing your arts with wolf attacks while protecting your true body inside the form. If the wolf form is defeated, you revert to your body and are briefly staggered. Press again to revert early.",
     tags: ['spell', 'possession'], color: '#b8d8a8',
     manaCost: 25, cooldown: 8, useTime: 0.5,
     delivery: { type: 'self' },
@@ -11437,7 +11437,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
   yeti_hurl: {
     id: 'yeti_hurl', name: 'Mountain Hurl', noDrop: true,
-    description: "Hurl a held target at high speed, dealing 150% of this skill's damage where they land or collide.",
+    description: "Hurl a held target at high speed, dealing 150% of this art's damage where they land or collide.",
     tags: ['attack', 'melee', 'physical', 'throw'], color: '#e6f0f6',
     manaCost: 0, cooldown: 3, useTime: 0.5,
     baseDamage: { physical: [14, 22] },
@@ -11820,7 +11820,7 @@ export const SKILLS: Record<string, SkillDef> = {
   invocation: {
     tree: RUNEWEAVER_STARTER_TREES.invocation,
     id: 'invocation', name: 'Invocation',
-    description: "While on your skill bar, casting fire, cold, lightning, or untyped spells banks Ember, Rime, Arc, or Glyph runes. Activating Invocation consumes all banked runes to cast a combined spell determined by the rune sequence and final rune type, dealing more damage per rune spent.",
+    description: "While on your art bar, casting fire, cold, lightning, or untyped spells banks Ember, Rime, Arc, or Glyph runes. Activating Invocation consumes all banked runes to cast a combined spell determined by the rune sequence and final rune type, dealing more damage per rune spent.",
     tags: ['spell', 'aoe'], color: '#c8a8e8',
     manaCost: 6, cooldown: 2, useTime: 0.5, // Glyph fuel already costs a separate spell
     invokes: true,
@@ -11930,7 +11930,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // deactivation payloads, and the corpse-fed offering rites.
 
   stormbind: {
-    id: 'stormbind', name: 'Stormbind',
+    id: 'stormbind', name: 'Levinbind',
     description: "Toggle form that roots you in place with an escalating mana drain per second, granting 35% more spell damage and 25% increased cast speed at 25% more mana cost while pulsing lightning damage to nearby enemies.",
     tags: ['spell', 'lightning', 'aura', 'buff', 'aoe'], color: '#e8e84a',
     manaCost: 6, cooldown: 2, useTime: 0,
@@ -12158,7 +12158,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   bone_offering: {
-    id: 'bone_offering', name: 'Bone Offering',
+    id: 'bone_offering', name: 'Oblation of Bone',
     description: "Consume a corpse to grant all of your minions +25% block chance and 15% less damage taken for 7 seconds.",
     tags: ['spell', 'corpse', 'buff', 'duration', 'minion'], color: '#d8d0b8',
     manaCost: 8, cooldown: 5, useTime: 0.45,
@@ -12344,7 +12344,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   last_rite: {
-    id: 'last_rite', name: 'Last Rite',
+    id: 'last_rite', name: 'Ashen Dismissal',
     description: "Detonates all of your active re-summonable minions at once, dealing area damage equal to 65% of each minion's maximum life.",
     tags: ['spell', 'minion', 'fire', 'instant'], color: '#e86848',
     manaCost: 12, cooldown: 10, useTime: 0,
@@ -12369,7 +12369,7 @@ export const SKILLS: Record<string, SkillDef> = {
 
   command_skeletal_strike: {
     id: 'command_skeletal_strike', name: 'Skeletal Strike', noDrop: true,
-    description: "Orders all minions of the supported skill to dash to their nearest enemy and slash with a 50% chance to inflict bleed.",
+    description: "Orders all minions of the inscribed art to dash to their nearest enemy and slash with a 50% chance to inflict bleed.",
     tags: ['minion', 'instant'], color: '#cfc8b8',
     manaCost: 5, cooldown: 6, useTime: 0,
     delivery: { type: 'self' },
@@ -13128,7 +13128,7 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   holy_relic: {
-    id: 'holy_relic', name: 'Holy Relic',
+    id: 'holy_relic', name: 'Sanctified Relic',
     description: "Summon a floating relic at your shoulder for 14 seconds (up to 1 active at a time) that releases a physical damage and healing pulse whenever you land an attack.",
     tags: ['spell', 'summon', 'minion', 'totem', 'duration', 'heal'], color: '#f0e0b0',
     manaCost: 14, cooldown: 6, useTime: 0.55,
@@ -13572,7 +13572,7 @@ export const SKILLS: Record<string, SkillDef> = {
   // move and hiss it away. NO-LOCK: a charge bank is pure mechanics.
   head_of_steam: {
     id: 'head_of_steam', name: 'Head of Steam',
-    description: "Channel while stationary to rapidly refill charges across all of your pressure-banked skills.",
+    description: "Channel while stationary to rapidly refill charges across all of your pressure-banked arts.",
     tags: ['spell', 'fire', 'channel', 'duration'], color: '#c8e8e4',
     manaCost: 4, cooldown: 0, useTime: 0,
     castMode: 'channel',
@@ -15065,5 +15065,5 @@ registerCompanionGrants(SKILL_LIST);
 // other stat — the slot-graft registration's exact pattern (supports.ts
 // tail). A skill that leaves the catalog leaves the family with it.
 for (const def of SKILL_LIST) {
-  STAT_DEFS[skillGrantStat(def.id)] = { label: `Granted Skill: ${def.name}`, base: 0, min: 0 };
+  STAT_DEFS[skillGrantStat(def.id)] = { label: `Granted Art: ${def.name}`, base: 0, min: 0 };
 }

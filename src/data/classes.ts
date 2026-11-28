@@ -512,7 +512,7 @@ export const CLASSES: ClassDef[] = [
   {
     id: 'chronomancer', name: 'Chronomancer',
     look: 'class_chronomancer',
-    description: 'Bends time on the battlefield, freezing foes in stasis, slowing regions of space, and rewinding skill cooldowns.',
+    description: 'Bends time on the battlefield, freezing foes in stasis, slowing regions of space, and rewinding art cooldowns.',
     color: '#88d8d8',
     attributes: {
       strength: 2, prowess: 0, fortitude: 0,
@@ -788,7 +788,7 @@ export function classOpeningSkills(c: ClassDef): string[] {
 }
 
 for (const c of CLASSES) {
-  STAT_DEFS[classSkillStat(c.id)] = { label: `${c.name} Skill Levels`, base: 0 };
+  STAT_DEFS[classSkillStat(c.id)] = { label: `${c.name} Art Levels`, base: 0 };
 }
 
 // --- Class-roster invariants (validate.ts enforces; UI reads) ---------------
