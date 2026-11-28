@@ -65,9 +65,9 @@ interface HotbarFinish extends CosmeticHotbarStyle { cosmeticId: string; name: s
 export const COSMETIC_HOTBARS: Record<string, HotbarFinish> = {
   moon_silver: { frame:'rounded', cosmeticId:'hotbar_moon', name:'Moon Silver', description:'Silver-edged slots on a midnight rail, with star inlays.',
     fill: '#141f30', border: '#6d8fac', trim: '#c8e5f0', motif: 'stars', rail: '#0d1526' },
-  rose_vellum: { frame:'rounded', cosmeticId:'hotbar_rose', name:'Rose Vellum', description:'Rose borders and floral corner ornaments for your skills.',
+  rose_vellum: { frame:'rounded', cosmeticId:'hotbar_rose', name:'Rose Vellum', description:'Rose borders and floral corner ornaments for your arts.',
     fill: '#291d2c', border: '#9a718b', trim: '#e5b2cd', motif: 'petals', rail: '#1b1421' },
-  ember_forge: { frame:'chased', cosmeticId:'hotbar_ember', name:'Ember Forge', description:'Warm bronze frames and ember inlays for your skills.',
+  ember_forge: { frame:'chased', cosmeticId:'hotbar_ember', name:'Ember Forge', description:'Warm bronze frames and ember inlays for your arts.',
     fill: '#2a211b', border: '#9b7958', trim: '#e9b575', motif: 'embers', rail: '#191612' },
   armory_brass: { frame:'chased', cosmeticId:'hotbar_armory', name:'Armory Brass', description:'Chased brass fittings and warm gold inlays on oil-dark steel.',
     fill:'#28231d', border:'#a68a60', trim:'#e7c78f', motif:'embers', rail:'#191917' },

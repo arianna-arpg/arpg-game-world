@@ -106,14 +106,14 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_int_stormcaller', wedge: 'int', theme: 'lightning', shape: 'fork',
     nodes: [
-      n('entry', 'small', 'Gathering Front', '8% increased storm skill damage.', m('damage', 'increased', 0.08, ['storm'])),
-      n('a', 'small', 'Cloudcalling', '8% increased conjure skill area of effect.', m('aoeRadius', 'increased', 0.08, ['conjure'])),
-      n('b', 'small', 'Barometric Drop', '8% increased storm skill duration.', m('effectDuration', 'increased', 0.08, ['storm'])),
-      procNode('', 'notable', 'eye_of_storm', 'Tempest Weaver', 'Casting a storm skill grants 12% increased cast speed and 16% increased storm damage for 5 seconds; 10% increased conjure skill damage.', '#8cc6d3', {
+      n('entry', 'small', 'Gathering Front', '8% increased storm art damage.', m('damage', 'increased', 0.08, ['storm'])),
+      n('a', 'small', 'Cloudcalling', '8% increased conjure art area of effect.', m('aoeRadius', 'increased', 0.08, ['conjure'])),
+      n('b', 'small', 'Barometric Drop', '8% increased storm art duration.', m('effectDuration', 'increased', 0.08, ['storm'])),
+      procNode('', 'notable', 'eye_of_storm', 'Tempest Weaver', 'Casting a storm art grants 12% increased cast speed and 16% increased storm damage for 5 seconds; 10% increased conjure art damage.', '#8cc6d3', {
         trigger: 'cast', tags: ['storm'], icd: 4,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_eye_of_storm', duration: 5, mods: [m('castSpeed', 'increased', 0.12), m('damage', 'increased', 0.16, ['storm'])] } },
       }, m('damage', 'increased', 0.10, ['conjure'])),
-      n('tailA', 'notable', 'Squall-Break', 'Storm skills call +1 additional strike; 10% increased conjure skill damage.', m('stormCount', 'flat', 1), m('damage', 'increased', 0.10, ['conjure'])),
+      n('tailA', 'notable', 'Squall-Break', 'Storm arts call +1 additional strike; 10% increased conjure art damage.', m('stormCount', 'flat', 1), m('damage', 'increased', 0.10, ['conjure'])),
       n('tailB', 'notable', 'Thunderhead Surge', '35% of a storm\'s strikes crash immediately; 15% increased storm area of effect.', m('stormImmediate', 'flat', 0.35), m('aoeRadius', 'increased', 0.15, ['storm'])),
     ],
   },
@@ -205,7 +205,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b1', 'small', 'Noble Carriage', '2% increased ward gained per 10 Charisma.', g('wardGain', 'increased', 0.02, 'attr10:charisma')),
       n('mid', 'notable', 'Sovereign Presence', '1.5% increased damage and 2% increased aura area of effect per 10 Charisma; +15% command discipline.', g('damage', 'increased', 0.015, 'attr10:charisma'), g('aoeRadius', 'increased', 0.02, 'attr10:charisma', ['aura']), m('commandDiscipline', 'flat', 0.15)),
       n('a2', 'small', 'Layered Benediction', '3% increased damage per buff on you.', g('damage', 'increased', 0.03, 'buffs')),
-      n('b2', 'small', 'Ceremonial Poise', '10% increased cooldown recovery for aura and buff skills.', m('cooldownRecovery', 'increased', 0.10, ['aura']), m('cooldownRecovery', 'increased', 0.10, ['buff'])),
+      n('b2', 'small', 'Ceremonial Poise', '10% increased cooldown recovery for aura and buff arts.', m('cooldownRecovery', 'increased', 0.10, ['aura']), m('cooldownRecovery', 'increased', 0.10, ['buff'])),
       n('', 'keystone', 'Sole Standard', '+2 maximum active duration auras; 6% increased damage and 6% increased ward gained per buff on you; you cannot summon minions or deploy constructs.', m('durationAuraCap', 'flat', 2), g('damage', 'increased', 0.06, 'buffs'), g('wardGain', 'increased', 0.06, 'buffs'), m('minionMaxCount', 'override', 0), m('constructMaxCount', 'override', 0)),
     ],
   },
@@ -213,9 +213,9 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_cha_radiant_heal', wedge: 'cha', theme: 'life', shape: 'tiered',
     nodes: [
       n('entry', 'small', 'Merciful Hands', '10% increased healing power.', m('healPower', 'increased', 0.10)),
-      n('a1', 'small', 'Gentle Cadence', '8% increased cast speed with healing skills.', m('castSpeed', 'increased', 0.08, ['heal'])),
+      n('a1', 'small', 'Gentle Cadence', '8% increased cast speed with healing arts.', m('castSpeed', 'increased', 0.08, ['heal'])),
       n('b1', 'small', 'Brimming Cup', '10% of overhealing is hardened into ward.', m('overheal', 'flat', 0.10)),
-      procNode('mid', 'notable', 'sanctuary_hymn', 'Sanctuary Hymn', 'Using a healing skill grants ward equal to 8% of your maximum life; 15% increased healing power.', '#ce8793', {
+      procNode('mid', 'notable', 'sanctuary_hymn', 'Sanctuary Hymn', 'Using a healing art grants ward equal to 8% of your maximum life; 15% increased healing power.', '#ce8793', {
         trigger: 'cast', tags: ['heal'], icd: 4,
         effect: { type: 'ward', pctMaxLife: 0.08 },
       }, m('healPower', 'increased', 0.15)),
@@ -268,37 +268,37 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_cha_chrono', wedge: 'cha', theme: 'time', shape: 'fork',
     nodes: [
       n('entry', 'small', 'Kept Hour', '8% increased cooldown recovery.', m('cooldownRecovery', 'increased', 0.08)),
-      n('a', 'small', 'Chrono Cadence', '8% increased chrono skill damage and duration.', m('damage', 'increased', 0.08, ['chrono']), m('effectDuration', 'increased', 0.08, ['chrono'])),
-      n('b', 'small', 'Wound Spring', '8% increased skill-charge recovery.', m('skillChargeRate', 'increased', 0.08)),
-      procNode('', 'notable', 'temporal_echo', 'Temporal Conductor', 'Casting a chrono skill reduces your other active cooldowns by 1.2 seconds; 12% increased cooldown recovery.', '#8fbeb8', {
+      n('a', 'small', 'Chrono Cadence', '8% increased chrono art damage and duration.', m('damage', 'increased', 0.08, ['chrono']), m('effectDuration', 'increased', 0.08, ['chrono'])),
+      n('b', 'small', 'Wound Spring', '8% increased art-charge recovery.', m('skillChargeRate', 'increased', 0.08)),
+      procNode('', 'notable', 'temporal_echo', 'Temporal Conductor', 'Casting a chrono art reduces your other active cooldowns by 1.2 seconds; 12% increased cooldown recovery.', '#8fbeb8', {
         trigger: 'cast', tags: ['chrono'], icd: 5,
         effect: { type: 'cooldown', seconds: 1.2, exceptSelf: true },
       }, m('cooldownRecovery', 'increased', 0.12)),
-      n('tailA', 'notable', 'Stretched Moment', '18% increased skill effect duration; 18% increased chrono area of effect.', m('effectDuration', 'increased', 0.18), m('aoeRadius', 'increased', 0.18, ['chrono'])),
-      n('tailB', 'notable', 'Stolen Heartbeat', '18% increased skill-charge recovery; 15% increased cooldown recovery for chrono skills.', m('skillChargeRate', 'increased', 0.18), m('cooldownRecovery', 'increased', 0.15, ['chrono'])),
+      n('tailA', 'notable', 'Stretched Moment', '18% increased art effect duration; 18% increased chrono area of effect.', m('effectDuration', 'increased', 0.18), m('aoeRadius', 'increased', 0.18, ['chrono'])),
+      n('tailB', 'notable', 'Stolen Heartbeat', '18% increased art-charge recovery; 15% increased cooldown recovery for chrono arts.', m('skillChargeRate', 'increased', 0.18), m('cooldownRecovery', 'increased', 0.15, ['chrono'])),
     ],
   },
   {
     id: 'exp_cha_mimic', wedge: 'cha', theme: 'arcana', shape: 'diamond',
     nodes: [
-      n('entry', 'small', 'Studied Gesture', '10% increased mimic skill damage.', m('damage', 'increased', 0.10, ['mimic'])),
-      n('a', 'small', 'Quick Study', '8% increased cast speed with mimic skills.', m('castSpeed', 'increased', 0.08, ['mimic'])),
+      n('entry', 'small', 'Studied Gesture', '10% increased mimic art damage.', m('damage', 'increased', 0.10, ['mimic'])),
+      n('a', 'small', 'Quick Study', '8% increased cast speed with mimic arts.', m('castSpeed', 'increased', 0.08, ['mimic'])),
       n('b', 'small', 'Expanded Ledger', '+1 mimic repertoire slot.', m('mimicBank', 'flat', 1)),
-      n('', 'notable', 'Mirror Scholar', '+1 mimic repertoire slot; 22% increased mimic skill damage; 16% increased mimic cooldown recovery and area of effect.', m('mimicBank', 'flat', 1), m('damage', 'increased', 0.22, ['mimic']), m('cooldownRecovery', 'increased', 0.16, ['mimic']), m('aoeRadius', 'increased', 0.16, ['mimic'])),
+      n('', 'notable', 'Mirror Scholar', '+1 mimic repertoire slot; 22% increased mimic art damage; 16% increased mimic cooldown recovery and area of effect.', m('mimicBank', 'flat', 1), m('damage', 'increased', 0.22, ['mimic']), m('cooldownRecovery', 'increased', 0.16, ['mimic']), m('aoeRadius', 'increased', 0.16, ['mimic'])),
     ],
   },
   {
     id: 'exp_cha_ultimate', wedge: 'cha', theme: 'fortune', shape: 'fork',
     nodes: [
       n('entry', 'small', 'Building Drama', '10% increased ultimate gauge gain.', m('gaugeGain', 'increased', 0.10)),
-      n('a', 'small', 'Curtain Call', '10% increased ultimate skill damage.', m('damage', 'increased', 0.10, ['ultimate'])),
+      n('a', 'small', 'Curtain Call', '10% increased ultimate art damage.', m('damage', 'increased', 0.10, ['ultimate'])),
       n('b', 'small', 'Stage Presence', '10% increased ultimate area of effect.', m('aoeRadius', 'increased', 0.10, ['ultimate'])),
-      procNode('', 'notable', 'grand_finale', 'Crescendo of Will', 'Casting an ultimate skill grants 18% more damage and 25% increased ward gained for 6 seconds; 12% increased ultimate gauge gain.', '#d3be8b', {
+      procNode('', 'notable', 'grand_finale', 'Crescendo of Will', 'Casting an ultimate art grants 18% more damage and 25% increased ward gained for 6 seconds; 12% increased ultimate gauge gain.', '#d3be8b', {
         trigger: 'cast', tags: ['ultimate'], icd: 8,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_grand_finale', duration: 6, mods: [m('damage', 'more', 0.18), m('wardGain', 'increased', 0.25)] } },
       }, m('gaugeGain', 'increased', 0.12)),
       n('tailA', 'notable', 'Rising Ovation', '20% increased ultimate gauge gain; 20% shorter ultimate lockout.', m('gaugeGain', 'increased', 0.20), m('gaugeLockout', 'more', -0.20)),
-      n('tailB', 'notable', 'Encore', '24% increased ultimate skill damage; 18% increased ultimate area of effect.', m('damage', 'increased', 0.24, ['ultimate']), m('aoeRadius', 'increased', 0.18, ['ultimate'])),
+      n('tailB', 'notable', 'Encore', '24% increased ultimate art damage; 18% increased ultimate area of effect.', m('damage', 'increased', 0.24, ['ultimate']), m('aoeRadius', 'increased', 0.18, ['ultimate'])),
     ],
   },
   {
@@ -335,7 +335,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('mid', 'notable', 'Gale-Borne Archer', '12% of physical damage converted to cold; 2% increased projectile damage and +12 evasion per 10 Dexterity.', m('convert_physical_cold', 'flat', 0.12), g('damage', 'increased', 0.02, 'attr10:dexterity', ['projectile']), g('evasion', 'flat', 12, 'attr10:dexterity')),
       n('a2', 'small', 'Biting Flight', '+6% cold penetration with projectiles.', m('coldPen', 'flat', 0.06, ['projectile'])),
       n('b2', 'small', 'Rime Tip', 'Gain 4% of physical damage as extra cold damage with projectiles.', m('gainAs_physical_cold', 'flat', 0.04, ['projectile'])),
-      n('', 'notable', 'Frostwind Volley', '30% of physical damage converted to cold; gain 6% of physical projectile damage as extra cold; +1 additional projectile; projectile skills cost 10% more mana; 20% less melee damage.', m('convert_physical_cold', 'flat', 0.30), m('gainAs_physical_cold', 'flat', 0.06, ['projectile']), m('projectileCount', 'flat', 1), m('manaCost', 'more', 0.10, ['projectile']), m('damage', 'more', -0.20, ['melee'])),
+      n('', 'notable', 'Frostwind Volley', '30% of physical damage converted to cold; gain 6% of physical projectile damage as extra cold; +1 additional projectile; projectile arts cost 10% more mana; 20% less melee damage.', m('convert_physical_cold', 'flat', 0.30), m('gainAs_physical_cold', 'flat', 0.06, ['projectile']), m('projectileCount', 'flat', 1), m('manaCost', 'more', 0.10, ['projectile']), m('damage', 'more', -0.20, ['melee'])),
     ],
   },
   {
@@ -583,10 +583,10 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Sparked Edge', '10% of physical damage converted to lightning.', m('convert_physical_lightning', 'flat', 0.10)),
       n('a', 'small', 'Live Wire Blade', '10% of physical damage converted to lightning.', m('convert_physical_lightning', 'flat', 0.10)),
-      n('b', 'small', 'Flash Footwork', '6% increased attack speed with lightning skills.', m('attackSpeed', 'increased', 0.06, ['lightning'])),
+      n('b', 'small', 'Flash Footwork', '6% increased attack speed with lightning arts.', m('attackSpeed', 'increased', 0.06, ['lightning'])),
       n('', 'notable', 'Stormblade Discipline', '15% of physical damage converted to lightning; gain 6% of physical melee damage as extra lightning.', m('convert_physical_lightning', 'flat', 0.15), m('gainAs_physical_lightning', 'flat', 0.06, ['melee'])),
       n('tailA', 'notable', 'Arcing Blade', '+8% lightning penetration and +20% chance to inflict shock with melee attacks.', m('lightningPen', 'flat', 0.08, ['melee']), m('apply_shock', 'flat', 0.20, ['melee'])),
-      n('tailB', 'notable', 'Conductive Tempo', '12% increased attack speed and +6% critical strike chance with lightning skills.', m('attackSpeed', 'increased', 0.12, ['lightning']), m('critChance', 'flat', 0.06, ['lightning'])),
+      n('tailB', 'notable', 'Conductive Tempo', '12% increased attack speed and +6% critical strike chance with lightning arts.', m('attackSpeed', 'increased', 0.12, ['lightning']), m('critChance', 'flat', 0.06, ['lightning'])),
     ],
   },
   {
@@ -605,8 +605,8 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_prw_combo_flow', wedge: 'prw', theme: 'tempo', shape: 'diamond',
     nodes: [
       n('entry', 'small', 'Open Measure', '15% longer combo windows.', m('comboWindow', 'more', 0.15)),
-      n('a', 'small', 'Varied Hand', '8% increased damage while your recent skills are varied.', m('damage', 'increased', 0.08, undefined, 'comboVaried')),
-      n('b', 'small', 'Pressed Tempo', '6% increased attack speed while repeating a skill.', m('attackSpeed', 'increased', 0.06, undefined, 'comboRepeated')),
+      n('a', 'small', 'Varied Hand', '8% increased damage while your recent arts are varied.', m('damage', 'increased', 0.08, undefined, 'comboVaried')),
+      n('b', 'small', 'Pressed Tempo', '6% increased attack speed while repeating an art.', m('attackSpeed', 'increased', 0.06, undefined, 'comboRepeated')),
       n('', 'notable', 'Measured Sequence', '35% longer combo windows; 15% increased damage while varied; 14% increased attack speed while repeating.', m('comboWindow', 'more', 0.35), m('damage', 'increased', 0.15, undefined, 'comboVaried'), m('attackSpeed', 'increased', 0.14, undefined, 'comboRepeated')),
     ],
   },
@@ -615,7 +615,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Borrowed Momentum', '+6% overdrive debt limit; 8% increased overdrive recovery.', m('overdriveCap', 'flat', 0.06), m('overdriveRecovery', 'increased', 0.08)),
       n('a', 'small', 'Driven Pulse', '10% increased ultimate gauge gain.', m('gaugeGain', 'increased', 0.10)),
-      n('b', 'small', 'Peak Tempo', '8% increased ultimate skill damage.', m('damage', 'increased', 0.08, ['ultimate'])),
+      n('b', 'small', 'Peak Tempo', '8% increased ultimate art damage.', m('damage', 'increased', 0.08, ['ultimate'])),
       n('', 'notable', 'Fever-Pitch Pulse', '+15% overdrive debt limit; 20% increased overdrive recovery; 18% increased ultimate gauge gain; 15% increased ultimate damage.', m('overdriveCap', 'flat', 0.15), m('overdriveRecovery', 'increased', 0.20), m('gaugeGain', 'increased', 0.18), m('damage', 'increased', 0.15, ['ultimate'])),
     ],
   },
@@ -704,7 +704,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       }, m('aoeRadius', 'increased', 0.12, ['curse'])),
       n('a2', 'small', 'Unsealed Hex', '10% increased cast speed with curses.', m('castSpeed', 'increased', 0.10, ['curse'])),
       n('b2', 'small', 'Bitter Reckoning', '12% curse rupture power; 8% increased chaos damage.', m('curseRupture', 'flat', 0.12), m('damage', 'increased', 0.08, ['chaos'])),
-      n('', 'notable', 'Shattered Omen', '+30% curse rupture power; cursed areas detonate with Hex Blast; 20% of armed doom ticks as chaos damage over time.', m('curseRupture', 'flat', 0.30), m('hexBlast', 'flat', 1), m('doomDot', 'flat', 0.20)),
+      n('', 'notable', 'Shattered Omen', '+30% curse rupture power; cursed areas detonate with Profane Detonation; 20% of armed doom ticks as chaos damage over time.', m('curseRupture', 'flat', 0.30), m('hexBlast', 'flat', 1), m('doomDot', 'flat', 0.20)),
     ],
   },
   {
@@ -729,9 +729,9 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_wil_possession', wedge: 'wil', theme: 'host', shape: 'diamond',
     nodes: [
       n('entry', 'small', 'Deep Seam', '10% increased possession duration.', m('possessDuration', 'increased', 0.10)),
-      n('a', 'small', 'Borrowed Sinew', '+8% possessed might; 8% increased possession skill damage.', m('possessPower', 'flat', 0.08), m('damage', 'increased', 0.08, ['possession'])),
+      n('a', 'small', 'Borrowed Sinew', '+8% possessed might; 8% increased possession art damage.', m('possessPower', 'flat', 0.08), m('damage', 'increased', 0.08, ['possession'])),
       n('b', 'small', 'Guarded Husk', '12% less damage taken by your vacated husk.', m('huskGuard', 'flat', 0.12)),
-      n('', 'notable', 'Vessel Sovereign', '22% increased possession skill damage; 18% increased cooldown recovery if you have killed recently; 18% increased chaos damage if you have been hit recently; +0.6s "Recently" window.', m('damage', 'increased', 0.22, ['possession']), m('cooldownRecovery', 'increased', 0.18, undefined, 'recentlyKilled'), m('damage', 'increased', 0.18, ['chaos'], 'recentlyHurt'), m('recentlyWindow', 'flat', 0.6)),
+      n('', 'notable', 'Vessel Sovereign', '22% increased possession art damage; 18% increased cooldown recovery if you have killed recently; 18% increased chaos damage if you have been hit recently; +0.6s "Recently" window.', m('damage', 'increased', 0.22, ['possession']), m('cooldownRecovery', 'increased', 0.18, undefined, 'recentlyKilled'), m('damage', 'increased', 0.18, ['chaos'], 'recentlyHurt'), m('recentlyWindow', 'flat', 0.6)),
     ],
   },
 
@@ -744,12 +744,12 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Kennel Bond', '8% increased companion damage and life.', m('minionDamage', 'increased', 0.08, ['companion']), m('minionLife', 'increased', 0.08, ['companion'])),
       n('a1', 'small', 'Shared Pulse', '6% of your hit damage heals your bonded companion.', m('bondShare', 'flat', 0.06)),
       n('b1', 'small', 'Wise Guidance', '2% increased minion life per 10 Wisdom.', g('minionLife', 'increased', 0.02, 'attr10:wisdom')),
-      procNode('mid', 'notable', 'kindred_bond', 'Shepherd\'s Call', 'Using a companion skill grants 20% increased minion damage and +12% life bond share for 5 seconds; 2% increased minion damage per 10 Wisdom.', '#9dbb8b', {
+      procNode('mid', 'notable', 'kindred_bond', 'Shepherd\'s Call', 'Using a companion art grants 20% increased minion damage and +12% life bond share for 5 seconds; 2% increased minion damage per 10 Wisdom.', '#9dbb8b', {
         trigger: 'cast', tags: ['companion'], icd: 4,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_kindred_bond', duration: 5, mods: [m('minionDamage', 'increased', 0.20), m('bondShare', 'flat', 0.12)] } },
       }, g('minionDamage', 'increased', 0.02, 'attr10:wisdom')),
       n('a2', 'small', 'Kennel Scent', '10% increased minion movement speed; 8% increased companion life.', m('minionMoveSpeed', 'increased', 0.10), m('minionLife', 'increased', 0.08, ['companion'])),
-      n('b2', 'small', 'Steady Whistle', '10% increased companion skill cooldown recovery.', m('cooldownRecovery', 'increased', 0.10, ['companion'])),
+      n('b2', 'small', 'Steady Whistle', '10% increased companion art cooldown recovery.', m('cooldownRecovery', 'increased', 0.10, ['companion'])),
       n('', 'notable', 'Kindred Oath', '+18% life bond share; 22% increased companion damage; 20% increased companion life; 3% increased minion life per 10 Wisdom.', m('bondShare', 'flat', 0.18), m('minionDamage', 'increased', 0.22, ['companion']), m('minionLife', 'increased', 0.20, ['companion']), g('minionLife', 'increased', 0.03, 'attr10:wisdom')),
     ],
   },
@@ -767,15 +767,15 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_wis_death_bridge', wedge: 'wis', theme: 'host', shape: 'fork',
     nodes: [
-      n('entry', 'small', 'Toll of Bones', '8% increased corpse skill damage; 8% increased minion life.', m('damage', 'increased', 0.08, ['corpse']), m('minionLife', 'increased', 0.08)),
+      n('entry', 'small', 'Toll of Bones', '8% increased corpse art damage; 8% increased minion life.', m('damage', 'increased', 0.08, ['corpse']), m('minionLife', 'increased', 0.08)),
       n('a', 'small', 'Fresh Offering', '2% increased minion damage for each recent minion death (up to 25).', g('minionDamage', 'increased', 0.02, 'recentMinionDeaths')),
-      n('b', 'small', 'Wagon Hand', '8% increased cast speed with corpse skills.', m('castSpeed', 'increased', 0.08, ['corpse'])),
+      n('b', 'small', 'Wagon Hand', '8% increased cast speed with corpse arts.', m('castSpeed', 'increased', 0.08, ['corpse'])),
       procNode('', 'notable', 'martyr_harvest', 'Martyr\'s Harvest', 'When a minion dies, restore 8% of maximum mana; minions expiring from duration count as dying.', '#b4a0d2', {
         trigger: 'minionDeath', icd: 2.5,
         effect: { type: 'restore', resource: 'mana', pctMax: 0.08 },
       }, m('minionExpiryIsDeath', 'flat', 1)),
       n('tailA', 'notable', 'Lingering Dirge', '+0.8s "Recently" window; 1.5% increased cast speed and 2% increased mana regeneration for each recent minion death (up to 25).', m('recentlyWindow', 'flat', 0.8), g('castSpeed', 'increased', 0.015, 'recentMinionDeaths'), g('manaRegen', 'increased', 0.02, 'recentMinionDeaths')),
-      n('tailB', 'notable', 'Reaper\'s Wagon', '18% increased corpse skill area of effect; 14% increased cast speed with corpse skills; 18% increased minion death-effect power.', m('aoeRadius', 'increased', 0.18, ['corpse']), m('castSpeed', 'increased', 0.14, ['corpse']), m('minionDeathEffectPower', 'increased', 0.18)),
+      n('tailB', 'notable', 'Reaper\'s Wagon', '18% increased corpse art area of effect; 14% increased cast speed with corpse arts; 18% increased minion death-effect power.', m('aoeRadius', 'increased', 0.18, ['corpse']), m('castSpeed', 'increased', 0.14, ['corpse']), m('minionDeathEffectPower', 'increased', 0.18)),
     ],
   },
   {
@@ -840,8 +840,8 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Heavy Ink', '+0.15 flat damage per point of mana spent; +14 maximum mana.', m('costDamage_mana', 'flat', 0.15), m('mana', 'flat', 14)),
       n('a', 'small', 'Arcane Weight', '+0.12 absorb shield per point of mana spent; 8% increased maximum mana.', m('costWard_mana', 'flat', 0.12), m('mana', 'increased', 0.08)),
       n('b', 'small', 'Drawn Siphon', '1% of spell damage leeched as energy shield; 8% increased mana regeneration.', m('esLeech', 'flat', 0.01, ['spell']), m('manaRegen', 'increased', 0.08)),
-      n('', 'notable', 'Expensive Syllable', '+0.35 flat damage per point of mana spent; +0.25 absorb per point of mana spent; skills cost 15% increased mana.', m('costDamage_mana', 'flat', 0.35), m('costWard_mana', 'flat', 0.25), m('manaCost', 'increased', 0.15)),
-      n('tailA', 'notable', 'Sealed Echo', '+1 maximum Unleash seal; targeted skills strike +1 additional target; skills cost 15% more mana.', m('unleashMax', 'flat', 1), m('multiTarget', 'flat', 1), m('manaCost', 'more', 0.15)),
+      n('', 'notable', 'Expensive Syllable', '+0.35 flat damage per point of mana spent; +0.25 absorb per point of mana spent; arts cost 15% increased mana.', m('costDamage_mana', 'flat', 0.35), m('costWard_mana', 'flat', 0.25), m('manaCost', 'increased', 0.15)),
+      n('tailA', 'notable', 'Sealed Echo', '+1 maximum Gathered Seal; targeted arts strike +1 additional target; arts cost 15% more mana.', m('unleashMax', 'flat', 1), m('multiTarget', 'flat', 1), m('manaCost', 'more', 0.15)),
       n('tailB', 'notable', 'Siphon Lattice', '80% of your life leech is applied to energy shield instead; +2% spell energy shield leech; 12% increased energy shield recharge rate.', m('lifeLeechToEs', 'flat', 0.80), m('esLeech', 'flat', 0.02, ['spell']), m('esRechargeRate', 'increased', 0.12)),
     ],
   },
@@ -906,7 +906,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Echoed Posture', '8% increased evasion; 6% increased attack and cast speed.', m('evasion', 'increased', 0.08), m('attackSpeed', 'increased', 0.06), m('castSpeed', 'increased', 0.06)),
       n('', 'notable', 'Split Silhouette', '+1 additional echo mirage; 15% less direct damage.', m('mirageCount', 'flat', 1), m('damage', 'more', -0.15)),
       n('tailA', 'notable', 'Chorus of Phantoms', '30% increased echo damage; 10% increased attack and cast speed.', m('mirageDamage', 'increased', 0.30), m('attackSpeed', 'increased', 0.10), m('castSpeed', 'increased', 0.10)),
-      n('tailB', 'notable', 'Echoing Step', '+12% area hit avoidance if you have used a movement skill recently; 15% increased echo damage; 12% increased movement speed; +0.6s "Recently" window.', m('areaAvoidance', 'flat', 0.12, undefined, 'recentlyMoved'), m('mirageDamage', 'increased', 0.15), m('moveSpeed', 'increased', 0.12), m('recentlyWindow', 'flat', 0.6)),
+      n('tailB', 'notable', 'Echoing Step', '+12% area hit avoidance if you have used a movement art recently; 15% increased echo damage; 12% increased movement speed; +0.6s "Recently" window.', m('areaAvoidance', 'flat', 0.12, undefined, 'recentlyMoved'), m('mirageDamage', 'increased', 0.15), m('moveSpeed', 'increased', 0.12), m('recentlyWindow', 'flat', 0.6)),
     ],
   },
   {
@@ -926,7 +926,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Drawn Ground', '8% increased projectile speed; 8% increased effect duration.', m('projectileSpeed', 'increased', 0.08), m('effectDuration', 'increased', 0.08)),
       n('a', 'small', 'Field Affinity', '10% increased area of effect; 6% increased elemental damage.', m('aoeRadius', 'increased', 0.10), m('damage', 'increased', 0.06, ['fire']), m('damage', 'increased', 0.06, ['cold']), m('damage', 'increased', 0.06, ['lightning'])),
       n('b', 'small', 'Carried Trail', '10% increased projectile damage.', m('damage', 'increased', 0.10, ['projectile'])),
-      n('', 'notable', 'Living Current', 'Projectiles crossing your ground effects deal 22% more damage and gain 15% increased blast radius; 15% increased skill effect duration; +0.5s "Recently" window.', m('fieldCarryMore', 'flat', 0.22), m('effectDuration', 'increased', 0.15), m('recentlyWindow', 'flat', 0.5)),
+      n('', 'notable', 'Living Current', 'Projectiles crossing your ground effects deal 22% more damage and gain 15% increased blast radius; 15% increased art effect duration; +0.5s "Recently" window.', m('fieldCarryMore', 'flat', 0.22), m('effectDuration', 'increased', 0.15), m('recentlyWindow', 'flat', 0.5)),
     ],
   },
 
@@ -1004,13 +1004,13 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_str_blood_tithe', wedge: 'str', theme: 'life', shape: 'tiered',
     nodes: [
-      n('entry', 'small', 'Paid in Pulse', '20% of skill mana costs paid with life; +14 maximum life.', m('costToLife', 'flat', 0.20), m('life', 'flat', 14)),
-      n('a1', 'small', 'Open Vein', '20% of skill mana costs paid with life; +0.6% maximum life regenerated per second.', m('costToLife', 'flat', 0.20), m('lifeRegenPct', 'flat', 0.006)),
+      n('entry', 'small', 'Paid in Pulse', '20% of art mana costs paid with life; +14 maximum life.', m('costToLife', 'flat', 0.20), m('life', 'flat', 14)),
+      n('a1', 'small', 'Open Vein', '20% of art mana costs paid with life; +0.6% maximum life regenerated per second.', m('costToLife', 'flat', 0.20), m('lifeRegenPct', 'flat', 0.006)),
       n('b1', 'small', 'Scarred Palm', '+0.15 flat damage per point of life spent; 6% increased maximum life.', m('costDamage_life', 'flat', 0.15), m('life', 'increased', 0.06)),
-      n('mid', 'notable', 'Vein-Fed Force', '30% of skill mana costs paid with life; +0.30 flat damage per point of life spent; +0.25 absorb shield per point of life spent.', m('costToLife', 'flat', 0.30), m('costDamage_life', 'flat', 0.30), m('costWard_life', 'flat', 0.25)),
+      n('mid', 'notable', 'Vein-Fed Force', '30% of art mana costs paid with life; +0.30 flat damage per point of life spent; +0.25 absorb shield per point of life spent.', m('costToLife', 'flat', 0.30), m('costDamage_life', 'flat', 0.30), m('costWard_life', 'flat', 0.25)),
       n('a2', 'small', 'Deep Pulse', '10% increased maximum life; +0.6% maximum life regenerated per second.', m('life', 'increased', 0.10), m('lifeRegenPct', 'flat', 0.006)),
       n('b2', 'small', 'Blood Recovery', '+1.5% life leech; 10% increased healing received.', m('lifeLeech', 'flat', 0.015), m('healTaken', 'increased', 0.10)),
-      n('', 'keystone', 'Crimson Tithe', '100% of skill mana costs are paid with life; 20% increased maximum life; +1.5% maximum life regenerated per second; +0.55 flat damage per point of life spent; maximum mana becomes 0.', m('costToLife', 'flat', 1), m('life', 'increased', 0.20), m('lifeRegenPct', 'flat', 0.015), m('costDamage_life', 'flat', 0.55), m('mana', 'override', 0)),
+      n('', 'keystone', 'Crimson Tithe', '100% of art mana costs are paid with life; 20% increased maximum life; +1.5% maximum life regenerated per second; +0.55 flat damage per point of life spent; maximum mana becomes 0.', m('costToLife', 'flat', 1), m('life', 'increased', 0.20), m('lifeRegenPct', 'flat', 0.015), m('costDamage_life', 'flat', 0.55), m('mana', 'override', 0)),
     ],
   },
   {
@@ -1163,11 +1163,11 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_prw_multistrike', wedge: 'prw', theme: 'tempo', shape: 'fork',
     nodes: [
       n('entry', 'small', 'Double Tempo', '6% increased attack and cast speed.', m('attackSpeed', 'increased', 0.06), m('castSpeed', 'increased', 0.06)),
-      n('a', 'small', 'Growing Refrain', '+8% skill repeat scaling.', m('repeatScale', 'flat', 0.08)),
+      n('a', 'small', 'Growing Refrain', '+8% art repeat scaling.', m('repeatScale', 'flat', 0.08)),
       n('b', 'small', 'Fluid Follow', '6% increased damage; 5% increased attack speed.', m('damage', 'increased', 0.06), m('attackSpeed', 'increased', 0.05)),
-      n('', 'keystone', 'Cadence of Echoes', 'Skills repeat +1 additional time; each repeat grows 15% larger and stronger; 18% less hit damage.', m('repeatCount', 'flat', 1), m('repeatScale', 'flat', 0.15), m('damage', 'more', -0.18)),
-      n('tailA', 'notable', 'Seeking Cadence', 'Skill repeats automatically retarget the nearest enemy; 10% increased attack speed.', m('repeatRetarget', 'flat', 1), m('attackSpeed', 'increased', 0.10)),
-      n('tailB', 'notable', 'Crescendo Repeat', '+20% skill repeat scaling; 12% increased cast speed.', m('repeatScale', 'flat', 0.20), m('castSpeed', 'increased', 0.12)),
+      n('', 'keystone', 'Cadence of Echoes', 'Arts repeat +1 additional time; each repeat grows 15% larger and stronger; 18% less hit damage.', m('repeatCount', 'flat', 1), m('repeatScale', 'flat', 0.15), m('damage', 'more', -0.18)),
+      n('tailA', 'notable', 'Seeking Cadence', 'Art repeats automatically retarget the nearest enemy; 10% increased attack speed.', m('repeatRetarget', 'flat', 1), m('attackSpeed', 'increased', 0.10)),
+      n('tailB', 'notable', 'Crescendo Repeat', '+20% art repeat scaling; 12% increased cast speed.', m('repeatScale', 'flat', 0.20), m('castSpeed', 'increased', 0.12)),
     ],
   },
 
@@ -1212,7 +1212,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_fin_chain_jolt', wedge: 'fin', theme: 'lightning', shape: 'diamond',
     nodes: [
       n('entry', 'small', 'Static Nerve', '+8% chance to inflict shock; 6% increased lightning damage.', m('apply_shock', 'flat', 0.08), m('damage', 'increased', 0.06, ['lightning'])),
-      n('a', 'small', 'Quick Arc', '6% increased attack and cast speed with lightning skills.', m('attackSpeed', 'increased', 0.06, ['lightning']), m('castSpeed', 'increased', 0.06, ['lightning'])),
+      n('a', 'small', 'Quick Arc', '6% increased attack and cast speed with lightning arts.', m('attackSpeed', 'increased', 0.06, ['lightning']), m('castSpeed', 'increased', 0.06, ['lightning'])),
       n('b', 'small', 'Jolted Wound', '+6% lightning penetration.', m('lightningPen', 'flat', 0.06)),
       procNode('', 'notable', 'shock_chain', 'Conducting Nerve', 'Inflicting shock arcs lightning across 3 nearby enemies for 40% of hit damage; +15% chance to inflict shock.', '#ffe14a', {
         trigger: 'statusApply', status: 'shock', icd: 1.5,
@@ -1272,20 +1272,20 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_wil_chain_proc', wedge: 'wil', theme: 'fortune', shape: 'fork',
     nodes: [
       n('entry', 'small', 'Sympathetic Spark', '+8% luck; 6% increased spell damage.', m('luck', 'flat', 0.08), m('damage', 'increased', 0.06, ['spell'])),
-      n('a', 'small', 'Hair-Trigger Rune', '+6% trigger gem chance.', m('triggerChance', 'flat', 0.06)),
+      n('a', 'small', 'Hair-Trigger Rune', '+6% trigger inscription chance.', m('triggerChance', 'flat', 0.06)),
       n('b', 'small', 'Primed Conduit', '8% lower trigger damage threshold.', m('triggerThreshold', 'more', -0.08)),
       n('', 'notable', 'Cascading Omen', '+1 proc chain depth; +18% luck; 12% increased spell damage.', m('procDepth', 'flat', 1), m('luck', 'flat', 0.18), m('damage', 'increased', 0.12, ['spell'])),
-      n('tailA', 'notable', 'Quickened Trigger', '+15% trigger gem chance; 20% lower trigger damage threshold.', m('triggerChance', 'flat', 0.15), m('triggerThreshold', 'more', -0.20)),
+      n('tailA', 'notable', 'Quickened Trigger', '+15% trigger inscription chance; 20% lower trigger damage threshold.', m('triggerChance', 'flat', 0.15), m('triggerThreshold', 'more', -0.20)),
       n('tailB', 'notable', 'Volatile Resonance', '20% lower trigger status power threshold; +15% luck.', m('triggerPower', 'more', -0.20), m('luck', 'flat', 0.15)),
     ],
   },
   {
     id: 'exp_wil_lingering_rot', wedge: 'wil', theme: 'entropy', shape: 'diamond',
     nodes: [
-      n('entry', 'small', 'Wet Ash', 'Area skills leave a 0.5s lingering damage field.', m('lingerField', 'flat', 0.5)),
+      n('entry', 'small', 'Wet Ash', 'Area arts leave a 0.5s lingering damage field.', m('lingerField', 'flat', 0.5)),
       n('a', 'small', 'Slow Haze', '10% increased effect duration.', m('effectDuration', 'increased', 0.10)),
       n('b', 'small', 'Rotting Soil', '8% increased chaos damage; 8% increased ailment magnitude.', m('damage', 'increased', 0.08, ['chaos']), m('statusMagnitude', 'increased', 0.08)),
-      n('', 'notable', 'Mire of Decay', 'Area skills leave a 1.4s lingering damage field; 16% increased skill effect duration; 12% increased chaos damage and ailment magnitude.', m('lingerField', 'flat', 1.4), m('effectDuration', 'increased', 0.16), m('damage', 'increased', 0.12, ['chaos']), m('statusMagnitude', 'increased', 0.12)),
+      n('', 'notable', 'Mire of Decay', 'Area arts leave a 1.4s lingering damage field; 16% increased art effect duration; 12% increased chaos damage and ailment magnitude.', m('lingerField', 'flat', 1.4), m('effectDuration', 'increased', 0.16), m('damage', 'increased', 0.12, ['chaos']), m('statusMagnitude', 'increased', 0.12)),
     ],
   },
 
@@ -1296,12 +1296,12 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Shared Will', '10% increased minion damage.', m('minionDamage', 'increased', 0.10)),
       n('a1', 'small', 'Officiant\'s Blade', '12% increased minion damage.', m('minionDamage', 'increased', 0.12)),
       n('b1', 'small', 'Officiant\'s Verse', '12% increased minion damage.', m('minionDamage', 'increased', 0.12)),
-      n('midA', 'notable', 'Sympathetic Edge', '15% of your minion damage scaling also applies to your own attack skills.', linkInc('damage', 'minionDamage', 0.15, ['attack'], undefined, 1)),
-      n('midB', 'notable', 'Sympathetic Verse', '15% of your minion damage scaling also applies to your own spell skills.', linkInc('damage', 'minionDamage', 0.15, ['spell'], undefined, 1)),
+      n('midA', 'notable', 'Sympathetic Edge', '15% of your minion damage scaling also applies to your own attack arts.', linkInc('damage', 'minionDamage', 0.15, ['attack'], undefined, 1)),
+      n('midB', 'notable', 'Sympathetic Verse', '15% of your minion damage scaling also applies to your own spell arts.', linkInc('damage', 'minionDamage', 0.15, ['spell'], undefined, 1)),
       n('a2', 'small', 'United Host', '14% increased minion damage.', m('minionDamage', 'increased', 0.14)),
       n('b2', 'small', 'Commanding Cadence', '10% increased minion action speed; 8% increased minion life.', m('minionHaste', 'increased', 0.10), m('minionLife', 'increased', 0.08)),
-      n('', 'notable', 'Voice of the Horde', '30% of your minion damage scaling also applies to all of your own skills.', linkInc('damage', 'minionDamage', 0.30, undefined, undefined, 1)),
-      n('tail', 'keystone', 'Usurped Host', '90% of your minion damage scaling translates to your own skills as increased damage; your minion damage scaling no longer applies to your minions.', linkInc('damage', 'minionDamage', 0.90, undefined, undefined, 1), m('minionDamageForgone', 'flat', 1)),
+      n('', 'notable', 'Voice of the Horde', '30% of your minion damage scaling also applies to all of your own arts.', linkInc('damage', 'minionDamage', 0.30, undefined, undefined, 1)),
+      n('tail', 'keystone', 'Usurped Host', '90% of your minion damage scaling translates to your own arts as increased damage; your minion damage scaling no longer applies to your minions.', linkInc('damage', 'minionDamage', 0.90, undefined, undefined, 1), m('minionDamageForgone', 'flat', 1)),
     ],
   },
   {
@@ -1319,13 +1319,13 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_wis_grave_bloom', wedge: 'wis', theme: 'host', shape: 'sideWing',
     nodes: [
-      n('entry', 'small', 'Fresh Carrion', '10% increased corpse skill damage; 8% increased minion maximum life.', m('damage', 'increased', 0.10, ['corpse']), m('minionLife', 'increased', 0.08)),
-      n('a', 'small', 'Crowded Pyre', '10% increased corpse skill damage; 8% increased cast speed with corpse skills.', m('damage', 'increased', 0.10, ['corpse']), m('castSpeed', 'increased', 0.08, ['corpse'])),
-      n('b', 'small', 'Offering Vessels', '12% increased minion maximum life; 10% increased corpse skill area of effect.', m('minionLife', 'increased', 0.12), m('aoeRadius', 'increased', 0.10, ['corpse'])),
-      n('', 'notable', 'Sacrificial Harvest', 'Corpse skills may sacrifice your living minions; 14% increased corpse skill damage; 12% increased minion maximum life.', m('sacrificeMinions', 'flat', 1), m('damage', 'increased', 0.14, ['corpse']), m('minionLife', 'increased', 0.12)),
-      n('tailA', 'notable', 'Grim Repurposing', '+1 corpse batch; 16% increased corpse skill area of effect; 12% increased cast speed with corpse skills.', m('corpseBatch', 'flat', 1), m('aoeRadius', 'increased', 0.16, ['corpse']), m('castSpeed', 'increased', 0.12, ['corpse'])),
+      n('entry', 'small', 'Fresh Carrion', '10% increased corpse art damage; 8% increased minion maximum life.', m('damage', 'increased', 0.10, ['corpse']), m('minionLife', 'increased', 0.08)),
+      n('a', 'small', 'Crowded Pyre', '10% increased corpse art damage; 8% increased cast speed with corpse arts.', m('damage', 'increased', 0.10, ['corpse']), m('castSpeed', 'increased', 0.08, ['corpse'])),
+      n('b', 'small', 'Offering Vessels', '12% increased minion maximum life; 10% increased corpse art area of effect.', m('minionLife', 'increased', 0.12), m('aoeRadius', 'increased', 0.10, ['corpse'])),
+      n('', 'notable', 'Sacrificial Harvest', 'Corpse arts may sacrifice your living minions; 14% increased corpse art damage; 12% increased minion maximum life.', m('sacrificeMinions', 'flat', 1), m('damage', 'increased', 0.14, ['corpse']), m('minionLife', 'increased', 0.12)),
+      n('tailA', 'notable', 'Grim Repurposing', '+1 corpse batch; 16% increased corpse art area of effect; 12% increased cast speed with corpse arts.', m('corpseBatch', 'flat', 1), m('aoeRadius', 'increased', 0.16, ['corpse']), m('castSpeed', 'increased', 0.12, ['corpse'])),
       n('volatile', 'keystone', 'Volatile Offering', 'Temporary minions summoned are stationary and immobile for their full duration, but are invulnerable if they have been summoned recently.', m('minionAnchoredInvuln', 'flat', 1)),
-      n('tailB', 'notable', 'Beckoned Offering', 'Summons emerge directly at your cursor; newly summoned minions deal 6% of their maximum life as arrival impact damage; summon skills cost 15% more mana.', m('summonAtCursor', 'flat', 1), m('summonImpact', 'flat', 0.06), m('manaCost', 'more', 0.15, ['summon'])),
+      n('tailB', 'notable', 'Beckoned Offering', 'Summons emerge directly at your cursor; newly summoned minions deal 6% of their maximum life as arrival impact damage; summon arts cost 15% more mana.', m('summonAtCursor', 'flat', 1), m('summonImpact', 'flat', 0.06), m('manaCost', 'more', 0.15, ['summon'])),
     ],
   },
   {

@@ -44,7 +44,7 @@ export const PASS9_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p9_str_trauma_overleech', wedge: 'str', theme: 'life', shape: 'diamond', pass: 9,
     nodes: [
-      n('entry', 'small', 'Opened Vein', 'Skill casts inflict 2% of maximum life as voluntary trauma; recover 10% of hit damage taken over time.', m('traumaCost', 'flat', 0.02), m('recuperate', 'flat', 0.10)),
+      n('entry', 'small', 'Opened Vein', 'Art casts inflict 2% of maximum life as voluntary trauma; recover 10% of hit damage taken over time.', m('traumaCost', 'flat', 0.02), m('recuperate', 'flat', 0.10)),
       n('a', 'small', 'Blood-Wound Mend', '12% increased healing received while on low life; 2% increased ward gained per recent wound stack.', m('healTaken', 'increased', 0.12, undefined, 'lowLife'), g('wardGain', 'increased', 0.02, 'wounds')),
       n('b', 'small', 'Scarred Appetite', '+1.5% of hit damage leeched as life; 2% increased melee damage per recent wound stack.', m('lifeLeech', 'flat', 0.015), g('damage', 'increased', 0.02, 'wounds', ['melee'])),
       n('', 'notable', 'Crimson Equilibrium', 'Recover 18% of hit damage taken over time; 18% increased healing received while on low life; +0.15% life leeched per recent wound stack.', m('recuperate', 'flat', 0.18), m('healTaken', 'increased', 0.18, undefined, 'lowLife'), g('lifeLeech', 'flat', 0.0015, 'wounds')),
@@ -91,7 +91,7 @@ export const PASS9_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Woven Rhythm', '+1.0% more damage per Harmonic Pitch stack; 15% longer combo windows.', m('harmonyPower', 'flat', 0.010), m('comboWindow', 'more', 0.15)),
       n('a', 'small', 'Shifting Flourish', '+1.0% chance to deal double damage per Harmonic Pitch stack.', g('doubleDamageChance', 'flat', 0.010, 'harmony')),
-      n('b', 'small', 'Cadenced Blade', '2% increased melee damage per Harmonic Pitch stack; 10% increased attack damage while your skills are varied.', g('damage', 'increased', 0.02, 'harmony', ['melee']), m('damage', 'increased', 0.10, ['attack'], 'comboVaried')),
+      n('b', 'small', 'Cadenced Blade', '2% increased melee damage per Harmonic Pitch stack; 10% increased attack damage while your arts are varied.', g('damage', 'increased', 0.02, 'harmony', ['melee']), m('damage', 'increased', 0.10, ['attack'], 'comboVaried')),
       n('', 'notable', 'Sword-Dance Counterpoint', '+2.0% more damage and +1.2% chance to deal double damage per Harmonic Pitch stack; 25% longer combo windows.', m('harmonyPower', 'flat', 0.020), g('doubleDamageChance', 'flat', 0.012, 'harmony'), m('comboWindow', 'more', 0.25)),
     ],
   },
@@ -106,7 +106,7 @@ export const PASS9_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Calibrated Ray', '1.5% increased spell projectile speed and 1.5% increased spell damage per 50 excess accuracy.', g('projectileSpeed', 'increased', 0.015, 'accOver', ['spell']), g('damage', 'increased', 0.015, 'accOver', ['spell'])),
       n('b', 'small', 'True Trajectory', '+1.5% spell critical strike multiplier per 50 excess accuracy above level baseline.', g('critMulti', 'flat', 0.015, 'accOver', ['spell'])),
       n('', 'notable', 'Optic Conduit', '2.5% increased spell damage and +0.6% spell critical strike chance per 50 excess accuracy above level baseline.', g('damage', 'increased', 0.025, 'accOver', ['spell']), g('critChance', 'flat', 0.006, 'accOver', ['spell'])),
-      n('tail', 'keystone', 'Astral Sightline', 'Gain +0.8% spell critical strike chance and +3.0% spell critical strike multiplier per 50 excess accuracy above level baseline; your attack skills deal no damage.', g('critChance', 'flat', 0.008, 'accOver', ['spell']), g('critMulti', 'flat', 0.030, 'accOver', ['spell']), m('damage', 'override', 0, ['attack'])),
+      n('tail', 'keystone', 'Astral Sightline', 'Gain +0.8% spell critical strike chance and +3.0% spell critical strike multiplier per 50 excess accuracy above level baseline; your attack arts deal no damage.', g('critChance', 'flat', 0.008, 'accOver', ['spell']), g('critMulti', 'flat', 0.030, 'accOver', ['spell']), m('damage', 'override', 0, ['attack'])),
     ],
   },
   {
@@ -147,10 +147,10 @@ export const PASS9_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p9_int_cd_reap', wedge: 'int', theme: 'time', shape: 'diamond', pass: 9,
     nodes: [
-      n('entry', 'small', 'Measured Interval', 'Spells gain 2.5% more hit damage per second of cooldown; 8% increased skill-charge recovery.', m('cooldownPower', 'flat', 0.025, ['spell']), m('skillChargeRate', 'increased', 0.08)),
+      n('entry', 'small', 'Measured Interval', 'Spells gain 2.5% more hit damage per second of cooldown; 8% increased art-charge recovery.', m('cooldownPower', 'flat', 0.025, ['spell']), m('skillChargeRate', 'increased', 0.08)),
       n('a', 'small', 'Timed Reservoir', '10% increased cooldown recovery rate; 10% increased spell area of effect.', m('cooldownRecovery', 'increased', 0.10), m('aoeRadius', 'increased', 0.10, ['spell'])),
-      n('b', 'small', 'Charged Lexicon', '12% increased skill-charge recovery; +15 maximum mana.', m('skillChargeRate', 'increased', 0.12), m('mana', 'flat', 15)),
-      n('', 'notable', 'Chronometric Reservoir', 'Spells gain 5% more hit damage per second of cooldown; 22% increased skill-charge recovery; 14% increased cooldown recovery and spell area of effect.', m('cooldownPower', 'flat', 0.05, ['spell']), m('skillChargeRate', 'increased', 0.22), m('cooldownRecovery', 'increased', 0.14), m('aoeRadius', 'increased', 0.14, ['spell'])),
+      n('b', 'small', 'Charged Lexicon', '12% increased art-charge recovery; +15 maximum mana.', m('skillChargeRate', 'increased', 0.12), m('mana', 'flat', 15)),
+      n('', 'notable', 'Chronometric Reservoir', 'Spells gain 5% more hit damage per second of cooldown; 22% increased art-charge recovery; 14% increased cooldown recovery and spell area of effect.', m('cooldownPower', 'flat', 0.05, ['spell']), m('skillChargeRate', 'increased', 0.22), m('cooldownRecovery', 'increased', 0.14), m('aoeRadius', 'increased', 0.14, ['spell'])),
     ],
   },
   {
@@ -169,10 +169,10 @@ export const PASS9_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p9_wil_trauma_reap', wedge: 'wil', theme: 'entropy', shape: 'diamond', pass: 9,
     nodes: [
-      n('entry', 'small', 'Blood-Priced Harvest', 'Skill casts inflict 2% of maximum life as voluntary trauma; reaping hits extract 15% of active damaging ailments.', m('traumaCost', 'flat', 0.02), m('ailmentReap', 'flat', 0.15)),
+      n('entry', 'small', 'Blood-Priced Harvest', 'Art casts inflict 2% of maximum life as voluntary trauma; reaping hits extract 15% of active damaging ailments.', m('traumaCost', 'flat', 0.02), m('ailmentReap', 'flat', 0.15)),
       n('a', 'small', 'Searing Wound-Tide', '3% increased ailment magnitude per recent wound stack.', g('statusMagnitude', 'increased', 0.03, 'wounds')),
       n('b', 'small', 'Bitter Tithe', 'Reaping hits extract +20% of active damaging ailments; 2% increased chaos damage per recent wound stack.', m('ailmentReap', 'flat', 0.20), g('damage', 'increased', 0.02, 'wounds', ['chaos'])),
-      n('', 'notable', 'Sanguine Scythe', 'Skill casts inflict 3% of maximum life as voluntary trauma; reaping hits extract +30% of active damaging ailments; 4% increased ailment magnitude per recent wound stack.', m('traumaCost', 'flat', 0.03), m('ailmentReap', 'flat', 0.30), g('statusMagnitude', 'increased', 0.04, 'wounds')),
+      n('', 'notable', 'Sanguine Scythe', 'Art casts inflict 3% of maximum life as voluntary trauma; reaping hits extract +30% of active damaging ailments; 4% increased ailment magnitude per recent wound stack.', m('traumaCost', 'flat', 0.03), m('ailmentReap', 'flat', 0.30), g('statusMagnitude', 'increased', 0.04, 'wounds')),
     ],
   },
   {
@@ -192,11 +192,11 @@ export const PASS9_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p9_wis_trauma_host', wedge: 'wis', theme: 'host', shape: 'keystoneTail', pass: 9,
     nodes: [
-      n('entry', 'small', 'Bleed for the Flock', 'Skill casts inflict 2% of maximum life as voluntary trauma; minions deal +0.4% more hit damage per recent wound stack on you.', m('traumaCost', 'flat', 0.02), m('ownerWoundsToMinion', 'flat', 0.004)),
+      n('entry', 'small', 'Bleed for the Flock', 'Art casts inflict 2% of maximum life as voluntary trauma; minions deal +0.4% more hit damage per recent wound stack on you.', m('traumaCost', 'flat', 0.02), m('ownerWoundsToMinion', 'flat', 0.004)),
       n('a', 'small', 'Returned Tithe', '2% of hit damage dealt by your minions leeches life directly to you.', m('minionLeechToOwner', 'flat', 0.020)),
       n('b', 'small', 'Empathic Scar', 'Minions deal +0.5% more hit damage per recent wound stack on you; 10% increased minion life.', m('ownerWoundsToMinion', 'flat', 0.005), m('minionLife', 'increased', 0.10)),
       n('', 'notable', 'Sanguine Covenant', '3% of hit damage dealt by your minions leeches life to you; minions deal +0.8% more hit damage per recent wound stack on you.', m('minionLeechToOwner', 'flat', 0.030), m('ownerWoundsToMinion', 'flat', 0.008)),
-      n('tail', 'keystone', 'Scar-Bound Shepherd', 'Skill casts inflict 3% of maximum life as voluntary trauma; minions deal +1.5% more hit damage per recent wound stack on you and leech 5% of their hit damage to you; your own skills deal 50% less damage.', m('traumaCost', 'flat', 0.03), m('ownerWoundsToMinion', 'flat', 0.015), m('minionLeechToOwner', 'flat', 0.050), m('damage', 'more', -0.50)),
+      n('tail', 'keystone', 'Scar-Bound Shepherd', 'Art casts inflict 3% of maximum life as voluntary trauma; minions deal +1.5% more hit damage per recent wound stack on you and leech 5% of their hit damage to you; your own arts deal 50% less damage.', m('traumaCost', 'flat', 0.03), m('ownerWoundsToMinion', 'flat', 0.015), m('minionLeechToOwner', 'flat', 0.050), m('damage', 'more', -0.50)),
     ],
   },
   {
@@ -220,16 +220,16 @@ export const PASS9_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Choral Pace', '1.5% increased minion action speed per Harmonic Pitch stack.', g('minionHaste', 'increased', 0.015, 'harmony')),
       n('b', 'small', 'Shared Tithe', '2.5% of minion hit damage leeches life to you; 2.5% increased ward gained per Harmonic Pitch stack.', m('minionLeechToOwner', 'flat', 0.025), g('wardGain', 'increased', 0.025, 'harmony')),
       n('', 'notable', 'Polyphonic Shepherd', '3% increased minion damage and 2% increased minion action speed per Harmonic Pitch stack; 3% of minion hit damage leeches life to you.', g('minionDamage', 'increased', 0.03, 'harmony'), g('minionHaste', 'increased', 0.02, 'harmony'), m('minionLeechToOwner', 'flat', 0.030)),
-      n('tail', 'keystone', 'Symphonic Retinue', 'Alternating skill types grants your minions +4% increased damage and +3% action speed per Harmonic Pitch stack, and 5% of their hit damage leeches to you (plus 4% increased ward gained per stack); you cannot summon more than half your usual minion limit (50% less maximum minions).', g('minionDamage', 'increased', 0.04, 'harmony'), g('minionHaste', 'increased', 0.03, 'harmony'), m('minionLeechToOwner', 'flat', 0.050), g('wardGain', 'increased', 0.04, 'harmony'), m('minionMaxCount', 'more', -0.50)),
+      n('tail', 'keystone', 'Symphonic Retinue', 'Alternating art types grants your minions +4% increased damage and +3% action speed per Harmonic Pitch stack, and 5% of their hit damage leeches to you (plus 4% increased ward gained per stack); you cannot summon more than half your usual minion limit (50% less maximum minions).', g('minionDamage', 'increased', 0.04, 'harmony'), g('minionHaste', 'increased', 0.03, 'harmony'), m('minionLeechToOwner', 'flat', 0.050), g('wardGain', 'increased', 0.04, 'harmony'), m('minionMaxCount', 'more', -0.50)),
     ],
   },
   {
     id: 'exp_p9_cha_cd_stagger', wedge: 'cha', theme: 'time', shape: 'diamond', pass: 9,
     nodes: [
-      n('entry', 'small', 'Timed Relief', 'Skills gain 2.5% more hit damage per second of cooldown; +0.15 absorb ward per mana spent.', m('cooldownPower', 'flat', 0.025), m('costWard_mana', 'flat', 0.15)),
+      n('entry', 'small', 'Timed Relief', 'Arts gain 2.5% more hit damage per second of cooldown; +0.15 absorb ward per mana spent.', m('cooldownPower', 'flat', 0.025), m('costWard_mana', 'flat', 0.15)),
       n('a', 'small', 'Paced Ledger', '10% increased cooldown recovery rate; 10% slower ward decay.', m('cooldownRecovery', 'increased', 0.10), m('wardDecay', 'more', -0.10)),
-      n('b', 'small', 'Deferred Cadence', '12% increased skill-charge recovery; +0.20 absorb ward per mana spent.', m('skillChargeRate', 'increased', 0.12), m('costWard_mana', 'flat', 0.20)),
-      n('', 'notable', 'Cadenced Absolution', 'Skills gain 5% more hit damage per second of cooldown; +0.30 absorb ward per mana spent; 16% increased skill-charge recovery and 14% slower ward decay.', m('cooldownPower', 'flat', 0.05), m('costWard_mana', 'flat', 0.30), m('skillChargeRate', 'increased', 0.16), m('wardDecay', 'more', -0.14)),
+      n('b', 'small', 'Deferred Cadence', '12% increased art-charge recovery; +0.20 absorb ward per mana spent.', m('skillChargeRate', 'increased', 0.12), m('costWard_mana', 'flat', 0.20)),
+      n('', 'notable', 'Cadenced Absolution', 'Arts gain 5% more hit damage per second of cooldown; +0.30 absorb ward per mana spent; 16% increased art-charge recovery and 14% slower ward decay.', m('cooldownPower', 'flat', 0.05), m('costWard_mana', 'flat', 0.30), m('skillChargeRate', 'increased', 0.16), m('wardDecay', 'more', -0.14)),
     ],
   },
 ];

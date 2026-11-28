@@ -25,7 +25,7 @@ export const NECROMANCER_SKILLS: Record<string, SkillDef> = {
   ...SKELETON_MAGE_SKILLS,
   summon_skeleton_mage: {
     id: 'summon_skeleton_mage', name: 'Summon Skeleton Mage',
-    description: 'Summon a random elemental skeleton mage, up to 2 active at once. Its skill tree can specialize into a commanding Lich or a coordinated Conclave of elemental mages.',
+    description: 'Summon a random elemental skeleton mage, up to 2 active at once. Its art tree can specialize into a commanding Lich or a coordinated Conclave of elemental mages.',
     tags: ['spell', 'summon', 'minion'], color: '#b6a2de', manaCost: 30, cooldown: 3, useTime: 1.1,
     delivery: { type: 'summon', pool: SKELETAL_MAGE_POOL, count: 1, maxActive: 2, crewRules: [{ monsterIds: ['skeletal_cryomancer'], replace: [{ from: 'skeletal_cold_bolt', to: 'skeletal_ice_spear' }] }] }, effects: [],
     tree: NECROMANCER_TREES.summon_skeleton_mage,
@@ -73,7 +73,7 @@ export const NECROMANCER_SKILLS: Record<string, SkillDef> = {
     effects: [{ type: 'damage' }, { type: 'status', status: 'shock', chance: 0.3 }], ai: { range: 430, weight: 6, keepDistance: 270 },
   },
   skeletal_essence_drain: {
-    id: 'skeletal_essence_drain', name: 'Skeletal Essence Drain', description: 'Fire a chaos bolt that inflicts a strong decay over time.', noDrop: true,
+    id: 'skeletal_essence_drain', name: 'Skeletal Soulrot', description: 'Fire a chaos bolt that inflicts a strong decay over time.', noDrop: true,
     tags: ['spell', 'projectile', 'chaos', 'duration'], color: '#a8ce72', manaCost: 0, cooldown: 6, useTime: 0.7,
     baseDamage: { chaos: [4, 7] }, delivery: { type: 'projectile', speed: 220, radius: 8, range: 480 },
     effects: [{ type: 'damage' }, { type: 'status', status: 'decay', chance: 1, magnitude: 1.6 }], ai: { range: 440, weight: 6, keepDistance: 270 },

@@ -3,22 +3,22 @@ import type { ProcEffect } from './procs';
 
 /** Ordered by the information a player needs at the button. A support may have several destinations. */
 export const SUPPORT_ROLES = {
-  ammo:'Skill charges', stack:'Skill stacks', seals:'Repeat seals', fuel:'Charge spender', gauge:'Rolled mechanic',
+  ammo:'Art charges', stack:'Art stacks', seals:'Repeat seals', fuel:'Charge spender', gauge:'Rolled mechanic',
   trigger:'Automatic cast', timing:'Cast timing', meta:'Secondary action', gate:'Cast condition',
   condition:'Conditional modifier', buff:'Buff grant', gain:'Charge grant', capacity:'Charge capacity', target:'Target condition',
   proc:'Triggered effect', recovery:'Recovery or protection', companion:'Companion',
   field:'Battlefield effect', flight:'Projectile path', hit:'Strike or impact', sequence:'Repeats or follow-ups',
-  wearer:'Wearer stats', resource:'Resource flow', channel:'Channel', cast:'Cast behaviour', cooldown:'Cooldown', mod:'Skill modifier',
+  wearer:'Wearer stats', resource:'Resource flow', channel:'Channel', cast:'Cast behaviour', cooldown:'Cooldown', mod:'Art modifier',
 } as const;
 export type SupportRole = keyof typeof SUPPORT_ROLES;
 /** A socket always has its linked portrait. These describe where its gameplay can also be read. */
 export const ROLE_DESTINATIONS = {
-  ammo:'Skill charges', stack:'Skill counter', seals:'Skill counter', fuel:'Skill counter', gauge:'Linked skill',
-  trigger:'Skill arming', timing:'Cast timing', meta:'Skill command', gate:'Skill availability', condition:'Socket condition',
+  ammo:'Art charges', stack:'Art counter', seals:'Art counter', fuel:'Art counter', gauge:'Linked art',
+  trigger:'Art arming', timing:'Cast timing', meta:'Art command', gate:'Art availability', condition:'Inscription condition',
   buff:'Buff recipient', gain:'Charge holder', capacity:'Existing charge bank', target:'Affected target', proc:'Triggered payload',
   recovery:'Recovery recipient', companion:'Companion or construct', field:'Battlefield', flight:'Projectile', hit:'Impact',
-  sequence:'Cast or follow-up', wearer:'Wearer stats', resource:'Resource pool', channel:'Channel', cast:'Skill action',
-  cooldown:'Skill cooldown', mod:'Linked skill',
+  sequence:'Cast or follow-up', wearer:'Wearer stats', resource:'Resource pool', channel:'Channel', cast:'Art action',
+  cooldown:'Art cooldown', mod:'Linked art',
 } as const satisfies Record<SupportRole,string>;
 export type SupportCounter = 'chamber'|'score'|'cistern'|'pressure'|'feathers'|'runes'|'clutch'|'brew'|'fangs'|'gate'
   |'shield'|'embers'|'venom'|'wounds'|'bolts'|'husks'|'bobbin'|'barbs'

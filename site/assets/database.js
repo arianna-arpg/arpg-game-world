@@ -7,7 +7,8 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
 
   var DATA_DIR = '../data/';
   var PALETTE = { skill: '#ff8a4c', support: '#a98bff', unique: '#c98b3c', monster: '#ef6b6b', class: '#e9c46a' };
-  var TYPE_LABEL = { all: 'All', skill: 'Skills', support: 'Supports', unique: 'Uniques', monster: 'Monsters', class: 'Classes' };
+  var TYPE_LABEL = { all: 'All', skill: 'Arts', support: 'Inscriptions', unique: 'Uniques', monster: 'Monsters', class: 'Classes' };
+  var KIND_LABEL = { skill: 'art', support: 'inscription', unique: 'unique', monster: 'monster', class: 'class' };
   // Monster portraits (assets/portraits.js: the game's own painters, bundled).
   // Sizes are CSS px; backing stores ride the bundle's oversample factor.
   var PORTRAIT = { card: 44, detail: 132 };
@@ -249,11 +250,11 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
     if (showSkillish) {
       if (state.type !== 'support') {
         html += facetGroup('Acquisition', 'acquisition', ['Learnable', 'Not directly learnable'], '');
-        html += facetGroup('Gem drops', 'drops', ['Drop eligible', 'Not in drop pool'], '');
+        html += facetGroup('Memory drops', 'drops', ['Drop eligible', 'Not in drop pool'], '');
       }
       var tags = uniqVals(DB.all.filter(function (e) { return e.type === 'skill' || e.type === 'support'; }), function (e) { return e.type === 'support' ? supportRules(e).requiresTags.concat(supportRules(e).excludeTags) : e.tags; });
-      if (tags.length) html += facetGroup(state.type === 'support' ? 'Skill tags' : 'Tags', 'tags', tags, '');
-      if (state.type === 'support' || state.type === 'all') html += '<p class="filter-help">Support tags match the skill you want to modify. Some supports also need a specific mechanic. Search <code>tag:spell</code> to use the same rules.</p>';
+      if (tags.length) html += facetGroup(state.type === 'support' ? 'Art tags' : 'Tags', 'tags', tags, '');
+      if (state.type === 'support' || state.type === 'all') html += '<p class="filter-help">Inscription tags match the art you want to mutate. Some inscriptions also need a specific mechanic. Search <code>tag:spell</code> to use the same rules.</p>';
       var dts = uniqVals(p.filter(function (e) { return e.type === 'skill'; }), function (e) { return e.damageTypes; });
       if (dts.length) html += facetGroup('Damage', 'dmg', dts, 'dt');
     }
@@ -351,7 +352,7 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
     return '<div class="card-entry' + (description ? ' has-description' : '') + '"><button class="card' + (port ? ' has-port' : '') + (icon?' has-icon':'') + '" data-type="' + e.type + '" data-id="' + esc(e.id) + '" style="--accent:' + ac + '">' +
       port + icon +
       '<div class="cname"><span class="dot" style="background:' + ac + '"></span>' + esc(e.name) +
-      '<span class="kindpill">' + e.type + '</span></div>' +
+      '<span class="kindpill">' + (KIND_LABEL[e.type] || e.type) + '</span></div>' +
       '<div class="cdesc" id="' + esc(descId) + '"><div class="cdesc-copy">' + description + '</div></div>' +
       (tags ? '<div class="ctags">' + tags + '</div>' : '') +
       (meta ? '<div class="cmeta">' + meta + '</div>' : '') +
@@ -360,7 +361,7 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
 
   function compatibilityHTML(e) {
     var rules = supportRules(e), lines = [];
-    lines.push('<b>Skill tags:</b> ' + (rules.requiresTags.length ? 'any of ' + rules.requiresTags.map(esc).join(', ') : 'no tag requirement'));
+    lines.push('<b>Art tags:</b> ' + (rules.requiresTags.length ? 'any of ' + rules.requiresTags.map(esc).join(', ') : 'no tag requirement'));
     if (rules.excludeTags.length) lines.push('<b>Excludes:</b> ' + rules.excludeTags.map(esc).join(', '));
     if (rules.requiresMechanisms.length) lines.push('<b>Also needs:</b> ' + rules.requiresMechanisms.map(function (name) { return esc(name.replace(/_/g, ' ')); }).join(', '));
     return '<p class="compatibility">' + lines.join('<br>') + '</p>';
@@ -369,7 +370,7 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
     var text = e.description ? '<p>' + esc(e.description) + '</p>' : '';
     if (e.type === 'support') text += compatibilityHTML(e);
     if (e.type === 'unique') text += '<ul>' + (e.mods || []).map(function (mod) { return '<li>' + esc(mod.text) + '</li>'; }).join('') + '</ul>' + (e.flavor ? '<p>' + esc(e.flavor) + '</p>' : '');
-    if (e.type === 'monster' && e.skills && e.skills.length) text += '<p>Skills: ' + e.skills.map(function (id) { var skill = find('skill', id); return esc(skill ? skill.name : id); }).join(', ') + '.</p>';
+    if (e.type === 'monster' && e.skills && e.skills.length) text += '<p>Arts: ' + e.skills.map(function (id) { var skill = find('skill', id); return esc(skill ? skill.name : id); }).join(', ') + '.</p>';
     return text;
   }
 
@@ -527,17 +528,17 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
       if (e.requirements) row('Requirements', badges(Object.keys(e.requirements).map(function (k) { return k + ' ' + e.requirements[k]; })));
       if (e.type === 'skill') {
         var source = skillAcquisition(e);
-        row('Acquisition', source.learnable ? 'Learnable skill gem' : 'Not directly learnable — retained for creatures, possession and other mechanics.');
-        row('Gem drops', source.droppable ? 'Eligible after the applicable unlock and level requirements.' : 'Not in the normal skill-gem drop pool.');
+        row('Acquisition', source.learnable ? 'Learnable Art Memory' : 'Not directly learnable — retained for creatures, possession and other mechanics.');
+        row('Memory drops', source.droppable ? 'Eligible after the applicable unlock and level requirements.' : 'Not in the normal Art Memory drop pool.');
       }
     }
     if (e.type === 'monster') {
       row('Faction', e.faction); row('AI', e.aiType); row('Life', e.life); row('Move speed', e.moveSpeed);
-      row('XP', e.xp); if (e.boss) row('Type', 'Boss'); if (e.skills && e.skills.length) row('Skills', badges(e.skills));
+      row('XP', e.xp); if (e.boss) row('Type', 'Boss'); if (e.skills && e.skills.length) row('Arts', badges(e.skills));
     }
     if (e.type === 'class') {
       if (e.attributes) row('Attributes', badges(Object.keys(e.attributes).map(function (k) { return k + ' ' + e.attributes[k]; })));
-      if (e.skills && e.skills.length) row('Signature skills', badges(e.skills));
+      if (e.skills && e.skills.length) row('Signature arts', badges(e.skills));
     }
 
     // The monster itself, drawn by the game's own painters; the drawer leads
@@ -551,7 +552,7 @@ import {skillAcquisition, supportRules, supportMatchesTags, compareEntries, matc
 
     return '<div class="dhead">' +
       (window.HWIcons&&['skill','support','unique'].includes(e.type)?window.HWIcons.html(e,e.type):'') +
-      '<div class="titles"><div class="dk" style="color:' + ac + '">' + e.type + '</div>' +
+      '<div class="titles"><div class="dk" style="color:' + ac + '">' + (KIND_LABEL[e.type] || e.type) + '</div>' +
       '<h2 id="drawer-title" tabindex="-1">' + esc(e.name) + '</h2>' +
       '<div class="idline">' + esc(e.id) + '</div></div>' +
       '<button class="close" aria-label="Close">✕</button></div>' +

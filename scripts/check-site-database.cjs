@@ -36,7 +36,7 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>app.exit(1),
  check('excluded host tags veto a support even with a matching requirement',await js('!document.querySelector(".card[data-id=spell_echo]")'));
  await js('document.querySelector("#clearf").click();true');await query('tag:spell');
  check('tag search uses the same support compatibility rules',await js('!!document.querySelector(".card[data-id=spell_echo]")&&!!document.querySelector(".card[data-id=alacrity]")'));
- await query('Spell Echo');await until('document.querySelector(".card[data-id=spell_echo]")');
+ await query('Arcane Reprise');await until('document.querySelector(".card[data-id=spell_echo]")');
  check('cards begin with a compact two-line description',await js('(()=>{const d=document.querySelector(".card .cdesc");return d.clientHeight<45&&d.scrollHeight>d.clientHeight})()'));
  const at=await js('(()=>{const c=document.querySelector(".card");c.scrollIntoView({behavior:"instant",block:"center"});const r=c.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+25)}})()');
  win.webContents.sendInputEvent({type:'mouseMove',...at});await until('document.querySelector(".card.is-reading")&&document.querySelector(".cdesc").clientHeight>=document.querySelector(".cdesc-copy").scrollHeight');
@@ -54,7 +54,7 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>app.exit(1),
  check('click still opens detailed mechanics and authored data',await js('document.querySelector("#drawer-title").textContent==="The Emberbrand"&&document.querySelector("#drawer details.raw")&&new URLSearchParams(location.search).get("id")==="emberbrand"'));
  await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
  await win.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
- await win.loadURL(base+'/database/?type=support&q=Spell%20Echo');await until('document.querySelector(".card-read")');
+ await win.loadURL(base+'/database/?type=support&q=Arcane%20Reprise');await until('document.querySelector(".card-read")');
  check('touch screens provide an explicit reading control',await js('document.querySelector(".card-read").getBoundingClientRect().height>=32'));
  await js('document.querySelector(".card-read").click();true');await wait(350);
  check('touch expansion leaves the mechanics drawer closed',await js('document.querySelector(".card-read").getAttribute("aria-expanded")==="true"&&document.querySelector("#drawer").hidden&&document.querySelector(".cdesc").clientHeight>=document.querySelector(".cdesc-copy").scrollHeight'));

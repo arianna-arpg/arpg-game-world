@@ -117,7 +117,7 @@ export function revengeQuestDefs(): QuestDef[] {
         && !ctx.runLedger.revenge_taken && revengeFactionOf(ctx.accountLedger) === row.id,
       reward: { xp: 2200, passivePoints: 1, skillChoice: ORACLE_MEMORY_REWARD,
         ledger: { quests_completed: 1, oracle_commander_done: 1 },
-        choicePrompt: '“The road is yours to choose.” Choose any skill you have explicitly unlocked, as a magic Memory. Classes awaiting their Vault Unlock do not add their skills here.' },
+        choicePrompt: '“The road is yours to choose.” Choose any art you have explicitly unlocked, as a magic Memory. Classes awaiting their Vault Unlock do not add their arts here.' },
       turnIn: { giver: 'townsfolk_oracle', prompt: 'The commander falls. Return to the Oracle in Lastlight and choose a magic Memory for this life.' },
     };
     return [cullQuest(row), rescue, remembrance];

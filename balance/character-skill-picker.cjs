@@ -52,7 +52,7 @@ module.exports = async function verifySkillPicker({win,run,wait,capture}) {
   await confirm(initial.ids[0],false);
   const skillPickerHint = () => run(() => {
     const tip=document.querySelector('#tooltip');
-    return !tip.classList.contains('hidden') && tip.textContent.includes('Inspect learned skill');
+    return !tip.classList.contains('hidden') && tip.textContent.includes('Inspect learned art');
   });
   const hoverPicker = async () => {
     const p=await run(()=>{const r=document.querySelector('[data-sheet-inspect]').getBoundingClientRect();return {x:Math.floor(r.left+r.width/2),y:Math.floor(r.top+r.height/2)};});

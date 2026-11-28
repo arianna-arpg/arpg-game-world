@@ -110,11 +110,11 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_p5_prw_combo_elem', wedge: 'prw', theme: 'tempo', shape: 'fork', pass: 5,
     nodes: [
       n('entry', 'small', 'Varied Cadence', '12% increased combo window; 6% increased elemental damage.', m('comboWindow', 'increased', 0.12), m('damage', 'increased', 0.06, ['fire']), m('damage', 'increased', 0.06, ['cold']), m('damage', 'increased', 0.06, ['lightning'])),
-      n('a', 'small', 'Shifting Hue', '12% increased elemental damage while weaving varied skills.', m('damage', 'increased', 0.12, ['fire'], 'comboVaried'), m('damage', 'increased', 0.12, ['cold'], 'comboVaried'), m('damage', 'increased', 0.12, ['lightning'], 'comboVaried')),
-      n('b', 'small', 'Keen Transition', '+3% critical strike chance while weaving varied skills; 6% increased attack speed.', m('critChance', 'flat', 0.03, undefined, 'comboVaried'), m('attackSpeed', 'increased', 0.06)),
-      n('', 'notable', 'Weaving Spectrum', 'While weaving varied skills: gain 5% of physical damage as extra fire, cold, and lightning damage; 20% increased combo window.', m('gainAs_physical_fire', 'flat', 0.05, undefined, 'comboVaried'), m('gainAs_physical_cold', 'flat', 0.05, undefined, 'comboVaried'), m('gainAs_physical_lightning', 'flat', 0.05, undefined, 'comboVaried'), m('comboWindow', 'increased', 0.20)),
-      n('tailA', 'notable', 'Rhythmic Convergence', 'While weaving varied skills: +8% fire, cold, and lightning penetration and 12% increased attack and cast speed.', m('firePen', 'flat', 0.08, undefined, 'comboVaried'), m('coldPen', 'flat', 0.08, undefined, 'comboVaried'), m('lightningPen', 'flat', 0.08, undefined, 'comboVaried'), m('attackSpeed', 'increased', 0.12, undefined, 'comboVaried'), m('castSpeed', 'increased', 0.12, undefined, 'comboVaried')),
-      n('tailB', 'keystone', 'Prismatic Cadence', 'While weaving varied skills: 25% more elemental damage; while repeating the same skill: 45% less damage.', m('damage', 'more', 0.25, ['fire'], 'comboVaried'), m('damage', 'more', 0.25, ['cold'], 'comboVaried'), m('damage', 'more', 0.25, ['lightning'], 'comboVaried'), m('damage', 'more', -0.45, undefined, 'comboRepeated')),
+      n('a', 'small', 'Shifting Hue', '12% increased elemental damage while weaving varied arts.', m('damage', 'increased', 0.12, ['fire'], 'comboVaried'), m('damage', 'increased', 0.12, ['cold'], 'comboVaried'), m('damage', 'increased', 0.12, ['lightning'], 'comboVaried')),
+      n('b', 'small', 'Keen Transition', '+3% critical strike chance while weaving varied arts; 6% increased attack speed.', m('critChance', 'flat', 0.03, undefined, 'comboVaried'), m('attackSpeed', 'increased', 0.06)),
+      n('', 'notable', 'Weaving Spectrum', 'While weaving varied arts: gain 5% of physical damage as extra fire, cold, and lightning damage; 20% increased combo window.', m('gainAs_physical_fire', 'flat', 0.05, undefined, 'comboVaried'), m('gainAs_physical_cold', 'flat', 0.05, undefined, 'comboVaried'), m('gainAs_physical_lightning', 'flat', 0.05, undefined, 'comboVaried'), m('comboWindow', 'increased', 0.20)),
+      n('tailA', 'notable', 'Rhythmic Convergence', 'While weaving varied arts: +8% fire, cold, and lightning penetration and 12% increased attack and cast speed.', m('firePen', 'flat', 0.08, undefined, 'comboVaried'), m('coldPen', 'flat', 0.08, undefined, 'comboVaried'), m('lightningPen', 'flat', 0.08, undefined, 'comboVaried'), m('attackSpeed', 'increased', 0.12, undefined, 'comboVaried'), m('castSpeed', 'increased', 0.12, undefined, 'comboVaried')),
+      n('tailB', 'keystone', 'Prismatic Cadence', 'While weaving varied arts: 25% more elemental damage; while repeating the same art: 45% less damage.', m('damage', 'more', 0.25, ['fire'], 'comboVaried'), m('damage', 'more', 0.25, ['cold'], 'comboVaried'), m('damage', 'more', 0.25, ['lightning'], 'comboVaried'), m('damage', 'more', -0.45, undefined, 'comboRepeated')),
     ],
   },
   {
@@ -165,7 +165,7 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Deploy & Shelter', '10% increased construct cast rate; 10% increased ward gained.', m('constructCastRate', 'increased', 0.10), m('wardGain', 'increased', 0.10)),
       n('a', 'small', 'Rigged Escape', '6% increased movement speed; 10% increased construct damage.', m('moveSpeed', 'increased', 0.06), m('damage', 'increased', 0.10, ['construct'])),
       n('b', 'small', 'Field Curtain', '12% slower ward decay; 10% increased evasion.', m('wardDecay', 'more', -0.12), m('evasion', 'increased', 0.10)),
-      procNode('', 'notable', 'workshop_aegis', 'Field-Kit Shelter', 'Casting a construct skill grants 10% of maximum life as ward; 15% increased construct cast rate; 10% increased movement speed.', '#bbaa78', {
+      procNode('', 'notable', 'workshop_aegis', 'Field-Kit Shelter', 'Casting a construct art grants 10% of maximum life as ward; 15% increased construct cast rate; 10% increased movement speed.', '#bbaa78', {
         trigger: 'cast', tags: ['construct'], icd: 4,
         effect: { type: 'ward', pctMaxLife: 0.10 },
       }, m('constructCastRate', 'increased', 0.15), m('moveSpeed', 'increased', 0.10)),
@@ -214,9 +214,9 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_p5_fin_move_ailment', wedge: 'fin', theme: 'guile', shape: 'diamond', pass: 5,
     nodes: [
       n('entry', 'small', 'Fleeting Cut', '10% increased ailment magnitude while moving; 6% increased movement speed.', m('statusMagnitude', 'increased', 0.10, undefined, 'moving'), m('moveSpeed', 'increased', 0.06)),
-      n('a', 'small', 'Parting Sting', '+10% DoT rupture on expiry; 8% increased movement skill cooldown recovery.', m('dotRupture', 'flat', 0.10), m('cooldownRecovery', 'increased', 0.08, ['movement'])),
+      n('a', 'small', 'Parting Sting', '+10% DoT rupture on expiry; 8% increased movement art cooldown recovery.', m('dotRupture', 'flat', 0.10), m('cooldownRecovery', 'increased', 0.08, ['movement'])),
       n('b', 'small', 'Wandering Plague', '12% increased damage against afflicted enemies; 10% increased evasion.', m('damage', 'increased', 0.12, ['vs:afflicted']), m('evasion', 'increased', 0.10)),
-      procNode('', 'notable', 'slip_rupture', 'Hit-and-Wither', 'For 5 seconds after using a movement skill: 25% increased ailment magnitude and +25% DoT rupture on expiry; 15% increased ailment magnitude while moving.', '#b8bd83', {
+      procNode('', 'notable', 'slip_rupture', 'Hit-and-Wither', 'For 5 seconds after using a movement art: 25% increased ailment magnitude and +25% DoT rupture on expiry; 15% increased ailment magnitude while moving.', '#b8bd83', {
         trigger: 'cast', tags: ['movement'], icd: 4,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_slip_rupture', duration: 5, mods: [m('statusMagnitude', 'increased', 0.25), m('dotRupture', 'flat', 0.25)] } },
       }, m('statusMagnitude', 'increased', 0.15, undefined, 'moving')),
@@ -234,7 +234,7 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Flash-Freeze Spark', '14% increased cold damage against shocked enemies.', m('damage', 'increased', 0.14, ['cold', 'vs:shock'])),
       n('', 'notable', 'Thermal Current', '20% increased lightning damage against chilled enemies; 20% increased cold damage against shocked enemies; +12% chill and shock chance.', m('damage', 'increased', 0.20, ['lightning', 'vs:chill']), m('damage', 'increased', 0.20, ['cold', 'vs:shock']), m('apply_chill', 'flat', 0.12), m('apply_shock', 'flat', 0.12)),
       n('tailA', 'notable', 'Supercooled Arc', '+12% cold penetration against shocked enemies; +12% lightning penetration against chilled enemies.', m('coldPen', 'flat', 0.12, ['vs:shock']), m('lightningPen', 'flat', 0.12, ['vs:chill'])),
-      procNode('tailB', 'keystone', 'thermoelectric_arc', 'Thermoelectric Cascade', 'Inflicting chill automatically shocks the target; 16% increased cold and lightning damage; 15% less skill effect duration.', '#8cc6d3', {
+      procNode('tailB', 'keystone', 'thermoelectric_arc', 'Thermoelectric Cascade', 'Inflicting chill automatically shocks the target; 16% increased cold and lightning damage; 15% less art effect duration.', '#8cc6d3', {
         trigger: 'statusApply', status: 'chill', icd: 0.75,
         effect: { type: 'status', status: 'shock', magnitude: 1.0 },
       }, m('damage', 'increased', 0.16, ['cold']), m('damage', 'increased', 0.16, ['lightning']), m('effectDuration', 'more', -0.15)),
@@ -273,16 +273,16 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Spent Spite', '12% increased chaos damage while on low mana; +4% chaos penetration.', m('damage', 'increased', 0.12, ['chaos'], 'lowMana'), m('chaosPen', 'flat', 0.04)),
       n('', 'notable', 'Debt-Fed Entropy', '+22% overdrive debt limit; 20% faster overdrive recovery; while on low mana: 20% increased chaos damage and 12% increased cast speed.', m('overdriveCap', 'flat', 0.22), m('overdriveRecovery', 'increased', 0.20), m('damage', 'increased', 0.20, ['chaos'], 'lowMana'), m('castSpeed', 'increased', 0.12, undefined, 'lowMana')),
       n('tailA', 'notable', 'Spiteful Repayment', '+30% overdrive repayment flow while casting; +10% chaos penetration; 16% increased chaos ailment magnitude.', m('overdriveFlow', 'flat', 0.30), m('chaosPen', 'flat', 0.10), m('statusMagnitude', 'increased', 0.16, ['chaos'])),
-      n('tailB', 'notable', 'Abyssal Credit', '+35% overdrive debt limit; 15% more chaos damage; 20% faster overdrive recovery; skills cost 20% more mana.', m('overdriveCap', 'flat', 0.35), m('damage', 'more', 0.15, ['chaos']), m('overdriveRecovery', 'increased', 0.20), m('manaCost', 'more', 0.20)),
+      n('tailB', 'notable', 'Abyssal Credit', '+35% overdrive debt limit; 15% more chaos damage; 20% faster overdrive recovery; arts cost 20% more mana.', m('overdriveCap', 'flat', 0.35), m('damage', 'more', 0.15, ['chaos']), m('overdriveRecovery', 'increased', 0.20), m('manaCost', 'more', 0.20)),
     ],
   },
   {
     id: 'exp_p5_wil_burn_corpse', wedge: 'wil', theme: 'fire', shape: 'diamond', pass: 5,
     nodes: [
-      n('entry', 'small', 'Dry Tallow', '+10% chance to inflict burn; 10% increased corpse skill damage.', m('apply_burn', 'flat', 0.10), m('damage', 'increased', 0.10, ['corpse'])),
+      n('entry', 'small', 'Dry Tallow', '+10% chance to inflict burn; 10% increased corpse art damage.', m('apply_burn', 'flat', 0.10), m('damage', 'increased', 0.10, ['corpse'])),
       n('a', 'small', 'Crematory Heat', '12% increased fire damage against burning enemies; 8% increased fire area of effect.', m('damage', 'increased', 0.12, ['fire', 'vs:burn']), m('aoeRadius', 'increased', 0.08, ['fire'])),
-      n('b', 'small', 'Stacked Pyre', '10% increased corpse skill damage; 10% increased fire damage.', m('damage', 'increased', 0.10, ['corpse']), m('damage', 'increased', 0.10, ['fire'])),
-      procNode('', 'notable', 'cremation_pyre', 'Cinder-Bier', 'Slaying a burning enemy erupts in a fiery blast around you; +8% fire penetration; 18% increased corpse skill damage.', '#dca07a', {
+      n('b', 'small', 'Stacked Pyre', '10% increased corpse art damage; 10% increased fire damage.', m('damage', 'increased', 0.10, ['corpse']), m('damage', 'increased', 0.10, ['fire'])),
+      procNode('', 'notable', 'cremation_pyre', 'Cinder-Bier', 'Slaying a burning enemy erupts in a fiery blast around you; +8% fire penetration; 18% increased corpse art damage.', '#dca07a', {
         trigger: 'kill', vs: ['burn'], icd: 0.6,
         effect: { type: 'burst', damage: 'fire', base: 26, perLevel: 4, radius: 135 },
       }, m('firePen', 'flat', 0.08), m('damage', 'increased', 0.18, ['corpse'])),
@@ -311,11 +311,11 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
         trigger: 'minionDeath', icd: 2.5,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_funeral_surge', duration: 5, mods: [m('damage', 'increased', 0.24, ['spell']), m('castSpeed', 'increased', 0.16)] } },
       }, m('minionLife', 'increased', 0.15)),
-      procNode('tailA', 'notable', 'funeral_cooldown', 'Borrowed Hourglass', 'When a minion dies, reduce active skill cooldowns by 1.2 seconds; 18% faster persistent minion respawn.', '#8fbeb8', {
+      procNode('tailA', 'notable', 'funeral_cooldown', 'Borrowed Hourglass', 'When a minion dies, reduce active art cooldowns by 1.2 seconds; 18% faster persistent minion respawn.', '#8fbeb8', {
         trigger: 'minionDeath', icd: 3.5,
         effect: { type: 'cooldown', seconds: 1.2 },
       }, m('minionRespawnTime', 'more', -0.18)),
-      n('tailB', 'keystone', 'Necrotic Dynamo', '2.5% more spell damage and +3% spell critical strike multiplier for each recent minion death (up to 25); -1 maximum minion; skills cost 10% more mana.', g('damage', 'more', 0.025, 'recentMinionDeaths', ['spell']), g('critMulti', 'flat', 0.03, 'recentMinionDeaths', ['spell']), m('minionMaxCount', 'flat', -1), m('manaCost', 'more', 0.10)),
+      n('tailB', 'keystone', 'Necrotic Dynamo', '2.5% more spell damage and +3% spell critical strike multiplier for each recent minion death (up to 25); -1 maximum minion; arts cost 10% more mana.', g('damage', 'more', 0.025, 'recentMinionDeaths', ['spell']), g('critMulti', 'flat', 0.03, 'recentMinionDeaths', ['spell']), m('minionMaxCount', 'flat', -1), m('manaCost', 'more', 0.10)),
     ],
   },
   {
@@ -333,10 +333,10 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p5_wis_storm_summon', wedge: 'wis', theme: 'lightning', shape: 'diamond', pass: 5,
     nodes: [
-      n('entry', 'small', 'Cloud-Spurred Pack', '10% increased storm skill damage; 8% increased minion action speed.', m('damage', 'increased', 0.10, ['storm']), m('minionHaste', 'increased', 0.08)),
+      n('entry', 'small', 'Cloud-Spurred Pack', '10% increased storm art damage; 8% increased minion action speed.', m('damage', 'increased', 0.10, ['storm']), m('minionHaste', 'increased', 0.08)),
       n('a', 'small', 'Static Collar', '10% increased minion damage; 8% increased storm area of effect.', m('minionDamage', 'increased', 0.10), m('aoeRadius', 'increased', 0.08, ['storm'])),
-      n('b', 'small', 'Thunder Muster', '8% increased cast speed with summon skills; 10% increased conjure damage.', m('castSpeed', 'increased', 0.08, ['summon']), m('damage', 'increased', 0.10, ['conjure'])),
-      procNode('', 'notable', 'tempest_flock', 'Storm-Spurred Host', 'Casting a storm skill electrifies your minions for 5 seconds, granting 25% increased minion action speed and 22% increased minion damage; 15% increased storm damage; 12% increased minion damage.', '#8cc6d3', {
+      n('b', 'small', 'Thunder Muster', '8% increased cast speed with summon arts; 10% increased conjure damage.', m('castSpeed', 'increased', 0.08, ['summon']), m('damage', 'increased', 0.10, ['conjure'])),
+      procNode('', 'notable', 'tempest_flock', 'Storm-Spurred Host', 'Casting a storm art electrifies your minions for 5 seconds, granting 25% increased minion action speed and 22% increased minion damage; 15% increased storm damage; 12% increased minion damage.', '#8cc6d3', {
         trigger: 'cast', tags: ['storm'], icd: 4.5,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_tempest_flock', duration: 5, mods: [m('minionHaste', 'increased', 0.25), m('minionDamage', 'increased', 0.22)] } },
       }, m('damage', 'increased', 0.15, ['storm']), m('minionDamage', 'increased', 0.12)),
@@ -369,10 +369,10 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p5_cha_song_curse', wedge: 'cha', theme: 'chorus', shape: 'diamond', pass: 5,
     nodes: [
-      n('entry', 'small', 'Hushed Note', '+10% chance to inflict silence with song and curse skills; 8% increased song area of effect.', m('apply_silence', 'flat', 0.10, ['song']), m('apply_silence', 'flat', 0.10, ['curse']), m('aoeRadius', 'increased', 0.08, ['song'])),
+      n('entry', 'small', 'Hushed Note', '+10% chance to inflict silence with song and curse arts; 8% increased song area of effect.', m('apply_silence', 'flat', 0.10, ['song']), m('apply_silence', 'flat', 0.10, ['curse']), m('aoeRadius', 'increased', 0.08, ['song'])),
       n('a', 'small', 'Muted Prey', '14% increased damage against silenced enemies; 8% increased curse area of effect.', m('damage', 'increased', 0.14, ['vs:silence']), m('aoeRadius', 'increased', 0.08, ['curse'])),
       n('b', 'small', 'Dissonant Bar', '10% increased song damage; 10% increased chaos damage.', m('damage', 'increased', 0.10, ['song']), m('damage', 'increased', 0.10, ['chaos'])),
-      n('', 'notable', 'Dirge of Silence', '+20% chance to inflict silence with song and curse skills; 25% increased damage against silenced enemies; 16% increased song and curse area of effect.', m('apply_silence', 'flat', 0.20, ['song']), m('apply_silence', 'flat', 0.20, ['curse']), m('damage', 'increased', 0.25, ['vs:silence']), m('aoeRadius', 'increased', 0.16, ['song']), m('aoeRadius', 'increased', 0.16, ['curse'])),
+      n('', 'notable', 'Dirge of Silence', '+20% chance to inflict silence with song and curse arts; 25% increased damage against silenced enemies; 16% increased song and curse area of effect.', m('apply_silence', 'flat', 0.20, ['song']), m('apply_silence', 'flat', 0.20, ['curse']), m('damage', 'increased', 0.25, ['vs:silence']), m('aoeRadius', 'increased', 0.16, ['song']), m('aoeRadius', 'increased', 0.16, ['curse'])),
     ],
   },
 ];

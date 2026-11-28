@@ -6,7 +6,7 @@ import { LAST_BREATH, BURIAL_GROUND, PATCHWORK, OPEN_INVITATION } from './summon
 registerChoiceGroup({ id: 'gravebinder_wraith', name: 'Name the Departed', options: [
   { id: 'reaver', name: 'Reaver', description: 'Wraiths wield a sweeping scythe and lunge through enemies.', mods: [mod('summonPactForm_reaver', 'flat', 1)] },
   { id: 'rime', name: 'Rime', description: 'Wraiths replace their attacks with ranged cold bolts.', mods: [mod('summonPactForm_rime', 'flat', 1)] },
-  { id: 'dirge', name: 'Dirge', description: 'Wraiths curse enemies with Despair and carry a chaos resistance reducing aura.', mods: [mod('summonPactForm_dirge', 'flat', 1)] },
+  { id: 'dirge', name: 'Dirge', description: 'Wraiths curse enemies with Desolation and carry a chaos resistance reducing aura.', mods: [mod('summonPactForm_dirge', 'flat', 1)] },
 ] });
 
 /** Keep paid node IDs stable. Five independent engines, then optional refinements;
@@ -25,7 +25,7 @@ export const GRAVEBINDER_TREE: VocationNodeDef[] = [
   { id: 'n3', name: 'Grave-Mender', kind: 'notable', x: 245, y: 265, links: ['s3'],
     description: 'Minions regenerate 2% of maximum life each second, helping you hold a burial ground.', mods: [mod('minionRegenPct', 'flat', 0.02)] },
   { id: 'n2', name: 'Undead Resonance', kind: 'notable', x: 120, y: -110, links: ['root'],
-    description: 'Your undead minions gain Resonance innately: compatible supports on their summon skill also serve their own skills without using a Resonance socket. Forwarded support costs still apply.', mods: [mod('summonPact_undead_resonance', 'flat', 1)] },
+    description: 'Your undead minions gain Resonance innately: compatible inscriptions on their summon art also serve their own arts without using a Resonance inscription slot. Forwarded inscription costs still apply.', mods: [mod('summonPact_undead_resonance', 'flat', 1)] },
   { id: 'k1', name: 'Open Invitation', kind: 'keystone', x: -25, y: -230, links: ['root'],
-    description: `Summoning a minion also raises one minion from a different learned summon skill for ${OPEN_INVITATION.reward.duration} seconds, at most once every ${OPEN_INVITATION.cooldown} seconds. The guest inherits that skill’s tree and supports. Up to ${OPEN_INVITATION.reward.maxActive} guests; they cannot invite or fuel other pacts. Corpse-dependent, channel-formation and swarm summons cannot be guests.`, mods: [mod(OPEN_INVITATION.stat, 'flat', 1)] },
+    description: `Summoning a minion also raises one minion from a different learned summon art for ${OPEN_INVITATION.reward.duration} seconds, at most once every ${OPEN_INVITATION.cooldown} seconds. The guest inherits that art’s tree and inscriptions. Up to ${OPEN_INVITATION.reward.maxActive} guests; they cannot invite or fuel other pacts. Corpse-dependent, channel-formation and swarm summons cannot be guests.`, mods: [mod(OPEN_INVITATION.stat, 'flat', 1)] },
 ];

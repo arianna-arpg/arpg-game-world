@@ -62,17 +62,17 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
           <h2><span data-preview-heading>Inventory</span></h2>
           <div class="folio-strip" style="position:absolute;left:0;right:0;top:-26px;width:100%" aria-label="Page tab preview">
             <button type="button" class="folio-tab now" data-interface-tab="Inventory" aria-pressed="true">Inventory</button>
-            <button type="button" class="folio-tab" data-interface-tab="Skills" aria-pressed="false">Skills</button>
+            <button type="button" class="folio-tab" data-interface-tab="Skills" aria-pressed="false">Arts</button>
           </div>
           <div class="build-ribbons" style="--build-rail:34px">
             <button class="build-ribbon" type="button" data-interface-page="Inventory" aria-pressed="true" aria-expanded="true"><span class="build-ribbon-label">${iconSvg('bag','folio-ribbon-icon')} INVENTORY</span></button>
-            <button class="build-ribbon" type="button" data-interface-page="Skills" aria-pressed="false" aria-expanded="false"><span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} SKILLS</span></button>
+            <button class="build-ribbon" type="button" data-interface-page="Skills" aria-pressed="false" aria-expanded="false"><span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} ARTS</span></button>
           </div>
           <div data-preview-pane="Inventory"><h3 class="folio-section-title">Equipped</h3>
             <div class="equipment-figure wd-gear-board">${['helmet','chest','gloves'].map(id => `<span>${equipmentFaceHtml(id)}</span>`).join('')}</div>
             <h3 class="folio-section-title">Bag</h3><div class="wd-interface-slots" aria-hidden="true">${['weapon','ring','boots','','','','',''].map(id => `<span>${id ? equipmentFaceHtml(id) : ''}</span>`).join('')}</div>
           </div>
-          <div data-preview-pane="Skills" hidden><h3 class="folio-section-title">Learned skills</h3>
+          <div data-preview-pane="Skills" hidden><h3 class="folio-section-title">Learned arts</h3>
             ${sampleSkills.map(skill => `<div class="skill-entry" style="border-left:3px solid ${esc(skill.color)}"><b class="name">${esc(skill.name)}</b><div class="tags">${esc(skill.tags.join(' · '))}</div></div>`).join('')}
           </div>
         </div>
@@ -147,7 +147,7 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
   const pageButtons = [...preview.querySelectorAll<HTMLButtonElement>('[data-interface-tab],[data-interface-page]')];
   for (const button of pageButtons) button.addEventListener('click', () => {
     const page = button.dataset.interfaceTab ?? button.dataset.interfacePage!;
-    preview.querySelector<HTMLElement>('[data-preview-heading]')!.textContent = page;
+    preview.querySelector<HTMLElement>('[data-preview-heading]')!.textContent = page === 'Skills' ? 'Arts' : page;
     for (const pane of preview.querySelectorAll<HTMLElement>('[data-preview-pane]')) pane.hidden = pane.dataset.previewPane !== page;
     for (const b of pageButtons) {
       const active = (b.dataset.interfaceTab ?? b.dataset.interfacePage) === page;

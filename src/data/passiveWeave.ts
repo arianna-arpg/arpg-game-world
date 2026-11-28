@@ -25,10 +25,10 @@ export const PASSIVE_DISCIPLINES:PassiveDiscipline[]=[
     p('a','Moving Edge','8% increased damage while moving.',m('damage','increased',.08,undefined,'moving')),
     p('b','Road Cadence','5% increased attack and cast speed while moving.',m('attackSpeed','increased',.05,undefined,'moving'),m('castSpeed','increased',.05,undefined,'moving')),
   ],powers:[
-    event('empty_stride','Run on Empty','Using a movement skill while on low mana restores 12% of your maximum mana.',{trigger:'cast',tags:['movement'],when:'lowMana',icd:3,effect:{type:'restore',resource:'mana',pctMax:.12}}),
-    p('pilgrim_blow','The Pilgrim\'s Blow','After using a movement skill, gain +28% critical strike multiplier and 10% increased attack and cast speed.',m('critMulti','flat',.28,undefined,'recentlyMoved'),m('attackSpeed','increased',.10,undefined,'recentlyMoved'),m('castSpeed','increased',.10,undefined,'recentlyMoved')),
+    event('empty_stride','Run on Empty','Using a movement art while on low mana restores 12% of your maximum mana.',{trigger:'cast',tags:['movement'],when:'lowMana',icd:3,effect:{type:'restore',resource:'mana',pctMax:.12}}),
+    p('pilgrim_blow','The Pilgrim\'s Blow','After using a movement art, gain +28% critical strike multiplier and 10% increased attack and cast speed.',m('critMulti','flat',.28,undefined,'recentlyMoved'),m('attackSpeed','increased',.10,undefined,'recentlyMoved'),m('castSpeed','increased',.10,undefined,'recentlyMoved')),
     p('passing_shelter','Passing Shelter','+12 maximum insight; while moving, gain 18% increased insight efficiency and 6% increased evasion.',m('insight','flat',12),m('insightEfficiency','increased',.18,undefined,'moving'),m('evasion','increased',.06,undefined,'moving')),
-    p('running_reserves','Running Reserves','After using a movement skill, gain 20% increased skill-charge recovery; movement skills cost 10% less mana.',m('skillChargeRate','increased',.20,undefined,'recentlyMoved'),m('manaCost','more',-.10,['movement'])),
+    p('running_reserves','Running Reserves','After using a movement art, gain 20% increased art-charge recovery; movement arts cost 10% less mana.',m('skillChargeRate','increased',.20,undefined,'recentlyMoved'),m('manaCost','more',-.10,['movement'])),
   ]},
   {id:'rooted',name:'The Unmoving Eye',homes:['int','for'],training:[
     p('entry','Take Root','8% increased armor while stationary.',m('armor','increased',.08,undefined,'stationary')),
@@ -38,7 +38,7 @@ export const PASSIVE_DISCIPLINES:PassiveDiscipline[]=[
     event('still_mercy','The Still Hand','While stationary, regenerate 1% of maximum life per second. Becoming stationary also grants 15% increased armor and 20% increased healing received for 4 seconds.',{trigger:'condition',condition:'stationary',icd:6,effect:{type:'buff',buff:{type:'buff',id:'weave_still_mercy',duration:4,mods:[m('armor','increased',.15),m('healTaken','increased',.20)]}}},m('lifeRegenPct','flat',.01,undefined,'stationary')),
     p('rooted_read','Read Without Moving','+14 maximum insight. Shifts 50% of insight generation from movement to standing still; 15% less movement speed.',m('insight','flat',14),m('insightInversion','flat',.5),m('moveSpeed','more',-.15)),
     p('three_beat_siege','Three Beats of Silence','After standing still for 3 seconds, gain 22% increased projectile damage, +8% armor penetration, and +8% elemental penetration.',gate('damage','increased',.22,'still',3,['projectile']),gate('armorPen','flat',.08,'still',3),gate('firePen','flat',.08,'still',3),gate('coldPen','flat',.08,'still',3),gate('lightningPen','flat',.08,'still',3)),
-    p('rooted_channel','Rooted Current','While stationary, channeled skills gain 25% increased turn speed; while channeling, gain 14% increased armor and energy shield.',m('channelTurnRate','increased',.25,undefined,'stationary'),m('armor','increased',.14,undefined,'channeling'),m('energyShield','increased',.14,undefined,'channeling')),
+    p('rooted_channel','Rooted Current','While stationary, channeled arts gain 25% increased turn speed; while channeling, gain 14% increased armor and energy shield.',m('channelTurnRate','increased',.25,undefined,'stationary'),m('armor','increased',.14,undefined,'channeling'),m('energyShield','increased',.14,undefined,'channeling')),
   ]},
   {id:'skirmisher',name:'The Unfair Angle',homes:['fin','prw'],training:[
     p('entry','Find the Opening','+20 accuracy.',m('accuracy','flat',20)),
@@ -52,7 +52,7 @@ export const PASSIVE_DISCIPLINES:PassiveDiscipline[]=[
   ]},
   {id:'grappler',name:'Bodies as Weapons',homes:['str','for'],training:[
     p('entry','Learn the Grip','+8% grip strength.',m('gripPower','flat',.08)),
-    p('a','Commit the Throw','8% increased damage with throw skills.',m('damage','increased',.08,['throw'])),
+    p('a','Commit the Throw','8% increased damage with throw arts.',m('damage','increased',.08,['throw'])),
     p('b','Braced Hips','6% increased weight.',m('weight','increased',.06)),
   ],powers:[
     event('wall_fury','The Wall Answers','Knocking an enemy into terrain grants 1 Fury charge, up to 3 charges.',{trigger:'collision',icd:3,effect:{type:'gainCharge',charge:'fury',amount:1,max:3}}),
@@ -73,11 +73,11 @@ export const PASSIVE_DISCIPLINES:PassiveDiscipline[]=[
   {id:'munitions',name:'The Last Cartridge',homes:['dex','prw'],training:[
     p('entry','Rack and Breathe','8% increased reload speed.',m('reloadSpeed','increased',.08)),
     p('a','Careful Loading','6% increased munition damage.',m('damage','increased',.06,['munition'])),
-    p('b','Spare Powder','Munition skills cost 4% less mana.',m('manaCost','more',-.04,['munition'])),
+    p('b','Spare Powder','Munition arts cost 4% less mana.',m('manaCost','more',-.04,['munition'])),
   ],powers:[
     event('rack_memory','Remember the First Shot','Reloading empowers your next munition hit within 6 seconds to deal 20% more damage.',{trigger:'cast',tags:['reload'],icd:4,effect:{type:'buff',buff:{type:'buff',id:'weave_rack_memory',duration:6,consumeOn:{on:'hit',tags:['munition']},mods:[m('damage','more',.20,['munition'])]}}}),
     p('last_word','Keep the Last Word','25% increased final-round damage; 8% less reload speed.',m('finalRoundDamage','increased',.25),m('reloadSpeed','more',-.08)),
-    p('surplus_round','One More in the Chamber','Munition skills gain +1 maximum charge but recover charges 10% slower.',m('skillCharges','flat',1,['munition']),m('skillChargeRate','more',-.10,['munition'])),
+    p('surplus_round','One More in the Chamber','Munition arts gain +1 maximum charge but recover charges 10% slower.',m('skillCharges','flat',1,['munition']),m('skillChargeRate','more',-.10,['munition'])),
     p('rack_under_fire','Rack Under Fire','After taking a hit: 25% increased reload speed and 14% increased evasion.',m('reloadSpeed','increased',.25,undefined,'recentlyHurt'),m('evasion','increased',.14,undefined,'recentlyHurt')),
   ]},
   {id:'alchemist',name:'The Traveling Apothecary',homes:['wis','cha'],training:[
@@ -86,7 +86,7 @@ export const PASSIVE_DISCIPLINES:PassiveDiscipline[]=[
     p('b','A Small Reserve','+6 maximum mana.',m('mana','flat',6)),
   ],powers:[
     event('red_glass','Red Glass Shelter','Picking up a life orb grants ward equal to 4% of your maximum life.',{trigger:'orbPickup',orb:'life',icd:3,effect:{type:'ward',pctMaxLife:.04}}),
-    p('emergency_sip','Emergency Sip','Flask skills can be used during other actions without interrupting them, but restore 8% less.',m('reflex','flat',1,['flask']),m('restorePower','more',-.08,['flask'])),
+    p('emergency_sip','Emergency Sip','Flask arts can be used during other actions without interrupting them, but restore 8% less.',m('reflex','flat',1,['flask']),m('restorePower','more',-.08,['flask'])),
     p('prepared_draught','Prepared Draught','Bank up to 1 flask use at full life or mana to trigger automatically when you take life damage; flasks restore 10% less.',m('pourPrime','flat',1,['flask']),m('restorePower','more',-.10,['flask'])),
     p('surge_bargain','The Surge Bargain','Upfront flask recovery is 20% stronger, while over-time flask recovery is 15% weaker.',m('pourPower_surge','more',.20,['flask']),m('pourPower_settle','more',-.15,['flask'])),
   ]},
@@ -141,19 +141,19 @@ export const PASSIVE_DISCIPLINES:PassiveDiscipline[]=[
     {...p('quiet_dominion','Quiet Dominion','+8 maximum mana. While above 70% unreserved mana, drains 1.5 mana per second to grant 3 ward per second.',m('mana','flat',8)),conduit:{from:'mana',to:'ward',drainFlat:1.5,ratio:2,floor:.7}},
   ]},
   {id:'undertaker',name:'The Useful Dead',homes:['wis','wil'],training:[
-    p('entry','Grave Work','Corpse skills cost 5% less mana.',m('manaCost','more',-.05,['corpse'])),
-    p('a','Ashen Hands','6% increased corpse-skill damage.',m('damage','increased',.06,['corpse'])),
+    p('entry','Grave Work','Corpse arts cost 5% less mana.',m('manaCost','more',-.05,['corpse'])),
+    p('a','Ashen Hands','6% increased corpse-art damage.',m('damage','increased',.06,['corpse'])),
     p('b','Keeper\'s Rest','Regenerate 0.3 life per second.',m('lifeRegen','flat',.3)),
   ],powers:[
-    event('funeral_clock','The Funeral Clock','Using a corpse skill reduces active summon-skill cooldowns by 0.8 seconds.',{trigger:'cast',tags:['corpse'],icd:4,effect:{type:'cooldown',seconds:.8,tags:['summon']}}),
-    p('grave_procession','A Longer Procession','Corpse skills consume or raise 1 additional corpse, but cost 15% more mana.',m('corpseBatch','flat',1),m('manaCost','more',.15,['corpse'])),
-    p('wakeflame_scribe','Ashen Scribe','Each living minion grants 3% increased corpse-skill damage; while you have 3 or more minions, corpse skills cost 15% less mana.',g('damage','increased',.03,'minions',['corpse']),gate('manaCost','more',-.15,'minions',3,['corpse'])),
-    p('mourning_pace','Mourning Pace','Minions gain 12% increased movement speed and take 8% less damage; while you have 2 or more minions, corpse skills deal 15% increased damage.',m('minionMoveSpeed','increased',.12),m('minionDamageTaken','more',-.08),gate('damage','increased',.15,'minions',2,['corpse'])),
+    event('funeral_clock','The Funeral Clock','Using a corpse art reduces active summon-art cooldowns by 0.8 seconds.',{trigger:'cast',tags:['corpse'],icd:4,effect:{type:'cooldown',seconds:.8,tags:['summon']}}),
+    p('grave_procession','A Longer Procession','Corpse arts consume or raise 1 additional corpse, but cost 15% more mana.',m('corpseBatch','flat',1),m('manaCost','more',.15,['corpse'])),
+    p('wakeflame_scribe','Ashen Scribe','Each living minion grants 3% increased corpse-art damage; while you have 3 or more minions, corpse arts cost 15% less mana.',g('damage','increased',.03,'minions',['corpse']),gate('manaCost','more',-.15,'minions',3,['corpse'])),
+    p('mourning_pace','Mourning Pace','Minions gain 12% increased movement speed and take 8% less damage; while you have 2 or more minions, corpse arts deal 15% increased damage.',m('minionMoveSpeed','increased',.12),m('minionDamageTaken','more',-.08),gate('damage','increased',.15,'minions',2,['corpse'])),
   ]},
   {id:'commander',name:'A Few Trusted Hands',homes:['wis','for'],training:[
     p('entry','Keep Them Close','Minions gain 6% increased maximum life.',m('minionLife','increased',.06)),
     p('a','Clear Orders','Minions gain 6% increased damage.',m('minionDamage','increased',.06)),
-    p('b','Shared Rations','Summon skills cost 4% less mana.',m('manaCost','more',-.04,['summon'])),
+    p('b','Shared Rations','Summon arts cost 4% less mana.',m('manaCost','more',-.04,['summon'])),
   ],powers:[
     event('delegated_breath','Delegated Breath','Your minions\' hits restore 2% of your maximum mana.',{trigger:'hit',tags:['summon'],minionCarry:true,icd:3,effect:{type:'restore',resource:'mana',pctMax:.02}}),
     p('close_formation','Close Formation','Minions stay close to defend you and take 12% less damage, but deal 8% less damage.',m('minionGuard','flat',1),m('minionDamageTaken','more',-.12),m('minionDamage','more',-.08)),
@@ -165,7 +165,7 @@ export const PASSIVE_DISCIPLINES:PassiveDiscipline[]=[
     p('a','Strike the Gap','6% increased melee damage.',m('damage','increased',.06,['melee'])),
     p('b','Workshop Footing','+6 maximum poise.',m('poise','flat',6)),
   ],powers:[
-    event('trap_hammer','Anvil and Spring','Using a construct skill empowers your next melee hit within 5 seconds to deal 25% more damage and 30% increased poise damage.',{trigger:'cast',tags:['construct'],icd:4,effect:{type:'buff',buff:{type:'buff',id:'weave_trap_hammer',duration:5,consumeOn:{on:'hit',tags:['melee']},mods:[m('damage','more',.25,['melee']),m('poiseDamage','increased',.30,['melee'])]}}}),
+    event('trap_hammer','Anvil and Spring','Using a construct art empowers your next melee hit within 5 seconds to deal 25% more damage and 30% increased poise damage.',{trigger:'cast',tags:['construct'],icd:4,effect:{type:'buff',buff:{type:'buff',id:'weave_trap_hammer',duration:5,consumeOn:{on:'hit',tags:['melee']},mods:[m('damage','more',.25,['melee']),m('poiseDamage','increased',.30,['melee'])]}}}),
     p('taut_geometry','Taut Geometry','25% increased tether damage and 12% increased construct attack and cast speed.',m('tetherDamage','increased',.25),m('constructCastRate','increased',.12)),
     p('planted_workshop','Planted Workshop','After standing still for 2 seconds, constructs deal 20% increased damage and cost 8% less mana.',gate('damage','increased',.20,'still',2,['construct']),gate('manaCost','more',-.08,'still',2,['construct'])),
     p('siege_saboteur','Siege Saboteur','Constructs deal 15% increased damage; 15% more damage against immobile enemies and 12% more damage against targetable monster parts.',m('damage','increased',.15,['construct']),m('siegebreaker','flat',.15),m('limbreaver','flat',.12)),
@@ -177,7 +177,7 @@ export const PASSIVE_DISCIPLINES:PassiveDiscipline[]=[
   ],powers:[
     event('spell_hunger','The Spell Hungers for Steel','Casting a spell grants your next attack hit within 5 seconds +2% life leech and +15% critical multiplier.',{trigger:'cast',tags:['spell'],icd:4,effect:{type:'buff',buff:{type:'buff',id:'weave_spell_hunger',duration:5,consumeOn:{on:'hit',tags:['attack']},mods:[m('lifeLeech','flat',.02,['attack']),m('critMulti','flat',.15,['attack'])]}}}),
     p('mana_in_the_blade','Mana in the Blade','Attack hits gain added lightning damage equal to 1% of your base maximum mana; attacks cost 10% more mana.',link('addedLightning','mana',.01,['attack']),m('manaCost','more',.10,['attack'])),
-    p('three_arts','Three Arts, One Hand','After using three different skills in a row: 15% increased spell damage and +2 life on hit with attacks.',m('damage','increased',.15,['spell'],'comboVaried'),m('lifeOnHit','flat',2,['attack'],'comboVaried')),
+    p('three_arts','Three Arts, One Hand','After using three different arts in a row: 15% increased spell damage and +2 life on hit with attacks.',m('damage','increased',.15,['spell'],'comboVaried'),m('lifeOnHit','flat',2,['attack'],'comboVaried')),
     p('borrowed_faces','Woven Steel','12% increased attack and spell damage, 6% increased attack and cast speed, and gain 10% of physical damage as extra lightning damage.',m('damage','increased',.12,['attack']),m('damage','increased',.12,['spell']),m('attackSpeed','increased',.06),m('castSpeed','increased',.06),m('gainAs_physical_lightning','flat',.10)),
   ]},
   {id:'fortune',name:'Calculated Fortune',homes:['prw','int'],training:[
@@ -188,7 +188,7 @@ export const PASSIVE_DISCIPLINES:PassiveDiscipline[]=[
     event('missed_jackpot','A Missed Jackpot','Landing a non-critical hit grants +8% critical strike chance for 3 seconds.',{trigger:'hit',noCrit:true,icd:4,effect:{type:'buff',buff:{type:'buff',id:'weave_missed_jackpot',duration:3,mods:[m('critChance','flat',.08)]}}}),
     p('wide_dice','Wide Dice','Widens hit damage roll ranges by 30%; +12% lucky hit chance.',m('damageSpread','flat',.30),m('luckyChance','flat',.12)),
     p('one_more_echo','Second Echo','Allows triggered effects to chain 1 additional layer deep; +6% chance to deal double damage.',m('procDepth','flat',1),m('doubleDamageChance','flat',.06)),
-    p('fury_dividend','Critical Dividend','If you have dealt a critical strike recently: +18% critical multiplier, +6% lucky hit chance, and 12% increased skill-charge recovery.',m('critMulti','flat',.18,undefined,'recentlyCrit'),m('luckyChance','flat',.06,undefined,'recentlyCrit'),m('skillChargeRate','increased',.12,undefined,'recentlyCrit')),
+    p('fury_dividend','Critical Dividend','If you have dealt a critical strike recently: +18% critical multiplier, +6% lucky hit chance, and 12% increased art-charge recovery.',m('critMulti','flat',.18,undefined,'recentlyCrit'),m('luckyChance','flat',.06,undefined,'recentlyCrit'),m('skillChargeRate','increased',.12,undefined,'recentlyCrit')),
   ]},
   {id:'explorer',name:'The World Is a Weapon',homes:['wil','wis'],training:[
     p('entry','A Steady Lamp','5% slower light drain.',m('survivalEase_light','flat',.05)),

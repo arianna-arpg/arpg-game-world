@@ -134,7 +134,7 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   assert.ok(complete,'every visible Character row is inspectable across tabs');
   const face='#char-sheet .sheet-skill-face [data-inspect-topic]';
   await click(face);await count(1);
-  assert.match(await run(()=>document.querySelector('.skill-reference-source').innerText),/Learned skill/);
+  assert.match(await run(()=>document.querySelector('.skill-reference-source').innerText),/Learned art/);
   const originalLevel=await run(()=>{
     const seat=__game.world().localSeat,id=document.querySelector('[data-sheet-inspect]').value;
     const skill=seat.meta.knownSkills.get(id),previous=skill.level;
@@ -193,7 +193,7 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   await click(effect);await count(1);
   const title=await run(()=>document.querySelector('.inspection-tooltip .tt-title').textContent);
   await click('.inspection-tooltip '+topic('skill/firebolt'));await count(2);
-  assert.match(await run(()=>document.querySelector('.skill-reference-source').innerText),/Skill reference · Lv 1/);
+  assert.match(await run(()=>document.querySelector('.skill-reference-source').innerText),/Art reference · Lv 1/);
   assert.match(await run(()=>document.querySelector('.skill-reference-metric').innerText),/Average direct hit/);
   await click('.inspection-tooltip:last-of-type '+topic('status/burn'));await count(3);
   await key('Escape');await count(2);

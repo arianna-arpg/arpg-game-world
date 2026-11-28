@@ -44,11 +44,11 @@ export const PASS3_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_p3_int_walking_beam', wedge: 'int', theme: 'arcana', shape: 'fork', pass: 3,
     nodes: [
       n('entry', 'small', 'Gliding Stance', '+10% movement speed while channeling; +8% movement speed during cast times.', m('channelMobility', 'flat', 0.10), m('castMobility', 'flat', 0.08)),
-      n('a', 'small', 'Gathering Stream', '12% increased channeled damage; channeled projectile skills spool +0.15 projectiles per second.', m('damage', 'increased', 0.12, ['channel']), m('channelSpool', 'flat', 0.15)),
+      n('a', 'small', 'Gathering Stream', '12% increased channeled damage; channeled projectile arts spool +0.15 projectiles per second.', m('damage', 'increased', 0.12, ['channel']), m('channelSpool', 'flat', 0.15)),
       n('b', 'small', 'Anchored Focus', '10% increased cast speed while channeling; 8% increased channeled area of effect.', m('castSpeed', 'increased', 0.10, undefined, 'channeling'), m('aoeRadius', 'increased', 0.08, ['channel'])),
       n('', 'notable', 'Strolling Focus', '+20% movement speed while channeling; +15% movement speed during cast times; +0.10 channeled ramp rate.', m('channelMobility', 'flat', 0.20), m('castMobility', 'flat', 0.15), m('channelRamp', 'flat', 0.10)),
-      n('tailA', 'notable', 'Lighthouse Beacon', 'Channeled skills persist for 1.5 seconds after release and automatically revolve (+0.8 spin); 15% increased channeled area of effect; channeled skills cost 15% more mana.', m('channelPersist', 'flat', 1.5), m('channelAutoSpin', 'flat', 0.8), m('aoeRadius', 'increased', 0.15, ['channel']), m('manaCost', 'more', 0.15, ['channel'])),
-      n('tailB', 'notable', 'Spooling Barrage', 'Channeled projectile skills spool +0.35 projectiles per second and +0.10 per hit landed, with +2 higher spool cap; channeled skills cost 20% more mana.', m('channelSpool', 'flat', 0.35), m('channelHitSpool', 'flat', 0.10), m('channelSpoolCap', 'flat', 2), m('manaCost', 'more', 0.20, ['channel'])),
+      n('tailA', 'notable', 'Lighthouse Beacon', 'Channeled arts persist for 1.5 seconds after release and automatically revolve (+0.8 spin); 15% increased channeled area of effect; channeled arts cost 15% more mana.', m('channelPersist', 'flat', 1.5), m('channelAutoSpin', 'flat', 0.8), m('aoeRadius', 'increased', 0.15, ['channel']), m('manaCost', 'more', 0.15, ['channel'])),
+      n('tailB', 'notable', 'Spooling Barrage', 'Channeled projectile arts spool +0.35 projectiles per second and +0.10 per hit landed, with +2 higher spool cap; channeled arts cost 20% more mana.', m('channelSpool', 'flat', 0.35), m('channelHitSpool', 'flat', 0.10), m('channelSpoolCap', 'flat', 2), m('manaCost', 'more', 0.20, ['channel'])),
     ],
   },
 
@@ -70,10 +70,10 @@ export const PASS3_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p3_fin_dive_bomb', wedge: 'fin', theme: 'guile', shape: 'diamond', pass: 3,
     nodes: [
-      n('entry', 'small', 'Springing Heel', '8% increased movement skill cooldown recovery; 6% increased movement speed.', m('cooldownRecovery', 'increased', 0.08, ['movement']), m('moveSpeed', 'increased', 0.06)),
-      n('a', 'small', 'Scorched Tracks', 'Movement skills leave a damaging trail (35% power); 10% increased movement skill damage.', m('moveTrail', 'flat', 0.35), m('damage', 'increased', 0.10, ['movement'])),
+      n('entry', 'small', 'Springing Heel', '8% increased movement art cooldown recovery; 6% increased movement speed.', m('cooldownRecovery', 'increased', 0.08, ['movement']), m('moveSpeed', 'increased', 0.06)),
+      n('a', 'small', 'Scorched Tracks', 'Movement arts leave a damaging trail (35% power); 10% increased movement art damage.', m('moveTrail', 'flat', 0.35), m('damage', 'increased', 0.10, ['movement'])),
       n('b', 'small', 'Mist-Heel', '12% increased evasion; 5% increased movement speed; take 4% less damage while moving.', m('evasion', 'increased', 0.12), m('moveSpeed', 'increased', 0.05), m('damageTaken', 'more', -0.04, undefined, 'moving')),
-      n('', 'notable', 'Trailblazer\'s Leap', 'Movement skills detonate on arrival (45% power) and splash on departure (35% power); 10% increased movement skill cooldown recovery; movement skills cost 20% more mana.', m('moveExplode', 'flat', 0.45), m('departSplash', 'flat', 0.35), m('cooldownRecovery', 'increased', 0.10, ['movement']), m('manaCost', 'more', 0.20, ['movement'])),
+      n('', 'notable', 'Trailblazer\'s Leap', 'Movement arts detonate on arrival (45% power) and splash on departure (35% power); 10% increased movement art cooldown recovery; movement arts cost 20% more mana.', m('moveExplode', 'flat', 0.45), m('departSplash', 'flat', 0.35), m('cooldownRecovery', 'increased', 0.10, ['movement']), m('manaCost', 'more', 0.20, ['movement'])),
     ],
   },
   {
@@ -94,7 +94,7 @@ export const PASS3_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Pledged Reserve', '+0.015 damage per point of reserved mana; +12 maximum mana.', m('reservedDamage', 'flat', 0.015), m('mana', 'flat', 12)),
       n('a', 'small', 'Tithed Veil', 'Gain 0.10 ward per mana spent; 8% increased ward gained.', m('costWard_mana', 'flat', 0.10), m('wardGain', 'increased', 0.08)),
-      n('b', 'small', 'Trimmed Dues', '6% reduced mana cost of skills; 10% increased mana regeneration.', m('manaCost', 'increased', -0.06), m('manaRegen', 'increased', 0.10)),
+      n('b', 'small', 'Trimmed Dues', '6% reduced mana cost of arts; 10% increased mana regeneration.', m('manaCost', 'increased', -0.06), m('manaRegen', 'increased', 0.10)),
       n('', 'notable', 'Sealed Tithe', '+0.035 damage per point of reserved mana; gain 0.25 ward per mana spent; +25% maximum life cost-ward cap; 8% reduced mana cost.', m('reservedDamage', 'flat', 0.035), m('costWard_mana', 'flat', 0.25), m('costWardCap', 'flat', 0.25), m('manaCost', 'increased', -0.08)),
     ],
   },
@@ -141,11 +141,11 @@ export const PASS3_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Level Sights', '8% increased projectile damage; 10% tighter fan spread.', m('damage', 'increased', 0.08, ['projectile']), m('spreadAngle', 'increased', -0.10)),
       n('a1', 'small', 'Tight Ranks', '15% tighter parallel volley spacing; 8% increased projectile speed.', m('volleySpacing', 'increased', -0.15), m('projectileSpeed', 'increased', 0.08)),
-      n('b1', 'small', 'Rapid Drill', '6% increased attack speed and cast speed with projectile skills.', m('attackSpeed', 'increased', 0.06, ['projectile']), m('castSpeed', 'increased', 0.06, ['projectile'])),
+      n('b1', 'small', 'Rapid Drill', '6% increased attack speed and cast speed with projectile arts.', m('attackSpeed', 'increased', 0.06, ['projectile']), m('castSpeed', 'increased', 0.06, ['projectile'])),
       n('mid', 'notable', 'Disciplined Drill', '15% tighter parallel volley spacing; 12% increased projectile speed; +12% chance for an extra projectile; 10% increased projectile damage.', m('volleySpacing', 'increased', -0.15), m('projectileSpeed', 'increased', 0.12), m('projectileCountChance', 'flat', 0.12), m('damage', 'increased', 0.10, ['projectile'])),
       n('a2', 'small', 'Dense Formation', '10% increased projectile damage; +10% chance for an extra projectile.', m('damage', 'increased', 0.10, ['projectile']), m('projectileCountChance', 'flat', 0.10)),
       n('b2', 'small', 'Concentrated Fire', '12% increased projectile area of effect; 10% increased projectile damage.', m('aoeRadius', 'increased', 0.12, ['projectile']), m('damage', 'increased', 0.10, ['projectile'])),
-      n('', 'keystone', 'Broadside Rank', 'Projectiles fire in a parallel abreast volley with +1 additional projectile and 25% tighter spacing; 12% less projectile damage; 10% less attack and cast speed with projectile skills.', m('fireVolley', 'flat', 1), m('projectileCount', 'flat', 1), m('volleySpacing', 'increased', -0.25), m('damage', 'more', -0.12, ['projectile']), m('attackSpeed', 'more', -0.10, ['projectile']), m('castSpeed', 'more', -0.10, ['projectile'])),
+      n('', 'keystone', 'Broadside Rank', 'Projectiles fire in a parallel abreast volley with +1 additional projectile and 25% tighter spacing; 12% less projectile damage; 10% less attack and cast speed with projectile arts.', m('fireVolley', 'flat', 1), m('projectileCount', 'flat', 1), m('volleySpacing', 'increased', -0.25), m('damage', 'more', -0.12, ['projectile']), m('attackSpeed', 'more', -0.10, ['projectile']), m('castSpeed', 'more', -0.10, ['projectile'])),
     ],
   },
   {
@@ -164,12 +164,12 @@ export const PASS3_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p3_str_spark_release', wedge: 'str', theme: 'impact', shape: 'tiered', pass: 3,
     nodes: [
-      n('entry', 'small', 'Drawn Breath', '10% increased held and overcharge skill damage; +0.05s spark release window.', m('damage', 'increased', 0.10, ['cast:held']), m('sparkWindow', 'flat', 0.05)),
+      n('entry', 'small', 'Drawn Breath', '10% increased held and overcharge art damage; +0.05s spark release window.', m('damage', 'increased', 0.10, ['cast:held']), m('sparkWindow', 'flat', 0.05)),
       n('a1', 'small', 'Coiled Steel', '+8% spark release bonus; 8% increased physical damage.', m('sparkBonus', 'flat', 0.08), m('damage', 'increased', 0.08, ['physical'])),
       n('b1', 'small', 'Patient Grip', '10% increased poise damage; 8% increased melee damage.', m('poiseDamage', 'increased', 0.10), m('damage', 'increased', 0.08, ['melee'])),
       n('mid', 'notable', 'Timed Release', '+1 overcharge stage; +0.10s spark release window; +15% spark release bonus.', m('overchargeStages', 'flat', 1), m('sparkWindow', 'flat', 0.10), m('sparkBonus', 'flat', 0.15)),
       n('a2', 'small', 'Crowning Heft', '+10% spark release bonus; 10% increased physical damage.', m('sparkBonus', 'flat', 0.10), m('damage', 'increased', 0.10, ['physical'])),
-      n('b2', 'small', 'Steady Release', '+0.06s spark release window; 10% increased held and overcharge skill damage.', m('sparkWindow', 'flat', 0.06), m('damage', 'increased', 0.10, ['cast:held'])),
+      n('b2', 'small', 'Steady Release', '+0.06s spark release window; 10% increased held and overcharge art damage.', m('sparkWindow', 'flat', 0.06), m('damage', 'increased', 0.10, ['cast:held'])),
       n('', 'keystone', 'Perfect Apex', '+2 overcharge stages; +35% spark release bonus; 25% less attack speed.', m('overchargeStages', 'flat', 2), m('sparkBonus', 'flat', 0.35), m('attackSpeed', 'more', -0.25)),
     ],
   },
@@ -238,7 +238,7 @@ export const PASS3_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Rising Cadence', '6% increased attack speed; 4% increased movement speed.', m('attackSpeed', 'increased', 0.06), m('moveSpeed', 'increased', 0.04)),
       n('a', 'small', 'Driving Tempo', '6% increased attack speed; +8% critical strike multiplier.', m('attackSpeed', 'increased', 0.06), m('critMulti', 'flat', 0.08)),
-      n('b', 'small', 'Sustained Beat', '10% increased buff skill duration; 6% increased melee damage.', m('effectDuration', 'increased', 0.10, ['buff']), m('damage', 'increased', 0.06, ['melee'])),
+      n('b', 'small', 'Sustained Beat', '10% increased buff art duration; 6% increased melee damage.', m('effectDuration', 'increased', 0.10, ['buff']), m('damage', 'increased', 0.06, ['melee'])),
       procNode('', 'notable', 'escalating_tempo', 'Escalating Tempo', 'Landing hits builds Escalating Tempo (up to 10 stacks, 3s), granting 3% increased attack speed and 3% increased damage per stack; 6% increased attack speed.', '#d49a8e', {
         trigger: 'hit', icd: 0.35,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_escalating_tempo', duration: 3, maxStacks: 10, mods: [m('attackSpeed', 'increased', 0.03), m('damage', 'increased', 0.03)] } },
@@ -287,10 +287,10 @@ export const PASS3_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p3_wil_pendulum_tithe', wedge: 'wil', theme: 'entropy', shape: 'fork', pass: 3,
     nodes: [
-      n('entry', 'small', 'Shifting Ledger', '15% of skill life costs paid as mana instead; 10% increased conduit efficiency.', m('costToMana', 'flat', 0.15), m('conduitEfficiency', 'increased', 0.10)),
+      n('entry', 'small', 'Shifting Ledger', '15% of art life costs paid as mana instead; 10% increased conduit efficiency.', m('costToMana', 'flat', 0.15), m('conduitEfficiency', 'increased', 0.10)),
       n('a', 'small', 'Rising Tide', '14% faster gathering gauge fill rate; 12% slower gauge decay.', m('brimFill', 'increased', 0.14), m('brimDecay', 'more', -0.12)),
-      n('b', 'small', 'Patient Fuse', '14% increased fused detonation power; 10% increased duration skill damage.', m('fusePower', 'increased', 0.14), m('damage', 'increased', 0.10, ['duration'])),
-      n('', 'notable', 'Dual-Tide Ledger', '35% of skill life costs paid as mana instead; 25% faster conduit transfer rate; 25% increased conduit efficiency.', m('costToMana', 'flat', 0.35), m('conduitRate', 'increased', 0.25), m('conduitEfficiency', 'increased', 0.25)),
+      n('b', 'small', 'Patient Fuse', '14% increased fused detonation power; 10% increased duration art damage.', m('fusePower', 'increased', 0.14), m('damage', 'increased', 0.10, ['duration'])),
+      n('', 'notable', 'Dual-Tide Ledger', '35% of art life costs paid as mana instead; 25% faster conduit transfer rate; 25% increased conduit efficiency.', m('costToMana', 'flat', 0.35), m('conduitRate', 'increased', 0.25), m('conduitEfficiency', 'increased', 0.25)),
       n('tailA', 'notable', 'Overflowing Brim', '25% faster gathering gauge fill rate; 30% increased full-gauge payoff power; 25% slower gauge decay.', m('brimFill', 'increased', 0.25), m('brimPower', 'increased', 0.30), m('brimDecay', 'more', -0.25)),
       n('tailB', 'notable', 'Shortened Fuse', '25% shorter fused detonation delay; 30% increased fused detonation power.', m('fuseDelay', 'more', -0.25), m('fusePower', 'increased', 0.30)),
     ],
@@ -332,7 +332,7 @@ export const PASS3_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Forward Scouts', '18% increased minion aggro detection range; 8% increased minion movement speed.', m('minionDetectionRange', 'increased', 0.18), m('minionMoveSpeed', 'increased', 0.08)),
       n('a', 'small', 'Eager Column', '10% increased minion action speed; 8% increased minion damage.', m('minionHaste', 'increased', 0.10), m('minionDamage', 'increased', 0.08)),
       n('b', 'small', 'Broad Perimeter', '20% increased minion aggro detection range; 10% increased minion life.', m('minionDetectionRange', 'increased', 0.20), m('minionLife', 'increased', 0.10)),
-      n('', 'keystone', 'Cascading Muster', 'Multi-summon casts march minions out sequentially; +1 additional summon per cast; 25% increased minion aggro detection range; summon skills cost 30% more mana and have 15% less cast speed.', m('summonSequence', 'flat', 1), m('summonCount', 'flat', 1), m('minionDetectionRange', 'increased', 0.25), m('manaCost', 'more', 0.30, ['summon']), m('castSpeed', 'more', -0.15, ['summon'])),
+      n('', 'keystone', 'Cascading Muster', 'Multi-summon casts march minions out sequentially; +1 additional summon per cast; 25% increased minion aggro detection range; summon arts cost 30% more mana and have 15% less cast speed.', m('summonSequence', 'flat', 1), m('summonCount', 'flat', 1), m('minionDetectionRange', 'increased', 0.25), m('manaCost', 'more', 0.30, ['summon']), m('castSpeed', 'more', -0.15, ['summon'])),
     ],
   },
 ];

@@ -44,12 +44,12 @@ add('melee','Inside the Guard',['str','fin'],[
   p('b','Braced Impact','6% increased melee poise damage.',m('poiseDamage','increased',.06,['melee'])),
 ],[
   p('crowding','Crowding Blows','Melee hits against enemies within 120 range gain +4 life on hit and 15% increased poise damage.',m('lifeOnHit','flat',4,['melee','vs:closeRing']),m('poiseDamage','increased',.15,['melee','vs:closeRing'])),
-  prepare('blade_to_spell','Blade to Incantation','melee','spell','Using a melee skill grants your next spell hit within 5 seconds +18% critical strike chance.',[m('critChance','flat',.18,['spell'])]),
+  prepare('blade_to_spell','Blade to Incantation','melee','spell','Using a melee art grants your next spell hit within 5 seconds +18% critical strike chance.',[m('critChance','flat',.18,['spell'])]),
   k('short_blade','The Short Blade','20% less melee range; 25% more melee damage against enemies within 120 range.',m('meleeReach','more',-.20),m('damage','more',.25,['melee','vs:closeRing'])),
 ]);
 add('spell','Woven Incantations',['wis','int'],[
   p('entry','Spell Practice','8% increased spell damage.',m('damage','increased',.08,['spell'])),
-  p('a','Careful Words','Spell skills cost 4% less mana.',m('manaCost','more',-.04,['spell'])),
+  p('a','Careful Words','Spell arts cost 4% less mana.',m('manaCost','more',-.04,['spell'])),
   p('b','Spoken Rhythm','3% increased spell cast speed.',m('castSpeed','increased',.03,['spell'])),
 ],[
   prepare('spell_to_blade','Incantation to Blade','spell','melee','Casting a spell empowers your next melee hit within 5 seconds to deal 22% more damage.',[m('damage','more',.22,['melee'])]),
@@ -69,20 +69,20 @@ for(const [mode,title] of [['instant','The Quick Word'],['timed','The Deliberate
   const tag:SkillTag=`cast:${mode}`;
   const modeCap = mode[0].toUpperCase() + mode.slice(1);
   add(mode,title,['wis','prw'],[
-    p('entry',title+' Practice',`8% increased damage with ${mode} skills.`,m('damage','increased',.08,[tag])),
-    p('a',title+' Economy',`${modeCap} skills cost 4% less mana.`,m('manaCost','more',-.04,[tag])),
-    p('b',title+' Span',`6% increased effect duration with ${mode} skills.`,m('effectDuration','increased',.06,[tag])),
+    p('entry',title+' Practice',`8% increased damage with ${mode} arts.`,m('damage','increased',.08,[tag])),
+    p('a',title+' Economy',`${modeCap} arts cost 4% less mana.`,m('manaCost','more',-.04,[tag])),
+    p('b',title+' Span',`6% increased effect duration with ${mode} arts.`,m('effectDuration','increased',.06,[tag])),
   ],mode==='channel'?[
-    p('ramp','Growing Current','Channeled skills gain 8% more damage for each second channeled, up to +150%.',m('channelRamp','flat',.08)),
+    p('ramp','Growing Current','Channeled arts gain 8% more damage for each second channeled, up to +150%.',m('channelRamp','flat',.08)),
     p('barbs','Channeling Resolve','While channeling, take 8% less damage; +14 maximum poise.',m('damageTaken','more',-.08,undefined,'channeling'),m('poise','flat',14)),
-    k('narrow_current','Narrow Current','25% less area radius for channeled skills; 25% more channeled skill damage.',m('aoeRadius','more',-.25,[tag]),m('damage','more',.25,[tag])),
+    k('narrow_current','Narrow Current','25% less area radius for channeled arts; 25% more channeled art damage.',m('aoeRadius','more',-.25,[tag]),m('damage','more',.25,[tag])),
   ]:mode==='timed'?[
-    prepare('deliberate_release','Deliberate Release',tag,'cast:instant','Using a cast-time skill empowers your next instant skill hit within 5 seconds to deal 25% more damage.',[m('damage','more',.25,['cast:instant'])]),
-    p('still_recital','Still Recital','After standing still for 2 seconds, cast-time skills gain +12% critical chance.',gate('critChance','flat',.12,'still',2,[tag])),
+    prepare('deliberate_release','Deliberate Release',tag,'cast:instant','Using a cast-time art empowers your next instant art hit within 5 seconds to deal 25% more damage.',[m('damage','more',.25,['cast:instant'])]),
+    p('still_recital','Still Recital','After standing still for 2 seconds, cast-time arts gain +12% critical chance.',gate('critChance','flat',.12,'still',2,[tag])),
     k('long_recital','Long Recital','Cast-time spells cast 20% slower and deal 30% more damage.',m('castSpeed','more',-.20,[tag,'spell']),m('damage','more',.30,[tag,'spell'])),
   ]:[
-    prepare('quick_preparation','Quick Preparation',tag,'cast:timed','Using an instant skill grants your next cast-time skill hit within 5 seconds +20% critical multiplier.',[m('critMulti','flat',.20,['cast:timed'])]),
-    p('quick_recovery','Quick Recovery','Instant skills recover cooldowns 15% faster and cost 8% less mana.',m('cooldownRecovery','increased',.15,[tag]),m('manaCost','more',-.08,[tag])),
+    prepare('quick_preparation','Quick Preparation',tag,'cast:timed','Using an instant art grants your next cast-time art hit within 5 seconds +20% critical multiplier.',[m('critMulti','flat',.20,['cast:timed'])]),
+    p('quick_recovery','Quick Recovery','Instant arts recover cooldowns 15% faster and cost 8% less mana.',m('cooldownRecovery','increased',.15,[tag]),m('manaCost','more',-.08,[tag])),
     p('quick_shelter','Brief Shelter','Instant healing and absorb effects are 18% stronger.',m('healPower','increased',.18,[tag]),m('absorbPower','increased',.18,[tag])),
   ]);
 }
@@ -151,11 +151,11 @@ add('veil','Between Wounds',['wil','wis'],[
   k('fragile','Fragile Continuity','35% increased ward gained; 20% less maximum life. Ward decays 15% slower.',m('wardGain','increased',.35),m('life','more',-.20),m('wardDecay','more',-.15)),
 ]);
 add('rhythm','Alternating Footwork',['prw','dex'],[
-  p('entry','Fluid Step','6% increased damage if you have used a movement skill recently.',m('damage','increased',.06,undefined,'recentlyMoved')),
+  p('entry','Fluid Step','6% increased damage if you have used a movement art recently.',m('damage','increased',.06,undefined,'recentlyMoved')),
   p('a','Quick Step','5% increased attack speed and 3% increased movement speed.',m('attackSpeed','increased',.05),m('moveSpeed','increased',.03)),
   p('b','Long Beat','4% increased effect duration.',m('effectDuration','increased',.04)),
 ],[
-  prepare('advance','Advance and Aim','movement','projectile','Using a movement skill grants your next projectile hit within 5 seconds +20% critical multiplier.',[m('critMulti','flat',.20,['projectile'])]),
-  prepare('return','Aim and Advance','projectile','movement','Using a projectile skill empowers your next movement-skill hit within 5 seconds to deal 25% more damage.',[m('damage','more',.25,['movement'])]),
-  p('cadence','Two Cadences','Gain 16% increased damage after using three different skills in a row, or 12% increased attack and cast speed after using the same skill three times in a row.',m('damage','increased',.16,undefined,'comboVaried'),m('attackSpeed','increased',.12,undefined,'comboRepeated'),m('castSpeed','increased',.12,undefined,'comboRepeated')),
+  prepare('advance','Advance and Aim','movement','projectile','Using a movement art grants your next projectile hit within 5 seconds +20% critical multiplier.',[m('critMulti','flat',.20,['projectile'])]),
+  prepare('return','Aim and Advance','projectile','movement','Using a projectile art empowers your next movement-art hit within 5 seconds to deal 25% more damage.',[m('damage','more',.25,['movement'])]),
+  p('cadence','Two Cadences','Gain 16% increased damage after using three different arts in a row, or 12% increased attack and cast speed after using the same art three times in a row.',m('damage','increased',.16,undefined,'comboVaried'),m('attackSpeed','increased',.12,undefined,'comboRepeated'),m('castSpeed','increased',.12,undefined,'comboRepeated')),
 ]);

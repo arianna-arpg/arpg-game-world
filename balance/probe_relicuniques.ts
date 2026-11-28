@@ -125,7 +125,7 @@ const take = (w: World, it: ItemInstance): void => { w.applyAction(w.localSeat, 
     /stronger for (?:every open seat touching it that stands empty|each adjacent empty slot)/.test(spoken('hermits_bead'))
     && /(?:Relics touching this effigy|Adjacent Relics in the Reliquary) have [0-9.]+% stronger (?:lines|stats)/.test(spoken('reliquary_crown'))
     && /for (?:every|each) relic (?:seated|placed) in your Reliquary/i.test(spoken('tally_idol'))
-    && /(?:A|Summons a) Stone Golem from Level \d Summon Stone Golem/.test(spoken('unquarried_idol'))
+    && /(?:A|Summons a) Stone Golem from Level \d Shape Stone Golem/.test(spoken('unquarried_idol'))
     && /penetrates [0-9.]+% of/.test(spoken('sunderstone'))
     && /stronger for (?:every relic touching it|each adjacent Relic)/.test(spoken('lodestone')), spoken('reliquary_crown'));
   const rng = lcg(0xbead);
@@ -323,7 +323,7 @@ const take = (w: World, it: ItemInstance): void => { w.applyAction(w.localSeat, 
   w.recalcSeat(seat);
   const idol = legend('unquarried_idol', 1);
   const level = Math.floor(lineOf(idol, 'companiongrant_summon_stone_golem'));
-  check('G0 follower tooltip floors its actual skill level', describeItem(idol).unique.some(line => line.includes('Level ' + level + ' Summon Stone Golem')));
+  check('G0 follower tooltip floors its actual skill level', describeItem(idol).unique.some(line => line.includes('Level ' + level + ' Shape Stone Golem')));
   const bar = [...hero.skills];
   const step = (n = 1) => { for (let i = 0; i < n; i++) w.update(0.05); };
   const followers = () => w.actors.filter(a => !a.dead && a.owner === hero && a.summonInst?.companionGrant);

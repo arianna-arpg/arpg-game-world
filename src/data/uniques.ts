@@ -97,7 +97,7 @@ export const LEGEND_PROCS: ProcDef[] = [
   // THE WHISPER (The Miser's Loop): running dry halves every waiting clock.
   {
     id: 'misers_whisper', name: "The Miser's Whisper", color: '#7aa0e8',
-    description: 'Reduces remaining skill cooldowns by 50%.',
+    description: 'Reduces remaining art cooldowns by 50%.',
     trigger: 'condition', condition: 'lowMana', icd: 10,
     effect: { type: 'cooldown', fraction: 0.5 },
   },
@@ -367,7 +367,7 @@ export const UNIQUE_LIST: UniqueDef[] = [
     lines: [
       { stat: 'energyShield', kind: 'increased', range: [0.3, 0.5], local: true },
       { stat: 'damage', kind: 'increased', range: [0.02, 0.03], gauge: 'foes:near', tags: ['lightning'],
-        text: 'Lightning skills deal {v%} increased damage for each nearby enemy' },
+        text: 'Lightning arts deal {v%} increased damage for each nearby enemy' },
       { stat: 'castSpeed', kind: 'increased', range: [0.08, 0.12] },
       { stat: 'apply_shock', kind: 'flat', range: [0.1, 0.15] },
       { stat: 'lightningRes', kind: 'flat', range: [0.1, 0.15] },
@@ -428,9 +428,9 @@ export const UNIQUE_LIST: UniqueDef[] = [
     flavor: 'Cuffed in heavy leather to keep the draft from taking your wrists.',
     lines: [
       { stat: slotGraftStat(1, 'turbulence'), kind: 'flat', range: [1, 1], tierScale: 0,
-        text: 'Supports the skill in Skill Slot 1 with Level {v} Turbulence' },
+        text: 'Inscribes the art in Art Slot 1 with Level {v} Turbulence' },
       { stat: slotGraftStat(2, 'battering_ram'), kind: 'flat', range: [1, 1], tierScale: 0,
-        text: 'Supports the skill in Skill Slot 2 with Level {v} Battering Ram' },
+        text: 'Inscribes the art in Art Slot 2 with Level {v} Battering Ram' },
       { stat: 'shoveAuthority', kind: 'flat', range: [0.15, 0.25] },
       { stat: 'impactDamage', kind: 'flat', range: [0.2, 0.3] },
       ...GALEWRIGHT_LINES,
@@ -515,7 +515,7 @@ export const UNIQUE_LIST: UniqueDef[] = [
     flavor: 'Raised mid-argument, drained mid-swing.',
     lines: [
       { stat: 'reflex', kind: 'flat', range: [1, 1], tierScale: 0, tags: ['flask'],
-        text: 'Flask skills can be used instantly during other actions without interrupting them' },
+        text: 'Flask arts can be used instantly during other actions without interrupting them' },
       { stat: 'thirstless', kind: 'flat', range: [1, 1], tierScale: 0, tags: ['flask'],
         text: 'Flasks can be used even while at full Life or Mana' },
       { stat: 'restorePower', kind: 'increased', range: [0.15, 0.25] },

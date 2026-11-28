@@ -613,7 +613,7 @@ registerChoiceGroup({
     { id: 'verse_harvest', name: 'Verse of Harvest', description: '5% chance on kill to drop a Wakeflame orb', mods: [mod('orbOnKill_wakeflame', 'flat', 0.05)] },
     { id: 'verse_wound', name: 'Verse of Wounds', description: '6% chance when hit to drop a Wakeflame orb', mods: [mod('orbOnHurt_wakeflame', 'flat', 0.06)] },
     { id: 'verse_patience', name: 'Verse of Patience', description: 'Gain 1 Wakeflame every 12 seconds', mods: [mod('chargeRegen_wakeflame', 'flat', 1 / 12)] },
-    { id: 'verse_ember', name: 'Verse of Embers', description: 'Picking up a Wakeflame orb reduces active skill cooldowns by 0.08 seconds', mods: [mod('orbRefund_wakeflame', 'flat', 0.08)] },
+    { id: 'verse_ember', name: 'Verse of Embers', description: 'Picking up a Wakeflame orb reduces active art cooldowns by 0.08 seconds', mods: [mod('orbRefund_wakeflame', 'flat', 0.08)] },
     { id: 'verse_choir', name: 'Verse of the Choir', description: 'Minions deal 1.5% increased damage per Wakeflame held', mods: [gaugeMod('minionDamage', 'increased', 0.015, 'charge:wakeflame')] },
     { id: 'verse_pyre', name: 'Verse of the Pyre', description: '1.5% increased damage per Wakeflame held', mods: [gaugeMod('damage', 'increased', 0.015, 'charge:wakeflame')] },
   ],

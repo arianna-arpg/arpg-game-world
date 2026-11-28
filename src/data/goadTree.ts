@@ -7,7 +7,7 @@ export const GOAD_TREE = tree([
   n('barbed_challenge', 'Barbed Challenge', 'Hits always inflict bleed.', [mod('apply_bleed', 'flat', 1)]),
   [challenge(n('deep_barb', 'Splintering Barb', 'Primary hits split into 2 splinters that deal 45% damage and inherit Goad\'s bleed and taunt.'), { splinters: { count: 2, power: 0.45, spread: 55 } }),
     challenge(n('patient_barb', 'Orbiting Ballast', 'Hits leave a stone orbiting the target for 3 seconds (up to 12) that deals 30% of projectile damage to nearby enemies (up to once every 0.65s per enemy).'), { ballast: { duration: 3, radius: 52, power: 0.3, rehit: 0.65, cap: 12 } }),
-    n('feeding_barb', 'Feeding Barb', 'Recover life equal to 6% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.06)])],
+    n('feeding_barb', 'Feeding Barb', 'Recover life equal to 6% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.06)])],
   [challenge(n('ready_challenge', 'Reopening Challenge', 'Casting has a 35% chance to reset Goad\'s cooldown and empower the next cast to consume existing bleeds on the target for 50% of their remaining damage, applying a fresh bleed and Hemorrhage.'), { resetChance: 0.35, bleedPop: 0.5 }),
     challenge(n('cheap_challenge', 'Measured Reopening', 'Guarantees a cooldown reset and empowered follow-up once every 10 seconds.'), { guaranteedResetEvery: 10 }),
     challenge(n('swift_challenge', 'Driven Barb', 'Impales enemies for 35% of physical hit damage. Impales inflicted on bleeding targets are 50% stronger.', [mod('impalePower', 'flat', 0.35)]), { bleedingImpaleMore: 0.5 })],

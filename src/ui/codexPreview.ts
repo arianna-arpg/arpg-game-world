@@ -22,12 +22,12 @@ export function mountCodexPreview(element: HTMLElement, entry: CodexEntry, hosts
   const hostOptions = (ids: string[]): string => sorted(ids).map(id =>
     `<option value="${esc(id)}">${esc(SKILLS[id].name)}</option>`).join('');
   element.innerHTML = `<div class="cx-preview-title"><h3>Live demonstration</h3><span>Level ${CODEX_CFG.previewLevel}</span></div>
-    ${support ? `<label class="cx-host-label">Demonstration skill<select data-cx-host aria-label="Demonstration skill"></select></label>
+    ${support ? `<label class="cx-host-label">Demonstration art<select data-cx-host aria-label="Demonstration art"></select></label>
       <label class="cx-compare"><input type="checkbox" data-cx-support checked> Include ${esc(entry.title)}</label>` : ''}
     <div class="cx-preview-controls"><button data-cx-play aria-pressed="false">Play demonstration</button><button data-cx-replay disabled>Restart</button><label class="cx-autoplay"><input type="checkbox" data-cx-autoplay ${preference.autoplay ? 'checked' : ''}> Autoplay</label></div>
     <div class="cx-stage" role="button" tabindex="0" aria-label="Play demonstration" data-cx-preview-state="idle"><div class="cx-stage-media"></div>
-      <div class="cx-stage-message"><span aria-hidden="true">▷</span><p role="status">Press Play to see this skill in action.</p></div></div>
-    <p class="cx-preview-note">${support ? 'Compare the same base skill with and without this support. Modified builds may allow further combinations.' : 'A baseline vessel using the current game rules. Your build may change how it plays.'}</p>`;
+      <div class="cx-stage-message"><span aria-hidden="true">▷</span><p role="status">Press Play to see this art in action.</p></div></div>
+    <p class="cx-preview-note">${support ? 'Compare the same base art with and without this inscription. Modified builds may allow further combinations.' : 'A baseline vessel using the current game rules. Your build may change how it plays.'}</p>`;
   const stage = element.querySelector<HTMLElement>('.cx-stage')!;
   const media = element.querySelector<HTMLElement>('.cx-stage-media')!;
   const message = element.querySelector<HTMLElement>('.cx-stage-message p')!;
@@ -49,7 +49,7 @@ export function mountCodexPreview(element: HTMLElement, entry: CodexEntry, hosts
   };
   const stop = (): void => {
     cleanup?.(); cleanup = undefined; playing = false; media.replaceChildren();
-    state('idle', available() ? 'Press Play to see this skill in action.' : 'Discover a compatible skill to try this support.');
+    state('idle', available() ? 'Press Play to see this art in action.' : 'Discover a compatible art to try this inscription.');
   };
   const start = (scroll = false): void => {
     if (disposed || !available()) return;
@@ -95,13 +95,13 @@ export function mountCodexPreview(element: HTMLElement, entry: CodexEntry, hosts
     if (!select) return;
     const before = host;
     if (!ids.includes(host)) host = ids[0] ?? '';
-    const markup = ids.length ? hostOptions(ids) : '<option value="">No compatible skill discovered yet</option>';
+    const markup = ids.length ? hostOptions(ids) : '<option value="">No compatible art discovered yet</option>';
     if (select.innerHTML !== markup) select.innerHTML = markup;
     select.disabled = ids.length === 0; select.value = host;
     if (compare) compare.disabled = !host;
     rememberHost(host);
     if (playing && before !== host) { if (host) start(); else stop(); }
-    else if (!playing) state('idle', available() ? 'Press Play to see this skill in action.' : 'Discover a compatible skill to try this support.');
+    else if (!playing) state('idle', available() ? 'Press Play to see this art in action.' : 'Discover a compatible art to try this inscription.');
     if (visible && pendingAutoplay && !playing) start();
   };
   updateHosts(hosts); stop(); visibility.observe(stage);

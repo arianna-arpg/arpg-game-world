@@ -1091,7 +1091,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   },
   contagion: {
     ruptureFx: mechanicBurst('releaseVenom'),
-    label: 'Contagion', color: '#78c878', duration: 7,
+    label: 'Virulent Blight', color: '#78c878', duration: 7,
     element: 'chaos',
     dotType: 'chaos',
     propagateOnDeath: true,
@@ -1100,7 +1100,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
 
   // --- Curses (debuff fields applied in an area) -----------------------------
   despair: {
-    label: 'Despair', color: '#8a68b8', duration: 7,
+    label: 'Desolation', color: '#8a68b8', duration: 7,
     mods: [
       mod('fireRes', 'flat', -0.25), mod('coldRes', 'flat', -0.25),
       mod('lightningRes', 'flat', -0.25), mod('chaosRes', 'flat', -0.25),
@@ -1647,7 +1647,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   living_bomb: {
     description: 'Carries an armed burst that explodes when its fuse expires.',
     ruptureFx: mechanicBurst('releaseLivingBomb'),
-    label: 'Living Bomb', color: '#ff6a2a', duration: 2.5,
+    label: 'Tinderbrand', color: '#ff6a2a', duration: 2.5,
     // The payload is baked at application (a rupture) — power reaches it
     // THERE, through the applier's magnitude; the marker itself is binary.
     powerInert: true,

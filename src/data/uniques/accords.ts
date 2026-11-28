@@ -35,7 +35,7 @@ export const ACCORD_UNIQUES: UniqueDef[] = [
     flavor: "Warded buckler-gloves lined with condenser plates that drink the shock of a parried blow and hold it at the fingertips.",
     lines: [
       { stat: companionGrantStat('summon_fire_golem'), kind: 'flat', range: [1, 2], tierScale: 0.3,
-        text: 'A Fire Golem from Level {vf} Summon Fire Golem follows you without a skill slot or Mana Reservation; reforms after death' },
+        text: 'A Fire Golem from Level {vf} Shape Fire Golem follows you without an art slot or Mana Reservation; reforms after death' },
       { stat: procStat(CINDER_CONDUCTOR.id), kind: 'flat', range: [0.65, 0.85], tierScale: 0,
         text: `{v%} chance when you or your minions land a hit dominated by Fire damage to restore ${CINDER_CONDUCTOR.effect.pctMax * 100}% of your maximum Mana (shared ${CINDER_CONDUCTOR.icd}s cooldown)` },
       { stat: procPowerStat(CINDER_CONDUCTOR.id), kind: 'increased', range: [0.2, 0.4],
@@ -50,7 +50,7 @@ export const ACCORD_UNIQUES: UniqueDef[] = [
     lines: [
       { stat: skillGrantStat('war_cry'), kind: 'flat', range: [1, 2], tierScale: 0.3 },
       { stat: procStat(BREACH_BELL.id), kind: 'flat', range: [0.7, 0.9], tierScale: 0,
-        text: `{v%} chance when your hit breaks an enemy's Poise to trigger your War Cry without using a skill slot (once per ${BREACH_BELL.icd}s)` },
+        text: `{v%} chance when your hit breaks an enemy's Poise to trigger your War Cry without using an art slot (once per ${BREACH_BELL.icd}s)` },
       { stat: 'poiseDamage', kind: 'increased', range: [0.15, 0.25] },
       { stat: 'poise', kind: 'flat', range: [8, 14] },
       { stat: 'moveSpeed', kind: 'more', range: [-0.08, -0.05], tierScale: 0 },

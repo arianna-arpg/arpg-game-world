@@ -36,7 +36,7 @@ export const DEVOTED_STARTER_TREES: Record<string, SkillTreeSpec> = {
     n('blood_dance', 'Blood Dance', 'Move at full speed while channeling and gain a 40% chance to inflict bleed, but deal 15% less hit damage.', [mod('channelMobility', 'flat', 0.3), mod('apply_bleed', 'flat', 0.4), mod('damage', 'more', -0.15)]),
     [n('open_veins', 'Open Veins', '35% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.35, ['physical'])]),
       n('red_footprints', 'Red Footprints', 'Bleeds spread to nearby enemies when their victim dies.', [mod('dotPropagates', 'flat', 1)]),
-      n('drinking_dance', 'Drinking Dance', 'Recover life equal to 5% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.05)])],
+      n('drinking_dance', 'Drinking Dance', 'Recover life equal to 5% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.05)])],
     [n('light_blades', 'Light Blades', '20% increased attack speed.', [mod('attackSpeed', 'increased', 0.2)]),
       n('wide_dance', 'Wide Dance', '30% increased area radius.', [mod('aoeRadius', 'increased', 0.3)]),
       n('unbroken_dance', 'Unbroken Dance', '30% reduced mana cost and leech 4% of hit damage as life.', [mod('manaCost', 'increased', -0.3), mod('lifeLeech', 'flat', 0.04)])],
@@ -79,7 +79,7 @@ export const DEVOTED_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], n('ray_studies', 'Ray Studies', '15% increased fire damage.', [mod('damage', 'increased', 0.15, ['fire'])])),
 
   storm_call: tree([
-    n('storm_residence', 'Storm Residence', 'Leaves a lightning field in an 80 radius for 3 seconds that deals 40% skill damage every 0.5 seconds. Deals 20% less damage.', [mod('lingerField', 'flat', 3), mod('damage', 'more', -0.2)], { tags: { add: ['duration'] } }),
+    n('storm_residence', 'Storm Residence', 'Leaves a lightning field in an 80 radius for 3 seconds that deals 40% art damage every 0.5 seconds. Deals 20% less damage.', [mod('lingerField', 'flat', 3), mod('damage', 'more', -0.2)], { tags: { add: ['duration'] } }),
     [n('storm_border', 'Storm Border', '30% increased area radius.', [mod('aoeRadius', 'increased', 0.3)]),
       n('long_residence', 'Long Residence', 'Lightning fields last 2 additional seconds.', [mod('lingerField', 'flat', 2)]),
       n('conductive_air', 'Conductive Air', 'Enemies can have up to 2 additional shock stacks.', [mod('ailmentStacks', 'flat', 2, ['lightning'])])],
@@ -162,7 +162,7 @@ export const DEVOTED_STARTER_TREES: Record<string, SkillTreeSpec> = {
     n('purgatory_floor', 'Purgatory Floor', 'Hits have a 45% chance to ignite, and ignites spread to nearby enemies when their victim dies. Deals 25% more damage, but grants 20% less healing.', [mod('apply_burn', 'flat', 0.45), mod('dotPropagates', 'flat', 1), mod('damage', 'more', 0.25), mod('healPower', 'more', -0.2)]),
     [n('purgatory_heat', 'Purgatory Heat', '40% increased fire ailment magnitude.', [mod('statusMagnitude', 'increased', 0.4, ['fire'])]),
       n('unforgiving_flame', 'Unforgiving Flame', 'Penetrates 15% fire resistance.', [mod('firePen', 'flat', 0.15)]),
-      n('feeding_flame', 'Feeding Flame', 'Recover life equal to 4% of burn damage dealt by this skill.', [mod('dotLeech_burn', 'flat', 0.04)])],
+      n('feeding_flame', 'Feeding Flame', 'Recover life equal to 4% of burn damage dealt by this art.', [mod('dotLeech_burn', 'flat', 0.04)])],
     [n('purgatory_border', 'Purgatory Border', '25% increased area radius and 20% increased ground duration.', [mod('aoeRadius', 'increased', 0.25), mod('effectDuration', 'increased', 0.2)]),
       n('long_penance', 'Long Penance', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)]),
       n('frequent_penance', 'Frequent Penance', '35% increased cooldown recovery and 20% reduced mana cost.', [mod('cooldownRecovery', 'increased', 0.35), mod('manaCost', 'increased', -0.2)])],

@@ -721,8 +721,8 @@ const CONDITION_LABELS: Record<ConditionId, string> = {
   stationary: 'while stationary', moving: 'while moving', poised: 'while poised',
   poiseBroken: 'while your poise is broken',
   esRecharging: 'while energy shield is recharging',
-  comboVaried: 'while your last three casts were all different skills',
-  comboRepeated: 'while your last three casts repeated one skill',
+  comboVaried: 'while your last three casts were all different arts',
+  comboRepeated: 'while your last three casts repeated one art',
   // THE RECENCY LEDGER (engine/recency.ts) — the same words the ledger
   // declares, so a tooltip and the validator agree.
   ...RECENT_CONDITION_LABELS,
@@ -773,7 +773,7 @@ export function formatModLine(line: ModLineDef, v: number): string {
   // registered label carries the skill's name after the family's prefix.
   if (line.stat.startsWith(SKILLGRANT_PREFIX) && line.kind === 'flat') {
     const level = Math.max(1, Math.floor(v));
-    return `Grants Level ${level} ${label.replace(/^Granted Skill: /, '')}, or +${level} levels to your equipped copy`;
+    return `Grants Level ${level} ${label.replace(/^Granted (?:Skill|Art): /, '')}, or +${level} levels to your equipped copy`;
   }
   switch (line.kind) {
     case 'flat':
@@ -799,7 +799,7 @@ export function formatModLine(line: ModLineDef, v: number): string {
       core = `${label}: ${formatStatValue(line.stat, 'flat', v)}`;
       break;
   }
-  if (line.tags && line.tags.length) core += ` with ${line.tags.join(' ')} skills`;
+  if (line.tags && line.tags.length) core += ` with ${line.tags.join(' ')} arts`;
   if (line.when) core += ` ${CONDITION_LABELS[line.when]}`;
   if (line.unless) core += ` unless ${CONDITION_LABELS[line.unless]}`;
   if (line.gauge) {

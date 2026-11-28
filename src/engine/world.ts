@@ -24242,7 +24242,7 @@ export class World {
     // keyboard/controller binds — resolveBindTokens, meta/settings.ts — so
     // her directions can never name a key the player rebound away.)
     const lesson = this.mireilleGiftLesson();
-    if (lesson === 'learn') return 'Find your flasks in your pack ({bind:panelInv}), love — two little Memories. Press them into your skill rack (the SKILLS flap on the edge).';
+    if (lesson === 'learn') return 'Find your flasks in your pack ({bind:panelInv}), love — two little Memories. Press them into your art rack (the ARTS flap on the edge).';
     // THE AFTERGLOW (set at the brim reward, cleared when the player steps
     // out of her reach): the finished lesson closes on her send-off, and
     // the locked-care line below waits for the next visit.
@@ -34896,7 +34896,7 @@ export class World {
     const open = this.netMemoryAccess && remote !== undefined
       ? remote === null || remote.includes(skillId)
       : memorySecondaryOpen(this.account, 'skill', skillId, mechanic);
-    return open ? null : 'Awaken this skill through a legendary find or the Vault.';
+    return open ? null : 'Awaken this art through a legendary find or the Vault.';
   }
 
   setSummonSchools(skillId: string, choices: string[], seat: Seat = this.localSeat): void {
@@ -35352,7 +35352,7 @@ export class World {
     }
     for (const fx of instanceEffects(inst)) {
       if (fx.type === 'relocateConstruct' && !this.relocationTarget(caster, inst, fx.radius)) {
-        this.failNote(caster, inst.def.id + ':device', 'no device from this skill in reach');
+        this.failNote(caster, inst.def.id + ':device', 'no device from this art in reach');
         return false;
       }
     }
@@ -62116,9 +62116,9 @@ export class World {
           this.failNote(seat.actor, 'bagfull', 'inventory full');
           continue;
         }
-        this.text(seat.actor.pos, `${item.gem.def.name} (support)`, item.gem.def.color, 13, 'pickup');
+        this.text(seat.actor.pos, `${item.gem.def.name} (inscription)`, item.gem.def.color, 13, 'pickup');
         notePickup(this.pickupFeed, seat.id,
-          `${item.gem.def.name} (Support Memory)`, item.gem.def.color, this.time);
+          `${item.gem.def.name} (Inscription Memory)`, item.gem.def.color, this.time);
       } else {
         const wrapped = makeSkillGemItem(item.inst);
         if (!autoPlace(seat.meta.items, wrapped)) {
@@ -62127,7 +62127,7 @@ export class World {
         }
         const rarity = SKILL_RARITIES[item.inst.rarity ?? 'common'];
         this.text(seat.actor.pos,
-          `${skillInstanceName(item.inst)} (${rarity.label.toLowerCase()} skill)`, rarity.color, 14, 'pickup');
+          `${skillInstanceName(item.inst)} (${rarity.label.toLowerCase()} art)`, rarity.color, 14, 'pickup');
         notePickup(this.pickupFeed, seat.id,
           `${skillInstanceName(item.inst)} (${rarity.label})`, rarity.color, this.time);
       }

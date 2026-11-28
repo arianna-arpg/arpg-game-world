@@ -394,7 +394,7 @@ const CLASS_DISCOVERIES: readonly Omit<ClassBundleDef, 'skillIds'>[] = [
     unlock: { ...CLASS_DEEDS.beguiler } },
   { classId: 'chronomancer',
     rumor: 'Between one heartbeat and the next, a patient hand finds room to move.',
-    blurb: 'Bends time on the battlefield, freezing foes in stasis, slowing regions of space, and rewinding skill cooldowns.',
+    blurb: 'Bends time on the battlefield, freezing foes in stasis, slowing regions of space, and rewinding art cooldowns.',
     supportIds: ['lingering_moment', 'borrowed_haste'],
     // The Chronophage's spoils (quests/defs.ts stamps unmade_slain ,  the
     // same key the far Caravan tiers read): time-craft is TAKEN, not taught.
@@ -494,7 +494,7 @@ function classBundleEntry(b: ClassBundleDef): Unlockable {
     label: `Class: ${name}`,
     description: `${b.blurb} Unlock in the Vault to enter the class selection pool.`
       + ` Added to the drop pool: ${gemNames(b.skillIds, SKILLS)}`
-      + (sups.length ? ` · supports: ${gemNames(sups, SUPPORTS)}` : '') + '.',
+      + (sups.length ? ` · inscriptions: ${gemNames(sups, SUPPORTS)}` : '') + '.',
     payload: { classId: b.classId, skillIds: [...b.skillIds], supportIds: [...sups], hint: spec.hint, rumor: b.rumor },
   };
 }
@@ -528,8 +528,8 @@ function classTierEntries(): Unlockable[] {
         reqAnyOf: [{ classLevel: { classId: c.id, level: t.level } }],
         label: `${t.label} ${c.name}`,
         description: `Mastery of the ${c.name}, rung ${t.label} (earned by reaching level ${t.level} as a ${c.name}).`
-          + ` Unlocks an alternate starting skill option for future ${c.name} characters on the class card: ${gifts.map(gift).join('; ')}.`
-          + ` ${gifts.length === 1 ? 'The gem also joins' : 'The gems also join'} the drop pool.`,
+          + ` Unlocks an alternate starting art option for future ${c.name} characters on the class card: ${gifts.map(gift).join('; ')}.`
+          + ` ${gifts.length === 1 ? 'The Memory also joins' : 'The Memories also join'} the drop pool.`,
         payload: { classId: c.id, tierId: t.id, skillIds: gifts.map(g => g.skill) },
       });
       prevId = id;
@@ -581,52 +581,52 @@ export const UNLOCK_CATALOG: Unlockable[] = [
     label: r.label, description: r.description, payload: { memoryUnlockId: r.id } })),
 
   // --- Skill drop bundles (tier-1 are starters; these add more to the pool) -
-  { id: 'gem_skills_t2', kind: 'skill', cost: 75, reqLevel: 0, label: 'Skill Pool II',
-    description: 'Flame Wave, Ground Slam, Whirlwind, Storm Call, Spark may drop.',
+  { id: 'gem_skills_t2', kind: 'skill', cost: 75, reqLevel: 0, label: 'Art Pool II',
+    description: 'Flame Wave, Tremor Slam, Steel Maelstrom, Skybolt, Spark may drop.',
     payload: { skillIds: ['flame_wave', 'ground_slam', 'whirlwind', 'storm_call', 'spark'] } },
-  { id: 'gem_skills_t3', kind: 'skill', cost: 150, reqLevel: 1, label: 'Skill Pool III',
+  { id: 'gem_skills_t3', kind: 'skill', cost: 150, reqLevel: 1, label: 'Art Pool III',
     description: 'Infernal Ray, Summon Skeleton (+archer), Piercing Arrow, Fan of Blades may drop.',
     payload: { skillIds: ['infernal_ray', 'summon_skeleton', 'summon_skeleton_archer', 'piercing_arrow', 'fan_of_blades'] } },
 
-  { id: 'gem_skills_echoes', kind: 'skill', cost: 180, reqLevel: 1, label: 'Skill Pool: Echoes',
-    description: 'Mirage Archer and Shadow Clone may drop.',
+  { id: 'gem_skills_echoes', kind: 'skill', cost: 180, reqLevel: 1, label: 'Art Pool: Echoes',
+    description: 'Phantom Fletcher and Shadow Clone may drop.',
     payload: { skillIds: ['mirage_archer', 'shadow_clone'] } },
   // THE CLUTCH (engine/clutch.ts): the flame that leaves something living
   // in the wound ,  the birth fabric's player half.
-  { id: 'gem_skills_clutch', kind: 'skill', cost: 160, reqLevel: 1, label: 'Skill Pool: the Clutch',
+  { id: 'gem_skills_clutch', kind: 'skill', cost: 160, reqLevel: 1, label: 'Art Pool: the Clutch',
     description: 'Cinderwisp may drop. A landed ember leaves a cinder sprite burning in the wound.',
     payload: { skillIds: ['cinderwisp'] } },
-  { id: 'gem_skills_covenants', kind: 'skill', cost: 160, reqLevel: 1, label: 'Skill Pool: Covenants',
-    description: 'Convocation, Overclock, Blood Mortgage may drop.',
+  { id: 'gem_skills_covenants', kind: 'skill', cost: 160, reqLevel: 1, label: 'Art Pool: Covenants',
+    description: 'Muster the Bound, Overclock, Blood Mortgage may drop.',
     payload: { skillIds: ['convocation', 'overclock', 'blood_mortgage'] } },
-  { id: 'gem_skills_groundwork', kind: 'skill', cost: 200, reqLevel: 1, label: 'Skill Pool: Groundwork',
-    description: 'Volcanic Fissure, Eruption, Thunderstorm, Entangle, Rune of Power, Toxic Domain may drop.',
+  { id: 'gem_skills_groundwork', kind: 'skill', cost: 200, reqLevel: 1, label: 'Art Pool: Groundwork',
+    description: 'Cinder Fissure, Eruption, Thunderstorm, Entangle, Rune of Power, Toxic Domain may drop.',
     payload: { skillIds: ['volcanic_fissure', 'eruption', 'thunderstorm', 'entangle', 'rune_of_power', 'toxic_domain'] } },
-  { id: 'gem_skills_purity', kind: 'skill', cost: 180, reqLevel: 1, label: 'Skill Pool: Purity',
-    description: 'Purity of Elements / Fire / Cold / Lightning and Determination may drop.',
+  { id: 'gem_skills_purity', kind: 'skill', cost: 180, reqLevel: 1, label: 'Art Pool: Purity',
+    description: 'Temper of Elements / Flame / Frost / Storm and Iron Resolve may drop.',
     payload: { skillIds: ['purity_of_elements', 'purity_of_fire', 'purity_of_cold', 'purity_of_lightning', 'determination'] } },
-  { id: 'gem_skills_arsenal', kind: 'skill', cost: 220, reqLevel: 1, label: 'Skill Pool: Arsenal',
+  { id: 'gem_skills_arsenal', kind: 'skill', cost: 220, reqLevel: 1, label: 'Art Pool: Arsenal',
     description: 'Powderkeg Arrow, Orbital Blades, Pinning Spear, Groundswell, Mower\'s Arc, Summon Blade Wraith, Rolling Cannonade, Time Dilation may drop.',
     payload: { skillIds: ['powderkeg_arrow', 'orbital_blades', 'pinning_spear', 'groundswell', 'scythe_sweep', 'summon_blade_wraith', 'rolling_cannonade', 'time_dilation'] } },
   // THE WILDCRAFT ,  the jungle's arts, surfaced by walking INTO a sunken
   // ruin (the ruin_entered ledger the ruin_gate sidezone bumps: discovery
   // unlocks the discipline ,  the cellar→Pit pattern for skills).
-  { id: 'gem_skills_wildcraft', kind: 'skill', cost: 190, reqLedger: 'ruin_entered', label: 'Skill Pool: the Wildcraft',
+  { id: 'gem_skills_wildcraft', kind: 'skill', cost: 190, reqLedger: 'ruin_entered', label: 'Art Pool: the Wildcraft',
     description: 'Machete Arc, Blowdart, Vine Lash, Spore Bloom, Panther Pounce may drop. Learned the way it was first learned: by going in.',
     payload: { skillIds: ['machete_arc', 'blowdart', 'vine_lash', 'spore_bloom', 'panther_pounce'] } },
   // The desert's discipline waits under the erg (the vault_entered ledger the
   // vault_gate sidezone bumps ,  found, not taught).
-  { id: 'gem_skills_sunsand', kind: 'skill', cost: 190, reqLedger: 'vault_entered', label: 'Skill Pool: Sun & Sand',
+  { id: 'gem_skills_sunsand', kind: 'skill', cost: 190, reqLedger: 'vault_entered', label: 'Art Pool: Sun & Sand',
     description: 'Glass Lance, Dune Surge, Mirage Step, Sirocco Ring, Solar Brand may drop. The desert teaches whoever walks back out.',
     payload: { skillIds: ['glass_lance', 'dune_surge', 'mirage_step', 'sirocco_ring', 'solar_brand'] } },
   // The fear-craft waits at the TOP of the haunted house (the manor_entered
   // ledger the manor's grand stair bumps ,  climbed, not taught).
-  { id: 'gem_skills_harrowing', kind: 'skill', cost: 190, reqLedger: 'manor_entered', label: 'Skill Pool: the Harrowing',
+  { id: 'gem_skills_harrowing', kind: 'skill', cost: 190, reqLedger: 'manor_entered', label: 'Art Pool: the Harrowing',
     description: 'Gourd Bomb, Harrowing Wail, Summon Scarecrow may drop. Whatever you met on the stairs taught you this.',
     payload: { skillIds: ['gourd_bomb', 'harrowing_wail', 'summon_scarecrow'] } },
   // Light-craft is learned in the dark (the gloaming_seen ledger the deep
   // gloom stamps ,  stood in, not taught).
-  { id: 'gem_skills_gloaming', kind: 'skill', cost: 170, reqLedger: 'gloaming_seen', label: 'Skill Pool: the Gloaming',
+  { id: 'gem_skills_gloaming', kind: 'skill', cost: 170, reqLedger: 'gloaming_seen', label: 'Art Pool: the Gloaming',
     description: 'Kindle may drop. You stood in the risen dark and learned what a light is worth.',
     payload: { skillIds: ['kindle_wick'] } },
   // THE AUREOLE KATA ,  the Seraph City's circular judgement. The gateway
@@ -634,34 +634,34 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   // lesson door (grand_cathedral, data/structures.ts) ,  the first dwell-open
   // stamps 'cathedral_door_opened', and the kata is learned by walking into
   // the See, like every country discipline.
-  { id: 'gem_skills_aureole', kind: 'skill', cost: 180, reqLedger: 'cathedral_door_opened', label: 'Skill Pool: the Aureole',
+  { id: 'gem_skills_aureole', kind: 'skill', cost: 180, reqLedger: 'cathedral_door_opened', label: 'Art Pool: the Aureole',
     description: 'Gloriole, Colonnade, Gloria may drop. The circular judgement of the Seraph City: courts that convene on the accused.',
     payload: { skillIds: ['gloriole', 'colonnade', 'gloria'] } },
   // THE LITURGY ,  the Cathedral's own art, taught by the same doors: call
   // and response (Versicle/Antiphon close the Responsory measure) and the
   // second player-allied angel (Invoke Lampad).
-  { id: 'gem_skills_liturgy', kind: 'skill', cost: 170, reqLedger: 'cathedral_door_opened', label: 'Skill Pool: the Liturgy',
+  { id: 'gem_skills_liturgy', kind: 'skill', cost: 170, reqLedger: 'cathedral_door_opened', label: 'Art Pool: the Liturgy',
     description: 'Versicle, Antiphon, Invoke Lampad may drop. Call and response: the See\'s own measure, and the candle-borne warden who holds your line.',
     payload: { skillIds: ['versicle', 'antiphon', 'invoke_lampad'] } },
   // THE SCENTCRAFT ,  the Garden's pheromone-craft waits at the BOTTOM of
   // the formicary (the nest_entered ledger the mound-gate bumps ,  dwelled
   // into, not taught). The colony has been running the world's oldest
   // instinct-lever seminar; entry is the tuition.
-  { id: 'gem_skills_scentcraft', kind: 'skill', cost: 190, reqLedger: 'nest_entered', label: 'Skill Pool: Scentcraft',
+  { id: 'gem_skills_scentcraft', kind: 'skill', cost: 190, reqLedger: 'nest_entered', label: 'Art Pool: Scentcraft',
     description: 'Prey Musk, Alarm Reek, Honeydew Lure, Moult may drop. The nest taught you what a smell can make a body do.',
     payload: { skillIds: ['prey_musk', 'alarm_reek', 'honeydew_lure', 'moult'] } },
   // THE GLIMMERCRAFT ,  the Grove's light-lure art waits under the hollow
   // bole (the 'gleam_entered' ledger the den's door bumps ,  dwelled into,
   // not taught). The False Sovereign has been running the wood's oldest
   // bait-and-lantern con; walking into her parlor is the tuition.
-  { id: 'gem_skills_glimmer', kind: 'skill', cost: 160, reqLedger: 'gleam_entered', label: 'Skill Pool: Glimmercraft',
+  { id: 'gem_skills_glimmer', kind: 'skill', cost: 160, reqLedger: 'gleam_entered', label: 'Art Pool: Glimmercraft',
     description: 'Lure Lantern may drop. Something in the grove taught you what a light can make a body do.',
     payload: { skillIds: ['lure_lantern'] } },
   // THE SIEGECRAFT ,  the Warfront's ordnance art waits under the powder
   // magazine (the 'ordnance_yard_entered' ledger the den's door bumps , 
   // dwelled into, not taught). You watched the Grind build its guns;
   // walking the proofing floor is the tuition.
-  { id: 'gem_skills_siegecraft', kind: 'skill', cost: 180, reqLedger: 'ordnance_yard_entered', label: 'Skill Pool: Siegecraft',
+  { id: 'gem_skills_siegecraft', kind: 'skill', cost: 180, reqLedger: 'ordnance_yard_entered', label: 'Art Pool: Siegecraft',
     description: 'Hellbore Mortar may drop. The Ordnance Yard taught you what a gun needs: somewhere to stand, something to feed it, and someone it hates.',
     payload: { skillIds: ['hellbore_mortar'] } },
   // THE SCALD (THE SCALD KIT K2 ,  charter docs/design/scald-kit.md §4,
@@ -675,20 +675,20 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   // Cistern's descent ,  whichever road you crossed first is your tuition.
   { id: 'gem_skills_scald', kind: 'skill', cost: 190,
     reqAnyOf: SCALD_KIT_UNLOCK_LEDGERS.map(ledger => ({ ledger })) as readonly GateRow[],
-    tease: true, label: 'Skill Pool: the Scald',
+    tease: true, label: 'Art Pool: the Scald',
     description: 'Scalding Lash, Kettle Burst, Boil Over, Head of Steam, Blowhole, Geyser-Step, Vent Hop, Vent Veil may drop anywhere. The basin taught you what water does to fire: nothing at all, and everything to whoever is standing in it.',
     payload: { skillIds: ['scalding_lash', 'kettle_burst', 'boil_over', 'head_of_steam', 'blowhole', 'geyser_step', 'vent_hop', 'vent_veil'] } },
   // THE MIMIC'S LESSON (engine/mimic.ts ,  the blue-mage lane): surfaced the
   // way the idea itself arrives ,  by killing ONE chest that pretended to be
   // treasure. The bestiary ledger IS the gate (bestiaryKey contract), so
   // the knowledge discipline is unlocked by a first act of knowing.
-  { id: 'gem_skills_mimicry', kind: 'skill', cost: 200, reqLedgerCounts: { [bestiaryKey('mimic')]: 1 }, label: 'Skill Pool: Mimicry',
+  { id: 'gem_skills_mimicry', kind: 'skill', cost: 200, reqLedgerCounts: { [bestiaryKey('mimic')]: 1 }, label: 'Art Pool: Mimicry',
     description: 'Mimicry may drop. The chest that bit you taught you something: a shape is only a habit, and habits can be stolen.',
     payload: { skillIds: ['mimicry'] } },
   // THE POSSESSION SEAM (engine/possess.ts): surfaced by putting down ONE
   // Vacant Shell ,  a body that walks with nobody home poses the question,
   // and the discipline is its answer (the mimicry counted-ledger idiom).
-  { id: 'gem_skills_possession', kind: 'skill', cost: 220, reqLedgerCounts: { [bestiaryKey('vacant_shell')]: 1 }, label: 'Skill Pool: Possession',
+  { id: 'gem_skills_possession', kind: 'skill', cost: 220, reqLedgerCounts: { [bestiaryKey('vacant_shell')]: 1 }, label: 'Art Pool: Possession',
     description: 'Possession may drop. The shell you broke was empty the whole time, and an empty seat is an invitation.',
     payload: { skillIds: ['possession'] } },
   // THE FORM GEMS chain off the discipline AND the study of the beast
@@ -697,28 +697,28 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   // understand). Future forms are one row each: a new bestiaryKey, a new
   // payload ,  the seam itself never changes.
   { id: 'gem_skills_wolfform', kind: 'skill', cost: 260, requiresUnlock: 'gem_skills_possession',
-    reqLedgerCounts: { [bestiaryKey('dire_wolf')]: 20 }, label: 'Skill Pool: the Wolf Form',
+    reqLedgerCounts: { [bestiaryKey('dire_wolf')]: 20 }, label: 'Art Pool: the Wolf Form',
     description: 'Form of the Dire Wolf may drop. Twenty wolves taught you how the shoulders roll; the twenty-first lesson is from inside.',
     payload: { skillIds: ['form_of_the_dire_wolf'] } },
   // THE VERMINCRAFT ,  the piper's own trick, learned the hard way (the
   // mimicry counted-ledger idiom: put down one Vermin Piper who threw its
   // squirming bundles at you, and the bottling is yours).
-  { id: 'gem_skills_vermincraft', kind: 'skill', cost: 180, reqLedgerCounts: { [bestiaryKey('vermin_piper')]: 1 }, label: 'Skill Pool: Vermincraft',
+  { id: 'gem_skills_vermincraft', kind: 'skill', cost: 180, reqLedgerCounts: { [bestiaryKey('vermin_piper')]: 1 }, label: 'Art Pool: Vermincraft',
     description: 'Bottled Swarm may drop. The piper threw its bundle at you first; now you know what a jar can hold, and who it answers to.',
     payload: { skillIds: ['bottled_swarm'] } },
   // THE MARROWCRAFT ,  spent where the ghoul hoards (the same idiom): the
   // corpse-eater that denies your fuel is the lesson that it IS fuel.
-  { id: 'gem_skills_marrowcraft', kind: 'skill', cost: 190, reqLedgerCounts: { [bestiaryKey('charnel_ghoul')]: 1 }, label: 'Skill Pool: Marrowcraft',
+  { id: 'gem_skills_marrowcraft', kind: 'skill', cost: 190, reqLedgerCounts: { [bestiaryKey('charnel_ghoul')]: 1 }, label: 'Art Pool: Marrowcraft',
     description: 'Marrowhooks may drop. The ghoul guarded its pile like a purse. It was right about the worth, wrong about the spending.',
     payload: { skillIds: ['marrowhooks'] } },
   // THE FOURTH WALL's movement art (engine/fourthwall.ts ,  the frame seals,
   // the body becomes the ball).
-  { id: 'gem_skills_fourthwall', kind: 'skill', cost: 160, reqLevel: 1, label: 'Skill Pool: the Caged Comet',
+  { id: 'gem_skills_fourthwall', kind: 'skill', cost: 160, reqLevel: 1, label: 'Art Pool: the Caged Comet',
     description: 'Caged Comet may drop. Seal the edge of your vision into a cage and be the thing that ricochets inside it.',
     payload: { skillIds: ['caged_comet'] } },
   // THE ULTIMATE ARTS (engine/ultimates.ts ,  super arts on super cooldowns;
   // the eyecatch pane is the fabric's face).
-  { id: 'gem_skills_ultimates', kind: 'skill', cost: 320, reqLevel: 12, label: 'Skill Pool: Ultimate Arts',
+  { id: 'gem_skills_ultimates', kind: 'skill', cost: 320, reqLevel: 12, label: 'Art Pool: Ultimate Arts',
     description: 'The Hundred Partings, Hollow Star, the Woken Hollow, Grave Tide, Doom Bell,'
       + ' Last Rites, Stormcrown and the Hush of the Wake may drop. Arts too large for the'
       + ' hand that holds them: the world stops to watch.',
@@ -729,76 +729,76 @@ export const UNLOCK_CATALOG: Unlockable[] = [
     ] } },
   // THE GAUGE FABRIC's ordinary debut (engine/gauge.ts ,  an art priced in
   // kills, no super mark): the kill-speed build-around.
-  { id: 'gem_skills_gauge', kind: 'skill', cost: 120, reqLevel: 4, label: 'Skill Pool: the Reaper\'s Toll',
+  { id: 'gem_skills_gauge', kind: 'skill', cost: 120, reqLevel: 4, label: 'Art Pool: the Reaper\'s Toll',
     description: 'Reaper\'s Toll may drop. Every kill is a coin; the toll rings when the purse'
       + ' is full, and the faster you kill, the more often it rings.',
     payload: { skillIds: ['reapers_toll'] } },
 
   // --- Support drop bundles -------------------------------------------------
-  { id: 'sup_t2', kind: 'support', cost: 100, reqLevel: 0, label: 'Support Pool II',
+  { id: 'sup_t2', kind: 'support', cost: 100, reqLevel: 0, label: 'Inscription Pool II',
     description: 'Eruption Cycle, Channeled Tempest, Dive Bomb, Static Buildup, Forked Focus may drop.',
     payload: { supportIds: ['eruption_cycle', 'channeled_tempest', 'dive_bomb', 'static_buildup', 'forked_focus'] } },
-  { id: 'sup_t3', kind: 'support', cost: 150, reqLevel: 1, label: 'Support Pool III',
+  { id: 'sup_t3', kind: 'support', cost: 150, reqLevel: 1, label: 'Inscription Pool III',
     description: 'Powderkeg, Nova Release, Elemental Conduction, Capacitor may drop.',
     payload: { supportIds: ['powderkeg', 'nova_release', 'elemental_conduction', 'capacitor'] } },
-  { id: 'sup_wildcraft', kind: 'support', cost: 140, reqLedger: 'ruin_entered', label: 'Support Pool: the Wildcraft',
+  { id: 'sup_wildcraft', kind: 'support', cost: 140, reqLedger: 'ruin_entered', label: 'Inscription Pool: the Wildcraft',
     description: 'Serrated Edge, Envenomed Tips, Smothering Spores may drop.',
     payload: { supportIds: ['serrated_edge', 'envenomed_tips', 'smothering_spores'] } },
-  { id: 'sup_sunsand', kind: 'support', cost: 140, reqLedger: 'vault_entered', label: 'Support Pool: Sun & Sand',
+  { id: 'sup_sunsand', kind: 'support', cost: 140, reqLedger: 'vault_entered', label: 'Inscription Pool: Sun & Sand',
     description: 'Sunbaked Edge, Noonglass, Scouring Grit may drop.',
     payload: { supportIds: ['sunbaked_edge', 'noonglass', 'scouring_grit'] } },
-  { id: 'sup_harrowing', kind: 'support', cost: 140, reqLedger: 'manor_entered', label: 'Support Pool: the Harrowing',
+  { id: 'sup_harrowing', kind: 'support', cost: 140, reqLedger: 'manor_entered', label: 'Inscription Pool: the Harrowing',
     description: 'Unnerving and Haunted Service may drop.',
     payload: { supportIds: ['unnerving', 'haunted_service'] } },
-  { id: 'sup_scentcraft', kind: 'support', cost: 140, reqLedger: 'nest_entered', label: 'Support Pool: Scentcraft',
+  { id: 'sup_scentcraft', kind: 'support', cost: 140, reqLedger: 'nest_entered', label: 'Inscription Pool: Scentcraft',
     description: 'Heavy Musk, Candied Scent, Startling Reek may drop. What clings, what tempts, what routs.',
     payload: { supportIds: ['heavy_musk', 'candied_scent', 'startling_reek'] } },
   // THE SCALD's gem side (THE SCALD KIT K2) ,  the same ANY-OF tuition as the
   // skill pool above, sequenced behind it: the arts first, then the gems
   // that temper them.
   { id: 'sup_scald', kind: 'support', cost: 150, requiresUnlock: 'gem_skills_scald', tease: true,
-    label: 'Support Pool: the Scald',
+    label: 'Inscription Pool: the Scald',
     description: 'Boiling Point, Pressure Seal, Afterspray, Vaporize, Mineral Tuning may drop anywhere. The basin\'s tempers: what boils, what waits, what it leaves behind.',
     payload: { supportIds: ['boiling_point', 'pressure_seal', 'afterspray', 'vaporize', 'mineral_tuning'] } },
-  { id: 'sup_echoes', kind: 'support', cost: 200, reqLevel: 1, label: 'Support Pool: Echoes',
-    description: 'Phantasmal Echo, Ancestral Call, Vessel of Shadow, Synchronicity may drop.',
+  { id: 'sup_echoes', kind: 'support', cost: 200, reqLevel: 1, label: 'Inscription Pool: Echoes',
+    description: 'Phantasmal Echo, Forebear\'s Answer, Vessel of Shadow, Synchronicity may drop.',
     payload: { supportIds: ['phantasmal_echo', 'ancestral_call', 'vessel_of_shadow', 'synchronicity'] } },
-  { id: 'sup_clutch', kind: 'support', cost: 150, reqLevel: 1, label: 'Support Pool: the Clutch',
-    description: 'Broodbearer and Teeming Vein may drop. Landings that bear, and a gem cut once at the vein, no two alike.',
+  { id: 'sup_clutch', kind: 'support', cost: 150, reqLevel: 1, label: 'Inscription Pool: the Clutch',
+    description: 'Broodbearer and Teeming Vein may drop. Landings that bear, and an inscription cut once at the vein, no two alike.',
     payload: { supportIds: ['broodbearer', 'teeming_vein'] } },
   // THE FOURTH WALL's gem side ,  the Scald's tuition idiom: the art first,
   // then the temper that turns every flight into the same game.
   { id: 'sup_fourthwall', kind: 'support', cost: 140, requiresUnlock: 'gem_skills_fourthwall', tease: true,
-    label: 'Support Pool: Mirrored Bounds',
+    label: 'Inscription Pool: Mirrored Bounds',
     description: 'Mirrored Bounds may drop. The edge of your vision turns to glass, and your shots learn to play the room.',
     payload: { supportIds: ['mirrored_bounds'] } },
-  { id: 'sup_fragments', kind: 'support', cost: 150, reqLevel: 1, label: 'Support Pool: Fragments',
+  { id: 'sup_fragments', kind: 'support', cost: 150, reqLevel: 1, label: 'Inscription Pool: Fragments',
     description: 'Fragmentation, Bulwark Shards, Rage Remnant may drop.',
     payload: { supportIds: ['fragmentation', 'bulwark_shards', 'rage_remnants'] } },
-  { id: 'sup_overcharge', kind: 'support', cost: 140, reqLevel: 1, label: 'Support Pool: Overcharge',
+  { id: 'sup_overcharge', kind: 'support', cost: 140, reqLevel: 1, label: 'Inscription Pool: Overcharge',
     description: 'Overcharge and Mounting Frenzy may drop.',
     payload: { supportIds: ['overcharge', 'mounting_frenzy'] } },
-  { id: 'sup_covenants', kind: 'support', cost: 200, reqLevel: 1, label: 'Support Pool: Covenants',
+  { id: 'sup_covenants', kind: 'support', cost: 200, reqLevel: 1, label: 'Inscription Pool: Covenants',
     description: 'Vital Bond, Bloodletter\'s Rhythm, Remnant Conduit, Metronome, Colossus Stance, Transfusion Bond, Controlled Burn may drop.',
     payload: { supportIds: ['vital_bond', 'bloodletters_rhythm', 'remnant_conduit',
       'metronome', 'colossus_stance', 'transfusion_bond', 'controlled_burn'] } },
   // The Aureole kata's socketable verdicts (the same doors teach them , 
   // see gem_skills_aureole).
-  { id: 'sup_aureole', kind: 'support', cost: 140, reqLedger: 'cathedral_door_opened', label: 'Support Pool: the Aureole',
+  { id: 'sup_aureole', kind: 'support', cost: 140, reqLedger: 'cathedral_door_opened', label: 'Inscription Pool: the Aureole',
     description: 'Aureate Writ and Sanctal Cautery may drop. The tribune\'s docket and the gilt fire that closes wounds shut.',
     payload: { supportIds: ['aureate_writ', 'sanctal_cautery'] } },
-  { id: 'sup_mimicry', kind: 'support', cost: 150, requiresUnlock: 'gem_skills_mimicry', label: 'Support Pool: Mimicry',
+  { id: 'sup_mimicry', kind: 'support', cost: 150, requiresUnlock: 'gem_skills_mimicry', label: 'Inscription Pool: Mimicry',
     description: 'Keen Study and Understudy may drop. The eye that steals without the bruise, and the wings that hold more faces.',
     payload: { supportIds: ['keen_study', 'understudy'] } },
-  { id: 'sup_possession', kind: 'support', cost: 160, requiresUnlock: 'gem_skills_possession', label: 'Support Pool: Possession',
+  { id: 'sup_possession', kind: 'support', cost: 160, requiresUnlock: 'gem_skills_possession', label: 'Inscription Pool: Possession',
     description: 'Iron Trance and Long Communion may drop. Armor for the body you leave, and patience for the one you take.',
     payload: { supportIds: ['iron_trance', 'long_communion'] } },
   // THE COUNTERPOINT (an orphan fix): Polyphony and Ostinato shipped with
   // the combo grammar fully defined but joined NO pool row ,  obtainable
   // only under the unlock-all dev feature. The validator's pool-orphan net
   // (data/validate.ts) now guards this class of gap; this row is theirs.
-  { id: 'sup_counterpoint', kind: 'support', cost: 160, reqLevel: 1, label: 'Support Pool: Counterpoint',
-    description: 'Polyphony and Ostinato may drop, rewarding varied skill sequences and repeated casts.',
+  { id: 'sup_counterpoint', kind: 'support', cost: 160, reqLevel: 1, label: 'Inscription Pool: Counterpoint',
+    description: 'Polyphony and Ostinato may drop, rewarding varied art sequences and repeated casts.',
     payload: { supportIds: ['polyphony', 'ostinato'] } },
 
   // --- Town features (the roguelite town framework) ------------------------
@@ -823,11 +823,11 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   { id: 'feat_vendor_gems', kind: 'feature', cost: 120, reqLevel: 0,
     requiresUnlock: BRANDT_CFG.magicWares.unlock,
     label: 'The Memory Counter',
-    description: 'Every counter\'s shelf grows its true finds: direct Skill Memories stock in the glass beside the pouches, account-wide. Support Memories and the deeper counter services grow from here.',
+    description: 'Every counter\'s shelf grows its true finds: direct Art Memories stock in the glass beside the pouches, account-wide. Inscription Memories and the deeper counter services grow from here.',
     payload: { flag: FEATURE.VENDOR_GEMS } },
   // (Chain-gated only, like every market rung ,  the stray account-level gate
   // it wore before the gatework re-parented it was pre-chain residue.)
-  { id: 'feat_brandt_supports', kind: 'feature', cost: 80,  reqLevel: 0, requiresUnlock: 'feat_vendor_gems', label: 'Memory Counter: Supports', description: 'The counters\' Memory slots also deal Support Memories.', payload: { flag: FEATURE.BRANDT_SELL_SUPPORTS } },
+  { id: 'feat_brandt_supports', kind: 'feature', cost: 80,  reqLevel: 0, requiresUnlock: 'feat_vendor_gems', label: 'Memory Counter: Inscriptions', description: 'The counters\' Memory slots also deal Inscription Memories.', payload: { flag: FEATURE.BRANDT_SELL_SUPPORTS } },
   // Rush Orders retain the shared market clock and the original owned flags.
   ...VENDOR_CFG.restock.ladder.map((rung, i): Unlockable => {
     const before: number = VENDOR_CFG.restock.ladder.slice(0, i)
@@ -906,7 +906,7 @@ export const UNLOCK_CATALOG: Unlockable[] = [
     requiresUnlock: 'feat_vendor_lock_1', tease: true,
     requiresMemoryCommission: true,
     label: 'The Standing Order: Commission',
-    description: `Commission an awakened skill or a support found ${VENDOR_CFG.commission.need}+ times. The counter watches at its normal restock odds and reserves a find for you. One standing order per counter; fulfilled on purchase.`,
+    description: `Commission an awakened art or an inscription found ${VENDOR_CFG.commission.need}+ times. The counter watches at its normal restock odds and reserves a find for you. One standing order per counter; fulfilled on purchase.`,
     payload: { flag: FEATURE.VENDOR_COMMISSION } },
 
   // --- Town-building: the Quest Package (surfaces once any character reaches L5)
@@ -958,7 +958,7 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   //     practicing, the town offers somewhere to practice it. ---------------
   { id: 'feat_target_dummy', kind: 'feature', cost: 50, reqLevel: 0, reqLedger: LEDGER_LEGENDARY_SKILL_DROP,
     label: 'Training Dummy: Town',
-    description: 'That legendary Memory deserves better than guesswork. A practice dummy stands in Lastlight: an immortal target to pummel and test your skills, effects, ailments, and modifiers against.',
+    description: 'That legendary Memory deserves better than guesswork. A practice dummy stands in Lastlight: an immortal target to pummel and test your arts, effects, ailments, and modifiers against.',
     payload: { flag: FEATURE.TARGET_DUMMY } },
 
   // --- Campfire ,  THE DEED GATE: earned by WANDERING (LEDGER_ZONES_EXPLORED,
@@ -1080,7 +1080,7 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   // --- Master gem unlock: everything obtainable (a deliberate, expensive flip) -
   { id: 'feat_unlock_all_gems', kind: 'feature', cost: 500, reqLevel: 2,
     label: 'Grand Codex: Debug Unlock All Memories',
-    description: 'DEBUG shortcut retained for testing: every skill and support becomes obtainable, including future additions. Secondary access is bypassed while the debug bypass is enabled. Planned for removal from the player economy after unlock experiments.',
+    description: 'DEBUG shortcut retained for testing: every art and inscription becomes obtainable, including future additions. Secondary access is bypassed while the debug bypass is enabled. Planned for removal from the player economy after unlock experiments.',
     payload: { flag: FEATURE.UNLOCK_ALL_GEMS } },
 
   // --- THE SKILL GRAFT: the veteran's essence valve ,  a REPEATABLE charge
@@ -1091,8 +1091,8 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   //     skill you want, at its plainest cut, from the first breath. --------
   { id: 'skill_graft', kind: 'graft', cost: SKILL_GRAFT_COST,
     requiresUnlock: 'feat_unlock_all_gems',
-    label: 'Skill Grafting',
-    description: 'Purchases a repeatable Skill Graft charge. At the start of your next run, you may choose any unlocked skill to bring along at level 1 (common rarity) alongside your class\'s starting skills. The charge is only consumed when you start a run with a chosen skill.',
+    label: 'Art Grafting',
+    description: 'Purchases a repeatable Art Graft charge. At the start of your next run, you may choose any unlocked art to bring along at level 1 (common rarity) alongside your class\'s starting arts. The charge is only consumed when you start a run with a chosen art.',
     payload: {} },
 
   // --- THE CONTAINER FABRIC (engine/containers.ts + data/containers.ts):
@@ -1511,7 +1511,7 @@ export function sealedGateLines(a: Account, u: Unlockable): { label: string; met
   const owned = ownedUnlockById(a);
   const out: { label: string; met: boolean; anyOf: boolean }[] = [];
   if (u.requiresMemoryCommission && !memoryProgressionOpen(a)) out.push({ label: powerProgressionRefusal('awakening'), met: false, anyOf: false });
-  if (u.requiresMemoryCommission) out.push({ label: 'an awakened skill or an indexed support',
+  if (u.requiresMemoryCommission) out.push({ label: 'an awakened art or an indexed inscription',
     met: memoryCatalog().some(c => memoryCommissionReady(a, c.kind, c.id, VENDOR_CFG.commission.need)), anyOf: false });
   for (const r of u.reqAnyOf ?? []) {
     out.push({ label: gateRowLabel(r), met: gateRowMet(a, r, owned), anyOf: true });
@@ -1641,7 +1641,7 @@ export const VAULT_TABS: readonly VaultTabDef[] = [
   },
   {
     id: 'classes', label: 'Classes', kinds: ['slot', 'class', 'classtier'], rumors: true,
-    blurb: 'Discover classes through play. Newly earned classes wait here to be unlocked, free of charge. Class Slots offer more choices at each new beginning; Mastery opens alternate starting skills.',
+    blurb: 'Discover classes through play. Newly earned classes wait here to be unlocked, free of charge. Class Slots offer more choices at each new beginning; Mastery opens alternate starting arts.',
     emptyNote: 'More class choices and Mastery become available as your account grows.',
   },
   {
@@ -1671,9 +1671,9 @@ export const VAULT_TABS: readonly VaultTabDef[] = [
  *  gets a name. */
 export const VAULT_KIND_LABELS: Record<UnlockKind, string> = {
   power: 'Account Power', storage: 'Storage',
-  slot: 'Class Slots', class: 'Classes', classtier: 'Mastery', skill: 'Skill Pools',
-  support: 'Support Pools', feature: 'Town & Features', package: 'World Events',
-  graft: 'Skill Grafts', resurrect: 'Fallen Vessel', memory: 'Memory Unlocks',
+  slot: 'Class Slots', class: 'Classes', classtier: 'Mastery', skill: 'Art Pools',
+  support: 'Inscription Pools', feature: 'Town & Features', package: 'World Events',
+  graft: 'Art Grafts', resurrect: 'Fallen Vessel', memory: 'Memory Unlocks',
 };
 
 /** The shelf a kind sits on ,  its explicit seat first, else the fallback

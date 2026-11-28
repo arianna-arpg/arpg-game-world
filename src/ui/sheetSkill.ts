@@ -8,10 +8,10 @@ import { inspectionLink } from './inspectableTooltips';
 import { previewMechanics, skillReferenceKey } from '../meta/mechanics';
 
 export const SHEET_SKILL_SHELL = `<div class="sheet-skill-wrap">
-  <button type="button" class="sheet-inspect-ribbon" data-skill-ribbon aria-label="Inspect skill details" aria-expanded="false" aria-controls="learned-skill-details" title="Inspect skill details"><span aria-hidden="true">›</span></button>
+  <button type="button" class="sheet-inspect-ribbon" data-skill-ribbon aria-label="Inspect art details" aria-expanded="false" aria-controls="learned-skill-details" title="Inspect art details"><span aria-hidden="true">›</span></button>
   <div class="sheet-skill-card"><div class="sheet-skill-face"></div><div data-sheet-skill-facts></div>
-    <select data-sheet-inspect aria-label="Inspect learned skill"></select>
-  </div><section id="learned-skill-details" data-skill-drawer data-inspect-scope aria-label="Skill details" hidden><div data-inspect-selector></div><div data-inspect-details></div></section>
+    <select data-sheet-inspect aria-label="Inspect learned art"></select>
+  </div><section id="learned-skill-details" data-skill-drawer data-inspect-scope aria-label="Art details" hidden><div data-inspect-selector></div><div data-inspect-details></div></section>
 </div>`;
 
 /** Preserve the native option nodes while the live card refreshes. */
@@ -60,6 +60,6 @@ export function sheetSkillCard(hero: Actor, inst: SkillInstance) {
     ${details.length ? `<dl>${details.map(row => `<div><dt>${term(row.label,previewMechanics(row)[0])}</dt><dd>${esc(row.value)}</dd></div>`).join('')}</dl>` : ''}
     ${dps !== undefined ? `<small class="sheet-skill-basis">One hit per ${unit} · before defenses</small>` : ''}`;
   const face = `<span aria-hidden="true" class="ability-icon-holder">${skillIconSvg(inst.def,23)}</span>
-    <span><small>Learned skill · Lv ${effectiveSkillLevel(inst)}</small><b>${inspectionLink(skillReferenceKey(inst.def.id),skillInstanceName(inst))}</b></span><span class="sheet-skill-chevron" aria-hidden="true">⌄</span>`;
-  return { face, facts, hint:note ? 'Inspect learned skill. ' + note : 'Inspect learned skill', preview };
+    <span><small>Learned art · Lv ${effectiveSkillLevel(inst)}</small><b>${inspectionLink(skillReferenceKey(inst.def.id),skillInstanceName(inst))}</b></span><span class="sheet-skill-chevron" aria-hidden="true">⌄</span>`;
+  return { face, facts, hint:note ? 'Inspect learned art. ' + note : 'Inspect learned art', preview };
 }

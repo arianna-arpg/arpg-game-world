@@ -10,7 +10,7 @@ export const DUELIST_STARTER_TREES: Record<string, SkillTreeSpec> = {
     n('barbed_figure', 'Barbed Figure', 'Both strikes always inflict bleed and impale for 25% of physical hit damage, but deal 15% less hit damage.', [mod('apply_bleed', 'flat', 1), mod('impalePower', 'flat', 0.25), mod('damage', 'more', -0.15)]),
     [n('deep_figure', 'Deep Cuts', '40% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.4, ['physical'])]),
       n('lasting_figure', 'Lasting Cuts', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)]),
-      n('feeding_figure', 'Feeding Cuts', 'Recover life equal to 5% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.05)])],
+      n('feeding_figure', 'Feeding Cuts', 'Recover life equal to 5% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.05)])],
     [n('certain_figure', 'Certain Cuts', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)]),
       n('lodged_figure', 'Lodged Edges', 'Impales for an additional 20% of physical hit damage.', [mod('impalePower', 'flat', 0.2)]),
       n('cheap_figure', 'Light Grip', '30% reduced mana cost.', [mod('manaCost', 'increased', -0.3)])],
@@ -46,7 +46,7 @@ export const DUELIST_STARTER_TREES: Record<string, SkillTreeSpec> = {
     n('threading_blade', 'Threading Blade', 'Hits always inflict bleed and impale for 35% of physical hit damage, but deal 15% less hit damage.', [mod('apply_bleed', 'flat', 1), mod('impalePower', 'flat', 0.35), mod('damage', 'more', -0.15)]),
     [n('deep_thread', 'Deep Thread', '40% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.4, ['physical'])]),
       n('lasting_thread', 'Lasting Thread', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)]),
-      n('feeding_thread', 'Feeding Thread', 'Recover life equal to 5% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.05)])],
+      n('feeding_thread', 'Feeding Thread', 'Recover life equal to 5% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.05)])],
     [n('ready_thread', 'Thread Again', '40% increased cooldown recovery.', [mod('cooldownRecovery', 'increased', 0.4)]),
       n('certain_thread', 'Certain Thread', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)]),
       n('cheap_thread', 'Light Thread', '35% reduced mana cost.', [mod('manaCost', 'increased', -0.35)])],
@@ -71,7 +71,7 @@ export const DUELIST_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], [
     n('blood_challenge', 'Blood Challenge', 'Hits always inflict bleed and impale for 40% of physical hit damage, but cost 20% more mana.', [mod('apply_bleed', 'flat', 1), mod('impalePower', 'flat', 0.4), mod('manaCost', 'more', 0.2)]),
     [n('deep_challenge', 'Deep Insult', '40% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.4, ['physical'])]),
-      n('feeding_challenge', 'Feeding Insult', 'Recover life equal to 5% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.05)]),
+      n('feeding_challenge', 'Feeding Insult', 'Recover life equal to 5% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.05)]),
       n('lodged_challenge', 'Buried Barb', 'Impales for an additional 25% of physical hit damage.', [mod('impalePower', 'flat', 0.25)])],
     [n('certain_challenge', 'Certain Challenge', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)]),
       n('cruel_challenge', 'Cruel Challenge', '+10% critical chance.', [mod('critChance', 'flat', 0.1)]),
@@ -129,7 +129,7 @@ export const DUELIST_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('cruel_ace', 'Marked Ace', '+10% critical chance.', [mod('critChance', 'flat', 0.1)])],
     [n('loaded_ace', 'Loaded Suits', '+25% chance to ignite, chill, and shock.', [mod('apply_burn', 'flat', 0.25), mod('apply_chill', 'flat', 0.25), mod('apply_shock', 'flat', 0.25)]),
       n('lasting_ace', 'Lingering Suits', '40% increased effect duration.', [mod('effectDuration', 'increased', 0.4)]),
-      n('lucky_ace', 'Lucky Ace', '+20% luck for this skill\'s chance rolls.', [mod('luck', 'flat', 0.2)])],
+      n('lucky_ace', 'Lucky Ace', '+20% luck for this art\'s chance rolls.', [mod('luck', 'flat', 0.2)])],
   ], damage('ace')),
 
   stack_the_deck: tree([

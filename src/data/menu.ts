@@ -51,7 +51,7 @@ const sealed = (id: string): Pick<Parameters<typeof registerMenuEntry>[0], 'usab
 
 registerMenuEntry({
   id: 'inventory', label: 'Inventory', icon: 'bag', group: 'hero', verb: 'inventory', bind: 'panelInv', order: 0,
-  blurb: 'Your pack, your worn gear, the skills rack and the essence satchel.',
+  blurb: 'Your pack, your worn gear, the arts rack and the essence satchel.',
   ...sealed('inventory'),
 });
 // THE CONTAINER FABRIC (engine/containers.ts): one page per registered side
@@ -69,8 +69,8 @@ CONTAINER_DEFS.forEach((c, i) => registerMenuEntry({
   ...sealed('inventory'),
 }));
 registerMenuEntry({
-  id: 'skills', label: 'Skills', icon: 'tree', group: 'hero', verb: 'skills', bind: 'panelSkills', order: 0.5,
-  blurb: 'Your learned skills and Memory Essences.',
+  id: 'skills', label: 'Arts', icon: 'tree', group: 'hero', verb: 'skills', bind: 'panelSkills', order: 0.5,
+  blurb: 'Your learned arts and Memory Essences.',
   ...sealed('inventory'),
 });
 registerMenuEntry({
@@ -102,13 +102,13 @@ registerMenuEntry({
 
 registerMenuEntry({
   id: 'wardrobe', label: 'Wardrobe', icon: 'sheet', group: 'hero', verb: 'wardrobe', order: 6,
-  blurb: 'Your account’s models, Mu wisps, portals, hotbars, skill skins, colors and companions.',
+  blurb: 'Your account’s models, Mu wisps, portals, hotbars, art skins, colors and companions.',
   // Wardrobe stays available in Mu and while character panels are sealed.
 });
 
 registerMenuEntry({
   id: 'codex', label: 'Codex', icon: 'book', group: 'hero', verb: 'codex', order: 7,
-  blurb: 'Skills, supports, account unlocks, creature knowledge, mechanics and classes.',
+  blurb: 'Arts, inscriptions, account unlocks, creature knowledge, mechanics and classes.',
 });
 
 // --- the stations (exist by unlock, open at the station) ---------------------
@@ -135,7 +135,7 @@ registerMenuEntry({
   id: 'font', label: 'Sacrificial Font', icon: 'font', group: 'town', verb: 'font', order: 2,
   usable: r => r.world.nearFont(r.seat),
   sealedHint: at('at the Sacrificial Font'),
-  blurb: 'Merge gems, convert essence, unmake choices.',
+  blurb: 'Merge Memories, convert essence, unmake choices.',
 });
 registerMenuEntry({
   id: 'oracle', label: 'Oracle Stone', icon: 'eye', group: 'town', verb: 'oracle', order: 3,
