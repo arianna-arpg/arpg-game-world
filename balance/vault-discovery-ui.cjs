@@ -6,7 +6,7 @@ const dir = path.join(__dirname, 'reports');
 app.setPath('userData', path.join(dir, `vault-profile-${process.pid}`));
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 app.whenReady().then(async () => {
-  const server = await startGameServer({ root: path.resolve(__dirname, '../dist'), savesDir: path.join(dir, `vault-saves-${process.pid}`) });
+  const server = await startGameServer({ root: path.resolve(__dirname, '..', process.env.HOLLOW_WAKE_QA_DIST || 'dist'), savesDir: path.join(dir, `vault-saves-${process.pid}`) });
   const win = new BrowserWindow({ show: false, width: 1400, height: 1000, webPreferences: { offscreen: true, backgroundThrottling: false } });
   const js = source => win.webContents.executeJavaScript(source);
   const open = async () => { await js(`__game.ui.showAccountScreen(); void 0`); await wait(200); };
@@ -14,6 +14,47 @@ app.whenReady().then(async () => {
   const reload = async () => { await win.loadURL(server.url); await js("Object.defineProperty(navigator, 'getGamepads', { value: () => [] });"); await wait(800); await js(`__game.account().ledger.account_deaths ||= 1; void 0`); await open(); };
   try {
     await reload();
+    const initialRibbons = await js(`(() => ({
+      tabs: [...document.querySelectorAll('[data-vtab]')].map(b => b.dataset.vtab),
+      active: document.querySelector('.vault-tabs .active')?.dataset.vtab,
+      boardOffered: !!document.querySelector('[data-invest="feat_bounty_board"]'),
+    }))()`);
+    assert.deepEqual(initialRibbons.tabs, ['classes', 'gems', 'town'], 'fresh account immediately separates non-empty ribbons and hides empty spoiler ribbons');
+    assert.equal(initialRibbons.active, 'town', 'first visit opens onto the free Bounty Board ribbon');
+    assert(initialRibbons.boardOffered, 'Bounty Board sits directly on the initial Town ribbon');
+    // Verify switching ribbons, unlocking, and holding + releasing to spend essence
+    // preserve the live side-pane without fading the Vault out and back in.
+    await js(`(() => {
+      window.__vaultPane = document.querySelector('#account-screen .side-pane');
+      window.__vaultPane.getAnimations().forEach(a => a.finish());
+      __game.account().credits = 18;
+    })()`);
+    await js(`document.querySelector('[data-invest="feat_bounty_board"]').click(); void 0`);
+    assert(await js(`window.__vaultPane === document.querySelector('#account-screen .side-pane')
+      && window.__vaultPane.getAnimations().length === 0
+      && getComputedStyle(window.__vaultPane).opacity === '1'`), 'claiming an unlock never replays the Vault entrance fade');
+    const holdBtn = await js(`(() => {
+      const b = document.querySelector('[data-invest="feat_vendor_wares_1"]');
+      window.__holdBtn = b;
+      b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 7 }));
+      return !!b;
+    })()`);
+    assert(holdBtn, 'partial-investment target exists on Town');
+    await wait(420);
+    await js(`window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 7 })); void 0`);
+    const afterHold = await js(`(() => ({
+      invested: __game.account().invested.feat_vendor_wares_1 || 0,
+      samePane: window.__vaultPane === document.querySelector('#account-screen .side-pane'),
+      sameButton: window.__holdBtn === document.querySelector('[data-invest="feat_vendor_wares_1"]'),
+      animations: window.__vaultPane.getAnimations().length,
+      opacity: getComputedStyle(window.__vaultPane).opacity,
+    }))()`);
+    assert(afterHold.invested > 0 && afterHold.samePane && afterHold.sameButton && afterHold.animations === 0 && afterHold.opacity === '1',
+      'holding and releasing to invest essence updates in place without resetting or fading the Vault');
+    await js(`document.querySelector('[data-vtab="classes"]').click(); void 0`);
+    assert(await js(`window.__vaultPane === document.querySelector('#account-screen .side-pane')
+      && window.__vaultPane.getAnimations().length === 0
+      && !document.querySelector('#account-screen .vault-empty')`), 'switching to Classes preserves the pane without an empty-state placeholder above rumors');
     const fresh = await js(`(() => {
       const cards = [...document.querySelectorAll('[data-tip="rumor"]')];
       return cards.map(c => ({ html: c.outerHTML, body: c.querySelector('.ushroud-body').textContent,
@@ -28,6 +69,7 @@ app.whenReady().then(async () => {
     assert(deathRumors.every(c => /[\u16a0-\u16ff]/.test(c.body)), 'one death does not fully reveal its discovery');
     await js(`__game.account().ledger['deed:elements_rehearsed']=1; void 0`);
     await open();
+    await js(`document.querySelector('[data-vtab="classes"]').click(); void 0`);
     const partial = await js(`(() => {
       const c = [...document.querySelectorAll('[data-tip="rumor"]')].find(c => c.textContent.includes('practice 3 elements:'));
       if (!c) return null;

@@ -23,7 +23,7 @@ import { deedKey } from '../src/engine/deeds';
 import { bootSimEngine, makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
 import {
-  CLASS_BUNDLES, SLOT_TIERS, UNLOCK_CATALOG, VAULT_SHELF_CFG, VAULT_TABS, allUnlockables,
+  CLASS_BUNDLES, SLOT_TIERS, UNLOCK_CATALOG, VAULT_TABS, allUnlockables,
   applyUnlock, availableUnlocks, catalogClassLevelMilestones, classBundleId, classObjectiveKeys,
   acknowledgeClassUnlock, classRumorRead, classUnlockFor, classUnlockProgress, investUnlock, isUnlockOwned, isUnlockVisible,
   pendingClassUnlocks,
@@ -287,98 +287,57 @@ const chainOf = (b: (typeof CLASS_BUNDLES)[number]): string[] =>
     (() => { const o = vaultKindOrder(); return new Set(o).size === o.length && kinds.every(k => o.includes(k)); })());
 }
 
-// --- 3b) THE MYSTERY LAW + THE GROWING STORE (census + shelving dials) ------
-// A shelf with nothing to show does not exist; the tab furniture itself is
-// EARNED (VAULT_SHELF_CFG: claimed unlocks AND visible span). The census is
-// the one truth the UI reads, so it is pinned here account-first: fresh
-// accounts get the flat young store, claims raise the shelving, and the
-// rumor wall alone is enough to hold its shelf in the world.
+// --- 3b) THE MYSTERY LAW + THE RIBBON LAW (census + spoiler-free shelving) --
+// Every browse shelf with content surfaces as its own ribbon immediately (never
+// collapsed into one flat wall), while any shelf with nothing in it stays
+// hidden so future systems (Fallen vessels, World Events, etc.) are never
+// spoiled before the account encounters them.
 {
   const fresh = makeAccount();
   const census = vaultShelfCensus(fresh);
+  const browseVisible = census.filter(c => !c.tab.owned && c.visible).map(c => c.tab.id);
   check('mystery: a fresh account hides the Owned shelf (nothing claimed, no trophy case)',
     !census.find(c => c.tab.owned)!.visible);
   check('mystery: every visible shelf is visible FOR something',
     census.filter(c => c.visible).every(c =>
-      c.tab.owned ? c.owned.length > 0 : c.stock.length > 0 || c.rumors.length > 0));
+      c.tab.owned
+        ? c.owned.length > 0
+        : c.stock.length > 0 || c.rumors.length > 0 || c.pending.length > 0 || c.sealed.length > 0 || c.memoryHistory));
   check('mystery: every hidden shelf truly has nothing to show',
     census.filter(c => !c.visible).every(c =>
-      c.tab.owned ? c.owned.length === 0 : c.stock.length === 0 && c.rumors.length === 0));
+      c.tab.owned
+        ? c.owned.length === 0
+        : c.stock.length === 0 && c.rumors.length === 0 && c.pending.length === 0 && c.sealed.length === 0 && !c.memoryHistory));
   check('mystery: the rumor wall alone holds its shelf visible (whispers are content)',
     (() => { const cl = census.find(c => c.tab.rumors)!; return cl.rumors.length > 0 && cl.visible; })());
+  check('ribbons: a fresh account separates into Classes, Memories & Power, and Town immediately',
+    vaultStripVisible(fresh) && browseVisible.join(',') === 'classes,gems,town', browseVisible.join(','));
+  check('mystery: empty Fallen and Events ribbons stay hidden until earned (no spoilers)',
+    !census.find(c => c.tab.id === 'fallen')!.visible && !census.find(c => c.tab.id === 'events')!.visible);
   check('census: the stock partition is total (every available entry on exactly one shelf)',
     census.reduce((n, c) => n + c.stock.length, 0) === availableUnlocks(fresh).length);
   check('census: the Owned shelf carries ALL owned; browse shelves carry the seated share',
     census.find(c => c.tab.owned)!.owned.length
       === census.filter(c => !c.tab.owned).reduce((n, c) => n + c.owned.length, 0));
 
-  check('store: a fresh account gets the flat young store (no shelving yet, default dials)',
-    !vaultStripVisible(fresh));
-  // THE DIALS LIVE: zeroed thresholds raise the shelving for anyone — each
-  // road proven alone (the other dialed out of reach).
-  const saved = { ...VAULT_SHELF_CFG };
-  VAULT_SHELF_CFG.stripMinShelves = 0; VAULT_SHELF_CFG.stripMinOwned = 0;
-  VAULT_SHELF_CFG.stripMinStock = Number.MAX_SAFE_INTEGER;
-  check('store: dials live — the CLAIMED road alone raises the shelving',
-    vaultStripVisible(fresh));
-  VAULT_SHELF_CFG.stripMinOwned = Number.MAX_SAFE_INTEGER; VAULT_SHELF_CFG.stripMinStock = 0;
-  check('store: dials live — the SEEN road alone raises the shelving',
-    vaultStripVisible(fresh));
-  Object.assign(VAULT_SHELF_CFG, saved);
-  check('store: dials restored, the young store returns', !vaultStripVisible(fresh));
-  // …and the honest walk raises it by PLAYING: claim what the young store
-  // sells, and when the wall runs dry (a truly fresh account has only a
-  // couple of purchases before the world must teach it more — the mystery
-  // doctrine working), stamp the next real deed a new player would cross
-  // (the flask lesson, then the level-5 milestone) and keep claiming.
-  // (The seen road is dialed out for this walk so the claimed road is
-  // proven ALONE — a deed stamp that floods the wall would otherwise
-  // raise the strip before the third claim as catalogs grow.)
-  const savedStock = VAULT_SHELF_CFG.stripMinStock;
-  VAULT_SHELF_CFG.stripMinStock = Number.MAX_SAFE_INTEGER;
+  // Sealed chain rungs and Memory receipt history both keep their own ribbon
+  // visible through the shared census, and Owned rises on first claim.
   const a = makeAccount();
-  a.credits = 100000;
-  const deeds = [LEDGER_FLASK_LESSON, 'reached_level_5'];
-  let bought = 0;
-  while (!vaultStripVisible(a) && bought < 50) {
-    const u = availableUnlocks(a).find(u => u.kind !== 'memory'); // repeatable draws never become Owned shelf cards
-    if (u && applyUnlock(a, u)) { bought++; continue; }
-    const deed = deeds.shift();
-    if (deed === undefined) break;
-    a.ledger[deed] = 1;
-  }
-  check('store: playing + claiming raises the shelving (the store grows with the account)',
-    vaultStripVisible(a), `after ${bought} claims (dials: ${VAULT_SHELF_CFG.stripMinOwned} owned, span ${VAULT_SHELF_CFG.stripMinShelves})`);
-  check('store: the raise waited for the owned dial, never before',
-    bought >= VAULT_SHELF_CFG.stripMinOwned);
-  check('store: the Owned shelf stands once anything is claimed',
-    vaultShelfCensus(a).find(c => c.tab.owned)!.visible);
-  VAULT_SHELF_CFG.stripMinStock = savedStock;
+  applyUnlock(a, allUnlockables(a).find(u => u.id === 'feat_bounty_board')!);
+  const afterBoard = vaultShelfCensus(a);
+  check('store: the Owned census stands once anything is claimed',
+    afterBoard.find(c => c.tab.owned)!.visible);
+  check('census: walked chains fold their sealed cards onto their own ribbon',
+    afterBoard.find(c => c.tab.id === 'town')!.sealed.length > 0);
 
-  // THE SEEN ROAD, walked honestly: an account that PLAYS before buying —
-  // deeds stamped, never a purchase — floods the wall with earned stock
-  // until the stock dial trips, and the shelving rises with NOTHING owned
-  // (the user's own report: quest package, dummy, campfire and oracle all
-  // offered at level 5 on an unspent account is a wall that needs shelves).
-  const b = makeAccount();
-  // A new player's real arc, deed by deed: level 5, the flask lesson, a
-  // first legendary, the bench mastered, the wilds wandered. Counted keys
-  // stamp comfortably past any authored need — exact boundaries are 3d's
-  // contract, volume is this walk's.
-  const seenDeeds: [string, number][] = [
-    ['reached_level_5', 1], [LEDGER_FLASK_LESSON, 1], [LEDGER_LEGENDARY_SKILL_DROP, 1],
-    [LEDGER_CRAFTS_UNLOCKED, 999], [LEDGER_ZONES_EXPLORED, 999],
-  ];
-  const stockOf = (): number => vaultShelfCensus(b).reduce((n, c) => n + c.stock.length, 0);
-  let stamped = 0;
-  while (stockOf() < VAULT_SHELF_CFG.stripMinStock && stamped < seenDeeds.length) {
-    const [k, v] = seenDeeds[stamped++];
-    b.ledger[k] = v;
-  }
-  check('store: THE SEEN ROAD — played deeds alone flood the wall past the stock dial',
-    stockOf() >= VAULT_SHELF_CFG.stripMinStock, `stock ${stockOf()} after ${stamped} deed(s)`);
-  check('store: the seen road raises the shelving with NOTHING owned',
-    vaultStripVisible(b) && vaultShelfCensus(b).find(c => c.tab.owned)!.owned.length === 0);
+  const mem = makeAccount();
+  mem.features.add(FEATURE.UNLOCK_ALL_GEMS);
+  mem.skillGraft = true; // arm the graft charge too so gems.stock is completely empty
+  check('mystery: an exhausted Memory shelf with no receipt history hides cleanly',
+    !vaultShelfCensus(mem).find(c => c.tab.id === 'gems')!.visible);
+  mem.memoryReceipts.memory_discovery = { tier: 'discovery', kind: 'skill', id: 'cleave', sequence: 1 };
+  check('census: Memory receipt history keeps the Memories & Power ribbon reachable for review',
+    (() => { const g = vaultShelfCensus(mem).find(c => c.tab.id === 'gems')!; return g.memoryHistory && g.visible; })());
 }
 
 // --- 3d) THE DEED GATES (town features as miniature side-quests) ------------

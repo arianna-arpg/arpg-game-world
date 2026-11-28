@@ -1696,37 +1696,22 @@ export function vaultKindOrder(): UnlockKind[] {
   return out;
 }
 
-/** THE GROWING STORE ,  the shelving dials (mutable data, probe-dialable;
- *  never literals in the UI). The tab strip is FURNITURE THE ACCOUNT EARNS,
- *  and there are TWO roads to earning it ,  either suffices, both under the
- *  same span floor (`stripMinShelves` would-be shelves visible):
- *    THE CLAIMED ROAD ,  `stripMinOwned` unlocks bought (the collection
- *    needs organizing);
- *    THE SEEN ROAD ,  `stripMinStock` purchasables on display at once (an
- *    account that PLAYS before buying floods the wall with earned stock , 
- *    quest package, dummy, campfire, oracle at level 5 ,  and a wall that
- *    big without furniture is the exact clutter the shelves exist to
- *    solve; "come across or seen or unlocked", the ask verbatim).
- *  Below both, the Vault renders as one flat wall ,  the young store; the
- *  raise is monotone in practice (ownership never regresses, and stock
- *  only grows until buying starts ,  at which point the claimed road is
- *  nearly walked anyway). If late-game stock ever dries below every dial,
- *  the flat wall still shows EVERYTHING visible ,  nothing is ever lost to
- *  the furniture either way. */
-export const VAULT_SHELF_CFG = {
-  stripMinShelves: 2,
-  stripMinOwned: 3,
-  stripMinStock: 6,
-};
+/** THE RIBBON LAW ,  every browse shelf (`!tab.owned`) with anything to show
+ *  surfaces as its own ribbon tab from the very first Vault visit, while any
+ *  ribbon with nothing in it stays completely hidden so future categories
+ *  (Fallen vessels, World Events, etc.) are never spoiled early. Retained as
+ *  a pure predicate over the census so callers and probes share one read. */
+export function vaultStripVisible(a: Account, census: VaultShelfCensus[] = vaultShelfCensus(a)): boolean {
+  return census.some(c => !c.tab.owned && c.visible);
+}
 
 /** One shelf's live census ,  the ONE visibility truth the UI and the probe
  *  both read. THE MYSTERY LAW: a shelf with nothing to show does not exist , 
  *  no dimmed faces naming categories the account hasn't met; the player
- *  learns the store's SHAPE by playing. A browse shelf surfaces only with
- *  stock to sell or rumors to whisper; the Owned shelf stands once anything
- *  is claimed. (When the gatework's SEALED cards land, a walked chain's
- *  next link is earned knowledge ,  the sealed lane joins this census and
- *  its visibility predicate then.) */
+ *  learns the store's SHAPE by playing. A browse shelf surfaces whenever it
+ *  carries purchasable stock, pending claims, walked-chain sealed cards,
+ *  shrouded class rumors, or Memory reveal history; the Owned row tracks
+ *  claimed entries for the Codex. */
 export interface VaultShelfCensus {
   tab: VaultTabDef;
   /** Purchasable now, seated here (browse shelves; empty on the Owned shelf). */
@@ -1738,6 +1723,10 @@ export interface VaultShelfCensus {
   rumors: Unlockable[];
   /** Earned classes waiting for an explicit Unlock click; never priced stock. */
   pending: Unlockable[];
+  /** Tease-marked entries whose structural chain holds while dynamic gates wait. */
+  sealed: Unlockable[];
+  /** Whether past Memory receipts keep the Memory tools & history reachable here. */
+  memoryHistory: boolean;
   /** The mystery law's verdict for this shelf. */
   visible: boolean;
 }
@@ -1748,26 +1737,22 @@ export function vaultShelfCensus(a: Account): VaultShelfCensus[] {
     && !(u.kind === 'class' && a.pendingClassUnlocks.has(u.payload.classId)));
   const rumorsAll = shroudedClassUnlocks(a);
   const pendingAll = pendingClassUnlocks(a);
+  const sealedAll = sealedUnlocks(a).map(s => s.u);
+  const hasMemoryReceipts = Object.keys(a.memoryReceipts).length > 0;
   return VAULT_TABS.map(t => {
     const stock = t.owned ? [] : avail.filter(u => vaultSeatOf(u.kind).id === t.id);
     const owned = t.owned ? ownedAll : ownedAll.filter(u => vaultSeatOf(u.kind).id === t.id);
     const rumors = t.rumors ? rumorsAll : [];
     const pending = t.owned ? [] : pendingAll.filter(u => vaultSeatOf(u.kind).id === t.id);
+    const sealed = t.owned ? [] : sealedAll.filter(u => vaultSeatOf(u.kind).id === t.id);
+    const memoryHistory = !t.owned && !!t.kinds?.includes('memory') && hasMemoryReceipts;
     return {
-      tab: t, stock, owned, rumors, pending,
-      visible: t.owned ? owned.length > 0 : stock.length > 0 || rumors.length > 0 || pending.length > 0,
+      tab: t, stock, owned, rumors, pending, sealed, memoryHistory,
+      visible: t.owned
+        ? owned.length > 0
+        : stock.length > 0 || rumors.length > 0 || pending.length > 0 || sealed.length > 0 || memoryHistory,
     };
   });
-}
-
-/** Is the shelving raised (VAULT_SHELF_CFG ,  see THE GROWING STORE)? Takes
- *  a prebuilt census so callers never pay the walk twice. */
-export function vaultStripVisible(a: Account, census: VaultShelfCensus[] = vaultShelfCensus(a)): boolean {
-  const ownedTotal = census.find(c => c.tab.owned)?.owned.length ?? 0;
-  const stockTotal = census.reduce((n, c) => n + c.stock.length, 0);
-  const span = census.filter(c => c.visible).length;
-  return span >= VAULT_SHELF_CFG.stripMinShelves
-    && (ownedTotal >= VAULT_SHELF_CFG.stripMinOwned || stockTotal >= VAULT_SHELF_CFG.stripMinStock);
 }
 
 // ---------------------------------------------------------------------------

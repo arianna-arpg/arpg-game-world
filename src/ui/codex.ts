@@ -234,7 +234,9 @@ export function renderCodex(root: HTMLElement, opts: CodexOptions): () => void {
       <div class="cx-search-summary"><div class="cx-tags"></div><div class="cx-count" role="status" aria-live="polite" aria-atomic="true"></div></div></div>
       <div class="cx-body"><div class="cx-list"><div class="cx-list-meta"></div><div class="cx-grid" role="group" aria-label="${esc(leaf.label)} entries"></div><div class="cx-list-empty" hidden></div></div><article class="cx-detail" aria-label="Selected entry"></article></div>
       <footer class="cx-foot"><span class="cx-help"><kbd>/</kbd> Search <span>·</span> <kbd>↑</kbd><kbd>↓</kbd> Browse <span>·</span> <kbd>Esc</kbd> Back</span><button data-cx-results-footer>Results</button><button data-cx-back>Back</button></footer>`;
-    const existing = root.querySelector<HTMLElement>('.codex');
+    const shell = root.querySelector<HTMLElement>(':scope > .side-screen');
+    const existing = (!opts.shell || (shell?.dataset.screen === opts.shell.profile.id && shell?.dataset.context === opts.shell.context))
+      ? root.querySelector<HTMLElement>('.codex') : null;
     if (existing) existing.innerHTML = markup;
     else {
       root.innerHTML = `<section class="codex" aria-label="Codex">${markup}</section>`;
