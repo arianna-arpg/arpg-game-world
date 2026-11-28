@@ -1,6 +1,6 @@
 import { MONSTERS } from '../data/monsters';
 import { SKILLS } from '../data/skills';
-import type { PreviewRow, SkillPreview } from '../engine/skillPreview';
+import { formatPreviewMetric as format, type PreviewRow, type SkillPreview } from '../engine/skillPreview';
 import type { SummonedAbility, SummonedRoster } from '../engine/summonedSkillPreview';
 import type { InspectionRoster } from '../net/skillInspection';
 import { grimoireForm, instanceDelivery, instanceSummon, summonCrewOf, type SkillInstance } from '../engine/skills';
@@ -16,8 +16,6 @@ export interface SkillInspection {
   topics: Map<string, TooltipContent>;
   bodyKey?: string;
 }
-
-const format = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits:value < 10 ? 1 : 0 });
 
 function rowList(rows: PreviewRow[], scope: string, topics: SkillInspection['topics']): string {
   return '<dl class="inspect-values">' + rows.map(row => {

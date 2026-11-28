@@ -98,7 +98,7 @@
 .sheet-skill-face .ability-icon-holder { flex:none;display:grid;place-items:center;width:23px;height:23px;color:var(--skill-ink); }
 .sheet-skill-face :is(b,small),.sheet-skill-metric :is(strong,small) { display:block; }
 .sheet-skill-face b { font:600 14px/1.2 var(--inv-heading-font);color:var(--inv-title); }
-:root[data-inspecting] .sheet-skill-card button.inspect-link { position:relative;z-index:1; }
+[data-inspect-on] .sheet-skill-card button.inspect-link { position:relative;z-index:1; }
 .sheet-skill-card small,.sheet-skill-card dt,.sheet-skill-empty { font-size:10px;line-height:1.35;color:var(--inv-muted); }
 .sheet-skill-chevron { position:absolute;right:9px;top:6px;color:var(--inv-light); }
 .sheet-skill-metric { max-width:8em;text-align:right;margin-right:12px; }
@@ -124,15 +124,16 @@
 .skill-reference-metric { display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:var(--inv-title);border-block-end:1px solid var(--folio-rule);padding:4px 0; }
 .skill-reference-metric strong { font-variant-numeric:tabular-nums; }
 .inspect-cast summary { cursor:pointer;color:var(--inv-title); }
-:is(.panel:not(#passive-tree),.side-screen,.codex,#tooltip,.inspection-tooltip) button.inspect-link { display:inline;min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:inherit;text-transform:inherit;letter-spacing:inherit;text-decoration:underline dotted var(--inv-light);text-underline-offset:3px;cursor:pointer; }
-:is(.panel:not(#passive-tree),.side-screen,.codex,#tooltip,.inspection-tooltip) button.inspect-link:is(:hover,:focus-visible) { color:var(--inv-title);text-decoration-style:solid; }
-:is(.panel:not(#passive-tree),.side-screen,.codex,#tooltip,.inspection-tooltip) button.inspect-link:focus-visible { outline:1px solid var(--inv-light);outline-offset:2px; }
-#tooltip.tt-interactive { pointer-events:auto;max-height:calc(100dvh - 8px);overflow:auto;overscroll-behavior:contain; }
-:root[data-inspecting] #tooltip.tt-linked-source { visibility:hidden;pointer-events:none; }
-:root[data-inspecting] :is(.panel:not(#passive-tree),.side-screen,.codex,#tooltip,.inspection-tooltip,.memory-reveal,.choice-popup) .inspect-label { display:none; }
-:root:not([data-inspecting]) :is(.panel:not(#passive-tree) .inspect-term,.side-screen .inspect-term,.codex .inspect-term,#tooltip .inspect-term,#tooltip,.inspection-tooltip .inspect-term,.memory-reveal .inspect-term,.choice-popup .inspect-term) > button.inspect-link { display:none; }
+:is(.panel:not(#passive-tree,#world-map,.skill-tree),.side-screen,.codex,#tooltip,.inspection-tooltip,.memory-reveal,.choice-popup) button.inspect-link { min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:inherit;text-transform:inherit;letter-spacing:inherit;text-decoration:underline dotted var(--inv-light);text-underline-offset:3px;cursor:pointer; }
+:is(.panel:not(#passive-tree,#world-map,.skill-tree),.side-screen,.codex,#tooltip,.inspection-tooltip,.memory-reveal,.choice-popup) button.inspect-link:is(:hover,:focus-visible) { color:var(--inv-title);text-decoration-style:solid; }
+:is(.panel:not(#passive-tree,#world-map,.skill-tree),.side-screen,.codex,#tooltip,.inspection-tooltip,.memory-reveal,.choice-popup) button.inspect-link:focus-visible { outline:1px solid var(--inv-light);outline-offset:2px; }
+#tooltip.tt-interactive { pointer-events:auto;max-height:calc((100dvh - 8px) / var(--ui-scale, 1));overflow:auto;overscroll-behavior:contain; }
+#tooltip[data-inspect-on].tt-linked-source { visibility:hidden;pointer-events:none; }
+[data-inspect-on] .inspect-label { display:none; }
+.inspect-term > button.inspect-link, #tooltip:not([data-inspect-on]) > button.inspect-link { display:none; }
+[data-inspect-on] .inspect-term > button.inspect-link, #tooltip[data-inspect-on] > button.inspect-link { display:inline; }
 .cx-related { margin-block:12px;color:var(--inv-light);line-height:1.6; }
-.inspection-tooltip:popover-open { display:block;position:fixed;inset:auto;box-sizing:border-box;margin:0;width:min(248px,calc(100vw - 12px));max-height:calc(100dvh - 12px);overflow:auto;padding:11px 13px;background:var(--inv-surface);color:var(--inv-text);border:1px solid var(--inv-edge);border-top:2px solid var(--inv-light);border-radius:3px;box-shadow:0 5px 20px #0008;font:12px/1.45 var(--inv-reading-font);pointer-events:auto; }
+.inspection-tooltip:popover-open { display:block;position:fixed;inset:auto;box-sizing:border-box;contain:layout style;margin:0;width:min(248px,calc((100vw - 12px) / var(--ui-scale, 1)));max-height:calc((100dvh - 12px) / var(--ui-scale, 1));overflow:auto;padding:11px 13px;background:var(--inv-surface);color:var(--inv-text);border:1px solid var(--inv-edge);border-top:2px solid var(--inv-light);border-radius:3px;box-shadow:0 5px 20px #0008;font:12px/1.45 var(--inv-reading-font);pointer-events:auto; }
 .inspection-tooltip .tt-title { padding-right:20px;color:var(--inv-title);font:600 15px/1.2 var(--inv-heading-font);cursor:grab;touch-action:none;user-select:none; }
 #tooltip.tt-interactive .tt-title { cursor:grab;touch-action:none;user-select:none; }
 :is(#tooltip,.inspection-tooltip)[data-inspect-drag] .tt-title { cursor:grabbing; }

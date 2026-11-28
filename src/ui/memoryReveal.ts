@@ -4,6 +4,8 @@ import type { MemoryUnlockDef } from '../data/memoryUnlocks';
 import { memoryUnlockCandidates, memoryUnlockDef, type MemoryCandidate, type MemoryReceipt } from '../meta/memoryUnlocks';
 import { skillIconSvg } from '../render/skillIcons';
 import { skillShowcaseMarkup } from '../showcase/host';
+import { clearInspection, inspectionOpen } from './inspectableTooltips';
+import { syncInspectHost } from './inspectionMode';
 import { hideTooltip } from './tooltip';
 import { Z_LADDER } from './zorder';
 import { MEMORY_REVEAL_CFG as CFG } from './memoryRevealConfig';
@@ -82,6 +84,7 @@ export class MemoryReveal {
     this.motion.removeEventListener('change', this.onMotion);
     window.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('focusin', this.onFocus, true);
+    if (this.root) clearInspection(this.root);
     this.root?.remove(); this.root = null;
     const owner = this.owner;
     if (owner) owner.inert = this.ownerWasInert;
@@ -100,11 +103,14 @@ export class MemoryReveal {
 
   private onMotion = (): void => { if (this.motion.matches) { this.reveal?.(); this.stopPreview?.(); } };
   private onFocus = (e: FocusEvent): void => {
-    if (this.root && e.target instanceof Node && !this.root.contains(e.target)) this.focusFirst();
+    if (!this.root || !(e.target instanceof Node)) return;
+    if (this.root.contains(e.target) || (e.target instanceof Element && e.target.closest('.inspection-tooltip'))) return;
+    this.focusFirst();
   };
   private focusFirst(): void { this.root?.querySelector<HTMLElement>('button:not(:disabled), input, select')?.focus({ preventScroll: true }); }
   private onKey = (e: KeyboardEvent): void => {
     if (!this.root) return;
+    if (inspectionOpen() && (e.key === 'Escape' || (e.target as Element)?.closest?.('.inspection-tooltip'))) return;
     // Includes synthetic Escape from the controller. Keyup still clears the
     // game's held keys. Repeated Enter/Space cannot skip and then dismiss.
     e.stopImmediatePropagation();
@@ -129,7 +135,7 @@ export class MemoryReveal {
     const root = document.createElement('div');
     root.className = 'memory-reveal'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-labelledby', 'memory-reveal-title'); root.style.zIndex = String(Z_LADDER.cover);
-    this.root = root; document.body.appendChild(root); this.changedAt = performance.now();
+    this.root = root; document.body.appendChild(root); syncInspectHost(root); this.changedAt = performance.now();
     root.addEventListener('click', e => {
       if (!this.reveal || this.root !== root) return;
       // Preferences keep their own change/skip behavior. Consume every other

@@ -23,21 +23,71 @@ function termPattern(names: string[]): RegExp {
 
 const HAS_LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/;
 const COMPILED_TERM_CAP = 512;
+const PROSE_CACHE_CAP = 512;
+const EMPTY_MATCHED: readonly string[] = [];
 const compiledTermsCache = new Map<string, { terms: Map<string, string>; matches: RegExp } | null>();
+const lowerTitleCache = new Map<string, string>();
+const mechanicProseCache = new Map<string, { html: string; matchedKeys: readonly string[] }>();
+
+function isAsciiAlphaSpace(s: string): boolean {
+  if (!s.length) return false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c !== 32 && !(c >= 65 && c <= 90) && !(c >= 97 && c <= 122)) return false;
+  }
+  return true;
+}
+
+function isAsciiOrCommonPunct(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 128 && c !== 0x2212 && c !== 0x00b7 && c !== 0x2013 && c !== 0x2014 && c !== 0x2019 && c !== 0x00d7) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isAsciiWordCode(c: number): boolean {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+}
+
+function getLowerTitle(title: string): string {
+  let low = lowerTitleCache.get(title);
+  if (low === undefined) {
+    low = title.toLowerCase();
+    if (lowerTitleCache.size >= 2048) lowerTitleCache.clear();
+    lowerTitleCache.set(title, low);
+  }
+  return low;
+}
+
+function wrapPlainSegmentWithTopic(raw: string, topicKey: string): string {
+  let lead = 0;
+  while (lead < raw.length && raw.charCodeAt(lead) <= 32) lead++;
+  let end = raw.length;
+  while (end > lead && raw.charCodeAt(end - 1) <= 32) end--;
+  if (lead >= end) return esc(raw);
+  return esc(raw.slice(0, lead)) + inspectionLink(topicKey, raw.slice(lead, end)) + esc(raw.slice(end));
+}
 
 function getCompiledTerms(keys: readonly string[], primary?: { key: string; alias?: string }): { terms: Map<string, string>; matches: RegExp } | null {
-  const cacheKey = `${primary?.key ?? ''}\0${primary?.alias ?? ''}\0${keys.map(k => k + '=' + (mechanicTitle(k) ?? '')).join('\x01')}`;
+  const keysPart = keys.length === 0 ? '' : keys.length === 1 ? keys[0] : keys.join('\x01');
+  const cacheKey = `${primary?.key ?? ''}\0${primary?.alias ?? ''}\0${keysPart}`;
   if (compiledTermsCache.has(cacheKey)) {
     const hit = compiledTermsCache.get(cacheKey)!;
-    compiledTermsCache.delete(cacheKey);
-    compiledTermsCache.set(cacheKey, hit);
+    if (compiledTermsCache.size >= (COMPILED_TERM_CAP * 7) >> 3) {
+      compiledTermsCache.delete(cacheKey);
+      compiledTermsCache.set(cacheKey, hit);
+    }
     return hit;
   }
   const terms = new Map<string,string>();
   if (primary?.alias) terms.set(primary.alias.toLowerCase(),primary.key);
   for (const key of keys) {
-    const title = mechanicTitle(key)?.toLowerCase();
-    if (title && !terms.has(title)) terms.set(title,key);
+    const title = mechanicTitle(key);
+    const low = title ? getLowerTitle(title) : undefined;
+    if (low && !terms.has(low)) terms.set(low,key);
   }
   const compiled = terms.size ? { terms, matches: termPattern([...terms.keys()]) } : null;
   if (compiledTermsCache.size >= COMPILED_TERM_CAP) {
@@ -55,6 +105,7 @@ export function mechanicTextRenderer(keys: readonly string[], primary?: { key: s
   return value => {
     if (!primary && !HAS_LATIN_LETTER.test(value)) return esc(value);
     const parts: string[] = [];
+    let firstRawSeg = '';
     let start = 0;
     let linkedPrimary = false;
     for (const match of value.matchAll(matches)) {
@@ -62,10 +113,23 @@ export function mechanicTextRenderer(keys: readonly string[], primary?: { key: s
       if (!key) continue;
       matched?.add(key);
       if (key === primary?.key) linkedPrimary = true;
-      parts.push(esc(value.slice(start,match.index)),inspectionLink(key,match[0]));
+      const rawSeg = value.slice(start, match.index);
+      if (parts.length === 0) firstRawSeg = rawSeg;
+      parts.push(esc(rawSeg), inspectionLink(key, match[0]));
       start = match.index! + match[0].length;
     }
-    if (primary && !linkedPrimary) return inspectionLink(primary.key,value);
+    if (primary && !linkedPrimary) {
+      matched?.add(primary.key);
+      if (parts.length === 0) return inspectionLink(primary.key, value);
+      const tail = value.slice(start);
+      if (HAS_LATIN_LETTER.test(tail)) {
+        return parts.join('') + wrapPlainSegmentWithTopic(tail, primary.key);
+      }
+      if (HAS_LATIN_LETTER.test(firstRawSeg)) {
+        parts[0] = wrapPlainSegmentWithTopic(firstRawSeg, primary.key);
+      }
+      return parts.join('') + esc(tail);
+    }
     return parts.join('') + esc(value.slice(start));
   };
 }
@@ -78,6 +142,18 @@ export function mechanicText(value: string, keys: readonly string[]): string {
 let sheetNames: {pattern:RegExp; keys:Map<string,string>} | undefined;
 const proseSheetMatches = new Map<string, readonly string[]>();
 export function mechanicProse(value: string, related: readonly string[], matched?: Set<string>): string {
+  const proseKey = `${value}\0${related.length === 0 ? '' : related.length === 1 ? related[0] : related.join('\x01')}`;
+  const cached = mechanicProseCache.get(proseKey);
+  if (cached !== undefined) {
+    if (mechanicProseCache.size >= (PROSE_CACHE_CAP * 7) >> 3) {
+      mechanicProseCache.delete(proseKey);
+      mechanicProseCache.set(proseKey, cached);
+    }
+    if (matched) {
+      for (let i = 0; i < cached.matchedKeys.length; i++) matched.add(cached.matchedKeys[i]);
+    }
+    return cached.html;
+  }
   if (!sheetNames) {
     const keys = new Map<string,string>();
     for (const id of SEATED_CAT_BY_STAT.keys()) {
@@ -91,8 +167,10 @@ export function mechanicProse(value: string, related: readonly string[], matched
   if (value.includes(' ')) {
     let extra = proseSheetMatches.get(value);
     if (extra !== undefined) {
-      proseSheetMatches.delete(value);
-      proseSheetMatches.set(value, extra);
+      if (proseSheetMatches.size >= (COMPILED_TERM_CAP * 7) >> 3) {
+        proseSheetMatches.delete(value);
+        proseSheetMatches.set(value, extra);
+      }
     } else {
       const found: string[] = [];
       for (const word of value.matchAll(sheetNames.pattern)) {
@@ -107,16 +185,54 @@ export function mechanicProse(value: string, related: readonly string[], matched
     }
     for (let i = 0; i < extra.length; i++) keys.add(extra[i]);
   }
-  return mechanicTextRenderer([...keys],undefined,matched)(value);
+  const localMatched = new Set<string>();
+  const html = mechanicTextRenderer([...keys], undefined, localMatched)(value);
+  const matchedKeys = localMatched.size ? [...localMatched] : EMPTY_MATCHED;
+  if (mechanicProseCache.size >= PROSE_CACHE_CAP) {
+    mechanicProseCache.delete(mechanicProseCache.keys().next().value!);
+  }
+  mechanicProseCache.set(proseKey, { html, matchedKeys });
+  if (matched) {
+    for (let i = 0; i < matchedKeys.length; i++) matched.add(matchedKeys[i]);
+  }
+  return html;
 }
 
 /** Keep authored wording inspectable even when it paraphrases the stat's display name. */
 export function itemModifierText(value: string, line?: Pick<ModLineDef,'stat' | 'fromStat'>): string {
   if (!line) return esc(value);
   const key = modifierLineTopic(line.stat);
-  if (!mechanicTitle(key)) return esc(value);
+  const title = mechanicTitle(key);
+  if (!title) return esc(value);
+  const alias = modifierSubjectName(line.stat);
+  if (!line.fromStat && !alias && isAsciiAlphaSpace(title) && isAsciiOrCommonPunct(value)) {
+    const titleLower = getLowerTitle(title);
+    const valLower = value.toLowerCase();
+    const tLen = titleLower.length;
+    let pos = 0;
+    let start = 0;
+    let out = '';
+    let matchedAny = false;
+    while (pos <= valLower.length - tLen) {
+      const idx = valLower.indexOf(titleLower, pos);
+      if (idx < 0) break;
+      const beforeOk = idx === 0 || !isAsciiWordCode(value.charCodeAt(idx - 1));
+      const afterIdx = idx + tLen;
+      const afterOk = afterIdx === value.length || !isAsciiWordCode(value.charCodeAt(afterIdx));
+      if (beforeOk && afterOk) {
+        out += esc(value.slice(start, idx)) + inspectionLink(key, value.slice(idx, afterIdx));
+        start = afterIdx;
+        pos = afterIdx;
+        matchedAny = true;
+      } else {
+        pos = idx + 1;
+      }
+    }
+    if (!matchedAny) return inspectionLink(key, value);
+    return out + esc(value.slice(start));
+  }
   const keys = line.fromStat ? [key,modifierLineTopic(line.fromStat)] : [key];
-  return mechanicTextRenderer(keys,{key,alias:modifierSubjectName(line.stat)})(value);
+  return mechanicTextRenderer(keys,{key,alias})(value);
 }
 
 export function mechanicTooltip(key: string): TooltipContent | undefined {

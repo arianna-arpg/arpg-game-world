@@ -73,12 +73,105 @@ const previewRules: Record<string,{title:string; description:string; related:str
   replenishment: {title:'Passive replenishment',description:'While the skill is seated on the bar, free slots refill in batches after an interval. Where a toggle is available, pausing births preserves existing summons.',related:['stat/minionRespawnTime','stat/summonCount','stat/minionMaxCount']},
   minionLifespan: {title:'Minion lifespan',description:'A timed summon expires at the end of its lifespan. Effect Duration scales that timer. A summon with no lifespan limit can remain until destroyed or dismissed.',related:['stat/effectDuration','stat/minionLife']},
 };
+const TOPIC_CACHE_CAP = 512;
+const TITLE_CACHE_CAP = 2048;
+
+let cachedTitleStamp = '';
+const titleCache = new Map<string, string | null>();
+
+let conjureRiderCachedLen = -1;
+let conjureRiderByStat = new Map<string, string[]>();
+
+let attrSourcesCachedStamp = '';
+let attrSourcesByStat = new Map<string, string[]>();
+
+const mechanicTopicCache = new Map<string, { stamp: string; topic: MechanicTopic }>();
+const canonicalInstByDef = new WeakMap<SkillDef, SkillInstance>();
+const skillMechanicsCache = new WeakMap<SkillInstance, { stamp: string; keys: string[] }>();
+
+function fastTitleStamp(): string {
+  return `${CONJURE_RIDERS.length}:${WET_STAND_STATUSES.length}:${ATTRIBUTE_IDS.length}:${ATTRIBUTES.strength?.label ?? ''}:${STAT_DEFS.life?.label ?? ''}`;
+}
+
+function getConjureRidersForStat(id: string): readonly string[] | undefined {
+  if (conjureRiderCachedLen !== CONJURE_RIDERS.length) {
+    const map = new Map<string, string[]>();
+    for (let i = 0; i < CONJURE_RIDERS.length; i++) {
+      const rider = CONJURE_RIDERS[i];
+      let list = map.get(rider.stat);
+      if (!list) map.set(rider.stat, list = []);
+      list.push(status(rider.grant.status));
+    }
+    conjureRiderByStat = map;
+    conjureRiderCachedLen = CONJURE_RIDERS.length;
+  }
+  return conjureRiderByStat.get(id);
+}
+
+function getAttrSourcesForStat(id: string): readonly string[] | undefined {
+  let stamp = `${ATTRIBUTE_IDS.length}:`;
+  for (let i = 0; i < ATTRIBUTE_IDS.length; i++) {
+    const a = ATTRIBUTE_IDS[i];
+    stamp += `${ATTRIBUTES[a].perPoint.length},`;
+  }
+  if (attrSourcesCachedStamp !== stamp) {
+    const map = new Map<string, string[]>();
+    for (let i = 0; i < ATTRIBUTE_IDS.length; i++) {
+      const a = ATTRIBUTE_IDS[i];
+      const attrKey = 'attr/' + a;
+      const pp = ATTRIBUTES[a].perPoint;
+      for (let j = 0; j < pp.length; j++) {
+        const st = pp[j].stat;
+        let list = map.get(st);
+        if (!list) map.set(st, list = []);
+        if (!list.includes(attrKey)) list.push(attrKey);
+      }
+    }
+    attrSourcesByStat = map;
+    attrSourcesCachedStamp = stamp;
+  }
+  return attrSourcesByStat.get(id);
+}
+
+function getCanonicalSkillInst(def: SkillDef): SkillInstance {
+  let inst = canonicalInstByDef.get(def);
+  if (!inst || inst.def !== def) {
+    inst = makeSkillInstance(def);
+    canonicalInstByDef.set(def, inst);
+  }
+  return inst;
+}
+
+function rolledMapSig(rolled: Record<string, string> | undefined): string {
+  if (!rolled) return '';
+  let out = '';
+  for (const k in rolled) out += `${k}=${rolled[k]};`;
+  return out;
+}
+
+function skillMechanicsStamp(def: SkillDef, inst: SkillInstance): string {
+  let sockSig = '';
+  for (let i = 0; i < inst.sockets.length; i++) {
+    const s = inst.sockets[i];
+    if (s) sockSig += `${i}:${s.def.id}@${s.level}:${rolledMapSig(s.rolled)},`;
+  }
+  let graftSig = '';
+  if (inst.grafts?.length) {
+    for (let i = 0; i < inst.grafts.length; i++) {
+      const g = inst.grafts[i];
+      graftSig += `${g.def.id}@${g.level}:${rolledMapSig(g.rolled)},`;
+    }
+  }
+  return `${def.id}|${inst.def === def ? 1 : 0}|${inst.level}|${inst.bonusLevels ?? 0}|${inst.empowermentRank ?? 0}|${inst.attunedForm ?? ''}|${inst.treeNodes?.join(',') ?? ''}|${inst.summonSchools?.join(',') ?? ''}|${sockSig}|${graftSig}`;
+}
+
 export function previewMechanics(row: PreviewRow): string[] {
   return (row.mechanics ?? []).filter(k => mechanicTitle(k));
 }
 /** Read payload IDs from the resolved delivery, effects and sockets. An edge is one click, even for cycles. */
-export function skillPayloadKeys(inst: SkillInstance): string[] {
+export function skillPayloadKeys(inst: SkillInstance, precomputedEffects?: ReturnType<typeof instanceEffects>): string[] {
   const d = instanceDelivery(inst);
+  const effects = precomputedEffects ?? instanceEffects(inst);
   const ids = [inst.def.guard?.pulse?.skillId, instanceSequel(inst)?.skillId, instanceTurret(inst)?.castSkillId,
     ...instanceFollowUps(inst).map(f => f.skillId)];
   if (d.type === 'construct') ids.push(d.castSkillId,d.hatch?.skillId);
@@ -86,12 +179,17 @@ export function skillPayloadKeys(inst: SkillInstance): string[] {
   if (d.type === 'ground') ids.push(d.emit?.skillId);
   if (d.type === 'aura') ids.push(d.onDeactivate?.skillId);
   if (d.type === 'summon') ids.push(d.strikeRelease?.skill, ...(d.crewSkills ?? []), ...(d.crewAuras ?? []));
-  for (const effect of instanceEffects(inst)) if (effect.type === 'minionCast') ids.push(effect.skillId);
+  for (const effect of effects) if (effect.type === 'minionCast') ids.push(effect.skillId);
   return [...new Set(ids)].filter((id): id is string => !!id && id !== inst.def.id && !!SKILLS[id]).map(skillReferenceKey);
 }
-export function skillMechanics(def: SkillDef, inst = makeSkillInstance(def)): string[] {
+export function skillMechanics(def: SkillDef, inst?: SkillInstance): string[] {
+  const resolvedInst = inst ?? getCanonicalSkillInst(def);
+  const stamp = skillMechanicsStamp(def, resolvedInst);
+  const cached = skillMechanicsCache.get(resolvedInst);
+  if (cached && cached.stamp === stamp) return cached.keys.slice();
+  const effects = instanceEffects(resolvedInst);
   const keys = [
-    ...skillPayloadKeys(inst),
+    ...skillPayloadKeys(resolvedInst, effects),
     ...modifierTopics([...(def.leveling?.perLevel ?? DEFAULT_LEVELING), ...(def.innateMods ?? []), ...(def.equipMods ?? []), ...(def.thresholds ?? []).flatMap(t => t.mods)]),
     ...(def.guard ? [stat('guardStrength')] : []),
     ...(def.guard?.bash?.stunChance ? [status('stun')] : []),
@@ -100,11 +198,13 @@ export function skillMechanics(def: SkillDef, inst = makeSkillInstance(def)): st
     ...(def.useTime ? [stat(def.tags.includes('attack') ? 'attackSpeed' : 'castSpeed')] : []),
     ...(def.cooldown ? [stat('cooldownRecovery')] : []),
   ];
-  for (const effect of instanceEffects(inst)) {
+  for (const effect of effects) {
     if (effect.type === 'status') keys.push(status(effect.status));
     if (effect.type === 'buff') keys.push(...modifierTopics(effect.mods ?? []));
   }
-  return [...new Set(keys)].filter(k => mechanicTitle(k));
+  const out = [...new Set(keys)].filter(k => mechanicTitle(k));
+  skillMechanicsCache.set(resolvedInst, { stamp, keys: out });
+  return out.slice();
 }
 const number = (v: number, percent = false) => String(Number((percent ? v * 100 : v).toFixed(4))) + (percent ? '%' : '');
 const groups = [
@@ -149,15 +249,89 @@ function titleFor(kind: string, id: string): string | undefined {
   }
 }
 export function mechanicTitle(key: string): string | undefined {
-  const [kind,id] = key.split('/');
-  return titleFor(kind,id);
+  const stamp = fastTitleStamp();
+  if (stamp !== cachedTitleStamp) {
+    titleCache.clear();
+    cachedTitleStamp = stamp;
+  }
+  const hit = titleCache.get(key);
+  if (hit !== undefined) {
+    if (hit !== null) return hit;
+    const slash = key.indexOf('/');
+    const kind = slash < 0 ? key : key.slice(0, slash);
+    const id = slash < 0 ? '' : key.slice(slash + 1);
+    const retry = titleFor(kind, id);
+    if (!retry) return undefined;
+    titleCache.set(key, retry);
+    return retry;
+  }
+  const slash = key.indexOf('/');
+  const kind = slash < 0 ? key : key.slice(0, slash);
+  const id = slash < 0 ? '' : key.slice(slash + 1);
+  const resolved = titleFor(kind, id);
+  if (titleCache.size >= TITLE_CACHE_CAP) {
+    titleCache.delete(titleCache.keys().next().value!);
+  }
+  titleCache.set(key, resolved ?? null);
+  return resolved;
+}
+
+function topicEntryStamp(kind: string, id: string): string {
+  switch (kind) {
+    case 'stat': {
+      const d = STAT_DEFS[id];
+      return d ? `${d.label}|${d.base}|${d.min ?? ''}|${d.max ?? ''}|${d.desc ?? ''}|${CONJURE_RIDERS.length}` : '';
+    }
+    case 'attr': {
+      const a = ATTRIBUTES[id as AttributeId];
+      return a ? `${a.label}|${a.description}|${a.perPoint.length}|${a.perPoint[0]?.value ?? ''}` : '';
+    }
+    case 'proc': {
+      const p = PROCS[id];
+      return p ? `${p.name}|${p.trigger}|${p.icd ?? ''}|${p.ppm ?? ''}|${p.every ?? ''}|${p.description ?? ''}|${p.rollTop ?? ''}` : '';
+    }
+    case 'combo': {
+      const c = COMBO_RULES[id];
+      return c ? `${c.name}|${c.blurb}|${c.detail ?? ''}` : '';
+    }
+    case 'status': {
+      const s = STATUS_DEFS[id];
+      return s ? `${s.label}|${s.duration}|${s.maxStacks ?? ''}|${s.description ?? ''}` : '';
+    }
+    case 'skill': {
+      const sk = SKILLS[id];
+      return sk ? `${sk.name}|${sk.manaCost}|${sk.lifeCost ?? 0}|${sk.useTime}|${sk.cooldown}|${sk.description.length}` : '';
+    }
+    default:
+      return kind;
+  }
+}
+
+function cloneTopic(t: MechanicTopic): MechanicTopic {
+  return {
+    ...t,
+    tags: t.tags.slice(),
+    facts: t.facts.slice(),
+    related: t.related.slice(),
+  };
 }
 
 /** Read on demand so balance changes and package registrations also reach the reference. */
 export function mechanicTopic(key: string): MechanicTopic | undefined {
-  const [kind,id] = key.split('/');
-  const title = titleFor(kind,id);
+  const slash = key.indexOf('/');
+  const kind = slash < 0 ? key : key.slice(0, slash);
+  const id = slash < 0 ? '' : key.slice(slash + 1);
+  const title = titleFor(kind, id);
   if (!title) return;
+  const entryStamp = topicEntryStamp(kind, id);
+  const cached = mechanicTopicCache.get(key);
+  if (cached && cached.stamp === entryStamp && cached.topic.title === title) {
+    if (mechanicTopicCache.size >= (TOPIC_CACHE_CAP * 7) >> 3) {
+      mechanicTopicCache.delete(key);
+      mechanicTopicCache.set(key, cached);
+    }
+    return cloneTopic(cached.topic);
+  }
   const topic: MechanicTopic = {key,title,description:'',tags:[],facts:[],related:[]};
   const fact = (label: string, value: string) => topic.facts.push({label,value});
   switch (kind) {
@@ -192,7 +366,8 @@ export function mechanicTopic(key: string): MechanicTopic | undefined {
       if (def.max !== undefined) fact('Maximum',number(def.max,def.percent));
       const skill = statSkillReference(id);
       if (skill) topic.related.push(skillReferenceKey(skill));
-      for (const rider of CONJURE_RIDERS) if (rider.stat === id) topic.related.push(status(rider.grant.status));
+      const riderStatuses = getConjureRidersForStat(id);
+      if (riderStatuses) topic.related.push(...riderStatuses);
       const graft = parseSlotGraftStat(id);
       const support = graft && SUPPORTS[graft.gemId];
       if (support) {
@@ -219,7 +394,8 @@ export function mechanicTopic(key: string): MechanicTopic | undefined {
         if (bequest) topic.related.push(...bequest.attributes.map(a => 'attr/'+a));
         if (['convert_','gainAs_','extraAs_'].includes(family.prefix)) topic.related.push('conversion');
       }
-      topic.related.push(...ATTRIBUTE_IDS.filter(a => ATTRIBUTES[a].perPoint.some(m => m.stat === id)).map(a => 'attr/' + a));
+      const attrSources = getAttrSourcesForStat(id);
+      if (attrSources) topic.related.push(...attrSources);
       topic.related.push(...(statPeers.get(id) ?? []).map(stat));
       if (!topic.related.some(k => k !== key && mechanicTitle(k))) topic.related.push(...(category?.core ?? []).slice(0,3).map(stat));
       break;
@@ -302,7 +478,11 @@ export function mechanicTopic(key: string): MechanicTopic | undefined {
       break;
   }
   topic.related = [...new Set(topic.related)].filter(k => k !== key && mechanicTitle(k));
-  return topic;
+  if (mechanicTopicCache.size >= TOPIC_CACHE_CAP) {
+    mechanicTopicCache.delete(mechanicTopicCache.keys().next().value!);
+  }
+  mechanicTopicCache.set(key, { stamp: entryStamp, topic });
+  return cloneTopic(topic);
 }
 
 export function mechanicKeys(): string[] {
@@ -320,7 +500,7 @@ export function mechanicKeys(): string[] {
     if (def.effect.type === 'cast' && SKILLS[def.effect.cast.skillId]) skills.add(skillReferenceKey(def.effect.cast.skillId));
   }
   for (const key of skills) {
-    for (const child of skillPayloadKeys(makeSkillInstance(SKILLS[key.slice(6)]))) skills.add(child);
+    for (const child of skillPayloadKeys(getCanonicalSkillInst(SKILLS[key.slice(6)]))) skills.add(child);
   }
   return ['basis','conversion',...DAMAGE_TYPES.map(t=>'hit/'+t),...Object.keys(previewRules).map(id=>'rule/'+id),...ATTRIBUTE_IDS.map(id=>'attr/'+id), ...Object.keys(PROCS).map(id=>'proc/'+id),
     ...Object.keys(COMBO_RULES).map(id=>'combo/'+id),...skills,...Object.keys(STATUS_DEFS).map(status),...Object.keys(STAT_DEFS).map(stat)];

@@ -126,6 +126,6 @@ export class SheetSkillInspector {
       if (activeLink) details.querySelector<HTMLElement>('[data-inspect-topic="'+CSS.escape(activeLink)+'"]')?.focus({preventScroll:true});
     }
     this.view = next;
-    this.tips.refresh();
+    if (this.tips.hasOriginWithin(drawer)) this.tips.refresh();
   }
 }

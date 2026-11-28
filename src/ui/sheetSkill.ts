@@ -1,5 +1,5 @@
 import type { Actor } from '../engine/actor';
-import { previewSkill, type PreviewRow } from '../engine/skillPreview';
+import { formatPreviewMetric, previewSkill, type PreviewRow } from '../engine/skillPreview';
 import { effectiveSkillLevel, instanceEffects, type SkillInstance } from '../engine/skills';
 import { skillInstanceName } from '../engine/skillEmpowerment';
 import { skillIconSvg } from '../render/skillIcons';
@@ -45,7 +45,7 @@ export function sheetSkillCard(hero: Actor, inst: SkillInstance) {
     ?? (instanceEffects(inst).some(fx => fx.type === 'damage') ? rows.find(row => row.key === 'damage') : undefined);
   const dps = preview.estimatedHitDps;
   const label = dps !== undefined ? 'Est. hit DPS' : feature?.label;
-  const value = dps !== undefined ? '≈ ' + dps.toLocaleString(undefined, {maximumFractionDigits:dps < 10 ? 1 : 0}) : feature?.value;
+  const value = dps !== undefined ? '≈ ' + formatPreviewMetric(dps) : feature?.value;
   const details = (dps !== undefined ? ['pulseTime', 'damage', 'castTime', 'cooldown', 'crit', 'cost']
     : ['replenish', 'minionDuration', 'castTime', 'cooldown', 'cost'])
     .map(key => rows.find(row => row.key === key))

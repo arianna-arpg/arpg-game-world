@@ -11,12 +11,14 @@ import { skillIconSvg, supportIconFace } from '../render/skillIcons';
 import { mountCodexPreview, type CodexPreview } from './codexPreview';
 import { mechanicTopic } from '../meta/mechanics';
 import { InspectableTooltips, inspectionOpen, type InspectionReader } from './inspectableTooltips';
-import { mechanicLinks, mechanicText, mechanicTooltip } from './mechanicReference';
+import { syncInspectHost } from './inspectionMode';
+import { mechanicLinks, mechanicProse, mechanicText, mechanicTooltip } from './mechanicReference';
 import { mountWindowedGrid, type WindowedGrid, type GridAnchor } from './windowedGrid';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const STATIC_CODEX_PAGES = new Set(['magic', 'affixes', 'rarities', 'reference', 'attributes', 'stats', 'conversions']);
 const staticCodexCache = new Map<string, { stamp: string; entries: CodexEntry[] }>();
+let cachedCodexRegistryCounts: string | null = null;
 
 function staticRegistryStamp(): string {
   let attrSig = '';
@@ -24,9 +26,8 @@ function staticRegistryStamp(): string {
     const id = ATTRIBUTE_IDS[i];
     attrSig += `${ATTRIBUTES[id].label}:${ATTRIBUTES[id].perPoint[0]?.value ?? 0},`;
   }
-  const statKeys = Object.keys(STAT_DEFS);
-  const procKeys = Object.keys(PROCS);
-  return `${attrSig}|${statKeys.length}:${STAT_DEFS.fireRes?.max ?? 0}|${procKeys.length}:${PROCS.emberbrand_rekindle?.icd ?? 0}|${Object.keys(SKILLS).length}:${Object.keys(SUPPORTS).length}`;
+  cachedCodexRegistryCounts ??= `${Object.keys(STAT_DEFS).length}|${Object.keys(PROCS).length}|${Object.keys(SKILLS).length}:${Object.keys(SUPPORTS).length}`;
+  return `${attrSig}|${cachedCodexRegistryCounts}|${STAT_DEFS.fireRes?.max ?? 0}|${PROCS.emberbrand_rekindle?.icd ?? 0}`;
 }
 
 function getCodexPageEntries(account: Account, page: string): CodexEntry[] {
@@ -158,7 +159,7 @@ export function renderCodex(root: HTMLElement, opts: CodexOptions): () => void {
     target.innerHTML = `<div class="cx-entry-tools"><button data-cx-results>← Results</button><div class="cx-entry-steps"><button data-cx-entry-prev aria-label="Previous entry">←</button><span class="cx-entry-position"></span><button data-cx-entry-next aria-label="Next entry">→</button></div></div>
       <div class="cx-entry-heading">${icon(e, 56)}<div><div class="cx-state">${esc(e.state)}</div><h2 id="cx-entry-title" tabindex="-1" class="${e.locked ? 'runescript' : ''}">${esc(e.title)}</h2></div></div>
       <div class="cx-badges">${e.tags.map(t => `<button data-cx-filter="${esc(t)}" title="Filter by ${esc(t)}" aria-label="Filter by ${esc(t)}">${esc(t)}</button>`).join('')}</div>
-      <p class="cx-description ${e.locked && page === 'classes' ? 'runescript' : ''}">${mechanicText(e.description,related)}</p>
+      <p class="cx-description ${e.locked && page === 'classes' ? 'runescript' : ''}">${e.locked && page === 'classes' ? esc(e.description) : mechanicProse(e.description,related)}</p>
       ${!e.locked && (e.preview || e.source?.kind === 'support') ? '<section class="cx-preview" aria-label="Skill demonstration"></section>' : ''}
       ${e.facts.length ? `<dl class="cx-facts">${e.facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${mechanicText(f.value,related)}</dd></div>`).join('')}</dl>` : ''}
       ${related.length ? `<div class="cx-related"><h3>Related mechanics</h3>${mechanicLinks(related)}</div>` : ''}
@@ -267,6 +268,7 @@ export function renderCodex(root: HTMLElement, opts: CodexOptions): () => void {
       if (root.querySelector(':scope > .side-screen')) refreshSideScreen(root, opts.shell.profile, focus);
       else mountSideScreen(root, opts.shell.profile, opts.shell.context, focus);
     }
+    syncInspectHost(root);
     list = mountWindowedGrid(q('.cx-grid'), {
       ...CODEX_CFG.list,
       signature: cardSignature,

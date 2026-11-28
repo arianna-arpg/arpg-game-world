@@ -12,7 +12,7 @@ import { skillGemPayloadOf, supportGemPayloadOf } from '../engine/gemitems';
 import type { GrantedSkillState, ItemInstance } from '../engine/items';
 import { mimicEntries } from '../engine/mimic';
 import { empowermentRank } from '../engine/skillEmpowerment';
-import type { SkillInstance } from '../engine/skills';
+import { instanceEffects, type SkillInstance } from '../engine/skills';
 import { ATTRIBUTE_IDS, type ConditionId, type Modifier, type StatSheet } from '../engine/stats';
 import type { Seat, World } from '../engine/world';
 import { reliquaryPower } from '../meta/reliquary';
@@ -173,6 +173,12 @@ export class LiveRefreshGuard {
       known += skillInstSig(inst) + ';';
     }
     const activeSkillId = (state.skill && seat.meta.knownSkills.has(state.skill)) ? state.skill : firstId;
+    const activeInst = activeSkillId ? seat.meta.knownSkills.get(activeSkillId) : undefined;
+    const hasGuardSurge = !!activeInst && instanceEffects(activeInst).some(fx => fx.type === 'guardSurge');
+    const hasManaScaling = hero.sheet.get('maxManaDamage') !== 0
+      || hero.sheet.get('surplusHitMore') !== 0
+      || hero.sheet.get('lowManaHitLess') !== 0;
+    const dynamicPoolSig = `${hasGuardSurge || hasManaScaling ? `${q10(hero.mana)}:${q10(hero.absorb)}` : ''}:${activeInst?.def.costScaling?.lifePctCur ? q10(hero.life) : ''}:${q10(hero.reservedMana)}:${q10(hero.reservedLife)}:${hero.casting?.mode === 'guard' ? 1 : 0}`;
     let summons = '';
     if (state.expanded && activeSkillId) {
       const bodies = world.minionsOfSkill(hero, activeSkillId);
@@ -196,11 +202,7 @@ export class LiveRefreshGuard {
       activeSkillId,
       state.body,
       hero.runes.join(','),
-      q10(hero.life),
-      q10(hero.mana),
-      q10(hero.es),
-      q10(hero.ward),
-      q10(hero.absorb),
+      dynamicPoolSig,
       this.sheetSig(hero.sheet),
       known,
       summons,
@@ -283,15 +285,9 @@ export class LiveRefreshGuard {
       m.vocations.join(','),
       attrs,
       opening,
-      q10(p.life),
       q10(p.maxLife()),
-      q10(p.mana),
       q10(p.availableMaxMana()),
-      q10(p.es),
       q10(p.maxEs()),
-      q10(p.ward),
-      q10(p.absorb),
-      q10(p.poise),
       p.poiseBroken ? 1 : 0,
       statuses,
       buffs,

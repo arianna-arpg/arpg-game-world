@@ -295,9 +295,22 @@ export function installSkillShowcases(root: HTMLElement = document.body): void {
   root.querySelectorAll<HTMLElement>(sel).forEach(adopt);
   const relevantSubtree = (n: Node): n is HTMLElement =>
     n instanceof HTMLElement &&
+    !(n instanceof SVGElement) &&
+    n.id !== 'hotbar-tooltip' &&
+    n.id !== 'passive-tree' &&
+    n.id !== 'world-map' &&
+    n.id !== 'world-map-svg' &&
+    !n.classList.contains('st-svg') &&
+    !n.classList.contains('map-body') &&
+    !n.classList.contains('skill-tree') &&
     !n.classList.contains('dnd-ghost') &&
     !n.classList.contains('bag-landing') &&
-    !n.classList.contains('tree-viewport');
+    !n.classList.contains('tree-viewport') &&
+    !n.classList.contains('rune-field') &&
+    !n.classList.contains('rune-field-mote') &&
+    !n.classList.contains('inv-frame-chrome') &&
+    !n.classList.contains('inv-heading-ornament') &&
+    !n.classList.contains('inv-ribbon-inset');
   new MutationObserver((records) => {
     for (const r of records) {
       if (r.type === 'attributes') {

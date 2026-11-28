@@ -2289,6 +2289,8 @@ function modsMatchSnap(mods: readonly Modifier[], snap: readonly Modifier[]): bo
 }
 
 export class StatSheet {
+  /** Monotonic revision counter bumped whenever any sheet input/condition/gauge changes. */
+  revision = 0;
   private sources = new Map<string, Modifier[]>();
   private sourceSnaps = new Map<string, Modifier[]>();
   /** Source-order buckets. State changes alter eligibility, not membership;
@@ -2351,6 +2353,7 @@ export class StatSheet {
    *  mutation below funnels through this one seam so a future mutation can
    *  never clear half the derivations. */
   private invalidate(): void {
+    this.revision++;
     if (this.untaggedCache.size > 0) this.untaggedCache.clear();
     if (this.untaggedNoLinksCache.size > 0) this.untaggedNoLinksCache.clear();
     if (this.taggedCache.size > 0) this.taggedCache.clear();
@@ -2375,6 +2378,7 @@ export class StatSheet {
     if (sheetRel) {
       this.invalidate();
     } else {
+      this.revision++;
       this.armedFams = null;
       if (this.extraHasWhen) {
         this.extraCaches = null;
@@ -2457,6 +2461,7 @@ export class StatSheet {
     if (sheetRel) {
       this.invalidate();
     } else {
+      this.revision++;
       this.armedFams = null;
       if (this.extraHasGauge) {
         this.extraCaches = null;

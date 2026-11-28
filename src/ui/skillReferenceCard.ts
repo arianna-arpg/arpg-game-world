@@ -1,7 +1,7 @@
 import { COMBO_RULES } from '../data/combos';
 import { PROCS } from '../data/procs';
 import { SKILLS } from '../data/skills';
-import { previewSkill } from '../engine/skillPreview';
+import { formatPreviewMetric, previewSkill } from '../engine/skillPreview';
 import { skillInstanceName } from '../engine/skillEmpowerment';
 import { effectiveSkillLevel, makeSkillInstance } from '../engine/skills';
 import type { Seat, World } from '../engine/world';
@@ -45,7 +45,7 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
   const metric = payload ? preview.averageDirectHit : preview.estimatedHitDps;
   const label = payload ? 'Average direct hit' : 'Estimated hit DPS';
   const metricHtml = metric === undefined ? '' : '<div class="skill-reference-metric"><span>'+inspectionLink('basis',label)+'</span><strong>≈ '+
-    metric.toLocaleString(undefined,{maximumFractionDigits:metric < 10 ? 1 : 0})+'</strong></div>';
+    formatPreviewMetric(metric)+'</strong></div>';
   const notes = [];
   if (payload && metric !== undefined) notes.push('Per hit, before defenses and trigger modifiers.');
   if (cast && !held) notes.push('Actual cast level depends on the triggering event.');

@@ -24,8 +24,18 @@ const triggers:Record<ProcDef['trigger'],string>={
  cast:'When you use a skill',condition:'When the required condition begins',pulse:'Periodically',minionDeath:'When your minion dies',
  heal:'When you are healed',lastGasp:'When last gasp saves you',struck:'When an unblocked hit connects with you',
 };
+const procEffectMemo = new WeakMap<ProcEffect, string>();
+const procRefMemo = new WeakMap<ProcDef, { stamp: string; text: string }>();
+
 /** Base payload, not predicted damage: defenses, proc power and live context still apply. */
 export function procEffectReference(e:ProcEffect):string{
+ const cached = procEffectMemo.get(e);
+ if (cached !== undefined) return cached;
+ const text = computeProcEffectReference(e);
+ procEffectMemo.set(e, text);
+ return text;
+}
+function computeProcEffectReference(e:ProcEffect):string{
  switch(e.type){
   case 'extraHit':return 'Repeats the hit on its target at '+pct(e.damageScale)+' skill damage.';
   case 'explosion':return 'The hit explodes around its target at '+pct(e.damageScale)+' skill damage (radius '+n(e.radius)+').';
@@ -71,6 +81,9 @@ export function procEffectReference(e:ProcEffect):string{
  }
 }
 export function procReference(def:ProcDef):string{
+ const stamp = `${def.trigger}|${def.every ?? ''}|${def.condition ?? ''}|${def.icd ?? ''}|${def.ppm ?? ''}|${def.oncePerCast ? 1 : 0}|${def.minionCarry ? 1 : 0}|${def.description ?? ''}|${def.rollTop ?? ''}|${def.hitType ?? ''}`;
+ const cached = procRefMemo.get(def);
+ if (cached && cached.stamp === stamp) return cached.text;
  const effect=def.description??procEffectReference(def.effect);
  const scope=[
   def.trigger==='pulse'?'Every '+n(def.every??0)+' seconds':def.trigger==='condition'?'When '+words(def.condition??'the required condition')+' begins':triggers[def.trigger],
@@ -90,7 +103,9 @@ export function procReference(def:ProcDef):string{
   def.hitType?'dominant '+def.hitType+' damage':'',
   def.receivedTypes?.length?'incoming '+def.receivedTypes.join(', ')+' damage':'',
  ].filter(Boolean).join(' · ');
- return scope+'. '+effect+(def.icd?' Cooldown: '+n(def.icd)+' seconds.':'')+(def.oncePerCast?' Simultaneous hits share one trigger.':'')+(def.ppm?' Base rate: '+n(def.ppm)+' per minute.':'')+(def.minionCarry?' Also rolls when your minions hit.':'');
+ const text = scope+'. '+effect+(def.icd?' Cooldown: '+n(def.icd)+' seconds.':'')+(def.oncePerCast?' Simultaneous hits share one trigger.':'')+(def.ppm?' Base rate: '+n(def.ppm)+' per minute.':'')+(def.minionCarry?' Also rolls when your minions hit.':'');
+ procRefMemo.set(def, { stamp, text });
+ return text;
 }
 export interface TriggerReference { key:string; name:string; text:string }
 export function modTriggerReferences(mods:readonly Modifier[]):TriggerReference[]{
