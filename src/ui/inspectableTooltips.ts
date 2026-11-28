@@ -1,5 +1,6 @@
 import { esc } from './dom';
-import { inspectionEnabled } from './inspectionMode';
+import { inspectionEnabled, syncInspectHost } from './inspectionMode';
+import { retopPadPointers } from './padpointer';
 import { enableTooltipMove, type TooltipPosition } from './tooltipMove';
 import { hideTooltip, holdInteractiveTooltip, TIP_CFG, tooltipHtml, tooltipSource, type TooltipContent } from './tooltip';
 
@@ -9,7 +10,16 @@ export function inspectionLink(key: string, label: string): string {
 }
 
 let active: InspectableTooltips | undefined;
+const handledEvents = new WeakSet<Event>();
 export const inspectionOpen = (): boolean => !!active;
+export function clearInspection(within?: HTMLElement): void {
+  if (!active) return;
+  if (within) active.clearWithin(within);
+  else active.clear();
+}
+export function clearTooltipInspection(): void {
+  active?.clearTooltip();
+}
 export type InspectionReader = (key: string, source: HTMLElement, parentKey?: string) => TooltipContent | undefined;
 interface InspectionCard {
   key: string; card: HTMLElement; anchor: HTMLElement; html: string;
@@ -40,18 +50,36 @@ export class InspectableTooltips {
     this.frame = requestAnimationFrame(this.layout);
   };
 
+  private isIgnoredMutationNode(n: Element): boolean {
+    return n instanceof SVGElement
+      || n.id === 'hotbar-tooltip'
+      || (n.id === 'tooltip' && this.origin?.id !== 'tooltip')
+      || n.classList.contains('bag-landing')
+      || n.classList.contains('dnd-ghost')
+      || n.classList.contains('rune-field')
+      || n.classList.contains('rune-field-mote')
+      || n.classList.contains('inv-frame-chrome')
+      || n.classList.contains('inv-heading-ornament')
+      || n.classList.contains('inv-ribbon-inset');
+  }
+
   private onMutation = (records: MutationRecord[]): void => {
     if (!this.trail.length || this.frame) return;
+    const ignoreTooltip = this.origin?.id !== 'tooltip';
+    const ignoredClosest = ignoreTooltip
+      ? '#hotbar-tooltip,#tooltip,.rune-field,.dnd-ghost,.bag-landing,.inv-frame-chrome,.inv-heading-ornament,.inv-ribbon-inset'
+      : '#hotbar-tooltip,.rune-field,.dnd-ghost,.bag-landing,.inv-frame-chrome,.inv-heading-ornament,.inv-ribbon-inset';
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
       const t = r.target;
-      if (!(t instanceof Element)) continue;
-      if (t.closest('.rune-field,.dnd-ghost,.bag-landing')) continue;
+      if (!(t instanceof Element) || t instanceof SVGElement) continue;
+      if (t.id === 'hotbar-tooltip' || (ignoreTooltip && t.id === 'tooltip')) continue;
+      if (t.closest(ignoredClosest)) continue;
       if (r.type === 'childList') {
         let relevant = false;
         for (let j = 0; j < r.addedNodes.length; j++) {
           const n = r.addedNodes[j];
-          if (n instanceof Element && !n.classList.contains('bag-landing') && !n.classList.contains('dnd-ghost') && !n.classList.contains('rune-field-mote')) {
+          if (n instanceof Element && !this.isIgnoredMutationNode(n)) {
             relevant = true;
             break;
           }
@@ -59,7 +87,7 @@ export class InspectableTooltips {
         if (!relevant) {
           for (let j = 0; j < r.removedNodes.length; j++) {
             const n = r.removedNodes[j];
-            if (n instanceof Element && !n.classList.contains('bag-landing') && !n.classList.contains('dnd-ghost') && !n.classList.contains('rune-field-mote')) {
+            if (n instanceof Element && !this.isIgnoredMutationNode(n)) {
               relevant = true;
               break;
             }
@@ -132,20 +160,27 @@ export class InspectableTooltips {
   }
 
   private activate = (event: KeyboardEvent): void => {
+    if (handledEvents.has(event)) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     const button = event.target;
     if (!(button instanceof HTMLButtonElement) || !button.matches('[data-inspect-topic],[data-inspect-close]')) return;
+    handledEvents.add(event);
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) button.click();
   };
 
   private click = (event: MouseEvent): void => {
+    if (handledEvents.has(event)) return;
     const button = (event.target as Element).closest<HTMLElement>('[data-inspect-topic],[data-inspect-close]');
     if (!button) return;
     const parent = this.trail.findIndex(entry => entry.card.contains(button));
     if (button.hasAttribute('data-inspect-close')) {
-      if (parent >= 0) { event.stopPropagation(); this.trim(parent, true); }
+      if (parent >= 0) {
+        handledEvents.add(event);
+        event.stopPropagation();
+        this.trim(parent, true);
+      }
       return;
     }
     if (!inspectionEnabled()) return;
@@ -155,6 +190,7 @@ export class InspectableTooltips {
     const parentKey = parent >= 0 ? this.trail[parent].key : source.closest<HTMLElement>('[data-mechanic-source]')?.dataset.mechanicSource;
     const content = this.read(key,source,parentKey);
     if (!content) return;
+    handledEvents.add(event);
     event.stopPropagation();
     if (active && active !== this) active.clear();
     const existing = this.trail.findIndex(entry => entry.key === key);
@@ -166,7 +202,7 @@ export class InspectableTooltips {
     this.trim(parent + 1, false);
     if (!this.trail.length) {
       this.inspectionSource = source;
-      this.origin = button.closest<HTMLElement>('[data-inspect-scope],#tooltip,.cx-detail,.panel') ?? this.root;
+      this.origin = button.closest<HTMLElement>('[data-inspect-scope],#tooltip,.cx-detail,.memory-reveal-box,.choice-popup,.panel') ?? this.root;
       if (this.origin.id === 'tooltip') this.releaseHover = holdInteractiveTooltip();
       else hideTooltip();
       active = this;
@@ -176,14 +212,34 @@ export class InspectableTooltips {
     card.popover = 'manual';
     card.tabIndex = -1;
     card.setAttribute('role', 'dialog');
-    card.addEventListener('keydown', event => { if (event.key === 'Tab') event.stopPropagation(); });
+    card.addEventListener('keydown', event => {
+      if (event.key !== 'Tab') return;
+      event.stopPropagation();
+      const items = [...card.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      )].filter(el => el.getClientRects().length > 0);
+      if (!items.length) {
+        event.preventDefault();
+        return;
+      }
+      const activeEl = document.activeElement as HTMLElement | null;
+      const idx = activeEl ? items.indexOf(activeEl) : -1;
+      if (idx < 0 || (event.shiftKey ? idx === 0 : idx === items.length - 1)) {
+        event.preventDefault();
+        const next = items[event.shiftKey ? items.length - 1 : 0];
+        next.focus({ preventScroll: true });
+        next.scrollIntoView({ block: 'nearest' });
+      }
+    });
     card.setAttribute('aria-label', button.textContent || 'Mechanic detail');
     card.innerHTML = '<button type="button" data-inspect-close aria-label="Close detail">×</button><div data-inspect-content></div>';
     const html = tooltipHtml(content);
     card.lastElementChild!.innerHTML = html;
-    // Hover cards replace their contents, so keep their companions beside them in the DOM.
-    (this.origin?.id === 'tooltip' ? this.root : this.origin ?? this.root).append(card);
+    syncInspectHost(card);
+    // Hover cards and non-panel popups replace their contents or scale via transform, so keep their companions beside them on root.
+    (this.origin?.matches('#tooltip,.choice-popup,.memory-reveal-box') ? this.root : this.origin ?? this.root).append(card);
     card.showPopover();
+    retopPadPointers();
     const entry: InspectionCard = { key, card, anchor: button, html, live:content.live };
     this.trail.push(entry);
     if (entry.live) this.lastLiveRead = performance.now();
@@ -194,7 +250,13 @@ export class InspectableTooltips {
   };
 
   clear(): void { this.trim(0, false); }
-  clearWithin(owner?: HTMLElement): void { if (owner && this.origin && owner.contains(this.origin)) this.clear(); }
+  clearTooltip(): void { if (this.origin?.id === 'tooltip') this.clear(); }
+  hasOriginWithin(el: HTMLElement): boolean { return !!this.origin && el.contains(this.origin); }
+  clearWithin(owner?: HTMLElement): void {
+    if (owner && ((this.origin && owner.contains(this.origin)) || (this.inspectionSource && owner.contains(this.inspectionSource)))) {
+      this.clear();
+    }
+  }
   dispose(): void {
     this.clear();
     this.root.removeEventListener('click',this.click);
@@ -307,6 +369,7 @@ export class InspectableTooltips {
   };
 
   refresh(): void {
+    if (!this.trail.length) return;
     this.lastLiveRead = performance.now();
     let changed = false;
     let liveChanged = false;

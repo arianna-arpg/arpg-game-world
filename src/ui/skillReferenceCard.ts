@@ -1,7 +1,7 @@
 import { COMBO_RULES } from '../data/combos';
 import { PROCS } from '../data/procs';
 import { SKILLS } from '../data/skills';
-import { previewSkill } from '../engine/skillPreview';
+import { formatPreviewMetric, previewSkill } from '../engine/skillPreview';
 import { skillInstanceName } from '../engine/skillEmpowerment';
 import { effectiveSkillLevel, makeSkillInstance } from '../engine/skills';
 import type { Seat, World } from '../engine/world';
@@ -19,7 +19,7 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
   const titleFor = (name: string) => '<span class="skill-reference-title"><span aria-hidden="true">'+skillIconSvg(def,24)+'</span>'+esc(name)+'</span>';
   if (!world || !seat) {
     const base = mechanicTooltip(skillReferenceKey(id))!;
-    return {...base,title:titleFor(def.name),description:'<small class="skill-reference-source">Skill reference · Lv 1</small>'+base.description};
+    return {...base,title:titleFor(def.name),description:'<small class="skill-reference-source">Art reference · Lv 1</small>'+base.description};
   }
   const [kind, source] = parent?.split('/') ?? [];
   const effect = kind === 'proc' ? PROCS[source]?.effect : kind === 'combo' ? COMBO_RULES[source]?.effect : undefined;
@@ -31,7 +31,7 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
   const inst = held ?? makeSkillInstance(def);
   const preview = previewSkill(actor,inst);
   const related = skillMechanics(def,inst);
-  const sourceName = held ? (held.grantedBy ? 'Granted by '+held.grantedBy : 'Learned skill') : 'Skill reference';
+  const sourceName = held ? (held.grantedBy ? 'Granted by '+held.grantedBy : 'Learned art') : 'Art reference';
   const caption = [sourceName,'Lv '+effectiveSkillLevel(inst)];
   if (!held) caption.push('current character modifiers');
   const rows = preview.rows.filter(row => !payload || !['cost','castTime','cooldown','costWard'].includes(row.key));
@@ -45,7 +45,7 @@ export function skillReferenceCard(id: string, parent: string | undefined, world
   const metric = payload ? preview.averageDirectHit : preview.estimatedHitDps;
   const label = payload ? 'Average direct hit' : 'Estimated hit DPS';
   const metricHtml = metric === undefined ? '' : '<div class="skill-reference-metric"><span>'+inspectionLink('basis',label)+'</span><strong>≈ '+
-    metric.toLocaleString(undefined,{maximumFractionDigits:metric < 10 ? 1 : 0})+'</strong></div>';
+    formatPreviewMetric(metric)+'</strong></div>';
   const notes = [];
   if (payload && metric !== undefined) notes.push('Per hit, before defenses and trigger modifiers.');
   if (cast && !held) notes.push('Actual cast level depends on the triggering event.');

@@ -23,6 +23,7 @@ import { uniqueContainerLimit } from './itemLimits';
 
 import { ITEM_AFFIXES, ITEM_AFFIX_LIST } from '../data/itemaffixes';
 import { ITEM_BASES } from '../data/itembases';
+import { SUPPORTS } from '../data/supports';
 import { UNIQUES, UNIQUE_LIST } from '../data/uniques';
 import { epitaphFor, VESTIGES, type VestigeLine } from '../data/vestiges';
 import {
@@ -767,9 +768,95 @@ function tierTag(def: AffixDef, tierIndex: number): string {
   return `T${n}`;
 }
 
+const ITEM_MEMO_CAP = 256;
+const itemObjIds = new WeakMap<object, number>();
+let nextItemObjId = 0;
+
+function itemObjId(obj: object | undefined | null): number {
+  if (!obj) return 0;
+  let id = itemObjIds.get(obj);
+  if (id === undefined) itemObjIds.set(obj, id = ++nextItemObjId);
+  return id;
+}
+
+function rolledRecSig(rolled: Record<string, string> | undefined): string {
+  if (!rolled) return '';
+  let out = '';
+  for (const k in rolled) out += `${k}=${rolled[k]};`;
+  return out;
+}
+
+/** Deterministic content signature covering every mutable field on an ItemInstance. */
+export function itemContentStamp(item: ItemInstance): string {
+  let affixSig = '';
+  for (let i = 0; i < item.affixes.length; i++) {
+    const a = item.affixes[i];
+    affixSig += `${a.id}:${a.tier}:${a.crafted ? 1 : 0}:${a.locked ? 1 : 0}:${a.rolls.join(',')};`;
+  }
+  let choiceSig = '';
+  if (item.uniqueChoices) {
+    for (const k in item.uniqueChoices) {
+      const c = item.uniqueChoices[k];
+      choiceSig += `${k}=${c.id}:${c.rolls.join(',')};`;
+    }
+  }
+  let sockSig = '';
+  if (item.sockets) {
+    for (let i = 0; i < item.sockets.length; i++) {
+      if (i > 0) sockSig += ',';
+      sockSig += item.sockets[i] ?? '_';
+    }
+  }
+  let gemSig = '';
+  const gem = item.gem;
+  if (gem) {
+    if (gem.kind === 'skill') {
+      let gs = '';
+      for (let i = 0; i < gem.sockets.length; i++) {
+        const s = gem.sockets[i];
+        if (i > 0) gs += ',';
+        if (s) gs += `${s.supportId}@${s.level}:${s.locked ? 1 : 0}:${itemObjId(SUPPORTS[s.supportId]?.rollBase)}:${rolledRecSig(s.rolled)}`;
+      }
+      gemSig = `S:${gem.skillId}:${gem.level}:${gem.rarity}:${gem.empowermentRank ?? 0}:${gem.replenishmentPaused ? 1 : 0}:${gem.granted ? 1 : 0}:${gem.attunedForm ?? ''}:${gem.treeNodes?.join(',') ?? ''}[${gs}]`;
+    } else {
+      gemSig = `G:${gem.supportId}:${gem.level}:${itemObjId(SUPPORTS[gem.supportId]?.rollBase)}:${rolledRecSig(gem.rolled)}`;
+    }
+  }
+  const uniqueObj = item.uniqueId ? itemObjId(UNIQUES[item.uniqueId]) : 0;
+  const extraFields = item as { quality?: number; corrupted?: boolean; epitaph?: string };
+  return `${item.uid}|${item.name}|${item.baseId}|${item.uniqueId ?? ''}:${uniqueObj}|${item.rarity}|${item.ilvl}|${item.tier}|${item.baseRoll}|${item.superior ?? ''}|${extraFields.quality ?? ''}|${extraFields.corrupted ? 1 : 0}|${extraFields.epitaph ?? ''}|${item.locked ? 1 : 0}|${item.craftedSockets ?? 0}|${item.implicitRolls.join(',')}|${item.uniqueRolls?.join(',') ?? ''}|${choiceSig}|${affixSig}|${sockSig}|${gemSig}|${item.mem?.length ?? 0}|${item.writ ? `${item.writ.category}:${item.writ.complexity}` : ''}`;
+}
+
 /** Present each modifier while its source is known, including local stats and the selected Unique rolls. */
 type PresentItemLine = (text: string, line?: Pick<ModLineDef, 'stat' | 'fromStat'>) => string;
-export function describeItem(item: ItemInstance, presentLine: PresentItemLine = text => text): ItemDescription {
+const IDENTITY_PRESENT_LINE: PresentItemLine = text => text;
+const describeCacheByFn = new WeakMap<PresentItemLine, Map<string, ItemDescription>>();
+
+export function describeItem(item: ItemInstance, presentLine: PresentItemLine = IDENTITY_PRESENT_LINE): ItemDescription {
+  let cache = describeCacheByFn.get(presentLine);
+  const stamp = itemContentStamp(item);
+  if (cache !== undefined) {
+    const cached = cache.get(stamp);
+    if (cached !== undefined) {
+      if (cache.size >= (ITEM_MEMO_CAP * 7) >> 3) {
+        cache.delete(stamp);
+        cache.set(stamp, cached);
+      }
+      return cached;
+    }
+  }
+  const computed = computeDescribeItem(item, presentLine);
+  if (cache === undefined) {
+    cache = new Map();
+    describeCacheByFn.set(presentLine, cache);
+  } else if (cache.size >= ITEM_MEMO_CAP) {
+    cache.delete(cache.keys().next().value!);
+  }
+  cache.set(stamp, computed);
+  return computed;
+}
+
+function computeDescribeItem(item: ItemInstance, presentLine: PresentItemLine): ItemDescription {
   const base = ITEM_BASES[item.baseId];
   const rarity = ITEM_RARITIES[item.rarity];
   const d: ItemDescription = {
@@ -860,9 +947,16 @@ export interface ModCompareRow {
 /** Line-identity bucket: stat+kind+source+gauge+condition+tags — a
  *  conditional line must never fold into (or diff against) its unconditional
  *  cousin, and "+10 fire damage with melee skills" is not "+10 fire damage". */
-const modSig = (m: Modifier): string =>
-  [m.stat, m.kind, m.fromStat ?? '', m.gauge ?? '', m.gaugeAt ?? '', m.when ?? '',
-    [...(m.tags ?? [])].sort().join('+')].join('§');
+function modSig(m: Modifier): string {
+  const tags = m.tags;
+  let tagPart = '';
+  if (tags && tags.length > 0) {
+    if (tags.length === 1) tagPart = tags[0];
+    else if (tags.length === 2) tagPart = tags[0] <= tags[1] ? `${tags[0]}+${tags[1]}` : `${tags[1]}+${tags[0]}`;
+    else tagPart = tags.slice().sort().join('+');
+  }
+  return `${m.stat}§${m.kind}§${m.fromStat ?? ''}§${m.gauge ?? ''}§${m.gaugeAt ?? ''}§${m.when ?? ''}§${tagPart}`;
+}
 
 /** Fold one item's grants into per-identity totals, the way the stat sheet
  *  folds them: flat/increased/link ADD, 'more' COMPOUNDS, override last-wins. */
@@ -885,14 +979,42 @@ function foldMods(mods: Modifier[]): Map<string, { line: ModLineDef; value: numb
   return out;
 }
 
+const foldedItemModsCache = new Map<string, Map<string, { line: ModLineDef; value: number }>>();
+const compareCacheByFn = new WeakMap<PresentItemLine, Map<string, ModCompareRow[]>>();
+
+function getFoldedItemMods(item: ItemInstance, stamp: string): Map<string, { line: ModLineDef; value: number }> {
+  const hit = foldedItemModsCache.get(stamp);
+  if (hit !== undefined) {
+    if (foldedItemModsCache.size >= (ITEM_MEMO_CAP * 7) >> 3) {
+      foldedItemModsCache.delete(stamp);
+      foldedItemModsCache.set(stamp, hit);
+    }
+    return hit;
+  }
+  const folded = foldMods(compileItemMods(item));
+  if (foldedItemModsCache.size >= ITEM_MEMO_CAP) {
+    foldedItemModsCache.delete(foldedItemModsCache.keys().next().value!);
+  }
+  foldedItemModsCache.set(stamp, folded);
+  return folded;
+}
+
 /** Compare everything two items GRANT — derived from compileItemMods, the
  *  same derivation the worn stat sheet plays by, so the card can never
  *  disagree with the engine. Rows come back deltas first, then unchanged,
  *  then gains, then losses; values inside each group keep grant order.
  *  Presentation (colors, glyphs) stays the caller's business. */
-export function compareItemMods(candidate: ItemInstance, worn: ItemInstance, presentLine: PresentItemLine = text => text): ModCompareRow[] {
-  const cand = foldMods(compileItemMods(candidate));
-  const cur = foldMods(compileItemMods(worn));
+export function compareItemMods(candidate: ItemInstance, worn: ItemInstance, presentLine: PresentItemLine = IDENTITY_PRESENT_LINE): ModCompareRow[] {
+  const candStamp = itemContentStamp(candidate);
+  const wornStamp = itemContentStamp(worn);
+  const pairKey = `${candStamp}\0${wornStamp}`;
+  let fnCache = compareCacheByFn.get(presentLine);
+  if (fnCache !== undefined) {
+    const cachedRows = fnCache.get(pairKey);
+    if (cachedRows !== undefined) return cachedRows.slice();
+  }
+  const cand = getFoldedItemMods(candidate, candStamp);
+  const cur = getFoldedItemMods(worn, wornStamp);
   const rows: ModCompareRow[] = [];
   const EPS = 1e-9;
   for (const [k, a] of cand) {
@@ -914,7 +1036,15 @@ export function compareItemMods(candidate: ItemInstance, worn: ItemInstance, pre
     if (!cand.has(k)) rows.push({ text:presentLine(formatModLine(b.line,b.value),b.line), kind: 'loss' });
   }
   const rank: Record<ModCompareRow['kind'], number> = { delta: 0, same: 1, gain: 2, loss: 3 };
-  return rows.sort((x, y) => rank[x.kind] - rank[y.kind]);
+  rows.sort((x, y) => rank[x.kind] - rank[y.kind]);
+  if (fnCache === undefined) {
+    fnCache = new Map();
+    compareCacheByFn.set(presentLine, fnCache);
+  } else if (fnCache.size >= ITEM_MEMO_CAP) {
+    fnCache.delete(fnCache.keys().next().value!);
+  }
+  fnCache.set(pairKey, rows);
+  return rows.slice();
 }
 
 /** Bag footprint (1×1 fallback keeps unknown bases carryable, not stuck). */

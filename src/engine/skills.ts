@@ -427,6 +427,10 @@ export function instanceAim(inst: SkillInstance): AimSpec | undefined {
  *  untouched — byte-identical by construction, zero allocation. The cast
  *  path reads delivery through THIS view (executeSkill's one binding). */
 export function instanceDelivery(inst: SkillInstance): SkillDef['delivery'] {
+  return getInstStructure(inst).delivery;
+}
+
+function computeInstanceDelivery(inst: SkillInstance): SkillDef['delivery'] {
   const projectileArts = projectileArtsDelivery(inst);
   if (projectileArts) return projectileArts;
   const attackSequence = attackSequenceDelivery(inst);
@@ -6999,6 +7003,9 @@ interface InstMemo {
   def: SkillDef;
   defTagsSnap: readonly SkillTag[];
   defDelivery: SkillDef['delivery'];
+  defTree: SkillDef['tree'];
+  defProjectileArts: SkillDef['projectileArts'];
+  defAttackSequence: SkillDef['attackSequence'];
   defCastMode: CastMode | undefined;
   defUseTime: number;
   defConc: SkillDef['concentration'];
@@ -7017,6 +7024,7 @@ interface InstMemo {
   graftsSnap: readonly SocketSlotStamp[] | null;
   probeBody: string | undefined;
   probeBodyTagCount: number;
+  delivery: SkillDef['delivery'];
   baseTags: SkillTag[];
   serving: SupportInstance[];
   granted: SkillTag[];
@@ -7158,6 +7166,9 @@ function getInstStructure(inst: SkillInstance): InstMemo {
     existing !== undefined &&
     existing.def === def &&
     existing.defDelivery === def.delivery &&
+    existing.defTree === def.tree &&
+    existing.defProjectileArts === def.projectileArts &&
+    existing.defAttackSequence === def.attackSequence &&
     existing.defCastMode === def.castMode &&
     existing.defUseTime === def.useTime &&
     existing.defConc === def.concentration &&
@@ -7180,7 +7191,7 @@ function getInstStructure(inst: SkillInstance): InstMemo {
   }
 
   // 1. Compute resolved delivery + baseTags
-  const delivery = instanceDelivery(inst);
+  const delivery = computeInstanceDelivery(inst);
   const delta = instanceTreeOver(inst)?.tags;
   const remove = delta?.remove;
   const bSet = new Set<SkillTag>();
@@ -7247,6 +7258,9 @@ function getInstStructure(inst: SkillInstance): InstMemo {
     def,
     defTagsSnap: def.tags.slice(),
     defDelivery: def.delivery,
+    defTree: def.tree,
+    defProjectileArts: def.projectileArts,
+    defAttackSequence: def.attackSequence,
     defCastMode: def.castMode,
     defUseTime: def.useTime,
     defConc: def.concentration,
@@ -7265,6 +7279,7 @@ function getInstStructure(inst: SkillInstance): InstMemo {
     graftsSnap: inst.grafts?.length ? captureSockets(inst.grafts) : null,
     probeBody,
     probeBodyTagCount: probeBody !== undefined ? minionBodyTags(probeBody).length : 0,
+    delivery,
     baseTags,
     serving,
     granted,

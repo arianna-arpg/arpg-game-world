@@ -109,9 +109,9 @@ const relicUniques: UniqueDef[] = [
     flavor: "A weathered pillar of living granite pried whole from a cairn-wall, still drawing loose stone to walk beside its bearer.",
     lines: [
       { stat: companionGrantStat('summon_stone_golem'), kind: 'flat', range: [1, 2], tierScale: 0.3,
-        text: 'A Stone Golem from Level {vf} Summon Stone Golem follows you without using a skill slot or reserving Mana; reforms after death' },
+        text: 'A Stone Golem from Level {vf} Shape Stone Golem follows you without using an art slot or reserving Mana; reforms after death' },
       { stat: summonReservationStat('summon_stone_golem'), kind: 'override', range: [0, 0], tierScale: 0,
-        text: 'Summon Stone Golem has 100% less Mana Reservation (including your equipped skill)' },
+        text: 'Shape Stone Golem has 100% less Mana Reservation (including your equipped art)' },
       { stat: 'minionLife', kind: 'increased', range: [0.15, 0.25] },
       { stat: 'minionDamage', kind: 'increased', range: [0.1, 0.15] },
       { stat: 'manaRegen', kind: 'increased', range: [0.1, 0.15] },

@@ -50,7 +50,7 @@ const grafts = SUPPORT_LIST.filter(g => g.weight > 0).flatMap(g =>
   Array.from({ length: BAR_SLOTS }, (_, i) => ({ id: `${i + 1}:${g.id}`, exclusiveKey: g.id,
     weight: g.weight / BAR_SLOTS, lines: [{ stat: slotGraftStat(i + 1, g.id), kind: 'flat' as const,
       range: [1, 1] as [number, number], tierScale: 0,
-      text: `The skill in Skill Slot ${i + 1} is granted Level {v} ${g.name}` }] })));
+      text: `The art in Art Slot ${i + 1} is inscribed with Level {v} ${g.name}` }] })));
 const mass = grafts.reduce((n, g) => n + g.weight, 0);
 export const ROTE_CHOICES: UniqueChoiceGroup[] = Array.from({ length: 4 }, (_, i) => ({
   id: `finger_${i + 1}`, uniqueBy: 'finger_support', options: i === 0 ? grafts

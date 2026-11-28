@@ -32,7 +32,7 @@ export const EMERGENT_UNIQUES: UniqueDef[] = [
     lines: [
       { stat: skillGrantStat('frost_nova'), kind: 'flat', range: [1, 2], tierScale: 0.3 },
       { stat: procStat(rimewake.id), kind: 'flat', range: [0.65, 0.85], tierScale: 0,
-        text: `{v%} chance on using a movement skill to release your Frost Nova around you (once per ${rimewake.icd}s)` },
+        text: `{v%} chance on using a movement art to release your Frost Nova around you (once per ${rimewake.icd}s)` },
       { stat: 'damageVs_chill', kind: 'flat', range: [0.12, 0.2] },
       { stat: 'moveSpeed', kind: 'increased', range: [0.1, 0.16] },
       // A persistent trade, not a penalty that grows without bound at depth.
@@ -60,7 +60,7 @@ export const EMERGENT_UNIQUES: UniqueDef[] = [
     lines: [
       { stat: 'knockback', kind: 'flat', range: [45, 65] },
       { stat: procStat(faultline.id), kind: 'flat', range: [0.65, 0.85], tierScale: 0,
-        text: `{v%} chance when your knockback is stopped to remove ${faultline.effect.fraction * 100}% of remaining movement-skill cooldowns (once per ${faultline.icd}s)` },
+        text: `{v%} chance when your knockback is stopped to remove ${faultline.effect.fraction * 100}% of remaining movement-art cooldowns (once per ${faultline.icd}s)` },
       { stat: 'shoveAuthority', kind: 'flat', range: [0.15, 0.25] },
       { stat: 'impactDamage', kind: 'flat', range: [0.15, 0.25] },
       { stat: 'attackSpeed', kind: 'increased', range: [-0.1, -0.06], tierScale: 0 },

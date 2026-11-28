@@ -16,10 +16,10 @@ export interface MemoryUnlockDef {
 
 export const MEMORY_UNLOCKS: MemoryUnlockDef[] = [
   { id: 'memory_discovery', tier: 'discovery', label: 'Discover a Memory', cost: 30,
-    description: 'Unlock one random skill or support you have not unlocked yet. It joins your find and selection pools permanently. Every eligible Memory has the same chance; no duplicates.',
+    description: 'Unlock one random art or inscription you have not unlocked yet. It joins your find and selection pools permanently. Every eligible Memory has the same chance; no duplicates.',
     weights: { skill: 1, support: 1 } },
-  { id: 'memory_secondary', tier: 'secondary', label: 'Awaken a Skill', cost: 90,
-    description: 'After your account reaches the second Odyssey victory, awaken one random skill already in your find pool. Awakening opens its skill tree and commissioning access. Earlier legendary finds awaken at that milestone. Already awakened skills cannot repeat.',
+  { id: 'memory_secondary', tier: 'secondary', label: 'Awaken an Art', cost: 90,
+    description: 'After your account reaches the second Odyssey victory, awaken one random art already in your find pool. Awakening opens its art tree and commissioning access. Earlier legendary finds awaken at that milestone. Already awakened arts cannot repeat.',
     weights: { skill: 1, support: 0 } },
 ];
 

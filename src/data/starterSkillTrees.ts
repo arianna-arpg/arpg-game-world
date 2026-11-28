@@ -35,7 +35,7 @@ export const STARTER_SKILL_TREES: Record<string, SkillTreeSpec> = {
   firebolt: FIREBOLT_TREE,
 
   frost_nova: tree([
-    n('winter_footprint', 'Winter Footprint', 'Leaves a chilling ground in an 80 radius for 3 seconds that deals 40% skill damage every 0.5 seconds. Deals 20% less damage.', [mod('lingerField', 'flat', 3), mod('damage', 'more', -0.2)]),
+    n('winter_footprint', 'Winter Footprint', 'Leaves a chilling ground in an 80 radius for 3 seconds that deals 40% art damage every 0.5 seconds. Deals 20% less damage.', [mod('lingerField', 'flat', 3), mod('damage', 'more', -0.2)]),
     [n('winter_borders', 'Winter Borders', '30% increased area radius.', [mod('aoeRadius', 'increased', 0.3)]),
       n('lingering_winter', 'Lingering Winter', 'Chilling ground lasts 2 additional seconds.', [mod('lingerField', 'flat', 2)]),
       n('deepening_cold', 'Deepening Cold', 'Enemies can have up to 2 additional chill stacks.', [mod('ailmentStacks', 'flat', 2, ['cold'])])],
@@ -74,7 +74,7 @@ export const STARTER_SKILL_TREES: Record<string, SkillTreeSpec> = {
     n('venomed_knife', 'Venomed Knife', 'Converts 100% of physical damage to chaos damage and grants +50% chance to poison. Retains the bonus damage from attacking behind.', [mod(conversionStat('physical', 'chaos'), 'flat', 1), mod('apply_poison', 'flat', 0.5)], { tags: { remove: ['physical'], add: ['chaos'] } }),
     [n('deep_venom', 'Deep Venom', '35% increased chaos ailment magnitude.', [mod('statusMagnitude', 'increased', 0.35, ['chaos'])]),
       n('layered_toxin', 'Layered Toxin', 'Enemies can have up to 3 additional poison stacks.', [mod('ailmentStacks', 'flat', 3, ['chaos'])]),
-      n('parasitic_knife', 'Parasitic Knife', 'Recover life equal to 4% of poison damage dealt by this skill.', [mod('dotLeech_poison', 'flat', 0.04)])],
+      n('parasitic_knife', 'Parasitic Knife', 'Recover life equal to 4% of poison damage dealt by this art.', [mod('dotLeech_poison', 'flat', 0.04)])],
     [n('unseen_toxin', 'Unseen Toxin', 'Hits from behind have +35% chance to poison.', [mod('apply_poison', 'flat', 0.35, ['vs:behind'])]),
       n('infected_wake', 'Infected Wake', 'Poisons spread to nearby enemies when their victim dies.', [mod('dotPropagates', 'flat', 1)]),
       n('corrosive_point', 'Corrosive Point', 'Penetrates 12% chaos resistance.', [mod('chaosPen', 'flat', 0.12)])],
@@ -89,7 +89,7 @@ export const STARTER_SKILL_TREES: Record<string, SkillTreeSpec> = {
   ], n('knife_practice', 'Knife Practice', '15% increased damage.', [mod('damage', 'increased', 0.15)])),
 
   cloak: tree([
-    buff(n('vanishing_cloak', 'Vanishing Cloak', 'Grants invisibility for 3 seconds instead of stealth. Using an offensive skill ends invisibility.'), 'cloak', { duration: 3, mods: [mod('invisible', 'override', 1)] }),
+    buff(n('vanishing_cloak', 'Vanishing Cloak', 'Grants invisibility for 3 seconds instead of stealth. Using an offensive art ends invisibility.'), 'cloak', { duration: 3, mods: [mod('invisible', 'override', 1)] }),
     [n('patient_shadow', 'Patient Shadow', '40% increased cloak duration.', [mod('effectDuration', 'increased', 0.4)]),
       buff(n('unseen_stride', 'Unseen Stride', 'While cloaked, gain an additional 25% increased movement speed.'), 'cloak', { mods: [mod('moveSpeed', 'increased', 0.25)] }),
       n('hidden_patience', 'Hidden Patience', '30% increased cloak duration.', [mod('effectDuration', 'increased', 0.3)])],
@@ -115,7 +115,7 @@ export const STARTER_SKILL_TREES: Record<string, SkillTreeSpec> = {
       n('patient_blade', 'Patient Blade', '50% increased buff duration.', [mod('effectDuration', 'increased', 0.5)]),
       buff(n('silencing_entry', 'Silencing Entry', 'While empowered, attacks have a 50% chance to silence the target.'), 'step_preparation', { mods: [mod('apply_silence', 'flat', 0.5, ['attack'])] })],
   ], [
-    buff(n('smoke_passage', 'Smoke Passage', 'Grants invisibility for 1.5 seconds upon arrival. Using an offensive skill ends invisibility.', undefined, { tags: { add: ['buff', 'duration'] } }), 'step_smoke', { duration: 1.5, mods: [mod('invisible', 'override', 1)] }),
+    buff(n('smoke_passage', 'Smoke Passage', 'Grants invisibility for 1.5 seconds upon arrival. Using an offensive art ends invisibility.', undefined, { tags: { add: ['buff', 'duration'] } }), 'step_smoke', { duration: 1.5, mods: [mod('invisible', 'override', 1)] }),
     [n('thick_smoke', 'Thick Smoke', '50% increased invisibility duration.', [mod('effectDuration', 'increased', 0.5)]),
       buff(n('ghost_stride', 'Ghost Stride', 'While invisible, gain 30% increased movement speed.'), 'step_smoke', { mods: [mod('moveSpeed', 'increased', 0.3)] }),
       n('smoke_armor', 'Smoke Armor', 'Gain a shield for 3 seconds equal to 3 per mana spent, up to 30% of your maximum life.', [mod('costWard_mana', 'flat', 3)])],

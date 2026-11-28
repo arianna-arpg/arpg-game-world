@@ -50,6 +50,12 @@ import { Z_LADDER } from './zorder';
  *  ring exactly like the real thing. */
 export const PAD_POINTER_ID = 7;
 
+const instances = new Set<PadPointer>();
+
+export function retopPadPointers(): void {
+  for (const pointer of instances) pointer.retop();
+}
+
 export class PadPointer {
   /** The pointer owns the pad this frame (menus up + pad recently active). */
   active = false;
@@ -78,9 +84,10 @@ export class PadPointer {
 
   constructor(private pad: PadState, private tuning: () => PadTuning) {
     this.ring = document.createElement('div');
+    if ('popover' in this.ring) this.ring.popover = 'manual';
     // Self-contained styling — no stylesheet dependency, renders over any panel.
     this.ring.style.cssText =
-      'position:fixed;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;'
+      'position:fixed;inset:auto;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;padding:0;background:transparent;overflow:visible;'
       + `border:2px solid #c8a84b;border-radius:50%;pointer-events:none;z-index:${Z_LADDER.padPointer};`
       + 'box-shadow:0 0 8px rgba(200,168,75,0.8),inset 0 0 4px rgba(200,168,75,0.5);'
       + 'display:none;';
@@ -90,6 +97,7 @@ export class PadPointer {
       + 'border-radius:50%;background:#c8a84b;';
     this.ring.appendChild(dot);
     document.body.appendChild(this.ring);
+    instances.add(this);
   }
 
   /** Once per frame from the main loop. `menuMode` = a blocking DOM surface
@@ -99,8 +107,13 @@ export class PadPointer {
     if (want !== this.active) {
       this.active = want;
       this.ring.style.display = want ? 'block' : 'none';
-      if (want) this.place(this.x, this.y); // re-clamp after any resize away
-      else this.retire();                   // never leave a drag/hover dangling
+      if (want) {
+        try { this.ring.showPopover?.(); } catch {}
+        this.place(this.x, this.y); // re-clamp after any resize away
+      } else {
+        try { this.ring.hidePopover?.(); } catch {}
+        this.retire();              // never leave a drag/hover dangling
+      }
     }
     if (!this.active) return;
 
@@ -156,11 +169,21 @@ export class PadPointer {
     if (this.pad.justPressed(PAD_CFG.pointer.cancel)) { this.onCancel(); this.underValid = false; }
   }
 
+  retop(): void {
+    if (!this.active || typeof this.ring.showPopover !== 'function') return;
+    try {
+      this.ring.hidePopover();
+      this.ring.showPopover();
+    } catch {}
+  }
+
   /** Tear the pointer down for good (a couch guest left): retire any live
    *  drag/hover and remove the ring from the DOM. */
   dispose(): void {
     this.retire();
     this.active = false;
+    try { this.ring.hidePopover?.(); } catch {}
+    instances.delete(this);
     this.ring.remove();
   }
 

@@ -17,7 +17,7 @@ export const MANY_NAMES_CHOICES: UniqueChoiceGroup[] = [{
   options: (Object.keys(MINION_FAMILIES) as (keyof typeof MINION_FAMILIES)[]).map(id => ({
     id, weight: 1, lines: [{
       stat: 'minionMaxCount', kind: 'flat', range: [1, 1], tierScale: 0,
-      tags: [`minion:${id}`], text: `+{v0} maximum ${FAMILY_NAMES[id]} summons; does not grant a summon skill`,
+      tags: [`minion:${id}`], text: `+{v0} maximum ${FAMILY_NAMES[id]} summons; does not grant a summon art`,
     }],
   })),
 }];
@@ -107,7 +107,7 @@ export const RELIC_PATH_UNIQUES: UniqueDef[] = [
     flavor: 'Tie it before leaving. Untie it when the danger has passed.',
     lines: [
       { stat: procStat(wayfarer.id), kind: 'flat', range: [0.7, 0.85], tierScale: 0,
-        text: `{v%} chance after using a Movement skill to gain ${wayfarer.effect.pctMaxLife * 100}% of maximum Life as Ward (once per ${wayfarer.icd}s)` },
+        text: `{v%} chance after using a Movement art to gain ${wayfarer.effect.pctMaxLife * 100}% of maximum Life as Ward (once per ${wayfarer.icd}s)` },
       { stat: procPowerStat(wayfarer.id), kind: 'increased', range: [0.2, 0.3],
         text: "{v%} increased Ward from Wayfarer's Shelter" },
       { stat: 'moveSpeed', kind: 'increased', range: [0.03, 0.05] },
@@ -129,7 +129,7 @@ export const RELIC_PATH_UNIQUES: UniqueDef[] = [
     flavor: "An engraved cistern-plug of porous limestone that catches excess restorative draughts and holds them as a ward.",
     lines: [
       { stat: 'overheal', kind: 'flat', range: [0.25, 0.4],
-        text: '{v%} of excess healing from your healing skills and Life restoration streams becomes a temporary absorb shield' },
+        text: '{v%} of excess healing from your healing arts and Life restoration streams becomes a temporary absorb shield' },
       { stat: 'healPower', kind: 'increased', range: [0.08, 0.12] },
       { stat: 'life', kind: 'flat', range: [8, 12] },
     ],

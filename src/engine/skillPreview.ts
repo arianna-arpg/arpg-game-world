@@ -51,7 +51,7 @@ import {
   type SkillInstance,
 } from './skills';
 import { STATUS_DEFS, tuneAilmentChance } from './status';
-import { DAMAGE_TYPES, type DamageType } from './stats';
+import { DAMAGE_TYPES, STAT_TRADES, type DamageType } from './stats';
 
 /** The apply_ sweep's id order, mirroring world.ts's own STATUS_IDS. */
 const STATUS_IDS = Object.keys(STATUS_DEFS);
@@ -85,9 +85,14 @@ export interface SkillPreview {
 
 // --- formatting -------------------------------------------------------------
 
+export const INT_FMT = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+const ONE_DEC_FMT = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+export const formatPreviewMetric = (value: number): string =>
+  (value < 10 ? ONE_DEC_FMT : INT_FMT).format(value);
+
 /** Damage numbers: whole above 10, one decimal below (a 3.4 hit matters). */
 const dmg = (n: number): string =>
-  n >= 10 ? Math.round(n).toLocaleString() : (Math.round(n * 10) / 10).toString();
+  n >= 10 ? INT_FMT.format(Math.round(n)) : (Math.round(n * 10) / 10).toString();
 
 const band = (lo: number, hi: number): string =>
   Math.abs(hi - lo) < 0.05 ? dmg(lo) : `${dmg(lo)}–${dmg(hi)}`;
@@ -109,12 +114,91 @@ const TYPE_LABEL: Record<DamageType, string> = {
 
 // --- the read ---------------------------------------------------------------
 
+const PREVIEW_INNER_CAP = 32;
+const previewMemo = new WeakMap<Actor, Map<SkillInstance, { stamp: string; preview: SkillPreview }>>();
+const previewObjIds = new WeakMap<object, number>();
+let nextPreviewObjId = 0;
+
+function previewObjId(obj: object | undefined | null): number {
+  if (!obj) return 0;
+  let id = previewObjIds.get(obj);
+  if (id === undefined) previewObjIds.set(obj, id = ++nextPreviewObjId);
+  return id;
+}
+
+function rolledRecStamp(rolled: Record<string, string> | undefined): string {
+  if (!rolled) return '';
+  let s = '';
+  for (const k in rolled) s += `${k}=${rolled[k]};`;
+  return s;
+}
+
+function skillInstPreviewStamp(inst: SkillInstance): string {
+  let sockSig = '';
+  for (let i = 0; i < inst.sockets.length; i++) {
+    const s = inst.sockets[i];
+    if (s) {
+      sockSig += `${i}:${s.def.id}:${s.level}:${s.forwardScale ?? 1}:${previewObjId(s.def.rollBase)}:${rolledRecStamp(s.rolled)},`;
+    }
+  }
+  let graftSig = '';
+  if (inst.grafts?.length) {
+    for (let i = 0; i < inst.grafts.length; i++) {
+      const g = inst.grafts[i];
+      graftSig += `${g.def.id}:${g.level}:${g.forwardScale ?? 1}:${previewObjId(g.def.rollBase)}:${rolledRecStamp(g.rolled)},`;
+    }
+  }
+  const extraRef = previewObjId(instanceMods(inst));
+  return `${previewObjId(inst.def)}:${inst.def.id}|${inst.def.manaCost}|${inst.def.lifeCost ?? 0}|${inst.def.useTime}|${inst.def.cooldown}|${inst.def.cooldownAt ?? ''}|${inst.level}|${inst.bonusLevels ?? 0}|${inst.rarity ?? ''}|${inst.empowermentRank ?? 0}|${inst.replenishmentPaused ? 1 : 0}|${inst.attunedForm ?? ''}|${inst.treeNodes?.length ? inst.treeNodes.join(',') : ''}|${inst.summonSchools?.length ? inst.summonSchools.join(',') : ''}|${sockSig}|${graftSig}|${extraRef}`;
+}
+
+function buildSkillPreviewStamp(caster: Actor, inst: SkillInstance): string {
+  const instStamp = skillInstPreviewStamp(inst);
+  const guardInst = caster.casting?.mode === 'guard' ? caster.casting.inst : undefined;
+  const guardSig = guardInst ? (guardInst === inst ? 'G1' : 'G:' + skillInstPreviewStamp(guardInst)) : 'G0';
+  let barCdr = '';
+  if (caster.sheet.hasTaggedMods('cooldownRecovery')) {
+    const b = caster.skills.find(s => s?.def.id === inst.def.id);
+    barCdr = b ? (b === inst ? 'B1' : 'B:' + skillInstPreviewStamp(b)) : 'B0';
+  }
+  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${Math.round(caster.mana * 100)}:${Math.round(caster.life * 100)}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${barCdr}#${instStamp}`;
+}
+
+function cloneSkillPreview(p: SkillPreview): SkillPreview {
+  return {
+    rows: p.rows.slice(),
+    estimatedHitDps: p.estimatedHitDps,
+    averageDirectHit: p.averageDirectHit,
+    hasDetail: p.hasDetail,
+  };
+}
+
 /**
  * Every computed fact about this instance in this caster's hands. Pure: it
  * rolls nothing, mutates nothing, and touches no rng, so a hover may call it
  * every frame.
  */
 export function previewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
+  const stamp = buildSkillPreviewStamp(caster, inst);
+  let inner = previewMemo.get(caster);
+  if (inner !== undefined) {
+    const cached = inner.get(inst);
+    if (cached !== undefined && cached.stamp === stamp) {
+      return cloneSkillPreview(cached.preview);
+    }
+  }
+  const computed = computePreviewSkill(caster, inst);
+  if (inner === undefined) {
+    inner = new Map();
+    previewMemo.set(caster, inner);
+  } else if (!inner.has(inst) && inner.size >= PREVIEW_INNER_CAP) {
+    inner.delete(inner.keys().next().value!);
+  }
+  inner.set(inst, { stamp, preview: computed });
+  return cloneSkillPreview(computed);
+}
+
+function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   const def = inst.def;
   const tags = skillContextTags(inst);
   const speedTopic = tags.has('attack') ? 'stat/attackSpeed' : 'stat/castSpeed';
@@ -193,7 +277,7 @@ export function previewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       .sort((a, b) => a - b)
       .map(delay => delay === 0 ? 'Immediately on cast' : `${secs(delay)} after cast starts`).join(' · '),
     'detail', 'The throw completes after windup.');
-  if (trigger?.on === 'meleeHit') push('trigger', ['rule/meleeRelease'], 'Release', 'Next landed melee attack', 'headline', 'Toggle on to arm; pays this skill’s cost each release.');
+  if (trigger?.on === 'meleeHit') push('trigger', ['rule/meleeRelease'], 'Release', 'Next landed melee attack', 'headline', 'Toggle on to arm; pays this art’s cost each release.');
   const triggered = !!trigger && def.useTime <= instanceTriggerLimit(inst);
   const castTime = caster.skillUseTime(inst);
   const stamped = skillCooldownSeconds(caster, inst);

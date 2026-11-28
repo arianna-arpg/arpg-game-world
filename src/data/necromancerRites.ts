@@ -13,7 +13,7 @@ export const NECROMANCER_RITES: Record<string, SkillTreeSpec> = {
       n('parasitic_rot', 'Parasitic Rot', 'Recover life equal to 4% of damage dealt by this nova\'s poison.', [mod('dotLeech_poison', 'flat', 0.04)])],
     [n('erupting_blight', 'Erupting Blight', 'Poison ruptures on death or when its duration ends, dealing 35% of its stored total damage in a chaos explosion.', [mod('dotRupture', 'flat', 0.35)]),
       n('concentrated_culture', 'Concentrated Culture', '35% more poison magnitude, but eight fewer bolts per nova.', [mod('statusMagnitude', 'more', 0.35, ['chaos']), mod('projectileCount', 'flat', -8)]),
-      n('malignant_culture', 'Malignant Culture', 'Poison can critically afflict, rolling your critical chance when applied. Gain 10% critical chance for this skill.', [mod('dotCrit', 'flat', 1), mod('critChance', 'flat', 0.1)])],
+      n('malignant_culture', 'Malignant Culture', 'Poison can critically afflict, rolling your critical chance when applied. Gain 10% critical chance for this art.', [mod('dotCrit', 'flat', 1), mod('critChance', 'flat', 0.1)])],
   ], [
     graft(n('returning_venom', 'Returning Venom', 'Spent venom bolts return to the point of casting and can strike again on their way home.'), 'returning'),
     [n('swift_circulation', 'Swift Circulation', 'Bolts travel 25% faster.', [mod('projectileSpeed', 'increased', 0.25)]),
@@ -25,7 +25,7 @@ export const NECROMANCER_RITES: Record<string, SkillTreeSpec> = {
   ], n('venomous_studies', 'Venomous Studies', '15% increased poison magnitude.', [mod('statusMagnitude', 'increased', 0.15, ['chaos'])])),
 
   despair: tree([
-    graft(n('worn_grief', 'Worn Grief', 'Toggle Despair as a 170-radius haze around you, reapplying every 0.75 seconds at 40% latent damage. Reserves 25% maximum mana while active; press again to release it.'), 'miasma'),
+    graft(n('worn_grief', 'Worn Grief', 'Toggle Desolation as a 170-radius haze around you, reapplying every 0.75 seconds at 40% latent damage. Reserves 25% maximum mana while active; press again to release it.'), 'miasma'),
     [n('shrouding_reach', 'Shrouding Reach', '30% increased haze radius.', [mod('aoeRadius', 'increased', 0.3)]),
       n('clinging_grief', 'Clinging Grief', '40% increased curse duration.', [mod('effectDuration', 'increased', 0.4)]),
       n('crushing_presence', 'Crushing Presence', '30% increased curse potency, deepening its resistance penalties.', [mod('statusMagnitude', 'increased', 0.3)])],

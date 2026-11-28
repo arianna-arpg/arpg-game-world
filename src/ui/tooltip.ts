@@ -17,7 +17,8 @@
 // ---------------------------------------------------------------------------
 
 import { nearestTreeTarget } from './treeProximity';
-import { inspectionEnabled, matchesItemInspectionKey, keyboardInspection, onInspectionChange } from './inspectionMode';
+import { clearTooltipInspection } from './inspectableTooltips';
+import { inspectionEnabled, matchesItemInspectionKey, keyboardInspection, onInspectionChange, syncInspectHost } from './inspectionMode';
 import { enableTooltipMove, type TooltipPosition } from './tooltipMove';
 
 const TIP_TARGET = '[data-tip], [data-ui-hint]';
@@ -35,8 +36,12 @@ export const tooltipSource = (): HTMLElement | null => activeAnchor;
 let activeHide: (() => void) | null = null;
 let updateActiveMode: (() => void) | undefined;
 let placeMovedCard: (() => void) | undefined;
+let invalidateTipCache: (() => void) | undefined;
 let movedCard: TooltipPosition | undefined;
 let lastTipLeft = NaN, lastTipTop = NaN;
+let lastTipHtml = '';
+let tipScrolled = false;
+const scrollObservedTips = new WeakSet<HTMLElement>();
 onInspectionChange(() => updateActiveMode?.());
 let heldCard = false;
 let leaveTimer = 0;
@@ -69,12 +74,31 @@ function enableCardInteraction(tip: HTMLElement): void {
   tip.tabIndex = -1;
   enableTooltipMove(tip,position => { movedCard = position; (placeMovedCard ?? updateActiveMode)?.(); },
     () => tip.classList.contains('tt-interactive') && !tip.classList.contains('hidden'));
-  window.addEventListener('resize',() => { if (movedCard) updateActiveMode?.(); });
+  window.addEventListener('resize',() => { if (movedCard) { invalidateTipCache?.(); updateActiveMode?.(); } });
   tip.addEventListener('pointerenter',cancelLeave);
   tip.addEventListener('pointerleave',() => leaveCard(tip));
   tip.addEventListener('focusout',() => leaveCard(tip));
   tip.addEventListener('keydown',event => {
-    if (event.key === 'Tab') { event.stopPropagation(); return; }
+    if (event.key === 'Tab') {
+      event.stopPropagation();
+      if (!tip.contains(document.activeElement)) return;
+      const items = [...tip.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      )].filter(el => el.getClientRects().length > 0);
+      if (!items.length) {
+        event.preventDefault();
+        return;
+      }
+      const activeEl = document.activeElement as HTMLElement | null;
+      const idx = activeEl ? items.indexOf(activeEl) : -1;
+      if (idx < 0 || (event.shiftKey ? idx === 0 : idx === items.length - 1)) {
+        event.preventDefault();
+        const next = items[event.shiftKey ? items.length - 1 : 0];
+        next.focus({ preventScroll: true });
+        next.scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
     if (event.key !== 'Escape' || heldCard) return;
     event.preventDefault(); event.stopPropagation();
     activeAnchor?.focus({preventScroll:true});
@@ -109,6 +133,7 @@ const HINT_SKIP_CLASSES = [
   'inv-frame-chrome', 'inv-heading-ornament', 'inv-ribbon-inset',
 ];
 function shouldSkipHintScan(el: Element): boolean {
+  if (el.id === 'hotbar-tooltip') return true;
   for (let i = 0; i < HINT_SKIP_CLASSES.length; i++) {
     if (el.classList.contains(HINT_SKIP_CLASSES[i])) return true;
   }
@@ -128,15 +153,20 @@ export function installTooltipHints(root: HTMLElement = document.body): void {
     el.removeAttribute('title');
     converted = true;
   };
-  const scan = (el: Element): void => {
-    if (shouldSkipHintScan(el)) return;
+  const scanWithoutSvg = (el: Element): void => {
+    if (el instanceof SVGElement || shouldSkipHintScan(el)) return;
     convert(el);
-    if (el.id === 'passive-tree') {
-      for (const child of el.children) {
-        if (!shouldSkipHintScan(child)) scan(child);
-      }
+    for (const child of el.children) {
+      if (!(child instanceof SVGElement) && !shouldSkipHintScan(child)) scanWithoutSvg(child);
+    }
+  };
+  const scan = (el: Element): void => {
+    if (el instanceof SVGElement || shouldSkipHintScan(el)) return;
+    if (el.id === 'passive-tree' || el.id === 'world-map' || el.classList.contains('map-body') || el.classList.contains('skill-tree')) {
+      scanWithoutSvg(el);
       return;
     }
+    convert(el);
     el.querySelectorAll('[title]').forEach(convert);
   };
   scan(root);
@@ -144,9 +174,9 @@ export function installTooltipHints(root: HTMLElement = document.body): void {
     converted = false;
     for (const r of records) {
       if (r.type === 'attributes') {
-        if (r.target instanceof HTMLElement && !shouldSkipHintScan(r.target)) convert(r.target);
+        if (r.target instanceof HTMLElement && !(r.target instanceof SVGElement) && !shouldSkipHintScan(r.target)) convert(r.target);
       } else {
-        for (const n of r.addedNodes) if (n instanceof HTMLElement) scan(n);
+        for (const n of r.addedNodes) if (n instanceof HTMLElement && !(n instanceof SVGElement)) scan(n);
       }
     }
     if (converted) observer.takeRecords();
@@ -237,17 +267,25 @@ export interface TooltipOpts {
 }
 
 /** Use screen pixels throughout, including the tooltip's scaled dimensions. */
-function placeBesidePicker(tip: HTMLElement, row: DOMRect, picker: DOMRect): void {
+function placeBesidePicker(tip: HTMLElement, row: DOMRect, picker: DOMRect): { width: number; height: number } {
   const { pad, edge } = TIP_CFG;
   const width = window.innerWidth, height = window.innerHeight;
   const clamp = (value: number, limit: number): number => Math.max(edge, Math.min(value, limit - edge));
   const card = tip.getBoundingClientRect();
+  const scrollH = tip.scrollHeight, offsetH = tip.offsetHeight, clientH = tip.clientHeight;
+  const wasClipped = scrollH > clientH;
   const right = picker.right + pad, left = picker.left - pad - card.width;
   const fitsRight = right + card.width <= width - edge;
   let x: number, y: number, finalHeight: number;
   if (fitsRight || left >= edge) {
-    tip.style.setProperty('--tt-space', `${height - 2 * edge}px`);
-    finalHeight = tip.getBoundingClientRect().height;
+    const space = height - 2 * edge;
+    const spacePx = `${space}px`;
+    if (tip.style.getPropertyValue('--tt-space') !== spacePx) {
+      tip.style.setProperty('--tt-space', spacePx);
+      finalHeight = card.height > space || wasClipped ? tip.getBoundingClientRect().height : card.height;
+    } else {
+      finalHeight = card.height;
+    }
     x = fitsRight ? right : left;
     y = row.top;
   } else {
@@ -255,19 +293,24 @@ function placeBesidePicker(tip: HTMLElement, row: DOMRect, picker: DOMRect): voi
     const above = Math.max(0, picker.top - pad - edge);
     // Prefer a full card below. For a longer description use the larger
     // clear area, where the player can scroll the text over the hovered row.
-    const fullCardHeight = card.height * (tip.scrollHeight + tip.offsetHeight - tip.clientHeight) / tip.offsetHeight;
+    const fullCardHeight = offsetH > 0 ? card.height * (scrollH + offsetH - clientH) / offsetH : card.height;
     const useBelow = below >= fullCardHeight || (above < fullCardHeight && below >= above);
-    tip.style.setProperty('--tt-space', `${useBelow ? below : above}px`);
-    finalHeight = tip.getBoundingClientRect().height;
+    const space = useBelow ? below : above;
+    const spacePx = `${space}px`;
+    if (tip.style.getPropertyValue('--tt-space') !== spacePx) {
+      tip.style.setProperty('--tt-space', spacePx);
+      finalHeight = card.height > space || wasClipped ? tip.getBoundingClientRect().height : card.height;
+    } else {
+      finalHeight = card.height;
+    }
     x = row.left;
     y = useBelow ? picker.bottom + pad : picker.top - pad - finalHeight;
   }
   const nextLeft = clamp(x, width - card.width);
   const nextTop = clamp(y, height - finalHeight);
-  lastTipLeft = nextLeft;
-  lastTipTop = nextTop;
-  tip.style.left = `${nextLeft}px`;
-  tip.style.top = `${nextTop}px`;
+  if (nextLeft !== lastTipLeft) { lastTipLeft = nextLeft; tip.style.left = `${nextLeft}px`; }
+  if (nextTop !== lastTipTop) { lastTipTop = nextTop; tip.style.top = `${nextTop}px`; }
+  return { width: card.width, height: finalHeight };
 }
 
 export function bindTooltips(
@@ -276,6 +319,10 @@ export function bindTooltips(
   opts?: TooltipOpts,
 ): void {
   const tip = document.getElementById('tooltip')!;
+  if (!scrollObservedTips.has(tip)) {
+    scrollObservedTips.add(tip);
+    tip.addEventListener('scroll', () => { tipScrolled = tip.scrollTop > 0; }, { passive: true });
+  }
   const owner = {};
   tooltipRoots.add(container);
   const ownsEvent = (e: Event): boolean => {
@@ -287,11 +334,26 @@ export function bindTooltips(
     return false;
   };
   let cur: HTMLElement | null = null;
+  let pointerOnAnchor = false;
   let placedAnchor: HTMLElement | null = null;
   let placedInteractive = false;
   let cachedTipW = 0, cachedTipH = 0;
+  let normalTipW = 0, normalTipH = 0;
+  let interactiveTipW = 0, interactiveTipH = 0;
   /** Last cursor point for delayed initial reveals. */
   let lastPt = { clientX: 0, clientY: 0 };
+
+  const recordTipDims = (w: number, h: number): void => {
+    cachedTipW = w;
+    cachedTipH = h;
+    if (tip.classList.contains('tt-interactive')) {
+      interactiveTipW = w;
+      interactiveTipH = h;
+    } else {
+      normalTipW = w;
+      normalTipH = h;
+    }
+  };
 
   const place = (e: { clientX: number; clientY: number }): void => {
     lastPt = { clientX: e.clientX, clientY: e.clientY };
@@ -301,8 +363,7 @@ export function bindTooltips(
       placedInteractive = false;
       if (!cachedTipW || !cachedTipH) {
         const r = tip.getBoundingClientRect();
-        cachedTipW = r.width;
-        cachedTipH = r.height;
+        recordTipDims(r.width, r.height);
       }
       const edge = TIP_CFG.edge;
       const left = Math.round(Math.max(edge, Math.min(movedCard.x, innerWidth - edge - cachedTipW)));
@@ -315,7 +376,11 @@ export function bindTooltips(
       if (activeTooltipOwner === owner && placedAnchor !== cur) {
         placedAnchor = cur;
         placedInteractive = false;
-        placeBesidePicker(tip, cur.getBoundingClientRect(), container.getBoundingClientRect());
+        const rowRect = cur.getBoundingClientRect();
+        const pickerRect = container.getBoundingClientRect();
+        const dims = placeBesidePicker(tip, rowRect, pickerRect);
+        cachedTipW = dims.width;
+        cachedTipH = dims.height;
       }
       return;
     }
@@ -323,10 +388,31 @@ export function bindTooltips(
       if (placedAnchor === cur && placedInteractive) return;
       placedAnchor = cur;
       placedInteractive = true;
-      const row = cur.getBoundingClientRect(), edge = TIP_CFG.edge;
-      const x = row.right + cachedTipW <= innerWidth - edge ? row.right : Math.max(edge,row.left - cachedTipW);
-      const left = Math.max(edge,Math.min(x,innerWidth - cachedTipW - edge));
-      const top = Math.max(edge,Math.min(row.top,innerHeight - cachedTipH - edge));
+      const row = cur.getBoundingClientRect();
+      if (!cachedTipW || !cachedTipH) {
+        const r = tip.getBoundingClientRect();
+        recordTipDims(r.width, r.height);
+      }
+      const edge = TIP_CFG.edge;
+      const maxLeft = Math.max(edge, innerWidth - cachedTipW - edge);
+      const maxTop = Math.max(edge, innerHeight - cachedTipH - edge);
+      let left: number, top: number;
+      if (row.right + cachedTipW <= innerWidth - edge) {
+        left = Math.max(edge, Math.min(row.right, maxLeft));
+        top = Math.max(edge, Math.min(row.top, maxTop));
+      } else if (row.left - cachedTipW >= edge) {
+        left = Math.max(edge, Math.min(row.left - cachedTipW, maxLeft));
+        top = Math.max(edge, Math.min(row.top, maxTop));
+      } else if (row.bottom + edge + cachedTipH <= innerHeight - edge) {
+        left = Math.max(edge, Math.min(row.left, maxLeft));
+        top = row.bottom + edge;
+      } else if (row.top - edge - cachedTipH >= edge) {
+        left = Math.max(edge, Math.min(row.left, maxLeft));
+        top = row.top - edge - cachedTipH;
+      } else {
+        left = Math.max(edge, Math.min(row.left - cachedTipW, maxLeft));
+        top = Math.max(edge, Math.min(row.top, maxTop));
+      }
       if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = left + 'px'; }
       if (top !== lastTipTop) { lastTipTop = top; tip.style.top = top + 'px'; }
       return;
@@ -336,8 +422,7 @@ export function bindTooltips(
     const pad = TIP_CFG.pad, vw = window.innerWidth, vh = window.innerHeight;
     if (!cachedTipW || !cachedTipH) {
       const r = tip.getBoundingClientRect();
-      cachedTipW = r.width;
-      cachedTipH = r.height;
+      recordTipDims(r.width, r.height);
     }
     let x = e.clientX + pad, y = e.clientY + pad;
     if (x + cachedTipW > vw) x = e.clientX - cachedTipW - pad;
@@ -347,52 +432,78 @@ export function bindTooltips(
     if (top !== lastTipTop) { lastTipTop = top; tip.style.top = `${top}px`; }
   };
 
-  const render = (el: HTMLElement, extended: boolean): boolean => {
-    const hint = el.dataset.uiHint;
-    const c = el.dataset.tip ? getContent(el, extended)
-      : hint ? { description: hintEscape(hint).replace(/\n/g, '<br>') } : getContent(el, extended);
-    if (!c) return false;
+  const render = (el: HTMLElement, c: TooltipContent): void => {
+    const html = tooltipHtml(c);
+    // A directly inspectable sheet row already supplies the Alt target.
+    const linkedSource = (el.dataset.tip === 'attr' || el.dataset.tip === 'stat') && !!el.querySelector('[data-inspect-topic]');
+    const inspectable = el.dataset.tip === 'item' || html.includes('data-inspect-topic=');
+    const interactive = inspectable && inspectionEnabled();
     movedCard = undefined;
     placedAnchor = null;
     placedInteractive = false;
+    cachedTipW = 0;
+    cachedTipH = 0;
+    normalTipW = 0;
+    normalTipH = 0;
+    interactiveTipW = 0;
+    interactiveTipH = 0;
     lastTipLeft = NaN;
     lastTipTop = NaN;
-    tip.innerHTML = tooltipHtml(c);
-    // A directly inspectable sheet row already supplies the Alt target.
-    tip.classList.toggle('tt-linked-source',el.matches('[data-tip="attr"],[data-tip="stat"]') && !!el.querySelector('[data-inspect-topic]'));
-    const inspectable = el.dataset.tip === 'item' || !!tip.querySelector('[data-inspect-topic]');
-    tip.classList.toggle('tt-interactive',inspectable && inspectionEnabled());
+    if (html !== lastTipHtml || !tip.firstChild) {
+      lastTipHtml = html;
+      tip.innerHTML = html;
+    }
+    syncInspectHost(tip);
+    tip.classList.toggle('tt-linked-source', linkedSource);
+    tip.classList.toggle('tt-interactive', interactive);
     if (inspectable) enableCardInteraction(tip);
     // Toggled per card, so a wide wall never leaves the next panel's compact
     // card rattling around an oversized box.
     tip.classList.toggle('tt-wide', !!c.wide);
-    tip.classList.toggle('tt-beside-picker', opts?.placement === 'besidePicker');
-    tip.style.removeProperty('--tt-space');
+    const besidePicker = opts?.placement === 'besidePicker';
+    tip.classList.toggle('tt-beside-picker', besidePicker);
+    if (besidePicker) tip.style.setProperty('--tt-space', `${window.innerHeight - 2 * TIP_CFG.edge}px`);
+    else tip.style.removeProperty('--tt-space');
     tip.classList.remove('hidden');
-    tip.scrollTop = 0;
-    const r = tip.getBoundingClientRect();
-    cachedTipW = r.width;
-    cachedTipH = r.height;
+    if (tipScrolled) {
+      tip.scrollTop = 0;
+      tipScrolled = false;
+    }
     activeTooltipOwner = owner;
+    invalidateTipCache = () => {
+      cachedTipW = 0; cachedTipH = 0;
+      normalTipW = 0; normalTipH = 0;
+      interactiveTipW = 0; interactiveTipH = 0;
+    };
     placeMovedCard = () => {
       placedAnchor = null;
       placedInteractive = false;
       place(lastPt);
     };
     updateActiveMode = () => {
+      syncInspectHost(tip);
+      if (!inspectable) return;
+      const wasInteractive = tip.classList.contains('tt-interactive');
       // An open child keeps its source mounted until the trail closes.
-      const interactive = inspectable && (inspectionEnabled() || heldCard);
-      if (!interactive) movedCard = undefined;
-      tip.classList.toggle('tt-interactive',interactive);
+      const nextInteractive = inspectionEnabled() || heldCard;
+      if (!nextInteractive) movedCard = undefined;
+      tip.classList.toggle('tt-interactive', nextInteractive);
       cancelLeave();
-      if (!interactive && !el.matches(':hover,:focus-visible')) { hide(); return; }
+      if (!nextInteractive && (!el.isConnected || (!pointerOnAnchor && !el.matches(':hover,:focus-visible')))) { hide(); return; }
+      if (nextInteractive === wasInteractive && !movedCard) return;
       placedAnchor = null;
       placedInteractive = false;
-      const bounds = tip.getBoundingClientRect();
-      cachedTipW = bounds.width; cachedTipH = bounds.height;
+      const knownW = nextInteractive ? interactiveTipW : normalTipW;
+      const knownH = nextInteractive ? interactiveTipH : normalTipH;
+      if (knownW > 0 && knownH > 0) {
+        cachedTipW = knownW;
+        cachedTipH = knownH;
+      } else {
+        const bounds = tip.getBoundingClientRect();
+        recordTipDims(bounds.width, bounds.height);
+      }
       place(lastPt);
     };
-    return true;
   };
 
   // ---- HOVER INTENT (opts.delayMs): the not-yet-shown anchor + its clock ---
@@ -404,7 +515,9 @@ export function bindTooltips(
   };
 
   const hide = (): void => {
+    cancelLeave();
     disarmIntent();
+    pointerOnAnchor = false;
     if (!cur) return;
     cur.classList.remove(TIP_ANCHOR_CLASS);
     if (activeAnchor === cur) { activeAnchor = null; activeHide = null; }
@@ -413,23 +526,38 @@ export function bindTooltips(
     placedInteractive = false;
     opts?.onAnchor?.(null);
     if (activeTooltipOwner === owner) {
-      tip.classList.add('hidden'); activeTooltipOwner = null; updateActiveMode = undefined; placeMovedCard = undefined; movedCard = undefined;
+      tip.classList.add('hidden');
+      activeTooltipOwner = null;
+      updateActiveMode = undefined;
+      placeMovedCard = undefined;
+      invalidateTipCache = undefined;
+      movedCard = undefined;
+      clearTooltipInspection();
       keyboardInspection(false);
     }
   };
 
   /** Actually raise the box on an anchor (the pre-intent show). */
   const reveal = (el: HTMLElement, e: { clientX: number; clientY: number }): void => {
+    cancelLeave();
     if (heldCard && (activeTooltipOwner !== owner || cur !== el)) return;
     if (isOpenSelectHint(el)) { hide(); return; }
     if (el !== cur || activeTooltipOwner !== owner) {
-      if (!render(el, !!opts?.extend && tooltipDetail() === 'full')) { hide(); return; }
-      cur?.classList.remove(TIP_ANCHOR_CLASS);
-      cur = el;
-      el.classList.add(TIP_ANCHOR_CLASS);
-      opts?.onAnchor?.(el);
+      const extended = !!opts?.extend && tooltipDetail() === 'full';
+      const hint = el.dataset.uiHint;
+      const c = el.dataset.tip ? getContent(el, extended)
+        : hint ? { description: hintEscape(hint).replace(/\n/g, '<br>') } : getContent(el, extended);
+      if (!c) { hide(); return; }
+      if (activeTooltipOwner && activeTooltipOwner !== owner) activeHide?.();
+      if (cur !== el) {
+        cur?.classList.remove(TIP_ANCHOR_CLASS);
+        cur = el;
+        el.classList.add(TIP_ANCHOR_CLASS);
+        opts?.onAnchor?.(el);
+      }
       activeAnchor = el;
       activeHide = hide;
+      render(el, c);
     }
     place(e);
   };
@@ -447,7 +575,11 @@ export function bindTooltips(
     // clock — the box rises when the cursor has settled, never for a
     // drive-by. An anchor already showing keeps following undelayed.
     const delay = opts?.delayMs ?? 0;
-    if (delay <= 0 || el === cur) { reveal(el, e); return; }
+    if (delay <= 0 || el === cur) {
+      pointerOnAnchor = true;
+      reveal(el, e);
+      return;
+    }
     if (pendingEl === el) return; // clock already running on this anchor
     disarmIntent();
     pendingEl = el;
@@ -458,16 +590,29 @@ export function bindTooltips(
       // Torn out by a re-render, or a drag started mid-dwell? Stay down.
       if (!settled || !settled.isConnected) return;
       if (document.body.classList.contains('dnd-active')) return;
+      pointerOnAnchor = true;
       reveal(settled, lastPt);
     }, delay);
   };
+
+  // A HINT card (a translated native title — the close glyph's "Step away")
+  // comes down on the click it explained, as a native tooltip would: the
+  // click usually takes its button off the screen, and no mouseout ever
+  // fires for a hidden node. Rich data-tip cards keep standing through a
+  // click — a bag tile's card should survive the level-up press inside it.
+  container.addEventListener('click', (e) => {
+    if (!cur || !ownsEvent(e)) return;
+    if (cur.dataset.uiHint !== undefined && cur.contains(e.target as Node)) hide();
+  });
 
   // ---- PROXIMITY MODE: pointermove owns every show/hide decision ----------
   const prox = opts?.proximity;
   if (prox) {
     let lastScan = 0;
+    let cachedSvg: SVGSVGElement | null = null;
     container.addEventListener('pointermove', (e) => {
       if (!ownsEvent(e)) return;
+      if (activeTooltipOwner === owner && tip.classList.contains('tt-interactive') && (tip.matches(':hover') || heldCard)) return;
       if (prox.suspended?.() && (e.target as Element).closest('svg')) { hide(); return; }
       // A re-render tore the anchor out — release it so the scan re-picks the
       // rebuilt element (content refreshes from live data in the same beat).
@@ -483,8 +628,10 @@ export function bindTooltips(
       lastScan = now;
       const stick = 1 - (prox.hysteresis ?? 0.35);
       let best: HTMLElement | null = null;
-      const svg = container.querySelector<SVGElement>(prox.selector)?.ownerSVGElement;
-      if (svg) best = nearestTreeTarget(svg, prox.selector, e, prox.radiusPx, cur, stick) as unknown as HTMLElement | null;
+      if (!cachedSvg || !cachedSvg.isConnected) {
+        cachedSvg = container.querySelector<SVGElement>(prox.selector)?.ownerSVGElement ?? null;
+      }
+      if (cachedSvg) best = nearestTreeTarget(cachedSvg, prox.selector, e, prox.radiusPx, cur, stick) as unknown as HTMLElement | null;
       else {
         let bd = prox.radiusPx;
         for (const el of container.querySelectorAll<HTMLElement>(prox.selector)) {
@@ -495,9 +642,14 @@ export function bindTooltips(
         }
       }
       if (best) show(best, e);
-      else hide();
+      else {
+        pointerOnAnchor = false;
+        if (activeTooltipOwner === owner && tip.classList.contains('tt-interactive')) leaveCard(tip);
+        else hide();
+      }
     });
     container.addEventListener('pointerleave', () => {
+      pointerOnAnchor = false;
       if (activeTooltipOwner === owner && tip.classList.contains('tt-interactive')) leaveCard(tip);
       else hide();
     });
@@ -520,6 +672,7 @@ export function bindTooltips(
     if (heldCard || !matchesItemInspectionKey(event) || !ownsEvent(event)) return;
     const item = (event.target as Element).closest<HTMLElement>('[data-tip="item"]');
     if (!item) return;
+    pointerOnAnchor = item.matches(':hover');
     const rect = item.getBoundingClientRect();
     reveal(item,{clientX:rect.right,clientY:rect.top});
     if (activeAnchor === item) focusItemDetails(event);
@@ -528,6 +681,7 @@ export function bindTooltips(
     if (!ownsEvent(event) || heldCard) return;
     const el = (event.target as HTMLElement).closest<HTMLElement>('[data-tip="item"]');
     if (!el || !el.matches(':focus-visible')) return;
+    pointerOnAnchor = el.matches(':hover');
     const r = el.getBoundingClientRect();
     reveal(el,{clientX:r.right,clientY:r.top});
   });
@@ -543,17 +697,9 @@ export function bindTooltips(
         : e.deltaMode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(tip).lineHeight) : 1;
       e.preventDefault();
       tip.scrollTop += e.deltaY * step;
+      tipScrolled = tip.scrollTop > 0;
     }, { passive: false });
   }
-  // A HINT card (a translated native title — the close glyph's "Step away")
-  // comes down on the click it explained, as a native tooltip would: the
-  // click usually takes its button off the screen, and no mouseout ever
-  // fires for a hidden node. Rich data-tip cards keep standing through a
-  // click — a bag tile's card should survive the level-up press inside it.
-  container.addEventListener('click', (e) => {
-    if (!ownsEvent(e) || !cur) return;
-    if (cur.dataset.uiHint !== undefined && cur.contains(e.target as Node)) hide();
-  });
   container.addEventListener('mouseover', (e) => {
     if (!ownsEvent(e)) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>(TIP_TARGET);
@@ -563,6 +709,7 @@ export function bindTooltips(
       // re-render) DETACHES the hovered element, and no mouseout ever fires for
       // a removed node, so the box would stick and trail the cursor until it
       // left the whole panel. A non-tip hover is therefore treated as a leave.
+      pointerOnAnchor = false;
       if (activeTooltipOwner === owner && tip.classList.contains('tt-interactive')) leaveCard(tip);
       else hide();
       return;
@@ -585,6 +732,7 @@ export function bindTooltips(
     if (!ownsEvent(e)) return;
     const to = e.relatedTarget as HTMLElement | null;
     if (cur && (!to || !cur.contains(to))) {
+      pointerOnAnchor = false;
       if (activeTooltipOwner === owner && tip.classList.contains('tt-interactive')) leaveCard(tip);
       else hide();
     }
@@ -596,7 +744,9 @@ export function bindTooltips(
 }
 
 export function hideTooltip(): void {
+  cancelLeave();
   activeHide?.();
   activeTooltipOwner = null;
   document.getElementById('tooltip')?.classList.add('hidden');
+  clearTooltipInspection();
 }

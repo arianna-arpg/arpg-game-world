@@ -31,7 +31,7 @@ const add = (id: string, name: string, slot: CosmeticSlot, paint: CosmeticPaint,
   registerCosmetic({ id, name, slot, paint, description, acquire, collection, author: 'Hollow Wake' });
 
 registerCosmetic({ id: 'legacy_golems', name: 'Legacy Golems', slot: 'skillSkin',
-  description: 'The original stone, fire, ice, blood and bone golem designs. Wear them together, or keep a favorite on one summoning skill.',
+  description: 'The original stone, fire, ice, blood and bone golem designs. Wear them together, or keep a favorite on one summoning art.',
   collection: 'Legacy Wardrobe', author: 'Hollow Wake', acquire: { kind: 'starter' },
   skills: ['summon_stone_golem', 'summon_fire_golem', 'summon_ice_golem', 'summon_blood_golem', 'summon_bone_golem'],
   paint: { summonBodies: {
@@ -45,7 +45,7 @@ registerCosmetic({ id: 'legacy_golems', name: 'Legacy Golems', slot: 'skillSkin'
 
 // Every class look participates automatically; wearing one grants no class progression.
 for (const c of CLASSES) if (c.look) add(`model_${c.id}`, c.name, 'playerModel', { look: c.look, color: c.color },
-  `Wear the ${c.name} model with any class. Your skills and attributes stay your own.`, { kind: 'starter' }, 'Class silhouettes');
+  `Wear the ${c.name} model with any class. Your arts and attributes stay your own.`, { kind: 'starter' }, 'Class silhouettes');
 for (const m of COSMETIC_MODELS) add(`model_${m.id}`, m.name, 'playerModel', { look: `cosmetic_${m.id}`, color: m.color },
   m.description, { kind: 'starter' }, 'Wanderers of the Wake');
 for (const m of COSMETIC_WISPS) add(`wisp_${m.id}`, m.name, 'wispSkin', { look: `cosmetic_wisp_${m.id}`, color: m.color },
@@ -63,14 +63,14 @@ for (const [id, name, projectile, skills, description] of [
   ['flame_fletching', 'Flame Fletching', 'feathered_arrow', ['flame_arrow'], 'Flame Arrow becomes a feathered arrow with a blazing arrowhead.'],
   ['flame_sunlance', 'Sunlance Arrow', 'sun_lance', ['flame_arrow'], 'Flame Arrow becomes a long, luminous sun-metal dart.'],
   ['fireball_comet', 'Ember Comet', 'ember_comet', ['fireball'], 'Fireball becomes a bright comet wrapped in a flowing flame tail.'],
-  ['crystal_projectiles', 'Crystal Flight', 'crystal_bolt', undefined, 'Dress projectile skills in gently turning crystal shards.'],
+  ['crystal_projectiles', 'Crystal Flight', 'crystal_bolt', undefined, 'Dress projectile arts in gently turning crystal shards.'],
 ] as const) registerCosmetic({ id, name, slot: 'skillSkin', paint: { projectile }, skills,
   description, acquire: { kind: 'starter' }, collection: 'Flights of Fancy', author: 'Hollow Wake' });
 
 registerCosmetic({ id: 'prismatic_ink', name: 'Prismatic Ink', slot: 'skillRecolor',
   paint: { color: '#c4b2f2' }, consume: { target: 'skillColor', starterCharges: 2 },
   acquire: { kind: 'credits', cost: 20 }, collection: 'Your own palette', author: 'Hollow Wake',
-  description: 'Use one ink on a learned or account-unlocked skill to choose its color forever. Change that color as often as you like. Two inks are included with your account.' });
+  description: 'Use one ink on a learned or account-unlocked art to choose its color forever. Change that color as often as you like. Two inks are included with your account.' });
 
 add('cinder_cloak', 'Cinderweave', 'playerSkin', { color: '#d89160', material: 'cloth' }, 'A warm woven mantle for a new journey.');
 add('moon_glass', 'Moonglass', 'playerSkin', { color: '#8fd8e6', material: 'crystal', adorn: 'wings' }, 'Faceted moonlight with delicate crystalline wings.');
@@ -89,10 +89,10 @@ add('star_sigil', 'Evening Star', 'avatar', { color: '#c4b2f2', motif: 'stars' }
 add('petal_sigil', 'Wildflower', 'avatar', { color: '#e6bdd1', motif: 'petals' }, 'A small bloom to call your own.');
 add('ember_sigil', 'Lastlight Ember', 'avatar', { color: '#edaa70', motif: 'embers' }, 'A keepsake of your first completed quest.',
   { kind: 'achievement', rows: [{ quest: true, label: 'Complete a quest' }], mode: 'all' }, 'Wayfarer');
-add('starlit_skills', 'Starlit', 'skillSkin', { motif: 'stars' }, 'Star glints dress your skill casts and projectiles.');
-add('bloom_skills', 'Wild Bloom', 'skillSkin', { motif: 'petals' }, 'Petals dress your skill casts and projectiles.',
+add('starlit_skills', 'Starlit', 'skillSkin', { motif: 'stars' }, 'Star glints dress your art casts and projectiles.');
+add('bloom_skills', 'Wild Bloom', 'skillSkin', { motif: 'petals' }, 'Petals dress your art casts and projectiles.',
   { kind: 'credits', cost: 25 }, 'Wayfarer');
-add('moon_tint', 'Moonlit Blue', 'skillRecolor', { color: '#91d6ef' }, 'A cool blue color for your skills.');
-add('rose_tint', 'Dusk Rose', 'skillRecolor', { color: '#e8a8ca' }, 'A dusky rose color for your skills.');
+add('moon_tint', 'Moonlit Blue', 'skillRecolor', { color: '#91d6ef' }, 'A cool blue color for your arts.');
+add('rose_tint', 'Dusk Rose', 'skillRecolor', { color: '#e8a8ca' }, 'A dusky rose color for your arts.');
 add('gold_tint', 'Dawn Gold', 'skillRecolor', { color: '#f1cb81' }, 'A golden color earned on the open road.',
   { kind: 'achievement', rows: [{ ledger: 'zones_explored', n: 3, label: 'Explore 3 zones' }], mode: 'all' }, 'Wayfarer');

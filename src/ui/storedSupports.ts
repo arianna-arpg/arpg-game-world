@@ -20,7 +20,7 @@ export function storedSupportsHtml(items: readonly ItemInstance[], refusal: stri
       + '<div style="font-size:12px;color:#dfd2bb;margin-bottom:6px">' + escape(item.name) + ' · ' + escape(payload.rarity)
       + ' · Lv ' + payload.level + '</div><div style="display:flex;flex-wrap:wrap;gap:6px">' + buttons.join('') + '</div></div>'] : [];
   });
-  return rows.length ? '<section data-stored-supports style="padding:8px"><h3>Supports in stored skills</h3>'
-    + '<p style="font-size:11px;line-height:1.5;color:#b6adbf;margin:5px 0">Return a support to your bag, then fit it into a seated skill.</p>'
+  return rows.length ? '<section data-stored-supports style="padding:8px"><h3>Inscriptions in stored arts</h3>'
+    + '<p style="font-size:11px;line-height:1.5;color:#b6adbf;margin:5px 0">Return an inscription to your bag, then inscribe it onto a seated art.</p>'
     + rows.join('') + '</section>' : '';
 }

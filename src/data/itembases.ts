@@ -270,11 +270,11 @@ export const BASE_LIST: ItemBaseDef[] = [
   // gem items mint only through engine/gemitems.ts (drops stay bare gems on
   // the ground — the bag alone speaks the wrapper).
   {
-    id: 'skill_gem', name: 'Skill Memory', category: 'gem',
+    id: 'skill_gem', name: 'Art Memory', category: 'gem',
     w: 1, h: 1, tags: ['gem', 'skill'], dropWeight: 0,
   },
   {
-    id: 'support_gem', name: 'Support Memory', category: 'gem',
+    id: 'support_gem', name: 'Inscription Memory', category: 'gem',
     w: 1, h: 1, tags: ['gem', 'support'], dropWeight: 0,
   },
   // THE STONE (skill-items charter M2+M3): the MEMORY pouches — one

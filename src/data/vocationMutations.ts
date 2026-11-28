@@ -19,7 +19,7 @@ for (const d of BATTLE_DOCTRINES) registerChoiceGroup({ id: 'doctrine_' + d.id, 
 
 const TREES: Record<string, VocationNodeDef[]> = {
   warbringer: [
-    node('s1', 'Breakers Call', 'Gain Breakers Call in Granted Skills. Nearby kills and melee poise breaks bank up to 4 Breach. Spend the bank on a directed Sunder wave; each charge adds 35% power.', grant('breach'), ['root']),
+    node('s1', 'Breakers Call', 'Gain Breakers Call in Granted Arts. Nearby kills and melee poise breaks bank up to 4 Breach. Spend the bank on a directed Sunder wave; each charge adds 35% power.', grant('breach'), ['root']),
     node('s2', 'Breaker of Lines', 'Your melee hits have 25% chance to Sunder and deal 30% increased poise damage. Break defenses to prepare your next call.', [mod('apply_sundered', 'flat', .25, ['melee']), mod('poiseDamage', 'increased', .3)], ['root']),
     node('s3', 'Battle Chorus', 'Kills rally you through Battle Chorus. Your victories become a tempo to fight around.', [mod('proc_battle_chorus', 'flat', 1)], ['root']),
     choice('breach', 'Choose the release: Rupture, Bulwark or Iron Advance.'),
@@ -29,7 +29,7 @@ const TREES: Record<string, VocationNodeDef[]> = {
     node('k1', 'The Second Front', 'Damaging releases repeat after 0.65 seconds at 55% power. The repeat spends no second bank and cannot repeat again.', [trait('breach_aftershock')], ['n1']),
   ],
   packwarden: [
-    node('s1', 'Pack Signal', 'Gain Pack Signal in Granted Skills. Direct your companions for 6 seconds. Different partners hitting the same enemy build up to 3 bonds; your next order spends them for 15% more damage each.', grant('pack'), ['root']),
+    node('s1', 'Pack Signal', 'Gain Pack Signal in Granted Arts. Direct your companions for 6 seconds. Different partners hitting the same enemy build up to 3 bonds; your next order spends them for 15% more damage each.', grant('pack'), ['root']),
     node('s2', 'At Your Heel', 'You and your owned allies take 12% less damage while within 120 units of an available companion.', [trait('pack_shelter')]),
     node('s3', 'Den-Mended', 'Companions regenerate 3% maximum life per second, sustaining the pack between coordinated attacks.', [mod('minionRegenPct', 'flat', .03, ['companion'])]),
     choice('pack', 'Choose Pursuit, Guard or Flank formations. Commands use your aimed point.'),
@@ -39,7 +39,7 @@ const TREES: Record<string, VocationNodeDef[]> = {
     node('k1', 'One Body, Many Teeth', 'Your signal’s formation bonuses, bond damage and recovery also apply to you.', [trait('pack_keeper')], ['n1']),
   ],
   swarmlord: [
-    node('s1', 'Living Formation', 'Gain Living Formation in Granted Skills. Direct your minions for 5 seconds. Different partners hitting one enemy bank up to 5 chorus; the next order spends it for 12% more damage each.', grant('swarm'), ['root']),
+    node('s1', 'Living Formation', 'Gain Living Formation in Granted Arts. Direct your minions for 5 seconds. Different partners hitting one enemy bank up to 5 chorus; the next order spends it for 12% more damage each.', grant('swarm'), ['root']),
     node('s2', 'Chitin Plies', 'Your minions gain one additional ply. It can absorb a blow or be spent through Molting Hour.', [mod('minionPlies', 'flat', 1)]),
     node('s3', 'Skittering Host', 'Minions are 15% smaller and move 25% faster, making the formation easier to steer through a crowded battlefield.', [mod('minionSize', 'more', -.15), mod('minionMoveSpeed', 'increased', .25)]),
     choice('swarm', 'Choose Needle, Shell or Cloud. Shape the same army into offense, protection or disruption.'),
@@ -49,7 +49,7 @@ const TREES: Record<string, VocationNodeDef[]> = {
     node('k1', 'Unbroken Chorus', 'Each earned chorus recovers 0.6 seconds of Living Formation cooldown. One contributor cannot build the chorus alone.', [trait('swarm_relay')], ['n1']),
   ],
   stonewrought: [
-    node('s1', 'Cairnraiser', 'Raise temporary cairns nearby. Gain Faultcall in Granted Skills: consume up to 3 cairns aged at least 2 seconds within 420 units in physical eruptions.', [...grant('quarry'), mod('terraform_stone_cairns', 'flat', 1)], ['root']),
+    node('s1', 'Cairnraiser', 'Raise temporary cairns nearby. Gain Faultcall in Granted Arts: consume up to 3 cairns aged at least 2 seconds within 420 units in physical eruptions.', [...grant('quarry'), mod('terraform_stone_cairns', 'flat', 1)], ['root']),
     node('s2', 'Stone Communion', 'Linger near rock, cliffs or your cairns to gain the mountain’s armor and poise endurance.', [mod('attune_stone_communion', 'flat', 1)], ['root']),
     node('s3', 'Growing Quarry', 'Your cairns rise twice as frequently. Their ordinary lifetime and capacity still apply.', [mod('terraform_stone_cairns', 'flat', 1)]),
     choice('quarry', 'Choose to consume your cairns in Avalanche or reposition them as a Stone Circle.'),
@@ -59,9 +59,9 @@ const TREES: Record<string, VocationNodeDef[]> = {
     node('k1', 'Rolling Collapse', 'Consumed cairns erupt a second time after 0.5 seconds at half power. Relocation preserves the cairns instead.', [trait('quarry_echo')], ['n1']),
   ],
   greenwarden: [
-    node('s1', 'Seedbearer', 'Grow temporary saplings nearby. Gain Gather the Green in Granted Skills: harvest up to 4 saplings aged at least 2 seconds within 420 units in rooting seedbursts.', [...grant('grove'), mod('terraform_sapling_ring', 'flat', 1)], ['root']),
+    node('s1', 'Seedbearer', 'Grow temporary saplings nearby. Gain Gather the Green in Granted Arts: harvest up to 4 saplings aged at least 2 seconds within 420 units in rooting seedbursts.', [...grant('grove'), mod('terraform_sapling_ring', 'flat', 1)], ['root']),
     node('s2', 'Verdant Communion', 'Linger near trees, thickets or your own saplings for rapid regeneration.', [mod('attune_verdant_communion', 'flat', 1)], ['root']),
-    node('s3', 'Sylvan Rebirth', 'All your skeletal-family minions become Sylvan entities. Your personal damage, speed, defenses, recovery, critical and ailment investment replaces minion-stat inheritance. Their own kits, summon trees, supports, capacity and duration remain. Existing bodies change with you.', [mod('transmute_sylvan', 'flat', 1)], ['root']),
+    node('s3', 'Sylvan Rebirth', 'All your skeletal-family minions become Sylvan entities. Your personal damage, speed, defenses, recovery, critical and ailment investment replaces minion-stat inheritance. Their own kits, summon trees, inscriptions, capacity and duration remain. Existing bodies change with you.', [mod('transmute_sylvan', 'flat', 1)], ['root']),
     choice('grove', 'Choose Seedstorm, restorative Renewal or a Walking Grove that transplants living saplings.'),
     node('n2', 'Living Refuge', 'Within 110 units of an owned sapling, you and your owned allies regenerate 2.5% life per second and take 10% less damage.', [trait('grove_shelter')]),
     node('n3', 'Briar Mantle', 'After gathering or transplanting, gain 30 Thorns and 35% chance to Root for 6 seconds.', [trait('grove_thorns')]),

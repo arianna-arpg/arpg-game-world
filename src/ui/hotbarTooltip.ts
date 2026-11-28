@@ -25,6 +25,7 @@ export class HotbarTooltip {
   private html = '';
   private placedAt?: HudRect;
   private viewportWidth = 0;
+  private viewportHeight = 0;
 
   constructor(canvas: HTMLCanvasElement,
     private inspectAt: (x: number, y: number) => { world: World; target: HoverTarget } | null,
@@ -137,10 +138,19 @@ export class HotbarTooltip {
       }
     }
     const old = this.placedAt;
-    if (old && old.x === rect.x && old.y === rect.y && old.w === rect.w && this.viewportWidth === innerWidth) return;
+    if (
+      old
+      && old.x === rect.x
+      && old.y === rect.y
+      && old.w === rect.w
+      && old.tooltipY === rect.tooltipY
+      && this.viewportWidth === innerWidth
+      && this.viewportHeight === innerHeight
+    ) return;
     this.card.classList.remove('hidden');
     this.placedAt = rect;
     this.viewportWidth = innerWidth;
+    this.viewportHeight = innerHeight;
     const bottom = (rect.tooltipY ?? rect.y) - TIP_CFG.pad;
     this.card.style.setProperty('--tt-space', Math.max(0, bottom - TIP_CFG.edge) + 'px');
     const bounds = this.card.getBoundingClientRect();

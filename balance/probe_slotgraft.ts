@@ -87,7 +87,7 @@ check('B: withFamily mints the graft line on an eligible base',
   !!glove && gloveMods.some(m2 => m2.stat === slotGraftStat(1, 'multistrike') && m2.value >= 1),
   gloveMods.filter(m2 => m2.stat.startsWith('slotgraft_')).map(m2 => `${m2.stat}=${m2.value}`).join(','));
 check('B: the describer speaks the family label',
-  !!glove && JSON.stringify(describeItem(glove!)).includes('Multistrike Graft (Skill Slot 1)'));
+  !!glove && JSON.stringify(describeItem(glove!)).includes('Rapid Reprise Inscription (Art Slot 1)'));
 
 // ---------------------------------------------- C. THE LIVE INJECTION
 const w: World = makeSimWorld('warrior', 0x51a7);
@@ -178,7 +178,7 @@ check('G: the legend carries both chosen graft lines at whole levels',
   roteMods.some(m2 => m2.stat === slotGraftStat(1, 'multistrike') && m2.value === 1)
   && roteMods.some(m2 => m2.stat === slotGraftStat(3, 'splitting') && m2.value === 1));
 check('G: the unique speaks its own line',
-  !!rote && JSON.stringify(describeItem(rote!)).includes('The skill in Skill Slot 1 is granted Level 1 Multistrike'));
+  !!rote && JSON.stringify(describeItem(rote!)).includes('The art in Art Slot 1 is inscribed with Level 1 Rapid Reprise'));
 seat.meta.equipped['gloves'] = rote!;
 w.recalcSeat(seat);
 const rows = seat.wornGrafts ?? [];

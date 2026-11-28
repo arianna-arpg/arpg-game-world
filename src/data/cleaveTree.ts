@@ -10,7 +10,7 @@ export const CLEAVE_TREE = tree([
     [sequence(n('deep_notches', 'Deep Notches', 'Reaching maximum Readied Cleave stacks grants Berserk for 4 seconds: 15% more attack damage, 10% increased attack speed, and 3% life leech.'),
       { cycleBuff: { type: 'buff', id: 'berserk', label: 'Berserk', duration: 4,
         mods: [mod('damage', 'more', 0.15, ['attack']), mod('attackSpeed', 'increased', 0.1), mod('lifeLeech', 'flat', 0.03)] } }),
-      { ...n('barbed_edge', 'Barbed Edge', 'Toggle to prime Cleave. Your next melee hit with another skill triggers Cleave toward the target (4s cooldown, costs mana as normal). Deals 20% less damage.',
+      { ...n('barbed_edge', 'Barbed Edge', 'Toggle to prime Cleave. Your next melee hit with another art triggers Cleave toward the target (4s cooldown, costs mana as normal). Deals 20% less damage.',
         [mod('addedCooldown', 'flat', 4), mod('damage', 'more', -0.2)]),
         trigger: { on: 'meleeHit', guaranteed: true, maxUseTime: 0.7, startsOff: true } },
       sequence(n('splitting_armor', 'Splitting Armor', 'Instead of increasing Cleave\'s damage per stack, targets take 10% increased damage from all sources per Readied Cleave stack for 8 seconds. Resets after the maximum-stack hit.'),
@@ -22,7 +22,7 @@ export const CLEAVE_TREE = tree([
       sequence(n('finishing_cut', 'Finishing Cut', 'Increases Readied Cleave\'s cycle to 5 hits. Ready Rhythm impales are stored until the 5th hit, which consumes all of your Ready Rhythm bleeds and impales on the target to deal 150% of their remaining damage immediately.'),
         { cycleMax: 5, consumeRhythm: { multiplier: 1.5 } })],
   ], [
-    sequence(n('unbound_cleave', 'Unbound Cleave', 'Throws your axe for 120% more projectile damage, lodging in the first enemy hit. Approach within melee range to pull the axe free, readying the skill and inflicting bleed for 30% of hit damage per second (recovers after 1s if missed, or immediately if the target dies).',
+    sequence(n('unbound_cleave', 'Unbound Cleave', 'Throws your axe for 120% more projectile damage, lodging in the first enemy hit. Approach within melee range to pull the axe free, readying the art and inflicting bleed for 30% of hit damage per second (recovers after 1s if missed, or immediately if the target dies).',
       [mod('damage', 'more', 1.2, ['projectile'])], { tags: { add: ['projectile', 'duration'], remove: ['melee'] } }),
       { thrown: { type: 'projectile', speed: 520, radius: 11, range: 480 },
         recovery: { meleeRange: 55, bleed: 0.3, missCooldown: 1, look: 'construct_axe_catch' } }),

@@ -16,11 +16,11 @@ export const PASS15_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p15_cha_long_memory', wedge: 'cha', theme: 'time', shape: 'keystoneTail', pass: 15,
     nodes: [
-      n('entry', 'small', 'Echoing Cadence', '+0.4s "Recently" window; 6% increased skill effect duration.', m('recentlyWindow', 'flat', 0.4), m('effectDuration', 'increased', 0.06)),
+      n('entry', 'small', 'Echoing Cadence', '+0.4s "Recently" window; 6% increased art effect duration.', m('recentlyWindow', 'flat', 0.4), m('effectDuration', 'increased', 0.06)),
       n('a', 'small', 'Held Moment', '+0.5s "Recently" window; 8% increased damage if you have hit recently.', m('recentlyWindow', 'flat', 0.5), m('damage', 'increased', 0.08, undefined, 'recentlyHit')),
-      n('b', 'small', 'Lingering Stride', '+0.5s "Recently" window; 4% increased movement speed if you have used a movement skill recently.', m('recentlyWindow', 'flat', 0.5), m('moveSpeed', 'increased', 0.04, undefined, 'recentlyMoved')),
-      n('', 'notable', 'Long Afterglow', '+1.0s "Recently" window; 12% increased skill effect duration; 12% increased damage if you have hit recently; 8% increased attack and cast speed if you have killed recently.', m('recentlyWindow', 'flat', 1.0), m('effectDuration', 'increased', 0.12), m('damage', 'increased', 0.12, undefined, 'recentlyHit'), m('attackSpeed', 'increased', 0.08, undefined, 'recentlyKilled'), m('castSpeed', 'increased', 0.08, undefined, 'recentlyKilled')),
-      n('tail', 'keystone', 'Eternal Moment', '+2.5s "Recently" window; 20% increased skill effect duration; 15% less cooldown recovery rate.', m('recentlyWindow', 'flat', 2.5), m('effectDuration', 'increased', 0.20), m('cooldownRecovery', 'more', -0.15)),
+      n('b', 'small', 'Lingering Stride', '+0.5s "Recently" window; 4% increased movement speed if you have used a movement art recently.', m('recentlyWindow', 'flat', 0.5), m('moveSpeed', 'increased', 0.04, undefined, 'recentlyMoved')),
+      n('', 'notable', 'Long Afterglow', '+1.0s "Recently" window; 12% increased art effect duration; 12% increased damage if you have hit recently; 8% increased attack and cast speed if you have killed recently.', m('recentlyWindow', 'flat', 1.0), m('effectDuration', 'increased', 0.12), m('damage', 'increased', 0.12, undefined, 'recentlyHit'), m('attackSpeed', 'increased', 0.08, undefined, 'recentlyKilled'), m('castSpeed', 'increased', 0.08, undefined, 'recentlyKilled')),
+      n('tail', 'keystone', 'Eternal Moment', '+2.5s "Recently" window; 20% increased art effect duration; 15% less cooldown recovery rate.', m('recentlyWindow', 'flat', 2.5), m('effectDuration', 'increased', 0.20), m('cooldownRecovery', 'more', -0.15)),
     ],
   },
   {

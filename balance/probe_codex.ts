@@ -272,11 +272,11 @@ test('skill references follow the casting rules for owned and unlearned payloads
   assert.match(mechanicTooltip(key)!.description,/data-inspect-topic="skill\/firebolt"/);
   assert.ok(mechanicTopic('skill/fire_mine')!.related.includes('skill/'+(SKILLS.fire_mine.delivery as {castSkillId:string}).castSkillId));
   const read = (parent: string | undefined) => skillReferenceCard(id,parent,world,seat)!.description;
-  assert.match(read(key),/Skill reference · Lv 1/);
+  assert.match(read(key),/Art reference · Lv 1/);
   assert.ok(!seat.meta.knownSkills.has(id));
   const learned = makeSkillInstance(SKILLS[id],7);
   seat.meta.knownSkills.set(id,learned);
-  assert.match(read(key),/Learned skill · Lv 7/);
+  assert.match(read(key),/Learned art · Lv 7/);
   assert.match(read(undefined),/Estimated hit DPS/);
   assert.ok(!read(key).includes('Estimated hit DPS'));
   const grant = makeSkillInstance(SKILLS[id],3);
@@ -295,7 +295,7 @@ test('skill references follow the casting rules for owned and unlearned payloads
   if (ordinaryCast.effect.type !== 'cast') throw Error('Expected a catalog cast');
   const other = ordinaryCast.effect.cast.skillId;
   seat.meta.knownSkills.set(other,makeSkillInstance(SKILLS[other],8));
-  assert.match(skillReferenceCard(other,'proc/'+ordinaryCast.id,world,seat)!.description,/Skill reference · Lv 1/);
+  assert.match(skillReferenceCard(other,'proc/'+ordinaryCast.id,world,seat)!.description,/Art reference · Lv 1/);
   assert.match(skillReferenceCard(id,undefined)!.description,/Base damage/);
   assert.ok(!seat.actor.skills.some(s => s?.def.id === id));
 });

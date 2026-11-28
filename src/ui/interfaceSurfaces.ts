@@ -44,7 +44,7 @@ export function installInterfaceSurfaceStyles(): void {
   const frame = scope(INTERFACE_SURFACES.frames), compact = scope(INTERFACE_SURFACES.compact);
   const controls = scope(INTERFACE_SURFACES.controls), headings = scope(INTERFACE_SURFACES.headings);
   const tabs = scope(INTERFACE_SURFACES.tabs);
-  const neutral = ':not(.bound,.active,.danger,.lit,.selected,.chosen,.locked,.sealed,.skill-tree-link,.rack-unlearn,[aria-pressed=true],[aria-selected=true],[aria-current=true])';
+  const neutral = ':not(.bound,.active,.danger,.lit,.selected,.chosen,.locked,.sealed,.skill-tree-link,.rack-unlearn,.inspect-link,[data-inspect-close],[aria-pressed=true],[aria-selected=true],[aria-current=true])';
   // Tabs own their ornament grammar. Plain controls share one complete material,
   // including ink and feedback, instead of inheriting old per-menu gold rules.
   const buttons = `${controls} button:where(${neutral}):not(:where(${INTERFACE_SURFACES.tabs.join(',')},.build-ribbon,.folio-x,.wd-swatch,[data-front-motion]))`;

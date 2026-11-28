@@ -38,7 +38,7 @@ export const SKELETON_MAGE_TREE = tree([
       undefined, arts({ concordance: { fraction: 0.12, duration: 4 } })),
     n('plague_curriculum', 'Discordant Souls', 'Relays between mages of different schools trigger a burst at the target combining both damage types.',
       undefined, arts({ discordance: 'skeletal_discordant_burst' }))],
-  [n('storm_curriculum', 'Forbidden Lessons', 'Each school learns a signature spell: Ignite, Greater Ice Spear, Chain Lightning, or Essence Drain.',
+  [n('storm_curriculum', 'Forbidden Lessons', 'Each school learns a signature spell: Ignite, Greater Ice Spear, Chain Lightning, or Soulrot.',
     undefined, arts({ lessons: true })),
     n('rolling_thunder', 'Lingering Script', 'Signature spell hits leave an elemental ground effect for 3 seconds (up to 1 active ground per mage).',
       undefined, arts({ traces: true })),

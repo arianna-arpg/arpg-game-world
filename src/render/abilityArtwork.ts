@@ -127,6 +127,9 @@ function installAbilityIconStyle(): void {
   }, { rootMargin: '64px' });
   const relevantTree = (n: Node): n is HTMLElement =>
     n instanceof HTMLElement &&
+    !(n instanceof SVGElement) &&
+    n.id !== 'world-map-svg' &&
+    !n.classList.contains('st-svg') &&
     !n.classList.contains('dnd-ghost') &&
     !n.classList.contains('bag-landing') &&
     !n.classList.contains('tree-viewport') &&
@@ -165,7 +168,17 @@ function unobserveIcon(icon: Element): void {
 const preparing = new WeakSet<HTMLElement>();
 const hydratedRoots = new WeakSet<Element>();
 function iconNodes(root: Element): HTMLElement[] {
+  if (root instanceof SVGElement || root.id === 'world-map-svg' || root.classList.contains('st-svg')) return [];
   const selector = '.ability-icon[data-art-url]';
+  if (root.id === 'passive-tree' || root.id === 'world-map' || root.classList.contains('map-body') || root.classList.contains('skill-tree')) {
+    const out: HTMLElement[] = [];
+    for (const child of root.children) {
+      if (!(child instanceof SVGElement) && !child.classList.contains('tree-viewport')) {
+        out.push(...iconNodes(child));
+      }
+    }
+    return out;
+  }
   return [...(root.matches(selector) ? [root as HTMLElement] : []), ...root.querySelectorAll<HTMLElement>(selector)];
 }
 function paintIcon(icon: HTMLElement, image: HTMLCanvasElement): void {

@@ -54,7 +54,7 @@ app.whenReady().then(async () => {
     await shot('01-skill-playing');
     await click('[data-cx-play]');await wait('!__skillShowcases.stats().running');
     check('Stop restores a stable idle stage and removes the player',await js("document.querySelector('.cx-stage').dataset.cxPreviewState==='idle' && !document.querySelector('.codex .skill-showcase')"));
-    await click('[data-cx-page="supports"]');await search('Piercing');await js("document.querySelector('.cx-stage').scrollIntoView({block:'nearest'});void 0");
+    await click('[data-cx-page="supports"]');await search('Bodkin Flight');await js("document.querySelector('.cx-stage').scrollIntoView({block:'nearest'});void 0");
     await wait("document.querySelector('.cx-stage').dataset.cxPreviewState==='ready'");
     check('support demonstration includes its real support spec',await js("document.querySelector('.skill-showcase').dataset.showcaseSupports.includes('piercing') && __skillShowcases.stats().playing.includes('piercing')"));
     await click('[data-cx-support]');await wait("document.querySelector('.cx-stage').dataset.cxPreviewState==='ready'");

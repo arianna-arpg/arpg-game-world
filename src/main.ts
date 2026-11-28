@@ -468,9 +468,10 @@ const ui = new UI(
 const hotbarTooltip = new HotbarTooltip(canvas, (x, y) => {
   // The title has a world and a live canvas before a hero owns any HUD.
   if (!running || !world.localSeat || loadingScreen.active) return null;
+  if (!reticleAllowed() || world.scene?.hudVeil || renderer.worldOnly || renderer.padAim
+    || dialogue.choosing || ui.storyCardOpen()) return null;
   const target = hudSlotAt(x, y) ?? renderer.hudResourceAt(world.localSeat.id, x, y);
-  return target && reticleAllowed() && !world.scene?.hudVeil && !renderer.worldOnly && !renderer.padAim
-    && !dialogue.choosing && !ui.storyCardOpen() ? { world, target } : null;
+  return target ? { world, target } : null;
 }, (actor, skill) => ui.hotbarSkillTooltip(actor, skill), () => renderer.hudClusterRects);
 // The rebind view captures pad buttons through these (panels never touch the
 // device layer directly — same altitude as its getSettings/saveSettings deps).

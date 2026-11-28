@@ -21,23 +21,33 @@ const triggers:Record<ProcDef['trigger'],string>={
  poiseBreakDealt:"When you break an enemy's poise",poiseBroken:'When your poise breaks',poiseBracket:'When your poise crosses a threshold',
  poiseRearmed:'When your poise recovers',chargeGain:'When you gain a charge',buffGain:'When you gain a buff',orbPickup:'When you collect an orb',
  surface:'When you break a brittle surface',hurt:'When a hit hurts you',miss:'When an enemy evades your hit',foiled:'When an enemy blocks your hit',
- cast:'When you use a skill',condition:'When the required condition begins',pulse:'Periodically',minionDeath:'When your minion dies',
+ cast:'When you use an art',condition:'When the required condition begins',pulse:'Periodically',minionDeath:'When your minion dies',
  heal:'When you are healed',lastGasp:'When last gasp saves you',struck:'When an unblocked hit connects with you',
 };
+const procEffectMemo = new WeakMap<ProcEffect, string>();
+const procRefMemo = new WeakMap<ProcDef, { stamp: string; text: string }>();
+
 /** Base payload, not predicted damage: defenses, proc power and live context still apply. */
 export function procEffectReference(e:ProcEffect):string{
+ const cached = procEffectMemo.get(e);
+ if (cached !== undefined) return cached;
+ const text = computeProcEffectReference(e);
+ procEffectMemo.set(e, text);
+ return text;
+}
+function computeProcEffectReference(e:ProcEffect):string{
  switch(e.type){
-  case 'extraHit':return 'Repeats the hit on its target at '+pct(e.damageScale)+' skill damage.';
-  case 'explosion':return 'The hit explodes around its target at '+pct(e.damageScale)+' skill damage (radius '+n(e.radius)+').';
-  case 'arc':return 'The hit chains to '+n(e.hops)+' fresh targets at '+pct(e.damageScale)+' skill damage (range '+n(e.range)+').';
+  case 'extraHit':return 'Repeats the hit on its target at '+pct(e.damageScale)+' art damage.';
+  case 'explosion':return 'The hit explodes around its target at '+pct(e.damageScale)+' art damage (radius '+n(e.radius)+').';
+  case 'arc':return 'The hit chains to '+n(e.hops)+' fresh targets at '+pct(e.damageScale)+' art damage (range '+n(e.range)+').';
   case 'displace':return (e.force<0?'Pulls the target toward you':'Pushes the target away')+' with '+n(Math.abs(e.force))+' force.';
-  case 'collisionDamage':return 'A target stopped by a wall takes '+pct(e.damageScale)+' skill damage.';
+  case 'collisionDamage':return 'A target stopped by a wall takes '+pct(e.damageScale)+' art damage.';
   case 'gainCharge':return 'Grants '+n(e.amount)+' '+words(e.charge)+' charge'+(e.amount===1?'':'s')+' (up to '+n(e.max)+').';
   case 'buff':{
    const b=e.buff,mods=(b.mods??[]).map(m=>formatModLine(m,m.value));
    return (mods.join('; ')||'Grants '+words(b.id))+'. Lasts '+n(b.duration)+' seconds.'
     +(b.maxStacks?' Up to '+n(b.maxStacks)+' stacks.':'')
-    +(b.consumeOn?' A stack is spent on '+words(b.consumeOn.on)+(b.consumeOn.tags?.length?' with '+b.consumeOn.tags.map(words).join(', ')+' skills':'')+'.':'');
+    +(b.consumeOn?' A stack is spent on '+words(b.consumeOn.on)+(b.consumeOn.tags?.length?' with '+b.consumeOn.tags.map(words).join(', ')+' arts':'')+'.':'');
   }
   case 'status':return 'Applies '+(STATUS_DEFS[e.status]?.label??words(e.status))+' to the target.';
   case 'heal':return 'Heals you for '+amount(e.flat,e.pctMax)+'.';
@@ -56,7 +66,7 @@ export function procEffectReference(e:ProcEffect):string{
   case 'kindle':return 'Creates a '+words(e.kind)+' lightwell.';
   case 'cooldown':{
    const scope=e.skills?.length?'for '+e.skills.map(id=>SKILLS[id]?.name??words(id)).join(', ')
-    :e.tags?.length?'for '+e.tags.map(words).join(', ')+' skills':'for active skills';
+    :e.tags?.length?'for '+e.tags.map(words).join(', ')+' arts':'for active arts';
    return e.reset?'Resets cooldowns '+scope+'.'
     :'Reduces cooldowns '+scope+' by '+[e.seconds?n(e.seconds)+' seconds':'',e.fraction?pct(e.fraction)+' of remaining time':''].filter(Boolean).join(' and ')+'.';
   }
@@ -71,11 +81,14 @@ export function procEffectReference(e:ProcEffect):string{
  }
 }
 export function procReference(def:ProcDef):string{
+ const stamp = `${def.trigger}|${def.every ?? ''}|${def.condition ?? ''}|${def.icd ?? ''}|${def.ppm ?? ''}|${def.oncePerCast ? 1 : 0}|${def.minionCarry ? 1 : 0}|${def.description ?? ''}|${def.rollTop ?? ''}|${def.hitType ?? ''}`;
+ const cached = procRefMemo.get(def);
+ if (cached && cached.stamp === stamp) return cached.text;
  const effect=def.description??procEffectReference(def.effect);
  const scope=[
   def.trigger==='pulse'?'Every '+n(def.every??0)+' seconds':def.trigger==='condition'?'When '+words(def.condition??'the required condition')+' begins':triggers[def.trigger],
   def.skills?.length?'only '+def.skills.map(id=>SKILLS[id]?.name??words(id)).join(', '):'',
-  def.tags?.length?'with '+def.tags.map(words).join(', ')+' skills':'',
+  def.tags?.length?'with '+def.tags.map(words).join(', ')+' arts':'',
   def.when?'while '+words(def.when):'',def.unless?'unless '+words(def.unless):'',
   def.requireStatus?'requires '+[def.requireStatus].flat().map(s=>STATUS_DEFS[s]?.label??words(s)).join(' or '):'',
   def.requireBuff?'requires '+[def.requireBuff].flat().map(words).join(' or '):'',
@@ -90,7 +103,9 @@ export function procReference(def:ProcDef):string{
   def.hitType?'dominant '+def.hitType+' damage':'',
   def.receivedTypes?.length?'incoming '+def.receivedTypes.join(', ')+' damage':'',
  ].filter(Boolean).join(' · ');
- return scope+'. '+effect+(def.icd?' Cooldown: '+n(def.icd)+' seconds.':'')+(def.oncePerCast?' Simultaneous hits share one trigger.':'')+(def.ppm?' Base rate: '+n(def.ppm)+' per minute.':'')+(def.minionCarry?' Also rolls when your minions hit.':'');
+ const text = scope+'. '+effect+(def.icd?' Cooldown: '+n(def.icd)+' seconds.':'')+(def.oncePerCast?' Simultaneous hits share one trigger.':'')+(def.ppm?' Base rate: '+n(def.ppm)+' per minute.':'')+(def.minionCarry?' Also rolls when your minions hit.':'');
+ procRefMemo.set(def, { stamp, text });
+ return text;
 }
 export interface TriggerReference { key:string; name:string; text:string }
 export function modTriggerReferences(mods:readonly Modifier[]):TriggerReference[]{

@@ -4,6 +4,8 @@ import type { MemoryUnlockDef } from '../data/memoryUnlocks';
 import { memoryUnlockCandidates, memoryUnlockDef, type MemoryCandidate, type MemoryReceipt } from '../meta/memoryUnlocks';
 import { skillIconSvg } from '../render/skillIcons';
 import { skillShowcaseMarkup } from '../showcase/host';
+import { clearInspection, inspectionOpen } from './inspectableTooltips';
+import { syncInspectHost } from './inspectionMode';
 import { hideTooltip } from './tooltip';
 import { Z_LADDER } from './zorder';
 import { MEMORY_REVEAL_CFG as CFG } from './memoryRevealConfig';
@@ -82,6 +84,7 @@ export class MemoryReveal {
     this.motion.removeEventListener('change', this.onMotion);
     window.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('focusin', this.onFocus, true);
+    if (this.root) clearInspection(this.root);
     this.root?.remove(); this.root = null;
     const owner = this.owner;
     if (owner) owner.inert = this.ownerWasInert;
@@ -100,11 +103,14 @@ export class MemoryReveal {
 
   private onMotion = (): void => { if (this.motion.matches) { this.reveal?.(); this.stopPreview?.(); } };
   private onFocus = (e: FocusEvent): void => {
-    if (this.root && e.target instanceof Node && !this.root.contains(e.target)) this.focusFirst();
+    if (!this.root || !(e.target instanceof Node)) return;
+    if (this.root.contains(e.target) || (e.target instanceof Element && e.target.closest('.inspection-tooltip'))) return;
+    this.focusFirst();
   };
   private focusFirst(): void { this.root?.querySelector<HTMLElement>('button:not(:disabled), input, select')?.focus({ preventScroll: true }); }
   private onKey = (e: KeyboardEvent): void => {
     if (!this.root) return;
+    if (inspectionOpen() && (e.key === 'Escape' || (e.target as Element)?.closest?.('.inspection-tooltip'))) return;
     // Includes synthetic Escape from the controller. Keyup still clears the
     // game's held keys. Repeated Enter/Space cannot skip and then dismiss.
     e.stopImmediatePropagation();
@@ -129,7 +135,7 @@ export class MemoryReveal {
     const root = document.createElement('div');
     root.className = 'memory-reveal'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-labelledby', 'memory-reveal-title'); root.style.zIndex = String(Z_LADDER.cover);
-    this.root = root; document.body.appendChild(root); this.changedAt = performance.now();
+    this.root = root; document.body.appendChild(root); syncInspectHost(root); this.changedAt = performance.now();
     root.addEventListener('click', e => {
       if (!this.reveal || this.root !== root) return;
       // Preferences keep their own change/skip behavior. Consume every other
@@ -163,7 +169,7 @@ export class MemoryReveal {
       <div class="memory-orbit" aria-hidden="true"><i></i><i></i><span>✧</span></div>
       <div class="memory-reel" aria-hidden="true"><div class="memory-reel-track">${reel.cards.map(card => {
         const face = memoryPresentation(card);
-        return `<div class="memory-reel-card" style="--card-color:${esc(face.color)}">${skillIconSvg(face.face, 48)}<span>${esc(face.name)}</span><small>${card.kind === 'skill' ? 'SKILL' : 'SUPPORT'}</small></div>`;
+        return `<div class="memory-reel-card" style="--card-color:${esc(face.color)}">${skillIconSvg(face.face, 48)}<span>${esc(face.name)}</span><small>${card.kind === 'skill' ? 'ART' : 'INSCRIPTION'}</small></div>`;
       }).join('')}</div><div class="memory-reel-marker"></div></div>
       <div class="memory-reveal-footer"><label><input type="checkbox" data-memory-instant> Use Instant next time</label>
         <button data-memory-skip>Skip reveal</button></div></section>`;
@@ -192,17 +198,17 @@ export class MemoryReveal {
       <div class="memory-result-grid"><div class="memory-result-art">
         <div class="memory-emblem" style="--card-color:${esc(face.color)}" aria-hidden="true">${skillIconSvg(face.face, 94)}</div>
         <div data-memory-preview></div></div><div class="memory-result-copy">
-        <div class="memory-kind">${receipt.kind === 'skill' ? 'SKILL' : 'SUPPORT'}</div>
+        <div class="memory-kind">${receipt.kind === 'skill' ? 'ART' : 'INSCRIPTION'}</div>
         <h1 id="memory-reveal-title">${esc(face.name)}</h1>
         <p class="memory-description">${esc(face.description)}</p>
         <div class="memory-tags">${face.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>
         <div class="memory-benefit"><span aria-hidden="true">✦</span><p>${esc(tier.benefit)}</p></div>
         <p class="memory-note">${esc(tier.note)}</p>
-        ${receipt.kind === 'support' ? '<p class="memory-note">Socket this support into a compatible skill to change how it plays.</p>' : ''}
+        ${receipt.kind === 'support' ? '<p class="memory-note">Inscribe this inscription onto a compatible art to mutate how it plays.</p>' : ''}
       </div></div>
       <div class="memory-reveal-footer"><div class="memory-preferences">
         <label><input type="checkbox" data-memory-instant ${this.settings().memoryReveal === 'instant' ? 'checked' : ''}> Use Instant next time</label>
-        ${face.skillId ? `<label><input type="checkbox" data-memory-autoplay ${this.settings().memoryPreview ? 'checked' : ''}> Autoplay skill previews</label>` : ''}
+        ${face.skillId ? `<label><input type="checkbox" data-memory-autoplay ${this.settings().memoryPreview ? 'checked' : ''}> Autoplay art previews</label>` : ''}
       </div><div class="memory-result-actions">
         ${continuation ? '<div class="memory-next"><button data-memory-next aria-describedby="memory-next-note"></button><p id="memory-next-note" class="memory-note" role="status"></p></div>' : ''}
         <button data-memory-done>Return to Vault</button></div></div>
@@ -243,8 +249,8 @@ export class MemoryReveal {
       this.previewCleanup?.(); this.previewCleanup = null;
       const seat = root.querySelector<HTMLElement>('[data-memory-preview]')!;
       if (!face.skillId) { seat.innerHTML = '<p class="memory-subtitle">A new possibility for your build</p>'; return; }
-      seat.innerHTML = `${playing ? `<div class="memory-preview-stage" data-memory-preview-state="loading">${skillShowcaseMarkup({ skillId: face.skillId })}<p class="memory-preview-loading" role="status">Preparing skill preview…</p><p class="memory-preview-fallback" role="status">Preview unavailable. This Memory remains unlocked.</p></div>` : ''}
-        <button data-memory-play aria-pressed="${playing}">${playing ? 'Pause' : 'Play'} skill preview</button>`;
+      seat.innerHTML = `${playing ? `<div class="memory-preview-stage" data-memory-preview-state="loading">${skillShowcaseMarkup({ skillId: face.skillId })}<p class="memory-preview-loading" role="status">Preparing art preview…</p><p class="memory-preview-fallback" role="status">Preview unavailable. This Memory remains unlocked.</p></div>` : ''}
+        <button data-memory-play aria-pressed="${playing}">${playing ? 'Pause' : 'Play'} art preview</button>`;
       seat.querySelector<HTMLButtonElement>('[data-memory-play]')!.onclick = () => { playing = !playing; preview(); seat.querySelector<HTMLButtonElement>('button')?.focus(); };
       if (playing) {
         const stage = seat.querySelector<HTMLElement>('.memory-preview-stage')!;
@@ -276,7 +282,7 @@ export class MemoryReveal {
       <p class="memory-subtitle">${pool.length} eligible Memories · ${def.cost} Mortal Essence per unlock · No duplicates</p>
       <p class="memory-note">Each chance is for your next completed purchase, before rounding. Your pool changes as you unlock Memories. Browsing spends nothing.</p>
       <div class="memory-pool-search"><input data-memory-search type="search" aria-label="Search eligible Memories" placeholder="Search names, descriptions or tags…">
-        <select data-memory-kind aria-label="Memory kind"><option value="all">All Memories</option><option value="skill">Skills</option><option value="support">Supports</option></select></div>
+        <select data-memory-kind aria-label="Memory kind"><option value="all">All Memories</option><option value="skill">Arts</option><option value="support">Inscriptions</option></select></div>
       <p data-memory-count class="memory-note" role="status"></p><div class="memory-pool-list" data-memory-list></div>
       <div class="memory-reveal-footer"><button data-memory-more>Show more</button><button data-memory-done>Return to Vault</button></div></section>`;
     let limit = CFG.poolPageSize;
@@ -287,7 +293,7 @@ export class MemoryReveal {
       const rows = odds.map(c => ({ ...c, face: memoryPresentation(c) })).filter(c => (kind.value === 'all' || c.kind === kind.value)
         && `${c.name} ${c.face.description} ${c.face.tags.join(' ')}`.toLocaleLowerCase().includes(q));
       root.querySelector<HTMLElement>('[data-memory-list]')!.innerHTML = rows.slice(0, limit).map(c =>
-        `<article class="memory-pool-row"><div aria-hidden="true">${skillIconSvg(c.face.face, 36)}</div><div><b>${esc(c.name)}</b><small>${c.kind === 'skill' ? 'Skill' : 'Support'}</small><p>${esc(c.face.description)}</p></div><strong>${memoryChanceLabel(c.chance)}</strong></article>`).join('');
+        `<article class="memory-pool-row"><div aria-hidden="true">${skillIconSvg(c.face.face, 36)}</div><div><b>${esc(c.name)}</b><small>${c.kind === 'skill' ? 'Art' : 'Inscription'}</small><p>${esc(c.face.description)}</p></div><strong>${memoryChanceLabel(c.chance)}</strong></article>`).join('');
       root.querySelector<HTMLElement>('[data-memory-count]')!.textContent = rows.length ? `Showing ${Math.min(rows.length, limit)} of ${rows.length} matches` : pool.length ? 'No matching Memories.' : 'Every eligible Memory in this pool is unlocked.';
       more.hidden = limit >= rows.length;
     };

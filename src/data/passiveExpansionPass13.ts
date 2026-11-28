@@ -115,10 +115,10 @@ export const PASS13_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_p13_wil_grievous_blight', wedge: 'wil', theme: 'entropy', shape: 'fork', pass: 13,
     nodes: [
       n('entry', 'small', 'Compound Malady', '+6% ailment chance; 8% increased ailment magnitude.', m('statusChance', 'flat', 0.06), m('statusMagnitude', 'increased', 0.08)),
-      n('a', 'small', 'Festering Grain', '10% increased skill effect duration; +5% ailment chance.', m('effectDuration', 'increased', 0.10), m('statusChance', 'flat', 0.05)),
+      n('a', 'small', 'Festering Grain', '10% increased art effect duration; +5% ailment chance.', m('effectDuration', 'increased', 0.10), m('statusChance', 'flat', 0.05)),
       n('b', 'small', 'Layered Scourge', '10% increased ailment magnitude; +8 maximum insight.', m('statusMagnitude', 'increased', 0.10), m('insight', 'flat', 8)),
       n('', 'keystone', 'Twin-Blight Doctrine', 'Applying an ailment inflicts a second distinct ailment simultaneously (0.3s per-target ICD) and raises stackable ailment caps by +2; 22% less direct hit damage.', m('dualAilmentApply', 'flat', 1)),
-      n('tailA', 'notable', 'Creeping Saturation', '14% increased ailment magnitude; 12% increased skill effect duration; +10% chance to inflict poison and burn.', m('statusMagnitude', 'increased', 0.14), m('effectDuration', 'increased', 0.12), m('apply_poison', 'flat', 0.10), m('apply_burn', 'flat', 0.10)),
+      n('tailA', 'notable', 'Creeping Saturation', '14% increased ailment magnitude; 12% increased art effect duration; +10% chance to inflict poison and burn.', m('statusMagnitude', 'increased', 0.14), m('effectDuration', 'increased', 0.12), m('apply_poison', 'flat', 0.10), m('apply_burn', 'flat', 0.10)),
       n('tailB', 'notable', 'Terminal Virulence', 'Enemies carrying 3 or more distinct active ailments take 18% more damage over time; +8% ailment chance.', m('ailmentMultiDot', 'flat', 0.18), m('statusChance', 'flat', 0.08)),
     ],
   },
@@ -131,7 +131,7 @@ export const PASS13_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Tithe of the Afflicted', '8% increased minion damage; +5% ailment chance.', m('minionDamage', 'increased', 0.08), m('statusChance', 'flat', 0.05)),
       n('a1', 'small', 'Blight-Reaper', 'Minions inherit 12% of your ailment and critical bonuses; 6% increased chaos damage.', m('minionInheritStatus', 'flat', 0.12), m('damage', 'increased', 0.06, ['chaos'])),
-      n('b1', 'small', 'Censer-Smoke', '8% increased minion maximum life; 8% increased skill effect duration.', m('minionLife', 'increased', 0.08), m('effectDuration', 'increased', 0.08)),
+      n('b1', 'small', 'Censer-Smoke', '8% increased minion maximum life; 8% increased art effect duration.', m('minionLife', 'increased', 0.08), m('effectDuration', 'increased', 0.08)),
       n('mid', 'notable', 'Undying Offering', 'Slaying an afflicted enemy (or every 3rd hit vs afflicted elites/bosses) banks an Offering stack (up to 12, 8s duration), granting 2% more damage per stack to you and your minions.', m('offeringPower', 'flat', 0.02)),
       n('a2', 'small', 'Tallow Tribute', '1.5% increased cast speed and 1.5% increased minion movement speed per Offering stack.', g('castSpeed', 'increased', 0.015, 'offering'), g('minionMoveSpeed', 'increased', 0.015, 'offering')),
       n('b2', 'small', 'Incense of Rot', '+1.5% fire, cold, lightning, and chaos resistance per Offering stack.', g('fireRes', 'flat', 0.015, 'offering'), g('coldRes', 'flat', 0.015, 'offering'), g('lightningRes', 'flat', 0.015, 'offering'), g('chaosRes', 'flat', 0.015, 'offering')),

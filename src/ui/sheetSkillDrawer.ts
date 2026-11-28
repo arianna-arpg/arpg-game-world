@@ -81,7 +81,7 @@ export class SheetSkillInspector {
     this.slot = slot;
     this.skill = id;
     if (remount) {
-      slot.innerHTML = inst ? SHEET_SKILL_SHELL : '<div class="sheet-skill-empty">Learn a skill to inspect its statistics.</div>';
+      slot.innerHTML = inst ? SHEET_SKILL_SHELL : '<div class="sheet-skill-empty">Learn an art to inspect its statistics.</div>';
       this.drawer = slot.querySelector<HTMLElement>('[data-skill-drawer]') ?? undefined;
     }
     if (!inst || !this.drawer) { choice.expanded = false; return; }
@@ -126,6 +126,6 @@ export class SheetSkillInspector {
       if (activeLink) details.querySelector<HTMLElement>('[data-inspect-topic="'+CSS.escape(activeLink)+'"]')?.focus({preventScroll:true});
     }
     this.view = next;
-    this.tips.refresh();
+    if (this.tips.hasOriginWithin(drawer)) this.tips.refresh();
   }
 }

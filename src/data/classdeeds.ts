@@ -84,7 +84,7 @@ export const CLASS_DEEDS = {
   pyromancer: ask('fire_hits', 1500, 'land {n} fire hits', 'Land {n} hits that deal fire damage to living enemies. Lingering burns do not count as new hits.'),
   assassin: ask('hidden_finishes', 150, 'finish {n} enemies while concealed',
     'Deliver {n} killing blows while invisible or while your detectability is reduced. Concealment must still hold when the hit lands; critical hits alone do not count.'),
-  cleric: ask('mended_wounds', 9000, 'mend {n} life lost to hostile hits', 'Restore {n} life lost to enemy hits using healing skills, founts, or life orbs. Passive regeneration and self-inflicted wounds do not count.'),
+  cleric: ask('mended_wounds', 9000, 'mend {n} life lost to hostile hits', 'Restore {n} life lost to enemy hits using healing arts, founts, or life orbs. Passive regeneration and self-inflicted wounds do not count.'),
   blademaster: ask('melee_crits', 150, 'land {n} melee critical hits', 'Discover the Berserker and land {n} melee critical hits against living enemies.'),
   lancer: ask('projectile_hits', 600, 'land {n} projectile hits', 'Discover the Ranger and land {n} projectile hits against living enemies.'),
   skald: ask('rallied_finishes', 120, 'follow {n} warcries with a melee kill within 6 seconds',
@@ -98,5 +98,5 @@ export const CLASS_DEEDS = {
   sharper: ask('projectile_crits', 60, 'land {n} projectile critical hits', 'Discover the Swashbuckler and land {n} projectile critical hits against living enemies.'),
   firebrand: ask('panicked_hits', 150, 'hit panicked enemies {n} times', 'Discover the Beguiler and strike panicked enemies {n} times. Fear must already hold when the blow lands.'),
   runeweaver: ask('spells_refined', 6, `rehearse {n} different spells: use each ${spellPractice} times near enemies`,
-    `Use {n} different spell skills ${spellPractice} times apiece within 480 units of living enemies. Each spell fills one step after ${spellPractice} casts, across any number of lives. Echoes and triggered repeats do not count.`, false),
+    `Use {n} different spell arts ${spellPractice} times apiece within 480 units of living enemies. Each spell fills one step after ${spellPractice} casts, across any number of lives. Echoes and triggered repeats do not count.`, false),
 } as const;

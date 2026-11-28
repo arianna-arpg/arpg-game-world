@@ -67,7 +67,7 @@ export const OPTIONS_TABS = {
       <section class="options-section"><h2>Progression</h2>
       <div class="rebind-row">
         <span>Ability point prompt</span>
-        <button id="opt-treeprompt" title="When a skill completes a level band and mints an Ability point. OFF: the bar slot's gold pip blooms and keeps breathing, the SKILLS drawer and the Menu button wear the pip, and you spend it from the drawer or the tree whenever you like. ON: the chooser popup also opens at the next calm moment.">${s.treePrompt ? 'ON' : 'OFF'}</button>
+        <button id="opt-treeprompt" title="When an art completes a level band and mints an Ability point. OFF: the bar slot's gold pip blooms and keeps breathing, the ARTS drawer and the Menu button wear the pip, and you spend it from the drawer or the tree whenever you like. ON: the chooser popup also opens at the next calm moment.">${s.treePrompt ? 'ON' : 'OFF'}</button>
       </div>
       <div class="rebind-row">
         <span>Reawaken After Quit</span>
@@ -101,7 +101,7 @@ Towns keep their card in every mode, and cards never block a waypoint's click.">
       </div>
       </section>
       <section class="options-section"><h2>Keybindings</h2>
-      <p class="options-note">Choose a binding and press a key. Escape cancels. The mouse buttons use skills 1 and 2.</p>
+      <p class="options-note">Choose a binding and press a key. Escape cancels. The mouse buttons use arts 1 and 2.</p>
       <div class="rebind-list">${ACTION_IDS.filter(a => a !== 'focusItemTooltip').map(a => keyboardRow(s,a)).join('')}</div>
       </section>`,
   },
@@ -154,7 +154,7 @@ Towns keep their card in every mode, and cards never block a waypoint's click.">
       <section class="options-section"><h2>Tooltips</h2>
       <div class="rebind-row">
         <span>Tooltip detail</span>
-        <button id="opt-tooltipDetail" title="Compact keeps the short card. Full includes skill breakdowns and equipment comparisons from the moment a card opens. Neither expands while you read.">${s.tooltipDetail === 'full' ? 'FULL' : 'COMPACT'}</button>
+        <button id="opt-tooltipDetail" title="Compact keeps the short card. Full includes art breakdowns and equipment comparisons from the moment a card opens. Neither expands while you read.">${s.tooltipDetail === 'full' ? 'FULL' : 'COMPACT'}</button>
       </div>
       <div class="rebind-row">
         <span>Advanced tooltips by default</span>
@@ -220,7 +220,7 @@ ${ESCAPE_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}">${escapeModeOf(s.e
       </div>
       <div class="rebind-row">
         <span>Damage Effect Labels</span>
-        <button id="opt-damagelabels" aria-label="Damage effect labels" aria-pressed="${s.damageEffectLabels}" title="Name the skill or effect beside each number. In Summed mode, each effect has its own total.">${s.damageEffectLabels ? 'ON' : 'OFF'}</button>
+        <button id="opt-damagelabels" aria-label="Damage effect labels" aria-pressed="${s.damageEffectLabels}" title="Name the art or effect beside each number. In Summed mode, each effect has its own total.">${s.damageEffectLabels ? 'ON' : 'OFF'}</button>
       </div>
       <div class="rebind-row">
         <span>Floating Number Placement</span>
@@ -250,8 +250,8 @@ ALWAYS: pinned on (the min-maxer's steady readout)">${{
         <button id="opt-crowdedmeters" title="FIXED keeps bars at their usual position above each body. AVOID CROWD moves overlapping groups with a line to their owner.">${s.crowdedMeters ? 'AVOID CROWD' : 'FIXED'}</button>
       </div>
       <div class="rebind-row">
-        <span>Skill Cast Name</span>
-        <button id="opt-castname" title="Show the skill name above your hero while casting.">${s.castNameHint ? 'ON' : 'OFF'}</button>
+        <span>Art Cast Name</span>
+        <button id="opt-castname" title="Show the art name above your hero while casting.">${s.castNameHint ? 'ON' : 'OFF'}</button>
       </div>
       <div class="rebind-row">
         <span>Active Cast Slot Outline</span>
@@ -318,8 +318,8 @@ Fixed %: pins the buffer at that share of the window">${s.renderScale === 'auto'
         <button id="opt-memoryreveal" title="CINEMATIC reveals each Memory with a skippable animation. INSTANT unlocks immediately; View last result remains available in the Vault.">${s.memoryReveal === 'instant' ? 'INSTANT' : 'CINEMATIC'}</button>
       </div>
       <div class="rebind-row">
-        <span>Autoplay Memory Skill Previews</span>
-        <button id="opt-memorypreview" title="Automatically play the unlocked skill on the reveal screen. Reduced-motion preferences always require pressing Play.">${s.memoryPreview ? 'ON' : 'OFF'}</button>
+        <span>Autoplay Memory Art Previews</span>
+        <button id="opt-memorypreview" title="Automatically play the unlocked art on the reveal screen. Reduced-motion preferences always require pressing Play.">${s.memoryPreview ? 'ON' : 'OFF'}</button>
       </div>
       </section>`,
   },
@@ -352,8 +352,8 @@ Fixed %: pins the buffer at that share of the window">${s.renderScale === 'auto'
             ? 'border-color:var(--gold);color:var(--gold)' : 'opacity:0.55'}">${k.label}</button>`).join('')}</span>
       </div>
       <div class="rebind-row">
-        <span>Support ready message</span>
-        <button id="opt-supportready" title="Show a message in Skills when supports can be changed. Restrictions remain visible either way.">${s.supportReadyHint ? 'ON' : 'OFF'}</button>
+        <span>Inscription ready message</span>
+        <button id="opt-supportready" title="Show a message in Arts when inscriptions can be changed. Restrictions remain visible either way.">${s.supportReadyHint ? 'ON' : 'OFF'}</button>
       </div>
       <div class="rebind-row">
         <span>Pickup Feed (right flank)</span>

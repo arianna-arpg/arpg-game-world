@@ -91,8 +91,34 @@ export interface StarSocketRings {
   s2Index: Map<string, number>;
 }
 
-let socketCacheCount = -1;
 let socketCache: StarSocketRings | null = null;
+let cachedPassiveIds: string[] | null = null;
+let cachedLastPassiveId = '';
+let cachedFirstPassiveId = '';
+
+export function invalidatePassiveRingCache(): void {
+  socketCache = null;
+  cachedPassiveIds = null;
+  cachedLastPassiveId = '';
+  cachedFirstPassiveId = '';
+  adjCache.clear();
+}
+
+function getPassiveNodeIds(): readonly string[] {
+  if (
+    cachedPassiveIds !== null &&
+    (cachedPassiveIds.length === 0 || (cachedFirstPassiveId in PASSIVE_NODES && cachedLastPassiveId in PASSIVE_NODES))
+  ) {
+    return cachedPassiveIds;
+  }
+  const ids = Object.keys(PASSIVE_NODES);
+  cachedPassiveIds = ids;
+  cachedFirstPassiveId = ids[0] ?? '';
+  cachedLastPassiveId = ids[ids.length - 1] ?? '';
+  socketCache = null;
+  adjCache.clear();
+  return ids;
+}
 
 function angleOf(node: PassiveNode): number {
   let a = Math.atan2(node.y - STAR_CENTER.y, node.x - STAR_CENTER.x);
@@ -102,12 +128,13 @@ function angleOf(node: PassiveNode): number {
 
 /** Lazily extract and cache the 36 S1 (R=2020) and 27 S2 (R=2470) socket rings. */
 export function starSocketRings(): StarSocketRings {
-  const all = Object.values(PASSIVE_NODES);
-  if (socketCache && socketCacheCount === all.length) return socketCache;
+  const ids = getPassiveNodeIds();
+  if (socketCache) return socketCache;
   const s1Nodes: PassiveNode[] = [];
   const s2Nodes: PassiveNode[] = [];
-  for (const n of all) {
-    if (n.vocation !== undefined || n.realm !== undefined || n.kind !== 'attr') continue;
+  for (let i = 0; i < ids.length; i++) {
+    const n = PASSIVE_NODES[ids[i]];
+    if (!n || n.vocation !== undefined || n.realm !== undefined || n.kind !== 'attr') continue;
     const r = Math.hypot(n.x - STAR_CENTER.x, n.y - STAR_CENTER.y);
     if (Math.abs(r - RING1_INNER_R) < 12) s1Nodes.push(n);
     else if (Math.abs(r - RING2_INNER_R) < 12) s2Nodes.push(n);
@@ -122,7 +149,6 @@ export function starSocketRings(): StarSocketRings {
     s2,
     s2Index: new Map(s2.map((id, i) => [id, i])),
   };
-  socketCacheCount = all.length;
   return socketCache;
 }
 
@@ -189,7 +215,6 @@ export function remapCrossSeamEdge(
   return { a: aId, b: bId, routeSteps: lowRing === 1 ? rot.middle : 0 };
 }
 
-let adjCacheNodeCount = -1;
 const adjCache = new Map<string, Record<string, string[]>>();
 
 /** Effective adjacency map under the given ring rotations.
@@ -197,21 +222,18 @@ const adjCache = new Map<string, Record<string, string[]>>();
 export function rotatedPassiveAdjacency(rot?: Partial<StarRingRotations> | null): Record<string, string[]> {
   if (isDefaultRingRotations(rot)) return PASSIVE_ADJACENCY;
   const clean = sanitizeRingRotations(rot);
-  const nodeCount = Object.keys(PASSIVE_NODES).length;
-  if (adjCacheNodeCount !== nodeCount) {
-    adjCache.clear();
-    adjCacheNodeCount = nodeCount;
-  }
+  const ids = getPassiveNodeIds();
   const key = `${clean.middle}:${clean.outer}`;
   const hit = adjCache.get(key);
   if (hit) return hit;
 
   const sockets = starSocketRings();
   const out: Record<string, string[]> = {};
-  for (const id of Object.keys(PASSIVE_NODES)) out[id] = [];
+  for (let i = 0; i < ids.length; i++) out[ids[i]] = [];
 
   const seen = new Set<string>();
-  for (const aId of Object.keys(PASSIVE_NODES)) {
+  for (let i = 0; i < ids.length; i++) {
+    const aId = ids[i];
     for (const bId of PASSIVE_ADJACENCY[aId] ?? []) {
       if (!PASSIVE_NODES[bId]) continue;
       const edgeKey = aId < bId ? `${aId}|${bId}` : `${bId}|${aId}`;

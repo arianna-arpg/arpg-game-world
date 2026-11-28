@@ -63,6 +63,7 @@ export type UiScaleMode = 'zoom' | 'scale' | 'self';
  *  commented with what they are, not what they look like. */
 export const UI_SCALE_SURFACES: ReadonlyArray<{ sel: string; mode: UiScaleMode }> = [
   { sel: '.panel', mode: 'zoom' },                        // every static panel root (index.html)
+  { sel: 'body > .inspection-tooltip', mode: 'zoom' },    // body-mounted inspection popovers (from #tooltip / .choice-popup)
   { sel: '#hint-bar', mode: 'zoom' },                     // bottom keybind strip (its own translateX(-50%) is untouched — zoom ≠ transform)
   { sel: `.${UI_SCALE_CFG.markerClass}`, mode: 'zoom' },  // dynamic overlay roots that opted in
   { sel: '.tooltip', mode: 'scale' },                     // the hover card — placed at the cursor in viewport px (ui/tooltip.ts)

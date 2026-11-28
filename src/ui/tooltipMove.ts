@@ -15,33 +15,45 @@ export function enableTooltipMove(card: HTMLElement, move: (position: TooltipPos
       pending = undefined;
     }
   };
+  const end = (): void => {
+    const id = drag?.id;
+    flush();
+    drag = undefined;
+    card.removeAttribute('data-inspect-drag');
+    if (id !== undefined) {
+      try { if (card.hasPointerCapture(id)) card.releasePointerCapture(id); } catch {}
+    }
+  };
   card.addEventListener('pointerdown',event => {
     const hit = event.target as Element;
     if (!enabled() || event.button !== 0 || !event.isPrimary || !hit.closest('.tt-title') || hit.closest('button,a')) return;
     const rect = card.getBoundingClientRect();
     drag = {id:event.pointerId,dx:event.clientX-rect.left,dy:event.clientY-rect.top};
     pending = undefined;
-    card.setPointerCapture(event.pointerId);
+    try { card.setPointerCapture(event.pointerId); } catch {}
     card.toggleAttribute('data-inspect-drag',true);
     card.focus({preventScroll:true});
     event.preventDefault();
   });
   card.addEventListener('pointermove',event => {
     if (!drag || drag.id !== event.pointerId || !enabled()) return;
+    if (event.pointerType === 'mouse' && (event.buttons & 1) === 0) {
+      end();
+      return;
+    }
     pending = {x:event.clientX-drag.dx,y:event.clientY-drag.dy};
     if (!rafId) rafId = requestAnimationFrame(flush);
   });
   card.addEventListener('pointerup',event => {
     if (drag && drag.id === event.pointerId) {
       if (enabled()) pending = {x:event.clientX-drag.dx,y:event.clientY-drag.dy};
-      flush();
+      end();
     }
   });
-  card.addEventListener('lostpointercapture',() => {
-    flush();
-    drag = undefined;
-    card.removeAttribute('data-inspect-drag');
+  card.addEventListener('pointercancel',event => {
+    if (drag && drag.id === event.pointerId) end();
   });
+  card.addEventListener('lostpointercapture',end);
   card.addEventListener('keydown',event => {
     if (!enabled() || !event.shiftKey || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
     flush();

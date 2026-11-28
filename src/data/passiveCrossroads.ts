@@ -12,7 +12,7 @@ const option = (id: string, name: string, description: string, ...mods: Modifier
 export const CROSSROADS_PURSUITS = registerChoiceGroup({
   id: 'crossroads_pursuits', name: 'Pursuits: Choose How You Fight', unique: 'character',
   options: [
-    option('dance', 'Dance Between Blows', '12% increased damage and 8% increased cast speed if you have used a movement skill recently.',
+    option('dance', 'Dance Between Blows', '12% increased damage and 8% increased cast speed if you have used a movement art recently.',
       mod('damage', 'increased', .12, undefined, 'recentlyMoved'), mod('castSpeed', 'increased', .08, undefined, 'recentlyMoved')),
     option('counter', 'Answer the Blow', '+3% block chance. 16% increased melee damage if you have blocked recently.',
       mod('damage', 'increased', .16, ['melee'], 'recentlyBlocked'), mod('blockChance', 'flat', .03)),
@@ -26,11 +26,11 @@ export const CROSSROADS_PURSUITS = registerChoiceGroup({
       gaugeMod('damage', 'increased', .02, 'life:missing'), mod('lifeLeech', 'flat', .01)),
     option('focus', 'Keep Your Distance', 'While you have not been hit recently, regenerate 1% of maximum life per second and deal 10% increased projectile damage.',
       mod('lifeRegenPct', 'flat', .01, undefined, 'notHurtRecently'), mod('damage', 'increased', .10, ['projectile'], 'notHurtRecently')),
-    option('weaver', 'Change the Rhythm', 'While weaving different skills, gain 14% increased damage and 8% increased cast speed.',
+    option('weaver', 'Change the Rhythm', 'While weaving different arts, gain 14% increased damage and 8% increased cast speed.',
       mod('damage', 'increased', .14, undefined, 'comboVaried'), mod('castSpeed', 'increased', .08, undefined, 'comboVaried')),
-    option('devotee', 'Perfect One Motion', 'While repeating the same skill, gain 14% increased damage and 8% increased attack speed.',
+    option('devotee', 'Perfect One Motion', 'While repeating the same art, gain 14% increased damage and 8% increased attack speed.',
       mod('damage', 'increased', .14, undefined, 'comboRepeated'), mod('attackSpeed', 'increased', .08, undefined, 'comboRepeated')),
-    option('engineer', 'Prepare the Ground', 'Construct skills cost 12% less mana and have 12% increased effect duration.',
+    option('engineer', 'Prepare the Ground', 'Construct arts cost 12% less mana and have 12% increased effect duration.',
       mod('manaCost', 'more', -.12, ['construct']), mod('effectDuration', 'increased', .12, ['construct'])),
     option('healer', 'Mend and Return', '12% increased damage and 10% increased armor if you have been healed recently.',
       mod('damage', 'increased', .12, undefined, 'recentlyHealed'), mod('armor', 'increased', .10, undefined, 'recentlyHealed')),
@@ -42,7 +42,7 @@ export const CROSSROADS_PURSUITS = registerChoiceGroup({
 export const CROSSROADS_TECHNIQUES = registerChoiceGroup({
   id: 'crossroads_techniques', name: 'Techniques: Shape Your Pursuit', unique: 'character',
   options: [
-    option('momentum', 'Carry Momentum', '15% increased attack speed if you have used a movement skill recently.', mod('attackSpeed', 'increased', .15, undefined, 'recentlyMoved')),
+    option('momentum', 'Carry Momentum', '15% increased attack speed if you have used a movement art recently.', mod('attackSpeed', 'increased', .15, undefined, 'recentlyMoved')),
     option('evasion', 'Slip and Answer', '+8% critical strike chance if you have evaded recently.', mod('critChance', 'flat', .08, undefined, 'recentlyEvaded')),
     option('recovery', 'Recover Under Fire', 'Recovers 12% of life lost to hits over 6 seconds.', mod('recuperate', 'flat', .12)),
     option('thorns', 'Living Briars', '+4 thorns. Gain additional thorns equal to 30% of your base life regeneration.', mod('thorns', 'flat', 4), linkMod('thorns', 'lifeRegen', .30)),
@@ -55,7 +55,7 @@ export const CROSSROADS_TECHNIQUES = registerChoiceGroup({
     option('harvest', 'Harvest the Fight', 'Gain 2 life and 2 mana on kill.', mod('manaOnKill', 'flat', 2), mod('lifeOnKill', 'flat', 2)),
     option('ward', 'Mending Leaves a Mark', 'Being healed grants a ward equal to 5% of maximum life.', mod('proc_mending_ward', 'flat', 1)),
     option('poise', 'Unbroken Intent', '+10 maximum poise; 12% increased damage while your poise is unbroken.', mod('damage', 'increased', .12, undefined, 'poised'), mod('poise', 'flat', 10)),
-    option('duration', 'Let It Linger', '15% increased skill effect duration.', mod('effectDuration', 'increased', .15)),
+    option('duration', 'Let It Linger', '15% increased art effect duration.', mod('effectDuration', 'increased', .15)),
     option('reach', 'Claim More Ground', '12% increased area of effect.', mod('aoeRadius', 'increased', .12)),
     option('velocity', 'Choose the Long Shot', '20% increased projectile speed; 8% increased projectile damage.', mod('projectileSpeed', 'increased', .20), mod('damage', 'increased', .08, ['projectile'])),
     { id: 'conduit', name: 'Feed Your Footing', description: '+10 maximum poise. Drains 2% of maximum mana per second to restore poise at a 1:1 ratio. Stops below 50% mana or when poise is full.', mods: [mod('poise', 'flat', 10)], conduit: { from: 'mana', to: 'poise', drainPct: .02, ratio: 1, floor: .5 } },
@@ -81,8 +81,8 @@ export const CROSSROADS_SCHOOLS = [
     option('persistence', 'Denied Once', 'When your melee hit is evaded, your next melee hit within 5 seconds gains +50% critical strike chance and deals 30% more damage.', mod('proc_overpower', 'flat', 1)),
     option('crit', 'Follow the Spark', '10% increased attack and cast speed if you have dealt a critical strike recently.', mod('attackSpeed', 'increased', .10, undefined, 'recentlyCrit'), mod('castSpeed', 'increased', .10, undefined, 'recentlyCrit')),
     option('rush', 'Keep the Hunt Alive', '8% increased movement speed if you have killed recently.', mod('moveSpeed', 'increased', .08, undefined, 'recentlyKilled')),
-    option('rhythm', 'Rhythmic Economy', '15% reduced mana cost while repeating the same skill.', mod('manaCost', 'increased', -.15, undefined, 'comboRepeated')),
-    option('variety', 'Improvised Economy', '15% reduced mana cost while weaving different skills.', mod('manaCost', 'increased', -.15, undefined, 'comboVaried')),
+    option('rhythm', 'Rhythmic Economy', '15% reduced mana cost while repeating the same art.', mod('manaCost', 'increased', -.15, undefined, 'comboRepeated')),
+    option('variety', 'Improvised Economy', '15% reduced mana cost while weaving different arts.', mod('manaCost', 'increased', -.15, undefined, 'comboVaried')),
     option('execution', 'The Last Beat', '+25% critical strike multiplier against low-life enemies.', mod('critMulti', 'flat', .25, ['vs:lowLife'])),
   ]),
   school('arcana', 'Arcana: Spell Engines and Resource Weaving', [
@@ -97,9 +97,9 @@ export const CROSSROADS_SCHOOLS = [
     option('company', 'Shelter in Company', '2% increased armor per active minion.', gaugeMod('armor', 'increased', .02, 'minions')),
     option('funeral', 'Tended Pack', 'Minions gain 18% increased damage if you have been healed recently.', mod('minionDamage', 'increased', .18, undefined, 'recentlyHealed')),
     option('bodies', 'Durable Company', '15% increased minion life; 5% increased minion movement speed.', mod('minionLife', 'increased', .15), mod('minionMoveSpeed', 'increased', .05)),
-    option('gather', 'Gather the Fallen', 'Corpse skills consume or raise 1 additional corpse.', mod('corpseBatch', 'flat', 1)),
+    option('gather', 'Gather the Fallen', 'Corpse arts consume or raise 1 additional corpse.', mod('corpseBatch', 'flat', 1)),
     option('choir', 'Wakeflame Choir', 'Gain 1 Wakeflame every 15 seconds. Minions deal 2% increased damage per Wakeflame held.', mod('chargeRegen_wakeflame', 'flat', 1 / 15), gaugeMod('minionDamage', 'increased', .02, 'charge:wakeflame')),
-    option('patience', 'Patient Keeper', 'Summon skills cost 15% less mana.', mod('manaCost', 'more', -.15, ['summon'])),
+    option('patience', 'Patient Keeper', 'Summon arts cost 15% less mana.', mod('manaCost', 'more', -.15, ['summon'])),
   ]),
   school('guile', 'Guile: Evasive Play and Selective Targets', [
     option('flank', 'Open Their Back', '+20% critical strike multiplier when striking an enemy from behind.', mod('critMulti', 'flat', .20, ['vs:behind'])),
@@ -112,10 +112,10 @@ export const CROSSROADS_SCHOOLS = [
   school('devices', 'Devices: Projectiles, Traps and Prepared Ground', [
     option('rack', 'Practiced Hands', '18% increased reload speed.', mod('reloadSpeed', 'increased', .18)),
     option('flight', 'Patient Flight', '20% reduced projectile speed; 15% increased projectile damage.', mod('projectileSpeed', 'increased', -.20), mod('damage', 'increased', .15, ['projectile'])),
-    option('area', 'Patient Construction', '12% increased area of effect for construct skills.', mod('aoeRadius', 'increased', .12, ['construct'])),
+    option('area', 'Patient Construction', '12% increased area of effect for construct arts.', mod('aoeRadius', 'increased', .12, ['construct'])),
     option('breach', 'Tools for the Job', '20% increased damage against guarding enemies.', mod('damage', 'increased', .20, ['vs:guarding'])),
-    option('timing', 'Reset the Workshop', '12% increased cooldown recovery for construct skills.', mod('cooldownRecovery', 'increased', .12, ['construct'])),
-    option('munitions', 'Stretch the Magazine', '15% reduced mana cost for munition skills; 10% increased munition damage.', mod('manaCost', 'increased', -.15, ['munition']), mod('damage', 'increased', .10, ['munition'])),
+    option('timing', 'Reset the Workshop', '12% increased cooldown recovery for construct arts.', mod('cooldownRecovery', 'increased', .12, ['construct'])),
+    option('munitions', 'Stretch the Magazine', '15% reduced mana cost for munition arts; 10% increased munition damage.', mod('manaCost', 'increased', -.15, ['munition']), mod('damage', 'increased', .10, ['munition'])),
   ]),
   school('bastion', 'Bastion: Guard, Retaliation and Resource Exchange', [
     option('spines', 'Carried Spines', '+5 thorns. Adds 10% of your thorns to hit damage.', mod('thorns', 'flat', 5), mod('thornsToHit', 'flat', .10)),
@@ -127,9 +127,9 @@ export const CROSSROADS_SCHOOLS = [
   ]),
   school('chorus', 'Chorus: Restoration, Songs and Shared Strength', [
     option('friends', 'Courage in Company', '2% increased damage per nearby ally.', gaugeMod('damage', 'increased', .02, 'allies:near')),
-    option('song', 'The Long Verse', '18% increased effect duration for song skills.', mod('effectDuration', 'increased', .18, ['song'])),
+    option('song', 'The Long Verse', '18% increased effect duration for song arts.', mod('effectDuration', 'increased', .18, ['song'])),
     option('renew', 'Breath Between Verses', 'Regenerate 1.5% of maximum mana per second while you have not been hit recently.', mod('manaRegenPct', 'flat', .015, undefined, 'notHurtRecently')),
-    option('grace', 'Grace in Motion', 'Regenerate 1% of maximum life per second if you have used a movement skill recently.', mod('lifeRegenPct', 'flat', .01, undefined, 'recentlyMoved')),
+    option('grace', 'Grace in Motion', 'Regenerate 1% of maximum life per second if you have used a movement art recently.', mod('lifeRegenPct', 'flat', .01, undefined, 'recentlyMoved')),
     option('choir', 'Sheltering Choir', 'Gain 1 Wakeflame every 15 seconds. Regenerate +0.15 life per second per Wakeflame held.', mod('chargeRegen_wakeflame', 'flat', 1 / 15), gaugeMod('lifeRegen', 'flat', .15, 'charge:wakeflame')),
     option('respite', 'Room to Recover', '12% increased evasion and 6% increased movement speed if you have been healed recently.', mod('evasion', 'increased', .12, undefined, 'recentlyHealed'), mod('moveSpeed', 'increased', .06, undefined, 'recentlyHealed')),
   ]),
@@ -139,7 +139,7 @@ export const CROSSROADS_SCHOOLS = [
     option('debt', 'Power in the Empty Well', '2% increased spell damage per 10% missing mana.', gaugeMod('damage', 'increased', .02, 'mana:missing', ['spell'])),
     option('blood', 'Careful Desperation', 'While on low life, gain 12% increased cast speed and 1.5% life leech.', mod('castSpeed', 'increased', .12, undefined, 'lowLife'), mod('lifeLeech', 'flat', .015, undefined, 'lowLife')),
     option('fury', 'A Slow Anger', 'Gain 1 Fury charge every 5 seconds, up to 5 charges.', mod('proc_slow_burn', 'flat', 1)),
-    option('chronicle', 'Hold the Moment', '25% increased effect duration and 15% increased cooldown recovery for chrono skills.', mod('effectDuration', 'increased', .25, ['chrono']), mod('cooldownRecovery', 'increased', .15, ['chrono'])),
+    option('chronicle', 'Hold the Moment', '25% increased effect duration and 15% increased cooldown recovery for chrono arts.', mod('effectDuration', 'increased', .25, ['chrono']), mod('cooldownRecovery', 'increased', .15, ['chrono'])),
   ]),
 ];
 

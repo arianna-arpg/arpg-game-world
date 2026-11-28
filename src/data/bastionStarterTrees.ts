@@ -48,7 +48,7 @@ export const BASTION_STARTER_TREES: Record<string, SkillTreeSpec> = {
     n('quilled_answer', 'Quilled Answer', 'Adds 100% of your thorns as physical damage to this hit, but has 15% less attack speed.', [mod('thornsToHit', 'flat', 1), mod('attackSpeed', 'more', -0.15)]),
     [n('deep_answer', 'Drive the Quills', 'Hits always inflict bleed.', [mod('apply_bleed', 'flat', 1)]),
       n('barbed_answer', 'Barbed Answer', '40% increased physical ailment magnitude.', [mod('statusMagnitude', 'increased', 0.4, ['physical'])]),
-      n('feeding_answer', 'Feed the Answer', 'Recover life equal to 6% of bleed damage dealt by this skill.', [mod('dotLeech_bleed', 'flat', 0.06)])],
+      n('feeding_answer', 'Feed the Answer', 'Recover life equal to 6% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.06)])],
     [n('ready_answer', 'Answer Again', '40% increased cooldown recovery.', [mod('cooldownRecovery', 'increased', 0.4)]),
       n('hungry_answer', 'Claim Restitution', 'Leech 10% of hit damage as life.', [mod('lifeLeech', 'flat', 0.1)]),
       n('certain_answer', 'Certain Answer', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)])],
@@ -117,7 +117,7 @@ export const BASTION_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], recovery('shout')),
 
   stone_rampart: tree([
-    n('holding_masonry', 'Holding Masonry', 'Wall segments taunt nearby enemies and have 50% more life, but the skill costs 25% more mana.', [mod('constructTaunt', 'flat', 1), mod('minionLife', 'more', 0.5), mod('manaCost', 'more', 0.25)]),
+    n('holding_masonry', 'Holding Masonry', 'Wall segments taunt nearby enemies and have 50% more life, but the art costs 25% more mana.', [mod('constructTaunt', 'flat', 1), mod('minionLife', 'more', 0.5), mod('manaCost', 'more', 0.25)]),
     [n('deep_masonry', 'Deep Foundations', '40% increased wall duration.', [mod('effectDuration', 'increased', 0.4)]),
       n('second_masonry', 'Another Course', '+3 maximum active wall segments.', [mod('constructMaxCount', 'flat', 3)]),
       n('stout_masonry', 'Thick Stone', '50% increased segment life.', [mod('minionLife', 'increased', 0.5)])],

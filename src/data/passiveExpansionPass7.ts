@@ -36,10 +36,10 @@ export const PASS7_CLUSTERS: ExpansionCluster[] = [
     id: 'exp_p7_str_trauma', wedge: 'str', theme: 'life', shape: 'keystoneTail', pass: 7,
     nodes: [
       n('entry', 'small', 'Bruised Momentum', '2% increased melee damage per recent wound stack.', g('damage', 'increased', 0.02, 'wounds', ['melee'])),
-      n('a', 'small', 'Bloodied Edge', 'Skill casts inflict 2% of maximum life as voluntary trauma; 2.5% increased physical damage per recent wound stack.', m('traumaCost', 'flat', 0.02), g('damage', 'increased', 0.025, 'wounds', ['physical'])),
+      n('a', 'small', 'Bloodied Edge', 'Art casts inflict 2% of maximum life as voluntary trauma; 2.5% increased physical damage per recent wound stack.', m('traumaCost', 'flat', 0.02), g('damage', 'increased', 0.025, 'wounds', ['physical'])),
       n('b', 'small', 'Scarred Grit', '+0.12% maximum life regenerated per second per recent wound stack.', g('lifeRegenPct', 'flat', 0.0012, 'wounds')),
       n('', 'notable', 'Blood-Drunk Frenzy', '2% increased attack speed and 3.5% increased physical damage per recent wound stack.', g('attackSpeed', 'increased', 0.02, 'wounds'), g('damage', 'increased', 0.035, 'wounds', ['physical'])),
-      n('tail', 'keystone', 'Self-Minted Martyr', 'Skill casts inflict 4% of maximum life as voluntary trauma; 2.5% more damage per recent wound stack (up to 25); maximum Energy Shield becomes 0.', m('traumaCost', 'flat', 0.04), g('damage', 'more', 0.025, 'wounds'), m('energyShield', 'override', 0)),
+      n('tail', 'keystone', 'Self-Minted Martyr', 'Art casts inflict 4% of maximum life as voluntary trauma; 2.5% more damage per recent wound stack (up to 25); maximum Energy Shield becomes 0.', m('traumaCost', 'flat', 0.04), g('damage', 'more', 0.025, 'wounds'), m('energyShield', 'override', 0)),
     ],
   },
 
@@ -163,10 +163,10 @@ export const PASS7_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p7_wil_trauma_hex', wedge: 'wil', theme: 'entropy', shape: 'diamond', pass: 7,
     nodes: [
-      n('entry', 'small', 'Blood-Inscribed', 'Skill casts inflict 2% of maximum life as voluntary trauma; 2% increased chaos damage per recent wound stack.', m('traumaCost', 'flat', 0.02), g('damage', 'increased', 0.02, 'wounds', ['chaos'])),
+      n('entry', 'small', 'Blood-Inscribed', 'Art casts inflict 2% of maximum life as voluntary trauma; 2% increased chaos damage per recent wound stack.', m('traumaCost', 'flat', 0.02), g('damage', 'increased', 0.02, 'wounds', ['chaos'])),
       n('a', 'small', 'Pain-Fed Rot', '3% increased ailment magnitude per recent wound stack.', g('statusMagnitude', 'increased', 0.03, 'wounds')),
       n('b', 'small', 'Fevered Mind', '1.8% increased cast speed per recent wound stack.', g('castSpeed', 'increased', 0.018, 'wounds')),
-      n('', 'notable', 'Flagellant\'s Liturgy', 'Skill casts inflict 3% of maximum life as voluntary trauma; 3.5% increased spell damage and 3.5% increased ailment magnitude per recent wound stack.', m('traumaCost', 'flat', 0.03), g('damage', 'increased', 0.035, 'wounds', ['spell']), g('statusMagnitude', 'increased', 0.035, 'wounds')),
+      n('', 'notable', 'Flagellant\'s Liturgy', 'Art casts inflict 3% of maximum life as voluntary trauma; 3.5% increased spell damage and 3.5% increased ailment magnitude per recent wound stack.', m('traumaCost', 'flat', 0.03), g('damage', 'increased', 0.035, 'wounds', ['spell']), g('statusMagnitude', 'increased', 0.035, 'wounds')),
     ],
   },
   {
@@ -185,10 +185,10 @@ export const PASS7_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p7_wis_cooldown_rite', wedge: 'wis', theme: 'time', shape: 'diamond', pass: 7,
     nodes: [
-      n('entry', 'small', 'Patient Rite', 'Skills gain 2.5% more hit damage per second of effective cooldown.', m('cooldownPower', 'flat', 0.025)),
+      n('entry', 'small', 'Patient Rite', 'Arts gain 2.5% more hit damage per second of effective cooldown.', m('cooldownPower', 'flat', 0.025)),
       n('a', 'small', 'Ceremonial Cadence', '10% increased cooldown recovery rate.', m('cooldownRecovery', 'increased', 0.10)),
-      n('b', 'small', 'Deep Incantation', '12% increased skill effect duration; skills gain 2.5% more hit damage per second of effective cooldown.', m('effectDuration', 'increased', 0.12), m('cooldownPower', 'flat', 0.025)),
-      n('', 'notable', 'Solemn Invocation', 'Skills gain 6% more hit damage per second of effective cooldown; 15% increased skill-charge recovery.', m('cooldownPower', 'flat', 0.06), m('skillChargeRate', 'increased', 0.15)),
+      n('b', 'small', 'Deep Incantation', '12% increased art effect duration; arts gain 2.5% more hit damage per second of effective cooldown.', m('effectDuration', 'increased', 0.12), m('cooldownPower', 'flat', 0.025)),
+      n('', 'notable', 'Solemn Invocation', 'Arts gain 6% more hit damage per second of effective cooldown; 15% increased art-charge recovery.', m('cooldownPower', 'flat', 0.06), m('skillChargeRate', 'increased', 0.15)),
     ],
   },
   {
@@ -208,11 +208,11 @@ export const PASS7_CLUSTERS: ExpansionCluster[] = [
   {
     id: 'exp_p7_cha_hourglass', wedge: 'cha', theme: 'time', shape: 'keystoneTail', pass: 7,
     nodes: [
-      n('entry', 'small', 'Weighted Beat', 'Skills gain 2.5% more hit damage per second of effective cooldown.', m('cooldownPower', 'flat', 0.025)),
+      n('entry', 'small', 'Weighted Beat', 'Arts gain 2.5% more hit damage per second of effective cooldown.', m('cooldownPower', 'flat', 0.025)),
       n('a', 'small', 'Measured Meter', '10% increased cooldown recovery rate.', m('cooldownRecovery', 'increased', 0.10)),
-      n('b', 'small', 'Deep Cadence', 'Skills gain 3% more hit damage per second of effective cooldown.', m('cooldownPower', 'flat', 0.03)),
-      n('', 'notable', 'Monumental Tempo', 'Skills gain 6% more hit damage per second of effective cooldown; 12% increased cooldown recovery rate.', m('cooldownPower', 'flat', 0.06), m('cooldownRecovery', 'increased', 0.12)),
-      n('tail', 'keystone', 'Tolling Hourglass', 'All skills gain +1.5s added cooldown and deal +10% more hit damage per second of effective cooldown (up to 12s); your Attack Speed and Cast Speed are fixed at 100%.', m('addedCooldown', 'flat', 1.5), m('cooldownPower', 'flat', 0.10), m('attackSpeed', 'override', 1), m('castSpeed', 'override', 1)),
+      n('b', 'small', 'Deep Cadence', 'Arts gain 3% more hit damage per second of effective cooldown.', m('cooldownPower', 'flat', 0.03)),
+      n('', 'notable', 'Monumental Tempo', 'Arts gain 6% more hit damage per second of effective cooldown; 12% increased cooldown recovery rate.', m('cooldownPower', 'flat', 0.06), m('cooldownRecovery', 'increased', 0.12)),
+      n('tail', 'keystone', 'Tolling Hourglass', 'All arts gain +1.5s added cooldown and deal +10% more hit damage per second of effective cooldown (up to 12s); your Attack Speed and Cast Speed are fixed at 100%.', m('addedCooldown', 'flat', 1.5), m('cooldownPower', 'flat', 0.10), m('attackSpeed', 'override', 1), m('castSpeed', 'override', 1)),
     ],
   },
   {

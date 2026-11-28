@@ -2882,7 +2882,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   // A shrieking skull of flame: fast, untouchable, briefly alive — the
   // Raging Spirit swarm body (Summon Raging Spirit / Spirit Pyre).
   raging_spirit: {
-    id: 'raging_spirit', name: 'Raging Spirit',
+    id: 'raging_spirit', name: 'Cinderskull',
     color: '#ff8a4a', shape: 'circle', radius: 8, material: 'ethereal', look: 'raging_deathmask',
     base: { life: 18, moveSpeed: 230, accuracy: 90, mana: 0 },
     skills: ['claw'],

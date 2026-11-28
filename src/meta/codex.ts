@@ -49,7 +49,7 @@ export function codexSkillIds(): string[] {
 function skillEntries(a: Account): CodexEntry[] {
   return codexSkillIds().map((id, i) => {
     const s = SKILLS[id], key = `skills:${i}`;
-    if (!isSkillUnlockedForDrop(a, id)) return shrouded(key, s.name, 'skill');
+    if (!isSkillUnlockedForDrop(a, id)) return shrouded(key, s.name, 'art');
     const r = row(key, s.name, s.description, [...s.tags], [
       ...skillReferenceFacts(s),
       fact('Casting', s.castMode ?? 'cast'), fact('Maximum trained level', skillMaxLevel(s)),
@@ -66,11 +66,11 @@ function skillEntries(a: Account): CodexEntry[] {
 function supportEntries(a: Account): CodexEntry[] {
   return Object.values(SUPPORTS).filter(s => s.weight > 0).map((s, i) => {
     const key = `supports:${i}`;
-    if (!isSupportUnlockedForDrop(a, s.id)) return shrouded(key, s.name, 'support');
+    if (!isSupportUnlockedForDrop(a, s.id)) return shrouded(key, s.name, 'inscription');
     const r = row(key, s.name, s.description, [...new Set([...(s.requiresTags ?? []), ...(s.grantsTags ?? [])])], [
-      fact('Accepts any of', s.requiresTags?.join(' · ') || 'Any skill tag'),
+      fact('Accepts any of', s.requiresTags?.join(' · ') || 'Any art tag'),
       ...(s.excludeTags?.length ? [fact('Excludes', s.excludeTags.join(' · '))] : []),
-      fact('At level 1', mods(s.mods) || 'Changes the skill’s behavior'),
+      fact('At level 1', mods(s.mods) || 'Changes the art’s behavior'),
       ...(s.perLevel?.length ? [fact('Per additional level', mods(s.perLevel))] : []),
       fact('Maximum trained level', supportMaxLevel(s)),
     ]);
@@ -140,7 +140,7 @@ function classEntries(a: Account): CodexEntry[] {
     }
     const r = row(key, c.name, c.description, ['Class'], [
       fact('Starting attributes', ATTRIBUTE_IDS.map(id => `${ATTRIBUTES[id].short} ${c.attributes[id]}`).join(' · ')),
-      fact('Starting skills', c.bar.flatMap(id => id && SKILLS[id] ? [SKILLS[id].name] : []).join(' · ')),
+      fact('Starting arts', c.bar.flatMap(id => id && SKILLS[id] ? [SKILLS[id].name] : []).join(' · ')),
       ...(c.innate?.length ? [fact('Innate modifiers', mods(c.innate))] : []),
       ...(unlock ? classUnlockProgress(a, unlock).rows.map(p => fact(p.met ? 'Fulfilled deed' : 'Deed', p.label)) : []),
     ]);
@@ -172,7 +172,7 @@ export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
   rarities: () => Object.entries(RARITY_DEFS).map(([id, d]) => row(`rarities:${id}`, d.label || 'Normal',
     id === 'magic' ? 'Magic cohorts share a pack mechanic. Individual rarity modifiers and pack effects are separate.' : 'Rarity scales a creature’s base statistics and rewards.', ['Rarity'], [
       fact('Life multiplier', `×${d.lifeMul}`), fact('Damage multiplier', `×${d.dmgMul}`),
-      fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (individual leaders)', d.affixes), fact('Bonus gem drops', d.drops),
+      fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (individual leaders)', d.affixes), fact('Bonus Memory drops', d.drops),
     ])),
   reference: () => mechanicKeys().map(key => mechanicEntry(key)),
   attributes: () => ATTRIBUTE_IDS.map(id => mechanicEntry('attr/'+id,'attributes:'+id)),

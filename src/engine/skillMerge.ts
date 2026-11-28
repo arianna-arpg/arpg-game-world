@@ -34,11 +34,11 @@ export function skillMergePlan(items: readonly ItemInstance[], skillId: string, 
   eligible.sort((a, b) => (legendary ? empowermentRank(b.p) - empowermentRank(a.p) : 0) || b.p.level - a.p.level);
   const taken = eligible.slice(0, need);
   const level = Math.max(...taken.map(r => r.p.level));
-  if (!Number.isFinite(level) || level < 1) return refuse('Invalid skill investment.');
+  if (!Number.isFinite(level) || level < 1) return refuse('Invalid art investment.');
   let result: SkillInstance;
   if (legendary) {
     const keeper = skillOfGemItem(taken[0].item);
-    if (!keeper) return refuse('This skill is unavailable.');
+    if (!keeper) return refuse('This art is unavailable.');
     const gain = SKILL_EMPOWERMENT.ranksPerMerge;
     const rank = empowermentRank(keeper) + gain + (SKILL_EMPOWERMENT.preserveDonorRanks
       ? taken.slice(1).reduce((sum, r) => sum + empowermentRank(r.p), 0) : 0);

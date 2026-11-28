@@ -33,5 +33,5 @@ export const SKELETON_ARCHER_TREE = tree([
   [n('unstable_current', 'Grave Tempests', 'Mages learn a 3-second channeled area spell matching their element: Rain of Fire, Blizzard, Thunderhead, or Venom Rain (10s cooldown).', undefined,
     { summon: { crewRules: SKELETAL_SCHOOLS.map(s => ({ monsterIds: [s.monster], skills: ['skeletal_weather_' + s.type] })) } }),
     n('storm_souls', 'Storm Souls', 'Adds lightning mages to your summon pool and teaches them Lightning Nova (7s cooldown).', undefined, lesson('lightning')),
-    n('venom_souls', 'Venom Souls', 'Adds venom mages to your summon pool and teaches them Poison Nova (7s cooldown).', undefined, lesson('chaos'))],
+    n('venom_souls', 'Venom Souls', 'Adds venom mages to your summon pool and teaches them Nightshade Nova (7s cooldown).', undefined, lesson('chaos'))],
 ], n('remembered_training', 'Remembered Training', '25% increased minion damage.', [damage(0.25)]));
