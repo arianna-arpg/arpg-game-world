@@ -63655,7 +63655,8 @@ export class World {
       // unspent-end bloom below against double payment).
       let shrapnelBloomed = false;
       // Spent projectiles that return get a second life instead of dying.
-      if (dead && !p.projectileOrbit && !p.inst.projectileSpec?.flight && this.enterReturn(p)) dead = false;
+      const enteredReturn = dead && !p.projectileOrbit && !p.inst.projectileSpec?.flight && this.enterReturn(p);
+      if (enteredReturn) dead = false;
       // Only real terminal misses leave a remnant. A new return leg, a caught
       // weapon, a body hit and an intercepted flight each have their own outcome.
       let endSurface: EndSurface | undefined = dead ? 'spent' : undefined;
@@ -63670,7 +63671,7 @@ export class World {
       }
       // Homeward arrival — CATCHABLE returns (Gyreblade) bank their charge
       // in the catcher's hand before fading.
-      if (!dead && p.returnPhase && dist(p.pos, this.returnTarget(p)) < 26) {
+      if (!dead && !enteredReturn && p.returnPhase && dist(p.pos, this.returnTarget(p)) < 26) {
         if ((p.returnPasses ?? 1) > 1) {
           // THE RE-THROW (kindred returns): a socketed return on a native
           // returner deepens the flight to a SECOND full pass — the blade
