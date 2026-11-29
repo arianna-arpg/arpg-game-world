@@ -1,7 +1,10 @@
 # Reliquary presentation
 
 The Inventory's Reliquary page presents active state, account Empowerment,
-player XP cost and occupied cells before the equipped grid. The ribbon counts
+player XP cost and occupied cells before the equipped grid. Hovering the status
+label explains the current state. Active glows in the Wardrobe accent and becomes
+steady with reduced motion. Inactive uses a steady red and a hollow diamond.
+Both states occupy the same space. The ribbon counts
 equipped items; the summary counts their full footprints. Sealed cells name their
 unlock on hover. A framed board and a separate return-to-pack target retain the
 native item geometry and gestures. Death protection stays visible; detailed rules
