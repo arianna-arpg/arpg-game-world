@@ -476,6 +476,10 @@ export interface Account {
   memorySecondary: Set<string>;
   /** Last result and completion sequence per repeatable purchase. */
   memoryReceipts: Record<string, MemoryReceipt>;
+  /** Selected Vault Memory Banner id ('standard' baseline by default). */
+  memoryBannerId: string;
+  /** Consecutive non-featured Discovery rolls toward Banner Resonance guarantee. */
+  memoryBannerPity: number;
   features: Set<string>;
   /** Owned slot-tier counts (e.g. {4,5}); selectable count derives from the max. */
   unlockedSlots: Set<number>;
@@ -536,6 +540,8 @@ export interface AccountSave {
   unlockedSupports: string[];
   memorySecondary?: string[];
   memoryReceipts?: Record<string, MemoryReceipt>;
+  memoryBannerId?: string;
+  memoryBannerPity?: number;
   features: string[];
   unlockedSlots: number[];
   /** THE MASTERY LADDER + THE REMEMBERED KIT — optional so older saves load. */
@@ -574,6 +580,8 @@ export function makeAccount(): Account {
     unlockedSupports: new Set(STARTER_SUPPORTS),
     memorySecondary: new Set<string>(),
     memoryReceipts: {},
+    memoryBannerId: '',
+    memoryBannerPity: 0,
     features: new Set<string>(),
     unlockedSlots: new Set<number>(), // empty ⇒ STARTER_SLOT_COUNT selectable
     packageUnlocks: new Set<string>(),
@@ -609,6 +617,8 @@ export function serializeAccount(a: Account): AccountSave {
     unlockedSupports: [...a.unlockedSupports],
     memorySecondary: [...a.memorySecondary],
     memoryReceipts: structuredClone(a.memoryReceipts),
+    memoryBannerId: a.memoryBannerId,
+    memoryBannerPity: a.memoryBannerPity,
     features: [...a.features],
     unlockedSlots: [...a.unlockedSlots].sort((x, y) => x - y),
     packageUnlocks: [...a.packageUnlocks],
@@ -670,7 +680,16 @@ export function deserializeAccount(s: AccountSave): Account | null {
     memorySecondary: new Set((s.memorySecondary ?? []).filter(k => typeof k === 'string' && /^(skill|support):.+/.test(k))),
     memoryReceipts: Object.fromEntries(Object.entries(s.memoryReceipts ?? {}).filter(([, r]) =>
       r && Number.isSafeInteger(r.sequence) && r.sequence > 0 && typeof r.id === 'string'
-      && (r.kind === 'skill' || r.kind === 'support') && (r.tier === 'discovery' || r.tier === 'secondary'))),
+      && (r.kind === 'skill' || r.kind === 'support') && (r.tier === 'discovery' || r.tier === 'secondary'))
+      .map(([k, r]) => [k, {
+        sequence: r.sequence, kind: r.kind, id: r.id, tier: r.tier,
+        ...(typeof r.bannerId === 'string' && r.bannerId ? { bannerId: r.bannerId } : {}),
+        ...(typeof r.featured === 'boolean' ? { featured: r.featured } : {}),
+        ...(r.spotlight === true ? { spotlight: true } : {}),
+      }])),
+    memoryBannerId: typeof s.memoryBannerId === 'string' ? s.memoryBannerId : '',
+    memoryBannerPity: Number.isFinite(s.memoryBannerPity) && Number(s.memoryBannerPity) > 0
+      ? Math.floor(Number(s.memoryBannerPity)) : 0,
     features: new Set(s.features ?? []),
     unlockedSlots: new Set<number>(s.unlockedSlots ?? []),
     packageUnlocks: new Set<string>(s.packageUnlocks ?? []),

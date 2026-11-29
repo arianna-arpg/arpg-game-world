@@ -3,9 +3,37 @@ import { SKILLS } from '../data/skills';
 import { SUPPORTS } from '../data/supports';
 import { powerProgressionOpen } from '../data/powerProgression';
 import { FEATURE, gemDropKey, isSkillUnlockedForDrop, isSupportUnlockedForDrop, type Account } from './account';
+import {
+  applyMemoryBannerWeights,
+  bannerFeaturedLookup,
+  memoryBannerById,
+  resolveSelectedMemoryBanner,
+} from './memoryBanners';
 
-export interface MemoryCandidate { kind: MemoryKind; id: string; name: string; weight: number }
-export interface MemoryReceipt { sequence: number; kind: MemoryKind; id: string; tier: 'discovery' | 'secondary' }
+export interface MemoryCandidate {
+  kind: MemoryKind;
+  id: string;
+  name: string;
+  weight: number;
+  featured?: boolean;
+  spotlight?: boolean;
+}
+
+export interface MemoryReceipt {
+  sequence: number;
+  kind: MemoryKind;
+  id: string;
+  tier: 'discovery' | 'secondary';
+  bannerId?: string;
+  featured?: boolean;
+  spotlight?: boolean;
+}
+
+export interface MemoryCandidateOptions {
+  bannerId?: string;
+  nowMs?: number;
+}
+
 export const memoryKey = (kind: MemoryKind, id: string): string => `${kind}:${id}`;
 export const memoryUnlockDef = (id: string): MemoryUnlockDef | undefined => MEMORY_UNLOCKS.find(r => r.id === id);
 
@@ -47,7 +75,7 @@ export function memoryCommissionReady(a: Account, kind: MemoryKind, id: string, 
     ? memorySecondaryOwned(a, kind, id) : (a.ledger[gemDropKey(id)] ?? 0) >= need;
 }
 
-export function memoryUnlockCandidates(a: Account, def: MemoryUnlockDef): MemoryCandidate[] {
+function baseMemoryCandidates(a: Account, def: MemoryUnlockDef): MemoryCandidate[] {
   if (def.tier === 'secondary' && (!MEMORY_UNLOCK_CFG.secondary.vault || !memoryProgressionOpen(a))) return [];
   return memoryCatalog().filter(c => def.tier === 'discovery'
     ? !memoryDiscovered(a, c.kind, c.id)
@@ -59,9 +87,39 @@ export function memoryUnlockCandidates(a: Account, def: MemoryUnlockDef): Memory
     .filter(c => Number.isFinite(c.weight) && c.weight > 0);
 }
 
+export function memoryUnlockCandidates(a: Account, def: MemoryUnlockDef, opts?: MemoryCandidateOptions): MemoryCandidate[] {
+  const base = baseMemoryCandidates(a, def);
+  if (def.tier !== 'discovery' || !base.length) return base;
+  const banner = opts?.bannerId
+    ? memoryBannerById(opts.bannerId) ?? resolveSelectedMemoryBanner(a, opts?.nowMs).def
+    : resolveSelectedMemoryBanner(a, opts?.nowMs).def;
+  if (banner.cadence === 'standard' || banner.featured.length === 0) return base;
+  const lookup = bannerFeaturedLookup(banner);
+  const weighted = applyMemoryBannerWeights(base, banner, a.memoryBannerPity ?? 0);
+  return weighted.map(c => {
+    const ref = lookup.get(memoryKey(c.kind, c.id));
+    if (!ref) return c;
+    return {
+      ...c,
+      featured: true,
+      ...(ref.spotlight ? { spotlight: true } : {}),
+    };
+  });
+}
+
 /** Called only for a completed, funded purchase. Empty pools consume nothing. */
-export function grantMemoryUnlock(a: Account, def: MemoryUnlockDef, random = Math.random): MemoryReceipt | null {
-  const pool = memoryUnlockCandidates(a, def);
+export function grantMemoryUnlock(
+  a: Account,
+  def: MemoryUnlockDef,
+  random = Math.random,
+  nowMs = Date.now(),
+): MemoryReceipt | null {
+  const base = baseMemoryCandidates(a, def);
+  if (!base.length) return null;
+  const activeBanner = def.tier === 'discovery' ? resolveSelectedMemoryBanner(a, nowMs).def : undefined;
+  const lookup = activeBanner && activeBanner.cadence !== 'standard' ? bannerFeaturedLookup(activeBanner) : undefined;
+  const hadUnownedFeatured = !!lookup && base.some(c => lookup.has(memoryKey(c.kind, c.id)));
+  const pool = memoryUnlockCandidates(a, def, { nowMs });
   if (!pool.length) return null;
   const roll = random();
   if (!Number.isFinite(roll) || roll < 0 || roll >= 1) return null;
@@ -71,8 +129,35 @@ export function grantMemoryUnlock(a: Account, def: MemoryUnlockDef, random = Mat
     (picked.kind === 'skill' ? a.unlockedSkills : a.unlockedSupports).add(picked.id);
     if (picked.kind === 'skill') a.explicitSkillUnlocks.add(picked.id);
   } else a.memorySecondary.add(memoryKey(picked.kind, picked.id));
-  const receipt = { sequence: (a.memoryReceipts[def.id]?.sequence ?? 0) + 1,
-    kind: picked.kind, id: picked.id, tier: def.tier };
+
+  let bannerMeta: Pick<MemoryReceipt, 'bannerId' | 'featured' | 'spotlight'> = {};
+  if (def.tier === 'discovery' && activeBanner && activeBanner.cadence !== 'standard') {
+    const ref = lookup?.get(memoryKey(picked.kind, picked.id));
+    if (ref) {
+      a.memoryBannerPity = 0;
+      bannerMeta = {
+        bannerId: activeBanner.id,
+        featured: true,
+        ...(ref.spotlight ? { spotlight: true } : {}),
+      };
+    } else {
+      if (hadUnownedFeatured) {
+        a.memoryBannerPity = Math.max(0, Math.floor(a.memoryBannerPity ?? 0)) + 1;
+      }
+      bannerMeta = {
+        bannerId: activeBanner.id,
+        featured: false,
+      };
+    }
+  }
+
+  const receipt: MemoryReceipt = {
+    sequence: (a.memoryReceipts[def.id]?.sequence ?? 0) + 1,
+    kind: picked.kind,
+    id: picked.id,
+    tier: def.tier,
+    ...bannerMeta,
+  };
   a.memoryReceipts[def.id] = receipt;
   return receipt;
 }

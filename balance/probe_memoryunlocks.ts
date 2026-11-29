@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { MEMORY_UNLOCK_CFG, MEMORY_UNLOCKS } from '../src/data/memoryUnlocks';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
-import { FEATURE, makeAccount, serializeAccount, deserializeAccount, STARTER_SKILLS } from '../src/meta/account';
+import { FEATURE, makeAccount, serializeAccount, deserializeAccount, STARTER_SKILLS, STARTER_SUPPORTS } from '../src/meta/account';
 import { allUnlockables, applyUnlock, investUnlock, isUnlockVisible, reconcileClassBundleGems, UNLOCK_CATALOG, unlockCompleted } from '../src/meta/unlocks';
 import { awakenMemoryFromDrop, grantMemoryUnlock, memoryCatalog, memoryCommissionReady, memoryKey, memorySecondaryOpen, memoryUnlockCandidates } from '../src/meta/memoryUnlocks';
 import { bootSimEngine, makeSimWorld } from '../src/sim/arena';
@@ -19,6 +19,19 @@ import { abilityEssenceOfTier, skillLevelAbilityCost } from '../src/data/essence
 import { makeSettings, serializeSettings, deserializeSettings } from '../src/meta/settings';
 import { memoryPoolOdds, memoryRevealReel, memoryPresentation } from '../src/ui/memoryRevealModel';
 import { MEMORY_REVEAL_CFG } from '../src/ui/memoryRevealConfig';
+import { MEMORY_BANNERS, MEMORY_BANNER_CFG } from '../src/data/memoryBanners';
+import {
+  activeMemoryBanners,
+  bannerProgress,
+  bannerResonanceShare,
+  calendarWeekWindow,
+  ensureVaultDefaultBanner,
+  fullBannerCycleDirectory,
+  resolveSelectedMemoryBanner,
+  selectMemoryBanner,
+  upcomingWeeklyBanners,
+  weeklyEligibleBanners,
+} from '../src/meta/memoryBanners';
 
 function graduate(a: ReturnType<typeof makeAccount>): void {
   for (const gate of Object.values(POWER_PROGRESSION)) a.ledger[odysseyMilestoneKey(gate.odysseyStage)] = 1;
@@ -294,4 +307,149 @@ check('opaque legendary Memory awakens only at recall, never preview, and respec
   } finally { GEM_DROP_CFG.memoryShare = share; }
   assert(!blocked.account.memorySecondary.has(memoryKey('skill', id)));
 });
+
+check('banners cover 100% of non-starter catalog, rotate weekly, support multi-slot tuning, and auto-attune on Vault open', () => {
+  const catalog = memoryCatalog();
+  const catalogKeys = new Set(catalog.map(c => memoryKey(c.kind, c.id)));
+  const starterKeys = new Set<string>([
+    ...STARTER_SKILLS.map(id => memoryKey('skill', id)),
+    ...STARTER_SUPPORTS.map(id => memoryKey('support', id)),
+  ]);
+  const coveredKeys = new Set<string>();
+  assert(MEMORY_BANNERS.length >= 35, 'curated roster spans 36+ playstyle banners plus baseline');
+  for (const b of MEMORY_BANNERS) {
+    for (const ref of b.featured) {
+      const k = memoryKey(ref.kind, ref.id);
+      assert(catalogKeys.has(k), `${b.id} featured ${k} exists in memoryCatalog`);
+      coveredKeys.add(k);
+    }
+  }
+  const missingNonStarters = catalog
+    .map(c => memoryKey(c.kind, c.id))
+    .filter(k => !starterKeys.has(k) && !coveredKeys.has(k));
+  assert.deepEqual(missingNonStarters, [], '100% of non-starter discoverable Arts and Inscriptions appear in at least one Banner');
+
+  const nov29 = Date.parse('2026-11-29T12:00:00Z');
+  const activeNov = activeMemoryBanners(nov29);
+  assert(activeNov.some(b => b.def.id === 'eclipse_woken_star' && b.lane === 'special'), 'debut banner is active in window');
+  assert(activeNov.some(b => b.def.id === 'crucible_scald_glass' && b.lane === 'special'), 'concurrent special banner is active');
+  assert.equal(activeNov.filter(b => b.lane === 'weekly').length, 1, 'default weeklyActiveCount = 1 runs alongside special banners');
+  assert(activeNov.some(b => b.def.id === 'standard' && b.lane === 'standard'), 'standard baseline is always active');
+
+  // Weekly rotation shifts deterministically each calendar week, and cleanly supports tuning weeklyActiveCount > 1.
+  const w1 = activeMemoryBanners(nov29).find(b => b.lane === 'weekly')!;
+  const w2 = activeMemoryBanners(nov29 + MEMORY_BANNER_CFG.weekDurationMs).find(b => b.lane === 'weekly')!;
+  assert.notEqual(w1.def.id, w2.def.id, 'calendar week turn rotates the weekly banner');
+  const upcoming = upcomingWeeklyBanners(nov29, 20);
+  assert.equal(upcoming.length, 20);
+  assert.equal(upcoming[0].banner.id, w2.def.id, 'schedule preview matches next week rotation');
+  assert.equal(new Set([w1.def.id, ...upcoming.map(u => u.banner.id)]).size, 21, 'graduating Debut Banners never cause weekly schedule repeats across 21 weeks');
+
+  const prevWeeklyCount = MEMORY_BANNER_CFG.weeklyActiveCount;
+  try {
+    MEMORY_BANNER_CFG.weeklyActiveCount = 2;
+    const multiW1 = activeMemoryBanners(nov29).filter(b => b.lane === 'weekly').map(b => b.def.id);
+    const multiW2 = activeMemoryBanners(nov29 + MEMORY_BANNER_CFG.weekDurationMs).filter(b => b.lane === 'weekly').map(b => b.def.id);
+    assert.equal(multiW1.length, 2, 'tuning weeklyActiveCount to 2 surfaces two concurrent weekly banners');
+    assert.notEqual(multiW1[0], multiW1[1]);
+    assert(!multiW2.includes(multiW1[0]) && !multiW2.includes(multiW1[1]), 'stride advances by weeklyActiveCount without consecutive overlap');
+  } finally {
+    MEMORY_BANNER_CFG.weeklyActiveCount = prevWeeklyCount;
+  }
+
+  // Full cycle directory computes arrival windows for every Playstyle Banner.
+  const dir = fullBannerCycleDirectory(nov29);
+  assert.equal(dir.length, MEMORY_BANNERS.length);
+  for (const d of dir) {
+    if (d.banner.cadence !== 'standard' && !d.activeNow) {
+      assert(Number.isFinite(d.nextStartsAtMs), `${d.banner.id} has a scheduled next arrival window`);
+    }
+  }
+
+  // Debut banner graduates into the weekly pool after its window concludes.
+  const preGradWeek = calendarWeekWindow(nov29).startsAtMs;
+  const postGradWeek = calendarWeekWindow(Date.parse('2026-12-28T12:00:00Z')).startsAtMs;
+  assert(!weeklyEligibleBanners(preGradWeek).some(b => b.def.id === 'eclipse_woken_star'));
+  assert(weeklyEligibleBanners(postGradWeek).some(b => b.def.id === 'eclipse_woken_star' && b.graduated));
+
+  // New Vault visits auto-attune the top Debut/Weekly Banner, preserve explicit 'standard', and re-attune after expiry.
+  const fresh = makeAccount();
+  assert.equal(fresh.memoryBannerId, '');
+  assert.equal(resolveSelectedMemoryBanner(fresh, nov29).def.id, 'standard', 'headless uninitialized account resolves to uniform baseline');
+  assert.equal(ensureVaultDefaultBanner(fresh, nov29).def.id, 'eclipse_woken_star', 'first Vault visit auto-attunes top Debut Banner');
+  assert.equal(fresh.memoryBannerId, 'eclipse_woken_star');
+
+  selectMemoryBanner(fresh, 'standard', nov29);
+  assert.equal(ensureVaultDefaultBanner(fresh, nov29).def.id, 'standard', 'explicit Standard Vault selection is respected');
+
+  selectMemoryBanner(fresh, 'eclipse_woken_star', nov29);
+  const nonWeeklyAfterExpiry = Date.parse('2026-12-22T12:00:00Z');
+  if (!activeMemoryBanners(nonWeeklyAfterExpiry).some(b => b.def.id === 'eclipse_woken_star')) {
+    assert.equal(resolveSelectedMemoryBanner(fresh, nonWeeklyAfterExpiry).def.id, 'standard');
+    const reattuned = ensureVaultDefaultBanner(fresh, nonWeeklyAfterExpiry);
+    assert.notEqual(reattuned.def.id, 'standard', 'expired rotating Banner auto-attunes current active Debut/Weekly on next Vault visit');
+  }
+});
+
+check('selected banner rate-up odds, headliner weighting, Resonance pity, and completion fallback', () => {
+  const nowMs = Date.parse('2026-11-29T12:00:00Z');
+  let a = makeAccount();
+  selectMemoryBanner(a, 'eclipse_woken_star', nowMs);
+  const banner = resolveSelectedMemoryBanner(a, nowMs).def;
+
+  // Base rate-up: featured items sum to exact featuredShare (55%), spotlight > regular featured.
+  const pool0 = memoryUnlockCandidates(a, discovery, { nowMs });
+  const odds0 = memoryPoolOdds(pool0);
+  const featShare0 = odds0.filter(c => c.featured).reduce((s, c) => s + c.chance, 0);
+  assert(Math.abs(featShare0 - bannerResonanceShare(banner, 0)) < 1e-9, 'featured odds match exact 55% share');
+  const spotItem = odds0.find(c => c.featured && c.spotlight)!;
+  const regFeatItem = odds0.find(c => c.featured && !c.spotlight)!;
+  const nonFeatItem = odds0.find(c => !c.featured)!;
+  assert(spotItem.chance > regFeatItem.chance && regFeatItem.chance > nonFeatItem.chance * 15, 'headliner > featured >> standard');
+
+  // Force 2 consecutive non-featured pulls -> Resonance rises 0 -> 1 (80%) -> 2 (100% Guaranteed Featured!).
+  const nonFeatIdx = pool0.findIndex(c => !c.featured);
+  const totalW0 = pool0.reduce((s, c) => s + c.weight, 0);
+  const rollNonFeat = (pool: typeof pool0) => {
+    const idx = pool.findIndex(c => !c.featured);
+    const before = pool.slice(0, idx).reduce((s, c) => s + c.weight, 0);
+    const tot = pool.reduce((s, c) => s + c.weight, 0);
+    return (before + pool[idx].weight * 0.5) / tot;
+  };
+  assert(nonFeatIdx >= 0 && totalW0 > 0);
+  const r1 = grantMemoryUnlock(a, discovery, () => rollNonFeat(memoryUnlockCandidates(a, discovery, { nowMs })), nowMs)!;
+  assert.equal(r1.featured, false);
+  assert.equal(r1.bannerId, 'eclipse_woken_star');
+  assert.equal(a.memoryBannerPity, 1);
+
+  // Pity carries over across Banner switches and save round-trips!
+  selectMemoryBanner(a, 'crucible_scald_glass', nowMs);
+  a = deserializeAccount(serializeAccount(a))!;
+  assert.equal(a.memoryBannerId, 'crucible_scald_glass');
+  assert.equal(a.memoryBannerPity, 1);
+  const odds1 = memoryPoolOdds(memoryUnlockCandidates(a, discovery, { nowMs }));
+  const featShare1 = odds1.filter(c => c.featured).reduce((s, c) => s + c.chance, 0);
+  assert(Math.abs(featShare1 - 0.80) < 1e-9, 'first miss boosts Resonance featured share to 80%');
+
+  const r2 = grantMemoryUnlock(a, discovery, () => rollNonFeat(memoryUnlockCandidates(a, discovery, { nowMs })), nowMs)!;
+  assert.equal(r2.featured, false);
+  assert.equal(a.memoryBannerPity, 2);
+
+  // At pity 2, 100% of candidate pool is Featured -> guaranteed Featured pull resets pity to 0!
+  const pool2 = memoryUnlockCandidates(a, discovery, { nowMs });
+  assert(pool2.length > 0 && pool2.every(c => c.featured), 'Resonance cap guarantees a Featured Memory');
+  const r3 = grantMemoryUnlock(a, discovery, () => 0, nowMs)!;
+  assert.equal(r3.featured, true);
+  assert.equal(a.memoryBannerPity, 0, 'pulling a Featured Memory resets Resonance pity');
+
+  // Completing every featured entry on a Banner falls back cleanly to uniform remaining pool.
+  const crucible = resolveSelectedMemoryBanner(a, nowMs).def;
+  for (const ref of crucible.featured) {
+    (ref.kind === 'skill' ? a.unlockedSkills : a.unlockedSupports).add(ref.id);
+  }
+  assert(bannerProgress(a, crucible).completed);
+  const fallbackPool = memoryUnlockCandidates(a, discovery, { nowMs });
+  assert(fallbackPool.length > 0 && fallbackPool.every(c => c.weight === 1), 'completed banner falls back to uniform catalog');
+});
+
 console.log(`\n${passed} memory progression checks passed.`);

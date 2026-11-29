@@ -1,3 +1,5 @@
+Vault Memory Banners (`data/memoryBanners.ts`, `meta/memoryBanners.ts`, `ui/memoryBannersView.ts`) layer 36 full-catalog Playstyle Banners, windowed Special/Debut graduations, Monday UTC weekly rotations, and tunable Resonance (`55% -> 80% -> 100%`) over Memory Discovery, promoted on the front screen and auto-attuned on Vault visits. See [memory-unlocks](docs/meta/memory-unlocks.md); verify memoryunlocks, unlocks, all types, sim smoke, and hidden `balance/memory-unlocks-ui.cjs` + `balance/front-screen-ui.cjs` after a build.
+
 The Star Astrolabe's ring motion, Font rules and checks are documented in
 [passive tree layout](docs/ui/passive-tree-layout.md#star-astrolabe). Run passiverings,
 passiverefund and mercs, then the passive-astrolabe and tree-gestures UI courses.

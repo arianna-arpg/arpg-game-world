@@ -19,6 +19,8 @@ import { passiveNodeArt } from './passiveNodeArt';
 import { resolvePassiveNodeVisual } from './passiveNodeConfig';
 import { VOCATION_LAYOUT_CFG } from '../data/vocationLayouts';
 import { MemoryReveal } from './memoryReveal';
+import { buildFrontScreenBanners, vaultBannerAltarHtml } from './memoryBannersView';
+import { ensureVaultDefaultBanner, selectMemoryBanner } from '../meta/memoryBanners';
 import { storedSupportsHtml } from './storedSupports';
 import { empowermentPassive, empowermentPoints, empowermentRank, hasEmpowermentPassive, skillInstanceName, treeAbilityNodes, treeInstanceNodeRanks, treePointBudget } from '../engine/skillEmpowerment';
 import { skillMergePlan } from '../engine/skillMerge';
@@ -557,6 +559,8 @@ export class UI {
   muCardOpen = false;
   private accountScreen = document.getElementById('account-screen')!;
   private memoryReveal = new MemoryReveal(() => this.getSettings(), () => this.saveSettings());
+  private frontBannerPreviewId: string | undefined;
+  private vaultBannerExpanded = false;
   private escapeMenu = document.getElementById('escape-menu')!;
   private startMenu = document.getElementById('start-menu')!;
   private expeditionSetup = document.getElementById('expedition-setup')!;
@@ -3409,6 +3413,9 @@ export class UI {
     const creditsAtOpen = acc.credits;
     let reckoningSealed = false;
     if (settleClassUnlocks(acc).length) this.saveAccount();
+    const prevBannerId = acc.memoryBannerId;
+    ensureVaultDefaultBanner(acc);
+    if (acc.memoryBannerId !== prevBannerId) this.saveAccount();
     // THE DEATH LESSON (docs/design/bounty-first-writ.md §2 — the Mireille
     // laws on the account screen): live exactly while the board stands
     // unowned — ownership IS the graduation, no completion key. The full
@@ -3507,6 +3514,9 @@ export class UI {
       const sideFocus = captureSideScreenFocus(this.accountScreen);
       // Record earned rewards without acknowledging them on the player's behalf.
       if (settleClassUnlocks(acc).length) this.saveAccount();
+      const innerPrevBannerId = acc.memoryBannerId;
+      ensureVaultDefaultBanner(acc);
+      if (acc.memoryBannerId !== innerPrevBannerId) this.saveAccount();
       // THE CENSUS (vaultShelfCensus): every shelf's stock/owned/rumors/sealed
       // and its mystery-law verdict in one read the strip, faces and floor share.
       const live = this.getWorld();
@@ -3664,15 +3674,36 @@ export class UI {
         // headers (kindSections — the section law); single-kind shelves
         // skip them, the face already says it.
         { // The buying floor; claimed entries are browsed in the Codex.
-          const rows = row.stock;
+          const isMemoryShelf = tab.id === vaultSeatOf('memory').id;
+          const discoveryInStock = isMemoryShelf ? row.stock.find(u => u.id === 'memory_discovery') : undefined;
+          const discoveryDef = isMemoryShelf ? memoryUnlockDef('memory_discovery') : undefined;
+          let bannerAltar = '';
+          if (isMemoryShelf && discoveryDef && (discoveryInStock || row.memoryHistory)) {
+            const discU = discoveryInStock ?? allUnlockables(acc).find(u => u.id === 'memory_discovery')!;
+            const inv = investedToward(acc, discU), rem = remainingCost(acc, discU);
+            const free = rem <= 0;
+            const canPour = acc.credits > 0 && rem > 0;
+            const pct = discU.cost > 0 ? Math.min(100, Math.round((inv / discU.cost) * 100)) : 0;
+            bannerAltar = vaultBannerAltarHtml({
+              account: acc,
+              discoveryDef,
+              discoveryAvailable: !!discoveryInStock,
+              investedPct: pct,
+              canPourOrFree: canPour || free,
+              investButtonTitle: investTitle(discU, free),
+              investButtonText: investButtonLabel(discU),
+              expanded: this.vaultBannerExpanded,
+            });
+          }
+          const rows = bannerAltar ? row.stock.filter(u => u.id !== 'memory_discovery') : row.stock;
           const sealedRows = row.sealed;
-          if (rows.length === 0 && sealedRows.length === 0 && row.pending.length === 0 && row.rumors.length === 0) {
+          if (!bannerAltar && rows.length === 0 && sealedRows.length === 0 && row.pending.length === 0 && row.rumors.length === 0) {
             body = `<div class="vault-empty">${esc(tab.emptyNote
               ?? `Nothing here right now; earn more ${META_CURRENCY_LABEL} and milestones by playing.`)}</div>`;
           } else if ((tab.kinds?.length ?? 0) > 1) {
-            body = kindSections(rows, cardHtml);
+            body = bannerAltar + kindSections(rows, cardHtml);
           } else {
-            body = rows.length ? grid(rows.map(cardHtml).join('')) : '';
+            body = bannerAltar + (rows.length ? grid(rows.map(cardHtml).join('')) : '');
           }
           body = pendingSection(row.pending) + body;
           body += sealedRack(sealedRows);
@@ -3699,7 +3730,10 @@ export class UI {
         saveShelfScroll(); this.codexView(this.accountScreen, render, 'owned');
       });
       this.memoryReveal.bindVault(this.accountScreen, acc, availableUnlocks(acc)
-        .flatMap(u => u.kind === 'memory' ? [memoryUnlockDef(u.payload.memoryUnlockId)!] : []));
+        .flatMap(u => u.kind === 'memory' ? [memoryUnlockDef(u.payload.memoryUnlockId)!] : []), {
+        onSelectBanner: () => { this.vaultBannerExpanded = false; saveShelfScroll(); this.saveAccount(); render(); },
+        onToggleExpand: () => { saveShelfScroll(); this.vaultBannerExpanded = !this.vaultBannerExpanded; render(); },
+      });
       this.accountScreen.querySelector('#acct-wardrobe')!.addEventListener('click', () => {
         saveShelfScroll();
         if (sideContext === 'entrance') setFrontEntrance(false);
@@ -3801,7 +3835,7 @@ export class UI {
               logPour(next, cost); saveShelfScroll(); this.saveAccount(); render();
               return { receipt: { ...acc.memoryReceipts[next.id]! }, pool };
             },
-          })) return;
+          }, acc)) return;
           this.vaultToast(doneToast(u));
         };
         const unlockOutright = (u: Unlockable): boolean => {
@@ -12628,18 +12662,39 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const cont = this.continueSave;
     const className = cont ? CLASSES.find(c => c.id === cont.classId)?.name ?? 'Adventurer' : '';
     const previousFocus = this.startMenu.contains(document.activeElement) ? document.activeElement?.id : undefined;
+    const vaultOpen = isVaultAvailable(acc);
+    const frontBanners = vaultOpen ? buildFrontScreenBanners(acc) : undefined;
+    if (frontBanners?.length && !frontBanners.some(b => b.id === this.frontBannerPreviewId)) {
+      this.frontBannerPreviewId = frontBanners.find(b => b.id === acc.memoryBannerId)?.id ?? frontBanners[0].id;
+    }
     this.startMenu.innerHTML = frontScreenHtml({
       firstLife: sceneDue(acc, 'prologue'),
       accountLevel: acc.level,
       vessels: acc.roster.length,
       fallen: acc.roster.filter(e => e.fallen).length,
       records: acc.runRecords.length,
-      vaultAvailable: isVaultAvailable(acc),
-      pendingEssence: isVaultAvailable(acc) ? acc.credits : 0,
+      vaultAvailable: vaultOpen,
+      pendingEssence: vaultOpen ? acc.credits : 0,
       currency: META_CURRENCY_LABEL,
       coopAvailable: !!h.onCoop,
       notice: h.notice,
       resume: cont ? { name: cont.name || className, className, level: cont.level, mode: modeById(cont.modeId).name } : undefined,
+      banners: frontBanners,
+      activeBannerId: this.frontBannerPreviewId,
+    });
+    this.startMenu.querySelectorAll<HTMLButtonElement>('[data-front-banner-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.frontBannerPreviewId = btn.dataset.frontBannerTab;
+        this.renderStartMenu();
+      });
+    });
+    this.startMenu.querySelector<HTMLButtonElement>('[data-front-banner-open]')?.addEventListener('click', e => {
+      const id = (e.currentTarget as HTMLButtonElement).dataset.frontBannerOpen;
+      if (id) {
+        selectMemoryBanner(acc, id);
+        this.saveAccount();
+      }
+      this.showAccountScreen(() => this.returnToStartMenu(), vaultSeatOf('memory').id);
     });
     document.getElementById('sm-start')!.addEventListener('click', () => {
       this.startMenu.classList.add('hidden');

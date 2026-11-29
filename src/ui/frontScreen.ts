@@ -1,5 +1,8 @@
 import { hollowWakeBrand } from './brand';
 import { FRONT_ACTIONS, FRONT_SCREEN, type FrontScreenState } from './frontScreenConfig';
+import { memoryBannerMotifSvg } from './memoryBannersView';
+import { memoryPresentation } from './memoryRevealModel';
+import { skillIconSvg } from '../render/skillIcons';
 import { Z_LADDER } from './zorder';
 
 const text = (s: string | number): string => String(s).replace(/[&<>"']/g, c =>
@@ -76,6 +79,41 @@ export function setFrontEntrance(entering: boolean): void {
   document.getElementById('front-backdrop')?.toggleAttribute('data-front-enter', entering);
 }
 
+function frontBannerHtml(state: FrontScreenState): string {
+  if (!state.vaultAvailable || !state.banners?.length) return '';
+  const banner = state.banners.find(b => b.id === state.activeBannerId) ?? state.banners[0];
+  const pills = state.banners.length > 1
+    ? `<div class="front-banner-pills" role="group" aria-label="Active Vault Banners">${state.banners.map(b =>
+        `<button type="button" id="sm-banner-tab-${text(b.id)}" class="front-banner-pill${b.id === banner.id ? ' active' : ''}"
+          data-front-banner-tab="${text(b.id)}" aria-pressed="${b.id === banner.id}">${text(b.lane === 'special' ? `✦ ${b.tag}` : '↻ Weekly')}</button>`).join('')}</div>`
+    : '';
+  const extraCount = Math.max(0, banner.totalCount - banner.previews.length);
+  const ctaCopy = state.pendingEssence > 0
+    ? `Roll in Vault · ${state.pendingEssence} ${state.currency}`
+    : banner.ownedCount >= banner.totalCount
+      ? `Banner Complete (${banner.ownedCount}/${banner.totalCount}) · View`
+      : `${banner.featuredSharePct}% Rate-Up · Open in Vault`;
+
+  return `<section class="front-banner" aria-label="Active Vault Banner"
+    style="--fb-accent:${text(banner.accent)};--fb-secondary:${text(banner.secondary)};--fb-surface:${text(banner.surface)}">
+    <div class="front-banner-watermark" aria-hidden="true">${memoryBannerMotifSvg(banner.motif, 96, 'front-banner-svg')}</div>
+    ${pills}
+    <div class="front-banner-top">
+      <span class="front-banner-tag">${text(banner.lane === 'special' ? `✦ ${banner.tag}` : `↻ ${banner.tag}`)}</span>
+      <span class="front-banner-time">${text(banner.lane === 'special' ? `Ends ${banner.countdown}` : `Rotates ${banner.countdown}`)}</span>
+    </div>
+    <h3>${text(banner.title)}</h3>
+    <p class="front-banner-sub">${text(banner.subtitle)}</p>
+    <div class="front-banner-icons" aria-hidden="true">${banner.previews.map(p => {
+      const face = memoryPresentation({ kind: p.kind, id: p.id });
+      return `<span class="front-banner-chip${p.owned ? ' owned' : ''}" style="--chip-color:${text(p.color)}" title="${text(p.name)}">${skillIconSvg(face.face, 24)}</span>`;
+    }).join('')}${extraCount > 0 ? `<span class="front-banner-more">+${extraCount} more</span>` : ''}</div>
+    <button type="button" id="sm-banner-open" class="front-banner-cta" data-front-banner-open="${text(banner.id)}">
+      <span>${text(ctaCopy)}</span><span aria-hidden="true">›</span>
+    </button>
+  </section>`;
+}
+
 export function frontScreenHtml(state: FrontScreenState): string {
   ensureFrontAtmosphere();
   const cfg = FRONT_SCREEN;
@@ -114,15 +152,18 @@ export function frontScreenHtml(state: FrontScreenState): string {
           </nav>
           <div class="esc-btns front-dev"></div>
         </div>
-        <aside class="front-memory" aria-label="${state.resume ? 'Saved journey' : 'Your journey'}">
-          <div class="front-memory-rule"><span aria-hidden="true">◇</span></div>
-          <p class="front-eyebrow">${text(state.resume ? cfg.returnTitle : 'An unwritten chronicle')}</p>
-          <h2>${text(state.resume?.name ?? cfg.freshTitle)}</h2>
-          <p>${state.resume
-            ? `Level ${state.resume.level} · ${text(state.resume.className)} · ${text(state.resume.mode)}`
-            : text(cfg.freshBody)}</p>
-          ${state.resume ? '<span class="front-saved"><i aria-hidden="true"></i>Ready to continue</span>' : ''}
-        </aside>
+        <div class="front-aside-stack">
+          ${frontBannerHtml(state)}
+          <aside class="front-memory" aria-label="${state.resume ? 'Saved journey' : 'Your journey'}">
+            <div class="front-memory-rule"><span aria-hidden="true">◇</span></div>
+            <p class="front-eyebrow">${text(state.resume ? cfg.returnTitle : 'An unwritten chronicle')}</p>
+            <h2>${text(state.resume?.name ?? cfg.freshTitle)}</h2>
+            <p>${state.resume
+              ? `Level ${state.resume.level} · ${text(state.resume.className)} · ${text(state.resume.mode)}`
+              : text(cfg.freshBody)}</p>
+            ${state.resume ? '<span class="front-saved"><i aria-hidden="true"></i>Ready to continue</span>' : ''}
+          </aside>
+        </div>
       </main>
       <footer class="front-footer">
         <span class="front-world">${text(cfg.footer)} <span>· ${text(cfg.buildLabel)}</span></span>
@@ -144,9 +185,11 @@ export function bindFrontScreen(root: HTMLElement, previousFocus?: string): void
     // The global gameplay Tab bind must not suppress native focus traversal.
     if (e.key === 'Tab') { e.stopPropagation(); return; }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    const buttons = Array.from(view.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+    const buttons = Array.from(view.querySelectorAll<HTMLButtonElement>('.front-nav button:not(:disabled)'));
+    if (!buttons.length) return;
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1
+      : current < 0 ? (e.key === 'ArrowDown' ? 0 : buttons.length - 1)
       : (current + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
     e.preventDefault(); e.stopPropagation(); buttons[next]?.focus();
   });

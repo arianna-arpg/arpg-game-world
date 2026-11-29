@@ -1,3 +1,5 @@
+import type { FrontScreenBannerSummary } from './memoryBannersView';
+
 /** Presentation-only contract. Game rules remain with the account and run flows. */
 export interface FrontScreenState {
   firstLife: boolean;
@@ -11,6 +13,8 @@ export interface FrontScreenState {
   coopAvailable: boolean;
   notice?: string;
   resume?: { name: string; className: string; level: number; mode: string };
+  banners?: readonly FrontScreenBannerSummary[];
+  activeBannerId?: string;
 }
 export type FrontAction = 'start' | 'continue' | 'immortals' | 'vault' | 'codex' | 'chronicle' | 'keys' | 'coop' | 'exit';
 export interface FrontActionDef {
