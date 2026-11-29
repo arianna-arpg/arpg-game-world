@@ -13,8 +13,9 @@ import { FACTION_TRAITS } from '../world/traits';
 import { PRESENCE_BANDS, presenceMul, type PresenceSpec } from '../engine/presence';
 import { SKILLS } from './skills';
 import { summonPactErrors } from './summonPacts';
-import { memoryCatalog } from '../meta/memoryUnlocks';
+import { memoryCatalog, memoryKey } from '../meta/memoryUnlocks';
 import { MEMORY_UNLOCKS } from './memoryUnlocks';
+import { MEMORY_BANNERS, MEMORY_BANNER_CFG } from './memoryBanners';
 import { invocationTreeErrors } from '../engine/invocation';
 import { magicPackErrors } from '../engine/magicPacks';
 import { satelliteErrors } from '../engine/satelliteSpec';
@@ -3094,6 +3095,47 @@ export function validateContent(): void {
     for (const c of memoryCatalog()) {
       if (MEMORY_UNLOCKS.some(r => r.tier === 'discovery' && r.weights[c.kind] > 0))
         (c.kind === 'skill' ? pooled : pooledSup).add(c.id);
+    }
+    // Validate Vault Memory Banners against the live discoverable catalog,
+    // including full non-starter playstyle coverage so every Art & Inscription
+    // has a home in at least one Banner.
+    {
+      const catalog = memoryCatalog();
+      const catalogKeys = new Set(catalog.map(c => memoryKey(c.kind, c.id)));
+      const starterKeys = new Set<string>([
+        ...STARTER_SKILLS.map(id => memoryKey('skill', id)),
+        ...STARTER_SUPPORTS.map(id => memoryKey('support', id)),
+      ]);
+      const bannerCovered = new Set<string>();
+      const seenBanners = new Set<string>();
+      if (!MEMORY_BANNERS.some(b => b.id === MEMORY_BANNER_CFG.standardBannerId && b.cadence === 'standard')) {
+        warn(`memory banners: missing standard baseline banner '${MEMORY_BANNER_CFG.standardBannerId}'`);
+      }
+      for (const b of MEMORY_BANNERS) {
+        if (seenBanners.has(b.id)) warn(`memory banner '${b.id}': duplicate banner id`);
+        seenBanners.add(b.id);
+        if (b.cadence === 'special') {
+          const s = b.window ? Date.parse(b.window.startsAt) : NaN;
+          const e = b.window ? Date.parse(b.window.endsAt) : NaN;
+          if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) {
+            warn(`memory banner '${b.id}': special banner requires valid startsAt < endsAt window`);
+          }
+        }
+        const seenRefs = new Set<string>();
+        for (const ref of b.featured) {
+          const k = memoryKey(ref.kind, ref.id);
+          if (seenRefs.has(k)) warn(`memory banner '${b.id}': duplicate featured entry '${k}'`);
+          seenRefs.add(k);
+          bannerCovered.add(k);
+          if (!catalogKeys.has(k)) warn(`memory banner '${b.id}': featured entry '${k}' is not in memoryCatalog()`);
+        }
+      }
+      const unfeatured = catalog
+        .map(c => memoryKey(c.kind, c.id))
+        .filter(k => !starterKeys.has(k) && !bannerCovered.has(k));
+      if (unfeatured.length) {
+        warn(`memory banners: ${unfeatured.length} non-starter discoverable Memories lack a Playstyle Banner — ${unfeatured.slice(0, 10).join(', ')}${unfeatured.length > 10 ? ', …' : ''}`);
+      }
     }
     for (const u of unlocks) {
       if (u.kind === 'skill' || u.kind === 'class' || u.kind === 'classtier') for (const id of u.payload.skillIds) pooled.add(id);

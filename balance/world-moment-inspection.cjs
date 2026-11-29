@@ -4,8 +4,9 @@ exports.entry = require('./mechanic-visual-inspection.cjs').entry + [
   "import { runAIActions } from './engine/aiActions';",
   "import { PUZZLE_KINDS } from './engine/puzzles';",
   "import { HARVEST_NODES } from './data/harvest';",
+  "import { PAINTERS as qaDoodads } from './render/vis/painters';",
   "import { serializeSnapshot as worldQAEncode, applySnapshot as worldQADecode } from './net/snapshot';",
-  "Object.assign(window.mechanicInspection,{WORLD_MOMENTS,runAIActions,PUZZLE_KINDS,HARVEST_NODES,serializeSnapshot:worldQAEncode,applySnapshot:worldQADecode});",
+  "Object.assign(window.mechanicInspection,{WORLD_MOMENTS,runAIActions,PUZZLE_KINDS,HARVEST_NODES,paintDoor:qaDoodads.door,paintLever:qaDoodads.watcherStone,paintMouth:qaDoodads.caveMouth,serializeSnapshot:worldQAEncode,applySnapshot:worldQADecode});",
 ].join('\n');
 
 exports.inspect = function inspectWorldMoments() {
@@ -13,7 +14,7 @@ exports.inspect = function inspectWorldMoments() {
   __game.account().ledger.prologue_lived = 1;
   __game.devStartRun('warrior'); __game.ui.hideAll(); __game.step(120); __game.hold(true);
   const q = window.mechanicInspection, r = __game.renderer, original = r.ctx;
-  const canvas = document.createElement('canvas'); canvas.width = 840; canvas.height = 384;
+  const canvas = document.createElement('canvas'); canvas.width = 840; canvas.height = 768;
   const tile = document.createElement('canvas'); tile.width = 210; tile.height = 152;
   const c = tile.getContext('2d',{willReadFrequently:true}), sheet = canvas.getContext('2d');
   const failures = []; let samples = 0, panels = 0;
@@ -24,6 +25,9 @@ exports.inspect = function inspectWorldMoments() {
     c.save(); c.translate(105,76); c.scale(scale,scale); c.translate(-f.pos.x,-f.pos.y);
     if (body) r.drawActor(body,w);
     r.drawFlash({...f,life:f.maxLife*.72}); c.restore();
+    stamp(label);
+  }
+  function stamp(label) {
     const x=panels%4*210,y=Math.floor(panels/4)*192;
     sheet.drawImage(tile,x,y); sheet.fillStyle='#111a21'; sheet.fillRect(x,y+152,210,40);
     sheet.font='14px Verdana'; sheet.fillStyle='#f2e9d9'; sheet.fillText(label,x+10,y+177);
@@ -100,6 +104,66 @@ exports.inspect = function inspectWorldMoments() {
     const arcs=field.flashes.filter(f=>f.mechanicLink?.kind==='fulgurArc');
     check(arcs.length===1 && arcs[0].mechanicLink.to===ally.id && ally.life<ally.maxLife() && upper.life===hp,
       'Fulgurweb disagreed with its victims or floor');
+    const timber = () => ({kind:'door',radius:24,dir:-Math.PI/2,pos:{x:105,y:66},door:{id:'inspection-jamb',mode:'both'}});
+    const door=timber(), guestDoor=timber();
+    w.doodads.push(door); mirror.doodads.push(guestDoor);
+    w.flashes=[]; w.texts=[]; w.notices=[];
+    function doorFrame(body,world,label,painter=q.paintDoor) {
+      c.resetTransform(); c.fillStyle='#394147'; c.fillRect(0,0,tile.width,tile.height);
+      painter({ctx:c,world,time:world.time,theme:world.zone.theme},[body],{});
+      if (label) stamp(label);
+      return tile.toDataURL();
+    }
+    const shut=doorFrame(door,w,'Closed door');
+    w.setDoorState(door.door.id,'open',{from:{x:105,y:40}});
+    const swing=w.flashes.find(f=>f.doorId===door.door.id);
+    check(swing?.fx==='world:doorOpens' && door.door.swing===1,'latch lost its door identity or +normal swing');
+    swing.life=swing.maxLife*0.56;
+    const half=doorFrame(door,w,'Hinge in motion');
+    q.applySnapshot(mirror,q.serializeSnapshot(w,3));
+    check(guestDoor.door.open && doorFrame(guestDoor,mirror)===half,'co-op hinge disagreed with the host');
+    w.flashes=[]; const open=doorFrame(door,w,'Passage clear');
+    const reverseDoor={kind:'door',radius:24,dir:-Math.PI/2,pos:{x:105,y:66},door:{id:'inspection-jamb-out',mode:'dwell'}};
+    const guestReverse={kind:'door',radius:24,dir:-Math.PI/2,pos:{x:105,y:66},door:{id:'inspection-jamb-out',mode:'dwell'}};
+    w.doodads.push(reverseDoor); mirror.doodads.push(guestReverse);
+    w.setDoorState(reverseDoor.door.id,'open',{from:{x:105,y:92}});
+    w.flashes=[];
+    const openReverse=doorFrame(reverseDoor,w,'Opposite push');
+    q.applySnapshot(mirror,q.serializeSnapshot(w,4));
+    check(reverseDoor.door.swing===-1 && openReverse!==open && doorFrame(guestReverse,mirror)===openReverse,
+      'opposite-side push or co-op failed to swing away from the opener');
+    w.setDoorState(door.door.id,'broken');
+    const fracture=w.flashes.find(f=>f.doorId===door.door.id);
+    fracture.life=fracture.maxLife*0.5; const broken=doorFrame(door,w,'Broken gate');
+    w.flashes=[]; const stubs=doorFrame(door,w);
+    check(new Set([shut,half,open,openReverse,broken,stubs]).size===6,'door poses collapsed to the same drawing');
+    w.setDoorState(door.door.id,'broken');
+    check(!w.flashes.length && !w.texts.length && !w.notices.length,'door replayed or narrated a transition');
+    const lever={kind:'ruin_lever',pos:door.pos,radius:11,door:{id:'inspection-lever',mode:'pull'}};
+    w.doodads.push(lever);
+    const pending=doorFrame(lever,w,undefined,q.paintLever);
+    w.setDoorState(lever.door.id,'open');
+    const pullFlash=w.flashes.find(f=>f.doorId===lever.door.id);
+    check(pullFlash?.fx==='world:trapActuates','lever throw lost its motion clock');
+    pullFlash.life=pullFlash.maxLife*0.5;
+    const midThrow=doorFrame(lever,w,'Lever mid-throw',q.paintLever);
+    w.flashes=[];
+    const thrown=doorFrame(lever,w,undefined,q.paintLever);
+    check(lever.door.open && new Set([pending,midThrow,thrown]).size===3 && !w.texts.length,
+      'the thrown lever did not animate cleanly across pending, mid-throw and settled poses');
+    const mouthBody={kind:'lone_crypt_door',pos:{x:105,y:76},radius:24};
+    w.caveEntrances=[{pos:mouthBody.pos,seed:1,kind:'lone_crypt_door'}];
+    mirror.caveEntrances=[{pos:mouthBody.pos,seed:1,kind:'lone_crypt_door'}];
+    const mouthOpen=doorFrame(mouthBody,w,undefined,q.paintMouth);
+    w.netMouthSeals={lone_crypt_door:'seal'};
+    const mouthSealed=doorFrame(mouthBody,w,'Sealed crypt mouth',q.paintMouth);
+    q.applySnapshot(mirror,q.serializeSnapshot(w,5));
+    check(mouthSealed!==mouthOpen && doorFrame(mouthBody,mirror,undefined,q.paintMouth)===mouthSealed,
+      'sealed sidezone mouth lost its ward or co-op parity');
+    w.netMouthSeals={lone_crypt_door:'hour'};
+    const mouthShuttered=doorFrame(mouthBody,w,'Shuttered barrow',q.paintMouth);
+    w.netMouthSeals=null;
+    check(new Set([mouthOpen,mouthSealed,mouthShuttered]).size===3,'sidezone mouth seals collapsed');
     return {count:samples+panels,samples:canvas.toDataURL(),failures,fatal:__game.crash().fatal};
   } finally { r.ctx=original; }
 };

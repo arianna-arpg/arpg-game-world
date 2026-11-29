@@ -46,7 +46,7 @@ export interface HollowRevealCtx {
   dropGem(pos: Vec2): void;
   /** Shed a life/mana orb at a position. */
   shedOrb(kind: 'life' | 'mana', pos: Vec2): void;
-  /** A floating combat-text line. */
+  /** Legacy extension hook. Native reveals communicate through their contents and opening seams. */
   text(pos: Vec2, msg: string, color?: string): void;
 }
 
@@ -105,7 +105,6 @@ registerHollow({
       c.dropGem(c.center);
       const orbs = c.rng.int(2, 3);
       for (let i = 0; i < orbs; i++) c.shedOrb(c.rng.chance(0.5) ? 'life' : 'mana', spot(c));
-      c.text(c.center, 'a hidden cache!', '#ffd700');
     }
   },
 });
@@ -120,14 +119,11 @@ registerHollow({
     c.addDoodad({ pos: spot(c), radius: c.rng.range(12, 18), kind: 'bone_pile' });
     if (!c.revive) {
       const n = c.rng.int(3, 5);
-      let woke = 0;
       for (let i = 0; i < n; i++) {
         const id = c.packPick();
         if (!id) break;
         c.spawnEnemy(id, spot(c));
-        woke++;
       }
-      if (woke) c.text(c.center, 'something was sealed in here!', '#d84a2a');
     }
   },
 });
@@ -156,7 +152,6 @@ registerHollow({
     c.addDoodad({ pos: c.center, radius: 12, kind: 'campfire' });
     c.addDoodad({ pos: spot(c), radius: c.rng.range(10, 13), kind: 'spelunker_pack' });
     c.addDoodad({ pos: spot(c), radius: c.rng.range(10, 13), kind: 'firewood_pile' });
-    if (!c.revive) c.text(c.center, 'a hermit\'s hollow…', '#c8b89a');
   },
 });
 
@@ -169,7 +164,6 @@ registerHollow({
   blurb: 'The wall was the lid on a whole further cave.',
   reveal(c) {
     c.addDoodad({ pos: c.center, radius: 24, kind: 'crevice_shaft' });
-    if (!c.revive) c.text(c.center, 'a crevice yawns below…', '#8fb0c8');
   },
 });
 
@@ -184,7 +178,6 @@ registerHollow({
   blurb: 'The brick was a lid on a stair nobody finished walling away.',
   reveal(c) {
     c.addDoodad({ pos: c.center, radius: 13, kind: 'garret_stair' });
-    if (!c.revive) c.text(c.center, 'a stairwell climbs into the block…', '#d8c890');
   },
 });
 
@@ -197,7 +190,6 @@ registerHollow({
   blurb: 'Behind the marble, a stair. The building goes up forever.',
   reveal(c) {
     c.addDoodad({ pos: c.center, radius: 13, kind: 'basilica_stair' });
-    if (!c.revive) c.text(c.center, 'a gallery stair climbs into the marble…', '#e8d8a8');
   },
 });
 
@@ -207,9 +199,7 @@ registerHollow({
   id: 'passage_hollow',
   shape: 'passage',
   blurb: 'A way through the wall the map never admitted to.',
-  reveal(c) {
-    if (!c.revive) c.text(c.center, 'a hidden passage runs through!', '#d8c890');
-  },
+  reveal() { /* Opening both seams furnishes the passage. */ },
 });
 
 /** THE FORGOTTEN CRYPT: the wall was younger than the door it hid — behind
@@ -225,6 +215,5 @@ registerHollow({
   blurb: 'The wall was younger than the door it hid.',
   reveal(c) {
     c.addDoodad({ pos: c.center, radius: 24, kind: 'forgotten_crypt_gate' });
-    if (!c.revive) c.text(c.center, 'an older dark opens beyond…', '#c8b489');
   },
 });

@@ -17,19 +17,19 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 /** Presentation derives every number from the live owner and shared folds. */
 export function reliquarySummaryHtml(w: World, seat: Seat, held: readonly ItemInstance[], cells: number): string {
   const enabled = seat.meta.relicEnabled !== false;
+  const stateHint = enabled ? copy.activeHint : copy.inactiveHint;
   const power = w.clientActionHook || seat !== w.localSeat ? seat.meta.relicEmpowerment ?? 0 : reliquaryPower(w.account.reliquary);
   const xp = Math.round((1 - reliquaryExperience(held, enabled)) * 100);
   const occupied = held.reduce((n, item) => { const size = itemGridSize(item); return n + size.w * size.h; }, 0);
   const refusal = w.reliquaryRefusal(seat);
   return `<div class="relic-overview" data-relic-active="${enabled}">
-    <div class="relic-state"><span class="relic-state-label"><i aria-hidden="true"></i>${enabled ? copy.active : copy.inactive}</span>
-      <button type="button" data-reliquary-toggle aria-pressed="${enabled}" title="${esc(refusal ?? copy.toggleHint)}" ${refusal ? 'disabled' : ''}>${enabled ? copy.disable : copy.enable}</button></div>
+    <div class="relic-state"><span class="relic-state-label" data-ui-hint="${esc(stateHint)}"><i aria-hidden="true"></i>${enabled ? copy.active : copy.inactive}</span>
+      <button type="button" data-reliquary-toggle aria-pressed="${enabled}" aria-description="${esc(refusal ?? stateHint)}" data-ui-hint="${esc(refusal ?? copy.toggleHint)}" ${refusal ? 'disabled' : ''}>${enabled ? copy.disable : copy.enable}</button></div>
     <dl class="relic-metrics">
       <div><dt>${copy.empowerment}</dt><dd data-relic-power>+${Math.round(power * 100)}%</dd></div>
       <div><dt>${copy.experience}</dt><dd data-relic-xp>${xp ? '−' + xp : '0'}%</dd></div>
       <div><dt>Cells used</dt><dd data-relic-cells>${occupied}<small> / ${cells}</small></dd></div>
     </dl>
-    ${!enabled ? `<p class="relic-caption">${copy.inactiveHint}</p>` : ''}
     ${refusal ? `<p class="relic-refusal" role="status">${esc(refusal)}</p>` : ''}
   </div>`;
 }

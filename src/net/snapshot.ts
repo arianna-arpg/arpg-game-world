@@ -305,6 +305,7 @@ export interface FlashW { fieldImpact?: FieldImpactDetail; projectileEnd?: Proje
   feedingCue?: import('../engine/feedingCues').FeedingTransfer;
   companionCue?: import('../engine/companionCues').CompanionCueFlash;
   recoveryCueTier?: number;
+  doorId?: string;
   fx?: string; bolt?: boolean; meteor?: boolean; departure?: RefugeDeparture; onGround?: string[];
   shape?: number; facing?: number; edgeFrac?: number;
   arc?: { facing: number; arcRad: number }; beam?: boolean; }
@@ -654,7 +655,10 @@ export interface StateSnapshot {
    *  next one (the meta-delta lesson: a one-shot door msg is a permanent
    *  desync when the channel hiccups). Clients apply via the shared
    *  setDoorState path (their own grid repaint included). */
-  doors?: Record<string, 'open' | 'broken'>;
+  doors?: Record<string, 'open' | 'open_out' | 'broken'>;
+  /** Active sidezone-mouth seals (kind → 'hour' | 'seal'), present only when any
+   *  mouth in the zone stands shut so co-op guests render the same sealed throat. */
+  mouthSeals?: Record<string, 'hour' | 'seal'>;
   /** Opened SECRET HOLLOWS (the hollows fabric) — the same meta-delta lesson
    *  as doors: the 20 Hz repeat converges a client that missed the reveal
    *  (openHollow is idempotent, applied in bare mode: carve + seam splice;
@@ -1066,7 +1070,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
       shape: f.shape, facing: f.facing, arcRad: f.arcRad, lightning: cloneLightningTrace(f.lightning), movement: cloneMovementTrail(f.movement), edgeFrac: f.edgeFrac, arc: f.arc && { ...f.arc }, beam: f.beam,
       feedingCue: f.feedingCue ? { ...f.feedingCue, to: { ...f.feedingCue.to } } : undefined,
       companionCue: f.companionCue ? { ...f.companionCue, from: f.companionCue.from && { ...f.companionCue.from } } : undefined,
-      projectileEnd: cloneProjectileEnd(f.projectileEnd), recoveryCueTier: f.recoveryCueTier,
+      projectileEnd: cloneProjectileEnd(f.projectileEnd), recoveryCueTier: f.recoveryCueTier, doorId: f.doorId,
       defenseCue: f.defenseCue ? { ...f.defenseCue } : undefined, fx: f.fx, onGround: f.onGround?.slice(), cosmeticMotif: f.cosmeticMotif, departure: f.departure, bolt: f.bolt || undefined, meteor: f.meteor || undefined })),
     ec: world.eyecatch
       && eyecatchElapsed(world.eyecatch, world.timeflow.age) < world.eyecatch.paneSec
@@ -1084,6 +1088,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
       tm: b.team, impactFx: b.impactFx, tier: b.tier,
     })),
     doors: doorStatesOf(world),
+    mouthSeals: mouthSealsOf(world),
     hollows: world.openedHollows.size ? [...world.openedHollows] : undefined,
     annexes: world.annexOpen.size ? [...world.annexOpen] : undefined,
     wells: wellsOf(world),
@@ -1191,13 +1196,18 @@ function wellsOf(world: World): WellW[] | undefined {
 
 /** Live structure-door states (id → state), or undefined when every door in the
  *  zone is still pristine (the common case ships zero bytes). */
-function doorStatesOf(world: World): Record<string, 'open' | 'broken'> | undefined {
-  let out: Record<string, 'open' | 'broken'> | undefined;
+function doorStatesOf(world: World): Record<string, 'open' | 'open_out' | 'broken'> | undefined {
+  let out: Record<string, 'open' | 'open_out' | 'broken'> | undefined;
   for (const d of world.doodads) {
     if (!d.door || (!d.door.open && !d.door.broken)) continue;
-    (out ??= {})[d.door.id] = d.door.broken ? 'broken' : 'open';
+    (out ??= {})[d.door.id] = d.door.broken ? 'broken' : d.door.swing === -1 ? 'open_out' : 'open';
   }
   return out;
+}
+
+/** Shut sidezone mouth states in the current zone, or undefined when none stand shut. */
+function mouthSealsOf(world: World): Record<string, 'hour' | 'seal'> | undefined {
+  return world.activeMouthSeals();
 }
 
 function seatW(s: Seat, world: World): SeatW {
@@ -1334,9 +1344,14 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
   // 20 Hz repeat is free; a missed packet heals on the next. Guarded on zone
   // identity: in the frames between applyZone(B) and the first zone-B
   // snapshot, a stale zone-A snapshot must not flip zone B's same-id doors.
-  if (snap.doors && (!world.appliedZoneId || snap.zoneId === world.appliedZoneId)) {
-    for (const [id, st] of Object.entries(snap.doors)) {
-      world.setDoorState(id, st, { silent: true });
+  if (!world.appliedZoneId || snap.zoneId === world.appliedZoneId) {
+    world.netMouthSeals = snap.mouthSeals ?? {};
+    if (snap.doors) {
+      for (const [id, st] of Object.entries(snap.doors)) {
+        world.setDoorState(id, st === 'broken' ? 'broken' : 'open', {
+          silent: true, swing: st === 'open_out' ? -1 : 1,
+        });
+      }
     }
   }
   // Secret hollows converge the same way (same zone-identity guard): the
@@ -1674,7 +1689,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       doctrineCue: f.doctrineCue && { ...f.doctrineCue },
     feedingCue: f.feedingCue ? { ...f.feedingCue, to: { ...f.feedingCue.to } } : undefined,
     companionCue: f.companionCue ? { ...f.companionCue, from: f.companionCue.from && { ...f.companionCue.from } } : undefined,
-    projectileEnd: cloneProjectileEnd(f.projectileEnd), recoveryCueTier: f.recoveryCueTier,
+    projectileEnd: cloneProjectileEnd(f.projectileEnd), recoveryCueTier: f.recoveryCueTier, doorId: f.doorId,
     fieldImpact: copyFieldImpact(f.fieldImpact),
     defenseCue: f.defenseCue ? { ...f.defenseCue } : undefined, fx: f.fx, onGround: f.onGround?.slice(), cosmeticMotif: f.cosmeticMotif, departure: f.departure, bolt: f.bolt, meteor: f.meteor,
     shape: f.shape, facing: f.facing, arcRad: f.arcRad, lightning: cloneLightningTrace(f.lightning), movement: cloneMovementTrail(f.movement), edgeFrac: f.edgeFrac, arc: f.arc && { ...f.arc }, beam: f.beam })) as unknown as World['flashes'];

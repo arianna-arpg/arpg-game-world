@@ -741,12 +741,19 @@ const step = (secs: number): void => {
   });
   const homeNow = w.zone.id;
   w.time = noon;
-  step(2.0);
+  w.texts = [];
+  check('J3a at noon the barrow mouth wears its shuttered hour seal',
+    w.sidezoneMouthSeal('barrow_door') === 'hour');
+  step(0.1);
+  const sawHourCue = w.flashes.some((f: { fx?: string }) => f.fx === 'world:doorHourShut');
+  step(1.9);
   check('J3 at noon the barrow does not answer (the dwell never carries)',
     w.zone.id === homeNow);
-  check('J4 the refusal READS (the schedule floats, throttled)',
-    w.doorRefusalAt > 0);
+  check('J4 the refusal signals visually without floating prose',
+    w.doorRefusalAt > 0 && sawHourCue && !w.texts.some((t: { text: string }) => t.text.includes('barrow') || t.text.includes('answer')));
   w.time = night;
+  check('J4a after dark the shuttered hour seal lifts',
+    w.sidezoneMouthSeal('barrow_door') === null);
   // Step in SMALL beats and bail the instant the swap lands — then pull the
   // hero straight off the arrival portal (lingering there ping-pongs the
   // zones and double-mints the halls: the rig's bug, not the door's).

@@ -139,11 +139,22 @@ if (pass) {
   check('passage records two seams', h.seams.length === 2 && hollowShapeOf(h.kind) === 'passage');
   const seams = w.doodads.filter((d: any) => d.hollow === h.id);
   check('both seam doodads placed', seams.length === 2);
+  const textCount = w.texts.length, noticeCount = w.notices.length;
   w.openHollow(h.id, w.player);
+  const atSeam = (s: { x: number; y: number }) => world.flashes.filter(f =>
+    f.fx === 'world:hollowRevealed' && f.pos.x === s.x && f.pos.y === s.y).length;
+  check('opening a passage marks each actual entrance once with no narration',
+    h.seams.every(s => atSeam(s) === 1) && w.texts.length === textCount && w.notices.length === noticeCount);
+  w.openHollow(h.id, w.player);
+  check('repeated reveal stays quiet', h.seams.every(s => atSeam(s) === 1));
   check('both seams give together', !w.doodads.some((d: any) => d.hollow === h.id));
   check('corridor carved end to end',
     walkableAt(h.seams[0].x, h.seams[0].y) && walkableAt(h.seams[1].x, h.seams[1].y)
     && walkableAt(h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2));
+  leaveToHome();
+  reenter(pass.seed);
+  check('restoring a passage restores access quietly', w.openedHollows.has(h.id)
+    && h.seams.every(s => atSeam(s) === 0 && walkableAt(s.x, s.y)));
   leaveToHome();
 }
 

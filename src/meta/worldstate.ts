@@ -144,7 +144,7 @@ export interface SavedZoneMemory {
   seed: number;
   savedAt: number;
   enemies: SavedEnemyMemo[];
-  doorState?: Record<string, 'open' | 'broken'>;
+  doorState?: Record<string, 'open' | 'open_out' | 'broken'>;
   /** Opened SECRET HOLLOWS (the hollows fabric) — revealed stays revealed. */
   hollows?: string[];
   /** Revealed ANNEX pieces (the composite bound) — a piece the player joined

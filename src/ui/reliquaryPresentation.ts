@@ -11,6 +11,7 @@ export const RELIC_COPY = {
   inactive: 'Inactive',
   enable: 'Enable Reliquary',
   disable: 'Disable Reliquary',
+  activeHint: 'Equipped Relics grant their powers and reduce player XP.',
   inactiveHint: 'Relic powers and the XP cost are paused.',
   toggleHint: 'Turn Relic powers and their XP cost on or off.',
   protection: 'Equipped and stored Relics survive death. Pack Relics do not.',

@@ -3746,8 +3746,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
 
   // THE LONE CRYPT'S MOUTH (kit: data/lonecrypt.ts): the mausoleum_door's
   // cave-mouth idiom in colder, older stone — the sealed grave's way down,
-  // a grave-violet gleam past the jamb (the seal answers at the dwell; the
-  // refusal floater does the talking while it holds).
+  // a grave-violet gleam past the jamb (barred by ward runes until the graves
+  // are dug).
   lone_crypt_door: {
     painter: 'caveMouth', order: 55, shadow: 0.5, longShadow: 1.1,
     params: { color: '#6e6a78', throat: '#08070c', glow: '#a892d8' },

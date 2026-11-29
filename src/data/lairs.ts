@@ -676,9 +676,9 @@ registerLair({
 });
 
 // === THE KING'S BARROW (the downs' unquiet mound) ============================
-// THE CONDITIONED DOOR's debut: the mound stands all day — dressed, marked,
-// refusing — and ANSWERS only after dusk (SidezoneDef.when; the refusal
-// floater reads the schedule to anyone who stands on it at noon). Inside:
+// THE CONDITIONED DOOR's debut: the mound stands all day — dressed, shuttered,
+// refusing — and ANSWERS only after dusk (SidezoneDef.when; the shuttered
+// slab and refusal sign mark the schedule at noon). Inside:
 // the lich under his own nocturne hours, scarcely killable while the
 // phylactery stands ANYWHERE in the halls — and the bond's drawn beam
 // crossing the dark is both the reason and the map. Break the jar, break

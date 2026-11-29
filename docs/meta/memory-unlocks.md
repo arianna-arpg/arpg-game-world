@@ -6,9 +6,27 @@ starting points for playtesting, not settled balance.
 ## Player loop
 
 - **Discover a Memory** costs 30 Mortal Essence. Each completed purchase
-  permanently adds one previously locked skill or support to the account's
-  find/selection pool. Every eligible entry has equal odds, across one combined
-  pool; the categories are not forced to a 50/50 split.
+  permanently adds one previously locked skill (Art) or support (Inscription) to
+  the account's find/selection pool. Opening the Vault automatically attunes the
+  top active **Debut/Special** or **Weekly Memory Banner** (`src/data/memoryBanners.ts`
+  + `src/meta/memoryBanners.ts`), while **The Unbound Archive** remains selectable
+  at all times for uniform 1× baseline draws.
+  - **100% Playstyle Coverage:** 36 curated Playstyle Banners cover 100% of all
+    non-starter discoverable Arts and Inscriptions in `memoryCatalog()` (validated
+    in `src/data/validate.ts`), and the **Memory Banner Schedule** includes live
+    search + full roster previews so players can see when any playstyle or Art
+    rotates in.
+  - **Tunable Cadence & Resonance Dials (`MEMORY_BANNER_CFG`):** Both the
+    escalation / guarantee curve (`resonanceShares: [0.55, 0.80, 1.0]` — 55% →
+    80% → 100% Guaranteed Featured across Banners) and the concurrent weekly slot
+    count (`weeklyActiveCount: 1`, expandable to `2` or `3` without overlap) are
+    explicitly designed as playtest tuning dials.
+  - **Shared Investment & Discovery-Only Scope:** Partial Mortal Essence
+    investment (`Account.invested.memory_discovery`) is shared across all Banners
+    so weekly rotations never strand invested Essence. Banners apply strictly to
+    Memory Discovery (`memory_discovery`); Awakening (`memory_secondary`) remains
+    separate while Awakening progression is evaluated independently. Active
+    Featured Banners are promoted on the main front-page menu once the Vault opens.
 - **Awaken a Skill** costs 90 Mortal Essence. Each purchase chooses one skill
   already discoverable by this account whose secondary access remains locked.
   After the account defeats two leaders in one Odyssey, it opens skill-tree

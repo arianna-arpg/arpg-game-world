@@ -17,6 +17,9 @@ const rim = (material: BurstMotif): WorldMomentProfile => ({ kind: 'rim', materi
 const area = (motif: BurstMotif, motion: Motion, echo: BurstMotif): WorldMomentProfile =>
   ({ kind: 'area', burst: { motif, motion, echo, count: 5 } });
 
+/** Seconds from the latch releasing to the leaf resting, lever settling, or last fragment falling. */
+export const DOOR_MOTION_SECONDS = { open: 0.38, broken: 0.52, pull: 0.32 } as const;
+
 /** Signs identify a source, flecks show contact, rims mark tested boundaries and areas show a payload. */
 export const WORLD_MOMENTS = {
   // Bodies and encounters.
@@ -208,7 +211,10 @@ export const WORLD_MOMENTS = {
   commandRecall: sign('whistle', 'chimes', 'in'),
   commandAdvance: sign('target', 'blades', 'in'),
   doorSplinters: fleck('teeth', 'out'),
-  doorOpens: sign('stoneSill', 'chimes', 'out'),
+  doorOpens: fleck('sparks', 'out'),
+  doorLatched: sign('gear', 'shields', 'in'),
+  doorHourShut: sign('eclipse', 'shields', 'in'),
+  doorSealShut: sign('portcullis', 'runes', 'in'),
   trackArms: sign('gear', 'sparks', 'in'),
   trackStops: sign('gear', 'steam', 'in'),
   throngDive: area('blades', 'out', 'teeth'),

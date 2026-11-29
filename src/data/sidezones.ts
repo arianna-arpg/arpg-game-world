@@ -20,6 +20,7 @@ import { registerDoodadRule, registerSidezoneEntranceKind } from '../engine/leve
 import { mintCave } from '../engine/worldgen';
 import { transitDwell } from './transit';
 import { TILESETS } from './tilesets';
+import type { WorldMoment } from './worldMoments';
 import type { ZoneDef } from './zones';
 import type { RadianceCond } from '../world/radiance';
 
@@ -70,23 +71,23 @@ export interface SidezoneDef {
   traversal?: string;
   /** THE CONDITIONED DOOR (the radiance fabric as a gate — world/radiance.ts
    *  RadianceCond): the mouth admits only while the cond holds in the parent
-   *  zone — a barrow that opens at dusk, a dawn shrine, a storm door. A
-   *  closed door never starts the dwell, and standing on one floats
-   *  `refusal` (throttled) so the schedule is readable, never a mystery.
+   *  zone — a barrow that opens at dusk, a dawn shrine, a storm door. While
+   *  shut, the throat draws sealed and standing on it triggers `refusalFx`
+   *  (throttled; `refusal` remains optional reference metadata).
    *  Author only on OPEN-SKY parents: sheltered ground reads a flat
    *  twilight and a phase cond there would never (or always) hold. */
-  when?: { cond: RadianceCond; refusal?: string };
+  when?: { cond: RadianceCond; refusalFx?: WorldMoment; refusal?: string };
   /** THE SEALED MOUTH (the exhumation law — kit in data/lonecrypt.ts): the
    *  mouth admits only while the parent zone's named riddle KIND (a
    *  PUZZLE_KINDS id) reads DONE on the live board — drawn == tested, the
-   *  ring IS the lock. A sealed door never starts the dwell, and standing
-   *  on one floats `refusal` through the conditioned door's own throttled
-   *  clock (World.sidezoneSealHolds is the one engine read). A zone holding
-   *  NO run of the named kind has no seal (degrade OPEN — absent data never
-   *  wedges a door); the objective lane stays open for good through
+   *  ring IS the lock. While sealed, the throat wears ward bars and standing
+   *  on it pulses `refusalFx` plus the sealing nodes (`World.sidezoneSealHolds`
+   *  is the one engine read; `refusal` remains optional reference metadata).
+   *  A zone holding NO run of the named kind has no seal (degrade OPEN — absent
+   *  data never wedges a door); the objective lane stays open for good through
    *  completedObjectives' re-mark, while a side-riddle seal re-arms when
    *  zone memory lapses — the ring re-earns the door, never a mystery. */
-  sealedBy?: { kind: string; refusal?: string };
+  sealedBy?: { kind: string; refusalFx?: WorldMoment; refusal?: string };
   /** THE SPAN MOUTH (the rooted web, data/underspans.ts): this kind's mouths
    *  open a SHARED multi-parent pocket. The entrance harvest pairs each
    *  mouth with one of its zone's span memberships (ZoneDef.underways) and

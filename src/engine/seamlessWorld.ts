@@ -2010,11 +2010,11 @@ export class SeamlessCoordinator {
       });
     }
 
-    let doorState: Record<string, 'open' | 'broken'> | undefined;
+    let doorState: Record<string, 'open' | 'open_out' | 'broken'> | undefined;
     for (const d of this.world.doodads) {
       if (d.regionId !== z.id || !d.door || (!d.door.open && !d.door.broken)) continue;
       const rawId = d.door.id.startsWith(pfx) ? d.door.id.slice(pfx.length) : d.door.id;
-      (doorState ??= {})[rawId] = d.door.broken ? 'broken' : 'open';
+      (doorState ??= {})[rawId] = d.door.broken ? 'broken' : d.door.swing === -1 ? 'open_out' : 'open';
     }
 
     // Filter chests, shrines, altars, and drops belonging to this region and shift -(ox, oy).

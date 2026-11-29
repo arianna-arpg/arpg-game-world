@@ -308,7 +308,22 @@ const kindledOn = (a: Actor): boolean =>
   const mouth = guts.caveEntrances.find(cm => cm.kind === 'lone_crypt_door');
   check('zone: the sealed grave seated its mouth (the tomb stands)', !!mouth);
   check('seal: the mouth HOLDS while the yard is undug',
-    guts.sidezoneSealHolds('lone_crypt_door') === true);
+    guts.sidezoneSealHolds('lone_crypt_door') === true
+    && world.sidezoneMouthSeal('lone_crypt_door') === 'seal');
+  if (mouth && run) {
+    const savedX = p.pos.x, savedY = p.pos.y;
+    world.time += 3;
+    p.pos.x = mouth.pos.x; p.pos.y = mouth.pos.y;
+    world.texts = [];
+    world.flashes = [];
+    world.update(1 / 60);
+    const hasSeal = world.flashes.some(f => f.fx === 'world:doorSealShut');
+    const hasTouch = world.flashes.some(f => f.fx === 'world:puzzleTouch');
+    check('seal: standing on the sealed crypt pulses the ward and undug graves with no prose',
+      hasSeal && hasTouch && world.texts.length === 0,
+      `seal=${hasSeal} touch=${hasTouch} texts=${JSON.stringify(world.texts.map(t => t.text))}`);
+    p.pos.x = savedX; p.pos.y = savedY;
+  }
 
   // Round-robin the stones (each fresh bell clears the last one's hum —
   // the drain's own law), through the REAL knock queue.
@@ -323,7 +338,8 @@ const kindledOn = (a: Actor): boolean =>
     check('seal: the dug yard resolves the run', run.done);
   }
   check('seal: the opened yard LIFTS the seal',
-    guts.sidezoneSealHolds('lone_crypt_door') === false);
+    guts.sidezoneSealHolds('lone_crypt_door') === false
+    && world.sidezoneMouthSeal('lone_crypt_door') === null);
 
   // The mouth's mint: the pocket draws its horror on the mint seed's fork,
   // pure (twice the same seed, twice the same crypt).

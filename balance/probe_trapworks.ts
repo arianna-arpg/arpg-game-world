@@ -823,11 +823,13 @@ const DT = 1 / 60;
   for (let i = 0; i < Math.ceil(2.6 / DT); i++) w.update(DT);
   check('switch live: far away, nothing moves (armed, closed, quiet)',
     tw.state === 'armed' && !swDoor.door!.open && !lever.door!.open);
+  const textCount0 = w.texts.length;
   w.player.pos.x = 550; w.player.pos.y = 300;   // push the barred mouth
   for (let i = 0; i < Math.ceil(0.5 / DT); i++) w.update(DT);
   check('switch live: the push never opens a switched door', !swDoor.door!.open);
-  check('switch live: the refusal READS (the mechanism is named, not a bug)',
-    w.texts.some(t => t.text.includes('held fast')));
+  check('switch live: the closed door signals its mechanism at the jamb with no prose',
+    w.flashes.some(f => f.fx === 'world:doorLatched' && dist(f.pos, swDoor.pos) < 1)
+    && w.texts.length === textCount0);
   check('switch live: no dwell ring ever starts at a switched door',
     w.doorDwellView() === null);
   w.player.pos.x = 660; w.player.pos.y = 500;   // stand at the handle
@@ -837,19 +839,32 @@ const DT = 1 / 60;
     !!ring && ring.frac > 0 && ring.frac < 1
     && Math.abs(ring.pos.x - 700) < 1 && Math.abs(ring.pos.y - 500) < 1);
   const led0 = w.ledger[LEDGER_TRAP_SPRUNG] ?? 0;
-  for (let i = 0; i < Math.ceil(0.6 / DT); i++) w.update(DT);
-  check('switch live: the throw lands — lever record open, trapwork sprung single-use',
-    lever.door!.open === true && tw.state === 'sprung' && tw.rearmAt === Infinity);
+  for (let i = 0; i < Math.ceil(0.35 / DT); i++) w.update(DT);
+  check('switch live: the throw lands — lever record open with motion clock, trapwork sprung single-use, quiet',
+    lever.door!.open === true && tw.state === 'sprung' && tw.rearmAt === Infinity
+    && w.flashes.some(f => f.doorId === lever.door!.id && f.fx === 'world:trapActuates')
+    && w.flashes.some(f => f.doorId === swDoor.door!.id && f.fx === 'world:doorOpens')
+    && w.texts.length === textCount0);
   check('switch live: the named door swings across the room (the \'door\' effect)',
     swDoor.door!.open === true);
   check('switch live: drawn == tested after — the open way blocks nothing',
     !blocksMovement(swDoor));
   check('switch live: the puller\'s own feet teach the account (the hard-lesson ledger)',
     (w.ledger[LEDGER_TRAP_SPRUNG] ?? 0) === led0 + 1);
-  w.player.pos.x = 350; w.player.pos.y = 700;   // the standing sweep, untouched
+  w.player.pos.x = 350; w.player.pos.y = 700;   // the standing sweep, untouched (+normal side: x > 300)
   for (let i = 0; i < Math.ceil(0.8 / DT); i++) w.update(DT);
-  check('switch live: a plain dwell door still opens by push (the sweep regression guard)',
-    plain.door!.open === true);
+  check('switch live: a plain dwell door still opens by push away from the opener, with no prose',
+    plain.door!.open === true && plain.door!.swing === 1 && w.texts.length === textCount0);
+  const outward: Doodad = {
+    pos: vec(400, 760), radius: 20, kind: 'door', dir: 0,
+    door: { id: 'p14_plain_out', mode: 'dwell', dwell: 0.3 },
+  };
+  w.doodads.push(outward);
+  w.markDoodadsChanged(outward);
+  w.player.pos.x = 365; w.player.pos.y = 760;   // stand on -normal side (x < 400)
+  for (let i = 0; i < Math.ceil(0.8 / DT); i++) w.update(DT);
+  check('switch live: pushing from -normal swings -1 (away from the opener on both sides)',
+    outward.door!.open === true && outward.door!.swing === -1 && w.texts.length === textCount0);
 
   // (c) GEN: forced leverDoors bar real dead-end chambers on minted ruins.
   const parent = w.zone;

@@ -693,8 +693,8 @@ export interface Doodad {
  *
  *  THE SWITCH MODES (the trapworks door lane — engine/trapworks.ts):
  *  'switched' = the push never opens it — the dwell sweep skips it and the
- *  switch lane floats a readable refusal instead (a hero at the door learns
- *  there IS a mechanism, not a bug); its openers are the 'door' trap effect
+ *  switch lane marks the jamb visually via `doorLatched` (a hero at the door
+ *  sees there IS a mechanism, not a bug); its openers are the 'door' trap effect
  *  (a lever, a hidden plate) and the one setDoorState gate's other standing
  *  callers (memory, net). Never author a `lesson` on one — the graduated
  *  replay would open it for free. 'pull' = a LEVER'S OWN record: a
@@ -707,6 +707,8 @@ export interface DoodadDoor {
   mode: 'dwell' | 'breakable' | 'both' | 'sealed' | 'switched' | 'pull';
   open?: boolean;
   broken?: boolean;
+  /** Hinge swing sign (+1 toward -normal, -1 toward +normal) so a pushed leaf opens away from the opener. */
+  swing?: 1 | -1;
   /** World rect of the door's plan cells — repainted to floor when it opens. */
   cells?: { x: number; y: number; w: number; h: number };
   /** Breakable doors: the door-actor's life override (else level-scaled). */

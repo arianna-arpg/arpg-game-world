@@ -211,6 +211,33 @@ app.whenReady().then(async()=>{
     }
     check('Wardrobe changes the live ornament palette across theme families',new Set(themeColors).size>=3);
     await run(()=>RelicQA.applyInterfaceStyle({frame:'aether',divider:'silver',ribbon:'pennants'}));
+    const readStatus=async()=>{
+      const status=await run(()=>{
+        const pane=document.getElementById('container-panel-reliquary'),label=pane.querySelector('.relic-state-label');
+        const rect=label.getBoundingClientRect(),grid=pane.querySelector('[data-container-grid]').getBoundingClientRect();
+        return {name:label.textContent.trim(),hint:label.dataset.uiHint,inline:pane.innerText.includes(label.dataset.uiHint),
+          pulse:getComputedStyle(label).animationName,color:getComputedStyle(label).color,
+          geometry:[pane.offsetWidth,pane.offsetHeight,pane.scrollHeight,grid.x,grid.y],
+          x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)};
+      });
+      win.webContents.sendInputEvent({type:'mouseMove',x:status.x,y:status.y});
+      const hover=await run(async()=>{
+        await new Promise(requestAnimationFrame);
+        return document.querySelector('#tooltip:not(.hidden) .tt-desc')?.textContent;
+      });
+      win.webContents.sendInputEvent({type:'mouseMove',x:1,y:1});
+      check(status.name+' explains its state on ordinary hover',!!status.hint&&!status.inline&&hover===status.hint);
+      return status;
+    };
+    const active=await readStatus();
+    await run(()=>{document.querySelector('[data-reliquary-toggle]').click();__game.ui.folioSync();});
+    const inactive=await readStatus();
+    assert.deepEqual(inactive.geometry,active.geometry,'Switching state preserves the page height, scroll extent and grid position');
+    const [red,green,blue]=inactive.color.match(/\d+/g).map(Number);
+    check('The active label pulses and the paused label uses a steady red',
+      active.pulse==='relic-state-glow'&&inactive.pulse==='none'&&inactive.hint==='Relic powers and the XP cost are paused.'
+      &&red>green&&red>blue);
+    await run(()=>{document.querySelector('[data-reliquary-toggle]').click();__game.ui.folioSync();});
     const toggle=await run(()=>{
       const ui=__game.ui,b=document.querySelector('[data-reliquary-toggle]');b.focus();
       document.querySelector('[data-relic-details=rules]').open=true;b.click();ui.folioSync();
