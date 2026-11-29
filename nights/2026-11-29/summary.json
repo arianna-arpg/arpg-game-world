@@ -1,0 +1,3053 @@
+{
+ "night": "2026-11-29",
+ "sha": "e40dd5f8c56ac73c5ca20ea790eb9befa3c165d5",
+ "coverage": {
+  "baselines": {
+   "label": "baseline check, every committed suite baseline",
+   "planned": 1,
+   "ok": 1,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 0,
+   "coreSec": 31,
+   "okSec": 31,
+   "okEstEpisodes": 50,
+   "missing": []
+  },
+  "audits": {
+   "label": "audit monsters, textures, affixes, drops, bounties",
+   "planned": 4,
+   "ok": 4,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 0,
+   "coreSec": 23,
+   "okSec": 23,
+   "okEstEpisodes": 0,
+   "missing": []
+  },
+  "expression": {
+   "label": "host expression census (which skills the probes can read)",
+   "planned": 1,
+   "ok": 1,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 1208,
+   "coreSec": 569,
+   "okSec": 569,
+   "okEstEpisodes": 1208,
+   "missing": []
+  },
+  "census": {
+   "label": "skill × support socket census",
+   "planned": 1,
+   "ok": 1,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 0,
+   "coreSec": 41,
+   "okSec": 41,
+   "okEstEpisodes": 0,
+   "missing": []
+  },
+  "suites": {
+   "label": "every registered scenario (suite all)",
+   "planned": 1,
+   "ok": 1,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 910,
+   "coreSec": 938,
+   "okSec": 938,
+   "okEstEpisodes": 910,
+   "missing": []
+  },
+  "progression": {
+   "label": "power curve, whole roster, all tiers and lanes",
+   "planned": 39,
+   "ok": 39,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 12480,
+   "coreSec": 11655,
+   "okSec": 11655,
+   "okEstEpisodes": 12480,
+   "missing": []
+  },
+  "skills": {
+   "label": "sweep skills vs dummy at every level band",
+   "planned": 5,
+   "ok": 5,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 8790,
+   "coreSec": 3144,
+   "okSec": 3144,
+   "okEstEpisodes": 8640,
+   "missing": []
+  },
+  "skills_vs": {
+   "label": "sweep skills --vs panel:textures_l8",
+   "planned": 18,
+   "ok": 18,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 24192,
+   "coreSec": 13394,
+   "okSec": 13394,
+   "okEstEpisodes": 24192,
+   "missing": []
+  },
+  "matchups": {
+   "label": "sweep matchups: reference builds × enemy panels",
+   "planned": 22,
+   "ok": 22,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 13734,
+   "coreSec": 15018,
+   "okSec": 15018,
+   "okEstEpisodes": 13824.000000000005,
+   "missing": []
+  },
+  "bestiary": {
+   "label": "every combat-capable monster duelled by the measuring sticks",
+   "planned": 50,
+   "ok": 50,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 78696,
+   "coreSec": 42325,
+   "okSec": 42325,
+   "okEstEpisodes": 78695.99999999994,
+   "missing": []
+  },
+  "attributes": {
+   "label": "value of +10 of each attribute, per class",
+   "planned": 39,
+   "ok": 39,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 4914,
+   "coreSec": 5515,
+   "okSec": 5515,
+   "okEstEpisodes": 4914,
+   "missing": []
+  },
+  "affixes": {
+   "label": "what each affix family is worth on the measuring sticks",
+   "planned": 4,
+   "ok": 4,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 3472,
+   "coreSec": 2491,
+   "okSec": 2491,
+   "okEstEpisodes": 7104,
+   "missing": []
+  },
+  "assists": {
+   "label": "what buffs, hexes, heals and wards add beside a strike and on the survival clock",
+   "planned": 7,
+   "ok": 7,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 4704,
+   "coreSec": 5966,
+   "okSec": 5966,
+   "okEstEpisodes": 4704,
+   "missing": []
+  },
+  "socket_play": {
+   "label": "gems that need a bank, a guard or a crowd before their socket reads anything",
+   "planned": 1,
+   "ok": 1,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 900,
+   "coreSec": 431,
+   "okSec": 431,
+   "okEstEpisodes": 900,
+   "missing": []
+  },
+  "globals": {
+   "label": "which standing config numbers move the headline rigs",
+   "planned": 4,
+   "ok": 4,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 1704,
+   "coreSec": 664,
+   "okSec": 664,
+   "okEstEpisodes": 3840,
+   "missing": []
+  },
+  "matrix": {
+   "label": "full skill × support no-op matrix, gated on the ledger",
+   "planned": 136,
+   "ok": 136,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 221192,
+   "coreSec": 111502,
+   "okSec": 111502,
+   "okEstEpisodes": 116806.00000000019,
+   "missing": []
+  },
+  "matrix_deep": {
+   "label": "deep lane: payload-unit ablation over a rotating slice of pairs",
+   "planned": 57,
+   "ok": 57,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 113836,
+   "coreSec": 47874,
+   "okSec": 47874,
+   "okEstEpisodes": 38935.33333333331,
+   "missing": []
+  },
+  "search": {
+   "label": "build-space search: covering rows, MAP-Elites, successive halving",
+   "planned": 40,
+   "ok": 40,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 383006,
+   "coreSec": 194031,
+   "okSec": 194031,
+   "okEstEpisodes": 0,
+   "missing": []
+  },
+  "archive_confirm": {
+   "label": "high-seed re-measure of the archive on this commit",
+   "planned": 39,
+   "ok": 39,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 22864,
+   "coreSec": 19915,
+   "okSec": 19915,
+   "okEstEpisodes": 22864,
+   "missing": []
+  },
+  "proposals": {
+   "label": "confirm outliers on fresh dice, solve for a number, verify",
+   "planned": 48,
+   "ok": 48,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 13968,
+   "coreSec": 10731,
+   "okSec": 10731,
+   "okEstEpisodes": 28800,
+   "missing": []
+  }
+ },
+ "gates": {
+  "baselines": [
+   {
+    "suite": "smoke",
+    "baselineAt": "2026-10-31T05:17:58.412Z",
+    "breaches": 0,
+    "deviations": []
+   }
+  ],
+  "failed": [],
+  "regressions": []
+ },
+ "matrix": {
+  "eligible": 116806,
+  "probed": 116806,
+  "conflicts": 0,
+  "coveragePct": 100,
+  "verdicts": {
+   "effective": 76073,
+   "blind": 25989,
+   "inert": 11239,
+   "cost_only": 1296,
+   "negligible": 2209
+  },
+  "deepPairs": 24935,
+  "ledger": {
+   "rows": 8481,
+   "newAgainstLedger": 10512,
+   "resolvedAgainstLedger": 3734,
+   "drifted": 20,
+   "unverified": 0,
+   "newSuspects": 0,
+   "sample": [
+    "inert flame_arrow@ember_fan + piercing",
+    "inert flame_arrow@ember_fan + cascade_of_knives",
+    "inert flame_arrow@ember_fan + fulminate",
+    "inert flame_arrow@ember_fan + seeker",
+    "inert flame_arrow@ember_fan + forking",
+    "inert soulflay + malpractice",
+    "inert flame_arrow@ember_fan + ringing_report",
+    "inert tongue_reel + seeker",
+    "inert invocation + aftershocks",
+    "inert invocation + concentrated",
+    "inert invocation + widening",
+    "inert tongue_reel + dominating_blow",
+    "inert tongue_reel + carrier_strain",
+    "cost_only tongue_reel + gathered_casting",
+    "inert agony + broodclutch",
+    "inert command_assault@killing_signal + brood_tender",
+    "inert command_assault@killing_signal + haunted_service",
+    "inert command_assault@killing_signal + hellhunger",
+    "inert command_assault@killing_signal + resonance",
+    "inert command_assault@killing_signal + transfusion_bond"
+   ]
+  },
+  "newSinceYesterday": 32,
+  "newSinceYesterdaySample": [
+   "summon_bone_golem@osseous_might|measured_blade|inert",
+   "shambler_horde@commanded_dead|wild_abandon|inert",
+   "shambler_horde@commanded_dead|measured_blade|inert",
+   "rend@ragged_crescent|reverberation|inert",
+   "votive_ward|fleeting_devotion|inert",
+   "votive_ward|lingering|inert",
+   "summon_rubblekin|point_blank|inert",
+   "shambler_horde@wandering_dead|measured_blade|inert",
+   "sparklattice|buried_charge|cost_only",
+   "sparklattice|mana_feeder|cost_only",
+   "sparklattice|ostinato|cost_only",
+   "summon_rubblekin@bursting_seams|point_blank|inert",
+   "despair@profane_ground|cascade|cost_only",
+   "despair@profane_ground|resounding_echo|cost_only",
+   "preservation|fleeting_devotion|inert",
+   "infernal_bombardment|wild_abandon|inert",
+   "infernal_bombardment|measured_blade|inert",
+   "preservation|lingering|inert",
+   "summon_rubblekin@flint_children|point_blank|inert",
+   "scythe_sweep|mana_feeder|cost_only",
+   "buckler_strike|unleash|cost_only",
+   "prey_musk|cascade|cost_only",
+   "prey_musk|resounding_echo|cost_only",
+   "tailwind|lingering|inert",
+   "buckler_strike@barbed_figure|unleash|cost_only",
+   "heavy_strike@fault_wave|building_rhythm|inert",
+   "doom_chant|malfeasance|inert",
+   "doom_chant|cascade|cost_only",
+   "doom_chant|resounding_echo|cost_only",
+   "summon_bone_golem@keepers_bulwark|point_blank|inert"
+  ],
+  "newPartial": 1950,
+  "healedSinceYesterday": 2220,
+  "socketPlay": [
+   {
+    "support": "alternating_strikes",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0.86
+   },
+   {
+    "support": "embargo",
+    "play": "with a charge a second fed into its bank",
+    "n": 9,
+    "medianDelta": 0.41
+   },
+   {
+    "support": "guarded_casting",
+    "play": "with a guard raised",
+    "n": 10,
+    "medianDelta": 0.22
+   },
+   {
+    "support": "unstable_flight",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0.17
+   },
+   {
+    "support": "sidewinder",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0.17
+   },
+   {
+    "support": "ravening",
+    "play": "with a charge a second fed into its bank",
+    "n": 9,
+    "medianDelta": 0.1
+   },
+   {
+    "support": "gyre",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0.09
+   },
+   {
+    "support": "refraction",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 9,
+    "medianDelta": 0
+   },
+   {
+    "support": "tethered_orbit",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0
+   },
+   {
+    "support": "vortex",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0
+   },
+   {
+    "support": "trueflight",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0
+   },
+   {
+    "support": "flameforged",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 8,
+    "medianDelta": 0
+   },
+   {
+    "support": "rarefy",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 8,
+    "medianDelta": 0
+   },
+   {
+    "support": "crosswind",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": -0.01
+   },
+   {
+    "support": "wild_abandon",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": -0.08
+   }
+  ],
+  "socketUnread": [],
+  "chargeOverrides": [],
+  "supportPowerBand": {
+   "medianDelta": 0.08,
+   "inBand": 23,
+   "above": 86,
+   "below": 122,
+   "noDamage": 95
+  },
+  "supportPowerTop": [
+   {
+    "support": "fire_walker",
+    "n": 57,
+    "medianDelta": 14.16
+   },
+   {
+    "support": "sundering_flight",
+    "n": 171,
+    "medianDelta": 1.99
+   },
+   {
+    "support": "polyphony",
+    "n": 580,
+    "medianDelta": 1.44
+   },
+   {
+    "support": "scorched_wake",
+    "n": 166,
+    "medianDelta": 1.4
+   },
+   {
+    "support": "crescendo",
+    "n": 314,
+    "medianDelta": 1.14
+   },
+   {
+    "support": "resounding_echo",
+    "n": 306,
+    "medianDelta": 1.14
+   },
+   {
+    "support": "volley",
+    "n": 172,
+    "medianDelta": 1.02
+   },
+   {
+    "support": "mana_feeder",
+    "n": 441,
+    "medianDelta": 0.94
+   },
+   {
+    "support": "elemental_conduction",
+    "n": 156,
+    "medianDelta": 0.86
+   },
+   {
+    "support": "alternating_strikes",
+    "n": 10,
+    "medianDelta": 0.86
+   },
+   {
+    "support": "eruption_cycle",
+    "n": 35,
+    "medianDelta": 0.82
+   },
+   {
+    "support": "piercing",
+    "n": 120,
+    "medianDelta": 0.8
+   },
+   {
+    "support": "fulminate",
+    "n": 121,
+    "medianDelta": 0.79
+   },
+   {
+    "support": "tempest_range",
+    "n": 62,
+    "medianDelta": 0.77
+   },
+   {
+    "support": "closing_instinct",
+    "n": 40,
+    "medianDelta": 0.77
+   }
+  ],
+  "supportPowerBottom": [
+   {
+    "support": "orbital_sweep",
+    "n": 26,
+    "medianDelta": -0.73
+   },
+   {
+    "support": "austerity",
+    "n": 564,
+    "medianDelta": -0.51
+   },
+   {
+    "support": "septic_bargain",
+    "n": 116,
+    "medianDelta": -0.51
+   },
+   {
+    "support": "pyre_legion",
+    "n": 65,
+    "medianDelta": -0.36
+   },
+   {
+    "support": "rattling_salvo",
+    "n": 170,
+    "medianDelta": -0.35
+   },
+   {
+    "support": "spirit_totem",
+    "n": 509,
+    "medianDelta": -0.29
+   },
+   {
+    "support": "wraith_passage",
+    "n": 549,
+    "medianDelta": -0.25
+   },
+   {
+    "support": "sweeping_blow",
+    "n": 114,
+    "medianDelta": -0.2
+   },
+   {
+    "support": "nova_release",
+    "n": 172,
+    "medianDelta": -0.2
+   },
+   {
+    "support": "apotheosis",
+    "n": 646,
+    "medianDelta": -0.16
+   },
+   {
+    "support": "violent_arrival",
+    "n": 64,
+    "medianDelta": -0.15
+   },
+   {
+    "support": "blooming_ground",
+    "n": 95,
+    "medianDelta": -0.15
+   },
+   {
+    "support": "concussive_blows",
+    "n": 522,
+    "medianDelta": -0.15
+   },
+   {
+    "support": "startling_reek",
+    "n": 528,
+    "medianDelta": -0.15
+   },
+   {
+    "support": "powderkeg",
+    "n": 53,
+    "medianDelta": -0.12
+   }
+  ],
+  "ledgerIds": 1306,
+  "crashes": []
+ },
+ "totalEpisodes": 910570,
+ "coreHours": 135.07,
+ "wallMinutes": 231,
+ "findings": [
+  {
+   "id": "support:fire_walker:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "fire_walker",
+   "metric": "output_multiplier",
+   "value": 15.16,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 14.72,
+   "z": 38.26,
+   "ref": "socketed:dash_strike:fire_walker:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:dash_strike:fire_walker:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "support:orbital_sweep:output_multiplier:supports|effective hosts:low",
+   "kind": "support",
+   "subject": "orbital_sweep",
+   "metric": "output_multiplier",
+   "value": 0.27,
+   "direction": "low",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 0.26,
+   "z": -19.05,
+   "ref": "socketed:arcswarm:orbital_sweep:20",
+   "target": 1.1,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:arcswarm:orbital_sweep:20:bare",
+    "ratio": 1.1
+   }
+  },
+  {
+   "id": "support:sundering_flight:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "sundering_flight",
+   "metric": "output_multiplier",
+   "value": 2.99,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 2.9,
+   "z": 15.16,
+   "ref": "socketed:ball_lightning:sundering_flight:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:ball_lightning:sundering_flight:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "interaction:1eotrs984cax1",
+   "kind": "interaction",
+   "subject": "class:flagellant + primary:wildfire_sweep + unique:winter_after_you + support:unleash",
+   "metric": "dps_out",
+   "value": 55885361.41,
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 621.04,
+   "ratio": 89986.84,
+   "z": 13.12,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJmbGFnZWxsYW50IiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6IndpbGRmaXJlX3N3ZWVwIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6Miwic3VwcG9ydHMiOlsicmVtbmFudF9jb25kdWl0Iiwic2llZ2VicmVha2VyIiwidW5sZWFzaCIsInN1bmJha2VkX2VkZ2UiXX0seyJpZCI6InN1bW1vbl9ib25lX2dvbGVtIiwicmFyaXR5IjoicmFyZSIsInN1cHBvcnRzIjpbInN0ZWFkeV9uZXJ2ZSJdLCJsaW1iIjoxfSx7ImlkIjoib2JsYXRpb25fb2ZfbWFuYSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInRpbWVfZnVzZSIsIm1lYXN1cmVkX2JsYWRlIiwiZ3VhcmRlZF9jYXN0aW5nIl19LHsiaWQiOiJjb21idXN0aW9uX3N0cmlrZSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImFmdGVyc2hvY2tzIiwibWV0cm9ub21lIiwiY2FzY2FkZSIsImNvbWJ1c3Rpb24iXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJ3YXJkIiwiZ2VhciI6InJhcmUiLCJncyI6MTE3OTA1NjAyMywidW5pcXVlcyI6eyJiZWx0Ijoid2ludGVyX2FmdGVyX3lvdSIsImJvb3RzIjoicmltZXdha2UifX0:spar",
+   "target": 621.04,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "monster_threat:dream_tick:threat_pct_life:L25|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "dream_tick",
+   "metric": "dps_in",
+   "value": 0.01,
+   "direction": "low",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 18.13,
+   "ratio": 0,
+   "z": -13.04,
+   "ref": "threat:starter_magician_l25:dream_tick:25",
+   "target": 7.91,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L30|geared|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.03,
+   "direction": "low",
+   "cohort": "L30|geared|pressure|kill_rate",
+   "cohortMedian": 0.56,
+   "ratio": 0.05,
+   "z": -12.81,
+   "ref": "pressure:chronomancer:30:geared",
+   "target": 0.35
+  },
+  {
+   "id": "support:polyphony:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "polyphony",
+   "metric": "output_multiplier",
+   "value": 2.44,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 2.37,
+   "z": 12.27,
+   "ref": "socketed:shamans_call:polyphony:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:shamans_call:polyphony:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "support:scorched_wake:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "scorched_wake",
+   "metric": "output_multiplier",
+   "value": 2.4,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 2.33,
+   "z": 12.04,
+   "ref": "socketed:blinding_ichor:scorched_wake:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:blinding_ichor:scorched_wake:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "interaction:j6105x1nz0p5x",
+   "kind": "interaction",
+   "subject": "class:sentinel + primary:oblation_of_mana + support:accelerando + support:desperation",
+   "metric": "dps_out",
+   "value": 5052674145.3,
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 186333.34,
+   "ratio": 27116.32,
+   "z": 11.74,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJzZW50aW5lbCIsImx2bCI6MjAsInNraWxscyI6W3siaWQiOiJvYmxhdGlvbl9vZl9tYW5hIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6Miwic3VwcG9ydHMiOlsidGltZV9mdXNlIiwibWVhc3VyZWRfYmxhZGUiLCJndWFyZGVkX2Nhc3RpbmciXX0seyJpZCI6ImNvbWJ1c3Rpb25fc3RyaWtlIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6MSwic3VwcG9ydHMiOlsiY3Jlc2NlbmRvIiwibWV0cm9ub21lIiwiY2FzY2FkZSIsImNvbWJ1c3Rpb24iXX0seyJpZCI6InN1bW1vbl9ib25lX2dvbGVtIiwicmFyaXR5IjoicmFyZSIsImxpbWIiOjB9LHsiaWQiOiJncmFzcGluZ19jaGFzbSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbImJsb29kX3RvbGwiLCJleGVjdXRpb25lcnNfZWRnZSIsImFjY2VsZXJhbmRvIiwiZGVzcGVyYXRpb24iXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJldmFzaW9uIiwiZ2VhciI6InJhcmUiLCJncyI6MjYyNjY2NDQ2LCJ1bmlxdWVzIjp7ImFtdWxldCI6ImJlbGx3ZXRoZXIiLCJsZWdzIjoic3F1YWxsc3RlcCJ9fQ:spar",
+   "target": 186333.34,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L20|geared|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.05,
+   "direction": "low",
+   "cohort": "L20|geared|pressure|kill_rate",
+   "cohortMedian": 0.59,
+   "ratio": 0.08,
+   "z": -11.42,
+   "ref": "pressure:chronomancer:20:geared",
+   "target": 0.35
+  },
+  {
+   "id": "interaction:f4j6xb1iclu4r",
+   "kind": "interaction",
+   "subject": "class:tamer + support:crescendo + support:cascade + support:pallid_touch",
+   "metric": "dps_out",
+   "value": 9268.52,
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 0.71,
+   "ratio": 13144.45,
+   "z": 10.91,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJ0YW1lciIsImx2bCI6MjAsInNraWxscyI6W3siaWQiOiJzaGFtYmxlcl9ob3JkZSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInN0ZWFkeV9uZXJ2ZSIsImxvYWRlZF9kaWNlIiwiZmxvd2JyZWFrZXIiXSwibGltYiI6MX0seyJpZCI6InN0b3JtY3Jvd24iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJzZXF1ZW5jZWRfaW52b2NhdGlvbiIsImNhc3Rfb25fa2lsbCIsInByZXNzdXJlX3NlYWwiXX0seyJpZCI6ImNpbmRlcl9zd2FybSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInBhbGxpZF90b3VjaCIsInNlcHRpY19iYXJnYWluIiwiYmxvb2RfcHJpY2UiLCJjYXN0X29uX2hpZ2hfcm9sbCJdfSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc2NhZGUiLCJjcmVzY2VuZG8iLCJub19tYW5zX2xhbmQiLCJsaW1icmVhdmVyIl0sImxpbWIiOjB9XSwib2ZmIjoiY3JpdCIsImRlZiI6ImV2YXNpb24iLCJnZWFyIjoicmFyZSIsImdzIjo1Mzg5NTc2NDUsInVuaXF1ZXMiOnsiYW11bGV0IjoidHVuaW5nX2ZvcmsiLCJyaW5nMSI6ImVtYmVyYnJhbmQifX0:spar",
+   "target": 0.71,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "support:septic_bargain:output_multiplier:supports|effective hosts:low",
+   "kind": "support",
+   "subject": "septic_bargain",
+   "metric": "output_multiplier",
+   "value": 0.49,
+   "direction": "low",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 0.48,
+   "z": -10.57,
+   "ref": "socketed:flame_wave:septic_bargain:20",
+   "target": 1.1,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:flame_wave:septic_bargain:20:bare",
+    "ratio": 1.1
+   }
+  },
+  {
+   "id": "support:austerity:output_multiplier:supports|effective hosts:low",
+   "kind": "support",
+   "subject": "austerity",
+   "metric": "output_multiplier",
+   "value": 0.49,
+   "direction": "low",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 0.48,
+   "z": -10.57,
+   "ref": "socketed:corpse_explosion:austerity:20",
+   "target": 1.1,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:corpse_explosion:austerity:20:bare",
+    "ratio": 1.1
+   }
+  },
+  {
+   "id": "support:crescendo:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "crescendo",
+   "metric": "output_multiplier",
+   "value": 2.14,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 2.08,
+   "z": 10.41,
+   "ref": "socketed:bile_spray:crescendo:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:bile_spray:crescendo:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "support:resounding_echo:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "resounding_echo",
+   "metric": "output_multiplier",
+   "value": 2.14,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 2.08,
+   "z": 10.41,
+   "ref": "socketed:dissonance:resounding_echo:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:dissonance:resounding_echo:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "interaction:8doquhvdp7h1",
+   "kind": "interaction",
+   "subject": "class:apothecary + unique:cindervigil + support:unleash + support:scattered_cascade",
+   "metric": "dps_out",
+   "value": 134674187.22,
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 19161.48,
+   "ratio": 7028.38,
+   "z": 10.19,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJhcG90aGVjYXJ5IiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6Im1hcmsiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJzcGVudGJhbmUiLCJzdG9yZWRfdmVyZGljdCIsIm1lYXN1cmVkX2JsYWRlIiwic2xvd19icmV3Il19LHsiaWQiOiJkZXZvdXJpbmdfc3dhcm0iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJtYW5hX2ZlZWRlciJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJjaGFtYmVyZWRfY2FzdGluZyIsImFjY2VsZXJhdGVkIiwidW5sZWFzaCIsInNjYXR0ZXJlZF9jYXNjYWRlIl19LHsiaWQiOiJmbGFtZV9ibGFzdCIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsicXVpZXRfaGFuZCIsImVmZmljaWVuY3kiXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJhcm1vciIsImdlYXIiOiJyYXJlIiwiZ3MiOjMxNDUxMTA5LCJ1bmlxdWVzIjp7ImhlbG1ldCI6ImNpbmRlcnZpZ2lsIiwicmluZzEiOiJzaGFyZWRfY3VwIn19:spar",
+   "target": 19161.48,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:1frd3ga1p2bjgq",
+   "kind": "interaction",
+   "subject": "class:resonator + support:accelerando + support:scattered_cascade + support:seismic_march",
+   "metric": "dps_out",
+   "value": 39200758.15,
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 2088.49,
+   "ratio": 18769.86,
+   "z": 10.12,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJyZXNvbmF0b3IiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoiZ3JpdF9zdGFuY2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJzdGVhZHlfbmVydmUiLCJvdmVybWF0Y2giLCJvc3RpbmF0byJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJhY2NlbGVyYW5kbyIsImVmZmljaWVuY3kiXX0seyJpZCI6InJlcHVsc29yX2JlYWNvbiIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiZmxlZXRmb290Il19XSwib2ZmIjoiZGFtYWdlIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjoxMTU4NzE3MTI0LCJ1bmlxdWVzIjp7InJpbmcxIjoiY29hbF9yZW1lbWJlcmVkIn19:spar",
+   "target": 2088.49,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "monster_threat:hadal_lantern:threat_pct_life:L12|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "hadal_lantern",
+   "metric": "dps_in",
+   "value": 0.06,
+   "direction": "low",
+   "cohort": "L12|magician|body",
+   "cohortMedian": 15.31,
+   "ratio": 0,
+   "z": -10.05,
+   "ref": "threat:starter_magician_l12:hadal_lantern:12",
+   "target": 6.35,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "interaction:riwa2a1bwobh0",
+   "kind": "interaction",
+   "subject": "class:necromancer + support:crescendo + support:cascade + support:no_mans_land",
+   "metric": "dps_out",
+   "value": 29494.6,
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 1.73,
+   "ratio": 17057.26,
+   "z": 10.03,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJuZWNyb21hbmNlciIsImx2bCI6NDAsInNraWxscyI6W3siaWQiOiJzdGF0aWNfc2hvY2siLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxfSx7ImlkIjoiaW5mZXJuYWxfYm9tYmFyZG1lbnQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJyYXR0bGluZ19zYWx2byJdfSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc2NhZGUiLCJjcmVzY2VuZG8iLCJub19tYW5zX2xhbmQiLCJsaW1icmVhdmVyIl0sImxpbWIiOjB9LHsiaWQiOiJtYXJrIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsiYmxvb2RfcHJpY2UiXX1dLCJvZmYiOiJzcGVlZCIsImRlZiI6ImV2YXNpb24iLCJnZWFyIjoicmFyZSIsImdzIjo0MjU4MDY4NTQsInVuaXF1ZXMiOnsiZ2xvdmVzIjoicm90ZV9oYW5kIn19:spar",
+   "target": 1.73,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L40|geared|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.04,
+   "direction": "low",
+   "cohort": "L40|geared|pressure|kill_rate",
+   "cohortMedian": 0.55,
+   "ratio": 0.07,
+   "z": -9.89,
+   "ref": "pressure:chronomancer:40:geared",
+   "target": 0.33
+  },
+  {
+   "id": "interaction:170ok9j9m7vmz",
+   "kind": "interaction",
+   "subject": "class:brawler + unique:cinderstep + support:cascade + support:resounding_echo",
+   "metric": "dps_out",
+   "value": 58193632.59,
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 5076.95,
+   "ratio": 11462.32,
+   "z": 9.62,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJicmF3bGVyIiwibHZsIjo0MCwic2tpbGxzIjpbeyJpZCI6ImV2aXNjZXJhdGUiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJncmFzcGluZ190ZW5kcmlscyIsImdpYW50c2JhbmUiLCJhenVyZV9oYXJ2ZXN0Iiwic2VyZW5lX3Bvd2VyIl0sImxpbWIiOjB9LHsiaWQiOiJtYXJrIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6Miwic3VwcG9ydHMiOlsiYWxhY3JpdHkiLCJwb2x5cGhvbnkiLCJhdXN0ZXJpdHkiLCJhcG90aGVvc2lzIl19LHsiaWQiOiJzaGF0dGVyY2hvcmQiLCJyYXJpdHkiOiJtYWdpYyIsInN1cHBvcnRzIjpbInJlc291bmRpbmdfZWNobyIsImNhc2NhZGUiXSwibGltYiI6MX0seyJpZCI6ImJhbGxfbGlnaHRuaW5nIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsibW9tZW50dW0iXX1dLCJvZmYiOiJjcml0IiwiZGVmIjoibm9uZSIsImdlYXIiOiJyYXJlIiwiZ3MiOjkyMjY5ODcwMywidW5pcXVlcyI6eyJib290cyI6ImNpbmRlcnN0ZXAiLCJoZWxtZXQiOiJncmF2ZWJsb29tIn19:spar",
+   "target": 5076.95,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "support:volley:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "volley",
+   "metric": "output_multiplier",
+   "value": 2.02,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 1.96,
+   "z": 9.58,
+   "ref": "socketed:maelstrom_orb:volley:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:maelstrom_orb:volley:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "interaction:1yn0qrx1pk2had",
+   "kind": "interaction",
+   "subject": "class:resonator + support:accelerando + support:seismic_march + support:unleash",
+   "metric": "dps_out",
+   "value": 11397832.61,
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 1085.74,
+   "ratio": 10497.75,
+   "z": 9.53,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJyZXNvbmF0b3IiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoiZ3JpdF9zdGFuY2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJzdGVhZHlfbmVydmUiLCJvdmVybWF0Y2giLCJvc3RpbmF0byJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwidXByb290ZXIiXX0seyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJhY2NlbGVyYW5kbyIsImVmZmljaWVuY3kiXX0seyJpZCI6InJlcHVsc29yX2JlYWNvbiIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiZmxlZXRmb290Iiwid2lkZW5pbmciXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJhcm1vciIsImdlYXIiOiJyYXJlIiwiZ3MiOjg2OTc4ODUxNywidW5pcXVlcyI6eyJiZWx0IjoicGFsZV9iYXJnYWluIiwicmluZzEiOiJjb2FsX3JlbWVtYmVyZWQifX0:spar",
+   "target": 1085.74,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:gophy11sgg75x",
+   "kind": "interaction",
+   "subject": "class:falconer + support:crescendo + support:cascade + support:no_mans_land",
+   "metric": "dps_out",
+   "value": 5453.58,
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 0.58,
+   "ratio": 9356.38,
+   "z": 9.41,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJmYWxjb25lciIsImx2bCI6NDAsInNraWxscyI6W3siaWQiOiJzdW1tb25fYm9uZV9nb2xlbSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbInByZXNzdXJlX3NlYWwiLCJzZXJlbmVfcG93ZXIiLCJ1bnN0YWJsZV9mbGVzaCIsImFsYWNyaXR5Il0sImxpbWIiOjB9LHsiaWQiOiJzb2xhcl9vcmIiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJxdWlldF9oYW5kIl19LHsiaWQiOiJjaW5kZXJfc3dhcm0iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJwYWxsaWRfdG91Y2giLCJzZXB0aWNfYmFyZ2FpbiIsImJsb29kX3ByaWNlIiwiY2FzdF9vbl9oaWdoX3JvbGwiXX0seyJpZCI6ImFlZ2lzX3dhcmQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJjYXNjYWRlIiwiY3Jlc2NlbmRvIiwibm9fbWFuc19sYW5kIiwibGltYnJlYXZlciJdLCJsaW1iIjowfV0sIm9mZiI6InNwZWVkIiwiZGVmIjoid2FyZCIsImdlYXIiOiJyYXJlIiwiZ3MiOjExNjg0ODk3MjgsInVuaXF1ZXMiOnsiYmVsdCI6InN0b3JtX3RpdGhlIiwiaGVsbWV0IjoiZ3JhdmVibG9vbSJ9fQ:spar",
+   "target": 0.58,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:1pzoskuj9urf2",
+   "kind": "interaction",
+   "subject": "class:resonator + support:scattered_cascade + support:seismic_march + support:unleash",
+   "metric": "dps_out",
+   "value": 1281297.19,
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 159.48,
+   "ratio": 8034.27,
+   "z": 9.25,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJyZXNvbmF0b3IiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoiZ3JpdF9zdGFuY2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJzdGVhZHlfbmVydmUiLCJvdmVybWF0Y2giLCJvc3RpbmF0byJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6ImZsYW1lX3dhdmUiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJyZW1uYW50X2NvbmR1aXQiLCJ1bmxlYXNoIl19LHsiaWQiOiJtYW5hX3NoaWVsZCIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsib3Zlcm1hdGNoIiwiY2xhbW9yIl19XSwib2ZmIjoiZGFtYWdlIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjo4Njk3ODg1MTcsInVuaXF1ZXMiOnsiZ2xvdmVzIjoiZmF1bHRsaW5lX2dyaXBzIiwicmluZzEiOiJjb2FsX3JlbWVtYmVyZWQifX0:spar",
+   "target": 159.48,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "support:mana_feeder:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "mana_feeder",
+   "metric": "output_multiplier",
+   "value": 1.94,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 1.88,
+   "z": 9.01,
+   "ref": "socketed:radiant_lance:mana_feeder:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:radiant_lance:mana_feeder:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "monster_threat:dream_tick:threat_pct_life:L12|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "dream_tick",
+   "metric": "dps_in",
+   "value": 0.12,
+   "direction": "low",
+   "cohort": "L12|magician|body",
+   "cohortMedian": 15.31,
+   "ratio": 0.01,
+   "z": -8.92,
+   "ref": "threat:starter_magician_l12:dream_tick:12",
+   "target": 6.35,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L5|geared|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.01,
+   "direction": "low",
+   "cohort": "L5|geared|pressure|kill_rate",
+   "cohortMedian": 0.44,
+   "ratio": 0.02,
+   "z": -8.87,
+   "ref": "pressure:chronomancer:5:geared",
+   "target": 0.23
+  },
+  {
+   "id": "interaction:7ymjge1be9zcw",
+   "kind": "interaction",
+   "subject": "class:apothecary + primary:venom_bolt + unique:cindervigil + support:seismic_march",
+   "metric": "dps_out",
+   "value": 28015205.95,
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 13627.47,
+   "ratio": 2055.79,
+   "z": 8.77,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJhcG90aGVjYXJ5IiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6InZlbm9tX2JvbHQiLCJyYXJpdHkiOiJsZWdlbmRhcnkifSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2lja2VuaW5nIl19LHsiaWQiOiJmbGFtZV9ibGFzdCIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiYWxhY3JpdHkiLCJlZmZpY2llbmN5Il19LHsiaWQiOiJicmlzdGxlYmFjayIsInJhcml0eSI6ImxlZ2VuZGFyeSIsImxpbWIiOjB9XSwib2ZmIjoiZGFtYWdlIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjoxNTM3ODA0ODI3LCJ1bmlxdWVzIjp7ImFtdWxldCI6InJvdW5kZWxheSIsImhlbG1ldCI6ImNpbmRlcnZpZ2lsIn19:spar",
+   "target": 13627.47,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:g4hpg6pp29t2",
+   "kind": "interaction",
+   "subject": "class:cleric + support:dive_bomb + support:enduring_snares + unique:misers_loop",
+   "metric": "dps_out",
+   "value": 17.77,
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.05,
+   "ratio": 349.24,
+   "z": 8.76,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJjbGVyaWMiLCJsdmwiOjUsInNraWxscyI6W3siaWQiOiJib25lX3ByaXNvbiIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiYXVzdGVyaXR5Il19LHsiaWQiOiJ3YXJwIiwicmFyaXR5IjoibWFnaWMiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJlbmR1cmluZ19zbmFyZXMiLCJkaXZlX2JvbWIiXSwibGltYiI6MH0seyJpZCI6Imxvb3NlX21hcnJvd2dydWJzIiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJ3YWxraW5nX21lZGl0YXRpb24iLCJtZWFzdXJlZF9ibG93cyJdfSx7ImlkIjoic3VtbW9uX3N3YXJtbGluZ3MiLCJyYXJpdHkiOiJtYWdpYyIsImxpbWIiOjB9XSwib2ZmIjoiY3JpdCIsImRlZiI6Im5vbmUiLCJnZWFyIjoibWFnaWMiLCJncyI6MTg4ODkyODMzNSwidW5pcXVlcyI6eyJoZWxtZXQiOiJncmF2ZWJsb29tIiwicmluZzEiOiJtaXNlcnNfbG9vcCJ9fQ:spar",
+   "target": 0.05,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:s7ryqv14oysbf",
+   "kind": "interaction",
+   "subject": "class:vanguard + support:unnerving + support:stunning + support:poison_chance",
+   "metric": "dps_out",
+   "value": 481623.67,
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 99.03,
+   "ratio": 4863.52,
+   "z": 8.73,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJ2YW5ndWFyZCIsImx2bCI6NDAsInNraWxscyI6W3siaWQiOiJldmlzY2VyYXRlIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsicG9pc29uX2NoYW5jZSIsInVubmVydmluZyIsIm9wcG9ydHVuaXN0c19ibGFkZSIsInN0dW5uaW5nIl0sImxpbWIiOjF9LHsiaWQiOiJhZ29ueSIsInJhcml0eSI6ImxlZ2VuZGFyeSJ9XSwib2ZmIjoic3BlZWQiLCJkZWYiOiJldmFzaW9uIiwiZ2VhciI6InJhcmUiLCJncyI6MjA2ODYwMjg0MiwidW5pcXVlcyI6eyJjaGVzdCI6Imdyb3VuZGVkX2xhdHRpY2UifX0:spar",
+   "target": 99.03,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:9gx64v1ky710j",
+   "kind": "interaction",
+   "subject": "class:skald + support:summon_phantasm + unique:squallstep + support:no_mans_land",
+   "metric": "dps_out",
+   "value": 67.85,
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.12,
+   "ratio": 579.34,
+   "z": 8.73,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJza2FsZCIsImx2bCI6MTAsInNraWxscyI6W3siaWQiOiJib25lX3ByaXNvbiIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJidWlsZGluZ19yaHl0aG0iLCJhY2NlbGVyYXRlZCIsImFyY2hvbnNfd2VsbHNwcmluZyJdfSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc3Rfb25fcG9pc29uIiwiY3Jlc2NlbmRvIiwibm9fbWFuc19sYW5kIiwiYWxhY3JpdHkiXSwibGltYiI6MH0seyJpZCI6InNpcm9jY29fcmluZyIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJodW50ZXJzX21vbWVudHVtIiwiZmxlZXRmb290Iiwic3VtbW9uX3BoYW50YXNtIl19LHsiaWQiOiJkZXRvbmF0ZV9taW5lcyIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImJsb29kX3ByaWNlIiwic2VyZW5lX3Bvd2VyIl19XSwib2ZmIjoiY3JpdCIsImRlZiI6Im5vbmUiLCJnZWFyIjoicmFyZSIsImdzIjo5MDAxMDQzNDQsInVuaXF1ZXMiOnsiYmVsdCI6ImJsb29kbGV0dGVyc19naXJkbGUiLCJsZWdzIjoic3F1YWxsc3RlcCJ9fQ:spar",
+   "target": 0.12,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:ilf8yp1nashzx",
+   "kind": "interaction",
+   "subject": "class:skald + unique:cinderstep + unique:stormcall + support:no_mans_land",
+   "metric": "dps_out",
+   "value": 374.75,
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.66,
+   "ratio": 563.97,
+   "z": 8.69,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJza2FsZCIsImx2bCI6MTAsInNraWxscyI6W3siaWQiOiJjYXJpbGxvbiIsInJhcml0eSI6InJhcmUifSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc2NhZGUiLCJjcmVzY2VuZG8iLCJub19tYW5zX2xhbmQiLCJhbGFjcml0eSJdLCJsaW1iIjowfSx7ImlkIjoibWFyayIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImJsb29kX3ByaWNlIl19LHsiaWQiOiJkZXRvbmF0ZV9taW5lcyIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImRvbWluaW9uX3RpdGhlIiwiYmxvb2RfcHJpY2UiLCJzZXJlbmVfcG93ZXIiLCJyYXZlbmluZyJdfV0sIm9mZiI6ImNyaXQiLCJkZWYiOiJub25lIiwiZ2VhciI6InJhcmUiLCJncyI6OTAwMTA0MzQ0LCJ1bmlxdWVzIjp7ImFtdWxldCI6InN0b3JtY2FsbCIsImJvb3RzIjoiY2luZGVyc3RlcCJ9fQ:spar",
+   "target": 0.66,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:zhlvov1xdr97",
+   "kind": "interaction",
+   "subject": "class:skald + support:summon_phantasm + unique:squallstep + support:no_mans_land",
+   "metric": "dps_out",
+   "value": 65.36,
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.12,
+   "ratio": 556.32,
+   "z": 8.67,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJza2FsZCIsImx2bCI6MTAsInNraWxscyI6W3siaWQiOiJib25lX3ByaXNvbiIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJidWlsZGluZ19yaHl0aG0iLCJhY2NlbGVyYXRlZCIsIm1hcnJvd2JvdW5kX3ZpZ29yIl19LHsiaWQiOiJhZWdpc193YXJkIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6MSwic3VwcG9ydHMiOlsiY2FzdF9vbl9oaWdoX3JvbGwiLCJjcmVzY2VuZG8iLCJub19tYW5zX2xhbmQiLCJhbGFjcml0eSJdLCJsaW1iIjowfSx7ImlkIjoic2lyb2Njb19yaW5nIiwicmFyaXR5IjoicmFyZSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbInN0dW5fY2hhbmNlIiwiZmxlZXRmb290Iiwic3VtbW9uX3BoYW50YXNtIl19LHsiaWQiOiJkZXRvbmF0ZV9taW5lcyIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImRvbWluaW9uX3RpdGhlIiwiYmxvb2RfcHJpY2UiLCJzZXJlbmVfcG93ZXIiXX1dLCJvZmYiOiJjcml0IiwiZGVmIjoibm9uZSIsImdlYXIiOiJyYXJlIiwiZ3MiOjkwMDEwNDM0NCwidW5pcXVlcyI6eyJsZWdzIjoic3F1YWxsc3RlcCIsInJpbmcxIjoic2hhcmVkX2N1cCJ9fQ:spar",
+   "target": 0.12,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:tvfq8iobgeaq",
+   "kind": "interaction",
+   "subject": "class:necromancer + support:scattered_cascade + support:seismic_march + support:unleash",
+   "metric": "dps_out",
+   "value": 958369.05,
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 216.5,
+   "ratio": 4426.59,
+   "z": 8.64,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJuZWNyb21hbmNlciIsImx2bCI6NDAsInNraWxscyI6W3siaWQiOiJwcmVzZXJ2YXRpb24iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJvdmVybWF0Y2giLCJkZWVwX3Jlc2VydmVzIiwiZXBoZW1lcmFsIiwiYXRfdGhlX2JyaW5rIl19LHsiaWQiOiJtYXJyb3dob29rcyIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbInJpY29jaGV0IiwiY2hpbGxfY2hhbmNlIiwiZm9ydHVuZXNfZmF2b3IiLCJjYXN0X29uX2ZsYXdsZXNzIl19LHsiaWQiOiJjb21idXN0aW9uX3N0cmlrZSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInNlaXNtaWNfbWFyY2giLCJhY2NlbGVyYXRlZCIsInVubGVhc2giLCJzY2F0dGVyZWRfY2FzY2FkZSJdfV0sIm9mZiI6ImNyaXQiLCJkZWYiOiJldmFzaW9uIiwiZ2VhciI6InJhcmUiLCJncyI6MzEzNTY2ODI2fQ:spar",
+   "target": 216.5,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "monster_threat:banshee:threat_pct_life:L25|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "banshee",
+   "metric": "dps_in",
+   "value": 0.15,
+   "direction": "low",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 18.13,
+   "ratio": 0.01,
+   "z": -8.6,
+   "ref": "threat:starter_magician_l25:banshee:25",
+   "target": 7.91,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "interaction:ptlvyufqapak",
+   "kind": "interaction",
+   "subject": "class:skald + support:summon_phantasm + unique:squallstep + support:no_mans_land",
+   "metric": "dps_out",
+   "value": 77.71,
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.16,
+   "ratio": 493.13,
+   "z": 8.51,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJza2FsZCIsImx2bCI6MTAsInNraWxscyI6W3siaWQiOiJib25lX3ByaXNvbiIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJidWlsZGluZ19yaHl0aG0iLCJhY2NlbGVyYXRlZCJdfSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc2NhZGUiLCJjYXN0X29uX2hpZ2hfcm9sbCIsIm5vX21hbnNfbGFuZCIsImFsYWNyaXR5Il0sImxpbWIiOjB9LHsiaWQiOiJzaXJvY2NvX3JpbmciLCJyYXJpdHkiOiJyYXJlIiwib3ZlciI6MSwic3VwcG9ydHMiOlsiaHVudGVyc19tb21lbnR1bSIsImZsZWV0Zm9vdCIsInN1bW1vbl9waGFudGFzbSJdfSx7ImlkIjoiZGV0b25hdGVfbWluZXMiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJibG9vZF9wcmljZSIsInNlcmVuZV9wb3dlciIsImVtYmFyZ28iXX1dLCJvZmYiOiJjcml0IiwiZGVmIjoibm9uZSIsImdlYXIiOiJyYXJlIiwiZ3MiOjkwMDEwNDM0NCwidW5pcXVlcyI6eyJiZWx0IjoiYmxvb2RsZXR0ZXJzX2dpcmRsZSIsImxlZ3MiOiJzcXVhbGxzdGVwIn19:spar",
+   "target": 0.16,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L20|kitted|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.03,
+   "direction": "low",
+   "cohort": "L20|kitted|pressure|kill_rate",
+   "cohortMedian": 0.57,
+   "ratio": 0.05,
+   "z": -8.5,
+   "ref": "pressure:chronomancer:20:kitted",
+   "target": 0.25
+  },
+  {
+   "id": "interaction:1qullu2o9wm98",
+   "kind": "interaction",
+   "subject": "class:apothecary + unique:cindervigil + support:seismic_march + support:unleash",
+   "metric": "dps_out",
+   "value": 23121566.08,
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 15078.29,
+   "ratio": 1533.43,
+   "z": 8.43,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJhcG90aGVjYXJ5IiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6Im1hcmsiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJzcGVudGJhbmUiLCJzdG9yZWRfdmVyZGljdCIsIm1lYXN1cmVkX2JsYWRlIiwic2xvd19icmV3Il19LHsiaWQiOiJkZXZvdXJpbmdfc3dhcm0iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJtYW5hX2ZlZWRlciJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJzcGlyaXRfdG90ZW0iLCJlZmZpY2llbmN5Il19XSwib2ZmIjoiZGFtYWdlIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjozMTQ1MTEwOSwidW5pcXVlcyI6eyJoZWxtZXQiOiJjaW5kZXJ2aWdpbCIsInJpbmcxIjoic2hhcmVkX2N1cCJ9fQ:spar",
+   "target": 15078.29,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "support:elemental_conduction:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "elemental_conduction",
+   "metric": "output_multiplier",
+   "value": 1.86,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 1.81,
+   "z": 8.41,
+   "ref": "socketed:impale_lance:elemental_conduction:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:impale_lance:elemental_conduction:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "support:alternating_strikes:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "alternating_strikes",
+   "metric": "output_multiplier",
+   "value": 1.86,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 1.81,
+   "z": 8.41,
+   "ref": "socketed:earthquake:alternating_strikes:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:earthquake:alternating_strikes:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "interaction:1w25lyd11snqlp",
+   "kind": "interaction",
+   "subject": "class:apothecary + unique:cindervigil + support:seismic_march + support:unleash",
+   "metric": "dps_out",
+   "value": 1965179.63,
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 1396.82,
+   "ratio": 1406.89,
+   "z": 8.34,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJhcG90aGVjYXJ5IiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6Im1hcmsiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJzcGVudGJhbmUiLCJzdG9yZWRfdmVyZGljdCIsIm1lYXN1cmVkX2JsYWRlIiwic2xvd19icmV3Il19LHsiaWQiOiJza2l0dGVyaW5nX2JvbHQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJyYXR0bGluZ19zYWx2byIsInZhbXBpcmljIl19LHsiaWQiOiJjb21idXN0aW9uX3N0cmlrZSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInNlaXNtaWNfbWFyY2giLCJhY2NlbGVyYXRlZCIsInVubGVhc2giLCJzY2F0dGVyZWRfY2FzY2FkZSJdfSx7ImlkIjoiZmxhbWVfYmxhc3QiLCJyYXJpdHkiOiJtYWdpYyIsInN1cHBvcnRzIjpbImVmZmljaWVuY3kiXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJhcm1vciIsImdlYXIiOiJyYXJlIiwiZ3MiOjMxNDUxMTA5LCJ1bmlxdWVzIjp7ImhlbG1ldCI6ImNpbmRlcnZpZ2lsIiwicmluZzEiOiJzaGFyZWRfY3VwIn19:spar",
+   "target": 1396.82,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:1u2i1h4167c5og",
+   "kind": "interaction",
+   "subject": "class:warrior + unique:cinderstep + support:crescendo + support:cascade",
+   "metric": "dps_out",
+   "value": 810.52,
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 0.59,
+   "ratio": 1382.79,
+   "z": 8.32,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJ3YXJyaW9yIiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6InJlbmV3IiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsiY2FzdF9vbl9kYW1hZ2VfdGFrZW4iLCJjYXN0X29uX2NyaXQiXX0seyJpZCI6ImNpbmRlcl9zd2FybSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInBhbGxpZF90b3VjaCIsInNlcHRpY19iYXJnYWluIiwiYmxvb2RfcHJpY2UiLCJjYXN0X29uX2hpZ2hfcm9sbCJdfSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc2NhZGUiLCJjcmVzY2VuZG8iLCJub19tYW5zX2xhbmQiLCJsaW1icmVhdmVyIl0sImxpbWIiOjB9LHsiaWQiOiJkZXRvbmF0ZV9taW5lcyIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImRvbWluaW9uX3RpdGhlIiwiYmxvb2RfcHJpY2UiLCJzZXJlbmVfcG93ZXIiXX1dLCJvZmYiOiJzcGVlZCIsImRlZiI6IndhcmQiLCJnZWFyIjoicmFyZSIsImdzIjoxMzMxMDU0NzM3LCJ1bmlxdWVzIjp7ImJvb3RzIjoiY2luZGVyc3RlcCIsInJpbmcxIjoibWlzZXJzX2xvb3AifX0:spar",
+   "target": 0.59,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:17cyvww1kla0yq",
+   "kind": "interaction",
+   "subject": "class:firebrand + support:faultfinder + unique:squallstep + support:pinpoint",
+   "metric": "dps_out",
+   "value": 341.64,
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.79,
+   "ratio": 431.56,
+   "z": 8.32,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJmaXJlYnJhbmQiLCJsdmwiOjEwLCJza2lsbHMiOlt7ImlkIjoibWFudHJhX3N0cmlrZSIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJmYXVsdGZpbmRlciIsImNhcnJpZXJfc3RyYWluIiwib3Bwb3J0dW5pc3QiXSwibGltYiI6MX0seyJpZCI6InRydW1wZXRfcGVhbCIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJmcmVlemVfY2hhbmNlIl0sImxpbWIiOjB9LHsiaWQiOiJjaW5kZXJfc3dhcm0iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJwYWxsaWRfdG91Y2giLCJwaW5wb2ludCIsImJsb29kX3ByaWNlIiwiY2FzdF9vbl9oaWdoX3JvbGwiXX0seyJpZCI6ImFlZ2lzX3dhcmQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJjYXNjYWRlIiwiY3Jlc2NlbmRvIiwibm9fbWFuc19sYW5kIiwibGltYnJlYXZlciJdLCJsaW1iIjowfV0sIm9mZiI6InNwZWVkIiwiZGVmIjoibm9uZSIsImdlYXIiOiJyYXJlIiwiZ3MiOjE1ODczNjc4MjEsInVuaXF1ZXMiOnsiZ2xvdmVzIjoicm90ZV9oYW5kIiwibGVncyI6InNxdWFsbHN0ZXAifX0:spar",
+   "target": 0.79,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:1lgtb15103kgdp",
+   "kind": "interaction",
+   "subject": "class:falconer + support:poison_chance + support:ritual_ground + unique:misers_loop",
+   "metric": "dps_out",
+   "value": 296.09,
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 1.2,
+   "ratio": 246.84,
+   "z": 8.24,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJmYWxjb25lciIsImx2bCI6NSwic2tpbGxzIjpbeyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJwb2lzb25fY2hhbmNlIl19LHsiaWQiOiJzaGFkb3dfc3RlcCIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsicHJlc3N1cmVfc2VhbCIsImZyYWdtZW50YXRpb24iXSwibGltYiI6MX0seyJpZCI6InBlc3RpbGVudF9ub3ZhIiwicmFyaXR5IjoibWFnaWMiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJyaXR1YWxfZ3JvdW5kIl19XSwib2ZmIjoiY3JpdCIsImRlZiI6ImxpZmUiLCJnZWFyIjoicmFyZSIsImdzIjozMzgyMzkxMTMsInVuaXF1ZXMiOnsicmluZzEiOiJtaXNlcnNfbG9vcCJ9fQ:spar",
+   "target": 1.2,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "skill:infernal_bombardment:dps_dummy:L40|court|cd8:high",
+   "kind": "skill",
+   "subject": "infernal_bombardment",
+   "metric": "dps_dummy",
+   "value": 15908.45,
+   "direction": "high",
+   "cohort": "L40|court|cd8",
+   "cohortMedian": 201.43,
+   "ratio": 78.98,
+   "z": 8.2,
+   "ref": "skill:infernal_bombardment:40",
+   "target": 6676.73
+  },
+  {
+   "id": "skill:colonnade:dps_dummy:L1|construct|cdLong:high",
+   "kind": "skill",
+   "subject": "colonnade",
+   "metric": "dps_dummy",
+   "value": 84.34,
+   "direction": "high",
+   "cohort": "L1|construct|cdLong",
+   "cohortMedian": 8.74,
+   "ratio": 9.65,
+   "z": 8.2,
+   "ref": "skill:colonnade:1",
+   "target": 54.11
+  },
+  {
+   "id": "interaction:7gzhri19eflzs",
+   "kind": "interaction",
+   "subject": "class:skald + unique:stormcall + unique:squallstep + support:no_mans_land",
+   "metric": "dps_out",
+   "value": 185.06,
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.49,
+   "ratio": 380.78,
+   "z": 8.15,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJza2FsZCIsImx2bCI6MTAsInNraWxscyI6W3siaWQiOiJ0b3hpY19kb21haW4iLCJyYXJpdHkiOiJyYXJlIiwic3VwcG9ydHMiOlsib3ZlcmNoYXJnZSIsInBvbHlwaG9ueSIsImd1dHRlcmdsb3ciXX0seyJpZCI6ImFlZ2lzX3dhcmQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJjYXNjYWRlIiwiY3Jlc2NlbmRvIiwibm9fbWFuc19sYW5kIiwiYWxhY3JpdHkiXSwibGltYiI6MH0seyJpZCI6Im1hcmsiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJibG9vZF9wcmljZSJdfSx7ImlkIjoiZGV0b25hdGVfbWluZXMiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJhdXN0ZXJpdHkiLCJibG9vZF9wcmljZSIsInNlcmVuZV9wb3dlciIsInJhdmVuaW5nIl19XSwib2ZmIjoiY3JpdCIsImRlZiI6Im5vbmUiLCJnZWFyIjoicmFyZSIsImdzIjo5MDAxMDQzNDQsInVuaXF1ZXMiOnsiYW11bGV0Ijoic3Rvcm1jYWxsIiwibGVncyI6InNxdWFsbHN0ZXAifX0:spar",
+   "target": 0.49,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "monster_threat:glowworm_grub:threat_pct_life:L25|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "glowworm_grub",
+   "metric": "dps_in",
+   "value": 0.2,
+   "direction": "low",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 18.13,
+   "ratio": 0.01,
+   "z": -8.09,
+   "ref": "threat:starter_magician_l25:glowworm_grub:25",
+   "target": 7.91,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "interaction:wk50gq1ykri9k",
+   "kind": "interaction",
+   "subject": "class:vanguard + support:afterspray + support:chaotic_discharge + support:thoughtburn",
+   "metric": "dps_out",
+   "value": 129.48,
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.38,
+   "ratio": 338.33,
+   "z": 7.99,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJ2YW5ndWFyZCIsImx2bCI6MTAsInNraWxscyI6W3siaWQiOiJjb3Jwc2VfZmVhc3QiLCJyYXJpdHkiOiJyYXJlIiwib3ZlciI6MSwic3VwcG9ydHMiOlsiY2xhbW9yIiwiY2FzdF9vbl9kYW1hZ2VfdGFrZW4iLCJwcmVzc3VyZV9zZWFsIl19LHsiaWQiOiJsb29zZV9tYXJyb3dncnVicyIsInJhcml0eSI6Im1hZ2ljIiwib3ZlciI6MSwic3VwcG9ydHMiOlsiY2hhb3RpY19kaXNjaGFyZ2UiLCJ0aG91Z2h0YnVybiJdfSx7ImlkIjoiZGVjb3kiLCJyYXJpdHkiOiJyYXJlIiwib3ZlciI6MSwic3VwcG9ydHMiOlsiY2xvdWRib3JuZSIsIndpbGRfYWJhbmRvbiIsImFmdGVyc3ByYXkiXSwibGltYiI6MX0seyJpZCI6InNwbGF5c2hvdCIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJicnV0YWxpdHkiLCJidWx3YXJrX3NoYXJkcyIsIndyYXRoZnVsX2VkZ2UiXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJldmFzaW9uIiwiZ2VhciI6InJhcmUiLCJncyI6MTI4MjY5MTY1OCwidW5pcXVlcyI6eyJnbG92ZXMiOiJyb3RlX2hhbmQiLCJyaW5nMSI6ImNvbW1vbl9wdWxzZSJ9fQ:spar",
+   "target": 0.38,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:15sv8271xkbr2z",
+   "kind": "interaction",
+   "subject": "class:skald + support:summon_phantasm + unique:squallstep + support:no_mans_land",
+   "metric": "dps_out",
+   "value": 62.24,
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.2,
+   "ratio": 318.55,
+   "z": 7.91,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJza2FsZCIsImx2bCI6MTAsInNraWxscyI6W3siaWQiOiJib25lX3ByaXNvbiIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJidWlsZGluZ19yaHl0aG0iLCJhY2NlbGVyYXRlZCIsImNhc3Rfb25fZGFtYWdlX3Rha2VuIl19LHsiaWQiOiJhZWdpc193YXJkIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6MSwic3VwcG9ydHMiOlsiY2FzY2FkZSIsImNyZXNjZW5kbyIsIm5vX21hbnNfbGFuZCIsImFsYWNyaXR5Il0sImxpbWIiOjB9LHsiaWQiOiJzaXJvY2NvX3JpbmciLCJyYXJpdHkiOiJyYXJlIiwib3ZlciI6MSwic3VwcG9ydHMiOlsic3R1bl9jaGFuY2UiLCJmbGVldGZvb3QiLCJzdW1tb25fcGhhbnRhc20iXX0seyJpZCI6ImRldG9uYXRlX21pbmVzIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsiZG9taW5pb25fdGl0aGUiLCJibG9vZF9wcmljZSIsInNlcmVuZV9wb3dlciJdfV0sIm9mZiI6ImNyaXQiLCJkZWYiOiJub25lIiwiZ2VhciI6InJhcmUiLCJncyI6OTAwMTA0MzQ0LCJ1bmlxdWVzIjp7ImJlbHQiOiJibG9vZGxldHRlcnNfZ2lyZGxlIiwibGVncyI6InNxdWFsbHN0ZXAifX0:spar",
+   "target": 0.2,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L10|geared|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.05,
+   "direction": "low",
+   "cohort": "L10|geared|pressure|kill_rate",
+   "cohortMedian": 0.53,
+   "ratio": 0.09,
+   "z": -7.8,
+   "ref": "pressure:chronomancer:10:geared",
+   "target": 0.27
+  },
+  {
+   "id": "interaction:1n8iivqqw0p44",
+   "kind": "interaction",
+   "subject": "class:necromancer + unique:misers_loop + unique:aegis_of_the_drowned + support:wraith_passage",
+   "metric": "dps_out",
+   "value": 93.94,
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.54,
+   "ratio": 175,
+   "z": 7.73,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJuZWNyb21hbmNlciIsImx2bCI6NSwic2tpbGxzIjpbeyJpZCI6InRydW1wZXRfcGVhbCIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiYXVzdGVyaXR5IiwiY2FzdF9vbl9ibG9jayJdLCJsaW1iIjoxfSx7ImlkIjoiYmVja29uX3BhbGV3aXNwcyIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsid2VhdGhlcnZhbmUiXX0seyJpZCI6ImFsYXJtX3JlZWsiLCJyYXJpdHkiOiJtYWdpYyIsIm92ZXIiOjEsInN1cHBvcnRzIjpbIm5vX21hbnNfbGFuZCIsIndyYWl0aF9wYXNzYWdlIl19LHsiaWQiOiJtYXJzaGxpZ2h0IiwicmFyaXR5IjoibWFnaWMifV0sIm9mZiI6InNwZWVkIiwiZGVmIjoid2FyZCIsImdlYXIiOiJtYWdpYyIsImdzIjoxNTI3ODQwMjM1LCJ1bmlxdWVzIjp7ImNoZXN0IjoiYWVnaXNfb2ZfdGhlX2Ryb3duZWQiLCJyaW5nMSI6Im1pc2Vyc19sb29wIn19:spar",
+   "target": 0.54,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "monster_threat:banshee:threat_pct_life:L12|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "banshee",
+   "metric": "dps_in",
+   "value": 0.23,
+   "direction": "low",
+   "cohort": "L12|magician|body",
+   "cohortMedian": 15.31,
+   "ratio": 0.02,
+   "z": -7.65,
+   "ref": "threat:starter_magician_l12:banshee:12",
+   "target": 6.35,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "interaction:1am0f6417qfu4o",
+   "kind": "interaction",
+   "subject": "class:falconer + support:summon_phantasm + support:blood_price + support:fragmentation",
+   "metric": "dps_out",
+   "value": 30.94,
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.2,
+   "ratio": 155.06,
+   "z": 7.55,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJmYWxjb25lciIsImx2bCI6NSwic2tpbGxzIjpbeyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJibG9vZF9wcmljZSIsIm1ldHJvbm9tZSJdfSx7ImlkIjoic2hhZG93X3N0ZXAiLCJyYXJpdHkiOiJtYWdpYyIsInN1cHBvcnRzIjpbImFmdGVyc3ByYXkiLCJmcmFnbWVudGF0aW9uIl0sImxpbWIiOjF9LHsiaWQiOiJvcmJpdGFsX2JsYWRlcyIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsic3VtbW9uX3BoYW50YXNtIiwic2xvd19icmV3Il19XSwib2ZmIjoiY3JpdCIsImRlZiI6IndhcmQiLCJnZWFyIjoibWFnaWMiLCJncyI6NzI5NTIyMTA3fQ:spar",
+   "target": 0.2,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "interaction:7s5tou14idhjg",
+   "kind": "interaction",
+   "subject": "class:sorcerer + support:accelerando + unique:titans_grasp + support:cascade",
+   "metric": "dps_out",
+   "value": 34.1,
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.24,
+   "ratio": 144.23,
+   "z": 7.44,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJzb3JjZXJlciIsImx2bCI6NSwic2tpbGxzIjpbeyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJhY2NlbGVyYW5kbyIsImVmZmljaWVuY3kiXX0seyJpZCI6InZlbm9tb3VzX2F1cmEiLCJyYXJpdHkiOiJtYWdpYyIsIm92ZXIiOjIsInN1cHBvcnRzIjpbImNhc3Rfb25fYmxlZWQiLCJjYXNjYWRlIl19LHsiaWQiOiJiZWNrb25fcGFsZXdpc3BzIiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJ3ZWF0aGVydmFuZSIsImh1bnRlcnNfbW9tZW50dW0iXX0seyJpZCI6ImFsYXJtX3JlZWsiLCJyYXJpdHkiOiJtYWdpYyIsIm92ZXIiOjEsInN1cHBvcnRzIjpbIm5vX21hbnNfbGFuZCIsIndyYWl0aF9wYXNzYWdlIl19XSwib2ZmIjoic3BlZWQiLCJkZWYiOiJub25lIiwiZ2VhciI6InJhcmUiLCJncyI6MTUxOTE3ODk3LCJ1bmlxdWVzIjp7ImJvb3RzIjoid2FuZGVyZXJzX3dha2UiLCJnbG92ZXMiOiJ0aXRhbnNfZ3Jhc3AifX0:spar",
+   "target": 0.24,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L1|starter|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.01,
+   "direction": "low",
+   "cohort": "L1|starter|pressure|kill_rate",
+   "cohortMedian": 0.42,
+   "ratio": 0.02,
+   "z": -7.42,
+   "ref": "pressure:chronomancer:1",
+   "target": 0.2
+  },
+  {
+   "id": "skill:hurricane:dps_dummy:L40|area|cd0:low",
+   "kind": "skill",
+   "subject": "hurricane",
+   "metric": "dps_dummy",
+   "value": 5.15,
+   "direction": "low",
+   "cohort": "L40|area|cd0",
+   "cohortMedian": 92.42,
+   "ratio": 0.06,
+   "z": -7.24,
+   "ref": "skill:hurricane:40",
+   "target": 58.37
+  },
+  {
+   "id": "interaction:1xbtm9pfr4v9",
+   "kind": "interaction",
+   "subject": "class:runeweaver + unique:stormcall + unique:misers_loop + support:ignite_chance",
+   "metric": "dps_out",
+   "value": 21.67,
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.17,
+   "ratio": 126.66,
+   "z": 7.24,
+   "ref": "genome:eyJ2IjoxLCJjbHMiOiJydW5ld2VhdmVyIiwibHZsIjo1LCJza2lsbHMiOlt7ImlkIjoiY3JlZXBpbmdfZnJvc3QiLCJyYXJpdHkiOiJtYWdpYyIsIm92ZXIiOjIsInN1cHBvcnRzIjpbImlnbml0ZV9jaGFuY2UiLCJzdGVhZHlfbmVydmUiXX0seyJpZCI6ImJlY2tvbl9wYWxld2lzcHMiLCJyYXJpdHkiOiJtYWdpYyIsInN1cHBvcnRzIjpbInBsdXNfbWluaW9uIiwic3BlbnRiYW5lIl19LHsiaWQiOiJhbGFybV9yZWVrIiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJub19tYW5zX2xhbmQiLCJ3cmFpdGhfcGFzc2FnZSJdfV0sIm9mZiI6ImNyaXQiLCJkZWYiOiJhcm1vciIsImdlYXIiOiJtYWdpYyIsImdzIjoxODk4NDkyNjUsInVuaXF1ZXMiOnsiYW11bGV0Ijoic3Rvcm1jYWxsIiwicmluZzEiOiJtaXNlcnNfbG9vcCJ9fQ:spar",
+   "target": 0.17,
+   "note": "Output far from what its parts predict: the shape a broken combo has."
+  },
+  {
+   "id": "monster_threat:gloam:threat_pct_life:L25|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "gloam",
+   "metric": "dps_in",
+   "value": 0.32,
+   "direction": "low",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 18.13,
+   "ratio": 0.02,
+   "z": -7.22,
+   "ref": "threat:starter_magician_l25:gloam:25",
+   "target": 7.91,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  }
+ ],
+ "proposals": [
+  {
+   "findingId": "class:trapper:kill_rate:L30|starter|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "trapper",
+   "metric": "kill_rate",
+   "direction": "low",
+   "cohort": "L30|starter|pressure|kill_rate",
+   "cohortMedian": 0.24,
+   "target": 0.08,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 0,
+    "sd": 0,
+    "lo": 0,
+    "hi": 0,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "skills.caltrops.baseDamage",
+   "factor": 2.5,
+   "edits": [
+    {
+     "path": "skills.caltrops.baseDamage.physical.0",
+     "from": 3,
+     "to": 7.5
+    },
+    {
+     "path": "skills.caltrops.baseDamage.physical.1",
+     "from": 5,
+     "to": 13
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 0,
+    "after": 0.1486666666666667,
+    "delta": 0.1486666666666667,
+    "relative": null,
+    "sdDiff": 0.13312512479083247,
+    "sdBefore": 0,
+    "lo": 0.10266666666666667,
+    "hi": 0.19600000000000004,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "life_floor_pct": {
+     "n": 30,
+     "before": 0,
+     "after": 0,
+     "delta": 0,
+     "relative": null,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "player_deaths": {
+     "n": 30,
+     "before": 1,
+     "after": 1,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 83.88433333333333,
+     "after": 83.51299999999999,
+     "delta": -0.3713333333333329,
+     "relative": -0.0044267304582103085,
+     "sdDiff": 1.4131542935827137,
+     "sdBefore": 1.0169382151012576,
+     "lo": -0.9283333333333322,
+     "hi": 0,
+     "p": 0.6,
+     "verdict": "coin_flip"
+    }
+   },
+   "closure": 1.8583333333333336,
+   "elasticity": 1,
+   "neighbors": [
+    {
+     "ref": "pressure:trapper:5",
+     "before": 0.4049999999999999,
+     "after": 0.643,
+     "verdict": "moved"
+    },
+    {
+     "ref": "pressure:trapper:10",
+     "before": 0.215,
+     "after": 0.5680000000000001,
+     "verdict": "moved"
+    },
+    {
+     "ref": "pressure:trapper:20",
+     "before": 0.022,
+     "after": 0.256,
+     "verdict": "moved"
+    },
+    {
+     "ref": "pressure:trapper:40",
+     "before": 0,
+     "after": 0.049,
+     "verdict": "inconclusive"
+    }
+   ],
+   "priority": 2.08,
+   "repro": "npm run sim -- whatif --knob 'skills.caltrops.baseDamage*2.5' --scenarios pressure:trapper:30 --seeds 30 --base-seed 1168050655",
+   "episodes": 186
+  },
+  {
+   "findingId": "interaction:8doquhvdp7h1",
+   "kind": "interaction",
+   "subject": "class:apothecary + unique:cindervigil + support:unleash + support:scattered_cascade",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 19161.48,
+   "target": 19161.48,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 647257714.9266666,
+    "sd": 631452009.2287457,
+    "lo": 434772232.6126667,
+    "hi": 869549598.9459999,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJhcG90aGVjYXJ5IiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6Im1hcmsiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJzcGVudGJhbmUiLCJzdG9yZWRfdmVyZGljdCIsIm1lYXN1cmVkX2JsYWRlIiwic2xvd19icmV3Il19LHsiaWQiOiJkZXZvdXJpbmdfc3dhcm0iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJtYW5hX2ZlZWRlciJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJjaGFtYmVyZWRfY2FzdGluZyIsImFjY2VsZXJhdGVkIiwidW5sZWFzaCIsInNjYXR0ZXJlZF9jYXNjYWRlIl19LHsiaWQiOiJmbGFtZV9ibGFzdCIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsicXVpZXRfaGFuZCIsImVmZmljaWVuY3kiXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJhcm1vciIsImdlYXIiOiJyYXJlIiwiZ3MiOjMxNDUxMTA5LCJ1bmlxdWVzIjp7ImhlbG1ldCI6ImNpbmRlcnZpZ2lsIiwicmluZzEiOiJzaGFyZWRfY3VwIn19:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:1pzoskuj9urf2",
+   "kind": "interaction",
+   "subject": "class:resonator + support:scattered_cascade + support:seismic_march + support:unleash",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 159.48,
+   "target": 159.48,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 81027091.51399998,
+    "sd": 115914612.22908232,
+    "lo": 44584220.960333325,
+    "hi": 126478580.32999998,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJyZXNvbmF0b3IiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoiZ3JpdF9zdGFuY2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJzdGVhZHlfbmVydmUiLCJvdmVybWF0Y2giLCJvc3RpbmF0byJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6ImZsYW1lX3dhdmUiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJyZW1uYW50X2NvbmR1aXQiLCJ1bmxlYXNoIl19LHsiaWQiOiJtYW5hX3NoaWVsZCIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsib3Zlcm1hdGNoIiwiY2xhbW9yIl19XSwib2ZmIjoiZGFtYWdlIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjo4Njk3ODg1MTcsInVuaXF1ZXMiOnsiZ2xvdmVzIjoiZmF1bHRsaW5lX2dyaXBzIiwicmluZzEiOiJjb2FsX3JlbWVtYmVyZWQifX0:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "class:chronomancer:kill_rate:L30|geared|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "direction": "low",
+   "cohort": "L30|geared|pressure|kill_rate",
+   "cohortMedian": 0.56,
+   "target": 0.35,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 0.03166666666666668,
+    "sd": 0.02290660698746458,
+    "lo": 0.024,
+    "hi": 0.03966666666666669,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs pressure:chronomancer:30:geared --seeds 30 --base-seed 1168050655",
+   "episodes": 70,
+   "knob": "skills.stasis_lock.baseDamage",
+   "factor": 2.5,
+   "closure": 0.09019607843137258,
+   "elasticity": 0.71191944144785,
+   "priority": 2.08,
+   "flag": "The numbers an author would reach for barely move this: skills.stasis_lock.baseDamage ×2.5 closes 9%; classes.chronomancer.attributes ×1 closes 0%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "interaction:riwa2a1bwobh0",
+   "kind": "interaction",
+   "subject": "class:necromancer + support:crescendo + support:cascade + support:no_mans_land",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 1.73,
+   "target": 1.73,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 30571.898333333338,
+    "sd": 1539.330285718958,
+    "lo": 29994.074000000004,
+    "hi": 31112.541000000005,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJuZWNyb21hbmNlciIsImx2bCI6NDAsInNraWxscyI6W3siaWQiOiJzdGF0aWNfc2hvY2siLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxfSx7ImlkIjoiaW5mZXJuYWxfYm9tYmFyZG1lbnQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJyYXR0bGluZ19zYWx2byJdfSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc2NhZGUiLCJjcmVzY2VuZG8iLCJub19tYW5zX2xhbmQiLCJsaW1icmVhdmVyIl0sImxpbWIiOjB9LHsiaWQiOiJtYXJrIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsiYmxvb2RfcHJpY2UiXX1dLCJvZmYiOiJzcGVlZCIsImRlZiI6ImV2YXNpb24iLCJnZWFyIjoicmFyZSIsImdzIjo0MjU4MDY4NTQsInVuaXF1ZXMiOnsiZ2xvdmVzIjoicm90ZV9oYW5kIn19:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "skill_assist:infernal_bombardment:output_gain:L40|assist|output:high",
+   "kind": "skill_assist",
+   "subject": "infernal_bombardment",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L40|assist|output",
+   "cohortMedian": 402.9791066666667,
+   "target": 402.9791066666667,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 3582.174333333332,
+    "sd": 81.44497527666202,
+    "lo": 3551.474000000001,
+    "hi": 3599.107666666666,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs assist:infernal_bombardment:out:40 --seeds 30 --base-seed 1168050655",
+   "episodes": 60,
+   "flag": "No registered number moves this kind of subject (skill_assist). Extend TUNING_RULES, or decide it by hand."
+  },
+  {
+   "findingId": "interaction:f4j6xb1iclu4r",
+   "kind": "interaction",
+   "subject": "class:tamer + support:crescendo + support:cascade + support:pallid_touch",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 0.71,
+   "target": 0.71,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 9571.160666666665,
+    "sd": 255.3457327372566,
+    "lo": 9480.619,
+    "hi": 9652.970000000001,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJ0YW1lciIsImx2bCI6MjAsInNraWxscyI6W3siaWQiOiJzaGFtYmxlcl9ob3JkZSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInN0ZWFkeV9uZXJ2ZSIsImxvYWRlZF9kaWNlIiwiZmxvd2JyZWFrZXIiXSwibGltYiI6MX0seyJpZCI6InN0b3JtY3Jvd24iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJzZXF1ZW5jZWRfaW52b2NhdGlvbiIsImNhc3Rfb25fa2lsbCIsInByZXNzdXJlX3NlYWwiXX0seyJpZCI6ImNpbmRlcl9zd2FybSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInBhbGxpZF90b3VjaCIsInNlcHRpY19iYXJnYWluIiwiYmxvb2RfcHJpY2UiLCJjYXN0X29uX2hpZ2hfcm9sbCJdfSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc2NhZGUiLCJjcmVzY2VuZG8iLCJub19tYW5zX2xhbmQiLCJsaW1icmVhdmVyIl0sImxpbWIiOjB9XSwib2ZmIjoiY3JpdCIsImRlZiI6ImV2YXNpb24iLCJnZWFyIjoicmFyZSIsImdzIjo1Mzg5NTc2NDUsInVuaXF1ZXMiOnsiYW11bGV0IjoidHVuaW5nX2ZvcmsiLCJyaW5nMSI6ImVtYmVyYnJhbmQifX0:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:j6105x1nz0p5x",
+   "kind": "interaction",
+   "subject": "class:sentinel + primary:oblation_of_mana + support:accelerando + support:desperation",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 186333.34,
+   "target": 186333.34,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 101083410795910.19,
+    "sd": 516990882822334.06,
+    "lo": 742364663773.4421,
+    "hi": 296016978007175.3,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJzZW50aW5lbCIsImx2bCI6MjAsInNraWxscyI6W3siaWQiOiJvYmxhdGlvbl9vZl9tYW5hIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6Miwic3VwcG9ydHMiOlsidGltZV9mdXNlIiwibWVhc3VyZWRfYmxhZGUiLCJndWFyZGVkX2Nhc3RpbmciXX0seyJpZCI6ImNvbWJ1c3Rpb25fc3RyaWtlIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6MSwic3VwcG9ydHMiOlsiY3Jlc2NlbmRvIiwibWV0cm9ub21lIiwiY2FzY2FkZSIsImNvbWJ1c3Rpb24iXX0seyJpZCI6InN1bW1vbl9ib25lX2dvbGVtIiwicmFyaXR5IjoicmFyZSIsImxpbWIiOjB9LHsiaWQiOiJncmFzcGluZ19jaGFzbSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbImJsb29kX3RvbGwiLCJleGVjdXRpb25lcnNfZWRnZSIsImFjY2VsZXJhbmRvIiwiZGVzcGVyYXRpb24iXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJldmFzaW9uIiwiZ2VhciI6InJhcmUiLCJncyI6MjYyNjY2NDQ2LCJ1bmlxdWVzIjp7ImFtdWxldCI6ImJlbGx3ZXRoZXIiLCJsZWdzIjoic3F1YWxsc3RlcCJ9fQ:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:gophy11sgg75x",
+   "kind": "interaction",
+   "subject": "class:falconer + support:crescendo + support:cascade + support:no_mans_land",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 0.58,
+   "target": 0.58,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 6719.480333333334,
+    "sd": 586.5658062766602,
+    "lo": 6506.725000000001,
+    "hi": 6933.582333333331,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJmYWxjb25lciIsImx2bCI6NDAsInNraWxscyI6W3siaWQiOiJzdW1tb25fYm9uZV9nb2xlbSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbInByZXNzdXJlX3NlYWwiLCJzZXJlbmVfcG93ZXIiLCJ1bnN0YWJsZV9mbGVzaCIsImFsYWNyaXR5Il0sImxpbWIiOjB9LHsiaWQiOiJzb2xhcl9vcmIiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJxdWlldF9oYW5kIl19LHsiaWQiOiJjaW5kZXJfc3dhcm0iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJwYWxsaWRfdG91Y2giLCJzZXB0aWNfYmFyZ2FpbiIsImJsb29kX3ByaWNlIiwiY2FzdF9vbl9oaWdoX3JvbGwiXX0seyJpZCI6ImFlZ2lzX3dhcmQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJjYXNjYWRlIiwiY3Jlc2NlbmRvIiwibm9fbWFuc19sYW5kIiwibGltYnJlYXZlciJdLCJsaW1iIjowfV0sIm9mZiI6InNwZWVkIiwiZGVmIjoid2FyZCIsImdlYXIiOiJyYXJlIiwiZ3MiOjExNjg0ODk3MjgsInVuaXF1ZXMiOnsiYmVsdCI6InN0b3JtX3RpdGhlIiwiaGVsbWV0IjoiZ3JhdmVibG9vbSJ9fQ:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:9gx64v1ky710j",
+   "kind": "interaction",
+   "subject": "class:skald + support:summon_phantasm + unique:squallstep + support:no_mans_land",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.12,
+   "target": 0.12,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 68.03500000000001,
+    "sd": 17.246240919750278,
+    "lo": 62.26966666666667,
+    "hi": 73.75633333333333,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJza2FsZCIsImx2bCI6MTAsInNraWxscyI6W3siaWQiOiJib25lX3ByaXNvbiIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJidWlsZGluZ19yaHl0aG0iLCJhY2NlbGVyYXRlZCIsImFyY2hvbnNfd2VsbHNwcmluZyJdfSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc3Rfb25fcG9pc29uIiwiY3Jlc2NlbmRvIiwibm9fbWFuc19sYW5kIiwiYWxhY3JpdHkiXSwibGltYiI6MH0seyJpZCI6InNpcm9jY29fcmluZyIsInJhcml0eSI6InJhcmUiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJodW50ZXJzX21vbWVudHVtIiwiZmxlZXRmb290Iiwic3VtbW9uX3BoYW50YXNtIl19LHsiaWQiOiJkZXRvbmF0ZV9taW5lcyIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImJsb29kX3ByaWNlIiwic2VyZW5lX3Bvd2VyIl19XSwib2ZmIjoiY3JpdCIsImRlZiI6Im5vbmUiLCJnZWFyIjoicmFyZSIsImdzIjo5MDAxMDQzNDQsInVuaXF1ZXMiOnsiYmVsdCI6ImJsb29kbGV0dGVyc19naXJkbGUiLCJsZWdzIjoic3F1YWxsc3RlcCJ9fQ:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:1yn0qrx1pk2had",
+   "kind": "interaction",
+   "subject": "class:resonator + support:accelerando + support:seismic_march + support:unleash",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 1085.74,
+   "target": 1085.74,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 1671580.3290000001,
+    "sd": 4717250.424931329,
+    "lo": 185756.99266666672,
+    "hi": 3533820.639000001,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00024411082631514708
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJyZXNvbmF0b3IiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoiZ3JpdF9zdGFuY2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJzdGVhZHlfbmVydmUiLCJvdmVybWF0Y2giLCJvc3RpbmF0byJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwidXByb290ZXIiXX0seyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJhY2NlbGVyYW5kbyIsImVmZmljaWVuY3kiXX0seyJpZCI6InJlcHVsc29yX2JlYWNvbiIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiZmxlZXRmb290Iiwid2lkZW5pbmciXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJhcm1vciIsImdlYXIiOiJyYXJlIiwiZ3MiOjg2OTc4ODUxNywidW5pcXVlcyI6eyJiZWx0IjoicGFsZV9iYXJnYWluIiwicmluZzEiOiJjb2FsX3JlbWVtYmVyZWQifX0:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:ilf8yp1nashzx",
+   "kind": "interaction",
+   "subject": "class:skald + unique:cinderstep + unique:stormcall + support:no_mans_land",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L10 main effects",
+   "cohortMedian": 0.66,
+   "target": 0.66,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 396.9426666666667,
+    "sd": 33.23097204399091,
+    "lo": 384.9083333333334,
+    "hi": 407.6199999999999,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJza2FsZCIsImx2bCI6MTAsInNraWxscyI6W3siaWQiOiJjYXJpbGxvbiIsInJhcml0eSI6InJhcmUifSx7ImlkIjoiYWVnaXNfd2FyZCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImNhc2NhZGUiLCJjcmVzY2VuZG8iLCJub19tYW5zX2xhbmQiLCJhbGFjcml0eSJdLCJsaW1iIjowfSx7ImlkIjoibWFyayIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImJsb29kX3ByaWNlIl19LHsiaWQiOiJkZXRvbmF0ZV9taW5lcyIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImRvbWluaW9uX3RpdGhlIiwiYmxvb2RfcHJpY2UiLCJzZXJlbmVfcG93ZXIiLCJyYXZlbmluZyJdfV0sIm9mZiI6ImNyaXQiLCJkZWYiOiJub25lIiwiZ2VhciI6InJhcmUiLCJncyI6OTAwMTA0MzQ0LCJ1bmlxdWVzIjp7ImFtdWxldCI6InN0b3JtY2FsbCIsImJvb3RzIjoiY2luZGVyc3RlcCJ9fQ:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:1eotrs984cax1",
+   "kind": "interaction",
+   "subject": "class:flagellant + primary:wildfire_sweep + unique:winter_after_you + support:unleash",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 621.04,
+   "target": 621.04,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 44688942684354.95,
+    "sd": 92867578542975.42,
+    "lo": 18676672167791.223,
+    "hi": 83398359139739.31,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJmbGFnZWxsYW50IiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6IndpbGRmaXJlX3N3ZWVwIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6Miwic3VwcG9ydHMiOlsicmVtbmFudF9jb25kdWl0Iiwic2llZ2VicmVha2VyIiwidW5sZWFzaCIsInN1bmJha2VkX2VkZ2UiXX0seyJpZCI6InN1bW1vbl9ib25lX2dvbGVtIiwicmFyaXR5IjoicmFyZSIsInN1cHBvcnRzIjpbInN0ZWFkeV9uZXJ2ZSJdLCJsaW1iIjoxfSx7ImlkIjoib2JsYXRpb25fb2ZfbWFuYSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInRpbWVfZnVzZSIsIm1lYXN1cmVkX2JsYWRlIiwiZ3VhcmRlZF9jYXN0aW5nIl19LHsiaWQiOiJjb21idXN0aW9uX3N0cmlrZSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImFmdGVyc2hvY2tzIiwibWV0cm9ub21lIiwiY2FzY2FkZSIsImNvbWJ1c3Rpb24iXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJ3YXJkIiwiZ2VhciI6InJhcmUiLCJncyI6MTE3OTA1NjAyMywidW5pcXVlcyI6eyJiZWx0Ijoid2ludGVyX2FmdGVyX3lvdSIsImJvb3RzIjoicmltZXdha2UifX0:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:7ymjge1be9zcw",
+   "kind": "interaction",
+   "subject": "class:apothecary + primary:venom_bolt + unique:cindervigil + support:seismic_march",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 13627.47,
+   "target": 13627.47,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 158673756396.75266,
+    "sd": 137097844641.08759,
+    "lo": 112811267832.11066,
+    "hi": 209637984384.4833,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJhcG90aGVjYXJ5IiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6InZlbm9tX2JvbHQiLCJyYXJpdHkiOiJsZWdlbmRhcnkifSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2lja2VuaW5nIl19LHsiaWQiOiJmbGFtZV9ibGFzdCIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiYWxhY3JpdHkiLCJlZmZpY2llbmN5Il19LHsiaWQiOiJicmlzdGxlYmFjayIsInJhcml0eSI6ImxlZ2VuZGFyeSIsImxpbWIiOjB9XSwib2ZmIjoiZGFtYWdlIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjoxNTM3ODA0ODI3LCJ1bmlxdWVzIjp7ImFtdWxldCI6InJvdW5kZWxheSIsImhlbG1ldCI6ImNpbmRlcnZpZ2lsIn19:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:170ok9j9m7vmz",
+   "kind": "interaction",
+   "subject": "class:brawler + unique:cinderstep + support:cascade + support:resounding_echo",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 5076.95,
+   "target": 5076.95,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 29939062322295.27,
+    "sd": 42525559697669.53,
+    "lo": 17582621729884.055,
+    "hi": 46321235217687.3,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJicmF3bGVyIiwibHZsIjo0MCwic2tpbGxzIjpbeyJpZCI6ImV2aXNjZXJhdGUiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJncmFzcGluZ190ZW5kcmlscyIsImdpYW50c2JhbmUiLCJhenVyZV9oYXJ2ZXN0Iiwic2VyZW5lX3Bvd2VyIl0sImxpbWIiOjB9LHsiaWQiOiJtYXJrIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6Miwic3VwcG9ydHMiOlsiYWxhY3JpdHkiLCJwb2x5cGhvbnkiLCJhdXN0ZXJpdHkiLCJhcG90aGVvc2lzIl19LHsiaWQiOiJzaGF0dGVyY2hvcmQiLCJyYXJpdHkiOiJtYWdpYyIsInN1cHBvcnRzIjpbInJlc291bmRpbmdfZWNobyIsImNhc2NhZGUiXSwibGltYiI6MX0seyJpZCI6ImJhbGxfbGlnaHRuaW5nIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsibW9tZW50dW0iXX1dLCJvZmYiOiJjcml0IiwiZGVmIjoibm9uZSIsImdlYXIiOiJyYXJlIiwiZ3MiOjkyMjY5ODcwMywidW5pcXVlcyI6eyJib290cyI6ImNpbmRlcnN0ZXAiLCJoZWxtZXQiOiJncmF2ZWJsb29tIn19:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:s7ryqv14oysbf",
+   "kind": "interaction",
+   "subject": "class:vanguard + support:unnerving + support:stunning + support:poison_chance",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 99.03,
+   "target": 99.03,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 163873198.7903333,
+    "sd": 385719998.3295081,
+    "lo": 48472728.586666666,
+    "hi": 314052005.88799995,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJ2YW5ndWFyZCIsImx2bCI6NDAsInNraWxscyI6W3siaWQiOiJldmlzY2VyYXRlIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsicG9pc29uX2NoYW5jZSIsInVubmVydmluZyIsIm9wcG9ydHVuaXN0c19ibGFkZSIsInN0dW5uaW5nIl0sImxpbWIiOjF9LHsiaWQiOiJhZ29ueSIsInJhcml0eSI6ImxlZ2VuZGFyeSJ9XSwib2ZmIjoic3BlZWQiLCJkZWYiOiJldmFzaW9uIiwiZ2VhciI6InJhcmUiLCJncyI6MjA2ODYwMjg0MiwidW5pcXVlcyI6eyJjaGVzdCI6Imdyb3VuZGVkX2xhdHRpY2UifX0:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "skill:hurricane:dps_dummy:L40|area|cd0:low",
+   "kind": "skill",
+   "subject": "hurricane",
+   "metric": "dps_dummy",
+   "direction": "low",
+   "cohort": "L40|area|cd0",
+   "cohortMedian": 92.42,
+   "target": 58.37,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 5.1306666666666665,
+    "sd": 0.6172124953108257,
+    "lo": 4.913333333333332,
+    "hi": 5.355666666666668,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs skill:hurricane:40 --seeds 30 --base-seed 1168050655",
+   "episodes": 46,
+   "knob": "skills.hurricane.baseDamage",
+   "factor": 2.5,
+   "closure": 0.1383327095808383,
+   "elasticity": 0.9997786070247122,
+   "priority": 2.08,
+   "flag": "The numbers an author would reach for barely move this: skills.hurricane.baseDamage ×2.5 closes 14%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "interaction:g4hpg6pp29t2",
+   "kind": "interaction",
+   "subject": "class:cleric + support:dive_bomb + support:enduring_snares + unique:misers_loop",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.05,
+   "target": 0.05,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 15.447000000000001,
+    "sd": 3.8412364658019817,
+    "lo": 14.115,
+    "hi": 16.872,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJjbGVyaWMiLCJsdmwiOjUsInNraWxscyI6W3siaWQiOiJib25lX3ByaXNvbiIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiYXVzdGVyaXR5Il19LHsiaWQiOiJ3YXJwIiwicmFyaXR5IjoibWFnaWMiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJlbmR1cmluZ19zbmFyZXMiLCJkaXZlX2JvbWIiXSwibGltYiI6MH0seyJpZCI6Imxvb3NlX21hcnJvd2dydWJzIiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJ3YWxraW5nX21lZGl0YXRpb24iLCJtZWFzdXJlZF9ibG93cyJdfSx7ImlkIjoic3VtbW9uX3N3YXJtbGluZ3MiLCJyYXJpdHkiOiJtYWdpYyIsImxpbWIiOjB9XSwib2ZmIjoiY3JpdCIsImRlZiI6Im5vbmUiLCJnZWFyIjoibWFnaWMiLCJncyI6MTg4ODkyODMzNSwidW5pcXVlcyI6eyJoZWxtZXQiOiJncmF2ZWJsb29tIiwicmluZzEiOiJtaXNlcnNfbG9vcCJ9fQ:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:1frd3ga1p2bjgq",
+   "kind": "interaction",
+   "subject": "class:resonator + support:accelerando + support:scattered_cascade + support:seismic_march",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 2088.49,
+   "target": 2088.49,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 10630618.934333334,
+    "sd": 14986009.044084696,
+    "lo": 6016312.384666666,
+    "hi": 16252003.592999998,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJyZXNvbmF0b3IiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoiZ3JpdF9zdGFuY2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJzdGVhZHlfbmVydmUiLCJvdmVybWF0Y2giLCJvc3RpbmF0byJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJhY2NlbGVyYW5kbyIsImVmZmljaWVuY3kiXX0seyJpZCI6InJlcHVsc29yX2JlYWNvbiIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiZmxlZXRmb290Il19XSwib2ZmIjoiZGFtYWdlIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjoxMTU4NzE3MTI0LCJ1bmlxdWVzIjp7InJpbmcxIjoiY29hbF9yZW1lbWJlcmVkIn19:spar --seeds 30 --base-seed 1168050655",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "support:orbital_sweep:output_multiplier:supports|effective hosts:low",
+   "kind": "support",
+   "subject": "orbital_sweep",
+   "metric": "dps_dummy",
+   "direction": "low",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 61.03460000000001,
+   "target": 61.03460000000001,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 10.274000000000001,
+    "sd": 1.3959092945534426,
+    "lo": 9.769666666666666,
+    "hi": 10.767000000000001,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs socketed:arcswarm:orbital_sweep:20 --seeds 30 --base-seed 1168050655",
+   "episodes": 92,
+   "knob": "supports.orbital_sweep.mods",
+   "factor": 2.5,
+   "closure": 0.050769974217252975,
+   "elasticity": 0.24009985372986914,
+   "priority": 1.7818244844384346,
+   "flag": "The numbers an author would reach for barely move this: supports.orbital_sweep.mods[stat=damage].value ×2.5 closes 3%; supports.orbital_sweep.mods ×2.5 closes 5%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "skill_assist:vampiric_presence:survival_gain:L40|assist|survival:high",
+   "kind": "skill_assist",
+   "subject": "vampiric_presence",
+   "metric": "survived_sec",
+   "direction": "high",
+   "cohort": "L40|assist|survival",
+   "cohortMedian": 22.874670000000002,
+   "target": 22.874670000000002,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 120,
+    "sd": 0,
+    "lo": 120,
+    "hi": 120,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "skills.vampiric_presence.delivery.aura.enemyDps.amount",
+   "factor": 0.57,
+   "edits": [
+    {
+     "path": "skills.vampiric_presence.delivery.aura.enemyDps.amount",
+     "from": 9,
+     "to": 5.1
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 120,
+    "after": 10.129999999999997,
+    "delta": -109.86999999999999,
+    "relative": -0.9155833333333333,
+    "sdDiff": 0.9139418226410327,
+    "sdBefore": 0,
+    "lo": -110.17333333333335,
+    "hi": -109.53566666666667,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 92.98999999999995,
+     "after": 92.98999999999995,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 4.336137871936283e-14,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 1.1312188076992893,
+   "elasticity": 4.401144721967725,
+   "neighbors": [
+    {
+     "ref": "assist:vampiric_presence:live:5",
+     "before": 120,
+     "after": 120,
+     "verdict": "identical"
+    },
+    {
+     "ref": "assist:vampiric_presence:live:10",
+     "before": 120,
+     "after": 120,
+     "verdict": "identical"
+    },
+    {
+     "ref": "assist:vampiric_presence:live:20",
+     "before": 120,
+     "after": 120,
+     "verdict": "identical"
+    }
+   ],
+   "priority": 1.6574615579540282,
+   "repro": "npm run sim -- whatif --knob 'skills.vampiric_presence.delivery.aura.enemyDps.amount*0.57' --scenarios assist:vampiric_presence:live:40 --seeds 30 --base-seed 1168050655",
+   "episodes": 212
+  },
+  {
+   "findingId": "class:hivecaller:kill_rate:L5|starter|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "hivecaller",
+   "metric": "kill_rate",
+   "direction": "low",
+   "cohort": "L5|starter|pressure|kill_rate",
+   "cohortMedian": 0.35,
+   "target": 0.17,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 0.03366666666666667,
+    "sd": 0.05410611115546762,
+    "lo": 0.015333333333333334,
+    "hi": 0.05433333333333335,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs pressure:hivecaller:5 --seeds 30 --base-seed 1168050655",
+   "episodes": 54,
+   "knob": "classes.hivecaller.attributes",
+   "factor": 2.5,
+   "closure": 0.1392405063291139,
+   "elasticity": 0.19257690949316655,
+   "priority": 1.619290208877112,
+   "flag": "The numbers an author would reach for barely move this: classes.hivecaller.attributes ×2.5 closes 14%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "skill_assist:summon_wraith:survival_gain:L40|assist|survival:high",
+   "kind": "skill_assist",
+   "subject": "summon_wraith",
+   "metric": "survived_sec",
+   "direction": "high",
+   "cohort": "L40|assist|survival",
+   "cohortMedian": 22.874670000000002,
+   "target": 22.874670000000002,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 97.42666666666669,
+    "sd": 29.898323368207205,
+    "lo": 86.721,
+    "hi": 107.28366666666669,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 1.4490697734268898,
+   "repro": "npm run sim -- run --refs assist:summon_wraith:live:40 --seeds 30 --base-seed 1168050655",
+   "episodes": 60,
+   "flag": "No registered number moves this kind of subject (skill_assist). Extend TUNING_RULES, or decide it by hand."
+  },
+  {
+   "findingId": "support:fire_walker:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "fire_walker",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 16.07125,
+   "target": 16.07125,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 227.39699999999996,
+    "sd": 1.4088712772507186,
+    "lo": 226.91433333333336,
+    "hi": 227.91333333333333,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "supports.fire_walker.mods",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "supports.fire_walker.mods.0.value",
+     "from": 0.5,
+     "to": 0.2
+    },
+    {
+     "path": "supports.fire_walker.mods.1.value",
+     "from": 6,
+     "to": 2.4
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 227.39699999999996,
+    "after": 89.05033333333333,
+    "delta": -138.34666666666666,
+    "relative": -0.6083926642245354,
+    "sdDiff": 0.7998462495933274,
+    "sdBefore": 1.4088712772507186,
+    "lo": -138.62433333333334,
+    "hi": -138.06033333333332,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 97.78999999999998,
+     "after": 97.78999999999998,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 2.890758581290855e-14,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 0.6546607153490128,
+   "elasticity": 1.0247719988736537,
+   "priority": 1.3616942879259468,
+   "repro": "npm run sim -- whatif --knob 'supports.fire_walker.mods*0.4' --scenarios socketed:dash_strike:fire_walker:20 --seeds 30 --base-seed 1168050655",
+   "episodes": 136
+  },
+  {
+   "findingId": "skill:shambler_horde:dps_dummy:L40|court|cd3:high",
+   "kind": "skill",
+   "subject": "shambler_horde",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L40|court|cd3",
+   "cohortMedian": 358.17,
+   "target": 680.47,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 19394.719999999987,
+    "sd": 1.480068393620918e-11,
+    "lo": 19394.719999999987,
+    "hi": 19394.719999999987,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "monsters.grave_shambler.explodeOnDeath",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "monsters.grave_shambler.explodeOnDeath",
+     "from": 2.2,
+     "to": 0.88
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 19394.719999999987,
+    "after": 7757.890000000006,
+    "delta": -11636.83000000001,
+    "relative": -0.5999998968791516,
+    "sdDiff": 9.250427460130736e-12,
+    "sdBefore": 1.480068393620918e-11,
+    "lo": -11636.83000000001,
+    "hi": -11636.83000000001,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "life_floor_pct": {
+     "n": 30,
+     "before": 97.60566666666666,
+     "after": 97.60566666666666,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0.36040861229456095,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 97.5,
+     "after": 97.5,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "casts_per_sec": {
+     "n": 30,
+     "before": 0.6999999999999996,
+     "after": 0.6999999999999996,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 3.387607712450221e-16,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 0.6218165301842173,
+   "elasticity": 0.9999997186459699,
+   "dials": [
+    {
+     "knob": "cooldown",
+     "elasticity": -0.7142858984300884,
+     "lo": -0.7142858984300884,
+     "hi": -0.7142858984300884,
+     "moved": true
+    },
+    {
+     "knob": "useTime",
+     "elasticity": -0.3571435937203527,
+     "lo": -0.3571435937203527,
+     "hi": -0.3571435937203527,
+     "moved": true
+    },
+    {
+     "knob": "manaCost",
+     "elasticity": 0,
+     "lo": 0,
+     "hi": 0,
+     "moved": false
+    }
+   ],
+   "neighbors": [
+    {
+     "ref": "skill:shambler_horde:5",
+     "before": 257.84999999999997,
+     "after": 103.14000000000001,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:shambler_horde:10",
+     "before": 768.4300000000001,
+     "after": 307.36999999999995,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:shambler_horde:20",
+     "before": 3055.89,
+     "after": 1222.3600000000001,
+     "verdict": "moved"
+    }
+   ],
+   "priority": 1.2933783827831722,
+   "repro": "npm run sim -- whatif --knob 'monsters.grave_shambler.explodeOnDeath*0.4' --scenarios skill:shambler_horde:40 --seeds 30 --base-seed 1168050655",
+   "episodes": 222
+  },
+  {
+   "findingId": "support:septic_bargain:output_multiplier:supports|effective hosts:low",
+   "kind": "support",
+   "subject": "septic_bargain",
+   "metric": "dps_dummy",
+   "direction": "low",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 13.131066666666666,
+   "target": 13.131066666666666,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 3.6533333333333338,
+    "sd": 2.0099533934094493,
+    "lo": 2.920666666666667,
+    "hi": 4.344333333333334,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs socketed:flame_wave:septic_bargain:20 --seeds 30 --base-seed 1168050655",
+   "episodes": 76,
+   "knob": "supports.septic_bargain.mods",
+   "factor": 2.5,
+   "closure": 0.11115180426729813,
+   "elasticity": 0.4419364053273797,
+   "priority": 1.2793409310563648,
+   "flag": "The numbers an author would reach for barely move this: supports.septic_bargain.mods ×2.5 closes 11%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "skill:arclight_rain:dps_dummy:L40|projectile|cd3:high",
+   "kind": "skill",
+   "subject": "arclight_rain",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L40|projectile|cd3",
+   "cohortMedian": 20.1,
+   "target": 93.18,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 347.8133333333334,
+    "sd": 3.545849767645639,
+    "lo": 346.567,
+    "hi": 349.0976666666667,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "skills.arclight_rain.baseDamage",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "skills.arclight_rain.baseDamage.physical.0",
+     "from": 5,
+     "to": 2
+    },
+    {
+     "path": "skills.arclight_rain.baseDamage.physical.1",
+     "from": 8,
+     "to": 3.2
+    },
+    {
+     "path": "skills.arclight_rain.baseDamage.lightning.0",
+     "from": 5,
+     "to": 2
+    },
+    {
+     "path": "skills.arclight_rain.baseDamage.lightning.1",
+     "from": 9,
+     "to": 3.6
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 347.8133333333334,
+    "after": 139.12466666666668,
+    "delta": -208.68866666666662,
+    "relative": -0.6000019167369468,
+    "sdDiff": 2.1276549067691497,
+    "sdBefore": 3.545849767645639,
+    "lo": -209.42833333333328,
+    "hi": -207.91600000000003,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "life_floor_pct": {
+     "n": 30,
+     "before": 100,
+     "after": 100,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 97.42999999999999,
+     "after": 97.42999999999999,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 1.4453792906454277e-14,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "casts_per_sec": {
+     "n": 30,
+     "before": 0.5,
+     "after": 0.5,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 0.8195653881398088,
+   "elasticity": 1.0000195950600672,
+   "dials": [
+    {
+     "knob": "baseDamage",
+     "elasticity": 0.9999910226946281,
+     "lo": 0.9908431485205402,
+     "hi": 1.0067329790290147,
+     "moved": true
+    },
+    {
+     "knob": "cooldown",
+     "elasticity": -0.17559609307670204,
+     "lo": -0.19480752657282374,
+     "hi": -0.156680910657857,
+     "moved": true
+    },
+    {
+     "knob": "useTime",
+     "elasticity": 0.172355285837403,
+     "lo": 0.15045963803504722,
+     "hi": 0.19349683998850914,
+     "moved": true
+    },
+    {
+     "knob": "manaCost",
+     "elasticity": 0,
+     "lo": 0,
+     "hi": 0,
+     "moved": false
+    }
+   ],
+   "neighbors": [
+    {
+     "ref": "skill:arclight_rain:5",
+     "before": 152.81799999999998,
+     "after": 61.126999999999995,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:arclight_rain:10",
+     "before": 185.38300000000004,
+     "after": 74.15399999999998,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:arclight_rain:20",
+     "before": 234.231,
+     "after": 93.692,
+     "verdict": "moved"
+    }
+   ],
+   "priority": 1.0794764798745173,
+   "repro": "npm run sim -- whatif --knob 'skills.arclight_rain.baseDamage*0.4' --scenarios skill:arclight_rain:40 --seeds 30 --base-seed 1168050655",
+   "episodes": 238
+  },
+  {
+   "findingId": "gear_value:assassin:geared_over_bare:L40|geared|gear_value:high",
+   "kind": "gear_value",
+   "subject": "assassin",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40|geared|gear_value",
+   "cohortMedian": 1457.7335999999998,
+   "target": 1457.7335999999998,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 3980.039333333333,
+    "sd": 1263.3795999371969,
+    "lo": 3532.976666666667,
+    "hi": 4408.811,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 1.0044088011521084,
+   "repro": "npm run sim -- run --refs spar:assassin:40:geared --seeds 30 --base-seed 1168050655",
+   "episodes": 60,
+   "flag": "No registered number moves this kind of subject (gear_value). Extend TUNING_RULES, or decide it by hand."
+  },
+  {
+   "findingId": "skill:marshlight:dps_dummy:L10|projectile|cd0:high",
+   "kind": "skill",
+   "subject": "marshlight",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L10|projectile|cd0",
+   "cohortMedian": 40.82,
+   "target": 98.94,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 267.91700000000003,
+    "sd": 7.823494743399523,
+    "lo": 265.16666666666674,
+    "hi": 270.7683333333334,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "skills.marshlight.baseDamage",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "skills.marshlight.baseDamage.chaos.0",
+     "from": 9,
+     "to": 3.6
+    },
+    {
+     "path": "skills.marshlight.baseDamage.chaos.1",
+     "from": 14,
+     "to": 5.6
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 267.91700000000003,
+    "after": 107.085,
+    "delta": -160.83199999999997,
+    "relative": -0.6003053184381728,
+    "sdDiff": 4.6336642236928425,
+    "sdBefore": 7.823494743399523,
+    "lo": -162.55733333333333,
+    "hi": -159.22899999999996,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "life_floor_pct": {
+     "n": 30,
+     "before": 100,
+     "after": 100,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 18.88999999999999,
+     "after": 18.88999999999999,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 1.0840344679840707e-14,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "casts_per_sec": {
+     "n": 30,
+     "before": 1.2999999999999998,
+     "after": 1.2999999999999998,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 2.2584051416334807e-16,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 0.9517981737159497,
+   "elasticity": 0.9997054244576083,
+   "dials": [
+    {
+     "knob": "baseDamage",
+     "elasticity": 0.9664210712490457,
+     "lo": 0.9087418315863944,
+     "hi": 1.001829166123657,
+     "moved": true
+    },
+    {
+     "knob": "useTime",
+     "elasticity": -0.6742199281365777,
+     "lo": -0.725115428294826,
+     "hi": -0.6246509224954855,
+     "moved": true
+    },
+    {
+     "knob": "manaCost",
+     "elasticity": -0.02993921397054719,
+     "lo": -0.03203367899763568,
+     "hi": -0.027763297525738594,
+     "moved": true
+    }
+   ],
+   "neighbors": [
+    {
+     "ref": "skill:marshlight:5",
+     "before": 233.369,
+     "after": 93.37599999999999,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:marshlight:20",
+     "before": 321.938,
+     "after": 128.41500000000002,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:marshlight:40",
+     "before": 454.36799999999994,
+     "after": 181.28499999999997,
+     "verdict": "moved"
+    }
+   ],
+   "priority": 0.9481467192364905,
+   "repro": "npm run sim -- whatif --knob 'skills.marshlight.baseDamage*0.4' --scenarios skill:marshlight:10 --seeds 30 --base-seed 1168050655",
+   "episodes": 222
+  },
+  {
+   "findingId": "skill:mirespume:dps_dummy:L10|projectile|cd0:high",
+   "kind": "skill",
+   "subject": "mirespume",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L10|projectile|cd0",
+   "cohortMedian": 40.82,
+   "target": 98.94,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1168050655,
+    "mean": 246.93033333333327,
+    "sd": 14.044335582505246,
+    "lo": 242.1603333333333,
+    "hi": 251.95266666666666,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "skills.mirespume.baseDamage",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "skills.mirespume.baseDamage.chaos.0",
+     "from": 11,
+     "to": 4.4
+    },
+    {
+     "path": "skills.mirespume.baseDamage.chaos.1",
+     "from": 17,
+     "to": 6.8
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 246.93033333333327,
+    "after": 98.77266666666668,
+    "delta": -148.15766666666664,
+    "relative": -0.5999978401465461,
+    "sdDiff": 8.427357209720608,
+    "sdBefore": 14.044335582505246,
+    "lo": -151.1496666666667,
+    "hi": -145.1583333333333,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "life_floor_pct": {
+     "n": 30,
+     "before": 100,
+     "after": 100,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 38.580000000000005,
+     "after": 38.580000000000005,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 7.226896453227138e-15,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "casts_per_sec": {
+     "n": 30,
+     "before": 1.25,
+     "after": 1.25,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 1.0011307044829503,
+   "elasticity": 1.0000055593392505,
+   "dials": [
+    {
+     "knob": "baseDamage",
+     "elasticity": 1.0000203758322255,
+     "lo": 0.9727167606501925,
+     "hi": 1.0269928837405953,
+     "moved": true
+    },
+    {
+     "knob": "useTime",
+     "elasticity": -0.5772727967357917,
+     "lo": -0.6743254326043882,
+     "hi": -0.47199341860619115,
+     "moved": true
+    },
+    {
+     "knob": "manaCost",
+     "elasticity": 0,
+     "lo": 0,
+     "hi": 0,
+     "moved": false
+    }
+   ],
+   "neighbors": [
+    {
+     "ref": "skill:mirespume:5",
+     "before": 216.76400000000004,
+     "after": 86.735,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:mirespume:20",
+     "before": 296.573,
+     "after": 118.62899999999999,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:mirespume:40",
+     "before": 408.305,
+     "after": 163.32,
+     "verdict": "moved"
+    }
+   ],
+   "priority": 0.9145926397624194,
+   "repro": "npm run sim -- whatif --knob 'skills.mirespume.baseDamage*0.4' --scenarios skill:mirespume:10 --seeds 30 --base-seed 1168050655",
+   "episodes": 222
+  }
+ ],
+ "runUrl": "https://github.com/arianna-arpg/arpg-game-world/actions/runs/46267958475"
+}
