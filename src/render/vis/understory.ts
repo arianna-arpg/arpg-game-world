@@ -53,7 +53,7 @@ import type { TraversalCapture } from '../../engine/traversal';
 import { Rng } from '../../core/rng';
 import { PORTAL_EDGE_INSET } from '../../engine/worldgen';
 import { exitInside } from '../../world/shape';
-import { GridWalkField } from '../../world/gridWalk';
+import { isCellWalkField, type CellWalkField } from '../../world/tiledWalk';
 import { regionKind } from '../../world/regions';
 import { registerVisCache } from './caches';
 import { mix, shade, valueNoise, withAlpha } from './color';
@@ -71,10 +71,12 @@ interface UnderstorySnap {
  *  capture) or from a headless generateLayout of the below zone's def. */
 interface UnderScene {
   theme: ZoneTheme;
+  boundsX?: number;
+  boundsY?: number;
   arenaW: number;
   arenaH: number;
   doodads: readonly Doodad[];
-  walk: GridWalkField | null;
+  walk: CellWalkField | null;
   structures: readonly { rect?: { x: number; y: number; w: number; h: number } }[];
 }
 
@@ -160,9 +162,12 @@ export class UnderstoryLayer {
   capture(world: World, req: TraversalCapture): void {
     const scene: UnderScene = {
       theme: world.zone.theme,
-      arenaW: world.arena.w, arenaH: world.arena.h,
+      boundsX: world.seamlessSurfaceActive ? req.ox : 0,
+      boundsY: world.seamlessSurfaceActive ? req.oy : 0,
+      arenaW: world.seamlessSurfaceActive ? req.w : world.arena.w,
+      arenaH: world.seamlessSurfaceActive ? req.h : world.arena.h,
       doodads: world.doodads,
-      walk: world.walk instanceof GridWalkField ? world.walk : null,
+      walk: isCellWalkField(world.walk) ? world.walk : null,
       structures: (world.structures ?? []) as UnderScene['structures'],
     };
     const job: PaintJob = { key: req.key, dw: req.w, dh: req.h, canvas: null, steps: undefined! };
@@ -234,7 +239,7 @@ export class UnderstoryLayer {
         theme: def.theme,
         arenaW: arena.w, arenaH: arena.h,
         doodads: layout.doodads,
-        walk: layout.walk instanceof GridWalkField ? layout.walk : null,
+        walk: isCellWalkField(layout.walk) ? layout.walk : null,
         structures: (layout.structures ?? []) as UnderScene['structures'],
       };
     } catch (e) {
@@ -322,9 +327,10 @@ export class UnderstoryLayer {
     // Only the LAND paints — a window wider than the zone below leaves the
     // overhang transparent, so the draw pass's open sky shows past the
     // land's true edge instead of a floor-tinted phantom continent.
-    const bx0 = Math.max(ox, 0), by0 = Math.max(oy, 0);
-    const bx1 = Math.min(ox + w, scene.arenaW);
-    const by1 = Math.min(oy + h, scene.arenaH);
+    const sx0 = scene.boundsX ?? 0, sy0 = scene.boundsY ?? 0;
+    const bx0 = Math.max(ox, sx0), by0 = Math.max(oy, sy0);
+    const bx1 = Math.min(ox + w, sx0 + scene.arenaW);
+    const by1 = Math.min(oy + h, sy0 + scene.arenaH);
     if (bx1 <= bx0 || by1 <= by0) {
       ctx.restore();
       this.stash(job.key, c, job.dw, job.dh);
@@ -364,8 +370,10 @@ export class UnderstoryLayer {
     const wf = scene.walk;
     if (wf) {
       const cell = wf.cell;
-      const gx0 = Math.max(0, Math.floor(bx0 / cell)), gx1 = Math.min(wf.cols - 1, Math.floor(bx1 / cell));
-      const gy0 = Math.max(0, Math.floor(by0 / cell)), gy1 = Math.min(wf.rows - 1, Math.floor(by1 / cell));
+      const gx0 = wf.cols !== undefined ? Math.max(0, Math.floor(bx0 / cell)) : Math.floor(bx0 / cell);
+      const gx1 = wf.cols !== undefined ? Math.min(wf.cols - 1, Math.floor(bx1 / cell)) : Math.floor(bx1 / cell);
+      const gy0 = wf.rows !== undefined ? Math.max(0, Math.floor(by0 / cell)) : Math.floor(by0 / cell);
+      const gy1 = wf.rows !== undefined ? Math.min(wf.rows - 1, Math.floor(by1 / cell)) : Math.floor(by1 / cell);
       const wallFill = theme.wall ?? theme.obstacle ?? '#101014';
       for (let gy = gy0; gy <= gy1; gy++) {
         for (let gx = gx0; gx <= gx1; gx++) {

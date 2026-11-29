@@ -1089,8 +1089,19 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     })),
     doors: doorStatesOf(world),
     mouthSeals: mouthSealsOf(world),
-    hollows: world.openedHollows.size ? [...world.openedHollows] : undefined,
-    annexes: world.annexOpen.size ? [...world.annexOpen] : undefined,
+    ...(() => {
+      const cs = world.seamlessCoopSecrets();
+      if (cs) {
+        return {
+          hollows: cs.openedHollows.length ? cs.openedHollows : undefined,
+          annexes: cs.annexOpen.length ? cs.annexOpen : undefined,
+        };
+      }
+      return {
+        hollows: world.openedHollows.size ? [...world.openedHollows] : undefined,
+        annexes: world.annexOpen.size ? [...world.annexOpen] : undefined,
+      };
+    })(),
     wells: wellsOf(world),
     titans: world.titans.scene(),
     gloom: world.gloom() > 0.005 ? Math.round(world.gloom() * 1000) / 1000 : undefined,
@@ -1826,6 +1837,8 @@ export interface DoodadW {
    *  client's predicted clampPos squeezes a doorway exactly as the host's
    *  does (boundR is re-derived client-side at index rebuild). */
   hitbox?: HitShape;
+  /** Owning seamless region id so client doodad palette/storey themes match host. */
+  regionId?: string;
 }
 export interface ExitW {
   p: Vec2W; r: number; to: string; label: string;
@@ -1852,6 +1865,7 @@ export interface ZoneMsg {
    *  Seeds stay host-side (the annex mint is the host's business). */
   arena: {
     w: number; h: number; shape: ZoneShape;
+    boundless?: boolean;
     pieces?: { id: string; x: number; y: number; w: number; h: number; shape?: ZoneShape; active?: boolean }[];
   };
   theme: ZoneTheme;
@@ -1889,6 +1903,10 @@ export interface ZoneMsg {
 }
 
 export function serializeZone(world: World): ZoneMsg {
+  const cs = world.seamlessCoopSecrets();
+  const pieces = cs ? cs.arenaPieces : world.arena.pieces;
+  const zoneHollows = cs ? cs.zoneHollows : world.zoneHollows;
+  const zoneAnnexSpecs = cs ? cs.zoneAnnexSpecs : world.zoneAnnexSpecs;
   return {
     zoneId: world.zone.id, name: world.zone.name, level: world.zone.level,
     ...(world.zone.locale ? { locale: structuredClone(world.zone.locale) } : {}),
@@ -1899,8 +1917,9 @@ export function serializeZone(world: World): ZoneMsg {
     dimension: world.zone.dimension,
     arena: {
       w: world.arena.w, h: world.arena.h, shape: world.arena.shape,
-      ...(world.arena.pieces?.length ? {
-        pieces: world.arena.pieces.map(pc => ({
+      ...(world.arena.boundless ? { boundless: true } : {}),
+      ...(pieces?.length ? {
+        pieces: pieces.map(pc => ({
           id: pc.id, x: pc.x, y: pc.y, w: pc.w, h: pc.h,
           ...(pc.shape ? { shape: pc.shape } : {}),
           ...(pc.active ? { active: true } : {}),
@@ -1911,13 +1930,18 @@ export function serializeZone(world: World): ZoneMsg {
     // Pooled LIGHTWELLS are excluded on purpose: they ride the per-tick
     // wells channel EXCLUSIVELY (a copy here would arrive stateless and
     // duplicate the reconciled one).
-    doodads: world.doodads.filter(d => !d.well && !world.titans.owns(d)).map(d => ({ p: v2(d.pos), r: d.radius, kind: d.kind, dir: d.dir, shallow: d.shallow, rot: d.rot, adorn: d.adorn, door: d.door, hitbox: d.hitbox, hollow: d.hollow, annex: d.annex, wild: d.wild, fall: d.fall })),
+    doodads: world.doodads.filter(d => !d.well && !world.titans.owns(d)).map(d => ({
+      p: v2(d.pos), r: d.radius, kind: d.kind, dir: d.dir, shallow: d.shallow, rot: d.rot,
+      adorn: d.adorn, door: d.door, hitbox: d.hitbox, hollow: d.hollow, annex: d.annex,
+      wild: d.wild, fall: d.fall,
+      ...(d.regionId ? { regionId: d.regionId } : {}),
+    })),
     exits: world.exits.map(e => ({ p: v2(e.pos), r: e.radius, to: e.to, label: e.label, b: e.boundary })),
     waypoint: world.waypointPos ? v2(world.waypointPos) : null,
     walk: world.walk instanceof GridWalkField ? world.walk.pack() : null,
     structures: world.structures.length ? world.structures : undefined,
-    hollows: world.zoneHollows.length ? world.zoneHollows : undefined,
-    annexSpecs: world.zoneAnnexSpecs.length ? world.zoneAnnexSpecs : undefined,
+    hollows: zoneHollows.length ? zoneHollows : undefined,
+    annexSpecs: zoneAnnexSpecs.length ? zoneAnnexSpecs : undefined,
     tracks: world.tracks.length ? world.tracks.map(t => t.spec) : undefined,
     trapworks: world.trapworks.length ? world.trapworks.map(t => t.spec) : undefined,
   };
@@ -1928,6 +1952,7 @@ export function applyZone(world: World, msg: ZoneMsg): void {
   world.remoteSkillTethers = [];
   world.remoteSkillFields = []; // discard the previous room's telegraphs immediately
   world.arena.w = msg.arena.w; world.arena.h = msg.arena.h; world.arena.shape = msg.arena.shape;
+  world.arena.boundless = !!msg.arena.boundless;
   // THE COMPOSITE BOUND: adopt the host's pieces whole (fresh objects), then
   // let the hull + revealed set follow — the client's predicted clampPos and
   // the drawn face read the same union the host tests.
@@ -1956,6 +1981,7 @@ export function applyZone(world: World, msg: ZoneMsg): void {
   world.zone.dimension = msg.dimension;
   world.doodads = msg.doodads.map(d => ({
     pos: { x: d.p[0], y: d.p[1] }, radius: d.r, kind: d.kind, dir: d.dir, shallow: d.shallow, rot: d.rot, adorn: d.adorn, door: d.door, hitbox: d.hitbox, hollow: d.hollow, annex: d.annex, wild: d.wild, fall: d.fall,
+    ...(d.regionId ? { regionId: d.regionId, regionTheme: world.zoneMap[d.regionId]?.theme } : {}),
   })) as Doodad[];
   world.structures = msg.structures ?? [];
   // SECRET HOLLOWS: adopt the host's specs fresh (the shipped walk grid is

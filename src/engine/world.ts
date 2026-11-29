@@ -658,6 +658,8 @@ export interface Shrine {
  *  verbs (bolts / mend) keep their clocks here; `objective` marks the
  *  OFFERING objective's hungering centerpiece (its kills-inside feed it). */
 export interface Altar {
+  /** Stable unique id so sheet modifier sources (`altar:<uid>`) never collide or shift on region unmount. */
+  uid?: number;
   /** The STORY the altar stands on (the sovereignty gate): its ring reaches
    *  only bodies on this story. Absent = the ground. */
   tier?: number;
@@ -3583,6 +3585,7 @@ export class World {
   private dwIceArr: Doodad[] | null = null;
   private dwIceLen = -1;
   private dwIceRev = -1;
+  private dwIceZoneId = '';
   /** Zones the Deepwinter front has WARPED cold (live BiomeField modifiers we
    *  own, reconciled each tick against deepwinterField.convertedZones() —
    *  added as the front takes ground, removed as the thaw retreats it). NOT
@@ -4139,6 +4142,7 @@ export class World {
   private bombardMintRev = 0;
   shrines: Shrine[] = [];
   altars: Altar[] = [];
+  private nextAltarUid = 0;
   chests: Chest[] = [];
   /** Sacrificial Fonts: merge gems, convert Ability Essence, unmake tree
    *  picks (the M-ECON recipes — fontMergeSkill/fontConvertEssence/
@@ -4764,8 +4768,10 @@ export class World {
    *  input source. Used for the local stand-in ally now (ScriptedInput); a remote
    *  join calls this with a RemoteInput. Emits party/join. */
   addSeat(id: string, classDef: ClassDef, input: PlayerInputSource, opts?: { startingCompanions?: boolean; startingFlasks?: boolean }): Seat {
-    const pos = this.clampPos(vec(this.player.pos.x + 50, this.player.pos.y), 16);
+    const hostTier = this.player.tier ?? 0;
+    const pos = this.clampPos(vec(this.player.pos.x + 50, this.player.pos.y), 16, undefined, { tier: hostTier });
     const seat = this.makePlayerSeat(id, classDef, input, pos);
+    seat.actor.tier = hostTier;
     this.seats.push(seat);
     this.indexSeats();
     this.actors.push(seat.actor);
@@ -5023,8 +5029,13 @@ export class World {
       if (!s.couch && s !== this.localSeat) continue;
       const a = s.actor;
       if (a.dead || a.heldBy) continue;
-      a.pos.x = Math.max(r.x, Math.min(r.x + r.w, a.pos.x));
-      a.pos.y = Math.max(r.y, Math.min(r.y + r.h, a.pos.y));
+      const cx = Math.max(r.x, Math.min(r.x + r.w, a.pos.x));
+      const cy = Math.max(r.y, Math.min(r.y + r.h, a.pos.y));
+      if (cx !== a.pos.x || cy !== a.pos.y) {
+        const clamped = this.clampPos(vec(cx, cy), a.radius, a.pos, { mover: a, tier: a.tier });
+        a.pos.x = clamped.x;
+        a.pos.y = clamped.y;
+      }
     }
   }
 
@@ -5205,6 +5216,9 @@ export class World {
           });
         }
       } else if (!body.dead && (reason === 'press' || reason === 'duration' || reason === 'travel')) {
+        if (this.seamlessSurfaceActive) {
+          body.homeRegionId = this.seamless!.regionIdAt(body.pos.x, body.pos.y) ?? body.homeRegionId;
+        }
         // The vacated flesh staggers — your escape window, and the room's
         // counterplay window when a monster is dropped mid-pack.
         const stunBase = STATUS_DEFS['stun']?.duration ?? 1;
@@ -5417,6 +5431,12 @@ export class World {
       // client prediction honest. Fractional time bends the walk below.
       const tf = this.timeflow.scaleFor(a);
       if (tf <= 0) continue;
+      if (seat.merc && this.seamlessSurfaceActive && !a.heldBy && !this.player.dead
+        && dist(a.pos, this.player.pos) > 1150) {
+        a.tier = this.player.tier ?? 0;
+        a.onTierLink = false;
+        a.pos = this.findFreeSpot(this.player.pos, a.radius, a.tier);
+      }
       if (!inp) continue;
       a.struggleAgainstPin(inp.breakawayAxis ?? inp.dx);
       this.moveActor(a, inp.dx, inp.dy, tf === 1 ? dt : dt * tf);
@@ -6095,17 +6115,22 @@ export class World {
     if (this.inCave) return;
     const loot = captureLoot(this.meta);
     if (loot.items.length === 0) return;
+    const hero = this.seatHero(this.localSeat);
+    const ownerId = this.seamless?.active
+      ? (this.seamless.regionIdAt(hero.pos.x, hero.pos.y) ?? this.zone.id)
+      : this.zone.id;
+    const ownerDef = this.zoneMap[ownerId] ?? this.zone;
     const localPos = this.seamless?.active
-      ? this.seamless.toLocal(this.zone.id, this.player.pos)
-      : vec(this.player.pos.x, this.player.pos.y);
+      ? this.seamless.toLocal(ownerDef.id, hero.pos)
+      : vec(hero.pos.x, hero.pos.y);
     const rec: DeathRecord = {
       schema: DEATH_SCHEMA,
-      mapX: this.zone.map.x, mapY: this.zone.map.y,
+      mapX: ownerDef.map.x, mapY: ownerDef.map.y,
       pos: { x: localPos.x, y: localPos.y },
-      tier: this.player.tier,
-      zoneId: this.zone.id,
+      tier: hero.tier,
+      zoneId: ownerDef.id,
       loot,
-      classId: this.meta.classDef.id, charLevel: this.player.level, zoneName: this.zone.name,
+      classId: this.meta.classDef.id, charLevel: hero.level, zoneName: ownerDef.name,
       owner: this.localSeat.id,
       timestamp: Date.now(),
     };
@@ -6126,17 +6151,21 @@ export class World {
     const loot = captureLoot(seat.meta);
     if (loot.items.length === 0) return;
     const hero = this.seatHero(seat);
+    const ownerId = this.seamless?.active
+      ? (this.seamless.regionIdAt(hero.pos.x, hero.pos.y) ?? this.zone.id)
+      : this.zone.id;
+    const ownerDef = this.zoneMap[ownerId] ?? this.zone;
     const localPos = this.seamless?.active
-      ? this.seamless.toLocal(this.zone.id, hero.pos)
+      ? this.seamless.toLocal(ownerDef.id, hero.pos)
       : vec(hero.pos.x, hero.pos.y);
     const rec: DeathRecord = {
       schema: DEATH_SCHEMA,
-      mapX: this.zone.map.x, mapY: this.zone.map.y,
+      mapX: ownerDef.map.x, mapY: ownerDef.map.y,
       pos: { x: localPos.x, y: localPos.y },
       tier: hero.tier,
-      zoneId: this.zone.id,
+      zoneId: ownerDef.id,
       loot,
-      classId: seat.meta.classDef.id, charLevel: hero.level, zoneName: this.zone.name,
+      classId: seat.meta.classDef.id, charLevel: hero.level, zoneName: ownerDef.name,
       owner: seat.id,
       timestamp: Date.now(),
     };
@@ -6217,6 +6246,38 @@ export class World {
     return this.seamlessSurfaceActive ? this.seamless!.isSanctuaryAt(wx, wy) : false;
   }
 
+  tiersForRegion(regionId?: string): ZoneDef['tiers'] {
+    if (this.seamlessSurfaceActive && regionId) return this.zoneMap[regionId]?.tiers;
+    return this.zone.tiers;
+  }
+
+  tiersAt(pos: { x: number; y: number }): ZoneDef['tiers'] {
+    if (!this.seamlessSurfaceActive) return this.zone.tiers;
+    const rid = this.seamless!.regionIdAt(pos.x, pos.y);
+    return rid ? this.zoneMap[rid]?.tiers : this.zone.tiers;
+  }
+
+  hasMountedCoveredTiers(): boolean {
+    return this.seamlessSurfaceActive ? this.seamless!.hasMountedCoveredTiers() : this.zone.tiers?.exposure === 'covered';
+  }
+
+  seamlessSnowCoverAt(wx: number, wy: number): number {
+    if (!this.seamlessSurfaceActive) return this.snowCover;
+    const rid = this.seamless!.regionIdAt(wx, wy);
+    const def = rid ? this.zoneMap[rid] : this.zone;
+    if (!def) return this.snowCover;
+    const heat = (this.seamlessThemeAt(wx, wy, true)?.primary.heat ?? def.theme.heat ?? 0.5);
+    const dwFloor = this.sim.deepwinterField?.frostOn(def.id) ? this.sim.deepwinterField.surge().snow.floor : 0;
+    const base = Math.max(heat <= 0.05 ? SNOW_CFG.frozenBaseline : 0, dwFloor);
+    if (def.id === this.zone.id) return Math.max(base, this.snowCover);
+    const sf = this.skyFront(def);
+    return sf?.kind === 'snow' ? Math.max(base, sf.intensity) : base;
+  }
+
+  seamlessCoopSecrets() {
+    return this.seamlessSurfaceActive ? this.seamless!.aggregateCoopSecrets() : null;
+  }
+
   /** World-space bounding box and center of the currently active zone/region
    *  (`(0, 0, arena.w, arena.h)` in discrete/cave mode; `(originPx.x, originPx.y, w, h)`
    *  on the seamless surface). */
@@ -6295,6 +6356,7 @@ export class World {
   }
 
   clearWorldEntitiesForSeamlessTransition(): void {
+    this.clearSeamlessRegionAltarEffects(() => true);
     const seatActors = new Set<Actor>(this.seats.map(s => s.actor));
     this.actors = this.actors.filter(a =>
       seatActors.has(a) || (!!a.owner && seatActors.has(a.owner) && !a.dead && !a.construct));
@@ -6336,6 +6398,33 @@ export class World {
     this.clearUnownedSeamlessLite();
     this.actorGridRev++;
     this.markDoodadsChanged();
+  }
+
+  clearSeamlessRegionAltarEffects(pred: (al: Altar) => boolean): void {
+    for (let i = 0; i < this.altars.length; i++) {
+      const al = this.altars[i];
+      if (!pred(al) || !al.affected.size) continue;
+      const src = al.uid !== undefined ? 'altar:' + al.uid : 'altar:' + i;
+      for (const prevId of al.affected) {
+        const a = this.actorById(prevId);
+        if (a) a.sheet.removeSource(src);
+      }
+      al.affected.clear();
+    }
+  }
+
+  dropSeamlessDeferredTraps(zoneId: string): void {
+    if (!this.trapDeferred.length) return;
+    compactInPlace(this.trapDeferred, d => d.regionId !== zoneId);
+  }
+
+  syncSeamlessActiveOfferingIdx(): void {
+    if (!this.seamlessSurfaceActive || !this.offering || !this.seamless) return;
+    const rt = this.seamless.mounted.get(this.zone.id);
+    if (rt?.offering?.altarObj) {
+      const idx = this.altars.indexOf(rt.offering.altarObj);
+      if (idx >= 0) this.offering.altarIdx = idx;
+    }
   }
 
   bindSeamlessSurface(walk: TiledWalkField): void {
@@ -6447,6 +6536,11 @@ export class World {
     this.guardians.clear();
     this.creepers.clear();
     this.carriedFields.clear();
+    this.summonPacts.clear();
+    this.battleDoctrines.clear();
+    this.assaults.clearAll();
+    this.challenges.clearAll();
+    this.titans.reset();
     this.frameArts.leaveZone();
     this.summonArts.leaveZone();
     this.cohortArts.leaveZone();
@@ -6568,6 +6662,8 @@ export class World {
       wispScene: this.wispScene,
       huntFootprint: this.huntFootprint,
       huntBeast: this.huntBeast,
+      fog: this.fog,
+      creep: this.creep,
       snowCover: this.snowCover,
       snowFloor: this.snowFloor,
     };
@@ -6593,6 +6689,8 @@ export class World {
       this.wispScene = rt.wispScene as typeof this.wispScene;
       this.huntFootprint = rt.huntFootprint;
       this.huntBeast = rt.huntBeast;
+      this.fog = rt.fog;
+      this.creep = rt.creep;
     }
 
     const actorStart = this.actors.length;
@@ -6632,6 +6730,8 @@ export class World {
       rt.wispScene = this.wispScene;
       rt.huntFootprint = this.huntFootprint;
       rt.huntBeast = this.huntBeast;
+      rt.fog = this.fog;
+      rt.creep = this.creep;
 
       if (saved) {
         this.zone = saved.zone;
@@ -6654,77 +6754,87 @@ export class World {
         this.wispScene = saved.wispScene;
         this.huntFootprint = saved.huntFootprint;
         this.huntBeast = saved.huntBeast;
+        this.fog = saved.fog;
+        this.creep = saved.creep;
         this.snowCover = saved.snowCover;
         this.snowFloor = saved.snowFloor;
       }
     }
   }
 
+  private suppressingBackgroundMountNotices = false;
+
   reconcileSeamlessMountedRegion(rt: MountedRegionRuntime): void {
     const isActiveRegion = this.zone?.id === rt.zoneId;
-    this.withSeamlessRegionContext(rt, () => {
-      const def = rt.def;
-      // 1. Materialize held Bounty Board postings ('cull' marks & 'gather' nodes)
-      this.seedCullMarks(def);
-      this.seedGatherNodes(def, rt.theaterSpots.pois);
+    const prevSuppress = this.suppressingBackgroundMountNotices;
+    if (!isActiveRegion) this.suppressingBackgroundMountNotices = true;
+    try {
+      this.withSeamlessRegionContext(rt, () => {
+        const def = rt.def;
+        // 1. Materialize held Bounty Board postings ('cull' marks & 'gather' nodes)
+        this.seedCullMarks(def);
+        this.seedGatherNodes(def, rt.theaterSpots.pois);
 
-      // 2. Materialize Faction Warlord capital boss if newly claimed post-mount
-      const lord = this.sim.warlord.lordAt(def.id);
-      if (lord && def.objective.kind !== 'boss' && this.sim.faction.owner(def.id).faction === lord.faction) {
-        if (rt.warlordFaction !== lord.faction
-          && !this.actors.some(a => !a.dead && a.tag === 'warlord' && this.inRegion(a, def.id))) {
-          const bossId = this.sim.warlord.bossId(lord.faction);
-          if (bossId && MONSTERS[bossId]) {
-            const wl = this.createMonster(bossId, def.level + 2, 'enemy');
-            wl.faction = lord.faction;
-            wl.xpValue = Math.max(wl.xpValue, 120);
-            wl.tag = 'warlord';
-            wl.roamsCrossRegion = true;
-            wl.pos = this.clampPos(this.farPoint(700), wl.radius);
-            this.actors.push(wl);
-            rt.warlordFaction = lord.faction;
+        // 2. Materialize Faction Warlord capital boss if newly claimed post-mount
+        const lord = this.sim.warlord.lordAt(def.id);
+        if (lord && def.objective.kind !== 'boss' && this.sim.faction.owner(def.id).faction === lord.faction) {
+          if (rt.warlordFaction !== lord.faction
+            && !this.actors.some(a => !a.dead && a.tag === 'warlord' && this.inRegion(a, def.id))) {
+            const bossId = this.sim.warlord.bossId(lord.faction);
+            if (bossId && MONSTERS[bossId]) {
+              const wl = this.createMonster(bossId, def.level + 2, 'enemy');
+              wl.faction = lord.faction;
+              wl.xpValue = Math.max(wl.xpValue, 120);
+              wl.tag = 'warlord';
+              wl.roamsCrossRegion = true;
+              wl.pos = this.clampPos(this.farPoint(700), wl.radius);
+              this.actors.push(wl);
+              rt.warlordFaction = lord.faction;
+            }
           }
         }
-      }
 
-      // 3. Secret Vocation Sites & Wilds Mercenary Outpost (level/faction eligibility shifts)
-      this.placeVocationSites(def);
-      if (def.caveDepth == null) this.placeMercOutpost(def);
+        // 3. Secret Vocation Sites & Wilds Mercenary Outpost (level/faction eligibility shifts)
+        this.placeVocationSites(def);
+        if (def.caveDepth == null) this.placeMercOutpost(def);
 
-      // 4. Harborhold / Quay services & dress
-      if (def.harborhold || def.holdAnchor) {
-        this.refreshHoldDress(def);
-        this.refreshHoldServices(def);
-      }
-
-      // 5. Zone Runtimes (Holdfast gates, Fracture crystals/rifts, Conclave rituals,
-      //    Amalgamations, Hunts, Crusades, Demon epicenters, World Bosses, Warbands, etc.)
-      if (def.special) {
-        for (const r of this.zoneRuntimes) {
-          if (r.ownedGround) r.enter?.(def, rt.enteredRuntimes);
+        // 4. Harborhold / Quay services & dress
+        if (def.harborhold || def.holdAnchor) {
+          this.refreshHoldDress(def);
+          this.refreshHoldServices(def);
         }
-        rt.enteredRuntimes = true;
-      } else {
-        if (!rt.enteredRuntimes) {
-          rt.enteredRuntimes = true;
+
+        // 5. Zone Runtimes (Holdfast gates, Fracture crystals/rifts, Conclave rituals,
+        //    Amalgamations, Hunts, Crusades, Demon epicenters, World Bosses, Warbands, etc.)
+        if (def.special) {
           for (const r of this.zoneRuntimes) {
-            if (!r.noLive) continue;
-            if (r.id === 'titans' && !isActiveRegion) continue;
-            r.enter?.(def, false);
+            if (r.ownedGround) r.enter?.(def, rt.enteredRuntimes);
           }
-        } else if (isActiveRegion) {
-          const titansRow = this.zoneRuntimes.find(r => r.id === 'titans');
-          titansRow?.enter?.(def, false);
+          rt.enteredRuntimes = true;
+        } else {
+          if (!rt.enteredRuntimes) {
+            rt.enteredRuntimes = true;
+            for (const r of this.zoneRuntimes) {
+              if (!r.noLive) continue;
+              if (r.id === 'titans' && !isActiveRegion) continue;
+              r.enter?.(def, false);
+            }
+          } else if (isActiveRegion) {
+            const titansRow = this.zoneRuntimes.find(r => r.id === 'titans');
+            titansRow?.enter?.(def, false);
+          }
+          for (const r of this.zoneRuntimes) {
+            if (r.noLive || r.inCaves) continue;
+            // Vendetta ambushes arrive actively hunting the player — only spring in the active region!
+            if (r.id === 'vendetta' && !isActiveRegion) continue;
+            r.enter?.(def, true);
+          }
+          this.placeFractureRiftContent(def);
         }
-        for (const r of this.zoneRuntimes) {
-          if (r.noLive || r.inCaves) continue;
-          // Vendetta ambushes arrive actively hunting the player — only spring in the active region!
-          if (r.id === 'vendetta' && !isActiveRegion) continue;
-          r.enter?.(def, true);
-        }
-        this.placeFractureRiftContent(def);
-      }
-    });
+      });
+    } finally {
+      this.suppressingBackgroundMountNotices = prevSuppress;
+    }
   }
 
   scanNemesisSurvivorsForRegion(zoneId: string): void {
@@ -7096,6 +7206,7 @@ export class World {
     this.wispScene = rt.wispScene as typeof this.wispScene;
     this.huntFootprint = rt.huntFootprint;
     this.huntBeast = rt.huntBeast;
+    this.snowFloor = this.sim.deepwinterField?.frostOn(def.id) ? this.sim.deepwinterField.surge().snow.floor : 0;
     this.stationArmed.clear();
 
     this.visited.add(def.id);
@@ -7180,6 +7291,12 @@ export class World {
     }
 
     this.reconcileSeamlessMountedRegion(rt);
+    if (firstVisit) {
+      this.refreshExitLabels();
+      if (!this.objectiveDone && def.objective.kind === 'escape') {
+        this.bootEscapeChase();
+      }
+    }
     this.ensureQuestCargo();
     this.seamless?.syncUntaggedEntities();
     this.noteBountyArrivals(def, firstVisit, fromZoneId);
@@ -7195,6 +7312,7 @@ export class World {
       wave: this.wave,
       waveActive: this.waveActive,
       charBorn: this.charBorn,
+      mercOutpost: this.mercOutpost,
       openedHollows: this.openedHollows,
       annexOpen: this.annexOpen,
       fog: this.fog,
@@ -7365,6 +7483,13 @@ export class World {
       tierCrossings: [...this.tierCrossings],
       tierNavs: new Map(this.tierNavs),
       tierSeats: this.tierSeats,
+      encRngState: this.encRng.snapshot(),
+      mercDwell: this.mercDwell,
+      mercDwellFired: this.mercDwellFired,
+      waveTimer: this.waveTimer,
+      stationArmed: new Set(this.stationArmed),
+      skyBelow: this.skyBelow,
+      netMouthSeals: this.netMouthSeals,
     };
 
     const dummyActor = new Actor(saved.localSeat.actor.name, 'player', vec(entryLocal.x, entryLocal.y));
@@ -7478,6 +7603,7 @@ export class World {
         openedHollows: this.openedHollows,
         zoneAnnexSpecs: this.zoneAnnexSpecs,
         annexOpen: this.annexOpen,
+        arenaShape: (this.arena.shape ?? 'rect') as 'rect' | 'ellipse',
         arenaPieces,
         fog: this.fog,
         creep: this.creep,
@@ -7639,6 +7765,13 @@ export class World {
       this.tierCrossings.push(...saved.tierCrossings);
       this.tierNavs = saved.tierNavs;
       this.tierSeats = saved.tierSeats;
+      this.encRng = new Rng(saved.encRngState);
+      this.mercDwell = saved.mercDwell;
+      this.mercDwellFired = saved.mercDwellFired;
+      this.waveTimer = saved.waveTimer;
+      this.stationArmed = saved.stationArmed;
+      this.skyBelow = saved.skyBelow;
+      this.netMouthSeals = saved.netMouthSeals;
     }
   }
 
@@ -7709,15 +7842,17 @@ export class World {
         }
         if (zoneId === START_ZONE) this.refoldTownStations();
         if (this.seamless.active) {
-          this.seamless.travelOnSurfaceTo(zoneId);
+          this.seamless.travelOnSurfaceTo(zoneId, undefined, 0, from);
         } else {
           this.seamless.bootSurface(zoneId, { fromZoneId: from });
         }
         return;
       }
       // Entering a discrete cave, pocket, prologue stage, special boss stage, or other dimension:
-      // snapshot & suspend the seamless surface first!
+      // eject any active Possession embodiment BEFORE suspending the surface so `s.home` is never
+      // wiped from `this.actors`, then snapshot & suspend the seamless surface!
       if (this.seamless.active) {
+        for (const s of this.seats) if (s.home) this.seatEject(s, 'travel');
         this.seamless.suspendSurface();
         suspendedSeamless = true;
       }
@@ -8912,7 +9047,7 @@ export class World {
     // THE ESCAPE SEAM (FrontSpawnRow.heels): under an 'escape' objective the
     // Char's chase lanes field at the party's heels the moment the zone
     // stands (creep field + party placement both done above).
-    this.bootEscapeChase();
+    if (!staging) this.bootEscapeChase();
     // Walled camps post their guards — each watch is a squad.
     if (def.packs) {
       for (const c of layout.camps) {
@@ -10329,25 +10464,31 @@ export class World {
    *  stay byte-identical.) */
   private updateEncounters(dt: number): void {
     for (const e of this.encounters) {
-      if (e.def.extract) { this.updateExtraction(e, dt); continue; }
-      if (e.def.borough) { this.updateBorough(e, dt); continue; }
-      if (e.phase === 'collapsing') { this.updateVeilCollapse(e, dt); continue; }
-      if (e.phase !== 'open') continue;
-      e.radius = Math.min(e.scale.maxRadius, e.radius + e.scale.growthPerSec * dt);
-      if (e.veil) {
-        this.updateVeil(e);
-      } else {
-        e.spawnTimer -= dt;
-        if (e.spawnTimer <= 0 && this.insideCount(e) < ENCOUNTER_CFG.fieldCap) {
-          e.spawnTimer = this.encRng.range(e.scale.spawnInterval[0], e.scale.spawnInterval[1]);
-          this.spawnInRadius(e, this.encRng.int(e.scale.spawnBatch[0], e.scale.spawnBatch[1]));
+      const ownerId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(e, e.pos) : this.zone.id;
+      const ownerRt = this.seamlessSurfaceActive && ownerId !== this.zone.id ? this.seamless!.mounted.get(ownerId) : undefined;
+      const tickOne = (): void => {
+        if (e.def.extract) { this.updateExtraction(e, dt); return; }
+        if (e.def.borough) { this.updateBorough(e, dt); return; }
+        if (e.phase === 'collapsing') { this.updateVeilCollapse(e, dt); return; }
+        if (e.phase !== 'open') return;
+        e.radius = Math.min(e.scale.maxRadius, e.radius + e.scale.growthPerSec * dt);
+        if (e.veil) {
+          this.updateVeil(e);
+        } else {
+          e.spawnTimer -= dt;
+          if (e.spawnTimer <= 0 && this.insideCount(e) < ENCOUNTER_CFG.fieldCap) {
+            e.spawnTimer = this.encRng.range(e.scale.spawnInterval[0], e.scale.spawnInterval[1]);
+            this.spawnInRadius(e, this.encRng.int(e.scale.spawnBatch[0], e.scale.spawnBatch[1]));
+          }
         }
-      }
-      e.timer -= dt;
-      if (e.timer <= 0) {
-        if (e.veil) this.beginCollapse(e);
-        else this.closeEncounter(e);
-      }
+        e.timer -= dt;
+        if (e.timer <= 0) {
+          if (e.veil) this.beginCollapse(e);
+          else this.closeEncounter(e);
+        }
+      };
+      if (ownerRt) this.withSeamlessRegionContext(ownerRt, tickOne);
+      else tickOne();
     }
     for (let i = this.encounters.length - 1; i >= 0; i--) {
       if (this.encounters[i].phase === 'closing') this.encounters.splice(i, 1);
@@ -13532,9 +13673,18 @@ export class World {
    *  Labels only: positions never move under the player's feet. (Co-op
    *  clients catch up with the next zone message, like every label.) */
   private refreshExitLabels(): void {
-    for (const ex of this.exits) {
-      const d = this.zone.exits[ex.defIndex];
-      if (d) ex.label = this.placeExit(d, ex.defIndex).label;
+    const savedZone = this.zone;
+    try {
+      for (const ex of this.exits) {
+        const ownerDef = this.seamlessSurfaceActive
+          ? (this.zoneMap[this.seamless!.ownerOfObject(ex, ex.pos)] ?? savedZone)
+          : savedZone;
+        this.zone = ownerDef;
+        const d = ownerDef.exits[ex.defIndex];
+        if (d) ex.label = this.placeExit(d, ex.defIndex).label;
+      }
+    } finally {
+      this.zone = savedZone;
     }
   }
 
@@ -16047,7 +16197,8 @@ export class World {
         : t.homeBiome ? this.zone.biome === t.homeBiome : false;
       if (heartland) ground = Math.max(ground, cc.heartland);
     }
-    if (Math.min(this.arena.w, this.arena.h) < cc.smallDim) ground = Math.min(ground, cc.small);
+    const box = this.activeRegionBox();
+    if (Math.min(box.w, box.h) < cc.smallDim) ground = Math.min(ground, cc.small);
     return theaterConcurrencyFold(this, ground);
   }
 
@@ -16540,9 +16691,12 @@ export class World {
     // gates on fractureFoeCount()===0 — while sitting outside chasmSpawned, and
     // the chasm would over-spawn a full batch ON TOP of them.)
     run.chasmSpawned = new Set();
-    for (const a of this.actors) if (!a.dead && a.tag === 'fracture_foe') run.chasmSpawned.add(a.id);
+    for (const a of this.actors) if (!a.dead && a.tag === 'fracture_foe' && this.inActiveRegion(a)) run.chasmSpawned.add(a.id);
     run.chasmClear = Math.round(surge.chasm.clearKills + this.zone.level * surge.chasm.clearPerLevel);
-    const dood: Doodad = { pos: vec(run.chasm.x, run.chasm.y), radius: 34, kind: 'chasm' };
+    const dood: Doodad = {
+      pos: vec(run.chasm.x, run.chasm.y), radius: 34, kind: 'chasm',
+      ...(this.seamlessSurfaceActive ? { regionId: this.zone.id, regionTheme: this.zone.theme } : {}),
+    };
     this.doodads.push(dood);
     run.chasmDoodad = dood;
     this.flashes.push({
@@ -16597,6 +16751,7 @@ export class World {
         // The marker first TRAVELS to the next zone (purely visual) before surfacing —
         // from this zone's node toward the destination's node.
         ff.divert(dest, this.zone.map, this.zoneMap[dest].map);
+        if (this.seamlessSurfaceActive) this.seamless!.reconcileRegion(dest);
         this.grantXp(Math.round((surge.chasmRewardXp + this.zone.level * surge.chasmXpPerLevel) * surge.divertRewardMul));
         this.dropGemAt(at);
         this.flashes.push({ fx: worldMoment('fractureDiverts'), pos: vec(at.x, at.y), radius: 130, color: run.color, life: 0.7, maxLife: 0.7 });
@@ -16674,6 +16829,8 @@ export class World {
    *  themed by the variant's tileset + packed with its faction's honour-guard,
    *  set the realm context (read on the boss kill), and spawn the capstone boss. */
   private enterFractureRift(fr: { id: string; pos: Vec2; faction: string; color: string; variant: string; level: number; cap: FractureCapstone }): void {
+    const ownerId = this.seamlessSurfaceActive ? (this.seamless!.ownerOfObject(fr, fr.pos) ?? this.zone.id) : this.zone.id;
+    if (ownerId !== this.zone.id && this.zoneMap[ownerId]) this.zone = this.zoneMap[ownerId];
     this.fractureRealmContext = { variant: fr.variant, faction: fr.faction, color: fr.color, rewardMul: fr.cap.rewardMul };
     bumpLedger(this.ledger, 'fracture_rifts_entered');
     this.enterRealmArena({
@@ -16716,7 +16873,9 @@ export class World {
     this.removeFractureChasmDoodad();
     if (despawnFoes) {
       for (let i = this.actors.length - 1; i >= 0; i--) {
-        if (!this.actors[i].dead && this.actors[i].tag === 'fracture_foe') this.actors.splice(i, 1);
+        if (!this.actors[i].dead && this.actors[i].tag === 'fracture_foe' && this.inActiveRegion(this.actors[i])) {
+          this.actors.splice(i, 1);
+        }
       }
     }
     this.fractureRun = null;
@@ -16741,6 +16900,7 @@ export class World {
       const m = this.createMonster(type, this.zone.level, 'enemy');
       m.faction = run.faction;
       m.tag = 'fracture_foe';
+      if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
       if (this.sim.packageActive('warbands', this.player.level) && this.fractureRng.chance(0.05)) {
         this.promoteRarity(m, 'crowned');
       }
@@ -16755,7 +16915,7 @@ export class World {
   /** Living fracture-spewed foes in the zone (gates the chasm seal + density). */
   private fractureFoeCount(): number {
     let n = 0;
-    for (const a of this.actors) if (!a.dead && a.tag === 'fracture_foe') n++;
+    for (const a of this.actors) if (!a.dead && a.tag === 'fracture_foe' && this.inActiveRegion(a)) n++;
     return n;
   }
 
@@ -18963,7 +19123,7 @@ export class World {
   private eldritchCorruptMonsters(intensity: number, a: IncursionArchetype): void {
     const cfg = a.eventConfig.corruption;
     if (cfg.perFire <= 0) return; // perFire 0 = this event is off
-    const foes = this.actors.filter(x => !x.dead && x.team === 'enemy' && !x.passive && x.tag !== 'ritual_cultist');
+    const foes = this.actors.filter(x => !x.dead && x.team === 'enemy' && !x.passive && x.tag !== 'ritual_cultist' && this.inActiveRegion(x));
     const fresh = foes.filter(x => !x.corrupted);
     if (!fresh.length) return;
     const budget = Math.floor(foes.length * cfg.maxFraction) - (foes.length - fresh.length);
@@ -19016,7 +19176,7 @@ export class World {
   private eldritchMutateDoodads(intensity: number, a: IncursionArchetype): void {
     const cfg = a.eventConfig.doodadMutation;
     if (cfg.perFire <= 0) return;
-    const all = this.doodads.filter(d => doodadRuleOf(d.kind).mutable);
+    const all = this.doodads.filter(d => (!d.regionId || d.regionId === this.zone.id) && doodadRuleOf(d.kind).mutable);
     const fresh = all.filter(d => d.adorn !== 'tentacles');
     if (!fresh.length) return;
     const budget = Math.floor(all.length * cfg.maxFraction) - (all.length - fresh.length);
@@ -19050,7 +19210,7 @@ export class World {
     const fac = a.factions[0];
     const roster = FACTIONS[fac];
     if (!roster?.table?.length) return;
-    const live = this.actors.filter(x => !x.dead && x.tag === 'eldritch_spawn' && x.faction === fac).length;
+    const live = this.actors.filter(x => !x.dead && x.tag === 'eldritch_spawn' && x.faction === fac && this.inActiveRegion(x)).length;
     const room = cfg.maxAlive - live;
     if (room <= 0) return;
     const n = Math.min(room, eventCount(cfg, intensity));
@@ -19059,6 +19219,7 @@ export class World {
       const m = this.createMonster(this.weightedPick(roster.table, lvl), lvl, 'enemy');
       m.faction = fac;
       m.tag = 'eldritch_spawn';
+      if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
       m.pos = this.clampPos(this.farPoint(cfg.farFrom), m.radius);
       this.actors.push(m);
       this.flashes.push({
@@ -19879,8 +20040,11 @@ export class World {
     const a = seat.actor;
     if (a.dead || a.downed || seat.merc) return 'Cannot open a portal now.';
     if (this.traversal || this.scene?.hudVeil || a.heldBy !== undefined) return 'Finish the current action first.';
-    if (this.zone.objective.kind === 'safe') return 'Use your return portal to leave town.';
-    if (this.zone.boundless || this.zone.townPortals === false) return 'Town portals are sealed here.';
+    const seatZone = this.seamlessSurfaceActive
+      ? (this.zoneMap[this.seamless!.regionIdAt(a.pos.x, a.pos.y) ?? this.zone.id] ?? this.zone)
+      : this.zone;
+    if (seatZone.objective.kind === 'safe') return 'Use your return portal to leave town.';
+    if (seatZone.boundless || seatZone.townPortals === false) return 'Town portals are sealed here.';
     const target = this.zoneMap[this.townPortalDestination ?? TOWN_PORTAL_CFG.destination];
     if (!target || target.objective.kind !== 'safe') return 'No safe portal destination is configured.';
     if (!this.clientActionHook && !this.zoneMap[this.zone.id]) {
@@ -19910,21 +20074,25 @@ export class World {
     delete origin.vitals; // travelling never rolls back healing, costs or damage
     const at = seat.actor.pos;
     let sourceSeed = this.currentZoneSeed;
+    let ownerId = origin.zoneId;
     if (origin.cave) { origin.cave.x = at.x; origin.cave.y = at.y; }
     else if (this.seamlessSurfaceActive) {
-      const ownerId = this.seamless!.regionIdAt(at.x, at.y) ?? origin.zoneId;
+      ownerId = this.seamless!.regionIdAt(at.x, at.y) ?? origin.zoneId;
       origin.zoneId = ownerId;
-      const loc = this.seamless!.toLocal(ownerId, at);
+      const loc = this.seamless!.toLocalOffset(ownerId, at);
       origin.x = loc.x; origin.y = loc.y;
       sourceSeed = this.seamless!.mounted.get(ownerId)?.seed ?? this.currentZoneSeed;
     } else { origin.x = at.x; origin.y = at.y; }
-    const sourcePos = this.findFreeSpot(aim, 18, seat.actor.tier ?? 0);
+    const worldSourcePos = this.findFreeSpot(aim, 18, seat.actor.tier ?? 0);
+    const sourcePos = !origin.cave && this.seamlessSurfaceActive
+      ? this.seamless!.toLocalOffset(ownerId, worldSourcePos)
+      : worldSourcePos;
     this.townPortals = this.townPortals.filter(p => p.owner !== seat.id);
     this.townPortals.push({ owner: seat.id, origin, originTier: seat.actor.tier ?? 0, sourcePos,
       sourceEntryFrom: this.entryFrom ?? undefined, sourceSeed, destination: this.townPortalDestination ?? TOWN_PORTAL_CFG.destination, returning: false });
     this.townPortalDwell.delete(seat.id);
     this.townPortalArrival.delete(seat.id);
-    this.text(sourcePos, 'Town Portal', TOWN_PORTAL_CFG.color, 14);
+    this.text(worldSourcePos, 'Town Portal', TOWN_PORTAL_CFG.color, 14);
   }
 
   townPortalViews(): TownPortalView[] {
@@ -19934,8 +20102,11 @@ export class World {
       const visible = p.returning
         ? (this.seamlessSurfaceActive ? this.seamless!.isMounted(p.destination) : this.zone.id === p.destination)
         : (this.seamlessSurfaceActive ? (!p.origin.cave && this.seamless!.isMounted(source)) : this.zone.id === source);
-      const pos = p.returning ? p.destinationPos : p.sourcePos;
-      if (!visible || !pos) return [];
+      const rawPos = p.returning ? p.destinationPos : p.sourcePos;
+      if (!visible || !rawPos) return [];
+      const pos = this.seamlessSurfaceActive
+        ? this.seamless!.toWorld(p.returning ? p.destination : source, rawPos)
+        : rawPos;
       const target = p.returning ? source : p.destination;
       return [{ pos, tier: p.returning ? 0 : p.originTier, owner: p.owner,
         cosmeticLoadout: cosmeticPortalLoadout(this, p.owner),
@@ -19988,17 +20159,21 @@ export class World {
         if (this.seamlessSurfaceActive && isSeamlessSurfaceZone(this.zoneMap[p.destination])) {
           this.seamless!.travelOnSurfaceTo(p.destination);
           const anchor = this.waypointPos ?? this.player.pos;
-          p.destinationPos = this.findFreeSpot(vec(anchor.x + TOWN_PORTAL_CFG.arrivalOffset.x,
+          const worldDestPos = this.findFreeSpot(vec(anchor.x + TOWN_PORTAL_CFG.arrivalOffset.x,
             anchor.y + TOWN_PORTAL_CFG.arrivalOffset.y), 18, 0);
+          p.destinationPos = this.seamless!.toLocalOffset(p.destination, worldDestPos);
           p.returning = true;
-          this.landPartyAt(p.destinationPos);
+          this.landPartyAt(worldDestPos);
         } else {
           this.loadZone(p.destination);
           const anchor = this.waypointPos ?? this.player.pos;
-          p.destinationPos = this.findFreeSpot(vec(anchor.x + TOWN_PORTAL_CFG.arrivalOffset.x,
+          const worldDestPos = this.findFreeSpot(vec(anchor.x + TOWN_PORTAL_CFG.arrivalOffset.x,
             anchor.y + TOWN_PORTAL_CFG.arrivalOffset.y), 18, 0);
+          p.destinationPos = this.seamlessSurfaceActive
+            ? this.seamless!.toLocalOffset(p.destination, worldDestPos)
+            : worldDestPos;
           p.returning = true;
-          this.landPartyAt(p.destinationPos);
+          this.landPartyAt(worldDestPos);
         }
       }
       this.townPortalArrival.add(seat.id); // step clear before another dwell
@@ -20013,19 +20188,18 @@ export class World {
   refreshZones(): void {
     this.townPortals = [];
     this.townPortalDwell.clear();
+    if (this.seamlessSurfaceActive && this.seamless) {
+      // Snapshot mounted regions FIRST so opened town (`safe`) doors are preserved in `zoneMemory`!
+      this.seamless.snapshotMountedRegionsToMemory(false);
+    }
     if (this.zone.objective.kind !== 'safe') this.forgetMemoryOnLeave = true;
-    for (const id of this.zoneMemory.keys()) {
+    for (const id of [...this.zoneMemory.keys()]) {
       if ((this.zoneMap[id] ?? this.caveMap[id])?.objective.kind !== 'safe') this.zoneMemory.delete(id);
     }
     if (this.seamlessSurfaceActive && this.seamless) {
       // Unmount non-safe wilderness regions and re-stream them fresh around town!
-      for (const id of [...this.seamless.mounted.keys()]) {
-        if (id !== this.zone.id && this.zoneMap[id]?.objective.kind !== 'safe') {
-          this.zoneMemory.delete(id);
-        }
-      }
-      const localHere = this.seamless.toLocal(this.zone.id, this.player.pos);
-      const curId = this.zone.id;
+      const curId = this.seamless.regionIdAt(this.player.pos.x, this.player.pos.y) ?? this.zone.id;
+      const localHere = this.seamless.toLocalOffset(curId, this.player.pos);
       const curTier = this.player.tier ?? 0;
       this.seamless.resetAll(this.manifest.seed);
       this.seamless.bootSurface(curId, { exactLocalPos: localHere, exactTier: curTier });
@@ -20339,13 +20513,17 @@ export class World {
     // ladder's surface anchor at the mouth we'd climb out to. Off-graph
     // pockets with no return (a realm, mid-voyage) resolve to no spot at all:
     // the resume degrades to the town wake, never a dangling id.
+    const hero = this.seatHero(this.localSeat);
     const outermost = this.caveStack[0] ?? this.caveReturn;
-    const spotZone = this.zoneMap[this.zone.id] ? this.zone.id
-      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.zoneId : null);
-    const spotPos = this.zoneMap[this.zone.id]
-      ? (this.seamlessSurfaceActive ? this.seamless!.toLocal(this.zone.id, this.player.pos) : this.player.pos)
+    const surfaceZoneId = this.zoneMap[this.zone.id]
+      ? (this.seamlessSurfaceActive ? (this.seamless!.regionIdAt(hero.pos.x, hero.pos.y) ?? this.zone.id) : this.zone.id)
+      : null;
+    const spotZone = surfaceZoneId
+      ?? (outermost && this.zoneMap[outermost.zoneId] ? outermost.zoneId : null);
+    const spotPos = surfaceZoneId
+      ? (this.seamlessSurfaceActive ? this.seamless!.toLocalOffset(surfaceZoneId, hero.pos) : hero.pos)
       : (outermost && this.zoneMap[outermost.zoneId] ? outermost.pos : null);
-    const spotEntryFrom = this.zoneMap[this.zone.id] ? this.entryFrom : outermost?.entryFrom;
+    const spotEntryFrom = surfaceZoneId ? this.entryFrom : outermost?.entryFrom;
     // THE UNDERGROUND LADDER (resume policy 'exact'): when the save catches
     // us inside a caveMap pocket whose WHOLE descent is re-mintable — every
     // rung a registered sidezone mouth carrying its mint seed (pitfalls, the
@@ -20360,7 +20538,7 @@ export class World {
       && ladderRungs.length > 0 && ladderRungs.length <= WORLDSTATE_CFG.caveRungCap
       && ladderRungs.every(r => r.kind !== undefined && sidezoneOf(r.kind) !== undefined
         && typeof r.seed === 'number' && Number.isFinite(r.seed));
-    const p = this.player;
+    const p = hero;
     const vfrac = (cur: number, max: number): number => max > 0 ? clamp(cur / max, 0, 1) : 1;
     return {
       schemaVersion: WORLD_SCHEMA_VERSION,
@@ -20460,6 +20638,7 @@ export class World {
     const healed = sanitizeWorldZones(ws.zones, claimed);
     if (!healed) return false;
     this.zoneMap = healed;
+    if (this.seamless) this.seamless.resetAll(this.manifest.seed);
     if (migrateAdventureDecoration(healed)) this.invalidateZonesSaveMemo();
     this.townStationKey = '';
     const savedTownTier = TOWN_TIERS.findIndex(t => t.w === healed[START_ZONE].size.w && t.h === healed[START_ZONE].size.h);
@@ -21279,7 +21458,10 @@ export class World {
    *  home realm tears open at the epicenter — the "let it grow for a bigger
    *  reward" fork. Placed once; stepping into it (below) loads the realm. */
   private maybeOpenDemonPortal(): void {
-    if (this.inCave || this.demonPortals.length || this.realmContext) return;
+    const hasHere = this.seamlessSurfaceActive
+      ? this.demonPortals.some(p => this.seamless!.ownerOfObject(p, p.pos) === this.zone.id)
+      : this.demonPortals.length > 0;
+    if (this.inCave || hasHere || this.realmContext) return;
     const dfz = this.sim.demonFieldFor(this.zone.dimension);
     const info = dfz?.invasionOn(this.zone.id);
     if (!info || !info.isEpicenter) return;
@@ -21288,7 +21470,9 @@ export class World {
     // 'stage'/unset = the classic fester-gate (age/opensPortal).
     if (!(info.portalReady || dfz?.surge()?.portal.openAt === 'epicenter')) return;
     const at = this.clearTransitSpot(this.clampPos(this.farPoint(420), 30));
-    this.demonPortals.push({ pos: vec(at.x, at.y), invId: info.id });
+    const dp = { pos: vec(at.x, at.y), invId: info.id };
+    if (this.seamlessSurfaceActive) this.seamless!.tagObject(dp, this.zone.id);
+    this.demonPortals.push(dp);
     const realmName = info.type.realm?.name;
     this.flashes.push({ fx: worldMoment('demonGate'), pos: vec(at.x, at.y), radius: 120, color: info.color ?? '#c81e3a', life: 0.9, maxLife: 0.9 });
     this.text(vec(at.x, at.y - 44),
@@ -21303,11 +21487,16 @@ export class World {
    *  the surge's shared portal turf; a warded realm holds its Balor back until
    *  every seal is broken. Opening the portal counts (the ledger). */
   private enterDemonRealm(invId: string, portalPos: Vec2): void {
-    const dfz = this.sim.demonFieldFor(this.zone.dimension);
+    const ownerId = this.seamlessSurfaceActive
+      ? (this.seamless!.regionIdAt(portalPos.x, portalPos.y) ?? this.zone.id)
+      : this.zone.id;
+    const ownerDef = this.zoneMap[ownerId] ?? this.zone;
+    const dfz = this.sim.demonFieldFor(ownerDef.dimension);
     const surge = dfz?.surge();
     if (!surge) return;
-    const info = dfz?.invasionOn(this.zone.id);
+    const info = dfz?.invasionOn(ownerDef.id);
     if (!info || info.id !== invId) return; // invasion burned out / moved on — no stale realm
+    if (ownerDef !== this.zone) this.zone = ownerDef;
     const stageIdx = info.stageIdx;
     // An attributed strike's realm is its LORD'S demesne: the lord's marshal
     // holds it at the head of the lord's own host (the War Below's banner all
@@ -21770,6 +21959,7 @@ export class World {
     const boss = this.createMonster(pz.bossDefId, Math.max(1, this.zone.level), 'enemy');
     boss.faction = cfg.faction;
     boss.tag = 'patient_zero';
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) boss.homeRegionId = this.zone.id;
     if (pz.promote !== 'none') {
       this.promoteRarity(boss, pz.promote === 'crowned' ? 'crowned' : 'champion',
         pz.name ? { distinctName: pz.name } : undefined);
@@ -21842,6 +22032,7 @@ export class World {
     };
     for (const a of this.actors) {
       if (a.dead || a.team !== 'enemy' || a.owner !== undefined || a.passive) continue;
+      if (!this.inActiveRegion(a)) continue;
       if (a.tag === 'patient_zero') continue;
       if (isDormant(a)) continue;
       if (a.faction !== cfg.faction) {
@@ -21931,13 +22122,15 @@ export class World {
     const ice = liquidOf(DEEPWINTER_FROZEN_LIQUID).doodad;
     if (!ice) return false;
     if (this.dwIceArr === this.doodads && this.dwIceLen === this.doodads.length
-      && this.dwIceRev === this.doodadsRev) return false;
+      && this.dwIceRev === this.doodadsRev && this.dwIceZoneId === this.zone.id) return false;
     const thaws = new Set<string>(DEEPWINTER_THAWED_LIQUIDS
       .map(id => liquidOf(id).doodad)
       .filter((k): k is DoodadKind => !!k));
     thaws.delete(ice); // never swap ice for ice (a row aliased to the frozen kind)
     const iced: Doodad[] = [];
-    for (const d of this.doodads) if (thaws.has(d.kind)) iced.push(d);
+    for (const d of this.doodads) {
+      if ((!d.regionId || d.regionId === this.zone.id) && thaws.has(d.kind)) iced.push(d);
+    }
     // Bump ONLY when something actually changed, and only the FAMILIES the
     // swap touched (neither kind blocks a foot, so the nav grid never
     // re-rasterizes for it) — a re-entry onto already-frozen ground finds
@@ -21957,6 +22150,7 @@ export class World {
     this.dwIceArr = this.doodads;
     this.dwIceLen = this.doodads.length;
     this.dwIceRev = this.doodadsRev; // AFTER the bump — our own change is settled
+    this.dwIceZoneId = this.zone.id;
     return iced.length > 0;
   }
 
@@ -22272,7 +22466,7 @@ export class World {
     const coreId = mf.activeBloom()?.coreZoneId;
     let from = this.farPoint(440);
     if (coreId && coreId !== def.id) {
-      const ex = this.exits.find(e => e.to === coreId);
+      const ex = this.activeExitAnchors().find(e => e.to === coreId);
       if (ex) from = vec(ex.pos.x, ex.pos.y);
     }
     if (roster?.table?.length) {
@@ -22486,7 +22680,9 @@ export class World {
     // queue never backs up): a dissolved grief's standing spawns fade out of
     // the zone it held — its spawns only ever live in that zone's actor list.
     for (const gone of hf.drainDissipated()) {
-      if (gone.zoneId === this.zone.id) this.dissipateHauntSpawns(gone.color);
+      if (gone.zoneId === this.zone.id || (this.seamlessSurfaceActive && this.seamless!.isMounted(gone.zoneId))) {
+        this.dissipateHauntSpawns(gone.color, gone.zoneId);
+      }
     }
     if (this.inCave || this.zone.special || this.zone.objective.kind === 'safe') {
       this.hauntStreamTimer = 0; return;
@@ -22498,7 +22694,7 @@ export class World {
     // banishment — or a zone exit — carries the effort forward.
     const wane = info?.waneFrac ?? 0;
     for (const a of this.actors) {
-      if (a.dead || !a.tag || !HAUNT_TAGS.has(a.tag)) continue;
+      if (a.dead || !a.tag || !HAUNT_TAGS.has(a.tag) || !this.inActiveRegion(a)) continue;
       a.wane = wane;
       if (!info) continue;
       if (a.tag === 'haunt_anchor') hf.setAnchorLife(info.id, a.life / a.maxLife());
@@ -22519,6 +22715,7 @@ export class World {
         // walks at once, still wearing whatever was done to it.
         const boss = this.createMonster(info.bossId, Math.max(1, this.zone.level + info.bossLevelBonus), 'enemy');
         boss.tag = 'wailing_one';
+        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) boss.homeRegionId = this.zone.id;
         boss.life = Math.max(1, boss.maxLife() * clamp(info.bossLifeFrac, 0.02, 1)); // PRESERVED wounds
         boss.pos = this.findFreeSpot(this.clampPos(this.farPoint(520), 24), boss.radius);
         this.actors.push(boss);
@@ -22528,6 +22725,7 @@ export class World {
         const at = this.clampPos(this.farPoint(520), 24);
         const anchor = this.createMonster(info.anchorId, lvl, 'enemy');
         anchor.tag = 'haunt_anchor';
+        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) anchor.homeRegionId = this.zone.id;
         if (info.anchorLifeFrac < 1) {
           anchor.life = Math.max(1, anchor.maxLife() * clamp(info.anchorLifeFrac, 0.02, 1)); // PRESERVED cracks
         }
@@ -22546,6 +22744,7 @@ export class World {
     if (!MONSTERS[id]) return;
     const m = this.createMonster(id, lvl, 'enemy');
     m.tag = 'haunt_spawn';
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
     m.pos = this.findFreeSpot(this.farPoint(600), m.radius);
     this.actors.push(m);
   }
@@ -22554,25 +22753,25 @@ export class World {
    *  it stamped (HAUNT_TAGS) fades out where it is — no kill(), no bounty, no
    *  corpse (mirrors slipAway). The effort is not lost: the overlay banked the
    *  grief's wounds before queueing this sweep (carryWound). */
-  private dissipateHauntSpawns(color: string): void {
+  private dissipateHauntSpawns(color: string, zoneId: string = this.zone.id): void {
     let swept = 0;
     for (let i = this.actors.length - 1; i >= 0; i--) {
       const a = this.actors[i];
-      if (a.dead || !a.tag || !HAUNT_TAGS.has(a.tag)) continue;
+      if (a.dead || !a.tag || !HAUNT_TAGS.has(a.tag) || !this.inRegion(a, zoneId)) continue;
       this.flashes.push({ fx: worldMoment('hauntFades'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: 46, color, life: 0.5, maxLife: 0.5 });
       this.actors.splice(i, 1);
       swept++;
     }
-    if (swept) {
+    if (swept && zoneId === this.zone.id) {
       this.notice('The light comes — the grief and its shades fade from this ground…', color, 17, 'events');
     }
-    this.hauntStreamTimer = 0;
+    if (zoneId === this.zone.id) this.hauntStreamTimer = 0;
   }
 
   /** Live count of the streamed apparitions (the dread ceiling). */
   private hauntHeadcount(): number {
     let n = 0;
-    for (const a of this.actors) if (!a.dead && a.team === 'enemy' && a.tag === 'haunt_spawn') n++;
+    for (const a of this.actors) if (!a.dead && a.team === 'enemy' && a.tag === 'haunt_spawn' && this.inActiveRegion(a)) n++;
     return n;
   }
 
@@ -22633,8 +22832,8 @@ export class World {
       }
       const live = sf.strayingOn(this.zone.id);
       if (!live) { this.strayScene = null; return; }
-      const callers: Actor[] = this.actors.filter(a => !a.dead && a.tag === 'drove_call');
-      const thralls: Actor[] = this.actors.filter(a => !a.dead && a.tag === 'drove_thrall');
+      const callers: Actor[] = this.actors.filter(a => !a.dead && a.tag === 'drove_call' && this.inActiveRegion(a));
+      const thralls: Actor[] = this.actors.filter(a => !a.dead && a.tag === 'drove_thrall' && this.inActiveRegion(a));
       const callerLvl = Math.max(1, lvl + cfg.callerLevelBonus);
       const ringN = Math.max(1, live.callersLeft);
       for (let i = callers.length; i < live.callersLeft; i++) {
@@ -22644,6 +22843,7 @@ export class World {
         if (!MONSTERS[id]) continue;
         const m = this.createMonster(id, callerLvl, 'enemy');
         m.tag = 'drove_call';
+        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
         m.pos = at;
         m.postSpec = { hold: true };
         m.aiPost = vec(at.x, at.y);
@@ -22660,6 +22860,7 @@ export class World {
           fold.x + (rally.x - fold.x) * t + rand(-150, 150),
           fold.y + (rally.y - fold.y) * t + rand(-150, 150)), 24), 12);
         const m = this.createMonster(id, lvl, 'enemy');
+        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
         m.pos = at;
         m.postSpec = { hold: false, slack: 60, pace: 0.5 }; // it grazes where it wandered
         m.aiPost = vec(at.x, at.y);
@@ -22764,7 +22965,7 @@ export class World {
           }
           if (!touched) {
             for (const f of this.actors) {
-              if (f.dead || f.faction !== 'freehold' || isDormant(f)) continue;
+              if (f.dead || f.faction !== 'freehold' || isDormant(f) || !this.inActiveRegion(f)) continue;
               if (dist(f.pos, s.a.pos) <= cfg.assistRadius) { touched = true; break; }
             }
           }
@@ -22790,6 +22991,7 @@ export class World {
             // PLANTS (the still congregation growing one head at a time).
             const m = this.createMonster(convId, lvl, 'enemy');
             m.tag = 'drove_thrall';
+            if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
             m.pos = at;
             this.actors.push(m);
             sc.thralls.push(m);
@@ -22857,7 +23059,7 @@ export class World {
   private pastureAnchor(): Vec2 {
     let x = 0, y = 0, n = 0;
     for (const a of this.actors) {
-      if (a.dead || a.team !== 'enemy') continue;
+      if (a.dead || a.team !== 'enemy' || !this.inActiveRegion(a)) continue;
       if (a.faction !== 'beast' || !a.defId || MONSTERS[a.defId]?.tag !== 'critter') continue;
       x += a.pos.x; y += a.pos.y; n++;
     }
@@ -22957,13 +23159,14 @@ export class World {
       if (!live || !live.penAt) { this.droveScene = null; return; }
       const penAt = vec(live.penAt.x, live.penAt.y);
       this.plantDrovePen(penAt, cfg);
-      let reeve = this.actors.find(a => !a.dead && a.defId === FIXTURE_IDS.drove_reeve) ?? null;
+      let reeve = this.actors.find(a => !a.dead && a.defId === FIXTURE_IDS.drove_reeve && this.inActiveRegion(a)) ?? null;
       if (!reeve && MONSTERS[FIXTURE_IDS.drove_reeve]) {
         const gapDir = this.droveGapDir(penAt);
         const at = this.findFreeSpot(this.clampPos(vec(
           penAt.x + Math.cos(gapDir) * (cfg.penRingR + 30),
           penAt.y + Math.sin(gapDir) * (cfg.penRingR + 30)), 24), 12);
         const m = this.createMonster(FIXTURE_IDS.drove_reeve, lvl, 'enemy');
+        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
         m.pos = at;
         m.postSpec = { hold: true };
         m.aiPost = vec(at.x, at.y);
@@ -22981,6 +23184,7 @@ export class World {
         const at = this.findFreeSpot(this.clampPos(vec(
           penAt.x + Math.cos(ang) * d, penAt.y + Math.sin(ang) * d), 24), 12);
         const m = this.createMonster(id, lvl, 'enemy');
+        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
         m.pos = at;
         m.postSpec = { hold: false, slack: 240, pace: 0.75 }; // it mills, spooked, where it bolted to
         m.aiPost = vec(at.x, at.y);
@@ -23029,7 +23233,7 @@ export class World {
         if (!seat.actor.dead) press(seat.actor.pos, cfg.driveRadius);
       }
       for (const f of this.actors) {
-        if (f.dead || f.faction !== 'freehold' || isDormant(f)) continue;
+        if (f.dead || f.faction !== 'freehold' || isDormant(f) || !this.inActiveRegion(f)) continue;
         press(f.pos, cfg.assistDriveRadius);
       }
       if (pressed) {
@@ -23137,7 +23341,8 @@ export class World {
    *  ring FUNNELS driven heads exactly as drawn — and the drive wheel's
    *  wall-slide walks a pressed head along the rail to the mouth. */
   private plantDrovePen(penAt: Vec2, cfg: DroveSurge): void {
-    if (this.doodads.some(d => d.eventDress === 'drove' && !d.gone)) return;
+    if (this.doodads.some(d => d.eventDress === 'drove' && !d.gone && (!d.regionId || d.regionId === this.zone.id))) return;
+    const regionStamp = this.seamlessSurfaceActive ? { regionId: this.zone.id, regionTheme: this.zone.theme } : {};
     const h = (n: number): number => this.droveHash(penAt, n);
     const gapDir = this.droveGapDir(penAt);
     const gapHalf = 0.62; // the torn mouth — wide enough to drive an ox through
@@ -23148,24 +23353,24 @@ export class World {
       if (da < gapHalf) continue; // the collapsed side stands open
       const r = cfg.penRingR + (h(10 + i) - 0.5) * 8;
       const p = this.clampPos(vec(penAt.x + Math.cos(ang) * r, penAt.y + Math.sin(ang) * r), 12);
-      this.doodads.push({ pos: p, radius: 21, kind: 'rail_fence', rot: ang + Math.PI / 2, eventDress: 'drove' });
+      this.doodads.push({ pos: p, radius: 21, kind: 'rail_fence', rot: ang + Math.PI / 2, eventDress: 'drove', ...regionStamp });
     }
     // The spill: rails down at the mouth, thrown outward as the fold burst through.
     for (let i = 0; i < 3; i++) {
       const ang = gapDir + (h(30 + i) - 0.5) * 1.1;
       const r = cfg.penRingR + 16 + h(40 + i) * 30;
       const p = this.clampPos(vec(penAt.x + Math.cos(ang) * r, penAt.y + Math.sin(ang) * r), 12);
-      this.doodads.push({ pos: p, radius: 17, kind: 'rail_fence', rot: h(50 + i) * Math.PI * 2, eventDress: 'drove' });
+      this.doodads.push({ pos: p, radius: 17, kind: 'rail_fence', rot: h(50 + i) * Math.PI * 2, eventDress: 'drove', ...regionStamp });
     }
     const bale = this.clampPos(vec(
       penAt.x + Math.cos(gapDir + 2.4) * (cfg.penRingR + 30),
       penAt.y + Math.sin(gapDir + 2.4) * (cfg.penRingR + 30)), 12);
-    this.doodads.push({ pos: bale, radius: 13, kind: 'hay_bale', rot: h(60) * Math.PI * 2, eventDress: 'drove' });
+    this.doodads.push({ pos: bale, radius: 13, kind: 'hay_bale', rot: h(60) * Math.PI * 2, eventDress: 'drove', ...regionStamp });
     if (h(61) < 0.6) {
       const cart = this.clampPos(vec(
         penAt.x + Math.cos(gapDir - 2.2) * (cfg.penRingR + 44),
         penAt.y + Math.sin(gapDir - 2.2) * (cfg.penRingR + 44)), 12);
-      this.doodads.push({ pos: cart, radius: 17, kind: 'broken_cart', rot: h(62) * Math.PI * 2, eventDress: 'drove' });
+      this.doodads.push({ pos: cart, radius: 17, kind: 'broken_cart', rot: h(62) * Math.PI * 2, eventDress: 'drove', ...regionStamp });
     }
     this.markDoodadsChanged(); // rail blockers — nav/veil/bake consumers re-derive
   }
@@ -23175,7 +23380,7 @@ export class World {
    *  family bumps handle the re-derives as radii step). */
   private evapDroveDress(t: number, rate: number): void {
     for (const d of this.doodads) {
-      if (d.eventDress !== 'drove' || d.gone || d.evap) continue;
+      if (d.eventDress !== 'drove' || d.gone || d.evap || (d.regionId && d.regionId !== this.zone.id)) continue;
       d.evap = { t, rate };
       this.evaporating.push(d);
     }
@@ -23293,6 +23498,7 @@ export class World {
       f.noteEchoStaged(info.id);
       const lvl = Math.max(1, this.zone.level + cfg.echo.levelBonus);
       const m = this.createMonster(cfg.echo.monster, lvl, 'enemy');
+      if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
       m.pos = this.findFreeSpot(this.clampPos(this.farPoint(520), 60), m.radius);
       this.promoteRarity(m, 'champion');
       this.actors.push(m);
@@ -23371,7 +23577,7 @@ export class World {
           if (slot.state === 'kindled') this.kindleWisp(w, cfg, false);
           sc.wisps.push(w);
         } else if (slot.state === 'ridden') {
-          let host = this.actors.find(a => !a.dead && a.defId === slot.hostDef
+          let host = this.actors.find(a => !a.dead && this.inActiveRegion(a) && a.defId === slot.hostDef
             && a.statuses.some(s => s.id === kind.rideStatus));
           if (!host) {
             // Re-raise it — rolling the body from the zone's own fauna if
@@ -23383,6 +23589,7 @@ export class World {
             }
             if (!defId || !MONSTERS[defId]) { wf.noteGuttered(live.id, i); return; }
             const m = this.createMonster(defId, lvl, 'enemy');
+            if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
             m.pos = this.findFreeSpot(this.clampPos(this.farPoint(420), 60), m.radius);
             this.actors.push(m);
             this.applyWispRide(m, kind, cfg);
@@ -23409,7 +23616,11 @@ export class World {
       if (d <= 1) return;
       const stepLen = Math.min(d, a.sheet.get('moveSpeed') * pace * dt);
       a.facing = angleTo(a.pos, to);
-      if (this.arena.boundless) {
+      if (this.seamlessSurfaceActive) {
+        const box = this.activeRegionBox();
+        a.pos.x = clamp(a.pos.x + Math.cos(a.facing) * stepLen, box.ox + 8, box.ox + box.w - 8);
+        a.pos.y = clamp(a.pos.y + Math.sin(a.facing) * stepLen, box.oy + 8, box.oy + box.h - 8);
+      } else if (this.arena.boundless) {
         a.pos.x += Math.cos(a.facing) * stepLen;
         a.pos.y += Math.sin(a.facing) * stepLen;
       } else {
@@ -23458,7 +23669,7 @@ export class World {
         if (w.pulseAcc >= cfg.aura.pulseSec) {
           w.pulseAcc = 0;
           for (const a of this.actors) {
-            if (a.dead || a.team !== 'enemy' || a.untargetable) continue;
+            if (a.dead || a.team !== 'enemy' || a.untargetable || !this.inActiveRegion(a)) continue;
             if (dist(a.pos, w.a.pos) > cfg.aura.radius) continue;
             a.applyStatus(cfg.aura.status, 0, 1, 'The Wisplight');
           }
@@ -23473,6 +23684,7 @@ export class World {
             pos: this.clampPos(vec(w.a.pos.x + rand(-16, 16), w.a.pos.y + rand(-16, 16)), 8),
             radius: rand(b.radius[0], b.radius[1]), kind: b.kind as Doodad['kind'],
             evap: { t: rand(b.dwell[0], b.dwell[1]), rate: b.rate },
+            ...(this.seamlessSurfaceActive ? { regionId: this.zone.id, regionTheme: this.zone.theme } : {}),
           };
           this.doodads.push(d);
           this.evaporating.push(d);
@@ -23548,6 +23760,7 @@ export class World {
   private mintWispBody(defId: string, minDist: number): Actor | null {
     if (!MONSTERS[defId]) return null;
     const m = this.createMonster(defId, Math.max(1, this.zone.level), 'enemy');
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
     m.untargetable = true;
     m.invulnerable = true;
     let at: Vec2 | null = null;
@@ -23612,7 +23825,7 @@ export class World {
     let best: Actor | null = null;
     let bestScore = 0;
     for (const a of this.actors) {
-      if (a.dead || a.team !== 'enemy' || a.untargetable || a === body) continue;
+      if (a.dead || a.team !== 'enemy' || a.untargetable || a === body || !this.inActiveRegion(a)) continue;
       const def = a.defId ? MONSTERS[a.defId] : undefined;
       // The lights never ride each other — a light's body is consumed, not worn.
       if (def && cfg.kinds.some(k => k.monster === def.id)) continue;
@@ -23730,7 +23943,7 @@ export class World {
     // keeps every blow (the Hunt's preserved-health pattern).
     if (info) {
       for (const a of this.actors) {
-        if (a.dead || !a.tag) continue;
+        if (a.dead || !a.tag || !this.inActiveRegion(a)) continue;
         if (a.tag === 'long_night_coach') lnf.setCoachLife(info.id, a.life / a.maxLife());
         else if (a.tag === 'long_night_court') lnf.setCountessLife(info.id, a.life / a.maxLife());
       }
@@ -23744,6 +23957,7 @@ export class World {
       // post (MonsterDef.post) — wherever it parks IS its stand.
       const coach = this.createMonster(info.coachId, lvl, 'enemy');
       coach.tag = 'long_night_coach';
+      if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) coach.homeRegionId = this.zone.id;
       if (info.coachLifeFrac < 1) {
         coach.life = Math.max(1, coach.maxLife() * clamp(info.coachLifeFrac, 0.02, 1));
       }
@@ -23758,6 +23972,7 @@ export class World {
         const boss = this.createMonster(info.countessId,
           Math.max(1, this.zone.level + info.countessLevelBonus), 'enemy');
         boss.tag = 'long_night_court';
+        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) boss.homeRegionId = this.zone.id;
         if (info.countessLifeFrac < 1) {
           boss.life = Math.max(1, boss.maxLife() * clamp(info.countessLifeFrac, 0.02, 1));
         }
@@ -23780,6 +23995,7 @@ export class World {
     if (!MONSTERS[id]) return;
     const m = this.createMonster(id, lvl, 'enemy');
     m.tag = 'long_night_spawn';
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
     m.pos = this.findFreeSpot(this.farPoint(600), m.radius);
     this.actors.push(m);
   }
@@ -23787,7 +24003,7 @@ export class World {
   /** Live count of the poured Court party (the feeding ceiling). */
   private longNightHeadcount(): number {
     let n = 0;
-    for (const a of this.actors) if (!a.dead && a.team === 'enemy' && a.tag === 'long_night_spawn') n++;
+    for (const a of this.actors) if (!a.dead && a.team === 'enemy' && a.tag === 'long_night_spawn' && this.inActiveRegion(a)) n++;
     return n;
   }
 
@@ -23822,7 +24038,7 @@ export class World {
   /** Live count of the streamed Deadwake host (tagged stream undead) — the cap. */
   private deadwakeHeadcount(): number {
     let n = 0;
-    for (const a of this.actors) if (!a.dead && a.team === 'enemy' && a.tag === 'deadwake_spawn') n++;
+    for (const a of this.actors) if (!a.dead && a.team === 'enemy' && a.tag === 'deadwake_spawn' && this.inActiveRegion(a)) n++;
     return n;
   }
 
@@ -23880,6 +24096,7 @@ export class World {
     const m = this.createMonster(id, lvl, 'enemy');
     m.faction = info.faction;
     m.tag = 'deadwake_spawn';
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
     const at = this.deadwakeEntryPoint(info);
     m.pos = this.clampPos(vec(at.x + rand(-55, 55), at.y + rand(-55, 55)), m.radius);
     this.actors.push(m);
@@ -23898,6 +24115,7 @@ export class World {
     leader.faction = info.faction;
     this.promoteRarity(leader, 'crowned');
     leader.tag = 'deadwake_leader';
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) leader.homeRegionId = this.zone.id;
     leader.xpValue = Math.max(leader.xpValue, info.leaderXpFloor);
     const at = this.deadwakeEntryPoint(info);
     leader.pos = this.clampPos(vec(at.x + rand(-30, 30), at.y + rand(-30, 30)), leader.radius);
@@ -23986,7 +24204,7 @@ export class World {
   /** Live count of the streamed herd (tagged migrants) — the band cap. */
   private migrantHeadcount(): number {
     let n = 0;
-    for (const a of this.actors) if (!a.dead && a.tag === 'migrant') n++;
+    for (const a of this.actors) if (!a.dead && a.tag === 'migrant' && this.inActiveRegion(a)) n++;
     return n;
   }
 
@@ -24017,6 +24235,7 @@ export class World {
     const m = this.createMonster(id, lvl, 'enemy');
     m.faction = info.faction;
     m.tag = 'migrant';
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
     // The herd crossing THIS zone shares one squad (minted lazily, reset per
     // zone) — a roused herd defends itself with herd discipline.
     this.migrantSquadId ??= this.nextSquadId();
@@ -24160,7 +24379,7 @@ export class World {
   private swarmHeadcount(): number {
     let n = 0;
     for (const a of this.actors) {
-      if (!a.dead && (a.tag === 'swarm_flier' || a.tag === 'swarm_alate')) n++;
+      if (!a.dead && (a.tag === 'swarm_flier' || a.tag === 'swarm_alate') && this.inActiveRegion(a)) n++;
     }
     return n;
   }
@@ -24176,6 +24395,7 @@ export class World {
     const m = this.createMonster(id, lvl, 'enemy');
     m.faction = info.faction;
     m.tag = id === cfg.alateId ? 'swarm_alate' : 'swarm_flier';
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
     const flow = this.bandFlow(info.dir);
     m.pos = this.clampPos(vec(flow.entry.x + rand(-70, 70), flow.entry.y + rand(-70, 70)), m.radius);
     this.actors.push(m);
@@ -24229,6 +24449,7 @@ export class World {
       const m = this.createMonster(this.weightedPick(roster, lvl), lvl, 'enemy');
       m.faction = info.faction;
       m.tag = 'brigand';
+      if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
       m.squadId = squadId;
       m.squadLeader = k === 0;
       m.pos = this.clampPos(vec(at.x + rand(-70, 70), at.y + rand(-70, 70)), m.radius);
@@ -24265,7 +24486,7 @@ export class World {
     // Survey the pack for the prowl-clock: an active robbery (any roused) pauses + refills it.
     let anyRoused = false, anyNeutral = false;
     for (const a of this.actors) {
-      if (a.dead || a.tag !== 'brigand') continue;
+      if (a.dead || a.tag !== 'brigand' || !this.inActiveRegion(a)) continue;
       if (a.aiAwakened) anyRoused = true; else anyNeutral = true;
     }
     if (!anyRoused && !anyNeutral) return; // no brigands in this zone
@@ -24282,11 +24503,11 @@ export class World {
     let announced = false; // one "they close in!" per pass, not per roused brigand
     for (let i = this.actors.length - 1; i >= 0; i--) {
       const a = this.actors[i];
-      if (a.dead || a.tag !== 'brigand' || a.aiAwakened) continue;
+      if (a.dead || a.tag !== 'brigand' || a.aiAwakened || !this.inActiveRegion(a)) continue;
       // proximity rouse — a mark strayed close; the cohort turns.
       if (this.nearestSeatDist(a.pos) <= cfg.aggroRadius) {
         for (const k of this.actors) {
-          if (k.dead || k.tag !== 'brigand' || k.aiAwakened) continue;
+          if (k.dead || k.tag !== 'brigand' || k.aiAwakened || !this.inActiveRegion(k)) continue;
           if (dist(k.pos, a.pos) <= cfg.rouseRadius) k.aiAwakened = true;
         }
         if (!announced) { announced = true; this.text(vec(a.pos.x, a.pos.y - 24), 'The brigands close in!', '#d8a24a', 14); }
@@ -24490,6 +24711,7 @@ export class World {
         const m = this.createMonster(pass.def.roam.passingMonster, this.zone.level, 'enemy');
         m.pos = this.clampPos(vec(start.x, start.y), m.radius);
         m.tag = 'wb_passing';
+        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = this.zone.id;
         this.actors.push(m);
         this.wbPassing = m;
         this.wbPassingKey = key;
@@ -24575,20 +24797,32 @@ export class World {
   private updateNecropolis(): void {
     const df = this.sim.deadwakeField;
     const n = df?.necropolisInfo();
+    const clearHere = (): void => {
+      if (this.seamlessSurfaceActive) {
+        compactInPlace(this.necropolisPortals, p => this.seamless!.ownerOfObject(p, p.pos) !== this.zone.id);
+      } else {
+        this.necropolisPortals.length = 0;
+      }
+    };
     if (!df || !n || this.inCave || this.zone.special || this.zone.floating
       || this.zone.eventOwned || this.zone.pocket
       || this.zone.objective.kind === 'safe' || this.necropolisRealmContext) {
-      this.necropolisPortals.length = 0; return;
+      clearHere(); return;
     }
     const near = Math.hypot(this.zone.map.x - n.coord.x, this.zone.map.y - n.coord.y)
       <= df.surge().necropolis.accessRadius;
-    if (near && !this.necropolisPortals.length) {
+    const hasHere = this.seamlessSurfaceActive
+      ? this.necropolisPortals.some(p => this.seamless!.ownerOfObject(p, p.pos) === this.zone.id)
+      : this.necropolisPortals.length > 0;
+    if (near && !hasHere) {
       const at = this.clearTransitSpot(this.clampPos(this.farPoint(440), 30));
-      this.necropolisPortals.push({ pos: vec(at.x, at.y) });
+      const np = { pos: vec(at.x, at.y) };
+      if (this.seamlessSurfaceActive) this.seamless!.tagObject(np, this.zone.id);
+      this.necropolisPortals.push(np);
       this.flashes.push({ fx: worldMoment('necropolisGate'), pos: vec(at.x, at.y), radius: 130, color: '#d8cdb0', life: 1, maxLife: 1 });
       this.text(vec(at.x, at.y - 44), 'A gate to the Necropolis yawns open!', '#e8dcb0', 18);
-    } else if (!near && this.necropolisPortals.length) {
-      this.necropolisPortals.length = 0; // the seat drifted on — the gate closes
+    } else if (!near && hasHere) {
+      clearHere(); // the seat drifted on — the gate closes
       this.notice('The Necropolis drifts beyond reach…', '#b0a888', 15, 'events');
     }
   }
@@ -24600,6 +24834,11 @@ export class World {
     const df = this.sim.deadwakeField;
     const n = df?.necropolisInfo();
     if (!df || !n) return;
+    const ownerId = this.seamlessSurfaceActive
+      ? (this.seamless!.regionIdAt(portalPos.x, portalPos.y) ?? this.zone.id)
+      : this.zone.id;
+    const ownerDef = this.zoneMap[ownerId] ?? this.zone;
+    if (ownerDef !== this.zone) this.zone = ownerDef;
     const cfg = df.surge().necropolis;
     const id = `cave_necropolis_${n.id}`; // 'cave_' ⇒ off-graph + cave-return travel
     df.bindNecropolisZone(id);
@@ -24626,11 +24865,16 @@ export class World {
    *  (crusadeOn().sanctumReady). Placed once; stepping into it (in the
    *  collision pass) loads the Leader's arena. Mirrors maybeOpenDemonPortal. */
   private maybeOpenCrusadePortal(): void {
-    if (this.inCave || this.crusadePortals.length || this.crusadeRealmContext) return;
+    const hasHere = this.seamlessSurfaceActive
+      ? this.crusadePortals.some(p => this.seamless!.ownerOfObject(p, p.pos) === this.zone.id)
+      : this.crusadePortals.length > 0;
+    if (this.inCave || hasHere || this.crusadeRealmContext) return;
     const info = this.sim.crusadeField?.crusadeOn(this.zone.id);
     if (!info || !info.isStronghold || !info.sanctumReady) return;
     const at = this.clearTransitSpot(this.clampPos(this.farPoint(440), 30));
-    this.crusadePortals.push({ pos: vec(at.x, at.y), crusadeId: info.crusadeId });
+    const cp = { pos: vec(at.x, at.y), crusadeId: info.crusadeId };
+    if (this.seamlessSurfaceActive) this.seamless!.tagObject(cp, this.zone.id);
+    this.crusadePortals.push(cp);
     this.flashes.push({ fx: worldMoment('sanctumGate'), pos: vec(at.x, at.y), radius: 120, color: info.color, life: 0.9, maxLife: 0.9 });
     this.text(vec(at.x, at.y - 44), 'The crusade sanctum gate grinds open!', info.color, 18);
   }
@@ -24642,8 +24886,13 @@ export class World {
   private enterCrusadeSanctum(crusadeId: string, portalPos: Vec2): void {
     const cf = this.sim.crusadeField;
     if (!cf) return;
-    const info = cf.crusadeOn(this.zone.id);
+    const ownerId = this.seamlessSurfaceActive
+      ? (this.seamless!.regionIdAt(portalPos.x, portalPos.y) ?? this.zone.id)
+      : this.zone.id;
+    const ownerDef = this.zoneMap[ownerId] ?? this.zone;
+    const info = cf.crusadeOn(ownerDef.id);
     if (!info || info.crusadeId !== crusadeId) return; // crusade collapsed / moved — no stale realm
+    if (ownerDef !== this.zone) this.zone = ownerDef;
     const surge = cf.surge();
     const faction = cf.factionOf(crusadeId) ?? info.faction;
     const leaderId = this.sim.warlord.bossId(faction)
@@ -28589,10 +28838,13 @@ export class World {
    *  it and THE MENU BAR's Harbor page (data/menu.ts) opens on it — drawn
    *  == dwelt; the reach is PORT_CFG.boardReach. */
   nearHarborBoard(seat: Seat = this.localSeat): boolean {
-    if (!this.zone.port) return false;
-    const board = this.doodads.find(d => d.kind === 'harbor_board');
-    return !!board && dist(seat.actor.pos, board.pos) <= PORT_CFG.boardReach
-      && this.dwellReachable(seat.actor.pos, board.pos, DWELL_CFG.reach, this.storyPair(seat.actor, board));
+    if (!this.seamlessSurfaceActive && !this.zone.port) return false;
+    const board = this.doodads.find(d =>
+      d.kind === 'harbor_board'
+      && (!this.seamlessSurfaceActive || !!this.zoneMap[d.regionId ?? this.zone.id]?.port)
+      && dist(seat.actor.pos, d.pos) <= PORT_CFG.boardReach
+      && this.dwellReachable(seat.actor.pos, d.pos, DWELL_CFG.reach, this.storyPair(seat.actor, d)));
+    return !!board;
   }
 
   private updateHarborBoard(dt: number): void {
@@ -29031,14 +29283,17 @@ export class World {
   /** At a harborhold's MUSTER HORN? ONE predicate for the dwell below and
    *  THE MENU BAR's Harborhold page (data/menu.ts) — drawn == dwelt. */
   nearMusterHorn(seat: Seat = this.localSeat): boolean {
-    if (!this.zone.harborhold) return false;
-    const horn = this.doodads.find(d => d.kind === 'muster_horn');
-    return !!horn && dist(seat.actor.pos, horn.pos) <= HARBORHOLD_CFG.muster.radius
-      && this.dwellReachable(seat.actor.pos, horn.pos, DWELL_CFG.reach, this.storyPair(seat.actor, horn));
+    if (!this.seamlessSurfaceActive && !this.zone.harborhold) return false;
+    const horn = this.doodads.find(d =>
+      d.kind === 'muster_horn'
+      && (!this.seamlessSurfaceActive || !!this.zoneMap[d.regionId ?? this.zone.id]?.harborhold)
+      && dist(seat.actor.pos, d.pos) <= HARBORHOLD_CFG.muster.radius
+      && this.dwellReachable(seat.actor.pos, d.pos, DWELL_CFG.reach, this.storyPair(seat.actor, d)));
+    return !!horn;
   }
 
   private updateMusterHorn(dt: number): void {
-    if (this.gameOver || this.clientActionHook || !this.zone.harborhold) return;
+    if (this.gameOver || this.clientActionHook || (!this.zone.harborhold && !this.seamlessSurfaceActive)) return;
     if (!this.doodads.some(d => d.kind === 'muster_horn')) return; // nearMusterHorn reads the horn itself
     const M = HARBORHOLD_CFG.muster;
     const engaged = this.nearMusterHorn();
@@ -29148,6 +29403,7 @@ export class World {
     ward.pos = this.clampPos(vec(at.x, at.y), ward.radius);
     ward.tag = 'hold_ward';
     ward.eventKey = `harborhold:${def.id}`;
+    if (this.seamlessSurfaceActive) ward.homeRegionId = def.id;
     // THE ARMING SHIELD (the extraction-node discipline): scenery until the
     // first wave lands — the zone's own roamers must not chew the ward while
     // the horn still echoes. Cleared when wave 1 opens; from then on ambient
@@ -29205,7 +29461,7 @@ export class World {
           // THE DRAFT: the sleeping camp watch stands with its tide — every
           // dormant silhouette wakes into wave 1, grafted like the rest.
           for (const a of this.actors) {
-            if (a.tag !== 'hold_camp' || a.dead) continue;
+            if (a.tag !== 'hold_camp' || a.dead || !this.inRegion(a, d.zoneId)) continue;
             a.aiAwakened = true;
             a.postSpec = undefined;
             a.aiPost = undefined;
@@ -29245,35 +29501,43 @@ export class World {
    *  zone's own conquest-aware population — the local coast joins its sea's
    *  siege), rim-entered, grafted to fixate on the ward. */
   private spawnHoldBesieger(cls: HoldClassDef, ward: Actor): void {
-    const s = cls.siege;
-    const lvl = Math.max(1, this.zone.level + s.levelBonus);
-    // THE LOCAL TIDE: the class table seasoned by the coast it breaks on
-    // (HARBORHOLD_CFG.tideBiomes — light rows; the sea's kin stay the spine).
-    const biomeRows = this.zone.biome ? HARBORHOLD_CFG.tideBiomes[this.zone.biome] ?? [] : [];
-    let table: { id: string; weight: number }[] = biomeRows.length ? [...s.table, ...biomeRows] : s.table;
-    if (s.mixNative > 0 && this.encRng.chance(s.mixNative)) {
-      const native = this.effectiveSpawn(this.zone, this.baseTable(this.zone)).table;
-      if (native.length) table = native;
-    }
-    if (!table.length) return;
-    const type = this.weightedPick(table, lvl);
-    const m = this.createMonster(type, lvl, 'enemy');
-    m.tag = 'hold_siege';
-    m.eventKey = `harborhold:${this.zone.id}`;
-    const at = this.swarmEntryPoint(ward.pos, s.entryRadius);
-    m.pos = this.clampPos(vec(at.x + rand(-26, 26), at.y + rand(-26, 26)), m.radius);
-    const ag = m.defId ? MONSTERS[m.defId]?.aggro : undefined;
-    m.aiTuning = {
-      target: {
-        prefer: 'highestThreat', relentless: true, stickiness: s.stickiness,
-        threat: { damage: ag?.fury ?? 1, decay: s.decay * (ag?.waver ?? 1) },
-      },
+    const holdZoneId = this.holdDefense?.zoneId ?? this.zone.id;
+    const holdDef = this.zoneMap[holdZoneId] ?? this.zone;
+    const holdRt = this.seamlessSurfaceActive ? this.seamless!.runtimeOf(holdDef.id) : undefined;
+    const run = (): void => {
+      const s = cls.siege;
+      const lvl = Math.max(1, holdDef.level + s.levelBonus);
+      // THE LOCAL TIDE: the class table seasoned by the coast it breaks on
+      // (HARBORHOLD_CFG.tideBiomes — light rows; the sea's kin stay the spine).
+      const biomeRows = holdDef.biome ? HARBORHOLD_CFG.tideBiomes[holdDef.biome] ?? [] : [];
+      let table: { id: string; weight: number }[] = biomeRows.length ? [...s.table, ...biomeRows] : s.table;
+      if (s.mixNative > 0 && this.encRng.chance(s.mixNative)) {
+        const native = this.effectiveSpawn(holdDef, this.baseTable(holdDef)).table;
+        if (native.length) table = native;
+      }
+      if (!table.length) return;
+      const type = this.weightedPick(table, lvl);
+      const m = this.createMonster(type, lvl, 'enemy');
+      m.tag = 'hold_siege';
+      m.eventKey = `harborhold:${holdDef.id}`;
+      if (this.seamlessSurfaceActive) m.homeRegionId = holdDef.id;
+      const at = this.swarmEntryPoint(ward.pos, s.entryRadius);
+      m.pos = this.clampPos(vec(at.x + rand(-26, 26), at.y + rand(-26, 26)), m.radius);
+      const ag = m.defId ? MONSTERS[m.defId]?.aggro : undefined;
+      m.aiTuning = {
+        target: {
+          prefer: 'highestThreat', relentless: true, stickiness: s.stickiness,
+          threat: { damage: ag?.fury ?? 1, decay: s.decay * (ag?.waver ?? 1) },
+        },
+      };
+      m.addThreat(ward.id, s.seedThreat * (ag?.fixation ?? 1));
+      m.aiTargetId = ward.id;
+      m.aggroed = true;
+      this.holdDefense!.alive.add(m.id);
+      this.actors.push(m);
     };
-    m.addThreat(ward.id, s.seedThreat * (ag?.fixation ?? 1));
-    m.aiTargetId = ward.id;
-    m.aggroed = true;
-    this.holdDefense!.alive.add(m.id);
-    this.actors.push(m);
+    if (holdRt && holdDef.id !== this.zone.id) this.withSeamlessRegionContext(holdRt, run);
+    else run();
   }
 
   /** The resolution, either way. A win opens the gates, climbs the ladder,
@@ -29310,17 +29574,23 @@ export class World {
       }
       const lvl = Math.max(1, def.level);
       this.grantXp(Math.round(cls.reward.xpBase + cls.reward.xpPerLevel * lvl));
-      for (let i = 0; i < cls.reward.caches; i++) {
-        const c = this.createMonster(FIXTURE_IDS.harbor_cache, lvl, 'enemy');
-        c.pos = this.clampPos(vec(at.x + rand(-70, 70), at.y + rand(-50, 50)), c.radius);
-        this.actors.push(c);
-      }
+      const holdRt = this.seamlessSurfaceActive ? this.seamless!.runtimeOf(def.id) : undefined;
+      const finishHoldWin = (): void => {
+        for (let i = 0; i < cls.reward.caches; i++) {
+          const c = this.createMonster(FIXTURE_IDS.harbor_cache, lvl, 'enemy');
+          if (this.seamlessSurfaceActive) c.homeRegionId = def.id;
+          c.pos = this.clampPos(vec(at.x + rand(-70, 70), at.y + rand(-50, 50)), c.radius);
+          this.actors.push(c);
+        }
+        // The town's SECRET SITES re-roll the moment it stands (the Mooring
+        // Stone seats on OPEN holds — the calling should land with the win,
+        // not on the next visit; placeVocationSites is idempotent per site).
+        this.placeVocationSites(def);
+      };
+      if (holdRt && def.id !== this.zone.id) this.withSeamlessRegionContext(holdRt, finishHoldWin);
+      else finishHoldWin();
       bumpLedger(this.ledger, 'ports_defended');
       if (def.portTier === 'haven') bumpLedger(this.ledger, 'havens_defended');
-      // The town's SECRET SITES re-roll the moment it stands (the Mooring
-      // Stone seats on OPEN holds — the calling should land with the win,
-      // not on the next visit; placeVocationSites is idempotent per site).
-      this.placeVocationSites(def);
       // THE CAUSEWAY OPENS (the harbor pair): the win unbars the quay road
       // (the 'harborhold' lock reads live state — nothing to flip) and
       // shows the port on the chart: the harbor is the hold's reward, and
@@ -30165,7 +30435,9 @@ export class World {
     if (this.actors.some(a => !a.dead && this.hasNpcRole(a, 'caravanner') && this.inRegion(a, def.id))) return;
     const c = this.createMonster(FIXTURE_IDS.townsfolk_caravanner, 1, 'player');
     c.untargetable = true; // the band's monsters ignore the escort
-    const anchor = def.id === this.zone.id ? this.player.pos : this.zoneEntry;
+    const anchor = this.seamlessSurfaceActive
+      ? (this.waypointPos ?? this.zoneEntry)
+      : (def.id === this.zone.id ? this.player.pos : this.zoneEntry);
     c.pos = this.clampPos(vec(anchor.x + 54, anchor.y + 28), c.radius);
     if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) c.homeRegionId = def.id;
     this.actors.push(c);
@@ -30945,9 +31217,11 @@ export class World {
     a.sheet.setSource('nemesis', [mod('life', 'more', rank.lifeMore), mod('damage', 'more', rank.damageMore)]);
     a.life = a.maxLife();
     a.aggroed = true;
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) a.homeRegionId = def.id;
+    const box = this.activeRegionBox();
     a.pos = this.findFreeSpot(vec(
-      this.arena.w * (0.25 + Math.random() * 0.5),
-      this.arena.h * (0.25 + Math.random() * 0.5)), a.radius);
+      box.ox + box.w * (0.25 + Math.random() * 0.5),
+      box.oy + box.h * (0.25 + Math.random() * 0.5)), a.radius);
     this.actors.push(a);
     this.manifestedThisRun.add(rec.id);
     rec.encounters++;
@@ -30969,7 +31243,7 @@ export class World {
     if (!saga) return;
     const announced = new Set<string>();
     for (const a of this.actors) {
-      if (a.dead || a.team !== 'enemy' || !a.faction || a.owner) continue;
+      if (a.dead || a.team !== 'enemy' || !a.faction || a.owner || !this.inRegion(a, def.id)) continue;
       const tier = grudgeTier(saga, a.faction);
       if (!tier) continue;
       a.sheet.setSource('grudge', [mod('damage', 'more', tier.damageMore)]);
@@ -33358,7 +33632,7 @@ export class World {
 
   /** Are two actors on opposing sides — counting faction diplomacy? */
   hostileTo(a: Actor, b: Actor, sourceTier = a.tier ?? 0): boolean {
-    if (sourceTier !== (b.tier ?? 0) && !this.zone.tiers?.rimDuels) return false;
+    if (sourceTier !== (b.tier ?? 0) && !this.tiersAt(a.pos)?.rimDuels && !this.tiersAt(b.pos)?.rimDuels) return false;
     const rawHostile = a.team !== b.team
       || this.isPrey(a, b)
       || (a.team === 'enemy' && a.faction !== b.faction
@@ -35386,10 +35660,12 @@ export class World {
   /** Resolve (and cache) a def's pooled kind for THIS zone. -1 = the kind
    *  never opted in (MonsterDef.lite is the one gate). */
   liteKindOf(defId: string): number {
-    let idx = this.liteKindIdxMap.get(defId);
+    const lvl = Math.max(1, this.zone.level);
+    const cacheKey = `${defId}:${lvl}`;
+    let idx = this.liteKindIdxMap.get(cacheKey);
     if (idx !== undefined) return idx;
     const def = MONSTERS[defId];
-    const kind = def ? resolveLiteKind(def, Math.max(1, this.zone.level), XP_SCALE) : null;
+    const kind = def ? resolveLiteKind(def, lvl, XP_SCALE) : null;
     idx = kind ? this.liteKinds.length : -1;
     if (kind) {
       this.liteKinds.push(kind);
@@ -35399,7 +35675,7 @@ export class World {
         this.liteMinTrampleSpeed = Math.min(this.liteMinTrampleSpeed, kind.trampleMinSpeed);
       }
     }
-    this.liteKindIdxMap.set(defId, idx);
+    this.liteKindIdxMap.set(cacheKey, idx);
     return idx;
   }
 
@@ -37195,7 +37471,7 @@ export class World {
     if (a.dead || a.untargetable || a.downed) return false;
     return this.hostileTo(actor, a, sourceTier)
       || (a.construct?.breakable !== undefined && a.owner === actor
-        && ((a.tier ?? 0) === sourceTier || !!this.zone.tiers?.rimDuels));
+        && ((a.tier ?? 0) === sourceTier || !!this.tiersAt(actor.pos)?.rimDuels || !!this.tiersAt(a.pos)?.rimDuels));
   }
 
   enemiesOf(actor: Actor, sourceTier = actor.tier ?? 0): Actor[] {
@@ -41311,6 +41587,17 @@ export class World {
       case 'mark': {
         const st = (inst.state ??= {});
         if (st.markPos) {
+          // Recall: if the mark sits in a seamless region that demoted while the caster roamed,
+          // re-mount that region first so teleportActor lands on live walkable ground!
+          if (this.seamlessSurfaceActive && !this.seamless!.regionIdAt(st.markPos.x, st.markPos.y)) {
+            for (const [zid, s] of this.seamless!.atlas.seats) {
+              if (st.markPos.x >= s.plot.x0 && st.markPos.x <= s.plot.x1
+                && st.markPos.y >= s.plot.y0 && st.markPos.y <= s.plot.y1) {
+                this.seamless!.ensureMounted(zid);
+                break;
+              }
+            }
+          }
           // Recall: one-way trip home, then re-arm Mark.
           this.teleportActor(caster, vec(st.markPos.x, st.markPos.y), cosmeticColor, undefined, undefined, def.id);
           st.markPos = null;
@@ -45201,8 +45488,42 @@ export class World {
     }
   }
 
+  private findPuzzleRunById(id: string): { run: PuzzleRun; rt: MountedRegionRuntime | null } | null {
+    const local = this.puzzles.find(r => r.id === id);
+    if (local) return { run: local, rt: this.seamlessSurfaceActive ? (this.seamless!.mounted.get(this.zone.id) ?? null) : null };
+    if (this.seamlessSurfaceActive) {
+      for (const rt of this.seamless!.mounted.values()) {
+        const hit = rt.puzzles.find(r => r.id === id);
+        if (hit) return { run: hit, rt };
+      }
+    }
+    return null;
+  }
+
+  private runInPuzzleRegion<T>(rt: MountedRegionRuntime | null, fn: () => T): T {
+    if (!rt || !this.seamlessSurfaceActive || rt.zoneId === this.zone.id) return fn();
+    const out = this.withSeamlessRegionContext(rt, fn);
+    if (!rt.objectiveDone && rt.def.objective.kind === 'puzzle' && rt.puzzles.some(p => p.isObjective && p.done)) {
+      rt.objectiveDone = true;
+      this.completeMountedRegionObjective(rt.def, `${rt.def.name} solved!`);
+    }
+    return out;
+  }
+
   private updatePuzzles(dt: number): void {
     this.drainPuzzleKnocks();
+    if (this.seamlessSurfaceActive) {
+      for (const rt of this.seamless!.mounted.values()) {
+        if (!rt.puzzles.length) continue;
+        this.runInPuzzleRegion(rt, () => {
+          const host = this.puzzleHost();
+          for (const run of rt.puzzles) {
+            if (!run.done) run.kind.tick?.(run, host, dt);
+          }
+        });
+      }
+      return;
+    }
     if (!this.puzzles.length) return;
     const host = this.puzzleHost();
     for (const run of this.puzzles) {
@@ -45229,41 +45550,38 @@ export class World {
     const knocks = this.puzzleKnocks;
     if (!knocks.length) return;
     this.puzzleKnocks = [];
-    if (!this.puzzles.length) return;
-    const groups = new Map<string, { run: PuzzleRun; striker: Actor | null; nodes: Actor[] }>();
+    if (!this.puzzles.length && !this.seamlessSurfaceActive) return;
+    const groups = new Map<string, { run: PuzzleRun; rt: MountedRegionRuntime | null; striker: Actor | null; nodes: Actor[] }>();
     for (const k of knocks) {
       const pn = k.node.puzzleNode;
       if (!pn || k.node.dead) continue;
-      const run = this.puzzles.find(r => r.id === pn.id);
-      if (!run || run.done || !run.kind.struck) continue;
+      const found = this.findPuzzleRunById(pn.id);
+      if (!found) continue;
+      const { run, rt } = found;
+      if (run.done || !run.kind.struck) continue;
       if (puzzleKnockOf(run) === 'wounding' && !k.wounding) continue;
       const who = run.spec.who ?? run.kind.who;
       if (who === 'player' && k.striker?.team !== 'player') continue;
       const key = `${run.id}|${k.striker?.id ?? -1}|${k.t}`;
       let g = groups.get(key);
-      if (!g) groups.set(key, g = { run, striker: k.striker, nodes: [] });
+      if (!g) groups.set(key, g = { run, rt, striker: k.striker, nodes: [] });
       if (!g.nodes.includes(k.node)) g.nodes.push(k.node);
     }
     for (const g of groups.values()) {
       if (g.run.done) continue;
       const rung = puzzleSpillOf(g.run) === 'all'
         ? g.nodes : [pickKnockNode(g.nodes, g.striker)];
-      // THE HUM at BLOW grain: a still-humming bell is spill, judged by
-      // nothing; if ANY bell of this blow rings fresh, the blow claims the
-      // ledger WHOLE — cleared once, then every rung bell hums together —
-      // so a fan-out's echo (a re-fan of the same bells one frame later)
-      // is swallowed as ONE knock, exactly like a single bell's double-tap.
-      // The structural discriminator stands: a fresh bell from a LATER
-      // blow clears the standing hums, so a legitimate return to a bell
-      // always rings something else in between (or outlasts the hum).
       const fresh = rung.filter(n => (g.run.hums.get(n.id) ?? 0) <= this.time);
       if (!fresh.length) continue;
       g.run.hums.clear();
       for (const n of fresh) g.run.hums.set(n.id, this.time + puzzleHumOf(g.run));
-      for (const node of fresh) {
-        g.run.kind.struck!(g.run, node, this.puzzleHost(), g.striker);
-        if (g.run.done) break;
-      }
+      this.runInPuzzleRegion(g.rt, () => {
+        const host = this.puzzleHost();
+        for (const node of fresh) {
+          g.run.kind.struck!(g.run, node, host, g.striker);
+          if (g.run.done) break;
+        }
+      });
     }
   }
 
@@ -45273,9 +45591,13 @@ export class World {
     void striker;
     const pn = node.puzzleNode;
     if (!pn) return;
-    const run = this.puzzles.find(r => r.id === pn.id);
-    if (!run || run.done || !run.kind.tuned) return;
-    run.kind.tuned(run, node, this.puzzleHost(), tone);
+    const found = this.findPuzzleRunById(pn.id);
+    if (!found) return;
+    const { run, rt } = found;
+    if (run.done || !run.kind.tuned) return;
+    this.runInPuzzleRegion(rt, () => {
+      run.kind.tuned!(run, node, this.puzzleHost(), tone);
+    });
   }
 
   /** A riddle RESOLVES: latch, chorus, and the spec's own rewards — a
@@ -51549,8 +51871,9 @@ export class World {
   /** The kill-time facade handed to bounty rows (engine/killHandlers.ts) — the
    *  only window a row gets onto this World. */
   private killCtx(actor: Actor, killer: Actor | null, credit: boolean): KillCtx {
+    const ownerZone = (this.seamlessSurfaceActive && actor.homeRegionId && this.zoneMap[actor.homeRegionId]) || this.zone;
     return {
-      actor, killer, credit, zone: this.zone, sim: this.sim, time: this.time,
+      actor, killer, credit, zone: ownerZone, sim: this.sim, time: this.time,
       grantXp: n => this.grantXp(n),
       // THE MEMORY LAW: a row's gem drop wears the SLAIN BODY's provenance.
       dropGemAt: at => this.dropGemAt(at, undefined, false, this.provenanceOf(actor)),
@@ -51566,7 +51889,7 @@ export class World {
         const miTheme = kdef?.infrequentTheme ?? (actor.defId ? MONSTER_THEMES[actor.defId] : undefined);
         // THE MEMORY LAW: the table's gems (and its authored pouches) wear the
         // SLAIN BODY's provenance — a row's payout leans toward what fell.
-        for (const res of resolveLootTable(tableId, { ilvl: this.zone.level, miTheme, sourceId: actor.defId })) {
+        for (const res of resolveLootTable(tableId, { ilvl: ownerZone.level, miTheme, sourceId: actor.defId })) {
           this.mintLootResult(at, res, false, this.provenanceOf(actor));
         }
       },
@@ -51584,6 +51907,7 @@ export class World {
         this.flashes.push({ fx: flashVisual, pos: vec(at.x, at.y), radius, color, life, maxLife: life }),
       spawnHostileAt: (defId, level, at) => {
         const m = this.createMonster(defId, level, 'enemy');
+        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = ownerZone.id;
         m.pos = this.clampPos(vec(at.x, at.y), m.radius);
         this.actors.push(m);
         return m;
@@ -51591,10 +51915,17 @@ export class World {
       // The creep payoff pair: cleanse reads the standing field (nothing to
       // purge where none lives — never build one to empty it); growCreepAt
       // ENSURES the field (growing skin anywhere is the verb's whole point).
-      cleanseCreepAt: (at, r, kind) => this.creep?.cleanseAt(at.x, at.y, r, kind) ?? 0,
+      cleanseCreepAt: (at, r, kind) => this.seamlessSurfaceActive
+        ? this.seamless!.mountedCreeps().reduce((sum, cf) => sum + cf.cleanseAt(at.x, at.y, r, kind), 0)
+        : (this.creep?.cleanseAt(at.x, at.y, r, kind) ?? 0),
       growCreepAt: (at, kindId, r, opts) => {
         const def = CREEPS[kindId];
-        return def ? (this.creepEnsure()?.growCreepAt(def, at.x, at.y, r, opts) ?? 0) : 0;
+        if (!def) return 0;
+        const ownerRt = this.seamlessSurfaceActive ? this.seamless!.runtimeOf(ownerZone.id) : undefined;
+        if (ownerRt && ownerZone.id !== this.zone.id) {
+          return this.withSeamlessRegionContext(ownerRt, () => this.creepEnsure()?.growCreepAt(def, at.x, at.y, r, opts) ?? 0);
+        }
+        return this.creepEnsure()?.growCreepAt(def, at.x, at.y, r, opts) ?? 0;
       },
       simView: () => this.simView(),
     };
@@ -55515,7 +55846,7 @@ export class World {
       // left, 99px past their rim). Flat zones: clearing it is the cost.
       if (a.touchdown && !a.flying && !a.leap && !a.dash) {
         a.touchdown = false;
-        if (this.zone.tiers && this.walk?.regionAt) {
+        if (this.tiersAt(a.pos) && this.walk?.regionAt) {
           a.tier = landingTier(this.walk.regionAt(a.pos.x, a.pos.y), a.tier);
         }
       }
@@ -56629,7 +56960,8 @@ export class World {
         // lodger shoved into a hanging wall stays upstairs, the duct runner
         // shoved at the duct's side stays in the duct. Only OPEN country
         // (buttes, summits — knock-off is the identity) reads on.
-        if (hit === 'wall' && a.tier >= 1 && this.walk && this.zone.tiers && !tierEnclosed(this.zone.tiers)) {
+        const ztFrom = this.tiersAt(from);
+        if (hit === 'wall' && a.tier >= 1 && this.walk && ztFrom && !tierEnclosed(ztFrom)) {
           const rawX = from.x + p.vx * dt, rawY = from.y + p.vy * dt;
           const kRaw = this.walk.regionAt?.(rawX, rawY);
           if (!tierFloorAt(kRaw, a.tier)) {
@@ -56891,23 +57223,33 @@ export class World {
     // predicate) REFUSES the brush while its siphon drinks: the refusal
     // floats throttled, and the moment the thief falls the same brush
     // attunes. Radius is data (LEYLINE_CFG.attuneRadius — the historical 70).
-    if (this.waypointPos
-      && !this.discoveredWaypoints.has(this.zone.id)
-      && this.touchers().some(h => h.tier === 0
-        && dist(h.pos, this.waypointPos!) <= LEYLINE_CFG.attuneRadius)) {
-      if (this.waypointBesieged()) {
-        if (this.time - this.wpRefusedAt > 2.5) {
-          this.wpRefusedAt = this.time;
-          this.flashes.push({ fx: worldMoment('waypointBlocked'), pos: vec(this.waypointPos.x, this.waypointPos.y),
-            radius: LEYLINE_CFG.attuneRadius * 0.5, color: LEYLINE_CFG.beam, life: 0.5, maxLife: 0.5 });
+    const wpCandidates = this.seamlessSurfaceActive
+      ? this.seamless!.mountedWaypoints()
+      : (this.waypointPos ? [{ zoneId: this.zone.id, pos: this.waypointPos }] : []);
+    if (wpCandidates.length) {
+      const touchHands = this.touchers();
+      for (const wp of wpCandidates) {
+        if (this.discoveredWaypoints.has(wp.zoneId)) continue;
+        if (!touchHands.some(h => h.tier === 0 && dist(h.pos, wp.pos) <= LEYLINE_CFG.attuneRadius)) continue;
+        const wpBesieged = wp.zoneId === this.zone.id
+          ? this.waypointBesieged()
+          : (this.zoneMap[wp.zoneId]?.objective.kind === 'leyline'
+            && !this.completedObjectives.has(wp.zoneId)
+            && this.actors.some(a => !a.dead && a.tag === 'ley_siphon' && this.inRegion(a, wp.zoneId)));
+        if (wpBesieged) {
+          if (this.time - this.wpRefusedAt > 2.5) {
+            this.wpRefusedAt = this.time;
+            this.flashes.push({ fx: worldMoment('waypointBlocked'), pos: vec(wp.pos.x, wp.pos.y),
+              radius: LEYLINE_CFG.attuneRadius * 0.5, color: LEYLINE_CFG.beam, life: 0.5, maxLife: 0.5 });
+          }
+        } else {
+          this.discoveredWaypoints.add(wp.zoneId);
+          this.flashes.push({
+            fx: worldMoment('waypointAttuned'),
+            pos: vec(wp.pos.x, wp.pos.y),
+            radius: 50, color: '#5ad8d8', life: 0.5, maxLife: 0.5,
+          });
         }
-      } else {
-        this.discoveredWaypoints.add(this.zone.id);
-        this.flashes.push({
-          fx: worldMoment('waypointAttuned'),
-          pos: vec(this.waypointPos.x, this.waypointPos.y),
-          radius: 50, color: '#5ad8d8', life: 0.5, maxLife: 0.5,
-        });
       }
     }
 
@@ -56940,11 +57282,12 @@ export class World {
         // THE SEALED MOUTH (SidezoneDef.sealedBy — the exhumation law,
         // data/lonecrypt.ts): a riddle-sealed door never starts the dwell
         // either; its refusal rides the same float below.
-        && !this.sidezoneSealHolds(cm.kind)
+        && !this.sidezoneSealHolds(cm.kind, cm)
         && this.dwellReachable(this.player.pos, cm.pos, transitReach(`sidezone:${cm.kind}`), this.storyPair(this.player, { tier: cm.mouthTier }));
       if (this.caveExitGrace) {
         if (!this.caveEntrances.some(onMouth)) this.caveExitGrace = false;
         this.caveDwellIdx = -1;
+        this.caveDwellMouth = null;
       } else {
         let mouthIdx = -1;
         for (let i = 0; i < this.caveEntrances.length; i++) { if (onMouth(this.caveEntrances[i])) { mouthIdx = i; break; } }
@@ -56956,7 +57299,7 @@ export class World {
           for (const cm of this.caveEntrances) {
             const sz = sidezoneOf(cm.kind);
             const condShut = !!sz?.when && !this.radianceCondHeld(sz.when.cond);
-            const sealShut = !condShut && this.sidezoneSealHolds(cm.kind);
+            const sealShut = !condShut && this.sidezoneSealHolds(cm.kind, cm);
             if (!condShut && !sealShut) continue;
             const r = transitRadius(`sidezone:${cm.kind}`, 28);
             if (dist(this.player.pos, cm.pos) > r + this.player.radius) continue;
@@ -56969,7 +57312,10 @@ export class World {
               recoveryCueTier: cm.mouthTier, radius: r, color: '#b8a8d8', life: 0.65, maxLife: 0.65,
             });
             if (sealShut && sz?.sealedBy) {
-              const run = this.puzzles.find(p => p.kind.id === sz.sealedBy!.kind && !p.done);
+              const regionPuzzles = this.seamlessSurfaceActive
+                ? (this.seamless!.mounted.get(this.seamless!.ownerOfObject(cm, cm.pos))?.puzzles ?? this.puzzles)
+                : this.puzzles;
+              const run = regionPuzzles.find(p => p.kind.id === sz.sealedBy!.kind && !p.done);
               if (run) {
                 for (const n of run.nodes) {
                   if (n.dead) continue;
@@ -56986,10 +57332,15 @@ export class World {
         // Dwell builds only while standing idle AND not being knocked (a knockback
         // onto a mouth must never carry you under).
         if (mouthIdx >= 0 && this.playerIdle() && !this.player.push) {
-          if (this.caveDwellIdx !== mouthIdx) { this.caveDwellIdx = mouthIdx; this.caveDwellStart = this.time; }
           const cm = this.caveEntrances[mouthIdx];
+          if (this.caveDwellMouth !== cm) {
+            this.caveDwellMouth = cm;
+            this.caveDwellStart = this.time;
+          }
+          this.caveDwellIdx = mouthIdx;
           if (this.time - this.caveDwellStart >= dwellOf(cm.kind)) {
             this.caveDwellIdx = -1;
+            this.caveDwellMouth = null;
             // A TRAVERSAL mouth (SidezoneDef.traversal — the geyser) rides the
             // vertical-crossing cinematic: mint the pocket NOW (its `below`
             // anchor sizes the understory capture), start the crossing, and
@@ -57000,9 +57351,11 @@ export class World {
               const parentZone = this.zoneMap[parentId] ?? this.caveMap[parentId] ?? this.zone;
               const localPos = this.seamlessSurfaceActive ? this.seamless!.toLocal(parentZone.id, cm.pos) : cm.pos;
               const dest = this.mintSidezone(cm, { zone: parentZone, localPos });
+              const parentSeat = this.seamlessSurfaceActive ? this.seamless!.seatOf(parentZone.id) : undefined;
               const cap: TraversalCapture | undefined = dest?.below ? {
                 key: dest.id,
-                ox: dest.below.ax - dest.size.w / 2, oy: dest.below.ay - dest.size.h / 2,
+                ox: (parentSeat?.originPx.x ?? 0) + dest.below.ax - dest.size.w / 2,
+                oy: (parentSeat?.originPx.y ?? 0) + dest.below.ay - dest.size.h / 2,
                 w: dest.size.w, h: dest.size.h,
               } : undefined;
               if (dest && this.beginTraversal(sz.traversal, { capture: cap, swap: () => this.enterSidezone(cm) })) return;
@@ -57012,6 +57365,7 @@ export class World {
           }
         } else {
           this.caveDwellIdx = -1;
+          this.caveDwellMouth = null;
         }
         // STRUCTURE DOORS: push (dwell) on a closed openable door and it swings.
         // Mirrors the portal dwell — idle + unknocked, nearest pairing wins; and
@@ -57278,7 +57632,10 @@ export class World {
         if (e.phase !== 'dormant' || e.def.extract) continue;
         // (THE SAME-STORY LAW: an encounter seats on the ground floor — a storey walker over it never steps it open.)
         if (h.tier === 0 && dist(h.pos, e.pos) <= h.radius + e.def.trigger.activateRadius) {
-          this.openEncounter(e);
+          const ownerId = this.seamlessSurfaceActive ? this.seamless!.ownerOfObject(e, e.pos) : null;
+          const ownerRt = ownerId ? this.seamless!.runtimeOf(ownerId) : undefined;
+          if (ownerRt && ownerId !== this.zone.id) this.withSeamlessRegionContext(ownerRt, () => this.openEncounter(e));
+          else this.openEncounter(e);
         }
       }
     }
@@ -57400,22 +57757,27 @@ export class World {
    *  riddle re-arms when zone memory lapses — the ring re-earns the door.
    *  A zone that stood NO matching riddle up has no seal (degrade OPEN,
    *  the placer's own unknown-preset law: absent data never wedges a door). */
-  private sidezoneSealHolds(kind: string): boolean {
+  private caveDwellMouth: { pos: Vec2; seed: number; kind: string; roof?: PlacedStructure | null; underSpan?: string; mouthTier?: number } | null = null;
+
+  private sidezoneSealHolds(kind: string, cm?: { pos: Vec2 }): boolean {
     const sb = sidezoneOf(kind)?.sealedBy;
     if (!sb) return false;
-    const run = this.puzzles.find(r => r.kind.id === sb.kind);
+    const regionPuzzles = cm && this.seamlessSurfaceActive
+      ? (this.seamless!.mounted.get(this.seamless!.ownerOfObject(cm, cm.pos))?.puzzles ?? this.puzzles)
+      : this.puzzles;
+    const run = regionPuzzles.find(r => r.kind.id === sb.kind);
     return !!run && !run.done;
   }
 
   /** Live visual seal state for a sidezone mouth (`'hour'` while its radiance
    *  schedule holds it shut, `'seal'` while its gating puzzle is unsolved, or
    *  `null` when open). Co-op guests read `netMouthSeals` when synced. */
-  sidezoneMouthSeal(kind: string): 'hour' | 'seal' | null {
+  sidezoneMouthSeal(kind: string, cm?: { pos: Vec2 }): 'hour' | 'seal' | null {
     if (this.netMouthSeals !== null) return this.netMouthSeals[kind] ?? null;
     const sz = sidezoneOf(kind);
     if (!sz) return null;
     if (sz.when && !this.radianceCondHeld(sz.when.cond)) return 'hour';
-    if (this.sidezoneSealHolds(kind)) return 'seal';
+    if (this.sidezoneSealHolds(kind, cm)) return 'seal';
     return null;
   }
 
@@ -57423,7 +57785,7 @@ export class World {
   activeMouthSeals(): Record<string, 'hour' | 'seal'> | undefined {
     let out: Record<string, 'hour' | 'seal'> | undefined;
     for (const cm of this.caveEntrances) {
-      const seal = this.sidezoneMouthSeal(cm.kind);
+      const seal = this.sidezoneMouthSeal(cm.kind, cm);
       if (seal) (out ??= {})[cm.kind] = seal;
     }
     return out;
@@ -57432,8 +57794,9 @@ export class World {
   /** Dwell-to-enter progress on the sidezone mouth the player lingers on
    *  (renderer ring), or null when not dwelling on any mouth. */
   caveDwellView(): { pos: Vec2; frac: number; kind: string } | null {
-    if (this.caveDwellIdx < 0 || this.caveDwellIdx >= this.caveEntrances.length) return null;
-    const cm = this.caveEntrances[this.caveDwellIdx];
+    const cm = (this.caveDwellMouth && this.caveEntrances.includes(this.caveDwellMouth) ? this.caveDwellMouth : null)
+      ?? (this.caveDwellIdx >= 0 && this.caveDwellIdx < this.caveEntrances.length ? this.caveEntrances[this.caveDwellIdx] : null);
+    if (!cm) return null;
     return { pos: vec(cm.pos.x, cm.pos.y), frac: clamp((this.time - this.caveDwellStart) / dwellOf(cm.kind), 0, 1), kind: `sidezone:${cm.kind}` };
   }
 
@@ -57583,16 +57946,30 @@ export class World {
       && this.dwellReachable(this.player.pos, dock.pos, DWELL_CFG.reach, this.storyPair(this.player, dock))) {
       put(dock.pos, this.sailGate.frac(CARAVAN_DWELL), 'station:dock');
     }
-    if (this.nearHarborBoard()) put(this.doodads.find(d => d.kind === 'harbor_board')?.pos, this.harborGate.frac(CARAVAN_DWELL), 'station:harbor_board');
-    if (this.nearMusterHorn()) put(this.doodads.find(d => d.kind === 'muster_horn')?.pos, this.holdGate.frac(HARBORHOLD_CFG.muster.dwellSec), 'station:muster_horn');
+    if (this.nearHarborBoard()) {
+      const hb = this.doodads.find(d => d.kind === 'harbor_board' && anySeat(s => dist(s.actor.pos, d.pos) <= PORT_CFG.boardReach))
+        ?? this.doodads.find(d => d.kind === 'harbor_board');
+      put(hb?.pos, this.harborGate.frac(CARAVAN_DWELL), 'station:harbor_board');
+    }
+    if (this.nearMusterHorn()) {
+      const mh = this.doodads.find(d => d.kind === 'muster_horn' && anySeat(s => dist(s.actor.pos, d.pos) <= HARBORHOLD_CFG.muster.radius))
+        ?? this.doodads.find(d => d.kind === 'muster_horn');
+      put(mh?.pos, this.holdGate.frac(HARBORHOLD_CFG.muster.dwellSec), 'station:muster_horn');
+    }
     // Bodies: the counters (each VendorDef names its keeper's role), the
     // caravanner, the innkeeper, the quartermaster, the Bonewright, the
     // captain — each ring seats on the body the dwell reads.
     for (const v of VENDORS) {
       if (!anySeat(s => v.near(this, s))) continue;
-      put(this.actors.find(a => this.hasNpcRole(a, v.npcRole))?.pos, this.vendorGate.frac(SALVAGE_CFG.stationDwell), `npc:${v.npcRole}`);
+      const keeper = this.actors.find(a => !a.dead && this.hasNpcRole(a, v.npcRole) && anySeat(s => dist(s.actor.pos, a.pos) <= 180))
+        ?? this.actors.find(a => !a.dead && this.hasNpcRole(a, v.npcRole));
+      put(keeper?.pos, this.vendorGate.frac(SALVAGE_CFG.stationDwell), `npc:${v.npcRole}`);
     }
-    if (anySeat(s => this.nearCaravan(s))) put(this.actors.find(a => this.hasNpcRole(a, 'caravanner'))?.pos, this.caravanGate.frac(CARAVAN_DWELL), 'npc:caravanner');
+    if (anySeat(s => this.nearCaravan(s))) {
+      const cv = this.actors.find(a => !a.dead && this.hasNpcRole(a, 'caravanner') && anySeat(s => dist(s.actor.pos, a.pos) <= 180))
+        ?? this.actors.find(a => !a.dead && this.hasNpcRole(a, 'caravanner'));
+      put(cv?.pos, this.caravanGate.frac(CARAVAN_DWELL), 'npc:caravanner');
+    }
     put(this.getMireille()?.pos, this.mireilleDwell / MIREILLE_DWELL, 'npc:innkeep');
     put(this.getQuestGiver()?.pos, this.questGiverDwell / QUESTGIVER_DWELL, 'npc:questgiver');
     const necro = this.amalgamSite ? this.actorById(this.amalgamSite.necroId) : null;
@@ -58725,7 +59102,9 @@ export class World {
     // otherwise resolve its own coordinate and fall into itself).
     const destId = anchored ? below!.zoneId
       : this.skyBelow?.zoneId ?? this.nearestZoneOf('surface', shelf.map, shelf.id) ?? START_ZONE;
-    const from = vec(this.player.pos.x, this.player.pos.y);
+    const from = this.seamlessSurfaceActive
+      ? this.seamless!.toLocal(shelf.id, this.player.pos)
+      : vec(this.player.pos.x, this.player.pos.y);
     // The PROPORTIONAL drop: where you stood on the shelf is where you land
     // on the ground below (the stretch the understory's windows show) — fall
     // through a hole and come down on the very terrain you saw through it.
@@ -60015,7 +60394,7 @@ export class World {
    *  each endpoint's story — passed tiers win, floors answer otherwise).
    *  undefined in untiered zones: castRay's legacy flat read, zero cost. */
   private rayElev(from: Vec2, to: Vec2, fromTier?: number, toTier?: number): RayElev | undefined {
-    if (!this.zone.tiers) return undefined;
+    if (!this.tiersAt(from) && !this.tiersAt(to)) return undefined;
     const eye = LOS_CFG.elev.eye;
     return {
       from: (fromTier ?? this.floorElevAt(from)) + eye,
@@ -60026,7 +60405,7 @@ export class World {
   /** The FLAT height a SHOT ray flies at (the flight law: a story-s flight
    *  crosses any floor at or below s — the projectile sweep's own rule). */
   private shotElev(from: Vec2, story?: number): RayElev | undefined {
-    if (!this.zone.tiers) return undefined;
+    if (!this.tiersAt(from)) return undefined;
     const h = (story ?? this.floorElevAt(from)) + LOS_CFG.elev.eye;
     return { from: h, to: h };
   }
@@ -61482,7 +61861,7 @@ export class World {
   /** Deferred trap work on the zone clock (crumble bells, mirror plants).
    *  Host drains in updateTrapworks; a co-op client drains in
    *  setNetTrapState (its only tick). Cleared every loadZone. */
-  private trapDeferred: { at: number; run: () => void }[] = [];
+  private trapDeferred: { at: number; run: () => void; regionId?: string }[] = [];
 
   /** Place one authored trapwork + its tell doodad. Refuses garbage loudly
    *  (the addTrack discipline). */
@@ -61569,6 +61948,9 @@ export class World {
     tw.springs++;
     tw.rearmAt = tw.spec.rearm && tw.spec.rearm > 0 ? this.time + tw.spec.rearm : Infinity;
     const at = trapAnchor(tw.spec.trigger);
+    const ownerRegionId = this.seamlessSurfaceActive && !this.stagingSeamlessMount
+      ? this.seamless!.ownerOfObject(tw, at)
+      : undefined;
     const color = tw.spec.color ?? TRAPWORK_CFG.springColor;
     const leverDoor = tw.spec.trigger.kind === 'lever' ? tw.spec.trigger.door : undefined;
     const alreadyTimed = !!leverDoor && !tw.spec.springFx
@@ -61588,7 +61970,7 @@ export class World {
     // read the tally (the Trapper's rumor resolves). A baited pack springing
     // it teaches nothing: the lesson is in the misstep, not the spectacle.
     if (presser === this.player) bumpLedger(this.ledger, LEDGER_TRAP_SPRUNG);
-    const host = this.trapHost();
+    const host = this.trapHost(ownerRegionId);
     for (const row of tw.spec.effects) {
       trapEffect(row.kind)?.spring(host, tw, row, presser?.id);
     }
@@ -61596,7 +61978,7 @@ export class World {
 
   /** The narrow host facade effects drive (TrapHost — the PuzzleHost law).
    *  Built fresh per call: springs are event-rate. */
-  trapHost(): TrapHost {
+  trapHost(regionId?: string): TrapHost {
     return {
       time: this.time,
       tracksEnsure: (specs) => this.tracksEnsure(specs),
@@ -61612,7 +61994,7 @@ export class World {
       clearDoodads: (kind, at, r) => this.clearDoodadsNear(kind, at, r),
       fx: (at, radius, color, flashVisual = worldMoment('trapActuates')) =>
         this.flashes.push({ fx: flashVisual, pos: vec(at.x, at.y), radius, color, life: 0.4, maxLife: 0.4 }),
-      defer: (sec, run) => this.trapDeferred.push({ at: this.time + Math.max(0, sec), run }),
+      defer: (sec, run) => this.trapDeferred.push({ at: this.time + Math.max(0, sec), run, ...(regionId ? { regionId } : {}) }),
     };
   }
 
@@ -61627,9 +62009,13 @@ export class World {
    *  visualOnly = the co-op client mirror (doodads + FX, no routing). */
   collapseFloor(cells: { x: number; y: number; r?: number }[], delaySec: number,
     presserId?: number, visualOnly?: boolean, tier = 0): void {
+    const regionId = this.seamlessSurfaceActive && !this.stagingSeamlessMount
+      ? (this.seamless!.regionIdAt(cells[0]?.x ?? this.player.pos.x, cells[0]?.y ?? this.player.pos.y) ?? this.zone.id)
+      : undefined;
     // `tier`: the story the false floor lies on (the sovereignty gate) —
     // only feet on it drop; a storey walker over a ground pit is unmoved.
     const plant = (): void => {
+      if (regionId && this.seamlessSurfaceActive && !this.seamless!.isMounted(regionId)) return;
       const made: Doodad[] = [];
       for (const c of cells) {
         const r = c.r ?? 26;
@@ -61637,7 +62023,10 @@ export class World {
         // is not planted twice.
         if (this.doodads.some(d => d.kind === 'ruin_floor_gap' && !d.gone
           && Math.abs(d.pos.x - c.x) < 8 && Math.abs(d.pos.y - c.y) < 8)) continue;
-        const d = { pos: vec(c.x, c.y), radius: r, kind: 'ruin_floor_gap', fall: true } as Doodad;
+        const d = {
+          pos: vec(c.x, c.y), radius: r, kind: 'ruin_floor_gap', fall: true,
+          ...(regionId ? { regionId, regionTheme: this.zoneMap[regionId]?.theme } : {}),
+        } as Doodad;
         this.doodads.push(d);
         made.push(d);
       }
@@ -61680,7 +62069,7 @@ export class World {
         at: this.time, until: this.time + delaySec,
       });
     }
-    this.trapDeferred.push({ at: this.time + delaySec, run: plant });
+    this.trapDeferred.push({ at: this.time + delaySec, run: plant, ...(regionId ? { regionId } : {}) });
   }
 
   /** Retire decor doodads of a kind near a point (the emptied cradle —
@@ -62292,15 +62681,17 @@ export class World {
    *  authored ones — the node-scale sky and the in-zone banks stay ONE
    *  weather system end to end. */
   private updateFog(dt: number): void {
-    const f = this.skyFront();
-    const k = f?.kind === 'fog' ? f.intensity : 0;
     if (this.seamlessSurfaceActive) {
       const occupants = this.seamlessAwakeActors;
-      for (const field of this.seamless!.mountedFogs()) {
-        field.update(dt, this.time, field === this.fog ? k : 0, occupants);
+      for (const { def, field } of this.seamless!.mountedFogEntries()) {
+        const rf = this.skyFront(def);
+        const rk = rf?.kind === 'fog' ? rf.intensity : 0;
+        field.update(dt, this.time, rk, occupants);
       }
       return;
     }
+    const f = this.skyFront();
+    const k = f?.kind === 'fog' ? f.intensity : 0;
     if (!this.fog) return;
     this.fog.update(dt, this.time, k, this.actors);
   }
@@ -62319,6 +62710,30 @@ export class World {
     this.wetSkyAcc += dt;
     if (this.wetSkyAcc < WET_SKY.sweepSec) return;
     this.wetSkyAcc = 0;
+    if (this.seamlessSurfaceActive) {
+      let anyWet = false;
+      const wetByRegion = new Map<string, boolean>();
+      for (const a of this.actors) {
+        if (a.dead) { a.rainWet = false; continue; }
+        const rid = this.seamless!.regionIdAt(a.pos.x, a.pos.y) ?? this.zone.id;
+        let wetting = wetByRegion.get(rid);
+        if (wetting === undefined) {
+          const def = this.zoneMap[rid] ?? this.zone;
+          const rf = this.skyFront(def);
+          wetting = !!rf && !!WEATHER_DEFS[rf.kind]?.wets && rf.intensity >= WET_SKY.minIntensity;
+          wetByRegion.set(rid, wetting);
+        }
+        if (!wetting) {
+          a.rainWet = false;
+        } else {
+          const wet = !this.underRoofAt(a.pos);
+          a.rainWet = wet;
+          if (wet) anyWet = true;
+        }
+      }
+      this.wetSkyStood = anyWet;
+      return;
+    }
     const f = this.skyFront();
     const wetting = !!f && !!WEATHER_DEFS[f.kind]?.wets && f.intensity >= WET_SKY.minIntensity;
     if (!wetting) {
@@ -62363,21 +62778,26 @@ export class World {
    *  whole kit throughout — the position is borrowed, the fight is theirs. */
   private updateCreepRiders(): void {
     // SOVEREIGNTY: self — riders mounted on their own crest (the derived census, probe_tiers RIG T).
-    const field = this.creep;
-    if (!field) return;
+    const entries = this.seamlessSurfaceActive
+      ? this.seamless!.mountedCreepEntries()
+      : (this.creep ? [{ zoneId: this.zone.id, def: this.zone, field: this.creep }] : []);
+    if (!entries.length) return;
     const rd = CREEP_CFG.front.rider;
-    for (const s of field.sources) {
-      const run = s.front;
-      if (!run?.riderPlan || run.ridersMounted || s.state === 'recede') continue;
-      run.ridersMounted = true;
-      for (const seat of run.riderPlan) {
-        if (this.frontRiders >= rd.max) break;
-        const at = crestPoint(s, seat.ang, rd.seatFrac);
-        const m = this.createMonster(seat.monster, Math.max(1, this.zone.level), 'enemy');
-        m.pos = this.clampPos(vec(at.x, at.y), m.radius);
-        m.surf = { src: s, ang: seat.ang };
-        this.actors.push(m);
-        this.frontRiders++;
+    for (const { zoneId, def, field } of entries) {
+      for (const s of field.sources) {
+        const run = s.front;
+        if (!run?.riderPlan || run.ridersMounted || s.state === 'recede') continue;
+        run.ridersMounted = true;
+        for (const seat of run.riderPlan) {
+          if (this.frontRiders >= rd.max) break;
+          const at = crestPoint(s, seat.ang, rd.seatFrac);
+          const m = this.createMonster(seat.monster, Math.max(1, def.level), 'enemy');
+          if (this.seamlessSurfaceActive) m.homeRegionId = zoneId;
+          m.pos = this.clampPos(vec(at.x, at.y), m.radius);
+          m.surf = { src: s, ang: seat.ang };
+          this.actors.push(m);
+          this.frontRiders++;
+        }
       }
     }
     for (const a of this.actors) {
@@ -62385,8 +62805,9 @@ export class World {
       if (!surf) continue;
       const s = surf.src;
       const pushSpeed = a.push ? Math.hypot(a.push.vx, a.push.vy) : 0;
+      const inAnyField = entries.some(e => e.field.sources.includes(s));
       if (a.dead || s.cur < CREEP_CFG.minReach || s.state === 'recede'
-        || !field.sources.includes(s) || a.isStunned() || a.heldBy !== undefined
+        || !inAnyField || a.isStunned() || a.heldBy !== undefined
         || pushSpeed >= rd.dismountPush) {
         delete a.surf;
         continue;
@@ -62511,16 +62932,16 @@ export class World {
    *  reach. THE gate every in-zone weather consumer reads (sky strikes,
    *  directional wind, weather-fog, snowfall, the renderer's particles and
    *  wash) — the node map and its spawn bias stay node-space concerns. */
-  skyFront(): WeatherFront | null {
-    if (skyOf(this.zone) === 'sheltered') return null;
+  skyFront(def: ZoneDef = this.zone): WeatherFront | null {
+    if (skyOf(def) === 'sheltered') return null;
     // EVENT-PINNED WEATHER (engine/eventWeather.ts): a world event holding this
     // ground may pin its own front — a Demon Invasion's storm, an Incursion's
     // pall — folded here so EVERY consumer of the sky (wash, particles, veil,
     // radiance, wind, strikes, dress) reads one truth. Strongest wins: one sky
     // at a time reads clean, and a raging blizzard can still drown a young
     // storm's first minutes.
-    const pinned = eventFrontFor(this, this.zone);
-    const sky = this.sim.weather.sample(this.zone);
+    const pinned = eventFrontFor(this, def);
+    const sky = this.sim.weather.sample(def);
     return pinned && pinned.intensity >= (sky?.intensity ?? 0) ? pinned : sky;
   }
 
@@ -62568,7 +62989,8 @@ export class World {
     if (!w) return null;
     // UNDER A CEILING (the enclosure law): a body on an enclosed under-
     // layer's story feels no gale — the street's wind is not the duct's.
-    if (tier >= 1 && this.zone.tiers?.kind === 'under' && tierEnclosed(this.zone.tiers)) return null;
+    const zt = this.tiersAt(pos);
+    if (tier >= 1 && zt?.kind === 'under' && tierEnclosed(zt)) return null;
     // INDOORS: a roof owns its sky — no gale under it (courtyards stay open).
     if (this.underRoofAt(pos)) return null;
     const px = pos.x - w.nx * WIND_CFG.shelterReach;
@@ -62884,6 +63306,16 @@ export class World {
   /** Burst a chest open: one contextual loot list and a swig of resources. */
   private openChest(c: Chest): void {
     if (c.opened) return;
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) {
+      const ownerId = this.seamless!.ownerOfObject(c, c.pos);
+      if (ownerId !== this.zone.id) {
+        const ownerRt = this.seamless!.mounted.get(ownerId);
+        if (ownerRt) {
+          this.withSeamlessRegionContext(ownerRt, () => this.openChest(c));
+          return;
+        }
+      }
+    }
     const previousStory = this.spoilStory;
     this.spoilStory = c.tier ?? this.spoilStoryAt(c.pos);
     try {
@@ -62934,9 +63366,11 @@ export class World {
           this.chests.splice(i, 1);
           if (c.mimic) {
             // It was never a chest.
-            const m = this.createMonster(FIXTURE_IDS.mimic, Math.max(1, this.zone.level), 'enemy');
+            const ownerId = this.seamless?.ownerOfObject(c, c.pos);
+            const mimicLvl = Math.max(1, (ownerId ? this.zoneMap[ownerId]?.level : undefined) ?? this.zone.level);
+            const m = this.createMonster(FIXTURE_IDS.mimic, mimicLvl, 'enemy');
             m.fromZoneGen = true; // a revealed chest cannot respawn on a return trip
-            m.homeRegionId = this.seamless?.ownerOfObject(c, c.pos);
+            m.homeRegionId = ownerId;
             m.tier = c.tier;
             m.pos = this.clampPos(vec(c.pos.x, c.pos.y), m.radius, undefined, { mover: m });
             this.actors.push(m);
@@ -62976,7 +63410,7 @@ export class World {
     if (!this.altars.length) return;
     for (let i = 0; i < this.altars.length; i++) {
       const al = this.altars[i];
-      const src = 'altar:' + i;
+      const src = 'altar:' + (al.uid ??= ++this.nextAltarUid);
       const inside = new Set<number>();
       const near = this.actorsNear(al.pos.x, al.pos.y, al.def.radius, this.altarScratch);
       for (let k = 0; k < near.length; k++) {
@@ -63014,7 +63448,8 @@ export class World {
         al.mendTimer = (al.mendTimer ?? mend.every) - dt;
         if (al.mendTimer <= 0) {
           al.mendTimer = mend.every;
-          const heal = mend.base + mend.perLevel * Math.max(1, this.zone.level);
+          const altarLvl = Math.max(1, (this.seamlessSurfaceActive ? this.zoneMap[this.seamless!.ownerOfObject(al, al.pos)]?.level : undefined) ?? this.zone.level);
+          const heal = mend.base + mend.perLevel * altarLvl;
           let touched = 0;
           for (let k = 0; k < near.length; k++) {
             const a = near[k];
@@ -64787,7 +65222,7 @@ export class World {
    *  could stand on that cell — a story-only cell is that story's, a
    *  both-floor cell the ground's. Flat zones answer 0 without a read. */
   spoilStoryAt(at: Vec2): number {
-    if (!this.zone.tiers || !this.walk?.regionAt) return 0;
+    if (!this.tiersAt(at) || !this.walk?.regionAt) return 0;
     return floorStoryOf(this.walk.regionAt(at.x, at.y));
   }
 
@@ -68899,32 +69334,36 @@ export class World {
     const rng = new Rng(h.seed);
     const center = vec(h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2);
     const added: Doodad[] = [];
-    def.reveal({
-      center, rect: h.rect, rng, level: Math.max(1, ownerDef.level), revive: !!opts?.revive,
-      addDoodad: (d) => {
-        const dd: Doodad = {
-          pos: vec(d.pos.x, d.pos.y), radius: d.radius, kind: d.kind,
-          ...(d.rot !== undefined ? { rot: d.rot } : {}),
-          ...(this.seamlessSurfaceActive && !this.stagingSeamlessMount
-            ? { regionId: ownerId, regionTheme: ownerDef.theme }
-            : {}),
-        };
-        this.doodads.push(dd);
-        added.push(dd);
-      },
-      spawnEnemy: (mid, pos) => {
-        const m = this.createMonster(mid, Math.max(1, ownerDef.level), 'enemy');
-        m.pos = this.clampPos(vec(pos.x, pos.y), m.radius);
-        m.fromZoneGen = true; // zone memory captures the pocket's survivors
-        if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = ownerId;
-        this.actors.push(m);
-      },
-      packPick: () => ownerDef.packs?.table?.length
-        ? this.weightedPick(ownerDef.packs.table, Math.max(1, ownerDef.level)) : null,
-      dropGem: (pos) => this.dropGemAt(vec(pos.x, pos.y)),
-      shedOrb: (kind, pos) => this.shedOrb(kind, vec(pos.x, pos.y)),
-      text: (pos, msg, color) => { if (!opts?.silent && !opts?.revive) this.text(vec(pos.x, pos.y), msg, color ?? '#d8c890', 12); },
-    });
+    const runReveal = (): void => {
+      def.reveal({
+        center, rect: h.rect, rng, level: Math.max(1, ownerDef.level), revive: !!opts?.revive,
+        addDoodad: (d) => {
+          const dd: Doodad = {
+            pos: vec(d.pos.x, d.pos.y), radius: d.radius, kind: d.kind,
+            ...(d.rot !== undefined ? { rot: d.rot } : {}),
+            ...(this.seamlessSurfaceActive && !this.stagingSeamlessMount
+              ? { regionId: ownerId, regionTheme: ownerDef.theme }
+              : {}),
+          };
+          this.doodads.push(dd);
+          added.push(dd);
+        },
+        spawnEnemy: (mid, pos) => {
+          const m = this.createMonster(mid, Math.max(1, ownerDef.level), 'enemy');
+          m.pos = this.clampPos(vec(pos.x, pos.y), m.radius);
+          m.fromZoneGen = true; // zone memory captures the pocket's survivors
+          if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) m.homeRegionId = ownerId;
+          this.actors.push(m);
+        },
+        packPick: () => ownerDef.packs?.table?.length
+          ? this.weightedPick(ownerDef.packs.table, Math.max(1, ownerDef.level)) : null,
+        dropGem: (pos) => this.dropGemAt(vec(pos.x, pos.y)),
+        shedOrb: (kind, pos) => this.shedOrb(kind, vec(pos.x, pos.y)),
+        text: (pos, msg, color) => { if (!opts?.silent && !opts?.revive) this.text(vec(pos.x, pos.y), msg, color ?? '#d8c890', 12); },
+      });
+    };
+    if (cross && cross.rt.zoneId !== this.zone.id) this.withSeamlessRegionContext(cross.rt, runReveal);
+    else runReveal();
     if (added.length) this.markDoodadsChanged();
     // A revealed SIDEZONE MOUTH (the crevice shaft) joins the dwell registry
     // live, with the same position-hash seed loadZone derives — the reveal's
@@ -69064,29 +69503,34 @@ export class World {
     const center = vec(spec.rect.x + spec.rect.w / 2, spec.rect.y + spec.rect.h / 2);
     const liveSeamless = this.seamlessSurfaceActive && !this.stagingSeamlessMount;
     const added: Doodad[] = [];
-    kd.furnish({
-      center, rect: spec.rect, rng, level: Math.max(1, ownerDef.level), revive,
-      addDoodad: (d) => {
-        const dd: Doodad = {
-          pos: vec(d.pos.x, d.pos.y), radius: d.radius, kind: d.kind,
-          ...(d.rot !== undefined ? { rot: d.rot } : {}),
-          ...(liveSeamless ? { regionId: ownerDef.id, regionTheme: ownerDef.theme } : {}),
-        };
-        this.doodads.push(dd);
-        added.push(dd);
-      },
-      spawnEnemy: (mid, pos) => {
-        const m = this.createMonster(mid, Math.max(1, ownerDef.level), 'enemy');
-        m.pos = this.clampPos(vec(pos.x, pos.y), m.radius);
-        m.fromZoneGen = true; // zone memory captures the annex's survivors
-        if (liveSeamless) m.homeRegionId = ownerDef.id;
-        this.actors.push(m);
-      },
-      packPick: () => ownerDef.packs?.table?.length
-        ? this.weightedPick(ownerDef.packs.table, Math.max(1, ownerDef.level)) : null,
-      dropGem: (pos) => this.dropGemAt(vec(pos.x, pos.y)),
-      shedOrb: (kind, pos) => this.shedOrb(kind, vec(pos.x, pos.y)),
-    });
+    const ownerRt = liveSeamless && ownerDef.id !== this.zone.id ? this.seamless!.mounted.get(ownerDef.id) : undefined;
+    const runFurnish = (): void => {
+      kd.furnish({
+        center, rect: spec.rect, rng, level: Math.max(1, ownerDef.level), revive,
+        addDoodad: (d) => {
+          const dd: Doodad = {
+            pos: vec(d.pos.x, d.pos.y), radius: d.radius, kind: d.kind,
+            ...(d.rot !== undefined ? { rot: d.rot } : {}),
+            ...(liveSeamless ? { regionId: ownerDef.id, regionTheme: ownerDef.theme } : {}),
+          };
+          this.doodads.push(dd);
+          added.push(dd);
+        },
+        spawnEnemy: (mid, pos) => {
+          const m = this.createMonster(mid, Math.max(1, ownerDef.level), 'enemy');
+          m.pos = this.clampPos(vec(pos.x, pos.y), m.radius);
+          m.fromZoneGen = true; // zone memory captures the annex's survivors
+          if (liveSeamless) m.homeRegionId = ownerDef.id;
+          this.actors.push(m);
+        },
+        packPick: () => ownerDef.packs?.table?.length
+          ? this.weightedPick(ownerDef.packs.table, Math.max(1, ownerDef.level)) : null,
+        dropGem: (pos) => this.dropGemAt(vec(pos.x, pos.y)),
+        shedOrb: (kind, pos) => this.shedOrb(kind, vec(pos.x, pos.y)),
+      });
+    };
+    if (ownerRt) this.withSeamlessRegionContext(ownerRt, runFurnish);
+    else runFurnish();
     if (added.length) this.markDoodadsChanged();
   }
 
@@ -70896,7 +71340,8 @@ export class World {
   pathField(story = 0): WalkField | null {
     if (this.walk) {
       if (!this.walk.pathStep) return null;
-      const navTier = story >= 1 && this.zone.tiers && this.tierViews ? Math.min(story, this.tierViews.length - 1) : 0;
+      const navTier = story >= 1 && (this.zone.tiers || this.seamlessSurfaceActive) && this.tierViews
+        ? Math.min(story, this.tierViews.length - 1) : 0;
       const base = navTier >= 1 ? this.tierPathField(navTier) : this.walk;
       if (base instanceof TiledWalkField && navTier === 0) {
         this.syncTiledNav(base);
@@ -70942,13 +71387,18 @@ export class World {
     return g;
   }
 
-  private tierLinkSeats(): readonly Vec2[] {
-    if (!this.zone.tiers || !isCellWalkField(this.walk)) return World.NO_SEATS;
+  private tierLinkSeats(regionId?: string): readonly Vec2[] {
+    const zid = this.seamlessSurfaceActive ? (regionId ?? this.zone.id) : this.zone.id;
+    const def = this.seamlessSurfaceActive ? (this.zoneMap[zid] ?? this.zone) : this.zone;
+    if (!def.tiers || !isCellWalkField(this.walk)) return World.NO_SEATS;
     const base = this.walk;
-    if (this.tierSeats && this.tierSeats.walk === base && this.tierSeats.v === base.version && this.tierSeats.zoneId === this.zone.id) {
+    if (this.tierSeats && this.tierSeats.walk === base && this.tierSeats.v === base.version && this.tierSeats.zoneId === zid) {
       return this.tierSeats.arr;
     }
-    const sb = this.activeSampleBounds();
+    const seat = this.seamlessSurfaceActive ? this.seamless!.seatOf(zid) : undefined;
+    const sb = seat
+      ? { origin: seat.originPx, bounds: { w: seat.w, h: seat.h } }
+      : this.activeSampleBounds();
     const cs = base.cell;
     const ox = base.cols !== undefined ? 0 : sb.origin.x;
     const oy = base.rows !== undefined ? 0 : sb.origin.y;
@@ -70991,7 +71441,7 @@ export class World {
         arr.push(vec(ox + (best % cols) * cs + cs / 2, oy + ((best / cols) | 0) * cs + cs / 2));
       }
     }
-    this.tierSeats = { arr, walk: base, v: base.version, zoneId: this.zone.id };
+    this.tierSeats = { arr, walk: base, v: base.version, zoneId: zid };
     return arr;
   }
 
@@ -71005,7 +71455,10 @@ export class World {
    *  floor (a wall niche elects nothing), or no seat serves — the caller
    *  falls back to the classic off-mesh snap. */
   tierLinkToward(a: Actor, goal: { x: number; y: number }, goalTier?: number): Vec2 | null {
-    if (!this.zone.tiers) return null;
+    const rid = this.seamlessSurfaceActive
+      ? (this.seamless!.regionIdAt(a.pos.x, a.pos.y) ?? this.seamless!.regionIdAt(goal.x, goal.y) ?? this.zone.id)
+      : undefined;
+    if (!this.tiersAt(a.pos) && !this.tiersAt(goal)) return null;
     const pf = this.pathField(a.tier);
     if (!pf?.pathStep || !pf.regionAt || !pf.reachable) return null;
     // A GOAL CARRIES ITS STORY (the investigation-crosses law): a goal
@@ -71016,7 +71469,7 @@ export class World {
     if (!away && pf.isWalkable(goal.x, goal.y)) return null; // own-floor goals field directly
     if (!away && tierElevOf(pf.regionAt(goal.x, goal.y)) === null) return null;
     let best: Vec2 | null = null, bestD = Infinity;
-    for (const s of this.tierLinkSeats()) {
+    for (const s of this.tierLinkSeats(rid)) {
       if (!pf.isWalkable(s.x, s.y) || !pf.reachable(a.pos, s)) continue;
       // A known goal story prefers a crossing whose span touches it (the
       // N-story ladder: a bench-to-summit stair is no road to the valley);
@@ -71426,11 +71879,12 @@ export class World {
       }
     }
     } finally { if (tierSwap) this.walk = tierSwap; } // the tier swap ends with the walk confine
-    // SANCTUARY GATE LEASH (Ruling A2): wilderness enemies cannot cross onto
-    // Lastlight or any safe sanctuary ground — they halt cleanly at the gate.
+    // SANCTUARY GATE LEASH (Ruling A2): wilderness enemies (and possessed wilderness
+    // monster bodies!) cannot cross onto Lastlight or any safe sanctuary ground — they halt cleanly at the gate.
     if (this.seamlessSurfaceActive && opts?.mover instanceof Actor) {
       const mv = opts.mover;
-      if (mv.team === 'enemy' && !mv.doorId && mv.homeRegionId !== START_ZONE
+      const possessedWilds = !!this.seatOf(mv)?.home && !mv.possession?.mintedForm;
+      if ((mv.team === 'enemy' || possessedWilds) && !mv.doorId && mv.homeRegionId !== START_ZONE
         && this.seamlessIsSanctuaryAt(out.x, out.y)
         && this.zoneMap[mv.homeRegionId ?? '']?.objective.kind !== 'safe') {
         if (from && !this.seamlessIsSanctuaryAt(from.x, from.y)) {
@@ -71585,10 +72039,11 @@ export class World {
    *  overridden: sky doors (skyfall) and authored ejects keep their meaning.
    *  ONE resolver for every fall the ground itself deals — the boundary
    *  arrest and the brittle-span give-way must hear the same word. */
-  private pitPolicyFor(policy: RecoveryPolicy): RecoveryPolicy {
+  private pitPolicyFor(policy: RecoveryPolicy, at?: Vec2): RecoveryPolicy {
     if (policy.kind !== 'fall' && policy.kind !== 'descend') return policy;
-    return this.zone.theme.pitfall
-      ?? ((this.zone.caveDepth ?? 0) >= 1 ? PIT_CFG.caveFall : policy);
+    const def = (this.seamlessSurfaceActive && at && this.zoneMap[this.seamless!.regionIdAt(at.x, at.y) ?? '']) || this.zone;
+    return def.theme.pitfall
+      ?? ((def.caveDepth ?? 0) >= 1 ? PIT_CFG.caveFall : policy);
   }
 
   /** A MOVE was arrested entering a region with a boundary policy (void → fall).
@@ -71596,7 +72051,7 @@ export class World {
    *  is already confined to the EDGE by clampPos; `pre` is where they moved from. */
   private resolveBoundary(a: Actor, result: CollisionResult, pre: Vec2, forced = false): void {
     let policy = regionKind(result.blockedKind)?.boundaryPolicy;
-    if (policy) policy = this.pitPolicyFor(policy); // the zone's word on pit-family falls
+    if (policy) policy = this.pitPolicyFor(policy, result.at ?? a.pos); // the zone's word on pit-family falls
     if (!policy) return;
     // A LEVITATING actor floats over fall pits (void): no fall damage / eject — so it
     // can't be knocked into the void for a cheap kill. (Pathing still avoids void.)
@@ -71675,7 +72130,7 @@ export class World {
     // live: a stooping condor teleport-climbing its own rim, 24px in one
     // frame). The world sweep keeps the stationary lander's copy.
     if (a.touchdown && !a.flying && !a.leap && !a.dash
-      && this.zone.tiers && this.walk?.regionAt) {
+      && this.tiersAt(from) && this.walk?.regionAt) {
       a.touchdown = false;
       a.tier = landingTier(this.walk.regionAt(from.x, from.y), a.tier);
     }
@@ -71683,7 +72138,7 @@ export class World {
     // and stepping toward ground only the other layer owns FLIPS the body's
     // tier BEFORE the clamp judges the move — walking up a ramp is just
     // walking. (Pure read; flat zones return the tier untouched.)
-    if (this.zone.tiers && this.walk) a.tier = resolveTierCrossing(this.walk, a.tier, from, dest);
+    if ((this.tiersAt(from) || this.tiersAt(dest)) && this.walk) a.tier = resolveTierCrossing(this.walk, a.tier, from, dest);
     a.pos = this.clampPos(dest, a.radius, from, { out: sc, disp, mover: a });
     // Record the resolved ground segment BEFORE any recovery teleport.
     this.deviceContacts.record(a, from, a.pos, deviceTier, a.flying || !!a.leap || this.levitating(a));
@@ -71694,7 +72149,8 @@ export class World {
     // outright, latched to one toggle per visit. Stepping onto an open
     // culvert IS descending; reaching a well from the duct IS surfacing.
     // Ramps self-correct through the exit rule above either way.
-    if (this.zone.tiers && this.walk?.regionAt) {
+    const ztPos = this.tiersAt(a.pos);
+    if (ztPos && this.walk?.regionAt) {
       const linkK = this.walk.regionAt(a.pos.x, a.pos.y);
       const onLink = tierLinkOf(linkK);
       if (onLink && !a.onTierLink) {
@@ -71707,7 +72163,7 @@ export class World {
         // the account on death) — the sidezone fabric's ledgerOnEnter for a
         // story that has no door. Seats only; monsters keep no book.
         if (storyBefore === 0 && a.tier >= 1 && this.seatOf(a)) {
-          const key = laneLedgerOnDescend(this.zone.tiers?.lane);
+          const key = laneLedgerOnDescend(ztPos.lane);
           if (key) bumpLedger(this.ledger, key);
         }
         // THE PURSUIT STAMP (the tier chase): whoever was hunting THIS body
@@ -71886,7 +72342,7 @@ export class World {
    *  still learns which stair the trail went down. Null when the ledger
    *  holds nothing fresh (10s) or near (600u). */
   recentTierCrossing(a: Actor): { x: number; y: number } | null {
-    if (!this.zone.tiers || !this.tierCrossings.length) return null;
+    if (!this.tiersAt(a.pos) || !this.tierCrossings.length) return null;
     const ref = a.aiLastSeen ?? a.pos;
     let best: { x: number; y: number } | null = null;
     let bestD = 600;
@@ -72199,6 +72655,7 @@ export class World {
    *  (the show-don't-tell axis: the head is for what is AT the head).
    *  Channels: world (the catch-all) · events · war · civic. */
   notice(text: string, color?: string, size?: number, channel: string = 'world'): void {
+    if (this.suppressingBackgroundMountNotices) return;
     pushNotice(this.notices, { text, color, size, channel }, this.time);
     // THE SPEECH GRAMMAR's '{lastEvent}': the newest news lines, kept past
     // the feed's own prune so the folk can still gossip about them.

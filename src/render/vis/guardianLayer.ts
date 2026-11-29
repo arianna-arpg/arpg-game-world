@@ -4,7 +4,7 @@ import { GUARDIANS } from '../../engine/guardianSpec';
 export function drawGuardians(ctx: CanvasRenderingContext2D, world: World): void {
   for (const row of world.guardians.visuals) {
     const def = GUARDIANS[row.family];
-    if (!def || (world.zone.tiers?.exposure === 'covered' && row.tier !== world.player.tier)) continue;
+    if (!def || (world.tiersAt(row)?.exposure === 'covered' && row.tier !== world.player.tier)) continue;
     ctx.save(); ctx.translate(row.x, row.y);
     const catching = row.kind === 'catch', t = row.progress;
     ctx.rotate(catching ? row.angle : 0);

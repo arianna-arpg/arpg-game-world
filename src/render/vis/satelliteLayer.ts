@@ -8,7 +8,7 @@ export function drawSatellites(ctx: CanvasRenderingContext2D, world: World): voi
   ctx.save();
   for (const shot of world.satellites.flights.visuals) {
     const def = SATELLITES[shot.family];
-    if (!def || (world.zone.tiers?.exposure === 'covered' && shot.tier !== world.player.tier)) continue;
+    if (!def || (world.tiersAt(shot.to)?.exposure === 'covered' && shot.tier !== world.player.tier)) continue;
     const t = shot.progress;
     ctx.setLineDash([]); ctx.fillStyle = ctx.strokeStyle = def.color;
     ctx.globalAlpha = shot.phase === 'flight' ? 0.09 + t * 0.12 : (1 - t) * 0.65;
@@ -32,7 +32,7 @@ export function drawSatellites(ctx: CanvasRenderingContext2D, world: World): voi
   const rings = new Set<string>();
   for (const row of world.satellites.visuals) {
     const def = SATELLITES[row.family];
-    if (!def || (world.zone.tiers?.exposure === 'covered' && row.tier !== world.player.tier)) continue;
+    if (!def || (world.tiersAt(row)?.exposure === 'covered' && row.tier !== world.player.tier)) continue;
     if (row.aimX !== undefined && row.aimY !== undefined) {
       ctx.strokeStyle = def.color; ctx.globalAlpha = 0.2 + (row.aimProgress ?? 0) * 0.45;
       ctx.lineWidth = 1; ctx.setLineDash([3, 5]);

@@ -11,7 +11,9 @@
 import { clamp, vec, type Vec2 } from '../core/math';
 import { Rng } from '../core/rng';
 import { START_ZONE, objectiveSeals, type ZoneDef, type ZoneExitDef, type ZoneTheme } from '../data/zones';
+import { TILESETS } from '../data/tilesets';
 import { zoneKindOf } from '../data/zoneKinds';
+import { compileBlendField, type BlendSampler } from '../engine/blend';
 import { siteZoneExits } from '../engine/exitSiting';
 import type { Doodad, KnownDoodadKind } from '../engine/levelgen';
 import { BIOMES } from './biomes';
@@ -71,14 +73,16 @@ export function compactInPlace<T>(arr: T[], keep: (item: T) => boolean): number 
 export const BORDER_DOODAD_SIDE = new WeakMap<Doodad, Dir>();
 
 /** Is a ZoneDef part of the continuous surface plane (vs. subterranean caves,
- *  isolated pockets, sea-voyage ports, or alternate dimensions)? */
+ *  isolated pockets, sea-voyage ports/islands, special boss/authored arenas, or alternate dimensions)? */
 export function isSeamlessSurfaceZone(def: ZoneDef | undefined | null): boolean {
   if (!def) return false;
   if ((def.dimension ?? 'surface') !== 'surface') return false;
   if (def.caveDepth != null) return false;
-  if (def.boundless || def.pocket || def.aquatic) return false;
+  if (def.boundless || def.pocket || def.aquatic || def.special) return false;
+  if (def.port && !def.harborhold) return false;
   if (def.kind === 'port' || zoneKindOf(def)?.staticExits) return false;
-  if (def.layoutType === 'unmade_vault') return false;
+  if (def.layoutType === 'unmade_vault' || def.layoutType === 'authored' || !!def.camera) return false;
+  if (def.id === 'skill_showcase_stage' || def.id === 'sim_arena') return false;
   return true;
 }
 
@@ -279,6 +283,7 @@ export class SeamlessAtlasLayout {
     this.seats.clear();
     this.seatList.length = 0;
     this.seams.clear();
+    this.zoneBlendMemo.clear();
   }
 
   registerSeat(id: string, rect: RegionSeatRect, newlyAdded?: RegionSeatRect[]): void {
@@ -1114,6 +1119,7 @@ export class SeamlessAtlasLayout {
     onlySide?: Dir,
     skipSharedCorridor = false,
     zoneMap?: Record<string, ZoneDef>,
+    portalPoints?: readonly Vec2[],
   ): Doodad[] {
     const borderDoodads: Doodad[] = [];
     const pushBorderDoodad = (side: Dir, d: Doodad): void => {
@@ -1401,6 +1407,45 @@ export class SeamlessAtlasLayout {
       }
     }
 
+    // 2b. Protect and walkably connect any discrete portals (Adventure Complex interior
+    //     doors, Holdfast '?' gates, Hellgates, Expedition doors, blocked-corridor portals)
+    //     seated near this region's perimeter so border walls & props never bury them!
+    if (portalPoints?.length) {
+      const margin = 185;
+      for (let pi = 0; pi < portalPoints.length; pi++) {
+        const pt = portalPoints[pi];
+        const nearN = pt.y - y0 <= margin;
+        const nearS = y1 - pt.y <= margin;
+        const nearW = pt.x - x0 <= margin;
+        const nearE = x1 - pt.x <= margin;
+        if (!nearN && !nearS && !nearW && !nearE) continue;
+        if (onlySide) {
+          if (onlySide === 'n' && !nearN) continue;
+          if (onlySide === 's' && !nearS) continue;
+          if (onlySide === 'w' && !nearW) continue;
+          if (onlySide === 'e' && !nearE) continue;
+        }
+        if (nearN && (!onlySide || onlySide === 'n')) recordSpan('n', pt.x, 118);
+        if (nearS && (!onlySide || onlySide === 's')) recordSpan('s', pt.x, 118);
+        if (nearW && (!onlySide || onlySide === 'w')) recordSpan('w', pt.y, 118);
+        if (nearE && (!onlySide || onlySide === 'e')) recordSpan('e', pt.y, 118);
+        const ax0 = clamp(pt.x - 66, x0 + 18, x1 - 18);
+        const ax1 = clamp(pt.x + 66, x0 + 18, x1 - 18);
+        const ay0 = clamp(pt.y - 66, y0 + 18, y1 - 18);
+        const ay1 = clamp(pt.y + 66, y0 + 18, y1 - 18);
+        const anchor = findInteriorWalkableAnchor(seat, def.id, pt, thick);
+        if (ax1 > ax0 && ay1 > ay0) {
+          walk.fillRegion(ax0, ay0, ax1, ay1, 'ground', true, def.id);
+        }
+        if (anchor) {
+          walk.carveCorridor(pt.x, pt.y, anchor.x, anchor.y, 60, 'ground', def.id);
+          clearCorridorScenery([[pt, anchor]], 66);
+        } else {
+          clearCorridorScenery([[vec(pt.x - 24, pt.y), vec(pt.x + 24, pt.y)]], 66);
+        }
+      }
+    }
+
     // 3. Natural biome border dressing (trees, rocks, cliffs, walls) along closed runs
     //    seeded independently per `(def.id, side)` so single-side partner refresh is exact!
     const propKind = borderPropKindFor(def);
@@ -1540,6 +1585,53 @@ export class SeamlessAtlasLayout {
    *  - Evaluates C¹ smooth `(1 - t)²` affinity weights across all nearby seats
    *    so 2-biome seams and 3-biome T-junction corners sum smoothly to 1.0 with
    *    zero chunk-boundary inversions or Voronoi creases! */
+  private readonly zoneBlendMemo = new Map<string, { at: BlendSampler; theme: ZoneTheme } | null>();
+
+  private resolveZoneBlend(z: ZoneDef | undefined, s: RegionSeatRect): { at: BlendSampler; theme: ZoneTheme } | null {
+    if (!z?.blend) return null;
+    let cached = this.zoneBlendMemo.get(z.id);
+    if (cached !== undefined) return cached;
+    const partner = TILESETS[z.blend.with]?.theme;
+    cached = partner
+      ? { at: compileBlendField(z.blend.field, { w: s.w, h: s.h }, z.seed ?? 0), theme: partner }
+      : null;
+    this.zoneBlendMemo.set(z.id, cached);
+    return cached;
+  }
+
+  private pushThemeWeight(target: ThemeWeightSample, count: number, th: ZoneTheme, k: number): number {
+    if (k <= 1e-5) return count;
+    for (let j = 0; j < count; j++) {
+      if (target.themes[j] === th) {
+        target.weights[j] += k;
+        return count;
+      }
+    }
+    target.themes[count] = th;
+    target.weights[count] = k;
+    return count + 1;
+  }
+
+  private pushSeatThemeWeight(
+    target: ThemeWeightSample,
+    count: number,
+    s: RegionSeatRect,
+    zoneMap: Record<string, ZoneDef>,
+    fallback: ZoneTheme,
+    wx: number,
+    wy: number,
+    k: number,
+  ): number {
+    const z = zoneMap[s.zoneId];
+    const baseTheme = z?.theme ?? fallback;
+    const jb = this.resolveZoneBlend(z, s);
+    if (!jb) return this.pushThemeWeight(target, count, baseTheme, k);
+    const bt = clamp(jb.at(wx - s.originPx.x, wy - s.originPx.y), 0, 1);
+    count = this.pushThemeWeight(target, count, baseTheme, k * (1 - bt));
+    count = this.pushThemeWeight(target, count, jb.theme, k * bt);
+    return count;
+  }
+
   sampleThemeWeightsAt(
     wx: number,
     wy: number,
@@ -1577,9 +1669,7 @@ export class SeamlessAtlasLayout {
         const ey = wy - y0 < y1 - wy ? wy - y0 : y1 - wy;
         d = -(ex < ey ? ex : ey);
         if (d < interiorSafe) {
-          target.themes[0] = zoneMap[s.zoneId]?.theme ?? fallback;
-          target.weights[0] = 1;
-          target.count = 1;
+          target.count = this.pushSeatThemeWeight(target, 0, s, zoneMap, fallback, wx, wy, 1);
           return target;
         }
       } else {
@@ -1594,9 +1684,7 @@ export class SeamlessAtlasLayout {
     }
 
     if (n === 1) {
-      target.themes[0] = zoneMap[list[rawBestIdx].zoneId]?.theme ?? fallback;
-      target.weights[0] = 1;
-      target.count = 1;
+      target.count = this.pushSeatThemeWeight(target, 0, list[rawBestIdx], zoneMap, fallback, wx, wy, 1);
       return target;
     }
 
@@ -1639,27 +1727,12 @@ export class SeamlessAtlasLayout {
       const oneMinusT = 1 - gap / band;
       const k = oneMinusT * oneMinusT;
       if (k <= 1e-5) continue;
-      const th = zoneMap[list[i].zoneId]?.theme ?? fallback;
-      let merged = false;
-      for (let j = 0; j < count; j++) {
-        if (target.themes[j] === th) {
-          target.weights[j] += k;
-          merged = true;
-          break;
-        }
-      }
-      if (!merged) {
-        target.themes[count] = th;
-        target.weights[count] = k;
-        count++;
-      }
+      count = this.pushSeatThemeWeight(target, count, list[i], zoneMap, fallback, wx, wy, k);
       totalK += k;
     }
 
     if (count === 0 || totalK <= 0) {
-      target.themes[0] = zoneMap[list[rawBestIdx].zoneId]?.theme ?? fallback;
-      target.weights[0] = 1;
-      target.count = 1;
+      target.count = this.pushSeatThemeWeight(target, 0, list[rawBestIdx], zoneMap, fallback, wx, wy, 1);
       return target;
     }
     const inv = 1 / totalK;

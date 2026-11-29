@@ -25,7 +25,7 @@ import { dist, vec, type Vec2 } from '../src/core/math';
 import { CLASSES } from '../src/data/classes';
 import { BOUNTY_BOARD_CFG, type BountyPosting } from '../src/data/bountyboard';
 import { harvestRowsFor } from '../src/data/harvest';
-import { FIXTURE_IDS } from '../src/data/monsters';
+import { FIXTURE_IDS, MONSTERS } from '../src/data/monsters';
 import { SKILLS } from '../src/data/skills';
 import { TRAINING_YARD } from '../src/data/trainingYard';
 import { TOWN_PORTAL_CFG } from '../src/data/townportals';
@@ -41,8 +41,12 @@ import { World } from '../src/engine/world';
 import { FEATURE, makeAccount } from '../src/meta/account';
 import { buildManifest } from '../src/packages/manifest';
 import { HUB_ZONE } from '../src/world/openingProgression';
-import { SEAMLESS_CFG, type BorderStyle } from '../src/world/seamlessRegions';
+import { SEAMLESS_CFG, isSeamlessSurfaceZone, type BorderStyle } from '../src/world/seamlessRegions';
 import { TiledWalkField } from '../src/world/tiledWalk';
+import { GridWalkField } from '../src/world/gridWalk';
+import { LitePool } from '../src/engine/lite';
+import { ALTARS, type AltarDef } from '../src/data/shrines';
+import type { Doodad } from '../src/engine/levelgen';
 
 bootSimEngine();
 
@@ -991,9 +995,9 @@ try {
     gatherAccepted && gatherSeededInPlace && gatherReady && gatherTurnedIn,
     `accepted=${gatherAccepted} seededInPlace=${gatherSeededInPlace} ready=${gatherReady} turnIn=${gatherTurnedIn}`);
 
-  // 13.4 Accept an 'expedition' Bounty anchored on ALREADY-MOUNTED Crossroads:
-  //      minted zone is stitched with a walkable interior approach road OR given
-  //      a valid fallback portal if corridorBlocked (zero unreachable softlocks)!
+  // 13.4a Accept an authored 'expedition' Bounty anchored on ALREADY-MOUNTED Crossroads:
+  //       authored maps classify as discrete (!isSeamlessSurfaceZone) and receive an
+  //       unobstructed, walkable discrete portal apron on the seamless anchor!
   const expMap = expeditionMaps(1)[0] ?? expeditionMaps(10)[0];
   if (expMap) {
     const expZoneId = 'expedition_r13_probe';
@@ -1009,43 +1013,47 @@ try {
     wDyn.bountyOffers.push(expPosting);
     const expAccepted = wDyn.acceptBounty(expPosting.id);
     scDyn.travelOnSurfaceTo(HUB_ZONE);
-    const hasOpenSeam = scDyn.hasWalkableSeam(HUB_ZONE, expZoneId);
-    const expSeam = scDyn.atlas.seamsFor(HUB_ZONE).find(s => s.aId === expZoneId || s.bId === expZoneId);
-    const hubMouth = expSeam ? (expSeam.aId === HUB_ZONE ? expSeam.mouthA : expSeam.mouthB) : null;
-    const seamReachable = hasOpenSeam && !!hubMouth && !!wDyn.waypointPos
-      && !!wDyn.walk!.reachable?.(wDyn.waypointPos, wDyn.walk!.snapToWalkable(hubMouth));
-    const hasFallbackPortal = wDyn.exits.some(e => e.to === expZoneId);
-    check('R13.4a expedition bounty minted onto surrounded Crossroads receives reachable fallback portal when corridorBlocked',
-      expAccepted && !!wDyn.zoneMap[expZoneId] && (seamReachable || (!hasOpenSeam && hasFallbackPortal)),
-      `accepted=${expAccepted} openSeam=${hasOpenSeam} seamReachable=${seamReachable} fallbackPortal=${hasFallbackPortal}`);
+    const expDef = wDyn.zoneMap[expZoneId];
+    const authoredIsDiscrete = !!expDef && !isSeamlessSurfaceZone(expDef);
+    const expPortal = wDyn.exits.find(e => e.to === expZoneId);
+    const portalApronWalkable = !!expPortal && wDyn.walk!.isWalkable(expPortal.pos.x, expPortal.pos.y);
+    const portalReachable = !!expPortal && !!wDyn.waypointPos
+      && !!wDyn.walk!.reachable?.(wDyn.waypointPos, wDyn.walk!.snapToWalkable(expPortal.pos));
+    check('R13.4a authored expedition bounty classifies as discrete and carves reachable portal apron on seamless anchor',
+      expAccepted && authoredIsDiscrete && !!expPortal && portalApronWalkable && portalReachable,
+      `accepted=${expAccepted} discrete=${authoredIsDiscrete} portal=${!!expPortal} apron=${portalApronWalkable} reachable=${portalReachable}`);
     wDyn.abandonBounty(expPosting.id);
 
-    // Also test an expedition minted onto an outer frontier region with free sides -> open walkable seam!
+    // 13.4b Dynamic non-authored generated quest region minted onto an outer mounted
+    //       frontier classifies as seamless and carves a reachable seam corridor!
     scDyn.travelOnSurfaceTo(START_ZONE);
-    const expOuterId = 'expedition_r13_outer';
-    const expOuterPosting: BountyPosting = {
-      id: 'bounty_r13_exp_outer',
-      kind: 'expedition',
-      boardId: BOUNTY_BOARD_CFG.boardId,
-      zoneId: expOuterId,
-      beat: 0,
-      pay: { essence: [{ essence: 'coarse', count: 4 }] },
-      expedition: { map: expMap.id, anchor: gatherZoneId, level: 2, seed: 0x5ea22 },
+    const dynQuestId = 'quest_r13_outer';
+    const anchorDef = wDyn.zoneMap[gatherZoneId];
+    wDyn.zoneMap[dynQuestId] = {
+      ...anchorDef,
+      id: dynQuestId,
+      name: 'Withered Hollow',
+      level: Math.max(1, anchorDef.level + 1),
+      size: { w: 1800, h: 1600 },
+      map: { x: anchorDef.map.x + 90, y: anchorDef.map.y },
+      seed: 0x5ea22,
+      objective: { kind: 'clear' },
+      exits: [{ to: gatherZoneId, side: 'w' }],
     };
-    wDyn.bountyOffers.push(expOuterPosting);
-    const expOuterAccepted = wDyn.acceptBounty(expOuterPosting.id);
+    anchorDef.exits.push({ to: dynQuestId, side: 'e' });
+    wDyn.update(0.05);
     scDyn.travelOnSurfaceTo(gatherZoneId);
-    const outerOpenSeam = scDyn.hasWalkableSeam(gatherZoneId, expOuterId);
-    const outerSeam = scDyn.atlas.seamsFor(gatherZoneId).find(s => s.aId === expOuterId || s.bId === expOuterId);
+    const dynIsSeamless = isSeamlessSurfaceZone(wDyn.zoneMap[dynQuestId]);
+    const outerOpenSeam = scDyn.hasWalkableSeam(gatherZoneId, dynQuestId);
+    const outerSeam = scDyn.atlas.seamsFor(gatherZoneId).find(s => s.aId === dynQuestId || s.bId === dynQuestId);
     const outerMouth = outerSeam ? (outerSeam.aId === gatherZoneId ? outerSeam.mouthA : outerSeam.mouthB) : null;
     const outerOrigin = wDyn.waypointPos ?? wDyn.player.pos;
     const outerReachable = outerOpenSeam && !!outerMouth
       && !!wDyn.walk!.reachable?.(outerOrigin, wDyn.walk!.snapToWalkable(outerMouth));
-    const outerFallback = wDyn.exits.some(e => e.to === expOuterId);
-    check('R13.4b expedition bounty minted onto outer mounted frontier carves reachable interior seam corridor',
-      expOuterAccepted && !!wDyn.zoneMap[expOuterId] && (outerReachable || (!outerOpenSeam && outerFallback)),
-      `accepted=${expOuterAccepted} openSeam=${outerOpenSeam} seamReachable=${outerReachable} fallbackPortal=${outerFallback}`);
-    wDyn.abandonBounty(expOuterPosting.id);
+    const outerFallback = wDyn.exits.some(e => e.to === dynQuestId);
+    check('R13.4b dynamic generated quest zone minted onto outer frontier seats seamlessly with reachable corridor',
+      dynIsSeamless && (outerReachable || (!outerOpenSeam && outerFallback)),
+      `seamless=${dynIsSeamless} openSeam=${outerOpenSeam} seamReachable=${outerReachable} fallbackPortal=${outerFallback}`);
   }
 
   // 13.5 Cross-region objective isolation + cross-border objective kill completion
@@ -1112,6 +1120,184 @@ try {
     check('R13.5b ZoneMemory preserves solved puzzle state without prefix mismatch and never duplicates kept aggro chasers',
       chaserKeptOnce && puzzleStayedSolved && noDuplicateChaser,
       `chaserKeptOnce=${chaserKeptOnce} puzzleSolved=${puzzleStayedSolved} noDup=${noDuplicateChaser}`);
+
+    // -----------------------------------------------------------------------
+    // R14. Deep Subsystem Parity: LitePool Negative Spatial Queries, Altars,
+    //      Possession, Cross-Border KillCtx, Nemesis, Deepwinter, Town Portals,
+    //      Campfire Doors, & Non-Multiple-of-30 TiledWalkField Alignment
+    // -----------------------------------------------------------------------
+
+    // 14.1 LitePool negative-coordinate gatherWithin & forEachAlong + per-level liteKindOf scaling:
+    const lpNeg = new LitePool(32);
+    const moteRow = lpNeg.spawn(0, -1250, -920, 0, 0, 3, -1);
+    lpNeg.rebuildBuckets();
+    const gatheredNeg: number[] = [];
+    lpNeg.gatherWithin(-1250, -920, 45, 0, gatheredNeg);
+    let rayHitNeg = false;
+    lpNeg.forEachAlong(-1310, -920, -1190, -920, 24, idx => { if (idx === moteRow) rayHitNeg = true; });
+    const liteMonId = Object.keys(MONSTERS).find(id => !!MONSTERS[id].lite)!;
+    const prevRegALvl = wDyn.zoneMap[regA].level;
+    const prevRegBLvl = wDyn.zoneMap[regB].level;
+    wDyn.zoneMap[regA].level = 1;
+    wDyn.zoneMap[regB].level = 15;
+    scDyn.travelOnSurfaceTo(regA);
+    const kLv1 = (wDyn as unknown as { liteKindOf(id: string): number }).liteKindOf(liteMonId);
+    scDyn.travelOnSurfaceTo(regB);
+    const kLv15 = (wDyn as unknown as { liteKindOf(id: string): number }).liteKindOf(liteMonId);
+    const liteKindsArr = (wDyn as unknown as { liteKinds: { xp: number; plies0: number }[] }).liteKinds;
+    const liteScaledOk = kLv1 >= 0 && kLv15 >= 0 && kLv1 !== kLv15
+      && (liteKindsArr[kLv15].xp > liteKindsArr[kLv1].xp || liteKindsArr[kLv15].plies0 >= liteKindsArr[kLv1].plies0);
+    wDyn.zoneMap[regA].level = prevRegALvl;
+    wDyn.zoneMap[regB].level = prevRegBLvl;
+    check('R14.1 LitePool gatherWithin & forEachAlong hit negative coords and liteKindOf scales per region level',
+      gatheredNeg.includes(moteRow) && rayHitNeg && liteScaledOk,
+      `gather=${gatheredNeg.includes(moteRow)} ray=${rayHitNeg} id=${liteMonId} kLv1=${kLv1} kLv15=${kLv15}`);
+
+    // 14.2 Altar uid non-stacking + unmount cleanup & Possession Sanctuary gate block:
+    const buffAltarDef: AltarDef = ALTARS.find(d => d.id === 'haste_altar') ?? ALTARS[0];
+    const buffStat = buffAltarDef.mods[0].stat;
+    const baseStatVal = wDyn.player.sheet.get(buffStat);
+    scDyn.ensureMounted(regA);
+    scDyn.ensureMounted(regB);
+    const seatA14 = scDyn.seatOf(regA)!;
+    const alA = { uid: 99001, pos: vec(seatA14.originPx.x + 300, seatA14.originPx.y + 300), def: buffAltarDef, strikeTimer: 99, spawnTimer: 99, affected: new Set<number>([wDyn.player.id]) };
+    const alB = { uid: 99002, pos: vec(seatB.originPx.x + 300, seatB.originPx.y + 300), def: buffAltarDef, strikeTimer: 99, spawnTimer: 99, affected: new Set<number>([wDyn.player.id]) };
+    scDyn.tagObject(alA, regA);
+    scDyn.tagObject(alB, regB);
+    wDyn.altars.push(alA, alB);
+    wDyn.player.sheet.setSource(`altar:${alA.uid}`, buffAltarDef.mods);
+    const oneAltarVal = wDyn.player.sheet.get(buffStat);
+    wDyn.player.sheet.setSource(`altar:${alB.uid}`, buffAltarDef.mods);
+    const twoAltarVal = wDyn.player.sheet.get(buffStat);
+    wDyn.clearSeamlessRegionAltarEffects(al => al === alA);
+    const afterUnmountAVal = wDyn.player.sheet.get(buffStat);
+    wDyn.clearSeamlessRegionAltarEffects(al => al === alB);
+    const afterUnmountBVal = wDyn.player.sheet.get(buffStat);
+    const altarCleanedA = Math.abs(twoAltarVal - baseStatVal) > Math.abs(oneAltarVal - baseStatVal)
+      && Math.abs(afterUnmountAVal - oneAltarVal) < 1e-6
+      && Math.abs(afterUnmountBVal - baseStatVal) < 1e-6;
+    const idxAlA = wDyn.altars.indexOf(alA); if (idxAlA >= 0) wDyn.altars.splice(idxAlA, 1);
+    const idxAlB = wDyn.altars.indexOf(alB); if (idxAlB >= 0) wDyn.altars.splice(idxAlB, 1);
+
+    // Possessed wilderness body blocked from entering Lastlight Sanctuary:
+    const wildBody = wDyn.createMonster('zombie', 2, 'player');
+    wildBody.homeRegionId = HUB_ZONE;
+    wildBody.possession = { mintedForm: false } as unknown as typeof wildBody.possession;
+    const origHero = wDyn.localSeat.actor;
+    wDyn.localSeat.home = origHero;
+    wDyn.localSeat.actor = wildBody;
+    (wDyn as unknown as { indexSeats(): void }).indexSeats();
+    const townSeat14 = scDyn.seatOf(START_ZONE)!;
+    const outsideGate = vec(townSeat14.originPx.x + townSeat14.w * 0.5, townSeat14.originPx.y + townSeat14.h + 45);
+    const insideTown = vec(townSeat14.originPx.x + townSeat14.w * 0.5, townSeat14.originPx.y + townSeat14.h - 45);
+    const clampedPossessed = wDyn.clampPos(insideTown, wildBody.radius, outsideGate, { mover: wildBody });
+    const possessedBlockedFromTown = !wDyn.seamlessIsSanctuaryAt(clampedPossessed.x, clampedPossessed.y);
+    wDyn.localSeat.actor = origHero;
+    delete wDyn.localSeat.home;
+    (wDyn as unknown as { indexSeats(): void }).indexSeats();
+    check('R14.2 Altar uid unmount clears only unmounted altar source and possessed wilderness body halts at Lastlight gate',
+      altarCleanedA && possessedBlockedFromTown,
+      `altarCleanedA=${altarCleanedA} possessedBlocked=${possessedBlockedFromTown}`);
+
+    // 14.3 Cross-border killCtx ownerZone, world-space spawnNemesisActor, & region-scoped freezeStandingWater:
+    scDyn.travelOnSurfaceTo(HUB_ZONE);
+    const foeB = wDyn.createMonster('zombie', wDyn.zoneMap[regB].level, 'enemy');
+    foeB.homeRegionId = regB;
+    const kCtx = (wDyn as unknown as { killCtx(a: typeof foeB, k: null, c: boolean): { zone: { id: string } } })
+      .killCtx(foeB, null, true);
+    const killCtxOwnerOk = kCtx.zone.id === regB;
+
+    scDyn.travelOnSurfaceTo(regB);
+    const nemBefore = wDyn.actors.length;
+    (wDyn as unknown as {
+      spawnNemesisActor(rec: object, watch: { name: string; role: 'self' }, def: object): void;
+    }).spawnNemesisActor(
+      { id: 'nem_r14', defId: 'zombie', name: 'Grimjaw', title: 'the Undying', rank: 0, faction: 'undead', kills: 1, encounters: 0, lastSeenAt: 0 },
+      { name: wDyn.meta.name, role: 'self' },
+      wDyn.zoneMap[regB],
+    );
+    const spawnedNem = wDyn.actors[wDyn.actors.length - 1];
+    const nemInRegB = wDyn.actors.length > nemBefore && inSeatRect(seatB, spawnedNem.pos) && spawnedNem.homeRegionId === regB;
+    spawnedNem.dead = true;
+
+    scDyn.travelOnSurfaceTo(HUB_ZONE);
+    scDyn.ensureMounted(START_ZONE);
+    scDyn.ensureMounted(regA);
+    const townWater: Doodad = { pos: vec(200, 200), radius: 40, kind: 'water', regionId: START_ZONE };
+    const hubWater: Doodad = { pos: vec(hubSeatDyn.originPx.x + 250, hubSeatDyn.originPx.y + 250), radius: 40, kind: 'water', regionId: HUB_ZONE };
+    const regAWater: Doodad = { pos: vec(seatA14.originPx.x + 250, seatA14.originPx.y + 250), radius: 40, kind: 'water', regionId: regA };
+    wDyn.doodads.push(townWater, hubWater, regAWater);
+    wDyn.markDoodadsChanged();
+    wDyn.freezeStandingWater();
+    const freezeAOnly = hubWater.kind === 'ice' && townWater.kind === 'water' && regAWater.kind === 'water';
+    scDyn.travelOnSurfaceTo(regA);
+    wDyn.freezeStandingWater();
+    const freezeBSecond = regAWater.kind === 'ice' && townWater.kind === 'water';
+    check('R14.3 cross-border killCtx resolves homeRegionId, Nemesis spawns in region world seat, and freezeStandingWater spares other regions',
+      killCtxOwnerOk && nemInRegB && freezeAOnly && freezeBSecond,
+      `killCtx=${kCtx.zone.id} nemInRegB=${nemInRegB} freezeAOnly=${freezeAOnly} freezeBSecond=${freezeBSecond}`);
+
+    // 14.4 Region-local Town Portal persistence across serializeWorldState/adoptWorldState
+    //      & Campfire refreshZones keeping Lastlight opened doors!
+    scDyn.travelOnSurfaceTo(START_ZONE);
+    const townDoor = wDyn.doodads.find(d => d.regionId === START_ZONE && !!d.door);
+    const townDoorId = townDoor?.door?.id ?? '';
+    if (townDoor?.door) wDyn.setDoorState(townDoorId, 'open');
+    scDyn.travelOnSurfaceTo(regA);
+    wDyn.landPartyAt(wDyn.walk!.snapToWalkable(vec(seatA14.originPx.x + seatA14.w * 0.5, seatA14.originPx.y + seatA14.h * 0.5)));
+    wDyn.townPortals.length = 0;
+    wDyn.player.cooldowns.clear();
+    wDyn.player.useLock = 0;
+    const tpOpened = wDyn.castTownPortal();
+    stepWorld(wDyn, 1.5);
+    const rawTp = wDyn.townPortals[0];
+    const tpStoredLocal = !!rawTp && rawTp.sourcePos.x >= -200 && rawTp.sourcePos.x <= seatA14.w + 200
+      && rawTp.sourcePos.y >= -200 && rawTp.sourcePos.y <= seatA14.h + 200;
+    const viewTpWorld = wDyn.townPortalViews()[0];
+    const tpViewWorldOk = !!viewTpWorld && inSeatRect(seatA14, viewTpWorld.pos);
+    const preSaveHeroDist = viewTpWorld ? dist(viewTpWorld.pos, wDyn.player.pos) : -1;
+    const preSaveLocalTp = viewTpWorld ? scDyn.toLocalOffset(regA, viewTpWorld.pos) : vec(0, 0);
+    const savedState14 = wDyn.serializeWorldState();
+    const wReload14 = makeSeamlessWorld(wDyn.manifest.seed);
+    const reloadAdopted = wReload14.adoptWorldState(savedState14);
+    wReload14.resumeSpawn('exact', savedState14.player);
+    const reloadSeatA = wReload14.seamless!.seatOf(regA)!;
+    const reloadViewTp = wReload14.townPortalViews()[0];
+    const reloadLocalTp = reloadViewTp ? wReload14.seamless!.toLocalOffset(regA, reloadViewTp.pos) : vec(-999, -999);
+    const tpRoundTripOk = reloadAdopted && !!reloadViewTp && !!viewTpWorld
+      && inSeatRect(reloadSeatA, reloadViewTp.pos)
+      && dist(reloadLocalTp, preSaveLocalTp) < 1
+      && Math.abs(dist(reloadViewTp.pos, wReload14.player.pos) - preSaveHeroDist) < 2;
+
+    wDyn.refreshZones();
+    scDyn.travelOnSurfaceTo(START_ZONE);
+    const townDoorAfterCampfire = townDoorId
+      ? wDyn.doodads.find(d => d.regionId === START_ZONE && d.door?.id === townDoorId)?.door?.open === true
+      : true;
+    check('R14.4 Town Portal saves region-local offsets with exact world-space round-trip and Campfire refreshZones preserves opened town doors',
+      tpOpened && tpStoredLocal && tpViewWorldOk && tpRoundTripOk && townDoorAfterCampfire,
+      `tpOpened=${tpOpened} local=${tpStoredLocal} viewWorld=${tpViewWorldOk} roundTrip=${tpRoundTripOk} townDoor=${townDoorAfterCampfire}`);
+
+    // 14.5 Non-multiple-of-30 (1400×1700 -> seat 1380×1680) TiledWalkField.mountRegion never
+    //      clobbers flush east neighbor & multi-region tiersAt resolves adjacent ZoneDef.tiers!
+    const gEast = new GridWalkField(1200, 1680, 30);
+    gEast.fillRect(0, 0, 1200, 1680, true);
+    const gWest1400 = new GridWalkField(1400, 1700, 30); // ceil = 47×57 (1410×1710), seat = 1380×1680 (46×56)
+    const twfExact = new TiledWalkField(30);
+    twfExact.mountRegion('east_flush', 1380, 0, { w: 1200, h: 1680, shape: 'rect' }, gEast);
+    twfExact.mountRegion('west_1400', 0, 0, { w: 1380, h: 1680, shape: 'rect' }, gWest1400);
+    const eastCellIntact = twfExact.isWalkable(1395, 120) && twfExact.ownerAt(1395, 120) === 'east_flush';
+
+    wDyn.zoneMap[regB].tiers = { kind: 'under', exposure: 'covered', levels: 1, packSplit: 0 };
+    scDyn.travelOnSurfaceTo(HUB_ZONE);
+    scDyn.ensureMounted(regB);
+    const seatBAfter = scDyn.seatOf(regB)!;
+    const tiersCrossRegionOk = wDyn.tiersAt(vec(seatBAfter.originPx.x + 200, seatBAfter.originPx.y + 200))?.exposure === 'covered'
+      && wDyn.hasMountedCoveredTiers();
+    delete wDyn.zoneMap[regB].tiers;
+    check('R14.5 TiledWalkField.mountRegion clamps non-30px-multiple grids cleanly and tiersAt resolves multi-region storeys',
+      eastCellIntact && tiersCrossRegionOk,
+      `eastCellIntact=${eastCellIntact} tiersCrossRegion=${tiersCrossRegionOk}`);
   }
 } finally {
   restoreRng();

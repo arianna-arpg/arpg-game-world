@@ -7,10 +7,12 @@
 // ---------------------------------------------------------------------------
 
 import { angleTo, clamp, dist, rand, randInt, vec, type Vec2 } from '../core/math';
+import { holdClassOf } from '../data/harborholds';
 import { FACTIONS, factionStance, MONSTERS } from '../data/monsters';
 import { START_ZONE, type ZoneDef, type ZoneExitDef, type ZoneTheme } from '../data/zones';
 type Dir = ZoneExitDef['side'];
 import { GridWalkField } from '../world/gridWalk';
+import { holdGateApron, holdGateDoor, holdStructureIn } from '../world/harborholds';
 import {
   BORDER_DOODAD_SIDE, compactInPlace, isSeamlessSurfaceZone, SEAMLESS_CFG, SeamlessAtlasLayout,
   type RegionSeatRect, type SeamCrossing, type ThemeBlendSample, type ThemeWeightSample,
@@ -84,6 +86,7 @@ export interface StagedRegionSlice {
   openedHollows: Set<string>;
   zoneAnnexSpecs: AnnexSpec[];
   annexOpen: Set<string>;
+  arenaShape: 'rect' | 'ellipse';
   arenaPieces: BoundsPiece[];
   fog: FogField | null;
   creep: CreepField | null;
@@ -138,6 +141,7 @@ export interface MountedRegionRuntime {
   openedHollows: Set<string>;
   zoneAnnexSpecs: AnnexSpec[];
   annexOpen: Set<string>;
+  arenaShape: 'rect' | 'ellipse';
   arenaPieces: BoundsPiece[];
   fog: FogField | null;
   creep: CreepField | null;
@@ -239,6 +243,7 @@ export class SeamlessCoordinator {
     this.atlas.reset(reseed ?? this.world.manifest.seed);
     this.skirmishCooldown.clear();
     this.bannerCooldown.clear();
+    this.holdfastRolled.clear();
     this.lastSyncedZoneCount = -1;
     this.streamTick = 0;
     this.groundCacheToken = {};
@@ -307,13 +312,13 @@ export class SeamlessCoordinator {
     this.itemRegion.set(obj, zoneId);
   }
 
-  setActiveFog(fog: FogField | null): void {
-    const rt = this.mounted.get(this.world.zone?.id);
+  setActiveFog(fog: FogField | null, zoneId = this.world.zone?.id): void {
+    const rt = zoneId ? this.mounted.get(zoneId) : undefined;
     if (rt) rt.fog = fog;
   }
 
-  setActiveCreep(creep: CreepField | null): void {
-    const rt = this.mounted.get(this.world.zone?.id);
+  setActiveCreep(creep: CreepField | null, zoneId = this.world.zone?.id): void {
+    const rt = zoneId ? this.mounted.get(zoneId) : undefined;
     if (rt) rt.creep = creep;
   }
 
@@ -325,12 +330,67 @@ export class SeamlessCoordinator {
     return out;
   }
 
+  runtimeOf(zoneId: string): MountedRegionRuntime | undefined {
+    return this.mounted.get(zoneId);
+  }
+
+  mountedFogEntries(): { zoneId: string; def: ZoneDef; field: FogField }[] {
+    const out: { zoneId: string; def: ZoneDef; field: FogField }[] = [];
+    for (const rt of this.mounted.values()) {
+      if (rt.fog) out.push({ zoneId: rt.zoneId, def: rt.def, field: rt.fog });
+    }
+    return out;
+  }
+
   mountedCreeps(): CreepField[] {
     const out: CreepField[] = [];
     for (const rt of this.mounted.values()) {
       if (rt.creep) out.push(rt.creep);
     }
     return out;
+  }
+
+  mountedCreepEntries(): { zoneId: string; def: ZoneDef; field: CreepField }[] {
+    const out: { zoneId: string; def: ZoneDef; field: CreepField }[] = [];
+    for (const rt of this.mounted.values()) {
+      if (rt.creep) out.push({ zoneId: rt.zoneId, def: rt.def, field: rt.creep });
+    }
+    return out;
+  }
+
+  hasMountedCoveredTiers(): boolean {
+    for (const rt of this.mounted.values()) {
+      if (rt.def.tiers?.exposure === 'covered') return true;
+    }
+    return false;
+  }
+
+  aggregateCoopSecrets(): {
+    arenaPieces: NonNullable<World['arena']['pieces']>;
+    zoneHollows: World['zoneHollows'];
+    openedHollows: string[];
+    zoneAnnexSpecs: World['zoneAnnexSpecs'];
+    annexOpen: string[];
+  } {
+    const arenaPieces: NonNullable<World['arena']['pieces']> = [];
+    const zoneHollows: World['zoneHollows'] = [];
+    const openedHollows = new Set<string>();
+    const zoneAnnexSpecs: World['zoneAnnexSpecs'] = [];
+    const annexOpen = new Set<string>();
+    for (const rt of this.mounted.values()) {
+      for (const pc of rt.arenaPieces) arenaPieces.push(pc);
+      for (const h of rt.zoneHollows) zoneHollows.push(h);
+      for (const id of rt.openedHollows) openedHollows.add(id);
+      for (const ax of rt.zoneAnnexSpecs) zoneAnnexSpecs.push(ax);
+      for (const id of rt.annexOpen) annexOpen.add(id);
+    }
+    return {
+      arenaPieces,
+      zoneHollows,
+      openedHollows: [...openedHollows],
+      zoneAnnexSpecs,
+      annexOpen: [...annexOpen],
+    };
   }
 
   mountedWaypoints(): { zoneId: string; pos: Vec2 }[] {
@@ -413,6 +473,14 @@ export class SeamlessCoordinator {
     const s = this.atlas.seats.get(zoneId);
     if (!s) return vec(wp.x, wp.y);
     return vec(clamp(wp.x - s.originPx.x, 0, s.w), clamp(wp.y - s.originPx.y, 0, s.h));
+  }
+
+  /** Unclamped local offset relative to `zoneId`'s origin (preserves coordinates inside
+   *  carved inter-region pass corridors outside `[0..w, 0..h]`). */
+  toLocalOffset(zoneId: string, wp: Vec2): Vec2 {
+    const s = this.atlas.seats.get(zoneId);
+    if (!s) return vec(wp.x, wp.y);
+    return vec(wp.x - s.originPx.x, wp.y - s.originPx.y);
   }
 
   /** Convert a `zoneId`-local point into continuous world-space coordinates. */
@@ -534,23 +602,9 @@ export class SeamlessCoordinator {
     if (opts?.exactLocalPos) {
       landingWorld = vec(anchorSeat.originPx.x + opts.exactLocalPos.x, anchorSeat.originPx.y + opts.exactLocalPos.y);
     } else if (opts?.fromZoneId) {
-      const seam = this.findSeamBetween(startZoneId, opts.fromZoneId);
-      if (seam) {
-        const mouth = seam.aId === startZoneId ? seam.mouthA : seam.mouthB;
-        const center = vec(anchorSeat.originPx.x + anchorSeat.w / 2, anchorSeat.originPx.y + anchorSeat.h / 2);
-        const ang = angleTo(mouth, center);
-        landingWorld = vec(mouth.x + Math.cos(ang) * 120, mouth.y + Math.sin(ang) * 120);
-      } else {
-        const portalBack = this.world.exits.find(ex => this.itemRegion.get(ex) === startZoneId && ex.to === opts.fromZoneId);
-        if (portalBack) {
-          const center = vec(anchorSeat.originPx.x + anchorSeat.w / 2, anchorSeat.originPx.y + anchorSeat.h / 2);
-          const ang = angleTo(portalBack.pos, center);
-          landingWorld = vec(portalBack.pos.x + Math.cos(ang) * 90, portalBack.pos.y + Math.sin(ang) * 90);
-          returnedThroughPortal = true;
-        } else {
-          landingWorld = vec(anchorRuntime.zoneEntry.x, anchorRuntime.zoneEntry.y);
-        }
-      }
+      const resolved = this.resolveSurfaceArrivalPoint(startZoneId, anchorRuntime, opts.fromZoneId);
+      landingWorld = resolved.pos;
+      returnedThroughPortal = resolved.returnedThroughPortal;
     } else if (anchorRuntime.spawnAtWorld) {
       landingWorld = vec(anchorRuntime.spawnAtWorld.x, anchorRuntime.spawnAtWorld.y);
     } else {
@@ -572,16 +626,54 @@ export class SeamlessCoordinator {
     this.refreshWorldDerivedLists();
   }
 
+  private resolveSurfaceArrivalPoint(
+    targetZoneId: string,
+    rt: MountedRegionRuntime,
+    fromZoneId: string,
+  ): { pos: Vec2; returnedThroughPortal: boolean } {
+    const def = rt.def;
+    const seat = rt.seat;
+    // Harborhold quay arrival law: when stepping inland from the paired port while the
+    // hold is besieged or fallen, skirt the party OUTSIDE the sealed rampart walls right
+    // by the Muster Horn instead of locking them inside the closed court portal!
+    if (def.harborhold && fromZoneId === def.holdPort && def.harborhold.state !== 'open') {
+      const cls = holdClassOf(def.harborhold);
+      const regionStructs = this.world.structures.filter(st => !st.regionId || st.regionId === targetZoneId);
+      const ps = holdStructureIn(regionStructs, cls.structure);
+      const gate = ps ? holdGateDoor(ps) : null;
+      if (gate) {
+        const apron = holdGateApron(gate, 150);
+        return { pos: this.walk.snapToWalkable(vec(apron.x, apron.y)), returnedThroughPortal: true };
+      }
+    }
+    const seam = this.findSeamBetween(targetZoneId, fromZoneId);
+    if (seam && !seam.corridorBlocked) {
+      const mouth = seam.aId === targetZoneId ? seam.mouthA : seam.mouthB;
+      const center = vec(seat.originPx.x + seat.w / 2, seat.originPx.y + seat.h / 2);
+      const ang = angleTo(mouth, center);
+      const cand = vec(mouth.x + Math.cos(ang) * 120, mouth.y + Math.sin(ang) * 120);
+      return { pos: this.walk.snapToWalkable(cand), returnedThroughPortal: false };
+    }
+    const portalBack = this.world.exits.find(ex => this.itemRegion.get(ex) === targetZoneId && ex.to === fromZoneId);
+    if (portalBack) {
+      const center = vec(seat.originPx.x + seat.w / 2, seat.originPx.y + seat.h / 2);
+      const ang = angleTo(portalBack.pos, center);
+      const cand = vec(portalBack.pos.x + Math.cos(ang) * 90, portalBack.pos.y + Math.sin(ang) * 90);
+      return { pos: this.walk.snapToWalkable(cand), returnedThroughPortal: true };
+    }
+    return { pos: vec(rt.zoneEntry.x, rt.zoneEntry.y), returnedThroughPortal: false };
+  }
+
   /** Ensure `targetZoneId` and its nearby ring are mounted on the ALREADY-LIVE
-   *  seamless surface (for fast waypoint travel or Town Portal jumps without
-   *  tearing down shared mounted ground!). */
-  travelOnSurfaceTo(targetZoneId: string, localSpot?: Vec2, tier = 0): Vec2 {
+   *  seamless surface (for fast waypoint travel, Town Portal jumps, or fallback
+   *  portal transitions without tearing down shared mounted ground!). */
+  travelOnSurfaceTo(targetZoneId: string, localSpot?: Vec2, tier = 0, fromZoneId?: string): Vec2 {
     const def = this.world.zoneMap[targetZoneId];
     if (!def) return vec(this.world.player.pos.x, this.world.player.pos.y);
     const prevZoneId = this.world.zone?.id;
     this.syncUntaggedEntities();
     this.syncActiveRuntimeFromWorld();
-    if (prevZoneId && prevZoneId !== targetZoneId) {
+    if (prevZoneId) {
       this.world.prepareSeamlessSurfaceJump(prevZoneId);
     }
     this.world.prepareSeamlessZoneGraph(def, { fullHorizon: true });
@@ -591,16 +683,27 @@ export class SeamlessCoordinator {
       this.syncAtlasSeats();
     }
     if (!this.mounted.has(targetZoneId)) {
-      this.mountRegion(targetZoneId);
+      this.mountRegion(targetZoneId, fromZoneId);
     } else if (targetZoneId === START_ZONE) {
       this.reconcileTownIfNeeded();
     }
     const rt = this.mounted.get(targetZoneId)!;
-    this.activateRegion(targetZoneId, undefined, false);
-    const dest = localSpot
-      ? vec(rt.seat.originPx.x + localSpot.x, rt.seat.originPx.y + localSpot.y)
-      : (rt.waypointPos ? vec(rt.waypointPos.x, rt.waypointPos.y + 50) : vec(rt.zoneEntry.x, rt.zoneEntry.y));
+    this.activateRegion(targetZoneId, fromZoneId, false);
+    let dest: Vec2;
+    let returnedThroughPortal = false;
+    if (localSpot) {
+      dest = vec(rt.seat.originPx.x + localSpot.x, rt.seat.originPx.y + localSpot.y);
+    } else if (fromZoneId && !targetZoneId.startsWith('caravan_band_')) {
+      const resolved = this.resolveSurfaceArrivalPoint(targetZoneId, rt, fromZoneId);
+      dest = resolved.pos;
+      returnedThroughPortal = resolved.returnedThroughPortal;
+    } else {
+      dest = rt.waypointPos ? vec(rt.waypointPos.x, rt.waypointPos.y + 50) : vec(rt.zoneEntry.x, rt.zoneEntry.y);
+    }
     this.world.landPartyAtSeamless(dest, tier);
+    if (returnedThroughPortal) {
+      this.world.armSeamlessExitGrace();
+    }
     this.mountApproachedNeighbors(Infinity);
     this.demoteDistantRegions();
     this.refreshWorldDerivedLists();
@@ -742,16 +845,18 @@ export class SeamlessCoordinator {
       if (rtA) {
         this.stripBorderDoodadsOf(rtA.zoneId, updated.sideOnA);
         const bdA = this.atlas.composeRegionBorders(
-          rtA.def, rtA.seat, this.walk, mountedSet, this.world.doodads, updated.sideOnA, false, this.world.zoneMap);
+          rtA.def, rtA.seat, this.walk, mountedSet, this.world.doodads, updated.sideOnA, false, this.world.zoneMap, this.portalPointsFor(rtA.zoneId));
         for (const bd of bdA) this.borderDoodads.add(bd);
         this.world.doodads.push(...bdA);
+        this.recarveOpenedSecrets(rtA);
       }
       if (rtB) {
         this.stripBorderDoodadsOf(rtB.zoneId, updated.sideOnB);
         const bdB = this.atlas.composeRegionBorders(
-          rtB.def, rtB.seat, this.walk, mountedSet, this.world.doodads, updated.sideOnB, !!rtA, this.world.zoneMap);
+          rtB.def, rtB.seat, this.walk, mountedSet, this.world.doodads, updated.sideOnB, !!rtA, this.world.zoneMap, this.portalPointsFor(rtB.zoneId));
         for (const bd of bdB) this.borderDoodads.add(bd);
         this.world.doodads.push(...bdB);
+        this.recarveOpenedSecrets(rtB);
       }
     } finally {
       this.walk.endDirtyBatch();
@@ -931,9 +1036,10 @@ export class SeamlessCoordinator {
           if (!rt) continue;
           this.stripBorderDoodadsOf(zid);
           const borderDoodads = this.atlas.composeRegionBorders(
-            rt.def, rt.seat, this.walk, mountedSet, this.world.doodads, undefined, false, this.world.zoneMap);
+            rt.def, rt.seat, this.walk, mountedSet, this.world.doodads, undefined, false, this.world.zoneMap, this.portalPointsFor(zid));
           for (const bd of borderDoodads) this.borderDoodads.add(bd);
           this.world.doodads.push(...borderDoodads);
+          this.recarveOpenedSecrets(rt);
         }
       } finally {
         this.walk.endDirtyBatch();
@@ -1189,6 +1295,7 @@ export class SeamlessCoordinator {
     const activeMouth = seam ? (seam.aId === activeId ? seam.mouthA : seam.mouthB) : null;
     let minDist = Infinity;
     for (const s of this.world.seats) {
+      if (s.merc) continue;
       const p = s.actor.pos;
       const dRect = pointRectDist(p, seat);
       if (dRect < minDist) minDist = dRect;
@@ -1402,7 +1509,7 @@ export class SeamlessCoordinator {
     this.walk.beginDirtyBatch();
     try {
       // 1. Mount local GridWalkField 1:1 onto the continuous TiledWalkField!
-      this.walk.mountRegion(zoneId, ox, oy, { w: seat.w, h: seat.h, shape: def.shape ?? 'rect' }, slice.walk);
+      this.walk.mountRegion(zoneId, ox, oy, { w: seat.w, h: seat.h, shape: slice.arenaShape }, slice.walk);
 
       // 2. Merge already-translated slice entities into World's live arrays!
       this.world.doodads.push(...slice.doodads);
@@ -1469,6 +1576,7 @@ export class SeamlessCoordinator {
         openedHollows: slice.openedHollows,
         zoneAnnexSpecs: slice.zoneAnnexSpecs,
         annexOpen: slice.annexOpen,
+        arenaShape: slice.arenaShape,
         arenaPieces: slice.arenaPieces,
         fog: slice.fog,
         creep: slice.creep,
@@ -1497,27 +1605,10 @@ export class SeamlessCoordinator {
       // 3. Compose perimeter borders, mouths, road bridges, and gate landmarks for `def`!
       const mountedSet = new Set(this.mounted.keys());
       const borderDoodads = this.atlas.composeRegionBorders(
-        def, seat, this.walk, mountedSet, this.world.doodads, undefined, false, this.world.zoneMap);
+        def, seat, this.walk, mountedSet, this.world.doodads, undefined, false, this.world.zoneMap, this.portalPointsFor(zoneId));
       for (const bd of borderDoodads) this.borderDoodads.add(bd);
       this.world.doodads.push(...borderDoodads);
-
-      // Re-carve any already-revealed annexes (from ZoneMemory or run-long annexFound)
-      // so newly composed perimeter walls never seal off an already-opened annex mouth!
-      if (rt.annexOpen.size > 0) {
-        for (const openId of rt.annexOpen) {
-          const spec = rt.zoneAnnexSpecs.find(s => s.piece === openId);
-          if (spec?.carve?.length) {
-            for (const r of spec.carve) {
-              this.walk.fillRegion(r.x + 1, r.y + 1, r.x + r.w - 1, r.y + r.h - 1, 'ground', true, zoneId);
-            }
-          } else {
-            const pc = rt.arenaPieces.find(p => p.id === openId);
-            if (pc) {
-              this.walk.fillRegion(pc.x + 1, pc.y + 1, pc.x + pc.w - 1, pc.y + pc.h - 1, 'ground', true, zoneId);
-            }
-          }
-        }
-      }
+      this.recarveOpenedSecrets(rt);
 
       // 4. Re-stitch ONLY the single shared side on each already-mounted neighbor
       //    (skipping redundant corridor carves & duplicate road flagstones)!
@@ -1534,9 +1625,10 @@ export class SeamlessCoordinator {
         restitchedPartnerSides.add(sideKey);
         this.stripBorderDoodadsOf(otherId, otherSide);
         const partnerBorder = this.atlas.composeRegionBorders(
-          otherRt.def, otherRt.seat, this.walk, mountedSet, undefined, otherSide, true, this.world.zoneMap);
+          otherRt.def, otherRt.seat, this.walk, mountedSet, undefined, otherSide, true, this.world.zoneMap, this.portalPointsFor(otherId));
         for (const bd of partnerBorder) this.borderDoodads.add(bd);
         this.world.doodads.push(...partnerBorder);
+        this.recarveOpenedSecrets(otherRt);
       }
     } finally {
       this.walk.endDirtyBatch();
@@ -1558,6 +1650,45 @@ export class SeamlessCoordinator {
     this.world.markDoodadsChanged();
   }
 
+  private portalPointsFor(zoneId: string): Vec2[] {
+    const out: Vec2[] = [];
+    for (let i = 0; i < this.world.exits.length; i++) {
+      const ex = this.world.exits[i];
+      if (this.itemRegion.get(ex) === zoneId) out.push(ex.pos);
+    }
+    return out;
+  }
+
+  private recarveOpenedSecrets(rt: MountedRegionRuntime): void {
+    const zoneId = rt.zoneId;
+    if (rt.annexOpen.size > 0) {
+      for (const openId of rt.annexOpen) {
+        const spec = rt.zoneAnnexSpecs.find(s => s.piece === openId);
+        if (spec?.carve?.length) {
+          for (const r of spec.carve) {
+            this.walk.fillRegion(r.x + 1, r.y + 1, r.x + r.w - 1, r.y + r.h - 1, 'ground', true, zoneId);
+          }
+        } else {
+          const pc = rt.arenaPieces.find(p => p.id === openId);
+          if (pc) {
+            this.walk.fillRegion(pc.x + 1, pc.y + 1, pc.x + pc.w - 1, pc.y + pc.h - 1, 'ground', true, zoneId);
+          }
+        }
+      }
+    }
+    if (rt.openedHollows.size > 0) {
+      const c = this.walk.cell;
+      for (const hid of rt.openedHollows) {
+        const h = rt.zoneHollows.find(x => x.id === hid);
+        if (!h) continue;
+        this.walk.fillRegion(h.rect.x, h.rect.y, h.rect.x + h.rect.w - 0.01, h.rect.y + h.rect.h - 0.01, 'ground', true, zoneId);
+        for (const seam of h.seams) {
+          this.walk.fillRegion(seam.x - c * 0.5, seam.y - c * 0.5, seam.x + c * 0.5 - 0.01, seam.y + c * 0.5 - 0.01, 'ground', true, zoneId);
+        }
+      }
+    }
+  }
+
   private stripBorderDoodadsOf(zoneId: string, onlySide?: Dir): void {
     compactInPlace(this.world.doodads, d => {
       if (d.regionId !== zoneId || !this.borderDoodads.has(d)) return true;
@@ -1571,6 +1702,13 @@ export class SeamlessCoordinator {
     if (!rt) return;
 
     this.syncUntaggedEntities();
+    // Eject any seat whose embodied hero husk (`s.home`) stands inside the unmounting
+    // region so the player's true body is never marooned in unmounted void!
+    for (const s of this.world.seats) {
+      if (s.home && this.regionIdAt(s.home.pos.x, s.home.pos.y) === zoneId) {
+        this.world.seatEject(s, 'travel');
+      }
+    }
     if (this.world.visited.has(zoneId)) {
       this.world.scanNemesisSurvivorsForRegion(zoneId);
     }
@@ -1600,17 +1738,30 @@ export class SeamlessCoordinator {
         this.world.setZoneMemoryForSeamless(zoneId, memo);
       }
     }
-    this.world.runSeamlessRegionLeaveHooks(zoneId, rt.ritualSite);
+    if (this.world.visited.has(zoneId)) {
+      this.world.runSeamlessRegionLeaveHooks(zoneId, rt.ritualSite);
+    }
 
-    // 2. Remove region doodads, structures, fixtures, and un-aggro'd actors in O(N) (zero splice shifting!).
+    // 2. Remove region doodads, structures, fixtures, stationary constructs, and un-aggro'd actors in O(N).
     compactInPlace(this.world.doodads, d => d.regionId !== zoneId);
     compactInPlace(this.world.structures, s => s.regionId !== zoneId);
     compactInPlace(this.world.actors, a => {
-      if (seatActors.has(a) || (a.owner && seatActors.has(a.owner))) return true;
+      if (seatActors.has(a)) return true;
+      if (a.owner && seatActors.has(a.owner)) {
+        if (a.construct && !a.construct.follows && (a.homeRegionId === zoneId || this.regionIdAt(a.pos.x, a.pos.y) === zoneId)) {
+          a.dead = true;
+          return false;
+        }
+        return true;
+      }
       if (a.homeRegionId !== zoneId) return true;
       return keptChasers.has(a);
     });
     for (const aid of rt.speakerIds) this.world.deleteSpeakerRowForSeamless(aid);
+
+    // Strip aura modifiers from any altar owned by `zoneId` before compacting `world.altars`!
+    this.world.clearSeamlessRegionAltarEffects(al => this.itemRegion.get(al) === zoneId);
+    this.world.dropSeamlessDeferredTraps(zoneId);
 
     const dropOwned = <T extends object>(arr: T[]): void => {
       compactInPlace(arr, item => this.itemRegion.get(item) !== zoneId);
@@ -1715,6 +1866,7 @@ export class SeamlessCoordinator {
       a.pos.y += oy;
       a.homeRegionId = zoneId;
       if (a.doorId && !a.doorId.startsWith(pfx)) a.doorId = pfx + a.doorId;
+      if (a.puzzleNode && !a.puzzleNode.id.startsWith(pfx)) a.puzzleNode.id = pfx + a.puzzleNode.id;
       if (a.aiAnchor) { a.aiAnchor.x += ox; a.aiAnchor.y += oy; }
       if (a.aiPost) { a.aiPost.x += ox; a.aiPost.y += oy; }
       if (a.confine) { a.confine.x += ox; a.confine.y += oy; }
@@ -1745,7 +1897,11 @@ export class SeamlessCoordinator {
     for (const py of slice.pyres) { py.pos.x += ox; py.pos.y += oy; }
     for (const dg of slice.digs) { dg.pos.x += ox; dg.pos.y += oy; }
     for (const oc of slice.occs) { oc.x += ox; oc.y += oy; }
-    for (const pz of slice.puzzles) { pz.at.x += ox; pz.at.y += oy; }
+    for (const pz of slice.puzzles) {
+      if (!pz.id.startsWith(pfx)) pz.id = pfx + pz.id;
+      pz.at.x += ox;
+      pz.at.y += oy;
+    }
     for (const hn of slice.harvestNodes) { hn.pos.x += ox; hn.pos.y += oy; }
     for (const cm of slice.caveEntrances) { cm.pos.x += ox; cm.pos.y += oy; }
     for (const ex of slice.portalExits) { ex.pos.x += ox; ex.pos.y += oy; }
@@ -1963,9 +2119,11 @@ export class SeamlessCoordinator {
     cur.wispScene = state.wispScene;
     cur.huntFootprint = state.huntFootprint;
     cur.huntBeast = state.huntBeast;
+    cur.mercOutpost = state.mercOutpost;
   }
 
   private refreshWorldDerivedLists(): void {
+    this.world.syncSeamlessActiveOfferingIdx();
     this.world.reattachSeamlessWells();
   }
 

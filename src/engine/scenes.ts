@@ -237,7 +237,10 @@ export function sceneBegin(w: World, id: string): boolean {
   // The off-graph entry: the way home is the return anchor, exactly the
   // sidezone idiom — a save written mid-scene resolves the player spot to
   // this surface anchor, so a quit resumes at the ordinary wake for free.
-  w.caveReturn = { zoneId: parent.id, pos: vec(w.player.pos.x, w.player.pos.y), entryFrom: null };
+  const retLocal = w.seamlessSurfaceActive && w.seamless
+    ? w.seamless.toLocal(parent.id, w.player.pos)
+    : vec(w.player.pos.x, w.player.pos.y);
+  w.caveReturn = { zoneId: parent.id, pos: retLocal, entryFrom: null };
   w.loadZone(zid, parent.id);
   // THE EMPTY-FIELD LAW: scripted ground opens with NOBODY on it. Whatever
   // a tileset's dress rows may mint as actors (a lea's gem cache, a den's

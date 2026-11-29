@@ -35,6 +35,14 @@ export const MERC_BRAIN = {
   reviveStandoff: 46,     // stand this close to a downed patron (idle = dwell)
 } as const;
 
+function stepToward(actor: Actor, world: World, goal: { x: number; y: number }): { x: number; y: number } {
+  if (world.walk?.lineWalkable && !world.walk.lineWalkable(actor.pos, goal)) {
+    const step = world.pathField(actor.tier ?? 0)?.pathStep?.(actor.pos, goal);
+    if (step) return step;
+  }
+  return goal;
+}
+
 export class MercInput implements PlayerInputSource {
   private altTimer = MERC_BRAIN.altCastSec * 0.5; // first flourish comes early
   private altSlot = 1;
@@ -51,8 +59,9 @@ export class MercInput implements PlayerInputSource {
     if (patron.downed && MERC_CFG.mercsCanRevive) {
       const d = dist(actor.pos, patron.pos);
       if (d > MERC_BRAIN.reviveStandoff) {
+        const step = stepToward(actor, world, patron.pos);
         return {
-          dx: patron.pos.x - actor.pos.x, dy: patron.pos.y - actor.pos.y,
+          dx: step.x - actor.pos.x, dy: step.y - actor.pos.y,
           aim: { x: patron.pos.x, y: patron.pos.y }, held, edge,
         };
       }
@@ -88,7 +97,11 @@ export class MercInput implements PlayerInputSource {
       const ranged = (primary?.def.targeting?.castRange ?? 0) >= MERC_BRAIN.rangedCastRange;
       const gap = ranged ? MERC_BRAIN.strikeGapRanged : MERC_BRAIN.strikeGapMelee;
       let dx = 0, dy = 0;
-      if (best > gap) { dx = target.pos.x - actor.pos.x; dy = target.pos.y - actor.pos.y; }
+      if (best > gap) {
+        const step = stepToward(actor, world, target.pos);
+        dx = step.x - actor.pos.x;
+        dy = step.y - actor.pos.y;
+      }
       // Swing only INSIDE reach — a held attack roots its own cast, so pressing
       // from outside the gap whiffs air forever and never closes the distance.
       if (primary) held[0] = best <= gap + 10;
@@ -126,8 +139,9 @@ export class MercInput implements PlayerInputSource {
 
     // PRIORITY 2 — heel: drift back to the patron's shoulder.
     if (dist(actor.pos, patron.pos) > MERC_BRAIN.followDist) {
+      const step = stepToward(actor, world, patron.pos);
       return {
-        dx: patron.pos.x - actor.pos.x, dy: patron.pos.y - actor.pos.y,
+        dx: step.x - actor.pos.x, dy: step.y - actor.pos.y,
         aim: { x: patron.pos.x, y: patron.pos.y }, held, edge,
       };
     }

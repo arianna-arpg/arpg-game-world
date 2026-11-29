@@ -737,10 +737,11 @@ export class GroundRenderer {
     // (or the chunk sits strictly inside that seat's safe interior), skip all 16 samples!
     if (nearSeats && nearSeats.length === 1) {
       const s = nearSeats[0];
+      const zDef = world.zoneMap[s.zoneId];
       const safeIn = SEAMLESS_CFG.blendBandPx * 0.5 + 195;
-      if (ox >= s.originPx.x + safeIn && ox + C <= s.originPx.x + s.w - safeIn
+      if (!zDef?.blend && ox >= s.originPx.x + safeIn && ox + C <= s.originPx.x + s.w - safeIn
         && oy >= s.originPx.y + safeIn && oy + C <= s.originPx.y + s.h - safeIn) {
-        const th = world.zoneMap[s.zoneId]?.theme ?? world.zone.theme;
+        const th = zDef?.theme ?? world.zone.theme;
         const ws = world.seamlessThemeWeightsAt(ox + C * 0.5, oy + C * 0.5, undefined, nearSeats);
         return { theme: th, seed: ws?.seed ?? this.seed, blend: null, multi: null, nearSeats };
       }

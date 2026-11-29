@@ -125,7 +125,7 @@ function isWorldEnemyOf(world: World, actor: Actor, e: Actor, sourceTier: number
   if (e.dead || e.untargetable || e.downed) return false;
   return world.hostileTo(actor, e, sourceTier)
     || (e.construct?.breakable !== undefined && e.owner === actor
-      && ((e.tier ?? 0) === sourceTier || !!world.zone.tiers?.rimDuels));
+      && ((e.tier ?? 0) === sourceTier || !!world.tiersAt(actor.pos)?.rimDuels || !!world.tiersAt(e.pos)?.rimDuels));
 }
 
 function findSquadLeader(actors: readonly Actor[], squadId: number): Actor | undefined {
@@ -3126,7 +3126,7 @@ function moveToward(actor: Actor, world: World, to: { x: number; y: number; tier
       // keeps the old read.
       const away = to.tier !== undefined && to.tier !== actor.tier;
       let aim: { x: number; y: number } | null = to;
-      if (world.zone.tiers && (away || !pf.isWalkable(to.x, to.y))) {
+      if ((world.tiersAt(actor.pos) || world.tiersAt(to)) && (away || !pf.isWalkable(to.x, to.y))) {
         aim = actor.onTierLink ? null : (world.tierLinkToward(actor, to, away ? to.tier : undefined) ?? to);
       }
       if (aim) {
@@ -3827,17 +3827,18 @@ const REPOSITION_STYLES = new Set(['orbit', 'slideCast', 'hitAndRun', 'crossfire
  *  verdict, not the walk. */
 export function severedBandGoal(ctx: KernelCtx, style: string): Vec2 | null {
   const { a, world } = ctx;
-  if (!world.zone.tiers) return null;
   if (a.flying || a.mountId !== undefined || ctx.spec.pathing === 'none') return null;
   if (SEVERED_BAND_EXEMPT.has(style)) return null;
+  const tp = segsHittable(ctx.target) ? nearestBody(ctx.target, a.pos).pos : ctx.target.pos;
+  const zt = world.tiersAt(a.pos) ?? world.tiersAt(tp);
+  if (!zt) return null;
   const pf = world.pathField(a.tier);
   if (!pf?.pathStep) return null;
   // Judge the target's own SEAT (nearest hittable body for segment kin) —
   // never ctx.goal, whose encircle ring points can land on this story's
   // ground while the victim itself stands a floor away.
-  const tp = segsHittable(ctx.target) ? nearestBody(ctx.target, a.pos).pos : ctx.target.pos;
   if (pf.isWalkable(tp.x, tp.y)) return null; // shared floor — the band is real
-  if (world.zone.tiers.rimDuels && kitReach(a) > TIER_CFG.severedBandReach) return null;
+  if (zt.rimDuels && kitReach(a) > TIER_CFG.severedBandReach) return null;
   return tp;
 }
 

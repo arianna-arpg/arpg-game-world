@@ -5,7 +5,7 @@ import { CREEPERS } from '../../engine/creeperSpec';
 export function drawCreepers(ctx: CanvasRenderingContext2D, world: World): void {
   for (const v of world.creepers.visuals) {
     const d = CREEPERS[v.family];
-    if (!d || (world.zone.tiers?.exposure === 'covered' && v.tier !== world.player.tier)) continue;
+    if (!d || (world.tiersAt(v)?.exposure === 'covered' && v.tier !== world.player.tier)) continue;
     ctx.save();
     ctx.strokeStyle = d.soil; ctx.lineWidth = 2;
     for (const p of v.trail) {

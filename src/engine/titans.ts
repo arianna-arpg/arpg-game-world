@@ -79,10 +79,21 @@ export class TitanRuntime {
     this.anchors = []; this.crossings.clear();
   }
   private zoneId = '';
+  private activeSeatBox() {
+    const w = this.world, zid = this.zoneId || w.zone.id;
+    const seat = w.seamlessSurfaceActive && w.seamless ? w.seamless.seatOf(zid) : undefined;
+    return seat
+      ? { ox: seat.originPx.x, oy: seat.originPx.y, w: seat.w, h: seat.h, cx: seat.originPx.x + seat.w / 2, cy: seat.originPx.y + seat.h / 2 }
+      : w.activeRegionBox();
+  }
+  private activeExits() {
+    const w = this.world, zid = this.zoneId || w.zone.id;
+    return w.seamlessSurfaceActive && w.seamless ? w.seamless.exitAnchorsFor(zid) : w.activeExitAnchors();
+  }
   private route(j: TitanJourney) {
-    const w = this.world, i = j.path.indexOf(w.zone.id);
-    const exits = w.activeExitAnchors();
-    const box = w.activeRegionBox();
+    const w = this.world, zid = this.zoneId || w.zone.id, i = j.path.indexOf(zid);
+    const exits = this.activeExits();
+    const box = this.activeSeatBox();
     const entry = exits.find(e => e.to === j.path[i - 1]);
     const exit = exits.find(e => e.to === j.path[i + 1]);
     const center = { x: box.cx, y: box.cy };
@@ -96,10 +107,20 @@ export class TitanRuntime {
   update(dt: number): void {
     const w = this.world, f = this.field();
     if (!f) return;
-    if (this.zoneId && this.zoneId !== w.zone.id && w.seamlessSurfaceActive) {
-      this.reset();
+    if (this.zoneId && this.zoneId !== w.zone.id) {
+      const keepSeamless = w.seamlessSurfaceActive
+        && !!w.seamless?.isMounted(this.zoneId)
+        && f.at(this.zoneId).length > 0
+        && f.at(w.zone.id).length === 0;
+      if (!keepSeamless) {
+        this.reset();
+        this.zoneId = w.zone.id;
+      }
+    } else {
+      this.zoneId = w.zone.id;
     }
-    this.zoneId = w.zone.id;
+    const targetZoneId = this.zoneId || w.zone.id;
+    const targetZoneLevel = w.zoneMap[targetZoneId]?.level ?? w.zone.level;
     // Capture wounds every tick, including a final tick before departure.
     for (const [id, a] of this.heads) {
       const j = f.journeys.find(j => j.id === id);
@@ -116,7 +137,7 @@ export class TitanRuntime {
     const wanted = new Set<string>();
     const liveHeads = new Set<string>();
     let changed = false;
-    const journeys = f.at(w.zone.id);
+    const journeys = f.at(targetZoneId);
     if (journeys.length && !this.ground) {
       const nav = w.pathField();
       if (nav instanceof GridWalkField) {
@@ -128,10 +149,10 @@ export class TitanRuntime {
           this.ground.fillDisc(d.pos.x, d.pos.y, shapeBoundR(hitSurfaceOf(d, 'move')), 'wall');
         }
         this.scarGround = GridWalkField.unpack(this.ground.pack());
-        this.anchors = [w.player.pos, ...w.activeExitAnchors().map(e => e.pos),
+        this.anchors = [w.player.pos, ...this.activeExits().map(e => e.pos),
           ...journeys.map(j => this.route(j).point(0.6))].map(p => this.ground!.snapToWalkable(p));
       } else if (isCellWalkField(nav)) {
-        const box = w.activeRegionBox();
+        const box = this.activeSeatBox();
         const cell = nav.cell;
         this.groundOrigin = { x: box.ox, y: box.oy };
         const g = new GridWalkField(box.w, box.h, cell);
@@ -156,7 +177,7 @@ export class TitanRuntime {
         this.ground = g;
         this.scarGround = GridWalkField.unpack(g.pack());
         const toLoc = (p: Vec2): Vec2 => ({ x: p.x - box.ox, y: p.y - box.oy });
-        this.anchors = [w.player.pos, ...w.activeExitAnchors().map(e => e.pos),
+        this.anchors = [w.player.pos, ...this.activeExits().map(e => e.pos),
           ...journeys.map(j => this.route(j).point(0.6))].map(p => g.snapToWalkable(toLoc(p)));
       }
     }
@@ -166,7 +187,7 @@ export class TitanRuntime {
       if (!source) {
         // Attribution object, deliberately not a spawned combatant. It can
         // own damage in an old scar zone while the real head is miles away.
-        source = w.createMonster(def.monster, w.zone.level + def.levelBonus, 'enemy');
+        source = w.createMonster(def.monster, targetZoneLevel + def.levelBonus, 'enemy');
         source.tag = 'titan_wake'; source.eventKey = j.id;
         this.sources.set(j.id, source);
       }
@@ -175,7 +196,7 @@ export class TitanRuntime {
         liveHeads.add(j.id);
         let a = this.heads.get(j.id);
         if (!a) {
-          a = w.createMonster(def.monster, w.zone.level + def.levelBonus, 'enemy');
+          a = w.createMonster(def.monster, targetZoneLevel + def.levelBonus, 'enemy');
           a.worm = undefined; // the cross-zone solid body is this journey's projection
           a.tag = 'titan_head'; a.eventKey = j.id;
           a.life = a.maxLife() * j.life;
@@ -217,7 +238,7 @@ export class TitanRuntime {
             d.kind = kind; w.markDoodadsChanged(d); changed = true;
           }
         }
-        if (dist(w.player.pos, pos) < f.tuning.discoveryRadius && f.discover(j.id, w.zone.id)) {
+        if (dist(w.player.pos, pos) < f.tuning.discoveryRadius && f.discover(j.id, targetZoneId)) {
           bumpLedger(w.ledger, 'titans_seen');
           w.text(w.player.pos, `The wake of ${def.name}. Follow the devastation.`, def.color, 16);
         }

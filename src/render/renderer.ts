@@ -3642,8 +3642,9 @@ export class Renderer {
   private fxZoneRef: unknown = null;
 
   private updateMotionFx(world: World): void {
-    if (this.fxZoneRef !== world.zone) {
-      this.fxZoneRef = world.zone;
+    const zKey = world.groundCacheToken ?? world.zone;
+    if (this.fxZoneRef !== zKey) {
+      this.fxZoneRef = zKey;
       this.liquidFx.length = 0;
       this.lastFxSpawn.clear();
     }
@@ -3688,7 +3689,7 @@ export class Renderer {
       } else {
         // Snow pocks press wherever cover stands deep (accumulated snowfall)
         // — or inside a standing drift doodad, cover or no cover.
-        let onSnow = world.snowCover >= SNOW_CFG.pockAt;
+        let onSnow = world.seamlessSnowCoverAt(a.pos.x, a.pos.y) >= SNOW_CFG.pockAt;
         if (!onSnow) {
           const drifts = this.culled.get('snowdrift');
           if (drifts) {
@@ -4056,8 +4057,7 @@ export class Renderer {
     // THE TIER FABRIC, covered exposure: the other layer's furniture is
     // behind a ceiling (or under a street) — filter it out of the frame.
     // Open zones and flat zones pay nothing (hideTier stays null).
-    const zt = world.zone.tiers;
-    const covered = zt?.exposure === 'covered';
+    const covered = world.hasMountedCoveredTiers();
     // THE STOREY CULL (engine/storeys.ts): inside a stacked building the
     // other story's furniture stands behind a ceiling (or under the floor
     // you walk) — only the hero's own story draws there; a piece on the
@@ -4288,10 +4288,13 @@ export class Renderer {
     if (!hero) return;
     const hT = hero.tier ?? 0;
     const wf = world.walk;
+    const vL = this.cam.x - 64, vT = this.cam.y - 64;
+    const vR = this.cam.x + this.viewW + 64, vB = this.cam.y + this.viewH + 64;
     for (const st of this.stacked) {
       const r0 = st.rect;
       const stTheme = st.regionTheme ?? world.zone.theme;
       const inside = hero.pos.x > r0.x && hero.pos.x < r0.x + r0.w && hero.pos.y > r0.y && hero.pos.y < r0.y + r0.h;
+      if (!inside && (r0.x + r0.w < vL || r0.x > vR || r0.y + r0.h < vT || r0.y > vB)) continue;
       if (hT === 0) {
         // THE UNDERSTAIR: every landing cell is a closet downstairs.
         if (!wf?.regionAt) continue;
@@ -4428,7 +4431,7 @@ export class Renderer {
   }
 
   private drawTierVeil(world: World, vw: number, vh: number): void {
-    const tiers = world.zone.tiers;
+    const tiers = world.player ? world.tiersAt(world.player.pos) : world.zone.tiers;
     if (!tiers || tiers.exposure !== 'covered') return;
     if ((world.player?.tier ?? 0) !== 1) return;
     const wf = world.walk;
@@ -5033,15 +5036,21 @@ export class Renderer {
     // across zones (grand_castle#0) — but both loadZone and applyZone replace
     // the structures array itself.
     if (this.roofFadeStructs !== world.structures) { this.roofFade.clear(); this.roofFadeStructs = world.structures; }
+    const seats = world.localHumanSeats();
     const hero = world.player;
     const dt = this.frameDt;
     const M = 8; // reveal margin: standing in a doorway already lifts the roof
     for (const st of world.structures) {
       if (!st.roofs.length) continue;
       const style = roofStyle(st.roofStyle);
-      const inside = st.roofs.some(r =>
-        hero.pos.x > r.x - M && hero.pos.x < r.x + r.w + M
-        && hero.pos.y > r.y - M && hero.pos.y < r.y + r.h + M);
+      const inside = seats.length > 1
+        ? st.roofs.some(r => seats.some(s =>
+            !s.actor.dead
+            && s.actor.pos.x > r.x - M && s.actor.pos.x < r.x + r.w + M
+            && s.actor.pos.y > r.y - M && s.actor.pos.y < r.y + r.h + M))
+        : st.roofs.some(r =>
+            hero.pos.x > r.x - M && hero.pos.x < r.x + r.w + M
+            && hero.pos.y > r.y - M && hero.pos.y < r.y + r.h + M);
       const target = inside ? 0.06 : style.alpha;
       const cur = this.roofFade.get(st.id) ?? style.alpha;
       const fade = cur + (target - cur) * Math.min(1, dt * 8);
@@ -5565,27 +5574,44 @@ export class Renderer {
     // SEAMLESS ROAD & SEALED SEAM LABELS: name sanctuary gates, mountain passes,
     // and barricaded locked seams without painting a discrete teleport ring!
     if (world.seamlessSurfaceActive && world.seamless) {
-      for (const seam of world.seamless.atlas.seamsFor(world.zone.id)) {
-        if (!seam.locked && seam.flush && seam.style !== 'sanctuary_gate' && seam.style !== 'chokepoint_pass') {
-          continue;
+      const seenSeams = new Set<string>();
+      for (const zid of world.seamless.mounted.keys()) {
+        for (const seam of world.seamless.atlas.seamsFor(zid)) {
+          if (seenSeams.has(seam.key)) continue;
+          seenSeams.add(seam.key);
+          if (!seam.locked && seam.flush && seam.style !== 'sanctuary_gate' && seam.style !== 'chokepoint_pass') {
+            continue;
+          }
+          let fromId: string;
+          if (seam.aId === world.zone.id || seam.bId === world.zone.id) {
+            fromId = world.zone.id;
+          } else {
+            const dA = dist(world.player.pos, seam.mouthA);
+            const dB = dist(world.player.pos, seam.mouthB);
+            fromId = dA <= dB ? seam.aId : seam.bId;
+          }
+          const mouth = seam.aId === fromId ? seam.mouthA : seam.mouthB;
+          if (!this.inViewWorld(mouth.x, mouth.y, 180)) continue;
+          const otherId = seam.aId === fromId ? seam.bId : seam.aId;
+          const otherDef = world.zoneMap[otherId];
+          if (!otherDef) continue;
+          // THE ENTRY LAW: destination name is earned by visit or survey (and !veiled).
+          const uncharted = !!otherDef.veiled || (!world.visited.has(otherId) && !world.surveyed.has(otherId));
+          const sub = !uncharted && otherDef.objective.kind === 'waves' && otherDef.objective.waves === 0
+            ? 'endless' : `Lv ${otherDef.level}`;
+          const baseLabel = uncharted ? `Uncharted · Lv ${otherDef.level}` : `${otherDef.name} · ${sub}`;
+          const label = seam.locked ? `${baseLabel} — sealed` : baseLabel;
+          const accent = seam.locked ? '#8a8a94' : (uncharted ? '#a8a096' : otherDef.theme.accent);
+          if (seam.locked) {
+            ctx.strokeStyle = '#9a9aa2';
+            ctx.lineWidth = 2.2;
+            ctx.strokeRect(mouth.x - 7, mouth.y - 3, 14, 11);
+            ctx.beginPath();
+            ctx.arc(mouth.x, mouth.y - 4, 5, Math.PI, 0);
+            ctx.stroke();
+          }
+          this.queueDestinationLabel(seam, mouth, mouth.x, mouth.y + 34, label, accent, 36);
         }
-        const mouth = seam.aId === world.zone.id ? seam.mouthA : seam.mouthB;
-        if (!this.inViewWorld(mouth.x, mouth.y, 180)) continue;
-        const otherId = seam.aId === world.zone.id ? seam.bId : seam.aId;
-        const otherDef = world.zoneMap[otherId];
-        if (!otherDef) continue;
-        const destName = world.visible(otherDef) ? otherDef.name : 'Uncharted';
-        const label = seam.locked ? `${destName} — sealed` : destName;
-        const accent = seam.locked ? '#8a8a94' : otherDef.theme.accent;
-        if (seam.locked) {
-          ctx.strokeStyle = '#9a9aa2';
-          ctx.lineWidth = 2.2;
-          ctx.strokeRect(mouth.x - 7, mouth.y - 3, 14, 11);
-          ctx.beginPath();
-          ctx.arc(mouth.x, mouth.y - 4, 5, Math.PI, 0);
-          ctx.stroke();
-        }
-        this.queueDestinationLabel(seam, mouth, mouth.x, mouth.y + 34, label, accent, 36);
       }
     }
     // Dwell progress rings — every "linger to act" family (exit portals, cave

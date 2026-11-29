@@ -106,6 +106,7 @@ export interface SightView {
   player: { pos: Pt; tier?: number };
   walk: unknown;
   zone: { theme?: { sightVeil?: { mul?: number; regionMul?: number; doodadMul?: number } } };
+  seamlessSurfaceActive?: boolean;
   doodads: readonly Doodad[];
   doodadsNear(x: number, y: number, reach: number): readonly Doodad[];
   doodadRev: number;
@@ -365,6 +366,7 @@ export class SightVeil {
   private active = false;
   private regionF = 0;   // hide-fraction of a true-wall shadow (0..1)
   private doodadF = 0;   // hide-fraction of a full-strength body shadow (0..1)
+  private strengthInit = false;
   private px = 0; private py = 0;
   /** Match the raster path at subpixel wall contact. Doodads keep the physical eye. */
   private wallEye: Pt = { x: 0, y: 0 };
@@ -427,8 +429,19 @@ export class SightVeil {
     const t = view.zone.theme?.sightVeil;
     const open = 1 - Math.min(1, confineFrac);
     const mul = (t?.mul ?? 1) * open * Math.max(0, Math.min(1, this.userMul));
-    this.regionF = Math.max(0, Math.min(1, cfg.regionStrength * (t?.regionMul ?? 1) * mul));
-    this.doodadF = Math.max(0, Math.min(1, cfg.doodadStrength * (t?.doodadMul ?? 1) * mul));
+    const targetRegionF = Math.max(0, Math.min(1, cfg.regionStrength * (t?.regionMul ?? 1) * mul));
+    const targetDoodadF = Math.max(0, Math.min(1, cfg.doodadStrength * (t?.doodadMul ?? 1) * mul));
+    if (view.seamlessSurfaceActive && this.strengthInit) {
+      const k = 0.12;
+      this.regionF += (targetRegionF - this.regionF) * k;
+      this.doodadF += (targetDoodadF - this.doodadF) * k;
+      if (Math.abs(targetRegionF - this.regionF) < 0.002) this.regionF = targetRegionF;
+      if (Math.abs(targetDoodadF - this.doodadF) < 0.002) this.doodadF = targetDoodadF;
+    } else {
+      this.regionF = targetRegionF;
+      this.doodadF = targetDoodadF;
+      this.strengthInit = true;
+    }
     this.active = cfg.enabled && !VIS_ABLATE.has('sightveil') && !this.suspend
       && (this.regionF > 0.01 || this.doodadF > 0.01);
     visibilityRecord("sightActive",this.active);

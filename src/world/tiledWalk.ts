@@ -348,12 +348,16 @@ export class TiledWalkField implements CellWalkField {
     const owner = this.internRegion(regionId);
     const baseGx = Math.round(ox / this.cell);
     const baseGy = Math.round(oy / this.cell);
-    const cols = localWalk ? localWalk.cols : Math.max(1, Math.ceil(arena.w / this.cell));
-    const rows = localWalk ? localWalk.rows : Math.max(1, Math.ceil(arena.h / this.cell));
+    const cols = Math.max(1, Math.round(arena.w / this.cell));
+    const rows = Math.max(1, Math.round(arena.h / this.cell));
+    const srcCols = localWalk ? Math.max(1, localWalk.cols) : cols;
+    const srcRows = localWalk ? Math.max(1, localWalk.rows) : rows;
     const groundByte = this.kindByte('ground');
 
     // Fast chunk-row bulk transfer for standard rectangular grids (zero per-cell
-    // object allocations, string lookups, or Map.get calls!).
+    // object allocations, string lookups, or Map.get calls!), clamped strictly to
+    // `arena.w × arena.h` (`seat.w × seat.h`) so unaligned 1400/1700px source grids
+    // never overwrite 30px of an adjacent flush neighbor!
     const isPlainRect = (arena.shape ?? 'rect') === 'rect' && !arena.pieces?.length;
     if (isPlainRect && localWalk) {
       const kList = localWalk.kindList;
@@ -373,10 +377,12 @@ export class TiledWalkField implements CellWalkField {
           const gxStart = Math.max(baseGx, cx << CHUNK_SHIFT);
           const gxEnd = Math.min(baseGx + cols, (cx + 1) << CHUNK_SHIFT);
           for (let gy = gyStart; gy < gyEnd; gy++) {
-            const srcRow = (gy - baseGy) * cols - baseGx;
+            const sy = Math.min(gy - baseGy, srcRows - 1);
+            const srcRow = sy * srcCols;
             const dstRow = (gy & CHUNK_MASK) << CHUNK_SHIFT;
             for (let gx = gxStart; gx < gxEnd; gx++) {
-              const b = lut[srcKind[srcRow + gx]];
+              const sx = Math.min(gx - baseGx, srcCols - 1);
+              const b = lut[srcKind[srcRow + sx]];
               const li = dstRow | (gx & CHUNK_MASK);
               ch.kind[li] = b;
               ch.mask[li] = walkLut[b];
@@ -390,6 +396,8 @@ export class TiledWalkField implements CellWalkField {
     }
 
     const pt = { x: 0, y: 0 };
+    const maxLocalX = srcCols * this.cell - 0.5;
+    const maxLocalY = srcRows * this.cell - 0.5;
     for (let ly = 0; ly < rows; ly++) {
       const py = (ly + 0.5) * this.cell;
       for (let lx = 0; lx < cols; lx++) {
@@ -399,7 +407,7 @@ export class TiledWalkField implements CellWalkField {
         const inShape = Math.abs(cl.x - px) < 0.5 && Math.abs(cl.y - py) < 0.5;
         let kindId = 'wall';
         if (inShape) {
-          kindId = localWalk ? localWalk.regionAt(px, py) : 'ground';
+          kindId = localWalk ? localWalk.regionAt(Math.min(px, maxLocalX), Math.min(py, maxLocalY)) : 'ground';
         }
         const byte = kindId === 'ground' ? groundByte : this.kindByte(kindId);
         const walk = this.kindWalkable[byte];

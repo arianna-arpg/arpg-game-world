@@ -332,7 +332,10 @@ export class OdysseyRuntime {
       siege.phase = 'raided'; s.raids++;
       this.tell('Goblins raided Lastlight’s stores. Trade is closed until you return and defeat the remaining raiders.');
     }
-    if (siege.phase === 'warning' || w.zone.id !== START_ZONE) return;
+    const townMounted = w.seamlessSurfaceActive
+      ? !!w.seamless?.isMounted(START_ZONE)
+      : w.zone.id === START_ZONE;
+    if (siege.phase === 'warning' || !townMounted) return;
     if (!siege.remaining.length && w.time >= siege.nextWaveAt) {
       if (siege.wave >= siege.waves) {
         s.defenses++; delete s.siege;
@@ -346,12 +349,18 @@ export class OdysseyRuntime {
       siege.bodies = undefined;
       this.tell(`Defend Lastlight — Goblin wave ${siege.wave}/${siege.waves}.`);
     }
-    const box = w.activeRegionBox();
+    const seat = w.seamlessSurfaceActive ? w.seamless?.seatOf(START_ZONE) : undefined;
+    const box = seat
+      ? { cx: seat.originPx.x + seat.w / 2, cy: seat.originPx.y + seat.h / 2 }
+      : w.activeRegionBox();
     this.spawnGroup(siege.remaining, siege.bodies, c.roster, siege.level, vec(box.cx, box.cy), START_ZONE);
   }
 
   tradeRefusal(): string | null {
-    return this.w.zone.id === START_ZONE && this.state?.siege?.phase === 'raided'
+    const inTown = this.w.seamlessSurfaceActive
+      ? (this.w.seamless?.regionIdAt(this.w.player.pos.x, this.w.player.pos.y) ?? this.w.zone.id) === START_ZONE
+      : this.w.zone.id === START_ZONE;
+    return inTown && this.state?.siege?.phase === 'raided'
       ? 'Goblins hold the stores — defeat the remaining raiders in Lastlight to reopen trade.' : null;
   }
   pressureText(): string | null {

@@ -5,7 +5,7 @@ export function drawGuardArts(ctx: CanvasRenderingContext2D, world: World): void
   if (!world.guardArts.visuals.length) return;
   ctx.save();
   for (const v of world.guardArts.visuals) {
-    if (world.zone.tiers?.exposure === 'covered' && v.tier !== world.player.tier) continue;
+    if (world.tiersAt(v)?.exposure === 'covered' && v.tier !== world.player.tier) continue;
     if (v.plates) {
       const span = (v.arc ?? Math.PI) / (v.slots ?? v.plates);
       ctx.strokeStyle = v.color; ctx.lineWidth = 5; ctx.globalAlpha = 0.9;
