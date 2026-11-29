@@ -23,16 +23,22 @@ import { bootSimEngine } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
 import { dist, vec, type Vec2 } from '../src/core/math';
 import { CLASSES } from '../src/data/classes';
+import { BOUNTY_BOARD_CFG, type BountyPosting } from '../src/data/bountyboard';
+import { harvestRowsFor } from '../src/data/harvest';
+import { FIXTURE_IDS } from '../src/data/monsters';
 import { SKILLS } from '../src/data/skills';
+import { TRAINING_YARD } from '../src/data/trainingYard';
 import { TOWN_PORTAL_CFG } from '../src/data/townportals';
 import { START_ZONE } from '../src/data/zones';
 import { updateAI } from '../src/engine/ai';
+import { expeditionMaps } from '../src/engine/authoredMaps';
+import { HARVEST_CFG, harvestSeqFor } from '../src/engine/harvest';
 import { forgeItem } from '../src/engine/itemgen';
 import { sceneBegin } from '../src/engine/scenes';
 import { makeSkillGem } from '../src/engine/skills';
 import { marchEndpoints } from '../src/engine/theater';
 import { World } from '../src/engine/world';
-import { makeAccount } from '../src/meta/account';
+import { FEATURE, makeAccount } from '../src/meta/account';
 import { buildManifest } from '../src/packages/manifest';
 import { HUB_ZONE } from '../src/world/openingProgression';
 import { SEAMLESS_CFG, type BorderStyle } from '../src/world/seamlessRegions';
@@ -869,6 +875,243 @@ try {
       revealedCount >= 1 && walkInsideAnnex1 && walkInsideAnnex2 && !!husk && !husk.fromZoneGen
       && puzzleNodes1.length > 0 && puzzleNotZoneGen && puzzleNodes2.length === puzzleNodes1.length,
       `revealed=${revealedCount} walk1=${walkInsideAnnex1} walk2=${walkInsideAnnex2} puzzles=${puzzleNodes1.length}->${puzzleNodes2.length}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // R13. Dynamic Spawning, Live Bounties, Cross-Border Credits & Town Refolds
+  // -------------------------------------------------------------------------
+  const wDyn = makeSeamlessWorld(828282);
+  const scDyn = wDyn.seamless!;
+
+  // 13.1 Unlock Bounty Board + Tracker + Training Yard LIVE while Lastlight &
+  //      Crossroads are already mounted -> town refolds in place and spawns actors!
+  const hubPreMounted = scDyn.isMounted(HUB_ZONE);
+  wDyn.account.features.add(FEATURE.BOUNTY_BOARD);
+  wDyn.account.features.add(FEATURE.TRACKER);
+  wDyn.account.features.add(TRAINING_YARD.feature);
+  scDyn.reconcileTownIfNeeded();
+  const trackerSpawned = wDyn.actors.some(a => !a.dead && a.defId === FIXTURE_IDS.townsfolk_tracker && a.homeRegionId === START_ZONE);
+  const dummySpawned = wDyn.actors.some(a => !a.dead && a.tag?.startsWith(`${TRAINING_YARD.site}:`) && a.homeRegionId === START_ZONE);
+  const townBoardDoodad = wDyn.doodads.find(d => d.kind === 'bounty_board' && d.regionId === START_ZONE);
+  check('R13.1 live town feature unlocks refold Lastlight in place and spawn Bounty Board, Tracker & Training Yard',
+    hubPreMounted && trackerSpawned && dummySpawned && !!townBoardDoodad,
+    `hubPreMounted=${hubPreMounted} tracker=${trackerSpawned} dummy=${dummySpawned} board=${!!townBoardDoodad}`);
+
+  // 13.2 Accept a 'cull' Bounty in Lastlight targeting ALREADY-MOUNTED Crossroads:
+  //      quarry marks materialize immediately inside Crossroads's world seat, and
+  //      killing a mark that crossed into another region still credits the posting!
+  const hubSeatDyn = scDyn.seatOf(HUB_ZONE)!;
+  const inSeatRect = (seat: { originPx: Vec2; w: number; h: number }, p: Vec2): boolean =>
+    p.x >= seat.originPx.x && p.x <= seat.originPx.x + seat.w
+    && p.y >= seat.originPx.y && p.y <= seat.originPx.y + seat.h;
+  const cullPosting: BountyPosting = {
+    id: 'bounty_r13_cull',
+    kind: 'cull',
+    boardId: BOUNTY_BOARD_CFG.boardId,
+    zoneId: HUB_ZONE,
+    beat: 0,
+    pay: { essence: [{ essence: 'coarse', count: 3 }] },
+    cull: { count: 3, claimed: 0 },
+  };
+  wDyn.bountyOffers.push(cullPosting);
+  const cullAccepted = wDyn.acceptBounty(cullPosting.id);
+  const hubMarks = wDyn.actors.filter(a => !a.dead && a.tag === 'bounty_mark' && a.homeRegionId === HUB_ZONE);
+  const marksInHubSeat = hubMarks.length === 3 && hubMarks.every(m => inSeatRect(hubSeatDyn, m.pos));
+  // Drag one mark across the border while wDyn.zone.id === START_ZONE (not HUB_ZONE!)
+  // and slay all 3 marks -> cross-border kill rule credits HUB_ZONE's cull posting!
+  if (hubMarks[0]) {
+    hubMarks[0].pos = vec(townSeat.originPx.x + townSeat.w * 0.5, townSeat.originPx.y + townSeat.h - 40);
+  }
+  for (const m of hubMarks) wDyn.kill(m, false, wDyn.player);
+  const cullHand = wDyn.bountyHands.find(h => h.id === cullPosting.id);
+  const cullReadyCrossBorder = !!cullHand && cullHand.cull?.claimed === 3 && wDyn.handState(cullHand) === 'ready';
+  wDyn.landPartyAt(wDyn.townSeat('bounty_board'));
+  const cullTurnedIn = wDyn.turnInBounty(cullPosting.id);
+  check('R13.2 cull bounty accepted in Lastlight spawns marks immediately on already-mounted Crossroads and credits cross-border kills',
+    cullAccepted && marksInHubSeat && cullReadyCrossBorder && cullTurnedIn && wDyn.bountyHands.length === 0,
+    `accepted=${cullAccepted} marks=${hubMarks.length} inSeat=${marksInHubSeat} ready=${cullReadyCrossBorder} turnIn=${cullTurnedIn}`);
+
+  // 13.3 Accept a 'gather' Bounty targeting an ALREADY-MOUNTED region with 0 live
+  //      nodes -> harvest nodes materialize immediately at world-space coords and
+  //      completing the rite credits the posting!
+  const gatherZoneId = [...scDyn.mounted.keys()].find(zid => {
+    const z = wDyn.zoneMap[zid];
+    return !!z && zid !== START_ZONE && z.objective.kind !== 'safe' && z.spoils !== 'none'
+      && harvestRowsFor(z.biome, z.tileset).length > 0;
+  })!;
+  const gatherRt = scDyn.mounted.get(gatherZoneId)!;
+  const gatherSeat = scDyn.seatOf(gatherZoneId)!;
+  for (const n of gatherRt.harvestNodes) n.spent = true;
+  const gatherPosting: BountyPosting = {
+    id: 'bounty_r13_gather',
+    kind: 'gather',
+    boardId: BOUNTY_BOARD_CFG.boardId,
+    zoneId: gatherZoneId,
+    beat: 0,
+    pay: { essence: [{ essence: 'coarse', count: 3 }] },
+    gather: { count: 2, claimed: 0 },
+  };
+  wDyn.bountyOffers.push(gatherPosting);
+  const gatherAccepted = wDyn.acceptBounty(gatherPosting.id);
+  const liveGatherNodes = gatherRt.harvestNodes.filter(n => !n.spent);
+  const gatherSeededInPlace = wDyn.zone.id === START_ZONE
+    && liveGatherNodes.length === 2
+    && liveGatherNodes.every(n => inSeatRect(gatherSeat, n.pos) && n.doodad.regionId === gatherZoneId);
+
+  // Travel to gatherZoneId, complete the final rite via real input symbols, and turn in:
+  const gatherHand = wDyn.bountyHands.find(h => h.id === gatherPosting.id)!;
+  gatherHand.gather!.claimed = 1;
+  scDyn.travelOnSurfaceTo(gatherZoneId);
+  const targetNode = gatherRt.harvestNodes.find(n => !n.spent)!;
+  for (const a of wDyn.actors) {
+    if (!a.dead && a.team === 'enemy' && dist(a.pos, targetNode.pos) < 500) {
+      a.dead = true;
+    }
+  }
+  wDyn.landPartyAt(wDyn.clampPos(vec(targetNode.pos.x + 18, targetNode.pos.y), wDyn.player.radius));
+  for (let i = 0; i < 40; i++) wDyn.update(0.05);
+  if (HARVEST_CFG.consent === 'press') wDyn.applyAction(wDyn.localSeat, { t: 'pickupItem' });
+  const gatherDef = wDyn.zoneMap[gatherZoneId];
+  const localNodePos = scDyn.toLocal(gatherZoneId, targetNode.pos);
+  const riteSeq = harvestSeqFor(wDyn.manifest.seed, gatherZoneId, localNodePos, gatherDef.level);
+  for (const slot of riteSeq) {
+    const held = Array(8).fill(false) as boolean[];
+    const edge = Array(8).fill(false) as boolean[];
+    held[slot] = true;
+    edge[slot] = true;
+    wDyn.applyInputs(new Map([['p0', {
+      dx: 0, dy: 0, aim: { x: wDyn.player.pos.x + 40, y: wDyn.player.pos.y }, held, edge,
+    }]]), 0.05);
+  }
+  const gatherReady = gatherHand.gather!.claimed === 2 && wDyn.handState(gatherHand) === 'ready';
+  scDyn.travelOnSurfaceTo(START_ZONE);
+  wDyn.landPartyAt(wDyn.townSeat('bounty_board'));
+  const gatherTurnedIn = wDyn.turnInBounty(gatherPosting.id);
+  check('R13.3 gather bounty accepted in Lastlight plants harvest nodes on mounted neighbor and settles rite end-to-end',
+    gatherAccepted && gatherSeededInPlace && gatherReady && gatherTurnedIn,
+    `accepted=${gatherAccepted} seededInPlace=${gatherSeededInPlace} ready=${gatherReady} turnIn=${gatherTurnedIn}`);
+
+  // 13.4 Accept an 'expedition' Bounty anchored on ALREADY-MOUNTED Crossroads:
+  //      minted zone is stitched with a walkable interior approach road OR given
+  //      a valid fallback portal if corridorBlocked (zero unreachable softlocks)!
+  const expMap = expeditionMaps(1)[0] ?? expeditionMaps(10)[0];
+  if (expMap) {
+    const expZoneId = 'expedition_r13_probe';
+    const expPosting: BountyPosting = {
+      id: 'bounty_r13_exp',
+      kind: 'expedition',
+      boardId: BOUNTY_BOARD_CFG.boardId,
+      zoneId: expZoneId,
+      beat: 0,
+      pay: { essence: [{ essence: 'coarse', count: 4 }] },
+      expedition: { map: expMap.id, anchor: HUB_ZONE, level: 2, seed: 0x5ea11 },
+    };
+    wDyn.bountyOffers.push(expPosting);
+    const expAccepted = wDyn.acceptBounty(expPosting.id);
+    scDyn.travelOnSurfaceTo(HUB_ZONE);
+    const hasOpenSeam = scDyn.hasWalkableSeam(HUB_ZONE, expZoneId);
+    const expSeam = scDyn.atlas.seamsFor(HUB_ZONE).find(s => s.aId === expZoneId || s.bId === expZoneId);
+    const hubMouth = expSeam ? (expSeam.aId === HUB_ZONE ? expSeam.mouthA : expSeam.mouthB) : null;
+    const seamReachable = hasOpenSeam && !!hubMouth && !!wDyn.waypointPos
+      && !!wDyn.walk!.reachable?.(wDyn.waypointPos, wDyn.walk!.snapToWalkable(hubMouth));
+    const hasFallbackPortal = wDyn.exits.some(e => e.to === expZoneId);
+    check('R13.4a expedition bounty minted onto surrounded Crossroads receives reachable fallback portal when corridorBlocked',
+      expAccepted && !!wDyn.zoneMap[expZoneId] && (seamReachable || (!hasOpenSeam && hasFallbackPortal)),
+      `accepted=${expAccepted} openSeam=${hasOpenSeam} seamReachable=${seamReachable} fallbackPortal=${hasFallbackPortal}`);
+    wDyn.abandonBounty(expPosting.id);
+
+    // Also test an expedition minted onto an outer frontier region with free sides -> open walkable seam!
+    scDyn.travelOnSurfaceTo(START_ZONE);
+    const expOuterId = 'expedition_r13_outer';
+    const expOuterPosting: BountyPosting = {
+      id: 'bounty_r13_exp_outer',
+      kind: 'expedition',
+      boardId: BOUNTY_BOARD_CFG.boardId,
+      zoneId: expOuterId,
+      beat: 0,
+      pay: { essence: [{ essence: 'coarse', count: 4 }] },
+      expedition: { map: expMap.id, anchor: gatherZoneId, level: 2, seed: 0x5ea22 },
+    };
+    wDyn.bountyOffers.push(expOuterPosting);
+    const expOuterAccepted = wDyn.acceptBounty(expOuterPosting.id);
+    scDyn.travelOnSurfaceTo(gatherZoneId);
+    const outerOpenSeam = scDyn.hasWalkableSeam(gatherZoneId, expOuterId);
+    const outerSeam = scDyn.atlas.seamsFor(gatherZoneId).find(s => s.aId === expOuterId || s.bId === expOuterId);
+    const outerMouth = outerSeam ? (outerSeam.aId === gatherZoneId ? outerSeam.mouthA : outerSeam.mouthB) : null;
+    const outerOrigin = wDyn.waypointPos ?? wDyn.player.pos;
+    const outerReachable = outerOpenSeam && !!outerMouth
+      && !!wDyn.walk!.reachable?.(outerOrigin, wDyn.walk!.snapToWalkable(outerMouth));
+    const outerFallback = wDyn.exits.some(e => e.to === expOuterId);
+    check('R13.4b expedition bounty minted onto outer mounted frontier carves reachable interior seam corridor',
+      expOuterAccepted && !!wDyn.zoneMap[expOuterId] && (outerReachable || (!outerOpenSeam && outerFallback)),
+      `accepted=${expOuterAccepted} openSeam=${outerOpenSeam} seamReachable=${outerReachable} fallbackPortal=${outerFallback}`);
+    wDyn.abandonBounty(expOuterPosting.id);
+  }
+
+  // 13.5 Cross-region objective isolation + cross-border objective kill completion
+  //      + ZoneMemory solved-puzzle prefix & kept-chaser non-duplication!
+  const hubFrontiers = wDyn.zoneMap[HUB_ZONE].exits
+    .map(e => e.to)
+    .filter(id => id !== '?' && id !== START_ZONE && !id.startsWith('expedition_') && !!wDyn.zoneMap[id] && !wDyn.zoneMap[id].pocket);
+  if (hubFrontiers.length >= 2) {
+    const [regA, regB] = hubFrontiers;
+    scDyn.ensureMounted(regA);
+    scDyn.ensureMounted(regB);
+    wDyn.zoneMap[regA].objective = { kind: 'bounty' };
+    wDyn.zoneMap[regB].puzzles = [{ id: 'great_chord', chance: 1 }];
+    wDyn.completedObjectives.delete(regA);
+    scDyn.remountRegionInPlace(regA, { forgetMemory: true });
+    scDyn.remountRegionInPlace(regB, { forgetMemory: true });
+
+    // Plant an unrelated bounty_mark in regB: it must NEVER pollute regA's bountyView or block regA!
+    const foreignMark = wDyn.createMonster('zombie', 2, 'enemy');
+    const seatB = scDyn.seatOf(regB)!;
+    foreignMark.pos = wDyn.walk!.snapToWalkable(vec(seatB.originPx.x + seatB.w * 0.5, seatB.originPx.y + seatB.h * 0.5));
+    foreignMark.tag = 'bounty_mark';
+    foreignMark.name = 'Foreign Quarry';
+    foreignMark.homeRegionId = regB;
+    wDyn.actors.push(foreignMark);
+
+    scDyn.travelOnSurfaceTo(regA);
+    const marksA = wDyn.actors.filter(a => !a.dead && a.tag === 'bounty_mark' && a.homeRegionId === regA);
+    const viewA = wDyn.bountyView();
+    const isolatedViewOk = marksA.length > 0 && !!viewA
+      && viewA.remaining === marksA.length
+      && !viewA.marks.some(m => m.name === 'Foreign Quarry');
+
+    // Move regA's marks across the border into Crossroads, step into Crossroads, and kill them there!
+    scDyn.travelOnSurfaceTo(HUB_ZONE);
+    for (const m of marksA) {
+      m.pos = vec(wDyn.player.pos.x + 36, wDyn.player.pos.y);
+      wDyn.kill(m, false, wDyn.player);
+    }
+    const crossBorderObjDone = wDyn.completedObjectives.has(regA) && !foreignMark.dead;
+    check('R13.5a active-region objective views ignore foreign regions and cross-border bounty objective kills complete home region',
+      isolatedViewOk && crossBorderObjDone,
+      `marksA=${marksA.length} isolatedView=${isolatedViewOk} completedCrossBorder=${crossBorderObjDone}`);
+
+    // Solve regB's puzzle + aggro one zone-gen enemy -> unmount regB -> remount regB:
+    scDyn.travelOnSurfaceTo(regB);
+    const runB1 = scDyn.mounted.get(regB)?.puzzles[0];
+    if (runB1) runB1.done = true;
+    const chaserB = wDyn.actors.find(a => !a.dead && a.team === 'enemy' && a.fromZoneGen && a.homeRegionId === regB);
+    const chaserId = chaserB?.id ?? -1;
+    scDyn.travelOnSurfaceTo(START_ZONE);
+    if (chaserB) {
+      chaserB.aggroed = true;
+      chaserB.pos = vec(wDyn.player.pos.x + 80, wDyn.player.pos.y);
+    }
+    (scDyn as unknown as { unmountRegion(id: string): void }).unmountRegion(regB);
+    const chaserKeptOnce = chaserB ? (!chaserB.fromZoneGen && wDyn.actors.filter(a => a.id === chaserId).length === 1) : true;
+    scDyn.travelOnSurfaceTo(regB);
+    const runB2 = scDyn.mounted.get(regB)?.puzzles[0];
+    const puzzleStayedSolved = !!runB1 && !!runB2 && runB2.done === true;
+    const noDuplicateChaser = chaserB
+      ? wDyn.actors.filter(a => !a.dead && dist(a.pos, chaserB.pos) < 5 && a.defId === chaserB.defId).length === 1
+      : true;
+    check('R13.5b ZoneMemory preserves solved puzzle state without prefix mismatch and never duplicates kept aggro chasers',
+      chaserKeptOnce && puzzleStayedSolved && noDuplicateChaser,
+      `chaserKeptOnce=${chaserKeptOnce} puzzleSolved=${puzzleStayedSolved} noDup=${noDuplicateChaser}`);
   }
 } finally {
   restoreRng();

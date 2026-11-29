@@ -486,6 +486,7 @@ export class SeamlessAtlasLayout {
     isLinkLocked: ((from: ZoneDef, e: ZoneExitDef, idx: number) => boolean) | undefined,
     placedNew: RegionSeatRect[],
   ): void {
+    const livePairs = new Set<string>();
     for (const [aId, aSeat] of this.seats) {
       const aDef = zoneMap[aId];
       if (!aDef) continue;
@@ -496,6 +497,7 @@ export class SeamlessAtlasLayout {
         const bSeat = bDef ? this.seats.get(bDef.id) : undefined;
         if (!bDef || !bSeat) continue;
         const pk = pairKey(aId, bDef.id);
+        livePairs.add(pk);
         const locked = !!(isLinkLocked?.(aDef, ex, i)
           || bDef.exits.some((bx, bi) => bx.to === aId && isLinkLocked?.(bDef, bx, bi)));
         const existing = this.seams.get(pk);
@@ -527,6 +529,13 @@ export class SeamlessAtlasLayout {
             }
           }
         }
+      }
+    }
+    // Prune any orphaned seam whose reciprocal graph edges were severed mid-run (e.g. severFootprintCrossers).
+    for (const [pk, seam] of [...this.seams.entries()]) {
+      if (livePairs.has(pk)) continue;
+      if (zoneMap[seam.aId] && zoneMap[seam.bId]) {
+        this.seams.delete(pk);
       }
     }
   }
@@ -1130,8 +1139,73 @@ export class SeamlessAtlasLayout {
       openSpans[side].push({ lo: center - hw, hi: center + hw });
     };
 
-    const carveSideOpening = (side: Dir, mouth: Vec2, halfW: number): void => {
+    const findInteriorWalkableAnchor = (
+      targetSeat: RegionSeatRect,
+      ownerId: string,
+      probe: Vec2,
+      wallThick: number,
+    ): Vec2 | null => {
+      if (walk.isWalkable(probe.x, probe.y)) return null; // already connected to interior walk mesh!
+      const ix0 = targetSeat.originPx.x + wallThick + 30;
+      const iy0 = targetSeat.originPx.y + wallThick + 30;
+      const ix1 = targetSeat.originPx.x + targetSeat.w - wallThick - 30;
+      const iy1 = targetSeat.originPx.y + targetSeat.h - wallThick - 30;
+      const cx = clamp(probe.x, ix0, ix1);
+      const cy = clamp(probe.y, iy0, iy1);
+      if (walk.isWalkable(cx, cy) && walk.ownerAt(cx, cy) === ownerId) return vec(cx, cy);
+      const maxR = Math.max(targetSeat.w, targetSeat.h);
+      for (let r = 60; r <= maxR; r += 60) {
+        let best: Vec2 | null = null;
+        let bestD2 = Infinity;
+        for (let off = -r; off <= r; off += 60) {
+          const pts: [number, number][] = [
+            [cx + off, cy - r], [cx + off, cy + r],
+            [cx - r, cy + off], [cx + r, cy + off],
+          ];
+          for (let pi = 0; pi < 4; pi++) {
+            const px = pts[pi][0], py = pts[pi][1];
+            if (px < ix0 || px > ix1 || py < iy0 || py > iy1) continue;
+            if (!walk.isWalkable(px, py) || walk.ownerAt(px, py) !== ownerId) continue;
+            const d2 = (px - probe.x) * (px - probe.x) + (py - probe.y) * (py - probe.y);
+            if (d2 < bestD2) { bestD2 = d2; best = vec(px, py); }
+          }
+        }
+        if (best) return best;
+      }
+      return null;
+    };
+
+    const clearCorridorScenery = (segs: [Vec2, Vec2][], clearHalf: number): void => {
+      if (!liveDoodads || !liveDoodads.length || !segs.length) return;
+      const padBox = clearHalf + 64;
+      for (const [p0, p1] of segs) {
+        const vx = p1.x - p0.x, vy = p1.y - p0.y;
+        const l2 = vx * vx + vy * vy || 1;
+        const minX = Math.min(p0.x, p1.x) - padBox;
+        const maxX = Math.max(p0.x, p1.x) + padBox;
+        const minY = Math.min(p0.y, p1.y) - padBox;
+        const maxY = Math.max(p0.y, p1.y) + padBox;
+        compactInPlace(liveDoodads, d => {
+          if (d.pos.x < minX || d.pos.x > maxX || d.pos.y < minY || d.pos.y > maxY) return true;
+          if (d.door || d.anchor || d.kind === 'chasm' || d.kind === 'bridge' || d.kind === 'rotten_bridge'
+            || d.kind === 'road' || d.kind === 'lantern_post' || d.kind === 'banner_post' || d.kind === 'signpost'
+            || d.kind === 'bounty_board' || d.kind === 'harbor_board' || d.kind === 'dock') return true;
+          const proj = clamp(((d.pos.x - p0.x) * vx + (d.pos.y - p0.y) * vy) / l2, 0, 1);
+          const cx = p0.x + vx * proj, cy = p0.y + vy * proj;
+          const dx = d.pos.x - cx, dy = d.pos.y - cy;
+          const lim = clearHalf + d.radius * 0.5;
+          return dx * dx + dy * dy >= lim * lim;
+        });
+      }
+    };
+
+    const carveSideOpening = (side: Dir, mouth: Vec2, halfW: number, connectInterior = false): void => {
       const deep = thick + 90; // punch cleanly into the interior walkable mesh
+      const probe = side === 'e' ? vec(x1 - deep - 15, mouth.y)
+        : side === 'w' ? vec(x0 + deep + 15, mouth.y)
+        : side === 's' ? vec(mouth.x, y1 - deep - 15)
+        : vec(mouth.x, y0 + deep + 15);
+      const anchor = connectInterior ? findInteriorWalkableAnchor(seat, def.id, probe, thick) : null;
       if (side === 'e') {
         walk.fillRegion(x1 - deep, mouth.y - halfW, x1 + 30, mouth.y + halfW, 'ground', true, def.id);
         recordSpan('e', mouth.y, halfW + 36);
@@ -1144,6 +1218,11 @@ export class SeamlessAtlasLayout {
       } else {
         walk.fillRegion(mouth.x - halfW, y0 - 30, mouth.x + halfW, y0 + deep, 'ground', true, def.id);
         recordSpan('n', mouth.x, halfW + 36);
+      }
+      if (anchor) {
+        const approachHw = Math.max(54, halfW * 0.68);
+        walk.carveCorridor(mouth.x, mouth.y, anchor.x, anchor.y, approachHw, 'ground', def.id);
+        clearCorridorScenery([[mouth, anchor]], Math.max(66, approachHw - 12));
       }
     };
 
@@ -1160,9 +1239,9 @@ export class SeamlessAtlasLayout {
         const hw = seam.style === 'sanctuary_gate'
           ? SEAMLESS_CFG.sanctuaryGateHalfW
           : SEAMLESS_CFG.mouthHalfW;
-        carveSideOpening(mySide, myMouth, hw);
+        carveSideOpening(mySide, myMouth, hw, true);
         for (const g of seam.extraGaps) {
-          carveSideOpening(mySide, isA ? g.a : g.b, g.halfW);
+          carveSideOpening(mySide, isA ? g.a : g.b, g.halfW, false);
         }
 
         // When both sides of the seam are mounted, stitch the exact crossing
@@ -1183,6 +1262,10 @@ export class SeamlessAtlasLayout {
           const endInB = vec(otherMouth.x + ux * punch, otherMouth.y + uy * punch);
           const elbow = seam.elbow;
           if (!skipSharedCorridor) {
+            const otherSeat = this.seats.get(otherId);
+            const otherThick = otherId === START_ZONE ? DEFAULT_CELL : SEAMLESS_CFG.borderWallThickPx;
+            const probeB = vec(otherMouth.x + ux * (otherThick + 105), otherMouth.y + uy * (otherThick + 105));
+            const anchorB = otherSeat ? findInteriorWalkableAnchor(otherSeat, otherId, probeB, otherThick) : null;
             if (elbow) {
               walk.carveCorridor(myMouth.x, myMouth.y, elbow.x, elbow.y, bridgeHw + thick, 'wall', def.id);
               walk.carveCorridor(elbow.x, elbow.y, otherMouth.x, otherMouth.y, bridgeHw + thick, 'wall', otherId);
@@ -1196,13 +1279,9 @@ export class SeamlessAtlasLayout {
               walk.carveCorridor(startInA.x, startInA.y, midMouth.x, midMouth.y, bridgeHw, 'ground', def.id);
               walk.carveCorridor(midMouth.x, midMouth.y, endInB.x, endInB.y, bridgeHw, 'ground', otherId);
             }
-            if (!walk.isWalkable(startInA.x, startInA.y)) {
-              const snapA = walk.snapToWalkable(startInA);
-              walk.carveCorridor(startInA.x, startInA.y, snapA.x, snapA.y, Math.max(48, bridgeHw * 0.65), 'ground', def.id);
-            }
-            if (!walk.isWalkable(endInB.x, endInB.y)) {
-              const snapB = walk.snapToWalkable(endInB);
-              walk.carveCorridor(endInB.x, endInB.y, snapB.x, snapB.y, Math.max(48, bridgeHw * 0.65), 'ground', otherId);
+            if (anchorB) {
+              const approachHwB = Math.max(54, bridgeHw * 0.68);
+              walk.carveCorridor(otherMouth.x, otherMouth.y, anchorB.x, anchorB.y, approachHwB, 'ground', otherId);
             }
             for (const g of seam.extraGaps) {
               const gMid = vec((g.a.x + g.b.x) / 2, (g.a.y + g.b.y) / 2);
@@ -1212,29 +1291,10 @@ export class SeamlessAtlasLayout {
               walk.carveCorridor(gMid.x, gMid.y, gB.x + ux * (thick + 45), gB.y + uy * (thick + 45), g.halfW, 'ground', otherId);
             }
             // Clear any blocking non-door scenery doodads inside the crossing throat in O(N) with AABB pre-reject!
-            if (liveDoodads && liveDoodads.length) {
-              const clearHalf = Math.max(72, bridgeHw - 18);
-              const segs: [Vec2, Vec2][] = elbow ? [[startInA, elbow], [elbow, endInB]] : [[startInA, endInB]];
-              const padBox = clearHalf + 64;
-              for (const [p0, p1] of segs) {
-                const vx = p1.x - p0.x, vy = p1.y - p0.y;
-                const l2 = vx * vx + vy * vy || 1;
-                const minX = Math.min(p0.x, p1.x) - padBox;
-                const maxX = Math.max(p0.x, p1.x) + padBox;
-                const minY = Math.min(p0.y, p1.y) - padBox;
-                const maxY = Math.max(p0.y, p1.y) + padBox;
-                compactInPlace(liveDoodads, d => {
-                  if (d.pos.x < minX || d.pos.x > maxX || d.pos.y < minY || d.pos.y > maxY) return true;
-                  if (d.door || d.anchor || d.kind === 'chasm' || d.kind === 'bridge' || d.kind === 'rotten_bridge'
-                    || d.kind === 'road' || d.kind === 'lantern_post' || d.kind === 'banner_post' || d.kind === 'signpost') return true;
-                  const proj = clamp(((d.pos.x - p0.x) * vx + (d.pos.y - p0.y) * vy) / l2, 0, 1);
-                  const cx = p0.x + vx * proj, cy = p0.y + vy * proj;
-                  const dx = d.pos.x - cx, dy = d.pos.y - cy;
-                  const lim = clearHalf + d.radius * 0.5;
-                  return dx * dx + dy * dy >= lim * lim;
-                });
-              }
-            }
+            const clearHalf = Math.max(72, bridgeHw - 18);
+            const segs: [Vec2, Vec2][] = elbow ? [[startInA, elbow], [elbow, endInB]] : [[startInA, endInB]];
+            if (anchorB) segs.push([otherMouth, anchorB]);
+            clearCorridorScenery(segs, clearHalf);
           }
 
           // Dress THIS region's half (myMouth -> halfEnd) of road flagstones & corridor edge props

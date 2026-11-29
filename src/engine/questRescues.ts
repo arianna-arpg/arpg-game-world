@@ -1,6 +1,7 @@
 import type { World } from './world';
 import type { QuestDef } from '../quests/types';
 import { MONSTERS } from '../data/monsters';
+import { START_ZONE } from '../data/zones';
 import { QUESTS } from '../quests/defs';
 
 /** Authored rescue objectives use ordinary NPC bodies, dialogue and account
@@ -13,6 +14,7 @@ export class QuestRescues {
   reconcile(): void {
     const w = this.w;
     if (w.clientActionHook || w.scene || !w.metaProgressionActive()) return;
+    let changed = false;
     for (const q of Object.values(QUESTS)) {
       const r = q.rescue;
       if (!r) continue;
@@ -23,7 +25,11 @@ export class QuestRescues {
         w.account.ledger[r.ledger] = 1;
         for (const feature of r.features) w.account.features.add(feature);
         w.accountDirty = true;
+        changed = true;
       }
+    }
+    if (changed && w.seamlessSurfaceActive) {
+      w.seamless?.reconcileRegion(START_ZONE);
     }
   }
 
@@ -42,6 +48,9 @@ export class QuestRescues {
     }
     w.markMetaDirty(w.localSeat);
     w.notice(r.message, '#c7adeb', 17, 'civic');
+    if (w.seamlessSurfaceActive) {
+      w.seamless?.reconcileRegion(START_ZONE);
+    }
   }
 
   update(): void {
@@ -55,14 +64,16 @@ export class QuestRescues {
     // A resident is never recaptured in a later life.
     if (freed && !w.ledger[r.ledger]) return;
     const tag = `quest_rescue:${q.id}`;
-    let npc = w.actors.find(a => a.tag === tag && !a.dead);
+    let npc = w.actors.find(a => a.tag === tag && !a.dead && w.inActiveRegion(a));
     if (!npc) {
       npc = w.createMonster(r.npc, 1, 'player');
       const bossId = w.zone.objective.kind === 'boss' ? w.zone.objective.id : undefined;
-      const boss = w.actors.find(a => a.defId === bossId);
+      const boss = w.actors.find(a => a.defId === bossId && w.inActiveRegion(a));
       const anchor = boss?.pos ?? w.player.pos;
       npc.pos = w.findFreeSpot({ x: anchor.x + r.offset.x, y: anchor.y + r.offset.y }, npc.radius);
-      npc.tag = tag; npc.fromZoneGen = false; w.actors.push(npc);
+      npc.tag = tag; npc.fromZoneGen = false;
+      if (w.seamlessSurfaceActive) npc.homeRegionId = w.zone.id;
+      w.actors.push(npc);
     }
     npc.name = freed ? MONSTERS[r.npc].name : r.captiveName;
     npc.look = freed ? r.freeLook : r.captiveLook;
