@@ -38,6 +38,7 @@ export type SkillTag =
   // 'construct', never hand-authored. Cloud-generic supports (Thunderhead,
   // Silver Lining, Slow Weather) gate on it; Cloudborne grantsTags it.
   | 'conjure'
+  | 'tether'
   | 'channel' | 'instant' | 'curse' | 'guard' | 'targeted'
   | 'mirage' | 'clone' | 'sweep' | 'overdrive' | 'overcharge' | 'heal'
   // 'persistent' marks contract summons that REVIVE on a timer (golems) —

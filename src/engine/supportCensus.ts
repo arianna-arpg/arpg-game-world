@@ -3,7 +3,7 @@ import type { World } from './world';
 
 /** Keys are shared with the spawn paths, including families shared across skills. */
 export const supportFamily = {
-  hive:(host:string)=>'__hive:'+host,
+  hive:(host:string,support?:string)=>support ? '__hive:'+host+':'+support : '__hive:'+host,
   dominate:(host:string)=>'__dominate:'+host,
   brood:(monster:string)=>'__brood:'+monster,
   proc:(id:string)=>'__proc:'+id,

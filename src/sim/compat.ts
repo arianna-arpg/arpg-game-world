@@ -42,9 +42,9 @@ import { SUPPORTS } from '../data/supports';
 import { PROCS } from '../data/procs';
 import { unreadPayloadRows } from '../data/graftReadSites';
 import {
-  SUPPORT_PAYLOAD_FIELDS, crewSkillsServed, effectiveSkillLevel, mechanismHolds,
+  SUPPORT_PAYLOAD_FIELDS, crewSkillsServed, effectiveSkillLevel, hostSockets, mechanismHolds,
   makeSkillInstance, minionSeatBoundFields, summonCrewOf, supportFitsInst,
-  supportRidesMinions, instanceBaseTags, grantedTags,
+  supportRidesMinions, instanceBaseTags,
   type SkillDef, type SupportDef,
   type SkillInstance,
 } from '../engine/skills';
@@ -2613,17 +2613,24 @@ export interface FitExplain {
 export function explainFit(def: SkillDef, sup: SupportDef, treeNodes?: string[]): FitExplain {
   const inst = pinHostTree(makeSkillInstance(def, 1, 3), treeNodes); // @branch hosts explain allocated
   const host = supportFitsInst(sup, inst);
-  const tags: readonly string[] = [...instanceBaseTags(inst), ...grantedTags(inst)];
+  const otherServing = hostSockets(inst).filter(s => s.def.id !== sup.id);
+  const tags: readonly string[] = [
+    ...instanceBaseTags(inst),
+    ...otherServing.flatMap(s => s.def.grantsTags ?? []),
+  ];
   const requires = (sup.requiresTags ?? []).map(t => ({ tag: t as string, present: tags.includes(t) }));
-  const excluded = (sup.excludeTags ?? []).filter(t => tags.includes(t)).map(t => t as string);
+  const excluded = [
+    ...(sup.excludeTags ?? []).filter(t => tags.includes(t)),
+    ...(sup.grantsTags ?? []).filter(gt => otherServing.some(s => s.def.excludeTags?.includes(gt))),
+  ].map(t => t as string);
   const openGate = !(sup.requiresTags?.length);
   const mechanisms = [...new Set([
     ...(sup.requiresMechanisms ?? []), ...(sup.rollBase ? veinMechanisms(sup.rollBase) : []),
   ])].map(m => ({
     mechanism: m,
     // The parameterized resolver ('affliction:bleed', 'status:power') —
-    // the same truth the socket gate runs.
-    present: mechanismHolds(m, inst),
+    // the same truth the socket gate runs (passing sup as asking).
+    present: mechanismHolds(m, inst, sup),
   }));
 
   const resolvedCrewDelivery = instanceDelivery(inst);

@@ -122,7 +122,7 @@ import { TOWN_PORTAL_CFG } from '../data/townportals';
 import { readTownPortals, type TownPortal, type TownPortalView } from './townportal';
 import { ProjectileArts, type ProjectileOrbit } from './projectileArts';
 import { satelliteItemCount } from './satelliteSpec';
-import { applyConversion, applyDot, applyHit, landLifeDamage, mitigateTyped, resistValue, rollSkillDamage, skillDamageBands, type DamagePacket } from './damage';
+import { applyConversion, applyDot, applyHit, landLifeDamage, mitigateTyped, resistValue, rollSkillDamage, skillCostFlatBonus, skillDamageBands, type DamagePacket } from './damage';
 import { ParryDamageWindow, parryCounter, type ParryDamage } from './parry';
 import { HIVECALL, hivecallNode, hivecallState, hivecallRescueFactor, hivecallFormDamage } from './hivecall';
 import { SEG_CFG, bodyWhere, nearestBody, noteBodyHit, reachTo, segR, segsHittable, stampSegFlash, tickSegFlash, woundCount, type SegBody } from './segments';
@@ -132,7 +132,7 @@ import { COMMAND_CFG, hasCommandKind, isDormant, issueCommand, NEUTRAL_RESET, ob
 import { alertScale, BEHAVIOR_CFG, BEHAVIOR_STATS, normalizeBrain, type ArenaRadius, type CommandState } from './brain';
 import { aiKitInstance, runAIActions } from './aiActions';
 import {
-  convertRuleHolds, crewBoardingOpen, effectiveSkillLevel, grantedTags, grimoireForm, guardBashSpec, guardBashReady, hostSockets, socketsWithGrafts, instanceAim, instanceBrood, instanceCascadePlan, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceConvert, instanceDelivery, instanceEchoes, instanceFollowUps, instanceFuse, instanceInnateMods, instanceMeta, instanceMetas, instanceMods, instanceOvercharge, instancePulsePlan, instanceSelfStack, instanceSizeOver, instanceStrikeTimings, instanceBirth, instanceSummon, instanceTameMod, instanceTargeting, instanceTethers, instanceThrongSources, instanceTrail, instanceTurret, instanceUseCharges, instanceVariance, instanceSequel, instanceContagion, instanceFissureTrail, instanceCurseField, instanceTrigger, instanceTriggerArmed, instanceTriggerLimit, instanceTriggerPermit, makeSkillGem, makeSkillInstance, rampValue, registerConvertRule, resolveSizeOver, rollCount, rollSkillRarity, rollSkillRarityWeighted, socketSpec, treeNodeOf, treeNodeRefusal, validTreeNodes, instanceChannel, bandPointsAt, BASH_CFG, CLASS_KIT_RARITY, CONSTRUCT_FORWARD_CFG, UNLEASH_CFG,
+  convertRuleHolds, crewBoardingOpen, effectiveSkillLevel, grantedTags, grimoireForm, guardBashSpec, guardBashReady, hostSockets, socketsWithGrafts, instanceAim, instanceBrood, instanceCascadePlan, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceConvert, instanceDelivery, instanceEchoes, instanceFollowUps, instanceFuse, instanceInnateMods, instanceMeta, instanceMetas, instanceMods, instanceOvercharge, instancePulsePlan, instanceSelfStack, instanceSizeOver, instanceStrikeTimings, instanceBirth, instanceSummon, instanceTameMod, instanceTargeting, instanceTethers, instanceThrongSources, instanceTrail, instanceTurret, instanceUseCharges, instanceVariance, instanceSequels, instanceContagion, instanceFissureTrail, instanceCurseField, instanceTrigger, instanceTriggerArmed, instanceTriggerLimit, instanceTriggerPermit, makeSkillGem, makeSkillInstance, rampValue, registerConvertRule, resolveSizeOver, rollCount, rollSkillRarity, rollSkillRarityWeighted, socketSpec, treeNodeOf, treeNodeRefusal, validTreeNodes, instanceChannel, bandPointsAt, BASH_CFG, CLASS_KIT_RARITY, CONSTRUCT_FORWARD_CFG, UNLEASH_CFG,
   CONCENTRATION_CFG, CONSTRUCT_KIND_AIMS, ECHO_STRIKE_LIFE_MAX, META_CHAIN_INTERVAL, TRIGGER_CFG, SEQUEL_CFG, CONTAGION_CFG, REFLEX_CFG, TAME_CFG, type TriggerKind, type EchoRiderSpec, AOE_SHAPE, AOE_BAND_DEPTH, bandSwingGeo,
   skillContextTags, skillCooldownSeconds, skillMaxLevel, SKILL_RARITIES, essenceTierForLevel, summonCrewOf, supportFitsInst,
   type SkillRarity,
@@ -1280,7 +1280,19 @@ export interface Projectile {
   patrol?: { points: Vec2[]; idx: number };
   /** SUFFUSION cargo: the ground effect this flight crossed and now
    *  carries — it re-blooms where the flight ends. */
-  suffuse?: { inst: SkillInstance; radius: number; linger: number; dmgMult: number };
+  suffuse?: {
+    inst: SkillInstance; radius: number; linger: number; dmgMult: number;
+    tickInterval: number; shape: number; arcRad?: number;
+    healTick?: number; forceDamage?: boolean;
+    sizeOver?: ReturnType<typeof resolveSizeOver>;
+    grow?: number;
+    exposureAfter?: number; exposureDomain?: boolean;
+    madden?: Zone['madden'];
+    emit?: Zone['emit']; emitStep?: number;
+    domain?: Zone['domain']; domainKey?: string;
+    flatBonus?: Partial<Record<DamageType, number>>;
+    curseAllies?: boolean;
+  };
 }
 
 /** A parent's resolved flight axes, pre-scaled by the inherit fraction, blended
@@ -4429,6 +4441,7 @@ export class World {
     caster: Actor; inst: SkillInstance; aim: Vec2;
     n: number; k: number; timer: number; interval: number;
     dmgMult: number; aoeMult: number; scaleStep: number; retarget: boolean;
+    chargesSpent?: number;
     /** THE ECHO'S MARK (2026-09-30): a 'target' delivery strikes only what
      *  targeting RESOLVED, and the train kept only the aim point, so every
      *  echo of a targeted strike or mend landed on nobody. The press's
@@ -4444,6 +4457,8 @@ export class World {
     caster: Actor; inst: SkillInstance; aim: Vec2; angle: number;
     timer: number; dmgMult: number; aoeMult: number;
     paidCost?: { mana: number; life: number };
+    chargesSpent?: number;
+    targetInfo?: ResolvedTarget;
   }[] = [];
   /** Running SALVOS (fire 'salvo' / the fireSalvo stat): the shots left in a
    *  Barrage-style burst, delivered one per beat AFTER the cast resolved —
@@ -4488,7 +4503,7 @@ export class World {
     due: number; caster: Actor; inst: SkillInstance;
   } & (
     | { kind: 'hit'; targetId: number; mult: number; depth: number;
-        flat?: Partial<Record<DamageType, number>>; force: boolean; hitEffects?: SkillEffect[]; hitOrigin?: Vec2; hitTier?: number }
+        flat?: Partial<Record<DamageType, number>>; force: boolean; hitEffects?: SkillEffect[]; hitOrigin?: Vec2; hitTier?: number; wasStealthed?: boolean }
     | { kind: 'buff'; fx: BuffEffect; durScale: number; mult: number; recipientId?: number }
   ))[] = [];
 
@@ -4938,11 +4953,13 @@ export class World {
     a.caromRun = null;
     const c = a as Actor & {
       caromSkill?: SkillInstance; caromHits?: Map<number, number>; caromRung?: Set<number>;
+      caromFlat?: Partial<Record<DamageType, number>>;
     };
     const inst = c.caromSkill;
     c.caromSkill = undefined;
     c.caromHits = undefined;
     c.caromRung = undefined;
+    c.caromFlat = undefined;
     a.endStatus(run.status);
     if (!opts?.quiet && inst && !a.dead) {
       this.movementMoment(a, inst, 'arrive');
@@ -24644,8 +24661,7 @@ export class World {
         for (const [id, inst] of prevInsts) {
           if (keep.get(id) === inst) continue;
           for (let i = 0; i < p.skills.length; i++) if (p.skills[i] === inst) p.skills[i] = null;
-          if (p.activeAuras.get(id)?.inst === inst) this.deactivateAura(p, id);
-          if (p.summonToggles.get(id)?.inst === inst) this.dismissSummonToggle(p, id);
+          this.shutdownSkillWorkings(p, inst);
         }
       }
       if (GRANT_CFG.autoSeat) {
@@ -24688,6 +24704,8 @@ export class World {
       const inst = m.knownSkills.get(skillId);
       const def = SUPPORTS[s.graft.support];
       if (!inst || !def) continue;
+      if (inst.sockets.some(x => x?.def.id === def.id)
+        || inst.grafts?.some(x => x.def.id === def.id)) continue;
       (inst.grafts ??= []).push({ def, level: s.graft.level ?? 1 });
     }
     // THE SKILL-MODE TREES (M1): a spent node's `graft` payload injects
@@ -24727,6 +24745,7 @@ export class World {
       scanMods(m.classDef.innate);
       scanMods(passiveMods);
       for (const mods of gearSheetMods.values()) scanMods(mods);
+      for (const mods of containerSheetMods.values()) scanMods(mods);
       const wornRows: WornGraftRow[] = [];
       for (const stat of wornGraftIds) {
         const seatRef = parseSlotGraftStat(stat);
@@ -25272,10 +25291,7 @@ export class World {
     for (let i = 0; i < p.skills.length; i++) {
       if (p.skills[i]?.def.id === skillId) p.skills[i] = null;
     }
-    if (p.activeAuras.has(skillId)) this.deactivateAura(p, skillId);
-    // A toggled summon contract dies with the skill that priced it — an
-    // unlearned skill must never keep an army running with no off-switch.
-    if (p.summonToggles.has(skillId)) this.dismissSummonToggle(p, skillId);
+    this.shutdownSkillWorkings(p, inst);
     // THE BOND DOES NOT LAUNDER: unlearning a companion skill kills its
     // tamed outright — no banking a living pet while the slot serves
     // another gem. The bond is REMEMBERED (stash): relearn the same skill
@@ -31675,7 +31691,8 @@ export class World {
     // A GRANTED skill sockets like a learned one — the stone lands on the
     // granting item's residence at the recalc below (THE LEGEND FABRIC).
     const inst = m.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
-    if (!gem || !inst || !supportFitsInstOrCrew(gem.def, inst, this.summonCrewSkills(inst), gem.rolled)) return false;
+    if (!gem || !inst || inst.sockets.some(s => s?.def.id === gem.def.id)
+      || !supportFitsInstOrCrew(gem.def, inst, this.summonCrewSkills(inst), gem.rolled)) return false;
     const free = inst.sockets.indexOf(null);
     if (free === -1) return false;
     // THE FIELD DISCIPLINE: socket surgery wants cold blades (sanctuary waives).
@@ -31684,11 +31701,23 @@ export class World {
       if (why) { this.failNote(seat.actor, skillId + ':discipline', why); return false; }
     }
     inst.sockets[free] = gem;
+    // Symmetric co-socket validation: placing this stone must not invalidate
+    // any already-socketed stone's structural mechanism or tag gates.
+    const crewAfter = this.summonCrewSkills(inst);
+    for (let i = 0; i < inst.sockets.length; i++) {
+      if (i === free) continue;
+      const other = inst.sockets[i];
+      if (other && !supportFitsInstOrCrew(other.def, inst, crewAfter, other.rolled)) {
+        inst.sockets[free] = null;
+        return false;
+      }
+    }
     removeFromBag(m.items, uid);
     // Worn slot grafts re-derive against the new socket: a duplicate worn
     // copy yields to the real stone, and a dormant worn gem WAKES the
     // moment this socket grants the mechanism it was refused for.
     this.recalcSeat(seat);
+    this.reconcileSocketToggles(seat.actor, inst);
     this.resyncMinionSupports(inst);
     this.markMetaDirty(seat);
     return true;
@@ -31712,8 +31741,69 @@ export class World {
     // Re-derive worn slot grafts: a worn copy that yielded to this stone
     // returns, and a worn gem whose mechanism LEFT with it goes dormant.
     this.recalcSeat(seat);
+    this.reconcileSocketToggles(seat.actor, inst);
     this.resyncMinionSupports(inst);
+    this.markMetaDirty(seat);
     return true;
+  }
+
+  /** Shut down every standing toggle/reservation owned by a departing skill instance. */
+  private shutdownSkillWorkings(p: Actor, inst: SkillInstance): void {
+    const id = inst.def.id;
+    if (p.activeAuras.get(id)?.inst === inst) this.deactivateAura(p, id);
+    if (p.summonToggles.get(id)?.inst === inst) this.dismissSummonToggle(p, id);
+    const hx = p.hexToggles.get(id);
+    if (hx && hx.inst === inst) {
+      p.reservedMana = Math.max(0, p.reservedMana - hx.reserved);
+      p.hexToggles.delete(id);
+    }
+    const st = p.strobes.get(id);
+    if (st && st.inst === inst) {
+      p.reservedMana = Math.max(0, p.reservedMana - st.reserved);
+      p.strobes.delete(id);
+    }
+    for (let zi = this.zones.length - 1; zi >= 0; zi--) {
+      const z = this.zones[zi];
+      if (z.caster === p && z.toggled && z.inst === inst) {
+        this.expireZone(z);
+        this.zones.splice(zi, 1);
+      }
+    }
+    if (inst.state) { inst.state.triggerOff = undefined; inst.state.trigAccum = undefined; }
+  }
+
+  /** Reconcile active reservations/toggles when sockets change on `inst` so
+   *  unsocketing Miasma, Hexbrand, Cast on Crit, or Blood Covenant never strands
+   *  locked mana/life or stale aura modifiers. */
+  private reconcileSocketToggles(p: Actor, inst: SkillInstance): void {
+    const id = inst.def.id;
+    if (!instanceTrigger(inst) && inst.state) {
+      inst.state.triggerOff = undefined;
+      inst.state.trigAccum = undefined;
+    }
+    const hx = p.hexToggles.get(id);
+    if (hx && hx.inst === inst && !socketSpec(inst, 'curseOnHit')) {
+      p.reservedMana = Math.max(0, p.reservedMana - hx.reserved);
+      p.hexToggles.delete(id);
+    }
+    if (instanceCurseField(inst)?.mode !== 'follow') {
+      for (let zi = this.zones.length - 1; zi >= 0; zi--) {
+        const z = this.zones[zi];
+        if (z.caster === p && z.toggled && z.follow && z.inst === inst) {
+          this.expireZone(z);
+          this.zones.splice(zi, 1);
+        }
+      }
+    }
+    const au = p.activeAuras.get(id);
+    const dv = inst.def.delivery;
+    if (au && au.inst === inst && dv.type === 'aura' && dv.mode === 'toggle'
+      && !(dv.overdrive && (p.overdrive[dv.overdrive.lane]?.debt ?? 0) > 0)) {
+      this.deactivateAura(p, id, true);
+      if (socketSpec(inst, 'auraDuration') === undefined) {
+        this.activateAura(p, inst, dv, p.sheet.get('aoeRadius', skillContextTags(inst), instanceMods(inst)));
+      }
+    }
   }
 
   /** Recover a stored skill's support without seating it. The native bag and
@@ -33286,10 +33376,11 @@ export class World {
     // A successful claim defeats the encounter once, before the enemy's tags
     // and team are cleared. Boss/hunt/cull ledgers cannot be stranded by taming.
     // This intentionally omits death bursts, corpses and ordinary kill drops.
-    const companionClaimCtx = this.killCtx(target, caster, caster.team === 'player');
+    const keeper = caster.construct && caster.owner ? caster.owner : caster;
+    const companionClaimCtx = this.killCtx(target, keeper, keeper.team === 'player');
     for (const r of killRules()) if (killRuleMatches(r, companionClaimCtx)) r.run(companionClaimCtx);
     for (const r of this.worldKillRules) if (killRuleMatches(r, companionClaimCtx)) r.run(companionClaimCtx);
-    this.tameCompanion(caster, target, def.id);
+    this.tameCompanion(keeper, target, def.id);
   }
 
   /** THE CLAIMING: the beast leaves its old life behind — pack, grudges,
@@ -37472,14 +37563,29 @@ export class World {
     if (gather || (mode === 'channel' && chan)) {
       const chSpec = gather ?? chan!;
       const total = Math.max(CAST_TIMING.minPulse, chSpec.interval / caster.speedFactor(inst));
+      const gPower = def.gauge ? gaugeSpend(inst, def.gauge, caster.gaugeEff(inst)!) : 1;
+      if (!caster.construct) (inst.state ??= {}).pressAt = this.time;
       const cc = this.consumeChargeCost(caster, inst);
+      const baseMult = cc.mult * roundMult * gPower;
+      this.attackSequences.opening(caster, inst, aim, baseMult);
+      const gTimings = gather && !pierced ? instanceStrikeTimings(inst) : undefined;
+      let gIndicator: number | undefined;
+      if (gTimings?.length && chSpec.brim) {
+        const bm = caster.brims ?? (caster.brims = new Map());
+        let bs = bm.get(def.id);
+        if (!bs) { bs = { fill: 0, inst, spec: chSpec.brim }; bm.set(def.id, bs); }
+        if (bs.fill <= 0 || bs.indicatorAt === undefined) bs.indicatorAt = rollStrikeMarker(gTimings);
+        gIndicator = bs.indicatorAt;
+      }
       caster.casting = {
         inst, mode: 'channel', aim: vec(aim.x, aim.y),
         elapsed: 0,
         total,
         held: true,
-        baseMult: cc.mult * roundMult,
+        baseMult,
         chargesSpent: cc.consumed,
+        ventRounds,
+        bankSteps,
         targetInfo: targetInfo ?? undefined,
         // trackAim:false channels fire their pulses at THIS stamped point
         // forever after — the black hole does not follow the cursor.
@@ -37493,6 +37599,8 @@ export class World {
           ? Math.max(0, chSpec.windup / caster.speedFactor(inst))
           : total,
         gather,
+        strikeTimings: gTimings?.length ? gTimings : undefined,
+        indicatorAt: gIndicator,
       };
       return true;
     }
@@ -37510,7 +37618,7 @@ export class World {
     const paid = caster.construct ? undefined : cost;
     // UNLEASH HONESTY: the seal bank's rest window ENDS at the PRESS —
     // stamped here so the cast bar's own runtime never banks its seals.
-    (inst.state ??= {}).pressAt = this.time;
+    if (!caster.construct) (inst.state ??= {}).pressAt = this.time;
     // THE CLOCK-AT-PRESS LEVER (SkillDef.cooldownAt 'press'): the
     // commitment starts the cooldown — the bar's runtime counts against
     // its own clock, and an interrupted cast still pays it.
@@ -37585,6 +37693,8 @@ export class World {
           * caster.sheet.get('effectDuration', skillContextTags(def), instanceMods(inst))),
         held: true, baseMult,
         chargesSpent: cc.consumed,
+        ventRounds,
+        bankSteps,
         targetInfo: targetInfo ?? undefined,
         paidCost: paid,
       };
@@ -37615,6 +37725,8 @@ export class World {
             Math.max(ocSpec.time, def.useTime) / caster.speedFactor(inst)),
           held: true, baseMult,
           chargesSpent: cc.consumed,
+          ventRounds,
+          bankSteps,
           targetInfo: targetInfo ?? undefined,
           paidCost: paid,
           stage: 0, sinceStage: 999, channelTime: 0,
@@ -37656,7 +37768,7 @@ export class World {
       // — it must never lengthen the action it slipped through. Hold combos
       // and idle presses keep the classic instant-use lock.
       if (pierced && caster.isReflex(inst)) caster.reflexLock = REFLEX_CFG.lock;
-      else caster.useLock = CAST_TIMING.afterInstant;
+      else caster.useLock = Math.max(caster.useLock, CAST_TIMING.afterInstant);
       return true;
     }
 
@@ -37671,6 +37783,7 @@ export class World {
       presses: effMode === 'multitude' ? 1 : undefined,
       paidCost: paid,
       ventRounds,
+      bankSteps,
     };
     return true;
   }
@@ -37816,6 +37929,14 @@ export class World {
        *  projectile shots) add them to their count; every other delivery
        *  resolves that many EXTRA times through the multitude train. */
       ventRounds?: number;
+      /** True when fired by a trigger meta-gem (rollTriggers) — triggered casts
+       *  never spend or restamp Unleash seals. */
+      triggered?: boolean;
+      /** True on sub-strikes dispatched from a multitude/stepsFromBank fan so
+       *  press-level once-only rites (empower, sacrifice, chrono) do not repeat. */
+      multitudeSub?: boolean;
+      /** Cooldown was already stamped on channel end; keep real-cast reactions live. */
+      cooldownStamped?: boolean;
     } = {},
   ): boolean {
     const effectTier = opts.tier ?? caster.tier;
@@ -37838,7 +37959,7 @@ export class World {
     // caster's OWN afflictions off — once per press (scheduled repeats
     // re-fire the delivery, never the absolution), and hit-independent:
     // an empty field still buys the relief.
-    if (def.selfCleanse && !opts.noRepeat) {
+    if (def.selfCleanse && !opts.noRepeat && !opts.multitudeSub) {
       this.ringAfflictions(caster, def.selfCleanse.stacksPortion);
     }
     // Tags granted by socketed supports count here too: a Dive-Bombed
@@ -37876,7 +37997,7 @@ export class World {
     // CROWD EMPOWERMENT (SkillDef.empower — the warcry-power shape): tally
     // the weighted enemies in reach (a boss counts for six men) and let
     // the POWER score feed the use's damage and/or a stacked buff.
-    if (def.empower && !opts.noRepeat) {
+    if (def.empower && !opts.noRepeat && !opts.multitudeSub) {
       const w = DEFENSE_CFG.empower.weights;
       let power = 0;
       for (const e of this.enemiesOf(caster, effectTier)) {
@@ -37901,13 +38022,13 @@ export class World {
     // super art's EYECATCH — the pane, and (solo) the held beat — fires as
     // the cast commits, for ANY caster through this one pipeline. Scheduled
     // repeats never re-flash (the chrono law's sibling, below).
-    if (def.ultimate && !opts.noRepeat) this.ultimateFlash(caster, def);
+    if (def.ultimate && !opts.noRepeat && !opts.multitudeSub) this.ultimateFlash(caster, def);
     // CHRONOMANCY (SkillDef.chrono → engine/timeflow.ts): the cast bends
     // TIME ITSELF — a timeflow hold exempting the caster's chosen circle,
     // its span riding effectDuration investment like any other duration.
     // One hold id per caster+skill, so a re-cast refreshes rather than
     // stacking; scheduled repeats/sequence steps never re-mint it.
-    if (def.chrono && !opts.noRepeat) {
+    if (def.chrono && !opts.noRepeat && !opts.multitudeSub) {
       this.castChrono(caster, def.chrono, `chrono:${caster.id}:${def.id}`,
         def.chrono.duration * caster.sheet.get('effectDuration', tags, extra),
         def.name);
@@ -37917,7 +38038,7 @@ export class World {
     // takes; a flock-less cast just casts.
     {
       const sac = socketSpec(inst, 'sacrifice');
-      if (sac && !opts.noRepeat) {
+      if (sac && !opts.noRepeat && !opts.multitudeSub) {
         let pick2: Actor | null = null;
         let best = sac.radius;
         for (const m of this.actors) {
@@ -38013,14 +38134,31 @@ export class World {
       const count = runes.length;
       const last = runes[runes.length - 1] as RuneId;
       caster.runes = [];
+      const invCd = def.cooldown + caster.sheet.get('addedCooldown', tags, extra);
+      if (!opts.noCooldown && !opts.cooldownStamped && invCd > 0 && !instanceUseCharges(inst)?.magazine) {
+        this.stampSkillCooldown(caster, inst, def.cooldown);
+      }
       this.showSelfRelease(caster, inst);
       const payload = makeInvocationPayload(inst, SKILLS[rule.skillId], last);
+      const runeMult = 1 + (instanceInvocation(inst)?.damagePerRune ?? rule.dmgPerRune ?? 0.15) * count;
+      for (const r of this.pendingRepeats) {
+        if (r.caster === caster && r.inst === inst) {
+          r.inst = payload;
+          r.dmgMult *= runeMult;
+        }
+      }
       noteProcCue(caster, rule.releaseCue === false ? false : {
         profile: 'rune', color: RUNE_INFO[last]?.color ?? def.color, ...rule.releaseCue,
       }, 'invoke', rule.id, count);
       this.executeSkill(caster, payload, aim, {
-        dmgMult: (1 + (instanceInvocation(inst)?.damagePerRune ?? rule.dmgPerRune ?? 0.15) * count) * useMult,
-        noCooldown: true, noRepeat: true,
+        dmgMult: runeMult * useMult,
+        cooldownStamped: true,
+        noCooldown: opts.noCooldown,
+        noRepeat: opts.noRepeat,
+        repeat: opts.repeat,
+        paidCost: opts.paidCost,
+        chargesSpent: opts.chargesSpent,
+        ventRounds: opts.ventRounds,
       });
       return true;
     }
@@ -38034,48 +38172,6 @@ export class World {
       }
     }
 
-    // AIM TRANSFORMS (AimSpec — skill-innate or support-grafted): a random
-    // bearing inside a locked sector, or a PLAYED SEQUENCE of bearings.
-    // Scheduled steps arrive with their absolute bearing pre-baked; repeats
-    // (Multistrike) arrive fresh and replay the whole figure.
-    if (opts.strikeAngle !== undefined) {
-      const reach = Math.max(48, dist(caster.pos, aim));
-      aim = vec(caster.pos.x + Math.cos(opts.strikeAngle) * reach,
-        caster.pos.y + Math.sin(opts.strikeAngle) * reach);
-      caster.facing = opts.strikeAngle;
-    } else {
-      const aimSpec = instanceAim(inst);
-      if (aimSpec?.sequence?.steps.length) {
-        const seq = aimSpec.sequence;
-        const baseAng = angleTo(caster.pos, aim);
-        const reach = Math.max(48, dist(caster.pos, aim));
-        // Attack/cast speed quickens the figure's beat.
-        const pause = Math.max(0.05, seq.pause / caster.speedFactor(inst));
-        for (let i = 1; i < seq.steps.length; i++) {
-          this.pendingSteps.push({
-            caster, inst, aim: vec(aim.x, aim.y),
-            angle: baseAng + seq.steps[i] * Math.PI / 180,
-            timer: pause * i,
-            dmgMult: useMult, aoeMult: opts.aoeMult ?? 1,
-            paidCost: opts.paidCost,
-          });
-        }
-        const a0 = baseAng + seq.steps[0] * Math.PI / 180;
-        aim = vec(caster.pos.x + Math.cos(a0) * reach, caster.pos.y + Math.sin(a0) * reach);
-        caster.facing = a0;
-      } else if (aimSpec?.random) {
-        const baseAng = angleTo(caster.pos, aim);
-        const reach = Math.max(48, dist(caster.pos, aim));
-        const spread = Math.min(Math.PI * 2,
-          (aimSpec.random.spreadDeg * Math.PI / 180)
-          * caster.sheet.get('randomArc', tags, extra));
-        const ang = baseAng + (aimSpec.random.offsetDeg ?? 0) * Math.PI / 180
-          + rand(-spread / 2, spread / 2);
-        aim = vec(caster.pos.x + Math.cos(ang) * reach, caster.pos.y + Math.sin(ang) * reach);
-        caster.facing = ang;
-      }
-    }
-
     // THE VENT PRESS (useCharges.ventAll — THE SCALD KIT K2): the rounds the
     // press spent GROW the cast. COUNT deliveries fold them into their own
     // count below (storm strikes, projectile shots — more columns, more
@@ -38083,7 +38179,8 @@ export class World {
     // the multitude train (the stepsFromBank law, spending all).
     const ventRounds = opts.ventRounds ?? 0;
     const ventCounts = def.delivery.type === 'storm' || def.delivery.type === 'projectile';
-    // Multitude strikes: one full resolution per press.
+    // Multitude strikes: one full resolution per press (dispatched BEFORE AimSpec
+    // so each strike plays its figure or random spread from the true base aim).
     const repeats = Math.max(1, opts.repeat ?? 1) + (ventCounts ? 0 : ventRounds);
     if (def.castPolicy?.repeats !== false && repeats > 1) {
       // MOVEMENT MULTITUDE (Flickerstep): presses become a staggered TRAIN,
@@ -38098,15 +38195,72 @@ export class World {
           dmgMult: useMult, aoeMult: opts.aoeMult ?? 1,
           scaleStep: caster.sheet.get('repeatScale', tags, extra),
           retarget: caster.sheet.get('repeatRetarget', tags, extra) > 0,
+          chargesSpent: opts.chargesSpent,
         });
-        return this.executeSkill(caster, inst, aim, { ...opts, repeat: 1, ventRounds: ventCounts ? opts.ventRounds : 0 });
+        return this.executeSkill(caster, inst, aim, {
+          ...opts, dmgMult: useMult, repeat: 1, multitudeSub: true,
+          ventRounds: ventCounts ? opts.ventRounds : 0,
+        });
       }
       let ok = true;
       for (let i = 0; i < repeats; i++) {
-        ok = this.executeSkill(caster, inst, aim,
-          { ...opts, repeat: 1, noCooldown: i > 0 || opts.noCooldown, ventRounds: ventCounts ? opts.ventRounds : 0 }) && ok;
+        ok = this.executeSkill(caster, inst, aim, {
+          ...opts, dmgMult: useMult, repeat: 1, multitudeSub: true,
+          noCooldown: i > 0 || opts.noCooldown,
+          noRepeat: i > 0 || opts.noRepeat,
+          paidCost: i === 0 ? opts.paidCost : undefined,
+          ventRounds: ventCounts ? opts.ventRounds : 0,
+        }) && ok;
       }
       return ok;
+    }
+
+    const savedFacing = caster.facing;
+    try {
+    // AIM TRANSFORMS (AimSpec — skill-innate or support-grafted): a random
+    // bearing inside a locked sector, or a PLAYED SEQUENCE of bearings.
+    // Scheduled steps arrive with their absolute bearing pre-baked; repeats
+    // (Multistrike) arrive fresh and replay the whole figure. Channel pulses
+    // (keepFacing) measure offsets from the rate-limited/spun channel facing
+    // and restore it on exit so turnRate and Orbital Sweep are never clobbered.
+    if (opts.strikeAngle !== undefined) {
+      const reach = Math.max(48, dist(caster.pos, aim));
+      aim = vec(caster.pos.x + Math.cos(opts.strikeAngle) * reach,
+        caster.pos.y + Math.sin(opts.strikeAngle) * reach);
+      caster.facing = opts.strikeAngle;
+    } else {
+      const aimSpec = instanceAim(inst);
+      if (aimSpec?.sequence?.steps.length) {
+        const seq = aimSpec.sequence;
+        const baseAng = opts.keepFacing ? savedFacing : angleTo(caster.pos, aim);
+        const reach = Math.max(48, dist(caster.pos, aim));
+        // Attack/cast speed quickens the figure's beat.
+        const pause = Math.max(0.05, seq.pause / caster.speedFactor(inst));
+        for (let i = 1; i < seq.steps.length; i++) {
+          this.pendingSteps.push({
+            caster, inst, aim: vec(aim.x, aim.y),
+            angle: baseAng + seq.steps[i] * Math.PI / 180,
+            timer: pause * i,
+            dmgMult: useMult, aoeMult: opts.aoeMult ?? 1,
+            paidCost: undefined,
+            chargesSpent: opts.chargesSpent,
+            targetInfo: targetInfo ?? undefined,
+          });
+        }
+        const a0 = baseAng + seq.steps[0] * Math.PI / 180;
+        aim = vec(caster.pos.x + Math.cos(a0) * reach, caster.pos.y + Math.sin(a0) * reach);
+        caster.facing = a0;
+      } else if (aimSpec?.random) {
+        const baseAng = opts.keepFacing ? savedFacing : angleTo(caster.pos, aim);
+        const reach = Math.max(48, dist(caster.pos, aim));
+        const spread = Math.min(Math.PI * 2,
+          (aimSpec.random.spreadDeg * Math.PI / 180)
+          * caster.sheet.get('randomArc', tags, extra));
+        const ang = baseAng + (aimSpec.random.offsetDeg ?? 0) * Math.PI / 180
+          + rand(-spread / 2, spread / 2);
+        aim = vec(caster.pos.x + Math.cos(ang) * reach, caster.pos.y + Math.sin(ang) * reach);
+        caster.facing = ang;
+      }
     }
 
     // Resolve target-derived payloads, then consume what should be consumed.
@@ -38634,21 +38788,11 @@ export class World {
           }
         }
       }
-      const perMana = caster.sheet.get('costDamage_mana', tags, extra);
-      const perLife = caster.sheet.get('costDamage_life', tags, extra);
-      const total = (opts.paidCost.mana * perMana + opts.paidCost.life * perLife)
-        * (def.addedEffectiveness ?? 1);
-      if (total > 0) {
+      const costBonus = skillCostFlatBonus(caster, inst, opts.paidCost);
+      if (costBonus) {
         flatBonus = { ...(flatBonus ?? {}) };
-        const entries = Object.entries(def.baseDamage ?? {}) as [DamageType, [number, number]][];
-        let mass = 0;
-        for (const [, r] of entries) mass += (r[0] + r[1]) / 2;
-        if (mass > 0) {
-          for (const [k, r] of entries) {
-            flatBonus[k] = (flatBonus[k] ?? 0) + total * ((r[0] + r[1]) / 2 / mass);
-          }
-        } else {
-          flatBonus.physical = (flatBonus.physical ?? 0) + total;
+        for (const [k, v] of Object.entries(costBonus) as [DamageType, number][]) {
+          flatBonus[k] = (flatBonus[k] ?? 0) + v;
         }
       }
     }
@@ -38661,7 +38805,7 @@ export class World {
     // stamped by the press that spends the last round (useSkill) — a
     // mid-mag use must never touch the clock. cooldownAt 'press' skills
     // stamped at the press already (the clock-at lever).
-    if (!opts.noCooldown && !instanceUseCharges(inst)?.magazine
+    if (!opts.noCooldown && !opts.cooldownStamped && !instanceUseCharges(inst)?.magazine
       && def.cooldownAt !== 'press') {
       this.stampSkillCooldown(caster, inst, def.cooldown);
     }
@@ -38739,12 +38883,16 @@ export class World {
     // 'follow' wears it as a toggled aura, reserving mana while it burns;
     // 'ground' plants a long-lived patch at the cursor — recasting
     // relocates the one patch.
+    let curseFieldHandled = false;
+    let cfFollow = false;
     {
       const cf = instanceCurseField(inst);
       if (cf && tags.has('curse')) {
         const cfRadius = cf.radius * aoeScale;
         const cfTick = cf.tickInterval ?? 0.7;
         const cfMult = (cf.damageScale ?? 0.5) * useMult;
+        const cfShape = Math.round(caster.sheet.get('aoeShape', tags, extra));
+        const cfHex = caster.sheet.get('hexBlast', tags, extra);
         if (cf.mode === 'follow') {
           const reserve = (cf.reservePct ?? 0.25) * caster.maxMana();
           if (caster.reservedMana + reserve > caster.maxMana()) {
@@ -38758,16 +38906,30 @@ export class World {
             caster, inst, color: cosmeticColor,
             delay: 0, exploded: true,
             linger: 1, tickInterval: cfTick, tickTimer: 0,
-            shape: 0, facing: caster.facing,
+            shape: cfShape, facing: caster.facing,
             dmgMult: cfMult, depth: 1,
             follow: true, toggled: true, reserved: reserve,
+            domain: d.type === 'ground' ? d.domain : undefined,
+            domainKey: d.type === 'ground' && d.domain ? def.id : undefined,
             madden: this.maddenBankOf(inst),
             flatBonus,
           });
+          if (cfHex > 0) {
+            this.zones.push({ tier: effectTier,
+              pos: vec(caster.pos.x, caster.pos.y), radius: cfRadius,
+              caster, inst, color: '#b06bd4',
+              delay: 0.9, exploded: false,
+              linger: 0, tickInterval: 0.5, tickTimer: 0,
+              shape: cfShape, facing: caster.facing,
+              dmgMult: cfHex * useMult, depth: 1,
+              forceDamage: true,
+            });
+          }
+          cfFollow = true;
         } else {
           for (let zi = this.zones.length - 1; zi >= 0; zi--) {
             const z = this.zones[zi];
-            if (z.caster === caster && z.inst.def.id === def.id) {
+            if (z.caster === caster && z.inst.def.id === def.id && z.cursePatch) {
               this.expireZone(z);
               this.zones.splice(zi, 1);
             }
@@ -38777,28 +38939,58 @@ export class World {
           const at = this.clampPos(vec(
             caster.pos.x + Math.cos(caster.facing) * dd,
             caster.pos.y + Math.sin(caster.facing) * dd), 10, undefined, { tier: effectTier });
+          const cfLinger = (cf.duration ?? 10) * caster.sheet.get('effectDuration', tags, extra);
+          const cfSizeOver = resolveSizeOver(instanceSizeOver(inst));
+          const cfExp = socketSpec(inst, 'exposure');
+          const cfZe = socketSpec(inst, 'zoneEmit');
+          const cfRotate = caster.sheet.get('aoeSpin', tags, extra, 0);
+          const cfPend = hostSockets(inst).find(s => s.def.pendulum)?.def.pendulum;
           this.zones.push({ tier: effectTier,
-            pos: at, radius: cfRadius,
+            pos: at, radius: cfRadius * (cfSizeOver?.from ?? 1),
             caster, inst, color: cosmeticColor,
             delay: 0, exploded: true,
-            linger: (cf.duration ?? 10) * caster.sheet.get('effectDuration', tags, extra),
+            linger: cfLinger, linger0: cfLinger,
             tickInterval: cfTick, tickTimer: 0,
-            shape: 0, facing: caster.facing,
+            shape: cfShape, facing: caster.facing,
             dmgMult: cfMult, depth: 1,
             cursePatch: true,
+            domain: d.type === 'ground' ? d.domain : undefined,
+            domainKey: d.type === 'ground' && d.domain ? def.id : undefined,
             // The relocated patch keeps the skill's bank (one bank per skill).
             madden: this.maddenBankOf(inst),
+            sizeOver: cfSizeOver,
+            radius0: cfSizeOver ? cfRadius : undefined,
+            grow: socketSpec(inst, 'zoneGrow'),
+            exposure: cfExp?.after ? { after: cfExp.after, dwell: new Map<number, number>() } : undefined,
+            exposureDomain: cfExp?.domain ? true : undefined,
+            emit: cfZe ? { skillId: cfZe.skillId, interval: cfZe.interval, at: cfZe.at, bearing: cfZe.bearing } : undefined,
+            emitStep: socketSpec(inst, 'cadence')?.intervalStep,
+            rotate: cfRotate !== 0 ? cfRotate : undefined,
+            pendulum: cfPend ? { arc: cfPend.arcDeg * Math.PI / 180, period: cfPend.period, base: caster.facing } : undefined,
             flatBonus,
           });
+          if (cfHex > 0) {
+            this.zones.push({ tier: effectTier,
+              pos: vec(at.x, at.y), radius: cfRadius,
+              caster, inst, color: '#b06bd4',
+              delay: 0.9, exploded: false,
+              linger: 0, tickInterval: 0.5, tickTimer: 0,
+              shape: cfShape, facing: caster.facing,
+              dmgMult: cfHex * useMult, depth: 1,
+              forceDamage: true,
+            });
+          }
+          this.mintAftermath(caster, inst, at, cfRadius, cfShape,
+            caster.facing, cfMult, tags, extra, undefined, undefined, undefined, effectTier);
           fieldAt = at;
         }
-        const fieldCueZone = this.zones[this.zones.length - 1];
-        if (def.fieldCue !== false) {
+        const fieldCueZone = this.zones.find(z => z.caster === caster && z.inst === inst && (z.cursePatch || z.toggled));
+        if (fieldCueZone && def.fieldCue !== false) {
           fieldCueZone.fieldCue = def.fieldCue ?? {};
           fieldCueZone.tier = effectTier ?? 0;
           this.flashes.push({ ...combatCueFlash(fieldCueZone.pos, fieldCueZone.fieldCue.form ?? 'field_form', fieldCueZone.radius, 0, def.fieldCue?.color ?? cosmeticColor), recoveryCueTier: fieldCueZone.tier });
         }
-        return true;
+        curseFieldHandled = true;
       }
     }
 
@@ -38806,7 +38998,7 @@ export class World {
       pos: { ...caster.pos }, radius: caster.radius * COSMETIC_CFG.cast.radiusScale, color: cosmeticColor,
       life: COSMETIC_CFG.cast.lifetime, maxLife: COSMETIC_CFG.cast.lifetime, cosmeticMotif: cosmeticPaint.motif,
     });
-    switch (d.type) {
+    if (!curseFieldHandled) switch (d.type) {
       case 'projectile': {
         let count = rollCount(d.count, Math.round(caster.sheet.get('projectileCount', tags, extra)))
           + this.projectileArts.count(caster, inst)
@@ -39039,8 +39231,21 @@ export class World {
         // The crescent's geometry, hoisted for the shared tail below.
         let sweepR = 0, sweepArc = 0;
         if (sweeping) {
-          sweepR = Math.min(140, Math.max(70, (caster.radius + d.range) * 1.35));
+          sweepR = Math.min(200, Math.max(50, reach * 1.35 * aoeScale));
           sweepArc = (d.arcDeg * Math.PI / 180) * Math.sqrt(aoeScale) * arcScale;
+          // Close the inner-eye blind spot at launch: melee-contact foes and
+          // Ancestral Call targets standing inside CRESCENT_INNER take the
+          // blade's launch pass and join the shared struck Set (no double-dip).
+          const innerReach = sweepR * CRESCENT_INNER;
+          for (const enemy of this.enemiesOf(caster, effectTier)) {
+            if (enemy.tier !== effectTier || struck.has(enemy.id)) continue;
+            const nb = nearestBody(enemy, caster.pos);
+            if (dist(caster.pos, nb.pos) - nb.r > innerReach) continue;
+            if (Math.abs(angleDiff(caster.facing, angleTo(caster.pos, nb.pos))) > sweepArc / 2) continue;
+            struck.add(enemy.id);
+            noteBodyHit(enemy, nb.seg);
+            this.resolveHit(caster, inst, enemy, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
+          }
           const speed = 480 * caster.sheet.get('sweepSpeed', tags, extra);
           const travel = 210 * caster.sheet.get('sweepRange', tags, extra)
             * Math.min(2, caster.sheet.get('effectDuration', tags, extra));
@@ -39061,7 +39266,8 @@ export class World {
             life: 0.2, maxLife: 0.2, arc: { facing: caster.facing, arcRad: sweepArc }, fx: d.fx ?? skillStrikeVoice(inst.def.id),
           });
           // The wave's launch point is the sweep's area anchor.
-          fieldAt = vec(caster.pos.x, caster.pos.y);
+          fieldAt = vec(caster.pos.x + Math.cos(caster.facing) * sweepR * 0.5,
+                        caster.pos.y + Math.sin(caster.facing) * sweepR * 0.5);
         } else {
           this.releaseStruckSummons(caster, inst, body => {
             if (banded) return inAoe(bandC, bandGeo!.halfWidth, AOE_SHAPE.band, caster.facing, body.pos, body.radius);
@@ -39155,6 +39361,10 @@ export class World {
         // anchor, facing and arc, never the swing's sector).
         // (A banded swing's sequels mint off its strip — Seismic March walks
         // a band of the same width; the kindred rule reads the true figure.)
+        this.spawnAftershocks(caster, inst, fieldAt ?? caster.pos,
+          sweeping ? sweepR : banded ? bandGeo!.halfWidth : reach,
+          sweeping ? AOE_SHAPE.crescent : banded ? AOE_SHAPE.band : swingShape,
+          undefined, effectTier);
         this.mintAftermath(caster, inst,
           banded && !sweeping ? vec(bandC.x, bandC.y) : vec(caster.pos.x, caster.pos.y),
           sweeping ? sweepR : banded ? bandGeo!.halfWidth : reach,
@@ -39336,7 +39546,33 @@ export class World {
             for (const e of more) {
               this.resolveHit(caster, inst, e, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
               this.showSkillArrival(caster, inst, e.pos, e.radius + 14, e.tier);
+              const hexExtra = tags.has('curse') ? caster.sheet.get('hexBlast', tags, extra) : 0;
+              if (hexExtra > 0) {
+                this.zones.push({ tier: effectTier,
+                  pos: vec(e.pos.x, e.pos.y), radius: 90 * aoeScale,
+                  caster, inst, color: '#b06bd4',
+                  delay: 0.9, exploded: false,
+                  linger: 0, tickInterval: 0.5, tickTimer: 0,
+                  shape: caster.sheet.get('aoeShape', tags, extra),
+                  facing: caster.facing,
+                  dmgMult: hexExtra * useMult, depth: 1,
+                  forceDamage: true,
+                });
+              }
             }
+          }
+          const hex = tags.has('curse') ? caster.sheet.get('hexBlast', tags, extra) : 0;
+          if (hex > 0) {
+            this.zones.push({ tier: effectTier,
+              pos: vec(targetInfo.actor.pos.x, targetInfo.actor.pos.y), radius: 90 * aoeScale,
+              caster, inst, color: '#b06bd4',
+              delay: 0.9, exploded: false,
+              linger: 0, tickInterval: 0.5, tickTimer: 0,
+              shape: caster.sheet.get('aoeShape', tags, extra),
+              facing: caster.facing,
+              dmgMult: hex * useMult, depth: 1,
+              forceDamage: true,
+            });
           }
           if (d.splash) {
             const splash = d.splash * aoeScale;
@@ -39475,6 +39711,11 @@ export class World {
         // triangle or the classic wedge as its own sector — with the walk
         // still marching the CAST bearing (an inverted sigil faces home;
         // the quake does not).
+        this.spawnAftershocks(caster, inst,
+          sigiled ? sigilC : vec(caster.pos.x + Math.cos(caster.facing) * range * 0.5, caster.pos.y + Math.sin(caster.facing) * range * 0.5),
+          sigiled ? sigilR : range,
+          sigiled ? coneSigil : AOE_SHAPE.sector,
+          undefined, effectTier);
         this.mintAftermath(caster, inst,
           sigiled ? sigilC : vec(caster.pos.x, caster.pos.y),
           sigiled ? sigilR : range,
@@ -39768,9 +40009,8 @@ export class World {
           pull: d.pull,
           pullRadius: d.pullRadius ? d.pullRadius * aoeScale : undefined,
           drift: d.drift,
-          // Growth: innate (Upheaval) or grafted (Overgrowth's zoneGrow —
-          // the delivery's own is the base and wins when present).
-          grow: d.grow ?? socketSpec(inst, 'zoneGrow'),
+          // Growth: innate (Upheaval) and grafted (Overgrowth's zoneGrow) sum additively.
+          grow: ((d.grow ?? 0) + (socketSpec(inst, 'zoneGrow') ?? 0)) || undefined,
           // The breathing envelope (resolved above): radius0 anchors the
           // walk; while it rides, grow/retract stand down.
           sizeOver,
@@ -39822,7 +40062,7 @@ export class World {
           // emitter where the skill brings none.
           emit: d.emit ?? (() => {
             const ze = socketSpec(inst, 'zoneEmit');
-            return ze ? { skillId: ze.skillId, interval: ze.interval, at: ze.at } : undefined;
+            return ze ? { skillId: ze.skillId, interval: ze.interval, at: ze.at, bearing: ze.bearing } : undefined;
           })(),
           // The emitter's cadence: a socketed graft retunes the spec's own
           // (Volcano's settling eruption; Accelerando's gathering storm).
@@ -39944,7 +40184,7 @@ export class World {
                 curseAllies,
                 pull: d.pull,
                 drift: d.drift,
-                grow: d.grow ?? socketSpec(inst, 'zoneGrow'),
+                grow: ((d.grow ?? 0) + (socketSpec(inst, 'zoneGrow') ?? 0)) || undefined,
                 // Ripples breathe too — each on the same walk from its own
                 // (scaleStep-shrunk) birth radius.
                 sizeOver,
@@ -40387,6 +40627,7 @@ export class World {
         // Damage along the corridor is applied during movement (update()).
         (caster as Actor & { dashSkill?: SkillInstance }).dashSkill = inst;
         (caster as Actor & { dashHits?: Set<number> }).dashHits = new Set();
+        (caster as Actor & { dashFlat?: Partial<Record<DamageType, number>> }).dashFlat = flatBonus;
         // Fire Walker: a trail spec from the delivery OR the moveTrail stat.
         const mt = caster.sheet.get('moveTrail', tags, extra);
         (caster as Actor & { dashTrailSpec?: typeof d.trailZone }).dashTrailSpec =
@@ -40450,6 +40691,7 @@ export class World {
         (caster as Actor & { caromSkill?: SkillInstance }).caromSkill = inst;
         (caster as Actor & { caromHits?: Map<number, number> }).caromHits = new Map();
         (caster as Actor & { caromRung?: Set<number> }).caromRung = new Set();
+        (caster as Actor & { caromFlat?: Partial<Record<DamageType, number>> }).caromFlat = flatBonus;
         // effectDuration folded into the scale here — applyStatus must not
         // fold it twice, so the ride's true seconds ride the ratio alone.
         const rideDef = STATUS_DEFS[rideStatus];
@@ -40531,14 +40773,16 @@ export class World {
       }
 
       case 'leap': {
-        // Echoes and repeats don't re-launch (a mid-air re-leap left the
-        // caster permanently untargetable) — the SLAM repeats instead.
-        if (caster.leap || opts.noRepeat) {
+        // Echoes and mid-air collisions don't re-launch (a mid-air re-leap left
+        // the caster permanently untargetable) — true post-landing repeats DO
+        // re-launch (Closing Instinct / Multistrike), while constructs and
+        // rapid sequence sub-steps repeat the SLAM in place.
+        if (caster.leap || ((caster.construct || opts.strikeAngle !== undefined) && opts.noRepeat)) {
           const radius = d.radius * aoeScale;
           for (const e of this.enemiesOf(caster, effectTier)) {
             if (e.tier !== effectTier) continue; // (the sovereignty gate)
             if (dist(caster.pos, e.pos) - e.radius <= radius) {
-              this.resolveHit(caster, inst, e, useMult, undefined, undefined, undefined, undefined, undefined, undefined, effectTier);
+              this.resolveHit(caster, inst, e, useMult, undefined, flatBonus, undefined, undefined, undefined, undefined, effectTier);
             }
           }
           // THE MALLET: the repeated slam is a blast where it stands.
@@ -40569,7 +40813,7 @@ export class World {
           from: vec(caster.pos.x, caster.pos.y), dest,
           total: d.airTime, timer: d.airTime,
           radius: d.radius * aoeScale,
-          inst, dmgMult: useMult,
+          inst, dmgMult: useMult, flatBonus,
           wasUntargetable: caster.untargetable,
           // CAST HONESTY (LeapDelivery.telegraph): the landing ring rides
           // the leap state — drawn at dest all flight, dodge-readable.
@@ -41474,21 +41718,29 @@ export class World {
     // exempt: an echo is already a repeat (an ancestral ghost swings ONCE,
     // never a Multistrike train), and their casts must never stamp the
     // shared instance's Unleash bank (inst.state belongs to the owner).
-    if (def.castPolicy?.repeats !== false && ((!opts.noRepeat && !opts.noCooldown) || opts.componentUse) && !caster.construct?.echo) {
+    if (!cfFollow && def.castPolicy?.repeats !== false && ((!opts.noRepeat && !opts.noCooldown) || opts.componentUse) && !caster.construct?.echo) {
       let repeats = Math.round(caster.sheet.get('repeatCount', tags, extra))
         // Charge-fed trains (Riftstorm): every charge burned is one more
         // beat — the Multistrike twin of projectilesPerCharge.
         + Math.round((instanceChargeCost(inst)?.repeatsPerCharge ?? 0) * (opts.chargesSpent ?? 0));
       const unleashMax = caster.sheet.get('unleashMax', tags, extra);
-      if (unleashMax > 0) {
-        const st = (inst.state ??= {});
-        // The rest window runs from the LAST COMPLETION to the PRESS that
-        // began this use — the bar itself banks nothing (a long cast must
-        // never self-seal; the tradeoff is true idleness).
-        const restEnd = st.pressAt ?? this.time;
-        repeats += Math.min(Math.round(unleashMax), Math.max(0,
-          Math.floor((restEnd - (st.lastUseAt ?? -999)) / UNLEASH_CFG.interval)));
-        st.lastUseAt = this.time;
+      if (unleashMax > 0 && !opts.triggered) {
+        if (caster.construct) {
+          const prev = caster.construct.lastUseAt ?? this.time;
+          repeats += Math.min(Math.round(unleashMax), Math.max(0,
+            Math.floor((this.time - prev) / UNLEASH_CFG.interval)));
+          caster.construct.lastUseAt = this.time;
+        } else {
+          const st = (inst.state ??= {});
+          // The rest window runs from the LAST COMPLETION to the PRESS that
+          // began this use — the bar itself banks nothing (a long cast must
+          // never self-seal; the tradeoff is true idleness).
+          const restEnd = st.pressAt ?? this.time;
+          repeats += Math.min(Math.round(unleashMax), Math.max(0,
+            Math.floor((restEnd - (st.lastUseAt ?? -999)) / UNLEASH_CFG.interval)));
+          st.lastUseAt = this.time;
+          st.pressAt = undefined;
+        }
       }
       if (repeats > 0) {
         // Independent paid components have no second windup of their own;
@@ -41500,7 +41752,7 @@ export class World {
         // handed spec-less payloads have no spec to ask, and a CLAIM keeps one
         // roll per press (the cooldown is tryTame's retry economy).
         const echoSpec = instanceTargeting(inst);
-        const echoMark = instanceDelivery(inst).type === 'target' && targetInfo
+        const echoMark = (instanceDelivery(inst).type === 'target' || def.tags.includes('movement')) && targetInfo
           && echoSpec && echoSpec.target !== 'corpse' && !def.effects.some(f => f.type === 'tame')
           ? targetInfo.actor ?? (targetInfo.self ? caster : undefined) : undefined;
         this.pendingRepeats.push({
@@ -41509,6 +41761,7 @@ export class World {
           dmgMult: useMult, aoeMult: opts.aoeMult ?? 1,
           scaleStep: caster.sheet.get('repeatScale', tags, extra),
           retarget: caster.sheet.get('repeatRetarget', tags, extra) > 0,
+          chargesSpent: opts.chargesSpent,
           mark: echoMark,
           // THE FEEDER LOCALITY (2026-07-22, the user's ruling): the train
           // carries NO payment — cost-as-damage mints once, on the pressed
@@ -41579,11 +41832,12 @@ export class World {
     // REMNANT ON CAST (Remnant Conduit): a real use of an elemental school
     // may leave a remnant a step away — collect it to empower the NEXT cast.
     // Sits AFTER consume so this cast's drop can't feed itself.
-    if (!opts.noRepeat && !opts.noCooldown && !caster.construct && !caster.owner
+    if (!opts.noRepeat && !opts.noCooldown && !caster.construct
+      && (!caster.owner || (caster.kind === 'minion' && caster.team === 'player'))
       && this.remnants.length < 14) {
       const rc = caster.sheet.get('remnantOnCast', tags, extra);
       if (rc > 0 && chance(Math.min(0.5, rc))) {
-        const els = ELEMENTAL_TYPES.filter(el => def.tags.includes(el));
+        const els = ELEMENTAL_TYPES.filter(el => tags.has(el));
         if (els.length) {
           const ang = rand(0, Math.PI * 2);
           const r = rand(40, 70);
@@ -41604,7 +41858,7 @@ export class World {
     // invoking skill sits on the bar. Channels bank on their own 1/s tick
     // instead (their pulses arrive here noCooldown and stay silent), and
     // invoke payloads never re-bank what they burned.
-    if (!opts.noRepeat && !opts.noCooldown && !caster.construct && !def.invokes) {
+    if (!opts.noRepeat && !opts.noCooldown && !caster.construct && !def.invokes && !inst.invocationHost) {
       this.bankRune(caster, def);
     }
     // THE COMBO GRAMMAR (engine/sequence.ts): a completed REAL use joins
@@ -41613,7 +41867,7 @@ export class World {
     // a cast the grammar may read; only what it BURNED never re-banks).
     if (!opts.noRepeat && !opts.noCooldown && !caster.construct) {
       // THE BEAT LAW: a chain step joins the ring as its HOST's beat.
-      this.recordCast(caster, def, inst.chainOf);
+      this.recordCast(caster, inst.invocationHost?.def ?? def, inst.chainOf);
       markBodyAction(caster, inst, this.time, angleTo(caster.pos, aim));
     }
     // THE WITNESS LANE (engine/mimic.ts mimicWitness): a completed enemy
@@ -41684,6 +41938,9 @@ export class World {
     }
     if (!caster.dead) this.presenceMoment(caster, 'pulse');
     return true;
+    } finally {
+      if (opts.keepFacing && caster.casting?.inst !== inst) caster.facing = savedFacing;
+    }
   }
 
   private presencePulseAt = new WeakMap<Actor, number>();
@@ -41752,7 +42009,7 @@ export class World {
       let watch = !!rules || caster.sheet.usesCondition('comboVaried')
         || caster.sheet.usesCondition('comboRepeated')
         || caster.sheet.armedFamily('proc_', idx.all).some(id => idx.comboReaders.has(id));
-      if (!watch && (caster.kind === 'player' || caster.kind === 'mercenary')) {
+      if (!watch && (caster.kind === 'player' || caster.kind === 'mercenary' || caster.kind === 'minion')) {
         outer: for (const inst of caster.skills) {
           if (!inst) continue;
           for (const m of instanceMods(inst)) {
@@ -42044,7 +42301,9 @@ export class World {
    *  refreshes instead of stacking. */
   private addTether(a: Actor, b: Actor, spec: TetherSpec, inst: SkillInstance, owner: Actor): void {
     if (a === b || a.dead || b.dead) return;
+    const affects = spec.affects ?? 'enemies';
     this.tethers = this.tethers.filter(t => !(t.skillId === inst.def.id
+      && t.link === spec.link && t.visual === spec.visual && t.affects === affects
       && ((t.a === a && t.b === b) || (t.a === b && t.b === a))));
     const extra = instanceMods(inst);
     const type: DamageType = spec.damageType ?? 'physical';
@@ -42652,20 +42911,23 @@ export class World {
    *  with an imposed cooldown via ordinary addedCooldown mods). Capped
    *  alive per caster per skill. */
   private corpseSpawn(caster: Actor, inst: SkillInstance, at: Vec2, n: number): void {
-    const cs = socketSpec(inst, 'corpseSpawn');
-    if (!cs) return;
-    const births = cs.perCorpse ? n : (cs.count ?? 1);
-    const key = supportFamily.hive(inst.def.id);
-    for (let i = 0; i < births; i++) {
-      if (this.actors.filter(m => m.owner === caster && !m.dead
-        && m.sourceSkillId === key).length >= cs.max) return;
-      const crawler = this.createMonster(cs.monsterId, caster.level, caster.team, caster);
-      crawler.sourceSkillId = key;
-      crawler.lifespan = cs.duration;
-      crawler.pos = this.clampPos(
-        vec(at.x + rand(-22, 22), at.y + rand(-22, 22)), crawler.radius);
-      this.actors.push(crawler);
-      this.emergeBody(crawler, { host: true }); // THE EMERGENCE GRAMMAR: the crawler bursts out of the eaten body
+    const sockets = hostSockets(inst).filter(s => !!s.def.corpseSpawn);
+    for (let si = 0; si < sockets.length; si++) {
+      const s = sockets[si];
+      const cs = s.def.corpseSpawn!;
+      const births = cs.perCorpse ? n : (cs.count ?? 1);
+      const key = supportFamily.hive(inst.def.id, si > 0 ? s.def.id : undefined);
+      for (let i = 0; i < births; i++) {
+        if (this.actors.filter(m => m.owner === caster && !m.dead
+          && m.sourceSkillId === key).length >= cs.max) break;
+        const crawler = this.createMonster(cs.monsterId, caster.level, caster.team, caster);
+        crawler.sourceSkillId = key;
+        crawler.lifespan = cs.duration;
+        crawler.pos = this.clampPos(
+          vec(at.x + rand(-22, 22), at.y + rand(-22, 22)), crawler.radius);
+        this.actors.push(crawler);
+        this.emergeBody(crawler, { host: true }); // THE EMERGENCE GRAMMAR: the crawler bursts out of the eaten body
+      }
     }
   }
 
@@ -43549,14 +43811,19 @@ export class World {
     c.look = d.look ?? CONSTRUCT_LOOKS[d.kind];
     c.radius = d.kind === 'trap' || d.kind === 'mine' ? 8 : 13;
     c.level = caster.level;
+    const isSelfCast = castInst === sourceInst;
     c.construct = {
       kind: d.kind,
       castInst,
       range: d.range,
       timer: d.interval ?? 0,
+      lastUseAt: this.time,
     };
     if (d.kind === 'trap' || d.kind === 'mine') {
-      c.construct = groundDeviceState({ kind: d.kind, ...d.deviceTrigger }, castInst, d.range);
+      c.construct = {
+        ...groundDeviceState({ kind: d.kind, ...d.deviceTrigger }, castInst, d.range),
+        lastUseAt: this.time,
+      };
       if (d.kind === 'trap') this.deviceContacts.watch(c);
     }
     // AIM IDENTITY: live-aiming kinds wear the renderer's aim tick; frozen
@@ -43619,7 +43886,7 @@ export class World {
     // forwarded sockets (fit-gated, forward-priced); the old full-instanceMods
     // source leaked a SECOND unpriced copy of every rideable gem's numbers.
     c.sheet.setSource('parentSkill',
-      castInst === sourceInst ? [] : instanceInnateMods(sourceInst));
+      isSelfCast ? [] : instanceInnateMods(sourceInst));
     c.sheet.setSource('owner', [
       mod('damage', 'more', caster.sheet.get('minionDamage', tags, extra) - 1),
       mod('life', 'more', caster.sheet.get('minionLife', tags, extra) - 1),
@@ -43765,7 +44032,25 @@ export class World {
   // ----------------------------------------------------------------- auras --
 
   private activateAura(caster: Actor, inst: SkillInstance, d: AuraDelivery, aoeScale: number): void {
-    if (caster.activeAuras.has(inst.def.id)) return; // duration refresh below
+    const tags = skillContextTags(inst);
+    const extra = instanceMods(inst);
+    // DURATION AURAS (auraDuration graft): the aura burns for a span and
+    // COSTS its mana (paid by the press) instead of reserving — capped by
+    // the durationAuraCap stat; the OLDEST burning duration-aura gives way.
+    const asDuration = socketSpec(inst, 'auraDuration');
+    const existing = caster.activeAuras.get(inst.def.id);
+    if (existing) {
+      if (Number.isFinite(existing.remaining)) {
+        const span = asDuration
+          ? asDuration.seconds * caster.sheet.get('effectDuration', tags, extra)
+          : (d.duration ?? 5) * caster.sheet.get('effectDuration', tags, extra);
+        existing.remaining = Math.max(existing.remaining, span);
+        existing.radius = d.aura.radius * aoeScale;
+        existing.shape = caster.sheet.get('aoeShape', tags, extra);
+        existing.inst = inst;
+      }
+      return;
+    }
     // OVERDRIVE toggles: ONE per lane (a second same-lane toggle would
     // corrupt the ledger). Checked here; the lane INSTALLS only after every
     // bail-out below has passed (an orphaned lane would be unreachable by
@@ -43774,12 +44059,6 @@ export class World {
       this.failNote(caster, inst.def.id + ':lane', 'already overdriven');
       return;
     }
-    const tags = skillContextTags(inst);
-    const extra = instanceMods(inst);
-    // DURATION AURAS (auraDuration graft): the aura burns for a span and
-    // COSTS its mana (paid by the press) instead of reserving — capped by
-    // the durationAuraCap stat; the OLDEST burning duration-aura gives way.
-    const asDuration = socketSpec(inst, 'auraDuration');
     // LIFE RESERVATION (reserveLife graft): the toggle locks LIFE instead
     // of mana — the blood pact rides the same ceiling as overdrive.
     const bloodPact = !asDuration && socketSpec(inst, 'reserveLife') !== undefined;
@@ -45622,6 +45901,7 @@ export class World {
     // grows, swings). A gate that admits what cannot ride is a lie.
     const sizeOver = resolveSizeOver(instanceSizeOver(inst));
     const grow = socketSpec(inst, 'zoneGrow');
+    const exp = socketSpec(inst, 'exposure');
     const rotate = caster.sheet.get('aoeSpin', tags, extra, 0);
     const pend = hostSockets(inst).find(s => s.def.pendulum)?.def.pendulum;
     const radius = 80 * caster.sheet.get('aoeRadius', tags, extra);
@@ -45641,7 +45921,9 @@ export class World {
       healTick: healField?.amount,
       dmgMult: healField ? 0 : 0.4 * useMult, depth: 1,
       forceDamage: !healField,
-      emit: zoneEmit ? { skillId: zoneEmit.skillId, interval: zoneEmit.interval, at: zoneEmit.at } : undefined,
+      emit: zoneEmit ? { skillId: zoneEmit.skillId, interval: zoneEmit.interval, at: zoneEmit.at, bearing: zoneEmit.bearing } : undefined,
+      exposure: exp?.after ? { after: exp.after, dwell: new Map<number, number>() } : undefined,
+      exposureDomain: exp?.domain ? true : undefined,
       madden: this.maddenBankOf(inst),
       sizeOver,
       radius0: sizeOver ? radius : undefined,
@@ -45669,19 +45951,29 @@ export class World {
     a: Actor, inst: SkillInstance, spec: DropZoneSpec, at: Vec2,
     facing: number, linger?: number,
   ): void {
-    const dso = resolveSizeOver(spec.sizeOver);
-    const hold = linger ?? spec.duration;
+    const tTags = skillContextTags(inst);
+    const tExtra = instanceMods(inst);
+    const rad = spec.radius * a.sheet.get('aoeRadius', tTags, tExtra);
+    const dso = resolveSizeOver(spec.sizeOver ?? instanceSizeOver(inst));
+    const hold = linger !== undefined
+      ? linger
+      : spec.duration * a.sheet.get('effectDuration', tTags, tExtra);
+    const exp = socketSpec(inst, 'exposure');
     this.zones.push({
-      pos: vec(at.x, at.y), radius: spec.radius * (dso?.from ?? 1),
+      pos: vec(at.x, at.y), radius: rad * (dso?.from ?? 1),
       tier: a.tier, // Trail patches retain their emission story when the caster changes floors.
       caster: a, inst, color: inst.def.color,
       delay: 0, exploded: true,
       linger: hold, linger0: hold,
       tickInterval: spec.tickInterval ?? 0.4, tickTimer: 0.2,
-      shape: 0, facing,
+      shape: a.sheet.get('aoeShape', tTags, tExtra), facing,
       dmgMult: spec.damageScale ?? 0.5, depth: 1,
+      forceDamage: true,
       sizeOver: dso,
-      radius0: dso ? spec.radius : undefined,
+      radius0: dso ? rad : undefined,
+      grow: socketSpec(inst, 'zoneGrow'),
+      exposure: exp?.after ? { after: exp.after, dwell: new Map<number, number>() } : undefined,
+      exposureDomain: exp?.domain ? true : undefined,
     });
   }
 
@@ -46094,17 +46386,24 @@ export class World {
         }
       }
     }
-    const scale = caster.sheet.get('moveExplode', tags, extra)
-      + (phase === 'depart' ? caster.sheet.get('departSplash', tags, extra) : 0);
+    const moveExp = caster.sheet.get('moveExplode', tags, extra);
+    const depSplash = phase === 'depart' ? caster.sheet.get('departSplash', tags, extra) : 0;
+    const scale = moveExp + depSplash;
     if (scale <= 0) return;
     const radius = 85 * caster.sheet.get('aoeRadius', tags, extra);
+    const shape = caster.sheet.get('aoeShape', tags, extra);
     for (const e of this.enemiesOf(caster)) {
       if (!sameStory(caster, e)) continue; // the blast is a touch (the sovereignty gate)
-      if (dist(at, e.pos) - e.radius > radius) continue;
+      if (!inAoe(at, radius, shape, caster.facing, e.pos, e.radius)) continue;
       this.resolveHit(caster, inst, e, scale, 1, undefined, true);
     }
-    this.flashes.push({ pos: vec(at.x, at.y), radius, color: cosmeticSkillPaint(this, caster, inst.def.id).color ?? inst.def.color, life: 0.3, maxLife: 0.3,
+    this.flashes.push({ pos: vec(at.x, at.y), radius, shape, color: cosmeticSkillPaint(this, caster, inst.def.id).color ?? inst.def.color, life: 0.3, maxLife: 0.3,
       fx: skillMovementVoice(inst.def.id, 'impact'), facing: caster.facing, recoveryCueTier: caster.tier });
+    this.spawnAftershocks(caster, inst, at, radius, shape, 1, caster.tier);
+    this.mintAftermath(caster, inst, at, radius, shape, caster.facing, scale, tags, extra, undefined, undefined, undefined, caster.tier);
+    if (phase === 'depart' && depSplash > 0 && moveExp <= 0) {
+      this.dropLingerField(caster, inst, at);
+    }
     // THE MALLET: the movement eruption is a blast — dive-bomb your bell.
     this.frontSplash(caster, inst, at, radius);
     this.strikeSurfaces(caster, at, radius);
@@ -46227,8 +46526,10 @@ export class World {
     if (total <= 0) return;
     const dur = Math.max(0.2, fx.duration
       * caster.sheet.get('effectDuration', tags, extra));
+    const oh = fx.resource === 'life' ? caster.sheet.get('overheal', tags, extra) : 0;
     target.restoreStreams.push({
       resource: fx.resource, perSec: total / dur, remaining: total,
+      overheal: oh > 0 ? oh : undefined,
       feedingCue: fx.feedingCue ?? inst.def.feedingCue,
     });
     // The pour is a GAIN EVENT (depth 0 — a drink is real play): sympathy
@@ -46325,14 +46626,22 @@ export class World {
     const hot = socketSpec(inst, 'healOverTime');
     if (hot) {
       const total = raw * hot.factor;
+      const oh = caster.sheet.get('overheal', tags, extra);
       target.restoreStreams.push({
         resource: 'life', perSec: total / hot.seconds, remaining: total,
+        overheal: oh > 0 ? oh : undefined,
         onHeal: inst.frameHeal || inst.carriedFieldMend ? (amount: number) => {
           this.frameArts.healed(caster, inst, target, amount);
           if (amount > 0 && inst.carriedFieldMend && target !== caster && !this.hostileTo(caster, target)) inst.carriedFieldMend();
         } : undefined,
         feedingCue: inst.def.feedingCue,
       });
+      if (target.gainEvents.length < 64) {
+        target.gainEvents.push({
+          kind: 'restore', id: 'life', depth: 0,
+          n: total, dur: hot.seconds, tags: inst.def.tags,
+        });
+      }
       return 0;
     }
     const landed = target.healBy(raw);
@@ -46885,6 +47194,7 @@ export class World {
     fromFuse = false,
     hitEffects?: SkillEffect[],
     hitOrigin?: Vec2, hitTier?: number,
+    fuseStealthed = false,
   ): void {
     if (PERF_SLABS.active) PERF_SLABS.hitsResolved++;
     depth = Math.max(depth, inst.procChainDepth ?? 0);
@@ -46898,6 +47208,7 @@ export class World {
       const fuse = instanceFuse(inst);
       if (fuse) {
         const fTags = skillContextTags(inst, grantedTags(inst));
+        const wasStealthed = concealmentActive(caster, this.time) || caster.sheet.get('invisible') > 0;
         this.pendingFuses.push({
           kind: 'hit',
           due: this.time + fuse.delay
@@ -46905,6 +47216,7 @@ export class World {
           caster, inst, targetId: target.id,
           mult: dmgMult, depth, flat: flatBonus, force: forceDamage, hitEffects,
           hitOrigin: { ...(hitOrigin ?? caster.pos) }, hitTier: hitTier ?? caster.tier,
+          wasStealthed,
         });
         this.text(vec(target.pos.x, target.pos.y - target.radius - 8),
           fuse.tell ?? '…', def.color, 11);
@@ -46987,9 +47299,9 @@ export class World {
     // anyone, investable for the committed; backstabMult stacks on top for
     // the positional art). Alert is raised AFTER the hit, so the first
     // blow from the dark is the rewarded one.
-    if ((concealmentActive(caster, this.time) || caster.sheet.get('invisible') > 0)
+    if ((fuseStealthed || concealmentActive(caster, this.time) || caster.sheet.get('invisible') > 0)
       && target.aiTargetId !== caster.id && target.team !== caster.team && this.time >= target.alertUntil) {
-      const amb = caster.sheet.get('ambushBonus', skillContextTags(def), extra);
+      const amb = caster.sheet.get('ambushBonus', skillContextTags(inst), extra);
       if (amb > 0) {
         dmgMult *= 1 + amb;
         this.text(vec(target.pos.x, target.pos.y - 18), 'AMBUSH!', '#b8d0ff', 13, 'combat');
@@ -47009,9 +47321,9 @@ export class World {
     // PROXIMITY (the point-blank graft): up to the stat's bonus at touch,
     // tapering linearly to nothing at DEFENSE_CFG.proximity.radius.
     {
-      const prox = caster.sheet.get('proximityDamage', skillContextTags(def), extra);
+      const prox = caster.sheet.get('proximityDamage', skillContextTags(inst), extra);
       if (prox > 0) {
-        const near = 1 - Math.min(1, dist(caster.pos, target.pos) / DEFENSE_CFG.proximity.radius);
+        const near = 1 - Math.min(1, dist(hitOrigin ?? caster.pos, target.pos) / DEFENSE_CFG.proximity.radius);
         if (near > 0) dmgMult *= 1 + prox * near;
       }
     }
@@ -47594,6 +47906,7 @@ export class World {
             const delay = cg.delay ?? CONTAGION_CFG.delay;
             this.pendingContagions.push({
               when: this.time + delay, caster, skillId: sid,
+              sourceInst: inst,
               level: effectiveSkillLevel(inst), host: target,
               at: vec(target.pos.x, target.pos.y), gen: gen + 1, seen,
               damageScale: cg.damageScale ?? 1,
@@ -48767,6 +49080,15 @@ export class World {
               if (r > 0) {
                 rupture = dps * afflictionSpan * r;
                 ruptureType = sdef.dotType;
+              } else if (tags.has('curse')) {
+                const cr = caster.sheet.get('curseRupture', tags, extra);
+                if (cr > 0) {
+                  const rolled = Object.values(packet.amounts).reduce((s, v) => s + (v ?? 0), 0);
+                  if (rolled > 0) {
+                    rupture = rolled * cr;
+                    ruptureType = (['fire', 'cold', 'lightning'] as const).find(e => tags.has(e)) ?? 'chaos';
+                  }
+                }
               }
             }
           } else if (sdef && !sdef.dotType) {
@@ -48777,7 +49099,10 @@ export class World {
                 rupture = rolled * r;
                 // The rupture takes the skill's element (Living Bomb = fire).
                 ruptureType = (['fire', 'cold', 'lightning'] as const)
-                  .find(e => def.tags.includes(e)) ?? 'chaos';
+                  .find(e => tags.has(e)) ?? 'chaos';
+                if (sdef.cullsAtLethal) {
+                  dpsOut = rupture * caster.sheet.get('doomDot', tags, extra);
+                }
               }
             }
           }
@@ -48957,8 +49282,9 @@ export class World {
     // the standing read (Actor.isWet: wading / swimming / soaked / rain-wet
     // — the scald fold's own truth), so a river, a rainstorm and a shore all
     // arm it exactly as the basin's pools do.
-    const wetHere = dealt > 0 && target.isWet();
-    if (dealt > 0) {
+    const hitLanded = dealt > 0 || afflictionCarry > 0;
+    const wetHere = hitLanded && target.isWet();
+    if (hitLanded) {
       const wetArmed = wetHere
         ? caster.sheet.armedFamily('applyWet_', STATUS_IDS, extra) : [];
       const applyArmed = caster.sheet.armedFamily('apply_', STATUS_IDS, extra);
@@ -48971,7 +49297,7 @@ export class World {
         if (ch <= 0 || !chance(Math.min(1, ch + bonusChance))) continue;
         const sdef = STATUS_DEFS[sid];
         const dps = sdef.dotType
-          ? Math.max((sdef.hitMagnitude ?? 0) * this.projectileArts.basis(caster, inst, target, packet, dealt, sid), baselineStatusDps(sid, this.zone.level))
+          ? Math.max((sdef.hitMagnitude ?? 0) * (this.projectileArts.basis(caster, inst, target, packet, dealt, sid) + afflictionCarry), baselineStatusDps(sid, this.zone.level))
             * potencyFor(sid) / Math.max(0.5, durScale)
           : 0;
         // Stat-granted DOOMS (Creeping Doom): the derived power ARMS the
@@ -48980,7 +49306,7 @@ export class World {
         let armedType: DamageType | undefined;
         let dpsOut2 = dps;
         if (sdef.cullsAtLethal) {
-          armed = Math.max((sdef.hitMagnitude ?? 0.4) * dealt,
+          armed = Math.max((sdef.hitMagnitude ?? 0.4) * (dealt + afflictionCarry),
             baselineStatusDps(sid, this.zone.level)) * potencyFor(sid);
           armedType = 'chaos';
           dpsOut2 = armed * caster.sheet.get('doomDot', tags, extra);
@@ -49000,6 +49326,15 @@ export class World {
             if (r > 0) {
               armed = dps * sdef.duration * durScale * r;
               armedType = sdef.dotType;
+            } else if (tags.has('curse')) {
+              const cr = caster.sheet.get('curseRupture', tags, extra);
+              if (cr > 0) {
+                const rolled = Object.values(packet.amounts).reduce((s, v) => s + (v ?? 0), 0);
+                if (rolled > 0) {
+                  armed = rolled * cr;
+                  armedType = (['fire', 'cold', 'lightning'] as const).find(e => def.tags.includes(e)) ?? 'chaos';
+                }
+              }
             }
           }
         } else if (!sdef.dotType) {
@@ -50665,6 +51000,7 @@ export class World {
    *  telegraphed beat — resolved by updatePendingContagions. */
   private pendingContagions: {
     when: number; caster: Actor; skillId: string; level: number;
+    sourceInst?: SkillInstance;
     host: Actor; at: Vec2; gen: number; seen: Set<number>; damageScale: number;
   }[] = [];
 
@@ -50681,8 +51017,11 @@ export class World {
       const sdef = SKILLS[c.skillId];
       if (!sdef) continue;
       const at = !c.host.dead ? vec(c.host.pos.x, c.host.pos.y) : c.at;
-      const minted = makeSkillInstance(sdef, c.level);
-      (minted.state ??= {}).contagion = { gen: c.gen, seen: c.seen };
+      const minted: SkillInstance = c.sourceInst && c.sourceInst.def.id === sdef.id
+        ? { ...c.sourceInst, state: { contagion: { gen: c.gen, seen: c.seen } } }
+        : c.sourceInst
+          ? { ...this.mintMetaInstance(c.caster, c.sourceInst, c.skillId), state: { contagion: { gen: c.gen, seen: c.seen } } }
+          : { ...makeSkillInstance(sdef, c.level), state: { contagion: { gen: c.gen, seen: c.seen } } };
       this.executeSkill(c.caster, minted, vec(at.x, at.y), {
         targetInfo: { pos: vec(at.x, at.y), actor: !c.host.dead ? c.host : undefined },
         dmgMult: c.damageScale,
@@ -55510,7 +55849,8 @@ export class World {
               noteBodyHit(enemy, nb.seg);
               // Corridor grazes can be tuned down (Closing Fang: the
               // arrival is the bite, not the trip past).
-              this.resolveHit(a, inst, enemy, inst.def.delivery.corridorScale ?? 1);
+              const dashFlat = (a as Actor & { dashFlat?: Partial<Record<DamageType, number>> }).dashFlat;
+              this.resolveHit(a, inst, enemy, inst.def.delivery.corridorScale ?? 1, undefined, dashFlat);
               // THE CHARGE CARRY (DashDelivery.onContact — the grab
               // fabric): the run's first valid CONTACT is seized and
               // dragged for the remainder of the run. The catch is a BODY
@@ -55627,7 +55967,7 @@ export class World {
           // grab or trail payload. Clear before arrival effects, which may
           // themselves launch a fresh dash with its own metadata.
           Object.assign(a, {
-            dashSkill: undefined, dashHits: undefined,
+            dashSkill: undefined, dashHits: undefined, dashFlat: undefined,
             dashConjureSpec: undefined, conjTrailDist: undefined,
             dashVentSpec: undefined, ventTrailDist: undefined,
             dashTrailSpec: undefined, trailDist: undefined,
@@ -55707,7 +56047,8 @@ export class World {
               if ((caromC.caromHits?.get(enemy.id) ?? -1) > this.time) continue;
               caromC.caromHits?.set(enemy.id, this.time + rehit);
               noteBodyHit(enemy, nb.seg);
-              this.resolveHit(a, inst, enemy, spec?.contactScale ?? 1);
+              const caromFlat = (a as Actor & { caromFlat?: Partial<Record<DamageType, number>> }).caromFlat;
+              this.resolveHit(a, inst, enemy, spec?.contactScale ?? 1, undefined, caromFlat);
             }
             // THE MALLET: bells rung and pots popped along the roll, once
             // per ride (the dash corridor's own ledger law).
@@ -58239,6 +58580,21 @@ export class World {
             if (sick) this.useSkill(c, st.castInst, sick.pos);
             break;
           }
+          if (instanceTargeting(st.castInst)?.target === 'corpse' && !grimoireForm(st.castInst)) {
+            const reach = Math.min(st.range, instanceTargeting(st.castInst)!.castRange);
+            const corpses = this.corpses.filter(cp =>
+              (cp.tier ?? this.spoilStoryAt(cp.pos)) === c.tier && dist(c.pos, cp.pos) <= reach);
+            if (corpses.length) {
+              const foes = this.enemiesOf(c).filter(e => dist(c.pos, e.pos) <= st.range + 160);
+              const pickCorpse = foes.length
+                ? corpses.sort((a, b) =>
+                    Math.min(...foes.map(f => dist(a.pos, f.pos)))
+                    - Math.min(...foes.map(f => dist(b.pos, f.pos))))[0]
+                : corpses.sort((a, b) => dist(c.pos, a.pos) - dist(c.pos, b.pos))[0];
+              if (pickCorpse) this.useSkill(c, st.castInst, pickCorpse.pos);
+            }
+            break;
+          }
           let best: Actor | null = null, bestD = st.range;
           for (const e of this.enemiesOf(c)) {
             const d = dist(c.pos, e.pos);
@@ -58270,6 +58626,7 @@ export class World {
               || !wasArming && this.deviceContacts.crosses(c, e)));
           if (prey && st.castInst) {
             c.useLock = 0; c.mana = c.maxMana();
+            st.spentDevice = true;
             // EXECUTE, never cast: a payload with a cast bar would die with
             // the trap the same frame and never land (the eaten-blast bug).
             this.executeSkill(c, st.castInst, prey.pos, { keepFacing: true });
@@ -58400,8 +58757,13 @@ export class World {
             // charge-up's wind, plus a played figure's step train. The 2s
             // cap governs the GLIDE, not a swing already underway.
             const seq = instanceAim(st.castInst)?.sequence;
-            const stay = Math.max(c.skillUseTime(st.castInst),
-              st.castInst.def.chargeUp?.maxTime ?? 0)
+            const startedCast = c.casting as Actor['casting'];
+            const castSpan = startedCast?.gather?.brim
+              ? startedCast.gather.brim.fillTime / Math.max(0.2, c.speedFactor(st.castInst)) + 0.5
+              : startedCast?.mode === 'overcharge'
+                ? Math.max(startedCast.total + 0.3, 2.7)
+                : Math.max(c.skillUseTime(st.castInst), st.castInst.def.chargeUp?.maxTime ?? 0);
+            const stay = castSpan
               + (seq ? seq.steps.length * seq.pause + 0.2 : 0) + 0.35;
             c.lifespan = st.echoCasts > 0
               ? Math.max(c.lifespan, stay + 0.4)
@@ -58498,8 +58860,12 @@ export class World {
             if (!st.started) {
               st.started = true;
               c.useLock = 0; c.mana = c.maxMana();
+              const vd = instanceDelivery(st.castInst).type;
+              const spin = c.sheet.get('channelAutoSpin',
+                skillContextTags(st.castInst.def), instanceMods(st.castInst)) > 0;
+              const vDist = (vd === 'ground' || vd === 'storm') && !spin ? 0 : 80;
               this.useSkill(c, st.castInst, vec(
-                c.pos.x + Math.cos(c.facing) * 40, c.pos.y + Math.sin(c.facing) * 40));
+                c.pos.x + Math.cos(c.facing) * vDist, c.pos.y + Math.sin(c.facing) * vDist));
             }
             break;
           }
@@ -58539,11 +58905,13 @@ export class World {
    *  The stance survives zone travel; death releases it (reserve refunded). */
   private updateStrobes(dt: number): void {
     for (const a of this.actors) {
-      // Drawn hexes (curseOnHit) die with their bearer — reserve refunded.
-      if (a.hexToggles.size && a.dead) {
+      // Drawn hexes (curseOnHit) die with their bearer or when unsocketed — reserve refunded.
+      if (a.hexToggles.size) {
         for (const [id, hx] of a.hexToggles) {
-          a.reservedMana = Math.max(0, a.reservedMana - hx.reserved);
-          a.hexToggles.delete(id);
+          if (a.dead || !socketSpec(hx.inst, 'curseOnHit')) {
+            a.reservedMana = Math.max(0, a.reservedMana - hx.reserved);
+            a.hexToggles.delete(id);
+          }
         }
       }
       if (!a.strobes.size) continue;
@@ -58785,7 +59153,7 @@ export class World {
         if (lShape
           ? inAoe(a.pos, L.radius, lShape, a.facing, e.pos, e.radius)
           : dist(a.pos, e.pos) - e.radius <= L.radius) {
-          this.resolveHit(a, L.inst, e, L.dmgMult);
+          this.resolveHit(a, L.inst, e, L.dmgMult, undefined, L.flatBonus);
         }
       }
       // THE MALLET: the slam's crater rings bells and pops brittle scenery
@@ -58800,6 +59168,7 @@ export class World {
       // The cascade family reaches the SKYFALL: the landing's sequels
       // mint off the slam's true figure (sigils riding), the march
       // striding the landing facing.
+      this.spawnAftershocks(a, L.inst, a.pos, L.radius, lShape, undefined, a.tier);
       this.mintAftermath(a, L.inst, a.pos, L.radius, lShape, a.facing,
         L.dmgMult, lTags, lMods);
       // The landing is the skill's area: No Man's Land fields drop here
@@ -62153,6 +62522,7 @@ export class World {
       const mine = pd.mine;
       if (mine.dead || !mine.construct?.castInst) continue;
       mine.useLock = 0; mine.mana = mine.maxMana(); mine.cooldowns.clear();
+      mine.construct.spentDevice = true;
       // EXECUTE, never cast: a payload with a cast bar would die with the
       // mine the same frame and never land (the eaten-blast bug).
       this.executeSkill(mine, mine.construct.castInst, mine.pos, { keepFacing: true });
@@ -62274,6 +62644,12 @@ export class World {
       return;
     }
     updateCastAim(a);
+    // Pause Unleash seal accrual while actively holding/casting so neither
+    // interruptions nor thin fizzles eat prior seals OR bank free seals mid-hold.
+    if (!a.construct && cs.inst.state) {
+      if (cs.inst.state.pressAt !== undefined) cs.inst.state.pressAt += dt;
+      if (cs.inst.state.lastUseAt !== undefined) cs.inst.state.lastUseAt += dt;
+    }
     // THE LATCHED HAND (engine/cling.ts): a rider casts FROM a seat that
     // moves with its victim — an aim stamped at press goes stale the
     // moment the carried fight turns, and the bite whiffs at the ghost of
@@ -62289,7 +62665,8 @@ export class World {
     const targetInfo = cs.targetInfo as ResolvedTarget | undefined;
 
     // Monsters hold channels/charges/guards for a little while, then let go.
-    if (a !== this.player && (cs.mode === 'channel' || cs.mode === 'charge'
+    // Player seats (including couch co-op) and Ritual Ground holdOnce vessels own their hold.
+    if (!this.seatOf(a) && !a.construct?.holdOnce && (cs.mode === 'channel' || cs.mode === 'charge'
       || cs.mode === 'guard' || cs.mode === 'overcharge')) {
       // A completion-gated gather (release.requireFull) is all-or-nothing:
       // the monster holds TO the cap — the readable doom-cast is the
@@ -62300,7 +62677,7 @@ export class World {
       cs.aiHold ??= chSpec?.aiHold ?? (chSpec?.release?.requireFull
         ? (chSpec.maxHold ?? 4) + 0.5
         : chSpec?.brim
-          ? chSpec.brim.fillTime + 0.4
+          ? chSpec.brim.fillTime / Math.max(0.2, a.speedFactor(cs.inst)) + 0.4
           : rand(1.2, 2.6));
       // Charge bars release at FULL CHARGE at the latest: elapsed CAPS at
       // total, so an aiHold rolled above it would otherwise hold the cast
@@ -62516,7 +62893,44 @@ export class World {
         // the def itself has no channel to read. (Skill-mode audit: the
         // resolved view folds a spent node's ramps; the gather wins whole.)
         const ch = cs.gather ?? instanceChannel(cs.inst)!;
+        const chTags = skillContextTags(def);
+        const chExtra = instanceMods(cs.inst);
         cs.channelTime = (cs.channelTime ?? 0) + dt;
+        // The aim TRACKS unless the data says locked — or the
+        // channelLockAim stat converts it (Anchored Focus: the gather
+        // stays at the original mark, Event-Horizon style).
+        const track = ch.trackAim !== false
+          && a.sheet.get('channelLockAim', chTags, chExtra) <= 0;
+        // ORBITAL SWEEP (channelAutoSpin): the held beam/storm/placement
+        // becomes a LIGHTHOUSE — facing revolves at a fixed rate, and aim
+        // sweeps in orbit around the caster (dynamic cursor distance when
+        // tracking, fixed initial cast distance when locked/anchored).
+        const autoSpin = a.sheet.get('channelAutoSpin', chTags, chExtra);
+        if (autoSpin > 0) {
+          a.facing += autoSpin * dt;
+          if (!track) cs.orbitReach ??= Math.max(60, dist(a.pos, cs.lockedAim ?? cs.aim));
+          const reach = track ? Math.max(60, dist(a.pos, cs.aim)) : cs.orbitReach!;
+          cs.aim = vec(a.pos.x + Math.cos(a.facing) * reach,
+            a.pos.y + Math.sin(a.facing) * reach);
+        }
+        // Facing: track the aim, optionally rate-limited (Infernal Ray) —
+        // the limit itself is investable (channelTurnRate; Weathervane).
+        let lockChannelSpin = autoSpin > 0;
+        if (autoSpin <= 0 && track) {
+          const want = angleTo(a.pos, cs.aim);
+          const rate = this.castTurnRate(a, ch.turnRate
+            ? ch.turnRate * a.sheet.get('channelTurnRate', chTags, chExtra)
+            : Infinity);
+          if (Number.isFinite(rate)) {
+            lockChannelSpin = true;
+            const diff = angleDiff(a.facing, want);
+            const turn = Math.min(Math.abs(diff), rate * dt);
+            a.facing += Math.sign(diff) * turn;
+          } else {
+            a.facing = want;
+          }
+        }
+        const effectiveAim = (track || autoSpin > 0) ? cs.aim : (cs.lockedAim ?? cs.aim);
         // CAPPED CHANNEL: the gather has a ceiling — the hold force-
         // releases at maxHold (× effectDuration), payload and all. The
         // cap is TRUE COMPLETION: requireFull payloads read the stamp,
@@ -62524,13 +62938,13 @@ export class World {
         // channel (a stun clears casting without ever reaching here —
         // interrupts DENY the finish; that counterplay is the point).
         if (ch.maxHold !== undefined && cs.channelTime >= ch.maxHold
-          * a.sheet.get('effectDuration', skillContextTags(def), instanceMods(cs.inst))) {
+          * a.sheet.get('effectDuration', chTags, chExtra)) {
           cs.held = false;
           cs.hitCap = true;
           if (!cs.finishRolled) {
             cs.finishRolled = true;
             this.rollTriggers(a, 'channelFinish',
-              { aim: vec(cs.aim.x, cs.aim.y), sourceInst: cs.inst });
+              { aim: vec(effectiveAim.x, effectiveAim.y), sourceInst: cs.inst });
             this.tapCharges(a, 'channelFinish');
           }
         }
@@ -62546,7 +62960,7 @@ export class World {
           bs.inst = cs.inst; // the LIVE loadout (sockets may have changed)
           bs.spec = ch.brim; // …and the LIVE spec (a conversion has no def.channel)
           const rate = a.speedFactor(cs.inst)
-            * a.sheet.get('brimFill', skillContextTags(def), instanceMods(cs.inst))
+            * a.sheet.get('brimFill', chTags, chExtra)
             / Math.max(0.2, ch.brim.fillTime);
           const before = bs.fill;
           bs.fill = Math.min(1, bs.fill + dt * rate);
@@ -62556,7 +62970,7 @@ export class World {
             if (!cs.finishRolled) {
               cs.finishRolled = true;
               this.rollTriggers(a, 'channelFinish',
-                { aim: vec(cs.aim.x, cs.aim.y), sourceInst: cs.inst });
+                { aim: vec(effectiveAim.x, effectiveAim.y), sourceInst: cs.inst });
               this.tapCharges(a, 'channelFinish');
             }
             if (ch.brim.autoRelease) { cs.held = false; cs.hitCap = true; }
@@ -62572,7 +62986,7 @@ export class World {
         if (cs.trigBeat <= 0) {
           cs.trigBeat += TRIGGER_CFG.channelInterval;
           this.rollTriggers(a, 'channelBeat',
-            { aim: vec(cs.aim.x, cs.aim.y), sourceInst: cs.inst });
+            { aim: vec(effectiveAim.x, effectiveAim.y), sourceInst: cs.inst });
         }
         // INVOCATION weave: bankRune banks one eligible rune per held
         // second (its pulses stay silent — this tick is the channel's rate).
@@ -62583,7 +62997,7 @@ export class World {
         }
         // CHANNEL-BORN VOLATILE EFFIGIES (channelEffigyRate): channeling periodically births
         // homing Volatile Effigies (cap 4 active) that detonate with minion + death-effect scaling.
-        const effRate = a.sheet.get('channelEffigyRate', skillContextTags(def), instanceMods(cs.inst));
+        const effRate = a.sheet.get('channelEffigyRate', chTags, chExtra);
         if (effRate > 0) {
           a.effigyTimer += dt * effRate;
           if (a.effigyTimer >= 1.2) {
@@ -62603,36 +63017,6 @@ export class World {
             }
           }
         }
-        // The aim TRACKS unless the data says locked — or the
-        // channelLockAim stat converts it (Anchored Focus: the gather
-        // stays at the original mark, Event-Horizon style).
-        const track = ch.trackAim !== false
-          && a.sheet.get('channelLockAim', skillContextTags(def), instanceMods(cs.inst)) <= 0;
-        // ORBITAL SWEEP (channelAutoSpin): the held beam becomes a
-        // LIGHTHOUSE — facing revolves at a fixed rate, aim be damned. The
-        // pulses still fire along the live facing (aim rides the facing).
-        const autoSpin = a.sheet.get('channelAutoSpin', skillContextTags(def), instanceMods(cs.inst));
-        if (autoSpin > 0) {
-          a.facing += autoSpin * dt;
-          const reach = Math.max(60, dist(a.pos, cs.aim));
-          cs.aim = vec(a.pos.x + Math.cos(a.facing) * reach,
-            a.pos.y + Math.sin(a.facing) * reach);
-        }
-        // Facing: track the aim, optionally rate-limited (Infernal Ray) —
-        // the limit itself is investable (channelTurnRate; Weathervane).
-        if (autoSpin <= 0 && track) {
-          const want = angleTo(a.pos, cs.aim);
-          const rate = this.castTurnRate(a, ch.turnRate
-            ? ch.turnRate * a.sheet.get('channelTurnRate', skillContextTags(def), instanceMods(cs.inst))
-            : Infinity);
-          if (Number.isFinite(rate)) {
-            const diff = angleDiff(a.facing, want);
-            const turn = Math.min(Math.abs(diff), rate * dt);
-            a.facing += Math.sign(diff) * turn;
-          } else {
-            a.facing = want;
-          }
-        }
         if (!cs.held || a.dead) {
           this.channelFormations.release(a, cs);
           if(!a.dead)this.frameArts.release(a,cs.inst);
@@ -62640,8 +63024,8 @@ export class World {
           const heldT = cs.channelTime ?? 0;
           a.casting = null;
           a.useLock = 0.15;
-          if (def.cooldown > 0 && ch.cooldownOnEnd) {
-            a.cooldowns.set(def.id, def.cooldown);
+          if (ch.cooldownOnEnd && (def.cooldown > 0 || a.sheet.get('addedCooldown', chTags, chExtra) > 0)) {
+            this.stampSkillCooldown(a, cs.inst, def.cooldown);
           }
           // MINE-CHANNEL (Arcswarm): letting go DETONATES every orb this
           // skill still has in the air — the bank goes up together.
@@ -62668,7 +63052,7 @@ export class World {
             ]);
             big.fillResources();
             big.lifespan = (def.amalgam.duration ?? 20)
-              * lord.sheet.get('effectDuration', skillContextTags(def), instanceMods(cs.inst));
+              * lord.sheet.get('effectDuration', chTags, chExtra);
             big.pos = this.clampPos(vec(a.pos.x + 34, a.pos.y), big.radius);
             this.actors.push(big);
             this.showRecoveryCue(big, 'arrive', cs.inst);
@@ -62692,36 +63076,63 @@ export class World {
               const cue = castingEventFlash(a, cs, 'fizzle');
               if (cue) this.flashes.push(cue);
             } else {
+              const relRampStat = a.sheet.get('channelRamp', chTags, chExtra);
+              const relRampBonus = relRampStat > 0 ? Math.min(1.5, relRampStat * heldT) : 0;
               const power = brim
                 ? Math.max(0.05,
                     ((brim.minScale ?? 0.25)
                       + ((brim.maxScale ?? 1) - (brim.minScale ?? 0.25))
                         * evalCurve(brim.curve, bFill))
-                    * a.sheet.get('brimPower', skillContextTags(def), instanceMods(cs.inst)))
-                : Math.max(0.1, 1 + (rel.dmgRamp ? rampValue(rel.dmgRamp, heldT) : 0));
-              this.executeSkill(a, cs.inst,
-                track ? cs.aim : (cs.lockedAim ?? cs.aim), {
-                  dmgMult: power * cs.baseMult,
-                  aoeMult: Math.max(0.15,
-                    1 + (rel.aoeRamp ? rampValue(rel.aoeRamp, heldT) : 0)),
-                  keepFacing: true,
-                  targetInfo,
-                  noCooldown: !!ch.cooldownOnEnd,
-                });
+                    * a.sheet.get('brimPower', chTags, chExtra)
+                    * (1 + relRampBonus))
+                : Math.max(0.1, 1 + (rel.dmgRamp ? rampValue(rel.dmgRamp, heldT) : 0) + relRampBonus);
+              const strike = brim && cs.gather
+                ? resolveStrikeTiming(strikeTimingsOf(cs), bFill, cs.indicatorAt)
+                : { successes: [] as ReturnType<typeof strikeTimingsOf>, multiplier: 1 };
+              const relPaid = !a.construct && bs && ((bs.paidMana ?? 0) > 0 || (bs.paidLife ?? 0) > 0)
+                ? { mana: bs.paidMana ?? 0, life: bs.paidLife ?? 0 } : cs.paidCost;
+              if (cs.gather && def.cooldownAt === 'press' && !instanceUseCharges(cs.inst)?.magazine
+                && (def.cooldown > 0 || a.sheet.get('addedCooldown', chTags, chExtra) > 0)) {
+                this.stampSkillCooldown(a, cs.inst, def.cooldown);
+              }
+              this.executeSkill(a, cs.inst, effectiveAim, {
+                dmgMult: power * strike.multiplier * cs.baseMult,
+                aoeMult: Math.max(0.15,
+                  1 + (rel.aoeRamp ? rampValue(rel.aoeRamp, heldT) : 0)),
+                keepFacing: true,
+                targetInfo,
+                paidCost: relPaid,
+                chargesSpent: cs.chargesSpent,
+                ventRounds: cs.ventRounds,
+                repeat: cs.bankSteps,
+                cooldownStamped: !!ch.cooldownOnEnd,
+              });
+              if (strike.successes.length) {
+                for (const timing of strike.successes) {
+                  this.flashes.push(timingCueFlash(a, timing.kind === 'timed' ? 'flawless' : 'perfect', effectiveAim));
+                }
+                this.rollTriggers(a, 'flawless',
+                  { aim: vec(effectiveAim.x, effectiveAim.y), sourceInst: cs.inst });
+              }
               // The payoff drains the bar (BrimSpec.spend, default true).
-              if (brim && bs && (brim.spend ?? true)) bs.fill = 0;
+              if (brim && bs && (brim.spend ?? true)) {
+                bs.fill = 0;
+                bs.paidMana = 0;
+                bs.paidLife = 0;
+                bs.indicatorAt = undefined;
+              }
             }
           }
           // BUILD → PERSIST-AND-DECAY (Hailcrown): the released work keeps
           // pulsing on its own — duration bought by the hold, power frozen
           // at the released ramp and fading as the clock runs out.
           if (ch.persist && !a.dead && heldT >= (ch.persist.minHold ?? 0.4)) {
-            const pTags = skillContextTags(def);
-            const pExtra = instanceMods(cs.inst);
+            const pRampStat = a.sheet.get('channelRamp', chTags, chExtra);
+            const pRampBonus = pRampStat > 0 ? Math.min(1.5, pRampStat * heldT) : 0;
             const total = Math.min(
               ch.persist.maxDuration ?? 8,
               heldT * ch.persist.perHeldSec,
-            ) * a.sheet.get('effectDuration', pTags, pExtra);
+            ) * a.sheet.get('effectDuration', chTags, chExtra);
             if (total > 0.1) {
               this.pendingPersists.push({
                 caster: a, inst: cs.inst,
@@ -62729,7 +63140,7 @@ export class World {
                 timer: 0,
                 remaining: total, total,
                 powerMult: Math.max(0.1,
-                  (1 + (ch.ramp ? rampValue(ch.ramp, heldT) : 0)) * cs.baseMult),
+                  (1 + (ch.ramp ? rampValue(ch.ramp, heldT) : 0) + pRampBonus) * cs.baseMult),
                 fade: ch.persist.fade ?? 0.35,
               });
             }
@@ -62744,13 +63155,13 @@ export class World {
           // HOLDS — nothing paid, nothing fired, the channel stays up.
           let pulseTarget: ResolvedTarget | undefined;
           if (instanceTargeting(cs.inst)) {
-            const ti = this.resolveTargeting(a, cs.inst, cs.aim);
+            const ti = this.resolveTargeting(a, cs.inst, effectiveAim);
             if (!ti) { cs.pulseTimer += cs.total; break; }
             pulseTarget = ti;
           }
           const t = cs.channelTime;
-          const tags = skillContextTags(def);
-          const extra = instanceMods(cs.inst);
+          const tags = chTags;
+          const extra = chExtra;
           // Skill-data ramps plus the Patient Fury support's stat-driven ramp.
           // Ramp CURVES let a channel back-load its power: quadratic starts
           // feeble and compounds; exponential doubles each held second — a
@@ -62779,6 +63190,13 @@ export class World {
             return;
           }
           this.paySkillCost(a, cs.inst, cost);
+          if (!a.construct && cs.gather?.brim) {
+            const bs = a.brims?.get(def.id);
+            if (bs) {
+              bs.paidMana = (bs.paidMana ?? 0) + cost.mana;
+              bs.paidLife = (bs.paidLife ?? 0) + cost.life;
+            }
+          }
           // ERRATIC CADENCE (ChannelSpec.intervalJitter): each fired beat
           // reschedules the next on its own fresh die — stutters and
           // lulls around the same average drumbeat.
@@ -62806,18 +63224,20 @@ export class World {
             });
             break;
           }
-          this.executeSkill(a, cs.inst,
-            track ? cs.aim : (cs.lockedAim ?? cs.aim), {
+          const spinFacing = a.facing;
+          this.executeSkill(a, cs.inst, effectiveAim, {
             dmgMult: dmg * cs.baseMult, aoeMult: aoe,
             fieldStrength: ch.ramp && ch.ramp.max > 0 ? Math.min(1, Math.max(0, rampT(ch.ramp) / ch.ramp.max)) : undefined,
             arcMult: ch.rampArc ? arc : undefined,
             noCooldown: true, keepFacing: true,
             bonusProjectiles: spooled,
             targetInfo: pulseTarget,
+            chargesSpent: cs.chargesSpent,
             // Each pulse's bonus keys on THAT pulse's actual (costRamp-grown)
             // price — greed is the damage plan, and running dry ends it.
             paidCost: a.construct ? undefined : { mana: cost.mana, life: cost.life },
           });
+          if (lockChannelSpin) a.facing = spinFacing;
         }
         break;
       }
@@ -62850,6 +63270,8 @@ export class World {
           targetInfo,
           paidCost: cs.paidCost,
           chargesSpent: cs.chargesSpent,
+          ventRounds: cs.ventRounds,
+          repeat: cs.bankSteps,
         });
         break;
       }
@@ -62873,7 +63295,13 @@ export class World {
               if (per > 0 && !a.canAfford(cost)) {
                 cs.elapsed = cs.total;
               } else {
-                if (per > 0) this.paySkillCost(a, cs.inst, cost);
+                if (per > 0) {
+                  this.paySkillCost(a, cs.inst, cost);
+                  if (!a.construct && cs.paidCost) {
+                    cs.paidCost.mana += cost.mana;
+                    cs.paidCost.life += cost.life;
+                  }
+                }
                 cs.stage = (cs.stage ?? 0) + 1;
                 cs.sinceStage = 0;
                 cs.elapsed = 0;
@@ -62919,9 +63347,13 @@ export class World {
             targetInfo,
             paidCost: cs.paidCost,
             chargesSpent: cs.chargesSpent,
+            ventRounds: cs.ventRounds,
+            repeat: cs.bankSteps,
           });
-          if (strike.multiplier > 1) for (const timing of strike.successes) {
-            this.flashes.push(timingCueFlash(a, timing.kind === 'timed' ? 'flawless' : 'perfect', cs.aim));
+          if (strike.successes.length) {
+            for (const timing of strike.successes) {
+              this.flashes.push(timingCueFlash(a, timing.kind === 'timed' ? 'flawless' : 'perfect', cs.aim));
+            }
           }
           if (spark) this.flashes.push(timingCueFlash(a, 'spark', cs.aim));
         }
@@ -62937,7 +63369,9 @@ export class World {
             this.plantSpiritTotem(a, cs.inst, cs.aim);
             // #32: the placement INHERITS the base skill's cooldown — a
             // long-clock skill can't spam-plant its way to max totems.
-            if (def.cooldown > 0) a.cooldowns.set(def.id, def.cooldown);
+            if (def.cooldown > 0 || a.sheet.get('addedCooldown', skillContextTags(def), instanceMods(cs.inst)) > 0) {
+              this.stampSkillCooldown(a, cs.inst, def.cooldown);
+            }
             break;
           }
           // RITUAL GROUND: the bar plants a CHANNELER — an anchored vessel
@@ -62955,16 +63389,19 @@ export class World {
             // ONE channel per vessel: it holds the working for the persist
             // window and releases as it crumbles — never a re-cast loop.
             if (vessel?.construct) vessel.construct.holdOnce = true;
-            if (def.cooldown > 0) a.cooldowns.set(def.id, def.cooldown);
+            if (def.cooldown > 0 || a.sheet.get('addedCooldown', skillContextTags(def), instanceMods(cs.inst)) > 0) {
+              this.stampSkillCooldown(a, cs.inst, def.cooldown);
+            }
             break;
           }
           this.executeSkill(a, cs.inst, cs.aim, {
             dmgMult: (cs.empowered ?? 1) * cs.baseMult,
-            repeat: cs.mode === 'multitude' ? Math.max(1, cs.presses ?? 1) : 1,
+            repeat: cs.mode === 'multitude' ? Math.max(1, cs.presses ?? 1) : (cs.bankSteps ?? 1),
             targetInfo,
             paidCost: cs.paidCost,
             chargesSpent: cs.chargesSpent,
             ventRounds: cs.ventRounds,
+            triggered: cs.triggered,
           });
         }
       }
@@ -63042,15 +63479,17 @@ export class World {
     // Salvos: one shot per beat, re-aimed at the caster's LIVE aim point —
     // the crossbow keeps tracking after the trigger's been pulled. A fixed
     // cursor-origin (Cold Spot barrage) keeps firing from the mark.
+    const repeatCasterGone = (c: Actor): boolean =>
+      c.dead && !(c.construct?.spentDevice && !c.owner?.dead);
     for (let i = this.pendingSalvos.length - 1; i >= 0; i--) {
       const s = this.pendingSalvos[i];
-      if (s.caster.dead) { this.pendingSalvos.splice(i, 1); continue; }
+      if (repeatCasterGone(s.caster)) { this.pendingSalvos.splice(i, 1); continue; }
       // A held caster's train holds with it (engine/timeflow.ts) — a frozen
       // crossbowman's salvo does not keep firing around the freeze.
       s.timer -= dt * this.timeflow.actorScale(s.caster);
       if (s.timer > 0) continue;
       s.timer += s.interval;
-      const aim = s.caster.aimPos ?? s.aim;
+      const aim = this.channelEffectiveAim(s.caster) ?? s.caster.aimPos ?? s.aim;
       const from = s.origin ?? s.caster.pos;
       this.spawnProjectile(s.caster, s.inst, vec(from.x, from.y),
         angleTo(from, aim), { tier: s.tier, mult: s.mult, flat: s.flat });
@@ -63061,7 +63500,7 @@ export class World {
     // executeSkill skips the transform (strikeAngle), so figures never nest.
     for (let i = this.pendingSteps.length - 1; i >= 0; i--) {
       const s = this.pendingSteps[i];
-      if (s.caster.dead) { this.pendingSteps.splice(i, 1); continue; }
+      if (repeatCasterGone(s.caster)) { this.pendingSteps.splice(i, 1); continue; }
       s.timer -= dt * this.timeflow.actorScale(s.caster); // figures hold with their dancer
       if (s.timer > 0) continue;
       this.pendingSteps.splice(i, 1);
@@ -63069,11 +63508,18 @@ export class World {
         strikeAngle: s.angle, dmgMult: s.dmgMult, aoeMult: s.aoeMult,
         noCooldown: true, noRepeat: true, keepFacing: true,
         paidCost: s.paidCost,
+        chargesSpent: s.chargesSpent,
+        targetInfo: s.targetInfo,
       });
     }
     for (let i = this.pendingRepeats.length - 1; i >= 0; i--) {
       const r = this.pendingRepeats[i];
-      if (r.caster.dead) { this.pendingRepeats.splice(i, 1); continue; }
+      if (repeatCasterGone(r.caster)) { this.pendingRepeats.splice(i, 1); continue; }
+      const rDeliv = instanceDelivery(r.inst);
+      if ((rDeliv.type === 'dash' || rDeliv.type === 'leap' || rDeliv.type === 'blink')
+        && (r.caster.dash || r.caster.leap || this.pendingBlinks.some(b => b.actor === r.caster))) {
+        continue;
+      }
       r.timer -= dt * this.timeflow.actorScale(r.caster); // echoes hold with their voice
       if (r.timer > 0) continue;
       r.timer += r.interval;
@@ -63088,18 +63534,36 @@ export class World {
       let targetInfo: ResolvedTarget | undefined;
       if (r.retarget) {
         const spec = instanceTargeting(r.inst);
-        const resolved = spec && spec.target !== 'corpse'
-          ? this.resolveTargeting(r.caster, r.inst, r.aim) : null;
-        if (resolved?.actor && !resolved.actor.dead) {
-          aim = vec(resolved.actor.pos.x, resolved.actor.pos.y);
-          targetInfo = resolved;
-        } else {
-          let best: Actor | null = null, bd = 220;
+        // Closing Instinct ("repeat once against a second target"): on movement
+        // skills, prefer a distinct living enemy in range before falling back
+        // to re-lunging onto the primary target when it fights alone.
+        if (r.inst.def.tags.includes('movement') && r.mark && spec && spec.target !== 'corpse') {
+          const castR = spec.castRange ?? 420;
+          let second: Actor | null = null, bestD = castR;
           for (const e of this.enemiesOf(r.caster)) {
-            const dd = dist(r.caster.pos, e.pos);
-            if (dd < bd) { bd = dd; best = e; }
+            if (e === r.mark || e.dead) continue;
+            const dd = dist(r.caster.pos, e.pos) - e.radius;
+            if (dd <= bestD) { bestD = dd; second = e; }
           }
-          if (best) aim = best.pos;
+          if (second) {
+            aim = vec(second.pos.x, second.pos.y);
+            targetInfo = { actor: second, pos: vec(second.pos.x, second.pos.y) };
+          }
+        }
+        if (!targetInfo) {
+          const resolved = spec && spec.target !== 'corpse'
+            ? this.resolveTargeting(r.caster, r.inst, r.aim) : null;
+          if (resolved?.actor && !resolved.actor.dead) {
+            aim = vec(resolved.actor.pos.x, resolved.actor.pos.y);
+            targetInfo = resolved;
+          } else {
+            let best: Actor | null = null, bd = 220;
+            for (const e of this.enemiesOf(r.caster)) {
+              const dd = dist(r.caster.pos, e.pos);
+              if (dd < bd) { bd = dd; best = e; }
+            }
+            if (best) aim = best.pos;
+          }
         }
       }
       // THE ECHO'S MARK: an echo of a targeted strike or mend re-resolves
@@ -63116,6 +63580,7 @@ export class World {
         aoeMult: r.aoeMult * factor,
         noCooldown: true, noRepeat: true,
         targetInfo,
+        chargesSpent: r.chargesSpent,
       });
       r.k++;
       if (--r.n <= 0) this.pendingRepeats.splice(i, 1);
@@ -63181,7 +63646,7 @@ export class World {
           color: pf.inst.def.color, life: 0.3, maxLife: 0.3,
         });
         this.resolveHit(pf.caster, pf.inst, target,
-          pf.mult * fPow, pf.depth, pf.flat, pf.force, true, pf.hitEffects, pf.hitOrigin, pf.hitTier);
+          pf.mult * fPow, pf.depth, pf.flat, pf.force, true, pf.hitEffects, pf.hitOrigin, pf.hitTier, pf.wasStealthed);
       } else {
         this.flashes.push({
           fx: worldMoment('delayedCast'), recoveryCueTier: pf.caster.tier,
@@ -64097,8 +64562,14 @@ export class World {
   private enterReturn(p: Projectile): boolean {
     if (p.returnMode <= 0 || p.returnPhase) return false;
     p.returnPhase = true;
+    p.orbit = 0;
+    p.spiral = 0;
+    p.age = 0;
+    if (p.maxAge !== undefined) p.maxAge = Math.max(p.maxAge, 2.5);
     p.hits.clear();      // it can strike everyone again on the way back
     p.traveled = 0;
+    if (p.fisSpec) p.fisNext = 0;
+    if (p.trailSpec) p.trailNext = p.trailSpec.every;
     p.range0 ??= p.range; // keep the out-leg's road for a re-thrown pass
     p.range = 4000;      // safety net; it dies on arrival
     return true;
@@ -64106,6 +64577,8 @@ export class World {
 
   /** Split a projectile into two inheriting children (fork). */
   private forkProjectile(p: Projectile): void {
+    const carriedSuffuse = p.suffuse;
+    p.suffuse = undefined; // fork endpoints inherit the bloom; split point does not
     for (const off of [-0.45, 0.45]) {
       const dir = p.dir + off;
       this.projectiles.push({
@@ -64118,12 +64591,17 @@ export class World {
         caromCount: (p.caromCount ?? 0) + 1,
         forks: p.forks - 1,
         traveled: 0,
+        fisNext: 0,
+        trailNext: p.trailSpec ? p.trailSpec.every : Infinity,
         range: Math.max(200, p.range * 0.6),
         age: 0,
         anchor: vec(p.pos.x, p.pos.y),   // spirals/helixes re-center on impact
         origin: vec(p.origin.x, p.origin.y),
+        orbit: 0,
+        spiral: 0,
         orbRadius: 0,
         emit: undefined,                  // emitters don't multiply
+        suffuse: carriedSuffuse ? { ...carriedSuffuse } : undefined,
         returnPhase: false,
       });
     }
@@ -64282,31 +64760,70 @@ export class World {
       // (spec rollTop, else the config default; highRollWindow widens).
       if (kind === 'highRoll'
         && !this.rollTopMet(owner, spec.rollTop ?? TRIGGER_CFG.rollTop, ctx.rollT, tags, extra)) continue;
-      if (!this.triggerEligible(owner, inst)) continue;
+      const aim = ctx.aim ?? owner.aimPos ?? vec(
+        owner.pos.x + Math.cos(owner.facing) * 140,
+        owner.pos.y + Math.sin(owner.facing) * 140);
+      if (!this.triggerEligible(owner, inst, aim)) continue;
       // SELECTED: the cursor advances here whatever the dice say.
       owner.triggerRR.set(kind, idx);
       const p = owner.sheet.get('triggerChance', tags, extra, spec.chance ?? 1);
       if (!spec.guaranteed && !chance(Math.min(TRIGGER_CFG.chanceCap, p))) return;
+      const trigTarget = instanceTargeting(inst)
+        ? this.resolveTargeting(owner, inst, aim) ?? undefined
+        : undefined;
       st.trigReadyAt = this.time + (spec.icd ?? TRIGGER_CFG.icd[kind]);
       if (kind === 'damageTaken' || kind === 'statusApply') st.trigAccum = 0;
       st.trigDepth = depth + 1;
       const cost = owner.skillCost(inst);
       this.paySkillCost(owner, inst, { mana: cost.mana * TRIGGER_CFG.costMult, life: cost.life * TRIGGER_CFG.costMult });
-      const aim = ctx.aim ?? owner.aimPos ?? vec(
-        owner.pos.x + Math.cos(owner.facing) * 140,
-        owner.pos.y + Math.sin(owner.facing) * 140);
+      const uc = instanceUseCharges(inst);
+      let roundMult = 1;
+      let ventRounds: number | undefined;
+      if (uc?.ventAll) {
+        const bank = owner.skillChargeBank(inst);
+        ventRounds = bank.count;
+        bank.count = 0;
+      } else if (uc?.empower !== undefined) {
+        if (owner.skillChargeBank(inst).count > 0) {
+          owner.spendSkillCharge(inst);
+          roundMult = 1 + uc.empower;
+        }
+      } else if (uc) {
+        owner.spendSkillCharge(inst);
+        const bank = owner.skillChargeBank(inst);
+        if (bank.count <= 0) {
+          roundMult = owner.sheet.get('finalRoundDamage', tags, extra);
+          if (uc.magazine && inst.def.cooldown > 0) {
+            this.stampSkillCooldown(owner, inst, inst.def.cooldown);
+            bank.reloading = true;
+          }
+        }
+      }
+      if (uc) owner.skillChargeBank(inst).timer = 0;
+      const gPower = inst.def.gauge ? gaugeSpend(inst, inst.def.gauge, owner.gaugeEff(inst)!) : 1;
+      const cc = this.consumeChargeCost(owner, inst);
+      const trigMult = cc.mult * roundMult * gPower;
       if (inst.def.useTime > instanceTriggerLimit(inst)) {
         // PERMIT path: the heavy spell answers as a REAL bar in
         // succession — rooted like any bar; castMove investments walk it.
         owner.casting = {
           inst, mode: 'cast', aim: vec(aim.x, aim.y),
           elapsed: 0, total: Math.max(0.2, owner.skillUseTime(inst)),
-          held: false, baseMult: 1,
+          held: false, baseMult: trigMult,
+          chargesSpent: cc.consumed,
+          ventRounds,
+          targetInfo: trigTarget,
           paidCost: { mana: cost.mana * TRIGGER_CFG.costMult, life: cost.life * TRIGGER_CFG.costMult },
+          triggered: true,
         };
       } else {
         this.executeSkill(owner, inst, vec(aim.x, aim.y), {
+          dmgMult: trigMult,
+          chargesSpent: cc.consumed,
+          ventRounds,
+          targetInfo: trigTarget,
           paidCost: { mana: cost.mana * TRIGGER_CFG.costMult, life: cost.life * TRIGGER_CFG.costMult },
+          triggered: true,
         });
       }
       return;
@@ -64317,10 +64834,12 @@ export class World {
    *  KINDS are refused here even if granted tags smuggled the gem in
    *  (rule 3), the cast-time gate applies unless a permit rides beside
    *  the trigger (rule 2), and cooldown/cost must clear (rule 5). */
-  private triggerEligible(owner: Actor, inst: SkillInstance): boolean {
+  private triggerEligible(owner: Actor, inst: SkillInstance, aim?: Vec2): boolean {
     if (replenishingDelivery(inst)) return false;
     const def = inst.def;
-    if (def.channel || instanceCastMode(inst) === 'guard'
+    const mode = instanceCastMode(inst);
+    if (def.tags.includes('flask') || def.channel || mode === 'guard'
+      || mode === 'charge' || !!def.concentration
       || def.delivery.type === 'aura' || def.delivery.type === 'dash'
       || def.delivery.type === 'blink' || def.delivery.type === 'leap'
       || def.delivery.type === 'carom'
@@ -64336,6 +64855,17 @@ export class World {
     // armed gem below its wielder's live attributes must not fire by the
     // side door (silent, by the artery's own law).
     if (this.castReqRefusal(owner, inst) !== undefined) return false;
+    if (!owner.gatesMet(inst) || (def.requiresGuard && !owner.isGuarding())) return false;
+    const cc = instanceChargeCost(inst);
+    if (cc && !cc.optional) {
+      const have = owner.charges.get(cc.charge) ?? 0;
+      const need = cc.amount === 'all' ? (cc.minimum ?? 1) : Math.max(cc.amount, cc.minimum ?? 0);
+      if (have < need) return false;
+    }
+    const uc = instanceUseCharges(inst);
+    if (uc && uc.empower === undefined && !uc.ventAll && owner.skillChargeBank(inst).count <= 0) {
+      return false;
+    }
     if (def.useTime > instanceTriggerLimit(inst)) {
       if (!instanceTriggerPermit(inst)) return false;
       // A bar cast needs the caster FREE — never interrupt a held channel
@@ -64344,10 +64874,17 @@ export class World {
     }
     if (owner.cooldowns.has(def.id)) return false;
     const cost = owner.skillCost(inst);
-    return owner.canAfford({
+    if (!owner.canAfford({
       mana: cost.mana * TRIGGER_CFG.costMult,
       life: cost.life * TRIGGER_CFG.costMult,
-    });
+    })) return false;
+    if (instanceTargeting(inst)) {
+      const checkAim = aim ?? owner.aimPos ?? vec(
+        owner.pos.x + Math.cos(owner.facing) * 140,
+        owner.pos.y + Math.sin(owner.facing) * 140);
+      if (!this.resolveTargeting(owner, inst, checkAim)) return false;
+    }
+    return true;
   }
 
   /** Bank one APPLICATION into every armed statusApply trigger gem whose
@@ -64430,11 +64967,32 @@ export class World {
     return true;
   }
 
+  /** Channel-overridden aim point (Orbital Sweep, Anchored Focus, or turnRate)
+   *  when `a` is mid-channel; null when raw cursor aim should govern. */
+  private channelEffectiveAim(a: Actor | undefined): Vec2 | null {
+    const cs = a?.casting;
+    if (!a || !cs || cs.mode !== 'channel') return null;
+    const ch = cs.gather ?? instanceChannel(cs.inst);
+    const chTags = skillContextTags(cs.inst.def);
+    const chExtra = instanceMods(cs.inst);
+    if (a.sheet.get('channelAutoSpin', chTags, chExtra) > 0) return cs.aim;
+    if (ch?.trackAim === false || a.sheet.get('channelLockAim', chTags, chExtra) > 0) {
+      return cs.lockedAim ?? cs.aim;
+    }
+    if (ch?.turnRate && Number.isFinite(ch.turnRate)) {
+      const reach = Math.max(60, dist(a.pos, cs.aim));
+      return vec(a.pos.x + Math.cos(a.facing) * reach, a.pos.y + Math.sin(a.facing) * reach);
+    }
+    return null;
+  }
+
   /** The live point a GUIDED projectile chases: its caster's aim — or, for
    *  construct/minion-fired missiles, the OWNER's (Hell Rift missiles follow
-   *  the player's cursor, not the rift's). */
+   *  the player's cursor, not the rift's). Respects Orbital Sweep & Anchored Focus. */
   private guidePointOf(p: Projectile): Vec2 | null {
-    return p.caster.aimPos ?? p.caster.owner?.aimPos ?? null;
+    return this.channelEffectiveAim(p.caster)
+      ?? this.channelEffectiveAim(p.caster.owner)
+      ?? p.caster.aimPos ?? p.caster.owner?.aimPos ?? null;
   }
 
   /** Nearest living target the projectile may still strike (homing seek).
@@ -64636,7 +65194,7 @@ export class World {
   private explodeProjectile(p: Projectile, exceptId?: number, exceptLiteRow?: number, at = p.pos): void {
     const d = p.inst.def.delivery;
     if (d.type !== 'projectile' || !d.explode || p.dissolved) return;
-    const tags = skillContextTags(p.inst.def);
+    const tags = skillContextTags(p.inst, grantedTags(p.inst));
     const extra = instanceMods(p.inst);
     const fcmBoost = p.fieldAmplified ? p.caster.sheet.get('fieldCarryMore', tags, extra) : 0;
     const radius = d.explode.radius * p.caster.sheet.get('aoeRadius', tags, extra) * (fcmBoost > 0 ? 1.15 : 1);
@@ -64659,7 +65217,7 @@ export class World {
       if (!this.isEnemyOf(p.caster, e, pTier)) continue;
       if (!within(e.pos, e.radius)) continue;
       if (p.parryDamage) this.resolveParryDamage(p.caster, e, p.parryDamage, scale, at);
-      else this.resolveHit(p.caster, p.inst, e, scale * p.mult, 1, undefined, false, false, undefined, p.origin, p.tier);
+      else this.resolveHit(p.caster, p.inst, e, scale * p.mult, 1, p.flat, false, false, undefined, p.origin, p.tier);
     }
     this.strikeSurfaces(p.caster, at, queryR, within, undefined, pTier, true, exceptLiteRow);
     const source = p.skillVisualId ?? p.inst.def.id;
@@ -64669,6 +65227,11 @@ export class World {
       life: 0.3, maxLife: 0.3,
       shape: bShape, facing: p.dir,
     });
+    if (p.depth === 0 && !p.parryDamage) {
+      this.mintAftermath(p.caster, p.inst, at, radius, bShape, p.dir,
+        scale * p.mult, tags, extra, undefined, undefined, undefined, pTier);
+      this.dropLingerField(p.caster, p.inst, at, scale * p.mult);
+    }
   }
 
   /** Does this flight's body touch the circle (cx, cy, cr)? THE projectile
@@ -64911,6 +65474,8 @@ export class World {
           p.anchor.x = fw.x;
           p.anchor.y = fw.y;
           p.traveled = 0;
+          if (p.fisSpec) p.fisNext = 0;
+          if (p.trailSpec) p.trailNext = p.trailSpec.every;
           p.hits.clear();
           this.flashes.push({ fx: mechanicBurst('flightFold'), recoveryCueTier: p.tier,
             pos: vec(fw.x, fw.y), radius: p.radius + FOURTH_WALL_CFG.proj.flashPad,
@@ -65063,6 +65628,8 @@ export class World {
                   p.pos.x = push.x; p.pos.y = push.y;
                 }
               }
+              p.orbit = 0;
+              p.spiral = 0;
               p.anchor.x = p.pos.x; p.anchor.y = p.pos.y;
             } else {
               endSurface = 'wall';
@@ -65114,6 +65681,8 @@ export class World {
             const dx = Math.cos(p.guideDir), dy = Math.sin(p.guideDir);
             p.guideDir = p.dir = Math.atan2(blockedY || !blockedX ? -dy : dy,
               blockedX || !blockedY ? -dx : dx);
+            p.orbit = 0;
+            p.spiral = 0;
             p.pos.x = safe.x; p.pos.y = safe.y;
             p.anchor.x = safe.x; p.anchor.y = safe.y;
           } else {
@@ -65655,8 +66224,14 @@ export class World {
               if (next) {
                 p.chains--;
                 p.caromCount = (p.caromCount ?? 0) + 1;
+                p.orbit = 0;
+                p.spiral = 0;
+                p.anchor.x = p.pos.x;
+                p.anchor.y = p.pos.y;
                 p.dir = p.guideDir = angleTo(p.pos, next.pos);
                 p.traveled = 0; // fresh leg of travel
+                if (p.fisSpec) p.fisNext = 0;
+                if (p.trailSpec) p.trailNext = p.trailSpec.every;
                 // Cascade of Knives: the shatter RE-ARMS for the next leg.
                 if (p.reShatter) p.shattered = false;
               } else if (p.forks > 0 && !p.returnPhase) {
@@ -65731,17 +66306,34 @@ export class World {
       // CARRIES it onward — the field re-blooms where the flight ends
       // (the inverse of the field-dropping trail supports).
       if (!dead && !p.suffuse && this.zones.length > 0) {
-        const suf = p.caster.sheet.get('suffusion',
-          skillContextTags(p.inst.def), instanceMods(p.inst));
+        const sufTags = skillContextTags(p.inst);
+        const sufExtra = instanceMods(p.inst);
+        const suf = p.caster.sheet.get('suffusion', sufTags, sufExtra);
         if (suf > 0) {
           for (const z of this.zones) {
-            if (!z.exploded || z.linger <= 0 || z.caster.team !== p.caster.team || (z.tier ?? z.caster.tier) !== (p.tier ?? 0)) continue;
+            if (!z.exploded || z.linger <= 0 || z.struck || z.tickInterval <= 0
+              || z.caster.team !== p.caster.team || (z.tier ?? z.caster.tier) !== (p.tier ?? 0)) continue;
             if (z.inst.def.id === p.inst.def.id) continue; // no self-loops
             if (dist(p.pos, z.pos) > z.radius + p.radius) continue;
+            const projDurScale = p.caster.sheet.get('effectDuration', sufTags, sufExtra);
             p.suffuse = {
               inst: z.inst, radius: Math.max(30, z.radius * 0.75),
-              linger: Math.min(2.5, Math.max(0.8, z.linger)),
+              linger: Math.min(3.5, Math.max(0.8, z.linger)) * projDurScale,
               dmgMult: z.dmgMult * 0.6,
+              tickInterval: z.tickInterval,
+              shape: z.shape, arcRad: z.arcRad,
+              healTick: z.healTick !== undefined ? z.healTick * 0.6 : undefined,
+              forceDamage: z.forceDamage,
+              sizeOver: z.sizeOver,
+              grow: z.grow,
+              exposureAfter: z.exposure?.after,
+              exposureDomain: z.exposureDomain,
+              madden: z.madden,
+              emit: z.emit ? { ...z.emit } : undefined,
+              emitStep: z.emitStep,
+              domain: z.domain, domainKey: z.domainKey,
+              flatBonus: z.flatBonus,
+              curseAllies: z.curseAllies,
             };
             this.flashes.push({ fx: mechanicBurst('fieldSuffusion'), recoveryCueTier: p.tier, pos: vec(p.pos.x, p.pos.y), radius: p.radius + 8, color: z.color, life: 0.2, maxLife: 0.2 });
             break;
@@ -65802,14 +66394,29 @@ export class World {
         }
         // SUFFUSION delivery: the carried field re-blooms at the terminus.
         if (p.suffuse) {
+          const sf = p.suffuse;
           this.zones.push({ tier: p.tier ?? 0,
-            pos: vec(p.pos.x, p.pos.y), radius: p.suffuse.radius,
-            caster: p.caster, inst: p.suffuse.inst, color: p.suffuse.inst.def.color,
+            pos: vec(p.pos.x, p.pos.y),
+            radius: sf.radius * (sf.sizeOver?.from ?? 1),
+            caster: p.caster, inst: sf.inst, color: sf.inst.def.color,
             delay: 0, exploded: true,
-            linger: p.suffuse.linger,
-            tickInterval: 0.4, tickTimer: 0,
-            shape: 0, facing: p.dir,
-            dmgMult: p.suffuse.dmgMult, depth: 1,
+            linger: sf.linger, linger0: sf.linger,
+            tickInterval: sf.tickInterval, tickTimer: 0,
+            shape: sf.shape, arcRad: sf.arcRad, facing: p.dir,
+            dmgMult: sf.dmgMult, depth: 1,
+            healTick: sf.healTick,
+            forceDamage: sf.forceDamage,
+            sizeOver: sf.sizeOver,
+            radius0: sf.sizeOver ? sf.radius : undefined,
+            grow: sf.grow,
+            exposure: sf.exposureAfter !== undefined ? { after: sf.exposureAfter, dwell: new Map<number, number>() } : undefined,
+            exposureDomain: sf.exposureDomain ? true : undefined,
+            madden: sf.madden,
+            emit: sf.emit ? { ...sf.emit } : undefined,
+            emitStep: sf.emitStep,
+            domain: sf.domain, domainKey: sf.domainKey,
+            flatBonus: sf.flatBonus,
+            curseAllies: sf.curseAllies,
           });
         }
         // END ZONE (Blightspear): the cloud blooms where the flight DIES —
@@ -65850,22 +66457,23 @@ export class World {
         // which ending counts; seqDepth lids authored cycles; dissolved
         // flights (dome-eaten) leave nothing, as everywhere.
         {
-          const sq = instanceSequel(p.inst);
           const seqDepth = p.inst.state?.seqDepth ?? 0;
-          if (sq && !p.caster.dead && SKILLS[sq.skillId]
-            && seqDepth < SEQUEL_CFG.maxDepth
-            && (sq.on ?? 'any') !== (diedOnBody ? 'expire' : 'hit')
-            && chance(sq.chance ?? 1)) {
-            const sdef = SKILLS[sq.skillId];
-            const minted = makeSkillInstance(sdef, effectiveSkillLevel(p.inst));
-            (minted.state ??= {}).seqDepth = seqDepth + 1;
-            // procCue: the terminal payload appears at its real landing site.
-            this.executeSkill(p.caster, minted, vec(
-              p.pos.x + Math.cos(p.dir) * 60, p.pos.y + Math.sin(p.dir) * 60), { tier: p.tier ?? 0,
-              targetInfo: { pos: vec(p.pos.x, p.pos.y) },
-              dmgMult: (sq.damageScale ?? 1) * p.mult,
-              noCooldown: true, noRepeat: true, noFollowUp: true, keepFacing: true,
-            });
+          if (!p.caster.dead && seqDepth < SEQUEL_CFG.maxDepth) {
+            for (const sq of instanceSequels(p.inst)) {
+              if (!SKILLS[sq.skillId]) continue;
+              if ((sq.on ?? 'any') === (diedOnBody ? 'expire' : 'hit')) continue;
+              if (!chance(sq.chance ?? 1)) continue;
+              const sdef = SKILLS[sq.skillId];
+              const minted = makeSkillInstance(sdef, effectiveSkillLevel(p.inst));
+              (minted.state ??= {}).seqDepth = seqDepth + 1;
+              // procCue: the terminal payload appears at its real landing site.
+              this.executeSkill(p.caster, minted, vec(
+                p.pos.x + Math.cos(p.dir) * 60, p.pos.y + Math.sin(p.dir) * 60), { tier: p.tier ?? 0,
+                targetInfo: { pos: vec(p.pos.x, p.pos.y) },
+                dmgMult: (sq.damageScale ?? 1) * p.mult,
+                noCooldown: true, noRepeat: true, noFollowUp: true, keepFacing: true,
+              });
+            }
           }
         }
         // FISSURE TRAIL closing passes: the crack SNAPS SHUT — a pass
@@ -66139,7 +66747,9 @@ export class World {
         // WORN fields ride their caster (Blizzard Coil's mantle) — the
         // field dies with them, mid-linger.
         if (z.follow) {
-          if (z.caster.dead) { this.expireZone(z); this.zones.splice(i, 1); continue; }
+          if (z.caster.dead || (z.toggled && instanceCurseField(z.inst)?.mode !== 'follow')) {
+            this.expireZone(z); this.zones.splice(i, 1); continue;
+          }
           z.pos.x = z.caster.pos.x; z.pos.y = z.caster.pos.y;
         }
         // ANCHORED fields ride an arbitrary actor and die with IT (Risen
@@ -66167,6 +66777,7 @@ export class World {
         // the live radius, so they breathe with it. A frozen clock
         // (toggled fields) holds the breath where it stands.
         if (z.sizeOver && z.radius0 !== undefined && (z.linger0 ?? 0) > 0) {
+          if (z.grow) z.radius0 += z.grow * dt;
           const t = ((z.linger0 ?? 1) - Math.max(0, z.linger)) / (z.linger0 ?? 1);
           const s = evalCurve(z.sizeOver.curve, t);
           z.radius = Math.max(0, z.radius0
@@ -66514,7 +67125,7 @@ export class World {
               z.struck.add(victim.id);
             }
             noteBodyHit(victim, nb.seg);
-            this.resolveHit(z.caster, z.inst, victim, z.dmgMult, z.depth, z.flatBonus, z.forceDamage, false, undefined, z.pos, z.tier);
+            this.resolveHit(z.caster, z.inst, victim, z.dmgMult, z.depth, z.flatBonus, z.forceDamage, !z.struck, undefined, z.pos, z.tier);
           }
           // THE MALLET: the tick strikes the surfaces with its victims'
           // own gates — a drifting crescent rings the bell once per

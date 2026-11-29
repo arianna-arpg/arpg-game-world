@@ -37,7 +37,7 @@ import {
   STANCE_PLANT_TIME, type Actor,
 } from '../src/engine/actor';
 import {
-  AOE_SHAPE, HOST_COST_STATS, SUPPORT_MECHANISMS, crewSkillsServed, instanceMods, instanceSequel,
+  AOE_SHAPE, HOST_COST_STATS, SUPPORT_MECHANISMS, crewSkillsServed, instanceMods, instanceSequel, instanceSequels,
   instanceUseCharges, makeSkillInstance,
   minionSeatBoundFields, skillContextTags, supportFitsInst,
   supportFitsInstOrCrew, supportGlobalMods, supportRidesMinions, hostSockets,
@@ -54,6 +54,7 @@ import { dist, vec } from '../src/core/math';
 import { withSeededRandom } from '../src/core/rng';
 import { PROCS } from '../src/data/procs';
 import { lightwellOf } from '../src/engine/lightwells';
+import { previewSkill } from '../src/engine/skillPreview';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = ''): void => {
@@ -1320,14 +1321,13 @@ withSeededRandom(H_SEED, () => {
       r!.deliveries.length === 1 && r!.deliveries[0] === 'ground' && !rowUnreadBy(r!, groundDef, lookup)));
 
   // Q3 — the lifted-field escape: a def whose OWN data stands a linger field
-  // up genuinely grows/breathes it (dropLingerField), while a plain flight
-  // reads neither — and the lifted field VENTS NO FUMES, so exposure keeps
-  // no escape (measured 2026-07-28: dropLingerField mints no fume ledger).
+  // up genuinely grows/breathes/fumes it (dropLingerField), while a plain flight
+  // reads none of the three.
   const lifted = { ...flightDef, innateMods: [...(flightDef.innateMods ?? []), mod('lingerField', 'flat', 3)] };
-  check('Q3 the lingerField escape opens zoneGrow/zoneSizeOver on a field-standing def and stays shut on a plain flight',
-    !rowUnreadBy(growRow!, lifted, lookup) && !rowUnreadBy(envRow!, lifted, lookup)
+  check('Q3 the lingerField escape opens exposure/zoneGrow/zoneSizeOver on a field-standing def and stays shut on a plain flight',
+    !rowUnreadBy(growRow!, lifted, lookup) && !rowUnreadBy(envRow!, lifted, lookup) && !rowUnreadBy(expRow!, lifted, lookup)
     && rowUnreadBy(growRow!, flightDef, lookup) && rowUnreadBy(envRow!, flightDef, lookup)
-    && rowUnreadBy(expRow!, lifted, lookup));
+    && rowUnreadBy(expRow!, flightDef, lookup));
 
   // Q4-Q9 — the seam itself, through the REAL boot sweep (warn-captured).
   const runCensus = (): { inert: string[]; audit: string[]; stale: string[] } => {
@@ -1722,6 +1722,817 @@ withSeededRandom(H_SEED, () => {
     }
     check('T2d THE SEAT CONTROL: the real toggle\'s risen serve the seat with NO lifeline (seats conjure freely)',
       on && !!risen && risen.lifelineId === undefined, `kills=${kills}`);
+    }
+  }
+
+// === RIG U — COMBINATORIAL SUPPORT & CHANNEL INTERACTIONS ==================
+//
+//   U1 — Unleash + Gathered Casting: resting seals survive the gather hold,
+//        fire all seal repeats at gathered power on release, never smuggle
+//        free seals mid-hold, and survive stun-cancellation.
+//   U2 — Orbital Sweep + Frost Storm & Whirlwind self-lift: non-tracking
+//        channeled ground storms actually orbit around the caster, while
+//        radial novas refuse Orbital Sweep bare and self-lift with a sigil.
+//   U3 — Gathered Casting + Brim/Timing/Cost supports: Stillwater Discipline
+//        and Culminant Frenzy self-lift onto gathered casts; Perfect Draw +
+//        Mana Feeder + Culminant Frenzy all pay off on gathered release.
+//   U4 — Epidemic multi-hop contagion preserves socketed supports past Gen 1.
+//   U5 — Stacked sequels, dual corpseSpawns, multi-tethers + Taut Wire,
+//        Sparklattice + Chaotic Discharge, and symmetric excludeTags.
+
+{
+  // --- U1: Unleash × Gathered Casting --------------------------------------
+  {
+    const w = makeSimWorld('magician', 0x8101);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 2000), mod('manaRegen', 'flat', 200)]);
+    p.fillResources();
+    const inst = makeSkillInstance({ ...SKILLS.fireball, requirements: undefined, cooldown: 0 }, 1, 3);
+    inst.sockets[0] = { def: SUPPORTS.gathered_casting, level: 1 };
+    inst.sockets[1] = { def: SUPPORTS.unleash, level: 1 };
+    p.skills[0] = inst;
+    let spawned = 0;
+    const origSpawn = w.spawnProjectile.bind(w);
+    w.spawnProjectile = (...args) => {
+      if (args[0] === p && args[1]?.def.id === 'fireball') spawned++;
+      return origSpawn(...args);
+    };
+    // Rest 3.2s so 2 seals bank cleanly before pressing.
+    (inst.state ??= {}).lastUseAt = w.time;
+    for (let i = 0; i < 200; i++) w.update(1 / 60);
+    const prePress = w.unleashSealsOf(p, inst)!;
+    const aim = vec(p.pos.x + 220, p.pos.y);
+    const started = w.useSkill(p, inst, aim, true);
+    for (let i = 0; i < 75; i++) {
+      if (p.casting) p.casting.held = true;
+      w.update(1 / 60);
+    }
+    const midHold = w.unleashSealsOf(p, inst)!;
+    check('U1a Unleash seals survive Gathered Casting hold (not eaten during gather)',
+      started && prePress.count === 2 && midHold.count === 2,
+      `pre=${prePress.count} mid=${midHold.count}`);
+    if (p.casting) p.casting.held = false;
+    for (let i = 0; i < 45; i++) w.update(1 / 60);
+    const postRelease = w.unleashSealsOf(p, inst)!;
+    check('U1b releasing Gathered Casting spends Unleash seals to fire primary + 2 seal repeats',
+      spawned === 3 && postRelease.count === 0,
+      `spawned=${spawned} postSeals=${postRelease.count}`);
+
+    // Immediate re-hold from 0 seals must NOT accrue free rest seals mid-gather.
+    p.useLock = 0;
+    const reheld = w.useSkill(p, inst, aim, true);
+    for (let i = 0; i < 180; i++) {
+      if (p.casting) p.casting.held = true;
+      w.update(1 / 60);
+    }
+    const smuggled = w.unleashSealsOf(p, inst)!;
+    check('U1c holding Gathered Casting straight from 0 seals banks ZERO seals mid-hold',
+      reheld && smuggled.count === 0, `smuggled=${smuggled.count}`);
+    p.casting = null;
+
+    // Rest to 2 seals, start gather, stun-interrupt mid-hold: seals remain 2!
+    inst.state!.lastUseAt = w.time;
+    delete inst.state!.pressAt;
+    for (let i = 0; i < 200; i++) w.update(1 / 60);
+    p.useLock = 0;
+    w.useSkill(p, inst, aim, true);
+    for (let i = 0; i < 30; i++) {
+      const cs = (p as Actor).casting;
+      if (cs) cs.held = true;
+      w.update(1 / 60);
+    }
+    p.applyStatus('stun', 0, 1, 'probe');
+    w.update(1 / 60);
+    const afterStun = w.unleashSealsOf(p, inst)!;
+    check('U1d stun-interrupting a Gathered Cast preserves previously banked Unleash seals',
+      (p as Actor).casting === null && afterStun.count === 2, `afterStun=${afterStun.count}`);
+  }
+
+  // --- U2: Orbital Sweep × Frost Storm & Whirlwind self-lift ---------------
+  {
+    const w = makeSimWorld('magician', 0x8102);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 2000), mod('manaRegen', 'flat', 200)]);
+    p.fillResources();
+    const storm = makeSkillInstance({ ...SKILLS.frost_storm, requirements: undefined }, 1, 3);
+    check('U2a Frost Storm fits Orbital Sweep', supportFitsInst(SUPPORTS.orbital_sweep, storm));
+    storm.sockets[0] = { def: SUPPORTS.orbital_sweep, level: 1 };
+    p.skills[0] = storm;
+    const angles: number[] = [];
+    const origExec = w.executeSkill.bind(w);
+    w.executeSkill = (...args) => {
+      if (args[0] === p && args[1] === storm) {
+        angles.push(Math.atan2(args[2].y - p.pos.y, args[2].x - p.pos.x));
+      }
+      return origExec(...args);
+    };
+    const ring = [0, 1.3, 2.5].map(rad => {
+      const z = w.createMonster('zombie', 1, 'enemy');
+      z.sheet.setSource('probe', [
+        mod('life', 'override', 10000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+        mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+      ]);
+      z.fillResources();
+      z.pos = vec(p.pos.x + Math.cos(rad) * 180, p.pos.y + Math.sin(rad) * 180);
+      w.actors.push(z);
+      return z;
+    });
+    const started = w.useSkill(p, storm, vec(p.pos.x + 180, p.pos.y), true);
+    for (let i = 0; i < 120; i++) {
+      if (p.casting) p.casting.held = true;
+      w.update(1 / 60);
+    }
+    const distinctBearings = new Set(angles.map(a => Math.round(a * 3))).size;
+    const wounded = ring.filter(z => z.life < z.maxLife()).length;
+    check('U2b Orbital Sweep orbits Frost Storm pulses around the caster hitting targets around the ring',
+      started && angles.length >= 3 && distinctBearings >= 3 && wounded >= 2,
+      `pulses=${angles.length} distinctBearings=${distinctBearings} wounded=${wounded}/3`);
+
+    const ww = makeSkillInstance(SKILLS.whirlwind, 1, 3);
+    const bareFits = supportFitsInst(SUPPORTS.orbital_sweep, ww);
+    ww.sockets[0] = { def: SUPPORTS.triangle_sigil, level: 1 };
+    const sigilFits = supportFitsInst(SUPPORTS.orbital_sweep, ww);
+    check('U2c radial Whirlwind refuses Orbital Sweep bare and self-lifts when Triangle Sigil gives it a face',
+      !bareFits && sigilFits, `bare=${bareFits} withSigil=${sigilFits}`);
+  }
+
+  // --- U3: Gathered Casting + Brim / StrikeTiming / Mana Feeder ------------
+  {
+    const w = makeSimWorld('magician', 0x8103);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 2000)]);
+    p.fillResources();
+    const fb = makeSkillInstance({ ...SKILLS.fireball, requirements: undefined, cooldown: 0, manaCost: 24 }, 1, 5);
+    const bareStillwater = supportFitsInst(SUPPORTS.stillwater_discipline, fb);
+    const bareCulminant = supportFitsInst(SUPPORTS.culminant_frenzy, fb);
+    fb.sockets[0] = { def: SUPPORTS.gathered_casting, level: 1 };
+    const liftStillwater = supportFitsInst(SUPPORTS.stillwater_discipline, fb);
+    const liftCulminant = supportFitsInst(SUPPORTS.culminant_frenzy, fb);
+    check('U3a Stillwater Discipline and Culminant Frenzy self-lift onto Fireball once Gathered Casting is socketed',
+      !bareStillwater && !bareCulminant && liftStillwater && liftCulminant);
+
+    fb.sockets[1] = { def: SUPPORTS.perfect_draw, level: 1 };
+    fb.sockets[2] = { def: SUPPORTS.mana_feeder, level: 1 };
+    fb.sockets[3] = { def: SUPPORTS.culminant_frenzy, level: 1 };
+    fb.sockets[4] = { def: SUPPORTS.overbrim, level: 1 };
+    p.skills[0] = fb;
+    let capturedMult = 0;
+    let capturedPaid = 0;
+    const origExec = w.executeSkill.bind(w);
+    w.executeSkill = (...args) => {
+      if (args[0] === p && args[1] === fb) {
+        capturedMult = args[3]?.dmgMult ?? 0;
+        capturedPaid = args[3]?.paidCost?.mana ?? 0;
+      }
+      return origExec(...args);
+    };
+    w.useSkill(p, fb, vec(p.pos.x + 200, p.pos.y), true);
+    // Hold past the Overbrim-adjusted fillTime so Culminant Frenzy fires at channelFinish and fill=1.0 sits inside Perfect Draw [0.72, 1.0].
+    for (let i = 0; i < 175; i++) {
+      if (p.casting) p.casting.held = true;
+      w.update(1 / 60);
+    }
+    const frenzyAtBrim = p.charges.get('frenzy') ?? 0;
+    if (p.casting) p.casting.held = false;
+    w.update(1 / 60);
+    check('U3b full-brim Gathered Cast fires Culminant Frenzy (+2 Frenzy), Overbrim (×1.3), Perfect Draw (×1.7), and Mana Feeder paidCost',
+      frenzyAtBrim >= 2 && Math.abs(capturedMult - 1.3 * 1.7) < 1e-6 && capturedPaid > 15,
+      `frenzy=${frenzyAtBrim} mult=${capturedMult.toFixed(3)} paidMana=${capturedPaid.toFixed(1)}`);
+  }
+
+  // --- U4: Epidemic multi-hop contagion preserves socketed supports --------
+  {
+    const w = makeSimWorld('magician', 0x8104);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 2000), mod('accuracy', 'flat', 5000)]);
+    p.fillResources();
+    const novaDef = SKILLS.frost_nova;
+    const novaRadius = novaDef.delivery.type === 'nova' ? novaDef.delivery.radius : 120;
+    const hopStep = Math.max(40, Math.floor(novaRadius * 0.75));
+    const epiFull = { ...SUPPORTS.epidemic, contagion: { chance: 1, decay: 1, damageScale: 0.8 } };
+    const inst = makeSkillInstance({ ...novaDef, requirements: undefined, cooldown: 0 }, 1, 3);
+    inst.sockets[0] = { def: epiFull, level: 1 };
+    inst.sockets[1] = { def: SUPPORTS.umbral_power, level: 1 };
+    const chain = [1, 2, 3].map(step => {
+      const z = w.createMonster('zombie', 1, 'enemy');
+      z.sheet.setSource('probe', [
+        mod('life', 'override', 10000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+        mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0), mod('energyShield', 'override', 0),
+      ]);
+      z.fillResources();
+      z.pos = vec(p.pos.x + hopStep * step, p.pos.y);
+      w.actors.push(z);
+      return z;
+    });
+    w.useSkill(p, inst, vec(p.pos.x, p.pos.y));
+    for (let i = 0; i < 90; i++) w.update(1 / 60);
+    const e3Wounded = chain[2].life < chain[2].maxLife();
+    check('U4 Epidemic chains past Gen 1 to Gen 2 with socketed supports preserved',
+      e3Wounded, `e1=${chain[0].life.toFixed(0)} e2=${chain[1].life.toFixed(0)} e3=${chain[2].life.toFixed(0)}`);
+  }
+
+  // --- U5: Multi-sequels, dual corpseSpawns, Taut Wire self-lift, Sparklattice, symmetric excludeTags
+  {
+    const fb = makeSkillInstance(SKILLS.fireball, 1, 4);
+    fb.sockets[0] = { def: SUPPORTS.parting_gift, level: 1 };
+    fb.sockets[1] = { def: SUPPORTS.parting_judgement, level: 1 };
+    const seqs = instanceSequels(fb);
+    check('U5a Parting Gift + Parting Judgement both survive in instanceSequels',
+      seqs.length === 2 && seqs.some(s => s.skillId === 'frost_nova') && seqs.some(s => s.skillId === 'judgement_pillar'),
+      `sequels=${seqs.map(s => s.skillId).join(',')}`);
+
+    const w = makeSimWorld('summoner', 0x8105);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 2000)]);
+    p.fillResources();
+    const ce = makeSkillInstance({ ...SKILLS.corpse_explosion, requirements: undefined, cooldown: 0 }, 1, 3);
+    ce.sockets[0] = { def: SUPPORTS.hiveborn, level: 1 };
+    ce.sockets[1] = { def: SUPPORTS.ghostly_communion, level: 1 };
+    p.skills[0] = ce;
+    const dead = w.createMonster('zombie', 8, 'enemy');
+    dead.pos = vec(p.pos.x + 80, p.pos.y);
+    w.actors.push(dead);
+    w.kill(dead);
+    const castOk = w.useSkill(p, ce, vec(dead.pos.x, dead.pos.y));
+    for (let i = 0; i < 60; i++) w.update(1 / 60);
+    const crawlers = w.minionsOfSkill(p, '__hive:corpse_explosion');
+    const phantasms = w.minionsOfSkill(p, '__hive:corpse_explosion:ghostly_communion');
+    check('U5b Hiveborn + Ghostly Communion both spawn from one corpse cast under isolated caps',
+      castOk && crawlers.length === 1 && phantasms.length === 2,
+      `crawlers=${crawlers.length} phantasms=${phantasms.length}`);
+
+    const totemHost = makeSkillInstance(SKILLS.cleave, 1, 4);
+    const bareTaut = supportFitsInst(SUPPORTS.taut_wire, totemHost);
+    totemHost.sockets[0] = { def: SUPPORTS.spirit_totem, level: 1 };
+    totemHost.sockets[1] = { def: SUPPORTS.tripwire, level: 1 };
+    const liftedTaut = supportFitsInst(SUPPORTS.taut_wire, totemHost);
+    check('U5c Taut Wire refuses bare Cleave and self-lifts through Spirit Totem -> Tripwire tag chain',
+      !bareTaut && liftedTaut);
+
+    const spark = makeSkillInstance(SKILLS.sparklattice, 1, 3);
+    const nonAwait = makeSkillInstance(SKILLS.frost_storm, 1, 3);
+    check('U5d Chaotic Discharge fits Sparklattice (awaitRelease) and refuses Frost Storm',
+      supportFitsInst(SUPPORTS.chaotic_discharge, spark) && !supportFitsInst(SUPPORTS.chaotic_discharge, nonAwait));
+
+    const orderA = makeSkillInstance(SKILLS.fireball, 1, 3);
+    orderA.sockets[0] = { def: SUPPORTS.gathered_casting, level: 1 };
+    const overchargeAfterGather = supportFitsInst(SUPPORTS.overcharge, orderA);
+    const orderB = makeSkillInstance(SKILLS.fireball, 1, 3);
+    orderB.sockets[0] = { def: SUPPORTS.overcharge, level: 1 };
+    const gatherAfterOvercharge = supportFitsInst(SUPPORTS.gathered_casting, orderB);
+    check('U5e Gathered Casting and Overcharge mutually refuse each other in both socket orders',
+      !overchargeAfterGather && !gatherAfterOvercharge);
+  }
+}
+
+// === RIG V — PASS-2 SECOND-ORDER COMBINATORIAL SWEEP (2026-11-28) ===========
+//   V1 — Guarded Casting structural safety (mutual refusal with bar/totem/charge
+//        conversions in both socket orders) & repeatLock preservation mid-guard.
+//   V2 — Trigger honesty: targeted skills (Word of Doom) resolve targetInfo on
+//        trigger; Embargo enforces Frenzy gate & +25%/charge multiplier; Deep
+//        Reserves spends rounds & reloads on empty; symmetric socketSupport.
+//   V3 — Crew forwarding & single-use trap repeats: Mana Feeder refuses crew
+//        boarding on 0-mana minions while Ostinato builds comboRepeated on
+//        minions; spent single-use traps still fire scheduled repeats.
+//   V4 — Movement leap repeats, Sweeping Blow + Ancestral Call inner-eye hit,
+//        Hex Blast on targeted curse, Doom Chant + Lingering Doom, Suffusion
+//        healTick carry, and Tethered Orbit + Chaining jailbreak.
+//   V5 — Live previewSkill honesty: Mana Feeder damage lift, Miasma reservation,
+//        Gathered Casting / Overcharge / Unleash / Orbital Sweep / Sweeping Blow
+//        rows, and non-damaging curse hiding phantom damage until Hex Blast joins.
+{
+  // --- V1: Guarded Casting structural refusals & mid-guard repeatLock -------
+  {
+    const chargeHost = makeSkillInstance(SKILLS.lightning_blast, 1, 3);
+    check('V1a Guarded Casting refuses charge-mode Lightning Blast',
+      !supportFitsInst(SUPPORTS.guarded_casting, chargeHost));
+
+    const gcFirst = makeSkillInstance(SKILLS.fireball, 1, 3);
+    gcFirst.sockets[0] = { def: SUPPORTS.guarded_casting, level: 1 };
+    const revGather = makeSkillInstance(SKILLS.fireball, 1, 3);
+    revGather.sockets[0] = { def: SUPPORTS.gathered_casting, level: 1 };
+    const revTotem = makeSkillInstance(SKILLS.fireball, 1, 3);
+    revTotem.sockets[0] = { def: SUPPORTS.spirit_totem, level: 1 };
+    check('V1b Guarded Casting mutually refuses Gathered Casting, Overcharge, Perfect Draw, and Spirit Totem in both orders',
+      !supportFitsInst(SUPPORTS.gathered_casting, gcFirst)
+      && !supportFitsInst(SUPPORTS.overcharge, gcFirst)
+      && !supportFitsInst(SUPPORTS.perfect_draw, gcFirst)
+      && !supportFitsInst(SUPPORTS.spirit_totem, gcFirst)
+      && !supportFitsInst(SUPPORTS.guarded_casting, revGather)
+      && !supportFitsInst(SUPPORTS.guarded_casting, revTotem));
+
+    const w = makeSimWorld('warrior', 0x8201);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 2000)]);
+    p.fillResources();
+    const guardInst = makeSkillInstance(SKILLS.shield_up, 1, 2);
+    const cleave = makeSkillInstance({ ...SKILLS.cleave, cooldown: 0 }, 1, 3);
+    cleave.sockets[0] = { def: SUPPORTS.guarded_casting, level: 1 };
+    cleave.sockets[1] = { def: SUPPORTS.multistrike, level: 1 };
+    p.skills[0] = guardInst;
+    p.skills[1] = cleave;
+    w.useSkill(p, guardInst, vec(p.pos.x + 80, p.pos.y), true);
+    w.update(1 / 60);
+    const fired = w.useSkill(p, cleave, vec(p.pos.x + 80, p.pos.y));
+    check('V1c Guarded Casting + Multistrike keeps guard stance up and preserves full repeatLock',
+      fired && p.casting?.mode === 'guard' && p.useLock > 0.2,
+      `mode=${p.casting?.mode} useLock=${p.useLock.toFixed(3)}`);
+  }
+
+  // --- V2: Trigger target resolution, Embargo, Deep Reserves, & socketSupport
+  {
+    const w = makeSimWorld('magician', 0x8202);
+    const seat = w.seats[0];
+    const p = w.player;
+    p.sheet.setSource('probe', [
+      mod('mana', 'flat', 5000), mod('critChance', 'override', 1), mod('accuracy', 'flat', 5000),
+    ]);
+    p.fillResources();
+
+    // Symmetric World.socketSupport rejects [Overcharge, Cast on Crit] in reverse order.
+    const hostFb = makeSkillInstance({ ...SKILLS.firebolt, requirements: undefined }, 1, 3);
+    seat.meta.knownSkills.set('firebolt', hostFb);
+    const ocGem = w.grantSupportGemItem(seat, { def: SUPPORTS.overcharge, level: 1 })!;
+    const cocGem = w.grantSupportGemItem(seat, { def: SUPPORTS.cast_on_crit, level: 1 })!;
+    const ocOk = w.socketSupport(ocGem.uid, 'firebolt', seat);
+    const cocAfterOc = w.socketSupport(cocGem.uid, 'firebolt', seat);
+    check('V2a World.socketSupport symmetrically refuses Cast on Crit onto an already-Overcharged host',
+      ocOk && !cocAfterOc);
+
+    // Targeted Word of Doom triggered via Cast on Crit resolves targetInfo & applies Doom + Embargo bonus.
+    const opener = makeSkillInstance({ ...SKILLS.frost_nova, requirements: undefined, cooldown: 0, useTime: 0.2 }, 1, 2);
+    const trigDoom = makeSkillInstance({ ...SKILLS.word_of_doom, requirements: undefined, cooldown: 0, useTime: 0.3 }, 1, 3);
+    trigDoom.sockets[0] = { def: { ...SUPPORTS.cast_on_crit, trigger: { on: 'crit', chance: 1, guaranteed: true, icd: 0.05 } }, level: 1 };
+    trigDoom.sockets[1] = { def: SUPPORTS.embargo, level: 1 };
+    p.skills[0] = opener;
+    p.skills[1] = trigDoom;
+    w.useSkill(p, trigDoom, p.pos); // toggle trigger ON
+
+    const foe = w.createMonster('zombie', 1, 'enemy');
+    foe.sheet.setSource('probe', [
+      mod('life', 'override', 20000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+      mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    foe.fillResources();
+    foe.pos = vec(p.pos.x + 48, p.pos.y);
+    w.actors.push(foe);
+
+    // With 0 Frenzy charges, Embargo blocks the trigger from firing.
+    w.executeSkill(p, opener, foe.pos);
+    const blockedByEmbargo = !foe.statuses.some(s => s.id === 'doom');
+    // Grant 3 Frenzy charges; next crit triggers Word of Doom at foe, consuming charges!
+    p.gainCharge('frenzy', 3, 6);
+    for (let i = 0; i < 10; i++) w.update(1 / 60);
+    w.executeSkill(p, opener, foe.pos);
+    const doomLanded = foe.statuses.some(s => s.id === 'doom') && (p.charges.get('frenzy') ?? 0) === 0;
+    check('V2b Cast on Crit + Word of Doom + Embargo gates at 0 Frenzy and triggers on target at 3 Frenzy',
+      blockedByEmbargo && doomLanded, `blocked=${blockedByEmbargo} doom=${foe.statuses.some(s => s.id === 'doom')} frenzyLeft=${p.charges.get('frenzy') ?? 0}`);
+
+    // Deep Reserves magazine on a triggered cooldown spell spends charges and stamps cooldown when empty.
+    const trigMag = makeSkillInstance({ ...SKILLS.frost_nova, requirements: undefined, cooldown: 6, useTime: 0.3 }, 1, 3);
+    trigMag.sockets[0] = { def: { ...SUPPORTS.cast_on_crit, trigger: { on: 'crit', chance: 1, guaranteed: true, icd: 0.01 } }, level: 1 };
+    trigMag.sockets[1] = { def: SUPPORTS.deep_reserves, level: 1 };
+    p.skills[1] = trigMag;
+    p.useLock = 0;
+    w.useSkill(p, trigMag, p.pos); // arm
+    for (let k = 0; k < 5; k++) {
+      for (let i = 0; i < 4; i++) w.update(1 / 60);
+      w.executeSkill(p, opener, foe.pos);
+    }
+    const cdAfterEmpty = p.cooldowns.get(trigMag.def.id) ?? 0;
+    const remCharges = p.skillChargeBank(trigMag).count;
+    check('V2c Cast on Crit + Deep Reserves spends magazine rounds and stamps reload cooldown on empty',
+      remCharges === 0 && cdAfterEmpty > 1,
+      `charges=${remCharges} cd=${cdAfterEmpty.toFixed(2)}`);
+  }
+
+  // --- V3: Crew-forwarding honesty & single-use trap scheduled repeats ------
+  {
+    const w = makeSimWorld('summoner', 0x8203);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 5000)]);
+    p.fillResources();
+    const skel = makeSkillInstance({ ...SKILLS.summon_skeleton_archer, requirements: undefined }, 1, 3);
+    const crew = w.summonCrewSkills(skel);
+    check('V3a Mana Feeder refuses minion crew boarding via excludeTags:minion',
+      !supportRidesMinions(SUPPORTS.mana_feeder)
+      && crewSkillsServed(SUPPORTS.mana_feeder, skel, crew) === null
+      && !supportFitsInstOrCrew(SUPPORTS.mana_feeder, skel, crew));
+
+    skel.sockets[0] = { def: SUPPORTS.ostinato, level: 1 };
+    w.executeSkill(p, skel, vec(p.pos.x + 60, p.pos.y));
+    const archer = w.actors.find(a => a.owner === p && a.kind === 'minion')!;
+    const subSkill = archer?.skills[0];
+    const target = w.createMonster('zombie', 1, 'enemy');
+    target.tier = p.tier;
+    target.sheet.setSource('probe', [mod('life', 'override', 50000), mod('moveSpeed', 'override', 0)]);
+    target.fillResources();
+    target.pos = vec(archer.pos.x + 120, archer.pos.y);
+    w.actors.push(target);
+    for (let i = 0; i < 3; i++) {
+      w.executeSkill(archer, subSkill!, target.pos);
+      w.update(1 / 60);
+    }
+    archer.refreshConditions();
+    check('V3b Ostinato forwarded to minion activates comboWatch and comboRepeated after 3 minion casts',
+      archer.comboWatch && (archer.comboCondBits & 2) !== 0,
+      `comboWatch=${archer.comboWatch} bits=${archer.comboCondBits}`);
+
+    // Trap with Spell Echo (repeatCount: 1) fires its second repeat even after the single-use trap self-terminates.
+    const trapDef = { ...SKILLS.frost_trap, requirements: undefined, cooldown: 0 };
+    const trapInst = makeSkillInstance(trapDef, 1, 3);
+    trapInst.sockets[0] = { def: { ...SUPPORTS.spell_echo, excludeTags: undefined }, level: 1 };
+    p.skills[1] = trapInst;
+    let subExecs = 0;
+    const origExec = w.executeSkill.bind(w);
+    w.executeSkill = (...args) => {
+      if (args[0].construct?.kind === 'trap') subExecs++;
+      return origExec(...args);
+    };
+    w.executeSkill(p, trapInst, vec(target.pos.x, target.pos.y));
+    for (let i = 0; i < 120; i++) w.update(1 / 60);
+    check('V3c single-use trap with repeatCount completes scheduled repeat after trap detonation',
+      subExecs >= 2, `subExecs=${subExecs}`);
+    w.executeSkill = origExec;
+  }
+
+  // --- V4: Leap repeats, Sweeping+Ancestral, Hex Blast target, Doom+Lingering, Suffusion heal, Orbit+Chain
+  {
+    // V4a: Crushing Leap + Closing Instinct jumps to foe1, lands, then leaps to foe2!
+    const w = makeSimWorld('warrior', 0x8204);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('accuracy', 'flat', 5000)]);
+    p.fillResources();
+    const mkFoe = (x: number, y: number) => {
+      const m = w.createMonster('zombie', 1, 'enemy');
+      m.sheet.setSource('probe', [
+        mod('life', 'override', 20000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+        mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+      ]);
+      m.fillResources();
+      m.pos = vec(x, y);
+      w.actors.push(m);
+      return m;
+    };
+    const f1 = mkFoe(p.pos.x + 150, p.pos.y);
+    const f2 = mkFoe(p.pos.x + 300, p.pos.y);
+    const leap = makeSkillInstance({ ...SKILLS.crushing_leap, requirements: undefined, cooldown: 0 }, 1, 3);
+    leap.sockets[0] = { def: SUPPORTS.closing_instinct, level: 1 };
+    w.useSkill(p, leap, f1.pos);
+    for (let i = 0; i < 150; i++) w.update(1 / 60);
+    check('V4a Crushing Leap + Closing Instinct waits for first landing and leaps to second foe',
+      f1.life < f1.maxLife() && f2.life < f2.maxLife() && dist(p.pos, f2.pos) < 90,
+      `f1=${f1.life.toFixed(0)} f2=${f2.life.toFixed(0)} distF2=${dist(p.pos, f2.pos).toFixed(0)}`);
+
+    // V4b: Sweeping Blow + Ancestral Call hits melee-contact foe cleanly.
+    const w2 = makeSimWorld('warrior', 0x8205);
+    const p2 = w2.player;
+    p2.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('accuracy', 'flat', 5000)]);
+    p2.fillResources();
+    const closeFoe = w2.createMonster('zombie', 1, 'enemy');
+    closeFoe.sheet.setSource('probe', [
+      mod('life', 'override', 20000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+      mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    closeFoe.fillResources();
+    closeFoe.pos = vec(p2.pos.x + 28, p2.pos.y);
+    w2.actors.push(closeFoe);
+    const sw = makeSkillInstance({ ...SKILLS.cleave, cooldown: 0 }, 1, 3);
+    sw.sockets[0] = { def: SUPPORTS.sweeping_blow, level: 1 };
+    sw.sockets[1] = { def: SUPPORTS.ancestral_call, level: 1 };
+    w2.executeSkill(p2, sw, closeFoe.pos);
+    for (let i = 0; i < 60; i++) w2.update(1 / 60);
+    check('V4b Sweeping Blow + Ancestral Call connects at melee-contact range (inner-eye closed)',
+      closeFoe.life < closeFoe.maxLife(), `life=${closeFoe.life.toFixed(0)}`);
+
+    // V4c: Hex Blast on targeted curse (Word of Doom) + Lingering Doom on Doom Chant.
+    const w3 = makeSimWorld('magician', 0x8206);
+    const p3 = w3.player;
+    p3.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('damage', 'more', 20)]);
+    p3.fillResources();
+    const hexTarget = w3.createMonster('zombie', 1, 'enemy');
+    hexTarget.sheet.setSource('probe', [
+      mod('life', 'override', 50000), mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    hexTarget.fillResources();
+    hexTarget.pos = vec(p3.pos.x + 120, p3.pos.y);
+    w3.actors.push(hexTarget);
+    const wod = makeSkillInstance({ ...SKILLS.word_of_doom, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    wod.sockets[0] = { def: SUPPORTS.hex_blast, level: 1 };
+    w3.useSkill(p3, wod, hexTarget.pos);
+    const lifeBeforeBlast = hexTarget.life;
+    for (let i = 0; i < 75; i++) w3.update(1 / 60);
+    check('V4c Hex Blast spawns and detonates profane blast on targeted curse (Word of Doom)',
+      hexTarget.life < lifeBeforeBlast, `before=${lifeBeforeBlast.toFixed(0)} after=${hexTarget.life.toFixed(0)}`);
+
+    const cullVictim = w3.createMonster('zombie', 1, 'enemy');
+    cullVictim.sheet.setSource('probe', [
+      mod('life', 'override', 120), mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    cullVictim.fillResources();
+    cullVictim.pos = vec(p3.pos.x - 140, p3.pos.y);
+    const bystander = w3.createMonster('zombie', 1, 'enemy');
+    bystander.sheet.setSource('probe', [
+      mod('life', 'override', 50000), mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    bystander.fillResources();
+    bystander.pos = vec(p3.pos.x - 110, p3.pos.y);
+    w3.actors.push(cullVictim, bystander);
+    const dc = makeSkillInstance({ ...SKILLS.doom_chant, requirements: undefined, cooldown: 0 }, 1, 3);
+    dc.sockets[0] = { def: SUPPORTS.lingering_doom, level: 1 };
+    w3.executeSkill(p3, dc, cullVictim.pos);
+    for (let i = 0; i < 60; i++) w3.update(1 / 60);
+    check('V4d Doom Chant ruptures at lethal stored damage and spreads Lingering Doom pool to bystander',
+      cullVictim.dead && (bystander.statuses.some(s => s.id === 'doom_residue') || bystander.life < bystander.maxLife()),
+      `culled=${cullVictim.dead} residue=${bystander.statuses.some(s => s.id === 'doom_residue')} bystanderLife=${bystander.life.toFixed(0)}`);
+
+    // V4e: Suffusion carries Consecrated Echo's healTick downrange.
+    const w4 = makeSimWorld('magician', 0x8207);
+    const p4 = w4.player;
+    p4.sheet.setSource('probe', [mod('mana', 'flat', 5000)]);
+    p4.fillResources();
+    const cons = makeSkillInstance({ ...SKILLS.consecration, requirements: undefined, cooldown: 0 }, 1, 2);
+    cons.sockets[0] = { def: { ...SUPPORTS.consecrated_echo, requiresTags: undefined, excludeTags: undefined }, level: 1 };
+    const bolt = makeSkillInstance({ ...SKILLS.firebolt, requirements: undefined, cooldown: 0 }, 1, 2);
+    bolt.sockets[0] = { def: SUPPORTS.suffusion, level: 1 };
+    w4.executeSkill(p4, cons, vec(p4.pos.x + 80, p4.pos.y));
+    const zCountBefore = w4.zones.length;
+    w4.executeSkill(p4, bolt, vec(p4.pos.x + 200, p4.pos.y));
+    for (let i = 0; i < 90; i++) w4.update(1 / 60);
+    const carriedZone = w4.zones.slice(zCountBefore).find(z => (z.healTick ?? 0) > 0 && dist(z.pos, p4.pos) > 150);
+    check('V4e Suffusion carries Consecrated Echo healTick to the projectile endpoint',
+      !!carriedZone, `zones=${w4.zones.length - zCountBefore}`);
+
+    // V4f: Tethered Orbit + Chaining resets orbit on chain so projectile leaves tether for second target.
+    const w5 = makeSimWorld('magician', 0x8208);
+    const p5 = w5.player;
+    p5.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('accuracy', 'flat', 5000)]);
+    p5.fillResources();
+    const o1 = w5.createMonster('zombie', 1, 'enemy');
+    const o2 = w5.createMonster('zombie', 1, 'enemy');
+    for (const o of [o1, o2]) {
+      o.sheet.setSource('probe', [
+        mod('life', 'override', 20000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+        mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+      ]);
+      o.fillResources();
+      w5.actors.push(o);
+    }
+    o1.pos = vec(p5.pos.x + 65, p5.pos.y);
+    o2.pos = vec(p5.pos.x + 220, p5.pos.y);
+    const orbShot = makeSkillInstance({ ...SKILLS.firebolt, requirements: undefined, cooldown: 0 }, 1, 3);
+    orbShot.sockets[0] = { def: SUPPORTS.tethered_orbit, level: 1 };
+    orbShot.sockets[1] = { def: SUPPORTS.chaining, level: 1 };
+    w5.executeSkill(p5, orbShot, o1.pos);
+    for (let i = 0; i < 60; i++) w5.update(1 / 60);
+    check('V4f Tethered Orbit + Chaining breaks orbit tether on first hit and chains out to distant foe',
+      o1.life < o1.maxLife() && o2.life < o2.maxLife(),
+      `o1=${o1.life.toFixed(0)} o2=${o2.life.toFixed(0)}`);
+  }
+
+  // --- V5: Live previewSkill honesty across Pass-1 & Pass-2 mechanics -------
+  {
+    const w = makeSimWorld('magician', 0x8209);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 2000)]);
+    p.fillResources();
+
+    const fbBare = makeSkillInstance(SKILLS.fireball, 1, 3);
+    const fbFeeder = makeSkillInstance(SKILLS.fireball, 1, 3);
+    fbFeeder.sockets[0] = { def: SUPPORTS.mana_feeder, level: 1 };
+    const bareHit = previewSkill(p, fbBare).averageDirectHit ?? 0;
+    const feederHit = previewSkill(p, fbFeeder).averageDirectHit ?? 0;
+    check('V5a previewSkill reflects Mana Feeder added damage from paid mana cost',
+      feederHit > bareHit + 5, `bare=${bareHit.toFixed(1)} feeder=${feederHit.toFixed(1)}`);
+
+    const agonyBare = makeSkillInstance(SKILLS.agony, 1, 3);
+    const agonyHex = makeSkillInstance(SKILLS.agony, 1, 3);
+    agonyHex.sockets[0] = { def: SUPPORTS.hex_blast, level: 1 };
+    const agonyMiasma = makeSkillInstance(SKILLS.agony, 1, 3);
+    agonyMiasma.sockets[0] = { def: SUPPORTS.miasma, level: 1 };
+    check('V5b non-damaging Agony hides phantom Damage per hit bare, reveals it with Hex Blast, and shows Reservation with Miasma',
+      !previewSkill(p, agonyBare).rows.some(r => r.key === 'damage')
+      && previewSkill(p, agonyHex).rows.some(r => r.key === 'damage')
+      && previewSkill(p, agonyMiasma).rows.some(r => r.key === 'curseAuraReserve')
+      && !previewSkill(p, agonyMiasma).rows.some(r => r.key === 'cost'));
+
+    const fbGather = makeSkillInstance(SKILLS.fireball, 1, 3);
+    fbGather.sockets[0] = { def: SUPPORTS.gathered_casting, level: 1 };
+    fbGather.sockets[1] = { def: SUPPORTS.unleash, level: 1 };
+    const gRows = new Set(previewSkill(p, fbGather).rows.map(r => r.key));
+    const stormSpin = makeSkillInstance(SKILLS.frost_storm, 1, 3);
+    stormSpin.sockets[0] = { def: SUPPORTS.orbital_sweep, level: 1 };
+    const fbOc = makeSkillInstance(SKILLS.fireball, 1, 3);
+    fbOc.sockets[0] = { def: SUPPORTS.overcharge, level: 1 };
+    const cleaveSweep = makeSkillInstance(SKILLS.cleave, 1, 3);
+    cleaveSweep.sockets[0] = { def: SUPPORTS.sweeping_blow, level: 1 };
+    check('V5c previewSkill surfaces gatherTime, unleashSeals, channelSpin, overchargeStages, and sweepWave rows',
+      gRows.has('gatherTime') && gRows.has('unleashSeals')
+      && previewSkill(p, stormSpin).rows.some(r => r.key === 'channelSpin')
+      && previewSkill(p, fbOc).rows.some(r => r.key === 'overchargeStages')
+      && previewSkill(p, fbOc).estimatedHitDps === undefined
+      && previewSkill(p, cleaveSweep).rows.some(r => r.key === 'sweepWave'));
+  }
+}
+
+// === RIG W — Pass 3 third-order refinements (lifecycles, Septic+apply_, DoT curses, Mana Feeder AoE/Leap, Invocation, Chambered) ===
+{
+  // --- W1: Unsocketing active Miasma / Hexbrand releases reservedMana & duplicate stone guard ---
+  {
+    const w = makeSimWorld('magician', 0x8301);
+    const seat = w.seats[0];
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 1000)]);
+    p.fillResources();
+
+    const agony = makeSkillInstance({ ...SKILLS.agony, requirements: undefined, useTime: 0, cooldown: 0 }, 1, 3);
+    agony.devGift = true;
+    seat.meta.knownSkills.set('agony', agony);
+    p.skills[0] = agony;
+    const miasmaItem = w.grantSupportGemItem(seat, { def: SUPPORTS.miasma, level: 1 })!;
+    const dupMiasma = w.grantSupportGemItem(seat, { def: SUPPORTS.miasma, level: 1 })!;
+    const sock1 = w.socketSupport(miasmaItem.uid, 'agony', seat);
+    const sockDup = w.socketSupport(dupMiasma.uid, 'agony', seat);
+    w.executeSkill(p, agony, p.pos);
+    const resWhileOn = p.reservedMana;
+    const zonesWhileOn = w.zones.filter(z => z.toggled && z.inst === agony).length;
+    w.unsocketSupport('agony', 0, seat);
+    check('W1a unsocketing active Miasma extinguishes toggled curse field and refunds reservedMana',
+      sock1 && !sockDup && resWhileOn > 100 && zonesWhileOn === 1
+      && p.reservedMana === 0 && w.zones.filter(z => z.toggled && z.inst === agony).length === 0,
+      `resOn=${resWhileOn} resAfter=${p.reservedMana}`);
+
+    const hexItem = w.grantSupportGemItem(seat, { def: SUPPORTS.curse_on_hit, level: 1 })!;
+    w.socketSupport(hexItem.uid, 'agony', seat);
+    p.useLock = 0;
+    w.useSkill(p, agony, p.pos, true);
+    const hexResOn = p.reservedMana;
+    w.unsocketSupport('agony', 0, seat);
+    check('W1b unsocketing active Hexbrand clears hexToggles and refunds reservedMana',
+      hexResOn > 100 && !p.hexToggles.has('agony') && p.reservedMana === 0,
+      `hexResOn=${hexResOn} resAfter=${p.reservedMana}`);
+  }
+
+  // --- W2: Septic Bargain (100% afflictionConvert) + Serrated Edge (apply_bleed) ---
+  {
+    const w = makeSimWorld('warrior', 0x8302);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('accuracy', 'flat', 5000), mod('statusChance', 'flat', 1), mod('damage', 'more', 4)]);
+    p.fillResources();
+    const mkTarget = (x: number) => {
+      const m = w.createMonster('zombie', 1, 'enemy');
+      m.sheet.setSource('probe', [
+        mod('life', 'override', 50000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+        mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+      ]);
+      m.fillResources();
+      m.pos = vec(x, p.pos.y);
+      w.actors.push(m);
+      return m;
+    };
+    const tBare = mkTarget(p.pos.x + 48);
+    const clBare = makeSkillInstance({ ...SKILLS.cleave, cooldown: 0 }, 1, 3);
+    clBare.sockets[0] = { def: SUPPORTS.serrated_edge, level: 1 };
+    w.executeSkill(p, clBare, tBare.pos);
+    const bareBleed = tBare.statuses.find(s => s.id === 'bleed')?.dps ?? 0;
+
+    const tSeptic = mkTarget(p.pos.x - 48);
+    p.facing = Math.PI;
+    const clSeptic = makeSkillInstance({ ...SKILLS.cleave, cooldown: 0 }, 1, 3);
+    clSeptic.sockets[0] = { def: SUPPORTS.serrated_edge, level: 1 };
+    clSeptic.sockets[1] = { def: SUPPORTS.septic_bargain, level: 1 };
+    const preLife = tSeptic.life;
+    w.executeSkill(p, clSeptic, tSeptic.pos);
+    const hitDealt = preLife - tSeptic.life;
+    const septicBleed = tSeptic.statuses.find(s => s.id === 'bleed')?.dps ?? 0;
+    check('W2 Septic Bargain + Serrated Edge deals 0 hit damage while applying boosted Bleed from afflictionCarry',
+      hitDealt === 0 && septicBleed > bareBleed * 1.15,
+      `hitDealt=${hitDealt} bareBleed=${bareBleed.toFixed(1)} septicBleed=${septicBleed.toFixed(1)}`);
+  }
+
+  // --- W3: Malfeasance on DoT curses + statusCurse refusal & Hex Blast on Soporific Veil ---
+  {
+    const veilInst = makeSkillInstance(SKILLS.soporific_veil, 1, 3);
+    const muskInst = makeSkillInstance(SKILLS.prey_musk, 1, 3);
+    const maledInst = makeSkillInstance(SKILLS.malediction, 1, 3);
+    check('W3a statusCurse refuses Malfeasance/Grim Sentence/Hexbrand on Soporific Veil while admitting Prey Musk & Malediction',
+      !supportFitsInst(SUPPORTS.malfeasance, veilInst)
+      && !supportFitsInst(SUPPORTS.grim_sentence, veilInst)
+      && !supportFitsInst(SUPPORTS.curse_on_hit, veilInst)
+      && supportFitsInst(SUPPORTS.malfeasance, muskInst)
+      && supportFitsInst(SUPPORTS.malfeasance, maledInst));
+
+    const w = makeSimWorld('magician', 0x8303);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('damage', 'more', 10)]);
+    p.fillResources();
+    const foe = w.createMonster('zombie', 1, 'enemy');
+    foe.sheet.setSource('probe', [
+      mod('life', 'override', 50000), mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    foe.fillResources();
+    foe.pos = vec(p.pos.x + 110, p.pos.y);
+    w.actors.push(foe);
+
+    // Malediction (DoT curse) + Grim Sentence arms chaos rupture on decay status!
+    const maled = makeSkillInstance({ ...SKILLS.malediction, requirements: undefined, cooldown: 0 }, 1, 3);
+    maled.sockets[0] = { def: SUPPORTS.grim_sentence, level: 1 };
+    w.executeSkill(p, maled, foe.pos);
+    for (let i = 0; i < 30; i++) w.update(1 / 60);
+    const decaySt = foe.statuses.find(s => s.id === 'decay');
+    const armedRupture = decaySt?.rupture ?? 0;
+
+    // Soporific Veil + Hex Blast deals profane blast damage while bare Soporific Veil deals 0!
+    const foe2 = w.createMonster('zombie', 1, 'enemy');
+    foe2.sheet.setSource('probe', [
+      mod('life', 'override', 50000), mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    foe2.fillResources();
+    foe2.pos = vec(p.pos.x - 110, p.pos.y);
+    w.actors.push(foe2);
+    const veilBare = makeSkillInstance({ ...SKILLS.soporific_veil, requirements: undefined, cooldown: 0 }, 1, 3);
+    w.executeSkill(p, veilBare, foe2.pos);
+    for (let i = 0; i < 75; i++) w.update(1 / 60);
+    const bareVeilUnscathed = foe2.life === foe2.maxLife();
+    const veilHex = makeSkillInstance({ ...SKILLS.soporific_veil, requirements: undefined, cooldown: 0 }, 1, 3);
+    veilHex.sockets[0] = { def: SUPPORTS.hex_blast, level: 1 };
+    w.executeSkill(p, veilHex, foe2.pos);
+    for (let i = 0; i < 75; i++) w.update(1 / 60);
+    check('W3b Grim Sentence arms rupture on Malediction DoT curse and Hex Blast detonates Soporific Veil',
+      armedRupture > 50 && bareVeilUnscathed && foe2.life < foe2.maxLife(),
+      `rupture=${armedRupture.toFixed(1)} bareUnscathed=${bareVeilUnscathed} afterHex=${foe2.life.toFixed(0)}`);
+  }
+
+  // --- W4: Mana Feeder flatBonus reaches projectile explosions & Crushing Leap slams ---
+  {
+    const runLeap = (withFeeder: boolean): number => {
+      const w = makeSimWorld('warrior', 0x8304);
+      const p = w.player;
+      p.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('accuracy', 'flat', 5000)]);
+      p.fillResources();
+      const foe = w.createMonster('zombie', 1, 'enemy');
+      foe.sheet.setSource('probe', [
+        mod('life', 'override', 50000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+        mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+      ]);
+      foe.fillResources();
+      foe.pos = vec(p.pos.x + 120, p.pos.y);
+      w.actors.push(foe);
+      const leap = makeSkillInstance({ ...SKILLS.crushing_leap, requirements: undefined, cooldown: 0, manaCost: 60 }, 1, 3);
+      if (withFeeder) leap.sockets[0] = { def: SUPPORTS.mana_feeder, level: 1 };
+      w.useSkill(p, leap, foe.pos);
+      for (let i = 0; i < 60; i++) w.update(1 / 60);
+      return foe.maxLife() - foe.life;
+    };
+    const leapBare = runLeap(false);
+    const leapFed = runLeap(true);
+    check('W4 Mana Feeder adds paid mana cost as flat damage on Crushing Leap landing slam',
+      leapFed > leapBare * 1.4, `bare=${leapBare.toFixed(1)} fed=${leapFed.toFixed(1)}`);
+  }
+
+  // --- W5: Invocation stamps cooldown, repeats via Spell Echo, & preserves Building Rhythm ---
+  {
+    const w = makeSimWorld('magician', 0x8305);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('accuracy', 'flat', 5000)]);
+    p.fillResources();
+    const foe = w.createMonster('zombie', 1, 'enemy');
+    foe.sheet.setSource('probe', [
+      mod('life', 'override', 50000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+      mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    foe.fillResources();
+    foe.pos = vec(p.pos.x + 140, p.pos.y);
+    w.actors.push(foe);
+
+    const inv = makeSkillInstance({ ...SKILLS.invocation, requirements: undefined }, 5, 3);
+    inv.sockets[0] = { def: SUPPORTS.spell_echo, level: 1 };
+    inv.sockets[1] = { def: SUPPORTS.building_rhythm, level: 1 };
+    p.skills[0] = inv;
+    p.runes = ['ember', 'ember', 'ember'];
+    let invokeExecs = 0;
+    const origExec = w.executeSkill.bind(w);
+    w.executeSkill = (...args) => {
+      if (args[1].invocationHost === inv) invokeExecs++;
+      return origExec(...args);
+    };
+    w.useSkill(p, inv, foe.pos);
+    for (let i = 0; i < 90; i++) w.update(1 / 60);
+    w.executeSkill = origExec;
+    const cdStamped = (p.cooldowns.get('invocation') ?? 0) > 0;
+    const stacksKept = (w.selfStacksOf(inv)?.count ?? 0) >= 1;
+    const runesStayEmpty = p.runes.length === 0;
+    check('W5 Invocation stamps cooldown, repeats payload via Spell Echo, keeps Building Rhythm stacks, and never re-banks runes',
+      cdStamped && invokeExecs >= 2 && stacksKept && runesStayEmpty && foe.life < foe.maxLife(),
+      `cd=${(p.cooldowns.get('invocation') ?? 0).toFixed(2)} execs=${invokeExecs} stacks=${w.selfStacksOf(inv)?.count ?? 0} runes=${p.runes.length}`);
+  }
+
+  // --- W6: Chambered Casting refuses innate convert / possession hosts ---
+  {
+    const wolf = makeSkillInstance(SKILLS.form_of_the_dire_wolf, 1, 3);
+    const fb = makeSkillInstance(SKILLS.firebolt, 1, 3);
+    check('W6 Chambered Casting refuses Form of the Dire Wolf (innate convert/possession) while fitting Firebolt',
+      !supportFitsInst(SUPPORTS.chambered_casting, wolf) && supportFitsInst(SUPPORTS.chambered_casting, fb));
   }
 }
 

@@ -104,10 +104,11 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   },
   {
     kind: 'stat', key: 'aoeScatter',
-    deliveries: ['nova', 'ground', 'storm', 'detonateProjectile'],
-    site: 'spawnAftershocks (nova bursts, exploding/pulsing zones, storm strikes)',
+    deliveries: ['nova', 'ground', 'storm', 'detonateProjectile', 'melee', 'cone', 'leap'],
+    defReads: def => def.delivery.type === 'projectile' && !!def.delivery.explode,
+    site: 'spawnAftershocks (nova bursts, exploding/pulsing zones, storm strikes, melee swings, cone waves, leaps, exploding flights)',
     inertOk: [
-      { support: 'aftershocks', why: `the 'aoe' theme gate spans swings/waves/flights that spawnAftershocks never reads — the promotion catalog (an aftermath-minter extension) owns the future, not a data fix`, since: '2026-07-28' },
+      { support: 'aftershocks', why: `the 'aoe' theme gate spans non-exploding flights/self/target deliveries that spawnAftershocks never reads`, since: '2026-07-28' },
     ],
   },
   {
@@ -180,10 +181,7 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   {
     kind: 'graft', key: 'fissureTrail',
     deliveries: ['projectile', 'construct'],
-    site: 'spawnProjectile (flights + construct sub-casts via the sub-cast board; storm-spawned shots still unread — arrowfall flagged)',
-    inertOk: [
-      { support: 'sundering_flight', why: `arrowfall alone — the same storm-spawned-shot hole the site note flags`, since: '2026-07-28' },
-    ],
+    site: 'spawnProjectile (flights + construct sub-casts via the sub-cast board; non-flight hosts refused structurally via flight:mints)',
   },
   {
     kind: 'graft', key: 'tameMod',
@@ -213,18 +211,8 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   {
     kind: 'graft', key: 'exposure',
     deliveries: ['ground'],
-    // BOTH engine reads — the disc placement's fume ledger and the venting
-    // crack (layFissure segments) — live inside the ground-delivery branch
-    // (GroundDelivery.fissure is a ground form), so 'ground' alone is the
-    // whole truth. Measured 2026-07-28: a projectile's fissureTrail tear
-    // does NOT vent grafted fumes (its segment mint carries only the
-    // volatile/aftershock/roulette textures) — the arrowfall idiom: named
-    // in the site, no defReads escape claimed for a read that does not
-    // exist, promotion tracked there.
-    site: `the ground mint's fume ledgers (disc placements + fissure vent segments; projectile fissureTrail tears vent nothing — flagged)`,
-    inertOk: [
-      { support: 'creeping_fumes', why: `the 'duration' theme gate admits lingering bodies that lay no surface (war_cry, renew, aegis_of_dawn — buffs, wards, songs; 189 measured 2026-07-28) while the fume ledger exists only on laid ground; candidate structural fix: requiresMechanisms ['surface'] on the gem — a supports.ts change owing its own matrix slice, outside this pass`, since: '2026-07-28' },
-    ],
+    defReads: def => defCarriesStat(def, 'lingerField'),
+    site: `the ground mint's fume ledgers (disc placements, fissure vent segments, curse fields, and the lifted linger field; gated on surface:standing)`,
   },
   {
     kind: 'graft', key: 'zoneGrow',

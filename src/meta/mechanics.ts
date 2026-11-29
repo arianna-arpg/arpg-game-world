@@ -15,7 +15,7 @@ import { procReference, procEffectReference } from '../engine/procReference';
 import { ATTRIBUTES, ATTRIBUTE_IDS, DAMAGE_TYPES, STAT_DEFS, addedDamageStat, isAttributeId, type AttributeId, type DamageType, type Modifier } from '../engine/stats';
 import { STATUS_DEFS, WET_STAND_STATUSES } from '../engine/status';
 import type { PreviewRow } from '../engine/skillPreview';
-import { DEFAULT_LEVELING, instanceDelivery, instanceEffects, instanceFollowUps, instanceSequel, instanceTurret, makeSkillInstance, parseSkillGrantStat, parseSlotGraftStat, type SkillDef, type SkillInstance } from '../engine/skills';
+import { DEFAULT_LEVELING, instanceDelivery, instanceEffects, instanceFollowUps, instanceSequels, instanceTurret, makeSkillInstance, parseSkillGrantStat, parseSlotGraftStat, type SkillDef, type SkillInstance } from '../engine/skills';
 
 export interface MechanicTopic {
   key: string;
@@ -172,7 +172,7 @@ export function previewMechanics(row: PreviewRow): string[] {
 export function skillPayloadKeys(inst: SkillInstance, precomputedEffects?: ReturnType<typeof instanceEffects>): string[] {
   const d = instanceDelivery(inst);
   const effects = precomputedEffects ?? instanceEffects(inst);
-  const ids = [inst.def.guard?.pulse?.skillId, instanceSequel(inst)?.skillId, instanceTurret(inst)?.castSkillId,
+  const ids = [inst.def.guard?.pulse?.skillId, ...instanceSequels(inst).map(s => s.skillId), instanceTurret(inst)?.castSkillId,
     ...instanceFollowUps(inst).map(f => f.skillId)];
   if (d.type === 'construct') ids.push(d.castSkillId,d.hatch?.skillId);
   if (d.type === 'projectile') ids.push(d.emit?.skillId,d.shatter?.skillId);

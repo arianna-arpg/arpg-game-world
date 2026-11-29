@@ -25,13 +25,14 @@ import { CLASSES, PROGRESSION } from '../../data/classes';
 import { choiceGroupOf, choiceLockReason, type PassiveChoiceOption } from '../../data/passiveChoices';
 import { PASSIVE_ADJACENCY, PASSIVE_NODES, classStartNode } from '../../data/passives';
 import { MAIN_REALM, realmOf } from '../../data/passiveRealms';
+import { MONSTERS } from '../../data/monsters';
 import { SKILLS } from '../../data/skills';
 import { SUPPORTS } from '../../data/supports';
 import { UNIQUES } from '../../data/uniques';
 import { ITEM_BASES } from '../../data/itembases';
 import {
-  SKILL_RARITIES, makeSkillInstance, skillMaxLevel, supportFitsInst, validTreeNodes,
-  type SkillRarity,
+  SKILL_RARITIES, instanceDelivery, makeSkillInstance, skillMaxLevel,
+  summonCrewOf, supportFitsInstOrCrew, validTreeNodes, type SkillRarity,
 } from '../../engine/skills';
 import { treeLimbs } from '../../engine/skilltree';
 import { EQUIP_SLOTS, type ItemRarity } from '../../engine/items';
@@ -313,7 +314,9 @@ export function buildCatalog(): SearchCatalog {
       let f = fitCache.get(id);
       if (!f) {
         const inst = makeSkillInstance(SKILLS[id], 1, 4);
-        f = supportDefs.filter(s => supportFitsInst(s, inst)).map(s => s.id);
+        const d = instanceDelivery(inst);
+        const crew = summonCrewOf(d.type === 'summon' ? d : undefined, m => MONSTERS[m], k => SKILLS[k]);
+        f = supportDefs.filter(s => supportFitsInstOrCrew(s, inst, crew)).map(s => s.id);
         fitCache.set(id, f);
       }
       return f;
@@ -341,6 +344,52 @@ const reqNeed = (classId: string, g: BuildGenome): Record<string, number> => {
   return need;
 };
 
+function resolveLimbNodes(skillId: string, level: number, limbIdx: number | undefined): string[] | undefined {
+  const def = SKILLS[skillId];
+  if (!def?.tree || limbIdx === undefined) return undefined;
+  const limb = treeLimbs(def)[limbIdx];
+  if (!limb) return undefined;
+  const kept = validTreeNodes(def, limb.rungs.map(n => n.id), level, { quiet: true });
+  return kept?.length ? kept : undefined;
+}
+
+/** Filter candidate support IDs sequentially through the live crew + co-socket
+ *  gates on an allocated instance so mutually exclusive pairs or limb-changed
+ *  modes never land together. */
+function filterLegalSupports(
+  skillId: string, skillLevel: number, rarity: SkillRarity,
+  limbIdx: number | undefined, candidates: readonly string[], supportLevel = 1,
+): string[] {
+  const def = SKILLS[skillId];
+  if (!def || !candidates.length) return [];
+  const maxSockets = SKILL_RARITIES[rarity].sockets;
+  const inst = makeSkillInstance(def, skillLevel, maxSockets);
+  const treeNodes = resolveLimbNodes(skillId, skillLevel, limbIdx);
+  if (treeNodes) inst.treeNodes = treeNodes;
+  const crewOf = () => {
+    const d = instanceDelivery(inst);
+    return summonCrewOf(d.type === 'summon' ? d : undefined, m => MONSTERS[m], k => SKILLS[k]);
+  };
+  const out: string[] = [];
+  for (const sid of candidates) {
+    if (out.length >= maxSockets || out.includes(sid)) continue;
+    const sdef = SUPPORTS[sid];
+    if (!sdef) continue;
+    if (!supportFitsInstOrCrew(sdef, inst, crewOf())) continue;
+    const slot = out.length;
+    inst.sockets[slot] = { def: sdef, level: supportLevel };
+    const crewAfter = crewOf();
+    let ok = true;
+    for (let j = 0; j < slot; j++) {
+      const prev = inst.sockets[j];
+      if (prev && !supportFitsInstOrCrew(prev.def, inst, crewAfter)) { ok = false; break; }
+    }
+    if (!ok) { inst.sockets[slot] = null; continue; }
+    out.push(sid);
+  }
+  return out;
+}
+
 /** Genome → BuildSpec. Pure. The result still passes through applyBuild's audits
  *  in evaluate.ts, so a bad decode warns instead of silently lying. */
 export function genomeToBuild(g: BuildGenome, id: string): BuildSpec {
@@ -354,17 +403,13 @@ export function genomeToBuild(g: BuildGenome, id: string): BuildSpec {
   const skills: BuildSpec['skills'] = g.skills.map(s => {
     const def = SKILLS[s.id];
     const level = Math.min(gem + (s.over ?? 0), def ? skillMaxLevel(def) : gem);
-    let treeNodes: string[] | undefined;
-    if (def?.tree && s.limb !== undefined) {
-      const limb = treeLimbs(def)[s.limb];
-      if (limb) {
-        const kept = validTreeNodes(def, limb.rungs.map(n => n.id), level, { quiet: true });
-        if (kept?.length) treeNodes = kept;
-      }
-    }
+    const treeNodes = resolveLimbNodes(s.id, level, s.limb);
+    const keptSupports = s.supports?.length
+      ? filterLegalSupports(s.id, level, s.rarity, s.limb, s.supports, supportLevel)
+      : [];
     return {
       id: s.id, level, rarity: s.rarity,
-      ...(s.supports?.length ? { supports: s.supports.map(sid => ({ id: sid, level: supportLevel })) } : {}),
+      ...(keptSupports.length ? { supports: keptSupports.map(sid => ({ id: sid, level: supportLevel })) } : {}),
       ...(treeNodes ? { treeNodes } : {}),
     };
   });
@@ -390,26 +435,33 @@ export function genomeToBuild(g: BuildGenome, id: string): BuildSpec {
 export type Rand = () => number;
 const pick = <T>(xs: readonly T[], r: Rand): T => xs[Math.floor(r() * xs.length)];
 
-function randomSupports(cat: SearchCatalog, skillId: string, rarity: SkillRarity, r: Rand): string[] {
+function randomSupports(
+  cat: SearchCatalog, skillId: string, skillLevel: number, rarity: SkillRarity,
+  limb: number | undefined, r: Rand,
+): string[] {
   const fits = cat.fits(skillId);
   const sockets = SKILL_RARITIES[rarity].sockets;
   const count = Math.floor(r() * (sockets + 1));
-  const out: string[] = [];
+  const raw: string[] = [];
   for (let i = 0; i < count && fits.length; i++) {
     const s = pick(fits, r);
-    if (!out.includes(s)) out.push(s);
+    if (!raw.includes(s)) raw.push(s);
   }
-  return out;
+  return filterLegalSupports(skillId, skillLevel, rarity, limb, raw);
 }
 
 function randomSkillGene(cat: SearchCatalog, id: string, level: number, r: Rand): GenomeSkill {
   const rarity = rarityAtLevel(level);
   const limbs = SKILLS[id]?.tree ? treeLimbs(SKILLS[id]).length : 0;
+  const over = r() < 0.3 ? 1 + Math.floor(r() * SEARCH_CFG.maxOver) : undefined;
+  const limb = limbs ? Math.floor(r() * limbs) : undefined;
+  const def = SKILLS[id];
+  const gemLvl = Math.min(gemLevelAt(level) + (over ?? 0), def ? skillMaxLevel(def) : gemLevelAt(level));
   return {
     id, rarity,
-    ...(r() < 0.3 ? { over: 1 + Math.floor(r() * SEARCH_CFG.maxOver) } : {}),
-    supports: randomSupports(cat, id, rarity, r),
-    ...(limbs ? { limb: Math.floor(r() * limbs) } : {}),
+    ...(over !== undefined ? { over } : {}),
+    supports: randomSupports(cat, id, gemLvl, rarity, limb, r),
+    ...(limb !== undefined ? { limb } : {}),
   };
 }
 
@@ -464,7 +516,9 @@ export const MUTATIONS: { id: string; weight: number; apply: (g: BuildGenome, ca
       if (cur.includes(next)) return;
       if (cur.length < sockets) cur.push(next);
       else cur[Math.floor(r() * cur.length)] = next;
-      s.supports = cur;
+      const def = SKILLS[s.id];
+      const gemLvl = Math.min(gemLevelAt(g.lvl) + (s.over ?? 0), def ? skillMaxLevel(def) : gemLevelAt(g.lvl));
+      s.supports = filterLegalSupports(s.id, gemLvl, s.rarity, s.limb, cur);
     },
   },
   {
@@ -574,13 +628,17 @@ export function coveringRow(i: number, cat: SearchCatalog, catalogSeed: number):
   const fits = cat.fits(primary);
   const rarity = rarityAtLevel(lvl);
   const sockets = SKILL_RARITIES[rarity].sockets;
-  const supports = fits.length
+  const limbs = SKILLS[primary]?.tree ? treeLimbs(SKILLS[primary]).length : 0;
+  const limb = limbs ? i % limbs : undefined;
+  const primaryDef = SKILLS[primary];
+  const primaryGemLvl = Math.min(gemLevelAt(lvl), primaryDef ? skillMaxLevel(primaryDef) : gemLevelAt(lvl));
+  const rawSupports = fits.length
     ? [...new Set(['sup0', 'sup1', 'sup2', 'sup3'].slice(0, sockets).map(k => axis(k, fits)))]
     : [];
-  const limbs = SKILLS[primary]?.tree ? treeLimbs(SKILLS[primary]).length : 0;
+  const supports = filterLegalSupports(primary, primaryGemLvl, rarity, limb, rawSupports);
   const skills: GenomeSkill[] = [{
     id: primary, rarity, supports,
-    ...(limbs ? { limb: i % limbs } : {}),
+    ...(limb !== undefined ? { limb } : {}),
   }];
   if (second !== primary) skills.push({ id: second, rarity });
   const uniquePool = cat.uniques.filter(u => u.minIlvl <= lvl);
