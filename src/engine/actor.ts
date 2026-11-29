@@ -353,6 +353,8 @@ export interface ConstructState {
   timer: number;
   /** Eruptors: seconds between spews (charge-scaled at spawn). */
   castInterval?: number;
+  /** Per-construct Unleash rest-clock anchor so constructs never mutate host.state. */
+  lastUseAt?: number;
   /** HOLD-ONCE channeler (Ritual Ground): the vessel holds ONE complete
    *  channel and is spent when it ends — never a re-cast, never a
    *  cooldown-laundering loop (the Amalgam re-consume exploit). */

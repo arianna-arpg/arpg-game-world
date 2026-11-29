@@ -40011,15 +40011,22 @@ export class World {
         + Math.round((instanceChargeCost(inst)?.repeatsPerCharge ?? 0) * (opts.chargesSpent ?? 0));
       const unleashMax = caster.sheet.get('unleashMax', tags, extra);
       if (unleashMax > 0 && !opts.triggered) {
-        const st = (inst.state ??= {});
-        // The rest window runs from the LAST COMPLETION to the PRESS that
-        // began this use — the bar itself banks nothing (a long cast must
-        // never self-seal; the tradeoff is true idleness).
-        const restEnd = st.pressAt ?? this.time;
-        repeats += Math.min(Math.round(unleashMax), Math.max(0,
-          Math.floor((restEnd - (st.lastUseAt ?? -999)) / UNLEASH_CFG.interval)));
-        st.lastUseAt = this.time;
-        st.pressAt = undefined;
+        if (caster.construct) {
+          const prev = caster.construct.lastUseAt ?? this.time;
+          repeats += Math.min(Math.round(unleashMax), Math.max(0,
+            Math.floor((this.time - prev) / UNLEASH_CFG.interval)));
+          caster.construct.lastUseAt = this.time;
+        } else {
+          const st = (inst.state ??= {});
+          // The rest window runs from the LAST COMPLETION to the PRESS that
+          // began this use — the bar itself banks nothing (a long cast must
+          // never self-seal; the tradeoff is true idleness).
+          const restEnd = st.pressAt ?? this.time;
+          repeats += Math.min(Math.round(unleashMax), Math.max(0,
+            Math.floor((restEnd - (st.lastUseAt ?? -999)) / UNLEASH_CFG.interval)));
+          st.lastUseAt = this.time;
+          st.pressAt = undefined;
+        }
       }
       if (repeats > 0) {
         // Independent paid components have no second windup of their own;
@@ -42091,15 +42098,18 @@ export class World {
     c.radius = d.kind === 'trap' || d.kind === 'mine' ? 8 : 13;
     c.level = caster.level;
     const isSelfCast = castInst === sourceInst;
-    const ownCastInst = castInst ? { ...castInst, state: { lastUseAt: this.time } } : undefined;
     c.construct = {
       kind: d.kind,
-      castInst: ownCastInst,
+      castInst,
       range: d.range,
       timer: d.interval ?? 0,
+      lastUseAt: this.time,
     };
     if (d.kind === 'trap' || d.kind === 'mine') {
-      c.construct = groundDeviceState({ kind: d.kind, ...d.deviceTrigger }, ownCastInst, d.range);
+      c.construct = {
+        ...groundDeviceState({ kind: d.kind, ...d.deviceTrigger }, castInst, d.range),
+        lastUseAt: this.time,
+      };
       if (d.kind === 'trap') this.deviceContacts.watch(c);
     }
     // AIM IDENTITY: live-aiming kinds wear the renderer's aim tick; frozen

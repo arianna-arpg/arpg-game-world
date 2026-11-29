@@ -2060,7 +2060,7 @@ withSeededRandom(H_SEED, () => {
       ocOk && !cocAfterOc);
 
     // Targeted Word of Doom triggered via Cast on Crit resolves targetInfo & applies Doom + Embargo bonus.
-    const opener = makeSkillInstance({ ...SKILLS.cleave, requirements: undefined, cooldown: 0, useTime: 0.2 }, 1, 2);
+    const opener = makeSkillInstance({ ...SKILLS.frost_nova, requirements: undefined, cooldown: 0, useTime: 0.2 }, 1, 2);
     const trigDoom = makeSkillInstance({ ...SKILLS.word_of_doom, requirements: undefined, cooldown: 0, useTime: 0.3 }, 1, 3);
     trigDoom.sockets[0] = { def: { ...SUPPORTS.cast_on_crit, trigger: { on: 'crit', chance: 1, guaranteed: true, icd: 0.05 } }, level: 1 };
     trigDoom.sockets[1] = { def: SUPPORTS.embargo, level: 1 };
