@@ -15,20 +15,24 @@
 import { rand, type Vec2 } from '../core/math';
 
 /** SPIN — the epicycle: a tight circle riding the guide, radius scaling with
- *  strength (a weak gyre is a shimmer, full strength the old wide wheel). */
-export function spinOffset(spin: number, amp: number, age: number, out: Vec2): Vec2 {
+ *  strength (a weak gyre is a shimmer, full strength the old wide wheel).
+ *  Optional `phase` and `sign` (±1 chirality) randomize per-projectile rails
+ *  while preserving deterministic flock/math defaults when omitted. */
+export function spinOffset(spin: number, amp: number, age: number, out: Vec2, phase = 0, sign = 1): Vec2 {
   const r = amp * Math.min(1, spin / 8);
-  out.x = Math.cos(spin * age) * r;
-  out.y = Math.sin(spin * age) * r;
+  const a = phase + spin * age * sign;
+  out.x = Math.cos(a) * r;
+  out.y = Math.sin(a) * r;
   return out;
 }
 
 /** WEAVE — the figure-eight: lateral sine + half-amplitude double-frequency
  *  drift, laid across the guide's heading. The lissajous 1×/2× ratio with the
- *  ½ amplitude is what closes the eight. */
-export function weaveOffset(weave: number, amp: number, age: number, head: number, out: Vec2): Vec2 {
-  const lat = amp * Math.sin(weave * age * 2);
-  const lon = amp * 0.5 * Math.sin(weave * age * 4);
+ *  ½ amplitude is what closes the eight; optional `phase` and `sign` (±1)
+ *  randomize handedness and entry phase per shot. */
+export function weaveOffset(weave: number, amp: number, age: number, head: number, out: Vec2, phase = 0, sign = 1): Vec2 {
+  const lat = amp * Math.sin(phase + weave * age * 2) * sign;
+  const lon = amp * 0.5 * Math.sin(phase * 2 + weave * age * 4);
   const perp = head + Math.PI / 2;
   out.x = Math.cos(perp) * lat + Math.cos(head) * lon;
   out.y = Math.sin(perp) * lat + Math.sin(head) * lon;

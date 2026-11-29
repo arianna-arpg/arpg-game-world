@@ -2534,6 +2534,241 @@ withSeededRandom(H_SEED, () => {
     check('W6 Chambered Casting refuses Form of the Dire Wolf (innate convert/possession) while fitting Firebolt',
       !supportFitsInst(SUPPORTS.chambered_casting, wolf) && supportFitsInst(SUPPORTS.chambered_casting, fb));
   }
+
+  // --- X1a: Pulsating Missiles randomizes launch phase & flight size so identical off-center casts vary hit/miss ---
+  {
+    const w = makeSimWorld('magician', 0x9401);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 50000), mod('accuracy', 'flat', 5000)]);
+    p.fillResources();
+    const foe = w.createMonster('zombie', 1, 'enemy');
+    foe.sheet.setSource('probe', [
+      mod('life', 'override', 100000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+      mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+    ]);
+    foe.fillResources();
+    const fbBaseR = (SKILLS.firebolt.delivery as { radius: number }).radius;
+    // Park immobile target slightly off-center (1.5px outside bare hit radius, well within +40% swell):
+    // bare Firebolt misses 100% of casts; old fixed phase-0 sin(170/400 * 2pi / 0.7) < 0 ALSO missed 100% of casts!
+    const offLat = foe.radius + fbBaseR + 1.5;
+    foe.pos = vec(p.pos.x + 170, p.pos.y + offLat);
+    w.actors.push(foe);
+
+    const bareInst = makeSkillInstance({ ...SKILLS.firebolt, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    const pulseInst = makeSkillInstance({ ...SKILLS.firebolt, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    pulseInst.sockets[0] = { def: SUPPORTS.pulsating_missiles, level: 3 }; // ±50% pulse
+
+    let bareHits = 0;
+    for (let k = 0; k < 12; k++) {
+      const before = foe.life;
+      w.executeSkill(p, bareInst, vec(p.pos.x + 400, p.pos.y));
+      for (let t = 0; t < 50; t++) w.update(1 / 60);
+      w.projectiles.length = 0;
+      if (foe.life < before) bareHits++;
+    }
+
+    let pulseHits = 0;
+    const launchRadii = new Set<string>();
+    for (let k = 0; k < 40; k++) {
+      const before = foe.life;
+      w.executeSkill(p, pulseInst, vec(p.pos.x + 400, p.pos.y));
+      if (w.projectiles.length) launchRadii.add(w.projectiles[w.projectiles.length - 1].radius.toFixed(2));
+      for (let t = 0; t < 50; t++) w.update(1 / 60);
+      w.projectiles.length = 0;
+      if (foe.life < before) pulseHits++;
+    }
+    check('X1a Pulsating Missiles randomizes initial phase & flight size so identical off-center casts hit on some casts and miss on others',
+      bareHits === 0 && pulseHits > 2 && pulseHits < 38 && launchRadii.size >= 10,
+      `bareHits=${bareHits}/12 pulseHits=${pulseHits}/40 distinctLaunchRadii=${launchRadii.size}`);
+  }
+
+  // --- X1b: Orbital projectile arts (orbital_blades) pulsate live radius when Pulsating Missiles is socketed ---
+  if (SKILLS.orbital_blades) {
+    const w = makeSimWorld('rogue', 0x9402);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 5000)]);
+    p.fillResources();
+    const orb = makeSkillInstance({ ...SKILLS.orbital_blades, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    orb.sockets[0] = { def: SUPPORTS.pulsating_missiles, level: 1 };
+    w.executeSkill(p, orb, vec(p.pos.x + 100, p.pos.y));
+    const radii = new Set<string>();
+    for (let t = 0; t < 35; t++) {
+      w.update(1 / 60);
+      if (w.projectiles[0]) radii.add(w.projectiles[0].radius.toFixed(2));
+    }
+    check('X1b orbital projectile arts (orbital_blades) dynamically pulse radius with Pulsating Missiles',
+      radii.size >= 5, `distinctOrbitalRadii=${radii.size}`);
+  }
+
+  // --- X2a: Gyre & Sidewinder launch smoothly without muzzle teleport and vary lateral path per cast ---
+  {
+    const w = makeSimWorld('magician', 0x9403);
+    const p = w.player;
+    const gyreInst = makeSkillInstance({ ...SKILLS.firebolt, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    gyreInst.sockets[0] = { def: SUPPORTS.gyre, level: 1 };
+    // Aiming WEST (-X): first frame must advance west from origin, never teleport +35px EAST!
+    w.executeSkill(p, gyreInst, vec(p.pos.x - 300, p.pos.y));
+    w.update(1 / 60);
+    const firstStepDx = w.projectiles[0].pos.x - p.pos.x;
+    w.projectiles.length = 0;
+
+    const swInst = makeSkillInstance({ ...SKILLS.firebolt, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    swInst.sockets[0] = { def: SUPPORTS.sidewinder, level: 1 };
+    const sampleYs = new Set<string>();
+    let above = 0, below = 0;
+    for (let k = 0; k < 24; k++) {
+      w.executeSkill(p, swInst, vec(p.pos.x + 400, p.pos.y));
+      for (let t = 0; t < 15; t++) w.update(1 / 60);
+      const dy = w.projectiles[0].pos.y - p.pos.y;
+      sampleYs.add(dy.toFixed(1));
+      if (dy > 2) above++;
+      if (dy < -2) below++;
+      w.projectiles.length = 0;
+    }
+    check('X2a Gyre launches without eastward muzzle snap and Sidewinder randomizes phase & chirality across casts',
+      firstStepDx < 0 && sampleYs.size >= 8 && above > 0 && below > 0,
+      `gyreWestDx=${firstStepDx.toFixed(2)} sidewinderDistinctY=${sampleYs.size} above=${above} below=${below}`);
+  }
+
+  // --- X2b: Structural gates for flight:mints, surface:directional, and aimable ---
+  {
+    const storm = makeSkillInstance(SKILLS.arrowfall, 1, 3);
+    const bolt = makeSkillInstance(SKILLS.firebolt, 1, 3);
+    const toxic = makeSkillInstance(SKILLS.toxic_cloud, 1, 3);
+    const toxicSq = makeSkillInstance(SKILLS.toxic_cloud, 1, 3);
+    toxicSq.sockets[0] = { def: SUPPORTS.square_sigil, level: 1 };
+    const wildfire = makeSkillInstance(SKILLS.wildfire_sweep, 1, 3);
+    const aura = makeSkillInstance(SKILLS.venomous_aura, 1, 3);
+    const evisc = makeSkillInstance(SKILLS.eviscerate, 1, 3);
+    const surgical = makeSkillInstance(SKILLS.surgical_strike, 1, 3);
+    const heave = makeSkillInstance(SKILLS.heave, 1, 3);
+    const cleave = makeSkillInstance(SKILLS.cleave, 1, 3);
+    check('X2b flight:mints, surface:directional, and aimable refuse non-functional hosts and self-lift with sigils',
+      !supportFitsInst(SUPPORTS.gyre, storm) && supportFitsInst(SUPPORTS.gyre, bolt)
+      && !supportFitsInst(SUPPORTS.whirling_sigil, toxic) && !supportFitsInst(SUPPORTS.return_stroke, toxic)
+      && supportFitsInst(SUPPORTS.whirling_sigil, toxicSq) && supportFitsInst(SUPPORTS.return_stroke, toxicSq)
+      && supportFitsInst(SUPPORTS.return_stroke, wildfire) && supportFitsInst(SUPPORTS.whirling_sigil, wildfire)
+      && !supportFitsInst(SUPPORTS.wild_abandon, aura) && !supportFitsInst(SUPPORTS.wild_abandon, evisc)
+      && !supportFitsInst(SUPPORTS.alternating_strikes, heave)
+      && supportFitsInst(SUPPORTS.wild_abandon, surgical) && supportFitsInst(SUPPORTS.wild_abandon, cleave));
+  }
+
+  // --- X3: Fireball + Unstable Compression / Aftershocks & Dash + Dive Bomb + Aftershocks ---
+  {
+    const w = makeSimWorld('magician', 0x9404);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 50000)]);
+    p.fillResources();
+    const fb = makeSkillInstance({ ...SKILLS.fireball, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    fb.sockets[0] = { def: SUPPORTS.unstable_compression, level: 1 };
+    fb.sockets[1] = { def: SUPPORTS.aftershocks, level: 1 };
+    const burstRadii = new Set<string>();
+    let fbAftershocks = 0;
+    for (let k = 0; k < 10; k++) {
+      const foe = w.createMonster('zombie', 1, 'enemy');
+      foe.sheet.setSource('probe', [mod('life', 'override', 50000), mod('moveSpeed', 'override', 0)]);
+      foe.fillResources();
+      foe.pos = vec(p.pos.x + 80, p.pos.y);
+      w.actors.push(foe);
+      w.flashes.length = 0;
+      w.zones.length = 0;
+      w.executeSkill(p, fb, foe.pos);
+      for (let t = 0; t < 18; t++) w.update(1 / 60);
+      for (const fl of w.flashes) {
+        if (fl.radius > 25) burstRadii.add(fl.radius.toFixed(1));
+      }
+      fbAftershocks += w.zones.length;
+      w.zones.length = 0;
+      w.flashes.length = 0;
+      w.projectiles.length = 0;
+      w.actors.splice(w.actors.indexOf(foe), 1);
+    }
+
+    const dashSkill = Object.values(SKILLS).find(s => s.delivery.type === 'dash' && s.tags.includes('movement'))!;
+    const dash = makeSkillInstance({ ...dashSkill, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    dash.sockets[0] = { def: SUPPORTS.dive_bomb, level: 1 };
+    dash.sockets[1] = { def: SUPPORTS.aftershocks, level: 1 };
+    const zBeforeDash = w.zones.length;
+    w.executeSkill(p, dash, vec(p.pos.x + 120, p.pos.y));
+    const dashAftershocks = w.zones.length - zBeforeDash;
+    check('X3 Unstable Compression varies Fireball blast radius and Aftershocks scatters on both Fireball and Dive Bomb',
+      burstRadii.size >= 4 && fbAftershocks >= 20 && dashAftershocks >= 2,
+      `fbBurstRadii=${burstRadii.size} fbAftershocks=${fbAftershocks} dashAftershocks=${dashAftershocks}`);
+  }
+
+  // --- X4: Earthrender + Splintered Earth, Serpentine Fault & Branching Fissures ---
+  {
+    const w = makeSimWorld('warrior', 0x9405);
+    const p = w.player;
+    const er = makeSkillInstance({ ...SKILLS.earthrender, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    er.sockets[0] = { def: SUPPORTS.splintered_earth, level: 1 };
+    er.sockets[1] = { def: SUPPORTS.serpentine_fault, level: 1 };
+    er.sockets[2] = { def: SUPPORTS.branching_fissures, level: 1 };
+    w.executeSkill(p, er, vec(p.pos.x + 300, p.pos.y));
+    const launched = w.projectiles.length;
+    const weaves = w.projectiles.every(pr => pr.weave >= 6);
+    for (let t = 0; t < 60; t++) w.update(1 / 60);
+    const branchedSegs = w.zones.filter(z => z.seg !== undefined).length;
+    check('X4 Earthrender composes with Splintered Earth (+1 tear flight), Serpentine Fault (weave), and Branching Fissures (child segs)',
+      launched === 2 && weaves && branchedSegs >= 4,
+      `launched=${launched} weaves=${weaves} branchedSegs=${branchedSegs}`);
+  }
+
+  // --- X5: Alternating Strikes + Cascade preserves cursor aim & previewSkill surfaces sizePulse / areaVariance ---
+  {
+    const w = makeSimWorld('warrior', 0x9406);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 50000)]);
+    p.fillResources();
+    const clv = makeSkillInstance({ ...SKILLS.cleave, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    clv.sockets[0] = { def: SUPPORTS.alternating_strikes, level: 1 };
+    clv.sockets[1] = { def: SUPPORTS.cascade, level: 1 };
+    w.executeSkill(p, clv, vec(p.pos.x + 120, p.pos.y));
+    const repeatAimDy = Math.abs((w as unknown as { pendingRepeats: { aim: { y: number } }[] }).pendingRepeats[0]?.aim.y - p.pos.y);
+
+    const fbPulse = makeSkillInstance(SKILLS.fireball, 1, 3);
+    fbPulse.sockets[0] = { def: SUPPORTS.pulsating_missiles, level: 1 };
+    fbPulse.sockets[1] = { def: SUPPORTS.unstable_compression, level: 1 };
+    const rows = previewSkill(p, fbPulse).rows;
+    const hasPulseRow = rows.some(r => r.key === 'projPulse');
+    const hasVarRow = rows.some(r => r.key === 'aoeVariance');
+    check('X5 Alternating Strikes + Cascade anchors repeat aim to cursor and previewSkill surfaces projPulse & aoeVariance',
+      repeatAimDy < 0.01 && hasPulseRow && hasVarRow,
+      `repeatAimDy=${repeatAimDy.toFixed(3)} projPulse=${hasPulseRow} aoeVariance=${hasVarRow}`);
+  }
+
+  // --- X6: Septic Bargain + Carrier Strain spreads afflictions despite 0 direct hit damage ---
+  {
+    const w = makeSimWorld('warrior', 0x9408);
+    const p = w.player;
+    p.sheet.setSource('probe', [mod('mana', 'flat', 5000), mod('accuracy', 'flat', 5000)]);
+    p.fillResources();
+    const primary = w.createMonster('zombie', 1, 'enemy');
+    const neighbor = w.createMonster('zombie', 1, 'enemy');
+    for (const m of [primary, neighbor]) {
+      m.sheet.setSource('probe', [
+        mod('life', 'override', 50000), mod('evasion', 'override', 0), mod('blockChance', 'override', 0),
+        mod('moveSpeed', 'override', 0), mod('lifeRegen', 'override', 0),
+      ]);
+      m.fillResources();
+      w.actors.push(m);
+    }
+    primary.pos = vec(p.pos.x + 55, p.pos.y);
+    neighbor.pos = vec(p.pos.x + 115, p.pos.y);
+    primary.applyStatus('poison', 25, 1, p.name, { casterId: p.id });
+
+    const strike = makeSkillInstance({ ...SKILLS.frost_nova, requirements: undefined, cooldown: 0, useTime: 0 }, 1, 3);
+    strike.sockets[0] = { def: SUPPORTS.septic_bargain, level: 1 };
+    strike.sockets[1] = { def: { ...SUPPORTS.carrier_strain, spreadOnHit: { chance: 1.0, radius: 200, strengthScale: 0.75, duration: 'remaining' } }, level: 1 };
+    strike.sockets[2] = { def: SUPPORTS.poison_chance, level: 1 };
+    // Frost Nova radius 110 hits primary at 55px; move neighbor to 140px from player (85px from primary, outside Frost Nova 110px!)
+    neighbor.pos = vec(p.pos.x + 150, p.pos.y);
+    w.executeSkill(p, strike, p.pos);
+    const directHitDealt = primary.maxLife() - primary.life;
+    const spreadLanded = neighbor.statuses.some(s => s.id === 'poison');
+    check('X6 Septic Bargain + Carrier Strain spreads affliction to untouched neighbor even with 0 direct hit damage',
+      directHitDealt === 0 && spreadLanded, `directHitDealt=${directHitDealt} spreadLanded=${spreadLanded}`);
+  }
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

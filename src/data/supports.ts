@@ -2563,7 +2563,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   seeker: {
     id: 'seeker', name: 'Seeker',
     description: "Projectiles from inscribed arts loosely home toward nearby enemies, with tracking strength increasing with inscription level.",
-    color: '#e8a8d8', requiresTags: ['projectile'],
+    color: '#e8a8d8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('homingPower', 'flat', 2)],
     perLevel: [mod('homingPower', 'flat', 1.5)],
     weight: 6,
@@ -2572,7 +2572,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   unstable_flight: {
     id: 'unstable_flight', name: 'Unstable Flight',
     description: "Projectiles from inscribed arts weave erratically in flight and deal 15% more damage.",
-    color: '#d8e858', requiresTags: ['projectile'],
+    color: '#d8e858', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [
       mod('erraticPower', 'flat', 5),
       mod('damage', 'more', 0.15),
@@ -2660,7 +2660,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   crosswind: {
     id: 'crosswind', name: 'Crosswind',
     description: "Projectiles from inscribed arts gain 25% increased projectile speed and swerve erratically in flight.",
-    color: '#bfe0f8', requiresTags: ['projectile'],
+    color: '#bfe0f8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [
       mod('projectileSpeed', 'increased', 0.25),
       mod('erraticPower', 'flat', 3),
@@ -2743,7 +2743,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   tethered_orbit: {
     id: 'tethered_orbit', name: 'Tethered Orbit',
     description: "Projectiles from inscribed arts orbit around you on a held tether instead of flying forward.",
-    color: '#c8a8e8', requiresTags: ['projectile'],
+    color: '#c8a8e8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('orbitPower', 'flat', 1)],
     perLevel: [mod('orbitPower', 'flat', 0.25)],
     weight: 5,
@@ -2752,7 +2752,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   gyre: {
     id: 'gyre', name: 'Gyre',
     description: "Projectiles from inscribed arts spin around their own axis as they travel, with spin radius and speed increasing with inscription level.",
-    color: '#a8b8e8', requiresTags: ['projectile'],
+    color: '#a8b8e8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('spinPower', 'flat', 8)],
     perLevel: [mod('spinPower', 'flat', 1.5)],
     weight: 5,
@@ -2761,7 +2761,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   vortex: {
     id: 'vortex', name: 'Vortex',
     description: "Projectiles from inscribed arts spiral outward from their origin as they travel.",
-    color: '#88c8d8', requiresTags: ['projectile'],
+    color: '#88c8d8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('spiralPower', 'flat', 4)],
     perLevel: [mod('spiralPower', 'flat', 0.75)],
     weight: 5,
@@ -2770,7 +2770,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   sidewinder: {
     id: 'sidewinder', name: 'Sidewinder',
     description: "Projectiles from inscribed arts weave in a figure-eight pattern along their flight path.",
-    color: '#b8d8b0', requiresTags: ['projectile'],
+    color: '#b8d8b0', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('weavePower', 'flat', 6)],
     perLevel: [mod('weavePower', 'flat', 1)],
     weight: 5,
@@ -2779,7 +2779,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   momentum: {
     id: 'momentum', name: 'Momentum',
     description: "Projectiles from inscribed arts gain 60% projectile speed per second of flight and deal 10% more damage.",
-    color: '#a8c8e8', requiresTags: ['projectile'],
+    color: '#a8c8e8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('projAccel', 'flat', 0.6), mod('damage', 'more', 0.1)],
     perLevel: [mod('projAccel', 'flat', 0.12)],
     weight: 6,
@@ -2788,7 +2788,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   trueflight: {
     id: 'trueflight', name: 'Trueflight',
     description: "Projectiles from inscribed arts have 50% less flight deviation from erratic, spiral, spin, and weave effects, and gain 15% increased projectile speed.",
-    color: '#e8e8c8', requiresTags: ['projectile'],
+    color: '#e8e8c8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [
       mod('erraticPower', 'more', -0.5),
       mod('spiralPower', 'more', -0.5),
@@ -2810,7 +2810,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   shrapnel_gem: {
     id: 'shrapnel_gem', name: 'Shrapnel',
     description: 'Inscribed projectiles shatter on their first impact, firing 3 shards in a cone behind the target. Stacks with any innate projectile shatter.',
-    color: '#c8c0b0', requiresTags: ['projectile'],
+    color: '#c8c0b0', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('projShrapnel', 'flat', 3)],
     perLevel: [mod('projShrapnel', 'flat', 1)],
     weight: 6,
@@ -2841,7 +2841,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   cascade_of_knives: {
     id: 'cascade_of_knives', name: 'Cascade of Knives',
     description: 'Inscribed projectiles chain to 1 additional target, and projectile shatter effects re-arm on each chain bounce.',
-    color: '#b8c8d0', requiresTags: ['projectile'],
+    color: '#b8c8d0', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [
       mod('chainCount', 'flat', 1),
       mod('projReShatter', 'flat', 1),
@@ -3311,7 +3311,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'alternating_strikes', name: 'Alternating Strikes',
     description: "Inscribed melee arts swing in a two-step sequence: one strike 70 degrees to one flank, followed 0.2 seconds later by an answering strike 70 degrees to the opposite flank.",
     color: '#88c0d8', requiresTags: ['melee'],
-    requiresMechanisms: ['exclusive:aim'],
+    requiresMechanisms: ['aimable', 'exclusive:aim'],
     mods: [],
     aim: { sequence: { steps: [-70, 70], pause: 0.2 } },
     weight: 5,
@@ -3321,7 +3321,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'wild_abandon', name: 'Wild Abandon',
     description: "Inscribed melee arts strike at random angles across a 220-degree sector and have 50% increased random-strike arc.",
     color: '#78c0e8', requiresTags: ['melee'],
-    requiresMechanisms: ['exclusive:aim'],
+    requiresMechanisms: ['aimable', 'exclusive:aim'],
     // The GRAFT is the identity (AimSpec.random on any strike — a socketed
     // transform wins over the innate one); randomArc then widens the
     // sector, here and on innately-random skills alike.
@@ -4484,7 +4484,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   ricochet: {
     id: 'ricochet', name: 'Ricochet',
     description: "Projectiles from inscribed arts bounce off walls and terrain up to 2 times.",
-    color: '#b0b8a0', requiresTags: ['projectile'],
+    color: '#b0b8a0', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('projBounce', 'flat', 2)],
     perLevel: [mod('projBounce', 'flat', 1)],
     weight: 6,
@@ -4506,7 +4506,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   recurve: {
     id: 'recurve', name: 'Recurve',
     description: "Projectiles from inscribed arts have a 35% chance on hit to curve back and strike the same target again, with the chance decreasing on each return.",
-    color: '#d8a8b8', requiresTags: ['projectile'],
+    color: '#d8a8b8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('projRecurve', 'flat', 0.35)],
     perLevel: [mod('projRecurve', 'flat', 0.08)],
     weight: 5,
@@ -4515,7 +4515,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   shredding_return: {
     id: 'shredding_return', name: 'Shredding Return',
     description: "Projectiles from inscribed arts shatter into 4 outward shards when caught on return, when reaching maximum range, or when hitting a wall.",
-    color: '#c8c0a8', requiresTags: ['projectile'],
+    color: '#c8c0a8', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
     mods: [mod('returnShrapnel', 'flat', 4)],
     perLevel: [mod('returnShrapnel', 'flat', 1)],
     weight: 5,
@@ -4578,7 +4578,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   whirling_sigil: {
     id: 'whirling_sigil', name: 'Whirling Sigil',
     description: "Directional lingering ground areas from inscribed arts continuously rotate in place.",
-    color: '#d8b8e8', requiresTags: ['aoe'], requiresMechanisms: ['surface'],
+    color: '#d8b8e8', requiresTags: ['aoe'], requiresMechanisms: ['surface:directional'],
     excludeTags: ['melee'],
     mods: [mod('aoeSpin', 'flat', 2.4)],
     perLevel: [mod('aoeSpin', 'flat', 0.5)],
@@ -4880,7 +4880,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'return_stroke', name: 'Return Stroke',
     description: "Directional lingering ground areas from inscribed arts sweep back and forth across a 160-degree arc every 1.5 seconds and have 25% increased duration.",
     color: '#b06ad8', requiresTags: ['aoe'],
-    excludeTags: ['melee'], requiresMechanisms: ['surface'],
+    excludeTags: ['melee'], requiresMechanisms: ['surface:directional'],
     pendulum: { arcDeg: 160, period: 1.5 },
     mods: [mod('effectDuration', 'increased', 0.25)],
     perLevel: [mod('effectDuration', 'increased', 0.08)],

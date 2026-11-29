@@ -47,7 +47,7 @@ import { replenishingDelivery, replenishShape } from './replenishment';
 import { summonBodyLimit, summonContractSlots } from './summonContracts';
 import { skillCostFlatBonus, skillDamageBands } from './damage';
 import {
-  instanceDelivery, instanceMods, skillContextTags, skillCooldownSeconds, socketSpec,
+  instanceDelivery, instanceMods, instanceVariance, skillContextTags, skillCooldownSeconds, socketSpec,
   type SkillInstance,
 } from './skills';
 import { STATUS_DEFS, tuneAilmentChance } from './status';
@@ -365,6 +365,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       `+${Math.round(projectileArt.ailmentRamp.perCast * 100)} percentage points per cast`, 'detail', 'Resets when an ignite is applied.');
     const chains = Math.round(get('chainCount'));
     if (chains > 0) push('chains', ['stat/chainCount'], 'Chains', `${chains} time${chains === 1 ? '' : 's'}`, 'detail');
+    const pulse = get('projPulse');
+    if (pulse > 0) push('projPulse', ['stat/projPulse'], 'Size pulse', `±${Math.round(pulse * 100)}%`, 'detail');
   }
   // THE EXTRA VICTIMS (Forked Focus and kin) — invisible in authored text,
   // and precisely the "does this even do anything for me?" row.
@@ -378,8 +380,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   // Scale, never raw engine radii: the number a player can act on is how much
   // WIDER their investment made it.
   const aoe = get('aoeRadius');
-  if (Math.abs(aoe - 1) > 0.005 && ('radius' in d || 'arcDeg' in d)) {
+  if (Math.abs(aoe - 1) > 0.005 && ('radius' in d || 'arcDeg' in d || 'areaRadius' in d)) {
     push('area', ['stat/aoeRadius'], 'Area', deltaPct(aoe), 'detail');
+  }
+  const vAoe = instanceVariance(inst)?.aoe;
+  if (vAoe && ('radius' in d || 'arcDeg' in d || 'areaRadius' in d)) {
+    push('aoeVariance', ['stat/aoeRadius'], 'Area variance', `${Math.round(vAoe[0] * 100)}%–${Math.round(vAoe[1] * 100)}%`, 'detail');
   }
   const durScale = get('effectDuration');
   if (d.type === 'melee' && get('meleeSweep') > 0) {

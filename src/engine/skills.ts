@@ -6704,11 +6704,48 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
    *  'surface:standing' (the dwell payloads — Maddening Miasma's bank,
    *  2026-09-30) further demands the surface STAND for some time:
    *  standingSurface below; a flash ground has no seconds to bank. */
-  surface: (inst, param) => (param === 'standing' ? standingSurface(inst)
-    : inst.def.delivery.type === 'ground'
+  surface: (inst, param) => {
+    if (param === 'standing') return standingSurface(inst);
+    if (param === 'directional') {
+      if (!standingSurface(inst)) return false;
+      const d = instanceDelivery(inst);
+      const hasLiftedField = !!instanceCurseField(inst)
+        || hostSockets(inst).some(s => s.def.healField !== undefined
+          || [...s.def.mods, ...(s.def.perLevel ?? [])]
+            .some(m => SURFACE_GRANTING_STATS.includes(m.stat) && m.value > 0));
+      if (d.type === 'ground' && (d.fissure || d.line) && !hasLiftedField) return false;
+      if (d.type === 'ground' && !d.fissure && !d.line
+        && ((d.shape !== undefined && AOE_SHAPE[d.shape] > 0) || d.arcDeg !== undefined)) {
+        return true;
+      }
+      return instanceMods(inst).some(m => m.stat === 'aoeShape' && m.value > 0);
+    }
+    return inst.def.delivery.type === 'ground'
       || hostSockets(inst).some(s => s.def.healField !== undefined
         || [...s.def.mods, ...(s.def.perLevel ?? [])]
-          .some(m => SURFACE_GRANTING_STATS.includes(m.stat) && m.value > 0))),
+          .some(m => SURFACE_GRANTING_STATS.includes(m.stat) && m.value > 0));
+  },
+  /** Directional aim-bearing strikes where AimSpec grafts (Wild Abandon,
+   *  Alternating Strikes) rotate a real swing, cone, flight, lunge, or ground
+   *  bearing; refuses radial/self/aura/construct/summon/target-locked skills. */
+  aimable: inst => {
+    if (instanceCastMode(inst) === 'guard' || inst.def.gate?.holding) return false;
+    const d = instanceDelivery(inst);
+    if (d.type === 'melee') {
+      return (d.arcDeg ?? 90) < 360
+        || instanceMods(inst).some(m => m.stat === 'aoeShape' && m.value === 2);
+    }
+    if (d.type === 'cone' || d.type === 'projectile' || d.type === 'dash' || d.type === 'leap') return true;
+    if (d.type === 'blink') return !d.behindTarget;
+    if (d.type === 'ground') {
+      return d.castRange > 0 || !!d.fissure || !!d.line
+        || (d.shape !== undefined && AOE_SHAPE[d.shape] > 0)
+        || d.arcDeg !== undefined
+        || instanceMods(inst).some(m => m.stat === 'aoeShape' && m.value === 2);
+    }
+    if (d.type === 'storm') return d.castRange > 0;
+    return false;
+  },
   /** A CONSTRUCT host — bare 'construct' is the delivery itself;
    *  'construct:massed' additionally demands the body be a mass-fabric
    *  citizen (the Unmoored graft beside it — the self-lifting gate for
