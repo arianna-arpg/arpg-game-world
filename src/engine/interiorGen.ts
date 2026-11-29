@@ -650,7 +650,6 @@ function layInteriorTrapworks(ctx: GenCtx, spec: TrapGenSpec | undefined, geo: T
       trigger: { kind: 'plate', at: plate, r: 15 },
       hidden: true,
       effects: [{ kind: 'boulder', from: { x: s.a.x, y: s.a.y }, to: { x: s.b.x, y: s.b.y } }],
-      announce: 'stone grinds loose overhead —',
     });
     ctx.doodads.push({ pos: vec(s.a.x, s.a.y), radius: 24, kind: 'boulder_cradle' });
     layTraveledWay(ctx, [s.a, s.b], { kind: 'track_groove', band: [12, 15], step: 26, overgrowth: 0 });
@@ -736,13 +735,11 @@ function layInteriorTrapworks(ctx: GenCtx, spec: TrapGenSpec | undefined, geo: T
         hidden: true,
         rearm: 2.5,
         effects: [{ kind: 'lanes', tags: [tag], set: 'on' }],
-        announce: 'the maws grind open —',
       }, {
         id: `${tag}_still`,
         trigger: { kind: 'plate', at: offAt, r: 16 },
         rearm: 1.5,
         effects: [{ kind: 'lanes', tags: [tag], set: 'off' }],
-        announce: 'the maws fall still —',
         color: '#9db4a6',
       });
     }
@@ -804,7 +801,6 @@ function layInteriorTrapworks(ctx: GenCtx, spec: TrapGenSpec | undefined, geo: T
       trigger: { kind: 'tripline', a: wa, b: wb, w: 14 },
       ...(wd2.rearm && wd2.rearm > 0 ? { rearm: wd2.rearm } : {}),
       effects: [{ kind: 'volley', rays }],
-      announce: 'the wire sings taut —',
       color: '#c8b06a',
     });
     // THE TELL (triplines plant none by default — the emitters are gen's job):
@@ -865,7 +861,6 @@ function layInteriorTrapworks(ctx: GenCtx, spec: TrapGenSpec | undefined, geo: T
       trigger: { kind: 'plate', at: mid, r: 16 },
       rearm: 7,
       effects: [{ kind: 'volley', rays }],
-      announce: 'the carved mouths draw breath —',
     });
   }
 
@@ -1034,7 +1029,6 @@ function layInteriorTrapworks(ctx: GenCtx, spec: TrapGenSpec | undefined, geo: T
             { x: at.x - Math.cos(a2 + 0.9) * 26, y: at.y - Math.sin(a2 + 0.9) * 26, r: 22 },
           ],
         }],
-        announce: 'the flags shift underfoot —',
       });
     }
     // The honest whisper: a little rubble where the masons cut corners.
@@ -1132,7 +1126,6 @@ function layInteriorTrapworks(ctx: GenCtx, spec: TrapGenSpec | undefined, geo: T
           id: `gen_leverdoor${k}`,
           trigger: { kind: 'lever', door: lvId, at: { x: seat.x, y: seat.y } },
           effects: [{ kind: 'door', ids: [pd.door.id] }],
-          announce: 'the lever throws —',
         });
         seated = true;
       }

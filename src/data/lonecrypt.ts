@@ -145,8 +145,8 @@ export function rollCryptResident(seed: number): CryptResidentRow {
 // under the tomb's own roof (indoorsOnly — nobody exhumes through a wall),
 // the seal reading the zone's live ring (SidezoneDef.sealedBy — the one
 // narrow engine seam, World.sidezoneSealHolds), and a boss objective drawn
-// per-mouth. noDeeper: a crypt is a room, not a ladder. The refusal line
-// teaches the loop where a shut door would otherwise be a mystery.
+// per-mouth. noDeeper: a crypt is a room, not a ladder. The warded throat
+// and answering grave stones signal the lock while the yard stays undug.
 registerSidezone({
   kind: 'lone_crypt_door',
   dwell: 0.8,

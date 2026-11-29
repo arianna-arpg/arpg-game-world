@@ -3283,6 +3283,7 @@ const caveMouth: GroupPainter = (env, group, def) => {
     }
     // THE THROAT: underground black swallowing a rim-lifted edge — the hole
     // reads round because its rim remembers the daylight.
+    const mouthSeal = env.world?.sidezoneMouthSeal?.(o.kind) ?? null;
     const tg = ctx.createRadialGradient(0, r * 0.1, r * 0.12, 0, 0, r);
     tg.addColorStop(0, throatCol);
     tg.addColorStop(0.7, throatCol);
@@ -3290,13 +3291,51 @@ const caveMouth: GroupPainter = (env, group, def) => {
     ctx.fillStyle = tg;
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
     // Torchlight from somewhere below, licking up the near throat wall.
-    ctx.globalAlpha = 0.22 + 0.12 * flick;
+    ctx.globalAlpha = (0.22 + 0.12 * flick) * (mouthSeal ? 0.28 : 1);
     const gg = ctx.createRadialGradient(0, r * 0.3, 0, 0, r * 0.3, r * 0.85);
     gg.addColorStop(0, glowCol);
     gg.addColorStop(1, withAlpha(glowCol, 0));
     ctx.fillStyle = gg;
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
+    if (mouthSeal === 'hour') {
+      // Shuttered slab across a time-gated mouth (e.g. barrow by day), bearing a crescent mark.
+      ctx.fillStyle = ramp.shadow;
+      ctx.beginPath(); ctx.ellipse(0, r * 0.04, r * 0.78, r * 0.68, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = ramp.base;
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = edgeCol;
+      ctx.lineWidth = Math.max(1.3, r * 0.07);
+      ctx.stroke();
+      const cr = r * 0.26;
+      ctx.fillStyle = withAlpha(glowCol, 0.78);
+      ctx.beginPath();
+      ctx.arc(0, 0, cr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = ramp.base;
+      ctx.beginPath();
+      ctx.arc(cr * 0.48, -cr * 0.18, cr * 0.86, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mouthSeal === 'seal') {
+      // Warded lattice across a puzzle-sealed mouth until its stones are answered.
+      const wardAlpha = 0.68 + 0.18 * flick;
+      ctx.strokeStyle = withAlpha(glowCol, wardAlpha);
+      ctx.lineWidth = Math.max(1.5, r * 0.09);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.66, 0); ctx.lineTo(r * 0.66, 0);
+      ctx.moveTo(0, -r * 0.58); ctx.lineTo(0, r * 0.58);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1.3, r * 0.07);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = withAlpha(glowCol, wardAlpha * 0.85);
+      const dr = r * 0.18;
+      ctx.beginPath();
+      ctx.moveTo(0, -dr); ctx.lineTo(dr, 0); ctx.lineTo(0, dr); ctx.lineTo(-dr, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
     // The overhang's bite: a deep shadow arc under the top rim.
     ctx.strokeStyle = withAlpha('#000000', 0.5);
     ctx.lineWidth = r * 0.3;
@@ -4804,6 +4843,17 @@ const arteryStalk: GroupPainter = (env, group, def) => {
   }
 };
 
+/** Only live transitions carry a clock. A restored or already-open door draws at rest. */
+function doorMotion(world: World | undefined): Map<string, number> | undefined {
+  let motion: Map<string, number> | undefined;
+  for (const f of world?.flashes ?? []) {
+    if (f.doorId && f.maxLife > 0) {
+      (motion ??= new Map()).set(f.doorId, Math.max(0, Math.min(1, 1 - f.life / f.maxLife)));
+    }
+  }
+  return motion;
+}
+
 /** SPHINCTER — the puckering door. The rule blocks everything; the DOOR
  *  state opens it. Drawn as radial flesh folds around an aperture that
  *  CLENCHES on the heartbeat, teases a crack wider as you approach, and
@@ -4815,6 +4865,7 @@ const sphincterDoor: GroupPainter = (env, group, def) => {
   const rim = resolveColor(p.rim, theme, '#a84850');
   const throat = resolveColor(p.throat, theme, '#160608');
   const hero = world.player;
+  const motion = doorMotion(world);
   for (const o of group) {
     const seed = ((o.pos.x * 13 + o.pos.y * 7) | 0) >>> 0;
     const r = o.radius;
@@ -4822,7 +4873,9 @@ const sphincterDoor: GroupPainter = (env, group, def) => {
     const hd = Math.hypot(hero.pos.x - o.pos.x, hero.pos.y - o.pos.y);
     const tease = Math.max(0, 1 - hd / (r * 3)) * 0.16;
     const clench = heartbeat(time, 0.6) * 0.05;
-    const ap = open ? 0.78 : Math.min(0.34, 0.12 + tease + clench);
+    const closed = Math.min(0.34, 0.12 + tease + clench);
+    const t = open ? (motion?.get(o.door!.id) ?? 1) : 0;
+    const ap = closed + (0.78 - closed) * t * (2 - t);
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     if (o.dir) ctx.rotate(o.dir);
@@ -5116,6 +5169,7 @@ const watcherStone: GroupPainter = (env, group, def) => {
   const ramp = rampOf(stone, materialOf('stone'));
   const hero = world.player;
   const closeT = p.closeReach ?? 64;
+  const motion = doorMotion(world);
   for (const o of group) {
     const seed = ((o.pos.x * 23 + o.pos.y * 11) | 0) >>> 0;
     const r = o.radius;
@@ -5158,7 +5212,7 @@ const watcherStone: GroupPainter = (env, group, def) => {
     const la = Math.atan2(hero.pos.y - o.pos.y, hero.pos.x - o.pos.x);
     const aim = la + Math.sin(time * 0.3 + seed * 0.7) * 0.18;
     const blinkCyc = (time * 0.22 + hash01(seed, 13)) % 1;
-    const lid = Math.max(blinkCyc > 0.92 ? Math.sin(((blinkCyc - 0.92) / 0.08) * Math.PI) : 0, nearLid);
+    const lid = o.door?.open ? 1 : Math.max(blinkCyc > 0.92 ? Math.sin(((blinkCyc - 0.92) / 0.08) * Math.PI) : 0, nearLid);
     ctx.fillStyle = ramp.outline;
     ctx.beginPath();
     ctx.ellipse(0, 0, er * 1.28, er * 1.02, 0, 0, Math.PI * 2);
@@ -5184,6 +5238,18 @@ const watcherStone: GroupPainter = (env, group, def) => {
       ctx.beginPath();
       ctx.ellipse(0, -er * (1 - lid) * 0.8, er * 1.1, er * 0.86 * lid, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (o.door?.mode === 'pull') {
+      const pullT = o.door.open ? (motion?.get(o.door.id) ?? 1) : 0;
+      const ease = pullT * (2 - pullT);
+      const ang = (-1 + 2 * ease) * 0.68;
+      const len = er + r * 0.64;
+      const gripX = Math.sin(ang) * len;
+      const gripY = er - Math.cos(ang) * len;
+      ctx.strokeStyle = ramp.outline; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, er); ctx.lineTo(gripX, gripY); ctx.stroke();
+      ctx.fillStyle = iris;
+      ctx.beginPath(); ctx.arc(gripX, gripY, Math.max(2, r * 0.2), 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -6704,8 +6770,10 @@ const wardSeal: GroupPainter = (env, group, def) => {
 };
 
 /** Structure doors — closed bar / swung open / splintered stubs. */
-const door: GroupPainter = (env, group) => {
+const door: GroupPainter = (env, group, def) => {
   const { ctx } = env;
+  const motion = doorMotion(env.world);
+  const { swingAngle = 1.42 } = (def.params ?? {}) as { swingAngle?: number };
   for (const o of group) {
     const d = o.door;
     const normal = o.dir ?? 0;
@@ -6714,6 +6782,7 @@ const door: GroupPainter = (env, group) => {
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(along);
     const span = o.radius * 2;
+    const t = d ? (motion?.get(d.id) ?? 1) : 1;
     if (d?.broken) {
       ctx.fillStyle = '#4a3620';
       ctx.fillRect(-span / 2, -5, span * 0.18, 10);
@@ -6722,17 +6791,26 @@ const door: GroupPainter = (env, group) => {
       ctx.lineWidth = 1.5;
       ctx.strokeRect(-span / 2, -5, span * 0.18, 10);
       ctx.strokeRect(span / 2 - span * 0.18, -5, span * 0.18, 10);
-    } else if (d?.open) {
-      ctx.fillStyle = '#5a4426';
-      ctx.save();
-      ctx.translate(-span / 2, 0);
-      ctx.rotate(0.9);
-      ctx.fillRect(0, -4, span * 0.55, 8);
-      ctx.restore();
-      ctx.fillStyle = '#3a2c18';
-      ctx.fillRect(-span / 2 - 3, -5, 5, 10);
-      ctx.fillRect(span / 2 - 2, -5, 5, 10);
+      if (t < 1) {
+        ctx.globalAlpha *= 1 - t * t;
+        for (let i = 0; i < 5; i++) {
+          const side = i % 2 ? 1 : -1;
+          ctx.save();
+          ctx.translate((i - 2) * span * (0.13 + t * 0.055), side * t * (9 + i * 2) - 9 * Math.sin(Math.PI * t));
+          ctx.rotate(side * t * (1.6 + i * 0.4));
+          ctx.fillStyle = i % 2 ? '#a47c49' : '#74522e';
+          ctx.beginPath(); ctx.moveTo(-span * 0.07, -3); ctx.lineTo(span * 0.07, -1);
+          ctx.lineTo(span * 0.03, 3); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+      }
     } else {
+      ctx.fillStyle = '#3a2c18';
+      ctx.fillRect(-span / 2 - 3, -7, 6, 14);
+      ctx.fillRect(span / 2 - 3, -7, 6, 14);
+      ctx.translate(-span / 2, 0);
+      if (d?.open) ctx.rotate((d.swing ?? 1) * swingAngle * t * (2 - t));
+      ctx.translate(span / 2, 0);
       ctx.fillStyle = '#5a4426';
       ctx.fillRect(-span / 2, -6, span, 12);
       ctx.strokeStyle = '#2c2013';
@@ -6746,6 +6824,10 @@ const door: GroupPainter = (env, group) => {
       ctx.strokeStyle = '#8a8f9a';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(-span / 2 + 3, 0); ctx.lineTo(span / 2 - 3, 0); ctx.stroke();
+      if (d?.mode === 'switched' && !d.open) {
+        ctx.fillStyle = '#cb9953';
+        ctx.fillRect(span * 0.23, -7, 4, 14);
+      }
     }
     ctx.restore();
   }

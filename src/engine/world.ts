@@ -1,5 +1,5 @@
 import { noteSupportFired, noteSupportStat } from './supportPresentation';
-import { worldMoment } from '../data/worldMoments';
+import { DOOR_MOTION_SECONDS, worldMoment } from '../data/worldMoments';
 import { FrameArts, frameOf } from './frameArts';
 import { PERF_SLABS, SIM_SLAB_IDX, perfSlabsAddSim, perfSlabsSampleEntities } from './perfSlabs';
 import { SECONDARY_LOOKS } from '../data/secondaryVisuals';
@@ -1690,6 +1690,8 @@ function fieldImpactDetail(z: Zone, time: number, pulse = false): FieldImpactDet
 }
 
 interface Flash {
+  /** Times the motion of this particular door or lever, including on a co-op client. */
+  doorId?: string;
   fieldImpact?: FieldImpactDetail;
   projectileEnd?: ProjectileEndCue;
   statusRelease?: StatusRelease;
@@ -2776,7 +2778,7 @@ interface ZoneMemory {
   /** Structure-door states at capture (id → state): an opened gate stays open,
    *  a splintered door stays splintered, for as long as the memory lives.
    *  Follows the memory's scope + TTL — never gate progression on it. */
-  doorState?: Record<string, 'open' | 'broken'>;
+  doorState?: Record<string, 'open' | 'open_out' | 'broken'>;
   /** Opened SECRET HOLLOWS at capture (the hollows fabric): a revealed
    *  secret stays revealed — the re-entry re-carves each id through the
    *  shared openHollow path in revive mode. */
@@ -3722,6 +3724,7 @@ export class World {
   townPortals: TownPortal[] = [];
   townPortalDestination: string | undefined;
   townPortalClientViews: TownPortalView[] | null = null;
+  netMouthSeals: Record<string, 'hour' | 'seal'> | null = null;
   private townPortalDwell = new Map<string, number>();
   private townPortalArrival = new Set<string>();
   /** THE ONE-SHOT FORGET (devRemintZone): the next zone leave writes no
@@ -6242,6 +6245,7 @@ export class World {
     this.caveDwellIdx = -1; // dwell-to-enter-a-cave resets too (entrances rebuild)
     this.realmDwellKey = ''; // dwell-to-enter-a-realm-gate resets too
     this.doorDwellId = '';  // dwell-to-open-a-door resets too (doors rebuild)
+    this.netMouthSeals = null;
     this.brittleWarnAt.clear(); // a fresh zone's spans get their first creak at once
     this.dissolveCracks.clear(); // the pre-crack ledger is zone-local (THE DISSOLUTION GRAMMAR)
     this.arenaWard = null;  // a ward ritual is zone-local (re-raised on realm entry)
@@ -6821,7 +6825,9 @@ export class World {
     // memory's life): the layout regenerated pristine doors above; the shared
     // setDoorState path flips + repaints them silently.
     for (const [doorId, st] of Object.entries(memory?.doorState ?? {})) {
-      this.setDoorState(doorId, st, { silent: true });
+      this.setDoorState(doorId, st === 'broken' ? 'broken' : 'open', {
+        silent: true, swing: st === 'open_out' ? -1 : 1,
+      });
     }
     // LESSON DOORS mint open for GRADUATED accounts (DoodadDoor.lesson names
     // an account-ledger key; the first dwell-open stamped it). Applied before
@@ -17917,12 +17923,12 @@ export class World {
         ...(a.aiAwakened ? { aiAwakened: 1 as const } : {}),
       });
     }
-    // Structure-door states (id → open/broken): the doodads carry the live state;
+    // Structure-door states (id → open/open_out/broken): the doodads carry the live state;
     // restore re-applies through the shared setDoorState path.
-    let doorState: Record<string, 'open' | 'broken'> | undefined;
+    let doorState: Record<string, 'open' | 'open_out' | 'broken'> | undefined;
     for (const d of this.doodads) {
       if (!d.door || (!d.door.open && !d.door.broken)) continue;
-      (doorState ??= {})[d.door.id] = d.door.broken ? 'broken' : 'open';
+      (doorState ??= {})[d.door.id] = d.door.broken ? 'broken' : d.door.swing === -1 ? 'open_out' : 'open';
     }
     // PROCESSION rider: a lost escort stays lost for the memory's life; a live
     // one re-waits where it stands (dormant on return — no off-screen march).
@@ -18659,10 +18665,10 @@ export class World {
           ...(readEncounterGroup(memo.encounterGroup) ? { encounterGroup: readEncounterGroup(memo.encounterGroup) } : {}),
         });
       }
-      const doorState: Record<string, 'open' | 'broken'> = {};
+      const doorState: Record<string, 'open' | 'open_out' | 'broken'> = {};
       let doors = 0;
       for (const [id, st] of Object.entries(m.doorState ?? {})) {
-        if (st === 'open' || st === 'broken') { doorState[id] = st; doors++; }
+        if (st === 'open' || st === 'open_out' || st === 'broken') { doorState[id] = st; doors++; }
       }
       const hollows = Array.isArray(m.hollows)
         ? m.hollows.filter((x): x is string => typeof x === 'string') : [];
@@ -26810,6 +26816,7 @@ export class World {
     const d = this.doodads.find(x => x.door?.id === id);
     if (!d?.door || d.door.broken || !d.door.open) return;
     d.door.open = false;
+    d.door.swing = undefined;
     if (this.walk instanceof GridWalkField && d.door.cells) {
       const c = d.door.cells;
       this.walk.fillRegion(c.x, c.y, c.x + c.w - 0.01, c.y + c.h - 0.01, 'rampart');
@@ -54708,22 +54715,38 @@ export class World {
       } else {
         let mouthIdx = -1;
         for (let i = 0; i < this.caveEntrances.length; i++) { if (onMouth(this.caveEntrances[i])) { mouthIdx = i; break; } }
-        // THE CONDITIONED DOOR's refusal read: standing on a door whose cond
-        // does NOT hold floats its schedule (throttled) — a closed barrow
-        // tells you it is closed, and roughly when it will not be. A SEALED
-        // mouth (sealedBy — the exhumation law) floats its own line through
-        // the same clock: the shut door names the ring that opens it.
+        // THE CONDITIONED DOOR + SEALED MOUTH refusal cues: standing on a
+        // door whose hour or riddle seal still holds triggers its refusal
+        // visual (throttled) — and a riddle-sealed mouth also pulses the
+        // unsolved stones that hold it shut.
         if (mouthIdx < 0 && this.time - this.doorRefusalAt > 2.5) {
           for (const cm of this.caveEntrances) {
             const sz = sidezoneOf(cm.kind);
             const condShut = !!sz?.when && !this.radianceCondHeld(sz.when.cond);
             const sealShut = !condShut && this.sidezoneSealHolds(cm.kind);
             if (!condShut && !sealShut) continue;
-            if (dist(this.player.pos, cm.pos) > transitRadius(`sidezone:${cm.kind}`, 28) + this.player.radius) continue;
+            const r = transitRadius(`sidezone:${cm.kind}`, 28);
+            if (dist(this.player.pos, cm.pos) > r + this.player.radius) continue;
             this.doorRefusalAt = this.time;
-            this.text(vec(cm.pos.x, cm.pos.y - 26),
-              (condShut ? sz!.when!.refusal : sz!.sealedBy!.refusal) ?? 'the door does not answer…',
-              '#b8a8d8', 12);
+            const refusalFx = condShut
+              ? (sz!.when!.refusalFx ?? 'doorHourShut')
+              : (sz!.sealedBy!.refusalFx ?? 'doorSealShut');
+            this.flashes.push({
+              fx: worldMoment(refusalFx), pos: vec(cm.pos.x, cm.pos.y),
+              recoveryCueTier: cm.mouthTier, radius: r, color: '#b8a8d8', life: 0.65, maxLife: 0.65,
+            });
+            if (sealShut && sz?.sealedBy) {
+              const run = this.puzzles.find(p => p.kind.id === sz.sealedBy!.kind && !p.done);
+              if (run) {
+                for (const n of run.nodes) {
+                  if (n.dead) continue;
+                  this.flashes.push({
+                    fx: worldMoment('puzzleTouch'), pos: vec(n.pos.x, n.pos.y),
+                    recoveryCueTier: n.tier, radius: n.radius + 14, color: '#b8a8d8', life: 0.65, maxLife: 0.65,
+                  });
+                }
+              }
+            }
             break;
           }
         }
@@ -54758,7 +54781,7 @@ export class World {
         // Mirrors the portal dwell — idle + unknocked, nearest pairing wins; and
         // ANY party seat can push (a co-op remote hero opens a gate the host
         // never walked to). Per-door data may override the dwell time.
-        let onDoor: Doodad | null = null; let doorD = Infinity;
+        let onDoor: Doodad | null = null; let onDoorHero: Actor | null = null; let doorD = Infinity;
         for (const seat of this.seats) {
           const hero = seat.actor;
           if (hero.dead || hero.downed || hero.push || !this.seatIdle(seat)) continue;
@@ -54772,7 +54795,9 @@ export class World {
             // THE SAME-STORY LAW: a door swings only for a hero on ITS story
             // (no pushing the inn's door open from the rooms above it).
             if (dd <= d.radius + hero.radius + DOOR_REACH && dd < doorD
-              && this.dwellReachable(hero.pos, d.pos, transitReach('door'), { from: hero.tier ?? 0, to: d.tier ?? 0 })) { doorD = dd; onDoor = d; }
+              && this.dwellReachable(hero.pos, d.pos, transitReach('door'), { from: hero.tier ?? 0, to: d.tier ?? 0 })) {
+              doorD = dd; onDoor = d; onDoorHero = hero;
+            }
           }
         }
         if (onDoor?.door) {
@@ -54784,7 +54809,7 @@ export class World {
           if (this.time - this.doorDwellStart >= (onDoor.door.dwell ?? transitDwell('door'))) {
             this.doorDwellId = '';
             const lesson = onDoor.door.lesson;
-            this.setDoorState(onDoor.door.id, 'open');
+            this.setDoorState(onDoor.door.id, 'open', onDoorHero ? { from: onDoorHero.pos } : undefined);
             // A TEACHING door (DoodadDoor.lesson) graduates the ACCOUNT on its
             // first dwell-open — the flask-lesson pattern: any future copy of
             // a door carrying this key mints already open (loadZone). The push
@@ -54804,16 +54829,15 @@ export class World {
         //     (reach, idle, the ring, one-way persistence, the co-op doors
         //     channel) with an honest verb. The sweep above skips 'pull'
         //     records; the throw lands here: dwell done → the record opens
-        //     through THE one door gate (silently — the spring's announce
-        //     speaks instead) and every armed lever trapwork naming it
-        //     springs with the puller's credit. tw.pullStart is the truth;
-        //     the doorDwell trio is fed as a VIEW so the standing ring
-        //     draws the pull (the sweep clears the id each frame the hero
-        //     stands off dwell doors — feeding after it is the contract,
-        //     and render reads after update).
+        //     through THE one door gate (timing the handle's arc) and every
+        //     armed lever trapwork naming it springs with the puller's credit.
+        //     tw.pullStart is the truth; the doorDwell trio is fed as a VIEW
+        //     so the standing ring draws the pull (the sweep clears the id
+        //     each frame the hero stands off dwell doors — feeding after it is
+        //     the contract, and render reads after update).
         // (2) SWITCHED DOORS (DoodadDoor.mode 'switched'): the push never
-        //     opens them — a hero at one learns there IS a mechanism (the
-        //     conditioned-mouth refusal idiom, the shared refusal clock).
+        //     opens them — a hero at one sees the latched mechanism cue on the
+        //     jamb (the shared refusal clock).
         for (const tw of this.trapworks) {
           const lt = tw.spec.trigger;
           if (lt.kind !== 'lever' || tw.state !== 'armed' || !lt.door) continue;
@@ -54836,7 +54860,7 @@ export class World {
           if (this.time - tw.pullStart >= (rec.dwell ?? transitDwell('door'))) {
             tw.pullStart = undefined;
             this.doorDwellId = '';
-            this.setDoorState(rec.id, 'open', { silent: true });
+            this.setDoorState(rec.id, 'open');
             this.springTrapwork(tw, puller);
           }
         }
@@ -54848,8 +54872,10 @@ export class World {
               const dr = d.door;
               if (!dr || dr.open || dr.broken || dr.mode !== 'switched') continue;
               if (dist(hero.pos, d.pos) > d.radius + hero.radius + DOOR_REACH) continue;
+              if (!this.dwellReachable(hero.pos, d.pos, transitReach('door'), this.storyPair(hero, d))) continue;
               this.doorRefusalAt = this.time;
-              this.text(vec(d.pos.x, d.pos.y - 26), 'held fast — some mechanism answers elsewhere…', '#c8b47a', 12);
+              this.flashes.push({ fx: worldMoment('doorLatched'), pos: vec(d.pos.x, d.pos.y), recoveryCueTier: d.tier,
+                radius: d.radius, color: TRAPWORK_CFG.springColor, life: 0.65, maxLife: 0.65 });
               break refuse;
             }
           }
@@ -55107,6 +55133,28 @@ export class World {
     if (!sb) return false;
     const run = this.puzzles.find(r => r.kind.id === sb.kind);
     return !!run && !run.done;
+  }
+
+  /** Live visual seal state for a sidezone mouth (`'hour'` while its radiance
+   *  schedule holds it shut, `'seal'` while its gating puzzle is unsolved, or
+   *  `null` when open). Co-op guests read `netMouthSeals` when synced. */
+  sidezoneMouthSeal(kind: string): 'hour' | 'seal' | null {
+    if (this.netMouthSeals !== null) return this.netMouthSeals[kind] ?? null;
+    const sz = sidezoneOf(kind);
+    if (!sz) return null;
+    if (sz.when && !this.radianceCondHeld(sz.when.cond)) return 'hour';
+    if (this.sidezoneSealHolds(kind)) return 'seal';
+    return null;
+  }
+
+  /** Shut sidezone mouth states in the current zone, or undefined when none stand shut. */
+  activeMouthSeals(): Record<string, 'hour' | 'seal'> | undefined {
+    let out: Record<string, 'hour' | 'seal'> | undefined;
+    for (const cm of this.caveEntrances) {
+      const seal = this.sidezoneMouthSeal(cm.kind);
+      if (seal) (out ??= {})[cm.kind] = seal;
+    }
+    return out;
   }
 
   /** Dwell-to-enter progress on the sidezone mouth the player lingers on
@@ -55827,12 +55875,24 @@ export class World {
    *  route here): flip the doodad's state, repaint its plan cells back to floor
    *  in grid zones (pathing/reachability caches self-heal), and retire any
    *  door-actor still guarding the frame. Idempotent per state. */
-  setDoorState(id: string, state: 'open' | 'broken', opts?: { silent?: boolean }): void {
+  setDoorState(id: string, state: 'open' | 'broken', opts?: { silent?: boolean; from?: Vec2; swing?: 1 | -1 }): void {
     const d = this.doodads.find(x => x.door?.id === id);
     if (!d?.door) return;
+    if (opts?.swing !== undefined && state === 'open' && !d.door.broken) {
+      d.door.swing = opts.swing;
+    }
     if (state === 'open' ? (d.door.open || d.door.broken) : d.door.broken) return;
-    if (state === 'open') d.door.open = true;
-    else { d.door.broken = true; d.door.open = true; }
+    if (state === 'open') {
+      d.door.open = true;
+      if (opts?.swing === undefined && opts?.from) {
+        const nx = Math.cos(d.dir ?? 0), ny = Math.sin(d.dir ?? 0);
+        const dot = (opts.from.x - d.pos.x) * nx + (opts.from.y - d.pos.y) * ny;
+        d.door.swing = dot < -0.01 ? -1 : 1;
+      }
+    } else {
+      d.door.broken = true;
+      d.door.open = true;
+    }
     this.markDoodadsChanged(d); // doodadNavigation and sight caches follow free-standing doors too
     if (this.walk instanceof GridWalkField && d.door.cells) {
       const c = d.door.cells;
@@ -55848,12 +55908,13 @@ export class World {
       if (a.doorId === id) a.dead = true;
     }
     if (!opts?.silent) {
-      this.text(vec(d.pos.x, d.pos.y - 24),
-        state === 'broken' ? 'the door splinters!' : 'the door swings open', '#c8b47a', 13);
+      const isPull = state === 'open' && d.door.mode === 'pull';
+      const seconds = isPull ? DOOR_MOTION_SECONDS.pull : DOOR_MOTION_SECONDS[state];
       this.flashes.push({
-        fx: worldMoment(state === 'broken' ? 'doorSplinters' : 'doorOpens'), recoveryCueTier: d.tier,
-        pos: vec(d.pos.x, d.pos.y), radius: d.radius + 10,
-        color: '#c8b47a', life: 0.3, maxLife: 0.3,
+        fx: worldMoment(isPull ? 'trapActuates' : state === 'broken' ? 'doorSplinters' : 'doorOpens'),
+        doorId: id, recoveryCueTier: d.tier,
+        pos: vec(d.pos.x, d.pos.y), radius: isPull ? 30 : d.radius + 10,
+        color: isPull ? TRAPWORK_CFG.springColor : '#c8b47a', life: seconds, maxLife: seconds,
       });
     }
   }
@@ -59202,8 +59263,19 @@ export class World {
     tw.rearmAt = tw.spec.rearm && tw.spec.rearm > 0 ? this.time + tw.spec.rearm : Infinity;
     const at = trapAnchor(tw.spec.trigger);
     const color = tw.spec.color ?? TRAPWORK_CFG.springColor;
-    this.flashes.push({ fx: worldMoment('trapSprings'), pos: vec(at.x, at.y), radius: 30, color, life: 0.4, maxLife: 0.4 });
-    this.text(vec(at.x, at.y - 16), tw.spec.announce ?? 'click —', '#d8c8a0', 12);
+    const leverDoor = tw.spec.trigger.kind === 'lever' ? tw.spec.trigger.door : undefined;
+    const alreadyTimed = !!leverDoor && !tw.spec.springFx
+      && this.flashes.some(f => f.doorId === leverDoor && f.life === f.maxLife);
+    if (!alreadyTimed) {
+      const fx = tw.spec.trigger.kind === 'lever' ? 'trapActuates' : 'trapSprings';
+      this.flashes.push({
+        fx: tw.spec.springFx ?? worldMoment(fx),
+        ...(leverDoor ? { doorId: leverDoor } : {}),
+        pos: vec(at.x, at.y), radius: 30, color,
+        life: leverDoor ? DOOR_MOTION_SECONDS.pull : 0.4,
+        maxLife: leverDoor ? DOOR_MOTION_SECONDS.pull : 0.4,
+      });
+    }
     // THE HARD LESSON (discovery web): the LOCAL hero pressing a trigger with
     // their own feet teaches the account what a plate is — unlocks.ts gates
     // read the tally (the Trapper's rumor resolves). A baited pack springing
@@ -66438,11 +66510,10 @@ export class World {
     }
     this.markDoodadsChanged();
     if (!opts?.silent) {
-      this.flashes.push({
-        fx: worldMoment('hollowRevealed'),
-        pos: vec(h.rect.x + h.rect.w / 2, h.rect.y + h.rect.h / 2),
-        radius: Math.max(h.rect.w, h.rect.h) * 0.7, color: '#d8c890', life: 0.35, maxLife: 0.35,
-      });
+      for (const seam of h.seams) {
+        this.flashes.push({ fx: worldMoment('hollowRevealed'), pos: vec(seam.x, seam.y),
+          radius: walk?.cell ?? 32, color: '#d8c890', life: 0.45, maxLife: 0.45 });
+      }
     }
     if (opts?.bare) return;
     const def = hollowDef(h.kind);
@@ -66470,7 +66541,7 @@ export class World {
         ? this.weightedPick(this.zone.packs.table, Math.max(1, this.zone.level)) : null,
       dropGem: (pos) => this.dropGemAt(vec(pos.x, pos.y)),
       shedOrb: (kind, pos) => this.shedOrb(kind, vec(pos.x, pos.y)),
-      text: (pos, msg, color) => this.text(vec(pos.x, pos.y), msg, color ?? '#d8c890', 12),
+      text: (pos, msg, color) => { if (!opts?.silent && !opts?.revive) this.text(vec(pos.x, pos.y), msg, color ?? '#d8c890', 12); },
     });
     if (added.length) this.markDoodadsChanged();
     // A revealed SIDEZONE MOUTH (the crevice shaft) joins the dwell registry

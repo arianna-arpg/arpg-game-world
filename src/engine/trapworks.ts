@@ -195,7 +195,9 @@ export interface TrapworkSpec {
   /** Tell doodad kind planted at the trigger ('' = none; default
    *  'ruin_plate' / 'ruin_plate_hidden' for plates, none for triplines). */
   visKind?: string;
-  /** Spoken once on spring ("the floor clicks —"). */
+  /** Alternate visual when this particular mechanism springs. */
+  springFx?: string;
+  /** Legacy authored caption, retained for compatibility. */
   announce?: string;
   /** Spring accent color (flash/rake fallback). */
   color?: string;
@@ -310,7 +312,7 @@ export function trapTriggerHit(t: TrapTrigger, x: number, y: number, radius: num
 
 /** The trigger's anchor point (tell placement, reveal range, map reads).
  *  A lever anchors at `at` — author it to the lever doodad's own pos so
- *  the spring's flash + announce land at the handle. */
+ *  its actuation lands at the handle. */
 export function trapAnchor(t: TrapTrigger): Vec2 {
   if (t.kind === 'plate' || t.kind === 'lever') return t.at ?? { x: 0, y: 0 };
   const a = t.a ?? { x: 0, y: 0 }, b = t.b ?? a;
