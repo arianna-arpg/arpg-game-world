@@ -152,6 +152,7 @@ export const INTERFACE_STYLE_TOKENS: Readonly<Record<`--inv-${string}`, string>>
   '--inv-reading-font':"'Segoe UI', Verdana, sans-serif", '--inv-heading-font':"Georgia, 'Times New Roman', serif",
   '--inv-surface': INVENTORY_HOTBAR.rail, '--inv-raised': INVENTORY_HOTBAR.fill, '--inv-line': '#35494b',
   '--inv-text': '#e7e5d9', '--inv-muted': '#a9b5b1', '--inv-title': '#e8e3d2',
+  '--inv-negative': '#ed9292',
   '--inv-edge': INVENTORY_HOTBAR.border, '--inv-light': INVENTORY_HOTBAR.trim, '--inv-seam': '#395d5d', '--inv-bloom': '#70cbb92a',
   '--inv-panel-fill': 'linear-gradient(105deg,#9dcac50a,transparent 43%),linear-gradient(180deg,#152429,#0c161a 120px,#0c1519)',
   '--inv-cell-fill': 'linear-gradient(150deg,#142126,#0c171c)', '--inv-cell-edge': '#2b3c42',

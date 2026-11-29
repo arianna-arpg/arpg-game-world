@@ -11,10 +11,15 @@
 .relic-heading-icon { width:20px; height:20px; vertical-align:-4px; color:var(--inv-light); }
 .relic-overview { border-block:1px solid var(--inv-line); padding:10px 0; margin-bottom:14px; }
 .relic-state,.relic-section-heading,.relic-board-caption { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.relic-state-label { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--inv-light); }
+.relic-state-label { display:flex; align-items:center; align-self:stretch; gap:7px; font-size:12px; color:var(--inv-light); }
 .relic-state-label i { width:5px; height:5px; border:1px solid currentColor; transform:rotate(45deg); background:currentColor; }
-[data-relic-active=false] .relic-state-label { color:var(--inv-muted); }
+[data-relic-active=true] .relic-state-label { text-shadow:0 0 3px color-mix(in srgb,currentColor 30%,transparent); }
+[data-relic-active=false] .relic-state-label { color:var(--inv-negative); }
 [data-relic-active=false] .relic-state-label i { background:transparent; }
+@media (prefers-reduced-motion:no-preference) {
+  [data-relic-active=true] .relic-state-label { animation:relic-state-glow 3.6s ease-in-out infinite; }
+  @keyframes relic-state-glow { 50% { text-shadow:0 0 7px color-mix(in srgb,currentColor 78%,transparent); } }
+}
 .relic-state button { font-size:11px; padding:6px 9px; }
 .relic-state button[aria-pressed=true],.relic-pages button[aria-pressed=true] { color:var(--inv-text); border-color:var(--inv-light); background:var(--inv-tab-active); }
 .relic-state button[aria-pressed=true]:hover:not(:disabled),.relic-pages button[aria-pressed=true]:hover { background:var(--inv-control-hover); }
