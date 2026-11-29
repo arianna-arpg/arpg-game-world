@@ -1135,9 +1135,17 @@ export interface Projectile {
   orbitAnchorId?: number;
   cosmeticMotif?: import('./cosmetics').CosmeticMotif;
   /** PULSATION (projPulse): breathe the hit radius ±this fraction of
-   *  radius0 on a fixed rhythm. */
+   *  radius0 from a randomized initial phase and per-beat tempo/depth. */
   pulse?: number;
+  pulsePhase?: number;
+  pulseRate?: number;
+  pulseScale?: number;
   radius0?: number;
+  /** Per-shot randomized trajectory phase & chirality for spin/weave axes. */
+  flightPhase?: number;
+  flightSign?: number;
+  /** Per-cast AoE variance multiplier (Unstable Compression) for bursts. */
+  aoeVar?: number;
   /** THE TIER FABRIC: the layer this flight travels on (caster's at spawn).
    *  Tier-1 flights cross deck-height air — the region blocksShot sweep
    *  exempts rows that are tier FLOOR (an arrow sails over a butte's top;
@@ -36509,6 +36517,7 @@ export class World {
     // (Multistrike) arrive fresh and replay the whole figure. Channel pulses
     // (keepFacing) measure offsets from the rate-limited/spun channel facing
     // and restore it on exit so turnRate and Orbital Sweep are never clobbered.
+    const castAim = vec(aim.x, aim.y);
     if (opts.strikeAngle !== undefined) {
       const reach = Math.max(48, dist(caster.pos, aim));
       aim = vec(caster.pos.x + Math.cos(opts.strikeAngle) * reach,
@@ -37287,6 +37296,7 @@ export class World {
     if (!curseFieldHandled) switch (d.type) {
       case 'projectile': {
         let count = rollCount(d.count, Math.round(caster.sheet.get('projectileCount', tags, extra)))
+          + (instanceFissureTrail(inst) ? Math.round(caster.sheet.get('fissureCount', tags, extra)) : 0)
           + this.projectileArts.count(caster, inst)
           + (opts.bonusProjectiles ?? 0)
           // THE VENT PRESS's spent rounds (useCharges.ventAll): more shots.
@@ -40042,7 +40052,7 @@ export class World {
           && echoSpec && echoSpec.target !== 'corpse' && !def.effects.some(f => f.type === 'tame')
           ? targetInfo.actor ?? (targetInfo.self ? caster : undefined) : undefined;
         this.pendingRepeats.push({
-          caster, inst, aim: vec(aim.x, aim.y),
+          caster, inst, aim: vec(castAim.x, castAim.y),
           n: repeats, k: 1, timer: interval, interval,
           dmgMult: useMult, aoeMult: opts.aoeMult ?? 1,
           scaleStep: caster.sheet.get('repeatScale', tags, extra),
@@ -40182,7 +40192,7 @@ export class World {
     if (((!opts.noRepeat && !opts.noCooldown) || opts.componentUse) && !caster.construct
       && def.delivery.type !== 'construct') {
       for (const e of instanceEchoes(inst)) {
-        this.spawnEchoRiders(caster, inst, e.spec, e.key, aim, inst);
+        this.spawnEchoRiders(caster, inst, e.spec, e.key, castAim, inst);
       }
     }
     // WARDEN RELICS: standing relics ANSWER their owner's completed uses —
@@ -40207,7 +40217,7 @@ export class World {
     // never follow through (the standard real-use gate), and a follow-up
     // never chains follow-ups of its own (noFollowUp rides the fire).
     if (((!opts.noRepeat && !opts.noCooldown) || opts.componentUse) && !opts.noFollowUp && !caster.construct) {
-      this.queueFollowUps(caster, inst, aim, opts.chargesSpent ?? 0);
+      this.queueFollowUps(caster, inst, castAim, opts.chargesSpent ?? 0);
     }
     // SHADOW MIMIC: living clones replay this use from where they stand.
     // Channel pulses ARE eligible — the per-clone throttle samples a beam
@@ -40219,7 +40229,7 @@ export class World {
       this.frameArts.completed(caster, inst, aim);
       this.companionBonds.onCast(caster, inst, aim);
       this.battleDoctrines.cast(caster, inst, aim);
-      this.echoToClones(caster, inst, aim, useMult,
+      this.echoToClones(caster, inst, castAim, useMult,
         opts.targetInfo as ResolvedTarget | undefined);
     }
     if (!caster.dead) this.presenceMoment(caster, 'pulse');
@@ -40419,18 +40429,31 @@ export class World {
       auraAmounts = { [aType]: d.aura.dps * caster.sheet.get('damage', aTags, extra) };
       applyConversion(caster, auraAmounts, aTags, extra);
     }
+    const fisTrail = instanceFissureTrail(inst);
+    const fisWarp = fisTrail ? socketSpec(inst, 'fissurePath') : undefined;
     const homing = caster.sheet.get('homingPower', tags, extra, t?.homing ?? 0) + (inh?.homing ?? 0);
     const guide = caster.sheet.get('guidePower', tags, extra, t?.guide ?? 0);
     const erratic = caster.sheet.get('erraticPower', tags, extra, t?.erratic ?? 0) + (inh?.erratic ?? 0);
-    const spiral = caster.sheet.get('spiralPower', tags, extra, t?.spiral ?? 0) + (inh?.spiral ?? 0);
-    const orbit = caster.sheet.get('orbitPower', tags, extra, t?.orbit ?? 0) + (inh?.orbit ?? 0);
+    const spiral = caster.sheet.get('spiralPower', tags, extra, t?.spiral ?? 0) + (inh?.spiral ?? 0)
+      + (fisWarp?.kind === 'spiral' ? 4 : 0);
+    const orbit = caster.sheet.get('orbitPower', tags, extra, t?.orbit ?? 0) + (inh?.orbit ?? 0)
+      + (fisWarp?.kind === 'orbit' ? 1 : 0);
     const spin = caster.sheet.get('spinPower', tags, extra, t?.spin ?? 0) + (inh?.spin ?? 0);
-    const weave = caster.sheet.get('weavePower', tags, extra, t?.weave ?? 0) + (inh?.weave ?? 0);
+    const weave = caster.sheet.get('weavePower', tags, extra, t?.weave ?? 0) + (inh?.weave ?? 0)
+      + (fisWarp?.kind === 'serpent' ? 6 : 0);
     const accel = caster.sheet.get('projAccel', tags, extra, t?.accel ?? 0);
     // PULSATION (projPulse): the flight BREATHES — its hit radius swells
-    // and shrinks around the base on a fixed rhythm (a living missile;
-    // expansion-and-contraction as a projectile modifier).
+    // and shrinks around the base from a randomized launch phase and per-beat
+    // tempo/depth so identical off-center casts genuinely vary hit vs miss.
     const pulse = caster.sheet.get('projPulse', tags, extra);
+    const baseRadius = d.radius * size;
+    const pulsePhase = pulse > 0 ? rand(0, Math.PI * 2) : undefined;
+    const pulseRate = pulse > 0 ? (Math.PI * 2 / 0.7) * rand(0.72, 1.38) : undefined;
+    const pulseScale = pulse > 0 ? rand(0.75, 1.0) : undefined;
+    const initRadius = pulse > 0 && pulsePhase !== undefined && pulseScale !== undefined
+      ? baseRadius * (1 + pulse * pulseScale * Math.sin(pulsePhase))
+      : baseRadius;
+    const vAoe = instanceVariance(inst)?.aoe;
     // Kindred returns (see the literal below): native mode vs the gems'
     // granted mode read separately — never one folded read, so a granted
     // override can no longer re-aim a native catch.
@@ -40447,9 +40470,15 @@ export class World {
       dir, guideDir: dir,
       guided: spiral > 0 || orbit > 0 || spin > 0 || weave > 0,
       speed,
-      radius: d.radius * size,
+      radius: initRadius,
       pulse: pulse > 0 ? pulse : undefined,
-      radius0: pulse > 0 ? d.radius * size : undefined,
+      pulsePhase,
+      pulseRate,
+      pulseScale,
+      radius0: pulse > 0 ? baseRadius : undefined,
+      flightPhase: spin > 0 || weave > 0 ? rand(0, Math.PI * 2) : undefined,
+      flightSign: spin > 0 || weave > 0 ? (chance(0.5) ? 1 : -1) : undefined,
+      aoeVar: vAoe ? rand(vAoe[0], vAoe[1]) : undefined,
       traveled: 0, range: maxAge !== undefined ? 1e9 : d.range, age: 0,
       maxAge,
       pierce: (d.pierce ?? 0) + Math.round(caster.sheet.get('pierceCount', tags, extra)),
@@ -40858,9 +40887,11 @@ export class World {
     } else if (warp?.kind === 'serpent') {
       // The drunk tear: each step's heading weaves around the bearing.
       const amp = ((warp.waveDeg ?? 38) * Math.PI) / 180;
+      const serpSign = chance(0.5) ? 1 : -1;
+      const serpPhase = rand(0, Math.PI * 2);
       let px = from.x, py = from.y;
       for (let i = 0; i < n; i++) {
-        const h = ang + Math.sin(i * 0.85) * amp;
+        const h = ang + Math.cos(serpPhase + i * 0.95) * serpSign * amp;
         px += Math.cos(h) * step; py += Math.sin(h) * step;
         pts.push({ x: px, y: py, ang: h });
       }
@@ -40939,11 +40970,11 @@ export class World {
         })(),
         madden: linger > 0 ? maddenBank : undefined,
         volatile: linger > 0 && volatile
-          ? { ...volatile, next: this.time + delay + volatile.interval } : undefined,
+          ? { ...volatile, next: this.time + delay + volatile.interval * rand(0.35, 1.0) } : undefined,
         aftershock: linger > 0 && aftershock
           ? { ...aftershock, readyAt: this.time + delay } : undefined,
         roulette: linger > 0 && roulette
-          ? { ...roulette, next: this.time + delay + roulette.interval, armedUntil: 0 } : undefined,
+          ? { ...roulette, next: this.time + delay + roulette.interval * rand(0.2, 0.85), armedUntil: 0 } : undefined,
         flatBonus,
       });
     };
@@ -44188,12 +44219,13 @@ export class World {
     const exp = socketSpec(inst, 'exposure');
     const rotate = caster.sheet.get('aoeSpin', tags, extra, 0);
     const pend = hostSockets(inst).find(s => s.def.pendulum)?.def.pendulum;
-    const radius = 80 * caster.sheet.get('aoeRadius', tags, extra);
+    const vAoe = instanceVariance(inst)?.aoe;
+    const radius = 80 * caster.sheet.get('aoeRadius', tags, extra) * (vAoe ? rand(vAoe[0], vAoe[1]) : 1);
     const linger = Math.max(fieldSecs, healField ? 4 : 0)
       * caster.sheet.get('effectDuration', tags, extra);
     this.zones.push({ tier: caster.tier,
       pos: vec(at.x, at.y),
-      radius,
+      radius: radius * (sizeOver?.from ?? 1),
       caster, inst, color: healField ? '#8ae0a8' : inst.def.color,
       delay: 0, exploded: true,
       linger,
@@ -44211,7 +44243,7 @@ export class World {
       madden: this.maddenBankOf(inst),
       sizeOver,
       radius0: sizeOver ? radius : undefined,
-      linger0: sizeOver ? linger : undefined,
+      linger0: linger,
       grow,
       rotate: rotate !== 0 ? rotate : undefined,
       pendulum: pend
@@ -44674,7 +44706,8 @@ export class World {
     const depSplash = phase === 'depart' ? caster.sheet.get('departSplash', tags, extra) : 0;
     const scale = moveExp + depSplash;
     if (scale <= 0) return;
-    const radius = 85 * caster.sheet.get('aoeRadius', tags, extra);
+    const vAoe = instanceVariance(inst)?.aoe;
+    const radius = 85 * caster.sheet.get('aoeRadius', tags, extra) * (vAoe ? rand(vAoe[0], vAoe[1]) : 1);
     const shape = caster.sheet.get('aoeShape', tags, extra);
     for (const e of this.enemiesOf(caster)) {
       if (!sameStory(caster, e)) continue; // the blast is a touch (the sovereignty gate)
@@ -44683,7 +44716,7 @@ export class World {
     }
     this.flashes.push({ pos: vec(at.x, at.y), radius, shape, color: cosmeticSkillPaint(this, caster, inst.def.id).color ?? inst.def.color, life: 0.3, maxLife: 0.3,
       fx: skillMovementVoice(inst.def.id, 'impact'), facing: caster.facing, recoveryCueTier: caster.tier });
-    this.spawnAftershocks(caster, inst, at, radius, shape, 1, caster.tier);
+    this.spawnAftershocks(caster, inst, at, radius, shape, 0, caster.tier);
     this.mintAftermath(caster, inst, at, radius, shape, caster.facing, scale, tags, extra, undefined, undefined, undefined, caster.tier);
     if (phase === 'depart' && depSplash > 0 && moveExp <= 0) {
       this.dropLingerField(caster, inst, at);
@@ -46174,7 +46207,7 @@ export class World {
       // exponential decay is the safety AND the fantasy.
       {
         const cg = instanceContagion(inst);
-        if (cg && dealt > 0 && !caster.dead) {
+        if (cg && (dealt > 0 || afflictionCarry > 0) && !caster.dead) {
           const chain = inst.state?.contagion;
           const gen = chain?.gen ?? 0;
           const lid = Math.min(CONTAGION_CFG.maxGenerations,
@@ -46207,7 +46240,7 @@ export class World {
       // CARRIER STRAIN (SupportDef.spreadOnHit): the hit itself is a
       // VECTOR — a chance to hand ONE random affliction from the victim
       // to its nearest untouched neighbor. Top-level hits only.
-      if (dealt > 0 && depth === 0 && target.statuses.length) {
+      if ((dealt > 0 || afflictionCarry > 0) && depth === 0 && target.statuses.length) {
         const strain = socketSpec(inst, 'spreadOnHit');
         if (strain && chance(strain.chance)) {
           const candidates = target.statuses.filter(s => transferableStatus(s));
@@ -46229,7 +46262,7 @@ export class World {
       // strikes the victim with each DRAWN curse at a scale of its roll —
       // the whole curse (statuses, procs, ruptures), delivered by the
       // blow. depth+1: a hex-strike can never re-apply the hexes.
-      if (dealt > 0 && depth === 0 && caster.hexToggles.size && !target.dead) {
+      if ((dealt > 0 || afflictionCarry > 0) && depth === 0 && caster.hexToggles.size && !target.dead) {
         for (const hex of caster.hexToggles.values()) {
           if (hex.inst === inst) continue;
           const coh = socketSpec(hex.inst, 'curseOnHit');
@@ -61509,12 +61542,13 @@ export class World {
       }
     }
 
+    const vAoe = instanceVariance(cs.inst)?.aoe;
     const burst = a.sheet.get('channelBurst', tags, extra);
     if (burst > 0) {
       cs.burstTimer = (cs.burstTimer ?? 2 / speed) - dt;
       if (cs.burstTimer <= 0) {
         cs.burstTimer = 2 / speed;
-        const radius = 95 * a.sheet.get('aoeRadius', tags, extra);
+        const radius = 95 * a.sheet.get('aoeRadius', tags, extra) * (vAoe ? rand(vAoe[0], vAoe[1]) : 1);
         for (const e of this.enemiesOf(a)) {
           if (!sameStory(a, e)) continue; // the channel's pulse touches its own story (the sovereignty gate)
           if (dist(a.pos, e.pos) - e.radius <= radius) {
@@ -61526,6 +61560,7 @@ export class World {
           pos: vec(a.pos.x, a.pos.y), radius,
           color: '#ff8a4a', life: 0.25, maxLife: 0.25,
         });
+        this.spawnAftershocks(a, cs.inst, a.pos, radius, 0, 0, a.tier);
       }
     }
 
@@ -62652,11 +62687,21 @@ export class World {
     p.suffuse = undefined; // fork endpoints inherit the bloom; split point does not
     for (const off of [-0.45, 0.45]) {
       const dir = p.dir + off;
+      const fPhase = p.pulse ? rand(0, Math.PI * 2) : undefined;
+      const fRate = p.pulse ? (Math.PI * 2 / 0.7) * rand(0.72, 1.38) : undefined;
+      const fScale = p.pulse ? rand(0.75, 1.0) : undefined;
       this.projectiles.push({
         ...p,
         pos: vec(p.pos.x, p.pos.y),
         dir, guideDir: dir, angle: dir,
         hits: new Map(p.hits),
+        pulsePhase: fPhase,
+        pulseRate: fRate,
+        pulseScale: fScale,
+        radius: p.pulse && p.radius0 && fPhase !== undefined && fScale !== undefined
+          ? p.radius0 * (1 + p.pulse * fScale * Math.sin(fPhase)) : p.radius,
+        flightPhase: p.spin > 0 || p.weave > 0 ? rand(0, Math.PI * 2) : undefined,
+        flightSign: p.spin > 0 || p.weave > 0 ? (chance(0.5) ? 1 : -1) : undefined,
         // Cascade of Knives: fork children split with their shatter unspent.
         shattered: p.reShatter ? false : p.shattered,
         caromCount: (p.caromCount ?? 0) + 1,
@@ -63136,13 +63181,21 @@ export class World {
     p.stall = undefined;
     p.age += dt;
     p.traveled += step;
+    // PULSATION: the hit radius breathes ± its amplitude from a randomized
+    // launch phase, re-rolling tempo & peak depth continuously at zero-crossings
+    // so identical off-center shots genuinely vary hit vs miss (orbitals too).
+    if (p.pulse && p.radius0) {
+      const prevPhase = p.pulsePhase ?? 0;
+      const nextPhase = prevPhase + (p.pulseRate ?? (Math.PI * 2 / 0.7)) * dt;
+      p.pulsePhase = nextPhase;
+      if (Math.floor(nextPhase / Math.PI) !== Math.floor(prevPhase / Math.PI)) {
+        p.pulseRate = (Math.PI * 2 / 0.7) * rand(0.68, 1.42);
+        p.pulseScale = rand(0.75, 1.0);
+      }
+      p.radius = p.radius0 * (1 + p.pulse * (p.pulseScale ?? 1) * Math.sin(nextPhase));
+    }
     const orbitalPosition = this.projectileArts.move(p, dt);
     if (orbitalPosition) return orbitalPosition;
-    // PULSATION: the hit radius breathes ± its amplitude on a fixed
-    // rhythm — the renderer draws the same live radius it hits with.
-    if (p.pulse && p.radius0) {
-      p.radius = p.radius0 * (1 + p.pulse * Math.sin(p.age * Math.PI * 2 / 0.7));
-    }
     // CATCH-SPOT flight (Whirlaxe): once armed, the axe flies STRAIGHT to
     // its marked circle — no more axes, no more prey.
     if (p.landAt) {
@@ -63249,13 +63302,14 @@ export class World {
     // the old wide wheel); weave loops the lissajous figure-eight across the
     // guide's heading (the tangent while polar — an orbiting weave loops
     // figure-eights around the caster's ring).
+    const flightEnv = Math.min(1, p.age / 0.08);
     if (p.spin > 0) {
-      spinOffset(p.spin, p.amp, p.age, this.flightScratch);
+      spinOffset(p.spin, p.amp * flightEnv, p.age, this.flightScratch, p.flightPhase ?? 0, p.flightSign ?? 1);
       gx += this.flightScratch.x; gy += this.flightScratch.y;
     }
     if (p.weave > 0) {
       const head = polar ? p.angle + Math.PI / 2 : p.guideDir;
-      weaveOffset(p.weave, p.amp, p.age, head, this.flightScratch);
+      weaveOffset(p.weave, p.amp * flightEnv, p.age, head, this.flightScratch, p.flightPhase ?? 0, p.flightSign ?? 1);
       gx += this.flightScratch.x; gy += this.flightScratch.y;
     }
     return vec(gx, gy);
@@ -63268,7 +63322,9 @@ export class World {
     const tags = skillContextTags(p.inst, grantedTags(p.inst));
     const extra = instanceMods(p.inst);
     const fcmBoost = p.fieldAmplified ? p.caster.sheet.get('fieldCarryMore', tags, extra) : 0;
-    const radius = d.explode.radius * p.caster.sheet.get('aoeRadius', tags, extra) * (fcmBoost > 0 ? 1.15 : 1);
+    const vAoe = instanceVariance(p.inst)?.aoe;
+    const varScale = p.aoeVar ?? (vAoe ? rand(vAoe[0], vAoe[1]) : 1);
+    const radius = d.explode.radius * p.caster.sheet.get('aoeRadius', tags, extra) * varScale * (fcmBoost > 0 ? 1.15 : 1);
     const scale = (d.explode.damageScale ?? 0.6) * (1 + fcmBoost);
     // THE SIGIL ON THE BURST (minter round 2): the impact wears the sigil
     // — square/triangle bursts oriented along the flight's bearing, the
@@ -63299,6 +63355,7 @@ export class World {
       shape: bShape, facing: p.dir,
     });
     if (p.depth === 0 && !p.parryDamage) {
+      this.spawnAftershocks(p.caster, p.inst, at, radius, bShape, p.depth, pTier);
       this.mintAftermath(p.caster, p.inst, at, radius, bShape, p.dir,
         scale * p.mult, tags, extra, undefined, undefined, undefined, pTier);
       this.dropLingerField(p.caster, p.inst, at, scale * p.mult);
@@ -63927,13 +63984,26 @@ export class World {
           shape: 0, facing: p.dir,
           dmgMult: (fs.damageScale ?? 0.7) * p.mult, depth: 1,
           volatile: volatile
-            ? { ...volatile, next: this.time + 0.05 + volatile.interval } : undefined,
+            ? { ...volatile, next: this.time + 0.05 + volatile.interval * rand(0.35, 1.0) } : undefined,
           aftershock: aftershock
             ? { ...aftershock, readyAt: this.time + 0.05 } : undefined,
           roulette: roulette
-            ? { ...roulette, next: this.time + 0.05 + roulette.interval, armedUntil: 0 } : undefined,
+            ? { ...roulette, next: this.time + 0.05 + roulette.interval * rand(0.2, 0.85), armedUntil: 0 } : undefined,
           flatBonus: p.flat,
         });
+        const fBranches = Math.round(p.caster.sheet.get('fissureBranches', fTags, fExtra));
+        const chainLen = p.fisChain.length;
+        if (fBranches > 0 && chainLen > 1 && chainLen % 4 === 0 && Math.floor(chainLen / 4) <= fBranches) {
+          const bSide = (Math.floor(chainLen / 4) % 2 === 1) ? 1 : -1;
+          const bAng = p.dir + bSide * (42 * Math.PI / 180);
+          const branchD: GroundDelivery = {
+            type: 'ground', radius: fs.radius * 0.85, castRange: 0,
+            lingerDuration: fs.linger * 0.7, tickInterval: fs.tickInterval ?? 0.4,
+            fissure: { length: Math.max(90, fs.radius * 4.5), speed: Math.max(300, p.speed) },
+          };
+          this.layFissure(p.caster, p.inst, vec(p.pos.x, p.pos.y), bAng,
+            branchD, (fs.damageScale ?? 0.7) * p.mult * 0.75, p.flat, 0, 0, p.tier ?? 0);
+        }
       }
 
       // PROJECTILE-BORNE FIELD (Soulflay): the flight WEARS a DoT field —
@@ -64031,6 +64101,8 @@ export class World {
                 const spread = refr === 1 ? [0.42] : refr === 2 ? [-0.42, 0.42] : [-0.48, 0, 0.48];
                 for (const off of spread) {
                   const dir = p.dir + off;
+                  const rPhase = p.pulse ? rand(0, Math.PI * 2) : undefined;
+                  const rScale = p.pulse ? rand(0.75, 1.0) : undefined;
                   this.projectiles.push({
                     ...p,
                     pos: vec(c.pos.x, c.pos.y),
@@ -64042,6 +64114,13 @@ export class World {
                     depth: p.depth + 1,
                     mult: p.mult * 0.65,
                     traveled: 0, age: 0,
+                    pulsePhase: rPhase,
+                    pulseRate: p.pulse ? (Math.PI * 2 / 0.7) * rand(0.72, 1.38) : undefined,
+                    pulseScale: rScale,
+                    radius: p.pulse && p.radius0 && rPhase !== undefined && rScale !== undefined
+                      ? p.radius0 * (1 + p.pulse * rScale * Math.sin(rPhase)) : p.radius,
+                    flightPhase: p.spin > 0 || p.weave > 0 ? rand(0, Math.PI * 2) : undefined,
+                    flightSign: p.spin > 0 || p.weave > 0 ? (chance(0.5) ? 1 : -1) : undefined,
                     anchor: vec(c.pos.x, c.pos.y),
                     origin: vec(c.pos.x, c.pos.y),
                     emit: undefined, returnPhase: false,
