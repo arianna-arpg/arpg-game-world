@@ -37,6 +37,9 @@ export interface PanZoomConfig {
    *  without a dead zone that jitter both nudged the pan and marked the
    *  gesture `moved`, which swallowed the click (zone pins, node clicks). */
   dragThresholdPx: number;
+  /** Milliseconds of pointer stillness during a held drag before `onPanPause`
+   *  fires so heavy surfaces can dynamically catch up mid-pan. */
+  panPauseMs?: number;
   cursorIdle: string;
   cursorDrag: string;
 }
@@ -48,6 +51,7 @@ export const PANZOOM_DEFAULTS: PanZoomConfig = {
   minZoom: 0.2,
   maxZoom: 16,
   dragThresholdPx: 4,
+  panPauseMs: 135,
   cursorIdle: 'var(--cursor-grab, grab)',
   cursorDrag: 'var(--cursor-grabbing, grabbing)',
 };
@@ -87,6 +91,9 @@ export interface PanZoomHost {
   onViewportGesture?(active: boolean): void;
   /** Active strictly while pointer-dragging past `dragThresholdPx` (never wheel). */
   onPanDrag?(active: boolean): void;
+  /** Fired when a held drag pauses pointer motion for `panPauseMs` so surfaces
+   *  using GPU stage transforms can smoothly re-anchor mid-hold. */
+  onPanPause?(): void;
   /** When true, skip mutating `svg.style.cursor` on drag start/end so 50,000+
    *  SVG descendants never pay an inherited-style recalculation. */
   preserveCursor?: boolean;
@@ -142,7 +149,16 @@ export function attachPanZoom(
 
   let dragActive = false;
   let wheelTimer: ReturnType<typeof setTimeout> | null = null;
+  let panPauseTimer: ReturnType<typeof setTimeout> | null = null;
   let gestureActive = false;
+  const pauseMs = cfg.panPauseMs ?? 115;
+
+  const clearPanPause = (): void => {
+    if (panPauseTimer !== null) {
+      clearTimeout(panPauseTimer);
+      panPauseTimer = null;
+    }
+  };
 
   const syncGesture = (): void => {
     const next = dragActive || wheelTimer !== null;
@@ -228,6 +244,7 @@ export function attachPanZoom(
 
   const end = (): void => {
     if (pointerId === null) return;
+    clearPanPause();
     flushApply();
     const id = pointerId, target = capture;
     pointerId = null; capture = null;
@@ -313,10 +330,23 @@ export function attachPanZoom(
       host.onPanDrag?.(true);
       syncGesture();
     }
-    pendingPxDx += e.clientX - lastX;
-    pendingPxDy += e.clientY - lastY;
+    const stepX = e.clientX - lastX;
+    const stepY = e.clientY - lastY;
+    pendingPxDx += stepX;
+    pendingPxDy += stepY;
     lastX = e.clientX; lastY = e.clientY;
-    scheduleApply();
+    if (stepX !== 0 || stepY !== 0) {
+      scheduleApply();
+      if (host.onPanPause && pauseMs > 0) {
+        clearPanPause();
+        panPauseTimer = setTimeout(() => {
+          panPauseTimer = null;
+          if (!dragActive || !svg.isConnected) return;
+          flushApply();
+          host.onPanPause?.();
+        }, pauseMs);
+      }
+    }
   };
 
   svg.addEventListener('pointermove', (e) => {
