@@ -12,7 +12,7 @@ import { registerProc, type ProcDef } from './procs';
 
 export type ExpansionShape = 'diamond' | 'fork' | 'tiered' | 'keystoneTail' | 'dualNotableKeystone' | 'splitKeystone' | 'sideWing';
 export type ExpansionKind = 'small' | 'notable' | 'keystone';
-export type ExpansionPass = 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
+export type ExpansionPass = 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23;
 
 export interface ExpansionNodeSpec {
   /** Suffix appended to `${cluster.id}_` (or '' for the primary capstone). */

@@ -2363,6 +2363,60 @@ export class Actor {
   /** CRITICAL DETONATOR ('critCharge' gauge, 0..3): crit charge counter + decay + 0.25s ICD. */
   critChargeCount = 0;
   critChargeDecay = 0;
+  // PASS 20-23 & GOLEM DIFFERENTIATION RUNTIME STATE
+  /** CRIMSON TITHE (lifeCostToPhys): rolling 4s life-cost bank for added physical damage. */
+  bloodCostBank = 0;
+  bloodCostDecay = 0;
+  /** GOLIATH'S WARD (savageAbsorbPct): 5s ICD after Savage Blow absorption trigger. */
+  savageAbsorbReadyAt = 0;
+  /** BRACED CADENCE (utilityNextStagger): armed window + 4s ICD for next-hit stagger. */
+  bracedStaggerLeft = 0;
+  bracedStaggerReadyAt = 0;
+  /** KEEN REFLEX (evadeInsightGain): 0.5s ICD on evade insight restore. */
+  evadeInsightReadyAt = 0;
+  /** RAZOR CLARITY (gaugeThornsReflect): 0.25s ICD on insight/poise thorns reflect. */
+  gaugeThornsReadyAt = 0;
+  /** ABYSSAL SYPHON (chaosDrainProc): 0.4s ICD on chaos hit drain proc. */
+  chaosDrainReadyAt = 0;
+  /** MIASMIC BLOOM (dotBloomPower): 0.6s per-target ICD on DoT splash proc. */
+  dotBloomReadyAt = 0;
+  /** TAGGED LEVEL-SCALING RIDERS (Pass 21): bounded ICDs. */
+  tagRiderPhysReadyAt = 0;
+  tagRiderLightReadyAt = 0;
+  tagRiderColdReadyAt = 0;
+  /** CROSS-TAG CADENCE ENGINES (Pass 21): multi-use (up to 2) empowered next-art stacks + expiry. */
+  cadGuardMeleeStacks = 0; cadGuardMeleeLeft = 0;
+  cadMeleeSpellStacks = 0; cadMeleeSpellLeft = 0;
+  cadSpellMeleeStacks = 0; cadSpellMeleeLeft = 0;
+  cadProjMoveStacks = 0; cadProjMoveLeft = 0;
+  cadCurseChaosStacks = 0; cadCurseChaosLeft = 0;
+  cadSongCastStacks = 0; cadSongCastLeft = 0;
+  /** PASS 22 SUSTAINED THRESHOLD PULSES: periodic tick accumulators. */
+  p22BerserkTick = 0;
+  p22OppressTick = 0;
+  p22LowEsTick = 0;
+  p22BannerTick = 0;
+  /** PASS 23 THRESHOLD-CROSSING BURSTS: previous-frame fractions + anti-ping-pong ICDs. */
+  prevLifeFrac = 1;
+  prevEsFrac = 1;
+  prevManaFrac = 1;
+  prevPoiseFrac = 1;
+  prevInsightFrac = 1;
+  dropLifePoiseReadyAt = 0;
+  dropLifeBlockReadyAt = 0;
+  dropLifeFrenzyReadyAt = 0;
+  dropLifeEvadeReadyAt = 0;
+  dropInsightReadyAt = 0;
+  dropEsReadyAt = 0;
+  dropManaReadyAt = 0;
+  dropPoiseReadyAt = 0;
+  dropLifeRegenReadyAt = 0;
+  /** LUCID SNAP (dropInsightBurst): guaranteed-crit stacks for next 2 hits. */
+  lucidSnapCrits = 0;
+  /** GOLEM DIFFERENTIATION: periodic aura pulse clock + Blood Golem per-second caster heal budget. */
+  golemAuraTick = 0;
+  golemBloodHealBudget = 0;
+  golemBloodHealResetAt = 0;
   critChargeReadyAt = 0;
   /** BIO-RECYCLING (recyclePower): 1.5s kill/boss refund ICD + boss hit counter + 2s heat absorption ICD. */
   recycleReadyAt = 0;
@@ -3528,16 +3582,21 @@ export class Actor {
     const maxLife = this.maxLife();
     const maxMana = this.maxMana();
     const maxEs = this.maxEs();
+    const maxPoise = this.maxPoise();
+    const maxInsight = this.maxInsight();
     // THE BIT ORDER is CONDITION_IDS (stats.ts): bit i ⇔ CONDITION_IDS[i],
     // so the union, the mask and the validator share one list.
     let mask = 0;
     if (this.life < maxLife * this.lowLifeLine()) mask |= COND_BIT.lowLife;
+    if (maxLife > 0 && this.life >= maxLife * 0.75) mask |= COND_BIT.highLife;
     if (this.life >= maxLife * FULL_LIFE_FRAC) mask |= COND_BIT.fullLife;
     if (maxMana > 0 && this.mana < maxMana * LOW_MANA_FRAC) mask |= COND_BIT.lowMana;
     if (maxMana > 0 && this.mana >= maxMana * FULL_MANA_FRAC) mask |= COND_BIT.fullMana;
     if (this.es > 0.5) mask |= COND_BIT.hasEs;
     if (maxEs > 0 && this.es >= maxEs * FULL_ES_FRAC) mask |= COND_BIT.fullEs;
     if (maxEs > 0 && this.es < maxEs * LOW_ES_FRAC) mask |= COND_BIT.lowEs;
+    if (maxInsight > 0 && this.insight <= maxInsight * 0.35) mask |= COND_BIT.lowInsight;
+    if (maxPoise > 0 && (this.poiseBroken || this.poise <= maxPoise * 0.35)) mask |= COND_BIT.lowPoise;
     if (this.casting?.mode === 'guard') mask |= COND_BIT.guarding;
     if (this.casting?.mode === 'channel') mask |= COND_BIT.channeling;
     if (this.ward > 0.5) mask |= COND_BIT.hasWard;
@@ -4346,12 +4405,18 @@ export class Actor {
         }
       }
       const rawToEs = Math.max(0, this.sheet.get('lifeRegenToEs'));
+      const rawToWard = Math.max(0, this.sheet.get('lifeRegenToWard'));
       const divToEs = Math.min(1, rawToEs);
+      const divToWard = Math.min(Math.max(0, 1 - divToEs), rawToWard);
       // Life fills only to the CEILING (overdrive debt borrows from the
       // top) — and regeneration is HEALING: seared wounds slow it too.
       // Beyond 100% lifeRegenToEs (e.g., Soul Battery + Covenant of Recovery),
       // life stops receiving regen while ES scales above 100% cleanly!
-      this.healBy(regen * (1 - divToEs) * dt, true);
+      this.healBy(regen * (1 - divToEs - divToWard) * dt, true);
+      if (rawToWard > 0 && regen > 0) {
+        const wGain = regen * rawToWard * dt;
+        if (wGain > 0 && this.ward < maxLife) this.gainWard(Math.min(wGain, maxLife - this.ward));
+      }
       this.mana = Math.min(maxMana, this.mana + manaRegen * dt);
 
       // OVERDRIVE repayment: each lane melts its debt once the breather

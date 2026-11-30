@@ -5641,6 +5641,12 @@ export class World {
     a.dead = false;
     a.life = Math.max(1, a.maxLife() * REVIVE_LIFE_FRAC);
     a.mana = a.maxMana();
+    a.prevLifeFrac = a.maxLife() > 0 ? a.life / a.maxLife() : 1;
+    a.prevEsFrac = a.maxEs() > 0 ? a.es / a.maxEs() : 1;
+    a.prevManaFrac = 1;
+    a.prevPoiseFrac = a.maxPoise() > 0 ? a.poise / a.maxPoise() : 1;
+    a.prevInsightFrac = a.maxInsight() > 0 ? a.insight / a.maxInsight() : 1;
+    a.bloodCostBank = 0; a.bloodCostDecay = 0; a.bracedStaggerLeft = 0; a.lucidSnapCrits = 0;
     seat.reviveDwellBy.clear();
     this.events.emit('player/revived', { actor: a, seat: seat.id });
     this.showRecoveryCue(a, 'revive');
@@ -23203,6 +23209,20 @@ export class World {
     this.companionBonds.refresh();
     this.battleDoctrines.reconcile(p);
     this.carriedFields.reconcile(p);
+    // Instant refund cleanup for Passes 20-23 & Golem differentiation buffs/stacks:
+    if (p.sheet.get('lifeCostToPhys') <= 0) { p.bloodCostBank = 0; p.bloodCostDecay = 0; }
+    if (p.sheet.get('utilityNextStagger') <= 0) p.bracedStaggerLeft = 0;
+    if (p.sheet.get('dropInsightBurst') <= 0) p.lucidSnapCrits = 0;
+    if (p.sheet.get('cadenceGuardMelee') <= 0) { p.cadGuardMeleeStacks = 0; p.cadGuardMeleeLeft = 0; p.buffs.delete('cad_guard_melee'); }
+    if (p.sheet.get('cadenceMeleeSpell') <= 0) { p.cadMeleeSpellStacks = 0; p.cadMeleeSpellLeft = 0; p.cadSpellMeleeStacks = 0; p.cadSpellMeleeLeft = 0; p.buffs.delete('cad_melee_spell'); }
+    if (p.sheet.get('cadenceProjMove') <= 0) { p.cadProjMoveStacks = 0; p.cadProjMoveLeft = 0; p.buffs.delete('cad_proj_move'); }
+    if (p.sheet.get('cadenceCurseChaos') <= 0) { p.cadCurseChaosStacks = 0; p.cadCurseChaosLeft = 0; p.buffs.delete('cad_curse_chaos'); }
+    if (p.sheet.get('cadenceSongCast') <= 0) { p.cadSongCastStacks = 0; p.cadSongCastLeft = 0; p.buffs.delete('cad_song_cast'); }
+    if (p.sheet.get('lowLifeBerserk') <= 0) p.buffs.delete('cornered_frenzy');
+    if (p.sheet.get('lowInsightFloor') <= 0) p.buffs.delete('desperate_clarity');
+    if (p.sheet.get('golemStoneCasterArmor') <= 0) p.buffs.delete('golem_stone_mantle');
+    if (p.sheet.get('golemIceCasterCrit') <= 0) p.buffs.delete('golem_ice_sight');
+    if (p.sheet.get('golemBloodCasterLeech') <= 0) p.buffs.delete('golem_blood_regen');
   }
 
   /** CO-OP (Layer 2): flag a seat's META as changed so the host re-replicates its
@@ -35626,7 +35646,7 @@ export class World {
         caster.useLock = 0.25;
         return true;
       }
-      const reserve = Math.round(caster.maxMana() * (strobe.reservePct ?? 0.2));
+      const reserve = Math.round(caster.maxMana() * (strobe.reservePct ?? 0.2) / Math.max(0.25, caster.sheet.get('manaReserveEff', skillContextTags(inst), instanceMods(inst))));
       if (caster.reservedMana + reserve > caster.maxMana()) {
         this.failNote(caster, def.id + ':reserve', 'mana locked');
         return false;
@@ -35660,7 +35680,7 @@ export class World {
           caster.useLock = 0.25;
           return true;
         }
-        const reserve = Math.round(caster.maxMana() * (coh.reservePct ?? 0.25));
+        const reserve = Math.round(caster.maxMana() * (coh.reservePct ?? 0.25) / Math.max(0.25, caster.sheet.get('manaReserveEff', skillContextTags(inst), instanceMods(inst))));
         if (caster.reservedMana + reserve > caster.maxMana()) {
           this.failNote(caster, def.id + ':reserve', 'mana locked');
           return false;
@@ -36990,6 +37010,83 @@ export class World {
           }
         }
         // PASS 18-19 CAST-TRIGGERED ENGINES (Voidling Bound Perks Deep-Dive):
+        // PASS 20-21 CAST-TRIGGERED ENGINES (Braced Cadence, Rime-Thread, Cross-Tag Cadences):
+        // BRACED CADENCE (utilityNextStagger): Warcry, Guard, or Cooldown (>=2s) arts arm 4s next-hit stagger (4s ICD).
+        if ((tags.has('warcry') || tags.has('guard') || (inst.def.cooldown ?? 0) >= 2) && this.time >= caster.bracedStaggerReadyAt) {
+          if (caster.sheet.get('utilityNextStagger', tags, extra) > 0) {
+            caster.bracedStaggerReadyAt = this.time + 4.0;
+            caster.bracedStaggerLeft = 4.0;
+          }
+        }
+        // RIME-THREAD (tagRiderCold): Aura, Summon, or Movement casts fire a level-scaling Cold shard at nearest same-story foe (0.4s ICD).
+        if ((tags.has('aura') || tags.has('summon') || tags.has('movement')) && this.time >= caster.tagRiderColdReadyAt) {
+          const trc = caster.sheet.get('tagRiderCold', tags, extra);
+          if (trc > 0) {
+            let best: Actor | null = null, bestD = 220;
+            for (const foe of this.enemiesOf(caster)) {
+              if (!sameStory(caster, foe)) continue;
+              const d = dist(caster.pos, foe.pos);
+              if (d < bestD) { bestD = d; best = foe; }
+            }
+            if (best) {
+              caster.tagRiderColdReadyAt = this.time + 0.4;
+              const rawCold = (4 + 1.2 * caster.level) * trc * caster.sheet.get('damage', new Set<SkillTag>(['cold', 'spell']));
+              this.flashes.push({ fx: mechanicBurst('tagRiderCold'), recoveryCueTier: best.tier, pos: vec(best.pos.x, best.pos.y), radius: best.radius + 14, color: '#7dd3fc', life: 0.22, maxLife: 0.22 });
+              const taken = mitigateTyped(best, { cold: rawCold }, { attacker: caster });
+              if (taken > 0) {
+                landLifeDamage(best, taken);
+                best.hitFlash = 0.10; best.hitFlashType = 'cold';
+                if (best.life <= 0 && !best.dead) this.kill(best, false, caster);
+              }
+              if (!best.dead) best.applyStatus('chill', 0, 1, 'rime_thread', { casterId: caster.id });
+            }
+          }
+        }
+        // Consume Pass 21 cross-tag cadence stacks on matching casts:
+        if (caster.cadGuardMeleeStacks > 0 && tags.has('melee')) {
+          caster.cadGuardMeleeStacks--;
+          if (caster.cadGuardMeleeStacks <= 0) caster.buffs.delete('cad_guard_melee');
+        }
+        if (caster.cadMeleeSpellStacks > 0 && tags.has('spell') && !tags.has('melee')) {
+          caster.cadMeleeSpellStacks--;
+          if (caster.cadMeleeSpellStacks <= 0) caster.buffs.delete('cad_melee_spell');
+        }
+        if (caster.cadSpellMeleeStacks > 0 && tags.has('melee') && !tags.has('spell')) {
+          caster.cadSpellMeleeStacks--;
+        }
+        if (caster.cadProjMoveStacks > 0 && (tags.has('movement') || tags.has('trap'))) {
+          caster.cadProjMoveStacks--;
+          if (caster.cadProjMoveStacks <= 0) caster.buffs.delete('cad_proj_move');
+        }
+        if (caster.cadCurseChaosStacks > 0 && (tags.has('chaos') || tags.has('corpse')) && !tags.has('curse')) {
+          caster.cadCurseChaosStacks--;
+          if (caster.cadCurseChaosStacks <= 0) caster.buffs.delete('cad_curse_chaos');
+        }
+        if (caster.cadSongCastStacks > 0 && (tags.has('projectile') || tags.has('spell')) && !tags.has('song') && !tags.has('aura')) {
+          caster.cadSongCastStacks--;
+          if (caster.cadSongCastStacks <= 0) caster.buffs.delete('cad_song_cast');
+        }
+        // Arm cast-triggered Pass 21 cadences (Curse -> Chaos/Corpse, Song/Aura -> Proj/Spell):
+        if (tags.has('curse')) {
+          const ccc = caster.sheet.get('cadenceCurseChaos', tags, extra);
+          if (ccc > 0) {
+            caster.cadCurseChaosStacks = 2; caster.cadCurseChaosLeft = 6.0;
+            caster.addBuff(buffWithSource({
+              type: 'buff', id: 'cad_curse_chaos', duration: 6.0,
+              mods: [mod('manaCost', 'more', -0.30, ['chaos']), mod('manaCost', 'more', -0.30, ['corpse'])],
+            }, inst));
+          }
+        }
+        if (tags.has('song') || tags.has('aura')) {
+          const csc = caster.sheet.get('cadenceSongCast', tags, extra);
+          if (csc > 0) {
+            caster.cadSongCastStacks = 2; caster.cadSongCastLeft = 6.0;
+            caster.addBuff(buffWithSource({
+              type: 'buff', id: 'cad_song_cast', duration: 6.0,
+              mods: [mod('attackSpeed', 'increased', csc, ['projectile']), mod('castSpeed', 'increased', csc, ['spell'])],
+            }, inst));
+          }
+        }
         // FUELED MOMENTUM — Frenzied Stride (fueledRatePower): casting while Fueled grants moving-cast haste.
         if (caster.fueledStacks > 0 && caster.sheet.get('fueledRatePower', tags, extra) > 0) {
           caster.addBuff(buffWithSource({
@@ -37196,7 +37293,8 @@ export class World {
         const cfShape = Math.round(caster.sheet.get('aoeShape', tags, extra));
         const cfHex = caster.sheet.get('hexBlast', tags, extra);
         if (cf.mode === 'follow') {
-          const reserve = (cf.reservePct ?? 0.25) * caster.maxMana();
+          const reserve = (cf.reservePct ?? 0.25) * caster.maxMana()
+            / Math.max(0.25, caster.sheet.get('manaReserveEff', tags, extra));
           if (caster.reservedMana + reserve > caster.maxMana()) {
             this.failNote(caster, def.id + ':reserve', 'cannot sustain');
             return false;
@@ -42388,7 +42486,8 @@ export class World {
     const bloodPact = !asDuration && socketSpec(inst, 'reserveLife') !== undefined;
     let reserved = 0;
     if (d.mode === 'toggle' && d.upkeep?.reserveMana && !asDuration) {
-      reserved = d.upkeep.reserveMana * caster.sheet.get('manaCost', tags, extra);
+      reserved = d.upkeep.reserveMana * caster.sheet.get('manaCost', tags, extra)
+        / Math.max(0.25, caster.sheet.get('manaReserveEff', tags, extra));
       if (bloodPact) {
         if (caster.reservedLife + reserved > caster.maxLife() * 0.9) {
           this.text(caster.pos, 'cannot sustain', '#d05050', 12);
@@ -44744,6 +44843,12 @@ export class World {
     if (caster.construct || inst.def.castPolicy?.castReactions === false) return;
     const ward = costWard(caster, inst, paid);
     if (ward.amount > 0 && ward.duration > 0) this.grantAbsorb(caster, ward.amount, ward.duration);
+    // CRIMSON TITHE (lifeCostToPhys): bank voluntary life cost payments for 4s (capped at 40% max life).
+    if (paid.life > 0 && caster.sheet.get('lifeCostToPhys') > 0) {
+      const cap = caster.maxLife() * 0.40;
+      caster.bloodCostBank = Math.min(cap, caster.bloodCostBank + paid.life);
+      caster.bloodCostDecay = 4.0;
+    }
   }
 
   /** Grant an absorption shield (take the larger pool, refresh the clock). */
@@ -45770,6 +45875,16 @@ export class World {
           if (dec > 0) this.spawnWickerDecoy(target, dec);
         }
         if (depth === 0) this.triggerPhaseDilation(target);
+        // KEEN REFLEX (evadeInsightGain): evading restores a share of maximum Insight (0.5s ICD).
+        if (depth === 0 && this.time >= target.evadeInsightReadyAt) {
+          const eig = target.sheet.get('evadeInsightGain');
+          const maxIns = target.maxInsight();
+          if (eig > 0 && maxIns > 0) {
+            target.evadeInsightReadyAt = this.time + 0.5;
+            target.insight = Math.min(maxIns, target.insight + maxIns * eig);
+            target.refreshConditions();
+          }
+        }
         this.rollOwnProcs(target, 'evade', { depth });
         this.rollOwnProcs(caster, 'miss', { tags: packet.tags, extra, inst, target, depth });
         return; // an evaded attack applies nothing
@@ -46700,6 +46815,142 @@ export class World {
           }
         }
         // PASS 18-19 HIT-TRIGGERED ENGINES (Voidling Bound Perks Deep-Dive):
+        // PASS 20-21 & GOLEM HIT-TRIGGERED ENGINES:
+        // GOLIATH'S WARD (savageAbsorbPct): Savage Blow (>=20% max life) raises a brief absorption Ward barrier (5s ICD).
+        if (dealt > 0 && !target.dead && dealt >= target.maxLife() * 0.20 && this.time >= target.savageAbsorbReadyAt) {
+          const sap = target.sheet.get('savageAbsorbPct');
+          if (sap > 0) {
+            target.savageAbsorbReadyAt = this.time + 5.0;
+            const sh = target.maxLife() * sap;
+            target.gainWard(sh);
+            this.grantAbsorb(target, sh * 0.5, 4.0);
+            this.flashes.push({ fx: mechanicBurst('savageAbsorbPct'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: target.radius + 16, color: '#cbd5e1', life: 0.26, maxLife: 0.26 });
+          }
+        }
+        // RAZOR CLARITY (gaugeThornsReflect): hitting victim's Insight or Poise gauge reflects Insight+Poise as Thorns (0.25s ICD).
+        if (result.gaugeStruck && !target.dead && !caster.dead && !caster.invulnerable && this.time >= target.gaugeThornsReadyAt) {
+          const gtr = target.sheet.get('gaugeThornsReflect');
+          if (gtr > 0) {
+            const rawRefl = (Math.max(0, target.insight) + Math.max(0, target.poise)) * gtr * target.sheet.get('damage', new Set<SkillTag>(['physical']));
+            if (rawRefl > 0.5) {
+              target.gaugeThornsReadyAt = this.time + 0.25;
+              const taken = mitigateTyped(caster, { physical: rawRefl }, { attacker: target });
+              if (taken > 0) {
+                landLifeDamage(caster, taken);
+                caster.hitFlash = 0.10; caster.hitFlashType = 'physical';
+                if (caster.life <= 0 && !caster.dead) this.kill(caster, false, target);
+              }
+            }
+          }
+        }
+        // ABYSSAL SYPHON (chaosDrainProc + chaosDrainMultiRes): Chaos hits have chance (0.4s ICD) to trigger level-scaling Void Drain.
+        if (depth === 0 && dealt > 0 && (packet.amounts.chaos ?? 0) > 0 && !caster.dead && this.time >= caster.chaosDrainReadyAt) {
+          const cdp = caster.sheet.get('chaosDrainProc', packet.tags, extra);
+          if (cdp > 0 && chance(cdp)) {
+            caster.chaosDrainReadyAt = this.time + 0.4;
+            const burstRaw = (8 + 2.0 * caster.level) * caster.sheet.get('damage', new Set<SkillTag>(['chaos']));
+            this.flashes.push({ fx: mechanicBurst('chaosDrainProc'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: target.radius + 18, color: '#c084fc', life: 0.24, maxLife: 0.24 });
+            let drainDmg = packet.amounts.chaos ?? 0;
+            if (!target.dead && !target.invulnerable) {
+              const bTaken = mitigateTyped(target, { chaos: burstRaw }, { attacker: caster });
+              if (bTaken > 0) {
+                landLifeDamage(target, bTaken);
+                drainDmg += bTaken;
+                target.hitFlash = 0.10; target.hitFlashType = 'chaos';
+                if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
+              }
+            }
+            const lifeDrain = Math.min(caster.maxLife() * 0.12, drainDmg * 0.12);
+            if (lifeDrain > 0) caster.healBy(lifeDrain);
+            const multi = caster.sheet.get('chaosDrainMultiRes', packet.tags, extra);
+            if (multi > 0 && lifeDrain > 0) {
+              caster.mana = Math.min(caster.availableMaxMana(), caster.mana + lifeDrain * 0.75 * multi);
+              if (caster.maxEs() > 0) caster.gainEs(lifeDrain * 0.85 * multi);
+              caster.gainWard(lifeDrain * 0.65 * multi);
+            }
+          }
+        }
+        // SEISMIC AFTERSHOCK (tagRiderPhys): Melee/Warcry hits unleash independent level-scaling Physical tremor + Poise chip (0.35s ICD).
+        if (depth === 0 && dealt > 0 && (packet.tags.has('melee') || packet.tags.has('warcry')) && !target.dead && this.time >= caster.tagRiderPhysReadyAt) {
+          const trp = caster.sheet.get('tagRiderPhys', packet.tags, extra);
+          if (trp > 0) {
+            caster.tagRiderPhysReadyAt = this.time + 0.35;
+            const rawP = (5 + 1.4 * caster.level) * trp * caster.sheet.get('damage', new Set<SkillTag>(['physical']));
+            this.flashes.push({ fx: mechanicBurst('tagRiderPhys'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14, color: '#e2d4c0', life: 0.20, maxLife: 0.20 });
+            const taken = mitigateTyped(target, { physical: rawP }, { attacker: caster });
+            if (taken > 0) {
+              landLifeDamage(target, taken);
+              if (target.maxPoise() > 0) target.damagePoise(rawP * 0.35, caster);
+              if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
+            }
+          }
+        }
+        // ARCANE SPARK-LINE (tagRiderLight): Spell/Channel hits unleash independent level-scaling Lightning arc + Shock (0.3s ICD).
+        if (depth === 0 && dealt > 0 && (packet.tags.has('spell') || packet.tags.has('channel')) && !target.dead && this.time >= caster.tagRiderLightReadyAt) {
+          const trl = caster.sheet.get('tagRiderLight', packet.tags, extra);
+          if (trl > 0) {
+            caster.tagRiderLightReadyAt = this.time + 0.30;
+            const rawL = (4 + 1.2 * caster.level) * trl * caster.sheet.get('damage', new Set<SkillTag>(['lightning']));
+            this.flashes.push({ fx: mechanicBurst('tagRiderLight'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14, color: '#7dd3fc', life: 0.20, maxLife: 0.20 });
+            const taken = mitigateTyped(target, { lightning: rawL }, { attacker: caster });
+            if (taken > 0) {
+              landLifeDamage(target, taken);
+              if (!target.dead && chance(0.25)) target.applyStatus('shock', 0, 1, 'spark_line', { casterId: caster.id });
+              if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
+            }
+          }
+        }
+        // PASS 21 HIT-TRIGGERED CROSS-TAG CADENCES:
+        if (depth === 0 && dealt > 0 && !caster.dead) {
+          if (packet.tags.has('guard') || packet.tags.has('warcry')) {
+            const cgm = caster.sheet.get('cadenceGuardMelee', packet.tags, extra);
+            if (cgm > 0) {
+              caster.cadGuardMeleeStacks = 2; caster.cadGuardMeleeLeft = 6.0;
+              caster.addBuff(buffWithSource({
+                type: 'buff', id: 'cad_guard_melee', duration: 6.0,
+                mods: [mod('manaCost', 'more', -0.25, ['melee'])],
+              }, inst));
+            }
+          }
+          const cms = caster.sheet.get('cadenceMeleeSpell', packet.tags, extra);
+          if (cms > 0) {
+            if (packet.tags.has('melee') && !packet.tags.has('spell')) {
+              caster.cadMeleeSpellStacks = 2; caster.cadMeleeSpellLeft = 6.0;
+              caster.addBuff(buffWithSource({
+                type: 'buff', id: 'cad_melee_spell', duration: 6.0,
+                mods: [mod('castSpeed', 'increased', cms, ['spell']), mod('manaCost', 'more', -0.30, ['spell'])],
+              }, inst));
+            } else if (packet.tags.has('spell') && !packet.tags.has('melee')) {
+              caster.cadSpellMeleeStacks = 2; caster.cadSpellMeleeLeft = 6.0;
+            }
+          }
+          if (packet.tags.has('projectile')) {
+            const cpm = caster.sheet.get('cadenceProjMove', packet.tags, extra);
+            if (cpm > 0) {
+              caster.cadProjMoveStacks = 2; caster.cadProjMoveLeft = 6.0;
+              caster.addBuff(buffWithSource({
+                type: 'buff', id: 'cad_proj_move', duration: 6.0,
+                mods: [mod('cooldownRecovery', 'increased', 0.20, ['movement']), mod('cooldownRecovery', 'increased', 0.20, ['trap'])],
+              }, inst));
+            }
+          }
+        }
+        // BLOOD GOLEM SANGUINE BOND (golemBloodCasterLeech): Blood Golem hits heal its caster (capped at 8% max life/s).
+        if (dealt > 0 && caster.defId === 'blood_golem' && caster.owner && !caster.owner.dead) {
+          const gbl = caster.owner.sheet.get('golemBloodCasterLeech');
+          if (gbl > 0) {
+            const own = caster.owner;
+            if (this.time >= own.golemBloodHealResetAt) {
+              own.golemBloodHealResetAt = this.time + 1.0;
+              own.golemBloodHealBudget = own.maxLife() * 0.08;
+            }
+            const want = Math.min(own.golemBloodHealBudget, dealt * gbl);
+            if (want > 0) {
+              own.golemBloodHealBudget -= want;
+              own.healBy(want);
+            }
+          }
+        }
         // Reset Soothing Voyage timer on victim when taking hit damage.
         if (dealt > 0) target.voyageTime = 0;
         // CARAPACE INTEGRATION reflection (blockReflectPending): return 40% of prevented damage as physical shock.
@@ -47439,8 +47690,13 @@ export class World {
           // the armed keg scales with it, deriving from the same dps.
           if (dpsOut > 0) {
             const dc = caster.sheet.get('dotCrit', tags, extra);
-            if (dc > 0 && chance(dc * caster.sheet.get('critChance', tags, extra))) {
-              const cm = caster.sheet.get('critMulti', tags, extra);
+            const dcm = caster.sheet.get('dotCritMulti', tags, extra);
+            const effRate = dc > 0 ? dc : (dcm > 0 && (fx.status === 'bleed' || fx.status === 'poison' || fx.status === 'burn') ? 0.60 : 0);
+            if (effRate > 0 && chance(effRate * caster.sheet.get('critChance', tags, extra))) {
+              const rawCm = caster.sheet.get('critMulti', tags, extra);
+              const cm = dc > 0
+                ? (dcm > 0 ? 1 + (rawCm - 1) * (1 + dcm * 0.5) : rawCm)
+                : 1 + (rawCm - 1) * Math.min(1.5, dcm);
               dpsOut *= cm;
               if (rupture !== undefined) rupture *= cm;
               this.flashes.push(combatCueFlash(target.pos, 'affliction', target.radius + 7, angleTo(target.pos, caster.pos), sdef?.color));
@@ -53304,6 +53560,30 @@ export class World {
               if (applier && !applier.dead) this.triggerBurnFeastHeal(applier, amt);
             }
           }
+          // MIASMIC BLOOM (dotBloomPower): damaging DoT ticks have 35% chance (0.6s per-target ICD) to splash in 125px AoE.
+          if (ty !== 'untyped' && this.time >= a.dotBloomReadyAt) {
+            const dotSt = a.statuses.find(s => s.stacks > 0 && s.casterId !== undefined && STATUS_DEFS[s.id]?.dotType === ty);
+            if (dotSt?.casterId !== undefined) {
+              const applier = this.actorById(dotSt.casterId);
+              const dbp = applier && !applier.dead ? applier.sheet.get('dotBloomPower') : 0;
+              if (applier && dbp > 0 && chance(0.35)) {
+                a.dotBloomReadyAt = this.time + 0.6;
+                const rad = 125 * applier.sheet.get('aoeRadius');
+                const splashRaw = amt * dbp;
+                this.flashes.push({ fx: mechanicBurst('dotBloomPower'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: rad, color: ty === 'fire' ? '#fb923c' : ty === 'physical' ? '#e05252' : '#84cc16', life: 0.24, maxLife: 0.24 });
+                const bundle: Partial<Record<DamageType, number>> = { [ty as DamageType]: splashRaw };
+                for (const foe of this.enemiesOf(applier)) {
+                  if (foe === a || !sameStory(a, foe) || dist(a.pos, foe.pos) - foe.radius > rad) continue;
+                  const taken = mitigateTyped(foe, bundle, { attacker: applier });
+                  if (taken > 0) {
+                    landLifeDamage(foe, taken);
+                    foe.hitFlash = 0.08; foe.hitFlashType = ty as DamageType;
+                    if (foe.life <= 0 && !foe.dead) this.kill(foe, false, applier);
+                  }
+                }
+              }
+            }
+          }
         }
         if (raw > 0) this.accumulateDotText(a, raw, dt, this.dotTextSources);
         // A DoT emptied the shield — the esBreak proc seam fires here too.
@@ -53862,6 +54142,240 @@ export class World {
           }
         }
         // PASS 18-19 PER-ACTOR SWEEPS (Rime Cocoon shatter, Phase Stasis, Windburn bolts, Tractor Tethers, Living Tides, Adrenal Hyperdrive, Pylon Resonance):
+        // PASS 20-23 & GOLEM DIFFERENTIATION PER-ACTOR SWEEPS:
+        if (a.bloodCostDecay > 0) { a.bloodCostDecay -= dt; if (a.bloodCostDecay <= 0) { a.bloodCostBank = 0; a.bloodCostDecay = 0; } }
+        if (a.bracedStaggerLeft > 0) a.bracedStaggerLeft = Math.max(0, a.bracedStaggerLeft - dt);
+        if (a.cadGuardMeleeLeft > 0) { a.cadGuardMeleeLeft -= dt; if (a.cadGuardMeleeLeft <= 0) a.cadGuardMeleeStacks = 0; }
+        if (a.cadMeleeSpellLeft > 0) { a.cadMeleeSpellLeft -= dt; if (a.cadMeleeSpellLeft <= 0) a.cadMeleeSpellStacks = 0; }
+        if (a.cadSpellMeleeLeft > 0) { a.cadSpellMeleeLeft -= dt; if (a.cadSpellMeleeLeft <= 0) a.cadSpellMeleeStacks = 0; }
+        if (a.cadProjMoveLeft > 0) { a.cadProjMoveLeft -= dt; if (a.cadProjMoveLeft <= 0) a.cadProjMoveStacks = 0; }
+        if (a.cadCurseChaosLeft > 0) { a.cadCurseChaosLeft -= dt; if (a.cadCurseChaosLeft <= 0) a.cadCurseChaosStacks = 0; }
+        if (a.cadSongCastLeft > 0) { a.cadSongCastLeft -= dt; if (a.cadSongCastLeft <= 0) a.cadSongCastStacks = 0; }
+        // PASS 22 SUSTAINED THRESHOLD PULSES:
+        {
+          const maxL = a.maxLife(), maxE = a.maxEs(), maxM = a.maxMana(), maxP = a.maxPoise(), maxI = a.maxInsight();
+          const lFrac = maxL > 0 ? a.life / maxL : 1;
+          const eFrac = maxE > 0 ? a.es / maxE : 1;
+          const mFrac = maxM > 0 ? a.mana / maxM : 1;
+          const pFrac = maxP > 0 ? a.poise / maxP : 1;
+          const iFrac = maxI > 0 ? a.insight / maxI : 1;
+          const llb = a.sheet.get('lowLifeBerserk');
+          if (llb > 0 && lFrac < a.lowLifeLine()) {
+            a.p22BerserkTick += dt;
+            if (a.p22BerserkTick >= 3.0 || !a.buffs.has('cornered_frenzy')) {
+              a.p22BerserkTick = 0;
+              a.addBuff({
+                type: 'buff', id: 'cornered_frenzy', duration: 3.1,
+                mods: [
+                  mod('attackSpeed', 'increased', 0.15 * llb),
+                  mod('damage', 'more', 0.15 * llb, ['melee']),
+                  mod('lifeLeech', 'flat', 0.03 * llb),
+                ],
+              });
+            }
+          }
+          const hlo = a.sheet.get('highLifeOppress');
+          if (hlo > 0 && lFrac >= 0.75) {
+            a.p22OppressTick += dt;
+            if (a.p22OppressTick >= 0.8) {
+              a.p22OppressTick -= 0.8;
+              const rad = 220 * a.sheet.get('aoeRadius');
+              for (const foe of this.enemiesOf(a)) {
+                if (!sameStory(a, foe) || dist(a.pos, foe.pos) - foe.radius > rad) continue;
+                foe.addBuff({ type: 'buff', id: 'oppressive_presence', duration: 1.2, mods: [mod('damage', 'more', -hlo)] });
+              }
+            }
+          }
+          const lif = a.sheet.get('lowInsightFloor');
+          if (lif > 0 && maxI > 0 && iFrac <= 0.35) {
+            if (!a.buffs.has('desperate_clarity')) {
+              a.addBuff({
+                type: 'buff', id: 'desperate_clarity', duration: 0.6,
+                mods: [mod('critChance', 'flat', 0.18 * lif), mod('critMulti', 'flat', 0.25 * lif), mod('moveSpeed', 'increased', 0.12)],
+              });
+            }
+          }
+          const lep = a.sheet.get('lowEsPulse');
+          if (lep > 0 && maxE > 0 && eFrac < 0.35) {
+            a.p22LowEsTick += dt;
+            if (a.p22LowEsTick >= 2.5) {
+              a.p22LowEsTick -= 2.5;
+              a.gainWard(maxE * 0.06 * lep);
+            }
+          }
+          const hlb = a.sheet.get('highLifeBanner');
+          if (hlb > 0 && lFrac >= 0.75) {
+            a.p22BannerTick += dt;
+            if (a.p22BannerTick >= 0.8) {
+              a.p22BannerTick -= 0.8;
+              const rad = 240 * a.sheet.get('aoeRadius');
+              for (const ally of this.actors) {
+                if (ally.dead || ally.team !== a.team || !sameStory(a, ally) || dist(a.pos, ally.pos) > rad) continue;
+                ally.addBuff({
+                  type: 'buff', id: 'radiant_standard', duration: 1.2,
+                  mods: [
+                    mod('attackSpeed', 'increased', 0.14 * hlb),
+                    mod('castSpeed', 'increased', 0.14 * hlb),
+                    mod('fireRes', 'flat', 0.10), mod('coldRes', 'flat', 0.10), mod('lightningRes', 'flat', 0.10),
+                  ],
+                });
+              }
+            }
+          }
+          // PASS 23 THRESHOLD-CROSSING BURSTS (strict 10-14s anti-ping-pong ICDs):
+          if (lFrac < 0.50 && a.prevLifeFrac >= 0.50) {
+            const dlp = a.sheet.get('dropLifePoiseBurst');
+            if (dlp > 0 && this.time >= a.dropLifePoiseReadyAt) {
+              a.dropLifePoiseReadyAt = this.time + 12.0;
+              if (maxP > 0) a.gainPoise(maxP * 0.60 * dlp);
+              a.addBuff({ type: 'buff', id: 'second_wind_anchor', duration: 4.0, mods: [mod('damageTaken', 'more', -0.20, ['physical']), mod('poiseCcAvoid', 'flat', 1)] });
+              const rad = 160 * a.sheet.get('aoeRadius');
+              this.flashes.push({ fx: mechanicBurst('dropLifePoiseBurst'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: rad, color: '#e2d4c0', life: 0.28, maxLife: 0.28 });
+              for (const foe of this.enemiesOf(a)) {
+                if (!sameStory(a, foe) || dist(a.pos, foe.pos) - foe.radius > rad) continue;
+                const ang = angleTo(a.pos, foe.pos);
+                if (!VICTIM_HOOKS.isBoss(foe)) foe.pos = this.clampPos(vec(foe.pos.x + Math.cos(ang) * 44, foe.pos.y + Math.sin(ang) * 44), foe.radius);
+                if (foe.maxPoise() > 0) foe.damagePoise(foe.maxPoise() * 0.25 * dlp, a);
+              }
+            }
+            const dlf = a.sheet.get('dropLifeFrenzyBurst');
+            if (dlf > 0 && this.time >= a.dropLifeFrenzyReadyAt) {
+              a.dropLifeFrenzyReadyAt = this.time + 12.0;
+              a.addBuff({
+                type: 'buff', id: 'adrenaline_break', duration: 5.0,
+                mods: [mod('attackSpeed', 'increased', 0.25 * dlf), mod('castSpeed', 'increased', 0.25 * dlf), mod('moveSpeed', 'increased', 0.20), mod('critChance', 'flat', 0.15)],
+              });
+            }
+            const dle = a.sheet.get('dropLifeEvadeBurst');
+            if (dle > 0 && this.time >= a.dropLifeEvadeReadyAt) {
+              a.dropLifeEvadeReadyAt = this.time + 12.0;
+              a.addBuff({
+                type: 'buff', id: 'smoke_step_veil', duration: 4.0,
+                mods: [mod('evasion', 'more', 0.50 * dle), mod('phasing', 'flat', 1), mod('moveSpeed', 'increased', 0.25)],
+              });
+            }
+          }
+          if (lFrac < 0.45 && a.prevLifeFrac >= 0.45) {
+            const dlb = a.sheet.get('dropLifeBlockBurst');
+            if (dlb > 0 && this.time >= a.dropLifeBlockReadyAt) {
+              a.dropLifeBlockReadyAt = this.time + 12.0;
+              a.addBuff({
+                type: 'buff', id: 'bastion_reflex', duration: 5.0,
+                mods: [mod('blockChance', 'flat', 0.25 * dlb), mod('guardStrength', 'increased', 0.30), mod('lifeRegenPct', 'flat', 0.03 * dlb)],
+              });
+            }
+            const dlr = a.sheet.get('dropLifeRegenBurst');
+            if (dlr > 0 && this.time >= a.dropLifeRegenReadyAt) {
+              a.dropLifeRegenReadyAt = this.time + 14.0;
+              const rad = 220 * a.sheet.get('aoeRadius');
+              this.flashes.push({ fx: mechanicBurst('dropLifeRegenBurst'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: rad, color: '#86efac', life: 0.30, maxLife: 0.30 });
+              for (const ally of this.actors) {
+                if (ally.dead || ally.team !== a.team || !sameStory(a, ally) || dist(a.pos, ally.pos) > rad) continue;
+                ally.addBuff({
+                  type: 'buff', id: 'martyr_renewal', duration: 6.0,
+                  mods: [mod('lifeRegenPct', 'flat', 0.06 * dlr), mod('manaRegenPct', 'flat', 0.04 * dlr)],
+                });
+              }
+            }
+          }
+          if (maxI > 0 && iFrac < 0.35 && a.prevInsightFrac >= 0.35) {
+            const dib = a.sheet.get('dropInsightBurst');
+            if (dib > 0 && this.time >= a.dropInsightReadyAt) {
+              a.dropInsightReadyAt = this.time + 10.0;
+              a.insight = Math.min(maxI, a.insight + maxI * 0.40 * dib);
+              a.lucidSnapCrits = 2;
+            }
+          }
+          if (maxE > 0 && eFrac < 0.35 && a.prevEsFrac >= 0.35) {
+            const deb = a.sheet.get('dropEsBurst');
+            if (deb > 0 && this.time >= a.dropEsReadyAt) {
+              a.dropEsReadyAt = this.time + 12.0;
+              a.esDelay = 0;
+              a.gainWard(maxE * 0.18 * deb);
+              const rad = 180 * a.sheet.get('aoeRadius');
+              this.flashes.push({ fx: mechanicBurst('dropEsBurst'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: rad, color: '#7dd3fc', life: 0.28, maxLife: 0.28 });
+              const rawCold = (25 + 4.0 * a.level) * deb * a.sheet.get('damage', new Set<SkillTag>(['cold', 'spell', 'aoe']));
+              for (const foe of this.enemiesOf(a)) {
+                if (!sameStory(a, foe) || dist(a.pos, foe.pos) - foe.radius > rad) continue;
+                const taken = mitigateTyped(foe, { cold: rawCold }, { attacker: a });
+                if (taken > 0) {
+                  landLifeDamage(foe, taken);
+                  if (foe.life <= 0 && !foe.dead) this.kill(foe, false, a);
+                }
+                if (!foe.dead) foe.applyStatus('chill', 0, 1, 'aegis_collapse', { casterId: a.id });
+              }
+            }
+          }
+          if (maxM > 0 && mFrac < 0.30 && a.prevManaFrac >= 0.30) {
+            const dmb = a.sheet.get('dropManaBurst');
+            if (dmb > 0 && this.time >= a.dropManaReadyAt) {
+              a.dropManaReadyAt = this.time + 12.0;
+              a.mana = Math.min(a.availableMaxMana(), a.mana + maxM * 0.35 * dmb);
+              a.addBuff({
+                type: 'buff', id: 'dark_wellspring', duration: 5.0,
+                mods: [mod('damage', 'more', 0.20 * dmb, ['spell']), mod('damage', 'more', 0.20 * dmb, ['chaos']), mod('manaCost', 'more', -0.25)],
+              });
+            }
+          }
+          if (maxP > 0 && pFrac < 0.35 && a.prevPoiseFrac >= 0.35) {
+            const dpb = a.sheet.get('dropPoiseBurst');
+            if (dpb > 0 && this.time >= a.dropPoiseReadyAt) {
+              a.dropPoiseReadyAt = this.time + 10.0;
+              a.gainPoise(maxP * 0.50 * dpb);
+              const rad = 160 * a.sheet.get('aoeRadius');
+              this.flashes.push({ fx: mechanicBurst('dropPoiseBurst'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: rad, color: '#a3e635', life: 0.28, maxLife: 0.28 });
+              for (const ally of this.actors) {
+                if (ally.dead || ally.team !== a.team || !sameStory(a, ally) || dist(a.pos, ally.pos) > rad) continue;
+                ally.healBy(ally.maxLife() * 0.08 * dpb);
+                if (ally.owner === a) ally.addBuff({ type: 'buff', id: 'oaken_rebound', duration: 5.0, mods: [mod('damage', 'more', 0.25 * dpb)] });
+              }
+            }
+          }
+          a.prevLifeFrac = lFrac; a.prevEsFrac = eFrac; a.prevManaFrac = mFrac; a.prevPoiseFrac = pFrac; a.prevInsightFrac = iFrac;
+        }
+        // GOLEM SPECIALIZATION DIFFERENTIATION AURAS (0.6s pulse on living golems, sameStory-gated):
+        if (a.owner && !a.owner.dead && a.defId && a.defId.endsWith('_golem')) {
+          a.golemAuraTick += dt;
+          if (a.golemAuraTick >= 0.6) {
+            a.golemAuraTick -= 0.6;
+            const own = a.owner;
+            if (a.defId === 'fire_golem') {
+              const gfa = own.sheet.get('golemFireAura');
+              if (gfa > 0) {
+                const rad = 180 * own.sheet.get('aoeRadius');
+                for (const foe of this.enemiesOf(own)) {
+                  if (!sameStory(a, foe) || dist(a.pos, foe.pos) - foe.radius > rad) continue;
+                  foe.addBuff({ type: 'buff', id: 'golem_scorch_aura', duration: 1.0, mods: [mod('fireRes', 'flat', -gfa)] });
+                }
+              }
+            } else if (a.defId === 'bone_golem') {
+              const gbp = own.sheet.get('golemBonePhysAura');
+              if (gbp > 0) {
+                const rad = 220 * own.sheet.get('aoeRadius');
+                for (const m of this.actors) {
+                  if (m.dead || m.owner !== own || !sameStory(a, m) || dist(a.pos, m.pos) > rad) continue;
+                  m.addBuff({ type: 'buff', id: 'golem_bone_edge', duration: 1.0, mods: [] });
+                }
+              }
+            } else if (a.defId === 'stone_golem') {
+              const gsa = own.sheet.get('golemStoneCasterArmor');
+              if (gsa > 0) {
+                const flatA = (40 + 5 * own.level) * (gsa / 0.15);
+                own.addBuff({ type: 'buff', id: 'golem_stone_mantle', duration: 1.0, mods: [mod('armor', 'more', gsa), mod('armor', 'flat', flatA)] });
+              }
+            } else if (a.defId === 'ice_golem') {
+              const gic = own.sheet.get('golemIceCasterCrit');
+              if (gic > 0) {
+                own.addBuff({ type: 'buff', id: 'golem_ice_sight', duration: 1.0, mods: [mod('critChance', 'flat', gic), mod('accuracy', 'increased', gic * 3)] });
+              }
+            } else if (a.defId === 'blood_golem') {
+              const gbl = own.sheet.get('golemBloodCasterLeech');
+              if (gbl > 0) {
+                own.addBuff({ type: 'buff', id: 'golem_blood_regen', duration: 1.0, mods: [mod('lifeRegenPct', 'flat', 0.012 * (gbl / 0.04))] });
+              }
+            }
+          }
+        }
         if (a.cryoCocoonBurstPending) {
           a.cryoCocoonBurstPending = false;
           const ccp = a.sheet.get('cryoCocoonPower');
