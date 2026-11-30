@@ -133,8 +133,15 @@ export type ProcEffect =
    *  non-crit ending the heating-up count). */
   | { type: 'removeBuff'; buff: string | string[] }
   /** Grant WARD to the proc's OWNER (through gainWard, so wardGain scales it
-   *  and wardDecay bounds it): flat and/or a fraction of maximum life. */
-  | { type: 'ward'; flat?: number; pctMaxLife?: number }
+   *  and wardDecay bounds it): flat, a fraction of maximum life, and/or a
+   *  non-lethal sacrifice of current life converted at `sacrificeWardMult`. */
+  | {
+      type: 'ward';
+      flat?: number;
+      pctMaxLife?: number;
+      sacrificeCurrentLifeFrac?: number;
+      sacrificeWardMult?: number;
+    }
   /** CLEANSE the proc's OWNER: named statuses, every hard CC, and/or every
    *  damaging ailment — the freedom-on-event shape (a dispel, not a heal). */
   | { type: 'cleanse'; statuses?: string[]; hardCC?: true; afflictions?: true }
@@ -337,8 +344,12 @@ export function scaleProcEffect(fx: ProcEffect, pw: number): ProcEffect {
       damage: fx.damage ? { ...fx.damage, base: fx.damage.base * pw, perLevel: fx.damage.perLevel * pw } : undefined,
       healAllies: fx.healAllies ? { base: fx.healAllies.base * pw, perLevel: fx.healAllies.perLevel * pw } : undefined,
     };
-    case 'ward': return { ...fx, flat: fx.flat === undefined ? undefined : fx.flat * pw,
-      pctMaxLife: fx.pctMaxLife === undefined ? undefined : fx.pctMaxLife * pw };
+    case 'ward': return {
+      ...fx,
+      flat: fx.flat === undefined ? undefined : fx.flat * pw,
+      pctMaxLife: fx.pctMaxLife === undefined ? undefined : fx.pctMaxLife * pw,
+      sacrificeWardMult: fx.sacrificeWardMult === undefined ? undefined : fx.sacrificeWardMult * pw,
+    };
     case 'cast': return { ...fx, cast: { ...fx.cast, mult: (fx.cast.mult ?? 1) * pw } };
     default: return fx;
   }

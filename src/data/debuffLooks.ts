@@ -182,6 +182,10 @@ export const DEBUFF_LOOKS: Partial<Record<string, DebuffLook>> = {
   infected_miasma: surface('cloud','Pale spore vents leaking green fumes',ink('cloud','#bad771',-.52,.24,.83)),
   infected_adrenal: surface('bladder','Frothing adrenal sacs at the flank',{kind:'bloatSacs',color:'#f2966a',x:.6,scale:.69}),
   infected_mutant: surface('tentacle','Twisted tendril growing from the shoulder',ink('tentacle','#db9fef',.55,-.51,1.05)),
+  armor_shred: surface('brokenArmor','Shredded iron plates peeled along the torso',ink('brokenArmor','#e6b47c',0,.14,1.18)),
+  frailty: worn('ribs','Stooped ribs and weakened striking posture',{lean:.28,parts:[ink('ribs','#d9a4b8',0,.12,1.05)]}),
+  crit_vulnerability: seal('perforatedTarget','Pierced sight-ring marking exposed vitals','#ff9db0'),
+  time_rot: skin('splitHourglass','Fractured hourglass dust rotting across the form','#7a5aa6',.20,ink('splitHourglass','#cfa8ff',0,-.12,1.12)),
   ...Object.fromEntries(['impaled','impaled_physical','impaled_fire','impaled_cold','impaled_lightning','impaled_chaos']
     .map(id => [id,native('spear','Lodged metal spikes')])),
 };

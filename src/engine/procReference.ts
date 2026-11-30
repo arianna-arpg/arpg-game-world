@@ -56,7 +56,9 @@ function computeProcEffectReference(e:ProcEffect):string{
   case 'delayedBurst':return 'After '+n(e.delay)+' seconds, a burst at '+(e.at==='self'?'your position':'the target')+' (radius '+n(e.radius)+')'
     +(e.damage?' deals '+scale(e.damage.base,e.damage.perLevel)+' '+e.damage.type+' damage':'')
     +(e.healAllies?(e.damage?' and':'')+' heals allies for '+scale(e.healAllies.base,e.healAllies.perLevel):'')+'.';
-  case 'ward':return 'Grants ward equal to '+amount(e.flat,e.pctMaxLife)+'.';
+  case 'ward':return e.sacrificeCurrentLifeFrac
+    ? 'Sacrifices '+pct(e.sacrificeCurrentLifeFrac)+' of current life to grant '+n(e.sacrificeWardMult??1)+'× that much ward'+(e.flat||e.pctMaxLife?' plus '+amount(e.flat,e.pctMaxLife):'')+'.'
+    : 'Grants ward equal to '+amount(e.flat,e.pctMaxLife)+'.';
   case 'fortify':return 'Grants endurance equal to '+amount(e.flat,e.pctMaxLife)+'.';
   case 'summon':return 'Summons a companion for '+n(e.duration)+' seconds (up to '+n(e.max)+').';
   case 'birth':return 'Calls offspring '+(e.at==='self'?'at your position':'at the landing point')+'.'

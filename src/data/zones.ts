@@ -1366,6 +1366,10 @@ export interface ZoneDef {
    *  tables, per-monster hoards). Set at mint (a Holdfast pocket's earned haul,
    *  a future gilded event's field); serializes with the graph. */
   bounty?: number;
+  /** CONTENT ROLL POTENCY bonus innate to this zone (default 0): elevates affix
+   *  tier weights, within-tier rolls, Common Superior/sockets, Magic Exquisites,
+   *  and Rare Exalted T0 odds on drops minted here without altering rarity mix. */
+  potency?: number;
   /** Container-specific table overrides and modifier tags; persist with the zone. */
   containerLoot?: Partial<Record<import('./containerloot').ContainerKind, string>>;
   containerLootTags?: string[];

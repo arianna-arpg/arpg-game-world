@@ -46,6 +46,7 @@ import { EMERGENT_PROCS, EMERGENT_UNIQUES } from './uniques/emergent';
 import { borrowedRefugeLine, GLEANER_CHOICES, LIVING_UNIQUES } from './uniques/living';
 import { ROTE_CHOICES, CUP_MINION_LINES, LATTICE_LINES, GALEWRIGHT_LINES, REACTIVE_PROCS, REACTIVE_UNIQUES } from './uniques/reactive';
 import { ACCORD_PROCS, ACCORD_UNIQUES } from './uniques/accords';
+import { EPOCH_WEAVE_UNIQUES } from './uniques/epochWeave';
 import { RELIC_UNIQUES } from './uniques/relics';
 import { RELIC_PATH_PROCS } from './uniques/relicPaths';
 
@@ -607,6 +608,7 @@ UNIQUE_LIST.push(...ACCORD_UNIQUES);
 UNIQUE_LIST.push(...EMERGENT_UNIQUES);
 UNIQUE_LIST.push(...LIVING_UNIQUES);
 UNIQUE_LIST.push(...REACTIVE_UNIQUES);
+UNIQUE_LIST.push(...EPOCH_WEAVE_UNIQUES);
 UNIQUE_LIST.push(...RELIC_UNIQUES); // THE RELIC LEGENDS (the Reliquary's chase pieces)
 
 export const UNIQUES: Record<string, UniqueDef> =

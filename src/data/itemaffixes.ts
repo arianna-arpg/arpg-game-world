@@ -47,6 +47,15 @@ import { guardianCountStat } from '../engine/guardianSpec';
 import './guardians';
 import { creeperCountStat } from '../engine/creeperSpec';
 import './creepers';
+import {
+  buildAffixExpansion,
+  GLOAMWOOD_AFFIX_FAMILIES,
+  SINTER_AFFIX_FAMILIES,
+} from './itemAffixExpansion';
+import {
+  buildAffixPass2,
+  WEAVER_AFFIX_FAMILIES,
+} from './itemAffixPass2';
 
 // ------------------------------------------------------------ generation ---
 
@@ -167,6 +176,9 @@ function fam(o: FamOpts): AffixDef {
     themes: o.themes,
   };
 }
+
+const AFFIX_EXPANSION = buildAffixExpansion(fam);
+const AFFIX_PASS2 = buildAffixPass2(fam);
 
 // The theme vocabulary — open strings; these constants only guard typos.
 // A base declares AFFINITY for a theme (itembases.ts); a themed family
@@ -608,6 +620,8 @@ export const RELIC_PREFIXES: AffixDef[] = [
     stat: 'damage', modKind: 'increased', when: 'comboRepeated',
     top: 0.22, baseTags: RELIC_TAGS, weight: 30,
   }),
+  ...AFFIX_EXPANSION.relicPrefixes,
+  ...AFFIX_PASS2.relicPrefixes,
 ];
 export const RELIC_SUFFIXES: AffixDef[] = [
   fam({
@@ -700,6 +714,8 @@ export const RELIC_SUFFIXES: AffixDef[] = [
     stat: 'attackSpeed', modKind: 'increased', when: 'recentlyMoved',
     top: 0.12, baseTags: RELIC_TAGS, weight: 35,
   }),
+  ...AFFIX_EXPANSION.relicSuffixes,
+  ...AFFIX_PASS2.relicSuffixes,
 ];
 /** The whole register, prefix and suffix — the census the probe and any
  *  themed cache read (never a scattered literal). */
@@ -1026,6 +1042,8 @@ const PREFIXES: AffixDef[] = [
   }),
   ...ADDED_AFFIXES,
   ...DAMAGE_AFFIXES,
+  ...AFFIX_EXPANSION.prefixes,
+  ...AFFIX_PASS2.prefixes,
 ];
 
 // ------------------------------------------------------------- suffixes ----
@@ -1639,9 +1657,13 @@ const SUFFIXES: AffixDef[] = [
   ...CLASS_SKILL_AFFIXES,
   ...SLOTGRAFT_AFFIXES,
   ...RELIC_SUFFIXES,
+  ...AFFIX_EXPANSION.suffixes,
+  ...AFFIX_PASS2.suffixes,
 ];
 
 // ---------------------------------------------------------------- export ---
+
+export { GLOAMWOOD_AFFIX_FAMILIES, SINTER_AFFIX_FAMILIES, WEAVER_AFFIX_FAMILIES };
 
 export const ITEM_AFFIX_LIST: AffixDef[] = [...PREFIXES, ...SUFFIXES];
 

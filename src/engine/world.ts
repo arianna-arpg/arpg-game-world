@@ -5547,6 +5547,97 @@ export class World {
       n + (s.actor.dead ? 0 : s.merc ? mercWeight : 1), 0));
   }
 
+  private static readonly EVENT_APEX_TAGS = new Set<string>([
+    'hunt_beast', 'amalgam_miniboss', 'amalgam_boss', 'canopic_seal', 'sand_regent',
+    'patient_zero', 'winter_king', 'rat_king_manifest', 'fallen_star', 'mycelia_heart',
+    'wailing_one', 'long_night_court', 'deadwake_leader', 'balor_epicenter',
+    'hell_marshal', 'hell_lord', 'court_vessel', 'worldboss_boss',
+    'fracture_boss', 'balor_realm', 'crusade_leader', 'necropolis_boss',
+  ]);
+
+  /** Zone-level Content Drop Quantity (`bounty`) & Roll Potency (`potency`),
+   *  folding Rich Ground, Quickening surges, World Severity, Abyssal Descent
+   *  depth, and off-graph Capstone / Realm arenas. */
+  zoneLootProfile(zone: ZoneDef = this.zone): { bounty: number; potency: number } {
+    const qk = this.sim.overlayFor<QuickeningField>('quickening', zone.dimension);
+    const bounty = (zone.bounty ?? 1) * (qk?.bountyMulAt(zone.id) ?? 1);
+    const sev = this.sim.effectiveFrequency().severity;
+    const sevPotency = sev > 1 ? (sev - 1) * DROP_CFG.potencyFromSeverity : 0;
+    const richPotency = bounty > 1 ? (bounty - 1) * DROP_CFG.potencyFromBounty : 0;
+    const ev = DROP_CFG.eventPotency;
+    let realmPotency = 0;
+    if (zone === this.zone) {
+      if (this.descentRun && this.descentRun.caveId === zone.id) {
+        realmPotency += Math.min(ev.descentMax, Math.max(0, this.descentRun.depth) * ev.descentPerDepth);
+      }
+      if (this.fractureRealmContext) {
+        realmPotency += ev.fractureRiftBase + Math.max(0, this.fractureRealmContext.rewardMul - 1) * ev.realmRewardSlope;
+      } else if (this.realmContext) {
+        realmPotency += ev.realmBase + Math.max(0, this.realmContext.rewardMul - 1) * ev.realmRewardSlope;
+      } else if (this.crusadeRealmContext) {
+        realmPotency += ev.realmBase + Math.max(0, this.crusadeRealmContext.rewardMul - 1) * ev.realmRewardSlope;
+      } else if (this.necropolisRealmContext || (zone.eventOwned && zone.caveDepth != null)) {
+        realmPotency += ev.realmBase;
+      }
+    }
+    const potency = Math.max(
+      0,
+      (zone.potency ?? 0) + richPotency + (qk?.potencyAt(zone.id) ?? 0) + sevPotency + realmPotency,
+    );
+    return { bounty, potency };
+  }
+
+  /** Complete Content Loot Profile at a kill/container site — folds zone/realm
+   *  profile plus opt-in escalating mechanics (Fractures, Breaches/Extractions,
+   *  risk-reward Altars, Bounty Marks, Event Apexes, and Elite/Boss ranks). */
+  contentLootProfile(actor?: Actor, at?: Vec2): { bounty: number; potency: number } {
+    const base = this.zoneLootProfile(this.zone);
+    let { bounty, potency } = base;
+    const ev = DROP_CFG.eventPotency;
+    const pos = at ?? actor?.pos;
+    const rad = actor?.radius ?? 0;
+    if (pos && this.altars.length > 0) {
+      for (const al of this.altars) {
+        if ((al.def.lootPotency || al.def.lootBounty) && dist(pos, al.pos) - rad <= al.def.radius) {
+          if (al.def.lootPotency) potency += al.def.lootPotency;
+          if (al.def.lootBounty) bounty *= al.def.lootBounty;
+        }
+      }
+    }
+    if (pos && this.encounters.length > 0) {
+      for (const enc of this.encounters) {
+        if (enc.phase !== 'open' && enc.phase !== 'collapsing') continue;
+        const member = (actor && enc.spawned.has(actor.id)) || dist(pos, enc.pos) - rad <= enc.radius;
+        if (!member) continue;
+        const progress = enc.veil
+          ? clamp(enc.veil.peakRadius / Math.max(1, enc.scale.maxRadius), 0, 1)
+          : enc.scale.maxBonusTime > 0
+            ? clamp(enc.bonusUsed / enc.scale.maxBonusTime, 0, 1)
+            : 0;
+        potency += enc.scale.rewardMul * ev.encounterScaleRate + progress * ev.encounterEscalationBonus;
+        break;
+      }
+    }
+    if (actor) {
+      if (actor.tag === 'fracture_foe') {
+        const run = this.fractureRun;
+        potency += ev.fractureBase
+          + (run ? run.chasmsSealed * ev.fracturePerChasm : 0)
+          + (run?.longerTimer ? ev.fractureDivertedBonus : 0);
+      } else if (actor.tag === 'bounty_mark') {
+        potency += ev.bountyMarkBonus;
+      }
+      if (actor.tag && World.EVENT_APEX_TAGS.has(actor.tag)) {
+        potency += ev.eventApexBonus;
+      }
+      const tier = actor.rarity ?? 'normal';
+      potency += DROP_CFG.elitePotency[tier] ?? 0;
+      const def = actor.defId ? MONSTERS[actor.defId] : undefined;
+      if (def?.boss) potency += DROP_CFG.bossPotency;
+    }
+    return { bounty, potency: Math.max(0, potency) };
+  }
+
   /** Set (or clear) the co-op party-size scaling source on one hostile enemy. */
   private applyPartyScale(a: Actor): void {
     const s = coopScale(this.partyScaleCount());
@@ -5557,9 +5648,9 @@ export class World {
     }
   }
 
-  /** Re-scale all LIVING enemies after a join/leave, PRESERVING each one's current
-   *  life fraction — so a join can't heal a half-dead boss and a leave can't gib
-   *  it. Subscribed to party/join + party/leave. Single-player never fires it. */
+  /** Re-scale all LIVING enemies after a join/leave, PRESERVING each one's
+   *  current life fraction — so a join can't heal a half-dead boss and a leave
+   *  can't gib it. */
   private rescaleEnemies(): void {
     for (const a of this.actors) {
       if (a.dead || a.team !== 'enemy' || a.owner) continue;
@@ -21181,8 +21272,9 @@ export class World {
       const at = sc.penAt;
       this.grantXp(cfg.reward.gatherXpBase + cfg.reward.gatherXpPerLevel * lvl);
       if (chance(cfg.reward.gemChance)) this.dropGemAt(at, undefined, true);
+      const { potency } = this.contentLootProfile(undefined, at);
       const pay = (tableId: string): void => {
-        for (const res of resolveLootTable(tableId, { ilvl: this.zone.level })) {
+        for (const res of resolveLootTable(tableId, { ilvl: this.zone.level, ...(potency > 0 ? { potency } : {}) })) {
           const p = this.clampPos(vec(at.x + rand(-26, 26), at.y + rand(-26, 26)), 10);
           this.mintLootResult(p, res, true);
         }
@@ -26362,8 +26454,14 @@ export class World {
     const item = this.bagItem(seat, uid) ?? (wornSlot ? m.equipped[wornSlot] : undefined);
     if (!item) return;
     const a = item.affixes[affixIdx];
-    if (!a || a.crafted || a.locked) {
-      this.failNote(seat.actor, 'oracle:' + uid, a?.locked ? 'the stone has spoken on this line' : 'the stone will not touch bench-work');
+    if (!a || a.crafted || a.locked || a.sealed || a.exalted) {
+      this.failNote(
+        seat.actor,
+        'oracle:' + uid,
+        a?.locked || a?.sealed ? 'the stone has spoken on this line'
+          : a?.exalted ? 'the stone cannot reshape an exalted mark'
+            : 'the stone will not touch bench-work',
+      );
       return;
     }
     const def = ITEM_AFFIXES[a.id];
@@ -36272,6 +36370,17 @@ export class World {
       this.recordDeed({ kind: 'cast', tags: [...tags], keys: [def.id] });
     }
     let useMult = opts.dmgMult ?? 1;
+    // BREWED READINESS (fermentPower / fermentAoe): a slotted >=3s cooldown art
+    // that stood ready and unpressed discharges its fermented seconds (1..5) here.
+    if (!opts.noRepeat && !opts.noCooldown && !opts.fromFuse && !opts.multitudeSub
+      && (inst.state?.fermentT ?? 0) >= 1) {
+      const fermSec = Math.min(5, Math.floor(inst.state!.fermentT!));
+      inst.state!.fermentT = 0;
+      const fp = caster.sheet.get('fermentPower', tags, extra);
+      if (fp > 0) useMult *= 1 + fp * fermSec;
+      const fa = caster.sheet.get('fermentAoe', tags, extra);
+      if (fa > 0) opts = { ...opts, aoeMult: (opts.aoeMult ?? 1) * (1 + fa * fermSec) };
+    }
     // THE GAUGE's POWER (engine/gauge.ts): the press stamped what this use
     // is worth — damage already rode in through dmgMult; counts (shots,
     // strikes, summons) and powerStacks buffs scale here. 1 for every
@@ -43174,7 +43283,8 @@ export class World {
     // (spoils 'none') ground refuses the mint exactly like the gem lane
     // above (the cheap skip is rollDrops' own idiom: no resolution, no rng).
     if (rw?.table && !this.spoilsSealed()) {
-      for (const res of resolveLootTable(rw.table, { ilvl: this.zone.level })) {
+      const { potency } = this.contentLootProfile(undefined, run.at);
+      for (const res of resolveLootTable(rw.table, { ilvl: this.zone.level, ...(potency > 0 ? { potency } : {}) })) {
         const at = this.clampPos(vec(run.at.x + rand(-30, 30), run.at.y + rand(-30, 30)), 10);
         this.mintLootResult(at, res);
       }
@@ -44742,6 +44852,10 @@ export class World {
     };
     caster.payCost(cost);
     if (caster.construct || inst.def.castPolicy?.castReactions === false) return;
+    if (paid.mana > 0) {
+      const mtw = caster.sheet.get('manaSpentToWard', skillContextTags(inst), instanceMods(inst));
+      if (mtw > 0) caster.gainWard(paid.mana * mtw);
+    }
     const ward = costWard(caster, inst, paid);
     if (ward.amount > 0 && ward.duration > 0) this.grantAbsorb(caster, ward.amount, ward.duration);
   }
@@ -48949,7 +49063,14 @@ export class World {
       }
       // WARD on the owner — through gainWard (wardGain scales, wardDecay bounds).
       case 'ward': {
-        const amount = (fx.flat ?? 0) + (fx.pctMaxLife ?? 0) * caster.maxLife();
+        let sacWard = 0;
+        if ((fx.sacrificeCurrentLifeFrac ?? 0) > 0 && caster.life > 1) {
+          const targetLife = Math.max(1, caster.life * (1 - Math.min(0.95, fx.sacrificeCurrentLifeFrac!)));
+          const sacrificed = Math.max(0, caster.life - targetLife);
+          caster.life = targetLife;
+          sacWard = sacrificed * (fx.sacrificeWardMult ?? 1);
+        }
+        const amount = (fx.flat ?? 0) + (fx.pctMaxLife ?? 0) * caster.maxLife() + sacWard;
         const procCueBefore = caster.ward;
         if (amount > 0) caster.gainWard(amount);
         if (caster.ward > procCueBefore) noteProcCue(caster, procCue, 'gain', proc.id);
@@ -49428,9 +49549,13 @@ export class World {
       dropLootTable: (tableId, at) => {
         const kdef = actor.defId ? MONSTERS[actor.defId] : undefined;
         const miTheme = kdef?.infrequentTheme ?? (actor.defId ? MONSTER_THEMES[actor.defId] : undefined);
+        const { potency } = this.contentLootProfile(actor, at);
         // THE MEMORY LAW: the table's gems (and its authored pouches) wear the
         // SLAIN BODY's provenance — a row's payout leans toward what fell.
-        for (const res of resolveLootTable(tableId, { ilvl: this.zone.level, miTheme, sourceId: actor.defId })) {
+        for (const res of resolveLootTable(tableId, {
+          ilvl: this.zone.level, miTheme, sourceId: actor.defId,
+          ...(potency > 0 ? { potency } : {}),
+        })) {
           this.mintLootResult(at, res, false, this.provenanceOf(actor));
         }
       },
@@ -52512,20 +52637,20 @@ export class World {
     const def = actor.defId ? MONSTERS[actor.defId] : undefined;
     if (def?.containerLoot) {
       const table = def.loot ?? selectContainerLoot(def.containerLoot, this.zone);
-      for (const result of resolveLootTable(table, { ilvl: this.zone.level, sourceId: actor.defId })) {
+      const { potency } = this.contentLootProfile(undefined, actor.pos);
+      for (const result of resolveLootTable(table, {
+        ilvl: this.zone.level, sourceId: actor.defId,
+        ...(potency > 0 ? { potency } : {}),
+      })) {
         this.mintLootResult(actor.pos, result, false, this.provenanceOf(actor));
       }
       return; // the declared container recipe replaces all ordinary kill trickles
     }
-    // RICH GROUND: the zone's BOUNTY lever (ZoneDef.bounty, default 1) scales
-    // the kill-path CHANCE gates — never the guaranteed paths (boss tables,
-    // per-monster hoards, elite bonus rolls). A Holdfast pocket's earned haul,
-    // a gilded event's field — one zone-level multiplier, pure data. THE
-    // QUICKENING folds in LIVE (never stamped): quick ground pays richer for
-    // exactly as long as the window holds, and the def's own bounty survives
-    // untouched underneath.
-    const bounty = (this.zone.bounty ?? 1)
-      * (this.sim.overlayFor<QuickeningField>('quickening', this.zone.dimension)?.bountyMulAt(this.zone.id) ?? 1);
+    // RICH GROUND & CONTENT POTENCY: exclusively content-driven drop volume
+    // (`bounty`) and roll quality (`potency`) — folding zone bounty/potency,
+    // opt-in Content Peril, Quickening surges, World Severity, risk-reward
+    // Altars, and the slain enemy's elite/boss tier.
+    const { bounty, potency } = this.contentLootProfile(actor);
     // THE MEMORY LAW (2026-09-12): every gem this kill lets FALL — the chance
     // trickle, a per-def count, a boss's guarantee — rides dropGemAt whole,
     // which decides memory-vs-bare off the sealed seed at
@@ -52557,7 +52682,10 @@ export class World {
     // MONSTER INFREQUENT theme: per-def declaration wins, else the registry.
     const miTheme = def?.infrequentTheme ?? (actor.defId ? MONSTER_THEMES[actor.defId] : undefined);
     for (const t of tables) {
-      for (const res of resolveLootTable(t, { ilvl: this.zone.level, miTheme })) {
+      for (const res of resolveLootTable(t, {
+        ilvl: this.zone.level, miTheme,
+        ...(potency > 0 ? { potency } : {}),
+      })) {
         this.mintLootResult(actor.pos, res, false, this.provenanceOf(actor));
       }
     }
@@ -60549,8 +60677,12 @@ export class World {
     try {
       c.opened = true;
       c.openedAt = this.time; // M-SPILL: the lid swings (the renderer's own clock read)
+      const { potency } = this.contentLootProfile(undefined, c.pos);
       if (!this.spoilsSealed()) {
-        for (const result of resolveLootTable(selectContainerLoot('chest', this.zone), { ilvl: this.zone.level, sourceId: 'chest' })) {
+        for (const result of resolveLootTable(selectContainerLoot('chest', this.zone), {
+          ilvl: this.zone.level, sourceId: 'chest',
+          ...(potency > 0 ? { potency } : {}),
+        })) {
           this.mintLootResult(c.pos, result, false, 'chest'); // THE MEMORY LAW: the chest is the provenance
         }
       }
@@ -60558,7 +60690,11 @@ export class World {
       // GEAR piece at exactly that rarity, on top of the ordinary container pay.
       // Spoils-sealed ground still seals it (dropGearAt rides the same law).
       if (c.rarity) {
-        const item = rollItem({ ilvl: Math.max(1, this.zone.level), rarityWeights: { [c.rarity]: 1 } });
+        const item = rollItem({
+          ilvl: Math.max(1, this.zone.level),
+          rarityWeights: { [c.rarity]: 1 },
+          ...(potency > 0 ? { potency } : {}),
+        });
         if (item) {
           this.dropGearAt(vec(c.pos.x, c.pos.y + 8), item); // the glyph's own rarity color is the read (M-SPILL: no caption)
         }

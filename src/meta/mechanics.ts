@@ -208,9 +208,12 @@ export function skillMechanics(def: SkillDef, inst?: SkillInstance): string[] {
 }
 const number = (v: number, percent = false) => String(Number((percent ? v * 100 : v).toFixed(4))) + (percent ? '%' : '');
 const groups = [
-  ['attackSpeed','castSpeed','cooldownRecovery'], ['damage','accuracy','critChance','critMulti'],
-  ['life','lifeRegen','lifeLeech'], ['mana','manaRegen','manaCost'], ['armor','armorPen','armorDamageFloor'],
-  ['energyShield','esRecharge','esDelay'], ['blockChance','blockRecovery'], ['ward','wardRecovery'],
+  ['attackSpeed','castSpeed','cooldownRecovery'], ['damage','accuracy','critChance','critMulti','critTakenBonus'],
+  ['life','lifeRegen','lifeLeech','bastionMitigation'], ['mana','manaRegen','manaCost','tidalPendulumPower'],
+  ['armor','armorPen','armorDamageFloor','armorAppliesToDot'],
+  ['energyShield','esRecharge','esDelay'], ['blockChance','blockRecovery'],
+  ['ward','wardRecovery','wardThreshold','wardPerSec','manaSpentToWard','missingLifeToWardRate'],
+  ['fermentPower','fermentAoe','cooldownRecovery'], ['chordPower','damage','castSpeed'],
   ['guardStrength','blockValue','blockPower','blockChance','absorbPower'],
   ['statusChance','statusMagnitude','effectDuration','ailmentStacks'], ['minionMaxCount','minionDamage','minionLife','effectDuration'],
   ['projectileCount','pierceCount','chainCount'], ['fireRes','coldRes','lightningRes','chaosRes'],

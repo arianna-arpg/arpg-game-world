@@ -91,7 +91,7 @@ import { ABILITY_ICON_VIEW, replaceAbilityPanelHtml } from '../render/abilityArt
 import { PortalButton } from './portalbutton';
 import { ItemHoldController, type ItemHoldTarget } from './itemhold';
 import { VESTIGES, VESTIGE_LIST } from '../data/vestiges';
-import { compareItemMods, describeItem, itemGridSize, itemLevelReq, type ModCompareRow } from '../engine/itemgen';
+import { affixLineValue, compareItemMods, describeItem, itemGridSize, itemLevelReq, type ModCompareRow } from '../engine/itemgen';
 import { modTriggerReferences } from '../engine/procReference';
 import { clearInspection, inspectionLink, InspectableTooltips, type InspectionReader } from './inspectableTooltips';
 import { skillReferenceCard } from './skillReferenceCard';
@@ -221,7 +221,7 @@ import { VENDORS, VENDOR_CFG, fmtRestock, type VendorDef } from '../data/vendors
 import { BOUNTY_BOARD_CFG } from '../data/bountyboard';
 import { oracleRerollCost } from '../data/essences';
 import { ITEM_AFFIXES } from '../data/itemaffixes';
-import { formatModLine, lerpRange, roundStatValue } from '../engine/items';
+import { formatModLine } from '../engine/items';
 import { treeGraph, treeLimbOfNode, treeLimbs, treeSealedSet, treeSpentCount, TREE_LAYOUT_CFG, type TreeGraphNode } from '../engine/skilltree'; // THE SKILL-TREE PANE reads the one graph
 import { memoryCommissionReady, memoryProgressionOpen, memoryUnlockCandidates, memoryUnlockDef } from '../meta/memoryUnlocks';
 import { attachPanZoom, clampZoom, PANZOOM_DEFAULTS } from './panzoom';
@@ -4529,8 +4529,14 @@ export class UI {
     for (const s of d.defense) lines.push(`<div style="color:${s.augmented ? '#8fa3e8' : '#e0d8c8'}">${s.text}</div>`);
     for (const s of d.implicit) lines.push(`<div style="color:#b8a8e0">${s}</div>`);
     for (const a of d.affix) {
-      lines.push(`<div style="color:#8fa3e8">${a.text}
-        <span style="color:${a.tag === 'EX' ? '#7a9ae8' : '#5a5668'};font-size:9px;font-weight:bold">${esc(a.tag)}</span></div>`);
+      const isExalt = a.tag.startsWith('EXALT');
+      const isSealed = a.tag.startsWith('SEALED');
+      const isExq = !isExalt && a.tag.startsWith('EX');
+      const isCraft = a.tag.startsWith('CRAFT');
+      const lineCol = isExalt ? '#f2c67d' : isSealed ? '#c8b89a' : isCraft ? '#b8d4e8' : '#8fa3e8';
+      const tagCol = isExalt ? '#e69cff' : isSealed ? '#b89c6f' : isExq ? '#7ab4ff' : isCraft ? '#d4b475' : '#5a5668';
+      lines.push(`<div style="color:${lineCol}">${a.text}
+        <span style="color:${tagCol};font-size:9px;font-weight:bold">${esc(a.tag)}</span></div>`);
     }
     for (const s of d.unique) lines.push(`<div style="color:#e8a878">${s}</div>`);
     if (d.sockets) {
@@ -6913,11 +6919,12 @@ export class UI {
         const def = ITEM_AFFIXES[a.id];
         const tierDef = def?.tiers[a.tier];
         if (!def || !tierDef) return '';
-        const line = def.lines.map((ln, i) => {
-          const roll = ln.sharedRoll ? a.rolls[0] : a.rolls[i];
-          return formatModLine(ln, roundStatValue(lerpRange(tierDef.ranges[i], roll ?? 0.5)));
-        }).join(' · ');
+        const line = def.lines.map((ln, i) =>
+          formatModLine(ln, affixLineValue(a, tierDef, ln, i)),
+        ).join(' · ');
         const state = a.crafted ? '<span style="color:#8a8678">bench-work: the stone will not touch it</span>'
+          : a.exalted ? '<span style="color:#e69cff">✦ exalted crown: beyond the stone’s reach</span>'
+          : a.sealed ? '<span style="color:#b89c6f">◈ sealed weave: bound in the seventh slot</span>'
           : a.locked ? '<span style="color:#8a8678">🔒 sealed: the stone has spoken</span>'
           : `<button data-commune="${target.uid}:${idx}" ${afford ? '' : 'disabled'}>
               Commune (${this.essCostText(cost)})${afford ? '' : ' — not enough'}</button>`;

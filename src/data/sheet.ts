@@ -91,7 +91,7 @@ export const SHEET_CATS: Record<string, SheetCategoryDef> = {
       'critBlastPower', 'hypothermiaPower', 'poisonMeltPower',
       // Power from elsewhere
       'echoMight', 'reservedDamage', 'maxManaDamage', 'igniteToBomb',
-      'tetherDamage', 'finalRoundDamage',
+      'tetherDamage', 'finalRoundDamage', 'chordPower',
     ],
   },
   defense: {
@@ -101,8 +101,8 @@ export const SHEET_CATS: Record<string, SheetCategoryDef> = {
     used: [
       // Resistance ceilings & incoming-hit texture
       'fireResMax', 'coldResMax', 'lightningResMax', 'chaosResMax',
-      'armorAppliesToElemental', 'flatHitReduction', 'grazeChance', 'grazeMitigation', 'grazeWard', 'traumaCost',
-      'damageTaken', 'damageImmunity', 'debuffImmunity', 'critAvoid', 'ailmentResist', 'afflictionExpiry', 'lowLifeLine', 'strideReach',
+      'armorAppliesToElemental', 'armorAppliesToDot', 'flatHitReduction', 'grazeChance', 'grazeMitigation', 'grazeWard', 'traumaCost',
+      'damageTaken', 'bastionMitigation', 'damageImmunity', 'debuffImmunity', 'critAvoid', 'critTakenBonus', 'ailmentResist', 'afflictionExpiry', 'lowLifeLine', 'strideReach',
       // Block & guard
       'blockPower', 'blockValue', 'guardStrength', 'guardParry', 'guardParryPower',
       'parryCounterBonus', 'parryDamageCooldown', 'guardHoldTime', 'guardianRecharge',
@@ -119,7 +119,7 @@ export const SHEET_CATS: Record<string, SheetCategoryDef> = {
       // Endurance — the break-less pool
       'endurance', 'enduranceDR', 'enduranceRegenPct', 'enduranceRegenDelay',
       // Ward & exotic soaks
-      'wardDecay', 'wardGain', 'staggerFrac', 'staggerWindow', 'staggerPurge', 'staggerToWard', 'hitImmune', 'hitCap',
+      'wardDecay', 'wardGain', 'wardThreshold', 'wardPerSec', 'staggerFrac', 'staggerWindow', 'staggerPurge', 'staggerToWard', 'hitImmune', 'hitCap',
       'areaAvoidance',
       // The last gasp (the talent fabric's cheat-death lane)
       'lastGasp', 'lastGaspLife', 'lastGaspCooldown',
@@ -154,6 +154,7 @@ export const SHEET_CATS: Record<string, SheetCategoryDef> = {
       'livingTidesPower', 'burnFeastPower', 'bleedTransfusePower',
       // Resource plumbing
       'esToMana', 'conduitRate', 'conduitEfficiency', 'costToLife', 'costToMana',
+      'manaSpentToWard', 'missingLifeToWardRate', 'tidalPendulumPower',
       'orbShedRate',
       // Overdrive — the debt economy
       'overdriveCap', 'overdriveIdleDelay', 'overdriveRecovery', 'overdriveRecoveryFlat',
@@ -176,6 +177,7 @@ export const SHEET_CATS: Record<string, SheetCategoryDef> = {
       'skillCharges', 'skillChargeRate', 'reloadSpeed', 'chargeCap', 'runeCap',
       // The combo grammar's timing lever & modifiable "Recently" window
       'comboWindow', 'recentlyWindow', 'chronoSiphon', 'recyclePower', 'energyExtractPower',
+      'fermentPower', 'fermentAoe',
       // Projectiles — count & flight
       'projectileCount', 'projectileCountChance', 'projectileSpeed', 'projectileSize',
       'pierceCount', 'pierceDecay', 'chainCount', 'forkCount', 'projReturn', 'projNova', 'projPulse',
@@ -1239,6 +1241,19 @@ const STAT_BLURBS: Record<string, string> = {
   areaAvoidance: 'Chance to slip clear of area hits and their on-hit effects before they land.',
   invisible: 'Hides you from enemy sight and direct targeting, though untargeted blasts can still catch you.',
   luck: 'Bends the odds on every triggered effect roll in your favor—or against you if cursed.',
+
+  // Epoch Weave & Pass-II Mechanics
+  wardThreshold: 'Equilibrium floor for Ward: your Ward holds steady at or below this mark and only decays above it.',
+  wardPerSec: 'Steadily weaves fresh Ward around you every second.',
+  manaSpentToWard: 'Crystallizes a share of the Mana you spend on arts directly into Ward.',
+  missingLifeToWardRate: 'Turns missing vitality into a rising Ward shell every second.',
+  bastionMitigation: 'Blunts the share of incoming Life blows that crosses below your Low-Life threshold.',
+  armorAppliesToDot: 'Lets a portion of your Armor turn aside incoming damage over time.',
+  critTakenBonus: 'Exposes weak seams on the victim, adding flat Critical Strike Chance to blows they take.',
+  fermentPower: 'Strengthens slotted cooldown arts for every quiet second they rest ready before you unleash them.',
+  fermentAoe: 'Widens the blast of slotted cooldown arts for every quiet second they rest ready before firing.',
+  chordPower: 'Rewards alternating hit elements across three notes with a resonant burst of damage, Ward, and Mana.',
+  tidalPendulumPower: 'Swinging your Mana between High Tide and Low Tide builds momentum that empowers hits and Ward gained.',
 };
 
 /** Explicit mechanical descriptions (Option A) shown when Full Tooltip Detail is enabled. */
@@ -1787,6 +1802,17 @@ export const STAT_DETAILS: Record<string, string> = {
   poisonMeltPower: 'Each active Poison stack on enemies you poison (up to 15 stacks) shreds their effective Armor by 4% per stack and reduces their Chaos and Physical defenses for both you and your minions.',
   pylonResonancePower: 'Standing within 220px of your Constructs or Living Minions restores Mana and Energy Shield per second and hastes them; casting a movement art (3s cooldown) overcharges nearby Constructs and Minions in a Lightning+Chaos burst.',
   energyExtractPower: 'Slaying enemies—or landing every 6th hit against rares/bosses (2s cooldown)—spawns collectable Power Blobs that restore Mana, shave active cooldowns, feed Ultimate art gauges, and grant haste on pickup.',
+  wardThreshold: 'Crystalline equilibrium floor for Ward: your Ward only decays while above this value and holds steady at or below it.',
+  wardPerSec: 'Generates protective Ward continuously every second, scaled by your Ward Gained multiplier.',
+  manaSpentToWard: 'Crystallizes this fraction of actual Mana spent on arts directly into protective Ward.',
+  missingLifeToWardRate: 'Generates Ward every second equal to this fraction of your missing Life, scaled by Ward Gained.',
+  bastionMitigation: 'Reduces the portion of incoming Life wounds that lands below your Low-Life Threshold (splitting threshold-crossing blows proportionally).',
+  armorAppliesToDot: 'Allows this fraction of your Armor to mitigate incoming Damage Over Time.',
+  critTakenBonus: 'Adds flat Critical Strike Chance to incoming hits received by this actor.',
+  fermentPower: 'Grants MORE damage for each whole second (up to 5s) a slotted cooldown art (3s+ cooldown) stood ready and unpressed before firing.',
+  fermentAoe: 'Increases Area of Effect for each whole second (up to 5s) a slotted cooldown art (3s+ cooldown) stood ready and unpressed before firing.',
+  chordPower: 'Alternating dominant hit damage types builds Resonance Notes (up to 3); resolving the 3rd distinct note deals MORE hit damage and restores Ward and Mana.',
+  tidalPendulumPower: 'Crossing between High Tide (>=75% Mana) and Low Tide (<=35% Mana) banks Tidal Mana Swings (up to 6) granting MORE hit damage and bonus Ward Gained per swing.',
 };
 for (const [id, d] of Object.entries(STAT_BLURBS)) {
   if (STAT_DEFS[id]) STAT_DEFS[id].desc = d;

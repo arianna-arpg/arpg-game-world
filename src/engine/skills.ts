@@ -6218,6 +6218,8 @@ export interface SkillInstance {
      *  main path) — the Unleash bank's rest window ENDS here, so a cast
      *  bar's own runtime never banks its own seals. */
     pressAt?: number;
+    /** Brewed Readiness: seconds (0..5) this >=3s cooldown skill has stood ready and unpressed. */
+    fermentT?: number;
     /** THE AWAKENING (skill-mode trees): world seconds when this skill last
      *  completed a level band and minted an Ability point — the bar slot's
      *  pip BLOOMS for VIS_CFG.treeTell.bloomSec after it (the shown tell;

@@ -66,6 +66,7 @@ const INSTANT_GAUGE_IDS = [
   'cadence', 'silverAmmo', 'harvest',
   'trophy', 'neuralSurge',
   'fueled', 'blockCharges', 'critCharge',
+  'chord', 'tidalSwings',
 ] as const;
 const INSTANT_GAUGE_VALS = new Int32Array(INSTANT_GAUGE_IDS.length);
 
@@ -1586,6 +1587,14 @@ export class Actor {
   /** Ambient orb-trickle meter (orbTrickle_<id> equip stats — Requiem's
    *  standalone lane; ticked in the World actor sweep). Transient. */
   orbTrickleT = 0;
+  /** Triadic Chord Harmonics: consecutive distinct dominant-damage-type notes (0..3). */
+  chordCount = 0;
+  chordLastType: DamageType | '' = '';
+  chordDecay = 0;
+  /** Tidal Mana Pendulum: High-Tide (+1, >=75%) <-> Low-Tide (-1, <=35%) oscillation state. */
+  manaTidePole: -1 | 0 | 1 = 0;
+  tidalSwings = 0;
+  tidalDecay = 0;
   /** Fingerprint of the last-synced equipMods loadout (skip no-op syncs —
    *  setSource clears the stat cache). */
   private equipKey = '';
@@ -2642,14 +2651,35 @@ export class Actor {
     return landed;
   }
 
-  /** THE one gate ward flows through: × the wardGain stat. The pool is
-   *  uncapped — its decay (wardDecay, ticked in updateTimers) is the cap. */
-  gainWard(amount: number): number {
+  /** THE one gate ward flows through: × the wardGain stat (and Tidal Pendulum
+   *  when active). The pool is uncapped — its decay above wardThreshold is the cap. */
+  gainWard(amount: number, silent = false): number {
     if (amount <= 0 || this.dead) return 0;
-    const gained = amount * this.sheet.get('wardGain');
+    let mult = this.sheet.get('wardGain');
+    if (this.tidalSwings > 0) {
+      const tpp = this.sheet.get('tidalPendulumPower');
+      if (tpp > 0) mult *= 1 + 0.5 * tpp * this.tidalSwings;
+    }
+    const gained = amount * mult;
     this.ward += gained;
-    if (gained > 0.5 && this.sheet.get('dawnConsecrate') > 0) this.dawnConsecratePending = true;
+    if (!silent && gained > 0.5 && this.sheet.get('dawnConsecrate') > 0) this.dawnConsecratePending = true;
     return gained;
+  }
+
+  /** Sample current Mana ratio for High-Tide (>=75%) <-> Low-Tide (<=35%) pendulum crossings. */
+  sampleTidalMana(): void {
+    if (this.dead) return;
+    const maxM = this.availableMaxMana();
+    if (maxM <= 0) return;
+    if (this.sheet.get('tidalPendulumPower') <= 0 && !this.gaugeReferenced('tidalSwings')) return;
+    const mFrac = this.mana / maxM;
+    const nextPole: -1 | 0 | 1 = mFrac >= 0.75 ? 1 : mFrac <= 0.35 ? -1 : 0;
+    if (nextPole === 0) return;
+    if (this.manaTidePole !== 0 && this.manaTidePole !== nextPole) {
+      this.tidalSwings = Math.min(6, this.tidalSwings + 1);
+      this.tidalDecay = 8.0;
+    }
+    this.manaTidePole = nextPole;
   }
 
   /** STAGGER (staggerFrac / Mortis Seal / the monk-stagger toggle): bank
@@ -3663,6 +3693,8 @@ export class Actor {
       INSTANT_GAUGE_VALS[17] = this.fueledStacks > 0 && this.gaugeReferenced('fueled') ? Math.min(10, this.fueledStacks) : 0;
       INSTANT_GAUGE_VALS[18] = this.blockCharges > 0 && this.gaugeReferenced('blockCharges') ? Math.min(4, this.blockCharges) : 0;
       INSTANT_GAUGE_VALS[19] = this.critChargeCount > 0 && this.gaugeReferenced('critCharge') ? Math.min(3, this.critChargeCount) : 0;
+      INSTANT_GAUGE_VALS[20] = this.chordCount > 0 && this.gaugeReferenced('chord') ? Math.min(3, this.chordCount) : 0;
+      INSTANT_GAUGE_VALS[21] = this.tidalSwings > 0 && this.gaugeReferenced('tidalSwings') ? Math.min(6, this.tidalSwings) : 0;
       for (let gi = 0; gi < INSTANT_GAUGE_IDS.length; gi++) {
         const gv = INSTANT_GAUGE_VALS[gi];
         if (gv > 0) {
@@ -3968,6 +4000,18 @@ export class Actor {
       this.critChargeDecay = Math.max(0, this.critChargeDecay - dt);
       if (this.critChargeDecay <= 0) this.critChargeCount = 0;
     }
+    if (this.chordDecay > 0) {
+      this.chordDecay = Math.max(0, this.chordDecay - dt);
+      if (this.chordDecay <= 0) { this.chordCount = 0; this.chordLastType = ''; }
+    }
+    if (this.tidalDecay > 0) {
+      this.tidalDecay = Math.max(0, this.tidalDecay - dt);
+      if (this.tidalDecay <= 0 && this.tidalSwings > 0) {
+        this.tidalSwings = Math.max(0, this.tidalSwings - 1);
+        if (this.tidalSwings > 0) this.tidalDecay = 2.5;
+      }
+    }
+    this.sampleTidalMana();
     if (this.attritionByCaster) {
       for (const [cid, entry] of this.attritionByCaster) {
         entry.decay -= dt;
@@ -4007,6 +4051,21 @@ export class Actor {
       if (st.stackT <= 0) {
         if ((spec.decay ?? 'peel') === 'all') st.stackN = 0;
         else { st.stackN -= 1; st.stackT = spec.duration; }
+      }
+    }
+    // BREWED READINESS (fermentPower / fermentAoe / 'ferment' gauge): slotted
+    // skills with cooldown >= 3s ferment up to 5s while ready and unpressed.
+    if (this.skills.length && (this.sheet.get('fermentPower') > 0
+      || this.sheet.get('fermentAoe') > 0 || this.gaugeReferenced('ferment'))) {
+      for (const inst of this.skills) {
+        if (!inst || (inst.def.cooldown ?? 0) < 3) continue;
+        if (this.cooldowns.has(inst.def.id)) {
+          if (inst.state?.fermentT && this.casting?.inst !== inst) inst.state.fermentT = 0;
+          continue;
+        }
+        if (this.casting?.inst === inst) continue;
+        const st = (inst.state ??= {});
+        st.fermentT = Math.min(5, (st.fermentT ?? 0) + dt);
       }
     }
     if (this.useLock > 0) this.useLock -= dt;
@@ -4142,12 +4201,23 @@ export class Actor {
       if (this.absorbTimer <= 0) this.absorb = 0;
     }
 
-    // WARD DECAY: the pool bleeds a fraction of itself per second (plus a
-    // small flat floor so slivers finish evaporating) — retention
-    // investment lowers wardDecay; nothing raises a ceiling that isn't there.
+    // PASSIVE WARD GENERATION & THRESHOLD DECAY (wardPerSec / missingLifeToWardRate / wardThreshold):
+    // passive Ward trickles in silently each frame; Ward only decays on the excess
+    // standing ABOVE wardThreshold (when threshold === 0, identical to classic decay).
+    if (!this.dead) {
+      const wps = this.sheet.get('wardPerSec');
+      const mlw = this.sheet.get('missingLifeToWardRate');
+      const missingLife = mlw > 0 ? Math.max(0, this.maxLife() - this.life) : 0;
+      const passiveWard = wps + missingLife * mlw;
+      if (passiveWard > 0) this.gainWard(passiveWard * dt, true);
+    }
     if (this.ward > 0) {
-      const rate = this.sheet.get('wardDecay');
-      this.ward = Math.max(0, this.ward - Math.max(this.ward * rate, 2) * dt);
+      const threshold = Math.max(0, this.sheet.get('wardThreshold'));
+      if (this.ward > threshold) {
+        const rate = this.sheet.get('wardDecay');
+        const excess = this.ward - threshold;
+        this.ward = Math.max(threshold, this.ward - Math.max(excess * rate, 2) * dt);
+      }
       // Ward is continuous like its conduit feeds. A gameplay-sized cutoff
       // erases sub-point gains every frame, making their value frame-rate
       // dependent; only discard a numerically negligible remainder.
@@ -4688,6 +4758,7 @@ export class Actor {
         if (spentLife > 0) { this.onLifeSpent?.(spentLife); SIM_TAP.current?.onLifeSpent?.(this, spentLife); }
       }
     }
+    this.sampleTidalMana();
   }
 
   /** The lane's repayment delay (spec base, investable). */
