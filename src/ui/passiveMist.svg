@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="192" height="144" viewBox="0 0 192 144" preserveAspectRatio="none">
-  <filter id="mist" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-    <feTurbulence type="fractalNoise" baseFrequency=".021 .032" numOctaves="3" seed="13"/>
-    <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.75 1.15 0 0 -.88"/>
-  </filter>
-  <path fill="white" filter="url(#mist)" d="M0 0h192v144H0z"/>
-</svg>

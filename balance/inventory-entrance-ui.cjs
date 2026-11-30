@@ -190,19 +190,49 @@ app.whenReady().then(async () => {
         if (!film || full !== ui.treeFullWindow) throw Error('Missing visible passive entrance');
         film.pause(); await film.ready;
         const progress = t => { film.currentTime = t * film.effect.getTiming().duration; };
-        const fog = veil.querySelector('.pe-terrain'), banks = [...fog.querySelectorAll('.pe-bank')];
-        const opacity = (el,pseudo) => Number(getComputedStyle(el,pseudo).opacity);
         const box = viewport.getBoundingClientRect(), art = viewport.querySelector('.passive-tree-art-image').getBoundingClientRect();
         if (viewport.querySelector('.passive-tree-art').dataset.artId !== (full ? 'gravebinder' : 'magician'))
           throw Error('Opening should use the active catalogue painting');
-        const center = box.x + parseFloat(veil.style.getPropertyValue('--pe-x')) * box.width / 100;
-        if (Math.abs(center-art.x-art.width/2)>2 || getComputedStyle(veil).pointerEvents !== 'none') throw Error('Fog must follow the selected art');
-        progress(0); if (opacity(veil,'::after') < .98) throw Error('First frame should be veiled');
-        progress(.35); const first = getComputedStyle(banks[0]).transform;
-        if (opacity(veil,'::after') > .12 || opacity(fog,'::before') < .95) throw Error('Portrait should surface before the outer map');
-        progress(.81); const density = banks.map(b=>opacity(b));
-        if (Math.max(...density)-Math.min(...density)<.4 || first===getComputedStyle(banks[0]).transform)
-          throw Error('Fog banks must drift and clear separately');
+        const ctx = veil.getContext('2d'), w = veil.width, h = veil.height;
+        const portraitX = Math.floor((art.x+art.width/2-box.x)*w/box.width);
+        const portraitY = Math.floor((art.y+art.height/2-box.y)*h/box.height);
+        if (getComputedStyle(veil).pointerEvents !== 'none') throw Error('Parchment must pass input through');
+        const sample = async t => {
+          progress(t);
+          await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          return ctx.getImageData(0,0,w,h).data;
+        };
+        const start = await sample(0), portrait = await sample(.23), mid = await sample(.55), late = await sample(.78), end = await sample(.999);
+        const at = 4*(portraitY*w+portraitX)+3;
+        if (portrait[at] !== 0) throw Error('First opening must uncover the selected portrait');
+        let earlyHoles=0, midHoles=0, lateHoles=0;
+        for (let i=3;i<start.length;i+=4) {
+          if (start[i]!==255 || end[i]!==0 || portrait[i]<mid[i] || mid[i]<late[i]) throw Error('Paper returned or failed to clear');
+          if (!portrait[i]) earlyHoles++;
+          if (!mid[i]) midHoles++;
+          if (!late[i]) lateHoles++;
+          if (late[i] && (start[i-3]!==mid[i-3] || start[i-2]!==mid[i-2] || start[i-1]!==mid[i-1]))
+            throw Error('The printed face should stay fixed as its edge erodes');
+        }
+        if (!(earlyHoles>0 && earlyHoles<w*h*.22 && midHoles>earlyHoles && lateHoles>midHoles && lateHoles<w*h))
+          throw Error('Parchment must expose successively more nodes');
+        // Count separate apertures large enough to show a node. A single iris
+        // or a uniform dissolve would also pass a total-area check.
+        const marks = new Uint8Array(w*h);
+        let apertures=0;
+        for (let i=0;i<marks.length;i++) {
+          if (marks[i] || mid[4*i+3]) continue;
+          const stack=[i]; marks[i]=1; let area=0;
+          while (stack.length) {
+            const p=stack.pop(); area++;
+            for (const n of [p%w ? p-1 : -1,(p+1)%w ? p+1 : -1,p-w,p+w]) {
+              if (n<0 || n>=marks.length || marks[n] || mid[4*n+3]) continue;
+              marks[n]=1; stack.push(n);
+            }
+          }
+          if (area>w*h*.002) apertures++;
+        }
+        if (apertures<2) throw Error('Expected separate spreading holes, got '+apertures);
         ui.refreshTree(); if (!veil.isConnected) throw Error('An ordinary refresh interrupted the reveal');
         const finished = new Promise(r=>film.addEventListener('finish',r,{once:true}));
         if (full) panel.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true})); else film.finish();
@@ -409,6 +439,6 @@ app.whenReady().then(async () => {
       __game.ui.toggleInventory(); __game.ui.toggleInventory(); __game.ui.folioSync(); await Promise.resolve();
       return __game.ui.skillsPaneOpen && !leaf('skills-panel');
     }), 'Restoring motion must not replay a skipped entrance');
-    console.log('PASS Inventory entrance, attribute choreography, Passive Tree class and Vocation fog, guest ownership, Arts unroll, stable controls, redraws, page switches, unlocked and moved ribbons, scaling and reduced motion');
+    console.log('PASS Inventory entrance, attribute choreography, Passive Tree class and Vocation parchment, guest ownership, Arts unroll, stable controls, redraws, page switches, unlocked and moved ribbons, scaling and reduced motion');
   } finally { clearTimeout(timeout); win.destroy(); server.server.close(); }
 }).then(() => app.exit(0), error => { console.error(error); app.exit(1); });
