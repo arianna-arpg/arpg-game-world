@@ -539,17 +539,21 @@
       color: #ffd8d8 !important;
     }
     .bounty-hand-card {
-      padding: 10px 11px; margin: 6px 0 10px; border-radius: 6px;
-      background: rgba(24, 20, 30, 0.88); border: 1px solid rgba(224, 176, 96, 0.32);
+      position: relative;
+      padding: 10px 12px; margin: 6px 0 10px; border-radius: 3px 3px 6px 6px;
+      background: linear-gradient(175deg, rgba(44, 34, 24, 0.94), rgba(24, 19, 26, 0.96));
+      border: 1px solid rgba(224, 176, 96, 0.38);
+      border-top: 2px dashed rgba(236, 198, 132, 0.55);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
     }
     .bounty-hand-card.is-ready {
-      border-color: rgba(240, 194, 96, 0.82);
-      background: linear-gradient(160deg, rgba(58, 42, 18, 0.92), rgba(24, 19, 28, 0.96));
-      box-shadow: 0 0 18px rgba(224, 176, 96, 0.18), inset 0 1px 0 rgba(255, 228, 158, 0.2);
+      border-color: rgba(240, 194, 96, 0.85);
+      background: linear-gradient(160deg, rgba(62, 45, 18, 0.95), rgba(24, 19, 28, 0.97));
+      box-shadow: 0 0 18px rgba(224, 176, 96, 0.22), inset 0 1px 0 rgba(255, 228, 158, 0.22);
     }
     .bounty-hand-card.is-failed {
       border-color: rgba(196, 92, 92, 0.55);
-      background: linear-gradient(160deg, rgba(48, 22, 26, 0.9), rgba(22, 17, 24, 0.96));
+      background: linear-gradient(160deg, rgba(48, 22, 26, 0.92), rgba(22, 17, 24, 0.96));
     }
     .bounty-card-head {
       display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
@@ -565,12 +569,12 @@
     .bounty-badge.failed { background: rgba(212, 96, 96, 0.2); color: #f0a0a0; border: 1px solid rgba(212, 96, 96, 0.45); }
     .bounty-badge.afield { background: rgba(130, 160, 220, 0.16); color: #a8c4f4; border: 1px solid rgba(130, 160, 220, 0.35); }
     .bounty-kind-pill {
-      font-size: 9px; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase;
-      padding: 1px 6px; border-radius: 4px;
-      background: rgba(255, 255, 255, 0.06); color: #b8b0c4; border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 9px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase;
+      padding: 1px 6px; border-radius: 3px;
+      background: rgba(124, 38, 26, 0.14); color: #6e2318; border: 1px solid rgba(124, 38, 26, 0.36);
     }
     .bounty-reward-strip {
-      margin: 5px 0 6px; padding: 4px 8px; border-radius: 4px; font-size: 11px; line-height: 1.4;
+      margin: 5px 0 6px; padding: 4px 8px; border-radius: 4px; font-size: 11px; line-height: 1.38;
       background: rgba(216, 160, 60, 0.10); border-left: 2px solid #d8a03c; color: #f0daa8;
     }
     .bounty-reward-strip[data-lane="passive"] {
@@ -584,6 +588,502 @@
     .bounty-reward-strip[data-lane="gem"],
     .bounty-reward-strip[data-lane="pouch"] { background: rgba(184, 146, 240, 0.13); border-left-color: #b892f0; color: #dec8ff; }
     .bounty-reward-strip[data-lane="xp"] { background: rgba(120, 188, 240, 0.12); border-left-color: #78bcf0; color: #bce2ff; }
+
+    /* DIEGETIC TACTILE BOUNTY BOARD — weathered iron-framed timber & cork board
+       with varied parchment silhouettes, wax seals, ink watermarks, brass tacks, and tear-off writs. */
+    .bounty-board-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      margin: -2px 0 8px; padding: 5px 10px; border-radius: 5px;
+      background: linear-gradient(180deg, rgba(44, 30, 19, 0.84), rgba(24, 17, 13, 0.9));
+      border: 1px solid rgba(196, 152, 92, 0.36);
+      box-shadow: inset 0 1px 0 rgba(255, 224, 168, 0.12);
+      color: #e2cfa8; font-size: 11px;
+    }
+    .bounty-board-sub { font-style: italic; color: #d8c39a; }
+    .bounty-board-meta {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      font-size: 11px; color: #cbb68e; font-variant-numeric: tabular-nums;
+    }
+    .bounty-tack-tray {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 10px;
+      background: rgba(218, 168, 68, 0.14); border: 1px solid rgba(232, 184, 82, 0.42);
+      color: #ffe29a; font-weight: 600; font-size: 10.5px;
+    }
+    .bounty-tack-dot {
+      width: 9px; height: 9px; border-radius: 50%; display: inline-block;
+      background: radial-gradient(circle at 35% 30%, #fff6c4, #e2ac36 58%, #7c4e0c);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    }
+    .bounty-corkboard {
+      position: relative; width: 100%; height: 462px;
+      border-radius: 6px; overflow: hidden; user-select: none;
+      border: 8px solid #2e1d12;
+      outline: 1px solid rgba(236, 194, 128, 0.26);
+      background:
+        radial-gradient(ellipse at 50% 10%, rgba(255, 208, 128, 0.17), transparent 62%),
+        radial-gradient(ellipse at 22% 52%, rgba(32, 18, 9, 0.32) 0%, transparent 48%),
+        radial-gradient(ellipse at 82% 38%, rgba(30, 16, 8, 0.28) 0%, transparent 44%),
+        linear-gradient(180deg,
+          transparent 0 47.5%, rgba(22, 12, 6, 0.55) 48% 49.2%, rgba(255, 214, 156, 0.04) 49.5% 50%, transparent 50.5%),
+        repeating-linear-gradient(90deg,
+          rgba(82, 53, 30, 0.94) 0px, rgba(90, 58, 34, 0.94) 58px,
+          rgba(70, 44, 25, 0.96) 59px, rgba(38, 22, 12, 0.98) 61px,
+          rgba(85, 55, 32, 0.94) 62px, rgba(76, 48, 27, 0.95) 122px),
+        #482d19;
+      box-shadow:
+        inset 0 10px 30px rgba(0, 0, 0, 0.82),
+        inset 0 0 0 2px rgba(18, 10, 5, 0.95),
+        0 6px 20px rgba(0, 0, 0, 0.52);
+    }
+    @media (max-height: 820px) {
+      .bounty-corkboard { height: 382px; }
+    }
+    /* Wrought-iron corner brackets & rivets on the timber frame */
+    .bounty-corkboard::before {
+      content: ''; position: absolute; inset: 5px; pointer-events: none; z-index: 2;
+      background:
+        radial-gradient(circle at 7px 7px, #b4a48e 0 2.5px, #221710 3px 5.5px, transparent 6px),
+        radial-gradient(circle at calc(100% - 7px) 7px, #b4a48e 0 2.5px, #221710 3px 5.5px, transparent 6px),
+        radial-gradient(circle at 7px calc(100% - 7px), #b4a48e 0 2.5px, #221710 3px 5.5px, transparent 6px),
+        radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #b4a48e 0 2.5px, #221710 3px 5.5px, transparent 6px),
+        radial-gradient(circle at 50% 6px, #8e806e 0 2px, #221710 2.5px 4.5px, transparent 5px),
+        radial-gradient(circle at 50% calc(100% - 6px), #8e806e 0 2px, #221710 2.5px 4.5px, transparent 5px);
+    }
+    .bounty-board-ephemera {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 1; opacity: 0.72;
+    }
+    .bounty-corkboard-empty {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: rgba(232, 208, 168, 0.65); font-style: italic; font-size: 13px; letter-spacing: 0.03em;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85); z-index: 3;
+    }
+    .bounty-tear-zone {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 42px; z-index: 3000;
+      pointer-events: none; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(180deg, transparent, rgba(20, 12, 7, 0.9));
+      color: rgba(244, 214, 154, 0.88); font-size: 11px; font-weight: bold;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      opacity: 0; transform: translateY(6px);
+      transition: opacity 0.16s ease, transform 0.16s ease, background 0.16s ease, color 0.16s ease;
+    }
+    .bounty-corkboard.is-dragging-note .bounty-tear-zone {
+      opacity: 0.92; transform: translateY(0);
+    }
+    .bounty-corkboard.is-tear-hot .bounty-tear-zone {
+      opacity: 1;
+      background: linear-gradient(180deg, rgba(224, 158, 52, 0.08), rgba(168, 98, 20, 0.86));
+      color: #fff5d6; text-shadow: 0 0 10px rgba(255, 208, 108, 0.78);
+    }
+
+    /* Individual physical posting tacked onto the board */
+    .bounty-note {
+      position: absolute; width: 204px;
+      padding: 23px 11px 0;
+      border-radius: 2px 3px 2px 4px;
+      background:
+        radial-gradient(ellipse at 18% 14%, rgba(255, 250, 236, 0.58), transparent 62%),
+        linear-gradient(168deg, #ecdcc0 0%, #dfc9a2 58%, #cfb284 100%);
+      border: 1px solid rgba(108, 76, 40, 0.65);
+      color: #281c11;
+      box-shadow:
+        0 8px 19px rgba(0, 0, 0, 0.6),
+        0 2px 4px rgba(0, 0, 0, 0.44),
+        inset 0 0 18px rgba(104, 66, 26, 0.22);
+      transform-origin: calc(50% + var(--tack-x, 0px)) 10px;
+      transform: translate3d(0, var(--pull-y, 0px), 0) rotate(calc(var(--note-rot, 0deg) + var(--drag-sway, 0deg)));
+      transition: box-shadow 0.14s ease, filter 0.14s ease;
+      cursor: var(--cursor-grab, grab);
+      touch-action: none;
+    }
+    /* Physical silhouette cuts (`data-cut`) for authentic posting variety */
+    .bounty-note::before {
+      content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    }
+    .bounty-note[data-cut="ragged"] {
+      width: 210px;
+      border: 0;
+      box-shadow: inset 0 0 22px rgba(92, 50, 14, 0.36);
+      filter: drop-shadow(0 8px 13px rgba(0, 0, 0, 0.68));
+      clip-path: polygon(
+        2% 3px, 16% 0, 29% 4px, 46% 0, 67% 3px, 84% 0, 100% 5px,
+        98% 26%, 93.5% 31%, 99.5% 36%, 98% 64%, 100% 86%, 93% 98%,
+        79% 95%, 64% 100%, 48% 96%, 33% 100%, 17% 95.5%, 6% 99%,
+        0 88%, 2.5% 67%, 0 58%, 5.5% 53%, 0.5% 48%, 2% 22%
+      );
+    }
+    .bounty-note[data-cut="ragged"]::before {
+      background:
+        radial-gradient(circle at 80% 74%, rgba(112, 62, 18, 0.16) 0 17px, rgba(102, 54, 14, 0.26) 18px 20px, transparent 22px),
+        radial-gradient(ellipse at 8% 53%, rgba(68, 36, 10, 0.28), transparent 26%),
+        radial-gradient(ellipse at 95% 31%, rgba(68, 36, 10, 0.26), transparent 24%);
+    }
+    .bounty-note[data-cut="ragged"]:hover {
+      filter: drop-shadow(0 13px 20px rgba(0, 0, 0, 0.76)) brightness(1.03);
+    }
+    .bounty-note[data-cut="proclamation"] {
+      width: 196px;
+      padding-top: 24px;
+      box-shadow:
+        0 9px 22px rgba(0, 0, 0, 0.62),
+        inset 0 0 0 3px rgba(255, 244, 222, 0.35),
+        inset 0 0 0 4px rgba(126, 56, 22, 0.32),
+        inset 0 0 18px rgba(108, 62, 22, 0.22);
+    }
+    .bounty-note[data-cut="blueprint"] {
+      width: 206px;
+      filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.62));
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    }
+    .bounty-note[data-cut="charter"] {
+      width: 204px;
+    }
+    .bounty-note[data-cut="charter"]::before {
+      background:
+        linear-gradient(180deg,
+          transparent 0 45%,
+          rgba(74, 46, 18, 0.2) 45.8% 46.7%,
+          rgba(255, 250, 238, 0.48) 46.8% 47.8%,
+          transparent 48.6%);
+    }
+    .bounty-note[data-cut="tablet"] {
+      width: 202px;
+      filter: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.72));
+      clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+    }
+    .bounty-note:hover {
+      box-shadow:
+        0 13px 28px rgba(0, 0, 0, 0.7),
+        0 3px 6px rgba(0, 0, 0, 0.5),
+        inset 0 0 16px rgba(104, 66, 26, 0.18);
+      filter: brightness(1.03);
+    }
+    .bounty-note.is-lifted {
+      cursor: var(--cursor-grabbing, grabbing);
+      box-shadow:
+        0 22px 38px rgba(0, 0, 0, 0.8),
+        0 7px 14px rgba(0, 0, 0, 0.54),
+        inset 0 0 14px rgba(104, 66, 26, 0.15);
+      transition: none;
+    }
+    .bounty-note.is-tear-Armed {
+      box-shadow:
+        0 24px 40px rgba(0, 0, 0, 0.84),
+        0 0 18px rgba(244, 188, 78, 0.62),
+        inset 0 0 14px rgba(104, 66, 26, 0.15);
+    }
+    /* Distinct parchment & slab materials by reward lane */
+    .bounty-note[data-lane="craft"] {
+      background:
+        repeating-linear-gradient(0deg, transparent 0 15px, rgba(118, 82, 32, 0.08) 15px 16px),
+        repeating-linear-gradient(90deg, transparent 0 15px, rgba(118, 82, 32, 0.05) 15px 16px),
+        linear-gradient(168deg, #f3e4bc 0%, #e5cb94 60%, #d3b274 100%);
+      border-color: rgba(132, 92, 34, 0.74);
+    }
+    .bounty-note[data-lane="lot"] {
+      background:
+        radial-gradient(ellipse at 22% 16%, rgba(255, 248, 220, 0.62), transparent 60%),
+        linear-gradient(168deg, #f4e6ba 0%, #e5ce8e 58%, #d4b56c 100%);
+    }
+    .bounty-note[data-lane="gem"],
+    .bounty-note[data-lane="pouch"] {
+      background:
+        radial-gradient(ellipse at 20% 16%, rgba(248, 242, 255, 0.64), transparent 60%),
+        linear-gradient(168deg, #e8dff4 0%, #d6c8e8 58%, #bfaed8 100%);
+      border-color: rgba(96, 68, 134, 0.66);
+      color: #211632;
+    }
+    .bounty-note[data-lane="unique"] {
+      background:
+        radial-gradient(ellipse at 50% 10%, rgba(255, 226, 176, 0.68), transparent 64%),
+        linear-gradient(168deg, #f8e4c8 0%, #eac698 58%, #d7a36c 100%);
+      border: 1px solid rgba(176, 84, 24, 0.85);
+      box-shadow:
+        0 9px 24px rgba(0, 0, 0, 0.66),
+        0 0 13px rgba(255, 136, 34, 0.22),
+        inset 0 0 0 2px rgba(255, 232, 192, 0.44),
+        inset 0 0 0 3px rgba(164, 68, 18, 0.34),
+        inset 0 0 18px rgba(138, 62, 16, 0.24);
+      color: #2b160a;
+    }
+    .bounty-note[data-lane="passive"] {
+      background:
+        radial-gradient(ellipse at 50% 12%, rgba(112, 224, 255, 0.24), transparent 66%),
+        linear-gradient(170deg, #22364a 0%, #172636 58%, #0f1924 100%);
+      border: 1px solid rgba(116, 226, 255, 0.72);
+      color: #e2f6ff;
+      box-shadow:
+        0 10px 24px rgba(0, 0, 0, 0.74),
+        0 0 16px rgba(92, 214, 255, 0.26),
+        inset 0 0 0 1px rgba(176, 240, 255, 0.22);
+    }
+    .bounty-note.is-locked {
+      box-shadow:
+        0 11px 26px rgba(0, 0, 0, 0.68),
+        0 0 0 1px rgba(238, 192, 88, 0.56),
+        inset 0 0 16px rgba(104, 66, 26, 0.18);
+    }
+
+    /* Varied top fasteners (forged round iron nail, square iron spike, wax blob,
+       or Gilded Brass Patron's Tack + crimson swallowtail ribbon when locked) */
+    .bounty-note-tack {
+      position: absolute; top: 4px; left: calc(50% + var(--tack-x, 0px));
+      transform: translateX(-50%);
+      width: 17px; height: 17px; padding: 0 !important; margin: 0;
+      border-radius: 50% !important;
+      border: 1px solid rgba(18, 16, 20, 0.88) !important;
+      background: radial-gradient(circle at 36% 30%, #b8bec8 0%, #585e68 54%, #23262c 100%) !important;
+      box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.7), 0 4px 5px rgba(0, 0, 0, 0.28) !important;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 5; cursor: var(--cursor-point, pointer);
+    }
+    span.bounty-note-tack { pointer-events: none; width: 14px; height: 14px; top: 5px; }
+    .bounty-note[data-fastener="spike"] .bounty-note-tack:not([data-locked="1"]) {
+      border-radius: 3px !important;
+      transform: translateX(-50%) rotate(18deg);
+      background: radial-gradient(circle at 32% 28%, #9ea4ae 0%, #464a52 58%, #1d1f24 100%) !important;
+    }
+    .bounty-note[data-fastener="wax"] .bounty-note-tack:not([data-locked="1"]) {
+      width: 19px; height: 18px;
+      border-radius: 46% 54% 51% 49% / 52% 45% 55% 48% !important;
+      border-color: rgba(84, 14, 14, 0.9) !important;
+      background: radial-gradient(circle at 36% 30%, #e05a52 0%, #a42220 58%, #5e1010 100%) !important;
+    }
+    .bounty-note[data-lane="gem"][data-fastener="wax"] .bounty-note-tack:not([data-locked="1"]),
+    .bounty-note[data-lane="pouch"][data-fastener="wax"] .bounty-note-tack:not([data-locked="1"]) {
+      border-color: rgba(52, 22, 86, 0.9) !important;
+      background: radial-gradient(circle at 36% 30%, #b684f0 0%, #6e38a8 58%, #3c1864 100%) !important;
+    }
+    button.bounty-note-tack:hover:not(:disabled) {
+      transform: translateX(-50%) scale(1.18);
+      border-color: #ffe294 !important;
+      box-shadow: 0 0 8px rgba(255, 214, 102, 0.68), 0 3px 5px rgba(0, 0, 0, 0.72) !important;
+    }
+    button.bounty-note-tack[data-locked="1"] {
+      width: 19px; height: 19px; top: 3px;
+      border-radius: 50% !important;
+      transform: translateX(-50%) !important;
+      border: 2px solid #9c2424 !important;
+      background: radial-gradient(circle at 35% 28%, #fff8cc 0%, #ecc04c 52%, #8e5c10 100%) !important;
+      box-shadow: 0 0 0 2px rgba(156, 36, 36, 0.45), 0 3px 6px rgba(0, 0, 0, 0.78) !important;
+    }
+    /* Crimson Patron's ribbon tail tucked beneath a locked Brass Tack */
+    .bounty-note-ribbon {
+      position: absolute; top: 14px; left: calc(50% + var(--tack-x, 0px));
+      transform: translateX(-50%) rotate(-5deg);
+      width: 12px; height: 13px; pointer-events: none; z-index: 4;
+      background: linear-gradient(180deg, #b82828, #7e1616);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
+    }
+    /* Secondary corner brad on wide twin-tacked charters/blueprints */
+    .bounty-note-brad {
+      position: absolute; top: 6px; left: 10px; width: 8px; height: 8px;
+      border-radius: 50%; pointer-events: none; z-index: 4;
+      background: radial-gradient(circle at 35% 30%, #a8aeb8, #383c44);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    }
+    button.bounty-note-tack:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    /* Perforation rip-tension line under the top tack when pulling downward */
+    .bounty-tear-crease {
+      position: absolute; top: 20px; left: 8px; right: 8px; height: 2px;
+      pointer-events: none; z-index: 4;
+      opacity: var(--tear-t, 0);
+      background: repeating-linear-gradient(90deg, rgba(255, 206, 112, 0.9) 0 5px, transparent 5px 9px);
+      box-shadow: 0 0 6px rgba(255, 184, 72, 0.8);
+    }
+
+    /* Dog-eared corner swivel grip for reorienting / rotating a note */
+    .bounty-note-swivel {
+      position: absolute; top: 0; right: 0; width: 20px; height: 20px; z-index: 5;
+      cursor: grab;
+      background: linear-gradient(225deg, rgba(46, 30, 18, 0.38) 0 46%, rgba(255, 248, 230, 0.65) 48% 54%, transparent 56%);
+      border-bottom-left-radius: 4px;
+      opacity: 0.74; transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+    .bounty-note[data-lane="passive"] .bounty-note-swivel {
+      background: linear-gradient(225deg, rgba(8, 14, 22, 0.65) 0 46%, rgba(132, 228, 255, 0.45) 48% 54%, transparent 56%);
+    }
+    .bounty-note:hover .bounty-note-swivel { opacity: 1; }
+
+    /* Etched ink watermark illustration & embossed wax seal medallion */
+    .bounty-note-watermark {
+      position: absolute; right: 7px; bottom: 30px; width: 46px; height: 46px;
+      pointer-events: none; z-index: 1;
+      color: #4a2e14; opacity: 0.12;
+    }
+    .bounty-note[data-lane="gem"] .bounty-note-watermark,
+    .bounty-note[data-lane="pouch"] .bounty-note-watermark { color: #46246e; opacity: 0.13; }
+    .bounty-note[data-lane="unique"] .bounty-note-watermark { color: #8c2e0c; opacity: 0.15; }
+    .bounty-note[data-lane="passive"] .bounty-note-watermark { color: #7ce4ff; opacity: 0.17; }
+
+    .bounty-wax-seal {
+      position: absolute; right: 8px; bottom: 26px; width: 22px; height: 22px;
+      border-radius: 48% 52% 50% 50% / 51% 48% 52% 49%;
+      pointer-events: none; z-index: 3;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 900; color: rgba(255, 236, 212, 0.92);
+      background: radial-gradient(circle at 35% 30%, #d84b3e 0%, #981e1a 60%, #5c0e0c 100%);
+      border: 1px solid rgba(92, 14, 12, 0.85);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.48), inset 0 1px 2px rgba(255, 198, 184, 0.45);
+      transform: rotate(-9deg);
+    }
+    .bounty-wax-seal.is-gold {
+      color: #3e2204;
+      background: radial-gradient(circle at 35% 30%, #ffe89e 0%, #d89b28 60%, #865608 100%);
+      border-color: rgba(112, 72, 8, 0.85);
+    }
+    .bounty-wax-seal.is-violet {
+      background: radial-gradient(circle at 35% 30%, #b480f0 0%, #6c36a8 60%, #3d1866 100%);
+      border-color: rgba(58, 22, 98, 0.85);
+    }
+    .bounty-wax-seal.is-astral {
+      color: #09202e;
+      background: radial-gradient(circle at 35% 30%, #dcffff 0%, #5ecce8 60%, #1d6c88 100%);
+      border-color: rgba(116, 230, 255, 0.85);
+      box-shadow: 0 0 8px rgba(96, 220, 255, 0.45), 0 2px 4px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Typography & stamped seals on the parchment */
+    .bounty-note-kicker,
+    .bounty-note-title,
+    .bounty-note-ask,
+    .bounty-note-route,
+    .bounty-note .bounty-reward-strip,
+    .bounty-note-signoff { position: relative; z-index: 2; }
+    .bounty-note-kicker {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      margin-bottom: 3px; padding-bottom: 3px;
+      border-bottom: 1px solid rgba(88, 56, 26, 0.24);
+    }
+    .bounty-note[data-lane="passive"] .bounty-note-kicker {
+      border-bottom-color: rgba(116, 226, 255, 0.24);
+    }
+    .bounty-note-wanted {
+      font-size: 9px; font-weight: 800; letter-spacing: 0.13em; text-transform: uppercase;
+      color: #7c2d1c;
+    }
+    .bounty-note[data-lane="gem"] .bounty-note-wanted,
+    .bounty-note[data-lane="pouch"] .bounty-note-wanted { color: #542d7a; }
+    .bounty-note[data-lane="unique"] .bounty-note-wanted { color: #9c3412; }
+    .bounty-note[data-lane="passive"] .bounty-note-wanted { color: #7ce4ff; }
+    .bounty-note[data-lane="passive"] .bounty-kind-pill {
+      background: rgba(108, 226, 255, 0.14); color: #b8f2ff; border-color: rgba(108, 226, 255, 0.4);
+    }
+    .bounty-note-title {
+      font-weight: 800; font-size: 12.5px; line-height: 1.24; color: #1e130a;
+      margin: 2px 0 4px;
+    }
+    .bounty-note[data-lane="passive"] .bounty-note-title { color: #f0fbff; }
+    .bounty-note-ask {
+      font-size: 11px; line-height: 1.33; color: #3a2717; margin-bottom: 3px;
+    }
+    .bounty-note[data-lane="passive"] .bounty-note-ask { color: #c4e4f4; }
+    .bounty-note-route {
+      font-size: 10px; line-height: 1.28; color: #5c4229; font-style: italic; margin-bottom: 4px;
+    }
+    .bounty-note[data-lane="passive"] .bounty-note-route { color: #8cb8d0; }
+
+    /* Reward seal box inside a parchment note */
+    .bounty-note .bounty-reward-strip {
+      margin: 4px 0 4px; padding: 4px 7px; border-radius: 3px; font-size: 10.5px; font-weight: 700;
+      background: rgba(54, 34, 16, 0.11); border-left: 3px solid #8c5218; color: #2b1808;
+    }
+    .bounty-note.has-seal .bounty-reward-strip { padding-right: 26px; }
+    .bounty-note .bounty-reward-strip[data-lane="unique"] {
+      background: rgba(168, 64, 14, 0.16); border-left-color: #b8440e; color: #5c1c04;
+    }
+    .bounty-note .bounty-reward-strip[data-lane="craft"] {
+      background: rgba(124, 84, 20, 0.14); border-left-color: #8a5c14; color: #3a2306;
+    }
+    .bounty-note .bounty-reward-strip[data-lane="lot"] {
+      background: rgba(136, 98, 16, 0.14); border-left-color: #966c10; color: #382604;
+    }
+    .bounty-note .bounty-reward-strip[data-lane="gem"],
+    .bounty-note .bounty-reward-strip[data-lane="pouch"] {
+      background: rgba(88, 48, 138, 0.14); border-left-color: #6a3aa8; color: #2e1650;
+    }
+    .bounty-note .bounty-reward-strip[data-lane="xp"] {
+      background: rgba(28, 86, 132, 0.13); border-left-color: #24689c; color: #123450;
+    }
+    .bounty-note .bounty-reward-strip[data-lane="passive"] {
+      background: linear-gradient(90deg, rgba(84, 214, 255, 0.22), rgba(64, 128, 196, 0.14));
+      border-left-color: #6ce2ff; color: #d6f8ff;
+    }
+
+    .bounty-note-signoff {
+      font-size: 9px; font-style: italic; color: rgba(78, 52, 28, 0.72);
+      margin: 0 0 5px; letter-spacing: 0.02em;
+    }
+    .bounty-note[data-lane="gem"] .bounty-note-signoff,
+    .bounty-note[data-lane="pouch"] .bounty-note-signoff { color: rgba(66, 40, 96, 0.72); }
+    .bounty-note[data-lane="passive"] .bounty-note-signoff { color: rgba(140, 206, 236, 0.7); }
+
+    /* Perforated bottom tear-down strip */
+    button.bounty-tear-strip {
+      position: relative; z-index: 3;
+      display: flex; align-items: center; justify-content: center; gap: 5px;
+      width: calc(100% + 22px); margin: 0 -11px; padding: 5px 8px !important;
+      border: 0 !important; border-top: 1.5px dashed rgba(86, 54, 24, 0.45) !important;
+      border-radius: 0 0 2px 3px !important;
+      background: rgba(68, 42, 18, 0.1) !important;
+      color: #4c2c12 !important;
+      font-size: 10px !important; font-weight: 800 !important;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      cursor: var(--cursor-point, pointer);
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    button.bounty-tear-strip:hover:not(:disabled) {
+      background: rgba(146, 54, 22, 0.22) !important;
+      color: #7c1f0c !important;
+    }
+    .bounty-note[data-lane="passive"] button.bounty-tear-strip {
+      border-top-color: rgba(116, 226, 255, 0.36) !important;
+      background: rgba(84, 214, 255, 0.1) !important;
+      color: #a8eeff !important;
+    }
+    .bounty-note[data-lane="passive"] button.bounty-tear-strip:hover:not(:disabled) {
+      background: rgba(84, 214, 255, 0.24) !important;
+      color: #ffffff !important;
+    }
+    button.bounty-tear-strip:disabled {
+      opacity: 0.52; cursor: not-allowed;
+    }
+
+    /* Physical rip-off animation & leftover torn paper scrap under the nail */
+    .bounty-torn-scrap {
+      position: absolute; width: 44px; height: 18px; pointer-events: none; z-index: 3;
+      background: linear-gradient(180deg, #e5d2b0, #cbb288);
+      clip-path: polygon(0 0, 100% 0, 92% 72%, 74% 48%, 56% 100%, 38% 54%, 18% 88%, 4% 46%);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+      transform-origin: 50% 6px;
+    }
+    .bounty-torn-scrap::after {
+      content: ''; position: absolute; top: 3px; left: 50%; transform: translateX(-50%);
+      width: 11px; height: 11px; border-radius: 50%;
+      background: radial-gradient(circle at 36% 30%, #b4bac4, #343840);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+    }
+    @keyframes bounty-rip-down {
+      0%   { transform: translate3d(0, var(--pull-y, 0px), 0) rotate(var(--note-rot, 0deg)) scale(1); opacity: 1; }
+      28%  { transform: translate3d(-2px, calc(var(--pull-y, 0px) + 14px), 0) rotate(calc(var(--note-rot, 0deg) - 4deg)) scale(1.02); opacity: 1; }
+      100% { transform: translate3d(10px, calc(var(--pull-y, 0px) + 135px), 0) rotate(calc(var(--note-rot, 0deg) + 9deg)) scale(0.94); opacity: 0; }
+    }
+    .bounty-note.is-ripping {
+      pointer-events: none !important;
+      clip-path: polygon(0 8px, 14% 2px, 29% 10px, 46% 3px, 61% 11px, 78% 2px, 91% 9px, 100% 3px, 100% 100%, 0 100%);
+      animation: bounty-rip-down 0.23s cubic-bezier(0.32, 0, 0.67, 0) forwards !important;
+    }
+    @keyframes bounty-tug-refuse {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--note-rot, 0deg)); }
+      25% { transform: translate3d(-4px, 5px, 0) rotate(calc(var(--note-rot, 0deg) - 2.5deg)); }
+      65% { transform: translate3d(4px, 3px, 0) rotate(calc(var(--note-rot, 0deg) + 2.5deg)); }
+    }
+    .bounty-note.is-refused {
+      animation: bounty-tug-refuse 0.24s ease-out;
+    }
     .bounty-claim-btn {
       background: linear-gradient(180deg, #b8842a, #865a18) !important;
       border: 1px solid #f2ca74 !important; color: #fff8e4 !important;
@@ -853,6 +1353,8 @@
     #vendor-menu { width: 540px; max-height: calc(84vh / var(--ui-scale)); }
     /* The Tracker's book spreads two facing columns. */
     #bestiary-menu { width: 640px; max-height: calc(86vh / var(--ui-scale)); }
+    /* The Bounty Board opens as a wide physical timber & cork board while still fitting beside Inventory. */
+    #bounty-menu { width: 680px; max-height: calc(88vh / var(--ui-scale)); overflow-x: hidden; }
     #bestiary-menu .b-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 8px 0; }
     #bestiary-menu .b-row { display: flex; align-items: center; gap: 7px; padding: 3px 6px; border: 1px solid #2a2a3a; border-radius: 3px; cursor: var(--cursor-point, pointer); background: rgba(16,16,24,0.6); }
     #bestiary-menu .b-row:hover { border-color: #8a86b8; }

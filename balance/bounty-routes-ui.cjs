@@ -40,12 +40,16 @@ app.whenReady().then(async () => {
     await win.webContents.executeJavaScript(`(() => {
       const w=__game.world();
       w.update=()=>{}; // Keep the visual fixtures fixed while the two viewports are captured.
+      w.account.features.add('bounty_lock_1');
+      w.account.features.add('bounty_lock_2');
       const base={boardId:'lastlight',beat:0,zoneId:'crossroads'};
       w.bountyOffers=[
-        {...base,id:'bounty_ui_passive',kind:'charge',
+        {...base,id:'bounty_ui_passive',kind:'charge',locked:true,
           pay:{level:8,passivePoints:1}},
         {...base,id:'bounty_ui_survey',kind:'survey',zoneId:'lastlight',survey:{count:3,zones:[],minLevel:1},
           pay:{level:8,xp:80,essence:[{essence:'coarse',count:3},{essence:'glimmering',count:2}]}},
+        {...base,id:'bounty_ui_writ',kind:'gather',gather:{count:3,claimed:0},
+          pay:{level:8,craft:{category:'chest',complexity:2}}},
         {...base,id:'bounty_ui_hunt',kind:'cull',cull:{count:4,claimed:0},
           pay:{level:8,unique:{random:true},essence:[{essence:'coarse',count:4}]}},
         {...base,id:'bounty_ui_unique',kind:'charge',pay:{level:8,unique:{random:true,focused:true}}}
@@ -57,17 +61,52 @@ app.whenReady().then(async () => {
       await new Promise(r=>setTimeout(r,200));
       const result=await win.webContents.executeJavaScript(`(() => {
         const p=document.getElementById('bounty-menu'),r=p.getBoundingClientRect();
-        return {text:p.innerText,rect:[r.x,r.y,r.width,r.height],scroll:p.scrollWidth,client:p.clientWidth};
+        const notes=[...p.querySelectorAll('.bounty-note')].map(n=>({
+          id:n.dataset.bountyNoteId,lane:n.dataset.lane,cut:n.dataset.cut,fastener:n.dataset.fastener,
+          locked:n.dataset.locked==='1',
+          left:parseFloat(n.style.left),top:parseFloat(n.style.top),
+          rot:n.style.getPropertyValue('--note-rot'),z:Number(n.style.zIndex)
+        }));
+        return {text:p.innerText,rect:[r.x,r.y,r.width,r.height],scroll:p.scrollWidth,client:p.clientWidth,notes};
       })()`);
       fs.writeFileSync(path.join(dir,`bounty-quality-${width}.json`),JSON.stringify(result,null,2));
       assert(result.text.includes('Route: your choice'));
       assert(result.text.includes('1 Passive Point'));
       assert(result.text.includes('80 XP')); assert(result.text.includes('rarer odds'));
       assert(result.text.includes('empowered marks'));
+      assert.equal(result.notes.length, 5, 'All 5 physical postings must render on the corkboard');
+      assert(new Set(result.notes.map(n => n.cut)).size >= 4 && result.notes.some(n => n.cut === 'ragged'),
+        'Postings must display varied physical silhouettes including ragged torn field scraps');
+      const pinnedNote = result.notes.find(n => n.locked);
+      assert(pinnedNote && pinnedNote.z >= 1000 && result.notes.filter(n => !n.locked).every(n => n.z < pinnedNote.z),
+        'Brass-tacked posting must remain in foreground z-tier above untacked postings');
       assert(result.rect[0]>=-1 && result.rect[0]+result.rect[2]<=width+1);
       assert(result.scroll<=result.client+1);
       fs.writeFileSync(path.join(dir,`bounty-quality-${width}.png`),(await win.webContents.capturePage()).toPNG());
     }
+    // Verify tactile dragging, double-click straightening, and persistence across refreshes
+    win.setContentSize(1400, 1000);
+    const dragCheck = await win.webContents.executeJavaScript(`(() => {
+      const p=document.getElementById('bounty-menu');
+      const note=p.querySelector('[data-bounty-note-id="bounty_ui_hunt"]');
+      const r0=note.getBoundingClientRect();
+      const left0=parseFloat(note.style.left), top0=parseFloat(note.style.top);
+      note.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:1,clientX:r0.left+60,clientY:r0.top+40}));
+      note.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,button:0,pointerId:1,clientX:r0.left+130,clientY:r0.top+85}));
+      note.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,pointerId:1,clientX:r0.left+130,clientY:r0.top+85}));
+      const left1=parseFloat(note.style.left), top1=parseFloat(note.style.top);
+      note.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+      const rotAfterDbl=note.style.getPropertyValue('--note-rot');
+      __game.ui.refreshBounties();
+      const noteRepainted=p.querySelector('[data-bounty-note-id="bounty_ui_hunt"]');
+      return {
+        moved: Math.abs(left1 - left0) > 10 || Math.abs(top1 - top0) > 10,
+        persisted: parseFloat(noteRepainted.style.left) === left1 && parseFloat(noteRepainted.style.top) === top1,
+        rotAfterDbl: noteRepainted.style.getPropertyValue('--note-rot')
+      };
+    })()`);
+    assert(dragCheck.moved && dragCheck.persisted, 'Dragged posting must move smoothly and retain its arranged position across repaints');
+    assert.equal(dragCheck.rotAfterDbl, '0deg', 'Double-clicking an angled posting must straighten it to 0deg');
     // Exercise Ritual-style Claim Shelf with standalone Unique + two independent
     // Choice Nests ("Choose 1 of 3" rings AND "Choose 2 of 4" boots) + aligned header buttons.
     await win.webContents.executeJavaScript(`(() => {
