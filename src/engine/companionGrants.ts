@@ -19,8 +19,9 @@ export function registerCompanionGrants(skills: readonly SkillDef[]): void {
 /** Both admission and live contracts use this price. Mana cost investment still applies. */
 export function summonReservationUnit(actor: Actor, inst: SkillInstance, d: SummonDelivery): number {
   const tags = skillContextTags(inst), mods = instanceMods(inst);
+  const eff = Math.max(0.25, actor.sheet.get('manaReserveEff', tags, mods));
   return (d.persistent?.reserve ?? 0) * actor.sheet.get('manaCost', tags, mods)
-    * actor.sheet.get(summonReservationStat(inst.def.id), tags, mods, 1);
+    * actor.sheet.get(summonReservationStat(inst.def.id), tags, mods, 1) / eff;
 }
 
 interface CompanionGrant {

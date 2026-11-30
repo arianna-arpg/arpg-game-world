@@ -12,7 +12,8 @@ import { newCodexState, renderCodex } from './codex';
 import { configureSkillArtwork, skillIconSvg, supportIconFace } from '../render/skillIcons';
 import { passiveTreeArtAnchor, passiveTreeArtSvg } from './passiveTreeArt';
 import { passiveTreeEdge } from './passiveTreeEdges';
-import { passiveTreeRoutes, passiveTreeRouteArt, passiveRouteKey, highlightPassiveRoutes, invalidatePassiveRouteHighlights } from './passiveTreeRoutes';
+import { passiveTreeRoutes, passiveTreeRouteArt, passiveRouteKey, highlightPassiveRoutes, invalidatePassiveRouteHighlights, seedPassiveRouteHighlights } from './passiveTreeRoutes';
+import { TreeViewportStage, type ViewBoxRect } from './treeViewportStage';
 import { passiveTreeNodeRadius } from '../data/passiveTreePresentation';
 import { PASSIVE_TREE_ROUTE_CFG, PASSIVE_TREE_VIEW_CFG } from '../data/passiveTreeLayoutConfig';
 import { passiveNodeArt } from './passiveNodeArt';
@@ -144,7 +145,7 @@ import {
   sanitizeRingRotations, type StarRingBand, type StarRingRotations,
 } from '../data/passiveRingRotation';
 import { AstrolabeLayers, PassiveAstrolabe, astrolabeControls, astrolabeTracks, ringInView, updateAstrolabeControls } from './passiveAstrolabe';
-import { nearestTreeTarget } from './treeProximity';
+import { nearestTreeTarget, seedTreeProximityCircles, invalidateTreeProximity } from './treeProximity';
 import { PASSIVE_CHOICE_CFG, choiceDealClaimant, choiceDealSpent, choiceGroupOf, choiceLockReason, choiceNodeLocked, choiceOptionOf, choicePickLimit, choiceSearchText, chosenOf, graftSourcesOf, nodeChoiceOpen } from '../data/passiveChoices';
 import { passiveRefund, refundablePassiveIds } from '../engine/passiveRefund';
 import { MAIN_REALM, PASSIVE_REALMS, openRealms, realmIdOf, realmOf, realmOpen } from '../data/passiveRealms';
@@ -1474,14 +1475,17 @@ export class UI {
             }
           }
         } else {
-          const r = el.getBoundingClientRect();
-          if (r.width > 0 && r.height > 0) this.stashFolioSeat(el, panelSeatOf(el));
+          if (!el.classList.contains('hidden') && !el.classList.contains(FOLIO_SHELVED_CLASS)) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) this.stashFolioSeat(el, panelSeatOf(el));
+          }
           el.classList.add(FOLIO_SHELVED_CLASS);
         }
       },
       bay: () => el.classList.contains('couch-left') ? 'left' : el.classList.contains('couch-right') ? 'right' : 'centre',
       owner: () => this.panelSeatIds.get(el) ?? this.getWorld().localSeat.id,
       rect: () => {
+        if (el.classList.contains('hidden') || el.classList.contains(FOLIO_SHELVED_CLASS)) return null;
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
       },
@@ -1842,6 +1846,7 @@ export class UI {
     this.serviceWorkspace.sync();
     this.folioStrip.update();
     if (this.recallOpen) this.syncRecall();
+    this.tickPassiveTreePrewarm();
   }
 
   /** Every root THE PANEL MOVE governs: the static panels + the minted skill-tree panes. */
@@ -8148,11 +8153,19 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   private astrolabeService: string | null = null;
   private passiveTreeArtStamp = '';
   private passiveSearchTextMemo = new WeakMap<PassiveNode, string>();
+  private defaultStdNodeMarkupMemo = new WeakMap<PassiveNode, string>();
+  private passivePrewarmScheduled = false;
+  private passivePrewarmNodeCursor = 0;
+  private passiveDataPrewarmed = false;
+  private passiveLastLiveWorldTime = -1;
+  private passiveLivePlayFrames = 0;
+  private treeViewportInteractive = false;
   private staticRealmGraphMemo = new Map<string, {
     stdNodes: PassiveNode[];
     stdClearNodes: { node: PassiveNode; x: number; y: number; radius: number }[];
-    stdEdges: { a: PassiveNode; b: PassiveNode; skel: boolean; len: number; key: string; routeKey: string }[];
-    stdEdgesByKey: { a: PassiveNode; b: PassiveNode; skel: boolean; len: number; key: string; routeKey: string }[];
+    stdEdges: { a: PassiveNode; b: PassiveNode; skel: boolean; len: number; key: string; routeKey: string; inactiveHtml: string }[];
+    stdEdgesByKey: { a: PassiveNode; b: PassiveNode; skel: boolean; len: number; key: string; routeKey: string; inactiveHtml: string }[];
+    allInactiveEdgesHtml: string;
     stdClearEdges: (readonly [PassiveNode, PassiveNode])[];
     passiveRoutes: ReturnType<typeof passiveTreeRoutes>;
     skelMap: Map<string, boolean>;
@@ -8161,8 +8174,10 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     key: string;
     artStamp: string;
     vocationsKey: string;
+    layered: boolean;
     svg: SVGSVGElement;
     owner: Seat;
+    stage?: TreeViewportStage;
     astrolabe?: PassiveAstrolabe;
     rotation: StarRingRotations;
     seams: { baseA: string; baseB: string; route: PassiveRouteView }[];
@@ -8174,6 +8189,83 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     baseSearchEdges: SVGElement[];
     searchEdges: SVGElement[];
   } | null = null;
+
+  invalidatePassiveTreeDomCache(): void {
+    this.passiveTreeDomCache?.astrolabe?.destroy();
+    this.passiveTreeDomCache = null;
+    this.treeViewOwner = undefined;
+  }
+
+  private tickPassiveTreePrewarm(): void {
+    if (DEV.passiveTreeEditor || !this.startMenu.classList.contains('hidden') || !this.accountScreen.classList.contains('hidden') || this.escapeMenuOpen) return;
+    const world = this.getWorld();
+    if (!world.seats.length) return;
+    if (!this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
+      this.schedulePassiveDataSlice();
+    }
+    if (this.passiveTreeDomCache || this.treeOpen || this.uiBlocking()) return;
+    if (world.time !== this.passiveLastLiveWorldTime) {
+      this.passiveLastLiveWorldTime = world.time;
+      this.passiveLivePlayFrames++;
+      if (this.passiveLivePlayFrames >= 90 && this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
+        this.passivePrewarmScheduled = true;
+        const schedule = typeof requestIdleCallback === 'function'
+          ? (cb: () => void) => requestIdleCallback(cb, { timeout: 400 })
+          : (cb: () => void) => setTimeout(cb, 32);
+        schedule(() => {
+          this.passivePrewarmScheduled = false;
+          if (DEV.passiveTreeEditor || this.passiveTreeDomCache || this.treeOpen || !this.startMenu.classList.contains('hidden') || this.uiBlocking()) return;
+          if (!this.getWorld().seats.length) return;
+          this.refreshTree(true);
+        });
+      }
+    }
+  }
+
+  private schedulePassiveDataSlice(): void {
+    this.passivePrewarmScheduled = true;
+    const schedule = typeof requestIdleCallback === 'function'
+      ? (cb: () => void) => requestIdleCallback(cb, { timeout: 250 })
+      : (cb: () => void) => setTimeout(cb, 16);
+    schedule(() => {
+      this.passivePrewarmScheduled = false;
+      if (DEV.passiveTreeEditor || this.passiveDataPrewarmed) return;
+      const g = this.getStaticRealmGraph(MAIN_REALM);
+      const end = Math.min(g.stdNodes.length, this.passivePrewarmNodeCursor + 220);
+      for (let i = this.passivePrewarmNodeCursor; i < end; i++) {
+        this.getDefaultStdNodeMarkup(g.stdNodes[i]);
+      }
+      this.passivePrewarmNodeCursor = end;
+      if (end >= g.stdNodes.length) {
+        this.passiveDataPrewarmed = true;
+      } else {
+        this.schedulePassiveDataSlice();
+      }
+    });
+  }
+
+  private getDefaultStdNodeMarkup(node: PassiveNode): string {
+    let html = this.defaultStdNodeMarkupMemo.get(node);
+    if (html !== undefined) return html;
+    const fill = node.kind === 'keystone' ? '#5a2a3a'
+      : node.kind === 'notable' ? '#3a3a5a'
+      : node.kind === 'attr' ? '#2a4a3a'
+      : node.kind === 'choice' ? '#33244a'
+      : '#26262e';
+    const stroke = '#4a4a5e';
+    const radius = passiveTreeNodeRadius(node);
+    const passiveNodeVisual = resolvePassiveNodeVisual({
+      id: node.id, kind: node.kind, node,
+      group: undefined, localId: node.id,
+    });
+    const hitCircle = `<circle cx="${node.x}" cy="${node.y}" r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="${node.kind === 'keystone' || node.kind === 'notable' || node.kind === 'vocation' || node.kind === 'choice' ? 2.5 : 1.5}"${node.choice ? ' stroke-dasharray="4 3"' : ''} data-node="${node.id}" data-tip="pnode" class="tree-node${passiveNodeVisual ? ' passive-node-hit' : ''}"/>`;
+    html = passiveNodeVisual
+      ? `<g class="passive-node-visual">${hitCircle}${passiveNodeArt(node.x, node.y, radius, passiveNodeVisual, { allocated: false, available: false, locked: false, choice: !!node.choice, refund: false, keystone: node.kind === 'keystone' })}</g>`
+      : hitCircle;
+    this.defaultStdNodeMarkupMemo.set(node, html);
+    return html;
+  }
+
   private passiveTreeArtContext() {
     const { classDef, vocations } = this.panelSeat(this.passiveTree).meta;
     return { subjects: { class: [classDef.id], vocation: vocations }, variant: classDef.id, color: classDef.color };
@@ -8187,7 +8279,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const stdClearNodes = stdNodes.map(n => ({ node: n, x: n.x, y: n.y, radius: passiveTreeNodeRadius(n) }));
     const drawn = new Set<string>();
     const baseRouteEdges: [string, string][] = [];
-    const stdEdges: { a: PassiveNode; b: PassiveNode; skel: boolean; len: number; key: string; routeKey: string }[] = [];
+    const stdEdges: { a: PassiveNode; b: PassiveNode; skel: boolean; len: number; key: string; routeKey: string; inactiveHtml: string }[] = [];
     for (let i = 0; i < stdNodes.length; i++) {
       const node = stdNodes[i];
       for (const other of PASSIVE_ADJACENCY[node.id] ?? []) {
@@ -8203,6 +8295,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           len: Math.hypot(b.x - node.x, b.y - node.y),
           key,
           routeKey: passiveRouteKey(node.id, other),
+          inactiveHtml: '',
         });
       }
     }
@@ -8213,9 +8306,17 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       return tu === 0 ? (v.len - u.len) || u.key.localeCompare(v.key) : u.key.localeCompare(v.key);
     });
     const passiveRoutes = passiveTreeRoutes(stdNodes, baseRouteEdges);
+    let allInactiveEdgesHtml = '';
+    for (let i = 0; i < stdEdges.length; i++) {
+      const e = stdEdges[i];
+      const route = passiveRoutes.get(e.routeKey);
+      e.inactiveHtml = route ? passiveTreeRouteArt(route, false, e.skel)
+        : `<line x1="${e.a.x}" y1="${e.a.y}" x2="${e.b.x}" y2="${e.b.y}" data-a="${e.a.id}" data-b="${e.b.id}" stroke="${PASSIVE_TREE_ROUTE_CFG.inactive}" stroke-width="1.5"/>`;
+      allInactiveEdgesHtml += e.inactiveHtml;
+    }
     const skelMap = new Map(stdEdges.map(e => [e.routeKey, e.skel]));
     const stdClearEdges = stdEdges.map(e => [e.a, e.b] as const);
-    g = { stdNodes, stdClearNodes, stdEdges, stdEdgesByKey, stdClearEdges, passiveRoutes, skelMap };
+    g = { stdNodes, stdClearNodes, stdEdges, stdEdgesByKey, allInactiveEdgesHtml, stdClearEdges, passiveRoutes, skelMap };
     this.staticRealmGraphMemo.set(realm, g);
     return g;
   }
@@ -8236,7 +8337,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const clusterLocked = dealClaimed !== null && choiceGroupOf(node)?.deal === 'sole';
     const available = refundMode ? (allocated && !!refundableSet?.has(node.id)) : this.nodeAllocatable(node, m, adjacency);
     const refundActive = refundMode && (allocated || available || !!voc);
-    nodeStateKeys.set(node.id, `${allocated ? 1 : 0}${available ? 1 : 0}${gateOpen ? 1 : 0}${dealSpent ? 1 : 0}${clusterLocked ? 1 : 0}${refundActive ? 1 : 0}`);
+    const stateKey = `${allocated ? 1 : 0}${available ? 1 : 0}${gateOpen ? 1 : 0}${dealSpent ? 1 : 0}${clusterLocked ? 1 : 0}${refundActive ? 1 : 0}`;
+    nodeStateKeys.set(node.id, stateKey);
+    if (!DEV.passiveTreeEditor && voc === undefined && stateKey === '001000') {
+      return this.getDefaultStdNodeMarkup(node);
+    }
     const fill = refundMode && available ? '#9963bd'
       : allocated ? (voc?.color ?? (node.kind === 'choice' ? '#8a68c8' : '#c8a84b'))
       : node.kind === 'keystone' ? '#5a2a3a'
@@ -8257,13 +8362,9 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       group: node.vocation ? 'vocation:' + node.vocation : undefined,
       localId: node.vocation ? node.id.slice(('voc_' + node.vocation + '_').length) : node.id,
     }) : undefined;
-    const hitCircle = `<circle cx="${node.x}" cy="${node.y}" r="${radius}"
-      fill="${fill}" stroke="${stroke}" stroke-width="${node.kind === 'keystone' || node.kind === 'notable' || node.kind === 'vocation' || node.kind === 'choice' ? 2.5 : 1.5}"
-      ${node.choice && !dealSpent ? 'stroke-dasharray="4 3"' : ''}
-      ${clusterLocked ? 'opacity="0.45"' : ''}
-      data-node="${node.id}" data-tip="pnode" class="tree-node ${passiveNodeVisual ? 'passive-node-hit' : ''} ${available ? 'available' : ''} ${allocated ? 'allocated' : ''}"/>`;
+    const hitCircle = `<circle cx="${node.x}" cy="${node.y}" r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="${node.kind === 'keystone' || node.kind === 'notable' || node.kind === 'vocation' || node.kind === 'choice' ? 2.5 : 1.5}"${node.choice && !dealSpent ? ' stroke-dasharray="4 3"' : ''}${clusterLocked ? ' opacity="0.45"' : ''} data-node="${node.id}" data-tip="pnode" class="tree-node${passiveNodeVisual ? ' passive-node-hit' : ''}${available ? ' available' : ''}${allocated ? ' allocated' : ''}"/>`;
     if (passiveNodeVisual) {
-      return `<g class="passive-node-visual" ${clusterLocked ? 'opacity="0.45"' : ''}>${hitCircle}${passiveNodeArt(node.x, node.y, radius, passiveNodeVisual,
+      return `<g class="passive-node-visual"${clusterLocked ? ' opacity="0.45"' : ''}>${hitCircle}${passiveNodeArt(node.x, node.y, radius, passiveNodeVisual,
         { allocated, available, locked: !gateOpen, choice: !!node.choice && !dealSpent, refund: refundMode && available, keystone: node.kind === 'keystone' })}</g>`;
     }
     return (voc ? `<circle cx="${node.x}" cy="${node.y}" r="${radius + VOCATION_LAYOUT_CFG.nodeBacking}" fill="${VOCATION_LAYOUT_CFG.backing}" pointer-events="none" aria-hidden="true"/>` : '') + hitCircle;
@@ -8477,10 +8578,10 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     return outside ? cache.svg.getAttribute('viewBox') : null;
   }
 
-  refreshTree(): void {
+  refreshTree(prewarm = false): void {
     // A refresh rebuilds the SVG under the popup's feet — never orphan it.
     this.closeChoicePopup();
-    if (!this.treeOpen || (!this.treeFullWindow && !this.folioDrawn(this.passiveTree))) return;
+    if (!prewarm && (!this.treeOpen || (!this.treeFullWindow && !this.folioDrawn(this.passiveTree)))) return;
     const world = this.getWorld();
     const seat = this.panelSeat(this.passiveTree);
     const m = seat.meta;
@@ -8528,7 +8629,8 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.treeZoom = 1;
       this.treePan = { x: 0, y: 0 };
     }
-    const viewBox = this.treeViewBox();
+    const viewBoxRect = this.treeViewBoxRect();
+    const viewBox = this.formatTreeViewBox(viewBoxRect);
     const zPct = Math.round(this.treeZoom * 100);
     const vocChips = this.treeRealm !== MAIN_REALM ? '' : m.vocations.map(vid => {
       const voc = VOCATIONS[vid];
@@ -8568,8 +8670,13 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     ]);
     const vocationsKey = m.vocations.join(',');
     if (!DEV.passiveTreeEditor && cache?.owner === seat && cache.key === structKey && cache.svg.isConnected && this.passiveTree.contains(cache.svg)) {
+      this.treeViewportInteractive = false;
+      cache.stage?.invalidateViewportSize();
       this.syncTreeWindowControls(cache.svg);
-      if (cache.svg.getAttribute('viewBox') !== viewBox) cache.svg.setAttribute('viewBox', viewBox);
+      const syncedRect = this.treeViewBoxRect();
+      const syncedBox = this.formatTreeViewBox(syncedRect);
+      if (cache.stage) cache.stage.commitViewBox(syncedRect, syncedBox);
+      else if (cache.svg.getAttribute('viewBox') !== syncedBox) cache.svg.setAttribute('viewBox', syncedBox);
       const points = this.passiveTree.querySelector<HTMLElement>('[data-tree-heading-points]')!;
       if (points.innerHTML !== passivePoints) points.innerHTML = passivePoints;
       const chipsEl = this.passiveTree.querySelector<HTMLElement>('[data-tree-chips]');
@@ -8601,6 +8708,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
 
       if (cache.artStamp !== this.passiveTreeArtStamp) {
         cache.artStamp = this.passiveTreeArtStamp;
+        cache.stage?.invalidateOverview();
         const nextArtHtml = passiveTreeArtSvg(passiveTreeArtContext, PASSIVE_NODES[classStartNode(m.classDef.id)], this.treeRealm, false);
         const oldArt = cache.svg.querySelector(':scope > .passive-tree-art');
         parserSvg.innerHTML = nextArtHtml;
@@ -8612,6 +8720,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
 
       if (cache.vocationsKey !== vocationsKey) {
         cache.vocationsKey = vocationsKey;
+        cache.stage?.invalidateOverview();
         for (const [nid, entry] of cache.nodes) {
           if (entry.node.vocation !== undefined) cache.nodes.delete(nid);
         }
@@ -8631,7 +8740,14 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         cache.searchEdges = vocationEdges.length
           ? [...cache.baseSearchEdges, ...vocationEdges.map(e => e.g)]
           : cache.baseSearchEdges;
-        invalidatePassiveRouteHighlights(cache.svg);
+        const nodeById = new Map<string, Element>();
+        const circles: SVGCircleElement[] = [];
+        for (const [nid, entry] of cache.nodes) {
+          nodeById.set(nid, entry.circle);
+          circles.push(entry.circle);
+        }
+        seedPassiveRouteHighlights(cache.svg, cache.searchEdges, nodeById);
+        seedTreeProximityCircles(cache.svg, '.tree-node', circles, cache.layered);
       }
 
       const turned = cache.rotation.middle !== ringRot.middle || cache.rotation.outer !== ringRot.outer;
@@ -8642,6 +8758,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.patchPassiveRouteStates(cache, m.allocated);
 
       // Patch only nodes whose allocation / availability / deal / refund state changed
+      let anyNodePatched = false;
       for (const entry of cache.nodes.values()) {
         const node = entry.node;
         const allocated = m.allocated.has(node.id);
@@ -8655,6 +8772,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         const nextKey = `${allocated ? 1 : 0}${available ? 1 : 0}${gateOpen ? 1 : 0}${dealSpent ? 1 : 0}${clusterLocked ? 1 : 0}${refundActive ? 1 : 0}`;
         if (nextKey === entry.stateKey) continue;
         entry.stateKey = nextKey;
+        anyNodePatched = true;
         cache.astrolabe?.ink.invalidate(entry.circle);
 
         const fill = refundMode && available ? '#9963bd'
@@ -8699,9 +8817,10 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           }
         }
       }
+      if (anyNodePatched) cache.stage?.invalidateOverview();
       if (astrolabeOpen) updateRingButtons();
       this.applyTreeSearch();
-      if (revealFrom) cache.astrolabe?.reveal(revealFrom, viewBox);
+      if (revealFrom) cache.astrolabe?.reveal(revealFrom, syncedBox);
       cache.astrolabe?.sync(ringRot);
       if (astrolabeOpen && !astrolabeWhy) cache.astrolabe?.ink.warm();
       return;
@@ -8710,6 +8829,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     // Release any reference to an outgoing SVG before replacing innerHTML so GC can collect it immediately.
     cache?.astrolabe?.destroy();
     this.passiveTreeDomCache = null;
+    this.treeViewportInteractive = false;
 
     const edgeLayers = new AstrolabeLayers(layered), nodeLayers = new AstrolabeLayers(layered);
     const nodeStateKeys = new Map<string, string>();
@@ -8721,22 +8841,26 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       skelMap = staticGraph.skelMap;
       const emitStdEdge = (e: typeof staticGraph.stdEdges[number], active: boolean) => {
         const route = staticGraph.passiveRoutes.get(e.routeKey);
-        const markup = route ? passiveTreeRouteArt(route, active, e.skel)
+        const markup = !active ? e.inactiveHtml : (route ? passiveTreeRouteArt(route, true, e.skel)
           : `<line x1="${e.a.x}" y1="${e.a.y}" x2="${e.b.x}" y2="${e.b.y}"
             data-a="${e.a.id}" data-b="${e.b.id}"
-            stroke="${active ? PASSIVE_TREE_ROUTE_CFG.active : PASSIVE_TREE_ROUTE_CFG.inactive}" stroke-width="${active ? 3 : 1.5}"/>`;
+            stroke="${PASSIVE_TREE_ROUTE_CFG.active}" stroke-width="3"/>`);
         const ra = layered ? starNodeRing(e.a) : 0, rb = layered ? starNodeRing(e.b) : 0;
         edgeLayers.add(markup, Math.min(ra, rb), ra !== rb, mainStar ? (e.a.x + e.b.x) * 0.5 : undefined, mainStar ? (e.a.y + e.b.y) * 0.5 : undefined);
       };
       // Z-order: inactive cluster/bridge web -> inactive skeleton -> active allocated paths on top.
-      for (let i = 0; i < staticGraph.stdEdges.length; i++) {
-        const e = staticGraph.stdEdges[i];
-        if (!(m.allocated.has(e.a.id) && m.allocated.has(e.b.id))) emitStdEdge(e, false);
-      }
-      if (m.allocated.size > 1) {
-        for (let i = 0; i < staticGraph.stdEdgesByKey.length; i++) {
-          const e = staticGraph.stdEdgesByKey[i];
-          if (m.allocated.has(e.a.id) && m.allocated.has(e.b.id)) emitStdEdge(e, true);
+      if (!layered && m.allocated.size <= 1) {
+        edgeLayers.add(staticGraph.allInactiveEdgesHtml, 0, false, undefined, undefined);
+      } else {
+        for (let i = 0; i < staticGraph.stdEdges.length; i++) {
+          const e = staticGraph.stdEdges[i];
+          if (!(m.allocated.has(e.a.id) && m.allocated.has(e.b.id))) emitStdEdge(e, false);
+        }
+        if (m.allocated.size > 1) {
+          for (let i = 0; i < staticGraph.stdEdgesByKey.length; i++) {
+            const e = staticGraph.stdEdgesByKey[i];
+            if (m.allocated.has(e.a.id) && m.allocated.has(e.b.id)) emitStdEdge(e, true);
+          }
         }
       }
       for (let i = 0; i < staticGraph.stdNodes.length; i++) {
@@ -8815,7 +8939,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           <span data-tree-status>${statusText}</span>
         </div>
       </div>
-      <div class="tree-viewport"><svg viewBox="${viewBox}" id="tree-svg" style="cursor:var(--cursor-grab, grab);touch-action:none;--passive-hover-brightness:${PASSIVE_TREE_ROUTE_CFG.hoverBrightness};--passive-hover-duration:${PASSIVE_TREE_ROUTE_CFG.hoverDurationMs}ms">${passiveTreeArtSvg(passiveTreeArtContext, PASSIVE_NODES[classStartNode(m.classDef.id)], this.treeRealm, !!DEV.passiveTreeEditor)}${edgesHtml}${nodesHtml}</svg></div>`;
+      <div class="tree-viewport"><canvas class="tree-panzoom-backdrop" aria-hidden="true"></canvas><svg viewBox="${viewBox}" id="tree-svg" style="cursor:var(--cursor-grab, grab);touch-action:none;--passive-hover-brightness:${PASSIVE_TREE_ROUTE_CFG.hoverBrightness};--passive-hover-duration:${PASSIVE_TREE_ROUTE_CFG.hoverDurationMs}ms">${passiveTreeArtSvg(passiveTreeArtContext, PASSIVE_NODES[classStartNode(m.classDef.id)], this.treeRealm, !!DEV.passiveTreeEditor)}${edgesHtml}${nodesHtml}</svg><div class="tree-pan-shield" aria-hidden="true"></div></div>`;
     decorateInventoryPanel(this.passiveTree);
     this.passiveTree.querySelector('[data-tree-window]')?.addEventListener('click', () => {
       const owner = this.panelSeat(this.passiveTree).id;
@@ -8877,55 +9001,91 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         if (!el.classList.contains(this.treeRefundMode ? 'allocated' : 'available')) return;
         this.activateTreeNode(el);
       });
-      // Populate incremental-patch cache for subsequent clicks/refreshes on this SVG
+      // Single-pass top-level sibling indexing: visits only the ~7,850 route &
+      // node groups without descending into the ~43,500 inner .passive-node-art
+      // paths, and simultaneously pre-seeds route highlights + proximity buckets.
       const routeMap = new Map<string, PassiveRouteView>();
       const baseSearchEdges: SVGElement[] = [];
-      for (const g of svg.querySelectorAll<SVGGElement>('.passive-tree-route')) {
-        const a = g.dataset.a ?? '', b = g.dataset.b ?? '';
-        const backing = g.firstElementChild as SVGPathElement | null;
-        const face = backing?.nextElementSibling as SVGPathElement | null;
-        if (!a || !b || !backing || !face) continue;
-        const key = passiveRouteKey(a, b);
-        const entry = { a, b, active: m.allocated.has(a) && m.allocated.has(b), skel: !!skelMap.get(key), g, backing, face };
-        routeMap.set(key, entry);
-        baseSearchEdges.push(g);
-      }
       const seams: { baseA: string; baseB: string; route: PassiveRouteView }[] = [];
-      if (layered) {
-        for (const g of svg.querySelectorAll<SVGGElement>('[data-star-seam] .passive-tree-route')) {
-          const a = g.dataset.a ?? '', b = g.dataset.b ?? '';
-          const entry = routeMap.get(passiveRouteKey(a, b));
-          if (entry) seams.push({ baseA: a, baseB: b, route: entry });
-        }
-      }
-      for (const line of svg.querySelectorAll<SVGElement>(':scope > line[data-a][data-b]')) baseSearchEdges.push(line);
       const nodeMap = new Map<string, { stateKey: string; g: Element | null; circle: SVGCircleElement; node: PassiveNode }>();
-      for (const circle of svg.querySelectorAll<SVGCircleElement>('.tree-node')) {
-        const nid = circle.dataset.node;
-        const node = nid ? PASSIVE_NODES[nid] : undefined;
-        if (!nid || !node || node.vocation !== undefined) continue;
-        nodeMap.set(nid, {
-          stateKey: nodeStateKeys.get(nid) ?? '',
-          g: circle.parentElement?.classList.contains('passive-node-visual') ? circle.parentElement : null,
-          circle,
-          node,
-        });
-      }
+      let firstNodeEl: Element | null = null;
+
+      const indexGroupChildren = (host: Element, inSeam: boolean): void => {
+        for (let el = host.firstElementChild; el; el = el.nextElementSibling) {
+          if (el.classList.contains('passive-tree-route')) {
+            const g = el as SVGGElement;
+            const a = g.dataset.a ?? '', b = g.dataset.b ?? '';
+            const backing = g.firstElementChild as SVGPathElement | null;
+            const face = backing?.nextElementSibling as SVGPathElement | null;
+            if (!a || !b || !backing || !face) continue;
+            const key = passiveRouteKey(a, b);
+            const entry = { a, b, active: m.allocated.has(a) && m.allocated.has(b), skel: !!skelMap.get(key), g, backing, face };
+            routeMap.set(key, entry);
+            baseSearchEdges.push(g);
+            if (inSeam) seams.push({ baseA: a, baseB: b, route: entry });
+          } else if (el.classList.contains('passive-node-visual')) {
+            if (!firstNodeEl && host === svg) firstNodeEl = el;
+            const circle = el.firstElementChild as SVGCircleElement | null;
+            const nid = circle?.dataset.node;
+            const node = nid ? PASSIVE_NODES[nid] : undefined;
+            if (!circle || !nid || !node || node.vocation !== undefined) continue;
+            nodeMap.set(nid, { stateKey: nodeStateKeys.get(nid) ?? '', g: el, circle, node });
+          } else if (el.classList.contains('tree-node')) {
+            if (!firstNodeEl && host === svg) firstNodeEl = el;
+            const circle = el as SVGCircleElement;
+            const nid = circle.dataset.node;
+            const node = nid ? PASSIVE_NODES[nid] : undefined;
+            if (!nid || !node || node.vocation !== undefined) continue;
+            nodeMap.set(nid, { stateKey: nodeStateKeys.get(nid) ?? '', g: null, circle, node });
+          } else if (el.tagName === 'line' && el.hasAttribute('data-a') && el.hasAttribute('data-b')) {
+            baseSearchEdges.push(el as SVGElement);
+          } else if (host === svg && el.hasAttribute('data-vocation-nodes') && !firstNodeEl) {
+            firstNodeEl = el;
+          } else if (
+            el.tagName === 'g' &&
+            !el.classList.contains('passive-tree-art') &&
+            !el.hasAttribute('data-vocation-edges') &&
+            !el.hasAttribute('data-vocation-gates') &&
+            !el.hasAttribute('data-vocation-nodes') &&
+            !el.hasAttribute('data-star-track')
+          ) {
+            indexGroupChildren(el, inSeam || el.hasAttribute('data-star-seam'));
+          }
+        }
+      };
+      indexGroupChildren(svg, false);
+
       const { vocationEdges, vocationGates } = this.indexVocationElements(svg, m, nodeStateKeys, nodeMap);
+      const searchEdges = vocationEdges.length ? [...baseSearchEdges, ...vocationEdges.map(e => e.g)] : baseSearchEdges;
+      const highlightNodeById = new Map<string, Element>();
+      const allCircles: SVGCircleElement[] = [];
+      for (const [nid, entry] of nodeMap) {
+        highlightNodeById.set(nid, entry.circle);
+        allCircles.push(entry.circle);
+      }
+      seedPassiveRouteHighlights(svg, searchEdges, highlightNodeById);
+      seedTreeProximityCircles(svg, '.tree-node', allCircles, layered);
+
+      const viewportEl = svg.parentElement as HTMLElement | null;
+      const backdropEl = viewportEl?.querySelector<HTMLCanvasElement>(':scope > .tree-panzoom-backdrop') ?? null;
+      const stage = viewportEl ? new TreeViewportStage(viewportEl, svg, backdropEl, viewBoxRect) : undefined;
+
       this.passiveTreeDomCache = {
         key: structKey,
         artStamp: this.passiveTreeArtStamp,
         vocationsKey,
+        layered,
         svg,
         owner: seat, rotation: ringRot, seams,
+        stage,
         astrolabe: layered ? new PassiveAstrolabe(svg, ringRot) : undefined,
-        firstNodeEl: svg.querySelector(':scope > .passive-node-visual, :scope > .tree-node, :scope > [data-vocation-nodes]'),
+        firstNodeEl,
         nodes: nodeMap,
         routes: routeMap,
         vocationEdges,
         vocationGates,
         baseSearchEdges,
-        searchEdges: vocationEdges.length ? [...baseSearchEdges, ...vocationEdges.map(e => e.g)] : baseSearchEdges,
+        searchEdges,
       };
       this.applyTreeSearch();
       if (astrolabeOpen && !astrolabeWhy) this.passiveTreeDomCache.astrolabe?.ink.warm();
@@ -8937,12 +9097,14 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     } else {
       this.passiveTree.classList.remove('tree-warm');
       this.passiveTreeDomCache = null;
+      if (svg) invalidateTreeProximity(svg);
       this.applyTreeSearch();
     }
     // Wheel-zoom + drag-pan + zoom buttons — BOTH modes. In editor mode the
     // pan and the editor's node-drag are disjoint by construction: pans
     // ignore '.tree-node' targets, node-drags start only on them.
     this.wireTreeControls();
+    if (prewarm) void this.passiveTree.offsetWidth;
     // Let the DEV passive-tree editor re-attach its handlers to the new SVG.
     this.onTreeRender?.();
   }
@@ -9059,9 +9221,13 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.treeResizeObserver ??= new ResizeObserver(() => {
         const current = this.observedTreeSvg;
         if (!current || !this.treeFullWindow) return;
-        const box = this.treeViewBox();
-        if (box !== current.getAttribute('viewBox')) {
-          current.setAttribute('viewBox', box);
+        const cache = this.passiveTreeDomCache?.svg === current ? this.passiveTreeDomCache : null;
+        cache?.stage?.invalidateViewportSize();
+        const rect = this.treeViewBoxRect();
+        const box = this.formatTreeViewBox(rect);
+        if (box !== current.getAttribute('viewBox') || current.style.transform !== '') {
+          if (cache?.stage) cache.stage.commitViewBox(rect, box);
+          else current.setAttribute('viewBox', box);
           this.closeChoicePopup();
           hideTooltip();
         }
@@ -9069,7 +9235,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       // SVG resize observations follow the artwork's bounds. The HTML viewport
       // changes with the window, UI scale and wrapped toolbar.
       this.treeResizeObserver.observe(svg.parentElement!);
-      svg.setAttribute('viewBox', this.treeViewBox());
+      const rect = this.treeViewBoxRect();
+      const box = this.formatTreeViewBox(rect);
+      const cache = this.passiveTreeDomCache?.svg === svg ? this.passiveTreeDomCache : null;
+      if (cache?.stage) cache.stage.commitViewBox(rect, box);
+      else svg.setAttribute('viewBox', box);
     }
   }
 
@@ -9077,15 +9247,16 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   private treeViewportBox(): { w: number; h: number } {
     const b = this.treeBox;
     if (!this.treeFullWindow) return b;
-    const rect = this.passiveTree.querySelector('#tree-svg')?.getBoundingClientRect();
-    if (!rect?.width || !rect.height) return b;
-    const units = Math.max(b.w / rect.width, b.h / rect.height);
-    return { w: rect.width * units, h: rect.height * units };
+    const stage = this.passiveTreeDomCache?.stage;
+    const size = this.treeViewportInteractive && stage
+      ? stage.captureViewportSize()
+      : (this.passiveTree.querySelector('.tree-viewport') ?? this.passiveTree.querySelector('#tree-svg'))?.getBoundingClientRect();
+    if (!size?.width || !size.height) return b;
+    const units = Math.max(b.w / size.width, b.h / size.height);
+    return { w: size.width * units, h: size.height * units };
   }
 
-  /** Tree viewBox from the fitted node-bounds box + the live zoom/pan, clamping the
-   *  pan so the window can't slide off the tree. Mirrors mapViewBox. */
-  private treeViewBox(): string {
+  private treeViewBoxRect(): ViewBoxRect {
     const b = this.treeBox;
     // Deeper than the map — the tree is dense; deeper still for the EDITOR,
     // whose box spans the whole 6000-unit authoring canvas.
@@ -9099,7 +9270,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const py = clamp(this.treePan.y, -maxPanY, maxPanY);
     this.treePan.x = px; this.treePan.y = py;
     const cx = b.minX + b.w / 2 + px, cy = b.minY + b.h / 2 + py;
-    return `${(cx - vw / 2).toFixed(1)} ${(cy - vh / 2).toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`;
+    return { x: cx - vw / 2, y: cy - vh / 2, w: vw, h: vh };
+  }
+
+  private formatTreeViewBox(r: ViewBoxRect): string {
+    return `${r.x.toFixed(1)} ${r.y.toFixed(1)} ${r.w.toFixed(1)} ${r.h.toFixed(1)}`;
   }
 
   /** THE REACH (both trees): resolve a click on EMPTY tree ground to the node
@@ -9129,12 +9304,28 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const svg = this.passiveTree.querySelector<SVGSVGElement>('#tree-svg');
     if (!svg) return;
     this.syncTreeWindowControls(svg);
+    const lbl = this.passiveTree.querySelector<HTMLElement>('[data-tz="reset"]');
+    const panShield = svg.parentElement?.querySelector<HTMLElement>(':scope > .tree-pan-shield') ?? null;
     const apply = (): void => {
       this.passiveTreeDomCache?.astrolabe?.endReveal();
       this.closeChoicePopup(); // pan/zoom slides the node out from under it
-      svg.setAttribute('viewBox', this.treeViewBox());
-      const lbl = this.passiveTree.querySelector<HTMLElement>('[data-tz="reset"]');
-      if (lbl) lbl.textContent = `${Math.round(this.treeZoom * 100)}%`;
+      const rect = this.treeViewBoxRect();
+      const boxStr = this.formatTreeViewBox(rect);
+      const cache = this.passiveTreeDomCache?.svg === svg ? this.passiveTreeDomCache : null;
+      if (this.treeViewportInteractive && !DEV.passiveTreeEditor && cache?.stage && !cache.astrolabe?.moving) {
+        const seat = this.panelSeat(this.passiveTree);
+        const staticGraph = this.staticRealmGraphMemo.get(this.treeRealm) ?? null;
+        cache.stage.applyInteractive(
+          rect, boxStr, this.treeRealm, this.treeBox,
+          staticGraph, seat.meta.allocated, seat.meta.vocations, PASSIVE_NODES,
+        );
+      } else if (cache?.stage) {
+        cache.stage.commitViewBox(rect, boxStr);
+      } else {
+        svg.setAttribute('viewBox', boxStr);
+      }
+      const nextZoomTxt = `${Math.round(this.treeZoom * 100)}%`;
+      if (lbl && lbl.textContent !== nextZoomTxt) lbl.textContent = nextZoomTxt;
     };
     this.passiveTree.querySelectorAll<HTMLButtonElement>('.tree-zoom').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -9153,11 +9344,27 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       box: () => this.treeViewportBox(),
       apply,
       ignore: DEV.passiveTreeEditor ? '.tree-node' : undefined,
-      onDragState: (held) => {
-        svg.classList.toggle('panzoom-held', held);
+      preserveCursor: true,
+      onPanDrag: DEV.passiveTreeEditor ? undefined : (active) => {
+        if (panShield) panShield.style.pointerEvents = active ? 'auto' : 'none';
+      },
+      viewportSize: DEV.passiveTreeEditor ? undefined : () => {
+        const stage = this.passiveTreeDomCache?.svg === svg ? this.passiveTreeDomCache.stage : undefined;
+        if (stage) return stage.captureViewportSize();
+        const r = (svg.parentElement ?? svg).getBoundingClientRect();
+        return { width: r.width, height: r.height };
       },
       onViewportGesture: DEV.passiveTreeEditor ? undefined : (active) => {
-        this.passiveTreeDomCache?.astrolabe?.setViewportInteractive(active);
+        this.treeViewportInteractive = active;
+        const cache = this.passiveTreeDomCache?.svg === svg ? this.passiveTreeDomCache : null;
+        if (active) {
+          hideTooltip();
+          cache?.stage?.invalidateViewportSize();
+          cache?.stage?.captureViewportSize();
+        } else if (cache?.stage) {
+          const rect = this.treeViewBoxRect();
+          cache.stage.commitViewBox(rect, this.formatTreeViewBox(rect));
+        }
       },
       onClick: DEV.passiveTreeEditor ? undefined : (e) => {
         if (this.passiveTreeDomCache?.astrolabe?.moving) return;
@@ -9736,7 +9943,10 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     if (!this.setPanelHtml(pane.el, html)) return;
     // Clicks: a lit node spends through the ordinary intent; the drawer
     // (when open) re-renders and cascades back into every open pane.
-    pane.el.querySelectorAll<SVGCircleElement>('.st-node').forEach(el => {
+    const stCircles = pane.el.querySelectorAll<SVGCircleElement>('.st-node');
+    const stSvg = pane.el.querySelector<SVGSVGElement>('.st-svg');
+    if (stSvg) seedTreeProximityCircles(stSvg, '.st-node', stCircles, false);
+    stCircles.forEach(el => {
       el.addEventListener('click', () => {
         // Identical markup can be reused when the pane changes owners.
         // Resolve the skill and action permissions for the player clicking now.
@@ -9860,6 +10070,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       panBy: (dx, dy) => { pane.pan.x += dx; pane.pan.y += dy; },
       box: () => pane.box,
       apply,
+      preserveCursor: true,
       onClick: (e) => {
         // THE REACH: the same leeway the passive tree gives.
         const el = this.reachNode(svg, '.st-node', e);

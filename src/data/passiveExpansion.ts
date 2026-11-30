@@ -43,6 +43,10 @@ import { PASS16_CLUSTERS } from './passiveExpansionPass16';
 import { PASS17_CLUSTERS } from './passiveExpansionPass17';
 import { PASS18_CLUSTERS } from './passiveExpansionPass18';
 import { PASS19_CLUSTERS } from './passiveExpansionPass19';
+import { PASS20_CLUSTERS } from './passiveExpansionPass20';
+import { PASS21_CLUSTERS } from './passiveExpansionPass21';
+import { PASS22_CLUSTERS } from './passiveExpansionPass22';
+import { PASS23_CLUSTERS } from './passiveExpansionPass23';
 
 export {
   EXPANSION_PROCS,
@@ -1371,4 +1375,8 @@ export const PASSIVE_EXPANSION_CLUSTERS: ExpansionCluster[] = [
   ...PASS17_CLUSTERS,
   ...PASS18_CLUSTERS,
   ...PASS19_CLUSTERS,
+  ...PASS20_CLUSTERS,
+  ...PASS21_CLUSTERS,
+  ...PASS22_CLUSTERS,
+  ...PASS23_CLUSTERS,
 ];

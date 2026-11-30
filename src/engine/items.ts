@@ -774,10 +774,10 @@ export function roundStatValue(v: number): number {
 }
 
 const CONDITION_LABELS: Record<ConditionId, string> = {
-  lowLife: 'on low life', fullLife: 'on full life',
+  lowLife: 'on low life', highLife: 'above 75% life', fullLife: 'on full life',
   lowMana: 'on low mana', fullMana: 'on full mana',
   hasEs: 'while energy shield holds', fullEs: 'on full energy shield',
-  lowEs: 'on low energy shield', guarding: 'while guarding',
+  lowEs: 'on low energy shield', lowInsight: 'below 35% insight', lowPoise: 'below 35% poise', guarding: 'while guarding',
   channeling: 'while channeling', hasWard: 'while ward holds',
   hasEndurance: 'while endurance holds',
   stationary: 'while stationary', moving: 'while moving', poised: 'while poised',

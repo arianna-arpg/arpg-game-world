@@ -229,8 +229,8 @@ export const LOW_ES_FRAC = 0.35;
  * into its StatSheet; conditional modifiers apply only while theirs holds.
  */
 export type ConditionId =
-  | 'lowLife' | 'fullLife' | 'lowMana' | 'fullMana'
-  | 'hasEs' | 'fullEs' | 'lowEs' | 'guarding' | 'channeling' | 'hasWard' | 'hasEndurance'
+  | 'lowLife' | 'highLife' | 'fullLife' | 'lowMana' | 'fullMana'
+  | 'hasEs' | 'fullEs' | 'lowEs' | 'lowInsight' | 'lowPoise' | 'guarding' | 'channeling' | 'hasWard' | 'hasEndurance'
   // Planted vs on the move (Actor.idleFor: >0.6s still / <0.15s since a step)
   | 'stationary' | 'moving'
   // The poise break-bar stands unbroken (Actor.poise > 0 and not broken) —
@@ -280,8 +280,8 @@ export type ConditionId =
  *  a condition is called — and a new condition is one union member plus
  *  one row here, never a hand-numbered bit. */
 export const CONDITION_IDS: readonly ConditionId[] = [
-  'lowLife', 'fullLife', 'lowMana', 'fullMana',
-  'hasEs', 'fullEs', 'lowEs', 'guarding', 'channeling', 'hasWard', 'hasEndurance',
+  'lowLife', 'highLife', 'fullLife', 'lowMana', 'fullMana',
+  'hasEs', 'fullEs', 'lowEs', 'lowInsight', 'lowPoise', 'guarding', 'channeling', 'hasWard', 'hasEndurance',
   'poised', 'poiseBroken', 'esRecharging',
   'stationary', 'moving',
   'comboVaried', 'comboRepeated',
@@ -1960,6 +1960,87 @@ export const STAT_DEFS: Record<string, StatDef> = {
   pylonResonancePower:  { label: 'Pylon Resonance Aura & Overcharge', base: 0, min: 0, max: 1.8, percent: true },
   /** Power Extractor (Energy Extractor): kills or every 6th elite hit (2s ICD) drop Power Blobs that restore Mana, shave cooldowns, feed Ultimate gauge, and grant haste on pickup. */
   energyExtractPower:   { label: 'Power Extractor Blob Potency', base: 0, min: 0, max: 1.8, percent: true },
+  // PASS 20 — PROCS, SIPHONS & REACTIVE DEFENSES
+  /** Crimson Tithe: expending life as an art cost banks a fraction of life spent in the last 4s (capped at 40% max life) as added flat Physical damage. */
+  lifeCostToPhys:       { label: 'Life Cost to Added Physical Damage', base: 0, min: 0, max: 1.5, percent: true },
+  /** Goliath's Ward: taking a Savage Blow (>=20% max life in a single hit, 5s ICD) generates an absorption Ward barrier scaled by max life. */
+  savageAbsorbPct:      { label: 'Savage Blow Absorption Shield', base: 0, min: 0, max: 0.80, percent: true },
+  /** Braced Cadence: using a Warcry, Guard, or Cooldown (>=2s) art (4s ICD) arms 4s Braced Stagger diverting this share of the next hit into Stagger. */
+  utilityNextStagger:   { label: 'Braced Art Next-Hit Stagger', base: 0, min: 0, max: 0.85, percent: true },
+  /** Keen Reflex: evading an attack (0.5s ICD) restores this share of maximum Insight. */
+  evadeInsightGain:     { label: 'Insight Restored on Evade', base: 0, min: 0, max: 0.50, percent: true },
+  /** Razor Clarity: when an enemy hit strikes your Insight or Poise gauge (0.25s ICD), reflect this share of current Insight + Poise as Thorns damage. */
+  gaugeThornsReflect:   { label: 'Insight & Poise Gauge Thorns Reflect', base: 0, min: 0, max: 2.5, percent: true },
+  /** Sovereign Reserve: divides mana reserved by toggle auras, strobes, Hexbrand, and persistent minion contracts (effectiveReserve = base / manaReserveEff). */
+  manaReserveEff:       { label: 'Mana Reservation Efficiency', base: 1, min: 0.25, max: 3.0, percent: true },
+  /** Abyssal Syphon: chance on Chaos hit (0.4s ICD) to trigger level-scaling Void Drain burst that drains a portion of that chaos hit as Life. */
+  chaosDrainProc:       { label: 'Chaos Hit Void Drain Chance', base: 0, min: 0, max: 0.85, percent: true },
+  /** Soul-Well Syphon: causes Abyssal Syphon's Void Drain to also restore Mana, Energy Shield, and Ward scaled by this potency. */
+  chaosDrainMultiRes:   { label: 'Void Drain Multi-Resource Siphon', base: 0, min: 0, max: 1.5, percent: true },
+  /** Verdant Aegis: converts this share of passive life regeneration per second into continuous Ward generation over time. */
+  lifeRegenToWard:      { label: 'Life Regeneration to Ward', base: 0, min: 0, max: 1.0, percent: true },
+  /** Miasmic Bloom: damaging DoT ticks have a 35% chance (0.6s per-target ICD) to splash this share of tick damage in a 125px area around the victim. */
+  dotBloomPower:        { label: 'DoT Area Expansion Power', base: 0, min: 0, max: 0.85, percent: true },
+  // PASS 21 — CROSS-TAG CADENCE ENGINES & TAGGED LEVEL-SCALING RIDERS
+  /** Seismic Aftershock: Melee and Warcry hits (0.35s ICD) unleash an independent level-scaling Physical tremor that chips extra Poise. */
+  tagRiderPhys:         { label: 'Melee & Warcry Seismic Rider', base: 0, min: 0, max: 3.0, percent: true },
+  /** Counter-Measure: dealing damage with a Guard or Warcry art empowers your next 2 Melee arts (6s) with MORE damage and 25% less cost. */
+  cadenceGuardMelee:    { label: 'Guard/Warcry Next-2 Melee Power', base: 0, min: 0, max: 0.75, percent: true },
+  /** Spellblade's Measure: Melee hits empower next 2 Spells (faster cast, 30% less cost); Spell hits empower next 2 Melee arts (MORE damage). */
+  cadenceMeleeSpell:    { label: 'Melee-Spell Cross-Cadence Power', base: 0, min: 0, max: 0.75, percent: true },
+  /** Skirmisher's Volley: Projectile hits empower your next 2 Movement or Trap arts (6s) with MORE damage and 20% faster cooldown recovery. */
+  cadenceProjMove:      { label: 'Projectile Next-2 Move/Trap Power', base: 0, min: 0, max: 0.75, percent: true },
+  /** Surgical Venom: enables Bleed/Poison/Burn DoTs to critically strike at reduced effectiveness (scales bonus critical severity of critical DoTs). */
+  dotCritMulti:         { label: 'Ailment Critical Effectiveness', base: 0, min: 0, max: 1.5, percent: true },
+  /** Arcane Spark-Line: Spell and Channel hits (0.3s ICD) unleash an independent level-scaling Lightning arc with 25% Shock chance. */
+  tagRiderLight:        { label: 'Spell & Channel Spark Rider', base: 0, min: 0, max: 3.0, percent: true },
+  /** Hex-Fed Ruin: Curse casts/hits empower your next 2 Chaos or Corpse arts (6s) with MORE damage and 30% less mana cost. */
+  cadenceCurseChaos:    { label: 'Curse Next-2 Chaos/Corpse Power', base: 0, min: 0, max: 0.75, percent: true },
+  /** Rime-Thread: Aura, Summon, and Movement casts (0.4s ICD) fire an independent level-scaling Cold shard chilling the nearest foe. */
+  tagRiderCold:         { label: 'Aura/Summon/Move Rime Rider', base: 0, min: 0, max: 3.0, percent: true },
+  /** Chorus of Tempo: Song or Aura casts empower your next 2 Projectile or Spell arts (6s) with faster speed and +15% critical strike chance. */
+  cadenceSongCast:      { label: 'Song/Aura Next-2 Cast Power', base: 0, min: 0, max: 0.75, percent: true },
+  // PASS 22 — HIGH-THRESHOLD DOMINANCE & LOW-THRESHOLD DESPERATION
+  /** Cornered Fury: while on Low Life, pulses 3s Cornered Frenzy every 3s granting attack speed, MORE melee damage, and life leech. */
+  lowLifeBerserk:       { label: 'Cornered Berserk Power', base: 0, min: 0, max: 1.8, percent: true },
+  /** Sovereign Presence: while above 75% Life, projects a 220px oppressive aura reducing nearby enemies' damage dealt. */
+  highLifeOppress:      { label: 'High-Life Oppressive Aura', base: 0, min: 0, max: 0.30, percent: true },
+  /** Desperate Clarity: while below 35% Insight, counts as holding permanent clarity stacks (+crit chance, +crit multi, +move speed). */
+  lowInsightFloor:      { label: 'Desperate Clarity Floor Power', base: 0, min: 0, max: 1.8, percent: true },
+  /** Fractured Prism: while on Low Energy Shield, pulses a fraction of maximum ES as Ward every 2.5s. */
+  lowEsPulse:           { label: 'Low-ES Ward Pulse Power', base: 0, min: 0, max: 1.8, percent: true },
+  /** Radiant Standard: while above 75% Life, projects a 240px rallying aura granting nearby allies/minions attack/cast speed and resistances. */
+  highLifeBanner:       { label: 'Radiant Standard Aura Power', base: 0, min: 0, max: 1.8, percent: true },
+  // PASS 23 — THRESHOLD-CROSSING TRIGGER BURSTS (ANTI-PING-PONG ICDS)
+  /** Second Wind Anchor: dropping below 50% Life (12s ICD) refills Poise, grants 4s physical DR & stun immunity, and slams nearby foes. */
+  dropLifePoiseBurst:   { label: 'Threshold Poise Refill Burst', base: 0, min: 0, max: 1.8, percent: true },
+  /** Bastion's Reflex: dropping below 45% Life (12s ICD) grants 5s Block Chance & guard strength plus a life regeneration burst. */
+  dropLifeBlockBurst:   { label: 'Threshold Bastion Reflex', base: 0, min: 0, max: 1.8, percent: true },
+  /** Adrenaline Break: dropping below 50% Life (12s ICD) grants 5s of Frenzy & Onslaught speed and critical chance. */
+  dropLifeFrenzyBurst:  { label: 'Threshold Adrenaline Break', base: 0, min: 0, max: 1.8, percent: true },
+  /** Smoke-Step Reflex: dropping below 50% Life (12s ICD) grants 4s of Smoke Veil (+MORE evasion, Phasing, movement speed). */
+  dropLifeEvadeBurst:   { label: 'Threshold Smoke-Step Veil', base: 0, min: 0, max: 1.8, percent: true },
+  /** Lucid Snap: dropping below 35% Insight (10s ICD) restores Insight and empowers your next 2 hits with guaranteed crits & crit multi. */
+  dropInsightBurst:     { label: 'Threshold Lucid Snap', base: 0, min: 0, max: 1.8, percent: true },
+  /** Aegis Collapse: dropping below 35% ES (12s ICD) fires a chilling Arcane Nova, restarts ES recharge, and grants ES-scaled Ward. */
+  dropEsBurst:          { label: 'Threshold Aegis Collapse', base: 0, min: 0, max: 1.8, percent: true },
+  /** Dark Wellspring: dropping below 30% Mana (12s ICD) restores Mana and grants 5s MORE spell/chaos damage and reduced mana cost. */
+  dropManaBurst:        { label: 'Threshold Dark Wellspring', base: 0, min: 0, max: 1.8, percent: true },
+  /** Oaken Rebound: dropping below 35% Poise (10s ICD) refills Poise, heals you & minions in an area, and empowers minion damage. */
+  dropPoiseBurst:       { label: 'Threshold Oaken Rebound', base: 0, min: 0, max: 1.8, percent: true },
+  /** Martyr's Renewal: dropping below 45% Life (14s ICD) ignites 6s of heavy Life & Mana Surge Regeneration for you and nearby allies/minions. */
+  dropLifeRegenBurst:   { label: 'Threshold Martyr Renewal', base: 0, min: 0, max: 1.8, percent: true },
+  // GOLEM SPECIALIZATION DIFFERENTIATION
+  /** Fire Golem Scorching Aura: active Fire Golems emit a 180px aura reducing nearby enemies' Fire Resistance. */
+  golemFireAura:        { label: 'Fire Golem Scorching Aura', base: 0, min: 0, max: 0.25, percent: true },
+  /** Bone Golem Ossuary Edge: active Bone Golems grant nearby Physical minions flat added Physical hit damage. */
+  golemBonePhysAura:    { label: 'Bone Golem Physical Minion Aura', base: 0, min: 0, max: 2.5, percent: true },
+  /** Stone Golem Granite Mantle: active Stone Golems grant the caster exclusively MORE Armor and flat Armor. */
+  golemStoneCasterArmor:{ label: 'Stone Golem Caster Armor', base: 0, min: 0, max: 0.60, percent: true },
+  /** Ice Golem Glacial Sight: active Ice Golems grant the caster flat Critical Strike Chance and increased Accuracy. */
+  golemIceCasterCrit:   { label: 'Ice Golem Caster Crit & Accuracy', base: 0, min: 0, max: 0.25, percent: true },
+  /** Blood Golem Sanguine Bond: active Blood Golems heal the caster for a portion of their hit damage and grant caster life regen. */
+  golemBloodCasterLeech:{ label: 'Blood Golem Caster Life Siphon', base: 0, min: 0, max: 0.20, percent: true },
 
   // --- Pass II: Epoch & Crucible Weave (Ward Equilibrium, Bastion, Ferment, Chord & Tide) ---
   /** Crystalline Ward floor: Ward only decays on the portion standing above this threshold. */
