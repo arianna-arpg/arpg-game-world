@@ -35,7 +35,7 @@ import { STASH_DEFS } from '../data/stashes';
 import { renderWardrobe } from './wardrobe';
 import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
 import { presentInterfaceView } from './interfacePage';
-import { BUILD_PANEL_CFG, buildPanelSeat } from './buildPanels';
+import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
 import { InventoryEntrance } from './inventoryEntrance';
 import { ServiceWorkspace } from './serviceWorkspace';
 import { independentPanelSeat } from './panelPlacement';
@@ -1389,7 +1389,10 @@ export class UI {
       return;
     }
     const couchLeft = couchClass === 1;
-    const heightPx = `${Math.max(100, (pageBottom - inv.top) / scale - BUILD_PANEL_CFG.edge)}px`;
+    const rail = buildRibbonSeat(inv, window.innerWidth, scale, couchLeft);
+    const top = inv.top / scale;
+    const room = (pageBottom - inv.top) / scale - BUILD_PANEL_CFG.edge;
+    const heightPx = `${Math.max(100, room)}px`;
     for (const { id, el, width } of pages) {
       if (this.inventoryPages.isIndependent(id)) {
         this.buildPropCache.delete(el);
@@ -1397,36 +1400,25 @@ export class UI {
       }
       // Older saved independent page seats no longer participate in layout.
       if (panelMoved(el)) panelMoveReset(el);
-      const at = buildPanelSeat(inv, window.innerWidth, scale, couchLeft, width);
-      const propKey = `${at.left}|${at.top}|${at.width}|${heightPx}`;
+      const at = buildPanelSeat(rail, window.innerWidth / scale, couchLeft, width);
+      const propKey = `${at.left}|${top}|${at.width}|${heightPx}`;
       if (this.buildPropCache.get(el) !== propKey) {
         this.buildPropCache.set(el, propKey);
         el.style.setProperty('--build-left', `${at.left}px`);
-        el.style.setProperty('--build-top', `${at.top}px`);
+        el.style.setProperty('--build-top', `${top}px`);
         el.style.setProperty('--build-width', `${at.width}px`);
         el.style.setProperty('--build-height', heightPx);
       }
     }
-    this.fitBuildRail(inv);
+    const ribbons = this.inventory.querySelector<HTMLElement>('.build-ribbons');
+    if (ribbons) {
+      const minimum = ribbons.childElementCount * BUILD_PANEL_CFG.minRibbonPitch;
+      const lift = Math.max(0, Math.min(top, minimum - room));
+      ribbons.style.setProperty('--rail-room', `${Math.max(0, room + lift)}px`);
+      ribbons.style.setProperty('--rail-shift', `${rail.offset}px ${-lift}px`);
+    }
     this.treeSvgOrigin = null;
     this.invLayoutKey = `${panelMoveEpoch()}|${this.invResizeRev}|${this.invHtmlRev}|${couchClass}|${window.innerWidth}|${window.innerHeight}|${scale}|${Math.round(pageBottom)}|${openMask}|${indepMask}|0`;
-  }
-
-  /** THE RAIL FIT LAW: the ribbon rail (SKILLS · PASSIVES · every owned
-   *  container) never runs past the inventory pane's foot. Measured, never
-   *  assumed — after every render and every dock sync: a rail that would
-   *  overhang tightens spacing and sheds container count badges. Skill and passive balances
-   *  belong to their page headers, so they never lengthen the rail. */
-  private fitBuildRail(paneRect?: DOMRect): void {
-    const rail = this.inventory.querySelector<HTMLElement>('.build-ribbons');
-    if (!rail || !this.inventoryOpen) return;
-    const wasTight = rail.classList.contains('build-rail-tight');
-    if (wasTight) rail.classList.remove('build-rail-tight');
-    const pane = !wasTight && paneRect ? paneRect : this.inventory.getBoundingClientRect();
-    const r = rail.getBoundingClientRect();
-    const hangs = pane.height > 0 && r.height > 0
-      && (r.bottom > pane.bottom + 0.5 || rail.scrollHeight > rail.clientHeight + 1);
-    if (hangs) rail.classList.add('build-rail-tight');
   }
 
   // --- THE FOLIO (ui/folio.ts) -----------------------------------------------
@@ -5130,13 +5122,13 @@ export class UI {
         style="--build-rail:${BUILD_PANEL_CFG.railWidth}px">
         <button data-buildflap class="build-ribbon ${flapGlow ? 'tut-glow' : ''}"
           aria-expanded="${this.skillsOpen}" aria-controls="skills-panel" title="Manage your learned arts and Memory Essences">
-          <span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} ARTS</span>
+          <span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} <span class="build-ribbon-name">ARTS</span></span>
         </button>
         <button data-passiveflap class="build-ribbon" aria-expanded="${this.treeOpen}" aria-controls="passive-tree" title="Open your passive tree">
-          <span class="build-ribbon-label">${iconSvg('tree','folio-ribbon-icon')} PASSIVES</span>
+          <span class="build-ribbon-label">${iconSvg('tree','folio-ribbon-icon')} <span class="build-ribbon-name">PASSIVES</span></span>
         </button>
         <button data-characterflap class="build-ribbon" aria-expanded="${this.charSheetOpen}" aria-controls="char-sheet" title="Open your character sheet">
-          <span class="build-ribbon-label">${iconSvg('sheet','folio-ribbon-icon')} CHARACTER</span>
+          <span class="build-ribbon-label">${iconSvg('sheet','folio-ribbon-icon')} <span class="build-ribbon-name">CHARACTER</span></span>
         </button>
         ${this.containerPane.ribbonsHtml()}
       </div>`;
@@ -7981,9 +7973,9 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           ${modeRow}
         </div>`;
     }).join('');
-    return `<div class="build-rack">${rackHtml}</div><div class="build-scroll">${socketWhy
+    return `<div class="build-rack">${rackHtml}</div><div class="arts-manuscript"><div class="build-scroll">${socketWhy
       ? `<div data-socket-readiness data-socket-refusal role="status" style="color:#e4b58b;font-size:11px;line-height:1.5;padding:8px">Inscription changes unavailable: ${esc(socketWhy)}.</div>` : `<div data-socket-readiness role="status" ${this.getSettings().supportReadyHint ? '' : 'hidden'} style="color:#a9bc9d;font-size:11px;line-height:1.5;padding:8px">${esc(swapReadinessText({ reason: null }, !world.clientActionHook, this.getSettings().supportReadyHint))}</div>`}${graftBank}${storedSupportsHtml(m.items, unsocketWhy)}${rows
-      || '<div style="color:#8a8678;font-size:11px">Nothing seated. Art Memories drop from monsters — press one from your pack into an empty seat above.</div>'}</div>`;
+      || '<div style="color:#8a8678;font-size:11px">Nothing seated. Art Memories drop from monsters — press one from your pack into an empty seat above.</div>'}</div></div>`;
   }
 
   /** Wire the learned-list buttons in whichever container rendered it. */
