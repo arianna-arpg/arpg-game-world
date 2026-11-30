@@ -4,7 +4,6 @@ import { CONTAINER_DEFS, RELIQUARY_ID } from '../data/containers';
 import { FOUNDATIONAL_ART_GOALS } from '../data/foundationalArts';
 import { POWER_PROGRESSION, odysseyMilestoneKey } from '../data/powerProgression';
 import { RELIQUARY_CFG } from '../data/reliquary';
-import { foundationalClaimKey } from '../meta/foundationalArts';
 import { memoryCatalog, memoryKey, type MemoryCandidate } from '../meta/memoryUnlocks';
 import { QUESTS } from '../quests/defs';
 import { MONSTERS } from '../data/monsters';
@@ -128,7 +127,6 @@ export function applyDevProgression(w: World, ids: readonly string[],
     for (const sid of row.foundationalSkills ?? []) {
       w.account.unlockedSkills.add(sid);
       w.account.explicitSkillUnlocks.add(sid);
-      w.account.ledger[foundationalClaimKey(sid)] = 1;
     }
     w.account.ledger[devProgressionReceipt(row.id)] = 1;
     changed++;

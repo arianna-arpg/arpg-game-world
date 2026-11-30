@@ -4,7 +4,7 @@ import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { FEATURE, INITIAL_UNLOCKED_SKILLS, makeAccount, serializeAccount, deserializeAccount, STARTER_SKILLS, STARTER_SUPPORTS } from '../src/meta/account';
 import { DAY_ONE_FOUNDATIONAL_SKILLS, FOUNDATIONAL_ART_GOALS } from '../src/data/foundationalArts';
-import { ALL_FOUNDATIONAL_SKILL_IDS, foundationalClaimKey, foundationalRepertoireSummary, settleFoundationalArts } from '../src/meta/foundationalArts';
+import { ALL_FOUNDATIONAL_SKILL_IDS, foundationalRepertoireSummary, settleFoundationalArts } from '../src/meta/foundationalArts';
 import { allUnlockables, applyUnlock, investUnlock, isUnlockVisible, reconcileClassBundleGems, UNLOCK_CATALOG, unlockCompleted } from '../src/meta/unlocks';
 import {
   awakenMemoryFromDrop, awakenMemoryFromFontMerge, grantMemoryUnlock, memoryCatalog, memoryCommissionReady,
@@ -593,8 +593,8 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions (spell_echo in Banners)
   w.drops.length = 0;
   w.account.ledger[deedKey('melee_finishes')] = 25;
   assert.equal(w.settleFoundationalClaims(), 1, 'settleFoundationalClaims settles newly met goal once');
-  assert(w.account.unlockedSkills.has('gore_rend'), 'gore_rend unlocks on account when goal threshold is met');
-  assert.equal(w.account.ledger[foundationalClaimKey('gore_rend')], 1, 'foundational claim ledger receipt stamped once');
+  assert.equal(w.settleFoundationalClaims(), 0, 'settleFoundationalClaims is idempotent via explicitSkillUnlocks');
+  assert(w.account.unlockedSkills.has('gore_rend') && w.account.explicitSkillUnlocks.has('gore_rend'), 'gore_rend unlocks on account when goal threshold is met');
   assert.equal(w.notices.length, noticesBefore, 'Show, Don\'t Tell: zero HUD notices emitted on Wayfarer Repertoire unlock');
   assert.equal(foundationalRepertoireSummary(w.account).unlocked, 1);
 

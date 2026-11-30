@@ -5923,6 +5923,7 @@ export class World {
     if (this.combatDeeds.recovered(p.life, p.maxLife(), DEED_CFG.crisisRecover)) this.recordDeed({ kind: 'crisis' });
   }
   private classClaimNextAt = 0;
+  private devMintedZones = new Set<string>();
   /** Settle any newly fulfilled Wayfarer's Repertoire goals silently ("Show, Don't Tell"):
    *  permanently unlocks the Art on the account and drops an unlabelled Rough Memory
    *  that reveals the new Art on recall, using a forked seed so gameplay RNG never shifts. */
@@ -5931,11 +5932,17 @@ export class World {
     const got = settleFoundationalArts(this.account, this.ledgerView(), ownedUnlockById(this.account));
     if (!got.length) return 0;
     this.accountDirty = true;
-    if (FOUNDATIONAL_ARTS_CFG.dropUnlabelledMemoryOnClaim && this.zone.id !== 'sim_arena') {
+    if (
+      FOUNDATIONAL_ARTS_CFG.dropUnlabelledMemoryOnClaim
+      && !this.spoilsSealed()
+      && !this.scene
+      && this.zone.id !== 'sim_arena'
+      && !this.devMintedZones.has(this.zone.id)
+    ) {
       for (const reward of got) {
         const dropSeed = (this.manifest.seed ^ hashStr(`foundational:${reward.id}`)) >>> 0;
         withSeededRandom(dropSeed, () => {
-          this.dropGemAt(this.player.pos, undefined, true, 'found', 'rough', { k: 'skill', id: reward.skillId, u: true });
+          this.dropGemAt(this.player.pos, undefined, false, 'found', 'rough', { k: 'skill', id: reward.skillId, u: true });
         });
       }
     }
@@ -14071,6 +14078,7 @@ export class World {
         ...(opts?.layoutType ? { layoutType: opts.layoutType } : {}),
       });
     this.zoneMap[def.id] = def;
+    this.devMintedZones.add(def.id);
     this.loadZone(def.id);
     this.landPartyAt(vec(this.arena.w / 2, this.arena.h / 2)); // the whole party, per the law
     return def.id;
@@ -23520,7 +23528,6 @@ export class World {
         const key = classLevelLedgerKey(m.classDef.id, ms);
         if (p.level >= ms && !this.ledger[key]) bumpLedger(this.ledger, key);
       }
-      this.settleFoundationalClaims();
     }
   }
 
@@ -52934,7 +52941,6 @@ export class World {
       if (this.metaProgressionActive()) {
         this.account.ledger[MEMORY_CFG.lessonReceipt] = 1; this.accountDirty = true;
       }
-      this.settleFoundationalClaims();
     }
     return res;
   }

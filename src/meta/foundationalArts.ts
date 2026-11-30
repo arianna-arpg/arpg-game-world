@@ -178,9 +178,10 @@ export function nextFoundationalGoals(
 }
 
 /** Settle all satisfied Foundational Art Goals onto `account`.
- *  Returns ONLY the goals newly unlocked by this call (each stamped once via
- *  `foundational_claimed:<skillId>`) so callers can drop one unlabelled Rough
- *  Memory per newly earned Art without ever repeating on reload. */
+ *  Returns ONLY the goals newly unlocked by this call (durable ownership lives
+ *  on `account.unlockedSkills` + `account.explicitSkillUnlocks`, matching
+ *  `settleClassUnlocks` without mutating `account.ledger`) so callers can drop
+ *  one unlabelled Rough Memory per newly earned Art without ever repeating on reload. */
 export function settleFoundationalArts(
   account: Account,
   ledgerView?: Readonly<Record<string, number>>,
@@ -189,18 +190,11 @@ export function settleFoundationalArts(
   const probe: Account = ledgerView ? { ...account, ledger: ledgerView } : account;
   const newlyClaimed: FoundationalArtGoalDef[] = [];
   for (const def of FOUNDATIONAL_ART_GOALS) {
-    const claimKey = foundationalClaimKey(def.skillId);
     const alreadyOwned = account.unlockedSkills.has(def.skillId) && account.explicitSkillUnlocks.has(def.skillId);
-    if (alreadyOwned || (account.ledger[claimKey] ?? 0) >= 1) {
-      if (alreadyOwned && !account.ledger[claimKey]) {
-        account.ledger[claimKey] = 1;
-      }
-      continue;
-    }
+    if (alreadyOwned) continue;
     if (!gateMet(probe, def.goals, 'any', ownedUnlock)) continue;
     account.unlockedSkills.add(def.skillId);
     account.explicitSkillUnlocks.add(def.skillId);
-    account.ledger[claimKey] = 1;
     newlyClaimed.push(def);
   }
   return newlyClaimed;
