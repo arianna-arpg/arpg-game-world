@@ -36,6 +36,7 @@ import { renderWardrobe } from './wardrobe';
 import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
 import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat } from './buildPanels';
+import { InventoryEntrance } from './inventoryEntrance';
 import { ServiceWorkspace } from './serviceWorkspace';
 import { independentPanelSeat } from './panelPlacement';
 import { MemoryRecallBatch, MEMORY_RECALL_UI_CFG, requestMemoryRecall } from './memoryRecall';
@@ -682,6 +683,7 @@ export class UI {
    *  (generated families still surface only once touched — see sheet.ts). */
   private charShowAll = false;
   inventoryOpen = false;
+  private readonly inventoryEntrance = new InventoryEntrance();
   /** Socket materials keep their own dropdown; essence balances stay visible. */
   private vestigeSatchelOpen = false;
   /** All development-page lifecycle and ownership live in this registry. */
@@ -4380,6 +4382,7 @@ export class UI {
     this.ownPanel(this.inventory, seat);
     this.inventoryOpen = true;
     this.inventory.classList.remove('hidden');
+    this.inventoryEntrance.open(this.inventory, BUILD_PANEL_CFG.firstOpenMs);
     if (!deferSyncToCaller) {
       this.refreshInventory();
       this.refreshTree();
@@ -4393,6 +4396,7 @@ export class UI {
   private closeInventory(): void {
     if (!this.inventoryOpen) return;
     this.inventoryOpen = false;
+    this.inventoryEntrance.close();
     this.inventory.classList.add('hidden');
     this.endLockHold();
     dndCancel(); hideTooltip();
@@ -5165,11 +5169,11 @@ export class UI {
           </div>`;
     const gearBody = `
       <div style="display:flex;gap:10px;align-items:flex-start">
-        <div>
+        <div data-pack-layer="equipment">
           <h3 class="folio-section-title">Equipped</h3>
           ${doll}
         </div>
-        <div>
+        <div data-pack-layer="bag">
           <div style="display:flex;align-items:center;gap:8px;width:${W * CELL}px">
             <h3 class="folio-section-title">Bag <small>${m.items.length} item${m.items.length === 1 ? '' : 's'}</small></h3>
             ${sortStrip}

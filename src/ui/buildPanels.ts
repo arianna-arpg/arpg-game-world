@@ -1,5 +1,6 @@
-/** Shared inventory-side layout. Values are in unscaled interface pixels. */
+/** Shared Inventory presentation. Distances are in unscaled interface pixels. */
 export const BUILD_PANEL_CFG = {
+  firstOpenMs: 820,
   railWidth: 42,
   skillsWidth: 360,
   characterWidth: 320,

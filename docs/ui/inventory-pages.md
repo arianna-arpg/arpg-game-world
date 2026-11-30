@@ -6,6 +6,16 @@ workspace, with Inventory's ribbons and the folio's tabs selecting the page.
 
 ## Interaction contract
 
+On the first successful Inventory opening after the client boots, the pack lining
+fades in, its frame stitching catches the light, and equipment and bag contents
+resolve in order. Page shortcuts and services use the same opening. Closing early
+ends the sequence; later openings, including a new run within the same client,
+show the pack immediately. Character and Arts have a short entrance when brought
+forward. Both effects use the current Wardrobe materials and respect reduced
+motion. `BUILD_PANEL_CFG.firstOpenMs` sets the pack timing. After building,
+`balance/inventory-entrance-ui.cjs` checks the reveal across redraws, page
+shortcuts, a second run and a client restart.
+
 | Action | Result |
 | --- | --- |
 | Open Inventory | Restore this player's retained pages and last selected page. |
