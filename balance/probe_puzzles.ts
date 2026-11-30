@@ -123,7 +123,7 @@ const mkHost = (seed = 7): PuzzleHost & { completed: PuzzleRun[]; near: boolean 
     now: () => world.time,
     rng: mulberry32(seed),
     flash: () => { /* silent probe */ },
-    say: () => { /* silent probe */ },
+    say: (_pos, message) => { throw new Error(`Native puzzle emitted a caption: ${message}`); },
     setTone: (n, tone) => {
       if (n.tone === tone) return;
       if (n.tone) n.endStatus(attunedStatus(n.tone));

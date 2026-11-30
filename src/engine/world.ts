@@ -5311,7 +5311,6 @@ export class World {
       mintedForm: true,
     };
     this.seatEmbody(seat, form, ride, possessPowerFactor(shift, 'shift', powBonus), 0, inst);
-    this.text(vec(form.pos.x, form.pos.y - form.radius - 12), def.name + '!', '#b8d8a8', 14);
     this.flashes.push({
       fx: worldMoment('shapeshift'), recoveryCueTier: form.tier,
       pos: vec(form.pos.x, form.pos.y), radius: form.radius + 14,
@@ -8750,7 +8749,6 @@ export class World {
     e.maxTimer = e.scale.baseTime + e.scale.maxBonusTime;
     e.spawnTimer = 0; // first pulse immediately
     bumpLedger(this.ledger, e.def.ledger.onEncounter); // DISCOVERY — now you know it exists
-    this.text(vec(e.pos.x, e.pos.y - 30), `${e.scale.label} opens!`, e.def.trigger.color, 20);
     this.flashes.push({
       fx: worldMoment('encounterOpens'),
       pos: vec(e.pos.x, e.pos.y), radius: e.scale.startRadius,
@@ -9003,11 +9001,9 @@ export class World {
     if (e.def.court?.door && lord && run.deepened) {
       e.phase = 'door';
       e.doorAt = this.clearTransitSpot(vec(e.pos.x, e.pos.y), 60);
-      this.text(vec(e.pos.x, e.pos.y - 30), lord.deeds.stands, lord.color, 18);
-      this.flashes.push({ fx: worldMoment('courtDoor'), pos: vec(e.pos.x, e.pos.y), radius: 130, color: lord.color, life: 0.8, maxLife: 0.8 });
+      this.flashes.push({ fx: worldMoment('courtDoor'), pos: vec(e.doorAt.x, e.doorAt.y), radius: 130, color: lord.color, life: 0.8, maxLife: 0.8 });
     } else {
       e.phase = 'closing';
-      this.text(vec(e.pos.x, e.pos.y - 30), `${e.def.label} sealed!`, e.def.trigger.color, 18);
       this.flashes.push({
         fx: worldMoment('encounterSeals'),
         pos: vec(e.pos.x, e.pos.y), radius: Math.max(90, run.collapseFrom * 0.5),
@@ -9092,7 +9088,6 @@ export class World {
   private closeEncounter(e: ActiveEncounter): void {
     e.phase = 'closing';
     bumpLedger(this.ledger, e.def.ledger.onClose);
-    this.text(vec(e.pos.x, e.pos.y - 30), `${e.def.label} sealed!`, e.def.trigger.color, 18);
     this.flashes.push({ fx: worldMoment('encounterSeals'), pos: vec(e.pos.x, e.pos.y), radius: e.radius, color: e.def.trigger.color, life: 0.5, maxLife: 0.5 });
     const mul = e.scale.rewardMul;
     this.grantXp(Math.round((ENCOUNTER_CFG.reward.xpBase + this.zone.level * ENCOUNTER_CFG.reward.xpPerLevel) * mul));
@@ -12267,10 +12262,7 @@ export class World {
       // A mid-session append resolves ONLY itself against the standing portals —
       // never sliding one the player already saw.
       this.separateOverlappingExits(this.exits.length - 1);
-      const dest = ze.to === '?' ? null : (this.zoneMap[ze.to] ?? this.caveMap[ze.to]);
       this.flashes.push({ fx: worldMoment('passageOpened'), pos: vec(ze.pos.x, ze.pos.y), radius: 64, color: '#7ec8d8', life: 0.8, maxLife: 0.8 });
-      this.text(vec(ze.pos.x, ze.pos.y - 38),
-        dest ? `a path to ${dest.name} opens!` : 'a new path opens!', '#9ad0e0', 15);
     }
   }
 
@@ -12607,7 +12599,6 @@ export class World {
       dustAcc: 0, color: '#c8b070',
     };
     a.untargetable = true;
-    if (act.announce) this.text(vec(a.pos.x, a.pos.y - 20), act.announce, '#c8b070', 12);
   }
 
   /** Advance a live burrow: dust the dive, run the underground line, mark
@@ -12657,7 +12648,6 @@ export class World {
     a.burrow = undefined;
     a.untargetable = false;
     this.burstDamage(vec(a.pos.x, a.pos.y), b.emergeRadius, a.maxLife() * b.damageFrac, 'physical', b.color, a.team, a.tier, undefined, undefined, mechanicBurst('burrowEruption'));
-    this.text(vec(a.pos.x, a.pos.y - 24), 'ERUPTION!', '#e8c86a', 14);
   }
 
   /** THE FAUNA PROVENANCE RESOLVER — which WILDLIFE table a zone's ambient
@@ -13867,6 +13857,15 @@ export class World {
     }
   }
 
+  /** The first break scatters the body's brace. Further shocks may prolong the same rout. */
+  breakMorale(actor: Actor, seconds: number): void {
+    const wasRouted = actor.aiMoraleUntil > this.time;
+    actor.aiMoraleUntil = Math.max(actor.aiMoraleUntil, this.time + seconds);
+    if (wasRouted || actor.aiMoraleUntil <= this.time) return;
+    this.flashes.push({ fx: worldMoment('moraleBreak'), pos: vec(actor.pos.x, actor.pos.y),
+      recoveryCueTier: actor.tier, radius: actor.radius, color: '#d9b671', life: 0.4, maxLife: 0.4 });
+  }
+
   /** A death ripples through nearby conduct: the fallen LEADER's band
    *  scatters or frenzies per its SquadSpec; morale-brittle allies who
    *  watched may panic (MoraleSpec.panicOnAllyDeath). Data decides. */
@@ -13884,8 +13883,7 @@ export class World {
       if (actor.squadLeader && actor.squadId !== undefined && a.squadId === actor.squadId) {
         const react = spec.squad?.onLeaderDeath;
         if (react === 'scatter') {
-          a.aiMoraleUntil = Math.max(a.aiMoraleUntil, this.time + rand(3, 5));
-          this.text(vec(a.pos.x, a.pos.y - 18), '!!', '#e8d44a', 13);
+          this.breakMorale(a, rand(3, 5));
         } else if (react === 'frenzy') {
           a.addBuff({
             type: 'buff', id: 'leader_frenzy', duration: 8,
@@ -13899,8 +13897,7 @@ export class World {
       }
       const p = spec.morale?.panicOnAllyDeath;
       if (p && dist(a.pos, actor.pos) <= p.radius && Math.random() < (p.chance ?? 1)) {
-        a.aiMoraleUntil = Math.max(a.aiMoraleUntil, this.time + p.duration);
-        this.text(vec(a.pos.x, a.pos.y - 18), '!!', '#e8d44a', 13);
+        this.breakMorale(a, p.duration);
       }
     }
   }
@@ -14667,7 +14664,7 @@ export class World {
     if (this.odyssey.escaped(actor)) return;
     actor.aiFleeing = false;
     if (this.onBeastEscape(actor)) return; // the Hunt handled it (migrated + despawned)
-    this.slipAway(actor, `${actor.name} slips away!`);
+    this.slipAway(actor, '', actor.color, worldMoment('beastFlees'));
   }
 
   /** A DEPARTING composite takes its still-standing parts with it — spliced
@@ -14695,7 +14692,7 @@ export class World {
     // THE EFFECT VOICE: a refuge row may name its exit's painter (the
     // squirrel's 'scramble' leaf-flick); every unkeyed departure keeps the
     // classic soft flash — the honored generic (absent == identical).
-    this.flashes.push({ pos: vec(actor.pos.x, actor.pos.y), radius: 60, color, life: 0.5, maxLife: 0.5, fx });
+    this.flashes.push({ pos: vec(actor.pos.x, actor.pos.y), recoveryCueTier: actor.tier, radius: 60, color, life: 0.5, maxLife: 0.5, fx });
     if (text) this.text(vec(actor.pos.x, actor.pos.y - 30), text, color, 14);
   }
 
@@ -14980,7 +14977,6 @@ export class World {
       pos: vec(run.chasm.x, run.chasm.y), radius: surge.chasm.radius,
       color: run.color, life: 0.6, maxLife: 0.6,
     });
-    this.text(vec(run.chasm.x, run.chasm.y - 30), 'Chasm', run.color, 17);
   }
 
   /** The chasm's foes are cleared in time: small reward, then split a fresh
@@ -15042,7 +15038,6 @@ export class World {
     this.grantXp(Math.round(surge.sealReward.xpBase + this.zone.level * surge.sealReward.xpPerLevel));
     for (let i = 0; i < surge.sealReward.gems; i++) this.dropGemAt(at);
     this.flashes.push({ fx: worldMoment('chasmSeals'), pos: vec(at.x, at.y), radius: 150, color: run.color, life: 0.7, maxLife: 0.7 });
-    this.text(vec(at.x, at.y - 36), 'The fracture collapses — sealed!', '#ffd700', 18);
     // STACKED RNG (the capstone): only a FULL max-span run (span ≥ minSpan) gets a
     // chance to tear open its variant's reward RIFT — an off-graph boss chamber.
     // Rolled on the SEEDED fracture rng (determinism), BEFORE the run is cleared.
@@ -15126,7 +15121,6 @@ export class World {
     if (!ff || !run) return;
     const at = run.chasm ?? run.head;
     this.flashes.push({ fx: worldMoment('fractureFades'), pos: vec(at.x, at.y), radius: 90, color: '#5a3a8a', life: 0.5, maxLife: 0.5 });
-    this.notice('Fracture Sealed', '#9a7ad0', 15, 'events');
     ff.endFracture();
     run.phase = 'done';
     this.clearFractureRun(true);
@@ -15434,7 +15428,6 @@ export class World {
       pos: vec(site.center.x, site.center.y), radius: (cfg?.pentagramRadius ?? 80) * 1.6,
       color: '#a86ad8', life: 0.7, maxLife: 0.7,
     });
-    this.text(vec(site.center.x, site.center.y - 40), 'The ritual is broken!', '#ffd700', 18);
   }
 
   /** The live ritual site in this zone (for the renderer / tests), or null. */
@@ -15766,7 +15759,7 @@ export class World {
   /** Open the holdfast gate: unlock the overlay, splice the sealed BAR out of
    *  the mouth (the façade + road are terrain and remain — a paid toll leaves
    *  a kept waypost), and flash + toast the open path. */
-  private openHoldfastExit(msg: string): void {
+  private openHoldfastExit(_msg: string): void {
     const site = this.holdfastSite;
     const hf = this.sim.holdfastField;
     if (!site || !hf) return;
@@ -15776,7 +15769,6 @@ export class World {
     const portal = this.exits.find(e => this.zone.exits[e.defIndex]?.lock === site.lockId);
     const at = portal ? portal.pos : this.player.pos;
     this.flashes.push({ fx: worldMoment('passageOpened'), pos: vec(at.x, at.y), radius: 90, color: '#9ad0e0', life: 0.8, maxLife: 0.8 });
-    this.text(vec(at.x, at.y - 40), msg, '#9ad0e0', 16);
     this.holdfastSite = null;
   }
 
@@ -15977,8 +15969,6 @@ export class World {
       site.door.kind = 'regent_door_open';
       this.markDoodadsChanged();
       this.flashes.push({ fx: worldMoment('regentGate'), pos: vec(site.doorPos.x, site.doorPos.y), radius: 160, color: cfg.gold, life: 0.9, maxLife: 0.9 });
-      this.text(vec(site.doorPos.x, site.doorPos.y - 60),
-        'The last talisman burns — the Regent\'s door stands OPEN', cfg.gold, 17);
     }
     if (site.opened && !site.woken && !uf.regentSlain()
       && dist(this.player.pos, site.doorPos) <= cfg.door.wakeRadius) {
@@ -15992,8 +15982,6 @@ export class World {
       this.promoteRarity(r, cfg.regent.rarity, { distinctName: false });
       this.actors.push(r);
       this.flashes.push({ fx: worldMoment('regentRises'), pos: vec(r.pos.x, r.pos.y), radius: 200, color: cfg.gold, life: 1, maxLife: 1 });
-      this.text(vec(site.doorPos.x, site.doorPos.y - 70),
-        'THE SAND REGENT WAKES — at full strength, as promised', '#ffd890', 18);
     }
   }
 
@@ -16104,7 +16092,6 @@ export class World {
     this.actors.push(boss);
     site.bossId = boss.id;
     this.flashes.push({ fx: worldMoment('amalgamRises'), pos: vec(boss.pos.x, boss.pos.y), radius: 180, color: '#9ad0b0', life: 0.9, maxLife: 0.9 });
-    this.text(vec(boss.pos.x, boss.pos.y - 64), `${boss.name} rises!`, '#9ad0b0', 20);
   }
 
   /** Per-part dwell-spot positions ringing the Bonewright (one per offered part). */
@@ -16862,7 +16849,6 @@ export class World {
     });
     if (!d) return;
     this.flashes.push({ fx: worldMoment('kindle'), pos: vec(at.x, at.y), radius: 80, color: '#ffd890', life: 0.4, maxLife: 0.4 });
-    this.text(vec(at.x, at.y - 14), 'kindled', '#ffd890', 11);
   }
 
   /** PLANT A FOG BANK (the 'vent' skill effect — the scald kit's steam): a
@@ -16954,7 +16940,6 @@ export class World {
             pos: vec(d.pos.x, d.pos.y), radius: 120,
             color: def.burst.color ?? '#ffe08a', life: 0.5, maxLife: 0.5,
           });
-          if (def.burst.text) this.text(vec(d.pos.x, d.pos.y - 16), def.burst.text, def.burst.color ?? '#ffe08a', 13);
           break; // first toucher takes it
         }
         continue;
@@ -17001,7 +16986,6 @@ export class World {
           pos: vec(d.pos.x, d.pos.y), radius: 90,
           color: def.out?.color ?? '#ffe08a', life: 0.45, maxLife: 0.45,
         });
-        if (def.out?.text) this.text(vec(d.pos.x, d.pos.y - 14), def.out.text, def.out.color ?? '#ffe08a', 12);
       }
     }
   }
@@ -17279,7 +17263,6 @@ export class World {
                 pos: vec(p.x, p.y), radius: 110,
                 color: '#ffe08a', life: 0.6, maxLife: 0.6,
               });
-              this.text(vec(p.x, p.y - 18), 'a light flares through the murk', '#ffe08a', 12);
             }
             break;
           }
@@ -19547,11 +19530,7 @@ export class World {
     if (!(info.portalReady || dfz?.surge()?.portal.openAt === 'epicenter')) return;
     const at = this.clearTransitSpot(this.clampPos(this.farPoint(420), 30));
     this.demonPortals.push({ pos: vec(at.x, at.y), invId: info.id });
-    const realmName = info.type.realm?.name;
     this.flashes.push({ fx: worldMoment('demonGate'), pos: vec(at.x, at.y), radius: 120, color: info.color ?? '#c81e3a', life: 0.9, maxLife: 0.9 });
-    this.text(vec(at.x, at.y - 44),
-      realmName ? `A rift to ${realmName} tears open!` : 'A rift to the demon realm tears open!',
-      info.color ?? '#c81e3a', 18);
   }
 
   /** Step through the rift into THIS invasion type's own underworld — minted
@@ -21730,7 +21709,7 @@ export class World {
         if (w.seekLeft <= 0) {
           // Nothing worth blessing in reach: the light gutters out.
           wf.noteGuttered(sc.id, w.slot);
-          this.slipAway(w.a, 'the light gutters out…', col);
+          this.slipAway(w.a, '', col, worldMoment('lightSpent'));
           sc.wisps.splice(wi, 1);
         }
       }
@@ -21773,7 +21752,6 @@ export class World {
         pos: vec(h.a.pos.x, h.a.pos.y), radius: 90,
         color: col, life: 0.6, maxLife: 0.6,
       });
-      this.text(vec(h.a.pos.x, h.a.pos.y - 24), 'the light spills out…', col, 14);
     }
   }
 
@@ -21811,7 +21789,6 @@ export class World {
         pos: vec(w.a.pos.x, w.a.pos.y), radius: 70,
         color: cfg.color ?? '#b8f0a0', life: 0.6, maxLife: 0.6,
       });
-      this.text(vec(w.a.pos.x, w.a.pos.y - 22), 'the light wakes — the mire stirs around it', cfg.color ?? '#b8f0a0', 14);
     }
   }
 
@@ -22571,7 +22548,7 @@ export class World {
           pos: vec(m.pos.x, m.pos.y), radius: 180,
           color: '#c8a03c', life: 0.9, maxLife: 0.9,
         });
-        this.slipAway(m, `${m.name} sinks away…`);
+        this.slipAway(m, '');
         this.wbBoss = null;
       } else {
         f.setBossLife(fight.instanceId, Math.max(0.005, m.life / m.maxLife()));
@@ -22633,7 +22610,6 @@ export class World {
         if (!this.materializedWorldBoss.has(`wall:${w.serpentId}`)) {
           this.materializedWorldBoss.add(`wall:${w.serpentId}`);
           bumpLedger(this.ledger, 'worldboss_seen');
-          this.text(vec(e.pos.x, e.pos.y - 46), 'the coils close on this pass!', w.color, 14);
         }
       }
       const want = Math.min(wcfg.count, Math.round(clamp(w.sealFrac, 0, 1) * wcfg.count));
@@ -22661,9 +22637,6 @@ export class World {
         this.flashes.push({ fx: worldMoment('wallCrumbles'), pos: vec(d.pos.x, d.pos.y), radius: 44, color: '#8a7a5c', life: 0.5, maxLife: 0.5 });
       }
       this.wbWalls.delete(key);
-      if (list.length) {
-        this.notice('the coils crumble — the pass is open!', '#c8a03c', 15, 'events');
-      }
     }
   }
 
@@ -22722,7 +22695,7 @@ export class World {
       if (m.dead || !goal) {
         this.wbPassing = null; this.wbPassingGoal = null;
       } else if (dist(m.pos, goal) < 46 || !f.passingIn(this.zone.id)) {
-        this.slipAway(m, 'the earth swallows it whole');
+        this.slipAway(m, '', m.color, worldMoment('burrowDust'));
         this.wbPassing = null; this.wbPassingGoal = null;
       } else {
         this.moveActor(m, goal.x - m.pos.x, goal.y - m.pos.y, dt);
@@ -22800,7 +22773,6 @@ export class World {
       const at = this.clearTransitSpot(this.clampPos(this.farPoint(440), 30));
       this.necropolisPortals.push({ pos: vec(at.x, at.y) });
       this.flashes.push({ fx: worldMoment('necropolisGate'), pos: vec(at.x, at.y), radius: 130, color: '#d8cdb0', life: 1, maxLife: 1 });
-      this.text(vec(at.x, at.y - 44), 'A gate to the Necropolis yawns open!', '#e8dcb0', 18);
     } else if (!near && this.necropolisPortals.length) {
       this.necropolisPortals.length = 0; // the seat drifted on — the gate closes
       this.notice('The Necropolis drifts beyond reach…', '#b0a888', 15, 'events');
@@ -22846,7 +22818,6 @@ export class World {
     const at = this.clearTransitSpot(this.clampPos(this.farPoint(440), 30));
     this.crusadePortals.push({ pos: vec(at.x, at.y), crusadeId: info.crusadeId });
     this.flashes.push({ fx: worldMoment('sanctumGate'), pos: vec(at.x, at.y), radius: 120, color: info.color, life: 0.9, maxLife: 0.9 });
-    this.text(vec(at.x, at.y - 44), 'The crusade sanctum gate grinds open!', info.color, 18);
   }
 
   /** Descend through the sanctum gate into the Crusade Leader's inner realm —
@@ -28060,15 +28031,10 @@ export class World {
           // The win names the port: the hold's own quay door re-speaks NOW
           // (the entry law) — a re-won siege changes nothing and stays quiet.
           if (news) this.refreshExitLabels();
-          this.text(vec(at.x, at.y - 100),
-            `the quay causeway stands open — ${port.name} waits through the gate`, '#9fd8ec', 14);
         }
       }
       const first = !this.ledger.first_hold_opened;
       if (first) bumpLedger(this.ledger, 'first_hold_opened');
-      this.text(vec(at.x, at.y - 76),
-        first ? `the siege breaks — ${def.name} opens its gates to you` : `the siege breaks — ${def.name} stands`,
-        '#7fd0ff', first ? 17 : 16);
       this.flashes.push({ fx: worldMoment('holdSaved'), pos: at, radius: 150, color: '#7fd0ff', life: 0.8, maxLife: 0.8 });
     } else {
       bumpLedger(this.ledger, 'ports_lost');
@@ -42601,7 +42567,8 @@ export class World {
     payload.hostSkillId = pod.sourceSkillId;
     this.executeSkill(owner, payload, vec(pod.pos.x, pod.pos.y),
       { tier: pod.tier, keepFacing: true, noCooldown: true, noRepeat: true });
-    this.text(pod.pos, 'hatched!', pod.color, 12);
+    this.flashes.push({ fx: worldMoment('clutchHatch'), pos: vec(pod.pos.x, pod.pos.y), recoveryCueTier: pod.tier,
+      radius: pod.radius, color: pod.color, life: 0.35, maxLife: 0.35 });
   }
 
   /** Minions summoned by a specific skill (caps are per-skill). */
@@ -44523,17 +44490,15 @@ export class World {
     // SOVEREIGNTY: census — the puzzle's own reward pass (the derived census, probe_tiers RIG T).
     if (run.done) return;
     run.done = true;
-    const label = run.spec.label ?? run.kind.label;
     const goal = (run.state.goal as DamageType | undefined) ?? 'lightning';
     const tint = toneTint(goal);
     for (const n of run.nodes) {
       this.flashes.push({
-        fx: worldMoment('puzzleSolved'),
+        fx: worldMoment('puzzleSolved'), recoveryCueTier: n.tier,
         pos: vec(n.pos.x, n.pos.y), radius: n.radius + 26,
         color: tint, life: 0.5, maxLife: 0.5,
       });
     }
-    this.text(vec(run.at.x, run.at.y - 20), `${label} resolves!`, tint, 16);
     const rw = puzzleRewardOf(run);
     if (rw?.gems) {
       for (let i = 0; i < rw.gems; i++) {
@@ -46996,7 +46961,6 @@ export class World {
         dmgMult *= def.shatterStatus.perStack
           ? 1 + (def.shatterStatus.mult - 1) * consumedStacks
           : def.shatterStatus.mult;
-        this.text(vec(target.pos.x, target.pos.y - 14), 'SHATTER!', '#bfe8ff', 14, 'combat');
         this.flashes.push({
           fx: mechanicBurst('shatter'),
           pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14,
@@ -59144,7 +59108,6 @@ export class World {
         pos: vec(a.pos.x, a.pos.y), radius: a.radius + 16,
         color: '#dfe8fa', life: 0.4, maxLife: 0.4,
       });
-      this.text(vec(a.pos.x, a.pos.y - 22), 'falls!', '#c8d4ea', 12);
       a.dead = true;
       const idx = this.actors.indexOf(a);
       if (idx >= 0) this.actors.splice(idx, 1);
@@ -61810,11 +61773,10 @@ export class World {
         a.invulnerable = true;
         if (!first) {
           this.flashes.push({
-            fx: worldMoment('ventSink'), recoveryCueTier: a.tier,
+            fx: spec.sinkFx ?? worldMoment('ventSink'), recoveryCueTier: a.tier,
             pos: vec(v.pos.x, v.pos.y), radius: a.radius * 1.6,
             color: VENT_DWELLER_CFG.color, life: 0.45, maxLife: 0.45,
           });
-          if (spec.sinkText) this.text(vec(v.pos.x, v.pos.y - a.radius - 12), spec.sinkText, VENT_DWELLER_CFG.color, 13);
         }
         continue;
       }
@@ -61830,12 +61792,11 @@ export class World {
         // THE BREACH: the rise (the spawn-in scale-up re-stamped), the splash, the word.
         a.spawnedAt = this.time;
         this.flashes.push({
-          fx: worldMoment('ventBreach'), recoveryCueTier: a.tier,
+          fx: spec.breachFx ?? worldMoment('ventBreach'), recoveryCueTier: a.tier,
           pos: vec(a.pos.x, a.pos.y), radius: a.radius * VENT_DWELLER_CFG.breachFlashMul,
           color: VENT_DWELLER_CFG.color, life: 0.5, maxLife: 0.5,
         });
         this.shake = Math.max(this.shake, VENT_DWELLER_CFG.breachShake);
-        if (spec.breachText) this.text(vec(a.pos.x, a.pos.y - a.radius - 16), spec.breachText, VENT_DWELLER_CFG.color, 15);
       }
     }
   }
@@ -63339,7 +63300,11 @@ export class World {
     if (entered) {
       const es = def.enterStatus;
       if (es) a.applyStatus(es.id, (es.amount ?? 0) + (es.amountPerLevel ?? 0) * this.zone.level, es.duration, src);
-      if (def.enterText) this.text(a.pos, def.enterText.text, def.enterText.color, 11);
+      const contact = def.enterCue ?? def.enterText;
+      if (contact) {
+        this.flashes.push({ fx: def.enterCue?.fx ?? worldMoment('mireContact'), pos: vec(a.pos.x, a.pos.y),
+          recoveryCueTier: a.tier, radius: a.radius, color: contact.color, life: 0.32, maxLife: 0.32 });
+      }
       def.onEnter?.(a, this);
     }
     // TERRAIN DAMAGE (RegionKind.standDamage — lava): typed dps through
@@ -63429,13 +63394,7 @@ export class World {
         pct = def.underflowPctLifePerSec + (def.underflowRampTo - def.underflowPctLifePerSec) * t;
       }
       a.life -= a.maxLife() * pct * dt;
-      // Throttle the warning on a dedicated per-resource timer (NOT movement) so it
-      // shows once every ~0.8s whether the suffering actor is still or moving.
-      const gasp = (a.lastGaspAt ??= {});
-      if (this.time - (gasp[resource] ?? -9) >= 0.8) {
-        gasp[resource] = this.time;
-        this.text(a.pos, def.underflowText ?? 'failing!', def.underflowTextColor ?? def.color, 12);
-      }
+      if (dt > 0) (a.lastGaspAt ??= {})[resource] = this.time;
       if (a.life <= 0 && !a.dead) this.kill(a, false);
     }
   }
@@ -63529,7 +63488,6 @@ export class World {
       if (!p) continue;
       s.used = true;
       p.addBuff({ type: 'buff', id: 'shrine_' + s.def.id, label: s.def.name, duration: s.def.duration, mods: s.def.mods, buffLook:s.def.buffLook });
-      this.text(vec(s.pos.x, s.pos.y - 20), s.def.name + '!', s.def.color, 16);
       this.flashes.push({ fx: worldMoment('shrineBlessing'), pos: vec(s.pos.x, s.pos.y), radius: 60, color: s.def.color, life: 0.45, maxLife: 0.45 });
     }
   }
@@ -71988,13 +71946,12 @@ export class World {
         // 'edge': the actor is ALREADY confined to the chasm edge — just hurt them
         // (the "respawn on the edge + damage on respawn" mechanic). 'lastNode':
         // teleport back to safe ground first.
-        if (policy.to === 'lastNode') this.teleportActor(a, vec(pre.x, pre.y), '#3a3a4e');
-        this.text(a.pos, 'fell!', '#9a6a4a', 13);
         this.flashes.push({
           fx: worldMoment('pitFall'), recoveryCueTier: a.tier,
           pos: vec(a.pos.x, a.pos.y), radius: 36,
           color: '#1a1014', life: 0.3, maxLife: 0.3,
         });
+        if (policy.to === 'lastNode') this.teleportActor(a, vec(pre.x, pre.y), '#3a3a4e');
         if (policy.damage) this.applyEnvDamage(a, policy.damage);
         return;
       }

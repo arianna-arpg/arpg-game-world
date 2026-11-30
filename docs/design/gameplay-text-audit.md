@@ -1,10 +1,42 @@
 # Gameplay text → visual cues: migration backlog
 
-GAMEPLAY-TEXT-AUDIT · Refreshed 2026-11-29 · **26 families implemented with playtesting pending; 9 open replacement families and 5 surface reviews remain.**
+Refreshed 2026-11-25. Of the 41 tracked families, 29 have visual replacements awaiting encounter playtesting, seven still have open or partially replaced events, and five are broader information surfaces under review.
 
 The player must be able to recognize a gameplay event and respond without reading a sentence or a combat label. Give a cue to the actual body, object, place and time involved. Its buildup, commitment, interruption and recovery should agree with the mechanic. Reusable, configurable visual families carry that information; captions are retired as their replacements become readable.
 
 This updates the [August census](show-dont-tell.md). Its historical counts and permission to keep mutable combat cries are not the current standard. The newer rule in [CLAUDE.md](../../CLAUDE.md) takes precedence. Moving a caption into a notification feed or making it optional does not, by itself, meet the rule.
+
+## November field audit
+
+[Open the full popup register by gameplay topic](../../balance/reports/gameplay-text-audit/popups.md). It lists each field emitter, the words or data expression it displays, its anchor, its source, and any adjacent named visual. The [source inventory](../../balance/reports/gameplay-text-audit/inventory.md) also lists authored messages and direct Canvas draws. Both files are generated locally by `node scripts/audit-gameplay-text.mjs`.
+
+This pass retired 86 places that requested event captions: 59 direct field messages, 12 notices, ten routed puzzle prompts and five routed departure captions. One door call covered both opening and breaking, one terrain call served nine authored entries, and a single survival call repeatedly printed a warning for every affected body.
+
+| What the player sees now | What previously appeared |
+|---|---|
+| A wooden panel pivots from its hinge, keeping its iron strap visible. A broken panel throws splinters and leaves two stubs. A flesh door dilates. A switched gate stays barred until its lever changes position. | “the door swings open”, “the door splinters!”, “held fast”, and lever narration |
+| The stone gives at each breached entrance. The actual contents identify a cache, ambush, mineral vein, abandoned camp, shaft, stair, crypt or through-passage. A two-ended passage opens at both ends. Restored rooms show the resulting layout quietly. | Eight hidden-room or passage announcements |
+| The road, court, stronghold and realm gates appear where they can be used. Completing a harbor defense opens and names its quay on the map. Encounter rims open and seal at the field. | Road, court, Regent, Necropolis, crusade, demon-rift, toll-gate and harbor opening or sealing captions |
+| Refrain stones play individually and offer the answer together. A wrong note fractures, a missed pair loses its light, an uncatchable ice push marks the open edge, and a dug grave holds its glow. Solving a puzzle lights its nodes. | Ten puzzle prompts, including “listen…”, “the measure breaks…” and “the grave stands open”, plus the shared completion caption |
+| Nine harmful terrain entries make contact at the affected body. At zero breath, bubbles rise from the body. At zero light, claws close in. The soul river draws a current down around its victim. The damage cues follow moving bodies and release when damage stops. | Bog, brine, sulphur, lava, blood, bile and snaring terrain captions, plus repeated “drowning!”, “the dark gnaws!” and “the river takes hold!” |
+| Wells flare, dim and gutter. A wisp kindles or spills, a vent dweller sinks or breaches, and a burrow marks its actual eruption radius. Sky and pit falls show at the fall. | Well, wick, wisp, Geysermaw, eruption and fall narration |
+| A bomber's fuse closes in. A rout breaks the actor's brace as it flees. Goad readiness marks the caster's weapon hand, a shatter uses its real impact, and summon, hatch, transformation, boss and lattice events show on their bodies. | “!!”, “Goad reset”, “SHATTER!”, “hatched!”, summon announcements and several scripted arrival and death captions |
+| Travelers set out in formation, carrying their lanterns, cargo or banners. A fleeing creature marks its exit, a wisp gutters, and a passing serpent draws dust into the ground. The messenger marks its escape at the exit. | Eight notices about ambient marches and processions, and five captions narrating departures |
+| Each Unsealing ward lights on defeat. The map tracks the seals, and the Regent's defeat marks its body. A closed fracture and a withdrawing coil clear at their actual locations. | Talisman and Regent notices, “Fracture Sealed”, and coil captions |
+
+### Remaining popups worth testing first
+
+| Where it happens | Example from the live source | What the visual must communicate |
+|---|---|---|
+| Bandit messenger spots a player | “SPOTTED! Stop the messenger!” and a second notice | Which scout saw the party, where it will flee, and when it starts moving |
+| Goblins besiege Lastlight | “Return within … seconds to defend town” | Which settlement needs help, how long remains, and where to go while elsewhere |
+| A causeway or pit becomes unsafe | “the causeway is failing — run!” or “the crack narrows — nothing below but stone” | The endangered ground, the safe foothold, and whether falling leads anywhere |
+| A boss or creature changes behavior | “the throng stirs”, a brain phase's authored announcement, or a beast “is cornered” | Which body changes posture or attack, the threatened area and the response window |
+| A local scene changes stakes | “an ambush — they want the goods!” | Who is attacking and which cargo or carrier they want |
+| A spatial objective advances | “the altar feeds — …/…” | Which altar accepted the offering and how much remains before it opens |
+| A skill or equipment effect changes | “the ledger closes” or “no mines placed” | Which effect has ended or which requirement prevented the action |
+
+The topic register also covers ordinary dialogue, names, destinations, transaction details, quest progress, damage, healing and item amounts. Those need a separate decision about information density. Third-party UI can add text beyond these source routes.
 
 ## How to use this list
 
@@ -18,7 +50,7 @@ The rows group related mechanics; the generated inventory contains individual ca
 
 ## Current position and combat-first queue
 
-**Implemented, awaiting encounter acceptance:** GT-001–012, GT-019–029, GT-031, GT-034 and GT-035.
+**Implemented, awaiting encounter acceptance:** GT-001–012, GT-017, GT-019–031, GT-034, GT-035 and GT-041.
 These cover exhaustion, poise/guard/shell breaks, parry/reflection, defensive
 outcomes, timing successes, critical riders, committed guard warnings,
 coordinated maneuvers, cast interruption/fizzle, held readiness, reserve
@@ -26,7 +58,7 @@ depletion/venting, prepared payloads, consumed proc/rider material, weakpoints a
 individual rows link the implementation contracts and verification harnesses.
 No row is marked Done solely because its automated checks pass.
 
-**Latest implementation:** GT-026–029 gives companions attributable keeper
+**September implementation:** GT-026–029 gives companions attributable keeper
 links and stance shapes, real taming preparation/outcomes, down/revival and
 replacement motions, field creation/retirement and remnant body/HUD banks.
 Existing collapsed bodies, revival clocks and emergence geometry are reused;
@@ -96,8 +128,8 @@ not imply an invulnerability window.
 
 | Work remaining | IDs | Next implementation direction |
 |---|---|---|
-| Scripted combat and remaining action refusals — next gameplay review | GT-013, GT-032, GT-038 | Review individual phase/summon/encounter triggers and unavailable actions. GT-038 gather-too-thin/broke-early captions are already replaced by casting fizzles; tame-outcome refusals now fracture their binding. Other refusals remain. |
-| World danger and discovery | GT-014–018, GT-030, GT-031, GT-033 | Messenger/siege, terrain/water, traps, challenge reset, doors/reveals and Titan trail discoverability. Undead scenery risings do not complete all emergence/trap families. |
+| Scripted combat and remaining action refusals | GT-013, GT-032, GT-038 | AI rule and phase instructions, scene steps and unavailable actions still need individual review. Summon arrivals and Goad readiness have native cues. |
+| World danger and discovery | GT-014–016, GT-018, GT-033 | Messenger pursuit, siege, collapsing terrain, residual breakable/stir cues and the Titan trail. Trapworks, hostile terrain entry, resource underflow, doors and hollow reveals have native cues. |
 | Broader UI/reference decisions | GT-036, GT-037, GT-039, GT-040 | Objective/wave progress, Odyssey news, numbers/identity, optional reference and operational messages. Trace meaning before changing these surfaces. |
 
 For every implemented family, remaining acceptance includes caption-free
@@ -168,12 +200,12 @@ The three Winded mechanics must not be collapsed into one new status. Similarly,
 |---|---|---|---|---|
 | GT-011 | P1 · Implemented; playtest pending | Committed AI guard release; `Bash incoming!` removed. | Live backward body/shield load and a fixed sector use the actual bash geometry, windup and committed facing. Pressure, break, stun, death or cancellation clear the threat; radial/inverted/support cases and co-op use the same read. | [Contract and checks](warning-cues.md), [shared geometry](../../src/engine/warningCues.ts) |
 | GT-012 | P1 · Implemented; playtest pending | Shared plan and roster-specific signals, plus `Regrouping`, removed. | Six configurable body/leader gestures prepare native formation movement, soften during commitment and fold down during real recovery. Unassigned conductors remain attributable; ineffective assignments stay quiet. Disruption and co-op cleanup are covered. | [Contract and checks](warning-cues.md), [profiles](../../src/data/warningCues.ts), [planner](../../src/engine/encounterCombat.ts) |
-| GT-013 | P1 · Open | AI rules, impulses, phase changes, ward notes and scripted announcements, including `!!`. | Identify whether each line warns, commits, announces a phase or reports recovery. Bind each to a reusable pose, body change, ward link or attack preparation. A generic phase flash cannot substitute for an attack's location/direction. | [resolveMachines / enterScriptPhase](../../src/engine/ai.ts#L1324), [AI action announce handler](../../src/engine/aiActions.ts#L131), [monster rows](../../src/data/monsters.ts) |
+| GT-013 | P1 · Partial | Fuse, rout and squad panic exclamations retired. AI rules, impulses, phase and scripted announcements still emit. | The fuse uses its replicated timer. Routed bodies shed a broken brace and follow their actual retreat. Further shocks extend the rout quietly. Trace remaining phase and attack warnings individually. | [AI](../../src/engine/ai.ts), [AI actions](../../src/engine/aiActions.ts), [world](../../src/engine/world.ts) |
 | GT-014 | P1 · Open | `SPOTTED! Stop the messenger!` and a second instructional notice. | Messenger visibly spots the player, turns toward its escape route, raises a dispatch/signal and runs. Mark its actual route/exit with the same faction visual language. Arrival/escape and interception need different outcomes. | [OdysseyRuntime.updateScouts](../../src/engine/odyssey.ts#L215) |
 | GT-015 | P1 · Open | Goblin siege: return-within-seconds warning, town-under-attack notices, wave instructions and trade-closure text. | Distant alarm with a visible town/map signal; siege preparations progress, then attackers arrive and stores visibly suffer. Convey urgency without requiring the sentence or spoken instruction. Spatial indicators must remain discoverable offscreen; exact optional counters are a separate surface review. | [OdysseyRuntime](../../src/engine/odyssey.ts#L256) |
 | GT-016 | P1 · Open | Collapsing terrain: `causeway failing — run!`, drift/wind/crack warnings and sky collapse lines. | Show the supported ground cracking, tilting, shedding debris or losing density at the actual unsafe tiles. Escalate with remaining support; make safe ground readable. De-escalate if rescued or stabilized. | [terrain events](../../src/engine/world.ts#L50843), [sky events](../../src/engine/world.ts#L50922) |
-| GT-017 | P1 · Open | Water/terrain `sinkText`, `breachText`, `enterText`, and repeated `underflowText` / `failing!`. | Body submersion, bubbles, straining movement, surface rupture and terrain-specific contact effects. Repeated failure belongs to an ongoing state cue, not repeated bursts. | [water transitions](../../src/engine/world.ts#L53485), [region entry](../../src/engine/world.ts#L54976), [underflow](../../src/engine/world.ts#L55071) |
-| GT-018 | P1 · Partial | Trapwork plate, tripline and lever `announce` / `click —` retired. Legacy brittle and fixture `stirText` hooks remain in the inventory. | The triggering mechanism gives the actuation cue (`trapSprings` / `trapActuates`) and timed lever handle arc; pending rakes, moving riders, opened floors and operated gates carry the consequences. Brittle and emergence rows need individual review. | [Trapworks](../../src/engine/trapworks.ts), [trap layer](../../src/render/vis/trapLayer.ts), [probe](../../balance/probe_trapworks.ts) |
+| GT-017 | P1 · Implemented, playtest pending | Native region entry, vent breach/submerge and repeat underflow captions retired. | Terrain rows select contact material. Meter rows select actor-local distress. Host damage timestamps drive co-op and recovery. Existing survival meters and the breath vignette show mounting pressure. | [Regions](../../src/world/regions.ts), [body painter](../../src/render/vis/survivalDistress.ts), [in-game checks](../../balance/world-moment-inspection.cjs) |
+| GT-018 | P1 · Partial | Trapwork click, wire, plate and lever announcements retired. Legacy brittle and fixture stir hooks remain in the inventory. | The triggering mechanism gives the actuation cue. Pending rakes, moving riders, opened floors and operated gates carry the consequences. Brittle and emergence rows need individual review. | [Trapworks](../../src/engine/trapworks.ts), [trap layer](../../src/render/vis/trapLayer.ts), [probe](../../balance/probe_trapworks.ts) |
 | GT-019 | P1 · Implemented; playtest pending | Cast `interrupted` / `fizzled`, brim `BRIMMING` and concentration `refocus!` removed; underfilled/unfinished gather captions also retired. | Outward fracture, inward falling motes, stable full-hold diamond and splitting focus frame follow real transitions. Completion bars remain; support-derived gathers and co-op share the resolved read. | [Contract and checks](casting-cues.md), [profiles](../../src/data/castingCues.ts), [resolver](../../src/engine/castingCues.ts) |
 
 ## Other combat and world events
@@ -190,9 +222,9 @@ The three Winded mechanics must not be collapsed into one new status. Similarly,
 | GT-027 | P2 · Implemented; playtest pending | Claim, rejection and release captions retired. | Taming collar follows actual cast target/progress; lost focus strains it, rejection fractures it, success settles it. Release severs before existing quiet removal; it does not spawn a wild replacement. | [Taming contract](companion-cues.md) |
 | GT-028 | P2 · Implemented; playtest pending | Companion/seat down/revive, Undying, respawn and Amalgam arrival captions retired. | Existing collapse/revive rings plus stir/rise/condense motions at real outcomes, with no added gameplay hold. Existing recovery immunity remains unchanged. Scripted boss introductions are tracked by GT-013. | [Recovery contract](companion-cues.md) |
 | GT-029 | P2 · Implemented; playtest pending | `unraveled`, `BLOOM`, `miasma rises` and remnant captions retired. | Decay collapses the actual dying body; real Bloom and curse fields use resolved footprints. Retirement contracts once; remnant material banks and releases share body/HUD proc cues. | [Fields, remnants and verification](companion-cues.md) |
-| GT-030 | P2 · Open | Challenge `Goad reset — reopen the wound`. | Visible wound reopening/closing or challenge emblem resetting at the affected target. The optional challenge description can explain rules outside active play. | [Challenges.completed](../../src/engine/challenges.ts#L64) |
-| GT-031 | P2 · Implemented; playtest pending | Ordinary, broken and switched doors, lever throws, conditioned/puzzle-sealed sidezone mouths, and native hidden-room reveals (`the door swings open`, `the door splinters!`, `held fast`, `the door does not answer…`, and eight hollow announcements retired). | Hinge, lever-arc and fracture clocks travel with `doorId`; leaves pivot away from the opener and persist across zone memory and co-op; silent restore draws the resting pose. Hour- and puzzle-sealed sidezone mouths wear shutter/ward seals, emit `doorHourShut`/`doorSealShut` and pulse unsolved sealing stones. Each revealed hollow seam marks its actual entrance. | [Door & mouth painters](../../src/render/vis/painters.ts), [timing](../../src/data/worldMoments.ts), [hollows](../../src/data/hollows.ts), [probes](../../balance/probe_trapworks.ts) |
-| GT-032 | P2 · Open | Scene start/step `announce`, summon `announce`, brood/nest/lattice outcome prose. | Author scene/encounter cue rows: arrival, rupture, scatter, silence and release at the actual actors/objects. Keep dramatic names separate from instructions. | [scenes](../../src/engine/scenes.ts#L675), [summon](../../src/engine/aiActions.ts#L186), [lattice](../../src/engine/killHandlers.ts#L286), [swarming](../../src/packages/defs/swarming.ts#L107), [verminfall](../../src/packages/defs/verminfall.ts#L113) |
+| GT-030 | P2 · Implemented, playtest pending | Goad reset narration retired. | The caster gets the wound-shaped readiness mark when the cooldown actually clears. Its hand mark follows the real prepared buff and clears on spending or losing it. | [Challenge resolver](../../src/engine/challenges.ts), [Goad probe](../../balance/probe_goad.ts) |
+| GT-031 | P2 · Implemented, playtest pending | Ordinary, broken and switched doors, native hidden-room reveals and local gate openings. | Hinge and fracture clocks travel with the door ID. Silent restore draws the final pose. Each revealed seam, furnished room, shaft, stair or passage is at its real location. Destination identity remains available. | [Door painter](../../src/render/vis/painters.ts), [timing](../../src/data/worldMoments.ts), [hollows](../../src/data/hollows.ts), [hollow probe](../../balance/probe_hollows.ts) |
+| GT-032 | P2 · Partial | Native summon captions, several boss arrival/death captions and the Fallen Star shatter retired. Scene start/step announcements and brood/nest progress still emit. | Summons appear at their resolved spawn locations. The broken lattice sheds rays. Remaining scene rows mix local drama with offscreen news and counters. | [Scenes](../../src/engine/scenes.ts), [summons](../../src/engine/aiActions.ts), [kill events](../../src/engine/killHandlers.ts) |
 | GT-033 | P2 · Open | Titan `The wake of … Follow the devastation.` | The existing terrain wake should form the discoverable trail: consistent direction, scale and material disturbance, with a visual point of entry if the trail begins offscreen. | [TitanRuntime.update](../../src/engine/titans.ts#L169) |
 
 ## Surfaces outside ordinary floating text
@@ -208,6 +240,12 @@ These are part of the audit, not automatic exceptions to the law. Active gamepla
 | GT-038 | P2 · Review; gathers implemented | Skill refusals, `cannot sustain`, `no mines`, interaction reasons. Underfilled/unfinished gather captions replaced by GT-019 fizzles. | Remaining: show the unavailable resource, absent deployables or obstructed target at the relevant control/object. Retain optional diagnostic details where useful; do not make the player read a refusal to understand action failure. | [Casting coverage](casting-cues.md), [sustain](../../src/engine/world.ts#L36353), [mines](../../src/engine/world.ts#L36977), [skill refusals](../../src/engine/world.ts#L57132) |
 | GT-039 | P3 · Review | Damage/healing numbers, XP, gains, pickup/drop names, counters, exact resource values. | Review density and optional settings separately from mechanic captions. Item identity and exact values are not proven violations merely because the scanner finds text. Visual impact still carries the event. | [float kinds](../../src/world/bulletins.ts#L227), [drawTexts](../../src/render/renderer.ts#L7196) |
 | GT-040 | P3 · Review | Status labels, hovered buff labels, tooltips, journal, dialogue, bind hints, device/error messages. | Preserve optional reference/identity and operational messages while auditing any active instruction masquerading as a label. `Winded` in a status definition is not an extra `winded!` event. | [status definitions](../../src/engine/status.ts), [buff hover](../../src/render/renderer.ts#L8076), [panels](../../src/ui/panels.ts), [combat-readability policy](combat-readability.md) |
+
+## Puzzle interactions
+
+| ID | Priority / state | Trigger | Visual family | Source |
+|---|---|---|---|---|
+| GT-041 | P2 · Implemented, playtest pending | All native riddle prompts and shared puzzle completion caption retired. | Refrain turn handoff, replay, refusal, falter, tempo break, paired timeout, ice refusal and grave depth use the affected nodes. The reward and inspection status remain available. | [Puzzle engine](../../src/engine/puzzles.ts), [authored kinds](../../src/data/puzzles.ts), [probe](../../balance/probe_puzzles.ts) |
 
 ## Existing systems to extend
 
@@ -238,20 +276,21 @@ Run from the repository root:
 node scripts/audit-gameplay-text.mjs
 ```
 
-The [scanner](../../scripts/audit-gameplay-text.mjs) uses the installed TypeScript parser and scans `src/**/*.ts` / `tsx`. It writes [a navigable Markdown inventory](../../balance/reports/gameplay-text-audit/inventory.md) and [structured JSON](../../balance/reports/gameplay-text-audit/inventory.json) to the ignored reports directory. Regenerate those local artifacts after pulling the repository; this curated backlog is the durable record.
+The [scanner](../../scripts/audit-gameplay-text.mjs) parses the TypeScript game sources. The [topic register](../../balance/reports/gameplay-text-audit/popups.md), [source inventory](../../balance/reports/gameplay-text-audit/inventory.md) and [JSON](../../balance/reports/gameplay-text-audit/inventory.json) are local reports. Regenerate them for the checkout under review.
 
-Snapshot: **841 source files** scanned on 2026-09-27 from this pass's isolated
-commit contents. These are discovery candidates, not the count of remaining effects.
+The November sweep scanned **1,179 source files**. It found **301 direct field-text sites**, down from 360, and **138 direct notices**, down from 150. The expanded inventory also found the following routes.
 
-| Category | Candidate sites | Interpretation |
+| Route | Sites | What is included |
 |---|---:|---|
-| `.text(...)` | 389 | Includes dynamic messages, numbers, reference calls and the internal `cry` forwarding call. These are not all combat captions. |
-| `.cry(...)` | 0 | No current call sites; the compatibility wrapper and its downstream `.text` remain. |
-| `.notice(...)` | 150 | Includes world news and gameplay instructions; trace purpose. |
-| `.tell(...)` | 19 | Candidate wrappers, currently Odyssey calls; overlap downstream notice output. |
-| Selected authored text fields | 542 | Literal/template `announce`, `signal(s)`, `warn`, `note`, selected `…Text`, and `text` fields; may be unused or reference-only. Generic names/labels/descriptions are deliberately excluded. |
-| Canvas `fillText` / `strokeText` | 112 | Includes rendering of the shared text stream, HUD, names, numbers and optional hover/readout surfaces; GT-023 adds the functional stack count for mirrored buff banks. |
+| Puzzle prompts and combat cries | 0 native callers | Their extension hooks remain discoverable if a caller is added. |
+| Other world announcements | 15 | Area occurrences, terrain, falling strongholds and encounter payouts. The scanner checks departure callers and omits silent arguments. |
+| Odyssey dispatches and bulletin writers | 19 and 49 | The notice feed receives their resulting messages. |
+| Action refusals | 114 | Reasons supplied by controls, skills, inventory and services. |
+| Damage numbers and pickup feed | 36 and 9 | Exact figures and item identities. |
+| World labels and panel toasts | 16 and 4 | Queued labels, nearby or hovered destinations, and Vault confirmations. |
+| Authored text candidates | 589 | Selected literal, template and grouped fields. Some are unused or for reference. |
+| Direct Canvas text | 132 | Shared text painting, HUD values, identity, objectives and optional readouts. |
 
-**Do not add these into a count of messages or violations.** Discovery matches call spelling, not receiver types or runtime reachability. Dynamic emitters can expand to many authored lines; data rows and consumers overlap. Aliased/computed calls, HTML/DOM templates and localization are not exhaustively traced. The first 40 families above are manually triaged entry points, not a claim that every candidate has been reviewed.
+These are source sites. A single template can express many events and a wrapper appears alongside its downstream delivery. A separate visual may live on the actor or in the renderer. The register records the adjacent effect only when it can establish that adjacency in the same block. Dynamic aliases, arbitrary DOM templates, third-party code and whether a conditional event occurs in a particular playthrough are outside source enumeration.
 
 One systemic finding: unkinded floating text bypasses per-kind preferences in `drawTexts`, and the `combat` kind defaults on. Muting combat captions is therefore neither a complete audit nor a solution to the design requirement. Build the meaningful cues and retire their actual emitters.

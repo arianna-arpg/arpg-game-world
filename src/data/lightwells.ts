@@ -47,7 +47,7 @@ registerLightwell({ kind: 'lantern_totem', feed: 3.5 });
 // pumpkin or lose the porch light. No decay: only mouths empty it.
 registerLightwell({
   kind: 'jack_o_lantern', feed: 3, pool: 40,
-  out: { text: 'the gourd-light dies', color: '#e8a050' },
+  out: { color: '#e8a050' },
 });
 registerLightwell({ kind: 'star_lantern', feed: 3 });
 
@@ -62,7 +62,7 @@ registerLightwell({ kind: 'star_lantern', feed: 3 });
 registerLightwell({
   kind: 'gloomwell', feed: 9, pool: 26, drainPerResident: 1, decayPerSec: 0.35,
   dimExp: 0.5, minReachFrac: 0.25,
-  out: { text: 'the light gutters out…', color: '#8a7ab8' },
+  out: { color: '#8a7ab8' },
 });
 
 // THE KINDLED WICK — the player-planted votive (the Kindle skill): smaller
@@ -70,7 +70,7 @@ registerLightwell({
 // through spawnLightwell's poolMul (effectDuration folds in at plant time).
 registerLightwell({
   kind: 'kindled_wick', feed: 7, pool: 18, dimExp: 0.5, minReachFrac: 0.25,
-  out: { text: 'the wick is spent', color: '#c8b088' },
+  out: { color: '#c8b088' },
 });
 
 // THE GUTTERGLOW MOTE — the kill-shed light (the Gutterglow support gem's
@@ -81,7 +81,7 @@ registerLightwell({
 registerLightwell({
   kind: 'gutterglow_mote', feed: 6, pool: 10, decayPerSec: 0.8,
   dimExp: 0.5, minReachFrac: 0.25,
-  out: { text: 'the mote gutters', color: '#e8c078' },
+  out: { color: '#e8c078' },
 });
 
 // --- Runtime doodad rules (the creeps.ts registerDoodadRule idiom — open

@@ -56,7 +56,9 @@ const w = makeSimWorld('warrior', 0x9e3d5);
   const stillFloat = headNews.filter(s => { const i = src.indexOf(s); if (i < 0) return false; const head = src.lastIndexOf('this.', i); return src.slice(head, i).startsWith('this.text('); });
   check('C2 none of the sampled world-news lines float at the head any more', stillFloat.length === 0, stillFloat.join(' | '));
   const theater = ['src/data/theater.ts', 'src/data/pilgrimage.ts', 'src/data/warfront.ts'].map(f => readFileSync(f, 'utf8')).join('\n');
-  check('C3 the theater arrivals ride the feed (no w.text at the head; w.notice with a channel)', !/w\.text\(vec\(w\.player\.pos/.test(theater) && (theater.match(/w\.notice\(/g) ?? []).length >= 8);
+  check('C3 the theater arrivals march silently in physical formation (neither w.text nor w.notice)',
+    !/w\.text\(vec\(w\.player\.pos/.test(theater) && !/w\.notice\(/.test(theater)
+    && (theater.match(/formation:\s*\{/g) ?? []).length >= 6 && /patrolFormation/.test(theater));
   const pk = ['deepwinter', 'longNight', 'wraithsail', 'verminfall', 'unsealing', 'crusade'].map(n => readFileSync(`src/packages/defs/${n}.ts`, 'utf8')).join('\n');
   check('C4 the event epilogues ride the feed (ctx.notice with a channel)', (pk.match(/ctx\.notice\(/g) ?? []).length >= 8 && /ctx\.notice\([^;]*'war'\)/.test(pk) && /ctx\.notice\([^;]*'events'\)/.test(pk));
 }

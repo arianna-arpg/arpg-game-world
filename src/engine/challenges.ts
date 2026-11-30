@@ -1,4 +1,5 @@
 import { mechanicBurst } from '../data/mechanicVisuals';
+import { worldMoment } from '../data/worldMoments';
 import { Actor } from './actor';
 import { SECONDARY_LOOKS } from '../data/secondaryVisuals';
 import { buffWithSource } from './buffSource';
@@ -63,8 +64,10 @@ export class Challenges {
       if (guaranteed) state.guaranteedAt = this.w.time + s.guaranteedResetEvery!;
       owner.cooldowns.delete(state.host.def.id); owner.cooldownTotals.delete(state.host.def.id);
       state.primed = true;
-      owner.addBuff(buffWithSource({ type: 'buff', id: this.readyId(state), label: 'Reopening Ready', duration: 999999, mods: [] }, state.host));
-      this.w.text(owner.pos, 'Goad reset — reopen the wound', '#e0a078', 12);
+      owner.addBuff(buffWithSource({ type: 'buff', id: this.readyId(state), label: 'Reopening Ready', duration: 999999,
+        buffLook: { subject: 'wound', pose: 'hand', color: '#e0a078' }, mods: [] }, state.host));
+      this.w.flashes.push({ fx: worldMoment('challengeReady'), pos: { ...owner.pos }, recoveryCueTier: owner.tier,
+        radius: owner.radius, color: '#e0a078', life: 0.38, maxLife: 0.38 });
     }
   }
 
