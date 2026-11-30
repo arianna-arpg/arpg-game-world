@@ -8,13 +8,14 @@ import { regionKind } from '../../world/regions';
 export function storyPointVisible(
   world: Pick<World, 'zone' | 'player' | 'walk'>, point: Vec2, tier = 0,
   stacks: readonly { rect: {x:number;y:number;w:number;h:number} }[] = [],
+  viewerTier = world.player?.tier ?? 0,
 ): boolean {
-  if (tier === (world.player?.tier ?? 0)) return true;
+  if (tier === viewerTier) return true;
   const covered = world.zone?.tiers?.exposure === 'covered' || stacks.some(({rect:r}) =>
     point.x > r.x && point.x < r.x+r.w && point.y > r.y && point.y < r.y+r.h);
   if (!covered) return true;
   const region = regionKind(world.walk?.regionAt?.(point.x,point.y));
   if (!region?.tierLink) return false;
   const span = linkSpanOf(region);
-  return span.includes(tier) && span.includes(world.player?.tier ?? 0);
+  return span.includes(tier) && span.includes(viewerTier);
 }

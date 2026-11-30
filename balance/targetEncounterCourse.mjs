@@ -1,5 +1,6 @@
 // Browser-only QA. Evidence comes from world releases and the live compositor.
 import { arena, prepareSkill } from './skillVisualFixture';
+import { preparePreviewFaces } from './previewAbilityFaces.mjs';
 import { combinedEncounters } from './targetEncounterFollowups.mjs';
 import { passiveLoadout, extendedLoadout } from './passiveEncounterLoadouts.mjs';
 import { SKILLS } from '../src/data/skills';
@@ -1166,12 +1167,13 @@ export function finish() {
   return [...rows.values()];
 }
 
-export function cooldownStudy() {
+export async function cooldownStudy() {
   __game.account().ledger.prologue_lived=1;__game.devStartRun('warrior');__game.ui.hideAll();__game.hold(true);
   const r=__game.renderer,{w,p,ally,enemy}=arena();
   w.meta.allocated.add('route_wis_accent_funeral_clock');w.recalcSeat(w.localSeat);
   const ids=['summon_skeleton','summon_stone_golem','cleave'];
   p.skills=ids.map(id=>makeSkillInstance(SKILLS[id]));
+  await preparePreviewFaces('skill',ids);
   [5,.15,5].forEach((v,i)=>p.cooldowns.set(ids[i],v));
   w.kill(ally,false,enemy);
   const rows=procCueRows(p),cue=rows.find(q=>q.id==='route_funeral_clock');

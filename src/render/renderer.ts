@@ -88,7 +88,7 @@ import { GRAB_VERB_LABEL } from '../engine/grab';
 import { PLY_CFG } from '../engine/plies';
 import { SEG_CFG, segLook, segR, segsHittable } from '../engine/segments';
 import { CHARGE_DEFS, chargeColor } from '../engine/charges';
-import { REMNANT_KINDS } from '../data/remnants';
+import { ELEMENTAL_REMNANT_MARKS, REMNANT_KINDS } from '../data/remnants';
 import { ORB_DEFS } from '../data/orbs';
 import { RUNE_INFO } from '../data/invocations';
 import { comboCueRows } from '../engine/comboCues';
@@ -99,7 +99,7 @@ import { procCueRows } from '../engine/procCues';
 import { drawBuffMagazine, drawCooldownReturn, drawProcBody, drawProcHud, drawProcBuff } from './vis/procCueLayer';
 import { drawPayloadBody, drawPayloadHud, drawPayloadPlacements } from './vis/payloadCueLayer';
 import { drawPoolVents, drawPoolVentHud } from './vis/reserveCueLayer';
-import { CORPSE_CFG, LOW_LIFE_FLASH_SEC, SNOW_CFG } from '../engine/world';
+import { CORPSE_CFG, LOW_LIFE_FLASH_SEC, REMNANT_COLORS, SNOW_CFG } from '../engine/world';
 import type { NpcSpeechLine, Seat, World } from '../engine/world';
 import { DIALOGUE_CFG } from '../data/dialogue';
 import { SPEECH_ATTENTION_CFG } from '../data/speechAttention';
@@ -217,7 +217,7 @@ import { drawEffectVoice } from './vis/effectVoice';
 import './vis/projectileEndVoice';
 import { PROJECTILE_END_STYLE } from '../data/projectileEndings';
 import './vis/attackSequenceVoice';
-import './vis/skillBurstVoice';
+import { drawSkillMark } from './vis/skillBurstVoice';
 import { mechanicMarks } from '../engine/mechanicMarks';
 import { drawDeathBurstMark, drawMechanicField, drawMechanicLink, drawMechanicMarks } from './vis/mechanicVisuals';
 import './vis/skillStrikeVoice';
@@ -227,7 +227,7 @@ import { drawRecallMark, drawSelfBanks } from './vis/skillSelfVoice';
 import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
-import { skillTetherVisual } from '../engine/skillTetherVisual';
+import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
 import { drawProjectileHead } from './vis/projectileHead';
 import type { SkillFieldVisual } from '../engine/skillFieldVisual';
@@ -336,20 +336,22 @@ function crownedGlyphSprite(fontPx: number, ring: string): HTMLCanvasElement {
   });
 }
 
-function remnantSprite(color: string): HTMLCanvasElement {
-  return baked(`remnant|${color}`, 60, 60, c => {
-    c.shadowColor = color;
-    c.shadowBlur = 10;
-    c.fillStyle = color;
-    c.beginPath();
-    c.moveTo(0, -8); c.lineTo(5, 0); c.lineTo(0, 8); c.lineTo(-5, 0);
-    c.closePath();
-    c.fill();
-    c.shadowBlur = 0;
-    c.strokeStyle = 'rgba(255,255,255,0.75)';
-    c.lineWidth = 1.2;
-    c.stroke();
-  });
+type RemnantMark = Parameters<typeof drawSkillMark>[1];
+function paintRemnant(ctx: CanvasRenderingContext2D, color: string, mark?: RemnantMark): void {
+  if (mark) {
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = ctx.fillStyle = '#1c1924'; ctx.lineWidth = 3.6;
+    drawSkillMark(ctx, mark, 7.8, .5);
+    ctx.shadowColor = color; ctx.shadowBlur = 4;
+    ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 1.6;
+    drawSkillMark(ctx, mark, 7, .5);
+  } else {
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5, 0); ctx.lineTo(0, 8); ctx.lineTo(-5, 0); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = '#eee3d6'; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+}
+function remnantSprite(color: string, mark?: RemnantMark): HTMLCanvasElement {
+  return baked(['remnant', color, mark ?? ''].join('|'), 60, 60, ctx => paintRemnant(ctx, color, mark));
 }
 
 function flashDiscSprite(color: string): HTMLCanvasElement {
@@ -1165,7 +1167,8 @@ export class Renderer {
       const fx0 = this.cam.x, fy0 = this.cam.y, fx1 = fx0 + vw, fy1 = fy0 + vh;
       for (const f of world.flashes) {
         if (f.projectileEnd) {
-          const pad = PROJECTILE_END_STYLE.maxRadius * PROJECTILE_END_STYLE.drawReach + world.shake;
+          const radius = Math.max(f.radius, PROJECTILE_END_STYLE.minRadius);
+          const pad = radius * (PROJECTILE_END_STYLE.drawReach + cosmeticProjectileExtent(f.projectileEnd.skin)) + world.shake;
           if (f.pos.x < camAt.x - pad || f.pos.y < camAt.y - pad
             || f.pos.x > camAt.x + vw + pad || f.pos.y > camAt.y + vh + pad) continue;
         }
@@ -5364,8 +5367,7 @@ export class Renderer {
         }
       }
       // FISSURE FRACTURES (Zone.seg): the crack IS the hitbox — a jagged
-      // line the capsule's width, not a disc. Deterministic jitter (seeded
-      // off the segment's own coordinates) keeps every frame's crack the
+      // line the capsule's width, not a disc. The field's layout seed keeps every frame's crack the
       // same crack. Volatile segments run hot; armed aftershock segments
       // glow gold for the run-over game.
       if (z.seg) {
@@ -5373,7 +5375,7 @@ export class Renderer {
         const dx = s.bx - s.ax, dy = s.by - s.ay;
         const len = Math.hypot(dx, dy) || 1;
         const nx = -dy / len, ny = dx / len;
-        const seed = (s.ax * 13.37 + s.ay * 7.77) % Math.PI;
+        const seed = (z.layoutSeed ?? 0) % Math.PI;
         const armed = z.exploded && z.linger > 0 && z.armed;
         const hot = z.volatile && z.exploded && z.linger > 0;
         ctx.beginPath();
@@ -5625,19 +5627,13 @@ export class Renderer {
   private drawDeathBursts(world: World): void {
     const { ctx } = this;
     const t = world.time, tMs = t * 1000;
-    // THE TEAM READ (co-op safe): a burst spares its OWN team (isBurstTarget),
-    // so each danger ring is judged against every hero THIS SCREEN draws for —
-    // couchHeroes() walks the CONTROLLED bodies (the possession seam's
-    // pointer), so a ridden enemy-team husk reads honestly, and one threatened
-    // couch seat holds the ring at full strength for the whole shared frame.
-    // Snapshot-fed client rows carry the team over the wire (DeathBurstW.tm),
-    // so a client softens the same rings its host does; a row without one (an
-    // old host's wire) compares unequal to every hero team and keeps the
-    // classic full-strength ring — never a false "safe".
+    // A burst can hit opposing bodies on its own floor. One exposed local
+    // hero keeps the shared warning bright, including a possessed body.
+    // Unknown team or floor on older hosts gives no exemption on that basis.
     const heroes = world.couchHeroes();
     const bc = VIS_CFG.deathBurst;
     for (const b of world.deathBurstsView()) {
-      if (b.tier !== undefined && !this.companionCuePointVisible(b.pos, b.tier, world)) continue;
+      if (b.tier !== undefined && !heroes.some(h => storyPointVisible(world, b.pos, b.tier, this.stacked, h.tier))) continue;
       // Refuse non-finite work (same contract as drawFlash): the gradient
       // calls below are the ONE canvas surface that THROWS on a bad number
       // (arcs merely no-op), and a single poisoned burst — baked from a dying
@@ -5651,7 +5647,7 @@ export class Renderer {
       // SPARED = this burst cannot touch anyone we draw for. Its command cues
       // (danger ring, arming blink) take the sparedAlpha/sparedWidth/sparedDash
       // haircut below; body cues and the colour stay untouched.
-      const spared = heroes.every(h => h.team === b.team);
+      const spared = heroes.every(h => h.team === b.team || (b.tier !== undefined && h.tier !== b.tier));
       if (b.phase === 'gather') {
         // 0→1 coalesce progress; a zero-coalesce burst (possible only through
         // poisoned data — the stat floor keeps real ones > 0) draws fully
@@ -7369,8 +7365,8 @@ export class Renderer {
         ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.globalAlpha = 1;
-        drawSkillField(ctx, { skillId: aura.inst.def.id, pos: a.pos, radius: aura.radius,
-          color, shape: aura.shape, facing: a.facing, delay: 0, exploded: true,
+        drawSkillField(ctx, { skillId: aura.inst.def.id, layoutSeed: aura.layoutSeed ?? a.id, pos: a.pos, radius: aura.radius,
+          color, shape: aura.shape, facing: aura.shape === AOE_SHAPE.circle ? 0 : a.facing, delay: 0, exploded: true,
           linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
       }
     }
@@ -7571,7 +7567,7 @@ export class Renderer {
     const vy0 = canCull ? this.cam.y - cullPad : -Infinity;
     const vx1 = canCull ? this.cam.x + viewW + cullPad : Infinity;
     const vy1 = canCull ? this.cam.y + viewH + cullPad : Infinity;
-    if (avoidLabels) this.rewardLabelLayout.begin(world.drops.map(d => d.item.kind === 'gear' ? d.item.item.uid : d),
+    if (avoidLabels) this.rewardLabelLayout.begin(world.drops.map(d => d.item.kind === 'gear' ? d.item.item.uid ?? d : d),
       this.visibleCombatBodies(world).map(a => combatBodyRect(a.pos, Math.max(a.radius, D.rewardClearance / 2))),
       { x: this.cam?.x ?? 0, y: this.cam?.y ?? 0, w: viewW, h: viewH });
     for (const d of world.drops) {
@@ -7633,7 +7629,7 @@ export class Renderer {
           widths.set(wKey, w);
         }
         const anchor = { x: d.pos.x, y: y - D.labelLift };
-        const placed = avoidLabels ? this.rewardLabelLayout.place(item.item.uid, anchor, w + D.labelPadX * 2, D.labelPillH,
+        const placed = avoidLabels ? this.rewardLabelLayout.place(item.item.uid ?? d, anchor, w + D.labelPadX * 2, D.labelPillH,
           r => this.labelRevealAt(world, { x: r.x + r.w / 2, y: r.y }) > .05) :
           { x: anchor.x - w / 2 - D.labelPadX, y: anchor.y, w: w + D.labelPadX * 2, h: D.labelPillH };
         if (placed) {
@@ -7886,8 +7882,7 @@ export class Renderer {
     for (const a of world.actors) if (a !== world.player && remaining) draw(a);
   }
 
-  /** Remnants: slow-spinning shards of leftover power (elemental trio +
-   *  registry fragment kinds, tinted from their defining data). */
+  /** Ground silhouettes use the same material marks as their combat effects. */
   private drawRemnants(world: World): void {
     const remnants = world.remnants;
     if (!remnants.length) return;
@@ -7904,31 +7899,22 @@ export class Renderer {
     for (let i = 0; i < remnants.length; i++) {
       const r = remnants[i];
       if (canCull && (r.pos.x < vx0 || r.pos.x > vx1 || r.pos.y < vy0 || r.pos.y > vy1)) continue;
-      const color = r.element === 'fire' ? '#ff7a3a'
-        : r.element === 'cold' ? '#7ac8e8'
-        : r.element === 'lightning' ? '#ffe14a'
-        : REMNANT_KINDS[r.kind ?? '']?.color ?? '#c8c8c8';
+      if (!this.companionCuePointVisible(r.pos, r.tier ?? world.spoilStoryAt(r.pos), world)) continue;
+      const kind = r.kind ? REMNANT_KINDS[r.kind] : undefined;
+      const color = r.element ? REMNANT_COLORS[r.element] : kind?.color ?? '#c8c8c8';
+      const mark = r.element ? ELEMENTAL_REMNANT_MARKS[r.element] : kind?.groundMark;
       const y = r.pos.y + Math.sin(r.bob) * 2.5;
-      const fade = Math.min(1, r.life / 2);
       ctx.save();
       ctx.translate(r.pos.x, y);
-      ctx.rotate(t * 1.6);
-      ctx.globalAlpha = 0.9 * fade;
+      ctx.globalAlpha *= .95 * Math.min(1, Math.max(0, r.life / 2));
+      ctx.rotate(mark ? -Math.PI / 2 + .16 * Math.sin(r.bob) : t * 1.6);
       if (hasDoc) {
-        const spr = remnantSprite(color);
-        ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+        const sprite = remnantSprite(color, mark);
+        ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
       } else {
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(0, -8); ctx.lineTo(5, 0); ctx.lineTo(0, 8); ctx.lineTo(-5, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+        paintRemnant(ctx, color, mark);
       }
       ctx.restore();
-      ctx.globalAlpha = 1;
     }
   }
 
@@ -8024,7 +8010,8 @@ export class Renderer {
   private drawTethers(world: World): void {
     const { ctx } = this;
     const rows = world.remoteSkillTethers ?? world.tethers.map(skillTetherVisual);
-    for (const row of rows) {
+    for (const sampled of rows) {
+      const row = world.remoteSkillTethers ? predictedTetherPose(sampled, world) : sampled;
       if (row.fromTier !== undefined && row.toTier !== undefined && !this.feedingTransferVisible(
         { x: row.ax, y: row.ay }, { fromTier: row.fromTier, toTier: row.toTier, to: { x: row.bx, y: row.by } }, world)) continue;
       drawSkillTether(ctx, row, world.time);

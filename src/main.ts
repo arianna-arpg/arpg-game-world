@@ -2542,10 +2542,8 @@ function broadcastSnapshot(): void {
 
 /** Client: apply the latest host snapshot — INTERPOLATED prev→latest over one
  *  snapshot interval — to the render-shell world and draw it (no sim runs here;
- *  the host owns the simulation). Actor POSITIONS + facing are smoothed via the
- *  prev→latest lerp; renderer effects keyed on performance.now() (aura/dome/font
- *  pulses, spins) advance locally; everything else sampled from the snapshot
- *  (cast-bar fill, item/orb bobs) steps at the 20Hz wire rate — acceptable for MVP. */
+ *  the host owns the simulation). Actors, flights, tethers, cast warnings and fading
+ *  effects share a sampled clock. Input prediction then positions the local hero. */
 function clientApplyAndRender(dt: number): void {
   snapAccum += dt;
   const alpha = Math.min(1, snapAccum / SNAP_INTERVAL);

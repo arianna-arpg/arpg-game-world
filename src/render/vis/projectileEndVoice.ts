@@ -22,7 +22,7 @@ function drawLodgedShaft(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash, cue
   const quiver = cfg.quiverFraction > 0 ? Math.min(1, Math.max(0, (elapsed - contact) / cfg.quiverFraction)) : 1;
   const alpha = cfg.fadeFraction > 0 ? Math.min(1, remaining / cfg.fadeFraction) : 1;
   const dx = Math.cos(dir), dy = Math.sin(dir);
-  const seat = (cosmeticStyle(COSMETIC_PROJECTILES, cue.skin)?.embedAt ?? 0) * r;
+  const seat = (cosmeticStyle(COSMETIC_PROJECTILES, cue.skin)?.embedAt ?? 0) * f.radius;
   const carry = wall ? 0 : seat + cfg.carryR * r * fall * (2 - fall);
   const floorY = wall ? 0 : cfg.dropR * r;
   const x = dx * carry, y = dy * carry + floorY * fall * fall;
@@ -40,11 +40,11 @@ function drawLodgedShaft(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash, cue
   ctx.save(); ctx.translate(x, y); ctx.rotate(heading);
   if (planted) {
     // The buried point stays out of view. Only the exposed shaft pivots on impact.
-    const reach = r * PROJECTILE_END_STYLE.drawReach;
+    const reach = Math.max(r, f.radius) * PROJECTILE_END_STYLE.drawReach;
     ctx.beginPath(); ctx.rect(-reach, -reach, reach, reach * 2); ctx.clip();
   }
   ctx.scale(length, 1); ctx.translate(-seat, 0); ctx.rotate(-dir);
-  drawEndingHead(ctx, f, cue, r, dir);
+  drawEndingHead(ctx, f, cue, f.radius, dir);
   ctx.restore();
   if (planted && quiver < 1) {
     ctx.fillStyle = withAlpha(wall ? '#b9aa93' : '#997650', .79 * (1 - quiver));
@@ -70,7 +70,6 @@ registerEffectVoice('projectileEnd', (ctx, f, remaining) => {
   const count = PROJECTILE_ENDINGS[kind].pieces;
   ctx.save();
   ctx.translate(f.pos.x, f.pos.y);
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (kind === 'lodge') {
     drawLodgedShaft(ctx, f, cue, r, dir, remaining);
     ctx.restore();
@@ -94,13 +93,14 @@ registerEffectVoice('projectileEnd', (ctx, f, remaining) => {
     const wobble = solid ? Math.sin(u * 32) * Math.exp(-u * 12) * .18 : 0;
     const heading = dir + wobble;
     ctx.translate(dx * travel, dy * travel + hop);
-    const size = solid ? r : r * (.35 + .65 * headAlpha);
+    const size = solid ? f.radius : f.radius * (.35 + .65 * headAlpha);
     ctx.globalAlpha *= headAlpha;
     drawEndingHead(ctx, f, cue, size, heading);
     ctx.restore();
   }
   // Open air carries a little forward momentum; masonry sends debris back along
   // the incoming side. Seeded trajectories stay continuous across frames and peers.
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const dust = solid ? Math.max(0, 1 - u * 3.6) : remaining;
   if (dust > 0) for (let i = 0; i < count; i++) {
     const seed = hash01(f.pos.x + i * 17, f.pos.y + i * 7);

@@ -1,7 +1,11 @@
 import type { World } from './world';
+import { hash01 } from './hash';
+import { visualMotionId } from './visualMotion';
 
 /** Optional geometry and animation samples for an already resolved hit. */
 export interface FieldImpactDetail {
+  /** Layout shared with the source field, including subsequent pulses. */
+  layoutSeed?: number;
   /** Simulation time at impact, so successive gusts advance and replicas agree. */
   flowAt?: number;
   /** Fraction of the channel's native damage ramp at the instant the beat was paid. */
@@ -18,6 +22,8 @@ export function copyFieldImpact(detail?: FieldImpactDetail): FieldImpactDetail |
  * skill instance, damage, update method or simulated zone is reconstructed. */
 export interface SkillFieldVisual {
   skillId: string;
+  layoutSeed?: number;
+  motionId?: number;
   pos: { x: number; y: number };
   radius: number; color: string; shape: number; facing: number;
   delay: number; exploded: boolean; linger: number;
@@ -30,9 +36,21 @@ export interface SkillFieldVisual {
   lobFrom?: { x: number; y: number }; lobArc?: number;
   pulse?: { left: number; next: number; radiusMult: number };
 }
+/** Pick once at the original location, independently of gameplay randomness. */
+export function placementLayoutSeed(field: { pos: {x:number; y:number}; layoutSeed?: number }, owner = 0): number {
+  return field.layoutSeed ??= Math.floor(hash01(Math.round(field.pos.x), Math.round(field.pos.y), owner) * 0x100000000);
+}
+export function fieldLayoutSeed(z: World['zones'][number]): number {
+  // Successive beats from a channel share the caster's pattern.
+  if (z.inst.def.castMode === 'channel') return z.layoutSeed ??= z.caster.id;
+  return placementLayoutSeed(z, z.caster.id);
+}
+// Two overlapping casts may have the same source and layout. Only the same
+// surviving placement can interpolate across snapshots. IDs die with the zone.
 export function skillFieldVisual(z: World['zones'][number], time: number): SkillFieldVisual {
+  const motionId = z.follow || z.anchor || z.seek || z.drift ? visualMotionId(z) : undefined;
   return {
-    skillId: z.skillVisualId ?? z.inst.def.id, pos: { ...z.pos }, radius: z.radius, color: z.color,
+    skillId: z.skillVisualId ?? z.inst.def.id, layoutSeed: fieldLayoutSeed(z), motionId, pos: { ...z.pos }, radius: z.radius, color: z.color,
     shape: z.shape, facing: z.facing, delay: z.delay, exploded: z.exploded,
     linger: z.linger, strength: z.fieldStrength, tier: z.tier ?? z.caster.tier ?? 0, hitAll: z.hitAll,
     telegraph: (z.inst.def.delivery as { telegraph?: number }).telegraph ?? 1,
@@ -47,4 +65,18 @@ export function cloneSkillFieldVisual(z: SkillFieldVisual): SkillFieldVisual {
   return { ...z, pos: { ...z.pos }, onGround: z.onGround?.slice(),
     seg: z.seg ? { ...z.seg } : undefined, lobFrom: z.lobFrom ? { ...z.lobFrom } : undefined,
     pulse: z.pulse ? { ...z.pulse } : undefined };
+}
+
+export function sampleSkillFields(current: SkillFieldVisual[], previous: SkillFieldVisual[] | undefined, alpha: number): SkillFieldVisual[] {
+  const rows = current.map(cloneSkillFieldVisual);
+  if (alpha >= 1 || !previous?.length || !rows.some(z => z.motionId !== undefined)) return rows;
+  const byId = new Map<number, SkillFieldVisual>();
+  for (const z of previous) if (z.motionId !== undefined) byId.set(z.motionId, z);
+  for (const z of rows) {
+    const from = z.motionId === undefined ? undefined : byId.get(z.motionId);
+    if (!from || from.tier !== z.tier || from.skillId !== z.skillId) continue;
+    z.pos.x = from.pos.x + (z.pos.x - from.pos.x) * alpha;
+    z.pos.y = from.pos.y + (z.pos.y - from.pos.y) * alpha;
+  }
+  return rows;
 }

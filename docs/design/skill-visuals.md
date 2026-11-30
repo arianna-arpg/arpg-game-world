@@ -45,6 +45,22 @@ segments, lobs and pulse timing. Replicas do not create simulated damage zones.
 Missing fields from an older host clear the previous view; changing rooms clears
 it immediately. Animation uses simulation time or flight age, never frame RNG.
 
+The combat motion course runs with `node balance/skill-impact-ui.cjs --combat-motion`.
+It compares five native and replica frames within a network update, stretches every
+tether pattern through its spacing thresholds and checks the landing silhouette of
+every projectile skill and Wardrobe projectile skin. The head keeps its flight
+radius at impact. Debris size is tuned separately. A newly armed or cancelled
+warning uses the host's current state. Surviving casts and links follow the same
+clock as the visible actors, including the guest's predicted tether endpoint.
+
+The same course checks the gather warning of every monster with a death burst
+or an explosion-on-death stat. Contact and timed orbs travel on the floor
+where the monster died. A visible blast on another floor has a dashed radius.
+One exposed couch player keeps the shared warning at full strength.
+Bridge obstacles retain their floor on guests. The course also compares
+life, mana, energy shield and absorb transfers between network updates,
+including a repeated gain and the expiry of the last gain.
+
 The shared-color study tests identity without palette differences. Distinct
 profile tuples provide a coverage guard, not proof that all close relatives
 will be identifiable at combat speed.
@@ -172,6 +188,23 @@ were not modified. Full destination compilation remains part of integration.
 That preflight predates the flight/field pass; repeat it for the new commit.
 
 ## Verification and preview
+
+Traveling ground keeps its internal layout as it follows a bearer, seeks a
+target, drifts, or grows. The host assigns a layout seed before zone movement.
+Field samples, repeated impacts and co-op snapshots carry it. Replicas follow
+each moving placement between updates by its own ID, including overlapping
+casts of the same skill. A circular aura
+uses its bearer's identity and keeps its heading when the bearer turns. Faced
+shapes follow their tested bearing. Terrain-qualified strikes still sample the
+ground they actually cover. Blizzard density follows the channel ramp while
+wind and falling ice advance on the simulation clock.
+
+Run `node balance/skill-impact-ui.cjs --field-motion` for translated pixel
+comparisons across the field registries, native moving deliveries and late-join
+playback. Set `SKILL_COVERAGE_REPORT` to an HTML path to save the two animated
+encounters. The course checks the skill/support catalog against the website
+selections and verifies the hotbar draws the decoded paintings for both featured
+skills. Encounter captures that change a loadout prepare its art before drawing.
 
 - `npm run check`
 - `npm run probe -- skillvisuals`

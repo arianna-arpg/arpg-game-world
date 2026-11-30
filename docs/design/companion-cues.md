@@ -52,10 +52,20 @@ remain unchanged. Zero-power Bloom has no blast marker; an actual Bloom uses the
 same radius as its damage. A decaying body collapses only after actual death;
 an Undying interception plays its recovery instead.
 
-Existing ground remnant shapes remain. Collection now uses GT-023's material
-gain, stored bank and release gestures on the body and HUD. Elemental banks
-persist until a matching cast really consumes them. Registry fragment buffs
-show their actual stacks; a capped charge pickup produces no invented gain.
+Each elemental remnant has a ground silhouette. Registry fragments select theirs
+with `RemnantKindDef.groundMark`. The shared shard is the fallback for an
+unassigned mark. All three production paths stamp the source story, and the
+same story determines who can collect the pickup. Collection uses GT-023's
+gain, bank and release gestures. Elemental banks last until a matching cast
+consumes them. Registry fragment buffs show their actual stacks.
+
+Party guests receive the available remnants and usable monster corpses,
+including their story, remaining lifetime and any spill origin. Gathering a
+corpse moves its targeting point immediately. Collection, consumption and
+expiry remove the ground object on the next authoritative update. Homing orbs
+and magnet pickups interpolate between updates of the same drop. Run
+`node balance/skill-impact-ui.cjs --ground-pickups` for matched host and guest
+frames, cast and kill drops, corpse skills, floor visibility and room changes.
 
 ## Authoring, mirroring and validation
 

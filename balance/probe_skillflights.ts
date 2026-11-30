@@ -7,7 +7,7 @@ import { SKILL_FLIGHTS, SKILL_FIELDS, SKILL_BEAMS, skillBeamVoice } from '../src
 import { drawSkillFlightWake, drawSkillFlightHead, drawSkillField, drawSkillBeam, fieldProfile } from '../src/render/vis/skillFlightVoice';
 import { makeSkillInstance } from '../src/engine/skills';
 import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
-import { skillFieldVisual, type SkillFieldVisual } from '../src/engine/skillFieldVisual';
+import { sampleSkillFields, skillFieldVisual, type SkillFieldVisual } from '../src/engine/skillFieldVisual';
 
 checkWeaponFlights();
 const all = Object.values(SKILLS);
@@ -92,7 +92,21 @@ assert(host.player.activeAuras.size);
 Object.assign(host.zones[0], { shape: 3, arcRad: 2.8, facing: .7, edgeFrac: .4, edge: .2,
   seg: { ax: 760, ay: 580, bx: 850, by: 620 }, lobFrom: { x: 700, y: 500 }, lobArc: .4 });
 const snap = serializeSnapshot(host, 1), client = makeSimWorld('warrior', 7123);
+// Overlapping casts can share their skill, origin and pattern. The previous
+// packet can also contain a retired cast and present survivors in another order.
+const moving = { ...host.zones[0], follow: true };
+const one = skillFieldVisual(moving, 0), two = skillFieldVisual({ ...moving }, 0);
+assert.notEqual(one.motionId, two.motionId);
+assert.equal(one.layoutSeed, two.layoutSeed);
+const old = [one, two].map((z,i)=>({...z,pos:{x:i*40,y:0}}));
+const next = [two,one].map(z=>({...z,pos:{x:100,y:20}}));
+assert.deepEqual(sampleSkillFields(next,old,.5).map(z=>z.pos),[{x:70,y:10},{x:50,y:10}]);
+for (const row of [{...next[0],motionId:undefined},{...next[0],tier:87},skillFieldVisual({...moving},0)]) {
+  assert.deepEqual(sampleSkillFields([row],old,.5)[0].pos,row.pos);
+}
+assert.equal(next[0].pos.x,100);
 applySnapshot(client, JSON.parse(JSON.stringify(snap)));
+assert.equal([...client.player.activeAuras.values()][0]?.layoutSeed,host.player.id);
 assert.equal(client.projectiles[0].skillVisualId, host.projectiles[0].inst.def.id);
 assert.equal(JSON.stringify(client.remoteSkillFields), JSON.stringify(host.zones.map(z => skillFieldVisual(z, host.time))));
 assert.equal(client.zones.length, 0, 'replicas must not instantiate damage fields');

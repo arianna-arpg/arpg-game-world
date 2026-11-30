@@ -208,4 +208,4 @@ export const MECHANIC_FIELDS = {
 } satisfies Record<string,FieldArt>;
 export type MechanicFieldKind = keyof typeof MECHANIC_FIELDS;
 export const MECHANIC_FIELD_KINDS = Object.keys(MECHANIC_FIELDS) as MechanicFieldKind[];
-export interface MechanicField {kind:MechanicFieldKind; pos:Vec2; tier:number; radius?:number; remain:number}
+export interface MechanicField {kind:MechanicFieldKind; pos:Vec2; layoutSeed?:number; tier:number; radius?:number; remain:number}

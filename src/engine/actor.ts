@@ -428,6 +428,8 @@ export interface ConstructState {
 /** A running aura on its bearer. */
 export interface ActiveAura {
   inst: SkillInstance;
+  /** A replica uses the host bearer's identity for its field artwork. */
+  layoutSeed?: number;
   spec: AuraSpec;
   radius: number;          // resolved with area modifiers at activation
   /** Area shape (the aoeShape stat at activation) — sigils shape auras too. */

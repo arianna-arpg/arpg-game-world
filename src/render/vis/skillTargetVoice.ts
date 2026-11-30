@@ -71,8 +71,10 @@ export function drawSkillTether(ctx: CanvasRenderingContext2D, row: SkillTetherV
   const dx = row.bx - row.ax, dy = row.by - row.ay, length = Math.hypot(dx, dy), w = Math.max(0, row.width);
   if (!(length > .1 && w > 0 && row.fade > 0) || !Number.isFinite(length + w + time + row.age)) return;
   const p = skillTetherProfile(row.voice), phase = time * p.direction * 2;
-  const amp = Math.min(w * .45, 6), segments = Math.min(C.tetherSegments,
-    p.strand === 'lightning' ? Math.max(p.beats * 3, Math.ceil(length / 22)) : Math.max(4, Math.ceil(length / 9)));
+  // The same vertices follow the endpoints as the band stretches. Changing
+  // their count halfway through a lightning strand flips every other tooth.
+  const amp = Math.min(w * .45, 6);
+  const segments = Math.min(C.tetherSegments, p.beats * (p.strand === 'lightning' ? 3 : 8));
   ctx.save(); ctx.translate(row.ax, row.ay); ctx.rotate(Math.atan2(dy, dx));
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.beginPath(); ctx.moveTo(0, -w); ctx.lineTo(length, -w); ctx.arc(length, 0, w, -Math.PI / 2, Math.PI / 2);
@@ -95,10 +97,13 @@ export function drawSkillTether(ctx: CanvasRenderingContext2D, row: SkillTetherV
     }
     ctx.save(); ctx.strokeStyle = C.outline; ctx.lineWidth = 3.3; ctx.stroke(); ctx.restore(); ctx.stroke();
   }
-  const count = Math.min(C.tetherMarks, Math.max(2, Math.ceil(length / 34)));
-  for (let i = 0; i < count; i++) {
-    const q = ((i / count + phase * .08) % 1 + 1) % 1, x = q * length;
+  const density = Math.min(C.tetherMarks, Math.max(2, length / C.tetherMarkSpacing));
+  const spacing = length / density;
+  const offset = ((time * p.direction * C.tetherMarkRate) % 1 + 1) % 1;
+  for (let i = 0; i + offset < density; i++) {
+    const x = (i + offset) * spacing, q = x / length;
     ctx.save(); ctx.translate(x, 0);
+    ctx.globalAlpha *= Math.min(1, x / (spacing * .22), (length - x) / (spacing * .22));
     if (p.strand === 'barbs' || p.strand === 'ladder') { ctx.beginPath(); ctx.moveTo(-3, -amp); ctx.lineTo(3, amp); ctx.stroke(); }
     else if (p.strand === 'chain') drawTargetSeal(ctx, 'knot', Math.max(1, amp), q);
     else { ctx.rotate(p.direction < 0 ? Math.PI : 0); drawSkillMark(ctx, p.motif, Math.max(1, amp * .75), q); }

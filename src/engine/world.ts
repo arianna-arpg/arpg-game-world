@@ -40,7 +40,7 @@ import { skillTargetVoice, skillRiteVoice, TARGET_VISUAL_STYLE } from '../data/s
 import { skillSelfVoice, SELF_VISUAL_STYLE } from '../data/skillSelfVisuals';
 import { presenceProfile, skillPresenceVoice, PRESENCE_STYLE, type PresencePhase } from '../data/skillPresenceVisuals';
 import type { SkillTetherVisual } from './skillTetherVisual';
-import type { FieldImpactDetail, SkillFieldVisual } from './skillFieldVisual';
+import { fieldLayoutSeed, placementLayoutSeed, type FieldImpactDetail, type SkillFieldVisual } from './skillFieldVisual';
 import { concealmentActive, isConcealed, PERCEPTION_CFG } from './perception';
 import { anatomyCueState, anatomyFlash, notePartScar, clearPartScar } from './anatomyCues';
 import { takeWeakPointBreaks } from './weakpoints';
@@ -270,7 +270,7 @@ import { deathPresentationPose } from './deathPresentation';
 import { fellableDoodad, fellJitter, fellProgress, RAMPAGE_CFG, rampageSpecOf, type RampageSpec } from './rampage';
 import { canSquish, SQUISH_CFG, squishSpecOf } from './squish';
 import { anyPitNear, PIT_CFG, pitAt, pitIdentityKey, pitSupportedAt, type PitSurface } from './pitfall';
-import { floorStoryOf, landingTier, laneLedgerOnDescend, linkFlipTier, linkSpanOf, makeTierNav, makeTierView, resolveTierCrossing, sameStory, storyTable, tierElevOf, tierEnclosed, tierFloorAt, tierLinkOf, TIER_CFG, type WalkView } from './tiers';
+import { floorStoryOf, landingTier, laneLedgerOnDescend, linkFlipTier, linkSpanOf, makeTierNav, makeTierView, MAX_TIER, resolveTierCrossing, sameStory, storyTable, tierElevOf, tierEnclosed, tierFloorAt, tierLinkOf, TIER_CFG, type WalkView } from './tiers';
 import { BURST_TOUCH_PAD, lightReach, lightwellOf } from './lightwells';
 import { gateThroatAt } from './layoutRecipes';
 import { liquidOf } from './genkit';
@@ -1413,6 +1413,7 @@ export interface MaddenBank {
 export const MADDEN_CFG = { epsilon: 1e-6 };
 
 interface Zone {
+  layoutSeed?: number;
   fieldStrength?: number;
   skillVisualId?: string;
   fieldCue?: import('../data/companionCues').FieldCueSpec;
@@ -1688,10 +1689,12 @@ function zoneImpactVoice(z: Zone): string | undefined {
 }
 
 function fieldImpactDetail(z: Zone, time: number, pulse = false): FieldImpactDetail | undefined {
-  const flowAt = fieldProfile(z.skillVisualId ?? z.inst.def.id)?.blizzard ? time : undefined;
+  const profile = fieldProfile(z.skillVisualId ?? z.inst.def.id);
+  const flowAt = profile?.blizzard ? time : undefined;
   const seg = pulse ? z.seg : undefined; // The initial impact is a disc. Fissure repeats test the full segment.
-  if (flowAt === undefined && z.fieldStrength === undefined && !z.edge && !seg) return undefined;
-  return { flowAt, strength: z.fieldStrength, edge: z.edge, seg: seg && { ...seg } };
+  const patterned = profile?.blizzard || profile?.layout === 'scatter' || profile?.layout === 'lattice';
+  if (!patterned && z.fieldStrength === undefined && !z.edge && !seg) return undefined;
+  return { layoutSeed: patterned ? fieldLayoutSeed(z) : undefined, flowAt, strength: z.fieldStrength, edge: z.edge, seg: seg && { ...seg } };
 }
 
 interface Flash {
@@ -1868,6 +1871,8 @@ export type RemnantElement = 'fire' | 'cold' | 'lightning';
  *  Exactly one of element/kind is set. */
 export interface Remnant {
   pos: Vec2;
+  /** The story where this pickup was shed. Older placements settle from the floor. */
+  tier?: number;
   element?: RemnantElement;
   /** REMNANT_KINDS id (fragments); unset for the elemental trio. */
   kind?: string;
@@ -3145,7 +3150,7 @@ export class World {
     if (this.mirroredMechanicFields) return this.mirroredMechanicFields;
     const rows: MechanicField[] = [];
     for (const kind of MECHANIC_FIELD_KINDS) for (const item of this[kind]) {
-      if (item.remain > 0) rows.push({kind, pos:{...item.pos}, tier:item.tier, remain:item.remain,
+      if (item.remain > 0) rows.push({kind, pos:{...item.pos}, layoutSeed:placementLayoutSeed(item), tier:item.tier, remain:item.remain,
         radius:'radius' in item ? item.radius : undefined});
     }
     return rows;
@@ -6625,19 +6630,7 @@ export class World {
     }
     this.bridges = layout.doodads.filter(d => doodadRuleOf(d.kind).spans);
     this.grounds = layout.doodads.filter(d => GROUND_KINDS.includes(d.kind));
-    this.walk = layout.walk ?? null; // a non-convex layout's walkability (else convex)
-    // THE TIER FABRIC (engine/tiers.ts): one walk view per elevated story —
-    // stateless adapters over the SAME grid (tier flags on region rows), so
-    // carves and repaints self-heal on every layer by construction. Reads
-    // `def.tiers` (generateLayout just stamped it), never this.zone (stale
-    // until the assignment below).
-    if (this.walk) {
-      const lv = Math.max(1, def.tiers?.levels ?? 1);
-      this.tierViews = [];
-      for (let t = 1; t <= lv; t++) this.tierViews[t] = makeTierView(this.walk, t);
-    } else this.tierViews = null;
-    this.tierCrossings.length = 0; // the chase ledger is zone-local
-    this.tierNavs.clear(); this.tierSeats = null; // per-story fields die with their zone
+    this.installZoneWalk(layout.walk ?? null, def.tiers);
     this.airPockets = layout.airPockets ?? []; // underwater: circular bubbles for the renderer
     this.grantedPocketCache.clear();
     this.grantedTrailMemory.clear();
@@ -41425,7 +41418,7 @@ export class World {
           this.remnants.push({
             pos: this.clampPos(vec(caster.pos.x + Math.cos(ang) * r,
               caster.pos.y + Math.sin(ang) * r), 8, undefined, { tier: effectTier }),
-            element: pick(els),
+            element: pick(els), tier: effectTier,
             bob: rand(0, Math.PI * 2), life: 14,
           });
         }
@@ -46643,14 +46636,14 @@ export class World {
         const want = vec(b.pos.x + Math.cos(b.dir) * b.speed * dt, b.pos.y + Math.sin(b.dir) * b.speed * dt);
         if (b.contact) {
           // Swept-confine from the current pos so a wall STOPS the orb at its edge (no tunnel).
-          const next = this.clampPos(want, 8, b.pos);
+          const next = this.clampPos(want, 8, b.pos, { tier: b.tier ?? 0 });
           // Arrested by a wall/doodad/bound (next ≠ want) OR touching a target = contact.
           if (dist(next, want) > 0.5 || this.burstContact(next, b.team, b.tier ?? 0, b.contactRadius)) {
             b.stuck = true; b.life = Math.min(b.life, b.contactFuse); // freeze + brief flare, then blast
           }
           b.pos = next;
         } else {
-          b.pos = this.clampPos(want, 8);
+          b.pos = this.clampPos(want, 8, undefined, { tier: b.tier ?? 0 });
         }
         b.trail.unshift(vec(b.pos.x, b.pos.y));
         if (b.trail.length > 3) b.trail.pop();
@@ -49451,7 +49444,7 @@ export class World {
         if (dealt > 0 && depth === 0 && !caster.construct) {
           this.shedOrb(fx.resource, target.pos, {
             scatter: 8, amount: fx.amount, life: 8,
-            homeTo: caster.owner ?? caster, clamp: false, flowFromTier: target.tier ?? 0,
+            homeTo: caster.owner ?? caster, clamp: false, tier: target.tier, flowFromTier: target.tier ?? 0,
           });
         }
       } else if (fx.type === 'birth') {
@@ -49665,8 +49658,8 @@ export class World {
             || (packet.amounts[el] ?? 0) > 0);
         if (elements.length) {
           this.remnants.push({
-            pos: this.clampPos(vec(target.pos.x + rand(-16, 16), target.pos.y + rand(-16, 16)), 8),
-            element: pick(elements),
+            pos: this.clampPos(vec(target.pos.x + rand(-16, 16), target.pos.y + rand(-16, 16)), 8, undefined, { tier: target.tier }),
+            element: pick(elements), tier: target.tier,
             bob: rand(0, Math.PI * 2), life: 14,
           });
         }
@@ -49822,7 +49815,7 @@ export class World {
           // court-size-blind), so no normalization; caps and shed rates on
           // the owner's sheet govern as ever.
           this.rollKillOrbs(owner, carryInst, target);
-          this.rollKillRemnants(owner, carryInst, target.pos);
+          this.rollKillRemnants(owner, carryInst, target);
         }
       }
     }
@@ -49859,7 +49852,7 @@ export class World {
       // visible from a skill-context query — this is that site. The victim
       // rides along so elite-gated kill taps (and gauge feeds) can read it.
       this.tapCharges(caster, 'kill', undefined, undefined, target);
-      this.rollKillRemnants(caster, inst, target.pos);
+      this.rollKillRemnants(caster, inst, target);
       this.rollKillOrbs(caster, inst, target);
       // CAST-ON-KILL trigger gems ride the killing hit (chain depth from
       // the slaying instance's stamp, aimed at where the victim fell).
@@ -49978,7 +49971,7 @@ export class World {
 
   /** Shed registry fragments at a kill (remnantDrop_<kind> stat family,
    *  rolled with the slaying skill's context so tag-filtered grants work). */
-  private rollKillRemnants(caster: Actor, inst: SkillInstance, at: Vec2): void {
+  private rollKillRemnants(caster: Actor, inst: SkillInstance, victim: Actor): void {
     if (caster.construct || this.remnants.length >= 14) return;
     const tags = skillContextTags(inst, grantedTags(inst));
     const extra = instanceMods(inst);
@@ -49988,8 +49981,8 @@ export class World {
       const ang = rand(0, Math.PI * 2);
       const r = rand(10, 40);
       this.remnants.push({
-        pos: this.clampPos(vec(at.x + Math.cos(ang) * r, at.y + Math.sin(ang) * r), 8),
-        kind: kind.id, bob: rand(0, Math.PI * 2), life: 12,
+        pos: this.clampPos(vec(victim.pos.x + Math.cos(ang) * r, victim.pos.y + Math.sin(ang) * r), 8, undefined, { tier: victim.tier }),
+        kind: kind.id, tier: victim.tier, bob: rand(0, Math.PI * 2), life: 12,
       });
       if (this.remnants.length >= 14) break;
     }
@@ -65177,7 +65170,8 @@ export class World {
       r.bob += dt * 3;
       r.life -= dt;
       if (r.life <= 0) { this.remnants.splice(i, 1); continue; }
-      const seat = this.pickupSeat(r.pos, 18);
+      r.tier ??= this.spoilStoryAt(r.pos);
+      const seat = this.pickupSeat(r.pos, 18, undefined, r.tier);
       if (!seat) continue;
       const p = seat.actor;
       if (r.kind) {
@@ -67639,6 +67633,7 @@ export class World {
     {
       let releasing: Map<string, typeof this.zones> | null = null;
       for (const z of this.zones) {
+        fieldLayoutSeed(z);
         if (z.anchor) z.tier = z.anchor.tier;
         else if (z.follow) z.tier = z.caster.tier;
         else z.tier ??= z.caster.tier; // Unstamped legacy/test fields settle once.
@@ -72276,6 +72271,19 @@ export class World {
   rebuildClientTerrain(): void {
     this.bridges = this.doodads.filter(d => doodadRuleOf(d.kind).spans);
     this.grounds = this.doodads.filter(d => GROUND_KINDS.includes(d.kind));
+  }
+
+  /** Bind prediction and navigation to the same grid and stories as rendering.
+   * The host's newly generated definition is available before this.zone changes. */
+  installZoneWalk(walk: WalkField | null, tiers: ZoneDef['tiers']): void {
+    this.walk = walk;
+    this.tierViews = walk ? [] : null;
+    if (walk && this.tierViews) {
+      const levels = Math.min(MAX_TIER, Math.max(1, tiers?.levels ?? 1));
+      for (let t = 1; t <= levels; t++) this.tierViews[t] = makeTierView(walk, t);
+    }
+    this.tierCrossings.length = 0;
+    this.tierNavs.clear(); this.tierSeats = null;
   }
 
   /** The HUD's one-line description of what this zone wants from you. */
