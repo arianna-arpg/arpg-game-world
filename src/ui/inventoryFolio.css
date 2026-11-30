@@ -13,6 +13,7 @@
 /* One inherited clock survives live bag redraws. The lining is the panel's
    normal Wardrobe material; only the thread and its moving highlight are extra. */
 @property --folio-reveal { syntax:'<number>'; inherits:true; initial-value:1; }
+@property --arts-reach { syntax:'<number>'; inherits:true; initial-value:1; }
 @media (prefers-reduced-motion:no-preference) {
   #inventory[data-pack-opening] {
     --pack-glint:clamp(0,min(var(--folio-reveal) * 8,(1 - var(--folio-reveal)) * 4),1);
@@ -43,35 +44,39 @@
       color-mix(in srgb,var(--inv-light) 22%,transparent) var(--pick),transparent calc(var(--pick) + 2%));
     opacity:var(--pack-glint);
   }
-  #skills-panel.inventory-page:not(.hidden,.folio-shelved) {
-    animation:arts-unroll var(--inv-arts-unroll-ms) cubic-bezier(.24,.04,.17,1);
+  /* The furled bar extends from the real ribbon seam. Its leading edge then
+     carries the frame, rack and learned rows into view in one downward pass. */
+  #skills-panel[data-arts-opening] {
+    --arts-side:right;--arts-left:auto;--arts-right:0px;
+    --arts-roll:14px;
+    --arts-top:calc((1 - var(--arts-reach)) * max(0px,var(--arts-ribbon-y,0px) - var(--arts-roll) / 2));
+    --arts-span:calc(12px + var(--arts-reach) * (100% - 12px));
+    --arts-length:calc(var(--arts-roll) + var(--folio-reveal) * (100% - var(--arts-roll)));
+    mask:linear-gradient(#000,#000) var(--arts-side) top var(--arts-top) / var(--arts-span) var(--arts-length) no-repeat;
+    animation:arts-unroll var(--inv-arts-unroll-ms) both;
   }
+  #skills-panel[data-arts-opening=left] { --arts-side:left;--arts-left:0px;--arts-right:auto; }
   @keyframes arts-unroll {
-    from { --folio-reveal:0; }
-    to { --folio-reveal:1; }
-    0%,100% {
-      --arts-spindle-display:block;
-      --arts-paper-mask:linear-gradient(transparent,#000 1px,#000 calc(100% - 1px),transparent);
-    }
+    from { --arts-reach:0;--folio-reveal:0;animation-timing-function:cubic-bezier(.2,.55,.32,1); }
+    24% { --arts-reach:1;--folio-reveal:0;animation-timing-function:cubic-bezier(.34,.08,.22,1); }
+    to { --arts-reach:1;--folio-reveal:1; }
   }
-  .arts-manuscript > .build-scroll {
-    mask-image:var(--arts-paper-mask,none);mask-position:center;mask-repeat:no-repeat;
-    mask-size:100% calc(var(--folio-reveal) * 100%);
+  #skills-panel[data-arts-opening]::before,#skills-panel[data-arts-opening]::after {
+    content:'';position:absolute;pointer-events:none;z-index:6;box-sizing:border-box;
+    top:calc(var(--arts-top) + var(--arts-length));transform:translateY(-100%);
+    left:var(--arts-left);right:var(--arts-right);width:var(--arts-span);
+    opacity:clamp(0,calc((1 - var(--folio-reveal)) * 10),1);
   }
-  /* Two gilt-ended rolls meet at the spine. Only these decorations travel;
-     the learner's cards, scrollbar and hit areas keep their final positions. */
-  .arts-manuscript::before,.arts-manuscript::after {
-    content:'';display:var(--arts-spindle-display,none);position:absolute;z-index:1;pointer-events:none;
-    left:0;right:0;height:10px;box-sizing:border-box;border:1px solid var(--inv-edge);border-radius:5px / 50%;
-    opacity:clamp(0,calc((1 - var(--folio-reveal)) * 7),1);
+  #skills-panel[data-arts-opening]::before {
+    height:32px;background:linear-gradient(transparent,color-mix(in srgb,var(--inv-surface) 76%,transparent) 74%,var(--inv-edge));
+  }
+  #skills-panel[data-arts-opening]::after {
+    height:var(--arts-roll);border:1px solid var(--inv-edge);border-radius:5px / 50%;
     background:
-      linear-gradient(90deg,var(--inv-surface),var(--inv-light) 2px,var(--inv-edge) 4px,transparent 6px calc(100% - 6px),var(--inv-edge) calc(100% - 4px),var(--inv-light) calc(100% - 2px),var(--inv-surface)),
-      repeating-linear-gradient(105deg,transparent 0 5px,var(--folio-etch) 5px 6px,transparent 6px 12px),
-      linear-gradient(var(--inv-surface),var(--inv-edge) 23%,color-mix(in srgb,var(--inv-light) 78%,var(--inv-raised)) 42%,var(--inv-edge) 68%,var(--inv-surface));
-    box-shadow:0 1px 4px var(--inv-surface);
+      linear-gradient(90deg,var(--inv-surface),var(--inv-light) 2px,var(--inv-edge) 4px,transparent 7px calc(100% - 7px),var(--inv-edge) calc(100% - 4px),var(--inv-light) calc(100% - 2px),var(--inv-surface)),
+      repeating-linear-gradient(114deg,transparent 0 6px,var(--folio-etch) 6px 7px,transparent 7px 13px) 0 calc(var(--folio-reveal) * 28px) / 100% 32px,
+      linear-gradient(var(--inv-surface),var(--inv-edge) 22%,color-mix(in srgb,var(--inv-light) 83%,var(--inv-raised)) 42%,var(--inv-edge) 72%,var(--inv-surface));
   }
-  .arts-manuscript::before { bottom:calc(50% + var(--folio-reveal) * 50% - 1px); }
-  .arts-manuscript::after { top:calc(50% + var(--folio-reveal) * 50% - 1px);transform:scaleY(-1); }
   #char-sheet.inventory-page:not(.hidden,.folio-shelved) {
     animation:folio-leaf-open var(--inv-enter-ms) ease-out;
   }

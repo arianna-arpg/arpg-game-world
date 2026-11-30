@@ -96,49 +96,78 @@ app.whenReady().then(async () => {
       __game.devStartRun('warrior'); __game.ui.hideAll(); __game.ui.toggleInventory();
       return __game.ui.inventoryOpen && !opening();
     }), 'Another run in the same client keeps the opening spent');
-    stage = 'Arts shortcut and settling';
+    stage = 'Arts shortcut and interrupted first entrance';
     await boot();
-    assert(await run(async () => {
-      const ui = __game.ui;
-      ui.toggleBuildPanel(); ui.folioSync();
-      if (!opening() || !leaf('skills-panel')) return false;
-      const clock = opening();
-      const finished = new Promise(resolve => clock.addEventListener('finish', resolve, {once:true}));
-      clock.finish(); await finished;
-      ui.hideAll(); ui.toggleCharSheet(); ui.folioSync();
-      return !opening() && !pack.hasAttribute('data-pack-opening') && !!leaf('char-sheet');
-    }));
-    stage = 'Arts manuscript';
+    await run(async () => {
+      const ui = __game.ui, world = __game.world(), sealed = world.panelSealed;
+      world.panelSealed = id => id === 'inventory' ? 'Sealed' : sealed.call(world,id);
+      ui.toggleBuildPanel(); ui.folioSync(); await Promise.resolve(); world.panelSealed = sealed;
+      if (ui.inventoryOpen || leaf('skills-panel')) throw Error('Refused Arts opening played');
+      ui.toggleBuildPanel(); ui.folioSync(); await Promise.resolve();
+      if (!opening() || !leaf('skills-panel')) throw Error('First direct Arts opening did not play both entrances');
+      pack.querySelector('[data-characterflap]').click(); ui.folioSync();
+      if (leaf('skills-panel')) throw Error('Shelved Arts still animating');
+      pack.querySelector('[data-buildflap]').click(); ui.folioSync(); await Promise.resolve();
+      if (leaf('skills-panel')) throw Error('Interrupted Arts opening replayed');
+    });
+    stage = 'whole Arts scroll from the ribbon';
+    await boot();
     await run(async () => {
       const ui = __game.ui;
-      ui.toggleBuildPanel(); ui.folioSync();
+      ui.toggleInventory(); ui.folioSync();
+      const bagClock = opening();
+      const settled = new Promise(resolve => bagClock.addEventListener('finish',resolve,{once:true}));
+      bagClock.finish(); await settled;
+      if (opening() || pack.hasAttribute('data-pack-opening')) throw Error('Settled bag retained its entrance');
+      pack.querySelector('[data-characterflap]').click(); ui.folioSync();
+      if (leaf('skills-panel')) throw Error('Selecting Character spent Arts entrance');
+      pack.querySelector('[data-buildflap]').click(); ui.folioSync(); await Promise.resolve();
       const page = document.getElementById('skills-panel'), clock = leaf(page.id);
+      if (!clock) throw Error('Missing first Arts ribbon entrance');
       clock.pause(); await clock.ready;
-      const paper = () => page.querySelector('.arts-manuscript');
       const sample = t => {
         clock.currentTime = t * clock.effect.getTiming().duration;
-        const list = paper().querySelector('.build-scroll'), entry = list.querySelector('.skill-entry');
-        const rect = entry.getBoundingClientRect(), rack = page.querySelector('.build-rack').getBoundingClientRect();
-        const ink = getComputedStyle(list);
-        return { mask:ink.maskImage, coverage:ink.maskSize, roll:parseFloat(getComputedStyle(paper(),'::after').top),
-          bounds:[rect.x,rect.y,rect.width,rect.height,rack.bottom],
-          hit:entry.contains(document.elementFromPoint(rect.x + 12,rect.y + 12)) };
+        const roll = getComputedStyle(page,'::after'), r = page.getBoundingClientRect();
+        const entry = page.querySelector('.skill-entry'), rect = entry.getBoundingClientRect();
+        return { width:parseFloat(roll.width), edge:parseFloat(roll.top), side:page.dataset.artsOpening,
+          mask:getComputedStyle(page).maskImage, panelWidth:r.width,panelHeight:r.height,top:r.top,
+          bounds:[r.x,r.y,r.width,r.height,rect.x,rect.y,page.querySelector('.build-rack').getBoundingClientRect().top],
+          hit:entry.contains(document.elementFromPoint(rect.x+12,rect.y+12)) };
       };
-      const start = sample(0), middle = sample(.32), end = sample(.9);
-      if (!(start.mask !== 'none' && start.coverage !== middle.coverage && middle.coverage !== end.coverage
-        && start.roll < middle.roll && middle.roll < end.roll)) throw Error('Scroll reveal: '+JSON.stringify({start,middle,end}));
-      if (String(start.bounds) !== String(end.bounds) || !middle.hit) throw Error('Moving or obscured Arts entry');
-      const oldPaper = paper();
+      const seam = pack.querySelector('[data-buildflap]').getBoundingClientRect();
+      const start = sample(0), bar = sample(.24), mid = sample(.57), end = sample(.99);
+      if (start.mask==='none' || start.side!=='right' || start.width>15 ||
+          Math.abs(start.top+start.edge-7 - (seam.top+seam.height/2))>3 ||
+          bar.width < .98*bar.panelWidth || bar.edge>17 || mid.edge<=bar.edge || mid.edge>=end.edge ||
+          end.edge < .98*end.panelHeight) throw Error('Whole-pane reveal: '+JSON.stringify({start,bar,mid,end}));
+      if (String(start.bounds)!==String(end.bounds) || !end.hit) throw Error('Arts controls moved or obscured');
+      const oldList = page.querySelector('.build-scroll');
       __game.devGrantSkill('firebolt',10,3); ui.refreshInventory();
-      if (oldPaper.isConnected || leaf(page.id) !== clock) throw Error('Refreshing the learned list restarted the manuscript');
-      clock.play(); await clock.finished;
-      if (getComputedStyle(paper(),'::after').display !== 'none' || getComputedStyle(paper().firstElementChild).maskImage !== 'none')
-        throw Error('Settled decorations still active');
-      pack.querySelector('[data-characterflap]').click(); ui.folioSync();
-      pack.querySelector('[data-buildflap]').click(); ui.folioSync();
-      if (!leaf(page.id) || leaf(page.id) === clock) throw Error('Reopening Arts did not unroll');
-      pack.querySelector('[data-buildflap]').click(); ui.folioSync();
-      if (leaf(page.id)) throw Error('Dismissed manuscript still playing');
+      if (oldList.isConnected || leaf(page.id)!==clock) throw Error('Skill update restarted opening');
+      clock.play(); await new Promise(resolve => clock.addEventListener('finish',resolve,{once:true}));
+      if (getComputedStyle(page).maskImage!=='none' || page.hasAttribute('data-arts-opening'))
+        throw Error('Settled scroll still covering Arts');
+      ui.toggleInventory(); ui.toggleInventory(); ui.folioSync(); await Promise.resolve();
+      if (!ui.skillsPaneOpen || leaf(page.id)) throw Error('Restoring Arts replayed the entrance');
+      __game.devStartRun('warrior'); ui.hideAll(); ui.toggleBuildPanel(); ui.folioSync(); await Promise.resolve();
+      if (!ui.skillsPaneOpen || leaf(page.id)) throw Error('New run in the same client replayed the entrance');
+    });
+    stage = 'compact ribbon and transient selection';
+    win.setContentSize(820,650);
+    await boot();
+    await run(async () => {
+      const ui = __game.ui, page = document.getElementById('skills-panel');
+      ui.toggleInventory(); ui.folioSync();
+      const select = key => { pack.querySelector('[data-'+key+'flap]').click(); ui.folioSync(); };
+      select('build'); select('character'); await Promise.resolve();
+      if (leaf(page.id)) throw Error('A transient selection spent the Arts entrance');
+      select('build'); await Promise.resolve();
+      const clock = leaf(page.id), tab = pack.querySelector('[data-buildflap]').getBoundingClientRect();
+      if (!clock || page.dataset.artsOpening!=='left' || Math.abs(tab.right-page.getBoundingClientRect().left)>3)
+        throw Error('Compact Arts scroll must extend from its left-hand ribbon');
+      ui.toggleInventory(); ui.folioSync(); ui.toggleInventory(); ui.folioSync(); await Promise.resolve();
+      if (!ui.skillsPaneOpen || leaf(page.id) || page.hasAttribute('data-arts-opening'))
+        throw Error('Closing Inventory during the entrance must spend it');
     });
     stage = 'unlocked ribbon layout';
     await boot();
@@ -195,15 +224,28 @@ app.whenReady().then(async () => {
     });
     stage = 'live motion preference';
     await boot();
-    await run(() => { __game.ui.toggleCharSheet(); __game.ui.folioSync(); if (!opening()) throw Error('Missing bag on direct Character entry'); });
+    await run(async () => {
+      __game.ui.toggleBuildPanel(); __game.ui.folioSync(); await Promise.resolve();
+      if (!opening() || !leaf('skills-panel')) throw Error('Missing first Arts shortcut entrance after reload');
+    });
     await media('reduce');
     await run(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    assert(await run(() => !opening() && !pack.hasAttribute('data-pack-opening') && !leaf('char-sheet')));
-    await boot();
+    assert(await run(() => !opening() && !leaf('skills-panel') && !document.getElementById('skills-panel').hasAttribute('data-arts-opening')));
     assert(await run(() => {
-      __game.ui.toggleBuildPanel(); __game.ui.folioSync();
-      return !opening() && !leaf('skills-panel') && getComputedStyle(pack.querySelector('[data-pack-layer=bag]')).opacity === '1';
-    }));
+      __game.ui.toggleCharSheet(); __game.ui.folioSync();
+      return __game.ui.charSheetOpen && !leaf('char-sheet');
+    }), 'Reduced motion also skips the Character entrance');
+    await boot();
+    await run(async () => {
+      __game.ui.toggleBuildPanel(); __game.ui.folioSync(); await Promise.resolve();
+      if (opening() || leaf('skills-panel') || getComputedStyle(pack.querySelector('[data-pack-layer=bag]')).opacity!=='1')
+        throw Error('Reduced motion should open the full workspace immediately');
+    });
+    await media('no-preference');
+    assert(await run(async () => {
+      __game.ui.toggleInventory(); __game.ui.toggleInventory(); __game.ui.folioSync(); await Promise.resolve();
+      return __game.ui.skillsPaneOpen && !leaf('skills-panel');
+    }), 'Restoring motion must not replay a skipped entrance');
     console.log('PASS Inventory entrance, Arts unroll, stable controls, redraws, page switches, unlocked and moved ribbons, scaling and reduced motion');
   } finally { clearTimeout(timeout); win.destroy(); server.server.close(); }
 }).then(() => app.exit(0), error => { console.error(error); app.exit(1); });

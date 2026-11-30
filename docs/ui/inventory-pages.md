@@ -10,10 +10,11 @@ On the first successful Inventory opening after the client boots, the pack linin
 fades in, its frame stitching catches the light, and equipment and bag contents
 resolve in order. Page shortcuts and services use the same opening. Closing early
 ends the sequence; later openings, including a new run within the same client,
-show the pack immediately. Character fades in when brought forward. Arts opens
-its learned list from the middle between two rolled edges. Its rack, list position
-and native controls stay in place. The Wardrobe token `--inv-arts-unroll-ms` sets
-the duration. These effects use the current materials and respect reduced
+show the pack immediately. Character fades in when brought forward. The first time Arts is
+selected after boot, a rolled edge extends from its Inventory ribbon and unfurls the
+whole pane downward. Opening Inventory alone leaves that entrance available. Closing
+or shelving Arts mid-reveal spends it. Later visits in the same client are immediate.
+The Wardrobe token `--inv-arts-unroll-ms` sets the duration. The effects respect reduced
 motion. `BUILD_PANEL_CFG.firstOpenMs` sets the pack timing. After building,
 `balance/inventory-entrance-ui.cjs` checks the reveal across redraws, page
 shortcuts, a second run and a client restart.

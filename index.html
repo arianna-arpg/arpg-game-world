@@ -231,8 +231,7 @@
     .build-essence { white-space:nowrap; font-variant-numeric:tabular-nums; }
     .build-wallet-header { display:flex; flex-wrap:wrap; gap:8px; font-size:11px; margin-bottom:8px; }
     #skills-panel { display:flex; flex-direction:column; padding:10px 12px; overflow:hidden; }
-    #skills-panel > :not(.arts-manuscript) { flex-shrink:0; }
-    .arts-manuscript { position:relative; display:grid; grid-template-rows:minmax(0,1fr); flex:1 1 auto; min-height:0; min-width:0; overflow:clip; }
+    #skills-panel > :not(.build-scroll) { flex-shrink:0; }
     .build-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; font-size:12px; padding-right:4px; }
     /* Inventory supplies every development page's seat and available space.
        Registering --build-* as non-inherited keeps moving/resizing #inventory from

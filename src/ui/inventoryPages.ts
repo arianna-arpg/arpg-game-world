@@ -11,6 +11,8 @@ export interface InventoryPage {
   available?(owner: string): boolean;
   enter?(owner: string, fresh: boolean): void;
   leave?(): void;
+  /** Presentation changes when a page is fronted, shelved or closed. */
+  presented?(visible: boolean): void;
   refresh(): void;
 }
 

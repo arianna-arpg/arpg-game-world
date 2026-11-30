@@ -36,7 +36,7 @@ import { renderWardrobe } from './wardrobe';
 import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
 import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
-import { InventoryEntrance } from './inventoryEntrance';
+import { InventoryEntrance, openArtsFilm, openPackFilm } from './inventoryEntrance';
 import { ServiceWorkspace } from './serviceWorkspace';
 import { independentPanelSeat } from './panelPlacement';
 import { MemoryRecallBatch, MEMORY_RECALL_UI_CFG, requestMemoryRecall } from './memoryRecall';
@@ -683,7 +683,9 @@ export class UI {
    *  (generated families still surface only once touched — see sheet.ts). */
   private charShowAll = false;
   inventoryOpen = false;
-  private readonly inventoryEntrance = new InventoryEntrance();
+  private readonly inventoryEntrance = new InventoryEntrance('data-pack-opening', openPackFilm);
+  private readonly artsEntrance = new InventoryEntrance('data-arts-opening',
+    panel => openArtsFilm(panel, this.inventory.querySelector('[data-buildflap]')));
   /** Socket materials keep their own dropdown; essence balances stay visible. */
   private vestigeSatchelOpen = false;
   /** All development-page lifecycle and ownership live in this registry. */
@@ -1335,7 +1337,7 @@ export class UI {
       () => this.inventoryPages.isOpen(page.id), () => this.inventoryPages.close(page.id), {
         kind: 'page', group: 'player', selectionGroup: 'inventory', bay: () => 'build',
         refresh: page.refresh,
-      }));
+      }, page.presented));
   }
 
   toggleBuildPanel(seatId?: string, mode: InventoryPageRequest = 'toggle'): void {
@@ -1430,7 +1432,7 @@ export class UI {
    *  the panel's. `extra` carries the per-station reads (engaged/range),
    *  the arrival policy and the front refresh. */
   private folioLeaf(id: string, el: HTMLElement, title: () => string, isOpen: () => boolean,
-    close: () => void, extra: Partial<FolioLeafSpec> = {}): FolioLeafSpec {
+    close: () => void, extra: Partial<FolioLeafSpec> = {}, pagePresented?: InventoryPage['presented']): FolioLeafSpec {
     this.folioSurfaces.set(el, { id, isOpen, kind: extra.kind ?? 'page' });
     return {
       id, title, isOpen, close,
@@ -1442,6 +1444,7 @@ export class UI {
             (document.activeElement as HTMLElement | null)?.blur?.();
           }
           el.classList.toggle(FOLIO_SHELVED_CLASS, !front);
+          pagePresented?.(front && isOpen());
           this.folioHandoff = null;
           return; // Inventory owns this page's position, not a station's handoff.
         }
@@ -1573,6 +1576,7 @@ export class UI {
       kind: 'modal', arrive: 'front', refresh: fronted(() => this.refreshVocationMenu()) }));
     this.inventoryPages.register({ id: 'skills', el: this.buildPanel, title: () => 'Arts',
       width: BUILD_PANEL_CFG.skillsWidth, leave: () => this.closeMemorySellPrompt(),
+      presented: visible => this.artsEntrance.present(this.buildPanel, visible),
       refresh: () => this.refreshInventory() });
     this.inventoryPages.register({ id: 'character', el: this.charSheet, title: () => 'Character',
       width: BUILD_PANEL_CFG.characterWidth,
@@ -4374,7 +4378,7 @@ export class UI {
     this.ownPanel(this.inventory, seat);
     this.inventoryOpen = true;
     this.inventory.classList.remove('hidden');
-    this.inventoryEntrance.open(this.inventory, BUILD_PANEL_CFG.firstOpenMs);
+    this.inventoryEntrance.open(this.inventory);
     if (!deferSyncToCaller) {
       this.refreshInventory();
       this.refreshTree();
@@ -7973,9 +7977,9 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           ${modeRow}
         </div>`;
     }).join('');
-    return `<div class="build-rack">${rackHtml}</div><div class="arts-manuscript"><div class="build-scroll">${socketWhy
+    return `<div class="build-rack">${rackHtml}</div><div class="build-scroll">${socketWhy
       ? `<div data-socket-readiness data-socket-refusal role="status" style="color:#e4b58b;font-size:11px;line-height:1.5;padding:8px">Inscription changes unavailable: ${esc(socketWhy)}.</div>` : `<div data-socket-readiness role="status" ${this.getSettings().supportReadyHint ? '' : 'hidden'} style="color:#a9bc9d;font-size:11px;line-height:1.5;padding:8px">${esc(swapReadinessText({ reason: null }, !world.clientActionHook, this.getSettings().supportReadyHint))}</div>`}${graftBank}${storedSupportsHtml(m.items, unsocketWhy)}${rows
-      || '<div style="color:#8a8678;font-size:11px">Nothing seated. Art Memories drop from monsters — press one from your pack into an empty seat above.</div>'}</div></div>`;
+      || '<div style="color:#8a8678;font-size:11px">Nothing seated. Art Memories drop from monsters — press one from your pack into an empty seat above.</div>'}</div>`;
   }
 
   /** Wire the learned-list buttons in whichever container rendered it. */
