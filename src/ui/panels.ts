@@ -3464,10 +3464,7 @@ export class UI {
       this.saveAccount();
     }
     if (settleClassUnlocks(acc).length) this.saveAccount();
-    if (initialTab) this.vaultTab = initialTab;
-    else if (acc.roster.some(r => r.fallen)) this.vaultTab = vaultSeatOf('resurrect').id;
-    else if (acc.pendingClassUnlocks.size > 0) this.vaultTab = vaultSeatOf('class').id;
-    else if (boardLessonTalk) this.vaultTab = vaultSeatOf('feature').id;
+    this.vaultTab = initialTab ?? (boardLessonTalk ? vaultSeatOf('feature').id : '');
     // What THIS visit poured, for the seal prompt's honest summary.
     const visitLog = new Map<string, { label: string; put: number; done: boolean }>();
     const logPour = (u: Unlockable, put: number): void => {
@@ -3669,16 +3666,10 @@ export class UI {
         this.vaultTab = '';
         body = `<div class="vault-empty">Nothing for sale right now; earn ${META_CURRENCY_LABEL} and milestones by playing.</div>`;
       } else {
-        // Land on the remembered shelf if it still stands; else prioritize
-        // fallen vessels, pending class unlocks, free claims, then the premier
-        // standing ribbon (Memories).
+        // Keep the active shelf during this visit if it still stands; otherwise
+        // open directly onto the first visible ribbon (Memories on normal visits).
         if (!visible.some(c => c.tab.id === this.vaultTab)) {
-          this.vaultTab = (
-            visible.find(c => c.tab.id === 'fallen')
-            ?? visible.find(c => c.pending.length > 0)
-            ?? visible.find(c => c.stock.some(u => remainingCost(acc, u) <= 0))
-            ?? visible[0]
-          ).tab.id;
+          this.vaultTab = visible[0].tab.id;
         }
         const row = visible.find(c => c.tab.id === this.vaultTab)!;
         const tab = row.tab;

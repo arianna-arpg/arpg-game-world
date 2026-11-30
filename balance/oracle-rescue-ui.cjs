@@ -107,10 +107,10 @@ app.whenReady().then(async () => {
       const w=oracleQA.w;__game.ui.hideAll();const a=__game.account();a.ledger.account_deaths=1;a.credits=10;__game.ui.showAccountScreen();document.querySelector('[data-vtab="town"]')?.click();
       document.querySelector('[data-invest="reliquary_power_1"]').click();
       if(a.reliquary.invested!==10||a.reliquary.rank!==0)throw Error('Partial pour lost');
-      a.credits=20;__game.ui.showAccountScreen();document.querySelector('[data-invest="reliquary_power_1"]').click();
+      a.credits=20;__game.ui.showAccountScreen();document.querySelector('[data-vtab="town"]')?.click();document.querySelector('[data-invest="reliquary_power_1"]').click();
       const credits=a.credits;a.credits=15;__game.ui.showAccountScreen();document.querySelector('[data-vtab="town"]')?.click();document.querySelector('[data-invest="relic_stash_2"]').click();
       if(a.reliquary.stash.invested!==15||a.reliquary.stash.pages!==1)throw Error('Stash partial pour lost');
-      a.credits=30;__game.ui.showAccountScreen();document.querySelector('[data-invest="relic_stash_2"]').click();
+      a.credits=30;__game.ui.showAccountScreen();document.querySelector('[data-vtab="town"]')?.click();document.querySelector('[data-invest="relic_stash_2"]').click();
       if(a.reliquary.stash.pages!==2||a.credits!==5)throw Error('Stash page purchase failed');
       return {rank:a.reliquary.rank,partial:a.reliquary.invested,credits,power:w.meta.relicEmpowerment};
     })()`);log({stage:'investment',...investment});assert.equal(investment.rank,1);assert.equal(investment.partial,0);assert.equal(investment.credits,5);assert.equal(investment.power,.02);await capture('account-investment');
