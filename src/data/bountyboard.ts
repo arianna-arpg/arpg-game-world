@@ -24,7 +24,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Rng } from '../core/rng';
-import { baseComplexityOf, levelReqForTier, tierForIlvl, type ItemCategory } from '../engine/items';
+import { baseComplexityOf, levelReqForTier, tierForIlvl, type ItemCategory, type ItemInstance, type ItemRarity } from '../engine/items';
 import type { MemoryKind } from '../engine/memories';
 import { SKILL_RARITIES, skillRarityFloor, type SkillRarity } from '../engine/skills';
 import type { World } from '../engine/world';
@@ -69,17 +69,17 @@ export const BOUNTY_BOARD_CFG = {
   },
   /** The board's dwell (the salvage-bench register). */
   dwell: { radius: 120, sec: 0.9 },
-  /** THE COUNTER LAWS (her ruling 2026-09-05 — the board as a NOTICE BOARD,
-   *  not a menu): THE TEAR-OFF — accepting a posting CLOSES the board (the
-   *  writ is ripped from the slate and the reader turns for the road; a
-   *  refused take leaves the board open, the struck card repainted); THE
-   *  RETURN — dwelling at a board with a RESOLVED hand (done or failed)
-   *  TURNS IT IN FIRST (pay lands, the failed posting is handed back) and
-   *  only then re-opens the board, so the same linger collects and offers
-   *  the next work — one trip, the collect ruling made bodily; THE RECEIPT —
-   *  the re-opened board prints what the last turn-in paid for `receiptSec`
-   *  so the pay is READ, never only heard. Each a dial. */
-  counter: { closeOnAccept: true, dwellTurnIn: true, receiptSec: 30 },
+  /** THE COUNTER LAWS (Ritual-style Claim Shelf + zero-friction auto-turn-in):
+   *  THE TEAR-OFF — accepting a posting CLOSES the board (the writ is ripped
+   *  from the slate and the reader turns for the road; a refused take leaves
+   *  the board open, the struck card repainted);
+   *  THE RETURN (`dwellTurnIn: true`) — dwelling at a board with a RESOLVED
+   *  hand settles it automatically: essence & XP grant immediately, rolled
+   *  items post directly onto the board's persistent Claim Shelf (clickable
+   *  or draggable into your pack, deferrable across new bounties and reloads),
+   *  and the fresh slate is immediately ready to accept with zero extra clicks;
+   *  THE RECEIPT — prints the just-settled currency/XP summary for `receiptSec`. */
+  counter: { closeOnAccept: true, dwellTurnIn: true, receiptSec: 60 },
   /** The Lastlight board's id — postings record their issuing board (THE
    *  PER-BOARD LAW). Regional boards mint their own ids (the kinship). */
   boardId: 'lastlight',
@@ -317,6 +317,97 @@ export interface BountyPay {
   lot?: { count: number; category: ItemCategory };
   pouch?: { kind: MemoryKind; count: number };
   gem?: { id: string };
+  /** One or more independent "Choose K of N" selection nests awarded together. */
+  choices?: BountyChoiceSpec[];
+}
+
+/** Specification for a single "Choose `pick` of `of`" selection nest on a posting.
+ *  Multiple specs in `BountyPay.choices` create independent nests on one bounty. */
+export interface BountyChoiceSpec {
+  pick: number;
+  of: number;
+  pool: 'gear' | 'unique' | 'gem' | 'craft';
+  category?: ItemCategory;
+}
+
+/** Primary visual reward lane for scannable card styling on the board. */
+export type BountyPayLane = 'unique' | 'craft' | 'lot' | 'gem' | 'pouch' | 'xp' | 'essence';
+
+export function bountyPayLane(pay: BountyPay): BountyPayLane {
+  if (pay.unique || pay.choices?.some(c => c.pool === 'unique')) return 'unique';
+  if (pay.craft || pay.choices?.some(c => c.pool === 'craft')) return 'craft';
+  if (pay.gem || pay.choices?.some(c => c.pool === 'gem')) return 'gem';
+  if (pay.lot || pay.choices?.length) return 'lot';
+  if (pay.pouch) return 'pouch';
+  if (pay.xp && !pay.essence?.length) return 'xp';
+  return 'essence';
+}
+
+const BOUNTY_KIND_LABELS: Record<string, string> = {
+  charge: 'Charge',
+  errand: 'Errand',
+  cull: 'Cull',
+  gather: 'Gather',
+  answer: 'Decree',
+  summons: 'Summons',
+  survey: 'Survey',
+  trail: 'Trail',
+  puzzle: 'Puzzle',
+  expedition: 'Expedition',
+  passage: 'Passage',
+};
+
+export function bountyKindLabel(kind: string): string {
+  return BOUNTY_KIND_LABELS[kind] ?? (kind ? kind[0].toUpperCase() + kind.slice(1) : 'Bounty');
+}
+
+/** One actual minted item awarded on bounty turn-in, for the Claim Shelf / Payout Showcase. */
+export interface BountyReceiptItem {
+  uid: number;
+  name: string;
+  rarity: ItemRarity | SkillRarity;
+  color: string;
+  subtitle: string;
+  summaryLines: string[];
+  delivery: 'board' | 'bag' | 'merged' | 'ground';
+  kind: 'gear' | 'unique' | 'gem' | 'writ' | 'pouch';
+  /** Transient reference for live hover tooltips and drag-and-drop. */
+  item?: ItemInstance;
+}
+
+/** Metadata for an independent "Choose K of N" selection nest on the Claim Shelf. */
+export interface BountyRewardChoiceGroup {
+  id: string;
+  title: string;
+  remaining: number;
+  totalPick: number;
+  totalOf: number;
+}
+
+/** One rolled item posted onto a board's persistent Claim Shelf until the
+ *  player clicks/drags it into their Inventory or deliberately discards it. */
+export interface BountyBoardReward {
+  id: string;
+  boardId: string;
+  sourceTitle: string;
+  kind: 'gear' | 'unique' | 'gem' | 'writ' | 'pouch';
+  item: ItemInstance;
+  /** Present when this item is one candidate inside a "Choose K of N" nest. */
+  group?: BountyRewardChoiceGroup;
+}
+
+/** Structured payout receipt captured when a bounty is claimed or handed back. */
+export interface BountyReceipt {
+  boardId: string;
+  title: string;
+  kind: string;
+  pay: string;
+  failed: boolean;
+  at: number;
+  xp?: number;
+  essence?: { id: EssenceId; label: string; color: string; count: number }[];
+  items: BountyReceiptItem[];
+  fallbackNote?: string;
 }
 
 /** One generated posting — the persisted instance (pure JSON; the derived
@@ -382,6 +473,7 @@ export function clonePosting(p: BountyPosting): BountyPosting {
       ...(p.pay.pouch ? { pouch: { ...p.pay.pouch } } : {}),
       ...(p.pay.gem ? { gem: { ...p.pay.gem } } : {}),
       ...(p.pay.craft ? { craft: { ...p.pay.craft } } : {}),
+      ...(p.pay.choices?.length ? { choices: p.pay.choices.map(c => ({ ...c })) } : {}),
     },
     ...(p.failed ? { failed: true } : {}),
     ...(p.face ? { face: p.face } : {}),
@@ -775,14 +867,31 @@ export function rollBountyPay(
   return { essence: bountyChargePay(level) };
 }
 
+export function describeBountyChoice(c: BountyChoiceSpec): string {
+  if (c.pool === 'unique') return `Choose ${c.pick} of ${c.of} Uniques`;
+  if (c.pool === 'craft') return `Choose ${c.pick} of ${c.of} Smith's Writs`;
+  if (c.pool === 'gem') {
+    const floor = skillRarityFloor(BOUNTY_BOARD_CFG.lanes.gem.rarityWeights);
+    const grade = floor && floor !== 'common' ? ` (${SKILL_RARITIES[floor].label} or finer)` : '';
+    return `Choose ${c.pick} of ${c.of} Skill Memories${grade}`;
+  }
+  return `Choose ${c.pick} of ${c.of} ${c.category ?? 'equipment'} items (Magic/Rare)`;
+}
+
 /** One line describing a pay spec (card faces + notices — the visible
  *  price law: the exact pay, printed). */
 export function describeBountyPay(pay: BountyPay): string {
-  const budget = pay.level === undefined || !(pay.unique || pay.lot || pay.craft) ? '' : ` · item Lv ${pay.level}`
-    + (pay.unique || pay.lot ? ` · requires Lv ${levelReqForTier(tierForIlvl(pay.level))}` : '');
-  return [...(['craft', 'unique', 'lot', 'gem', 'pouch'] as const).map(k => describeBountyLane({ [k]: pay[k] })),
+  const hasGearChoice = !!pay.choices?.some(c => c.pool === 'gear' || c.pool === 'unique');
+  const hasCraftChoice = !!pay.choices?.some(c => c.pool === 'craft');
+  const hasItemBudget = !!(pay.unique || pay.lot || pay.craft || hasGearChoice || hasCraftChoice);
+  const budget = pay.level === undefined || !hasItemBudget ? '' : ` · item Lv ${pay.level}`
+    + (pay.unique || pay.lot || hasGearChoice ? ` · requires Lv ${levelReqForTier(tierForIlvl(pay.level))}` : '');
+  return [
+    ...(['craft', 'unique', 'lot', 'gem', 'pouch'] as const).map(k => describeBountyLane({ [k]: pay[k] })),
+    ...(pay.choices ?? []).map(describeBountyChoice),
     ...(pay.essence ?? []).map(c => `${c.count} ${ESSENCES[c.essence]?.label ?? c.essence}`),
-    pay.xp ? `${pay.xp} XP` : ''].filter(Boolean).join(' + ') + budget;
+    pay.xp ? `${pay.xp} XP` : '',
+  ].filter(Boolean).join(' + ') + budget;
 }
 
 function describeBountyLane(pay: BountyPay): string {

@@ -219,7 +219,7 @@ import { bindTooltips, configureTooltipDetail, installTooltipHints, hideTooltip,
 import { skillShowcaseMarkup } from '../showcase/host';
 import { runRuneMinigame, runSmithMinigame } from './minigames';
 import { VENDORS, VENDOR_CFG, fmtRestock, type VendorDef } from '../data/vendors';
-import { BOUNTY_BOARD_CFG } from '../data/bountyboard';
+import { BOUNTY_BOARD_CFG, bountyKindLabel } from '../data/bountyboard';
 import { oracleRerollCost } from '../data/essences';
 import { ITEM_AFFIXES } from '../data/itemaffixes';
 import { formatModLine, lerpRange, roundStatValue } from '../engine/items';
@@ -1054,6 +1054,7 @@ export class UI {
     { extend: true });
     bindTooltips(this.salvageMenu, (el, ext) => el.dataset.tip === 'item' ? this.itemTooltip(Number(el.dataset.itemUid), ext, this.panelSeat(this.salvageMenu)) : null, { extend: true });
     bindTooltips(this.oracleMenu, (el, ext) => el.dataset.tip === 'item' ? this.itemTooltip(Number(el.dataset.itemUid), ext, this.panelSeat(this.oracleMenu)) : null, { extend: true });
+    bindTooltips(this.bountyMenu, (el, ext) => el.dataset.tip === 'item' ? this.itemTooltip(Number(el.dataset.itemUid), ext, this.panelSeat(this.bountyMenu)) : null, { extend: true });
     bindTooltips(this.vendorMenu, (el, ext) =>
       el.dataset.tip === 'item' ? this.vendorWareTooltip(Number(el.dataset.itemUid), ext, el.dataset.vware)
         : el.dataset.tip === 'vgem' ? this.vendorGemTooltip(el.dataset.vgem!, ext)
@@ -2136,6 +2137,26 @@ export class UI {
       const item = seat.meta.stash?.items.find(i => i.uid === Number(arg));
       return stashPayload('personalStashTile', arg, el, at, item);
     } });
+    // BOUNTY BOARD CLAIM SHELF (Ritual-style): press-and-drag lifts the real
+    // footprint ghost onto any bag cell; a plain click takes straight to pack.
+    registerDragSource({
+      kind: 'bountyReward',
+      clickLift: false,
+      payload: (arg) => {
+        const w = world();
+        const r = w.bountyRewards.find(x => x.item.uid === Number(arg));
+        if (!r || !w.nearBountyBoard(this.panelSeat(this.bountyMenu), r.boardId)) return null;
+        const size = itemGridSize(r.item);
+        const half = (BAG_CELL_PX / 2) * uiScaleNow();
+        return {
+          kind: 'bountyReward', arg, label: r.item.name,
+          data: { from: 'bountyBoard', grab: { x: 0, y: 0 } },
+          ghostHtml: this.footprintFaceHtml(r.item, size),
+          ghostOffset: { x: -half, y: -half },
+          ghostBare: true,
+        };
+      },
+    });
     const personalStashPlan = (p: DragPayload, arg: string) => {
       const w = world(), seat = this.panelSeat(this.oracleMenu), def = STASH_DEFS[w.seatModeDef(seat).stash ?? ''];
       if (!def || !w.canManageAccountRelics(seat) || !['gearItem', 'personalStashTile'].includes(p.kind)) return;
@@ -2236,6 +2257,15 @@ export class UI {
         if (p.kind === 'personalStashTile') {
           if (l.verdict !== 'blocked') world().requestMeta({ t: 'personalStash', uid, operation: 'take', x: l.x, y: l.y });
           relicRefresh(); return;
+        }
+        if (p.kind === 'bountyReward') {
+          if (l.verdict !== 'blocked') {
+            world().requestMeta({ t: 'bountyClaimReward', uid, x: l.x, y: l.y });
+            this.memFlash.set(uid, Date.now() + 2600);
+            this.refreshBounties();
+            this.refreshInventory();
+          }
+          return;
         }
         if (l.verdict === 'place' || l.verdict === 'swap') {
           world().requestMeta({ t: 'moveItem', uid, x: l.x, y: l.y });
@@ -4500,8 +4530,12 @@ export class UI {
    *  on the sell lane — or why the tool refuses (locked / worn). The
    *  keeper's-mark line shows in EVERY mode. */
   private itemTooltip(uid: number, extended?: boolean, seat: Seat = this.getWorld().localSeat, salv: 'break' | 'sell' | null = null, resolved?: ItemInstance): TooltipContent | null {
-    const item = resolved ?? this.findItem(uid, seat) ?? (seat === this.getWorld().localSeat && !this.getWorld().clientActionHook
-      ? this.getWorld().account.reliquary.items.find(i => i.uid === uid) ?? seat.meta.stash?.items.find(i => i.uid === uid) : undefined);
+    const item = resolved
+      ?? this.findItem(uid, seat)
+      ?? this.getWorld().bountyRewards.find(r => r.item.uid === uid)?.item
+      ?? this.getWorld().bountyReceipt?.items.find(r => r.uid === uid)?.item
+      ?? (seat === this.getWorld().localSeat && !this.getWorld().clientActionHook
+        ? this.getWorld().account.reliquary.items.find(i => i.uid === uid) ?? seat.meta.stash?.items.find(i => i.uid === uid) : undefined);
     if (!item) return null;
     // THE RESIDENCE (M1): a gem wrapper's card speaks the gem, not the steel.
     if (item.gem) return this.gemItemTooltip(item, seat, salv);
@@ -5503,6 +5537,15 @@ export class UI {
       const size = item ? itemGridSize(item) : { w: 1, h: 1 };
       return { verdict: item && this.getWorld().canManageAccountRelics(seat) && canPlaceAt(seat.meta.items, item, x, y) ? 'unequip' : 'blocked', x, y, ...size, from: 'personalStash' };
     }
+    if (p.kind === 'bountyReward') {
+      const w = this.getWorld(), seat = this.panelSeat(this.inventory);
+      const r = w.bountyRewards.find(entry => entry.item.uid === Number(p.arg));
+      const size = r ? itemGridSize(r.item) : { w: 1, h: 1 };
+      return {
+        verdict: r && w.nearBountyBoard(seat, r.boardId) && canPlaceAt(seat.meta.items, r.item, x, y) ? 'unequip' : 'blocked',
+        x, y, ...size, from: 'bountyBoard',
+      };
+    }
     const item = p.kind === 'gearItem' ? this.payloadGear(p) : undefined;
     if (!item) return { verdict: 'blocked', x, y, w: 1, h: 1, from };
     const s = itemGridSize(item);
@@ -5626,6 +5669,17 @@ export class UI {
    *  its rarity's border with its shared item face — the plain tile's look. */
   private footprintFaceHtml(item: ItemInstance, s: { w: number; h: number }): string {
     const CELL = BAG_CELL_PX;
+    if (item.mem) {
+      const mk = MEMORY_KINDS[memoryKindOf(item) ?? 'rough'];
+      return `<div style="width:${s.w * CELL - 2}px;height:${s.h * CELL - 2}px;background:var(--inv-item-fill,#1c1626);border:2px solid ${mk.color};
+        border-radius:3px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:${mk.color};font-size:12px">
+        ${mk.glyph}</div>`;
+    }
+    if (item.gem) {
+      const color = gemTileColorOf(item);
+      return `<div class="ability-item" style="--ability-rarity:${color};width:${s.w * CELL - 2}px;height:${s.h * CELL - 2}px;background:var(--inv-item-fill,#1c1626);border:2px solid ${color};
+        border-radius:3px;box-sizing:border-box;display:flex;align-items:center;justify-content:center">${gemTileFaceHtml(item)}</div>`;
+    }
     const color = ITEM_RARITIES[item.rarity].color;
     return `<div style="width:${s.w * CELL - 2}px;height:${s.h * CELL - 2}px;background:var(--inv-item-fill,#221e2c);border:2px solid ${color};
       border-radius:3px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
@@ -10302,13 +10356,22 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.bountyTicker = window.setInterval(() => {
         if (!this.bountiesOpen) return;
         const v = this.getWorld().bountyBoardView(this.bountyBoardId);
-        const fp = JSON.stringify([v.offers, v.hands, v.receipt]); // bounty approach locks and reward/level copy can change without new ids
+        const fp = this.bountyViewFingerprint(v); // bounty approach locks and reward/level copy can change without new ids
         if (fp !== this.bountyFingerprint) { this.refreshBounties(); return; }
         const el = this.bountyMenu.querySelector<HTMLElement>('[data-bounty-countdown]');
         if (el) el.textContent = fmtRestock(v.countdown);
       }, 500);
     }
     this.folio.adopt('bounties');
+  }
+
+  private bountyViewFingerprint(v: ReturnType<World['bountyBoardView']>): string {
+    const r = v.receipt ? {
+      at: v.receipt.at, boardId: v.receipt.boardId, title: v.receipt.title, failed: v.receipt.failed,
+      xp: v.receipt.xp, essence: v.receipt.essence, items: v.receipt.items.map(i => [i.uid, i.delivery]),
+    } : null;
+    const rw = v.rewards.map(x => [x.uid, x.group?.id ?? '', x.group?.remaining ?? 0]);
+    return JSON.stringify([v.offers, v.hands, rw, r]);
   }
 
   closeBounties(): void {
@@ -10322,7 +10385,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     if (!this.bountiesOpen) return;
     const world = this.getWorld();
     const v = world.bountyBoardView(this.bountyBoardId);
-    this.bountyFingerprint = JSON.stringify([v.offers, v.hands, v.receipt]); // bounty live-copy parity with the ticker
+    this.bountyFingerprint = this.bountyViewFingerprint(v); // bounty live-copy parity with the ticker
     // THE TEAR-OFF (BOUNTY_BOARD_CFG.counter.closeOnAccept): the reached-for
     // posting now rides IN HAND — the writ is off the slate, the board
     // closes, the reader turns for the road. A take the world refused
@@ -10341,31 +10404,168 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const cap = QUEST_CATEGORY_CAPS.bounty ?? 1;
     const handFull = v.hands.length >= cap;
     // THE BOARD LESSON (docs/design/bounty-first-writ.md §3 — the board
-    // speaks for itself, card 4): live reads only, never latches. While the
-    // account has never accepted a bounty, the accept path glows and one
-    // direction line teaches the take; while the FIRST writ is in hand, one
-    // closing line points the way out and back. The first accept's standing
-    // ledger stamp closes the lesson forever — no new key.
+    // speaks for itself, card 4): live reads only, never latches.
     const lessonTake = world.bountyLessonLive();
     const lessonReturn = !lessonTake && v.hands.length > 0
       && (world.ledger.bounties_accepted ?? 0) + (world.account.ledger.bounties_accepted ?? 0) === 1;
-    // THE TAKEN HAND(s): state speaks plainly — afield / ready / failed.
+
+    // JUST SETTLED BANNER (the Receipt): confirms what auto-turn-in just paid
+    // (Essence / XP granted immediately + note when rolled items posted below).
+    let receiptHtml = '';
+    if (v.receipt) {
+      const r = v.receipt;
+      if (r.failed) {
+        receiptHtml = `<div class="bounty-receipt is-failed">
+          <div class="bounty-payout-head">
+            <div>
+              <div class="bounty-payout-kicker">Writ Returned</div>
+              <div class="bounty-payout-title">${esc(r.title)}</div>
+            </div>
+            <button class="bounty-payout-dismiss" data-bounty-receipt-dismiss title="Dismiss">×</button>
+          </div>
+          <div class="desc" style="margin:0">Returned to the board — no reward owed. Fresh postings await below.</div>
+        </div>`;
+      } else {
+        const isHigh = r.items.some(it => it.rarity === 'unique' || it.rarity === 'legendary');
+        const currencyChips: string[] = [];
+        for (const e of r.essence ?? []) {
+          const glyph = ESSENCES[e.id]?.glyph ?? '◆';
+          currencyChips.push(`<span class="bounty-currency-chip" style="color:${esc(e.color)}"><span aria-hidden="true">${glyph}</span> +${e.count} ${esc(e.label)}</span>`);
+        }
+        if (r.xp) {
+          currencyChips.push(`<span class="bounty-currency-chip" style="color:#9ad4ff"><span aria-hidden="true">✦</span> +${r.xp} XP</span>`);
+        }
+        receiptHtml = `<div class="bounty-receipt${isHigh ? ' is-high' : ''}">
+          <div class="bounty-payout-head"${!currencyChips.length && !r.fallbackNote ? ' style="margin-bottom:0"' : ''}>
+            <div>
+              <div class="bounty-payout-kicker">✦ Bounty Completed</div>
+              <div class="bounty-payout-title">${esc(r.title)}</div>
+            </div>
+            <button class="bounty-payout-dismiss" data-bounty-receipt-dismiss title="Dismiss">×</button>
+          </div>
+          ${currencyChips.length ? `<div class="bounty-payout-currencies" style="margin-bottom:0">${currencyChips.join('')}</div>` : ''}
+          ${r.fallbackNote ? `<div class="bounty-payout-note">${esc(r.fallbackNote)}</div>` : ''}
+        </div>`;
+      }
+    }
+
+    // RITUAL-STYLE CLAIM SHELF: supports both standalone guaranteed rewards and
+    // independent nested "Choose K of N" selection groups (single or multi-pick,
+    // plus multiple distinct nests on the same bounty).
+    let shelfHtml = '';
+    if (v.rewards.length) {
+      const shelfHigh = v.rewards.some(it => it.rarity === 'unique' || it.rarity === 'legendary');
+      const invHidden = this.inventory.classList.contains('hidden');
+      const tileFace = (item: ItemInstance | undefined, size: { w: number; h: number }): string => {
+        if (!item) return '';
+        if (item.mem) {
+          const mk = MEMORY_KINDS[memoryKindOf(item) ?? 'rough'];
+          return `<span style="width:22px;height:22px;border-radius:4px;background:${mk.color}22;border:1px solid ${mk.color};display:flex;align-items:center;justify-content:center;font-size:11px;color:${mk.color}">${mk.glyph}</span>`
+            + `<span class="bounty-shelf-swatch-size" style="color:#e8e0f8;border:1px solid ${mk.color}">${item.mem.length}</span>`;
+        }
+        if (item.gem) return gemTileFaceHtml(item);
+        return `${itemFaceHtml(item.baseId)}${size.w > 1 || size.h > 1 ? `<span class="bounty-shelf-swatch-size">${size.w}×${size.h}</span>` : ''}`;
+      };
+      const renderItemRow = (it: (typeof v.rewards)[number], idx: number, inChoiceNest: boolean): string => {
+        const linesHtml = it.summaryLines.length
+          ? `<div class="bounty-reward-item-lines">${it.summaryLines.map(esc).join('<br>')}</div>` : '';
+        const borderCol = it.item?.mem
+          ? MEMORY_KINDS[memoryKindOf(it.item) ?? 'rough'].color
+          : it.item?.gem ? gemTileColorOf(it.item) : it.color;
+        return `<div class="bounty-shelf-item is-${esc(it.kind)}" data-bounty-reward-uid="${it.uid}" data-drag="bountyReward:${it.uid}" data-tip="item" data-item-uid="${it.uid}" style="--item-col:${esc(borderCol)};animation-delay:${idx * 45}ms">
+          <div class="bounty-shelf-swatch" title="${inChoiceNest ? 'Drag to Inventory or click to choose' : 'Drag to Inventory or click to take'}">${tileFace(it.item, it.size)}</div>
+          <div class="bounty-shelf-body">
+            <div class="bounty-reward-item-name">${esc(it.name)}</div>
+            <div class="bounty-reward-item-sub">${esc(it.subtitle)}</div>
+            ${linesHtml}
+            ${!inChoiceNest ? `<div class="bounty-shelf-source">From: ${esc(it.sourceTitle)}</div>` : ''}
+          </div>
+          <div class="bounty-shelf-actions">
+            <button data-bounty-take="${it.uid}" title="${inChoiceNest ? 'Choose this reward' : 'Take into Inventory'}">${inChoiceNest ? 'Choose' : 'Take'}</button>
+            ${!inChoiceNest ? `<button class="bounty-discard-btn" data-bounty-discard="${it.uid}" title="Discard this reward from the board">Discard</button>` : ''}
+          </div>
+        </div>`;
+      };
+
+      // Preserve posting order while grouping items belonging to the same Choice Nest.
+      type ShelfBucket =
+        | { kind: 'single'; item: (typeof v.rewards)[number] }
+        | { kind: 'group'; groupId: string; group: NonNullable<(typeof v.rewards)[number]['group']>; sourceTitle: string; items: (typeof v.rewards)[number][] };
+      const buckets: ShelfBucket[] = [];
+      const groupById = new Map<string, Extract<ShelfBucket, { kind: 'group' }>>();
+      for (const it of v.rewards) {
+        if (!it.group) {
+          buckets.push({ kind: 'single', item: it });
+        } else {
+          let b = groupById.get(it.group.id);
+          if (!b) {
+            b = { kind: 'group', groupId: it.group.id, group: it.group, sourceTitle: it.sourceTitle, items: [] };
+            groupById.set(it.group.id, b);
+            buckets.push(b);
+          }
+          b.items.push(it);
+        }
+      }
+
+      const hasTakeAllEligible = buckets.some(b => b.kind === 'single' || b.items.length <= b.group.remaining);
+      let animIdx = 0;
+      const entriesHtml = buckets.map(b => {
+        if (b.kind === 'single') return renderItemRow(b.item, animIdx++, false);
+        const g = b.group;
+        const chosen = Math.max(0, g.totalPick - g.remaining);
+        const promptLabel = chosen > 0
+          ? `Choose ${g.remaining} more`
+          : `Choose ${g.remaining} of ${b.items.length}`;
+        const pipsHtml = g.totalPick > 1
+          ? `<span class="bounty-choice-pips" aria-label="${chosen} of ${g.totalPick} chosen">${'●'.repeat(chosen)}${'○'.repeat(Math.max(0, g.remaining))}</span>`
+          : '';
+        const nestHigh = b.items.some(it => it.rarity === 'unique' || it.rarity === 'legendary');
+        return `<div class="bounty-choice-nest${nestHigh ? ' is-high' : ''}" data-bounty-choice-group="${esc(b.groupId)}">
+          <div class="bounty-choice-head">
+            <div class="bounty-choice-meta">
+              <span class="bounty-choice-badge">${esc(promptLabel)}${pipsHtml}</span>
+              <span class="bounty-shelf-source" style="margin:0">From: ${esc(b.sourceTitle)}</span>
+            </div>
+            <button class="bounty-discard-btn" style="padding:3px 8px;font-size:11px;line-height:1.25" data-bounty-discard-group="${esc(b.groupId)}" title="Discard remaining options in this choice group">Discard</button>
+          </div>
+          <div class="bounty-choice-options">
+            ${b.items.map(it => renderItemRow(it, animIdx++, true)).join('')}
+          </div>
+        </div>`;
+      }).join('');
+
+      // Count distinct claimable units (1 per standalone item + remaining picks per choice nest)
+      const logicalCount = buckets.reduce((n, b) => n + (b.kind === 'single' ? 1 : Math.min(b.group.remaining, b.items.length)), 0);
+      shelfHtml = `<div class="bounty-shelf${shelfHigh ? ' is-high' : ''}">
+        <div class="bounty-shelf-head" style="margin-bottom:8px">
+          <span class="bounty-shelf-title">Unclaimed Rewards (${logicalCount})</span>
+          <div class="bind-btns bounty-shelf-btns">
+            ${invHidden ? `<button data-bounty-open-inv title="Open Inventory beside the board">${iconSvg('bag')}<span>Inventory</span></button>` : ''}
+            ${hasTakeAllEligible ? `<button data-bounty-take-all>Take All</button>` : ''}
+          </div>
+        </div>
+        <div class="bounty-shelf-list">${entriesHtml}</div>
+      </div>`;
+    }
+
+    // THE TAKEN HAND(s): active contracts (or any hand resolved while panel is open).
     const handsHtml = v.hands.length
-      ? `<h3 style="margin:10px 0 4px 0;color:${accent}">In hand</h3>` + v.hands.map(h => {
-        const state = h.state === 'ready' ? 'Ready to collect'
-          : h.state === 'failed' ? 'Failed — return to board'
-            : 'In progress';
-        const verb = h.state === 'ready' ? 'Collect reward'
-          : h.state === 'failed' ? 'Hand it back' : null;
-        return `<div class="skill-entry">
-          <div class="name">${esc(h.title)}</div>
+      ? `<h3 style="margin:10px 0 4px 0;color:${accent}">${v.hands.some(h => h.state === 'ready') ? 'Ready to Collect' : 'In Hand'}</h3>` + v.hands.map(h => {
+        const badgeText = h.state === 'ready' ? 'Complete'
+          : h.state === 'failed' ? 'Failed' : 'In Progress';
+        const verb = h.state === 'ready' ? 'Collect Reward'
+          : h.state === 'failed' ? 'Return Failed Writ' : null;
+        return `<div class="bounty-hand-card is-${h.state}">
+          <div class="bounty-card-head">
+            <span class="bounty-card-title">${esc(h.title)}</span>
+            <span class="bounty-badge ${h.state}">${badgeText}</span>
+          </div>
           <div class="desc">${esc(h.ask)}</div>
           <div class="desc">${esc(h.route)}</div>
-          <div class="desc">Reward: ${esc(h.pay)}</div>
-          <div class="desc" style="font-style:italic">${esc(state)}</div>
+          <div class="bounty-reward-strip" data-lane="${esc(h.payLane)}">Reward: ${esc(h.pay)}</div>
           <div class="bind-btns">
-            ${verb ? `<button data-bounty-turnin="${esc(h.id)}">${verb}</button>` : ''}
-            <button data-bounty-abandon="${esc(h.id)}">Abandon</button>
+            ${verb ? `<button data-bounty-turnin="${esc(h.id)}"${h.state === 'ready' ? ' class="bounty-claim-btn"' : ''}>${verb}</button>` : ''}
+            ${h.state !== 'ready' ? `<button data-bounty-abandon="${esc(h.id)}">Abandon</button>` : ''}
           </div>
         </div>`;
       }).join('')
@@ -10378,23 +10578,23 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const pinned = v.offers.filter(o => o.locked).length;
     const offersHtml = v.offers.length
       ? v.offers.map(o => `<div class="skill-entry">
-          <div class="name">${esc(o.title)}${o.locked ? ` <span style="color:${accent};font-size:11px" title="Pinned — this posting holds its seat through fresh deals until taken or released.">📌 held</span>` : ''}</div>
+          <div class="bounty-card-head">
+            <span class="name" style="margin:0">${esc(o.title)}${o.locked ? ` <span style="color:${accent};font-size:11px" title="Pinned — this posting holds its seat through fresh deals until taken or released.">📌 held</span>` : ''}</span>
+            <span class="bounty-kind-pill">${esc(bountyKindLabel(o.kind))}</span>
+          </div>
           <div class="desc">${esc(o.ask)}</div>
           <div class="desc">${esc(o.route)}</div>
-          <div class="desc">Reward: ${esc(o.pay)}</div>
+          <div class="bounty-reward-strip" data-lane="${esc(o.payLane)}">Reward: ${esc(o.pay)}</div>
           <div class="bind-btns"><button data-bounty-accept="${esc(o.id)}"${handFull ? ' disabled title="One bounty in hand at a time."' : ''}${lessonTake && !handFull ? ' class="tut-glow"' : ''}>Accept</button>${
             pinCap > 0 ? `<button data-bounty-lock="${esc(o.id)}" data-locked="${o.locked ? '1' : ''}"${!o.locked && pinned >= pinCap ? ' disabled title="Every reserve pin is spoken for — release one first."' : ` title="${o.locked ? 'Release the pin — the next deal may replace this posting.' : 'Pin this posting — it holds its seat through fresh deals until taken or released.'}"`}>${o.locked ? 'Release' : `Pin (${pinCap - pinned} free)`}</button>` : ''}</div>
         </div>`).join('')
       : `<div class="skill-entry"><div class="desc">No postings available.</div></div>`;
     this.bountyMenu.innerHTML = `${this.closeGlyphHtml()}<h2>The Bounty Board</h2>`
-      + `<div class="desc" style="margin:-4px 0 8px 0;font-style:italic">Choose a bounty. Return here for your reward.</div>`
+      + `<div class="desc" style="margin:-4px 0 8px 0;font-style:italic">Choose a bounty.</div>`
       + (lessonTake ? `<div class="bounty-lesson">Accept one bounty at a time per board.</div>` : '')
       + (lessonReturn ? `<div class="bounty-lesson">Track your bounty in the journal and map.</div>` : '')
-      // THE RECEIPT (the counter laws): what the linger just settled, printed
-      // at the head of the re-opened board — the pay read, not only heard.
-      + (v.receipt ? `<div class="bounty-receipt" style="border-left:3px solid ${accent}">${v.receipt.failed
-        ? `Handed back: <b>${esc(v.receipt.title)}</b> — no reward.`
-        : `Collected: <b>${esc(v.receipt.title)}</b> — paid ${esc(v.receipt.pay)}.`}</div>` : '')
+      + receiptHtml
+      + shelfHtml
       + handsHtml
       + `<h3 style="margin:10px 0 4px 0">Available (${v.offers.length}) · refresh in <span data-bounty-countdown>${fmtRestock(v.countdown)}</span></h3>`
       + offersHtml
@@ -10405,6 +10605,58 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       + `<div class="bind-btns panel-foot"><button data-bounty-close>Close</button></div>`;
     // Seat routing rides THE COUCH ACTION LATCH (a press inside a
     // guest-owned panel stamps uiActionSeatId) — no per-call seat plumbing.
+    this.bountyMenu.querySelector<HTMLButtonElement>('[data-bounty-receipt-dismiss]')?.addEventListener('click', () => {
+      world.dismissBountyReceipt(this.bountyBoardId);
+      this.refreshBounties();
+    });
+    const takeRewardUid = (uid: number): void => {
+      const before = world.bountyRewards.length;
+      world.requestMeta({ t: 'bountyClaimReward', uid });
+      if (world.bountyRewards.length < before) {
+        this.memFlash.set(uid, Date.now() + 2600);
+        if (!this.inventory.classList.contains('hidden')) this.refreshInventory();
+      }
+      this.refreshBounties();
+    };
+    this.bountyMenu.querySelector<HTMLButtonElement>('[data-bounty-open-inv]')?.addEventListener('click', () => {
+      if (this.inventory.classList.contains('hidden')) this.toggleInventory();
+      this.refreshBounties();
+    });
+    this.bountyMenu.querySelector<HTMLButtonElement>('[data-bounty-take-all]')?.addEventListener('click', () => {
+      const uids = world.bountyRewards.filter(r => r.boardId === this.bountyBoardId).map(r => r.item.uid);
+      world.requestMeta({ t: 'bountyClaimAll', boardId: this.bountyBoardId });
+      const until = Date.now() + 2600;
+      const stillOnBoard = new Set(world.bountyRewards.map(r => r.item.uid));
+      for (const uid of uids) { if (!stillOnBoard.has(uid)) this.memFlash.set(uid, until); }
+      if (!this.inventory.classList.contains('hidden')) this.refreshInventory();
+      this.refreshBounties();
+    });
+    this.bountyMenu.querySelectorAll<HTMLElement>('[data-bounty-reward-uid]').forEach(row => {
+      row.addEventListener('click', (ev) => {
+        if ((ev.target as HTMLElement).closest('button')) return;
+        takeRewardUid(Number(row.dataset.bountyRewardUid));
+      });
+    });
+    this.bountyMenu.querySelectorAll<HTMLButtonElement>('button[data-bounty-take]').forEach(btn => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        takeRewardUid(Number(btn.dataset.bountyTake));
+      });
+    });
+    this.bountyMenu.querySelectorAll<HTMLButtonElement>('button[data-bounty-discard]').forEach(btn => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        world.requestMeta({ t: 'bountyDiscardReward', uid: Number(btn.dataset.bountyDiscard) });
+        this.refreshBounties();
+      });
+    });
+    this.bountyMenu.querySelectorAll<HTMLButtonElement>('button[data-bounty-discard-group]').forEach(btn => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        world.requestMeta({ t: 'bountyDiscardGroup', groupId: btn.dataset.bountyDiscardGroup! });
+        this.refreshBounties();
+      });
+    });
     this.bountyMenu.querySelectorAll<HTMLButtonElement>('button[data-bounty-accept]').forEach(btn => {
       btn.addEventListener('click', () => {
         // THE TEAR-OFF: mark the reach, ask the world, then let the repaint

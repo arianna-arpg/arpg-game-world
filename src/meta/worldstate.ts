@@ -38,7 +38,8 @@ import { SKILLS } from '../data/skills';
 import { SUPPORTS } from '../data/supports';
 import { SKILL_RARITIES } from '../engine/skills';
 import type { SavedLoot } from './death';
-import { BOUNTY_KINDS, BOUNTY_SOURCES, restoreBountyUniquePay, type BountyPosting } from '../data/bountyboard';
+import { BOUNTY_KINDS, BOUNTY_SOURCES, restoreBountyUniquePay, type BountyBoardReward, type BountyChoiceSpec, type BountyPosting } from '../data/bountyboard';
+import { ITEM_BASES } from '../data/itembases';
 import { ESSENCES } from '../data/essences';
 
 export const WORLD_SCHEMA_VERSION = 1;
@@ -350,6 +351,8 @@ export interface BountyBoardSave {
   armedBeat: number;
   offers: BountyPosting[];
   hands?: BountyPosting[];
+  /** Deferred unclaimed item rewards posted onto each board's Claim Shelf. */
+  rewards?: BountyBoardReward[];
   /** THE TURN-IN REFRESH's persisted seed limb (absent = 0 — no
    *  resolution has ever refreshed this board). The top-level pair is
    *  the LASTLIGHT board's (the legacy shape, kept verbatim). */
@@ -704,6 +707,19 @@ export function sanitizeBountyBoard(
         pay.craft = { category: raw.craft.category, complexity: Math.floor(cx as number) };
       }
     }
+    if (Array.isArray(raw.choices)) {
+      const validPools = new Set(['gear', 'unique', 'gem', 'craft']);
+      const choices: BountyChoiceSpec[] = raw.choices.filter((c): c is BountyChoiceSpec => !!c && typeof c === 'object'
+        && isFiniteNum(c.pick) && c.pick >= 1 && isFiniteNum(c.of) && c.of > c.pick
+        && validPools.has(c.pool) && (c.category === undefined || typeof c.category === 'string'))
+        .map(c => ({
+          pick: Math.floor(c.pick),
+          of: Math.floor(c.of),
+          pool: c.pool,
+          ...(c.category ? { category: c.category } : {}),
+        }));
+      if (choices.length) pay.choices = choices;
+    }
     if (isFiniteNum(raw.xp) && raw.xp >= 1) pay.xp = Math.floor(raw.xp);
     if (!Object.keys(pay).length) return null;
     if (raw.budget && isFiniteNum(raw.budget.value) && raw.budget.value >= 1 && typeof raw.budget.recipe === 'string') {
@@ -768,7 +784,31 @@ export function sanitizeBountyBoard(
     ? bb.offers.map(posting).filter((p): p is BountyPosting => p !== null) : [];
   const hands = Array.isArray(bb.hands)
     ? bb.hands.map(posting).filter((p): p is BountyPosting => p !== null) : [];
-  if (!offers.length && !hands.length) return null;
+  const validKinds = new Set(['gear', 'unique', 'gem', 'writ', 'pouch']);
+  const rewards: BountyBoardReward[] = Array.isArray(bb.rewards)
+    ? bb.rewards.filter((r): r is BountyBoardReward => !!r && typeof r === 'object'
+      && typeof r.id === 'string' && typeof r.boardId === 'string'
+      && typeof r.sourceTitle === 'string' && validKinds.has(r.kind)
+      && !!r.item && typeof r.item === 'object' && typeof r.item.baseId === 'string'
+      && !!ITEM_BASES[r.item.baseId]
+      && (r.group === undefined || (!!r.group && typeof r.group === 'object'
+        && typeof r.group.id === 'string' && typeof r.group.title === 'string'
+        && isFiniteNum(r.group.remaining) && r.group.remaining >= 1
+        && isFiniteNum(r.group.totalPick) && r.group.totalPick >= 1
+        && isFiniteNum(r.group.totalOf) && r.group.totalOf >= 1)))
+      .map(r => ({
+        id: r.id, boardId: r.boardId, sourceTitle: r.sourceTitle, kind: r.kind, item: r.item,
+        ...(r.group ? {
+          group: {
+            id: r.group.id, title: r.group.title,
+            remaining: Math.floor(r.group.remaining),
+            totalPick: Math.floor(r.group.totalPick),
+            totalOf: Math.floor(r.group.totalOf),
+          },
+        } : {}),
+      }))
+    : [];
+  if (!offers.length && !hands.length && !rewards.length) return null;
   const boards: Record<string, { armedBeat: number; refreshSeq?: number }> = {};
   for (const [k, v] of Object.entries(bb.boards ?? {})) {
     if (typeof k !== 'string' || !v || typeof v !== 'object' || !isFiniteNum(v.armedBeat)) continue;
@@ -780,6 +820,7 @@ export function sanitizeBountyBoard(
   return {
     armedBeat: isFiniteNum(bb.armedBeat) ? Math.floor(bb.armedBeat) : -1,
     offers, ...(hands.length ? { hands } : {}),
+    ...(rewards.length ? { rewards } : {}),
     ...(isFiniteNum(bb.refreshSeq) && bb.refreshSeq > 0
       ? { refreshSeq: Math.floor(bb.refreshSeq) } : {}),
     ...(Object.keys(boards).length ? { boards } : {}),
