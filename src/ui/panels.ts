@@ -3358,7 +3358,7 @@ export class UI {
       <div class="acct-btns">
         <button id="event-weights-btn">⚙ Event Weights</button>
         ${isVaultAvailable(acc) ? '<button id="account-btn">Vault (Unlocks)</button>' : ''}
-      </div>${onBack ? '<footer class="interface-footer"><button id="class-back">Back</button></footer>' : ''}`;
+      </div>${onBack ? '<footer class="interface-footer"><button id="class-back" data-front-back>Back</button></footer>' : ''}`;
     this.classSelect.classList.remove('hidden');
 
     // THE NAME ROW handlers: keystrokes track into pendingCharName (so the
@@ -3759,7 +3759,7 @@ export class UI {
           ${this.vaultTab === vaultSeatOf('memory').id ? '<div class="memory-vault-tools" data-memory-tools></div>' : ''}
           ${body}
         </div>
-        <div class="vault-foot acct-btns"><button id="acct-codex">Codex · Owned</button><button id="acct-wardrobe">Wardrobe</button><button id="acct-close">${reckoning ? 'Seal &amp; Continue' : 'Back'}</button></div>`;
+        <div class="vault-foot acct-btns"><button id="acct-codex">Codex · Owned</button><button id="acct-wardrobe">Wardrobe</button><button id="acct-close" data-front-back>${reckoning ? 'Seal &amp; Continue' : 'Back'}</button></div>`;
       renderSideScreen(this.accountScreen, SIDE_SCREENS.vault, sideContext, markup, sideFocus);
       this.accountScreen.querySelector('#acct-codex')!.addEventListener('click', () => {
         saveShelfScroll(); this.codexView(this.accountScreen, render, 'owned');
@@ -4037,7 +4037,7 @@ export class UI {
                  and will be lost to ${esc(MU_ZONE.name)}. Invest it now, or let it pass.</div>`
               : `<div class="seal-ok">Every point assigned. The next run starts clean.</div>`}
             <div class="acct-btns">
-              <button id="seal-back">Keep Assigning</button>
+              <button id="seal-back" data-front-back>Keep Assigning</button>
               <button id="seal-go" class="danger">${loose > 0 ? 'Let It Pass &amp; Seal' : 'Seal &amp; Continue'}</button>
             </div>
           </div>`;
@@ -12283,25 +12283,26 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           </div>`;
       };
       const sortBtn = (id: typeof sort, label: string): string =>
-        `<button data-chron-sort="${id}" class="${sort === id ? 'active' : ''}">${label}</button>`;
+        `<button data-chron-sort="${id}" aria-pressed="${sort === id}" class="${sort === id ? 'active' : ''}">${label}</button>`;
       const markup = `
-        <div class="vault-head">
-          <h1>The Chronicle: Remembered Runs</h1>
-          <div class="acct-head">Account Level <b>${acc.level}</b>
-            <span class="chron-lvlbar" title="${acc.lifetimeCredits} lifetime ${META_CURRENCY_LABEL} — level ${acc.level + 1} at ${next}"><i style="width:${pct}%"></i></span>
-            &nbsp;·&nbsp; ${acc.lifetimeCredits} lifetime ${META_CURRENCY_LABEL}
-            &nbsp;·&nbsp; ${acc.runRecords.length} run${acc.runRecords.length === 1 ? '' : 's'} remembered</div>
-          <div class="book-tabs vault-tabs">
-            ${sortBtn('essence', 'Best Harvest')}${sortBtn('renown', 'Best Renown')}${sortBtn('latest', 'Latest')}</div>
-        </div>
-        <div class="vault-body">${rows.length
+        <nav class="book-tabs vault-tabs" aria-label="Sort remembered runs">
+          ${sortBtn('essence', 'Best Harvest')}${sortBtn('renown', 'Best Renown')}${sortBtn('latest', 'Latest')}</nav>
+        <div class="vault-body">
+          <div class="vault-head">
+            <h1>The Chronicle: Remembered Runs</h1>
+            <div class="acct-head">Account Level <b>${acc.level}</b>
+              <span class="chron-lvlbar" title="${acc.lifetimeCredits} lifetime ${META_CURRENCY_LABEL} — level ${acc.level + 1} at ${next}"><i style="width:${pct}%"></i></span>
+              &nbsp;·&nbsp; ${acc.lifetimeCredits} lifetime ${META_CURRENCY_LABEL}
+              &nbsp;·&nbsp; ${acc.runRecords.length} run${acc.runRecords.length === 1 ? '' : 's'} remembered</div>
+          </div>
+          ${rows.length
           ? `<div class="chron-table">
               <div class="chron-row chron-head"><span>rank</span><span>who</span><span>level</span><span>zones</span>
                 <span>kills</span><span>end</span><span>${META_CURRENCY_LABEL}</span><span>renown</span><span>when</span></div>
               ${rows.map(rowHtml).join('')}</div>`
           : `<div class="vault-empty">No runs remembered yet. Conclude one — however it goes — and the chronicle begins.</div>`}
         </div>
-        <div class="vault-foot acct-btns"><button id="chron-close">Back</button></div>`;
+        <div class="vault-foot acct-btns"><button id="chron-close" data-front-back>Back</button></div>`;
       renderSideScreen(this.accountScreen, SIDE_SCREENS.chronicle, sideContext, markup, sideFocus);
       this.accountScreen.querySelectorAll<HTMLElement>('[data-chron-sort]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -12586,7 +12587,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       ${optionsNavigation(tab,pageId)}
       <div class="options-body" role="tabpanel" id="${pageId}-options-page" aria-labelledby="${pageId}-tab-${tab}">
         ${OPTIONS_TABS[tab].render({settings:s,pending:this.savePortPending,note:this.savePortNote})}</div>
-      <div class="interface-footer options-footer"><button type="button" data-options-wardrobe>Wardrobe</button><button id="esc-back">Back</button></div>`;
+      <div class="interface-footer options-footer"><button type="button" data-options-wardrobe>Wardrobe</button><button id="esc-back" data-front-back>Back</button></div>`;
     if (root === this.startMenu) renderSideScreen(root, SIDE_SCREENS.options, 'entrance', optionsMarkup, sideFocus);
     else root.innerHTML = optionsMarkup;
     presentInterfaceView(root, 'options');
@@ -13230,7 +13231,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       ${this.closeGlyphHtml('Back')}
       <h1>SAFE TO CLOSE</h1>
       <div class="acct-head">Your account is saved — close this window or tab to exit.</div>
-      <footer class="interface-footer"><button id="sm-exit-back">Back</button></footer>`;
+      <footer class="interface-footer"><button id="sm-exit-back" data-front-back>Back</button></footer>`;
     document.getElementById('sm-exit-back')!.addEventListener('click', () => this.renderStartMenu());
   }
 
@@ -13280,7 +13281,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       <div class="roster-body"><div class="sm-roster">${tiles}</div></div>
       <div class="roster-foot">
         ${fallenN && isVaultAvailable(acc) ? '<button id="sm-imm-vault">Vault — the Fallen shelf</button>' : ''}
-        <button id="sm-imm-back">Back</button>
+        <button id="sm-imm-back" data-front-back>Back</button>
       </div>`;
     renderSideScreen(this.startMenu, SIDE_SCREENS.immortals, 'entrance', markup, sideFocus);
     this.startMenu.querySelector<HTMLElement>('.roster-body')!.scrollTop = rosterScroll;
@@ -13454,7 +13455,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       <h1>Event Weights</h1>
       <div class="acct-head">Tune the relative frequency of the world packages you've unlocked. These persist as your default for future runs; the next run you begin locks them in.</div>
       ${body}
-      <div class="acct-btns"><button id="exped-cancel">Cancel</button>${(pkgs.length || tempoOwned) ? '<button id="exped-save">Save Weights</button>' : ''}</div>`;
+      <div class="acct-btns"><button id="exped-cancel" data-front-back>Cancel</button>${(pkgs.length || tempoOwned) ? '<button id="exped-save">Save Weights</button>' : ''}</div>`;
 
     this.expeditionSetup.querySelectorAll<HTMLInputElement>('[data-en]').forEach(el => {
       el.addEventListener('change', () => {

@@ -3,6 +3,7 @@ import './ui/memoryBanners.css';
 import './ui/passiveTreeArt.css';
 import './ui/brand.css';
 import './ui/frontScreen.css';
+import { handleFrontMenuBack } from './ui/frontScreen';
 import './ui/sideScreen.css';
 import './ui/codexShell.css';
 import './ui/interfaceStyle.css';
@@ -146,6 +147,10 @@ import { healMercEngagements, releaseMercsOf } from './meta/mercs';
 import type { Settings } from './meta/settings';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
+// Run after modal capture handlers and before a menu key can become gameplay input.
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !running) handleFrontMenuBack(event);
+});
 const input = new Input(canvas);
 const loadingScreen = new LoadingScreen(() => { input.clearForLoading(); barPress = null; });
 

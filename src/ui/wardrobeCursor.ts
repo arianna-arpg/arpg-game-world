@@ -40,7 +40,7 @@ export function renderWardrobeCursor(root: HTMLElement, options: WardrobeHudOpti
         <label>World map <select data-hud-map>${MAP_CHART_MODES.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label>
       </fieldset>
       <p class="wd-note" role="status" data-hud-note></p>
-    </div></div>`, footer:'<button type="button" class="wd-primary" data-hud-save>Save appearance</button><button type="button" data-hud-back>Back to Wardrobe</button>' });
+    </div></div>`, footer:'<button type="button" class="wd-primary" data-hud-save>Save appearance</button><button type="button" data-hud-back data-front-back>Back to Wardrobe</button>' });
   const input = (selector: string) => root.querySelector<HTMLInputElement>(selector)!;
   const select = (selector: string) => root.querySelector<HTMLSelectElement>(selector)!;
   const style = select('[data-pointer-style]'), color = input('[data-pointer-color]');
