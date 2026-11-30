@@ -37,6 +37,7 @@ import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
 import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
 import { InventoryEntrance, openArtsFilm, openPackFilm } from './inventoryEntrance';
+import { openCharacterFilm } from './characterEntrance';
 import { ServiceWorkspace } from './serviceWorkspace';
 import { independentPanelSeat } from './panelPlacement';
 import { MemoryRecallBatch, MEMORY_RECALL_UI_CFG, requestMemoryRecall } from './memoryRecall';
@@ -686,6 +687,8 @@ export class UI {
   private readonly inventoryEntrance = new InventoryEntrance('data-pack-opening', openPackFilm);
   private readonly artsEntrance = new InventoryEntrance('data-arts-opening',
     panel => openArtsFilm(panel, this.inventory));
+  private readonly characterEntrance = new InventoryEntrance('data-character-opening', (panel, lifetime) =>
+    openCharacterFilm(panel, PASSIVE_NODES[this.charSheetOwnerSeat().meta.classDef.startNode]?.attributes, lifetime));
   /** Socket materials keep their own dropdown; essence balances stay visible. */
   private vestigeSatchelOpen = false;
   /** All development-page lifecycle and ownership live in this registry. */
@@ -1581,6 +1584,7 @@ export class UI {
     this.inventoryPages.register({ id: 'character', el: this.charSheet, title: () => 'Character',
       width: BUILD_PANEL_CFG.characterWidth,
       available: () => !w().panelSealed('character'),
+      presented: visible => this.characterEntrance.present(this.charSheet, visible),
       refresh: () => this.refreshCharSheet() });
     this.inventoryPages.register({ id: 'passives', el: this.passiveTree, title: () => 'Passives',
       width: BUILD_PANEL_CFG.passivesWidth,

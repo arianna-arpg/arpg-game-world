@@ -1,0 +1,100 @@
+/* The clock belongs to the visible Character page. Its engraving shares the
+   sheet's Wardrobe metals and ink, including changes made during the reveal. */
+@media (prefers-reduced-motion:no-preference) {
+  #char-sheet[data-character-opening] {
+    animation:character-first-open var(--inv-character-enter-ms) linear both;
+    --ce-reading:clamp(0,calc((var(--folio-reveal) - .73) * 4.55),1);
+    scrollbar-color:color-mix(in srgb,var(--inv-edge) calc(var(--ce-reading) * 100%),transparent) var(--inv-surface);
+  }
+  @keyframes character-first-open {
+    from { --folio-reveal:0;opacity:0; }
+    15% { --folio-reveal:.15;opacity:1; }
+    to { --folio-reveal:1;opacity:1; }
+  }
+  #char-sheet[data-character-opening] > [data-frame-content] {
+    opacity:var(--ce-reading);
+  }
+  .character-entrance {
+    position:sticky;top:0;height:0;z-index:5;pointer-events:none;
+    --ce-silver:color-mix(in srgb,var(--inv-light) 60%,#e6f0ed);
+    --ce-ivory:color-mix(in srgb,var(--inv-title) 56%,#ffebc0);
+    --ce-edge:color-mix(in srgb,var(--inv-light) 68%,var(--inv-edge));
+    --strike:clamp(0,calc((var(--folio-reveal) - .32) * 7.15),1);
+    --ease-strike:calc(var(--strike) * var(--strike));
+    --settle:clamp(0,calc((var(--folio-reveal) - .46) * 4.1),1);
+    --recovery:calc(var(--settle) * (2 - var(--settle)));
+    --burst:clamp(0,calc((var(--folio-reveal) - .455) * 4.6),1);
+    --fire:clamp(0,min((var(--folio-reveal) - .448) * 68,(.69 - var(--folio-reveal)) * 6),1);
+  }
+  .ce-stage {
+    position:absolute;inset:0 0 auto;height:var(--ce-height);overflow:hidden;
+    display:grid;place-items:center;isolation:isolate;
+  }
+  .ce-stage::before {
+    content:'';position:absolute;inset:0;
+    background:radial-gradient(ellipse 44% 29% at center,var(--inv-bloom),transparent),
+      linear-gradient(90deg,transparent,var(--folio-etch) 50%,transparent) center / 60% 1px no-repeat;
+    opacity:clamp(0,min((var(--folio-reveal) - .12) * 4,(.78 - var(--folio-reveal)) * 5),1);
+  }
+  .ce-border {
+    position:absolute;inset:5px;
+    --across:clamp(0%,calc(var(--folio-reveal) * 1050%),100%);
+    --down:clamp(0%,calc((var(--folio-reveal) - .09) * 750%),100%);
+    --hem:clamp(0%,calc((var(--folio-reveal) - .22) * 700%),50%);
+    --rule:linear-gradient(var(--ce-edge),var(--ce-edge));
+    background:var(--rule) center top / var(--across) 1px,
+      var(--rule) left top / 1px var(--down),var(--rule) right top / 1px var(--down),
+      var(--rule) left bottom / var(--hem) 1px,var(--rule) right bottom / var(--hem) 1px;
+    background-repeat:no-repeat;opacity:clamp(0,calc((1 - var(--folio-reveal)) * 3),1);
+  }
+  .ce-engraving {
+    position:relative;display:block;width:min(93%,282px);height:auto;max-height:86%;
+    overflow:visible;stroke-linejoin:round;stroke-linecap:round;
+    opacity:clamp(0,min((var(--folio-reveal) - .13) * 6,(.79 - var(--folio-reveal)) * 7),1);
+  }
+  .ce-dial,.ce-filigree,.ce-echo,.ce-trail { fill:none;stroke:var(--ce-edge); }
+  .ce-dial {
+    opacity:.57;stroke-width:.8;
+    transform:rotate(calc(-18deg + var(--folio-reveal) * 26deg));
+  }
+  .ce-filigree { stroke-width:1.15; }
+  .ce-actor {
+    transform:translate(calc(var(--dx) * var(--ease-strike)),calc(var(--dy) * var(--ease-strike)))
+      rotate(calc(var(--raised) + var(--swing) * var(--ease-strike) + var(--recoil) * var(--recovery)));
+    stroke:var(--ce-edge);stroke-width:1.1;
+  }
+  .ce-brace { --ease-strike:clamp(0,calc((var(--folio-reveal) - .448) * 31),1); }
+  .character-entrance[data-affinity=wisdom] .ce-actor {
+    --rise:clamp(0,calc((var(--folio-reveal) - .22) * 2.45),1);
+    --ease-strike:calc(var(--rise) * (2 - var(--rise)));
+  }
+  .ce-invocation,.ce-breath {
+    fill:none;stroke:var(--ce-silver);stroke-width:.9;
+    opacity:clamp(0,min((var(--folio-reveal) - .27) * 6,(.73 - var(--folio-reveal)) * 5),.83);
+  }
+  .ce-invocation {
+    transform:rotate(calc(-60deg + var(--strike) * 42deg + var(--recovery) * 24deg)) scale(calc(.42 + var(--strike) * .58 + var(--recovery) * .25));
+  }
+  .ce-breath {
+    stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--strike));stroke-width:1.2;
+  }
+  .ce-blade { fill:url(#ce-steel);stroke:var(--ce-silver); }
+  .ce-gold { fill:url(#ce-metal);stroke:var(--ce-ivory); }
+  .ce-ridge { fill:none;stroke:var(--ce-silver);stroke-width:.9; }
+  .ce-grip,.ce-enamel { fill:var(--inv-raised); }
+  .ce-veil { fill:color-mix(in srgb,var(--inv-light) 32%,var(--inv-raised)); }
+  .ce-gem { fill:var(--inv-light);stroke:var(--ce-ivory); }
+  .ce-glint,.ce-spark { fill:var(--ce-ivory);stroke:none; }
+  .ce-trail {
+    stroke:var(--ce-silver);stroke-width:1.65;stroke-dasharray:1;
+    stroke-dashoffset:calc(1 - var(--strike));opacity:calc((1 - var(--settle)) * .83);
+  }
+  .ce-flare { opacity:var(--fire);transform:scale(calc(.55 + (1 - var(--burst)) * .85)); }
+  .ce-spark {
+    opacity:var(--fire);transform:translateX(calc(var(--reach) * var(--burst)));
+  }
+  .ce-echo {
+    opacity:calc(var(--fire) * .65);stroke-width:1;vector-effect:non-scaling-stroke;
+    transform:scale(calc(.08 + var(--burst) * 1.25));
+  }
+}

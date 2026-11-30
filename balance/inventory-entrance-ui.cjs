@@ -19,13 +19,13 @@ app.whenReady().then(async () => {
   const run = (fn, ...args) => win.webContents.executeJavaScript('(' + fn + ')(' + args.map(v => JSON.stringify(v)).join(',') + ')');
   const media = value => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value }] });
-  const boot = async () => {
+  const boot = async (classId = 'warrior') => {
     await win.loadURL(server.url);
-    await run(async () => {
+    await run(async classId => {
       await __game.hydrated();
       __game.account().ledger.prologue_lived = 1;
       __game.account().ledger.mireille_flasks_filled = 1;
-      __game.devStartRun('warrior');
+      __game.devStartRun(classId);
       const world = __game.world();
       world.update = () => {};
       const stash = [
@@ -40,8 +40,8 @@ app.whenReady().then(async () => {
       __game.ui.hideAll();
       window.pack = document.getElementById('inventory');
       window.opening = () => pack.getAnimations().find(a => a.id === 'inventory-first-open');
-      window.leaf = id => document.getElementById(id).getAnimations().find(a => a.animationName === (id === 'skills-panel' ? 'arts-unroll' : 'folio-leaf-open'));
-    });
+      window.leaf = id => document.getElementById(id).getAnimations().find(a => a.animationName === (id === 'skills-panel' ? 'arts-unroll' : 'character-first-open'));
+    },classId);
   };
   try {
     await win.loadURL('about:blank');
@@ -85,17 +85,86 @@ app.whenReady().then(async () => {
     assert.deepEqual(phases.binding.rect, phases.settled.rect);
     assert(phases.binding.hit && phases.continued);
     // Exercise an actual ribbon click while the pack is still unfolding.
-    assert(await run(() => {
+    assert(await run(async () => {
       const ui = __game.ui, clock = opening();
-      pack.querySelector('[data-characterflap]').click(); ui.folioSync();
+      pack.querySelector('[data-characterflap]').click(); ui.folioSync(); await Promise.resolve();
       const result = clock === opening() && !!leaf('char-sheet');
       ui.toggleInventory(); ui.toggleInventory(); ui.folioSync();
-      return result && !opening() && !pack.hasAttribute('data-pack-opening') && ui.charSheetOpen;
+      await Promise.resolve();
+      return result && !opening() && !pack.hasAttribute('data-pack-opening') && ui.charSheetOpen
+        && !leaf('char-sheet') && !document.querySelector('.character-entrance');
     }));
     assert(await run(() => {
       __game.devStartRun('warrior'); __game.ui.hideAll(); __game.ui.toggleInventory();
       return __game.ui.inventoryOpen && !opening();
     }), 'Another run in the same client keeps the opening spent');
+    for (const [hero,affinity] of Object.entries({
+      sentinel:'fortitude',berserker:'prowess',warrior:'strength',magician:'intelligence',necromancer:'wisdom',
+      ranger:'dexterity',rogue:'finesse',warlord:'charisma',cleric:'willpower',
+    })) {
+      stage = 'Character engraving for ' + hero;
+      await boot(hero);
+      await run(async (affinity,hero) => {
+        const ui = __game.ui;
+        if (hero === 'necromancer') {
+          ui.showWardrobe(); document.querySelector('[data-wd-interface]').click();
+          document.querySelector('[data-interface-template="brass-ledger"]').click();
+          for (const selector of ['[data-interface-save]','[data-interface-back]','[data-wd-back]'])
+            document.querySelector(selector).click();
+        }
+        ui.toggleCharSheet(); ui.folioSync(); await Promise.resolve();
+        const page = document.getElementById('char-sheet'), film = leaf(page.id);
+        const layer = page.querySelector('.character-entrance'), stamp = layer?.querySelector('.ce-engraving');
+        if (!film || layer?.dataset.affinity !== affinity) throw Error('Unexpected engraving for '+hero);
+        if (hero === 'necromancer' && page.dataset.uiFinish !== 'ledger') throw Error('Missing Wardrobe template');
+        film.pause(); await film.ready;
+        const t = value => { film.currentTime = value * film.effect.getTiming().duration; };
+        const visible = el => Number(getComputedStyle(el).opacity);
+        const sheet = page.querySelector('[data-frame-content]');
+        const poses = () => Array.from(stamp.querySelectorAll('.ce-actor'), actor => getComputedStyle(actor).transform).join('|');
+        t(.1);
+        if (!visible(page) || visible(stamp) || visible(sheet)) throw Error('Frame should precede both engraving and stats');
+        t(.31); const before = poses();
+        t(.48);
+        if (before === poses() || visible(stamp) < .99 || visible(sheet) || !visible(stamp.querySelector('.ce-spark')))
+          throw Error('Engraving did not move and strike before content: '+hero);
+        if (getComputedStyle(stamp).getPropertyValue('--inv-light') !== getComputedStyle(sheet).getPropertyValue('--inv-light'))
+          throw Error('Engraving lost the sheet palette');
+        page.querySelector('[data-statshowall]').click(); ui.refreshCharSheet();
+        page.scrollTop = 90;
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        if (!layer.isConnected || film !== leaf(page.id) || Math.abs(layer.getBoundingClientRect().top - page.getBoundingClientRect().top) > 3
+          || Math.abs(layer.querySelector('.ce-stage').offsetHeight - page.clientHeight) > 1)
+          throw Error('Scrolled or refreshed sheet misplaced the engraving: '+JSON.stringify({hero,connected:layer.isConnected,
+            same:film === leaf(page.id),layerTop:layer.getBoundingClientRect().top,pageTop:page.getBoundingClientRect().top,
+            stage:layer.querySelector('.ce-stage').offsetHeight,viewport:page.clientHeight}));
+        t(.84); if (visible(stamp) || !(visible(sheet) > 0 && visible(sheet) < 1)) throw Error('Missing handoff to live stats');
+        const scroll = page.scrollTop, height = page.scrollHeight;
+        const finished = new Promise(resolve => film.addEventListener('finish',resolve,{once:true}));
+        if (hero === 'sentinel') page.dispatchEvent(new Event('pointerdown'));
+        else film.finish();
+        await finished;
+        if (layer.isConnected || page.hasAttribute('data-character-opening') || visible(sheet) !== 1 ||
+          scroll !== page.scrollTop || height !== page.scrollHeight) throw Error('Settling changed layout or retained the engraving');
+        ui.toggleCharSheet(); ui.toggleCharSheet(); ui.folioSync(); await Promise.resolve();
+        if (leaf(page.id) || !ui.charSheetOpen) throw Error('Reopening Character replayed the entrance');
+      },affinity,hero);
+    }
+    stage = 'Character sheet owner';
+    await boot();
+    assert(await run(async () => {
+      const ui = __game.ui, w = __game.world();
+      __game.addAlly(); const guest = w.seats.find(p => p !== w.localSeat);
+      guest.couch = {side:'left',pad:1}; ui.toggleCharSheet(guest.id); ui.folioSync(); await Promise.resolve();
+      return guest.meta.classDef.id === 'magician' && ui.charSheetOwnerSeat() === guest
+        && document.querySelector('.character-entrance')?.dataset.affinity === 'intelligence';
+    }), 'Guest sees the engraving for their own class');
+    await media('reduce');
+    await run(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert(await run(() => !leaf('char-sheet') && !document.querySelector('.character-entrance')
+      && getComputedStyle(document.querySelector('#char-sheet > [data-frame-content]')).opacity === '1'),
+      'Changing motion preference releases the engraving and reveals the sheet');
+    await media('no-preference');
     stage = 'Arts shortcut and interrupted first entrance';
     await boot();
     await run(async () => {
@@ -259,9 +328,9 @@ app.whenReady().then(async () => {
     await media('reduce');
     await run(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert(await run(() => !opening() && !leaf('skills-panel') && !document.getElementById('skills-panel').hasAttribute('data-arts-opening')));
-    assert(await run(() => {
-      __game.ui.toggleCharSheet(); __game.ui.folioSync();
-      return __game.ui.charSheetOpen && !leaf('char-sheet');
+    assert(await run(async () => {
+      __game.ui.toggleCharSheet(); __game.ui.folioSync(); await Promise.resolve();
+      return __game.ui.charSheetOpen && !leaf('char-sheet') && !document.querySelector('.character-entrance');
     }), 'Reduced motion also skips the Character entrance');
     await boot();
     await run(async () => {
@@ -274,6 +343,6 @@ app.whenReady().then(async () => {
       __game.ui.toggleInventory(); __game.ui.toggleInventory(); __game.ui.folioSync(); await Promise.resolve();
       return __game.ui.skillsPaneOpen && !leaf('skills-panel');
     }), 'Restoring motion must not replay a skipped entrance');
-    console.log('PASS Inventory entrance, Arts unroll, stable controls, redraws, page switches, unlocked and moved ribbons, scaling and reduced motion');
+    console.log('PASS Inventory entrance, all class engravings, guest ownership, Arts unroll, stable controls, redraws, page switches, unlocked and moved ribbons, scaling and reduced motion');
   } finally { clearTimeout(timeout); win.destroy(); server.server.close(); }
 }).then(() => app.exit(0), error => { console.error(error); app.exit(1); });

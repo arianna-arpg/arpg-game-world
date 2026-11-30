@@ -1,5 +1,6 @@
 @import './reliquary.css';
 @import './inventoryFolio.css';
+@import './characterEntrance.css';
 
 /* Shared Inventory presentation. Layout, rarity, availability and gesture cues
    remain owned by the existing panels. No dimensions on gameplay controls. */

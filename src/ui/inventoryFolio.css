@@ -77,14 +77,7 @@
       repeating-linear-gradient(114deg,transparent 0 6px,var(--folio-etch) 6px 7px,transparent 7px 13px) 0 calc(var(--folio-reveal) * 28px) / 100% 32px,
       linear-gradient(var(--inv-surface),var(--inv-edge) 22%,color-mix(in srgb,var(--inv-light) 83%,var(--inv-raised)) 42%,var(--inv-edge) 72%,var(--inv-surface));
   }
-  #char-sheet.inventory-page:not(.hidden,.folio-shelved) {
-    animation:folio-leaf-open var(--inv-enter-ms) ease-out;
-  }
-  @keyframes folio-leaf-open {
-    from { opacity:.76;--folio-reveal:0; }
-    to { opacity:1;--folio-reveal:1; }
-  }
-  :is(#inventory[data-pack-opening],[data-arts-opening],#char-sheet) .inv-heading-line.main {
+  :is(#inventory[data-pack-opening],[data-arts-opening]) .inv-heading-line.main {
     transform-origin:left;transform:scaleX(calc(.18 + .82 * var(--folio-reveal)));
   }
 }

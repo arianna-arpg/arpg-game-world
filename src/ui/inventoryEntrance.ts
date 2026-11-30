@@ -26,7 +26,7 @@ export class InventoryEntrance {
   private queued = false;
   private finish?: () => void;
 
-  constructor(private readonly marker: string, private readonly play: (panel: HTMLElement) => Animation | undefined) {}
+  constructor(private readonly marker: string, private readonly play: (panel: HTMLElement, signal: AbortSignal) => Animation | undefined) {}
 
   /** Several leaves may be fronted and shelved within one navigation request.
    * Start only after its final selection, before the browser paints it. */
@@ -47,10 +47,12 @@ export class InventoryEntrance {
     if (motion.matches || document.hidden) return;
 
     panel.setAttribute(this.marker, '');
-    const film = this.play(panel);
-    if (!film) { panel.removeAttribute(this.marker); return; }
+    const lifetime = new AbortController();
+    const film = this.play(panel, lifetime.signal);
+    if (!film) { lifetime.abort(); panel.removeAttribute(this.marker); return; }
     const finish = () => {
       film.onfinish = film.oncancel = null;
+      lifetime.abort();
       panel.removeAttribute(this.marker);
       film.cancel();
       motion.removeEventListener('change', finish);
