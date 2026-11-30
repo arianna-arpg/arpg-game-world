@@ -8651,7 +8651,6 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.treeViewOwner = viewOwner;
       this.treeRealm = MAIN_REALM;
       this.treeRefundMode = false;
-      this.passiveTree.scrollTop = 0;
     }
     const refundWhy = world.passiveRefundRefusal(seat);
     if (refundWhy || DEV.passiveTreeEditor) this.treeRefundMode = false;
@@ -9267,14 +9266,12 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const preference = this.passiveTree.querySelector<HTMLInputElement>('[data-tree-window-default]');
     const nextChecked = this.getSettings().passiveTreeFullWindow;
     if (preference && preference.checked !== nextChecked) preference.checked = nextChecked;
-    if (!full) {
-      if (this.observedTreeSvg) this.stopTreeResize();
-    } else if (svg !== this.observedTreeSvg) {
+    if (this.treeOpen && svg !== this.observedTreeSvg) {
       this.stopTreeResize();
       this.observedTreeSvg = svg;
       this.treeResizeObserver ??= new ResizeObserver(() => {
         const current = this.observedTreeSvg;
-        if (!current || !this.treeFullWindow) return;
+        if (!current || !this.treeOpen || !this.folioDrawn(this.passiveTree)) return;
         const cache = this.passiveTreeDomCache?.svg === current ? this.passiveTreeDomCache : null;
         cache?.stage?.invalidateViewportSize();
         const rect = this.treeViewBoxRect();
@@ -9300,7 +9297,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   /** Expand the available field of view on the long axis, at a uniform scale. */
   private treeViewportBox(): { w: number; h: number } {
     const b = this.treeBox;
-    if (!this.treeFullWindow) return b;
+    if (!this.treeOpen) return b;
     const stage = this.passiveTreeDomCache?.stage;
     const size = this.treeViewportInteractive && stage
       ? stage.captureViewportSize()

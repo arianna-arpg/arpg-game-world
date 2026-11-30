@@ -33,7 +33,8 @@ shortcuts, a second run and a client restart.
 | Close a page's glyph or folio tab | Dismiss that page and forget its membership; the folio promotes a remaining page. |
 
 Passives starts docked. **Maximize** expands the current tree to the whole game
-window. **Restore** docks it beside Inventory. Both keep the current realm,
+window. **Restore** docks it beside Inventory. In both views the map fills the space
+under its controls. Dragging pans the camera and the wheel zooms it. Both keep the current realm,
 search, zoom and camera center. The separate **Open full screen by default**
 checkbox saves the player's preference for future openings from a shortcut,
 the menu, the Inventory ribbon or the Font. A full-window opening can start

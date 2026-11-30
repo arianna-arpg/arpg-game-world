@@ -42,6 +42,21 @@ async function review() {
           const b = document.querySelector('#tree-svg').viewBox.baseVal;
           return [b.x + b.width / 2, b.y + b.height / 2];
         },
+        viewportGeometry() {
+          const { el, find } = this;
+          const viewport = find('.tree-viewport').getBoundingClientRect(), panel = el.getBoundingClientRect();
+          const tools = find('.tree-tools').getBoundingClientRect(), svg = find('#tree-svg');
+          const b = svg.viewBox.baseVal, s = svg.getBoundingClientRect();
+          el.scrollTo(el.scrollWidth, el.scrollHeight);
+          const scrollRange = el.scrollTop + el.scrollLeft;
+          el.scrollTo(0, 0);
+          return {
+            fits: viewport.height > 0 && viewport.top >= tools.bottom - 1 && viewport.bottom <= panel.bottom + 1
+              && Math.abs(s.width - viewport.width) < 1 && Math.abs(s.height - viewport.height) < 1,
+            aspectFits: Math.abs(b.width / b.height - viewport.width / viewport.height) < .005,
+            scrollRange,
+          };
+        },
         windowControlsPlaced() {
           const rect = selector => this.find(selector).getBoundingClientRect();
           const close = rect('[data-panel-x]'), mode = rect('[data-tree-window]');
@@ -60,6 +75,25 @@ async function review() {
     assert.equal(await run(fn), true, name);
     console.log('PASS', name);
   };
+  const navigateMap = async () => {
+    const { el, find } = treeQA, svg = find('#tree-svg');
+    const beforeZoom = svg.viewBox.baseVal.width;
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 });
+    svg.dispatchEvent(wheel);
+    const deadline = performance.now() + 3000;
+    while (svg.viewBox.baseVal.width === beforeZoom && performance.now() < deadline)
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    if (!wheel.defaultPrevented || svg.viewBox.baseVal.width <= beforeZoom) return false;
+
+    const before = svg.getScreenCTM(), rect = svg.getBoundingClientRect();
+    for (const [type, dx, dy] of [['pointerdown', 0, 0], ['pointermove', 37, 23], ['pointerup', 37, 23]]) {
+      svg.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+        pointerId: 1, clientX: rect.x + 100 + dx, clientY: rect.y + 100 + dy }));
+    }
+    const after = svg.getScreenCTM();
+    return Math.abs(after.e - before.e - 37) < 1 && Math.abs(after.f - before.f - 23) < 1
+      && el.scrollLeft === 0 && el.scrollTop === 0;
+  };
   try {
     await boot();
     await check('Existing default opens docked with Inventory', () => {
@@ -67,14 +101,22 @@ async function review() {
       key('p');
       return ui.inventoryOpen && ui.treeOpen && !ui.treeFullWindow && !find('[data-tree-window-default]').checked;
     });
-    for (const width of [760, 1360]) {
-      win.setContentSize(width, 800);
-      await check('Window controls sit below Close in the docked pane at ' + width, async () => {
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    for (const [width, height] of [[1440, 900], [760, 800], [854, 480], [1600, 680], [1360, 800]]) {
+      win.setContentSize(width, height);
+      const geometry = await run(async ([width, height]) => {
+        const end = performance.now() + 3000;
+        do {
+          await new Promise(r => requestAnimationFrame(r));
+          if (innerWidth === width && innerHeight === height) break;
+        } while (performance.now() < end);
         treeQA.ui.folioSync();
-        return treeQA.windowControlsPlaced();
-      });
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return treeQA.viewportGeometry();
+      }, [width, height]);
+      assert(geometry.fits && geometry.scrollRange === 0 && geometry.aspectFits, `${width}×${height} docked: ${JSON.stringify(geometry)}`);
+      await check(`Docked map fits without scrolling and keeps its controls at ${width}×${height}`, () => treeQA.windowControlsPlaced());
     }
+    await check('Docked wheel zoom and two-axis drag navigate the map', navigateMap);
     await run(() => {
       const { click, find, center } = treeQA;
       click('[data-tz="in"]');
@@ -105,12 +147,13 @@ async function review() {
         } while (performance.now() < deadline);
         const r = el.getBoundingClientRect(), s = svg.getBoundingClientRect();
         const b = svg.viewBox.baseVal;
+        const map = treeQA.viewportGeometry();
         return { size: innerWidth === width && innerHeight === height,
           fills: Math.abs(r.left) < 1 && Math.abs(r.top) < 1 && Math.abs(r.right - innerWidth) < 1
             && Math.abs(r.bottom - innerHeight) < 1, aspect: Math.abs(b.width / b.height - s.width / s.height) < 0.005,
           canvas: s.width > innerWidth * 0.9 && s.height > innerHeight * 0.7,
           centered: center().every((v, i) => Math.abs(v - dockedCenter[i]) < 0.2),
-          windowControls: treeQA.windowControlsPlaced() };
+          windowControls: treeQA.windowControlsPlaced(), contained: map.fits && map.scrollRange === 0 };
       }, [width, height, scale]);
       assert(Object.values(geometry).every(Boolean), `${width}×${height} at ${scale}: ${JSON.stringify(geometry)}`);
       console.log('PASS viewport, aspect and center', width, height, scale);
@@ -138,16 +181,7 @@ async function review() {
       const image = await win.webContents.capturePage();
       require('node:fs').writeFileSync(process.env.HOLLOW_WAKE_SMOKE_SHOT, image.toPNG());
     }
-    await check('Dragging moves the artwork with the pointer on both axes', () => {
-      const { find } = treeQA, svg = find('#tree-svg');
-      const before = svg.getScreenCTM(), rect = svg.getBoundingClientRect();
-      for (const [type, dx, dy] of [['pointerdown', 0, 0], ['pointermove', 37, 23], ['pointerup', 37, 23]]) {
-        svg.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
-          pointerId: 1, clientX: rect.x + 100 + dx, clientY: rect.y + 100 + dy }));
-      }
-      const after = svg.getScreenCTM();
-      return Math.abs(after.e - before.e - 37) < 1 && Math.abs(after.f - before.f - 23) < 1;
-    });
+    await check('Maximized wheel zoom and two-axis drag navigate the map', navigateMap);
     await check('Allocation hits the displayed node in standalone mode', () => {
       const { seat, ui, find } = treeQA;
       seat.meta.passivePoints = 3;
