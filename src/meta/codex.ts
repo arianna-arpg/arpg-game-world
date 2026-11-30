@@ -15,7 +15,8 @@ import { applyConversion } from '../engine/damage';
 import { codexEncountered } from '../engine/codexSightings';
 import { makeSkillInstance, supportFitsInst, skillMaxLevel, supportMaxLevel } from '../engine/skills';
 import { FEATURE, isClassDiscovered, isClassUnlocked, isSkillUnlockedForDrop, isSupportUnlockedForDrop, type Account } from './account';
-import { allUnlockables, classRumorRead, classUnlockFor, classUnlockProgress, isUnlockOwned, shroudedClassUnlocks, vaultSectionLabel } from './unlocks';
+import { foundationalRepertoireSummary } from './foundationalArts';
+import { allUnlockables, classRumorRead, classUnlockFor, classUnlockProgress, isUnlockOwned, ownedUnlockById, shroudedClassUnlocks, vaultSectionLabel } from './unlocks';
 import { memoryLegendaryOwned, memoryProven, memorySecondaryOwned } from './memoryUnlocks';
 
 export interface CodexFact { label: string; value: string }
@@ -23,6 +24,10 @@ export interface CodexFact { label: string; value: string }
  * The opaque key indexes the current registry, never a secret content identifier. */
 export interface CodexEntry {
   key: string; title: string; description: string; tags: string[]; state: string; locked: boolean;
+  /** Open goal not yet earned: readable, searchable and previewable, while matching the 'locked' discovery filter. */
+  openGoal?: boolean;
+  /** Optional priority key before alphabetical tie-breaking (lower = earlier). */
+  sortOrder?: number;
   facts: CodexFact[];
   source?: { kind: 'skill' | 'support' | 'monster' | 'class'; id: string };
   color?: string;
@@ -153,9 +158,45 @@ function classEntries(a: Account): CodexEntry[] {
     return r;
   });
 }
+function foundationalEntries(a: Account, ledgerView?: Readonly<Record<string, number>>): CodexEntry[] {
+  const summary = foundationalRepertoireSummary(a, ledgerView, ownedUnlockById(a));
+  return summary.items.map((item, i) => {
+    const s = SKILLS[item.skillId];
+    const key = `foundations:${i}`;
+    const done = item.unlocked || item.goalMet;
+    const pct = Math.round(item.frac * 100);
+    const state = done
+      ? 'Unlocked'
+      : item.frac > 0
+        ? `Goal · ${item.progressText} (${pct}%)`
+        : `Goal · ${item.progressText}`;
+    const r = row(key, s.name, `${item.def.summary}. ${s.description}`, [
+      item.triad,
+      item.category.toLowerCase(),
+      ...s.tags,
+    ], [
+      fact('Goal', item.def.summary),
+      fact('Progress', done ? 'Completed · Permanently unlocked' : `${item.progressText} (${pct}%)`),
+      fact('Primary triad', ATTRIBUTES[item.triad].label),
+      fact('Category', item.category),
+      fact('Requirements', Object.entries(s.requirements ?? {}).map(([k, v]) => `${ATTRIBUTES[k as keyof typeof ATTRIBUTES]?.label ?? k} ${v}`).join(' · ') || 'None'),
+      ...skillReferenceFacts(s),
+    ]);
+    r.source = { kind: 'skill', id: item.skillId };
+    r.color = s.color;
+    r.state = state;
+    r.openGoal = !done;
+    // Sort active goals closest-to-completion first, then unlocked goals alphabetically.
+    r.sortOrder = done ? 2 : (1 - item.frac);
+    r.related = [skillReferenceKey(item.skillId), ...skillMechanics(s)];
+    if (!SHOWCASE_SETUPS[item.skillId]?.skip) r.preview = { skillId: item.skillId };
+    else r.facts.push(fact('Demonstration', SHOWCASE_SETUPS[item.skillId].skip!));
+    return r;
+  });
+}
 /** Providers are open: adding a shelf means one provider and a section/page row. */
-export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
-  skills: skillEntries, supports: supportEntries, creatures: creatureEntries, classes: classEntries,
+export const CODEX_PROVIDERS: Record<string, (a: Account, ledgerView?: Readonly<Record<string, number>>) => CodexEntry[]> = {
+  skills: skillEntries, supports: supportEntries, foundations: foundationalEntries, creatures: creatureEntries, classes: classEntries,
   owned: a => allUnlockables(a).filter(u => isUnlockOwned(a, u)
     && !(u.kind === 'class' && a.pendingClassUnlocks.has(u.payload.classId))).map((u, i) => {
     const r = row(`owned:${i}`, u.label, u.description, [vaultSectionLabel(u)],
@@ -197,7 +238,9 @@ export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
       return mechanicEntry('stat/'+id,'conversions:'+id,[to]); }),
   ],
 };
-export function codexEntries(a: Account, page: string): CodexEntry[] { return CODEX_PROVIDERS[page]?.(a) ?? []; }
+export function codexEntries(a: Account, page: string, ledgerView?: Readonly<Record<string, number>>): CodexEntry[] {
+  return CODEX_PROVIDERS[page]?.(a, ledgerView) ?? [];
+}
 /** Shared normalization for names, prose and tags. Query terms may match across fields. */
 const searchText = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
@@ -217,7 +260,8 @@ export function codexFilter(entries: readonly CodexEntry[], f: CodexFilter): Cod
   const matched: { entry: CodexEntry; rank: number }[] = [];
   for (let i = 0; i < entries.length; i++) {
     const r = entries[i];
-    if (f.status !== 'all' && r.locked !== (f.status === 'locked')) continue;
+    const filterLocked = r.openGoal ? true : r.locked;
+    if (f.status !== 'all' && filterLocked !== (f.status === 'locked')) continue;
     // Never index a locked row: even punctuation/runes-only queries cannot reveal it.
     if (r.locked) {
       if (!searching && !f.tags.length) matched.push({ entry: r, rank: 4 });
@@ -235,6 +279,7 @@ export function codexFilter(entries: readonly CodexEntry[], f: CodexFilter): Cod
     matched.push({ entry: r, rank });
   }
   return matched.sort((a, b) => Number(a.entry.locked) - Number(b.entry.locked) || a.rank - b.rank
+    || ((a.entry.sortOrder ?? 0) - (b.entry.sortOrder ?? 0))
     || (a.entry.locked ? 0 : a.entry.title.localeCompare(b.entry.title))).map(r => r.entry);
 }
 /** A worked example executed by the actual combat conversion path. */

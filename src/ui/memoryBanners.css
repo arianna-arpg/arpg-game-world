@@ -772,5 +772,128 @@
 }
 
 @media (forced-colors: active) {
-  .mb-stage, .mb-tab, .front-banner { background: Canvas; border-color: CanvasText; }
+  .mb-stage, .mb-tab, .front-banner, .mb-repertoire { background: Canvas; border-color: CanvasText; }
+}
+
+/* --- WAYFARER'S REPERTOIRE (VAULT EARLY-GROWTH STRIP) ------------------- */
+.mb-repertoire {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #35474a;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #101d21eb, #0b1417f2);
+}
+
+.mb-repertoire.complete {
+  padding: 9px 13px;
+  border-color: #4f6b5a;
+}
+
+.mb-rep-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+}
+
+.mb-rep-title {
+  font: 600 13px/1.35 'Segoe UI', sans-serif;
+  color: #f3e6ca;
+}
+
+.mb-rep-title > span, .mb-rep-badge {
+  color: #8adbd8;
+  font-weight: 600;
+}
+
+.mb-rep-sub {
+  margin: 3px 0 0;
+  font: 11px/1.45 'Segoe UI', sans-serif;
+  color: #9bb0ae;
+}
+
+.mb-rep-btn {
+  padding: 5px 11px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.mb-rep-bar {
+  height: 4px;
+  margin: 9px 0 11px;
+  border-radius: 2px;
+  background: #1a292d;
+  overflow: hidden;
+}
+
+.mb-rep-bar > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #5cc7bf, #dfc07c);
+}
+
+.mb-rep-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+
+.mb-rep-goal {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid #243539;
+  border-radius: 3px;
+  background: #091114b8;
+}
+
+.mb-rep-icon {
+  flex: none;
+  margin-top: 1px;
+  display: inline-flex;
+}
+
+.mb-rep-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mb-rep-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font: 12px/1.3 'Segoe UI', sans-serif;
+  color: #eef4f2;
+}
+
+.mb-rep-line > small {
+  color: #d6ba7b;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.mb-rep-desc {
+  font: 11px/1.35 'Segoe UI', sans-serif;
+  color: #9cb0ae;
+  overflow-wrap: anywhere;
+}
+
+.mb-rep-meter {
+  height: 3px;
+  margin-top: 2px;
+  border-radius: 2px;
+  background: #18262a;
+  overflow: hidden;
+}
+
+.mb-rep-meter > i {
+  display: block;
+  height: 100%;
+  background: #77d4cc;
 }

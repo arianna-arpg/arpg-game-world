@@ -23,6 +23,7 @@ export const COMBAT_DEEDS: readonly DeedRule[] = [
   { id: 'projectile_hits', event: 'hit', tagsAny: ['projectile'] },
   { id: 'fire_hits', event: 'hit', flagsAll: ['fire'] },
   { id: 'cold_hits', event: 'hit', flagsAll: ['cold'] },
+  { id: 'lightning_hits', event: 'hit', flagsAll: ['lightning'] },
   { id: 'critical_finishes', event: 'hit', flagsAll: ['crit', 'lethal'] },
   { id: 'melee_finishes', event: 'hit', tagsAny: ['melee'], flagsAll: ['lethal'] },
   { id: 'hidden_finishes', event: 'hit', flagsAll: ['hidden', 'lethal'] },

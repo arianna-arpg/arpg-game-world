@@ -4,7 +4,8 @@ import { bootSimEngine } from '../../src/sim/arena';
 import { allUnlockables, UNLOCK_CATALOG, CLASS_BUNDLES, SLOT_TIERS, VAULT_TABS } from '../../src/meta/unlocks';
 import { gateRowLabel } from '../../src/meta/gates';
 import { PACKAGES } from '../../src/packages/registry';
-import { makeAccount, FEATURE, STARTER_CLASSES, STARTER_SKILLS, STARTER_SUPPORTS } from '../../src/meta/account';
+import { makeAccount, FEATURE, INITIAL_UNLOCKED_SKILLS, STARTER_CLASSES, STARTER_SKILLS, STARTER_SUPPORTS } from '../../src/meta/account';
+import { DAY_ONE_FOUNDATIONAL_SKILLS, FOUNDATIONAL_ARTS_CFG, FOUNDATIONAL_ART_GOALS } from '../../src/data/foundationalArts';
 import { CLASSES } from '../../src/data/classes';
 import { MEMORY_UNLOCK_CFG, MEMORY_UNLOCKS } from '../../src/data/memoryUnlocks';
 import { memoryCatalog } from '../../src/meta/memoryUnlocks';
@@ -29,7 +30,17 @@ const snapshot = {
     reliquary: RELIQUARY_CFG, relicStash: RELIC_STASH, immortalStash: IMMORTAL_STASH,
     font: FONT_CFG, vendors: VENDOR_CFG },
   vaultTabs: VAULT_TABS,
-  starters: { classes: STARTER_CLASSES, skills: STARTER_SKILLS, supports: STARTER_SUPPORTS },
+  starters: {
+    classes: STARTER_CLASSES,
+    skills: STARTER_SKILLS,
+    dayOneFoundationalSkills: DAY_ONE_FOUNDATIONAL_SKILLS,
+    initialUnlockedSkills: INITIAL_UNLOCKED_SKILLS,
+    supports: STARTER_SUPPORTS,
+  },
+  foundationalArts: {
+    config: FOUNDATIONAL_ARTS_CFG,
+    goals: FOUNDATIONAL_ART_GOALS.map(g => ({ ...g, goalLabels: g.goals.map(gateRowLabel) })),
+  },
   features: FEATURE, slots: SLOT_TIERS, classes: CLASSES, bundles: CLASS_BUNDLES,
   rows: allUnlockables(makeAccount()).map(u => ({ ...u, anyLabels: u.reqAnyOf?.map(gateRowLabel) })),
   legacyRows: UNLOCK_CATALOG.filter(u => u.kind === 'skill' || u.kind === 'support'),

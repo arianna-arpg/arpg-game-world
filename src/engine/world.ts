@@ -595,8 +595,10 @@ import { planSkillSlots, rememberSkillSlot } from '../meta/skillSlotMemory';
 // CONSTRUCTION (unlocks.ts → vendors.ts touches world only type-wise; no
 // runtime cycle).
 import {
-  allUnlockables, catalogClassLevelMilestones, catalogLevelMilestones, isUnlockOwned, settleClassUnlocks,
+  allUnlockables, catalogClassLevelMilestones, catalogLevelMilestones, isUnlockOwned, ownedUnlockById, settleClassUnlocks,
 } from '../meta/unlocks';
+import { FOUNDATIONAL_ARTS_CFG } from '../data/foundationalArts';
+import { settleFoundationalArts } from '../meta/foundationalArts';
 import { CLASS_WEB_CFG } from '../data/classTiers';
 import {
   modeById, resurrectFee, stageOf, DEFAULT_MODE_ID, FADE_DEFAULTS,
@@ -5921,10 +5923,29 @@ export class World {
     if (this.combatDeeds.recovered(p.life, p.maxLife(), DEED_CFG.crisisRecover)) this.recordDeed({ kind: 'crisis' });
   }
   private classClaimNextAt = 0;
+  /** Settle any newly fulfilled Wayfarer's Repertoire goals silently ("Show, Don't Tell"):
+   *  permanently unlocks the Art on the account and drops an unlabelled Rough Memory
+   *  that reveals the new Art on recall, using a forked seed so gameplay RNG never shifts. */
+  settleFoundationalClaims(): number {
+    if (!this.metaProgressionActive()) return 0;
+    const got = settleFoundationalArts(this.account, this.ledgerView(), ownedUnlockById(this.account));
+    if (!got.length) return 0;
+    this.accountDirty = true;
+    if (FOUNDATIONAL_ARTS_CFG.dropUnlabelledMemoryOnClaim && this.zone.id !== 'sim_arena') {
+      for (const reward of got) {
+        const dropSeed = (this.manifest.seed ^ hashStr(`foundational:${reward.id}`)) >>> 0;
+        withSeededRandom(dropSeed, () => {
+          this.dropGemAt(this.player.pos, undefined, true, 'found', 'rough', { k: 'skill', id: reward.skillId, u: true });
+        });
+      }
+    }
+    return got.length;
+  }
   private sweepClassClaims(): void {
     if (this.time < this.classClaimNextAt) return;
     this.classClaimNextAt = this.time + CLASS_WEB_CFG.sweepSec;
     if (!this.metaProgressionActive()) return;
+    this.settleFoundationalClaims();
     const cosmeticRewards = settleCosmetics(this.account, this.ledgerView());
     if (cosmeticRewards.length) {
       this.accountDirty = true;
@@ -23499,6 +23520,7 @@ export class World {
         const key = classLevelLedgerKey(m.classDef.id, ms);
         if (p.level >= ms && !this.ledger[key]) bumpLedger(this.ledger, key);
       }
+      this.settleFoundationalClaims();
     }
   }
 
@@ -52912,6 +52934,7 @@ export class World {
       if (this.metaProgressionActive()) {
         this.account.ledger[MEMORY_CFG.lessonReceipt] = 1; this.accountDirty = true;
       }
+      this.settleFoundationalClaims();
     }
     return res;
   }

@@ -112,6 +112,22 @@ bootSimEngine();
   check('A9 the refusal self-lifts when the def grows a real stance (no gem edit)',
     supportFitsInst(wall, makeSkillInstance(
       { ...bank, castMode: 'guard', guard: { arcDeg: 120, shieldLife: 60 } }, 1, 3)));
+
+  // Resource-cost & cast-time mechanism gates (Efficiency & Fleetfoot honesty):
+  const efficiency = SUPPORTS.efficiency;
+  const fleetfoot = SUPPORTS.fleetfoot;
+  check('A10 efficiency fits positive-cost spells/reservations and refuses 0-cost Flasks',
+    supportFitsInst(efficiency, makeSkillInstance(SKILLS.firebolt, 1, 3))
+    && supportFitsInst(efficiency, makeSkillInstance(SKILLS.summon_rubblekin, 1, 3))
+    && !supportFitsInst(efficiency, makeSkillInstance(SKILLS.life_flask, 1, 3))
+    && !supportFitsInst(efficiency, makeSkillInstance(SKILLS.mana_flask, 1, 3)));
+  check('A11 fleetfoot fits non-instant castTime skills and refuses instant useTime=0, guards, and flasks',
+    supportFitsInst(fleetfoot, makeSkillInstance(SKILLS.firebolt, 1, 3))
+    && supportFitsInst(fleetfoot, makeSkillInstance(SKILLS.war_cry, 1, 3))
+    && supportFitsInst(fleetfoot, makeSkillInstance(SKILLS.cloak, 1, 3))
+    && !supportFitsInst(fleetfoot, makeSkillInstance(SKILLS.shadow_step, 1, 3))
+    && !supportFitsInst(fleetfoot, makeSkillInstance(SKILLS.shield_up, 1, 3))
+    && !supportFitsInst(fleetfoot, makeSkillInstance(SKILLS.life_flask, 1, 3)));
 }
 
 // === RIG B — the equip-global fold =========================================
@@ -2083,7 +2099,7 @@ withSeededRandom(H_SEED, () => {
     // Grant 3 Frenzy charges; next crit triggers Word of Doom at foe, consuming charges!
     p.gainCharge('frenzy', 3, 6);
     for (let i = 0; i < 10; i++) w.update(1 / 60);
-    w.executeSkill(p, opener, foe.pos);
+    withSeededRandom(0x8202, () => w.executeSkill(p, opener, foe.pos));
     const doomLanded = foe.statuses.some(s => s.id === 'doom') && (p.charges.get('frenzy') ?? 0) === 0;
     check('V2b Cast on Crit + Word of Doom + Embargo gates at 0 Frenzy and triggers on target at 3 Frenzy',
       blockedByEmbargo && doomLanded, `blocked=${blockedByEmbargo} doom=${foe.statuses.some(s => s.id === 'doom')} frenzyLeft=${p.charges.get('frenzy') ?? 0}`);

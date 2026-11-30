@@ -188,8 +188,9 @@ export const MEMORY_CFG = {
   lessonReceipt: 'memory_recall_lived',
   /** THE KIT LEAN (§4 rung 1): weight multiplier on the dropper's own
    *  droppable-and-unlocked kit skills. The headline promise should be
-   *  FELT — order 5–10×, well above gemBias's 2.5. */
-  kitMult: 7,
+   *  FELT — scaled to 12× against the 20-Art starting pool so target-farming
+   *  a creature's kit stays well above gemBias's 2.5×. */
+  kitMult: 12,
   /** Rarity lean by provenance (§3 "a boss's stone cuts richer" — the
    *  provenance-pays-twice dial): weight multipliers over the standing
    *  SKILL_RARITIES table when the dropper's DEF is a boss. DEF-grain by
@@ -300,8 +301,10 @@ export function mergeMemory(pouch: ItemInstance, units: readonly RoughMemoryUnit
  *  promised gem for a PINNED one, so a boss's sealed spoil stands as its own
  *  row beside that boss's wild stones and the player chooses which to
  *  recall. FIFO runs WITHIN the key. */
+export const isUnlabelledPin = (pin?: MemoryPin): boolean => pin?.u === true;
+
 export function memoryGroupKey(u: RoughMemoryUnit): string {
-  return u.g ? `${u.d}|${u.g.k}:${u.g.id}` : u.d;
+  return u.g && !isUnlabelledPin(u.g) ? `${u.d}|${u.g.k}:${u.g.id}` : u.d;
 }
 
 export interface MemoryGroup {
@@ -325,7 +328,7 @@ export function memoryGroups(units: readonly RoughMemoryUnit[]): MemoryGroup[] {
     const i = at.get(key);
     if (i === undefined) {
       at.set(key, out.length);
-      out.push({ key, d: u.d, count: 1, ...(u.g ? { pin: u.g } : {}) });
+      out.push({ key, d: u.d, count: 1, ...(u.g && !isUnlabelledPin(u.g) ? { pin: u.g } : {}) });
     } else out[i].count++;
   }
   return out;
