@@ -112,13 +112,19 @@ for(const plan of Object.keys(ENCOUNTER_TACTICS)) {
   check(`${plan}: conductor shows selected plan from warning start`,cue?.plan===plan&&cue.phase==='warning'&&cue.conductor&&near(cue.progress,0));
   check(`${plan}: no instant move, damage, bonus or premature assignment`,before===JSON.stringify(members.map(a=>({pos:a.pos,life:a.life,mana:a.mana})))&&members.every(a=>!encounterOrderTuning(a,w)));
   if(plan==='pincer')check('unassigned piper still visibly conducts the flankers',!leader.encounterOrder&&!!encounterCueOf(leader,w));
+  const warningStart = serializeSnapshot(w, 0);
   think(p.warning*0.6);
   check(`${plan}: progress follows actual warning clock`,near(encounterCueOf(leader,w)!.progress,0.6));
   const snap=serializeSnapshot(w,1),client=makeSimWorld('warrior',1);applySnapshot(client,snap);
   const mirror=client.actors[snap.actors.findIndex(a=>a.id===leader.id)];
   check(`${plan}: co-op keeps identity, conductor and live phase`,JSON.stringify(encounterCueOf(mirror,client))===JSON.stringify(encounterCueOf(leader,w)));
+  applySnapshot(client, snap, warningStart, .5);
+  check(plan + ': warning moves between samples', near(encounterCueOf(mirror, client)!.progress, .3));
   think(p.warning*0.4+0.01);
   check(`${plan}: commitment swaps to the actual maneuver phase`,encounterCueOf(leader,w)?.phase==='commit'&&members.some(a=>encounterOrderTuning(a,w)));
+  applySnapshot(client, serializeSnapshot(w, 2), snap, 0);
+  check(plan + ': a newly committed maneuver uses its own clock', encounterCueOf(mirror, client)?.phase === 'commit'
+    && near(encounterCueOf(mirror, client)!.progress, encounterCueOf(leader, w)!.progress));
   think(p.duration+0.01);
   check(`${plan}: recovery lowers gestures on the true interval`,encounterCueOf(leader,w)?.phase==='recover'&&warningCueLean(undefined,encounterCueOf(leader,w))>0);
   think(p.recovery+0.01);

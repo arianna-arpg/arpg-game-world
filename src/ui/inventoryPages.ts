@@ -11,6 +11,8 @@ export interface InventoryPage {
   available?(owner: string): boolean;
   enter?(owner: string, fresh: boolean): void;
   leave?(): void;
+  /** Presentation changes when a page is fronted, shelved or closed. */
+  presented?(visible: boolean): void;
   refresh(): void;
 }
 
@@ -36,8 +38,11 @@ export class InventoryPages {
   private readonly assigned = new Map<string, string>();
   /** A page can occupy the window independently of any owner's bag or folio. */
   private independent: { id: string; owner: string } | null = null;
+  private requesting = false;
 
   constructor(private readonly host: InventoryPagesHost) {}
+
+  isRequesting(): boolean { return this.requesting; }
 
   register(page: InventoryPage): void {
     if (this.pages.has(page.id)) throw new Error(`inventory page '${page.id}' registered twice`);
@@ -95,10 +100,15 @@ export class InventoryPages {
     retained.add(id);
     this.assign(page, owner);
     page.enter?.(owner, fresh);
+    this.requesting = true;
+    try {
+      this.sync();
+      const folio = this.host.folio();
+      if (folio.adopt(id, 'front') === 'noop') folio.front(id);
+    } finally {
+      this.requesting = false;
+    }
     this.host.changed();
-    const folio = this.host.folio();
-    if (folio.adopt(id, 'front') === 'noop') folio.front(id);
-    this.host.selected();
     return true;
   }
 
@@ -118,6 +128,8 @@ export class InventoryPages {
       const open = detached || this.isOpen(page.id);
       if (!open && !page.el.classList.contains('hidden')) page.leave?.();
       page.el.classList.toggle('hidden', !open);
+      // Docked visibility belongs to the folio. A full window presents itself.
+      if (detached || !open) page.presented?.(detached);
       if (open && !detached) {
         const owner = this.host.owner();
         const changed = this.assigned.get(page.id) !== owner;

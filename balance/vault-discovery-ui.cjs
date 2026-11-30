@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
       active: document.querySelector('.vault-tabs .active')?.dataset.vtab,
       boardOffered: !!document.querySelector('[data-invest="feat_bounty_board"]'),
     }))()`);
-    assert.deepEqual(initialRibbons.tabs, ['classes', 'gems', 'town'], 'fresh account immediately separates non-empty ribbons and hides empty spoiler ribbons');
+    assert.deepEqual(initialRibbons.tabs, ['gems', 'classes', 'town'], 'fresh account immediately separates non-empty ribbons with Memories first and hides empty spoiler ribbons');
     assert.equal(initialRibbons.active, 'town', 'first visit opens onto the free Bounty Board ribbon');
     assert(initialRibbons.boardOffered, 'Bounty Board sits directly on the initial Town ribbon');
     // Verify switching ribbons, unlocking, and holding + releasing to spend essence
@@ -84,6 +84,9 @@ app.whenReady().then(async () => {
     // through its permanent-ownership path instead of the retired bundle count.
     await js(`__game.account().level=20; for (const flag of ['target_dummy','campfire','tracker']) __game.account().features.add(flag); __game.account().ledger['deed:elements_rehearsed']=3; void 0`);
     await open();
+    assert.equal(await js(`document.querySelector('.vault-tabs .active')?.dataset.vtab`), 'gems', 'Vault opens onto visible[0] (Memories) even when a class is pending');
+    assert(await js(`!!document.querySelector('[data-vtab="classes"] .cnt.now')`), 'Classes ribbon highlights pending unlock without hijacking initial tab');
+    await js(`document.querySelector('[data-vtab="classes"]').click(); void 0`);
     const ready = await js(`(() => {
       const a=__game.account(), c=document.querySelector('[data-class-unlock="class_sorcerer"]');
       return {pending:a.pendingClassUnlocks.has('sorcerer'), reward:a.unlockedSkills.has('infernal_ray'),
@@ -101,6 +104,8 @@ app.whenReady().then(async () => {
     assert(await js(`!document.querySelector('[data-invest="slot_tier_4"]')`), 'pending class does not surface a fourth slot');
     fs.writeFileSync(path.join(dir, 'vault-ready.png'), (await win.webContents.capturePage()).toPNG());
     await reload();
+    assert.equal(await js(`document.querySelector('.vault-tabs .active')?.dataset.vtab`), 'gems', 'Vault reload opens onto visible[0] (Memories) even when a class is pending');
+    await js(`document.querySelector('[data-vtab="classes"]').click(); void 0`);
     assert(await js(`!!document.querySelector('[data-class-unlock="class_sorcerer"]')`), 'unacknowledged card survives reload');
     // A normal click at zero essence must save and remove only this pending entry.
     const clicked = await js(`(() => {
@@ -114,6 +119,7 @@ app.whenReady().then(async () => {
     await js(`document.querySelector('#acct-codex').click(); const q=document.querySelector('[data-cx-search]');q.value='Sorcerer';q.dispatchEvent(new Event('input',{bubbles:true})); void 0`);
     assert(await js(`[...document.querySelectorAll('.cx-card')].some(c=>c.textContent.includes('Sorcerer')&&c.textContent.includes('Owned'))`), 'acknowledged card moves to Codex Owned');
     await reload();
+    assert.equal(await js(`document.querySelector('.vault-tabs .active')?.dataset.vtab`), 'gems', 'normal Vault visits open onto Memories first once Bounty Board is owned and no class is pending');
     assert(await js(`!__game.account().pendingClassUnlocks.has('sorcerer') && __game.account().unlockedClasses.has('sorcerer')`), 'acknowledgement survives reload');
     assert(await js(`(() => {
       const ui=__game.ui;
@@ -128,6 +134,8 @@ app.whenReady().then(async () => {
     assert(await js(`['spellblade','cryomancer','apothecary'].every(id=>!__game.account().unlockedClasses.has(id))`), 'early rewards wait for town');
     await js(`__game.account().features.add('bounty_board'); __game.account().features.add('quest_giver'); void 0`);
     await open();
+    assert.equal(await js(`document.querySelector('.vault-tabs .active')?.dataset.vtab`), 'gems');
+    await js(`document.querySelector('[data-vtab="classes"]').click(); void 0`);
     const early = await js(`['spellblade','cryomancer','apothecary'].map(id => {
       const c=document.querySelector('[data-class-unlock="class_'+id+'"]');
       return {id, ready:__game.account().pendingClassUnlocks.has(id), button:c?.textContent, disabled:c?.disabled, card:c?.parentElement.textContent};

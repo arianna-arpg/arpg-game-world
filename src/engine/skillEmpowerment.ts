@@ -1,6 +1,7 @@
 import { SKILL_EMPOWERMENT } from '../data/skillEmpowerment';
+import { MEMORY_UNLOCK_CFG } from '../data/memoryUnlocks';
 import { bandPointsAt, type SkillDef, type SkillInstance } from './skills';
-import { treeGraph, treeNodeRanks } from './skilltree';
+import { treeGraph, treeNodeRanks, treeSpentCount } from './skilltree';
 
 type EmpoweredCopy = { rarity?: string; empowermentRank?: number };
 
@@ -68,4 +69,33 @@ export function treePointBudget(inst: SkillInstance): {
 /** Only the authored passive slots gain capacity. Ordinary branch ranks stay fixed. */
 export function treeInstanceNodeRanks(inst: SkillInstance, nodeId: string): number {
   return treeNodeRanks(inst.def, nodeId) + (empowermentPassive(inst.def, nodeId) ? empowermentPoints(inst) : 0);
+}
+
+/** Invisible passive parity for unawakened skills: silently allocates earned
+ * ordinary level-band points into the tree's authored empowermentPassive node(s)
+ * so leveled unawakened Arts retain power parity. Never spends Empowerment
+ * bonus points and never modifies an already-Awakened skill. */
+export function applyUnawakenedPassiveParity(inst: SkillInstance): boolean {
+  if (!MEMORY_UNLOCK_CFG.secondary.passiveParity || !inst.def.tree) return false;
+  let free = treePointBudget(inst).abilityFree;
+  if (free <= 0) return false;
+  const graph = treeGraph(inst.def);
+  if (!graph) return false;
+  const passives = graph.order.filter(id => empowermentPassive(inst.def, id));
+  if (!passives.length) return false;
+  let added = false;
+  const nodes = [...(inst.treeNodes ?? [])];
+  for (const nodeId of passives) {
+    if (free <= 0) break;
+    const cap = treeNodeRanks(inst.def, nodeId);
+    let spent = treeSpentCount(nodes, nodeId);
+    while (free > 0 && spent < cap) {
+      nodes.push(nodeId);
+      spent++;
+      free--;
+      added = true;
+    }
+  }
+  if (added) inst.treeNodes = nodes;
+  return added;
 }

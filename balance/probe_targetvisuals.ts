@@ -85,7 +85,7 @@ for (const s of supports) {
     && (s.tether!.dps ? victim.life < life : p.life > 400));
   api.addTether(p, endpoint, s.tether!, inst, p); check(s.id + ': refresh still replaces the old band', w.tethers.length === 1 && w.tethers[0].visualAge === 0);
   const snap = serializeSnapshot(w, 1), peer = rig().w; applySnapshot(peer, snap);
-  assert.deepEqual(peer.remoteSkillTethers, snap.tethers.map(v => ({ ax: v.ax, ay: v.ay, bx: v.bx, by: v.by, width: v.w, color: v.c,
+  assert.deepEqual(peer.remoteSkillTethers, snap.tethers.map(v => ({ ax: v.ax, ay: v.ay, bx: v.bx, by: v.by, width: v.w, color: v.c, fromSeat: v.fromSeat, toSeat: v.toSeat,
     voice: v.voice, skillId: v.skillId, age: v.age, fade: v.fade, fromTier: v.fromTier, toTier: v.toTier })));
   assert.equal(peer.tethers.length, 0); assert.notEqual(peer.remoteSkillTethers![0], snap.tethers[0]);
   endpoint.dead = true; api.updateTethers(.01); check(s.id + ': endpoint death removes the real band immediately', !w.tethers.length);

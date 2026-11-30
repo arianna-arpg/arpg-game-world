@@ -31,10 +31,12 @@ app.whenReady().then(async () => {
         theme:{floor:'#383932',grid:'#404037',border:'#5d5b4c',obstacle:'#444',obstacleEdge:'#555',accent:'#aa9b7e'},
         layout:[],objective:{kind:'safe'},exits:[],map:{x:9000,y:9000}};
       w.loadZone('qa_landslide'); w.player.pos={x:800,y:600}; w.actors=[w.player];
+      __game.account().ledger.odyssey_stage_2=1;
       for(const gem of ${JSON.stringify(gems)}) {
+        __game.account().memorySecondary.add('skill:'+gem.def.id);
+        __game.account().memoryProven.add('skill:'+gem.def.id);
         const item=w.grantSkillGemItem(w.localSeat,gem);
         if(!item || !w.learnSkill(item.uid,w.localSeat,gem.def.id==='summon_stone_golem'?3:4)) throw Error('learn '+gem.def.id);
-        __game.account().memorySecondary.add('skill:'+gem.def.id);
       }
       w.player.sheet.setSource('landslide:qa',[{stat:'mana',kind:'flat',value:1000}]); w.player.fillResources();
       window.stone=w.player.skills[3]; window.rubble=w.player.skills[4];

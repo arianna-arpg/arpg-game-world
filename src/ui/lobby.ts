@@ -94,6 +94,7 @@ export function openCoopLobby(cb: LobbyCallbacks): void {
   const hostBtn = btn('Host a Game');
   const joinBtn = btn('Join a Game');
   const cancelBtn = btn('Close'); css(cancelBtn, { color: '#c8a0a0' });
+  cancelBtn.dataset.frontBack = '';
   cancelBtn.addEventListener('click', close);
   actions.append(hostBtn, joinBtn, cancelBtn);
 

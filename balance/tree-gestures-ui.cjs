@@ -202,7 +202,7 @@ app.whenReady().then(async () => {
       await setup();
       await js(`(() => {
         const w=__game.world(),ui=__game.ui;ui.closeTree();
-        w.account.memorySecondary.add('skill:cleave');w.account.ledger.odyssey_stage_2=1;
+        w.account.memorySecondary.add('skill:cleave');w.account.memoryProven.add('skill:cleave');w.account.ledger.odyssey_stage_2=1;
         const inst=w.meta.knownSkills.get('cleave');inst.level=20;
         ui.openSkillTree('cleave');const pane=ui.skillTreePanes.get('cleave');
         const node=pane.el.querySelector('.st-node.available'),b=pane.box;

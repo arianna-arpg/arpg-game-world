@@ -63,6 +63,7 @@ export const QUICKENING_SURGE: QuickeningSurge = {
   seat: { range: { min: 60, max: 900 }, prefer: 'flat' },
   eventMul: 2.5,           // in-zone events fire far more readily on quick ground
   bountyMul: 1.35,         // the kill-path rich-ground lever (lean-loot honest)
+  potencyBonus: 0.75,      // quickened ground elevates affix tier & roll quality across all rarities
   refresh: { onSurge: true, onFade: true }, // re-mint at both edges of the window
   kin: { status: 'quickborn', pulseSec: 5 },
   echo: {

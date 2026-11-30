@@ -1880,6 +1880,45 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     label: 'Blight-Mired', color: '#587a52', duration: 1.2,
     mods: [mod('moveSpeed', 'more', -0.1)],
   },
+
+  // --- Pass II: Epoch & Crucible Stacking Shreds & Afflictions --------------
+  armor_shred: {
+    ruptureFx: mechanicBurst('releaseStone'),
+    label: 'Armor Shred', color: '#e6b47c', duration: 4,
+    stacking: true, maxStacks: 20, independentStacks: true, modsPerStack: true,
+    element: 'physical',
+    description: 'Shreds 25 Armor per stack (up to 20 independently expiring stacks).',
+    mods: [mod('armor', 'flat', -25)],
+  },
+  frailty: {
+    ruptureFx: mechanicBurst('releaseTorment'),
+    label: 'Frailty', color: '#d9a4b8', duration: 4,
+    stacking: true, maxStacks: 3, independentStacks: true, modsPerStack: true,
+    powerInert: true,
+    description: 'Reduces all damage dealt by 6% per stack (up to 3 independently expiring stacks).',
+    mods: [mod('damage', 'more', -0.06)],
+  },
+  crit_vulnerability: {
+    ruptureFx: mechanicBurst('releaseBlood'),
+    label: 'Critical Vulnerability', color: '#ff9db0', duration: 4,
+    stacking: true, maxStacks: 10, independentStacks: true, modsPerStack: true,
+    powerInert: true,
+    description: 'Adds +2% Critical Strike Chance to incoming hits per stack (up to 10 independently expiring stacks).',
+    mods: [mod('critTakenBonus', 'flat', 0.02)],
+  },
+  time_rot: {
+    ruptureFx: mechanicBurst('releaseRot'),
+    label: 'Time Rot', color: '#cfa8ff', duration: 4,
+    stacking: true, maxStacks: 12, independentStacks: true, modsPerStack: true,
+    dotType: 'chaos', element: 'chaos',
+    hitMagnitude: 0.12, baseline: { dps: 3, perLevel: 0.8 },
+    description: 'Inflicts stacking Chaos damage over time while slowing attack and cast speed by 2% and increasing Chaos damage taken by 2% per stack (up to 12 stacks).',
+    mods: [
+      mod('attackSpeed', 'increased', -0.02),
+      mod('castSpeed', 'increased', -0.02),
+      mod('damageTaken', 'increased', 0.02, ['chaos']),
+    ],
+  },
 };
 
 export type { DamageType };

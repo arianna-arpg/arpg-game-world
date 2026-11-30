@@ -26,14 +26,33 @@ export function noteProcPop(a: Actor, spec: ProcCueSpec | false, id: string): vo
 export function procCueStyle(profile: string) {
   return PROC_CUE_STYLES[Object.hasOwn(PROC_CUE_STYLES, profile) ? profile : 'physical'];
 }
+const ELEMENTAL_CUE_TAGS = new Set(['fire', 'cold', 'lightning', 'chaos']);
+const buffProcCueMemo = new WeakMap<BuffEffect, ProcCueSpec | false>();
+
 export function buffProcCue(def: BuffEffect): ProcCueSpec | false {
-  if (def.storedCue === false) return false;
-  if (!def.storedCue && !def.nextHit && !def.consumeOn && !def.consumeOnUse) return false;
-  const status = def.nextHit?.status ? STATUS_DEFS[def.nextHit.status] : undefined;
-  const typed = Object.keys(def.nextHit?.addedDamage ?? {}).find(t => Object.hasOwn(PROC_CUE_STYLES, t));
-  const added = DAMAGE_TYPES.find(t => def.mods.some(m => m.stat === addedDamageStat(t) && m.value > 0));
-  const tagged = def.mods.flatMap(m => m.tags ?? []).find(t => ['fire', 'cold', 'lightning', 'chaos'].includes(t));
-  return { profile: status?.dotType ?? status?.element ?? typed ?? added ?? tagged ?? 'physical', color: status?.color, ...def.storedCue };
+  const cached = buffProcCueMemo.get(def);
+  if (cached !== undefined) return cached;
+  let result: ProcCueSpec | false;
+  if (def.storedCue === false || (!def.storedCue && !def.nextHit && !def.consumeOn && !def.consumeOnUse)) {
+    result = false;
+  } else {
+    const status = def.nextHit?.status ? STATUS_DEFS[def.nextHit.status] : undefined;
+    const typed = def.nextHit?.addedDamage
+      ? Object.keys(def.nextHit.addedDamage).find(t => Object.hasOwn(PROC_CUE_STYLES, t))
+      : undefined;
+    const added = DAMAGE_TYPES.find(t => def.mods.some(m => m.stat === addedDamageStat(t) && m.value > 0));
+    let tagged: string | undefined;
+    for (let i = 0; i < def.mods.length && !tagged; i++) {
+      const tags = def.mods[i].tags;
+      if (!tags) continue;
+      for (let j = 0; j < tags.length; j++) {
+        if (ELEMENTAL_CUE_TAGS.has(tags[j])) { tagged = tags[j]; break; }
+      }
+    }
+    result = { profile: status?.dotType ?? status?.element ?? typed ?? added ?? tagged ?? 'physical', color: status?.color, ...def.storedCue };
+  }
+  buffProcCueMemo.set(def, result);
+  return result;
 }
 /** Called only at resolved state changes. Coalescing bounds repeated multi-hit
  * releases without inventing a countdown or accumulating a visual queue. */
@@ -69,18 +88,46 @@ export function procCueRows(a: Actor): ProcCueRow[] {
     rows.push({ id, profile, color: spec.color ?? procCueStyle(profile).color,
       count: b.stacks, cap: Math.max(b.stacks, b.def.maxStacks ?? b.def.stacksOnApply ?? 1), phase: 'stored' });
   }
-  a.runes.forEach((r, i) => {
-    const info = RUNE_INFO[r as RuneId];
+  for (let i = 0; i < a.runes.length; i++) {
+    const info = RUNE_INFO[a.runes[i] as RuneId];
     rows.push({ id: 'rune:' + i, profile: 'rune', color: info?.color ?? procCueStyle('rune').color,
       count: 1, cap: 1, phase: 'stored' });
-  });
-  for (const { left, total, ...pulse } of a.procCuePulses) {
-    if (pulse.cooldowns) {
-      const current=Object.entries(pulse.cooldowns).filter(([id,state]) =>
-        ((a.cooldowns.get(id)??0)>0) === (state==='shortened'));
-      pulse.cooldowns=current.length?Object.fromEntries(current):undefined;
+  }
+  for (let i = 0; i < a.procCuePulses.length; i++) {
+    const p = a.procCuePulses[i];
+    let cooldowns: ProcCueRow['cooldowns'];
+    if (p.cooldowns) {
+      let allMatch = true;
+      let anyMatch = false;
+      for (const id in p.cooldowns) {
+        if (!Object.hasOwn(p.cooldowns, id)) continue;
+        const ok = ((a.cooldowns.get(id) ?? 0) > 0) === (p.cooldowns[id] === 'shortened');
+        if (ok) anyMatch = true;
+        else allMatch = false;
+      }
+      if (allMatch && anyMatch) {
+        cooldowns = p.cooldowns;
+      } else if (anyMatch) {
+        const filtered: Record<string, 'shortened' | 'ready'> = {};
+        for (const id in p.cooldowns) {
+          if (!Object.hasOwn(p.cooldowns, id)) continue;
+          const state = p.cooldowns[id];
+          if (((a.cooldowns.get(id) ?? 0) > 0) === (state === 'shortened')) filtered[id] = state;
+        }
+        cooldowns = filtered;
+      }
     }
-    rows.push(pulse);
+    rows.push({
+      id: p.id,
+      profile: p.profile,
+      color: p.color,
+      subject: p.subject,
+      count: p.count,
+      cap: p.cap,
+      phase: p.phase,
+      remaining: p.remaining,
+      ...(cooldowns ? { cooldowns } : {}),
+    });
   }
   return rows;
 }

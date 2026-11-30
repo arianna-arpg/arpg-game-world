@@ -6,6 +6,7 @@ import { VITAL_DIAL as D, VITAL_GLASS, VITAL_MATERIALS, type GuardDial, type Hud
 const TAU = Math.PI * 2, DEG = Math.PI / 180;
 const R = 46, GLASS = R * D.glassRatio, TILE = 112, RES = 2, CELL = TILE * RES;
 const SEAL_DASH = [4, 3];
+const WARD_DASH = [2, 2];
 const EMPTY_DASH: number[] = [];
 const faces: Partial<Record<HudOrb, HTMLCanvasElement>> = {};
 const glyphs: Partial<Record<VitalMaterial, Path2D>> = {};
@@ -133,7 +134,7 @@ function chord(fraction: number) {
 }
 export function drawVitalOrb(c: Ink, id: HudOrb, x: number, y: number, r: number,
   current: number, max: number, reserved: number, time: number | undefined, ward = 0, seal?: number,
-  motion: OrbMotion = VITAL_GLASS[id].motion): void {
+  motion: OrbMotion = VITAL_GLASS[id].motion, wardThreshold = 0): void {
   const atlas = faces[id] ?? bakeFace(id);
   const art = VITAL_GLASS[id];
   const f = max > 0 ? clamp(current / max, 0, 1) : 0, level = GLASS * (1 - 2 * f);
@@ -143,7 +144,7 @@ export function drawVitalOrb(c: Ink, id: HudOrb, x: number, y: number, r: number
     const cut = TILE / 2 + level, height = TILE - cut;
     c.drawImage(atlas, CELL, cut * RES, CELL, height * RES, -TILE / 2, level, TILE, height);
   }
-  if (f > 0 || (max > 0 && reserved > 0) || ward > 0 || (seal !== undefined && max > 0)) {
+  if (f > 0 || (max > 0 && reserved > 0) || ward > 0 || (wardThreshold > 0 && max > 0) || (seal !== undefined && max > 0)) {
     c.save(); circle(c, 0, 0, GLASS); c.clip();
     const reservedEdge = -GLASS + 2 * GLASS * (max > 0 ? clamp(reserved / max, 0, 1) : 0);
     drawPotionMotion(c, id, motion, time, GLASS, Math.max(level, reservedEdge));
@@ -170,6 +171,14 @@ export function drawVitalOrb(c: Ink, id: HudOrb, x: number, y: number, r: number
       const depth = clamp(ward / Math.max(1, max), .06, 1), edge = GLASS * (1 - 2 * depth);
       c.fillStyle = '#79baff46'; c.fillRect(-GLASS, edge, 2 * GLASS, 2 * GLASS);
       c.strokeStyle = '#b6d9ff'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-chord(depth), edge); c.lineTo(chord(depth), edge); c.stroke();
+    }
+    if (wardThreshold > 0 && max > 0) {
+      const tDepth = clamp(wardThreshold / max, .06, .96), tEdge = GLASS * (1 - 2 * tDepth), tSpan = chord(tDepth);
+      c.save(); c.setLineDash(WARD_DASH);
+      c.strokeStyle = ward >= wardThreshold - 0.5 ? '#c8ecff' : '#8cb8e899';
+      c.lineWidth = 1.2;
+      c.beginPath(); c.moveTo(-tSpan, tEdge); c.lineTo(tSpan, tEdge); c.stroke();
+      c.restore();
     }
     if (seal !== undefined && max > 0) {
       const edge = GLASS * (1 - 2 * clamp(seal / max, 0, 1));

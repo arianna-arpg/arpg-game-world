@@ -245,7 +245,7 @@ export function drawSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisua
   const inner = Math.min(1, Math.max(0, z.edge ?? 0, z.edgeFrac ?? 0));
   const sector = z.shape === AOE_SHAPE.sector || z.shape === AOE_SHAPE.crescent;
   const activeRim = inner > 0 && !z.seg && (sector || !z.shape);
-  const seed = ((z.pos.x * 13 + z.pos.y * 7) | 0) >>> 0;
+  const seed = z.layoutSeed ?? 0;
   ctx.save(); clipSkillField(ctx, z); ctx.translate(z.pos.x, z.pos.y); ctx.rotate(z.facing);
   ctx.lineWidth = Math.max(.65, Math.min(2, r * .014)); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const alpha = (z.exploded ? C.fieldAlpha : .26) * (0.85 + .15 * Math.sin(phase * 2));
@@ -304,11 +304,12 @@ export function drawSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisua
       y = -wx * Math.sin(z.facing) + wy * Math.cos(z.facing);
     }
     ctx.save(); ctx.translate(x, y); ctx.rotate(p.layout === 'lattice' ? 0 : a);
-    const fade = p.motion === 'out' || p.motion === 'in' || p.motion === 'rise' ? Math.sin(u * Math.PI) : .85;
+    const travels = p.motion === 'out' || p.motion === 'in' || p.motion === 'rise';
+    const fade = travels ? Math.sin(u * Math.PI) : .85;
     ctx.strokeStyle = withAlpha(shade(z.color, .58), alpha * fade);
     ctx.fillStyle = withAlpha(shade(z.color, .2), alpha * fade * .8);
     const size = Math.min(14, r * .1) * (p.motion === 'breathe' ? .85 + .15 * Math.sin(phase + i) : 1);
-    drawSkillMark(ctx, i % 3 === 2 && p.echo ? p.echo : p.motif, size, u);
+    drawSkillMark(ctx, i % 3 === 2 && p.echo ? p.echo : p.motif, size, travels ? u : .5 - .5 * Math.cos(u * TAU));
     ctx.restore();
   }
   ctx.restore(); return true;

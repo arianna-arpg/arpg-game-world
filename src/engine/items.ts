@@ -56,6 +56,7 @@ import type { MonsterRarity } from './rarity';
 import { ATTRIBUTES, STAT_DEFS, type AttributeId, type ConditionId, type ModKind, type SkillTag } from './stats';
 import { RECENT_CONDITION_LABELS } from './recency';
 import { DERIVED_GAUGES } from './gauges';
+import { STATUS_DEFS } from './status';
 
 // ------------------------------------------------------------- rarities ----
 
@@ -75,6 +76,15 @@ export const ITEM_RARITIES: Record<ItemRarity, ItemRarityDef> = {
 };
 
 export const ITEM_RARITY_IDS = Object.keys(ITEM_RARITIES) as ItemRarity[];
+
+/** THE NO-MAGIC-FIND CONSTITUTION: Item Rarity (Roll Potency) and Item Quantity
+ *  (Drop Bounty) belong strictly to CONTENT (peril tiers, elites, bosses,
+ *  surges, altars, delves) and may never appear on player gear, relics,
+ *  vestiges, epitaphs, or passive nodes. */
+const FORBIDDEN_GEAR_LOOT_STAT = /^(itemRarity|itemQuantity|magicFind|dropRarity|dropQuantity|lootPotency|lootBounty|goldFind)$/i;
+export function isForbiddenGearLootStat(stat: string): boolean {
+  return FORBIDDEN_GEAR_LOOT_STAT.test(stat);
+}
 
 // ------------------------------------------------------ slots & categories --
 
@@ -349,6 +359,16 @@ export interface AffixRollState {
   /** ORACLE-LOCKED: this line has been communed over (rerolled) once and is
    *  sealed — the stone answers each question only once. */
   locked?: boolean;
+  /** SEALED 7TH-SLOT AFFIX (Glyph-of-Despair / Experimental weave): bound into
+   *  the item's dedicated sealed slot (capped by ITEM_CFG.sealing.maxSealedAffixes).
+   *  Sits OUTSIDE the rarity's natural prefix/suffix caps — a Rare can hold
+   *  3 prefixes + 3 suffixes + 1 sealed affix (7 total) — and cannot be
+   *  rerolled or unsealed once bound. */
+  sealed?: boolean;
+  /** DROP-ONLY EXALTED (T0) AFFIX: a natural pinnacle-tier roll whose
+   *  continuous stat ranges are amplified by ITEM_CFG.exalted.rangeLift
+   *  beyond craftable T1 ceilings. Never minted by bench crafting. */
+  exalted?: boolean;
 }
 
 // ---------------------------------------------------------------- gems -----
@@ -564,8 +584,15 @@ export const ITEM_CFG = {
   magic: {
     bothChance: 0.22,
     exquisiteWeightMult: 2.2,
-    overroll: { chance: 0.25, maxSteps: 2, stepDecay: 0.45, canReachExquisite: false },
+    overroll: { chance: 0.25, maxSteps: 2, maxIlvlSpan: 8, stepDecay: 0.45, canReachExquisite: false },
   },
+
+  /** SLIDING AFFIX-TIER WINDOW: item level (`ilvl`) acts as BOTH the ceiling
+   *  (`tier.ilvl <= ilvl`) AND the lower bound (`tier.ilvl >= ilvl - ilvlSpan`),
+   *  while preserving at least `minNormalTiers` unlocked normal tiers so Relics,
+   *  short ladders, and endgame drops keep a meaningful tier band for Content
+   *  Potency to weight without starter chaff (`T4/T5`) diluting high-ilvl loot. */
+  tierWindow: { ilvlSpan: 10, minNormalTiers: 3 },
 
   /** Rare rolls: total affix count distribution, and the ilvl-scaled tier
    *  bias — each step DOWN the eligible ladder multiplies weight by bias, and
@@ -586,6 +613,42 @@ export const ITEM_CFG = {
   /** Auto-minted EXQUISITE tiers (itemaffixes fam() builder): range lift over
    *  T1, weight as a fraction of T1's, and the ilvl pad above T1's gate. */
   exquisite: { rangeLift: 0.18, weightFrac: 0.35, ilvlPad: 2 },
+
+  /** DROP-ONLY EXALTED (T0) AFFIXES: high-ilvl non-relic Rares can crown a
+   *  natural T1 continuous-range affix as Exalted (+30% over T1). */
+  exalted: { minIlvl: 22, chance: 0.12, rangeLift: 0.30 },
+
+  /** SEALED 7TH-SLOT AFFIXES (Glyph of Despair): one natural affix per item
+   *  may be sealed into an extra slot outside prefix/suffix caps; sealing
+   *  succeeds most readily on modest tiers (indexed worst -> best normal tier). */
+  sealing: { maxSealedAffixes: 1, chanceByTierFromWorst: [0.92, 0.78, 0.60, 0.42, 0.25] },
+
+  /** CONTENT-DRIVEN ROLL POTENCY (redefined "Item Rarity"): exclusively earned
+   *  through in-world content difficulty (Fractures, Breaches, Descents, Realms,
+   *  elites, bosses, surges, and risk-reward altars) — NEVER worn on player gear.
+   *  Operates strictly WITHIN the item's `ilvl` [floor, ceiling] tier window:
+   *   · Primary effect: shifts affix tier weights toward the `ilvl` ceiling tier,
+   *     skews 0..1 within-tier rolls upward, lifts Magic Exquisite (EX) & 2-line
+   *     odds, Rare Exalted T0 & 5-6 line odds, and Common Superior/socket counts.
+   *   · Secondary effect (`raritySpread`): gently spreads open-world gear drops
+   *     across White / Magic / Rare (preventing pure-White trash floods while
+   *     preserving healthy White & Blue shares, and keeping wild Uniques scarce
+   *     so Unique-reward Bounties remain premier chase targets). */
+  potency: {
+    rollSkewPerPoint: 0.55,
+    tierSharpness: 0.65,
+    exquisiteMultPerPoint: 0.65,
+    magicBothPerPoint: 0.40,
+    rareLineLift: 0.30,
+    exaltedPerPoint: 0.75,
+    superiorPerPoint: 0.80,
+    commonSocketPerPoint: 0.35,
+    socketCountLift: 0.55,
+    raritySpread: {
+      ratePerPoint: 0.45,
+      target: { common: 26, magic: 41, rare: 32, unique: 1.0 } as Record<ItemRarity, number>,
+    },
+  },
 
   /** Default per-tier range growth for unique lines / base implicits. */
   uniqueTierScale: 0.12,
@@ -734,7 +797,10 @@ const CONDITION_LABELS: Record<ConditionId, string> = {
 /** The words a gauge id reads in a line: status stacks, banked charges, or
  *  a registered derived gauge's own label. */
 function gaugeLabel(id: string): string {
-  if (id.startsWith('status:')) return `per stack of ${id.slice('status:'.length)}`;
+  if (id.startsWith('status:')) {
+    const sid = id.slice('status:'.length);
+    return `per stack of ${STATUS_DEFS[sid]?.label ?? sid}`;
+  }
   if (id.startsWith('charge:')) return `per ${id.slice('charge:'.length)} charge`;
   const derived = DERIVED_GAUGES[id];
   return derived ? derived.label : `per ${id}`;

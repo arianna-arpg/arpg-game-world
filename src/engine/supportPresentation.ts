@@ -130,9 +130,177 @@ export function supportMeters(marks:readonly SupportMark[]):SupportMark[] {
   }
   return out;
 }
+const EMPTY_SUPPORT_MARKS: SupportMark[] = [];
+const emptyBarSupportsByLen: SupportMark[][][] = [];
+const supObjIds = new WeakMap<object, number>();
+let nextSupObjId = 0;
+function supObjId(obj: object | undefined | null): number {
+  if (!obj) return 0;
+  let id = supObjIds.get(obj);
+  if (id === undefined) supObjIds.set(obj, id = ++nextSupObjId);
+  return id;
+}
+
+function supRolledStamp(rolled: Record<string, string> | undefined): string {
+  if (!rolled) return '';
+  let s = '';
+  for (const k in rolled) s += `${k}=${rolled[k]};`;
+  return s;
+}
+
+const barSupportMemo = new WeakMap<Actor, { full?: { stamp: string; rows: SupportMark[][] }; bare?: { stamp: string; rows: SupportMark[][] } }>();
+
+function emptyBarSupports(len: number): SupportMark[][] {
+  let arr = emptyBarSupportsByLen[len];
+  if (!arr) {
+    arr = Array.from({ length: len }, () => EMPTY_SUPPORT_MARKS);
+    emptyBarSupportsByLen[len] = arr;
+  }
+  return arr;
+}
+
+function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolean): string {
+  if (actor.supportPresentation) {
+    let slotIds = `${supObjId(actor.supportPresentation)}|`;
+    for (let i = 0; i < actor.skills.length; i++) slotIds += (actor.skills[i]?.def.id ?? '') + ',';
+    return slotIds;
+  }
+  let needsBodyCensus = false;
+  let needsZoneCensus = false;
+  let s = `${includeReadout ? 1 : 0}|${actor.sheet.revision}:${actor.construct ? 1 : 0}:${actor.dead ? 1 : 0}|`;
+  if (actor.charges.size > 0) {
+    for (const [id, c] of actor.charges) s += `${id}=${c},`;
+  }
+  s += '|';
+  if (actor.casting) {
+    const cs = actor.casting;
+    s += `${supObjId(cs.inst)}:${cs.mode}:${cs.stage ?? 0}:${Math.floor((cs.channelTime ?? 0) * 20)}:${cs.hitSpool ?? 0}`;
+  }
+  s += '|';
+  if (actor.shellGuard) {
+    const sg = actor.shellGuard;
+    s += `${sg.fromAura}:${sg.broken ? 1 : 0}:${Math.round(sg.pool * 10)}:${Math.round(sg.max * 10)}`;
+  }
+  s += '|';
+  if (actor.brims?.size) {
+    for (const [k, v] of actor.brims) s += `${k}=${Math.round(v.fill * 1000)},`;
+  }
+  s += '|';
+  const now = world.time;
+  for (let i = 0; i < actor.skills.length; i++) {
+    const inst = actor.skills[i];
+    if (!inst || (!inst.grafts?.length && !inst.sockets.some(Boolean))) {
+      s += '_;';
+      continue;
+    }
+    let hasGate = false;
+    let hasCdRole = false;
+    let hasSealsRole = false;
+    s += `${inst.def.id}:${inst.level}:${inst.bonusLevels ?? 0}:${inst.attunedForm ?? ''}:${inst.treeNodes?.length ? inst.treeNodes.join(',') : ''}:${inst.summonSchools?.length ? inst.summonSchools.join(',') : ''}[`;
+    for (let j = 0; j < inst.sockets.length; j++) {
+      const g = inst.sockets[j];
+      if (!g) continue;
+      const v = viewOf(g);
+      if (v.hasPopulation) needsBodyCensus = true;
+      if (g.def.curseField) {
+        if (g.def.curseField.mode === 'ground') needsZoneCensus = true;
+        else if (g.def.curseField.mode === 'follow') needsZoneCensus = true;
+      }
+      if (g.def.gate) hasGate = true;
+      if (includeReadout && v.roles.includes('cooldown')) hasCdRole = true;
+      if (v.roles.includes('seals')) hasSealsRole = true;
+      s += `${j}:${g.def.id}:${g.level}:${g.forwardScale ?? 1}:${g.gauge ?? 0}:${supRolledStamp(g.rolled)},`;
+    }
+    if (inst.grafts?.length) {
+      for (let j = 0; j < inst.grafts.length; j++) {
+        const g = inst.grafts[j];
+        const v = viewOf(g);
+        if (v.hasPopulation) needsBodyCensus = true;
+        if (g.def.curseField) needsZoneCensus = true;
+        if (g.def.gate) hasGate = true;
+        if (includeReadout && v.roles.includes('cooldown')) hasCdRole = true;
+        if (v.roles.includes('seals')) hasSealsRole = true;
+        s += `G${j}:${g.def.id}:${g.level}:${g.forwardScale ?? 1}:${g.gauge ?? 0}:${supRolledStamp(g.rolled)},`;
+      }
+    }
+    s += ']';
+    const st = inst.state;
+    if (st) {
+      s += `${st.triggerOff ? 1 : 0}:${Math.round((st.trigAccum ?? 0) * 100)}:${st.throngGauge ?? 0}:${st.stackN ?? 0}:`;
+      if (st.supportFiredAt) {
+        for (const fid in st.supportFiredAt) {
+          const last = st.supportFiredAt[fid];
+          if (last !== undefined && now >= last && now - last < SUPPORT_PULSE_SECONDS) s += `F${fid},`;
+        }
+      }
+    }
+    if (hasGate) s += actor.gatesMet(inst) ? ':GM1' : ':GM0';
+    if (includeReadout && instanceUseCharges(inst)) {
+      s += `:UC${actor.skillChargeState.get(inst.def.id)?.count ?? -1}`;
+    }
+    if (hasCdRole) {
+      const rem = actor.cooldowns.get(world.slotFaceOf(actor, inst).id) ?? 0;
+      s += `:CD${rem > 0 ? Math.ceil(rem * 10) : 0}`;
+    }
+    if (hasSealsRole) {
+      const u = world.unleashSealsOf(actor, inst);
+      if (u) s += `:SL${u.count}/${u.max}`;
+    }
+    s += ';';
+  }
+  if (needsZoneCensus) {
+    s += '|Z:';
+    for (let i = 0; i < world.zones.length; i++) {
+      const z = world.zones[i];
+      if (z.caster === actor && (z.cursePatch || (z.toggled && z.follow))) {
+        s += `${z.inst.def.id}:${z.cursePatch ? 1 : 0}:${z.toggled && z.follow ? 1 : 0},`;
+      }
+    }
+  }
+  if (needsBodyCensus) {
+    const rootOwner = actor.owner ?? actor;
+    let bodyHash = 0;
+    let bodyCount = 0;
+    for (let i = 0; i < world.actors.length; i++) {
+      const a = world.actors[i];
+      if (a.dead || (a.owner !== actor && a.owner !== rootOwner)) continue;
+      bodyCount++;
+      const sk = a.sourceSkillId ?? '';
+      const ek = a.construct?.echoKey ?? '';
+      bodyHash = (bodyHash * 31 + a.id + sk.length * 17 + ek.length * 13 + (a.summonOffspring ? 3 : 1)) | 0;
+    }
+    s += `|B:${bodyCount}:${bodyHash}`;
+  }
+  return s;
+}
+
 export function skillBarSupportMarks(world:World, actor:Actor, includeReadout = true) {
-  const census=supportCensus(world);
-  return actor.skills.map(inst=>inst ? supportMarks(world,actor,inst,census,includeReadout) : []);
+  if (!actor.supportPresentation) {
+    let anySocketed = false;
+    for (let i = 0; i < actor.skills.length; i++) {
+      const inst = actor.skills[i];
+      if (!inst) continue;
+      if (inst.grafts?.length) { anySocketed = true; break; }
+      for (let j = 0; j < inst.sockets.length; j++) {
+        if (inst.sockets[j]) { anySocketed = true; break; }
+      }
+      if (anySocketed) break;
+    }
+    if (!anySocketed) return emptyBarSupports(actor.skills.length);
+  }
+  const stamp = buildBarSupportStamp(world, actor, includeReadout);
+  let entry = barSupportMemo.get(actor);
+  const slot = includeReadout ? entry?.full : entry?.bare;
+  if (slot && slot.stamp === stamp) return slot.rows;
+  const census = supportCensus(world);
+  const rows = actor.skills.map(inst => inst ? supportMarks(world, actor, inst, census, includeReadout) : EMPTY_SUPPORT_MARKS);
+  if (!entry) {
+    entry = {};
+    barSupportMemo.set(actor, entry);
+  }
+  if (includeReadout) entry.full = { stamp, rows };
+  else entry.bare = { stamp, rows };
+  return rows;
 }
 function addPopulationReadings(mark:SupportMark,view:ReturnType<typeof fittedView>,actor:Actor,inst:SkillInstance,census:ReturnType<typeof supportCensus>,includeReadout:boolean) {
   const d=view.def, host=inst.def.id;

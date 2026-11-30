@@ -89,6 +89,10 @@ export interface AltarDef {
   bolts?: WeatherStrike;
   /** Kills INSIDE the field spill bonus gems (rolled per death). */
   killGems?: { chance: number; count: [number, number] };
+  /** Content Roll Potency bonus granted to kills inside this altar's danger ring. */
+  lootPotency?: number;
+  /** Content Drop Quantity multiplier granted to kills inside this altar's ring. */
+  lootBounty?: number;
   /** A heal pulse to EVERYONE inside every `every` seconds — your enemies
    *  included (heal = base + perLevel × zone level). Bring burst, or fight
    *  outside the light. */
@@ -105,6 +109,7 @@ export const ALTARS: AltarDef[] = [
   {
     id: 'wrath_altar', name: 'Altar of Wrath', color: '#d04848', radius: 170,
     mods: [mod('damage', 'more', 0.35), mod('damageTaken', 'more', 0.3)],
+    lootPotency: 0.55, lootBounty: 1.2,
   },
   {
     id: 'haste_altar', name: 'Altar of Haste', color: '#e8c848', radius: 160,
@@ -121,6 +126,7 @@ export const ALTARS: AltarDef[] = [
   {
     id: 'blood_altar', name: 'Altar of Blood', color: '#b03048', radius: 160,
     mods: [mod('lifeLeech', 'flat', 0.06), mod('lifeRegen', 'more', -1)],
+    lootPotency: 0.50, lootBounty: 1.15,
   },
   // --- The behavior-verb rows (the parity expansion) -------------------------
   // THE GATHERING STORM: bolts rain inside the field on everyone — the small
@@ -130,6 +136,7 @@ export const ALTARS: AltarDef[] = [
     id: 'storm_altar', name: 'Altar of the Gathering Storm', color: '#8fb8ff', radius: 180,
     mods: [mod('damage', 'more', 0.12)],
     bolts: { skillId: 'storm_call', radius: 52, telegraph: 0.75, ratePerSec: 0.55 },
+    lootPotency: 0.65, lootBounty: 1.25,
     weight: 0.8,
   },
   // GILDED: greed with teeth — kills inside spill bonus gems, but the field
@@ -138,6 +145,7 @@ export const ALTARS: AltarDef[] = [
     id: 'gilded_altar', name: 'Gilded Altar', color: '#ffd76a', radius: 160,
     mods: [mod('damageTaken', 'more', 0.1)],
     killGems: { chance: 0.45, count: [1, 2] },
+    lootPotency: 0.85, lootBounty: 1.35,
     weight: 0.9,
   },
   // MENDING: the light heals EVERYONE it touches. Sustain heaven for you —

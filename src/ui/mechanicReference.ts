@@ -3,7 +3,7 @@ import type { SkillDef, SupportDef } from '../engine/skills';
 import { resolveVein, type SupportRolled } from '../engine/supportbase';
 import type { Modifier } from '../engine/stats';
 import { SEATED_CAT_BY_STAT } from '../data/sheet';
-import { mechanicTitle, mechanicTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth } from '../meta/mechanics';
+import { mechanicAliases, mechanicTitle, mechanicTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth } from '../meta/mechanics';
 import { esc } from './dom';
 import { inspectionLink } from './inspectableTooltips';
 import type { TooltipContent } from './tooltip';
@@ -15,15 +15,15 @@ export function mechanicLinks(keys: readonly string[]): string {
   }).join(' · ');
 }
 
-function termPattern(names: string[]): RegExp {
-  const pattern = names.sort((a,b) => b.length - a.length)
+function termPattern(names: readonly string[]): RegExp {
+  const pattern = [...names].sort((a,b) => b.length - a.length)
     .map(s => s.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&')).join('|');
   return new RegExp('(?<![\\p{L}\\p{N}_])(?:'+pattern+')(?![\\p{L}\\p{N}_])','giu');
 }
 
 const HAS_LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/;
-const COMPILED_TERM_CAP = 512;
-const PROSE_CACHE_CAP = 512;
+const COMPILED_TERM_CAP = 2048;
+const PROSE_CACHE_CAP = 2048;
 const EMPTY_MATCHED: readonly string[] = [];
 const compiledTermsCache = new Map<string, { terms: Map<string, string>; matches: RegExp } | null>();
 const lowerTitleCache = new Map<string, string>();
@@ -88,6 +88,13 @@ function getCompiledTerms(keys: readonly string[], primary?: { key: string; alia
     const title = mechanicTitle(key);
     const low = title ? getLowerTitle(title) : undefined;
     if (low && !terms.has(low)) terms.set(low,key);
+    const aliases = mechanicAliases(key);
+    if (aliases) {
+      for (let i = 0; i < aliases.length; i++) {
+        const aLow = getLowerTitle(aliases[i]);
+        if (aLow && !terms.has(aLow)) terms.set(aLow, key);
+      }
+    }
   }
   const compiled = terms.size ? { terms, matches: termPattern([...terms.keys()]) } : null;
   if (compiledTermsCache.size >= COMPILED_TERM_CAP) {
@@ -139,8 +146,28 @@ export function mechanicText(value: string, keys: readonly string[]): string {
 
 /** Descriptions can mention a stat without granting it (e.g. a shell that scales with Guard Strength).
  * Index unambiguous multi-word names once. Explicit payloads take precedence over incidental mentions. */
-let sheetNames: {pattern:RegExp; keys:Map<string,string>} | undefined;
+let sheetNames: { pattern: RegExp; keys: Map<string, string>; byFirstWord: Map<string, string[]>; minLen: number } | undefined;
 const proseSheetMatches = new Map<string, readonly string[]>();
+
+function hasCandidateSheetTerm(value: string, index: NonNullable<typeof sheetNames>): boolean {
+  const low = value.toLowerCase();
+  const len = low.length;
+  let i = 0;
+  while (i < len) {
+    while (i < len && !isAsciiWordCode(low.charCodeAt(i))) i++;
+    if (i >= len) break;
+    const start = i;
+    while (i < len && isAsciiWordCode(low.charCodeAt(i))) i++;
+    const candidates = index.byFirstWord.get(low.slice(start, i));
+    if (candidates) {
+      for (let j = 0; j < candidates.length; j++) {
+        if (low.includes(candidates[j], start)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function mechanicProse(value: string, related: readonly string[], matched?: Set<string>): string {
   const proseKey = `${value}\0${related.length === 0 ? '' : related.length === 1 ? related[0] : related.join('\x01')}`;
   const cached = mechanicProseCache.get(proseKey);
@@ -161,24 +188,44 @@ export function mechanicProse(value: string, related: readonly string[], matched
       if (name?.includes(' ')) keys.set(name,keys.has(name) ? '' : key);
     }
     const names = [...keys].filter(([,key]) => key).map(([name]) => name);
-    sheetNames = {keys,pattern:termPattern(names)};
+    const byFirstWord = new Map<string, string[]>();
+    let minLen = Infinity;
+    for (let i = 0; i < names.length; i++) {
+      const n = names[i];
+      if (n.length < minLen) minLen = n.length;
+      let wEnd = 0;
+      while (wEnd < n.length && isAsciiWordCode(n.charCodeAt(wEnd))) wEnd++;
+      const first = n.slice(0, wEnd);
+      if (first) {
+        let bucket = byFirstWord.get(first);
+        if (!bucket) byFirstWord.set(first, bucket = []);
+        bucket.push(n);
+      }
+    }
+    sheetNames = { keys, pattern: termPattern(names), byFirstWord, minLen: Number.isFinite(minLen) ? minLen : 0 };
   }
   const keys = new Set(related);
-  if (value.includes(' ')) {
+  if (value.length >= sheetNames.minLen && value.includes(' ')) {
     let extra = proseSheetMatches.get(value);
     if (extra !== undefined) {
-      if (proseSheetMatches.size >= (COMPILED_TERM_CAP * 7) >> 3) {
+      if (proseSheetMatches.size >= (PROSE_CACHE_CAP * 7) >> 3) {
         proseSheetMatches.delete(value);
         proseSheetMatches.set(value, extra);
       }
-    } else {
+    } else if (!isAsciiOrCommonPunct(value) || hasCandidateSheetTerm(value, sheetNames)) {
       const found: string[] = [];
       for (const word of value.matchAll(sheetNames.pattern)) {
         const k = sheetNames.keys.get(word[0].toLowerCase());
         if (k && !found.includes(k)) found.push(k);
       }
-      extra = found;
-      if (proseSheetMatches.size >= COMPILED_TERM_CAP) {
+      extra = found.length ? found : EMPTY_MATCHED;
+      if (proseSheetMatches.size >= PROSE_CACHE_CAP) {
+        proseSheetMatches.delete(proseSheetMatches.keys().next().value!);
+      }
+      proseSheetMatches.set(value, extra);
+    } else {
+      extra = EMPTY_MATCHED;
+      if (proseSheetMatches.size >= PROSE_CACHE_CAP) {
         proseSheetMatches.delete(proseSheetMatches.keys().next().value!);
       }
       proseSheetMatches.set(value, extra);
@@ -198,14 +245,51 @@ export function mechanicProse(value: string, related: readonly string[], matched
   return html;
 }
 
+const GAUGE_TOPICS: Record<string, string> = {
+  chord: 'rule/triadicChord',
+  tidalSwings: 'rule/tidalPendulum',
+  ferment: 'rule/brewedReadiness',
+  ward100: 'rule/equilibriumWard',
+  skyfall: 'rule/skyfallVolley',
+  'overcap5:fire': 'stat/fireRes',
+  'overcap5:cold': 'stat/coldRes',
+  'overcap5:lightning': 'stat/lightningRes',
+  'overcap5:chaos': 'stat/chaosRes',
+};
+const CONDITION_TOPICS: Record<string, string> = {
+  hasWard: 'rule/equilibriumWard',
+  lowLife: 'rule/bastionThreshold',
+  hasEs: 'stat/energyShield',
+  fullEs: 'stat/energyShield',
+  lowEs: 'stat/energyShield',
+  esRecharging: 'stat/esRecharge',
+  poised: 'stat/poise',
+  poiseBroken: 'stat/poise',
+  hasEndurance: 'stat/endurance',
+  guarding: 'stat/guardStrength',
+};
+function lineAuxTopics(line: Pick<ModLineDef, 'gauge' | 'when' | 'unless'>): string[] {
+  const out: string[] = [];
+  const g = line.gauge;
+  if (g) {
+    if (GAUGE_TOPICS[g]) out.push(GAUGE_TOPICS[g]);
+    else if (g.startsWith('status:')) out.push('status/' + g.slice(7));
+    else if (g.startsWith('attr10:')) out.push('attr/' + g.slice(7));
+  }
+  const cond = line.when ?? line.unless;
+  if (cond && CONDITION_TOPICS[cond]) out.push(CONDITION_TOPICS[cond]);
+  return out;
+}
+
 /** Keep authored wording inspectable even when it paraphrases the stat's display name. */
-export function itemModifierText(value: string, line?: Pick<ModLineDef,'stat' | 'fromStat'>): string {
+export function itemModifierText(value: string, line?: Pick<ModLineDef,'stat' | 'fromStat' | 'gauge' | 'when' | 'unless'>): string {
   if (!line) return esc(value);
   const key = modifierLineTopic(line.stat);
   const title = mechanicTitle(key);
   if (!title) return esc(value);
   const alias = modifierSubjectName(line.stat);
-  if (!line.fromStat && !alias && isAsciiAlphaSpace(title) && isAsciiOrCommonPunct(value)) {
+  const hasAux = !!(line.fromStat || line.gauge || line.when || line.unless);
+  if (!hasAux && !alias && isAsciiAlphaSpace(title) && isAsciiOrCommonPunct(value)) {
     const titleLower = getLowerTitle(title);
     const valLower = value.toLowerCase();
     const tLen = titleLower.length;
@@ -231,7 +315,7 @@ export function itemModifierText(value: string, line?: Pick<ModLineDef,'stat' | 
     if (!matchedAny) return inspectionLink(key, value);
     return out + esc(value.slice(start));
   }
-  const keys = line.fromStat ? [key,modifierLineTopic(line.fromStat)] : [key];
+  const keys = [key, ...(line.fromStat ? [modifierLineTopic(line.fromStat)] : []), ...lineAuxTopics(line)];
   return mechanicTextRenderer(keys,{key,alias})(value);
 }
 

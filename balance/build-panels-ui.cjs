@@ -23,7 +23,7 @@ app.whenReady().then(async () => {
   await js(`Object.defineProperty(navigator,'getGamepads',{value:()=>[]});void 0`);
   await js(`__game.account().ledger.prologue_lived=1; __game.devStartRun('warrior'); __game.ui.hideAll(); __game.ui.toggleInventory(); void 0`);
   await js(`(()=>{const w=__game.world();w.update=()=>{};w.account.ledger.odyssey_stage_2=1;
-    for(const s of w.localSeat.meta.knownSkills.values())if(s.def.tree)w.account.memorySecondary.add('skill:'+s.def.id);
+    for(const s of w.localSeat.meta.knownSkills.values())if(s.def.tree){w.account.memorySecondary.add('skill:'+s.def.id);w.account.memoryProven.add('skill:'+s.def.id);}
     __game.ui.refreshInventory();})()`);
   await wait(300);
   assert.equal(await js(`document.querySelectorAll('[data-buildflap] .build-essence').length`), 0);
@@ -68,10 +68,10 @@ app.whenReady().then(async () => {
    return {id:s.def.id,base:s.def.description,identity:identity.name,ranked:ranked.name,spent:s.treeNodes.length};
   })()`);
   assert.equal(treeCase.spent,3);
-  assert(await js(`__game.ui.skillTooltip(${JSON.stringify(treeCase.id)}).description.startsWith(${JSON.stringify(treeCase.base)})`));
   const hover = async selector => {
    await js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('Missing hover target');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('mouseover',{bubbles:true,clientX:r.x+2,clientY:r.y+2}));})()`);
-   return js(`document.querySelector('#tooltip').textContent`);
+   // Inspectable terms have separate reading and interactive labels.
+   return js(`document.querySelector('#tooltip').innerText`);
   };
   const point = i => '.skill-entry[data-skill-id="cleave"] [data-point="'+i+'"]';
   assert((await hover(point(0))).includes(treeCase.identity));

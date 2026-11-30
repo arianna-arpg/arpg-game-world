@@ -62,9 +62,9 @@ const poster = (pay: BountyPosting['pay']): BountyPosting => ({ id: 'bounty_qual
         const drops: ItemInstance[] = [];
         (w as any).dropGearAt = (_at: unknown, item: ItemInstance) => drops.push(item);
         w.player.level = 99; w.zoneMap.crossroads.level = 99;
-        (w as any).payBountyLanes(p, w.localSeat);
+        w.bountyRewards.length = 0; (w as any).payBountyLanes(p, w.localSeat); drops.push(...w.bountyRewards.map(r => r.item));
         if (pay.unique) { assert.equal(drops.length, 1); assert.equal(drops[0].rarity, 'unique'); }
-        for (const item of drops) { if (pay.unique || pay.lot || pay.craft) assert.equal(item.ilvl, level); awarded++; }
+        for (const item of drops) { if (pay.unique || pay.lot || pay.craft || pay.choices?.some(c => c.pool !== 'gem')) assert.equal(item.ilvl, level); awarded++; }
         assert(describeBountyPay(pay).length > 0);
         if (pay.xp) assert(describeBountyPay(pay).includes(`${pay.xp} XP`));
         if (pay.essence) assert(describeBountyPay(pay).includes('Essence'));
@@ -85,7 +85,7 @@ const poster = (pay: BountyPosting['pay']): BountyPosting => ({ id: 'bounty_qual
   const missingPay = rollBudgetBountyPay(host(w), new Rng(1), 8, undefined, 'unique_cache');
   missingPay.unique!.id = 'removed_unique_definition';
   let refund = 0;
-  (w as any).dropEssenceAt = (_at: unknown, c: { essence: keyof typeof ESSENCES; count: number }) => {
+  w.grantEssence = (_seat, c) => {
     refund += c.count * ESSENCES[c.essence].mortalWorth;
   };
   (w as any).payBountyLanes(poster(missingPay), w.localSeat);
@@ -119,7 +119,8 @@ const poster = (pay: BountyPosting['pay']): BountyPosting => ({ id: 'bounty_qual
   restored.loadZone('lastlight'); Object.assign(restored.player.pos, restored.townSeat('bounty_board'));
   let xp = 0, essence = 0;
   restored.grantXp = n => { xp += n; };
-  (restored as any).dropEssenceAt = (_at: unknown, c: { count: number }) => { essence += c.count; };
+  const origGrantEssence = restored.grantEssence.bind(restored);
+  restored.grantEssence = (seat, c) => { essence += c.count; origGrantEssence(seat, c); };
   assert(restored.turnInBounty(hand.id)); assert.equal(xp, 16); assert.equal(essence, 3);
   assert(!restored.turnInBounty(hand.id)); assert.equal(xp, 16); assert.equal(essence, 3);
   console.log('PASS exploration: first visits only, player-chosen ground, live progress, full save/resume, one-time mixed payout');

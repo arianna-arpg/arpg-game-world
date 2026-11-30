@@ -144,7 +144,10 @@ export function vaultBannerAltarHtml(args: VaultBannerAltarRenderArgs): string {
       <div class="mb-stat-chip"><b>${skillN}</b><span>Unowned Arts</span></div>
       <div class="mb-stat-chip"><b>${supN}</b><span>Unowned Inscriptions</span></div>
       <div class="mb-stat-chip"><b>${eachChance}</b><span>Each Memory Odds</span></div>
-      <p class="mb-standard-hint">Tip: Select an active <b>Debut</b> or <b>Weekly Banner</b> above to focus 55%–100% of your Discovery odds onto a curated archetype showcase at the same ${args.discoveryDef.cost} Mortal Essence cost.</p>
+      <div class="mb-standard-bar">
+        <p class="mb-standard-hint">Tip: Select an active <b>Debut</b> or <b>Weekly Banner</b> above to focus 55%–100% of your Discovery odds onto a curated playstyle showcase at the same ${args.discoveryDef.cost} Mortal Essence cost.</p>
+        <button type="button" class="mb-archive-pool-btn" data-memory-pool="${esc(args.discoveryDef.id)}">${esc(args.discoveryDef.label)} · Pool &amp; Odds</button>
+      </div>
     </div>`;
   } else {
     const sorted = [...prog.items].sort((a, b) => Number(!!b.spotlight) - Number(!!a.spotlight));
@@ -211,9 +214,10 @@ export function vaultBannerAltarHtml(args: VaultBannerAltarRenderArgs): string {
         </div>
         <div class="mb-hero-cta">
           ${actionHtml}
-          ${lastReceipt && lastFace ? `<div class="mb-last-pull" data-memory-result="${esc(args.discoveryDef.id)}">
-            Last discovered: <b>${esc(lastFace.name)}</b>${lastReceipt.featured ? ' <span class="mb-feat-chip">✦ Featured</span>' : ''}
-          </div>` : `<div class="mb-last-pull muted">Partial Essence carries across rotations.</div>`}
+          ${lastReceipt && lastFace ? `<button type="button" class="mb-last-pull is-btn" data-memory-result="${esc(args.discoveryDef.id)}" data-memory-review="${esc(args.discoveryDef.id)}" title="Inspect your last discovered Memory">
+            <span>Last discovered: <b>${esc(lastFace.name)}</b>${lastReceipt.featured ? ' <span class="mb-feat-chip">✦ Featured</span>' : ''}</span>
+            <span class="mb-last-view" aria-hidden="true">View ›</span>
+          </button>` : `<div class="mb-last-pull muted">Partial Essence carries across rotations.</div>`}
         </div>
       </div>
       ${resonanceHtml}

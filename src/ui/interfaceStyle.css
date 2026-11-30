@@ -1,5 +1,7 @@
 @import './reliquary.css';
 @import './inventoryFolio.css';
+@import './artsEntrance.css';
+@import './characterEntrance.css';
 
 /* Shared Inventory presentation. Layout, rarity, availability and gesture cues
    remain owned by the existing panels. No dimensions on gameplay controls. */
@@ -25,7 +27,7 @@
 .inventory-surface :where(button:hover:not(:disabled):not(.bound):not(.active)) { background:var(--inv-control-hover); }
 .inventory-surface .panel-x { color:#c5cbc2; border-color:#435354; box-shadow:inset 0 1px #ffffff0b,0 2px 3px #0004; }
 .inventory-surface .panel-x:hover { color:#fff1d7; border-color:#c3ab7e; }
-.inventory-surface :is(.build-scroll,.inv-scroll,.build-ribbons) { scrollbar-color:var(--inv-edge) var(--inv-surface); }
+.inventory-surface :is(.build-scroll,.inv-scroll) { scrollbar-color:var(--inv-edge) var(--inv-surface); }
 .inventory-surface .inventory-vestige-menu { background:#122027; border-color:var(--inv-edge); box-shadow:0 9px 25px #000b; }
 .inventory-surface .inv-ghost { opacity:.48; filter:grayscale(.8); }
 .inventory-surface .inv-empty-label { color:#8fabae; }
@@ -65,7 +67,6 @@
     radial-gradient(ellipse at top left,#61b7b72b,transparent 75%) top left / 46px 46px no-repeat,
     radial-gradient(ellipse at bottom right,#61b7b72b,transparent 75%) bottom right / 46px 46px no-repeat;
 }
-[data-ui-frame=aether] .inv-frame-corner { filter:drop-shadow(0 0 3px #a4d7c678); }
 .panel.inventory-surface[data-ui-frame=relic] { box-shadow:inset 0 0 0 2px #111b1d,inset 0 0 0 3px var(--inv-edge),inset 0 0 0 5px #101a1c,inset 0 0 0 6px #d3b78919,0 12px 30px #000a; }
 [data-ui-frame=relic] .inv-frame-corner { width:28px;height:28px;border-width:2px; }
 [data-ui-frame=relic] .inv-frame-corner::after { width:16px;height:16px;left:5px;top:5px; }

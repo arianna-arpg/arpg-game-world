@@ -255,8 +255,11 @@ export class FolioCore {
   private readonly dismissed = new Map<string, Set<string>>();
   /** The anchor whose summons is in flight — its members adopt quiet. */
   private summoning: string | null = null;
+  private rev = 0;
 
   constructor(private readonly clock: () => number, private readonly cfg: FolioTuning = FOLIO_CFG) {}
+
+  get revision(): number { return this.rev; }
 
   enroll(spec: FolioLeafSpec): void {
     if (this.leaves.has(spec.id)) throw new Error(`folio: leaf '${spec.id}' enrolled twice`);
@@ -308,6 +311,7 @@ export class FolioCore {
       };
       this.books.set(fresh.key, fresh);
       this.bookOf.set(id, fresh.key);
+      this.rev++;
       leaf.present(true);
       this.summonFor(id);
       return 'solo';
@@ -315,6 +319,7 @@ export class FolioCore {
     book.order.push(id);
     this.bookOf.set(id, book.key);
     book.boundAt.set(id, now);
+    this.rev++;
     // THE SUMMONS ARRIVE QUIET (data/suites.ts): a member opened by its
     // anchor lands behind and never fresh — expected, not offered — and no
     // law brings it forward on arrival.
@@ -358,12 +363,23 @@ export class FolioCore {
     // ASKS: a leaf whose close leaves it open stays bound and is asked again
     // next sync. An anchor's departure takes its summoned members through
     // drop's cascade, so the snapshot is re-checked per id.
-    for (const id of [...this.bookOf.keys()]) {
-      if (!this.bookOf.has(id)) continue;
+    let departing: string[] | null = null;
+    for (const id of this.bookOf.keys()) {
       const leaf = this.leaves.get(id)!;
-      if (this.reachOf(leaf)) continue;
-      leaf.close();
-      if (!leaf.isOpen()) this.drop(id);
+      if (!this.reachOf(leaf)) {
+        departing ??= [];
+        departing.push(id);
+      }
+    }
+    if (departing) {
+      for (let i = 0; i < departing.length; i++) {
+        const id = departing[i];
+        if (!this.bookOf.has(id)) continue;
+        const leaf = this.leaves.get(id)!;
+        if (this.reachOf(leaf)) continue;
+        leaf.close();
+        if (!leaf.isOpen()) this.drop(id);
+      }
     }
   }
 
@@ -521,6 +537,7 @@ export class FolioCore {
     book.front = id;
     book.fresh.delete(id);
     book.touchedAt = this.clock();
+    this.rev++;
     const leaf = this.leaves.get(id)!;
     leaf.present(true);
     leaf.refresh?.();
@@ -575,6 +592,7 @@ export class FolioCore {
     }
     const book = this.books.get(key)!;
     this.bookOf.delete(id);
+    this.rev++;
     book.order = book.order.filter(x => x !== id);
     book.history = book.history.filter(x => x !== id);
     book.fresh.delete(id);
@@ -631,12 +649,34 @@ export class FolioStrip {
   private readonly roots = new Map<string, HTMLDivElement>();
   private readonly html = new Map<string, string>();
   private readonly seats = new Map<string, StripSeatState>();
+  private lastCoreRev = -1;
+  private lastLayoutKey = '';
 
-  constructor(private readonly core: FolioCore, private readonly cfg: FolioTuning = FOLIO_CFG) {}
+  constructor(
+    private readonly core: FolioCore,
+    private readonly cfg: FolioTuning = FOLIO_CFG,
+    private readonly layoutKey?: () => string,
+  ) {}
+
+  invalidate(): void {
+    this.lastCoreRev = -1;
+    this.lastLayoutKey = '';
+  }
 
   /** Once per frame, after core.sync(). */
   update(): void {
     if (!this.core.hasBooks() && this.roots.size === 0) return;
+    if (this.layoutKey) {
+      const nextRev = this.core.revision;
+      const nextKey = this.layoutKey();
+      let anyDirty = false;
+      for (const st of this.seats.values()) {
+        if (st.dirtyH || st.h <= 0) { anyDirty = true; break; }
+      }
+      if (!anyDirty && nextRev === this.lastCoreRev && nextKey === this.lastLayoutKey) return;
+      this.lastCoreRev = nextRev;
+      this.lastLayoutKey = nextKey;
+    }
     const seen = new Set<string>();
     for (const v of this.core.views()) {
       if (v.tabs.length < this.cfg.strip.minLeaves) continue;

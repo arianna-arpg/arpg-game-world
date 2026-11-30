@@ -74,12 +74,79 @@ export function calendarWeekWindow(nowMs = Date.now()): {
   };
 }
 
+interface ParsedBannerWindow {
+  startsAtMs: number;
+  endsAtMs: number;
+  rawStart: string;
+  rawEnd: string;
+}
+
+const parsedWindowMemo = new WeakMap<MemoryBannerDef, ParsedBannerWindow | null>();
+
 function parseWindow(def: MemoryBannerDef): { startsAtMs: number; endsAtMs: number } | null {
   if (!def.window) return null;
+  const cached = parsedWindowMemo.get(def);
+  if (cached !== undefined && (cached === null || (cached.rawStart === def.window.startsAt && cached.rawEnd === def.window.endsAt))) {
+    return cached;
+  }
   const startsAtMs = Date.parse(def.window.startsAt);
   const endsAtMs = Date.parse(def.window.endsAt);
-  if (!Number.isFinite(startsAtMs) || !Number.isFinite(endsAtMs) || endsAtMs <= startsAtMs) return null;
-  return { startsAtMs, endsAtMs };
+  if (!Number.isFinite(startsAtMs) || !Number.isFinite(endsAtMs) || endsAtMs <= startsAtMs) {
+    parsedWindowMemo.set(def, null);
+    return null;
+  }
+  const parsed: ParsedBannerWindow = { startsAtMs, endsAtMs, rawStart: def.window.startsAt, rawEnd: def.window.endsAt };
+  parsedWindowMemo.set(def, parsed);
+  return parsed;
+}
+
+interface BannerPoolIndex {
+  len: number;
+  cfgStamp: string;
+  weekly: { def: MemoryBannerDef; graduated: boolean }[];
+  grads: { def: MemoryBannerDef; graduated: boolean; endsAtMs: number }[];
+  cursorsByStride: Map<number, number[]>;
+  picksByWeek: ({ def: MemoryBannerDef; graduated: boolean }[] | undefined)[];
+}
+
+const bannerPoolMemo = new WeakMap<readonly MemoryBannerDef[], BannerPoolIndex>();
+
+function getBannerPoolIndex(banners: readonly MemoryBannerDef[]): BannerPoolIndex {
+  const dur = Math.max(60_000, MEMORY_BANNER_CFG.weekDurationMs);
+  const cfgStamp = `${MEMORY_BANNER_CFG.weekEpochMs}:${dur}:${MEMORY_BANNER_CFG.weeklyActiveCount}`;
+  let idx = bannerPoolMemo.get(banners);
+  if (idx && idx.len === banners.length && idx.cfgStamp === cfgStamp) return idx;
+  const weekly: { def: MemoryBannerDef; graduated: boolean }[] = [];
+  const grads: { def: MemoryBannerDef; graduated: boolean; endsAtMs: number }[] = [];
+  for (let i = 0; i < banners.length; i++) {
+    const def = banners[i];
+    if (def.cadence === 'weekly') {
+      weekly.push({ def, graduated: false });
+    } else if (def.cadence === 'special' && def.window?.graduateToWeekly) {
+      const win = parseWindow(def);
+      if (win) grads.push({ def, graduated: true, endsAtMs: win.endsAtMs });
+    }
+  }
+  grads.sort((a, b) => a.endsAtMs - b.endsAtMs || a.def.id.localeCompare(b.def.id));
+  idx = {
+    len: banners.length,
+    cfgStamp,
+    weekly,
+    grads,
+    cursorsByStride: new Map(),
+    picksByWeek: [],
+  };
+  bannerPoolMemo.set(banners, idx);
+  return idx;
+}
+
+function weeklyEligibleCountAt(idx: BannerPoolIndex, weekStartMs: number): number {
+  let n = idx.weekly.length;
+  for (let i = 0; i < idx.grads.length; i++) {
+    if (idx.grads[i].endsAtMs <= weekStartMs) n++;
+    else break;
+  }
+  return n;
 }
 
 /** Banners eligible for the weekly rotation at a given week's Monday boundary:
@@ -90,18 +157,15 @@ export function weeklyEligibleBanners(
   weekStartMs: number,
   banners: readonly MemoryBannerDef[] = MEMORY_BANNERS,
 ): { def: MemoryBannerDef; graduated: boolean }[] {
-  const weekly: { def: MemoryBannerDef; graduated: boolean }[] = [];
-  const grads: { def: MemoryBannerDef; graduated: boolean; endsAtMs: number }[] = [];
-  for (const def of banners) {
-    if (def.cadence === 'weekly') {
-      weekly.push({ def, graduated: false });
-    } else if (def.cadence === 'special' && def.window?.graduateToWeekly) {
-      const win = parseWindow(def);
-      if (win && win.endsAtMs <= weekStartMs) grads.push({ def, graduated: true, endsAtMs: win.endsAtMs });
-    }
+  const idx = getBannerPoolIndex(banners);
+  if (!idx.grads.length) return idx.weekly.slice();
+  const out = idx.weekly.slice();
+  for (let i = 0; i < idx.grads.length; i++) {
+    const g = idx.grads[i];
+    if (g.endsAtMs <= weekStartMs) out.push({ def: g.def, graduated: true });
+    else break;
   }
-  grads.sort((a, b) => a.endsAtMs - b.endsAtMs || a.def.id.localeCompare(b.def.id));
-  return [...weekly, ...grads.map(({ def, graduated }) => ({ def, graduated }))];
+  return out;
 }
 
 function weeklyPicksFor(
@@ -109,22 +173,40 @@ function weeklyPicksFor(
   weekStartMs: number,
   banners: readonly MemoryBannerDef[],
 ): { def: MemoryBannerDef; graduated: boolean }[] {
+  const idx = getBannerPoolIndex(banners);
+  const dur = Math.max(60_000, MEMORY_BANNER_CFG.weekDurationMs);
+  const canonicalWeekStart = MEMORY_BANNER_CFG.weekEpochMs + weekIndex * dur;
+  const isCanonical = weekIndex >= 0 && weekIndex <= 5000 && weekStartMs === canonicalWeekStart;
+  if (isCanonical) {
+    const cachedPicks = idx.picksByWeek[weekIndex];
+    if (cachedPicks !== undefined) return cachedPicks;
+  }
   const pool = weeklyEligibleBanners(weekStartMs, banners);
-  if (!pool.length) return [];
+  if (!pool.length) {
+    if (isCanonical) idx.picksByWeek[weekIndex] = [];
+    return [];
+  }
   const count = Math.max(0, Math.min(MEMORY_BANNER_CFG.weeklyActiveCount, pool.length));
-  if (count <= 0) return [];
+  if (count <= 0) {
+    if (isCanonical) idx.picksByWeek[weekIndex] = [];
+    return [];
+  }
   const stride = Math.max(1, count);
   let startIdx: number;
   if (weekIndex >= 0 && weekIndex <= 5000) {
     // Advance deterministically week-by-week from epoch so a graduating Debut
     // Banner appending to `pool` never shifts the modulo cursor onto a recent week.
-    const dur = Math.max(60_000, MEMORY_BANNER_CFG.weekDurationMs);
-    let cursor = 0;
-    for (let w = 1; w <= weekIndex; w++) {
-      const wPool = weeklyEligibleBanners(MEMORY_BANNER_CFG.weekEpochMs + w * dur, banners);
-      if (wPool.length > 0) cursor = (cursor + stride) % wPool.length;
+    let cursors = idx.cursorsByStride.get(stride);
+    if (!cursors) {
+      cursors = [0];
+      idx.cursorsByStride.set(stride, cursors);
     }
-    startIdx = cursor % pool.length;
+    for (let w = cursors.length; w <= weekIndex; w++) {
+      const prev = cursors[w - 1];
+      const wPoolLen = weeklyEligibleCountAt(idx, MEMORY_BANNER_CFG.weekEpochMs + w * dur);
+      cursors.push(wPoolLen > 0 ? (prev + stride) % wPoolLen : prev);
+    }
+    startIdx = cursors[weekIndex] % pool.length;
   } else {
     startIdx = (((weekIndex * stride) % pool.length) + pool.length) % pool.length;
   }
@@ -132,6 +214,7 @@ function weeklyPicksFor(
   for (let i = 0; i < count; i++) {
     picks.push(pool[(startIdx + i) % pool.length]);
   }
+  if (isCanonical) idx.picksByWeek[weekIndex] = picks;
   return picks;
 }
 

@@ -102,8 +102,8 @@ import { buildManifest } from '../src/packages/manifest';
 import { FEATURE, LEDGER_BOUNTY_DONE, bountyDoneKindKey, featureEnabled, makeAccount } from '../src/meta/account';
 import { applyUnlock, availableUnlocks } from '../src/meta/unlocks';
 import {
-  BOUNTY_BOARD_CFG, BOUNTY_KINDS, BOUNTY_SOURCES, bountySourceRows,
-  bountyUniqueCategories, bountyUniquePool, describeBountyPay, liveBountyBand,
+  BOUNTY_BOARD_CFG, BOUNTY_KINDS, BOUNTY_SOURCES, bountyExpectedPassives, bountyPassiveOfferChance,
+  bountySourceRows, bountyUniqueCategories, bountyUniquePool, describeBountyPay, liveBountyBand,
   registerBountySource, type BountyPosting, type BountyTargetRef,
 } from '../src/data/bountyboard';
 import { HOLD_CLASSES, mintHoldState } from '../src/data/harborholds';
@@ -186,7 +186,7 @@ check('B: every offer is honest (zone stands, kind-law holds, band, pay printed,
   wB.bountyOffers.every(p => {
     const z = wB.zoneMap[p.zoneId];
     if (!z || p.boardId !== BOUNTY_BOARD_CFG.boardId) return false;
-    const paySet = !!(p.pay.essence?.length || p.pay.xp || p.pay.unique || p.pay.lot || p.pay.pouch || p.pay.gem || p.pay.craft);
+    const paySet = !!(p.pay.passivePoints || p.pay.essence?.length || p.pay.xp || p.pay.unique || p.pay.lot || p.pay.pouch || p.pay.gem || p.pay.craft || p.pay.choices?.length);
     if (!paySet || (z.objective.kind === 'safe' && p.kind !== 'answer' && p.kind !== 'survey')) return false;
     if (p.kind === 'survey') return !!p.survey && p.survey.count >= 2 && p.survey.zones.length === 0
       && p.survey.minLevel >= 1 && p.zoneId === 'lastlight';
@@ -279,12 +279,15 @@ check('D: an unfinished ask refuses the turn-in (done() is the law)',
   wC.turnInBounty(offer0.id) === false && wC.bountyHands.length === 1);
 wC.completedObjectives.add(offer0.zoneId);
 check('D: the predicate reads the completion', BOUNTY_KINDS.charge.done(wC, offer0) === true);
-const dropsBefore = wC.drops.length;
+const purseBefore = Object.values(wC.meta.essences).reduce((a, b) => a + b, 0);
+const rewardsBefore = wC.bountyRewards.length;
 check('D: the turn-in at the board pays and frees the hand',
   wC.turnInBounty(offer0.id) === true && wC.bountyHands.length === 0
   && !wC.activeQuests.some(e => e.questId === offer0.id));
-check('D: the pay landed as ground packets at the payout site', wC.drops.length > dropsBefore,
-  `${wC.drops.length - dropsBefore} packet(s)`);
+const purseAfter = Object.values(wC.meta.essences).reduce((a, b) => a + b, 0);
+check('D: the pay granted essence to purse or posted items to the Claim Shelf',
+  purseAfter > purseBefore || wC.bountyRewards.length > rewardsBefore,
+  `purse+${purseAfter - purseBefore} shelf+${wC.bountyRewards.length - rewardsBefore}`);
 check('D: THE SHARED-STAMP LAW — run ledger', (wC.ledger[LEDGER_BOUNTY_DONE] ?? 0) === 1
   && (wC.ledger[bountyDoneKindKey('charge')] ?? 0) === 1);
 check('D: THE SHARED-STAMP LAW — account mirror', (wC.account.ledger[LEDGER_BOUNTY_DONE] ?? 0) >= 1
@@ -413,9 +416,6 @@ seedGlobalRandom(0x1a4e);
 const wI = mkWorld();
 const anyZone = Object.values(wI.zoneMap).find(z =>
   z.id !== START_ZONE && !z.boundless && z.objective.kind !== 'safe')!;
-const gearDrops = (w: World): { rarity: string; name: string }[] =>
-  w.drops.filter(d => d.item.kind === 'gear')
-    .map(d => ({ rarity: (d.item as { kind: 'gear'; item: { rarity: string; name: string } }).item.rarity, name: (d.item as { kind: 'gear'; item: { rarity: string; name: string } }).item.name }));
 const handCraft = (pay: BountyPosting['pay'], n: number): BountyPosting => {
   const p: BountyPosting = {
     id: `bounty_test_${n}`, kind: 'charge', boardId: 'lastlight',
@@ -433,44 +433,85 @@ parkAtBoard(wI);
   check('I: a named-unique pool stands at low level', !!uid, uid ?? 'empty');
   if (uid) {
     const p = handCraft({ unique: { id: uid } }, 1);
-    const before = gearDrops(wI).length;
-    check('I: the NAMED unique pays as itself, owed',
+    const shelf0 = wI.bountyRewards.length;
+    check('I: the NAMED unique posts onto the board Claim Shelf + structured receipt',
       wI.turnInBounty(p.id) === true
-      && gearDrops(wI).length === before + 1
-      && gearDrops(wI).slice(-1)[0].rarity === 'unique');
+      && wI.bountyRewards.length === shelf0 + 1
+      && wI.bountyRewards.slice(-1)[0].item.rarity === 'unique'
+      && wI.bountyReceipt?.items[0]?.delivery === 'board');
+    const postedUid = wI.bountyRewards.slice(-1)[0].item.uid;
+    const bag0 = wI.localSeat.meta.items.length;
+    check('I: clicking Take moves the posted unique from Claim Shelf into pack',
+      wI.claimBountyReward(postedUid) === true
+      && wI.bountyRewards.length === shelf0
+      && wI.localSeat.meta.items.length === bag0 + 1);
   }
   const cats = bountyUniqueCategories(anyZone.level);
   if (cats.length) {
     const p = handCraft({ unique: { category: cats[0] } }, 2);
-    const before = gearDrops(wI).length;
-    check('I: the CATEGORY unique pays a unique of that shape ("a unique ring")',
-      wI.turnInBounty(p.id) === true && gearDrops(wI).length === before + 1
-      && gearDrops(wI).slice(-1)[0].rarity === 'unique');
+    const shelf0 = wI.bountyRewards.length;
+    check('I: the CATEGORY unique posts a unique of that shape onto the Claim Shelf',
+      wI.turnInBounty(p.id) === true && wI.bountyRewards.length === shelf0 + 1
+      && wI.bountyRewards.slice(-1)[0].item.rarity === 'unique');
   }
   const p3 = handCraft({ lot: { count: 3, category: 'boots' } }, 3);
-  const before3 = gearDrops(wI).length;
-  check('I: the LOT pays its counted assortment',
-    wI.turnInBounty(p3.id) === true && gearDrops(wI).length === before3 + 3);
+  const shelf3 = wI.bountyRewards.length;
+  check('I: the LOT posts its counted assortment onto the Claim Shelf',
+    wI.turnInBounty(p3.id) === true
+    && wI.bountyRewards.length === shelf3 + 3
+    && wI.bountyReceipt?.items.length === 3);
+  const discardUid = wI.bountyRewards.slice(-1)[0].item.uid;
+  check('I: discarding removes an unwanted item cleanly from the Claim Shelf',
+    wI.discardBountyReward(discardUid) === true
+    && wI.bountyRewards.length === shelf3 + 2);
   const anyGem = 'firebolt'; // any registered skill: pay resolves via SKILLS[id]
   const p4 = handCraft({ gem: { id: anyGem } }, 4);
   const gemKeyBefore = wI.account.ledger[`gemdrop:${anyGem}`] ?? 0;
-  check('I: the GEM face mints the named Memory + stamps THE MINT LAW',
+  check('I: the GEM face mints the named Memory onto the Claim Shelf + stamps THE MINT LAW',
     wI.turnInBounty(p4.id) === true
-    && (wI.account.ledger[`gemdrop:${anyGem}`] ?? 0) === gemKeyBefore + 1);
+    && (wI.account.ledger[`gemdrop:${anyGem}`] ?? 0) === gemKeyBefore + 1
+    && wI.bountyReceipt?.items[0]?.kind === 'gem');
   const p5 = handCraft({ pouch: { kind: 'rough', count: 4 } }, 5);
-  const pouchUnitsBefore = wI.localSeat.meta.items
-    .filter(it => it.baseId === 'rough_memory')
-    .reduce((s, it) => s + (it.mem?.length ?? 0), 0);
-  check('I: the POUCH pays its units (merged or spilled owed)',
+  const shelf5 = wI.bountyRewards.length;
+  check('I: the POUCH posts its units onto the Claim Shelf and merges on Take',
     wI.turnInBounty(p5.id) === true
-    && (wI.localSeat.meta.items.filter(it => it.baseId === 'rough_memory')
-      .reduce((s, it) => s + (it.mem?.length ?? 0), 0) === pouchUnitsBefore + 4
-      || wI.drops.some(d => d.item.kind === 'gear'
-        && (d.item as { kind: 'gear'; item: { baseId: string } }).item.baseId === 'rough_memory')));
+    && wI.bountyRewards.length === shelf5 + 1
+    && wI.bountyReceipt?.items[0]?.kind === 'pouch'
+    && wI.claimBountyReward(wI.bountyRewards.slice(-1)[0].item.uid) === true);
   check('I: describe speaks every lane in the precision register',
     describeBountyPay({ lot: { count: 3, category: 'boots' } }).includes('3')
     && describeBountyPay({ pouch: { kind: 'rough', count: 4 } }).includes('4 Rough Memory')
-    && describeBountyPay({ unique: { category: 'ring' } }) === 'Unique ring');
+    && describeBountyPay({ unique: { category: 'ring' } }) === 'Unique ring'
+    && describeBountyPay({ choices: [{ pick: 1, of: 3, pool: 'gear', category: 'ring' }, { pick: 2, of: 4, pool: 'gear', category: 'boots' }] })
+      .includes('Choose 1 of 3 ring items (Magic/Rare) + Choose 2 of 4 boots items (Magic/Rare)'));
+
+  // Multi-nest + Multi-pick Choice Groups + Take All safety:
+  wI.bountyRewards.length = 0;
+  const pChoices = handCraft({
+    craft: { category: 'helmet', complexity: 1 },
+    choices: [
+      { pick: 1, of: 3, pool: 'gear', category: 'ring' },
+      { pick: 2, of: 4, pool: 'gear', category: 'boots' },
+    ],
+  }, 6);
+  check('I: multi-nest bounty posts standalone writ + two independent Choice Nests (1+3+4 = 8 entries)',
+    wI.turnInBounty(pChoices.id) === true && wI.bountyRewards.length === 8);
+  check('I: Take All claims ONLY the standalone writ, leaving both Choice Nests untouched',
+    wI.claimAllBountyRewards() === 1 && wI.bountyRewards.length === 7);
+  const nestA = wI.bountyRewards.filter(r => r.group?.id === `cg_${pChoices.id}_0`);
+  const nestB = wI.bountyRewards.filter(r => r.group?.id === `cg_${pChoices.id}_1`);
+  check('I: two independent nests stand with 3 and 4 options respectively',
+    nestA.length === 3 && nestB.length === 4);
+  check('I: picking 1 from Choose-1-of-3 dissolves its 2 unchosen siblings while leaving Nest B intact',
+    wI.claimBountyReward(nestA[0].item.uid) === true
+    && wI.bountyRewards.filter(r => r.group?.id === `cg_${pChoices.id}_0`).length === 0
+    && wI.bountyRewards.filter(r => r.group?.id === `cg_${pChoices.id}_1`).length === 4);
+  check('I: picking 1st of Choose-2-of-4 leaves 3 options with remaining === 1',
+    wI.claimBountyReward(nestB[0].item.uid) === true
+    && wI.bountyRewards.length === 3
+    && wI.bountyRewards.every(r => r.group?.remaining === 1 && r.group.totalPick === 2));
+  check('I: picking 2nd of Choose-2-of-4 dissolves the remaining 2 unchosen options',
+    wI.claimBountyReward(nestB[1].item.uid) === true && wI.bountyRewards.length === 0);
 }
 
 // ---------------- J. THE SOURCE REGISTRY + K4 THE ANSWER (M2: the census)
@@ -1186,14 +1227,14 @@ seedGlobalRandom(0x4145);
     && quay2.length > 0 && quay2.some(o => o.zoneId !== 'crossroads'));
 }
 
-// ------------- S. THE COUNTER LAWS (her ruling 2026-09-05 — the board as
-// a NOTICE BOARD, not a menu: THE TEAR-OFF closes the panel on a take, THE
-// RETURN turns a resolved hand in at the linger BEFORE the slate re-opens,
-// THE RECEIPT prints what it paid — BOUNTY_BOARD_CFG.counter, each a dial.)
+// ------------- S. THE COUNTER LAWS (zero-friction auto-turn-in + Ritual-style
+// Claim Shelf: THE TEAR-OFF closes the panel on a take; THE RETURN auto-settles
+// resolved hands on linger, granting essence/XP immediately and posting rolled
+// items onto the persistent Claim Shelf without blocking the next bounty.)
 seedGlobalRandom(0x5ea7);
 {
   const C = BOUNTY_BOARD_CFG.counter;
-  check('S: the counter laws are dials (tear-off, return, receipt)',
+  check('S: the counter laws are dials (tear-off, auto-return, receipt)',
     C.closeOnAccept === true && C.dwellTurnIn === true && C.receiptSec > 0);
   const wS = mkWorld();
   let sOffer: BountyPosting | undefined;
@@ -1210,11 +1251,10 @@ seedGlobalRandom(0x5ea7);
   wS.completedObjectives.add(sOffer.zoneId);
   check('S: the resolved read flips READY off the same done() the panel speaks',
     wS.resolvedHandsAt(BOUNTY_BOARD_CFG.boardId).some(h => h.id === sOffer!.id && h.state === 'ready'));
-  check('S: the prompt now speaks THE RETURN', wS.bountyBoardHint()?.text === 'Linger to turn in the writ.');
-  // THE RETURN: linger at the board. The arrival latch wants the disc seen
-  // EMPTY once (step out, then back), then the dwell fires: the hand turns
-  // in FIRST (paid at the reader's feet, the hand freed, the slate
-  // re-dealt) and only then does the board ask to open.
+  check('S: the prompt invites the player to collect their bounty', wS.bountyBoardHint()?.text === 'Linger to collect your bounty.');
+  // ZERO-FRICTION RETURN: linger at the board. The completed bounty settles
+  // automatically (hand frees, essence/XP grant, items post to Claim Shelf,
+  // fresh slate deals) and opens the board ready for the next accept.
   const linger = (): void => {
     const at = wS.townSeat('bounty_board');
     wS.player.pos.x = at.x + 700; wS.player.pos.y = at.y + 400;
@@ -1222,43 +1262,39 @@ seedGlobalRandom(0x5ea7);
     parkAtBoard(wS);
     for (let i = 0; i < 90; i++) wS.update(1 / 30);
   };
-  // (Read through a function: TS narrows a just-assigned property to its
-  //  literal and never widens it across the linger's calls.)
   const asked = (): boolean => wS.bountyDwellRequested;
   wS.bountyDwellRequested = false;
-  const drops0 = wS.drops.length;
   const purse = (): number => Object.values(wS.meta.essences).reduce((a, b) => a + b, 0);
   const purse0 = purse();
   linger();
-  check('S: THE RETURN — the linger turned the hand in (freed, paid at the board\'s feet) and asked the board open',
-    // (The pay lands as packets at the reader's feet — and the lingering
-    //  reader stands on them, so by the check they are in the purse.)
-    wS.bountyHands.length === 0 && (wS.drops.length > drops0 || purse() > purse0) && asked(),
-    `hands=${wS.bountyHands.length} drops+${wS.drops.length - drops0} purse+${purse() - purse0} asked=${asked()}`);
-  check('S: the turn-in stamped the ledger through the ONE door', (wS.ledger[LEDGER_BOUNTY_DONE] ?? 0) === 1);
+  check('S: ZERO-FRICTION RETURN — linger auto-settles the ready hand (freed, paid directly to purse) and opens the board',
+    wS.bountyHands.length === 0 && purse() > purse0 && asked()
+    && (wS.ledger[LEDGER_BOUNTY_DONE] ?? 0) === 1);
   const vS = wS.bountyBoardView();
-  check('S: THE RECEIPT prints on the re-opened board (paid, titled)',
-    !!vS.receipt && vS.receipt.failed === false && vS.receipt.title.length > 0 && vS.receipt.pay.length > 0,
+  check('S: THE RECEIPT banner carries exact awarded essence/title',
+    !!vS.receipt && vS.receipt.failed === false && vS.receipt.title.length > 0
+    && (vS.receipt.essence?.length ?? 0) > 0,
     vS.receipt ? `${vS.receipt.title} · ${vS.receipt.pay}` : 'no receipt');
-  check('S: the slate re-dealt beneath it (the turn-in refresh)', vS.offers.length > 0);
+  check('S: the slate re-dealt beneath it (immediately acceptable)', vS.offers.length > 0);
   check('S: a quay\'s board reads no Lastlight receipt (per board)', wS.bountyBoardView('elsewhere').receipt === undefined);
-  wS.time += C.receiptSec + 1;
-  check('S: the receipt ages out', wS.bountyBoardView().receipt === undefined);
-  // THE FAILED LANE resolves at the linger too: handed back, no pay, the
-  // receipt says so.
+  wS.dismissBountyReceipt(BOUNTY_BOARD_CFG.boardId);
+  check('S: dismissing the banner clears the receipt cleanly', wS.bountyBoardView().receipt === undefined);
+  // DEFERRED REWARDS NEVER BLOCK NEXT BOUNTY: even with unclaimed items on the
+  // Claim Shelf, accepting the next bounty succeeds immediately and items stay.
   const sOffer2 = wS.bountyOffers.find(p => p.kind === 'charge') ?? wS.bountyOffers[0];
   check('S: a second hand to fail', !!sOffer2 && wS.acceptBounty(sOffer2.id) === true);
   const hand2 = wS.bountyHands.find(h => h.id === sOffer2!.id)!;
   hand2.failed = true;
   parkAtBoard(wS);
-  check('S: the prompt speaks the hand-back for a failed hand', wS.bountyBoardHint()?.text === 'Linger to hand the failed posting back.');
+  check('S: the prompt speaks the hand-back for a failed hand', wS.bountyBoardHint()?.text === 'Linger to return the failed writ.');
   const drops1 = wS.drops.length, failed0 = wS.ledger.bounties_failed ?? 0;
   wS.bountyDwellRequested = false;
   linger();
-  const vF = wS.bountyBoardView();
-  check('S: the linger hands the failed posting back — no pay, the hand freed, the receipt says failed',
+  check('S: linger auto-returns the failed posting with no pay and stamps failed receipt',
     wS.bountyHands.length === 0 && wS.drops.length === drops1 && (wS.ledger.bounties_failed ?? 0) === failed0 + 1
-    && !!vF.receipt && vF.receipt.failed === true && asked());
+    && wS.bountyBoardView().receipt?.failed === true && asked());
+  wS.time += C.receiptSec + 1;
+  check('S: the receipt ages out', wS.bountyBoardView().receipt === undefined);
   // THE TEAR-OFF is the panel's law — pinned at its source (the folio
   // probe's idiom): the accept marks the reach, and the repaint closes the
   // board only on the IN-HAND read, never on a refusal.
@@ -1272,7 +1308,8 @@ seedGlobalRandom(0x5ea7);
   check('S: a fresh open clears pending reach before painting',
     showBody.includes('this.bountyPendingTake = null')
     && showBody.indexOf('this.bountyPendingTake = null') < showBody.indexOf('this.refreshBounties()'));
-  check('S: the receipt is drawn at the head of the board', panels.includes('v.receipt') && panels.includes('bounty-receipt'));
+  check('S: the receipt and Claim Shelf are drawn at the head of the board',
+    panels.includes('v.receipt') && panels.includes('bounty-receipt') && panels.includes('bounty-shelf'));
 }
 
 // ------------- T. THE READINESS LAW (2026-09-12 — a held posting's
@@ -1344,7 +1381,7 @@ seedGlobalRandom(0x4ead);
   parkAtBoard(wT);
   check('T: the board card + prompt agree (ready)',
     wT.bountyBoardView().hands.find(h => h.id === cullT!.id)?.state === 'ready'
-    && wT.bountyBoardHint()?.text === 'Linger to turn in the writ.');
+    && wT.bountyBoardHint()?.text === 'Linger to collect your bounty.');
   check('T: the counter pays what every tell promised', wT.turnInBounty(cullT.id) === true && wT.bountyHands.length === 0);
   // THE FAILED FACE: an answer hand whose hold FELL reads failed everywhere,
   // announced once by the field watch.
@@ -1379,6 +1416,112 @@ seedGlobalRandom(0x4ead);
     && !/e\.ready \?/.test(panelsT.slice(panelsT.indexOf('renderQuestsTab'))));
   check('T: the map source reads questStanding + questHome (no fieldDone read)',
     markersT.includes('world.questStanding(aq)') && markersT.includes('world.questHome(aq)') && !markersT.includes('fieldDone'));
+}
+
+// ------------- U. DYNAMIC PASSIVE POINT OFFERINGS & EXCLUSIVE 10-POINT CEILING
+seedGlobalRandom(0xba551e);
+{
+  const PC = BOUNTY_BOARD_CFG.passives;
+  check('U: bracket curve hits exact cumulative milestones (1-15: 3, 16-30: 5, 31-55: 8, 56-60+: 10)',
+    Math.abs(bountyExpectedPassives(15) - 3) < 1e-9
+    && Math.abs(bountyExpectedPassives(30) - 5) < 1e-9
+    && Math.abs(bountyExpectedPassives(55) - 8) < 1e-9
+    && Math.abs(bountyExpectedPassives(60) - 10) < 1e-9
+    && Math.abs(bountyExpectedPassives(80) - 10) < 1e-9);
+  check('U: bad-luck protection scales dynamically when behind curve',
+    bountyPassiveOfferChance(30, 0) > bountyPassiveOfferChance(30, 3)
+    && bountyPassiveOfferChance(30, 3) > bountyPassiveOfferChance(30, 5)
+    && bountyPassiveOfferChance(55, 2) > 0.7);
+  check('U: absurdly lucky early players remain eligible below 10 points (never level-locked)',
+    bountyPassiveOfferChance(10, 4) > 0
+    && bountyPassiveOfferChance(15, 9) >= PC.minAheadSlateChance);
+  check('U: exclusive 10-point ceiling drops passive probability to strict 0 at every level',
+    [1, 15, 30, 55, 60, 99].every(lvl => bountyPassiveOfferChance(lvl, 10) === 0));
+
+  // Live board deals passive offerings when behind curve and retires them once 10 are earned.
+  const wU = mkWorld();
+  wU.player.level = 6; // expected = 1.2, earned = 0 -> ~51% catch-up probability on full 5-offer slates
+  let passiveOffer: BountyPosting | undefined;
+  for (let b = 1; b <= 20 && !passiveOffer; b++) {
+    wU.time = b * wU.bountyBeatSeconds();
+    wU.armBountyBoard();
+    passiveOffer = wU.bountyOffers.find(o => (o.pay.passivePoints ?? 0) > 0);
+  }
+  check('U: dynamic board deals a Passive Point offering when behind curve',
+    !!passiveOffer && passiveOffer.pay.passivePoints === 1
+    && describeBountyPay(passiveOffer.pay) === '1 Passive Point'
+    && wU.bountyBoardView().offers.find(o => o.id === passiveOffer!.id)?.payLane === 'passive');
+
+  // Multi-bounty / multi-hand ceiling invariant: simulated multi-bounty capacity (cap = 3)
+  // at earned = 8 ensures at most 2 passive points can ever be committed across hands + offers,
+  // neither exceeding 10 nor bricking/wasting any accepted bounty!
+  const prevCap = QUEST_CATEGORY_CAPS.bounty;
+  try {
+    QUEST_CATEGORY_CAPS.bounty = 3;
+    wU.ledger[PC.ledgerKey] = 8;
+    const reachable = [...wU.bountyApproaches('lastlight', false).keys()]
+      .filter(id => id !== START_ZONE && !wU.objectiveDoneAt(id)
+        && !BOUNTY_BOARD_CFG.charge.refuse.includes(wU.zoneMap[id].objective.kind)
+        && wU.zoneMap[id].objective.kind !== 'safe');
+    const [z1, z2, z3] = reachable;
+    wU.bountyHands = [];
+    wU.activeQuests = [];
+    wU.bountyOffers = [
+      { id: 'bp_1', kind: 'charge', boardId: 'lastlight', zoneId: z1, beat: 99, pay: { level: 3, passivePoints: 1 } },
+      { id: 'bp_2', kind: 'charge', boardId: 'lastlight', zoneId: z2, beat: 99, pay: { level: 3, passivePoints: 1 } },
+      { id: 'bp_3', kind: 'charge', boardId: 'lastlight', zoneId: z3, beat: 99, pay: { level: 3, passivePoints: 1 } },
+    ];
+    // Accepting bp_1 (9th) leaves 1 headroom (bp_2 stays passive, excess bp_3 auto-downgrades to standard pay!)
+    const ok1 = wU.acceptBounty('bp_1');
+    const bp2After1 = wU.bountyOffers.find(o => o.id === 'bp_2');
+    const bp3After1 = wU.bountyOffers.find(o => o.id === 'bp_3');
+    check('U: ceiling reconcile keeps remaining headroom offer and downgrades excess offer to standard pay (never wasted)',
+      ok1 && bp2After1?.pay.passivePoints === 1 && !bp3After1?.pay.passivePoints
+      && describeBountyPay(bp3After1!.pay).length > 0);
+
+    // Accepting bp_2 (10th in hand!) leaves 0 headroom across all refreshes
+    const ok2 = wU.acceptBounty('bp_2');
+    let leakedWhileHeld = false;
+    for (let r = 0; r < 25; r++) {
+      (wU as unknown as { refreshBountySlate(id: string): void }).refreshBountySlate('lastlight');
+      if (wU.bountyOffers.some(o => (o.pay.passivePoints ?? 0) > 0)) leakedWhileHeld = true;
+    }
+    check('U: holding the 9th and 10th passive bounties in hand suppresses further passive offers across refreshes',
+      ok2 && !leakedWhileHeld);
+
+    // Abandoning one held passive bounty restores 1 headroom (never bricks the 10th point!)
+    wU.abandonBounty('bp_2');
+    check('U: abandoning an unfinished passive bounty frees headroom so the point is not lost',
+      wU.bountyPassivePointsEarned() === 8 && wU.bountyPassivePointsInHand() === 1);
+
+    // Re-add a second ready passive bounty, complete both, and verify exact +2 payout to 10/10!
+    const pTen: BountyPosting = { id: 'bp_10', kind: 'charge', boardId: 'lastlight', zoneId: z2, beat: 100, pay: { level: 10, passivePoints: 1 } };
+    wU.bountyHands.push(pTen);
+    wU.activeQuests.push({ questId: 'bp_10', zoneId: z2, fieldDone: true });
+    wU.completedObjectives.add(z1);
+    wU.completedObjectives.add(z2);
+    wU.loadZone(START_ZONE);
+    parkAtBoard(wU);
+    const ptsBefore = wU.localSeat.meta.passivePoints;
+    const paid9 = wU.turnInBounty('bp_1');
+    const paid10 = wU.turnInBounty('bp_10');
+    check('U: turning in 9th and 10th passive bounties awards exact +2 passive points and stamps receipt',
+      paid9 && paid10
+      && wU.localSeat.meta.passivePoints === ptsBefore + 2
+      && wU.bountyPassivePointsEarned() === 10
+      && wU.bountyReceipt?.passivePoints === 1);
+
+    // Once at 10/10, 50 refreshes never deal another passive-point bounty and return standard slates.
+    wU.player.level = 4;
+    let leakedAtCap = false;
+    for (let r = 0; r < 50; r++) {
+      (wU as unknown as { refreshBountySlate(id: string): void }).refreshBountySlate('lastlight');
+      if (wU.bountyOffers.some(o => (o.pay.passivePoints ?? 0) > 0) || wU.bountyOffers.length === 0) leakedAtCap = true;
+    }
+    check('U: at 10/10 earned, passive offerings drop away completely back to full standard slates', !leakedAtCap);
+  } finally {
+    QUEST_CATEGORY_CAPS.bounty = prevCap;
+  }
 }
 
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAILED`);

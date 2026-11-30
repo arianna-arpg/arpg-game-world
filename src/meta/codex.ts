@@ -9,13 +9,14 @@ import { encipher } from '../data/runescript';
 import { mechanicKeys, mechanicTopic, modifierTopics, skillMechanics, skillReferenceFacts, skillReferenceKey } from './mechanics';
 import { ATTRIBUTES, ATTRIBUTE_IDS, DAMAGE_TYPES, STAT_DEFS, conversionStat, extraAsStat, StatSheet, type DamageType, type Modifier } from '../engine/stats';
 import { formatModLine } from '../engine/items';
-import { AFFIXES, RARITY_DEFS } from '../engine/rarity';
+import { AFFIXES, RARITY_DEFS, type MonsterRarity } from '../engine/rarity';
+import { DROP_CFG } from '../engine/loot';
 import { applyConversion } from '../engine/damage';
 import { codexEncountered } from '../engine/codexSightings';
 import { makeSkillInstance, supportFitsInst, skillMaxLevel, supportMaxLevel } from '../engine/skills';
 import { FEATURE, isClassDiscovered, isClassUnlocked, isSkillUnlockedForDrop, isSupportUnlockedForDrop, type Account } from './account';
-import { allUnlockables, classRumorRead, classUnlockFor, classUnlockProgress, isUnlockOwned, shroudedClassUnlocks, VAULT_KIND_LABELS } from './unlocks';
-import { memorySecondaryOwned } from './memoryUnlocks';
+import { allUnlockables, classRumorRead, classUnlockFor, classUnlockProgress, isUnlockOwned, shroudedClassUnlocks, vaultSectionLabel } from './unlocks';
+import { memoryLegendaryOwned, memoryProven, memorySecondaryOwned } from './memoryUnlocks';
 
 export interface CodexFact { label: string; value: string }
 /** Public reading model. A locked row carries no plain name, id, icon or hidden tags.
@@ -54,7 +55,9 @@ function skillEntries(a: Account): CodexEntry[] {
       ...skillReferenceFacts(s),
       fact('Casting', s.castMode ?? 'cast'), fact('Maximum trained level', skillMaxLevel(s)),
       fact('Requirements', Object.entries(s.requirements ?? {}).map(([k, v]) => `${ATTRIBUTES[k as keyof typeof ATTRIBUTES]?.label ?? k} ${v}`).join(' · ') || 'None'),
-      fact('Awakening', memorySecondaryOwned(a, 'skill', id) ? 'Awakened' : 'Dormant'),
+      fact('Awakening', memorySecondaryOwned(a, 'skill', id) ? 'Awakened'
+        : memoryProven(a, 'skill', id) ? (memoryLegendaryOwned(a, 'skill', id) ? 'Dormant (awaiting Odyssey 2)' : 'Proven (seeking Legendary)')
+        : memoryLegendaryOwned(a, 'skill', id) ? 'Legendary obtained (reach Level 5)' : 'Dormant'),
     ]);
     r.source = { kind: 'skill', id }; r.color = s.color; r.state = 'Unlocked';
     r.related = [skillReferenceKey(id),...skillMechanics(s)];
@@ -155,7 +158,7 @@ export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
   skills: skillEntries, supports: supportEntries, creatures: creatureEntries, classes: classEntries,
   owned: a => allUnlockables(a).filter(u => isUnlockOwned(a, u)
     && !(u.kind === 'class' && a.pendingClassUnlocks.has(u.payload.classId))).map((u, i) => {
-    const r = row(`owned:${i}`, u.label, u.description, [VAULT_KIND_LABELS[u.kind]],
+    const r = row(`owned:${i}`, u.label, u.description, [vaultSectionLabel(u)],
       u.kind === 'class' ? classUnlockProgress(a, u).rows.map(p => fact(p.met ? 'Fulfilled deed' : 'Deed', p.label)) : []);
     r.state = 'Owned'; return r;
   }),
@@ -169,11 +172,18 @@ export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
     ...(d.mend ? [fact('Healing warning', `${d.mend.warning}s`), fact('Healing', number(d.mend.fraction, true))] : []),
   ])),
   affixes: () => AFFIXES.map(d => ({...row(`affixes:${d.id}`, d.label, mods(d.mods), ['Elite affix']),related:modifierTopics(d.mods)})),
-  rarities: () => Object.entries(RARITY_DEFS).map(([id, d]) => row(`rarities:${id}`, d.label || 'Normal',
-    id === 'magic' ? 'Magic cohorts share a pack mechanic. Individual rarity modifiers and pack effects are separate.' : 'Rarity scales a creature’s base statistics and rewards.', ['Rarity'], [
-      fact('Life multiplier', `×${d.lifeMul}`), fact('Damage multiplier', `×${d.dmgMul}`),
-      fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (individual leaders)', d.affixes), fact('Bonus Memory drops', d.drops),
-    ])),
+  rarities: () => Object.entries(RARITY_DEFS).map(([id, d]) => {
+    const pot = DROP_CFG.elitePotency[id as MonsterRarity] ?? 0;
+    const r = row(`rarities:${id}`, d.label || 'Normal',
+      id === 'magic' ? 'Magic cohorts share a pack mechanic. Individual rarity modifiers and pack effects are separate.' : 'Rarity scales a creature’s base statistics, innate Roll Potency and rewards.', ['Rarity'], [
+        fact('Life multiplier', `×${d.lifeMul}`), fact('Damage multiplier', `×${d.dmgMul}`),
+        fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (individual leaders)', d.affixes),
+        fact('Bonus Memory drops', d.drops),
+        fact('Innate Roll Potency', pot > 0 ? `+${pot.toFixed(2)}` : 'Baseline (0)'),
+      ]);
+    r.related = ['rule/rollPotency'];
+    return r;
+  }),
   reference: () => mechanicKeys().map(key => mechanicEntry(key)),
   attributes: () => ATTRIBUTE_IDS.map(id => mechanicEntry('attr/'+id,'attributes:'+id)),
   stats: () => Object.keys(STAT_DEFS).map(id => mechanicEntry('stat/'+id,'stats:'+id)),

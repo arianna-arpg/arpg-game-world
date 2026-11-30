@@ -54,7 +54,7 @@ add('spell','Woven Incantations',['wis','int'],[
 ],[
   prepare('spell_to_blade','Incantation to Blade','spell','melee','Casting a spell empowers your next melee hit within 5 seconds to deal 22% more damage.',[m('damage','more',.22,['melee'])]),
   p('reserve','Unspent Vocabulary','While not on low mana: +10% spell critical chance. +15 maximum mana.',{stat:'critChance',kind:'flat',value:.10,tags:['spell'],unless:'lowMana'},m('mana','flat',15)),
-  p('syntax','Long Syntax','Duration spells have 18% increased effect duration and cost 8% less mana.',m('effectDuration','increased',.18,['spell','duration']),m('manaCost','more',-.08,['spell','duration'])),
+  p('syntax','Long Syntax','Duration spells have 18% increased effect duration and cost 8% less mana; spending cumulative mana on spells erupts a 40%-potency Arcane Fountain Mana Geyser.',m('effectDuration','increased',.18,['spell','duration']),m('manaCost','more',-.08,['spell','duration']),m('manaSurgeCascade','flat',.40)),
 ]);
 add('ranged','The Drawn Horizon',['dex','prw'],[
   p('entry','Ranged Practice','8% increased projectile attack damage.',m('damage','increased',.08,['attack','projectile'])),
@@ -82,51 +82,105 @@ for(const [mode,title] of [['instant','The Quick Word'],['timed','The Deliberate
     k('long_recital','Long Recital','Cast-time spells cast 20% slower and deal 30% more damage.',m('castSpeed','more',-.20,[tag,'spell']),m('damage','more',.30,[tag,'spell'])),
   ]:[
     prepare('quick_preparation','Quick Preparation',tag,'cast:timed','Using an instant art grants your next cast-time art hit within 5 seconds +20% critical multiplier.',[m('critMulti','flat',.20,['cast:timed'])]),
-    p('quick_recovery','Quick Recovery','Instant arts recover cooldowns 15% faster and cost 8% less mana.',m('cooldownRecovery','increased',.15,[tag]),m('manaCost','more',-.08,[tag])),
+    p('quick_recovery','Quick Recovery','Instant arts recover cooldowns 15% faster and cost 8% less mana; whenever one of your temporary buffs expires, snap a 35%-potency Chrono-Rewind wave that shaves active cooldowns.',m('cooldownRecovery','increased',.15,[tag]),m('manaCost','more',-.08,[tag]),m('unwoundSnapback','flat',.35)),
     p('quick_shelter','Brief Shelter','Instant healing and absorb effects are 18% stronger.',m('healPower','increased',.18,[tag]),m('absorbPower','increased',.18,[tag])),
   ]);
 }
-// Family and exact-body scopes deliberately differ. A mixed skeletal-mage
-// pool receives family limits, while each born mage receives only its variant.
-for(const [id,title,tag] of [
-  ['swarm','Swarm','minion:swarm'],['skeleton','Skeleton','minion:skeleton'],
-  ['archer','Skeleton Archer','body:skeleton_archer'],['mage','Skeletal Mage','minion:skeletal_mage'],
-  ['golem','Golem','minion:golem'],['stone','Stone Golem','body:stone_golem'],
-  ['bone','Bone Golem','body:bone_golem'],['flame','Fire Golem','body:fire_golem'],
-  ['ice','Ice Golem','body:ice_golem'],['blood','Blood Golem','body:blood_golem'],
-] as const){
-  const family=['swarm','skeleton','golem','mage'].includes(id);
-  const specialty:Record<string,SpecializationPower>={
-    swarm:p('wingbeat','Shared Wingbeat','Swarm minions gain 20% increased movement speed and 10% increased damage.',m('minionMoveSpeed','increased',.20,[tag]),m('minionDamage','increased',.10,[tag])),
-    skeleton:p('marrow','Mending Marrow','Skeleton minions regenerate 1% maximum life per second and gain 20% increased life.',m('minionRegenPct','flat',.01,[tag]),m('minionLife','increased',.20,[tag])),
-    archer:p('quiver','Unceasing Quivers','Skeleton archers act 15% faster and move 10% faster.',m('minionHaste','increased',.15,[tag]),m('minionMoveSpeed','increased',.10,[tag])),
-    mage:p('academy','Grave Faculty','Skeletal mages act 15% faster and gain 10% increased life.',m('minionHaste','increased',.15,[tag]),m('minionLife','increased',.10,[tag])),
-    golem:p('renewal','Living Masonry','Golems regenerate 1.5% maximum life per second.',m('minionRegenPct','flat',.015,[tag])),
-    stone:p('granite','Walking Granite','While your Stone Golem lives, you exclusively gain 15% more armor and +40 (+5 per level) armor; Stone golems take 12% less damage.',m('golemStoneCasterArmor','flat',.15),m('minionDamageTaken','more',-.12,[tag])),
-    bone:p('marrow_wall','Marrow Wall','Your active Bone Golem grants nearby minions +4 (+0.8 per level) flat added physical hit damage; Bone golems gain 20% increased life.',m('golemBonePhysAura','flat',1.0),m('minionLife','increased',.20,[tag])),
-    flame:p('furnace','Walking Furnace','Your active Fire Golem emits a 180px Scorching Aura reducing nearby enemies\' fire resistance by 5%; Fire golems deal 18% more damage.',m('golemFireAura','flat',.05),m('minionDamage','more',.18,[tag])),
-    ice:p('glacier','Mobile Glacier','While your Ice Golem lives, you gain +5% critical strike chance and 15% increased accuracy; Ice golems move 20% faster.',m('golemIceCasterCrit','flat',.05),m('minionMoveSpeed','increased',.20,[tag])),
-    blood:p('pulse','Sanguine Pulse','Your active Blood Golem heals you for 4% of its hit damage (capped at 8% max life/s) and grants you +1.2% maximum life regenerated per second.',m('golemBloodCasterLeech','flat',.04),m('minionRegenPct','flat',.015,[tag])),
-  };
-  const veteranById:Record<string,SpecializationPower>={
-    stone:p('veteran','Stone Golem Bulwark','While your Stone Golem lives, you exclusively gain an additional 13% more armor and +35 (+4.3 per level) armor; Stone golems gain 12% increased life.',m('golemStoneCasterArmor','flat',.13),m('minionLife','increased',.12,[tag])),
-    bone:p('veteran','Bone Golem Ossuary','Your active Bone Golem grants nearby minions an additional +4 (+0.8 per level) flat added physical hit damage; Bone golems gain 14% increased damage.',m('golemBonePhysAura','flat',1.0),m('minionDamage','increased',.14,[tag])),
-    flame:p('veteran','Fire Golem Cinder-Aura','Your active Fire Golem\'s Scorching Aura reduces nearby enemies\' fire resistance by an additional 5%; Fire golems gain 14% increased damage.',m('golemFireAura','flat',.05),m('minionDamage','increased',.14,[tag])),
-    ice:p('veteran','Ice Golem Frost-Sight','While your Ice Golem lives, you gain an additional +4% critical strike chance and 12% increased accuracy; Ice golems gain 14% increased damage.',m('golemIceCasterCrit','flat',.04),m('minionDamage','increased',.14,[tag])),
-    blood:p('veteran','Blood Golem Transfusion','Your active Blood Golem heals you for an additional 3% of its hit damage and grants +0.9% additional maximum life regeneration per second.',m('golemBloodCasterLeech','flat',.03),m('minionLife','increased',.12,[tag])),
-  };
-  const homes:Record<string,[string,string]>={swarm:['cha','prw'],skeleton:['wis','for'],archer:['dex','cha'],mage:['int','wis'],golem:['cha','str'],stone:['for','str'],bone:['wil','for'],flame:['int','str'],ice:['wis','fin'],blood:['wil','cha']};
-  add(id,title+' Husbandry',homes[id],[
-    p('entry',title+' Force',`${title} minions gain 8% increased damage.`,m('minionDamage','increased',.08,[tag])),
-    p('a',title+' Vitality',`${title} minions gain 8% increased life.`,m('minionLife','increased',.08,[tag])),
-    p('b',title+' Pursuit',`${title} minions gain 6% increased movement speed.`,m('minionMoveSpeed','increased',.06,[tag])),
-  ],[
-    specialty[id],
-    family?p('cohort',title+' Cohort',`+${id==='swarm'?3:1} maximum ${title.toLowerCase()} minions.`,m('minionMaxCount','flat',id==='swarm'?3:1,[tag]))
-      :(veteranById[id] ?? p('veteran',title+' Veteran',`${title} minions gain 18% increased damage and 12% increased life.`,m('minionDamage','increased',.18,[tag]),m('minionLife','increased',.12,[tag]))),
-    p('formation',title+' Formation',`${title} minions gain 15% increased life and 8% increased action speed, but move 10% slower.`,m('minionLife','increased',.15,[tag]),m('minionHaste','increased',.08,[tag]),m('minionMoveSpeed','more',-.10,[tag])),
-  ]);
-}
+// Bespoke Minion, Companion, Construct, Saboteur, and Wire Specializations.
+// Golems are converged into a single dynamic 'minion:golem' school whose active
+// Golems invoke form-specific primordial boons; the freed school slots give
+// distinct passive-only identities to Undead Vanguards, Tamed Beasts, Totems,
+// Traps & Mines, and Razor/Arc Wire Lattices without duplicating supports or trees.
+add('swarm','Chitinous Tide',['cha','prw'],[
+  p('entry','Mandible Fury','Swarm minions gain 9% increased damage.',m('minionDamage','increased',.09,['minion:swarm'])),
+  p('a','Hardened Carapace','Swarm minions gain 10% increased maximum life.',m('minionLife','increased',.10,['minion:swarm'])),
+  p('b','Darting Cloud','Swarm minions gain 8% increased movement speed and 4% increased action speed.',m('minionMoveSpeed','increased',.08,['minion:swarm']),m('minionHaste','increased',.04,['minion:swarm'])),
+],[
+  p('wingbeat','Devouring Cloud','Swarm minions gain 20% increased movement speed and 10% increased damage. Swarm hits apply Swarm Harass for 3s (up to 8 stacks): enemies take 1.5% increased damage and deal 1% less hit damage per stack.',m('swarmHarassPower','flat',.015),m('minionMoveSpeed','increased',.20,['minion:swarm']),m('minionDamage','increased',.10,['minion:swarm'])),
+  p('cohort','Brood Overflow','+3 maximum swarm minions. Every 5th hit landed by your swarm minions triggers a Volatile Mite Pop (0.8s cooldown), dealing physical and chaos splash damage in a 65-unit radius.',m('minionMaxCount','flat',3,['minion:swarm']),m('swarmFifthPop','flat',1)),
+  p('formation','Symbiotic Cloud','Swarm minions gain Life and Action Speed at 10% slower pace, and grant you Evasion and Move Speed while nearby.',m('minionLife','increased',.15,['minion:swarm']),m('minionHaste','increased',.10,['minion:swarm']),m('minionMoveSpeed','more',-.10,['minion:swarm']),m('swarmSymbiosis','flat',.03)),
+]);
+add('skeleton','Ossuary Legion',['wis','for'],[
+  p('entry','Ossuary Force','Skeleton minions gain 9% increased damage.',m('minionDamage','increased',.09,['minion:skeleton'])),
+  p('a','Knit Marrow','Skeleton minions gain 8% increased life and regenerate 0.35% maximum life per second.',m('minionLife','increased',.08,['minion:skeleton']),m('minionRegenPct','flat',.0035,['minion:skeleton'])),
+  p('b','Marching Cadence','Skeleton minions gain 6% increased action speed and 5% increased movement speed.',m('minionHaste','increased',.06,['minion:skeleton']),m('minionMoveSpeed','increased',.05,['minion:skeleton'])),
+],[
+  p('marrow','Splinter-Knit Marrow','Skeletons gain +20% life and +1.2% life regen/s, and fallen skeletons heal and hasten nearby survivors.',m('minionRegenPct','flat',.012,['minion:skeleton']),m('minionLife','increased',.20,['minion:skeleton']),m('skelSplinterRally','flat',.15)),
+  p('cohort','Ossuary Cohort','+1 maximum skeleton minion. While you command at least 4 skeleton minions, your skeletons gain +15% critical strike chance and deal 12% more damage against rare and boss enemies.',m('minionMaxCount','flat',1,['minion:skeleton']),m('skelLegionElite','flat',.12)),
+  p('formation','Ribcage Screen','Skeletons gain Life and Action Speed at 10% slower pace, and snag passing enemy projectiles on their ribcages.',m('minionLife','increased',.15,['minion:skeleton']),m('minionHaste','increased',.10,['minion:skeleton']),m('minionMoveSpeed','more',-.10,['minion:skeleton']),m('skelRibSnag','flat',.30)),
+]);
+add('archer','Bone Fletcher',['dex','cha'],[
+  p('entry','Sharpened Splinters','Skeleton archers gain 9% increased damage.',m('minionDamage','increased',.09,['body:skeleton_archer'])),
+  p('a','Taut Sinew','Skeleton archers gain 6% increased action speed and 5% increased life.',m('minionHaste','increased',.06,['body:skeleton_archer']),m('minionLife','increased',.05,['body:skeleton_archer'])),
+  p('b','Skirmish Step','Skeleton archers gain 7% increased movement speed.',m('minionMoveSpeed','increased',.07,['body:skeleton_archer'])),
+],[
+  p('quiver','Calcified Barbs','Skeleton archers act 15% faster and lodge Calcified Barbs that rip free for Physical damage and Poise when struck in melee.',m('skelArcherBarb','flat',.30),m('minionHaste','increased',.15,['body:skeleton_archer'])),
+  p('veteran','Spotter\'s Volley','Skeleton archers deal 16% increased damage and loose free Coordinate Shots when you crit or strike a rare or boss.',m('skelArcherSpotter','flat',.60),m('minionDamage','increased',.16,['body:skeleton_archer'])),
+  p('formation','Entrenched Volley','Skeleton archers gain 15% increased life and 10% increased action speed, but move 10% slower. Skeleton archers that have stood still for at least 0.8 seconds deal 22% more damage.',m('minionLife','increased',.15,['body:skeleton_archer']),m('minionHaste','increased',.10,['body:skeleton_archer']),m('minionMoveSpeed','more',-.10,['body:skeleton_archer']),m('skelArcherEntrench','flat',.22)),
+]);
+add('mage','Cabal of Ash',['int','wis'],[
+  p('entry','Grave Incantation','Skeletal mages gain 9% increased damage.',m('minionDamage','increased',.09,['minion:skeletal_mage'])),
+  p('a','Woven Shroud','Skeletal mages gain 8% increased life; +5 maximum mana.',m('minionLife','increased',.08,['minion:skeletal_mage']),m('mana','flat',5)),
+  p('b','Cabal Tempo','Skeletal mages gain 6% increased action speed.',m('minionHaste','increased',.06,['minion:skeletal_mage'])),
+],[
+  p('academy','Arcane Wake','Skeletal mages act 15% faster, gain 10% life, and their spell hits can erupt mana-restoring Arcane Wakes.',m('skelMageWake','flat',.24),m('minionHaste','increased',.15,['minion:skeletal_mage']),m('minionLife','increased',.10,['minion:skeletal_mage'])),
+  p('cohort','Conclave Chair','+1 maximum skeletal mage minion. While at least 2 skeletal mages live, both you and your skeletal mages gain +8% elemental and chaos penetration.',m('minionMaxCount','flat',1,['minion:skeletal_mage']),m('skelMageCabalPen','flat',.08)),
+  p('formation','Lectern Ward','Skeletal mages gain Life, Action Speed, and summoned Lectern Ward refreshed by your Spells, at 10% slower movement.',m('minionLife','increased',.15,['minion:skeletal_mage']),m('minionHaste','increased',.10,['minion:skeletal_mage']),m('minionMoveSpeed','more',-.10,['minion:skeletal_mage']),m('skelMageWard','flat',.35)),
+]);
+add('golem','Primordial Masonry',['cha','str'],[
+  p('entry','Hewn Force','Golem minions gain 10% increased damage.',m('minionDamage','increased',.10,['minion:golem'])),
+  p('a','Quarry Heart','Golem minions gain 10% increased life and regenerate 0.4% maximum life per second.',m('minionLife','increased',.10,['minion:golem']),m('minionRegenPct','flat',.004,['minion:golem'])),
+  p('b','Swift Reassembly','Golem minions reform 10% faster after death and gain 5% increased action speed.',m('minionRespawnTime','increased',-.10,['minion:golem']),m('minionHaste','increased',.05,['minion:golem'])),
+],[
+  p('renewal','Primordial Invocation','Active Golems invoke a type-specific Primordial Invocation boon. Golem minions regenerate 1.5% maximum life per second.',m('golemPrimordialBond','flat',1),m('minionRegenPct','flat',.015,['minion:golem'])),
+  p('cohort','Harmonic Concordat','+1 maximum golem minion. Distinct Golem types boost Golem damage and amplify your Primordial Invocation.',m('minionMaxCount','flat',1,['minion:golem']),m('golemConcordatScale','flat',.30)),
+  p('formation','Load-Bearing Covenant','15% of hit damage dealt to you is redirected to your highest-life active Golem within 320 range before mitigation. Golem minions gain 18% increased maximum life and reform 25% faster after death.',m('golemAegisRedirect','flat',.15),m('minionLife','increased',.18,['minion:golem']),m('minionRespawnTime','increased',-.25,['minion:golem'])),
+]);
+add('totem','Ancestral Pillars',['for','str'],[
+  p('entry','Carved Timber','8% increased totem damage.',m('damage','increased',.08,['totem'])),
+  p('a','Deep Footings','Totems gain 12% increased maximum life; +5 maximum poise.',m('minionLife','increased',.12,['totem']),m('poise','flat',5)),
+  p('b','Quick Raising','Totems place 8% faster; 4% increased construct attack and cast speed.',m('totemPlaceTime','more',-.08),m('constructCastRate','increased',.04)),
+],[
+  p('crossfire','Triangulated Crossfire','Totem hits following your own or another totem\'s strike snap an exposing Convergent Jolt. +8% construct speed.',m('totemCrossfire','flat',.24),m('constructCastRate','increased',.08)),
+  p('bastion','Warden\'s Consecration','Active totems project a Grounded Ward granting you Block, Life Regen, and Area mitigation. +20% totem maximum life.',m('totemBastionZone','flat',1),m('minionLife','increased',.20,['totem'])),
+  p('vigil','Sentinel\'s Vigil','Blocking or taking a heavy hit commands active totems and sentries to fire an empowered Retaliatory Salvo. +15% totem placement speed.',m('totemRetaliate','flat',1.20),m('totemPlaceTime','more',-.15)),
+]);
+add('vanguard','Barrow Vanguard',['wil','for'],[
+  p('entry','Heavy Femurs','Skeleton minions gain 8% increased damage and take 3% less damage.',m('minionDamage','increased',.08,['minion:skeleton']),m('minionDamageTaken','more',-.03,['minion:skeleton'])),
+  p('a','Plated Sternum','Skeleton minions gain 10% increased maximum life.',m('minionLife','increased',.10,['minion:skeleton'])),
+  p('b','Relentless Advance','Skeleton minions gain 7% increased movement speed and 4% increased action speed.',m('minionMoveSpeed','increased',.07,['minion:skeleton']),m('minionHaste','increased',.04,['minion:skeleton'])),
+],[
+  p('riposte','Bone-Spur Flurry','Undead melee hits can trigger an armor-sundering Bone-Spur Riposte. Skeleton minions act 8% faster.',m('skelMeleeRiposte','flat',.22),m('minionHaste','increased',.08,['minion:skeleton'])),
+  p('surround','Crushing Surround','Multiple melee minions striking the same foe trigger a Poise-breaking Crushing Surround blow. +14% Skeleton maximum life.',m('skelSurroundCrush','flat',.06),m('minionLife','increased',.14,['minion:skeleton'])),
+  p('formation','Locked Shieldwall','While at least 2 skeleton minions stand within 180 range of you, you gain +10% block chance and +80 (+8/lvl) armor. Skeleton minions gain 15% increased life and 8% increased action speed, but move 10% slower.',m('skelPalisadeBlock','flat',.10),m('minionLife','increased',.15,['minion:skeleton']),m('minionHaste','increased',.08,['minion:skeleton']),m('minionMoveSpeed','more',-.10,['minion:skeleton'])),
+]);
+add('beast','The Bonded Fang',['int','str'],[
+  p('entry','Feral Kinship','Bonded companions deal 9% increased damage; +4% bond-share efficiency.',m('minionDamage','increased',.09,['companion']),m('bondShare','flat',.04)),
+  p('a','Thick Pelt','Bonded companions gain 10% increased maximum life and regenerate 0.5% maximum life per second.',m('minionLife','increased',.10,['companion']),m('minionRegenPct','flat',.005,['companion'])),
+  p('b','Stalking Pace','Bonded companions gain 6% increased action speed and 6% increased movement speed.',m('minionHaste','increased',.06,['companion']),m('minionMoveSpeed','increased',.06,['companion'])),
+],[
+  p('scent','Apex Quarry Scent','Your active tamed beast periodically marks high-life Quarry to take extra damage and grant you speed on hit. +12% companion damage.',m('beastQuarryMark','flat',.14),m('minionDamage','increased',.12,['companion'])),
+  p('intervene','Loyal Intervention','Dropping below 50% life calls your tamed beast to grant Ward and Taunt nearby foes. 25% faster companion recovery.',m('beastIntervention','flat',.22),m('beastReviveSpeed','flat',.25)),
+  p('conduct','Pack Conduct','Your active tamed beast empowers both itself and you based on your Pack Conduct stance. Bonded companions gain 12% increased life.',m('beastStanceMastery','flat',1),m('minionLife','increased',.12,['companion'])),
+]);
+add('saboteur','Clockwork Ordnance',['wis','fin'],[
+  p('entry','Measured Powder','8% increased trap and mine damage.',m('damage','increased',.08,['trap']),m('damage','increased',.08,['mine'])),
+  p('a','Shrapnel Casing','6% increased trap and mine area radius and +4% critical strike chance with traps and mines.',m('aoeRadius','increased',.06,['trap']),m('aoeRadius','increased',.06,['mine']),m('critChance','flat',.04,['trap']),m('critChance','flat',.04,['mine'])),
+  p('b','Quick Rigging','8% increased trap and mine cooldown recovery and 4% increased cast speed.',m('cooldownRecovery','increased',.08,['trap']),m('cooldownRecovery','increased',.08,['mine']),m('castSpeed','increased',.04,['trap']),m('castSpeed','increased',.04,['mine'])),
+],[
+  p('chain','Sequential Blast-Wave','Each Trap or Mine detonation stacks Blast Escalation, boosting subsequent detonation damage, area, and penetration.',m('mineChainEscalate','flat',.09)),
+  p('shrapnel','Caltrop Shrapnel','Traps arm 40% faster. Triggered traps leave behind a 105-radius Jagged Caltrop zone for 3.5 seconds that slows enemies by 25% and deals level-scaled physical shrapnel damage per second.',m('trapShrapnelField','flat',1),m('trapArmSpeed','flat',.40)),
+  p('primer','Sympathetic Primer','Direct hits near armed Traps or Mines spark a mana-restoring Sympathetic Blast without consuming them. +12% trap and mine damage.',m('deviceSympathyPulse','flat',.45),m('damage','increased',.12,['mine']),m('damage','increased',.12,['trap'])),
+]);
+add('wire','Razor & Conduit Lattice',['wil','cha'],[
+  p('entry','Drawn Filament','10% increased tether damage and 6% increased construct damage.',m('tetherDamage','increased',.10),m('damage','increased',.06,['construct'])),
+  p('a','Broad Span','10% increased tether width and 6% increased construct effect duration.',m('tetherWidth','increased',.10),m('effectDuration','increased',.06,['construct'])),
+  p('b','Insulated Spool','Construct arts cost 5% less mana; +6 maximum energy shield.',m('manaCost','more',-.05,['construct']),m('energyShield','flat',6)),
+],[
+  p('lattice','Live Wire Lattice','Deploying a construct automatically strings damaging Razor-Arc Wires to nearby constructs. +18% tether damage.',m('constructAutoWire','flat',1),m('tetherDamage','increased',.18)),
+  p('tension','High-Tension Span','Your tethers and wires deal up to 45% more damage based on how tautly they are stretched between their anchors (reaching full bonus at 280+ span length), and gain 25% increased tether width.',m('wireTensionPower','flat',.45),m('tetherWidth','increased',.25)),
+  p('whipsnap','Clothesline Whip-Snap','Wire damage Snags enemies, and expiring or detonating wired constructs whip-snap along attached wires.',m('wireClothesline','flat',1),m('wireSnapBurst','flat',1)),
+]);
 for(const [id,title,scope] of [['close','Inner Circle','vs:closeRing'],['middle','Measured Orbit','vs:middleRing'],['far','Outer Horizon','vs:farRing']] as const){
   const range=id==='close'?'within 120 range':id==='middle'?'between 120 and 300 range':'at 300 range or farther';
   add(id,title,['fin','int'],[

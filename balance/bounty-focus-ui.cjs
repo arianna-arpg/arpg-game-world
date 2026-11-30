@@ -69,6 +69,7 @@ app.whenReady().then(async () => {
             // This focus fixture must own the current skill-tree access gates.
             w.account.ledger.odyssey_stage_2 = 1;
             w.account.memorySecondary.add('skill:' + skill.def.id);
+            w.account.memoryProven.add('skill:' + skill.def.id);
             must(!w.memorySecondaryRefusal(skill.def.id), 'fixture must awaken its selected skill');
             ui.openSkillTree(skill.def.id); id = 'skilltree:' + skill.def.id;
             el = ui.skillTreePanes.get(skill.def.id).el;

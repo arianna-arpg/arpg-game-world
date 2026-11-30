@@ -19,6 +19,7 @@ import { weakPointBonus } from './weakpoints';
 // ---------------------------------------------------------------------------
 
 import { dominantTypeOf } from './bodyVoices'; // THE HIT TINT — the landing stamps the blow's type
+import { boneInvocationValues } from './passiveBoonSpec';
 import {
   DAMAGE_TYPES, addedDamageStat, conversionStat, extraAsStat, gainAsStat, markImmutableTagSet,
   type DamageType, type Modifier, type SkillTag,
@@ -343,13 +344,11 @@ function foldSkillDamage(
         + caster.bloodCostBank * lctp * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
     }
   }
-  // BONE GOLEM OSSUARY EDGE (golemBonePhysAura): empowers nearby physical-dealing minion hits exclusively (never elemental-only casts).
-  if (caster.isMinion() && baseTags.has('physical') && caster.buffs.has('golem_bone_edge') && caster.owner && !caster.owner.dead) {
-    const gbp = caster.owner.sheet.get('golemBonePhysAura');
-    if (gbp > 0) {
-      amounts.physical = (amounts.physical ?? 0)
-        + (4 + 0.8 * caster.owner.level) * gbp * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
-    }
+  // BONE GOLEM OSSUARY EDGE (golemPrimordialBond via golem_bone_edge): empowers nearby physical-dealing minion hits exclusively (never elemental-only casts).
+  if (caster.isMinion() && baseTags.has('physical') && caster.buffs.has('golem_bone_edge') && caster.golemBoneEdgeScale > 0 && caster.owner && !caster.owner.dead) {
+    amounts.physical = (amounts.physical ?? 0)
+      + boneInvocationValues(caster.owner.level, caster.golemBoneEdgeScale).flatPhysical
+        * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
   }
 
   // DOMINION (reservedDamage / maxManaDamage): locked and maximum mana
@@ -448,6 +447,13 @@ export function rollSkillDamage(
       const hp = caster.sheet.get('harmonyPower', baseTags, extra);
       if (hp > 0) {
         scaleAmounts(amounts, 1 + hp * caster.harmonyStacks);
+      }
+    }
+    // TIDAL MANA PENDULUM (tidalPendulumPower): High-Tide <-> Low-Tide swings multiply hit damage.
+    if (caster.tidalSwings > 0) {
+      const tpp = caster.sheet.get('tidalPendulumPower', baseTags, extra);
+      if (tpp > 0) {
+        scaleAmounts(amounts, 1 + tpp * caster.tidalSwings);
       }
     }
     // OVERLOAD RUNES (overloadPower): spell casts escalate damage per banked rune.
@@ -554,6 +560,11 @@ export function rollSkillDamage(
           scaleAmounts(amounts, 1 + (5 - ammo) * sqp);
         }
       }
+    }
+    // ENTRENCHED VOLLEY (skelArcherEntrench): stationary Skeleton Archers (>=0.8s) deal MORE damage.
+    if (caster.isMinion() && caster.skelStillTime >= 0.8 && (caster.defId === 'skeleton_archer' || caster.defId === 'skeletal_mortarman') && caster.owner && !caster.owner.dead) {
+      const sae = caster.owner.sheet.get('skelArcherEntrench');
+      if (sae > 0) scaleAmounts(amounts, 1 + sae);
     }
     // WALTZING SMOKE (smokeVeilPower): next non-triggering hit breaks Phantom Veil for MORE damage & high crit chance.
     let extraCritBonus = 0;
@@ -1265,6 +1276,22 @@ export function landLifeDamage(target: Actor, total: number, event?: LifeWoundEv
     }
   }
   if (total <= 0) return 0;
+  // BASTION MITIGATION (Last Epoch Endurance Threshold shape): the portion of
+  // any Life wound landing below maxLife * lowLifeLine() is reduced by
+  // bastionMitigation — splitting threshold-crossing hits proportionally.
+  if (!event?.packet?.resourceHit && target.life > 0) {
+    const bm = target.sheet.get('bastionMitigation');
+    if (bm > 0) {
+      const thresh = target.maxLife() * target.lowLifeLine();
+      if (thresh > 0 && target.life - total < thresh) {
+        const above = Math.max(0, target.life - thresh);
+        const below = Math.max(0, total - above);
+        const reduced = below * Math.min(0.6, bm);
+        total = above + (below - reduced);
+        if (reduced >= 0.5) target.bastionBracePending = true;
+      }
+    }
+  }
   if (total >= target.life && target.life > 0 && !target.dead && !target.invulnerable
     && target.lastGaspCd <= 0) {
     const gasp = target.sheet.get('lastGasp');
@@ -1422,6 +1449,57 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket): Hit
           const multi = attacker.sheet.get('critMulti', packet.tags, packet.extra);
           scaleAmounts(packet.amounts, multi);
         }
+      }
+    }
+  }
+
+  // CRITICAL VULNERABILITY (critTakenBonus): defender-side additive crit chance
+  // bonus (e.g. +2% per Critical Vulnerability stack), preserving exact unconditional
+  // probability without consuming RNG when critTakenBonus === 0.
+  if (!packet.crit) {
+    const ctb = target.sheet.get('critTakenBonus');
+    if (ctb > 0) {
+      const baseP = Math.max(0, Math.min(1, attacker.sheet.get('critChance', packet.tags, packet.extra)));
+      if (baseP < 1) {
+        const targetP = Math.min(1, baseP + ctb);
+        const upgradeP = (targetP - baseP) / (1 - baseP);
+        if (upgradeP > 0 && chance(upgradeP)) {
+          packet.crit = true;
+          const multi = attacker.sheet.get('critMulti', packet.tags, packet.extra);
+          scaleAmounts(packet.amounts, multi);
+        }
+      }
+    }
+  }
+
+  // TRIADIC CHORD HARMONICS (chordPower / 'chord' gauge): alternating dominant
+  // hit damage types climbs Resonance Notes (1 -> 2 -> 3); resolving a 3-note
+  // Triad with chordPower detonates MORE damage + Ward & Mana sustain.
+  if (!packet.redirected && !attacker.dead) {
+    const cp = attacker.sheet.get('chordPower', packet.tags, packet.extra);
+    if (cp > 0 || attacker.gaugeReferenced('chord')) {
+      const dom = dominantTypeOf(packet.amounts);
+      if (dom) {
+        if (dom !== attacker.chordLastType) {
+          attacker.chordLastType = dom;
+          attacker.chordCount = Math.min(3, attacker.chordCount + 1);
+          attacker.chordDecay = 6.0;
+          if (attacker.chordCount >= 3 && cp > 0) {
+            scaleAmounts(packet.amounts, 1 + cp);
+            attacker.gainWard((12 + 2 * Math.max(1, attacker.level)) * cp);
+            const mMax = attacker.availableMaxMana();
+            if (mMax > 0) {
+              attacker.mana = Math.min(mMax, attacker.mana + mMax * Math.min(0.25, 0.04 * cp));
+              attacker.sampleTidalMana();
+            }
+            attacker.triadBurstPos = { x: target.pos.x, y: target.pos.y };
+            attacker.chordCount = 1;
+          }
+        } else if (attacker.chordCount > 1) {
+          attacker.chordCount -= 1;
+          attacker.chordDecay = 6.0;
+        }
+        attacker.refreshConditions();
       }
     }
   }
@@ -1866,6 +1944,19 @@ function applyDotCore(target: Actor, amount: number, type?: DamageType): number 
     if (stacks > 0) total *= 1 + target.occultDotBonus * Math.min(20, stacks);
   }
   if (total <= 0) return 0;
+  // ARMOR APPLIES TO DAMAGE OVER TIME (armorAppliesToDot — Experimental Gloves
+  // & Epoch Bastion): frame-rate-invariant hyperbolic mitigation referenced to
+  // 20% of target max life per second.
+  {
+    const dotArmorFrac = target.sheet.get('armorAppliesToDot');
+    if (dotArmorFrac > 0) {
+      const effArmor = Math.max(0, target.sheet.get('armor')) * Math.min(0.6, dotArmorFrac);
+      if (effArmor > 0) {
+        const refDps = Math.max(10, target.maxLife() * 0.20);
+        total *= DEFENSE_CFG.armor.k * refDps / (effArmor + DEFENSE_CFG.armor.k * refDps);
+      }
+    }
+  }
   if (target.es > 0.5) {
     const resist = target.sheet.get('esDotResist', tags);
     if (resist > 0) total *= 1 - resist;

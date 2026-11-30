@@ -1,7 +1,4 @@
-.memory-vault-tools { display:flex; align-items:center; justify-content:center; gap:8px 14px; flex-wrap:wrap; padding:10px 4px 0; font-size:12px; }
-.memory-vault-tools label { display:flex; align-items:center; gap:8px; color:#beb9b0; }
-.memory-vault-tools select, .memory-pool-search input, .memory-pool-search select { background:#10181e; color:#e8e5db; border:1px solid #526063; border-radius:4px; padding:8px; font:inherit; }
-.memory-vault-tools button { font-size:11px; padding:7px 10px; }
+.memory-pool-search input, .memory-pool-search select { background:#10181e; color:#e8e5db; border:1px solid #526063; border-radius:4px; padding:8px; font:inherit; }
 .memory-reveal { --memory-accent:#8adbd8; position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:24px; box-sizing:border-box; background:radial-gradient(ellipse at 50% 40%,#18303be8,#04070bf5 72%); color:#eee9dc; font-family:Georgia,serif; }
 .memory-reveal *, .memory-reveal *::before, .memory-reveal *::after { box-sizing:border-box; }
 .memory-reveal-box { width:min(980px,100%); max-height:100%; overflow:auto; padding:32px 36px 22px; border:1px solid #506564; border-radius:8px; background:radial-gradient(ellipse at 25% 25%,#1d303b99,transparent 65%),#0b1119; box-shadow:0 24px 100px #000a,inset 0 0 70px #8adbd807; }
@@ -15,11 +12,11 @@
 .memory-orbit i::after { top:auto; bottom:0; }
 .memory-orbit i:nth-child(2) { inset:27px; border-radius:18%; animation-direction:reverse; }
 .memory-orbit span { color:var(--memory-accent); font-size:74px; text-shadow:0 0 26px #8adbd877; display:grid; place-items:center; }
-.memory-orbit-motif { filter:drop-shadow(0 0 18px var(--memory-accent)); }
+.memory-orbit-motif { border-radius:50%; background:radial-gradient(circle,color-mix(in srgb,var(--memory-accent) 26%,transparent) 0%,transparent 70%); }
 @keyframes memory-orbit { to { transform:rotate(360deg); } }
-.memory-reel { position:relative; height:158px; overflow:hidden; margin:0 -36px 28px; mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent); }
+.memory-reel { position:relative; height:158px; overflow:hidden; contain:layout paint; margin:0 -36px 28px; mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent); }
 .memory-reel-track { position:absolute; left:50%; top:8px; display:flex; gap:var(--memory-card-gap); will-change:transform; }
-.memory-reel-card { position:relative; width:var(--memory-card-width); height:140px; flex:none; border:1px solid color-mix(in srgb,var(--card-color),#263541 60%); border-radius:6px; background:linear-gradient(150deg,#263d49,#0b1018); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:12px 6px; }
+.memory-reel-card { position:relative; width:var(--memory-card-width); height:140px; flex:none; contain:layout paint; border:1px solid color-mix(in srgb,var(--card-color),#263541 60%); border-radius:6px; background:linear-gradient(150deg,#263d49,#0b1018); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:12px 6px; }
 .memory-reel-card.featured { border-color:var(--memory-accent); box-shadow:0 0 18px color-mix(in srgb,var(--memory-accent),transparent 72%),inset 0 0 18px color-mix(in srgb,var(--memory-accent),transparent 84%); }
 .memory-reel-card.spotlight { border-width:1.5px; background:radial-gradient(ellipse at 50% 22%,color-mix(in srgb,var(--memory-accent),transparent 68%),transparent 70%),linear-gradient(150deg,#2d3752,#0b1018); }
 .memory-reel-badge { position:absolute; top:4px; font:600 7.5px/1 Verdana,sans-serif; font-style:normal; letter-spacing:.8px; color:var(--memory-accent); }

@@ -24,7 +24,7 @@ The root's full-screen sizing is selected by its current child markup, so replac
 
 ## Input and motion
 
-Native buttons support pointer and controller activation through the existing pad pointer. Up/Down and Home/End move focus; native Tab traversal is kept separate from the gameplay Tab binding. Enter and Space retain native button activation.
+Native buttons support pointer and controller activation through the existing pad pointer. Up/Down and Home/End move focus; native Tab traversal is kept separate from the gameplay Tab binding. Enter and Space retain native button activation. Escape invokes the visible menu’s Back or Cancel button (`data-front-back`) and returns keyboard focus to the opening title action when available. Nested readers, inspection and key assignment handle Escape first. A held key takes only one step per press.
 
 The title root and passive backdrop opt into `INTERFACE_SURFACES.entrances`,
 using the shared `--inv-enter-ms` opacity fade. The title fades at first entry
@@ -67,7 +67,7 @@ In-game Options keeps its existing pause-menu presentation.
 Vault ownership, purchases, hold-to-invest, shelf scroll and sealing remain with
 the existing UI handlers. There is no extra shortcut that bypasses the
 Reckoning. Wardrobe still opens its own view and returns to the same Vault
-visit/context. Chronicle sorting reads the original records; compact rows show
+visit/context. The Chronicle shares the Vault’s fixed, wrapping navigation row. Its title, account progress and records scroll together below the sort buttons. Chronicle sorting reads the original records; compact rows show
 their field labels. Options keeps its tabs, stored settings and rebind capture.
 Tab uses native traversal; surviving focused controls retain focus after a
 refresh. Every entrance screen shares the same atmosphere pause preference and

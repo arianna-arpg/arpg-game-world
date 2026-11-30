@@ -182,6 +182,22 @@ export const DEBUFF_LOOKS: Partial<Record<string, DebuffLook>> = {
   infected_miasma: surface('cloud','Pale spore vents leaking green fumes',ink('cloud','#bad771',-.52,.24,.83)),
   infected_adrenal: surface('bladder','Frothing adrenal sacs at the flank',{kind:'bloatSacs',color:'#f2966a',x:.6,scale:.69}),
   infected_mutant: surface('tentacle','Twisted tendril growing from the shoulder',ink('tentacle','#db9fef',.55,-.51,1.05)),
+  armor_shred: worn('brokenArmor','Shredded iron plates peeled along the torso',{
+    upright: true, parts: [ink('brokenArmor','#e6b47c',0,.14,1.12)],
+    stackStage: { at: 8, cue: { coating: { color: '#d89a58', alpha: .18 }, parts: [ink('brokenArmor','#ffd29e',-.18,.12,1.28), ink('openSeam','#e6b47c',.24,-.04,.86)] } },
+  }),
+  frailty: worn('ribs','Stooped ribs and weakened striking posture',{
+    lean: .24, parts: [ink('ribs','#d9a4b8',0,.12,1.02)],
+    stackStage: { at: 3, cue: { lean: .42, parts: [ink('ribs','#f2b8ce',0,.12,1.18)] } },
+  }),
+  crit_vulnerability: worn('perforatedTarget','Pierced sight-ring marking exposed vitals',{
+    crownSlot: true, upright: true, parts: [ink('perforatedTarget','#ff9db0')],
+    stackStage: { at: 5, cue: { crownSlot: true, upright: true, parts: [ink('perforatedTarget','#ffc4d0',0,0,1.04), ink('openSeam','#ff9db0',0,.18,.84)] } },
+  }),
+  time_rot: worn('splitHourglass','Fractured hourglass dust rotting across the form',{
+    coating: { color: '#7a5aa6', alpha: .18 }, parts: [ink('splitHourglass','#cfa8ff',0,-.12,1.08)],
+    stackStage: { at: 6, cue: { coating: { color: '#6b449c', alpha: .34 }, parts: [ink('splitHourglass','#e4ccff',0,-.12,1.24), { kind: 'puffMotes', color: '#cfa8ff', params: { n: 3 } }] } },
+  }),
   ...Object.fromEntries(['impaled','impaled_physical','impaled_fire','impaled_cold','impaled_lightning','impaled_chaos']
     .map(id => [id,native('spear','Lodged metal spikes')])),
 };

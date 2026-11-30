@@ -5,11 +5,13 @@ import { hash01, shade, withAlpha } from './color';
 /** Draw in the field's clipped local frame. All three layers use the same wind. */
 export function drawBlizzard(ctx: CanvasRenderingContext2D, field: SkillFieldVisual, time: number,
   weather: NonNullable<SkillFieldProfile['blizzard']>): void {
-  const r = field.radius, seed = Math.floor(field.pos.x * 17 + field.pos.y * 31);
+  const r = field.radius, seed = field.layoutSeed ?? 0;
   const strength = Math.min(1, Math.max(0, field.strength ?? 0));
-  const speed = .95 + strength * .5, drift = weather.wind;
+  const drift = weather.wind;
   const pale = shade(field.color, .77), dark = shade(field.color, -.47);
-  const clock = (field.flowAt ?? 0) + time * speed;
+  // Resolved gusts and persistent fields share the same simulation clock.
+  // A ramp increases snow density and size without skipping ahead in the wind.
+  const clock = (field.flowAt ?? 0) + time;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   // Crescent ribbons of spindrift, tapered at both ends. The ground remains visible between gusts.

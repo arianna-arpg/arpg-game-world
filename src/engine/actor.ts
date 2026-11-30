@@ -5,7 +5,7 @@ import { summonReservationUnit } from './companionGrants';
 import { tickAbsorbLayers, type AbsorbLayer } from './absorb';
 import { buffProcCue, noteProcCue, noteProcPop, tickProcCues } from './procCues';
 import { noteRestoreGain, tickRestoreGains } from './feedingCues';
-import { summonContractSlots } from './summonContracts';
+import { golemExclusivityActive, summonContractSlots } from './summonContracts';
 import type { AssaultPreparation } from './assault';
 import type { MovementTetherSpec, MovementTetherState } from './movementTether';
 import type { EncounterGroupState } from './encounterGroups';
@@ -29,7 +29,7 @@ import { SIM_TAP } from './tap';
 import {
   hostSockets, instanceMods, skillContextTags, instanceGates, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceCastMode,
   instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods,
-  CONDUIT_CFG, REFLEX_CFG,
+  CONDUIT_CFG, REFLEX_CFG, FERMENT_CFG, skillCanFerment, skillCooldownSeconds,
   type SkillInstance, type BuffEffect, type CastMode, type ConstructKind, type AuraSpec,
   type EchoRiderSpec, type LedgerSpec, type ChannelSpec, type BrimSpec, type ConduitSpec,
   type ConduitPool, type GateSpec,
@@ -66,6 +66,7 @@ const INSTANT_GAUGE_IDS = [
   'cadence', 'silverAmmo', 'harvest',
   'trophy', 'neuralSurge',
   'fueled', 'blockCharges', 'critCharge',
+  'chord', 'tidalSwings',
 ] as const;
 const INSTANT_GAUGE_VALS = new Int32Array(INSTANT_GAUGE_IDS.length);
 
@@ -427,6 +428,8 @@ export interface ConstructState {
 /** A running aura on its bearer. */
 export interface ActiveAura {
   inst: SkillInstance;
+  /** A replica uses the host bearer's identity for its field artwork. */
+  layoutSeed?: number;
   spec: AuraSpec;
   radius: number;          // resolved with area modifiers at activation
   /** Area shape (the aoeShape stat at activation) — sigils shape auras too. */
@@ -1592,6 +1595,19 @@ export class Actor {
   /** Ambient orb-trickle meter (orbTrickle_<id> equip stats — Requiem's
    *  standalone lane; ticked in the World actor sweep). Transient. */
   orbTrickleT = 0;
+  /** Triadic Chord Harmonics: consecutive distinct dominant-damage-type notes (0..3). */
+  chordCount = 0;
+  chordLastType: DamageType | '' = '';
+  chordDecay = 0;
+  triadBurstPos?: Vec2;
+  /** Tidal Mana Pendulum: High-Tide (+1, >=75%) <-> Low-Tide (-1, <=35%) oscillation state. */
+  manaTidePole: -1 | 0 | 1 = 0;
+  tidalSwings = 0;
+  tidalDecay = 0;
+  tidalSwingPending: -1 | 0 | 1 = 0;
+  /** Bastion Mitigation visual brace cue + throttle. */
+  bastionBracePending = false;
+  bastionBraceReadyAt = 0;
   /** Fingerprint of the last-synced equipMods loadout (skip no-op syncs —
    *  setSource clears the stat cache). */
   private equipKey = '';
@@ -2419,10 +2435,79 @@ export class Actor {
   dropLifeRegenReadyAt = 0;
   /** LUCID SNAP (dropInsightBurst): guaranteed-crit stacks for next 2 hits. */
   lucidSnapCrits = 0;
-  /** GOLEM DIFFERENTIATION: periodic aura pulse clock + Blood Golem per-second caster heal budget. */
+  /** GOLEM & BESPOKE SPECIALIZATIONS: periodic aura clocks, ICDs, barbs, crossfire, and blast-chain state. */
   golemAuraTick = 0;
   golemBloodHealBudget = 0;
   golemBloodHealResetAt = 0;
+  golemBoneEdgeScale = 0;
+  minionSpecTick = 0;
+  skelRiposteReadyAt = 0;
+  skelSurroundLastMinionId = -1;
+  skelSurroundLastAt = -99;
+  skelSurroundReadyAt = 0;
+  skelArcherBarbs = 0;
+  skelArcherBarbRaw = 0;
+  skelArcherBarbUntil = 0;
+  skelSpotterReadyAt = 0;
+  skelStillTime = 0;
+  skelMageWakeReadyAt = 0;
+  skelMageWardReadyAt = 0;
+  swarmHitCount = 0;
+  swarmPopReadyAt = 0;
+  swarmHarassStacks = 0;
+  beastScentTick = 0;
+  beastInterveneReadyAt = 0;
+  totemCrossfireSourceId = -1;
+  totemCrossfireWasConstruct = false;
+  totemCrossfireAt = -99;
+  totemCrossfireReadyAt = 0;
+  totemRetaliateReadyAt = 0;
+  mineChainStacks = 0;
+  mineChainLeft = 0;
+  deviceSympathyReadyAt = 0;
+  /** PASS 24 SHENANIGAN RUNTIME STATE: Avalanche rider flag, Golem bowling/meteor/superheat/reservoir, catapult, hopping totems, wire prism, beast drag/swap. */
+  inAvalancheSlide = false;
+  frostwallPulseTick = 0;
+  stoneBowlReadyAt = 0;
+  stoneMeteorReadyAt = 0;
+  superheatStacks = 0;
+  superheatLeft = 0;
+  fireMeltdownReadyAt = 0;
+  golemNextHalfReform = false;
+  bloodGorgedStacks = 0;
+  bloodReservoir = 0;
+  bloodRuptureReadyAt = 0;
+  skelCatapultReadyAt = 0;
+  skelRicochetReadyAt = 0;
+  mineKickReadyAt = 0;
+  totemHopTick = 0;
+  totemVoiceReadyAt = 0;
+  wireWinchReadyAt = 0;
+  wirePrismTick = 0;
+  beastFetchTick = 0;
+  beastSwapReadyAt = 0;
+  /** PASS 25 WHOLE-STAR OVERHAUL STATE: Juggernaut stride, Shatterglass, Phantom Afterimage, Skyfall, Soul Pact, Slipstream, Chrono-Snap, Adaptive, Aegis, Stance-Dance, Mana Geyser, Crosshair Lock, Vital Overboil, Retinue Rally. */
+  juggernautMoveSecs = 0;
+  juggernautHitBy = new Map<number, number>();
+  shatterglassReadyAt = 0;
+  phantomBlinkReadyAt = 0;
+  skyfallCastCount = 0;
+  soulPactReadyAt = 0;
+  slipstreamStacks = 0;
+  slipstreamUntil = 0;
+  sonicBoomReadyAt = 0;
+  unwoundSnapReadyAt = 0;
+  buffExpiredSince = false;
+  prismExposeReadyAt = 0;
+  adaptiveShieldReadyAt = 0;
+  aegisBashReadyAt = 0;
+  meleeStanceToggle = false;
+  manaSurgePool = 0;
+  manaSurgeReadyAt = 0;
+  crosshairStacks = 0;
+  crosshairUntil = 0;
+  vitalOverboilTick = 0;
+  retinueSurgeReadyAt = 0;
   critChargeReadyAt = 0;
   /** BIO-RECYCLING (recyclePower): 1.5s kill/boss refund ICD + boss hit counter + 2s heat absorption ICD. */
   recycleReadyAt = 0;
@@ -2702,14 +2787,36 @@ export class Actor {
     return landed;
   }
 
-  /** THE one gate ward flows through: × the wardGain stat. The pool is
-   *  uncapped — its decay (wardDecay, ticked in updateTimers) is the cap. */
-  gainWard(amount: number): number {
+  /** THE one gate ward flows through: × the wardGain stat (and Tidal Pendulum
+   *  when active). The pool is uncapped — its decay above wardThreshold is the cap. */
+  gainWard(amount: number, silent = false): number {
     if (amount <= 0 || this.dead) return 0;
-    const gained = amount * this.sheet.get('wardGain');
+    let mult = this.sheet.get('wardGain');
+    if (this.tidalSwings > 0) {
+      const tpp = this.sheet.get('tidalPendulumPower');
+      if (tpp > 0) mult *= 1 + 0.5 * tpp * this.tidalSwings;
+    }
+    const gained = amount * mult;
     this.ward += gained;
-    if (gained > 0.5 && this.sheet.get('dawnConsecrate') > 0) this.dawnConsecratePending = true;
+    if (!silent && gained > 0.5 && this.sheet.get('dawnConsecrate') > 0) this.dawnConsecratePending = true;
     return gained;
+  }
+
+  /** Sample current Mana ratio for High-Tide (>=75%) <-> Low-Tide (<=35%) pendulum crossings. */
+  sampleTidalMana(): void {
+    if (this.dead) return;
+    const maxM = this.availableMaxMana();
+    if (maxM <= 0) return;
+    if (this.sheet.get('tidalPendulumPower') <= 0 && !this.gaugeReferenced('tidalSwings')) return;
+    const mFrac = this.mana / maxM;
+    const nextPole: -1 | 0 | 1 = mFrac >= 0.75 ? 1 : mFrac <= 0.35 ? -1 : 0;
+    if (nextPole === 0) return;
+    if (this.manaTidePole !== 0 && this.manaTidePole !== nextPole) {
+      this.tidalSwings = Math.min(6, this.tidalSwings + 1);
+      this.tidalDecay = 8.0;
+      this.tidalSwingPending = nextPole;
+    }
+    this.manaTidePole = nextPole;
   }
 
   /** STAGGER (staggerFrac / Mortis Seal / the monk-stagger toggle): bank
@@ -3728,6 +3835,8 @@ export class Actor {
       INSTANT_GAUGE_VALS[17] = this.fueledStacks > 0 && this.gaugeReferenced('fueled') ? Math.min(10, this.fueledStacks) : 0;
       INSTANT_GAUGE_VALS[18] = this.blockCharges > 0 && this.gaugeReferenced('blockCharges') ? Math.min(4, this.blockCharges) : 0;
       INSTANT_GAUGE_VALS[19] = this.critChargeCount > 0 && this.gaugeReferenced('critCharge') ? Math.min(3, this.critChargeCount) : 0;
+      INSTANT_GAUGE_VALS[20] = this.chordCount > 0 && this.gaugeReferenced('chord') ? Math.min(3, this.chordCount) : 0;
+      INSTANT_GAUGE_VALS[21] = this.tidalSwings > 0 && this.gaugeReferenced('tidalSwings') ? Math.min(6, this.tidalSwings) : 0;
       for (let gi = 0; gi < INSTANT_GAUGE_IDS.length; gi++) {
         const gv = INSTANT_GAUGE_VALS[gi];
         if (gv > 0) {
@@ -4033,6 +4142,18 @@ export class Actor {
       this.critChargeDecay = Math.max(0, this.critChargeDecay - dt);
       if (this.critChargeDecay <= 0) this.critChargeCount = 0;
     }
+    if (this.chordDecay > 0) {
+      this.chordDecay = Math.max(0, this.chordDecay - dt);
+      if (this.chordDecay <= 0) { this.chordCount = 0; this.chordLastType = ''; }
+    }
+    if (this.tidalDecay > 0) {
+      this.tidalDecay = Math.max(0, this.tidalDecay - dt);
+      if (this.tidalDecay <= 0 && this.tidalSwings > 0) {
+        this.tidalSwings = Math.max(0, this.tidalSwings - 1);
+        if (this.tidalSwings > 0) this.tidalDecay = 2.5;
+      }
+    }
+    this.sampleTidalMana();
     if (this.attritionByCaster) {
       for (const [cid, entry] of this.attritionByCaster) {
         entry.decay -= dt;
@@ -4074,6 +4195,23 @@ export class Actor {
         else { st.stackN -= 1; st.stackT = spec.duration; }
       }
     }
+    // BREWED READINESS (fermentPower / fermentAoe / 'ferment' gauge): slotted
+    // arts with base cooldown > 8s accrue 1 stack per full effective cooldown
+    // interval (up to 5 stacks) while ready and unpressed.
+    if (this.skills.length && (this.sheet.get('fermentPower') > 0
+      || this.sheet.get('fermentAoe') > 0 || this.gaugeReferenced('ferment'))) {
+      for (const inst of this.skills) {
+        if (!inst) continue;
+        const interval = this.fermentInterval(inst);
+        if (interval <= 0 || this.cooldowns.has(inst.def.id)) {
+          if (inst.state?.fermentT && this.casting?.inst !== inst) inst.state.fermentT = 0;
+          continue;
+        }
+        if (this.casting?.inst === inst) continue;
+        const st = (inst.state ??= {});
+        st.fermentT = Math.min(FERMENT_CFG.maxStacks, (st.fermentT ?? 0) + dt / interval);
+      }
+    }
     if (this.useLock > 0) this.useLock -= dt;
     if (this.reflexLock > 0) this.reflexLock -= dt;
     if (this.hitFlash > 0) this.hitFlash -= dt;
@@ -4101,6 +4239,9 @@ export class Actor {
         if (buff.expiries.length === 0) {
           this.buffs.delete(id);
           this.syncBuffSource(id);
+          if (!/^(golem_|skel_|swarm_symbiosis_veil|totem_grounded_ward|beast_stance_boon|radiant_standard|desperate_clarity|juggernaut_momentum|oppressive_presence|cornered_frenzy)/.test(id)) {
+            this.buffExpiredSince = true;
+          }
         } else if (moved) {
           buff.stacks = buff.expiries.length;
           buff.remaining = Math.max(...buff.expiries);
@@ -4114,6 +4255,9 @@ export class Actor {
       if (buff.remaining <= 0) {
         this.buffs.delete(id);
         this.syncBuffSource(id);
+        if (!/^(golem_|skel_|swarm_symbiosis_veil|totem_grounded_ward|beast_stance_boon|radiant_standard|desperate_clarity|juggernaut_momentum|oppressive_presence|cornered_frenzy)/.test(id)) {
+          this.buffExpiredSince = true;
+        }
       }
     }
 
@@ -4207,12 +4351,23 @@ export class Actor {
       if (this.absorbTimer <= 0) this.absorb = 0;
     }
 
-    // WARD DECAY: the pool bleeds a fraction of itself per second (plus a
-    // small flat floor so slivers finish evaporating) — retention
-    // investment lowers wardDecay; nothing raises a ceiling that isn't there.
+    // PASSIVE WARD GENERATION & THRESHOLD DECAY (wardPerSec / missingLifeToWardRate / wardThreshold):
+    // passive Ward trickles in silently each frame; Ward only decays on the excess
+    // standing ABOVE wardThreshold (when threshold === 0, identical to classic decay).
+    if (!this.dead) {
+      const wps = this.sheet.get('wardPerSec');
+      const mlw = this.sheet.get('missingLifeToWardRate');
+      const missingLife = mlw > 0 ? Math.max(0, this.maxLife() - this.life) : 0;
+      const passiveWard = wps + missingLife * mlw;
+      if (passiveWard > 0) this.gainWard(passiveWard * dt, true);
+    }
     if (this.ward > 0) {
-      const rate = this.sheet.get('wardDecay');
-      this.ward = Math.max(0, this.ward - Math.max(this.ward * rate, 2) * dt);
+      const threshold = Math.max(0, this.sheet.get('wardThreshold'));
+      if (this.ward > threshold) {
+        const rate = this.sheet.get('wardDecay');
+        const excess = this.ward - threshold;
+        this.ward = Math.max(threshold, this.ward - Math.max(excess * rate, 2) * dt);
+      }
       // Ward is continuous like its conduit feeds. A gameplay-sized cutoff
       // erases sub-point gains every frame, making their value frame-rate
       // dependent; only discard a numerically negligible remainder.
@@ -4620,6 +4775,20 @@ export class Actor {
     return inst ? this.sheet.get('cooldownRecovery', skillContextTags(inst), instanceMods(inst)) : global;
   }
 
+  /** Real-time seconds per Brewed Readiness stack for an eligible (>8s base cooldown) art, or 0 if ineligible. */
+  fermentInterval(inst: SkillInstance | null | undefined): number {
+    if (!inst || !skillCanFerment(this, inst)) return 0;
+    const stamped = skillCooldownSeconds(this, inst);
+    return stamped > 0 ? Math.max(0.1, stamped / this.cooldownTickRate(inst.def.id)) : 0;
+  }
+
+  /** Whole Brewed Readiness stacks (0..5) banked on an eligible slotted art. */
+  fermentStacks(inst: SkillInstance | null | undefined): number {
+    if (!inst || !skillCanFerment(this, inst)) return 0;
+    const raw = inst.state?.fermentT ?? 0;
+    return raw >= 1 ? Math.min(FERMENT_CFG.maxStacks, Math.floor(raw)) : 0;
+  }
+
   /** Cast time of a skill after attack/cast speed. 0 = instant. */
   skillUseTime(inst: SkillInstance): number {
     // GUARDED CASTING (SupportDef.guardCast): the socketed press is INSTANT
@@ -4759,6 +4928,7 @@ export class Actor {
         if (spentLife > 0) { this.onLifeSpent?.(spentLife); SIM_TAP.current?.onLifeSpent?.(this, spentLife); }
       }
     }
+    this.sampleTidalMana();
   }
 
   /** The lane's repayment delay (spec base, investable). */
@@ -5075,9 +5245,14 @@ export class Actor {
       // count their reservation as freed, or the swap greys out forever.
       let freed = 0;
       if (d.persistent.toggle && d.exclusiveGroup) {
+        const excl = golemExclusivityActive(this, d);
         for (const t of this.summonToggles.values()) {
           const td = instanceDelivery(t.inst);
-          if (td.type === 'summon' && td.exclusiveGroup === d.exclusiveGroup) freed += t.reserved;
+          if (td.type !== 'summon') continue;
+          if (excl && td.exclusiveGroup === d.exclusiveGroup) freed += t.reserved;
+          else if (!excl && d.poolGroup === 'golem' && td.poolGroup === 'golem' && (t.slots ?? 1) > 1) {
+            freed += summonReservationUnit(this, t.inst, td) * ((t.slots ?? 1) - 1);
+          }
         }
       }
       if (this.reservedMana - freed + reserve > this.maxMana() && this.manaReserved === 0) {

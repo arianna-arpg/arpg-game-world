@@ -112,6 +112,8 @@ interface UnlockBase {
   earned?: boolean;
   /** Surface the service only when at least one Memory is eligible. */
   requiresMemoryCommission?: boolean;
+  /** Optional named section override when grouping a multi-kind Vault shelf. */
+  section?: 'reliquary';
 }
 
 export type Unlockable =
@@ -1108,6 +1110,7 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   //     construction. -------------------------------------------------------
   ...CONTAINER_DEFS.flatMap(c => c.ladder.flatMap((rung, i): Unlockable[] => rung.rewardOnly ? [] : [{
     id: `feat_${rung.feature}`, kind: 'feature', cost: rung.cost, reqLevel: 0,
+    ...(c.id === 'reliquary' ? { section: 'reliquary' as const } : {}),
     ...(i === 0
       ? (c.foundLedger ? { reqLedger: c.foundLedger } : {})
       : { requiresFeature: c.ladder[i - 1].feature }),
@@ -1239,6 +1242,16 @@ export function reconcileClassBundleGems(a: Account): void {
       const held = investedToward(a, u);
       if (held > 0) a.invested[target.id] = (a.invested[target.id] ?? 0) + held;
       delete a.invested[u.id];
+    }
+  }
+  // Retired Vault Awakening transfers any partial investment to Discovery so Essence is never stranded.
+  if (!MEMORY_UNLOCK_CFG.secondary.vault) {
+    const target = MEMORY_UNLOCKS.find(r => r.tier === 'discovery');
+    const sec = MEMORY_UNLOCKS.find(r => r.tier === 'secondary');
+    if (target && sec) {
+      const held = Math.max(0, Math.floor(a.invested[sec.id] ?? 0));
+      if (held > 0) a.invested[target.id] = (a.invested[target.id] ?? 0) + held;
+      delete a.invested[sec.id];
     }
   }
   for (const b of CLASS_BUNDLES) if (a.unlockedClasses.has(b.classId)) {
@@ -1385,7 +1398,9 @@ function packageUnlockables(): Unlockable[] {
  *  is handed over, its own FALLEN-vessel resurrections (account-derived
  *  stock; account-less callers keep the pure static view). */
 export function allUnlockables(a?: Account): Unlockable[] {
-  return [...UNLOCK_CATALOG.filter(u => MEMORY_UNLOCK_CFG.legacyGemBundles || (u.kind !== 'skill' && u.kind !== 'support')),
+  return [...UNLOCK_CATALOG.filter(u =>
+    (MEMORY_UNLOCK_CFG.legacyGemBundles || (u.kind !== 'skill' && u.kind !== 'support'))
+    && (MEMORY_UNLOCK_CFG.secondary.vault || u.kind !== 'memory' || memoryUnlockDef(u.payload.memoryUnlockId)?.tier !== 'secondary')),
     ...packageUnlockables(), ...(a ? [...resurrectUnlockables(a), ...reliquaryUnlockables(a)] : [])];
 }
 
@@ -1412,14 +1427,21 @@ export function reliquaryUnlockables(a: Account): Unlockable[] {
 /** Is this unlock visible/purchasable yet (its gate met)? Static entries gate on
  *  sequencing/level/ledger; package BASE entries on the unlock predicate; package
  *  TIER entries on (base owned + every prior tier owned + this tier's milestone). */
-export function isUnlockVisible(a: Account, u: Unlockable): boolean {
+export function isUnlockVisible(a: Account, u: Unlockable, memCandidateCounts?: Map<string, number>): boolean {
   if (u.kind === 'power' || u.kind === 'storage') return a.features.has(FEATURE.RELIQUARY)
     && u.payload.rank === (u.kind === 'power' ? a.reliquary.rank : a.reliquary.stash.pages) + 1 && staticGateMet(a, u);
   if (!MEMORY_UNLOCK_CFG.legacyGemBundles && (u.kind === 'skill' || u.kind === 'support')) return false;
   if (u.id === 'feat_unlock_all_gems' && !MEMORY_UNLOCK_CFG.showDebugCodex) return false;
   if (u.kind === 'memory') {
-    const def = memoryUnlockDef(u.payload.memoryUnlockId);
-    return !!def && memoryUnlockCandidates(a, def).length > 0 && staticGateMet(a, u);
+    const memId = u.payload.memoryUnlockId;
+    const def = memoryUnlockDef(memId);
+    if (!def) return false;
+    let candCount = memCandidateCounts?.get(memId);
+    if (candCount === undefined) {
+      candCount = memoryUnlockCandidates(a, def).length;
+      memCandidateCounts?.set(memId, candCount);
+    }
+    return candCount > 0 && staticGateMet(a, u);
   }
   // A graft stands down while its charge is ARMED (bought, unspent): the
   // shelf offers it again only once a run's beginning consumes the charge.
@@ -1529,14 +1551,19 @@ export function sealedGateLines(a: Account, u: Unlockable): { label: string; met
   return out;
 }
 
+function isSealedUnlock(a: Account, u: Unlockable, memCandidateCounts?: Map<string, number>): boolean {
+  return !!u.tease && !isUnlockOwned(a, u) && !isUnlockVisible(a, u, memCandidateCounts) && structuralPrereqsMet(a, u);
+}
+
 /** SEALED entries ,  tease-marked rows whose chain is walked but whose
  *  dynamic gates still hold them shut: the Vault hangs these as locked
  *  cards (named, priced, avenues printed) instead of hiding them. Never
  *  purchasable: availableUnlocks omits them and applyUnlock re-checks
  *  visibility ,  the seal is display truth, not a second buy path. */
 export function sealedUnlocks(a: Account): { u: Unlockable; lines: { label: string; met: boolean; anyOf: boolean }[] }[] {
+  const memCandidateCounts = new Map<string, number>();
   return allUnlockables()
-    .filter(u => u.tease && !isUnlockOwned(a, u) && !isUnlockVisible(a, u) && structuralPrereqsMet(a, u))
+    .filter(u => isSealedUnlock(a, u, memCandidateCounts))
     .map(u => ({ u, lines: sealedGateLines(a, u) }));
 }
 
@@ -1640,18 +1667,18 @@ export const VAULT_TABS: readonly VaultTabDef[] = [
     emptyNote: 'No vessel lies fallen. May it stay that way.',
   },
   {
+    id: 'gems', label: 'Memories', kinds: ['memory', 'skill', 'support', 'graft'],
+    blurb: 'Attune active Playstyle Banners to discover Arts and Inscriptions for your permanent pools.',
+    emptyNote: 'No eligible Memories remain for these purchases. New catalog entries join automatically.',
+  },
+  {
     id: 'classes', label: 'Classes', kinds: ['slot', 'class', 'classtier'], rumors: true,
     blurb: 'Discover classes through play. Newly earned classes wait here to be unlocked, free of charge. Class Slots offer more choices at each new beginning; Mastery opens alternate starting arts.',
     emptyNote: 'More class choices and Mastery become available as your account grows.',
   },
   {
-    id: 'gems', label: 'Memories & Power', kinds: ['memory', 'power', 'skill', 'support', 'graft'],
-    blurb: 'Discover Memories, awaken deeper arts, and unlock lasting account power.',
-    emptyNote: 'No eligible Memories remain for these purchases. New catalog entries join automatically.',
-  },
-  {
-    id: 'town', label: 'Town', kinds: ['feature', 'storage'], fallback: true,
-    blurb: 'Lastlight grows by purchase: stations and services, counter privileges, hulls and routes, and account-wide features.',
+    id: 'town', label: 'Town', kinds: ['feature', 'power', 'storage'], fallback: true,
+    blurb: 'Lastlight grows by purchase: stations and services, counter privileges, the Reliquary and its Oracle stash, hulls and routes, and account-wide features.',
     emptyNote: 'Nothing to raise in town right now; milestones out in the world surface more.',
   },
   {
@@ -1670,11 +1697,38 @@ export const VAULT_TABS: readonly VaultTabDef[] = [
  *  line. Total by type: a new catalog kind fails the build here until it
  *  gets a name. */
 export const VAULT_KIND_LABELS: Record<UnlockKind, string> = {
-  power: 'Account Power', storage: 'Storage',
+  power: 'Reliquary', storage: 'Reliquary',
   slot: 'Class Slots', class: 'Classes', classtier: 'Mastery', skill: 'Art Pools',
   support: 'Inscription Pools', feature: 'Town & Features', package: 'World Events',
-  graft: 'Art Grafts', resurrect: 'Fallen Vessel', memory: 'Memory Unlocks',
+  graft: 'Art Grafts', resurrect: 'Fallen Vessel', memory: 'Memories',
 };
+
+/** Resolved section label for an Unlockable — unifies Reliquary container rungs,
+ *  Empowerment, and Relic Stash pages under a single 'Reliquary' section on Town. */
+export function vaultSectionLabel(u: Unlockable): string {
+  if (u.section === 'reliquary' || u.kind === 'power' || u.kind === 'storage') return 'Reliquary';
+  return VAULT_KIND_LABELS[u.kind];
+}
+
+/** Group a multi-kind shelf's rows into ordered sections without duplicating headers. */
+export function vaultSectionsFor(rows: readonly Unlockable[]): { label: string; rows: Unlockable[] }[] {
+  const order: string[] = [];
+  for (const k of vaultKindOrder()) {
+    const lbl = VAULT_KIND_LABELS[k];
+    if (!order.includes(lbl)) order.push(lbl);
+  }
+  const byLabel = new Map<string, Unlockable[]>();
+  for (const u of rows) {
+    const lbl = vaultSectionLabel(u);
+    if (!order.includes(lbl)) order.push(lbl);
+    const bucket = byLabel.get(lbl);
+    if (bucket) bucket.push(u);
+    else byLabel.set(lbl, [u]);
+  }
+  return order
+    .map(label => ({ label, rows: byLabel.get(label) ?? [] }))
+    .filter(s => s.rows.length > 0);
+}
 
 /** The shelf a kind sits on ,  its explicit seat first, else the fallback
  *  shelf (the fold law: never invisible; the probe keeps the fold unused). */
@@ -1732,13 +1786,38 @@ export interface VaultShelfCensus {
 }
 
 export function vaultShelfCensus(a: Account): VaultShelfCensus[] {
-  const avail = availableUnlocks(a);
-  const ownedAll = allUnlockables(a).filter(u => isUnlockOwned(a, u)
-    && !(u.kind === 'class' && a.pendingClassUnlocks.has(u.payload.classId)));
-  const rumorsAll = shroudedClassUnlocks(a);
-  const pendingAll = pendingClassUnlocks(a);
-  const sealedAll = sealedUnlocks(a).map(s => s.u);
-  const hasMemoryReceipts = Object.keys(a.memoryReceipts).length > 0;
+  const all = allUnlockables(a);
+  const memCandidateCounts = new Map<string, number>();
+  const avail: Unlockable[] = [];
+  const ownedAll: Unlockable[] = [];
+  const rumorsAll: Unlockable[] = [];
+  const pendingAll: Unlockable[] = [];
+  const sealedAll: Unlockable[] = [];
+
+  for (let i = 0; i < all.length; i++) {
+    const u = all[i];
+    const owned = isUnlockOwned(a, u);
+    if (owned) {
+      if (u.kind === 'class' && a.pendingClassUnlocks.has(u.payload.classId)) {
+        pendingAll.push(u);
+      } else {
+        ownedAll.push(u);
+      }
+      continue;
+    }
+    if (u.kind === 'class' && u.earned) {
+      if (structuralPrereqsMet(a, u)) rumorsAll.push(u);
+      continue;
+    }
+    const vis = isUnlockVisible(a, u, memCandidateCounts);
+    if (!u.earned && vis) {
+      avail.push(u);
+    } else if (u.tease && !vis && u.kind !== 'resurrect' && u.kind !== 'power' && u.kind !== 'storage' && structuralPrereqsMet(a, u)) {
+      sealedAll.push(u);
+    }
+  }
+
+  const hasMemoryReceipts = Object.keys(a.memoryReceipts).some(id => id !== 'memory_secondary' || MEMORY_UNLOCK_CFG.secondary.vault);
   return VAULT_TABS.map(t => {
     const stock = t.owned ? [] : avail.filter(u => vaultSeatOf(u.kind).id === t.id);
     const owned = t.owned ? ownedAll : ownedAll.filter(u => vaultSeatOf(u.kind).id === t.id);

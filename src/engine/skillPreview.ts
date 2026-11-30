@@ -36,7 +36,7 @@ import { attackSequenceOf, attackSequenceStatuses, attackSequenceSweepInstances 
 import { guardSurgePreview } from './guardSurge';
 import { instanceInvocation, makeInvocationPayload } from './invocation';
 import { resolveInvocation, RUNE_INFO, type RuneId } from '../data/invocations';
-import { CAST_TIMING, instanceCastMode, instanceChannel, instanceCurseField, instanceEffects, instanceOvercharge, instanceStrikeTimings, instanceTrigger, instanceTriggerLimit, instanceUseCharges, SUPPORT_MECHANISMS, UNLEASH_CFG, type Delivery } from './skills';
+import { CAST_TIMING, FERMENT_CFG, instanceCastMode, instanceChannel, instanceCurseField, instanceEffects, instanceOvercharge, instanceStrikeTimings, instanceTrigger, instanceTriggerLimit, instanceUseCharges, skillCanFerment, SUPPORT_MECHANISMS, UNLEASH_CFG, type Delivery } from './skills';
 import { canPlantSkillTotem, gatheredCast, overchargeStageCap } from './supportBanks';
 import { costWard } from './costward';
 import { corpseTargetCount, grimoireForm, instanceTargeting, summonKitIds } from './skills';
@@ -45,6 +45,7 @@ import { MONSTERS } from '../data/monsters';
 import { SKILLS } from '../data/skills';
 import { replenishingDelivery, replenishShape } from './replenishment';
 import { summonBodyLimit, summonContractSlots } from './summonContracts';
+import { formatGolemInvocationLine, formatStanceDanceLine, golemInvocationScale, golemMetaBySkill } from './passiveBoonSpec';
 import { skillCostFlatBonus, skillDamageBands } from './damage';
 import {
   instanceDelivery, instanceMods, instanceVariance, skillContextTags, skillCooldownSeconds, socketSpec,
@@ -161,7 +162,21 @@ function buildSkillPreviewStamp(caster: Actor, inst: SkillInstance): string {
     const b = caster.skills.find(s => s?.def.id === inst.def.id);
     barCdr = b ? (b === inst ? 'B1' : 'B:' + skillInstPreviewStamp(b)) : 'B0';
   }
-  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${Math.round(caster.mana * 100)}:${Math.round(caster.life * 100)}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${barCdr}#${instStamp}`;
+  const fxList = instanceEffects(inst);
+  let needsInstantMana = false;
+  for (let i = 0; i < fxList.length; i++) {
+    if (fxList[i].type === 'guardSurge') { needsInstantMana = true; break; }
+  }
+  const needsInstantLife = !!inst.def.costScaling?.lifePctCur;
+  const manaSnap = needsInstantMana ? Math.round(caster.mana * 100) : 0;
+  const lifeSnap = needsInstantLife ? Math.round(caster.life * 100) : 0;
+  const fermSnap = inst.state?.fermentT ? Math.min(500, Math.floor(Math.max(0, inst.state.fermentT) * 100)) : 0;
+  const bloodSnap = caster.bloodCostBank > 0 ? Math.round(caster.bloodCostBank * 10) : 0;
+  let summonSig = '';
+  if (caster.summonToggles.size > 0 && instanceDelivery(inst).type === 'summon') {
+    for (const [k, v] of caster.summonToggles) summonSig += `${k}=${v.slots},`;
+  }
+  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.level}:${caster.skyfallCastCount}:${caster.meleeStanceToggle ? 1 : 0}:${fermSnap}:${bloodSnap}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${manaSnap}:${lifeSnap}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${summonSig}|${barCdr}#${instStamp}`;
 }
 
 function cloneSkillPreview(p: SkillPreview): SkillPreview {
@@ -324,6 +339,30 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const guardArtCooldown = guardArt?.absorb?.cooldown ?? def.cooldown;
     push('cooldown', ['stat/cooldownRecovery'], 'Cooldown', secs(cd), 'headline',
       guardArtCooldown > 0 && Math.abs(cd - guardArtCooldown) > 0.005 ? `base ${secs(guardArtCooldown)}` : undefined);
+    if (skillCanFerment(caster, inst)) {
+      const fp = get('fermentPower');
+      const fa = get('fermentAoe');
+      if (fp > 0 || fa > 0) {
+        const fermStacks = caster.fermentStacks(inst);
+        const fermRaw = Math.min(FERMENT_CFG.maxStacks, Math.max(0, inst.state?.fermentT ?? 0));
+        const nextPct = fermStacks < FERMENT_CFG.maxStacks ? Math.floor((fermRaw - fermStacks) * 100) : 0;
+        const rateParts: string[] = [];
+        if (fp > 0) rateParts.push(`+${pct(fp)} more damage`);
+        if (fa > 0) rateParts.push(`+${pct(fa)} area`);
+        const liveParts: string[] = [];
+        if (fermStacks > 0 && fp > 0) liveParts.push(`+${pct(fp * fermStacks)} more damage`);
+        if (fermStacks > 0 && fa > 0) liveParts.push(`+${pct(fa * fermStacks)} area`);
+        const mechs: [string, ...string[]] = ['rule/brewedReadiness'];
+        if (fp > 0) mechs.push('stat/fermentPower');
+        if (fa > 0) mechs.push('stat/fermentAoe');
+        const headline = fermStacks > 0
+          ? `${fermStacks} / ${FERMENT_CFG.maxStacks} stacks (${liveParts.join(', ')})`
+          : (nextPct >= 5 ? `0 / ${FERMENT_CFG.maxStacks} stacks (${nextPct}%)` : `0 / ${FERMENT_CFG.maxStacks} stacks`);
+        push('brewedReadiness', mechs, 'Brewed readiness',
+          headline,
+          'headline', `${rateParts.join(', ')} per ${secs(cd)} ready (up to ${FERMENT_CFG.maxStacks} stacks)`);
+      }
+    }
   }
   if (cf?.mode === 'ground') {
     push('curseGround', ['stat/effectDuration'], 'Cursed ground',
@@ -368,6 +407,29 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     if (chains > 0) push('chains', ['stat/chainCount'], 'Chains', `${chains} time${chains === 1 ? '' : 's'}`, 'detail');
     const pulse = get('projPulse');
     if (pulse > 0) push('projPulse', ['stat/projPulse'], 'Size pulse', `±${Math.round(pulse * 100)}%`, 'detail');
+  }
+  if (def.tags.includes('projectile')) {
+    const sfv = get('skyfallVolley');
+    if (sfv > 0) {
+      push('skyfallVolley', ['rule/skyfallVolley', 'stat/skyfallVolley'], 'Skyfall volley',
+        `${caster.skyfallCastCount} / 4 casts`, 'detail',
+        `${Math.round(130 * get('aoeRadius'))}-radius pinning rain (35% slow) on 4th cast`);
+    }
+    const dsw = get('deadeyeSpotWeakness');
+    if (dsw > 0) {
+      push('crosshairLock', ['rule/crosshairLock', 'stat/deadeyeSpotWeakness'], 'Crosshair lock',
+        `Every 3rd hit ≥180 range`, 'detail',
+        `guaranteed Critical Strike · +${pct(0.30 * dsw)} more damage`);
+    }
+  }
+  if (def.tags.includes('melee')) {
+    const sdm = get('stanceDanceMelee');
+    if (sdm > 0) {
+      const nextCleaving = !caster.meleeStanceToggle;
+      push('stanceDance', ['rule/stanceDance', 'stat/stanceDanceMelee'], 'Next melee stance',
+        nextCleaving ? 'Cleaving Stance' : 'Thrusting Stance', 'detail',
+        formatStanceDanceLine(nextCleaving, sdm));
+    }
   }
   // THE EXTRA VICTIMS (Forked Focus and kin) — invisible in authored text,
   // and precisely the "does this even do anything for me?" row.
@@ -487,6 +549,17 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const plies = Math.round(get('minionPlies'));
     if (plies > 0) push('minionPlies', ['stat/minionPlies'], 'Minion plies', `+${plies}`, 'detail',
       'each ply eats one landed blow whole');
+    const golemMeta = golemMetaBySkill(def.id);
+    const gpb = golemMeta ? caster.sheet.get('golemPrimordialBond') : 0;
+    if (golemMeta && gpb > 0) {
+      const gcs = caster.sheet.get('golemConcordatScale');
+      const invScale = golemInvocationScale(gpb, gcs, 1);
+      const mechs: [string, ...string[]] = [golemMeta.ruleKey, 'stat/golemPrimordialBond'];
+      if (gcs > 0) mechs.push('stat/golemConcordatScale');
+      push('primordialInvocation', mechs, golemMeta.invocationName,
+        formatGolemInvocationLine(golemMeta.monsterId, caster.level, invScale, caster.sheet.get('aoeRadius')),
+        'headline', gcs > 0 ? `+${pct(gcs)} per distinct active Golem type` : undefined);
+    }
   }
 
   // ---- use charges (the magazine) ------------------------------------------

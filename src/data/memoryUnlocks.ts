@@ -38,7 +38,18 @@ export const MEMORY_UNLOCK_CFG = {
     mechanics: { tree: true, commission: true, prestige: true } as Record<MemorySecondaryMechanic, boolean>,
     /** Only skills have rarity today. Supports retain their existing commission rules. */
     kinds: ['skill'] as MemoryKind[],
+    /** Skill level (on any rarity) required to prove an Art for Legendary drops & Awakening. */
+    provenLevel: 5,
+    /** Weight multiplier on currently equipped Proven Arts during curated Legendary rolls. */
+    equippedLegendaryWeight: 4,
+    /** Unawakened skills silently receive their level-band points in empowermentPassive nodes. */
+    passiveParity: true,
+    /** Sacrificial Font 5-Rare → Legendary merge stamps the Legendary Awakening receipt. */
+    fontMergeLegendary: true,
+    /** Brandt caps unawakened skills at Rare (feeding deterministic Font merges) until Awakened. */
+    brandtRareCapUntilAwakened: true,
     legendaryFinds: true,
-    vault: true,
+    /** Retired from the Vault: Awakening is earned through Play (Level 5) + Legendary acquisition. */
+    vault: false,
   },
 };

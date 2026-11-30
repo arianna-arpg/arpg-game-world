@@ -1,5 +1,6 @@
 import { hollowWakeBrand } from './brand';
 import { bindFrontAtmosphere, ensureFrontAtmosphere } from './frontScreen';
+import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { SIDE_SCREEN, type SideScreenProfile } from './sideScreenConfig';
 
 export type SideScreenContext = 'entrance' | 'world';
@@ -70,7 +71,7 @@ export function renderSideScreen(root: HTMLElement, profile: SideScreenProfile,
   const existing = !root.classList.contains('hidden')
     ? root.querySelector<HTMLElement>(':scope > .side-screen') : null;
   if (existing && existing.dataset.screen === profile.id && existing.dataset.context === context) {
-    existing.querySelector<HTMLElement>('.side-content')!.innerHTML = markup;
+    replaceAbilityPanelHtml(existing.querySelector<HTMLElement>('.side-content')!, markup);
     refreshSideScreen(root, profile, previousFocus);
     return;
   }

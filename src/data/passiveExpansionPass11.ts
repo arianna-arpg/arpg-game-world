@@ -36,7 +36,7 @@ export const PASS11_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Serrated Rim', '+6 (+1.5 per level) Bone-Shield cleave damage per charge; +3% block chance.', m('blockBladeSlash', 'flat', 6), g('blockBladeSlash', 'flat', 1.5, 'level'), m('blockChance', 'flat', 0.03)),
       n('b', 'small', 'Vampiric Bulwark', '4% increased armor per Bone-Shield Charge; +8% guard strength.', g('armor', 'increased', 0.04, 'aegisCharges'), m('guardStrength', 'increased', 0.08)),
       n('', 'notable', 'Crypt-Guard Riposte', '+10 (+2.5 per level) Bone-Shield cleave damage per banked charge (18% life leech); +5% block chance.', m('blockBladeSlash', 'flat', 10), g('blockBladeSlash', 'flat', 2.5, 'level'), m('blockChance', 'flat', 0.05)),
-      n('tail', 'keystone', 'Ossuary Retribution', 'Blocking or parrying banks up to 5 Bone-Shield Charges; your next attack consumes them in a sweeping 145px vampiric blade wave dealing 16 (+4 per level) physical and chaos damage per charge (18% life leech); +8% block chance; 20% less attack damage while holding 0 charges.', m('blockBladeSlash', 'flat', 16), g('blockBladeSlash', 'flat', 4.0, 'level'), m('blockChance', 'flat', 0.08), m('damage', 'more', -0.20, ['attack']), g('damage', 'more', 0.05, 'aegisCharges', ['attack'])),
+      n('tail', 'keystone', 'Ossuary Retribution', 'Blocking banks Bone-Shield Charges unleashed by your next attack as a vampiric wave; 20% less attack damage at 0 charges.', m('blockBladeSlash', 'flat', 16), g('blockBladeSlash', 'flat', 4.0, 'level'), m('blockChance', 'flat', 0.08), m('damage', 'more', -0.20, ['attack']), g('damage', 'more', 0.05, 'aegisCharges', ['attack'])),
     ],
   },
 
@@ -108,7 +108,7 @@ export const PASS11_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Scorched Return', '10% increased fire area of effect; 8% increased cooldown recovery rate with movement arts.', m('aoeRadius', 'increased', 0.10, ['fire']), m('cooldownRecovery', 'increased', 0.08, ['movement'])),
       n('', 'notable', 'Twin-Pyre Arrival', '+14 (+3.5 per level) Phoenix departure and arrival fire nova damage plus an ignited wake between both points; hitting enemies at both ends refunds 25% of the movement art\'s cooldown.', m('phoenixBlinkNova', 'flat', 14), g('phoenixBlinkNova', 'flat', 3.5, 'level')),
       n('tailA', 'notable', 'Ember-Pinion', '+16 (+4 per level) Phoenix nova damage; +10% fire penetration; +15% burn chance.', m('phoenixBlinkNova', 'flat', 16), g('phoenixBlinkNova', 'flat', 4.0, 'level'), m('firePen', 'flat', 0.10), m('apply_burn', 'flat', 0.15)),
-      n('tailB', 'notable', 'Ashen Recall', '18% increased cooldown recovery rate with movement arts; 14% increased fire area of effect; +12% fire resistance.', m('cooldownRecovery', 'increased', 0.18, ['movement']), m('aoeRadius', 'increased', 0.14, ['fire']), m('fireRes', 'flat', 0.12)),
+      n('tailB', 'notable', 'Ashen Recall', '+10 (+2 per level) Phoenix departure and arrival nova damage; 18% increased movement art cooldown recovery; +12% fire resistance.', m('phoenixBlinkNova', 'flat', 10), g('phoenixBlinkNova', 'flat', 2.0, 'level'), m('cooldownRecovery', 'increased', 0.18, ['movement']), m('fireRes', 'flat', 0.12)),
     ],
   },
 
@@ -122,7 +122,7 @@ export const PASS11_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Idol Cadence', '+0.35 Channel-Born Volatile Effigy spawn rate; 8% increased minion damage.', m('channelEffigyRate', 'flat', 0.35), m('minionDamage', 'increased', 0.08)),
       n('b', 'small', 'Hollow Kiln', '10% increased minion death-effect power; +8% movement speed while channeling.', m('minionDeathEffectPower', 'increased', 0.10), m('channelMobility', 'flat', 0.08)),
       n('', 'notable', 'Effigy Spinner', '+0.65 Channel-Born Volatile Effigy spawn rate (up to 3 active); 12% increased minion death-effect power.', m('channelEffigyRate', 'flat', 0.65), m('minionDeathEffectPower', 'increased', 0.12)),
-      n('tail', 'keystone', 'Loom of Living Idols', 'Channeling continuously births homing Volatile Effigies (+1.45 spawn rate, up to 4 active) that detonate for 20 (+5 per level) minion-scaled chaos damage; 18% increased minion death-effect power; your own channeled arts deal 30% less direct hit damage.', m('channelEffigyRate', 'flat', 1.45), m('minionDeathEffectPower', 'increased', 0.18), m('damage', 'more', -0.30, ['channel'])),
+      n('tail', 'keystone', 'Loom of Living Idols', 'Channeling births homing Volatile Effigies that detonate for Chaos damage; 30% less channeled direct hit damage.', m('channelEffigyRate', 'flat', 1.45), m('minionDeathEffectPower', 'increased', 0.18), m('damage', 'more', -0.30, ['channel'])),
     ],
   },
 

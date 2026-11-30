@@ -44,6 +44,9 @@ exports.bundleCoverage=async function bundleCoverage(server,repo,targets=false) 
   }}];
   const result=await build({stdin:{contents:[
     "import './src/main.ts';", "import * as c from './balance/visualCoverageCourse.mjs';",
+    ...(process.argv.includes('--combat-motion')?["import {combatMotionStudy} from './balance/combatMotionStudy.mjs'; window.combatMotionStudy=combatMotionStudy;"]:[]),
+    ...(process.argv.includes('--ground-pickups')?["import {groundPickupStudy} from './balance/groundPickupStudy.mjs'; window.groundPickupStudy=groundPickupStudy;"]:[]),
+    ...(process.argv.includes('--field-motion')?["import {fieldMotionStudy} from './balance/fieldMotionStudy.mjs'; window.fieldMotionStudy=fieldMotionStudy;"]:[]),
     ...(targets?["import * as targetEncounters from './balance/targetEncounterCourse.mjs';window.targetEncounters=targetEncounters;",
       "import {replays} from 'target-encounter-replays';window.targetEncounterReplays=replays;"]:[]),
     ...replays.map(([name])=>"import 'coverage-replay:"+name+"';"),'window.coverage=c;',

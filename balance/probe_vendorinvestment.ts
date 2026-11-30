@@ -128,11 +128,11 @@ w.player.pos = { ...w.bountyBoardsHere()[0].pos };
 const mixed: BountyPosting = { id: 'bounty_investment_writ', kind: 'charge', boardId: 'lastlight', zoneId: 'crossroads', beat: 0,
   pay: rollBudgetBountyPay(host, new Rng(12), 10, undefined, 'smith_writ') };
 w.bountyHands.push(mixed); w.activeQuests.push({ questId: mixed.id, zoneId: mixed.zoneId, fieldDone: true });
-const startDrops = w.drops.length, deeds = w.account.ledger[LEDGER_BOUNTY_CRAFT_DONE] ?? 0;
+const startShelf = w.bountyRewards.length, startCoarse = w.meta.essences.coarse ?? 0, deeds = w.account.ledger[LEDGER_BOUNTY_CRAFT_DONE] ?? 0;
 assert(w.turnInBounty(mixed.id)); assert(!w.turnInBounty(mixed.id));
-const rewards = w.drops.slice(startDrops);
-assert.equal(rewards.reduce((n, d) => n + (d.item.kind === 'essence' && d.item.essence === 'coarse' ? d.item.count : 0), 0),
+assert.equal((w.meta.essences.coarse ?? 0) - startCoarse,
   mixed.pay.essence!.find(c => c.essence === 'coarse')!.count);
 assert.equal(w.account.ledger[LEDGER_BOUNTY_CRAFT_DONE], deeds + 1);
-assert(rewards.some(d => d.item.kind === 'gear' && d.item.item.baseId === 'smith_writ' && d.item.item.ilvl === 10));
-console.log('PASS combined payout drops exact essence and the frozen-level writ and qualifies exactly once');
+const postedWrit = w.bountyRewards.slice(startShelf).find(r => r.item.baseId === 'smith_writ' && r.item.ilvl === 10);
+assert(postedWrit && w.claimBountyReward(postedWrit.item.uid));
+console.log('PASS combined payout delivers exact essence to purse, posts frozen-level writ to Claim Shelf, and claims to pack');

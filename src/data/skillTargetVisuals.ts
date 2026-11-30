@@ -92,7 +92,7 @@ export const SKILL_TETHERS: Readonly<Record<string, SkillTetherProfile>> = {
   pack: t('chain', 'fangs', 'sparks', 5),
   fallback: t('barbs', 'knot', 'runes', 4),
 };
-export const TARGET_VISUAL_STYLE = { life: 0.4, maxMarks: 8, ink: 0.92, outline: '#171923', tetherSegments: 48, tetherMarks: 12 };
+export const TARGET_VISUAL_STYLE = { life: 0.4, maxMarks: 8, ink: 0.92, outline: '#171923', tetherSegments: 48, tetherMarks: 12, tetherMarkSpacing: 34, tetherMarkRate: .8 };
 export function skillTetherProfile(id?: string): SkillTetherProfile {
   return id && Object.hasOwn(SKILL_TETHERS, id) ? SKILL_TETHERS[id] : SKILL_TETHERS.fallback;
 }

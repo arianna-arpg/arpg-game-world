@@ -22,7 +22,7 @@ export const PASSIVE_BRANCH_THEMES: Readonly<Record<string,PassiveBranchTheme>> 
 export const PASSIVE_BRANCH_PREFIXES: Readonly<Record<string,string>> = {
   spec_fire_:'fire',spec_cold_:'cold',spec_lightning_:'lightning',spec_melee_:'impact',spec_spell_:'arcana',spec_ranged_:'ranged',
   spec_instant_:'time',spec_timed_:'time',spec_channel_:'arcana',spec_swarm_:'nature',spec_skeleton_:'host',spec_archer_:'host',spec_mage_:'host',
-  spec_golem_:'devices',spec_stone_:'bastion',spec_bone_:'host',spec_flame_:'fire',spec_ice_:'cold',spec_blood_:'life',
+  spec_golem_:'devices',spec_totem_:'devices',spec_vanguard_:'host',spec_beast_:'nature',spec_saboteur_:'devices',spec_wire_:'devices',
   spec_close_:'impact',spec_middle_:'ranged',spec_far_:'ranged',spec_bulwark_:'bastion',spec_veil_:'arcana',spec_rhythm_:'tempo',
   weave_wayfarer_:'guile',weave_rooted_:'bastion',weave_skirmisher_:'tempo',weave_grappler_:'impact',weave_marksman_:'ranged',
   weave_munitions_:'devices',weave_alchemist_:'life',weave_affliction_:'entropy',weave_martyr_:'life',weave_shieldweaver_:'arcana',
@@ -156,6 +156,10 @@ export const PASSIVE_BRANCH_PREFIXES: Readonly<Record<string,string>> = {
   exp_p19_str_lava_puddle:'fire',exp_p19_for_block_integration:'bastion',exp_p19_prw_critical_blast:'impact',
   exp_p19_dex_recycling_charges:'devices',exp_p19_fin_transfusion_bleed:'life',exp_p19_int_hypothermia_shatter:'cold',
   exp_p19_wil_acid_armor_melt:'entropy',exp_p19_wis_turret_blink:'devices',exp_p19_cha_energy_extractor:'chorus',
+  // Pass 24 — Shenanigans & Transformative Archetypes
+  exp_p24_wis_glacial_avalanche:'cold',exp_p24_str_tectonic_meteor:'bastion',exp_p24_int_critical_meltdown:'fire',
+  exp_p24_wil_crimson_pop:'life',exp_p24_for_charnel_siege:'host',exp_p24_dex_daisy_chain:'devices',
+  exp_p24_cha_resonant_chorus:'chorus',exp_p24_fin_triangulated_cage:'devices',exp_p24_prw_feral_tag_team:'nature',
   ...Object.fromEntries(Object.entries({str:'impact',prw:'tempo',int:'arcana',wis:'host',fin:'guile',dex:'devices',for:'bastion',wil:'entropy',cha:'chorus'})
     .flatMap(([attribute,id])=>['route_','prep_route_','cross_','prep_cross_'].map(prefix=>[prefix+attribute+'_',id]))),
 };

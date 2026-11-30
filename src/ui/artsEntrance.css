@@ -1,0 +1,78 @@
+@property --arts-reach { syntax:'<number>'; inherits:true; initial-value:1; }
+@property --arts-ornament { syntax:'<number>'; inherits:true; initial-value:0; }
+
+@media (prefers-reduced-motion:no-preference) {
+  /* Pull a full-size roll from the selected ribbon. The same aperture then
+     uncovers the live page, including any content redrawn during the descent. */
+  [data-arts-opening] {
+    --arts-side:right;--arts-direction:1;
+    --arts-mouth:14px;--arts-rolled:36px;
+    --arts-roll:calc(var(--arts-rolled) - 13px * var(--folio-reveal));
+    --arts-seam:clamp(0px,calc(var(--arts-ribbon-y,0px) - var(--arts-rolled) / 2),max(0px,100% - var(--arts-rolled)));
+    --arts-lift:clamp(0,calc((var(--arts-reach) - .65) / .35),1);
+    --arts-top:calc((1 - var(--arts-lift)) * var(--arts-seam));
+    --arts-span:calc(var(--arts-mouth) + var(--arts-reach) * (100% - var(--arts-mouth)));
+    --arts-length:calc(var(--arts-roll) + var(--folio-reveal) * (100% - var(--arts-roll)));
+    mask:linear-gradient(#000,#000) var(--arts-side) top var(--arts-top) / var(--arts-span) var(--arts-length) no-repeat;
+    animation:arts-unroll var(--inv-arts-unroll-ms) both;
+  }
+  [data-arts-opening=left] { --arts-side:left;--arts-direction:-1; }
+  @keyframes arts-unroll {
+    from { --arts-reach:0;--folio-reveal:0;--arts-ornament:1;animation-timing-function:cubic-bezier(.24,.5,.42,1); }
+    26%,32% { --arts-reach:1;--folio-reveal:0;--arts-ornament:1;animation-timing-function:cubic-bezier(.38,.08,.24,1); }
+    80%,84% { --arts-reach:1;--folio-reveal:1;--arts-ornament:1;animation-timing-function:ease-out; }
+    to { --arts-reach:1;--folio-reveal:1;--arts-ornament:0; }
+    /* Return the native Wardrobe surface when the first strip unwinds. */
+    0%,32% { background:none;border-color:transparent;box-shadow:none; }
+    32.1%,to { background:revert-layer;border-color:revert-layer;box-shadow:revert-layer; }
+  }
+  [data-arts-opening] > :not(.arts-scroll-ornament) {
+    --arts-reach:1;--arts-ornament:0;
+    opacity:clamp(0,calc(var(--folio-reveal) * 12),1);
+  }
+  [data-arts-opening] > :is(.build-scroll,.build-rack,.build-wallet-header,.inv-frame-chrome) > * {
+    --folio-reveal:1;
+  }
+  .arts-scroll-ornament {
+    --scroll-fold:color-mix(in srgb,var(--inv-light) 68%,var(--inv-edge));
+    position:absolute;inset:0;z-index:6;overflow:hidden;pointer-events:none;
+    opacity:var(--arts-ornament);
+  }
+  .arts-scroll-tooling {
+    position:absolute;inset:3px;pointer-events:none;
+    --hairline:linear-gradient(var(--scroll-fold),var(--scroll-fold));
+    --linked:repeating-linear-gradient(45deg,transparent 0 4px,var(--inv-edge) 4px 5px,transparent 5px 9px);
+    background:var(--hairline) center 0 / 89% 1px,
+      var(--linked) center 2px / 87% 3px,
+      var(--hairline) left 1px center / 1px 94%,var(--hairline) right 1px center / 1px 94%,
+      var(--linked) left 3px center / 2px 91%,var(--linked) right 3px center / 2px 91%;
+    background-repeat:no-repeat;
+    opacity:clamp(0,calc(var(--folio-reveal) * 3.2),.78);
+  }
+  .arts-spindle-track {
+    position:absolute;inset:0;pointer-events:none;
+    transform:translate3d(0,calc(var(--arts-top) + var(--arts-length)),0);
+  }
+  .arts-spindle {
+    position:absolute;left:0;width:100%;height:var(--arts-rolled);display:block;
+    top:calc(-1 * var(--arts-rolled));
+    transform-origin:50% 100%;
+    transform:translate3d(calc(var(--arts-direction) * (1 - var(--arts-reach)) * (100% - var(--arts-mouth))),0,0)
+      scaleY(calc(var(--arts-roll) / var(--arts-rolled)));
+  }
+  .arts-wound-script { transform:translateY(calc(-56px * var(--folio-reveal))); }
+  .arts-spindle .runescript {
+    font-family:'Segoe UI Historic','Noto Sans Runic',sans-serif;
+    font-size:17px;letter-spacing:1px;fill:var(--inv-surface);
+    stroke:var(--scroll-fold);stroke-width:.8px;paint-order:stroke fill;
+  }
+  .arts-scroll-binding {
+    opacity:clamp(0,calc(1 - var(--folio-reveal) * 4),1);
+    transform:translateY(calc(-8px * min(1,var(--folio-reveal) * 4)));
+  }
+  .arts-scroll-socket {
+    position:absolute;right:0;top:var(--arts-seam);width:21px;height:var(--arts-rolled);
+    opacity:clamp(0,calc((1 - var(--arts-lift)) * 1.5),1);
+  }
+  [data-arts-opening=left] .arts-scroll-socket { right:auto;left:0;transform:scaleX(-1); }
+}

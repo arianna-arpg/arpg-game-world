@@ -136,7 +136,7 @@ export function frontScreenHtml(state: FrontScreenState): string {
     <div class="front-shell">
       <header class="front-header">
         <span class="front-chapter"><span aria-hidden="true">◇</span> ${text(cfg.chapter)}</span>
-        <span class="front-account">Account level <b>${state.accountLevel}</b></span>
+        <span class="front-account" title="${text(`${state.lifetimeEssence ?? 0} ${state.currency} lifetime`)}">Account level <b>${state.accountLevel}</b></span>
       </header>
       <main class="front-main">
         <div class="front-left">
@@ -176,10 +176,29 @@ export function frontScreenHtml(state: FrontScreenState): string {
   </div>`;
 }
 
+/** Each menu marks its own Back/Cancel button. Nested overlays are mounted after
+ * their parent, so one press invokes the frontmost visible owner's normal click. */
+export function handleFrontMenuBack(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing) return;
+  const back = Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-front-back]:enabled'))
+    .reverse().find(button => button.getClientRects().length > 0);
+  // A modal can leave its parent visible while it owns all input.
+  if (!back || back.closest('[inert]')) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (!event.repeat) back.click();
+}
+
 /** Local, disposable listeners: replacing the view cannot leak global handlers.
  * Preserve an existing focus target when asynchronous save hydration refreshes it. */
 export function bindFrontScreen(root: HTMLElement, previousFocus?: string): void {
   const view = root.querySelector<HTMLElement>('.front-screen')!;
+  const opener = root.dataset.frontOpener;
+  delete root.dataset.frontOpener;
+  view.addEventListener('click', event => {
+    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.front-nav button, [data-front-banner-open]') : null;
+    if (button?.id) root.dataset.frontOpener = button.id;
+  }, true);
   bindFrontAtmosphere(view);
   view.addEventListener('keydown', e => {
     // The global gameplay Tab bind must not suppress native focus traversal.
@@ -196,7 +215,8 @@ export function bindFrontScreen(root: HTMLElement, previousFocus?: string): void
   requestAnimationFrame(() => {
     if (!view.isConnected || root.classList.contains('hidden')) return;
     const previous = previousFocus ? view.querySelector<HTMLButtonElement>(`#${CSS.escape(previousFocus)}:not(:disabled)`) : null;
-    if (previous) previous.focus({ preventScroll: true });
+    const returning = previous ?? (opener ? view.querySelector<HTMLButtonElement>(`#${CSS.escape(opener)}:enabled`) : null);
+    if (returning) returning.focus({ preventScroll: true });
     else if (document.activeElement === document.body) view.querySelector<HTMLButtonElement>('.front-primary')?.focus({ preventScroll: true });
   });
 }

@@ -65,7 +65,14 @@ export const itemsTab: DevTabDef = {
     const flagsRow = hrow('10px');
     const fill = check('fill remaining affix slots randomly', true);
     const superior = check('superior (common only)', false);
-    flagsRow.append(fill.el, superior.el);
+    const exalted = check('exalted T0 1st affix (rare)', false);
+    const potencyLbl = document.createElement('span');
+    potencyLbl.textContent = 'potency:';
+    css(potencyLbl, { color: DEV_UI.textDim, fontSize: '11px' });
+    const potencyIn = numInput(0, 0, 10);
+    potencyIn.step = '0.5';
+    potencyIn.title = 'Content Roll Potency (0 = baseline, 1..4 = Fracture / Breach / Sovereign scaling)';
+    flagsRow.append(fill.el, superior.el, exalted.el, potencyLbl, potencyIn);
 
     // ---------------------------------------------------------- affix picker --
     const affixHead = section('Affixes');
@@ -114,16 +121,18 @@ export const itemsTab: DevTabDef = {
       btn('Pure random drop @ ilvl', () => {
         const w = runActive();
         if (!w) { flash('start a run first'); return; }
-        const item = rollItem({ ilvl: ilvlOf() });
+        const p = potencyOf();
+        const item = rollItem({ ilvl: ilvlOf(), ...(p > 0 ? { potency: p } : {}) });
         if (!item) { flash('roll failed (empty pool?)'); return; }
         // owed: a dev conjure lands even where THE SPOILS LAW seals mints.
         w.dropGearAt(w.player.pos, item, undefined, true);
-        flash(`dropped ${item.name} (${item.rarity}, ilvl ${item.ilvl}) — the kill-path lottery`);
+        flash(`dropped ${item.name} (${item.rarity}, ilvl ${item.ilvl}${p > 0 ? `, potency ${p}` : ''}) — the kill-path lottery`);
       }),
     );
 
     // -------------------------------------------------------------- state ---
     const ilvlOf = (): number => Math.max(1, parseInt(ilvlIn.value, 10) || 1);
+    const potencyOf = (): number => Math.max(0, parseFloat(potencyIn.value) || 0);
     const rarityOf = (): ItemRarity => (raritySel.value as ItemRarity) ?? 'rare';
     const baseOf = (): string => baseSel.value;
 
@@ -249,6 +258,7 @@ export const itemsTab: DevTabDef = {
         opts.affixes = [...picks.entries()].map(([id, tier]) => (
           tier === NATURAL ? { id } : { id, tier: Number(tier) }));
         opts.fillRandom = fill.box.checked;
+        if (rarity === 'rare' && exalted.box.checked) opts.exaltedSlot = 0;
       }
       if (rarity === 'common') opts.superior = superior.box.checked;
       if (sockSel.value !== NATURAL) opts.sockets = Number(sockSel.value);
@@ -259,8 +269,9 @@ export const itemsTab: DevTabDef = {
      *  that path lives in rollItem, so route there (forceable via base). */
     const mint = (): ReturnType<typeof forgeItem> => {
       const opts = forgeOpts();
+      const p = potencyOf();
       if (opts.rarity === 'unique' && !opts.uniqueId) {
-        return rollItem({ ilvl: opts.ilvl, rarity: 'unique', baseId: opts.baseId });
+        return rollItem({ ilvl: opts.ilvl, rarity: 'unique', baseId: opts.baseId, ...(p > 0 ? { potency: p } : {}) });
       }
       return forgeItem(opts);
     };
@@ -273,12 +284,18 @@ export const itemsTab: DevTabDef = {
       }
       const d = describeItem(item);
       const dim = (t: string): string => `<div style="color:${DEV_UI.textDim}">${t}</div>`;
+      const tagCol = (tag: string): string =>
+        tag.startsWith('EXALT') ? '#e69cff'
+          : tag.startsWith('SEALED') ? '#b89c6f'
+            : tag.startsWith('EX') ? '#7ab4ff'
+              : tag.startsWith('CRAFT') ? '#d4b475'
+                : DEV_UI.textDim;
       const lines: string[] = [
         `<div style="color:${d.color};font-weight:bold">${d.title}</div>`,
         dim(d.baseLine), dim(d.reqLine),
         ...d.defense.map(t => `<div${t.augmented ? ' style="color:#8fa3e8"' : ''}>${t.text}</div>`),
         ...d.implicit.map(t => `<div style="color:#9ab0d0">${t}</div>`),
-        ...d.affix.map(a => `<div>${a.text} <span style="color:${DEV_UI.textDim};font-size:10px">${a.tag}</span></div>`),
+        ...d.affix.map(a => `<div>${a.text} <span style="color:${tagCol(a.tag)};font-size:10px;font-weight:bold">${a.tag}</span></div>`),
         ...d.unique.map(t => `<div style="color:#d0a050">${t}</div>`),
         ...(d.sockets ?? []).map(s => `<div><span style="color:${s.color}">${s.glyph}</span> ${s.name}</div>`),
         ...(d.epitaph ? [`<div style="color:#c080ff">${d.epitaph.name}: ${d.epitaph.lines.join(' · ')}</div>`] : []),
@@ -321,8 +338,8 @@ export const itemsTab: DevTabDef = {
       }
       onState();
     });
-    for (const el of [ilvlIn, qualitySel, sockSel]) el.addEventListener('change', onState);
-    for (const c of [fill, superior]) c.box.addEventListener('change', onState);
+    for (const el of [ilvlIn, qualitySel, sockSel, potencyIn]) el.addEventListener('change', onState);
+    for (const c of [fill, superior, exalted]) c.box.addEventListener('change', onState);
 
     pane.append(rowA, rowB, uniqueRow, flagsRow, affixHead, affixFilterRow, affixWrap, previewHead, preview, actions);
 

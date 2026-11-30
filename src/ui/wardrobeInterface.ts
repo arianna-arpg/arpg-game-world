@@ -65,8 +65,8 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
             <button type="button" class="folio-tab" data-interface-tab="Skills" aria-pressed="false">Arts</button>
           </div>
           <div class="build-ribbons" style="--build-rail:34px">
-            <button class="build-ribbon" type="button" data-interface-page="Inventory" aria-pressed="true" aria-expanded="true"><span class="build-ribbon-label">${iconSvg('bag','folio-ribbon-icon')} INVENTORY</span></button>
-            <button class="build-ribbon" type="button" data-interface-page="Skills" aria-pressed="false" aria-expanded="false"><span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} ARTS</span></button>
+            <button class="build-ribbon" type="button" data-interface-page="Inventory" aria-pressed="true" aria-expanded="true"><span class="build-ribbon-label">${iconSvg('bag','folio-ribbon-icon')} <span class="build-ribbon-name">INVENTORY</span></span></button>
+            <button class="build-ribbon" type="button" data-interface-page="Skills" aria-pressed="false" aria-expanded="false"><span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} <span class="build-ribbon-name">ARTS</span></span></button>
           </div>
           <div data-preview-pane="Inventory"><h3 class="folio-section-title">Equipped</h3>
             <div class="equipment-figure wd-gear-board">${['helmet','chest','gloves'].map(id => `<span>${equipmentFaceHtml(id)}</span>`).join('')}</div>
@@ -90,7 +90,7 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
       </div>
       <button data-interface-default>Restore default preview</button>
       <p class="wd-note" data-interface-note role="status">Saved on this device across characters.</p>
-    </div></div>`, footer:'<button class="wd-primary" data-interface-save>Save interface style</button><button data-interface-back>Back to Wardrobe</button>' });
+    </div></div>`, footer:'<button class="wd-primary" data-interface-save>Save interface style</button><button data-interface-back data-front-back>Back to Wardrobe</button>' });
   const preview = root.querySelector<HTMLElement>('[data-interface-preview]')!;
   decorateInventoryPanel(preview);
   const note = root.querySelector<HTMLElement>('[data-interface-note]')!;

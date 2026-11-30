@@ -9,6 +9,51 @@
   --folio-lining:linear-gradient(135deg,var(--folio-etch) 0 1px,transparent 1px) 3px 3px / 4px 4px no-repeat,
     linear-gradient(145deg,var(--inv-raised),var(--inv-surface));
 }
+
+/* One inherited clock survives live bag redraws. The lining is the panel's
+   normal Wardrobe material; only the thread and its moving highlight are extra. */
+@property --folio-reveal { syntax:'<number>'; inherits:true; initial-value:1; }
+@property --pack-glint { syntax:'<number>'; inherits:false; initial-value:0; }
+@media (prefers-reduced-motion:no-preference) {
+  #inventory[data-pack-opening] :is(.inv-frame-chrome::before,[data-bag-grid]::after) {
+    --pack-glint:clamp(0,min(var(--folio-reveal) * 8,(1 - var(--folio-reveal)) * 4),1);
+  }
+  #inventory[data-pack-opening] :is(.build-ribbons,.inventory-wallet,.equipment-figure),
+  #inventory[data-pack-opening] [data-pack-layer=bag] > :not([data-bag-grid]),
+  #inventory[data-pack-opening] [data-bag-grid] > * {
+    --folio-reveal:1;
+  }
+  #inventory[data-pack-opening] .inv-frame-chrome::before {
+    content:'';position:absolute;inset:3px;pointer-events:none;
+    --thread:color-mix(in srgb,var(--inv-light) 76%,var(--inv-edge));
+    --across:clamp(0%,calc((var(--folio-reveal) - .04) * 375%),100%);
+    --down:clamp(0%,calc((var(--folio-reveal) - .28) * 225%),100%);
+    --hem:clamp(0%,calc((var(--folio-reveal) - .68) * 180%),50%);
+    background:
+      linear-gradient(90deg,var(--thread),var(--inv-light),var(--thread)) center top / var(--across) 1px,
+      repeating-linear-gradient(to bottom,var(--thread) 0 4px,transparent 4px 7px) left top / 1px var(--down),
+      repeating-linear-gradient(to bottom,var(--thread) 0 4px,transparent 4px 7px) right top / 1px var(--down),
+      linear-gradient(var(--thread),var(--thread)) bottom left / var(--hem) 1px,
+      linear-gradient(var(--thread),var(--thread)) bottom right / var(--hem) 1px;
+    background-repeat:no-repeat;opacity:var(--pack-glint);
+  }
+  #inventory[data-pack-opening] [data-pack-layer] {
+    opacity:clamp(0,calc((var(--folio-reveal) - var(--pack-at)) * 3.1),1);
+  }
+  #inventory[data-pack-opening] [data-pack-layer=equipment] { --pack-at:.07; }
+  #inventory[data-pack-opening] [data-pack-layer=bag] { --pack-at:.19; }
+  #inventory[data-pack-opening] [data-bag-grid]::after {
+    content:'';position:absolute;inset:0;pointer-events:none;
+    --pick:clamp(-20%,calc(var(--folio-reveal) * 185% - 39%),130%);
+    background:linear-gradient(113deg,transparent calc(var(--pick) - 20%),var(--inv-bloom) calc(var(--pick) - 3%),
+      color-mix(in srgb,var(--inv-light) 22%,transparent) var(--pick),transparent calc(var(--pick) + 2%));
+    opacity:var(--pack-glint);
+  }
+  :is(#inventory[data-pack-opening],[data-arts-opening]) .inv-heading-line.main {
+    transform-origin:left;transform:scaleX(calc(.18 + .82 * var(--folio-reveal)));
+  }
+}
+
 .folio-heading-icon,.folio-ribbon-icon { width:1.12em;height:1.12em;vertical-align:-.17em;color:var(--inv-light);pointer-events:none; }
 .folio-heading-icon { margin-right:3px; }
 .panel h3.folio-section-title {
@@ -137,6 +182,18 @@
 .inspection-tooltip .tt-title { padding-right:20px;color:var(--inv-title);font:600 15px/1.2 var(--inv-heading-font);cursor:grab;touch-action:none;user-select:none; }
 #tooltip.tt-interactive .tt-title { cursor:grab;touch-action:none;user-select:none; }
 :is(#tooltip,.inspection-tooltip)[data-inspect-drag] .tt-title { cursor:grabbing; }
+#tooltip:not(.tt-interactive) .tt-alt-detail { display:none; }
+#tooltip:is(.tt-interactive,[data-inspect-on]) .tt-alt-hint { display:none; }
+#tooltip.tt-interactive.tt-has-alt-detail { max-width:min(360px,calc((100vw - 8px) / var(--ui-scale, 1))); }
+.tt-alt-hint { margin-top:5px;color:var(--text-dim,#8f889a);font-size:10px;font-style:italic; }
+.tt-alt-detail,.tt-passive-detail { margin-top:6px;padding-top:5px;border-top:1px dashed var(--panel-border,#4a4458); }
+.tt-passive-rows { margin:0;font-size:10.5px; }
+.tt-passive-rows > div { display:grid;grid-template-columns:minmax(84px,auto) minmax(0,1fr);align-items:baseline;gap:3px 10px;padding:2.5px 0;border-bottom:1px solid rgba(255,255,255,0.06); }
+.tt-passive-rows > div:last-child { border-bottom:0;padding-bottom:0; }
+.tt-passive-rows dt { color:var(--gold,#d8b878);font-weight:600;white-space:nowrap; }
+.tt-passive-rows dd { margin:0;color:var(--text,#e6dfd3);text-align:left;line-height:1.35; }
+.tt-passive-rows > div.tt-branch-active dt { color:#ffe29a; }
+.tt-passive-rows > div.tt-branch-muted { opacity:0.64; }
 .inspection-tooltip .tt-meta { margin-top:7px;color:var(--inv-muted); }
 .inspection-tooltip [data-inspect-close] { float:right;padding:1px 5px;border:0;background:transparent;color:var(--inv-muted);font:16px/1 sans-serif; }
 .sheet-tab-description { margin:5px 0; }

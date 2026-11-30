@@ -3,7 +3,8 @@ import type { MemoryRecallResult } from '../engine/memories';
 import type { Seat, World } from '../engine/world';
 
 export const MEMORY_RECALL_UI_CFG = {
-  width: 470, minWidth: 280, edge: 8, gap: 14, topFraction: 0.08,
+  // At the compact width the item rows wrap while Recall and Open All stay reachable.
+  width: 470, minWidth: 240, edge: 8, gap: 14, topFraction: 0.08,
   intervalMs: 120, refreshMs: 250,
 };
 

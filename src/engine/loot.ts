@@ -43,8 +43,12 @@ export type LootEntry =
        *  promote to magic; skipped where the base can't carry it) — the
        *  THEMED-CACHE lever. See RollItemOpts.withFamily. */
       withFamily?: string;
+      /** Bind one affix from this FAMILY into the item's dedicated SEALED 7th slot. */
+      withSealedFamily?: string;
+      /** Content Roll Potency bonus added onto the table & context potency. */
+      potencyBonus?: number;
     }
-  | { weight: number; kind: 'unique'; uniqueId?: string; category?: ItemCategory; ilvlBonus?: number }
+  | { weight: number; kind: 'unique'; uniqueId?: string; category?: ItemCategory; ilvlBonus?: number; potencyBonus?: number }
   /** A VESTIGE bundle (id omitted = weighted pick from the registry). */
   | { weight: number; kind: 'vestige'; id?: string; count?: number | [number, number] }
   | { weight: number; kind: 'memory'; memoryKind?: MemoryKind; sourceId?: string; count?: number | [number, number] }
@@ -60,6 +64,8 @@ export interface LootRoll {
 
 export interface LootTableDef {
   id: string;
+  /** Innate Content Roll Potency of this table tier (bosses, hoards, caches). */
+  potency?: number;
   rolls: LootRoll[];
 }
 
@@ -79,6 +85,10 @@ export interface LootCtx {
    *  unconstrained item pulls may swap into the theme's base pool at
    *  MI_CFG.chance — through every nested table. */
   miTheme?: string;
+  /** Content Roll Potency earned from peril tier, elite rarity, rich ground,
+   *  surges, and altars — elevates affix tiers & roll percentiles across every
+   *  dropped rarity without cannibalizing Commons or Magics. */
+  potency?: number;
 }
 
 /** The kill-path levers (world.rollDrops reads these — never literals there).
@@ -102,6 +112,30 @@ export const DROP_CFG = {
   eliteBonusItemRolls: { normal: 0, magic: 0, rare: 1, champion: 1, crowned: 2 } as Record<MonsterRarity, number>,
   /** Crowned leaders promote their bonus rolls onto the apex table. */
   eliteBonusTable: { normal: 'world_gear', magic: 'world_gear', rare: 'world_gear', champion: 'world_gear', crowned: 'crowned_gear' } as Record<MonsterRarity, string>,
+  /** Innate Content Roll Potency contributed by enemy elite rarity & bosses. */
+  elitePotency: { normal: 0, magic: 0.25, rare: 0.65, champion: 1.10, crowned: 1.75 } as Record<MonsterRarity, number>,
+  bossPotency: 1.25,
+  /** Roll Potency gained per +1.0 of Rich Ground (`zone.bounty` above 1.0). */
+  potencyFromBounty: 0.45,
+  /** Roll Potency gained per +1.0 of World Event Severity above 1.0. */
+  potencyFromSeverity: 0.60,
+  /** Dynamic Roll Potency contributed by opt-in, escalating world mechanics
+   *  (Fractures, Breaches/Extractions, Abyssal Descents, off-graph Realms,
+   *  commissioned Bounty Marks, and named Event Apex foes). */
+  eventPotency: {
+    fractureBase: 0.45,
+    fracturePerChasm: 0.15,
+    fractureDivertedBonus: 0.30,
+    fractureRiftBase: 0.90,
+    encounterScaleRate: 0.35,
+    encounterEscalationBonus: 0.45,
+    descentPerDepth: 0.12,
+    descentMax: 1.60,
+    realmBase: 0.75,
+    realmRewardSlope: 0.25,
+    bountyMarkBonus: 0.40,
+    eventApexBonus: 0.55,
+  },
   /** Nesting rope — a cyclic table chain stops, never hangs a kill burst. */
   maxTableDepth: 8,
 };
@@ -270,19 +304,24 @@ function resolveEntry(entry: LootEntry, ctx: LootCtx, depth: number, out: LootRe
       if (!baseId && !entry.category && ctx.miTheme && rng() < MI_CFG.chance) {
         baseId = pickThemedBase(ctx.miTheme, ctx.ilvl + (entry.ilvlBonus ?? 0), rng) ?? undefined;
       }
+      const potency = Math.max(0, (ctx.potency ?? 0) + (entry.potencyBonus ?? 0));
       const item = rollItem({
         ilvl: ctx.ilvl + (entry.ilvlBonus ?? 0), rng,
         category: entry.category, baseId,
         rarity: entry.rarity, rarityWeights: entry.rarityWeights,
         ...(entry.withFamily !== undefined ? { withFamily: entry.withFamily } : {}),
+        ...(entry.withSealedFamily !== undefined ? { withSealedFamily: entry.withSealedFamily } : {}),
+        ...(potency > 0 ? { potency } : {}),
       });
       if (item) out.push({ kind: 'item', item });
       return;
     }
     case 'unique': {
+      const potency = Math.max(0, (ctx.potency ?? 0) + (entry.potencyBonus ?? 0));
       const item = rollItem({
         ilvl: ctx.ilvl + (entry.ilvlBonus ?? 0), rng,
         rarity: 'unique', uniqueId: entry.uniqueId, category: entry.category,
+        ...(potency > 0 ? { potency } : {}),
       });
       if (item) out.push({ kind: 'item', item });
       return;
@@ -308,12 +347,15 @@ function resolveInto(tableId: string, ctx: LootCtx, depth: number, out: LootResu
     warnOnce(`missing:${tableId}`, `unknown loot table '${tableId}'`);
     return;
   }
-  const rng = ctx.rng ?? Math.random;
+  const nextCtx = table.potency
+    ? { ...ctx, potency: (ctx.potency ?? 0) + table.potency }
+    : ctx;
+  const rng = nextCtx.rng ?? Math.random;
   for (const roll of table.rolls) {
     const n = drawCount(roll.count, rng);
     for (let i = 0; i < n; i++) {
       const entry = pickEntry(roll.entries, rng);
-      if (entry) resolveEntry(entry, ctx, depth, out);
+      if (entry) resolveEntry(entry, nextCtx, depth, out);
     }
   }
 }

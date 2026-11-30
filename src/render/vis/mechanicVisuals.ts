@@ -118,14 +118,15 @@ export function drawMechanicMarks(ctx: CanvasRenderingContext2D, marks:readonly 
 export function drawMechanicField(ctx: CanvasRenderingContext2D, field: MechanicField, time: number): void {
   const art = MECHANIC_FIELDS[field.kind];
   if (!art || field.remain <= 0) return;
-  const {x,y} = field.pos, phase = time * 2.8 + x * .035, beat = Math.sin(phase);
+  const {x,y} = field.pos, offset = (field.layoutSeed ?? 0) % (Math.PI * 2);
+  const phase = time * 2.8 + offset, beat = Math.sin(phase);
   ctx.save(); ctx.globalAlpha *= Math.min(1, field.remain * 4);
   if ('ground' in art && field.radius) {
     // Petals, cracks, notes and forks break up the footprint even between pulses.
     ctx.fillStyle = withAlpha(art.color,.055); ctx.strokeStyle = withAlpha(art.color,.28);
     ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x,y,field.radius,0,Math.PI*2); ctx.fill(); ctx.stroke();
     for (let i=0;i<7;i++) {
-      const angle = (i + .15*Math.sin(x+y))*Math.PI*2/7;
+      const angle = (i + .15*Math.sin(offset))*Math.PI*2/7;
       const distance = field.radius * (.65 + .11*Math.sin(phase+i));
       ctx.save(); ctx.translate(x+Math.cos(angle)*distance,y+Math.sin(angle)*distance); ctx.rotate(angle);
       ctx.fillStyle = withAlpha(art.color,.32); drawSkillMark(ctx,art.ground,Math.min(10,field.radius*.1),.5); ctx.restore();

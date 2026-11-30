@@ -3,6 +3,7 @@ import './ui/memoryBanners.css';
 import './ui/passiveTreeArt.css';
 import './ui/brand.css';
 import './ui/frontScreen.css';
+import { handleFrontMenuBack } from './ui/frontScreen';
 import './ui/sideScreen.css';
 import './ui/codexShell.css';
 import './ui/interfaceStyle.css';
@@ -146,6 +147,10 @@ import { healMercEngagements, releaseMercsOf } from './meta/mercs';
 import type { Settings } from './meta/settings';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
+// Run after modal capture handlers and before a menu key can become gameplay input.
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !running) handleFrontMenuBack(event);
+});
 const input = new Input(canvas);
 const loadingScreen = new LoadingScreen(() => { input.clearForLoading(); barPress = null; });
 
@@ -547,11 +552,14 @@ const dialogue: DialogueUI = new DialogueUI({
   }, changed),
 });
 ui.enrollConversation(dialogue);
+let frameDialogueLayoutSynced = false;
 renderer.npcDialogueOwner = () => dialogue.session.reading?.offer.speakerId ?? null;
 renderer.npcDialogueAvailable = () => frameDialogueAvail ?? computeDialogueAvailable();
 renderer.onNpcDialogue = (w, line, focusId) => {
+  const wasOpen = dialogue.open;
   dialogue.setAvailable(renderer.npcDialogueAvailable());
-  dialogue.sync(w, line, focusId);
+  dialogue.sync(w, line, focusId, frameDialogueLayoutSynced && wasOpen);
+  frameDialogueLayoutSynced = false;
   ui.syncConversation();
 };
 // A consumed dialogue button stays out of gameplay until physically released,
@@ -2078,7 +2086,11 @@ function tick(now: number): void {
     ui.folioSync();
     frameDialogueAvail = computeDialogueAvailable();
     dialogue.setAvailable(frameDialogueAvail);
-    dialogue.syncLayout(); // only the reader; serviceWorkspace owns service geometry
+    frameDialogueLayoutSynced = false;
+    if (dialogue.open) {
+      dialogue.syncLayout(); // only the reader; serviceWorkspace owns service geometry
+      frameDialogueLayoutSynced = true;
+    }
     // THE MENU BAR (ui/menubar.ts): shown for a live run — never over the
     // flow screens, never under the Mu hub's HUD veil.
     // THE MENU BUTTON IS THE SHELL'S DOOR (2026-09-11, her ask): it stands
@@ -2553,10 +2565,8 @@ function broadcastSnapshot(): void {
 
 /** Client: apply the latest host snapshot — INTERPOLATED prev→latest over one
  *  snapshot interval — to the render-shell world and draw it (no sim runs here;
- *  the host owns the simulation). Actor POSITIONS + facing are smoothed via the
- *  prev→latest lerp; renderer effects keyed on performance.now() (aura/dome/font
- *  pulses, spins) advance locally; everything else sampled from the snapshot
- *  (cast-bar fill, item/orb bobs) steps at the 20Hz wire rate — acceptable for MVP. */
+ *  the host owns the simulation). Actors, flights, tethers, cast warnings and fading
+ *  effects share a sampled clock. Input prediction then positions the local hero. */
 function clientApplyAndRender(dt: number): void {
   snapAccum += dt;
   const alpha = Math.min(1, snapAccum / SNAP_INTERVAL);

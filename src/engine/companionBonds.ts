@@ -199,7 +199,8 @@ export class CompanionBonds {
       if (beast.downed) {
         if (spec.reviveSeconds) {
           beast.companionReviveRemaining ??= spec.reviveSeconds;
-          beast.companionReviveRemaining = Math.max(0, beast.companionReviveRemaining - dt);
+          const revMul = 1 + Math.max(0, owner.sheet.get('beastReviveSpeed'));
+          beast.companionReviveRemaining = Math.max(0, beast.companionReviveRemaining - dt * revMul);
           if (beast.companionReviveRemaining <= 0) this.w.reviveCompanion(beast, 1);
         } else beast.companionReviveRemaining = undefined;
         continue;

@@ -89,6 +89,8 @@ export interface QuickeningSurge {
   /** ZoneDef.bounty fold while quickened (the kill-path rich-ground lever,
    *  read live at rollDrops — never stamped, never persisted). */
   bountyMul: number;
+  /** Content Roll Potency bonus granted to drops on quickened ground. */
+  potencyBonus?: number;
   /** Drop the zone's memory at the window's edges: onSurge = the re-mint
    *  that makes re-exploring pay; onFade = the revert that makes "exactly
    *  as it had been" true on the next entry. */
@@ -292,6 +294,11 @@ export class QuickeningField implements WorldOverlay {
   /** Kill-path bounty fold (1 = untouched) — read live at rollDrops. */
   bountyMulAt(zoneId: string): number {
     return this.arcs.some(a => a.zoneId === zoneId) ? this.cfg.bountyMul : 1;
+  }
+
+  /** Content Roll Potency fold (0 = untouched) — read live at rollDrops/chests. */
+  potencyAt(zoneId: string): number {
+    return this.arcs.some(a => a.zoneId === zoneId) ? (this.cfg.potencyBonus ?? 0) : 0;
   }
 
   /** Engine note-backs (idempotent; unknown ids are a quiet no-op). */

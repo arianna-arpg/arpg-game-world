@@ -26,7 +26,7 @@ export const PASS20_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Vein-Forged Grip', '+18 maximum life; 10% increased physical damage.', m('life', 'flat', 18), m('damage', 'increased', 0.10, ['physical'])),
       n('a', 'small', 'Arterial Toll', '10% of mana cost paid as life; +14 maximum life.', m('costToLife', 'flat', 0.10), m('life', 'flat', 14)),
       n('b', 'small', 'Sanguine Temper', '+15% of recent life spent on art costs added as flat physical damage.', m('lifeCostToPhys', 'flat', 0.15)),
-      n('', 'keystone', 'Crimson Tithe', 'Expending life as an art cost banks life spent over the last 4 seconds (up to 40% maximum life) and adds 35% of that bank as flat physical damage on hits; 20% of mana costs are paid as life; 10% less passive life regeneration.', m('lifeCostToPhys', 'flat', 0.35), m('costToLife', 'flat', 0.20), m('lifeRegen', 'more', -0.10)),
+      n('', 'keystone', 'Crimson Tithe', 'Life spent on arts banks flat Physical hit damage; 20% of mana costs are paid as life; 10% less life regeneration.', m('lifeCostToPhys', 'flat', 0.35), m('costToLife', 'flat', 0.20), m('lifeRegen', 'more', -0.10)),
       n('tailA', 'notable', 'Hemorrhagic Edge', '+30% additional recent life-cost converted to flat physical damage; +10% armor penetration.', m('lifeCostToPhys', 'flat', 0.30), m('armorPen', 'flat', 0.10)),
       n('tailB', 'notable', 'Iron-Blood Reserve', '+40 maximum life; +15% healing received; 15% of mana cost paid as life.', m('life', 'flat', 40), m('healTaken', 'increased', 0.15), m('costToLife', 'flat', 0.15)),
     ],
@@ -103,7 +103,7 @@ export const PASS20_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Shared Conduit', '8% increased mana reservation efficiency; 10% increased mana regeneration.', m('manaReserveEff', 'increased', 0.08), m('manaRegen', 'increased', 0.10)),
       n('', 'keystone', 'Sovereign Reserve', '30% increased mana reservation efficiency for toggle auras, strobes, Hexbrand, and persistent minion contracts; +25 maximum mana; active arts cost 10% more mana.', m('manaReserveEff', 'increased', 0.30), m('mana', 'flat', 25), m('manaUseCost', 'more', 0.10)),
       n('tailA', 'notable', 'Grand Charter', '20% increased mana reservation efficiency; +0.25 flat damage per point of reserved mana.', m('manaReserveEff', 'increased', 0.20), m('reservedDamage', 'flat', 0.25)),
-      n('tailB', 'notable', 'Sustained Chorus', '15% increased aura area of effect; 15% increased minion maximum life.', m('aoeRadius', 'increased', 0.15, ['aura']), m('minionLife', 'increased', 0.15)),
+      n('tailB', 'notable', 'Sustained Chorus', '10% increased mana reservation efficiency; cooldown casts rally minions with 40%-potency Retinue Command-Surge; 15% increased aura area of effect.', m('manaReserveEff', 'increased', 0.10), m('retinueCommandSurge', 'flat', 0.40), m('aoeRadius', 'increased', 0.15, ['aura'])),
     ],
   },
 
@@ -133,7 +133,7 @@ export const PASS20_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Patient Moss', '12% increased life regeneration; 10% slower ward decay.', m('lifeRegen', 'increased', 0.12), m('wardDecay', 'more', -0.10)),
       n('', 'keystone', 'Verdant Aegis', '35% of your passive life regeneration per second is converted into continuous Ward generation over time; +1% maximum life regenerated per second; 15% less maximum energy shield.', m('lifeRegenToWard', 'flat', 0.35), m('lifeRegenPct', 'flat', 0.01), m('energyShield', 'more', -0.15)),
       n('tailA', 'notable', 'Heartwood Mantle', '+20% additional life regeneration converted to Ward; 18% slower ward decay; 18% increased ward gained.', m('lifeRegenToWard', 'flat', 0.20), m('wardDecay', 'more', -0.18), m('wardGain', 'increased', 0.18)),
-      n('tailB', 'notable', 'Overflowing Vitality', '+1.2% maximum life regenerated per second; 20% increased life regeneration; +30 maximum life.', m('lifeRegenPct', 'flat', 0.012), m('lifeRegen', 'increased', 0.20), m('life', 'flat', 30)),
+      n('tailB', 'notable', 'Overflowing Vitality', 'Near full Life, excess regeneration boils a 45%-potency Vital Steam pulse every 2s; +1.0% maximum life regenerated per second and 16% increased life regeneration.', m('vitalOverboil', 'flat', 0.45), m('lifeRegenPct', 'flat', 0.01), m('lifeRegen', 'increased', 0.16)),
     ],
   },
 

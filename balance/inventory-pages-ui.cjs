@@ -32,6 +32,7 @@ app.whenReady().then(async () => {
       w.account.ledger.odyssey_stage_2 = 1;
       const skill = [...w.localSeat.meta.knownSkills.values()].find(p => p.def.tree).def.id;
       w.account.memorySecondary.add('skill:' + skill);
+      w.account.memoryProven.add('skill:' + skill);
       s.keybinds.panelSkills = 'k';
       ui.hideAll(); ui.folioSync();
       const checks = [];

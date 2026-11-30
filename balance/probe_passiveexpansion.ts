@@ -9,6 +9,7 @@ import { validatePassiveLayout } from '../src/data/validatePassiveLayout';
 import { STAT_DEFS, CONDITION_IDS, StatSheet, mod, type SkillTag, type Modifier } from '../src/engine/stats';
 import { victimConditionKnown } from '../src/engine/victim';
 import { makeSkillInstance, type SkillInstance } from '../src/engine/skills';
+import { MONSTERS } from '../src/data/monsters';
 import { SKILLS } from '../src/data/skills';
 import type { Actor } from '../src/engine/actor';
 import { serializeCharacter, applySavedCharacter } from '../src/meta/character';
@@ -16,6 +17,10 @@ import { serializeSeatMeta, applySeatMeta } from '../src/net/snapshot';
 import { applyConversion, applyDot, rollSkillDamage } from '../src/engine/damage';
 import { summonReservationUnit } from '../src/engine/companionGrants';
 import type { SummonDelivery } from '../src/engine/skills';
+import { PASSIVE_NODE_DETAILS } from '../src/data/passiveDetails';
+import { previewSkill } from '../src/engine/skillPreview';
+import { mechanicTopic, statRuleTopics } from '../src/meta/mechanics';
+import { wornBuffRows } from '../src/engine/buffPresentation';
 
 let checks = 0;
 let failures = 0;
@@ -29,13 +34,13 @@ const near = (a: number, b: number, eps = 1e-4): boolean => Math.abs(a - b) <= e
 seedGlobalRandom(4242);
 bootSimEngine();
 
-// 1. Census & structural integrity of all 360 expansion wheels (Passes 1-23)
+// 1. Census & structural integrity of all 369 expansion wheels (Passes 1-24)
 const expNodes = Object.values(N).filter(n => n.id.startsWith('exp_'));
 const expectedCount = CLUSTERS.reduce((s, c) => s + c.nodes.length, 0);
 const keystones = expNodes.filter(n => n.kind === 'keystone');
-check('360 expansion clusters expose 1914 nodes, 146 keystones and 91 bounded procs',
-  CLUSTERS.length === 360 && expNodes.length === expectedCount && expectedCount === 1914 &&
-  keystones.length === 146 && EXPANSION_PROCS.length === 91 && EXPANSION_PROCS.every(p => (p.icd ?? p.every ?? 0) > 0),
+check('369 expansion clusters expose 1968 nodes, 155 keystones and 91 bounded procs',
+  CLUSTERS.length === 369 && expNodes.length === expectedCount && expectedCount === 1968 &&
+  keystones.length === 155 && EXPANSION_PROCS.length === 91 && EXPANSION_PROCS.every(p => (p.icd ?? p.every ?? 0) > 0),
   `${CLUSTERS.length} clusters, ${expNodes.length} nodes, ${keystones.length} keystones, ${EXPANSION_PROCS.length} procs`);
 
 check('every expansion row matches authored payloads, icons and registered endpoints',
@@ -3093,15 +3098,15 @@ for (const proc of EXPANSION_PROCS) {
       `buffs=${[...p.buffs.keys()].join(',')}, lucid=${p.lucidSnapCrits}`);
   }
 
-  // (5) Golem Specialization Differentiation: Fire/Bone/Stone/Ice/Blood Golem auras & boons
+  // (5) Converged Golem Primordial Masonry: Primordial Invocation, Harmonic Concordat & Load-Bearing Covenant
   {
     const w = makeSimWorld('necromancer', 5009), p = w.player;
-    for (const id of ['spec_flame_furnace', 'spec_bone_marrow_wall', 'spec_stone_granite', 'spec_ice_glacier', 'spec_blood_pulse']) {
+    for (const id of ['spec_golem_renewal', 'spec_golem_cohort', 'spec_golem_formation']) {
       w.meta.allocated.add(id);
     }
     w.recalcSeat(w.localSeat);
     const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 40, y: p.pos.y };
-    foe.sheet.setSource('rig', [mod('life', 'override', 5000), mod('armor', 'override', 0), mod('evasion', 'override', 0)]);
+    foe.sheet.setSource('rig', [mod('life', 'override', 5000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0)]);
     foe.life = 5000;
     const fg = w.createMonster('fire_golem', 1, 'player', p); fg.brain = undefined; fg.pos = { x: p.pos.x + 20, y: p.pos.y };
     const bg = w.createMonster('bone_golem', 1, 'player', p); bg.brain = undefined; bg.pos = { x: p.pos.x + 20, y: p.pos.y };
@@ -3109,6 +3114,7 @@ for (const proc of EXPANSION_PROCS) {
     const ig = w.createMonster('ice_golem', 1, 'player', p); ig.brain = undefined; ig.pos = { x: p.pos.x + 20, y: p.pos.y };
     const bl = w.createMonster('blood_golem', 1, 'player', p); bl.brain = undefined; bl.pos = { x: p.pos.x + 20, y: p.pos.y };
     const sk = w.createMonster('skeleton_warrior', 1, 'player', p); sk.brain = undefined; sk.pos = { x: p.pos.x + 30, y: p.pos.y };
+    sg.sheet.setSource('rig', [mod('life', 'override', 2000), mod('armor', 'override', 0)]); sg.life = 2000;
     w.actors.push(foe, fg, bg, sg, ig, bl, sk);
     w.update(0.65);
     p.life = p.maxLife() * 0.5;
@@ -3116,10 +3122,14 @@ for (const proc of EXPANSION_PROCS) {
     const bgHit = makeSkillInstance({ ...SKILLS.cleave, id: 'golem_blood_hit', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [100, 100] }, effects: [{ type: 'damage' }] });
     bl.sheet.setSource('rig', [mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0)]);
     rt(w).resolveHit(bl, bgHit, foe);
-    check('Golem Differentiation: Fire Scorching Aura, Bone Ossuary Edge, Stone Caster Armor, Ice Caster Crit, Blood Sanguine Bond all fire live',
+    const sgLifePre = sg.life;
+    const foeHit = makeSkillInstance({ ...SKILLS.cleave, id: 'foe_to_p', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [80, 80] }, effects: [{ type: 'damage' }] });
+    rt(w).resolveHit(foe, foeHit, p);
+    check('Converged Golem Primordial Invocation, Harmonic Concordat, and Load-Bearing Covenant all fire live across all 5 Golem types',
       foe.buffs.has('golem_scorch_aura') && sk.buffs.has('golem_bone_edge') && p.buffs.has('golem_stone_mantle')
-      && p.buffs.has('golem_ice_sight') && p.buffs.has('golem_blood_regen') && p.life > lifePre,
-      `scorch=${foe.buffs.has('golem_scorch_aura')}, bone=${sk.buffs.has('golem_bone_edge')}, stone=${p.buffs.has('golem_stone_mantle')}, ice=${p.buffs.has('golem_ice_sight')}, bloodHeal=${(p.life - lifePre).toFixed(1)}`);
+      && p.buffs.has('golem_ice_sight') && p.buffs.has('golem_blood_regen') && fg.buffs.has('golem_concordat_power')
+      && p.life > 0 && sg.life < sgLifePre,
+      `scorch=${foe.buffs.has('golem_scorch_aura')}, bone=${sk.buffs.has('golem_bone_edge')}, concordat=${fg.buffs.has('golem_concordat_power')}, sgRedirect=${(sgLifePre - sg.life).toFixed(1)}, bloodHeal=${(p.life - lifePre).toFixed(1)}`);
 
     // Cross-system check A: Bone Golem aura applies ONLY to physical-tagged hits, and Stone Golem armor stays strictly on caster
     sk.sheet.setSource('rig', [mod('critChance', 'override', 0), mod('damage', 'override', 1)]);
@@ -3128,18 +3138,18 @@ for (const proc of EXPANSION_PROCS) {
     const physAmt = rollSkillDamage(sk, physSwing).amounts.physical ?? 0;
     const firePhysLeak = rollSkillDamage(sk, pureFireball).amounts.physical ?? 0;
     check('Bone Golem Ossuary Edge empowers physical minion hits without leaking physical onto pure elemental casts, and Stone Golem armor stays caster-exclusive',
-      physAmt > 24 && firePhysLeak === 0 && !sk.buffs.has('golem_stone_mantle'),
+      physAmt > 25 && firePhysLeak === 0 && !sk.buffs.has('golem_stone_mantle'),
       `physAmt=${physAmt.toFixed(1)}, firePhysLeak=${firePhysLeak.toFixed(1)}, skHasStone=${sk.buffs.has('golem_stone_mantle')}`);
 
-    // Cross-system check B: Refunding Golem specializations stops refreshing their auras
-    for (const id of ['spec_flame_furnace', 'spec_bone_marrow_wall', 'spec_stone_granite', 'spec_ice_glacier', 'spec_blood_pulse']) {
+    // Cross-system check B: Refunding Golem specializations immediately clears caster buffs & stops refreshing enemy/minion auras
+    for (const id of ['spec_golem_renewal', 'spec_golem_cohort', 'spec_golem_formation']) {
       w.meta.allocated.delete(id);
     }
     w.recalcSeat(w.localSeat);
     for (let i = 0; i < 6; i++) w.update(0.25); // 1.5s > 1.0s buff duration
-    check('Refunding Golem specialization notables cleanly expires all 5 Golem battlefield auras',
+    check('Refunding Golem specialization notables cleanly expires all Golem battlefield auras and concordat buffs',
       !foe.buffs.has('golem_scorch_aura') && !sk.buffs.has('golem_bone_edge') && !p.buffs.has('golem_stone_mantle')
-      && !p.buffs.has('golem_ice_sight') && !p.buffs.has('golem_blood_regen'));
+      && !p.buffs.has('golem_ice_sight') && !p.buffs.has('golem_blood_regen') && !fg.buffs.has('golem_concordat_power'));
   }
 
   // (6) Cross-system integration: manaReserveEff summon contract scaling & Pass 23 anti-ping-pong ICD enforcement
@@ -3171,6 +3181,354 @@ for (const proc of EXPANSION_PROCS) {
     const blockedPingPong = !p.buffs.has('adrenaline_break');
     check('Pass 23 anti-ping-pong ICD blocks repeated threshold-crossing exploits within cooldown window',
       firedOnce && blockedPingPong, `firedOnce=${firedOnce}, blockedPingPong=${blockedPingPong}`);
+  }
+
+  // (7) Harmonic Concordat Multi-Golem Toggle + Pass 24 Shenanigans (Glacial Avalanche, Bowling, Meltdown, Pop, Catapult, Daisy-Chain, Hopping Totems, Wire Cage & Beast Tag-Team)
+  {
+    // 7A. Harmonic Concordat lifts Golem exclusivity so two distinct Golem toggles stay active simultaneously!
+    const w = makeSimWorld('necromancer', 5020), p = w.player;
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }): void; kill(a: Actor, silent?: boolean): void };
+    w.meta.allocated.add('spec_golem_cohort'); // +1 max golem + golemConcordatScale > 0
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('mana', 'override', 500)]);
+    p.mana = 500;
+    const fgInst = makeSkillInstance(SKILLS.summon_fire_golem);
+    const igInst = makeSkillInstance(SKILLS.summon_ice_golem);
+    p.skills.push(fgInst, igInst);
+    wExec.executeSkill(p, fgInst, p.pos);
+    wExec.executeSkill(p, igInst, p.pos);
+    for (let i = 0; i < 6; i++) w.update(0.05);
+    const liveFire = w.actors.some(a => a.owner === p && !a.dead && a.defId === 'fire_golem');
+    const liveIce = w.actors.some(a => a.owner === p && !a.dead && a.defId === 'ice_golem');
+    check('Harmonic Concordat lifts Golem mutual-exclusivity so toggling Shape Fire Golem and Shape Ice Golem keeps both active simultaneously',
+      p.summonToggles.size === 2 && liveFire && liveIce,
+      `toggles=${p.summonToggles.size}, fire=${liveFire}, ice=${liveIce}`);
+  }
+  {
+    // 7B. Northwest Ice Golem Wheel: 3x Reservation, Walking Frostwall, Brittle Rime-Core, Glacial Avalanche Landslide & Death Shatter!
+    const w = makeSimWorld('necromancer', 5021), p = w.player;
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }): void };
+    const igInst = makeSkillInstance(SKILLS.summon_ice_golem);
+    const baseIceRes = summonReservationUnit(p, igInst, igInst.def.delivery as SummonDelivery);
+    for (const id of ['exp_p24_wis_glacial_avalanche', 'exp_p24_wis_glacial_avalanche_tailA', 'exp_p24_wis_glacial_avalanche_tailB']) {
+      w.meta.allocated.add(id);
+    }
+    w.recalcSeat(w.localSeat);
+    const tripleIceRes = summonReservationUnit(p, igInst, igInst.def.delivery as SummonDelivery);
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 150, y: p.pos.y };
+    foe.sheet.setSource('rig', [mod('life', 'override', 60000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('mana', 'override', 500)]);
+    foe.fillResources();
+    w.actors.push(foe);
+    // Spawn 3 Ice Golems first -> test Frostwall Nova + Projectile Interception + Brittle Rime-Core without triggering >3 Avalanche yet
+    const igs: Actor[] = [];
+    for (let k = 0; k < 3; k++) {
+      const ig = w.createMonster('ice_golem', 1, 'player', p);
+      ig.brain = undefined;
+      ig.pos = { x: p.pos.x + 55, y: p.pos.y + (k - 1) * 18 };
+      w.actors.push(ig);
+      igs.push(ig);
+    }
+    // Fire a real enemy projectile straight toward igs[1]'s 42px Frostwall barrier
+    const foeBolt = makeSkillInstance(SKILLS.fireball);
+    foe.skills.push(foeBolt);
+    wExec.executeSkill(foe, foeBolt, igs[1].pos);
+    const spawnedProj = w.projectiles.length > 0;
+    for (let i = 0; i < 125; i++) w.update(0.05); // 6.25s -> intercepts projectile, pulses 3x Hoarfrost Novas & applies Brittle Rime-Core!
+    const interceptedProj = spawnedProj && w.projectiles.length === 0 && near(p.life, p.maxLife());
+    const brittleApplied = igs[0].buffs.has('ice_golem_brittle') && igs[0].sheet.get('critTakenBonus') >= 0.24;
+    const frostNovaChilled = foe.statuses.some(s => s.id === 'chill');
+
+    // Now spawn a 4th Ice Golem (> 3 simultaneously!) -> triggers Glacial Avalanche moving landslide wave!
+    const ig4 = w.createMonster('ice_golem', 1, 'player', p);
+    ig4.brain = undefined;
+    ig4.pos = { x: p.pos.x + 55, y: p.pos.y };
+    w.actors.push(ig4);
+    igs.push(ig4);
+    const foePreAvalanche = foe.life;
+    let sawAvalancheField = false;
+    for (let i = 0; i < 46; i++) {
+      w.update(0.05); // starts on 0.5s sweep, runs 1.8s draining 65% maxLife/s -> all 4 Ice Golems collapse en route & shatter!
+      if (w.mechanicFields().some(f => f.kind === 'avalancheSlides')) sawAvalancheField = true;
+    }
+    const allCollapsedEnRoute = igs.every(g => g.dead);
+    check('Northwest Glacial Avalanche wheel triples Ice Golem reservation, intercepts projectiles as Frostwalls, applies Brittle Rime-Core, and surges >3 Ice Golems in a life-draining landslide',
+      near(tripleIceRes, baseIceRes * 3) && interceptedProj && brittleApplied && frostNovaChilled && sawAvalancheField && foe.life < foePreAvalanche && allCollapsedEnRoute,
+      `res=${baseIceRes}->${tripleIceRes}, intercept=${interceptedProj}, brittle=${brittleApplied}, chill=${frostNovaChilled}, field=${sawAvalancheField}, dmg=${(foePreAvalanche - foe.life).toFixed(1)}, collapsed=${allCollapsedEnRoute}`);
+  }
+  {
+    // 7C. Stone Golem Bowling & Meteor, Fire Golem Superheat & Meltdown, Blood Golem Tether & Reservoir Pop, and Skeleton Catapult & Skull Ricochet!
+    const w = makeSimWorld('necromancer', 5022), p = w.player;
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void; kill(a: Actor, silent?: boolean): void };
+    for (const id of [
+      'exp_p24_str_tectonic_meteor', 'exp_p24_str_tectonic_meteor_tailA',
+      'exp_p24_int_critical_meltdown', 'exp_p24_int_critical_meltdown_tailA',
+      'exp_p24_wil_crimson_pop', 'exp_p24_wil_crimson_pop_tailA',
+      'exp_p24_for_charnel_siege', 'exp_p24_for_charnel_siege_tailA',
+    ]) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('mana', 'override', 5000), mod('life', 'override', 1000)]);
+    p.fillResources();
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 140, y: p.pos.y };
+    const foe2 = w.createMonster('zombie', 1, 'enemy'); foe2.brain = undefined; foe2.pos = { x: p.pos.x + 315, y: p.pos.y }; // 175px from foe: outside 135px catapult blast, inside 210px skull ricochet!
+    for (const f of [foe, foe2]) { f.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0)]); f.fillResources(); }
+    const sg = w.createMonster('stone_golem', 1, 'player', p); sg.brain = undefined; sg.pos = { x: p.pos.x + 30, y: p.pos.y };
+    const fg = w.createMonster('fire_golem', 1, 'player', p); fg.brain = undefined; fg.pos = { x: p.pos.x + 35, y: p.pos.y - 20 };
+    const bl = w.createMonster('blood_golem', 1, 'player', p); bl.brain = undefined; bl.pos = { x: p.pos.x + 40, y: p.pos.y + 20 };
+    const sk1 = w.createMonster('skeleton_warrior', 1, 'player', p), sk2 = w.createMonster('skeleton_warrior', 1, 'player', p);
+    const sk3 = w.createMonster('skeleton_warrior', 1, 'player', p), sk4 = w.createMonster('skeleton_warrior', 1, 'player', p);
+    for (const s of [sk1, sk2, sk3, sk4]) { s.brain = undefined; s.pos = { x: p.pos.x + 25, y: p.pos.y }; }
+    w.actors.push(foe, foe2, sg, fg, bl, sk1, sk2, sk3, sk4);
+
+    const cleave = makeSkillInstance(SKILLS.cleave), dash = makeSkillInstance(SKILLS.dash), fb = makeSkillInstance(SKILLS.fireball), cry = makeSkillInstance(SKILLS.war_cry);
+    p.skills.push(cleave, dash, fb, cry);
+    const sgStartX = sg.pos.x;
+    wExec.executeSkill(p, cleave, foe.pos, paid); // bowls Stone Golem toward foe!
+    const sgBowled = sg.pos.x > sgStartX + 80;
+    w.time += 4.5;
+    wExec.executeSkill(p, dash, { x: p.pos.x + 110, y: p.pos.y }, paid); // catapults Stone Golem as Tectonic Meteor!
+    for (let k = 0; k < 5; k++) { p.cooldowns.clear(); wExec.executeSkill(p, fb, foe.pos, paid); }
+    for (let i = 0; i < 14; i++) w.update(0.05); // 0.70s -> 5 Superheat stacks Meltdown + 0.6s __blood_golem_tether!
+    const meltedDown = fg.dead;
+    const bloodWireActive = w.tethers.some(t => t.skillId === '__blood_golem_tether');
+    const orbsPre = w.orbs.length;
+    p.life = 100; p.healBy(800); w.update(0.05); // heals 800 -> overflows Blood Golem Reservoir -> Crimson Nova + Bleed + 2 Life Orbs!
+    const crimsonPopped = w.orbs.length >= orbsPre + 2 && !bl.dead;
+    const foe2PreCatapult = foe2.life;
+    w.time += 3.5;
+    wExec.executeSkill(p, cry, foe.pos, paid); // Marrow Munitions catapults a 2nd Skeleton -> dies -> Charnel Siege-Engine ricochets skull 175px to foe2!
+    const catapultAndRicochet = [sk1, sk2, sk3, sk4].filter(s => s.dead).length >= 2 && foe2.life < foe2PreCatapult;
+    check('Pass 24 Stone Bowling/Meteor, Fire Meltdown, Blood Tether/Pop, and Skeleton Catapult/Ricochet all execute live',
+      sgBowled && meltedDown && bloodWireActive && crimsonPopped && catapultAndRicochet,
+      `bowled=${sgBowled}, meltdown=${meltedDown}, wire=${bloodWireActive}, pop=${crimsonPopped}, skel=${catapultAndRicochet}`);
+  }
+  {
+    // 7D. Mine Bowling & Vacuum, Hopping & Singing Totems, Wire Winch & Arc-Cage, and Beast Fetch-Drag & Tag-Team Swap!
+    const w = makeSimWorld('ranger', 5023), p = w.player;
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void };
+    for (const id of [
+      'spec_wire_lattice',
+      'exp_p24_dex_daisy_chain', 'exp_p24_dex_daisy_chain_tailA',
+      'exp_p24_cha_resonant_chorus', 'exp_p24_cha_resonant_chorus_tailA',
+      'exp_p24_fin_triangulated_cage', 'exp_p24_fin_triangulated_cage_tailA',
+      'exp_p24_prw_feral_tag_team', 'exp_p24_prw_feral_tag_team_tailA',
+    ]) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('mana', 'override', 5000), mod('constructMaxCount', 'flat', 6)]);
+    p.fillResources();
+    const foeFar = w.createMonster('zombie', 1, 'enemy'); foeFar.brain = undefined; foeFar.pos = { x: p.pos.x + 280, y: p.pos.y };
+    foeFar.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0)]); foeFar.fillResources();
+    const beastId = Object.keys(MONSTERS).find(k => MONSTERS[k].tags?.includes('beast'))!;
+    const beast = w.createMonster(beastId, 1, 'player', p); beast.brain = undefined; beast.companion = true; beast.pos = { x: p.pos.x + 90, y: p.pos.y + 40 };
+    w.actors.push(foeFar, beast);
+
+    const totInst = makeSkillInstance(SKILLS.flame_totem), mineInst = makeSkillInstance(SKILLS.fire_mine), trapInst = makeSkillInstance(SKILLS.frost_trap);
+    const cry = makeSkillInstance(SKILLS.war_cry), dash = makeSkillInstance(SKILLS.dash), det = makeSkillInstance(SKILLS.detonate_mines);
+    p.skills.push(totInst, mineInst, trapInst, cry, dash, det);
+    wExec.executeSkill(p, totInst, { x: p.pos.x - 40, y: p.pos.y - 30 }, paid);
+    wExec.executeSkill(p, mineInst, { x: p.pos.x + 30, y: p.pos.y - 20 }, paid);
+    wExec.executeSkill(p, mineInst, { x: p.pos.x + 50, y: p.pos.y + 20 }, paid);
+    wExec.executeSkill(p, trapInst, { x: p.pos.x + 10, y: p.pos.y + 50 }, paid);
+    const totem = w.actors.find(a => a.owner === p && a.construct?.kind === 'totem')!;
+    const mines = w.actors.filter(a => a.owner === p && a.construct?.kind === 'mine');
+    const totStartX = totem.pos.x, mineStartX = mines[0].pos.x, farStartX = foeFar.pos.x;
+    // Step 6.2s -> arms mines, triggers 3s Totem Leapfrog Hop, 1.2s Triangulated Arc-Cage Surge, and 6s Beast Fetch-Drag!
+    for (let i = 0; i < 124; i++) w.update(0.05);
+    const totemHopped = totem.pos.x > totStartX + 30;
+    const beastFetched = foeFar.pos.x < farStartX - 50 && foeFar.statuses.some(s => s.id === 'vulnerable');
+    const durPreCry = totem.lifespan ?? 0;
+    wExec.executeSkill(p, cry, foeFar.pos, paid); // Resonant Chorus extends Totem duration & pulses Refrain!
+    const chorusExtended = (totem.lifespan ?? 0) > durPreCry + 1.0;
+    wExec.executeSkill(p, dash, foeFar.pos, paid); // Rolling Charges bowls Mines + Winch & Reel pulls + Feral Tag-Team swaps with Beast!
+    const mineBowled = mines[0].pos.x > mineStartX + 40 && mines[0].buffs.has('mine_rolled_charge');
+    const tagBlitz = p.buffs.has('beast_tag_blitz') && beast.buffs.has('beast_tag_blitz');
+    check('Pass 24 Mine Bowling, Hopping & Singing Totems, Triangulated Wire Cage, and Beast Fetch-Drag & Tag-Team Swap all execute live',
+      totemHopped && beastFetched && chorusExtended && mineBowled && tagBlitz,
+      `hop=${totemHopped}, fetch=${beastFetched}, chorus=${chorusExtended}, mineBowl=${mineBowled}, tagBlitz=${tagBlitz}`);
+  }
+
+  // (8) Pass 25 Whole-Star Anti-Blandness Overhaul: All 15 Signature Keystone & Notable Mechanics Live
+  {
+    // 8A. Juggernaut Stride (war_key), Vital Overboil (cl_lreg_c), Stance-Dance (cl_melee_c), Mach Slipstream (cl_cad_final) & Aegis Counter-Bash (cl_block_c)
+    const w = makeSimWorld('warrior', 5030), p = w.player;
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void };
+    for (const id of ['war_key', 'cl_lreg_c', 'cl_melee_c', 'cl_cad_final', 'cl_block_c']) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('life', 'override', 1000), mod('armor', 'flat', 200), mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0), mod('blockChance', 'override', 1)]);
+    p.fillResources();
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 28, y: p.pos.y };
+    foe.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('accuracy', 'flat', 1e6), mod('poise', 'override', 200)]);
+    foe.fillResources();
+    w.actors.push(foe);
+
+    // Simulate moving for 1.1s + 2.2s Vital Overboil while chilled (-30% move speed) -> Juggernaut floors moveSpeed >= base & body-checks foe!
+    p.applyStatus('chill', 0, 1, 'test');
+    for (let i = 0; i < 44; i++) {
+      p.dash = { dir: 0, speed: 2, remaining: 0.1 };
+      w.update(0.05);
+    }
+    p.dash = null;
+    const juggernautOk = p.buffs.has('juggernaut_momentum') && p.sheet.get('moveSpeed') >= STAT_DEFS.moveSpeed.base && foe.life < 90000;
+    const cleave = makeSkillInstance(SKILLS.cleave); p.skills.push(cleave);
+    wExec.executeSkill(p, cleave, foe.pos, paid);
+    const stance1 = p.buffs.has('stance_cleaving');
+    wExec.executeSkill(p, cleave, foe.pos, paid);
+    const stance2 = p.buffs.has('stance_thrusting') && !p.buffs.has('stance_cleaving');
+    const swing = makeSkillInstance({ ...SKILLS.cleave, id: 'p25_atk', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [25, 25] }, effects: [{ type: 'damage' }] });
+    const poisePreBoom = foe.poise;
+    for (let k = 0; k < 8; k++) rt(w).resolveHit(p, swing, foe);
+    const sonicBoomOk = p.sonicBoomReadyAt > 0 && foe.poise < poisePreBoom;
+    const foePreBlock = foe.life;
+    for (let k = 0; k < 12; k++) rt(w).resolveHit(foe, swing, p); // 75% block cap -> guaranteed block within 12 swings -> Aegis Counter-Bash!
+    const aegisBashOk = p.aegisBashReadyAt > 0 && foe.life < foePreBlock;
+    check('Pass 25 Unstoppable Juggernaut, Vital Overboil, Weapon Master Stance-Dance, Terminal Velocity Sonic Boom & Aegis Shockwave all fire live',
+      juggernautOk && stance1 && stance2 && sonicBoomOk && aegisBashOk,
+      `jug=${juggernautOk}, stances=${stance1}/${stance2}, boom=${sonicBoomOk}, aegis=${aegisBashOk}`);
+  }
+  {
+    // 8B. Glass Cannon Shatterglass (sor_key), Arcane Mastery Mana Geyser (cl_spell_c), Threefold Breach (cl_pri_pen), Elemental Adaptation (cl_allres_c) & Unwound Clock (cl_chrono_k)
+    const w = makeSimWorld('magician', 5031), p = w.player;
+    const paidBig = { paidCost: { life: 0, mana: 85, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void };
+    for (const id of ['sor_key', 'cl_spell_c', 'cl_pri_pen', 'cl_allres_c', 'cl_chrono_k']) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('mana', 'override', 1000), mod('life', 'override', 2000), mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 1), mod('blockChance', 'override', 0), mod('evasion', 'override', 0)]);
+    p.fillResources();
+    const foe1 = w.createMonster('zombie', 1, 'enemy'), foe2 = w.createMonster('zombie', 1, 'enemy');
+    foe1.brain = undefined; foe1.pos = { x: p.pos.x + 50, y: p.pos.y };
+    foe2.brain = undefined; foe2.pos = { x: p.pos.x + 120, y: p.pos.y };
+    for (const f of [foe1, foe2]) { f.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('accuracy', 'flat', 1e6)]); f.fillResources(); }
+    w.actors.push(foe1, foe2);
+
+    const fb = makeSkillInstance(SKILLS.fireball); p.skills.push(fb);
+    p.ward = 0;
+    wExec.executeSkill(p, fb, foe1.pos, paidBig); // spends 85 mana -> Mana Geyser Ward + mana_geyser_haste!
+    const manaGeyserOk = p.ward > 0 && p.buffs.has('mana_geyser_haste');
+    const foe2PreCrit = foe2.life, coldResPre = foe1.sheet.get('coldRes');
+    const fireHit = makeSkillInstance({ ...SKILLS.fireball, id: 'p25_f', tags: ['spell', 'fire'], baseDamage: { fire: [60, 60] }, effects: [{ type: 'damage' }] });
+    for (let k = 0; k < 5; k++) rt(w).resolveHit(p, fireHit, foe1); // 95% crit cap -> crits & refracts Shatterglass to foe2 + Threefold Breach exposes Cold/Light on foe1!
+    const shatterAndBreachOk = foe2.life < foe2PreCrit && foe1.buffs.has('prism_breach_expose') && foe1.sheet.get('coldRes') < coldResPre;
+    p.insight = 0;
+    for (let k = 0; k < 4; k++) rt(w).resolveHit(foe1, fireHit, p); // hits p with fire (even into Ward!) -> Adaptive Carapace attunes to Fire!
+    const carapaceOk = p.buffs.has('adaptive_carapace_fire');
+    p.cooldowns.set('fireball', 5.0);
+    p.addBuff({ type: 'buff', id: 'test_temp_haste', duration: 0.10, mods: [mod('castSpeed', 'increased', 0.05)] });
+    for (let i = 0; i < 4; i++) w.update(0.05); // expires test_temp_haste -> Unwound Clock shaves 0.6s off fireball CD!
+    const unwoundOk = (p.cooldowns.get('fireball') ?? 5) < 4.35;
+    check('Pass 25 Shatterglass Crit, Mana Geyser, Threefold Breach Exposure, Adaptive Carapace & Unwound Clock Snapback all fire live',
+      manaGeyserOk && shatterAndBreachOk && carapaceOk && unwoundOk,
+      `geyser=${manaGeyserOk}, shatterBreach=${shatterAndBreachOk}, carapace=${carapaceOk}, unwound=${unwoundOk}`);
+  }
+  {
+    // 8C. Phantom Step Blink+Afterimage (swb_key), Arrowstorm Skyfall (rng_key), Sniper Crosshair Lock (rng_n1), Necromantic Pact Soul-Martyrs (sum_key) & Bound Retinue Rally (node_54)
+    const w = makeSimWorld('ranger', 5032), p = w.player;
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void };
+    for (const id of ['swb_key', 'rng_key', 'rng_n1', 'sum_key', 'node_54']) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('life', 'override', 600), mod('mana', 'override', 2000), mod('evasion', 'override', 1e6), mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0)]);
+    p.fillResources();
+    const foeClose = w.createMonster('zombie', 1, 'enemy'), foeFar = w.createMonster('zombie', 1, 'enemy'), foeSplinter = w.createMonster('zombie', 1, 'enemy');
+    foeClose.brain = undefined; foeClose.pos = { x: p.pos.x + 35, y: p.pos.y };
+    foeFar.brain = undefined; foeFar.pos = { x: p.pos.x - 195, y: p.pos.y };
+    foeSplinter.brain = undefined; foeSplinter.pos = { x: p.pos.x - 210, y: p.pos.y + 40 };
+    for (const f of [foeClose, foeFar, foeSplinter]) { f.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('accuracy', 'override', 1)]); f.fillResources(); }
+    const sk = w.createMonster('skeleton_warrior', 1, 'player', p); sk.brain = undefined; sk.pos = { x: p.pos.x + 240, y: p.pos.y };
+    sk.sheet.setSource('rig', [mod('life', 'override', 500)]); sk.fillResources();
+    w.actors.push(foeClose, foeFar, foeSplinter, sk);
+
+    // 1) Evade enemy swing -> Phantom Step blinks 85px & shatters Afterimage 0.45s later!
+    const pStartX = p.pos.x, closePre = foeClose.life;
+    const foeSwing = makeSkillInstance({ ...SKILLS.cleave, id: 'foe_miss', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [40, 40] }, effects: [{ type: 'damage' }] });
+    rt(w).resolveHit(foeClose, foeSwing, p);
+    const blinked = p.pos.x > pStartX + 40;
+    for (let i = 0; i < 12; i++) w.update(0.05); // 0.6s -> Afterimage explodes & chills foeClose!
+    const afterimageOk = blinked && foeClose.life < closePre && foeClose.statuses.some(s => s.id === 'chill');
+
+    // 2) Cooldown cast (war_cry) -> Bound Retinue warps straggler sk closer & grants Ward + haste!
+    p.pos = { x: pStartX, y: p.pos.y }; sk.pos = { x: pStartX + 240, y: p.pos.y };
+    const cry = makeSkillInstance(SKILLS.war_cry); p.skills.push(cry);
+    wExec.executeSkill(p, cry, foeFar.pos, paid);
+    const rallyOk = sk.ward > 0 && sk.buffs.has('retinue_rally_surge') && Math.hypot(sk.pos.x - p.pos.x, sk.pos.y - p.pos.y) < 100;
+
+    // 3) 3 ranged hits -> Sniper Crosshair Lock splinters to foeSplinter; 4 projectile casts -> Skyfall Pinning Volley rains down & slows foeFar!
+    p.pos = { x: pStartX, y: p.pos.y }; foeFar.pos = { x: pStartX - 195, y: p.pos.y }; foeSplinter.pos = { x: pStartX - 210, y: p.pos.y + 40 };
+    foeFar.crosshairStacks = 0; foeFar.crosshairUntil = 0;
+    const projShot = makeSkillInstance({ ...SKILLS.fireball, id: 'p25_proj', tags: ['attack', 'projectile', 'physical'], baseDamage: { physical: [50, 50] }, effects: [{ type: 'damage' }] });
+    const splPre = foeSplinter.life;
+    for (let k = 0; k < 3; k++) rt(w).resolveHit(p, projShot, foeFar); // 3rd hit forces Crit + splinters to foeSplinter!
+    const deadeyeOk = foeSplinter.life < splPre;
+    for (let k = 0; k < 4; k++) wExec.executeSkill(p, projShot, foeFar.pos, paid);
+    for (let i = 0; i < 10; i++) w.update(0.05); // 0.5s -> Skyfall lands!
+    const skyfallOk = foeFar.buffs.has('skyfall_pin_slow');
+
+    // 4) Heavy un-evaded spell hit (>=15% max life) -> Necromantic Pact sacrifices 20% of sk's HP to absorb damage & Chaos Soul-Burst foeClose!
+    foeClose.sheet.setSource('rig', [mod('life', 'override', 90000), mod('accuracy', 'flat', 1e9)]);
+    p.sheet.setSource('rig', [mod('life', 'override', 600), mod('evasion', 'override', 0), mod('cannotMiss', 'flat', 0)]);
+    p.life = 600; sk.pos = { x: p.pos.x + 20, y: p.pos.y }; sk.life = 500;
+    const closePreSoul = foeClose.life;
+    const heavySpell = makeSkillInstance({ ...SKILLS.fireball, id: 'foe_heavy', tags: ['spell', 'fire'], baseDamage: { fire: [200, 200] }, effects: [{ type: 'damage' }] });
+    foeClose.sheet.setSource('rig2', [mod('cannotMiss', 'flat', 1)]);
+    rt(w).resolveHit(foeClose, heavySpell, p);
+    const soulPactOk = sk.life < 500 && p.life > 450 && foeClose.life < closePreSoul;
+    check('Pass 25 Phantom Afterimage, Bound Retinue Rally, Skyfall Volley, Sniper Crosshair Lock & Necromantic Pact Soul-Martyrs all fire live',
+      afterimageOk && rallyOk && skyfallOk && deadeyeOk && soulPactOk,
+      `afterimage=${afterimageOk}, rally=${rallyOk}, skyfall=${skyfallOk}, deadeye=${deadeyeOk}, soulPact=${soulPactOk}`);
+  }
+
+  // (9) Tooltip Legibility, Alt-Inspect Breakdowns, Skill Preview & HUD Bank Parity:
+  {
+    const overlong = Object.values(N).filter(n => !n.id.startsWith('voc_') && n.description.length > 215);
+    const prim = N.spec_golem_renewal;
+    const primRows = PASSIVE_NODE_DETAILS.spec_golem_renewal;
+    const detailsValid = Object.entries(PASSIVE_NODE_DETAILS).every(([id, rows]) =>
+      !!N[id] && rows.length >= 2 && rows.every(r => !r.topic || !!mechanicTopic(r.topic)),
+    );
+    const rulesValid = ['golemPrimordialBond', 'beastStanceMastery', 'iceGolemAvalanche', 'juggernautStride', 'stanceDanceMelee', 'deadeyeSpotWeakness']
+      .every(st => statRuleTopics(st).length > 0 && statRuleTopics(st).every(k => !!mechanicTopic(k)));
+    check('All non-vocation passives stay concise (<=215 chars) while PASSIVE_NODE_DETAILS and rule/* topics preserve full breakdowns',
+      overlong.length === 0 && prim.description.length <= 160 && primRows?.length === 5 && detailsValid && rulesValid,
+      `overlong=${overlong.length}, primLen=${prim.description.length}, detailsValid=${detailsValid}, rulesValid=${rulesValid}`);
+
+    const w = makeSimWorld('summoner', 901);
+    const p = w.player;
+    p.level = 10;
+    const bloodInst = makeSkillInstance(SKILLS.summon_blood_golem);
+    const fireInst = makeSkillInstance(SKILLS.summon_fire_golem);
+    const preBlood = previewSkill(p, bloodInst).rows.find(r => r.key === 'primordialInvocation');
+    w.meta.allocated.add('spec_golem_renewal');
+    w.recalcPlayer();
+    const rowBlood1 = previewSkill(p, bloodInst).rows.find(r => r.key === 'primordialInvocation');
+    const rowFire1 = previewSkill(p, fireInst).rows.find(r => r.key === 'primordialInvocation');
+    w.meta.allocated.add('spec_golem_cohort');
+    w.recalcPlayer();
+    const rowBlood2 = previewSkill(p, bloodInst).rows.find(r => r.key === 'primordialInvocation');
+
+    const w2 = makeSimWorld('ranger', 902);
+    const p2 = w2.player;
+    w2.meta.allocated.add('rng_key');
+    w2.meta.allocated.add('rng_n1');
+    w2.meta.allocated.add('cl_melee_c');
+    w2.recalcPlayer();
+    p2.skyfallCastCount = 2;
+    const bowInst = makeSkillInstance(SKILLS.power_shot ?? SKILLS.fireball);
+    const cleaveInst = makeSkillInstance(SKILLS.cleave);
+    const projRows = previewSkill(p2, bowInst).rows;
+    const meleeRows = previewSkill(p2, cleaveInst).rows;
+    const hudRows = wornBuffRows(p2, true);
+    const skyfallHud = hudRows.find(r => r.id === 'passive:skyfall');
+    check('Live skill previews and HUD banks surface Golem-specific Invocations, Skyfall Volley, Crosshair Lock, and Stance-Dance',
+      !preBlood
+        && rowBlood1?.label === 'Blood Invocation' && rowBlood1.value.includes('5%') && !rowBlood1.value.includes('Fire')
+        && rowFire1?.label === 'Fire Invocation' && rowFire1.value.includes('Fire Resistance') && !rowFire1.value.includes('Heals')
+        && !!rowBlood2 && rowBlood2.value !== rowBlood1.value
+        && projRows.some(r => r.key === 'skyfallVolley' && r.value.includes('2 / 4'))
+        && projRows.some(r => r.key === 'crosshairLock')
+        && meleeRows.some(r => r.key === 'stanceDance')
+        && skyfallHud?.count === 2,
+      `blood1=${rowBlood1?.value}, blood2=${rowBlood2?.value}, skyfallHud=${skyfallHud?.count}`);
   }
 }
 

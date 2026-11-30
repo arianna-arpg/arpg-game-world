@@ -139,4 +139,75 @@ for(const n of caps)for(const m of n.mods??[])if(m.gaugeAt!==undefined){const sh
     check('ailment chance follows this hit’s immobilized target '+held,target.statuses.some(s=>s.id==='bleed')===held);
   }
 }
+// Live combat verification of all 10 bespoke Minion, Beast, Totem, Saboteur & Wire schools:
+{
+  // (A) Skeleton, Vanguard, Archer, Mage & Swarm bespoke mechanics
+  const w=makeSimWorld('necromancer',4401),p=w.player,rt=w as unknown as Runtime & {kill(a:Actor,silent?:boolean):void;executeSkill(a:Actor,i:SkillInstance,aim:{x:number;y:number}):void};
+  for(const id of ['spec_skeleton_marrow','spec_skeleton_cohort','spec_vanguard_riposte','spec_vanguard_surround','spec_vanguard_formation','spec_archer_quiver','spec_archer_veteran','spec_archer_formation','spec_mage_academy','spec_mage_cohort','spec_mage_formation','spec_swarm_wingbeat','spec_swarm_cohort','spec_swarm_formation'])w.meta.allocated.add(id);
+  w.recalcSeat(w.localSeat);
+  p.sheet.setSource('rig',[mod('accuracy','flat',1e6),mod('critChance','override',1),mod('poise','flat',40)]);
+  p.poise=10;p.mana=p.maxMana()*0.4;
+  const foe=w.createMonster('zombie',1,'enemy');foe.brain=undefined;foe.pos={x:p.pos.x+45,y:p.pos.y};
+  foe.sheet.setSource('rig',[mod('life','override',50000),mod('armor','override',100),mod('evasion','override',0)]);foe.fillResources();
+  const sk1=w.createMonster('skeleton_warrior',1,'player',p),sk2=w.createMonster('skeleton_warrior',1,'player',p);
+  const ar1=w.createMonster('skeleton_archer',1,'player',p),mg1=w.createMonster('skeletal_pyromancer',1,'player',p),mg2=w.createMonster('skeletal_cryomancer',1,'player',p);
+  const sw1=w.createMonster('swarmling',1,'player',p);
+  for(const m of [sk1,sk2,ar1,mg1,mg2,sw1]){m.brain=undefined;m.pos={x:p.pos.x+20,y:p.pos.y};m.sheet.setSource('rig',[mod('accuracy','flat',1e6),mod('critChance','override',0)]);}
+  w.actors.push(foe,sk1,sk2,ar1,mg1,mg2,sw1);
+  for(let i=0;i<18;i++)w.update(0.05); // 0.9s -> ticks 0.5s owner sweep + >=0.8s archer entrench
+  check('Skeleton Legion Elite, Shieldwall Block, Mage Cabal Pen, and Swarm Symbiosis activate live',
+    sk1.buffs.has('skel_legion_elite')&&p.buffs.has('skel_palisade_guard')&&p.buffs.has('skel_mage_cabal')&&p.buffs.has('swarm_symbiosis_veil'));
+  const mSwing=makeSkillInstance({...SKILLS.cleave,id:'sk_swing',tags:['attack','melee','physical'],baseDamage:{physical:[40,40]},effects:[{type:'damage'}]});
+  const aShot=makeSkillInstance({...SKILLS.fireball,id:'ar_shot',tags:['attack','projectile','physical'],baseDamage:{physical:[40,40]},effects:[{type:'damage'}]});
+  const mSpell=makeSkillInstance({...SKILLS.fireball,id:'mg_spell',tags:['spell','projectile','fire'],baseDamage:{fire:[50,50]},effects:[{type:'damage'}]});
+  for(let k=0;k<12;k++){w.time+=1.7;rt.resolveHit(ar1,aShot,foe);}
+  const barbsBefore=foe.skelArcherBarbs,poiseBefore=p.poise;
+  rt.resolveHit(sk1,mSwing,foe);rt.resolveHit(sk2,mSwing,foe); // rips barbs + triggers Crushing Surround!
+  let woke=false;const manaBefore=p.mana;
+  for(let k=0;k<16;k++){w.time+=1.7;const pre=p.mana;rt.resolveHit(mg1,mSpell,foe);if(p.mana>pre)woke=true;}
+  for(let k=0;k<5;k++){w.time+=0.9;rt.resolveHit(sw1,mSwing,foe);}
+  w.time+=3;const foeBeforeSpot=foe.life;rt.resolveHit(p,mSwing,foe); // crits -> Spotter's Volley!
+  sk2.life=sk2.maxLife()*0.5;const sk2Pre=sk2.life;rt.kill(sk1,false); // Splinter Rally heals & hastes sk2!
+  check('Archer Barbs + Spotter Volley, Vanguard Surround, Mage Wake, Swarm Harass/Pop, and Skeleton Splinter Rally all execute',
+    barbsBefore>0&&foe.skelArcherBarbs===0&&p.poise>poiseBefore&&woke&&p.mana>manaBefore&&foe.buffs.has('swarm_harass')&&foe.life<foeBeforeSpot&&sk2.life>sk2Pre&&sk2.buffs.has('skel_splinter_rally'));
+}
+{
+  // (B) Tamed Beast, Totem, Saboteur (Trap/Mine) & Wire Lattice bespoke mechanics
+  const w=makeSimWorld('ranger',4402),p=w.player,rt=w as unknown as Runtime & {executeSkill(a:Actor,i:SkillInstance,aim:{x:number;y:number}):void;kill(a:Actor,silent?:boolean):void};
+  for(const id of ['spec_beast_scent','spec_beast_intervene','spec_beast_conduct','spec_totem_crossfire','spec_totem_bastion','spec_totem_vigil','spec_saboteur_chain','spec_saboteur_shrapnel','spec_saboteur_primer','spec_wire_lattice','spec_wire_tension','spec_wire_whipsnap'])w.meta.allocated.add(id);
+  w.recalcSeat(w.localSeat);
+  p.sheet.setSource('rig',[mod('accuracy','flat',1e6),mod('critChance','override',0),mod('constructMaxCount','flat',4)]);
+  const foe=w.createMonster('zombie',1,'enemy');foe.brain=undefined;foe.pos={x:p.pos.x+60,y:p.pos.y};
+  foe.sheet.setSource('rig',[mod('life','override',90000),mod('armor','override',0),mod('evasion','override',0)]);foe.fillResources();
+  const beastId=Object.keys(MONSTERS).find(k=>MONSTERS[k].tags?.includes('beast'))!;
+  const beast=w.createMonster(beastId,1,'player',p);beast.brain=undefined;beast.companion=true;beast.standingOrder={kind:'stance:defensive',pos:{...p.pos},until:Infinity};beast.pos={x:p.pos.x+40,y:p.pos.y};
+  w.actors.push(foe,beast);
+  for(let i=0;i<90;i++)w.update(0.05); // 4.5s -> triggers Beast Stance Boon + 4.0s Quarry Scent!
+  const pSwing=makeSkillInstance({...SKILLS.cleave,id:'p_swing',tags:['attack','melee','physical'],baseDamage:{physical:[30,30]},effects:[{type:'damage'}]});
+  rt.resolveHit(p,pSwing,foe);
+  p.prevLifeFrac=0.8;p.life=p.maxLife()*0.4;w.update(0.05); // crosses <50% -> Beast Loyal Intervention Ward!
+  check('Tamed Beast Stance Mastery, Quarry Scent + Haste, and Loyal Intervention Ward all fire live',
+    p.buffs.has('beast_stance_boon')&&foe.buffs.has('beast_quarry_scent')&&p.buffs.has('beast_scent_haste')&&p.ward>0);
+
+  // Deploy Totem + Trap + Mine -> Live Wire Lattice strings auto-wires, Totem Bastion & Crossfire & Vigil fire, Trap leaves Caltrops, Wire Whip-Snaps!
+  const totInst=makeSkillInstance(SKILLS.flame_totem),trapInst=makeSkillInstance(SKILLS.frost_trap),mineInst=makeSkillInstance(SKILLS.fire_mine);
+  p.skills.push(totInst,trapInst,mineInst);
+  rt.executeSkill(p,totInst,{x:p.pos.x+20,y:p.pos.y-20});
+  rt.executeSkill(p,trapInst,{x:p.pos.x+170,y:p.pos.y+10});
+  rt.executeSkill(p,mineInst,{x:p.pos.x+55,y:p.pos.y-10});
+  const autoWires=w.tethers.filter(t=>t.skillId==='__auto_wire').length;
+  for(let i=0;i<12;i++)w.update(0.05); // 0.6s -> arms trap (0.5 * 0.6 = 0.3s) & ticks totem_grounded_ward!
+  const totemActor=w.actors.find(a=>a.owner===p&&(a.construct?.kind==='totem'||a.construct?.kind==='sentry'))!;
+  w.time+=1.2; // clear crossfire 1.0s ICD if flame_totem auto-fired during update
+  rt.resolveHit(p,pSwing,foe);
+  rt.resolveHit(totemActor,totemActor.construct!.castInst!,foe); // crossfires after p's hit!
+  p.mana=p.maxMana()*0.5;const manaPrePrimer=p.mana;
+  rt.resolveHit(p,pSwing,foe); // sparks Sympathetic Primer from armed mine/trap without consuming it!
+  // Move foe onto trap to trigger trap -> Sequential Blast-Wave + Jagged Caltrop patch + Wire Whip-Snap!
+  const trapActor=w.actors.find(a=>a.owner===p&&a.construct?.kind==='trap')!;
+  foe.pos={...trapActor.pos};
+  for(let i=0;i<14;i++)w.update(0.05);
+  check('Totem Bastion & Crossfire, Live Wire Lattice & Whip-Snap, Saboteur Primer, Blast-Wave & Caltrop Shrapnel all fire live',
+    autoWires>=2&&p.buffs.has('totem_grounded_ward')&&foe.buffs.has('totem_crossfire_expose')&&p.mana>manaPrePrimer&&p.mineChainStacks>=1&&w.mechanicFields().some(f=>f.kind==='caltropPatches')&&foe.buffs.has('caltrop_snare'));
+}
 console.log(`${checks} checks, ${failures} failures`);if(failures)process.exitCode=1;

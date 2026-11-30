@@ -4,20 +4,20 @@ import { CastBarOverlay, prepareCastBar } from './vis/castBars';
 import { CastBarContrast } from './vis/castBarContrast';
 import { ALTAR_BODY } from '../engine/altarBodies';
 import { visibilityDiagnosticsEnabled, visibilityRecord, visibilityCaptureSurfaces } from './vis/visibilityDiagnostics';
-import { drawStatusReadout, statusReadoutRows, statusReadoutAnchor } from './vis/statusReadout';
+import { drawStatusReadout, statusReadoutRows, statusReadoutAnchor, type StatusReadoutRow } from './vis/statusReadout';
 import { CombatTextLayout, combatBodyRect } from './vis/combatFocus';
 import { damageTextRows, damageTextAlpha } from './vis/damageText';
 import { RewardLabelLayout } from './vis/rewardLabels';
 import { combatTargetStrength } from './vis/combatTargets';
 import { drawBuffReadout } from './vis/buffReadout';
-import { skillBarSupportMarks, supportCaption, supportMarks, supportMeters, type SupportMark } from '../engine/supportPresentation';
+import { skillBarSupportMarks, supportCaption } from '../engine/supportPresentation';
 import { drawSupportCounter, counterGroupHint } from './vis/supportCounters';
 import { compactChargeCounters, drawCounterLinks } from './vis/supportCounterLayout';
 import { drawSupportRail, drawSupportMeter } from './vis/supportRail';
 import { drawCountSeal } from './vis/hotbarSeals';
 import { buffIconRect, drawBuffTile, buffAuxiliaryLift } from './vis/buffIcons';
 import { buffAddendum } from './vis/buffAddendum';
-import { buffRows, buffRowDetails } from '../engine/buffPresentation';
+import { buffMantleRows, buffRows, buffRowDetails } from '../engine/buffPresentation';
 import { drawBuffMantle } from './vis/buffMantle';
 import { drawSkillIcon, type SkillIconFace } from './skillIcons';
 import { statusIcons, layoutStatusIcons, drawStatusIcons, drawStatusIconHover, type StatusIconHover } from './vis/statusIcons';
@@ -88,7 +88,7 @@ import { GRAB_VERB_LABEL } from '../engine/grab';
 import { PLY_CFG } from '../engine/plies';
 import { SEG_CFG, segLook, segR, segsHittable } from '../engine/segments';
 import { CHARGE_DEFS, chargeColor } from '../engine/charges';
-import { REMNANT_KINDS } from '../data/remnants';
+import { ELEMENTAL_REMNANT_MARKS, REMNANT_KINDS } from '../data/remnants';
 import { ORB_DEFS } from '../data/orbs';
 import { RUNE_INFO } from '../data/invocations';
 import { comboCueRows } from '../engine/comboCues';
@@ -99,7 +99,7 @@ import { procCueRows } from '../engine/procCues';
 import { drawBuffMagazine, drawCooldownReturn, drawProcBody, drawProcHud, drawProcBuff } from './vis/procCueLayer';
 import { drawPayloadBody, drawPayloadHud, drawPayloadPlacements } from './vis/payloadCueLayer';
 import { drawPoolVents, drawPoolVentHud } from './vis/reserveCueLayer';
-import { CORPSE_CFG, LOW_LIFE_FLASH_SEC, SNOW_CFG } from '../engine/world';
+import { CORPSE_CFG, LOW_LIFE_FLASH_SEC, REMNANT_COLORS, SNOW_CFG } from '../engine/world';
 import type { NpcSpeechLine, Seat, World } from '../engine/world';
 import { DIALOGUE_CFG } from '../data/dialogue';
 import { SPEECH_ATTENTION_CFG } from '../data/speechAttention';
@@ -217,8 +217,8 @@ import { drawEffectVoice } from './vis/effectVoice';
 import './vis/projectileEndVoice';
 import { PROJECTILE_END_STYLE } from '../data/projectileEndings';
 import './vis/attackSequenceVoice';
-import './vis/skillBurstVoice';
-import { mechanicMarks } from '../engine/mechanicMarks';
+import { drawSkillMark } from './vis/skillBurstVoice';
+import { mechanicMarks, type MechanicMark } from '../engine/mechanicMarks';
 import { drawDeathBurstMark, drawMechanicField, drawMechanicLink, drawMechanicMarks } from './vis/mechanicVisuals';
 import './vis/skillStrikeVoice';
 import { drawLightningTrace } from './vis/lightningVoice';
@@ -227,7 +227,7 @@ import { drawRecallMark, drawSelfBanks } from './vis/skillSelfVoice';
 import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
-import { skillTetherVisual } from '../engine/skillTetherVisual';
+import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
 import { drawProjectileHead } from './vis/projectileHead';
 import type { SkillFieldVisual } from '../engine/skillFieldVisual';
@@ -275,7 +275,9 @@ const PACK_LINK_STYLE_OF: LinkStyleOf = defId =>
   (defId ? MONSTERS[defId]?.bond?.link : undefined);
 /** Reused dash arrays — set once, mutated in place (no per-link alloc). */
 const EMPTY_DASH: number[] = [];
+const ECHO_DASH = [4, 3];
 const PACK_DASH: number[] = [0, 0];
+const SURVIVAL_RESOURCE_LIST = Object.values(SURVIVAL_RESOURCES);
 const EMPTY_ANATOMY_CUE: AnatomyCueState = { weakpoints: [], parts: [], segments: [] };
 const SHRINE_STONE_RAMP = rampOf('#5a5a66', materialOf('stone'));
 const ALTAR_STONE_RAMP = rampOf('#565662', materialOf('stone'));
@@ -336,20 +338,22 @@ function crownedGlyphSprite(fontPx: number, ring: string): HTMLCanvasElement {
   });
 }
 
-function remnantSprite(color: string): HTMLCanvasElement {
-  return baked(`remnant|${color}`, 60, 60, c => {
-    c.shadowColor = color;
-    c.shadowBlur = 10;
-    c.fillStyle = color;
-    c.beginPath();
-    c.moveTo(0, -8); c.lineTo(5, 0); c.lineTo(0, 8); c.lineTo(-5, 0);
-    c.closePath();
-    c.fill();
-    c.shadowBlur = 0;
-    c.strokeStyle = 'rgba(255,255,255,0.75)';
-    c.lineWidth = 1.2;
-    c.stroke();
-  });
+type RemnantMark = Parameters<typeof drawSkillMark>[1];
+function paintRemnant(ctx: CanvasRenderingContext2D, color: string, mark?: RemnantMark): void {
+  if (mark) {
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = ctx.fillStyle = '#1c1924'; ctx.lineWidth = 3.6;
+    drawSkillMark(ctx, mark, 7.8, .5);
+    ctx.shadowColor = color; ctx.shadowBlur = 4;
+    ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 1.6;
+    drawSkillMark(ctx, mark, 7, .5);
+  } else {
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5, 0); ctx.lineTo(0, 8); ctx.lineTo(-5, 0); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = '#eee3d6'; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+}
+function remnantSprite(color: string, mark?: RemnantMark): HTMLCanvasElement {
+  return baked(['remnant', color, mark ?? ''].join('|'), 60, 60, ctx => paintRemnant(ctx, color, mark));
 }
 
 function flashDiscSprite(color: string): HTMLCanvasElement {
@@ -771,12 +775,40 @@ export class Renderer {
   private frameFx: ActiveFx[] = [];
   private inRenderPass = false;
   private framePressureMap = new Map<Actor, AfflictionPressure>();
+  private frameMechanicMarksMap = new Map<Actor, readonly MechanicMark[]>();
+  private frameStatusReadoutMap = new Map<Actor, StatusReadoutRow[]>();
+
+  private clearFrameActorMaps(): void {
+    (this.framePressureMap ??= new Map()).clear();
+    (this.frameMechanicMarksMap ??= new Map()).clear();
+    (this.frameStatusReadoutMap ??= new Map()).clear();
+  }
 
   private pressureOf(a: Actor): AfflictionPressure {
     const map = (this.framePressureMap ??= new Map());
     let hit = map.get(a);
     if (hit === undefined) {
       hit = afflictionPressureOf(a);
+      map.set(a, hit);
+    }
+    return hit;
+  }
+
+  private mechanicMarksOf(a: Actor, now: number): readonly MechanicMark[] {
+    const map = (this.frameMechanicMarksMap ??= new Map());
+    let hit = map.get(a);
+    if (hit === undefined) {
+      hit = mechanicMarks(a, now);
+      map.set(a, hit);
+    }
+    return hit;
+  }
+
+  private statusReadoutRowsOf(a: Actor): StatusReadoutRow[] {
+    const map = (this.frameStatusReadoutMap ??= new Map());
+    let hit = map.get(a);
+    if (hit === undefined) {
+      hit = statusReadoutRows(a.statuses, this.pressureOf(a), a.dead || a.downed);
       map.set(a, hit);
     }
     return hit;
@@ -846,7 +878,7 @@ export class Renderer {
 
   private *renderStages(world: World, cooperative: boolean): Generator<void, void, unknown> {
     this.inRenderPass = true;
-    (this.framePressureMap ??= new Map()).clear();
+    this.clearFrameActorMaps();
     try {
     const { ctx, canvas } = this;
     const w = canvas.width, h = canvas.height;
@@ -1185,7 +1217,8 @@ export class Renderer {
       const fx0 = this.cam.x, fy0 = this.cam.y, fx1 = fx0 + vw, fy1 = fy0 + vh;
       for (const f of world.flashes) {
         if (f.projectileEnd) {
-          const pad = PROJECTILE_END_STYLE.maxRadius * PROJECTILE_END_STYLE.drawReach + world.shake;
+          const radius = Math.max(f.radius, PROJECTILE_END_STYLE.minRadius);
+          const pad = radius * (PROJECTILE_END_STYLE.drawReach + cosmeticProjectileExtent(f.projectileEnd.skin)) + world.shake;
           if (f.pos.x < camAt.x - pad || f.pos.y < camAt.y - pad
             || f.pos.x > camAt.x + vw + pad || f.pos.y > camAt.y + vh + pad) continue;
         }
@@ -2789,7 +2822,7 @@ export class Renderer {
     this.survVeilPrevT = now;
     const pulseOn = this.getSettings?.().lowLifePulse ?? true;
     let squeezing = false;
-    for (const def of Object.values(SURVIVAL_RESOURCES)) {
+    for (const def of SURVIVAL_RESOURCE_LIST) {
       const spec = def.vignette;
       if (!spec) continue;                               // absent == identical
       const cur = p.survival.get(def.id);
@@ -5781,8 +5814,7 @@ export class Renderer {
         }
       }
       // FISSURE FRACTURES (Zone.seg): the crack IS the hitbox — a jagged
-      // line the capsule's width, not a disc. Deterministic jitter (seeded
-      // off the segment's own coordinates) keeps every frame's crack the
+      // line the capsule's width, not a disc. The field's layout seed keeps every frame's crack the
       // same crack. Volatile segments run hot; armed aftershock segments
       // glow gold for the run-over game.
       if (z.seg) {
@@ -5790,7 +5822,7 @@ export class Renderer {
         const dx = s.bx - s.ax, dy = s.by - s.ay;
         const len = Math.hypot(dx, dy) || 1;
         const nx = -dy / len, ny = dx / len;
-        const seed = (s.ax * 13.37 + s.ay * 7.77) % Math.PI;
+        const seed = (z.layoutSeed ?? 0) % Math.PI;
         const armed = z.exploded && z.linger > 0 && z.armed;
         const hot = z.volatile && z.exploded && z.linger > 0;
         ctx.beginPath();
@@ -6042,19 +6074,13 @@ export class Renderer {
   private drawDeathBursts(world: World): void {
     const { ctx } = this;
     const t = world.time, tMs = t * 1000;
-    // THE TEAM READ (co-op safe): a burst spares its OWN team (isBurstTarget),
-    // so each danger ring is judged against every hero THIS SCREEN draws for —
-    // couchHeroes() walks the CONTROLLED bodies (the possession seam's
-    // pointer), so a ridden enemy-team husk reads honestly, and one threatened
-    // couch seat holds the ring at full strength for the whole shared frame.
-    // Snapshot-fed client rows carry the team over the wire (DeathBurstW.tm),
-    // so a client softens the same rings its host does; a row without one (an
-    // old host's wire) compares unequal to every hero team and keeps the
-    // classic full-strength ring — never a false "safe".
+    // A burst can hit opposing bodies on its own floor. One exposed local
+    // hero keeps the shared warning bright, including a possessed body.
+    // Unknown team or floor on older hosts gives no exemption on that basis.
     const heroes = world.couchHeroes();
     const bc = VIS_CFG.deathBurst;
     for (const b of world.deathBurstsView()) {
-      if (b.tier !== undefined && !this.companionCuePointVisible(b.pos, b.tier, world)) continue;
+      if (b.tier !== undefined && !heroes.some(h => storyPointVisible(world, b.pos, b.tier, this.stacked, h.tier))) continue;
       // Refuse non-finite work (same contract as drawFlash): the gradient
       // calls below are the ONE canvas surface that THROWS on a bad number
       // (arcs merely no-op), and a single poisoned burst — baked from a dying
@@ -6068,7 +6094,7 @@ export class Renderer {
       // SPARED = this burst cannot touch anyone we draw for. Its command cues
       // (danger ring, arming blink) take the sparedAlpha/sparedWidth/sparedDash
       // haircut below; body cues and the colour stay untouched.
-      const spared = heroes.every(h => h.team === b.team);
+      const spared = heroes.every(h => h.team === b.team || (b.tier !== undefined && h.tier !== b.tier));
       if (b.phase === 'gather') {
         // 0→1 coalesce progress; a zero-coalesce burst (possible only through
         // poisoned data — the stat floor keeps real ones > 0) draws fully
@@ -7065,17 +7091,17 @@ export class Renderer {
       if (a.facing !== 0) ctx.rotate(-a.facing);
     }
     if (bodyCues.length > 0) drawStatusBodyCue(ctx, look, bodyCues, world.time + a.id * .731, true);
-    drawMechanicMarks(ctx, mechanicMarks(a,world.time), a.radius, world.time);
+    drawMechanicMarks(ctx, this.mechanicMarksOf(a, world.time), a.radius, world.time);
     if (ownCastPreparation) drawCastPreparation(ctx, ownCastPreparation, castPreparationColor, 'front');
     ctx.restore();
     if (a.construct?.kind === 'echo') {
-      ctx.setLineDash([4, 3]);
+      ctx.setLineDash(ECHO_DASH);
       ctx.strokeStyle = 'rgba(255,255,255,0.55)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, a.radius + 2.5, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.setLineDash(EMPTY_DASH);
     }
 
     // Keep the legacy treatment for unprofiled custom statuses and buffs.
@@ -7295,7 +7321,7 @@ export class Renderer {
     }
     if (!hudBuffBearer && !a.dead && !a.downed && (a.buffPresentation?.length || a.buffs.size || a.charges.size || a.statuses.length || a.passiveBuffGrants?.gates.length)) {
       ctx.save(); ctx.globalAlpha = baseAlpha;
-      drawBuffMantle(ctx, buffRows(a), a.radius, a.facing, world.time + a.id * .731);
+      drawBuffMantle(ctx, buffMantleRows(a), a.radius, a.facing, world.time + a.id * .731);
       ctx.restore();
     }
     const hasAnatomy = a.anatomyCues !== undefined
@@ -7789,8 +7815,8 @@ export class Renderer {
         ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.globalAlpha = 1;
-        drawSkillField(ctx, { skillId: aura.inst.def.id, pos: a.pos, radius: aura.radius,
-          color, shape: aura.shape, facing: a.facing, delay: 0, exploded: true,
+        drawSkillField(ctx, { skillId: aura.inst.def.id, layoutSeed: aura.layoutSeed ?? a.id, pos: a.pos, radius: aura.radius,
+          color, shape: aura.shape, facing: aura.shape === AOE_SHAPE.circle ? 0 : a.facing, delay: 0, exploded: true,
           linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
       }
     }
@@ -8006,7 +8032,7 @@ export class Renderer {
       if (avoidLabels) this.rewardLabelLayout.begin([], [], { x: this.cam?.x ?? 0, y: this.cam?.y ?? 0, w: viewW, h: viewH });
       return;
     }
-    if (avoidLabels) this.rewardLabelLayout.begin(visDrops.map(d => d.item.kind === 'gear' ? d.item.item.uid : d),
+    if (avoidLabels) this.rewardLabelLayout.begin(visDrops.map(d => d.item.kind === 'gear' ? d.item.item.uid ?? d : d),
       this.visibleCombatBodies(world).map(a => combatBodyRect(a.pos, Math.max(a.radius, D.rewardClearance / 2))),
       { x: this.cam?.x ?? 0, y: this.cam?.y ?? 0, w: viewW, h: viewH });
     for (const d of visDrops) {
@@ -8066,7 +8092,7 @@ export class Renderer {
           widths.set(wKey, w);
         }
         const anchor = { x: d.pos.x, y: y - D.labelLift };
-        const placed = avoidLabels ? this.rewardLabelLayout.place(item.item.uid, anchor, w + D.labelPadX * 2, D.labelPillH,
+        const placed = avoidLabels ? this.rewardLabelLayout.place(item.item.uid ?? d, anchor, w + D.labelPadX * 2, D.labelPillH,
           r => this.labelRevealAt(world, { x: r.x + r.w / 2, y: r.y }) > .05) :
           { x: anchor.x - w / 2 - D.labelPadX, y: anchor.y, w: w + D.labelPadX * 2, h: D.labelPillH };
         if (placed) {
@@ -8332,8 +8358,7 @@ export class Renderer {
     for (const a of this.visActors) if (a !== world.player && remaining) draw(a);
   }
 
-  /** Remnants: slow-spinning shards of leftover power (elemental trio +
-   *  registry fragment kinds, tinted from their defining data). */
+  /** Ground silhouettes use the same material marks as their combat effects. */
   private drawRemnants(world: World): void {
     const remnants = world.remnants;
     if (!remnants.length) return;
@@ -8350,31 +8375,22 @@ export class Renderer {
     for (let i = 0; i < remnants.length; i++) {
       const r = remnants[i];
       if (canCull && (r.pos.x < vx0 || r.pos.x > vx1 || r.pos.y < vy0 || r.pos.y > vy1)) continue;
-      const color = r.element === 'fire' ? '#ff7a3a'
-        : r.element === 'cold' ? '#7ac8e8'
-        : r.element === 'lightning' ? '#ffe14a'
-        : REMNANT_KINDS[r.kind ?? '']?.color ?? '#c8c8c8';
+      if (!this.companionCuePointVisible(r.pos, r.tier ?? world.spoilStoryAt(r.pos), world)) continue;
+      const kind = r.kind ? REMNANT_KINDS[r.kind] : undefined;
+      const color = r.element ? REMNANT_COLORS[r.element] : kind?.color ?? '#c8c8c8';
+      const mark = r.element ? ELEMENTAL_REMNANT_MARKS[r.element] : kind?.groundMark;
       const y = r.pos.y + Math.sin(r.bob) * 2.5;
-      const fade = Math.min(1, r.life / 2);
       ctx.save();
       ctx.translate(r.pos.x, y);
-      ctx.rotate(t * 1.6);
-      ctx.globalAlpha = 0.9 * fade;
+      ctx.globalAlpha *= .95 * Math.min(1, Math.max(0, r.life / 2));
+      ctx.rotate(mark ? -Math.PI / 2 + .16 * Math.sin(r.bob) : t * 1.6);
       if (hasDoc) {
-        const spr = remnantSprite(color);
-        ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+        const sprite = remnantSprite(color, mark);
+        ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
       } else {
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(0, -8); ctx.lineTo(5, 0); ctx.lineTo(0, 8); ctx.lineTo(-5, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+        paintRemnant(ctx, color, mark);
       }
       ctx.restore();
-      ctx.globalAlpha = 1;
     }
   }
 
@@ -8470,7 +8486,8 @@ export class Renderer {
   private drawTethers(world: World): void {
     const { ctx } = this;
     const rows = world.remoteSkillTethers ?? world.tethers.map(skillTetherVisual);
-    for (const row of rows) {
+    for (const sampled of rows) {
+      const row = world.remoteSkillTethers ? predictedTetherPose(sampled, world) : sampled;
       if (row.fromTier !== undefined && row.toTier !== undefined && !this.feedingTransferVisible(
         { x: row.ax, y: row.ay }, { fromTier: row.fromTier, toTier: row.toTier, to: { x: row.bx, y: row.by } }, world)) continue;
       drawSkillTether(ctx, row, world.time);
@@ -8895,7 +8912,7 @@ export class Renderer {
   private hudMinionCounts?: Map<string, number>;
 
   private drawHud(world: World): void {
-    if (!this.inRenderPass) (this.framePressureMap ??= new Map()).clear();
+    if (!this.inRenderPass) this.clearFrameActorMaps();
     this.statusIconRects.length = 0; this.statusIconHover = undefined;
     this.hudSlotRects.length = 0; // THE PRESSABLE BAR's ledger — this frame's rects only
     this.hudOrbRects.length = 0;
@@ -8954,7 +8971,7 @@ export class Renderer {
         : w - inset - totalW - orbGap - orbR * 2;
     const procCues = p.downed ? [] : procCueRows(p);
     const allBuffs = buffRows(p);
-    const supports = skillBarSupportMarks(world, p, false);
+    const supports = skillBarSupportMarks(world, p);
     const counterRows=slot>=VIS_CFG.buffMagazine.minFaceWidth ? supports : supports.map((marks,i)=>compactChargeCounters(marks,slot,()=>{
       const inst=p.skills[i]!;
       const payload=payloadCues.find(row=>row.kind==='ammo' && row.skillId===inst.def.id);
@@ -9004,7 +9021,7 @@ export class Renderer {
       this.hudClusterRects.push({ seatId: seat.id, x: x0 * k, y: y0 * k, w: (x1 - x0) * k, h: (y1 - y0) * k });
     }
     const time = this.quietHud?.matches ? undefined : world.time;
-    drawVitalOrb(ctx, 'life', lifeX, orbY, orbR, p.life, p.maxLife(), p.reservedLife, time, p.ward, p.lifeSealAt);
+    drawVitalOrb(ctx, 'life', lifeX, orbY, orbR, p.life, p.maxLife(), p.reservedLife, time, p.ward, p.lifeSealAt, undefined, p.sheet.get('wardThreshold'));
     drawWeakPointOrb(ctx, anatomyCueState(p).weakpoints, lifeX, orbY, orbR * VITAL_DIAL.glassRatio);
     for (const sector of sectors) {
       const state = sector.id === 'poise' && p.poiseBroken ? 'broken'
@@ -9072,6 +9089,7 @@ export class Renderer {
       }
     }
     let hudPoolRows: ReturnType<typeof poolCueRows> | undefined;
+    const fermActive = p.sheet.get('fermentPower') > 0 || p.sheet.get('fermentAoe') > 0 || p.gaugeReferenced('ferment');
     for (let i = 0; i < p.skills.length; i++) {
       const x = bx + i * (slot + gap);
       const inst = p.skills[i];
@@ -9528,6 +9546,29 @@ export class Renderer {
             : h.rebirth !== undefined ? h.rebirth.toFixed(1) + 's hatch' : 'Hive ready';
           ctx.fillText(label, x + slot / 2, buffAuxY - 50);
         }
+        const fermStacks = fermActive ? p.fermentStacks(inst) : 0;
+        const fermRaw = fermActive && p.fermentInterval(inst) > 0 ? Math.min(5, Math.max(0, inst.state?.fermentT ?? 0)) : 0;
+        if (fermRaw > 0.05) {
+          const pipGap = 2;
+          const innerW = Math.max(10, slot - 12);
+          const pipW = (innerW - pipGap * 4) / 5;
+          const pipY = by + slot - 7;
+          const nextFrac = fermStacks < 5 ? fermRaw - fermStacks : 0;
+          for (let fi = 0; fi < 5; fi++) {
+            const px = x + 6 + fi * (pipW + pipGap);
+            ctx.fillStyle = fi < fermStacks ? (fermStacks >= 5 ? '#ffd770' : '#e6b86a') : 'rgba(230,184,106,0.20)';
+            ctx.fillRect(px, pipY, pipW, 2);
+            if (fi === fermStacks && nextFrac > 0.02) {
+              ctx.fillStyle = 'rgba(230,184,106,0.65)';
+              ctx.fillRect(px, pipY, pipW * nextFrac, 2);
+            }
+          }
+          if (fermStacks >= 5) {
+            ctx.strokeStyle = 'rgba(255,215,112,0.75)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 3.5, by + 3.5, slot - 7, slot - 7);
+          }
+        }
         drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us);
         drawCooldownReturn(ctx,procCues,inst.def.id,x,by,slot);
       }
@@ -9539,7 +9580,8 @@ export class Renderer {
 
     // Compact debuffs sit over Life, away from the body and the buff lane.
     const statusLeft = anchor === 'right' ? w / 2 : 0, statusRight = anchor === 'left' ? w / 2 : w;
-    const debuffRects = layoutStatusIcons(statusIcons(p.statuses, this.pressureOf(p), p.dead || p.downed, mechanicMarks(p, world.time)),
+    const debuffRects = layoutStatusIcons(
+      statusIcons(p.statuses, this.pressureOf(p), p.dead || p.downed, this.mechanicMarksOf(p, world.time), this.statusReadoutRowsOf(p)),
       {x:lifeX,y:orbY,radius:orbR}, statusLeft, statusRight);
     drawStatusIcons(ctx, debuffRects, us);
     for (const rect of debuffRects) {
@@ -9558,8 +9600,8 @@ export class Renderer {
     const hoveredBuff = (buff: (typeof allBuffs)[number], rect: ReturnType<typeof buffIconRect>, fill?: number) => {
       const mx = this.uiMouse.x, myv = this.uiMouse.y;
       if (mx >= rect.x && mx < rect.x + rect.w && myv >= rect.y && myv < rect.y + rect.h) {
-        const lines = buffRowDetails(p,buff);
-        if (fill !== undefined) lines.push('Stored power · ' + Math.round(fill*100) + '%');
+        const baseLines = buffRowDetails(p,buff);
+        const lines = fill !== undefined ? [...baseLines, 'Stored power · ' + Math.round(fill*100) + '%'] : baseLines;
         return { x:rect.x+rect.w/2, y:rect.y, lines };
       }
     };
@@ -9567,22 +9609,8 @@ export class Renderer {
     for (const {mark,rect} of addendum.meters) {
       drawSupportMeter(ctx,mark,rect,cosmeticHotbarStyle);
       if (this.uiMouse.x>=rect.x && this.uiMouse.x<rect.x+rect.w && this.uiMouse.y>=rect.y && this.uiMouse.y<rect.y+rect.h) {
-        let fullMark = mark;
-        const slotIdx = counterRows.findIndex(ms => ms.includes(mark));
-        const hoveredInst = slotIdx >= 0 ? p.skills[slotIdx] : null;
-        if (hoveredInst) {
-          const localIdx = supportMeters(counterRows[slotIdx]!).indexOf(mark);
-          let fullRow: readonly SupportMark[] = supportMarks(world, p, hoveredInst);
-          if (slot < VIS_CFG.buffMagazine.minFaceWidth) {
-            fullRow = compactChargeCounters(fullRow, slot, () => {
-              const payload = payloadCues.find(row => row.kind === 'ammo' && row.skillId === hoveredInst.def.id);
-              return payload ?? { count: p.skillChargeBank(hoveredInst).count, cap: p.skillChargeCap(hoveredInst) };
-            });
-          }
-          fullMark = supportMeters(fullRow)[localIdx] ?? mark;
-        }
-        const lines=[fullMark.name,supportCaption(fullMark).split(' · ').slice(1).join(' · ')];
-        const hint=counterGroupHint(fullMark,rect);
+        const lines=[mark.name,supportCaption(mark).split(' · ').slice(1).join(' · ')];
+        const hint=counterGroupHint(mark,rect);
         if(hint) lines.push(hint);
         hoverLabel={x:rect.x+rect.w/2,y:rect.y,lines};
       }
@@ -9805,7 +9833,7 @@ export class Renderer {
     }
     const statusReadout = this.getSettings?.().statusReadout ?? 'hover';
     if (statusReadout === 'focus' || statusReadout === 'corner') {
-      const rows = statusReadoutRows(p.statuses, this.pressureOf(p), p.dead || p.downed);
+      const rows = this.statusReadoutRowsOf(p);
       if (statusReadout === 'corner') {
         hintY = drawStatusReadout(ctx, rows, x, hintY,
           world.couchActive() ? this.uiW / 2 - 32 : this.uiW - 32, align);
@@ -9840,13 +9868,68 @@ export class Renderer {
     let bar: { pips: number; lit: number; hl: boolean } | null = null;
     let boss: Actor | undefined;
     const actors = world.actors;
-    for (let i = 0; i < actors.length; i++) {
-      const cand = actors[i];
-      const info = cand.netBossBar ?? world.bossBarInfo(cand);
+    const lastBoss = this.lastBossActor;
+    if (lastBoss && !lastBoss.dead && (actors[this.lastBossIdx] === lastBoss || (this.lastBossIdx = actors.indexOf(lastBoss)) >= 0)) {
+      const info = lastBoss.netBossBar ?? world.bossBarInfo(lastBoss);
       if (info !== null) {
-        boss = cand;
+        boss = lastBoss;
         bar = info;
-        break;
+      }
+    }
+    if (!boss) {
+      this.lastBossActor = null;
+      const aLen = actors.length;
+      const aFirst = aLen > 0 ? actors[0] : undefined;
+      const aLast = aLen > 0 ? actors[aLen - 1] : undefined;
+      if (
+        this.bossCandWorld !== world ||
+        this.bossCandZone !== world.zone ||
+        this.bossCandLen !== aLen ||
+        this.bossCandFirst !== aFirst ||
+        this.bossCandLast !== aLast
+      ) {
+        this.bossCandWorld = world;
+        this.bossCandZone = world.zone;
+        this.bossCandLen = aLen;
+        this.bossCandFirst = aFirst;
+        this.bossCandLast = aLast;
+        this.bossCandidates.length = 0;
+        this.bossCandHasStub = false;
+        for (let i = 0; i < aLen; i++) {
+          const cand = actors[i];
+          if (cand.team === 'enemy' && cand.defId === undefined) {
+            this.bossCandHasStub = true;
+            break;
+          }
+          if (cand.netBossBar !== undefined || (cand.team === 'enemy' && cand.defId !== undefined && MONSTERS[cand.defId]?.boss)) {
+            this.bossCandidates.push(cand);
+          }
+        }
+      }
+      if (this.bossCandHasStub) {
+        for (let i = 0; i < aLen; i++) {
+          const cand = actors[i];
+          const info = cand.netBossBar ?? world.bossBarInfo(cand);
+          if (info !== null) {
+            boss = cand;
+            bar = info;
+            this.lastBossActor = cand;
+            this.lastBossIdx = i;
+            break;
+          }
+        }
+      } else {
+        for (let i = 0; i < this.bossCandidates.length; i++) {
+          const cand = this.bossCandidates[i];
+          const info = cand.netBossBar ?? world.bossBarInfo(cand);
+          if (info !== null) {
+            boss = cand;
+            bar = info;
+            this.lastBossActor = cand;
+            this.lastBossIdx = actors.indexOf(cand);
+            break;
+          }
+        }
       }
     }
     if (boss && bar) {
@@ -9921,6 +10004,15 @@ export class Renderer {
   /** The boss-marquee portrait memo (subject rebuilt only when the bar's
    *  owner changes — the tile itself lives in the portrait fabric's LRU). */
   private marqueeSubject: { actorId: number; subject: PortraitSubject } | null = null;
+  private lastBossActor: Actor | null = null;
+  private lastBossIdx = -1;
+  private bossCandWorld: unknown = null;
+  private bossCandZone: unknown = null;
+  private bossCandLen = -1;
+  private bossCandFirst: Actor | undefined;
+  private bossCandLast: Actor | undefined;
+  private bossCandHasStub = false;
+  private bossCandidates: Actor[] = [];
 
   /** Environmental-survival meters under an orb — one slim bar per resource the
    *  player has BELOW max (hidden when full / never-touched). Registry-driven, so a
@@ -9934,7 +10026,7 @@ export class Renderer {
     // Leave the crown clear and grow the environmental meters upward.
     let dy = 0;
     const base = VITAL_DIAL.clearance + 22;
-    for (const def of Object.values(SURVIVAL_RESOURCES)) {
+    for (const def of SURVIVAL_RESOURCE_LIST) {
       const cur = visibleSurvivalMeter(world, p, def);
       if (cur === undefined) continue;
       const fill = def.polarity === 'fill';

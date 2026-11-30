@@ -1,6 +1,6 @@
 import type { Account } from '../meta/account';
 import type { Settings } from '../meta/settings';
-import type { MemoryKind, MemoryUnlockDef } from '../data/memoryUnlocks';
+import { MEMORY_UNLOCK_CFG, type MemoryKind, type MemoryUnlockDef } from '../data/memoryUnlocks';
 import {
   activeMemoryBanners,
   bannerFeaturedLookup,
@@ -22,6 +22,7 @@ import {
   type MemoryCandidate,
   type MemoryReceipt,
 } from '../meta/memoryUnlocks';
+import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { skillIconSvg } from '../render/skillIcons';
 import { skillShowcaseMarkup } from '../showcase/host';
 import { memoryBannerMotifSvg } from './memoryBannersView';
@@ -67,33 +68,37 @@ export class MemoryReveal {
   get isOpen(): boolean { return !!this.root; }
 
   bindVault(root: HTMLElement, account: Account, defs: MemoryUnlockDef[], callbacks?: MemoryVaultCallbacks): void {
-    const tools = root.querySelector<HTMLElement>('[data-memory-tools]');
-    if (tools) {
-      // Earned receipts keep their pool inspectable even after its last draw.
-      const knownDefs = [...new Map([...defs, ...Object.keys(account.memoryReceipts)
-        .flatMap(id => { const def = memoryUnlockDef(id); return def ? [def] : []; })].map(def => [def.id, def])).values()];
-      tools.innerHTML = `<label>Memory reveals <select data-memory-mode aria-label="Memory reveal mode">
-        <option value="cinematic">Cinematic</option><option value="instant">Instant</option></select></label>
-        ${knownDefs.map(def => `<button data-memory-pool="${esc(def.id)}">${esc(def.label)} · pool &amp; odds</button>`).join('')}
-        ${Object.entries(account.memoryReceipts).map(([id, r]) => `<button data-memory-review="${esc(id)}">View last ${r.tier === 'secondary' ? 'awakening' : 'discovery'}</button>`).join('')}`;
-      const mode = tools.querySelector<HTMLSelectElement>('[data-memory-mode]')!;
+    const foot = root.querySelector<HTMLElement>('[data-memory-foot]');
+    if (foot) {
+      foot.innerHTML = `<label class="vault-foot-reveal"><span class="vault-foot-reveal-label">Memory reveals</span><select data-memory-mode aria-label="Memory reveal mode">
+        <option value="cinematic">Cinematic</option><option value="instant">Instant</option></select></label>`;
+      const mode = foot.querySelector<HTMLSelectElement>('[data-memory-mode]')!;
       mode.value = this.settings().memoryReveal;
       mode.onchange = () => {
-        this.settings().memoryReveal = mode.value === 'instant' ? 'instant' : 'cinematic'; this.saveSettings();
+        this.settings().memoryReveal = mode.value === 'instant' ? 'instant' : 'cinematic';
+        this.saveSettings();
       };
-      tools.querySelectorAll<HTMLButtonElement>('[data-memory-pool]').forEach(button => {
-        button.onclick = () => {
-          const def = knownDefs.find(d => d.id === button.dataset.memoryPool);
-          if (def) this.showPool(root, account, def, () => button);
-        };
-      });
-      tools.querySelectorAll<HTMLButtonElement>('[data-memory-review]').forEach(button => {
-        button.onclick = () => {
-          const receipt = account.memoryReceipts[button.dataset.memoryReview!];
-          if (receipt) this.showReceipt(root, receipt, [], false, () => button, undefined, account);
-        };
-      });
     }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-memory-pool]').forEach(button => {
+      button.onclick = () => {
+        const id = button.dataset.memoryPool ?? '';
+        const def = defs.find(d => d.id === id) ?? memoryUnlockDef(id);
+        if (!def || (def.tier === 'secondary' && !MEMORY_UNLOCK_CFG.secondary.vault)) return;
+        this.showPool(root, account, def, () =>
+          root.querySelector<HTMLElement>(`[data-memory-pool="${CSS.escape(def.id)}"]`));
+      };
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-memory-review]').forEach(button => {
+      button.onclick = () => {
+        const id = button.dataset.memoryReview ?? '';
+        const receipt = account.memoryReceipts[id];
+        if (!receipt || (receipt.tier === 'secondary' && !MEMORY_UNLOCK_CFG.secondary.vault)) return;
+        this.showReceipt(root, receipt, [], false, () =>
+          root.querySelector<HTMLElement>(`[data-memory-review="${CSS.escape(id)}"]`), undefined, account);
+      };
+    });
 
     root.querySelectorAll<HTMLButtonElement>('[data-banner-select]').forEach(button => {
       button.onclick = () => {
@@ -627,7 +632,7 @@ export class MemoryReveal {
 
       if (!q && !showAll) {
         countEl.textContent = `Showing ${active.length} Active Now + Next ${upcoming.length} Weekly Rotations · Search or toggle above to browse all ${playstyleCount} Playstyle Banners.`;
-        listEl.innerHTML = `<h2 class="memory-sched-sub">Active Now</h2>
+        replaceAbilityPanelHtml(listEl, `<h2 class="memory-sched-sub">Active Now</h2>
           ${active.map(b => {
             const prog = bannerProgress(account, b.def);
             const isSel = b.def.id === currentId;
@@ -669,7 +674,7 @@ export class MemoryReveal {
                 <button type="button" class="memory-sched-ghost" data-sched-roster="${esc(u.banner.id)}">Roster</button>
               </div>
             </article>`;
-          }).join('')}`;
+          }).join('')}`);
       } else {
         const matches = indexed.filter(r => !q || r.fullHaystack.includes(q));
         const activeMatches = matches.filter(r => r.entry.activeNow);
@@ -716,10 +721,10 @@ export class MemoryReveal {
           </article>`;
         };
 
-        listEl.innerHTML = [
+        replaceAbilityPanelHtml(listEl, [
           activeMatches.length ? `<h2 class="memory-sched-sub">Active Now (${activeMatches.length})</h2>${activeMatches.map(renderEntry).join('')}` : '',
           upcomingMatches.length ? `<h2 class="memory-sched-sub">Scheduled Playstyle Rotations (${upcomingMatches.length})</h2>${upcomingMatches.map(renderEntry).join('')}` : '',
-        ].join('');
+        ].join(''));
       }
 
       listEl.querySelectorAll<HTMLButtonElement>('[data-sched-pick]').forEach(btn => {
@@ -785,25 +790,58 @@ export class MemoryReveal {
     const bannerSel = root.querySelector<HTMLSelectElement>('[data-memory-pool-banner]');
     const more = root.querySelector<HTMLButtonElement>('[data-memory-more]')!;
     const sub = root.querySelector<HTMLElement>('[data-memory-pool-sub]')!;
+    const listEl = root.querySelector<HTMLElement>('[data-memory-list]')!;
+    const countEl = root.querySelector<HTMLElement>('[data-memory-count]')!;
+
+    const faceHaystackByKey = new Map<string, { face: ReturnType<typeof memoryPresentation>; haystack: string }>();
+    const getFaceEntry = (c: MemoryCandidate) => {
+      const k = memoryKey(c.kind, c.id);
+      let entry = faceHaystackByKey.get(k);
+      if (!entry) {
+        const face = memoryPresentation(c);
+        entry = { face, haystack: `${c.name} ${face.description} ${face.tags.join(' ')}`.toLocaleLowerCase() };
+        faceHaystackByKey.set(k, entry);
+      }
+      return entry;
+    };
+
+    type IndexedPoolRow = ReturnType<typeof memoryPoolOdds>[number] & {
+      face: ReturnType<typeof memoryPresentation>;
+      haystack: string;
+    };
+    const lensCache = new Map<string, { poolLen: number; rows: IndexedPoolRow[] }>();
+    const getLensRows = (bannerId: string): { poolLen: number; rows: IndexedPoolRow[] } => {
+      let hit = lensCache.get(bannerId);
+      if (hit) return hit;
+      const pool = memoryUnlockCandidates(account, def, bannerId ? { bannerId, nowMs } : { nowMs });
+      const odds = memoryPoolOdds(pool).sort((a, b) =>
+        Number(!!b.spotlight) - Number(!!a.spotlight)
+        || Number(!!b.featured) - Number(!!a.featured)
+        || a.name.localeCompare(b.name));
+      const rows: IndexedPoolRow[] = odds.map(c => {
+        const { face, haystack } = getFaceEntry(c);
+        return { ...c, face, haystack };
+      });
+      hit = { poolLen: pool.length, rows };
+      lensCache.set(bannerId, hit);
+      return hit;
+    };
 
     const draw = (): void => {
-      const pool = memoryUnlockCandidates(account, def, lensBannerId ? { bannerId: lensBannerId, nowMs } : { nowMs });
+      const { poolLen, rows: allRows } = getLensRows(lensBannerId);
       const banner = memoryBannerById(lensBannerId);
       if (banner && banner.cadence !== 'standard') {
         root.style.setProperty('--memory-accent', banner.palette.accent);
       } else {
         root.style.setProperty('--memory-accent', CFG.tiers[def.tier].color);
       }
-      sub.textContent = `${pool.length} eligible Memories · ${def.cost} Mortal Essence per unlock · No duplicates${banner && banner.cadence !== 'standard' ? ` · Viewing ${banner.title}` : ''}`;
-      const odds = memoryPoolOdds(pool).sort((a, b) =>
-        Number(!!b.spotlight) - Number(!!a.spotlight)
-        || Number(!!b.featured) - Number(!!a.featured)
-        || a.name.localeCompare(b.name));
+      sub.textContent = `${poolLen} eligible Memories · ${def.cost} Mortal Essence per unlock · No duplicates${banner && banner.cadence !== 'standard' ? ` · Viewing ${banner.title}` : ''}`;
       const q = search.value.trim().toLocaleLowerCase();
-      const rows = odds.map(c => ({ ...c, face: memoryPresentation(c) })).filter(c =>
-        (kind.value === 'all' || (kind.value === 'featured' ? !!c.featured : c.kind === kind.value))
-        && `${c.name} ${c.face.description} ${c.face.tags.join(' ')}`.toLocaleLowerCase().includes(q));
-      root.querySelector<HTMLElement>('[data-memory-list]')!.innerHTML = rows.slice(0, limit).map(c =>
+      const kindVal = kind.value;
+      const rows = allRows.filter(c =>
+        (kindVal === 'all' || (kindVal === 'featured' ? !!c.featured : c.kind === kindVal))
+        && (!q || c.haystack.includes(q)));
+      replaceAbilityPanelHtml(listEl, rows.slice(0, limit).map(c =>
         `<article class="memory-pool-row${c.featured ? ' is-featured' : ''}">
           <div aria-hidden="true">${skillIconSvg(c.face.face, 36)}</div>
           <div>
@@ -812,10 +850,10 @@ export class MemoryReveal {
             <p>${esc(c.face.description)}</p>
           </div>
           <strong>${memoryChanceLabel(c.chance)}</strong>
-        </article>`).join('');
-      root.querySelector<HTMLElement>('[data-memory-count]')!.textContent = rows.length
+        </article>`).join(''));
+      countEl.textContent = rows.length
         ? `Showing ${Math.min(rows.length, limit)} of ${rows.length} matches`
-        : pool.length ? 'No matching Memories.' : 'Every eligible Memory in this pool is unlocked.';
+        : poolLen ? 'No matching Memories.' : 'Every eligible Memory in this pool is unlocked.';
       more.hidden = limit >= rows.length;
     };
     search.oninput = kind.onchange = () => { limit = CFG.poolPageSize; draw(); };

@@ -39,9 +39,17 @@ export function mechanicMarks(a: Actor, now:number): readonly MechanicMark[] {
     for (const mark of a.attritionByCaster.values()) if (!best || mark.stacks > best.stacks || (mark.stacks === best.stacks && mark.decay > best.decay)) best=mark;
     if (best) add('attrition',best.stacks,best.decay);
   }
-  if (a.poisonMeltPerStack > 0) {
-    const poison = a.statuses.filter(s => s.id === 'poison' && s.remaining > 0);
-    if (poison.length) add('corrosion',poison.reduce((sum,s)=>sum+s.stacks,0), Math.max(...poison.map(s=>s.remaining)));
+  if (a.poisonMeltPerStack > 0 && a.statuses.length > 0) {
+    let poisonStacks = 0;
+    let maxPoisonRem = 0;
+    for (let i = 0; i < a.statuses.length; i++) {
+      const s = a.statuses[i];
+      if (s.id === 'poison' && s.remaining > 0) {
+        poisonStacks += s.stacks;
+        if (s.remaining > maxPoisonRem) maxPoisonRem = s.remaining;
+      }
+    }
+    if (poisonStacks > 0) add('corrosion', poisonStacks, maxPoisonRem);
   }
   return rows ?? empty;
 }

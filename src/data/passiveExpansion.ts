@@ -47,6 +47,7 @@ import { PASS20_CLUSTERS } from './passiveExpansionPass20';
 import { PASS21_CLUSTERS } from './passiveExpansionPass21';
 import { PASS22_CLUSTERS } from './passiveExpansionPass22';
 import { PASS23_CLUSTERS } from './passiveExpansionPass23';
+import { PASS24_CLUSTERS } from './passiveExpansionPass24';
 
 export {
   EXPANSION_PROCS,
@@ -58,9 +59,10 @@ export {
   type ExpansionShape,
 };
 
-/** Returns the expansion pass (1..5, 7..19) that introduced a given cluster. */
+/** Returns the expansion pass (1..5, 7..24) that introduced a given cluster. */
 export function expansionClusterPass(cluster: ExpansionCluster, index?: number): ExpansionPass {
   if (cluster.pass) return cluster.pass;
+  if (cluster.id.startsWith('exp_p24_')) return 24;
   if (cluster.id.startsWith('exp_p19_')) return 19;
   if (cluster.id.startsWith('exp_p18_')) return 18;
   if (cluster.id.startsWith('exp_p17_')) return 17;
@@ -90,7 +92,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Lucid Spark', '6% increased spell critical strike chance; 6% increased elemental damage.', m('critChance', 'increased', 0.06, ['spell']), m('damage', 'increased', 0.06, ['fire']), m('damage', 'increased', 0.06, ['cold']), m('damage', 'increased', 0.06, ['lightning'])),
       n('a1', 'small', 'Focused Prism', '+2% spell critical strike chance.', m('critChance', 'flat', 0.02, ['spell'])),
       n('b1', 'small', 'Clear Sight', '+10% critical strike multiplier with spells.', m('critMulti', 'flat', 0.10, ['spell'])),
-      n('mid', 'notable', 'Refracted Focus', '+4% spell critical strike chance; +15% spell critical strike multiplier; +12 maximum mana.', m('critChance', 'flat', 0.04, ['spell']), m('critMulti', 'flat', 0.15, ['spell']), m('mana', 'flat', 12)),
+      n('mid', 'notable', 'Refracted Focus', 'Critical hits refract a 35%-potency Shatterglass Shard to nearby foes; +4% spell critical strike chance; +12% spell critical multiplier.', m('shatterglassCrit', 'flat', 0.35), m('critChance', 'flat', 0.04, ['spell']), m('critMulti', 'flat', 0.12, ['spell'])),
       n('a2', 'small', 'Shatter Resist', '+3% fire, cold, and lightning penetration.', m('firePen', 'flat', 0.03), m('coldPen', 'flat', 0.03), m('lightningPen', 'flat', 0.03)),
       n('b2', 'small', 'Keen Insight', '+2% spell critical strike chance; 4% increased cast speed.', m('critChance', 'flat', 0.02, ['spell']), m('castSpeed', 'increased', 0.04)),
       n('', 'keystone', 'Piercing Epiphany', 'Your critical strikes ignore positive enemy elemental resistances; -25% critical strike multiplier.', m('critIgnoreRes', 'flat', 1), m('critMulti', 'flat', -0.25)),
@@ -238,7 +240,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
         trigger: 'heal', icd: 4,
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_shepherd_rally', duration: 4, mods: [m('minionDamage', 'increased', 0.18), m('minionHaste', 'increased', 0.12)] } },
       }, m('minionLife', 'increased', 0.10)),
-      n('tailA', 'notable', 'Mended Ranks', 'Minions regenerate 1.5% of maximum life per second and have 18% increased maximum life.', m('minionRegenPct', 'flat', 0.015), m('minionLife', 'increased', 0.18)),
+      n('tailA', 'notable', 'Mended Ranks', 'Cooldown casts rally nearby minions with 45%-potency Retinue Command-Surge; minions regenerate 1.2% of maximum life per second and gain 14% increased life.', m('retinueCommandSurge', 'flat', 0.45), m('minionRegenPct', 'flat', 0.012), m('minionLife', 'increased', 0.14)),
       n('tailB', 'notable', 'Shared Grace', '8% of your hit damage heals nearby allies; 25% of your minion offering buffs also apply to you.', m('vampiricShare', 'flat', 0.08), m('offeringShare', 'flat', 0.25)),
     ],
   },
@@ -278,7 +280,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
         trigger: 'cast', tags: ['chrono'], icd: 5,
         effect: { type: 'cooldown', seconds: 1.2, exceptSelf: true },
       }, m('cooldownRecovery', 'increased', 0.12)),
-      n('tailA', 'notable', 'Stretched Moment', '18% increased art effect duration; 18% increased chrono area of effect.', m('effectDuration', 'increased', 0.18), m('aoeRadius', 'increased', 0.18, ['chrono'])),
+      n('tailA', 'notable', 'Stretched Moment', 'Expiring buffs pulse a 45%-potency Chrono-Rewind wave shaving active cooldowns; 16% increased effect duration and 16% increased chrono area of effect.', m('unwoundSnapback', 'flat', 0.45), m('effectDuration', 'increased', 0.16), m('aoeRadius', 'increased', 0.16, ['chrono'])),
       n('tailB', 'notable', 'Stolen Heartbeat', '18% increased art-charge recovery; 15% increased cooldown recovery for chrono arts.', m('skillChargeRate', 'increased', 0.18), m('cooldownRecovery', 'increased', 0.15, ['chrono'])),
     ],
   },
@@ -302,7 +304,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
         effect: { type: 'buff', buff: { type: 'buff', id: 'exp_grand_finale', duration: 6, mods: [m('damage', 'more', 0.18), m('wardGain', 'increased', 0.25)] } },
       }, m('gaugeGain', 'increased', 0.12)),
       n('tailA', 'notable', 'Rising Ovation', '20% increased ultimate gauge gain; 20% shorter ultimate lockout.', m('gaugeGain', 'increased', 0.20), m('gaugeLockout', 'more', -0.20)),
-      n('tailB', 'notable', 'Encore', '24% increased ultimate art damage; 18% increased ultimate area of effect.', m('damage', 'increased', 0.24, ['ultimate']), m('aoeRadius', 'increased', 0.18, ['ultimate'])),
+      n('tailB', 'notable', 'Encore', 'Ultimate arts deal 20% more damage against rare and boss enemies, require 12% less ultimate gauge, and gain 18% increased area of effect.', m('damage', 'more', 0.20, ['ultimate', 'vs:elite']), m('gaugeNeed', 'more', -0.12), m('aoeRadius', 'increased', 0.18, ['ultimate'])),
     ],
   },
   {
@@ -311,7 +313,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Lamentation', '8% increased song damage; 8% increased curse area of effect.', m('damage', 'increased', 0.08, ['song']), m('aoeRadius', 'increased', 0.08, ['curse'])),
       n('a', 'small', 'Carrying Refrain', '10% increased song area of effect.', m('aoeRadius', 'increased', 0.10, ['song'])),
       n('b', 'small', 'Lingering Hex', '10% increased curse duration.', m('effectDuration', 'increased', 0.10, ['curse'])),
-      n('', 'notable', 'Dirge Chorus', '16% increased song damage; 16% increased curse and song area of effect; +0.8% maximum mana regenerated per second.', m('damage', 'increased', 0.16, ['song']), m('aoeRadius', 'increased', 0.16, ['curse']), m('aoeRadius', 'increased', 0.16, ['song']), m('manaRegenPct', 'flat', 0.008)),
+      n('', 'notable', 'Dirge Chorus', 'Song arts deal 22% more damage against afflicted or cursed enemies; +10% chance to Silence with songs and curses; 16% increased curse and song area of effect.', m('damage', 'more', 0.22, ['song', 'vs:afflicted']), m('apply_silence', 'flat', 0.10, ['song']), m('apply_silence', 'flat', 0.10, ['curse']), m('aoeRadius', 'increased', 0.16, ['curse']), m('aoeRadius', 'increased', 0.16, ['song'])),
     ],
   },
   {
@@ -590,7 +592,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Flash Footwork', '6% increased attack speed with lightning arts.', m('attackSpeed', 'increased', 0.06, ['lightning'])),
       n('', 'notable', 'Stormblade Discipline', '15% of physical damage converted to lightning; gain 6% of physical melee damage as extra lightning.', m('convert_physical_lightning', 'flat', 0.15), m('gainAs_physical_lightning', 'flat', 0.06, ['melee'])),
       n('tailA', 'notable', 'Arcing Blade', '+8% lightning penetration and +20% chance to inflict shock with melee attacks.', m('lightningPen', 'flat', 0.08, ['melee']), m('apply_shock', 'flat', 0.20, ['melee'])),
-      n('tailB', 'notable', 'Conductive Tempo', '12% increased attack speed and +6% critical strike chance with lightning arts.', m('attackSpeed', 'increased', 0.12, ['lightning']), m('critChance', 'flat', 0.06, ['lightning'])),
+      n('tailB', 'notable', 'Conductive Tempo', 'Attack hits build Mach Slipstream toward a 45%-potency Sonic Boom; +6% critical strike chance and 10% increased attack speed with lightning arts.', m('sonicSlipstream', 'flat', 0.45), m('critChance', 'flat', 0.06, ['lightning']), m('attackSpeed', 'increased', 0.10, ['lightning'])),
     ],
   },
   {
@@ -690,7 +692,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Unraveling Thread', '8% increased chaos damage.', m('damage', 'increased', 0.08, ['chaos'])),
       n('a1', 'small', 'Null Piercing', '+5% chaos penetration.', m('chaosPen', 'flat', 0.05)),
       n('b1', 'small', 'Void Tolerance', '+10% chaos resistance.', m('chaosRes', 'flat', 0.10)),
-      n('mid', 'notable', 'Abyssal Scholar', '16% increased chaos damage; +8% chaos penetration; +12% chaos resistance.', m('damage', 'increased', 0.16, ['chaos']), m('chaosPen', 'flat', 0.08), m('chaosRes', 'flat', 0.12)),
+      n('mid', 'notable', 'Abyssal Scholar', 'Gain 8% of elemental damage as extra chaos damage; +6% chaos penetration; +12% chaos resistance.', m('gainAs_fire_chaos', 'flat', 0.08), m('gainAs_cold_chaos', 'flat', 0.08), m('gainAs_lightning_chaos', 'flat', 0.08), m('chaosPen', 'flat', 0.06), m('chaosRes', 'flat', 0.12)),
       n('a2', 'small', 'Eroding Ward', '15% of your chaos damage over time bypasses energy shield.', m('esDotBypass', 'flat', 0.15, ['chaos'])),
       n('b2', 'small', 'Saturated Void', '1.5% increased chaos damage per 5% overcapped chaos resistance.', g('damage', 'increased', 0.015, 'overcap5:chaos', ['chaos'])),
       n('', 'notable', 'Entropic Dissolution', '+12% chaos penetration; 25% of chaos damage over time bypasses energy shield; 2% increased chaos damage per 5% overcapped chaos resistance.', m('chaosPen', 'flat', 0.12), m('esDotBypass', 'flat', 0.25, ['chaos']), g('damage', 'increased', 0.02, 'overcap5:chaos', ['chaos'])),
@@ -976,7 +978,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Workshop Rig', '8% increased construct damage; 8% increased construct cast rate.', m('damage', 'increased', 0.08, ['construct']), m('constructCastRate', 'increased', 0.08)),
       n('a1', 'small', 'Fast Anchor', '12% faster totem placement.', m('totemPlaceTime', 'more', -0.12)),
       n('b1', 'small', 'Wound Clockwork', '10% increased construct cast rate.', m('constructCastRate', 'increased', 0.10)),
-      n('mid', 'notable', 'Clockwork Foundry', '18% increased construct cast rate; 16% increased construct damage; 12% faster totem placement.', m('constructCastRate', 'increased', 0.18), m('damage', 'increased', 0.16, ['construct']), m('totemPlaceTime', 'more', -0.12)),
+      n('mid', 'notable', 'Clockwork Foundry', 'Deploying constructs strings innate Razor-Arc Wires to nearby constructs (50% potency); 14% increased construct cast rate and 12% faster totem placement.', m('constructAutoWire', 'flat', 0.50), m('constructCastRate', 'increased', 0.14), m('totemPlaceTime', 'more', -0.12)),
       n('a2', 'small', 'Reinforced Frame', '12% increased construct area of effect and duration.', m('aoeRadius', 'increased', 0.12, ['construct']), m('effectDuration', 'increased', 0.12, ['construct'])),
       n('b2', 'small', 'Oiled Feed', '12% increased construct damage; 10% faster totem placement.', m('damage', 'increased', 0.12, ['construct']), m('totemPlaceTime', 'more', -0.10)),
       n('', 'keystone', 'Architect\'s Vow', '+2 maximum constructs; 25% increased construct cast rate; 25% faster totem placement; 25% less self attack and cast speed.', m('constructMaxCount', 'flat', 2), m('constructCastRate', 'increased', 0.25), m('totemPlaceTime', 'more', -0.25), m('attackSpeed', 'more', -0.25), m('castSpeed', 'more', -0.25)),
@@ -1111,7 +1113,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Steady Lattice', '15% of life regeneration also mends energy shield; +12 maximum energy shield.', m('lifeRegenToEs', 'flat', 0.15), m('energyShield', 'flat', 12)),
       n('a', 'small', 'Sealed Weave', '+12% energy shield DoT resistance.', m('esDotResist', 'flat', 0.12)),
       n('b', 'small', 'Devoted Pulse', '+0.8% maximum life regenerated per second.', m('lifeRegenPct', 'flat', 0.008)),
-      n('', 'notable', 'Covenant of Recovery', '50% of life regeneration also continuously mends energy shield (stacking past 100% amplifies energy shield regeneration); +20% energy shield recharge rate if you have been healed recently; +1.2% maximum life regenerated per second.', m('lifeRegenToEs', 'flat', 0.50), m('esRechargeRate', 'increased', 0.20, undefined, 'recentlyHealed'), m('lifeRegenPct', 'flat', 0.012)),
+      n('', 'notable', 'Covenant of Recovery', '50% of Life Regeneration also mends Energy Shield; healing boosts ES recharge rate. +1.2% life regenerated/s.', m('lifeRegenToEs', 'flat', 0.50), m('esRechargeRate', 'increased', 0.20, undefined, 'recentlyHealed'), m('lifeRegenPct', 'flat', 0.012)),
     ],
   },
 
@@ -1317,7 +1319,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('mid', 'notable', 'Fiery Arrival', 'Newly summoned minions erupt on arrival for 6% of their maximum life as impact damage; 10% increased minion fire damage.', m('summonImpact', 'flat', 0.06), m('minionDamage', 'increased', 0.10, ['fire'])),
       n('a2', 'small', 'Fast Embers', '15% faster minion decay; 8% increased minion fire damage.', m('minionDecayRate', 'more', 0.15), m('minionDamage', 'increased', 0.08, ['fire'])),
       n('b2', 'small', 'Volatile Corpse', 'Minions explode on death for 1% of maximum life; 12% increased minion death-effect power.', m('minionExplodeDeath', 'flat', 0.01), m('minionDeathEffectPower', 'increased', 0.12)),
-      n('', 'keystone', 'Ashen Flock', 'Minions gain up to 40% of their damage as extra fire damage scaled by their missing life percentage; minion decay also deals quadratic self-damage over their decay duration (still expiring on normal decay); 35% faster minion decay.', m('minionMissingLifeFire', 'flat', 0.40), m('minionDecayQuad', 'flat', 1), m('minionDecayRate', 'more', 0.35)),
+      n('', 'keystone', 'Ashen Flock', 'Wounded minions gain extra Fire damage scaled by missing life, but burn faster over quadratic decay.', m('minionMissingLifeFire', 'flat', 0.40), m('minionDecayQuad', 'flat', 1), m('minionDecayRate', 'more', 0.35)),
     ],
   },
   {
@@ -1339,7 +1341,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Shared Burden', '+12% minion area hit avoidance; 8% increased minion life.', m('minionAreaAvoidance', 'flat', 0.12), m('minionLife', 'increased', 0.08)),
       n('b', 'small', 'Stubborn Marrow', 'Minions take 6% less damage; 8% faster persistent minion respawn.', m('minionDamageTaken', 'more', -0.06), m('minionRespawnTime', 'more', -0.08)),
       n('', 'notable', 'Wall of Unlife', 'Minions take 18% less damage; +25% minion area hit avoidance; +1 minion ply.', m('minionDamageTaken', 'more', -0.18), m('minionAreaAvoidance', 'flat', 0.25), m('minionPlies', 'flat', 1)),
-      n('tailA', 'notable', 'Defensive Phalanx', 'Minions organize into coordinated tactical squads, gaining 6% increased armor and 3% less hit damage taken per nearby squadmate (up to 4) while focusing targets together; +1 minion ply; 15% faster persistent minion respawn; minions deal 10% less damage.', m('minionSquad', 'flat', 1), m('minionPlies', 'flat', 1), m('minionRespawnTime', 'more', -0.15), m('minionDamage', 'more', -0.10)),
+      n('tailA', 'notable', 'Defensive Phalanx', 'Minions form armored tactical squads with +1 Ply and faster respawn, at 10% less minion damage.', m('minionSquad', 'flat', 1), m('minionPlies', 'flat', 1), m('minionRespawnTime', 'more', -0.15), m('minionDamage', 'more', -0.10)),
       n('tailB', 'notable', 'Sanctified Arrival', 'Newly summoned minions grant 6 (+1.5 per character level) Ward to you, themselves, and nearby allies on arrival; minions take 10% less damage; +0.5s "Recently" window.', m('summonWard', 'flat', 6), g('summonWard', 'flat', 1.5, 'level'), m('minionDamageTaken', 'more', -0.10), m('recentlyWindow', 'flat', 0.5)),
     ],
   },
@@ -1379,4 +1381,5 @@ export const PASSIVE_EXPANSION_CLUSTERS: ExpansionCluster[] = [
   ...PASS21_CLUSTERS,
   ...PASS22_CLUSTERS,
   ...PASS23_CLUSTERS,
+  ...PASS24_CLUSTERS,
 ];

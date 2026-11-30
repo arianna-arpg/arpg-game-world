@@ -47,11 +47,15 @@ export function statusReadoutRows(statuses: readonly ActiveStatus[], pressure: A
   }
   return [...rows.values()].sort((a,b)=>b.priority-a.priority||(a.id<b.id?-1:a.id>b.id?1:0));
 }
+function formatStatusSeconds(n: number): string {
+  return n >= 60 ? Math.ceil(n / 60) + 'm' : (Math.ceil(n * 10) / 10).toFixed(1) + 's';
+}
+
 export function statusReadoutTime(row: StatusReadoutRow): string {
-  const seconds = (n:number) => n >= 60 ? Math.ceil(n / 60) + 'm' : (Math.ceil(n * 10) / 10).toFixed(1) + 's';
   if (row.remaining === undefined) return '';
-  return row.firstExpiry !== undefined && Math.ceil(row.firstExpiry*10) !== Math.ceil(row.remaining*10)
-    ? seconds(row.firstExpiry) + '–' + seconds(row.remaining) : seconds(row.remaining);
+  return row.firstExpiry !== undefined && Math.ceil(row.firstExpiry * 10) !== Math.ceil(row.remaining * 10)
+    ? formatStatusSeconds(row.firstExpiry) + '–' + formatStatusSeconds(row.remaining)
+    : formatStatusSeconds(row.remaining);
 }
 
 const statusWidthCache = new Map<string, number>();

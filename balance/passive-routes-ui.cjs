@@ -138,9 +138,9 @@ app.whenReady().then(async () => {
     const after=await snapshot(bundle(serialized));
     // Constructors restore absent optional properties as undefined; they have
     // identical semantics and serialize identically on disk and on the wire.
-    assert.equal(after.length,3286);assert.deepEqual(JSON.parse(JSON.stringify(after)),JSON.parse(JSON.stringify(before)));
+    assert.equal(after.length,3340);assert.deepEqual(JSON.parse(JSON.stringify(after)),JSON.parse(JSON.stringify(before)));
     assert.deepEqual(errors,[]);
-    log('PASS: opening clicks, investment, native mastery, weave cross-connections and expansion wheels at both sizes; all 3286 editor payloads, thresholds and links round-trip');
+    log('PASS: opening clicks, investment, native mastery, weave cross-connections and expansion wheels at both sizes; all 3340 editor payloads, thresholds and links round-trip');
     console.log('Passive routes UI PASS');
   } finally {clearTimeout(timeout);win.destroy();server.server.close();app.quit();}
 }).catch(error=>{log(error.stack??String(error));app.exit(1);});

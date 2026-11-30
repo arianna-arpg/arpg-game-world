@@ -28,6 +28,40 @@ let activeTooltipOwner: object | null = null;
 /** THE STANDING CARD's anchor + the bind's own hide, for the per-frame
  *  sweep below (a closure per bind; one card at a time by construction). */
 let activeAnchor: HTMLElement | null = null;
+let activeAnchorChain: HTMLElement[] = [];
+let anchorRectDirty = true;
+let anchorSweepObserver: MutationObserver | undefined;
+let sweepResizeBound = false;
+
+function markAnchorRectDirty(): void {
+  anchorRectDirty = true;
+}
+
+function setActiveAnchor(el: HTMLElement | null, hideFn: (() => void) | null): void {
+  activeAnchor = el;
+  activeHide = hideFn;
+  anchorSweepObserver?.disconnect();
+  activeAnchorChain.length = 0;
+  if (!el) {
+    anchorRectDirty = false;
+    return;
+  }
+  anchorRectDirty = true;
+  if (!sweepResizeBound && typeof window !== 'undefined') {
+    sweepResizeBound = true;
+    window.addEventListener('resize', markAnchorRectDirty, { passive: true });
+  }
+  if (!anchorSweepObserver && typeof MutationObserver !== 'undefined') {
+    anchorSweepObserver = new MutationObserver(markAnchorRectDirty);
+  }
+  let p: HTMLElement | null = el;
+  while (p) {
+    activeAnchorChain.push(p);
+    anchorSweepObserver?.observe(p, { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
+    p = p.parentElement;
+  }
+}
+
 function isOpenSelectHint(anchor: HTMLElement): boolean {
   return SUPPORTS_SELECT_OPEN && anchor instanceof HTMLSelectElement && anchor.hasAttribute('data-ui-hint')
     && anchor.matches(':open');
@@ -120,8 +154,25 @@ let tooltipDetail: () => 'compact' | 'full' = () => 'compact';
  *  explained, closed by a key while the cursor rested on it — comes down.
  *  Cheap: one rect read while a card stands, nothing otherwise. */
 export function tooltipSweep(): void {
-  if (!activeAnchor) return;
-  if (!activeAnchor.isConnected || activeAnchor.closest('.hidden, .folio-shelved') || isOpenSelectHint(activeAnchor) || activeAnchor.getClientRects().length === 0) activeHide?.();
+  const anchor = activeAnchor;
+  if (!anchor) return;
+  if (!anchor.isConnected || anchor.hidden || isOpenSelectHint(anchor)) {
+    activeHide?.();
+    return;
+  }
+  for (let i = 0; i < activeAnchorChain.length; i++) {
+    const p = activeAnchorChain[i];
+    if (!p.isConnected || p.hidden || p.classList.contains('hidden') || p.classList.contains('folio-shelved')) {
+      activeHide?.();
+      return;
+    }
+  }
+  if (anchorRectDirty) {
+    anchorRectDirty = false;
+    if (anchor.getClientRects().length === 0) {
+      activeHide?.();
+    }
+  }
 }
 /** Read the preference only when a new card opens, so a displayed card stays steady. */
 export function configureTooltipDetail(read: typeof tooltipDetail): void { tooltipDetail = read; }
@@ -334,6 +385,7 @@ export function bindTooltips(
     return false;
   };
   let cur: HTMLElement | null = null;
+  let lastTipContent: TooltipContent | null = null;
   let pointerOnAnchor = false;
   let placedAnchor: HTMLElement | null = null;
   let placedInteractive = false;
@@ -433,6 +485,7 @@ export function bindTooltips(
   };
 
   const render = (el: HTMLElement, c: TooltipContent): void => {
+    lastTipContent = c;
     const html = tooltipHtml(c);
     // A directly inspectable sheet row already supplies the Alt target.
     const linkedSource = (el.dataset.tip === 'attr' || el.dataset.tip === 'stat') && !!el.querySelector('[data-inspect-topic]');
@@ -456,6 +509,7 @@ export function bindTooltips(
     syncInspectHost(tip);
     tip.classList.toggle('tt-linked-source', linkedSource);
     tip.classList.toggle('tt-interactive', interactive);
+    tip.classList.toggle('tt-has-alt-detail', html.includes('tt-alt-detail'));
     if (inspectable) enableCardInteraction(tip);
     // Toggled per card, so a wide wall never leaves the next panel's compact
     // card rattling around an oversized box.
@@ -482,6 +536,29 @@ export function bindTooltips(
     };
     updateActiveMode = () => {
       syncInspectHost(tip);
+      if (!heldCard && el.isConnected && !el.dataset.uiHint) {
+        if (!inspectionEnabled() && !pointerOnAnchor && !el.matches(':hover,:focus-visible')) {
+          hide();
+          return;
+        }
+        const extended = !!opts?.extend && tooltipDetail() === 'full';
+        const nextContent = getContent(el, extended);
+        if (!nextContent) {
+          hide();
+          return;
+        }
+        if (nextContent !== lastTipContent) {
+          const nextHtml = tooltipHtml(nextContent);
+          if (nextHtml !== lastTipHtml) {
+            const savedMoved = movedCard;
+            render(el, nextContent);
+            movedCard = savedMoved;
+            place(lastPt);
+            return;
+          }
+          lastTipContent = nextContent;
+        }
+      }
       if (!inspectable) return;
       const wasInteractive = tip.classList.contains('tt-interactive');
       // An open child keeps its source mounted until the trail closes.
@@ -520,8 +597,9 @@ export function bindTooltips(
     pointerOnAnchor = false;
     if (!cur) return;
     cur.classList.remove(TIP_ANCHOR_CLASS);
-    if (activeAnchor === cur) { activeAnchor = null; activeHide = null; }
+    if (activeAnchor === cur) setActiveAnchor(null, null);
     cur = null;
+    lastTipContent = null;
     placedAnchor = null;
     placedInteractive = false;
     opts?.onAnchor?.(null);
@@ -555,8 +633,7 @@ export function bindTooltips(
         el.classList.add(TIP_ANCHOR_CLASS);
         opts?.onAnchor?.(el);
       }
-      activeAnchor = el;
-      activeHide = hide;
+      setActiveAnchor(el, hide);
       render(el, c);
     }
     place(e);

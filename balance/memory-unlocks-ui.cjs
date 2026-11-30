@@ -33,15 +33,24 @@ app.whenReady().then(async () => {
   try {
     await win.loadURL(server.url); await wait(800);
     await js(`__game.hydrated()`);
-    await js(`Object.assign(__game.account(), {credits:10000,level:20}); __game.account().ledger.account_deaths=1; void 0`);
+    await js(`Object.assign(__game.account(), {credits:10000,lifetimeCredits:10000,level:20}); __game.account().ledger.account_deaths=1; __game.ui.renderStartMenu?.(); void 0`);
+    assert(await js(`(() => { const el=document.querySelector('.front-account'); return el && ((el.getAttribute('data-ui-hint')||el.getAttribute('title')||'').includes('10000 Mortal Essence lifetime')); })()`), 'Main menu Account level hover exposes lifetime Mortal Essence');
     await open();
     assert.equal(await js(`document.querySelectorAll('[data-invest^="gem_skills_"], [data-invest^="sup_"]').length`), 0);
     assert.equal(await js(`document.querySelectorAll('[data-invest^="memory_"]').length`), 1, 'Awakening is absent before Odyssey 2');
+    assert.equal(await js(`!!document.querySelector('.memory-vault-tools')`), false, 'Legacy memory toolbar is removed from Vault body');
+    assert(await js(`!!document.querySelector('.vault-foot [data-memory-mode]')`), 'Memory reveal mode lives cleanly in the Vault footer');
+    assert.equal(await js(`document.querySelector('.vault-head .acct-head')?.textContent.includes('Account Level') ?? false`), false, 'Vault header omits redundant Account Level');
     await js(`__game.account().ledger.odyssey_stage_1=1; void 0`); await open();
     assert.equal(await js(`document.querySelectorAll('[data-invest="memory_secondary"]').length`), 0, 'Odyssey 1 does not open Awakening');
-    await js(`__game.account().ledger.odyssey_stage_2=1; void 0`); await open();
-    assert.equal(await js(`document.querySelectorAll('[data-invest^="memory_"]').length`), 2);
+    await js(`__game.account().ledger.odyssey_stage_2=1; __game.account().memoryReceipts.memory_secondary={tier:'secondary',kind:'skill',id:'cleave',sequence:1}; void 0`); await open();
+    assert.equal(await js(`document.querySelectorAll('[data-invest^="memory_"]').length`), 1, 'Vault Awakening stays retired even after Odyssey 2');
+    assert.equal(await js(`document.querySelectorAll('[data-memory-pool="memory_secondary"], [data-memory-review="memory_secondary"]').length`), 0, 'Retired Awakening never surfaces pool or review controls in the Vault');
+    assert.equal(await js(`!!document.querySelector('[data-memory-pool="memory_discovery"]')`), false, 'Featured Playstyle Banners omit redundant external pool button');
+    await js(`delete __game.account().memoryReceipts.memory_secondary; void 0`);
     const credits = await js(`__game.account().credits`);
+    await click('[data-banner-select="standard"]');
+    assert(await js(`!!document.querySelector('.mb-stage[data-banner-active="standard"] [data-memory-pool="memory_discovery"]')`), 'Unbound Archive integrates the Discover a Memory pool & odds button directly');
     await click('[data-memory-pool="memory_discovery"]');
     assert(await js(`document.querySelectorAll('.memory-pool-row').length > 0`), 'pool shows weighted chances');
     await js(`const q=document.querySelector('[data-memory-search]'); q.value='this is not a memory name'; q.dispatchEvent(new Event('input')); void 0`);
@@ -109,13 +118,6 @@ app.whenReady().then(async () => {
     await js(`document.dispatchEvent(new PointerEvent('pointerup', {bubbles:true,pointerId:1})); void 0`);
     await wait(600);
     await closeReveal();
-    await js(`document.querySelector('[data-invest="memory_secondary"]').click(); void 0`);
-    const awakened = await receipt('memory_secondary');
-    assert.equal(awakened.kind, 'skill');
-    assert(await js(`__game.account().memorySecondary.has('skill:'+__game.account().memoryReceipts.memory_secondary.id)`));
-    await click('[data-memory-skip]'); await wait(300); await shot('memory-unlocks');
-    assert(await js(`document.querySelector('[data-memory-next]').textContent.includes('Awaken another art · 90 Mortal Essence')`), 'Awakening quotes its own price and action');
-    await closeReveal();
     // Instant mode grants immediately without a modal; it survives reload.
     await js(`const mode=document.querySelector('[data-memory-mode]'); mode.value='instant'; mode.dispatchEvent(new Event('change')); void 0`);
     await click('[data-invest="memory_discovery"]');
@@ -125,13 +127,11 @@ app.whenReady().then(async () => {
     await js(`__game.hydrated()`);
     assert.equal((await receipt('memory_discovery')).sequence, 4, 'result persists after reload');
     assert.equal(await js(`__game.settings().memoryReveal`), 'instant');
-    assert.equal((await receipt('memory_secondary')).id, awakened.id);
-    assert(await js(`document.querySelector('[data-memory-result="memory_secondary"]').textContent.includes('Last awakened')`));
     // OS reduced-motion skips the reel and requires explicit preview playback.
     win.webContents.debugger.attach('1.3');
     await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await js(`__game.settings().memoryReveal='cinematic'; void 0`);
-    await click('[data-invest="memory_secondary"]');
+    await click('[data-invest="memory_discovery"]');
     assert(await js(`!!document.querySelector('.memory-reveal[data-phase="result"]')`));
     assert.equal(await js(`document.querySelectorAll('.memory-reveal [data-skill-showcase]').length`), 0);
     await closeReveal();
@@ -229,27 +229,47 @@ app.whenReady().then(async () => {
     assert(await js(`document.querySelector('[data-memory-count]').textContent.includes('Every eligible Memory')`));
     await escape(); await click('[data-memory-review="memory_discovery"]'); await closeReveal();
     await js(`__game.account().features.delete('unlock_all_gems'); void 0`);
-    // Hidden until both the account milestone and this skill's Awakening hold.
+    // Hidden until Odyssey 2 + Proven (Level 5) + Legendary receipt converge; passive parity works silently.
     const tree = await js(`(() => {
       __game.devStartRun('warrior');
-      const w=__game.world(), ui=__game.ui;
+      const w=__game.world(), ui=__game.ui, a=__game.account();
       const inst=[...w.localSeat.meta.knownSkills.values()].find(s=>s.def.tree);
-      inst.level=10; __game.account().memorySecondary.clear();
+      a.memorySecondary.clear(); a.memoryProven.clear(); a.awakenedTreeNotice.clear();
+      inst.level=10; inst.treeNodes=[];
+      w.reconcileSeatMemoryProgress(w.localSeat);
       ui.openSkillTree(inst.def.id);
       const html=ui.learnedListHtml();
       w.fonts=[{pos:{...w.player.pos},tier:w.player.tier}];
       ui.fontOpen=true; ui.fontTab='reset'; ui.refreshFont();
-      return {id:inst.def.id, blocked:ui.openSkillTreePanes().length===0,
+      return {id:inst.def.id, parityRanks:(inst.treeNodes??[]).length, blocked:ui.openSkillTreePanes().length===0,
         hidden:!html.includes('data-treeopen=') && !html.includes('class="tree-points"'),
         leveling:html.includes('data-levelup='), resetHidden:!document.querySelector('[data-fonttab="reset"]')};
     })()`);
-    assert(tree.blocked && tree.hidden && tree.leveling && tree.resetHidden, 'unawakened tree UI stays hidden while leveling remains available');
+    assert(tree.parityRanks === 2 && tree.blocked && tree.hidden && tree.leveling && tree.resetHidden,
+      'unawakened tree allocates passive parity silently while keeping tree UI hidden');
     assert(await js(`(() => {
       const a=__game.account(), ui=__game.ui, id=${JSON.stringify(tree.id)};
       a.memorySecondary.add('skill:'+id); delete a.ledger.odyssey_stage_2;
       ui.openSkillTree(id); return ui.openSkillTreePanes().length===0;
-    })()`), 'early legendary receipt cannot open a tree');
-    assert(await js(`(() => { __game.account().ledger.odyssey_stage_2=1; __game.ui.openSkillTree(${JSON.stringify(tree.id)}); return document.querySelectorAll('.st-node.available').length>0; })()`), 'milestone activates the remembered Awakening and banked points');
+    })()`), 'early legendary + proven receipts cannot open a tree before Odyssey 2');
+    assert(await js(`(() => {
+      const a=__game.account(), ui=__game.ui, id=${JSON.stringify(tree.id)};
+      a.ledger.odyssey_stage_2=1; a.memoryProven.clear();
+      ui.openSkillTree(id); return ui.openSkillTreePanes().length===0;
+    })()`), 'Legendary without Proven (Level 5) cannot open a tree');
+    assert(await js(`(() => {
+      const a=__game.account(), ui=__game.ui, w=__game.world(), id=${JSON.stringify(tree.id)};
+      const inst=w.localSeat.meta.knownSkills.get(id);
+      inst.level=20; inst.treeNodes=[]; a.memorySecondary.clear();
+      w.reconcileSeatMemoryProgress(w.localSeat);
+      a.memorySecondary.add('skill:'+id); w.noteSkillAwakened(id);
+      const htmlBefore=ui.learnedListHtml();
+      const glowBefore=htmlBefore.includes('tut-glow');
+      ui.openSkillTree(id);
+      const htmlAfter=ui.learnedListHtml();
+      const glowAfter=htmlAfter.includes('tut-glow');
+      return glowBefore && !glowAfter && ui.openSkillTreePanes().length===1 && (inst.treeNodes??[]).length===4;
+    })()`), 'L20 newly-Awakened 4/4 passive-parity skill glows once and clears permanently on first tree open');
     await js(`delete __game.account().ledger.odyssey_stage_2; __game.ui.refreshSkillTree(); void 0`);
     assert.equal(await js(`__game.ui.openSkillTreePanes().length`), 0, 'stale pane closes when access is absent');
     assert.equal(await js(`__game.crash().fatal`), null);

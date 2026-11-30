@@ -149,7 +149,10 @@ export function makeSimWorld(classId: string, seed: number): World {
   // Sims may probe any class — unlock the full roster on the throwaway account.
   for (const c of CLASSES) account.unlockedClasses.add(c.id);
   // Combat rigs exercise fully available trees; progression probes clear this fixture.
-  for (const id of Object.keys(SKILLS)) account.memorySecondary.add(`skill:${id}`);
+  for (const id of Object.keys(SKILLS)) {
+    account.memorySecondary.add(`skill:${id}`);
+    account.memoryProven.add(`skill:${id}`);
+  }
   const manifest = buildManifest(account, seed);
   for (const p of manifest.packages) p.enabled = false; // a QUIET expedition
   const world = new World(account, Object.freeze(manifest));

@@ -16,6 +16,9 @@ export class SheetSkillInspector {
   private facts = '';
   private drawer?: HTMLElement;
   private view?: SkillInspection;
+  private lastPreview?: unknown;
+  private lastBodyAsk?: string;
+  private lastHadBodies = false;
   private tips: InspectableTooltips;
 
   constructor(private root: HTMLElement, refresh: () => void, readMechanic: InspectionReader) {
@@ -77,6 +80,9 @@ export class SheetSkillInspector {
     if (changed) {
       this.tips.clearWithin(this.drawer);
       this.view = undefined;
+      this.lastPreview = undefined;
+      this.lastBodyAsk = undefined;
+      this.lastHadBodies = false;
     }
     this.slot = slot;
     this.skill = id;
@@ -103,12 +109,26 @@ export class SheetSkillInspector {
       slot.querySelector('[data-skill-ribbon]')!.setAttribute('aria-expanded',String(choice.expanded));
     }
     if (!choice.expanded) {
-      if (this.view) { this.tips.clearWithin(drawer); this.view = undefined; }
+      if (this.view) {
+        this.tips.clearWithin(drawer);
+        this.view = undefined;
+        this.lastPreview = undefined;
+        this.lastBodyAsk = undefined;
+        this.lastHadBodies = false;
+      }
       return;
     }
     const bodyId = choice.body?.startsWith('body/') ? Number(choice.body.slice(5)) : undefined;
-    const next = skillInspection(inst,card.preview,inspectSummons(world,seat,inst.def.id,bodyId),choice.body);
+    const summons = inspectSummons(world, seat, inst.def.id, bodyId);
+    const hasBodies = !!summons?.bodies.length;
+    if (!changed && this.view && this.lastPreview === card.preview && this.lastBodyAsk === choice.body && !hasBodies && !this.lastHadBodies) {
+      return;
+    }
+    const next = skillInspection(inst, card.preview, summons, choice.body);
     choice.body = next.bodyKey;
+    this.lastPreview = card.preview;
+    this.lastBodyAsk = choice.body;
+    this.lastHadBodies = hasBodies;
     if (this.view?.bodyKey !== next.bodyKey) this.tips.clearWithin(drawer);
     const selector = drawer.querySelector<HTMLElement>('[data-inspect-selector]')!;
     const details = drawer.querySelector<HTMLElement>('[data-inspect-details]')!;

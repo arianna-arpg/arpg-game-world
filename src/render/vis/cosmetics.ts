@@ -84,6 +84,45 @@ const previewSockets:SupportMark[][]=[['building_rhythm','ravening'],['chambered
   return {id,name,color,role:'mod',graft:false,serving:true};
 }));
 
+let previewBgCanvas: HTMLCanvasElement | null = null;
+let previewBgW = 0;
+let previewBgH = 0;
+
+function drawCosmeticPreviewBackdrop(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  if (typeof document !== 'undefined') {
+    if (!previewBgCanvas || previewBgW !== width || previewBgH !== height) {
+      previewBgCanvas = document.createElement('canvas');
+      previewBgCanvas.width = width;
+      previewBgCanvas.height = height;
+      previewBgW = width;
+      previewBgH = height;
+      const bctx = previewBgCanvas.getContext('2d');
+      if (bctx) {
+        const bg = bctx.createRadialGradient(width * 0.5, height * 0.48, 8, width * 0.5, height * 0.48, width * 0.65);
+        bg.addColorStop(0, '#283542');
+        bg.addColorStop(1, '#0d141c');
+        bctx.fillStyle = bg;
+        bctx.fillRect(0, 0, width, height);
+        bctx.strokeStyle = '#526473';
+        bctx.globalAlpha = 0.25;
+        for (let r = 40; r <= 140; r += 40) {
+          bctx.beginPath();
+          bctx.ellipse(width / 2, height * 0.63, r, r * 0.35, 0, 0, Math.PI * 2);
+          bctx.stroke();
+        }
+        bctx.globalAlpha = 1;
+      }
+    }
+    ctx.drawImage(previewBgCanvas, 0, 0);
+    return;
+  }
+  const bg = ctx.createRadialGradient(width * 0.5, height * 0.48, 8, width * 0.5, height * 0.48, width * 0.65);
+  bg.addColorStop(0, '#283542'); bg.addColorStop(1, '#0d141c'); ctx.fillStyle = bg; ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = '#526473'; ctx.globalAlpha = 0.25;
+  for (let r = 40; r <= 140; r += 40) { ctx.beginPath(); ctx.ellipse(width / 2, height * 0.63, r, r * 0.35, 0, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+}
+
 export function drawCosmeticPreview(canvas: HTMLCanvasElement, base: BodyLook, loadout: CosmeticLoadout, time: number, skill?: string, focus?: CosmeticSlot, previewBody?: string): void {
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   const { width, height } = canvas;
@@ -91,11 +130,7 @@ export function drawCosmeticPreview(canvas: HTMLCanvasElement, base: BodyLook, l
   const summon = focus === 'skillSkin' ? cosmeticPreviewSummon(skill, previewBody) : undefined;
   const isolated = wisp || portal || !!summon;
   ctx.clearRect(0, 0, width, height);
-  const bg = ctx.createRadialGradient(width * 0.5, height * 0.48, 8, width * 0.5, height * 0.48, width * 0.65);
-  bg.addColorStop(0, '#283542'); bg.addColorStop(1, '#0d141c'); ctx.fillStyle = bg; ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = '#526473'; ctx.globalAlpha = 0.25;
-  for (let r = 40; r <= 140; r += 40) { ctx.beginPath(); ctx.ellipse(width / 2, height * 0.63, r, r * 0.35, 0, 0, Math.PI * 2); ctx.stroke(); }
-  ctx.globalAlpha = 1;
+  drawCosmeticPreviewBackdrop(ctx, width, height);
   const steps = cosmeticPick(loadout, 'footprints')?.paint;
   if (!isolated && steps?.motif) for (let i = 0; i < 6; i++) {
     ctx.globalAlpha = 0.12 + i * 0.1;

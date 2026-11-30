@@ -5,7 +5,10 @@ const { promisify } = require('node:util');
 const { makeTempDir } = require('../scripts/temp-dir.cjs');
 const repo = path.resolve(__dirname, '..');
 const targetFlag = process.argv.indexOf('--targets');
-const coverageMode = process.argv.includes('--coverage') || targetFlag >= 0;
+const motionStudy = process.argv.includes('--field-motion');
+const combatMotion = process.argv.includes('--combat-motion');
+const pickupStudy = process.argv.includes('--ground-pickups');
+const coverageMode = pickupStudy || combatMotion || motionStudy || process.argv.includes('--coverage') || targetFlag >= 0;
 if (!process.versions.electron) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'hollow-skill-impact-'));
   const launch = async () => {
@@ -64,6 +67,33 @@ if (!process.versions.electron) {
       await win.loadURL(server.url);
       await win.webContents.executeJavaScript('Promise.resolve(__game.hydrated())');
       if (coverageMode) console.log('Game hydrated. Loading the visual course.');
+      if (combatMotion || pickupStudy) {
+        const course = pickupStudy ? 'groundPickupStudy' : 'combatMotionStudy';
+        const study = await win.webContents.executeJavaScript(`(() => { try { return ${course}(); } catch (e) { return { error: String(e.stack ?? e) }; } })()`);
+        if (study.error) throw Error(study.error);
+        console.log(study.summary);
+        if (process.env.SKILL_IMPACT_PREVIEW) fs.writeFileSync(process.env.SKILL_IMPACT_PREVIEW, Buffer.from(study.image.split(',')[1], 'base64'));
+        return;
+      }
+      if (motionStudy) {
+        const selected = JSON.parse(fs.readFileSync(path.join(repo,'site/assets/art/icons/manifest.json'),'utf8')).entries
+          .filter(row => row.kind === 'skill' || row.kind === 'support').map(row => [row.key, row.src]);
+        const study = await win.webContents.executeJavaScript('fieldMotionStudy('+JSON.stringify(selected)+')');
+        console.log(study.summary);
+        if (process.env.SKILL_COVERAGE_REPORT) {
+          const file=path.resolve(process.env.SKILL_COVERAGE_REPORT);
+          fs.mkdirSync(path.dirname(file),{recursive:true});
+          fs.writeFileSync(file,study.html);
+          await win.loadFile(file);
+          await win.webContents.executeJavaScript(`(async()=>{
+            await Promise.all(layers.map(layer=>layer.image.decode()));
+            const seek=n=>{scrub.value=n;scrub.dispatchEvent(new Event('input'));return layers.map(l=>l.canvas.toDataURL())};
+            const first=seek(0),last=seek(29);
+            if(frame.value!=='30 / 30' || play.textContent!=='Play' || first.some((v,i)=>v===last[i])) throw Error('Playback controls or film strips failed');
+          })()`);
+        }
+        return;
+      }
       if (targetFlag >= 0) {
         await require('./targetEncounterReport.cjs').run(win,process.argv[targetFlag+1],process.env.SKILL_COVERAGE_REPORT,repo);
         return;
