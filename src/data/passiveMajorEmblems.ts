@@ -92,6 +92,17 @@ assign('detonator', 'deviceSympathyPulse', 'trigger');
 assign('web', 'constructAutoWire', 'conduit');
 assign('web', 'wireTensionPower', 'gain');
 assign('web', 'wireClothesline', 'anchored');
+assign('ice', 'iceGolemFrostwall', 'shelter');
+assign('icicle', 'iceGolemBrittleCrit', 'impact');
+assign('ice', 'iceGolemDeathShatter', 'trigger');
+assign('rock', 'stoneGolemBowl', 'haste');
+assign('furnace', 'fireGolemSuperheat', 'gain');
+assign('blood', 'bloodGolemTether', 'conduit');
+assign('skull', 'skelCatapultToss', 'impact');
+assign('bomb', 'mineKickBowl', 'haste');
+assign('totem', 'totemHopStride', 'haste');
+assign('web', 'wireWinchPull', 'siphon');
+assign('wolf', 'beastFetchDrag', 'siphon');
 
 const elements = new Map<string, IconSubject>([
   ['physical','sword'], ['fire','flame'], ['cold','snowflake'], ['lightning','lightning'], ['chaos','void'],

@@ -48,7 +48,7 @@ import { feedingCueFlash, restorationCueFlash, noteRestoreGain, noteResourceFlow
 import { companionCueFlash, companionCueSpec, type CompanionCueEvent } from './companionCues';
 import { RECOVERY_CUES, type RecoveryCueKind } from '../data/companionCues';
 import { CompanionGrants, COMPANION_GRANT_PREFIX, companionGrantStat, summonReservationUnit } from './companionGrants';
-import { summonBodyLimit, summonCapacity, summonContractSlots } from './summonContracts';
+import { golemExclusivityActive, summonBodyLimit, summonCapacity, summonContractSlots } from './summonContracts';
 import { corpseTargetCount } from './skills';
 import { uniqueContainerRefusal } from './itemLimits';
 import { TitanRuntime } from './titans';
@@ -3168,6 +3168,8 @@ export class World {
   private powerBlobs: { pos: Vec2; owner: Actor; power: number; remain: number; tier: number }[] = [];
   /** CALTROP SHRAPNEL (trapShrapnelField): 3.5s Jagged Caltrop zones left by triggered Traps slowing foes & dealing shrapnel DPS. */
   private caltropPatches: { pos: Vec2; caster: Actor; power: number; remain: number; tick: number; radius: number; tier: number }[] = [];
+  /** GLACIAL AVALANCHE (iceGolemAvalanche): moving icy landslide wave carrying >3 Ice Golems forward while draining their life en route. */
+  private avalancheSlides: { pos: Vec2; dir: number; speed: number; owner: Actor; power: number; golems: Actor[]; remain: number; tick: number; radius: number; tier: number }[] = [];
   /** THE EYECATCH (engine/ultimates.ts): the one live super-art pane, or
    *  null (the headless default — a sim without ultimates pays nothing).
    *  Transient presentation state: never serialized; the co-op wire ships
@@ -23370,6 +23372,21 @@ export class World {
         if (this.tethers[ti].owner === p && this.tethers[ti].skillId === '__auto_wire') this.tethers.splice(ti, 1);
       }
     }
+    if (p.sheet.get('iceGolemBrittleCrit') <= 0) {
+      for (const m of this.actors) if (m.owner === p) m.buffs.delete('ice_golem_brittle');
+    }
+    if (p.sheet.get('fireGolemSuperheat') <= 0) {
+      for (const m of this.actors) if (m.owner === p) { m.superheatStacks = 0; m.superheatLeft = 0; m.buffs.delete('fire_golem_superheat'); }
+    }
+    if (p.sheet.get('bloodGolemTether') <= 0) {
+      for (const m of this.actors) if (m.owner === p) { m.bloodGorgedStacks = 0; m.buffs.delete('blood_golem_gorged'); }
+      for (let ti = this.tethers.length - 1; ti >= 0; ti--) {
+        if (this.tethers[ti].owner === p && this.tethers[ti].skillId === '__blood_golem_tether') this.tethers.splice(ti, 1);
+      }
+    }
+    if (p.sheet.get('bloodGolemReservoir') <= 0) {
+      for (const m of this.actors) if (m.owner === p) m.bloodReservoir = 0;
+    }
   }
 
   /** CO-OP (Layer 2): flag a seat's META as changed so the host re-replicates its
@@ -37858,6 +37875,218 @@ export class World {
             if (anyMage) caster.skelMageWardReadyAt = this.time + 2.0;
           }
         }
+        // PASS 24 SHENANIGAN CAST ENGINES (Stone Bowling/Meteor, Fire Superheat, Blood Gorge, Skeleton Catapult, Mine Bowling, Totem Refrain, Wire Winch, Beast Tag-Team):
+        if (!caster.isMinion()) {
+          // GRANITE CUE-BALL (stoneGolemBowl): Melee casts within 150px of Stone Golem bowl it 260px forward (2.5s ICD).
+          if (tags.has('melee') && this.time >= caster.stoneBowlReadyAt) {
+            const sgb = caster.sheet.get('stoneGolemBowl');
+            if (sgb > 0) {
+              const sg = this.actors.find(m => !m.dead && m.owner === caster && m.defId === 'stone_golem' && sameStory(caster, m) && dist(caster.pos, m.pos) <= 150);
+              if (sg) {
+                caster.stoneBowlReadyAt = this.time + 2.5;
+                const oldPos = vec(sg.pos.x, sg.pos.y);
+                const dir = dist(caster.pos, aim) > 4 ? angleTo(caster.pos, aim) : caster.facing;
+                sg.pos = this.clampPos(vec(oldPos.x + Math.cos(dir) * 260, oldPos.y + Math.sin(dir) * 260), sg.radius, undefined, { mover: sg });
+                const bowlRaw = (sg.maxLife() * 0.30 + caster.sheet.get('armor') * 1.20) * sgb;
+                this.flashes.push({ fx: mechanicBurst('stoneGolemBowl'), recoveryCueTier: sg.tier, pos: vec(sg.pos.x, sg.pos.y), radius: 75, color: '#d6c29f', life: 0.26, maxLife: 0.26 });
+                for (const foe of this.enemiesOf(caster, sg.tier)) {
+                  if (!sameStory(sg, foe)) continue;
+                  if (pointSegDist(foe.pos.x, foe.pos.y, oldPos.x, oldPos.y, sg.pos.x, sg.pos.y) > sg.radius + 46 + foe.radius) continue;
+                  const bTaken = mitigateTyped(foe, { physical: bowlRaw }, { attacker: sg });
+                  if (bTaken > 0) {
+                    landLifeDamage(foe, bTaken);
+                    foe.hitFlash = 0.12; foe.hitFlashType = 'physical';
+                    if (foe.life <= 0 && !foe.dead) this.kill(foe, false, sg);
+                  }
+                  if (!foe.dead && !VICTIM_HOOKS.isBoss(foe)) {
+                    const pAng = dir + Math.PI * 0.35;
+                    foe.pos = this.clampPos(vec(foe.pos.x + Math.cos(pAng) * 58, foe.pos.y + Math.sin(pAng) * 58), foe.radius);
+                  }
+                }
+              }
+            }
+          }
+          // TECTONIC METEOR (stoneGolemMeteor): Movement casts catapult Stone Golem to slam down at destination (4s ICD).
+          if (tags.has('movement') && this.time >= caster.stoneMeteorReadyAt) {
+            const sgm = caster.sheet.get('stoneGolemMeteor');
+            if (sgm > 0) {
+              const sg = this.actors.find(m => !m.dead && m.owner === caster && m.defId === 'stone_golem' && sameStory(caster, m));
+              if (sg) {
+                caster.stoneMeteorReadyAt = this.time + 4.0;
+                const land = dist(caster.pos, aim) <= 460 ? aim : vec(caster.pos.x + Math.cos(caster.facing) * 280, caster.pos.y + Math.sin(caster.facing) * 280);
+                sg.pos = this.clampPos(vec(land.x, land.y), sg.radius, undefined, { mover: sg });
+                const mRad = 190 * caster.sheet.get('aoeRadius');
+                const mRaw = (sg.maxLife() * 0.35 + caster.sheet.get('armor') * 1.40) * sgm;
+                this.flashes.push({ fx: mechanicBurst('stoneGolemMeteor'), recoveryCueTier: sg.tier, pos: vec(sg.pos.x, sg.pos.y), radius: mRad, color: '#d6c29f', life: 0.30, maxLife: 0.30 });
+                for (const foe of this.enemiesOf(caster, sg.tier)) {
+                  if (!sameStory(sg, foe) || dist(sg.pos, foe.pos) - foe.radius > mRad) continue;
+                  const mTaken = mitigateTyped(foe, { physical: mRaw }, { attacker: sg });
+                  if (mTaken > 0) {
+                    landLifeDamage(foe, mTaken);
+                    foe.hitFlash = 0.14; foe.hitFlashType = 'physical';
+                    if (foe.life <= 0 && !foe.dead) this.kill(foe, false, sg);
+                  }
+                  if (!foe.dead && foe.maxPoise() > 0) foe.damagePoise(foe.maxPoise() * 0.30, sg);
+                }
+              }
+            }
+          }
+          // STOKED REACTOR (fireGolemSuperheat): Fire casts within 320px of Fire Golem stack Superheat (0-6, 8s) & check Critical Meltdown.
+          if (tags.has('fire')) {
+            const fgs = caster.sheet.get('fireGolemSuperheat');
+            if (fgs > 0) {
+              for (const fg of this.actors) {
+                if (fg.dead || fg.owner !== caster || fg.defId !== 'fire_golem' || !sameStory(caster, fg) || dist(caster.pos, fg.pos) > 320) continue;
+                fg.superheatStacks = Math.min(6, (fg.superheatLeft > 0 ? fg.superheatStacks : 0) + 1);
+                fg.superheatLeft = 8.0;
+                fg.addBuff({
+                  type: 'buff', id: 'fire_golem_superheat', duration: 8.0,
+                  mods: [mod('damage', 'more', 0.12 * fg.superheatStacks * fgs), mod('minionSize', 'increased', 0.08 * fg.superheatStacks)],
+                });
+                if (fg.superheatStacks >= 5) this.tryFireGolemMeltdown(fg);
+              }
+            }
+          }
+          // ARTERIAL TETHER LIFE-COST GORGE (bloodGolemTether): spending Life feeds Gorged Blood on Blood Golem.
+          if ((opts.paidCost?.life ?? 0) > 0 && caster.sheet.get('bloodGolemTether') > 0) {
+            this.stackBloodGolemGorged(caster);
+          }
+          // MARROW MUNITIONS (skelCatapultToss): Warcry, Throw, or Melee AoE Slam casts with 3+ Skeletons hurl nearest Skeleton as cannonball (3s ICD).
+          if ((tags.has('warcry') || tags.has('throw') || (tags.has('melee') && tags.has('aoe'))) && this.time >= caster.skelCatapultReadyAt) {
+            const sct = caster.sheet.get('skelCatapultToss');
+            if (sct > 0) {
+              const skels = this.actors.filter(m => !m.dead && !m.construct && m.owner === caster && m.defId && !m.defId.endsWith('_golem') && minionBodyTags(m.defId).includes('minion:skeleton') && sameStory(caster, m));
+              if (skels.length >= 3) {
+                skels.sort((x, y) => dist(caster.pos, x.pos) - dist(caster.pos, y.pos));
+                const ammo = skels[0];
+                caster.skelCatapultReadyAt = this.time + 3.0;
+                const land = dist(caster.pos, aim) <= 440 ? aim : vec(caster.pos.x + Math.cos(caster.facing) * 280, caster.pos.y + Math.sin(caster.facing) * 280);
+                ammo.pos = this.clampPos(vec(land.x, land.y), ammo.radius, undefined, { mover: ammo });
+                const cRad = 135 * caster.sheet.get('aoeRadius');
+                const cRaw = (ammo.maxLife() * 0.35 + 18 + 3 * caster.level) * sct * caster.sheet.get('minionDamage', new Set<SkillTag>(['minion:skeleton']));
+                this.flashes.push({ fx: mechanicBurst('skelCatapultBlast'), recoveryCueTier: ammo.tier, pos: vec(ammo.pos.x, ammo.pos.y), radius: cRad, color: '#d8ccb8', life: 0.28, maxLife: 0.28 });
+                for (const foe of this.enemiesOf(caster, ammo.tier)) {
+                  if (!sameStory(ammo, foe) || dist(ammo.pos, foe.pos) - foe.radius > cRad) continue;
+                  const cTaken = mitigateTyped(foe, { physical: cRaw }, { attacker: ammo });
+                  if (cTaken > 0) {
+                    landLifeDamage(foe, cTaken);
+                    foe.hitFlash = 0.12; foe.hitFlashType = 'physical';
+                    if (foe.life <= 0 && !foe.dead) this.kill(foe, false, ammo);
+                  }
+                }
+                this.kill(ammo, false, caster, 'sacrifice');
+              }
+            }
+          }
+          // ROLLING CHARGES (mineKickBowl): Projectile or Movement casts slide up to 3 nearby Mines toward nearest foe & arm +30% MORE blast (1.2s ICD).
+          if ((tags.has('projectile') || tags.has('movement')) && this.time >= caster.mineKickReadyAt) {
+            const mkb = caster.sheet.get('mineKickBowl');
+            if (mkb > 0) {
+              const mines = this.actors.filter(m => !m.dead && m.owner === caster && m.construct?.kind === 'mine' && !m.construct.spentDevice && sameStory(caster, m) && dist(caster.pos, m.pos) <= 260).slice(0, 3);
+              if (mines.length > 0) {
+                caster.mineKickReadyAt = this.time + 1.2;
+                let nearFoe: Actor | null = null, bestD = 520;
+                for (const foe of this.enemiesOf(caster)) {
+                  if (!sameStory(caster, foe)) continue;
+                  const dF = dist(caster.pos, foe.pos);
+                  if (dF < bestD) { bestD = dF; nearFoe = foe; }
+                }
+                const goal = nearFoe ? nearFoe.pos : aim;
+                for (const mn of mines) {
+                  const mAng = dist(mn.pos, goal) > 4 ? angleTo(mn.pos, goal) : caster.facing;
+                  const slide = Math.min(190, Math.max(0, dist(mn.pos, goal) - 10));
+                  mn.pos = this.clampPos(vec(mn.pos.x + Math.cos(mAng) * slide, mn.pos.y + Math.sin(mAng) * slide), mn.radius, undefined, { mover: mn });
+                  mn.addBuff({ type: 'buff', id: 'mine_rolled_charge', duration: 10.0, mods: [mod('damage', 'more', 0.30 * mkb)] });
+                }
+              }
+            }
+          }
+          // RESONANT CHORUS (totemVoiceEcho): Song or Warcry casts echo a 135px Totemic Refrain from active Totems & extend lifespan by 2.5s (3s ICD).
+          if ((tags.has('song') || tags.has('warcry')) && this.time >= caster.totemVoiceReadyAt) {
+            const tve = caster.sheet.get('totemVoiceEcho');
+            if (tve > 0) {
+              let echoed = false;
+              const echoRad = 135 * caster.sheet.get('aoeRadius');
+              const echoRaw = (20 + 3.2 * caster.level) * tve * caster.sheet.get('damage', new Set<SkillTag>(['totem', 'lightning', 'physical']));
+              for (const tot of this.actors) {
+                if (tot.dead || tot.owner !== caster || !tot.construct || !sameStory(caster, tot)) continue;
+                if (tot.construct.kind !== 'totem' && tot.construct.kind !== 'sentry') continue;
+                echoed = true;
+                if (tot.lifespan !== undefined && Number.isFinite(tot.lifespan)) tot.lifespan += 2.5;
+                this.flashes.push({ fx: mechanicBurst('totemVoiceEcho'), recoveryCueTier: tot.tier, pos: vec(tot.pos.x, tot.pos.y), radius: echoRad, color: '#c9a0c2', life: 0.24, maxLife: 0.24 });
+                for (const foe of this.enemiesOf(caster, tot.tier)) {
+                  if (!sameStory(tot, foe) || dist(tot.pos, foe.pos) - foe.radius > echoRad) continue;
+                  const eTaken = mitigateTyped(foe, { physical: echoRaw * 0.5, lightning: echoRaw * 0.5 }, { attacker: tot });
+                  if (eTaken > 0) {
+                    landLifeDamage(foe, eTaken);
+                    foe.hitFlash = 0.10; foe.hitFlashType = 'lightning';
+                    if (foe.life <= 0 && !foe.dead) this.kill(foe, false, tot);
+                  }
+                }
+              }
+              if (echoed) caster.totemVoiceReadyAt = this.time + 3.0;
+            }
+          }
+          // WINCH & REEL (wireWinchPull): Movement casts yank enemies within 65px of your Wires onto the wire midpoint + Bleed (3s ICD).
+          if (tags.has('movement') && this.time >= caster.wireWinchReadyAt) {
+            const wwp = caster.sheet.get('wireWinchPull');
+            if (wwp > 0) {
+              const myWires = this.tethers.filter(t => t.owner === caster && !t.a.dead && !t.b.dead);
+              if (myWires.length > 0) {
+                caster.wireWinchReadyAt = this.time + 3.0;
+                const razorRaw = (18 + 2.8 * caster.level) * wwp * caster.sheet.get('tetherDamage');
+                for (const t of myWires) {
+                  const mx = (t.a.pos.x + t.b.pos.x) * 0.5, my = (t.a.pos.y + t.b.pos.y) * 0.5;
+                  this.flashes.push({ fx: mechanicBurst('wireWinchPull'), recoveryCueTier: caster.tier, pos: vec(mx, my), radius: 52, color: '#9ee8ff', life: 0.24, maxLife: 0.24 });
+                  for (const foe of this.enemiesOf(caster)) {
+                    if (!sameStory(caster, foe)) continue;
+                    if (pointSegDist(foe.pos.x, foe.pos.y, t.a.pos.x, t.a.pos.y, t.b.pos.x, t.b.pos.y) > t.width + 65 + foe.radius) continue;
+                    if (!VICTIM_HOOKS.isBoss(foe)) {
+                      foe.pos = this.clampPos(vec(foe.pos.x + (mx - foe.pos.x) * 0.6, foe.pos.y + (my - foe.pos.y) * 0.6), foe.radius);
+                    }
+                    const rTaken = mitigateTyped(foe, { physical: razorRaw }, { attacker: caster });
+                    if (rTaken > 0) {
+                      landLifeDamage(foe, rTaken);
+                      foe.hitFlash = 0.12; foe.hitFlashType = 'physical';
+                      if (foe.life <= 0 && !foe.dead) this.kill(foe, false, caster);
+                    }
+                    if (!foe.dead) foe.applyStatus('bleed', baselineStatusDps('bleed', caster.level), 1, 'wire_winch', { casterId: caster.id });
+                  }
+                }
+              }
+            }
+          }
+          // FERAL TAG-TEAM (beastSwapBlitz): Movement casts within 260px of healthy Tamed Beast swap positions + dual shockwaves + haste/Phasing (5s ICD).
+          if (tags.has('movement') && this.time >= caster.beastSwapReadyAt) {
+            const bsb = caster.sheet.get('beastSwapBlitz');
+            if (bsb > 0) {
+              const beast = this.actors.find(b => !b.dead && !b.downed && b.companion && b.owner === caster && sameStory(caster, b) && dist(caster.pos, b.pos) <= 260);
+              if (beast) {
+                caster.beastSwapReadyAt = this.time + 5.0;
+                const oldC = vec(caster.pos.x, caster.pos.y), oldB = vec(beast.pos.x, beast.pos.y);
+                caster.pos = this.clampPos(oldB, caster.radius, undefined, { mover: caster });
+                beast.pos = this.clampPos(oldC, beast.radius, undefined, { mover: beast });
+                const sRad = 145 * caster.sheet.get('aoeRadius');
+                const sRaw = (24 + 3.8 * caster.level) * bsb * caster.sheet.get('minionDamage', new Set<SkillTag>(['companion']));
+                for (const site of [caster.pos, beast.pos]) {
+                  this.flashes.push({ fx: mechanicBurst('beastSwapBlitz'), recoveryCueTier: caster.tier, pos: vec(site.x, site.y), radius: sRad, color: '#9dbb8b', life: 0.26, maxLife: 0.26 });
+                  for (const foe of this.enemiesOf(caster)) {
+                    if (!sameStory(caster, foe) || dist(site, foe.pos) - foe.radius > sRad) continue;
+                    const sTaken = mitigateTyped(foe, { physical: sRaw }, { attacker: beast });
+                    if (sTaken > 0) {
+                      landLifeDamage(foe, sTaken);
+                      foe.hitFlash = 0.12; foe.hitFlashType = 'physical';
+                      if (foe.life <= 0 && !foe.dead) this.kill(foe, false, beast);
+                    }
+                  }
+                }
+                const blitzMods = [mod('attackSpeed', 'increased', 0.25), mod('moveSpeed', 'increased', 0.25), mod('phasing', 'flat', 1)];
+                caster.addBuff({ type: 'buff', id: 'beast_tag_blitz', duration: 3.0, mods: blitzMods });
+                beast.addBuff({ type: 'buff', id: 'beast_tag_blitz', duration: 3.0, mods: blitzMods });
+              }
+            }
+          }
+        }
         // Consume Pass 21 cross-tag cadence stacks on matching casts:
         if (caster.cadGuardMeleeStacks > 0 && tags.has('melee')) {
           caster.cadGuardMeleeStacks--;
@@ -39580,16 +39809,45 @@ export class World {
           // sharing alone never dismisses another type's contract.
           const slots = summonContractSlots(caster, inst, d);
           const reserve = summonReservationUnit(caster, inst, d) * slots;
+          const excl = golemExclusivityActive(caster, d);
           let freed = 0;
           if (d.exclusiveGroup) for (const t of caster.summonToggles.values()) {
             const td = instanceDelivery(t.inst);
-            if (td.type === 'summon' && td.exclusiveGroup === d.exclusiveGroup) freed += t.reserved;
+            if (td.type !== 'summon') continue;
+            if (excl && td.exclusiveGroup === d.exclusiveGroup) freed += t.reserved;
+            else if (!excl && d.poolGroup === 'golem' && td.poolGroup === 'golem' && (t.slots ?? 1) > 1) {
+              freed += summonReservationUnit(caster, t.inst, td) * ((t.slots ?? 1) - 1);
+            }
           }
           if (slots <= 0 || caster.reservedMana - freed + reserve > caster.maxMana()) {
             this.text(caster.pos, 'cannot sustain', '#d05050', 12);
             break;
           }
           this.dismissExclusiveSummons(caster, inst, d);
+          if (!excl && d.poolGroup === 'golem') {
+            const cap = summonCapacity(caster, inst, d);
+            let otherHeld = 0;
+            for (const [oid, t] of caster.summonToggles) {
+              if (oid === def.id) continue;
+              const td = instanceDelivery(t.inst);
+              if (td.type === 'summon' && td.poolGroup === 'golem') otherHeld += t.slots ?? 1;
+            }
+            let needTrim = Math.max(0, otherHeld + slots - cap);
+            for (const [oid, t] of caster.summonToggles) {
+              if (needTrim <= 0 || oid === def.id) continue;
+              const td = instanceDelivery(t.inst);
+              if (td.type !== 'summon' || td.poolGroup !== 'golem' || (t.slots ?? 1) <= 1) continue;
+              const cut = Math.min(needTrim, (t.slots ?? 1) - 1);
+              const nextS = (t.slots ?? 1) - cut;
+              const nextRes = summonReservationUnit(caster, t.inst, td) * nextS;
+              caster.reservedMana = Math.max(0, caster.reservedMana - t.reserved + nextRes);
+              t.slots = nextS;
+              t.reserved = nextRes;
+              needTrim -= cut;
+              const bodies = this.minionsOfSkill(caster, oid).filter(b => !b.summonOffspring);
+              while (bodies.length > nextS) this.kill(bodies.pop()!, true);
+            }
+          }
           caster.reservedMana += reserve;
           caster.mana = Math.min(caster.mana, caster.availableMaxMana());
           caster.summonToggles.set(def.id, { inst, reserved: reserve, slots });
@@ -42217,7 +42475,7 @@ export class World {
   }
 
   private dismissExclusiveSummons(owner: Actor, inst: SkillInstance, d: SummonDelivery): void {
-    if (!d.exclusiveGroup) return;
+    if (!golemExclusivityActive(owner, d)) return;
     for (const [id, t] of [...owner.summonToggles]) {
       const td = instanceDelivery(t.inst);
       if (id !== inst.def.id && td.type === 'summon' && td.exclusiveGroup === d.exclusiveGroup) this.dismissSummonToggle(owner, id);
@@ -44423,6 +44681,7 @@ export class World {
     const spec = cs.inst.def.guard!;
 
     guardian.noteRecent('block');
+    this.tryTotemRetaliate(guardian, attacker);
 
     if (guardian === this.player && this.deedEnemy(attacker) && rawDamage > 0) {
       this.recordDeed({ kind: 'block', value: rawDamage });
@@ -46701,7 +46960,7 @@ export class World {
     if (hasDamage) {
       if (target === this.player) this.bindCombatDeeds();
       // LOAD-BEARING COVENANT (golemAegisRedirect): redirect a share of pre-mitigation hit damage onto highest-life active Golem within 320px.
-      if (target !== caster && !target.dead) {
+      if (target !== caster && target.team !== caster.team && !target.dead && !target.invulnerable && target.sheet.get('damageImmunity') <= 0) {
         const gar = Math.min(0.50, target.sheet.get('golemAegisRedirect'));
         if (gar > 0) {
           let bestGolem: Actor | null = null, bestLife = 0;
@@ -47840,7 +48099,7 @@ export class World {
             }
           }
         }
-        // BLOOD GOLEM PRIMORDIAL INVOCATION (golemPrimordialBond): Blood Golem hits heal its caster (capped at 8% max life/s), amplified by Harmonic Concordat.
+        // BLOOD GOLEM PRIMORDIAL INVOCATION & CRIMSON POP RESERVOIR:
         if (dealt > 0 && caster.defId === 'blood_golem' && caster.owner && !caster.owner.dead) {
           const own = caster.owner;
           const gpb = own.sheet.get('golemPrimordialBond');
@@ -47865,6 +48124,13 @@ export class World {
               own.healBy(want);
             }
           }
+          if (own.sheet.get('bloodGolemReservoir') > 0 && sameStory(caster, own)) {
+            this.feedBloodGolemReservoir(own, dealt * 0.18, caster);
+          }
+        }
+        // ARTERIAL TETHER WOUND GORGE (bloodGolemTether): taking hit damage feeds Gorged Blood on your Blood Golem.
+        if (dealt > 0 && depth === 0 && !target.isMinion() && !target.dead && target.sheet.get('bloodGolemTether') > 0) {
+          this.stackBloodGolemGorged(target);
         }
         // BESPOKE MINION / BEAST / TOTEM / SABOTEUR HIT ENGINES (depth === 0):
         if (dealt > 0 && depth === 0) {
@@ -48063,7 +48329,9 @@ export class World {
                 pulsed = true;
                 this.flashes.push({ fx: mechanicBurst('deviceSympathyPulse'), recoveryCueTier: dev.tier, pos: vec(dev.pos.x, dev.pos.y), radius: 95, color: dev.color, life: 0.24, maxLife: 0.24 });
                 if (dev.construct.castInst) {
-                  this.executeSkill(dev, dev.construct.castInst, vec(target.pos.x, target.pos.y), { dmgMult: dsp, noCooldown: true, noRepeat: true, keepFacing: true });
+                  const prevFacing = dev.facing;
+                  this.executeSkill(dev, dev.construct.castInst, vec(target.pos.x, target.pos.y), { dmgMult: dsp, noCooldown: true, noRepeat: true, keepFacing: false });
+                  dev.facing = prevFacing;
                 }
               }
               if (pulsed) {
@@ -49703,7 +49971,12 @@ export class World {
       for (const c of rose) this.rollOwnProcs(a, 'condition', { condition: c });
     }
     if (a.healedSince > 0) {
+      const healedAmt = a.healedSince;
       a.healedSince = 0;
+      const healOwn = (a.isMinion() && a.owner) ? a.owner : a;
+      if (!healOwn.dead && (a === healOwn || a.defId === 'blood_golem') && healOwn.sheet.get('bloodGolemReservoir') > 0) {
+        this.feedBloodGolemReservoir(healOwn, healedAmt * 0.55, a.defId === 'blood_golem' ? a : undefined);
+      }
       this.rollOwnProcs(a, 'heal');
     }
     if (a.gasped) {
@@ -51251,6 +51524,51 @@ export class World {
         }
         if (rallied) {
           this.flashes.push({ fx: mechanicBurst('skelSplinterRally'), recoveryCueTier: actor.tier, pos: vec(actor.pos.x, actor.pos.y), radius: 56, color: '#d8ccb8', life: 0.24, maxLife: 0.24 });
+        }
+      }
+      // CHARNEL SIEGE-ENGINE (skelDeathRicochet): dying Skeletons launch a Ricocheting Skull across up to 3 nearby enemies (0.5s ICD).
+      if (!actor.defId.endsWith('_golem') && this.time >= own.skelRicochetReadyAt) {
+        const sdr = own.sheet.get('skelDeathRicochet');
+        if (sdr > 0) {
+          const foes = this.enemiesOf(own, actor.tier).filter(f => sameStory(actor, f) && dist(actor.pos, f.pos) <= 210);
+          foes.sort((x, y) => dist(actor.pos, x.pos) - dist(actor.pos, y.pos));
+          const hits = foes.slice(0, 3);
+          if (hits.length > 0) {
+            own.skelRicochetReadyAt = this.time + 0.5;
+            const ricRaw = (16 + 2.8 * own.level) * sdr * own.sheet.get('minionDamage', new Set<SkillTag>(['minion:skeleton']));
+            let prev: Actor = actor;
+            for (const f of hits) {
+              this.flashes.push(mechanicLink('skelRicochetLink', prev, f));
+              prev = f;
+              const rTaken = mitigateTyped(f, { physical: ricRaw * 0.5, chaos: ricRaw * 0.5 }, { attacker: own });
+              if (rTaken > 0) {
+                landLifeDamage(f, rTaken);
+                f.hitFlash = 0.12; f.hitFlashType = 'chaos';
+                if (f.life <= 0 && !f.dead) this.kill(f, false, own);
+              }
+            }
+          }
+        }
+      }
+    }
+    // GLACIAL SPLINTERING (iceGolemDeathShatter): dying Ice Golems shatter in a 160px Rime Burst dealing % max life Cold damage + Chill.
+    if (actor.isMinion() && actor.defId === 'ice_golem' && actor.owner && !actor.owner.dead) {
+      actor.inAvalancheSlide = false;
+      const own = actor.owner;
+      const igds = own.sheet.get('iceGolemDeathShatter');
+      if (igds > 0) {
+        const sRad = 160 * own.sheet.get('aoeRadius');
+        const sRaw = actor.maxLife() * igds * own.sheet.get('minionDamage', new Set<SkillTag>(['minion:golem', 'cold']));
+        this.flashes.push({ fx: mechanicBurst('iceGolemDeathShatter'), recoveryCueTier: actor.tier, pos: vec(actor.pos.x, actor.pos.y), radius: sRad, color: '#7dd3fc', life: 0.28, maxLife: 0.28 });
+        for (const foe of this.enemiesOf(own, actor.tier)) {
+          if (!sameStory(actor, foe) || dist(actor.pos, foe.pos) - foe.radius > sRad) continue;
+          const sTaken = mitigateTyped(foe, { cold: sRaw }, { attacker: actor });
+          if (sTaken > 0) {
+            landLifeDamage(foe, sTaken);
+            foe.hitFlash = 0.12; foe.hitFlashType = 'cold';
+            if (foe.life <= 0 && !foe.dead) this.kill(foe, false, actor);
+          }
+          if (!foe.dead) foe.applyStatus('chill', 0, 1, 'glacial_splintering', { casterId: own.id });
         }
       }
     }
@@ -55631,14 +55949,78 @@ export class World {
         if (a.isMinion() && (a.defId === 'skeleton_archer' || a.defId === 'skeletal_mortarman')) {
           a.skelStillTime = Math.hypot(a.vel.x, a.vel.y) < 6 ? a.skelStillTime + dt : 0;
         }
-        // CONVERGED GOLEM PRIMORDIAL INVOCATION & HARMONIC CONCORDAT (0.6s pulse on living golems, sameStory-gated):
+        // CONVERGED GOLEM PRIMORDIAL INVOCATION, HARMONIC CONCORDAT & PASS 24 GOLEM SHENANIGANS:
         if (a.owner && !a.owner.dead && a.defId && a.defId.endsWith('_golem')) {
+          const own = a.owner;
+          // STOKED REACTOR self-burn & Critical Meltdown check on Fire Golems:
+          if (a.defId === 'fire_golem' && a.superheatLeft > 0 && a.superheatStacks > 0) {
+            a.superheatLeft = Math.max(0, a.superheatLeft - dt);
+            if (a.superheatLeft <= 0) {
+              a.superheatStacks = 0; a.buffs.delete('fire_golem_superheat');
+            } else {
+              a.life -= a.maxLife() * 0.04 * a.superheatStacks * dt;
+              if (a.life <= a.maxLife() * 0.35 && own.sheet.get('fireGolemMeltdown') > 0) {
+                this.tryFireGolemMeltdown(a);
+                if (a.dead) continue;
+              } else if (a.life <= 0 && !a.dead) {
+                this.kill(a, false, own, 'sacrifice');
+                continue;
+              }
+            }
+          }
+          // WALKING FROSTWALL Hoarfrost Nova & collision shove on Ice Golems:
+          if (a.defId === 'ice_golem' && sameStory(a, own)) {
+            const igfw = own.sheet.get('iceGolemFrostwall');
+            if (igfw > 0) {
+              a.frostwallPulseTick += dt;
+              if (a.frostwallPulseTick >= 2.0) {
+                a.frostwallPulseTick -= 2.0;
+                const fwRad = 145 * own.sheet.get('aoeRadius');
+                const fwRaw = (16 + 2.6 * own.level) * igfw * a.sheet.get('damage', new Set<SkillTag>(['cold', 'aoe']));
+                this.flashes.push({ fx: mechanicBurst('iceGolemFrostPulse'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: fwRad, color: '#7dd3fc', life: 0.24, maxLife: 0.24 });
+                for (const foe of this.enemiesOf(own, a.tier)) {
+                  if (!sameStory(a, foe)) continue;
+                  const dF = dist(a.pos, foe.pos) - foe.radius;
+                  if (dF > fwRad) continue;
+                  if (dF <= a.radius + 28 && !VICTIM_HOOKS.isBoss(foe)) {
+                    const sAng = angleTo(a.pos, foe.pos);
+                    foe.pos = this.clampPos(vec(foe.pos.x + Math.cos(sAng) * 38, foe.pos.y + Math.sin(sAng) * 38), foe.radius);
+                  }
+                  const fTaken = mitigateTyped(foe, { cold: fwRaw }, { attacker: a });
+                  if (fTaken > 0) {
+                    landLifeDamage(foe, fTaken);
+                    foe.hitFlash = 0.10; foe.hitFlashType = 'cold';
+                    if (foe.life <= 0 && !foe.dead) this.kill(foe, false, a);
+                  }
+                  if (!foe.dead && chance(0.40)) foe.applyStatus('chill', 0, 1, 'walking_frostwall', { casterId: own.id });
+                }
+              }
+            }
+          }
           a.golemAuraTick += dt;
           if (a.golemAuraTick >= 0.6) {
             a.golemAuraTick -= 0.6;
-            const own = a.owner;
             const gpb = own.sheet.get('golemPrimordialBond');
             const gcs = own.sheet.get('golemConcordatScale');
+            const igbc = a.defId === 'ice_golem' ? own.sheet.get('iceGolemBrittleCrit') : 0;
+            const bgt = a.defId === 'blood_golem' ? own.sheet.get('bloodGolemTether') : 0;
+            if (igbc > 0) {
+              a.addBuff({
+                type: 'buff', id: 'ice_golem_brittle', duration: 1.0,
+                mods: [mod('critChance', 'flat', 0.25 * igbc), mod('critMulti', 'flat', 0.70 * igbc), mod('critTakenBonus', 'flat', 0.25)],
+              });
+            }
+            if (bgt > 0 && sameStory(a, own)) {
+              if (!this.tethers.some(t => t.skillId === '__blood_golem_tether' && ((t.a === a && t.b === own) || (t.a === own && t.b === a)))) {
+                const bgDps = (12 + 2.2 * own.level) * bgt * own.sheet.get('minionDamage', new Set<SkillTag>(['minion:golem'])) * own.sheet.get('tetherDamage');
+                this.tethers.push({
+                  a, b: own, owner: own, skillId: '__blood_golem_tether', link: 'caster',
+                  amounts: { physical: bgDps * 0.5, chaos: bgDps * 0.5 }, heal: 0, affects: 'enemies',
+                  width: 12 * own.sheet.get('tetherWidth'), remaining: Infinity, tickTimer: TETHER_TICK, color: '#b03848',
+                  ax: a.pos.x, ay: a.pos.y, bx: own.pos.x, by: own.pos.y,
+                });
+              }
+            }
             if (gpb > 0 || gcs > 0) {
               let distinct = 1;
               if (gcs > 0) {
@@ -55652,7 +56034,7 @@ export class World {
               if (gpb > 0 && sameStory(a, own)) {
                 const scale = gpb * (1 + (gcs > 0 ? distinct * gcs : 0));
                 if (a.defId === 'fire_golem') {
-                  const rad = 180 * own.sheet.get('aoeRadius');
+                  const rad = 180 * own.sheet.get('aoeRadius') * (1 + 0.15 * a.superheatStacks);
                   for (const foe of this.enemiesOf(own)) {
                     if (!sameStory(a, foe) || dist(a.pos, foe.pos) - foe.radius > rad) continue;
                     foe.addBuff({ type: 'buff', id: 'golem_scorch_aura', duration: 1.0, mods: [mod('fireRes', 'flat', -0.07 * scale)] });
@@ -55746,24 +56128,151 @@ export class World {
                 for (const sk of skels) {
                   sk.addBuff({ type: 'buff', id: 'skel_legion_elite', duration: 0.8, mods: [mod('critChance', 'flat', 0.15), mod('damage', 'more', sle, ['vs:elite'])] });
                 }
+              } else if (sle > 0) {
+                for (const sk of skels) sk.buffs.delete('skel_legion_elite');
               }
               if (spb > 0 && nearSkels >= 2) {
                 a.addBuff({ type: 'buff', id: 'skel_palisade_guard', duration: 0.8, mods: [mod('blockChance', 'flat', spb), mod('armor', 'flat', 80 + 8 * a.level)] });
+              } else if (spb > 0) {
+                a.buffs.delete('skel_palisade_guard');
               }
               if (smcp > 0 && mages.length >= 2) {
                 const penMods = [mod('firePen', 'flat', smcp), mod('coldPen', 'flat', smcp), mod('lightningPen', 'flat', smcp), mod('chaosPen', 'flat', smcp)];
                 a.addBuff({ type: 'buff', id: 'skel_mage_cabal', duration: 0.8, mods: penMods });
                 for (const mg of mages) mg.addBuff({ type: 'buff', id: 'skel_mage_cabal', duration: 0.8, mods: penMods });
+              } else if (smcp > 0) {
+                a.buffs.delete('skel_mage_cabal');
+                for (const mg of mages) mg.buffs.delete('skel_mage_cabal');
               }
               if (ssym > 0 && nearSwarms > 0) {
                 const cnt = Math.min(8, nearSwarms);
                 a.addBuff({ type: 'buff', id: 'swarm_symbiosis_veil', duration: 0.8, mods: [mod('evasion', 'increased', ssym * cnt), mod('moveSpeed', 'increased', 0.01 * cnt)] });
+              } else if (ssym > 0) {
+                a.buffs.delete('swarm_symbiosis_veil');
               }
               if (tbz > 0 && nearTotem) {
                 a.addBuff({
                   type: 'buff', id: 'totem_grounded_ward', duration: 0.8,
                   mods: [mod('blockChance', 'flat', 0.08 * tbz), mod('lifeRegenPct', 'flat', 0.010 * tbz), mod('damageTaken', 'more', -0.10, ['aoe'])],
                 });
+              } else if (tbz > 0) {
+                a.buffs.delete('totem_grounded_ward');
+              }
+            }
+            // PASS 24 PERIODIC SHENANIGAN SWEEP (Glacial Avalanche >3 Ice Golems, Hopping Totems, Triangulated Wire Cage, Beast Fetch):
+            const iga = a.sheet.get('iceGolemAvalanche');
+            const ths = a.sheet.get('totemHopStride');
+            const wtp = a.sheet.get('wireTrianglePrism');
+            const bfd = a.sheet.get('beastFetchDrag');
+            if (iga > 0 || ths > 0 || wtp > 0 || bfd > 0) {
+              const freeIce: Actor[] = [], myConstructs: Actor[] = [];
+              for (const m of this.actors) {
+                if (m.dead || m.owner !== a || !sameStory(a, m)) continue;
+                if (iga > 0 && m.defId === 'ice_golem' && !m.inAvalancheSlide) freeIce.push(m);
+                if (m.construct) {
+                  myConstructs.push(m);
+                  if (ths > 0 && m.construct.kind === 'totem') {
+                    m.totemHopTick += 0.5;
+                    if (m.totemHopTick >= 3.0) {
+                      const hasCloseFoe = this.enemiesOf(a, m.tier).some(f => sameStory(m, f) && dist(m.pos, f.pos) <= 180);
+                      if (!hasCloseFoe) {
+                        m.totemHopTick = 0;
+                        let hopGoal: Vec2 = a.pos;
+                        let bestF = 600;
+                        for (const foe of this.enemiesOf(a, m.tier)) {
+                          if (!sameStory(m, foe)) continue;
+                          const dF = dist(m.pos, foe.pos);
+                          if (dF < bestF) { bestF = dF; hopGoal = foe.pos; }
+                        }
+                        if (dist(m.pos, hopGoal) > 40) {
+                          const hAng = angleTo(m.pos, hopGoal);
+                          const step = Math.min(160, dist(m.pos, hopGoal) - 25);
+                          m.pos = this.clampPos(vec(m.pos.x + Math.cos(hAng) * step, m.pos.y + Math.sin(hAng) * step), m.radius, undefined, { mover: m });
+                          const hRad = 115 * a.sheet.get('aoeRadius');
+                          this.flashes.push({ fx: mechanicBurst('totemHopTremor'), recoveryCueTier: m.tier, pos: vec(m.pos.x, m.pos.y), radius: hRad, color: m.color, life: 0.24, maxLife: 0.24 });
+                          for (const foe of this.enemiesOf(a, m.tier)) {
+                            if (!sameStory(m, foe) || dist(m.pos, foe.pos) - foe.radius > hRad) continue;
+                            foe.addBuff({ type: 'buff', id: 'totem_hop_slow', duration: 2.0, mods: [mod('moveSpeed', 'more', -0.25)] });
+                          }
+                          for (const ally of this.actors) {
+                            if (ally.dead || ally.team !== a.team || !sameStory(m, ally) || dist(m.pos, ally.pos) > hRad) continue;
+                            ally.gainWard(ally.maxLife() * 0.06 * ths);
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                if (bfd > 0 && m.companion && !m.downed) {
+                  m.beastFetchTick += 0.5;
+                  if (m.beastFetchTick >= 6.0) {
+                    let prey: Actor | null = null, farD = 160;
+                    for (const foe of this.enemiesOf(a)) {
+                      if (!sameStory(m, foe) || VICTIM_HOOKS.isBoss(foe)) continue;
+                      const dF = dist(a.pos, foe.pos);
+                      if (dF > farD && dF <= 420) { farD = dF; prey = foe; }
+                    }
+                    if (prey) {
+                      m.beastFetchTick = 0;
+                      const dragAng = angleTo(prey.pos, a.pos);
+                      const pull = Math.min(140, Math.max(0, dist(a.pos, prey.pos) - 45));
+                      prey.pos = this.clampPos(vec(prey.pos.x + Math.cos(dragAng) * pull, prey.pos.y + Math.sin(dragAng) * pull), prey.radius);
+                      prey.applyStatus('vulnerable', 0, 1, 'fetch_the_prey', { casterId: a.id });
+                      this.flashes.push(mechanicLink('beastFetchLink', m, prey));
+                    }
+                  }
+                }
+              }
+              // GLACIAL AVALANCHE: when >3 Ice Golems exist on the field, merge them into a moving icy landslide wave!
+              if (iga > 0 && freeIce.length > 3) {
+                let cx = 0, cy = 0;
+                for (const g of freeIce) { cx += g.pos.x; cy += g.pos.y; g.inAvalancheSlide = true; }
+                cx /= freeIce.length; cy /= freeIce.length;
+                const startPos = vec(cx, cy);
+                let bestFoe: Actor | null = null, bestD = 750;
+                for (const foe of this.enemiesOf(a)) {
+                  if (!sameStory(a, foe)) continue;
+                  const dF = dist(startPos, foe.pos);
+                  if (dF < bestD) { bestD = dF; bestFoe = foe; }
+                }
+                const slideDir = bestFoe ? angleTo(startPos, bestFoe.pos) : a.facing;
+                this.avalancheSlides.push({
+                  pos: startPos, dir: slideDir, speed: 270, owner: a, power: iga,
+                  golems: freeIce, remain: 1.8, tick: 0.05,
+                  radius: 130 * a.sheet.get('aoeRadius'), tier: a.tier,
+                });
+              }
+              // TRIANGULATED CAGE (wireTrianglePrism): 3+ friendly Constructs with 2+ active Wires pulse centroid Lightning Arc-Cage every 1.2s!
+              if (wtp > 0 && myConstructs.length >= 3) {
+                const wired = new Set<Actor>();
+                for (const t of this.tethers) {
+                  if (t.owner !== a || t.a.dead || t.b.dead) continue;
+                  if (t.a.construct && sameStory(a, t.a)) wired.add(t.a);
+                  if (t.b.construct && sameStory(a, t.b)) wired.add(t.b);
+                }
+                if (wired.size >= 3) {
+                  a.wirePrismTick += 0.5;
+                  if (a.wirePrismTick >= 1.2) {
+                    a.wirePrismTick = 0;
+                    let wx = 0, wy = 0;
+                    for (const wc of wired) { wx += wc.pos.x; wy += wc.pos.y; }
+                    wx /= wired.size; wy /= wired.size;
+                    const cPos = vec(wx, wy);
+                    const pRad = 160 * a.sheet.get('aoeRadius');
+                    const pRaw = (22 + 3.6 * a.level) * wtp * a.sheet.get('tetherDamage') * a.sheet.get('damage', new Set<SkillTag>(['construct', 'lightning']));
+                    this.flashes.push({ fx: mechanicBurst('wireTrianglePrism'), recoveryCueTier: a.tier, pos: cPos, radius: pRad, color: '#8cc6d3', life: 0.24, maxLife: 0.24 });
+                    for (const foe of this.enemiesOf(a)) {
+                      if (!sameStory(a, foe) || dist(cPos, foe.pos) - foe.radius > pRad) continue;
+                      const pTaken = mitigateTyped(foe, { lightning: pRaw }, { attacker: a });
+                      if (pTaken > 0) {
+                        landLifeDamage(foe, pTaken);
+                        foe.hitFlash = 0.12; foe.hitFlashType = 'lightning';
+                        if (foe.life <= 0 && !foe.dead) this.kill(foe, false, a);
+                      }
+                      if (!foe.dead) foe.applyStatus('shock', 0, 1, 'triangulated_cage', { casterId: a.id });
+                    }
+                  }
+                }
               }
             }
           }
@@ -63967,7 +64476,7 @@ export class World {
       for (const [id, t] of a.summonToggles) {
         const d = instanceDelivery(t.inst); // summon-tree cap also prices contracts
         if (d.type !== 'summon' || !d.persistent) continue;
-        const tags = skillContextTags(t.inst.def);
+        const tags = skillContextTags(t.inst);
         const extra = instanceMods(t.inst);
         let slots = summonContractSlots(a, t.inst, d);
         // The reservation TRACKS the live slot count — a mid-contract
@@ -64014,10 +64523,15 @@ export class World {
           if (ps.caster === a && ps.inst.def.id === id) queued += ps.remaining;
         }
         for (let i = slots - alive - queued; i > 0; i--) {
+          let respMul = 1;
+          if (a.golemNextHalfReform && d.monsterId === 'fire_golem') {
+            respMul = 0.5;
+            a.golemNextHalfReform = false;
+          }
           this.pendingRespawns.push({
             caster: a, inst: t.inst,
             timer: d.persistent.respawnTime
-              * a.sheet.get('minionRespawnTime', tags, extra),
+              * a.sheet.get('minionRespawnTime', tags, extra) * respMul,
           });
         }
       }
@@ -72065,6 +72579,60 @@ export class World {
       }
       if (cp.remain <= 0 || cp.caster.dead) this.caltropPatches.splice(i, 1);
     }
+    // GLACIAL AVALANCHE (avalancheSlides): moving icy landslide wave dragging >3 Ice Golems forward, crushing foes & draining Golem life en route!
+    for (let i = this.avalancheSlides.length - 1; i >= 0; i--) {
+      const av = this.avalancheSlides[i];
+      av.remain -= dt;
+      av.tick -= dt;
+      if (av.owner.dead) {
+        for (const g of av.golems) g.inAvalancheSlide = false;
+        this.avalancheSlides.splice(i, 1);
+        continue;
+      }
+      av.pos = this.clampPos(vec(av.pos.x + Math.cos(av.dir) * av.speed * dt, av.pos.y + Math.sin(av.dir) * av.speed * dt), 24, undefined, { tier: av.tier });
+      const perp = av.dir + Math.PI * 0.5;
+      let aliveRiders = 0;
+      for (let gi = 0; gi < av.golems.length; gi++) {
+        const g = av.golems[gi];
+        if (g.dead) continue;
+        aliveRiders++;
+        const lat = (gi - (av.golems.length - 1) * 0.5) * 28;
+        g.pos = this.clampPos(vec(av.pos.x + Math.cos(perp) * lat, av.pos.y + Math.sin(perp) * lat), g.radius, undefined, { mover: g });
+        g.life -= g.maxLife() * 0.65 * dt;
+        if (g.life <= 0) {
+          g.inAvalancheSlide = false;
+          this.kill(g, false, av.owner, 'sacrifice');
+        }
+      }
+      if (av.tick <= 0 && aliveRiders > 0) {
+        av.tick += 0.25;
+        const avRaw = (28 + 4.5 * av.owner.level) * av.power * Math.max(1, aliveRiders) * 0.45
+          * av.owner.sheet.get('minionDamage', new Set<SkillTag>(['minion:golem', 'cold']));
+        this.flashes.push({ fx: mechanicBurst('iceGolemAvalancheTick'), recoveryCueTier: av.tier, pos: vec(av.pos.x, av.pos.y), radius: av.radius, color: '#7dd3fc', life: 0.22, maxLife: 0.22 });
+        for (const foe of this.enemiesOf(av.owner, av.tier)) {
+          if (!sameStory(av.owner, foe) || dist(av.pos, foe.pos) - foe.radius > av.radius) continue;
+          const aTaken = mitigateTyped(foe, { cold: avRaw * 0.65, physical: avRaw * 0.35 }, { attacker: av.owner });
+          if (aTaken > 0) {
+            landLifeDamage(foe, aTaken);
+            foe.hitFlash = 0.12; foe.hitFlashType = 'cold';
+            if (foe.life <= 0 && !foe.dead) this.kill(foe, false, av.owner);
+          }
+          if (!foe.dead) {
+            foe.applyStatus('chill', 0, 1, 'glacial_avalanche', { casterId: av.owner.id });
+            if (!VICTIM_HOOKS.isBoss(foe)) {
+              foe.pos = this.clampPos(vec(foe.pos.x + Math.cos(av.dir) * 34, foe.pos.y + Math.sin(av.dir) * 34), foe.radius);
+            }
+          }
+        }
+      }
+      if (av.remain <= 0 || aliveRiders <= 0) {
+        for (const g of av.golems) {
+          g.inAvalancheSlide = false;
+          if (!g.dead) this.kill(g, false, av.owner, 'sacrifice');
+        }
+        this.avalancheSlides.splice(i, 1);
+      }
+    }
   }
 
   /** SENTINEL'S VIGIL (totemRetaliate): commands active Totems and Sentries to fire an off-cooldown Retaliatory Salvo at the attacker (2.5s ICD). */
@@ -72136,6 +72704,93 @@ export class World {
         });
       }
     }
+    // DAISY-CHAIN FUSE (mineVacuumChain): detonating a Mine pulls non-boss enemies within 185px inward toward the next queued Mine!
+    if (device.construct?.kind === 'mine') {
+      const mvc = own.sheet.get('mineVacuumChain');
+      if (mvc > 0) {
+        const nextPd = this.pendingDetonations.find(pd => !pd.mine.dead && pd.mine !== device && pd.mine.owner === own && sameStory(device, pd.mine));
+        const pullGoal = nextPd ? nextPd.mine.pos : device.pos;
+        for (const foe of this.enemiesOf(own, device.tier)) {
+          if (!sameStory(device, foe) || VICTIM_HOOKS.isBoss(foe) || dist(device.pos, foe.pos) - foe.radius > 185) continue;
+          const vAng = dist(foe.pos, pullGoal) > 4 ? angleTo(foe.pos, pullGoal) : 0;
+          const step = Math.min(85, dist(foe.pos, pullGoal));
+          foe.pos = this.clampPos(vec(foe.pos.x + Math.cos(vAng) * step, foe.pos.y + Math.sin(vAng) * step), foe.radius);
+        }
+      }
+    }
+  }
+
+  /** CRITICAL MELTDOWN (fireGolemMeltdown): detonates a Superheated Fire Golem in a 230px Solar Meltdown and halves its next reform timer (6s ICD). */
+  private tryFireGolemMeltdown(fg: Actor): void {
+    const own = fg.owner;
+    if (fg.dead || !own || own.dead || this.time < own.fireMeltdownReadyAt) return;
+    const fgm = own.sheet.get('fireGolemMeltdown');
+    if (fgm <= 0) return;
+    own.fireMeltdownReadyAt = this.time + 6.0;
+    own.golemNextHalfReform = true;
+    const mRad = 230 * own.sheet.get('aoeRadius');
+    const mRaw = fg.maxLife() * (0.40 + 0.12 * fg.superheatStacks) * fgm * own.sheet.get('minionDamage', new Set<SkillTag>(['minion:golem', 'fire']));
+    this.flashes.push({ fx: mechanicBurst('fireGolemMeltdown'), recoveryCueTier: fg.tier, pos: vec(fg.pos.x, fg.pos.y), radius: mRad, color: '#f97316', life: 0.32, maxLife: 0.32 });
+    for (const foe of this.enemiesOf(own, fg.tier)) {
+      if (!sameStory(fg, foe) || dist(fg.pos, foe.pos) - foe.radius > mRad) continue;
+      const mTaken = mitigateTyped(foe, { fire: mRaw * 0.7, physical: mRaw * 0.3 }, { attacker: fg });
+      if (mTaken > 0) {
+        landLifeDamage(foe, mTaken);
+        foe.hitFlash = 0.14; foe.hitFlashType = 'fire';
+        if (foe.life <= 0 && !foe.dead) this.kill(foe, false, fg);
+      }
+      if (!foe.dead) foe.applyStatus('burn', baselineStatusDps('burn', own.level), 1, 'solar_meltdown', { casterId: own.id });
+    }
+    fg.superheatStacks = 0; fg.superheatLeft = 0;
+    this.kill(fg, false, own, 'sacrifice');
+  }
+
+  /** ARTERIAL TETHER (bloodGolemTether): stacks Gorged Blood (up to 5, 8s) on active Blood Golems when owner spends or loses Life. */
+  private stackBloodGolemGorged(own: Actor): void {
+    const bgt = own.sheet.get('bloodGolemTether');
+    if (bgt <= 0) return;
+    for (const bg of this.actors) {
+      if (bg.dead || bg.owner !== own || bg.defId !== 'blood_golem' || !sameStory(own, bg)) continue;
+      const next = Math.min(5, (bg.buffs.has('blood_golem_gorged') ? bg.bloodGorgedStacks : 0) + 1);
+      bg.bloodGorgedStacks = next;
+      bg.addBuff({
+        type: 'buff', id: 'blood_golem_gorged', duration: 8.0,
+        mods: [mod('damage', 'more', 0.14 * next * bgt), mod('minionSize', 'increased', 0.08 * next)],
+      });
+    }
+  }
+
+  /** CRIMSON POP (bloodGolemReservoir): feeds Engorged Reservoir from healing or Blood Golem siphons, rupturing a Crimson Nova + 2 Life Orbs at 45% max life. */
+  private feedBloodGolemReservoir(own: Actor, amount: number, specificGolem?: Actor): void {
+    const bgr = own.sheet.get('bloodGolemReservoir');
+    if (bgr <= 0 || amount <= 0) return;
+    for (const bg of this.actors) {
+      if (specificGolem && bg !== specificGolem) continue;
+      if (bg.dead || bg.owner !== own || bg.defId !== 'blood_golem' || !sameStory(own, bg)) continue;
+      bg.bloodReservoir += amount * bgr;
+      if (bg.bloodReservoir >= bg.maxLife() * 0.45 && this.time >= bg.bloodRuptureReadyAt) {
+        bg.bloodRuptureReadyAt = this.time + 2.5;
+        const stored = bg.bloodReservoir;
+        bg.bloodReservoir = 0;
+        const rRad = 195 * own.sheet.get('aoeRadius');
+        const rRaw = stored * 1.50 * bgr;
+        this.flashes.push({ fx: mechanicBurst('bloodGolemRupture'), recoveryCueTier: bg.tier, pos: vec(bg.pos.x, bg.pos.y), radius: rRad, color: '#b03848', life: 0.28, maxLife: 0.28 });
+        for (const foe of this.enemiesOf(own, bg.tier)) {
+          if (!sameStory(bg, foe) || dist(bg.pos, foe.pos) - foe.radius > rRad) continue;
+          const rTaken = mitigateTyped(foe, { physical: rRaw * 0.5, chaos: rRaw * 0.5 }, { attacker: bg });
+          if (rTaken > 0) {
+            landLifeDamage(foe, rTaken);
+            foe.hitFlash = 0.12; foe.hitFlashType = 'chaos';
+            if (foe.life <= 0 && !foe.dead) this.kill(foe, false, bg);
+          }
+          if (!foe.dead) foe.applyStatus('bleed', baselineStatusDps('bleed', own.level), 1, 'crimson_pop', { casterId: own.id });
+        }
+        if (this.orbs.length < ORB_CAP) {
+          this.shedOrb('life', bg.pos, { scatter: 24, tier: bg.tier });
+          this.shedOrb('life', bg.pos, { scatter: 24, tier: bg.tier });
+        }
+      }
+    }
   }
 
   /** RIBCAGE SCREEN (skelRibSnag): enemy projectiles passing within 38px of Skeletons roll once per Skeleton to snag at 35% less damage. */
@@ -72147,7 +72802,15 @@ export class World {
       const sk = cands[ci];
       if (sk.dead || sk.construct || !sk.owner || sk.owner.dead || sk.team === p.caster.team) continue;
       if ((sk.tier ?? 0) !== pTier || !sameStory(sk, p.caster)) continue;
-      if (!sk.defId || !minionBodyTags(sk.defId).includes('minion:skeleton')) continue;
+      if (!sk.defId) continue;
+      // WALKING FROSTWALL (iceGolemFrostwall): Ice Golems shatter incoming enemy projectiles within 42px!
+      if (sk.defId === 'ice_golem' && sk.owner.sheet.get('iceGolemFrostwall') > 0) {
+        if (dist(p.pos, sk.pos) - sk.radius > 42 + p.radius) continue;
+        this.flashes.push({ fx: mechanicBurst('flightAbsorb'), recoveryCueTier: p.tier, pos: vec(p.pos.x, p.pos.y), radius: 16, color: '#7dd3fc', life: 0.20, maxLife: 0.20 });
+        p.dissolved = true;
+        return true;
+      }
+      if (!minionBodyTags(sk.defId).includes('minion:skeleton')) continue;
       const snag = sk.owner.sheet.get('skelRibSnag');
       if (snag <= 0) continue;
       if (p.hits.has(sk.id)) continue;

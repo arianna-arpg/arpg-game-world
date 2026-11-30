@@ -9,6 +9,7 @@ import { validatePassiveLayout } from '../src/data/validatePassiveLayout';
 import { STAT_DEFS, CONDITION_IDS, StatSheet, mod, type SkillTag, type Modifier } from '../src/engine/stats';
 import { victimConditionKnown } from '../src/engine/victim';
 import { makeSkillInstance, type SkillInstance } from '../src/engine/skills';
+import { MONSTERS } from '../src/data/monsters';
 import { SKILLS } from '../src/data/skills';
 import type { Actor } from '../src/engine/actor';
 import { serializeCharacter, applySavedCharacter } from '../src/meta/character';
@@ -29,13 +30,13 @@ const near = (a: number, b: number, eps = 1e-4): boolean => Math.abs(a - b) <= e
 seedGlobalRandom(4242);
 bootSimEngine();
 
-// 1. Census & structural integrity of all 360 expansion wheels (Passes 1-23)
+// 1. Census & structural integrity of all 369 expansion wheels (Passes 1-24)
 const expNodes = Object.values(N).filter(n => n.id.startsWith('exp_'));
 const expectedCount = CLUSTERS.reduce((s, c) => s + c.nodes.length, 0);
 const keystones = expNodes.filter(n => n.kind === 'keystone');
-check('360 expansion clusters expose 1914 nodes, 146 keystones and 91 bounded procs',
-  CLUSTERS.length === 360 && expNodes.length === expectedCount && expectedCount === 1914 &&
-  keystones.length === 146 && EXPANSION_PROCS.length === 91 && EXPANSION_PROCS.every(p => (p.icd ?? p.every ?? 0) > 0),
+check('369 expansion clusters expose 1968 nodes, 155 keystones and 91 bounded procs',
+  CLUSTERS.length === 369 && expNodes.length === expectedCount && expectedCount === 1968 &&
+  keystones.length === 155 && EXPANSION_PROCS.length === 91 && EXPANSION_PROCS.every(p => (p.icd ?? p.every ?? 0) > 0),
   `${CLUSTERS.length} clusters, ${expNodes.length} nodes, ${keystones.length} keystones, ${EXPANSION_PROCS.length} procs`);
 
 check('every expansion row matches authored payloads, icons and registered endpoints',
@@ -3176,6 +3177,171 @@ for (const proc of EXPANSION_PROCS) {
     const blockedPingPong = !p.buffs.has('adrenaline_break');
     check('Pass 23 anti-ping-pong ICD blocks repeated threshold-crossing exploits within cooldown window',
       firedOnce && blockedPingPong, `firedOnce=${firedOnce}, blockedPingPong=${blockedPingPong}`);
+  }
+
+  // (7) Harmonic Concordat Multi-Golem Toggle + Pass 24 Shenanigans (Glacial Avalanche, Bowling, Meltdown, Pop, Catapult, Daisy-Chain, Hopping Totems, Wire Cage & Beast Tag-Team)
+  {
+    // 7A. Harmonic Concordat lifts Golem exclusivity so two distinct Golem toggles stay active simultaneously!
+    const w = makeSimWorld('necromancer', 5020), p = w.player;
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }): void; kill(a: Actor, silent?: boolean): void };
+    w.meta.allocated.add('spec_golem_cohort'); // +1 max golem + golemConcordatScale > 0
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('mana', 'override', 500)]);
+    p.mana = 500;
+    const fgInst = makeSkillInstance(SKILLS.summon_fire_golem);
+    const igInst = makeSkillInstance(SKILLS.summon_ice_golem);
+    p.skills.push(fgInst, igInst);
+    wExec.executeSkill(p, fgInst, p.pos);
+    wExec.executeSkill(p, igInst, p.pos);
+    for (let i = 0; i < 6; i++) w.update(0.05);
+    const liveFire = w.actors.some(a => a.owner === p && !a.dead && a.defId === 'fire_golem');
+    const liveIce = w.actors.some(a => a.owner === p && !a.dead && a.defId === 'ice_golem');
+    check('Harmonic Concordat lifts Golem mutual-exclusivity so toggling Shape Fire Golem and Shape Ice Golem keeps both active simultaneously',
+      p.summonToggles.size === 2 && liveFire && liveIce,
+      `toggles=${p.summonToggles.size}, fire=${liveFire}, ice=${liveIce}`);
+  }
+  {
+    // 7B. Northwest Ice Golem Wheel: 3x Reservation, Walking Frostwall, Brittle Rime-Core, Glacial Avalanche Landslide & Death Shatter!
+    const w = makeSimWorld('necromancer', 5021), p = w.player;
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }): void };
+    const igInst = makeSkillInstance(SKILLS.summon_ice_golem);
+    const baseIceRes = summonReservationUnit(p, igInst, igInst.def.delivery as SummonDelivery);
+    for (const id of ['exp_p24_wis_glacial_avalanche', 'exp_p24_wis_glacial_avalanche_tailA', 'exp_p24_wis_glacial_avalanche_tailB']) {
+      w.meta.allocated.add(id);
+    }
+    w.recalcSeat(w.localSeat);
+    const tripleIceRes = summonReservationUnit(p, igInst, igInst.def.delivery as SummonDelivery);
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 150, y: p.pos.y };
+    foe.sheet.setSource('rig', [mod('life', 'override', 60000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('mana', 'override', 500)]);
+    foe.fillResources();
+    w.actors.push(foe);
+    // Spawn 3 Ice Golems first -> test Frostwall Nova + Projectile Interception + Brittle Rime-Core without triggering >3 Avalanche yet
+    const igs: Actor[] = [];
+    for (let k = 0; k < 3; k++) {
+      const ig = w.createMonster('ice_golem', 1, 'player', p);
+      ig.brain = undefined;
+      ig.pos = { x: p.pos.x + 55, y: p.pos.y + (k - 1) * 18 };
+      w.actors.push(ig);
+      igs.push(ig);
+    }
+    // Fire a real enemy projectile straight toward igs[1]'s 42px Frostwall barrier
+    const foeBolt = makeSkillInstance(SKILLS.fireball);
+    foe.skills.push(foeBolt);
+    wExec.executeSkill(foe, foeBolt, igs[1].pos);
+    const spawnedProj = w.projectiles.length > 0;
+    for (let i = 0; i < 125; i++) w.update(0.05); // 6.25s -> intercepts projectile, pulses 3x Hoarfrost Novas & applies Brittle Rime-Core!
+    const interceptedProj = spawnedProj && w.projectiles.length === 0 && near(p.life, p.maxLife());
+    const brittleApplied = igs[0].buffs.has('ice_golem_brittle') && igs[0].sheet.get('critTakenBonus') >= 0.24;
+    const frostNovaChilled = foe.statuses.some(s => s.id === 'chill');
+
+    // Now spawn a 4th Ice Golem (> 3 simultaneously!) -> triggers Glacial Avalanche moving landslide wave!
+    const ig4 = w.createMonster('ice_golem', 1, 'player', p);
+    ig4.brain = undefined;
+    ig4.pos = { x: p.pos.x + 55, y: p.pos.y };
+    w.actors.push(ig4);
+    igs.push(ig4);
+    const foePreAvalanche = foe.life;
+    let sawAvalancheField = false;
+    for (let i = 0; i < 46; i++) {
+      w.update(0.05); // starts on 0.5s sweep, runs 1.8s draining 65% maxLife/s -> all 4 Ice Golems collapse en route & shatter!
+      if (w.mechanicFields().some(f => f.kind === 'avalancheSlides')) sawAvalancheField = true;
+    }
+    const allCollapsedEnRoute = igs.every(g => g.dead);
+    check('Northwest Glacial Avalanche wheel triples Ice Golem reservation, intercepts projectiles as Frostwalls, applies Brittle Rime-Core, and surges >3 Ice Golems in a life-draining landslide',
+      near(tripleIceRes, baseIceRes * 3) && interceptedProj && brittleApplied && frostNovaChilled && sawAvalancheField && foe.life < foePreAvalanche && allCollapsedEnRoute,
+      `res=${baseIceRes}->${tripleIceRes}, intercept=${interceptedProj}, brittle=${brittleApplied}, chill=${frostNovaChilled}, field=${sawAvalancheField}, dmg=${(foePreAvalanche - foe.life).toFixed(1)}, collapsed=${allCollapsedEnRoute}`);
+  }
+  {
+    // 7C. Stone Golem Bowling & Meteor, Fire Golem Superheat & Meltdown, Blood Golem Tether & Reservoir Pop, and Skeleton Catapult & Skull Ricochet!
+    const w = makeSimWorld('necromancer', 5022), p = w.player;
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void; kill(a: Actor, silent?: boolean): void };
+    for (const id of [
+      'exp_p24_str_tectonic_meteor', 'exp_p24_str_tectonic_meteor_tailA',
+      'exp_p24_int_critical_meltdown', 'exp_p24_int_critical_meltdown_tailA',
+      'exp_p24_wil_crimson_pop', 'exp_p24_wil_crimson_pop_tailA',
+      'exp_p24_for_charnel_siege', 'exp_p24_for_charnel_siege_tailA',
+    ]) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('mana', 'override', 5000), mod('life', 'override', 1000)]);
+    p.fillResources();
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 140, y: p.pos.y };
+    const foe2 = w.createMonster('zombie', 1, 'enemy'); foe2.brain = undefined; foe2.pos = { x: p.pos.x + 315, y: p.pos.y }; // 175px from foe: outside 135px catapult blast, inside 210px skull ricochet!
+    for (const f of [foe, foe2]) { f.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0)]); f.fillResources(); }
+    const sg = w.createMonster('stone_golem', 1, 'player', p); sg.brain = undefined; sg.pos = { x: p.pos.x + 30, y: p.pos.y };
+    const fg = w.createMonster('fire_golem', 1, 'player', p); fg.brain = undefined; fg.pos = { x: p.pos.x + 35, y: p.pos.y - 20 };
+    const bl = w.createMonster('blood_golem', 1, 'player', p); bl.brain = undefined; bl.pos = { x: p.pos.x + 40, y: p.pos.y + 20 };
+    const sk1 = w.createMonster('skeleton_warrior', 1, 'player', p), sk2 = w.createMonster('skeleton_warrior', 1, 'player', p);
+    const sk3 = w.createMonster('skeleton_warrior', 1, 'player', p), sk4 = w.createMonster('skeleton_warrior', 1, 'player', p);
+    for (const s of [sk1, sk2, sk3, sk4]) { s.brain = undefined; s.pos = { x: p.pos.x + 25, y: p.pos.y }; }
+    w.actors.push(foe, foe2, sg, fg, bl, sk1, sk2, sk3, sk4);
+
+    const cleave = makeSkillInstance(SKILLS.cleave), dash = makeSkillInstance(SKILLS.dash), fb = makeSkillInstance(SKILLS.fireball), cry = makeSkillInstance(SKILLS.war_cry);
+    p.skills.push(cleave, dash, fb, cry);
+    const sgStartX = sg.pos.x;
+    wExec.executeSkill(p, cleave, foe.pos, paid); // bowls Stone Golem toward foe!
+    const sgBowled = sg.pos.x > sgStartX + 80;
+    w.time += 4.5;
+    wExec.executeSkill(p, dash, { x: p.pos.x + 110, y: p.pos.y }, paid); // catapults Stone Golem as Tectonic Meteor!
+    for (let k = 0; k < 5; k++) { p.cooldowns.clear(); wExec.executeSkill(p, fb, foe.pos, paid); }
+    for (let i = 0; i < 14; i++) w.update(0.05); // 0.70s -> 5 Superheat stacks Meltdown + 0.6s __blood_golem_tether!
+    const meltedDown = fg.dead;
+    const bloodWireActive = w.tethers.some(t => t.skillId === '__blood_golem_tether');
+    const orbsPre = w.orbs.length;
+    p.life = 100; p.healBy(800); w.update(0.05); // heals 800 -> overflows Blood Golem Reservoir -> Crimson Nova + Bleed + 2 Life Orbs!
+    const crimsonPopped = w.orbs.length >= orbsPre + 2 && !bl.dead;
+    const foe2PreCatapult = foe2.life;
+    w.time += 3.5;
+    wExec.executeSkill(p, cry, foe.pos, paid); // Marrow Munitions catapults a 2nd Skeleton -> dies -> Charnel Siege-Engine ricochets skull 175px to foe2!
+    const catapultAndRicochet = [sk1, sk2, sk3, sk4].filter(s => s.dead).length >= 2 && foe2.life < foe2PreCatapult;
+    check('Pass 24 Stone Bowling/Meteor, Fire Meltdown, Blood Tether/Pop, and Skeleton Catapult/Ricochet all execute live',
+      sgBowled && meltedDown && bloodWireActive && crimsonPopped && catapultAndRicochet,
+      `bowled=${sgBowled}, meltdown=${meltedDown}, wire=${bloodWireActive}, pop=${crimsonPopped}, skel=${catapultAndRicochet}`);
+  }
+  {
+    // 7D. Mine Bowling & Vacuum, Hopping & Singing Totems, Wire Winch & Arc-Cage, and Beast Fetch-Drag & Tag-Team Swap!
+    const w = makeSimWorld('ranger', 5023), p = w.player;
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void };
+    for (const id of [
+      'spec_wire_lattice',
+      'exp_p24_dex_daisy_chain', 'exp_p24_dex_daisy_chain_tailA',
+      'exp_p24_cha_resonant_chorus', 'exp_p24_cha_resonant_chorus_tailA',
+      'exp_p24_fin_triangulated_cage', 'exp_p24_fin_triangulated_cage_tailA',
+      'exp_p24_prw_feral_tag_team', 'exp_p24_prw_feral_tag_team_tailA',
+    ]) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('mana', 'override', 5000), mod('constructMaxCount', 'flat', 6)]);
+    p.fillResources();
+    const foeFar = w.createMonster('zombie', 1, 'enemy'); foeFar.brain = undefined; foeFar.pos = { x: p.pos.x + 280, y: p.pos.y };
+    foeFar.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0)]); foeFar.fillResources();
+    const beastId = Object.keys(MONSTERS).find(k => MONSTERS[k].tags?.includes('beast'))!;
+    const beast = w.createMonster(beastId, 1, 'player', p); beast.brain = undefined; beast.companion = true; beast.pos = { x: p.pos.x + 90, y: p.pos.y + 40 };
+    w.actors.push(foeFar, beast);
+
+    const totInst = makeSkillInstance(SKILLS.flame_totem), mineInst = makeSkillInstance(SKILLS.fire_mine), trapInst = makeSkillInstance(SKILLS.frost_trap);
+    const cry = makeSkillInstance(SKILLS.war_cry), dash = makeSkillInstance(SKILLS.dash), det = makeSkillInstance(SKILLS.detonate_mines);
+    p.skills.push(totInst, mineInst, trapInst, cry, dash, det);
+    wExec.executeSkill(p, totInst, { x: p.pos.x - 40, y: p.pos.y - 30 }, paid);
+    wExec.executeSkill(p, mineInst, { x: p.pos.x + 30, y: p.pos.y - 20 }, paid);
+    wExec.executeSkill(p, mineInst, { x: p.pos.x + 50, y: p.pos.y + 20 }, paid);
+    wExec.executeSkill(p, trapInst, { x: p.pos.x + 10, y: p.pos.y + 50 }, paid);
+    const totem = w.actors.find(a => a.owner === p && a.construct?.kind === 'totem')!;
+    const mines = w.actors.filter(a => a.owner === p && a.construct?.kind === 'mine');
+    const totStartX = totem.pos.x, mineStartX = mines[0].pos.x, farStartX = foeFar.pos.x;
+    // Step 6.2s -> arms mines, triggers 3s Totem Leapfrog Hop, 1.2s Triangulated Arc-Cage Surge, and 6s Beast Fetch-Drag!
+    for (let i = 0; i < 124; i++) w.update(0.05);
+    const totemHopped = totem.pos.x > totStartX + 30;
+    const beastFetched = foeFar.pos.x < farStartX - 50 && foeFar.statuses.some(s => s.id === 'vulnerable');
+    const durPreCry = totem.lifespan ?? 0;
+    wExec.executeSkill(p, cry, foeFar.pos, paid); // Resonant Chorus extends Totem duration & pulses Refrain!
+    const chorusExtended = (totem.lifespan ?? 0) > durPreCry + 1.0;
+    wExec.executeSkill(p, dash, foeFar.pos, paid); // Rolling Charges bowls Mines + Winch & Reel pulls + Feral Tag-Team swaps with Beast!
+    const mineBowled = mines[0].pos.x > mineStartX + 40 && mines[0].buffs.has('mine_rolled_charge');
+    const tagBlitz = p.buffs.has('beast_tag_blitz') && beast.buffs.has('beast_tag_blitz');
+    check('Pass 24 Mine Bowling, Hopping & Singing Totems, Triangulated Wire Cage, and Beast Fetch-Drag & Tag-Team Swap all execute live',
+      totemHopped && beastFetched && chorusExtended && mineBowled && tagBlitz,
+      `hop=${totemHopped}, fetch=${beastFetched}, chorus=${chorusExtended}, mineBowl=${mineBowled}, tagBlitz=${tagBlitz}`);
   }
 }
 

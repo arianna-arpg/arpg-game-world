@@ -5,7 +5,7 @@ import { summonReservationUnit } from './companionGrants';
 import { tickAbsorbLayers, type AbsorbLayer } from './absorb';
 import { buffProcCue, noteProcCue, noteProcPop, tickProcCues } from './procCues';
 import { noteRestoreGain, tickRestoreGains } from './feedingCues';
-import { summonContractSlots } from './summonContracts';
+import { golemExclusivityActive, summonContractSlots } from './summonContracts';
 import type { AssaultPreparation } from './assault';
 import type { MovementTetherSpec, MovementTetherState } from './movementTether';
 import type { EncounterGroupState } from './encounterGroups';
@@ -2452,6 +2452,27 @@ export class Actor {
   mineChainStacks = 0;
   mineChainLeft = 0;
   deviceSympathyReadyAt = 0;
+  /** PASS 24 SHENANIGAN RUNTIME STATE: Avalanche rider flag, Golem bowling/meteor/superheat/reservoir, catapult, hopping totems, wire prism, beast drag/swap. */
+  inAvalancheSlide = false;
+  frostwallPulseTick = 0;
+  stoneBowlReadyAt = 0;
+  stoneMeteorReadyAt = 0;
+  superheatStacks = 0;
+  superheatLeft = 0;
+  fireMeltdownReadyAt = 0;
+  golemNextHalfReform = false;
+  bloodGorgedStacks = 0;
+  bloodReservoir = 0;
+  bloodRuptureReadyAt = 0;
+  skelCatapultReadyAt = 0;
+  skelRicochetReadyAt = 0;
+  mineKickReadyAt = 0;
+  totemHopTick = 0;
+  totemVoiceReadyAt = 0;
+  wireWinchReadyAt = 0;
+  wirePrismTick = 0;
+  beastFetchTick = 0;
+  beastSwapReadyAt = 0;
   critChargeReadyAt = 0;
   /** BIO-RECYCLING (recyclePower): 1.5s kill/boss refund ICD + boss hit counter + 2s heat absorption ICD. */
   recycleReadyAt = 0;
@@ -5166,9 +5187,14 @@ export class Actor {
       // count their reservation as freed, or the swap greys out forever.
       let freed = 0;
       if (d.persistent.toggle && d.exclusiveGroup) {
+        const excl = golemExclusivityActive(this, d);
         for (const t of this.summonToggles.values()) {
           const td = instanceDelivery(t.inst);
-          if (td.type === 'summon' && td.exclusiveGroup === d.exclusiveGroup) freed += t.reserved;
+          if (td.type !== 'summon') continue;
+          if (excl && td.exclusiveGroup === d.exclusiveGroup) freed += t.reserved;
+          else if (!excl && d.poolGroup === 'golem' && td.poolGroup === 'golem' && (t.slots ?? 1) > 1) {
+            freed += summonReservationUnit(this, t.inst, td) * ((t.slots ?? 1) - 1);
+          }
         }
       }
       if (this.reservedMana - freed + reserve > this.maxMana() && this.manaReserved === 0) {

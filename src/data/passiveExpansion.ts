@@ -47,6 +47,7 @@ import { PASS20_CLUSTERS } from './passiveExpansionPass20';
 import { PASS21_CLUSTERS } from './passiveExpansionPass21';
 import { PASS22_CLUSTERS } from './passiveExpansionPass22';
 import { PASS23_CLUSTERS } from './passiveExpansionPass23';
+import { PASS24_CLUSTERS } from './passiveExpansionPass24';
 
 export {
   EXPANSION_PROCS,
@@ -58,9 +59,10 @@ export {
   type ExpansionShape,
 };
 
-/** Returns the expansion pass (1..5, 7..19) that introduced a given cluster. */
+/** Returns the expansion pass (1..5, 7..24) that introduced a given cluster. */
 export function expansionClusterPass(cluster: ExpansionCluster, index?: number): ExpansionPass {
   if (cluster.pass) return cluster.pass;
+  if (cluster.id.startsWith('exp_p24_')) return 24;
   if (cluster.id.startsWith('exp_p19_')) return 19;
   if (cluster.id.startsWith('exp_p18_')) return 18;
   if (cluster.id.startsWith('exp_p17_')) return 17;
@@ -1379,4 +1381,5 @@ export const PASSIVE_EXPANSION_CLUSTERS: ExpansionCluster[] = [
   ...PASS21_CLUSTERS,
   ...PASS22_CLUSTERS,
   ...PASS23_CLUSTERS,
+  ...PASS24_CLUSTERS,
 ];

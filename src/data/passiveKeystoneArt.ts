@@ -225,4 +225,14 @@ export const PASSIVE_KEYSTONE_ART: Readonly<Record<string, PassiveEmblem>> = {
   exp_p23_wil_drop_mana: seal('chalice', 'gain'),
   exp_p23_wis_drop_poise: seal('pillar', 'radiant'),
   exp_p23_cha_drop_regen: seal('heart', 'radiant'),
+  // Pass 24 — Shenanigans & Transformative Archetype Keystones
+  exp_p24_wis_glacial_avalanche: seal('landslide', 'haste'),
+  exp_p24_str_tectonic_meteor: seal('rock', 'trigger'),
+  exp_p24_int_critical_meltdown: seal('furnace', 'trigger'),
+  exp_p24_wil_crimson_pop: seal('blood', 'radiant'),
+  exp_p24_for_charnel_siege: seal('skull', 'haste'),
+  exp_p24_dex_daisy_chain: seal('detonator', 'siphon'),
+  exp_p24_cha_resonant_chorus: seal('totem', 'radiant'),
+  exp_p24_fin_triangulated_cage: seal('web', 'radiant'),
+  exp_p24_prw_feral_tag_team: seal('wolf', 'haste'),
 };

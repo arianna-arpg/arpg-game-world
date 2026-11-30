@@ -2120,6 +2120,47 @@ export const STAT_DEFS: Record<string, StatDef> = {
   wireClothesline:      { label: 'Wire Clothesline Snare', base: 0, min: 0, max: 2.50, percent: true },
   /** Whip-Snap Sever: when a tethered Construct detonates, expires, or dies, its wires whip-snap along their span for slash damage. */
   wireSnapBurst:        { label: 'Wire Detonation Whip-Snap', base: 0, min: 0, max: 2.50, percent: true },
+  // PASS 24 — SHENANIGANS & TRANSFORMATIVE ARCHETYPE ENGINES
+  /** Walking Frostwall: Ice Golems intercept projectiles within 42px, shove colliding foes, and pulse a 145px chilling Hoarfrost Nova every 2s. */
+  iceGolemFrostwall:    { label: 'Ice Golem Living Frostwall', base: 0, min: 0, max: 2.50, percent: true },
+  /** Brittle Rime-Core: Ice Golems gain massive flat Crit Chance and Crit Multiplier, but receive +25% bonus enemy Critical Strike Chance. */
+  iceGolemBrittleCrit:  { label: 'Ice Golem Brittle Crit Core', base: 0, min: 0, max: 2.00, percent: true },
+  /** Glacial Splintering: dying Ice Golems shatter in a 160px Rime Burst dealing % max life Cold damage and Chilling/Freezing foes. */
+  iceGolemDeathShatter: { label: 'Ice Golem Death Shatter', base: 0, min: 0, max: 1.00, percent: true },
+  /** Glacial Avalanche: when >3 Ice Golems exist simultaneously, they surge as a moving landslide wave crushing foes while losing life en route. */
+  iceGolemAvalanche:    { label: 'Ice Golem Glacial Avalanche', base: 0, min: 0, max: 2.50, percent: true },
+  /** Granite Cue-Ball: Melee/Slam casts near your Stone Golem (2.5s ICD) bowl the Golem 260px forward for Golem-HP + Armor collision damage. */
+  stoneGolemBowl:       { label: 'Stone Golem Melee Bowling', base: 0, min: 0, max: 2.50, percent: true },
+  /** Tectonic Meteor: Movement casts (4s ICD) catapult your Stone Golem to slam down at your destination in a 190px Tectonic Crater. */
+  stoneGolemMeteor:     { label: 'Stone Golem Tectonic Meteor', base: 0, min: 0, max: 2.50, percent: true },
+  /** Stoked Reactor: Fire casts near your Fire Golem stack Superheat (0-6: size, aura radius, MORE fire dmg, self-burn). */
+  fireGolemSuperheat:   { label: 'Fire Golem Superheat Reactor', base: 0, min: 0, max: 2.50, percent: true },
+  /** Critical Meltdown: 5+ Superheat stacks (or low-life Superheated, 6s ICD) detonate Fire Golem in a 230px Solar Meltdown & halve reform time. */
+  fireGolemMeltdown:    { label: 'Fire Golem Solar Meltdown', base: 0, min: 0, max: 2.50, percent: true },
+  /** Arterial Tether: links you & Blood Golem with a Crimson Wire; spending/losing Life stacks Gorged Blood (+damage & size) on Blood Golem. */
+  bloodGolemTether:     { label: 'Blood Golem Arterial Tether', base: 0, min: 0, max: 2.50, percent: true },
+  /** Crimson Pop: healing feeds Blood Golem's Engorged Reservoir; filling it ruptures a 195px Crimson Nova + 2 Life Orbs without killing it. */
+  bloodGolemReservoir:  { label: 'Blood Golem Engorged Rupture', base: 0, min: 0, max: 2.50, percent: true },
+  /** Marrow Munitions: Slam/Warcry/Throw casts with 3+ Skeletons (3s ICD) hurl a Skeleton like a cannonball to explode on impact. */
+  skelCatapultToss:     { label: 'Skeleton Cannonball Catapult', base: 0, min: 0, max: 2.50, percent: true },
+  /** Charnel Siege-Engine: dying Skeletons (0.5s ICD) launch a Ricocheting Skull bouncing up to 3 nearby enemies for Phys+Chaos damage. */
+  skelDeathRicochet:    { label: 'Skeleton Death Skull Ricochet', base: 0, min: 0, max: 2.50, percent: true },
+  /** Rolling Charges: Projectile/Movement casts (1.2s ICD) slide up to 3 nearby Mines toward enemies and empower their blast by 30% MORE. */
+  mineKickBowl:         { label: 'Magnetic Mine Bowling', base: 0, min: 0, max: 2.50, percent: true },
+  /** Daisy-Chain Fuse: detonating a Mine vacuums non-boss enemies inward toward the next queued Mine in the detonation chain. */
+  mineVacuumChain:      { label: 'Mine Daisy-Chain Vacuum', base: 0, min: 0, max: 2.50, percent: true },
+  /** Wandering Idols: idle Totems hop 160px toward enemies every 3s, landing with a slowing tremor and ally Ward pulse. */
+  totemHopStride:       { label: 'Totem Leapfrog Stride', base: 0, min: 0, max: 2.50, percent: true },
+  /** Resonant Chorus: Song/Warcry casts (3s ICD) echo a 135px Totemic Refrain from every active Totem/Sentry and extend Totem lifespan. */
+  totemVoiceEcho:       { label: 'Totem Song & Warcry Echo', base: 0, min: 0, max: 2.50, percent: true },
+  /** Winch & Reel: Movement casts (3s ICD) yank enemies near your Wires onto the wire midpoint for Physical razor damage + Bleed. */
+  wireWinchPull:        { label: 'Wire Winch & Reel Pull', base: 0, min: 0, max: 2.50, percent: true },
+  /** Triangulated Cage: 3+ wired Constructs pulse a 160px Lightning Arc-Cage Surge at their centroid every 1.2s. */
+  wireTrianglePrism:    { label: 'Triangulated Wire Arc-Cage', base: 0, min: 0, max: 2.50, percent: true },
+  /** Fetch the Prey: every 6s, your Tamed Beast drags a distant non-boss enemy 140px toward you and inflicts Vulnerable. */
+  beastFetchDrag:       { label: 'Beast Fetch & Drag', base: 0, min: 0, max: 2.50, percent: true },
+  /** Feral Tag-Team: Movement casts near your Tamed Beast (5s ICD) swap positions, unleash dual shockwaves, and grant haste + Phasing. */
+  beastSwapBlitz:       { label: 'Beast Tag-Team Vault', base: 0, min: 0, max: 2.50, percent: true },
 };
 
 // Source-typed extra damage: gainAs_<from>_<to> = fraction of pre-conversion

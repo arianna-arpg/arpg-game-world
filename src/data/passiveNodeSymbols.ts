@@ -148,7 +148,16 @@ export const PASSIVE_STAT_SYMBOLS: Readonly<Record<string,PassiveSymbol>> = Obje
   ...rows('totem','devices','totemRetaliate'),
   ...rows('bomb','devices','mineChainEscalate deviceSympathyPulse'),
   ...rows('trap','devices','trapArmSpeed trapShrapnelField'),
-  ...rows('web','devices','constructAutoWire wireTensionPower wireClothesline'),
+  ...rows('web','devices','constructAutoWire wireTensionPower wireClothesline wireWinchPull wireTrianglePrism'),
+  ...rows('ice','cold','iceGolemFrostwall iceGolemAvalanche'),
+  ...rows('icicle','cold','iceGolemBrittleCrit iceGolemDeathShatter'),
+  ...rows('rock','bastion','stoneGolemBowl stoneGolemMeteor'),
+  ...rows('furnace','fire','fireGolemSuperheat fireGolemMeltdown'),
+  ...rows('blood','life','bloodGolemTether bloodGolemReservoir'),
+  ...rows('skull','host','skelCatapultToss skelDeathRicochet'),
+  ...rows('bomb','devices','mineKickBowl mineVacuumChain'),
+  ...rows('totem','devices','totemHopStride totemVoiceEcho'),
+  ...rows('wolf','nature','beastFetchDrag beastSwapBlitz'),
   ...rows('reaper','host','undertakerPower'),
   ...rows('sickle','entropy','ailmentReap fatalPactPower'),
   ...rows('coffin','host','minionRespawnTime minionExpiryIsDeath'),
@@ -226,7 +235,7 @@ export const PASSIVE_STAT_PREFIX_SYMBOLS: Readonly<Record<string,PassiveSymbol>>
   convert_:{icon:'prism',theme:'arcana'},gainAs_:{icon:'flame',theme:'fire'},extraAs_:{icon:'flame',theme:'fire'},takenAs_:{icon:'shield',theme:'bastion'},
   bequest_:{icon:'banner',theme:'host'},attune_:{icon:'orb',theme:'arcana'},terraform_:{icon:'mountain',theme:'nature'},
   dotLeech_:{icon:'blood',theme:'entropy'},relayStatus_:{icon:'venom',theme:'entropy'},costDamage_:{icon:'chalice',theme:'arcana'},costWard_:{icon:'shield',theme:'bastion'},
-  damageVs_:{icon:'dagger',theme:'guile'},
+  damageVs_:{icon:'dagger',theme:'guile'},summonReservation_:{icon:'chalice',theme:'arcana'},
 };
 /** Stable-ID exceptions for powers whose icon needs more specificity than its
  * primary grant. Extension point for hand-authored compound mechanics. */

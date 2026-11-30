@@ -126,6 +126,8 @@ export const GRANTED_BUFF_LOOKS: Record<string, BuffLook> = {
   golem_concordat_power: crown('golem'), skel_splinter_rally: hand('skull'), skel_palisade_guard: shoulder('ribs'),
   skel_mage_cabal: crown('runes'), swarm_symbiosis_veil: trail('beetle'), beast_scent_haste: trail('paw'),
   beast_stance_boon: crown('wolf'), totem_grounded_ward: shoulder('totem'), mine_blast_escalate: hand('bomb'),
+  ice_golem_brittle: shoulder('icicle'), fire_golem_superheat: rise('pyre'), blood_golem_gorged: rise('blood'),
+  mine_rolled_charge: hand('detonator'), beast_tag_blitz: trail('claws'),
 };
 
 export const CHARGE_LOOKS: Record<string, BuffLook> = {
