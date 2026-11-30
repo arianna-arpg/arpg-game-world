@@ -343,13 +343,10 @@ function foldSkillDamage(
         + caster.bloodCostBank * lctp * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
     }
   }
-  // BONE GOLEM OSSUARY EDGE (golemBonePhysAura): empowers nearby physical-dealing minion hits exclusively (never elemental-only casts).
-  if (caster.isMinion() && baseTags.has('physical') && caster.buffs.has('golem_bone_edge') && caster.owner && !caster.owner.dead) {
-    const gbp = caster.owner.sheet.get('golemBonePhysAura');
-    if (gbp > 0) {
-      amounts.physical = (amounts.physical ?? 0)
-        + (4 + 0.8 * caster.owner.level) * gbp * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
-    }
+  // BONE GOLEM OSSUARY EDGE (golemPrimordialBond via golem_bone_edge): empowers nearby physical-dealing minion hits exclusively (never elemental-only casts).
+  if (caster.isMinion() && baseTags.has('physical') && caster.buffs.has('golem_bone_edge') && caster.golemBoneEdgeScale > 0 && caster.owner && !caster.owner.dead) {
+    amounts.physical = (amounts.physical ?? 0)
+      + (5 + 0.9 * caster.owner.level) * caster.golemBoneEdgeScale * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
   }
 
   // DOMINION (reservedDamage / maxManaDamage): locked and maximum mana
@@ -561,6 +558,11 @@ export function rollSkillDamage(
           scaleAmounts(amounts, 1 + (5 - ammo) * sqp);
         }
       }
+    }
+    // ENTRENCHED VOLLEY (skelArcherEntrench): stationary Skeleton Archers (>=0.8s) deal MORE damage.
+    if (caster.isMinion() && caster.skelStillTime >= 0.8 && (caster.defId === 'skeleton_archer' || caster.defId === 'skeletal_mortarman') && caster.owner && !caster.owner.dead) {
+      const sae = caster.owner.sheet.get('skelArcherEntrench');
+      if (sae > 0) scaleAmounts(amounts, 1 + sae);
     }
     // WALTZING SMOKE (smokeVeilPower): next non-triggering hit breaks Phantom Veil for MORE damage & high crit chance.
     let extraCritBonus = 0;

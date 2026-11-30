@@ -2030,18 +2030,6 @@ export const STAT_DEFS: Record<string, StatDef> = {
   dropPoiseBurst:       { label: 'Threshold Oaken Rebound', base: 0, min: 0, max: 1.8, percent: true },
   /** Martyr's Renewal: dropping below 45% Life (14s ICD) ignites 6s of heavy Life & Mana Surge Regeneration for you and nearby allies/minions. */
   dropLifeRegenBurst:   { label: 'Threshold Martyr Renewal', base: 0, min: 0, max: 1.8, percent: true },
-  // GOLEM SPECIALIZATION DIFFERENTIATION
-  /** Fire Golem Scorching Aura: active Fire Golems emit a 180px aura reducing nearby enemies' Fire Resistance. */
-  golemFireAura:        { label: 'Fire Golem Scorching Aura', base: 0, min: 0, max: 0.25, percent: true },
-  /** Bone Golem Ossuary Edge: active Bone Golems grant nearby Physical minions flat added Physical hit damage. */
-  golemBonePhysAura:    { label: 'Bone Golem Physical Minion Aura', base: 0, min: 0, max: 2.5, percent: true },
-  /** Stone Golem Granite Mantle: active Stone Golems grant the caster exclusively MORE Armor and flat Armor. */
-  golemStoneCasterArmor:{ label: 'Stone Golem Caster Armor', base: 0, min: 0, max: 0.60, percent: true },
-  /** Ice Golem Glacial Sight: active Ice Golems grant the caster flat Critical Strike Chance and increased Accuracy. */
-  golemIceCasterCrit:   { label: 'Ice Golem Caster Crit & Accuracy', base: 0, min: 0, max: 0.25, percent: true },
-  /** Blood Golem Sanguine Bond: active Blood Golems heal the caster for a portion of their hit damage and grant caster life regen. */
-  golemBloodCasterLeech:{ label: 'Blood Golem Caster Life Siphon', base: 0, min: 0, max: 0.20, percent: true },
-
   // --- Pass II: Epoch & Crucible Weave (Ward Equilibrium, Bastion, Ferment, Chord & Tide) ---
   /** Crystalline Ward floor: Ward only decays on the portion standing above this threshold. */
   wardThreshold:        { label: 'Ward Decay Threshold', base: 0, min: 0 },
@@ -2065,6 +2053,73 @@ export const STAT_DEFS: Record<string, StatDef> = {
   chordPower:           { label: 'Resonance Chord Resolution Power', base: 0, min: 0, max: 1.5, percent: true },
   /** MORE damage and Ward Gained bonus per Tidal Mana Swing (oscillating between >=75% and <=35% Mana). */
   tidalPendulumPower:   { label: 'Tidal Mana Pendulum Power', base: 0, min: 0, max: 0.25, percent: true },
+  // CONVERGED GOLEM & BESPOKE MINION / BEAST / CONSTRUCT / WIRE SPECIALIZATIONS
+  /** Primordial Invocation: active Golems invoke their type-specific primordial boon (Stone armor, Bone phys minion aura, Fire scorch aura, Ice crit/acc, Blood siphon/regen). */
+  golemPrimordialBond:  { label: 'Golem Primordial Invocation', base: 0, min: 0, max: 3.0, percent: true },
+  /** Harmonic Concordat: per distinct active Golem type, increases Golem damage and amplifies Primordial Invocation. */
+  golemConcordatScale:  { label: 'Multi-Golem Harmonic Scale', base: 0, min: 0, max: 1.5, percent: true },
+  /** Load-Bearing Covenant: share of pre-mitigation hit damage dealt to you redirected to your highest-life active Golem within 320px. */
+  golemAegisRedirect:   { label: 'Golem Damage Redirection', base: 0, min: 0, max: 0.50, percent: true },
+  /** Splinter-Knit Marrow: when a Skeleton dies or is replaced, nearby Skeletons heal this share of max life and gain action speed. */
+  skelSplinterRally:    { label: 'Skeleton Death Splinter Rally', base: 0, min: 0, max: 0.60, percent: true },
+  /** Ossuary Cohort: while commanding 4+ Skeletons, Skeletons gain bonus crit chance and MORE damage vs Rares/Bosses. */
+  skelLegionElite:      { label: 'Skeleton Legion Elite Power', base: 0, min: 0, max: 0.60, percent: true },
+  /** Ribcage Screen: chance for enemy projectiles passing near Skeletons to snag on them at 35% reduced damage. */
+  skelRibSnag:          { label: 'Skeleton Projectile Snag Chance', base: 0, min: 0, max: 0.65, percent: true },
+  /** Bone-Spur Flurry: chance on melee Skeleton/undead hit (1.2s ICD) for an instant 60% physical riposte + armor sunder. */
+  skelMeleeRiposte:     { label: 'Undead Melee Riposte Chance', base: 0, min: 0, max: 0.65, percent: true },
+  /** Crushing Surround: 2+ melee minions hitting one foe within 1.5s (2s ICD) deal minion-max-life physical crush + poise break. */
+  skelSurroundCrush:    { label: 'Melee Minion Surround Crush', base: 0, min: 0, max: 0.30, percent: true },
+  /** Locked Shieldwall: while 2+ Skeletons are within 180px, grants you flat Block Chance and level-scaled Armor. */
+  skelPalisadeBlock:    { label: 'Skeleton Shieldwall Block', base: 0, min: 0, max: 0.30, percent: true },
+  /** Calcified Barbs: chance for Skeleton Archer shots to lodge barbs ripped free by your or melee-minion hits for burst phys + Poise. */
+  skelArcherBarb:       { label: 'Skeleton Archer Barb Chance', base: 0, min: 0, max: 0.80, percent: true },
+  /** Spotter's Volley: player crits or Rare/Boss hits (2.5s ICD) command up to 3 Skeleton Archers to snap-fire Coordinate Shots. */
+  skelArcherSpotter:    { label: 'Skeleton Archer Spotter Shot', base: 0, min: 0, max: 1.50, percent: true },
+  /** Entrenched Volley: MORE damage dealt by Skeleton Archers that have stood still for >= 0.8s. */
+  skelArcherEntrench:   { label: 'Entrenched Archer Bonus', base: 0, min: 0, max: 0.75, percent: true },
+  /** Arcane Wake: chance for Skeletal Mage spell hits (1.6s ICD) to erupt a 75px elemental wake and restore caster Mana. */
+  skelMageWake:         { label: 'Skeletal Mage Arcane Wake Chance', base: 0, min: 0, max: 0.75, percent: true },
+  /** Conclave Chair: while 2+ Skeletal Mages live, grants you and your Skeletal Mages Elemental & Chaos Penetration. */
+  skelMageCabalPen:     { label: 'Skeletal Mage Cabal Penetration', base: 0, min: 0, max: 0.30, percent: true },
+  /** Lectern Ward: Ward as % max life granted to Skeletal Mages on summon (and 10% refreshed on player spell cast, 2s ICD). */
+  skelMageWard:         { label: 'Skeletal Mage Ward Barrier', base: 0, min: 0, max: 1.00, percent: true },
+  /** Devouring Cloud: Swarm hits stack Swarm Harass (up to 8, 3s) increasing enemy damage taken and reducing enemy damage dealt. */
+  swarmHarassPower:     { label: 'Swarm Harass Per-Stack Vulnerability', base: 0, min: 0, max: 0.05, percent: true },
+  /** Brood Overflow: every 5th Swarm hit (0.8s ICD) triggers a 65px physical/chaos Volatile Mite splash. */
+  swarmFifthPop:        { label: 'Swarm Fifth-Hit Mite Burst', base: 0, min: 0, max: 2.50, percent: true },
+  /** Symbiotic Cloud: per living Swarm minion within 240px (up to 8), grants you increased Evasion and Movement Speed. */
+  swarmSymbiosis:       { label: 'Swarm Symbiotic Evasion Per Minion', base: 0, min: 0, max: 0.10, percent: true },
+  /** Apex Quarry Scent: active Tamed Beasts periodically scent the highest-life foe (increased damage taken, reduced evasion, haste on hit). */
+  beastQuarryMark:      { label: 'Beast Quarry Scent Exposure', base: 0, min: 0, max: 0.45, percent: true },
+  /** Loyal Intervention: dropping below 50% Life near a healthy Tamed Beast (8s ICD) grants Beast-HP Ward and beast taunt. */
+  beastIntervention:    { label: 'Beast Loyal Intervention Shield', base: 0, min: 0, max: 0.65, percent: true },
+  /** Feral Recovery: speeds up the automatic revival timer of downed Tamed Beasts. */
+  beastReviveSpeed:     { label: 'Downed Companion Revive Speed', base: 0, min: 0, max: 0.85, percent: true },
+  /** Pack Conduct: active Tamed Beasts grant stance-specific boons (Aggressive / Defensive / Passive) to themselves and you. */
+  beastStanceMastery:   { label: 'Companion Stance Mastery', base: 0, min: 0, max: 2.50, percent: true },
+  /** Triangulated Crossfire: Totem/Sentry hits crossfiring with you or another Totem/Sentry (1s ICD) deal bonus shock + exposure. */
+  totemCrossfire:       { label: 'Totem Crossfire Bonus', base: 0, min: 0, max: 0.80, percent: true },
+  /** Warden's Consecration: active Totems/Sentries/Pylons project a 165px defensive Grounded Ward for you. */
+  totemBastionZone:     { label: 'Totem Consecrated Bastion', base: 0, min: 0, max: 2.50, percent: true },
+  /** Sentinel's Vigil: blocking or taking >=12% max life in a hit (2.5s ICD) triggers an immediate Retaliatory Salvo from active Totems/Sentries. */
+  totemRetaliate:       { label: 'Totem Retaliatory Salvo Scale', base: 0, min: 0, max: 2.50, percent: true },
+  /** Sequential Blast-Wave: Trap/Mine detonations stack Blast Escalation (0-6, 2s) granting MORE damage, AoE, and penetration per stack. */
+  mineChainEscalate:    { label: 'Mine & Trap Chain Escalation', base: 0, min: 0, max: 0.25, percent: true },
+  /** Quick-Snap Trigger: reduces Trap arming time before contact activation. */
+  trapArmSpeed:         { label: 'Trap Arming Speed', base: 0, min: 0, max: 0.85, percent: true },
+  /** Caltrop Shrapnel: triggered Traps leave a 3.5s Jagged Caltrop zone slowing enemies and dealing physical shrapnel DPS. */
+  trapShrapnelField:    { label: 'Trap Caltrop Shrapnel Field', base: 0, min: 0, max: 2.50, percent: true },
+  /** Sympathetic Primer: direct player hits near armed Traps/Mines (1.5s ICD/device) spark unconsumed Micro-Blasts + restore Mana. */
+  deviceSympathyPulse:  { label: 'Trap & Mine Sympathetic Primer', base: 0, min: 0, max: 1.20, percent: true },
+  /** Live Wire Lattice: deploying any Construct automatically strings Razor-Arc Wires to up to 2 nearby friendly Constructs. */
+  constructAutoWire:    { label: 'Innate Construct Wire Lattice', base: 0, min: 0, max: 2.50, percent: true },
+  /** High-Tension Span: Tethers and Wires deal up to this MORE damage the tauter (longer) they are stretched. */
+  wireTensionPower:     { label: 'Wire Span Tension Bonus', base: 0, min: 0, max: 1.20, percent: true },
+  /** Clothesline Snag: enemies damaged by your Tethers/Wires are slowed and take increased damage from Constructs. */
+  wireClothesline:      { label: 'Wire Clothesline Snare', base: 0, min: 0, max: 2.50, percent: true },
+  /** Whip-Snap Sever: when a tethered Construct detonates, expires, or dies, its wires whip-snap along their span for slash damage. */
+  wireSnapBurst:        { label: 'Wire Detonation Whip-Snap', base: 0, min: 0, max: 2.50, percent: true },
 };
 
 // Source-typed extra damage: gainAs_<from>_<to> = fraction of pre-conversion

@@ -71,6 +71,27 @@ assign('hammer', 'proc_route_breach_spell', 'trigger');
 assign('sun', 'proc_radiant_cascade', 'trigger');
 assign('spiral', 'proc_exp_after_channel', 'trigger');
 assign('phoenix', 'proc_phoenix', 'trigger');
+assign('golem', 'golemPrimordialBond', 'radiant');
+assign('golem', 'golemAegisRedirect', 'shelter');
+assign('blades', 'skelMeleeRiposte', 'repeat');
+assign('hammer', 'skelSurroundCrush', 'impact');
+assign('ribs', 'skelPalisadeBlock', 'formation');
+assign('barb', 'skelArcherBarb', 'trigger');
+assign('bow', 'skelArcherSpotter', 'trigger');
+assign('runes', 'skelMageWake', 'radiant');
+assign('beetle', 'swarmHarassPower', 'siphon');
+assign('wolf', 'beastQuarryMark', 'trigger');
+assign('wolf', 'beastIntervention', 'shelter');
+assign('wolf', 'beastStanceMastery', 'formation');
+assign('totem', 'totemCrossfire', 'impact');
+assign('totem', 'totemBastionZone', 'shelter');
+assign('totem', 'totemRetaliate', 'trigger');
+assign('bomb', 'mineChainEscalate', 'repeat');
+assign('trap', 'trapShrapnelField', 'anchored');
+assign('detonator', 'deviceSympathyPulse', 'trigger');
+assign('web', 'constructAutoWire', 'conduit');
+assign('web', 'wireTensionPower', 'gain');
+assign('web', 'wireClothesline', 'anchored');
 
 const elements = new Map<string, IconSubject>([
   ['physical','sword'], ['fire','flame'], ['cold','snowflake'], ['lightning','lightning'], ['chaos','void'],

@@ -2422,10 +2422,36 @@ export class Actor {
   dropLifeRegenReadyAt = 0;
   /** LUCID SNAP (dropInsightBurst): guaranteed-crit stacks for next 2 hits. */
   lucidSnapCrits = 0;
-  /** GOLEM DIFFERENTIATION: periodic aura pulse clock + Blood Golem per-second caster heal budget. */
+  /** GOLEM & BESPOKE SPECIALIZATIONS: periodic aura clocks, ICDs, barbs, crossfire, and blast-chain state. */
   golemAuraTick = 0;
   golemBloodHealBudget = 0;
   golemBloodHealResetAt = 0;
+  golemBoneEdgeScale = 0;
+  minionSpecTick = 0;
+  skelRiposteReadyAt = 0;
+  skelSurroundLastMinionId = -1;
+  skelSurroundLastAt = -99;
+  skelSurroundReadyAt = 0;
+  skelArcherBarbs = 0;
+  skelArcherBarbRaw = 0;
+  skelArcherBarbUntil = 0;
+  skelSpotterReadyAt = 0;
+  skelStillTime = 0;
+  skelMageWakeReadyAt = 0;
+  skelMageWardReadyAt = 0;
+  swarmHitCount = 0;
+  swarmPopReadyAt = 0;
+  swarmHarassStacks = 0;
+  beastScentTick = 0;
+  beastInterveneReadyAt = 0;
+  totemCrossfireSourceId = -1;
+  totemCrossfireWasConstruct = false;
+  totemCrossfireAt = -99;
+  totemCrossfireReadyAt = 0;
+  totemRetaliateReadyAt = 0;
+  mineChainStacks = 0;
+  mineChainLeft = 0;
+  deviceSympathyReadyAt = 0;
   critChargeReadyAt = 0;
   /** BIO-RECYCLING (recyclePower): 1.5s kill/boss refund ICD + boss hit counter + 2s heat absorption ICD. */
   recycleReadyAt = 0;

@@ -16,6 +16,7 @@ import { DAMAGE_TEXT_CFG, DamageTextBursts, type DamageTextSummary } from '../wo
 import { CarriedFields } from './carriedFields';
 import { BattleDoctrines } from './battleDoctrines';
 import { refreshTransmutation } from './minionTransmutation';
+import { minionBodyTags } from './skillScopes';
 import { SummonPacts, deriveSummonPactSupports } from './summonPacts';
 import { vocationOwnClass } from '../data/vocations';
 import { SkillInputOrder } from './skillInputOrder';
@@ -3165,6 +3166,8 @@ export class World {
   private lavaPuddles: { pos: Vec2; caster: Actor; power: number; remain: number; tick: number; radius: number; tier: number }[] = [];
   /** POWER EXTRACTOR (energyExtractPower): collectable Power Blobs restoring Mana, shaving CDs, and feeding Ultimate gauges. */
   private powerBlobs: { pos: Vec2; owner: Actor; power: number; remain: number; tier: number }[] = [];
+  /** CALTROP SHRAPNEL (trapShrapnelField): 3.5s Jagged Caltrop zones left by triggered Traps slowing foes & dealing shrapnel DPS. */
+  private caltropPatches: { pos: Vec2; caster: Actor; power: number; remain: number; tick: number; radius: number; tier: number }[] = [];
   /** THE EYECATCH (engine/ultimates.ts): the one live super-art pane, or
    *  null (the headless default — a sim without ultimates pays nothing).
    *  Transient presentation state: never serialized; the co-op wire ships
@@ -5752,6 +5755,7 @@ export class World {
     a.prevPoiseFrac = a.maxPoise() > 0 ? a.poise / a.maxPoise() : 1;
     a.prevInsightFrac = a.maxInsight() > 0 ? a.insight / a.maxInsight() : 1;
     a.bloodCostBank = 0; a.bloodCostDecay = 0; a.bracedStaggerLeft = 0; a.lucidSnapCrits = 0;
+    a.mineChainStacks = 0; a.mineChainLeft = 0;
     seat.reviveDwellBy.clear();
     this.events.emit('player/revived', { actor: a, seat: seat.id });
     this.showRecoveryCue(a, 'revive');
@@ -23337,9 +23341,35 @@ export class World {
     if (p.sheet.get('cadenceSongCast') <= 0) { p.cadSongCastStacks = 0; p.cadSongCastLeft = 0; p.buffs.delete('cad_song_cast'); }
     if (p.sheet.get('lowLifeBerserk') <= 0) p.buffs.delete('cornered_frenzy');
     if (p.sheet.get('lowInsightFloor') <= 0) p.buffs.delete('desperate_clarity');
-    if (p.sheet.get('golemStoneCasterArmor') <= 0) p.buffs.delete('golem_stone_mantle');
-    if (p.sheet.get('golemIceCasterCrit') <= 0) p.buffs.delete('golem_ice_sight');
-    if (p.sheet.get('golemBloodCasterLeech') <= 0) p.buffs.delete('golem_blood_regen');
+    if (p.sheet.get('golemPrimordialBond') <= 0) {
+      p.buffs.delete('golem_stone_mantle');
+      p.buffs.delete('golem_ice_sight');
+      p.buffs.delete('golem_blood_regen');
+      for (const m of this.actors) if (m.owner === p) { m.buffs.delete('golem_bone_edge'); m.golemBoneEdgeScale = 0; }
+    }
+    if (p.sheet.get('golemConcordatScale') <= 0) {
+      for (const m of this.actors) if (m.owner === p) m.buffs.delete('golem_concordat_power');
+    }
+    if (p.sheet.get('skelPalisadeBlock') <= 0) p.buffs.delete('skel_palisade_guard');
+    if (p.sheet.get('skelLegionElite') <= 0) {
+      for (const m of this.actors) if (m.owner === p) m.buffs.delete('skel_legion_elite');
+    }
+    if (p.sheet.get('skelMageCabalPen') <= 0) {
+      p.buffs.delete('skel_mage_cabal');
+      for (const m of this.actors) if (m.owner === p) m.buffs.delete('skel_mage_cabal');
+    }
+    if (p.sheet.get('swarmSymbiosis') <= 0) p.buffs.delete('swarm_symbiosis_veil');
+    if (p.sheet.get('beastStanceMastery') <= 0) {
+      p.buffs.delete('beast_stance_boon');
+      for (const m of this.actors) if (m.owner === p) m.buffs.delete('beast_stance_boon');
+    }
+    if (p.sheet.get('totemBastionZone') <= 0) p.buffs.delete('totem_grounded_ward');
+    if (p.sheet.get('mineChainEscalate') <= 0) { p.mineChainStacks = 0; p.mineChainLeft = 0; p.buffs.delete('mine_blast_escalate'); }
+    if (p.sheet.get('constructAutoWire') <= 0) {
+      for (let ti = this.tethers.length - 1; ti >= 0; ti--) {
+        if (this.tethers[ti].owner === p && this.tethers[ti].skillId === '__auto_wire') this.tethers.splice(ti, 1);
+      }
+    }
   }
 
   /** CO-OP (Layer 2): flag a seat's META as changed so the host re-replicates its
@@ -37719,6 +37749,20 @@ export class World {
             }
           }
         }
+        // LECTERN WARD (skelMageWard): casting a Spell refreshes 10% max life as Ward on living Skeletal Mages (2s ICD).
+        if (tags.has('spell') && this.time >= caster.skelMageWardReadyAt) {
+          const smw = caster.sheet.get('skelMageWard');
+          if (smw > 0) {
+            let anyMage = false;
+            for (const m of this.actors) {
+              if (m.dead || m.owner !== caster || !m.defId || !sameStory(caster, m)) continue;
+              if (!minionBodyTags(m.defId).includes('minion:skeletal_mage')) continue;
+              m.gainWard(m.maxLife() * 0.10);
+              anyMage = true;
+            }
+            if (anyMage) caster.skelMageWardReadyAt = this.time + 2.0;
+          }
+        }
         // Consume Pass 21 cross-tag cadence stacks on matching casts:
         if (caster.cadGuardMeleeStacks > 0 && tags.has('melee')) {
           caster.cadGuardMeleeStacks--;
@@ -41575,8 +41619,10 @@ export class World {
           && this.tetherSees(t, e, bp, seg));
         if (!touch) continue;
         if (hasDamage && damageTick && this.isBurstTarget(e, t.owner.team, t.owner.tier)) {
+          const wtp = !t.owner.dead ? t.owner.sheet.get('wireTensionPower') : 0;
+          const spanMul = wtp > 0 ? (1 + wtp * Math.min(1, Math.hypot(t.bx - t.ax, t.by - t.ay) / 280)) : 1;
           const tick: Partial<Record<DamageType, number>> = {};
-          for (const [k, v] of Object.entries(t.amounts)) tick[k as DamageType] = (v ?? 0) * TETHER_TICK;
+          for (const [k, v] of Object.entries(t.amounts)) tick[k as DamageType] = (v ?? 0) * TETHER_TICK * spanMul;
           const taken = mitigateTyped(e, tick);
           if (taken > 0) {
             e.life -= taken;
@@ -41584,6 +41630,12 @@ export class World {
             e.hitFlashType = dominantTypeOf(tick);
             stampSegFlash(e, touch.seg);
             this.accumulateDotText(e, taken, TETHER_TICK, 'Tether');
+            if (!t.owner.dead && t.owner.sheet.get('wireClothesline') > 0 && !e.dead) {
+              e.addBuff({
+                type: 'buff', id: 'wire_snagged', duration: 2.0,
+                mods: [mod('moveSpeed', 'more', -0.25), mod('damageTaken', 'increased', 0.12, ['construct'])],
+              });
+            }
             if (e.life <= 0 && !e.dead) this.kill(e, false, t.owner);
           }
         }
@@ -42580,6 +42632,11 @@ export class World {
       }
       // SANCTIFIED ARRIVAL (summonWard): arriving minions grant flat Ward to
       // the summoner, the newly summoned minion, and nearby allies.
+      // LECTERN WARD (skelMageWard): newly summoned Skeletal Mages arrive with % max life as Ward.
+      if (minion.defId && minionBodyTags(minion.defId).includes('minion:skeletal_mage')) {
+        const smw = caster.sheet.get('skelMageWard');
+        if (smw > 0) minion.gainWard(minion.maxLife() * smw);
+      }
       const sWard = caster.sheet.get('summonWard', tags2, extra2);
       if (sWard > 0) {
         caster.gainWard(sWard);
@@ -42923,7 +42980,14 @@ export class World {
         ...groundDeviceState({ kind: d.kind, ...d.deviceTrigger }, castInst, d.range),
         lastUseAt: this.time,
       };
-      if (d.kind === 'trap') this.deviceContacts.watch(c);
+      if (d.kind === 'trap') {
+        const tas = Math.min(0.85, Math.max(0, caster.sheet.get('trapArmSpeed', tags, extra)));
+        if (tas > 0 && c.construct.timer > 0) {
+          c.construct.timer *= (1 - tas);
+          c.construct.armingDuration = c.construct.timer;
+        }
+        this.deviceContacts.watch(c);
+      }
     }
     // AIM IDENTITY: live-aiming kinds wear the renderer's aim tick; frozen
     // furniture (bone walls, embeds) doesn't — kind registry default, and
@@ -43104,6 +43168,35 @@ export class World {
     // Tethers: the deployed object may trail a band back to its caster, or
     // web itself into its siblings (Tripwire, Transient Inferno).
     this.attachObjectTethers(c, sourceInst, caster);
+    // LIVE WIRE LATTICE (constructAutoWire): deploying any Construct automatically strings Razor-Arc Wires to up to 2 nearby friendly Constructs.
+    {
+      const caw = caster.sheet.get('constructAutoWire');
+      if (caw > 0) {
+        const cands: { actor: Actor; d: number }[] = [];
+        for (const other of this.actors) {
+          if (other === c || other.dead || !other.construct || other.owner !== caster || !sameStory(c, other)) continue;
+          const distOther = dist(c.pos, other.pos);
+          if (distOther > 320) continue;
+          if (this.tethers.some(t => t.skillId === '__auto_wire' && ((t.a === c && t.b === other) || (t.a === other && t.b === c)))) continue;
+          cands.push({ actor: other, d: distOther });
+        }
+        cands.sort((x, y) => x.d - y.d);
+        const wireTags = new Set<SkillTag>(['construct', 'physical', 'lightning']);
+        const baseDps = (10 + 1.8 * caster.level) * caw * caster.sheet.get('damage', wireTags) * caster.sheet.get('tetherDamage');
+        const wWidth = 11 * caster.sheet.get('aoeRadius', wireTags) * caster.sheet.get('tetherWidth');
+        for (let wi = 0; wi < Math.min(2, cands.length); wi++) {
+          const other = cands[wi].actor;
+          const wAmounts: Partial<Record<DamageType, number>> = { physical: baseDps * 0.5, lightning: baseDps * 0.5 };
+          applyConversion(caster, wAmounts, wireTags);
+          this.tethers.push({
+            a: c, b: other, owner: caster, skillId: '__auto_wire', link: 'network', inst: sourceInst,
+            amounts: wAmounts, heal: 0, affects: 'enemies', width: wWidth, remaining: Infinity,
+            tickTimer: TETHER_TICK, color: '#9ee8ff',
+            ax: c.pos.x, ay: c.pos.y, bx: other.pos.x, by: other.pos.y,
+          });
+        }
+      }
+    }
     // VIOLENT GENESIS (ConstructFxSpec.burst): the arrival is an event —
     // the segment erupts as it plants (the inverse-Martyrdom beat).
     const burst = c.construct.fx?.burst;
@@ -46512,6 +46605,40 @@ export class World {
 
     if (hasDamage) {
       if (target === this.player) this.bindCombatDeeds();
+      // LOAD-BEARING COVENANT (golemAegisRedirect): redirect a share of pre-mitigation hit damage onto highest-life active Golem within 320px.
+      if (target !== caster && !target.dead) {
+        const gar = Math.min(0.50, target.sheet.get('golemAegisRedirect'));
+        if (gar > 0) {
+          let bestGolem: Actor | null = null, bestLife = 0;
+          for (const g of this.actors) {
+            if (g.dead || g.owner !== target || !g.defId?.endsWith('_golem') || !sameStory(target, g)) continue;
+            if (dist(target.pos, g.pos) > 320) continue;
+            if (g.life > bestLife) { bestLife = g.life; bestGolem = g; }
+          }
+          if (bestGolem) {
+            const redir: Partial<Record<DamageType, number>> = {};
+            let anyRedir = false;
+            for (const tKey of Object.keys(packet.amounts) as DamageType[]) {
+              const v = packet.amounts[tKey] ?? 0;
+              if (v > 0) {
+                const cut = v * gar;
+                packet.amounts[tKey] = v - cut;
+                redir[tKey] = cut;
+                anyRedir = true;
+              }
+            }
+            if (anyRedir) {
+              const gTaken = mitigateTyped(bestGolem, redir, { attacker: caster });
+              if (gTaken > 0) {
+                landLifeDamage(bestGolem, gTaken);
+                bestGolem.hitFlash = 0.10; bestGolem.hitFlashType = dominantTypeOf(redir);
+                this.flashes.push(mechanicLink('golemAegisRedirect', target, bestGolem));
+                if (bestGolem.life <= 0 && !bestGolem.dead) this.kill(bestGolem, false, caster);
+              }
+            }
+          }
+        }
+      }
       const deedLifeBefore = target.life;
       const deedHidden = caster === this.player && (caster.sheet.get('invisible') > 0 || concealmentActive(caster, this.time) || caster.sheet.get('detectability') < 1);
       const deedPanicked = caster === this.player && target.isPanicked();
@@ -46593,6 +46720,7 @@ export class World {
         // back at whoever swung (passive block; guard blocks fire from
         // tryGuardBlock).
         this.rollTriggers(target, 'block', { aim: vec(caster.pos.x, caster.pos.y) });
+        if (depth === 0) this.tryTotemRetaliate(target, caster);
         // A seeping block leaks its excess through (result.total) — the guard
         // law's chip can finish a wounded blocker.
         if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
@@ -47617,11 +47745,21 @@ export class World {
             }
           }
         }
-        // BLOOD GOLEM SANGUINE BOND (golemBloodCasterLeech): Blood Golem hits heal its caster (capped at 8% max life/s).
+        // BLOOD GOLEM PRIMORDIAL INVOCATION (golemPrimordialBond): Blood Golem hits heal its caster (capped at 8% max life/s), amplified by Harmonic Concordat.
         if (dealt > 0 && caster.defId === 'blood_golem' && caster.owner && !caster.owner.dead) {
-          const gbl = caster.owner.sheet.get('golemBloodCasterLeech');
-          if (gbl > 0) {
-            const own = caster.owner;
+          const own = caster.owner;
+          const gpb = own.sheet.get('golemPrimordialBond');
+          if (gpb > 0) {
+            const gcs = own.sheet.get('golemConcordatScale');
+            let distinct = 1;
+            if (gcs > 0) {
+              const seen = new Set<string>();
+              for (const g of this.actors) {
+                if (!g.dead && g.owner === own && g.defId?.endsWith('_golem') && sameStory(own, g)) seen.add(g.defId);
+              }
+              distinct = Math.max(1, seen.size);
+            }
+            const gbl = 0.05 * gpb * (1 + distinct * gcs);
             if (this.time >= own.golemBloodHealResetAt) {
               own.golemBloodHealResetAt = this.time + 1.0;
               own.golemBloodHealBudget = own.maxLife() * 0.08;
@@ -47630,6 +47768,212 @@ export class World {
             if (want > 0) {
               own.golemBloodHealBudget -= want;
               own.healBy(want);
+            }
+          }
+        }
+        // BESPOKE MINION / BEAST / TOTEM / SABOTEUR HIT ENGINES (depth === 0):
+        if (dealt > 0 && depth === 0) {
+          // SENTINEL'S VIGIL (totemRetaliate): heavy hit (>=12% max life) commands active Totems/Sentries to retaliate (2.5s ICD).
+          if (!target.dead && dealt >= target.maxLife() * 0.12) {
+            this.tryTotemRetaliate(target, caster);
+          }
+          // CALCIFIED BARBS (skelArcherBarb) — DISCHARGE FIRST on player or melee-minion hit, THEN LODGE on Skeleton Archer projectile hit:
+          const strikeOwner = (caster.isMinion() && caster.owner) ? caster.owner : caster;
+          if (!target.dead && target.skelArcherBarbs > 0 && this.time <= target.skelArcherBarbUntil && sameStory(caster, target)) {
+            const canRip = caster === strikeOwner || (caster.isMinion() && !caster.construct && packet.tags.has('melee'));
+            if (canRip && strikeOwner.sheet.get('skelArcherBarb') > 0) {
+              const barbs = target.skelArcherBarbs;
+              const rawRip = barbs * target.skelArcherBarbRaw;
+              target.skelArcherBarbs = 0; target.skelArcherBarbRaw = 0; target.skelArcherBarbUntil = 0;
+              const ripTaken = mitigateTyped(target, { physical: rawRip }, { attacker: strikeOwner });
+              if (ripTaken > 0) {
+                this.flashes.push({ fx: mechanicBurst('skelArcherBarb'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14, color: '#e2d5b5', life: 0.24, maxLife: 0.24 });
+                landLifeDamage(target, ripTaken);
+                target.hitFlash = 0.12; target.hitFlashType = 'physical';
+                if (target.life <= 0 && !target.dead) this.kill(target, false, strikeOwner);
+              }
+              if (!strikeOwner.dead && strikeOwner.maxPoise() > 0) strikeOwner.gainPoise(3 * barbs);
+            }
+          }
+          if (!target.dead && caster.isMinion() && (caster.defId === 'skeleton_archer' || caster.defId === 'skeletal_mortarman') && packet.tags.has('projectile') && caster.owner && !caster.owner.dead) {
+            const sab = caster.owner.sheet.get('skelArcherBarb');
+            if (sab > 0 && chance(sab)) {
+              const cur = this.time <= target.skelArcherBarbUntil ? target.skelArcherBarbs : 0;
+              target.skelArcherBarbs = Math.min(5, cur + 1);
+              target.skelArcherBarbRaw = Math.max(4, dealt * 0.35);
+              target.skelArcherBarbUntil = this.time + 5.0;
+            }
+          }
+          // BARROW VANGUARD (skelMeleeRiposte & skelSurroundCrush) on melee undead/skeleton hits:
+          if (!target.dead && caster.isMinion() && !caster.construct && !caster.companion && packet.tags.has('melee') && caster.owner && !caster.owner.dead) {
+            const own = caster.owner;
+            if (this.time >= caster.skelRiposteReadyAt) {
+              const smr = own.sheet.get('skelMeleeRiposte');
+              if (smr > 0 && chance(smr)) {
+                caster.skelRiposteReadyAt = this.time + 1.2;
+                const ripTaken = mitigateTyped(target, { physical: dealt * 0.60 }, { attacker: caster });
+                if (ripTaken > 0) {
+                  this.flashes.push({ fx: mechanicBurst('skelMeleeRiposte'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: target.radius + 12, color: '#d8ccb8', life: 0.22, maxLife: 0.22 });
+                  landLifeDamage(target, ripTaken);
+                  target.hitFlash = 0.10; target.hitFlashType = 'physical';
+                  if (!target.dead) target.addBuff({ type: 'buff', id: 'skel_sunder', duration: 4.0, mods: [mod('armor', 'more', -0.08)] });
+                  if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
+                }
+              }
+            }
+            if (!target.dead) {
+              const ssc = own.sheet.get('skelSurroundCrush');
+              if (ssc > 0) {
+                if (target.skelSurroundLastMinionId !== -1 && target.skelSurroundLastMinionId !== caster.id && this.time - target.skelSurroundLastAt <= 1.5 && this.time >= target.skelSurroundReadyAt) {
+                  target.skelSurroundReadyAt = this.time + 2.0;
+                  target.skelSurroundLastMinionId = -1;
+                  const crushRaw = 8 * own.level + caster.maxLife() * ssc;
+                  const crushTaken = mitigateTyped(target, { physical: crushRaw }, { attacker: caster });
+                  this.flashes.push({ fx: mechanicBurst('skelSurroundCrush'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: target.radius + 18, color: '#cbb997', life: 0.26, maxLife: 0.26 });
+                  if (crushTaken > 0) {
+                    landLifeDamage(target, crushTaken);
+                    target.hitFlash = 0.14; target.hitFlashType = 'physical';
+                    if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
+                  }
+                  if (!target.dead && target.maxPoise() > 0) target.damagePoise(target.maxPoise() * 0.25, caster);
+                } else {
+                  target.skelSurroundLastMinionId = caster.id;
+                  target.skelSurroundLastAt = this.time;
+                }
+              }
+            }
+          }
+          // SPOTTER'S VOLLEY (skelArcherSpotter): player crits or Rare/Boss hits command up to 3 Skeleton Archers to snap-fire (2.5s ICD).
+          if (!target.dead && !caster.isMinion() && (wasCrit || isEliteTarget(target)) && this.time >= caster.skelSpotterReadyAt) {
+            const sas = caster.sheet.get('skelArcherSpotter');
+            if (sas > 0) {
+              let fired = 0;
+              const shotTags = new Set<SkillTag>(['physical', 'projectile', 'attack']);
+              for (const arch of this.actors) {
+                if (arch.dead || arch.owner !== caster || (arch.defId !== 'skeleton_archer' && arch.defId !== 'skeletal_mortarman') || !sameStory(caster, arch)) continue;
+                if (dist(arch.pos, target.pos) > 460) continue;
+                const rawShot = (14 + 2.5 * arch.level) * sas * arch.sheet.get('damage', shotTags);
+                const shotTaken = mitigateTyped(target, { physical: rawShot }, { attacker: arch });
+                this.flashes.push(mechanicLink('skelSpotterLink', arch, target));
+                if (shotTaken > 0 && !target.dead) {
+                  landLifeDamage(target, shotTaken);
+                  target.hitFlash = 0.10; target.hitFlashType = 'physical';
+                  if (target.life <= 0 && !target.dead) this.kill(target, false, arch);
+                }
+                if (++fired >= 3 || target.dead) break;
+              }
+              if (fired > 0) {
+                caster.skelSpotterReadyAt = this.time + 2.5;
+                this.flashes.push({ fx: mechanicBurst('skelArcherSpotter'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14, color: '#e2d5b5', life: 0.22, maxLife: 0.22 });
+              }
+            }
+          }
+          // ARCANE WAKE (skelMageWake): Skeletal Mage spell hits erupt a 75px elemental wake + restore 1.5% owner max Mana (1.6s ICD/mage).
+          if (caster.isMinion() && caster.defId && minionBodyTags(caster.defId).includes('minion:skeletal_mage') && caster.owner && !caster.owner.dead && this.time >= caster.skelMageWakeReadyAt) {
+            const own = caster.owner;
+            const smw = own.sheet.get('skelMageWake');
+            if (smw > 0 && chance(smw)) {
+              caster.skelMageWakeReadyAt = this.time + 1.6;
+              const elem = dominantTypeOf(packet.amounts) ?? 'fire';
+              const wakeRad = 75 * own.sheet.get('aoeRadius');
+              this.flashes.push({ fx: mechanicBurst('skelMageWake'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: wakeRad, color: DAMAGE_COLOR[elem], life: 0.24, maxLife: 0.24 });
+              for (const foe of this.enemiesOf(own, target.tier)) {
+                if (!sameStory(caster, foe) || dist(target.pos, foe.pos) - foe.radius > wakeRad) continue;
+                const wTaken = mitigateTyped(foe, { [elem]: dealt * 0.45 }, { attacker: caster });
+                if (wTaken > 0) {
+                  landLifeDamage(foe, wTaken);
+                  foe.hitFlash = 0.10; foe.hitFlashType = elem;
+                  if (foe.life <= 0 && !foe.dead) this.kill(foe, false, caster);
+                }
+              }
+              own.mana = Math.min(own.availableMaxMana(), own.mana + own.maxMana() * 0.015);
+            }
+          }
+          // CHITINOUS TIDE (swarmHarassPower & swarmFifthPop): Swarm hits stack Harass and every 5th hit pops a Volatile Mite splash.
+          if (caster.isMinion() && caster.defId && minionBodyTags(caster.defId).includes('minion:swarm') && caster.owner && !caster.owner.dead) {
+            const own = caster.owner;
+            const shp = own.sheet.get('swarmHarassPower');
+            if (shp > 0 && !target.dead) {
+              const nextS = Math.min(8, (target.buffs.has('swarm_harass') ? target.swarmHarassStacks : 0) + 1);
+              target.swarmHarassStacks = nextS;
+              target.addBuff({
+                type: 'buff', id: 'swarm_harass', duration: 3.0,
+                mods: [mod('damageTaken', 'increased', shp * nextS), mod('damage', 'more', -0.01 * nextS)],
+              });
+            }
+            const sfp = own.sheet.get('swarmFifthPop');
+            if (sfp > 0) {
+              own.swarmHitCount++;
+              if (own.swarmHitCount >= 5 && this.time >= own.swarmPopReadyAt) {
+                own.swarmHitCount = 0;
+                own.swarmPopReadyAt = this.time + 0.8;
+                const popRad = 65 * own.sheet.get('aoeRadius');
+                const popRaw = (12 + 2.0 * own.level) * sfp * own.sheet.get('minionDamage', new Set<SkillTag>(['minion:swarm']));
+                this.flashes.push({ fx: mechanicBurst('swarmFifthPop'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: popRad, color: '#9dbb8b', life: 0.24, maxLife: 0.24 });
+                for (const foe of this.enemiesOf(own, target.tier)) {
+                  if (!sameStory(caster, foe) || dist(target.pos, foe.pos) - foe.radius > popRad) continue;
+                  const pTaken = mitigateTyped(foe, { physical: popRaw * 0.5, chaos: popRaw * 0.5 }, { attacker: caster });
+                  if (pTaken > 0) {
+                    landLifeDamage(foe, pTaken);
+                    foe.hitFlash = 0.10; foe.hitFlashType = 'chaos';
+                    if (foe.life <= 0 && !foe.dead) this.kill(foe, false, caster);
+                  }
+                }
+              }
+            }
+          }
+          // APEX QUARRY SCENT (beastQuarryMark): hitting scented prey grants +10% Movement Speed for 2s.
+          if (!caster.isMinion() && target.buffs.has('beast_quarry_scent')) {
+            caster.addBuff({ type: 'buff', id: 'beast_scent_haste', duration: 2.0, mods: [mod('moveSpeed', 'increased', 0.10)] });
+          }
+          // TRIANGULATED CROSSFIRE (totemCrossfire): Totem/Sentry crossfiring with you or another Totem/Sentry snaps a Convergent Jolt (1s ICD/foe).
+          if (!target.dead) {
+            const isTotemCaster = !!caster.construct && (caster.construct.kind === 'totem' || caster.construct.kind === 'sentry');
+            const holder = isTotemCaster ? caster.owner : (!caster.isMinion() ? caster : null);
+            if (holder && !holder.dead) {
+              const tcf = holder.sheet.get('totemCrossfire');
+              if (tcf > 0) {
+                if (target.totemCrossfireSourceId !== -1 && target.totemCrossfireSourceId !== caster.id && this.time - target.totemCrossfireAt <= 2.5 && this.time >= target.totemCrossfireReadyAt && (isTotemCaster || target.totemCrossfireWasConstruct)) {
+                  target.totemCrossfireReadyAt = this.time + 1.0;
+                  target.totemCrossfireSourceId = -1;
+                  const joltRaw = dealt * tcf;
+                  const jTaken = mitigateTyped(target, { lightning: joltRaw * 0.5, physical: joltRaw * 0.5 }, { attacker: holder });
+                  this.flashes.push({ fx: mechanicBurst('totemCrossfire'), recoveryCueTier: target.tier, pos: vec(target.pos.x, target.pos.y), radius: target.radius + 16, color: '#9ee8ff', life: 0.24, maxLife: 0.24 });
+                  if (jTaken > 0) {
+                    landLifeDamage(target, jTaken);
+                    target.hitFlash = 0.12; target.hitFlashType = 'lightning';
+                    if (!target.dead) target.addBuff({ type: 'buff', id: 'totem_crossfire_expose', duration: 3.0, mods: [mod('damageTaken', 'increased', 0.10)] });
+                    if (target.life <= 0 && !target.dead) this.kill(target, false, holder);
+                  }
+                } else {
+                  target.totemCrossfireSourceId = caster.id;
+                  target.totemCrossfireWasConstruct = isTotemCaster;
+                  target.totemCrossfireAt = this.time;
+                }
+              }
+            }
+          }
+          // SYMPATHETIC PRIMER (deviceSympathyPulse): direct player hits near armed Traps/Mines spark unconsumed Micro-Blasts + restore 3% Mana (1.5s ICD/device).
+          if (!caster.isMinion() && (packet.tags.has('attack') || packet.tags.has('spell'))) {
+            const dsp = caster.sheet.get('deviceSympathyPulse');
+            if (dsp > 0) {
+              let pulsed = false;
+              for (const dev of this.actors) {
+                if (dev.dead || dev.owner !== caster || !dev.construct || dev.construct.spentDevice || !sameStory(caster, dev)) continue;
+                const k = dev.construct.kind;
+                if (k !== 'trap' && k !== 'mine') continue;
+                if (k === 'trap' && dev.construct.timer > 0) continue;
+                if (this.time < dev.deviceSympathyReadyAt || dist(dev.pos, target.pos) > 145) continue;
+                dev.deviceSympathyReadyAt = this.time + 1.5;
+                pulsed = true;
+                this.flashes.push({ fx: mechanicBurst('deviceSympathyPulse'), recoveryCueTier: dev.tier, pos: vec(dev.pos.x, dev.pos.y), radius: 95, color: dev.color, life: 0.24, maxLife: 0.24 });
+                if (dev.construct.castInst) {
+                  this.executeSkill(dev, dev.construct.castInst, vec(target.pos.x, target.pos.y), { dmgMult: dsp, noCooldown: true, noRepeat: true, keepFacing: true });
+                }
+              }
+              if (pulsed) {
+                caster.mana = Math.min(caster.availableMaxMana(), caster.mana + caster.maxMana() * 0.03);
+              }
             }
           }
         }
@@ -50767,6 +51111,52 @@ export class World {
       if (cBash) {
         this.guardBash(actor, actor.summonInst, { ...cBash, arcDeg: 360 },
           killer ? actor.maxLife() : Math.max(0, actor.life));
+      }
+    }
+    // CLOTHESLINE WHIP-SNAP (wireSnapBurst): when a tethered Construct detonates, expires, or dies, its attached wires whip-snap for slash damage.
+    if (actor.construct && actor.owner && !actor.owner.dead) {
+      const wsb = actor.owner.sheet.get('wireSnapBurst');
+      if (wsb > 0) {
+        const own = actor.owner;
+        const snapTags = new Set<SkillTag>(['construct', 'physical', 'lightning']);
+        const snapRaw = (22 + 3.5 * own.level) * wsb * own.sheet.get('damage', snapTags) * own.sheet.get('tetherDamage');
+        for (let ti = this.tethers.length - 1; ti >= 0; ti--) {
+          const t = this.tethers[ti];
+          if (t.owner !== own || (t.a !== actor && t.b !== actor)) continue;
+          const ax = t.a.pos.x, ay = t.a.pos.y, bx = t.b.pos.x, by = t.b.pos.y;
+          this.flashes.push(mechanicLink('wireSnapLink', t.a, t.b));
+          this.flashes.push({ fx: mechanicBurst('wireSnapBurst'), recoveryCueTier: actor.tier, pos: vec((ax + bx) * 0.5, (ay + by) * 0.5), radius: 36, color: '#9ee8ff', life: 0.24, maxLife: 0.24 });
+          for (const foe of this.enemiesOf(own, actor.tier)) {
+            if (!sameStory(own, foe)) continue;
+            if (pointSegDist(foe.pos.x, foe.pos.y, ax, ay, bx, by) > t.width + 14 + foe.radius) continue;
+            const sTaken = mitigateTyped(foe, { physical: snapRaw * 0.5, lightning: snapRaw * 0.5 }, { attacker: own });
+            if (sTaken > 0) {
+              landLifeDamage(foe, sTaken);
+              foe.hitFlash = 0.12; foe.hitFlashType = 'lightning';
+              if (foe.life <= 0 && !foe.dead) this.kill(foe, false, own);
+            }
+          }
+          this.tethers.splice(ti, 1);
+        }
+      }
+    }
+    // SPLINTER-KNIT MARROW (skelSplinterRally): dying or replaced Skeletons heal & haste surviving Skeletons within 220px.
+    if (actor.isMinion() && !actor.construct && actor.defId && minionBodyTags(actor.defId).includes('minion:skeleton') && actor.owner && !actor.owner.dead) {
+      const own = actor.owner;
+      const ssr = own.sheet.get('skelSplinterRally');
+      if (ssr > 0) {
+        const rad = 220 * own.sheet.get('aoeRadius');
+        let rallied = false;
+        for (const sk of this.actors) {
+          if (sk === actor || sk.dead || sk.owner !== own || !sk.defId || !sameStory(actor, sk)) continue;
+          if (!minionBodyTags(sk.defId).includes('minion:skeleton') || dist(actor.pos, sk.pos) > rad) continue;
+          sk.healBy(sk.maxLife() * ssr);
+          sk.addBuff({ type: 'buff', id: 'skel_splinter_rally', duration: 4.0, mods: [mod('attackSpeed', 'increased', 0.18), mod('castSpeed', 'increased', 0.18)] });
+          rallied = true;
+        }
+        if (rallied) {
+          this.flashes.push({ fx: mechanicBurst('skelSplinterRally'), recoveryCueTier: actor.tier, pos: vec(actor.pos.x, actor.pos.y), radius: 56, color: '#d8ccb8', life: 0.24, maxLife: 0.24 });
+        }
       }
     }
     // IMMORTAL fixtures (MonsterDef.immortal — the Training Dummy): show the
@@ -55044,6 +55434,25 @@ export class World {
                 mods: [mod('evasion', 'more', 0.50 * dle), mod('phasing', 'flat', 1), mod('moveSpeed', 'increased', 0.25)],
               });
             }
+            // LOYAL INTERVENTION (beastIntervention): dropping below 50% Life near a healthy Tamed Beast (8s ICD) rushes the Beast in, grants Beast-HP Ward, & taunts foes.
+            const bint = a.sheet.get('beastIntervention');
+            if (bint > 0 && this.time >= a.beastInterveneReadyAt) {
+              let bestBeast: Actor | null = null, bestHp = 0;
+              for (const b of this.actors) {
+                if (b.dead || b.downed || !b.companion || b.owner !== a || !sameStory(a, b) || dist(a.pos, b.pos) > 360) continue;
+                if (b.maxLife() > bestHp) { bestHp = b.maxLife(); bestBeast = b; }
+              }
+              if (bestBeast) {
+                a.beastInterveneReadyAt = this.time + 8.0;
+                bestBeast.pos = this.clampPos(vec(a.pos.x + Math.cos(a.facing) * 28, a.pos.y + Math.sin(a.facing) * 28), bestBeast.radius, undefined, { mover: bestBeast });
+                a.gainWard(bestBeast.maxLife() * bint);
+                this.flashes.push({ fx: mechanicBurst('beastIntervention'), recoveryCueTier: a.tier, pos: vec(a.pos.x, a.pos.y), radius: 150, color: '#9dbb8b', life: 0.28, maxLife: 0.28 });
+                for (const foe of this.enemiesOf(a)) {
+                  if (!sameStory(bestBeast, foe) || dist(bestBeast.pos, foe.pos) - foe.radius > 150) continue;
+                  foe.addThreat(bestBeast.id, 2500);
+                }
+              }
+            }
           }
           if (lFrac < 0.45 && a.prevLifeFrac >= 0.45) {
             const dlb = a.sheet.get('dropLifeBlockBurst');
@@ -55123,45 +55532,143 @@ export class World {
           }
           a.prevLifeFrac = lFrac; a.prevEsFrac = eFrac; a.prevManaFrac = mFrac; a.prevPoiseFrac = pFrac; a.prevInsightFrac = iFrac;
         }
-        // GOLEM SPECIALIZATION DIFFERENTIATION AURAS (0.6s pulse on living golems, sameStory-gated):
+        // ENTRENCHED VOLLEY stationary tracking on Skeleton Archers:
+        if (a.isMinion() && (a.defId === 'skeleton_archer' || a.defId === 'skeletal_mortarman')) {
+          a.skelStillTime = Math.hypot(a.vel.x, a.vel.y) < 6 ? a.skelStillTime + dt : 0;
+        }
+        // CONVERGED GOLEM PRIMORDIAL INVOCATION & HARMONIC CONCORDAT (0.6s pulse on living golems, sameStory-gated):
         if (a.owner && !a.owner.dead && a.defId && a.defId.endsWith('_golem')) {
           a.golemAuraTick += dt;
           if (a.golemAuraTick >= 0.6) {
             a.golemAuraTick -= 0.6;
             const own = a.owner;
-            if (a.defId === 'fire_golem') {
-              const gfa = own.sheet.get('golemFireAura');
-              if (gfa > 0) {
-                const rad = 180 * own.sheet.get('aoeRadius');
-                for (const foe of this.enemiesOf(own)) {
-                  if (!sameStory(a, foe) || dist(a.pos, foe.pos) - foe.radius > rad) continue;
-                  foe.addBuff({ type: 'buff', id: 'golem_scorch_aura', duration: 1.0, mods: [mod('fireRes', 'flat', -gfa)] });
+            const gpb = own.sheet.get('golemPrimordialBond');
+            const gcs = own.sheet.get('golemConcordatScale');
+            if (gpb > 0 || gcs > 0) {
+              let distinct = 1;
+              if (gcs > 0) {
+                const seen = new Set<string>();
+                for (const g of this.actors) {
+                  if (!g.dead && g.owner === own && g.defId?.endsWith('_golem') && sameStory(a, g)) seen.add(g.defId);
+                }
+                distinct = Math.max(1, seen.size);
+                a.addBuff({ type: 'buff', id: 'golem_concordat_power', duration: 1.0, mods: [mod('damage', 'more', 0.12 * distinct)] });
+              }
+              if (gpb > 0 && sameStory(a, own)) {
+                const scale = gpb * (1 + (gcs > 0 ? distinct * gcs : 0));
+                if (a.defId === 'fire_golem') {
+                  const rad = 180 * own.sheet.get('aoeRadius');
+                  for (const foe of this.enemiesOf(own)) {
+                    if (!sameStory(a, foe) || dist(a.pos, foe.pos) - foe.radius > rad) continue;
+                    foe.addBuff({ type: 'buff', id: 'golem_scorch_aura', duration: 1.0, mods: [mod('fireRes', 'flat', -0.07 * scale)] });
+                  }
+                } else if (a.defId === 'bone_golem') {
+                  const rad = 220 * own.sheet.get('aoeRadius');
+                  for (const m of this.actors) {
+                    if (m.dead || m.owner !== own || !sameStory(a, m) || dist(a.pos, m.pos) > rad) continue;
+                    m.golemBoneEdgeScale = scale;
+                    m.addBuff({ type: 'buff', id: 'golem_bone_edge', duration: 1.0, mods: [] });
+                  }
+                } else if (a.defId === 'stone_golem') {
+                  const flatA = (45 + 5 * own.level) * scale;
+                  own.addBuff({ type: 'buff', id: 'golem_stone_mantle', duration: 1.0, mods: [mod('armor', 'more', 0.16 * scale), mod('armor', 'flat', flatA)] });
+                } else if (a.defId === 'ice_golem') {
+                  own.addBuff({ type: 'buff', id: 'golem_ice_sight', duration: 1.0, mods: [mod('critChance', 'flat', 0.06 * scale), mod('accuracy', 'increased', 0.18 * scale)] });
+                } else if (a.defId === 'blood_golem') {
+                  own.addBuff({ type: 'buff', id: 'golem_blood_regen', duration: 1.0, mods: [mod('lifeRegenPct', 'flat', 0.014 * scale)] });
                 }
               }
-            } else if (a.defId === 'bone_golem') {
-              const gbp = own.sheet.get('golemBonePhysAura');
-              if (gbp > 0) {
-                const rad = 220 * own.sheet.get('aoeRadius');
-                for (const m of this.actors) {
-                  if (m.dead || m.owner !== own || !sameStory(a, m) || dist(a.pos, m.pos) > rad) continue;
-                  m.addBuff({ type: 'buff', id: 'golem_bone_edge', duration: 1.0, mods: [] });
+            }
+          }
+        }
+        // OWNER-SIDE MINION / BEAST / TOTEM / BLAST-CHAIN SWEEP (0.5s pulse, sameStory-gated):
+        if (!a.isMinion()) {
+          if (a.mineChainLeft > 0) {
+            a.mineChainLeft = Math.max(0, a.mineChainLeft - dt);
+            if (a.mineChainLeft <= 0) { a.mineChainStacks = 0; a.buffs.delete('mine_blast_escalate'); }
+          }
+          a.minionSpecTick += dt;
+          if (a.minionSpecTick >= 0.5) {
+            a.minionSpecTick -= 0.5;
+            const sle = a.sheet.get('skelLegionElite');
+            const spb = a.sheet.get('skelPalisadeBlock');
+            const smcp = a.sheet.get('skelMageCabalPen');
+            const ssym = a.sheet.get('swarmSymbiosis');
+            const bqm = a.sheet.get('beastQuarryMark');
+            const bsm = a.sheet.get('beastStanceMastery');
+            const tbz = a.sheet.get('totemBastionZone');
+            if (sle > 0 || spb > 0 || smcp > 0 || ssym > 0 || bqm > 0 || bsm > 0 || tbz > 0) {
+              const skels: Actor[] = [], mages: Actor[] = [];
+              let nearSkels = 0, nearSwarms = 0, nearTotem = false;
+              for (const m of this.actors) {
+                if (m.dead || m.owner !== a || !sameStory(a, m)) continue;
+                if (m.construct) {
+                  const ck = m.construct.kind;
+                  if (tbz > 0 && (ck === 'totem' || ck === 'sentry' || ck === 'pylon') && dist(a.pos, m.pos) <= 165 * a.sheet.get('aoeRadius')) nearTotem = true;
+                  continue;
+                }
+                if (m.companion && !m.downed) {
+                  if (bsm > 0) {
+                    const ord = m.standingOrder?.kind ?? 'stance:defensive';
+                    if (ord === 'stance:defensive') {
+                      m.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('damageTaken', 'more', -0.18)] });
+                      a.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('armor', 'increased', 0.15 * bsm), mod('lifeRegenPct', 'flat', 0.010 * bsm)] });
+                    } else if (ord === 'stance:passive') {
+                      m.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('lifeRegenPct', 'flat', 0.04)] });
+                      a.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('moveSpeed', 'increased', 0.12 * bsm), mod('evasion', 'increased', 0.15 * bsm)] });
+                    } else {
+                      m.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('critChance', 'flat', 0.18)] });
+                      a.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('attackSpeed', 'increased', 0.08 * bsm), mod('castSpeed', 'increased', 0.08 * bsm)] });
+                    }
+                  }
+                  if (bqm > 0) {
+                    m.beastScentTick += 0.5;
+                    if (m.beastScentTick >= 4.0) {
+                      m.beastScentTick = 0;
+                      let quarry: Actor | null = null, qHp = 0;
+                      for (const foe of this.enemiesOf(a)) {
+                        if (!sameStory(m, foe) || dist(m.pos, foe.pos) > 320) continue;
+                        if (foe.maxLife() > qHp) { qHp = foe.maxLife(); quarry = foe; }
+                      }
+                      if (quarry) {
+                        quarry.addBuff({ type: 'buff', id: 'beast_quarry_scent', duration: 4.0, mods: [mod('damageTaken', 'increased', bqm), mod('evasion', 'more', -0.20)] });
+                      }
+                    }
+                  }
+                  continue;
+                }
+                if (m.defId) {
+                  const bTags = minionBodyTags(m.defId);
+                  if (bTags.includes('minion:skeleton')) {
+                    skels.push(m);
+                    if (spb > 0 && dist(a.pos, m.pos) <= 180) nearSkels++;
+                  }
+                  if (bTags.includes('minion:skeletal_mage')) mages.push(m);
+                  if (ssym > 0 && bTags.includes('minion:swarm') && dist(a.pos, m.pos) <= 240) nearSwarms++;
                 }
               }
-            } else if (a.defId === 'stone_golem') {
-              const gsa = own.sheet.get('golemStoneCasterArmor');
-              if (gsa > 0) {
-                const flatA = (40 + 5 * own.level) * (gsa / 0.15);
-                own.addBuff({ type: 'buff', id: 'golem_stone_mantle', duration: 1.0, mods: [mod('armor', 'more', gsa), mod('armor', 'flat', flatA)] });
+              if (sle > 0 && skels.length >= 4) {
+                for (const sk of skels) {
+                  sk.addBuff({ type: 'buff', id: 'skel_legion_elite', duration: 0.8, mods: [mod('critChance', 'flat', 0.15), mod('damage', 'more', sle, ['vs:elite'])] });
+                }
               }
-            } else if (a.defId === 'ice_golem') {
-              const gic = own.sheet.get('golemIceCasterCrit');
-              if (gic > 0) {
-                own.addBuff({ type: 'buff', id: 'golem_ice_sight', duration: 1.0, mods: [mod('critChance', 'flat', gic), mod('accuracy', 'increased', gic * 3)] });
+              if (spb > 0 && nearSkels >= 2) {
+                a.addBuff({ type: 'buff', id: 'skel_palisade_guard', duration: 0.8, mods: [mod('blockChance', 'flat', spb), mod('armor', 'flat', 80 + 8 * a.level)] });
               }
-            } else if (a.defId === 'blood_golem') {
-              const gbl = own.sheet.get('golemBloodCasterLeech');
-              if (gbl > 0) {
-                own.addBuff({ type: 'buff', id: 'golem_blood_regen', duration: 1.0, mods: [mod('lifeRegenPct', 'flat', 0.012 * (gbl / 0.04))] });
+              if (smcp > 0 && mages.length >= 2) {
+                const penMods = [mod('firePen', 'flat', smcp), mod('coldPen', 'flat', smcp), mod('lightningPen', 'flat', smcp), mod('chaosPen', 'flat', smcp)];
+                a.addBuff({ type: 'buff', id: 'skel_mage_cabal', duration: 0.8, mods: penMods });
+                for (const mg of mages) mg.addBuff({ type: 'buff', id: 'skel_mage_cabal', duration: 0.8, mods: penMods });
+              }
+              if (ssym > 0 && nearSwarms > 0) {
+                const cnt = Math.min(8, nearSwarms);
+                a.addBuff({ type: 'buff', id: 'swarm_symbiosis_veil', duration: 0.8, mods: [mod('evasion', 'increased', ssym * cnt), mod('moveSpeed', 'increased', 0.01 * cnt)] });
+              }
+              if (tbz > 0 && nearTotem) {
+                a.addBuff({
+                  type: 'buff', id: 'totem_grounded_ward', duration: 0.8,
+                  mods: [mod('blockChance', 'flat', 0.08 * tbz), mod('lifeRegenPct', 'flat', 0.010 * tbz), mod('damageTaken', 'more', -0.10, ['aoe'])],
+                });
               }
             }
           }
@@ -58158,9 +58665,11 @@ export class World {
           if (prey && st.castInst) {
             c.useLock = 0; c.mana = c.maxMana();
             st.spentDevice = true;
+            this.onDeviceBeforeDetonate(c);
             // EXECUTE, never cast: a payload with a cast bar would die with
             // the trap the same frame and never land (the eaten-blast bug).
             this.executeSkill(c, st.castInst, prey.pos, { keepFacing: true });
+            this.onDeviceAfterDetonate(c);
             this.kill(c, true); // single use
           }
           break;
@@ -62017,9 +62526,11 @@ export class World {
       if (mine.dead || !mine.construct?.castInst) continue;
       mine.useLock = 0; mine.mana = mine.maxMana(); mine.cooldowns.clear();
       mine.construct.spentDevice = true;
+      this.onDeviceBeforeDetonate(mine);
       // EXECUTE, never cast: a payload with a cast bar would die with the
       // mine the same frame and never land (the eaten-blast bug).
       this.executeSkill(mine, mine.construct.castInst, mine.pos, { keepFacing: true });
+      this.onDeviceAfterDetonate(mine);
       this.kill(mine, true);
     }
   }
@@ -65435,6 +65946,7 @@ export class World {
       }
 
       if (!dead) dead = this.interceptProjectileDomes(p);
+      if (!dead) dead = this.interceptProjectileSkeletons(p);
       if (!dead) this.projectileArts.tick(p);
 
       // THE MALLET IN FLIGHT: your own shot rings your own bell as it
@@ -71436,5 +71948,121 @@ export class World {
         this.flashes.push({ fx: mechanicBurst('energyExtractPower'), recoveryCueTier: pb.tier, pos: vec(pb.pos.x, pb.pos.y), radius: 34, color: '#38bdf8', life: 0.24, maxLife: 0.24 });
       }
     }
+    // CALTROP SHRAPNEL (caltropPatches): 3.5s Jagged Caltrop zones left by triggered Traps slowing foes by 25% & dealing physical shrapnel DPS.
+    for (let i = this.caltropPatches.length - 1; i >= 0; i--) {
+      const cp = this.caltropPatches[i];
+      cp.remain -= dt;
+      cp.tick -= dt;
+      if (cp.tick <= 0 && !cp.caster.dead) {
+        cp.tick += 0.5;
+        const rawShrap = (14 + 2.2 * cp.caster.level) * cp.power * cp.caster.sheet.get('damage', new Set<SkillTag>(['physical', 'trap', 'aoe']));
+        this.flashes.push({ fx: mechanicBurst('trapShrapnelPop'), recoveryCueTier: cp.tier, pos: vec(cp.pos.x, cp.pos.y), radius: cp.radius, color: '#cbd5e1', life: 0.18, maxLife: 0.18 });
+        for (const foe of this.enemiesOf(cp.caster, cp.tier)) {
+          if (!sameStory(cp.caster, foe) || dist(cp.pos, foe.pos) - foe.radius > cp.radius) continue;
+          foe.addBuff({ type: 'buff', id: 'caltrop_snare', duration: 0.9, mods: [mod('moveSpeed', 'more', -0.25)] });
+          const cTaken = mitigateTyped(foe, { physical: rawShrap * 0.5 }, { attacker: cp.caster });
+          if (cTaken > 0) {
+            landLifeDamage(foe, cTaken);
+            foe.hitFlash = 0.10; foe.hitFlashType = 'physical';
+            if (foe.life <= 0 && !foe.dead) this.kill(foe, false, cp.caster);
+          }
+        }
+      }
+      if (cp.remain <= 0 || cp.caster.dead) this.caltropPatches.splice(i, 1);
+    }
+  }
+
+  /** SENTINEL'S VIGIL (totemRetaliate): commands active Totems and Sentries to fire an off-cooldown Retaliatory Salvo at the attacker (2.5s ICD). */
+  private tryTotemRetaliate(defender: Actor, attacker: Actor): void {
+    if (defender === attacker || defender.dead || attacker.dead || this.time < defender.totemRetaliateReadyAt) return;
+    const tr = defender.sheet.get('totemRetaliate');
+    if (tr <= 0) return;
+    let fired = false;
+    for (const tot of this.actors) {
+      if (tot.dead || tot.owner !== defender || !tot.construct?.castInst || !sameStory(defender, tot)) continue;
+      const ck = tot.construct.kind;
+      if (ck !== 'totem' && ck !== 'sentry') continue;
+      if (dist(tot.pos, attacker.pos) > tot.construct.range + 60) continue;
+      this.executeSkill(tot, tot.construct.castInst, vec(attacker.pos.x, attacker.pos.y), {
+        dmgMult: tr, noCooldown: true, noRepeat: true, keepFacing: ck === 'sentry',
+      });
+      fired = true;
+    }
+    if (fired) defender.totemRetaliateReadyAt = this.time + 2.5;
+  }
+
+  /** SEQUENTIAL BLAST-WAVE (mineChainEscalate): applies active chain stacks onto a Trap/Mine right before its detonation payload executes. */
+  private onDeviceBeforeDetonate(device: Actor): void {
+    const own = device.owner;
+    if (!own || own.dead) return;
+    const mce = own.sheet.get('mineChainEscalate');
+    if (mce > 0 && own.mineChainStacks > 0 && own.mineChainLeft > 0) {
+      const s = own.mineChainStacks;
+      device.addBuff({
+        type: 'buff', id: 'mine_blast_escalate', duration: 2.0,
+        mods: [
+          mod('damage', 'more', mce * s),
+          mod('aoeRadius', 'increased', 0.06 * s),
+          mod('armorPen', 'flat', 0.03 * s),
+          mod('firePen', 'flat', 0.03 * s),
+          mod('coldPen', 'flat', 0.03 * s),
+          mod('lightningPen', 'flat', 0.03 * s),
+        ],
+      });
+    }
+  }
+
+  /** SEQUENTIAL BLAST-WAVE & CALTROP SHRAPNEL: advances chain stacks and lays Jagged Caltrops after Trap/Mine detonation. */
+  private onDeviceAfterDetonate(device: Actor): void {
+    const own = device.owner;
+    if (!own || own.dead) return;
+    const mce = own.sheet.get('mineChainEscalate');
+    if (mce > 0) {
+      const s = Math.min(6, (own.mineChainLeft > 0 ? own.mineChainStacks : 0) + 1);
+      own.mineChainStacks = s;
+      own.mineChainLeft = 2.0;
+      own.addBuff({
+        type: 'buff', id: 'mine_blast_escalate', duration: 2.0,
+        mods: [
+          mod('damage', 'more', mce * s, ['trap']), mod('damage', 'more', mce * s, ['mine']),
+          mod('aoeRadius', 'increased', 0.06 * s, ['trap']), mod('aoeRadius', 'increased', 0.06 * s, ['mine']),
+        ],
+      });
+    }
+    if (device.construct?.kind === 'trap') {
+      const tsf = own.sheet.get('trapShrapnelField');
+      if (tsf > 0) {
+        if (this.caltropPatches.length >= 10) this.caltropPatches.shift();
+        this.caltropPatches.push({
+          pos: vec(device.pos.x, device.pos.y), caster: own, power: tsf,
+          remain: 3.5, tick: 0.05,
+          radius: 105 * own.sheet.get('aoeRadius', new Set<SkillTag>(['trap', 'aoe'])),
+          tier: device.tier,
+        });
+      }
+    }
+  }
+
+  /** RIBCAGE SCREEN (skelRibSnag): enemy projectiles passing within 38px of Skeletons roll once per Skeleton to snag at 35% less damage. */
+  private interceptProjectileSkeletons(p: Projectile): boolean {
+    if (p.dissolved || p.parryDamage) return false;
+    const pTier = p.tier ?? 0;
+    const cands = this.actorsNear(p.pos.x, p.pos.y, 42 + p.radius, this.projAuxScratch);
+    for (let ci = 0; ci < cands.length; ci++) {
+      const sk = cands[ci];
+      if (sk.dead || sk.construct || !sk.owner || sk.owner.dead || sk.team === p.caster.team) continue;
+      if ((sk.tier ?? 0) !== pTier || !sameStory(sk, p.caster)) continue;
+      if (!sk.defId || !minionBodyTags(sk.defId).includes('minion:skeleton')) continue;
+      const snag = sk.owner.sheet.get('skelRibSnag');
+      if (snag <= 0) continue;
+      if (p.hits.has(sk.id)) continue;
+      if (dist(p.pos, sk.pos) - sk.radius > 38 + p.radius) continue;
+      p.hits.set(sk.id, Infinity);
+      if (!chance(snag)) continue;
+      this.resolveHit(p.caster, p.inst, sk, p.mult * 0.65, p.depth + 1, p.flat, false, false, undefined, p.origin, p.tier);
+      p.dissolved = true;
+      return true;
+    }
+    return false;
   }
 }

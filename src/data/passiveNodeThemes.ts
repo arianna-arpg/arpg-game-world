@@ -22,7 +22,7 @@ export const PASSIVE_BRANCH_THEMES: Readonly<Record<string,PassiveBranchTheme>> 
 export const PASSIVE_BRANCH_PREFIXES: Readonly<Record<string,string>> = {
   spec_fire_:'fire',spec_cold_:'cold',spec_lightning_:'lightning',spec_melee_:'impact',spec_spell_:'arcana',spec_ranged_:'ranged',
   spec_instant_:'time',spec_timed_:'time',spec_channel_:'arcana',spec_swarm_:'nature',spec_skeleton_:'host',spec_archer_:'host',spec_mage_:'host',
-  spec_golem_:'devices',spec_stone_:'bastion',spec_bone_:'host',spec_flame_:'fire',spec_ice_:'cold',spec_blood_:'life',
+  spec_golem_:'devices',spec_totem_:'devices',spec_vanguard_:'host',spec_beast_:'nature',spec_saboteur_:'devices',spec_wire_:'devices',
   spec_close_:'impact',spec_middle_:'ranged',spec_far_:'ranged',spec_bulwark_:'bastion',spec_veil_:'arcana',spec_rhythm_:'tempo',
   weave_wayfarer_:'guile',weave_rooted_:'bastion',weave_skirmisher_:'tempo',weave_grappler_:'impact',weave_marksman_:'ranged',
   weave_munitions_:'devices',weave_alchemist_:'life',weave_affliction_:'entropy',weave_martyr_:'life',weave_shieldweaver_:'arcana',

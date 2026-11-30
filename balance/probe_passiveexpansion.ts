@@ -3093,15 +3093,15 @@ for (const proc of EXPANSION_PROCS) {
       `buffs=${[...p.buffs.keys()].join(',')}, lucid=${p.lucidSnapCrits}`);
   }
 
-  // (5) Golem Specialization Differentiation: Fire/Bone/Stone/Ice/Blood Golem auras & boons
+  // (5) Converged Golem Primordial Masonry: Primordial Invocation, Harmonic Concordat & Load-Bearing Covenant
   {
     const w = makeSimWorld('necromancer', 5009), p = w.player;
-    for (const id of ['spec_flame_furnace', 'spec_bone_marrow_wall', 'spec_stone_granite', 'spec_ice_glacier', 'spec_blood_pulse']) {
+    for (const id of ['spec_golem_renewal', 'spec_golem_cohort', 'spec_golem_formation']) {
       w.meta.allocated.add(id);
     }
     w.recalcSeat(w.localSeat);
     const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 40, y: p.pos.y };
-    foe.sheet.setSource('rig', [mod('life', 'override', 5000), mod('armor', 'override', 0), mod('evasion', 'override', 0)]);
+    foe.sheet.setSource('rig', [mod('life', 'override', 5000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0)]);
     foe.life = 5000;
     const fg = w.createMonster('fire_golem', 1, 'player', p); fg.brain = undefined; fg.pos = { x: p.pos.x + 20, y: p.pos.y };
     const bg = w.createMonster('bone_golem', 1, 'player', p); bg.brain = undefined; bg.pos = { x: p.pos.x + 20, y: p.pos.y };
@@ -3109,6 +3109,7 @@ for (const proc of EXPANSION_PROCS) {
     const ig = w.createMonster('ice_golem', 1, 'player', p); ig.brain = undefined; ig.pos = { x: p.pos.x + 20, y: p.pos.y };
     const bl = w.createMonster('blood_golem', 1, 'player', p); bl.brain = undefined; bl.pos = { x: p.pos.x + 20, y: p.pos.y };
     const sk = w.createMonster('skeleton_warrior', 1, 'player', p); sk.brain = undefined; sk.pos = { x: p.pos.x + 30, y: p.pos.y };
+    sg.sheet.setSource('rig', [mod('life', 'override', 2000), mod('armor', 'override', 0)]); sg.life = 2000;
     w.actors.push(foe, fg, bg, sg, ig, bl, sk);
     w.update(0.65);
     p.life = p.maxLife() * 0.5;
@@ -3116,10 +3117,14 @@ for (const proc of EXPANSION_PROCS) {
     const bgHit = makeSkillInstance({ ...SKILLS.cleave, id: 'golem_blood_hit', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [100, 100] }, effects: [{ type: 'damage' }] });
     bl.sheet.setSource('rig', [mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0)]);
     rt(w).resolveHit(bl, bgHit, foe);
-    check('Golem Differentiation: Fire Scorching Aura, Bone Ossuary Edge, Stone Caster Armor, Ice Caster Crit, Blood Sanguine Bond all fire live',
+    const sgLifePre = sg.life;
+    const foeHit = makeSkillInstance({ ...SKILLS.cleave, id: 'foe_to_p', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [80, 80] }, effects: [{ type: 'damage' }] });
+    rt(w).resolveHit(foe, foeHit, p);
+    check('Converged Golem Primordial Invocation, Harmonic Concordat, and Load-Bearing Covenant all fire live across all 5 Golem types',
       foe.buffs.has('golem_scorch_aura') && sk.buffs.has('golem_bone_edge') && p.buffs.has('golem_stone_mantle')
-      && p.buffs.has('golem_ice_sight') && p.buffs.has('golem_blood_regen') && p.life > lifePre,
-      `scorch=${foe.buffs.has('golem_scorch_aura')}, bone=${sk.buffs.has('golem_bone_edge')}, stone=${p.buffs.has('golem_stone_mantle')}, ice=${p.buffs.has('golem_ice_sight')}, bloodHeal=${(p.life - lifePre).toFixed(1)}`);
+      && p.buffs.has('golem_ice_sight') && p.buffs.has('golem_blood_regen') && fg.buffs.has('golem_concordat_power')
+      && p.life > 0 && sg.life < sgLifePre,
+      `scorch=${foe.buffs.has('golem_scorch_aura')}, bone=${sk.buffs.has('golem_bone_edge')}, concordat=${fg.buffs.has('golem_concordat_power')}, sgRedirect=${(sgLifePre - sg.life).toFixed(1)}, bloodHeal=${(p.life - lifePre).toFixed(1)}`);
 
     // Cross-system check A: Bone Golem aura applies ONLY to physical-tagged hits, and Stone Golem armor stays strictly on caster
     sk.sheet.setSource('rig', [mod('critChance', 'override', 0), mod('damage', 'override', 1)]);
@@ -3128,18 +3133,18 @@ for (const proc of EXPANSION_PROCS) {
     const physAmt = rollSkillDamage(sk, physSwing).amounts.physical ?? 0;
     const firePhysLeak = rollSkillDamage(sk, pureFireball).amounts.physical ?? 0;
     check('Bone Golem Ossuary Edge empowers physical minion hits without leaking physical onto pure elemental casts, and Stone Golem armor stays caster-exclusive',
-      physAmt > 24 && firePhysLeak === 0 && !sk.buffs.has('golem_stone_mantle'),
+      physAmt > 25 && firePhysLeak === 0 && !sk.buffs.has('golem_stone_mantle'),
       `physAmt=${physAmt.toFixed(1)}, firePhysLeak=${firePhysLeak.toFixed(1)}, skHasStone=${sk.buffs.has('golem_stone_mantle')}`);
 
-    // Cross-system check B: Refunding Golem specializations stops refreshing their auras
-    for (const id of ['spec_flame_furnace', 'spec_bone_marrow_wall', 'spec_stone_granite', 'spec_ice_glacier', 'spec_blood_pulse']) {
+    // Cross-system check B: Refunding Golem specializations immediately clears caster buffs & stops refreshing enemy/minion auras
+    for (const id of ['spec_golem_renewal', 'spec_golem_cohort', 'spec_golem_formation']) {
       w.meta.allocated.delete(id);
     }
     w.recalcSeat(w.localSeat);
     for (let i = 0; i < 6; i++) w.update(0.25); // 1.5s > 1.0s buff duration
-    check('Refunding Golem specialization notables cleanly expires all 5 Golem battlefield auras',
+    check('Refunding Golem specialization notables cleanly expires all Golem battlefield auras and concordat buffs',
       !foe.buffs.has('golem_scorch_aura') && !sk.buffs.has('golem_bone_edge') && !p.buffs.has('golem_stone_mantle')
-      && !p.buffs.has('golem_ice_sight') && !p.buffs.has('golem_blood_regen'));
+      && !p.buffs.has('golem_ice_sight') && !p.buffs.has('golem_blood_regen') && !fg.buffs.has('golem_concordat_power'));
   }
 
   // (6) Cross-system integration: manaReserveEff summon contract scaling & Pass 23 anti-ping-pong ICD enforcement

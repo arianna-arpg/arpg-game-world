@@ -122,6 +122,10 @@ export const GRANTED_BUFF_LOOKS: Record<string, BuffLook> = {
   beacon_ember: hand('ember'), healing_roots: rise('roots'), soothing_voyage: trail('wave'),
   adrenal_hyperdrive: trail('nerve'), pylon_sync: crown('pylon'), devour_feast: hand('fangs'),
   dawn_haste: trail('sun'), spring_bloom_vitality: rise('flower'), extracted_surge: hand('droplet'),
+  golem_stone_mantle: shoulder('rock'), golem_ice_sight: crown('icicle'), golem_blood_regen: rise('blood'),
+  golem_concordat_power: crown('golem'), skel_splinter_rally: hand('skull'), skel_palisade_guard: shoulder('ribs'),
+  skel_mage_cabal: crown('runes'), swarm_symbiosis_veil: trail('beetle'), beast_scent_haste: trail('paw'),
+  beast_stance_boon: crown('wolf'), totem_grounded_ward: shoulder('totem'), mine_blast_escalate: hand('bomb'),
 };
 
 export const CHARGE_LOOKS: Record<string, BuffLook> = {

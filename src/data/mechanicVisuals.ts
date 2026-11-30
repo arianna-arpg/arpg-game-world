@@ -127,6 +127,12 @@ export const MECHANIC_BURSTS = {
   exp_desperate_nova: burst('blood','out',5,'runes'), exp_mercy_echo: burst('rays','in',2,'blades'),
   exp_blight_pop: burst('spores','out',8,'blood'), exp_shock_chain: burst('arcs','in',4,'sparks'),
   exp_gravity_pull: burst('souls','in',7,'arcs'), exp_bough_renewal: burst('petals','out',6,'chimes'),
+  skelSplinterRally: burst('teeth','out',5,'souls'), skelMeleeRiposte: burst('blades','out',4,'teeth'),
+  skelSurroundCrush: burst('cracks','in',6,'teeth'), skelArcherBarb: burst('teeth','out',5,'blood'),
+  skelArcherSpotter: burst('blades','out',3,'rays'), skelMageWake: burst('runes','out',5,'arcs'),
+  swarmFifthPop: burst('spores','out',6,'teeth'), beastIntervention: burst('shields','out',5,'blood'),
+  totemCrossfire: burst('arcs','in',5,'sparks'), deviceSympathyPulse: burst('flame','out',5,'sparks'),
+  trapShrapnelPop: burst('blades','out',6,'cracks'), wireSnapBurst: burst('arcs','out',6,'blades'),
 } satisfies Record<string, SkillBurstProfile>;
 export type MechanicBurst = keyof typeof MECHANIC_BURSTS;
 export const mechanicBurst = (key: MechanicBurst): string => 'mechanic:' + key;
@@ -152,6 +158,9 @@ export const MECHANIC_LINKS = {
   windburnPower: { color: '#ffb56f', accent: '#a2eaff', motion: 'shard', duration: .26 },
   synapticLinkDmg: { color: '#e39bff', accent: '#c8f6ff', motion: 'bolt', duration: .22 },
   karmaReflect: {color:'#f6d69c',accent:'#ffeac9',motion:'siphon',duration:.32},
+  golemAegisRedirect: {color:'#d6c29f',accent:'#fff1d0',motion:'siphon',duration:.24},
+  skelSpotterLink: {color:'#e2d5b5',accent:'#ffffff',motion:'shard',duration:.20},
+  wireSnapLink: {color:'#9ee8ff',accent:'#ffffff',motion:'bolt',duration:.24},
   fulgurArc: { color: '#e8e05a', accent: '#fff9be', motion: 'bolt', duration: .15 },
   procArc: { color: '#b1d5ff', accent: '#fff9c5', motion: 'bolt', duration: .2 },
 } as const;
@@ -173,6 +182,7 @@ export const MECHANIC_FIELDS = {
   bloomFlowers: {subject:'flower',color:'#98ec9a',size:24,ground:'petals'},
   lavaPuddles: {subject:'magma',color:'#ff8446',size:26,ground:'cracks'},
   powerBlobs: {subject:'droplet',color:'#79ddff',size:20},
+  caltropPatches: {subject:'trap',color:'#cbd5e1',size:26,ground:'blades'},
 } satisfies Record<string,FieldArt>;
 export type MechanicFieldKind = keyof typeof MECHANIC_FIELDS;
 export const MECHANIC_FIELD_KINDS = Object.keys(MECHANIC_FIELDS) as MechanicFieldKind[];
