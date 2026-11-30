@@ -135,7 +135,8 @@ export function openPassiveFilm(panel: HTMLElement, signal: AbortSignal): Animat
   const size = new ResizeObserver(fit);
   size.observe(viewport);
   const skip = () => film.finish();
-  for (const event of ['pointerdown','wheel','keydown']) panel.addEventListener(event, skip, { capture:true, passive:true, signal });
+  // Controller and assistive activations can send a click without a pointer or key event.
+  for (const event of ['pointerdown','wheel','keydown','click']) panel.addEventListener(event, skip, { capture:true, passive:true, signal });
   const mount = new MutationObserver(() => {
     if (!veil.isConnected) film.cancel();
     else if ((svg?.querySelector('.passive-tree-art-image') ?? null) !== portrait) fit();

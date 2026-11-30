@@ -182,7 +182,8 @@ export function handleFrontMenuBack(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing) return;
   const back = Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-front-back]:enabled'))
     .reverse().find(button => button.getClientRects().length > 0);
-  if (!back) return;
+  // A modal can leave its parent visible while it owns all input.
+  if (!back || back.closest('[inert]')) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   if (!event.repeat) back.click();

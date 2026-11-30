@@ -329,12 +329,13 @@ function shapeStick(x: number, y: number, deadzone: number, curve: number, out: 
   return out;
 }
 
-/** Synthesize the hardwired Escape (pause / close-cascade) exactly as the
- *  keyboard would deliver it — down through window so Input, armed rebind
- *  captures, and every existing listener see a normal keystroke. */
+/** Route controller Back through the focused element so modal and rebind
+ *  capture handlers get the same priority as they do for keyboard Escape. */
 export function synthEscape(): void {
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+  for (const type of ['keydown', 'keyup']) {
+    const target = document.activeElement ?? document.body;
+    target.dispatchEvent(new KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+  }
 }
 
 /** Per-frame pad state, polled once at the top of the main loop. Mirrors the
