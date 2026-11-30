@@ -4,7 +4,12 @@ The Inventory's Reliquary page presents active state, account Empowerment,
 player XP cost and occupied cells before the equipped grid. Hovering the status
 label explains the current state. Active glows in the Wardrobe accent and becomes
 steady with reduced motion. Inactive uses a steady red and a hollow diamond.
-Both states occupy the same space. The ribbon counts
+Both states occupy the same space. On a confirmed toggle, a band of light reads
+across the engraved motto, left to right when enabling and right to left in red
+when disabling. The header shuffles canonical runes before settling into the
+status word. Reduced motion and opening the pane show the readable state
+immediately. Timing is configured in `RELIC_ART.transition`.
+The ribbon counts
 equipped items; the summary counts their full footprints. Sealed cells name their
 unlock on hover. A framed board and a separate return-to-pack target retain the
 native item geometry and gestures. Death protection stays visible; detailed rules

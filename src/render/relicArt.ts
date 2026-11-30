@@ -31,6 +31,7 @@ export const RELIC_ART = {
       <path class="relic-art-mark" d="m32 29 3 5-3 6-3-6z"/>` },
   ],
   seal: { teeth: 32, radius: 116, innerRadius: 112 },
+  transition: { durationMs: 900, frames: 14, decipherFrom: .18, decipherBy: .86 },
   /** A separate, decorative field above/below the case. These ghosts do not
    * indicate equipped power: the case alone owns its awake/dormant state. */
   paneField: {
