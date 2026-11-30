@@ -5933,10 +5933,9 @@ export class World {
     if (!got.length) return 0;
     this.accountDirty = true;
     if (
-      FOUNDATIONAL_ARTS_CFG.dropUnlabelledMemoryOnClaim
+      FOUNDATIONAL_ARTS_CFG.dropUnlabelledMemoryOnClaim && this.zone.objective.kind !== 'safe'
       && !this.spoilsSealed()
       && !this.scene
-      && this.zone.id !== 'sim_arena'
       && !this.devMintedZones.has(this.zone.id)
     ) {
       for (const reward of got) {

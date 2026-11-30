@@ -585,10 +585,10 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions (spell_echo in Banners)
   awakenMemoryFromFontMerge(fresh, 'gore_rend', 'legendary');
   assert(memorySecondaryOpen(fresh, 'skill', 'gore_rend', 'tree'), 'Foundational Arts awaken normally via Proven + Legendary convergence');
 
-  // Show, Don't Tell: completing a Wayfarer's Repertoire goal in a real zone silently unlocks the Art
+  // Show, Don't Tell: completing a Wayfarer's Repertoire goal in a wild zone silently unlocks the Art
   // and drops an unlabelled Rough Memory (u: true) with zero HUD notice and no "sealed to" spoiler.
   const w = makeSimWorld('warrior', 0x71b2);
-  w.zone = { ...w.zone, id: 'greenhollow' };
+  w.zone = { ...w.zone, id: 'crossroads', objective: { kind: 'clear' } };
   const noticesBefore = w.notices.length;
   w.drops.length = 0;
   w.account.ledger[deedKey('melee_finishes')] = 25;
@@ -597,6 +597,14 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions (spell_echo in Banners)
   assert(w.account.unlockedSkills.has('gore_rend') && w.account.explicitSkillUnlocks.has('gore_rend'), 'gore_rend unlocks on account when goal threshold is met');
   assert.equal(w.notices.length, noticesBefore, 'Show, Don\'t Tell: zero HUD notices emitted on Wayfarer Repertoire unlock');
   assert.equal(foundationalRepertoireSummary(w.account).unlocked, 1);
+
+  // Safe sanctuary zones (e.g. Lastlight / sim_arena) unlock the Art on the account without cluttering town floors.
+  const safeDropsBefore = w.drops.length;
+  w.zone = { ...w.zone, id: 'lastlight', objective: { kind: 'safe' } };
+  w.account.ledger.mireille_flasks_filled = 1;
+  assert.equal(w.settleFoundationalClaims(), 1, 'safe zone still unlocks heave on account');
+  assert(w.account.unlockedSkills.has('heave'), 'heave unlocked in safe zone');
+  assert.equal(w.drops.length, safeDropsBefore, 'safe zone does not drop unlabelled Rough Memory onto town floor');
 
   const drop = w.drops.find(g => g.item.kind === 'gear' && g.item.item.baseId === 'rough_memory' && g.item.item.mem);
   assert(drop && drop.item.kind === 'gear' && drop.item.item.mem, 'unlabelled Rough Memory dropped at player feet');
