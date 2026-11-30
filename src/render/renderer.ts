@@ -148,6 +148,9 @@ import { RARITY_DEFS } from '../engine/rarity';
 import { magicPackLinks } from '../engine/magicPacks';
 import { MAGIC_PACK_CFG, MAGIC_PACKS } from '../data/magicPacks';
 import { drawMagicPackEffects, drawMagicPackRole } from './vis/magicPackLayer';
+import { eliteAffixLinks } from '../engine/eliteAffixes';
+import { ELITE_AFFIXES } from '../data/eliteAffixes';
+import { drawEliteAffixEffects } from './vis/eliteAffixLayer';
 import { FACTIONS, MONSTERS, type MonsterDef } from '../data/monsters';
 import { APPARITION_ROLE, MU_CFG } from '../data/mu';
 import { PACK_CFG, packLinks, type LinkStyleOf, type PackLink } from '../engine/pack';
@@ -1151,6 +1154,7 @@ export class Renderer {
       if (this.companionCuePointVisible(field.pos, field.tier, world)) drawMechanicField(ctx, field, world.time);
     }
     drawMagicPackEffects(this.ctx, world.magicPackEffects, world.time);
+    drawEliteAffixEffects(this.ctx, world.eliteEffects, world.time);
     // TRACK WARN ARCS: the approach telegraph — with the un-exploded discs,
     // under actors, sampling the riders' ACTUAL future along their lanes.
     if (world.tracks.length && !VIS_ABLATE.has('tracks')) {
@@ -1502,8 +1506,10 @@ export class Renderer {
     let bestReveal = 0;
     let bd = 80;
     for (const a of world.actors) {
-      if (a.dead || a.nemesis || !a.defId) continue;
-      if (!allMode && a.team !== 'enemy') continue;
+      if (a.dead || !a.defId) continue;
+      const hasAffixes = !!a.eliteAffixes?.length;
+      if (a.nemesis && !hasAffixes) continue;
+      if (!allMode && !a.nemesis && a.team !== 'enemy') continue;
       const dx = a.pos.x - cur.x, dy = a.pos.y - cur.y;
       const maxReach = bd + a.radius;
       if (dx >= maxReach || dx <= -maxReach || dy >= maxReach || dy <= -maxReach) continue;
@@ -1511,10 +1517,10 @@ export class Renderer {
       if (d >= bd) continue;
       const def = MONSTERS[a.defId];
       if (!def) continue;
-      if (!allMode) {
-        if (a.name === def.name) continue;
+      if (!allMode && !a.nemesis) {
+        if (!hasAffixes && a.name === def.name) continue;
         const label = a.rarity ? RARITY_DEFS[a.rarity].label : '';
-        if (label && a.name === `${label} ${def.name}`) continue; // tier-prefixed, not minted
+        if (!hasAffixes && label && a.name === `${label} ${def.name}`) continue; // tier-prefixed, not minted
       }
       const reveal = this.labelRevealAt(world, a.pos); // hidden foes don't bid
       if (reveal <= 0.02) continue;
@@ -1523,21 +1529,41 @@ export class Renderer {
     if (!best) return;
     const { ctx } = this;
     const def = MONSTERS[best.defId!];
+    const affixTags = best.eliteAffixes?.map(id => ELITE_AFFIXES[id]?.name).filter(Boolean).join(' · ');
+    if (best.nemesis) {
+      if (!affixTags) return;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.globalAlpha = 0.85 * bestReveal;
+      ctx.fillStyle = '#e8dcc8';
+      ctx.font = '9px Verdana';
+      ctx.fillText(affixTags, best.pos.x, best.pos.y - best.radius - 30);
+      ctx.restore();
+      return;
+    }
     const tint = (best.rarity ? RARITY_DEFS[best.rarity].ring : '') || '#e8dcc8';
     const sub = best.magicPack ? undefined : (best.rarity && RARITY_DEFS[best.rarity].label
       ? `${RARITY_DEFS[best.rarity].label} ${def.name}` : def.name);
+    const subShown = !!(sub && sub !== best.name);
+    const baseLift = affixTags ? (subShown ? 31 : 20) : 20;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.globalAlpha = bestReveal;
     ctx.fillStyle = tint;
     ctx.font = 'bold 12px Verdana';
-    ctx.fillText(best.name, best.pos.x, best.pos.y - best.radius - 20);
+    ctx.fillText(best.name, best.pos.x, best.pos.y - best.radius - baseLift);
     // Pack identity is the only caption; its world effects explain the mechanic.
-    // Other named bodies may retain a concise species/rarity subtitle.
-    if (sub && sub !== best.name) {
+    // Named Rare/Empowered foes add a concise species subtitle + keyword addendum.
+    if (subShown) {
       ctx.globalAlpha = 0.75 * bestReveal;
       ctx.font = '10px Verdana';
-      ctx.fillText(sub, best.pos.x, best.pos.y - best.radius - 8);
+      ctx.fillText(sub!, best.pos.x, best.pos.y - best.radius - (affixTags ? 19 : 8));
+    }
+    if (affixTags) {
+      ctx.globalAlpha = 0.85 * bestReveal;
+      ctx.fillStyle = '#e8dcc8';
+      ctx.font = '9px Verdana';
+      ctx.fillText(affixTags, best.pos.x, best.pos.y - best.radius - 8);
     }
     ctx.restore();
   }
@@ -7963,6 +7989,7 @@ export class Renderer {
   private drawPackLinks(world: World): void {
     const links = packLinks(world.actors, PACK_LINK_STYLE_OF, this.cam, this.packLinkBuf);
     links.push(...magicPackLinks(world.actors, this.cam, PACK_CFG.links.max - links.length));
+    links.push(...eliteAffixLinks(world.actors, this.cam, PACK_CFG.links.max - links.length));
     if (!links.length) return;
     const { ctx } = this;
     const cfg = PACK_CFG.links;
@@ -9512,6 +9539,12 @@ export class Renderer {
       ctx.font = 'bold 12px Verdana';
       ctx.fillStyle = warded ? '#c0c0cc' : '#ffd0d0';
       ctx.fillText(boss.name, w / 2, 52 + oy);
+      const bossAffixes = boss.eliteAffixes?.map(id => ELITE_AFFIXES[id]?.name).filter(Boolean).join(' · ');
+      if (bossAffixes) {
+        ctx.font = '10px Verdana';
+        ctx.fillStyle = '#e8dcc8';
+        ctx.fillText(bossAffixes, w / 2, 65 + oy);
+      }
       // THE MARQUEE PORTRAIT — the boss itself beside its bar, through the
       // portrait fabric (the same bakes its body blits from). Subject memoed
       // per boss actor; the tile is the fabric's cached blit. Built from the

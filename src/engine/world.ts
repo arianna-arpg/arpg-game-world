@@ -533,7 +533,8 @@ import { gateOf } from '../packages/weighting';
 import { courtLord, courtLordForZone } from '../packages/courts';
 import type { ActiveEncounter, BoroughRuntime, VeilKnot } from './encounter';
 import { boroughVendorWeights, townResidentsHere, noteSoulsSheltered } from '../data/boroughs';
-import { rollRarity, rarityMods, RARITY_DEFS, type MonsterRarity } from './rarity';
+import { rollRarity, rarityTierMods, RARITY_DEFS, type MonsterRarity } from './rarity';
+import { rollEliteAffixes, commanderAffixOf, applyEliteAffixes, clearEliteAffixes, bindEliteRetinue, eliteAffixDeath, stepEliteAffixes, eliteAffixThreatTo, readEliteAffixes, type EliteAffixVisual } from './eliteAffixes';
 import { magicPackPool, magicPackSize, magicPackMinimum, rollMagicPack, readMagicPack, updateMagicPacks, magicPackDeath, type MagicPackState } from './magicPacks';
 import { MAGIC_PACKS, MAGIC_PACK_CFG } from '../data/magicPacks';
 import { encounterGroupContext, rollEncounterGroup, planEncounterGroup, applyEncounterGroup,
@@ -541,7 +542,7 @@ import { encounterGroupContext, rollEncounterGroup, planEncounterGroup, applyEnc
   type EncounterGroupSpawnOptions } from './encounterGroups';
 import { ENCOUNTER_GROUPS, ENCOUNTER_GROUP_CFG } from '../data/encounterGroups';
 import { updateEncounterCombat } from './encounterCombat';
-import { stepMagicPackMechanics, type MagicPackVisual } from './magicPackMechanics';
+import { stepMagicPackMechanics, magicPackThreatTo, type MagicPackVisual } from './magicPackMechanics';
 import { Satellites } from './satellites';
 import type { CarriedEffectContext } from './carriedEffects';
 import { Auroras } from './auroras';
@@ -2764,6 +2765,8 @@ export interface BossRun {
 interface ZoneEnemyMemo {
   encounterGroup?: EncounterGroupState;
   magicPack?: MagicPackState;
+  eliteAffixes?: string[];
+  eliteGroup?: { id: number; leader?: 1; slot: number };
   movementTether?: MovementTetherState;
   defId: string;
   level: number;
@@ -5752,7 +5755,7 @@ export class World {
       && this.nemesisActive() && Math.random() < NEMESIS_CFG.mercFelledChance) {
       const saga = touchSaga(this.account, seat.merc.name);
       const n = formNemesis(saga, killer.defId!, killer.faction ?? '', 'felled_hireling', Math.random,
-        { name: this.distinctNameOf(killer), bornRarity: killer.rarity });
+        { name: this.distinctNameOf(killer), bornRarity: killer.rarity, bornAffixes: killer.eliteAffixes });
       this.text(vec(killer.pos.x, killer.pos.y - 30), `${nemesisTitle(n)} marks ${seat.merc.name}.`, '#e07840', 13);
       this.events.emit('nemesis/formed', { saga: sagaKey(seat.merc.name), nemesis: n.name, deed: 'felled_hireling' });
       this.sagaDirty(true);
@@ -6283,6 +6286,7 @@ export class World {
     // Legacy rescue evidence must arrive before the town layout is generated.
     this.questRescues.reconcile();
     this.magicPackEffects = [];
+    this.eliteEffects = [];
     this.satellites.clear();
     this.auroras.clear();
     this.guardians.clear();
@@ -8547,10 +8551,13 @@ export class World {
     for (let k = 0; k < n; k++) {
       const m = this.createMonster(this.weightedPick(roster.table, lvl), lvl, 'enemy');
       // Invasion hosts have a leader/retinue; magicPack rolls belong to ambient cohorts.
-      if (k === 0) { const r = rollRarity(crowned, false); if (r !== 'normal') this.promoteRarity(m, r, { distinctName: true }); leader = m; }
+      if (k === 0) { const r = rollRarity(crowned, false, lvl); if (r !== 'normal') this.promoteRarity(m, r, { distinctName: true, hasRetinue: true }); leader = m; }
       m.pos = this.clampPos(vec(at.x + rand(-70, 70), at.y + rand(-70, 70)), m.radius);
       this.actors.push(m);
       pack.push(m);
+    }
+    if (leader && commanderAffixOf(leader.eliteAffixes) && pack.length > 1) {
+      bindEliteRetinue(leader, pack.slice(1), this.nextSquadId());
     }
     // Give the warband a TASK: the champion marches the pack toward a destination
     // exit (continuing the faction's campaign across the zone), the rest heel to
@@ -12288,11 +12295,6 @@ export class World {
     const areaFactor = clamp(Math.sqrt(area / REF_AREA), def.pocket ? POCKET_CFG.packAreaFloor : 0.8, cap);
     const packs = Math.max(1,
       Math.round(randInt(spec.count[0], spec.count[1]) * factor * COUNT_SCALE * areaFactor * (def.packDensity ?? 1)));
-    // Crowned champions are warband leaders — only eligible while the Warbands
-    // package is live (it gates the apex tier that drives its own unlock).
-    const crownedEligible = def.objective.kind !== 'safe'
-      && this.player !== undefined
-      && this.sim.packageActive('warbands', this.player.level);
     for (let i = 0; i < packs; i++) {
       // Beyond a typical monster's reach, so packs are FOUND, not delivered.
       // The keenest sensors (blood mites, whose swarm AI ×1.4's an already-high
@@ -12327,15 +12329,27 @@ export class World {
       // grazing) when the zone defines one, else the flat band. One size
       // roll on the stream whichever lane resolves, so undeclared defs
       // spawn byte-identically to what they always did.
-      const ps = MONSTERS[type]?.packSize;
+      const mdef = MONSTERS[type];
+      const ps = mdef?.packSize;
       let n = ps ? randInt(ps[0], ps[1])
         : spec.archetypes?.length ? rollPackSize(spec.archetypes) : randInt(spec.size[0], spec.size[1]);
-      const magicEligible = !MONSTERS[type]?.boss && !MONSTERS[type]?.passive
+      const magicEligible = !mdef?.boss && !mdef?.passive
         && (!ps || ps[1] > 1) && magicPackPool(def.level, def.magicPacks, ps?.[1]).length > 0;
-      let leaderRarity = rollRarity(crownedEligible, magicEligible);
+      let leaderRarity = rollRarity(false, magicEligible, def.level);
       if (leaderRarity === 'magic') n = Math.min(magicPackSize(def.level, def.magicPacks), ps?.[1] ?? Infinity);
       const magicPack = leaderRarity === 'magic' ? rollMagicPack(def.level, def.magicPacks, Math.random, n) : undefined;
       if (leaderRarity === 'magic' && !magicPack) leaderRarity = 'normal';
+      let preAffixes: string[] | undefined;
+      if (leaderRarity === 'rare' || leaderRarity === 'champion') {
+        preAffixes = rollEliteAffixes(leaderRarity, def.level, {
+          isBoss: !!mdef?.boss, bossAffixes: mdef?.bossAffixes,
+          solitary: ps?.[1] === 1, stationary: mdef?.base.moveSpeed === 0,
+          composite: !!(mdef?.worm || mdef?.parts?.length),
+        });
+        const cmd = commanderAffixOf(preAffixes)?.commander;
+        if (!cmd) n = 1; // Lone Monstrosity Signature — spawns completely solo!
+        else n = Math.min(1 + randInt(cmd.retinueCount[0], cmd.retinueCount[1]), ps?.[1] ?? Infinity);
+      }
       const magicPackMembers: Actor[] = [];
       // A co-spawned pack IS a squad: shared id + a leader (the elite when one
       // rolled, else the first body) — squad tactics (muster, tokens, focus
@@ -12370,7 +12384,9 @@ export class World {
         // ground — relocate onto a matching doodad, or don't spawn it at all
         // (a zone with no big-enough pond simply has no lake horror).
         if (m.habitat && !this.placeInHabitat(m)) continue;
-        if (k === 0 && leaderRarity !== 'normal' && !magicPack) this.promoteRarity(m, leaderRarity, { distinctName: true });
+        if (k === 0 && leaderRarity !== 'normal' && !magicPack) {
+          this.promoteRarity(m, leaderRarity, { distinctName: true, affixes: preAffixes });
+        }
         m.squadId = squadId;
         m.squadLeader = k === 0;
         if (!m.habitat) {
@@ -12389,6 +12405,9 @@ export class World {
         magicPackMembers.push(m);
       }
       if (magicPack) this.promoteMagicPack(magicPackMembers, magicPack.id);
+      else if (preAffixes && commanderAffixOf(preAffixes) && magicPackMembers.length > 1) {
+        bindEliteRetinue(magicPackMembers[0], magicPackMembers.slice(1), squadId);
+      }
     }
   }
 
@@ -12843,21 +12862,66 @@ export class World {
    *  Bilious"); a STRING = restore this exact remembered name (zone memory);
    *  absent = the authored path — set-piece bosses keep their identity under
    *  the plain tier label, exactly as before. */
-  private promoteRarity(a: Actor, rarity: MonsterRarity, opts?: { distinctName?: string | boolean }): void {
+  private promotionBase = new WeakMap<Actor, { radius: number; xp: number }>();
+
+  private promoteRarity(
+    a: Actor,
+    rarity: MonsterRarity,
+    opts?: { distinctName?: string | boolean; affixes?: string[]; noAffixes?: boolean; hasRetinue?: boolean },
+  ): void {
+    const mdef = a.defId ? MONSTERS[a.defId] : undefined;
+    const prevRarity = a.rarity;
+    let base = this.promotionBase.get(a);
+    if (!base) {
+      const prevDef = prevRarity && prevRarity in RARITY_DEFS ? RARITY_DEFS[prevRarity] : undefined;
+      base = {
+        radius: prevDef && prevDef.sizeMul > 0 ? a.radius / prevDef.sizeMul : a.radius,
+        xp: prevDef && prevDef.xpMul > 0 ? Math.round(a.xpValue / prevDef.xpMul) : a.xpValue,
+      };
+      this.promotionBase.set(a, base);
+    }
+    if (prevRarity && prevRarity in RARITY_DEFS) {
+      const prevDef = RARITY_DEFS[prevRarity];
+      if (prevDef.label && a.name.startsWith(prevDef.label + ' ')) {
+        a.name = a.name.slice(prevDef.label.length + 1);
+      }
+    }
+    for (const s of a.sheet.sourceNames()) {
+      if (s.startsWith('rarityStack')) a.sheet.removeSource(s);
+    }
     if (a.magicPack && rarity !== 'magic') {
       a.magicPack = undefined;
+      if (mdef) a.name = mdef.name;
       this.refreshMagicPacks();
     }
     const def = RARITY_DEFS[rarity];
     a.rarity = rarity;
-    a.sheet.setSource('rarity', rarityMods(rarity, !a.magicPack));
-    a.radius *= def.sizeMul;
-    a.xpValue = Math.round(a.xpValue * def.xpMul);
+    a.sheet.setSource('rarity', rarityTierMods(rarity));
+    a.radius = base.radius * def.sizeMul;
+    a.xpValue = Math.round(base.xp * def.xpMul);
+    const killProp = (id: number): void => {
+      const p = this.actorById(id);
+      if (p && !p.dead) this.kill(p, true);
+    };
+    const nonCombat = !!a.passive || !!mdef?.passive || !!mdef?.spawner || !!a.partLink;
+    if (a.magicPack || opts?.noAffixes || rarity === 'normal' || nonCombat) {
+      if (a.eliteAffixes || a.eliteState) clearEliteAffixes(a, killProp);
+    } else if (opts?.affixes !== undefined || prevRarity !== rarity || !a.eliteAffixes?.length) {
+      const hasRetinue = !!opts?.hasRetinue || !!a.eliteGroup;
+      const affixes = opts?.affixes ?? rollEliteAffixes(rarity, a.level, {
+        isBoss: !!mdef?.boss,
+        bossAffixes: mdef?.bossAffixes,
+        solitary: !hasRetinue || mdef?.packSize?.[1] === 1,
+        stationary: !!a.stationary || mdef?.base.moveSpeed === 0,
+        composite: !!(mdef?.worm || mdef?.parts?.length || a.worm || a.partActors?.length),
+      });
+      applyEliteAffixes(a, affixes, killProp);
+    }
     if (typeof opts?.distinctName === 'string') {
       a.name = opts.distinctName;
     } else if (opts?.distinctName && MONSTER_NAME_CFG.namedRarities.includes(rarity)) {
       a.name = rollMonsterName(Math.random, a.faction);
-    } else if (def.label) {
+    } else if (def.label && !a.name.startsWith(def.label + ' ')) {
       a.name = `${def.label} ${a.name}`;
     }
     a.fillResources(); // re-fill now that max life has grown
@@ -12866,15 +12930,25 @@ export class World {
   /** Promote, then STACK the rarity's stat mods `stacks-1` more times (each as its own
    *  compounding source) — the difficulty-spike lever for bosses. stacks=1 is a plain
    *  single promote; 2+ multiplies life/damage hard (e.g. a double-Crowned uber). */
-  private promoteRarityStacked(a: Actor, rarity: MonsterRarity, stacks: number, opts?: { distinctName?: string | boolean }): void {
+  private promoteRarityStacked(
+    a: Actor,
+    rarity: MonsterRarity,
+    stacks: number,
+    opts?: { distinctName?: string | boolean; affixes?: string[]; noAffixes?: boolean; hasRetinue?: boolean },
+  ): void {
     this.promoteRarity(a, rarity, opts);
-    for (let i = 1; i < stacks; i++) a.sheet.setSource('rarityStack' + i, rarityMods(rarity));
+    for (let i = 1; i < stacks; i++) a.sheet.setSource('rarityStack' + i, rarityTierMods(rarity));
     if (stacks > 1) a.fillResources();
   }
 
   /** Public promotion seam — AI choreography (the `summon` verb's rarity
    *  option) and packages elevate spawns through the same one door. */
-  promoteMonster(a: Actor, rarity: MonsterRarity, stacks = 1, opts?: { distinctName?: string | boolean }): void {
+  promoteMonster(
+    a: Actor,
+    rarity: MonsterRarity,
+    stacks = 1,
+    opts?: { distinctName?: string | boolean; affixes?: string[]; noAffixes?: boolean; hasRetinue?: boolean },
+  ): void {
     this.promoteRarityStacked(a, rarity, stacks, opts);
   }
 
@@ -12970,6 +13044,122 @@ export class World {
     }
     return this.carriedCtxCache;
   }
+  eliteEffects: EliteAffixVisual[] = [];
+  private eliteResolving = false;
+  private eliteRefreshPending = false;
+  private domeSlowedProjectiles = new WeakSet<object>();
+
+  refreshEliteAffixes(dt = 0): void {
+    if (this.eliteResolving) { this.eliteRefreshPending = true; return; }
+    this.eliteResolving = true;
+    try {
+      this.eliteEffects = stepEliteAffixes(this.actors, dt, {
+        time: this.time,
+        dormant: a => isDormant(a) || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
+          || a.statuses.some(s => STATUS_DEFS[s.id]?.conceals),
+        elapsed: (a, d) => d * this.timeflow.actorScale(a),
+        enemies: a => this.enemiesOf(a),
+        clear: (a, b, tier) => this.lineOfSight(a, b, tier, tier),
+        clip: (a, b, tier) => this.clipShot(a, b, tier),
+        walkable: (x, y, radius, tier) => this.clampPos(vec(x, y), radius, undefined, { tier }),
+        pointSolid: (x, y, radius, tier) => !!this.pointInSolid(x, y, radius, tier),
+        hit: (caster, skillId, victim, dmgMult = 1) => {
+          const def = SKILLS[skillId];
+          if (def) this.resolveHit(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), victim, dmgMult, 1);
+        },
+        fireProjectile: (caster, skillId, angle, dmgMult = 1) => {
+          const def = SKILLS[skillId];
+          if (def) this.spawnProjectile(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), vec(caster.pos.x, caster.pos.y), angle, { tier: caster.tier, mult: dmgMult, depth: 1 });
+        },
+        placeZone: (caster, skillId, at, dmgMult = 1) => {
+          const def = SKILLS[skillId];
+          if (!def || def.delivery.type !== 'ground') return;
+          const inst = makeSkillInstance(def, monsterSkillLevelOf(caster.level));
+          const gd = def.delivery;
+          this.zones.push({
+            tier: caster.tier,
+            pos: vec(at.x, at.y),
+            radius: gd.radius,
+            caster,
+            inst,
+            color: def.color,
+            delay: gd.delay ?? 0,
+            exploded: (gd.delay ?? 0) <= 0,
+            linger: gd.lingerDuration ?? 3.5,
+            tickInterval: gd.tickInterval ?? 0.65,
+            tickTimer: 0,
+            shape: 0,
+            facing: caster.facing,
+            dmgMult,
+            depth: 1,
+          });
+        },
+        slowEnemyProjectilesIn: (owner, center, radius, factor) => {
+          for (const p of this.projectiles) {
+            if (p.caster.team === owner.team || this.domeSlowedProjectiles.has(p)) continue;
+            if ((p.tier ?? 0) !== owner.tier) continue;
+            if (Math.hypot(p.pos.x - center.x, p.pos.y - center.y) <= radius + p.radius) {
+              this.domeSlowedProjectiles.add(p);
+              p.speed = Math.max(45, p.speed * factor);
+            }
+          }
+        },
+        spawnProp: (owner, opts) => {
+          const prop = new Actor(opts.name, owner.team, vec(opts.pos.x, opts.pos.y));
+          prop.statusRelay = this.relayStatus;
+          prop.color = opts.color;
+          prop.shape = opts.anchored ? 'diamond' : 'circle';
+          prop.radius = opts.radius;
+          prop.level = owner.level;
+          prop.tier = owner.tier;
+          prop.passive = true;
+          prop.noBounty = true;
+          if (opts.anchored) {
+            prop.stationary = true;
+            prop.anchored = true;
+          }
+          prop.sheet.setBase('life', 1);
+          prop.sheet.setBase('evasion', 0);
+          prop.life = 1;
+          prop.pliesMax = Math.max(0, opts.plies - 1);
+          prop.plies = prop.pliesMax;
+          if (opts.onStruck) {
+            (prop.hitObservers ??= new Map()).set('eliteProp', (atk: Actor, _pkt: DamagePacket, res: import('./damage').HitResult) => {
+              if (!res.evaded) opts.onStruck!(atk, prop);
+            });
+          }
+          this.actors.push(prop);
+          return prop;
+        },
+        spawnMonster: (defId, level, team, pos, tier) => {
+          if (!MONSTERS[defId]) return null;
+          const m = this.createMonster(defId, Math.max(1, level), team);
+          m.tier = tier;
+          m.pos = this.clampPos(vec(pos.x, pos.y), m.radius, undefined, { tier });
+          this.actors.push(m);
+          return m;
+        },
+        killSilent: a => { if (!a.dead) this.kill(a, true); },
+        killCredited: (a, killer) => { if (!a.dead) this.kill(a, false, killer); },
+        grantPlayerShrineBuff: hero => {
+          hero.addBuff({
+            type: 'buff',
+            id: 'usurped_dominion',
+            label: 'Usurped Dominion',
+            duration: 8,
+            mods: [
+              mod('damage', 'increased', 0.22),
+              mod('attackSpeed', 'increased', 0.18),
+              mod('castSpeed', 'increased', 0.18),
+              mod('moveSpeed', 'increased', 0.16),
+            ],
+          });
+        },
+      });
+    } finally { this.eliteResolving = false; }
+    if (this.eliteRefreshPending) { this.eliteRefreshPending = false; this.refreshEliteAffixes(0); }
+  }
+
   refreshMagicPacks(dt = 0): void {
     // A reflected hit can kill a conductor during this fold. Reconcile the
     // death after the hit loop, without advancing any encounter clock twice.
@@ -12977,12 +13167,69 @@ export class World {
     this.magicPackResolving = true;
     try {
       this.magicPackEffects = stepMagicPackMechanics(this.actors, dt, {
+        dormant: a => isDormant(a) || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
+          || a.statuses.some(s => STATUS_DEFS[s.id]?.conceals),
+        elapsed: (a, d) => d * this.timeflow.actorScale(a),
         enemies: a => this.enemiesOf(a),
         clear: (a, b, tier) => this.lineOfSight(a, b, tier, tier),
         clip: (a, b, tier) => this.clipShot(a, b, tier),
-        hit: (caster, skill, victim) => {
+        hit: (caster, skill, victim, dmgMult = 1) => {
           const def = SKILLS[skill];
-          if (def) this.resolveHit(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), victim, 1, 1);
+          if (def) this.resolveHit(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), victim, dmgMult, 1);
+        },
+        walkable: (x, y, radius, tier) => this.clampPos(vec(x, y), radius, undefined, { tier }),
+        fireProjectile: (caster, skill, angle) => {
+          const def = SKILLS[skill];
+          if (def) this.spawnProjectile(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), vec(caster.pos.x, caster.pos.y), angle, { tier: caster.tier, depth: 1 });
+        },
+        spawnProp: (owner, opts) => {
+          const prop = new Actor(opts.name, owner.team, vec(opts.pos.x, opts.pos.y));
+          prop.statusRelay = this.relayStatus;
+          prop.color = opts.color;
+          prop.shape = opts.anchored ? 'diamond' : 'circle';
+          prop.radius = opts.radius;
+          prop.level = owner.level;
+          prop.tier = owner.tier;
+          prop.passive = true;
+          prop.noBounty = true;
+          if (opts.anchored) {
+            prop.stationary = true;
+            prop.anchored = true;
+          }
+          prop.sheet.setBase('life', 1);
+          prop.sheet.setBase('evasion', 0);
+          prop.life = 1;
+          prop.pliesMax = Math.max(0, opts.plies - 1);
+          prop.plies = prop.pliesMax;
+          if (opts.onStruck) {
+            (prop.hitObservers ??= new Map()).set('magicProp', (atk: Actor, _pkt: DamagePacket, res: import('./damage').HitResult) => {
+              if (!res.evaded) opts.onStruck!(atk, prop);
+            });
+          }
+          this.actors.push(prop);
+          return prop;
+        },
+        spawnMonster: (defId, level, team, pos, tier) => {
+          if (!MONSTERS[defId]) return null;
+          const m = this.createMonster(defId, Math.max(1, level), team);
+          m.tier = tier;
+          m.pos = this.clampPos(vec(pos.x, pos.y), m.radius, undefined, { tier });
+          this.actors.push(m);
+          return m;
+        },
+        killSilent: a => { if (!a.dead) this.kill(a, true); },
+        grantPlayerSigilBuff: hero => {
+          hero.addBuff({
+            type: 'buff',
+            id: 'claimed_ground_haste',
+            label: 'Claimed Sigil',
+            duration: 6,
+            mods: [
+              mod('moveSpeed', 'increased', 0.2),
+              mod('attackSpeed', 'increased', 0.2),
+              mod('castSpeed', 'increased', 0.2),
+            ],
+          });
         },
       });
       updateMagicPacks(this.actors);
@@ -13186,6 +13433,10 @@ export class World {
         }
       }
     }
+    const eliteThreat = eliteAffixThreatTo(this.actors, actor, pad, BEHAVIOR_CFG.dodgeHorizon, (c, t) => this.hostileTo(c, t));
+    if (eliteThreat && (!best || eliteThreat.eta < best.eta)) best = eliteThreat;
+    const packThreat = magicPackThreatTo(this.actors, actor, pad, BEHAVIOR_CFG.dodgeHorizon, (c, t) => this.hostileTo(c, t));
+    if (packThreat && (!best || packThreat.eta < best.eta)) best = packThreat;
     return best;
   }
 
@@ -18041,6 +18292,10 @@ export class World {
         defId: a.defId, level: a.level, x: a.pos.x, y: a.pos.y,
         life: a.life, faction: a.faction, rarity: a.rarity, tag: a.tag,
         ...(a.magicPack ? { magicPack: JSON.parse(JSON.stringify(a.magicPack)) as MagicPackState } : {}),
+        ...(a.eliteAffixes !== undefined
+          ? { eliteAffixes: [...a.eliteAffixes] }
+          : (a.rarity && a.rarity !== 'normal' && !a.magicPack ? { eliteAffixes: [] } : {})),
+        ...(a.eliteGroup ? { eliteGroup: { ...a.eliteGroup } } : {}),
         movementTether: savedMovementTether(a),
         ...(a.encounterGroup ? { encounterGroup: { ...a.encounterGroup } } : {}),
         name: a.name, ...(a.tier ? { tier: a.tier } : {}),
@@ -18154,6 +18409,8 @@ export class World {
     this.actors = this.actors.filter(a => !(a.fromZoneGen && a.team === 'enemy'));
     const magicPackIds = new Map<number, number>();
     const encounterGroupIds = new Map<number, number>();
+    const eliteGroupIds = new Map<number, number>();
+    const eliteGroups = new Map<number, { leader?: Actor; followers: Actor[] }>();
     for (const e of memory.enemies) {
       if (!MONSTERS[e.defId]) continue;
       const m = this.createMonster(e.defId, Math.max(1, e.level), 'enemy');
@@ -18170,7 +18427,19 @@ export class World {
         if (!encounterGroupIds.has(encounterGroup.id)) encounterGroupIds.set(encounterGroup.id, m.magicPack?.id ?? this.nextSquadId());
         applyEncounterGroup(m, { ...encounterGroup, id: encounterGroupIds.get(encounterGroup.id)! });
       }
-      if (e.rarity) this.promoteRarity(m, e.rarity);
+      if (e.eliteGroup && Number.isFinite(e.eliteGroup.id)) {
+        if (!eliteGroupIds.has(e.eliteGroup.id)) eliteGroupIds.set(e.eliteGroup.id, this.nextSquadId());
+        const gid = eliteGroupIds.get(e.eliteGroup.id)!;
+        m.eliteGroup = { id: gid, slot: e.eliteGroup.slot, ...(e.eliteGroup.leader ? { leader: 1 as const } : {}) };
+        m.squadId = gid;
+        m.squadLeader = e.eliteGroup.leader === 1;
+        const bucket = eliteGroups.get(gid) ?? { followers: [] };
+        if (e.eliteGroup.leader === 1) bucket.leader = m; else bucket.followers.push(m);
+        eliteGroups.set(gid, bucket);
+      }
+      if (e.rarity) {
+        this.promoteRarity(m, e.rarity, e.eliteAffixes !== undefined ? { affixes: e.eliteAffixes } : undefined);
+      }
       if (e.name) m.name = e.name; // the exact remembered name, never a re-roll
       if (e.tag) m.tag = e.tag;
       if (e.tier) m.tier = e.tier; // the tier fabric: a deck body returns to its deck
@@ -18182,7 +18451,11 @@ export class World {
       m.movementTether = restoreMovementTether(e.movementTether);
       this.actors.push(m);
     }
+    for (const [gid, grp] of eliteGroups) {
+      if (grp.leader && grp.followers.length) bindEliteRetinue(grp.leader, grp.followers, gid);
+    }
     this.refreshMagicPacks();
+    this.refreshEliteAffixes(0);
   }
 
   /** Shared refusal for the button, menu, input and the authoritative cast. */
@@ -18787,6 +19060,11 @@ export class World {
           defId: memo.defId, level: memo.level, x: memo.x, y: memo.y, life: memo.life,
           ...(memo.faction ? { faction: memo.faction } : {}),
           ...(readMagicPack(memo.magicPack) ? { magicPack: readMagicPack(memo.magicPack) } : {}),
+          ...(Array.isArray(memo.eliteAffixes) && memo.eliteAffixes.length === 0
+            ? { eliteAffixes: [] }
+            : (readEliteAffixes(memo.eliteAffixes) ? { eliteAffixes: readEliteAffixes(memo.eliteAffixes) } : {})),
+          ...(memo.eliteGroup && typeof memo.eliteGroup === 'object' && Number.isFinite(memo.eliteGroup.id) && Number.isFinite(memo.eliteGroup.slot)
+            ? { eliteGroup: { id: memo.eliteGroup.id, slot: memo.eliteGroup.slot, ...(memo.eliteGroup.leader === 1 ? { leader: 1 as const } : {}) } } : {}),
           ...(memo.rarity && RARITY_DEFS[memo.rarity as MonsterRarity] ? { rarity: memo.rarity as MonsterRarity } : {}),
           ...(memo.tag ? { tag: memo.tag } : {}),
           ...(memo.name ? { name: memo.name } : {}),
@@ -29518,7 +29796,7 @@ export class World {
         }
       } else if (Math.random() < NEMESIS_CFG.slayerChance) {
         const n = formNemesis(saga, killer.defId!, killer.faction ?? '', 'slayer', Math.random,
-          { name: this.distinctNameOf(killer), bornRarity: killer.rarity });
+          { name: this.distinctNameOf(killer), bornRarity: killer.rarity, bornAffixes: killer.eliteAffixes });
         this.text(vec(killer.pos.x, killer.pos.y - 34),
           `${nemesisTitle(n)} will remember the name ${this.meta.name}.`, '#e07840', 15);
         this.events.emit('nemesis/formed', { saga: sagaKey(this.meta.name), nemesis: n.name, deed: 'slayer' });
@@ -29553,7 +29831,7 @@ export class World {
       if (Math.random() >= NEMESIS_CFG.survivorChance) continue;
       const saga = touchSaga(this.account, this.meta.name);
       const n = formNemesis(saga, a.defId!, a.faction ?? '', 'escaped', Math.random,
-        { name: this.distinctNameOf(a), bornRarity: a.rarity });
+        { name: this.distinctNameOf(a), bornRarity: a.rarity, bornAffixes: a.eliteAffixes });
       formed++;
       this.notice(`Something you left alive will remember the name ${this.meta.name}.`, '#c8a84b', 13, 'events');
       this.events.emit('nemesis/formed', { saga: sagaKey(this.meta.name), nemesis: n.name, deed: 'escaped' });
@@ -29597,7 +29875,12 @@ export class World {
     const a = this.createMonster(rec.defId, Math.max(1, def.level), 'enemy');
     // A foe that was an ELITE in life returns at that tier (ring, affixes,
     // stats) — the nemesis rank then stacks its own menace on top.
-    if (rec.bornRarity && rec.bornRarity !== 'normal') this.promoteRarity(a, rec.bornRarity);
+    const nemAffixes = readEliteAffixes(rec.bornAffixes);
+    if (rec.bornRarity && rec.bornRarity !== 'normal') {
+      this.promoteRarity(a, rec.bornRarity, nemAffixes ? { affixes: nemAffixes } : undefined);
+    } else if (nemAffixes) {
+      applyEliteAffixes(a, nemAffixes);
+    }
     a.name = nemesisTitle(rec);
     a.nemesis = { sagaKey: sagaKey(watch.name), id: rec.id, tint: rank.tint };
     a.radius = Math.round(a.radius * rank.sizeMult);
@@ -32505,6 +32788,7 @@ export class World {
     beast.aiStance = undefined;         // nor the stance it wore fighting you
     beast.standingOrder = undefined;   // the bond stamps the stance's order
     beast.squadId = undefined; beast.squadLeader = undefined;
+    beast.eliteGroup = undefined;
     clearEncounterGroup(beast);
     beast.tag = undefined;
     beast.aiCommand = undefined;
@@ -32655,7 +32939,9 @@ export class World {
         beast.rarity = c.rarity;
         if (savedRadius === undefined) beast.radius *= RARITY_DEFS[c.rarity].sizeMul;
         if (c.raritySources) for (const [name, mods] of c.raritySources) beast.sheet.setSource(name, mods);
-        else beast.sheet.setSource('rarity', rarityMods(c.rarity));
+        else beast.sheet.setSource('rarity', rarityTierMods(c.rarity));
+        const compAffixes = readEliteAffixes(c.eliteAffixes);
+        if (compAffixes) applyEliteAffixes(beast, compAffixes);
         beast.name = c.name ?? beast.name;
       }
       this.tameCompanion(keeper, beast, c.skillId);
@@ -52109,6 +52395,8 @@ export class World {
     this.creepers.retire(actor);
     if (!silent) magicPackDeath(actor, this.actors);
     if (actor.magicPack) this.refreshMagicPacks();
+    if (!silent) eliteAffixDeath(actor, this.actors, { killSilent: p => { if (!p.dead) this.kill(p, true); } });
+    if (actor.eliteAffixes || actor.eliteGroup) this.refreshEliteAffixes(0);
     if (!silent && actor.summonInst?.def.hivecall) this.hivecallDeath(actor);
     if (!silent && actor.owner && actor.summonInst?.def.throng) this.throngKeepMinimum(actor.owner, actor.summonInst);
     if (!silent && this.deedEnemy(actor) && killer && killer !== this.player && this.deedOwned(killer)) {
@@ -55271,6 +55559,7 @@ export class World {
 
     // Actors: timers, DoT, dash movement, lifespans.
     this.refreshMagicPacks(dt);
+    this.refreshEliteAffixes(dt);
     const flowDt = dt; // the world-scaled frame; each body bends it below
     for (const a of this.actors) {
       if (a.dead) continue;
@@ -72568,6 +72857,7 @@ export class World {
     if (a.statuses.some(s => s.remaining > 0 && STATUS_DEFS[s.id]?.immobilize)) return true;
     if (a.magicPack && a.sheet.getSourceMods('magicPack:beamChannel')) return true;
     if (a.magicPack && a.sheet.getSourceMods('magicPack:eventChannel')) return true;
+    if (a.eliteAffixes && a.sheet.getSourceMods('eliteAffix:hold')) return true;
     // The PASSIVE lock is a volition lock — a DRIVEN body (engine-wheeled
     // scenery: the serpent's passing glimpse) has no volition to lock; the
     // engine's own hand moves it. Death, stun, dash and anchors still hold.

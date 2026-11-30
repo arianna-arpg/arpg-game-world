@@ -49,6 +49,7 @@ import { NECROMANCER_SKILLS } from './necromancerSkills';
 import { ROOTWILD_SKILLS } from './rootwildSkills';
 import { ARENA_BOSS_SKILLS } from './arenaBosses';
 import { MAGIC_PACK_SKILLS } from './magicPackSkills';
+import { ELITE_AFFIX_SKILLS } from './eliteAffixSkills';
 import { SATELLITE_SKILLS } from './satellites';
 import { AURORA_SKILLS } from './auroras';
 import { CREEPER_SKILLS } from './creepers';
@@ -69,6 +70,7 @@ export const SKILLS: Record<string, SkillDef> = {
   ...ROOTWILD_SKILLS,
   ...ARENA_BOSS_SKILLS,
   ...MAGIC_PACK_SKILLS,
+  ...ELITE_AFFIX_SKILLS,
   ...SATELLITE_SKILLS,
   ...AURORA_SKILLS,
   ...CREEPER_SKILLS,

@@ -57,7 +57,7 @@ const breath = (next: string, hot?: string): PhaseDef => ({
   goto: [...(hot ? [{ to: hot, atLifeFrac: 0.4 }] : []), { to: next, after: 3 }],
 });
 const common = {
-  boss: true, noNemesis: true, loot: 'lair_hoard', packSize: [1, 1] as [number, number],
+  boss: true, bossAffixes: false as const, noNemesis: true, loot: 'lair_hoard', packSize: [1, 1] as [number, number],
   detection: 2.4, vision: { arcDeg: 360, rearMul: 1 }, turnSpeed: 0, spawnFacing: Math.PI / 2,
   ambush: { radius: 620, visible: true, emerge: { motion: 'stir' as const } },
   scaling: { life: { incPerLevel: 0.12 } },

@@ -120,6 +120,8 @@ export function resolveResumeSpawn(
 /** One remembered enemy (mirrors the engine's ZoneEnemyMemo — plain JSON). */
 export interface SavedEnemyMemo {
   magicPack?: import('../engine/magicPacks').MagicPackState;
+  eliteAffixes?: string[];
+  eliteGroup?: { id: number; leader?: 1; slot: number };
   movementTether?: import('../engine/movementTether').MovementTetherState;
   encounterGroup?: import('../engine/encounterGroups').EncounterGroupState;
   defId: string;

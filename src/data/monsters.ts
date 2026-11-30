@@ -572,6 +572,9 @@ export interface MonsterDef {
   gemBias?: SkillTag[];
   /** Marks wave bosses: bigger, tougher, flagged in the UI. */
   boss?: boolean;
+  /** Curated EliteAffix replayability policy when a boss is rarity-promoted
+   *  (false = strict choreography/tutorial opt-out; omitted = 1–2 bossSafe rolls). */
+  bossAffixes?: import('../engine/eliteAffixes').BossAffixPolicy;
   /** TOP-CENTER BOSS BAR override (World.bossBarInfo): the marquee health
    *  bar normally belongs to `boss: true` defs — set false to keep a
    *  technical boss off the marquee, true to give a spectacle elite the

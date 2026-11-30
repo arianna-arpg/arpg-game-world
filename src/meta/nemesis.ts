@@ -21,6 +21,7 @@
 // ---------------------------------------------------------------------------
 
 import { GRUDGE_TIERS, NEMESIS_NAMES, NEMESIS_RANKS, type GrudgeTierDef } from '../data/nemesis';
+import { nemesisDeedAffix } from '../engine/eliteAffixes';
 import type { MonsterRarity } from '../engine/rarity';
 import type { Account } from './account';
 
@@ -41,6 +42,8 @@ export interface NemesisRecord {
   /** Elite tier it held IN LIFE (a named rare that killed you) — manifested
    *  again at that tier, ring and all, on top of its nemesis rank. */
   bornRarity?: MonsterRarity;
+  /** Categorized EliteAffix ids carried in life and grown across deeds. */
+  bornAffixes?: string[];
   /** Index into NEMESIS_RANKS (clamped on read — a shortened ladder tolerates). */
   rank: number;
   /** Deed-mark kinds it carries (data/nemesis.ts NEMESIS_MARKS vocabulary). */
@@ -180,7 +183,7 @@ export function recordDeed(n: NemesisRecord, kind: string, note?: string): void 
  *  the memory compound); absent, one is minted. Returns the new record. */
 export function formNemesis(
   saga: SagaRecord, defId: string, faction: string, deedKind: string, rand: () => number,
-  opts?: { name?: string; bornRarity?: MonsterRarity },
+  opts?: { name?: string; bornRarity?: MonsterRarity; bornAffixes?: string[] },
 ): NemesisRecord {
   const n: NemesisRecord = {
     schema: NEMESIS_SCHEMA,
@@ -188,6 +191,7 @@ export function formNemesis(
     name: opts?.name?.trim() || mintNemesisName(faction, rand),
     defId, faction,
     ...(opts?.bornRarity && opts.bornRarity !== 'normal' ? { bornRarity: opts.bornRarity } : {}),
+    ...(opts?.bornAffixes?.length ? { bornAffixes: [...new Set(opts.bornAffixes)] } : {}),
     rank: 0, marks: [], slays: 0, encounters: 1,
     bornAt: Date.now(), lastSeenAt: Date.now(), deeds: [],
   };
@@ -205,10 +209,15 @@ export function formNemesis(
   return n;
 }
 
-/** PROMOTE a nemesis one rank (clamped to the ladder). */
+/** PROMOTE a nemesis one rank (clamped to the ladder) and evolve a deed-matched affix. */
 export function promoteNemesis(n: NemesisRecord, deedKind: string, note?: string): void {
   n.rank = Math.min(n.rank + 1, NEMESIS_RANKS.length - 1);
   recordDeed(n, deedKind, note);
+  const added = nemesisDeedAffix(deedKind, n.bornAffixes, 25 + n.rank * 25);
+  if (added) {
+    n.bornAffixes = [...new Set([...(n.bornAffixes ?? []), added])];
+    if (!n.bornRarity || n.bornRarity === 'normal' || n.bornRarity === 'magic') n.bornRarity = 'rare';
+  }
 }
 
 /** A manifested nemesis was struck down: it cheats death (marked, retained)
@@ -221,6 +230,11 @@ export function resolveNemesisSlain(
   const n = saga.nemeses[i];
   if (rand() < NEMESIS_CFG.cheatDeathChance) {
     recordDeed(n, 'cheated_death');
+    const added = nemesisDeedAffix('cheated_death', n.bornAffixes);
+    if (added) {
+      n.bornAffixes = [...new Set([...(n.bornAffixes ?? []), added])];
+      if (!n.bornRarity || n.bornRarity === 'normal' || n.bornRarity === 'magic') n.bornRarity = 'rare';
+    }
     return 'cheated';
   }
   saga.nemeses.splice(i, 1);

@@ -1339,6 +1339,9 @@ export class Actor {
   rarity?: MonsterRarity;
   /** Original magic cohort identity; never copied to summons or new allies. */
   magicPack?: import('./magicPacks').MagicPackState;
+  eliteAffixes?: string[];
+  eliteState?: import('./eliteAffixes').EliteRuntimeState;
+  eliteGroup?: { id: number; leader?: 1; slot: number };
   magicPackFrom?: Actor;
   magicPackPower = 0;
   magicPackSources?: string[];
