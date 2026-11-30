@@ -581,6 +581,7 @@ export function rollItem(opts: RollItemOpts): ItemInstance | null {
   }
   if (opts.affixQuality) improveAffixQuality(affixes, ilvl, rarity, opts.affixQuality, rng);
 
+  const name = mintName(base, tier, rarity, affixes, unique, superior, rng);
   const rawBaseRoll = rng();
   const item: ItemInstance = {
     uid: nextItemUid(),
@@ -588,7 +589,7 @@ export function rollItem(opts: RollItemOpts): ItemInstance | null {
     ilvl,
     tier,
     rarity,
-    name: mintName(base, tier, rarity, affixes, unique, superior, rng),
+    name,
     baseRoll: skewRoll(rawBaseRoll, p),
     implicitRolls: (base.implicits ?? []).map(() => skewRoll(rng(), p)),
     affixes,
