@@ -1,7 +1,10 @@
 import type { Rng } from '../core/rng';
 import { ITEM_BASES } from './itembases';
 import { ESSENCES, ESSENCE_IDS, type EssenceCost } from './essences';
-import { bountyUniquePool, BOUNTY_BOARD_CFG, rollBountyPay, type BountyChoiceSpec, type BountyPay, type BountyPosting, type BountyRollHost } from './bountyboard';
+import {
+  bountyPassiveOfferChance, bountyUniquePool, BOUNTY_BOARD_CFG, rollBountyPay,
+  type BountyChoiceSpec, type BountyPay, type BountyPosting, type BountyRollHost,
+} from './bountyboard';
 
 type Lane = keyof typeof BOUNTY_BOARD_CFG.lanes.weights;
 export type BountyChoiceRecipeMode = 'pick_1_of_3' | 'pick_2_of_4' | 'paired_1_of_3' | 'unique_1_of_2';
@@ -141,7 +144,7 @@ export function ensureBountyRewardChoices(offers: BountyPosting[], preserved: Re
   host: Pick<BountyRollHost, 'pickGemId'>, rng: Rng, weights: Record<Lane, number>): void {
   const choices = BOUNTY_REWARD_CFG.slateChoices.filter(c => weights[c.lane] > 0);
   const matches = (p: BountyPosting, lane: 'craft' | 'essence'): boolean => lane === 'craft'
-    ? !!p.pay.craft : !!p.pay.essence?.length && !p.pay.xp && !p.pay.craft && !p.pay.unique && !p.pay.lot && !p.pay.pouch && !p.pay.gem && !p.pay.choices?.length;
+    ? !!p.pay.craft : !!p.pay.essence?.length && !p.pay.passivePoints && !p.pay.xp && !p.pay.craft && !p.pay.unique && !p.pay.lot && !p.pay.pouch && !p.pay.gem && !p.pay.choices?.length;
   const protectedIds = new Set(preserved);
   for (const choice of choices) {
     const matching = offers.filter(p => matches(p, choice.lane));
@@ -156,4 +159,50 @@ export function ensureBountyRewardChoices(offers: BountyPosting[], preserved: Re
     p.pay = rollBudgetBountyPay(host, rng, p.pay.level ?? 1, weights, choice.recipe);
     protectedIds.add(p.id);
   }
+}
+
+/** Dynamically promote at most one eligible posting on a fresh slate to offer a
+ *  Passive Point reward when below the exclusive 10-point ceiling (`maxPoints`).
+ *  Preserves protected slate choices (`smith_writ`, `coarse_cache`) and pinned
+ *  offers whenever spare seats exist, and returns true when a Passive Point
+ *  offering was dealt onto `offers`. */
+export function maybeOfferBountyPassivePoint(
+  offers: BountyPosting[],
+  preserved: ReadonlySet<string>,
+  rng: Rng,
+  opts: {
+    playerLevel: number;
+    committedPoints: number;
+    hardHeadroom: number;
+  },
+): boolean {
+  const C = BOUNTY_BOARD_CFG.passives;
+  if (opts.hardHeadroom <= 0 || opts.committedPoints >= C.maxPoints) return false;
+  const localPassives = offers.reduce((n, o) => n + (o.pay.passivePoints ?? 0), 0);
+  if (localPassives >= C.maxPerSlate) return false;
+  const chance = bountyPassiveOfferChance(opts.playerLevel, opts.committedPoints);
+  if (!(chance > 0) || rng.next() >= chance) return false;
+
+  const isCraft = (p: BountyPosting): boolean => !!p.pay.craft;
+  const isPureEssence = (p: BountyPosting): boolean => !!p.pay.essence?.length
+    && !p.pay.passivePoints && !p.pay.xp && !p.pay.craft && !p.pay.unique
+    && !p.pay.lot && !p.pay.pouch && !p.pay.gem && !p.pay.choices?.length;
+  const fresh = offers.filter(p => !p.locked && !preserved.has(p.id) && !p.pay.passivePoints);
+  if (!fresh.length) return false;
+
+  const crafts = offers.filter(isCraft);
+  const essences = offers.filter(isPureEssence);
+  const preferred = fresh.filter(p =>
+    (!isCraft(p) || crafts.length > 1)
+    && (!isPureEssence(p) || essences.length > 1));
+  const pool = preferred.length ? preferred : fresh;
+  const target = rng.pick(pool);
+  const level = target.pay.level ?? 1;
+  const value = Math.max(1, Math.round(BOUNTY_BOARD_CFG.pay.base + BOUNTY_BOARD_CFG.pay.perLevel * level));
+  target.pay = {
+    level,
+    budget: { value, recipe: 'passive_point' },
+    passivePoints: 1,
+  };
+  return true;
 }

@@ -278,20 +278,48 @@ export const BOUNTY_BOARD_CFG = {
    *  (run + account) before the tutorial pinning relaxes to the one
    *  perpetual anchor; `kinds` are the band's weight overrides (0 = off
    *  the young slate — no decrees, no errands until the board is met). */
-  starter: {
-    offers: 2,
-    anchorZone: 'crossroads',
-    youngLedger: 'bounty_done',
-    youngBelow: 3,
-    /** The gather joins the band wherever the ground fits — the Crossroads
-     *  itself carries no harvest rows today, so the young pinned face
-     *  honestly refuses there and the anchor retry deals charge/cull (an
-     *  observation for her walk, not a hack). Young boards never summon
-     *  or decree — the world's own events wait for the full grammar. */
-    kinds: { charge: 1, cull: 1, gather: 1, errand: 0, answer: 0, summons: 0, survey: 0, trail: 0, puzzle: 0 } as Record<string, number>,
-    lanes: { essence: 0.65, pouch: 0, lot: 0, unique: 0, craft: 0.35 },
-  },
-} as const;
+    starter: {
+      offers: 2,
+      anchorZone: 'crossroads',
+      youngLedger: 'bounty_done',
+      youngBelow: 3,
+      /** The gather joins the band wherever the ground fits — the Crossroads
+       *  itself carries no harvest rows today, so the young pinned face
+       *  honestly refuses there and the anchor retry deals charge/cull (an
+       *  observation for her walk, not a hack). Young boards never summon
+       *  or decree — the world's own events wait for the full grammar. */
+      kinds: { charge: 1, cull: 1, gather: 1, errand: 0, answer: 0, summons: 0, survey: 0, trail: 0, puzzle: 0 } as Record<string, number>,
+      lanes: { essence: 0.65, pouch: 0, lot: 0, unique: 0, craft: 0.35 },
+    },
+    /** DYNAMIC PASSIVE POINT OFFERINGS:
+     *  Characters can earn up to `maxPoints` (10) exclusive passive points
+     *  from Bounty Board rewards across a run. Level brackets define the
+     *  expected accumulation curve (1–15: +3, 16–30: +2, 31–55: +3, 56–60: +2)
+     *  which acts as smooth bad-luck protection when behind curve while keeping
+     *  a small baseline roll when ahead of curve (allowing rare lucky streaks
+     *  early, strictly capped at `maxPoints` across earned + in-hand + offered). */
+    passives: {
+      maxPoints: 10,
+      maxPerSlate: 1,
+      ledgerKey: 'bounty_passive_points',
+      brackets: [
+        { minLevel: 1, maxLevel: 15, points: 3 },
+        { minLevel: 16, maxLevel: 30, points: 2 },
+        { minLevel: 31, maxLevel: 55, points: 3 },
+        { minLevel: 56, maxLevel: 60, points: 2 },
+      ] as readonly { minLevel: number; maxLevel: number; points: number }[],
+      /** Slate roll probability when right on the expected curve (deficit = 0). */
+      baseSlateChance: 0.10,
+      /** Maximum slate roll probability under heavy bad-luck protection. */
+      maxSlateChance: 0.85,
+      /** Exponential catch-up rate per missing expected point (deficit > 0). */
+      catchUpRate: 0.65,
+      /** Exponential decay rate per point ahead of expected curve (deficit < 0). */
+      aheadDecay: 0.60,
+      /** Floor slate roll probability when ahead of curve (while < maxPoints). */
+      minAheadSlateChance: 0.015,
+    },
+  } as const;
 
 /** ONE pay lane per posting (the visible price law: the card prints the
  *  exact pay). `essence` is R1; `unique` is R2's two faces (named by id, or
@@ -303,6 +331,8 @@ export interface BountyPay {
   level?: number;
   /** Frozen allocation and recipe for audits; every component below pays. */
   budget?: { value: number; recipe: string };
+  /** Exclusive Bounty passive-point reward (strictly capped at 10 across a run). */
+  passivePoints?: number;
   xp?: number;
   essence?: EssenceCost[];
   /** R5 — THE SMITH'S WRIT (the steady hand, walk 2): a craft credit,
@@ -331,9 +361,10 @@ export interface BountyChoiceSpec {
 }
 
 /** Primary visual reward lane for scannable card styling on the board. */
-export type BountyPayLane = 'unique' | 'craft' | 'lot' | 'gem' | 'pouch' | 'xp' | 'essence';
+export type BountyPayLane = 'passive' | 'unique' | 'craft' | 'lot' | 'gem' | 'pouch' | 'xp' | 'essence';
 
 export function bountyPayLane(pay: BountyPay): BountyPayLane {
+  if (pay.passivePoints) return 'passive';
   if (pay.unique || pay.choices?.some(c => c.pool === 'unique')) return 'unique';
   if (pay.craft || pay.choices?.some(c => c.pool === 'craft')) return 'craft';
   if (pay.gem || pay.choices?.some(c => c.pool === 'gem')) return 'gem';
@@ -404,6 +435,7 @@ export interface BountyReceipt {
   pay: string;
   failed: boolean;
   at: number;
+  passivePoints?: number;
   xp?: number;
   essence?: { id: EssenceId; label: string; color: string; count: number }[];
   items: BountyReceiptItem[];
@@ -466,6 +498,7 @@ export function clonePosting(p: BountyPosting): BountyPosting {
     pay: {
       ...(p.pay.level !== undefined ? { level: p.pay.level } : {}),
       ...(p.pay.budget ? { budget: { ...p.pay.budget } } : {}),
+      ...(p.pay.passivePoints ? { passivePoints: p.pay.passivePoints } : {}),
       ...(p.pay.xp !== undefined ? { xp: p.pay.xp } : {}),
       ...(p.pay.essence ? { essence: p.pay.essence.map(c => ({ ...c })) } : {}),
       ...(p.pay.unique ? { unique: { ...p.pay.unique } } : {}),
@@ -878,6 +911,46 @@ export function describeBountyChoice(c: BountyChoiceSpec): string {
   return `Choose ${c.pick} of ${c.of} ${c.category ?? 'equipment'} items (Magic/Rare)`;
 }
 
+/** Smooth piecewise-linear expected cumulative Bounty passive points at `level`
+ *  across `BOUNTY_BOARD_CFG.passives.brackets`:
+ *  Lv 1–15 → +3 (3 at 15), Lv 16–30 → +2 (5 at 30),
+ *  Lv 31–55 → +3 (8 at 55), Lv 56–60 → +2 (10 at 60+). */
+export function bountyExpectedPassives(level: number): number {
+  const C = BOUNTY_BOARD_CFG.passives;
+  const lvl = Math.max(1, level);
+  let expected = 0;
+  for (const b of C.brackets) {
+    if (lvl < b.minLevel) break;
+    const span = Math.max(1, b.maxLevel - b.minLevel + 1);
+    const progressed = Math.min(span, lvl - b.minLevel + 1);
+    expected += (progressed / span) * b.points;
+  }
+  return Math.min(C.maxPoints, expected);
+}
+
+/** Dynamic probability [0, 1] of dealing a Passive Point bounty on a fresh slate.
+ *  - Hard ceiling: 0 once `committedPoints >= maxPoints` (10).
+ *  - Bad-luck protection (`deficit > 0`): ramps smoothly toward `maxSlateChance`
+ *    the further `committedPoints` lags behind `bountyExpectedPassives(level)`.
+ *  - Ahead of curve (`deficit < 0`): decays gently toward `minAheadSlateChance`
+ *    so an absurdly lucky player can still accumulate up to 10 early, then stop. */
+export function bountyPassiveOfferChance(level: number, committedPoints: number): number {
+  const C = BOUNTY_BOARD_CFG.passives;
+  if (committedPoints >= C.maxPoints) return 0;
+  const expected = bountyExpectedPassives(level);
+  const deficit = expected - Math.max(0, committedPoints);
+  if (deficit >= 0) {
+    return Math.min(
+      C.maxSlateChance,
+      C.baseSlateChance + (C.maxSlateChance - C.baseSlateChance) * (1 - Math.exp(-C.catchUpRate * deficit)),
+    );
+  }
+  return Math.max(
+    C.minAheadSlateChance,
+    C.baseSlateChance * Math.exp(C.aheadDecay * deficit),
+  );
+}
+
 /** One line describing a pay spec (card faces + notices — the visible
  *  price law: the exact pay, printed). */
 export function describeBountyPay(pay: BountyPay): string {
@@ -887,6 +960,7 @@ export function describeBountyPay(pay: BountyPay): string {
   const budget = pay.level === undefined || !hasItemBudget ? '' : ` · item Lv ${pay.level}`
     + (pay.unique || pay.lot || hasGearChoice ? ` · requires Lv ${levelReqForTier(tierForIlvl(pay.level))}` : '');
   return [
+    pay.passivePoints ? `${pay.passivePoints} Passive Point${pay.passivePoints === 1 ? '' : 's'}` : '',
     ...(['craft', 'unique', 'lot', 'gem', 'pouch'] as const).map(k => describeBountyLane({ [k]: pay[k] })),
     ...(pay.choices ?? []).map(describeBountyChoice),
     ...(pay.essence ?? []).map(c => `${c.count} ${ESSENCES[c.essence]?.label ?? c.essence}`),

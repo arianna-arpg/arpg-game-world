@@ -309,7 +309,7 @@ import { VOYAGE_CFG, VOYAGE_ZONE_ID, ISLAND_FIELD, islandsNear, islandAtCell, ty
 import { VOYAGE_ISLANDS } from '../data/voyageIslands';
 import { shipOf, type ShipDef } from '../data/ships';
 import { expandedTown, townTier, townSiteAt, townSiteStructure, townStationFeatures, TOWN_TIERS, type TownSiteId } from '../data/townBuild';
-import { bountyEssenceMix, rollBudgetBountyPay, ensureBountyRewardChoices } from '../data/bountyRewards';
+import { bountyEssenceMix, rollBudgetBountyPay, ensureBountyRewardChoices, maybeOfferBountyPassivePoint } from '../data/bountyRewards';
 import {
   BOUNTY_BOARD_CFG, BOUNTY_KINDS, bountyChargePay, bountyPayLane, bountySourceRows, bountyUniquePool, clonePosting, describeBountyPay, liveBountyBand, postingQuestDef, rollBountyPay,
   type BountyBoardReward, type BountyChoiceSpec, type BountyKindRow, type BountyPayLane, type BountyReceipt, type BountyReceiptItem, type BountyRewardChoiceGroup, type BountyTargetRef,
@@ -25784,13 +25784,70 @@ export class World {
         }
       }
     }
-    if (!standing) ensureBountyRewardChoices(offers, preservedRewardIds,
-      { pickGemId: (level, r) => this.pickBountyGemId(level, r) }, rng, band?.lanes ?? BOUNTY_BOARD_CFG.lanes.weights);
+    if (!standing) {
+      ensureBountyRewardChoices(offers, preservedRewardIds,
+        { pickGemId: (level, r) => this.pickBountyGemId(level, r) }, rng, band?.lanes ?? BOUNTY_BOARD_CFG.lanes.weights);
+      if (!band) {
+        const earned = this.bountyPassivePointsEarned();
+        const inHand = this.bountyPassivePointsInHand();
+        const localPassives = offers.reduce((n, o) => n + (o.pay.passivePoints ?? 0), 0);
+        const otherOffers = this.bountyOffers.filter(o => o.boardId !== boardId);
+        const remotePinned = otherOffers.filter(o => o.locked).reduce((n, o) => n + (o.pay.passivePoints ?? 0), 0);
+        const remoteUnpinned = otherOffers.filter(o => !o.locked && (o.pay.passivePoints ?? 0) > 0);
+        const committedPoints = earned + inHand + localPassives + remotePinned;
+        const hardHeadroom = BOUNTY_BOARD_CFG.passives.maxPoints - committedPoints;
+        const passiveRng = new Rng((this.manifest.seed ^ hashStr(`${seedKey}:passive`)) >>> 0);
+        if (maybeOfferBountyPassivePoint(offers, preservedRewardIds, passiveRng, {
+          playerLevel: this.player.level,
+          committedPoints,
+          hardHeadroom,
+        })) {
+          let totalCommitted = committedPoints + 1
+            + remoteUnpinned.reduce((n, o) => n + (o.pay.passivePoints ?? 0), 0);
+          for (const ro of remoteUnpinned) {
+            if (totalCommitted <= BOUNTY_BOARD_CFG.passives.maxPoints) break;
+            totalCommitted -= ro.pay.passivePoints ?? 0;
+            this.downgradeBountyPassiveOffer(ro);
+          }
+        }
+      }
+    }
     // THE MERGE (the kinship): this board's fresh slate replaces only its
     // own postings — every other board's standing offers ride untouched.
     this.bountyOffers = [...this.bountyOffers.filter(o => o.boardId !== boardId), ...offers];
     bs.armedBeat = beat;
     this.charDirty = true;
+  }
+
+  /** Total passive points earned from Bounty Board rewards in this run (0..10). */
+  bountyPassivePointsEarned(): number {
+    return Math.max(0, Math.min(
+      BOUNTY_BOARD_CFG.passives.maxPoints,
+      Math.floor(this.ledger[BOUNTY_BOARD_CFG.passives.ledgerKey] ?? 0),
+    ));
+  }
+
+  /** Total passive points currently held in active Bounty hands across all boards. */
+  bountyPassivePointsInHand(): number {
+    return this.bountyHands.reduce((n, h) => n + Math.max(0, h.pay.passivePoints ?? 0), 0);
+  }
+
+  /** Replace an unaccepted passive-point offer with a deterministic standard
+   *  reward at its frozen target level so ceiling headroom is never exceeded. */
+  private downgradeBountyPassiveOffer(p: BountyPosting): void {
+    if (!p.pay.passivePoints) return;
+    const level = Math.max(1, p.pay.level ?? p.challengeLevel ?? p.expedition?.level ?? this.zoneMap[p.zoneId]?.level ?? 1);
+    const rng = new Rng((this.manifest.seed ^ hashStr(`bountydowngrade:${p.id}`)) >>> 0);
+    const band = liveBountyBand(this, p.boardId);
+    p.pay = {
+      ...rollBudgetBountyPay(
+        { pickGemId: (lvl, r) => this.pickBountyGemId(lvl, r) },
+        rng,
+        level,
+        band?.lanes ?? BOUNTY_BOARD_CFG.lanes.weights,
+      ),
+      level,
+    };
   }
 
   /** Shared route policy: callers receive evidence, never map knowledge. */
@@ -25852,6 +25909,23 @@ export class World {
       this.notice(`The bounty is annulled — ${reason}. The hand is free.`, BOUNTY_BOARD_CFG.accent, 15, 'civic');
       this.charDirty = true;
     }
+    // THE PASSIVE CEILING GUARD: earned + in-hand + all standing offers must
+    // never exceed BOUNTY_BOARD_CFG.passives.maxPoints (10), ensuring players
+    // holding multiple bounties never exceed 10 or accept a wasted reward.
+    let allowedOffered = Math.max(
+      0,
+      BOUNTY_BOARD_CFG.passives.maxPoints - this.bountyPassivePointsEarned() - this.bountyPassivePointsInHand(),
+    );
+    const passiveOffers = this.bountyOffers.filter(o => (o.pay.passivePoints ?? 0) > 0);
+    for (const o of [...passiveOffers.filter(x => x.locked), ...passiveOffers.filter(x => !x.locked)]) {
+      const pts = o.pay.passivePoints ?? 0;
+      if (pts <= allowedOffered) {
+        allowedOffered -= pts;
+      } else {
+        this.downgradeBountyPassiveOffer(o);
+        this.charDirty = true;
+      }
+    }
   }
 
   /** ACCEPT a posting off the slate: THE ONE-HAND LAW folded PER BOARD (the
@@ -25886,6 +25960,13 @@ export class World {
       this.notice('The approach is blocked or beyond this board’s travel budget. The posting remains on the slate.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
       return false;
     }
+    if (p.pay.passivePoints
+      && this.bountyPassivePointsEarned() + this.bountyPassivePointsInHand() + p.pay.passivePoints > BOUNTY_BOARD_CFG.passives.maxPoints) {
+      this.downgradeBountyPassiveOffer(p);
+      this.notice('Passive point bounty limit reached — this posting now offers standard rewards.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
+      this.charDirty = true;
+      return false;
+    }
     const actRefusal = row.accept?.(this, p) ?? null;
     if (actRefusal) {
       this.bountyOffers.splice(i, 1);
@@ -25896,6 +25977,7 @@ export class World {
     this.bountyOffers.splice(i, 1);
     this.bountyHands.push(p);
     this.activeQuests.push({ questId: p.id, zoneId: p.zoneId, fieldDone: false });
+    if (p.pay.passivePoints) this.reconcileBounties();
     // THE CLAIM LANE's veil, per kind and face (walk-1 card 4): a charge or
     // a lift-face errand TELLS you the way; the omen-face errand keeps
     // discovery the ask — no lift, an aging omen instead (bountyOmens).
@@ -26018,6 +26100,11 @@ export class World {
       return false;
     }
     const copy = row.copy(this, p);
+    const maxPassives = BOUNTY_BOARD_CFG.passives.maxPoints;
+    const earnedPassives = this.bountyPassivePointsEarned();
+    const grantPassives = p.pay.passivePoints
+      ? Math.max(0, Math.min(p.pay.passivePoints, maxPassives - earnedPassives))
+      : 0;
     const receipt: BountyReceipt = {
       boardId: p.boardId,
       title: copy.title,
@@ -26025,6 +26112,7 @@ export class World {
       pay: describeBountyPay(p.pay),
       failed: false,
       at: this.time,
+      ...(grantPassives > 0 ? { passivePoints: grantPassives } : {}),
       ...(p.pay.xp ? { xp: p.pay.xp } : {}),
       ...(p.pay.essence?.length ? {
         essence: p.pay.essence.map(c => ({
@@ -26039,8 +26127,15 @@ export class World {
     const aq = this.activeQuests.find(e => e.questId === id);
     if (aq) this.onQuestZoneCleared(aq, undefined, seat); // pays essence + xp + stamps (the bounty branch)
     // The richer lanes (unique/lot/pouch/gem/craft) pay HERE with the turning
-    // seat in hand, placing directly into the pack (with owed ground overflow).
+    // seat in hand, placing onto the Claim Shelf; passive points credit the
+    // turning seat directly and stamp the run's exclusive 10-point ledger.
     this.payBountyLanes(p, seat, receipt);
+    if (grantPassives > 0) {
+      seat.meta.passivePoints += grantPassives;
+      bumpLedger(this.ledger, BOUNTY_BOARD_CFG.passives.ledgerKey, grantPassives);
+      notePickup(this.pickupFeed, seat.id, 'Passive Point', '#a0e8ff', this.time, grantPassives);
+      this.markMetaDirty(seat);
+    }
     row.collectBounty?.(this, p);
     this.bountyHands = this.bountyHands.filter(h => h.id !== id);
     this.charDirty = true;
@@ -26048,7 +26143,7 @@ export class World {
     // Celebratory world-space burst on successful claim so the turn-in lands
     // both in the world and in the Payout Showcase.
     const topItem = receipt.items.find(it => it.rarity === 'unique' || it.rarity === 'legendary');
-    const burstColor = topItem ? topItem.color : BOUNTY_BOARD_CFG.accent;
+    const burstColor = topItem ? topItem.color : grantPassives > 0 ? '#7ee8ff' : BOUNTY_BOARD_CFG.accent;
     this.flashes.push({
       fx: worldMoment('bountyPaid'),
       pos: vec(seat.actor.pos.x, seat.actor.pos.y),

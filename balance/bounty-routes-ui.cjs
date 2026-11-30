@@ -42,6 +42,8 @@ app.whenReady().then(async () => {
       w.update=()=>{}; // Keep the visual fixtures fixed while the two viewports are captured.
       const base={boardId:'lastlight',beat:0,zoneId:'crossroads'};
       w.bountyOffers=[
+        {...base,id:'bounty_ui_passive',kind:'charge',
+          pay:{level:8,passivePoints:1}},
         {...base,id:'bounty_ui_survey',kind:'survey',zoneId:'lastlight',survey:{count:3,zones:[],minLevel:1},
           pay:{level:8,xp:80,essence:[{essence:'coarse',count:3},{essence:'glimmering',count:2}]}},
         {...base,id:'bounty_ui_hunt',kind:'cull',cull:{count:4,claimed:0},
@@ -59,6 +61,7 @@ app.whenReady().then(async () => {
       })()`);
       fs.writeFileSync(path.join(dir,`bounty-quality-${width}.json`),JSON.stringify(result,null,2));
       assert(result.text.includes('Route: your choice'));
+      assert(result.text.includes('1 Passive Point'));
       assert(result.text.includes('80 XP')); assert(result.text.includes('rarer odds'));
       assert(result.text.includes('empowered marks'));
       assert(result.rect[0]>=-1 && result.rect[0]+result.rect[2]<=width+1);
@@ -76,6 +79,7 @@ app.whenReady().then(async () => {
         {...base,id:'bounty_ui_settled',kind:'charge',
           pay:{
             level:8,
+            passivePoints:1,
             unique:{random:true,focused:true},
             choices:[
               {pick:1,of:3,pool:'gear',category:'ring'},
@@ -106,7 +110,7 @@ app.whenReady().then(async () => {
       };
     })()`);
     assert(shelfRes.hasShelf && shelfRes.isHigh, 'Claim Shelf must highlight posted Unique reward');
-    assert(/bounty completed/i.test(shelfRes.text) && shelfRes.text.includes('+120 XP'));
+    assert(/bounty completed/i.test(shelfRes.text) && shelfRes.text.includes('+1 Passive Point') && shelfRes.text.includes('+120 XP'));
     assert.equal(shelfRes.nests.length, 2, 'Two independent Choice Nests must render');
     assert(shelfRes.btnAlign && shelfRes.btnAlign.topDiff <= 1 && shelfRes.btnAlign.hDiff <= 1, 'Inventory and Take All buttons must be pixel-aligned');
     assert(shelfRes.acceptEnabled, 'Accepting next bounty must stay enabled while rewards are deferred on the shelf');

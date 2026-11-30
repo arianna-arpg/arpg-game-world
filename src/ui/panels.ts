@@ -10380,7 +10380,8 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   private bountyViewFingerprint(v: ReturnType<World['bountyBoardView']>): string {
     const r = v.receipt ? {
       at: v.receipt.at, boardId: v.receipt.boardId, title: v.receipt.title, failed: v.receipt.failed,
-      xp: v.receipt.xp, essence: v.receipt.essence, items: v.receipt.items.map(i => [i.uid, i.delivery]),
+      passivePoints: v.receipt.passivePoints, xp: v.receipt.xp, essence: v.receipt.essence,
+      items: v.receipt.items.map(i => [i.uid, i.delivery]),
     } : null;
     const rw = v.rewards.map(x => [x.uid, x.group?.id ?? '', x.group?.remaining ?? 0]);
     return JSON.stringify([v.offers, v.hands, rw, r]);
@@ -10439,7 +10440,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         </div>`;
       } else {
         const isHigh = r.items.some(it => it.rarity === 'unique' || it.rarity === 'legendary');
+        const isPassive = !isHigh && (r.passivePoints ?? 0) > 0;
         const currencyChips: string[] = [];
+        if (r.passivePoints) {
+          currencyChips.push(`<span class="bounty-currency-chip is-passive"><span aria-hidden="true">✧</span> +${r.passivePoints} Passive Point${r.passivePoints === 1 ? '' : 's'}</span>`);
+        }
         for (const e of r.essence ?? []) {
           const glyph = ESSENCES[e.id]?.glyph ?? '◆';
           currencyChips.push(`<span class="bounty-currency-chip" style="color:${esc(e.color)}"><span aria-hidden="true">${glyph}</span> +${e.count} ${esc(e.label)}</span>`);
@@ -10447,7 +10452,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         if (r.xp) {
           currencyChips.push(`<span class="bounty-currency-chip" style="color:#9ad4ff"><span aria-hidden="true">✦</span> +${r.xp} XP</span>`);
         }
-        receiptHtml = `<div class="bounty-receipt${isHigh ? ' is-high' : ''}">
+        receiptHtml = `<div class="bounty-receipt${isHigh ? ' is-high' : isPassive ? ' is-passive' : ''}">
           <div class="bounty-payout-head"${!currencyChips.length && !r.fallbackNote ? ' style="margin-bottom:0"' : ''}>
             <div>
               <div class="bounty-payout-kicker">✦ Bounty Completed</div>
