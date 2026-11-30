@@ -90,7 +90,7 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
       </div>
       <button data-interface-default>Restore default preview</button>
       <p class="wd-note" data-interface-note role="status">Saved on this device across characters.</p>
-    </div></div>`, footer:'<button class="wd-primary" data-interface-save>Save interface style</button><button data-interface-back>Back to Wardrobe</button>' });
+    </div></div>`, footer:'<button class="wd-primary" data-interface-save>Save interface style</button><button data-interface-back data-front-back>Back to Wardrobe</button>' });
   const preview = root.querySelector<HTMLElement>('[data-interface-preview]')!;
   decorateInventoryPanel(preview);
   const note = root.querySelector<HTMLElement>('[data-interface-note]')!;

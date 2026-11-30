@@ -383,7 +383,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
         <div data-wd-skill-wrap></div>
         <div class="wd-grid"></div>
         <div class="wd-detail"></div>
-      </div></div>`, footer:'<button data-wd-back>Back</button>' });
+      </div></div>`, footer:'<button data-wd-back data-front-back>Back</button>' });
     shellEl = root.querySelector<HTMLElement>(':scope > [data-interface-page="wardrobe"]');
 
     root.querySelector('[data-wd-casting]')!.addEventListener('click', () => {

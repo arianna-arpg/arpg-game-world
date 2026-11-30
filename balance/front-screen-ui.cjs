@@ -2,15 +2,17 @@
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const { startGameServer } = require('../launcher/server.cjs');
+const { makeTempDir } = require('../scripts/temp-dir.cjs');
+const scratch = makeTempDir('hollow-front-screen-');
 const reports = path.join(__dirname, 'reports');
 fs.mkdirSync(reports, { recursive: true });
-app.setPath('userData', path.join(reports, 'front-screen-profile-' + process.pid));
+app.setPath('userData', path.join(scratch, 'profile'));
 app.disableHardwareAcceleration();
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 app.whenReady().then(async () => {
   const server = await startGameServer({
     root: path.resolve(__dirname, '..', process.env.HOLLOW_WAKE_QA_DIST || 'dist'),
-    savesDir: path.join(reports, 'front-screen-saves-' + process.pid),
+    savesDir: path.join(scratch, 'saves'),
   });
   const win = new BrowserWindow({ show: false, width: 1600, height: 1000,
     webPreferences: { offscreen: true, backgroundThrottling: false } });
@@ -18,6 +20,11 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', e => { if (e.level === 'error') report.errors.push(e.message); });
   const run = (fn, ...args) => win.webContents.executeJavaScript('(' + fn + ')(' + args.map(v => JSON.stringify(v)).join(',') + ')');
   const click = async sel => { await run(s => { const el=document.querySelector(s); if (!el) throw Error('Missing control: '+s); el.click(); }, sel); await pause(100); };
+  const escape = async () => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    await pause(100);
+  };
   const shot = async name => {
     await pause(180); win.webContents.invalidate(); await pause(100);
     const file = path.join(reports, 'front-screen-' + name + '.png');
@@ -86,7 +93,24 @@ app.whenReady().then(async () => {
     await run(() => __game.ui.setContinueSave({ classId: 'warrior', name: 'Returning soul', level: 12, modeId: 'mortal' }));
     assert(await run(() => !!document.querySelector('#start-menu .options-body')));
     await shot('options');
-    await click('#start-menu #esc-back');
+    await click('[data-opttab="controls"]');
+    await click('#start-menu [data-rebind]');
+    await escape();
+    assert(await run(() => !__game.ui.armedRebind && !!document.querySelector('#start-menu .options-body')));
+    await click('[data-options-wardrobe]');
+    for (const editor of ['[data-wd-interface]','[data-wd-cursor]']) {
+      await click(editor); await escape();
+      assert(await run(() => !!document.querySelector('#start-menu [data-wd-back]')));
+    }
+    // A held Escape from the editor must not take a second step through Wardrobe.
+    await run(() => window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',repeat:true,bubbles:true})));
+    assert(await run(() => !!document.querySelector('#start-menu [data-wd-back]')));
+    await escape();
+    assert(await run(() => document.activeElement.matches('[data-options-wardrobe]')));
+    await escape();
+    assert.equal(await run(() => document.activeElement.id), 'sm-keys');
+    await escape();
+    assert(await run(() => !!document.querySelector('#start-menu .front-screen')));
     assert.equal(await run(() => document.querySelector('.front-primary').id), 'sm-continue');
     await run(() => {
       document.querySelector('#sm-chronicle').focus();
@@ -107,6 +131,13 @@ app.whenReady().then(async () => {
     await click('#sm-start');
     assert.equal(await run(() => __frontQA.action), 'begin');
     report.checks.push('Begin, Continue and co-op dispatch; atmosphere pauses, survives refresh and hides during play');
+    await run(() => { __game.ui.onBeginRun = null; __frontShow(); });
+    await click('#sm-start'); await click('#event-weights-btn'); await escape();
+    assert(await run(() => !!document.querySelector('#class-select:not(.hidden) #class-back')));
+    await escape();
+    assert(await run(() => !!document.querySelector('#start-menu:not(.hidden) .front-screen')));
+    await run(() => { __game.ui.onBeginRun = () => { __frontQA.action='begin'; }; });
+    report.checks.push('Escape follows the front menu, class setup and nested Wardrobe routes; held presses and key assignment take one step');
     await run(() => {
       const a = __game.account(); a.level = 24; a.ledger.prologue_lived = 1; a.ledger.account_deaths = 1;
       a.credits = 120;
@@ -135,7 +166,8 @@ app.whenReady().then(async () => {
     assert(await run(() => !!document.querySelector('.roster-notice[role="status"]')));
     await click('#sm-imm-vault');
     assert.equal(await run(() => document.querySelector('#account-screen .side-screen').dataset.context),'entrance');
-    await click('#acct-close'); await click('#seal-back');
+    await escape(); await escape();
+    assert(await run(() => !document.querySelector('#seal-go') && !!document.querySelector('#acct-close')));
     assert.equal(await run(() => __game.account().credits),120);
     await click('#acct-close'); await click('#seal-go');
     assert(await run(() => !!document.querySelector('#start-menu:not(.hidden) [data-screen="immortals"]')));
@@ -170,7 +202,9 @@ app.whenReady().then(async () => {
     assert(await run(() => !!document.querySelector('#start-menu:not(.hidden) .front-screen')));
     await click('#sm-chronicle');
     assert(await run(() => !document.querySelector('#account-screen').classList.contains('hidden')));
-    await click('#chron-close');
+    await run(() => document.activeElement.blur());
+    await escape();
+    assert.equal(await run(() => document.activeElement.id),'sm-chronicle');
     report.checks.push('Veteran gates, fallen vessel protection, roster resume, Vault and Chronicle routes');
 
 
@@ -211,7 +245,7 @@ app.whenReady().then(async () => {
       document.querySelector('.vault-body').scrollTop===__frontQA.vaultScroll));
     await click('#acct-codex'); await click('[data-cx-back]');
     assert.equal(await run(() => __game.account().credits),120);
-    await click('#acct-wardrobe'); await click('[data-wd-back]');
+    await click('#acct-wardrobe'); await escape();
     assert.equal(await run(() => document.querySelector('#account-screen .side-screen').dataset.context), 'entrance');
     await click('#acct-close');
     assert(await run(() => !!document.querySelector('#seal-go')));
@@ -262,6 +296,20 @@ app.whenReady().then(async () => {
           return logo && logo.naturalWidth>0 && logo.alt==='Hollow Wake';
         }), kind+' wears the shared title and insignia');
         assert(bounds.fits && bounds.bodyHeight > 24 && bounds.reachable, kind+' '+[width,height,scale]+' '+JSON.stringify(bounds));
+        if (kind==='chronicle') {
+          const ribbon = await run(() => {
+            const shell=document.querySelector('[data-screen="chronicle"]'), nav=shell.querySelector('.side-nav'), body=shell.querySelector('.side-scroll');
+            const tabs=[...nav.querySelectorAll('button')], positions=() => tabs.map(b=>b.getBoundingClientRect().top);
+            const before=positions(); body.scrollTop=body.scrollHeight;
+            const fixed=positions().every((v,i)=>v===before[i]);
+            const reachable=tabs.every(button=>{
+              const r=button.getBoundingClientRect();
+              return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+            });
+            return fixed && reachable && body.scrollTop>0 && nav.scrollWidth<=nav.clientWidth+1 && nav.scrollHeight<=nav.clientHeight+1;
+          });
+          assert(ribbon,'Chronicle sort ribbon stays fully reachable while records scroll at '+[width,height,scale]);
+        }
         if (kind==='vault') {
           const shelves = await run(() => [...document.querySelectorAll('[data-vtab]')].map(button => button.dataset.vtab));
           assert(shelves.length > 1, 'Fixture has multiple Vault shelves');
@@ -304,7 +352,7 @@ app.whenReady().then(async () => {
         assert.equal(await run(() => document.querySelector('.panel:not(.hidden) .side-foot').getBoundingClientRect().top), before, 'Footer stays put');
         await run(() => { document.querySelector('.panel:not(.hidden) .side-scroll').scrollTop=0; });
         if ((width===1600 || width===390) && scale===1) await shot('side-'+kind+'-'+width);
-        await click(close);
+        if (kind==='immortals') await escape(); else await click(close);
       }
     }
     report.checks.push('Vault, Chronicle, Options, Immortal Vessels and Codex keep readable scrolling regions and reachable fixed controls across five viewport/scale combinations');
@@ -415,10 +463,13 @@ app.whenReady().then(async () => {
       assert(await run(() => __frontDialogFits(__frontLobbyPanel())), `Co-op controls ${w}x${h}/${scale}`);
       await run(() => Array.from(__frontLobbyPanel().querySelectorAll('button')).find(b => b.textContent === 'Join a Game').click());
       assert(await run(() => __frontDialogFits(__frontLobbyPanel())), `Co-op invite form ${w}x${h}/${scale}`);
-      await run(() => Array.from(__frontLobbyPanel().querySelectorAll('button')).find(b => b.textContent === 'Close').click());
+      await run(() => __frontLobbyPanel().querySelector('textarea').focus());
+      await escape();
+      assert(await run(() => !document.querySelector('.interface-dialog textarea')));
       await click('#sm-exit');
       assert(await run(() => !!document.querySelector('#sm-exit-back') && __frontDialogFits(document.querySelector('#start-menu'))), `Browser exit controls ${w}x${h}/${scale}`);
-      await click('#sm-exit-back');
+      await escape();
+      assert(await run(() => !!document.querySelector('#start-menu .front-screen')));
     }
     win.setContentSize(1280,720);
     await run(() => document.documentElement.style.setProperty('--ui-scale', '1'));
