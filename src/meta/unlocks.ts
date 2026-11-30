@@ -112,6 +112,8 @@ interface UnlockBase {
   earned?: boolean;
   /** Surface the service only when at least one Memory is eligible. */
   requiresMemoryCommission?: boolean;
+  /** Optional named section override when grouping a multi-kind Vault shelf. */
+  section?: 'reliquary';
 }
 
 export type Unlockable =
@@ -1108,6 +1110,7 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   //     construction. -------------------------------------------------------
   ...CONTAINER_DEFS.flatMap(c => c.ladder.flatMap((rung, i): Unlockable[] => rung.rewardOnly ? [] : [{
     id: `feat_${rung.feature}`, kind: 'feature', cost: rung.cost, reqLevel: 0,
+    ...(c.id === 'reliquary' ? { section: 'reliquary' as const } : {}),
     ...(i === 0
       ? (c.foundLedger ? { reqLedger: c.foundLedger } : {})
       : { requiresFeature: c.ladder[i - 1].feature }),
@@ -1652,18 +1655,18 @@ export const VAULT_TABS: readonly VaultTabDef[] = [
     emptyNote: 'No vessel lies fallen. May it stay that way.',
   },
   {
+    id: 'gems', label: 'Memories', kinds: ['memory', 'skill', 'support', 'graft'],
+    blurb: 'Attune active Playstyle Banners to discover Arts and Inscriptions for your permanent pools.',
+    emptyNote: 'No eligible Memories remain for these purchases. New catalog entries join automatically.',
+  },
+  {
     id: 'classes', label: 'Classes', kinds: ['slot', 'class', 'classtier'], rumors: true,
     blurb: 'Discover classes through play. Newly earned classes wait here to be unlocked, free of charge. Class Slots offer more choices at each new beginning; Mastery opens alternate starting arts.',
     emptyNote: 'More class choices and Mastery become available as your account grows.',
   },
   {
-    id: 'gems', label: 'Memories & Power', kinds: ['memory', 'power', 'skill', 'support', 'graft'],
-    blurb: 'Discover Memories, awaken deeper arts, and unlock lasting account power.',
-    emptyNote: 'No eligible Memories remain for these purchases. New catalog entries join automatically.',
-  },
-  {
-    id: 'town', label: 'Town', kinds: ['feature', 'storage'], fallback: true,
-    blurb: 'Lastlight grows by purchase: stations and services, counter privileges, hulls and routes, and account-wide features.',
+    id: 'town', label: 'Town', kinds: ['feature', 'power', 'storage'], fallback: true,
+    blurb: 'Lastlight grows by purchase: stations and services, counter privileges, the Reliquary and its Oracle stash, hulls and routes, and account-wide features.',
     emptyNote: 'Nothing to raise in town right now; milestones out in the world surface more.',
   },
   {
@@ -1682,11 +1685,38 @@ export const VAULT_TABS: readonly VaultTabDef[] = [
  *  line. Total by type: a new catalog kind fails the build here until it
  *  gets a name. */
 export const VAULT_KIND_LABELS: Record<UnlockKind, string> = {
-  power: 'Account Power', storage: 'Storage',
+  power: 'Reliquary', storage: 'Reliquary',
   slot: 'Class Slots', class: 'Classes', classtier: 'Mastery', skill: 'Art Pools',
   support: 'Inscription Pools', feature: 'Town & Features', package: 'World Events',
-  graft: 'Art Grafts', resurrect: 'Fallen Vessel', memory: 'Memory Unlocks',
+  graft: 'Art Grafts', resurrect: 'Fallen Vessel', memory: 'Memories',
 };
+
+/** Resolved section label for an Unlockable — unifies Reliquary container rungs,
+ *  Empowerment, and Relic Stash pages under a single 'Reliquary' section on Town. */
+export function vaultSectionLabel(u: Unlockable): string {
+  if (u.section === 'reliquary' || u.kind === 'power' || u.kind === 'storage') return 'Reliquary';
+  return VAULT_KIND_LABELS[u.kind];
+}
+
+/** Group a multi-kind shelf's rows into ordered sections without duplicating headers. */
+export function vaultSectionsFor(rows: readonly Unlockable[]): { label: string; rows: Unlockable[] }[] {
+  const order: string[] = [];
+  for (const k of vaultKindOrder()) {
+    const lbl = VAULT_KIND_LABELS[k];
+    if (!order.includes(lbl)) order.push(lbl);
+  }
+  const byLabel = new Map<string, Unlockable[]>();
+  for (const u of rows) {
+    const lbl = vaultSectionLabel(u);
+    if (!order.includes(lbl)) order.push(lbl);
+    const bucket = byLabel.get(lbl);
+    if (bucket) bucket.push(u);
+    else byLabel.set(lbl, [u]);
+  }
+  return order
+    .map(label => ({ label, rows: byLabel.get(label) ?? [] }))
+    .filter(s => s.rows.length > 0);
+}
 
 /** The shelf a kind sits on ,  its explicit seat first, else the fallback
  *  shelf (the fold law: never invisible; the probe keeps the fold unused). */
@@ -1750,7 +1780,7 @@ export function vaultShelfCensus(a: Account): VaultShelfCensus[] {
   const rumorsAll = shroudedClassUnlocks(a);
   const pendingAll = pendingClassUnlocks(a);
   const sealedAll = sealedUnlocks(a).map(s => s.u);
-  const hasMemoryReceipts = Object.keys(a.memoryReceipts).length > 0;
+  const hasMemoryReceipts = Object.keys(a.memoryReceipts).some(id => id !== 'memory_secondary' || MEMORY_UNLOCK_CFG.secondary.vault);
   return VAULT_TABS.map(t => {
     const stock = t.owned ? [] : avail.filter(u => vaultSeatOf(u.kind).id === t.id);
     const owned = t.owned ? ownedAll : ownedAll.filter(u => vaultSeatOf(u.kind).id === t.id);

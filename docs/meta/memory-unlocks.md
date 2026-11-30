@@ -24,9 +24,12 @@ starting points for playtesting, not settled balance.
   - **Shared Investment & Discovery-Only Scope:** Partial Mortal Essence
     investment (`Account.invested.memory_discovery`) is shared across all Banners
     so weekly rotations never strand invested Essence. Banners apply strictly to
-    Memory Discovery (`memory_discovery`); Awakening (`memory_secondary`) remains
-    separate while Awakening progression is evaluated independently. Active
-    Featured Banners are promoted on the main front-page menu once the Vault opens.
+    Memory Discovery (`memory_discovery`). Active Featured Banners are promoted on
+    the main front-page menu once the Vault opens, while the **Memories** ribbon sits
+    first in the Vault (`Memories → Classes → Town → Events`), the `Memory reveals`
+    (`Cinematic` / `Instant`) preference lives in the Vault footer, and **The Unbound
+    Archive** embeds the full `Discover a Memory · Pool & Odds` browser directly inside
+    its stage.
 - **Art Awakening (Play + Legendary Convergence):** The 90 Mortal Essence Vault Awakening
   purchase is retired (`MEMORY_UNLOCK_CFG.secondary.vault = false`); any partial legacy
   investment transfers automatically to Discovery. Awakening is now earned in play through

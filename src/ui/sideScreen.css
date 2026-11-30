@@ -57,16 +57,31 @@
 :is(#start-menu, #account-screen, #escape-menu) .side-screen .acct-head {
   font-size: 12px; line-height: 1.7; color: var(--side-muted); margin-bottom: 16px;
 }
+:is(#start-menu, #account-screen, #escape-menu) .side-screen .acct-head:empty {
+  display: none; margin: 0;
+}
 :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-scroll {
   flex: 1 1 auto; min-height: 0; padding: 20px 28px 28px; overflow: auto;
   scrollbar-width: thin; scrollbar-color: var(--side-accent) #111d20; scroll-padding: 12px;
 }
 :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-foot {
-  flex: 0 0 auto; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-end;
+  flex: 0 0 auto; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center;
   min-height: 0; max-height: var(--side-footer-max); overflow-y: auto; align-content: flex-start;
   scrollbar-width: thin; scrollbar-color: var(--side-accent) var(--side-surface);
   gap: 10px; margin: 0; padding: 14px 28px; border-top: 1px solid var(--side-line); background: var(--side-surface);
 }
+.side-screen .vault-foot-memory { margin-right: auto; display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.side-screen .vault-foot-reveal {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%;
+  color: var(--side-muted); font: 11.5px/1.4 'Segoe UI', sans-serif; cursor: var(--cursor-point, pointer);
+}
+.side-screen .vault-foot-reveal-label { white-space: nowrap; }
+.side-screen .vault-foot-reveal select {
+  background: #142225; color: var(--side-text); border: 1px solid var(--side-line); border-radius: 2px;
+  padding: 6px 10px; font: 11.5px/1.3 'Segoe UI', sans-serif; min-width: 0; max-width: 100%;
+  cursor: var(--cursor-point, pointer);
+}
+.side-screen .vault-foot-reveal select:hover { border-color: var(--side-accent); }
 :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-foot button {
   width: auto; max-width: 100%; margin: 0; padding: 9px 22px; border: 1px solid var(--side-accent);
   background: #1a292b; color: var(--side-text); border-radius: 2px; font: 12px/1.5 'Segoe UI', sans-serif;
@@ -90,8 +105,6 @@
 :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-nav button {
   max-width: 100%; white-space: normal; overflow-wrap: anywhere;
 }
-.side-scroll > .memory-vault-tools { justify-content: flex-start; padding: 0 0 18px; }
-.side-scroll .memory-vault-tools label { flex-wrap: wrap; max-width: 100%; }
 :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-scroll > .side-head {
   padding: 0; max-height: none; overflow: visible;
 }
@@ -157,6 +170,9 @@
   :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-scroll { padding: 16px; }
   :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-foot { padding: 10px 16px; gap: 6px; }
   :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-foot button { padding: 8px 12px; flex: 1 1 auto; }
+  .side-screen .vault-foot-memory { width: 100%; margin-right: 0; }
+  .side-screen .vault-foot-reveal { width: 100%; justify-content: space-between; font-size: 11px; }
+  .side-screen .vault-foot-reveal select { padding: 4px 8px; font-size: 11px; }
   :is(#start-menu, #account-screen) .side-screen .book-tabs button { padding: 6px 8px; }
   .side-screen .rebind-row { flex-wrap: wrap; gap: 8px; padding: 12px 0; }
   .side-screen .pad-opt { width: 100%; }
@@ -175,6 +191,9 @@
   :is(#start-menu, #account-screen, #escape-menu) .side-screen:has(.side-nav) .side-scroll { padding: 8px; }
   :is(#start-menu, #account-screen, #escape-menu) .side-screen:has(.side-nav) .side-foot { padding: 3px 6px; gap: 3px; }
   :is(#start-menu, #account-screen, #escape-menu) .side-screen:has(.side-nav) .side-foot button { padding: 3px 4px; font-size: 11px; }
+  .side-screen .vault-foot-reveal { gap: 4px; font-size: 10px; line-height: 1.1; }
+  .side-screen .vault-foot-reveal-label { overflow: hidden; text-overflow: ellipsis; }
+  .side-screen .vault-foot-reveal select { padding: 1px 3px; font-size: 10px; line-height: 1.1; }
   /* Counts are supplemental; keep every shelf name and action visible. */
   .side-screen .side-nav .cnt { display: none; }
 }

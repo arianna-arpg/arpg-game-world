@@ -14,7 +14,7 @@ import { applyConversion } from '../engine/damage';
 import { codexEncountered } from '../engine/codexSightings';
 import { makeSkillInstance, supportFitsInst, skillMaxLevel, supportMaxLevel } from '../engine/skills';
 import { FEATURE, isClassDiscovered, isClassUnlocked, isSkillUnlockedForDrop, isSupportUnlockedForDrop, type Account } from './account';
-import { allUnlockables, classRumorRead, classUnlockFor, classUnlockProgress, isUnlockOwned, shroudedClassUnlocks, VAULT_KIND_LABELS } from './unlocks';
+import { allUnlockables, classRumorRead, classUnlockFor, classUnlockProgress, isUnlockOwned, shroudedClassUnlocks, vaultSectionLabel } from './unlocks';
 import { memoryLegendaryOwned, memoryProven, memorySecondaryOwned } from './memoryUnlocks';
 
 export interface CodexFact { label: string; value: string }
@@ -157,7 +157,7 @@ export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
   skills: skillEntries, supports: supportEntries, creatures: creatureEntries, classes: classEntries,
   owned: a => allUnlockables(a).filter(u => isUnlockOwned(a, u)
     && !(u.kind === 'class' && a.pendingClassUnlocks.has(u.payload.classId))).map((u, i) => {
-    const r = row(`owned:${i}`, u.label, u.description, [VAULT_KIND_LABELS[u.kind]],
+    const r = row(`owned:${i}`, u.label, u.description, [vaultSectionLabel(u)],
       u.kind === 'class' ? classUnlockProgress(a, u).rows.map(p => fact(p.met ? 'Fulfilled deed' : 'Deed', p.label)) : []);
     r.state = 'Owned'; return r;
   }),

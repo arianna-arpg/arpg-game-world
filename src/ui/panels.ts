@@ -173,7 +173,7 @@ import {
   investUnlock, isUnlockOwned, maxSlotCount, remainingCost,
   resurrectUnlockId, sealedUnlocks, settleClassUnlocks, shroudedClassUnlocks, unlockCompleted,
   acknowledgeClassUnlock, classRumorRead, classUnlockProgress,
-  VAULT_KIND_LABELS, vaultKindOrder, vaultSeatOf, vaultShelfCensus, vaultStripVisible,
+  VAULT_KIND_LABELS, vaultSeatOf, vaultSectionLabel, vaultSectionsFor, vaultShelfCensus, vaultStripVisible,
   ownedUnlockById,
   type Unlockable,
 } from '../meta/unlocks';
@@ -3463,6 +3463,7 @@ export class UI {
       acc.ledger.bounty_lesson_prompted = 1;
       this.saveAccount();
     }
+    if (settleClassUnlocks(acc).length) this.saveAccount();
     if (initialTab) this.vaultTab = initialTab;
     else if (acc.roster.some(r => r.fallen)) this.vaultTab = vaultSeatOf('resurrect').id;
     else if (acc.pendingClassUnlocks.size > 0) this.vaultTab = vaultSeatOf('class').id;
@@ -3501,16 +3502,9 @@ export class UI {
       const detail = `: ${stockN} available${c.pending.length ? `; ${c.pending.length} ready to unlock` : ''}${canBuy ? `, ${canBuy} affordable now` : ''}${sealedN ? `; ${sealedN} sealed` : ''}${rumorN ? `; ${rumorN} shrouded` : ''}`;
       return { title: t.blurb + detail, shown, urgent };
     };
-    const acctHeadHtml = (): string => {
-      // THE REGISTER: what still stands unassigned, spoken as its fate —
-      // Mortal Essence never crosses between runs, and what the seal finds
-      // loose is lost to Mu (data/mu.ts names the place). Rendered only
-      // while something is LEFT to assign: an emptied pool says nothing.
-      const register = acc.credits > 0
-        ? ` &nbsp;·&nbsp; <span style="color:#e8b06a"><b id="vault-cred">${acc.credits}</b> ${META_CURRENCY_LABEL} will be lost to ${esc(MU_ZONE.name)}</span>`
-        : '';
-      return `Account Level <b>${acc.level}</b> &nbsp;·&nbsp; <b>${acc.lifetimeCredits}</b> ${META_CURRENCY_LABEL} lifetime${register}`;
-    };
+    const acctHeadHtml = (): string => acc.credits > 0
+      ? `<span style="color:#e8b06a"><b id="vault-cred">${acc.credits}</b> ${META_CURRENCY_LABEL} will be lost to ${esc(MU_ZONE.name)}</span>`
+      : '';
     // Sync partial hold-to-invest progress directly onto existing DOM nodes so
     // releasing a held button or emptying the essence pool never replaces the
     // card, drops hover tooltips, or disturbs smooth bar transitions.
@@ -3630,10 +3624,8 @@ export class UI {
       // group under these headers; single-kind shelves skip them because the
       // ribbon face already names their kind. Owned lives in the Codex.
       const kindSections = (rows: Unlockable[], card: (u: Unlockable) => string): string =>
-        vaultKindOrder()
-          .map(k => ({ k, kr: rows.filter(u => u.kind === k) }))
-          .filter(s => s.kr.length > 0)
-          .map(s => subHead(VAULT_KIND_LABELS[s.k]) + grid(s.kr.map(card).join('')))
+        vaultSectionsFor(rows)
+          .map(s => subHead(s.label) + grid(s.rows.map(card).join('')))
           .join('');
       // The SEALED rack — beneath the buyable stock, above the rumor wall:
       // the next links of walked chains, roads printed on hover.
@@ -3678,15 +3670,13 @@ export class UI {
         body = `<div class="vault-empty">Nothing for sale right now; earn ${META_CURRENCY_LABEL} and milestones by playing.</div>`;
       } else {
         // Land on the remembered shelf if it still stands; else prioritize
-        // fallen vessels, pending class unlocks, free claims, affordable stock,
-        // any investable stock, then the first standing ribbon.
+        // fallen vessels, pending class unlocks, free claims, then the premier
+        // standing ribbon (Memories).
         if (!visible.some(c => c.tab.id === this.vaultTab)) {
           this.vaultTab = (
             visible.find(c => c.tab.id === 'fallen')
             ?? visible.find(c => c.pending.length > 0)
             ?? visible.find(c => c.stock.some(u => remainingCost(acc, u) <= 0))
-            ?? visible.find(c => c.stock.some(u => acc.credits >= remainingCost(acc, u)))
-            ?? visible.find(c => c.stock.length > 0)
             ?? visible[0]
           ).tab.id;
         }
@@ -3747,6 +3737,7 @@ export class UI {
       }
 
       const reckoning = creditsAtOpen > 0;
+      const hasMemoryShelf = visible.some(c => c.tab.id === vaultSeatOf('memory').id);
       const vaultHeading = `<div class="vault-head">
         <h1>${reckoning ? 'The Reckoning: Assign Your Essence' : 'The Vault: Account Unlocks'}</h1>
         <div class="acct-head">${acctHeadHtml()}</div>
@@ -3756,10 +3747,9 @@ export class UI {
         <div class="vault-body">
           ${strip ? vaultHeading : ''}
           ${boardLessonTalk && !featureEnabled(acc, FEATURE.BOUNTY_BOARD) ? `<div class="vault-lesson">Every run ends here: what you carried home became ${META_CURRENCY_LABEL}, and ${META_CURRENCY_LABEL} buys the town's standing services, which persist run after run.<br>The <b>Bounty Board</b> asks nothing. Claim it free, and Lastlight raises a posting board whose work pays the very essence this Vault spends.</div>` : ''}
-          ${this.vaultTab === vaultSeatOf('memory').id ? '<div class="memory-vault-tools" data-memory-tools></div>' : ''}
           ${body}
         </div>
-        <div class="vault-foot acct-btns"><button id="acct-codex">Codex · Owned</button><button id="acct-wardrobe">Wardrobe</button><button id="acct-close">${reckoning ? 'Seal &amp; Continue' : 'Back'}</button></div>`;
+        <div class="vault-foot acct-btns">${hasMemoryShelf ? '<div class="vault-foot-memory" data-memory-foot></div>' : ''}<button id="acct-codex">Codex · Owned</button><button id="acct-wardrobe">Wardrobe</button><button id="acct-close">${reckoning ? 'Seal &amp; Continue' : 'Back'}</button></div>`;
       renderSideScreen(this.accountScreen, SIDE_SCREENS.vault, sideContext, markup, sideFocus);
       this.accountScreen.querySelector('#acct-codex')!.addEventListener('click', () => {
         saveShelfScroll(); this.codexView(this.accountScreen, render, 'owned');
@@ -4086,7 +4076,7 @@ export class UI {
     return {
       title: esc(u.label),
       description: `${esc(u.description)}${this.classRoadsHtml(u)}`,
-      meta: `${esc(VAULT_KIND_LABELS[u.kind])}${req} · ${esc(price)}`,
+      meta: `${esc(vaultSectionLabel(u))}${req} · ${esc(price)}`,
       wide: true,
     };
   }
@@ -4123,7 +4113,7 @@ export class UI {
     return {
       title: `🔒 ${esc(s.u.label)}`,
       description: `${esc(s.u.description)}${roads}`,
-      meta: `${esc(VAULT_KIND_LABELS[s.u.kind])} · sealed · ${s.u.cost} ${META_CURRENCY_LABEL} when open`,
+      meta: `${esc(vaultSectionLabel(s.u))} · sealed · ${s.u.cost} ${META_CURRENCY_LABEL} when open`,
       wide: true,
     };
   }
@@ -13150,6 +13140,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     this.startMenu.innerHTML = frontScreenHtml({
       firstLife: sceneDue(acc, 'prologue'),
       accountLevel: acc.level,
+      lifetimeEssence: acc.lifetimeCredits,
       vessels: acc.roster.length,
       fallen: acc.roster.filter(e => e.fallen).length,
       records: acc.runRecords.length,

@@ -33,15 +33,24 @@ app.whenReady().then(async () => {
   try {
     await win.loadURL(server.url); await wait(800);
     await js(`__game.hydrated()`);
-    await js(`Object.assign(__game.account(), {credits:10000,level:20}); __game.account().ledger.account_deaths=1; void 0`);
+    await js(`Object.assign(__game.account(), {credits:10000,lifetimeCredits:10000,level:20}); __game.account().ledger.account_deaths=1; __game.ui.renderStartMenu?.(); void 0`);
+    assert(await js(`(() => { const el=document.querySelector('.front-account'); return el && ((el.getAttribute('data-ui-hint')||el.getAttribute('title')||'').includes('10000 Mortal Essence lifetime')); })()`), 'Main menu Account level hover exposes lifetime Mortal Essence');
     await open();
     assert.equal(await js(`document.querySelectorAll('[data-invest^="gem_skills_"], [data-invest^="sup_"]').length`), 0);
     assert.equal(await js(`document.querySelectorAll('[data-invest^="memory_"]').length`), 1, 'Awakening is absent before Odyssey 2');
+    assert.equal(await js(`!!document.querySelector('.memory-vault-tools')`), false, 'Legacy memory toolbar is removed from Vault body');
+    assert(await js(`!!document.querySelector('.vault-foot [data-memory-mode]')`), 'Memory reveal mode lives cleanly in the Vault footer');
+    assert.equal(await js(`document.querySelector('.vault-head .acct-head')?.textContent.includes('Account Level') ?? false`), false, 'Vault header omits redundant Account Level');
     await js(`__game.account().ledger.odyssey_stage_1=1; void 0`); await open();
     assert.equal(await js(`document.querySelectorAll('[data-invest="memory_secondary"]').length`), 0, 'Odyssey 1 does not open Awakening');
-    await js(`__game.account().ledger.odyssey_stage_2=1; void 0`); await open();
+    await js(`__game.account().ledger.odyssey_stage_2=1; __game.account().memoryReceipts.memory_secondary={tier:'secondary',kind:'skill',id:'cleave',sequence:1}; void 0`); await open();
     assert.equal(await js(`document.querySelectorAll('[data-invest^="memory_"]').length`), 1, 'Vault Awakening stays retired even after Odyssey 2');
+    assert.equal(await js(`document.querySelectorAll('[data-memory-pool="memory_secondary"], [data-memory-review="memory_secondary"]').length`), 0, 'Retired Awakening never surfaces pool or review controls in the Vault');
+    assert.equal(await js(`!!document.querySelector('[data-memory-pool="memory_discovery"]')`), false, 'Featured Playstyle Banners omit redundant external pool button');
+    await js(`delete __game.account().memoryReceipts.memory_secondary; void 0`);
     const credits = await js(`__game.account().credits`);
+    await click('[data-banner-select="standard"]');
+    assert(await js(`!!document.querySelector('.mb-stage[data-banner-active="standard"] [data-memory-pool="memory_discovery"]')`), 'Unbound Archive integrates the Discover a Memory pool & odds button directly');
     await click('[data-memory-pool="memory_discovery"]');
     assert(await js(`document.querySelectorAll('.memory-pool-row').length > 0`), 'pool shows weighted chances');
     await js(`const q=document.querySelector('[data-memory-search]'); q.value='this is not a memory name'; q.dispatchEvent(new Event('input')); void 0`);

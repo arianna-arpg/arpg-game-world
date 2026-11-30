@@ -33,7 +33,8 @@
   padding-bottom: 18px; border-bottom: 1px solid var(--front-line); color: var(--front-muted);
   font-size: 10px; text-transform: uppercase; letter-spacing: 2.4px; }
 .front-chapter span { color: var(--front-gold); font-size: 17px; padding-right: 10px; }
-.front-account { display: flex; align-items: center; gap: 12px; }
+.front-account { display: flex; align-items: center; gap: 12px; cursor: var(--cursor-default, default); transition: color .15s; }
+.front-account:hover { color: var(--front-ivory); }
 .front-account b { color: var(--front-ivory); font: normal 19px Georgia, serif; letter-spacing: 0; }
 .front-main { flex: 1; display: grid; grid-template-columns: minmax(300px, 430px) minmax(230px, 1fr);
   align-items: center; column-gap: 80px; padding: 34px 0 30px; }

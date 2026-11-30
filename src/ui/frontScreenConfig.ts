@@ -4,6 +4,7 @@ import type { FrontScreenBannerSummary } from './memoryBannersView';
 export interface FrontScreenState {
   firstLife: boolean;
   accountLevel: number;
+  lifetimeEssence?: number;
   vessels: number;
   fallen: number;
   records: number;
