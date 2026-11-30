@@ -9,20 +9,29 @@ export interface BuffLook { subject: IconSubject; pose: BuffPose; color?: string
 const CONDITION_MARKS: Record<string,IconSubject> = {
   fullMana:'orb', lowMana:'droplet', fullLife:'heart', lowLife:'blood', recentlyHealed:'cross',
   fullEs:'dome', hasEs:'crystal', lowEs:'brokenShield', esRecharging:'prism',
+  hasWard:'dome', hasEndurance:'plate', channeling:'spiral',
   guarding:'buckler', poised:'pillar', poiseBroken:'rubble', stationary:'roots', moving:'boot',
-  recentlyMoved:'wind', strided:'feather', recentlyHurt:'wound', notHurtRecently:'shell',
+  recentlyMoved:'wind', strided:'feather', recentlyHit:'blades', recentlyHurt:'wound', notHurtRecently:'shell',
   recentlyBlocked:'shield', recentlyEvaded:'cloak', recentlyCrit:'target', recentlyKilled:'skull',
   comboVaried:'cards', comboRepeated:'blades',
 };
+const ATTR_GAUGE_MARKS: Record<string, IconSubject> = {
+  strength:'fist', dexterity:'feather', intelligence:'orb', willpower:'sun', charisma:'banner', luck:'die',
+};
 const GAUGE_MARKS: Record<string,IconSubject> = {
-  still:'roots', 'foes:near':'skull', 'allies:near':'banner', minions:'paw', afflictions:'thorns',
+  still:'roots', 'foes:near':'skull', 'allies:near':'banner', minions:'paw', solitary:'crown',
+  afflictions:'thorns', buffs:'star', accOver:'target', wounds:'wound',
   'es:missing':'brokenShield', 'mana:missing':'droplet', 'life:missing':'blood',
+  'es:full':'dome', 'mana:full':'orb',
   ward100:'dome', ferment:'hourglass', chord:'tuningFork', tidalSwings:'wave',
+  'overcap5:fire':'flame', 'overcap5:cold':'icicle', 'overcap5:lightning':'lightning', 'overcap5:chaos':'void',
+  trophy:'skull', fueled:'ember', recentMinionDeaths:'skull',
 };
 export function passiveGateMark(mod: Modifier): IconSubject {
   if (mod.gauge?.startsWith('charge:')) return CHARGE_LOOKS[mod.gauge.slice(7)]?.subject ?? 'crystal';
   if (mod.gauge?.startsWith('status:')) return 'wound';
-  return GAUGE_MARKS[mod.gauge ?? ''] ?? CONDITION_MARKS[mod.when ?? ''] ?? 'rune';
+  if (mod.gauge?.startsWith('attr10:')) return ATTR_GAUGE_MARKS[mod.gauge.slice(7)] ?? 'rune';
+  return GAUGE_MARKS[mod.gauge ?? ''] ?? CONDITION_MARKS[mod.when ?? mod.unless ?? ''] ?? 'rune';
 }
 const hand = (subject: IconSubject): BuffLook => ({ subject, pose: 'hand' });
 const shoulder = (subject: IconSubject): BuffLook => ({ subject, pose: 'shoulder' });
@@ -83,6 +92,7 @@ export const BUFF_LOOKS: Record<string, BuffLook> = {
   spec_cold_relay: hand('lightning'), spec_lightning_relay: hand('flame'), spec_blade_to_spell: hand('rune'),
   spec_spell_to_blade: hand('sword'), spec_quick_preparation: hand('hourglass'), spec_deliberate_release: hand('comet'),
   spec_advance: hand('spear'), spec_return: hand('bow'),
+  spellweaver_surge: hand('scoreScroll'),
 };
 
 /** Additional banks granted by a tree or a triggered mechanic can share a casting skill. */
@@ -155,6 +165,10 @@ const MOD_LOOKS: Record<string, BuffLook> = {
   lifeLeech: rise('leech'), manaRegen: rise('droplet'), manaCost: crown('orb'),
   addedPhysical: hand('blade'), addedFire: hand('flame'), addedCold: hand('icicle'),
   addedLightning: hand('lightning'), addedChaos: hand('void'),
+  wardThreshold: shoulder('dome'), wardPerSec: rise('dome'), manaSpentToWard: shoulder('orb'),
+  missingLifeToWardRate: shoulder('blood'), bastionMitigation: shoulder('towerShield'),
+  armorAppliesToDot: shoulder('plate'), fermentPower: crown('hourglass'), fermentAoe: crown('hourglass'),
+  chordPower: crown('tuningFork'), tidalPendulumPower: trail('wave'),
 };
 /** On these stats a reduction is the boon. Mixed grants still describe all
  * lines sharing the active gate, including their costs. */

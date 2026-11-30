@@ -9,7 +9,8 @@ import { encipher } from '../data/runescript';
 import { mechanicKeys, mechanicTopic, modifierTopics, skillMechanics, skillReferenceFacts, skillReferenceKey } from './mechanics';
 import { ATTRIBUTES, ATTRIBUTE_IDS, DAMAGE_TYPES, STAT_DEFS, conversionStat, extraAsStat, StatSheet, type DamageType, type Modifier } from '../engine/stats';
 import { formatModLine } from '../engine/items';
-import { AFFIXES, RARITY_DEFS } from '../engine/rarity';
+import { AFFIXES, RARITY_DEFS, type MonsterRarity } from '../engine/rarity';
+import { DROP_CFG } from '../engine/loot';
 import { applyConversion } from '../engine/damage';
 import { codexEncountered } from '../engine/codexSightings';
 import { makeSkillInstance, supportFitsInst, skillMaxLevel, supportMaxLevel } from '../engine/skills';
@@ -171,11 +172,18 @@ export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
     ...(d.mend ? [fact('Healing warning', `${d.mend.warning}s`), fact('Healing', number(d.mend.fraction, true))] : []),
   ])),
   affixes: () => AFFIXES.map(d => ({...row(`affixes:${d.id}`, d.label, mods(d.mods), ['Elite affix']),related:modifierTopics(d.mods)})),
-  rarities: () => Object.entries(RARITY_DEFS).map(([id, d]) => row(`rarities:${id}`, d.label || 'Normal',
-    id === 'magic' ? 'Magic cohorts share a pack mechanic. Individual rarity modifiers and pack effects are separate.' : 'Rarity scales a creature’s base statistics and rewards.', ['Rarity'], [
-      fact('Life multiplier', `×${d.lifeMul}`), fact('Damage multiplier', `×${d.dmgMul}`),
-      fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (individual leaders)', d.affixes), fact('Bonus Memory drops', d.drops),
-    ])),
+  rarities: () => Object.entries(RARITY_DEFS).map(([id, d]) => {
+    const pot = DROP_CFG.elitePotency[id as MonsterRarity] ?? 0;
+    const r = row(`rarities:${id}`, d.label || 'Normal',
+      id === 'magic' ? 'Magic cohorts share a pack mechanic. Individual rarity modifiers and pack effects are separate.' : 'Rarity scales a creature’s base statistics, innate Roll Potency and rewards.', ['Rarity'], [
+        fact('Life multiplier', `×${d.lifeMul}`), fact('Damage multiplier', `×${d.dmgMul}`),
+        fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (individual leaders)', d.affixes),
+        fact('Bonus Memory drops', d.drops),
+        fact('Innate Roll Potency', pot > 0 ? `+${pot.toFixed(2)}` : 'Baseline (0)'),
+      ]);
+    r.related = ['rule/rollPotency'];
+    return r;
+  }),
   reference: () => mechanicKeys().map(key => mechanicEntry(key)),
   attributes: () => ATTRIBUTE_IDS.map(id => mechanicEntry('attr/'+id,'attributes:'+id)),
   stats: () => Object.keys(STAT_DEFS).map(id => mechanicEntry('stat/'+id,'stats:'+id)),

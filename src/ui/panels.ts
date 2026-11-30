@@ -4555,8 +4555,13 @@ export class UI {
       const isCraft = a.tag.startsWith('CRAFT');
       const lineCol = isExalt ? '#f2c67d' : isSealed ? '#c8b89a' : isCraft ? '#b8d4e8' : '#8fa3e8';
       const tagCol = isExalt ? '#e69cff' : isSealed ? '#b89c6f' : isExq ? '#7ab4ff' : isCraft ? '#d4b475' : '#5a5668';
+      const tagRule = isExalt ? 'rule/exaltedAffix'
+        : isSealed ? 'rule/sealedAffix'
+        : isExq ? 'rule/exquisiteAffix'
+        : isCraft ? 'rule/craftedAffix' : '';
+      const tagHtml = tagRule ? inspectionLink(tagRule, a.tag) : esc(a.tag);
       lines.push(`<div style="color:${lineCol}">${a.text}
-        <span style="color:${tagCol};font-size:9px;font-weight:bold">${esc(a.tag)}</span></div>`);
+        <span style="color:${tagCol};font-size:9px;font-weight:bold">${tagHtml}</span></div>`);
     }
     for (const s of d.unique) lines.push(`<div style="color:#e8a878">${s}</div>`);
     if (d.sockets) {

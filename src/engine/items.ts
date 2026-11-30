@@ -56,6 +56,7 @@ import type { MonsterRarity } from './rarity';
 import { ATTRIBUTES, STAT_DEFS, type AttributeId, type ConditionId, type ModKind, type SkillTag } from './stats';
 import { RECENT_CONDITION_LABELS } from './recency';
 import { DERIVED_GAUGES } from './gauges';
+import { STATUS_DEFS } from './status';
 
 // ------------------------------------------------------------- rarities ----
 
@@ -796,7 +797,10 @@ const CONDITION_LABELS: Record<ConditionId, string> = {
 /** The words a gauge id reads in a line: status stacks, banked charges, or
  *  a registered derived gauge's own label. */
 function gaugeLabel(id: string): string {
-  if (id.startsWith('status:')) return `per stack of ${id.slice('status:'.length)}`;
+  if (id.startsWith('status:')) {
+    const sid = id.slice('status:'.length);
+    return `per stack of ${STATUS_DEFS[sid]?.label ?? sid}`;
+  }
   if (id.startsWith('charge:')) return `per ${id.slice('charge:'.length)} charge`;
   const derived = DERIVED_GAUGES[id];
   return derived ? derived.label : `per ${id}`;

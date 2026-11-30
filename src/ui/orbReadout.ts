@@ -16,7 +16,12 @@ interface OrbStat {
 }
 
 const LIFE_ROWS: OrbStat[] = [
-  { label: VITAL_MATERIALS.life.label, value: a => a.life, max: a => a.maxLife(), material: 'life' },
+  { label: VITAL_MATERIALS.life.label, value: a => a.life, max: a => a.maxLife(), material: 'life',
+    state: a => {
+      const bm = a.sheet.get('bastionMitigation');
+      return bm > 0 && a.life <= a.maxLife() * a.lowLifeLine()
+        ? `Bastion −${Math.round(Math.min(0.6, bm) * 100)}%` : '';
+    } },
   { label: 'Reserved life', value: a => a.reservedLife || undefined },
   { label: 'Life ceiling', value: a => a.reservedLife || a.lifeSealAt !== undefined
     ? Math.min(a.lifeCeiling(), a.lifeSealAt ?? Infinity) : undefined },
@@ -26,7 +31,20 @@ const LIFE_ROWS: OrbStat[] = [
     state: a => a.poiseBroken ? 'Broken' : a.poise > a.maxPoise() ? 'Overcharged' : '' },
   { label: VITAL_MATERIALS.insight.label, value: a => a.insight, max: a => a.maxInsight(), material: 'insight' },
   { label: VITAL_MATERIALS.endurance.label, value: a => a.endurance, max: a => a.maxEndurance(), material: 'endurance' },
-  { label: VITAL_MATERIALS.ward.label, material: 'ward', value: a => a.ward || undefined },
+  { label: VITAL_MATERIALS.ward.label, material: 'ward',
+    value: a => a.ward > 0 ? a.ward : (a.sheet.get('wardThreshold') > 0 ? 0 : undefined),
+    state: a => {
+      const t = Math.round(a.sheet.get('wardThreshold'));
+      if (t <= 0) return '';
+      return a.ward <= t + 0.5 ? `Equilibrium ${t}` : `Floor ${t}`;
+    } },
+  { label: 'Ward regen', material: 'ward', rate: true, value: a => {
+      const raw = a.sheet.get('wardPerSec')
+        + Math.max(0, a.maxLife() - a.life) * a.sheet.get('missingLifeToWardRate')
+        + a.basePoolRegen('life') * a.sheet.get('lifeRegenToWard');
+      const net = raw * a.sheet.get('wardGain');
+      return net >= 0.1 ? net : undefined;
+    } },
   { label: VITAL_MATERIALS.absorb.label, material: 'absorb', value: a => a.absorbTotal || undefined },
   { label: 'Base regen', value: a => a.basePoolRegen('life') || undefined, rate: true },
 ];

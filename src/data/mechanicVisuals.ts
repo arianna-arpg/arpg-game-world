@@ -140,6 +140,11 @@ export const MECHANIC_BURSTS = {
   totemHopTremor: burst('shields','out',5,'cracks'), totemVoiceEcho: burst('chimes','out',6,'arcs'),
   wireWinchPull: burst('blades','in',6,'blood'), wireTrianglePrism: burst('arcs','in',7,'sparks'),
   beastSwapBlitz: burst('blades','out',6,'petals'),
+  triadChord: { ...burst('chimes','orbit',3,'rays'), focus:'source', echoColor:'#ffe896' },
+  tidalHigh: { ...burst('steam','out',4,'rays'), focus:'source', echoColor:'#7fd4ff' },
+  tidalLow: { ...burst('souls','in',4,'arcs'), focus:'source', echoColor:'#c79cff' },
+  bastionBrace: { ...burst('shields','in',4,'cracks'), focus:'source', echoColor:'#f0c878' },
+  fermentRelease: { ...burst('chimes','out',5,'flame'), focus:'source', echoColor:'#ffd278' },
 } satisfies Record<string, SkillBurstProfile>;
 export type MechanicBurst = keyof typeof MECHANIC_BURSTS;
 export const mechanicBurst = (key: MechanicBurst): string => 'mechanic:' + key;

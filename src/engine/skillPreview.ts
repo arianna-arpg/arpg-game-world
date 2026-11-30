@@ -324,6 +324,25 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const guardArtCooldown = guardArt?.absorb?.cooldown ?? def.cooldown;
     push('cooldown', ['stat/cooldownRecovery'], 'Cooldown', secs(cd), 'headline',
       guardArtCooldown > 0 && Math.abs(cd - guardArtCooldown) > 0.005 ? `base ${secs(guardArtCooldown)}` : undefined);
+    if ((def.cooldown ?? 0) >= 3) {
+      const fp = get('fermentPower');
+      const fa = get('fermentAoe');
+      if (fp > 0 || fa > 0) {
+        const fermSec = Math.min(5, Math.floor(Math.max(0, inst.state?.fermentT ?? 0)));
+        const rateParts: string[] = [];
+        if (fp > 0) rateParts.push(`+${pct(fp)} more damage/s`);
+        if (fa > 0) rateParts.push(`+${pct(fa)} area/s`);
+        const liveParts: string[] = [];
+        if (fermSec > 0 && fp > 0) liveParts.push(`+${pct(fp * fermSec)} more damage`);
+        if (fermSec > 0 && fa > 0) liveParts.push(`+${pct(fa * fermSec)} area`);
+        const mechs: [string, ...string[]] = ['rule/brewedReadiness'];
+        if (fp > 0) mechs.push('stat/fermentPower');
+        if (fa > 0) mechs.push('stat/fermentAoe');
+        push('brewedReadiness', mechs, 'Brewed readiness',
+          fermSec > 0 ? `${fermSec} / 5s (${liveParts.join(', ')})` : '0 / 5s',
+          'headline', `${rateParts.join(', ')} while ready (up to 5s)`);
+      }
+    }
   }
   if (cf?.mode === 'ground') {
     push('curseGround', ['stat/effectDuration'], 'Cursed ground',

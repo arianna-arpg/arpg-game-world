@@ -55,8 +55,8 @@ export function modifierSubjectName(id: string): string | undefined {
   const skill = statSkillReference(id);
   return skill ? SKILLS[skill]?.name : undefined;
 }
-/** Preview concepts that describe a rule rather than a single character statistic. */
-const previewRules: Record<string,{title:string; description:string; related:string[]}> = {
+/** Preview and itemization concepts that describe a rule rather than a single character statistic. */
+const previewRules: Record<string,{title:string; tag?:string; aliases?:string[]; description:string; related:string[]}> = {
   invocation: {title:'Rune weaving',description:'Cast spells to bank runes. The runes you have woven determine which working an invocation can release.',related:['stat/runeCap']},
   skillCost: {title:'Art cost',description:'The cast lists the resources your character would spend for one use. Added costs, cost multipliers and effects that shift payment between life and mana can change the amount shown.',related:['stat/manaCost','stat/addedManaCost','stat/addedLifeCost','stat/costToLife','stat/costToMana']},
   paymentShield: {title:'Payment shield',description:'Paying an art cost with life or mana can grant a temporary absorb shield. The amount depends on the resources actually paid, up to a share of maximum life. The stronger pool survives.',related:['stat/costWard_life','stat/costWard_mana','stat/costWardCap','stat/costWardDuration']},
@@ -72,7 +72,23 @@ const previewRules: Record<string,{title:string; description:string; related:str
   consolidation: {title:'Consolidated summon',description:'Several capacity slots can support one body. Additional slots strengthen that summon while the number of bodies stays the same.',related:['stat/minionMaxCount']},
   replenishment: {title:'Passive replenishment',description:'While the art is seated on the bar, free slots refill in batches after an interval. Where a toggle is available, pausing births preserves existing summons.',related:['stat/minionRespawnTime','stat/summonCount','stat/minionMaxCount']},
   minionLifespan: {title:'Minion lifespan',description:'A timed summon expires at the end of its lifespan. Effect Duration scales that timer. A summon with no lifespan limit can remain until destroyed or dismissed.',related:['stat/effectDuration','stat/minionLife']},
+  livingWrit: {title:'Living writs',description:'A writ waits on the ground and binds to an enemy within reach. While bound, it tolls autonomously at an interval scaled by your cast speed and writ toll frequency. When its bearer dies, any remaining duration passes to another nearby enemy.',related:['stat/writMaxCount','stat/writPerTarget','stat/writTickRate','stat/writBindRange','stat/writHostDamage','stat/writSurgeDamage','stat/writSeekSpeed','stat/castSpeed','stat/effectDuration']},
+  exaltedAffix: {title:'Exalted affix',tag:'Itemization',description:'A drop-only T0 crown on high-level Rare gear whose continuous stat range rolls 30% stronger than craftable T1 ceilings. Earned through high-level and high-Roll-Potency encounters; cannot be forged at the Crafting Bench or rerolled at the Oracle Stone.',related:['rule/rollPotency','rule/sealedAffix','rule/exquisiteAffix']},
+  sealedAffix: {title:'Sealed affix',tag:'Itemization',description:'An affix permanently bound into an item’s dedicated 7th Sealed slot outside natural prefix and suffix caps, leaving a natural slot free for drops or bench-crafting. Once sealed, the Oracle Stone and Crafting Bench will not overwrite it.',related:['rule/exaltedAffix','rule/craftedAffix']},
+  exquisiteAffix: {title:'Exquisite affix',tag:'Itemization',description:'A Magic-item exclusive ceiling tier (marked EX) rolling 18% stronger than Rare T1. Content Roll Potency increases Exquisite odds so focused 1–2 line Magic items remain competitive endgame pieces.',related:['rule/rollPotency','rule/exaltedAffix']},
+  craftedAffix: {title:'Bench-crafted affix',tag:'Itemization',description:'An affix forged onto an open prefix or suffix slot at the Blacksmith’s Crafting Bench. Re-forging replaces your existing bench-crafted line; the Oracle Stone leaves bench-work untouched.',related:['rule/sealedAffix','rule/exaltedAffix']},
+  rollPotency: {title:'Roll Potency',tag:'Itemization',description:'Content-driven drop quality earned exclusively from dangerous encounters, Fractures, Breaches, Abyssal Descents, Realms, Quickening surges, risk-reward altars, elites and bosses—never worn on player gear. Weights affix tiers toward the item’s ilvl ceiling, skews rolls upward across Common, Magic, Rare and Unique drops, and modestly spreads open-world rarities while keeping wild Uniques scarce.',related:['rule/exaltedAffix','rule/exquisiteAffix']},
+  equilibriumWard: {title:'Equilibrium Ward',tag:'Defense',aliases:['Ward'],description:'Ward absorbs hit damage before Life and Energy Shield and only decays while standing above your Ward Decay Threshold. Continuous sources—Ward per Second, Mana Spent to Ward, and Missing Life to Ward—hold steady at that equilibrium floor.',related:['stat/wardThreshold','stat/wardPerSec','stat/manaSpentToWard','stat/missingLifeToWardRate','stat/wardGain','stat/wardDecay']},
+  bastionThreshold: {title:'Bastion mitigation',tag:'Defense',aliases:['low life'],description:'Reduces strictly the portion of incoming Life wounds that lands below your Low-Life Threshold, splitting threshold-crossing blows proportionally between unmitigated Life above the line and reinforced Life below it.',related:['stat/bastionMitigation','stat/lowLifeThreshold','stat/life']},
+  brewedReadiness: {title:'Brewed readiness',tag:'Combat mechanic',aliases:['Brewed Readiness'],description:'Slotted arts with at least a 3-second base cooldown steep for up to 5 whole seconds while ready and unpressed. Casting the steeped art consumes those seconds to multiply its hit damage and area of effect.',related:['stat/fermentPower','stat/fermentAoe','stat/cooldownRecovery']},
+  triadicChord: {title:'Triadic chord',tag:'Combat mechanic',aliases:['Resonance Note','Resonance Chord'],description:'Landing hits whose dominant damage type differs from the previous hit climbs Resonance Notes (1 → 2 → 3). Resolving the 3rd distinct note with Resonance Chord Power unleashes MORE hit damage alongside a burst of Ward and Mana.',related:['stat/chordPower','stat/damage','stat/wardGain']},
+  tidalPendulum: {title:'Tidal Mana pendulum',tag:'Combat mechanic',aliases:['Tidal Mana Swing','Tidal Mana'],description:'Crossing between High Tide (at least 75% Mana) and Low Tide (at most 35% Mana) banks Tidal Mana Swings (up to 6), multiplying hit damage and Ward Gained while active.',related:['stat/tidalPendulumPower','stat/mana','stat/manaCost','stat/wardGain']},
 };
+
+export function mechanicAliases(key: string): readonly string[] | undefined {
+  if (!key.startsWith('rule/')) return undefined;
+  return previewRules[key.slice(5)]?.aliases;
+}
 const TOPIC_CACHE_CAP = 512;
 const TITLE_CACHE_CAP = 2048;
 
@@ -345,7 +361,7 @@ export function mechanicTopic(key: string): MechanicTopic | undefined {
       break;
     case 'rule': {
       const rule = previewRules[id];
-      topic.tags = ['Art mechanic'];
+      topic.tags = [rule.tag ?? 'Art mechanic'];
       topic.description = rule.description;
       topic.related = rule.related;
       break;

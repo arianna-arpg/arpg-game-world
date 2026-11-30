@@ -1883,6 +1883,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
 
   // --- Pass II: Epoch & Crucible Stacking Shreds & Afflictions --------------
   armor_shred: {
+    ruptureFx: mechanicBurst('releaseStone'),
     label: 'Armor Shred', color: '#e6b47c', duration: 4,
     stacking: true, maxStacks: 20, independentStacks: true, modsPerStack: true,
     element: 'physical',
@@ -1890,6 +1891,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     mods: [mod('armor', 'flat', -25)],
   },
   frailty: {
+    ruptureFx: mechanicBurst('releaseTorment'),
     label: 'Frailty', color: '#d9a4b8', duration: 4,
     stacking: true, maxStacks: 3, independentStacks: true, modsPerStack: true,
     powerInert: true,
@@ -1897,6 +1899,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     mods: [mod('damage', 'more', -0.06)],
   },
   crit_vulnerability: {
+    ruptureFx: mechanicBurst('releaseBlood'),
     label: 'Critical Vulnerability', color: '#ff9db0', duration: 4,
     stacking: true, maxStacks: 10, independentStacks: true, modsPerStack: true,
     powerInert: true,
@@ -1904,6 +1907,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     mods: [mod('critTakenBonus', 'flat', 0.02)],
   },
   time_rot: {
+    ruptureFx: mechanicBurst('releaseRot'),
     label: 'Time Rot', color: '#cfa8ff', duration: 4,
     stacking: true, maxStacks: 12, independentStacks: true, modsPerStack: true,
     dotType: 'chaos', element: 'chaos',

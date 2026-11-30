@@ -420,7 +420,7 @@ import { reserveStageCue } from './reserveCues';
 import { caromCapacity, payloadTransition } from './payloadCues';
 import { buffProcCue, noteProcCue, procCueStyle } from './procCues';
 import { buffWithSource } from './buffSource';
-import { addPassiveBuffGrant, buffGrantNodes, newPassiveBuffGrants } from './buffPresentation';
+import { addPassiveBuffGrant, buffGrantNodes, fermentSecondsOf, newPassiveBuffGrants } from './buffPresentation';
 import { procBuffLook } from '../data/buffLooks';
 import { PROC_CUE_CFG } from '../data/procCues';
 import { poolVentRead } from './skills';
@@ -22982,8 +22982,6 @@ export class World {
       }
     }
     p.wornConduits = wornConduits.length ? wornConduits : undefined;
-    p.passiveBuffGrants = passiveBuffGrants.gates.length || passiveBuffGrants.procs.size ||
-      passiveBuffGrants.banks.size || passiveBuffGrants.imprints.size ? passiveBuffGrants : undefined;
     // GEAR: attribute-granting lines (+12 Strength — stat names registered in
     // ATTRIBUTES, not STAT_DEFS) are ATTRIBUTE grants, not sheet stats. They
     // join the attrs accumulation here so they flow through the ONE
@@ -23008,6 +23006,7 @@ export class World {
         }
       }
       gearSheetMods.set(slot.id, sheetMods);
+      addPassiveBuffGrant(passiveBuffGrants, 'equip:' + slot.id, worn.name, sheetMods, undefined, 'Worn gear');
     }
     // THE CONTAINER FOLD (engine/containers.ts): every ACTIVE side board's
     // seated pieces compile exactly like worn gear — attribute lines join
@@ -23043,6 +23042,7 @@ export class World {
           ? empowerRelicMods(compiled.get(seated) ?? [], (seat.meta.relicEmpowerment ?? 0), amps.get(seated) ?? 1)
           : amplifySeatMods(compiled.get(seated) ?? [], amps.get(seated) ?? 1);
         containerPieceMods.set(seated, mods);
+        addPassiveBuffGrant(passiveBuffGrants, `container:${def.id}:${seated.uid}`, seated.name, mods, undefined, def.label);
         for (const gm of mods) {
           if (isAttributeId(gm.stat)) {
             if (gm.kind === 'flat') attrs[gm.stat] += gm.value;
@@ -23054,6 +23054,8 @@ export class World {
       }
       containerSheetMods.set(def.id, sheetMods);
     }
+    p.passiveBuffGrants = passiveBuffGrants.gates.length || passiveBuffGrants.procs.size ||
+      passiveBuffGrants.banks.size || passiveBuffGrants.imprints.size ? passiveBuffGrants : undefined;
     // THE PERCENT PHASE: attributesPct scales the fully-summed flat pool
     // (class base + tree + choices + gear), floored at 0 and rounded so every
     // consumer (skill gates, per-point mods, the char sheet) sees whole points.
@@ -37103,13 +37105,20 @@ export class World {
     // BREWED READINESS (fermentPower / fermentAoe): a slotted >=3s cooldown art
     // that stood ready and unpressed discharges its fermented seconds (1..5) here.
     if (!opts.noRepeat && !opts.noCooldown && !opts.fromFuse && !opts.multitudeSub
-      && (inst.state?.fermentT ?? 0) >= 1) {
-      const fermSec = Math.min(5, Math.floor(inst.state!.fermentT!));
+      && fermentSecondsOf(inst) >= 1) {
+      const fermSec = fermentSecondsOf(inst);
       inst.state!.fermentT = 0;
       const fp = caster.sheet.get('fermentPower', tags, extra);
       if (fp > 0) useMult *= 1 + fp * fermSec;
       const fa = caster.sheet.get('fermentAoe', tags, extra);
       if (fa > 0) opts = { ...opts, aoeMult: (opts.aoeMult ?? 1) * (1 + fa * fermSec) };
+      if (fp > 0 || fa > 0) {
+        this.flashes.push({
+          fx: mechanicBurst('fermentRelease'), recoveryCueTier: caster.tier,
+          pos: { ...caster.pos }, radius: caster.radius + 12 + fermSec * 3,
+          color: fermSec >= 5 ? '#ffd770' : '#f0b868', life: 0.26, maxLife: 0.26,
+        });
+      }
     }
     // THE GAUGE's POWER (engine/gauge.ts): the press stamped what this use
     // is worth — damage already rode in through dmgMult; counts (shots,
@@ -55731,6 +55740,34 @@ export class World {
               pos: vec(a.pos.x, a.pos.y), caster: a, power: dc,
               remain: 4.0, tick: 0.05,
               radius: 165 * a.sheet.get('aoeRadius'), tier: a.tier,
+            });
+          }
+        }
+        if (a.triadBurstPos) {
+          const tPos = a.triadBurstPos;
+          a.triadBurstPos = undefined;
+          this.flashes.push({
+            fx: mechanicBurst('triadChord'), recoveryCueTier: a.tier,
+            pos: tPos, radius: 42, color: '#ffe896', life: 0.28, maxLife: 0.28,
+          });
+        }
+        if (a.tidalSwingPending !== 0) {
+          const pole = a.tidalSwingPending;
+          a.tidalSwingPending = 0;
+          this.flashes.push({
+            fx: mechanicBurst(pole === 1 ? 'tidalHigh' : 'tidalLow'), recoveryCueTier: a.tier,
+            pos: { ...a.pos }, radius: a.radius + 18,
+            color: pole === 1 ? '#7fd4ff' : '#c79cff', life: 0.28, maxLife: 0.28,
+          });
+        }
+        if (a.bastionBracePending) {
+          a.bastionBracePending = false;
+          if (this.time >= a.bastionBraceReadyAt) {
+            a.bastionBraceReadyAt = this.time + 0.6;
+            this.flashes.push({
+              fx: mechanicBurst('bastionBrace'), recoveryCueTier: a.tier,
+              pos: { ...a.pos }, radius: a.radius + 14,
+              color: '#f0c878', life: 0.24, maxLife: 0.24,
             });
           }
         }

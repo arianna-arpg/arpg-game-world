@@ -1284,7 +1284,9 @@ export function landLifeDamage(target: Actor, total: number, event?: LifeWoundEv
       if (thresh > 0 && target.life - total < thresh) {
         const above = Math.max(0, target.life - thresh);
         const below = Math.max(0, total - above);
-        total = above + below * (1 - Math.min(0.6, bm));
+        const reduced = below * Math.min(0.6, bm);
+        total = above + (below - reduced);
+        if (reduced >= 0.5) target.bastionBracePending = true;
       }
     }
   }
@@ -1488,6 +1490,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket): Hit
               attacker.mana = Math.min(mMax, attacker.mana + mMax * Math.min(0.25, 0.04 * cp));
               attacker.sampleTidalMana();
             }
+            attacker.triadBurstPos = { x: target.pos.x, y: target.pos.y };
             attacker.chordCount = 1;
           }
         } else if (attacker.chordCount > 1) {

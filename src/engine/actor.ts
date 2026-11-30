@@ -1591,10 +1591,15 @@ export class Actor {
   chordCount = 0;
   chordLastType: DamageType | '' = '';
   chordDecay = 0;
+  triadBurstPos?: Vec2;
   /** Tidal Mana Pendulum: High-Tide (+1, >=75%) <-> Low-Tide (-1, <=35%) oscillation state. */
   manaTidePole: -1 | 0 | 1 = 0;
   tidalSwings = 0;
   tidalDecay = 0;
+  tidalSwingPending: -1 | 0 | 1 = 0;
+  /** Bastion Mitigation visual brace cue + throttle. */
+  bastionBracePending = false;
+  bastionBraceReadyAt = 0;
   /** Fingerprint of the last-synced equipMods loadout (skip no-op syncs —
    *  setSource clears the stat cache). */
   private equipKey = '';
@@ -2779,6 +2784,7 @@ export class Actor {
     if (this.manaTidePole !== 0 && this.manaTidePole !== nextPole) {
       this.tidalSwings = Math.min(6, this.tidalSwings + 1);
       this.tidalDecay = 8.0;
+      this.tidalSwingPending = nextPole;
     }
     this.manaTidePole = nextPole;
   }

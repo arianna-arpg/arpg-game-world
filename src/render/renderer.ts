@@ -17,7 +17,7 @@ import { drawSupportRail, drawSupportMeter } from './vis/supportRail';
 import { drawCountSeal } from './vis/hotbarSeals';
 import { buffIconRect, drawBuffTile, buffAuxiliaryLift } from './vis/buffIcons';
 import { buffAddendum } from './vis/buffAddendum';
-import { buffRows, buffRowDetails } from '../engine/buffPresentation';
+import { buffRows, buffRowDetails, fermentSecondsOf } from '../engine/buffPresentation';
 import { drawBuffMantle } from './vis/buffMantle';
 import { drawSkillIcon, type SkillIconFace } from './skillIcons';
 import { statusIcons, layoutStatusIcons, drawStatusIcons, drawStatusIconHover, type StatusIconHover } from './vis/statusIcons';
@@ -8558,7 +8558,7 @@ export class Renderer {
       this.hudClusterRects.push({ seatId: seat.id, x: x0 * k, y: y0 * k, w: (x1 - x0) * k, h: (y1 - y0) * k });
     }
     const time = this.quietHud?.matches ? undefined : world.time;
-    drawVitalOrb(ctx, 'life', lifeX, orbY, orbR, p.life, p.maxLife(), p.reservedLife, time, p.ward, p.lifeSealAt);
+    drawVitalOrb(ctx, 'life', lifeX, orbY, orbR, p.life, p.maxLife(), p.reservedLife, time, p.ward, p.lifeSealAt, undefined, p.sheet.get('wardThreshold'));
     drawWeakPointOrb(ctx, anatomyCueState(p).weakpoints, lifeX, orbY, orbR * VITAL_DIAL.glassRatio);
     for (const sector of sectors) {
       const state = sector.id === 'poise' && p.poiseBroken ? 'broken'
@@ -9081,6 +9081,23 @@ export class Renderer {
             : inst.treeNodes?.includes('royal_guard') ? Math.floor(h.meter) + ' / 100'
             : h.rebirth !== undefined ? h.rebirth.toFixed(1) + 's hatch' : 'Hive ready';
           ctx.fillText(label, x + slot / 2, buffAuxY - 50);
+        }
+        const fermSec = (p.sheet.get('fermentPower') > 0 || p.sheet.get('fermentAoe') > 0)
+          ? fermentSecondsOf(inst) : 0;
+        if (fermSec > 0) {
+          const pipGap = 2;
+          const innerW = Math.max(10, slot - 12);
+          const pipW = (innerW - pipGap * 4) / 5;
+          const pipY = by + slot - 7;
+          for (let fi = 0; fi < 5; fi++) {
+            ctx.fillStyle = fi < fermSec ? (fermSec >= 5 ? '#ffd770' : '#e6b86a') : 'rgba(230,184,106,0.20)';
+            ctx.fillRect(x + 6 + fi * (pipW + pipGap), pipY, pipW, 2);
+          }
+          if (fermSec >= 5) {
+            ctx.strokeStyle = 'rgba(255,215,112,0.75)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 3.5, by + 3.5, slot - 7, slot - 7);
+          }
         }
         drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us);
         drawCooldownReturn(ctx,procCues,inst.def.id,x,by,slot);

@@ -4,6 +4,7 @@ import type { ActiveBuff, Actor } from './actor';
 import type { BuffSkillSource } from './buffSource';
 import { CHARGE_DEFS, chargeLabel, chargeColor } from './charges';
 import { formatModLine } from './items';
+import { instanceMods, skillContextTags, type SkillInstance } from './skills';
 import type { Modifier, SkillTag, StatSheet } from './stats';
 import { STATUS_DEFS } from './status';
 import { BENEFICIAL_LOOKS, BUFF_LOOKS, CHARGE_LOOKS, GRANTED_BUFF_LOOKS, LOWER_BUFF_STATS, modifierBuffLook, passiveGateMark, type BuffLook } from '../data/buffLooks';
@@ -37,7 +38,17 @@ interface PassiveGate {
   mod: Modifier;
 }
 type NumericField = { [K in keyof Actor]-?: Actor[K] extends number ? K : never }[keyof Actor];
-interface BankArt {field:NumericField; label:string; subject:BuffLook['subject']; gauge:string}
+interface BankArt {
+  field: NumericField;
+  decayField?: NumericField;
+  duration?: number;
+  label: string;
+  subject: BuffLook['subject'];
+  gauge: string;
+}
+const CHORD_ELEMENT_COLORS: Record<string, string> = {
+  physical: '#e0c8a0', fire: '#ff8d40', cold: '#8ad8ff', lightning: '#ffe875', chaos: '#d094ff',
+};
 const BANK_ART:Record<string,BankArt> = {
   inertiaDischarge:{field:'inertiaStacks',label:'Kinetic Inertia',subject:'rock',gauge:'inertia'},
   harmonyPower:{field:'harmonyStacks',label:'Harmonic Pitch',subject:'note',gauge:'harmony'},
@@ -54,6 +65,8 @@ const BANK_ART:Record<string,BankArt> = {
   neuralSparkPower:{field:'neuralSurgeStacks',label:'Neural Surge',subject:'nerve',gauge:'neuralSurge'},
   blockIntegratePower:{field:'blockCharges',label:'Carapace Integration',subject:'shield',gauge:'blockCharges'},
   critBlastPower:{field:'critChargeCount',label:'Critical Detonator',subject:'detonator',gauge:'critCharge'},
+  chordPower:{field:'chordCount',decayField:'chordDecay',duration:6,label:'Resonance Chord',subject:'tuningFork',gauge:'chord'},
+  tidalPendulumPower:{field:'tidalSwings',decayField:'tidalDecay',duration:8,label:'Tidal Mana',subject:'wave',gauge:'tidalSwings'},
 };
 export interface PassiveBuffGrants {
   banks: Map<string,{art:BankArt; sources:Set<string>}>;
@@ -63,21 +76,25 @@ export interface PassiveBuffGrants {
 }
 export function newPassiveBuffGrants(): PassiveBuffGrants { return {gates: [], procs: new Map(), banks:new Map(), imprints:new Set()}; }
 
-/** Called by the same fold which installs these exact modifiers. Lines sharing
- * a gate and scale unit share a tile. Distinct gauges never share a counter. */
-export function addPassiveBuffGrant(grants: PassiveBuffGrants, id: string, name: string, mods: Modifier[], look?: BuffLook): void {
+/** Called by the same fold which installs these exact modifiers (passive tree,
+ * worn equipment, and active side containers). Lines sharing a gate and scale
+ * unit share a tile. Distinct gauges never share a counter. */
+export function addPassiveBuffGrant(
+  grants: PassiveBuffGrants, id: string, name: string, mods: Modifier[], look?: BuffLook, origin = 'Passive tree',
+): void {
+  const sourceTag = origin === 'Passive tree' ? name : `${origin}: ${name}`;
   const groups = new Map<string, Modifier[]>();
   for (const mod of mods) {
     if (!mod.value) continue;
     if (mod.stat.startsWith('proc_') && mod.value > 0) {
       const proc = mod.stat.slice(5), sources = grants.procs.get(proc) ?? [];
-      sources.push({ name, mod }); grants.procs.set(proc, sources);
+      sources.push({ name: sourceTag, mod }); grants.procs.set(proc, sources);
     }
-    if (mod.stat === 'residualImprint' && mod.value > 0) grants.imprints.add(name);
+    if (mod.stat === 'residualImprint' && mod.value > 0) grants.imprints.add(sourceTag);
     const art = BANK_ART[mod.stat];
     if (art && mod.value !== 0) {
       const bank = grants.banks.get(art.gauge) ?? {art,sources:new Set<string>()};
-      bank.sources.add(name); grants.banks.set(art.gauge,bank);
+      bank.sources.add(sourceTag); grants.banks.set(art.gauge,bank);
     }
     if (!mod.when && !mod.unless && (!mod.gauge || mod.gauge === 'level')) continue;
     const key = [mod.when, mod.unless, mod.gauge, mod.gaugeAt].join('|');
@@ -88,7 +105,7 @@ export function addPassiveBuffGrant(grants: PassiveBuffGrants, id: string, name:
     if (!gains.length) continue;
     grants.gates.push({ mod: lines[0], row: { kind: 'passive', id: id + '/' + key, label: name,
       look: look ?? modifierBuffLook(gains), gateMark:passiveGateMark(lines[0]),
-      details: ['Passive tree', ...lines.map(m => formatModLine(m, m.value))] } });
+      details: [origin, ...lines.map(m => formatModLine(m, m.value))] } });
   }
 }
 export function gateOpen(sheet: StatSheet, m: Modifier): boolean {
@@ -107,6 +124,46 @@ export function buffGrantNodes(actor: Actor, proc: string, tags?: ReadonlySet<Sk
 }
 function clock(seconds: number): number | undefined { return Number.isFinite(seconds) ? seconds : undefined; }
 
+/** Whole seconds (0..5) a slotted >=3s cooldown art has fermented ready and unpressed. */
+export function fermentSecondsOf(inst: SkillInstance | null | undefined): number {
+  if (!inst || (inst.def.cooldown ?? 0) < 3) return 0;
+  const raw = inst.state?.fermentT ?? 0;
+  return raw >= 1 ? Math.min(5, Math.floor(raw)) : 0;
+}
+
+function bankSourceSummary(sources: ReadonlySet<string>): string {
+  const list = [...sources];
+  if (list.every(s => !s.includes(': '))) return 'Passive tree · ' + list.join(', ');
+  return list.join(' · ');
+}
+
+function bankRowDetails(actor: Actor, gauge: string, sources: ReadonlySet<string>): string[] {
+  const out = [bankSourceSummary(sources)];
+  if (gauge === 'chord') {
+    if (actor.chordLastType) out.push(`Last note · ${actor.chordLastType[0].toUpperCase()}${actor.chordLastType.slice(1)}`);
+    out.push('Alternate dominant hit damage types (1 → 2 → 3); the 3rd distinct note resolves the Triad.');
+  } else if (gauge === 'tidalSwings') {
+    if (actor.manaTidePole !== 0) out.push(`Current pole · ${actor.manaTidePole === 1 ? 'High Tide (≥75% Mana)' : 'Low Tide (≤35% Mana)'}`);
+    const tpp = actor.sheet.get('tidalPendulumPower');
+    if (tpp > 0 && actor.tidalSwings > 0) {
+      out.push(formatModLine({ stat: 'damage', kind: 'more' }, tpp * actor.tidalSwings));
+      out.push(formatModLine({ stat: 'wardGain', kind: 'more' }, 0.5 * tpp * actor.tidalSwings));
+    }
+  }
+  return out;
+}
+
+function fermentRowDetails(actor: Actor, inst: SkillInstance, fermSec: number): string[] {
+  const tags = skillContextTags(inst);
+  const extra = instanceMods(inst);
+  const fp = actor.sheet.get('fermentPower', tags, extra);
+  const fa = actor.sheet.get('fermentAoe', tags, extra);
+  const out = [`Steeped ${fermSec} / 5s · spent when ${inst.def.name} casts`];
+  if (fp > 0) out.push(formatModLine({ stat: 'damage', kind: 'more' }, fp * fermSec));
+  if (fa > 0) out.push(formatModLine({ stat: 'aoeRadius', kind: 'increased' }, fa * fermSec));
+  return out;
+}
+
 /** Status instances already have their own wire. Only buffs and tree gates need
  * supplemental snapshot rows. Detailed native modifier strings are lazy locally. */
 export function wornBuffRows(actor: Actor, includeDetails = false): BuffRow[] {
@@ -121,12 +178,37 @@ export function wornBuffRows(actor: Actor, includeDetails = false): BuffRow[] {
   }
   if (actor.passiveBuffGrants) for (const {art,sources} of actor.passiveBuffGrants.banks.values()) {
     const count = actor[art.field];
-    if (count > 0) rows.push({kind:'charge',id:'passive:'+art.gauge,label:art.label,count,
-      look:{subject:art.subject,pose:'native'},
-      ...(includeDetails ? {details:['Passive tree · '+[...sources].join(', ')]} : {})});
+    if (count > 0) {
+      const decay = art.decayField ? actor[art.decayField] : 0;
+      const color = art.gauge === 'chord' && actor.chordLastType
+        ? CHORD_ELEMENT_COLORS[actor.chordLastType]
+        : art.gauge === 'tidalSwings'
+          ? (actor.manaTidePole === 1 ? '#7fd4ff' : actor.manaTidePole === -1 ? '#c79cff' : undefined)
+          : undefined;
+      rows.push({
+        kind:'charge', id:'passive:'+art.gauge, label:art.label, count,
+        ...(decay > 0 ? { remaining: clock(decay), duration: art.duration } : {}),
+        look:{ subject:art.subject, pose:'native', ...(color ? { color } : {}) },
+        ...(includeDetails ? { details: bankRowDetails(actor, art.gauge, sources) } : {}),
+      });
+    }
+  }
+  if (actor.skills.length && (actor.sheet.get('fermentPower') > 0 || actor.sheet.get('fermentAoe') > 0)) {
+    for (const inst of actor.skills) {
+      const fermSec = fermentSecondsOf(inst);
+      if (fermSec <= 0 || !inst) continue;
+      rows.push({
+        kind: 'charge',
+        id: 'ferment:' + inst.def.id,
+        label: 'Brewed Readiness · ' + inst.def.name,
+        count: fermSec,
+        look: { subject: 'hourglass', pose: 'native', color: fermSec >= 5 ? '#ffd770' : '#e6b86a' },
+        ...(includeDetails ? { details: fermentRowDetails(actor, inst, fermSec) } : {}),
+      });
+    }
   }
   if (actor.passiveBuffGrants?.imprints.size) {
-    const details = includeDetails ? () => ['Passive tree · '+[...actor.passiveBuffGrants!.imprints].join(', ')] : undefined;
+    const details = includeDetails ? () => [bankSourceSummary(actor.passiveBuffGrants!.imprints)] : undefined;
     const spell = actor.spellImprint, attack = actor.attackImprint;
     if (spell && spell.charges > 0 && spell.remain > 0) rows.push({kind:'charge',id:'passive:spellImprint',
       label:'Residual Energy · '+spell.type+' on attack',count:spell.charges,remaining:spell.remain,
@@ -189,13 +271,19 @@ function wornBuffDetails(buff?: ActiveBuff): string[] {
 function lazyRowDetails(actor: Actor, row: BuffRow): string[] {
   if (row.details) return row.details;
   if (row.kind === 'buff') return wornBuffDetails(actor.buffs.get(row.id));
+  if (row.kind === 'charge' && row.id.startsWith('ferment:')) {
+    const inst = actor.skills.find(s => s?.def.id === row.id.slice(8));
+    const fermSec = fermentSecondsOf(inst);
+    return inst && fermSec > 0 ? fermentRowDetails(actor, inst, fermSec) : [];
+  }
   if (row.kind === 'charge' && row.id.startsWith('passive:') && actor.passiveBuffGrants) {
     if (row.id === 'passive:spellImprint' || row.id === 'passive:attackImprint') {
       return actor.passiveBuffGrants.imprints.size
-        ? ['Passive tree · ' + [...actor.passiveBuffGrants.imprints].join(', ')] : [];
+        ? [bankSourceSummary(actor.passiveBuffGrants.imprints)] : [];
     }
-    const bank = actor.passiveBuffGrants.banks.get(row.id.slice(8));
-    return bank ? ['Passive tree · ' + [...bank.sources].join(', ')] : [];
+    const gauge = row.id.slice(8);
+    const bank = actor.passiveBuffGrants.banks.get(gauge);
+    return bank ? bankRowDetails(actor, gauge, bank.sources) : [];
   }
   if (row.kind === 'passive' && actor.passiveBuffGrants) {
     const gate = actor.passiveBuffGrants.gates.find(g => g.row.id === row.id);
