@@ -5,8 +5,9 @@ exports.entry = require('./mechanic-visual-inspection.cjs').entry + [
   "import { PUZZLE_KINDS } from './engine/puzzles';",
   "import { HARVEST_NODES } from './data/harvest';",
   "import { PAINTERS as qaDoodads } from './render/vis/painters';",
+  "import { drawSurvivalDistress } from './render/vis/survivalDistress';",
   "import { serializeSnapshot as worldQAEncode, applySnapshot as worldQADecode } from './net/snapshot';",
-  "Object.assign(window.mechanicInspection,{WORLD_MOMENTS,runAIActions,PUZZLE_KINDS,HARVEST_NODES,paintDoor:qaDoodads.door,paintLever:qaDoodads.watcherStone,paintMouth:qaDoodads.caveMouth,serializeSnapshot:worldQAEncode,applySnapshot:worldQADecode});",
+  "Object.assign(window.mechanicInspection,{WORLD_MOMENTS,runAIActions,PUZZLE_KINDS,HARVEST_NODES,paintDoor:qaDoodads.door,paintLever:qaDoodads.watcherStone,paintMouth:qaDoodads.caveMouth,drawDistress:drawSurvivalDistress,serializeSnapshot:worldQAEncode,applySnapshot:worldQADecode});",
 ].join('\n');
 
 exports.inspect = function inspectWorldMoments() {
@@ -164,6 +165,26 @@ exports.inspect = function inspectWorldMoments() {
     const mouthShuttered=doorFrame(mouthBody,w,'Shuttered barrow',q.paintMouth);
     w.netMouthSeals=null;
     check(new Set([mouthOpen,mouthSealed,mouthShuttered]).size===3,'sidezone mouth seals collapsed');
+    w.flashes=[]; w.texts=[]; w.onFleeArrive(a);
+    const escape=take('world:beastFlees');
+    check(!w.actors.includes(a) && !w.texts.length && escape.pos.x===a.pos.x && escape.pos.y===a.pos.y
+      && escape.recoveryCueTier===a.tier,'fleeing body lost its exit or narrated it');
+    const shapes=[];
+    for(const resource of ['breath','light','soul']){
+      p.survival=new Map([[resource,0]]); p.lastGaspAt=undefined; p.invulnerable=false;
+      const hp=p.life; w.drainSurvival(p,resource,1,.02);
+      check(p.life<hp && p.lastGaspAt?.[resource]===w.time && !w.texts.length,'underflow lost damage/cue or narrated '+resource);
+      const snap=q.serializeSnapshot(w,6);
+      q.applySnapshot(mirror,snap);
+      const remote=mirror.actors[snap.actors.findIndex(act=>act.id===p.id)];
+      check(remote?.lastGaspAt?.[resource]===w.time,'co-op lost underflow '+resource);
+      c.resetTransform(); c.clearRect(0,0,tile.width,tile.height); const blank=tile.toDataURL();
+      c.translate(105,76); q.drawDistress(c,p.lastGaspAt,20,w.time,p.id); shapes.push(tile.toDataURL());
+      check(shapes.at(-1)!==blank,'missing damage cue for '+resource);
+      c.clearRect(-105,-76,tile.width,tile.height); q.drawDistress(c,p.lastGaspAt,20,w.time+1,p.id);
+      check(tile.toDataURL()===blank,'damage cue persisted after recovery '+resource);
+    }
+    check(new Set(shapes).size===3,'survival damage shapes overlap');
     return {count:samples+panels,samples:canvas.toDataURL(),failures,fatal:__game.crash().fatal};
   } finally { r.ctx=original; }
 };

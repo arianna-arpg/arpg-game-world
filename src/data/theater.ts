@@ -26,7 +26,7 @@
 
 import { angleTo, dist, vec, type Vec2 } from '../core/math';
 import {
-  marchEndpoints, marchSpawn, marchTick, registerTheaterKind, registerTheaterRow,
+  marchEndpoints, marchSlotOffset, marchSpawn, marchTick, registerTheaterKind, registerTheaterRow,
   roadWaypoints,
   type ActiveTheaterRun, type MarchState, type TheaterSpots,
 } from '../engine/theater';
@@ -34,10 +34,6 @@ import { FACTIONS } from './monsters';
 import type { PackTableEntry } from './zones';
 import type { PostSpec } from '../engine/brain';
 import type { World } from '../engine/world';
-
-function shortName(f: string): string {
-  return (FACTIONS[f]?.name ?? f).replace(/^the /, '');
-}
 
 // --- SIEGE — an invader bearing down on a camp-holding owner it hates. -------
 // STANDING-STATE texture, never a resolving event: while the press stands,
@@ -82,7 +78,6 @@ registerTheaterKind({
       if (!d) break;
       d.pos = w.clampNear(camp, p.defenderJitter);
     }
-    w.notice(`${shortName(run.primary)} besiege ${shortName(run.secondary!)}!`, '#e85050', 15, 'world');
   },
   tick: (w: World, run: ActiveTheaterRun) => {
     // ARCLESS: either side spent = the fight is over. No payout, no toast —
@@ -125,15 +120,22 @@ registerTheaterKind({
     const lead = w.theaterSpawn(run, roster.table, level, run.primary, 'patrol');
     if (!lead) { run.done = true; return; }
     lead.pos = w.clampNear(route[0], p.leadJitter);
+    const heading = Math.atan2(route[1].y - lead.pos.y, route[1].x - lead.pos.x);
+    lead.facing = heading;
     lead.patrolRoute = route;
-    lead.patrolIdx = 0;
+    lead.patrolIdx = 1;
+    const fx = Math.cos(heading), fy = Math.sin(heading);
+    const form = { shape: 'column' as const, spacing: 40 };
     for (let i = 0; i < p.followers; i++) {
       const f = w.theaterSpawn(run, roster.table, level, run.primary, 'patrol');
       if (!f) break;
-      f.pos = w.clampNear(route[0], p.followJitter);
+      w.clampNear(route[0], p.followJitter);
+      const off = marchSlotOffset(form, i, p.followers, fx, fy);
+      f.pos = w.clampPos(vec(lead.pos.x + off.dx, lead.pos.y + off.dy), f.radius);
+      f.facing = heading;
       f.patrolFollow = lead.id;
+      f.patrolFormation = { ...form };
     }
-    w.notice(`a ${shortName(run.primary)} patrol`, '#c8b06b', 14, 'world');
   },
   tick: (w: World, run: ActiveTheaterRun) => {
     // The patrol is simply faction troops; clearing them ends it quietly.
@@ -188,10 +190,10 @@ registerTheaterKind({
     const lead = marchSpawn(w, run, {
       table: roster.table, leadTable: MARCH_LEADS[run.primary],
       followers: p.followers, from: ends.from, to: ends.to,
+      formation: { shape: 'double_column', spacing: 42, lateral: 20 },
       leadJitter: p.leadJitter, followJitter: p.followJitter,
     });
     if (!lead) return;
-    w.notice(`a ${shortName(run.primary)} column passes through`, '#c8b06b', 14, 'world');
   },
   tick: (w: World, run: ActiveTheaterRun) => { marchTick(w, run); },
 });
@@ -242,9 +244,21 @@ registerTheaterKind({
       table: cortege.escort, leadTable: cortege.lead,
       followers: p.mourners, from: ends.from, to: ends.to,
       speedMul: p.speedMul, followJitter: 44,
+      formation: { shape: 'double_column', spacing: 46, lateral: 22 },
+      solemn: true,
     });
     if (!lead) return;
-    w.notice('a funeral procession winds past', '#b0a8d0', 14, 'world');
+    const m = (run.data.marches as MarchState[])[0];
+    if (m) {
+      for (const id of m.ids) {
+        const a = w.actorById(id);
+        if (!a) continue;
+        a.carriedLamp = { radius: -3.6, color: '#c8bfe8', intensity: 0.42, flicker: 1.0, radiance: { at1: 0.25 } };
+        if (id !== m.lead) {
+          a.extraParts = [...(a.extraParts ?? []), { kind: 'lantern', color: '#d8d0f4', scale: 0.85 }];
+        }
+      }
+    }
   },
   tick: (w: World, run: ActiveTheaterRun) => { marchTick(w, run); },
 });
@@ -284,16 +298,18 @@ registerTheaterKind({
     const prey = marchSpawn(w, run, {
       table: p.prey, followers: Math.max(0, p.preyCount - 1),
       from: ends.from, to: ends.to, tag: 'critter', followJitter: 70,
+      formation: { shape: 'wedge', spacing: 30 },
     });
     if (!prey) return;
     if (p.hunters.length && p.hunterCount > 0) {
       marchSpawn(w, run, {
         table: p.hunters, followers: Math.max(0, p.hunterCount - 1),
         from: ends.from, to: ends.to, tag: 'hunting_party',
+        formation: { shape: 'wedge', spacing: 36 },
+        trailBack: 110,
         leadJitter: 90, followJitter: 60,
       });
     }
-    w.notice('a hunted herd breaks past — something follows', '#c8a850', 14, 'world');
   },
   tick: (w: World, run: ActiveTheaterRun) => { marchTick(w, run); },
 });
@@ -347,6 +363,8 @@ registerTheaterKind({
       leadTable: [{ id: 'village_warden', weight: 1 }],
       followers: p.guards, from: route.from, to: route.to, via: route.via,
       speedMul: p.speedMul, followJitter: 48,
+      formation: { shape: 'double_column', spacing: 42, lateral: 26 },
+      solemn: true,
     });
     if (!lead) return;
     const cart = w.theaterSpawn(run, [{ id: p.cartId, weight: 1 }],
@@ -356,13 +374,15 @@ registerTheaterKind({
       // road may BEGIN at the arrival portal, and the lead's seat already
       // advanced clear of it (THE BOOT-SEAT LAW, engine/theater.ts marchSeat;
       // hfpocket 2026-08-05).
-      cart.pos = w.clampNear(vec(lead.pos.x, lead.pos.y), 40);
+      const fx = Math.cos(lead.facing), fy = Math.sin(lead.facing);
+      cart.pos = w.clampPos(vec(lead.pos.x - fx * p.trail, lead.pos.y - fy * p.trail), cart.radius);
+      cart.facing = lead.facing;
+      cart.solemnMarch = true;
       run.data.cartId = cart.id;
       // The cart walks IN the column's ledger: arrival slips it away with
       // the guards; a dead cart counts as gone like any member.
       (run.data.marches as MarchState[])[0]?.ids.push(cart.id);
     }
-    w.notice('a freehold cart takes the lane', '#d8b46a', 14, 'world');
   },
   tick: (w: World, run: ActiveTheaterRun, dt: number) => {
     const p = run.params<CartGuardParams>();

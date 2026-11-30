@@ -172,6 +172,7 @@ import { playerCastPreparation } from '../engine/playerCastVisual';
 import { COMBAT_CUE_CFG } from '../data/combatCues';
 import { drawFrameBodyCue } from './vis/frameVoice';
 import { collectStatusBodyCues, drawShellCue, drawPoiseCue, statusBodyLean, drawStatusBodyCue } from './vis/defenseCueLayer';
+import { drawSurvivalDistress } from './vis/survivalDistress';
 import { DEBUFF_LOOKS } from '../data/debuffLooks';
 import { drawWatchSense, drawWatchTrails } from './vis/watchLayer';
 import { drawMovementTether } from './vis/movementTetherLayer';
@@ -6875,6 +6876,11 @@ export class Renderer {
       }
     }
     drawShellCue(ctx, a, world.time);
+    if (a.lastGaspAt && !a.downed && !a.dead) {
+      ctx.save(); ctx.globalAlpha = baseAlpha;
+      drawSurvivalDistress(ctx, a.lastGaspAt, a.radius, world.time, a.id);
+      ctx.restore();
+    }
     const hasPayloadBody = !hudBuffBearer && (a.payloadCues !== undefined
       ? a.payloadCues.some(r => r.kind !== 'carom' && r.profile !== false)
       : (a.primedPours.length > 0

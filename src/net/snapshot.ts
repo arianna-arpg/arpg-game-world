@@ -1,4 +1,5 @@
 import { instanceDelivery } from '../engine/skills';
+import { SURVIVAL_DISTRESS_TAIL } from '../world/regions';
 import { strikeTimingsOf } from '../engine/strikeTiming';
 import { bodyActionPoseOf } from '../engine/bodyAction';
 import type { DamageTextSummary } from '../world/damageText';
@@ -110,6 +111,7 @@ export interface ActorW {
   encounterGroup?: Actor['encounterGroup'];
   encounterCue?: import('../engine/warningCues').EncounterCue;
   afflictionPressure?: import('../engine/afflictionPressure').AfflictionPressure;
+  lastGaspAt?: Record<string, number>;
   armedCues?: import('../engine/armedCues').ArmedCue[];
   reactiveCue?: import('../engine/combatReadability').ReactiveCue;
   poolCues?: import('../engine/reserveCues').PoolCueRow[];
@@ -827,6 +829,9 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.magicPack) w.magicPack = { ...a.magicPack, runtime: undefined };
   w.encounterCue = encounterCueOf(a, world);
   if (a.kind === 'player' && a.statuses.length) w.afflictionPressure = afflictionPressureOf(a);
+  if (a.lastGaspAt) for (const [resource, at] of Object.entries(a.lastGaspAt)) {
+    if (world.time - at < SURVIVAL_DISTRESS_TAIL) (w.lastGaspAt ??= {})[resource] = at;
+  }
   const armedCues = armedStatusCues(a);
   if (armedCues.length) w.armedCues = armedCues.map(cue => ({ ...cue }));
   w.reactiveCue = reactiveCueOf(a, world.time);
@@ -1522,6 +1527,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     const encounter = encounterPose(pa?.encounterCue, aw.encounterCue, alpha);
     a.encounterCue = encounter && { ...encounter };
     a.afflictionPressure = aw.afflictionPressure ? { ...aw.afflictionPressure } : undefined;
+    a.lastGaspAt = aw.lastGaspAt ? { ...aw.lastGaspAt } : undefined;
     a.armedCues = aw.armedCues?.map(cue => ({ ...cue }));
     a.reactiveCue = aw.reactiveCue ? { ...aw.reactiveCue, volatile: aw.reactiveCue.volatile ? { ...aw.reactiveCue.volatile } : undefined } : undefined;
     a.poolCues = aw.poolCues?.map(row => ({ ...row })) ?? [];

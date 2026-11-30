@@ -61,19 +61,18 @@ const step = (w: World, dt: number, n = 1): void => { for (let i = 0; i < n; i++
 // ---------------------------------------------------------------- the rows --
 {
   const b = SURVIVAL_RESOURCES.breath;
-  check('breath row unchanged (max/regen/ramp/text/color)',
+  check('breath keeps its damage ramp and identifies it with bubbles',
     b.max === 12 && b.regen === 5 && b.underflowPctLifePerSec === 0.05
     && b.underflowRampTo === 0.25 && b.underflowRampSecs === 10
-    && b.underflowText === 'drowning!' && b.color === '#6ac0f8');
+    && b.distress?.shape === 'bubbles' && b.color === '#6ac0f8');
   const l = SURVIVAL_RESOURCES.light;
   check('light row wears the drowning-shaped ramp',
     l.max === 100 && l.regen === 0 && l.underflowPctLifePerSec === 0.05
     && l.underflowRampTo === 0.25 && l.underflowRampSecs === 10);
-  check('light names its own doom (never borrows breath\'s cry)',
-    !!l.underflowText && l.underflowText !== b.underflowText);
+  check('light closes in with claws', l.distress?.shape === 'claws');
   for (const r of Object.values(SURVIVAL_RESOURCES)) {
     if (r.underflowPctLifePerSec > 0 || r.underflowRampTo !== undefined) {
-      check(`survival '${r.id}' with underflow damage names it`, !!r.underflowText);
+      check(`native survival '${r.id}' has an underflow shape`, !!r.distress);
     }
   }
   // THE BREATH VEIL (the survival-vignette lever): breath debuts the spec —

@@ -320,12 +320,10 @@ export function validateContent(): void {
   }
 
   // SURVIVAL METERS (world/regions.ts SURVIVAL_RESOURCES): a meter that deals
-  // underflow damage must NAME its own doom — the warning text is per-row data,
-  // so the gloom can never cry 'drowning!' in breath-blue. Ramp knobs coherent.
+  // underflow damage uses a material on the body. Check the mechanical ramp here.
   {
     for (const r of Object.values(SURVIVAL_RESOURCES)) {
       const damaging = r.underflowPctLifePerSec > 0 || r.underflowRampTo !== undefined;
-      if (damaging && !r.underflowText) warn(`survival '${r.id}': underflow damage with no underflowText — the doom is nameless`);
       if (r.underflowRampTo !== undefined && !(r.underflowRampSecs && r.underflowRampSecs > 0)) warn(`survival '${r.id}': underflowRampTo without a positive underflowRampSecs`);
       if (r.underflowRampTo !== undefined && r.underflowRampTo < r.underflowPctLifePerSec) warn(`survival '${r.id}': ramp peak ${r.underflowRampTo} below the starting rate`);
       // A FILL row NEVER COOKS (the scorch law — her ruling): its bad end is a

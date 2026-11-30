@@ -93,7 +93,7 @@ const DESCENT_SURGE: DescentSurge = {
 // counts as light COVER, so the abyss's drain economy is untouched.
 registerLightwell({
   kind: 'light_spot',
-  burst: { grant: DESCENT_SURGE.lightBurst, on: 'touch', text: 'the light holds back the dark!', color: '#ffe08a' },
+  burst: { grant: DESCENT_SURGE.lightBurst, on: 'touch', color: '#ffe08a' },
 });
 
 // --- in-zone attention pointer (world/attention.ts: the zero-edit contract) ---
