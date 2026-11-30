@@ -157,14 +157,14 @@ export function buildAffixPass2(fam: FamBuilder): AffixExpansionBundle {
     fam({
       id: 'ferment_power', kind: 'prefix', themes: [CASTER, MARTIAL],
       names: ['Vintage', 'Cask-Aged', 'Steeped', 'Patient'],
-      stat: 'fermentPower', top: 0.14, floor: 0.3, count: 4,
+      stat: 'fermentPower', top: 0.07, floor: 0.3, count: 4,
       baseTags: ['amulet', 'helmet', 'ring', 'belt'], weight: 48,
     }),
     fam({
       id: 'gauge_ferment_crit_gate', kind: 'prefix', themes: [CASTER, MARTIAL],
       names: ['Uncorked', 'Full-Vintage', 'Cellar-Kept'],
       lines: [{ stat: 'critMulti', kind: 'flat', gauge: 'ferment', gaugeAt: 5 }],
-      top: 0.45, floor: 0.35, count: 3,
+      top: 0.32, floor: 0.35, count: 3,
       baseTags: ['amulet', 'gloves'], weight: 36,
     }),
     fam({
@@ -214,7 +214,7 @@ export function buildAffixPass2(fam: FamBuilder): AffixExpansionBundle {
         { stat: 'chordPower', kind: 'flat' },
         { stat: 'fermentPower', kind: 'flat' },
       ],
-      top: [0.32, 0.12], floor: 0.45, count: 3,
+      top: [0.30, 0.06], floor: 0.45, count: 3,
       baseTags: ['amulet', 'ring'], weight: 30,
     }),
 
@@ -269,7 +269,7 @@ export function buildAffixPass2(fam: FamBuilder): AffixExpansionBundle {
         { stat: 'fermentPower', kind: 'flat' },
         { stat: 'fermentAoe', kind: 'flat' },
       ],
-      top: [0.11, 0.06], floor: 0.35, count: 3,
+      top: [0.06, 0.04], floor: 0.35, count: 3,
       baseTags: ['amulet'], weight: 36,
     }),
     // WEAVER WORLD REGISTER (prefix pair — weight 12)
@@ -290,7 +290,7 @@ export function buildAffixPass2(fam: FamBuilder): AffixExpansionBundle {
         { stat: 'fermentPower', kind: 'flat' },
         { stat: 'tidalPendulumPower', kind: 'flat' },
       ],
-      top: [0.10, 0.05], floor: 0.3, count: 4,
+      top: [0.05, 0.05], floor: 0.3, count: 4,
       baseTags: ['amulet', 'ring', 'helmet'], weight: 12,
     }),
   ];
@@ -435,7 +435,7 @@ export function buildAffixPass2(fam: FamBuilder): AffixExpansionBundle {
     fam({
       id: 'ferment_aoe', kind: 'suffix', themes: [CASTER, MARTIAL],
       names: ['of Swelling Volume', 'of Gathered Thunder', 'of Patience', 'of Uncorking'],
-      stat: 'fermentAoe', top: 0.08, floor: 0.3, count: 4,
+      stat: 'fermentAoe', top: 0.05, floor: 0.3, count: 4,
       baseTags: ['amulet', 'gloves', 'belt', 'helmet'], weight: 44,
     }),
     fam({
@@ -445,14 +445,14 @@ export function buildAffixPass2(fam: FamBuilder): AffixExpansionBundle {
         { stat: 'fermentPower', kind: 'flat' },
         { stat: 'cooldownRecovery', kind: 'increased' },
       ],
-      top: [0.09, 0.12], floor: 0.3, count: 3,
+      top: [0.04, 0.12], floor: 0.3, count: 3,
       baseTags: ['amulet', 'belt', 'helmet'], weight: 38,
     }),
     fam({
       id: 'gauge_ferment_crit', kind: 'suffix', themes: [CASTER, MARTIAL],
       names: ['of Decanted Precision', 'of Aged Focus', 'of Still Hands'],
       lines: [{ stat: 'critChance', kind: 'flat', gauge: 'ferment' }],
-      top: 0.015, floor: 0.35, count: 3,
+      top: 0.01, floor: 0.35, count: 3,
       baseTags: ['amulet', 'ring', 'gloves'], weight: 40,
     }),
     fam({
@@ -544,7 +544,7 @@ export function buildAffixPass2(fam: FamBuilder): AffixExpansionBundle {
     fam({
       id: 'relic_ferment', kind: 'prefix', themes: [CASTER, MARTIAL],
       names: ['Steeped', 'Vintage'],
-      stat: 'fermentPower', top: 0.07, baseTags: RELIC_TAGS, weight: 38,
+      stat: 'fermentPower', top: 0.035, baseTags: RELIC_TAGS, weight: 38,
     }),
     fam({
       id: 'relic_chord', kind: 'prefix', themes: [CASTER, MARTIAL],

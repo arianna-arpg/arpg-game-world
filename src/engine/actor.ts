@@ -29,7 +29,7 @@ import { SIM_TAP } from './tap';
 import {
   hostSockets, instanceMods, skillContextTags, instanceGates, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceCastMode,
   instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods,
-  CONDUIT_CFG, REFLEX_CFG,
+  CONDUIT_CFG, REFLEX_CFG, FERMENT_CFG, skillCanFerment, skillCooldownSeconds,
   type SkillInstance, type BuffEffect, type CastMode, type ConstructKind, type AuraSpec,
   type EchoRiderSpec, type LedgerSpec, type ChannelSpec, type BrimSpec, type ConduitSpec,
   type ConduitPool, type GateSpec,
@@ -4190,18 +4190,20 @@ export class Actor {
       }
     }
     // BREWED READINESS (fermentPower / fermentAoe / 'ferment' gauge): slotted
-    // skills with cooldown >= 3s ferment up to 5s while ready and unpressed.
+    // arts with base cooldown > 8s accrue 1 stack per full effective cooldown
+    // interval (up to 5 stacks) while ready and unpressed.
     if (this.skills.length && (this.sheet.get('fermentPower') > 0
       || this.sheet.get('fermentAoe') > 0 || this.gaugeReferenced('ferment'))) {
       for (const inst of this.skills) {
-        if (!inst || (inst.def.cooldown ?? 0) < 3) continue;
-        if (this.cooldowns.has(inst.def.id)) {
+        if (!inst) continue;
+        const interval = this.fermentInterval(inst);
+        if (interval <= 0 || this.cooldowns.has(inst.def.id)) {
           if (inst.state?.fermentT && this.casting?.inst !== inst) inst.state.fermentT = 0;
           continue;
         }
         if (this.casting?.inst === inst) continue;
         const st = (inst.state ??= {});
-        st.fermentT = Math.min(5, (st.fermentT ?? 0) + dt);
+        st.fermentT = Math.min(FERMENT_CFG.maxStacks, (st.fermentT ?? 0) + dt / interval);
       }
     }
     if (this.useLock > 0) this.useLock -= dt;
@@ -4765,6 +4767,20 @@ export class Actor {
   cooldownTickRate(id: string, global = this.sheet.get('cooldownRecovery'), tagged = this.sheet.hasTaggedMods('cooldownRecovery')): number {
     const inst = tagged && this.skills.find(s => s?.def.id === id);
     return inst ? this.sheet.get('cooldownRecovery', skillContextTags(inst), instanceMods(inst)) : global;
+  }
+
+  /** Real-time seconds per Brewed Readiness stack for an eligible (>8s base cooldown) art, or 0 if ineligible. */
+  fermentInterval(inst: SkillInstance | null | undefined): number {
+    if (!inst || !skillCanFerment(this, inst)) return 0;
+    const stamped = skillCooldownSeconds(this, inst);
+    return stamped > 0 ? Math.max(0.1, stamped / this.cooldownTickRate(inst.def.id)) : 0;
+  }
+
+  /** Whole Brewed Readiness stacks (0..5) banked on an eligible slotted art. */
+  fermentStacks(inst: SkillInstance | null | undefined): number {
+    if (!inst || !skillCanFerment(this, inst)) return 0;
+    const raw = inst.state?.fermentT ?? 0;
+    return raw >= 1 ? Math.min(FERMENT_CFG.maxStacks, Math.floor(raw)) : 0;
   }
 
   /** Cast time of a skill after attack/cast speed. 0 = instant. */

@@ -425,7 +425,7 @@ import { reserveStageCue } from './reserveCues';
 import { caromCapacity, payloadTransition } from './payloadCues';
 import { buffProcCue, noteProcCue, procCueStyle } from './procCues';
 import { buffWithSource } from './buffSource';
-import { addPassiveBuffGrant, buffGrantNodes, fermentSecondsOf, newPassiveBuffGrants } from './buffPresentation';
+import { addPassiveBuffGrant, buffGrantNodes, newPassiveBuffGrants } from './buffPresentation';
 import { procBuffLook } from '../data/buffLooks';
 import { PROC_CUE_CFG } from '../data/procCues';
 import { poolVentRead } from './skills';
@@ -37110,21 +37110,21 @@ export class World {
       this.recordDeed({ kind: 'cast', tags: [...tags], keys: [def.id] });
     }
     let useMult = opts.dmgMult ?? 1;
-    // BREWED READINESS (fermentPower / fermentAoe): a slotted >=3s cooldown art
-    // that stood ready and unpressed discharges its fermented seconds (1..5) here.
+    // BREWED READINESS (fermentPower / fermentAoe): a slotted >8s base-cooldown
+    // art that stood ready and unpressed discharges its banked stacks (1..5) here.
     if (!opts.noRepeat && !opts.noCooldown && !opts.fromFuse && !opts.multitudeSub
-      && fermentSecondsOf(inst) >= 1) {
-      const fermSec = fermentSecondsOf(inst);
+      && caster.fermentStacks(inst) >= 1) {
+      const fermStacks = caster.fermentStacks(inst);
       inst.state!.fermentT = 0;
       const fp = caster.sheet.get('fermentPower', tags, extra);
-      if (fp > 0) useMult *= 1 + fp * fermSec;
+      if (fp > 0) useMult *= 1 + fp * fermStacks;
       const fa = caster.sheet.get('fermentAoe', tags, extra);
-      if (fa > 0) opts = { ...opts, aoeMult: (opts.aoeMult ?? 1) * (1 + fa * fermSec) };
+      if (fa > 0) opts = { ...opts, aoeMult: (opts.aoeMult ?? 1) * (1 + fa * fermStacks) };
       if (fp > 0 || fa > 0) {
         this.flashes.push({
           fx: mechanicBurst('fermentRelease'), recoveryCueTier: caster.tier,
-          pos: { ...caster.pos }, radius: caster.radius + 12 + fermSec * 3,
-          color: fermSec >= 5 ? '#ffd770' : '#f0b868', life: 0.26, maxLife: 0.26,
+          pos: { ...caster.pos }, radius: caster.radius + 12 + fermStacks * 3,
+          color: fermStacks >= 5 ? '#ffd770' : '#f0b868', life: 0.26, maxLife: 0.26,
         });
       }
     }

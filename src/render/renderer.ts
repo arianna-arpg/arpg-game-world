@@ -17,7 +17,7 @@ import { drawSupportRail, drawSupportMeter } from './vis/supportRail';
 import { drawCountSeal } from './vis/hotbarSeals';
 import { buffIconRect, drawBuffTile, buffAuxiliaryLift } from './vis/buffIcons';
 import { buffAddendum } from './vis/buffAddendum';
-import { buffRows, buffRowDetails, fermentSecondsOf } from '../engine/buffPresentation';
+import { buffRows, buffRowDetails } from '../engine/buffPresentation';
 import { drawBuffMantle } from './vis/buffMantle';
 import { drawSkillIcon, type SkillIconFace } from './skillIcons';
 import { statusIcons, layoutStatusIcons, drawStatusIcons, drawStatusIconHover, type StatusIconHover } from './vis/statusIcons';
@@ -9069,18 +9069,25 @@ export class Renderer {
             : h.rebirth !== undefined ? h.rebirth.toFixed(1) + 's hatch' : 'Hive ready';
           ctx.fillText(label, x + slot / 2, buffAuxY - 50);
         }
-        const fermSec = (p.sheet.get('fermentPower') > 0 || p.sheet.get('fermentAoe') > 0)
-          ? fermentSecondsOf(inst) : 0;
-        if (fermSec > 0) {
+        const fermActive = p.sheet.get('fermentPower') > 0 || p.sheet.get('fermentAoe') > 0 || p.gaugeReferenced('ferment');
+        const fermStacks = fermActive ? p.fermentStacks(inst) : 0;
+        const fermRaw = fermActive && p.fermentInterval(inst) > 0 ? Math.min(5, Math.max(0, inst.state?.fermentT ?? 0)) : 0;
+        if (fermRaw > 0.05) {
           const pipGap = 2;
           const innerW = Math.max(10, slot - 12);
           const pipW = (innerW - pipGap * 4) / 5;
           const pipY = by + slot - 7;
+          const nextFrac = fermStacks < 5 ? fermRaw - fermStacks : 0;
           for (let fi = 0; fi < 5; fi++) {
-            ctx.fillStyle = fi < fermSec ? (fermSec >= 5 ? '#ffd770' : '#e6b86a') : 'rgba(230,184,106,0.20)';
-            ctx.fillRect(x + 6 + fi * (pipW + pipGap), pipY, pipW, 2);
+            const px = x + 6 + fi * (pipW + pipGap);
+            ctx.fillStyle = fi < fermStacks ? (fermStacks >= 5 ? '#ffd770' : '#e6b86a') : 'rgba(230,184,106,0.20)';
+            ctx.fillRect(px, pipY, pipW, 2);
+            if (fi === fermStacks && nextFrac > 0.02) {
+              ctx.fillStyle = 'rgba(230,184,106,0.65)';
+              ctx.fillRect(px, pipY, pipW * nextFrac, 2);
+            }
           }
-          if (fermSec >= 5) {
+          if (fermStacks >= 5) {
             ctx.strokeStyle = 'rgba(255,215,112,0.75)';
             ctx.lineWidth = 1;
             ctx.strokeRect(x + 3.5, by + 3.5, slot - 7, slot - 7);

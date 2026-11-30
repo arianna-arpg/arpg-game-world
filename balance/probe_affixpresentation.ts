@@ -254,25 +254,25 @@ const legsBase = Object.values(ITEM_BASES).find(b => b.category === 'legs')!.id;
   check('C3 Tidal Mana crossing surfaces on Buff Strip with Low Tide detail & emits mechanic:tidalLow',
     tidalRow?.count === 1 && tidalDet.some(d => d.includes('Low Tide')) && w.flashes.some(f => f.fx === mechanicBurst('tidalLow')));
 
-  // 3) Brewed Readiness: >=3s cooldown slotted art steeping 3.2s -> Buff Strip + previewSkill + fermentRelease burst
+  // 3) Brewed Readiness: >8s cooldown slotted art steeping 3.2 intervals (32s on 10s cd) -> Buff Strip + previewSkill + fermentRelease burst
   const fermentSlam = makeSkillInstance({
     ...SKILLS.cleave,
     id: 'probe_ferment_slam',
     manaCost: 0,
     useTime: 0,
-    cooldown: 4,
+    cooldown: 10,
     requirements: undefined,
   });
   p.skills[0] = fermentSlam;
   p.cooldowns.clear();
   p.casting = null;
   p.useLock = 0;
-  p.updateTimers(3.2);
+  p.updateTimers(32);
   const fermRow = buffRows(p).find(r => r.id === 'ferment:probe_ferment_slam');
   const prevRow = previewSkill(p, fermentSlam).rows.find(r => r.key === 'brewedReadiness');
-  check('C4 Brewed Readiness surfaces per-skill steep count on Buff Strip and live previewSkill row',
-    fermRow?.count === 3 && !!prevRow && prevRow.value.startsWith('3 / 5s'),
-    `hud=${fermRow?.count}, preview=${prevRow?.value}`);
+  check('C4 Brewed Readiness surfaces per-skill steep stacks on Buff Strip and live previewSkill row',
+    fermRow?.count === 3 && !!prevRow && prevRow.value.startsWith('3 / 5 stacks') && (prevRow.note ?? '').includes('per 10s ready'),
+    `hud=${fermRow?.count}, preview=${prevRow?.value} | ${prevRow?.note}`);
 
   w.flashes.length = 0;
   const fired = w.useSkill(p, fermentSlam, dummy.pos);

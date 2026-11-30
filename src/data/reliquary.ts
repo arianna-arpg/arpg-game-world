@@ -65,7 +65,7 @@ export const RELIC_SCALABLE: Record<string, number> = {
   overheal: 0.5, healPower: 2, restorePower: 2,
   wardThreshold: Infinity, wardPerSec: Infinity, manaSpentToWard: 1,
   bastionMitigation: 0.5, armorAppliesToDot: 0.6,
-  fermentPower: 1.5, fermentAoe: 1, chordPower: 1.5, tidalPendulumPower: 0.6,
+  fermentPower: 0.3, fermentAoe: 0.2, chordPower: 1.5, tidalPendulumPower: 0.6,
   apply_armor_shred: 0.8, apply_frailty: 0.6, apply_crit_vulnerability: 0.8, apply_time_rot: 0.8,
   procPower_relic_guard_refrain: 2, procPower_relic_wayfarer: 2, procPower_relic_widows_wick: 2,
 };

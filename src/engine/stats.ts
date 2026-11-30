@@ -2045,10 +2045,10 @@ export const STAT_DEFS: Record<string, StatDef> = {
   armorAppliesToDot:    { label: 'Armor Applies to Damage Over Time', base: 0, min: 0, max: 0.6, percent: true },
   /** Defender-side additive Critical Strike Chance bonus granted to incoming hits (Critical Vulnerability). */
   critTakenBonus:       { label: 'Bonus Critical Strike Chance Taken', base: 0, min: 0, max: 1, percent: true },
-  /** MORE damage per whole second a cooldown skill (>=3s) sat ready and unpressed before firing (up to 5s). */
-  fermentPower:         { label: 'Brewed Readiness More Damage per Second', base: 0, min: 0, max: 0.5, percent: true },
-  /** Area of Effect bonus per whole second a cooldown skill (>=3s) sat ready and unpressed (up to 5s). */
-  fermentAoe:           { label: 'Brewed Readiness Area per Second', base: 0, min: 0, max: 0.3, percent: true },
+  /** MORE damage per Brewed Readiness stack (up to 5; +1 stack per full effective cooldown while a >8s art rests ready). */
+  fermentPower:         { label: 'Brewed Readiness More Damage per Stack', base: 0, min: 0, max: 0.3, percent: true },
+  /** Area of Effect bonus per Brewed Readiness stack (up to 5; +1 stack per full effective cooldown while a >8s art rests ready). */
+  fermentAoe:           { label: 'Brewed Readiness Area per Stack', base: 0, min: 0, max: 0.2, percent: true },
   /** MORE damage and resource pulse when 3 consecutive hits alternate dominant damage types (Triad Chord). */
   chordPower:           { label: 'Resonance Chord Resolution Power', base: 0, min: 0, max: 1.5, percent: true },
   /** MORE damage and Ward Gained bonus per Tidal Mana Swing (oscillating between >=75% and <=35% Mana). */

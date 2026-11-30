@@ -339,16 +339,16 @@ registerDerivedGauge('ward100', {
   sample: a => Math.max(0, Math.min(50, Math.floor((a.ward ?? 0) / 100))),
 });
 
-// BREWED READINESS GAUGE ('ferment'): highest whole seconds (0..5) any slotted >=3s cooldown skill has fermented ready.
+// BREWED READINESS GAUGE ('ferment'): highest Brewed Readiness stacks (0..5) banked on any slotted >8s cooldown art.
 registerDerivedGauge('ferment', {
-  label: 'per second of Brewed Readiness (up to 5)',
+  label: 'per Brewed Readiness stack (up to 5)',
   sample: a => {
     let best = 0;
     for (const inst of a.skills) {
-      const f = inst?.state?.fermentT ?? 0;
+      const f = a.fermentStacks(inst);
       if (f > best) best = f;
     }
-    return Math.max(0, Math.min(5, Math.floor(best)));
+    return best;
   },
 });
 

@@ -6218,7 +6218,7 @@ export interface SkillInstance {
      *  main path) — the Unleash bank's rest window ENDS here, so a cast
      *  bar's own runtime never banks its own seals. */
     pressAt?: number;
-    /** Brewed Readiness: seconds (0..5) this >=3s cooldown skill has stood ready and unpressed. */
+    /** Brewed Readiness: stack progress (0..5), accruing +1 stack per full effective cooldown while ready and unpressed (>8s base cooldown). */
     fermentT?: number;
     /** THE AWAKENING (skill-mode trees): world seconds when this skill last
      *  completed a level band and minted an Ability point — the bar slot's
@@ -7887,6 +7887,25 @@ export function castScopeTag(skill: SkillDef | SkillInstance): SkillTag {
  * carrying recovery, which is exactly the drift the preview fabric exists
  * to close (engine/skillPreview.ts; probe balance/probe_skillpreview.ts).
  */
+export const FERMENT_CFG = {
+  /** Minimum pre-CDR cooldown (strictly > 8s) required for a slotted art to steep. */
+  minBaseCooldown: 8,
+  /** Maximum Brewed Readiness stacks an art can accrue while ready. */
+  maxStacks: 5,
+} as const;
+
+export function skillCanFerment(
+  caster: { sheet: { get(stat: string, tags?: Set<SkillTag>, extra?: Modifier[]): number } },
+  inst: SkillInstance | null | undefined,
+): boolean {
+  if (!inst) return false;
+  const tags = skillContextTags(inst);
+  const extra = instanceMods(inst);
+  const cdBase = (guardArtsOf(inst)?.absorb?.cooldown ?? inst.def.cooldown ?? 0)
+    + caster.sheet.get('addedCooldown', tags, extra);
+  return cdBase > FERMENT_CFG.minBaseCooldown;
+}
+
 export function skillCooldownSeconds(
   caster: { sheet: { get(stat: string, tags?: Set<SkillTag>, extra?: Modifier[]): number } },
   inst: SkillInstance, base = inst.def.cooldown,

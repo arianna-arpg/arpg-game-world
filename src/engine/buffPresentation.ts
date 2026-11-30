@@ -125,13 +125,6 @@ export function buffGrantNodes(actor: Actor, proc: string, tags?: ReadonlySet<Sk
 }
 function clock(seconds: number): number | undefined { return Number.isFinite(seconds) ? seconds : undefined; }
 
-/** Whole seconds (0..5) a slotted >=3s cooldown art has fermented ready and unpressed. */
-export function fermentSecondsOf(inst: SkillInstance | null | undefined): number {
-  if (!inst || (inst.def.cooldown ?? 0) < 3) return 0;
-  const raw = inst.state?.fermentT ?? 0;
-  return raw >= 1 ? Math.min(5, Math.floor(raw)) : 0;
-}
-
 function bankSourceSummary(sources: ReadonlySet<string>): string {
   const list = [...sources];
   if (list.every(s => !s.includes(': '))) return 'Passive tree · ' + list.join(', ');
@@ -156,14 +149,16 @@ function bankRowDetails(actor: Actor, gauge: string, sources: ReadonlySet<string
   return out;
 }
 
-function fermentRowDetails(actor: Actor, inst: SkillInstance, fermSec: number): string[] {
+function fermentRowDetails(actor: Actor, inst: SkillInstance, fermStacks: number): string[] {
   const tags = skillContextTags(inst);
   const extra = instanceMods(inst);
   const fp = actor.sheet.get('fermentPower', tags, extra);
   const fa = actor.sheet.get('fermentAoe', tags, extra);
-  const out = [`Steeped ${fermSec} / 5s · spent when ${inst.def.name} casts`];
-  if (fp > 0) out.push(formatModLine({ stat: 'damage', kind: 'more' }, fp * fermSec));
-  if (fa > 0) out.push(formatModLine({ stat: 'aoeRadius', kind: 'increased' }, fa * fermSec));
+  const interval = actor.fermentInterval(inst);
+  const ivTxt = interval > 0 ? `${interval.toFixed(1).replace(/\.0$/, '')}s` : 'cooldown';
+  const out = [`Steeped ${fermStacks} / 5 stacks · +1 stack per ${ivTxt} ready · spent when ${inst.def.name} casts`];
+  if (fp > 0) out.push(formatModLine({ stat: 'damage', kind: 'more' }, fp * fermStacks));
+  if (fa > 0) out.push(formatModLine({ stat: 'aoeRadius', kind: 'increased' }, fa * fermStacks));
   return out;
 }
 
@@ -196,17 +191,18 @@ export function wornBuffRows(actor: Actor, includeDetails = false): BuffRow[] {
       });
     }
   }
-  if (actor.skills.length && (actor.sheet.get('fermentPower') > 0 || actor.sheet.get('fermentAoe') > 0)) {
+  if (actor.skills.length && (actor.sheet.get('fermentPower') > 0
+    || actor.sheet.get('fermentAoe') > 0 || actor.gaugeReferenced('ferment'))) {
     for (const inst of actor.skills) {
-      const fermSec = fermentSecondsOf(inst);
-      if (fermSec <= 0 || !inst) continue;
+      const fermStacks = actor.fermentStacks(inst);
+      if (fermStacks <= 0 || !inst) continue;
       rows.push({
         kind: 'charge',
         id: 'ferment:' + inst.def.id,
         label: 'Brewed Readiness · ' + inst.def.name,
-        count: fermSec,
-        look: { subject: 'hourglass', pose: 'native', color: fermSec >= 5 ? '#ffd770' : '#e6b86a' },
-        ...(includeDetails ? { details: fermentRowDetails(actor, inst, fermSec) } : {}),
+        count: fermStacks,
+        look: { subject: 'hourglass', pose: 'native', color: fermStacks >= 5 ? '#ffd770' : '#e6b86a' },
+        ...(includeDetails ? { details: fermentRowDetails(actor, inst, fermStacks) } : {}),
       });
     }
   }
@@ -276,8 +272,8 @@ function lazyRowDetails(actor: Actor, row: BuffRow): string[] {
   if (row.kind === 'buff') return wornBuffDetails(actor.buffs.get(row.id));
   if (row.kind === 'charge' && row.id.startsWith('ferment:')) {
     const inst = actor.skills.find(s => s?.def.id === row.id.slice(8));
-    const fermSec = fermentSecondsOf(inst);
-    return inst && fermSec > 0 ? fermentRowDetails(actor, inst, fermSec) : [];
+    const fermStacks = actor.fermentStacks(inst);
+    return inst && fermStacks > 0 ? fermentRowDetails(actor, inst, fermStacks) : [];
   }
   if (row.kind === 'charge' && row.id.startsWith('passive:') && actor.passiveBuffGrants) {
     if (row.id === 'passive:spellImprint' || row.id === 'passive:attackImprint') {

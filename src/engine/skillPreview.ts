@@ -36,7 +36,7 @@ import { attackSequenceOf, attackSequenceStatuses, attackSequenceSweepInstances 
 import { guardSurgePreview } from './guardSurge';
 import { instanceInvocation, makeInvocationPayload } from './invocation';
 import { resolveInvocation, RUNE_INFO, type RuneId } from '../data/invocations';
-import { CAST_TIMING, instanceCastMode, instanceChannel, instanceCurseField, instanceEffects, instanceOvercharge, instanceStrikeTimings, instanceTrigger, instanceTriggerLimit, instanceUseCharges, SUPPORT_MECHANISMS, UNLEASH_CFG, type Delivery } from './skills';
+import { CAST_TIMING, FERMENT_CFG, instanceCastMode, instanceChannel, instanceCurseField, instanceEffects, instanceOvercharge, instanceStrikeTimings, instanceTrigger, instanceTriggerLimit, instanceUseCharges, skillCanFerment, SUPPORT_MECHANISMS, UNLEASH_CFG, type Delivery } from './skills';
 import { canPlantSkillTotem, gatheredCast, overchargeStageCap } from './supportBanks';
 import { costWard } from './costward';
 import { corpseTargetCount, grimoireForm, instanceTargeting, summonKitIds } from './skills';
@@ -162,7 +162,7 @@ function buildSkillPreviewStamp(caster: Actor, inst: SkillInstance): string {
     const b = caster.skills.find(s => s?.def.id === inst.def.id);
     barCdr = b ? (b === inst ? 'B1' : 'B:' + skillInstPreviewStamp(b)) : 'B0';
   }
-  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.level}:${caster.skyfallCastCount}:${caster.meleeStanceToggle ? 1 : 0}:${Math.min(5, Math.floor(Math.max(0, inst.state?.fermentT ?? 0)))}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${Math.round(caster.mana * 100)}:${Math.round(caster.life * 100)}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${barCdr}#${instStamp}`;
+  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.level}:${caster.skyfallCastCount}:${caster.meleeStanceToggle ? 1 : 0}:${Math.min(100, Math.round(Math.max(0, inst.state?.fermentT ?? 0) * 20))}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${Math.round(caster.mana * 100)}:${Math.round(caster.life * 100)}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${barCdr}#${instStamp}`;
 }
 
 function cloneSkillPreview(p: SkillPreview): SkillPreview {
@@ -325,23 +325,28 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const guardArtCooldown = guardArt?.absorb?.cooldown ?? def.cooldown;
     push('cooldown', ['stat/cooldownRecovery'], 'Cooldown', secs(cd), 'headline',
       guardArtCooldown > 0 && Math.abs(cd - guardArtCooldown) > 0.005 ? `base ${secs(guardArtCooldown)}` : undefined);
-    if ((def.cooldown ?? 0) >= 3) {
+    if (skillCanFerment(caster, inst)) {
       const fp = get('fermentPower');
       const fa = get('fermentAoe');
       if (fp > 0 || fa > 0) {
-        const fermSec = Math.min(5, Math.floor(Math.max(0, inst.state?.fermentT ?? 0)));
+        const fermStacks = caster.fermentStacks(inst);
+        const fermRaw = Math.min(FERMENT_CFG.maxStacks, Math.max(0, inst.state?.fermentT ?? 0));
+        const nextPct = fermStacks < FERMENT_CFG.maxStacks ? Math.floor((fermRaw - fermStacks) * 100) : 0;
         const rateParts: string[] = [];
-        if (fp > 0) rateParts.push(`+${pct(fp)} more damage/s`);
-        if (fa > 0) rateParts.push(`+${pct(fa)} area/s`);
+        if (fp > 0) rateParts.push(`+${pct(fp)} more damage`);
+        if (fa > 0) rateParts.push(`+${pct(fa)} area`);
         const liveParts: string[] = [];
-        if (fermSec > 0 && fp > 0) liveParts.push(`+${pct(fp * fermSec)} more damage`);
-        if (fermSec > 0 && fa > 0) liveParts.push(`+${pct(fa * fermSec)} area`);
+        if (fermStacks > 0 && fp > 0) liveParts.push(`+${pct(fp * fermStacks)} more damage`);
+        if (fermStacks > 0 && fa > 0) liveParts.push(`+${pct(fa * fermStacks)} area`);
         const mechs: [string, ...string[]] = ['rule/brewedReadiness'];
         if (fp > 0) mechs.push('stat/fermentPower');
         if (fa > 0) mechs.push('stat/fermentAoe');
+        const headline = fermStacks > 0
+          ? `${fermStacks} / ${FERMENT_CFG.maxStacks} stacks (${liveParts.join(', ')})`
+          : (nextPct >= 5 ? `0 / ${FERMENT_CFG.maxStacks} stacks (${nextPct}%)` : `0 / ${FERMENT_CFG.maxStacks} stacks`);
         push('brewedReadiness', mechs, 'Brewed readiness',
-          fermSec > 0 ? `${fermSec} / 5s (${liveParts.join(', ')})` : '0 / 5s',
-          'headline', `${rateParts.join(', ')} while ready (up to 5s)`);
+          headline,
+          'headline', `${rateParts.join(', ')} per ${secs(cd)} ready (up to ${FERMENT_CFG.maxStacks} stacks)`);
       }
     }
   }

@@ -295,15 +295,39 @@ function check(name: string, ok: boolean, detail = ''): void {
   w.actors = [p, foe];
 
   const bell = forgeItem({ ilvl: 45, uniqueId: 'patience_bell', quality: 1 })!;
+  // Neutralize Patience Bell's -10% CDR in first sub-check so 60s base cooldown == 60s exact interval
   p.sheet.setSource('bell', [
-    ...compileItemMods(bell),
+    ...compileItemMods(bell).filter(m => m.stat !== 'cooldownRecovery'),
     mod('critChance', 'override', 0),
     mod('accuracy', 'flat', 1e6),
   ]);
+
+  const short8s = makeSkillInstance({
+    ...SKILLS.cleave, id: 'probe_short_8s', cooldown: 8, manaCost: 0, useTime: 0, requirements: undefined,
+  }, 1);
+  const ult60s = makeSkillInstance({
+    ...SKILLS.cleave, id: 'probe_ult_60s', cooldown: 60, manaCost: 0, useTime: 0, requirements: undefined,
+    baseDamage: { physical: [100, 100] as [number, number] },
+  }, 1);
+  p.skills = [short8s, ult60s];
+  p.cooldowns.clear();
+
+  p.updateTimers(60);
+  const sAt60 = p.fermentStacks(ult60s);
+  p.updateTimers(60);
+  const sAt120 = p.fermentStacks(ult60s);
+  p.updateTimers(60);
+  const sAt180 = p.fermentStacks(ult60s);
+  check('E1 <=8s arts never steep; 60s art accrues 1 stack at 60s, 2 at 120s, 3 at 180s',
+    p.fermentStacks(short8s) === 0 && (short8s.state?.fermentT ?? 0) === 0
+    && sAt60 === 1 && sAt120 === 2 && sAt180 === 3,
+    `short8s=${p.fermentStacks(short8s)} ult60s=[${sAt60},${sAt120},${sAt180}]`);
+
+  // Cooldown Recovery synergy: 10s base cooldown (>8s) with +100% CDR (5s effective cd) accrues 5 stacks in 25s
   const slamDef = {
     ...SKILLS.cleave,
     id: 'probe_ferment_slam',
-    cooldown: 5,
+    cooldown: 10,
     manaCost: 0,
     useTime: 0,
     requirements: undefined,
@@ -311,23 +335,30 @@ function check(name: string, ok: boolean, detail = ''): void {
   };
   const slam = makeSkillInstance(slamDef, 1);
   p.skills = [slam];
+  p.sheet.setSource('bell', [
+    ...compileItemMods(bell),
+    mod('cooldownRecovery', 'increased', 1.10), // +110% - 10% from Patience Bell = +100% net CDR -> 5.0s interval
+    mod('critChance', 'override', 0),
+    mod('accuracy', 'flat', 1e6),
+  ]);
 
   // Unfermented cast (fermentT === 0)
   const life0 = foe.life;
   w.useSkill(p, slam, foe.pos);
   const unfermentedDmg = life0 - foe.life;
 
-  // Clear cooldown and let slam brew for 5.2 seconds off-cooldown
+  // Clear cooldown and let 10s-base (5s-effective) slam steep for 25.5s -> hits 5-stack cap
   p.cooldowns.clear();
-  for (let i = 0; i < 104; i++) w.update(0.05);
-  check('E1 Brewed Readiness accrues to 5.0s cap on off-cooldown skill (cooldown >= 3s)',
-    Math.abs((slam.state?.fermentT ?? 0) - 5) < 1e-6, `fermentT=${slam.state?.fermentT}`);
+  for (let i = 0; i < 51; i++) w.update(0.5);
+  check('E2 +100% Cooldown Recovery halves a 10s art steep interval to 5s/stack without disqualifying it',
+    p.fermentStacks(slam) === 5 && Math.abs(p.fermentInterval(slam) - 5) < 1e-6,
+    `stacks=${p.fermentStacks(slam)} interval=${p.fermentInterval(slam)}`);
 
   const life1 = foe.life;
   w.useSkill(p, slam, foe.pos);
   const fermentedDmg = life1 - foe.life;
-  check('E2 casting discharges fermentT -> 0 and deals >2x MORE fermented damage with The Patience Bell',
-    (slam.state?.fermentT ?? 0) === 0 && fermentedDmg > unfermentedDmg * 2.0,
+  check('E3 casting discharges all stacks -> 0 and deals tuned 1.58x-1.86x MORE damage with The Patience Bell',
+    (slam.state?.fermentT ?? 0) === 0 && fermentedDmg > unfermentedDmg * 1.58 && fermentedDmg < unfermentedDmg * 1.86,
     `unfermented=${unfermentedDmg.toFixed(1)} fermented=${fermentedDmg.toFixed(1)}`);
 }
 

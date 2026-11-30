@@ -33,9 +33,9 @@ export const EPOCH_WEAVE_UNIQUES: UniqueDef[] = [
     minIlvl: 12,
     flavor: 'A cracked bronze handbell from an abandoned monastery; the longer it hangs silent, the louder its first toll shakes the rafters.',
     lines: [
-      { stat: 'fermentPower', kind: 'flat', range: [0.16, 0.22], tierScale: 0 },
-      { stat: 'fermentAoe', kind: 'flat', range: [0.08, 0.12], tierScale: 0 },
-      { stat: 'damage', kind: 'more', range: [0.12, 0.18], tierScale: 0, gauge: 'ferment', gaugeAt: 5 },
+      { stat: 'fermentPower', kind: 'flat', range: [0.09, 0.12], tierScale: 0 },
+      { stat: 'fermentAoe', kind: 'flat', range: [0.05, 0.08], tierScale: 0 },
+      { stat: 'damage', kind: 'more', range: [0.10, 0.15], tierScale: 0, gauge: 'ferment', gaugeAt: 5 },
       { stat: 'life', kind: 'flat', range: [35, 55] },
       { stat: 'cooldownRecovery', kind: 'increased', range: [-0.15, -0.10], tierScale: 0 },
     ],
