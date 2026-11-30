@@ -28,7 +28,7 @@ export const PASS21_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Cracking Heel', '12% increased physical damage; +10% armor penetration.', m('damage', 'increased', 0.12, ['physical']), m('armorPen', 'flat', 0.10)),
       n('', 'notable', 'Seismic Aftershock', 'Melee and Warcry hits (0.35s cooldown) unleash an independent level-scaling Physical tremor (5 + 1.4 per level) that also chips extra enemy Poise.', m('tagRiderPhys', 'flat', 1.0)),
       n('tailA', 'notable', 'Faultline Echo', '+75% additional Seismic Aftershock tremor potency; 18% increased poise damage.', m('tagRiderPhys', 'flat', 0.75), m('poiseDamage', 'increased', 0.18)),
-      n('tailB', 'notable', 'Concussive Cadence', '16% increased melee physical damage; +14% physical penetration.', m('damage', 'increased', 0.16, ['melee', 'physical']), m('armorPen', 'flat', 0.14)),
+      n('tailB', 'notable', 'Concussive Cadence', 'Melee casts alternate Cleaving and Thrusting Stances (45% potency); +10% armor penetration and 14% increased melee physical damage.', m('stanceDanceMelee', 'flat', 0.45), m('armorPen', 'flat', 0.10), m('damage', 'increased', 0.14, ['melee', 'physical'])),
     ],
   },
 
@@ -43,7 +43,7 @@ export const PASS21_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Bellowing Stride', '10% increased warcry cooldown recovery; +14 maximum endurance.', m('cooldownRecovery', 'increased', 0.10, ['warcry']), m('endurance', 'flat', 14)),
       n('', 'notable', 'Counter-Measure', 'Dealing damage with a Guard or Warcry art empowers your next 2 Melee arts within 6 seconds to deal 24% more damage and cost 25% less mana.', m('cadenceGuardMelee', 'flat', 0.24)),
       n('tailA', 'notable', 'Punishing Follow-Through', '+14% additional Guard/Warcry next-2 Melee MORE damage; 15% increased melee attack speed.', m('cadenceGuardMelee', 'flat', 0.14), m('attackSpeed', 'increased', 0.15, ['melee'])),
-      n('tailB', 'notable', 'Iron Guard-Line', '15% increased guard strength; +16% armor; +20 maximum endurance.', m('guardStrength', 'increased', 0.15), m('armor', 'increased', 0.16), m('endurance', 'flat', 20)),
+      n('tailB', 'notable', 'Iron Guard-Line', 'Blocking slams a 45%-potency Aegis Shockwave scaled by Armor and Block Value; 15% increased guard strength and +16 maximum endurance.', m('aegisCounterBash', 'flat', 0.45), m('guardStrength', 'increased', 0.15), m('endurance', 'flat', 16)),
     ],
   },
 
@@ -58,7 +58,7 @@ export const PASS21_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Runic Swing', '6% increased attack speed; 6% reduced spell mana cost.', m('attackSpeed', 'increased', 0.06), m('manaCost', 'more', -0.06, ['spell'])),
       n('', 'keystone', "Spellblade's Measure", 'Dealing damage with a Melee art empowers your next 2 Spells (6s) with 25% increased cast speed and 30% less mana cost; dealing damage with a Spell empowers your next 2 Melee arts with 25% more damage; 10% less area of effect.', m('cadenceMeleeSpell', 'flat', 0.25), m('aoeRadius', 'more', -0.10)),
       n('tailA', 'notable', 'Twin-Art Crescendo', '+16% additional Melee-Spell Cross-Cadence power; 10% increased attack and cast speed.', m('cadenceMeleeSpell', 'flat', 0.16), m('attackSpeed', 'increased', 0.10), m('castSpeed', 'increased', 0.10)),
-      n('tailB', 'notable', 'Balanced Grip', '14% increased melee and spell damage; +20 maximum mana.', m('damage', 'increased', 0.14, ['melee']), m('damage', 'increased', 0.14, ['spell']), m('mana', 'flat', 20)),
+      n('tailB', 'notable', 'Balanced Grip', 'Elemental hits expose the victim\'s OTHER two elemental resistances by -5% for 4s; 12% increased melee and spell damage.', m('adaptivePrismExposure', 'flat', 0.50), m('damage', 'increased', 0.12, ['melee']), m('damage', 'increased', 0.12, ['spell'])),
     ],
   },
 
@@ -73,7 +73,7 @@ export const PASS21_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Vaulting Quiver', '10% increased movement skill cooldown recovery; 10% increased projectile speed.', m('cooldownRecovery', 'increased', 0.10, ['movement']), m('projectileSpeed', 'increased', 0.10)),
       n('', 'notable', "Skirmisher's Volley", 'Dealing damage with a Projectile art empowers your next 2 Movement or Trap arts within 6 seconds with 25% more damage and 20% increased cooldown recovery.', m('cadenceProjMove', 'flat', 0.25)),
       n('tailA', 'notable', 'Ambush Follow-Up', '+15% additional Projectile next-2 Movement/Trap MORE damage; 15% increased trap and movement damage.', m('cadenceProjMove', 'flat', 0.15), m('damage', 'increased', 0.15, ['trap']), m('damage', 'increased', 0.15, ['movement'])),
-      n('tailB', 'notable', 'Fleet Reload', '15% increased projectile speed; 15% increased evasion; 12% increased movement skill cooldown recovery.', m('projectileSpeed', 'increased', 0.15), m('evasion', 'increased', 0.15), m('cooldownRecovery', 'increased', 0.12, ['movement'])),
+      n('tailB', 'notable', 'Fleet Reload', 'Every 4th projectile cast rains a 45%-potency Skyfall Pinning Volley; 14% increased projectile speed and 12% increased movement skill cooldown recovery.', m('skyfallVolley', 'flat', 0.45), m('projectileSpeed', 'increased', 0.14), m('cooldownRecovery', 'increased', 0.12, ['movement'])),
     ],
   },
 
@@ -118,7 +118,7 @@ export const PASS21_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Spiteful Chant', '8% increased cast speed with curse arts; +6% chaos penetration.', m('castSpeed', 'increased', 0.08, ['curse']), m('chaosPen', 'flat', 0.06)),
       n('', 'keystone', 'Hex-Fed Ruin', 'Casting a Curse art empowers your next 2 Chaos or Corpse arts within 6 seconds with 28% more damage and 30% less mana cost; curse arts cost 15% more mana.', m('cadenceCurseChaos', 'flat', 0.28), m('manaCost', 'more', 0.15, ['curse'])),
       n('tailA', 'notable', 'Doom-Fed Harvest', '+16% additional Curse next-2 Chaos/Corpse MORE damage; 16% increased corpse art damage.', m('cadenceCurseChaos', 'flat', 0.16), m('damage', 'increased', 0.16, ['corpse'])),
-      n('tailB', 'notable', 'Blighted Whisper', '18% increased curse area of effect; +10% chaos penetration; 12% increased ailment magnitude.', m('aoeRadius', 'increased', 0.18, ['curse']), m('chaosPen', 'flat', 0.10), m('statusMagnitude', 'increased', 0.12)),
+      n('tailB', 'notable', 'Blighted Whisper', 'Chaos hits gain a +6% chance to trigger Abyssal Syphon life/resource drain; 18% increased curse area of effect and +8% chaos penetration.', m('chaosDrainProc', 'flat', 0.06), m('aoeRadius', 'increased', 0.18, ['curse']), m('chaosPen', 'flat', 0.08)),
     ],
   },
 
@@ -148,7 +148,7 @@ export const PASS21_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Bright Cadence', '+5% critical strike chance; 10% increased song cooldown recovery.', m('critChance', 'flat', 0.05), m('cooldownRecovery', 'increased', 0.10, ['song'])),
       n('', 'keystone', 'Chorus of Tempo', 'Casting a Song or Aura art empowers your next 2 Projectile or Spell arts within 6 seconds with 24% increased attack/cast speed and +15% critical strike chance; 10% less effect duration.', m('cadenceSongCast', 'flat', 0.24), m('effectDuration', 'more', -0.10)),
       n('tailA', 'notable', 'Resonant Finale', '+16% additional Song/Aura next-2 Projectile/Spell speed bonus; +25% critical strike multiplier.', m('cadenceSongCast', 'flat', 0.16), m('critMulti', 'flat', 0.25)),
-      n('tailB', 'notable', 'Anthem of Reach', '18% increased song and aura area of effect; 14% increased projectile and spell damage.', m('aoeRadius', 'increased', 0.18, ['song']), m('aoeRadius', 'increased', 0.18, ['aura']), m('damage', 'increased', 0.14, ['projectile']), m('damage', 'increased', 0.14, ['spell'])),
+      n('tailB', 'notable', 'Anthem of Reach', 'Song and Warcry casts echo a 40%-potency Totemic Refrain from active Totems; 18% increased song and aura area of effect.', m('totemVoiceEcho', 'flat', 0.40), m('aoeRadius', 'increased', 0.18, ['song']), m('aoeRadius', 'increased', 0.18, ['aura'])),
     ],
   },
 ];

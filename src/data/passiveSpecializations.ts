@@ -54,7 +54,7 @@ add('spell','Woven Incantations',['wis','int'],[
 ],[
   prepare('spell_to_blade','Incantation to Blade','spell','melee','Casting a spell empowers your next melee hit within 5 seconds to deal 22% more damage.',[m('damage','more',.22,['melee'])]),
   p('reserve','Unspent Vocabulary','While not on low mana: +10% spell critical chance. +15 maximum mana.',{stat:'critChance',kind:'flat',value:.10,tags:['spell'],unless:'lowMana'},m('mana','flat',15)),
-  p('syntax','Long Syntax','Duration spells have 18% increased effect duration and cost 8% less mana.',m('effectDuration','increased',.18,['spell','duration']),m('manaCost','more',-.08,['spell','duration'])),
+  p('syntax','Long Syntax','Duration spells have 18% increased effect duration and cost 8% less mana; spending cumulative mana on spells erupts a 40%-potency Arcane Fountain Mana Geyser.',m('effectDuration','increased',.18,['spell','duration']),m('manaCost','more',-.08,['spell','duration']),m('manaSurgeCascade','flat',.40)),
 ]);
 add('ranged','The Drawn Horizon',['dex','prw'],[
   p('entry','Ranged Practice','8% increased projectile attack damage.',m('damage','increased',.08,['attack','projectile'])),
@@ -82,7 +82,7 @@ for(const [mode,title] of [['instant','The Quick Word'],['timed','The Deliberate
     k('long_recital','Long Recital','Cast-time spells cast 20% slower and deal 30% more damage.',m('castSpeed','more',-.20,[tag,'spell']),m('damage','more',.30,[tag,'spell'])),
   ]:[
     prepare('quick_preparation','Quick Preparation',tag,'cast:timed','Using an instant art grants your next cast-time art hit within 5 seconds +20% critical multiplier.',[m('critMulti','flat',.20,['cast:timed'])]),
-    p('quick_recovery','Quick Recovery','Instant arts recover cooldowns 15% faster and cost 8% less mana.',m('cooldownRecovery','increased',.15,[tag]),m('manaCost','more',-.08,[tag])),
+    p('quick_recovery','Quick Recovery','Instant arts recover cooldowns 15% faster and cost 8% less mana; whenever one of your temporary buffs expires, snap a 35%-potency Chrono-Rewind wave that shaves active cooldowns.',m('cooldownRecovery','increased',.15,[tag]),m('manaCost','more',-.08,[tag]),m('unwoundSnapback','flat',.35)),
     p('quick_shelter','Brief Shelter','Instant healing and absorb effects are 18% stronger.',m('healPower','increased',.18,[tag]),m('absorbPower','increased',.18,[tag])),
   ]);
 }

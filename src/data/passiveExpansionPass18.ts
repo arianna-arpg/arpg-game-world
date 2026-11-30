@@ -119,7 +119,7 @@ export const PASS18_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Volatile Saturation', '10% increased area of effect; +5% lightning penetration.', m('aoeRadius', 'increased', 0.10), m('lightningPen', 'flat', 0.05)),
       n('', 'keystone', 'Plasma Disintegration', 'Hits etch Disintegration (0–5, 0.2s/target ICD): deal 25% more hit damage to foes at >=4 stacks; applying a 6th stack detonates a 175px Chaos+Lightning Plasma Overflow blast and shreds 15% enemy Armor & Resistances for 4s; arts cost 12% more mana.', m('plasmaDisintPower', 'flat', 1.0), m('manaCost', 'more', 0.12)),
       n('tailA', 'notable', 'Deadly Weakness', '+40% Plasma Disintegration damage-at-max and Overflow detonation power; 15% increased area of effect.', m('plasmaDisintPower', 'flat', 0.40), m('aoeRadius', 'increased', 0.15)),
-      n('tailB', 'notable', 'Subatomic Shred', '+7% chaos penetration; +7% lightning penetration; 10% increased attack and cast speed.', m('chaosPen', 'flat', 0.07), m('lightningPen', 'flat', 0.07), m('attackSpeed', 'increased', 0.10), m('castSpeed', 'increased', 0.10)),
+      n('tailB', 'notable', 'Subatomic Shred', '+25% Plasma Disintegration potency; critical hits refract a 30%-potency Shatterglass Shard; +6% chaos and lightning penetration.', m('plasmaDisintPower', 'flat', 0.25), m('shatterglassCrit', 'flat', 0.30), m('chaosPen', 'flat', 0.06), m('lightningPen', 'flat', 0.06)),
     ],
   },
 

@@ -58,7 +58,7 @@ export const PASS23_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Sprint Reflex', '5% increased movement speed; +14% critical strike multiplier.', m('moveSpeed', 'increased', 0.05), m('critMulti', 'flat', 0.14)),
       n('', 'keystone', 'Adrenaline Break', 'Dropping below 50% Life (12s cooldown) grants 5s of Frenzy & Onslaught (+25% attack and cast speed, 20% increased movement speed, and +15% critical strike chance); 10% less armor.', m('dropLifeFrenzyBurst', 'flat', 1.0), m('armor', 'more', -0.10)),
       n('tailA', 'notable', 'Heart-Race Apex', '+45% additional Adrenaline Break potency; +25% critical strike multiplier.', m('dropLifeFrenzyBurst', 'flat', 0.45), m('critMulti', 'flat', 0.25)),
-      n('tailB', 'notable', 'Relentless Drive', '10% increased attack and cast speed; 8% increased movement speed.', m('attackSpeed', 'increased', 0.10), m('castSpeed', 'increased', 0.10), m('moveSpeed', 'increased', 0.08)),
+      n('tailB', 'notable', 'Relentless Drive', 'Attack hits build Mach Slipstream toward a 45%-potency Sonic Boom; 8% increased attack and cast speed and 8% increased movement speed.', m('sonicSlipstream', 'flat', 0.45), m('attackSpeed', 'increased', 0.08), m('castSpeed', 'increased', 0.08), m('moveSpeed', 'increased', 0.08)),
     ],
   },
 
@@ -148,7 +148,7 @@ export const PASS23_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Well-Kept Spirit', '12% increased mana regeneration; +16 maximum life.', m('manaRegen', 'increased', 0.12), m('life', 'flat', 16)),
       n('', 'keystone', "Martyr's Renewal", 'Dropping below 45% Life (14s cooldown) ignites 6s of Surge Regeneration (+6% maximum life/s and +4% maximum mana/s) for you and nearby allies and minions within 220px; 10% less direct hit damage.', m('dropLifeRegenBurst', 'flat', 1.0), m('damage', 'more', -0.10)),
       n('tailA', 'notable', 'Sanctuary Tide', '+45% additional Martyr\'s Renewal potency; 18% increased healing power; 16% increased aura area of effect.', m('dropLifeRegenBurst', 'flat', 0.45), m('healPower', 'increased', 0.18), m('aoeRadius', 'increased', 0.16, ['aura'])),
-      n('tailB', 'notable', 'Enduring Hymn', '+1.0% maximum life regenerated per second; 18% increased healing received; +30 maximum life.', m('lifeRegenPct', 'flat', 0.01), m('healTaken', 'increased', 0.18), m('life', 'flat', 30)),
+      n('tailB', 'notable', 'Enduring Hymn', '25% of excess healing beyond full life overflows into Ward; +0.8% maximum life regenerated per second and 16% increased healing received.', m('overhealToWard', 'flat', 0.25), m('lifeRegenPct', 'flat', 0.008), m('healTaken', 'increased', 0.16)),
     ],
   },
 ];

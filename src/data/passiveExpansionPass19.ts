@@ -119,7 +119,7 @@ export const PASS19_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Lingering Acid', '10% increased poison duration; 8% increased minion chaos damage.', m('effectDuration', 'increased', 0.10, ['chaos']), m('minionDamage', 'increased', 0.08, ['chaos'])),
       n('', 'notable', 'Corrosive Dissolution', 'Each active Poison stack on foes you poison (up to 15 stacks) shreds 4% of their Armor and strips 1.5% Chaos & Physical defense for you and your minions; +1 maximum stack for stackable ailments.', m('poisonMeltPower', 'flat', 0.04), m('ailmentStacks', 'flat', 1)),
       n('tailA', 'notable', 'Acidic Liquefaction', '+2.5% additional Armor & defense melt per Poison stack (up to 15); +12% poison chance.', m('poisonMeltPower', 'flat', 0.025), m('apply_poison', 'flat', 0.12)),
-      n('tailB', 'notable', 'Venom-Soaked Breach', '+8% chaos penetration; +8% armor penetration; 15% increased ailment duration.', m('chaosPen', 'flat', 0.08), m('armorPen', 'flat', 0.08), m('effectDuration', 'increased', 0.15)),
+      n('tailB', 'notable', 'Venom-Soaked Breach', 'Damaging DoT ticks bloom a 35%-potency Miasmic Pulse to nearby foes; +7% chaos and armor penetration.', m('dotBloomPower', 'flat', 0.35), m('chaosPen', 'flat', 0.07), m('armorPen', 'flat', 0.07)),
     ],
   },
 
@@ -134,7 +134,7 @@ export const PASS19_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Shared Telemetry', '10% increased minion damage; 10% increased construct area of effect.', m('minionDamage', 'increased', 0.10), m('aoeRadius', 'increased', 0.10, ['construct'])),
       n('', 'keystone', 'Pylon Resonance', 'Standing within 220px of your Constructs or Minions restores 3.5% max Mana & ES per sec and grants +15% Construct Cast Rate & Minion Haste; movement arts (3s ICD) overcharge all nearby Constructs & Minions in 135px Lightning+Chaos bursts; -10% max life.', m('pylonResonancePower', 'flat', 1.0), m('life', 'more', -0.10)),
       n('tailA', 'notable', 'Nimiod Overcharge', '+40% Pylon Resonance regen, haste, and overcharge burst damage; +1 maximum construct.', m('pylonResonancePower', 'flat', 0.40), m('constructMaxCount', 'flat', 1)),
-      n('tailB', 'notable', 'Relay Tether-Grid', '15% increased movement art cooldown recovery; 15% increased minion maximum life; 15% increased energy shield.', m('cooldownRecovery', 'increased', 0.15, ['movement']), m('minionLife', 'increased', 0.15), m('energyShield', 'increased', 0.15)),
+      n('tailB', 'notable', 'Relay Tether-Grid', '+25% Pylon Resonance potency; movement casts yank foes near your wires (40% Winch & Reel); 15% increased movement art cooldown recovery.', m('pylonResonancePower', 'flat', 0.25), m('wireWinchPull', 'flat', 0.40), m('cooldownRecovery', 'increased', 0.15, ['movement'])),
     ],
   },
 

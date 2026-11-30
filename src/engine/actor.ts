@@ -2478,6 +2478,28 @@ export class Actor {
   wirePrismTick = 0;
   beastFetchTick = 0;
   beastSwapReadyAt = 0;
+  /** PASS 25 WHOLE-STAR OVERHAUL STATE: Juggernaut stride, Shatterglass, Phantom Afterimage, Skyfall, Soul Pact, Slipstream, Chrono-Snap, Adaptive, Aegis, Stance-Dance, Mana Geyser, Crosshair Lock, Vital Overboil, Retinue Rally. */
+  juggernautMoveSecs = 0;
+  juggernautHitBy = new Map<number, number>();
+  shatterglassReadyAt = 0;
+  phantomBlinkReadyAt = 0;
+  skyfallCastCount = 0;
+  soulPactReadyAt = 0;
+  slipstreamStacks = 0;
+  slipstreamUntil = 0;
+  sonicBoomReadyAt = 0;
+  unwoundSnapReadyAt = 0;
+  buffExpiredSince = false;
+  prismExposeReadyAt = 0;
+  adaptiveShieldReadyAt = 0;
+  aegisBashReadyAt = 0;
+  meleeStanceToggle = false;
+  manaSurgePool = 0;
+  manaSurgeReadyAt = 0;
+  crosshairStacks = 0;
+  crosshairUntil = 0;
+  vitalOverboilTick = 0;
+  retinueSurgeReadyAt = 0;
   critChargeReadyAt = 0;
   /** BIO-RECYCLING (recyclePower): 1.5s kill/boss refund ICD + boss hit counter + 2s heat absorption ICD. */
   recycleReadyAt = 0;
@@ -4207,6 +4229,9 @@ export class Actor {
         if (buff.expiries.length === 0) {
           this.buffs.delete(id);
           this.syncBuffSource(id);
+          if (!/^(golem_|skel_|swarm_symbiosis_veil|totem_grounded_ward|beast_stance_boon|radiant_standard|desperate_clarity|juggernaut_momentum|oppressive_presence|cornered_frenzy)/.test(id)) {
+            this.buffExpiredSince = true;
+          }
         } else if (moved) {
           buff.stacks = buff.expiries.length;
           buff.remaining = Math.max(...buff.expiries);
@@ -4220,6 +4245,9 @@ export class Actor {
       if (buff.remaining <= 0) {
         this.buffs.delete(id);
         this.syncBuffSource(id);
+        if (!/^(golem_|skel_|swarm_symbiosis_veil|totem_grounded_ward|beast_stance_boon|radiant_standard|desperate_clarity|juggernaut_momentum|oppressive_presence|cornered_frenzy)/.test(id)) {
+          this.buffExpiredSince = true;
+        }
       }
     }
 

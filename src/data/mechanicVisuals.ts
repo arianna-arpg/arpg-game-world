@@ -145,6 +145,11 @@ export const MECHANIC_BURSTS = {
   tidalLow: { ...burst('souls','in',4,'arcs'), focus:'source', echoColor:'#c79cff' },
   bastionBrace: { ...burst('shields','in',4,'cracks'), focus:'source', echoColor:'#f0c878' },
   fermentRelease: { ...burst('chimes','out',5,'flame'), focus:'source', echoColor:'#ffd278' },
+  juggernautBodyCheck: burst('shields','out',5,'cracks'), phantomAfterimage: burst('ice','out',6,'blades'),
+  skyfallVolley: burst('blades','in',7,'teeth'), soulPactBurst: burst('souls','out',6,'runes'),
+  sonicSlipstream: burst('arcs','out',7,'cracks'), unwoundSnapback: burst('chimes','in',6,'sparks'),
+  aegisCounterBash: burst('shields','out',6,'cracks'), manaSurgeCascade: burst('sparks','out',6,'arcs'),
+  vitalOverboil: burst('flame','out',6,'steam'), retinueCommandSurge: burst('runes','out',5,'rays'),
 } satisfies Record<string, SkillBurstProfile>;
 export type MechanicBurst = keyof typeof MECHANIC_BURSTS;
 export const mechanicBurst = (key: MechanicBurst): string => 'mechanic:' + key;
@@ -175,6 +180,8 @@ export const MECHANIC_LINKS = {
   wireSnapLink: {color:'#9ee8ff',accent:'#ffffff',motion:'bolt',duration:.24},
   skelRicochetLink: {color:'#d8d0c0',accent:'#c47ae8',motion:'shard',duration:.24},
   beastFetchLink: {color:'#9dbb8b',accent:'#e2f1d8',motion:'siphon',duration:.28},
+  shatterglassLink: {color:'#a8e6ff',accent:'#ffd9a0',motion:'shard',duration:.24},
+  deadeyeSplinterLink: {color:'#e2d5b5',accent:'#ffffff',motion:'shard',duration:.22},
   fulgurArc: { color: '#e8e05a', accent: '#fff9be', motion: 'bolt', duration: .15 },
   procArc: { color: '#b1d5ff', accent: '#fff9c5', motion: 'bolt', duration: .2 },
 } as const;

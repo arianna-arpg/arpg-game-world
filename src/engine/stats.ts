@@ -2161,6 +2161,37 @@ export const STAT_DEFS: Record<string, StatDef> = {
   beastFetchDrag:       { label: 'Beast Fetch & Drag', base: 0, min: 0, max: 2.50, percent: true },
   /** Feral Tag-Team: Movement casts near your Tamed Beast (5s ICD) swap positions, unleash dual shockwaves, and grant haste + Phasing. */
   beastSwapBlitz:       { label: 'Beast Tag-Team Vault', base: 0, min: 0, max: 2.50, percent: true },
+  // PASS 25 — WHOLE-STAR ANTI-BLANDNESS & SIGNATURE KEYSTONE OVERHAUL
+  /** Unstoppable Momentum: moving >=0.8s ignores Slow/Chill penalties, body-checks colliding foes for Armor+Poise damage, and cuts damage taken by 20%. */
+  juggernautStride:     { label: 'Unstoppable Juggernaut Stride', base: 0, min: 0, max: 2.50, percent: true },
+  /** Shatterglass Prism: critical hits (1.2s ICD) refract a tri-elemental shard to up to 2 nearby enemies for 45% of hit damage. */
+  shatterglassCrit:     { label: 'Shatterglass Crit Refraction', base: 0, min: 0, max: 2.50, percent: true },
+  /** Mirage Blink-Step: evading an enemy hit (2.5s ICD) blinks 85px behind the attacker and plants a delayed 125px Cold+Phys Afterimage blast. */
+  phantomAfterimage:    { label: 'Phantom Blink Afterimage', base: 0, min: 0, max: 2.50, percent: true },
+  /** Pinning Skyfall: every 4th projectile cast rains a delayed 130px Skyfall Arrow Volley dealing Physical damage and 35% Slow. */
+  skyfallVolley:        { label: 'Skyfall Pinning Volley', base: 0, min: 0, max: 2.50, percent: true },
+  /** Soul-Bound Martyrs: hits >=15% max life (2.5s ICD) sacrifice 20% current HP from up to 2 minions to absorb damage and erupt Chaos Soul-Bursts. */
+  soulPactIntercept:    { label: 'Soul-Pact Minion Intercept', base: 0, min: 0, max: 2.50, percent: true },
+  /** Mach Slipstream: attack hits stack Slipstream (to 8); 8 stacks (1.5s ICD) unleash a 165px Sonic Boom shockwave breaking Poise & knocking back. */
+  sonicSlipstream:      { label: 'Mach Slipstream Sonic Boom', base: 0, min: 0, max: 2.50, percent: true },
+  /** Chrono-Snap Expiry: expiring buffs on you (1.2s ICD) pulse a 135px Chrono-Rewind wave and shave 0.6s off active cooldowns. */
+  unwoundSnapback:      { label: 'Chrono-Snap Buff Expiry', base: 0, min: 0, max: 2.50, percent: true },
+  /** Threefold Inversion: hitting with Fire, Cold, or Lightning (1.5s ICD) exposes the victim's OTHER two elemental resistances by -10% for 4s. */
+  adaptivePrismExposure:{ label: 'Cross-Elemental Breach Exposure', base: 0, min: 0, max: 2.50, percent: true },
+  /** Elemental Carapace: taking elemental hit damage (3s ICD) attunes you to that element (+4% max res & 15% less damage taken of that element, 5s). */
+  adaptiveElemShield:   { label: 'Adaptive Elemental Carapace', base: 0, min: 0, max: 2.50, percent: true },
+  /** Aegis Shield-Slam: blocking a hit (1.6s ICD) slams a 125px Physical shockwave for 80% Armor + 150% Block Value and staggers Poise. */
+  aegisCounterBash:     { label: 'Aegis Block Shockwave', base: 0, min: 0, max: 2.50, percent: true },
+  /** Stance-Dance Master: melee casts alternate between Cleaving Stance (+20% AoE & +25% Bleed) and Thrusting Stance (+30% Crit Multi & +12% Armor Pen). */
+  stanceDanceMelee:     { label: 'Alternating Melee Stance-Dance', base: 0, min: 0, max: 2.50, percent: true },
+  /** Arcane Fountain: spending 80 cumulative Mana on Spells (2s ICD) erupts a 135px Mana Geyser granting 8% max Mana as Ward and +15% cast speed. */
+  manaSurgeCascade:     { label: 'Mana Geyser Surge', base: 0, min: 0, max: 2.50, percent: true },
+  /** Crosshair Pinpoint: projectile hits >=180px stack Crosshair Lock (to 3); 3rd stack guarantees Crit, deals +30% MORE damage, and splinters to a neighbor. */
+  deadeyeSpotWeakness:  { label: 'Deadeye Crosshair Lock', base: 0, min: 0, max: 2.50, percent: true },
+  /** Crimson Overboil: while >=90% Life, boils a 140px Vital Steam pulse every 2s dealing 250% of your Life Regen/s as Physical + Fire damage. */
+  vitalOverboil:        { label: 'Vital Overboil Steam Pulse', base: 0, min: 0, max: 2.50, percent: true },
+  /** Retinue Command-Surge: cooldown casts (>=2.5s CD, 3s ICD) rally minions, warp stragglers to your side, and grant +20% haste & 15% Ward. */
+  retinueCommandSurge:  { label: 'Retinue Command Rally', base: 0, min: 0, max: 2.50, percent: true },
 };
 
 // Source-typed extra damage: gainAs_<from>_<to> = fraction of pre-conversion

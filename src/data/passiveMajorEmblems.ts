@@ -103,6 +103,21 @@ assign('bomb', 'mineKickBowl', 'haste');
 assign('totem', 'totemHopStride', 'haste');
 assign('web', 'wireWinchPull', 'siphon');
 assign('wolf', 'beastFetchDrag', 'siphon');
+assign('towerShield', 'juggernautStride', 'haste');
+assign('prism', 'shatterglassCrit', 'trigger');
+assign('cloak', 'phantomAfterimage', 'haste');
+assign('bow', 'skyfallVolley', 'repeat');
+assign('skull', 'soulPactIntercept', 'shelter');
+assign('wind', 'sonicSlipstream', 'haste');
+assign('hourglass', 'unwoundSnapback', 'trigger');
+assign('prism', 'adaptivePrismExposure', 'convert');
+assign('shield', 'adaptiveElemShield', 'shelter');
+assign('buckler', 'aegisCounterBash', 'impact');
+assign('blades', 'stanceDanceMelee', 'repeat');
+assign('chalice', 'manaSurgeCascade', 'radiant');
+assign('target', 'deadeyeSpotWeakness', 'impact');
+assign('heart', 'vitalOverboil', 'radiant');
+assign('banner', 'retinueCommandSurge', 'formation');
 
 const elements = new Map<string, IconSubject>([
   ['physical','sword'], ['fire','flame'], ['cold','snowflake'], ['lightning','lightning'], ['chaos','void'],

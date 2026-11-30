@@ -108,7 +108,7 @@ export const PASS11_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Scorched Return', '10% increased fire area of effect; 8% increased cooldown recovery rate with movement arts.', m('aoeRadius', 'increased', 0.10, ['fire']), m('cooldownRecovery', 'increased', 0.08, ['movement'])),
       n('', 'notable', 'Twin-Pyre Arrival', '+14 (+3.5 per level) Phoenix departure and arrival fire nova damage plus an ignited wake between both points; hitting enemies at both ends refunds 25% of the movement art\'s cooldown.', m('phoenixBlinkNova', 'flat', 14), g('phoenixBlinkNova', 'flat', 3.5, 'level')),
       n('tailA', 'notable', 'Ember-Pinion', '+16 (+4 per level) Phoenix nova damage; +10% fire penetration; +15% burn chance.', m('phoenixBlinkNova', 'flat', 16), g('phoenixBlinkNova', 'flat', 4.0, 'level'), m('firePen', 'flat', 0.10), m('apply_burn', 'flat', 0.15)),
-      n('tailB', 'notable', 'Ashen Recall', '18% increased cooldown recovery rate with movement arts; 14% increased fire area of effect; +12% fire resistance.', m('cooldownRecovery', 'increased', 0.18, ['movement']), m('aoeRadius', 'increased', 0.14, ['fire']), m('fireRes', 'flat', 0.12)),
+      n('tailB', 'notable', 'Ashen Recall', '+10 (+2 per level) Phoenix departure and arrival nova damage; 18% increased movement art cooldown recovery; +12% fire resistance.', m('phoenixBlinkNova', 'flat', 10), g('phoenixBlinkNova', 'flat', 2.0, 'level'), m('cooldownRecovery', 'increased', 0.18, ['movement']), m('fireRes', 'flat', 0.12)),
     ],
   },
 

@@ -138,6 +138,11 @@ export const GRANTED_BUFF_LOOKS: Record<string, BuffLook> = {
   beast_stance_boon: crown('wolf'), totem_grounded_ward: shoulder('totem'), mine_blast_escalate: hand('bomb'),
   ice_golem_brittle: shoulder('icicle'), fire_golem_superheat: rise('pyre'), blood_golem_gorged: rise('blood'),
   mine_rolled_charge: hand('detonator'), beast_tag_blitz: trail('claws'),
+  juggernaut_momentum: shoulder('towerShield'), adaptive_carapace_fire: shoulder('flame'),
+  adaptive_carapace_cold: shoulder('icicle'), adaptive_carapace_lightning: shoulder('lightning'),
+  stance_cleaving: hand('axe'), stance_thrusting: hand('rapier'),
+  mana_geyser_haste: crown('chalice'), retinue_rally_surge: crown('banner'),
+  mach_slipstream: trail('wind'), skyfall_pin_slow: trail('barb'), prism_breach_expose: crown('prism'),
 };
 
 export const CHARGE_LOOKS: Record<string, BuffLook> = {

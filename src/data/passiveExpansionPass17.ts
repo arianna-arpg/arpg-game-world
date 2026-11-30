@@ -29,7 +29,7 @@ export const PASS17_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Seared Perimeter', '10% increased area of effect; +5% fire penetration.', m('aoeRadius', 'increased', 0.10), m('firePen', 'flat', 0.05)),
       n('', 'keystone', 'Blistering Embrace', 'Hitting an enemy carrying 4 or more Burn stacks (0.8s per-target ICD) consumes half those stacks to detonate a Fire Nova scaled by the consumed burn damage and ignites nearby foes; fire arts cost 12% more mana.', m('burnDetonatePower', 'flat', 0.85), m('manaCost', 'more', 0.12, ['fire'])),
       n('tailA', 'notable', 'Cinder Detonator', '+30% additional Blistering Embrace Fire Nova power; +1 maximum stack for stackable ailments; +10% burn chance.', m('burnDetonatePower', 'flat', 0.30), m('ailmentStacks', 'flat', 1), m('apply_burn', 'flat', 0.10)),
-      n('tailB', 'notable', 'Hearth-Blast Spread', '18% increased area of effect; 15% increased fire ailment duration; +8% fire penetration.', m('aoeRadius', 'increased', 0.18), m('effectDuration', 'increased', 0.15, ['fire']), m('firePen', 'flat', 0.08)),
+      n('tailB', 'notable', 'Hearth-Blast Spread', '+20% additional Blistering Embrace Fire Nova power; fire hits expose Cold and Lightning resistances by -5% for 4s; 16% increased area of effect.', m('burnDetonatePower', 'flat', 0.20), m('adaptivePrismExposure', 'flat', 0.50), m('aoeRadius', 'increased', 0.16)),
     ],
   },
 
@@ -134,7 +134,7 @@ export const PASS17_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Sacred Radius', '10% increased area of effect; +12 maximum life.', m('aoeRadius', 'increased', 0.10), m('life', 'flat', 12)),
       n('', 'keystone', 'Dawn Consecration', 'Real healing or gaining Ward (3.5s ICD) lays 4s of Consecrated Ground that scorches enemies every 0.8s (40% MORE damage below 40% life) while mending and granting +14% attack/cast speed to allies and minions inside; 10% reduced evasion.', m('dawnConsecrate', 'flat', 0.85), m('evasion', 'increased', -0.10)),
       n('tailA', 'notable', 'Dawn\'s Pious Striker', '+35% additional Dawn Consecration sacred scorch damage; +8% fire penetration; 15% increased area of effect.', m('dawnConsecrate', 'flat', 0.35), m('firePen', 'flat', 0.08), m('aoeRadius', 'increased', 0.15)),
-      n('tailB', 'notable', 'Sanctified Congregation', '16% increased healing power; 15% increased minion maximum life; 15% increased ward gained.', m('healPower', 'increased', 0.16), m('minionLife', 'increased', 0.15), m('wardGain', 'increased', 0.15)),
+      n('tailB', 'notable', 'Sanctified Congregation', '20% of excess healing beyond full life overflows into Ward; +20% Dawn Consecration potency; 15% increased minion maximum life.', m('overhealToWard', 'flat', 0.20), m('dawnConsecrate', 'flat', 0.20), m('minionLife', 'increased', 0.15)),
     ],
   },
 

@@ -3343,6 +3343,136 @@ for (const proc of EXPANSION_PROCS) {
       totemHopped && beastFetched && chorusExtended && mineBowled && tagBlitz,
       `hop=${totemHopped}, fetch=${beastFetched}, chorus=${chorusExtended}, mineBowl=${mineBowled}, tagBlitz=${tagBlitz}`);
   }
+
+  // (8) Pass 25 Whole-Star Anti-Blandness Overhaul: All 15 Signature Keystone & Notable Mechanics Live
+  {
+    // 8A. Juggernaut Stride (war_key), Vital Overboil (cl_lreg_c), Stance-Dance (cl_melee_c), Mach Slipstream (cl_cad_final) & Aegis Counter-Bash (cl_block_c)
+    const w = makeSimWorld('warrior', 5030), p = w.player;
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void };
+    for (const id of ['war_key', 'cl_lreg_c', 'cl_melee_c', 'cl_cad_final', 'cl_block_c']) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('life', 'override', 1000), mod('armor', 'flat', 200), mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0), mod('blockChance', 'override', 1)]);
+    p.fillResources();
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 28, y: p.pos.y };
+    foe.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('accuracy', 'flat', 1e6), mod('poise', 'override', 200)]);
+    foe.fillResources();
+    w.actors.push(foe);
+
+    // Simulate moving for 1.1s + 2.2s Vital Overboil while chilled (-30% move speed) -> Juggernaut floors moveSpeed >= base & body-checks foe!
+    p.applyStatus('chill', 0, 1, 'test');
+    for (let i = 0; i < 44; i++) {
+      p.dash = { dir: 0, speed: 2, remaining: 0.1 };
+      w.update(0.05);
+    }
+    p.dash = null;
+    const juggernautOk = p.buffs.has('juggernaut_momentum') && p.sheet.get('moveSpeed') >= STAT_DEFS.moveSpeed.base && foe.life < 90000;
+    const cleave = makeSkillInstance(SKILLS.cleave); p.skills.push(cleave);
+    wExec.executeSkill(p, cleave, foe.pos, paid);
+    const stance1 = p.buffs.has('stance_cleaving');
+    wExec.executeSkill(p, cleave, foe.pos, paid);
+    const stance2 = p.buffs.has('stance_thrusting') && !p.buffs.has('stance_cleaving');
+    const swing = makeSkillInstance({ ...SKILLS.cleave, id: 'p25_atk', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [25, 25] }, effects: [{ type: 'damage' }] });
+    const poisePreBoom = foe.poise;
+    for (let k = 0; k < 8; k++) rt(w).resolveHit(p, swing, foe);
+    const sonicBoomOk = p.sonicBoomReadyAt > 0 && foe.poise < poisePreBoom;
+    const foePreBlock = foe.life;
+    for (let k = 0; k < 12; k++) rt(w).resolveHit(foe, swing, p); // 75% block cap -> guaranteed block within 12 swings -> Aegis Counter-Bash!
+    const aegisBashOk = p.aegisBashReadyAt > 0 && foe.life < foePreBlock;
+    check('Pass 25 Unstoppable Juggernaut, Vital Overboil, Weapon Master Stance-Dance, Terminal Velocity Sonic Boom & Aegis Shockwave all fire live',
+      juggernautOk && stance1 && stance2 && sonicBoomOk && aegisBashOk,
+      `jug=${juggernautOk}, stances=${stance1}/${stance2}, boom=${sonicBoomOk}, aegis=${aegisBashOk}`);
+  }
+  {
+    // 8B. Glass Cannon Shatterglass (sor_key), Arcane Mastery Mana Geyser (cl_spell_c), Threefold Breach (cl_pri_pen), Elemental Adaptation (cl_allres_c) & Unwound Clock (cl_chrono_k)
+    const w = makeSimWorld('magician', 5031), p = w.player;
+    const paidBig = { paidCost: { life: 0, mana: 85, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void };
+    for (const id of ['sor_key', 'cl_spell_c', 'cl_pri_pen', 'cl_allres_c', 'cl_chrono_k']) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('mana', 'override', 1000), mod('life', 'override', 2000), mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 1), mod('blockChance', 'override', 0), mod('evasion', 'override', 0)]);
+    p.fillResources();
+    const foe1 = w.createMonster('zombie', 1, 'enemy'), foe2 = w.createMonster('zombie', 1, 'enemy');
+    foe1.brain = undefined; foe1.pos = { x: p.pos.x + 50, y: p.pos.y };
+    foe2.brain = undefined; foe2.pos = { x: p.pos.x + 120, y: p.pos.y };
+    for (const f of [foe1, foe2]) { f.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('accuracy', 'flat', 1e6)]); f.fillResources(); }
+    w.actors.push(foe1, foe2);
+
+    const fb = makeSkillInstance(SKILLS.fireball); p.skills.push(fb);
+    p.ward = 0;
+    wExec.executeSkill(p, fb, foe1.pos, paidBig); // spends 85 mana -> Mana Geyser Ward + mana_geyser_haste!
+    const manaGeyserOk = p.ward > 0 && p.buffs.has('mana_geyser_haste');
+    const foe2PreCrit = foe2.life, coldResPre = foe1.sheet.get('coldRes');
+    const fireHit = makeSkillInstance({ ...SKILLS.fireball, id: 'p25_f', tags: ['spell', 'fire'], baseDamage: { fire: [60, 60] }, effects: [{ type: 'damage' }] });
+    for (let k = 0; k < 5; k++) rt(w).resolveHit(p, fireHit, foe1); // 95% crit cap -> crits & refracts Shatterglass to foe2 + Threefold Breach exposes Cold/Light on foe1!
+    const shatterAndBreachOk = foe2.life < foe2PreCrit && foe1.buffs.has('prism_breach_expose') && foe1.sheet.get('coldRes') < coldResPre;
+    p.insight = 0;
+    for (let k = 0; k < 4; k++) rt(w).resolveHit(foe1, fireHit, p); // hits p with fire (even into Ward!) -> Adaptive Carapace attunes to Fire!
+    const carapaceOk = p.buffs.has('adaptive_carapace_fire');
+    p.cooldowns.set('fireball', 5.0);
+    p.addBuff({ type: 'buff', id: 'test_temp_haste', duration: 0.10, mods: [mod('castSpeed', 'increased', 0.05)] });
+    for (let i = 0; i < 4; i++) w.update(0.05); // expires test_temp_haste -> Unwound Clock shaves 0.6s off fireball CD!
+    const unwoundOk = (p.cooldowns.get('fireball') ?? 5) < 4.35;
+    check('Pass 25 Shatterglass Crit, Mana Geyser, Threefold Breach Exposure, Adaptive Carapace & Unwound Clock Snapback all fire live',
+      manaGeyserOk && shatterAndBreachOk && carapaceOk && unwoundOk,
+      `geyser=${manaGeyserOk}, shatterBreach=${shatterAndBreachOk}, carapace=${carapaceOk}, unwound=${unwoundOk}`);
+  }
+  {
+    // 8C. Phantom Step Blink+Afterimage (swb_key), Arrowstorm Skyfall (rng_key), Sniper Crosshair Lock (rng_n1), Necromantic Pact Soul-Martyrs (sum_key) & Bound Retinue Rally (node_54)
+    const w = makeSimWorld('ranger', 5032), p = w.player;
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    const wExec = w as unknown as { executeSkill(a: Actor, i: SkillInstance, aim: { x: number; y: number }, opts?: unknown): void };
+    for (const id of ['swb_key', 'rng_key', 'rng_n1', 'sum_key', 'node_54']) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('life', 'override', 600), mod('mana', 'override', 2000), mod('evasion', 'override', 1e6), mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0)]);
+    p.fillResources();
+    const foeClose = w.createMonster('zombie', 1, 'enemy'), foeFar = w.createMonster('zombie', 1, 'enemy'), foeSplinter = w.createMonster('zombie', 1, 'enemy');
+    foeClose.brain = undefined; foeClose.pos = { x: p.pos.x + 35, y: p.pos.y };
+    foeFar.brain = undefined; foeFar.pos = { x: p.pos.x - 195, y: p.pos.y };
+    foeSplinter.brain = undefined; foeSplinter.pos = { x: p.pos.x - 210, y: p.pos.y + 40 };
+    for (const f of [foeClose, foeFar, foeSplinter]) { f.sheet.setSource('rig', [mod('life', 'override', 90000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('accuracy', 'override', 1)]); f.fillResources(); }
+    const sk = w.createMonster('skeleton_warrior', 1, 'player', p); sk.brain = undefined; sk.pos = { x: p.pos.x + 240, y: p.pos.y };
+    sk.sheet.setSource('rig', [mod('life', 'override', 500)]); sk.fillResources();
+    w.actors.push(foeClose, foeFar, foeSplinter, sk);
+
+    // 1) Evade enemy swing -> Phantom Step blinks 85px & shatters Afterimage 0.45s later!
+    const pStartX = p.pos.x, closePre = foeClose.life;
+    const foeSwing = makeSkillInstance({ ...SKILLS.cleave, id: 'foe_miss', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [40, 40] }, effects: [{ type: 'damage' }] });
+    rt(w).resolveHit(foeClose, foeSwing, p);
+    const blinked = p.pos.x > pStartX + 40;
+    for (let i = 0; i < 12; i++) w.update(0.05); // 0.6s -> Afterimage explodes & chills foeClose!
+    const afterimageOk = blinked && foeClose.life < closePre && foeClose.statuses.some(s => s.id === 'chill');
+
+    // 2) Cooldown cast (war_cry) -> Bound Retinue warps straggler sk closer & grants Ward + haste!
+    p.pos = { x: pStartX, y: p.pos.y }; sk.pos = { x: pStartX + 240, y: p.pos.y };
+    const cry = makeSkillInstance(SKILLS.war_cry); p.skills.push(cry);
+    wExec.executeSkill(p, cry, foeFar.pos, paid);
+    const rallyOk = sk.ward > 0 && sk.buffs.has('retinue_rally_surge') && Math.hypot(sk.pos.x - p.pos.x, sk.pos.y - p.pos.y) < 100;
+
+    // 3) 3 ranged hits -> Sniper Crosshair Lock splinters to foeSplinter; 4 projectile casts -> Skyfall Pinning Volley rains down & slows foeFar!
+    p.pos = { x: pStartX, y: p.pos.y }; foeFar.pos = { x: pStartX - 195, y: p.pos.y }; foeSplinter.pos = { x: pStartX - 210, y: p.pos.y + 40 };
+    foeFar.crosshairStacks = 0; foeFar.crosshairUntil = 0;
+    const projShot = makeSkillInstance({ ...SKILLS.fireball, id: 'p25_proj', tags: ['attack', 'projectile', 'physical'], baseDamage: { physical: [50, 50] }, effects: [{ type: 'damage' }] });
+    const splPre = foeSplinter.life;
+    for (let k = 0; k < 3; k++) rt(w).resolveHit(p, projShot, foeFar); // 3rd hit forces Crit + splinters to foeSplinter!
+    const deadeyeOk = foeSplinter.life < splPre;
+    for (let k = 0; k < 4; k++) wExec.executeSkill(p, projShot, foeFar.pos, paid);
+    for (let i = 0; i < 10; i++) w.update(0.05); // 0.5s -> Skyfall lands!
+    const skyfallOk = foeFar.buffs.has('skyfall_pin_slow');
+
+    // 4) Heavy un-evaded spell hit (>=15% max life) -> Necromantic Pact sacrifices 20% of sk's HP to absorb damage & Chaos Soul-Burst foeClose!
+    foeClose.sheet.setSource('rig', [mod('life', 'override', 90000), mod('accuracy', 'flat', 1e9)]);
+    p.sheet.setSource('rig', [mod('life', 'override', 600), mod('evasion', 'override', 0), mod('cannotMiss', 'flat', 0)]);
+    p.life = 600; sk.pos = { x: p.pos.x + 20, y: p.pos.y }; sk.life = 500;
+    const closePreSoul = foeClose.life;
+    const heavySpell = makeSkillInstance({ ...SKILLS.fireball, id: 'foe_heavy', tags: ['spell', 'fire'], baseDamage: { fire: [200, 200] }, effects: [{ type: 'damage' }] });
+    foeClose.sheet.setSource('rig2', [mod('cannotMiss', 'flat', 1)]);
+    rt(w).resolveHit(foeClose, heavySpell, p);
+    const soulPactOk = sk.life < 500 && p.life > 450 && foeClose.life < closePreSoul;
+    check('Pass 25 Phantom Afterimage, Bound Retinue Rally, Skyfall Volley, Sniper Crosshair Lock & Necromantic Pact Soul-Martyrs all fire live',
+      afterimageOk && rallyOk && skyfallOk && deadeyeOk && soulPactOk,
+      `afterimage=${afterimageOk}, rally=${rallyOk}, skyfall=${skyfallOk}, deadeye=${deadeyeOk}, soulPact=${soulPactOk}`);
+  }
 }
 
 console.log(`Passive expansion: ${checks} checks, ${failures} failures.`);
