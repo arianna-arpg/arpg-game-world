@@ -152,6 +152,34 @@ app.whenReady().then(async () => {
       __game.devStartRun('warrior'); ui.hideAll(); ui.toggleBuildPanel(); ui.folioSync(); await Promise.resolve();
       if (!ui.skillsPaneOpen || leaf(page.id)) throw Error('New run in the same client replayed the entrance');
     });
+    stage = 'page and ribbon presentation contract';
+    await boot();
+    await run(async () => {
+      const ui = __game.ui;
+      ui.toggleBuildPanel(); ui.folioSync();
+      const page = ui.inventoryPages.entries().find(entry => entry.id==='skills').el;
+      const tab = pack.querySelector('[aria-controls~="'+page.id+'"]');
+      // Model a renamed extension surface before the first painted frame.
+      page.id = 'alternate-arts-page';
+      tab.setAttribute('aria-controls',page.id);
+      tab.removeAttribute('data-buildflap');
+      await Promise.resolve();
+      const clock = page.getAnimations().find(a => a.animationName==='arts-unroll');
+      if (!clock || page.dataset.artsOpening!=='right') throw Error('Opening depends on a private page or ribbon selector');
+      clock.pause(); await clock.ready;
+      clock.currentTime = .999 * clock.effect.getTiming().duration;
+      const extra = document.createElement('button');
+      extra.textContent = 'Extension content';
+      page.replaceChildren(extra);
+      for (const height of [180,360]) {
+        page.style.height = height+'px';
+        const r = page.getBoundingClientRect(),edge = parseFloat(getComputedStyle(page,'::after').top);
+        if (!Number.isFinite(edge) || Math.abs(r.height-height)>4 || Math.abs(edge-r.height)>4
+            || !page.contains(extra) || !page.getAnimations().includes(clock))
+          throw Error('Opening lost the current page after a content or height change');
+      }
+      clock.finish();
+    });
     stage = 'compact ribbon and transient selection';
     win.setContentSize(820,650);
     await boot();

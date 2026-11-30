@@ -15,7 +15,7 @@ const near = (a: number, b: number) => assert(Math.abs(a - b) < 1e-6, `${a} != $
 const relic = (baseId = 'relic_charm') => forgeItem({ baseId, ilvl: 1, rarity: 'magic', affixes: [{ id: 'relic_life' }], quality: 1 })!;
 const a = makeAccount(); a.features.add(FEATURE.RELIQUARY); a.ledger[RELIQUARY_CFG.attunement] = 1; a.credits = 1000;
 const power = availableUnlocks(a).find(u => u.kind === 'power')!;
-assert(power); assert(VAULT_TABS.find(t => t.id === 'gems')!.kinds!.includes(power.kind));
+assert(power); assert(VAULT_TABS.find(t => t.id === 'town')!.kinds!.includes(power.kind));
 assert.equal(investUnlock(a, power, 10), 10); assert.equal(investedToward(a, power), 10);
 const restored = deserializeAccount(serializeAccount(a))!;
 assert.equal(investUnlock(restored, power, 100), 15); assert(unlockCompleted(restored, power));

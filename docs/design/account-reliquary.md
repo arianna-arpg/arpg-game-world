@@ -22,7 +22,7 @@ Only the primary local host manages its account collection. Remote and couch sea
 
 ## Repeatable investment
 
-At the Oracle, **Learn Empowerment** exposes the account upgrade in the Vault's **Memories & Power** category. It uses the normal unlock card, price, investment bar, hold-to-invest, keyboard purchase and completion receipt. A click buys when affordable; holding invests gradually. Partial investment survives sealing and reload. Stash pages use the same cards under Town, independent of the empowerment lesson. Player-facing copy uses the normal Unlock wording and does not explain the cost formula.
+At the Oracle, **Learn Empowerment** exposes the account upgrade in the Vault's **Town** tab under the unified **Reliquary** section (alongside the four equipped-board expansions and Relic Stash page upgrades). It uses the normal unlock card, price, investment bar, hold-to-invest, keyboard purchase and completion receipt. A click buys when affordable; holding invests gradually. Partial investment survives sealing and reload. Stash pages use the same cards under Town's Reliquary section, independent of the empowerment lesson. Player-facing copy uses the normal Unlock wording and does not explain the cost formula.
 
 All tuning lives in `src/data/reliquary.ts`:
 

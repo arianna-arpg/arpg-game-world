@@ -38,7 +38,7 @@ import { SKILLS } from '../data/skills';
 import { SUPPORTS } from '../data/supports';
 import { SKILL_RARITIES } from '../engine/skills';
 import type { SavedLoot } from './death';
-import { BOUNTY_KINDS, BOUNTY_SOURCES, restoreBountyUniquePay, type BountyBoardReward, type BountyChoiceSpec, type BountyPosting } from '../data/bountyboard';
+import { BOUNTY_BOARD_CFG, BOUNTY_KINDS, BOUNTY_SOURCES, restoreBountyUniquePay, type BountyBoardReward, type BountyChoiceSpec, type BountyPosting } from '../data/bountyboard';
 import { ITEM_BASES } from '../data/itembases';
 import { ESSENCES } from '../data/essences';
 
@@ -719,6 +719,9 @@ export function sanitizeBountyBoard(
           ...(c.category ? { category: c.category } : {}),
         }));
       if (choices.length) pay.choices = choices;
+    }
+    if (isFiniteNum(raw.passivePoints) && raw.passivePoints >= 1) {
+      pay.passivePoints = Math.min(BOUNTY_BOARD_CFG.passives.maxPoints, Math.floor(raw.passivePoints));
     }
     if (isFiniteNum(raw.xp) && raw.xp >= 1) pay.xp = Math.floor(raw.xp);
     if (!Object.keys(pay).length) return null;

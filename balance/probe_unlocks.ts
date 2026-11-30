@@ -27,7 +27,7 @@ import {
   applyUnlock, availableUnlocks, catalogClassLevelMilestones, classBundleId, classObjectiveKeys,
   acknowledgeClassUnlock, classRumorRead, classUnlockFor, classUnlockProgress, investUnlock, isUnlockOwned, isUnlockVisible,
   pendingClassUnlocks,
-  settleClassUnlocks, shroudedClassUnlocks, vaultKindOrder, vaultSeatOf, vaultShelfCensus,
+  settleClassUnlocks, shroudedClassUnlocks, vaultKindOrder, vaultSeatOf, vaultSectionLabel, vaultSectionsFor, vaultShelfCensus,
   vaultStripVisible,
 } from '../src/meta/unlocks';
 import {
@@ -310,8 +310,11 @@ const chainOf = (b: (typeof CLASS_BUNDLES)[number]): string[] =>
         : c.stock.length === 0 && c.rumors.length === 0 && c.pending.length === 0 && c.sealed.length === 0 && !c.memoryHistory));
   check('mystery: the rumor wall alone holds its shelf visible (whispers are content)',
     (() => { const cl = census.find(c => c.tab.rumors)!; return cl.rumors.length > 0 && cl.visible; })());
-  check('ribbons: a fresh account separates into Classes, Memories & Power, and Town immediately',
-    vaultStripVisible(fresh) && browseVisible.join(',') === 'classes,gems,town', browseVisible.join(','));
+  check('ribbons: a fresh account separates into Memories, Classes, and Town immediately, with Memories first',
+    vaultStripVisible(fresh) && browseVisible.join(',') === 'gems,classes,town'
+      && VAULT_TABS.filter(t => !t.owned).map(t => t.id).join(',') === 'fallen,gems,classes,town,events'
+      && VAULT_TABS.find(t => t.id === 'gems')?.label === 'Memories',
+    browseVisible.join(','));
   check('mystery: empty Fallen and Events ribbons stay hidden until earned (no spoilers)',
     !census.find(c => c.tab.id === 'fallen')!.visible && !census.find(c => c.tab.id === 'events')!.visible);
   check('census: the stock partition is total (every available entry on exactly one shelf)',
@@ -336,8 +339,24 @@ const chainOf = (b: (typeof CLASS_BUNDLES)[number]): string[] =>
   check('mystery: an exhausted Memory shelf with no receipt history hides cleanly',
     !vaultShelfCensus(mem).find(c => c.tab.id === 'gems')!.visible);
   mem.memoryReceipts.memory_discovery = { tier: 'discovery', kind: 'skill', id: 'cleave', sequence: 1 };
-  check('census: Memory receipt history keeps the Memories & Power ribbon reachable for review',
+  check('census: Memory receipt history keeps the Memories ribbon reachable for review',
     (() => { const g = vaultShelfCensus(mem).find(c => c.tab.id === 'gems')!; return g.memoryHistory && g.visible; })());
+
+  const rel = makeAccount();
+  rel.features.add(FEATURE.RELIQUARY);
+  rel.ledger.oracle_reliquary_attuned = 1;
+  rel.level = 10;
+  const relCatalog = allUnlockables(rel);
+  const relIds = ['feat_reliquary_ring', 'feat_reliquary_shelves', 'feat_reliquary_heart', 'feat_reliquary_case', 'reliquary_power_1', 'relic_stash_2'];
+  check('reliquary: board rungs, Empowerment, and Relic Stash pages all seat on Town under a unified Reliquary section',
+    relIds.every(id => {
+      const u = relCatalog.find(x => x.id === id);
+      return !!u && vaultSeatOf(u.kind).id === 'town' && vaultSectionLabel(u) === 'Reliquary';
+    }) && (() => {
+      const townRows = vaultShelfCensus(rel).find(c => c.tab.id === 'town')!.stock;
+      const labels = vaultSectionsFor(townRows).map(s => s.label);
+      return labels.join(',') === 'Town & Features,Reliquary';
+    })());
 }
 
 // --- 3d) THE DEED GATES (town features as miniature side-quests) ------------

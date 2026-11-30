@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
       active: document.querySelector('.vault-tabs .active')?.dataset.vtab,
       boardOffered: !!document.querySelector('[data-invest="feat_bounty_board"]'),
     }))()`);
-    assert.deepEqual(initialRibbons.tabs, ['classes', 'gems', 'town'], 'fresh account immediately separates non-empty ribbons and hides empty spoiler ribbons');
+    assert.deepEqual(initialRibbons.tabs, ['gems', 'classes', 'town'], 'fresh account immediately separates non-empty ribbons with Memories first and hides empty spoiler ribbons');
     assert.equal(initialRibbons.active, 'town', 'first visit opens onto the free Bounty Board ribbon');
     assert(initialRibbons.boardOffered, 'Bounty Board sits directly on the initial Town ribbon');
     // Verify switching ribbons, unlocking, and holding + releasing to spend essence
@@ -114,6 +114,7 @@ app.whenReady().then(async () => {
     await js(`document.querySelector('#acct-codex').click(); const q=document.querySelector('[data-cx-search]');q.value='Sorcerer';q.dispatchEvent(new Event('input',{bubbles:true})); void 0`);
     assert(await js(`[...document.querySelectorAll('.cx-card')].some(c=>c.textContent.includes('Sorcerer')&&c.textContent.includes('Owned'))`), 'acknowledged card moves to Codex Owned');
     await reload();
+    assert.equal(await js(`document.querySelector('.vault-tabs .active')?.dataset.vtab`), 'gems', 'normal Vault visits open onto Memories first once Bounty Board is owned and no class is pending');
     assert(await js(`!__game.account().pendingClassUnlocks.has('sorcerer') && __game.account().unlockedClasses.has('sorcerer')`), 'acknowledgement survives reload');
     assert(await js(`(() => {
       const ui=__game.ui;

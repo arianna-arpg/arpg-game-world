@@ -14,7 +14,9 @@ show the pack immediately. Character fades in when brought forward. The first ti
 selected after boot, a rolled edge extends from its Inventory ribbon and unfurls the
 whole pane downward. Opening Inventory alone leaves that entrance available. Closing
 or shelving Arts mid-reveal spends it. Later visits in the same client are immediate.
-The Wardrobe token `--inv-arts-unroll-ms` sets the duration. The effects respect reduced
+The entrance uses the registered page root, the ribbon that names it through
+`aria-controls`, and the pane’s current dimensions. Arts owns the content inside that
+root. The Wardrobe token `--inv-arts-unroll-ms` sets the duration. The effects respect reduced
 motion. `BUILD_PANEL_CFG.firstOpenMs` sets the pack timing. After building,
 `balance/inventory-entrance-ui.cjs` checks the reveal across redraws, page
 shortcuts, a second run and a client restart.

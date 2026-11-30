@@ -1,6 +1,6 @@
 import type { Account } from '../meta/account';
 import type { Settings } from '../meta/settings';
-import type { MemoryKind, MemoryUnlockDef } from '../data/memoryUnlocks';
+import { MEMORY_UNLOCK_CFG, type MemoryKind, type MemoryUnlockDef } from '../data/memoryUnlocks';
 import {
   activeMemoryBanners,
   bannerFeaturedLookup,
@@ -67,33 +67,37 @@ export class MemoryReveal {
   get isOpen(): boolean { return !!this.root; }
 
   bindVault(root: HTMLElement, account: Account, defs: MemoryUnlockDef[], callbacks?: MemoryVaultCallbacks): void {
-    const tools = root.querySelector<HTMLElement>('[data-memory-tools]');
-    if (tools) {
-      // Earned receipts keep their pool inspectable even after its last draw.
-      const knownDefs = [...new Map([...defs, ...Object.keys(account.memoryReceipts)
-        .flatMap(id => { const def = memoryUnlockDef(id); return def ? [def] : []; })].map(def => [def.id, def])).values()];
-      tools.innerHTML = `<label>Memory reveals <select data-memory-mode aria-label="Memory reveal mode">
-        <option value="cinematic">Cinematic</option><option value="instant">Instant</option></select></label>
-        ${knownDefs.map(def => `<button data-memory-pool="${esc(def.id)}">${esc(def.label)} · pool &amp; odds</button>`).join('')}
-        ${Object.entries(account.memoryReceipts).map(([id, r]) => `<button data-memory-review="${esc(id)}">View last ${r.tier === 'secondary' ? 'awakening' : 'discovery'}</button>`).join('')}`;
-      const mode = tools.querySelector<HTMLSelectElement>('[data-memory-mode]')!;
+    const foot = root.querySelector<HTMLElement>('[data-memory-foot]');
+    if (foot) {
+      foot.innerHTML = `<label class="vault-foot-reveal"><span class="vault-foot-reveal-label">Memory reveals</span><select data-memory-mode aria-label="Memory reveal mode">
+        <option value="cinematic">Cinematic</option><option value="instant">Instant</option></select></label>`;
+      const mode = foot.querySelector<HTMLSelectElement>('[data-memory-mode]')!;
       mode.value = this.settings().memoryReveal;
       mode.onchange = () => {
-        this.settings().memoryReveal = mode.value === 'instant' ? 'instant' : 'cinematic'; this.saveSettings();
+        this.settings().memoryReveal = mode.value === 'instant' ? 'instant' : 'cinematic';
+        this.saveSettings();
       };
-      tools.querySelectorAll<HTMLButtonElement>('[data-memory-pool]').forEach(button => {
-        button.onclick = () => {
-          const def = knownDefs.find(d => d.id === button.dataset.memoryPool);
-          if (def) this.showPool(root, account, def, () => button);
-        };
-      });
-      tools.querySelectorAll<HTMLButtonElement>('[data-memory-review]').forEach(button => {
-        button.onclick = () => {
-          const receipt = account.memoryReceipts[button.dataset.memoryReview!];
-          if (receipt) this.showReceipt(root, receipt, [], false, () => button, undefined, account);
-        };
-      });
     }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-memory-pool]').forEach(button => {
+      button.onclick = () => {
+        const id = button.dataset.memoryPool ?? '';
+        const def = defs.find(d => d.id === id) ?? memoryUnlockDef(id);
+        if (!def || (def.tier === 'secondary' && !MEMORY_UNLOCK_CFG.secondary.vault)) return;
+        this.showPool(root, account, def, () =>
+          root.querySelector<HTMLElement>(`[data-memory-pool="${CSS.escape(def.id)}"]`));
+      };
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-memory-review]').forEach(button => {
+      button.onclick = () => {
+        const id = button.dataset.memoryReview ?? '';
+        const receipt = account.memoryReceipts[id];
+        if (!receipt || (receipt.tier === 'secondary' && !MEMORY_UNLOCK_CFG.secondary.vault)) return;
+        this.showReceipt(root, receipt, [], false, () =>
+          root.querySelector<HTMLElement>(`[data-memory-review="${CSS.escape(id)}"]`), undefined, account);
+      };
+    });
 
     root.querySelectorAll<HTMLButtonElement>('[data-banner-select]').forEach(button => {
       button.onclick = () => {

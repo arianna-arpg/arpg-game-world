@@ -104,7 +104,7 @@ app.whenReady().then(async () => {
       return {attuned:w.account.ledger.oracle_reliquary_attuned,stored:w.account.reliquary.items.length,equipped:w.meta.containers.reliquary.length};
     })()`);log({stage:'account-storage',...storage});assert.equal(storage.attuned,1);assert.equal(storage.stored,2);assert.equal(storage.equipped,1);await capture('account-storage');
     const investment=await js(`(() => {
-      const w=oracleQA.w;__game.ui.hideAll();const a=__game.account();a.ledger.account_deaths=1;a.credits=10;__game.ui.showAccountScreen();document.querySelector('[data-vtab="gems"]')?.click();
+      const w=oracleQA.w;__game.ui.hideAll();const a=__game.account();a.ledger.account_deaths=1;a.credits=10;__game.ui.showAccountScreen();document.querySelector('[data-vtab="town"]')?.click();
       document.querySelector('[data-invest="reliquary_power_1"]').click();
       if(a.reliquary.invested!==10||a.reliquary.rank!==0)throw Error('Partial pour lost');
       a.credits=20;__game.ui.showAccountScreen();document.querySelector('[data-invest="reliquary_power_1"]').click();

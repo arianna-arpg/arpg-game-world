@@ -9,9 +9,10 @@ export function openPackFilm(panel: HTMLElement): Animation {
   ], { id: 'inventory-first-open', duration: BUILD_PANEL_CFG.firstOpenMs });
 }
 
-export function openArtsFilm(panel: HTMLElement, ribbon: HTMLElement | null): Animation | undefined {
-  if (ribbon) {
-    const tab = ribbon.getBoundingClientRect(), page = panel.getBoundingClientRect();
+export function openArtsFilm(panel: HTMLElement, inventory: HTMLElement): Animation | undefined {
+  const tab = inventory.querySelector(`[aria-controls~="${CSS.escape(panel.id)}"]`)?.getBoundingClientRect();
+  if (tab?.width && tab.height) {
+    const page = panel.getBoundingClientRect();
     panel.setAttribute('data-arts-opening', tab.left < page.left ? 'left' : 'right');
     panel.style.setProperty('--arts-ribbon-y', `${(tab.top + tab.height / 2 - page.top) / uiScaleNow()}px`);
   }

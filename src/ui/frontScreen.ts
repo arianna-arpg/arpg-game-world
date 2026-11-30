@@ -136,7 +136,7 @@ export function frontScreenHtml(state: FrontScreenState): string {
     <div class="front-shell">
       <header class="front-header">
         <span class="front-chapter"><span aria-hidden="true">◇</span> ${text(cfg.chapter)}</span>
-        <span class="front-account">Account level <b>${state.accountLevel}</b></span>
+        <span class="front-account" title="${text(`${state.lifetimeEssence ?? 0} ${state.currency} lifetime`)}">Account level <b>${state.accountLevel}</b></span>
       </header>
       <main class="front-main">
         <div class="front-left">

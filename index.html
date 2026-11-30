@@ -331,6 +331,14 @@
     .bounty-receipt.is-high::before {
       background: linear-gradient(90deg, transparent, #ff9938, #ffe0a8, #ff9938, transparent);
     }
+    .bounty-receipt.is-passive {
+      border-color: rgba(108, 226, 255, 0.65);
+      background: linear-gradient(165deg, rgba(18, 42, 56, 0.94), rgba(20, 18, 28, 0.97));
+      box-shadow: 0 4px 22px rgba(96, 216, 255, 0.18), inset 0 1px 0 rgba(180, 242, 255, 0.2);
+    }
+    .bounty-receipt.is-passive::before {
+      background: linear-gradient(90deg, transparent, #6ce2ff, #dcfaff, #6ce2ff, transparent);
+    }
     .bounty-receipt.is-failed {
       border-color: rgba(176, 92, 92, 0.48);
       background: linear-gradient(165deg, rgba(44, 22, 26, 0.9), rgba(20, 16, 22, 0.96));
@@ -348,6 +356,7 @@
       color: #f3ca74; display: flex; align-items: center; gap: 6px;
     }
     .bounty-receipt.is-high .bounty-payout-kicker { color: #ffad5c; }
+    .bounty-receipt.is-passive .bounty-payout-kicker { color: #8ce8ff; }
     .bounty-receipt.is-failed .bounty-payout-kicker { color: #d48888; }
     .bounty-payout-title {
       font-size: 14px; font-weight: bold; color: #fff3d4; margin-top: 2px;
@@ -367,6 +376,10 @@
       padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: bold;
       background: rgba(14, 12, 18, 0.72); border: 1px solid rgba(255, 255, 255, 0.14);
       animation: bounty-item-in 0.24s ease-out both;
+    }
+    .bounty-currency-chip.is-passive {
+      color: #bcf2ff; border-color: rgba(108, 226, 255, 0.48);
+      background: linear-gradient(90deg, rgba(36, 92, 122, 0.55), rgba(18, 24, 38, 0.8));
     }
     .bounty-currency-dot {
       width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
@@ -572,6 +585,11 @@
       margin: 5px 0 6px; padding: 4px 8px; border-radius: 4px; font-size: 11px; line-height: 1.4;
       background: rgba(216, 160, 60, 0.10); border-left: 2px solid #d8a03c; color: #f0daa8;
     }
+    .bounty-reward-strip[data-lane="passive"] {
+      background: linear-gradient(90deg, rgba(84, 214, 255, 0.18), rgba(110, 160, 240, 0.08));
+      border-left-color: #6ce2ff; color: #cef6ff; font-weight: 600;
+    }
+    .bounty-reward-strip[data-lane="passive"]::after { content: ' ✧'; color: #7ee8ff; }
     .bounty-reward-strip[data-lane="unique"] { background: rgba(255, 136, 34, 0.13); border-left-color: #ff8822; color: #ffc68a; }
     .bounty-reward-strip[data-lane="craft"] { background: rgba(232, 200, 122, 0.12); border-left-color: #e8c87a; color: #f5e2b2; }
     .bounty-reward-strip[data-lane="lot"] { background: rgba(232, 212, 74, 0.11); border-left-color: #e8d44a; color: #f4ea98; }
