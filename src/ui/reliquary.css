@@ -13,10 +13,24 @@
 .relic-state,.relic-section-heading,.relic-board-caption { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .relic-state-label { display:flex; align-items:center; align-self:stretch; gap:7px; font-size:12px; color:var(--inv-light); }
 .relic-state-label i { width:5px; height:5px; border:1px solid currentColor; transform:rotate(45deg); background:currentColor; }
+.relic-state-word { position:relative; white-space:nowrap; }
+.relic-cipher { position:absolute; inset:0 auto 0 0; pointer-events:none; white-space:pre; }
+@property --relic-trace { syntax:'<percentage>'; inherits:true; initial-value:100%; }
+@property --relic-case-power { syntax:'<number>'; inherits:true; initial-value:0; }
+#container-panel-reliquary:has([data-relic-active=true]) { --relic-case-power:1; }
 [data-relic-active=true] .relic-state-label { text-shadow:0 0 3px color-mix(in srgb,currentColor 30%,transparent); }
 [data-relic-active=false] .relic-state-label { color:var(--inv-negative); }
 [data-relic-active=false] .relic-state-label i { background:transparent; }
 @media (prefers-reduced-motion:no-preference) {
+  .relic-readable { opacity:calc(1 - var(--relic-writing,0)); }
+  .relic-cipher::after { content:var(--relic-cipher,none); text-shadow:0 0 4px currentColor; }
+  .relic-casket-inscription::after {
+    content:attr(data-engraving); position:absolute; inset:0; pointer-events:none;
+    color:var(--inv-light); text-shadow:0 0 4px currentColor; opacity:var(--relic-writing,0);
+    mask-image:linear-gradient(90deg,transparent 33%,#0009 43%,black 50%,#0009 57%,transparent 67%);
+    mask-size:300% 100%; mask-position:var(--relic-trace) center; mask-repeat:no-repeat;
+  }
+  #container-panel-reliquary:has([data-relic-active=false]) .relic-casket-inscription::after { color:var(--inv-negative); }
   [data-relic-active=true] .relic-state-label { animation:relic-state-glow 3.6s ease-in-out infinite; }
   @keyframes relic-state-glow { 50% { text-shadow:0 0 7px color-mix(in srgb,currentColor 78%,transparent); } }
 }
@@ -31,6 +45,8 @@
 .relic-board-frame { display:flex; justify-content:center; padding:9px; border:1px solid var(--inv-edge); background:radial-gradient(ellipse at top,var(--inv-bloom),transparent 75%),var(--inv-surface); box-shadow:inset 0 0 0 3px var(--inv-surface),inset 0 0 0 4px var(--inv-line); }
 /* The cabinet surrounds the native grid. Its etching never intercepts a drag. */
 .relic-board-frame.relic-casket {
+  --relic-seat-power:var(--relic-case-power);
+  --relic-surge:clamp(0,min(var(--relic-case-power) * 6,(1 - var(--relic-case-power)) * 6),1);
   display:flex; flex-direction:column; align-items:center; flex-shrink:0; position:relative; isolation:isolate;
   padding:9px 6px 10px; border-color:var(--inv-edge);
   background:linear-gradient(125deg,var(--inv-bloom),transparent 28%,transparent 70%,var(--inv-bloom)),repeating-linear-gradient(0deg,color-mix(in srgb,var(--inv-light) 7%,transparent) 0 1px,transparent 1px 42px),var(--inv-surface);
@@ -41,6 +57,21 @@
   border:1px solid var(--inv-edge); background:linear-gradient(90deg,var(--inv-surface),var(--inv-edge),var(--inv-raised));
   box-shadow:inset 0 1px color-mix(in srgb,var(--inv-light) 30%,transparent),0 2px 3px #0009; pointer-events:none;
 }
+.relic-casket[data-relic-loaded=false] { --relic-seat-power:0; }
+.relic-case-winding { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:none; stroke:var(--inv-light); stroke-linecap:round; opacity:var(--relic-surge); }
+.relic-channel,.relic-seal-current { stroke-dasharray:100; stroke-dashoffset:calc(100px - 100px * var(--relic-case-power)); }
+.relic-channel { stroke-width:1; opacity:.7; }
+.relic-channel-tip { stroke-width:1.8; stroke-dasharray:6 100; stroke-dashoffset:calc(6px - 100px * var(--relic-case-power)); }
+.relic-seal-current { stroke-width:1.6; opacity:var(--relic-surge); }
+.relic-casket-crest>span::after { content:''; position:absolute; inset:0; background:var(--inv-light); box-shadow:0 0 8px 2px var(--inv-light); opacity:var(--relic-surge); pointer-events:none; }
+.relic-casket [data-container-grid]::after {
+  content:''; position:absolute; inset:0; z-index:1; pointer-events:none; opacity:var(--relic-surge);
+  --front:calc(-12% + var(--relic-case-power) * 142%);
+  background:radial-gradient(circle farthest-corner at 50% 0%,transparent calc(var(--front) - 28%),
+    color-mix(in srgb,var(--inv-light) 12%,transparent) calc(var(--front) - 10%),
+    color-mix(in srgb,var(--inv-light) 36%,transparent) var(--front),transparent calc(var(--front) + 5%));
+}
+.relic-casket[data-relic-loaded=false] [data-container-grid]::after { display:none; }
 .relic-casket::before { top:29%; }
 .relic-casket::after { bottom:29%; }
 .relic-casket-crest { display:flex; align-items:center; gap:12px; width:100%; height:14px; justify-content:center; pointer-events:none; }
@@ -63,25 +94,34 @@
 .relic-casket .relic-ambient-motion { animation-play-state:paused; }
 .relic-casket[data-relic-awake=true][data-ambient-running=true] .relic-ambient-motion { animation-play-state:running; }
 :is(#oracle-menu,#inventory,.container-panel):is(.hidden,.folio-shelved) .relic-casket .relic-ambient-motion { animation-play-state:paused; }
-[data-relic-awake=false] .relic-casket-ambience,[data-relic-awake=false] .relic-arcana { opacity:.16; }
+.relic-casket-ambience { opacity:calc(.16 + .84 * var(--relic-seat-power)); }
+.relic-arcana {
+  --relic-dim:calc(.16 + (var(--relic-breath-low) - .16) * var(--relic-seat-power));
+  --relic-bright:calc(.16 + (var(--relic-breath-high) - .16) * var(--relic-seat-power));
+  opacity:var(--relic-dim);
+}
 [data-relic-awake=false] .relic-ambient-motion { animation:none; }
+.relic-rune-band { transform:rotate(var(--relic-ring-rest)); }
 @keyframes relic-seal-turn { from { transform:rotate(0turn); } to { transform:rotate(1turn); } }
-@keyframes relic-ward-breathe { 0%,100% { opacity:var(--relic-breath-low); } 50% { opacity:var(--relic-breath-high); } }
+@keyframes relic-ward-breathe { 0%,100% { opacity:var(--relic-dim); } 50% { opacity:var(--relic-bright); } }
 @keyframes relic-script-drift { from { transform:translateY(0); opacity:calc(var(--relic-ink) * .6); } to { transform:translateY(var(--relic-rise)); opacity:var(--relic-ink); } }
 @media(prefers-reduced-motion:reduce) {
   .relic-casket .relic-ambient-motion { animation:none; }
 }
 .relic-etch-lines { opacity:.44; }
-.relic-case-wards { fill:var(--inv-light); opacity:.15; }
-[data-relic-awake=true] .relic-case-wards { opacity:1; }
-[data-relic-awake=true] .relic-case-shell { background:radial-gradient(ellipse,var(--inv-bloom),transparent 72%); }
-.relic-casket-inscription.runescript { color:var(--inv-muted); font-size:11px; line-height:1.6; letter-spacing:1.15px; text-align:center; max-width:100%; overflow-wrap:anywhere; }
+.relic-case-wards { fill:var(--inv-light); }
+.relic-case-wards path { opacity:calc(.15 + .85 * clamp(0,(var(--relic-seat-power) - var(--ward-at)) * 4,1)); }
+.relic-case-shell { background:radial-gradient(ellipse,color-mix(in srgb,var(--inv-bloom) calc(var(--relic-seat-power) * 100%),transparent),transparent 72%); }
+.relic-casket-inscription.runescript { position:relative; color:var(--inv-muted); font-size:11px; line-height:1.6; letter-spacing:1.15px; text-align:center; max-width:100%; overflow-wrap:anywhere; }
 .relic-casket .relic-cell-sealed { background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--inv-light) 3%,transparent) 0 1px,transparent 1px 5px),var(--inv-cell-fill); border-color:var(--inv-line); color:var(--inv-empty-edge); box-shadow:inset 0 0 0 2px var(--inv-surface); }
 .relic-item-art { display:block; width:86%; height:86%; flex:none; pointer-events:none; user-select:none; overflow:visible; }
 .relic-art-body { fill:var(--inv-surface); stroke:var(--inv-light); stroke-width:1.5; stroke-linejoin:round; }
 .relic-art-edge { fill:none; stroke:var(--inv-light); stroke-width:1; stroke-linecap:round; stroke-linejoin:round; opacity:.85; }
 .relic-art-mark { fill:var(--inv-light); stroke:var(--inv-title); stroke-width:.6; }
-[data-relic-awake=false] .relic-art-mark { fill:var(--inv-edge); stroke:none; opacity:.6; }
+.relic-casket .relic-art-mark {
+  fill:color-mix(in srgb,var(--inv-light) calc(var(--relic-seat-power) * 100%),var(--inv-edge));
+  opacity:calc(.6 + .4 * var(--relic-seat-power)); stroke-opacity:var(--relic-seat-power);
+}
 .relic-return { margin-top:8px; padding:9px; border:1px dashed var(--inv-edge); color:var(--inv-muted); text-align:center; font:11px/1.4 Verdana,sans-serif; }
 .relic-cell-sealed { display:flex; align-items:center; justify-content:center; background:var(--inv-surface); border:1px solid var(--inv-line); color:var(--inv-empty-edge); font-size:11px; }
 .relic-caption,.relic-protection,.relic-empty,.relic-rules p { margin:8px 0; font:11px/1.6 Verdana,sans-serif; color:var(--inv-muted); }

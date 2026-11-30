@@ -23,7 +23,7 @@ export function reliquarySummaryHtml(w: World, seat: Seat, held: readonly ItemIn
   const occupied = held.reduce((n, item) => { const size = itemGridSize(item); return n + size.w * size.h; }, 0);
   const refusal = w.reliquaryRefusal(seat);
   return `<div class="relic-overview" data-relic-active="${enabled}">
-    <div class="relic-state"><span class="relic-state-label" data-ui-hint="${esc(stateHint)}"><i aria-hidden="true"></i>${enabled ? copy.active : copy.inactive}</span>
+    <div class="relic-state"><span class="relic-state-label" data-ui-hint="${esc(stateHint)}"><i aria-hidden="true"></i><span class="relic-state-word"><span class="relic-readable">${enabled ? copy.active : copy.inactive}</span><span class="relic-cipher" aria-hidden="true"></span></span></span>
       <button type="button" data-reliquary-toggle aria-pressed="${enabled}" aria-description="${esc(refusal ?? stateHint)}" data-ui-hint="${esc(refusal ?? copy.toggleHint)}" ${refusal ? 'disabled' : ''}>${enabled ? copy.disable : copy.enable}</button></div>
     <dl class="relic-metrics">
       <div><dt>${copy.empowerment}</dt><dd data-relic-power>+${Math.round(power * 100)}%</dd></div>
