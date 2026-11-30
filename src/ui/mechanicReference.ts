@@ -210,6 +210,7 @@ const GAUGE_TOPICS: Record<string, string> = {
   tidalSwings: 'rule/tidalPendulum',
   ferment: 'rule/brewedReadiness',
   ward100: 'rule/equilibriumWard',
+  skyfall: 'rule/skyfallVolley',
   'overcap5:fire': 'stat/fireRes',
   'overcap5:cold': 'stat/coldRes',
   'overcap5:lightning': 'stat/lightningRes',

@@ -65,7 +65,7 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Glass Splinter', 'Critical strikes against Chilled enemies splinter cold shards nearby for 12% of hit damage.', m('shatterSplinter', 'flat', 0.12)),
       n('b', 'small', 'Brittle Rime', '+18% critical strike chance multiplier vs Chilled enemies; +6% cold penetration.', m('shatterCritMult', 'flat', 0.18), m('coldPen', 'flat', 0.06)),
       n('', 'notable', 'Glacial Fracture', 'Effective critical strike chance is multiplied by +35% against Chilled foes; crits on Chilled foes splinter cold shards within 135px for +18% hit damage.', m('shatterCritMult', 'flat', 0.35), m('shatterSplinter', 'flat', 0.18)),
-      n('tail', 'keystone', 'Rime-Glass Shatter', 'Effective critical strike chance is doubled (+100% multiplier) against Chilled enemies, gaining +30% critical strike multiplier against them and splintering cold shards for +30% hit damage; 35% less base critical strike chance overall.', m('shatterCritMult', 'flat', 1.00), m('shatterSplinter', 'flat', 0.30), m('critMulti', 'flat', 0.30, ['vs:chill']), m('critChance', 'more', -0.35)),
+      n('tail', 'keystone', 'Rime-Glass Shatter', 'Doubles effective Critical Chance against Chilled foes with bonus Crit Multiplier and Cold splinters; 35% less base Crit Chance.', m('shatterCritMult', 'flat', 1.00), m('shatterSplinter', 'flat', 0.30), m('critMulti', 'flat', 0.30, ['vs:chill']), m('critChance', 'more', -0.35)),
     ],
   },
 
@@ -107,7 +107,7 @@ export const PASS12_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Hollow Pulse', '1.5% increased cast speed per Abyssal Trance stack; +12 maximum energy shield.', g('castSpeed', 'increased', 0.015, 'trance'), m('energyShield', 'flat', 12)),
       n('b', 'small', 'Frayed Sanity', '+1% Abyssal Trance damage scaling per stack; 10% increased chaos damage.', m('tranceRamp', 'flat', 0.01), m('damage', 'increased', 0.10, ['chaos'])),
       n('', 'notable', 'Surrendered Mind', 'Abyssal Trance grants +2% more chaos/spell damage and +2% cast speed per stack (up to 15) while draining mana and energy shield.', m('tranceRamp', 'flat', 0.02), g('castSpeed', 'increased', 0.02, 'trance')),
-      n('tail', 'keystone', 'Descent into Unmaking', 'Chaos and curse casts enter Abyssal Trance (up to 15 stacks): +3.5% more chaos/spell damage, +3% cast speed, and +2% ailment magnitude per stack while accelerating Mana and Energy Shield drain until exhausted; 20% less maximum life.', m('tranceRamp', 'flat', 0.035), g('castSpeed', 'increased', 0.03, 'trance'), g('statusMagnitude', 'increased', 0.02, 'trance'), m('life', 'more', -0.20)),
+      n('tail', 'keystone', 'Descent into Unmaking', 'Chaos and Curse casts stack Abyssal Trance for escalating damage and speed at rising Mana/ES drain; 20% less life.', m('tranceRamp', 'flat', 0.035), g('castSpeed', 'increased', 0.03, 'trance'), g('statusMagnitude', 'increased', 0.02, 'trance'), m('life', 'more', -0.20)),
     ],
   },
 

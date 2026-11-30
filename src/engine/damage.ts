@@ -19,6 +19,7 @@ import { weakPointBonus } from './weakpoints';
 // ---------------------------------------------------------------------------
 
 import { dominantTypeOf } from './bodyVoices'; // THE HIT TINT — the landing stamps the blow's type
+import { boneInvocationValues } from './passiveBoonSpec';
 import {
   DAMAGE_TYPES, addedDamageStat, conversionStat, extraAsStat, gainAsStat, markImmutableTagSet,
   type DamageType, type Modifier, type SkillTag,
@@ -346,7 +347,8 @@ function foldSkillDamage(
   // BONE GOLEM OSSUARY EDGE (golemPrimordialBond via golem_bone_edge): empowers nearby physical-dealing minion hits exclusively (never elemental-only casts).
   if (caster.isMinion() && baseTags.has('physical') && caster.buffs.has('golem_bone_edge') && caster.golemBoneEdgeScale > 0 && caster.owner && !caster.owner.dead) {
     amounts.physical = (amounts.physical ?? 0)
-      + (5 + 0.9 * caster.owner.level) * caster.golemBoneEdgeScale * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
+      + boneInvocationValues(caster.owner.level, caster.golemBoneEdgeScale).flatPhysical
+        * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
   }
 
   // DOMINION (reservedDamage / maxManaDamage): locked and maximum mana

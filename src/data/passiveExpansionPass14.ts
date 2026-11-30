@@ -121,7 +121,7 @@ export const PASS14_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Bitter Draught', '8% increased chaos damage; +10% chaos resistance.', m('damage', 'increased', 0.08, ['chaos']), m('chaosRes', 'flat', 0.10)),
       n('a', 'small', 'Scarred Resilience', '10% increased ailment magnitude; +3% chaos resistance per damaging ailment on you.', m('statusMagnitude', 'increased', 0.10), g('chaosRes', 'flat', 0.03, 'afflictions')),
       n('b', 'small', 'Fevered Casting', '4% increased cast speed per damaging ailment on you; +10 maximum life.', g('castSpeed', 'increased', 0.04, 'afflictions'), m('life', 'flat', 10)),
-      n('', 'keystone', 'Pact of the Scourged', 'Inflicting damaging ailments has a 25% chance to mirror a mild copy onto you; gain 10% more damage per active self-ailment, and carrying 3+ distinct ailments purges them into a chaos nova (4s ICD); -10% chaos resistance.', m('fatalPactPower', 'flat', 0.10), m('chaosRes', 'flat', -0.10)),
+      n('', 'keystone', 'Pact of the Scourged', 'Inflicting ailments can mirror onto you for 10% more damage per self-ailment, purging at 3+ into a Chaos nova; −10% chaos res.', m('fatalPactPower', 'flat', 0.10), m('chaosRes', 'flat', -0.10)),
       n('tailA', 'notable', 'Ruptured Taint', '+5% additional more damage per active damaging ailment on you; 15% increased ailment magnitude.', m('fatalPactPower', 'flat', 0.05), m('statusMagnitude', 'increased', 0.15)),
       n('tailB', 'notable', 'Immunized Flesh', '+14% chaos resistance; +0.6% maximum life regenerated per second per damaging ailment on you.', m('chaosRes', 'flat', 0.14), g('lifeRegenPct', 'flat', 0.006, 'afflictions')),
     ],

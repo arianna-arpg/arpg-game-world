@@ -1113,7 +1113,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Steady Lattice', '15% of life regeneration also mends energy shield; +12 maximum energy shield.', m('lifeRegenToEs', 'flat', 0.15), m('energyShield', 'flat', 12)),
       n('a', 'small', 'Sealed Weave', '+12% energy shield DoT resistance.', m('esDotResist', 'flat', 0.12)),
       n('b', 'small', 'Devoted Pulse', '+0.8% maximum life regenerated per second.', m('lifeRegenPct', 'flat', 0.008)),
-      n('', 'notable', 'Covenant of Recovery', '50% of life regeneration also continuously mends energy shield (stacking past 100% amplifies energy shield regeneration); +20% energy shield recharge rate if you have been healed recently; +1.2% maximum life regenerated per second.', m('lifeRegenToEs', 'flat', 0.50), m('esRechargeRate', 'increased', 0.20, undefined, 'recentlyHealed'), m('lifeRegenPct', 'flat', 0.012)),
+      n('', 'notable', 'Covenant of Recovery', '50% of Life Regeneration also mends Energy Shield; healing boosts ES recharge rate. +1.2% life regenerated/s.', m('lifeRegenToEs', 'flat', 0.50), m('esRechargeRate', 'increased', 0.20, undefined, 'recentlyHealed'), m('lifeRegenPct', 'flat', 0.012)),
     ],
   },
 
@@ -1319,7 +1319,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('mid', 'notable', 'Fiery Arrival', 'Newly summoned minions erupt on arrival for 6% of their maximum life as impact damage; 10% increased minion fire damage.', m('summonImpact', 'flat', 0.06), m('minionDamage', 'increased', 0.10, ['fire'])),
       n('a2', 'small', 'Fast Embers', '15% faster minion decay; 8% increased minion fire damage.', m('minionDecayRate', 'more', 0.15), m('minionDamage', 'increased', 0.08, ['fire'])),
       n('b2', 'small', 'Volatile Corpse', 'Minions explode on death for 1% of maximum life; 12% increased minion death-effect power.', m('minionExplodeDeath', 'flat', 0.01), m('minionDeathEffectPower', 'increased', 0.12)),
-      n('', 'keystone', 'Ashen Flock', 'Minions gain up to 40% of their damage as extra fire damage scaled by their missing life percentage; minion decay also deals quadratic self-damage over their decay duration (still expiring on normal decay); 35% faster minion decay.', m('minionMissingLifeFire', 'flat', 0.40), m('minionDecayQuad', 'flat', 1), m('minionDecayRate', 'more', 0.35)),
+      n('', 'keystone', 'Ashen Flock', 'Wounded minions gain extra Fire damage scaled by missing life, but burn faster over quadratic decay.', m('minionMissingLifeFire', 'flat', 0.40), m('minionDecayQuad', 'flat', 1), m('minionDecayRate', 'more', 0.35)),
     ],
   },
   {
@@ -1341,7 +1341,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Shared Burden', '+12% minion area hit avoidance; 8% increased minion life.', m('minionAreaAvoidance', 'flat', 0.12), m('minionLife', 'increased', 0.08)),
       n('b', 'small', 'Stubborn Marrow', 'Minions take 6% less damage; 8% faster persistent minion respawn.', m('minionDamageTaken', 'more', -0.06), m('minionRespawnTime', 'more', -0.08)),
       n('', 'notable', 'Wall of Unlife', 'Minions take 18% less damage; +25% minion area hit avoidance; +1 minion ply.', m('minionDamageTaken', 'more', -0.18), m('minionAreaAvoidance', 'flat', 0.25), m('minionPlies', 'flat', 1)),
-      n('tailA', 'notable', 'Defensive Phalanx', 'Minions organize into coordinated tactical squads, gaining 6% increased armor and 3% less hit damage taken per nearby squadmate (up to 4) while focusing targets together; +1 minion ply; 15% faster persistent minion respawn; minions deal 10% less damage.', m('minionSquad', 'flat', 1), m('minionPlies', 'flat', 1), m('minionRespawnTime', 'more', -0.15), m('minionDamage', 'more', -0.10)),
+      n('tailA', 'notable', 'Defensive Phalanx', 'Minions form armored tactical squads with +1 Ply and faster respawn, at 10% less minion damage.', m('minionSquad', 'flat', 1), m('minionPlies', 'flat', 1), m('minionRespawnTime', 'more', -0.15), m('minionDamage', 'more', -0.10)),
       n('tailB', 'notable', 'Sanctified Arrival', 'Newly summoned minions grant 6 (+1.5 per character level) Ward to you, themselves, and nearby allies on arrival; minions take 10% less damage; +0.5s "Recently" window.', m('summonWard', 'flat', 6), g('summonWard', 'flat', 1.5, 'level'), m('minionDamageTaken', 'more', -0.10), m('recentlyWindow', 'flat', 0.5)),
     ],
   },

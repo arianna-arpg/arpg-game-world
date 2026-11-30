@@ -26,7 +26,7 @@ export const PASS20_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Vein-Forged Grip', '+18 maximum life; 10% increased physical damage.', m('life', 'flat', 18), m('damage', 'increased', 0.10, ['physical'])),
       n('a', 'small', 'Arterial Toll', '10% of mana cost paid as life; +14 maximum life.', m('costToLife', 'flat', 0.10), m('life', 'flat', 14)),
       n('b', 'small', 'Sanguine Temper', '+15% of recent life spent on art costs added as flat physical damage.', m('lifeCostToPhys', 'flat', 0.15)),
-      n('', 'keystone', 'Crimson Tithe', 'Expending life as an art cost banks life spent over the last 4 seconds (up to 40% maximum life) and adds 35% of that bank as flat physical damage on hits; 20% of mana costs are paid as life; 10% less passive life regeneration.', m('lifeCostToPhys', 'flat', 0.35), m('costToLife', 'flat', 0.20), m('lifeRegen', 'more', -0.10)),
+      n('', 'keystone', 'Crimson Tithe', 'Life spent on arts banks flat Physical hit damage; 20% of mana costs are paid as life; 10% less life regeneration.', m('lifeCostToPhys', 'flat', 0.35), m('costToLife', 'flat', 0.20), m('lifeRegen', 'more', -0.10)),
       n('tailA', 'notable', 'Hemorrhagic Edge', '+30% additional recent life-cost converted to flat physical damage; +10% armor penetration.', m('lifeCostToPhys', 'flat', 0.30), m('armorPen', 'flat', 0.10)),
       n('tailB', 'notable', 'Iron-Blood Reserve', '+40 maximum life; +15% healing received; 15% of mana cost paid as life.', m('life', 'flat', 40), m('healTaken', 'increased', 0.15), m('costToLife', 'flat', 0.15)),
     ],

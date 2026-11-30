@@ -49,6 +49,11 @@ import { companionCueFlash, companionCueSpec, type CompanionCueEvent } from './c
 import { RECOVERY_CUES, type RecoveryCueKind } from '../data/companionCues';
 import { CompanionGrants, COMPANION_GRANT_PREFIX, companionGrantStat, summonReservationUnit } from './companionGrants';
 import { golemExclusivityActive, summonBodyLimit, summonCapacity, summonContractSlots } from './summonContracts';
+import {
+  bloodInvocationMods, bloodInvocationValues, boneInvocationValues,
+  fireInvocationEnemyMods, fireInvocationValues, golemInvocationScale,
+  iceInvocationMods, packConductMods, stanceDanceMods, stoneInvocationMods,
+} from './passiveBoonSpec';
 import { corpseTargetCount } from './skills';
 import { uniqueContainerRefusal } from './itemLimits';
 import { TitanRuntime } from './titans';
@@ -23385,6 +23390,7 @@ export class World {
       for (const m of this.actors) if (m.owner === p) m.bloodReservoir = 0;
     }
     if (p.sheet.get('juggernautStride') <= 0) { p.juggernautMoveSecs = 0; p.removeBuff('juggernaut_momentum'); }
+    if (p.sheet.get('skyfallVolley') <= 0) { p.skyfallCastCount = 0; }
     if (p.sheet.get('stanceDanceMelee') <= 0) { p.removeBuff('stance_cleaving'); p.removeBuff('stance_thrusting'); }
     if (p.sheet.get('sonicSlipstream') <= 0) { p.slipstreamStacks = 0; p.removeBuff('mach_slipstream'); }
     if (p.sheet.get('manaSurgeCascade') <= 0) { p.manaSurgePool = 0; p.removeBuff('mana_geyser_haste'); }
@@ -38120,16 +38126,10 @@ export class World {
               caster.meleeStanceToggle = !caster.meleeStanceToggle;
               if (caster.meleeStanceToggle) {
                 caster.removeBuff('stance_thrusting');
-                caster.addBuff({
-                  type: 'buff', id: 'stance_cleaving', duration: 4.0,
-                  mods: [mod('aoeRadius', 'increased', 0.20 * sdm, ['melee']), mod('apply_bleed', 'flat', 0.25 * sdm, ['melee'])],
-                });
+                caster.addBuff({ type: 'buff', id: 'stance_cleaving', duration: 4.0, mods: stanceDanceMods(true, sdm) });
               } else {
                 caster.removeBuff('stance_cleaving');
-                caster.addBuff({
-                  type: 'buff', id: 'stance_thrusting', duration: 4.0,
-                  mods: [mod('critMulti', 'flat', 0.30 * sdm, ['melee']), mod('armorPen', 'flat', 0.12 * sdm, ['melee'])],
-                });
+                caster.addBuff({ type: 'buff', id: 'stance_thrusting', duration: 4.0, mods: stanceDanceMods(false, sdm) });
               }
             }
           }
@@ -48282,7 +48282,7 @@ export class World {
               }
               distinct = Math.max(1, seen.size);
             }
-            const gbl = 0.05 * gpb * (1 + distinct * gcs);
+            const gbl = bloodInvocationValues(golemInvocationScale(gpb, gcs, distinct)).hitHealFrac;
             if (this.time >= own.golemBloodHealResetAt) {
               own.golemBloodHealResetAt = this.time + 1.0;
               own.golemBloodHealBudget = own.maxLife() * 0.08;
@@ -56413,27 +56413,27 @@ export class World {
                 a.addBuff({ type: 'buff', id: 'golem_concordat_power', duration: 1.0, mods: [mod('damage', 'more', 0.12 * distinct)] });
               }
               if (gpb > 0 && sameStory(a, own)) {
-                const scale = gpb * (1 + (gcs > 0 ? distinct * gcs : 0));
+                const scale = golemInvocationScale(gpb, gcs, distinct);
                 if (a.defId === 'fire_golem') {
-                  const rad = 180 * own.sheet.get('aoeRadius') * (1 + 0.15 * a.superheatStacks);
+                  const rad = fireInvocationValues(scale, own.sheet.get('aoeRadius'), a.superheatStacks).radius;
+                  const fMods = fireInvocationEnemyMods(scale);
                   for (const foe of this.enemiesOf(own)) {
                     if (!sameStory(a, foe) || dist(a.pos, foe.pos) - foe.radius > rad) continue;
-                    foe.addBuff({ type: 'buff', id: 'golem_scorch_aura', duration: 1.0, mods: [mod('fireRes', 'flat', -0.07 * scale)] });
+                    foe.addBuff({ type: 'buff', id: 'golem_scorch_aura', duration: 1.0, mods: fMods });
                   }
                 } else if (a.defId === 'bone_golem') {
-                  const rad = 220 * own.sheet.get('aoeRadius');
+                  const rad = boneInvocationValues(own.level, scale, own.sheet.get('aoeRadius')).radius;
                   for (const m of this.actors) {
                     if (m.dead || m.owner !== own || !sameStory(a, m) || dist(a.pos, m.pos) > rad) continue;
                     m.golemBoneEdgeScale = scale;
                     m.addBuff({ type: 'buff', id: 'golem_bone_edge', duration: 1.0, mods: [] });
                   }
                 } else if (a.defId === 'stone_golem') {
-                  const flatA = (45 + 5 * own.level) * scale;
-                  own.addBuff({ type: 'buff', id: 'golem_stone_mantle', duration: 1.0, mods: [mod('armor', 'more', 0.16 * scale), mod('armor', 'flat', flatA)] });
+                  own.addBuff({ type: 'buff', id: 'golem_stone_mantle', duration: 1.0, mods: stoneInvocationMods(own.level, scale) });
                 } else if (a.defId === 'ice_golem') {
-                  own.addBuff({ type: 'buff', id: 'golem_ice_sight', duration: 1.0, mods: [mod('critChance', 'flat', 0.06 * scale), mod('accuracy', 'increased', 0.18 * scale)] });
+                  own.addBuff({ type: 'buff', id: 'golem_ice_sight', duration: 1.0, mods: iceInvocationMods(scale) });
                 } else if (a.defId === 'blood_golem') {
-                  own.addBuff({ type: 'buff', id: 'golem_blood_regen', duration: 1.0, mods: [mod('lifeRegenPct', 'flat', 0.014 * scale)] });
+                  own.addBuff({ type: 'buff', id: 'golem_blood_regen', duration: 1.0, mods: bloodInvocationMods(scale) });
                 }
               }
             }
@@ -56468,16 +56468,9 @@ export class World {
                 if (m.companion && !m.downed) {
                   if (bsm > 0) {
                     const ord = m.standingOrder?.kind ?? 'stance:defensive';
-                    if (ord === 'stance:defensive') {
-                      m.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('damageTaken', 'more', -0.18)] });
-                      a.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('armor', 'increased', 0.15 * bsm), mod('lifeRegenPct', 'flat', 0.010 * bsm)] });
-                    } else if (ord === 'stance:passive') {
-                      m.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('lifeRegenPct', 'flat', 0.04)] });
-                      a.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('moveSpeed', 'increased', 0.12 * bsm), mod('evasion', 'increased', 0.15 * bsm)] });
-                    } else {
-                      m.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('critChance', 'flat', 0.18)] });
-                      a.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: [mod('attackSpeed', 'increased', 0.08 * bsm), mod('castSpeed', 'increased', 0.08 * bsm)] });
-                    }
+                    const pc = packConductMods(ord, bsm);
+                    m.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: pc.beastMods });
+                    a.addBuff({ type: 'buff', id: 'beast_stance_boon', duration: 0.8, mods: pc.ownerMods });
                   }
                   if (bqm > 0) {
                     m.beastScentTick += 0.5;

@@ -220,7 +220,7 @@ export const PASS9_CLUSTERS: ExpansionCluster[] = [
       n('a', 'small', 'Choral Pace', '1.5% increased minion action speed per Harmonic Pitch stack.', g('minionHaste', 'increased', 0.015, 'harmony')),
       n('b', 'small', 'Shared Tithe', '2.5% of minion hit damage leeches life to you; 2.5% increased ward gained per Harmonic Pitch stack.', m('minionLeechToOwner', 'flat', 0.025), g('wardGain', 'increased', 0.025, 'harmony')),
       n('', 'notable', 'Polyphonic Shepherd', '3% increased minion damage and 2% increased minion action speed per Harmonic Pitch stack; 3% of minion hit damage leeches life to you.', g('minionDamage', 'increased', 0.03, 'harmony'), g('minionHaste', 'increased', 0.02, 'harmony'), m('minionLeechToOwner', 'flat', 0.030)),
-      n('tail', 'keystone', 'Symphonic Retinue', 'Alternating art types grants your minions +4% increased damage and +3% action speed per Harmonic Pitch stack, and 5% of their hit damage leeches to you (plus 4% increased ward gained per stack); you cannot summon more than half your usual minion limit (50% less maximum minions).', g('minionDamage', 'increased', 0.04, 'harmony'), g('minionHaste', 'increased', 0.03, 'harmony'), m('minionLeechToOwner', 'flat', 0.050), g('wardGain', 'increased', 0.04, 'harmony'), m('minionMaxCount', 'more', -0.50)),
+      n('tail', 'keystone', 'Symphonic Retinue', 'Harmonic Pitch empowers minion damage, speed, Ward gain, and leech to you; 50% less maximum minions.', g('minionDamage', 'increased', 0.04, 'harmony'), g('minionHaste', 'increased', 0.03, 'harmony'), m('minionLeechToOwner', 'flat', 0.050), g('wardGain', 'increased', 0.04, 'harmony'), m('minionMaxCount', 'more', -0.50)),
     ],
   },
   {

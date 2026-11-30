@@ -99,7 +99,13 @@ import { skillReferenceCard } from './skillReferenceCard';
 import { itemModifierText, linkedDescription, mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml } from './mechanicReference';
 import { configureInspection, inspectionGestureHeld, syncInspectHost } from './inspectionMode';
 import { OPTIONS_TABS, labelOptionControls, optionsNavigation, type OptionsTab } from './optionsNavigation';
-import { mechanicTopic, modifierTopics, previewMechanics, skillMechanics, skillReferenceKey } from '../meta/mechanics';
+import { mechanicTopic, modifierTopics, previewMechanics, skillMechanics, skillReferenceKey, statRuleTopics } from '../meta/mechanics';
+import { PASSIVE_NODE_DETAILS, type PassiveDetailRow } from '../data/passiveDetails';
+import {
+  GOLEM_INVOCATIONS, PACK_CONDUCT_STANCES,
+  formatGolemInvocationLine, formatPackConductLine, formatStanceDanceLine,
+  golemInvocationScale,
+} from '../engine/passiveBoonSpec';
 import { ITEM_BASES } from '../data/itembases';
 import {
   ABILITY_ESSENCE_CFG, ABILITY_ESSENCES, abilityEssenceOfTier, ESSENCES, ESSENCE_IDS,
@@ -9191,6 +9197,10 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     if (clusterCap && PASSIVE_NODES[clusterCap]) parts.push(PASSIVE_NODES[clusterCap].name);
     if (node.graft) parts.push(node.graft.support, SUPPORTS[node.graft.support]?.description ?? '');
     for (const mo of node.mods ?? []) parts.push(formatModLine(mo, mo.value));
+    const detailRows = PASSIVE_NODE_DETAILS[node.id];
+    if (detailRows) {
+      for (const r of detailRows) parts.push(r.label, r.value);
+    }
     for (const k of Object.keys(node.attributes ?? {})) parts.push(k);
     for (const k of Object.keys(node.attributesPct ?? {})) parts.push(k);
     if (node.choice) parts.push('choice', choiceSearchText(node, id => {
@@ -9643,6 +9653,76 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     this.choicePopup = pop;
   }
 
+  /** Structured Alt-inspection / Full-detail rows for multi-branch and formula-dense passive nodes. */
+  private renderPassiveNodeDetails(node: PassiveNode, seat: ReturnType<UI['panelSeat']>, extended: boolean): string {
+    const baseRows = PASSIVE_NODE_DETAILS[node.id];
+    if (!baseRows?.length) return '';
+    let rowsHtml = '';
+    if (node.id === 'spec_golem_renewal') {
+      const world = this.getWorld();
+      const hero = world.seatHero(seat);
+      const ownedSet = new Set<string>();
+      for (const g of GOLEM_INVOCATIONS) {
+        if (seat.meta.knownSkills.has(g.skillId) || hero.skills.some(s => s?.def.id === g.skillId)) {
+          ownedSet.add(g.monsterId);
+        }
+      }
+      const activeDistinct = new Set<string>();
+      for (const a of world.actors) {
+        if (!a.dead && a.owner === hero && a.defId?.endsWith('_golem')) activeDistinct.add(a.defId);
+      }
+      const gpb = Math.max(1, hero.sheet.get('golemPrimordialBond'));
+      const gcs = hero.sheet.get('golemConcordatScale');
+      const distinct = Math.max(1, activeDistinct.size || ownedSet.size);
+      const scale = golemInvocationScale(gpb, gcs, distinct);
+      const aoeScale = hero.sheet.get('aoeRadius');
+      const anyOwned = ownedSet.size > 0;
+      const ordered = anyOwned
+        ? [...GOLEM_INVOCATIONS.filter(g => ownedSet.has(g.monsterId)), ...GOLEM_INVOCATIONS.filter(g => !ownedSet.has(g.monsterId))]
+        : GOLEM_INVOCATIONS;
+      rowsHtml = ordered.map(g => {
+        const owned = ownedSet.has(g.monsterId);
+        const cls = anyOwned ? (owned ? ' class="tt-branch-active"' : ' class="tt-branch-muted"') : '';
+        const prefix = owned ? '◈ ' : '';
+        const val = formatGolemInvocationLine(g.monsterId, hero.level, scale, aoeScale);
+        return `<div${cls}><dt>${prefix}${inspectionLink(g.ruleKey, g.shortLabel)}</dt><dd>${esc(val)}</dd></div>`;
+      }).join('');
+    } else if (node.id === 'spec_beast_conduct') {
+      const world = this.getWorld();
+      const hero = world.seatHero(seat);
+      const comp = world.actors.find(a => !a.dead && a.companion && a.owner === hero);
+      const activeStance = comp ? (comp.standingOrder?.kind ?? 'stance:defensive') : null;
+      const bsm = Math.max(1, hero.sheet.get('beastStanceMastery'));
+      const ordered = activeStance
+        ? [...PACK_CONDUCT_STANCES.filter(s => s.stance === activeStance), ...PACK_CONDUCT_STANCES.filter(s => s.stance !== activeStance)]
+        : PACK_CONDUCT_STANCES;
+      rowsHtml = ordered.map(s => {
+        const isAct = activeStance === s.stance;
+        const cls = activeStance ? (isAct ? ' class="tt-branch-active"' : ' class="tt-branch-muted"') : '';
+        const prefix = isAct ? '◈ ' : '';
+        return `<div${cls}><dt>${prefix}${inspectionLink('rule/packConduct', s.label)}</dt><dd>${esc(formatPackConductLine(s.stance, bsm))}</dd></div>`;
+      }).join('');
+    } else if (node.id === 'cl_melee_c') {
+      const hero = this.getWorld().seatHero(seat);
+      const sdm = Math.max(1, hero.sheet.get('stanceDanceMelee'));
+      rowsHtml = `<div><dt>${inspectionLink('rule/stanceDance', 'Cleaving Stance')}</dt><dd>${esc(formatStanceDanceLine(true, sdm))}</dd></div>`
+        + `<div><dt>${inspectionLink('rule/stanceDance', 'Thrusting Stance')}</dt><dd>${esc(formatStanceDanceLine(false, sdm))}</dd></div>`;
+    } else {
+      rowsHtml = (baseRows as readonly PassiveDetailRow[]).map(r =>
+        `<div><dt>${r.topic ? inspectionLink(r.topic, r.label) : esc(r.label)}</dt><dd>${mechanicProse(r.value, r.topic ? [r.topic] : [])}</dd></div>`,
+      ).join('');
+    }
+    if (extended) {
+      return `<div class="tt-passive-detail"><dl class="tt-passive-rows">${rowsHtml}</dl></div>`;
+    }
+    const st = this.getSettings();
+    const inspectKey = st.keybinds.inspectTooltips;
+    const hint = inspectKey && !st.inspectionAlways
+      ? `<div class="tt-alt-hint">Hold ${esc(keyDisplay(inspectKey))} for breakdown</div>`
+      : '';
+    return `${hint}<div class="tt-alt-detail"><dl class="tt-passive-rows">${rowsHtml}</dl></div>`;
+  }
+
   /** Tooltip for a passive-tree node — the same shared styled box every panel
    *  uses, built from LIVE allocation state on each hover. (The old inline
    *  SVG <title> was slow to appear, unstylable, and never showed for the
@@ -9660,14 +9740,16 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     if (!DEV.passiveTreeEditor) {
       let realmPtsSig = '';
       for (const rk in m.realmPoints) realmPtsSig += `${rk}=${m.realmPoints[rk]};`;
-      const stateStamp = `${this.passiveHoverStateKey(seat, m, ringRot)}|${this.treeRealm}|${this.treeRefundMode ? 1 : 0}|${m.passivePoints}|${m.vocationPoints}|${realmPtsSig}`;
+      const stateStamp = `${this.passiveHoverStateKey(seat, m, ringRot)}|${this.treeRealm}|${this.treeRefundMode ? 1 : 0}|${m.passivePoints}|${m.vocationPoints}|${this.getWorld().seatHero(seat).level}:${m.knownSkills.size}|${realmPtsSig}`;
       if (this.passiveNodeTipCache.stamp !== stateStamp) {
         this.passiveNodeTipCache.stamp = stateStamp;
         this.passiveNodeTipCache.entries.clear();
       }
       const rOpen = realmOpen(realmOf(node), this.getWorld().ledger) ? 1 : 0;
-      cacheEntryKey = `${nodeId}|${extended ? 1 : 0}|${rOpen}|${worldRefusal ?? ''}`;
-      if (this.passiveNodeTipCache.entries.has(cacheEntryKey)) {
+      const st = this.getSettings();
+      const liveBranchNode = nodeId === 'spec_golem_renewal' || nodeId === 'spec_beast_conduct';
+      cacheEntryKey = liveBranchNode ? '' : `${nodeId}|${extended ? 1 : 0}|${rOpen}|${st.keybinds.inspectTooltips}:${st.inspectionAlways ? 1 : 0}|${worldRefusal ?? ''}`;
+      if (cacheEntryKey && this.passiveNodeTipCache.entries.has(cacheEntryKey)) {
         return this.passiveNodeTipCache.entries.get(cacheEntryKey)!;
       }
     }
@@ -9728,6 +9810,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     }
     const graftSupport = node.graft ? SUPPORTS[node.graft.support] : undefined;
     const graftText = graftSupport ? `<br>${supportDescription(graftSupport)}` : '';
+    const detailHtml = this.renderPassiveNodeDetails(node, seat, !!extended);
     const triggerRefs = node.mods ? modTriggerReferences(node.mods) : [];
     const triggerText = extended && triggerRefs.length
       ? `<div style="border-top:1px dashed #4a4458;margin-top:5px;padding-top:4px;font-size:11px;color:#c9c1b1">${triggerRefs.map(r => `<div><strong>${inspectionLink(r.key,r.name)}</strong> — ${esc(r.text)}</div>`).join('')}</div>`
@@ -9756,7 +9839,16 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       }
       meta += `<br><span style="color:#cf92f0">${esc(why ?? `${this.treeRefundMode ? 'Click to refund' : 'Font refund'}: ${points} ${currency} point${points === 1 ? '' : 's'}${chosenOf(m.choices, nodeId).length ? ' (all choices)' : ''}`)}</span>`;
     }
-    const result: TooltipContent = { title: esc(node.name), description: linkedDescription(node.description,modifierTopics(node.mods ?? [])) + attrText + choiceText + graftText + triggerText, meta };
+    const nodeTopics = [
+      ...modifierTopics(node.mods ?? []),
+      ...(node.mods ?? []).flatMap(mo => statRuleTopics(mo.stat)),
+    ];
+    const result: TooltipContent = {
+      title: esc(node.name),
+      description: linkedDescription(node.description, nodeTopics) + attrText + choiceText + graftText + detailHtml + triggerText,
+      meta,
+      ...(extended && detailHtml ? { wide: true } : {}),
+    };
     if (cacheEntryKey) {
       if (this.passiveNodeTipCache.entries.size >= 512) {
         this.passiveNodeTipCache.entries.delete(this.passiveNodeTipCache.entries.keys().next().value!);

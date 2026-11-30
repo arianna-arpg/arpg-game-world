@@ -131,7 +131,7 @@ export const PASS23_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Rooted Shepherd', '+14 maximum poise; 10% increased minion maximum life.', m('poise', 'flat', 14), m('minionLife', 'increased', 0.10)),
       n('a', 'small', 'Heartwood Rally', '+25% Oaken Rebound potency; 10% increased healing power.', m('dropPoiseBurst', 'flat', 0.25), m('healPower', 'increased', 0.10)),
       n('b', 'small', 'Sturdy Flock', '12% increased minion damage; 12% increased poise regeneration.', m('minionDamage', 'increased', 0.12), m('poiseRegenPct', 'increased', 0.12)),
-      n('', 'keystone', 'Oaken Rebound', 'Dropping below 35% Poise (10s cooldown) refills 50% of maximum Poise, emits a 160px healing wave restoring 8% maximum life to you and allies/minions, and grants minions 5s of 25% more damage; 8% less movement speed.', m('dropPoiseBurst', 'flat', 1.0), m('moveSpeed', 'more', -0.08)),
+      n('', 'keystone', 'Oaken Rebound', 'Dropping below 35% Poise refills Poise, mends nearby allies and minions, and empowers minion damage; −8% move speed.', m('dropPoiseBurst', 'flat', 1.0), m('moveSpeed', 'more', -0.08)),
       n('tailA', 'notable', 'Grove Resurgence', '+45% additional Oaken Rebound potency; 18% increased minion maximum life; 15% increased healing power.', m('dropPoiseBurst', 'flat', 0.45), m('minionLife', 'increased', 0.18), m('healPower', 'increased', 0.15)),
       n('tailB', 'notable', 'Unbroken Herd', '+24 maximum poise; 20% increased poise regeneration; 16% increased minion damage.', m('poise', 'flat', 24), m('poiseRegenPct', 'increased', 0.20), m('minionDamage', 'increased', 0.16)),
     ],

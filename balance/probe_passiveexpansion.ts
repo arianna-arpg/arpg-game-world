@@ -17,6 +17,10 @@ import { serializeSeatMeta, applySeatMeta } from '../src/net/snapshot';
 import { applyConversion, applyDot, rollSkillDamage } from '../src/engine/damage';
 import { summonReservationUnit } from '../src/engine/companionGrants';
 import type { SummonDelivery } from '../src/engine/skills';
+import { PASSIVE_NODE_DETAILS } from '../src/data/passiveDetails';
+import { previewSkill } from '../src/engine/skillPreview';
+import { mechanicTopic, statRuleTopics } from '../src/meta/mechanics';
+import { wornBuffRows } from '../src/engine/buffPresentation';
 
 let checks = 0;
 let failures = 0;
@@ -3472,6 +3476,59 @@ for (const proc of EXPANSION_PROCS) {
     check('Pass 25 Phantom Afterimage, Bound Retinue Rally, Skyfall Volley, Sniper Crosshair Lock & Necromantic Pact Soul-Martyrs all fire live',
       afterimageOk && rallyOk && skyfallOk && deadeyeOk && soulPactOk,
       `afterimage=${afterimageOk}, rally=${rallyOk}, skyfall=${skyfallOk}, deadeye=${deadeyeOk}, soulPact=${soulPactOk}`);
+  }
+
+  // (9) Tooltip Legibility, Alt-Inspect Breakdowns, Skill Preview & HUD Bank Parity:
+  {
+    const overlong = Object.values(N).filter(n => !n.id.startsWith('voc_') && n.description.length > 215);
+    const prim = N.spec_golem_renewal;
+    const primRows = PASSIVE_NODE_DETAILS.spec_golem_renewal;
+    const detailsValid = Object.entries(PASSIVE_NODE_DETAILS).every(([id, rows]) =>
+      !!N[id] && rows.length >= 2 && rows.every(r => !r.topic || !!mechanicTopic(r.topic)),
+    );
+    const rulesValid = ['golemPrimordialBond', 'beastStanceMastery', 'iceGolemAvalanche', 'juggernautStride', 'stanceDanceMelee', 'deadeyeSpotWeakness']
+      .every(st => statRuleTopics(st).length > 0 && statRuleTopics(st).every(k => !!mechanicTopic(k)));
+    check('All non-vocation passives stay concise (<=215 chars) while PASSIVE_NODE_DETAILS and rule/* topics preserve full breakdowns',
+      overlong.length === 0 && prim.description.length <= 160 && primRows?.length === 5 && detailsValid && rulesValid,
+      `overlong=${overlong.length}, primLen=${prim.description.length}, detailsValid=${detailsValid}, rulesValid=${rulesValid}`);
+
+    const w = makeSimWorld('summoner', 901);
+    const p = w.player;
+    p.level = 10;
+    const bloodInst = makeSkillInstance(SKILLS.summon_blood_golem);
+    const fireInst = makeSkillInstance(SKILLS.summon_fire_golem);
+    const preBlood = previewSkill(p, bloodInst).rows.find(r => r.key === 'primordialInvocation');
+    w.meta.allocated.add('spec_golem_renewal');
+    w.recalcPlayer();
+    const rowBlood1 = previewSkill(p, bloodInst).rows.find(r => r.key === 'primordialInvocation');
+    const rowFire1 = previewSkill(p, fireInst).rows.find(r => r.key === 'primordialInvocation');
+    w.meta.allocated.add('spec_golem_cohort');
+    w.recalcPlayer();
+    const rowBlood2 = previewSkill(p, bloodInst).rows.find(r => r.key === 'primordialInvocation');
+
+    const w2 = makeSimWorld('ranger', 902);
+    const p2 = w2.player;
+    w2.meta.allocated.add('rng_key');
+    w2.meta.allocated.add('rng_n1');
+    w2.meta.allocated.add('cl_melee_c');
+    w2.recalcPlayer();
+    p2.skyfallCastCount = 2;
+    const bowInst = makeSkillInstance(SKILLS.power_shot ?? SKILLS.fireball);
+    const cleaveInst = makeSkillInstance(SKILLS.cleave);
+    const projRows = previewSkill(p2, bowInst).rows;
+    const meleeRows = previewSkill(p2, cleaveInst).rows;
+    const hudRows = wornBuffRows(p2, true);
+    const skyfallHud = hudRows.find(r => r.id === 'passive:skyfall');
+    check('Live skill previews and HUD banks surface Golem-specific Invocations, Skyfall Volley, Crosshair Lock, and Stance-Dance',
+      !preBlood
+        && rowBlood1?.label === 'Blood Invocation' && rowBlood1.value.includes('5%') && !rowBlood1.value.includes('Fire')
+        && rowFire1?.label === 'Fire Invocation' && rowFire1.value.includes('Fire Resistance') && !rowFire1.value.includes('Heals')
+        && !!rowBlood2 && rowBlood2.value !== rowBlood1.value
+        && projRows.some(r => r.key === 'skyfallVolley' && r.value.includes('2 / 4'))
+        && projRows.some(r => r.key === 'crosshairLock')
+        && meleeRows.some(r => r.key === 'stanceDance')
+        && skyfallHud?.count === 2,
+      `blood1=${rowBlood1?.value}, blood2=${rowBlood2?.value}, skyfallHud=${skyfallHud?.count}`);
   }
 }
 

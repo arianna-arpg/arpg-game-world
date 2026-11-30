@@ -67,6 +67,7 @@ const BANK_ART:Record<string,BankArt> = {
   critBlastPower:{field:'critChargeCount',label:'Critical Detonator',subject:'detonator',gauge:'critCharge'},
   chordPower:{field:'chordCount',decayField:'chordDecay',duration:6,label:'Resonance Chord',subject:'tuningFork',gauge:'chord'},
   tidalPendulumPower:{field:'tidalSwings',decayField:'tidalDecay',duration:8,label:'Tidal Mana',subject:'wave',gauge:'tidalSwings'},
+  skyfallVolley:{field:'skyfallCastCount',label:'Skyfall Volley',subject:'quiver',gauge:'skyfall'},
 };
 export interface PassiveBuffGrants {
   banks: Map<string,{art:BankArt; sources:Set<string>}>;
@@ -149,6 +150,8 @@ function bankRowDetails(actor: Actor, gauge: string, sources: ReadonlySet<string
       out.push(formatModLine({ stat: 'damage', kind: 'more' }, tpp * actor.tidalSwings));
       out.push(formatModLine({ stat: 'wardGain', kind: 'more' }, 0.5 * tpp * actor.tidalSwings));
     }
+  } else if (gauge === 'skyfall') {
+    out.push(`${actor.skyfallCastCount} / 4 projectile casts · 4th cast rains a pinning Skyfall Volley.`);
   }
   return out;
 }

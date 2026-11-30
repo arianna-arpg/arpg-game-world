@@ -45,6 +45,7 @@ import { MONSTERS } from '../data/monsters';
 import { SKILLS } from '../data/skills';
 import { replenishingDelivery, replenishShape } from './replenishment';
 import { summonBodyLimit, summonContractSlots } from './summonContracts';
+import { formatGolemInvocationLine, formatStanceDanceLine, golemInvocationScale, golemMetaBySkill } from './passiveBoonSpec';
 import { skillCostFlatBonus, skillDamageBands } from './damage';
 import {
   instanceDelivery, instanceMods, instanceVariance, skillContextTags, skillCooldownSeconds, socketSpec,
@@ -161,7 +162,7 @@ function buildSkillPreviewStamp(caster: Actor, inst: SkillInstance): string {
     const b = caster.skills.find(s => s?.def.id === inst.def.id);
     barCdr = b ? (b === inst ? 'B1' : 'B:' + skillInstPreviewStamp(b)) : 'B0';
   }
-  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${Math.round(caster.mana * 100)}:${Math.round(caster.life * 100)}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${barCdr}#${instStamp}`;
+  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.level}:${caster.skyfallCastCount}:${caster.meleeStanceToggle ? 1 : 0}:${Math.min(5, Math.floor(Math.max(0, inst.state?.fermentT ?? 0)))}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${Math.round(caster.mana * 100)}:${Math.round(caster.life * 100)}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${barCdr}#${instStamp}`;
 }
 
 function cloneSkillPreview(p: SkillPreview): SkillPreview {
@@ -388,6 +389,29 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const pulse = get('projPulse');
     if (pulse > 0) push('projPulse', ['stat/projPulse'], 'Size pulse', `±${Math.round(pulse * 100)}%`, 'detail');
   }
+  if (def.tags.includes('projectile')) {
+    const sfv = get('skyfallVolley');
+    if (sfv > 0) {
+      push('skyfallVolley', ['rule/skyfallVolley', 'stat/skyfallVolley'], 'Skyfall volley',
+        `${caster.skyfallCastCount} / 4 casts`, 'detail',
+        `${Math.round(130 * get('aoeRadius'))}-radius pinning rain (35% slow) on 4th cast`);
+    }
+    const dsw = get('deadeyeSpotWeakness');
+    if (dsw > 0) {
+      push('crosshairLock', ['rule/crosshairLock', 'stat/deadeyeSpotWeakness'], 'Crosshair lock',
+        `Every 3rd hit ≥180 range`, 'detail',
+        `guaranteed Critical Strike · +${pct(0.30 * dsw)} more damage`);
+    }
+  }
+  if (def.tags.includes('melee')) {
+    const sdm = get('stanceDanceMelee');
+    if (sdm > 0) {
+      const nextCleaving = !caster.meleeStanceToggle;
+      push('stanceDance', ['rule/stanceDance', 'stat/stanceDanceMelee'], 'Next melee stance',
+        nextCleaving ? 'Cleaving Stance' : 'Thrusting Stance', 'detail',
+        formatStanceDanceLine(nextCleaving, sdm));
+    }
+  }
   // THE EXTRA VICTIMS (Forked Focus and kin) — invisible in authored text,
   // and precisely the "does this even do anything for me?" row.
   const multi = Math.round(get('multiTarget'));
@@ -506,6 +530,17 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const plies = Math.round(get('minionPlies'));
     if (plies > 0) push('minionPlies', ['stat/minionPlies'], 'Minion plies', `+${plies}`, 'detail',
       'each ply eats one landed blow whole');
+    const golemMeta = golemMetaBySkill(def.id);
+    const gpb = golemMeta ? caster.sheet.get('golemPrimordialBond') : 0;
+    if (golemMeta && gpb > 0) {
+      const gcs = caster.sheet.get('golemConcordatScale');
+      const invScale = golemInvocationScale(gpb, gcs, 1);
+      const mechs: [string, ...string[]] = [golemMeta.ruleKey, 'stat/golemPrimordialBond'];
+      if (gcs > 0) mechs.push('stat/golemConcordatScale');
+      push('primordialInvocation', mechs, golemMeta.invocationName,
+        formatGolemInvocationLine(golemMeta.monsterId, caster.level, invScale, caster.sheet.get('aoeRadius')),
+        'headline', gcs > 0 ? `+${pct(gcs)} per distinct active Golem type` : undefined);
+    }
   }
 
   // ---- use charges (the magazine) ------------------------------------------
