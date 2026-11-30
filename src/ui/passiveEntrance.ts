@@ -1,45 +1,45 @@
 import { hash01 } from '../engine/hash';
 import { valueNoise } from '../render/vis/color';
+import { currentInterfaceTokens } from './interfaceStyle';
 
-const PAPER = {
+const EROSION = {
   pixelBudget: 144_000, maxSide: 840, seed: 173,
   fieldPitch: 4, sitesAcross: 3, firstPuncture: .24, stagger: .23, travel: .45,
   coarseTear: .19, fineTear: .032, edgeWidth: 2,
 };
 interface Aperture { x: number; y: number; rx: number; ry: number }
 
-/** Each texel has a fixed time of loss and a fixed paper grain. Advancing the
- * cut only removes material. The tree, its camera and its nodes stay native. */
-function makeParchment(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, art: Aperture) {
-  const w = canvas.width, h = canvas.height, pixels = ctx.createImageData(w,h);
-  const rgba = new Uint32Array(pixels.data.buffer);
-  const grain = new Uint8Array(w*h), arrival = new Uint8Array(w*h);
-  const columns = Math.max(2,Math.round(PAPER.sitesAcross * Math.sqrt(w/h)));
-  const rows = Math.max(2,Math.round(PAPER.sitesAcross * Math.sqrt(h/w)));
-  const sites = Array.from({ length: columns * rows }, (_,i) => ({
-    x: i%columns + .18 + .64*hash01(i,0,PAPER.seed),
-    y: Math.floor(i/columns) + .18 + .64*hash01(i,1,PAPER.seed),
-    at: PAPER.firstPuncture + PAPER.stagger*hash01(i,2,PAPER.seed),
-  }));
-
-  // Sample the active Wardrobe into a small lookup strip once per fit. Both
-  // the exposed fibres and the printed face use the same paper stock.
-  const style = getComputedStyle(canvas);
+/** The veil uses the same surface and edge colors as the tree frame. */
+function veilPalette(tokens: ReturnType<typeof currentInterfaceTokens>): Uint32Array {
   const strip = document.createElement('canvas');
   strip.width = 256; strip.height = 1;
   const swatch = strip.getContext('2d')!;
   const ramp = swatch.createLinearGradient(0,0,256,0);
-  ramp.addColorStop(0,style.color);
-  ramp.addColorStop(.80,style.outlineColor);
-  ramp.addColorStop(1,style.borderTopColor);
+  ramp.addColorStop(0,tokens['--inv-surface']);
+  ramp.addColorStop(.39,tokens['--inv-raised']);
+  ramp.addColorStop(1,tokens['--inv-edge']);
   swatch.fillStyle = ramp;
   swatch.fillRect(0,0,256,1);
-  const palette = new Uint32Array(swatch.getImageData(0,0,256,1).data.buffer);
+  return new Uint32Array(swatch.getImageData(0,0,256,1).data.buffer);
+}
 
-  // Distances and broad mottling change slowly across adjacent fibres. Sample
-  // them on a coarse lattice, reserving the full resolution for the torn edge.
-  const pitch = PAPER.fieldPitch, gridW = Math.ceil(w/pitch)+1, gridH = Math.ceil(h/pitch)+1;
-  const losses = new Float32Array(gridW*gridH), mottles = new Float32Array(gridW*gridH);
+/** Each texel has a fixed shade and time of loss. The live tree shows through
+ * the openings as the overlay erodes. */
+function makeVeilRenderer(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, art: Aperture) {
+  const w = canvas.width, h = canvas.height, pixels = ctx.createImageData(w,h);
+  const rgba = new Uint32Array(pixels.data.buffer);
+  const shading = new Uint8Array(w*h), arrival = new Uint8Array(w*h);
+  const columns = Math.max(2,Math.round(EROSION.sitesAcross * Math.sqrt(w/h)));
+  const rows = Math.max(2,Math.round(EROSION.sitesAcross * Math.sqrt(h/w)));
+  const sites = Array.from({ length: columns * rows }, (_,i) => ({
+    x: i%columns + .18 + .64*hash01(i,0,EROSION.seed),
+    y: Math.floor(i/columns) + .18 + .64*hash01(i,1,EROSION.seed),
+    at: EROSION.firstPuncture + EROSION.stagger*hash01(i,2,EROSION.seed),
+  }));
+
+  // Sample broad variation on a coarse lattice and keep the cut edge at full resolution.
+  const pitch = EROSION.fieldPitch, gridW = Math.ceil(w/pitch)+1, gridH = Math.ceil(h/pitch)+1;
+  const losses = new Float32Array(gridW*gridH);
   const scale = Math.min(w,h);
   for (let gy=0; gy<gridH; gy++) {
     const y = gy*pitch, v = (y+.5)/h;
@@ -49,10 +49,10 @@ function makeParchment(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D,
       let loss = .025 + .19*Math.min(1,radius) + .53*Math.max(0,radius-1);
       for (const site of sites) {
         const dx = u*columns-site.x, dy = v*rows-site.y;
-        loss = Math.min(loss,site.at + PAPER.travel*Math.sqrt(dx*dx+dy*dy));
+        loss = Math.min(loss,site.at + EROSION.travel*Math.sqrt(dx*dx+dy*dy));
       }
-      mottles[i] = valueNoise(x/scale*11,y/scale*11,PAPER.seed);
-      losses[i] = loss + (mottles[i]-.5)*PAPER.coarseTear;
+      const variation = valueNoise(x/scale*11,y/scale*11,EROSION.seed);
+      losses[i] = loss + (variation-.5)*EROSION.coarseTear;
     }
   }
   let lastLoss = 1;
@@ -62,30 +62,32 @@ function makeParchment(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D,
       const j = row+gx;
       const left = losses[j] + fy*(losses[j+gridW]-losses[j]);
       const right = losses[j+1] + fy*(losses[j+gridW+1]-losses[j+1]);
-      const light = mottles[j] + fy*(mottles[j+gridW]-mottles[j]);
-      const shade = mottles[j+1] + fy*(mottles[j+gridW+1]-mottles[j+1]);
-      const fibre = hash01(gx,y,PAPER.seed+1);
+      const seam = hash01(gx,y,EROSION.seed+1);
       const first = gx*pitch, stop = Math.min(w,first+pitch);
       for (let x=first; x<stop; x++) {
         const fx = (x-first)/pitch, i = y*w+x;
-        const pulp = light + fx*(shade-light), fleck = hash01(x,y,PAPER.seed+2);
-        const loss = left + fx*(right-left) + (fibre-.5)*PAPER.fineTear + (fleck-.5)*.016;
+        const fleck = hash01(x,y,EROSION.seed+2);
+        const loss = left + fx*(right-left) + (seam-.5)*EROSION.fineTear + (fleck-.5)*.016;
         const cut = Math.round(Math.max(.012,Math.min(.985,loss))*255);
         arrival[i] = cut;
         lastLoss = Math.max(lastLoss,cut);
-        const contour = Math.abs(pulp*5 - Math.round(pulp*5));
-        grain[i] = Math.max(0,Math.min(201,69 + pulp*72 + fibre*25 + fleck*28 - (contour<.035 ? 22 : 0)));
+        shading[i] = 92 + 20*(1-y/h) + 10*(1-x/w) + fleck*3;
       }
     }
   }
+  let tokens = currentInterfaceTokens(), palette = veilPalette(tokens);
   let previous = -1;
   return (progress: number) => {
     const cut = Math.round(progress * (lastLoss+1));
-    if (previous === cut) return;
+    const current = currentInterfaceTokens();
+    if (current !== tokens) {
+      tokens = current;
+      palette = veilPalette(tokens);
+    } else if (previous === cut) return;
     previous = cut;
     for (let i=0; i<rgba.length; i++) {
-      const left = arrival[i]-cut, tone = grain[i];
-      rgba[i] = left<=0 ? 0 : palette[left<=PAPER.edgeWidth ? 207+(tone>>3) : tone];
+      const left = arrival[i]-cut, tone = shading[i];
+      rgba[i] = left<=0 ? 0 : palette[left<=EROSION.edgeWidth ? 207+(tone>>3) : tone];
     }
     ctx.putImageData(pixels,0,0);
   };
@@ -110,7 +112,7 @@ export function openPassiveFilm(panel: HTMLElement, signal: AbortSignal): Animat
     portrait = svg?.querySelector('.passive-tree-art-image') ?? null;
     const image = portrait?.getBoundingClientRect(), box = viewport.getBoundingClientRect();
     if (!box.width || !box.height) return;
-    const ratio = Math.min(1,PAPER.maxSide/Math.max(box.width,box.height),Math.sqrt(PAPER.pixelBudget/(box.width*box.height)));
+    const ratio = Math.min(1,EROSION.maxSide/Math.max(box.width,box.height),Math.sqrt(EROSION.pixelBudget/(box.width*box.height)));
     const width = Math.max(1,Math.round(box.width*ratio)), height = Math.max(1,Math.round(box.height*ratio));
     const art = image?.width && image.height ? {
       x:(image.x+image.width/2-box.x)/box.width, y:(image.y+image.height/2-box.y)/box.height,
@@ -120,7 +122,7 @@ export function openPassiveFilm(panel: HTMLElement, signal: AbortSignal): Animat
     if (key === fitKey) return;
     fitKey = key;
     veil.width = width; veil.height = height;
-    paint = makeParchment(veil,ctx,art);
+    paint = makeVeilRenderer(veil,ctx,art);
     paint(Number(film.effect?.getComputedTiming().progress ?? 0));
   };
   fit();

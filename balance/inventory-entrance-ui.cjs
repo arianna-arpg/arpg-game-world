@@ -196,7 +196,7 @@ app.whenReady().then(async () => {
         const ctx = veil.getContext('2d'), w = veil.width, h = veil.height;
         const portraitX = Math.floor((art.x+art.width/2-box.x)*w/box.width);
         const portraitY = Math.floor((art.y+art.height/2-box.y)*h/box.height);
-        if (getComputedStyle(veil).pointerEvents !== 'none') throw Error('Parchment must pass input through');
+        if (getComputedStyle(veil).pointerEvents !== 'none') throw Error('Tree overlay must pass input through');
         const sample = async t => {
           progress(t);
           await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -207,15 +207,15 @@ app.whenReady().then(async () => {
         if (portrait[at] !== 0) throw Error('First opening must uncover the selected portrait');
         let earlyHoles=0, midHoles=0, lateHoles=0;
         for (let i=3;i<start.length;i+=4) {
-          if (start[i]!==255 || end[i]!==0 || portrait[i]<mid[i] || mid[i]<late[i]) throw Error('Paper returned or failed to clear');
+          if (start[i]!==255 || end[i]!==0 || portrait[i]<mid[i] || mid[i]<late[i]) throw Error('Tree overlay returned or failed to clear');
           if (!portrait[i]) earlyHoles++;
           if (!mid[i]) midHoles++;
           if (!late[i]) lateHoles++;
           if (late[i] && (start[i-3]!==mid[i-3] || start[i-2]!==mid[i-2] || start[i-1]!==mid[i-1]))
-            throw Error('The printed face should stay fixed as its edge erodes');
+            throw Error('The overlay shading should stay fixed as its edge erodes');
         }
         if (!(earlyHoles>0 && earlyHoles<w*h*.22 && midHoles>earlyHoles && lateHoles>midHoles && lateHoles<w*h))
-          throw Error('Parchment must expose successively more nodes');
+          throw Error('Tree overlay must expose successively more nodes');
         // Count separate apertures large enough to show a node. A single iris
         // or a uniform dissolve would also pass a total-area check.
         const marks = new Uint8Array(w*h);
@@ -233,6 +233,31 @@ app.whenReady().then(async () => {
           if (area>w*h*.002) apertures++;
         }
         if (apertures<2) throw Error('Expected separate spreading holes, got '+apertures);
+        if (!full) {
+          let lastColor;
+          for (const template of ['aether','midnight-atlas','brass-ledger','field-kit']) {
+            ui.showWardrobe(); document.querySelector('[data-wd-interface]').click();
+            document.querySelector('[data-interface-template="'+template+'"]').click();
+            for (const selector of ['[data-interface-save]','[data-interface-back]','[data-wd-back]'])
+              document.querySelector(selector).click();
+            const tinted = await sample(.55);
+            const means = [0,0,0]; let covered = 0;
+            for (let i=0;i<tinted.length;i+=4) {
+              if (tinted[i+3]!==mid[i+3]) throw Error('Wardrobe shifted the erosion pattern');
+              if (!tinted[i+3]) continue;
+              covered++;
+              for (let c=0;c<3;c++) means[c]+=tinted[i+c];
+            }
+            const chip = document.createElement('canvas').getContext('2d');
+            chip.fillStyle = getComputedStyle(panel).getPropertyValue('--inv-raised').trim();
+            chip.fillRect(0,0,1,1);
+            const raised = chip.getImageData(0,0,1,1).data;
+            const face = means.map(total=>Math.round(total/covered));
+            if (face.some((v,c)=>Math.abs(v-raised[c])>20) || String(face)===lastColor)
+              throw Error('Overlay did not pick up the tree palette for '+template+': '+face);
+            lastColor = String(face);
+          }
+        }
         ui.refreshTree(); if (!veil.isConnected) throw Error('An ordinary refresh interrupted the reveal');
         const finished = new Promise(r=>film.addEventListener('finish',r,{once:true}));
         if (full) panel.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true})); else film.finish();
@@ -439,6 +464,6 @@ app.whenReady().then(async () => {
       __game.ui.toggleInventory(); __game.ui.toggleInventory(); __game.ui.folioSync(); await Promise.resolve();
       return __game.ui.skillsPaneOpen && !leaf('skills-panel');
     }), 'Restoring motion must not replay a skipped entrance');
-    console.log('PASS Inventory entrance, attribute choreography, Passive Tree class and Vocation parchment, guest ownership, Arts unroll, stable controls, redraws, page switches, unlocked and moved ribbons, scaling and reduced motion');
+    console.log('PASS Inventory entrance, attribute choreography, Wardrobe palettes on the eroding Passive Tree overlay, guest ownership, Arts unroll, stable controls, redraws, page switches, unlocked and moved ribbons, scaling and reduced motion');
   } finally { clearTimeout(timeout); win.destroy(); server.server.close(); }
 }).then(() => app.exit(0), error => { console.error(error); app.exit(1); });
