@@ -8,7 +8,12 @@ Both states occupy the same space. On a confirmed toggle, a band of light reads
 across the engraved motto, left to right when enabling and right to left in red
 when disabling. The header shuffles canonical runes before settling into the
 status word. Reduced motion and opening the pane show the readable state
-immediately. Timing is configured in `RELIC_ART.transition`.
+immediately. The cabinet has a separate charge time. Light travels from its crest
+through the binding and round seal. A gradual wash crosses the equipped grid while
+the top, side and bottom wards light in order. Switching off retraces that path.
+Reversing mid-charge starts at the visible brightness, and the rune rings retain
+their angle through redraws. Empty cases trace the binding but keep their grid and
+wards dormant. Timing is configured in `RELIC_ART.transition`.
 The ribbon counts
 equipped items; the summary counts their full footprints. Sealed cells name their
 unlock on hover. A framed board and a separate return-to-pack target retain the

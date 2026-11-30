@@ -65,6 +65,11 @@ app.whenReady().then(async()=>{
     const empty=await run(()=>({cells:document.querySelector('[data-relic-cells]').textContent,xp:document.querySelector('[data-relic-xp]').textContent,sealed:document.querySelectorAll('.relic-cell-sealed').length}));
     check('Empty first cell: no XP cost, 24 sealed cells',empty.cells==='0 / 1'&&empty.xp==='0%'&&empty.sealed===24);
     check('An empty case keeps its inscriptions still',await run(()=>document.querySelector('.relic-casket').getAnimations({subtree:true}).length===0));
+    check('An empty enabled case keeps the wards dormant and the tray unlit',await run(()=>{
+      const box=document.querySelector('.relic-casket');
+      return getComputedStyle(box.querySelector('.relic-case-wards path')).opacity==='0.15'
+        &&getComputedStyle(box.querySelector('[data-container-grid]'),'::after').display==='none';
+    }));
     check('Opening the page presents the current word immediately',await run(()=>!document.getElementById('container-panel-reliquary').getAnimations().some(a=>a.id==='reliquary-inscription')));
     await capture('first-cell');
     const equipped=await run(()=>{
@@ -288,9 +293,45 @@ app.whenReady().then(async()=>{
       check('Reduced motion switches straight to the readable state',await run(()=>{
         const pane=document.getElementById('container-panel-reliquary');pane.querySelector('[data-reliquary-toggle]').click();
         return pane.querySelector('.relic-readable').textContent==='Active'&&getComputedStyle(pane.querySelector('.relic-readable')).opacity==='1'
-          &&!pane.getAnimations().some(a=>a.id==='reliquary-inscription');
+          &&!pane.getAnimations().some(a=>a.id==='reliquary-inscription'||a.id==='reliquary-case-power');
       }));
     }finally{await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[]});win.webContents.debugger.detach();}
+    const cabinet=await run(async()=>{
+      const pane=document.getElementById('container-panel-reliquary'),q=s=>pane.querySelector(s);
+      const clock=()=>pane.getAnimations().find(a=>a.id==='reliquary-case-power');
+      const flip=()=>q('[data-reliquary-toggle]').click();
+      const power=()=>Number(getComputedStyle(pane).getPropertyValue('--relic-case-power'));
+      const angle=()=>new DOMMatrixReadOnly(getComputedStyle(q('.relic-rune-band')).transform);
+      const nearAngle=(a,b)=>Math.abs(a.a-b.a)+Math.abs(a.b-b.b)<.02;
+      async function switchAndPause(){
+        flip();const a=clock();a.pause();await a.ready;return a;
+      }
+      function sample(a,t){
+        a.currentTime=t*a.effect.getTiming().duration;
+        const grid=q('[data-container-grid]'),rect=grid.getBoundingClientRect(),tile=q('[data-drag]'),r=tile.getBoundingClientRect();
+        return {power:power(),wards:[...pane.querySelectorAll('.relic-case-wards path')].map(e=>Number(getComputedStyle(e).opacity)),
+          trace:parseFloat(getComputedStyle(q('.relic-channel')).strokeDashoffset),wash:Number(getComputedStyle(grid,'::after').opacity),
+          aura:Number(getComputedStyle(q('.relic-casket-ambience')).opacity),grid:[rect.x,rect.y,rect.width,rect.height],
+          hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===tile};
+      }
+      const before=angle(),down=await switchAndPause(),held=angle();
+      const full=sample(down,0),half=sample(down,.5);
+      const up=await switchAndPause(),resumed=sample(up,0),moving=angle();
+      relicTest.w.lastCombatAt=relicTest.w.time;__game.ui.refreshInventory(true);
+      const persisted=clock()===up&&Math.abs(power()-resumed.power)<.002;
+      relicTest.w.lastCombatAt=-999;__game.ui.refreshInventory(true);
+      up.finish();await up.finished;
+      const downAgain=await switchAndPause();downAgain.finish();await downAgain.finished;
+      const rise=await switchAndPause(),dark=sample(rise,0),mid=sample(rise,.5),lit=sample(rise,.99);
+      rise.finish();await rise.finished;
+      return {continuity:nearAngle(before,held)&&nearAngle(held,moving)&&Math.abs(half.power-resumed.power)<.002,
+        retrace:full.power>.99&&half.power<full.power&&Math.abs(half.trace-resumed.trace)<.2,persisted,
+        stages:dark.wards.every(v=>v<.16)&&mid.wards[0]>mid.wards[1]&&mid.wards[1]>mid.wards[2]&&lit.wards.every(v=>v>.99),
+        cabinet:dark.trace>99&&mid.trace<dark.trace&&lit.trace<1&&mid.wash>.9&&dark.aura<mid.aura&&mid.aura<lit.aura,
+        geometry:[dark,mid,lit].every(s=>s.hit&&s.grid.every((v,i)=>v===full.grid[i])),
+        settled:!clock()&&power()===1&&getComputedStyle(q('.relic-case-winding')).opacity==='0'};
+    });
+    for(const [name,ok] of Object.entries(cabinet))check('Cabinet power: '+name,ok);
     const calm=await run(()=>{const w=relicTest.w;w.lastCombatAt=w.time;__game.ui.refreshInventory();
       const disabled=document.querySelector('[data-reliquary-toggle]').disabled;
       const reason=document.querySelector('.relic-refusal')?.textContent;w.lastCombatAt=-999;__game.ui.refreshInventory();return {disabled,reason};});

@@ -20,7 +20,7 @@ import { mountRuneFields } from './runeField';
 import type { Seat, World } from '../engine/world';
 import { reliquarySummaryHtml, reliquaryRulesHtml } from './reliquary';
 import { RELIC_COPY } from './reliquaryPresentation';
-import { ReliquaryInscription } from './reliquaryInscription';
+import { ReliquaryInscription, retainReliquaryRingAngles } from './reliquaryInscription';
 import { iconSvg } from './icons';
 import { isVaultAvailable } from '../meta/account';
 import { planRelicStorage } from '../engine/accountReliquary';
@@ -219,7 +219,7 @@ export class ContainerPane {
       </div>` : ''}
       <div class="relic-board-caption"><span>${held.length} ${relic ? held.length === 1 ? 'Relic' : 'Relics' : held.length === 1 ? 'item' : 'items'} equipped</span><span>${sealed > 0 ? `${sealed} cells sealed` : 'All cells unlocked'}</span></div>
       ${relic ? '</div>' : ''}
-      <div class="relic-board-frame ${relic ? 'relic-casket' : ''}" ${relic ? `data-relic-awake="${this.host.seat().meta.relicEnabled !== false && held.length > 0}" style="--relic-grid-w:${boardW}px;--relic-grid-h:${boardH}px"` : ''}>
+      <div class="relic-board-frame ${relic ? 'relic-casket' : ''}" ${relic ? `data-relic-loaded="${held.length > 0}" data-relic-awake="${this.host.seat().meta.relicEnabled !== false && held.length > 0}" style="--relic-grid-w:${boardW}px;--relic-grid-h:${boardH}px"` : ''}>
         ${relic ? `${reliquaryBackdropHtml()}<div class="relic-casket-crest" aria-hidden="true"><span></span></div><div class="relic-case-shell">${reliquarySealSvg()}` : ''}
         <div data-bag-grid="c:${esc(id)}" data-container-grid="${esc(id)}"
           style="position:relative;width:${boardW}px;height:${boardH}px">${cells}${tiles}</div>
@@ -234,8 +234,10 @@ export class ContainerPane {
     const scroll = el.scrollTop;
     const details = [...el.querySelectorAll<HTMLDetailsElement>('details[data-relic-details][open]')].map(d => d.dataset.relicDetails);
     const toggleFocused = document.activeElement === el.querySelector('[data-reliquary-toggle]');
+    const restoreRings = relic ? retainReliquaryRingAngles(el) : undefined;
     if (relic) this.stopAmbience?.();
     el.innerHTML = html;
+    restoreRings?.();
     decorateInventoryPanel(el);
     for (const detail of el.querySelectorAll<HTMLDetailsElement>('details[data-relic-details]')) detail.open = details.includes(detail.dataset.relicDetails);
     if (toggleFocused) el.querySelector<HTMLButtonElement>('[data-reliquary-toggle]')?.focus({ preventScroll: true });
