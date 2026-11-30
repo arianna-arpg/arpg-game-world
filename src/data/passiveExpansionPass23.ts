@@ -70,10 +70,10 @@ export const PASS23_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Ash Pouch', '12% increased evasion; 5% increased movement speed.', m('evasion', 'increased', 0.12), m('moveSpeed', 'increased', 0.05)),
       n('a', 'small', 'Blurring Step', '+25% Smoke-Step Reflex potency; +5% graze chance.', m('dropLifeEvadeBurst', 'flat', 0.25), m('grazeChance', 'flat', 0.05)),
-      n('b', 'small', 'Slip Away', '10% increased movement skill cooldown recovery; 10% increased evasion.', m('cooldownRecovery', 'increased', 0.10, ['movement']), m('evasion', 'increased', 0.10)),
+      n('b', 'small', 'Slip Away', '10% increased movement art cooldown recovery; 10% increased evasion.', m('cooldownRecovery', 'increased', 0.10, ['movement']), m('evasion', 'increased', 0.10)),
       n('', 'keystone', 'Smoke-Step Reflex', 'Dropping below 50% Life (12s cooldown) cloaks you in 4s of Smoke Veil (+50% more evasion, Phasing, and 25% increased movement speed); 12% less maximum energy shield.', m('dropLifeEvadeBurst', 'flat', 1.0), m('energyShield', 'more', -0.12)),
       n('tailA', 'notable', 'Vanishing Wake', '+45% additional Smoke-Step Reflex potency; +18% evasion; +8% graze chance.', m('dropLifeEvadeBurst', 'flat', 0.45), m('evasion', 'increased', 0.18), m('grazeChance', 'flat', 0.08)),
-      n('tailB', 'notable', 'Mist-Runner', '15% increased movement skill cooldown recovery; 10% increased movement speed; +20 life on evade.', m('cooldownRecovery', 'increased', 0.15, ['movement']), m('moveSpeed', 'increased', 0.10), m('lifeOnEvade', 'flat', 20)),
+      n('tailB', 'notable', 'Mist-Runner', '15% increased movement art cooldown recovery; 10% increased movement speed; +20 life on evade.', m('cooldownRecovery', 'increased', 0.15, ['movement']), m('moveSpeed', 'increased', 0.10), m('lifeOnEvade', 'flat', 20)),
     ],
   },
 

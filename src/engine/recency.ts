@@ -112,6 +112,6 @@ export const RECENT_CONDITION_LABELS: Record<RecentConditionId, string> = {
   notHurtRecently: 'if you have not been hit recently',
   recentlyBlocked: 'if you have blocked recently',
   recentlyEvaded: 'if you have evaded recently',
-  recentlyMoved: 'if you have used a movement skill recently',
+  recentlyMoved: 'if you have used a movement art recently',
   recentlyHealed: 'if you have been healed recently',
 };

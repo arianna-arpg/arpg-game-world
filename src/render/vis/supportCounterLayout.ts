@@ -5,7 +5,7 @@ import { VIS_CFG } from './visConfig';
 /** Keep the drum clear of other face readouts on narrow co-op slots. */
 export function compactChargeCounters(marks:readonly SupportMark[],width:number,bank:()=>{count:number;cap:number}) {
   if(width>=VIS_CFG.buffMagazine.minFaceWidth || !marks.some(m=>m.useBank)) return marks;
-  return marks.flatMap(m=>m.useBank ? [...(m.meter ? [m] : []),{...m,meter:bank(),readout:'Skill charges',extraReadings:undefined}] : [m]);
+  return marks.flatMap(m=>m.useBank ? [...(m.meter ? [m] : []),{...m,meter:bank(),readout:'Art charges',extraReadings:undefined}] : [m]);
 }
 
 export interface CounterSlot { meters:number; magazines:number; meta:boolean }

@@ -76,7 +76,7 @@ export const CLASS_DEEDS = {
     'Find a foe sturdy enough to endure {n} poise breaks. Let it recover between breaks and keep it alive. Leaving the zone or reloading ends the attempt; progress shows your best streak.'),
   wallwright: ask('poise_breaks', 150, 'break enemy poise {n} times', 'Discover the Breaker and break hostile poise {n} times across your journeys.'),
   sorcerer: ask('elements_rehearsed', 3, `practice {n} elements: land ${elementPractice} hits with each of fire, cold and lightning`,
-    `Land ${elementPractice} fire hits, ${elementPractice} cold hits and ${elementPractice} lightning hits against living enemies. Each element fills one step after ${elementPractice} hits; skills and lives may differ. A mixed hit can practice each element it deals.`, false),
+    `Land ${elementPractice} fire hits, ${elementPractice} cold hits and ${elementPractice} lightning hits against living enemies. Each element fills one step after ${elementPractice} hits; arts and lives may differ. A mixed hit can practice each element it deals.`, false),
   ranger: ask('distant_projectile_hits', 180, 'land {n} projectile hits from at least 160 units away', 'Land {n} projectile hits from at least 160 units away — roughly four body lengths. Keep your distance when the hit lands.'),
   summoner: ask('companion_kills', 400, 'have your companions slay {n} enemies', 'Discover the Necromancer and let creatures you summon or bind deliver {n} killing blows.'),
   swashbuckler: ask('evades', 400, 'evade {n} hostile attacks', 'Let evasion turn {n} hostile attacks into misses. Movement alone does not count as an evasion.'),

@@ -54,7 +54,7 @@ export const PASSIVE_NODE_DETAILS: Readonly<Record<string, readonly PassiveDetai
     { label: 'Tectonic Crater', value: '190-radius slam scaled by Golem Life + your Armor; breaks Poise & Stuns', topic: 'status/stun' },
   ],
   exp_p24_str_tectonic_meteor_tailA: [
-    { label: 'Trigger', value: 'Melee or fissure skill within 170 range of Stone Golem (2.5s cooldown)' },
+    { label: 'Trigger', value: 'Melee or fissure art within 170 range of Stone Golem (2.5s cooldown)' },
     { label: 'Bowling path', value: 'Bowls Golem 260 units forward, knocking back & crushing foes along its line' },
   ],
   exp_p24_int_critical_meltdown: [
@@ -63,7 +63,7 @@ export const PASSIVE_NODE_DETAILS: Readonly<Record<string, readonly PassiveDetai
     { label: 'Trade-off', value: '15% less maximum Energy Shield' },
   ],
   exp_p24_int_critical_meltdown_tailA: [
-    { label: 'Trigger', value: 'Fire skills cast within 340 range grant Superheat for 6s (up to 6 stacks)' },
+    { label: 'Trigger', value: 'Fire arts cast within 340 range grant Superheat for 6s (up to 6 stacks)' },
     { label: 'Per Superheat stack', value: '+12% size, +18% aura radius, 14% more Fire damage; burns 4% max Life/s' },
   ],
   exp_p24_wil_crimson_pop: [
@@ -240,7 +240,7 @@ export const PASSIVE_NODE_DETAILS: Readonly<Record<string, readonly PassiveDetai
   ],
   spec_wire_lattice: [
     { label: 'Auto-tether', value: 'Deploying a Construct links up to 2 friendly Constructs within 320 range' },
-    { label: 'Razor-Arc Wire', value: 'Deals continuous Physical and Lightning tether damage without a wire support' },
+    { label: 'Razor-Arc Wire', value: 'Deals continuous Physical and Lightning tether damage without a wire inscription' },
   ],
   spec_beast_scent: [
     { label: 'Cadence', value: 'Every 4s marks highest-Life foe within 320 range for 4s' },

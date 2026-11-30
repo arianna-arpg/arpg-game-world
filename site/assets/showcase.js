@@ -58,11 +58,11 @@
       supports: function (s) { return s.description; },
     };
     var TABS = [
-      { key: 'skills',   label: 'Skills',   type: 'skill',   accent: 'var(--ember)', pool: skills,   n: 18,
+      { key: 'skills',   label: 'Arts',         type: 'skill',   accent: 'var(--ember)', pool: skills,   n: 18,
         items: featured(skills, 18, PREFER.skills) },
-      { key: 'supports', label: 'Supports', type: 'support', accent: 'var(--violet)', pool: supports, n: 18,
+      { key: 'supports', label: 'Inscriptions', type: 'support', accent: 'var(--violet)', pool: supports, n: 18,
         items: featured(supports, 18, PREFER.supports) },
-      { key: 'uniques',  label: 'Uniques',  type: 'unique',  accent: 'var(--gold)',  pool: uniques,  n: 18,
+      { key: 'uniques',  label: 'Uniques',      type: 'unique',  accent: 'var(--gold)',  pool: uniques,  n: 18,
         items: featured(uniques, 18) },
     ].filter(function (t) { return t.items.length; });
 
@@ -107,7 +107,7 @@
     function chip(e, type) {
       var ac = accent(e) || (type === 'unique' ? UNIQUE_COLOR : type === 'support' ? '#a98bff' : '#ff8a4c');
       if(collectionArt){
-        var material=type==='unique'?(e.baseName||e.category||'Unique'):type==='support'?'Support':(e.damageTypes||[]).join(' / ')||'Skill';
+        var material=type==='unique'?(e.baseName||e.category||'Unique'):type==='support'?'Inscription':(e.damageTypes||[]).join(' / ')||'Art';
         var emblem=collectionArt.emblem(e,type),icon=window.HWIcons?window.HWIcons.html(e,type,emblem):'<span class="hwsc-sigil" aria-hidden="true">'+emblem+'</span>';
         return '<button type="button" class="hwsc-chip" data-type="'+type+'" data-id="'+esc(e.id)+'" aria-label="'+esc(e.name)+'" style="--c:'+ac+'">'+icon+'<span class="hwsc-item-copy"><span class="hwsc-item-name">'+esc(e.name)+'</span><small>'+esc(material)+'</small></span></button>';
       }
@@ -161,13 +161,13 @@
       }
       // skill / support
       var head = '<div class="hwsc-thead" style="color:' + ac + '">' + esc(e.name) +
-        (type === 'support' ? '<span class="hwsc-kind">support</span>' : '') + '</div>';
+        (type === 'support' ? '<span class="hwsc-kind">inscription</span>' : '') + '</div>';
       var elline = (type === 'skill') ? elDots(e.damageTypes) : '';
       var tagline = (e.tags && e.tags.length) ? '<div class="hwsc-tags">' + pills(e.tags) + elline + '</div>' : elline;
       var reqs = (e.requirements && Object.keys(e.requirements).length)
         ? '<div class="hwsc-req">Requires ' + Object.keys(e.requirements).map(function (k) { return esc(k) + ' ' + esc(e.requirements[k]); }).join(', ') + '</div>' : '';
       var attaches = (type === 'support' && e.raw && e.raw.requiresTags && e.raw.requiresTags.length)
-        ? '<div class="hwsc-req">Attaches to ' + esc(e.raw.requiresTags.join(' / ')) + ' skills</div>' : '';
+        ? '<div class="hwsc-req">Inscribes ' + esc(e.raw.requiresTags.join(' / ')) + ' arts</div>' : '';
       return head + tagline + (type === 'skill' ? statRow(e) : '') +
         (e.description ? '<div class="hwsc-desc">' + esc(e.description) + '</div>' : '') + reqs + attaches;
     }

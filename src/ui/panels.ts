@@ -3393,7 +3393,7 @@ export class UI {
         A random hand is dealt each run from the classes your account has earned.
         ${isVaultAvailable(acc) ? "Class Slots widen the hand; classes are EARNED through deeds — the Vault's shrouded cards carry each one's objectives — and deepen the pool;" : 'Classes are earned through deeds and deepen the pool;'} Mastery rungs open a class's
         alternate openings; every class you realize opens its Vocation.
-        Classes are only starting points; the tree and every skill stay open to any build.
+        Classes are only starting points; the tree and every art stay open to any build.
         Pick a class to begin; tune the world mix under Event Weights first if you like.
       </div>
       ${modeRow}
@@ -4361,8 +4361,8 @@ export class UI {
       <div class="sheet-tab-description">${esc(active?.def.blurb ?? '')}</div>
       <div class="sheet-stat-list">${statRows}</div>${tabNotes}
       <div style="margin-top:8px;color:#8a8678;font-size:10px">
-        Tag-scaled stats (damage, speed) shown without skill context; each skill
-        applies its own tags, level, and socketed supports on use.
+        Tag-scaled stats (damage, speed) shown without art context; each art
+        applies its own tags, level, and inscriptions on use.
       </div>`;
     this.charSheetStructKey = nextStructKey;
     const overviewChanged = this.setPanelHtml(overview, overviewHtml);

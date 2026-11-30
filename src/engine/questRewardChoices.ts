@@ -10,5 +10,5 @@ export function questRewardChoices(account: Account, q: QuestDef): readonly Ques
   return memoryCatalog().filter(c => c.kind === 'skill' && isSkillUnlockedForSelection(account, c.id))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     .map(c => ({ id: c.id, skillId: c.id, name: c.name, baseId: 'skill_gem', affixes: [],
-      description: `${q.reward.skillChoice!.rarity} Memory · skill level ${q.reward.skillChoice!.level}. ${SKILLS[c.id].description ?? ''}` }));
+      description: `${q.reward.skillChoice!.rarity} Memory · art level ${q.reward.skillChoice!.level}. ${SKILLS[c.id].description ?? ''}` }));
 }
