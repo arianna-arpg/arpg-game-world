@@ -196,26 +196,38 @@
       border-radius:6px 2px 6px 6px; box-shadow:0 3px 14px rgba(0,0,0,.6); }
     .passive-points { display:inline-block; white-space:nowrap; font-size:11px;
       font-weight:normal; letter-spacing:normal; text-transform:none; }
-    /* THE RIBBON RAIL (SKILLS · PASSIVES · every owned container): seated at
-       the pane's content line and packed to fit INSIDE the pane's height —
-       one column, one rhythm. THE RAIL FIT LAW (ui/panels.ts fitBuildRail)
-       measures after every render: a rail that would run past the pane's
-       foot sheds container count badges. Skill and passive balances live
-       in their page headers. */
-    .build-ribbons { position:absolute; top:52px; right:100%; width:var(--build-rail);
-      display:flex; flex-direction:column; gap:3px; max-height:calc(100% - 52px); overflow-y:auto;
-      scrollbar-width:thin; scrollbar-color:#665078 #18151f; }
+    /* Ribbons share the bag's visible edge. The heading offset yields before
+       the buttons shrink. Each button adapts to its own remaining height. */
+    .build-ribbons {
+      position:absolute; top:3px; right:100%; width:var(--build-rail); translate:var(--rail-shift,none);
+      height:min(calc(100% - 6px),var(--rail-room,100%)); pointer-events:none;
+      display:flex; flex-direction:column; gap:clamp(1px,.7%,3px);
+    }
+    .build-ribbons::before { content:''; flex:0 1000 46px; min-height:0; }
     .build-ribbons-right { right:auto; left:100%; }
-    .build-ribbon { width:100%; flex-shrink:0; padding:8px 3px; background:#241d2e; color:#c8a8ff;
+    .build-ribbon {
+      container:inventory-ribbon / size; box-sizing:border-box; width:100%; min-height:0;
+      flex:0 1 87px; padding:2px; pointer-events:auto; background:#241d2e; color:#c8a8ff;
       border:1px solid #4a3a5a; border-radius:6px 0 0 6px; cursor:var(--cursor-point, pointer);
-      display:flex; flex-direction:column; align-items:center; gap:6px; font-size:10px; }
+      display:flex; flex-direction:column; justify-content:center; align-items:center; gap:2px; font-size:10px;
+    }
+    .build-ribbon:has(.build-ribbon-count) { flex-basis:103px; }
+    .build-ribbon:has(.build-ribbon-hint) { flex-basis:138px; }
     .build-ribbons-right .build-ribbon { border-radius:0 6px 6px 0; }
     .build-ribbon:hover, .build-ribbon[aria-expanded="true"] { border-color:var(--gold); }
-    .build-ribbon-label { writing-mode:vertical-rl; letter-spacing:.7px; }
-    .build-ribbon-count { font-size:9px; color:#9a96b0; font-variant-numeric:tabular-nums; }
-    .build-ribbons.build-rail-tight .build-ribbon-count,
-    .build-ribbons.build-rail-tight .build-ribbon-hint { display:none; }
-    .build-ribbons.build-rail-tight .build-ribbon { padding-block:6px; }
+    .build-ribbon-label { writing-mode:vertical-rl; line-height:1.1; letter-spacing:.7px; overflow-wrap:anywhere; }
+    .build-ribbon-count { font-size:9px; line-height:1; color:#9a96b0; font-variant-numeric:tabular-nums; }
+    @container inventory-ribbon (max-height:112px) { .build-ribbon-hint { display:none; } }
+    @container inventory-ribbon (max-height:89px) { .build-ribbon-count { display:none; } }
+    @container inventory-ribbon (max-height:74px) {
+      .build-ribbon-label { font-size:9px;letter-spacing:.25px; }
+      .build-ribbon-label svg { display:none; }
+    }
+    @container inventory-ribbon (max-height:54px) {
+      .build-ribbon-label { writing-mode:horizontal-tb;line-height:1; }
+      .build-ribbon-label svg { display:block;width:14px;height:14px; }
+      .build-ribbon-name { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    }
     .build-essence { white-space:nowrap; font-variant-numeric:tabular-nums; }
     .build-wallet-header { display:flex; flex-wrap:wrap; gap:8px; font-size:11px; margin-bottom:8px; }
     #skills-panel { display:flex; flex-direction:column; padding:10px 12px; overflow:hidden; }
@@ -1169,7 +1181,6 @@
     /* The tree's tools row (pool, chips, search, zoom, tips) lives UNDER the
        ribbon now, never inside it — the ribbon stays one line, like Skills. */
     .tree-tools { margin: -4px 0 8px; }
-    #passive-tree #tree-svg { width: 100%; height: auto; display: block; }
     .tree-node.available { cursor: var(--cursor-point, pointer); }
     .tree-node.available:hover { stroke: #ffd700; stroke-width: 3; }
     /* THE ANCHOR MARK (ui/tooltip.ts TIP_ANCHOR_CLASS): the node the hover

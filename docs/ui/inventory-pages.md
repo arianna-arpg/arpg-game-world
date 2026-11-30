@@ -6,6 +6,22 @@ workspace, with Inventory's ribbons and the folio's tabs selecting the page.
 
 ## Interaction contract
 
+On the first successful Inventory opening after the client boots, the pack lining
+fades in, its frame stitching catches the light, and equipment and bag contents
+resolve in order. Page shortcuts and services use the same opening. Closing early
+ends the sequence; later openings, including a new run within the same client,
+show the pack immediately. Character fades in when brought forward. The first time Arts is
+selected after boot, a wrapped runic scroll slides out of a socket beside its Inventory
+ribbon. The spindle descends as the live page unfurls, then the finials and border
+tooling fade into the Wardrobe frame. Opening Inventory alone leaves that entrance available. Closing
+or shelving Arts mid-reveal spends it. Later visits in the same client are immediate.
+The entrance uses the registered page root, the ribbon that names it through
+`aria-controls`, and the pane’s current dimensions. Arts owns the content inside that
+root. The Wardrobe token `--inv-arts-unroll-ms` sets the duration. The effects respect reduced
+motion. `BUILD_PANEL_CFG.firstOpenMs` sets the pack timing. After building,
+`balance/inventory-entrance-ui.cjs` checks the reveal across redraws, page
+shortcuts, a second run and a client restart.
+
 | Action | Result |
 | --- | --- |
 | Open Inventory | Restore this player's retained pages and last selected page. |
@@ -17,7 +33,8 @@ workspace, with Inventory's ribbons and the folio's tabs selecting the page.
 | Close a page's glyph or folio tab | Dismiss that page and forget its membership; the folio promotes a remaining page. |
 
 Passives starts docked. **Maximize** expands the current tree to the whole game
-window. **Restore** docks it beside Inventory. Both keep the current realm,
+window. **Restore** docks it beside Inventory. In both views the map fills the space
+under its controls. Dragging pans the camera and the wheel zooms it. Both keep the current realm,
 search, zoom and camera center. The separate **Open full screen by default**
 checkbox saves the player's preference for future openings from a shortcut,
 the menu, the Inventory ribbon or the Font. A full-window opening can start
@@ -71,8 +88,9 @@ saved to the character. Switching owners hides the old owner's book before
 assigning shared DOM roots. Missing or sealed pages cannot become visible or
 block another player's controls.
 
-Pages use Inventory's measured edge beyond the ribbon rail, flip for the left
-couch seat, and fit the available viewport above the drawn HUD cluster. The
+Pages sit beyond the Inventory ribbons and mirror for the left couch seat.
+If that side cannot fit a readable page, the page opens on the roomier side
+of the ribbons. The rail stays on-screen and clear of the open page. The
 shared height limit reserves the hotbar and resource orbs at the current UI
 scale, with `BUILD_PANEL_CFG.edge` as clearance; long skill lists scroll inside
 the page below the fixed skill rack. Moving Inventory moves all its pages.
@@ -87,9 +105,11 @@ the close or move controls. Owned vestiges retain a separate dropdown with
 their existing lift/drag and socket interactions.
 Skill rows distinguish the next automatic level bonus from unlocked bonuses;
 each bonus's hover text describes its authored modifiers.
-The rail tightens spacing and hides container counts and secondary hints when
-needed to fit Inventory's height; pending lessons keep their control glow.
-It scrolls only if necessary. Widths and margins remain
+The ribbon rail shares Inventory’s visible edge between its buttons. Its top gap
+yields first. As space tightens, ribbons shed secondary hints and counts, then use
+compact lettering or their icons. Each keeps its accessible name, tab stop and
+lesson glow. A pack moved near the HUD lifts its ribbons just enough to keep them
+reachable. The rail has no separate scroll region. Page widths and margins remain
 configurable in `BUILD_PANEL_CFG`. Historical saved page positions are ignored.
 The [Service workspace](service-workspace.md) supplies the same reading-band
 ceiling and compact tab visibility with or without a station visit. Inventory's anchor and this
@@ -98,6 +118,8 @@ registry's page lifecycle remain unchanged.
 ## Verification
 
 Run `npm run check`, `npm run probe -- folio` and `npm run probe -- menubar`.
+The hidden `balance/inventory-entrance-ui.cjs` course checks the Arts unroll,
+input during the reveal, reduced motion, unlocks and scaled ribbon placement.
 After `npm run build`, hidden Electron harnesses under `balance/` use isolated
 saves and profiles: `inventory-pages-ui.cjs` covers routing, owner isolation,
 extensibility and layout; `inventory-tabs-ui.cjs` covers selection across close

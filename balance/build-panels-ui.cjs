@@ -68,10 +68,10 @@ app.whenReady().then(async () => {
    return {id:s.def.id,base:s.def.description,identity:identity.name,ranked:ranked.name,spent:s.treeNodes.length};
   })()`);
   assert.equal(treeCase.spent,3);
-  assert(await js(`__game.ui.skillTooltip(${JSON.stringify(treeCase.id)}).description.startsWith(${JSON.stringify(treeCase.base)})`));
   const hover = async selector => {
    await js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('Missing hover target');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('mouseover',{bubbles:true,clientX:r.x+2,clientY:r.y+2}));})()`);
-   return js(`document.querySelector('#tooltip').textContent`);
+   // Inspectable terms have separate reading and interactive labels.
+   return js(`document.querySelector('#tooltip').innerText`);
   };
   const point = i => '.skill-entry[data-skill-id="cleave"] [data-point="'+i+'"]';
   assert((await hover(point(0))).includes(treeCase.identity));

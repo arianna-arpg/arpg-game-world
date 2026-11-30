@@ -111,7 +111,7 @@ export class ContainerPane {
       const reliquaryLesson = c.id === 'reliquary' && this.host.world().reliquaryLesson();
       return `<button data-containerflap="${esc(c.id)}" class="build-ribbon ${reliquaryLesson ? 'tut-glow' : ''}" aria-expanded="${this.isOpen(c.id)}"
           aria-controls="${containerPanelId(c.id)}" title="${esc(c.blurb)}">
-          <span class="build-ribbon-label">${iconSvg(c.icon, 'relic-ribbon-icon')} ${esc(c.label.toUpperCase())}${reliquaryLesson ? '<span class="build-ribbon-hint"> · LESSON</span>' : ''}</span>
+          <span class="build-ribbon-label">${iconSvg(c.icon, 'relic-ribbon-icon')} <span class="build-ribbon-name">${esc(c.label.toUpperCase())}</span>${reliquaryLesson ? '<span class="build-ribbon-hint"> · LESSON</span>' : ''}</span>
           <span class="build-ribbon-count" title="${n} equipped · ${board.cells} cells open">${n}</span>
         </button>`;
     }).join('');

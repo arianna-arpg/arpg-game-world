@@ -35,7 +35,11 @@ import { STASH_DEFS } from '../data/stashes';
 import { renderWardrobe } from './wardrobe';
 import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
 import { presentInterfaceView } from './interfacePage';
-import { BUILD_PANEL_CFG, buildPanelSeat } from './buildPanels';
+import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
+import { InventoryEntrance, openPackFilm } from './inventoryEntrance';
+import { openArtsFilm } from './artsEntrance';
+import { openCharacterFilm } from './characterEntrance';
+import { openPassiveFilm } from './passiveEntrance';
 import { ServiceWorkspace } from './serviceWorkspace';
 import { independentPanelSeat } from './panelPlacement';
 import { MemoryRecallBatch, MEMORY_RECALL_UI_CFG, requestMemoryRecall } from './memoryRecall';
@@ -688,6 +692,12 @@ export class UI {
    *  (generated families still surface only once touched — see sheet.ts). */
   private charShowAll = false;
   inventoryOpen = false;
+  private readonly inventoryEntrance = new InventoryEntrance('data-pack-opening', openPackFilm);
+  private readonly passiveEntrance = new InventoryEntrance('data-passive-opening', openPassiveFilm);
+  private readonly artsEntrance = new InventoryEntrance('data-arts-opening',
+    (panel, signal) => openArtsFilm(panel, this.inventory, signal));
+  private readonly characterEntrance = new InventoryEntrance('data-character-opening', (panel, lifetime) =>
+    openCharacterFilm(panel, PASSIVE_NODES[this.charSheetOwnerSeat().meta.classDef.startNode]?.attributes, lifetime));
   /** Socket materials keep their own dropdown; essence balances stay visible. */
   private vestigeSatchelOpen = false;
   /** All development-page lifecycle and ownership live in this registry. */
@@ -1349,7 +1359,7 @@ export class UI {
       () => this.inventoryPages.isOpen(page.id), () => this.inventoryPages.close(page.id), {
         kind: 'page', group: 'player', selectionGroup: 'inventory', bay: () => 'build',
         refresh: page.refresh,
-      }));
+      }, page.presented));
   }
 
   toggleBuildPanel(seatId?: string, mode: InventoryPageRequest = 'toggle'): void {
@@ -1403,7 +1413,10 @@ export class UI {
       return;
     }
     const couchLeft = couchClass === 1;
-    const heightPx = `${Math.max(100, (pageBottom - inv.top) / scale - BUILD_PANEL_CFG.edge)}px`;
+    const rail = buildRibbonSeat(inv, window.innerWidth, scale, couchLeft);
+    const top = inv.top / scale;
+    const room = (pageBottom - inv.top) / scale - BUILD_PANEL_CFG.edge;
+    const heightPx = `${Math.max(100, room)}px`;
     for (const { id, el, width } of pages) {
       if (this.inventoryPages.isIndependent(id)) {
         this.buildPropCache.delete(el);
@@ -1411,36 +1424,25 @@ export class UI {
       }
       // Older saved independent page seats no longer participate in layout.
       if (panelMoved(el)) panelMoveReset(el);
-      const at = buildPanelSeat(inv, window.innerWidth, scale, couchLeft, width);
-      const propKey = `${at.left}|${at.top}|${at.width}|${heightPx}`;
+      const at = buildPanelSeat(rail, window.innerWidth / scale, couchLeft, width);
+      const propKey = `${at.left}|${top}|${at.width}|${heightPx}`;
       if (this.buildPropCache.get(el) !== propKey) {
         this.buildPropCache.set(el, propKey);
         el.style.setProperty('--build-left', `${at.left}px`);
-        el.style.setProperty('--build-top', `${at.top}px`);
+        el.style.setProperty('--build-top', `${top}px`);
         el.style.setProperty('--build-width', `${at.width}px`);
         el.style.setProperty('--build-height', heightPx);
       }
     }
-    this.fitBuildRail(inv);
+    const ribbons = this.inventory.querySelector<HTMLElement>('.build-ribbons');
+    if (ribbons) {
+      const minimum = ribbons.childElementCount * BUILD_PANEL_CFG.minRibbonPitch;
+      const lift = Math.max(0, Math.min(top, minimum - room));
+      ribbons.style.setProperty('--rail-room', `${Math.max(0, room + lift)}px`);
+      ribbons.style.setProperty('--rail-shift', `${rail.offset}px ${-lift}px`);
+    }
     this.treeSvgOrigin = null;
     this.invLayoutKey = `${panelMoveEpoch()}|${this.invResizeRev}|${this.invHtmlRev}|${couchClass}|${window.innerWidth}|${window.innerHeight}|${scale}|${Math.round(pageBottom)}|${openMask}|${indepMask}|0`;
-  }
-
-  /** THE RAIL FIT LAW: the ribbon rail (SKILLS · PASSIVES · every owned
-   *  container) never runs past the inventory pane's foot. Measured, never
-   *  assumed — after every render and every dock sync: a rail that would
-   *  overhang tightens spacing and sheds container count badges. Skill and passive balances
-   *  belong to their page headers, so they never lengthen the rail. */
-  private fitBuildRail(paneRect?: DOMRect): void {
-    const rail = this.inventory.querySelector<HTMLElement>('.build-ribbons');
-    if (!rail || !this.inventoryOpen) return;
-    const wasTight = rail.classList.contains('build-rail-tight');
-    if (wasTight) rail.classList.remove('build-rail-tight');
-    const pane = !wasTight && paneRect ? paneRect : this.inventory.getBoundingClientRect();
-    const r = rail.getBoundingClientRect();
-    const hangs = pane.height > 0 && r.height > 0
-      && (r.bottom > pane.bottom + 0.5 || rail.scrollHeight > rail.clientHeight + 1);
-    if (hangs) rail.classList.add('build-rail-tight');
   }
 
   // --- THE FOLIO (ui/folio.ts) -----------------------------------------------
@@ -1452,7 +1454,7 @@ export class UI {
    *  the panel's. `extra` carries the per-station reads (engaged/range),
    *  the arrival policy and the front refresh. */
   private folioLeaf(id: string, el: HTMLElement, title: () => string, isOpen: () => boolean,
-    close: () => void, extra: Partial<FolioLeafSpec> = {}): FolioLeafSpec {
+    close: () => void, extra: Partial<FolioLeafSpec> = {}, pagePresented?: InventoryPage['presented']): FolioLeafSpec {
     this.folioSurfaces.set(el, { id, isOpen, kind: extra.kind ?? 'page' });
     return {
       id, title, isOpen, close,
@@ -1464,6 +1466,7 @@ export class UI {
             (document.activeElement as HTMLElement | null)?.blur?.();
           }
           el.classList.toggle(FOLIO_SHELVED_CLASS, !front);
+          pagePresented?.(this.inventoryPages.isIndependent(id) || (front && isOpen()));
           this.folioHandoff = null;
           return; // Inventory owns this page's position, not a station's handoff.
         }
@@ -1595,14 +1598,17 @@ export class UI {
       kind: 'modal', arrive: 'front', refresh: fronted(() => this.refreshVocationMenu()) }));
     this.inventoryPages.register({ id: 'skills', el: this.buildPanel, title: () => 'Arts',
       width: BUILD_PANEL_CFG.skillsWidth, leave: () => this.closeMemorySellPrompt(),
+      presented: visible => this.artsEntrance.present(this.buildPanel, visible),
       refresh: () => this.refreshInventory() });
     this.inventoryPages.register({ id: 'character', el: this.charSheet, title: () => 'Character',
       width: BUILD_PANEL_CFG.characterWidth,
       available: () => !w().panelSealed('character'),
+      presented: visible => this.characterEntrance.present(this.charSheet, visible),
       refresh: () => this.refreshCharSheet() });
     this.inventoryPages.register({ id: 'passives', el: this.passiveTree, title: () => 'Passives',
       width: BUILD_PANEL_CFG.passivesWidth,
       available: () => !w().panelSealed('passives'),
+      presented: visible => this.passiveEntrance.present(this.passiveTree, visible && !DEV.passiveTreeEditor),
       enter: (_owner, fresh) => { if (fresh) this.centerTreeOnStart(); },
       leave: () => {
         if (this.passiveTree.contains(document.activeElement)) {
@@ -4377,6 +4383,7 @@ export class UI {
     this.ownPanel(this.inventory, seat);
     this.inventoryOpen = true;
     this.inventory.classList.remove('hidden');
+    this.inventoryEntrance.open(this.inventory);
     if (!deferSyncToCaller) {
       this.refreshInventory();
       this.refreshTree();
@@ -4390,6 +4397,7 @@ export class UI {
   private closeInventory(): void {
     if (!this.inventoryOpen) return;
     this.inventoryOpen = false;
+    this.inventoryEntrance.close();
     this.inventory.classList.add('hidden');
     this.endLockHold();
     dndCancel(); hideTooltip();
@@ -5127,14 +5135,14 @@ export class UI {
       <div class="build-ribbons ${this.inventory.classList.contains('couch-left') ? 'build-ribbons-right' : ''}"
         style="--build-rail:${BUILD_PANEL_CFG.railWidth}px">
         <button data-buildflap class="build-ribbon ${flapGlow ? 'tut-glow' : ''}"
-          aria-expanded="${this.skillsOpen}" aria-controls="skills-panel" title="Manage your learned arts and Memory Essences">
-          <span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} ARTS</span>
+          aria-expanded="${this.skillsOpen}" aria-controls="${this.buildPanel.id}" title="Manage your learned arts and Memory Essences">
+          <span class="build-ribbon-label">${iconSvg('book','folio-ribbon-icon')} <span class="build-ribbon-name">ARTS</span></span>
         </button>
         <button data-passiveflap class="build-ribbon" aria-expanded="${this.treeOpen}" aria-controls="passive-tree" title="Open your passive tree">
-          <span class="build-ribbon-label">${iconSvg('tree','folio-ribbon-icon')} PASSIVES</span>
+          <span class="build-ribbon-label">${iconSvg('tree','folio-ribbon-icon')} <span class="build-ribbon-name">PASSIVES</span></span>
         </button>
         <button data-characterflap class="build-ribbon" aria-expanded="${this.charSheetOpen}" aria-controls="char-sheet" title="Open your character sheet">
-          <span class="build-ribbon-label">${iconSvg('sheet','folio-ribbon-icon')} CHARACTER</span>
+          <span class="build-ribbon-label">${iconSvg('sheet','folio-ribbon-icon')} <span class="build-ribbon-name">CHARACTER</span></span>
         </button>
         ${this.containerPane.ribbonsHtml()}
       </div>`;
@@ -5167,11 +5175,11 @@ export class UI {
           </div>`;
     const gearBody = `
       <div style="display:flex;gap:10px;align-items:flex-start">
-        <div>
+        <div data-pack-layer="equipment">
           <h3 class="folio-section-title">Equipped</h3>
           ${doll}
         </div>
-        <div>
+        <div data-pack-layer="bag">
           <div style="display:flex;align-items:center;gap:8px;width:${W * CELL}px">
             <h3 class="folio-section-title">Bag <small>${m.items.length} item${m.items.length === 1 ? '' : 's'}</small></h3>
             ${sortStrip}
@@ -8655,7 +8663,6 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.treeViewOwner = viewOwner;
       this.treeRealm = MAIN_REALM;
       this.treeRefundMode = false;
-      this.passiveTree.scrollTop = 0;
     }
     const refundWhy = world.passiveRefundRefusal(seat);
     if (refundWhy || DEV.passiveTreeEditor) this.treeRefundMode = false;
@@ -9275,14 +9282,12 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const preference = this.passiveTree.querySelector<HTMLInputElement>('[data-tree-window-default]');
     const nextChecked = this.getSettings().passiveTreeFullWindow;
     if (preference && preference.checked !== nextChecked) preference.checked = nextChecked;
-    if (!full) {
-      if (this.observedTreeSvg) this.stopTreeResize();
-    } else if (svg !== this.observedTreeSvg) {
+    if (this.treeOpen && svg !== this.observedTreeSvg) {
       this.stopTreeResize();
       this.observedTreeSvg = svg;
       this.treeResizeObserver ??= new ResizeObserver(() => {
         const current = this.observedTreeSvg;
-        if (!current || !this.treeFullWindow) return;
+        if (!current || !this.treeOpen || !this.folioDrawn(this.passiveTree)) return;
         const cache = this.passiveTreeDomCache?.svg === current ? this.passiveTreeDomCache : null;
         cache?.stage?.invalidateViewportSize();
         const rect = this.treeViewBoxRect();
@@ -9308,7 +9313,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   /** Expand the available field of view on the long axis, at a uniform scale. */
   private treeViewportBox(): { w: number; h: number } {
     const b = this.treeBox;
-    if (!this.treeFullWindow) return b;
+    if (!this.treeOpen) return b;
     const stage = this.passiveTreeDomCache?.stage;
     const size = this.treeViewportInteractive && stage
       ? stage.captureViewportSize()

@@ -74,6 +74,7 @@
   {"harness":"interface-cohesion-ui.cjs","status":"green"},
   {"harness":"interface-style-ui.cjs","status":"excluded","excuse":"env","why":"Passes on Windows, fails on the Linux runner: exact panel geometry differs by 2-3px with Linux font metrics. Assert layout relations rather than pixels, then promote."},
   {"harness":"interface-surfaces-ui.cjs","status":"green"},
+  {"harness":"inventory-entrance-ui.cjs","status":"green"},
   {"harness":"inventory-pages-ui.cjs","status":"green"},
   {"harness":"inventory-tabs-ui.cjs","status":"green"},
   {"harness":"inventory-ui.cjs","status":"green"},

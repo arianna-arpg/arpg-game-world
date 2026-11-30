@@ -11,6 +11,8 @@ export interface InventoryPage {
   available?(owner: string): boolean;
   enter?(owner: string, fresh: boolean): void;
   leave?(): void;
+  /** Presentation changes when a page is fronted, shelved or closed. */
+  presented?(visible: boolean): void;
   refresh(): void;
 }
 
@@ -118,6 +120,8 @@ export class InventoryPages {
       const open = detached || this.isOpen(page.id);
       if (!open && !page.el.classList.contains('hidden')) page.leave?.();
       page.el.classList.toggle('hidden', !open);
+      // Docked visibility belongs to the folio. A full window presents itself.
+      if (detached || !open) page.presented?.(detached);
       if (open && !detached) {
         const owner = this.host.owner();
         const changed = this.assigned.get(page.id) !== owner;
