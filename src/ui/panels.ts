@@ -2649,19 +2649,25 @@ export class UI {
     const shown = rows.filter(r => extended || r.group === 'headline');
     if (!shown.length) return '';
     const line = (r: PreviewRow): string => {
-      const terms = inspectable ? previewMechanics(r) : [], topic = terms[0];
+      if (!inspectable) {
+        return `<div class="tt-preview-row"><span class="tt-preview-label">${esc(r.label)}</span>`
+          + `<span class="tt-preview-val">${esc(r.value)}</span>`
+          + (r.note ? `<span class="tt-preview-note">${esc(r.note)}</span>` : '')
+          + '</div>';
+      }
+      const terms = previewMechanics(r), topic = terms[0];
       return `
-      <div style="display:flex;gap:8px;align-items:baseline;line-height:1.5">
-        <span style="color:#8a8678;flex:1;min-width:0">${topic ? inspectionLink(topic,r.label) : esc(r.label)}</span>
-        <span style="color:#e8dfc8;font-weight:600;white-space:nowrap">${mechanicText(r.value,terms)}</span>
-        ${r.note ? `<span style="color:#6a6478;font-size:10px;white-space:nowrap">${mechanicText(r.note,terms)}</span>` : ''}
+      <div class="tt-preview-row">
+        <span class="tt-preview-label">${topic ? inspectionLink(topic,r.label) : esc(r.label)}</span>
+        <span class="tt-preview-val">${mechanicText(r.value,terms)}</span>
+        ${r.note ? `<span class="tt-preview-note">${mechanicText(r.note,terms)}</span>` : ''}
       </div>`;
     };
     const hasDetail = rows.some(r => r.group === 'detail');
-    return `<div style="margin-top:6px;padding-top:5px;border-top:1px solid #3a3448;font-size:11px">
+    return `<div class="tt-preview">
       ${shown.map(line).join('')}
       ${!extended && hasDetail
-        ? '<div style="color:#6a6478;font-size:10px;margin-top:3px">Full breakdown available in Options</div>'
+        ? '<div class="tt-preview-foot">Full breakdown available in Options</div>'
         : ''}
     </div>`;
   }
@@ -2726,25 +2732,36 @@ export class UI {
   hotbarSkillTooltip(actor: Actor, inst: SkillInstance): TooltipContent {
     const extended = this.getSettings().tooltipDetail === 'full';
     const card = this.equippedSkillTooltip(actor, inst, extended, false);
-    const world=this.getWorld(), marks=supportMarks(world,actor,inst);
+    const world = this.getWorld(), marks = supportMarks(world, actor, inst);
     if (marks.length) {
-      const crew=world.summonCrewSkills(inst);
-      const lines=marks.map(mark=>{
-        const description=extended && SUPPORTS[mark.id]?.description;
-        const def=SUPPORTS[mark.id], served=def && crewSkillsServed(def,inst,crew);
-        const crewDetail=served && (crewBoardingOpen(inst)
-          ? 'Rides companion arts · '+(served==='unknowable'?'Depends on the raised creature':served.map(skill=>skill.name).join(', '))
+      const isSummon = inst.def.delivery.type === 'summon';
+      const crew = isSummon ? world.summonCrewSkills(inst) : undefined;
+      const boardingOpen = crew ? crewBoardingOpen(inst) : false;
+      let linesHtml = '';
+      for (let i = 0; i < marks.length; i++) {
+        const mark = marks[i];
+        const def = SUPPORTS[mark.id];
+        const description = extended && def?.description;
+        const served = def && crew && crewSkillsServed(def, inst, crew);
+        const crewDetail = served && (boardingOpen
+          ? 'Rides companion arts · ' + (served === 'unknowable' ? 'Depends on the raised creature' : served.map(skill => skill.name).join(', '))
           : 'Companion link dormant · Requires Resonance');
-        const detail=supportCaption(mark).split(' · ').slice(1).join(' · ');
-        const chamber=mark.useBank && mark.counter==='chamber' ? chamberGroupHint(actor.skillChargeCap(inst)) : undefined;
-        const text=[mark.serving || !crewDetail ? detail : undefined,chamber,crewDetail].filter(Boolean).join(' · ');
-        const emblem=supportEmblemUrl(mark);
-        return '<div class="hotbar-support-detail"><span class="hotbar-grant-art">'+skillIconSvg(supportIconFace(mark),26)
-          +(emblem ? '<img alt="" width="15" height="15" src="'+emblem+'">' : '')+'</span>'
-          +'<span><b>'+esc(mark.name)+'</b>'+ (mark.graft?' · Graft':'')+'<br>'+esc(text)
-          +(description ? '<br>'+esc(description) : '')+'</span></div>';
-      });
-      card.meta += '<div>Linked inscriptions'+lines.join('')+'</div>';
+        const cap = supportCaption(mark), sep = cap.indexOf(' · ');
+        const detail = sep >= 0 ? cap.slice(sep + 3) : '';
+        const chamber = mark.useBank && mark.counter === 'chamber' ? chamberGroupHint(actor.skillChargeCap(inst)) : '';
+        let text = mark.serving || !crewDetail ? detail : '';
+        if (chamber) text = text ? `${text} · ${chamber}` : chamber;
+        if (crewDetail) text = text ? `${text} · ${crewDetail}` : crewDetail;
+        const emblem = supportEmblemUrl(mark);
+        linesHtml += '<div class="hotbar-support-detail"><span class="hotbar-grant-art">' + skillIconSvg(supportIconFace(mark), 26)
+          + (emblem ? '<img alt="" width="15" height="15" src="' + emblem + '">' : '') + '</span>'
+          + '<span><b>' + esc(mark.name) + '</b>' + (mark.graft ? ' · Graft' : '') + '<br>' + esc(text)
+          + (description ? '<br>' + esc(description) : '') + '</span></div>';
+      }
+      card.meta += '<div>Linked inscriptions' + linesHtml + '</div>';
+      card.wide = true;
+    } else if (extended || card.description.length > 260) {
+      card.wide = true;
     }
     return card;
   }

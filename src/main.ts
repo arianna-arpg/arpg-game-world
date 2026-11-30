@@ -24,7 +24,7 @@ import { saveResetNotice } from './meta/saveCompatibility';
 import { DEATH_PRESENTATION } from './data/deathPresentation';
 import { deathPresentationPose } from './engine/deathPresentation';
 import { Input, isMenuMouseEvent } from './core/input';
-import { HotbarTooltip } from './ui/hotbarTooltip';
+import { HotbarTooltip, type HotbarHoverTarget } from './ui/hotbarTooltip';
 import { LoadingScreen, type LoadingLease } from './ui/loadingScreen';
 import { preparePlayerAbilityArtwork } from './ui/prepareAbilityArtwork';
 import { PAD_CFG, PadState, connectedPadIndices, padIdAt, synthEscape, type FakePad, type PadTuning } from './core/gamepad';
@@ -471,13 +471,23 @@ const ui = new UI(
   () => !net.isHost,        // a network co-op CLIENT (world is a render shell)
   () => leaveCoop(),        // tear down a co-op session → back to the menu
 );
-const hotbarTooltip = new HotbarTooltip(canvas, (x, y) => {
+const hudHoverHit: { world: World; target: HotbarHoverTarget } = { world, target: null! };
+const hotbarTooltip = new HotbarTooltip(canvas, (x, y, trustedCanvasHit) => {
   // The title has a world and a live canvas before a hero owns any HUD.
   if (!running || !world.localSeat || loadingScreen.active) return null;
-  if (!reticleAllowed() || world.scene?.hudVeil || renderer.worldOnly || renderer.padAim
-    || dialogue.choosing || ui.storyCardOpen()) return null;
+  if (world.player.dead || world.player.downed || world.scene?.hudVeil || renderer.worldOnly) return null;
+  if (renderer.padAim || padPointer.active) return null;
+  if (ui.escapeMenuOpen || ui.couchJoinOpen || ui.muCardOpen || ui.storyCardOpen() || ui.minigameRunning()) return null;
   const target = hudSlotAt(x, y) ?? renderer.hudResourceAt(world.localSeat.id, x, y);
-  return target ? { world, target } : null;
+  if (!target || document.body.classList.contains('dnd-active')) return null;
+  // A direct pointer event on #game already hit-tested the canvas; re-check DOM
+  // occlusion only while a stationary cursor sits under open UI surfaces.
+  if (!trustedCanvasHit && (ui.uiBlocking() || dialogue.open) && document.elementFromPoint(x, y) !== canvas) {
+    return null;
+  }
+  hudHoverHit.world = world;
+  hudHoverHit.target = target;
+  return hudHoverHit;
 }, (actor, skill) => ui.hotbarSkillTooltip(actor, skill), () => renderer.hudClusterRects);
 // The rebind view captures pad buttons through these (panels never touch the
 // device layer directly — same altitude as its getSettings/saveSettings deps).

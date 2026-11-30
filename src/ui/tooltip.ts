@@ -272,6 +272,20 @@ export const TIP_CFG = {
   intentMs: 400,
   /** Continuous hover on the same gameplay HUD target. */
   hudIntentMs: 1000,
+  /** Bounded layout height (px before --ui-scale) so dense hotbar cards stay compact and auto-scroll. */
+  hudMaxHeightPx: 280,
+  /** Initial pause at the top of an overflowing hotbar tooltip before downward scroll begins. */
+  hudScrollTopMs: 2200,
+  /** Pause at the bottom of an overflowing hotbar tooltip before looping back to the top. */
+  hudScrollBottomMs: 2200,
+  /** Soft fade transition when looping an overflowing hotbar tooltip back to the top. */
+  hudScrollFadeMs: 360,
+  /** Extra upward travel (layout px) so the last line clears the bottom feather mask during the bottom hold. */
+  hudScrollTailPx: 10,
+  /** Minimum downward travel duration so small overflows still glide gently. */
+  hudScrollMinTravelMs: 2400,
+  /** Steady downward reading speed for overflowing hotbar tooltips (layout px/sec). */
+  hudScrollPxPerSec: 24,
   /** Refresh a visible skill preview as temporary effects change. */
   liveRefreshMs: 500,
   crossingMs: 240,

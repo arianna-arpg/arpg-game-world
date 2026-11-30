@@ -164,9 +164,15 @@ already displayed card. Tooltip width is intrinsic and capped to the scaled
 viewport, so following the pointer near an edge does not reflow its text.
 
 Hover over an occupied hotbar slot for one second to see its equipped skill,
-effects, and linked supports. The card sits above the slot. Full detail adds
-the build's effect breakdown and support descriptions. Scroll over the icon
-to read a long card. Clicking or holding the icon casts the skill immediately.
+effects, and linked supports. The card sits above the slot and remains
+available while Inventory, Reliquary, shops, or other workspace panels are open
+as long as the slot itself is uncovered; pause, modal covers, and active drags
+dismiss it. Full detail adds the build's effect breakdown and support
+descriptions. Text wraps dynamically inside a bounded frame with no visible
+scrollbar; longer cards keep the title pinned and scroll their body downward
+automatically (respecting reduced motion), while scrolling the wheel over the
+icon hands control to manual reading. Clicking or holding the icon casts the
+skill immediately.
 Moving within one slot, orb, or defense arc keeps its hover time. Moving to
 another starts a fresh wait. Hover a defense track or its emblem to see that
 stat's live value and state. The life orb shows life and defensive pools. The
