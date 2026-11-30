@@ -85,6 +85,14 @@ export interface PanZoomHost {
    *  Fires `true` BEFORE `apply()` so heavy SVG surfaces can swap to cached
    *  raster layers before any viewBox invalidation hits layout. */
   onViewportGesture?(active: boolean): void;
+  /** Active strictly while pointer-dragging past `dragThresholdPx` (never wheel). */
+  onPanDrag?(active: boolean): void;
+  /** When true, skip mutating `svg.style.cursor` on drag start/end so 50,000+
+   *  SVG descendants never pay an inherited-style recalculation. */
+  preserveCursor?: boolean;
+  /** Optional untransformed viewport dimensions when `svg` itself is scaled on
+   *  the GPU compositor during active wheel-zoom / drag-pan gestures. */
+  viewportSize?(): { width: number; height: number };
 }
 
 /** `buttons` bitmask bit for a `button` index (0→1, 1→4, 2→2, 3→8, 4→16). */
@@ -114,9 +122,10 @@ export function attachPanZoom(
   host: PanZoomHost,
   cfg: PanZoomConfig = PANZOOM_DEFAULTS,
 ): void {
-  observeSvgSize(svg);
+  if (!host.viewportSize) observeSvgSize(svg);
 
   const getRect = (): { width: number; height: number } => {
+    if (host.viewportSize) return host.viewportSize();
     let rect = rectCache.get(svg);
     if (!rect || rect.width === 0) {
       const r = svg.getBoundingClientRect();
@@ -139,6 +148,7 @@ export function attachPanZoom(
     const next = dragActive || wheelTimer !== null;
     if (next === gestureActive) return;
     gestureActive = next;
+    svg.toggleAttribute('data-panzoom-gesture', next);
     host.onViewportGesture?.(next);
   };
 
@@ -222,8 +232,11 @@ export function attachPanZoom(
     const id = pointerId, target = capture;
     pointerId = null; capture = null;
     try { target?.releasePointerCapture(id); } catch { /* already released */ }
-    svg.style.cursor = cfg.cursorIdle;
-    dragActive = false;
+    if (!host.preserveCursor) svg.style.cursor = cfg.cursorIdle;
+    if (dragActive) {
+      dragActive = false;
+      host.onPanDrag?.(false);
+    }
     host.onDragState?.(false);
     syncGesture();
   };
@@ -259,8 +272,12 @@ export function attachPanZoom(
     if (host.ignore && (e.target as Element).closest(host.ignore)) return;
     if (!cfg.panButtons.includes(e.button)) return;
     e.preventDefault(); // MMB pan must not arm the browser's autoscroll
-    const r = svg.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) rectCache.set(svg, { width: r.width, height: r.height });
+    if (host.viewportSize) {
+      host.viewportSize();
+    } else if (!rectCache.has(svg)) {
+      const r = svg.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) rectCache.set(svg, { width: r.width, height: r.height });
+    }
     pointerId = e.pointerId; heldButton = BUTTON_BIT[e.button] ?? 0;
     moved = false; lastX = e.clientX; lastY = e.clientY;
     downX = e.clientX; downY = e.clientY;
@@ -280,7 +297,7 @@ export function attachPanZoom(
         return;
       }
       moved = true; suppressClick = true;
-      svg.style.cursor = cfg.cursorDrag;
+      if (!host.preserveCursor) svg.style.cursor = cfg.cursorDrag;
       // Once committed to a drag, clicks are suppressed; move pointer capture
       // to the standing SVG before onViewportGesture may swap child layers.
       if (capture && capture !== svg && pointerId !== null) {
@@ -293,6 +310,7 @@ export function attachPanZoom(
         }
       }
       dragActive = true;
+      host.onPanDrag?.(true);
       syncGesture();
     }
     pendingPxDx += e.clientX - lastX;

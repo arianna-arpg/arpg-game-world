@@ -221,7 +221,13 @@
     #skills-panel { display:flex; flex-direction:column; padding:10px 12px; overflow:hidden; }
     #skills-panel > :not(.build-scroll) { flex-shrink:0; }
     .build-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; font-size:12px; padding-right:4px; }
-    /* Inventory supplies every development page's seat and available space. */
+    /* Inventory supplies every development page's seat and available space.
+       Registering --build-* as non-inherited keeps moving/resizing #inventory from
+       propagating custom-property style recalcs down #passive-tree's 50k+ SVG nodes. */
+    @property --build-left { syntax: "*"; inherits: false; initial-value: 0px; }
+    @property --build-top { syntax: "*"; inherits: false; initial-value: 0px; }
+    @property --build-width { syntax: "*"; inherits: false; initial-value: 520px; }
+    @property --build-height { syntax: "*"; inherits: false; initial-value: 600px; }
     .panel.inventory-page, #char-sheet.inventory-page { left:var(--build-left); right:auto; top:var(--build-top);
       width:var(--build-width); max-height:var(--build-height); transform:none; overflow-y:auto; }
     .container-panel { display:flex; flex-direction:column; padding:10px 12px; }

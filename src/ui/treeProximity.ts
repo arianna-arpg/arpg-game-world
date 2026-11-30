@@ -15,6 +15,50 @@ function packCell(gx: number, gy: number): number {
 
 const indices = new WeakMap<SVGSVGElement, { selector: string; index: Index | null }>();
 
+/** Pre-seed the 2D spatial hash from already-indexed circles so the very first
+ *  proximity hover runs in O(1) without walking 51,000+ SVG elements. */
+export function seedTreeProximityCircles(
+  svg: SVGSVGElement,
+  selector: string,
+  circles: Iterable<SVGCircleElement>,
+  layered = false,
+): void {
+  const index: Index = new Map();
+  let defaultBucket: FrameBucket | undefined;
+  for (const el of circles) {
+    const frame: SVGGraphicsElement = layered ? (el.closest<SVGGElement>('[data-star-band]') ?? svg) : svg;
+    let bucket: FrameBucket | undefined;
+    if (frame === svg) {
+      if (!defaultBucket) {
+        defaultBucket = { grid: new Map(), all: [] };
+        index.set(svg, defaultBucket);
+      }
+      bucket = defaultBucket;
+    } else {
+      bucket = index.get(frame);
+      if (!bucket) {
+        bucket = { grid: new Map(), all: [] };
+        index.set(frame, bucket);
+      }
+    }
+    const x = el.cx.baseVal.value, y = el.cy.baseVal.value;
+    const cand: Candidate = { el, x, y };
+    bucket.all.push(cand);
+    const gx = Math.floor(x / CELL_SIZE), gy = Math.floor(y / CELL_SIZE);
+    if (gx >= -CELL_OFFSET && gx < CELL_OFFSET && gy >= -CELL_OFFSET && gy < CELL_OFFSET) {
+      const key = packCell(gx, gy);
+      const cell = bucket.grid.get(key);
+      if (cell) cell.push(cand);
+      else bucket.grid.set(key, [cand]);
+    }
+  }
+  indices.set(svg, { selector, index });
+}
+
+export function invalidateTreeProximity(svg: SVGSVGElement): void {
+  indices.delete(svg);
+}
+
 function circleIndex(svg: SVGSVGElement, selector: string): Index | null {
   const cached = indices.get(svg);
   if (cached?.selector === selector) return cached.index;
@@ -48,6 +92,7 @@ function circleIndex(svg: SVGSVGElement, selector: string): Index | null {
 
 export function nearestTreeTarget(svg: SVGSVGElement, selector: string, point: { clientX: number; clientY: number },
   radius: number, held: Element | null = null, stick = 1): SVGElement | null {
+  if (svg.hasAttribute('data-panzoom-gesture')) return null;
   let best: SVGElement | null = null, distance = radius;
   function consider(el: SVGElement, x: number, y: number): void {
     const d = Math.hypot(point.clientX - x, point.clientY - y) * (el === held ? stick : 1);

@@ -62,7 +62,7 @@
    Paused is the default until the case intersects its visible scrolling area. */
 .relic-casket .relic-ambient-motion { animation-play-state:paused; }
 .relic-casket[data-relic-awake=true][data-ambient-running=true] .relic-ambient-motion { animation-play-state:running; }
-:is(.hidden,.folio-shelved) .relic-casket .relic-ambient-motion { animation-play-state:paused; }
+:is(#oracle-menu,#inventory,.container-panel):is(.hidden,.folio-shelved) .relic-casket .relic-ambient-motion { animation-play-state:paused; }
 [data-relic-awake=false] .relic-casket-ambience,[data-relic-awake=false] .relic-arcana { opacity:.16; }
 [data-relic-awake=false] .relic-ambient-motion { animation:none; }
 @keyframes relic-seal-turn { from { transform:rotate(0turn); } to { transform:rotate(1turn); } }
