@@ -22,7 +22,7 @@ import { SkillInputOrder } from './skillInputOrder';
 import { markBodyAction } from './bodyAction';
 import { markBodyWalk } from './bodyWalk';
 import { bagSkillSupport } from './gemitems';
-import { skillInstanceName, treeInstanceNodeRanks, treePointBudget } from './skillEmpowerment';
+import { applyUnawakenedPassiveParity, skillInstanceName, treeInstanceNodeRanks, treePointBudget } from './skillEmpowerment';
 import { skillMergePlan } from './skillMerge';
 import { updateCastAim } from './castAim';
 import { MECHANIC_FIELD_KINDS, deathBurstVoice, mechanicBurst, mechanicLink, procImpactVoice, type MechanicField, type MechanicLink } from '../data/mechanicVisuals';
@@ -196,7 +196,11 @@ import { MONSTER_THEMES } from '../data/infrequents';
 import { VENDORS, VENDOR_CFG, type VendorDef } from '../data/vendors';
 import { ITEM_BASES } from '../data/itembases';
 import { treeSpentCount } from './skilltree'; // THE SKILL-TREE GRAPH — ranked spends (pickTreeNode)
-import { awakenMemoryFromDrop, memoryCommissionReady, memoryProgressionOpen, memorySecondaryOpen, type MemoryAccess } from '../meta/memoryUnlocks';
+import {
+  awakenMemoryFromDrop, awakenMemoryFromFontMerge, memoryProgressionOpen,
+  memoryProven, memorySecondaryOpen, memorySecondaryOwned, proveMemoryFromLevel, provenLegendaryPool,
+  type MemoryAccess,
+} from '../meta/memoryUnlocks';
 import { MEMORY_UNLOCK_CFG, type MemorySecondaryMechanic } from '../data/memoryUnlocks';
 import { powerProgressionRefusal } from '../data/powerProgression';
 import { SKILL_LIST, SKILLS } from '../data/skills';
@@ -4806,6 +4810,7 @@ export class World {
     // before it folds — a retuned frame, a lost rung, an unknown container
     // all evict to the bag (or the floor), never silently.
     this.reconcileContainers(seat);
+    this.reconcileSeatMemoryProgress(seat);
     this.recalcSeat(seat);
     hero.fillResources();
     this.markMetaDirty(seat);
@@ -23562,6 +23567,7 @@ export class World {
       this.stashedCompanions = this.stashedCompanions.filter(s => s.skillId !== inst.def.id);
       this.restoreCompanions(stashed.map(s => ({ ...s, downed: true })), seat.actor);
     }
+    this.reconcileSeatMemoryProgress(seat);
     this.markMetaDirty(seat);
     return true;
   }
@@ -23752,6 +23758,13 @@ export class World {
     for (const item of plan.taken) removeFromBag(m.items, item.uid);
     this.grantSkillGemItem(seat, plan.result, true);
     for (const support of pried) this.grantSupportGemItem(seat, support, true);
+    if (plan.result.rarity === 'legendary' && this.metaProgressionActive()) {
+      const wasSealed = this.memorySecondaryRefusal(skillId) !== null;
+      if (awakenMemoryFromFontMerge(this.account, skillId, plan.result.rarity)) {
+        this.accountDirty = true;
+        if (wasSealed && !this.memorySecondaryRefusal(skillId)) this.noteSkillAwakened(skillId);
+      }
+    }
     this.charDirty = true;
     this.text(vec(p.pos.x, p.pos.y - 40),
       skillInstanceName(plan.result) + ' reforged — ' + SKILL_RARITIES[plan.result.rarity!].label,
@@ -23810,6 +23823,7 @@ export class World {
     this.dismissSummonToggle(p, inst.def.id);
     this.clearSummonTreeBodies(p, inst);
     this.clearTreeFields(p, inst);
+    this.clearSkillTreeFirstOpenGlow(skillId);
     const retiredTrigger = instanceTrigger(inst);
     inst.treeNodes = undefined;
     if (retiredTrigger !== instanceTrigger(inst) && inst.state) {
@@ -25947,8 +25961,11 @@ export class World {
       // THE OFFERED GRADE (2026-09-12): a board-named Memory is a STATED
       // reward, so it rolls the board's own ladder (never below its floor —
       // BOUNTY_BOARD_CFG.lanes.gem.rarityWeights), seeded per posting like
-      // the rest of the pay. The card printed the floor; the pay honors it.
-      const inst = makeSkillGem(def, 1, rollSkillRarityWeighted(rng.next(), BOUNTY_BOARD_CFG.lanes.gem.rarityWeights));
+      // the rest of the pay. Un-proven skills cap at Rare (still honoring
+      // "Magic or finer"), while Proven skills can roll Legendary & Awaken.
+      let rarity = rollSkillRarityWeighted(rng.next(), BOUNTY_BOARD_CFG.lanes.gem.rarityWeights);
+      if (rarity === 'legendary' && !memoryProven(this.account, 'skill', def.id)) rarity = 'rare';
+      const inst = makeSkillGem(def, 1, rarity);
       this.dropGearAt(at, makeSkillGemItem(inst), undefined, true);
       // THE MINT LAW: a board-paid Memory is a genuine mint site — the
       // drop index feeds, the Standing Order keeps its food.
@@ -29618,6 +29635,13 @@ export class World {
         this.failNote(this.player, 'questReward', 'Make room in your pack, then choose your reward again.');
         return;
       }
+      if (choice.skillId && q.reward.skillChoice?.rarity === 'legendary' && this.metaProgressionActive()) {
+        const wasSealed = this.memorySecondaryRefusal(choice.skillId) !== null;
+        if (awakenMemoryFromDrop(this.account, choice.skillId, 'legendary')) {
+          this.accountDirty = true;
+          if (wasSealed && !this.memorySecondaryRefusal(choice.skillId)) this.noteSkillAwakened(choice.skillId);
+        }
+      }
     }
     // A GENERATED posting's payout (the taken hand still seated — turnInBounty
     // removes it after this returns): the shared-stamp branch below.
@@ -29970,11 +29994,38 @@ export class World {
     }
     if (!inst || inst.level >= skillMaxLevel(inst.def)) return false;
     if (!this.spendAbilityEssence(seat, skillLevelAbilityCost(inst.level + 1), 'abilvl:' + skillId)) return false;
+    const wasSealed = this.memorySecondaryRefusal(skillId) !== null;
     inst.level++;
-    // A COMPLETED BAND mints an Ability point (bandPointsAt — derived,
-    // never stored). A tree-wearing skill banks the milestone pip; the
-    // popup waits for the disciplined calm (updateTreePips).
-    if (inst.def.tree && !this.memorySecondaryRefusal(skillId) && bandPointsAt(inst.level) > bandPointsAt(inst.level - 1)) {
+    if (this.metaProgressionActive() && proveMemoryFromLevel(this.account, skillId, inst.level)) {
+      this.accountDirty = true;
+    }
+    const nowSealed = this.memorySecondaryRefusal(skillId) !== null;
+    if (nowSealed) {
+      // Invisible passive parity: leveled unawakened Arts silently receive their
+      // band points in the authored empowermentPassive slot(s).
+      if (applyUnawakenedPassiveParity(inst)) this.recalcSeat(seat);
+    } else if (wasSealed) {
+      // Converging route completed on level-up (dormant Legendary + Level 5 + Odyssey 2).
+      this.noteSkillAwakened(skillId);
+      if (inst.def.tree) {
+        if (treePointBudget(inst).free > 0) {
+          const queue = this.pendingTreePips.get(seat.id) ?? [];
+          if (!queue.includes(skillId)) {
+            queue.push(skillId);
+            this.pendingTreePips.set(seat.id, queue);
+          }
+          (inst.state ??= {}).treeAwokeAt = this.time;
+        }
+        this.flashes.push({
+          fx: worldMoment('treeAwakens'), recoveryCueTier: seat.actor.tier,
+          pos: vec(seat.actor.pos.x, seat.actor.pos.y), radius: seat.actor.radius + 14,
+          color: '#d8b86a', life: 0.9, maxLife: 0.9,
+        });
+      }
+    } else if (inst.def.tree && bandPointsAt(inst.level) > bandPointsAt(inst.level - 1)) {
+      // A COMPLETED BAND mints an Ability point (bandPointsAt — derived,
+      // never stored). A tree-wearing skill banks the milestone pip; the
+      // popup waits for the disciplined calm (updateTreePips).
       const queue = this.pendingTreePips.get(seat.id) ?? [];
       if (!queue.includes(skillId)) {
         queue.push(skillId);
@@ -35022,7 +35073,101 @@ export class World {
     const open = this.netMemoryAccess && remote !== undefined
       ? remote === null || remote.includes(skillId)
       : memorySecondaryOpen(this.account, 'skill', skillId, mechanic);
-    return open ? null : 'Awaken this art through a legendary find or the Vault.';
+    if (open) return null;
+    if (mechanic === 'commission') return `Reach Level ${MEMORY_UNLOCK_CFG.secondary.provenLevel} with this art to open commissioning.`;
+    return `Reach Level ${MEMORY_UNLOCK_CFG.secondary.provenLevel} with this art and obtain a Legendary copy to awaken it.`;
+  }
+
+  /** Host-aware commission eligibility (respects netMemoryAccess on remote co-op shells). */
+  commissionReady(kind: 'skill' | 'support', id: string): boolean {
+    if (!(this.netMemoryAccess?.progression ?? memoryProgressionOpen(this.account))) return false;
+    const unlocked = kind === 'skill'
+      ? isSkillUnlockedForDrop(this.account, id)
+      : isSupportUnlockedForDrop(this.account, id);
+    if (!unlocked) return false;
+    if (kind === 'skill') return this.memorySecondaryRefusal(id, 'commission') === null;
+    return (this.account.ledger[gemDropKey(id)] ?? 0) >= VENDOR_CFG.commission.need;
+  }
+
+  /** Reconcile Proven receipts & invisible passive parity on loaded/seated skills. */
+  reconcileSeatMemoryProgress(seat: Seat): void {
+    let changed = false;
+    for (const inst of seat.meta.knownSkills.values()) {
+      if (this.metaProgressionActive() && proveMemoryFromLevel(this.account, inst.def.id, inst.level)) {
+        this.accountDirty = true;
+      }
+      if (inst.def.tree && this.memorySecondaryRefusal(inst.def.id) !== null) {
+        if (applyUnawakenedPassiveParity(inst)) changed = true;
+      }
+    }
+    if (changed) {
+      this.recalcSeat(seat);
+      this.charDirty = true;
+    }
+  }
+
+  /** Called ONLY when a skill transitions from unawakened → awakened.
+   *  Flags the one-shot SHOW-don't-TELL glow exclusively when the player owns
+   *  (seated OR in bag during Font merge) a max-level (L20) copy whose passive
+   *  parity left 0 free points. */
+  noteSkillAwakened(skillId: string): void {
+    if (this.memorySecondaryRefusal(skillId) !== null) return;
+    const qualifies = (inst: SkillInstance | null | undefined): boolean =>
+      !!inst?.def.tree && inst.def.id === skillId
+      && inst.level >= skillMaxLevel(inst.def) && treePointBudget(inst).free === 0;
+    for (const seat of this.seats) {
+      let hit = qualifies(seat.meta.knownSkills.get(skillId));
+      if (!hit) {
+        for (const item of bagGemItems(seat.meta.items)) {
+          if (qualifies(skillOfGemItem(item))) { hit = true; break; }
+        }
+      }
+      if (hit) {
+        if (!this.account.awakenedTreeNotice.has(skillId)) {
+          this.account.awakenedTreeNotice.add(skillId);
+          this.accountDirty = true;
+        }
+        break;
+      }
+    }
+  }
+
+  /** Called when Odyssey Stage 2 opens global Awakening for the first time. */
+  noteGlobalAwakeningOpened(): void {
+    const ids = new Set<string>();
+    for (const seat of this.seats) {
+      for (const skillId of seat.meta.knownSkills.keys()) ids.add(skillId);
+      for (const item of bagGemItems(seat.meta.items)) {
+        const sp = skillGemPayloadOf(item);
+        if (sp) ids.add(sp.skillId);
+      }
+    }
+    for (const skillId of ids) {
+      if (!this.memorySecondaryRefusal(skillId)) this.noteSkillAwakened(skillId);
+    }
+  }
+
+  /** True strictly for the edge case: skill just Awakened at max level (L20)
+   *  with 0 free points, and its tree has not yet been opened once. */
+  skillTreeFirstOpenGlow(seat: Seat, skillId: string): boolean {
+    if (!this.account.awakenedTreeNotice.has(skillId)) return false;
+    if (this.memorySecondaryRefusal(skillId) !== null) return false;
+    const inst = seat.meta.knownSkills.get(skillId);
+    return !!inst?.def.tree && inst.level >= skillMaxLevel(inst.def) && treePointBudget(inst).free === 0;
+  }
+
+  hasSkillTreeFirstOpenGlow(seat: Seat): boolean {
+    for (const skillId of seat.meta.knownSkills.keys()) {
+      if (this.skillTreeFirstOpenGlow(seat, skillId)) return true;
+    }
+    return false;
+  }
+
+  /** Permanently resolves the Level-20 first-open glow the moment the tree opens. */
+  clearSkillTreeFirstOpenGlow(skillId: string): boolean {
+    if (!this.account.awakenedTreeNotice.delete(skillId)) return false;
+    this.accountDirty = true;
+    return true;
   }
 
   setSummonSchools(skillId: string, choices: string[], seat: Seat = this.localSeat): void {
@@ -35060,6 +35205,7 @@ export class World {
     if (why) { this.failNote(seat.actor, skillId + ':treepick', why); return; }
     if (inst.def.delivery.type === 'summon') this.clearSummonTreeBodies(seat.actor, inst);
     this.clearTreeFields(seat.actor, inst);
+    this.clearSkillTreeFirstOpenGlow(skillId);
     inst.treeNodes = [...(inst.treeNodes ?? []), nodeId];
     // A spent point may carry a graft — the derived lane rebuilds now.
     this.recalcSeat(seat);
@@ -50612,18 +50758,62 @@ export class World {
     return gemFloorFor(this.zone.tileset);
   }
 
+  /** Currently equipped (seated) skill ids for a seat (or all active seats). */
+  private equippedSkillIds(seat?: Seat): Set<string> {
+    const out = new Set<string>();
+    const seats = seat ? [seat] : this.seats;
+    for (const s of seats) {
+      for (const inst of s.actor.skills) if (inst) out.add(inst.def.id);
+    }
+    return out;
+  }
+
+  /** Shared curated-Legendary picker for Memories, direct drops, Bounties, and Quests.
+   *  Filters `pool` to Proven Arts (Level 5+ on any rarity), weights currently equipped
+   *  Proven Arts by `equippedLegendaryWeight`, and optionally prefers unawakened Arts
+   *  (for high-stakes Bounties & Quests). Returns null if no Proven Arts exist in `pool`. */
+  rollCuratedLegendarySkill(
+    pool: readonly SkillDef[],
+    rng: { next(): number },
+    opts?: {
+      seat?: Seat;
+      weightOf?: (s: SkillDef) => number;
+      bias?: SkillTag[];
+      preferUnawakenedMult?: number;
+    },
+  ): SkillDef | null {
+    const proven = provenLegendaryPool(this.account, pool, s => s.id);
+    if (proven.length === 0) return null;
+    const equipped = this.equippedSkillIds(opts?.seat);
+    const eqMult = Math.max(1, MEMORY_UNLOCK_CFG.secondary.equippedLegendaryWeight);
+    const unawakenedMult = Math.max(1, opts?.preferUnawakenedMult ?? 1);
+    const w = this.gemWeights(
+      proven,
+      s => s.tags,
+      s => (opts?.weightOf ? opts.weightOf(s) : (s.dropWeight ?? 100))
+        * (equipped.has(s.id) ? eqMult : 1)
+        * (unawakenedMult > 1 && !memorySecondaryOwned(this.account, 'skill', s.id) ? unawakenedMult : 1),
+      opts?.bias,
+    );
+    return pickSeeded(proven, w, rng as Rng);
+  }
+
   /** DROP-AT-1 (docs/design/skill-modes.md §2, ruled): every skill gem
    *  mints at level 1 — leveling is the Ability Essence economy's job, so
-   *  a find is a SHAPE (skill × rarity), never a pre-walked ladder. (The
-   *  old GEM_DROP_CFG.preLevel deep-zone roll retired with M-ECON.) */
+   *  a find is a SHAPE (skill × rarity), never a pre-walked ladder.
+   *  Rarity rolls FIRST: Legendary pulls exclusively from Proven Arts
+   *  (weighted toward equipped Arts), stepping down to Rare when empty. */
   rollSkillGem(bias?: SkillTag[], atLevel = this.zone.level, floor?: GemFloor, ceiling?: SkillRarity): SkillInstance {
     const pool = this.skillDropPool(atLevel, floor);
+    let rarity = rollSkillRarity(Math.random(), ceiling);
+    const baseW = (s: SkillDef): number => (s.dropWeight ?? 100) * (floor?.skills.has(s.id) ? GEM_DROP_CFG.floorMult : 1);
+    if (rarity === 'legendary') {
+      const picked = this.rollCuratedLegendarySkill(pool, { next: () => Math.random() }, { weightOf: baseW, bias });
+      if (picked) return makeSkillGem(picked, 1, 'legendary');
+      rarity = 'rare';
+    }
     const owned = this.carriedGemIds().skills;
-    const skillDef = this.pickGem(pool, s => s.tags,
-      // THE GEM FLOOR's lean: the country's own gems roll at ×floorMult here.
-      s => (s.dropWeight ?? 100) * (floor?.skills.has(s.id) ? GEM_DROP_CFG.floorMult : 1), bias,
-      s => owned.has(s.id)) ?? pick(pool);
-    const rarity = rollSkillRarity(Math.random(), ceiling);
+    const skillDef = this.pickGem(pool, s => s.tags, baseW, bias, s => owned.has(s.id)) ?? pick(pool);
     return makeSkillGem(skillDef, 1, rarity);
   }
 
@@ -50674,7 +50864,11 @@ export class World {
    *  the next scheduled save otherwise — the bestiary's cadence). */
   private noteGemDrop(gemId: string, skillRarity?: SkillInstance['rarity']): void {
     if (!this.metaProgressionActive()) return;
-    if (awakenMemoryFromDrop(this.account, gemId, skillRarity)) this.accountDirty = true;
+    const wasSealed = this.memorySecondaryRefusal(gemId) !== null;
+    if (awakenMemoryFromDrop(this.account, gemId, skillRarity)) {
+      this.accountDirty = true;
+      if (wasSealed && !this.memorySecondaryRefusal(gemId)) this.noteSkillAwakened(gemId);
+    }
     const key = gemDropKey(gemId);
     const after = (this.account.ledger[key] ?? 0) + 1;
     this.account.ledger[key] = after;
@@ -50894,14 +51088,18 @@ export class World {
     const floored = floor && (floor.skills.size > 0 || floor.supports.size > 0) ? floor : undefined;
     const skillW = (s: SkillDef): number => (s.dropWeight ?? 100) * (floored?.skills.has(s.id) ? GEM_DROP_CFG.floorMult : 1);
     const supportW = (d: SupportDef): number => d.weight * (floored?.supports.has(d.id) ? GEM_DROP_CFG.floorMult : 1);
+    // Dedicated foreordained rarity stream off unit.s so rarity-first rolls never
+    // perturb skill selection and reload determinism holds across pool growth.
+    const rarityRng = new Rng((Math.floor(seedLaneFrac(unit.s, 'rarity') * 0x100000000)) >>> 0);
     // THE PROMISE: a pinned unit recalls to its sealed gem VERBATIM while the
-    // registry knows it — the pinned rarity and level, else the seeded cut's
-    // own rarity roll at level 1. A vanished id falls through to the wild
-    // cut below (never a silent nothing).
+    // registry knows it — an explicitly pinned rarity is honored, else the seeded
+    // cut's rarity rolls first (capped at Rare if the pinned skill is not yet Proven).
     if (unit.g) {
       const rng = new Rng(unit.s);
       if (unit.g.k === 'skill' && SKILLS[unit.g.id]) {
-        return { kind: 'skill', def: SKILLS[unit.g.id], rarity: unit.g.r ?? rollSeededRarity(rng, lean, unit.ceiling), level: unit.g.l ?? 1 };
+        let rarity = unit.g.r ?? rollSeededRarity(rarityRng, lean, unit.ceiling);
+        if (!unit.g.r && rarity === 'legendary' && !memoryProven(this.account, 'skill', unit.g.id)) rarity = 'rare';
+        return { kind: 'skill', def: SKILLS[unit.g.id], rarity, level: unit.g.l ?? 1 };
       }
       if (unit.g.k === 'support' && SUPPORTS[unit.g.id]) {
         return { kind: 'support', def: SUPPORTS[unit.g.id], level: unit.g.l ?? 1, rand: () => rng.next() };
@@ -50913,9 +51111,19 @@ export class World {
       const pool = this.skillDropPool(lvl, floored);
       const banner = pool.filter(s => attrs.some(a => (s.requirements?.[a] ?? 0) > 0));
       const lane = banner.length > 0 ? banner : pool;
+      let rarity = rollSeededRarity(rarityRng, lean, unit.ceiling);
+      if (rarity === 'legendary') {
+        const picked = this.rollCuratedLegendarySkill(lane, rng, { seat, weightOf: skillW });
+        if (picked) {
+          const capped = unit.d === MEMORY_TRADED_PROVENANCE && MEMORY_UNLOCK_CFG.secondary.brandtRareCapUntilAwakened
+            && this.memorySecondaryRefusal(picked.id, 'tree') !== null;
+          return { kind: 'skill', def: picked, rarity: capped ? 'rare' : 'legendary', level: 1 };
+        }
+        // Honor the player's chosen facet: step down to Rare if zero Proven Arts match it.
+        rarity = 'rare';
+      }
       const w = this.gemWeights(lane, s => s.tags, skillW);
       const def = pickSeeded(lane, w, rng)!;
-      const rarity = rollSeededRarity(rng, lean, unit.ceiling);
       return { kind: 'skill', def, rarity, level: 1 };
     }
     const rng = new Rng(unit.s);
@@ -50933,13 +51141,25 @@ export class World {
     const pool = this.skillDropPool(lvl, floored);
     const rung = this.memoryLeanOf(mdef, pool);
     const kitIds = new Set(rung.kit.map(s => s.id));
+    let rarity = rollSeededRarity(rarityRng, lean, unit.ceiling);
+    if (rarity === 'legendary') {
+      const weightOf = rung.rung === 'kit'
+        ? (s: SkillDef) => skillW(s) * (kitIds.has(s.id) ? MEMORY_CFG.kitMult : 1)
+        : skillW;
+      const picked = this.rollCuratedLegendarySkill(pool, rng, {
+        seat, weightOf, bias: rung.rung === 'bias' ? mdef?.gemBias : undefined,
+      });
+      if (picked) {
+        const capped = unit.d === MEMORY_TRADED_PROVENANCE && MEMORY_UNLOCK_CFG.secondary.brandtRareCapUntilAwakened
+          && this.memorySecondaryRefusal(picked.id, 'tree') !== null;
+        return { kind: 'skill', def: picked, rarity: capped ? 'rare' : 'legendary', level: 1 };
+      }
+      rarity = 'rare';
+    }
     const w = rung.rung === 'kit'
       ? this.gemWeights(pool, s => s.tags, s => skillW(s) * (kitIds.has(s.id) ? MEMORY_CFG.kitMult : 1))
       : this.gemWeights(pool, s => s.tags, skillW, rung.rung === 'bias' ? mdef?.gemBias : undefined);
     const def = pickSeeded(pool, w, rng)!;
-    // Rarity at the cut: the standing table, seeded, leaned by PROVENANCE
-    // (the boss lean is DEF-grain; the tier lean reads the sealed `e`).
-    const rarity = rollSeededRarity(rng, lean, unit.ceiling);
     return { kind: 'skill', def, rarity, level: 1 };
   }
 
@@ -52196,13 +52416,27 @@ export class World {
     return top === 'unique' ? 'legendary' : top;
   }
 
+  /** Per-skill rarity ceiling on a vendor counter: caps unawakened skills at Rare
+   *  so Brandt feeds deterministic Font merges without handing out free Awakenings. */
+  vendorSkillRarityCeiling(skillId: string, key?: string): SkillRarity | undefined {
+    const base = this.vendorMemoryCeiling(key);
+    if (!MEMORY_UNLOCK_CFG.secondary.brandtRareCapUntilAwakened || this.memorySecondaryRefusal(skillId, 'tree') === null) {
+      return base;
+    }
+    if (!base || base === 'legendary') return 'rare';
+    return base;
+  }
+
   /** Stock ceilings also guard old reserved rows and direct purchase intents. */
   vendorEntryAllowed(key: string, entry: VendorEntry): boolean {
     const policy = this.vendorStockPolicy(key);
     if (!policy) return true;
     const ceiling = this.vendorMemoryCeiling(key)!;
     const ranks = Object.keys(SKILL_RARITIES);
-    if (entry.kind === 'skill') return this.vendorGemsOpen() && ranks.indexOf(entry.inst.rarity ?? 'common') <= ranks.indexOf(ceiling);
+    if (entry.kind === 'skill') {
+      const skillCeiling = this.vendorSkillRarityCeiling(entry.inst.def.id, key) ?? ceiling;
+      return this.vendorGemsOpen() && ranks.indexOf(entry.inst.rarity ?? 'common') <= ranks.indexOf(skillCeiling);
+    }
     if (entry.kind === 'support') return this.vendorGemsOpen() && featureEnabled(this.account, FEATURE.BRANDT_SELL_SUPPORTS);
     if (memoryKindOf(entry.item)) return (!policy.memoriesRequire || featureEnabled(this.account, policy.memoriesRequire))
       && !!entry.item.mem?.every(u => u.ceiling && ranks.indexOf(u.ceiling) <= ranks.indexOf(ceiling));
@@ -52296,7 +52530,13 @@ export class World {
             // seeded swap, so the shelf's cuts are foreordained too.
             if (sd) { out.push({ kind: 'support', gem: mintSupportInstance(sd, 1) }); continue; }
           }
-          out.push({ kind: 'skill', inst: this.rollSkillGem(undefined, lvl, undefined, ceiling) });
+          const inst = this.rollSkillGem(undefined, lvl, undefined, ceiling);
+          const skillCeiling = this.vendorSkillRarityCeiling(inst.def.id, opts?.counter);
+          if (skillCeiling && inst.rarity === 'legendary' && skillCeiling !== 'legendary') {
+            out.push({ kind: 'skill', inst: makeSkillGem(inst.def, inst.level, skillCeiling) });
+          } else {
+            out.push({ kind: 'skill', inst });
+          }
         }
       }
     }
@@ -52371,7 +52611,7 @@ export class World {
     if (!hold) return;
     const c = hold.commission;
     if (!c || hold.locks.some(r => r.commission)
-      || !memoryCommissionReady(this.account, c.kind, c.id, VENDOR_CFG.commission.need)) { hold.watchedSec = this.time; return; }
+      || !this.commissionReady(c.kind, c.id)) { hold.watchedSec = this.time; return; }
     // THE WALL-TIME ANCHOR: beats to resolve = the lattice indices whose
     // spans END inside (watchedSec, now] under the CURRENT quantum. The
     // watch remembers seconds, never beat indices — a rush rung bought
@@ -52489,7 +52729,7 @@ export class World {
     if (c.kind === 'skill') {
       const def = SKILLS[c.id];
       if (!def) return null;
-      return { kind: 'skill', inst: makeSkillGem(def, 1, rollSkillRarity(rng.next(), this.vendorMemoryCeiling(key))) };
+      return { kind: 'skill', inst: makeSkillGem(def, 1, rollSkillRarity(rng.next(), this.vendorSkillRarityCeiling(c.id, key))) };
     }
     const def = SUPPORTS[c.id];
     if (!def) return null;
@@ -52561,7 +52801,7 @@ export class World {
     if (!unlocked) return false;
     const memoryWhy = gem.kind === 'skill' ? this.memorySecondaryRefusal(gem.id, 'commission') : null;
     if (memoryWhy) { this.failNote(seat.actor, 'vcomm:' + key, memoryWhy); return false; }
-    if (!memoryCommissionReady(this.account, gem.kind, gem.id, VENDOR_CFG.commission.need)) {
+    if (!this.commissionReady(gem.kind, gem.id)) {
       this.failNote(seat.actor, 'vcomm:' + key,
         `the drop index knows too few (${VENDOR_CFG.commission.need} finds needed)`);
       return false;

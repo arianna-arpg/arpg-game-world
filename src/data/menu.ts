@@ -233,3 +233,10 @@ registerMenuAttention({
   id: 'memory_recall_lesson', entry: 'inventory', kind: 'lesson',
   read: r => r.world.memoryRecallLesson(r.seat),
 });
+
+/** One-shot SHOW-don't-TELL glow when a Level-20 Art just Awakened with 0 free points.
+ *  Clears permanently the moment that skill's tree is opened for the first time. */
+registerMenuAttention({
+  id: 'awakened_l20_tree', entry: 'inventory', kind: 'lesson',
+  read: r => r.seat === r.world.localSeat && r.world.hasSkillTreeFirstOpenGlow(r.seat),
+});

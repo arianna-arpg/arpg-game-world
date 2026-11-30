@@ -51,12 +51,26 @@ export function memoryDiscovered(a: Account, kind: MemoryKind, id: string): bool
   return kind === 'skill' ? isSkillUnlockedForDrop(a, id) : isSupportUnlockedForDrop(a, id);
 }
 
+/** True once the Art has reached provenLevel (default 5) on any rarity — unlocks Legendary drops & commissioning. */
+export function memoryProven(a: Account, kind: MemoryKind, id: string): boolean {
+  return a.memoryProven.has(memoryKey(kind, id))
+    || (MEMORY_UNLOCK_CFG.debugCodexBypassesSecondary && a.features.has(FEATURE.UNLOCK_ALL_GEMS));
+}
+
+/** True once a Legendary copy has been obtained via field drop, Font merge, or Bounty/Quest. */
+export function memoryLegendaryOwned(a: Account, kind: MemoryKind, id: string): boolean {
+  return a.memorySecondary.has(memoryKey(kind, id))
+    || (MEMORY_UNLOCK_CFG.debugCodexBypassesSecondary && a.features.has(FEATURE.UNLOCK_ALL_GEMS));
+}
+
+/** Converging Awakening predicate: Odyssey 2 AND Proven (Level 5) AND Legendary obtained. */
 export function memorySecondaryOwned(a: Account, kind: MemoryKind, id: string): boolean {
-  return memoryProgressionOpen(a) && (a.memorySecondary.has(memoryKey(kind, id))
+  const key = memoryKey(kind, id);
+  return memoryProgressionOpen(a) && ((a.memorySecondary.has(key) && a.memoryProven.has(key))
     || (MEMORY_UNLOCK_CFG.debugCodexBypassesSecondary && a.features.has(FEATURE.UNLOCK_ALL_GEMS)));
 }
 
-/** Legendary receipts can predate the milestone; their access becomes live here. */
+/** Legendary & Proven receipts can predate the Odyssey 2 milestone; access becomes live here. */
 export function memoryProgressionOpen(a: Account): boolean {
   return powerProgressionOpen(a.ledger, 'awakening')
     || (MEMORY_UNLOCK_CFG.debugCodexBypassesSecondary && a.features.has(FEATURE.UNLOCK_ALL_GEMS));
@@ -65,14 +79,21 @@ export function memoryProgressionOpen(a: Account): boolean {
 /** One switch per mechanic; future prestige consumers use this same read. */
 export function memorySecondaryOpen(a: Account, kind: MemoryKind, id: string, mechanic: MemorySecondaryMechanic): boolean {
   if (MEMORY_UNLOCK_CFG.secondary.mechanics[mechanic] && !memoryProgressionOpen(a)) return false;
-  return !MEMORY_UNLOCK_CFG.secondary.mechanics[mechanic] || !MEMORY_UNLOCK_CFG.secondary.kinds.includes(kind)
-    || memorySecondaryOwned(a, kind, id);
+  if (!MEMORY_UNLOCK_CFG.secondary.mechanics[mechanic] || !MEMORY_UNLOCK_CFG.secondary.kinds.includes(kind)) return true;
+  // Brandt's Standing Order opens at Proven (Level 5) so players can commission Rare fodder for Font Awakening.
+  if (mechanic === 'commission') return memoryProven(a, kind, id);
+  return memorySecondaryOwned(a, kind, id);
 }
 
 export function memoryCommissionReady(a: Account, kind: MemoryKind, id: string, need: number): boolean {
   if (!memoryProgressionOpen(a) || !memoryDiscovered(a, kind, id)) return false;
   return MEMORY_UNLOCK_CFG.secondary.mechanics.commission && MEMORY_UNLOCK_CFG.secondary.kinds.includes(kind)
-    ? memorySecondaryOwned(a, kind, id) : (a.ledger[gemDropKey(id)] ?? 0) >= need;
+    ? memoryProven(a, kind, id) : (a.ledger[gemDropKey(id)] ?? 0) >= need;
+}
+
+/** Shared filter for curated Legendary pools (Memories, direct drops, Bounties, Quests). */
+export function provenLegendaryPool<T>(a: Account, pool: readonly T[], idOf: (item: T) => string): T[] {
+  return pool.filter(item => memoryProven(a, 'skill', idOf(item)));
 }
 
 function baseMemoryCandidates(a: Account, def: MemoryUnlockDef): MemoryCandidate[] {
@@ -128,7 +149,11 @@ export function grantMemoryUnlock(
   if (def.tier === 'discovery') {
     (picked.kind === 'skill' ? a.unlockedSkills : a.unlockedSupports).add(picked.id);
     if (picked.kind === 'skill') a.explicitSkillUnlocks.add(picked.id);
-  } else a.memorySecondary.add(memoryKey(picked.kind, picked.id));
+  } else {
+    const key = memoryKey(picked.kind, picked.id);
+    a.memorySecondary.add(key);
+    a.memoryProven.add(key);
+  }
 
   let bannerMeta: Pick<MemoryReceipt, 'bannerId' | 'featured' | 'spotlight'> = {};
   if (def.tier === 'discovery' && activeBanner && activeBanner.cadence !== 'standard') {
@@ -162,8 +187,19 @@ export function grantMemoryUnlock(
   return receipt;
 }
 
-/** Genuine legendary receipts only; never purchases or transfers. Before the
- * milestone these are dormant, retained across saves even if the gem is lost. */
+/** Stamps the Proven receipt once an Art reaches provenLevel (default 5) on any rarity. */
+export function proveMemoryFromLevel(a: Account, id: string, level: number): boolean {
+  if (!MEMORY_UNLOCK_CFG.secondary.kinds.includes('skill')
+    || level < MEMORY_UNLOCK_CFG.secondary.provenLevel
+    || !SKILLS[id] || SKILLS[id].noDrop) return false;
+  const key = memoryKey('skill', id);
+  if (a.memoryProven.has(key)) return false;
+  a.memoryProven.add(key);
+  return true;
+}
+
+/** Genuine legendary receipts only; never purchases or transfers. Before
+ * Proven (Level 5) and Odyssey 2 these remain dormant, retained across saves. */
 export function awakenMemoryFromDrop(a: Account, id: string, rarity?: string): boolean {
   if (!MEMORY_UNLOCK_CFG.secondary.legendaryFinds || !MEMORY_UNLOCK_CFG.secondary.kinds.includes('skill')
     || rarity !== 'legendary' || !SKILLS[id] || SKILLS[id].noDrop) return false;
@@ -175,6 +211,17 @@ export function awakenMemoryFromDrop(a: Account, id: string, rarity?: string): b
   return true;
 }
 
+/** Deterministic Sacrificial Font 5-Rare → Legendary merge stamps the same Legendary receipt.
+ * Allowed even before Level 5 (dormant until Proven + Odyssey 2). */
+export function awakenMemoryFromFontMerge(a: Account, id: string, rarity?: string): boolean {
+  if (!MEMORY_UNLOCK_CFG.secondary.fontMergeLegendary || !MEMORY_UNLOCK_CFG.secondary.kinds.includes('skill')
+    || rarity !== 'legendary' || !SKILLS[id] || SKILLS[id].noDrop) return false;
+  const key = memoryKey('skill', id);
+  if (a.memorySecondary.has(key)) return false;
+  a.memorySecondary.add(key);
+  return true;
+}
+
 /** Mirrors the session host's gate on remote clients, without copying its account. */
 export type MemoryAccess = Partial<Record<MemorySecondaryMechanic, string[] | null>> & { progression?: boolean };
 export function memoryAccessView(a: Account): MemoryAccess {
@@ -182,6 +229,9 @@ export function memoryAccessView(a: Account): MemoryAccess {
     !gated || !MEMORY_UNLOCK_CFG.secondary.kinds.includes('skill')
       || (MEMORY_UNLOCK_CFG.debugCodexBypassesSecondary && a.features.has(FEATURE.UNLOCK_ALL_GEMS))
       ? null : memoryProgressionOpen(a)
-        ? [...a.memorySecondary].filter(k => k.startsWith('skill:')).map(k => k.slice(6)) : [],
+        ? mechanic === 'commission'
+          ? [...a.memoryProven].filter(k => k.startsWith('skill:')).map(k => k.slice(6))
+          : [...a.memorySecondary].filter(k => k.startsWith('skill:') && a.memoryProven.has(k)).map(k => k.slice(6))
+        : [],
   ])) };
 }

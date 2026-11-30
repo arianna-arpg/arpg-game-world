@@ -4,7 +4,13 @@ import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { FEATURE, makeAccount, serializeAccount, deserializeAccount, STARTER_SKILLS, STARTER_SUPPORTS } from '../src/meta/account';
 import { allUnlockables, applyUnlock, investUnlock, isUnlockVisible, reconcileClassBundleGems, UNLOCK_CATALOG, unlockCompleted } from '../src/meta/unlocks';
-import { awakenMemoryFromDrop, grantMemoryUnlock, memoryCatalog, memoryCommissionReady, memoryKey, memorySecondaryOpen, memoryUnlockCandidates } from '../src/meta/memoryUnlocks';
+import {
+  awakenMemoryFromDrop, awakenMemoryFromFontMerge, grantMemoryUnlock, memoryCatalog, memoryCommissionReady,
+  memoryKey, memoryProven, memorySecondaryOpen, memoryUnlockCandidates, proveMemoryFromLevel,
+} from '../src/meta/memoryUnlocks';
+import { makeSkillGem } from '../src/engine/skills';
+import { makeSkillGemItem } from '../src/engine/gemitems';
+import { empowermentPassive, treePointBudget } from '../src/engine/skillEmpowerment';
 import { bootSimEngine, makeSimWorld } from '../src/sim/arena';
 import { GEM_DROP_CFG } from '../src/engine/loot';
 import { treeGraph } from '../src/engine/skilltree';
@@ -75,7 +81,7 @@ check('displayed odds follow the actual eligible weighted pool, including overri
     MEMORY_UNLOCK_CFG.weightOverrides = { [memoryKey(first.kind, first.id)]: 3 };
     const pool = memoryUnlockCandidates(a, discovery), odds = memoryPoolOdds(pool);
     assert(Math.abs(odds.reduce((n, c) => n + c.chance, 0) - 1) < 1e-10);
-    assert.equal(odds[0].chance / odds[1].chance, 3);
+    assert(Math.abs(odds[0].chance / odds[1].chance - 3) < 1e-10);
     assert.deepEqual(memoryPoolOdds([]), []);
     assert.equal(memoryPoolOdds([pool[0]])[0].chance, 1);
   } finally { MEMORY_UNLOCK_CFG.weightOverrides = original; }
@@ -88,7 +94,8 @@ check('one mixed uniform discovery pool, existing rewards excluded, no internal 
   assert(pool.every(c => c.kind !== 'skill' || (!SKILLS[c.id].noDrop && !a.unlockedSkills.has(c.id))));
   assert(pool.every(c => c.kind !== 'support' || !a.unlockedSupports.has(c.id)));
   assert.equal(allUnlockables(a).filter(u => u.kind === 'skill' || u.kind === 'support').length, 0);
-  assert.equal(allUnlockables(a).filter(u => u.kind === 'memory').length, 2);
+  // Vault Awakening is retired by default; only Discover a Memory appears in the Vault.
+  assert.equal(allUnlockables(a).filter(u => u.kind === 'memory').length, 1);
   const legacy = UNLOCK_CATALOG.find(u => u.kind === 'skill')!;
   a.credits = 10000;
   assert.equal(applyUnlock(a, legacy), false);
@@ -139,37 +146,60 @@ check('weights and live registry additions are data, not another authored bundle
   } finally { delete SKILLS[fake]; Object.assign(discovery.weights, old); MEMORY_UNLOCK_CFG.excluded.length = 0; }
 });
 
-check('secondary draw only awakens discoverable skills, and cannot repeat', () => {
+check('Vault Awakening is retired by default, partial investment transfers, and dial stays reversible', () => {
   const a = makeAccount(); a.unlockedSkills = new Set([STARTER_SKILLS[0]]); a.credits = wake.cost * 2;
   graduate(a);
-  assert(!memorySecondaryOpen(a, 'skill', STARTER_SKILLS[0], 'tree'));
-  assert(applyUnlock(a, wake));
-  assert(memorySecondaryOpen(a, 'skill', STARTER_SKILLS[0], 'tree'));
-  assert(memoryCommissionReady(a, 'skill', STARTER_SKILLS[0], VENDOR_CFG.commission.need));
-  assert(!applyUnlock(a, wake)); assert.equal(a.credits, wake.cost);
+  assert(!isUnlockVisible(a, wake), 'Vault Awakening card is hidden by default');
   assert.equal(memoryUnlockCandidates(a, secondary).length, 0);
-  const b = deserializeAccount(serializeAccount(a))!;
-  assert(b.memorySecondary.has(memoryKey('skill', STARTER_SKILLS[0])));
-  assert.equal(b.memoryReceipts[wake.id].sequence, 1);
+  a.invested[wake.id] = 45;
+  reconcileClassBundleGems(a);
+  assert.equal(a.invested[wake.id], undefined, 'retired secondary investment cleared');
+  assert.equal(a.invested[row.id], 45, 'partial secondary investment transfers to Discovery');
+  try {
+    MEMORY_UNLOCK_CFG.secondary.vault = true;
+    assert(!memorySecondaryOpen(a, 'skill', STARTER_SKILLS[0], 'tree'));
+    assert(applyUnlock(a, wake));
+    assert(memorySecondaryOpen(a, 'skill', STARTER_SKILLS[0], 'tree'));
+    assert(memoryProven(a, 'skill', STARTER_SKILLS[0]));
+    assert(memoryCommissionReady(a, 'skill', STARTER_SKILLS[0], VENDOR_CFG.commission.need));
+    assert(!applyUnlock(a, wake)); assert.equal(a.credits, wake.cost);
+    assert.equal(memoryUnlockCandidates(a, secondary).length, 0);
+    const b = deserializeAccount(serializeAccount(a))!;
+    assert(b.memorySecondary.has(memoryKey('skill', STARTER_SKILLS[0])));
+    assert(b.memoryProven.has(memoryKey('skill', STARTER_SKILLS[0])));
+    assert.equal(b.memoryReceipts[wake.id].sequence, 1);
+  } finally { MEMORY_UNLOCK_CFG.secondary.vault = false; }
 });
 
-check('legendary finds and Vault grants share access; drop-only and Vault-only dials', () => {
+check('converging Proven (Level 5) + Legendary receipts awaken in either order; dials remain live', () => {
   const a = makeAccount(), id = STARTER_SKILLS[0];
+  graduate(a);
   assert(!awakenMemoryFromDrop(a, id, 'rare'));
+  assert(!proveMemoryFromLevel(a, id, 4));
+  // Route 1: Legendary first (dormant until Level 5)
   assert(awakenMemoryFromDrop(a, id, 'legendary'));
   assert(!awakenMemoryFromDrop(a, id, 'legendary'));
-  assert(!memoryUnlockCandidates(a, secondary).some(c => c.id === id));
-  const b = makeAccount();
+  assert(!memorySecondaryOpen(a, 'skill', id, 'tree'), 'Legendary alone does not Awaken before Level 5');
+  assert(!memoryCommissionReady(a, 'skill', id, VENDOR_CFG.commission.need), 'Commission requires Proven (Level 5)');
+  assert(proveMemoryFromLevel(a, id, 5));
+  assert(memorySecondaryOpen(a, 'skill', id, 'tree'), 'Level 5 + Legendary + Odyssey 2 Awakens');
+  assert(memoryCommissionReady(a, 'skill', id, VENDOR_CFG.commission.need));
+
+  // Route 2: Level 5 first (opens commissioning, awaits Legendary for Awakening)
+  const b = makeAccount(), id2 = STARTER_SKILLS[1];
   graduate(b);
+  assert(proveMemoryFromLevel(b, id2, 5));
+  assert(memoryCommissionReady(b, 'skill', id2, VENDOR_CFG.commission.need), 'Level 5 opens Brandt commissioning');
+  assert(!memorySecondaryOpen(b, 'skill', id2, 'tree'), 'Level 5 alone does not Awaken without Legendary');
+  assert(awakenMemoryFromFontMerge(b, id2, 'legendary'));
+  assert(memorySecondaryOpen(b, 'skill', id2, 'tree'), 'Font merge completes Awakening');
+
   try {
     MEMORY_UNLOCK_CFG.secondary.legendaryFinds = false;
-    assert(!awakenMemoryFromDrop(b, id, 'legendary'));
-    assert(grantMemoryUnlock(b, secondary, () => 0));
-    MEMORY_UNLOCK_CFG.secondary.vault = false;
-    assert.equal(memoryUnlockCandidates(makeAccount(), secondary).length, 0);
+    assert(!awakenMemoryFromDrop(makeAccount(), id, 'legendary'));
     MEMORY_UNLOCK_CFG.secondary.mechanics.tree = false;
     assert(memorySecondaryOpen(makeAccount(), 'skill', id, 'tree'));
-  } finally { MEMORY_UNLOCK_CFG.secondary.legendaryFinds = true; MEMORY_UNLOCK_CFG.secondary.vault = true; MEMORY_UNLOCK_CFG.secondary.mechanics.tree = true; }
+  } finally { MEMORY_UNLOCK_CFG.secondary.legendaryFinds = true; MEMORY_UNLOCK_CFG.secondary.mechanics.tree = true; }
 });
 
 check('old investments transfer once, overflow pays for separate deliberate draws', () => {
@@ -192,34 +222,34 @@ check('Grand Codex is a retained debug bypass, without paid duplicate draws', ()
 });
 
 bootSimEngine();
-check('sealed skills still level through Memory Essence without tree prompts or reset spending', () => {
+check('sealed skills level with invisible passive parity without prompts or Font reset spending', () => {
   const w = makeSimWorld('warrior', 0x71af);
-  w.account.memorySecondary.clear(); delete w.account.ledger[odysseyMilestoneKey(2)];
+  w.account.memorySecondary.clear(); w.account.memoryProven.clear(); delete w.account.ledger[odysseyMilestoneKey(2)];
   const inst = [...w.meta.knownSkills.values()].find(s => s.def.tree)!;
-  inst.level = 4;
+  inst.level = 4; inst.treeNodes = [];
   const cost = skillLevelAbilityCost(5), id = abilityEssenceOfTier(cost.tier).id;
   w.meta.abilityEssences[id] = cost.count + 100;
   assert(w.levelUpSkill(inst.def.id));
   assert.equal(inst.level, 5); assert.equal(w.meta.abilityEssences[id], 100);
+  assert(w.account.memoryProven.has(memoryKey('skill', inst.def.id)), 'hitting Level 5 stamps Proven receipt');
+  assert.equal(inst.treeNodes?.length, 1, 'invisible passive parity allocates 1st band point silently');
+  assert(empowermentPassive(inst.def, inst.treeNodes![0]), 'allocated node is an authored empowermentPassive');
   assert.equal(inst.state?.treeAwokeAt, undefined);
   assert(!w.treePopupRequested);
-  const node = treeGraph(inst.def)!.rootChildren[0]; inst.treeNodes = [node];
   w.fonts = [{ pos: { ...w.player.pos }, tier: w.player.tier }];
   assert(!w.fontResetTree(inst.def.id));
-  assert.deepEqual(inst.treeNodes, [node]); assert.equal(w.meta.abilityEssences[id], 100);
+  assert.equal(inst.treeNodes?.length, 1); assert.equal(w.meta.abilityEssences[id], 100);
 });
-check('Odyssey gates reject paid and stale grants, remember early legendaries, and survive account reload', () => {
-  let a = makeAccount(); a.credits = 1000; a.invested[wake.id] = 23;
+check('Odyssey gates reject stale grants, remember early Proven + Legendary receipts, and survive reload', () => {
+  let a = makeAccount(); a.credits = 1000;
   const id = STARTER_SKILLS[0];
   assert(awakenMemoryFromDrop(a, id, 'legendary'));
+  assert(proveMemoryFromLevel(a, id, 5));
   for (const stage of [0, 1]) {
     if (stage) a.ledger[odysseyMilestoneKey(stage)] = 1;
     assert(!memorySecondaryOpen(a, 'skill', id, 'tree'));
     assert(!memoryCommissionReady(a, 'skill', id, 3));
     assert(!isUnlockVisible(a, wake)); assert(!applyUnlock(a, wake));
-    assert.equal(investUnlock(a, wake, 99), 0);
-    assert.equal(grantMemoryUnlock(a, secondary), null);
-    assert.equal(a.credits, 1000); assert.equal(a.invested[wake.id], 23);
   }
   const support = [...a.unlockedSupports][0]; a.ledger[`gemdrop:${support}`] = 3;
   assert(!memoryCommissionReady(a, 'support', support, 3));
@@ -228,7 +258,6 @@ check('Odyssey gates reject paid and stale grants, remember early legendaries, a
   assert(memorySecondaryOpen(a, 'skill', id, 'tree'));
   assert(memoryCommissionReady(a, 'skill', id, 3));
   assert(memoryCommissionReady(a, 'support', support, 3));
-  assert(!memoryUnlockCandidates(a, secondary).some(c => c.id === id));
   assert(!memorySecondaryOpen(a, 'skill', STARTER_SKILLS[1], 'tree'));
   assert(powerProgressionOpen(deserializeAccount(serializeAccount(a))!.ledger, 'awakening'));
 });
@@ -450,6 +479,73 @@ check('selected banner rate-up odds, headliner weighting, Resonance pity, and co
   assert(bannerProgress(a, crucible).completed);
   const fallbackPool = memoryUnlockCandidates(a, discovery, { nowMs });
   assert(fallbackPool.length > 0 && fallbackPool.every(c => c.weight === 1), 'completed banner falls back to uniform catalog');
+});
+
+check('Font 5-Rare merge stamps Legendary Awakening, Brandt caps unawakened at Rare, and L20 first-open glow fires once', () => {
+  const w = makeSimWorld('warrior', 0x71b0);
+  w.account.memorySecondary.clear(); w.account.memoryProven.clear(); w.account.awakenedTreeNotice.clear();
+  const inst = [...w.meta.knownSkills.values()].find(s => s.def.tree)!;
+  const sid = inst.def.id;
+  // Brandt caps unawakened skills at Rare even when counter ceiling allows Legendary.
+  assert.equal(w.vendorSkillRarityCeiling(sid), 'rare', 'Brandt caps unawakened skills at Rare');
+
+  // Level unawakened skill to 20 -> passive parity fills all 4 passive ranks silently (0 free points).
+  inst.level = 20; inst.treeNodes = [];
+  w.reconcileSeatMemoryProgress(w.localSeat);
+  assert(w.account.memoryProven.has(memoryKey('skill', sid)), 'reconcile stamps Proven for Level 20 skill');
+  assert.equal(inst.treeNodes.length, 4, 'all 4 band points silently allocated into passive node');
+  assert.equal(treePointBudget(inst).free, 0);
+  assert(!w.skillTreeFirstOpenGlow(w.localSeat, sid), 'never glows before Awakening');
+
+  // Place 1 Level-20 Rare copy (unseated with 4/4 passive parity) + 4 Level-1 Rare copies in bag,
+  // merge at Sacrificial Font -> preserves 4/4 passive nodes on the Legendary result AND arms L20 glow!
+  assert(w.unlearnSkill(sid), 'unseat Level 20 skill into bag for Font merge');
+  const unseated = w.meta.items.find(it => it.gem && 'skillId' in it.gem && it.gem.skillId === sid)!;
+  assert(unseated && unseated.gem && 'skillId' in unseated.gem);
+  unseated.gem.rarity = 'rare';
+  w.fonts = [{ pos: { ...w.player.pos }, tier: w.player.tier }];
+  for (let i = 0; i < 4; i++) assert(autoPlace(w.meta.items, makeSkillGemItem(makeSkillGem(inst.def, 1, 'rare'))));
+  assert(w.fontMergeSkill(sid, 'rare'), '5 Rares merge into Legendary at the Font');
+  assert(w.account.memorySecondary.has(memoryKey('skill', sid)), 'Font merge records Legendary Awakening receipt');
+  assert.equal(w.memorySecondaryRefusal(sid), null, 'skill is now Awakened');
+  assert.equal(w.vendorSkillRarityCeiling(sid), undefined, 'Brandt Rare cap lifts once Awakened');
+  const forged = w.meta.items.find(it => it.gem && 'skillId' in it.gem && it.gem.skillId === sid && it.gem.rarity === 'legendary')!;
+  assert(forged && forged.gem && 'skillId' in forged.gem);
+  assert.equal(forged.gem.level, 20, 'forged Legendary retains Level 20');
+  assert.equal(forged.gem.treeNodes?.length, 4, 'forged Legendary preserves all 4 passive-parity allocations');
+  assert(w.learnSkill(forged.uid), 're-seat forged Level 20 Legendary onto rack');
+
+  // Edge-case L20 glow: active ONLY because it just Awakened at L20 with 0 free points; clears permanently on first open.
+  assert(w.skillTreeFirstOpenGlow(w.localSeat, sid), 'L20 newly-Awakened 0-free-point skill glows after Font merge & re-seat');
+  assert(w.hasSkillTreeFirstOpenGlow(w.localSeat));
+  assert(w.clearSkillTreeFirstOpenGlow(sid), 'opening the tree clears the glow permanently');
+  assert(!w.skillTreeFirstOpenGlow(w.localSeat, sid), 'glow stays gone after first open');
+  assert(!w.hasSkillTreeFirstOpenGlow(w.localSeat));
+});
+
+check('rarity-first curated Legendary pool honors Proven Arts, Preformed facets step down to Rare when empty', () => {
+  const w = makeSimWorld('warrior', 0x71b1);
+  w.account.memoryProven.clear(); w.account.memorySecondary.clear();
+  // With 0 Proven Arts, rollSkillGem never returns Legendary (steps down to Rare).
+  for (let i = 0; i < 120; i++) {
+    const gem = w.rollSkillGem(undefined, 20);
+    assert.notEqual(gem.rarity, 'legendary', 'unproven account cannot roll wild Legendary');
+  }
+  // Prove one Strength skill; Preformed INT facet has 0 Proven Arts -> steps down to Rare (never leaks STR).
+  const strSkill = [...w.meta.knownSkills.values()].find(s => (s.def.requirements?.strength ?? 0) > 0)!;
+  proveMemoryFromLevel(w.account, strSkill.def.id, 5);
+  for (let s = 1; s <= 150; s++) {
+    const unit = { d: 'crypt_lich', s };
+    const pouch = makeMemoryItem('preformed', [unit]);
+    w.meta.items.length = 0;
+    assert(autoPlace(w.meta.items, pouch));
+    const res = w.recallMemory(w.localSeat, pouch.uid, memoryGroupKey(unit), 'intelligence');
+    assert(res && res.kind === 'skill');
+    assert.notEqual(res.rarity, 'legendary', 'Preformed INT facet with 0 Proven INT Arts steps down to Rare');
+  }
+  // Curated Legendary hook returns exclusively Proven Arts.
+  const picked = w.rollCuratedLegendarySkill([strSkill.def, ...Object.values(SKILLS).filter(s => !s.noDrop).slice(0, 10)], { next: () => 0.5 }, { seat: w.localSeat });
+  assert.equal(picked?.id, strSkill.def.id, 'curated Legendary pool draws exclusively from Proven Arts');
 });
 
 console.log(`\n${passed} memory progression checks passed.`);

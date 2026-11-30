@@ -23,7 +23,7 @@ app.whenReady().then(async () => {
   await js(`Object.defineProperty(navigator,'getGamepads',{value:()=>[]});void 0`);
   await js(`__game.account().ledger.prologue_lived=1; __game.devStartRun('warrior'); __game.ui.hideAll(); __game.ui.toggleInventory(); void 0`);
   await js(`(()=>{const w=__game.world();w.update=()=>{};w.account.ledger.odyssey_stage_2=1;
-    for(const s of w.localSeat.meta.knownSkills.values())if(s.def.tree)w.account.memorySecondary.add('skill:'+s.def.id);
+    for(const s of w.localSeat.meta.knownSkills.values())if(s.def.tree){w.account.memorySecondary.add('skill:'+s.def.id);w.account.memoryProven.add('skill:'+s.def.id);}
     __game.ui.refreshInventory();})()`);
   await wait(300);
   assert.equal(await js(`document.querySelectorAll('[data-buildflap] .build-essence').length`), 0);

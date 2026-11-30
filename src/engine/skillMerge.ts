@@ -35,10 +35,10 @@ export function skillMergePlan(items: readonly ItemInstance[], skillId: string, 
   const taken = eligible.slice(0, need);
   const level = Math.max(...taken.map(r => r.p.level));
   if (!Number.isFinite(level) || level < 1) return refuse('Invalid art investment.');
+  const keeper = skillOfGemItem(taken[0].item);
+  if (!keeper) return refuse('This art is unavailable.');
   let result: SkillInstance;
   if (legendary) {
-    const keeper = skillOfGemItem(taken[0].item);
-    if (!keeper) return refuse('This art is unavailable.');
     const gain = SKILL_EMPOWERMENT.ranksPerMerge;
     const rank = empowermentRank(keeper) + gain + (SKILL_EMPOWERMENT.preserveDonorRanks
       ? taken.slice(1).reduce((sum, r) => sum + empowermentRank(r.p), 0) : 0);
@@ -50,6 +50,11 @@ export function skillMergePlan(items: readonly ItemInstance[], skillId: string, 
     const next = ladder[ladder.indexOf(rarity) + 1];
     if (!next) return refuse('No higher rarity.');
     result = makeSkillGem(def, level, next);
+    // Preserve the highest-level keeper's passive-parity / tree allocations & preferences across rarity upgrades.
+    if (keeper.treeNodes?.length) result.treeNodes = [...keeper.treeNodes];
+    if (keeper.attunedForm) result.attunedForm = keeper.attunedForm;
+    if (keeper.summonSchools?.length) result.summonSchools = [...keeper.summonSchools];
+    if (keeper.replenishmentPaused) result.replenishmentPaused = true;
   }
   return { ...plan, taken: taken.map(r => r.item), result,
     returnSockets: (legendary ? taken.slice(1) : taken).map(r => r.item) };

@@ -9,8 +9,10 @@ app.setPath('userData', path.join(dir, 'skill-empowerment-profile-' + process.pi
 app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-gpu');
 app.whenReady().then(async () => {
   const timeout = setTimeout(() => { log('TIMEOUT'); app.exit(1); }, 120000);
+  const rootArg = process.argv.indexOf('--root');
+  const buildRoot = path.resolve(__dirname, '..', rootArg < 0 ? (process.env.HOLLOW_WAKE_QA_DIST || 'dist') : process.argv[rootArg + 1]);
   const savesDir = path.join(dir, 'skill-empowerment-saves-' + process.pid);
-  const server = await startGameServer({ root: path.resolve(__dirname, '../dist'), savesDir });
+  const server = await startGameServer({ root: buildRoot, savesDir });
   const win = new BrowserWindow({ show: false, width: 1600, height: 1100, webPreferences: { offscreen: true, backgroundThrottling: false } });
   const js = async code => {
     const r = await win.webContents.executeJavaScript(`(async()=>{try{return await (0,eval)(${JSON.stringify(code)});}catch(e){return {qaError:String(e.stack??e)};}})()`);
@@ -40,7 +42,7 @@ app.whenReady().then(async () => {
       __game.account().ledger.prologue_lived=1; __game.devStartRun('warrior'); __game.ui.hideAll();
       const w=__game.world(); w.loadZone('lastlight'); w.player.invulnerable=true; w.update=()=>{};
       const inst=w.meta.knownSkills.get('cleave');
-      w.account.memorySecondary.add('skill:cleave'); w.account.ledger.odyssey_stage_2=1;
+      w.account.memorySecondary.add('skill:cleave'); w.account.memoryProven.add('skill:cleave'); w.account.ledger.odyssey_stage_2=1;
       for(const id of Object.keys(w.meta.baseAttrs)) w.meta.baseAttrs[id]=999;
       w.recalcSeat(w.localSeat);
       const f=w.fonts[0]; w.player.pos={...f.pos}; w.player.tier=f.tier||0;
@@ -94,9 +96,10 @@ app.whenReady().then(async () => {
     const loaded = new Promise(resolve => win.webContents.once('did-finish-load', resolve));
     win.reload(); await loaded;
     await bootReady();
-    const restored = await js(`(() => {
+    const restored = await js(`(async () => {
       const button=document.querySelector('#sm-continue');
       if(!button||button.disabled)throw Error('No saved run to resume'); button.click();
+      for(let i=0;i<100 && !__game.world()?.seats?.length;i++) await new Promise(r=>setTimeout(r,20));
       const inst=__game.world().meta.knownSkills.get('cleave');
       return {rank:inst?.empowermentRank,nodes:inst?.treeNodes?.length,fatal:__game.crash().fatal};
     })()`); log(restored); assert.equal(restored.rank,1); assert.equal(restored.nodes,5); assert.equal(restored.fatal,null);

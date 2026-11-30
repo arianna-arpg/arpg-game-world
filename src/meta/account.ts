@@ -472,8 +472,12 @@ export interface Account {
   /** Independent explicit grants, retained even when a pending class shares a skill. */
   explicitSkillUnlocks: Set<string>;
   unlockedSupports: Set<string>;
-  /** Secondary access is account-wide; keys preserve skill/support identity. */
+  /** Legendary receipt per skill (one half of Awakening; dormant until Proven + Odyssey 2). */
   memorySecondary: Set<string>;
+  /** Proven receipt per skill (reached Level 5 on any rarity — unlocks Legendary drops & second half of Awakening). */
+  memoryProven: Set<string>;
+  /** One-shot glow notice for a Level-20 skill that just Awakened with 0 free points; cleared on first tree open. */
+  awakenedTreeNotice: Set<string>;
   /** Last result and completion sequence per repeatable purchase. */
   memoryReceipts: Record<string, MemoryReceipt>;
   /** Selected Vault Memory Banner id ('standard' baseline by default). */
@@ -539,6 +543,8 @@ export interface AccountSave {
   explicitSkillUnlocks?: string[];
   unlockedSupports: string[];
   memorySecondary?: string[];
+  memoryProven?: string[];
+  awakenedTreeNotice?: string[];
   memoryReceipts?: Record<string, MemoryReceipt>;
   memoryBannerId?: string;
   memoryBannerPity?: number;
@@ -579,6 +585,8 @@ export function makeAccount(): Account {
     explicitSkillUnlocks: new Set(STARTER_SKILLS),
     unlockedSupports: new Set(STARTER_SUPPORTS),
     memorySecondary: new Set<string>(),
+    memoryProven: new Set<string>(),
+    awakenedTreeNotice: new Set<string>(),
     memoryReceipts: {},
     memoryBannerId: '',
     memoryBannerPity: 0,
@@ -616,6 +624,8 @@ export function serializeAccount(a: Account): AccountSave {
     explicitSkillUnlocks: [...a.explicitSkillUnlocks],
     unlockedSupports: [...a.unlockedSupports],
     memorySecondary: [...a.memorySecondary],
+    memoryProven: [...a.memoryProven],
+    awakenedTreeNotice: [...a.awakenedTreeNotice],
     memoryReceipts: structuredClone(a.memoryReceipts),
     memoryBannerId: a.memoryBannerId,
     memoryBannerPity: a.memoryBannerPity,
@@ -678,6 +688,12 @@ export function deserializeAccount(s: AccountSave): Account | null {
     explicitSkillUnlocks: new Set([...STARTER_SKILLS, ...(s.explicitSkillUnlocks ?? [])]),
     unlockedSupports: new Set([...STARTER_SUPPORTS, ...(s.unlockedSupports ?? [])]),
     memorySecondary: new Set((s.memorySecondary ?? []).filter(k => typeof k === 'string' && /^(skill|support):.+/.test(k))),
+    // Saves predating memoryProven keep previously Awakened skills Proven so no unlocked tree regresses.
+    memoryProven: new Set(
+      (s.memoryProven !== undefined ? s.memoryProven : (s.memorySecondary ?? []))
+        .filter(k => typeof k === 'string' && /^(skill|support):.+/.test(k)),
+    ),
+    awakenedTreeNotice: new Set((s.awakenedTreeNotice ?? []).filter(id => typeof id === 'string' && id.length > 0)),
     memoryReceipts: Object.fromEntries(Object.entries(s.memoryReceipts ?? {}).filter(([, r]) =>
       r && Number.isSafeInteger(r.sequence) && r.sequence > 0 && typeof r.id === 'string'
       && (r.kind === 'skill' || r.kind === 'support') && (r.tier === 'discovery' || r.tier === 'secondary'))

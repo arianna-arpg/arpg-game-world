@@ -224,7 +224,7 @@ import { oracleRerollCost } from '../data/essences';
 import { ITEM_AFFIXES } from '../data/itemaffixes';
 import { formatModLine, lerpRange, roundStatValue } from '../engine/items';
 import { treeGraph, treeLimbOfNode, treeLimbs, treeSealedSet, treeSpentCount, TREE_LAYOUT_CFG, type TreeGraphNode } from '../engine/skilltree'; // THE SKILL-TREE PANE reads the one graph
-import { memoryCommissionReady, memoryProgressionOpen, memoryUnlockCandidates, memoryUnlockDef } from '../meta/memoryUnlocks';
+import { memoryProgressionOpen, memoryUnlockCandidates, memoryUnlockDef } from '../meta/memoryUnlocks';
 import { attachPanZoom, clampZoom, PANZOOM_DEFAULTS } from './panzoom';
 import { attachPanelMove, configurePanelLayout, panelLayoutRefresh, panelLayoutSync, panelMoved, panelMoveEpoch, panelMoveReset, panelMoveTo, panelSeatOf, persistPanelSeat, resetPanelLayout } from './panelmove'; // THE PANEL MOVE — ribbons drag their panels; THE LAYOUT remembers
 import { ATLAS_LAYER_CHIPS, MAP_CFG, MAP_LABEL_MODES } from './mapConfig';
@@ -5076,8 +5076,9 @@ export class UI {
       </span>` : ''}
     </span>` : '';
     // Skills shares the inventory rail with every development page.
-    // The pending gift lesson highlights the next reachable control.
-    const flapGlow = this.getWorld().mireilleGiftLesson() !== null && !this.skillsOpen;
+    // The pending gift lesson (or a newly-Awakened L20 tree) highlights the next reachable control.
+    const flapGlow = (this.getWorld().mireilleGiftLesson() !== null
+      || this.getWorld().hasSkillTreeFirstOpenGlow(this.panelSeat(this.inventory))) && !this.skillsOpen;
     const walletChips = ABILITY_ESSENCES.map(d =>
       `<span class="build-essence" style="color:${d.color}" title="${d.label}: ${m.abilityEssences[d.id] ?? 0}">${d.glyph} ${m.abilityEssences[d.id] ?? 0}</span>`).join('');
     const drawerHandle = `
@@ -7168,7 +7169,7 @@ export class UI {
     for (const s of SKILL_LIST) {
       if (s.noDrop || !isSkillUnlockedForDrop(acc, s.id)) continue;
       const count = acc.ledger[gemDropKey(s.id)] ?? 0;
-      if (!count && !memoryCommissionReady(acc, 'skill', s.id, need)) continue;
+      if (!count && !world.commissionReady('skill', s.id)) continue;
       if (query && !s.name.toLowerCase().includes(query)) continue;
       rows.push({ kind: 'skill', id: s.id, name: s.name, color: s.color,
         count, odds: odds.skill.get(s.id) ?? 0 });
@@ -7182,13 +7183,13 @@ export class UI {
         count, odds: odds.support.get(d.id) ?? 0 });
     }
     rows.sort((a, b) =>
-      Number(memoryCommissionReady(acc, b.kind, b.id, need)) - Number(memoryCommissionReady(acc, a.kind, a.id, need))
+      Number(world.commissionReady(b.kind, b.id)) - Number(world.commissionReady(a.kind, a.id))
       || b.count - a.count || a.name.localeCompare(b.name));
     const CAP = 40;
     const shown = rows.slice(0, CAP);
     const oddsText = (p: number): string => p < 0.01 ? '<1%' : `~${Math.round(p * 100)}%`;
     const line = (r: PickRow): string => {
-      const eligible = memoryCommissionReady(acc, r.kind, r.id, need);
+      const eligible = world.commissionReady(r.kind, r.id);
       const ready = eligible && r.odds > 0;
       const why = !eligible ? (r.kind === 'skill' ? world.memorySecondaryRefusal(r.id, 'commission') ?? `${r.count}/${need} found` : `${r.count}/${need} found`)
         : r.odds <= 0 ? 'not rollable here yet'
@@ -7853,11 +7854,12 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         const pip = free > 0
           ? `<span title="${free} tree point${free === 1 ? '' : 's'} waiting" style="color:#ffd700">◉ ${free}</span>`
           : '';
+        const firstOpenGlow = world.skillTreeFirstOpenGlow(seat, def.id);
         modeRow = this.skillTreeLinkHtml(inst, `
             <span>Tree:</span>
             ${committed ? `<span style="color:${def.color}">${committed.name}</span>` : open ? '<span style="color:#8a8678">unchosen</span>' : ''}
             ${this.treeLevelBarHtml(inst)}<span style="color:#8a8678">${spent.length}/${budget} pt${budget === 1 ? '' : 's'}</span> ${pip}${this.empowermentBudgetHtml(inst)}
-          `, `tree-summary${free > 0 ? ' tree-summary-ready' : ''}`);
+          `, `tree-summary${free > 0 ? ' tree-summary-ready' : ''}${firstOpenGlow ? ' tut-glow' : ''}`);
       }
       // Grafts riding THIS skill (chips mirror sockets; ✕ unbinds) + the
       // landing button while a lifted graft is looking for its carrier.
@@ -9749,6 +9751,9 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const seat = this.couchSeatFor(seatId);
     const inst = seat.meta.knownSkills.get(skillId);
     if (!inst?.def.tree || this.getWorld().memorySecondaryRefusal(skillId)) return;
+    if (this.getWorld().clearSkillTreeFirstOpenGlow(skillId)) {
+      this.refreshInventory();
+    }
     this.skillTreePaneFor(skillId);
     this.inventoryPages.request(`skilltree:${skillId}`, seat.id, 'show');
   }

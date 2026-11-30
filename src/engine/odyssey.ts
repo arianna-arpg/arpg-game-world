@@ -5,7 +5,7 @@ import { issueCommand } from './ai';
 import { angleDiff, angleTo, dist, vec } from '../core/math';
 import { START_ZONE } from '../data/zones';
 import { MONSTERS } from '../data/monsters';
-import { odysseyMilestoneKey } from '../data/powerProgression';
+import { POWER_PROGRESSION, odysseyMilestoneKey } from '../data/powerProgression';
 import { ORACLE_RESCUED } from '../data/oracle';
 import { QUESTS } from '../quests/defs';
 import { revengeFactionOf, revengeCullId, revengeCommanderId, oracleCommanderId } from '../quests/revenge';
@@ -46,6 +46,7 @@ export class OdysseyRuntime {
       if (this.w.account.ledger[key]) continue;
       this.w.account.ledger[key] = 1;
       this.w.accountDirty = true;
+      if (stage === POWER_PROGRESSION.awakening.odysseyStage) this.w.noteGlobalAwakeningOpened();
     }
   }
 

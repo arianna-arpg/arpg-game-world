@@ -15,7 +15,7 @@ import { codexEncountered } from '../engine/codexSightings';
 import { makeSkillInstance, supportFitsInst, skillMaxLevel, supportMaxLevel } from '../engine/skills';
 import { FEATURE, isClassDiscovered, isClassUnlocked, isSkillUnlockedForDrop, isSupportUnlockedForDrop, type Account } from './account';
 import { allUnlockables, classRumorRead, classUnlockFor, classUnlockProgress, isUnlockOwned, shroudedClassUnlocks, VAULT_KIND_LABELS } from './unlocks';
-import { memorySecondaryOwned } from './memoryUnlocks';
+import { memoryLegendaryOwned, memoryProven, memorySecondaryOwned } from './memoryUnlocks';
 
 export interface CodexFact { label: string; value: string }
 /** Public reading model. A locked row carries no plain name, id, icon or hidden tags.
@@ -54,7 +54,9 @@ function skillEntries(a: Account): CodexEntry[] {
       ...skillReferenceFacts(s),
       fact('Casting', s.castMode ?? 'cast'), fact('Maximum trained level', skillMaxLevel(s)),
       fact('Requirements', Object.entries(s.requirements ?? {}).map(([k, v]) => `${ATTRIBUTES[k as keyof typeof ATTRIBUTES]?.label ?? k} ${v}`).join(' · ') || 'None'),
-      fact('Awakening', memorySecondaryOwned(a, 'skill', id) ? 'Awakened' : 'Dormant'),
+      fact('Awakening', memorySecondaryOwned(a, 'skill', id) ? 'Awakened'
+        : memoryProven(a, 'skill', id) ? (memoryLegendaryOwned(a, 'skill', id) ? 'Dormant (awaiting Odyssey 2)' : 'Proven (seeking Legendary)')
+        : memoryLegendaryOwned(a, 'skill', id) ? 'Legendary obtained (reach Level 5)' : 'Dormant'),
     ]);
     r.source = { kind: 'skill', id }; r.color = s.color; r.state = 'Unlocked';
     r.related = [skillReferenceKey(id),...skillMechanics(s)];

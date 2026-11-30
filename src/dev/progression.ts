@@ -77,6 +77,7 @@ export function devProgressionOwned(a: Account, row: DevProgressionDef,
   return Object.entries(row.ledger ?? {}).every(([key, n]) => (a.ledger[key] ?? 0) >= n)
     && (row.features ?? []).every(flag => a.features.has(flag))
     && (row.memories ?? []).every(m => a.memorySecondary.has(memoryKey(m.kind, m.id))
+      && (m.kind !== 'skill' || a.memoryProven.has(memoryKey(m.kind, m.id)))
       && (m.kind === 'skill' ? a.unlockedSkills : a.unlockedSupports).has(m.id))
     && (row.requires ?? []).every(id => {
       const parent = catalog.find(r => r.id === id);
@@ -110,6 +111,7 @@ export function applyDevProgression(w: World, ids: readonly string[],
       (m.kind === 'skill' ? w.account.unlockedSkills : w.account.unlockedSupports).add(m.id);
       if (m.kind === 'skill') w.account.explicitSkillUnlocks.add(m.id);
       w.account.memorySecondary.add(memoryKey(m.kind, m.id));
+      if (m.kind === 'skill') w.account.memoryProven.add(memoryKey(m.kind, m.id));
     }
     w.account.ledger[devProgressionReceipt(row.id)] = 1;
     changed++;

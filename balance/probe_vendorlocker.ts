@@ -309,7 +309,7 @@ check('A: the purchase stamps the market ledger',
   const SEED_D = 0x66d3;
   seedGlobalRandom(0x77e2);
   const wD = makeSimWorld('warrior', SEED_D);
-  wD.account.memorySecondary.clear(); // this rig exercises account progression, not the arena's open-tree fixture
+  wD.account.memorySecondary.clear(); wD.account.memoryProven.clear(); // this rig exercises account progression, not the arena's open-tree fixture
   openMarket(wD);
   enterTown(wD);
   const skillId = STARTER_SKILLS[0];
@@ -322,7 +322,7 @@ check('A: the purchase stamps the market ledger',
   check('D: an unawakened skill refuses commissioning',
     wD.setVendorCommission('brandt', { kind: 'skill', id: skillId }) === false);
   wD.account.ledger[gemDropKey(skillId)] = need;
-  wD.account.memorySecondary.add(`skill:${skillId}`);
+  wD.account.memoryProven.add(`skill:${skillId}`);
   wD.account.ledger[gemDropKey(supId)] = need;
   check('D: a support refuses at HONEST zero odds while Brandt sells none',
     wD.commissionOdds({ kind: 'support', id: supId }) === 0
@@ -431,7 +431,7 @@ check('A: the purchase stamps the market ledger',
   shallow.features.add(rungs[0].flag);
   shallow.ledger[LEDGER_GEMDROP_TOTAL] = 999; // a wide index with no DEEP gem
   shallow.ledger[gemDropKey(skillId)] = need - 1;
-  seen.memorySecondary.add(`skill:${skillId}`);
+  seen.memoryProven.add(`skill:${skillId}`);
   seen.ledger.odyssey_stage_2 = 1;
   check('D: the Vault sells the order when ONE Memory is eligible; old drop counts alone cannot awaken skills',
     !isUnlockVisible(bare, comm) && !isUnlockVisible(shallow, comm) && isUnlockVisible(seen, comm));

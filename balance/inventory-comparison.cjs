@@ -43,9 +43,10 @@ app.whenReady().then(async () => {
       w.account.features.add('reliquary');
       for(const id of [...m.knownSkills.keys()]) w.unlearnSkill(id);
       for(const [slot,gem] of gems.entries()){
+        w.account.memorySecondary.add('skill:'+gem.def.id);
+        w.account.memoryProven.add('skill:'+gem.def.id);
         const item=w.grantSkillGemItem(seat,gem,true);
         if(!item || !w.learnSkill(item.uid,seat,slot)) throw Error('Could not seat '+gem.def.id);
-        w.account.memorySecondary.add('skill:'+gem.def.id);
       }
       m.items=[];
       const item=(uid,baseId,name,rarity,x,y)=>({uid,baseId,name,rarity,x,y,tier:1,ilvl:12,baseRoll:0,implicitRolls:[],affixes:[]});

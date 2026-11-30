@@ -27,12 +27,31 @@ starting points for playtesting, not settled balance.
     Memory Discovery (`memory_discovery`); Awakening (`memory_secondary`) remains
     separate while Awakening progression is evaluated independently. Active
     Featured Banners are promoted on the main front-page menu once the Vault opens.
-- **Awaken a Skill** costs 90 Mortal Essence. Each purchase chooses one skill
-  already discoverable by this account whose secondary access remains locked.
-  After the account defeats two leaders in one Odyssey, it opens skill-tree
-  investment and skill commissioning. A genuine legendary skill find records
-  the same per-skill entitlement for free; finds before that milestone remain
-  dormant and awaken automatically when it is reached.
+- **Art Awakening (Play + Legendary Convergence):** The 90 Mortal Essence Vault Awakening
+  purchase is retired (`MEMORY_UNLOCK_CFG.secondary.vault = false`); any partial legacy
+  investment transfers automatically to Discovery. Awakening is now earned in play through
+  two independent converging account receipts plus the Odyssey 2 account milestone:
+  1. **Proven (`Account.memoryProven`):** Reach **Skill Level 5** (`provenLevel`) with the
+     Art on any rarity. This proves the Art, unlocks its Legendary drop eligibility, and
+     opens Brandt's Standing Order commissioning (after Odyssey 2).
+  2. **Legendary Obtained (`Account.memorySecondary`):** Obtain a Legendary copy of the Art
+     via wild/Memory recall drop, **Sacrificial Font `5 Rares → Legendary` merge** (allowed
+     even before Level 5 as a dormant receipt), or Bounty/Quest reward.
+  - **Rarity-First Curated Legendary Pool:** Skill Memories and direct drops roll rarity
+    first on a dedicated `'rarity'` seed lane. Legendary hits draw exclusively from the
+    account's **Proven Arts**, weighted toward currently equipped Proven Arts
+    (`equippedLegendaryWeight: 4`, stacking with Rough Memory `kitMult`). If the Proven pool
+    is empty or a Preformed Memory's chosen attribute facet has no Proven Arts, rarity steps
+    down to **Rare** to honor the player's choice.
+  - **Invisible Passive Parity:** While an Art is unawakened, earning level-band points
+    (`5 / 10 / 15 / 20`) silently allocates them into the tree's authored
+    `empowermentPassive` node(s). When the Art later Awakens, those ranks remain intact and
+    visible in the tree (adjustable at the Sacrificial Font as normal), and subsequent band
+    points stay free. If an Art newly Awakens while already at Level 20 with `0` free points,
+    a one-shot `.tut-glow` highlights its tree link until opened for the first time.
+  - **Brandt's Shelf:** Skill commissioning opens at Proven (Level 5), while Brandt's shelf
+    and commissioned deliveries cap unawakened skills at **Rare** (`brandtRareCapUntilAwakened`)
+    to feed deterministic Font merges without handing out free Awakenings.
 - Both purchases repeat while eligible results remain, never return duplicates,
   and save partial investment. One held press completes at most one purchase.
   The Vault presents a skippable reveal and retains the last result on the card.

@@ -1241,6 +1241,16 @@ export function reconcileClassBundleGems(a: Account): void {
       delete a.invested[u.id];
     }
   }
+  // Retired Vault Awakening transfers any partial investment to Discovery so Essence is never stranded.
+  if (!MEMORY_UNLOCK_CFG.secondary.vault) {
+    const target = MEMORY_UNLOCKS.find(r => r.tier === 'discovery');
+    const sec = MEMORY_UNLOCKS.find(r => r.tier === 'secondary');
+    if (target && sec) {
+      const held = Math.max(0, Math.floor(a.invested[sec.id] ?? 0));
+      if (held > 0) a.invested[target.id] = (a.invested[target.id] ?? 0) + held;
+      delete a.invested[sec.id];
+    }
+  }
   for (const b of CLASS_BUNDLES) if (a.unlockedClasses.has(b.classId)) {
     for (const id of b.skillIds) a.unlockedSkills.add(id);
     for (const id of b.supportIds ?? []) a.unlockedSupports.add(id);
@@ -1385,7 +1395,9 @@ function packageUnlockables(): Unlockable[] {
  *  is handed over, its own FALLEN-vessel resurrections (account-derived
  *  stock; account-less callers keep the pure static view). */
 export function allUnlockables(a?: Account): Unlockable[] {
-  return [...UNLOCK_CATALOG.filter(u => MEMORY_UNLOCK_CFG.legacyGemBundles || (u.kind !== 'skill' && u.kind !== 'support')),
+  return [...UNLOCK_CATALOG.filter(u =>
+    (MEMORY_UNLOCK_CFG.legacyGemBundles || (u.kind !== 'skill' && u.kind !== 'support'))
+    && (MEMORY_UNLOCK_CFG.secondary.vault || u.kind !== 'memory' || memoryUnlockDef(u.payload.memoryUnlockId)?.tier !== 'secondary')),
     ...packageUnlockables(), ...(a ? [...resurrectUnlockables(a), ...reliquaryUnlockables(a)] : [])];
 }
 
