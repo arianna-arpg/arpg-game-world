@@ -163,9 +163,11 @@ console.log('PASS depleted/outgrown fallback, pinned choices, active work, actua
       const pay={...rollBountyPay(host,rng,level,{essence:0,pouch:0,lot:1,unique:0,craft:0}),level};
       assert(pay.lot);
       const p:BountyPosting={id:`test_${level}_${i}`,kind:'cull',zoneId:'crossroads',boardId:'lastlight',beat:0,pay};
-      const landed:any[]=[]; (w as any).dropGearAt=(_at:unknown,item:unknown)=>landed.push(item);
+      const landed:any[]=[];
+      w.bountyRewards.length=0;
       w.zoneMap.crossroads.level=99; w.player.level=99;
       (w as any).payBountyLanes(p,w.localSeat);
+      landed.push(...w.bountyRewards.map(r=>r.item));
       assert.equal(landed.length,pay.lot.count);
       for(const it of landed) {
         assert.equal(it.ilvl,level); assert.equal(it.tier,tierForIlvl(level));

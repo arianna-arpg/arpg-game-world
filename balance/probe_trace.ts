@@ -161,19 +161,16 @@ w.player.level = 8;
   w.completedObjectives.add(zB.id);
   w.player.pos.x = w.townSeat('bounty_board').x;
   w.player.pos.y = w.townSeat('bounty_board').y;
-  const dropsBefore = w.drops.length;
-  check('B: the turn-in mints the writ item OWED', w.turnInBounty(pB.id) === true
-    && w.drops.length > dropsBefore);
-  const writDrop = w.drops.slice(dropsBefore)
-    .map(d => d.item).find(it => it.kind === 'gear'
-      && (it as { item: ItemInstance }).item.writ !== undefined) as { item: ItemInstance } | undefined;
+  const shelfBefore = w.bountyRewards.length;
+  check('B: the turn-in posts the writ item onto the board Claim Shelf', w.turnInBounty(pB.id) === true
+    && w.bountyRewards.length > shelfBefore);
+  const writEntry = w.bountyRewards.slice(shelfBefore).find(r => r.item.writ !== undefined);
+  const writ = writEntry?.item;
   check('B: the writ carries its payload + the earn-level',
-    !!writDrop && writDrop.item.writ!.category === 'ring'
-    && writDrop.item.writ!.complexity === 1 && writDrop.item.ilvl >= 1);
-  if (!writDrop) throw new Error('no writ minted');
-  // Into the bag; the Forge face reads it.
-  const writ = writDrop.item;
-  w.localSeat.meta.items.push(writ);
+    !!writ && writ.writ!.category === 'ring'
+    && writ.writ!.complexity === 1 && writ.ilvl >= 1);
+  if (!writ) throw new Error('no writ minted');
+  check('B: claiming the posted writ transfers it into the pack', w.claimBountyReward(writ.uid) === true);
   const shelf = w.forgeWrits();
   check('B: forgeWrits reads the bag (rest 0 — forgeable now)',
     shelf.length === 1 && shelf[0].uid === writ.uid && shelf[0].restSec === 0);

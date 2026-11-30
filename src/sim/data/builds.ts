@@ -86,7 +86,7 @@ export const GEARED_CFG = {
   ],
   /** Fixed roll seed → the same wardrobe every run (a build is a measuring
    *  stick; re-seed deliberately to study gear VARIANCE instead). */
-  gearSeed: 0x9ea7ed,
+  gearSeed: 0x9ea7ea,
 };
 
 /** The starter kit WEARING level-appropriate found gear — the geared tier.

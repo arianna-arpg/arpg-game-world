@@ -459,6 +459,9 @@ export const PROBE_ROSTER: readonly ProbeRow[] = [
   { probe: 'probe_altar_bodies.ts', status: 'green', tier: 'fast', why: 'Physical altar slabs, floor isolation, collision clearance, saved contents, Continue and revisit.' },
   { probe: 'probe_savewriteorder.ts', status: 'green', tier: 'fast', why: 'Ordered fetch/beacon writes through both actual save endpoints, including failed and malformed writes.' },
   { probe: 'probe_sharedstructures.ts', status: 'green', tier: 'fast', why: 'Whole fixture bounds, physical aprons, deterministic relocation, required open/winding entrances and refusal.' },
+  { probe: 'probe_affixgamut.ts', status: 'green', tier: 'fast', why: 'Expanded item affix gamut: registry & reachability census, Defining Law signature fence, downward sign-ordered bench/Oracle spans, magic-only & discrete +max-res ladders, overcap gauges, live affixProcs execution without captions, and Reliquary debuts.' },
+  { probe: 'probe_epochmechanics.ts', status: 'green', tier: 'fast', why: 'Epoch Weave & novel ARPG mechanics (Pass II): Equilibrium Ward, Blood-Ward, proportional Bastion endurance, frame-invariant Armor-to-DoT, stacking Shred/Frailty/Crit-Vuln/Time-Rot, Brewed Readiness cooldown ferment, Triadic Chord harmonics, Tidal Mana pendulum, Sealed 7th-slot affixes, Exalted T0 rolls, Experimental procs, and Epoch Weave Uniques.' },
+  { probe: 'probe_lootpotency.ts', status: 'green', tier: 'fast', why: 'Content-driven Loot Potency & ilvl window constitution: zero gear/passive MF stats, ilvl ceiling + sliding lower-bound window, modest rarity spread keeping Whites & Blues alive and wild Uniques <1%, Exquisite Blue & Exalted T0 scaling, live encounter potency, and detached Peril module.' },
 ];
 
 /** Green rows — the gate — optionally narrowed to one lane. */

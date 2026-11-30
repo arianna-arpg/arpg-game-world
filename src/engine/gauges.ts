@@ -332,3 +332,34 @@ for (const [el, stat, lbl] of [
     },
   });
 }
+
+// WARD STACKING GAUGE ('ward100'): whole 100-point increments of current Ward (capped at 50 = 5,000 Ward).
+registerDerivedGauge('ward100', {
+  label: 'per 100 current Ward (up to 50)',
+  sample: a => Math.max(0, Math.min(50, Math.floor((a.ward ?? 0) / 100))),
+});
+
+// BREWED READINESS GAUGE ('ferment'): highest whole seconds (0..5) any slotted >=3s cooldown skill has fermented ready.
+registerDerivedGauge('ferment', {
+  label: 'per second of Brewed Readiness (up to 5)',
+  sample: a => {
+    let best = 0;
+    for (const inst of a.skills) {
+      const f = inst?.state?.fermentT ?? 0;
+      if (f > best) best = f;
+    }
+    return Math.max(0, Math.min(5, Math.floor(best)));
+  },
+});
+
+// RESONANCE CHORD GAUGE ('chord'): consecutive distinct-element notes banked toward a Triad Chord (0..3).
+registerDerivedGauge('chord', {
+  label: 'per Resonance Note (up to 3)',
+  sample: a => Math.max(0, Math.min(3, a.chordCount ?? 0)),
+});
+
+// TIDAL MANA PENDULUM GAUGE ('tidalSwings'): High-Tide <-> Low-Tide Mana oscillations banked (0..6).
+registerDerivedGauge('tidalSwings', {
+  label: 'per Tidal Mana Swing (up to 6)',
+  sample: a => Math.max(0, Math.min(6, a.tidalSwings ?? 0)),
+});

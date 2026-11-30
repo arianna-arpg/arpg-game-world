@@ -99,6 +99,25 @@ export function zoneInfoFor(world: World, zoneId: string): ZoneInfoEntry[] {
     try { out.push(...s(world, zoneId)); } catch { /* a bad source never blanks the box */ }
   }
 
+  // CONTENT LOOT PROFILE — surface Rich Ground (`bounty`) and Content Roll
+  // Potency on charted combat zones when surges, pockets, or severity elevate it.
+  if (charted && zone.objective?.kind !== 'safe' && zone.spoils !== 'none') {
+    const prof = world.zoneLootProfile(zone);
+    if (Math.abs(prof.bounty - 1) > 0.01 || prof.potency > 0.01) {
+      const parts: string[] = [];
+      if (Math.abs(prof.bounty - 1) > 0.01) parts.push(`${Math.round(prof.bounty * 100)}% drop volume`);
+      if (prof.potency > 0.01) parts.push(`+${Math.round(prof.potency * 100)}% Roll Potency`);
+      out.push({
+        kind: 'modifier',
+        icon: '✦',
+        color: '#ffd36a',
+        label: 'Rich Ground',
+        detail: parts.join(' · '),
+        z: 5,
+      });
+    }
+  }
+
   // CONDITIONS — ambient biome / time / weather / territory, charted ground only
   // (reuses the HUD's composition so the box and the HUD never diverge).
   if (charted) out.push(...world.sim.zoneConditions(zone, world.time));

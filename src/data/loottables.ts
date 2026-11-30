@@ -11,17 +11,17 @@ import type { LootTableDef } from '../engine/loot';
 
 const TABLE_LIST: LootTableDef[] = [
   // Titans-era sovereigns keep distinct hoards on the shared primeval tier.
-  { id: 'rimeheart_hoard', rolls: [
+  { id: 'rimeheart_hoard', potency: 0.4, rolls: [
     { count: [1, 2], entries: [{ weight: 1, kind: 'table', table: 'primeval_spoil' }] },
     { count: 1, entries: [
-      { weight: 3, kind: 'item', category: 'amulet', ilvlBonus: 2, rarityWeights: { common: 0, magic: 35, rare: 60, unique: 5 } },
+      { weight: 3, kind: 'item', category: 'amulet', ilvlBonus: 2, rarityWeights: { common: 0, magic: 45, rare: 50, unique: 5 } },
       { weight: 1, kind: 'gem' },
     ] },
   ] },
-  { id: 'stormcrown_hoard', rolls: [
+  { id: 'stormcrown_hoard', potency: 0.4, rolls: [
     { count: [1, 2], entries: [{ weight: 1, kind: 'table', table: 'primeval_spoil' }] },
     { count: 1, entries: [
-      { weight: 3, kind: 'item', category: 'ring', ilvlBonus: 2, rarityWeights: { common: 0, magic: 35, rare: 60, unique: 5 } },
+      { weight: 3, kind: 'item', category: 'ring', ilvlBonus: 2, rarityWeights: { common: 0, magic: 45, rare: 50, unique: 5 } },
       { weight: 1, kind: 'vestige' },
     ] },
   ] },
@@ -46,7 +46,7 @@ const TABLE_LIST: LootTableDef[] = [
     { count: 1, entries: [{ weight: 1, kind: 'item', category: 'belt' }, { weight: 1, kind: 'item', category: 'boots' }] },
     { count: 1, entries: [{ weight: 2, kind: 'essence', mul: 1.5 }, { weight: 1, kind: 'memory' }, { weight: 1, kind: 'gem' }] },
   ] },
-  { id: 'chest_jewels', rolls: [
+  { id: 'chest_jewels', potency: 0.35, rolls: [
     { count: 1, entries: [{ weight: 1, kind: 'item', category: 'ring' }, { weight: 1, kind: 'item', category: 'amulet' }] },
     { count: 1, entries: [{ weight: 1, kind: 'table', table: 'container_curios' }] },
   ] },
@@ -110,6 +110,7 @@ const TABLE_LIST: LootTableDef[] = [
   // one-shot capstone hoards (regent_hoard, tidebound_hoard) pour rich.
   {
     id: 'boss_gear',
+    potency: 0.60,
     rolls: [
       {
         count: [1, 2],
@@ -132,15 +133,17 @@ const TABLE_LIST: LootTableDef[] = [
     ],
   },
 
-  // Crowned warband leaders: rare-or-better, real unique odds, deep ilvl push.
+  // Crowned warband leaders: elevated roll potency across Superior whites,
+  // Exquisite blues, top-tier rares, and real unique odds.
   {
     id: 'crowned_gear',
+    potency: 1.15,
     rolls: [{
       count: 1,
       entries: [
         {
           weight: 85, kind: 'item', ilvlBonus: 2,
-          rarityWeights: { common: 0, magic: 30, rare: 60, unique: 10 },
+          rarityWeights: { common: 14, magic: 36, rare: 40, unique: 10 },
         },
         { weight: 15, kind: 'unique', ilvlBonus: 2 },
       ],
@@ -148,17 +151,18 @@ const TABLE_LIST: LootTableDef[] = [
   },
 
   // THE REGENT'S HOARD (the Unsealing's payout): four talismans of work
-  // deserve a dynasty's grave goods — a fistful of elevated gear with real
-  // unique odds, and a gem-or-jewel side pour. Loot to match full strength.
+  // deserve a dynasty's grave goods — a fistful of high-potency gear across
+  // all rarities (Superior whites, Exquisite blues, Exalted rares, uniques).
   {
     id: 'regent_hoard',
+    potency: 2.00,
     rolls: [
       {
         count: [2, 3],
         entries: [
           {
             weight: 72, kind: 'item', ilvlBonus: 2,
-            rarityWeights: { common: 0, magic: 20, rare: 60, unique: 20 },
+            rarityWeights: { common: 12, magic: 28, rare: 40, unique: 20 },
           },
           { weight: 28, kind: 'unique', ilvlBonus: 2 },
         ],
@@ -181,13 +185,14 @@ const TABLE_LIST: LootTableDef[] = [
   // elevated find with honest rare odds, plus a scavenged side pour.
   {
     id: 'lair_hoard',
+    potency: 0.85,
     rolls: [
       {
         count: [1, 2],
         entries: [
           {
             weight: 75, kind: 'item', ilvlBonus: 1,
-            rarityWeights: { common: 10, magic: 40, rare: 42, unique: 8 },
+            rarityWeights: { common: 16, magic: 40, rare: 36, unique: 8 },
           },
           { weight: 25, kind: 'table', table: 'world_gear' },
         ],
@@ -210,6 +215,7 @@ const TABLE_LIST: LootTableDef[] = [
   // one place, retuned in one line.
   {
     id: 'royal_jelly_pick',
+    potency: 0.45,
     rolls: [{
       count: 1,
       entries: [
@@ -255,6 +261,7 @@ const TABLE_LIST: LootTableDef[] = [
   // families, never common. Every drowned cache drinks from this one table.
   {
     id: 'drowned_register_pick',
+    potency: 0.45,
     rolls: [{
       count: 1,
       entries: [
@@ -288,13 +295,14 @@ const TABLE_LIST: LootTableDef[] = [
   // through the register, and the vestige share a hold deserves.
   {
     id: 'tidebound_hoard',
+    potency: 2.00,
     rolls: [
       {
         count: [2, 3],
         entries: [
           {
             weight: 55, kind: 'item', ilvlBonus: 2,
-            rarityWeights: { common: 0, magic: 20, rare: 60, unique: 20 },
+            rarityWeights: { common: 12, magic: 28, rare: 40, unique: 20 },
           },
           { weight: 25, kind: 'table', table: 'drowned_register_pick' },
           { weight: 20, kind: 'unique', ilvlBonus: 2 },
@@ -318,6 +326,7 @@ const TABLE_LIST: LootTableDef[] = [
   // and the register words are what make the modest piece worth turning over).
   {
     id: 'pastoral_register_pick',
+    potency: 0.35,
     rolls: [{
       count: 1,
       entries: [
@@ -370,12 +379,13 @@ const TABLE_LIST: LootTableDef[] = [
   // the best repeatable kill in the world — never as a dynasty's grave.
   {
     id: 'primeval_spoil',
+    potency: 1.60,
     rolls: [{
       count: 1,
       entries: [
         {
           weight: 72, kind: 'item', ilvlBonus: 2,
-          rarityWeights: { common: 0, magic: 34, rare: 58, unique: 8 },
+          rarityWeights: { common: 14, magic: 36, rare: 42, unique: 8 },
         },
         { weight: 8, kind: 'unique', ilvlBonus: 2 },
         { weight: 20, kind: 'table', table: 'world_gear' },
@@ -390,13 +400,14 @@ const TABLE_LIST: LootTableDef[] = [
   // that pays ARMOUR by name — the plates you tore off its length.
   {
     id: 'sunderwyrm_hoard',
+    potency: 0.35,
     rolls: [
       { count: [2, 3], entries: [{ weight: 100, kind: 'table', table: 'primeval_spoil' }] },
       {
         count: [1, 2],
         entries: [
-          { weight: 30, kind: 'item', category: 'chest', ilvlBonus: 2, rarityWeights: { common: 0, magic: 32, rare: 58, unique: 10 } },
-          { weight: 24, kind: 'item', category: 'belt', ilvlBonus: 2, rarityWeights: { common: 0, magic: 32, rare: 58, unique: 10 } },
+          { weight: 30, kind: 'item', category: 'chest', ilvlBonus: 2, rarityWeights: { common: 14, magic: 36, rare: 40, unique: 10 } },
+          { weight: 24, kind: 'item', category: 'belt', ilvlBonus: 2, rarityWeights: { common: 14, magic: 36, rare: 40, unique: 10 } },
           { weight: 26, kind: 'gem' },
           { weight: 20, kind: 'vestige' },
         ],
@@ -409,14 +420,15 @@ const TABLE_LIST: LootTableDef[] = [
   // crack out of it is worth more than what it was wearing.
   {
     id: 'orogeny_hoard',
+    potency: 0.35,
     rolls: [
       { count: [1, 2], entries: [{ weight: 100, kind: 'table', table: 'primeval_spoil' }] },
       {
         count: [1, 2],
         entries: [
           { weight: 46, kind: 'gem' },
-          { weight: 22, kind: 'item', category: 'helmet', ilvlBonus: 1, rarityWeights: { common: 0, magic: 40, rare: 55, unique: 5 } },
-          { weight: 22, kind: 'item', category: 'boots', ilvlBonus: 1, rarityWeights: { common: 0, magic: 40, rare: 55, unique: 5 } },
+          { weight: 22, kind: 'item', category: 'helmet', ilvlBonus: 1, rarityWeights: { common: 15, magic: 40, rare: 40, unique: 5 } },
+          { weight: 22, kind: 'item', category: 'boots', ilvlBonus: 1, rarityWeights: { common: 15, magic: 40, rare: 40, unique: 5 } },
           { weight: 10, kind: 'vestige' },
         ],
       },
@@ -429,6 +441,7 @@ const TABLE_LIST: LootTableDef[] = [
   // it cools into slag worth socketing.
   {
     id: 'furnace_hoard',
+    potency: 0.50,
     rolls: [
       { count: [1, 2], entries: [{ weight: 100, kind: 'table', table: 'primeval_spoil' }] },
       {
@@ -436,7 +449,7 @@ const TABLE_LIST: LootTableDef[] = [
         entries: [
           { weight: 20, kind: 'unique', ilvlBonus: 3 },
           { weight: 44, kind: 'vestige', count: [1, 2] },
-          { weight: 36, kind: 'item', category: 'gloves', ilvlBonus: 2, rarityWeights: { common: 0, magic: 30, rare: 58, unique: 12 } },
+          { weight: 36, kind: 'item', category: 'gloves', ilvlBonus: 2, rarityWeights: { common: 14, magic: 34, rare: 40, unique: 12 } },
         ],
       },
     ],
@@ -448,13 +461,14 @@ const TABLE_LIST: LootTableDef[] = [
   // every grave it walked over hung something on a chain.
   {
     id: 'iron_bell_hoard',
+    potency: 0.35,
     rolls: [
       { count: [1, 2], entries: [{ weight: 100, kind: 'table', table: 'primeval_spoil' }] },
       {
         count: [1, 2],
         entries: [
           { weight: 44, kind: 'vestige', count: [1, 2] },
-          { weight: 30, kind: 'item', category: 'amulet', ilvlBonus: 2, rarityWeights: { common: 0, magic: 30, rare: 58, unique: 12 } },
+          { weight: 30, kind: 'item', category: 'amulet', ilvlBonus: 2, rarityWeights: { common: 0, magic: 42, rare: 46, unique: 12 } },
           { weight: 26, kind: 'table', table: 'jewelry_cache' },
         ],
       },
@@ -466,13 +480,14 @@ const TABLE_LIST: LootTableDef[] = [
   // sovereign hoard whose SIDE pour can be a second dynasty's worth of rings.
   {
     id: 'husk_throne_hoard',
+    potency: 0.45,
     rolls: [
       { count: [1, 2], entries: [{ weight: 100, kind: 'table', table: 'primeval_spoil' }] },
       {
         count: [1, 2],
         entries: [
           { weight: 38, kind: 'table', table: 'jewelry_cache' },
-          { weight: 26, kind: 'item', category: 'ring', ilvlBonus: 3, rarityWeights: { common: 0, magic: 20, rare: 62, unique: 18 } },
+          { weight: 26, kind: 'item', category: 'ring', ilvlBonus: 3, rarityWeights: { common: 0, magic: 36, rare: 46, unique: 18 } },
           { weight: 20, kind: 'gem' },
           { weight: 16, kind: 'vestige' },
         ],
@@ -498,6 +513,7 @@ const TABLE_LIST: LootTableDef[] = [
   // nest it; it pays exactly one find.
   {
     id: 'puzzle_trove',
+    potency: 0.40,
     rolls: [{
       count: 1,
       entries: [

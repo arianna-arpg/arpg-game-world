@@ -17,6 +17,7 @@ const CONDITION_MARKS: Record<string,IconSubject> = {
 const GAUGE_MARKS: Record<string,IconSubject> = {
   still:'roots', 'foes:near':'skull', 'allies:near':'banner', minions:'paw', afflictions:'thorns',
   'es:missing':'brokenShield', 'mana:missing':'droplet', 'life:missing':'blood',
+  ward100:'dome', ferment:'hourglass', chord:'tuningFork', tidalSwings:'wave',
 };
 export function passiveGateMark(mod: Modifier): IconSubject {
   if (mod.gauge?.startsWith('charge:')) return CHARGE_LOOKS[mod.gauge.slice(7)]?.subject ?? 'crystal';

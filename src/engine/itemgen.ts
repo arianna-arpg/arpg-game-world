@@ -28,7 +28,7 @@ import { UNIQUES, UNIQUE_LIST } from '../data/uniques';
 import { epitaphFor, VESTIGES, type VestigeLine } from '../data/vestiges';
 import {
   DEFENSE_KINDS, DEFENSE_LABEL_BY_STAT, ITEM_CFG, ITEM_RARITIES, ITEM_RARITY_IDS,
-  baseBonusFor, defenseBudget, formatModLine, formatStatValue, lerpRange,
+  baseBonusFor, defenseBudget, formatModLine, formatStatValue, isForbiddenGearLootStat, lerpRange,
   isCarriableCategory, levelReqForTier, roundStatValue, socketCap, speakLineText, statLabel,
   tierForIlvl, tieredBaseName,
   type AffixDef, type AffixKind, type AffixRollState, type AffixTierDef,
@@ -140,46 +140,75 @@ export function improveAffixQuality(affixes: AffixRollState[], ilvl: number, rar
   }
 }
 
-interface EligibleTier { index: number; def: AffixTierDef; }
+export interface EligibleTier { index: number; def: AffixTierDef; }
 
-function eligibleTiers(def: AffixDef, ilvl: number, rarity: ItemRarity): EligibleTier[] {
-  const out: EligibleTier[] = [];
+/** Eligible affix tiers for `(ilvl, rarity)`, best-first.
+ *  `ilvl` acts as BOTH the strict ceiling (`t.ilvl <= ilvl`) AND the sliding
+ *  lower bound (`t.ilvl >= ilvl - ilvlSpan`), while retaining at least
+ *  `minNormalTiers` unlocked normal tiers so short ladders, Relics, and
+ *  endgame items always preserve a rollable tier band without starter chaff. */
+export function eligibleTiers(def: AffixDef, ilvl: number, rarity: ItemRarity): EligibleTier[] {
+  const unlocked: EligibleTier[] = [];
   for (let i = 0; i < def.tiers.length; i++) {
     const t = def.tiers[i];
     if (t.ilvl > ilvl) continue;
     if (t.magicOnly && rarity !== 'magic') continue;
-    out.push({ index: i, def: t });
+    unlocked.push({ index: i, def: t });
   }
-  return out; // best-first, mirroring def.tiers
+  const { ilvlSpan, minNormalTiers } = ITEM_CFG.tierWindow;
+  const normals = unlocked.filter(e => !e.def.magicOnly);
+  if (normals.length <= minNormalTiers) return unlocked;
+  const anchorIlvl = normals[minNormalTiers - 1].def.ilvl;
+  const floorIlvl = Math.min(anchorIlvl, ilvl - ilvlSpan);
+  if (floorIlvl <= 1) return unlocked;
+  return unlocked.filter(e => e.def.magicOnly || e.def.ilvl >= floorIlvl);
 }
 
-/** Weighted tier pick. Rares multiply each step DOWN the eligible ladder by
- *  an ilvl-shrinking bias (deep rares roll top-heavy); magic items pull
- *  toward an eligible EXQUISITE tier — and may OVERROLL: reach tiers ABOVE
- *  the item-level gate (ITEM_CFG.magic.overroll), the surprise that keeps a
- *  low blue interesting. Overroll extends WITHIN an already-pickable family;
- *  families whose every tier gates above the ilvl stay out of the pool. */
-function pickTier(def: AffixDef, ilvl: number, rarity: ItemRarity, rng: RngFn): number | null {
+/** Continuous upward 0..1 roll skew under Content Potency `p >= 0`.
+ *  Exact identity (`u`) when `p === 0` (zero extra RNG draws); for `p > 0`,
+ *  shifts probability mass toward 1.0 while keeping full [0, 1] support on
+ *  low-difficulty content so patient farmers can still strike gold. */
+export function skewRoll(u: number, potency = 0): number {
+  const p = potency > 0 && Number.isFinite(potency) ? potency : 0;
+  if (p <= 0) return u;
+  const clamped = Math.max(0, Math.min(1, u));
+  return 1 - Math.pow(1 - clamped, 1 + p * ITEM_CFG.potency.rollSkewPerPoint);
+}
+
+/** Weighted tier pick within the `[floor, ceiling]` window set by `ilvl`.
+ *  Rares multiply each step DOWN the eligible ladder by an ilvl-shrinking bias;
+ *  magic items pull toward an eligible EXQUISITE tier — and may modestly OVERROLL
+ *  up to `maxIlvlSpan` above `ilvl` (never reaching pinnacle tiers from Lv1).
+ *  Content Potency (`potency > 0`) shifts tier weights strictly WITHIN the
+ *  `ilvl`-legal window toward its ceiling tier without ever breaching `ilvl`. */
+function pickTier(def: AffixDef, ilvl: number, rarity: ItemRarity, rng: RngFn, potency = 0): number | null {
   const elig = eligibleTiers(def, ilvl, rarity);
   if (elig.length === 0) return null;
+  const p = potency > 0 && Number.isFinite(potency) ? potency : 0;
+  const pCfg = ITEM_CFG.potency;
   const topIlvl = ITEM_CFG.tierBreaks[ITEM_CFG.tierBreaks.length - 1];
   const t = Math.max(0, Math.min(1, ilvl / topIlvl));
   const bias = ITEM_CFG.rare.tierBias.low + (ITEM_CFG.rare.tierBias.high - ITEM_CFG.rare.tierBias.low) * t;
+  const potencyDecay = p > 0 ? 1 / (1 + p * pCfg.tierSharpness) : 1;
+  const exqMult = ITEM_CFG.magic.exquisiteWeightMult * (p > 0 ? 1 + p * pCfg.exquisiteMultPerPoint : 1);
   const weighted = elig.map((e, rank) => ({
     e,
     weight: e.def.weight
       * (rarity === 'rare' ? Math.pow(bias, rank) : 1)
-      * (e.def.magicOnly ? ITEM_CFG.magic.exquisiteWeightMult : 1),
+      * (p > 0 ? Math.pow(potencyDecay, rank) : 1)
+      * (e.def.magicOnly ? exqMult : 1),
   }));
   const over = ITEM_CFG.magic.overroll;
   if (rarity === 'magic' && over.chance > 0 && rng() < over.chance) {
-    // Walk UP from the best normally-eligible tier (tiers are best-first).
+    // Walk UP from the best normally-eligible tier, bounded by maxIlvlSpan so a
+    // low-level enemy can never jump across the ladder into pinnacle tiers.
     const bestElig = elig[0].index;
     for (let step = 1; step <= over.maxSteps; step++) {
       const idx = bestElig - step;
       if (idx < 0) break;
       const above = def.tiers[idx];
       if (above.magicOnly && !over.canReachExquisite) continue;
+      if (above.ilvl > ilvl + over.maxIlvlSpan) break;
       weighted.push({
         e: { index: idx, def: above },
         weight: above.weight * Math.pow(over.stepDecay, step),
@@ -191,9 +220,9 @@ function pickTier(def: AffixDef, ilvl: number, rarity: ItemRarity, rng: RngFn): 
 
 // ----------------------------------------------------------- affix rolls ---
 
-function rollLineSet(count: number, rng: RngFn): number[] {
+function rollLineSet(count: number, rng: RngFn, potency = 0): number[] {
   const rolls: number[] = [];
-  for (let i = 0; i < count; i++) rolls.push(rng());
+  for (let i = 0; i < count; i++) rolls.push(skewRoll(rng(), potency));
   return rolls;
 }
 
@@ -208,17 +237,18 @@ function affinityMult(base: ItemBaseDef, def: AffixDef): number {
 }
 
 function rollOneAffix(
-  base: ItemBaseDef, pool: AffixDef[], used: Set<string>, ilvl: number, rarity: ItemRarity, rng: RngFn,
+  base: ItemBaseDef, pool: AffixDef[], used: Set<string>,
+  ilvl: number, rarity: ItemRarity, rng: RngFn, potency = 0,
 ): AffixRollState | null {
   const open = pool
     .filter(a => !used.has(a.family) && eligibleTiers(a, ilvl, rarity).length > 0)
     .map(a => ({ a, weight: a.weight * affinityMult(base, a) }));
   const def = pickWeighted(open, rng)?.a;
   if (!def) return null;
-  const tier = pickTier(def, ilvl, rarity, rng);
+  const tier = pickTier(def, ilvl, rarity, rng, potency);
   if (tier === null) return null;
   used.add(def.family);
-  const rolls = rollLineSet(def.lines.length, rng);
+  const rolls = rollLineSet(def.lines.length, rng, potency);
   for (let i = 1; i < def.lines.length; i++) if (def.lines[i].sharedRoll) rolls[i] = rolls[0];
   return { id: def.id, tier, rolls };
 }
@@ -238,19 +268,30 @@ export function affixCapsFor(base: ItemBaseDef, rarity: ItemRarity): { prefixes:
   };
 }
 
-function rollAffixSet(base: ItemBaseDef, ilvl: number, rarity: ItemRarity, rng: RngFn): AffixRollState[] {
+function rollAffixSet(base: ItemBaseDef, ilvl: number, rarity: ItemRarity, rng: RngFn, potency = 0): AffixRollState[] {
   const caps = affixCapsFor(base, rarity);
   if (caps.prefixes + caps.suffixes === 0) return [];
+  const p = potency > 0 && Number.isFinite(potency) ? potency : 0;
+  const pCfg = ITEM_CFG.potency;
   let nPre = 0;
   let nSuf = 0;
   if (rarity === 'magic') {
-    if (rng() < ITEM_CFG.magic.bothChance) { nPre = 1; nSuf = 1; }
+    const bothChance = p > 0
+      ? Math.min(0.60, ITEM_CFG.magic.bothChance * (1 + p * pCfg.magicBothPerPoint))
+      : ITEM_CFG.magic.bothChance;
+    if (rng() < bothChance) { nPre = 1; nSuf = 1; }
     else if (rng() < 0.5) nPre = 1;
     else nSuf = 1;
   } else {
+    const countTable = p > 0
+      ? ITEM_CFG.rare.countWeights.map(row => ({
+          count: row.count,
+          weight: row.weight * Math.pow(1 + p * pCfg.rareLineLift, Math.max(0, row.count - 3)),
+        }))
+      : ITEM_CFG.rare.countWeights;
     const total = Math.min(
       caps.prefixes + caps.suffixes,
-      pickWeighted(ITEM_CFG.rare.countWeights, rng)?.count ?? ITEM_CFG.rare.countWeights[0].count,
+      pickWeighted(countTable, rng)?.count ?? ITEM_CFG.rare.countWeights[0].count,
     );
     for (let i = 0; i < total; i++) {
       const preOpen = caps.prefixes - nPre;
@@ -264,11 +305,11 @@ function rollAffixSet(base: ItemBaseDef, ilvl: number, rarity: ItemRarity, rng: 
   const used = new Set<string>();
   const out: AffixRollState[] = [];
   for (let i = 0; i < nPre; i++) {
-    const a = rollOneAffix(base, pools.prefix, used, ilvl, rarity, rng);
+    const a = rollOneAffix(base, pools.prefix, used, ilvl, rarity, rng, p);
     if (a) out.push(a);
   }
   for (let i = 0; i < nSuf; i++) {
-    const a = rollOneAffix(base, pools.suffix, used, ilvl, rarity, rng);
+    const a = rollOneAffix(base, pools.suffix, used, ilvl, rarity, rng, p);
     if (a) out.push(a);
   }
   return out;
@@ -283,25 +324,91 @@ function rollAffixSet(base: ItemBaseDef, ilvl: number, rarity: ItemRarity, rng: 
  *  forced line replaces one rolled sibling of the kind. */
 function forceFamilyAffix(
   base: ItemBaseDef, affixes: AffixRollState[], family: string,
-  ilvl: number, rarity: ItemRarity, rng: RngFn,
+  ilvl: number, rarity: ItemRarity, rng: RngFn, potency = 0,
 ): void {
   if (affixes.some(a => ITEM_AFFIXES[a.id]?.family === family)) return;
   const pools = affixPoolsFor(base);
   const def = pools.prefix.find(a => a.family === family)
     ?? pools.suffix.find(a => a.family === family);
   if (!def) return;
-  const tier = pickTier(def, ilvl, rarity, rng);
+  const tier = pickTier(def, ilvl, rarity, rng, potency);
   if (tier === null) return;
   const caps = affixCapsFor(base, rarity);
   const cap = def.kind === 'prefix' ? caps.prefixes : caps.suffixes;
-  const sameKind = affixes.filter(a => ITEM_AFFIXES[a.id]?.kind === def.kind);
+  const sameKind = affixes.filter(a => !a.sealed && !a.crafted && ITEM_AFFIXES[a.id]?.kind === def.kind);
   if (cap > 0 && sameKind.length >= cap) {
     const evict = sameKind[Math.floor(rng() * sameKind.length)];
     affixes.splice(affixes.indexOf(evict), 1);
   }
-  const rolls = rollLineSet(def.lines.length, rng);
+  const rolls = rollLineSet(def.lines.length, rng, potency);
   for (let i = 1; i < def.lines.length; i++) if (def.lines[i].sharedRoll) rolls[i] = rolls[0];
   affixes.push({ id: def.id, tier, rolls });
+}
+
+/** Bind ONE affix from `family` into the item's dedicated SEALED slot — sits
+ *  outside natural prefix/suffix caps (up to ITEM_CFG.sealing.maxSealedAffixes),
+ *  allowing Experimental / Exiled drops to carry up to 7 affixes on a Rare. */
+function sealFamilyAffix(
+  base: ItemBaseDef, affixes: AffixRollState[], family: string,
+  ilvl: number, rarity: ItemRarity, rng: RngFn, potency = 0,
+): void {
+  if (affixes.filter(a => a.sealed).length >= ITEM_CFG.sealing.maxSealedAffixes) return;
+  const existing = affixes.find(a => ITEM_AFFIXES[a.id]?.family === family);
+  if (existing) {
+    existing.sealed = true;
+    return;
+  }
+  const pools = affixPoolsFor(base);
+  const def = pools.prefix.find(a => a.family === family)
+    ?? pools.suffix.find(a => a.family === family);
+  if (!def) return;
+  const tier = pickTier(def, ilvl, rarity, rng, potency);
+  if (tier === null) return;
+  const rolls = rollLineSet(def.lines.length, rng, potency);
+  for (let i = 1; i < def.lines.length; i++) if (def.lines[i].sharedRoll) rolls[i] = rolls[0];
+  affixes.push({ id: def.id, tier, rolls, sealed: true });
+}
+
+/** Crown one eligible affix on a Rare item as DROP-ONLY EXALTED (T0).
+ *  Natural drops only crown an affix that already rolled its family's top
+ *  normal tier (T1) with a continuous stat range — zero tier mutation and
+ *  zero RNG consumption. Explicit `forceTier` (Exalted caches / tests) lifts
+ *  the first continuous-range affix to its T1 ceiling if needed. */
+function promoteExaltedAffix(affixes: AffixRollState[], ilvl: number, forceTier: boolean): void {
+  if (affixes.some(a => a.exalted)) return;
+  const isExaltable = (a: AffixRollState): { def: AffixDef; firstNormal: number } | null => {
+    if (a.crafted || a.sealed) return null;
+    const def = ITEM_AFFIXES[a.id];
+    if (!def) return null;
+    const firstNormal = def.tiers.findIndex(t => !t.magicOnly);
+    if (firstNormal < 0) return null;
+    if (!def.tiers[firstNormal].ranges.some(r => r[0] !== r[1])) return null;
+    return { def, firstNormal };
+  };
+  for (const a of affixes) {
+    const info = isExaltable(a);
+    if (info && a.tier === info.firstNormal && info.def.tiers[info.firstNormal].ilvl <= ilvl) {
+      a.exalted = true;
+      return;
+    }
+  }
+  if (!forceTier) return;
+  for (const a of affixes) {
+    const info = isExaltable(a);
+    if (info && info.def.tiers[info.firstNormal].ilvl <= ilvl) {
+      a.tier = info.firstNormal;
+      a.exalted = true;
+      return;
+    }
+  }
+  for (const a of affixes) {
+    const info = isExaltable(a);
+    if (info) {
+      a.tier = info.firstNormal;
+      a.exalted = true;
+      return;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- naming ---
@@ -356,14 +463,37 @@ export interface RollItemOpts {
    *  authored). Silently skipped when the family cannot roll on the
    *  resolved base — the tag gate is never bent. */
   withFamily?: string;
+  /** Bind ONE affix from this FAMILY into the item's dedicated SEALED 7th slot
+   *  (outside prefix/suffix caps — Experimental / Exiled drops). Promotes
+   *  common → magic; skipped on uniques or incompatible bases. */
+  withSealedFamily?: string;
+  /** Force (`true`) or suppress (`false`) Exalted T0 promotion on a Rare.
+   *  Omitted = natural high-ilvl lottery with zero extra RNG draws. */
+  exalted?: boolean;
+  /** CONTENT ROLL POTENCY (`>= 0`, default `0`): earned exclusively from in-world
+   *  content difficulty (Fractures, Breaches, Descents, Realms, elites, bosses,
+   *  surges, and risk-reward altars). Primarily shifts affix-tier weights toward
+   *  the `ilvl` ceiling tier and skews 0..1 rolls upward across every rarity;
+   *  secondarily applies a modest, bounded spread to open-world rarity weights
+   *  so White/Magic/Rare share drops more evenly while Uniques remain scarce. */
+  potency?: number;
   affixQuality?: AffixQuality;
 }
 
 function rollRarity(opts: RollItemOpts, rng: RngFn): ItemRarity {
-  const table = ITEM_RARITY_IDS.map(id => ({
-    id, weight: opts.rarityCeiling && ITEM_RARITY_IDS.indexOf(id) > ITEM_RARITY_IDS.indexOf(opts.rarityCeiling)
-      ? 0 : opts.rarityWeights?.[id] ?? ITEM_CFG.rarityWeights[id],
-  }));
+  const p = opts.potency && opts.potency > 0 && Number.isFinite(opts.potency) ? opts.potency : 0;
+  const spread = ITEM_CFG.potency.raritySpread;
+  const blend = !opts.rarityWeights && p > 0
+    ? (p * spread.ratePerPoint) / (1 + p * spread.ratePerPoint)
+    : 0;
+  const table = ITEM_RARITY_IDS.map(id => {
+    if (opts.rarityCeiling && ITEM_RARITY_IDS.indexOf(id) > ITEM_RARITY_IDS.indexOf(opts.rarityCeiling)) {
+      return { id, weight: 0 };
+    }
+    const baseW = opts.rarityWeights?.[id] ?? ITEM_CFG.rarityWeights[id];
+    const weight = blend > 0 ? baseW + (spread.target[id] - baseW) * blend : baseW;
+    return { id, weight };
+  });
   return pickWeighted(table, rng)?.id ?? 'common';
 }
 
@@ -390,7 +520,7 @@ export function rollItem(opts: RollItemOpts): ItemInstance | null {
   let rarity: ItemRarity = unique ? 'unique' : opts.rarity ?? rollRarity(opts, rng);
   // A forced-family pull needs an affix SLOT: commons promote to magic (the
   // themed cache must always pay); an explicit/rolled magic+ stands as-is.
-  if (opts.withFamily && !unique && rarity === 'common') rarity = 'magic';
+  if ((opts.withFamily || opts.withSealedFamily) && !unique && rarity === 'common') rarity = 'magic';
   const ceiling = opts.rarityCeiling ? ITEM_RARITY_IDS.indexOf(opts.rarityCeiling) : Infinity;
   if (ITEM_RARITY_IDS.indexOf(rarity) > ceiling) return null;
 
@@ -409,11 +539,12 @@ export function rollItem(opts: RollItemOpts): ItemInstance | null {
   // pastoral). Falls back to the whole pool when nothing fits — a themed
   // pull must degrade to an ordinary item, never to null.
   let openPool = basePool(ilvl, opts.category).filter(b => ITEM_RARITY_IDS.indexOf(b.minRarity ?? 'common') <= ceiling);
-  if (opts.withFamily && !unique && !opts.baseId) {
+  const aimFamily = opts.withFamily ?? opts.withSealedFamily;
+  if (aimFamily && !unique && !opts.baseId) {
     const fits = openPool.filter(b => {
       const pools = affixPoolsFor(b);
-      return pools.prefix.some(a => a.family === opts.withFamily)
-        || pools.suffix.some(a => a.family === opts.withFamily);
+      return pools.prefix.some(a => a.family === aimFamily)
+        || pools.suffix.some(a => a.family === aimFamily);
     });
     if (fits.length) openPool = fits;
   }
@@ -433,37 +564,69 @@ export function rollItem(opts: RollItemOpts): ItemInstance | null {
   }
 
   const tier = tierForIlvl(ilvl);
-  const superior = rarity === 'common' && rng() < ITEM_CFG.superior.chance;
+  const p = opts.potency && opts.potency > 0 && Number.isFinite(opts.potency) ? opts.potency : 0;
+  const pCfg = ITEM_CFG.potency;
+  const supChance = p > 0
+    ? Math.min(0.68, ITEM_CFG.superior.chance * (1 + p * pCfg.superiorPerPoint))
+    : ITEM_CFG.superior.chance;
+  const superior = rarity === 'common' && rng() < supChance;
   const affixes = rarity === 'magic' || rarity === 'rare'
-    ? rollAffixSet(base, ilvl, rarity, rng)
+    ? rollAffixSet(base, ilvl, rarity, rng, p)
     : [];
   if (opts.withFamily && !unique && (rarity === 'magic' || rarity === 'rare')) {
-    forceFamilyAffix(base, affixes, opts.withFamily, ilvl, rarity, rng);
+    forceFamilyAffix(base, affixes, opts.withFamily, ilvl, rarity, rng, p);
+  }
+  if (opts.withSealedFamily && !unique && (rarity === 'magic' || rarity === 'rare')) {
+    sealFamilyAffix(base, affixes, opts.withSealedFamily, ilvl, rarity, rng, p);
   }
   if (opts.affixQuality) improveAffixQuality(affixes, ilvl, rarity, opts.affixQuality, rng);
 
+  const name = mintName(base, tier, rarity, affixes, unique, superior, rng);
+  const rawBaseRoll = rng();
   const item: ItemInstance = {
     uid: nextItemUid(),
     baseId: base.id,
     ilvl,
     tier,
     rarity,
-    name: mintName(base, tier, rarity, affixes, unique, superior, rng),
-    baseRoll: rng(),
-    implicitRolls: (base.implicits ?? []).map(() => rng()),
+    name,
+    baseRoll: skewRoll(rawBaseRoll, p),
+    implicitRolls: (base.implicits ?? []).map(() => skewRoll(rng(), p)),
     affixes,
   };
-  if (superior) item.superior = rng();
+  if (!unique && rarity === 'rare' && base.category !== 'relic' && opts.exalted !== false) {
+    const exChance = p > 0
+      ? Math.min(0.45, ITEM_CFG.exalted.chance * (1 + p * pCfg.exaltedPerPoint))
+      : ITEM_CFG.exalted.chance;
+    const shouldExalt = opts.exalted === true || (
+      ilvl >= ITEM_CFG.exalted.minIlvl &&
+      ((rawBaseRoll * 9973 + (affixes[0]?.rolls[0] ?? 0) * 997) % 1) < exChance
+    );
+    if (shouldExalt) promoteExaltedAffix(affixes, ilvl, opts.exalted === true);
+  }
+  if (superior) item.superior = skewRoll(rng(), p);
   // SOCKETS: a low-weight bonus — whites both chance-richer AND count-fatter
-  // (ITEM_CFG.sockets), clamped to the category's absolute cap.
+  // (ITEM_CFG.sockets), clamped to the category's absolute cap. Content Potency
+  // enriches Common socket chance and tilts socket counts toward max-socket
+  // Epitaph canvases without touching affix slots.
   const cap = socketCap(base.category);
-  if (cap > 0 && rng() < ITEM_CFG.sockets.chanceByRarity[rarity]) {
-    const n = Math.min(cap, pickWeighted(ITEM_CFG.sockets.countWeights[rarity], rng)?.n ?? 1);
+  const sockChance = rarity === 'common' && p > 0
+    ? Math.min(0.85, ITEM_CFG.sockets.chanceByRarity.common * (1 + p * pCfg.commonSocketPerPoint))
+    : ITEM_CFG.sockets.chanceByRarity[rarity];
+  if (cap > 0 && rng() < sockChance) {
+    const baseWeights = ITEM_CFG.sockets.countWeights[rarity];
+    const sockWeights = p > 0
+      ? baseWeights.map(row => ({
+          n: row.n,
+          weight: row.weight * Math.pow(1 + p * pCfg.socketCountLift, Math.max(0, row.n - 1)),
+        }))
+      : baseWeights;
+    const n = Math.min(cap, pickWeighted(sockWeights, rng)?.n ?? 1);
     item.sockets = new Array<string | null>(n).fill(null);
   }
   if (unique) {
     item.uniqueId = unique.id;
-    item.uniqueRolls = rollLineSet(unique.lines.length, rng);
+    item.uniqueRolls = rollLineSet(unique.lines.length, rng, p);
     if (unique.choices?.length) item.uniqueChoices = rollUniqueChoices(unique, rng);
     for (let i = 1; i < unique.lines.length; i++) {
       if (unique.lines[i].sharedRoll) item.uniqueRolls[i] = item.uniqueRolls[0];
@@ -496,6 +659,10 @@ export interface ForgeItemOpts {
   rarity?: ItemRarity;
   /** Explicit affix families (family-deduped, kind-capped by the rarity). */
   affixes?: ForgeAffixPick[];
+  /** Explicit sealed 7th-slot affix (bound outside prefix/suffix caps). */
+  sealedAffix?: ForgeAffixPick;
+  /** Index into forged `affixes` to crown as Drop-Only Exalted (T0). */
+  exaltedSlot?: number;
   /** Top up the remaining prefix/suffix slots with normal weighted rolls. */
   fillRandom?: boolean;
   /** Pin EVERY numeric roll (base/superior/implicits/affixes/unique lines) to
@@ -525,7 +692,7 @@ export function forgeItem(opts: ForgeItemOpts): ItemInstance | null {
 
   const unique = opts.uniqueId ? UNIQUES[opts.uniqueId] : undefined;
   if (opts.uniqueId && !unique) return null;
-  const rarity: ItemRarity = unique ? 'unique' : opts.rarity ?? (opts.affixes?.length ? 'rare' : 'common');
+  const rarity: ItemRarity = unique ? 'unique' : opts.rarity ?? ((opts.affixes?.length || opts.sealedAffix) ? 'rare' : 'common');
   const base = ITEM_BASES[unique?.baseId ?? opts.baseId ?? ''];
   if (!base) return null;
 
@@ -559,6 +726,27 @@ export function forgeItem(opts: ForgeItemOpts): ItemInstance | null {
         counts[kind]++;
         affixes.push(a);
       }
+    }
+  }
+  if (opts.exaltedSlot !== undefined && rarity === 'rare' && base.category !== 'relic') {
+    const target = affixes[opts.exaltedSlot];
+    const def = target && ITEM_AFFIXES[target.id];
+    const firstNormal = def ? def.tiers.findIndex(t => !t.magicOnly) : -1;
+    if (target && def && firstNormal >= 0 && def.tiers[firstNormal].ranges.some(r => r[0] !== r[1])) {
+      target.tier = firstNormal;
+      target.exalted = true;
+    }
+  }
+  if (opts.sealedAffix && !unique && (rarity === 'magic' || rarity === 'rare')) {
+    const sDef = ITEM_AFFIXES[opts.sealedAffix.id];
+    if (sDef && !used.has(sDef.family) && (sDef.kind === 'prefix' ? pools.prefix : pools.suffix).includes(sDef)) {
+      const sTier = opts.sealedAffix.tier !== undefined
+        ? Math.max(0, Math.min(sDef.tiers.length - 1, Math.round(opts.sealedAffix.tier)))
+        : eligibleTiers(sDef, ilvl, rarity)[0]?.index ?? sDef.tiers.length - 1;
+      used.add(sDef.family);
+      const sRolls = rollSet(sDef.lines.length);
+      for (let i = 1; i < sDef.lines.length; i++) if (sDef.lines[i].sharedRoll) sRolls[i] = sRolls[0];
+      affixes.push({ id: sDef.id, tier: sTier, rolls: sRolls, sealed: true });
     }
   }
 
@@ -621,6 +809,13 @@ function defenseMods(base: ItemBaseDef, item: ItemInstance): Modifier[] {
   return out;
 }
 
+export function affixLineValue(a: AffixRollState, tierDef: AffixTierDef, line: ModLineDef, i: number): number {
+  const range = tierDef.ranges[i];
+  const roll = line.sharedRoll ? a.rolls[0] : a.rolls[i];
+  const mult = a.exalted && range[0] !== range[1] ? 1 + ITEM_CFG.exalted.rangeLift : 1;
+  return roundStatValue(lerpRange(range, roll ?? 0.5, mult));
+}
+
 /** Visit every rolled line on the instance with its derived value —
  *  implicits, affixes, unique lines. ONE walker shared by the compiler and
  *  the local fold, so the sheet and the tooltip can never disagree. */
@@ -636,8 +831,7 @@ function eachItemLine(
     const tierDef = def?.tiers[a.tier];
     if (!def || !tierDef) continue;
     def.lines.forEach((line, i) => {
-      const roll = line.sharedRoll ? a.rolls[0] : a.rolls[i];
-      visit(line, roundStatValue(lerpRange(tierDef.ranges[i], roll ?? 0.5)));
+      visit(line, affixLineValue(a, tierDef, line, i));
     });
   }
   if (item.uniqueId) {
@@ -707,8 +901,9 @@ export function compileItemMods(item: ItemInstance): Modifier[] {
     if (line.local) return; // already folded into the item-own stats above
     out.push({
       stat: line.stat, kind: line.kind, value,
-      tags: line.tags, when: line.when, fromStat: line.fromStat, gauge: line.gauge,
-      gaugeAt: line.gaugeAt,
+      tags: line.tags, when: line.when, unless: line.unless,
+      fromStat: line.fromStat, linkTarget: line.linkTarget,
+      gauge: line.gauge, gaugeAt: line.gaugeAt,
     });
   });
 
@@ -888,9 +1083,9 @@ function computeDescribeItem(item: ItemInstance, presentLine: PresentItemLine): 
     const tierDef = def?.tiers[a.tier];
     if (!def || !tierDef) continue;
     def.lines.forEach((line, i) => {
-      const roll = line.sharedRoll ? a.rolls[0] : a.rolls[i];
-      const v = roundStatValue(lerpRange(tierDef.ranges[i], roll ?? 0.5));
-      const tag = (a.crafted ? 'CRAFT' : tierTag(def, a.tier)) + (a.locked ? ' 🔒' : '');
+      const v = affixLineValue(a, tierDef, line, i);
+      const baseTag = a.sealed ? 'SEALED' : a.exalted ? 'EXALT' : a.crafted ? 'CRAFT' : tierTag(def, a.tier);
+      const tag = baseTag + (a.locked ? ' 🔒' : '');
       d.affix.push({ text: presentLine(formatModLine(line, v), line), tag });
     });
   }
@@ -955,7 +1150,7 @@ function modSig(m: Modifier): string {
     else if (tags.length === 2) tagPart = tags[0] <= tags[1] ? `${tags[0]}+${tags[1]}` : `${tags[1]}+${tags[0]}`;
     else tagPart = tags.slice().sort().join('+');
   }
-  return `${m.stat}§${m.kind}§${m.fromStat ?? ''}§${m.gauge ?? ''}§${m.gaugeAt ?? ''}§${m.when ?? ''}§${tagPart}`;
+  return `${m.stat}§${m.kind}§${m.fromStat ?? ''}§${m.linkTarget ?? ''}§${m.gauge ?? ''}§${m.gaugeAt ?? ''}§${m.when ?? ''}§${m.unless ?? ''}§${tagPart}`;
 }
 
 /** Fold one item's grants into per-identity totals, the way the stat sheet
@@ -967,7 +1162,10 @@ function foldMods(mods: Modifier[]): Map<string, { line: ModLineDef; value: numb
     const b = out.get(k);
     if (!b) {
       out.set(k, {
-        line: { stat: m.stat, kind: m.kind, tags: m.tags, when: m.when, fromStat: m.fromStat, gauge: m.gauge, gaugeAt: m.gaugeAt },
+        line: {
+          stat: m.stat, kind: m.kind, tags: m.tags, when: m.when, unless: m.unless,
+          fromStat: m.fromStat, linkTarget: m.linkTarget, gauge: m.gauge, gaugeAt: m.gaugeAt,
+        },
         value: m.value,
       });
       continue;
@@ -1066,15 +1264,33 @@ export function rebuildItem(saved: ItemInstance): ItemInstance | null {
   const base = ITEM_BASES[saved.baseId];
   if (!base) return null;
   if (saved.uniqueId && !UNIQUES[saved.uniqueId]) return null;
+  let sealedSeen = 0;
+  let exaltedSeen = false;
   const item: ItemInstance = {
     ...saved,
-    affixes: (saved.affixes ?? []).filter(a => {
+    affixes: (saved.affixes ?? []).flatMap(a => {
       const def = ITEM_AFFIXES[a.id];
-      if (!def) return false;
-      a.tier = Math.max(0, Math.min(def.tiers.length - 1, a.tier));
-      return true;
+      if (!def) return [];
+      const tier = Math.max(0, Math.min(def.tiers.length - 1, a.tier));
+      const cloned: AffixRollState = {
+        ...a,
+        tier,
+        rolls: Array.isArray(a.rolls) ? [...a.rolls] : [],
+      };
+      if (cloned.sealed) {
+        if (cloned.crafted || sealedSeen >= ITEM_CFG.sealing.maxSealedAffixes) delete cloned.sealed;
+        else sealedSeen++;
+      }
+      if (cloned.exalted) {
+        if (exaltedSeen || cloned.crafted || cloned.sealed || saved.uniqueId || base.category === 'relic') {
+          delete cloned.exalted;
+        } else {
+          exaltedSeen = true;
+        }
+      }
+      return [cloned];
     }),
-    implicitRolls: saved.implicitRolls ?? [],
+    implicitRolls: [...(saved.implicitRolls ?? [])],
   };
   // Sockets: clamp to the (possibly retuned) cap; unknown vestiges empty out.
   if (item.sockets) {
@@ -1096,9 +1312,10 @@ const GENERATED_STAT = /^(apply|damageVs|minionApply|popPower|dotLeech|convert|e
 
 /** THE acceptance contract for stat names in the item pipeline: real
  *  STAT_DEFS entries, attribute ids, and the runtime-minted families above
- *  all count. Shared by the mint-time validator below AND the balance
- *  harness's dead-stat sweep (src/sim/economy.ts) — one rule, never two. */
+ *  all count — EXCEPT forbidden Magic-Find / Drop-Quantity stats, which are
+ *  strictly content-driven and barred from player gear. */
 export function isKnownItemStat(stat: string): boolean {
+  if (isForbiddenGearLootStat(stat)) return false;
   return !!STAT_DEFS[stat] || isAttributeId(stat) || GENERATED_STAT.test(stat);
 }
 
@@ -1117,8 +1334,8 @@ function ensureValidated(): void {
     if (line.kind !== 'flat' && line.kind !== 'increased' && line.kind !== 'more') {
       warn(`${owner}: local lines fold flat/increased/more only (got '${line.kind}')`);
     }
-    if (line.when || line.tags?.length || line.gauge || line.fromStat) {
-      warn(`${owner}: local lines take no when/tags/gauge/fromStat filters`);
+    if (line.when || line.unless || line.tags?.length || line.gauge || line.fromStat || line.linkTarget) {
+      warn(`${owner}: local lines take no when/unless/tags/gauge/fromStat/linkTarget filters`);
     }
     if (isAttributeId(line.stat)) warn(`${owner}: attribute '${line.stat}' cannot be local`);
   };

@@ -310,8 +310,8 @@ import { shipOf, type ShipDef } from '../data/ships';
 import { expandedTown, townTier, townSiteAt, townSiteStructure, townStationFeatures, TOWN_TIERS, type TownSiteId } from '../data/townBuild';
 import { bountyEssenceMix, rollBudgetBountyPay, ensureBountyRewardChoices } from '../data/bountyRewards';
 import {
-  BOUNTY_BOARD_CFG, BOUNTY_KINDS, bountyChargePay, bountySourceRows, clonePosting, describeBountyPay, liveBountyBand, postingQuestDef, rollBountyPay,
-  type BountyKindRow, type BountyTargetRef,
+  BOUNTY_BOARD_CFG, BOUNTY_KINDS, bountyChargePay, bountyPayLane, bountySourceRows, bountyUniquePool, clonePosting, describeBountyPay, liveBountyBand, postingQuestDef, rollBountyPay,
+  type BountyBoardReward, type BountyChoiceSpec, type BountyKindRow, type BountyPayLane, type BountyReceipt, type BountyReceiptItem, type BountyRewardChoiceGroup, type BountyTargetRef,
 } from '../data/bountyboard';
 import type { AttentionPoint } from '../world/attention';
 import {
@@ -2022,6 +2022,12 @@ function isValidMetaAction(a: MetaAction): boolean {
     case 'bountyAccept': return isStr(a.id);
     case 'bountyAbandon': return isStr(a.id);
     case 'bountyTurnIn': return isStr(a.id);
+    case 'bountyClaimReward': return typeof a.uid === 'number'
+      && (a.x === undefined || typeof a.x === 'number')
+      && (a.y === undefined || typeof a.y === 'number');
+    case 'bountyClaimAll': return isStr(a.boardId);
+    case 'bountyDiscardReward': return typeof a.uid === 'number';
+    case 'bountyDiscardGroup': return isStr(a.groupId);
     case 'bountyLock': return isStr(a.id) && typeof a.locked === 'boolean';
     case 'bountyCoastWrits': return true;
     case 'forgeBegin': return typeof a.writUid === 'number' && isStr(a.baseId) && typeof a.pad === 'boolean';
@@ -3836,12 +3842,15 @@ export class World {
   bountyDwellSeatId = 'p0';
   /** Which board the dwell fired at (the panel scopes to it). */
   bountyDwellBoardId: string = BOUNTY_BOARD_CFG.boardId;
-  /** THE RECEIPT (BOUNTY_BOARD_CFG.counter): what the last turn-in at a
-   *  board paid — or that it took a failed posting back — stamped by
-   *  turnInBounty and printed by the re-opened board while fresh
-   *  (bountyBoardView.receipt). Transient by design: never saved, never
-   *  wired — a client reads its notice; the host's board reads the slip. */
-  bountyReceipt: { boardId: string; title: string; pay: string; failed: boolean; at: number } | null = null;
+  /** Persistent Ritual-style Claim Shelf: rolled bounty items posted onto
+   *  their issuing board until the player clicks/drags them to their pack or
+   *  deliberately discards them. Persisted across reloads and new bounties. */
+  bountyRewards: BountyBoardReward[] = [];
+  /** THE RECEIPT (BOUNTY_BOARD_CFG.counter): structured payout record of what
+   *  the last turn-in at a board awarded — exact rolled items, essence, XP,
+   *  and delivery destinations (or failed hand-back) — shown in the Payout
+   *  Showcase until dismissed or `receiptSec` elapses. Transient by design. */
+  bountyReceipt: BountyReceipt | null = null;
   /** ONE-SHOT: the Sacrificial Font dwell — the main loop opens the Font
    *  screen (Merge / Convert / Reset; docs/design/skill-modes.md §7). */
   fontDwellRequested = false;
@@ -5552,6 +5561,97 @@ export class World {
       n + (s.actor.dead ? 0 : s.merc ? mercWeight : 1), 0));
   }
 
+  private static readonly EVENT_APEX_TAGS = new Set<string>([
+    'hunt_beast', 'amalgam_miniboss', 'amalgam_boss', 'canopic_seal', 'sand_regent',
+    'patient_zero', 'winter_king', 'rat_king_manifest', 'fallen_star', 'mycelia_heart',
+    'wailing_one', 'long_night_court', 'deadwake_leader', 'balor_epicenter',
+    'hell_marshal', 'hell_lord', 'court_vessel', 'worldboss_boss',
+    'fracture_boss', 'balor_realm', 'crusade_leader', 'necropolis_boss',
+  ]);
+
+  /** Zone-level Content Drop Quantity (`bounty`) & Roll Potency (`potency`),
+   *  folding Rich Ground, Quickening surges, World Severity, Abyssal Descent
+   *  depth, and off-graph Capstone / Realm arenas. */
+  zoneLootProfile(zone: ZoneDef = this.zone): { bounty: number; potency: number } {
+    const qk = this.sim.overlayFor<QuickeningField>('quickening', zone.dimension);
+    const bounty = (zone.bounty ?? 1) * (qk?.bountyMulAt(zone.id) ?? 1);
+    const sev = this.sim.effectiveFrequency().severity;
+    const sevPotency = sev > 1 ? (sev - 1) * DROP_CFG.potencyFromSeverity : 0;
+    const richPotency = bounty > 1 ? (bounty - 1) * DROP_CFG.potencyFromBounty : 0;
+    const ev = DROP_CFG.eventPotency;
+    let realmPotency = 0;
+    if (zone === this.zone) {
+      if (this.descentRun && this.descentRun.caveId === zone.id) {
+        realmPotency += Math.min(ev.descentMax, Math.max(0, this.descentRun.depth) * ev.descentPerDepth);
+      }
+      if (this.fractureRealmContext) {
+        realmPotency += ev.fractureRiftBase + Math.max(0, this.fractureRealmContext.rewardMul - 1) * ev.realmRewardSlope;
+      } else if (this.realmContext) {
+        realmPotency += ev.realmBase + Math.max(0, this.realmContext.rewardMul - 1) * ev.realmRewardSlope;
+      } else if (this.crusadeRealmContext) {
+        realmPotency += ev.realmBase + Math.max(0, this.crusadeRealmContext.rewardMul - 1) * ev.realmRewardSlope;
+      } else if (this.necropolisRealmContext || (zone.eventOwned && zone.caveDepth != null)) {
+        realmPotency += ev.realmBase;
+      }
+    }
+    const potency = Math.max(
+      0,
+      (zone.potency ?? 0) + richPotency + (qk?.potencyAt(zone.id) ?? 0) + sevPotency + realmPotency,
+    );
+    return { bounty, potency };
+  }
+
+  /** Complete Content Loot Profile at a kill/container site — folds zone/realm
+   *  profile plus opt-in escalating mechanics (Fractures, Breaches/Extractions,
+   *  risk-reward Altars, Bounty Marks, Event Apexes, and Elite/Boss ranks). */
+  contentLootProfile(actor?: Actor, at?: Vec2): { bounty: number; potency: number } {
+    const base = this.zoneLootProfile(this.zone);
+    let { bounty, potency } = base;
+    const ev = DROP_CFG.eventPotency;
+    const pos = at ?? actor?.pos;
+    const rad = actor?.radius ?? 0;
+    if (pos && this.altars.length > 0) {
+      for (const al of this.altars) {
+        if ((al.def.lootPotency || al.def.lootBounty) && dist(pos, al.pos) - rad <= al.def.radius) {
+          if (al.def.lootPotency) potency += al.def.lootPotency;
+          if (al.def.lootBounty) bounty *= al.def.lootBounty;
+        }
+      }
+    }
+    if (pos && this.encounters.length > 0) {
+      for (const enc of this.encounters) {
+        if (enc.phase !== 'open' && enc.phase !== 'collapsing') continue;
+        const member = (actor && enc.spawned.has(actor.id)) || dist(pos, enc.pos) - rad <= enc.radius;
+        if (!member) continue;
+        const progress = enc.veil
+          ? clamp(enc.veil.peakRadius / Math.max(1, enc.scale.maxRadius), 0, 1)
+          : enc.scale.maxBonusTime > 0
+            ? clamp(enc.bonusUsed / enc.scale.maxBonusTime, 0, 1)
+            : 0;
+        potency += enc.scale.rewardMul * ev.encounterScaleRate + progress * ev.encounterEscalationBonus;
+        break;
+      }
+    }
+    if (actor) {
+      if (actor.tag === 'fracture_foe') {
+        const run = this.fractureRun;
+        potency += ev.fractureBase
+          + (run ? run.chasmsSealed * ev.fracturePerChasm : 0)
+          + (run?.longerTimer ? ev.fractureDivertedBonus : 0);
+      } else if (actor.tag === 'bounty_mark') {
+        potency += ev.bountyMarkBonus;
+      }
+      if (actor.tag && World.EVENT_APEX_TAGS.has(actor.tag)) {
+        potency += ev.eventApexBonus;
+      }
+      const tier = actor.rarity ?? 'normal';
+      potency += DROP_CFG.elitePotency[tier] ?? 0;
+      const def = actor.defId ? MONSTERS[actor.defId] : undefined;
+      if (def?.boss) potency += DROP_CFG.bossPotency;
+    }
+    return { bounty, potency: Math.max(0, potency) };
+  }
+
   /** Set (or clear) the co-op party-size scaling source on one hostile enemy. */
   private applyPartyScale(a: Actor): void {
     const s = coopScale(this.partyScaleCount());
@@ -5562,9 +5662,9 @@ export class World {
     }
   }
 
-  /** Re-scale all LIVING enemies after a join/leave, PRESERVING each one's current
-   *  life fraction — so a join can't heal a half-dead boss and a leave can't gib
-   *  it. Subscribed to party/join + party/leave. Single-player never fires it. */
+  /** Re-scale all LIVING enemies after a join/leave, PRESERVING each one's
+   *  current life fraction — so a join can't heal a half-dead boss and a leave
+   *  can't gib it. */
   private rescaleEnemies(): void {
     for (const a of this.actors) {
       if (a.dead || a.team !== 'enemy' || a.owner) continue;
@@ -18571,11 +18671,18 @@ export class World {
       ...(this.chartsBought.size ? { chartsBought: [...this.chartsBought] } : {}),
       // THE BOUNTY BOARD's standing slate + taken hands — persisted, never
       // re-derived (the live-world pool law; charter §4).
-      ...(this.bountyOffers.length || this.bountyHands.length ? {
+      ...(this.bountyOffers.length || this.bountyHands.length || this.bountyRewards.length ? {
         bountyBoard: {
           armedBeat: this.boardStateOf(BOUNTY_BOARD_CFG.boardId).armedBeat,
           offers: this.bountyOffers.map(clonePosting),
           ...(this.bountyHands.length ? { hands: this.bountyHands.map(clonePosting) } : {}),
+          ...(this.bountyRewards.length ? {
+            rewards: this.bountyRewards.map(r => ({
+              id: r.id, boardId: r.boardId, sourceTitle: r.sourceTitle, kind: r.kind,
+              item: JSON.parse(JSON.stringify(r.item)) as ItemInstance,
+              ...(r.group ? { group: { ...r.group } } : {}),
+            })),
+          } : {}),
           ...(this.boardStateOf(BOUNTY_BOARD_CFG.boardId).refreshSeq > 0 ? { refreshSeq: this.boardStateOf(BOUNTY_BOARD_CFG.boardId).refreshSeq } : {}),
           // THE KINSHIP: every regional board's own bookkeeping (the legacy
           // top-level pair stays the Lastlight mirror for older readers).
@@ -18742,6 +18849,10 @@ export class World {
     }
     this.bountyOffers = bb?.offers ?? [];
     this.bountyHands = bb?.hands ?? [];
+    this.bountyRewards = (bb?.rewards ?? []).map(r => {
+      const rebuilt = rebuildItem({ ...r.item, uid: nextItemUid(), x: undefined, y: undefined });
+      return rebuilt ? { ...r, item: rebuilt } : null;
+    }).filter((r): r is BountyBoardReward => r !== null);
     // Quests: active entries whose def AND zone both still stand; the
     // completed set rides verbatim (stale ids gate nothing — questDefOf
     // lookups simply miss them).
@@ -21192,8 +21303,9 @@ export class World {
       const at = sc.penAt;
       this.grantXp(cfg.reward.gatherXpBase + cfg.reward.gatherXpPerLevel * lvl);
       if (chance(cfg.reward.gemChance)) this.dropGemAt(at, undefined, true);
+      const { potency } = this.contentLootProfile(undefined, at);
       const pay = (tableId: string): void => {
-        for (const res of resolveLootTable(tableId, { ilvl: this.zone.level })) {
+        for (const res of resolveLootTable(tableId, { ilvl: this.zone.level, ...(potency > 0 ? { potency } : {}) })) {
           const p = this.clampPos(vec(at.x + rand(-26, 26), at.y + rand(-26, 26)), 10);
           this.mintLootResult(p, res, true);
         }
@@ -23913,15 +24025,8 @@ export class World {
 
   grantEssence(seat: Seat, gain: EssenceCost): void {
     seat.meta.essences[gain.essence] = (seat.meta.essences[gain.essence] ?? 0) + gain.count;
-    // DISCOVERY — the first essence a line ever touches surfaces the Salvage
-    // Station in the Vault (unlocks.ts reads the banked key, the same *_seen
-    // idiom every package uses). The nudge floats once per run while the
-    // station is still unowned, so the drop explains itself.
-    if ((this.ledger[LEDGER_ESSENCE_TOUCHED] ?? 0) === 0
-      && !featureEnabled(this.account, FEATURE.SALVAGE_STATION)) {
-      this.text(vec(seat.actor.pos.x, seat.actor.pos.y - 26),
-        'strange residue — the Vault could put this to use…', '#e8c87a', 12);
-    }
+    // DISCOVERY — touching essence stamps LEDGER_ESSENCE_TOUCHED so the Vault
+    // surfaces the Salvage Station naturally upon the Reckoning (Show, Don't Tell).
     bumpLedger(this.ledger, LEDGER_ESSENCE_TOUCHED, gain.count);
     const def = ESSENCES[gain.essence];
     this.text(seat.actor.pos, `+${gain.count} ${def.label}`, def.color, 12, 'gains');
@@ -25069,14 +25174,28 @@ export class World {
   bountyBoardHint(): { pos: Vec2; text: string } | null {
     const b = this.bountyBoardsHere().find(x => this.nearBountyBoard(this.localSeat, x.id));
     if (!b) return null;
-    // THE RETURN speaks before the read: a resolved hand at ITS board is
-    // what the linger will do first (drawn == done — the same predicate the
-    // dwell resolves through).
-    const owed = BOUNTY_BOARD_CFG.counter.dwellTurnIn ? this.resolvedHandsAt(b.id) : [];
+    // Speak clearly whenever a resolved hand awaits at this board so the player
+    // knows lingering collects their bounty (or returns a failed writ).
+    const owed = this.resolvedHandsAt(b.id);
     if (owed.length) {
-      return { pos: b.pos, text: owed.every(h => h.state === 'failed') ? 'Linger to hand the failed posting back.' : 'Linger to turn in the writ.' };
+      return {
+        pos: b.pos,
+        text: owed.every(h => h.state === 'failed')
+          ? 'Linger to return the failed writ.'
+          : 'Linger to collect your bounty.',
+      };
+    }
+    if (this.bountyRewards.some(r => r.boardId === b.id)) {
+      return { pos: b.pos, text: 'Linger to claim posted rewards.' };
     }
     return { pos: b.pos, text: 'Linger to read the postings.' };
+  }
+
+  /** Clear the transient payout showcase for a board (called on user Dismiss). */
+  dismissBountyReceipt(boardId?: string): void {
+    if (this.bountyReceipt && (boardId === undefined || this.bountyReceipt.boardId === boardId)) {
+      this.bountyReceipt = null;
+    }
   }
 
   /** THE RESOLVED HANDS at a board: every held posting issued by `boardId`
@@ -25833,10 +25952,10 @@ export class World {
   }
 
   /** THE TURN-IN (walk-1's collect ruling — the board is the payout point):
-   *  a DONE hand pays through the one quest payout site (the shared-stamp
-   *  branch + the essence lane land there); a FAILED hand is acknowledged —
-   *  no pay, the hand frees, the slate stands ready ("the same outcome
-   *  patterns", her words). An unfinished hand is refused with the ask. */
+   *  a DONE hand pays directly into the turning-in seat's purse & pack (with
+   *  owed ground overflow if the pack is full) and stamps a rich BountyReceipt
+   *  for the Payout Showcase; a FAILED hand is acknowledged — no pay, the hand
+   *  frees, the slate stands ready. An unfinished hand is refused with the ask. */
   turnInBounty(id: string, seat: Seat = this.localSeat): boolean {
     const p = this.bountyHands.find(h => h.id === id);
     if (!p) return false;
@@ -25855,7 +25974,10 @@ export class World {
       bumpLedger(this.ledger, 'bounties_failed');
       this.notice('The board takes the failed posting back — no pay, no debt.', BOUNTY_BOARD_CFG.accent, 15, 'civic');
       this.charDirty = true;
-      this.bountyReceipt = { boardId: p.boardId, title: row.copy(this, p).title, pay: '', failed: true, at: this.time };
+      this.bountyReceipt = {
+        boardId: p.boardId, title: row.copy(this, p).title, kind: p.kind,
+        pay: '', failed: true, at: this.time, items: [],
+      };
       // The fail lane resolves LIKE a turn-in (walk-1's ruling) — the
       // refresh rides both endings; only the resolving board re-deals.
       this.refreshBountySlate(p.boardId);
@@ -25865,21 +25987,45 @@ export class World {
       this.notice('The work stands unfinished — the ask is printed on the card.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
       return false;
     }
+    const copy = row.copy(this, p);
+    const receipt: BountyReceipt = {
+      boardId: p.boardId,
+      title: copy.title,
+      kind: p.kind,
+      pay: describeBountyPay(p.pay),
+      failed: false,
+      at: this.time,
+      ...(p.pay.xp ? { xp: p.pay.xp } : {}),
+      ...(p.pay.essence?.length ? {
+        essence: p.pay.essence.map(c => ({
+          id: c.essence,
+          label: ESSENCES[c.essence]?.label ?? c.essence,
+          color: ESSENCES[c.essence]?.color ?? BOUNTY_BOARD_CFG.accent,
+          count: c.count,
+        })),
+      } : {}),
+      items: [],
+    };
     const aq = this.activeQuests.find(e => e.questId === id);
-    if (aq) this.onQuestZoneCleared(aq); // pays essence + stamps (the bounty branch)
-    // The richer lanes (unique/lot/pouch/gem) pay HERE with the turning
-    // seat in hand (the pouch merges into that seat's bag) — the payout
-    // site's branch owns the stamps + the essence lane.
-    this.payBountyLanes(p, seat);
+    if (aq) this.onQuestZoneCleared(aq, undefined, seat); // pays essence + xp + stamps (the bounty branch)
+    // The richer lanes (unique/lot/pouch/gem/craft) pay HERE with the turning
+    // seat in hand, placing directly into the pack (with owed ground overflow).
+    this.payBountyLanes(p, seat, receipt);
     row.collectBounty?.(this, p);
     this.bountyHands = this.bountyHands.filter(h => h.id !== id);
     this.charDirty = true;
-    // THE RECEIPT: the re-opened board prints what this paid (the counter
-    // laws — the pay is read at the slate, not only heard as a notice).
-    this.bountyReceipt = { boardId: p.boardId, title: row.copy(this, p).title, pay: describeBountyPay(p.pay), failed: false, at: this.time };
+    this.bountyReceipt = receipt;
+    // Celebratory world-space burst on successful claim so the turn-in lands
+    // both in the world and in the Payout Showcase.
+    const topItem = receipt.items.find(it => it.rarity === 'unique' || it.rarity === 'legendary');
+    const burstColor = topItem ? topItem.color : BOUNTY_BOARD_CFG.accent;
+    this.flashes.push({
+      fx: worldMoment('bountyPaid'),
+      pos: vec(seat.actor.pos.x, seat.actor.pos.y),
+      radius: 78, color: burstColor, life: 0.65, maxLife: 0.65,
+    });
     // THE TURN-IN REFRESH: the collected hand re-deals ITS board's slate
-    // — the same dwell pays the finished work and offers the fresh hand;
-    // every other board's slate stands (the shared beat is the clock).
+    // — every other board's slate stands (the shared beat is the clock).
     this.refreshBountySlate(p.boardId);
     return true;
   }
@@ -25910,37 +26056,378 @@ export class World {
     return out;
   }
 
+  /** Post a rolled bounty reward item onto the issuing board's persistent
+   *  Claim Shelf (Ritual-style tray) so the player can inspect, click-take,
+   *  drag into their pack, defer across new bounties, or discard it. */
+  private postBountyReward(
+    boardId: string,
+    sourceTitle: string,
+    kind: BountyBoardReward['kind'],
+    item: ItemInstance,
+    group?: BountyRewardChoiceGroup,
+  ): BountyBoardReward {
+    item.x = undefined;
+    item.y = undefined;
+    const entry: BountyBoardReward = {
+      id: `br_${item.uid}`,
+      boardId,
+      sourceTitle,
+      kind,
+      item,
+      ...(group ? { group: { ...group } } : {}),
+    };
+    this.bountyRewards.push(entry);
+    this.charDirty = true;
+    return entry;
+  }
+
+  /** Take one posted reward off a board's Claim Shelf into the seat's Inventory.
+   *  When `x`/`y` are given (drag-and-drop onto a bag cell), places at that
+   *  exact cell; otherwise auto-places (or merges memory pouches). If the item
+   *  belongs to a "Choose K of N" nest, decrements remaining picks and dissolves
+   *  unchosen siblings in THAT nest once picks reach 0 (leaving other nests intact). */
+  claimBountyReward(uid: number, seat: Seat = this.localSeat, x?: number, y?: number): boolean {
+    const idx = this.bountyRewards.findIndex(r => r.item.uid === uid);
+    if (idx < 0) return false;
+    const r = this.bountyRewards[idx];
+    if (!this.nearBountyBoard(seat, r.boardId)) return false;
+    let placed = false;
+    if (x !== undefined && y !== undefined) {
+      placed = placeAt(seat.meta.items, r.item, x, y);
+    } else if (r.kind === 'pouch') {
+      placed = this.tryMergeMemoryItem(seat, r.item) || autoPlace(seat.meta.items, r.item);
+    } else {
+      placed = autoPlace(seat.meta.items, r.item);
+    }
+    if (!placed) {
+      this.failNote(seat.actor, 'bountyClaim', 'Make room in your inventory to take this reward.');
+      return false;
+    }
+    this.bountyRewards.splice(idx, 1);
+    if (r.group) {
+      // Choice-group Skill Memories stamp the drop index & Awakening receipt ONLY when claimed.
+      if (r.kind === 'gem') {
+        const sp = skillGemPayloadOf(r.item);
+        if (sp) this.noteGemDrop(sp.skillId, sp.rarity);
+      }
+      const gid = r.group.id;
+      const nextRemaining = r.group.remaining - 1;
+      if (nextRemaining <= 0) {
+        this.bountyRewards = this.bountyRewards.filter(entry => entry.group?.id !== gid);
+      } else {
+        for (const entry of this.bountyRewards) {
+          if (entry.group?.id === gid) {
+            entry.group = { ...entry.group, remaining: nextRemaining };
+          }
+        }
+      }
+    }
+    this.markMetaDirty(seat);
+    this.charDirty = true;
+    return true;
+  }
+
+  /** Take every standalone (guaranteed) reward on `boardId` that currently fits
+   *  into the seat's Inventory; unresolved "Choose K of N" nests are left intact
+   *  so `Take All` never picks random choices on the player's behalf. */
+  claimAllBountyRewards(boardId: string = BOUNTY_BOARD_CFG.boardId, seat: Seat = this.localSeat): number {
+    if (!this.nearBountyBoard(seat, boardId)) return 0;
+    const onBoard = this.bountyRewards.filter(r => r.boardId === boardId);
+    const groupCounts = new Map<string, number>();
+    for (const r of onBoard) {
+      if (r.group) groupCounts.set(r.group.id, (groupCounts.get(r.group.id) ?? 0) + 1);
+    }
+    const uids = onBoard
+      .filter(r => !r.group || (groupCounts.get(r.group.id) ?? 0) <= r.group.remaining)
+      .map(r => r.item.uid);
+    let claimed = 0;
+    let blocked = 0;
+    for (const uid of uids) {
+      if (this.claimBountyReward(uid, seat)) claimed++;
+      else blocked++;
+    }
+    if (blocked > 0 && claimed > 0) {
+      this.notice(`Took ${claimed} reward${claimed === 1 ? '' : 's'} — ${blocked} remain on the board (inventory full).`,
+        BOUNTY_BOARD_CFG.accent, 14, 'civic');
+    }
+    return claimed;
+  }
+
+  /** Deliberately discard an unwanted reward item off a board's Claim Shelf. */
+  discardBountyReward(uid: number, seat: Seat = this.localSeat): boolean {
+    const idx = this.bountyRewards.findIndex(r => r.item.uid === uid);
+    if (idx < 0) return false;
+    const r = this.bountyRewards[idx];
+    if (!this.nearBountyBoard(seat, r.boardId)) return false;
+    this.bountyRewards.splice(idx, 1);
+    this.charDirty = true;
+    return true;
+  }
+
+  /** Deliberately discard an entire unresolved "Choose K of N" nest on a board. */
+  discardBountyChoiceGroup(groupId: string, seat: Seat = this.localSeat): boolean {
+    const first = this.bountyRewards.find(r => r.group?.id === groupId);
+    if (!first || !this.nearBountyBoard(seat, first.boardId)) return false;
+    this.bountyRewards = this.bountyRewards.filter(r => r.group?.id !== groupId);
+    this.charDirty = true;
+    return true;
+  }
+
+  /** Build a concise Payout Showcase entry for an awarded bounty item. */
+  private summarizeBountyItem(
+    item: ItemInstance,
+    kind: BountyReceiptItem['kind'],
+    delivery: BountyReceiptItem['delivery'],
+  ): BountyReceiptItem {
+    if (kind === 'gem' && item.gem && 'skillId' in item.gem) {
+      const rarity: SkillRarity = item.gem.rarity ?? 'common';
+      const rarDef = SKILL_RARITIES[rarity];
+      const def = SKILLS[item.gem.skillId];
+      return {
+        uid: item.uid,
+        name: def ? `${def.name} Memory` : item.name,
+        rarity,
+        color: rarDef.color,
+        subtitle: `${rarDef.label} Skill Memory · Lv ${item.gem.level}`,
+        summaryLines: def?.description ? [def.description] : [],
+        delivery,
+        kind,
+        item,
+      };
+    }
+    if (kind === 'writ' && item.writ) {
+      const comp = ['Low', 'Medium', 'High'][item.writ.complexity - 1] ?? 'Low';
+      const cat = item.writ.category[0].toUpperCase() + item.writ.category.slice(1);
+      return {
+        uid: item.uid,
+        name: `Smith's Writ: ${cat}`,
+        rarity: 'rare',
+        color: '#e8c87a',
+        subtitle: `${comp} complexity · ilvl ${item.ilvl}`,
+        summaryLines: ['Take to Brandt’s Forge Bench to trace and craft this piece.'],
+        delivery,
+        kind,
+        item,
+      };
+    }
+    if (kind === 'pouch' && item.mem) {
+      const count = item.mem.length;
+      const label = item.baseId === 'preformed_memory' ? 'Preformed Memory' : 'Rough Memory';
+      return {
+        uid: item.uid,
+        name: `${count} ${label} unit${count === 1 ? '' : 's'}`,
+        rarity: 'magic',
+        color: '#c8a8ff',
+        subtitle: 'Memory Pouch',
+        summaryLines: ['Recall in your pack to reveal a Skill or Support Memory.'],
+        delivery,
+        kind,
+        item,
+      };
+    }
+    const d = describeItem(item);
+    const rarDef = ITEM_RARITIES[item.rarity];
+    const base = ITEM_BASES[item.baseId];
+    const cat = base ? base.category[0].toUpperCase() + base.category.slice(1) : 'Gear';
+    const summaryLines: string[] = [];
+    for (const line of d.unique) { if (summaryLines.length < 2) summaryLines.push(line); }
+    for (const a of d.affix) { if (summaryLines.length < 3) summaryLines.push(a.text); }
+    if (!summaryLines.length) {
+      for (const line of d.implicit) { if (summaryLines.length < 2) summaryLines.push(line); }
+      for (const defLine of d.defense) { if (summaryLines.length < 2) summaryLines.push(defLine.text); }
+    }
+    return {
+      uid: item.uid,
+      name: item.name,
+      rarity: item.rarity,
+      color: rarDef.color,
+      subtitle: `${rarDef.label} ${cat} · ilvl ${item.ilvl}`,
+      summaryLines,
+      delivery,
+      kind,
+      item,
+    };
+  }
+
   /** Pay a posting's NON-ESSENCE lane at the turn-in (the essence lane
    *  rides the standing QuestReward field through the one payout site).
-   *  Seeded per posting — the reveal replays on a reload; every ground
-   *  mint is OWED (the writ's pay, not the ground's); the gem face stamps
-   *  THE MINT LAW so the drop index keeps feeding the Standing Order. */
-  private payBountyLanes(p: BountyPosting, seat: Seat): void {
+   *  Seeded per posting — the reveal replays on a reload; every item goes
+   *  directly into the turning-in seat's pack (with OWED ground overflow if
+   *  the pack is full); the gem face stamps THE MINT LAW so the drop index
+   *  keeps feeding the Standing Order. */
+  private payBountyLanes(p: BountyPosting, seat: Seat, receipt?: BountyReceipt): void {
     for (const lane of ['unique', 'lot', 'gem', 'craft', 'pouch'] as const) {
-      if (p.pay[lane]) this.payBountyComponent(p, seat, { level: p.pay.level, [lane]: p.pay[lane] });
+      if (p.pay[lane]) this.payBountyComponent(p, seat, { level: p.pay.level, [lane]: p.pay[lane] }, receipt);
+    }
+    if (p.pay.choices?.length) {
+      p.pay.choices.forEach((spec, gi) => this.payBountyChoiceSpec(p, seat, spec, gi, receipt));
     }
   }
 
-  private payBountyComponent(p: BountyPosting, seat: Seat, pay: BountyPosting['pay']): void {
+  /** Mint one independent "Choose `pick` of `of`" selection nest onto the
+   *  issuing board's Claim Shelf. Multiple specs on one bounty get distinct
+   *  group ids so choosing from one nest never dissolves another. */
+  private payBountyChoiceSpec(
+    p: BountyPosting,
+    seat: Seat,
+    spec: BountyChoiceSpec,
+    groupIndex: number,
+    receipt?: BountyReceipt,
+  ): void {
+    const rng = new Rng((this.manifest.seed ^ hashStr(`bountychoice:${p.id}:${groupIndex}`)) >>> 0);
+    const rf = (): number => rng.next();
+    const ilvl = Math.max(1, p.pay.level ?? p.expedition?.level ?? this.zoneMap[p.zoneId]?.level ?? 1);
+    const sourceTitle = receipt?.title ?? BOUNTY_KINDS[p.kind]?.copy(this, p).title ?? p.id;
+    const count = Math.max(2, spec.of);
+    const minted: { kind: BountyBoardReward['kind']; item: ItemInstance }[] = [];
+
+    if (spec.pool === 'unique') {
+      const pool = [...bountyUniquePool(ilvl)];
+      for (let i = 0; i < count && pool.length > 0; i++) {
+        let totalW = 0;
+        for (const u of pool) totalW += u.weight;
+        let roll = rng.next() * Math.max(0.0001, totalW);
+        let idx = pool.length - 1;
+        for (let j = 0; j < pool.length; j++) {
+          roll -= pool[j].weight;
+          if (roll <= 0) { idx = j; break; }
+        }
+        const picked = pool.splice(idx, 1)[0];
+        const item = rollItem({ ilvl, uniqueId: picked.id, rng: rf });
+        if (item?.rarity === 'unique') minted.push({ kind: 'unique', item });
+      }
+    } else if (spec.pool === 'gem') {
+      const usedSkills = new Set<string>();
+      const dropPool = this.skillDropPool(ilvl);
+      for (let i = 0; i < count; i++) {
+        let rarity = rollSkillRarityWeighted(rng.next(), BOUNTY_BOARD_CFG.lanes.gem.rarityWeights);
+        let def: SkillDef | undefined;
+        if (rarity === 'legendary') {
+          const unusedPool = dropPool.filter(s => !usedSkills.has(s.id));
+          def = this.rollCuratedLegendarySkill(unusedPool.length ? unusedPool : dropPool, rng, { seat, preferUnawakenedMult: 2 }) ?? undefined;
+          if (!def) rarity = 'rare';
+        }
+        if (!def) {
+          let sid: string | null = null;
+          for (let tries = 0; tries < 8; tries++) {
+            const cand = this.pickBountyGemId(ilvl, rng);
+            if (cand && (!usedSkills.has(cand) || tries === 7)) { sid = cand; break; }
+          }
+          if (!sid) {
+            const allIds = Object.keys(SKILLS).filter(id => !SKILLS[id].noDrop && !usedSkills.has(id));
+            if (allIds.length) sid = rng.pick(allIds);
+          }
+          def = sid ? SKILLS[sid] : undefined;
+        }
+        if (!def) continue;
+        usedSkills.add(def.id);
+        const inst = makeSkillGem(def, 1, rarity);
+        minted.push({ kind: 'gem', item: makeSkillGemItem(inst) });
+      }
+    } else if (spec.pool === 'craft') {
+      const C = BOUNTY_BOARD_CFG.lanes.craft;
+      let maxC = 1;
+      for (let t = 0; t < C.complexityAt.length; t++) if (ilvl >= C.complexityAt[t]) maxC = t + 1;
+      const pairs: { category: ItemCategory; complexity: number }[] = [];
+      for (const c of C.categories) {
+        if (spec.category && c !== spec.category) continue;
+        for (let k = 1; k <= maxC; k++) {
+          if (Object.values(ITEM_BASES).some(b => b.category === c && baseComplexityOf(b) === k && (b.minIlvl ?? 0) <= ilvl)) {
+            pairs.push({ category: c, complexity: k });
+          }
+        }
+      }
+      for (let i = 0; i < count && pairs.length > 0; i++) {
+        const pickIdx = rng.int(0, pairs.length - 1);
+        const chosen = pairs.length > 1 ? pairs.splice(pickIdx, 1)[0] : pairs[0];
+        const it: ItemInstance = {
+          uid: nextItemUid(), baseId: 'smith_writ', ilvl, tier: 1,
+          rarity: 'common',
+          name: `Smith's Writ: ${['low', 'medium', 'high'][chosen.complexity - 1] ?? 'low'}-complexity ${chosen.category}`,
+          baseRoll: 0, implicitRolls: [], affixes: [],
+          writ: { category: chosen.category, complexity: chosen.complexity },
+        };
+        minted.push({ kind: 'writ', item: it });
+      }
+      if (minted.length && this.metaProgressionActive()) {
+        bumpLedger(this.account.ledger, LEDGER_BOUNTY_CRAFT_DONE);
+        this.accountDirty = true;
+      }
+    } else {
+      const cats = BOUNTY_BOARD_CFG.lanes.lot.categories.filter(cat => Object.values(ITEM_BASES)
+        .some(b => b.category === cat && b.dropWeight > 0 && (b.minIlvl ?? 0) <= ilvl));
+      const catPool = spec.category && cats.includes(spec.category) ? [spec.category] : cats;
+      for (let i = 0; i < count && catPool.length > 0; i++) {
+        const category = catPool[i % catPool.length === i && catPool.length >= count ? i : rng.int(0, catPool.length - 1)];
+        const item = rollItem({
+          ilvl, category, rng: rf,
+          rarityWeights: BOUNTY_BOARD_CFG.lanes.lot.rarityWeights,
+        });
+        if (item) minted.push({ kind: 'gear', item });
+      }
+    }
+
+    if (!minted.length) {
+      for (const c of bountyChargePay(ilvl)) this.grantEssence(seat, c);
+      return;
+    }
+    const effectivePick = Math.max(1, Math.min(spec.pick, minted.length));
+    const group: BountyRewardChoiceGroup | undefined = minted.length > effectivePick
+      ? {
+        id: `cg_${p.id}_${groupIndex}`,
+        title: `Choose ${effectivePick} of ${minted.length}`,
+        remaining: effectivePick,
+        totalPick: effectivePick,
+        totalOf: minted.length,
+      }
+      : undefined;
+    for (const m of minted) {
+      this.postBountyReward(p.boardId, sourceTitle, m.kind, m.item, group);
+      receipt?.items.push(this.summarizeBountyItem(m.item, m.kind, 'board'));
+    }
+  }
+
+  private payBountyComponent(p: BountyPosting, seat: Seat, pay: BountyPosting['pay'], receipt?: BountyReceipt): void {
     if (!pay.unique && !pay.lot && !pay.pouch && !pay.gem && !pay.craft) return;
     const rng = new Rng((this.manifest.seed ^ hashStr(`bountypay:${p.id}`)) >>> 0);
     const rf = (): number => rng.next();
     const ilvl = Math.max(1, pay.level ?? p.expedition?.level ?? this.zoneMap[p.zoneId]?.level ?? 1);
-    const at = seat.actor.pos;
     const fallback = (): void => {
       // A pool emptied between arm and pay (a registry edit mid-run):
       // never a silent nothing — essence covers the card's worth, said.
       const bountyFallback = pay.unique?.essenceValue === undefined ? bountyChargePay(ilvl)
         : bountyEssenceMix(pay.unique.essenceValue, ilvl, 'mixed', rng);
-      for (const c of bountyFallback) this.dropEssenceAt(at, c);
+      for (const c of bountyFallback) {
+        this.grantEssence(seat, c);
+        if (receipt) {
+          receipt.essence ??= [];
+          const existing = receipt.essence.find(e => e.id === c.essence);
+          if (existing) existing.count += c.count;
+          else receipt.essence.push({
+            id: c.essence,
+            label: ESSENCES[c.essence]?.label ?? c.essence,
+            color: ESSENCES[c.essence]?.color ?? BOUNTY_BOARD_CFG.accent,
+            count: c.count,
+          });
+        }
+      }
+      if (receipt) receipt.fallbackNote = 'Promised item unavailable — paid in equivalent essence.';
       this.notice('The promised piece is gone from the world — the board pays in essence.', BOUNTY_BOARD_CFG.accent, 14, 'civic');
     };
+    const sourceTitle = receipt?.title ?? BOUNTY_KINDS[p.kind]?.copy(this, p).title ?? p.id;
     if (pay.unique) {
-      const item = rollItem(pay.unique.id
-        ? { ilvl, uniqueId: pay.unique.id, rng: rf }
+      let uid = pay.unique.id;
+      if (!uid && !pay.unique.category) {
+        const pool = bountyUniquePool(ilvl);
+        if (pool.length) uid = rng.weighted(pool).id;
+      }
+      const item = rollItem(uid
+        ? { ilvl, uniqueId: uid, rng: rf }
         : { ilvl, rarity: 'unique', category: pay.unique.category, rng: rf });
-      if (item?.rarity === 'unique') this.dropGearAt(at, item, undefined, true);
-      else fallback();
+      if (item?.rarity === 'unique') {
+        this.postBountyReward(p.boardId, sourceTitle, 'unique', item);
+        receipt?.items.push(this.summarizeBountyItem(item, 'unique', 'board'));
+      } else fallback();
       return;
     }
     if (pay.lot) {
@@ -25950,7 +26437,11 @@ export class World {
           ilvl, category: pay.lot.category, rng: rf,
           rarityWeights: BOUNTY_BOARD_CFG.lanes.lot.rarityWeights,
         });
-        if (item) { this.dropGearAt(vec(at.x + rand(-24, 24), at.y + rand(-24, 24)), item, undefined, true); landed++; }
+        if (item) {
+          this.postBountyReward(p.boardId, sourceTitle, 'gear', item);
+          receipt?.items.push(this.summarizeBountyItem(item, 'gear', 'board'));
+          landed++;
+        }
       }
       if (!landed) fallback();
       return;
@@ -25966,7 +26457,9 @@ export class World {
       let rarity = rollSkillRarityWeighted(rng.next(), BOUNTY_BOARD_CFG.lanes.gem.rarityWeights);
       if (rarity === 'legendary' && !memoryProven(this.account, 'skill', def.id)) rarity = 'rare';
       const inst = makeSkillGem(def, 1, rarity);
-      this.dropGearAt(at, makeSkillGemItem(inst), undefined, true);
+      const item = makeSkillGemItem(inst);
+      this.postBountyReward(p.boardId, sourceTitle, 'gem', item);
+      receipt?.items.push(this.summarizeBountyItem(item, 'gem', 'board'));
       // THE MINT LAW: a board-paid Memory is a genuine mint site — the
       // drop index feeds, the Standing Order keeps its food.
       this.noteGemDrop(def.id, inst.rarity);
@@ -25975,8 +26468,8 @@ export class World {
     if (pay.craft) {
       // R5 THE SMITH'S WRIT: the credit itself mints as a 1×1 carried
       // paper (walk card 3a) — ilvl = the target's level (the forge's own
-      // mint reads it back), payload on ItemInstance.writ. Owed like every
-      // board pay; the bag is the bench's shelf.
+      // mint reads it back), payload on ItemInstance.writ. Posted onto the
+      // board's Claim Shelf ready to click or drag into the pack.
       const it: ItemInstance = {
         uid: nextItemUid(), baseId: 'smith_writ', ilvl, tier: 1,
         rarity: 'common',
@@ -25984,7 +26477,8 @@ export class World {
         baseRoll: 0, implicitRolls: [], affixes: [],
         writ: { category: pay.craft.category, complexity: pay.craft.complexity },
       };
-      this.dropGearAt(at, it, undefined, true);
+      this.postBountyReward(p.boardId, sourceTitle, 'writ', it);
+      receipt?.items.push(this.summarizeBountyItem(it, 'writ', 'board'));
       if (this.metaProgressionActive()) {
         bumpLedger(this.account.ledger, LEDGER_BOUNTY_CRAFT_DONE);
         this.accountDirty = true;
@@ -25995,9 +26489,8 @@ export class World {
       const units = Array.from({ length: pay.pouch.count }, () =>
         ({ d: MEMORY_TRADED_PROVENANCE, s: (rng.next() * 0xffffffff) >>> 0 }));
       const item = makeMemoryItem(pay.pouch.kind, units);
-      // Merge onto the standing bag pouch (the vendor-buy law); a full bag
-      // spills it owed at the feet — never lost.
-      if (!this.tryMergeMemoryItem(seat, item)) this.dropGearAt(at, item, undefined, true);
+      this.postBountyReward(p.boardId, sourceTitle, 'pouch', item);
+      receipt?.items.push(this.summarizeBountyItem(item, 'pouch', 'board'));
     }
   }
 
@@ -26006,22 +26499,24 @@ export class World {
    *  lattice boundary: one clock with the arm). */
   bountyBoardView(boardId: string = BOUNTY_BOARD_CFG.boardId): {
     countdown: number;
-    offers: { id: string; title: string; ask: string; route: string; pay: string; locked?: boolean }[];
-    hands: { id: string; title: string; ask: string; route: string; pay: string; state: 'afield' | 'ready' | 'failed' }[];
+    offers: { id: string; kind: string; title: string; ask: string; route: string; pay: string; payLane: BountyPayLane; locked?: boolean }[];
+    hands: { id: string; kind: string; title: string; ask: string; route: string; pay: string; payLane: BountyPayLane; state: 'afield' | 'ready' | 'failed' }[];
+    /** Ritual-style Claim Shelf: rolled items posted on this board awaiting
+     *  click-take, drag-to-Inventory, choice selection, or deliberate discard. */
+    rewards: (BountyReceiptItem & { id: string; sourceTitle: string; size: { w: number; h: number }; group?: BountyRewardChoiceGroup })[];
     /** THE COAST WRITS (a quay board only): the local writ lane's rest
      *  clock — 0 = postable now (the panel's button drives the standing
      *  postHoldWrits grammar). Absent off harborhold ground. */
     coastWrits?: { restSec: number };
-    /** THE RECEIPT (the counter laws): the last turn-in at THIS board while
-     *  it is still fresh — `pay` printed, or `failed` for a handed-back
-     *  posting. Absent once BOUNTY_BOARD_CFG.counter.receiptSec has run. */
-    receipt?: { title: string; pay: string; failed: boolean };
+    /** THE RECEIPT (the Payout Showcase): structured payout record of the
+     *  last turn-in at THIS board while fresh (or until dismissed). */
+    receipt?: BountyReceipt;
   } {
     const slip = this.bountyReceipt;
     const receipt = slip && slip.boardId === boardId && this.time - slip.at <= BOUNTY_BOARD_CFG.counter.receiptSec
-      ? { title: slip.title, pay: slip.pay, failed: slip.failed } : undefined;
+      ? slip : undefined;
     const easyRoutes = this.bountyApproaches(boardId, true), hardRoutes = this.bountyApproaches(boardId, false);
-    const face = (p: BountyPosting): { id: string; title: string; ask: string; route: string; pay: string; locked?: boolean } => {
+    const face = (p: BountyPosting): { id: string; kind: string; title: string; ask: string; route: string; pay: string; payLane: BountyPayLane; locked?: boolean } => {
       const c = BOUNTY_KINDS[p.kind]?.copy(this, p) ?? { title: p.id, ask: '' };
       const route = easyRoutes.get(p.expedition?.anchor ?? p.zoneId) ?? hardRoutes.get(p.expedition?.anchor ?? p.zoneId);
       const approach = BOUNTY_KINDS[p.kind]?.route?.(this, p) ?? (route
@@ -26029,18 +26524,30 @@ export class World {
         : 'Route: no open local approach');
       const level = p.challengeLevel ?? p.expedition?.level ?? this.zoneMap[p.zoneId]?.level ?? 1;
       return {
-        id: p.id, title: c.title, ask: c.ask, route: `${approach}${BOUNTY_KINDS[p.kind]?.route ? '' : ` · Target Lv ${level}`}`,
+        id: p.id, kind: p.kind, title: c.title, ask: c.ask,
+        route: `${approach}${BOUNTY_KINDS[p.kind]?.route ? '' : ` · Target Lv ${level}`}`,
         pay: describeBountyPay(p.pay),
+        payLane: bountyPayLane(p.pay),
         ...(p.locked ? { locked: true } : {}),
       };
     };
     const hold = this.zone.holdAnchor ? this.zoneMap[this.zone.holdAnchor]?.harborhold : undefined;
     const writs = boardId !== BOUNTY_BOARD_CFG.boardId && boardId === this.zone.id && hold?.state === 'open'
       ? { restSec: Math.max(0, (hold.writsAt ?? 0) - this.time) } : undefined;
+    const rewards = this.bountyRewards
+      .filter(r => r.boardId === boardId)
+      .map(r => ({
+        ...this.summarizeBountyItem(r.item, r.kind, 'board'),
+        id: r.id,
+        sourceTitle: r.sourceTitle,
+        size: itemGridSize(r.item),
+        ...(r.group ? { group: { ...r.group } } : {}),
+      }));
     return {
       countdown: (this.bountyBeat() + 1) * this.bountyBeatSeconds() - this.time,
       ...(writs ? { coastWrits: writs } : {}),
       ...(receipt ? { receipt } : {}),
+      rewards,
       offers: this.bountyOffers.filter(o => o.boardId === boardId).map(face),
       // THE READINESS LAW: the card's state is the one fold (handState).
       hands: this.bountyHands.filter(h => h.boardId === boardId).map(p => ({ ...face(p), state: this.handState(p) })),
@@ -26399,8 +26906,14 @@ export class World {
     const item = this.bagItem(seat, uid) ?? (wornSlot ? m.equipped[wornSlot] : undefined);
     if (!item) return;
     const a = item.affixes[affixIdx];
-    if (!a || a.crafted || a.locked) {
-      this.failNote(seat.actor, 'oracle:' + uid, a?.locked ? 'the stone has spoken on this line' : 'the stone will not touch bench-work');
+    if (!a || a.crafted || a.locked || a.sealed || a.exalted) {
+      this.failNote(
+        seat.actor,
+        'oracle:' + uid,
+        a?.locked || a?.sealed ? 'the stone has spoken on this line'
+          : a?.exalted ? 'the stone cannot reshape an exalted mark'
+            : 'the stone will not touch bench-work',
+      );
       return;
     }
     const def = ITEM_AFFIXES[a.id];
@@ -29609,7 +30122,7 @@ export class World {
 
   /** Pay out a quest + advance the chain (called on clear, or at the giver for a
    *  turn-in quest). Idempotent: removes the entry from activeQuests so it fires once. */
-  private onQuestZoneCleared(aq: { questId: string; zoneId: string; fieldDone: boolean }, questRewardChoice?: string): void {
+  private onQuestZoneCleared(aq: { questId: string; zoneId: string; fieldDone: boolean }, questRewardChoice?: string, turnInSeat: Seat = this.localSeat): void {
     const idx = this.activeQuests.indexOf(aq);
     if (idx < 0) return;
     this.odyssey.questCompleted(aq.questId);
@@ -29669,7 +30182,10 @@ export class World {
       // — town for the board — so the spoils seal never bites; a future
       // non-turn-in essence quest paying on sealed ground would need the
       // owed lever grown onto dropEssenceAt (charter pitfall 4, recorded).
-      for (const c of q.reward.essence ?? []) this.dropEssenceAt(this.player.pos, c);
+      for (const c of q.reward.essence ?? []) {
+        if (posting) this.grantEssence(turnInSeat, c);
+        else this.dropEssenceAt(this.player.pos, c);
+      }
       if (q.reward.passivePoints) {
         this.meta.passivePoints += q.reward.passivePoints;
         this.text(vec(this.player.pos.x, this.player.pos.y - 64),
@@ -29700,8 +30216,6 @@ export class World {
           this.account.ledger[kk] = (this.account.ledger[kk] ?? 0) + 1;
           this.accountDirty = true;
         }
-        this.notice(`Bounty complete: ${q.offerLabel} — ${describeBountyPay(posting.pay)}.`,
-          BOUNTY_BOARD_CFG.accent, 18, 'civic');
       } else {
         // THE QUEST LEDGER CONTRACT (meta/account.ts questDoneKey): a presence
         // key per quest, stamped at turn-in — to the run ledger AND straight to
@@ -30573,6 +31087,8 @@ export class World {
       if (action.t !== 'caravanTo' && action.t !== 'vocationQuest' && action.t !== 'questReward' && action.t !== 'harborChart'
         && action.t !== 'holdMuster' && action.t !== 'holdRestore'
         && action.t !== 'bountyAccept' && action.t !== 'bountyAbandon' && action.t !== 'bountyTurnIn'
+        && action.t !== 'bountyClaimReward' && action.t !== 'bountyClaimAll'
+        && action.t !== 'bountyDiscardReward' && action.t !== 'bountyDiscardGroup'
         && action.t !== 'bountyLock' && action.t !== 'bountyCoastWrits'
         && action.t !== 'forgeBegin' && action.t !== 'forgeCancel') {
         this.applyAction(this.localSeat, action);
@@ -30647,6 +31163,10 @@ export class World {
       case 'bountyAccept': this.acceptBounty(action.id, seat); break;
       case 'bountyAbandon': this.abandonBounty(action.id, seat); break;
       case 'bountyTurnIn': this.turnInBounty(action.id, seat); break;
+      case 'bountyClaimReward': this.claimBountyReward(action.uid, seat, action.x, action.y); break;
+      case 'bountyClaimAll': this.claimAllBountyRewards(action.boardId, seat); break;
+      case 'bountyDiscardReward': this.discardBountyReward(action.uid, seat); break;
+      case 'bountyDiscardGroup': this.discardBountyChoiceGroup(action.groupId, seat); break;
       case 'bountyLock': this.setBountyLock(action.id, action.locked, seat); break;
       case 'forgeBegin': this.forgeBegin(action.writUid, action.baseId, action.pad, seat); break;
       case 'forgeCancel': this.forgeCancel(seat); break;
@@ -36438,6 +36958,17 @@ export class World {
       this.recordDeed({ kind: 'cast', tags: [...tags], keys: [def.id] });
     }
     let useMult = opts.dmgMult ?? 1;
+    // BREWED READINESS (fermentPower / fermentAoe): a slotted >=3s cooldown art
+    // that stood ready and unpressed discharges its fermented seconds (1..5) here.
+    if (!opts.noRepeat && !opts.noCooldown && !opts.fromFuse && !opts.multitudeSub
+      && (inst.state?.fermentT ?? 0) >= 1) {
+      const fermSec = Math.min(5, Math.floor(inst.state!.fermentT!));
+      inst.state!.fermentT = 0;
+      const fp = caster.sheet.get('fermentPower', tags, extra);
+      if (fp > 0) useMult *= 1 + fp * fermSec;
+      const fa = caster.sheet.get('fermentAoe', tags, extra);
+      if (fa > 0) opts = { ...opts, aoeMult: (opts.aoeMult ?? 1) * (1 + fa * fermSec) };
+    }
     // THE GAUGE's POWER (engine/gauge.ts): the press stamped what this use
     // is worth — damage already rode in through dmgMult; counts (shots,
     // strikes, summons) and powerStacks buffs scale here. 1 for every
@@ -43419,7 +43950,8 @@ export class World {
     // (spoils 'none') ground refuses the mint exactly like the gem lane
     // above (the cheap skip is rollDrops' own idiom: no resolution, no rng).
     if (rw?.table && !this.spoilsSealed()) {
-      for (const res of resolveLootTable(rw.table, { ilvl: this.zone.level })) {
+      const { potency } = this.contentLootProfile(undefined, run.at);
+      for (const res of resolveLootTable(rw.table, { ilvl: this.zone.level, ...(potency > 0 ? { potency } : {}) })) {
         const at = this.clampPos(vec(run.at.x + rand(-30, 30), run.at.y + rand(-30, 30)), 10);
         this.mintLootResult(at, res);
       }
@@ -44987,6 +45519,10 @@ export class World {
     };
     caster.payCost(cost);
     if (caster.construct || inst.def.castPolicy?.castReactions === false) return;
+    if (paid.mana > 0) {
+      const mtw = caster.sheet.get('manaSpentToWard', skillContextTags(inst), instanceMods(inst));
+      if (mtw > 0) caster.gainWard(paid.mana * mtw);
+    }
     const ward = costWard(caster, inst, paid);
     if (ward.amount > 0 && ward.duration > 0) this.grantAbsorb(caster, ward.amount, ward.duration);
     // CRIMSON TITHE (lifeCostToPhys): bank voluntary life cost payments for 4s (capped at 40% max life).
@@ -49351,7 +49887,14 @@ export class World {
       }
       // WARD on the owner — through gainWard (wardGain scales, wardDecay bounds).
       case 'ward': {
-        const amount = (fx.flat ?? 0) + (fx.pctMaxLife ?? 0) * caster.maxLife();
+        let sacWard = 0;
+        if ((fx.sacrificeCurrentLifeFrac ?? 0) > 0 && caster.life > 1) {
+          const targetLife = Math.max(1, caster.life * (1 - Math.min(0.95, fx.sacrificeCurrentLifeFrac!)));
+          const sacrificed = Math.max(0, caster.life - targetLife);
+          caster.life = targetLife;
+          sacWard = sacrificed * (fx.sacrificeWardMult ?? 1);
+        }
+        const amount = (fx.flat ?? 0) + (fx.pctMaxLife ?? 0) * caster.maxLife() + sacWard;
         const procCueBefore = caster.ward;
         if (amount > 0) caster.gainWard(amount);
         if (caster.ward > procCueBefore) noteProcCue(caster, procCue, 'gain', proc.id);
@@ -49830,9 +50373,13 @@ export class World {
       dropLootTable: (tableId, at) => {
         const kdef = actor.defId ? MONSTERS[actor.defId] : undefined;
         const miTheme = kdef?.infrequentTheme ?? (actor.defId ? MONSTER_THEMES[actor.defId] : undefined);
+        const { potency } = this.contentLootProfile(actor, at);
         // THE MEMORY LAW: the table's gems (and its authored pouches) wear the
         // SLAIN BODY's provenance — a row's payout leans toward what fell.
-        for (const res of resolveLootTable(tableId, { ilvl: this.zone.level, miTheme, sourceId: actor.defId })) {
+        for (const res of resolveLootTable(tableId, {
+          ilvl: this.zone.level, miTheme, sourceId: actor.defId,
+          ...(potency > 0 ? { potency } : {}),
+        })) {
           this.mintLootResult(at, res, false, this.provenanceOf(actor));
         }
       },
@@ -53008,20 +53555,20 @@ export class World {
     const def = actor.defId ? MONSTERS[actor.defId] : undefined;
     if (def?.containerLoot) {
       const table = def.loot ?? selectContainerLoot(def.containerLoot, this.zone);
-      for (const result of resolveLootTable(table, { ilvl: this.zone.level, sourceId: actor.defId })) {
+      const { potency } = this.contentLootProfile(undefined, actor.pos);
+      for (const result of resolveLootTable(table, {
+        ilvl: this.zone.level, sourceId: actor.defId,
+        ...(potency > 0 ? { potency } : {}),
+      })) {
         this.mintLootResult(actor.pos, result, false, this.provenanceOf(actor));
       }
       return; // the declared container recipe replaces all ordinary kill trickles
     }
-    // RICH GROUND: the zone's BOUNTY lever (ZoneDef.bounty, default 1) scales
-    // the kill-path CHANCE gates — never the guaranteed paths (boss tables,
-    // per-monster hoards, elite bonus rolls). A Holdfast pocket's earned haul,
-    // a gilded event's field — one zone-level multiplier, pure data. THE
-    // QUICKENING folds in LIVE (never stamped): quick ground pays richer for
-    // exactly as long as the window holds, and the def's own bounty survives
-    // untouched underneath.
-    const bounty = (this.zone.bounty ?? 1)
-      * (this.sim.overlayFor<QuickeningField>('quickening', this.zone.dimension)?.bountyMulAt(this.zone.id) ?? 1);
+    // RICH GROUND & CONTENT POTENCY: exclusively content-driven drop volume
+    // (`bounty`) and roll quality (`potency`) — folding zone bounty/potency,
+    // opt-in Content Peril, Quickening surges, World Severity, risk-reward
+    // Altars, and the slain enemy's elite/boss tier.
+    const { bounty, potency } = this.contentLootProfile(actor);
     // THE MEMORY LAW (2026-09-12): every gem this kill lets FALL — the chance
     // trickle, a per-def count, a boss's guarantee — rides dropGemAt whole,
     // which decides memory-vs-bare off the sealed seed at
@@ -53053,7 +53600,10 @@ export class World {
     // MONSTER INFREQUENT theme: per-def declaration wins, else the registry.
     const miTheme = def?.infrequentTheme ?? (actor.defId ? MONSTER_THEMES[actor.defId] : undefined);
     for (const t of tables) {
-      for (const res of resolveLootTable(t, { ilvl: this.zone.level, miTheme })) {
+      for (const res of resolveLootTable(t, {
+        ilvl: this.zone.level, miTheme,
+        ...(potency > 0 ? { potency } : {}),
+      })) {
         this.mintLootResult(actor.pos, res, false, this.provenanceOf(actor));
       }
     }
@@ -61303,8 +61853,12 @@ export class World {
     try {
       c.opened = true;
       c.openedAt = this.time; // M-SPILL: the lid swings (the renderer's own clock read)
+      const { potency } = this.contentLootProfile(undefined, c.pos);
       if (!this.spoilsSealed()) {
-        for (const result of resolveLootTable(selectContainerLoot('chest', this.zone), { ilvl: this.zone.level, sourceId: 'chest' })) {
+        for (const result of resolveLootTable(selectContainerLoot('chest', this.zone), {
+          ilvl: this.zone.level, sourceId: 'chest',
+          ...(potency > 0 ? { potency } : {}),
+        })) {
           this.mintLootResult(c.pos, result, false, 'chest'); // THE MEMORY LAW: the chest is the provenance
         }
       }
@@ -61312,7 +61866,11 @@ export class World {
       // GEAR piece at exactly that rarity, on top of the ordinary container pay.
       // Spoils-sealed ground still seals it (dropGearAt rides the same law).
       if (c.rarity) {
-        const item = rollItem({ ilvl: Math.max(1, this.zone.level), rarityWeights: { [c.rarity]: 1 } });
+        const item = rollItem({
+          ilvl: Math.max(1, this.zone.level),
+          rarityWeights: { [c.rarity]: 1 },
+          ...(potency > 0 ? { potency } : {}),
+        });
         if (item) {
           this.dropGearAt(vec(c.pos.x, c.pos.y + 8), item); // the glyph's own rarity color is the read (M-SPILL: no caption)
         }

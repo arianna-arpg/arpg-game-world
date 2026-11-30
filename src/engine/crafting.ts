@@ -28,9 +28,10 @@ import { UNIQUES } from '../data/uniques';
 import type { SkillInstance, SupportInstance } from './skills';
 import type { MemoryKind } from './memories';
 import {
+  ITEM_CFG,
   type AffixDef, type AffixRollState, type ItemBaseDef, type ItemInstance,
 } from './items';
-import { affixPoolsFor } from './itemgen';
+import { affixCapsFor, affixPoolsFor, eligibleTiers } from './itemgen';
 
 /** One family's study ledger: the unlocked RANK and the progress toward the
  *  next. Progress is TIER-TRUE — only salvaged lines at or above the NEXT
@@ -120,7 +121,7 @@ export function itemQuality(item: ItemInstance): number {
     q += c.perAffix
       + c.affixTierQuality * tierQuality(def, a.tier)
       + c.affixRollQuality * (a.rolls.reduce((s, r) => s + r, 0) / Math.max(1, a.rolls.length));
-    if (def.tiers[a.tier]?.magicOnly) q += c.exquisiteBonus;
+    if (def.tiers[a.tier]?.magicOnly || a.exalted || a.sealed) q += c.exquisiteBonus;
   }
   if (item.rarity === 'common') {
     q += c.baseRollQuality * item.baseRoll + (item.superior !== undefined ? c.superiorBonus : 0);
@@ -343,14 +344,105 @@ export function rollCraftedAffix(
 export function rollRerolledAffix(
   def: AffixDef, item: ItemInstance, rng: () => number = Math.random, score = 0,
 ): AffixRollState | null {
-  const elig: number[] = [];
-  for (let i = 0; i < def.tiers.length; i++) {
-    const t = def.tiers[i];
-    if (t.ilvl > item.ilvl) continue;
-    if (t.magicOnly && item.rarity !== 'magic') continue;
-    elig.push(i);
-  }
+  const elig = eligibleTiers(def, item.ilvl, item.rarity);
   if (elig.length === 0) return null;
-  const landed = rollIntoSpan(def, elig[0], elig[elig.length - 1], rng, score);
+  const landed = rollIntoSpan(def, elig[0].index, elig[elig.length - 1].index, rng, score);
   return landed ? { id: def.id, ...landed, locked: true } : null;
+}
+
+// --------------------------------------------------------- glyph sealing ---
+
+/** True when the item already holds its maximum allowed sealed affixes. */
+export function hasSealedAffix(item: ItemInstance): boolean {
+  return item.affixes.filter(a => a.sealed).length >= ITEM_CFG.sealing.maxSealedAffixes;
+}
+
+/** Probability (0..1) of sealing a natural affix at `tierIdx`: modest tiers
+ *  seal reliably (92% on weakest), while top-tier T1 gambles sit at 25%. */
+export function sealChanceForAffix(def: AffixDef, tierIdx: number): number {
+  const stepFromWorst = Math.max(0, (def.tiers.length - 1) - tierIdx);
+  const table = ITEM_CFG.sealing.chanceByTierFromWorst;
+  return table[Math.min(stepFromWorst, table.length - 1)] ?? 0.25;
+}
+
+/** Remaining unsealed, uncrafted prefix/suffix capacity on `item`. Sealing a
+ *  natural affix frees one natural slot of its kind immediately. */
+export function openNaturalSlots(item: ItemInstance): { prefixes: number; suffixes: number } {
+  const base = ITEM_BASES[item.baseId];
+  if (!base || item.uniqueId) return { prefixes: 0, suffixes: 0 };
+  const caps = affixCapsFor(base, item.rarity);
+  let usedPre = 0;
+  let usedSuf = 0;
+  for (const a of item.affixes) {
+    if (a.sealed || a.crafted) continue;
+    const kind = ITEM_AFFIXES[a.id]?.kind;
+    if (kind === 'prefix') usedPre++;
+    else if (kind === 'suffix') usedSuf++;
+  }
+  return {
+    prefixes: Math.max(0, caps.prefixes - usedPre),
+    suffixes: Math.max(0, caps.suffixes - usedSuf),
+  };
+}
+
+export interface SealAttemptResult {
+  ok: boolean;
+  sealed: boolean;
+  reason?: string;
+  chance?: number;
+}
+
+/** GLYPH OF DESPAIR SEALING: attempt to bind a natural affix into the item's
+ *  dedicated 7th (sealed) slot, freeing its natural prefix/suffix slot for a
+ *  fresh inscription. On a miss, the line is tempered (`locked = true`) rather
+ *  than bricked or destroyed. Crafted, Exalted T0, and locked lines refuse. */
+export function sealAffixOnItem(
+  item: ItemInstance, affixIndex: number, rng: () => number = Math.random,
+): SealAttemptResult {
+  if (item.rarity !== 'magic' && item.rarity !== 'rare') {
+    return { ok: false, sealed: false, reason: 'rarity' };
+  }
+  const base = ITEM_BASES[item.baseId];
+  if (!base || base.category === 'relic') {
+    return { ok: false, sealed: false, reason: 'category' };
+  }
+  if (hasSealedAffix(item)) {
+    return { ok: false, sealed: false, reason: 'already_sealed' };
+  }
+  const a = item.affixes[affixIndex];
+  if (!a) return { ok: false, sealed: false, reason: 'missing' };
+  if (a.sealed) return { ok: false, sealed: false, reason: 'already_sealed' };
+  if (a.crafted) return { ok: false, sealed: false, reason: 'crafted' };
+  if (a.exalted) return { ok: false, sealed: false, reason: 'exalted' };
+  if (a.locked) return { ok: false, sealed: false, reason: 'locked' };
+  const def = ITEM_AFFIXES[a.id];
+  if (!def) return { ok: false, sealed: false, reason: 'unknown' };
+  const chance = sealChanceForAffix(def, a.tier);
+  if (rng() < chance) {
+    a.sealed = true;
+    return { ok: true, sealed: true, chance };
+  }
+  a.locked = true;
+  return { ok: true, sealed: false, chance };
+}
+
+/** Inscribe a natural-slot affix into an open prefix/suffix slot (such as one
+ *  freed by sealing an affix into the 7th slot), respecting base tag gates,
+ *  family uniqueness across all slots (including sealed), and lore ceiling. */
+export function inscribeOpenAffix(
+  item: ItemInstance, def: AffixDef, rank: number,
+  rng: () => number = Math.random, score = 0,
+): AffixRollState | null {
+  const base = ITEM_BASES[item.baseId];
+  if (!base || item.uniqueId || rank < 1) return null;
+  const pools = affixPoolsFor(base);
+  if (!(def.kind === 'prefix' ? pools.prefix : pools.suffix).includes(def)) return null;
+  if (item.affixes.some(a => ITEM_AFFIXES[a.id]?.family === def.family)) return null;
+  const open = openNaturalSlots(item);
+  if ((def.kind === 'prefix' ? open.prefixes : open.suffixes) <= 0) return null;
+  const landed = rollIntoSpan(def, bestUnlockedTier(def, rank), def.tiers.length - 1, rng, score);
+  if (!landed) return null;
+  const created: AffixRollState = { id: def.id, ...landed };
+  item.affixes.push(created);
+  return created;
 }

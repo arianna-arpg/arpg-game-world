@@ -2041,6 +2041,30 @@ export const STAT_DEFS: Record<string, StatDef> = {
   golemIceCasterCrit:   { label: 'Ice Golem Caster Crit & Accuracy', base: 0, min: 0, max: 0.25, percent: true },
   /** Blood Golem Sanguine Bond: active Blood Golems heal the caster for a portion of their hit damage and grant caster life regen. */
   golemBloodCasterLeech:{ label: 'Blood Golem Caster Life Siphon', base: 0, min: 0, max: 0.20, percent: true },
+
+  // --- Pass II: Epoch & Crucible Weave (Ward Equilibrium, Bastion, Ferment, Chord & Tide) ---
+  /** Crystalline Ward floor: Ward only decays on the portion standing above this threshold. */
+  wardThreshold:        { label: 'Ward Decay Threshold', base: 0, min: 0 },
+  /** Continuous passive Ward generated each second (scaled by Ward Gained). */
+  wardPerSec:           { label: 'Ward per Second', base: 0, min: 0 },
+  /** Fraction of actual Mana spent on skills that crystallizes directly into Ward. */
+  manaSpentToWard:      { label: 'Mana Spent Gained as Ward', base: 0, min: 0, max: 2, percent: true },
+  /** Fraction of missing Life gained as Ward per second (Blood-Ward equilibrium). */
+  missingLifeToWardRate:{ label: 'Missing Life as Ward per Second', base: 0, min: 0, max: 0.5, percent: true },
+  /** Proportional damage reduction applied to the portion of Life wounds landing below Low-Life Threshold. */
+  bastionMitigation:    { label: 'Bastion Mitigation Below Low-Life Threshold', base: 0, min: 0, max: 0.6, percent: true },
+  /** Fraction of Armor that mitigates incoming Damage Over Time (frame-rate invariant). */
+  armorAppliesToDot:    { label: 'Armor Applies to Damage Over Time', base: 0, min: 0, max: 0.6, percent: true },
+  /** Defender-side additive Critical Strike Chance bonus granted to incoming hits (Critical Vulnerability). */
+  critTakenBonus:       { label: 'Bonus Critical Strike Chance Taken', base: 0, min: 0, max: 1, percent: true },
+  /** MORE damage per whole second a cooldown skill (>=3s) sat ready and unpressed before firing (up to 5s). */
+  fermentPower:         { label: 'Brewed Readiness More Damage per Second', base: 0, min: 0, max: 0.5, percent: true },
+  /** Area of Effect bonus per whole second a cooldown skill (>=3s) sat ready and unpressed (up to 5s). */
+  fermentAoe:           { label: 'Brewed Readiness Area per Second', base: 0, min: 0, max: 0.3, percent: true },
+  /** MORE damage and resource pulse when 3 consecutive hits alternate dominant damage types (Triad Chord). */
+  chordPower:           { label: 'Resonance Chord Resolution Power', base: 0, min: 0, max: 1.5, percent: true },
+  /** MORE damage and Ward Gained bonus per Tidal Mana Swing (oscillating between >=75% and <=35% Mana). */
+  tidalPendulumPower:   { label: 'Tidal Mana Pendulum Power', base: 0, min: 0, max: 0.25, percent: true },
 };
 
 // Source-typed extra damage: gainAs_<from>_<to> = fraction of pre-conversion
