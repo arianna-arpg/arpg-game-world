@@ -1628,7 +1628,7 @@ export class Actor {
    *  overrides normal movement, banks off walls and the governing view
    *  frame, ends when its worn `status` leaves the body (the ride's one
    *  clock). Transient combat state, never snapshotted. */
-  caromRun: { dir: number; speed: number; status: string } | null = null;
+  caromRun: { dir: number; speed: number; baseSpeed: number; status: string; bounces: number; lastBankAt: number } | null = null;
   /** THE FRAME LOCK's stamped walls (StatusDef.frameLock — the fourth
    *  wall): the governing view frame frozen where the lock's rising edge
    *  found it; null while no frameLock status is worn. Re-derived each

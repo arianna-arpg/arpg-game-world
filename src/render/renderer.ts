@@ -223,6 +223,7 @@ import { drawDeathBurstMark, drawMechanicField, drawMechanicLink, drawMechanicMa
 import './vis/skillStrikeVoice';
 import { drawLightningTrace } from './vis/lightningVoice';
 import { drawMovementTrail } from './vis/skillMovementVoice';
+import { drawCometBodyUnder, drawCometBodyOver, drawFrameCageOverlay } from './vis/cometVisuals';
 import { drawRecallMark, drawSelfBanks } from './vis/skillSelfVoice';
 import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
@@ -1381,7 +1382,7 @@ export class Renderer {
       if (slabOn) { const now = performance.now(); perfSlabsAddRen(REN_SLAB_IDX.lightsAtmos, now - slabT); perfSlabsCommitRen(now - renT0); }
       return;
     }
-    this.drawStatusFx();          // status ailment overlays (edge vignettes/frost/stars)
+    this.drawStatusFx(world);     // status ailment overlays (edge vignettes/frost/stars/framecage)
     this.drawSurvivalVignette(world); // THE SURVIVAL VEIL: per-row meter washes (breath's asphyxiation blue)
     this.drawLowLifeGlow(world);  // low-life blood vignette + heartbeat + hit surge — over the veil: death keeps the last word
     this.drawAfflictionOverlays(world); // blood, kindling, poison and curses retain separate identities
@@ -2545,14 +2546,14 @@ export class Renderer {
    *  wash draws through the baked edge-overlay fabric (vis/overlays.ts):
    *  the pulse rides globalAlpha over a cached sprite, so a fight full of
    *  ailments costs blits, not per-frame gradient rasters. */
-  private drawStatusFx(): void {
+  private drawStatusFx(world: World): void {
     const fx = this.frameFx; // gathered once at the top of render()
     if (fx.length === 0) return;
     const { canvas } = this;
     const w = canvas.width, h = canvas.height, t = performance.now() / 1000;
     // Material ailment layers draw separately in drawAfflictionOverlays.
     if (fx.some(f => f.def.kind === 'frost')) this.drawFrost(w, h, t);
-    if (fx.some(f => f.def.kind === 'framecage')) this.drawFrameCage(w, h, t);
+    if (fx.some(f => f.def.kind === 'framecage')) this.drawFrameCage(w, h, t, world);
     if (fx.some(f => f.def.kind === 'stars')) this.drawStunStars(w, h, t);
     if (fx.some(f => f.def.kind === 'spin')) this.drawSpin(w, h, t);
     const pall = fx.filter(f => f.def.kind === 'pall');
@@ -2610,20 +2611,12 @@ export class Renderer {
     }, C.darkenFloor * k);
   }
 
-  /** THE FRAME CAGE (the fourth wall — the 'framecage' fx kind): a thin
-   *  glassy rim hugging the screen's very edge, breathing faintly — the
-   *  sealed wall of vision the ball is about to bank off. Drawn ON its
+  /** THE FRAME CAGE (the fourth wall — the 'framecage' fx kind): luminous
+   *  astral rails, corner lock-brackets and reactive wall impact ripples
+   *  hugging the screen's edge while the sealed arena holds. Drawn ON its
    *  subject: this is the one overlay whose referent IS the screen edge. */
-  private drawFrameCage(w: number, h: number, t: number): void {
-    const pulse = 0.78 + 0.22 * Math.sin(t * 5);
-    drawEdgeOverlay(this.ctx, w, h, {
-      key: 'framecage', innerFrac: 0.88,
-      stops: [
-        [0, 'rgba(138,208,232,0)'],
-        [0.82, 'rgba(138,208,232,0.10)'],
-        [1, 'rgba(170,230,250,0.55)'],
-      ],
-    }, 0.65 * pulse);
+  private drawFrameCage(w: number, h: number, t: number, world: World): void {
+    drawFrameCageOverlay(this.ctx, w, h, t, world, this.cam.x, this.cam.y, this.zoom);
   }
 
   /** Icy edge wash + drifting snowflakes (chill / frozen). */
@@ -6530,6 +6523,9 @@ export class Renderer {
       ctx.drawImage(spr, -span * 0.5, -span * 0.5, span, span);
       ctx.globalAlpha = baseAlpha;
     }
+    const isComet = !!(a.caromRun || a.statuses.some(s => s.id === 'caroming'));
+    const cometColor = isComet ? (cosmeticSkillPaint(world, a, 'caged_comet').color ?? '#8ad0e8') : '';
+    if (isComet) drawCometBodyUnder(ctx, a, cometColor, world.time);
     ctx.save();
     // THE FALLEN BODY: a downed seat draws AS ITSELF crushed — the rampage
     // fabric's fell-face read (squash + fade + a sink toward the feet), so a
@@ -6837,6 +6833,7 @@ export class Renderer {
     }
 
     // (The skeleton's rib overlay now bakes into the ribcage body sprite.)
+    if (isComet) drawCometBodyOver(ctx, a, cometColor, world.time);
 
     // Guard stance: the raised shield arc, fading as its health drains.
     if (a.casting?.mode === 'guard' && a.casting.inst.def.guard) {

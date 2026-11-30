@@ -112,7 +112,7 @@ import { DiscIndex } from './spatial';
 import { ReplenishmentClocks, replenishingDelivery, replenishShape, replenishmentActive } from './replenishment';
 import { ActorGrid } from './actorGrid';
 import { erraticTurn, spinOffset, weaveOffset, weaveVel } from './flight';
-import { FOURTH_WALL_CFG, type ViewRect, fallbackRect, frameReflect, rectCenter } from './fourthwall';
+import { FOURTH_WALL_CFG, type ViewRect, type FrameEdge, caromMagnetDir, fallbackRect, frameReflect, rectCenter } from './fourthwall';
 import { supportFamily } from './supportCensus';
 import { triggerBankThreshold, overchargeStageCap, channelSpoolBank, gatheredCast, canPlantSkillTotem, echoableSkill, echoCapacity, strikeEchoFlights, constructCapacity, graftConstructBaseCap } from './supportBanks';
 import { mod, type AttributeId, type Attributes, type ConditionId, type DamageType, type Modifier, type SkillTag } from './stats';
@@ -4916,6 +4916,9 @@ export class World {
    *  boot degrades to the fallback instead of yanking stale walls around. */
   viewFrame: ViewRect | null = null;
   viewFrameAt = -1;
+  /** Paint-only reactive rim ripples recorded when a player-team comet banks
+   *  off the governing frame's edge. Read by drawFrameCage; zero gameplay effect. */
+  frameBankCues: { x: number; y: number; edges: FrameEdge[]; at: number; bounces: number; color: string }[] = [];
 
   /** THE PUBLISH: the renderer hands back the drawn frame each rAF. */
   publishViewFrame(x: number, y: number, w: number, h: number): void {
@@ -4982,6 +4985,9 @@ export class World {
       this.movementMoment(a, inst, 'arrive');
       this.moveBlast(a, inst, a.pos);
       this.dropLingerField(a, inst, a.pos);
+      if (a === this.player || this.couchHeroes().includes(a)) {
+        this.shake = Math.max(this.shake, FOURTH_WALL_CFG.carom.shakeEnd);
+      }
     }
   }
 
@@ -6753,6 +6759,7 @@ export class World {
     this.migrantSquadId = undefined; // each zone's herd is its own squad
     this.arenaWash = null;
     this.shake = 0;
+    this.frameBankCues.length = 0;
     // Snow is per-visit: frozen biomes wake already blanketed (their floor),
     // everyone else starts bare and lets the sky decide. The runtime floor
     // resets with it — whoever holds snow here (Deepwinter) re-pins on entry.
@@ -40270,9 +40277,15 @@ export class World {
         const caromSpeed = d.speed * (opts.speedMult ?? 1);
         const caromDur = d.duration * caster.sheet.get('effectDuration', tags, extra);
         const rideStatus = d.status ?? 'caroming';
-        caster.caromRun = { dir: caster.facing, speed: caromSpeed, status: rideStatus };
+        caster.caromRun = {
+          dir: caster.facing, speed: caromSpeed, baseSpeed: caromSpeed,
+          status: rideStatus, bounces: 0, lastBankAt: this.time,
+        };
         this.movementFlashes.delete(caster);
         this.movementMoment(caster, inst, 'depart');
+        if (caster === this.player || this.couchHeroes().includes(caster)) {
+          this.shake = Math.max(this.shake, FOURTH_WALL_CFG.carom.shakeLaunch);
+        }
         (caster as Actor & { caromSkill?: SkillInstance }).caromSkill = inst;
         (caster as Actor & { caromHits?: Map<number, number> }).caromHits = new Map();
         (caster as Actor & { caromRung?: Set<number> }).caromRung = new Set();
@@ -57061,6 +57074,29 @@ export class World {
             a.pos.y = fw.y;
             run.dir = fw.dir;
           }
+          const isLocalHero = a === this.player || this.couchHeroes().includes(a);
+          const maxStacks = spec?.maxBounceStacks ?? C.maxBounceStacks;
+          if (banked || fw) {
+            run.bounces++;
+            run.lastBankAt = this.time;
+            const stacks = Math.min(maxStacks, run.bounces);
+            run.speed = run.baseSpeed * (1 + stacks * (spec?.bounceSpeedPct ?? C.bounceSpeedPct));
+            // Subtle deterministic pinball magnetism: bend bank shots slightly
+            // toward a live enemy in the reflected corridor so ricochets snap
+            // into packs instead of skimming past empty space.
+            run.dir = caromMagnetDir(
+              a.pos.x, a.pos.y, run.dir, this.enemiesOf(a),
+              spec?.magnetArcRad ?? C.magnetArcRad, C.magnetRange,
+            );
+            if (isLocalHero) {
+              this.shake = Math.max(this.shake, Math.min(4.2, C.shakeBank + stacks * C.shakeBankStep));
+            }
+            if (fw && a.team === this.player.team) {
+              const color = inst ? (cosmeticSkillPaint(this, a, inst.def.id).color ?? inst.def.color) : '#8ad0e8';
+              this.frameBankCues.push({ x: fw.x, y: fw.y, edges: fw.edges, at: this.time, bounces: run.bounces, color });
+              while (this.frameBankCues.length > C.maxBankCues) this.frameBankCues.shift();
+            }
+          }
           a.facing = run.dir;
           if (inst) {
             if (dist({ x: beforeX, y: beforeY }, a.pos) <= step + .01) this.noteMovementTravel(a, inst, { x: beforeX, y: beforeY }, this.time % 1);
@@ -57068,18 +57104,51 @@ export class World {
           }
           // CONTACT: the skill's whole payload through the one pipeline,
           // per victim on the rehit clock (segment-aware — coils are real
-          // bodies; the corridor's noteBodyHit grammar verbatim).
+          // bodies; the corridor's noteBodyHit grammar verbatim), escalated
+          // by ricochet momentum with a kinetic comet-blast splash.
           if (inst) {
             const rehit = spec?.rehit ?? C.rehitSec;
             const reach = a.radius + C.contactPad;
-            for (const enemy of this.enemiesOf(a)) {
+            const stacks = Math.min(maxStacks, run.bounces);
+            const bounceMult = 1 + stacks * (spec?.bounceDamagePct ?? C.bounceDamagePct);
+            const blastR = spec?.blastRadius ?? C.blastRadius;
+            const enemies = this.enemiesOf(a);
+            const caromFlat = (a as Actor & { caromFlat?: Partial<Record<DamageType, number>> }).caromFlat;
+            for (const enemy of enemies) {
+              if (enemy.dead || enemy.untargetable) continue;
               const nb = nearestBody(enemy, a.pos);
               if (dist(a.pos, nb.pos) - nb.r > reach) continue;
               if ((caromC.caromHits?.get(enemy.id) ?? -1) > this.time) continue;
               caromC.caromHits?.set(enemy.id, this.time + rehit);
               noteBodyHit(enemy, nb.seg);
-              const caromFlat = (a as Actor & { caromFlat?: Partial<Record<DamageType, number>> }).caromFlat;
-              this.resolveHit(a, inst, enemy, spec?.contactScale ?? 1, undefined, caromFlat);
+              this.resolveHit(a, inst, enemy, (spec?.contactScale ?? 1) * bounceMult, undefined, caromFlat);
+              if (isLocalHero) {
+                this.shake = Math.max(this.shake, Math.min(4.4, C.shakeHit + stacks * C.shakeHitStep));
+              }
+              // Comet impact burst flash at the collision point.
+              const impactFx = skillMovementVoice(inst.def.id, 'impact');
+              if (impactFx && this.flashes.filter(f => f.movement || f.fx?.startsWith('skillMove:')).length < 80) {
+                this.flashes.push({
+                  pos: { x: (a.pos.x + nb.pos.x) * 0.5, y: (a.pos.y + nb.pos.y) * 0.5 },
+                  radius: Math.max(a.radius * 2.2, blastR * 0.85),
+                  facing: a.facing,
+                  color: cosmeticSkillPaint(this, a, inst.def.id).color ?? inst.def.color,
+                  life: 0.24, maxLife: 0.24, fx: impactFx, recoveryCueTier: a.tier,
+                });
+              }
+              // Kinetic comet-blast splash: nearby enemies caught in the wake
+              // get blasted too (throttled by the same per-victim rehit clock).
+              if (blastR > 0) {
+                for (const splash of enemies) {
+                  if (splash === enemy || splash.dead || splash.untargetable) continue;
+                  if ((caromC.caromHits?.get(splash.id) ?? -1) > this.time) continue;
+                  const snb = nearestBody(splash, nb.pos);
+                  if (dist(nb.pos, snb.pos) - snb.r > blastR) continue;
+                  caromC.caromHits?.set(splash.id, this.time + rehit);
+                  noteBodyHit(splash, snb.seg);
+                  this.resolveHit(a, inst, splash, (spec?.contactScale ?? 1) * bounceMult * C.blastDamageScale, undefined, caromFlat);
+                }
+              }
             }
             // THE MALLET: bells rung and pots popped along the roll, once
             // per ride (the dash corridor's own ledger law).

@@ -2800,20 +2800,20 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 
   // THE FOURTH WALL's movement debut (CaromDelivery — engine/fourthwall.ts):
-  // the frame seals, the body becomes the ball. The long cooldown is the
-  // deliberate first-pass throttle while the ride's numbers are tuned; the
-  // ride itself ends early through the one status door (dispel, stun, a
-  // grab, a willed dash — the saddle law).
+  // the frame seals, the body becomes a blazing comet ricocheting across the
+  // bounded arena, building speed and blast power with every bank off walls
+  // and the edge of vision. Ends early through the one status door (dispel,
+  // stun, a grab, a willed dash — the saddle law).
   caged_comet: {
     id: 'caged_comet', name: 'Caged Comet',
-    description: "Lock the camera frame into a bounded arena for 3 seconds and launch yourself across it, ricocheting off walls and screen edges while flying over pits and damaging enemies hit.",
+    description: "Seal the edge of your vision into a bounded arena for 3 seconds and become a blazing comet, ricocheting off walls and screen edges at escalating speed to blast enemies in your path.",
     tags: ['attack', 'melee', 'movement', 'physical'], color: '#8ad0e8',
-    manaCost: 20, cooldown: 18, useTime: 0,
-    baseDamage: { physical: [14, 22] },
-    delivery: { type: 'carom', speed: 620, duration: 3 },
+    manaCost: 20, cooldown: 12, useTime: 0,
+    baseDamage: { physical: [18, 28] },
+    delivery: { type: 'carom', speed: 920, duration: 3, rehit: 0.36 },
     effects: [
       { type: 'damage' },
-      { type: 'knockback', strength: 45 },
+      { type: 'knockback', strength: 95 },
     ],
     requirements: { dexterity: 20 },
     ai: { range: 340, weight: 2 },

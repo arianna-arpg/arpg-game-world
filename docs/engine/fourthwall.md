@@ -86,9 +86,16 @@ Per tick the ball flies at `speed` through `steppedClamp` — the ONE mover
 every walker shares — and banks: a blocked axis flips (the projectile
 grid-bounce's axis law at body scale, judged by achieved-vs-asked step under
 `carom.blockedFrac`), and the governing frame reflects through
-`frameReflect`. Contact pays the skill's WHOLE payload through `resolveHit`
-per victim on the `rehit` clock (segment-aware; `noteBodyHit`; supports,
-statuses, knockback, credit — the one pipeline), and `strikeSurfaces` rings
+`frameReflect`. Each wall or frame ricochet increments `caromRun.bounces`,
+escalating flight speed (`bounceSpeedPct`, capped at `maxBounceStacks`) and
+contact damage (`bounceDamagePct`), subtly bending the reflected heading
+toward a live enemy within `magnetArcRad` (`caromMagnetDir`, pure geometry),
+and recording a paint-only rim ripple (`World.frameBankCues`) for the living
+frame cage (`render/vis/cometVisuals.ts`). Contact pays the skill's WHOLE
+payload through `resolveHit` per victim on the `rehit` clock (segment-aware;
+`noteBodyHit`; supports, statuses, knockback, credit — the one pipeline),
+unleashes a kinetic comet-blast splash (`blastRadius`, `blastDamageScale`)
+to nearby enemies off their own rehit clock, and `strikeSurfaces` rings
 bells and pots along the roll once per ride.
 
 **The one clock.** The worn status IS the ride: expiry, dispel and the
@@ -102,12 +109,12 @@ moving turret is the point. The comet is carried like dash/leap everywhere
 the world asks (pits, skyfall, collapse drops, ground hazards, stuck-rescue,
 pads): it sails what it crosses.
 
-**Caged Comet** (data/skills.ts — attack/melee/movement/physical, 18s
-first-pass cooldown as the deliberate throttle, 3s ride at speed 620,
-physical 14–22 + knockback per touch) is the debut. Monsters cast the same
-skill through the same door — the probe pins a zombie caged in its own
-frame. Vault rows `gem_skills_fourthwall` → `sup_fourthwall` (teased, the
-Scald tuition idiom) put both halves in the drop pools.
+**Caged Comet** (data/skills.ts — attack/melee/movement/physical, 12s
+cooldown, 3s ride at base speed 920 escalating with bounces, physical 18–28
++ strong knockback and comet-blast splash per touch) is the debut. Monsters
+cast the same skill through the same door — the probe pins a zombie caged in
+its own frame. Vault rows `gem_skills_fourthwall` → `sup_fourthwall` (teased,
+the Scald tuition idiom) put both halves in the drop pools.
 
 ## Dials
 

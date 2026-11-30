@@ -2303,6 +2303,16 @@ export interface CaromDelivery {
    *  the extension seat: frameLock, mods, voice — all the ride's dressing
    *  lives on the status row, as data. */
   status?: string;
+  /** Speed ramp per bank (default FOURTH_WALL_CFG.carom.bounceSpeedPct). */
+  bounceSpeedPct?: number;
+  /** Damage ramp per bank (default FOURTH_WALL_CFG.carom.bounceDamagePct). */
+  bounceDamagePct?: number;
+  /** Cap on bounce escalation stacks (default FOURTH_WALL_CFG.carom.maxBounceStacks). */
+  maxBounceStacks?: number;
+  /** Contact comet-blast splash radius (default FOURTH_WALL_CFG.carom.blastRadius). */
+  blastRadius?: number;
+  /** Bank-shot magnetism half-angle in radians (default FOURTH_WALL_CFG.carom.magnetArcRad). */
+  magnetArcRad?: number;
 }
 
 /** Teleportation: instant, delayed (Warp), or behind a targeted enemy. */
