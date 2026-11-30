@@ -127,6 +127,10 @@ export type MetaAction =
   | { t: 'bountyAccept'; id: string }                          // Bounty board: take a posting off the slate (THE ONE-HAND LAW, folded per board)
   | { t: 'bountyAbandon'; id: string }                         // Bounty board: forfeit a taken posting (the hand frees; it never returns to the slate)
   | { t: 'bountyTurnIn'; id: string }                          // Bounty board: turn a done/failed hand in AT the board (the payout point — walk-1's collect)
+  | { t: 'bountyClaimReward'; uid: number; x?: number; y?: number } // Bounty board Claim Shelf: take one posted item into pack (click = autoPlace, drag = exact cell)
+  | { t: 'bountyClaimAll'; boardId: string }                   // Bounty board Claim Shelf: scoop all posted items that fit into pack
+  | { t: 'bountyDiscardReward'; uid: number }                  // Bounty board Claim Shelf: deliberately discard an unwanted posted item
+  | { t: 'bountyDiscardGroup'; groupId: string }               // Bounty board Claim Shelf: discard an entire unresolved "Choose K of N" nest
   | { t: 'bountyLock'; id: string; locked: boolean }           // Bounty board: THE POSTING PIN — hold/release an offer through re-deals (capacity = Reserved Postings rungs)
   | { t: 'bountyCoastWrits' }                                  // Quay board: post the coast's writs (the harborhold writ lane, now the panel's button)
   | { t: 'forgeBegin'; writUid: number; baseId: string; pad: boolean } // The forge (steady-hand): begin tracing a smith's writ at the chosen base; pad = the UI's device truth (card 5's one multiply)

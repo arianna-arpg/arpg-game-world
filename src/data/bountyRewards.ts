@@ -1,13 +1,16 @@
 import type { Rng } from '../core/rng';
+import { ITEM_BASES } from './itembases';
 import { ESSENCES, ESSENCE_IDS, type EssenceCost } from './essences';
-import { bountyUniquePool, BOUNTY_BOARD_CFG, rollBountyPay, type BountyPay, type BountyPosting, type BountyRollHost } from './bountyboard';
+import { bountyUniquePool, BOUNTY_BOARD_CFG, rollBountyPay, type BountyChoiceSpec, type BountyPay, type BountyPosting, type BountyRollHost } from './bountyboard';
 
 type Lane = keyof typeof BOUNTY_BOARD_CFG.lanes.weights;
+export type BountyChoiceRecipeMode = 'pick_1_of_3' | 'pick_2_of_4' | 'paired_1_of_3' | 'unique_1_of_2';
 export type BountyRewardRecipe = {
   id: string;
   lane: Lane;
   weight: number;
   essence?: 'mixed' | 'coarse' | 'fine';
+  choiceMode?: BountyChoiceRecipeMode;
 } & ({
   /** Normalized shares divide one budget between composable rewards. */
   shares: { essence?: number; xp?: number; unique?: number; craft?: number; legacy?: never };
@@ -39,7 +42,11 @@ export const BOUNTY_REWARD_RECIPES: BountyRewardRecipe[] = [
   { id: 'unique_cache', lane: 'unique', weight: 2, shares: { unique: 4, essence: 1 }, essence: 'mixed' },
   { id: 'unique_prize', lane: 'unique', weight: 2, shares: { unique: 1 } },
   { id: 'targeted_unique', lane: 'unique', weight: 2, shares: { legacy: 1 } },
-  { id: 'equipment', lane: 'lot', weight: 1, shares: { legacy: 1 } },
+  { id: 'unique_choice', lane: 'unique', weight: 1, shares: { legacy: 1 }, choiceMode: 'unique_1_of_2' },
+  { id: 'equipment', lane: 'lot', weight: 2, shares: { legacy: 1 } },
+  { id: 'equipment_choice', lane: 'lot', weight: 2, shares: { legacy: 1 }, choiceMode: 'pick_1_of_3' },
+  { id: 'equipment_pick_two', lane: 'lot', weight: 1, shares: { legacy: 1 }, choiceMode: 'pick_2_of_4' },
+  { id: 'paired_choice', lane: 'lot', weight: 1, shares: { legacy: 1 }, choiceMode: 'paired_1_of_3' },
   { id: 'memories', lane: 'pouch', weight: 1, shares: { legacy: 1 } },
   { id: 'smith_writ', lane: 'craft', weight: 1, shares: { craft: 3, essence: 2 }, essence: 'coarse' },
 ];
@@ -72,6 +79,33 @@ export function rollBudgetBountyPay(host: Pick<BountyRollHost, 'pickGemId'>, rng
   const pay: BountyPay = { level, budget: { value, recipe: recipe.id } };
   if (!(total > 0)) return { ...pay, essence: bountyEssenceMix(value, level, 'mixed', rng) };
   if (recipe.shares.legacy) {
+    if (recipe.choiceMode) {
+      const cats = BOUNTY_BOARD_CFG.lanes.lot.categories.filter(cat => Object.values(ITEM_BASES)
+        .some(b => b.category === cat && b.dropWeight > 0 && (b.minIlvl ?? 0) <= level));
+      if (recipe.choiceMode === 'unique_1_of_2') {
+        if (bountyUniquePool(level).length >= 2) {
+          return { ...pay, choices: [{ pick: 1, of: 2, pool: 'unique' }] };
+        }
+        return { ...rollBountyPay(host, rng, level, { essence: 0, pouch: 0, lot: 0, unique: 1, craft: 0 }), ...pay };
+      }
+      if (cats.length) {
+        let choices: BountyChoiceSpec[];
+        if (recipe.choiceMode === 'pick_1_of_3') {
+          choices = [{ pick: 1, of: 3, pool: 'gear', category: rng.pick(cats) }];
+        } else if (recipe.choiceMode === 'pick_2_of_4') {
+          choices = [{ pick: 2, of: 4, pool: 'gear' }];
+        } else {
+          const first = rng.pick(cats);
+          const rest = cats.filter(c => c !== first);
+          const second = rest.length ? rng.pick(rest) : first;
+          choices = [
+            { pick: 1, of: 3, pool: 'gear', category: first },
+            { pick: 1, of: 3, pool: 'gear', category: second },
+          ];
+        }
+        return { ...pay, choices };
+      }
+    }
     // These established targeted lanes consume a whole budget. Their own
     // category/count/complexity dials remain the single source of truth.
     return { ...rollBountyPay(host, rng, level, { essence: 0, pouch: 0, lot: 0, unique: 0, craft: 0, [recipe.lane]: 1 }), ...pay };
@@ -107,7 +141,7 @@ export function ensureBountyRewardChoices(offers: BountyPosting[], preserved: Re
   host: Pick<BountyRollHost, 'pickGemId'>, rng: Rng, weights: Record<Lane, number>): void {
   const choices = BOUNTY_REWARD_CFG.slateChoices.filter(c => weights[c.lane] > 0);
   const matches = (p: BountyPosting, lane: 'craft' | 'essence'): boolean => lane === 'craft'
-    ? !!p.pay.craft : !!p.pay.essence?.length && !p.pay.xp && !p.pay.craft && !p.pay.unique && !p.pay.lot && !p.pay.pouch && !p.pay.gem;
+    ? !!p.pay.craft : !!p.pay.essence?.length && !p.pay.xp && !p.pay.craft && !p.pay.unique && !p.pay.lot && !p.pay.pouch && !p.pay.gem && !p.pay.choices?.length;
   const protectedIds = new Set(preserved);
   for (const choice of choices) {
     const matching = offers.filter(p => matches(p, choice.lane));
