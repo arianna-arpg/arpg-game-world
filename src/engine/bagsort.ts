@@ -72,7 +72,7 @@ export function bagKindRank(i: ItemInstance): number {
 
 /** A human word for the kind rank's bucket — the filter framework's label seam. */
 export function bagKindLabel(i: ItemInstance): string {
-  if (i.gem) return i.gem.kind === 'skill' ? 'skill gem' : 'support gem';
+  if (i.gem) return i.gem.kind === 'skill' ? 'art memory' : 'inscription memory';
   if (i.mem) return 'memory';
   if (i.writ) return 'writ';
   return ITEM_BASES[i.baseId]?.category ?? 'other';
@@ -144,12 +144,12 @@ export const BAG_SORT_MODES: BagSortMode[] = [
   },
   {
     id: 'type', label: 'Type', icon: '⚔',
-    title: 'By kind, in the doll\'s own order (helmet → boots, weapons), then skill gems, supports, memories, writs',
+    title: 'By kind, in the doll\'s own order (helmet → boots, weapons), then art memories, inscriptions, memory pouches, writs',
     compare: chain(byKind, byArea, byRarity),
   },
   {
     id: 'rarity', label: 'Rarity', icon: '✦',
-    title: 'The rarest first (unique → rare → magic → common; skill gems by their own ladder), then by kind',
+    title: 'The rarest first (unique → rare → magic → common; art memories by their own ladder), then by kind',
     compare: chain(byRarity, byKind, byArea),
   },
 ];

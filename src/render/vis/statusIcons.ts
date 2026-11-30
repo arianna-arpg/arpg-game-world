@@ -103,10 +103,10 @@ export function drawStatusIcons(ctx:CanvasRenderingContext2D,rects:readonly Stat
 export function statusIconDetails(icon:StatusIcon):string[] {
   const def:Partial<StatusDef>=STATUS_DEFS[icon.id]??{},lines:string[]=[];
   if(icon.detail)lines.push(icon.detail);
-  if(def.forbidsTags?.length)lines.push('Cannot use '+def.forbidsTags.join(' / ')+' skills');
+  if(def.forbidsTags?.length)lines.push('Cannot use '+def.forbidsTags.join(' / ')+' arts');
   if(def.invertMove)lines.push('Movement direction reversed');
-  if(def.interruptChance)lines.push('Skills may fizzle and briefly stun you');
-  if(def.scrambleChance)lines.push('Skills may trigger a different ready skill');
+  if(def.interruptChance)lines.push('Arts may fizzle and briefly stun you');
+  if(def.scrambleChance)lines.push('Arts may trigger a different ready art');
   if(def.buildup)lines.push('At full stacks: '+(STATUS_DEFS[def.buildup.into]?.label??def.buildup.into));
   for(const mod of def.mods??[])if(mod.value!==0)lines.push((STAT_DEFS[mod.stat]?.label??mod.stat)+(mod.value<0?' reduced':' increased'));
   if(!lines.length)lines.push('Active debuff');

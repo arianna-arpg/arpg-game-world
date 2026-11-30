@@ -154,7 +154,7 @@ export const NOTICE_ANCHORS: { id: NoticeAnchorId; label: string; blurb: string 
   { id: 'top', label: 'Top Center', blurb: 'Under the zone name — the classic marquee.' },
   { id: 'topLeft', label: 'Top Left', blurb: 'Off the action, reads like a log.' },
   { id: 'topRight', label: 'Top Right', blurb: 'Off the action, opposite flank.' },
-  { id: 'bottom', label: 'Bottom Center', blurb: 'Above the skill bar, newest rising.' },
+  { id: 'bottom', label: 'Bottom Center', blurb: 'Above the art bar, newest rising.' },
 ];
 
 export const NOTICE_CFG = {

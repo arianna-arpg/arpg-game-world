@@ -3393,7 +3393,7 @@ export class UI {
         A random hand is dealt each run from the classes your account has earned.
         ${isVaultAvailable(acc) ? "Class Slots widen the hand; classes are EARNED through deeds — the Vault's shrouded cards carry each one's objectives — and deepen the pool;" : 'Classes are earned through deeds and deepen the pool;'} Mastery rungs open a class's
         alternate openings; every class you realize opens its Vocation.
-        Classes are only starting points; the tree and every skill stay open to any build.
+        Classes are only starting points; the tree and every art stay open to any build.
         Pick a class to begin; tune the world mix under Event Weights first if you like.
       </div>
       ${modeRow}
@@ -4361,8 +4361,8 @@ export class UI {
       <div class="sheet-tab-description">${esc(active?.def.blurb ?? '')}</div>
       <div class="sheet-stat-list">${statRows}</div>${tabNotes}
       <div style="margin-top:8px;color:#8a8678;font-size:10px">
-        Tag-scaled stats (damage, speed) shown without skill context; each skill
-        applies its own tags, level, and socketed supports on use.
+        Tag-scaled stats (damage, speed) shown without art context; each art
+        applies its own tags, level, and inscriptions on use.
       </div>`;
     this.charSheetStructKey = nextStructKey;
     const overviewChanged = this.setPanelHtml(overview, overviewHtml);
@@ -8871,6 +8871,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       if (turned) {
         hideTooltip();
         this.syncAstrolabeRoutes(cache, ringRot);
+        cache.stage?.invalidateOverview();
       }
       this.patchPassiveRouteStates(cache, m.allocated);
 
@@ -9080,6 +9081,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     searchEl?.addEventListener('input', () => {
       this.treeSearch = searchEl.value;
       this.applyTreeSearch();
+      this.passiveTreeDomCache?.stage?.invalidateOverview();
       const astrolabe = this.passiveTreeDomCache?.astrolabe;
       astrolabe?.ink.invalidate();
       if (astrolabe?.moving) astrolabe.ink.show();
@@ -9439,10 +9441,20 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       if (this.treeViewportInteractive && !DEV.passiveTreeEditor && cache?.stage && !cache.astrolabe?.moving) {
         const seat = this.panelSeat(this.passiveTree);
         const staticGraph = this.staticRealmGraphMemo.get(this.treeRealm) ?? null;
-        cache.stage.applyInteractive(
-          rect, boxStr, this.treeRealm, this.treeBox,
-          staticGraph, seat.meta.allocated, seat.meta.vocations, PASSIVE_NODES,
-        );
+        cache.stage.applyInteractive(rect, boxStr, {
+          realm: this.treeRealm,
+          treeBox: this.treeBox,
+          source: staticGraph,
+          nodes: cache.nodes,
+          seams: cache.seams,
+          vocationEdges: cache.vocationEdges,
+          allocated: seat.meta.allocated,
+          vocations: seat.meta.vocations,
+          rotation: cache.rotation,
+          astrolabeOpen: !!cache.astrolabe,
+          refundMode: this.treeRefundMode,
+          searchQuery: this.treeSearch,
+        });
       } else if (cache?.stage) {
         cache.stage.commitViewBox(rect, boxStr);
       } else {
@@ -9472,6 +9484,12 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       onPanDrag: DEV.passiveTreeEditor ? undefined : (active) => {
         if (panShield) panShield.style.pointerEvents = active ? 'auto' : 'none';
       },
+      onPanPause: DEV.passiveTreeEditor ? undefined : () => {
+        const cache = this.passiveTreeDomCache?.svg === svg ? this.passiveTreeDomCache : null;
+        if (!cache?.stage || cache.astrolabe?.moving) return;
+        const rect = this.treeViewBoxRect();
+        cache.stage.settleViewBox(rect, this.formatTreeViewBox(rect));
+      },
       viewportSize: DEV.passiveTreeEditor ? undefined : () => {
         const stage = this.passiveTreeDomCache?.svg === svg ? this.passiveTreeDomCache.stage : undefined;
         if (stage) return stage.captureViewportSize();
@@ -9487,7 +9505,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           cache?.stage?.captureViewportSize();
         } else if (cache?.stage) {
           const rect = this.treeViewBoxRect();
-          cache.stage.commitViewBox(rect, this.formatTreeViewBox(rect));
+          cache.stage.settleViewBox(rect, this.formatTreeViewBox(rect));
         }
       },
       onClick: DEV.passiveTreeEditor ? undefined : (e) => {

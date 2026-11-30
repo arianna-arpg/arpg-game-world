@@ -70,10 +70,10 @@ export const PASS21_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Feathered Stride', '10% increased projectile damage; 6% increased movement speed.', m('damage', 'increased', 0.10, ['projectile']), m('moveSpeed', 'increased', 0.06)),
       n('a', 'small', 'Snare-Shot Tempo', '+8% Projectile next-2 Movement/Trap MORE damage; 8% increased trap damage.', m('cadenceProjMove', 'flat', 0.08), m('damage', 'increased', 0.08, ['trap'])),
-      n('b', 'small', 'Vaulting Quiver', '10% increased movement skill cooldown recovery; 10% increased projectile speed.', m('cooldownRecovery', 'increased', 0.10, ['movement']), m('projectileSpeed', 'increased', 0.10)),
+      n('b', 'small', 'Vaulting Quiver', '10% increased movement art cooldown recovery; 10% increased projectile speed.', m('cooldownRecovery', 'increased', 0.10, ['movement']), m('projectileSpeed', 'increased', 0.10)),
       n('', 'notable', "Skirmisher's Volley", 'Dealing damage with a Projectile art empowers your next 2 Movement or Trap arts within 6 seconds with 25% more damage and 20% increased cooldown recovery.', m('cadenceProjMove', 'flat', 0.25)),
       n('tailA', 'notable', 'Ambush Follow-Up', '+15% additional Projectile next-2 Movement/Trap MORE damage; 15% increased trap and movement damage.', m('cadenceProjMove', 'flat', 0.15), m('damage', 'increased', 0.15, ['trap']), m('damage', 'increased', 0.15, ['movement'])),
-      n('tailB', 'notable', 'Fleet Reload', 'Every 4th projectile cast rains a 45%-potency Skyfall Pinning Volley; 14% increased projectile speed and 12% increased movement skill cooldown recovery.', m('skyfallVolley', 'flat', 0.45), m('projectileSpeed', 'increased', 0.14), m('cooldownRecovery', 'increased', 0.12, ['movement'])),
+      n('tailB', 'notable', 'Fleet Reload', 'Every 4th projectile cast rains a 45%-potency Skyfall Pinning Volley; 14% increased projectile speed and 12% increased movement art cooldown recovery.', m('skyfallVolley', 'flat', 0.45), m('projectileSpeed', 'increased', 0.14), m('cooldownRecovery', 'increased', 0.12, ['movement'])),
     ],
   },
 
@@ -130,7 +130,7 @@ export const PASS21_CLUSTERS: ExpansionCluster[] = [
     nodes: [
       n('entry', 'small', 'Hoarfrost Hem', '10% increased cold damage; +10% chill chance.', m('damage', 'increased', 0.10, ['cold']), m('apply_chill', 'flat', 0.10)),
       n('a', 'small', 'Winter Needle', '+35% Aura/Summon/Movement Rime Rider potency.', m('tagRiderCold', 'flat', 0.35)),
-      n('b', 'small', 'Glacial Stride', '8% increased movement skill cooldown recovery; +6% cold penetration.', m('cooldownRecovery', 'increased', 0.08, ['movement']), m('coldPen', 'flat', 0.06)),
+      n('b', 'small', 'Glacial Stride', '8% increased movement art cooldown recovery; +6% cold penetration.', m('cooldownRecovery', 'increased', 0.08, ['movement']), m('coldPen', 'flat', 0.06)),
       n('', 'notable', 'Rime-Thread', 'Casting an Aura, Summon, or Movement art (0.4s cooldown) fires an independent level-scaling Cold shard (4 + 1.2 per level) at the nearest enemy within 220px, inflicting Chill.', m('tagRiderCold', 'flat', 1.0)),
       n('tailA', 'notable', 'Permafrost Loom', '+75% additional Rime-Thread shard potency; +10% cold penetration; 16% increased cold damage.', m('tagRiderCold', 'flat', 0.75), m('coldPen', 'flat', 0.10), m('damage', 'increased', 0.16, ['cold'])),
       n('tailB', 'notable', 'Chilled Flock', '18% increased damage against chilled enemies; 14% increased minion damage.', m('damage', 'increased', 0.18, ['vs:chill']), m('minionDamage', 'increased', 0.14)),

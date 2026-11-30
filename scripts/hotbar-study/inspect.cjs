@@ -94,7 +94,7 @@ async function inspect() {
     assert.equal(await js("document.querySelector('#library-badge .buff').dataset.behavior"),'proc');
     await choose('library-item','support/colossus_stance/stationary|||');
     assert.equal(await js("document.querySelector('#library-badge .buff').dataset.shape"),'hexagon');
-    await choose('support-role','Skill charges');
+    await choose('support-role','Art charges');
     assert.ok(await js("Array.from(document.querySelector('#library-item').options,o=>o.value).includes('support/chambered_casting')"));
     await choose('support-role','');await choose('library-item','support/splitting');
     assert.ok(await js("!document.querySelector('#library-badge .buff') && document.querySelector('#library-context').textContent.includes('Mechanic description')"));

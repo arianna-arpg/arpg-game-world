@@ -107,7 +107,7 @@
       '<div class="hwdk-tsub">' + esc(e.primary || '') + (e.primary ? ' focus' : '') + '</div>' +
       (e.description ? '<div class="hwdk-desc">' + esc(e.description) + '</div>' : '') +
       section('Attributes', spread) +
-      section('Starting skills', kit);
+      section('Starting arts', kit);
   }
 
   var KINDS = {

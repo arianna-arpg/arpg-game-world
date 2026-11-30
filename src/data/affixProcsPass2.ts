@@ -20,7 +20,7 @@ export const AFFIX_PASS2_PROC_DEFS: readonly ProcDef[] = [
     trigger: 'cast',
     tags: ['movement'],
     icd: 3,
-    description: 'Using a Movement skill sacrifices 10% of your current Life to grant 2.5× the sacrificed Life plus 10 as Ward.',
+    description: 'Using a Movement art sacrifices 10% of your current Life to grant 2.5× the sacrificed Life plus 10 as Ward.',
     procCue: { profile: 'blood', color: '#9ad8ff', subject: 'spectralStep' },
     effect: {
       type: 'ward',
@@ -39,7 +39,7 @@ export const AFFIX_PASS2_PROC_DEFS: readonly ProcDef[] = [
     trigger: 'cast',
     tags: ['flask'],
     icd: 4,
-    description: 'Using a Flask reduces your other active skill cooldowns by 2 seconds.',
+    description: 'Using a Flask reduces your other active art cooldowns by 2 seconds.',
     procCue: { profile: 'rune', color: '#cfb3eb', subject: 'fangedFlask' },
     effect: {
       type: 'cooldown',

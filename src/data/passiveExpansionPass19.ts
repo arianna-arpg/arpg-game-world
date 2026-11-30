@@ -72,7 +72,7 @@ export const PASS19_CLUSTERS: ExpansionCluster[] = [
       n('entry', 'small', 'Salvaged Magazine', '10% increased reload speed; 8% increased art charge recovery.', m('reloadSpeed', 'increased', 0.10), m('skillChargeRate', 'increased', 0.08)),
       n('a', 'small', 'Cryo-Venting', '8% increased cold damage; +10% chance to chill.', m('damage', 'increased', 0.08, ['cold']), m('apply_chill', 'flat', 0.10)),
       n('b', 'small', 'Reclaimed Casing', '8% increased cooldown recovery; 8% increased munition and trap damage.', m('cooldownRecovery', 'increased', 0.08), m('damage', 'increased', 0.08, ['munition']), m('damage', 'increased', 0.08, ['trap'])),
-      n('', 'notable', 'Bio-Recycling', 'Kills and boss hits restore skill charges and shave cooldowns; reload and flask casts pulse a chilling nova.', m('recyclePower', 'flat', 1.0)),
+      n('', 'notable', 'Bio-Recycling', 'Kills and boss hits restore art charges and shave cooldowns; reload and flask casts pulse a chilling nova.', m('recyclePower', 'flat', 1.0)),
       n('tailA', 'notable', 'Heat Absorption', '+40% Bio-Recycling cooldown shave and Cold nova damage; +1 maximum charge for charge arts; +8% cold penetration.', m('recyclePower', 'flat', 0.40), m('chargeCap', 'flat', 1), m('coldPen', 'flat', 0.08)),
       n('tailB', 'notable', 'Kerapin Reclaimer', '18% increased reload speed; 15% increased flask restoration power; 15% increased munition damage.', m('reloadSpeed', 'increased', 0.18), m('restorePower', 'increased', 0.15, ['flask']), m('damage', 'increased', 0.15, ['munition'])),
     ],

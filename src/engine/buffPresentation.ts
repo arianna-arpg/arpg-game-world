@@ -333,7 +333,7 @@ function lazyRowDetails(actor: Actor, row: BuffRow): string[] {
     if (gate?.row.details) return gate.row.details;
   }
   if (row.kind === 'stance' && row.id === 'stationary') {
-    return ['Stationary modifiers on your equipped skills are active.'];
+    return ['Stationary modifiers on your equipped arts are active.'];
   }
   return [];
 }

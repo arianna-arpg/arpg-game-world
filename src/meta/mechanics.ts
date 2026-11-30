@@ -244,10 +244,10 @@ const previewRules: Record<string, PreviewRuleDef> = {
     title: 'Chrono-Snap',
     tag: 'Combat mechanic',
     aliases: ['Chrono-Rewind'],
-    description: 'Whenever one of your temporary buffs expires naturally, your clockwork snaps a Lightning pulse around you and shaves active skill cooldowns.',
+    description: 'Whenever one of your temporary buffs expires naturally, your clockwork snaps a Lightning pulse around you and shaves active art cooldowns.',
     facts: [
       { label: 'Trigger', value: 'Natural temporary buff expiry (1.2s cooldown)' },
-      { label: 'Effect', value: '135-radius Lightning pulse · −0.6s on active skill cooldowns' },
+      { label: 'Effect', value: '135-radius Lightning pulse · −0.6s on active art cooldowns' },
     ],
     related: ['stat/unwoundSnapback', 'stat/cooldownRecovery', 'stat/effectDuration'],
   },

@@ -39,7 +39,7 @@ export function auditSupports() {
       const mark=supportMarks(world,actor,inst).find(m=>m.id===def.id);
       if (!mark?.serving) return;
       const readings=supportMeters([mark]).map(m=>({counter:m.counter,cap:m.meter!.cap,label:m.readout}));
-      if (mark.useBank) readings.push({counter:mark.counter,cap:actor.skillChargeCap(inst),label:'Skill charges'});
+      if (mark.useBank) readings.push({counter:mark.counter,cap:actor.skillChargeCap(inst),label:'Art charges'});
       if (readings.length>expected) throw Error(def.id+' has an unclassified live reading');
       if (readings.length<expected) return;
       if (readings.some(r=>!r.counter || !Number.isFinite(r.cap) || r.cap<=0)) throw Error(def.id+' has a missing face or invalid capacity');

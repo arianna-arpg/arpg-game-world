@@ -2,7 +2,7 @@
 (function(){
   var scenes={
     skills:{title:'A spark becomes a weapon.',copy:'Find the power that makes you want to build another life.',src:'assets/art/collection/skills.webp',alt:'An elemental caster shapes fire, frost and lightning in a ruined courtyard'},
-    supports:{title:'Change its nature.',copy:'Link an idea to another. Discover what your favorite skill can become.',src:'assets/art/collection/supports.webp',alt:'Three luminous crystals exchange threads of power above an ancient bronze socket'},
+    supports:{title:'Change its nature.',copy:'Link an idea to another. Discover what your favorite art can become.',src:'assets/art/collection/supports.webp',alt:'Three luminous crystals exchange threads of power above an ancient bronze socket'},
     uniques:{title:'Some treasures change everything.',copy:'A rare find. An unexpected property. A reason to take a different path.',src:'assets/art/collection/uniques.webp',alt:'A storied sword, ring and pendant rest in a candlelit cathedral reliquary'}
   };
   var paths={

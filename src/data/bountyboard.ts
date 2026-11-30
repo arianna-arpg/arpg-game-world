@@ -907,7 +907,7 @@ export function describeBountyChoice(c: BountyChoiceSpec): string {
   if (c.pool === 'gem') {
     const floor = skillRarityFloor(BOUNTY_BOARD_CFG.lanes.gem.rarityWeights);
     const grade = floor && floor !== 'common' ? ` (${SKILL_RARITIES[floor].label} or finer)` : '';
-    return `Choose ${c.pick} of ${c.of} Skill Memories${grade}`;
+    return `Choose ${c.pick} of ${c.of} Art Memories${grade}`;
   }
   return `Choose ${c.pick} of ${c.of} ${c.category ?? 'equipment'} items (Magic/Rare)`;
 }
