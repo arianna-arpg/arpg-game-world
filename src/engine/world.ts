@@ -25877,6 +25877,8 @@ export class World {
     };
   }
 
+  private bountyItemSummaryCache = new WeakMap<ItemInstance, Map<string, BountyReceiptItem>>();
+
   /** Shared route policy: callers receive evidence, never map knowledge. */
   bountyApproaches(boardId: string, manageable: boolean): Map<string, TravelRoute> {
     const home = this.bountyBoardRoster().find(b => b.id === boardId)?.homeZoneId ?? START_ZONE;
@@ -26331,11 +26333,20 @@ export class World {
     kind: BountyReceiptItem['kind'],
     delivery: BountyReceiptItem['delivery'],
   ): BountyReceiptItem {
+    const cacheKey = `${kind}|${delivery}|${item.name}|${item.rarity}|${item.ilvl}|${item.affixes?.length ?? 0}|${item.sockets?.length ?? 0}|${item.mem?.length ?? 0}|${item.gem && 'level' in item.gem ? item.gem.level : 0}`;
+    let perItem = this.bountyItemSummaryCache.get(item);
+    const cached = perItem?.get(cacheKey);
+    if (cached) return cached;
+    const store = (res: BountyReceiptItem): BountyReceiptItem => {
+      if (!perItem) { perItem = new Map(); this.bountyItemSummaryCache.set(item, perItem); }
+      perItem.set(cacheKey, res);
+      return res;
+    };
     if (kind === 'gem' && item.gem && 'skillId' in item.gem) {
       const rarity: SkillRarity = item.gem.rarity ?? 'common';
       const rarDef = SKILL_RARITIES[rarity];
       const def = SKILLS[item.gem.skillId];
-      return {
+      return store({
         uid: item.uid,
         name: def ? `${def.name} Memory` : item.name,
         rarity,
@@ -26345,12 +26356,12 @@ export class World {
         delivery,
         kind,
         item,
-      };
+      });
     }
     if (kind === 'writ' && item.writ) {
       const comp = ['Low', 'Medium', 'High'][item.writ.complexity - 1] ?? 'Low';
       const cat = item.writ.category[0].toUpperCase() + item.writ.category.slice(1);
-      return {
+      return store({
         uid: item.uid,
         name: `Smith's Writ: ${cat}`,
         rarity: 'rare',
@@ -26360,12 +26371,12 @@ export class World {
         delivery,
         kind,
         item,
-      };
+      });
     }
     if (kind === 'pouch' && item.mem) {
       const count = item.mem.length;
       const label = item.baseId === 'preformed_memory' ? 'Preformed Memory' : 'Rough Memory';
-      return {
+      return store({
         uid: item.uid,
         name: `${count} ${label} unit${count === 1 ? '' : 's'}`,
         rarity: 'magic',
@@ -26375,7 +26386,7 @@ export class World {
         delivery,
         kind,
         item,
-      };
+      });
     }
     const d = describeItem(item);
     const rarDef = ITEM_RARITIES[item.rarity];
@@ -26388,7 +26399,7 @@ export class World {
       for (const line of d.implicit) { if (summaryLines.length < 2) summaryLines.push(line); }
       for (const defLine of d.defense) { if (summaryLines.length < 2) summaryLines.push(defLine.text); }
     }
-    return {
+    return store({
       uid: item.uid,
       name: item.name,
       rarity: item.rarity,
@@ -26398,7 +26409,7 @@ export class World {
       delivery,
       kind,
       item,
-    };
+    });
   }
 
   /** Pay a posting's NON-ESSENCE lane at the turn-in (the essence lane

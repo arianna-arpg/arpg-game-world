@@ -27,7 +27,11 @@
     32.1%,to { background:revert-layer;border-color:revert-layer;box-shadow:revert-layer; }
   }
   [data-arts-opening] > :not(.arts-scroll-ornament) {
+    --arts-reach:1;--arts-ornament:0;
     opacity:clamp(0,calc(var(--folio-reveal) * 12),1);
+  }
+  [data-arts-opening] > :is(.build-scroll,.build-rack,.build-wallet-header,.inv-frame-chrome) > * {
+    --folio-reveal:1;
   }
   .arts-scroll-ornament {
     --scroll-fold:color-mix(in srgb,var(--inv-light) 68%,var(--inv-edge));
@@ -45,11 +49,16 @@
     background-repeat:no-repeat;
     opacity:clamp(0,calc(var(--folio-reveal) * 3.2),.78);
   }
+  .arts-spindle-track {
+    position:absolute;inset:0;pointer-events:none;
+    transform:translate3d(0,calc(var(--arts-top) + var(--arts-length)),0);
+  }
   .arts-spindle {
-    position:absolute;left:0;width:100%;height:var(--arts-roll);display:block;
-    top:calc(var(--arts-top) + var(--arts-length));
-    transform:translate(calc(var(--arts-direction) * (1 - var(--arts-reach)) * (100% - var(--arts-mouth))),-100%);
-    filter:drop-shadow(0 -2px 3px var(--inv-surface));
+    position:absolute;left:0;width:100%;height:var(--arts-rolled);display:block;
+    top:calc(-1 * var(--arts-rolled));
+    transform-origin:50% 100%;
+    transform:translate3d(calc(var(--arts-direction) * (1 - var(--arts-reach)) * (100% - var(--arts-mouth))),0,0)
+      scaleY(calc(var(--arts-roll) / var(--arts-rolled)));
   }
   .arts-wound-script { transform:translateY(calc(-56px * var(--folio-reveal))); }
   .arts-spindle .runescript {

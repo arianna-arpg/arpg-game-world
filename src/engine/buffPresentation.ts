@@ -69,6 +69,38 @@ const BANK_ART:Record<string,BankArt> = {
   tidalPendulumPower:{field:'tidalSwings',decayField:'tidalDecay',duration:8,label:'Tidal Mana',subject:'wave',gauge:'tidalSwings'},
   skyfallVolley:{field:'skyfallCastCount',label:'Skyfall Volley',subject:'quiver',gauge:'skyfall'},
 };
+const EMPTY_MODS: readonly Modifier[] = [];
+const EMPTY_BUFF_ROWS: BuffRow[] = [];
+const modBuffLookMemo = new WeakMap<readonly Modifier[], BuffLook>();
+function cachedModifierBuffLook(mods: readonly Modifier[]): BuffLook {
+  let look = modBuffLookMemo.get(mods);
+  if (look === undefined) {
+    look = modifierBuffLook(mods);
+    modBuffLookMemo.set(mods, look);
+  }
+  return look;
+}
+
+const buffObjIds = new WeakMap<object, number>();
+let nextBuffObjId = 0;
+function buffObjId(obj: object | undefined | null): number {
+  if (!obj) return 0;
+  let id = buffObjIds.get(obj);
+  if (id === undefined) buffObjIds.set(obj, id = ++nextBuffObjId);
+  return id;
+}
+
+function qClock20(sec: number | undefined): number {
+  if (sec === undefined || Number.isNaN(sec)) return -3;
+  if (sec <= 0) return 0;
+  if (!Number.isFinite(sec) || sec >= 9000) return -2;
+  return Math.ceil(sec * 20);
+}
+
+const buffRowsMemo = new WeakMap<Actor, { stamp: string; rows: BuffRow[] }>();
+const buffMantleMemo = new WeakMap<Actor, { stamp: string; rows: BuffRow[] }>();
+const buffDetailsMemo = new WeakMap<Actor, Map<string, { stamp: string; lines: string[] }>>();
+
 export interface PassiveBuffGrants {
   banks: Map<string,{art:BankArt; sources:Set<string>}>;
   imprints: Set<string>;
@@ -105,7 +137,7 @@ export function addPassiveBuffGrant(
     const gains = lines.filter(m => LOWER_BUFF_STATS.has(m.stat) ? m.value < 0 : m.value > 0);
     if (!gains.length) continue;
     grants.gates.push({ mod: lines[0], row: { kind: 'passive', id: id + '/' + key, label: name,
-      look: look ?? modifierBuffLook(gains), gateMark:passiveGateMark(lines[0]),
+      look: look ?? cachedModifierBuffLook(gains), gateMark:passiveGateMark(lines[0]),
       details: [origin, ...lines.map(m => formatModLine(m, m.value))] } });
   }
 }
@@ -164,17 +196,21 @@ function fermentRowDetails(actor: Actor, inst: SkillInstance, fermStacks: number
 
 /** Status instances already have their own wire. Only buffs and tree gates need
  * supplemental snapshot rows. Detailed native modifier strings are lazy locally. */
-export function wornBuffRows(actor: Actor, includeDetails = false): BuffRow[] {
-  if (actor.dead || actor.downed) return [];
-  if (actor.buffPresentation !== undefined) return actor.buffPresentation;
+export function wornBuffRows(actor: Actor, includeDetails = false, mantleOnly = false): BuffRow[] {
+  if (actor.dead || actor.downed) return EMPTY_BUFF_ROWS;
+  if (actor.buffPresentation !== undefined) {
+    return mantleOnly ? actor.buffPresentation.filter(r => r.look.pose !== 'native') : actor.buffPresentation;
+  }
   const rows: BuffRow[] = [];
   for (const [id, b] of actor.buffs) {
     if (b.stacks <= 0 || b.remaining <= 0 || Object.hasOwn(HARMFUL_BUFF_MARKS,id)) continue;
+    if (mantleOnly && (b.def.storedCue !== undefined || !!b.def.nextHit || !!b.def.consumeOn || !!b.def.consumeOnUse)) continue;
     const row = wornBuffRow(id,b);
+    if (mantleOnly && row.look.pose === 'native') continue;
     if (includeDetails) row.details = wornBuffDetails(b);
     rows.push(row);
   }
-  if (actor.passiveBuffGrants) for (const {art,sources} of actor.passiveBuffGrants.banks.values()) {
+  if (!mantleOnly && actor.passiveBuffGrants) for (const {art,sources} of actor.passiveBuffGrants.banks.values()) {
     const count = actor[art.field];
     if (count > 0) {
       const decay = art.decayField ? actor[art.decayField] : 0;
@@ -191,7 +227,7 @@ export function wornBuffRows(actor: Actor, includeDetails = false): BuffRow[] {
       });
     }
   }
-  if (actor.skills.length && (actor.sheet.get('fermentPower') > 0
+  if (!mantleOnly && actor.skills.length && (actor.sheet.get('fermentPower') > 0
     || actor.sheet.get('fermentAoe') > 0 || actor.gaugeReferenced('ferment'))) {
     for (const inst of actor.skills) {
       const fermStacks = actor.fermentStacks(inst);
@@ -206,7 +242,7 @@ export function wornBuffRows(actor: Actor, includeDetails = false): BuffRow[] {
       });
     }
   }
-  if (actor.passiveBuffGrants?.imprints.size) {
+  if (!mantleOnly && actor.passiveBuffGrants?.imprints.size) {
     const details = includeDetails ? () => [bankSourceSummary(actor.passiveBuffGrants!.imprints)] : undefined;
     const spell = actor.spellImprint, attack = actor.attackImprint;
     if (spell && spell.charges > 0 && spell.remain > 0) rows.push({kind:'charge',id:'passive:spellImprint',
@@ -218,26 +254,34 @@ export function wornBuffRows(actor: Actor, includeDetails = false): BuffRow[] {
       look:{subject:'fist',pose:'native'},
       ...(details ? {details:details()} : {})});
   }
-  for (const { row, mod } of actor.passiveBuffGrants?.gates ?? []) {
-    if (!gateOpen(actor.sheet, mod)) continue;
-    const base = includeDetails ? row : (row.details ? { ...row, details: undefined } : row);
-    rows.push(mod.gauge && mod.gaugeAt === undefined ? {...base, count: actor.sheet.gauge(mod.gauge)} : base);
+  const gates = actor.passiveBuffGrants?.gates;
+  if (gates?.length) {
+    for (let i = 0; i < gates.length; i++) {
+      const { row, mod } = gates[i];
+      if (mantleOnly && row.look.pose === 'native') continue;
+      if (!gateOpen(actor.sheet, mod)) continue;
+      const base = includeDetails ? row : (row.details ? { ...row, details: undefined } : row);
+      rows.push(mod.gauge && mod.gaugeAt === undefined ? {...base, count: actor.sheet.gauge(mod.gauge)} : base);
+    }
   }
-  if (actor.isPlayerKind() && actor.sheet.hasCondition('stationary') && actor.hasConditionalMods('stationary')) {
+  if (!mantleOnly && actor.isPlayerKind() && actor.sheet.hasCondition('stationary') && actor.hasConditionalMods('stationary')) {
     rows.push({ kind:'stance', id:'stationary', label:'Planted', look:{subject:'roots',pose:'native'},
       ...(includeDetails ? {details:['Stationary modifiers on your equipped arts are active.']} : {}) });
   }
   for (const [id, count] of actor.charges) {
     if (count <= 0) continue;
-    const def = CHARGE_DEFS[id], look = def?.buffLook ?? CHARGE_LOOKS[id] ?? modifierBuffLook(def?.perCharge ?? []);
+    const def = CHARGE_DEFS[id];
     const active = !!def?.perCharge?.length && (!def.modsWhileDraining || actor.isChargeDraining(id));
+    if (mantleOnly && !active) continue;
+    const look = def?.buffLook ?? CHARGE_LOOKS[id] ?? cachedModifierBuffLook(def?.perCharge ?? EMPTY_MODS);
+    if (mantleOnly && look.pose === 'native') continue;
     rows.push({ kind:'charge', id, label:chargeLabel(id), count, draining:def?.modsWhileDraining ? active : undefined,
       look:{ ...look, pose:active ? look.pose : 'native', color:look.color ?? chargeColor(id) } });
   }
   return rows;
 }
 export function wornBuffRow(id: string, buff: ActiveBuff): BuffRow {
-  const def = buff.def, look = def.buffLook ?? BUFF_LOOKS[id] ?? GRANTED_BUFF_LOOKS[id] ?? modifierBuffLook(def.mods);
+  const def = buff.def, look = def.buffLook ?? BUFF_LOOKS[id] ?? GRANTED_BUFF_LOOKS[id] ?? cachedModifierBuffLook(def.mods);
   const native = def.storedCue !== undefined || !!def.nextHit || !!def.consumeOn || !!def.consumeOnUse;
   return { kind:'buff', id, label:def.label ?? def.buffGrant?.proc ?? id.replace(/_/g,' '),
     ...(def.buffGrant ? { triggered:true as const } : {}),
@@ -294,39 +338,156 @@ function lazyRowDetails(actor: Actor, row: BuffRow): string[] {
   return [];
 }
 export function buffRowDetails(actor: Actor, row: BuffRow): string[] {
+  const key = `${row.kind}:${row.id}`;
+  const ceilRem = row.remaining !== undefined && row.remaining < 900 ? Math.ceil(row.remaining) : -1;
+  let extra = '';
+  if (row.details) {
+    extra = 'D' + buffObjId(row.details);
+  } else if (row.kind === 'buff') {
+    const b = actor.buffs.get(row.id);
+    extra = `B:${buffObjId(b?.def)}:${b?.stacks ?? 0}`;
+  } else if (row.kind === 'charge' && row.id.startsWith('ferment:')) {
+    const inst = actor.skills.find(s => s?.def.id === row.id.slice(8));
+    extra = `F:${actor.fermentStacks(inst)}:${inst ? Math.round(actor.fermentInterval(inst) * 10) : 0}`;
+  } else if (row.kind === 'charge' && row.id.startsWith('passive:')) {
+    extra = `P:${actor.chordLastType ?? ''}:${actor.manaTidePole}:${actor.tidalSwings}:${actor.skyfallCastCount}:${actor.passiveBuffGrants?.imprints.size ?? 0}`;
+  }
+  const stamp = `${row.label}|${row.count ?? ''}|${ceilRem}|${row.draining ?? ''}|${actor.sheet.revision}|${extra}`;
+  let inner = buffDetailsMemo.get(actor);
+  if (inner !== undefined) {
+    const cached = inner.get(key);
+    if (cached !== undefined && cached.stamp === stamp) return cached.lines;
+  }
   const title = row.label + (row.count !== undefined ? ' ×' + row.count : '')
-    + (row.remaining !== undefined && row.remaining < 900 ? ' · ' + Math.ceil(row.remaining) + 's' : '');
+    + (ceilRem >= 0 ? ' · ' + ceilRem + 's' : '');
+  let lines: string[];
   if (row.kind === 'status') {
     const def = STATUS_DEFS[row.id];
-    return [title, ...(def?.mods ?? []).map(m => formatModLine(m,m.value))];
-  }
-  if (row.kind === 'charge') {
+    lines = [title, ...(def?.mods ?? EMPTY_MODS).map(m => formatModLine(m,m.value))];
+  } else if (row.kind === 'charge') {
     const def = CHARGE_DEFS[row.id];
-    return [title, ...lazyRowDetails(actor, row), ...(def?.perCharge?.length ? [row.draining === undefined ? 'Per charge' :
+    lines = [title, ...lazyRowDetails(actor, row), ...(def?.perCharge?.length ? [row.draining === undefined ? 'Per charge' :
       row.draining ? 'Draining · bonuses active per charge' : 'Banked · bonuses activate while draining',
       ...def.perCharge.map(m => formatModLine(m,m.value))] : [])];
+  } else {
+    lines = [title, ...lazyRowDetails(actor, row)];
   }
-  return [title, ...lazyRowDetails(actor, row)];
+  if (inner === undefined) {
+    inner = new Map();
+    buffDetailsMemo.set(actor, inner);
+  } else if (!inner.has(key) && inner.size >= 64) {
+    inner.delete(inner.keys().next().value!);
+  }
+  inner.set(key, { stamp, lines });
+  return lines;
 }
-export function buffRows(actor: Actor): BuffRow[] {
-  const rows = wornBuffRows(actor);
+
+function buildBuffRowsStamp(actor: Actor, mantleOnly: boolean): string {
+  let s = `${actor.sheet.revision}|${actor.buffPresentation ? buffObjId(actor.buffPresentation) + ':' + actor.buffPresentation.length : ''}|`;
+  if (!actor.buffPresentation) {
+    if (actor.buffs.size > 0) {
+      for (const [id, b] of actor.buffs) {
+        if (b.stacks <= 0 || b.remaining <= 0 || Object.hasOwn(HARMFUL_BUFF_MARKS, id)) continue;
+        if (mantleOnly && (b.def.storedCue !== undefined || !!b.def.nextHit || !!b.def.consumeOn || !!b.def.consumeOnUse)) continue;
+        s += `${id}:${b.stacks}:${mantleOnly ? 1 : qClock20(b.remaining)}:${mantleOnly ? 0 : (b.duration ?? -1)}:${buffObjId(b.def)},`;
+      }
+    }
+    s += '|';
+    const pg = actor.passiveBuffGrants;
+    if (pg) {
+      s += `${buffObjId(pg)}:${pg.gates.length}:`;
+      if (!mantleOnly) {
+        for (const { art } of pg.banks.values()) {
+          const count = actor[art.field];
+          if (count > 0) {
+            s += `${art.gauge}=${count}:${art.decayField ? qClock20(actor[art.decayField]) : 0},`;
+            if (art.gauge === 'chord') s += actor.chordLastType ?? '';
+            else if (art.gauge === 'tidalSwings') s += actor.manaTidePole;
+          }
+        }
+        if (pg.imprints.size > 0) {
+          const sp = actor.spellImprint, at = actor.attackImprint;
+          if (sp && sp.charges > 0 && sp.remain > 0) s += `SI:${sp.type}:${sp.charges}:${qClock20(sp.remain)},`;
+          if (at && at.charges > 0 && at.remain > 0) s += `AI:${at.charges}:${qClock20(at.remain)},`;
+        }
+      }
+    }
+    s += '|';
+    if (!mantleOnly && actor.skills.length > 0) {
+      for (let i = 0; i < actor.skills.length; i++) {
+        const inst = actor.skills[i];
+        if (inst) s += `${inst.def.id}:${inst.state?.fermentT ? actor.fermentStacks(inst) : 0},`;
+      }
+    }
+    s += '|';
+    if (actor.charges.size > 0) {
+      for (const [id, count] of actor.charges) {
+        if (count > 0) {
+          const draining = CHARGE_DEFS[id]?.modsWhileDraining ? (actor.isChargeDraining(id) ? 1 : 0) : 0;
+          s += `${id}=${count}:${draining},`;
+        }
+      }
+    }
+  }
+  s += '|';
+  if (actor.statuses.length > 0) {
+    for (let i = 0; i < actor.statuses.length; i++) {
+      const st = actor.statuses[i];
+      const def = STATUS_DEFS[st.id];
+      if (!def?.beneficial || st.remaining <= 0 || st.stacks <= 0) continue;
+      if (mantleOnly) {
+        const look = def.buffLook ?? BENEFICIAL_LOOKS[st.id] ?? cachedModifierBuffLook(def.mods ?? EMPTY_MODS);
+        if (look.pose === 'native') continue;
+        s += `${st.id}=${st.stacks},`;
+      } else {
+        s += `${st.id}=${st.stacks}:${st.remainingKnown === false ? -4 : qClock20(st.remaining)}:${st.statusDuration ?? st.total ?? -1},`;
+      }
+    }
+  }
+  return s;
+}
+
+function computeBuffRows(actor: Actor, mantleOnly: boolean): BuffRow[] {
+  const rows = wornBuffRows(actor, false, mantleOnly);
   if (actor.dead || actor.downed || !actor.statuses.length) return rows;
   let statuses: Map<string, BuffRow> | null = null;
-  for (const s of actor.statuses) {
+  for (let i = 0; i < actor.statuses.length; i++) {
+    const s = actor.statuses[i];
     const def = STATUS_DEFS[s.id];
     if (!def?.beneficial || s.remaining <= 0 || s.stacks <= 0) continue;
+    const look = def.buffLook ?? BENEFICIAL_LOOKS[s.id] ?? cachedModifierBuffLook(def.mods ?? EMPTY_MODS);
+    if (mantleOnly && look.pose === 'native') continue;
     statuses ??= new Map<string, BuffRow>();
     const remaining = s.remainingKnown === false ? undefined : clock(s.remaining);
     const old = statuses.get(s.id);
     if (old) {
       old.count = (old.count ?? 1) + s.stacks;
-      if (remaining !== undefined && old.remaining !== undefined && remaining >= old.remaining) old.duration=clock(s.statusDuration ?? s.total ?? NaN);
-      old.remaining = old.remaining === undefined || remaining === undefined ? undefined : Math.max(old.remaining, remaining);
+      if (!mantleOnly) {
+        if (remaining !== undefined && old.remaining !== undefined && remaining >= old.remaining) old.duration=clock(s.statusDuration ?? s.total ?? NaN);
+        old.remaining = old.remaining === undefined || remaining === undefined ? undefined : Math.max(old.remaining, remaining);
+      }
       continue;
     }
-    const look = def.buffLook ?? BENEFICIAL_LOOKS[s.id] ?? modifierBuffLook(def.mods ?? []);
     statuses.set(s.id,{ kind:'status', id:s.id, label:def.label, look:{...look, color:look.color ?? def.color},
-      count:def.stacking || s.stacks > 1 ? s.stacks : undefined, remaining, duration:clock(s.statusDuration ?? s.total ?? NaN) });
+      count:def.stacking || s.stacks > 1 ? s.stacks : undefined,
+      ...(mantleOnly ? {} : { remaining, duration:clock(s.statusDuration ?? s.total ?? NaN) }) });
   }
   return statuses ? [...rows, ...statuses.values()] : rows;
+}
+
+export function buffRows(actor: Actor, opts?: { mantleOnly?: boolean }): BuffRow[] {
+  if (actor.dead || actor.downed) return EMPTY_BUFF_ROWS;
+  const mantleOnly = opts?.mantleOnly === true;
+  const memo = mantleOnly ? buffMantleMemo : buffRowsMemo;
+  const stamp = buildBuffRowsStamp(actor, mantleOnly);
+  const cached = memo.get(actor);
+  if (cached !== undefined && cached.stamp === stamp) return cached.rows;
+  const computed = computeBuffRows(actor, mantleOnly);
+  const rows = computed.length === 0 ? EMPTY_BUFF_ROWS : computed;
+  memo.set(actor, { stamp, rows });
+  return rows;
+}
+
+export function buffMantleRows(actor: Actor): readonly BuffRow[] {
+  return buffRows(actor, { mantleOnly: true });
 }

@@ -12,11 +12,11 @@
 .memory-orbit i::after { top:auto; bottom:0; }
 .memory-orbit i:nth-child(2) { inset:27px; border-radius:18%; animation-direction:reverse; }
 .memory-orbit span { color:var(--memory-accent); font-size:74px; text-shadow:0 0 26px #8adbd877; display:grid; place-items:center; }
-.memory-orbit-motif { filter:drop-shadow(0 0 18px var(--memory-accent)); }
+.memory-orbit-motif { border-radius:50%; background:radial-gradient(circle,color-mix(in srgb,var(--memory-accent) 26%,transparent) 0%,transparent 70%); }
 @keyframes memory-orbit { to { transform:rotate(360deg); } }
-.memory-reel { position:relative; height:158px; overflow:hidden; margin:0 -36px 28px; mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent); }
+.memory-reel { position:relative; height:158px; overflow:hidden; contain:layout paint; margin:0 -36px 28px; mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent); }
 .memory-reel-track { position:absolute; left:50%; top:8px; display:flex; gap:var(--memory-card-gap); will-change:transform; }
-.memory-reel-card { position:relative; width:var(--memory-card-width); height:140px; flex:none; border:1px solid color-mix(in srgb,var(--card-color),#263541 60%); border-radius:6px; background:linear-gradient(150deg,#263d49,#0b1018); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:12px 6px; }
+.memory-reel-card { position:relative; width:var(--memory-card-width); height:140px; flex:none; contain:layout paint; border:1px solid color-mix(in srgb,var(--card-color),#263541 60%); border-radius:6px; background:linear-gradient(150deg,#263d49,#0b1018); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:12px 6px; }
 .memory-reel-card.featured { border-color:var(--memory-accent); box-shadow:0 0 18px color-mix(in srgb,var(--memory-accent),transparent 72%),inset 0 0 18px color-mix(in srgb,var(--memory-accent),transparent 84%); }
 .memory-reel-card.spotlight { border-width:1.5px; background:radial-gradient(ellipse at 50% 22%,color-mix(in srgb,var(--memory-accent),transparent 68%),transparent 70%),linear-gradient(150deg,#2d3752,#0b1018); }
 .memory-reel-badge { position:absolute; top:4px; font:600 7.5px/1 Verdana,sans-serif; font-style:normal; letter-spacing:.8px; color:var(--memory-accent); }

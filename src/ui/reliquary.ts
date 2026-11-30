@@ -1,14 +1,12 @@
 import { FEATURE, isVaultAvailable } from '../meta/account';
 import { RELIQUARY_CFG } from '../data/reliquary';
 import { reliquaryPower } from '../meta/reliquary';
-import { isRelic, reliquaryExperience } from '../engine/accountReliquary';
+import { isRelic, reliquaryExperience, relicReserve } from '../engine/accountReliquary';
 import { describeItem, itemGridSize } from '../engine/itemgen';
 import { itemModifierText } from './mechanicReference';
 import type { ItemInstance } from '../engine/items';
 import type { Seat, World } from '../engine/world';
 import { RELIC_STASH } from '../data/stashes';
-import { stashOverflow, stashPage } from '../engine/stash';
-import { relicReserve } from '../engine/accountReliquary';
 import { stashGridHtml } from './stash';
 import { RELIC_COPY as copy } from './reliquaryPresentation';
 
@@ -51,7 +49,6 @@ interface DescribedRelicCacheEntry {
 }
 
 const describedRelicCache = new WeakMap<ItemInstance, DescribedRelicCacheEntry>();
-const relicSourceByCopy = new WeakMap<ItemInstance, ItemInstance>();
 
 function relicStamp(i: ItemInstance): string {
   let affixSig = '';
@@ -63,14 +60,13 @@ function relicStamp(i: ItemInstance): string {
 }
 
 function cachedRelicDescription(i: ItemInstance): DescribedRelicCacheEntry {
-  const source = relicSourceByCopy.get(i) ?? i;
-  const stamp = relicStamp(source);
-  const hit = describedRelicCache.get(source);
+  const stamp = relicStamp(i);
+  const hit = describedRelicCache.get(i);
   if (hit && hit.stamp === stamp) return hit;
-  const d = describeItem(source, itemModifierText);
+  const d = describeItem(i, itemModifierText);
   const linesHtml = [...d.implicit, ...d.affix.map(a => a.text), ...d.unique].join('<br>');
   const entry: DescribedRelicCacheEntry = { stamp, color: d.color, linesHtml };
-  describedRelicCache.set(source, entry);
+  describedRelicCache.set(i, entry);
   return entry;
 }
 
@@ -88,27 +84,33 @@ export function oracleReliquaryResultsHtml(w: World, seat: Seat, query: string, 
   const pageCount = Math.max(1, stash.pages);
   page = Math.max(0, Math.min(pageCount - 1, page));
   const qLower = query.trim().toLowerCase();
-  const byPage: ItemInstance[][] = Array.from({ length: pageCount }, () => []);
+  const currentPageItems: ItemInstance[] = [];
+  const matching: ItemInstance[] = [];
+  const overflow: ItemInstance[] = [];
   const matchCountByPage = new Int32Array(pageCount);
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
+    const item = entry.item;
     const cell = stash.cells[entry.key];
-    if (!cell || cell.page < 0 || cell.page >= pageCount) continue;
-    const placed: ItemInstance = { ...entry.item, x: cell.x, y: cell.y };
-    relicSourceByCopy.set(placed, entry.item);
-    byPage[cell.page].push(placed);
-    if (qLower && entry.item.name.toLowerCase().includes(qLower)) matchCountByPage[cell.page]++;
+    if (!cell) {
+      overflow.push(item);
+      continue;
+    }
+    if (cell.page < 0 || cell.page >= pageCount) continue;
+    const matches = !qLower || item.name.toLowerCase().includes(qLower);
+    if (qLower && matches) matchCountByPage[cell.page]++;
+    if (cell.page === page) {
+      currentPageItems.push({ ...item, x: cell.x, y: cell.y });
+      if (matches) matching.push(item);
+    }
   }
-  const currentPageItems = byPage[page] ?? stashPage(entries, stash, page);
-  const matching = qLower ? currentPageItems.filter(i => i.name.toLowerCase().includes(qLower)) : currentPageItems;
-  const overflow = stashOverflow(entries, stash);
   const pack = seat.meta.items.filter(isRelic);
   return `<div data-relic-results>
     <div class="relic-pages" role="group" aria-label="Relic storage pages">${Array.from({ length: stash.pages }, (_, n) => `<button type="button" data-relic-page="${n}" aria-pressed="${n === page}" aria-label="Page ${n + 1}${qLower ? `, ${matchCountByPage[n]} matches` : ''}" class="${n === page ? 'bound' : ''}">${n + 1}${qLower ? ` <small>(${matchCountByPage[n]})</small>` : ''}</button>`).join('')}<span class="relic-caption">${stash.pages} / ${RELIC_STASH.maxPages} pages</span></div>
     <div class="relic-storage-grid">${stashGridHtml(RELIC_STASH.board, currentPageItems, 'relicTile', `relicCell:${page}`, qLower)}</div>
     <p class="relic-caption">${copy.storageGesture}</p>
     <details class="relic-rules" data-relic-details="contents"><summary>${copy.contents} · ${matching.length}</summary>${matching.map(i => relicRow(i, 'withdraw', copy.withdraw)).join('') || `<p class="relic-caption">${qLower ? copy.noMatches : copy.emptyPage}</p>`}</details>
-    ${overflow.length ? `<div class="relic-recovery"><h3>${copy.recoveryTitle} · ${overflow.length}</h3><p class="relic-caption">${copy.recoveryHint}</p>${overflow.map(({ item }) => relicRow(item, 'withdraw', copy.withdraw)).join('')}</div>` : ''}
+    ${overflow.length ? `<div class="relic-recovery"><h3>${copy.recoveryTitle} · ${overflow.length}</h3><p class="relic-caption">${copy.recoveryHint}</p>${overflow.map(item => relicRow(item, 'withdraw', copy.withdraw)).join('')}</div>` : ''}
     <div class="relic-section-heading"><h3>${copy.packTitle}</h3><span class="relic-caption">${pack.length}</span></div>
     <p class="relic-caption">${copy.packHint} <span class="relic-risk">${copy.packRisk}</span></p>
     ${pack.map(i => relicRow(i, 'store', copy.store)).join('') || `<p class="relic-empty">${copy.emptyPack}</p>`}

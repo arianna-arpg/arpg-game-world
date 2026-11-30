@@ -320,7 +320,7 @@ export function mechanicAliases(key: string): readonly string[] | undefined {
   if (!key.startsWith('rule/')) return undefined;
   return previewRules[key.slice(5)]?.aliases;
 }
-const TOPIC_CACHE_CAP = 512;
+const TOPIC_CACHE_CAP = 2048;
 const TITLE_CACHE_CAP = 2048;
 
 let cachedTitleStamp = '';
@@ -742,7 +742,25 @@ export function mechanicTopic(key: string): MechanicTopic | undefined {
   return cloneTopic(topic);
 }
 
+let cachedMechanicKeysStamp = '';
+let cachedMechanicKeysList: readonly string[] = [];
+
+function staticRegistryStamp(): string {
+  const uKeys = Object.keys(UNIQUES);
+  const stKeys = Object.keys(STAT_DEFS);
+  const skKeys = Object.keys(SKILLS);
+  const prKeys = Object.keys(PROCS);
+  const cbKeys = Object.keys(COMBO_RULES);
+  const sdKeys = Object.keys(STATUS_DEFS);
+  const rlKeys = Object.keys(previewRules);
+  return `${uKeys.length}:${uKeys[uKeys.length - 1] ?? ''}|${stKeys.length}:${stKeys[stKeys.length - 1] ?? ''}|${skKeys.length}:${skKeys[skKeys.length - 1] ?? ''}|${prKeys.length}:${prKeys[prKeys.length - 1] ?? ''}|${cbKeys.length}:${cbKeys[cbKeys.length - 1] ?? ''}|${sdKeys.length}:${sdKeys[sdKeys.length - 1] ?? ''}|${rlKeys.length}|${ATTRIBUTE_IDS.length}|${DAMAGE_TYPES.length}`;
+}
+
 export function mechanicKeys(): string[] {
+  const stamp = staticRegistryStamp();
+  if (stamp === cachedMechanicKeysStamp && cachedMechanicKeysList.length > 0) {
+    return cachedMechanicKeysList.slice();
+  }
   // Index payloads and actual item grants. Every catalog skill has a potential grant stat.
   const skills = new Set<string>();
   for (const unique of Object.values(UNIQUES)) for (const line of uniqueDefinitionLines(unique)) {
@@ -759,8 +777,11 @@ export function mechanicKeys(): string[] {
   for (const key of skills) {
     for (const child of skillPayloadKeys(getCanonicalSkillInst(SKILLS[key.slice(6)]))) skills.add(child);
   }
-  return ['basis','conversion',...DAMAGE_TYPES.map(t=>'hit/'+t),...Object.keys(previewRules).map(id=>'rule/'+id),...ATTRIBUTE_IDS.map(id=>'attr/'+id), ...Object.keys(PROCS).map(id=>'proc/'+id),
+  const computed = ['basis','conversion',...DAMAGE_TYPES.map(t=>'hit/'+t),...Object.keys(previewRules).map(id=>'rule/'+id),...ATTRIBUTE_IDS.map(id=>'attr/'+id), ...Object.keys(PROCS).map(id=>'proc/'+id),
     ...Object.keys(COMBO_RULES).map(id=>'combo/'+id),...skills,...Object.keys(STATUS_DEFS).map(status),...Object.keys(STAT_DEFS).map(stat)];
+  cachedMechanicKeysStamp = stamp;
+  cachedMechanicKeysList = computed;
+  return computed.slice();
 }
 
 export function skillReferenceFacts(def: SkillDef): MechanicTopic['facts'] {

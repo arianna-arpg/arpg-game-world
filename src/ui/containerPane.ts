@@ -62,11 +62,24 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, ch =>
 /** The drawer root's DOM id for a container. */
 export const containerPanelId = (id: string): string => `container-panel-${id}`;
 
+interface ReliquaryMountedDom {
+  upperSlot: HTMLElement;
+  upperHtml: string;
+  casket: HTMLElement;
+  grid: HTMLElement;
+  gridHtml: string;
+  boardW: number;
+  boardH: number;
+  lowerSlot: HTMLElement;
+  lowerHtml: string;
+}
+
 export class ContainerPane {
   /** The minted roots, by container id. */
   private readonly panels = new Map<string, HTMLElement>();
   private readonly rendered = new WeakMap<HTMLElement, string>();
   private stopAmbience?: () => void;
+  private reliquaryDom?: ReliquaryMountedDom;
   private readonly inscription = new ReliquaryInscription();
   private landingMemo: { payload: DragPayload; stamp: string; map: Map<string, ContainerLandingView> } | null = null;
 
@@ -205,62 +218,140 @@ export class ContainerPane {
       }
     }
     const tiles = held.map(i => (i.x !== undefined && i.y !== undefined) ? this.tileHtml(i, i.x, i.y) : '').join('');
+    const gridHtml = `${cells}${tiles}`;
     const sealed = full.cells - board.cells;
 
-    const relic = id === 'reliquary';
-    if (relic) this.inscription.sync(el, this.host.seat());
-    const html = `${this.host.closeGlyphHtml()}<h2>${iconSvg(def.icon, 'relic-heading-icon')} ${esc(def.label)}</h2>
-      ${relic ? `<div class="relic-pane-region" data-relic-region="upper">${reliquaryPaneFieldHtml('upper')}` : ''}
-      ${relic ? reliquarySummaryHtml(this.host.world(), this.host.seat(), held, board.cells) : `<p class="relic-caption">${held.length} seated · ${board.cells} cells open${sealed > 0 ? ` · ${sealed} sealed` : ''}</p>`}
-      ${reliquaryLesson ? `<div class="relic-lesson">
+    if (id === 'reliquary') {
+      this.inscription.sync(el, this.host.seat());
+      const loaded = held.length > 0;
+      const awake = this.host.seat().meta.relicEnabled !== false && loaded;
+      const loadedStr = String(loaded), awakeStr = String(awake);
+      const upperHtml = `${reliquarySummaryHtml(this.host.world(), this.host.seat(), held, board.cells)}${reliquaryLesson ? `<div class="relic-lesson">
         <strong>${RELIC_COPY.lessonTitle}</strong><p>${RELIC_COPY.lessonHint}</p>
         ${lessonCharm ? `<button type="button" data-reliquary-lesson-seat="${lessonCharm.uid}">Seat ${esc(lessonCharm.name)}</button>`
           : `<p>${RELIC_COPY.lessonMissing}</p>`}
-      </div>` : ''}
-      <div class="relic-board-caption"><span>${held.length} ${relic ? held.length === 1 ? 'Relic' : 'Relics' : held.length === 1 ? 'item' : 'items'} equipped</span><span>${sealed > 0 ? `${sealed} cells sealed` : 'All cells unlocked'}</span></div>
-      ${relic ? '</div>' : ''}
-      <div class="relic-board-frame ${relic ? 'relic-casket' : ''}" ${relic ? `data-relic-loaded="${held.length > 0}" data-relic-awake="${this.host.seat().meta.relicEnabled !== false && held.length > 0}" style="--relic-grid-w:${boardW}px;--relic-grid-h:${boardH}px"` : ''}>
-        ${relic ? `${reliquaryBackdropHtml()}<div class="relic-casket-crest" aria-hidden="true"><span></span></div><div class="relic-case-shell">${reliquarySealSvg()}` : ''}
+      </div>` : ''}<div class="relic-board-caption"><span>${held.length} ${held.length === 1 ? 'Relic' : 'Relics'} equipped</span><span>${sealed > 0 ? `${sealed} cells sealed` : 'All cells unlocked'}</span></div>`;
+      const lowerHtml = `<div class="relic-return" data-drop="containerUnseat:${esc(id)}" title="${RELIC_COPY.returnTitle}">↓ ${RELIC_COPY.returnHint}</div>
+      <p class="relic-caption">${RELIC_COPY.equipHint}</p>
+      ${reliquaryRulesHtml(this.host.world(), this.host.lockHintHtml())}`;
+
+      const dom = this.reliquaryDom;
+      if (dom && dom.casket.isConnected && this.stopAmbience) {
+        if (upperHtml === dom.upperHtml && gridHtml === dom.gridHtml && lowerHtml === dom.lowerHtml
+          && dom.casket.dataset.relicLoaded === loadedStr && dom.casket.dataset.relicAwake === awakeStr
+          && dom.boardW === boardW && dom.boardH === boardH) {
+          return false;
+        }
+        const scroll = el.scrollTop;
+        if (upperHtml !== dom.upperHtml) {
+          const toggleFocused = document.activeElement === dom.upperSlot.querySelector('[data-reliquary-toggle]');
+          dom.upperSlot.innerHTML = upperHtml;
+          dom.upperHtml = upperHtml;
+          this.wireReliquaryUpper(dom.upperSlot, id);
+          if (toggleFocused) dom.upperSlot.querySelector<HTMLButtonElement>('[data-reliquary-toggle]')?.focus({ preventScroll: true });
+        }
+        const wasAwake = dom.casket.dataset.relicAwake === 'true';
+        const restoreRings = wasAwake && !awake ? retainReliquaryRingAngles(el) : undefined;
+        if (dom.casket.dataset.relicLoaded !== loadedStr) dom.casket.dataset.relicLoaded = loadedStr;
+        if (dom.casket.dataset.relicAwake !== awakeStr) dom.casket.dataset.relicAwake = awakeStr;
+        restoreRings?.();
+        if (dom.boardW !== boardW || dom.boardH !== boardH) {
+          dom.boardW = boardW;
+          dom.boardH = boardH;
+          dom.casket.style.setProperty('--relic-grid-w', `${boardW}px`);
+          dom.casket.style.setProperty('--relic-grid-h', `${boardH}px`);
+          dom.grid.style.width = `${boardW}px`;
+          dom.grid.style.height = `${boardH}px`;
+        }
+        if (gridHtml !== dom.gridHtml) {
+          dom.grid.innerHTML = gridHtml;
+          dom.gridHtml = gridHtml;
+          this.wireLockHoldTiles(dom.grid);
+        }
+        if (lowerHtml !== dom.lowerHtml) {
+          const openDetails = [...dom.lowerSlot.querySelectorAll<HTMLDetailsElement>('details[data-relic-details][open]')].map(d => d.dataset.relicDetails);
+          dom.lowerSlot.innerHTML = lowerHtml;
+          dom.lowerHtml = lowerHtml;
+          for (const detail of dom.lowerSlot.querySelectorAll<HTMLDetailsElement>('details[data-relic-details]')) {
+            detail.open = openDetails.includes(detail.dataset.relicDetails);
+          }
+        }
+        decorateInventoryPanel(el);
+        el.scrollTop = scroll;
+        return true;
+      }
+
+      const scroll = el.scrollTop;
+      const details = [...el.querySelectorAll<HTMLDetailsElement>('details[data-relic-details][open]')].map(d => d.dataset.relicDetails);
+      const toggleFocused = document.activeElement === el.querySelector('[data-reliquary-toggle]');
+      const restoreRings = retainReliquaryRingAngles(el);
+      this.stopAmbience?.();
+      el.innerHTML = `${this.host.closeGlyphHtml()}<h2>${iconSvg(def.icon, 'relic-heading-icon')} ${esc(def.label)}</h2>
+      <div class="relic-pane-region" data-relic-region="upper">${reliquaryPaneFieldHtml('upper')}<div data-relic-slot="upper" style="display:contents">${upperHtml}</div></div>
+      <div class="relic-board-frame relic-casket" data-relic-loaded="${loadedStr}" data-relic-awake="${awakeStr}" style="--relic-grid-w:${boardW}px;--relic-grid-h:${boardH}px">
+        ${reliquaryBackdropHtml()}<div class="relic-casket-crest" aria-hidden="true"><span></span></div><div class="relic-case-shell">${reliquarySealSvg()}
         <div data-bag-grid="c:${esc(id)}" data-container-grid="${esc(id)}"
-          style="position:relative;width:${boardW}px;height:${boardH}px">${cells}${tiles}</div>
-        ${relic ? `</div><div class="relic-casket-inscription runescript" aria-hidden="true" data-engraving="${RELIC_COPY.caseInscription}">${RELIC_COPY.caseInscription}</div>` : ''}
+          style="position:relative;width:${boardW}px;height:${boardH}px">${gridHtml}</div>
+        </div><div class="relic-casket-inscription runescript" aria-hidden="true" data-engraving="${RELIC_COPY.caseInscription}">${RELIC_COPY.caseInscription}</div>
       </div>
-      ${relic ? `<div class="relic-pane-region" data-relic-region="lower">${reliquaryPaneFieldHtml('lower')}` : ''}
-      <div class="relic-return" data-drop="containerUnseat:${esc(id)}" title="${relic ? RELIC_COPY.returnTitle : 'Drop an equipped item here to return it to your pack.'}">↓ ${RELIC_COPY.returnHint}</div>
-      <p class="relic-caption">${relic ? RELIC_COPY.equipHint : 'Drag items from your pack into open cells.'}</p>
-      ${relic ? reliquaryRulesHtml(this.host.world(), this.host.lockHintHtml()) + '</div>' : `<p class="relic-caption">${esc(def.blurb)}</p><p class="relic-caption">${this.host.lockHintHtml()}</p>`}`;
-    if (this.rendered.get(el) === html && el.childElementCount > 0) return false;
-    this.rendered.set(el, html);
-    const scroll = el.scrollTop;
-    const details = [...el.querySelectorAll<HTMLDetailsElement>('details[data-relic-details][open]')].map(d => d.dataset.relicDetails);
-    const toggleFocused = document.activeElement === el.querySelector('[data-reliquary-toggle]');
-    const restoreRings = relic ? retainReliquaryRingAngles(el) : undefined;
-    if (relic) this.stopAmbience?.();
-    el.innerHTML = html;
-    restoreRings?.();
-    decorateInventoryPanel(el);
-    for (const detail of el.querySelectorAll<HTMLDetailsElement>('details[data-relic-details]')) detail.open = details.includes(detail.dataset.relicDetails);
-    if (toggleFocused) el.querySelector<HTMLButtonElement>('[data-reliquary-toggle]')?.focus({ preventScroll: true });
-    el.scrollTop = scroll;
-    if (relic) {
-      const fields = mountRuneFields(el, RELIC_ART.ambience.enabled ? [el.querySelector<HTMLElement>('.relic-casket')!] : [],
+      <div class="relic-pane-region" data-relic-region="lower">${reliquaryPaneFieldHtml('lower')}<div data-relic-slot="lower" style="display:contents">${lowerHtml}</div></div>`;
+      restoreRings();
+      decorateInventoryPanel(el);
+      const upperSlot = el.querySelector<HTMLElement>('[data-relic-slot="upper"]')!;
+      const casket = el.querySelector<HTMLElement>('.relic-casket')!;
+      const grid = casket.querySelector<HTMLElement>('[data-container-grid]')!;
+      const lowerSlot = el.querySelector<HTMLElement>('[data-relic-slot="lower"]')!;
+      this.reliquaryDom = { upperSlot, upperHtml, casket, grid, gridHtml, boardW, boardH, lowerSlot, lowerHtml };
+      for (const detail of lowerSlot.querySelectorAll<HTMLDetailsElement>('details[data-relic-details]')) {
+        detail.open = details.includes(detail.dataset.relicDetails);
+      }
+      this.wireReliquaryUpper(upperSlot, id);
+      this.wireLockHoldTiles(grid);
+      if (toggleFocused) upperSlot.querySelector<HTMLButtonElement>('[data-reliquary-toggle]')?.focus({ preventScroll: true });
+      el.scrollTop = scroll;
+      const fields = mountRuneFields(el, RELIC_ART.ambience.enabled ? [casket] : [],
         currentInterfaceStyle().runeActivity);
       const unsubscribe = onRuneActivityChange(fields.setActivity);
       this.stopAmbience = () => { unsubscribe(); fields.dispose(); };
+      return true;
     }
-    el.querySelector('[data-reliquary-toggle]')?.addEventListener('click', () => {
+
+    const html = `${this.host.closeGlyphHtml()}<h2>${iconSvg(def.icon, 'relic-heading-icon')} ${esc(def.label)}</h2>
+      <p class="relic-caption">${held.length} seated · ${board.cells} cells open${sealed > 0 ? ` · ${sealed} sealed` : ''}</p>
+      <div class="relic-board-caption"><span>${held.length} ${held.length === 1 ? 'item' : 'items'} equipped</span><span>${sealed > 0 ? `${sealed} cells sealed` : 'All cells unlocked'}</span></div>
+      <div class="relic-board-frame">
+        <div data-bag-grid="c:${esc(id)}" data-container-grid="${esc(id)}"
+          style="position:relative;width:${boardW}px;height:${boardH}px">${gridHtml}</div>
+      </div>
+      <div class="relic-return" data-drop="containerUnseat:${esc(id)}" title="Drop an equipped item here to return it to your pack.">↓ ${RELIC_COPY.returnHint}</div>
+      <p class="relic-caption">Drag items from your pack into open cells.</p>
+      <p class="relic-caption">${esc(def.blurb)}</p><p class="relic-caption">${this.host.lockHintHtml()}</p>`;
+    if (this.rendered.get(el) === html && el.childElementCount > 0) return false;
+    this.rendered.set(el, html);
+    const scroll = el.scrollTop;
+    el.innerHTML = html;
+    decorateInventoryPanel(el);
+    el.scrollTop = scroll;
+    this.wireLockHoldTiles(el);
+    return true;
+  }
+
+  private wireReliquaryUpper(root: ParentNode, id: string): void {
+    root.querySelector('[data-reliquary-toggle]')?.addEventListener('click', () => {
       this.host.world().requestMeta({ t: 'reliquaryToggle', enabled: this.host.seat().meta.relicEnabled === false });
       this.host.refresh();
     });
-    el.querySelector<HTMLButtonElement>('[data-reliquary-lesson-seat]')?.addEventListener('click', ev => {
+    root.querySelector<HTMLButtonElement>('[data-reliquary-lesson-seat]')?.addEventListener('click', ev => {
       const uid = Number((ev.currentTarget as HTMLButtonElement).dataset.reliquaryLessonSeat);
       this.host.world().requestMeta({ t: 'containerPlace', container: id, uid });
       this.host.refresh();
     });
+  }
 
-    // THE KEEPER'S MARK, HELD, on the drawer's tiles — the bag's own hold
-    // gesture (a tap unseats, a hold locks), through the panel's one seam.
-    el.querySelectorAll<HTMLElement>('[data-lock-uid]').forEach(t => t.addEventListener('pointerdown', ev => {
+  // THE KEEPER'S MARK, HELD, on the drawer's tiles — the bag's own hold
+  // gesture (a tap unseats, a hold locks), through the panel's one seam.
+  private wireLockHoldTiles(root: ParentNode): void {
+    root.querySelectorAll<HTMLElement>('[data-lock-uid]').forEach(t => t.addEventListener('pointerdown', ev => {
       const pad = this.host.padLock(ev);
       if ((ev.button !== 2 && !pad) || dndCarried()) return;
       const uid = Number(t.dataset.lockUid);
@@ -268,7 +359,6 @@ export class ContainerPane {
       if (!pad) { ev.preventDefault(); ev.stopPropagation(); }
       this.host.beginLockHold(ev, uid, pad);
     }));
-    return true;
   }
 
   /** One seated piece as a tile — the bag's plain gear face (rarity border,

@@ -51,7 +51,44 @@ function accountPollStamp(a: Account): string {
     investLen++;
     investSum = (investSum * 31 + (a.invested[k] | 0)) | 0;
   }
-  return `${a.level}:${a.credits}:${a.skillGraft ? 1 : 0}:${a.unlockedSkills.size}:${a.explicitSkillUnlocks.size}:${a.unlockedSupports.size}:${a.unlockedClasses.size}:${a.pendingClassUnlocks.size}:${a.unlockedClassTiers.size}:${a.memorySecondary.size}:${a.features.size}:${a.unlockedSlots.size}:${a.packageUnlocks.size}:${a.reliquary.rank}:${a.reliquary.stash.pages}:${ledgerLen}:${ledgerSum}:${investLen}:${investSum}:${a.runRecords.length}`;
+  return `${a.level}:${a.credits}:${a.skillGraft ? 1 : 0}:${a.unlockedSkills.size}:${a.explicitSkillUnlocks.size}:${a.unlockedSupports.size}:${a.unlockedClasses.size}:${a.pendingClassUnlocks.size}:${a.unlockedClassTiers.size}:${a.memorySecondary.size}:${a.memoryProven.size}:${a.features.size}:${a.unlockedSlots.size}:${a.packageUnlocks.size}:${a.reliquary.rank}:${a.reliquary.stash.pages}:${ledgerLen}:${ledgerSum}:${investLen}:${investSum}:${a.runRecords.length}`;
+}
+
+function hashStrPair(s: string | undefined, h1: number, h2: number): [number, number] {
+  if (!s) return [Math.imul(h1 ^ 0, 16777619), (h2 * 31) | 0];
+  const len = s.length;
+  h1 = Math.imul(h1 ^ len, 16777619);
+  h2 = (h2 * 31 + len) | 0;
+  for (let i = 0; i < len; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619);
+    h2 = (h2 * 33 + c) | 0;
+  }
+  return [h1, h2];
+}
+
+function codexEntriesStamp(list: readonly CodexEntry[]): string {
+  let h1 = 2166136261 | 0;
+  let h2 = 5381 | 0;
+  let totalChars = 0;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    [h1, h2] = hashStrPair(e.key, h1, h2);
+    h1 = Math.imul(h1 ^ (e.locked ? 1 : 0), 16777619);
+    [h1, h2] = hashStrPair(e.title, h1, h2);
+    [h1, h2] = hashStrPair(e.state, h1, h2);
+    [h1, h2] = hashStrPair(e.color, h1, h2);
+    [h1, h2] = hashStrPair(e.description, h1, h2);
+    totalChars += e.description.length;
+    for (let j = 0; j < e.tags.length; j++) [h1, h2] = hashStrPair(e.tags[j], h1, h2);
+    for (let j = 0; j < e.facts.length; j++) {
+      const f = e.facts[j];
+      [h1, h2] = hashStrPair(f.label, h1, h2);
+      [h1, h2] = hashStrPair(f.value, h1, h2);
+      totalChars += f.value.length;
+    }
+  }
+  return `${list.length}:${h1 >>> 0}:${h2 >>> 0}:${totalChars}`;
 }
 const cardSignature = (e: CodexEntry): string =>
   `${e.key}\0${e.locked ? 1 : 0}\0${e.title}\0${e.state}\0${e.color ?? ''}\0${e.source?.kind ?? ''}\0${e.source?.id ?? ''}`;
@@ -226,7 +263,7 @@ export function renderCodex(root: HTMLElement, opts: CodexOptions): () => void {
     const account = opts.account();
     entries = getCodexPageEntries(account, page);
     lastPollStamp = accountPollStamp(account);
-    signature = STATIC_CODEX_PAGES.has(page) ? page : JSON.stringify(entries);
+    signature = STATIC_CODEX_PAGES.has(page) ? page : codexEntriesStamp(entries);
     const markup = `<div class="cx-head"><header><h1>Codex</h1><p>${esc(leaf.description ?? 'Knowledge that endures across your lives.')}</p></header>
       <nav aria-label="Codex sections" class="cx-sections">${CODEX_SECTIONS.map(s => `<button data-cx-section="${s.id}" aria-current="${section.id === s.id}" tabindex="${section.id === s.id ? 0 : -1}">${esc(s.label)}</button>`).join('')}</nav>
       <nav class="cx-leaves" aria-label="${esc(section.label)} pages" ${section.pages.length === 1 ? 'hidden' : ''}>${section.pages.map(p => `<button data-cx-page="${p.id}" aria-current="${p.id === page}" tabindex="${p.id === page ? 0 : -1}">${esc(p.label)}</button>`).join('')}</nav>
@@ -334,7 +371,7 @@ export function renderCodex(root: HTMLElement, opts: CodexOptions): () => void {
       const nextStamp = accountPollStamp(account);
       if (nextStamp !== lastPollStamp) {
         lastPollStamp = nextStamp;
-        const next = codexEntries(account, page), sig = JSON.stringify(next);
+        const next = codexEntries(account, page), sig = codexEntriesStamp(next);
         if (sig !== signature) { entries = next; signature = sig; results(); updateTags(); }
       }
     }

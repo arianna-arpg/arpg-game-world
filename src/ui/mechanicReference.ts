@@ -15,15 +15,15 @@ export function mechanicLinks(keys: readonly string[]): string {
   }).join(' · ');
 }
 
-function termPattern(names: string[]): RegExp {
-  const pattern = names.sort((a,b) => b.length - a.length)
+function termPattern(names: readonly string[]): RegExp {
+  const pattern = [...names].sort((a,b) => b.length - a.length)
     .map(s => s.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&')).join('|');
   return new RegExp('(?<![\\p{L}\\p{N}_])(?:'+pattern+')(?![\\p{L}\\p{N}_])','giu');
 }
 
 const HAS_LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/;
-const COMPILED_TERM_CAP = 512;
-const PROSE_CACHE_CAP = 512;
+const COMPILED_TERM_CAP = 2048;
+const PROSE_CACHE_CAP = 2048;
 const EMPTY_MATCHED: readonly string[] = [];
 const compiledTermsCache = new Map<string, { terms: Map<string, string>; matches: RegExp } | null>();
 const lowerTitleCache = new Map<string, string>();
@@ -146,8 +146,28 @@ export function mechanicText(value: string, keys: readonly string[]): string {
 
 /** Descriptions can mention a stat without granting it (e.g. a shell that scales with Guard Strength).
  * Index unambiguous multi-word names once. Explicit payloads take precedence over incidental mentions. */
-let sheetNames: {pattern:RegExp; keys:Map<string,string>} | undefined;
+let sheetNames: { pattern: RegExp; keys: Map<string, string>; byFirstWord: Map<string, string[]>; minLen: number } | undefined;
 const proseSheetMatches = new Map<string, readonly string[]>();
+
+function hasCandidateSheetTerm(value: string, index: NonNullable<typeof sheetNames>): boolean {
+  const low = value.toLowerCase();
+  const len = low.length;
+  let i = 0;
+  while (i < len) {
+    while (i < len && !isAsciiWordCode(low.charCodeAt(i))) i++;
+    if (i >= len) break;
+    const start = i;
+    while (i < len && isAsciiWordCode(low.charCodeAt(i))) i++;
+    const candidates = index.byFirstWord.get(low.slice(start, i));
+    if (candidates) {
+      for (let j = 0; j < candidates.length; j++) {
+        if (low.includes(candidates[j], start)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function mechanicProse(value: string, related: readonly string[], matched?: Set<string>): string {
   const proseKey = `${value}\0${related.length === 0 ? '' : related.length === 1 ? related[0] : related.join('\x01')}`;
   const cached = mechanicProseCache.get(proseKey);
@@ -168,24 +188,44 @@ export function mechanicProse(value: string, related: readonly string[], matched
       if (name?.includes(' ')) keys.set(name,keys.has(name) ? '' : key);
     }
     const names = [...keys].filter(([,key]) => key).map(([name]) => name);
-    sheetNames = {keys,pattern:termPattern(names)};
+    const byFirstWord = new Map<string, string[]>();
+    let minLen = Infinity;
+    for (let i = 0; i < names.length; i++) {
+      const n = names[i];
+      if (n.length < minLen) minLen = n.length;
+      let wEnd = 0;
+      while (wEnd < n.length && isAsciiWordCode(n.charCodeAt(wEnd))) wEnd++;
+      const first = n.slice(0, wEnd);
+      if (first) {
+        let bucket = byFirstWord.get(first);
+        if (!bucket) byFirstWord.set(first, bucket = []);
+        bucket.push(n);
+      }
+    }
+    sheetNames = { keys, pattern: termPattern(names), byFirstWord, minLen: Number.isFinite(minLen) ? minLen : 0 };
   }
   const keys = new Set(related);
-  if (value.includes(' ')) {
+  if (value.length >= sheetNames.minLen && value.includes(' ')) {
     let extra = proseSheetMatches.get(value);
     if (extra !== undefined) {
-      if (proseSheetMatches.size >= (COMPILED_TERM_CAP * 7) >> 3) {
+      if (proseSheetMatches.size >= (PROSE_CACHE_CAP * 7) >> 3) {
         proseSheetMatches.delete(value);
         proseSheetMatches.set(value, extra);
       }
-    } else {
+    } else if (!isAsciiOrCommonPunct(value) || hasCandidateSheetTerm(value, sheetNames)) {
       const found: string[] = [];
       for (const word of value.matchAll(sheetNames.pattern)) {
         const k = sheetNames.keys.get(word[0].toLowerCase());
         if (k && !found.includes(k)) found.push(k);
       }
-      extra = found;
-      if (proseSheetMatches.size >= COMPILED_TERM_CAP) {
+      extra = found.length ? found : EMPTY_MATCHED;
+      if (proseSheetMatches.size >= PROSE_CACHE_CAP) {
+        proseSheetMatches.delete(proseSheetMatches.keys().next().value!);
+      }
+      proseSheetMatches.set(value, extra);
+    } else {
+      extra = EMPTY_MATCHED;
+      if (proseSheetMatches.size >= PROSE_CACHE_CAP) {
         proseSheetMatches.delete(proseSheetMatches.keys().next().value!);
       }
       proseSheetMatches.set(value, extra);

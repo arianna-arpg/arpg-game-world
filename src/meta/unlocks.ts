@@ -1427,14 +1427,21 @@ export function reliquaryUnlockables(a: Account): Unlockable[] {
 /** Is this unlock visible/purchasable yet (its gate met)? Static entries gate on
  *  sequencing/level/ledger; package BASE entries on the unlock predicate; package
  *  TIER entries on (base owned + every prior tier owned + this tier's milestone). */
-export function isUnlockVisible(a: Account, u: Unlockable): boolean {
+export function isUnlockVisible(a: Account, u: Unlockable, memCandidateCounts?: Map<string, number>): boolean {
   if (u.kind === 'power' || u.kind === 'storage') return a.features.has(FEATURE.RELIQUARY)
     && u.payload.rank === (u.kind === 'power' ? a.reliquary.rank : a.reliquary.stash.pages) + 1 && staticGateMet(a, u);
   if (!MEMORY_UNLOCK_CFG.legacyGemBundles && (u.kind === 'skill' || u.kind === 'support')) return false;
   if (u.id === 'feat_unlock_all_gems' && !MEMORY_UNLOCK_CFG.showDebugCodex) return false;
   if (u.kind === 'memory') {
-    const def = memoryUnlockDef(u.payload.memoryUnlockId);
-    return !!def && memoryUnlockCandidates(a, def).length > 0 && staticGateMet(a, u);
+    const memId = u.payload.memoryUnlockId;
+    const def = memoryUnlockDef(memId);
+    if (!def) return false;
+    let candCount = memCandidateCounts?.get(memId);
+    if (candCount === undefined) {
+      candCount = memoryUnlockCandidates(a, def).length;
+      memCandidateCounts?.set(memId, candCount);
+    }
+    return candCount > 0 && staticGateMet(a, u);
   }
   // A graft stands down while its charge is ARMED (bought, unspent): the
   // shelf offers it again only once a run's beginning consumes the charge.
@@ -1544,14 +1551,19 @@ export function sealedGateLines(a: Account, u: Unlockable): { label: string; met
   return out;
 }
 
+function isSealedUnlock(a: Account, u: Unlockable, memCandidateCounts?: Map<string, number>): boolean {
+  return !!u.tease && !isUnlockOwned(a, u) && !isUnlockVisible(a, u, memCandidateCounts) && structuralPrereqsMet(a, u);
+}
+
 /** SEALED entries ,  tease-marked rows whose chain is walked but whose
  *  dynamic gates still hold them shut: the Vault hangs these as locked
  *  cards (named, priced, avenues printed) instead of hiding them. Never
  *  purchasable: availableUnlocks omits them and applyUnlock re-checks
  *  visibility ,  the seal is display truth, not a second buy path. */
 export function sealedUnlocks(a: Account): { u: Unlockable; lines: { label: string; met: boolean; anyOf: boolean }[] }[] {
+  const memCandidateCounts = new Map<string, number>();
   return allUnlockables()
-    .filter(u => u.tease && !isUnlockOwned(a, u) && !isUnlockVisible(a, u) && structuralPrereqsMet(a, u))
+    .filter(u => isSealedUnlock(a, u, memCandidateCounts))
     .map(u => ({ u, lines: sealedGateLines(a, u) }));
 }
 
@@ -1774,12 +1786,37 @@ export interface VaultShelfCensus {
 }
 
 export function vaultShelfCensus(a: Account): VaultShelfCensus[] {
-  const avail = availableUnlocks(a);
-  const ownedAll = allUnlockables(a).filter(u => isUnlockOwned(a, u)
-    && !(u.kind === 'class' && a.pendingClassUnlocks.has(u.payload.classId)));
-  const rumorsAll = shroudedClassUnlocks(a);
-  const pendingAll = pendingClassUnlocks(a);
-  const sealedAll = sealedUnlocks(a).map(s => s.u);
+  const all = allUnlockables(a);
+  const memCandidateCounts = new Map<string, number>();
+  const avail: Unlockable[] = [];
+  const ownedAll: Unlockable[] = [];
+  const rumorsAll: Unlockable[] = [];
+  const pendingAll: Unlockable[] = [];
+  const sealedAll: Unlockable[] = [];
+
+  for (let i = 0; i < all.length; i++) {
+    const u = all[i];
+    const owned = isUnlockOwned(a, u);
+    if (owned) {
+      if (u.kind === 'class' && a.pendingClassUnlocks.has(u.payload.classId)) {
+        pendingAll.push(u);
+      } else {
+        ownedAll.push(u);
+      }
+      continue;
+    }
+    if (u.kind === 'class' && u.earned) {
+      if (structuralPrereqsMet(a, u)) rumorsAll.push(u);
+      continue;
+    }
+    const vis = isUnlockVisible(a, u, memCandidateCounts);
+    if (!u.earned && vis) {
+      avail.push(u);
+    } else if (u.tease && !vis && u.kind !== 'resurrect' && u.kind !== 'power' && u.kind !== 'storage' && structuralPrereqsMet(a, u)) {
+      sealedAll.push(u);
+    }
+  }
+
   const hasMemoryReceipts = Object.keys(a.memoryReceipts).some(id => id !== 'memory_secondary' || MEMORY_UNLOCK_CFG.secondary.vault);
   return VAULT_TABS.map(t => {
     const stock = t.owned ? [] : avail.filter(u => vaultSeatOf(u.kind).id === t.id);

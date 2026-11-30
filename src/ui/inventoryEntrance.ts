@@ -24,7 +24,7 @@ export class InventoryEntrance {
     if (!this.firstOpen || this.queued) return;
     this.queued = true;
     queueMicrotask(() => {
-      if (this.queued && panel.checkVisibility()) this.open(panel);
+      if (this.queued && panel.isConnected && !panel.classList.contains('hidden') && !panel.classList.contains('folio-shelved')) this.open(panel);
       this.queued = false;
     });
   }

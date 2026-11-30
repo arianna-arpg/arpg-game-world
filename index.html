@@ -690,6 +690,9 @@
     }
 
     /* Individual physical posting tacked onto the board */
+    @property --drag-sway { syntax: "*"; inherits: false; initial-value: 0deg; }
+    @property --note-rot { syntax: "*"; inherits: false; initial-value: 0deg; }
+    @property --pull-y { syntax: "*"; inherits: false; initial-value: 0px; }
     .bounty-note {
       position: absolute; width: 204px;
       padding: 23px 11px 0;
@@ -705,7 +708,6 @@
         inset 0 0 18px rgba(104, 66, 26, 0.22);
       transform-origin: calc(50% + var(--tack-x, 0px)) 10px;
       transform: translate3d(0, var(--pull-y, 0px), 0) rotate(calc(var(--note-rot, 0deg) + var(--drag-sway, 0deg)));
-      transition: box-shadow 0.14s ease, filter 0.14s ease;
       cursor: var(--cursor-grab, grab);
       touch-action: none;
     }
@@ -713,11 +715,19 @@
     .bounty-note::before {
       content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
     }
+    .bounty-note::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+      background: rgba(255, 248, 228, 0.08);
+      opacity: 0; transition: opacity 0.12s ease;
+    }
+    .bounty-note:hover::after { opacity: 1; }
     .bounty-note[data-cut="ragged"] {
       width: 210px;
       border: 0;
-      box-shadow: inset 0 0 22px rgba(92, 50, 14, 0.36);
-      filter: drop-shadow(0 8px 13px rgba(0, 0, 0, 0.68));
+      box-shadow:
+        inset 0 -2px 4px rgba(24, 12, 4, 0.45),
+        inset 0 1px 0 rgba(255, 248, 232, 0.42),
+        inset 0 0 22px rgba(92, 50, 14, 0.36);
       clip-path: polygon(
         2% 3px, 16% 0, 29% 4px, 46% 0, 67% 3px, 84% 0, 100% 5px,
         98% 26%, 93.5% 31%, 99.5% 36%, 98% 64%, 100% 86%, 93% 98%,
@@ -731,9 +741,6 @@
         radial-gradient(ellipse at 8% 53%, rgba(68, 36, 10, 0.28), transparent 26%),
         radial-gradient(ellipse at 95% 31%, rgba(68, 36, 10, 0.26), transparent 24%);
     }
-    .bounty-note[data-cut="ragged"]:hover {
-      filter: drop-shadow(0 13px 20px rgba(0, 0, 0, 0.76)) brightness(1.03);
-    }
     .bounty-note[data-cut="proclamation"] {
       width: 196px;
       padding-top: 24px;
@@ -745,7 +752,10 @@
     }
     .bounty-note[data-cut="blueprint"] {
       width: 206px;
-      filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.62));
+      box-shadow:
+        inset 0 -2px 4px rgba(20, 12, 6, 0.38),
+        inset 0 1px 0 rgba(255, 250, 236, 0.45),
+        inset 0 0 18px rgba(104, 66, 26, 0.22);
       clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
     }
     .bounty-note[data-cut="charter"] {
@@ -761,7 +771,10 @@
     }
     .bounty-note[data-cut="tablet"] {
       width: 202px;
-      filter: drop-shadow(0 9px 16px rgba(0, 0, 0, 0.72));
+      box-shadow:
+        inset 0 -2px 5px rgba(16, 10, 6, 0.46),
+        inset 0 1px 0 rgba(255, 248, 232, 0.4),
+        inset 0 0 18px rgba(104, 66, 26, 0.24);
       clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
     }
     .bounty-note:hover {
@@ -769,7 +782,6 @@
         0 13px 28px rgba(0, 0, 0, 0.7),
         0 3px 6px rgba(0, 0, 0, 0.5),
         inset 0 0 16px rgba(104, 66, 26, 0.18);
-      filter: brightness(1.03);
     }
     .bounty-note.is-lifted {
       cursor: var(--cursor-grabbing, grabbing);
@@ -777,7 +789,6 @@
         0 22px 38px rgba(0, 0, 0, 0.8),
         0 7px 14px rgba(0, 0, 0, 0.54),
         inset 0 0 14px rgba(104, 66, 26, 0.15);
-      transition: none;
     }
     .bounty-note.is-tear-Armed {
       box-shadow:
@@ -885,9 +896,9 @@
       position: absolute; top: 14px; left: calc(50% + var(--tack-x, 0px));
       transform: translateX(-50%) rotate(-5deg);
       width: 12px; height: 13px; pointer-events: none; z-index: 4;
-      background: linear-gradient(180deg, #b82828, #7e1616);
+      background: linear-gradient(180deg, #641010 0, #b82828 2px, #7e1616 100%);
+      box-shadow: inset 0 0 0 1px rgba(42, 6, 6, 0.55);
       clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
-      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
     }
     /* Secondary corner brad on wide twin-tacked charters/blueprints */
     .bounty-note-brad {
@@ -1921,8 +1932,8 @@
        panels land at your feet (ui/dnd.ts 'ground'). -->
   <canvas id="game" data-drop="ground"></canvas>
   <div id="class-select" class="panel hidden"></div>
-  <div id="char-sheet" class="panel hidden"></div>
   <div id="inventory" class="panel hidden"></div>
+  <div id="char-sheet" class="panel hidden"></div>
   <div id="passive-tree" class="panel hidden"></div>
   <div id="skills-panel" class="panel hidden" data-build-drawer></div>
   <div id="world-map" class="panel hidden"></div>

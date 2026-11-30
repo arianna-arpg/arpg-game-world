@@ -9,16 +9,50 @@ let padHeld = false;
 let keyboard = false;
 let installed = false;
 let enabled = false;
-const listeners = new Set<() => void>();
+const listeners = new Set<(on: boolean) => void>();
 const inspectHosts = new Set<HTMLElement>();
+const observedHosts = new WeakSet<HTMLElement>();
+let hostAttrObserver: MutationObserver | undefined;
 const INSPECT_HOST_SELECTOR =
   '.panel:not(#passive-tree):not(#world-map):not(.skill-tree), .side-screen, .codex, #tooltip, .inspection-tooltip, .memory-reveal, .choice-popup';
 const INSPECT_NESTED_SELECTOR = '.side-screen, .codex, .inspection-tooltip';
 
+function isHostHiddenOrShelved(el: HTMLElement): boolean {
+  return el.hidden || el.classList.contains('hidden') || el.classList.contains('folio-shelved');
+}
+
+function syncHost(el: HTMLElement): void {
+  if (isHostHiddenOrShelved(el)) return;
+  if (el.hasAttribute('data-inspect-on') !== enabled) {
+    el.toggleAttribute('data-inspect-on', enabled);
+  }
+}
+
+function observeHostVisibility(el: HTMLElement): void {
+  if (observedHosts.has(el) || typeof MutationObserver === 'undefined') return;
+  observedHosts.add(el);
+  if (!hostAttrObserver) {
+    hostAttrObserver = new MutationObserver(records => {
+      for (let i = 0; i < records.length; i++) {
+        const target = records[i].target;
+        if (target instanceof HTMLElement && target.isConnected && !isHostHiddenOrShelved(target)) {
+          if (target.hasAttribute('data-inspect-on') !== enabled) {
+            target.toggleAttribute('data-inspect-on', enabled);
+          }
+        }
+      }
+    });
+  }
+  hostAttrObserver.observe(el, { attributes: true, attributeFilter: ['class', 'hidden'] });
+}
+
 export function syncInspectHost(el: HTMLElement): void {
   el.dataset.inspectHost = '';
   inspectHosts.add(el);
-  el.toggleAttribute('data-inspect-on', enabled);
+  observeHostVisibility(el);
+  if (el.hasAttribute('data-inspect-on') !== enabled) {
+    el.toggleAttribute('data-inspect-on', enabled);
+  }
 }
 
 function discoverInspectNode(el: Element): void {
@@ -44,7 +78,7 @@ function syncAllInspectHosts(): void {
       inspectHosts.delete(el);
       continue;
     }
-    el.toggleAttribute('data-inspect-on', enabled);
+    syncHost(el);
   }
 }
 
@@ -66,7 +100,7 @@ function syncInspection(): void {
   enabled = next;
   document.documentElement.toggleAttribute('data-inspecting', next);
   syncAllInspectHosts();
-  for (const update of listeners) update();
+  for (const update of listeners) update(next);
 }
 
 export function configureInspection(settings: Pick<Settings,'inspectionAlways' | 'keybinds'>): void {
@@ -120,4 +154,7 @@ export function setInspectionPadHeld(held: boolean): void {
   if (held !== padHeld) { padHeld = held; syncInspection(); }
 }
 export function keyboardInspection(on: boolean): void { keyboard = on; syncInspection(); }
-export function onInspectionChange(update: () => void): void { listeners.add(update); }
+export function onInspectionChange(fn: (on: boolean) => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}

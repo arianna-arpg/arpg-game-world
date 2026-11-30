@@ -11,6 +11,7 @@ interface RuneSlot {
   animation: Animation;
   glyph: number;
   duration: number;
+  active: boolean;
 }
 
 /** A reusable, bounded population. Only birth/retirement/settings events touch
@@ -23,21 +24,22 @@ export class RuneField {
   private readonly motion = matchMedia('(prefers-reduced-motion: reduce)');
   private reduced = this.motion.matches;
   private slots: RuneSlot[] = [];
+  private pool: RuneSlot[] = [];
   private visible = false;
   private paused = false;
   private disposed = false;
   private births = 0;
-  private activity: number;
+  private activity = -1;
   private profile: ReturnType<typeof runeFieldProfile>;
 
   constructor(readonly el: HTMLElement, activity?: number) {
     this.spec = JSON.parse(el.dataset.runeField!) as RuneFieldSpec;
-    this.activity = activity ?? this.spec.activity;
-    this.profile = runeFieldProfile(this.spec, this.activity);
+    const requested = activity ?? this.spec.activity;
+    this.profile = runeFieldProfile(this.spec, requested);
     // Captured preview markup may contain old presentation children.
     el.replaceChildren();
     this.motion.addEventListener('change', this.sync);
-    this.setActivity(this.activity);
+    this.setActivity(requested);
   }
 
   private get isRunning(): boolean {
@@ -57,38 +59,52 @@ export class RuneField {
     if (this.disposed) return;
     const prior = this.profile;
     const next = runeFieldProfile(this.spec, requested);
+    if (next.activity === this.activity && this.slots.length === next.count) return;
     this.profile = next;
     this.activity = next.activity;
     while (this.slots.length > next.count) {
       const slot = this.slots.pop()!;
-      slot.animation.onfinish = null;
-      slot.animation.cancel(); slot.el.remove();
+      slot.active = false;
+      slot.animation.cancel();
+      slot.el.remove();
+      this.pool.push(slot);
     }
     // Preserve each existing glyph and its lifetime fraction when pace changes.
-    for (const slot of this.slots) {
-      const oldDuration = slot.duration;
-      const progress = Math.min(.999, Number(slot.animation.currentTime ?? 0) / oldDuration);
-      const duration = oldDuration * next.seconds[0] / prior.seconds[0];
-      slot.duration = duration;
-      slot.effect.updateTiming({ duration });
-      if (!this.reduced) slot.animation.currentTime = progress * duration;
+    if (next.seconds[0] !== prior.seconds[0]) {
+      for (const slot of this.slots) {
+        const oldDuration = slot.duration;
+        const progress = Math.min(.999, Number(slot.animation.currentTime ?? 0) / oldDuration);
+        const duration = oldDuration * next.seconds[0] / prior.seconds[0];
+        slot.duration = duration;
+        slot.effect.updateTiming({ duration });
+        if (!this.reduced) slot.animation.currentTime = progress * duration;
+      }
     }
-    if (this.slots.length < next.count) {
-      const frag = document.createDocumentFragment();
-      while (this.slots.length < next.count) {
-        const el = document.createElement('span'); el.className = 'rune-field-mote runescript';
+    if (this.slots.length < next.count) this.populate(next.count);
+    this.sync();
+  }
+
+  private populate(count: number): void {
+    const frag = document.createDocumentFragment();
+    while (this.slots.length < count) {
+      let slot = this.pool.pop();
+      if (!slot) {
+        const el = document.createElement('span');
+        el.className = 'rune-field-mote runescript';
         const text = document.createTextNode('');
         el.appendChild(text);
-        frag.appendChild(el);
         const effect = new KeyframeEffect(el, [], { duration: 1, iterations: 1, fill: 'none' });
-        const slot: RuneSlot = { el, text, effect, animation: new Animation(effect, document.timeline), glyph: -1, duration: 1 };
-        slot.animation.onfinish = () => { if (this.isRunning) this.birth(slot); };
-        this.slots.push(slot);
-        this.birth(slot, true);
+        const animation = new Animation(effect, document.timeline);
+        slot = { el, text, effect, animation, glyph: -1, duration: 1, active: false };
+        const ref = slot;
+        animation.onfinish = () => { if (ref.active && this.isRunning) this.birth(ref); };
       }
-      this.el.appendChild(frag);
+      slot.active = true;
+      frag.appendChild(slot.el);
+      this.slots.push(slot);
+      this.birth(slot, true);
     }
-    this.sync();
+    this.el.appendChild(frag);
   }
 
   private birth(slot: RuneSlot, stagger = false): void {
@@ -138,8 +154,10 @@ export class RuneField {
   dispose(): void {
     this.disposed = true;
     this.motion.removeEventListener('change', this.sync);
-    for (const slot of this.slots) { slot.animation.onfinish = null; slot.animation.cancel(); slot.el.remove(); }
+    for (const slot of this.slots) { slot.active = false; slot.animation.onfinish = null; slot.animation.cancel(); slot.el.remove(); }
+    for (const slot of this.pool) { slot.active = false; slot.animation.onfinish = null; slot.animation.cancel(); }
     this.slots = [];
+    this.pool = [];
   }
 }
 

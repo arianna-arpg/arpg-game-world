@@ -30,9 +30,15 @@ function cachedStatusInk(color: string, ground: string, contrast: { minGap: numb
 }
 
 /** Stable identity order: changes in damage pressure cannot move hover targets. */
-export function statusIcons(statuses: readonly ActiveStatus[], pressure: AfflictionPressure, inactive = false, marks: readonly MechanicMark[] = []): StatusIcon[] {
+export function statusIcons(
+  statuses: readonly ActiveStatus[],
+  pressure: AfflictionPressure,
+  inactive = false,
+  marks: readonly MechanicMark[] = [],
+  precomputedRows?: readonly StatusReadoutRow[],
+): StatusIcon[] {
   if (inactive || (!statuses.length && !marks.length)) return [];
-  const rows = statuses.length ? statusReadoutRows(statuses, pressure, false) : [];
+  const rows = statuses.length ? (precomputedRows ?? statusReadoutRows(statuses, pressure, false)) : [];
   if (!rows.length && !marks.length) return [];
   const out: StatusIcon[] = [];
   for (let i = 0; i < rows.length; i++) {

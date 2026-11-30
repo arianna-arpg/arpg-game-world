@@ -154,7 +154,12 @@
 }
 
 .mb-watermark-svg {
+  will-change: transform;
   animation: mb-slow-spin 64s linear infinite;
+}
+
+#account-screen:is(.hidden, [inert]) .mb-watermark-svg {
+  animation-play-state: paused;
 }
 
 @keyframes mb-slow-spin {

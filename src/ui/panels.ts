@@ -101,7 +101,7 @@ import { modTriggerReferences } from '../engine/procReference';
 import { clearInspection, inspectionLink, InspectableTooltips, type InspectionReader } from './inspectableTooltips';
 import { skillReferenceCard } from './skillReferenceCard';
 import { itemModifierText, linkedDescription, mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml } from './mechanicReference';
-import { configureInspection, inspectionGestureHeld, syncInspectHost } from './inspectionMode';
+import { configureInspection, inspectionEnabled, inspectionGestureHeld, syncInspectHost } from './inspectionMode';
 import { OPTIONS_TABS, labelOptionControls, optionsNavigation, type OptionsTab } from './optionsNavigation';
 import { mechanicTopic, modifierTopics, previewMechanics, skillMechanics, skillReferenceKey, statRuleTopics } from '../meta/mechanics';
 import { PASSIVE_NODE_DETAILS, type PassiveDetailRow } from '../data/passiveDetails';
@@ -710,6 +710,8 @@ export class UI {
     enroll: page => this.enrollInventoryPage(page),
     changed: () => {
       hideTooltip();
+      this.inventoryPages.sync();
+      this.folio.sync();
       if (this.inventoryOpen) {
         this.refreshInventory();
       } else {
@@ -718,7 +720,11 @@ export class UI {
       }
       this.refreshTree();
       this.refreshCharSheet();
-      this.folio.sync();
+      for (const p of this.inventoryPages.entries()) {
+        if (this.inventoryPages.isIndependent(p.id) || (this.inventoryPages.isOpen(p.id) && this.folioDrawn(p.el))) {
+          p.presented?.(true);
+        }
+      }
       this.folioStrip.update();
     },
     selected: () => this.folioStrip.update(),
@@ -883,6 +889,8 @@ export class UI {
    *  tacked (`locked`) postings hold their place on the corkboard. */
   private bountyNotePoses = new Map<string, { nx: number; ny: number; rot: number; z: number }>();
   private bountyPosesLoaded = false;
+  private bountyPosesDirty = false;
+  private bountyPersistTimer = 0;
   private bountyUnpinnedZ = 40;
   private bountyPinnedZ = 1040;
   private bountyGestureActive = false;
@@ -972,13 +980,23 @@ export class UI {
    *  every leaf enrolled below reads the panel's own `xOpen` and closes
    *  through the panel's own close path. One dialog up is byte-identical. */
   private readonly folio = new FolioCore(() => performance.now() / 1000);
-  private readonly folioStrip = new FolioStrip(this.folio);
+  private readonly folioStrip = new FolioStrip(this.folio, undefined,
+    () => `${panelMoveEpoch()}|${this.invLayoutKey}|${uiScaleNow()}|${window.innerWidth}|${window.innerHeight}`);
   private readonly folioSurfaces = new Map<HTMLElement, { id: string; isOpen: () => boolean; kind: string }>();
+  private readonly emptyServices: HTMLElement[] = [];
   private conversation: DialogueUI | null = null;
   private conversationSpeakerId: number | null = null;
   private readonly serviceWorkspace = new ServiceWorkspace({
-    services: () => [...this.folioSurfaces].filter(([el, row]) => row.kind === 'station'
-      && row.isOpen() && this.panelSeat(el) === this.getWorld().localSeat).map(([el]) => el),
+    services: () => {
+      let out: HTMLElement[] | null = null;
+      const local = this.getWorld().localSeat;
+      for (const [el, row] of this.folioSurfaces) {
+        if (row.kind === 'station' && row.isOpen() && this.panelSeat(el) === local) {
+          (out ??= []).push(el);
+        }
+      }
+      return out ?? this.emptyServices;
+    },
     hudTop: () => this.hudCluster?.()?.y,
   });
   /** True while the couch JOIN overlay is up (main.ts owns the claim scan). */
@@ -1358,7 +1376,7 @@ export class UI {
     this.folio.enroll(this.folioLeaf(page.id, page.el, page.title,
       () => this.inventoryPages.isOpen(page.id), () => this.inventoryPages.close(page.id), {
         kind: 'page', group: 'player', selectionGroup: 'inventory', bay: () => 'build',
-        refresh: page.refresh,
+        refresh: () => { if (!this.inventoryPages.isRequesting()) page.refresh(); },
       }, page.presented));
   }
 
@@ -1432,6 +1450,7 @@ export class UI {
         el.style.setProperty('--build-top', `${top}px`);
         el.style.setProperty('--build-width', `${at.width}px`);
         el.style.setProperty('--build-height', heightPx);
+        if (el === this.passiveTree) this.passiveTreeDomCache?.stage?.invalidateViewportSize();
       }
     }
     const ribbons = this.inventory.querySelector<HTMLElement>('.build-ribbons');
@@ -1466,7 +1485,9 @@ export class UI {
             (document.activeElement as HTMLElement | null)?.blur?.();
           }
           el.classList.toggle(FOLIO_SHELVED_CLASS, !front);
-          pagePresented?.(this.inventoryPages.isIndependent(id) || (front && isOpen()));
+          if (!front || !this.inventoryPages.isRequesting()) {
+            pagePresented?.(this.inventoryPages.isIndependent(id) || (front && isOpen()));
+          }
           this.folioHandoff = null;
           return; // Inventory owns this page's position, not a station's handoff.
         }
@@ -3524,13 +3545,18 @@ export class UI {
     const acctHeadHtml = (): string => acc.credits > 0
       ? `<span style="color:#e8b06a"><b id="vault-cred">${acc.credits}</b> ${META_CURRENCY_LABEL} will be lost to ${esc(MU_ZONE.name)}</span>`
       : '';
+    let cachedCensus: ReturnType<typeof vaultShelfCensus> | null = null;
+    let cachedAvailById = new Map<string, Unlockable>();
+    let cachedAllById: Map<string, Unlockable> | null = null;
+    const getAllById = (): Map<string, Unlockable> =>
+      (cachedAllById ??= new Map(allUnlockables(acc).map(u => [u.id, u] as const)));
     // Sync partial hold-to-invest progress directly onto existing DOM nodes so
     // releasing a held button or emptying the essence pool never replaces the
     // card, drops hover tooltips, or disturbs smooth bar transitions.
     const syncLiveInvestment = (): void => {
       const headSummary = this.accountScreen.querySelector<HTMLElement>('.vault-head .acct-head');
       if (headSummary) headSummary.innerHTML = acctHeadHtml();
-      const freshCensus = vaultShelfCensus(acc);
+      const freshCensus = cachedCensus ?? (cachedCensus = vaultShelfCensus(acc));
       for (const c of freshCensus) {
         if (c.tab.owned || !c.visible) continue;
         const tabBtn = this.accountScreen.querySelector<HTMLButtonElement>(`[data-vtab="${CSS.escape(c.tab.id)}"]`);
@@ -3543,9 +3569,8 @@ export class UI {
           badge.classList.toggle('now', info.urgent);
         }
       }
-      const availById = new Map(availableUnlocks(acc).map(u => [u.id, u] as const));
       this.accountScreen.querySelectorAll<HTMLButtonElement>('[data-invest]').forEach(button => {
-        const u = availById.get(button.dataset.invest ?? '');
+        const u = cachedAvailById.get(button.dataset.invest ?? '');
         if (!u) return;
         const inv = investedToward(acc, u), rem = remainingCost(acc, u);
         const free = rem <= 0;
@@ -3572,6 +3597,14 @@ export class UI {
         live.recalcPlayer(); live.markMetaDirty(live.localSeat);
       }
       const census = vaultShelfCensus(acc);
+      cachedCensus = census;
+      cachedAllById = null;
+      cachedAvailById = new Map<string, Unlockable>();
+      for (const c of census) {
+        if (!c.tab.owned) {
+          for (const u of c.stock) cachedAvailById.set(u.id, u);
+        }
+      }
       const visible = census.filter(c => !c.tab.owned && c.visible); // Owned lives in the Codex.
       const strip = vaultStripVisible(acc, census);
 
@@ -3717,7 +3750,7 @@ export class UI {
           const discoveryDef = isMemoryShelf ? memoryUnlockDef('memory_discovery') : undefined;
           let bannerAltar = '';
           if (isMemoryShelf && discoveryDef && (discoveryInStock || row.memoryHistory)) {
-            const discU = discoveryInStock ?? allUnlockables(acc).find(u => u.id === 'memory_discovery')!;
+            const discU = discoveryInStock ?? getAllById().get('memory_discovery')!;
             const inv = investedToward(acc, discU), rem = remainingCost(acc, discU);
             const free = rem <= 0;
             const canPour = acc.credits > 0 && rem > 0;
@@ -3767,8 +3800,14 @@ export class UI {
       this.accountScreen.querySelector('#acct-codex')!.addEventListener('click', () => {
         saveShelfScroll(); this.codexView(this.accountScreen, render, 'owned');
       });
-      this.memoryReveal.bindVault(this.accountScreen, acc, availableUnlocks(acc)
-        .flatMap(u => u.kind === 'memory' ? [memoryUnlockDef(u.payload.memoryUnlockId)!] : []), {
+      const availMemoryDefs: NonNullable<ReturnType<typeof memoryUnlockDef>>[] = [];
+      for (const u of cachedAvailById.values()) {
+        if (u.kind === 'memory') {
+          const def = memoryUnlockDef(u.payload.memoryUnlockId);
+          if (def) availMemoryDefs.push(def);
+        }
+      }
+      this.memoryReveal.bindVault(this.accountScreen, acc, availMemoryDefs, {
         onSelectBanner: () => { this.vaultBannerExpanded = false; saveShelfScroll(); this.saveAccount(); render(); },
         onToggleExpand: () => { saveShelfScroll(); this.vaultBannerExpanded = !this.vaultBannerExpanded; render(); },
       });
@@ -3789,7 +3828,7 @@ export class UI {
       });
       this.accountScreen.querySelectorAll<HTMLButtonElement>('[data-class-unlock]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const u = allUnlockables(acc).find(u => u.id === btn.dataset.classUnlock);
+          const u = getAllById().get(btn.dataset.classUnlock ?? '');
           if (!u || !acknowledgeClassUnlock(acc, u)) return;
           saveShelfScroll();
           this.saveAccount();
@@ -3818,13 +3857,18 @@ export class UI {
         const id = btn.dataset.invest!;
         const memorySequence = acc.memoryReceipts[id]?.sequence ?? 0;
         let memoryRevealPool: ReturnType<typeof memoryUnlockCandidates> = [];
+        let memoryPoolPrimed = false;
         const isVaultInteractive = (): boolean =>
           btn.isConnected && !this.accountScreen.classList.contains('hidden') && !this.memoryReveal.isOpen;
         const findU = (): Unlockable | undefined => {
           if (!isVaultInteractive() || (acc.memoryReceipts[id]?.sequence ?? 0) !== memorySequence) return undefined;
-          const u = availableUnlocks(acc).find(x => x.id === id);
-          const def = u?.kind === 'memory' ? memoryUnlockDef(u.payload.memoryUnlockId) : undefined;
-          memoryRevealPool = def ? memoryUnlockCandidates(acc, def) : [];
+          const u = cachedAvailById.get(id);
+          if (!u) return undefined;
+          if (!memoryPoolPrimed) {
+            memoryPoolPrimed = true;
+            const def = u.kind === 'memory' ? memoryUnlockDef(u.payload.memoryUnlockId) : undefined;
+            memoryRevealPool = def ? memoryUnlockCandidates(acc, def) : [];
+          }
           return u;
         };
         const updateFaces = (u: Unlockable): void => {
@@ -8273,11 +8317,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     if (world.time !== this.passiveLastLiveWorldTime) {
       this.passiveLastLiveWorldTime = world.time;
       this.passiveLivePlayFrames++;
-      if (this.passiveLivePlayFrames >= 90 && this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
+      if (this.passiveLivePlayFrames >= 15 && this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
         this.passivePrewarmScheduled = true;
         const schedule = typeof requestIdleCallback === 'function'
-          ? (cb: () => void) => requestIdleCallback(cb, { timeout: 400 })
-          : (cb: () => void) => setTimeout(cb, 32);
+          ? (cb: () => void) => requestIdleCallback(cb, { timeout: 200 })
+          : (cb: () => void) => setTimeout(cb, 16);
         schedule(() => {
           this.passivePrewarmScheduled = false;
           if (DEV.passiveTreeEditor || this.passiveTreeDomCache || this.treeOpen || !this.startMenu.classList.contains('hidden') || this.uiBlocking()) return;
@@ -8291,13 +8335,13 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   private schedulePassiveDataSlice(): void {
     this.passivePrewarmScheduled = true;
     const schedule = typeof requestIdleCallback === 'function'
-      ? (cb: () => void) => requestIdleCallback(cb, { timeout: 250 })
+      ? (cb: () => void) => requestIdleCallback(cb, { timeout: 120 })
       : (cb: () => void) => setTimeout(cb, 16);
     schedule(() => {
       this.passivePrewarmScheduled = false;
       if (DEV.passiveTreeEditor || this.passiveDataPrewarmed) return;
       const g = this.getStaticRealmGraph(MAIN_REALM);
-      const end = Math.min(g.stdNodes.length, this.passivePrewarmNodeCursor + 220);
+      const end = Math.min(g.stdNodes.length, this.passivePrewarmNodeCursor + 800);
       for (let i = this.passivePrewarmNodeCursor; i < end; i++) {
         this.getDefaultStdNodeMarkup(g.stdNodes[i]);
       }
@@ -8735,13 +8779,21 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     ]);
     const vocationsKey = m.vocations.join(',');
     if (!DEV.passiveTreeEditor && cache?.owner === seat && cache.key === structKey && cache.svg.isConnected && this.passiveTree.contains(cache.svg)) {
+      this.passiveHoverKeyMemo = null;
       this.treeViewportInteractive = false;
-      cache.stage?.invalidateViewportSize();
-      this.syncTreeWindowControls(cache.svg);
-      const syncedRect = this.treeViewBoxRect();
-      const syncedBox = this.formatTreeViewBox(syncedRect);
-      if (cache.stage) cache.stage.commitViewBox(syncedRect, syncedBox);
-      else if (cache.svg.getAttribute('viewBox') !== syncedBox) cache.svg.setAttribute('viewBox', syncedBox);
+      const fullChanged = this.lastTreeFullWindow !== this.treeFullWindow;
+      this.lastTreeFullWindow = this.treeFullWindow;
+      if (cache.svg !== this.observedTreeSvg || fullChanged) {
+        cache.stage?.invalidateViewportSize();
+      }
+      const committedBox = this.syncTreeWindowControls(cache.svg);
+      let syncedBox = committedBox;
+      if (!syncedBox) {
+        const syncedRect = this.treeViewBoxRect();
+        syncedBox = this.formatTreeViewBox(syncedRect);
+        if (cache.stage) cache.stage.commitViewBox(syncedRect, syncedBox);
+        else if (cache.svg.getAttribute('viewBox') !== syncedBox) cache.svg.setAttribute('viewBox', syncedBox);
+      }
       const points = this.passiveTree.querySelector<HTMLElement>('[data-tree-heading-points]')!;
       if (points.innerHTML !== passivePoints) points.innerHTML = passivePoints;
       const chipsEl = this.passiveTree.querySelector<HTMLElement>('[data-tree-chips]');
@@ -9262,13 +9314,16 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     if (n) n.textContent = q ? `${hits} hit${hits === 1 ? '' : 's'}` : '';
   }
 
+  private lastTreeFullWindow: boolean | null = null;
+
   private stopTreeResize(): void {
     this.treeResizeObserver?.disconnect();
     this.observedTreeSvg = undefined;
   }
 
-  private syncTreeWindowControls(svg: SVGSVGElement): void {
+  private syncTreeWindowControls(svg: SVGSVGElement): string | null {
     const full = this.treeFullWindow;
+    this.lastTreeFullWindow = full;
     const button = this.passiveTree.querySelector<HTMLButtonElement>('[data-tree-window]');
     if (button) {
       const nextText = full ? 'Restore' : 'Maximize';
@@ -9307,7 +9362,9 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       const cache = this.passiveTreeDomCache?.svg === svg ? this.passiveTreeDomCache : null;
       if (cache?.stage) cache.stage.commitViewBox(rect, box);
       else svg.setAttribute('viewBox', box);
+      return box;
     }
+    return null;
   }
 
   /** Expand the available field of view on the long axis, at a uniform scale. */
@@ -9315,7 +9372,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const b = this.treeBox;
     if (!this.treeOpen) return b;
     const stage = this.passiveTreeDomCache?.stage;
-    const size = this.treeViewportInteractive && stage
+    const size = stage
       ? stage.captureViewportSize()
       : (this.passiveTree.querySelector('.tree-viewport') ?? this.passiveTree.querySelector('#tree-svg'))?.getBoundingClientRect();
     if (!size?.width || !size.height) return b;
@@ -9481,7 +9538,43 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     entries: Map<string, TooltipContent | null>;
   } = { stamp: '', entries: new Map() };
 
+  private passiveHoverKeyMemo: {
+    seatId: string;
+    classId: string;
+    allocSize: number;
+    middle: number;
+    outer: number;
+    vocCount: number;
+    choiceKeys: number;
+    choiceTotal: number;
+    key: string;
+  } | null = null;
+  private liveSummonStampMemo: {
+    world: World;
+    time: number;
+    hero: World['player'];
+    golemMask: number;
+    beastStance: string;
+  } | null = null;
+
   private passiveHoverStateKey(seat: Seat, m: World['meta'], ringRot: StarRingRotations): string {
+    let choiceKeys = 0, choiceTotal = 0;
+    for (const k in m.choices) {
+      const arr = m.choices[k];
+      if (arr?.length) { choiceKeys++; choiceTotal += arr.length; }
+    }
+    const memo = this.passiveHoverKeyMemo;
+    if (memo
+      && memo.seatId === seat.id
+      && memo.classId === m.classDef.id
+      && memo.allocSize === m.allocated.size
+      && memo.middle === ringRot.middle
+      && memo.outer === ringRot.outer
+      && memo.vocCount === m.vocations.length
+      && memo.choiceKeys === choiceKeys
+      && memo.choiceTotal === choiceTotal) {
+      return memo.key;
+    }
     let allocSig = '';
     for (const id of m.allocated) allocSig += id + ',';
     let choiceSig = '';
@@ -9489,7 +9582,48 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       const arr = m.choices[k];
       if (arr?.length) choiceSig += `${k}:${arr.join('+')};`;
     }
-    return `${seat.id}|${m.classDef.id}|${m.allocated.size}|${ringRot.middle}:${ringRot.outer}|${m.vocations.join(',')}|${allocSig}|${choiceSig}`;
+    const key = `${seat.id}|${m.classDef.id}|${m.allocated.size}|${ringRot.middle}:${ringRot.outer}|${m.vocations.join(',')}|${allocSig}|${choiceSig}`;
+    this.passiveHoverKeyMemo = {
+      seatId: seat.id,
+      classId: m.classDef.id,
+      allocSize: m.allocated.size,
+      middle: ringRot.middle,
+      outer: ringRot.outer,
+      vocCount: m.vocations.length,
+      choiceKeys,
+      choiceTotal,
+      key,
+    };
+    return key;
+  }
+
+  private liveSummonBranchStamp(nodeId: string, world: World, hero: World['player'], seat: Seat): string {
+    let memo = this.liveSummonStampMemo;
+    if (!memo || memo.world !== world || memo.time !== world.time || memo.hero !== hero) {
+      let golemMask = 0;
+      let beastStance = '';
+      for (let i = 0; i < world.actors.length; i++) {
+        const a = world.actors[i];
+        if (a.dead || a.owner !== hero) continue;
+        if (a.defId?.endsWith('_golem')) {
+          for (let g = 0; g < GOLEM_INVOCATIONS.length; g++) {
+            if (GOLEM_INVOCATIONS[g].monsterId === a.defId) golemMask |= (1 << g);
+          }
+        } else if (!beastStance && a.companion) {
+          beastStance = a.standingOrder?.kind ?? 'stance:defensive';
+        }
+      }
+      memo = this.liveSummonStampMemo = { world, time: world.time, hero, golemMask, beastStance };
+    }
+    if (nodeId === 'spec_golem_renewal') {
+      let ownedMask = 0;
+      for (let g = 0; g < GOLEM_INVOCATIONS.length; g++) {
+        const sid = GOLEM_INVOCATIONS[g].skillId;
+        if (seat.meta.knownSkills.has(sid) || hero.skills.some(s => s?.def.id === sid)) ownedMask |= (1 << g);
+      }
+      return `g:${ownedMask}:${memo.golemMask}`;
+    }
+    return `b:${memo.beastStance}`;
   }
 
   private getPassiveRefundCache(
@@ -9662,6 +9796,14 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   private renderPassiveNodeDetails(node: PassiveNode, seat: ReturnType<UI['panelSeat']>, extended: boolean): string {
     const baseRows = PASSIVE_NODE_DETAILS[node.id];
     if (!baseRows?.length) return '';
+    const inspecting = inspectionEnabled();
+    if (!extended && !inspecting) {
+      const st = this.getSettings();
+      const inspectKey = st.keybinds.inspectTooltips;
+      return inspectKey && !st.inspectionAlways
+        ? `<div class="tt-alt-hint">Hold ${esc(keyDisplay(inspectKey))} for breakdown</div>`
+        : '';
+    }
     let rowsHtml = '';
     if (node.id === 'spec_golem_renewal') {
       const world = this.getWorld();
@@ -9735,27 +9877,37 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   private passiveNodeTooltip(nodeId: string, extended?: boolean): TooltipContent | null {
     const node = PASSIVE_NODES[nodeId];
     if (!node) return null;
+    const world = this.getWorld();
     const seat = this.panelSeat(this.passiveTree);
     const m = seat.meta;
+    const hero = world.seatHero(seat);
     const mainStar = !DEV.passiveTreeEditor && this.treeRealm === MAIN_REALM;
     const ringRot = sanitizeRingRotations(mainStar ? m.ringRotations : undefined);
     const isAllocated = m.allocated.has(node.id);
-    const worldRefusal = isAllocated ? this.getWorld().passiveRefundRefusal(seat) : null;
+    const worldRefusal = isAllocated ? world.passiveRefundRefusal(seat) : null;
     let cacheEntryKey = '';
     if (!DEV.passiveTreeEditor) {
       let realmPtsSig = '';
       for (const rk in m.realmPoints) realmPtsSig += `${rk}=${m.realmPoints[rk]};`;
-      const stateStamp = `${this.passiveHoverStateKey(seat, m, ringRot)}|${this.treeRealm}|${this.treeRefundMode ? 1 : 0}|${m.passivePoints}|${m.vocationPoints}|${this.getWorld().seatHero(seat).level}:${m.knownSkills.size}|${realmPtsSig}`;
+      const stateStamp = `${this.passiveHoverStateKey(seat, m, ringRot)}|${this.treeRealm}|${this.treeRefundMode ? 1 : 0}|${m.passivePoints}|${m.vocationPoints}|${hero.level}:${hero.sheet.revision}:${m.knownSkills.size}|${realmPtsSig}`;
       if (this.passiveNodeTipCache.stamp !== stateStamp) {
         this.passiveNodeTipCache.stamp = stateStamp;
         this.passiveNodeTipCache.entries.clear();
       }
-      const rOpen = realmOpen(realmOf(node), this.getWorld().ledger) ? 1 : 0;
+      const rOpen = realmOpen(realmOf(node), world.ledger) ? 1 : 0;
       const st = this.getSettings();
-      const liveBranchNode = nodeId === 'spec_golem_renewal' || nodeId === 'spec_beast_conduct';
-      cacheEntryKey = liveBranchNode ? '' : `${nodeId}|${extended ? 1 : 0}|${rOpen}|${st.keybinds.inspectTooltips}:${st.inspectionAlways ? 1 : 0}|${worldRefusal ?? ''}`;
-      if (cacheEntryKey && this.passiveNodeTipCache.entries.has(cacheEntryKey)) {
-        return this.passiveNodeTipCache.entries.get(cacheEntryKey)!;
+      const liveBranchStamp = (nodeId === 'spec_golem_renewal' || nodeId === 'spec_beast_conduct')
+        ? this.liveSummonBranchStamp(nodeId, world, hero, seat)
+        : '';
+      cacheEntryKey = `${nodeId}|${extended ? 1 : 0}|${rOpen}|${st.keybinds.inspectTooltips}:${st.inspectionAlways ? 1 : 0}|${worldRefusal ?? ''}|${liveBranchStamp}`;
+      if (this.passiveNodeTipCache.entries.has(cacheEntryKey)) {
+        const cached = this.passiveNodeTipCache.entries.get(cacheEntryKey)!;
+        const needsAltUpgrade = !extended
+          && inspectionEnabled()
+          && !!PASSIVE_NODE_DETAILS[nodeId]?.length
+          && !!cached
+          && !cached.description.includes('tt-alt-detail');
+        if (!needsAltUpgrade) return cached;
       }
     }
     const adjacency = rotatedPassiveAdjacency(ringRot);
@@ -9978,6 +10130,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     this.closeChoicePopup();
     const panes = this.openSkillTreePanes().filter(p => !skillId || p.skillId === skillId);
     for (const pane of panes) this.renderSkillTreePane(pane);
+    if (panes.length) this.folioStrip.invalidate();
   }
 
   private renderSkillTreePane(pane: SkillTreePane): void {
@@ -10459,7 +10612,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     // hand's state turns (the vendor counter's ticker idiom).
     if (this.bountyTicker === null) {
       this.bountyTicker = window.setInterval(() => {
-        if (!this.bountiesOpen || this.bountyGestureActive) return;
+        if (!this.bountiesOpen || this.bountyGestureActive || this.bountyMenu.classList.contains(FOLIO_SHELVED_CLASS) || document.hidden) return;
         const v = this.getWorld().bountyBoardView(this.bountyBoardId);
         const fp = this.bountyViewFingerprint(v); // bounty approach locks and reward/level copy can change without new ids
         if (fp !== this.bountyFingerprint) { this.refreshBounties(); return; }
@@ -10484,6 +10637,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     this.bountiesOpen = false;
     this.bountyPendingTake = null;
     this.bountyGestureActive = false;
+    this.flushBountyPoses();
     if (this.bountyBoardResizeObs) {
       this.bountyBoardResizeObs.disconnect();
       this.bountyBoardResizeObs = null;
@@ -10515,7 +10669,13 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     } catch { /* ignore storage quota or private mode */ }
   }
 
-  private persistBountyPoses(): void {
+  private flushBountyPoses(): void {
+    if (this.bountyPersistTimer) {
+      window.clearTimeout(this.bountyPersistTimer);
+      this.bountyPersistTimer = 0;
+    }
+    if (!this.bountyPosesDirty) return;
+    this.bountyPosesDirty = false;
     try {
       const entries = [...this.bountyNotePoses.entries()].slice(-64);
       if (this.bountyNotePoses.size > 64) {
@@ -10523,6 +10683,19 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       }
       window.localStorage?.setItem('hollow_wake_bounty_poses_v1', JSON.stringify(Object.fromEntries(entries)));
     } catch { /* ignore storage errors */ }
+  }
+
+  private persistBountyPoses(debounced = false): void {
+    this.bountyPosesDirty = true;
+    if (!debounced) {
+      this.flushBountyPoses();
+      return;
+    }
+    if (this.bountyPersistTimer) return;
+    this.bountyPersistTimer = window.setTimeout(() => {
+      this.bountyPersistTimer = 0;
+      this.flushBountyPoses();
+    }, 200);
   }
 
   private hashBountyPoseSeed(str: string): number {
@@ -10547,9 +10720,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     if (existing) {
       if (offer.locked && existing.z < 1000) {
         existing.z = ++this.bountyPinnedZ;
+        this.bountyPosesDirty = true;
       } else if (!offer.locked && existing.z >= 1000) {
         existing.z = ++this.bountyUnpinnedZ;
         if (this.bountyUnpinnedZ >= 980) this.bountyUnpinnedZ = 100;
+        this.bountyPosesDirty = true;
       }
       return existing;
     }
@@ -10616,39 +10791,62 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     }
     const pose = { nx: bestNx, ny: bestNy, rot, z };
     this.bountyNotePoses.set(key, pose);
+    this.bountyPosesDirty = true;
     return pose;
+  }
+
+  private positionBountyScrap(scrap: HTMLElement, bw: number, bh: number): void {
+    const padX = 10, padY = 8;
+    const nx = Number(scrap.dataset.nx ?? 0.5);
+    const ny = Number(scrap.dataset.ny ?? 0.2);
+    const rot = Number(scrap.dataset.rot ?? 0);
+    const sx = padX + nx * Math.max(0, bw - 204 - padX * 2) + 80;
+    const sy = padY + ny * Math.max(0, bh - 185 - padY * 2) + 2;
+    scrap.style.left = `${Math.round(sx)}px`;
+    scrap.style.top = `${Math.round(sy)}px`;
+    scrap.style.transform = `rotate(${rot}deg)`;
   }
 
   private layoutBountyBoardNotes(): void {
     const board = this.bountyMenu.querySelector<HTMLElement>('.bounty-corkboard');
     if (!board) return;
+    // Strict read pass first so writing note/scrap styles never interleaves forced reflows.
     const bw = board.clientWidth || 640;
     const bh = board.clientHeight || 438;
     const padX = 10, padY = 8;
-    board.querySelectorAll<HTMLElement>('.bounty-torn-scrap').forEach(scrap => {
-      const nx = Number(scrap.dataset.nx ?? 0.5);
-      const ny = Number(scrap.dataset.ny ?? 0.2);
-      const rot = Number(scrap.dataset.rot ?? 0);
-      const sx = padX + nx * Math.max(0, bw - 204 - padX * 2) + 80;
-      const sy = padY + ny * Math.max(0, bh - 185 - padY * 2) + 2;
-      scrap.style.left = `${Math.round(sx)}px`;
-      scrap.style.top = `${Math.round(sy)}px`;
-      scrap.style.transform = `rotate(${rot}deg)`;
-    });
-    board.querySelectorAll<HTMLElement>('.bounty-note').forEach(note => {
+    const scraps = board.querySelectorAll<HTMLElement>('.bounty-torn-scrap');
+    const notes = board.querySelectorAll<HTMLElement>('.bounty-note');
+    const noteMetrics: {
+      note: HTMLElement;
+      pose: { nx: number; ny: number; rot: number; z: number };
+      nw: number;
+      nh: number;
+    }[] = [];
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
       const id = note.dataset.bountyNoteId;
-      if (!id) return;
+      if (!id) continue;
       const pose = this.bountyNotePoses.get(`${this.bountyBoardId}:${id}`);
-      if (!pose) return;
-      const nw = note.offsetWidth || 204;
-      const nh = note.offsetHeight || 184;
+      if (!pose) continue;
+      noteMetrics.push({
+        note,
+        pose,
+        nw: note.offsetWidth || 204,
+        nh: note.offsetHeight || 184,
+      });
+    }
+    for (let i = 0; i < scraps.length; i++) {
+      this.positionBountyScrap(scraps[i], bw, bh);
+    }
+    for (let i = 0; i < noteMetrics.length; i++) {
+      const { note, pose, nw, nh } = noteMetrics[i];
       const rangeX = Math.max(0, bw - nw - padX * 2);
       const rangeY = Math.max(0, bh - nh - padY * 2);
       note.style.left = `${Math.round(padX + pose.nx * rangeX)}px`;
       note.style.top = `${Math.round(padY + pose.ny * rangeY)}px`;
       note.style.zIndex = String(pose.z);
       note.style.setProperty('--note-rot', `${pose.rot}deg`);
-    });
+    }
   }
 
   refreshBounties(): void {
@@ -10867,7 +11065,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       const pose = this.ensureOfferPose(boardId, o, i, pinnedPoses, unpinnedPoses);
       unpinnedPoses.push({ nx: pose.nx, ny: pose.ny });
     }
-    this.persistBountyPoses();
+    if (this.bountyPosesDirty) this.flushBountyPoses();
 
     const kickerFor = (o: (typeof v.offers)[number]): string => {
       if (o.payLane === 'passive') return '✧ Starlight Writ';
@@ -11104,9 +11302,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const performTearAccept = (id: string, noteEl: HTMLElement | null, animate: boolean): void => {
       if (handFull) {
         if (noteEl) {
-          noteEl.classList.remove('is-refused');
-          void noteEl.offsetWidth;
-          noteEl.classList.add('is-refused');
+          if (noteEl.classList.contains('is-refused')) {
+            noteEl.getAnimations().forEach(a => { a.currentTime = 0; a.play(); });
+          } else {
+            noteEl.classList.add('is-refused');
+          }
         }
         world.requestMeta({ t: 'bountyAccept', id });
         return;
@@ -11126,13 +11326,15 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       }
       this.bountyGestureActive = true;
       if (boardEl && pose) {
+        const bw = boardEl.clientWidth || 640;
+        const bh = boardEl.clientHeight || 438;
         const scrap = document.createElement('div');
         scrap.className = 'bounty-torn-scrap';
         scrap.dataset.nx = String(pose.nx);
         scrap.dataset.ny = String(pose.ny);
         scrap.dataset.rot = String(pose.rot);
+        this.positionBountyScrap(scrap, bw, bh);
         boardEl.appendChild(scrap);
-        this.layoutBountyBoardNotes();
       }
       noteEl.style.zIndex = '2600';
       noteEl.classList.add('is-ripping');
@@ -11172,7 +11374,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         const step = ev.deltaY > 0 ? 2.5 : -2.5;
         pose.rot = Math.round(Math.max(-22, Math.min(22, pose.rot + step)) * 10) / 10;
         note.style.setProperty('--note-rot', `${pose.rot}deg`);
-        this.persistBountyPoses();
+        this.persistBountyPoses(true);
       }, { passive: false });
 
       note.addEventListener('pointerdown', (ev) => {
@@ -11201,57 +11403,68 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         const startClientY = ev.clientY;
         const startLeft = padX + pose.nx * rangeX;
         const startTop = padY + pose.ny * rangeY;
+        const placedLeft = Math.round(startLeft);
+        const placedTop = Math.round(startTop);
+        const creaseEl = note.querySelector<HTMLElement>('.bounty-tear-crease');
         const scale = uiScaleNow() || 1;
         let lastClientX = ev.clientX;
+        let lastClampedTop = startTop;
         let swayDeg = 0;
         let tearArmed = false;
+        let lastTearHot = false;
 
-        note.setPointerCapture?.(ev.pointerId);
+        try { note.setPointerCapture?.(ev.pointerId); } catch { /* synthetic event */ }
         const onMove = (me: PointerEvent): void => {
           const dx = (me.clientX - startClientX) / scale;
           const dy = (me.clientY - startClientY) / scale;
           const vx = (me.clientX - lastClientX) / scale;
           lastClientX = me.clientX;
           swayDeg = Math.max(-4.8, Math.min(4.8, swayDeg * 0.65 + vx * 0.22));
-          note.style.setProperty('--drag-sway', `${swayDeg.toFixed(2)}deg`);
 
           const rawLeft = startLeft + dx;
           const rawTop = startTop + dy;
           const clampedLeft = Math.max(padX, Math.min(padX + rangeX, rawLeft));
           const maxPullOver = handFull ? 16 : 64;
           const clampedTop = Math.max(padY, Math.min(padY + rangeY + maxPullOver, rawTop));
+          lastClampedTop = clampedTop;
           pose.nx = Math.max(0, Math.min(1, (clampedLeft - padX) / rangeX));
           pose.ny = Math.max(0, Math.min(1, (Math.min(padY + rangeY, clampedTop) - padY) / rangeY));
-          note.style.left = `${Math.round(clampedLeft)}px`;
-          note.style.top = `${Math.round(clampedTop)}px`;
+          note.style.transform = `translate3d(${(clampedLeft - placedLeft).toFixed(1)}px, ${(clampedTop - placedTop).toFixed(1)}px, 0) rotate(${(pose.rot + swayDeg).toFixed(2)}deg)`;
 
           const overBottom = rawTop - (padY + rangeY);
           const tearProgress = !handFull && dy > 10 && overBottom > 0 ? Math.min(1, overBottom / 24) : 0;
-          note.style.setProperty('--tear-t', tearProgress.toFixed(2));
+          if (creaseEl) creaseEl.style.opacity = tearProgress > 0 ? tearProgress.toFixed(2) : '';
           tearArmed = dy > 26 && overBottom > 22;
-          note.classList.toggle('is-tear-Armed', tearArmed && !handFull);
-          boardEl.classList.toggle('is-tear-hot', tearArmed && !handFull);
+          const tearHot = tearArmed && !handFull;
+          if (tearHot !== lastTearHot) {
+            lastTearHot = tearHot;
+            note.classList.toggle('is-tear-Armed', tearHot);
+            boardEl.classList.toggle('is-tear-hot', tearHot);
+          }
         };
         const finish = (ue: PointerEvent, cancelled: boolean): void => {
           note.removeEventListener('pointermove', onMove);
           note.removeEventListener('pointerup', onUp);
           note.removeEventListener('pointercancel', onCancel);
-          note.releasePointerCapture?.(ue.pointerId);
+          try { note.releasePointerCapture?.(ue.pointerId); } catch { /* synthetic event */ }
           note.classList.remove('is-lifted', 'is-tear-Armed');
-          note.style.setProperty('--drag-sway', '0deg');
-          note.style.setProperty('--tear-t', '0');
+          note.style.transform = '';
+          if (creaseEl) creaseEl.style.opacity = '';
           boardEl.classList.remove('is-dragging-note', 'is-tear-hot');
           this.bountyGestureActive = false;
+          const committedLeft = Math.round(padX + pose.nx * rangeX);
+          const committedTop = Math.round(padY + pose.ny * rangeY);
+          note.style.left = `${committedLeft}px`;
+          note.style.top = `${committedTop}px`;
           if (!cancelled && tearArmed) {
-            if (handFull) {
-              this.layoutBountyBoardNotes();
-              performTearAccept(id, note, true);
-              return;
+            if (!handFull) {
+              const pullOffset = Math.max(0, Math.round(lastClampedTop - committedTop));
+              if (pullOffset > 0) note.style.setProperty('--pull-y', `${pullOffset}px`);
             }
+            this.persistBountyPoses();
             performTearAccept(id, note, true);
             return;
           }
-          note.style.top = `${Math.round(padY + pose.ny * rangeY)}px`;
           note.style.zIndex = String(pose.z);
           this.persistBountyPoses();
         };
@@ -11316,8 +11529,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         if (!note) return;
         ev.stopPropagation();
         const id = btn.dataset.bountyAccept!;
+        const pose = this.bountyNotePoses.get(`${boardId}:${id}`);
+        const creaseEl = note.querySelector<HTMLElement>('.bounty-tear-crease');
         const startY = ev.clientY;
         const scale = uiScaleNow() || 1;
+        let lastPullY = 0;
         let ripped = false;
         this.bountyGestureActive = true;
         btn.setPointerCapture?.(ev.pointerId);
@@ -11325,12 +11541,14 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         const onMove = (me: PointerEvent): void => {
           if (ripped) return;
           const dy = Math.max(0, (me.clientY - startY) / scale);
-          note.style.setProperty('--pull-y', `${Math.min(26, dy * 0.65).toFixed(1)}px`);
-          note.style.setProperty('--tear-t', Math.min(1, dy / 24).toFixed(2));
+          lastPullY = Math.min(26, dy * 0.65);
+          note.style.transform = `translate3d(0, ${lastPullY.toFixed(1)}px, 0) rotate(${pose?.rot ?? 0}deg)`;
+          if (creaseEl) creaseEl.style.opacity = Math.min(1, dy / 24).toFixed(2);
           if (dy >= 24) {
             ripped = true;
             tearHandledByPull = true;
             cleanup(me);
+            note.style.setProperty('--pull-y', `${lastPullY.toFixed(1)}px`);
             performTearAccept(id, note, true);
           }
         };
@@ -11339,9 +11557,10 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           btn.removeEventListener('pointerup', onUp);
           btn.removeEventListener('pointercancel', onCancel);
           btn.releasePointerCapture?.(ue.pointerId);
+          note.style.transform = '';
+          if (creaseEl) creaseEl.style.opacity = '';
           if (!ripped) {
             note.style.setProperty('--pull-y', '0px');
-            note.style.setProperty('--tear-t', '0');
             this.bountyGestureActive = false;
           }
         };
@@ -12965,8 +13184,10 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       const pct = Math.min(100, Math.round(((acc.lifetimeCredits - prev) / Math.max(1, next - prev)) * 100));
       const reasonFace = (r: RunRecord): string =>
         r.reason === 'retire' ? '⚑ retired' : r.reason === 'forfeit' ? '↩ ended' : '☠ fell';
+      const clsById = new Map(CLASSES.map(c => [c.id, c] as const));
+      const dateFmt = new Intl.DateTimeFormat();
       const rowHtml = (r: RunRecord, i: number): string => {
-        const cls = CLASSES.find(c => c.id === r.classId);
+        const cls = clsById.get(r.classId);
         const who = r.name && r.name !== (cls?.name ?? '') ? `${esc(r.name)} <span class="chron-cls">${esc(cls?.name ?? r.classId)}</span>` : esc(cls?.name ?? r.classId);
         return `
           <div class="chron-row${r.at === latestAt ? ' chron-latest' : ''}">
@@ -12978,7 +13199,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
             <span class="chron-reason" data-label="End">${reasonFace(r)}</span>
             <span class="chron-ess" data-label="${META_CURRENCY_LABEL}" title="${META_CURRENCY_LABEL} minted at the reckoning">${r.essence}</span>
             <span class="chron-ren" data-label="Renown" title="Renown — the journey score">${r.renown}</span>
-            <span class="chron-when" data-label="When">${new Date(r.at).toLocaleDateString()}</span>
+            <span class="chron-when" data-label="When">${dateFmt.format(r.at)}</span>
           </div>`;
       };
       const sortBtn = (id: typeof sort, label: string): string =>
@@ -13842,7 +14063,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     if (frontBanners?.length && !frontBanners.some(b => b.id === this.frontBannerPreviewId)) {
       this.frontBannerPreviewId = frontBanners.find(b => b.id === acc.memoryBannerId)?.id ?? frontBanners[0].id;
     }
-    this.startMenu.innerHTML = frontScreenHtml({
+    replaceAbilityPanelHtml(this.startMenu, frontScreenHtml({
       firstLife: sceneDue(acc, 'prologue'),
       accountLevel: acc.level,
       lifetimeEssence: acc.lifetimeCredits,
@@ -13857,7 +14078,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       resume: cont ? { name: cont.name || className, className, level: cont.level, mode: modeById(cont.modeId).name } : undefined,
       banners: frontBanners,
       activeBannerId: this.frontBannerPreviewId,
-    });
+    }));
     this.startMenu.querySelectorAll<HTMLButtonElement>('[data-front-banner-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         this.frontBannerPreviewId = btn.dataset.frontBannerTab;

@@ -53,6 +53,8 @@ export class NpcConversationUI implements DialogueWorkspace {
   private scene = -1;
   private activity: string | null = null;
   private signature = '';
+  private lastDirtyStamp = '';
+  private lastDirtyClock = -1;
   private toolbar: HTMLElement;
   private body: HTMLElement;
   private status: HTMLElement;
@@ -92,7 +94,7 @@ export class NpcConversationUI implements DialogueWorkspace {
       if (button.hasAttribute('data-conversation-shop')) { this.host.shop(this.speakerId); return; }
       if (button.hasAttribute('data-conversation-inventory')) { this.host.inventory(); return; }
       if (button.dataset.conversationActivity) {
-        this.activity = button.dataset.conversationActivity; this.signature = ''; this.status.textContent = ''; this.draw(); return;
+        this.activity = button.dataset.conversationActivity; this.signature = ''; this.lastDirtyStamp = ''; this.status.textContent = ''; this.draw(); return;
       }
       this.perform(button);
     });
@@ -100,14 +102,39 @@ export class NpcConversationUI implements DialogueWorkspace {
 
   reset(): void {
     this.world = null; this.speakerId = -1; this.scene = -1; this.activity = null; this.signature = '';
+    this.lastDirtyStamp = ''; this.lastDirtyClock = -1;
     this.toolbar.replaceChildren(); this.body.replaceChildren(); this.status.textContent = '';
   }
-  back(): void { this.activity = null; this.signature = ''; this.status.textContent = ''; this.draw(); }
+  back(): void { this.activity = null; this.signature = ''; this.lastDirtyStamp = ''; this.status.textContent = ''; this.draw(); }
   sync(world: World, speakerId: number): void {
     if (world !== this.world || speakerId !== this.speakerId || world.dialogueScene !== this.scene) {
       this.reset(); this.world = world; this.speakerId = speakerId; this.scene = world.dialogueScene;
     }
+    const fastStamp = this.computeDirtyStamp(world, speakerId);
+    const clockBucket = Math.floor((typeof performance !== 'undefined' ? performance.now() : Date.now()) / 250);
+    if (this.signature !== '' && fastStamp === this.lastDirtyStamp && clockBucket === this.lastDirtyClock) {
+      return;
+    }
+    this.lastDirtyStamp = fastStamp;
+    this.lastDirtyClock = clockBucket;
     this.draw();
+  }
+  private computeDirtyStamp(w: World, speakerId: number): string {
+    let questSum = 0;
+    for (let i = 0; i < w.activeQuests.length; i++) {
+      const aq = w.activeQuests[i];
+      questSum = (questSum * 31 + aq.questId.length * 7 + aq.zoneId.length * 3 + (aq.fieldDone ? 2 : 0) + (aq.directionsKnown ? 1 : 0)) | 0;
+    }
+    let itemSum = 0;
+    const items = w.meta.items;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      itemSum = (itemSum * 31 + it.uid + it.affixes.length * 5) | 0;
+    }
+    const p = w.player;
+    const posBucket = `${Math.round(p.pos.x) >> 4},${Math.round(p.pos.y) >> 4}`;
+    const workLen = this.host.work?.().length ?? 0;
+    return `${speakerId}|${this.activity ?? ''}|${w.zone.id}|${w.activeQuests.length}:${questSum}|${w.completedQuests.size}:${w.completedObjectives.size}|${w.account.features.size}|${items.length}:${itemSum}|${w.meta.knownSkills.size}|${w.ledger.mireille_flasks_given ?? 0}|${p.level}:${w.meta.vocations.join(',')}:${posBucket}:${workLen}`;
   }
   private valid(): boolean {
     const w = this.world;
@@ -172,6 +199,6 @@ export class NpcConversationUI implements DialogueWorkspace {
     } else if (d.conversationImbue && q.imbues.some(r => r.questId === d.conversationImbue && r.items.some(i => i.uid === Number(d.uid) && i.options.some(a => a.id === d.affix))))
       w.requestMeta({ t: 'questImbue', questId: d.conversationImbue, uid: Number(d.uid), affixId: d.affix! });
     else return;
-    this.host.changed(); this.changed(); this.signature = ''; this.draw();
+    this.host.changed(); this.changed(); this.signature = ''; this.lastDirtyStamp = ''; this.draw();
   }
 }

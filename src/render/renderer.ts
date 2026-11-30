@@ -4,20 +4,20 @@ import { CastBarOverlay, prepareCastBar } from './vis/castBars';
 import { CastBarContrast } from './vis/castBarContrast';
 import { ALTAR_BODY } from '../engine/altarBodies';
 import { visibilityDiagnosticsEnabled, visibilityRecord, visibilityCaptureSurfaces } from './vis/visibilityDiagnostics';
-import { drawStatusReadout, statusReadoutRows, statusReadoutAnchor } from './vis/statusReadout';
+import { drawStatusReadout, statusReadoutRows, statusReadoutAnchor, type StatusReadoutRow } from './vis/statusReadout';
 import { CombatTextLayout, combatBodyRect } from './vis/combatFocus';
 import { damageTextRows, damageTextAlpha } from './vis/damageText';
 import { RewardLabelLayout } from './vis/rewardLabels';
 import { combatTargetStrength } from './vis/combatTargets';
 import { drawBuffReadout } from './vis/buffReadout';
-import { skillBarSupportMarks, supportCaption, supportMarks, supportMeters, type SupportMark } from '../engine/supportPresentation';
+import { skillBarSupportMarks, supportCaption } from '../engine/supportPresentation';
 import { drawSupportCounter, counterGroupHint } from './vis/supportCounters';
 import { compactChargeCounters, drawCounterLinks } from './vis/supportCounterLayout';
 import { drawSupportRail, drawSupportMeter } from './vis/supportRail';
 import { drawCountSeal } from './vis/hotbarSeals';
 import { buffIconRect, drawBuffTile, buffAuxiliaryLift } from './vis/buffIcons';
 import { buffAddendum } from './vis/buffAddendum';
-import { buffRows, buffRowDetails } from '../engine/buffPresentation';
+import { buffMantleRows, buffRows, buffRowDetails } from '../engine/buffPresentation';
 import { drawBuffMantle } from './vis/buffMantle';
 import { drawSkillIcon, type SkillIconFace } from './skillIcons';
 import { statusIcons, layoutStatusIcons, drawStatusIcons, drawStatusIconHover, type StatusIconHover } from './vis/statusIcons';
@@ -218,7 +218,7 @@ import './vis/projectileEndVoice';
 import { PROJECTILE_END_STYLE } from '../data/projectileEndings';
 import './vis/attackSequenceVoice';
 import { drawSkillMark } from './vis/skillBurstVoice';
-import { mechanicMarks } from '../engine/mechanicMarks';
+import { mechanicMarks, type MechanicMark } from '../engine/mechanicMarks';
 import { drawDeathBurstMark, drawMechanicField, drawMechanicLink, drawMechanicMarks } from './vis/mechanicVisuals';
 import './vis/skillStrikeVoice';
 import { drawLightningTrace } from './vis/lightningVoice';
@@ -275,7 +275,9 @@ const PACK_LINK_STYLE_OF: LinkStyleOf = defId =>
   (defId ? MONSTERS[defId]?.bond?.link : undefined);
 /** Reused dash arrays — set once, mutated in place (no per-link alloc). */
 const EMPTY_DASH: number[] = [];
+const ECHO_DASH = [4, 3];
 const PACK_DASH: number[] = [0, 0];
+const SURVIVAL_RESOURCE_LIST = Object.values(SURVIVAL_RESOURCES);
 const EMPTY_ANATOMY_CUE: AnatomyCueState = { weakpoints: [], parts: [], segments: [] };
 const SHRINE_STONE_RAMP = rampOf('#5a5a66', materialOf('stone'));
 const ALTAR_STONE_RAMP = rampOf('#565662', materialOf('stone'));
@@ -773,12 +775,40 @@ export class Renderer {
   private frameFx: ActiveFx[] = [];
   private inRenderPass = false;
   private framePressureMap = new Map<Actor, AfflictionPressure>();
+  private frameMechanicMarksMap = new Map<Actor, readonly MechanicMark[]>();
+  private frameStatusReadoutMap = new Map<Actor, StatusReadoutRow[]>();
+
+  private clearFrameActorMaps(): void {
+    (this.framePressureMap ??= new Map()).clear();
+    (this.frameMechanicMarksMap ??= new Map()).clear();
+    (this.frameStatusReadoutMap ??= new Map()).clear();
+  }
 
   private pressureOf(a: Actor): AfflictionPressure {
     const map = (this.framePressureMap ??= new Map());
     let hit = map.get(a);
     if (hit === undefined) {
       hit = afflictionPressureOf(a);
+      map.set(a, hit);
+    }
+    return hit;
+  }
+
+  private mechanicMarksOf(a: Actor, now: number): readonly MechanicMark[] {
+    const map = (this.frameMechanicMarksMap ??= new Map());
+    let hit = map.get(a);
+    if (hit === undefined) {
+      hit = mechanicMarks(a, now);
+      map.set(a, hit);
+    }
+    return hit;
+  }
+
+  private statusReadoutRowsOf(a: Actor): StatusReadoutRow[] {
+    const map = (this.frameStatusReadoutMap ??= new Map());
+    let hit = map.get(a);
+    if (hit === undefined) {
+      hit = statusReadoutRows(a.statuses, this.pressureOf(a), a.dead || a.downed);
       map.set(a, hit);
     }
     return hit;
@@ -848,7 +878,7 @@ export class Renderer {
 
   private *renderStages(world: World, cooperative: boolean): Generator<void, void, unknown> {
     this.inRenderPass = true;
-    (this.framePressureMap ??= new Map()).clear();
+    this.clearFrameActorMaps();
     try {
     const { ctx, canvas } = this;
     const w = canvas.width, h = canvas.height;
@@ -2759,7 +2789,7 @@ export class Renderer {
     this.survVeilPrevT = now;
     const pulseOn = this.getSettings?.().lowLifePulse ?? true;
     let squeezing = false;
-    for (const def of Object.values(SURVIVAL_RESOURCES)) {
+    for (const def of SURVIVAL_RESOURCE_LIST) {
       const spec = def.vignette;
       if (!spec) continue;                               // absent == identical
       const cur = p.survival.get(def.id);
@@ -6644,17 +6674,17 @@ export class Renderer {
       if (a.facing !== 0) ctx.rotate(-a.facing);
     }
     if (bodyCues.length > 0) drawStatusBodyCue(ctx, look, bodyCues, world.time + a.id * .731, true);
-    drawMechanicMarks(ctx, mechanicMarks(a,world.time), a.radius, world.time);
+    drawMechanicMarks(ctx, this.mechanicMarksOf(a, world.time), a.radius, world.time);
     if (ownCastPreparation) drawCastPreparation(ctx, ownCastPreparation, castPreparationColor, 'front');
     ctx.restore();
     if (a.construct?.kind === 'echo') {
-      ctx.setLineDash([4, 3]);
+      ctx.setLineDash(ECHO_DASH);
       ctx.strokeStyle = 'rgba(255,255,255,0.55)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, a.radius + 2.5, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.setLineDash(EMPTY_DASH);
     }
 
     // Keep the legacy treatment for unprofiled custom statuses and buffs.
@@ -6874,7 +6904,7 @@ export class Renderer {
     }
     if (!hudBuffBearer && !a.dead && !a.downed && (a.buffPresentation?.length || a.buffs.size || a.charges.size || a.statuses.length || a.passiveBuffGrants?.gates.length)) {
       ctx.save(); ctx.globalAlpha = baseAlpha;
-      drawBuffMantle(ctx, buffRows(a), a.radius, a.facing, world.time + a.id * .731);
+      drawBuffMantle(ctx, buffMantleRows(a), a.radius, a.facing, world.time + a.id * .731);
       ctx.restore();
     }
     const hasAnatomy = a.anatomyCues !== undefined
@@ -8436,7 +8466,7 @@ export class Renderer {
   private hudMinionCounts?: Map<string, number>;
 
   private drawHud(world: World): void {
-    if (!this.inRenderPass) (this.framePressureMap ??= new Map()).clear();
+    if (!this.inRenderPass) this.clearFrameActorMaps();
     this.statusIconRects.length = 0; this.statusIconHover = undefined;
     this.hudSlotRects.length = 0; // THE PRESSABLE BAR's ledger — this frame's rects only
     this.hudOrbRects.length = 0;
@@ -8495,7 +8525,7 @@ export class Renderer {
         : w - inset - totalW - orbGap - orbR * 2;
     const procCues = p.downed ? [] : procCueRows(p);
     const allBuffs = buffRows(p);
-    const supports = skillBarSupportMarks(world, p, false);
+    const supports = skillBarSupportMarks(world, p);
     const counterRows=slot>=VIS_CFG.buffMagazine.minFaceWidth ? supports : supports.map((marks,i)=>compactChargeCounters(marks,slot,()=>{
       const inst=p.skills[i]!;
       const payload=payloadCues.find(row=>row.kind==='ammo' && row.skillId===inst.def.id);
@@ -8613,6 +8643,7 @@ export class Renderer {
       }
     }
     let hudPoolRows: ReturnType<typeof poolCueRows> | undefined;
+    const fermActive = p.sheet.get('fermentPower') > 0 || p.sheet.get('fermentAoe') > 0 || p.gaugeReferenced('ferment');
     for (let i = 0; i < p.skills.length; i++) {
       const x = bx + i * (slot + gap);
       const inst = p.skills[i];
@@ -9069,7 +9100,6 @@ export class Renderer {
             : h.rebirth !== undefined ? h.rebirth.toFixed(1) + 's hatch' : 'Hive ready';
           ctx.fillText(label, x + slot / 2, buffAuxY - 50);
         }
-        const fermActive = p.sheet.get('fermentPower') > 0 || p.sheet.get('fermentAoe') > 0 || p.gaugeReferenced('ferment');
         const fermStacks = fermActive ? p.fermentStacks(inst) : 0;
         const fermRaw = fermActive && p.fermentInterval(inst) > 0 ? Math.min(5, Math.max(0, inst.state?.fermentT ?? 0)) : 0;
         if (fermRaw > 0.05) {
@@ -9104,7 +9134,8 @@ export class Renderer {
 
     // Compact debuffs sit over Life, away from the body and the buff lane.
     const statusLeft = anchor === 'right' ? w / 2 : 0, statusRight = anchor === 'left' ? w / 2 : w;
-    const debuffRects = layoutStatusIcons(statusIcons(p.statuses, this.pressureOf(p), p.dead || p.downed, mechanicMarks(p, world.time)),
+    const debuffRects = layoutStatusIcons(
+      statusIcons(p.statuses, this.pressureOf(p), p.dead || p.downed, this.mechanicMarksOf(p, world.time), this.statusReadoutRowsOf(p)),
       {x:lifeX,y:orbY,radius:orbR}, statusLeft, statusRight);
     drawStatusIcons(ctx, debuffRects, us);
     for (const rect of debuffRects) {
@@ -9123,8 +9154,8 @@ export class Renderer {
     const hoveredBuff = (buff: (typeof allBuffs)[number], rect: ReturnType<typeof buffIconRect>, fill?: number) => {
       const mx = this.uiMouse.x, myv = this.uiMouse.y;
       if (mx >= rect.x && mx < rect.x + rect.w && myv >= rect.y && myv < rect.y + rect.h) {
-        const lines = buffRowDetails(p,buff);
-        if (fill !== undefined) lines.push('Stored power · ' + Math.round(fill*100) + '%');
+        const baseLines = buffRowDetails(p,buff);
+        const lines = fill !== undefined ? [...baseLines, 'Stored power · ' + Math.round(fill*100) + '%'] : baseLines;
         return { x:rect.x+rect.w/2, y:rect.y, lines };
       }
     };
@@ -9132,22 +9163,8 @@ export class Renderer {
     for (const {mark,rect} of addendum.meters) {
       drawSupportMeter(ctx,mark,rect,cosmeticHotbarStyle);
       if (this.uiMouse.x>=rect.x && this.uiMouse.x<rect.x+rect.w && this.uiMouse.y>=rect.y && this.uiMouse.y<rect.y+rect.h) {
-        let fullMark = mark;
-        const slotIdx = counterRows.findIndex(ms => ms.includes(mark));
-        const hoveredInst = slotIdx >= 0 ? p.skills[slotIdx] : null;
-        if (hoveredInst) {
-          const localIdx = supportMeters(counterRows[slotIdx]!).indexOf(mark);
-          let fullRow: readonly SupportMark[] = supportMarks(world, p, hoveredInst);
-          if (slot < VIS_CFG.buffMagazine.minFaceWidth) {
-            fullRow = compactChargeCounters(fullRow, slot, () => {
-              const payload = payloadCues.find(row => row.kind === 'ammo' && row.skillId === hoveredInst.def.id);
-              return payload ?? { count: p.skillChargeBank(hoveredInst).count, cap: p.skillChargeCap(hoveredInst) };
-            });
-          }
-          fullMark = supportMeters(fullRow)[localIdx] ?? mark;
-        }
-        const lines=[fullMark.name,supportCaption(fullMark).split(' · ').slice(1).join(' · ')];
-        const hint=counterGroupHint(fullMark,rect);
+        const lines=[mark.name,supportCaption(mark).split(' · ').slice(1).join(' · ')];
+        const hint=counterGroupHint(mark,rect);
         if(hint) lines.push(hint);
         hoverLabel={x:rect.x+rect.w/2,y:rect.y,lines};
       }
@@ -9370,7 +9387,7 @@ export class Renderer {
     }
     const statusReadout = this.getSettings?.().statusReadout ?? 'hover';
     if (statusReadout === 'focus' || statusReadout === 'corner') {
-      const rows = statusReadoutRows(p.statuses, this.pressureOf(p), p.dead || p.downed);
+      const rows = this.statusReadoutRowsOf(p);
       if (statusReadout === 'corner') {
         hintY = drawStatusReadout(ctx, rows, x, hintY,
           world.couchActive() ? this.uiW / 2 - 32 : this.uiW - 32, align);
@@ -9405,13 +9422,68 @@ export class Renderer {
     let bar: { pips: number; lit: number; hl: boolean } | null = null;
     let boss: Actor | undefined;
     const actors = world.actors;
-    for (let i = 0; i < actors.length; i++) {
-      const cand = actors[i];
-      const info = cand.netBossBar ?? world.bossBarInfo(cand);
+    const lastBoss = this.lastBossActor;
+    if (lastBoss && !lastBoss.dead && (actors[this.lastBossIdx] === lastBoss || (this.lastBossIdx = actors.indexOf(lastBoss)) >= 0)) {
+      const info = lastBoss.netBossBar ?? world.bossBarInfo(lastBoss);
       if (info !== null) {
-        boss = cand;
+        boss = lastBoss;
         bar = info;
-        break;
+      }
+    }
+    if (!boss) {
+      this.lastBossActor = null;
+      const aLen = actors.length;
+      const aFirst = aLen > 0 ? actors[0] : undefined;
+      const aLast = aLen > 0 ? actors[aLen - 1] : undefined;
+      if (
+        this.bossCandWorld !== world ||
+        this.bossCandZone !== world.zone ||
+        this.bossCandLen !== aLen ||
+        this.bossCandFirst !== aFirst ||
+        this.bossCandLast !== aLast
+      ) {
+        this.bossCandWorld = world;
+        this.bossCandZone = world.zone;
+        this.bossCandLen = aLen;
+        this.bossCandFirst = aFirst;
+        this.bossCandLast = aLast;
+        this.bossCandidates.length = 0;
+        this.bossCandHasStub = false;
+        for (let i = 0; i < aLen; i++) {
+          const cand = actors[i];
+          if (cand.team === 'enemy' && cand.defId === undefined) {
+            this.bossCandHasStub = true;
+            break;
+          }
+          if (cand.netBossBar !== undefined || (cand.team === 'enemy' && cand.defId !== undefined && MONSTERS[cand.defId]?.boss)) {
+            this.bossCandidates.push(cand);
+          }
+        }
+      }
+      if (this.bossCandHasStub) {
+        for (let i = 0; i < aLen; i++) {
+          const cand = actors[i];
+          const info = cand.netBossBar ?? world.bossBarInfo(cand);
+          if (info !== null) {
+            boss = cand;
+            bar = info;
+            this.lastBossActor = cand;
+            this.lastBossIdx = i;
+            break;
+          }
+        }
+      } else {
+        for (let i = 0; i < this.bossCandidates.length; i++) {
+          const cand = this.bossCandidates[i];
+          const info = cand.netBossBar ?? world.bossBarInfo(cand);
+          if (info !== null) {
+            boss = cand;
+            bar = info;
+            this.lastBossActor = cand;
+            this.lastBossIdx = actors.indexOf(cand);
+            break;
+          }
+        }
       }
     }
     if (boss && bar) {
@@ -9486,6 +9558,15 @@ export class Renderer {
   /** The boss-marquee portrait memo (subject rebuilt only when the bar's
    *  owner changes — the tile itself lives in the portrait fabric's LRU). */
   private marqueeSubject: { actorId: number; subject: PortraitSubject } | null = null;
+  private lastBossActor: Actor | null = null;
+  private lastBossIdx = -1;
+  private bossCandWorld: unknown = null;
+  private bossCandZone: unknown = null;
+  private bossCandLen = -1;
+  private bossCandFirst: Actor | undefined;
+  private bossCandLast: Actor | undefined;
+  private bossCandHasStub = false;
+  private bossCandidates: Actor[] = [];
 
   /** Environmental-survival meters under an orb — one slim bar per resource the
    *  player has BELOW max (hidden when full / never-touched). Registry-driven, so a
@@ -9499,7 +9580,7 @@ export class Renderer {
     // Leave the crown clear and grow the environmental meters upward.
     let dy = 0;
     const base = VITAL_DIAL.clearance + 22;
-    for (const def of Object.values(SURVIVAL_RESOURCES)) {
+    for (const def of SURVIVAL_RESOURCE_LIST) {
       const cur = visibleSurvivalMeter(world, p, def);
       if (cur === undefined) continue;
       const fill = def.polarity === 'fill';

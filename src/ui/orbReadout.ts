@@ -5,21 +5,29 @@ import { SURVIVAL_RESOURCES, visibleSurvivalMeter } from '../world/regions';
 import { VITAL_MATERIALS, type GuardDial, type HudOrb, type VitalMaterial } from '../render/vis/vitalMaterials';
 export type OrbReadoutKey = HudOrb | GuardDial;
 export type { GuardDial, HudOrb } from '../render/vis/vitalMaterials';
+
+const SURVIVAL_RESOURCE_LIST = Object.values(SURVIVAL_RESOURCES);
+
+interface OrbFrameContext {
+  maxLife: number;
+  baseLifeRegen: number;
+}
+
 interface OrbStat {
   label: string;
-  value: (actor: Actor, world: World) => number | undefined;
-  max?: (actor: Actor) => number;
+  value: (actor: Actor, world: World, ctx: OrbFrameContext) => number | undefined;
+  max?: (actor: Actor, ctx: OrbFrameContext) => number;
   color?: string;
   material?: VitalMaterial;
-  state?: (actor: Actor) => string;
+  state?: (actor: Actor, ctx: OrbFrameContext) => string;
   rate?: boolean;
 }
 
 const LIFE_ROWS: OrbStat[] = [
-  { label: VITAL_MATERIALS.life.label, value: a => a.life, max: a => a.maxLife(), material: 'life',
-    state: a => {
+  { label: VITAL_MATERIALS.life.label, value: a => a.life, max: (_a, ctx) => ctx.maxLife, material: 'life',
+    state: (a, ctx) => {
       const bm = a.sheet.get('bastionMitigation');
-      return bm > 0 && a.life <= a.maxLife() * a.lowLifeLine()
+      return bm > 0 && a.life <= ctx.maxLife * a.lowLifeLine()
         ? `Bastion −${Math.round(Math.min(0.6, bm) * 100)}%` : '';
     } },
   { label: 'Reserved life', value: a => a.reservedLife || undefined },
@@ -38,15 +46,15 @@ const LIFE_ROWS: OrbStat[] = [
       if (t <= 0) return '';
       return a.ward <= t + 0.5 ? `Equilibrium ${t}` : `Floor ${t}`;
     } },
-  { label: 'Ward regen', material: 'ward', rate: true, value: a => {
+  { label: 'Ward regen', material: 'ward', rate: true, value: (a, _w, ctx) => {
       const raw = a.sheet.get('wardPerSec')
-        + Math.max(0, a.maxLife() - a.life) * a.sheet.get('missingLifeToWardRate')
-        + a.basePoolRegen('life') * a.sheet.get('lifeRegenToWard');
+        + Math.max(0, ctx.maxLife - a.life) * a.sheet.get('missingLifeToWardRate')
+        + ctx.baseLifeRegen * a.sheet.get('lifeRegenToWard');
       const net = raw * a.sheet.get('wardGain');
       return net >= 0.1 ? net : undefined;
     } },
   { label: VITAL_MATERIALS.absorb.label, material: 'absorb', value: a => a.absorbTotal || undefined },
-  { label: 'Base regen', value: a => a.basePoolRegen('life') || undefined, rate: true },
+  { label: 'Base regen', value: (_a, _w, ctx) => ctx.baseLifeRegen || undefined, rate: true },
 ];
 
 const MANA_ROWS: OrbStat[] = [
@@ -56,15 +64,39 @@ const MANA_ROWS: OrbStat[] = [
   { label: 'Base regen', value: a => a.basePoolRegen('mana') || undefined, rate: true },
 ];
 
+const ZERO_LIFE_CTX: OrbFrameContext = { maxLife: 0, baseLifeRegen: 0 };
+
 /** Each number keeps its DOM node and each meter its track throughout the hover. */
 export class OrbReadout {
+  private readonly key: OrbReadoutKey;
+  private readonly needsLifeCtx: boolean;
   private readonly rows;
+  private lastActor: Actor | null = null;
+  private lastRev = -1;
+  private lastLife = NaN;
+  private lastResLife = NaN;
+  private lastSeal = NaN;
+  private lastEs = NaN;
+  private lastEsRech = false;
+  private lastMana = NaN;
+  private lastResMana = NaN;
+  private lastWard = NaN;
+  private lastAbsorb = NaN;
+  private lastPoise = NaN;
+  private lastPoiseBroken = false;
+  private lastInsight = NaN;
+  private lastEndurance = NaN;
+  private lastEnduranceOver = false;
+  private lastSurvStamp = '';
+
   constructor(card: HTMLElement, key: OrbReadoutKey) {
+    this.key = key;
+    this.needsLifeCtx = key === 'life';
     const list = document.createElement('dl');
     list.className = 'orb-readout';
     let stats: OrbStat[];
     if (key === 'mana') {
-      const meters = Object.values(SURVIVAL_RESOURCES).map(def => ({
+      const meters: OrbStat[] = SURVIVAL_RESOURCE_LIST.map(def => ({
         label: def.label, color: def.color, max: () => def.max,
         value: (actor: Actor, world: World) => visibleSurvivalMeter(world, actor, def),
       }));
@@ -106,15 +138,69 @@ export class OrbReadout {
   }
 
   update(actor: Actor, world: World): void {
+    const rev = actor.sheet.revision;
+    const seal = actor.lifeSealAt ?? -1;
+    const endOver = Boolean((actor as { enduranceOvercharged?: boolean }).enduranceOvercharged);
+    let survStamp = '';
+    if (this.key === 'mana' && actor.survival) {
+      for (let i = 0; i < SURVIVAL_RESOURCE_LIST.length; i++) {
+        const v = visibleSurvivalMeter(world, actor, SURVIVAL_RESOURCE_LIST[i]);
+        survStamp += (v === undefined ? '_' : v) + ',';
+      }
+    }
+    if (
+      this.lastActor === actor &&
+      this.lastRev === rev &&
+      this.lastLife === actor.life &&
+      this.lastResLife === actor.reservedLife &&
+      this.lastSeal === seal &&
+      this.lastEs === actor.es &&
+      this.lastEsRech === actor.esRecharging &&
+      this.lastMana === actor.mana &&
+      this.lastResMana === actor.reservedMana &&
+      this.lastWard === actor.ward &&
+      this.lastAbsorb === actor.absorbTotal &&
+      this.lastPoise === actor.poise &&
+      this.lastPoiseBroken === actor.poiseBroken &&
+      this.lastInsight === actor.insight &&
+      this.lastEndurance === actor.endurance &&
+      this.lastEnduranceOver === endOver &&
+      this.lastSurvStamp === survStamp
+    ) {
+      return;
+    }
+    this.lastActor = actor;
+    this.lastRev = rev;
+    this.lastLife = actor.life;
+    this.lastResLife = actor.reservedLife;
+    this.lastSeal = seal;
+    this.lastEs = actor.es;
+    this.lastEsRech = actor.esRecharging;
+    this.lastMana = actor.mana;
+    this.lastResMana = actor.reservedMana;
+    this.lastWard = actor.ward;
+    this.lastAbsorb = actor.absorbTotal;
+    this.lastPoise = actor.poise;
+    this.lastPoiseBroken = actor.poiseBroken;
+    this.lastInsight = actor.insight;
+    this.lastEndurance = actor.endurance;
+    this.lastEnduranceOver = endOver;
+    this.lastSurvStamp = survStamp;
+
+    let ctx = ZERO_LIFE_CTX;
+    if (this.needsLifeCtx) {
+      const maxLife = actor.maxLife();
+      ctx = { maxLife, baseLifeRegen: actor.basePoolRegen('life', maxLife) };
+    }
     for (let i = 0; i < this.rows.length; i++) {
       const entry = this.rows[i];
       const { stat, row, reading, fill } = entry;
-      const n = stat.value(actor, world);
-      const max = stat.max?.(actor);
+      const n = stat.value(actor, world, ctx);
+      const max = stat.max?.(actor, ctx);
       const hide = n === undefined || (i !== 0 && max !== undefined && max <= 0);
       if (row.hidden !== hide) row.hidden = hide;
       if (n === undefined || hide) continue;
-      const state = stat.state?.(actor) ?? '';
+      const state = stat.state?.(actor, ctx) ?? '';
       const dispVal = stat.rate ? n : Math.max(0, Math.ceil(n));
       const dispMax = max === undefined ? -1 : Math.ceil(max);
       if (dispVal !== entry.lastDispVal || dispMax !== entry.lastDispMax || state !== entry.lastState) {

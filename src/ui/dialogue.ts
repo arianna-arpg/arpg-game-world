@@ -10,8 +10,9 @@ import { liveActorPortrait } from '../render/actorPortrait';
 import { drawPortraitInto } from '../render/vis/portrait';
 import { resolveSpeech, revealedChars } from '../render/vis/speech';
 import { VIS_CFG } from '../render/vis/visConfig';
-import { UI_SCALE_CFG } from './uiScale';
+import { UI_SCALE_CFG, uiScaleNow } from './uiScale';
 import { seatDialogue } from './dialogueLayout';
+import { panelMoved } from './panelmove';
 import { Z_LADDER } from './zorder';
 import { FOLIO_SHELVED_CLASS } from './folio';
 import { panelCloseHtml } from './panelClose';
@@ -80,6 +81,14 @@ export class DialogueUI {
   private lastActivityAttr = '';
   private lastNextText = '';
   private lastProgressText = '';
+  private lastPortraitSpeakerId = -1;
+  private lastPortraitAt = -Infinity;
+  private lastHudTop = NaN;
+  private lastLayoutW = -1;
+  private lastLayoutH = -1;
+  private lastLayoutScale = NaN;
+  private lastLayoutMoved = false;
+  private readonly reducedMotionQuery = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   private heldKeys = new Set<string>();
   private readonly workspace?: DialogueWorkspace;
 
@@ -227,13 +236,39 @@ export class DialogueUI {
   /** Seat before DOM hit-testing as well as after rendering a new page. */
   syncLayout(): void {
     if (this.root.hidden) return;
-    seatDialogue(this.root, this.host.hudTop());
+    const hudTop = this.host.hudTop();
+    const normHudTop = hudTop ?? -1;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const scale = uiScaleNow();
+    const moved = panelMoved(this.root);
+    if (
+      normHudTop === this.lastHudTop &&
+      vw === this.lastLayoutW &&
+      vh === this.lastLayoutH &&
+      scale === this.lastLayoutScale &&
+      moved === this.lastLayoutMoved
+    ) {
+      return;
+    }
+    this.lastHudTop = normHudTop;
+    this.lastLayoutW = vw;
+    this.lastLayoutH = vh;
+    this.lastLayoutScale = scale;
+    this.lastLayoutMoved = moved;
+    seatDialogue(this.root, hudTop);
   }
 
   setAvailable(available: boolean): void {
     this.available = available;
     const hide = !available || !this.session.reading;
-    if (this.root.hidden !== hide) this.root.hidden = hide;
+    if (this.root.hidden !== hide) {
+      this.root.hidden = hide;
+      if (!hide) {
+        this.lastHudTop = NaN;
+        this.lastPortraitAt = -Infinity;
+      }
+    }
   }
 
   private finish(offer: DialogueOffer | null): void {
@@ -252,11 +287,14 @@ export class DialogueUI {
     this.lastActivityAttr = '';
     this.lastNextText = '';
     this.lastProgressText = '';
+    this.lastPortraitSpeakerId = -1;
+    this.lastPortraitAt = -Infinity;
+    this.lastHudTop = NaN;
     this.choiceSignature = ''; this.choices.replaceChildren(); this.status.textContent = '';
     this.workspace?.reset();
   }
 
-  sync(world: World, line: NpcSpeechLine | null, focusId: number | null): void {
+  sync(world: World, line: NpcSpeechLine | null, focusId: number | null, skipLayoutIfClean = false): void {
     if (world !== this.world || this.scene !== world.dialogueScene) {
       this.reset(); this.world = world; this.scene = world.dialogueScene; this.lastTime = world.time;
     }
@@ -324,10 +362,17 @@ export class DialogueUI {
       this.rest.textContent = this.fullPage.slice(count);
     }
     this.renderControls();
-    this.syncLayout();
+    if (!skipLayoutIfClean) this.syncLayout();
     const px = Math.round(DIALOGUE_CFG.portraitSize * VIS_CFG.portrait.oversample);
-    if (this.portrait.width !== px) this.portrait.width = this.portrait.height = px;
-    drawPortraitInto(this.portrait, liveActorPortrait(actor), world.time);
+    const resized = this.portrait.width !== px;
+    if (resized) this.portrait.width = this.portrait.height = px;
+    const needInitialPaint = resized || this.lastPortraitSpeakerId !== actor.id || this.lastPortraitAt === -Infinity;
+    const reduced = this.reducedMotionQuery?.matches ?? false;
+    if (needInitialPaint || (!reduced && (world.time < this.lastPortraitAt || world.time - this.lastPortraitAt >= 1 / 30))) {
+      this.lastPortraitSpeakerId = actor.id;
+      this.lastPortraitAt = world.time;
+      drawPortraitInto(this.portrait, liveActorPortrait(actor), world.time);
+    }
   }
 
   advance(): void {
@@ -441,6 +486,7 @@ export class DialogueUI {
     if (!this.session.reading) return false;
     this.armReentry();
     this.finish(this.session.dismiss()); this.pageKey = ''; this.lastRevealedCount = -1; this.root.hidden = true;
+    this.lastPortraitSpeakerId = -1; this.lastPortraitAt = -Infinity; this.lastHudTop = NaN;
     this.workspace?.reset();
     return true;
   }

@@ -118,17 +118,82 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
   const { account } = opts;
   if (settleCosmetics(account).length) opts.save();
   let slot: CosmeticSlot = 'playerSkin', selected: string | null = null, skill = '', query = '', ownedOnly = false;
-  let note = '', frame = 0;
+  let note = '', frame = 0, lastDrawMs = -Infinity;
   let previewBody = '';
   let draftColor = '#c4b2f2';
   let activePreview: CosmeticLoadout = account.cosmetics.loadout;
   let shellEl: HTMLElement | null = null;
+  let lastCardIdsSig = '';
+  const motionQuery = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const tileCanvasCache = new Map<string, HTMLCanvasElement>();
   const save = (): void => { opts.save(); };
   // A restricted default is still equipped even without a specific skill in view.
   const effectiveId = (): string | null => skill ? cosmeticPick(account.cosmetics.loadout, slot, skill)?.id ?? null
     : account.cosmetics.loadout.slots[slot] ?? null;
   selected = effectiveId();
+
+  const paintPreviewNow = (nowMs = performance.now()): void => {
+    const canvas = root.querySelector<HTMLCanvasElement>('aside canvas');
+    if (!canvas) return;
+    const currentDef = selected ? COSMETICS[selected] : undefined;
+    drawCosmeticPreview(canvas, opts.body, activePreview, nowMs / 1000, skill || currentDef?.skills?.[0], slot, previewBody);
+  };
+
+  const shouldAnimatePreview = (): boolean => {
+    const canvas = root.querySelector<HTMLCanvasElement>('aside canvas');
+    if (!canvas || !canvas.isConnected || !root.contains(canvas) || root.classList.contains('hidden')) return false;
+    if (document.hidden || motionQuery?.matches || slot === 'hotbarSkin') return false;
+    return true;
+  };
+
+  let listenersBound = false;
+  const stopAnimation = (removeListeners = false): void => {
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    if (removeListeners && listenersBound) {
+      listenersBound = false;
+      document.removeEventListener('visibilitychange', onVisibilityOrMotion);
+      motionQuery?.removeEventListener('change', onVisibilityOrMotion);
+    }
+  };
+
+  const animate = (ms: number): void => {
+    frame = 0;
+    if (!shouldAnimatePreview()) {
+      const canvas = root.querySelector<HTMLCanvasElement>('aside canvas');
+      if (!canvas || !canvas.isConnected || !root.contains(canvas)) stopAnimation(true);
+      return;
+    }
+    if (ms - lastDrawMs >= 15) {
+      lastDrawMs = ms;
+      paintPreviewNow(ms);
+    }
+    frame = requestAnimationFrame(animate);
+  };
+
+  function onVisibilityOrMotion(): void {
+    const canvas = root.querySelector<HTMLCanvasElement>('aside canvas');
+    if (!canvas || !canvas.isConnected || !root.contains(canvas)) {
+      stopAnimation(true);
+      return;
+    }
+    syncAnimationLoop();
+  }
+
+  const syncAnimationLoop = (): void => {
+    if (!listenersBound) {
+      listenersBound = true;
+      document.addEventListener('visibilitychange', onVisibilityOrMotion);
+      motionQuery?.addEventListener('change', onVisibilityOrMotion);
+    }
+    if (shouldAnimatePreview()) {
+      if (!frame) frame = requestAnimationFrame(animate);
+    } else {
+      stopAnimation(false);
+    }
+  };
 
   const computeState = () => {
     const def = selected ? COSMETICS[selected] : undefined;
@@ -239,19 +304,23 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
     }
 
     const frameColor = detail.querySelector<HTMLInputElement>('[data-wd-frame-color]');
-    frameColor?.addEventListener('input', () => { preview.hotbarColor = frameColor.value; });
+    frameColor?.addEventListener('input', () => { preview.hotbarColor = frameColor.value; paintPreviewNow(); });
     detail.querySelector('[data-wd-clear-color]')?.addEventListener('click', () => {
       delete preview.hotbarColor;
       if (frameColor) frameColor.value = cosmeticHotbar(preview).border;
+      paintPreviewNow();
     });
     detail.querySelector<HTMLSelectElement>('[data-wd-frame]')?.addEventListener('change', e => {
       preview.hotbarFrame = (e.currentTarget as HTMLSelectElement).value as HotbarFrame || undefined;
+      paintPreviewNow();
     });
     detail.querySelector<HTMLSelectElement>('[data-wd-socket-art]')?.addEventListener('change', e => {
       preview.hotbarSocketArt = (e.currentTarget as HTMLSelectElement).value === 'engraved' ? 'engraved' : undefined;
+      paintPreviewNow();
     });
     detail.querySelector<HTMLInputElement>('[data-wd-timers]')?.addEventListener('change', e => {
       preview.hotbarTimers = (e.currentTarget as HTMLInputElement).checked || undefined;
+      paintPreviewNow();
     });
     detail.querySelector('[data-wd-equip]')?.addEventListener('click', () => {
       const ok = def?.consume ? setSkillCosmeticColor(account, def.id, skill, draftColor) : equipCosmetic(account, slot, selected, skill || undefined);
@@ -277,6 +346,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
       if (!valid) return;
       draftColor = value.toLowerCase(); preview.customColors![skill] = draftColor;
       detail.querySelector<HTMLInputElement>('[data-wd-color]')!.value = draftColor;
+      paintPreviewNow();
     };
     detail.querySelector<HTMLInputElement>('[data-wd-color]')?.addEventListener('input', e => {
       const value = (e.target as HTMLInputElement).value;
@@ -293,15 +363,20 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
     });
   };
 
-  const renderCards = (): void => {
-    const grid = root.querySelector<HTMLElement>('.wd-grid');
-    if (!grid) return;
+  const matchingCandidates = () => {
     const qLower = query.toLowerCase();
-    const effId = effectiveId();
-    const candidates = Object.values(COSMETICS).filter(d => d.slot === slot
+    return Object.values(COSMETICS).filter(d => d.slot === slot
       && (!skill || !d.skills || d.skills.includes(skill))
       && (!ownedOnly || ownsCosmetic(account.cosmetics, d.id))
       && (!qLower || `${d.name} ${d.collection}`.toLowerCase().includes(qLower)));
+  };
+
+  const renderCards = (precomputed?: ReturnType<typeof matchingCandidates>, idsSig?: string): void => {
+    const grid = root.querySelector<HTMLElement>('.wd-grid');
+    if (!grid) return;
+    const effId = effectiveId();
+    const candidates = precomputed ?? matchingCandidates();
+    lastCardIdsSig = idsSig ?? (`${slot}|${skill}|${ownedOnly ? 1 : 0}|` + candidates.map(c => c.id).join(','));
     grid.innerHTML = `<button class="wd-card" data-wd-id="" aria-pressed="${selected === null}"><div class="wd-swatch" style="--swatch:#8995a0"></div><b>Original appearance</b><small>Clear this cosmetic</small></button>`
       + candidates.map(d => `<button class="wd-card" data-wd-id="${esc(d.id)}" aria-pressed="${selected === d.id}">
         <span class="wd-state">${effId === d.id ? 'Equipped' : d.consume ? `${cosmeticCharges(account.cosmetics, d.id)} ink${cosmeticCharges(account.cosmetics, d.id) === 1 ? '' : 's'}` : ownsCosmetic(account.cosmetics, d.id) ? 'Owned' : 'Locked'}</span>
@@ -341,13 +416,18 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
 
   const syncView = (rebuildCards: boolean): void => {
     const state = computeState();
-    if (rebuildCards) renderCards();
-    else {
+    if (rebuildCards) {
+      lastCardIdsSig = '';
+      renderCards();
+    } else {
       root.querySelectorAll<HTMLElement>('.wd-grid .wd-card[data-wd-id]').forEach(card => {
         card.setAttribute('aria-pressed', String((card.dataset.wdId || null) === selected));
       });
     }
     updateAsideAndDetail(state);
+    lastDrawMs = performance.now();
+    paintPreviewNow(lastDrawMs);
+    syncAnimationLoop();
   };
 
   const draw = (): void => {
@@ -358,7 +438,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
       syncView(true);
       return;
     }
-    cancelAnimationFrame(frame);
+    stopAnimation(true);
     renderInterfacePage(root, { id:'wardrobe', className:'wardrobe', label:'Wardrobe', body:`
       ${hollowWakeMenuHeader()}
       <header><div><div class="wd-eyebrow">Your account · your identity</div><h1>Wardrobe</h1>
@@ -390,13 +470,13 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
       account.cosmetics.loadout.castingEffects = account.cosmetics.loadout.castingEffects === false;
       save(); syncView(false);
     });
-    root.querySelector('[data-wd-back]')!.addEventListener('click', () => { cancelAnimationFrame(frame); opts.back(); });
+    root.querySelector('[data-wd-back]')!.addEventListener('click', () => { stopAnimation(true); opts.back(); });
     root.querySelector('[data-wd-cursor]')!.addEventListener('click', () => {
-      cancelAnimationFrame(frame);
+      stopAnimation(true);
       renderWardrobeCursor(root, opts.hud, draw);
     });
     root.querySelector('[data-wd-interface]')!.addEventListener('click', () => {
-      cancelAnimationFrame(frame);
+      stopAnimation(true);
       const sampleSkills = opts.skills.slice(0, 2).map(s => SKILLS[s.id]).filter(Boolean);
       renderWardrobeInterface(root, opts.interfaceStyle, sampleSkills.length ? sampleSkills : Object.values(SKILLS).slice(0, 2), draw);
     });
@@ -420,7 +500,11 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
     root.querySelector<HTMLInputElement>('[data-wd-search]')!.addEventListener('input', e => {
       const input = e.target as HTMLInputElement;
       query = input.value;
-      renderCards();
+      const candidates = matchingCandidates();
+      const nextIdsSig = `${slot}|${skill}|${ownedOnly ? 1 : 0}|` + candidates.map(c => c.id).join(',');
+      if (nextIdsSig !== lastCardIdsSig) {
+        renderCards(candidates, nextIdsSig);
+      }
       if (document.activeElement !== input) input.focus({ preventScroll: true });
     });
     root.querySelector('[data-wd-owned]')!.addEventListener('click', () => {
@@ -429,14 +513,6 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
     });
 
     syncView(true);
-    const canvas = root.querySelector<HTMLCanvasElement>('aside canvas')!;
-    const animate = (ms: number): void => {
-      if (!canvas.isConnected || !root.contains(canvas) || root.classList.contains('hidden')) return;
-      const currentDef = selected ? COSMETICS[selected] : undefined;
-      drawCosmeticPreview(canvas, opts.body, activePreview, ms / 1000, skill || currentDef?.skills?.[0], slot, previewBody);
-      frame = requestAnimationFrame(animate);
-    };
-    frame = requestAnimationFrame(animate);
   };
   draw();
 }

@@ -1,8 +1,7 @@
 import type { Rng } from '../core/rng';
-import { ITEM_BASES } from './itembases';
 import { ESSENCES, ESSENCE_IDS, type EssenceCost } from './essences';
 import {
-  bountyPassiveOfferChance, bountyUniquePool, BOUNTY_BOARD_CFG, rollBountyPay,
+  bountyPassiveOfferChance, bountyUniquePool, BOUNTY_BOARD_CFG, hasDroppableCategoryAtLevel, rollBountyPay,
   type BountyChoiceSpec, type BountyPay, type BountyPosting, type BountyRollHost,
 } from './bountyboard';
 
@@ -83,8 +82,7 @@ export function rollBudgetBountyPay(host: Pick<BountyRollHost, 'pickGemId'>, rng
   if (!(total > 0)) return { ...pay, essence: bountyEssenceMix(value, level, 'mixed', rng) };
   if (recipe.shares.legacy) {
     if (recipe.choiceMode) {
-      const cats = BOUNTY_BOARD_CFG.lanes.lot.categories.filter(cat => Object.values(ITEM_BASES)
-        .some(b => b.category === cat && b.dropWeight > 0 && (b.minIlvl ?? 0) <= level));
+      const cats = BOUNTY_BOARD_CFG.lanes.lot.categories.filter(cat => hasDroppableCategoryAtLevel(cat, level));
       if (recipe.choiceMode === 'unique_1_of_2') {
         if (bountyUniquePool(level).length >= 2) {
           return { ...pay, choices: [{ pick: 1, of: 2, pool: 'unique' }] };

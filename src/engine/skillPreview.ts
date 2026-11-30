@@ -162,7 +162,21 @@ function buildSkillPreviewStamp(caster: Actor, inst: SkillInstance): string {
     const b = caster.skills.find(s => s?.def.id === inst.def.id);
     barCdr = b ? (b === inst ? 'B1' : 'B:' + skillInstPreviewStamp(b)) : 'B0';
   }
-  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.level}:${caster.skyfallCastCount}:${caster.meleeStanceToggle ? 1 : 0}:${Math.min(100, Math.round(Math.max(0, inst.state?.fermentT ?? 0) * 20))}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${Math.round(caster.mana * 100)}:${Math.round(caster.life * 100)}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${barCdr}#${instStamp}`;
+  const fxList = instanceEffects(inst);
+  let needsInstantMana = false;
+  for (let i = 0; i < fxList.length; i++) {
+    if (fxList[i].type === 'guardSurge') { needsInstantMana = true; break; }
+  }
+  const needsInstantLife = !!inst.def.costScaling?.lifePctCur;
+  const manaSnap = needsInstantMana ? Math.round(caster.mana * 100) : 0;
+  const lifeSnap = needsInstantLife ? Math.round(caster.life * 100) : 0;
+  const fermSnap = inst.state?.fermentT ? Math.min(500, Math.floor(Math.max(0, inst.state.fermentT) * 100)) : 0;
+  const bloodSnap = caster.bloodCostBank > 0 ? Math.round(caster.bloodCostBank * 10) : 0;
+  let summonSig = '';
+  if (caster.summonToggles.size > 0 && instanceDelivery(inst).type === 'summon') {
+    for (const [k, v] of caster.summonToggles) summonSig += `${k}=${v.slots},`;
+  }
+  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.level}:${caster.skyfallCastCount}:${caster.meleeStanceToggle ? 1 : 0}:${fermSnap}:${bloodSnap}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${manaSnap}:${lifeSnap}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${summonSig}|${barCdr}#${instStamp}`;
 }
 
 function cloneSkillPreview(p: SkillPreview): SkillPreview {

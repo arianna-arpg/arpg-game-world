@@ -38,8 +38,11 @@ export class InventoryPages {
   private readonly assigned = new Map<string, string>();
   /** A page can occupy the window independently of any owner's bag or folio. */
   private independent: { id: string; owner: string } | null = null;
+  private requesting = false;
 
   constructor(private readonly host: InventoryPagesHost) {}
+
+  isRequesting(): boolean { return this.requesting; }
 
   register(page: InventoryPage): void {
     if (this.pages.has(page.id)) throw new Error(`inventory page '${page.id}' registered twice`);
@@ -97,10 +100,15 @@ export class InventoryPages {
     retained.add(id);
     this.assign(page, owner);
     page.enter?.(owner, fresh);
+    this.requesting = true;
+    try {
+      this.sync();
+      const folio = this.host.folio();
+      if (folio.adopt(id, 'front') === 'noop') folio.front(id);
+    } finally {
+      this.requesting = false;
+    }
     this.host.changed();
-    const folio = this.host.folio();
-    if (folio.adopt(id, 'front') === 'noop') folio.front(id);
-    this.host.selected();
     return true;
   }
 

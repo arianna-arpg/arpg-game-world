@@ -119,7 +119,13 @@ export function openCharacterFilm(panel: HTMLElement, start: Partial<Attributes>
   layer.innerHTML = `<div class="ce-stage"><span class="ce-border"></span>${engraving(scenes[attribute])}</div>`;
   // The sheet scrolls and can change height while open. Keep the engraving
   // inside its visible aperture without contributing to the sheet's layout.
-  const fit = () => layer.style.setProperty('--ce-height', panel.clientHeight + 'px');
+  let lastHeight = -1;
+  const fit = () => {
+    const h = panel.clientHeight;
+    if (h === lastHeight) return;
+    lastHeight = h;
+    layer.style.setProperty('--ce-height', h + 'px');
+  };
   panel.prepend(layer);
   fit();
   const observer = new ResizeObserver(fit);

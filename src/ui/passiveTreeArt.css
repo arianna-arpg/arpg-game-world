@@ -43,8 +43,12 @@
   flex-direction: column;
 }
 #passive-tree.hidden:not(.tree-warm) {
+  left: 0 !important;
+  top: 0 !important;
   opacity: 0 !important;
-  transform: translate3d(-20000px, -20000px, 0) scale(0) !important;
+  pointer-events: none !important;
+  transform-origin: 0 0 !important;
+  transform: scale(0) !important;
   z-index: -1 !important;
   contain: layout style paint;
 }
@@ -102,8 +106,12 @@
    clean when closed or shelved by moving the outer panel off-screen using ONLY
    non-inherited compositor properties (opacity, transform, z-index). */
 #passive-tree.tree-warm:is(.hidden, .folio-shelved) {
+  left: 0 !important;
+  top: 0 !important;
   opacity: 0 !important;
-  transform: translate3d(-20000px, -20000px, 0) scale(0) !important;
+  pointer-events: none !important;
+  transform-origin: 0 0 !important;
+  transform: scale(0) !important;
   z-index: -1 !important;
   animation: none !important;
   contain: layout style paint;

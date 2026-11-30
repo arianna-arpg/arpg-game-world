@@ -53,7 +53,10 @@ export class InspectableTooltips {
   private isIgnoredMutationNode(n: Element): boolean {
     return n instanceof SVGElement
       || n.id === 'hotbar-tooltip'
+      || n.id === 'town-portal-button'
+      || n.id === 'orb-readout'
       || (n.id === 'tooltip' && this.origin?.id !== 'tooltip')
+      || n.classList.contains('menu-bar')
       || n.classList.contains('bag-landing')
       || n.classList.contains('dnd-ghost')
       || n.classList.contains('rune-field')
@@ -67,13 +70,13 @@ export class InspectableTooltips {
     if (!this.trail.length || this.frame) return;
     const ignoreTooltip = this.origin?.id !== 'tooltip';
     const ignoredClosest = ignoreTooltip
-      ? '#hotbar-tooltip,#tooltip,.rune-field,.dnd-ghost,.bag-landing,.inv-frame-chrome,.inv-heading-ornament,.inv-ribbon-inset'
-      : '#hotbar-tooltip,.rune-field,.dnd-ghost,.bag-landing,.inv-frame-chrome,.inv-heading-ornament,.inv-ribbon-inset';
+      ? '#hotbar-tooltip,#tooltip,.menu-bar,#town-portal-button,#orb-readout,.rune-field,.dnd-ghost,.bag-landing,.inv-frame-chrome,.inv-heading-ornament,.inv-ribbon-inset'
+      : '#hotbar-tooltip,.menu-bar,#town-portal-button,#orb-readout,.rune-field,.dnd-ghost,.bag-landing,.inv-frame-chrome,.inv-heading-ornament,.inv-ribbon-inset';
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
       const t = r.target;
       if (!(t instanceof Element) || t instanceof SVGElement) continue;
-      if (t.id === 'hotbar-tooltip' || (ignoreTooltip && t.id === 'tooltip')) continue;
+      if (t.id === 'hotbar-tooltip' || t.id === 'town-portal-button' || t.id === 'orb-readout' || (ignoreTooltip && t.id === 'tooltip')) continue;
       if (t.closest(ignoredClosest)) continue;
       if (r.type === 'childList') {
         let relevant = false;

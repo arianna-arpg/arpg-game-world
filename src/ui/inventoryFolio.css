@@ -13,9 +13,15 @@
 /* One inherited clock survives live bag redraws. The lining is the panel's
    normal Wardrobe material; only the thread and its moving highlight are extra. */
 @property --folio-reveal { syntax:'<number>'; inherits:true; initial-value:1; }
+@property --pack-glint { syntax:'<number>'; inherits:false; initial-value:0; }
 @media (prefers-reduced-motion:no-preference) {
-  #inventory[data-pack-opening] {
+  #inventory[data-pack-opening] :is(.inv-frame-chrome::before,[data-bag-grid]::after) {
     --pack-glint:clamp(0,min(var(--folio-reveal) * 8,(1 - var(--folio-reveal)) * 4),1);
+  }
+  #inventory[data-pack-opening] :is(.build-ribbons,.inventory-wallet,.equipment-figure),
+  #inventory[data-pack-opening] [data-pack-layer=bag] > :not([data-bag-grid]),
+  #inventory[data-pack-opening] [data-bag-grid] > * {
+    --folio-reveal:1;
   }
   #inventory[data-pack-opening] .inv-frame-chrome::before {
     content:'';position:absolute;inset:3px;pointer-events:none;
@@ -178,7 +184,7 @@
 :is(#tooltip,.inspection-tooltip)[data-inspect-drag] .tt-title { cursor:grabbing; }
 #tooltip:not(.tt-interactive) .tt-alt-detail { display:none; }
 #tooltip:is(.tt-interactive,[data-inspect-on]) .tt-alt-hint { display:none; }
-#tooltip.tt-interactive:has(.tt-alt-detail) { max-width:min(360px,calc((100vw - 8px) / var(--ui-scale, 1))); }
+#tooltip.tt-interactive.tt-has-alt-detail { max-width:min(360px,calc((100vw - 8px) / var(--ui-scale, 1))); }
 .tt-alt-hint { margin-top:5px;color:var(--text-dim,#8f889a);font-size:10px;font-style:italic; }
 .tt-alt-detail,.tt-passive-detail { margin-top:6px;padding-top:5px;border-top:1px dashed var(--panel-border,#4a4458); }
 .tt-passive-rows { margin:0;font-size:10.5px; }

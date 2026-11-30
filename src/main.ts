@@ -552,11 +552,14 @@ const dialogue: DialogueUI = new DialogueUI({
   }, changed),
 });
 ui.enrollConversation(dialogue);
+let frameDialogueLayoutSynced = false;
 renderer.npcDialogueOwner = () => dialogue.session.reading?.offer.speakerId ?? null;
 renderer.npcDialogueAvailable = () => frameDialogueAvail ?? computeDialogueAvailable();
 renderer.onNpcDialogue = (w, line, focusId) => {
+  const wasOpen = dialogue.open;
   dialogue.setAvailable(renderer.npcDialogueAvailable());
-  dialogue.sync(w, line, focusId);
+  dialogue.sync(w, line, focusId, frameDialogueLayoutSynced && wasOpen);
+  frameDialogueLayoutSynced = false;
   ui.syncConversation();
 };
 // A consumed dialogue button stays out of gameplay until physically released,
@@ -2080,7 +2083,11 @@ function tick(now: number): void {
     ui.folioSync();
     frameDialogueAvail = computeDialogueAvailable();
     dialogue.setAvailable(frameDialogueAvail);
-    dialogue.syncLayout(); // only the reader; serviceWorkspace owns service geometry
+    frameDialogueLayoutSynced = false;
+    if (dialogue.open) {
+      dialogue.syncLayout(); // only the reader; serviceWorkspace owns service geometry
+      frameDialogueLayoutSynced = true;
+    }
     // THE MENU BAR (ui/menubar.ts): shown for a live run — never over the
     // flow screens, never under the Mu hub's HUD veil.
     // THE MENU BUTTON IS THE SHELL'S DOOR (2026-09-11, her ask): it stands

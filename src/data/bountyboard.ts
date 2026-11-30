@@ -852,9 +852,11 @@ export function rollBountyPay(
     // (baseComplexityOf), so the ornate class opens the day her exotic
     // bases land, by data.
     const pairs: { category: ItemCategory; complexity: number }[] = [];
+    const craftIdx = ensureBountyBaseIndexes().craft;
     for (const c of C.categories) {
       for (let k = 1; k <= maxC; k++) {
-        if (Object.values(ITEM_BASES).some(b => b.category === c && baseComplexityOf(b) === k && (b.minIlvl ?? 0) <= level)) {
+        const minLvl = craftIdx.get(`${c}:${k}`);
+        if (minLvl !== undefined && minLvl <= level) {
           pairs.push({ category: c, complexity: k });
         }
       }
@@ -880,8 +882,7 @@ export function rollBountyPay(
     lane = 'lot'; // no unique stands at this level — fall down the ladder
   }
   if (lane === 'lot') {
-    const cats = L.lot.categories.filter(cat => Object.values(ITEM_BASES)
-      .some(b => b.category === cat && b.dropWeight > 0 && (b.minIlvl ?? 0) <= level));
+    const cats = L.lot.categories.filter(cat => hasDroppableCategoryAtLevel(cat, level));
     if (!cats.length) return { essence: bountyChargePay(level) };
     return {
       lot: {
@@ -911,7 +912,39 @@ export function describeBountyChoice(c: BountyChoiceSpec): string {
   return `Choose ${c.pick} of ${c.of} ${c.category ?? 'equipment'} items (Magic/Rare)`;
 }
 
-/** Smooth piecewise-linear expected cumulative Bounty passive points at `level`
+let craftMinIlvlByCatComp: Map<string, number> | null = null;
+let lotMinIlvlByCat: Map<string, number> | null = null;
+let uniqueNameById: Map<string, string> | null = null;
+function ensureBountyBaseIndexes(): { craft: Map<string, number>; lot: Map<string, number> } {
+  if (!craftMinIlvlByCatComp || !lotMinIlvlByCat) {
+    craftMinIlvlByCatComp = new Map();
+    lotMinIlvlByCat = new Map();
+    for (const b of Object.values(ITEM_BASES)) {
+      const minLvl = b.minIlvl ?? 0;
+      const ck = `${b.category}:${baseComplexityOf(b)}`;
+      const prevC = craftMinIlvlByCatComp.get(ck);
+      if (prevC === undefined || minLvl < prevC) craftMinIlvlByCatComp.set(ck, minLvl);
+      if (b.dropWeight > 0) {
+        const prevL = lotMinIlvlByCat.get(b.category);
+        if (prevL === undefined || minLvl < prevL) lotMinIlvlByCat.set(b.category, minLvl);
+      }
+    }
+  }
+  return { craft: craftMinIlvlByCatComp, lot: lotMinIlvlByCat };
+}
+export function hasDroppableCategoryAtLevel(cat: ItemCategory, level: number): boolean {
+  const minLvl = ensureBountyBaseIndexes().lot.get(cat);
+  return minLvl !== undefined && minLvl <= level;
+}
+function getUniqueNameById(id: string): string | undefined {
+  if (!uniqueNameById) {
+    uniqueNameById = new Map();
+    for (const u of UNIQUE_LIST) uniqueNameById.set(u.id, u.name);
+  }
+  return uniqueNameById.get(id);
+}
+
+/** Expected cumulative bounty passive points at `level`, interpolated linearly
  *  across `BOUNTY_BOARD_CFG.passives.brackets`:
  *  Lv 1–15 → +3 (3 at 15), Lv 16–30 → +2 (5 at 30),
  *  Lv 31–55 → +3 (8 at 55), Lv 56–60 → +2 (10 at 60+). */
@@ -972,7 +1005,7 @@ function describeBountyLane(pay: BountyPay): string {
   if (pay.craft) return `Smith's Writ: ${pay.craft.category} (${['low', 'medium', 'high'][pay.craft.complexity - 1] ?? 'low'} complexity)`;
   if (pay.unique) {
     if (pay.unique.random) return pay.unique.focused ? 'Random Unique (rarer odds)' : 'Random Unique';
-    if (pay.unique.id) return `Unique: ${UNIQUE_LIST.find(u => u.id === pay.unique!.id)?.name ?? pay.unique.id}`;
+    if (pay.unique.id) return `Unique: ${getUniqueNameById(pay.unique.id) ?? pay.unique.id}`;
     return `Unique ${pay.unique.category}`;
   }
   if (pay.lot) return `${pay.lot.count} ${pay.lot.category} items (Magic/Rare)`;

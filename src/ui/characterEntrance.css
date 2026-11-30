@@ -1,10 +1,11 @@
 /* The clock belongs to the visible Character page. Its engraving shares the
    sheet's Wardrobe metals and ink, including changes made during the reveal. */
+@property --ce-reading { syntax:'<number>'; inherits:false; initial-value:1; }
+
 @media (prefers-reduced-motion:no-preference) {
   #char-sheet[data-character-opening] {
     animation:character-first-open var(--inv-character-enter-ms) linear both;
-    --ce-reading:clamp(0,calc((var(--folio-reveal) - .73) * 4.55),1);
-    scrollbar-color:color-mix(in srgb,var(--inv-edge) calc(var(--ce-reading) * 100%),transparent) var(--inv-surface);
+    scrollbar-color:transparent var(--inv-surface);
   }
   @keyframes character-first-open {
     from { --folio-reveal:0;opacity:0; }
@@ -12,7 +13,12 @@
     to { --folio-reveal:1;opacity:1; }
   }
   #char-sheet[data-character-opening] > [data-frame-content] {
+    --ce-reading:clamp(0,calc((var(--folio-reveal) - .73) * 4.55),1);
     opacity:var(--ce-reading);
+    will-change:opacity;
+  }
+  #char-sheet[data-character-opening] > [data-frame-content] > * {
+    --folio-reveal:1;
   }
   .character-entrance {
     position:sticky;top:0;height:0;z-index:5;pointer-events:none;
