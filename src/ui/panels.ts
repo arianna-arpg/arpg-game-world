@@ -36,7 +36,8 @@ import { renderWardrobe } from './wardrobe';
 import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
 import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
-import { InventoryEntrance, openArtsFilm, openPackFilm } from './inventoryEntrance';
+import { InventoryEntrance, openPackFilm } from './inventoryEntrance';
+import { openArtsFilm } from './artsEntrance';
 import { openCharacterFilm } from './characterEntrance';
 import { openPassiveFilm } from './passiveEntrance';
 import { ServiceWorkspace } from './serviceWorkspace';
@@ -688,7 +689,7 @@ export class UI {
   private readonly inventoryEntrance = new InventoryEntrance('data-pack-opening', openPackFilm);
   private readonly passiveEntrance = new InventoryEntrance('data-passive-opening', openPassiveFilm);
   private readonly artsEntrance = new InventoryEntrance('data-arts-opening',
-    panel => openArtsFilm(panel, this.inventory));
+    (panel, signal) => openArtsFilm(panel, this.inventory, signal));
   private readonly characterEntrance = new InventoryEntrance('data-character-opening', (panel, lifetime) =>
     openCharacterFilm(panel, PASSIVE_NODES[this.charSheetOwnerSeat().meta.classDef.startNode]?.attributes, lifetime));
   /** Socket materials keep their own dropdown; essence balances stay visible. */

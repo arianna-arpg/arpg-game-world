@@ -161,7 +161,7 @@ export const INTERFACE_STYLE_TOKENS: Readonly<Record<`--inv-${string}`, string>>
   '--inv-control-fill': 'linear-gradient(#293a3e,#18252c)', '--inv-control-hover': '#32484b',
   '--inv-control-shadow': 'inset 0 1px #ffffff09,0 2px 5px #0005',
   '--inv-control-glow': 'inset 0 1px #ffffff14,0 0 12px var(--inv-bloom)',
-  '--inv-control-radius': '3px', '--inv-control-ms': '150ms', '--inv-enter-ms': '240ms', '--inv-arts-unroll-ms': '820ms',
+  '--inv-control-radius': '3px', '--inv-control-ms': '150ms', '--inv-enter-ms': '240ms', '--inv-arts-unroll-ms': '1680ms',
   '--inv-character-enter-ms': '1560ms', '--inv-passive-enter-ms': '2680ms',
   '--inv-pennant-tip': '7px', '--inv-heading-jewel': '124px', '--inv-title-line': '20px',
   '--inv-frame-detail': cornerDetail(18), '--inv-frame-radius': '2px',

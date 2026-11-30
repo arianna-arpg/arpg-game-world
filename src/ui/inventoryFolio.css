@@ -13,7 +13,6 @@
 /* One inherited clock survives live bag redraws. The lining is the panel's
    normal Wardrobe material; only the thread and its moving highlight are extra. */
 @property --folio-reveal { syntax:'<number>'; inherits:true; initial-value:1; }
-@property --arts-reach { syntax:'<number>'; inherits:true; initial-value:1; }
 @media (prefers-reduced-motion:no-preference) {
   #inventory[data-pack-opening] {
     --pack-glint:clamp(0,min(var(--folio-reveal) * 8,(1 - var(--folio-reveal)) * 4),1);
@@ -43,39 +42,6 @@
     background:linear-gradient(113deg,transparent calc(var(--pick) - 20%),var(--inv-bloom) calc(var(--pick) - 3%),
       color-mix(in srgb,var(--inv-light) 22%,transparent) var(--pick),transparent calc(var(--pick) + 2%));
     opacity:var(--pack-glint);
-  }
-  /* The furled bar extends from the real ribbon seam. Its leading edge then
-     carries the frame, rack and learned rows into view in one downward pass. */
-  [data-arts-opening] {
-    --arts-side:right;--arts-left:auto;--arts-right:0px;
-    --arts-roll:14px;
-    --arts-top:calc((1 - var(--arts-reach)) * max(0px,var(--arts-ribbon-y,0px) - var(--arts-roll) / 2));
-    --arts-span:calc(12px + var(--arts-reach) * (100% - 12px));
-    --arts-length:calc(var(--arts-roll) + var(--folio-reveal) * (100% - var(--arts-roll)));
-    mask:linear-gradient(#000,#000) var(--arts-side) top var(--arts-top) / var(--arts-span) var(--arts-length) no-repeat;
-    animation:arts-unroll var(--inv-arts-unroll-ms) both;
-  }
-  [data-arts-opening=left] { --arts-side:left;--arts-left:0px;--arts-right:auto; }
-  @keyframes arts-unroll {
-    from { --arts-reach:0;--folio-reveal:0;animation-timing-function:cubic-bezier(.2,.55,.32,1); }
-    24% { --arts-reach:1;--folio-reveal:0;animation-timing-function:cubic-bezier(.34,.08,.22,1); }
-    to { --arts-reach:1;--folio-reveal:1; }
-  }
-  [data-arts-opening]::before,[data-arts-opening]::after {
-    content:'';position:absolute;pointer-events:none;z-index:6;box-sizing:border-box;
-    top:calc(var(--arts-top) + var(--arts-length));transform:translateY(-100%);
-    left:var(--arts-left);right:var(--arts-right);width:var(--arts-span);
-    opacity:clamp(0,calc((1 - var(--folio-reveal)) * 10),1);
-  }
-  [data-arts-opening]::before {
-    height:32px;background:linear-gradient(transparent,color-mix(in srgb,var(--inv-surface) 76%,transparent) 74%,var(--inv-edge));
-  }
-  [data-arts-opening]::after {
-    height:var(--arts-roll);border:1px solid var(--inv-edge);border-radius:5px / 50%;
-    background:
-      linear-gradient(90deg,var(--inv-surface),var(--inv-light) 2px,var(--inv-edge) 4px,transparent 7px calc(100% - 7px),var(--inv-edge) calc(100% - 4px),var(--inv-light) calc(100% - 2px),var(--inv-surface)),
-      repeating-linear-gradient(114deg,transparent 0 6px,var(--folio-etch) 6px 7px,transparent 7px 13px) 0 calc(var(--folio-reveal) * 28px) / 100% 32px,
-      linear-gradient(var(--inv-surface),var(--inv-edge) 22%,color-mix(in srgb,var(--inv-light) 83%,var(--inv-raised)) 42%,var(--inv-edge) 72%,var(--inv-surface));
   }
   :is(#inventory[data-pack-opening],[data-arts-opening]) .inv-heading-line.main {
     transform-origin:left;transform:scaleX(calc(.18 + .82 * var(--folio-reveal)));

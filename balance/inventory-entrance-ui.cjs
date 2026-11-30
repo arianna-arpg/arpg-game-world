@@ -292,7 +292,7 @@ app.whenReady().then(async () => {
       ui.toggleBuildPanel(); ui.folioSync(); await Promise.resolve();
       if (!opening() || !leaf('skills-panel')) throw Error('First direct Arts opening did not play both entrances');
       pack.querySelector('[data-characterflap]').click(); ui.folioSync();
-      if (leaf('skills-panel')) throw Error('Shelved Arts still animating');
+      if (leaf('skills-panel') || document.querySelector('.arts-scroll-ornament')) throw Error('Shelved Arts retained its scroll');
       pack.querySelector('[data-buildflap]').click(); ui.folioSync(); await Promise.resolve();
       if (leaf('skills-panel')) throw Error('Interrupted Arts opening replayed');
     });
@@ -313,25 +313,36 @@ app.whenReady().then(async () => {
       clock.pause(); await clock.ready;
       const sample = t => {
         clock.currentTime = t * clock.effect.getTiming().duration;
-        const roll = getComputedStyle(page,'::after'), r = page.getBoundingClientRect();
+        const roll = page.querySelector('.arts-spindle').getBoundingClientRect(), r = page.getBoundingClientRect();
+        const socket = page.querySelector('.arts-scroll-socket').getBoundingClientRect();
         const entry = page.querySelector('.skill-entry'), rect = entry.getBoundingClientRect();
-        return { width:parseFloat(roll.width), edge:parseFloat(roll.top), side:page.dataset.artsOpening,
+        return { width:roll.width, exposed:Math.min(r.right,roll.right)-Math.max(r.left,roll.left),
+          height:roll.height, centerY:roll.y+roll.height/2, edge:roll.bottom-r.top, socket:[socket.x,socket.y],
+          hardware:Number(getComputedStyle(page.querySelector('.arts-scroll-ornament')).opacity),
+          content:Number(getComputedStyle(page.querySelector('.build-scroll')).opacity), fill:getComputedStyle(page).backgroundImage,
+          script:getComputedStyle(page.querySelector('.arts-wound-script')).transform, side:page.dataset.artsOpening,
           mask:getComputedStyle(page).maskImage, panelWidth:r.width,panelHeight:r.height,top:r.top,
           bounds:[r.x,r.y,r.width,r.height,rect.x,rect.y,page.querySelector('.build-rack').getBoundingClientRect().top],
           hit:entry.contains(document.elementFromPoint(rect.x+12,rect.y+12)) };
       };
       const seam = pack.querySelector('[data-buildflap]').getBoundingClientRect();
-      const start = sample(0), bar = sample(.24), mid = sample(.57), end = sample(.99);
-      if (start.mask==='none' || start.side!=='right' || start.width>15 ||
-          Math.abs(start.top+start.edge-7 - (seam.top+seam.height/2))>3 ||
-          bar.width < .98*bar.panelWidth || bar.edge>17 || mid.edge<=bar.edge || mid.edge>=end.edge ||
-          end.edge < .98*end.panelHeight) throw Error('Whole-pane reveal: '+JSON.stringify({start,bar,mid,end}));
+      const start = sample(0), pulling = sample(.07), bar = sample(.29), mid = sample(.57), bottom = sample(.82), end = sample(.99);
+      if (start.mask==='none' || start.side!=='right' || start.exposed>17 || start.exposed<=0 ||
+          Math.abs(start.centerY - (seam.top+seam.height/2))>3 || pulling.exposed<=start.exposed ||
+          pulling.width!==start.width || String(pulling.socket)!==String(start.socket) ||
+          bar.fill!=='none' || mid.fill==='none' || bar.content!==0 || mid.content!==1 ||
+          bar.exposed<.98*bar.panelWidth || bar.edge>bar.height+3 || mid.edge<=bar.edge || mid.edge>=bottom.edge ||
+          mid.height>=bar.height || mid.script===bar.script || bottom.edge<.98*bottom.panelHeight ||
+          bottom.hardware<.99 || end.hardware>.12 || Math.abs(end.edge-bottom.edge)>1)
+        throw Error('Wrapped scroll, release and fade: '+JSON.stringify({start,pulling,bar,mid,bottom,end}));
       if (String(start.bounds)!==String(end.bounds) || !end.hit) throw Error('Arts controls moved or obscured');
-      const oldList = page.querySelector('.build-scroll');
+      const oldList = page.querySelector('.build-scroll'), ornament = page.querySelector('.arts-scroll-ornament');
       __game.devGrantSkill('firebolt',10,3); ui.refreshInventory();
-      if (oldList.isConnected || leaf(page.id)!==clock) throw Error('Skill update restarted opening');
+      await Promise.resolve();
+      if (oldList.isConnected || leaf(page.id)!==clock || page.querySelector('.arts-scroll-ornament')!==ornament)
+        throw Error('Skill update interrupted the opening or lost its decoration');
       clock.play(); await new Promise(resolve => clock.addEventListener('finish',resolve,{once:true}));
-      if (getComputedStyle(page).maskImage!=='none' || page.hasAttribute('data-arts-opening'))
+      if (getComputedStyle(page).maskImage!=='none' || page.hasAttribute('data-arts-opening') || ornament.isConnected)
         throw Error('Settled scroll still covering Arts');
       ui.toggleInventory(); ui.toggleInventory(); ui.folioSync(); await Promise.resolve();
       if (!ui.skillsPaneOpen || leaf(page.id)) throw Error('Restoring Arts replayed the entrance');
@@ -356,10 +367,10 @@ app.whenReady().then(async () => {
       clock.currentTime = .999 * clock.effect.getTiming().duration;
       const extra = document.createElement('button');
       extra.textContent = 'Extension content';
-      page.replaceChildren(extra);
+      page.replaceChildren(extra); await Promise.resolve();
       for (const height of [180,360]) {
         page.style.height = height+'px';
-        const r = page.getBoundingClientRect(),edge = parseFloat(getComputedStyle(page,'::after').top);
+        const r = page.getBoundingClientRect(),edge = page.querySelector('.arts-spindle').getBoundingClientRect().bottom-r.top;
         if (!Number.isFinite(edge) || Math.abs(r.height-height)>4 || Math.abs(edge-r.height)>4
             || !page.contains(extra) || !page.getAnimations().includes(clock))
           throw Error('Opening lost the current page after a content or height change');
@@ -379,8 +390,11 @@ app.whenReady().then(async () => {
       const clock = leaf(page.id), tab = pack.querySelector('[data-buildflap]').getBoundingClientRect();
       if (!clock || page.dataset.artsOpening!=='left' || Math.abs(tab.right-page.getBoundingClientRect().left)>3)
         throw Error('Compact Arts scroll must extend from its left-hand ribbon');
+      clock.pause(); await clock.ready; clock.currentTime=0;
+      const socket = page.querySelector('.arts-scroll-socket').getBoundingClientRect(), pageBox=page.getBoundingClientRect();
+      if (Math.abs(socket.left-pageBox.left)>3) throw Error('Reversed scroll socket missed its ribbon');
       ui.toggleInventory(); ui.folioSync(); ui.toggleInventory(); ui.folioSync(); await Promise.resolve();
-      if (!ui.skillsPaneOpen || leaf(page.id) || page.hasAttribute('data-arts-opening'))
+      if (!ui.skillsPaneOpen || leaf(page.id) || page.hasAttribute('data-arts-opening') || page.querySelector('.arts-spindle'))
         throw Error('Closing Inventory during the entrance must spend it');
     });
     stage = 'unlocked ribbon layout';

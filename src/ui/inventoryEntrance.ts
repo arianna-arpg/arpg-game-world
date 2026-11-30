@@ -1,5 +1,4 @@
 import { BUILD_PANEL_CFG } from './buildPanels';
-import { uiScaleNow } from './uiScale';
 
 export function openPackFilm(panel: HTMLElement): Animation {
   return panel.animate([
@@ -7,16 +6,6 @@ export function openPackFilm(panel: HTMLElement): Animation {
     { offset: .25, opacity: 1, '--folio-reveal': '.25' },
     { offset: 1, opacity: 1, '--folio-reveal': '1' },
   ], { id: 'inventory-first-open', duration: BUILD_PANEL_CFG.firstOpenMs });
-}
-
-export function openArtsFilm(panel: HTMLElement, inventory: HTMLElement): Animation | undefined {
-  const tab = inventory.querySelector(`[aria-controls~="${CSS.escape(panel.id)}"]`)?.getBoundingClientRect();
-  if (tab?.width && tab.height) {
-    const page = panel.getBoundingClientRect();
-    panel.setAttribute('data-arts-opening', tab.left < page.left ? 'left' : 'right');
-    panel.style.setProperty('--arts-ribbon-y', `${(tab.top + tab.height / 2 - page.top) / uiScaleNow()}px`);
-  }
-  return panel.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === 'arts-unroll');
 }
 
 /** Each surface spends its own entrance once per UI instance. Redrawing its
