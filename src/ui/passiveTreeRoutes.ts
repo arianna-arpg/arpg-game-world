@@ -367,19 +367,59 @@ export function buildPassiveTreeRoutes(nodes:readonly PassiveNode[],edges:readon
  * use live obstacle routing until the author regenerates the drawing. */
 export const passiveRouteGeometry = ():number[] => [CFG.nodeClearance,CFG.endpointGap,CFG.gridStep,CFG.searchMargin,
   CFG.parallelClearance,CFG.parallelAngleSin,CFG.parallelMinLength,CFG.crossingCost];
+const AUTHORED_GEOM_SIG = JSON.stringify(PASSIVE_TREE_ROUTE_DATA.geometry);
+let authoredRoutesCache: Map<string, PassiveTreeRoute> | undefined;
+
 export function authoredPassiveTreeRoutes(nodes:readonly PassiveNode[],edges:readonly (readonly [string,string])[]):Map<string,PassiveTreeRoute>|undefined {
-  const data=PASSIVE_TREE_ROUTE_DATA,byId=new Map(nodes.map(n=>[n.id,n]));
-  const keys=new Set(edges.map(([a,b])=>passiveRouteKey(a,b)));
-  if(nodes.length!==data.nodes.length||keys.size!==data.routes.length||JSON.stringify(data.geometry)!==JSON.stringify(passiveRouteGeometry()))return;
-  if(!data.nodes.every(([id,x,y,r])=>{const n=byId.get(id);return n&&n.x===x&&n.y===y&&passiveTreeNodeRadius(n)===r;})||!data.routes.every(([a,b])=>keys.has(passiveRouteKey(a,b))))return;
-  const out = new Map<string, PassiveTreeRoute>();
-  for (const [a, b, coordinates] of data.routes) {
-    const pts: RoutePoint[] = new Array(coordinates.length >> 1);
-    for (let i = 0, j = 0; i < coordinates.length; i += 2, j++) {
-      pts[j] = { x: coordinates[i], y: coordinates[i + 1] };
-    }
-    out.set(passiveRouteKey(a, b), { a, b, points: pts });
+  const data=PASSIVE_TREE_ROUTE_DATA;
+  if (nodes.length !== data.nodes.length || edges.length < data.routes.length || JSON.stringify(passiveRouteGeometry()) !== AUTHORED_GEOM_SIG) return;
+  let sameOrder = true;
+  for (let i = 0; i < data.nodes.length; i++) {
+    const [id, x, y, r] = data.nodes[i];
+    const n = nodes[i];
+    if (n.id !== id) { sameOrder = false; break; }
+    if (n.x !== x || n.y !== y || passiveTreeNodeRadius(n) !== r) return;
   }
+  if (!sameOrder) {
+    const byId=new Map<string, PassiveNode>();
+    for (let i = 0; i < nodes.length; i++) byId.set(nodes[i].id, nodes[i]);
+    for (let i = 0; i < data.nodes.length; i++) {
+      const [id, x, y, r] = data.nodes[i];
+      const n = byId.get(id);
+      if (!n || n.x !== x || n.y !== y || passiveTreeNodeRadius(n) !== r) return;
+    }
+  }
+  let sameEdges = edges.length === data.routes.length;
+  if (sameEdges) {
+    for (let i = 0; i < data.routes.length; i++) {
+      const [ra, rb] = data.routes[i];
+      const [ea, eb] = edges[i];
+      if (!((ea === ra && eb === rb) || (ea === rb && eb === ra))) { sameEdges = false; break; }
+    }
+  }
+  if (!sameEdges) {
+    const keys=new Set<string>();
+    for (let i = 0; i < edges.length; i++) keys.add(passiveRouteKey(edges[i][0], edges[i][1]));
+    if (keys.size !== data.routes.length) return;
+    for (let i = 0; i < data.routes.length; i++) {
+      if (!keys.has(passiveRouteKey(data.routes[i][0], data.routes[i][1]))) return;
+    }
+  }
+  if (authoredRoutesCache) return authoredRoutesCache;
+  const out = new Map<string, PassiveTreeRoute>();
+  for (let r = 0; r < data.routes.length; r++) {
+    const [a, b, coordinates] = data.routes[r];
+    const count = coordinates.length >> 1;
+    const pts: RoutePoint[] = new Array(count);
+    let d = '';
+    for (let i = 0, j = 0; i < coordinates.length; i += 2, j++) {
+      const px = coordinates[i], py = coordinates[i + 1];
+      pts[j] = { x: px, y: py };
+      d += (j === 0 ? 'M' : ' L') + px.toFixed(3) + ' ' + py.toFixed(3);
+    }
+    out.set(passiveRouteKey(a, b), { a, b, points: pts, d });
+  }
+  authoredRoutesCache = out;
   return out;
 }
 let cacheKey='',cache=new Map<string,PassiveTreeRoute>();
@@ -391,13 +431,18 @@ export function passiveTreeRoutes(nodes:readonly PassiveNode[],edges:readonly (r
 /** Later routes bridge earlier ones: the opaque backing cuts a visible gap
  * across the lower stroke. Both layers share one path and are pointer transparent. */
 export function passiveTreeRouteArt(route:PassiveTreeRoute,active:boolean,skeleton=false):string{
-  const d = route.d ??= route.points.map((p,i)=>(i?'L':'M')+p.x.toFixed(3)+' '+p.y.toFixed(3)).join(' ');
+  let d = route.d;
+  if (!d) {
+    const pts = route.points;
+    let built = '';
+    for (let i = 0; i < pts.length; i++) {
+      built += (i === 0 ? 'M' : ' L') + pts[i].x.toFixed(3) + ' ' + pts[i].y.toFixed(3);
+    }
+    d = route.d = built;
+  }
   const width=active?CFG.activeWidth:skeleton?CFG.skeletonWidth:CFG.width;
   const stroke = active ? CFG.active : CFG.inactive;
-  return `<g class="passive-tree-route" data-a="${esc(route.a)}" data-b="${esc(route.b)}" pointer-events="none" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path class="passive-route-backing" d="${d}" stroke="${CFG.backing}" stroke-width="${width+CFG.bridgeClearance*2}"/>
-    <path class="passive-route-face" d="${d}" stroke="${stroke}" stroke-width="${width}"/>
-  </g>`;
+  return `<g class="passive-tree-route" data-a="${esc(route.a)}" data-b="${esc(route.b)}" pointer-events="none" fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="passive-route-backing" d="${d}" stroke="${CFG.backing}" stroke-width="${width+CFG.bridgeClearance*2}"/><path class="passive-route-face" d="${d}" stroke="${stroke}" stroke-width="${width}"/></g>`;
 }
 
 interface RouteHighlightIndex {
@@ -408,13 +453,39 @@ interface RouteHighlightIndex {
   activeNode?: Element;
 }
 const highlightIndices = new WeakMap<Element, RouteHighlightIndex>();
+
+/** Pre-seed route & node lookup tables during refreshTree() so the very first
+ *  passive node hover runs in O(1) without walking 51,000+ SVG elements. */
+export function seedPassiveRouteHighlights(
+  svg: SVGSVGElement,
+  routeElements: Iterable<SVGElement>,
+  nodeById: Map<string, Element>,
+): void {
+  const prev = highlightIndices.get(svg);
+  if (prev) {
+    for (const el of prev.activeRoutes) el.classList.remove('route-neighbor');
+    prev.activeNode?.classList.remove('route-origin');
+  }
+  const routesByNode = new Map<string, SVGElement[]>();
+  const add = (k: string | undefined, el: SVGElement) => {
+    if (!k) return;
+    let list = routesByNode.get(k);
+    if (!list) { list = []; routesByNode.set(k, list); }
+    list.push(el);
+  };
+  for (const el of routeElements) {
+    add(el.dataset.a, el);
+    add(el.dataset.b, el);
+  }
+  highlightIndices.set(svg, { routesByNode, nodeById, activeRoutes: [] });
+}
+
 /** A standing SVG can change seam endpoints when the Astrolabe turns. */
 export function invalidatePassiveRouteHighlights(svg: SVGSVGElement): void {
   const index = highlightIndices.get(svg);
   if (index) {
     for (const el of index.activeRoutes) el.classList.remove('route-neighbor');
     index.activeNode?.classList.remove('route-origin');
-    svg.classList.remove('tree-tracing');
     highlightIndices.delete(svg);
   }
 }
@@ -446,16 +517,15 @@ function getRouteHighlightIndex(svg: Element): RouteHighlightIndex {
 /** Tooltip ownership includes native pointer, proximity and controller hover. */
 export function highlightPassiveRoutes(root:Element,id?:string):void{
   const svg=root.querySelector('#tree-svg');if(!svg)return;
-  if ((!id && !highlightIndices.has(svg)) || svg.matches('.turning-middle,.turning-outer')) return;
+  if ((!id && !highlightIndices.has(svg)) || svg.matches('.turning-middle,.turning-outer,[data-panzoom-gesture]')) return;
   const idx=getRouteHighlightIndex(svg);
   const next=id||undefined;
-  if(idx.activeId===next&&svg.classList.contains('tree-tracing')===!!next)return;
+  if(idx.activeId===next)return;
   for(const el of idx.activeRoutes)el.classList.remove('route-neighbor');
   idx.activeNode?.classList.remove('route-origin');
   idx.activeId=next;
   idx.activeRoutes=next?(idx.routesByNode.get(next)??[]):[];
   idx.activeNode=next?idx.nodeById.get(next):undefined;
-  svg.classList.toggle('tree-tracing',!!next);
   for(const el of idx.activeRoutes)el.classList.add('route-neighbor');
   idx.activeNode?.classList.add('route-origin');
 }

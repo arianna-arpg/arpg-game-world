@@ -14,6 +14,8 @@ import type { Actor } from '../src/engine/actor';
 import { serializeCharacter, applySavedCharacter } from '../src/meta/character';
 import { serializeSeatMeta, applySeatMeta } from '../src/net/snapshot';
 import { applyConversion, applyDot, rollSkillDamage } from '../src/engine/damage';
+import { summonReservationUnit } from '../src/engine/companionGrants';
+import type { SummonDelivery } from '../src/engine/skills';
 
 let checks = 0;
 let failures = 0;
@@ -27,13 +29,13 @@ const near = (a: number, b: number, eps = 1e-4): boolean => Math.abs(a - b) <= e
 seedGlobalRandom(4242);
 bootSimEngine();
 
-// 1. Census & structural integrity of all 324 expansion wheels (Passes 1-19)
+// 1. Census & structural integrity of all 360 expansion wheels (Passes 1-23)
 const expNodes = Object.values(N).filter(n => n.id.startsWith('exp_'));
 const expectedCount = CLUSTERS.reduce((s, c) => s + c.nodes.length, 0);
 const keystones = expNodes.filter(n => n.kind === 'keystone');
-check('324 expansion clusters expose 1698 nodes, 121 keystones and 91 bounded procs',
-  CLUSTERS.length === 324 && expNodes.length === expectedCount && expectedCount === 1698 &&
-  keystones.length === 121 && EXPANSION_PROCS.length === 91 && EXPANSION_PROCS.every(p => (p.icd ?? p.every ?? 0) > 0),
+check('360 expansion clusters expose 1914 nodes, 146 keystones and 91 bounded procs',
+  CLUSTERS.length === 360 && expNodes.length === expectedCount && expectedCount === 1914 &&
+  keystones.length === 146 && EXPANSION_PROCS.length === 91 && EXPANSION_PROCS.every(p => (p.icd ?? p.every ?? 0) > 0),
   `${CLUSTERS.length} clusters, ${expNodes.length} nodes, ${keystones.length} keystones, ${EXPANSION_PROCS.length} procs`);
 
 check('every expansion row matches authored payloads, icons and registered endpoints',
@@ -2909,6 +2911,266 @@ for (const proc of EXPANSION_PROCS) {
       ? p.ward <= wardRemoved + 1e-6 && p.procReadyAt.get(proc.id) === readyRemoved
       : snap() === removed;
     check(`${proc.name}: refunding passive stops future triggers`, stopped);
+  }
+}
+
+// 3u. Passes 20-23 & Golem Specialization Differentiation Live Combat Proofs
+{
+  const rt = (w: ReturnType<typeof makeSimWorld>) => w as unknown as {
+    executeSkill(a: Actor, i: SkillInstance, dir: number, opts?: unknown): void;
+    resolveHit(a: Actor, i: SkillInstance, t: Actor, mult?: number, depth?: number): void;
+    paySkillCost(a: Actor, i: SkillInstance, cost: { mana: number; life: number }): void;
+  };
+
+  // (1) Pass 20: lifeCostToPhys, savageAbsorbPct, utilityNextStagger, evadeInsightGain, gaugeThornsReflect, manaReserveEff, chaosDrainProc+MultiRes, lifeRegenToWard, dotBloomPower
+  {
+    const w = makeSimWorld('warrior', 5001), p = w.player;
+    w.meta.allocated.add('exp_p20_str_blood_forged');
+    w.recalcSeat(w.localSeat);
+    const hitInst = makeSkillInstance({ ...SKILLS.cleave, id: 'p20_phys', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [50, 50] }, effects: [{ type: 'damage' }] });
+    p.sheet.setSource('rig', [mod('critChance', 'override', 0), mod('damage', 'override', 1)]);
+    const baseRoll = rollSkillDamage(p, hitInst).amounts.physical ?? 0;
+    rt(w).paySkillCost(p, hitInst, { mana: 0, life: 40 });
+    const boostedRoll = rollSkillDamage(p, hitInst).amounts.physical ?? 0;
+    check('Pass 20 STR Crimson Tithe banks life cost spent into added flat Physical damage',
+      p.bloodCostBank === 40 && boostedRoll > baseRoll + 13, `base=${baseRoll.toFixed(1)}, boosted=${boostedRoll.toFixed(1)}`);
+  }
+  {
+    const w = makeSimWorld('warrior', 5002), p = w.player;
+    w.meta.allocated.add('exp_p20_for_savage_bulwark');
+    w.meta.allocated.add('exp_p20_prw_warcry_stagger');
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('life', 'override', 400), mod('armor', 'override', 0), mod('blockChance', 'override', 0), mod('evasion', 'override', 0)]);
+    p.life = 400; p.ward = 0; p.absorb = 0;
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 25, y: p.pos.y }; w.actors.push(foe);
+    const cry = makeSkillInstance({ ...SKILLS.war_cry, id: 'p20_cry', tags: ['warcry'], cooldown: 4 });
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    rt(w).executeSkill(p, cry, 0, paid);
+    const armed = p.bracedStaggerLeft > 0;
+    const bigHit = makeSkillInstance({ ...SKILLS.cleave, id: 'p20_savage', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [160, 160] }, effects: [{ type: 'damage' }] });
+    foe.sheet.setSource('rig', [mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0), mod('damage', 'override', 1)]);
+    rt(w).resolveHit(foe, bigHit, p);
+    check('Pass 20 FOR Goliath\'s Ward & PRW Braced Cadence raise Savage Blow shield and stagger next hit after Warcry',
+      armed && p.bracedStaggerLeft === 0 && (p.stagger?.amount ?? 0) > 20 && p.ward > 50 && p.absorb > 20,
+      `stagger=${(p.stagger?.amount ?? 0).toFixed(1)}, ward=${p.ward.toFixed(1)}, absorb=${p.absorb.toFixed(1)}`);
+  }
+  {
+    const w = makeSimWorld('ranger', 5003), p = w.player;
+    w.meta.allocated.add('exp_p20_dex_slipstream_insight');
+    w.meta.allocated.add('exp_p20_fin_insight_thorns');
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('insight', 'flat', 100), mod('evasion', 'override', 1e6), mod('blockChance', 'override', 0)]);
+    p.insight = 20;
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 25, y: p.pos.y };
+    foe.sheet.setSource('rig', [mod('life', 'override', 5000), mod('armor', 'override', 0), mod('accuracy', 'override', 1), mod('critChance', 'override', 0)]);
+    foe.life = 5000; w.actors.push(foe);
+    const atk = makeSkillInstance({ ...SKILLS.cleave, id: 'p20_atk', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [80, 80] }, effects: [{ type: 'damage' }] });
+    rt(w).resolveHit(foe, atk, p);
+    const insAfterEvade = p.insight;
+    // Now let foe land a hit against Insight gauge -> Razor Clarity reflects thorns
+    p.sheet.setSource('rig', [mod('insight', 'flat', 100), mod('evasion', 'override', 0), mod('blockChance', 'override', 0)]);
+    p.insight = 100; p.life = p.maxLife();
+    foe.sheet.setSource('rig', [mod('life', 'override', 5000), mod('armor', 'override', 0), mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0)]);
+    rt(w).resolveHit(foe, atk, p);
+    check('Pass 20 DEX Keen Reflex restores Insight on evade & FIN Razor Clarity reflects Insight+Poise Thorns',
+      insAfterEvade > 25 && foe.life < 5000, `insAfterEvade=${insAfterEvade.toFixed(1)}, foeLife=${foe.life.toFixed(1)}`);
+  }
+  {
+    const w = makeSimWorld('magician', 5004), p = w.player;
+    w.meta.allocated.add('exp_p20_int_mana_sovereignty');
+    w.meta.allocated.add('exp_p20_wis_regen_to_ward');
+    w.recalcSeat(w.localSeat);
+    const eff = p.sheet.get('manaReserveEff');
+    p.sheet.setSource('rig', [mod('lifeRegen', 'flat', 40)]);
+    p.ward = 0; p.life = p.maxLife();
+    w.update(0.5);
+    check('Pass 20 INT Sovereign Reserve scales manaReserveEff & WIS Verdant Aegis converts lifeRegen into Ward',
+      eff >= 1.29 && p.ward > 4, `manaReserveEff=${eff.toFixed(2)}, ward=${p.ward.toFixed(1)}`);
+  }
+  {
+    const w = makeSimWorld('necromancer', 5005), p = w.player;
+    w.meta.allocated.add('exp_p20_wil_chaos_siphon');
+    w.meta.allocated.add('exp_p20_wil_chaos_siphon_tailA');
+    w.meta.allocated.add('exp_p20_cha_dot_bloom');
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('chaosDrainProc', 'flat', 1), mod('accuracy', 'flat', 1e6), mod('energyShield', 'flat', 100), mod('critChance', 'override', 0)]);
+    p.life = p.maxLife() * 0.5; p.mana = 10; p.es = 10; p.ward = 0;
+    const f1 = w.createMonster('zombie', 1, 'enemy'), f2 = w.createMonster('zombie', 1, 'enemy');
+    f1.brain = undefined; f2.brain = undefined;
+    f1.pos = { x: p.pos.x + 30, y: p.pos.y }; f2.pos = { x: p.pos.x + 70, y: p.pos.y };
+    f1.sheet.setSource('rig', [mod('life', 'override', 5000), mod('chaosRes', 'override', 0), mod('evasion', 'override', 0)]);
+    f2.sheet.setSource('rig', [mod('life', 'override', 5000), mod('chaosRes', 'override', 0), mod('evasion', 'override', 0)]);
+    f1.life = 5000; f2.life = 5000; w.actors.push(f1, f2);
+    const lifeBefore = p.life, manaBefore = p.mana, esBefore = p.es;
+    const chInst = makeSkillInstance({ ...SKILLS.fireball, id: 'p20_chaos', tags: ['spell', 'chaos'], baseDamage: { chaos: [120, 120] }, effects: [{ type: 'damage' }] });
+    rt(w).resolveHit(p, chInst, f1);
+    const siphonOk = p.life > lifeBefore && p.mana > manaBefore && p.es > esBefore && p.ward > 0;
+    // Apply poison DoT on f1 and tick -> Miasmic Bloom splashes f2!
+    f1.applyStatus('poison', 120, 1, 'test', { casterId: p.id });
+    for (let i = 0; i < 12 && f2.life === 5000; i++) w.update(0.25);
+    check('Pass 20 WIL Abyssal Syphon drains Chaos hits into Life/Mana/ES/Ward & CHA Miasmic Bloom splashes DoT ticks',
+      siphonOk && f2.life < 5000, `siphon=${siphonOk}, f2Life=${f2.life.toFixed(1)}`);
+  }
+
+  // (2) Pass 21: Tagged level-scaling riders, Cross-Tag Cadences & dotCritMulti
+  {
+    const w = makeSimWorld('warrior', 5006), p = w.player;
+    w.meta.allocated.add('exp_p21_str_slam_rider');
+    w.meta.allocated.add('exp_p21_for_guard_to_melee');
+    w.meta.allocated.add('exp_p21_prw_melee_to_spell');
+    w.meta.allocated.add('exp_p21_dex_proj_to_move');
+    w.meta.allocated.add('exp_p21_fin_dot_crit_craft');
+    w.meta.allocated.add('exp_p21_int_spell_rider');
+    w.meta.allocated.add('exp_p21_wil_curse_to_dot');
+    w.meta.allocated.add('exp_p21_wis_frost_rider');
+    w.meta.allocated.add('exp_p21_cha_song_to_ally');
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 1), mod('critMulti', 'override', 2)]);
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 40, y: p.pos.y };
+    foe.sheet.setSource('rig', [mod('life', 'override', 5000), mod('armor', 'override', 0), mod('evasion', 'override', 0), mod('coldRes', 'override', 0), mod('lightningRes', 'override', 0)]);
+    foe.life = 5000; w.actors.push(foe);
+    const melee = makeSkillInstance({ ...SKILLS.cleave, id: 'p21_m', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [50, 50] }, effects: [{ type: 'damage' }] });
+    const spell = makeSkillInstance({ ...SKILLS.fireball, id: 'p21_s', tags: ['spell', 'lightning'], baseDamage: { lightning: [50, 50] }, effects: [{ type: 'damage' }] });
+    const proj = makeSkillInstance({ ...SKILLS.fireball, id: 'p21_p', tags: ['attack', 'projectile', 'physical'], baseDamage: { physical: [50, 50] }, effects: [{ type: 'damage' }] });
+    const guardHit = makeSkillInstance({ ...SKILLS.cleave, id: 'p21_g', tags: ['guard', 'melee', 'physical'], baseDamage: { physical: [40, 40] }, effects: [{ type: 'damage' }] });
+    const curseCast = makeSkillInstance({ ...SKILLS.fireball, id: 'p21_cu', tags: ['spell', 'curse', 'chaos'], effects: [] });
+    const songCast = makeSkillInstance({ ...SKILLS.war_cry, id: 'p21_so', tags: ['song', 'aura'], effects: [] });
+    const paid = { paidCost: { life: 0, mana: 10, endurance: 0, insight: 0 } };
+    rt(w).resolveHit(p, melee, foe);
+    rt(w).resolveHit(p, spell, foe);
+    rt(w).resolveHit(p, proj, foe);
+    rt(w).resolveHit(p, guardHit, foe);
+    rt(w).executeSkill(p, curseCast, 0, paid);
+    rt(w).executeSkill(p, songCast, 0, paid);
+    check('Pass 21 tagged riders (Phys/Light/Cold) & cross-tag 2-use cadences arm live in combat',
+      p.tagRiderPhysReadyAt > 0 && p.tagRiderLightReadyAt > 0 && p.tagRiderColdReadyAt > 0
+      && p.cadGuardMeleeStacks === 2 && p.cadMeleeSpellStacks === 1 && p.cadSpellMeleeStacks === 2
+      && p.cadProjMoveStacks === 2 && p.cadCurseChaosStacks === 2 && p.cadSongCastStacks === 2
+      && p.sheet.get('dotCritMulti') >= 0.50,
+      `riders=${p.tagRiderPhysReadyAt > 0}/${p.tagRiderLightReadyAt > 0}/${p.tagRiderColdReadyAt > 0}, cadences=${p.cadGuardMeleeStacks}/${p.cadMeleeSpellStacks}/${p.cadProjMoveStacks}/${p.cadCurseChaosStacks}/${p.cadSongCastStacks}`);
+  }
+
+  // (3) Pass 22: highLife, lowInsight, lowPoise conditions & sustained threshold pulses
+  {
+    const w = makeSimWorld('warrior', 5007), p = w.player;
+    w.meta.allocated.add('exp_p22_str_low_berserk');
+    w.meta.allocated.add('exp_p22_for_high_oppress');
+    w.meta.allocated.add('exp_p22_fin_low_insight_floor');
+    w.meta.allocated.add('exp_p22_int_low_es_ward');
+    w.meta.allocated.add('exp_p22_cha_high_banner');
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('insight', 'flat', 100), mod('energyShield', 'flat', 100), mod('poise', 'flat', 100)]);
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 60, y: p.pos.y }; w.actors.push(foe);
+    p.life = p.maxLife(); p.insight = 10; p.es = 10; p.esDelay = 10; p.poise = 10; p.ward = 0; p.refreshConditions();
+    const highCondOk = p.sheet.hasCondition('highLife') && p.sheet.hasCondition('lowInsight') && p.sheet.hasCondition('lowPoise');
+    for (let i = 0; i < 6; i++) w.update(0.5);
+    const highPulseOk = foe.buffs.has('oppressive_presence') && p.buffs.has('radiant_standard') && p.buffs.has('desperate_clarity') && p.ward > 0;
+    p.life = p.maxLife() * 0.2; p.refreshConditions();
+    w.update(0.2);
+    const lowPulseOk = !p.sheet.hasCondition('highLife') && p.buffs.has('cornered_frenzy');
+    check('Pass 22 highLife/lowInsight/lowPoise conditions & sustained threshold pulses activate cleanly',
+      highCondOk && highPulseOk && lowPulseOk, `cond=${highCondOk}, highPulse=${highPulseOk}, lowPulse=${lowPulseOk}`);
+  }
+
+  // (4) Pass 23: All 9 threshold-crossing bursts trigger on downward crossing & enforce ICDs
+  {
+    const w = makeSimWorld('warrior', 5008), p = w.player;
+    for (const id of [
+      'exp_p23_str_drop_poise', 'exp_p23_for_drop_block', 'exp_p23_prw_drop_frenzy',
+      'exp_p23_dex_drop_evade', 'exp_p23_fin_drop_insight', 'exp_p23_int_drop_es',
+      'exp_p23_wil_drop_mana', 'exp_p23_wis_drop_poise', 'exp_p23_cha_drop_regen',
+    ]) w.meta.allocated.add(id);
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('life', 'override', 500), mod('energyShield', 'override', 200), mod('mana', 'override', 200), mod('poise', 'override', 200), mod('insight', 'override', 200)]);
+    p.life = 500; p.es = 200; p.mana = 200; p.poise = 200; p.insight = 200;
+    w.update(0.05); // baseline prev*Frac = 1.0
+    p.life = 150; p.es = 30; p.mana = 30; p.poise = 30; p.insight = 30;
+    w.update(0.05); // cross all thresholds downward at once!
+    check('Pass 23 all 9 threshold-crossing bursts fire with anti-ping-pong ICDs',
+      p.buffs.has('second_wind_anchor') && p.buffs.has('bastion_reflex') && p.buffs.has('adrenaline_break')
+      && p.buffs.has('smoke_step_veil') && p.lucidSnapCrits === 2 && p.dropEsReadyAt > w.time
+      && p.buffs.has('dark_wellspring') && p.dropPoiseReadyAt > w.time && p.buffs.has('martyr_renewal'),
+      `buffs=${[...p.buffs.keys()].join(',')}, lucid=${p.lucidSnapCrits}`);
+  }
+
+  // (5) Golem Specialization Differentiation: Fire/Bone/Stone/Ice/Blood Golem auras & boons
+  {
+    const w = makeSimWorld('necromancer', 5009), p = w.player;
+    for (const id of ['spec_flame_furnace', 'spec_bone_marrow_wall', 'spec_stone_granite', 'spec_ice_glacier', 'spec_blood_pulse']) {
+      w.meta.allocated.add(id);
+    }
+    w.recalcSeat(w.localSeat);
+    const foe = w.createMonster('zombie', 1, 'enemy'); foe.brain = undefined; foe.pos = { x: p.pos.x + 40, y: p.pos.y };
+    foe.sheet.setSource('rig', [mod('life', 'override', 5000), mod('armor', 'override', 0), mod('evasion', 'override', 0)]);
+    foe.life = 5000;
+    const fg = w.createMonster('fire_golem', 1, 'player', p); fg.brain = undefined; fg.pos = { x: p.pos.x + 20, y: p.pos.y };
+    const bg = w.createMonster('bone_golem', 1, 'player', p); bg.brain = undefined; bg.pos = { x: p.pos.x + 20, y: p.pos.y };
+    const sg = w.createMonster('stone_golem', 1, 'player', p); sg.brain = undefined; sg.pos = { x: p.pos.x + 20, y: p.pos.y };
+    const ig = w.createMonster('ice_golem', 1, 'player', p); ig.brain = undefined; ig.pos = { x: p.pos.x + 20, y: p.pos.y };
+    const bl = w.createMonster('blood_golem', 1, 'player', p); bl.brain = undefined; bl.pos = { x: p.pos.x + 20, y: p.pos.y };
+    const sk = w.createMonster('skeleton_warrior', 1, 'player', p); sk.brain = undefined; sk.pos = { x: p.pos.x + 30, y: p.pos.y };
+    w.actors.push(foe, fg, bg, sg, ig, bl, sk);
+    w.update(0.65);
+    p.life = p.maxLife() * 0.5;
+    const lifePre = p.life;
+    const bgHit = makeSkillInstance({ ...SKILLS.cleave, id: 'golem_blood_hit', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [100, 100] }, effects: [{ type: 'damage' }] });
+    bl.sheet.setSource('rig', [mod('accuracy', 'flat', 1e6), mod('critChance', 'override', 0)]);
+    rt(w).resolveHit(bl, bgHit, foe);
+    check('Golem Differentiation: Fire Scorching Aura, Bone Ossuary Edge, Stone Caster Armor, Ice Caster Crit, Blood Sanguine Bond all fire live',
+      foe.buffs.has('golem_scorch_aura') && sk.buffs.has('golem_bone_edge') && p.buffs.has('golem_stone_mantle')
+      && p.buffs.has('golem_ice_sight') && p.buffs.has('golem_blood_regen') && p.life > lifePre,
+      `scorch=${foe.buffs.has('golem_scorch_aura')}, bone=${sk.buffs.has('golem_bone_edge')}, stone=${p.buffs.has('golem_stone_mantle')}, ice=${p.buffs.has('golem_ice_sight')}, bloodHeal=${(p.life - lifePre).toFixed(1)}`);
+
+    // Cross-system check A: Bone Golem aura applies ONLY to physical-tagged hits, and Stone Golem armor stays strictly on caster
+    sk.sheet.setSource('rig', [mod('critChance', 'override', 0), mod('damage', 'override', 1)]);
+    const physSwing = makeSkillInstance({ ...SKILLS.cleave, id: 'sk_phys', tags: ['attack', 'melee', 'physical'], baseDamage: { physical: [20, 20] }, effects: [{ type: 'damage' }] });
+    const pureFireball = makeSkillInstance({ ...SKILLS.fireball, id: 'sk_fire', tags: ['spell', 'projectile', 'fire'], baseDamage: { fire: [20, 20] }, effects: [{ type: 'damage' }] });
+    const physAmt = rollSkillDamage(sk, physSwing).amounts.physical ?? 0;
+    const firePhysLeak = rollSkillDamage(sk, pureFireball).amounts.physical ?? 0;
+    check('Bone Golem Ossuary Edge empowers physical minion hits without leaking physical onto pure elemental casts, and Stone Golem armor stays caster-exclusive',
+      physAmt > 24 && firePhysLeak === 0 && !sk.buffs.has('golem_stone_mantle'),
+      `physAmt=${physAmt.toFixed(1)}, firePhysLeak=${firePhysLeak.toFixed(1)}, skHasStone=${sk.buffs.has('golem_stone_mantle')}`);
+
+    // Cross-system check B: Refunding Golem specializations stops refreshing their auras
+    for (const id of ['spec_flame_furnace', 'spec_bone_marrow_wall', 'spec_stone_granite', 'spec_ice_glacier', 'spec_blood_pulse']) {
+      w.meta.allocated.delete(id);
+    }
+    w.recalcSeat(w.localSeat);
+    for (let i = 0; i < 6; i++) w.update(0.25); // 1.5s > 1.0s buff duration
+    check('Refunding Golem specialization notables cleanly expires all 5 Golem battlefield auras',
+      !foe.buffs.has('golem_scorch_aura') && !sk.buffs.has('golem_bone_edge') && !p.buffs.has('golem_stone_mantle')
+      && !p.buffs.has('golem_ice_sight') && !p.buffs.has('golem_blood_regen'));
+  }
+
+  // (6) Cross-system integration: manaReserveEff summon contract scaling & Pass 23 anti-ping-pong ICD enforcement
+  {
+    const w = makeSimWorld('necromancer', 5010), p = w.player;
+    const sumInst = makeSkillInstance({
+      ...SKILLS.summon_skeleton, id: 'p20_res_contract',
+      delivery: { ...(SKILLS.summon_skeleton.delivery as SummonDelivery), persistent: { reserve: 60, respawnTime: 8, toggle: true } },
+    });
+    const baseUnit = summonReservationUnit(p, sumInst, sumInst.def.delivery as SummonDelivery);
+    w.meta.allocated.add('exp_p20_int_mana_sovereignty'); // +30% manaReserveEff
+    w.meta.allocated.add('exp_p20_int_mana_sovereignty_tailA'); // +20% manaReserveEff -> 1.50x
+    w.recalcSeat(w.localSeat);
+    const effUnit = summonReservationUnit(p, sumInst, sumInst.def.delivery as SummonDelivery);
+    check('manaReserveEff scales persistent summon contract reservation identically across affordability and execution',
+      near(baseUnit, 60) && near(effUnit, 40), `base=${baseUnit.toFixed(1)}, eff=${effUnit.toFixed(1)}`);
+  }
+  {
+    const w = makeSimWorld('warrior', 5011), p = w.player;
+    w.meta.allocated.add('exp_p23_prw_drop_frenzy');
+    w.recalcSeat(w.localSeat);
+    p.sheet.setSource('rig', [mod('life', 'override', 400)]);
+    p.life = 400; w.update(0.05);
+    p.life = 150; w.update(0.05); // 1st crossing -> fires!
+    const firedOnce = p.buffs.has('adrenaline_break');
+    p.buffs.delete('adrenaline_break');
+    p.life = 400; w.update(0.05); // heal back above 50%
+    p.life = 150; w.update(0.05); // ping-pong back below 50% within 12s ICD!
+    const blockedPingPong = !p.buffs.has('adrenaline_break');
+    check('Pass 23 anti-ping-pong ICD blocks repeated threshold-crossing exploits within cooldown window',
+      firedOnce && blockedPingPong, `firedOnce=${firedOnce}, blockedPingPong=${blockedPingPong}`);
   }
 }
 

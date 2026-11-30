@@ -74,7 +74,7 @@ function ensureTemplates(): void {
 /** Called after an actual markup rebuild, never from the frame loop. Decorations
  * occupy no layout or hit area. The live panel's cache remains authoritative. */
 export function decorateInventoryPanel(el: Element): void {
-  if (!(el instanceof HTMLElement) || !el.matches('#inventory,.inventory-page,[data-interface-preview]')) return;
+  if (!(el instanceof HTMLElement) || !el.matches('#inventory,.inventory-page,#passive-tree,[data-interface-preview]')) return;
   el.classList.add('inventory-surface');
   if (!el.hasAttribute('data-interface-preview')) styleInventorySurface(el, activeStyle);
   const heading = el.querySelector('h2'); // Character keeps its heading inside its native sticky wrapper.

@@ -1,6 +1,6 @@
 /* Interior materials resolve against the active Wardrobe frame at the panel.
    The inventory layout still owns all cell, ribbon, page and HUD geometry. */
-:where(#inventory,.inventory-page,[data-interface-preview]) {
+:where(#inventory,.inventory-page,#passive-tree,[data-interface-preview]) {
   --folio-rule:color-mix(in srgb,var(--inv-edge) 62%,var(--inv-surface));
   --folio-etch:color-mix(in srgb,var(--inv-light) 17%,transparent);
   --folio-plate:linear-gradient(125deg,color-mix(in srgb,var(--inv-light) 9%,var(--inv-raised)),var(--inv-surface) 77%);

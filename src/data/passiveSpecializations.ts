@@ -102,11 +102,18 @@ for(const [id,title,tag] of [
     archer:p('quiver','Unceasing Quivers','Skeleton archers act 15% faster and move 10% faster.',m('minionHaste','increased',.15,[tag]),m('minionMoveSpeed','increased',.10,[tag])),
     mage:p('academy','Grave Faculty','Skeletal mages act 15% faster and gain 10% increased life.',m('minionHaste','increased',.15,[tag]),m('minionLife','increased',.10,[tag])),
     golem:p('renewal','Living Masonry','Golems regenerate 1.5% maximum life per second.',m('minionRegenPct','flat',.015,[tag])),
-    stone:p('granite','Walking Granite','Stone golems take 12% less damage and move 10% slower.',m('minionDamageTaken','more',-.12,[tag]),m('minionMoveSpeed','more',-.10,[tag])),
-    bone:p('marrow_wall','Marrow Wall','Bone golems gain 30% increased life and regenerate 1% maximum life per second.',m('minionLife','increased',.30,[tag]),m('minionRegenPct','flat',.01,[tag])),
-    flame:p('furnace','Walking Furnace','Fire golems deal 20% more damage but have 10% less life.',m('minionDamage','more',.20,[tag]),m('minionLife','more',-.10,[tag])),
-    ice:p('glacier','Mobile Glacier','Ice golems move 25% faster and take 8% less damage.',m('minionMoveSpeed','increased',.25,[tag]),m('minionDamageTaken','more',-.08,[tag])),
-    blood:p('pulse','Sanguine Pulse','Blood golems regenerate 2% maximum life per second and act 8% faster.',m('minionRegenPct','flat',.02,[tag]),m('minionHaste','increased',.08,[tag])),
+    stone:p('granite','Walking Granite','While your Stone Golem lives, you exclusively gain 15% more armor and +40 (+5 per level) armor; Stone golems take 12% less damage.',m('golemStoneCasterArmor','flat',.15),m('minionDamageTaken','more',-.12,[tag])),
+    bone:p('marrow_wall','Marrow Wall','Your active Bone Golem grants nearby minions +4 (+0.8 per level) flat added physical hit damage; Bone golems gain 20% increased life.',m('golemBonePhysAura','flat',1.0),m('minionLife','increased',.20,[tag])),
+    flame:p('furnace','Walking Furnace','Your active Fire Golem emits a 180px Scorching Aura reducing nearby enemies\' fire resistance by 5%; Fire golems deal 18% more damage.',m('golemFireAura','flat',.05),m('minionDamage','more',.18,[tag])),
+    ice:p('glacier','Mobile Glacier','While your Ice Golem lives, you gain +5% critical strike chance and 15% increased accuracy; Ice golems move 20% faster.',m('golemIceCasterCrit','flat',.05),m('minionMoveSpeed','increased',.20,[tag])),
+    blood:p('pulse','Sanguine Pulse','Your active Blood Golem heals you for 4% of its hit damage (capped at 8% max life/s) and grants you +1.2% maximum life regenerated per second.',m('golemBloodCasterLeech','flat',.04),m('minionRegenPct','flat',.015,[tag])),
+  };
+  const veteranById:Record<string,SpecializationPower>={
+    stone:p('veteran','Stone Golem Bulwark','While your Stone Golem lives, you exclusively gain an additional 13% more armor and +35 (+4.3 per level) armor; Stone golems gain 12% increased life.',m('golemStoneCasterArmor','flat',.13),m('minionLife','increased',.12,[tag])),
+    bone:p('veteran','Bone Golem Ossuary','Your active Bone Golem grants nearby minions an additional +4 (+0.8 per level) flat added physical hit damage; Bone golems gain 14% increased damage.',m('golemBonePhysAura','flat',1.0),m('minionDamage','increased',.14,[tag])),
+    flame:p('veteran','Fire Golem Cinder-Aura','Your active Fire Golem\'s Scorching Aura reduces nearby enemies\' fire resistance by an additional 5%; Fire golems gain 14% increased damage.',m('golemFireAura','flat',.05),m('minionDamage','increased',.14,[tag])),
+    ice:p('veteran','Ice Golem Frost-Sight','While your Ice Golem lives, you gain an additional +4% critical strike chance and 12% increased accuracy; Ice golems gain 14% increased damage.',m('golemIceCasterCrit','flat',.04),m('minionDamage','increased',.14,[tag])),
+    blood:p('veteran','Blood Golem Transfusion','Your active Blood Golem heals you for an additional 3% of its hit damage and grants +0.9% additional maximum life regeneration per second.',m('golemBloodCasterLeech','flat',.03),m('minionLife','increased',.12,[tag])),
   };
   const homes:Record<string,[string,string]>={swarm:['cha','prw'],skeleton:['wis','for'],archer:['dex','cha'],mage:['int','wis'],golem:['cha','str'],stone:['for','str'],bone:['wil','for'],flame:['int','str'],ice:['wis','fin'],blood:['wil','cha']};
   add(id,title+' Husbandry',homes[id],[
@@ -116,7 +123,7 @@ for(const [id,title,tag] of [
   ],[
     specialty[id],
     family?p('cohort',title+' Cohort',`+${id==='swarm'?3:1} maximum ${title.toLowerCase()} minions.`,m('minionMaxCount','flat',id==='swarm'?3:1,[tag]))
-      :p('veteran',title+' Veteran',`${title} minions gain 18% increased damage and 12% increased life.`,m('minionDamage','increased',.18,[tag]),m('minionLife','increased',.12,[tag])),
+      :(veteranById[id] ?? p('veteran',title+' Veteran',`${title} minions gain 18% increased damage and 12% increased life.`,m('minionDamage','increased',.18,[tag]),m('minionLife','increased',.12,[tag]))),
     p('formation',title+' Formation',`${title} minions gain 15% increased life and 8% increased action speed, but move 10% slower.`,m('minionLife','increased',.15,[tag]),m('minionHaste','increased',.08,[tag]),m('minionMoveSpeed','more',-.10,[tag])),
   ]);
 }

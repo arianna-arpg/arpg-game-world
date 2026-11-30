@@ -613,6 +613,11 @@ export function bindTooltips(
     container.addEventListener('pointermove', (e) => {
       if (!ownsEvent(e)) return;
       if (activeTooltipOwner === owner && tip.classList.contains('tt-interactive') && (tip.matches(':hover') || heldCard)) return;
+      if (cachedSvg && !cachedSvg.isConnected) cachedSvg = null;
+      if (cachedSvg?.hasAttribute('data-panzoom-gesture') || (e.target as Element | null)?.closest?.('[data-panzoom-gesture]')) {
+        if (cur || pendingEl) hide();
+        return;
+      }
       if (prox.suspended?.() && (e.target as Element).closest('svg')) { hide(); return; }
       // A re-render tore the anchor out — release it so the scan re-picks the
       // rebuilt element (content refreshes from live data in the same beat).

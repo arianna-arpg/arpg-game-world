@@ -259,8 +259,9 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   if (!cfAura && ward.amount > 0 && ward.duration > 0) push('costWard', ['rule/paymentShield'], 'Payment shield',
     `${Math.round(ward.amount)} absorb for ${secs(ward.duration)}`, 'headline', 'when paid from life/mana; excludes debt and energy shield; strongest pool wins');
   if (cfAura) {
-    push('curseAuraReserve', ['stat/manaCost'], 'Reservation',
-      `${pct((cf.reservePct ?? 0.25) * get('manaCost'))} max mana`, 'headline',
+    const reserveEff = Math.max(0.25, get('manaReserveEff'));
+    push('curseAuraReserve', ['stat/manaCost', 'stat/manaReserveEff'], 'Reservation',
+      `${pct((cf.reservePct ?? 0.25) * get('manaCost') / reserveEff)} max mana`, 'headline',
       `pulses every ${secs(cf.tickInterval ?? 0.75)} at ${pct(cf.damageScale ?? 0.4)} curse effect`);
   } else if (cost.mana > 0 || cost.life > 0) {
     const parts: string[] = [];

@@ -335,6 +335,22 @@ function foldSkillDamage(
         + th * spikes * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
     }
   }
+  // CRIMSON TITHE (lifeCostToPhys): converts a share of life spent as art cost in the last 4s into added flat Physical damage.
+  if (caster.bloodCostBank > 0) {
+    const lctp = caster.sheet.get('lifeCostToPhys', baseTags, extra);
+    if (lctp > 0) {
+      amounts.physical = (amounts.physical ?? 0)
+        + caster.bloodCostBank * lctp * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
+    }
+  }
+  // BONE GOLEM OSSUARY EDGE (golemBonePhysAura): empowers nearby physical-dealing minion hits exclusively (never elemental-only casts).
+  if (caster.isMinion() && baseTags.has('physical') && caster.buffs.has('golem_bone_edge') && caster.owner && !caster.owner.dead) {
+    const gbp = caster.owner.sheet.get('golemBonePhysAura');
+    if (gbp > 0) {
+      amounts.physical = (amounts.physical ?? 0)
+        + (4 + 0.8 * caster.owner.level) * gbp * caster.sheet.get('damage', skillContextTags(inst, SINGLE_DAMAGE_TAG.physical), extra);
+    }
+  }
 
   // DOMINION (reservedDamage / maxManaDamage): locked and maximum mana
   // feed the roll, pro-rata over the rolled types — a zero-damage utility
@@ -609,6 +625,33 @@ export function rollSkillDamage(
         }
       }
     }
+    // PASS 21 CROSS-TAG CADENCE MULTI-USE EMPOWERMENTS:
+    if (caster.cadGuardMeleeStacks > 0 && baseTags.has('melee')) {
+      const v = caster.sheet.get('cadenceGuardMelee', baseTags, extra);
+      if (v > 0) scaleAmounts(amounts, 1 + v);
+    }
+    if (caster.cadSpellMeleeStacks > 0 && baseTags.has('melee')) {
+      const v = caster.sheet.get('cadenceMeleeSpell', baseTags, extra);
+      if (v > 0) scaleAmounts(amounts, 1 + v);
+    }
+    if (caster.cadProjMoveStacks > 0 && (baseTags.has('movement') || baseTags.has('trap'))) {
+      const v = caster.sheet.get('cadenceProjMove', baseTags, extra);
+      if (v > 0) scaleAmounts(amounts, 1 + v);
+    }
+    if (caster.cadCurseChaosStacks > 0 && (baseTags.has('chaos') || baseTags.has('corpse'))) {
+      const v = caster.sheet.get('cadenceCurseChaos', baseTags, extra);
+      if (v > 0) scaleAmounts(amounts, 1 + v);
+    }
+    if (caster.cadSongCastStacks > 0 && (baseTags.has('projectile') || baseTags.has('spell'))) {
+      if (caster.sheet.get('cadenceSongCast', baseTags, extra) > 0) extraCritBonus += 0.15;
+    }
+    // LUCID SNAP (dropInsightBurst): guaranteed crits + bonus crit multiplier on next 2 hits.
+    let lucidBonusMulti = 0;
+    if (caster.lucidSnapCrits > 0) {
+      extraCritBonus += 1.0;
+      lucidBonusMulti = 0.30 * Math.max(0.5, caster.sheet.get('dropInsightBurst'));
+      caster.lucidSnapCrits = Math.max(0, caster.lucidSnapCrits - 1);
+    }
     // PUGILIST'S CADENCE primed 4th hit (cadenceFinisher): 4th hit gets bonus damage (and guaranteed crit at >=0.9).
     if (caster.cadenceHits >= 3) {
       const cf = caster.sheet.get('cadenceFinisher', baseTags, extra);
@@ -619,7 +662,7 @@ export function rollSkillDamage(
     }
     crit = chance(Math.min(1, caster.sheet.get('critChance', baseTags, extra) + extraCritBonus));
     if (crit) {
-      const multi = caster.sheet.get('critMulti', baseTags, extra);
+      const multi = caster.sheet.get('critMulti', baseTags, extra) + lucidBonusMulti;
       scaleAmounts(amounts, multi);
       const apexChance = caster.sheet.get('overcritChance', baseTags, extra);
       if (apexChance > 0 && chance(apexChance)) {
@@ -750,6 +793,8 @@ export interface HitResult {
   /** This hit's life cut was FLATTENED by the victim's hitCap stat — the
    *  world shows a flattened impact, so a capped blow never masquerades as full work. */
   clamped?: boolean;
+  /** True when the incoming hit struck the victim's Insight or Poise gauge (for Razor Clarity thorns reflect). */
+  gaugeStruck?: boolean;
 }
 
 const RES_STAT: Record<DamageType, string | null> = {
@@ -816,7 +861,7 @@ export interface MitigateOpts {
   crit?: boolean;
   /** Out-params: poiseBroke when this bundle broke the victim's poise;
    *  clamped when the victim's hitCap flattened the life cut. */
-  out?: { poiseBroke?: boolean; clamped?: boolean; receivedAmounts?: Partial<Record<DamageType, number>> };
+  out?: { poiseBroke?: boolean; clamped?: boolean; gaugeStruck?: boolean; receivedAmounts?: Partial<Record<DamageType, number>> };
 }
 
 /**
@@ -1077,6 +1122,7 @@ function mitigatePools(
       if (avoided > 0) {
         target.insight = Math.max(0, target.insight - avoided / eff);
         total -= avoided;
+        if (opts?.out) opts.out.gaugeStruck = true;
       }
     }
   }
@@ -1101,6 +1147,7 @@ function mitigatePools(
       mult *= 1.40;
     }
     const drain = (total * DEFENSE_CFG.poise.drainRatio + DEFENSE_CFG.poise.drainFlat) * mult;
+    if (drain > 0 && target.poise > 0 && !target.poiseBroken && opts?.out) opts.out.gaugeStruck = true;
     if (target.damagePoise(drain, opts?.attacker, opts?.tags, opts?.extra) && opts?.out) {
       opts.out.poiseBroke = true;
     }
@@ -1159,6 +1206,16 @@ function mitigatePools(
         const diverted = (landed - thresh) * Math.min(0.9, bsp);
         target.staggerDamage(diverted);
         landed -= diverted;
+      }
+    }
+    // BRACED CADENCE (utilityNextStagger): armed by non-spammable Warcry/Guard/Cooldown arts to stagger a share of the next hit.
+    if (target.bracedStaggerLeft > 0 && landed > 0) {
+      const uns = target.sheet.get('utilityNextStagger');
+      if (uns > 0) {
+        const diverted = landed * Math.min(0.85, uns);
+        target.staggerDamage(diverted);
+        landed -= diverted;
+        target.bracedStaggerLeft = 0;
       }
     }
   }
@@ -1648,6 +1705,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket): Hit
   return {
     evaded: false, immune: false, blocked: false, total, crit: packet.crit,
     poiseBroke: out.poiseBroke, culled, clamped: out.clamped,
+    gaugeStruck: out.gaugeStruck,
     receivedAmounts: out.receivedAmounts,
   };
 }
