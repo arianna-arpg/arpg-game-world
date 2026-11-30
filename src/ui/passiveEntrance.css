@@ -1,0 +1,37 @@
+/* The fog is a transient viewport layer. Its clock and hit testing are
+   independent of the large, prewarmed node SVG. */
+@media (prefers-reduced-motion:no-preference) {
+  .passive-entrance {
+    position:absolute;inset:0;overflow:hidden;isolation:isolate;pointer-events:none;
+    --pe-ink:var(--inv-surface,#0c1519);
+    --pe-haze:color-mix(in srgb,var(--inv-edge) 49%,var(--pe-ink));
+    animation:passive-first-open var(--inv-passive-enter-ms) linear both;
+  }
+  @keyframes passive-first-open { from { --folio-reveal:0; } to { --folio-reveal:1; } }
+  .pe-terrain,.pe-terrain::before,.passive-entrance::after { position:absolute;inset:0; }
+  .pe-terrain {
+    mask-image:radial-gradient(ellipse var(--pe-rx,28%) var(--pe-ry,32%) at var(--pe-x,50%) var(--pe-y,50%),
+      transparent 15%,#0002 45%,#000b 77%,#000 100%);
+  }
+  .pe-terrain::before {
+    content:'';background:var(--pe-ink);
+    opacity:clamp(0,calc((.77 - var(--folio-reveal)) * 2.9),1);
+  }
+  .passive-entrance::after {
+    content:'';background:var(--pe-ink);
+    /* One soft blink lets the portrait resolve while the outer map is veiled. */
+    opacity:clamp(0,max(1 - var(--folio-reveal) * 5.2,.24 - abs(var(--folio-reveal) - .28) * 2.8),1);
+  }
+  .pe-bank {
+    position:absolute;width:84%;height:81%;
+    --drift:clamp(0,calc((var(--folio-reveal) - .14) * 1.25),1);
+    opacity:clamp(0,calc((var(--clear) + .31 - var(--folio-reveal)) * 3.4),1);
+    transform:translate(calc(var(--dx) * var(--drift)),calc(var(--dy) * var(--drift)));
+    background:
+      radial-gradient(ellipse at 43% 48%,var(--pe-haze) 8%,transparent 57%),
+      radial-gradient(ellipse at 61% 55%,var(--pe-haze) 9%,transparent 49%),
+      radial-gradient(ellipse at 50% 50%,var(--pe-ink) 22%,transparent 70%);
+    mask-image:url('./passiveMist.svg');mask-size:100% 100%;
+  }
+  .pe-bank:nth-child(even) { rotate:12deg; }
+}

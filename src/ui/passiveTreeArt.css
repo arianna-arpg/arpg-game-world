@@ -1,3 +1,5 @@
+@import './passiveEntrance.css';
+
 /* The painting is under routes and nodes, clipped by the same SVG viewport.
    No animation loop, network dependency, input surface or layout contribution. */
 #tree-svg .passive-tree-art { pointer-events: none; }

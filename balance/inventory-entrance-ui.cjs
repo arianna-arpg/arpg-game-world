@@ -126,8 +126,33 @@ app.whenReady().then(async () => {
         if (!visible(page) || visible(stamp) || visible(sheet)) throw Error('Frame should precede both engraving and stats');
         t(.31); const before = poses();
         t(.48);
-        if (before === poses() || visible(stamp) < .99 || visible(sheet) || !visible(stamp.querySelector('.ce-spark')))
+        const sparks = stamp.querySelector('.ce-spark');
+        if (before === poses() || visible(stamp) < .99 || visible(sheet) || (sparks && !visible(sparks)))
           throw Error('Engraving did not move and strike before content: '+hero);
+        const part = selector => stamp.querySelector(selector);
+        const style = selector => getComputedStyle(part(selector));
+        if (affinity === 'dexterity') {
+          const tail = () => new DOMPoint(-26,0).matrixTransform(part('.ce-nocked .ce-actor').getScreenCTM());
+          const string = () => new DOMPoint(-25,0).matrixTransform(part('.ce-bowstring').getScreenCTM());
+          t(.235); const nock = tail().x; t(.395); const draw = tail().x;
+          if (Math.abs(draw-string().x)>4 || nock-draw<18) throw Error('Arrow and string must draw back together');
+          t(.48); if (tail().x-draw < 48 || Math.abs(string().x-nock)>4) throw Error('String must return as the arrow flies');
+        } else if (affinity === 'finesse') {
+          t(.28); if (visible(part('.ce-smoke')) < .8 || visible(part('.ce-ambush')) !== 0) throw Error('Smoke should conceal the dagger');
+          t(.55); if (visible(part('.ce-smoke')) !== 0 || visible(part('.ce-ambush')) !== 1) throw Error('Dagger should emerge from the smoke');
+        } else if (affinity === 'willpower') {
+          t(.24); const early = [...stamp.querySelectorAll('.ce-letter')].map(visible), ink = style('.ce-bindrune').strokeDashoffset;
+          t(.56); if (!early.some(v=>v===0) || !early.some(v=>v>0) || ![...stamp.querySelectorAll('.ce-letter')].every(e=>visible(e)===1)
+            || style('.ce-bindrune').strokeDashoffset === ink) throw Error('Runes must inscribe in succession');
+        } else if (affinity === 'charisma') {
+          t(.24); const lifted = style('.ce-note').transform, aura = style('.ce-aura').transform;
+          t(.61); if (lifted===style('.ce-note').transform || aura===style('.ce-aura').transform
+            || visible(part('.ce-note')) < .9) throw Error('Notes should rise as the aura expands');
+        } else if (affinity === 'prowess') {
+          t(.46); const blade = part('.ce-actor'), edge = new DOMPoint(-32,-52).matrixTransform(blade.getScreenCTM());
+          const flash = new DOMPoint(0,0).matrixTransform(part('.ce-echo').getScreenCTM());
+          if (Math.hypot(edge.x-flash.x,edge.y-flash.y)>3) throw Error('Strike sparks belong on the cutting edge');
+        }
         if (getComputedStyle(stamp).getPropertyValue('--inv-light') !== getComputedStyle(sheet).getPropertyValue('--inv-light'))
           throw Error('Engraving lost the sheet palette');
         page.querySelector('[data-statshowall]').click(); ui.refreshCharSheet();
@@ -149,6 +174,43 @@ app.whenReady().then(async () => {
         ui.toggleCharSheet(); ui.toggleCharSheet(); ui.folioSync(); await Promise.resolve();
         if (leaf(page.id) || !ui.charSheetOpen) throw Error('Reopening Character replayed the entrance');
       },affinity,hero);
+    }
+    for (const full of [false,true]) {
+      stage = 'Passive Tree ' + (full ? 'full-window shortcut' : 'docked ribbon');
+      await boot(full ? 'necromancer' : 'magician');
+      await run(async full => {
+        const ui = __game.ui;
+        if (full) __game.world().grantVocation('gravebinder',__game.world().localSeat);
+        __game.settings().passiveTreeFullWindow = full;
+        if (full) ui.toggleTree();
+        else { ui.toggleInventory(); ui.folioSync(); pack.querySelector('[data-passiveflap]').click(); }
+        ui.folioSync(); await Promise.resolve();
+        const panel = document.getElementById('passive-tree'), viewport = panel.querySelector('.tree-viewport');
+        const veil = viewport?.querySelector('.passive-entrance'), film = veil?.getAnimations()[0];
+        if (!film || full !== ui.treeFullWindow) throw Error('Missing visible passive entrance');
+        film.pause(); await film.ready;
+        const progress = t => { film.currentTime = t * film.effect.getTiming().duration; };
+        const fog = veil.querySelector('.pe-terrain'), banks = [...fog.querySelectorAll('.pe-bank')];
+        const opacity = (el,pseudo) => Number(getComputedStyle(el,pseudo).opacity);
+        const box = viewport.getBoundingClientRect(), art = viewport.querySelector('.passive-tree-art-image').getBoundingClientRect();
+        if (viewport.querySelector('.passive-tree-art').dataset.artId !== (full ? 'gravebinder' : 'magician'))
+          throw Error('Opening should use the active catalogue painting');
+        const center = box.x + parseFloat(veil.style.getPropertyValue('--pe-x')) * box.width / 100;
+        if (Math.abs(center-art.x-art.width/2)>2 || getComputedStyle(veil).pointerEvents !== 'none') throw Error('Fog must follow the selected art');
+        progress(0); if (opacity(veil,'::after') < .98) throw Error('First frame should be veiled');
+        progress(.35); const first = getComputedStyle(banks[0]).transform;
+        if (opacity(veil,'::after') > .12 || opacity(fog,'::before') < .95) throw Error('Portrait should surface before the outer map');
+        progress(.81); const density = banks.map(b=>opacity(b));
+        if (Math.max(...density)-Math.min(...density)<.4 || first===getComputedStyle(banks[0]).transform)
+          throw Error('Fog banks must drift and clear separately');
+        ui.refreshTree(); if (!veil.isConnected) throw Error('An ordinary refresh interrupted the reveal');
+        const finished = new Promise(r=>film.addEventListener('finish',r,{once:true}));
+        if (full) panel.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true})); else film.finish();
+        await finished;
+        if (veil.isConnected || panel.hasAttribute('data-passive-opening')) throw Error('Passive reveal did not clean up');
+        ui.closeTree(); ui.toggleTree(); ui.folioSync(); await Promise.resolve();
+        if (panel.querySelector('.passive-entrance') || !ui.treeOpen) throw Error('Passive entrance replayed');
+      },full);
     }
     stage = 'Character sheet owner';
     await boot();
@@ -332,6 +394,10 @@ app.whenReady().then(async () => {
       __game.ui.toggleCharSheet(); __game.ui.folioSync(); await Promise.resolve();
       return __game.ui.charSheetOpen && !leaf('char-sheet') && !document.querySelector('.character-entrance');
     }), 'Reduced motion also skips the Character entrance');
+    assert(await run(async () => {
+      __game.ui.toggleTree(); __game.ui.folioSync(); await Promise.resolve();
+      return __game.ui.treeOpen && !document.querySelector('.passive-entrance');
+    }), 'Reduced motion opens the full tree immediately');
     await boot();
     await run(async () => {
       __game.ui.toggleBuildPanel(); __game.ui.folioSync(); await Promise.resolve();
@@ -343,6 +409,6 @@ app.whenReady().then(async () => {
       __game.ui.toggleInventory(); __game.ui.toggleInventory(); __game.ui.folioSync(); await Promise.resolve();
       return __game.ui.skillsPaneOpen && !leaf('skills-panel');
     }), 'Restoring motion must not replay a skipped entrance');
-    console.log('PASS Inventory entrance, all class engravings, guest ownership, Arts unroll, stable controls, redraws, page switches, unlocked and moved ribbons, scaling and reduced motion');
+    console.log('PASS Inventory entrance, attribute choreography, Passive Tree class and Vocation fog, guest ownership, Arts unroll, stable controls, redraws, page switches, unlocked and moved ribbons, scaling and reduced motion');
   } finally { clearTimeout(timeout); win.destroy(); server.server.close(); }
 }).then(() => app.exit(0), error => { console.error(error); app.exit(1); });

@@ -78,6 +78,45 @@
   .ce-breath {
     stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--strike));stroke-width:1.2;
   }
+  .character-entrance[data-affinity=dexterity] {
+    --nock:clamp(0,calc((var(--folio-reveal) - .16) * 13),1);
+    --draw:clamp(0,calc((var(--folio-reveal) - .23) * 6.4),1);
+    --loose:clamp(0,calc((var(--folio-reveal) - .405) * 18),1);
+  }
+  .ce-bowstring { transform:scaleX(calc(.015 + .985 * var(--draw) * (1 - var(--loose)))); }
+  .ce-nocked .ce-actor {
+    opacity:var(--nock);
+    transform:translate(calc(-25px * var(--draw) + 67px * var(--loose)),calc(10px * (1 - var(--nock))))
+      rotate(calc(-7deg * (1 - var(--nock))));
+  }
+  .ce-smoke {
+    --billow:clamp(0,calc((var(--folio-reveal) - .15) * 2.6),1);
+    opacity:clamp(0,min((var(--folio-reveal) - .14) * 12,(.53 - var(--folio-reveal)) * 7),1);
+    transform:translate(calc(var(--drift) * var(--billow)),calc(-23px * var(--billow)))
+      scale(calc(.36 + 1.15 * var(--billow)));
+  }
+  .ce-curl { fill:none;stroke:var(--ce-silver);stroke-width:1;opacity:.48; }
+  .ce-ambush { opacity:clamp(0,calc((var(--folio-reveal) - .34) * 15),1); }
+  .ce-letter {
+    text-anchor:middle;dominant-baseline:central;font:12px 'Segoe UI Symbol','Noto Sans Runic',serif;
+    stroke:none;fill:var(--ce-ivory);
+    opacity:clamp(0,calc((var(--folio-reveal) - var(--inscribe)) * 17),1);
+  }
+  .ce-seal-line,.ce-bindrune {
+    --write:clamp(0,calc((var(--folio-reveal) - .22) * 3.6),1);
+    fill:none;stroke:var(--ce-ivory);stroke-width:1.8;stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--write));
+  }
+  .ce-bindrune { stroke-width:2.4; }
+  .ce-aura {
+    fill:none;stroke:var(--ce-edge);
+    opacity:clamp(0,min((var(--folio-reveal) - .22) * 7,(.77 - var(--folio-reveal)) * 4),.87);
+    transform:scale(calc(.45 + var(--strike) * .45 + var(--recovery) * .36));
+  }
+  .ce-note {
+    --lift:clamp(0,calc((var(--folio-reveal) - var(--lift-at)) * 3),1);
+    opacity:clamp(0,calc(var(--lift) * 4),1);fill:var(--ce-ivory);stroke:var(--ce-ivory);stroke-width:1.2;
+    transform:translate(calc(var(--drift) * var(--lift)),calc(-24px * var(--lift)));
+  }
   .ce-blade { fill:url(#ce-steel);stroke:var(--ce-silver); }
   .ce-gold { fill:url(#ce-metal);stroke:var(--ce-ivory); }
   .ce-ridge { fill:none;stroke:var(--ce-silver);stroke-width:.9; }

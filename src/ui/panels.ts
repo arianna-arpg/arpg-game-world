@@ -38,6 +38,7 @@ import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
 import { InventoryEntrance, openArtsFilm, openPackFilm } from './inventoryEntrance';
 import { openCharacterFilm } from './characterEntrance';
+import { openPassiveFilm } from './passiveEntrance';
 import { ServiceWorkspace } from './serviceWorkspace';
 import { independentPanelSeat } from './panelPlacement';
 import { MemoryRecallBatch, MEMORY_RECALL_UI_CFG, requestMemoryRecall } from './memoryRecall';
@@ -685,6 +686,7 @@ export class UI {
   private charShowAll = false;
   inventoryOpen = false;
   private readonly inventoryEntrance = new InventoryEntrance('data-pack-opening', openPackFilm);
+  private readonly passiveEntrance = new InventoryEntrance('data-passive-opening', openPassiveFilm);
   private readonly artsEntrance = new InventoryEntrance('data-arts-opening',
     panel => openArtsFilm(panel, this.inventory));
   private readonly characterEntrance = new InventoryEntrance('data-character-opening', (panel, lifetime) =>
@@ -1447,7 +1449,7 @@ export class UI {
             (document.activeElement as HTMLElement | null)?.blur?.();
           }
           el.classList.toggle(FOLIO_SHELVED_CLASS, !front);
-          pagePresented?.(front && isOpen());
+          pagePresented?.(this.inventoryPages.isIndependent(id) || (front && isOpen()));
           this.folioHandoff = null;
           return; // Inventory owns this page's position, not a station's handoff.
         }
@@ -1589,6 +1591,7 @@ export class UI {
     this.inventoryPages.register({ id: 'passives', el: this.passiveTree, title: () => 'Passives',
       width: BUILD_PANEL_CFG.passivesWidth,
       available: () => !w().panelSealed('passives'),
+      presented: visible => this.passiveEntrance.present(this.passiveTree, visible && !DEV.passiveTreeEditor),
       enter: (_owner, fresh) => { if (fresh) this.centerTreeOnStart(); },
       leave: () => {
         if (this.passiveTree.contains(document.activeElement)) {
