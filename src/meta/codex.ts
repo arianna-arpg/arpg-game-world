@@ -214,15 +214,25 @@ export const CODEX_PROVIDERS: Record<string, (a: Account, ledgerView?: Readonly<
     ...(d.mend ? [fact('Healing warning', `${d.mend.warning}s`), fact('Healing', number(d.mend.fraction, true))] : []),
   ])),
   affixes: () => Object.values(ELITE_AFFIXES).map(d => {
+    const allMods = [
+      ...(d.mods ?? []),
+      ...(d.commander?.leaderWardMods ?? []),
+      ...(d.commander?.followerMods ?? []),
+    ];
     const r = row(`affixes:${d.id}`, d.name, d.hint, ['Elite affix', d.slot, d.paradigm], [
       fact('Slot', d.slot),
       fact('Counterplay', d.paradigm),
       fact('First level', d.minLevel),
       ...(d.mods?.length ? [fact('Grants', mods(d.mods))] : []),
+      ...(d.commander?.leaderWardMods?.length ? [fact('Leader ward', mods(d.commander.leaderWardMods))] : []),
+      ...(d.commander?.followerMods?.length ? [fact('Retinue bonus', mods(d.commander.followerMods))] : []),
+      ...(d.cycle ? [fact('Warning', `${d.cycle.warning}s`), fact('Interval', `${d.cycle.cooldown}s`)] : []),
+      ...(d.shell ? [fact('Directional shield', `${d.shell.side} · ${number(d.shell.maxFrac, true)} life`)] : []),
+      ...(d.plies ? [fact('Armor plies', `${d.plies.count} (reforms after ${d.plies.reformSec}s)`)] : []),
       ...(d.bossSafe ? [fact('Boss-eligible', 'Yes')] : []),
     ]);
     r.color = d.color;
-    r.related = modifierTopics(d.mods ?? []);
+    r.related = modifierTopics(allMods);
     return r;
   }),
   rarities: () => Object.entries(RARITY_DEFS).map(([id, d]) => {
