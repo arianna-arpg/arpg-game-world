@@ -3,7 +3,7 @@ import { MEMORY_UNLOCK_CFG, MEMORY_UNLOCKS } from '../src/data/memoryUnlocks';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { FEATURE, INITIAL_UNLOCKED_SKILLS, makeAccount, serializeAccount, deserializeAccount, STARTER_SKILLS, STARTER_SUPPORTS } from '../src/meta/account';
-import { DAY_ONE_FOUNDATIONAL_SKILLS, FOUNDATIONAL_ART_GOALS } from '../src/data/foundationalArts';
+import { DAY_ONE_FOUNDATIONAL_SKILLS, FOUNDATIONAL_ARTS_CFG, FOUNDATIONAL_ART_GOALS } from '../src/data/foundationalArts';
 import { ALL_FOUNDATIONAL_SKILL_IDS, classPrimaryTriad, foundationalRepertoireSummary, skillTriadOf } from '../src/meta/foundationalArts';
 import { allUnlockables, applyUnlock, investUnlock, isUnlockVisible, reconcileClassBundleGems, UNLOCK_CATALOG, unlockCompleted } from '../src/meta/unlocks';
 import {
@@ -18,7 +18,8 @@ import { GEM_DROP_CFG } from '../src/engine/loot';
 import { treeGraph } from '../src/engine/skilltree';
 import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
 import { VENDOR_CFG } from '../src/data/vendors';
-import { makeMemoryItem, memoryGroupKey } from '../src/engine/memories';
+import { makeMemoryItem, memoryGroupKey, mergeMemory } from '../src/engine/memories';
+import { applySavedCharacter, serializeCharacter } from '../src/meta/character';
 import { deedKey } from '../src/engine/deeds';
 import { autoPlace } from '../src/engine/inventory';
 import { CLASSES } from '../src/data/classes';
@@ -606,7 +607,7 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions, single-run goals, and 
 
   // Preformed Dexterity recall on L3 Warrior does NOT claim Sunder or Talon Rake.
   w.meta.items.length = 0;
-  const dexPouch = makeMemoryItem('preformed', [{ d: 'found', s: 101 }]);
+  const dexPouch = w.stampAcquiredMemory(makeMemoryItem('preformed', [{ d: 'found', s: 101 }]));
   assert(autoPlace(w.meta.items, dexPouch));
   const dexRes = w.recallMemory(w.localSeat, dexPouch.uid, 'found', 'dexterity');
   assert(dexRes && dexRes.kind === 'skill' && dexRes.id !== 'sunder' && dexRes.id !== 'talon_rake');
@@ -626,7 +627,7 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions, single-run goals, and 
     const natural = ctrl.recallMemory(ctrl.localSeat, cp.uid, 'found')!;
     if (natural.kind === 'support' && !sawSupportUnintercepted) {
       w.meta.items.length = 0;
-      const rp = makeMemoryItem('rough', [{ d: 'found', s: seed }]);
+      const rp = w.stampAcquiredMemory(makeMemoryItem('rough', [{ d: 'found', s: seed }]));
       autoPlace(w.meta.items, rp);
       const got = w.recallMemory(w.localSeat, rp.uid, 'found')!;
       assert.equal(got.kind, 'support', 'Rough Memory Inscription roll is never hijacked by armed Art goal');
@@ -634,7 +635,7 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions, single-run goals, and 
       sawSupportUnintercepted = true;
     } else if (natural.kind === 'skill' && skillTriadOf(SKILLS[natural.id], 'strength') !== 'strength' && !sawNonStrSkillUnintercepted) {
       w.meta.items.length = 0;
-      const rp = makeMemoryItem('rough', [{ d: 'found', s: seed }]);
+      const rp = w.stampAcquiredMemory(makeMemoryItem('rough', [{ d: 'found', s: seed }]));
       autoPlace(w.meta.items, rp);
       const got = w.recallMemory(w.localSeat, rp.uid, 'found')!;
       assert.equal(got.id, natural.id, 'Rough Memory hitting another triad is not hijacked when only STR goal is armed');
@@ -642,7 +643,7 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions, single-run goals, and 
       sawNonStrSkillUnintercepted = true;
     } else if (natural.kind === 'skill' && skillTriadOf(SKILLS[natural.id], 'strength') === 'strength' && sawSupportUnintercepted && sawNonStrSkillUnintercepted && !claimedSunderViaRough) {
       w.meta.items.length = 0;
-      const rp = makeMemoryItem('rough', [{ d: 'found', s: seed }]);
+      const rp = w.stampAcquiredMemory(makeMemoryItem('rough', [{ d: 'found', s: seed }]));
       autoPlace(w.meta.items, rp);
       const got = w.recallMemory(w.localSeat, rp.uid, 'found')!;
       assert.equal(got.id, 'sunder', 'Rough Memory hitting Strength triad grants Sunder on first hit');
@@ -656,7 +657,7 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions, single-run goals, and 
   const wRogue = makeSimWorld('rogue', 0x71b4);
   wRogue.player.level = 3;
   wRogue.meta.items.length = 0;
-  const roguePouch = makeMemoryItem('preformed', [{ d: 'found', s: 11 }]);
+  const roguePouch = wRogue.stampAcquiredMemory(makeMemoryItem('preformed', [{ d: 'found', s: 11 }]));
   autoPlace(wRogue.meta.items, roguePouch);
   assert.equal(wRogue.recallMemory(wRogue.localSeat, roguePouch.uid, 'found', 'dexterity')?.id, 'talon_rake');
   assert(wRogue.account.unlockedSkills.has('talon_rake'));
@@ -664,7 +665,7 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions, single-run goals, and 
   const wMag = makeSimWorld('magician', 0x71b5);
   wMag.player.level = 3;
   wMag.meta.items.length = 0;
-  const magPouch = makeMemoryItem('preformed', [{ d: 'found', s: 12 }]);
+  const magPouch = wMag.stampAcquiredMemory(makeMemoryItem('preformed', [{ d: 'found', s: 12 }]));
   autoPlace(wMag.meta.items, magPouch);
   assert.equal(wMag.recallMemory(wMag.localSeat, magPouch.uid, 'found', 'intelligence')?.id, 'spark');
   assert(wMag.account.unlockedSkills.has('spark'));
@@ -692,20 +693,176 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions, single-run goals, and 
   assert(!nextRunSummary.items.find(i => i.skillId === 'iron_ward')?.readyToRecall, 'unrecalled Iron Ward from prior dead run is no longer armed');
 
   wNextRun.meta.items.length = 0;
-  const checkPouch = makeMemoryItem('preformed', [{ d: 'found', s: 77 }]);
+  const checkPouch = wNextRun.stampAcquiredMemory(makeMemoryItem('preformed', [{ d: 'found', s: 77 }]));
   autoPlace(wNextRun.meta.items, checkPouch);
   const uninhibited = wNextRun.recallMemory(wNextRun.localSeat, checkPouch.uid, 'found', 'strength')!;
   assert.notEqual(uninhibited.id, 'iron_ward', 'next run Strength recall does not grant unrecalled Iron Ward');
   assert(!wNextRun.account.unlockedSkills.has('iron_ward'));
 
-  // Fulfilling 12 blocks in Run 2 and recalling a Strength Memory immediately grants & unlocks Defiant Bulwark!
+  // Fulfilling 12 blocks in Run 2 and recalling a newly gained Strength Memory immediately grants & unlocks Defiant Bulwark!
   wNextRun.ledger[deedKey('blocks')] = 12;
   wNextRun.meta.items.length = 0;
-  const claimPouch = makeMemoryItem('preformed', [{ d: 'found', s: 88 }]);
+  const claimPouch = wNextRun.stampAcquiredMemory(makeMemoryItem('preformed', [{ d: 'found', s: 88 }]));
   autoPlace(wNextRun.meta.items, claimPouch);
   const bulwark = wNextRun.recallMemory(wNextRun.localSeat, claimPouch.uid, 'found', 'strength')!;
-  assert.equal(bulwark.id, 'defiant_bulwark', 'blocking 12 hits in this run + recalling Strength Memory grants Defiant Bulwark');
+  assert.equal(bulwark.id, 'defiant_bulwark', 'blocking 12 hits in this run + recalling newly gained Strength Memory grants Defiant Bulwark');
   assert(wNextRun.account.unlockedSkills.has('defiant_bulwark') && wNextRun.account.explicitSkillUnlocks.has('defiant_bulwark'));
+});
+
+check('non-retroactive Memory provenance: 15 pre-existing Rough Memories never grant Arrowfall, newly gained Bounty/drop Memories do, anti-laundering & save continuity', () => {
+  // Find a Rough Memory seed that naturally rolls a Dexterity skill.
+  let dexRoughSeed = -1;
+  for (let s = 1; s <= 400; s++) {
+    const ctrl = makeSimWorld('rogue', 0x71c0);
+    ctrl.meta.items.length = 0;
+    const p = makeMemoryItem('rough', [{ d: 'found', s }]);
+    autoPlace(ctrl.meta.items, p);
+    const out = ctrl.recallMemory(ctrl.localSeat, p.uid, 'found')!;
+    if (out.kind === 'skill' && skillTriadOf(SKILLS[out.id], 'dexterity') === 'dexterity') {
+      dexRoughSeed = s;
+      break;
+    }
+  }
+  assert(dexRoughSeed > 0, 'found deterministic Dexterity Rough Memory seed');
+
+  // 1. Accumulate 15 Rough Memories in inventory BEFORE turning in a Bounty (`arrowfall`).
+  const w = makeSimWorld('rogue', 0x71c1);
+  w.meta.items.length = 0;
+  const standingPouch = w.stampAcquiredMemory(makeMemoryItem('rough', [{ d: 'found', s: dexRoughSeed }]));
+  assert(autoPlace(w.meta.items, standingPouch));
+  for (let i = 1; i < 15; i++) {
+    const incoming = w.stampAcquiredMemory(makeMemoryItem('rough', [{ d: 'found', s: dexRoughSeed }]));
+    mergeMemory(standingPouch, incoming.mem!);
+  }
+  assert.equal(standingPouch.mem?.length, 15, '15 pre-existing Rough Memories accumulated in inventory');
+
+  // Now fulfill Arrowfall by turning in 1 Bounty (`bounty_done = 1`).
+  w.ledger['bounty_done'] = 1;
+  assert(foundationalRepertoireSummary(w.account, w.runFoundationalLedger(w.localSeat)).items.find(i => i.skillId === 'arrowfall')?.readyToRecall);
+
+  // Recall 5 of the 15 pre-existing Rough Memories: NONE may grant Arrowfall!
+  for (let i = 0; i < 5; i++) {
+    const res = w.recallMemory(w.localSeat, standingPouch.uid, 'found')!;
+    assert.equal(res.kind, 'skill');
+    assert.notEqual(res.id, 'arrowfall', `pre-existing Rough Memory #${i + 1} must NOT retroactively grant Arrowfall`);
+    assert(!w.account.unlockedSkills.has('arrowfall'));
+  }
+  assert.equal(standingPouch.mem?.length, 10, '10 pre-existing Rough Memories remain in pouch');
+
+  // 2. Anti-laundering: dropping the pre-existing pouch onto the ground and picking it back up
+  //    preserves original `u.q` sequence numbers and still cannot retroactively grant Arrowfall!
+  const originalSeqs = standingPouch.mem!.map(u => u.q);
+  w.meta.items.splice(w.meta.items.indexOf(standingPouch), 1);
+  w.drops.length = 0;
+  w.dropGearAt(w.player.pos, standingPouch, w.localSeat.id);
+  assert.equal(w.drops.length, 1 && w.drops[0].item.kind === 'gear' ? 1 : 0);
+  const droppedBack = w.drops[0].item.kind === 'gear' ? w.drops[0].item.item : null;
+  assert(droppedBack);
+  assert.deepEqual(droppedBack.mem!.map(u => u.q), originalSeqs, 'discarding onto ground preserves original u.q');
+  assert(autoPlace(w.meta.items, droppedBack));
+  const afterPickupRecall = w.recallMemory(w.localSeat, droppedBack.uid, 'found')!;
+  assert.notEqual(afterPickupRecall.id, 'arrowfall', 'discard-and-pickup cannot launder pre-existing Memories');
+  assert(!w.account.unlockedSkills.has('arrowfall'));
+  assert.equal(droppedBack.mem?.length, 9, '9 pre-existing Rough Memories remain');
+
+  // 3. Gain 1 NEW Rough Memory AFTER the Bounty turn-in (merged onto the SAME pouch of 9 old units!).
+  //    Recalling `'found'` consumes the newly gained post-fulfillment unit FIRST (no burning through
+  //    the 9 old units!) and immediately grants & unlocks Arrowfall!
+  const bountyEarnedRough = w.stampAcquiredMemory(makeMemoryItem('rough', [{ d: 'found', s: dexRoughSeed }]));
+  mergeMemory(droppedBack, bountyEarnedRough.mem!);
+  assert.equal(droppedBack.mem?.length, 10, 'new post-Bounty Rough Memory stacked onto 9 older Rough Memories');
+  const earnedRes = w.recallMemory(w.localSeat, droppedBack.uid, 'found')!;
+  assert.equal(earnedRes.id, 'arrowfall', 'newly gained Rough Memory grants Arrowfall without burning 9 older stacked units');
+  assert(w.account.unlockedSkills.has('arrowfall') && w.account.explicitSkillUnlocks.has('arrowfall'), 'Arrowfall permanently unlocked');
+  assert.equal(droppedBack.mem?.length, 9, 'the 9 remaining units are still the pre-existing older units');
+
+  // Fulfill a second Dexterity goal (`barrage`: 40 projectile hits) — those 9 older units STILL cannot claim it!
+  w.ledger[deedKey('projectile_hits')] = 40;
+  const postBarrageOld = w.recallMemory(w.localSeat, droppedBack.uid, 'found')!;
+  assert.notEqual(postBarrageOld.id, 'barrage', 'remaining pre-existing units cannot retroactively claim later Barrage goal either');
+  assert(!w.account.unlockedSkills.has('barrage'));
+
+  // 4. Killing blow that fulfills a `killHandlers` goal (`crowned_killed` -> `heave`) stamps the kill's
+  //    own dropped Memory as eligible (`u.q >= seqAtKillStart`) while pre-kill Memories stay ineligible!
+  const wKill = makeSimWorld('warrior', 0x71c2);
+  wKill.meta.items.length = 0;
+  const preKillMem = wKill.stampAcquiredMemory(makeMemoryItem('preformed', [{ d: 'found', s: 55 }]));
+  assert(autoPlace(wKill.meta.items, preKillMem));
+  wKill.drops.length = 0;
+  const crowned = wKill.createMonster('zombie', 2, 'enemy');
+  crowned.rarity = 'crowned';
+  crowned.pos = { ...wKill.player.pos };
+  wKill.actors.push(crowned);
+  wKill.kill(crowned, false, wKill.player);
+  assert((wKill.ledger['crowned_killed'] ?? 0) >= 1, 'Crowned kill bumped crowned_killed');
+  const killMemDrops = wKill.drops.filter(d => d.item.kind === 'gear' && d.item.item.mem);
+  assert(killMemDrops.length >= 1, 'Crowned elite spill dropped at least 1 Memory on the kill');
+  // Pre-kill Memory in bag cannot claim Heave:
+  const preKillRes = wKill.recallMemory(wKill.localSeat, preKillMem.uid, 'found', 'strength')!;
+  assert.notEqual(preKillRes.id, 'heave', 'pre-kill Memory cannot retroactively claim Heave');
+  assert(!wKill.account.unlockedSkills.has('heave'));
+  // But a Memory dropped BY that Crowned kill (forced to preformed for deterministic Strength recall check, keeping its stamped `q`) DOES claim Heave!
+  const droppedKillMem = killMemDrops[0].item.kind === 'gear' ? killMemDrops[0].item.item : null;
+  assert(droppedKillMem && (droppedKillMem.mem![0].q ?? 0) >= (wKill.foundationalArmedAt['foundational_heave'] ?? Infinity),
+    'Memory dropped by the completing Crowned kill has q >= armedAt for Heave');
+  const killClaimPouch = makeMemoryItem('preformed', [{ ...droppedKillMem.mem![0] }]);
+  assert(autoPlace(wKill.meta.items, killClaimPouch));
+  assert.equal(wKill.recallMemory(wKill.localSeat, killClaimPouch.uid, memoryGroupKey(killClaimPouch.mem![0]), 'strength')?.id, 'heave');
+  assert(wKill.account.unlockedSkills.has('heave'));
+
+  // 5. Mid-run Save & Resume continuity (`serializeCharacter` / `applySavedCharacter`) + legacy save normalization:
+  const wSave = makeSimWorld('magician', 0x71c3);
+  wSave.meta.items.length = 0;
+  const oldMagMem = wSave.stampAcquiredMemory(makeMemoryItem('preformed', [{ d: 'found', s: 91 }]));
+  assert(autoPlace(wSave.meta.items, oldMagMem));
+  wSave.ledger[deedKey('fire_hits')] = 35; // arms pyre_nova AFTER oldMagMem was acquired
+  const savedChar = JSON.parse(JSON.stringify(serializeCharacter(wSave)));
+  const wResumed = makeSimWorld('magician', 0x71c4);
+  wResumed.account.unlockedSkills = wSave.account.unlockedSkills;
+  wResumed.account.explicitSkillUnlocks = wSave.account.explicitSkillUnlocks;
+  assert(applySavedCharacter(wResumed, savedChar), 'saved character resumes cleanly');
+  const resumedOldPouch = wResumed.meta.items.find(i => i.mem)!;
+  const resumedOldRes = wResumed.recallMemory(wResumed.localSeat, resumedOldPouch.uid, 'found', 'intelligence')!;
+  assert.notEqual(resumedOldRes.id, 'pyre_nova', 'after save/reload, pre-goal Memory still cannot retroactively claim Pyre Nova');
+  assert(!wResumed.account.unlockedSkills.has('pyre_nova'));
+  const postReloadNewPouch = wResumed.stampAcquiredMemory(makeMemoryItem('preformed', [{ d: 'found', s: 92 }]));
+  assert(autoPlace(wResumed.meta.items, postReloadNewPouch));
+  assert.equal(wResumed.recallMemory(wResumed.localSeat, postReloadNewPouch.uid, 'found', 'intelligence')?.id, 'pyre_nova',
+    'newly gained Memory after reload claims Pyre Nova');
+
+  // Legacy save with missing `foundationalSeq` and `u.q === undefined` keeps byte-faithful units (`u.q ?? 0 === 0`):
+  const legacySave = JSON.parse(JSON.stringify(serializeCharacter(makeSimWorld('magician', 0x71c5))));
+  delete legacySave.foundationalSeq;
+  delete legacySave.foundationalArmedAt;
+  legacySave.items = [makeMemoryItem('preformed', [{ d: 'found', s: 93 }])]; // u.q is undefined
+  const wLegacy = makeSimWorld('magician', 0x71c6);
+  assert(applySavedCharacter(wLegacy, legacySave));
+  const legacyPouch = wLegacy.meta.items.find(i => i.mem)!;
+  assert.equal(legacyPouch.mem![0].q, undefined, 'legacy saved Memory unit stays byte-faithful on load');
+  wLegacy.ledger[deedKey('cold_hits')] = 25; // arms frost_storm after load (armedAt >= 1 > 0)
+  assert.notEqual(wLegacy.recallMemory(wLegacy.localSeat, legacyPouch.uid, 'found', 'intelligence')?.id, 'frost_storm',
+    'legacy saved Memory (u.q ?? 0 === 0) cannot retroactively claim post-load goal');
+
+  // 6. Dynamic `FOUNDATIONAL_ARTS_CFG.levelMilestone` dial (`3 -> 5` and back):
+  const prevMilestone = FOUNDATIONAL_ARTS_CFG.levelMilestone;
+  try {
+    FOUNDATIONAL_ARTS_CFG.levelMilestone = 5;
+    const wDial = makeSimWorld('warrior', 0x71c7);
+    wDial.player.level = 3;
+    const sumAt3 = foundationalRepertoireSummary(wDial.account, wDial.runFoundationalLedger(wDial.localSeat));
+    const sunderAt3 = sumAt3.items.find(i => i.skillId === 'sunder')!;
+    assert.equal(sunderAt3.readyToRecall, false, 'with levelMilestone = 5, Level 3 is not yet ready');
+    assert.equal(sunderAt3.progressText, '3 / 5');
+    assert.match(sunderAt3.def.summary, /Reach level 5/);
+    wDial.player.level = 5;
+    const sumAt5 = foundationalRepertoireSummary(wDial.account, wDial.runFoundationalLedger(wDial.localSeat));
+    assert.equal(sumAt5.items.find(i => i.skillId === 'sunder')?.readyToRecall, true, 'Level 5 arms Sunder when levelMilestone = 5');
+    const p5 = wDial.stampAcquiredMemory(makeMemoryItem('preformed', [{ d: 'found', s: 99 }]));
+    assert(autoPlace(wDial.meta.items, p5));
+    assert.equal(wDial.recallMemory(wDial.localSeat, p5.uid, 'found', 'strength')?.id, 'sunder');
+  } finally {
+    FOUNDATIONAL_ARTS_CFG.levelMilestone = prevMilestone;
+  }
 });
 
 console.log(`\n${passed} memory progression checks passed.`);

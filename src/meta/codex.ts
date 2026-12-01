@@ -170,14 +170,14 @@ function foundationalEntries(a: Account, ledgerView?: Readonly<Record<string, nu
     const state = done
       ? 'Unlocked'
       : item.readyToRecall
-        ? `Ready · next ${triadLabel} Memory recall`
+        ? `Ready · recall a new ${triadLabel} Memory`
         : item.frac > 0
           ? `Goal · ${item.progressText} (${pct}%)`
           : `Goal · ${item.progressText}`;
     const progressFact = done
       ? 'Unlocked · Permanently added to drop pool'
       : item.readyToRecall
-        ? `${item.progressText} · Ready on next ${triadLabel} Memory recall in this run`
+        ? `${item.progressText} · Ready on next newly gained ${triadLabel} Memory recall in this run`
         : `${item.progressText} (${pct}%) in current run`;
     const r = row(key, s.name, `${item.def.summary}. ${s.description}`, [
       item.triad,
@@ -186,7 +186,7 @@ function foundationalEntries(a: Account, ledgerView?: Readonly<Record<string, nu
     ], [
       fact('Goal', item.def.summary),
       fact('Progress', progressFact),
-      fact('Claim rule', `Fulfill in a single run, then recall a ${triadLabel}-triad Memory in that run`),
+      fact('Claim rule', `Fulfill in a single run, then recall a newly gained ${triadLabel}-triad Memory in that run`),
       fact('Primary triad', triadLabel),
       fact('Category', item.category),
       fact('Requirements', Object.entries(s.requirements ?? {}).map(([k, v]) => `${ATTRIBUTES[k as keyof typeof ATTRIBUTES]?.label ?? k} ${v}`).join(' · ') || 'None'),

@@ -624,9 +624,11 @@ import {
   type FoundationalTriad,
 } from '../data/foundationalArts';
 import {
+  armedSeqBoundsForRecall,
   claimNextFoundationalArtForTriad,
   classPrimaryTriad,
   skillTriadOf,
+  syncArmedFoundationalGoals,
 } from '../meta/foundationalArts';
 import { CLASS_WEB_CFG } from '../data/classTiers';
 import {
@@ -5964,6 +5966,11 @@ export class World {
   }
   private classClaimNextAt = 0;
   private devMintedZones = new Set<string>();
+  /** Monotonic per-run Memory acquisition sequence (`>= 1`) and per-goal arming
+   *  sequence (`goal.id -> seq`) so pre-existing inventory/ground Memories never
+   *  retroactively grant newly fulfilled Wayfarer's Repertoire Arts. */
+  foundationalSeq = 1;
+  foundationalArmedAt: Record<string, number> = {};
   /** Pure single-run progress ledger for Wayfarer's Repertoire goals: reads only
    *  this run's `this.ledger`, the seat's class triad + current level, and wild
    *  zones visited in this run — zero carryover from `account.ledger`. */
@@ -5979,6 +5986,39 @@ export class World {
       [runTriadLevelKey(triad)]: seat.actor.level,
       [LEDGER_RUN_WILD_ZONES]: wildZones,
     };
+  }
+  syncArmedFoundationalGoals(seat: Seat = this.localSeat, atSeq = this.foundationalSeq): void {
+    if (seat !== this.localSeat || !this.metaProgressionActive()) return;
+    syncArmedFoundationalGoals(
+      this.account,
+      this.runFoundationalLedger(seat),
+      this.foundationalArmedAt,
+      atSeq,
+      ownedUnlockById(this.account),
+    );
+  }
+  /** Stamp newly gained/minted Memory units (`u.q === undefined`) with a fresh
+   *  monotonic run sequence AFTER syncing any already-fulfilled Wayfarer's
+   *  Repertoire goals. Already-stamped units keep their original `u.q` so
+   *  dropping/picking up or stashing items can never launder old Memories. */
+  stampAcquiredMemory(item: ItemInstance): ItemInstance {
+    if (!item.mem?.some(u => u.q === undefined)) return item;
+    this.syncArmedFoundationalGoals(this.localSeat);
+    const seq = this.foundationalSeq++;
+    for (const u of item.mem) {
+      if (u.q === undefined) u.q = seq;
+    }
+    return item;
+  }
+  private buyItemIntoBag(seat: Seat, item: ItemInstance): boolean {
+    const kind = memoryKindOf(item);
+    if (kind && item.mem) {
+      const pouch = findMemoryItem(seat.meta.items, kind);
+      if (!pouch && freeCellCount(seat.meta.items) < 1) return false;
+      this.stampAcquiredMemory(item);
+      return this.tryMergeMemoryItem(seat, item) || autoPlace(seat.meta.items, item);
+    }
+    return autoPlace(seat.meta.items, item);
   }
   private sweepClassClaims(): void {
     if (this.time < this.classClaimNextAt) return;
@@ -17067,7 +17107,7 @@ export class World {
     // THE RESIDENCE: fit-before-spend for gems too (buyVendorGem's law) —
     // and a bought Memory stack merges onto its standing pouch first.
     const landed = entry.kind === 'item'
-      ? (this.tryMergeMemoryItem(seat, entry.item) || autoPlace(m.items, entry.item))
+      ? this.buyItemIntoBag(seat, entry.item)
       : entry.kind === 'skill' ? !!autoPlace(m.items, makeSkillGemItem(entry.inst))
       : !!autoPlace(m.items, makeSupportGemItem(entry.gem));
     if (!landed) {
@@ -19277,6 +19317,17 @@ export class World {
     this.bountyHands = bb?.hands ?? [];
     this.bountyRewards = (bb?.rewards ?? []).map(r => {
       const rebuilt = rebuildItem({ ...r.item, uid: nextItemUid(), x: undefined, y: undefined });
+      if (rebuilt?.mem) {
+        for (const u of rebuilt.mem) {
+          if (u.q === undefined) { u.q = 0; continue; }
+          if (typeof u.q === 'number' && Number.isFinite(u.q) && u.q >= 0) {
+            u.q = Math.floor(u.q);
+            if (u.q >= this.foundationalSeq) this.foundationalSeq = u.q + 1;
+          } else {
+            u.q = 0;
+          }
+        }
+      }
       return rebuilt ? { ...r, item: rebuilt } : null;
     }).filter((r): r is BountyBoardReward => r !== null);
     // Quests: active entries whose def AND zone both still stand; the
@@ -24669,7 +24720,7 @@ export class World {
     // standing pouch of its kind first (the pickup's own law — no second
     // tile ever forms).
     const landed = entry.kind === 'item'
-      ? (this.tryMergeMemoryItem(seat, entry.item) || autoPlace(m.items, entry.item))
+      ? this.buyItemIntoBag(seat, entry.item)
       : entry.kind === 'skill' ? !!autoPlace(m.items, makeSkillGemItem(entry.inst))
       : !!autoPlace(m.items, makeSupportGemItem(entry.gem));
     if (!landed) {
@@ -26630,6 +26681,7 @@ export class World {
   ): BountyBoardReward {
     item.x = undefined;
     item.y = undefined;
+    if (item.mem) this.stampAcquiredMemory(item);
     const entry: BountyBoardReward = {
       id: `br_${item.uid}`,
       boardId,
@@ -26653,6 +26705,7 @@ export class World {
     if (idx < 0) return false;
     const r = this.bountyRewards[idx];
     if (!this.nearBountyBoard(seat, r.boardId)) return false;
+    if (r.item.mem) this.stampAcquiredMemory(r.item);
     let placed = false;
     if (x !== undefined && y !== undefined) {
       placed = placeAt(seat.meta.items, r.item, x, y);
@@ -30742,35 +30795,9 @@ export class World {
       for (const feature of q.reward.features ?? []) this.account.features.add(feature);
       if (q.reward.features?.length) this.accountDirty = true;
       if (q.reward.xp) this.grantXp(q.reward.xp);
-      // OWED pay: a quest's gems are earned of the writ, not of the ground
-      // underfoot — they land even where THE SPOILS LAW seals local mints.
-      // THE MEMORY LAW: unnamed gem pay falls as Memories of the writ (the
-      // 'quest' provenance word); a quest that NAMES its gem is an offered
-      // reward and would mint it whole — none does today.
-      for (let i = 0; i < (q.reward.gems ?? 0); i++) this.dropGemAt(this.player.pos, undefined, true, 'quest');
-      // R1 ESSENCE (bounty board M0; any authored quest may pay it too):
-      // ground packets at the payout site. Turn-in quests pay at the giver
-      // — town for the board — so the spoils seal never bites; a future
-      // non-turn-in essence quest paying on sealed ground would need the
-      // owed lever grown onto dropEssenceAt (charter pitfall 4, recorded).
-      for (const c of q.reward.essence ?? []) {
-        if (posting) this.grantEssence(turnInSeat, c);
-        else this.dropEssenceAt(this.player.pos, c);
-      }
-      if (q.reward.passivePoints) {
-        this.meta.passivePoints += q.reward.passivePoints;
-        this.text(vec(this.player.pos.x, this.player.pos.y - 64),
-          `+${q.reward.passivePoints} passive point`, '#a0e0ff', 16);
-      }
-      if (q.reward.vocationPoints) {
-        this.meta.vocationPoints += q.reward.vocationPoints;
-        const vocColor = q.vocation ? VOCATIONS[q.vocation]?.color : undefined;
-        this.text(vec(this.player.pos.x, this.player.pos.y - 44),
-          `+${q.reward.vocationPoints} vocation point${q.reward.vocationPoints > 1 ? 's' : ''}`,
-          vocColor ?? '#e8c860', 16);
-        this.markMetaDirty(this.localSeat);
-      }
-      if (q.reward.grantVocation) this.grantVocation(q.reward.grantVocation);
+      // Stamp quest / bounty completion ledgers BEFORE `q.reward.gems` drops so a
+      // Memory earned from this Quest or Bounty receives `q >= armedAt` for any
+      // goal fulfilled by completing it (e.g. `arrowfall`), with zero RNG change.
       if (q.reward.ledger) {
         for (const [k, v] of Object.entries(q.reward.ledger)) bumpLedger(this.ledger, k, v);
       }
@@ -30800,6 +30827,37 @@ export class World {
             (this.account.ledger[questDoneKey(aq.questId)] ?? 0) + 1;
           this.accountDirty = true;
         }
+      }
+      // OWED pay: a quest's gems are earned of the writ, not of the ground
+      // underfoot — they land even where THE SPOILS LAW seals local mints.
+      // THE MEMORY LAW: unnamed gem pay falls as Memories of the writ (the
+      // 'quest' provenance word); a quest that NAMES its gem is an offered
+      // reward and would mint it whole — none does today.
+      for (let i = 0; i < (q.reward.gems ?? 0); i++) this.dropGemAt(this.player.pos, undefined, true, 'quest');
+      // R1 ESSENCE (bounty board M0; any authored quest may pay it too):
+      // ground packets at the payout site. Turn-in quests pay at the giver
+      // — town for the board — so the spoils seal never bites; a future
+      // non-turn-in essence quest paying on sealed ground would need the
+      // owed lever grown onto dropEssenceAt (charter pitfall 4, recorded).
+      for (const c of q.reward.essence ?? []) {
+        if (posting) this.grantEssence(turnInSeat, c);
+        else this.dropEssenceAt(this.player.pos, c);
+      }
+      if (q.reward.passivePoints) {
+        this.meta.passivePoints += q.reward.passivePoints;
+        this.text(vec(this.player.pos.x, this.player.pos.y - 64),
+          `+${q.reward.passivePoints} passive point`, '#a0e0ff', 16);
+      }
+      if (q.reward.vocationPoints) {
+        this.meta.vocationPoints += q.reward.vocationPoints;
+        const vocColor = q.vocation ? VOCATIONS[q.vocation]?.color : undefined;
+        this.text(vec(this.player.pos.x, this.player.pos.y - 44),
+          `+${q.reward.vocationPoints} vocation point${q.reward.vocationPoints > 1 ? 's' : ''}`,
+          vocColor ?? '#e8c860', 16);
+        this.markMetaDirty(this.localSeat);
+      }
+      if (q.reward.grantVocation) this.grantVocation(q.reward.grantVocation);
+      if (!posting) {
         this.notice(`Quest complete: ${q.offerLabel}!`, '#ffd700', 18, 'civic');
       }
     }
@@ -52976,6 +53034,7 @@ export class World {
       // block's end), and the marks catch any literal push (stampSpoils):
       // the loot, the purse, the sack, the orbs, the kill rows' bounties.
       const spoilD0 = this.drops.length, spoilO0 = this.orbs.length;
+      const seqAtKillStart = this.foundationalSeq;
       const prevSpoil = this.spoilStory;
       this.spoilStory = actor.tier;
       if (credit) {
@@ -53019,6 +53078,7 @@ export class World {
       const kctx = this.killCtx(actor, killer ?? null, credit);
       for (const r of killRules()) if (killRuleMatches(r, kctx)) r.run(kctx);
       for (const r of this.worldKillRules) if (killRuleMatches(r, kctx)) r.run(kctx);
+      this.syncArmedFoundationalGoals(this.localSeat, seqAtKillStart);
       // THE MEAL (BrainDef.drives): a landed kill jumps the killer's wants —
       // the hunt sates the hunger that drove it.
       this.bumpDrives(killer ?? null, 'onKill');
@@ -53406,7 +53466,8 @@ export class World {
       ...(tileset ? { t: tileset } : {}),
       ...(pin ? { g: { ...pin } } : {}),
     };
-    this.drops.push({ pos, item: { kind: 'gear', item: makeMemoryItem(kind, [unit]) }, bob: bobF * Math.PI * 2, tier: this.spoilStory });
+    const memItem = this.stampAcquiredMemory(makeMemoryItem(kind, [unit]));
+    this.drops.push({ pos, item: { kind: 'gear', item: memItem }, bob: bobF * Math.PI * 2, tier: this.spoilStory });
     this.text(at, `${MEMORY_KINDS[kind].name}!`, MEMORY_KINDS[kind].color, 14, 'drop', FLOAT_CFG.dropNameSec);
   }
 
@@ -53580,8 +53641,7 @@ export class World {
     const units = pouch ? memoryUnitsOf(pouch) : null;
     const memKind = pouch ? memoryKindOf(pouch) : null;
     if (!pouch || !units || !memKind) return null;
-    const idx = units.findIndex(u => memoryGroupKey(u) === dropperId);
-    if (idx < 0) return null;
+    if (!units.some(u => memoryGroupKey(u) === dropperId)) return null;
     // THE FACET gate (the banner lane): a preformed recall names its triad
     // by the LEAD attribute id, validated against the live registry — a
     // stale or foreign facet refuses before anything moves.
@@ -53600,6 +53660,27 @@ export class World {
       this.text(seat.actor.pos, MEMORY_CFG.strings.noRoom, '#c08a68', 12);
       return null;
     }
+    // Sync any newly fulfilled Wayfarer's Repertoire goals before selecting which
+    // stacked unit to consume: when a post-fulfillment unit (`q >= armedAt`) exists
+    // in `dropperId`, consume that newly gained unit first so pre-existing stacked
+    // Memories neither block it behind FIFO nor claim newly armed Arts themselves.
+    this.syncArmedFoundationalGoals(seat);
+    let idx = -1;
+    if (seat === this.localSeat && this.metaProgressionActive()) {
+      const bounds = armedSeqBoundsForRecall(
+        this.account,
+        this.foundationalArmedAt,
+        facetId !== undefined ? (facetId as FoundationalTriad) : undefined,
+      );
+      if (bounds) {
+        idx = units.findIndex(u => memoryGroupKey(u) === dropperId && !u.g && (u.q ?? 0) >= bounds.max);
+        if (idx < 0) {
+          idx = units.findIndex(u => memoryGroupKey(u) === dropperId && !u.g && (u.q ?? 0) >= bounds.min);
+        }
+      }
+    }
+    if (idx < 0) idx = units.findIndex(u => memoryGroupKey(u) === dropperId);
+    if (idx < 0) return null;
     const unit = units[idx];
     // Consume by REPLACING the array (never splicing in place — saves and
     // the wire shallow-copy items; a fresh array can't reach a snapshot).
@@ -53609,11 +53690,11 @@ export class World {
       if (at >= 0) seat.meta.items.splice(at, 1);
     } else pouch.mem = rest;
     let cut = this.resolveMemoryCut(seat, unit, facetId as AttributeId | undefined);
-    // THE WAYFARER'S REPERTOIRE: when a natural Memory recall's skill cut hits a
-    // triad that has an unowned goal fulfilled in THIS living run (never hijacking
-    // explicit boss/quest pins or Rough Memory Inscription rolls), grant that Art
-    // and permanently unlock it into the account pool right now.
-    if (cut.kind === 'skill' && !unit.g && this.metaProgressionActive()) {
+    // THE WAYFARER'S REPERTOIRE: when a newly gained (`u.q >= armedAt`) Memory's
+    // skill cut hits a triad with an unowned goal fulfilled in THIS living run
+    // (never hijacking pre-existing inventory Memories, explicit boss/quest pins,
+    // or Rough Memory Inscription rolls), grant that Art and permanently unlock it.
+    if (cut.kind === 'skill' && !unit.g && seat === this.localSeat && this.metaProgressionActive()) {
       const seatTriad = classPrimaryTriad(seat.meta.classDef);
       const hitTriad: FoundationalTriad = facetId !== undefined
         ? (facetId as FoundationalTriad)
@@ -53623,6 +53704,8 @@ export class World {
         hitTriad,
         this.runFoundationalLedger(seat),
         ownedUnlockById(this.account),
+        unit.q ?? 0,
+        this.foundationalArmedAt,
       );
       if (claimed && SKILLS[claimed.skillId]) {
         this.accountDirty = true;
@@ -54220,6 +54303,7 @@ export class World {
       story !== undefined && story >= 1 ? { tier: story } : undefined);
     delete item.x;
     delete item.y;
+    if (!droppedBy && item.mem) this.stampAcquiredMemory(item);
     const drop: GemDrop = { pos, item: { kind: 'gear', item }, bob: rand(0, Math.PI * 2), tier: story };
     if (droppedBy) { drop.grace = DROP_PICKUP_GRACE; drop.droppedBy = droppedBy; }
     this.drops.push(drop);
@@ -55370,7 +55454,7 @@ export class World {
     // THE RESIDENCE: fit-before-spend for gems too (buyVendorGem's law) —
     // and a bought Memory stack merges onto its standing pouch first.
     const landed = entry.kind === 'item'
-      ? (this.tryMergeMemoryItem(seat, entry.item) || autoPlace(m.items, entry.item))
+      ? this.buyItemIntoBag(seat, entry.item)
       : entry.kind === 'skill' ? !!autoPlace(m.items, makeSkillGemItem(entry.inst))
       : !!autoPlace(m.items, makeSupportGemItem(entry.gem));
     if (!landed) {

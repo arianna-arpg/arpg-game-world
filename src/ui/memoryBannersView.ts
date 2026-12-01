@@ -267,7 +267,7 @@ export function foundationalRepertoireVaultHtml(
     <div class="mb-rep-head">
       <div>
         <div class="mb-rep-title">Wayfarer's Repertoire · <span>${summary.unlocked} / ${summary.total} Foundational Arts Unlocked</span></div>
-        <p class="mb-rep-sub">Earned free in a single run (never drawn from paid Vault Banners): fulfill a goal, then recall a matching triad Memory in that run to claim &amp; unlock the Art.</p>
+        <p class="mb-rep-sub">Earned free in a single run (never drawn from paid Vault Banners): fulfill a goal, then recall a newly gained matching triad Memory in that run to claim &amp; unlock the Art.</p>
       </div>
       <button type="button" class="mb-rep-btn" data-open-foundations>View All ${summary.total} Goals</button>
     </div>

@@ -239,22 +239,79 @@ export function nextFoundationalGoals(
     .slice(0, Math.max(0, limit));
 }
 
+/** Sync `armedAt` (`goal.id -> seq`) for any unowned Wayfarer's Repertoire goal
+ *  whose single-run condition is met in `runLedger`. Already-unlocked goals are
+ *  pruned from `armedAt`; already-armed goals keep their original `armedAt` seq. */
+export function syncArmedFoundationalGoals(
+  account: Account,
+  runLedger: Readonly<Record<string, number>>,
+  armedAt: Record<string, number>,
+  atSeq: number,
+  ownedUnlock: (id: string) => boolean = () => false,
+): void {
+  const probe = makeRunProbe(account, runLedger);
+  for (const def of FOUNDATIONAL_ART_GOALS) {
+    const alreadyOwned = account.unlockedSkills.has(def.skillId) && account.explicitSkillUnlocks.has(def.skillId);
+    if (alreadyOwned) {
+      delete armedAt[def.id];
+      continue;
+    }
+    if (armedAt[def.id] !== undefined) continue;
+    if (gateMet(probe, def.goals, 'any', ownedUnlock)) {
+      armedAt[def.id] = atSeq;
+    }
+  }
+}
+
+/** Return `{ min, max }` arming sequence bounds across currently armed, unowned
+ *  goals (filtered to `triadFilter` when recalling a Preformed facet), or `null`
+ *  when no applicable goal is armed in this run. */
+export function armedSeqBoundsForRecall(
+  account: Account,
+  armedAt: Readonly<Record<string, number>>,
+  triadFilter?: FoundationalTriad,
+): { min: number; max: number } | null {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const def of FOUNDATIONAL_ART_GOALS) {
+    if (triadFilter !== undefined && def.triad !== triadFilter) continue;
+    const seq = armedAt[def.id];
+    if (seq === undefined) continue;
+    if (account.unlockedSkills.has(def.skillId) && account.explicitSkillUnlocks.has(def.skillId)) continue;
+    if (seq < min) min = seq;
+    if (seq > max) max = seq;
+  }
+  return min <= max ? { min, max } : null;
+}
+
 /** Claim & permanently unlock the next unowned Foundational Art Goal in `triad`
- *  whose condition has been fulfilled in the current living run (`runLedger`).
+ *  whose condition has been fulfilled in the current living run (`runLedger`)
+ *  and (when provenance tracking `armedAt` is active) whose arming sequence is
+ *  `<= unitSeq` so pre-existing Memories never retroactively claim later goals.
  *  Called ONLY when a player actively recalls a Memory whose skill cut hits `triad`. */
 export function claimNextFoundationalArtForTriad(
   account: Account,
   triad: FoundationalTriad,
   runLedger: Readonly<Record<string, number>>,
   ownedUnlock: (id: string) => boolean = () => false,
+  unitSeq?: number,
+  armedAt?: Record<string, number>,
 ): FoundationalArtGoalDef | null {
   if (!FOUNDATIONAL_ARTS_CFG.grantOnMatchingTriadRecall) return null;
   const probe = makeRunProbe(account, runLedger);
   for (const def of FOUNDATIONAL_ART_GOALS) {
     if (def.triad !== triad) continue;
     const alreadyOwned = account.unlockedSkills.has(def.skillId) && account.explicitSkillUnlocks.has(def.skillId);
-    if (alreadyOwned) continue;
+    if (alreadyOwned) {
+      if (armedAt) delete armedAt[def.id];
+      continue;
+    }
     if (!gateMet(probe, def.goals, 'any', ownedUnlock)) continue;
+    if (armedAt !== undefined) {
+      const reqSeq = armedAt[def.id];
+      if (reqSeq === undefined || (unitSeq ?? 0) < reqSeq) continue;
+      delete armedAt[def.id];
+    }
     account.unlockedSkills.add(def.skillId);
     account.explicitSkillUnlocks.add(def.skillId);
     return def;

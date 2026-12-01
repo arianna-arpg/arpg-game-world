@@ -454,6 +454,8 @@ export interface RoughMemoryUnit {
   g?: MemoryPin;
   /** Purchased memories retain their counter's rarity ceiling through recall. */
   ceiling?: SkillRarity;
+  /** Monotonic per-run acquisition sequence (`0` = pre-existing before goal arming). */
+  q?: number;
 }
 
 /** A live item — PURE JSON (ids + numbers only), which makes it the save

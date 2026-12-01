@@ -175,6 +175,10 @@ export interface CharacterSave {
   // per-run trigger counters. Wired into World in serialize/applySavedCharacter.
   expedition?: ExpeditionManifest;
   ledger?: Record<string, number>;
+  /** Monotonic per-run Memory acquisition sequence and per-goal arming sequence
+   *  for non-retroactive Wayfarer's Repertoire recalls across save/resume. */
+  foundationalSeq?: number;
+  foundationalArmedAt?: Record<string, number>;
   /** Zone ids whose objective reward was claimed this run. Persists for every
    *  zone the WORLDSTATE section carries (plus the stable cave_ namespace —
    *  cave ids are deterministic per mouth), and is scrubbed against the live
@@ -230,6 +234,7 @@ const saveSocket = (s: SupportInstance): SavedSocket => ({
 });
 
 export function serializeCharacter(world: World): CharacterSave {
+  world.syncArmedFoundationalGoals(world.localSeat);
   const m = world.meta;
   // THE POSSESSION SEAM (engine/possess.ts): the save is the HERO's truth.
   // Mid-possession, world.player is a borrowed monster body — the bar, the
@@ -291,6 +296,10 @@ export function serializeCharacter(world: World): CharacterSave {
     level: hero.level,
     expedition: world.manifest,
     ledger: { ...world.ledger },
+    foundationalSeq: world.foundationalSeq,
+    ...(Object.keys(world.foundationalArmedAt).length
+      ? { foundationalArmedAt: { ...world.foundationalArmedAt } }
+      : {}),
     // Clears persist for exactly the ground the worldstate carries, plus the
     // stable cave_ namespace (deterministic per mouth). Event zones the
     // worldstate scrubbed (unclaimed eventOwned — they re-roll with their
@@ -450,6 +459,19 @@ export function rebuildSavedMeta(save: CharacterSave): { meta: PlayerMeta; death
     stash = { items: stored, layout: save.stash.layout };
     stash.layout = restoreStash(stashDef, personalStashEntries(stash), stash.layout);
   }
+  const sanitizeLoadedMem = (list: readonly ItemInstance[]): void => {
+    for (const it of list) {
+      if (!it.mem) continue;
+      for (const u of it.mem) {
+        if (u.q === undefined) continue;
+        if (typeof u.q === 'number' && Number.isFinite(u.q) && u.q >= 0) u.q = Math.floor(u.q);
+        else delete u.q;
+      }
+    }
+  };
+  sanitizeLoadedMem(items);
+  for (const held of Object.values(containers)) sanitizeLoadedMem(held);
+  if (stash) sanitizeLoadedMem(stash.items);
 
   // Tree state rebuilds registry-tolerantly, in dependency order: the
   // allocation seeds choice sanitizing, both seed graft-binding sanitizing
@@ -547,6 +569,31 @@ export function applySavedCharacter(world: World, save: CharacterSave): boolean 
     .filter(e => e && typeof e.skillId === 'string')
     .map(e => ({ skillId: e.skillId, chargesSpent: Math.max(0, Math.floor(e.chargesSpent ?? 0)),
       ...(e.aim && Number.isFinite(e.aim.x) && Number.isFinite(e.aim.y) ? { aim: { ...e.aim } } : {}) }));
+  let minNextSeq = typeof save.foundationalSeq === 'number' && Number.isFinite(save.foundationalSeq) && save.foundationalSeq >= 1
+    ? Math.floor(save.foundationalSeq)
+    : 1;
+  const restoredArmed: Record<string, number> = {};
+  for (const [gid, seq] of Object.entries(save.foundationalArmedAt ?? {})) {
+    if (typeof gid === 'string' && typeof seq === 'number' && Number.isFinite(seq) && seq >= 1) {
+      const s = Math.floor(seq);
+      restoredArmed[gid] = s;
+      if (s > minNextSeq) minNextSeq = s;
+    }
+  }
+  const bumpFromItems = (list: readonly ItemInstance[]): void => {
+    for (const it of list) {
+      if (!it.mem) continue;
+      for (const u of it.mem) {
+        if ((u.q ?? 0) >= minNextSeq) minNextSeq = (u.q ?? 0) + 1;
+      }
+    }
+  };
+  bumpFromItems(built.meta.items);
+  for (const held of Object.values(built.meta.containers)) bumpFromItems(held);
+  if (built.meta.stash) bumpFromItems(built.meta.stash.items);
+  world.foundationalSeq = minNextSeq;
+  world.foundationalArmedAt = restoredArmed;
+  world.syncArmedFoundationalGoals(world.localSeat);
   return true;
 }
 
@@ -814,6 +861,7 @@ export function serializeCouchGuest(
     // The shared run's trigger counters are this vessel's lived experience
     // too (it was there); its next solo resume starts from them like any.
     ledger: { ...world.ledger },
+    foundationalSeq: world.foundationalSeq,
     completedObjectives: [],
     throng: [...(dormant.throng ?? [])],
     throngClaimed: [...(dormant.throngClaimed ?? [])],

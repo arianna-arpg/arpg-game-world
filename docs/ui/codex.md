@@ -26,7 +26,7 @@ kits and optional configured inclusions. Monster-only/internal payload arts
 are excluded. Supports derive from the positive-weight support catalog.
 **Foundational Goals** (`foundations` under `Arts & Inscriptions`) lists all 24
 Wayfarer's Repertoire single-run early-growth Art goals unshrouded (`openGoal: true`)
-with live per-run `ledgerView` progress (`Ready on next <Triad> Memory recall` once
+with live per-run `ledgerView` progress (`Ready · recall a new <Triad> Memory` once
 met in the active run; `Unlocked` once recalled), attribute/tag filtering, and playable showcase
 previews so players can plan early unlocks without mutating account state.
 Descriptions, requirements, native damage, timings, modifiers and level limits

@@ -10,13 +10,15 @@
 //   2. FOUNDATIONAL_ART_GOALS (24 Arts — 8 per attribute triad): concrete,
 //      independent, single-run early gameplay targets visible in the Codex and
 //      Vault. Fulfilling a goal within a run arms its Art for that triad: the
-//      next natural Memory recall (Preformed or Rough) in that same run whose
-//      skill roll hits that triad grants that exact Art and permanently unlocks
-//      it into the account's drop pool ("Show, Don't Tell" — zero extra Memory
-//      item drops, zero HUD popups, and Rough Memory Inscription rolls stay
-//      completely untouched). Progress does not carry across deaths: you must
-//      both fulfill the goal and recall the matching triad Memory in a living
-//      run to unlock the Art.
+//      next newly gained or received Memory (Preformed or Rough) at or after
+//      fulfillment — including a Memory earned from that completing Bounty,
+//      Quest, or kill — whose recall skill roll hits that triad grants that
+//      exact Art and permanently unlocks it into the account's drop pool
+//      ("Show, Don't Tell" — zero extra Memory item drops, zero HUD popups,
+//      pre-existing inventory Memories never retroactively grant newly armed
+//      Arts, and Rough Memory Inscription rolls stay untouched). Progress does
+//      not carry across deaths: you must both fulfill the goal and recall a
+//      newly gained matching triad Memory in a living run to unlock the Art.
 //
 // All 35 Foundational Arts (11 Day-1 + 24 Repertoire) are excluded from paid
 // Vault Discovery & Playstyle Banners so players never spend Mortal Essence on
@@ -106,20 +108,34 @@ const goal = (
   goals,
 });
 
-const L3 = FOUNDATIONAL_ARTS_CFG.levelMilestone;
+const triadLevelGoal = (
+  skillId: string,
+  triad: FoundationalTriad,
+  articleLabel: string,
+): FoundationalArtGoalDef => ({
+  id: `foundational_${skillId}`,
+  skillId,
+  triad,
+  category: 'Milestones',
+  get summary(): string {
+    return `Reach level ${FOUNDATIONAL_ARTS_CFG.levelMilestone} in a single run as ${articleLabel} character`;
+  },
+  get goals(): readonly GateRow[] {
+    const lv = FOUNDATIONAL_ARTS_CFG.levelMilestone;
+    return [{
+      ledger: runTriadLevelKey(triad),
+      n: lv,
+      label: `Reach level ${lv} in a single run as ${articleLabel} character`,
+    }];
+  },
+});
 
 /** 24 independent single-run early-game goals (8 STR · 8 DEX · 8 INT). */
 export const FOUNDATIONAL_ART_GOALS: readonly FoundationalArtGoalDef[] = [
   // --- Triad Level Milestones (3) ---
-  goal('sunder', 'strength', 'Milestones',
-    `Reach level ${L3} in a single run as a Strength-triad character`,
-    [{ ledger: runTriadLevelKey('strength'), n: L3, label: `Reach level ${L3} in a single run as a Strength-triad character` }]),
-  goal('talon_rake', 'dexterity', 'Milestones',
-    `Reach level ${L3} in a single run as a Dexterity-triad character`,
-    [{ ledger: runTriadLevelKey('dexterity'), n: L3, label: `Reach level ${L3} in a single run as a Dexterity-triad character` }]),
-  goal('spark', 'intelligence', 'Milestones',
-    `Reach level ${L3} in a single run as an Intelligence-triad character`,
-    [{ ledger: runTriadLevelKey('intelligence'), n: L3, label: `Reach level ${L3} in a single run as an Intelligence-triad character` }]),
+  triadLevelGoal('sunder', 'strength', 'a Strength-triad'),
+  triadLevelGoal('talon_rake', 'dexterity', 'a Dexterity-triad'),
+  triadLevelGoal('spark', 'intelligence', 'an Intelligence-triad'),
 
   // --- Combat & Offense (11) ---
   goal('gore_rend', 'strength', 'Offense',

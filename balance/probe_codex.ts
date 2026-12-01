@@ -378,7 +378,7 @@ test('Foundational Goals page lists all 24 Wayfarer Repertoire goals unshrouded 
   const live = codexEntries(fresh, 'foundations', { 'deed:melee_finishes': 25 });
   assert.equal(JSON.stringify(serializeAccount(fresh)), before, 'live ledger projection never mutates Account');
   const gore = live.find(e => e.source?.id === 'gore_rend')!;
-  assert.match(gore.state, /^Ready · next Strength Memory recall$/, 'fulfilled in-run goal shows Ready for next matching triad recall until recalled');
+  assert.match(gore.state, /^Ready · recall a new Strength Memory$/, 'fulfilled in-run goal shows Ready for next newly gained matching triad recall until recalled');
   assert.equal(codexFilter(live, { ...all, status: 'known' }).length, 0, 'unrecalled goal is not yet permanently unlocked');
 
   fresh.unlockedSkills.add('gore_rend');
