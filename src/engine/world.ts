@@ -534,7 +534,7 @@ import { gateOf } from '../packages/weighting';
 import { courtLord, courtLordForZone } from '../packages/courts';
 import type { ActiveEncounter, BoroughRuntime, VeilKnot } from './encounter';
 import { boroughVendorWeights, townResidentsHere, noteSoulsSheltered } from '../data/boroughs';
-import { rollRarity, rollAmbientRarity, rarityTierMods, RARITY_DEFS, CHAMPION_MIN_LEVEL, type MonsterRarity } from './rarity';
+import { rollAmbientRarity, rarityTierMods, RARITY_DEFS, CHAMPION_MIN_LEVEL, type MonsterRarity } from './rarity';
 import { rollEliteAffixes, commanderAffixOf, applyEliteAffixes, clearEliteAffixes, bindEliteRetinue, eliteAffixDeath, stepEliteAffixes, eliteAffixThreatTo, readEliteAffixes, type EliteAffixVisual } from './eliteAffixes';
 import { magicPackPool, magicPackSize, magicPackMinimum, rollMagicPack, readMagicPack, updateMagicPacks, magicPackDeath, type MagicPackState } from './magicPacks';
 import { MAGIC_PACKS, MAGIC_PACK_CFG } from '../data/magicPacks';
@@ -2770,6 +2770,7 @@ interface ZoneEnemyMemo {
   magicPack?: MagicPackState;
   eliteAffixes?: string[];
   eliteGroup?: { id: number; leader?: 1; slot: number };
+  eliteStreamDraws?: number;
   movementTether?: MovementTetherState;
   defId: string;
   level: number;
@@ -8578,7 +8579,15 @@ export class World {
     for (let k = 0; k < n; k++) {
       const m = this.createMonster(this.weightedPick(roster.table, lvl), lvl, 'enemy');
       // Invasion hosts have a leader/retinue; magicPack rolls belong to ambient cohorts.
-      if (k === 0) { const r = rollRarity(crowned, false, lvl); if (r !== 'normal') this.promoteRarity(m, r, { distinctName: true, hasRetinue: true }); leader = m; }
+      if (k === 0) {
+        const apex = crowned && chance(0.05);
+        const amb = apex ? null : rollAmbientRarity(false, lvl);
+        const r: MonsterRarity = apex ? 'crowned' : amb!.rarity;
+        if (r !== 'normal') {
+          this.promoteRarity(m, r, { distinctName: true, hasRetinue: true, streamDraws: apex ? 5 : amb!.streamDraws });
+        }
+        leader = m;
+      }
       m.pos = this.clampPos(vec(at.x + rand(-70, 70), at.y + rand(-70, 70)), m.radius);
       this.actors.push(m);
       pack.push(m);
@@ -12926,6 +12935,7 @@ export class World {
    *  absent = the authored path — set-piece bosses keep their identity under
    *  the plain tier label, exactly as before. */
   private promotionBase = new WeakMap<Actor, { radius: number; xp: number }>();
+  private eliteStreamDraws = new WeakMap<Actor, number>();
 
   private promoteRarity(
     a: Actor,
@@ -12965,7 +12975,8 @@ export class World {
     // Preserve exact global Math.random() draw parity with the historical affix roll
     // while seeding an isolated local PRNG for categorized EliteAffix selection.
     let affixSeed = ((this.currentZoneSeed || 1) ^ Math.imul(a.id + 1, 0x9e3779b1)) >>> 0;
-    const drawCount = !a.magicPack ? (opts?.streamDraws ?? def.affixes) : 0;
+    const drawCount = !a.magicPack ? (opts?.streamDraws ?? this.eliteStreamDraws.get(a) ?? def.affixes) : 0;
+    if (!a.magicPack && drawCount > 0) this.eliteStreamDraws.set(a, drawCount);
     for (let d = 0; d < drawCount; d++) {
       affixSeed = (Math.imul(affixSeed, 1664525) + Math.floor(Math.random() * 0x100000000) + 1013904223) >>> 0;
     }
@@ -18377,6 +18388,7 @@ export class World {
           ? { eliteAffixes: [...a.eliteAffixes] }
           : (a.rarity && a.rarity !== 'normal' && !a.magicPack ? { eliteAffixes: [] } : {})),
         ...(a.eliteGroup ? { eliteGroup: { ...a.eliteGroup } } : {}),
+        ...(this.eliteStreamDraws.has(a) ? { eliteStreamDraws: this.eliteStreamDraws.get(a) } : {}),
         movementTether: savedMovementTether(a),
         ...(a.encounterGroup ? { encounterGroup: { ...a.encounterGroup } } : {}),
         name: a.name, ...(a.tier ? { tier: a.tier } : {}),
@@ -18519,7 +18531,10 @@ export class World {
         eliteGroups.set(gid, bucket);
       }
       if (e.rarity) {
-        this.promoteRarity(m, e.rarity, e.eliteAffixes !== undefined ? { affixes: e.eliteAffixes } : undefined);
+        this.promoteRarity(m, e.rarity, {
+          ...(e.eliteAffixes !== undefined ? { affixes: e.eliteAffixes } : {}),
+          ...(e.eliteStreamDraws !== undefined ? { streamDraws: e.eliteStreamDraws } : {}),
+        });
       }
       if (e.name) m.name = e.name; // the exact remembered name, never a re-roll
       if (e.tag) m.tag = e.tag;
