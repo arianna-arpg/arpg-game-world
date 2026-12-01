@@ -282,6 +282,12 @@ ALWAYS: pinned on (the min-maxer's steady readout)">${{
         <button id="opt-cameramode" title="${CAMERA_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}">${cameraModeOf(s.cameraMode).name}</button>
       </div>
       <div class="rebind-row">
+        <span>Art Camera Return</span>
+        <button id="opt-skillcamera" title="How the camera returns to your hero after arts that lock the view frame (such as Caged Comet).
+SMOOTH: glides the camera back cleanly without a jarring jump (default, recommended for motion comfort)
+SNAP: restores the classic instant camera snap">${s.skillCameraSmooth ? 'SMOOTH' : 'SNAP'}</button>
+      </div>
+      <div class="rebind-row">
         <span>Render Scale</span>
         <button id="opt-renderscale" title="Internal rendering resolution (render/renderScale.ts). The world view is identical at any setting; only pixel density changes.
 AUTO: watches your live frame rate and steps down/up so the game holds smooth even on weak or degraded graphics paths (default)

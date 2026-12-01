@@ -60,8 +60,8 @@ app.whenReady().then(async () => {
     await shot('06-research');
     await click('[data-cx-page="magic"]'); await search('Footfall');
     check('magic-pack reference contains the authored counterplay and live warning', await js(`document.querySelector('.cx-detail').textContent.includes('interrupt') && document.querySelector('.cx-detail').textContent.includes('1.65s')`));
-    await click('[data-cx-page="affixes"]'); await search('Swift');
-    check('elite affixes show their real modifiers', await js(`document.querySelector('.cx-detail').textContent.includes('35%')`));
+    await click('[data-cx-page="affixes"]'); await search('Banner-Lord');
+    check('elite affixes show their real modifiers', await js(`document.querySelector('.cx-detail').textContent.includes('20%') && document.querySelector('.cx-detail').textContent.includes('16%')`));
     await click('[data-cx-section="mechanics"]');
     await search('Strength');
     check('attributes show per-point effects', await js(`document.querySelector('.cx-detail').textContent.includes('+2 Maximum Life')`));

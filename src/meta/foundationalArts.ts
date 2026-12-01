@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
-// THE WAYFARER'S REPERTOIRE — Pure account progression, progress reads & live
-// settlement for Day-1 Foundational Arts and the 24 Early-Growth Art Goals.
+// THE WAYFARER'S REPERTOIRE — Pure per-run goal evaluation, triad resolution,
+// and recall-time unlocking for the 24 Early-Growth Foundational Arts.
 // ---------------------------------------------------------------------------
 
 import {
@@ -11,8 +11,8 @@ import {
   type FoundationalGoalCategory,
   type FoundationalTriad,
 } from '../data/foundationalArts';
+import { ATTRIBUTE_TRIADS, type AttributeId, type Attributes } from '../engine/stats';
 import {
-  gateLevelNeeds,
   gateMet,
   gateRowLabel,
   gateRowMet,
@@ -24,9 +24,6 @@ import {
   reachedLevelKey,
   type Account,
 } from './account';
-
-export const FOUNDATIONAL_CLAIMED_PREFIX = 'foundational_claimed:';
-export const foundationalClaimKey = (skillId: string): string => `${FOUNDATIONAL_CLAIMED_PREFIX}${skillId}`;
 
 /** Union of all 11 Day-1 Foundational Arts + 24 Wayfarer's Repertoire Goal Arts. */
 export const ALL_FOUNDATIONAL_SKILL_IDS: readonly string[] = [
@@ -42,6 +39,59 @@ export function isFoundationalSkillId(id: string): boolean {
   return FOUNDATIONAL_SKILL_SET.has(id);
 }
 
+const START_NODE_TRIAD: Readonly<Record<string, FoundationalTriad>> = {
+  str_start: 'strength',
+  prw_start: 'strength',
+  for_start: 'strength',
+  dex_start: 'dexterity',
+  fin_start: 'dexterity',
+  cha_start: 'dexterity',
+  int_start: 'intelligence',
+  wis_start: 'intelligence',
+  wil_start: 'intelligence',
+};
+
+/** Resolve a class template's primary attribute triad (dominant starting triad
+ *  sum across `ATTRIBUTE_TRIADS`, tie-broken by `startNode` on the passive star). */
+export function classPrimaryTriad(classDef: {
+  readonly attributes: Attributes;
+  readonly startNode?: string;
+}): FoundationalTriad {
+  const tiebreak: FoundationalTriad = (classDef.startNode ? START_NODE_TRIAD[classDef.startNode] : undefined) ?? 'strength';
+  let bestTriad: FoundationalTriad = tiebreak;
+  let bestSum = -1;
+  for (const t of ATTRIBUTE_TRIADS) {
+    const triad = t.lead as FoundationalTriad;
+    const sum = t.members.reduce((acc, a) => acc + (classDef.attributes[a] ?? 0), 0);
+    if (sum > bestSum || (sum === bestSum && triad === tiebreak)) {
+      bestSum = sum;
+      bestTriad = triad;
+    }
+  }
+  return bestTriad;
+}
+
+/** Resolve which attribute triad an active Art's requirements belong to
+ *  (dominant triad requirement sum; falls back to `fallback` for colorless Arts). */
+export function skillTriadOf(
+  def: { readonly requirements?: Partial<Record<AttributeId, number>> },
+  fallback: FoundationalTriad = 'strength',
+): FoundationalTriad {
+  const reqs = def.requirements;
+  if (!reqs) return fallback;
+  let bestTriad: FoundationalTriad = fallback;
+  let bestSum = 0;
+  for (const t of ATTRIBUTE_TRIADS) {
+    const triad = t.lead as FoundationalTriad;
+    const sum = t.members.reduce((acc, a) => acc + (reqs[a] ?? 0), 0);
+    if (sum > bestSum) {
+      bestSum = sum;
+      bestTriad = triad;
+    }
+  }
+  return bestSum > 0 ? bestTriad : fallback;
+}
+
 export interface FoundationalGoalRowRead {
   label: string;
   frac: number;
@@ -55,16 +105,18 @@ export interface FoundationalGoalRead {
   skillId: string;
   triad: FoundationalTriad;
   category: FoundationalGoalCategory;
-  /** True once unlocked on the account (via this goal, Grand Codex, or legacy save). */
+  /** True once unlocked on the account (via recall claim, Grand Codex, or dev recipe). */
   unlocked: boolean;
-  /** True when the goal's own gatework condition is currently satisfied. */
+  /** True when the goal's single-run condition is met in `runLedger` (ready to claim on next matching recall). */
   goalMet: boolean;
-  /** Best avenue completion fraction in [0, 1]. */
+  /** True when met in the current living run and awaiting a matching triad Memory recall. */
+  readyToRecall: boolean;
+  /** Best avenue completion fraction in [0, 1] for the active run (or 1 when unlocked). */
   frac: number;
   /** Best avenue current/target integers for compact `current / target` display. */
   current: number;
   target: number;
-  /** Spoken progress text, e.g. `14 / 25` or `Completed`. */
+  /** Spoken progress text, e.g. `14 / 25`, `25 / 25`, or `Unlocked`. */
   progressText: string;
   rows: FoundationalGoalRowRead[];
 }
@@ -77,12 +129,22 @@ export interface FoundationalRepertoireSummary {
   items: FoundationalGoalRead[];
 }
 
+/** Build an isolated per-run probe so lifetime `account.ledger` and `account.features`
+ *  never carry progress across runs for Wayfarer's Repertoire goals. */
+function makeRunProbe(account: Account, runLedger?: Readonly<Record<string, number>>): Account {
+  return {
+    ...account,
+    features: new Set(),
+    ledger: runLedger ?? {},
+  };
+}
+
 function rowCounts(probe: Account, row: GateRow, met: boolean, frac: number): { current: number; target: number } {
   if (row.level !== undefined) {
     const target = Math.max(1, row.level);
     if (met) return { current: target, target };
     const prefix = reachedLevelKey(0).slice(0, -1);
-    let best = 1;
+    let best = 0;
     for (const k in probe.ledger) {
       if (!k.startsWith(prefix) || (probe.ledger[k] ?? 0) < 1) continue;
       const n = Number(k.slice(prefix.length));
@@ -99,14 +161,14 @@ function rowCounts(probe: Account, row: GateRow, met: boolean, frac: number): { 
   return { current: Math.min(target, Math.floor(frac * target)), target };
 }
 
-/** Read live progress for a single Foundational Art Goal. */
+/** Read single-run progress for a Foundational Art Goal (`runLedger` omitted => `0` run progress). */
 export function foundationalGoalProgress(
   account: Account,
   def: FoundationalArtGoalDef,
-  ledgerView?: Readonly<Record<string, number>>,
+  runLedger?: Readonly<Record<string, number>>,
   ownedUnlock: (id: string) => boolean = () => false,
 ): FoundationalGoalRead {
-  const probe: Account = ledgerView ? { ...account, ledger: ledgerView } : account;
+  const probe = makeRunProbe(account, runLedger);
   const unlocked = isSkillUnlockedForDrop(account, def.skillId);
   const rows: FoundationalGoalRowRead[] = def.goals.map(r => {
     const met = gateRowMet(probe, r, ownedUnlock);
@@ -122,14 +184,13 @@ export function foundationalGoalProgress(
   });
   const bestRow = rows.reduce((best, cur) => (cur.frac > best.frac ? cur : best), rows[0]);
   const goalMet = gateMet(probe, def.goals, 'any', ownedUnlock);
+  const readyToRecall = !unlocked && goalMet;
   const effectiveFrac = unlocked || goalMet ? 1 : (bestRow?.frac ?? 0);
   const current = unlocked || goalMet ? (bestRow?.target ?? 1) : (bestRow?.current ?? 0);
   const target = bestRow?.target ?? 1;
   const progressText = unlocked
     ? 'Unlocked'
-    : target > 1
-      ? `${current.toLocaleString('en-US')} / ${target.toLocaleString('en-US')}`
-      : '0 / 1';
+    : `${current.toLocaleString('en-US')} / ${target.toLocaleString('en-US')}`;
   return {
     def,
     skillId: def.skillId,
@@ -137,6 +198,7 @@ export function foundationalGoalProgress(
     category: def.category,
     unlocked,
     goalMet,
+    readyToRecall,
     frac: effectiveFrac,
     current,
     target,
@@ -148,11 +210,11 @@ export function foundationalGoalProgress(
 /** Complete Wayfarer's Repertoire summary across all 24 goals. */
 export function foundationalRepertoireSummary(
   account: Account,
-  ledgerView?: Readonly<Record<string, number>>,
+  runLedger?: Readonly<Record<string, number>>,
   ownedUnlock: (id: string) => boolean = () => false,
 ): FoundationalRepertoireSummary {
   const items = FOUNDATIONAL_ART_GOALS.map(def =>
-    foundationalGoalProgress(account, def, ledgerView, ownedUnlock));
+    foundationalGoalProgress(account, def, runLedger, ownedUnlock));
   const unlocked = items.filter(i => i.unlocked).length;
   const total = items.length;
   const remaining = Math.max(0, total - unlocked);
@@ -165,47 +227,37 @@ export function foundationalRepertoireSummary(
   };
 }
 
-/** Closest unfinished goals (sorted by highest completion fraction, then registration order). */
+/** Closest unfinished goals (sorted by highest current-run completion fraction, then registration order). */
 export function nextFoundationalGoals(
   account: Account,
   limit = FOUNDATIONAL_ARTS_CFG.vaultPreviewCount,
-  ledgerView?: Readonly<Record<string, number>>,
+  runLedger?: Readonly<Record<string, number>>,
 ): FoundationalGoalRead[] {
-  return foundationalRepertoireSummary(account, ledgerView).items
+  return foundationalRepertoireSummary(account, runLedger).items
     .filter(i => !i.unlocked)
     .sort((a, b) => b.frac - a.frac)
     .slice(0, Math.max(0, limit));
 }
 
-/** Settle all satisfied Foundational Art Goals onto `account`.
- *  Returns ONLY the goals newly unlocked by this call (durable ownership lives
- *  on `account.unlockedSkills` + `account.explicitSkillUnlocks`, matching
- *  `settleClassUnlocks` without mutating `account.ledger`) so callers can drop
- *  one unlabelled Rough Memory per newly earned Art without ever repeating on reload. */
-export function settleFoundationalArts(
+/** Claim & permanently unlock the next unowned Foundational Art Goal in `triad`
+ *  whose condition has been fulfilled in the current living run (`runLedger`).
+ *  Called ONLY when a player actively recalls a Memory whose skill cut hits `triad`. */
+export function claimNextFoundationalArtForTriad(
   account: Account,
-  ledgerView?: Readonly<Record<string, number>>,
+  triad: FoundationalTriad,
+  runLedger: Readonly<Record<string, number>>,
   ownedUnlock: (id: string) => boolean = () => false,
-): FoundationalArtGoalDef[] {
-  const probe: Account = ledgerView ? { ...account, ledger: ledgerView } : account;
-  const newlyClaimed: FoundationalArtGoalDef[] = [];
+): FoundationalArtGoalDef | null {
+  if (!FOUNDATIONAL_ARTS_CFG.grantOnMatchingTriadRecall) return null;
+  const probe = makeRunProbe(account, runLedger);
   for (const def of FOUNDATIONAL_ART_GOALS) {
+    if (def.triad !== triad) continue;
     const alreadyOwned = account.unlockedSkills.has(def.skillId) && account.explicitSkillUnlocks.has(def.skillId);
     if (alreadyOwned) continue;
     if (!gateMet(probe, def.goals, 'any', ownedUnlock)) continue;
     account.unlockedSkills.add(def.skillId);
     account.explicitSkillUnlocks.add(def.skillId);
-    newlyClaimed.push(def);
+    return def;
   }
-  return newlyClaimed;
-}
-
-/** Level milestones referenced by `FOUNDATIONAL_ART_GOALS`, fed into
- *  `catalogLevelMilestones()` so `World.grantSeatXp` stamps them automatically. */
-export function foundationalLevelMilestones(): number[] {
-  const out = new Set<number>();
-  for (const def of FOUNDATIONAL_ART_GOALS) {
-    for (const n of gateLevelNeeds(def.goals)) out.add(n);
-  }
-  return [...out].sort((a, b) => a - b);
+  return null;
 }

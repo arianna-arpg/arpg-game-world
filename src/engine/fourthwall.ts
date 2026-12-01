@@ -108,7 +108,7 @@ export const FOURTH_WALL_CFG = {
     shakeBankStep: 0.35,
     shakeHit: 2.4,
     shakeHitStep: 0.25,
-    shakeEnd: 2.0,
+    shakeEnd: 1.0,
     /** Lifetime of reactive screen-edge ripple cues, seconds. */
     bankCueLife: 0.44,
     /** Bounded cap on concurrent screen-edge ripple cues. */

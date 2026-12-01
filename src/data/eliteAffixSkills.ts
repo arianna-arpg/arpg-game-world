@@ -119,7 +119,7 @@ export const ELITE_AFFIX_SKILLS: Record<string, SkillDef> = {
     description: 'An armed spine-mantle answers a landed hit with a narrow fan of quills.',
     tags: ['attack', 'projectile', 'physical'], manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [4, 7] }, effects: [{ type: 'damage' }, { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.3 }],
-    delivery: { type: 'projectile', speed: 340, radius: 5, range: 340, shape: 'line' },
+    delivery: { type: 'projectile', speed: 340, radius: 5, range: 340, shape: 'triangle' },
   },
   elite_crushing_ring: {
     id: 'elite_crushing_ring', name: 'Sundering Aftershock', color: '#f0c45a', noDrop: true,
@@ -157,7 +157,7 @@ export const ELITE_AFFIX_SKILLS: Record<string, SkillDef> = {
     description: 'Slow ball-lightning motes crawl outward from major wounds.',
     tags: ['spell', 'projectile', 'lightning'], manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { lightning: [4, 7] }, effects: [{ type: 'damage' }, { type: 'status', status: 'shock', chance: 0.45 }],
-    delivery: { type: 'projectile', speed: 145, radius: 9, range: 320, orbPaint: { fill: 0.2, rim: 0.9, spark: true } },
+    delivery: { type: 'projectile', speed: 145, radius: 9, range: 320 },
   },
   elite_cinder_seed: {
     id: 'elite_cinder_seed', name: 'Cinder-Seed Detonation', color: '#ff7b3d', noDrop: true,

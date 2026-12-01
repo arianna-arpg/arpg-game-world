@@ -164,21 +164,30 @@ function foundationalEntries(a: Account, ledgerView?: Readonly<Record<string, nu
   return summary.items.map((item, i) => {
     const s = SKILLS[item.skillId];
     const key = `foundations:${i}`;
-    const done = item.unlocked || item.goalMet;
+    const done = item.unlocked;
+    const triadLabel = ATTRIBUTES[item.triad].label;
     const pct = Math.round(item.frac * 100);
     const state = done
       ? 'Unlocked'
-      : item.frac > 0
-        ? `Goal · ${item.progressText} (${pct}%)`
-        : `Goal · ${item.progressText}`;
+      : item.readyToRecall
+        ? `Ready · next ${triadLabel} Memory recall`
+        : item.frac > 0
+          ? `Goal · ${item.progressText} (${pct}%)`
+          : `Goal · ${item.progressText}`;
+    const progressFact = done
+      ? 'Unlocked · Permanently added to drop pool'
+      : item.readyToRecall
+        ? `${item.progressText} · Ready on next ${triadLabel} Memory recall in this run`
+        : `${item.progressText} (${pct}%) in current run`;
     const r = row(key, s.name, `${item.def.summary}. ${s.description}`, [
       item.triad,
       item.category.toLowerCase(),
       ...s.tags,
     ], [
       fact('Goal', item.def.summary),
-      fact('Progress', done ? 'Completed · Permanently unlocked' : `${item.progressText} (${pct}%)`),
-      fact('Primary triad', ATTRIBUTES[item.triad].label),
+      fact('Progress', progressFact),
+      fact('Claim rule', `Fulfill in a single run, then recall a ${triadLabel}-triad Memory in that run`),
+      fact('Primary triad', triadLabel),
       fact('Category', item.category),
       fact('Requirements', Object.entries(s.requirements ?? {}).map(([k, v]) => `${ATTRIBUTES[k as keyof typeof ATTRIBUTES]?.label ?? k} ${v}`).join(' · ') || 'None'),
       ...skillReferenceFacts(s),
@@ -187,8 +196,8 @@ function foundationalEntries(a: Account, ledgerView?: Readonly<Record<string, nu
     r.color = s.color;
     r.state = state;
     r.openGoal = !done;
-    // Sort active goals closest-to-completion first, then unlocked goals alphabetically.
-    r.sortOrder = done ? 2 : (1 - item.frac);
+    // Sort ready-to-recall goals first, then active goals by fraction, then unlocked goals alphabetically.
+    r.sortOrder = done ? 2 : item.readyToRecall ? -1 : (1 - item.frac);
     r.related = [skillReferenceKey(item.skillId), ...skillMechanics(s)];
     if (!SHOWCASE_SETUPS[item.skillId]?.skip) r.preview = { skillId: item.skillId };
     else r.facts.push(fact('Demonstration', SHOWCASE_SETUPS[item.skillId].skip!));
@@ -214,15 +223,25 @@ export const CODEX_PROVIDERS: Record<string, (a: Account, ledgerView?: Readonly<
     ...(d.mend ? [fact('Healing warning', `${d.mend.warning}s`), fact('Healing', number(d.mend.fraction, true))] : []),
   ])),
   affixes: () => Object.values(ELITE_AFFIXES).map(d => {
+    const allMods = [
+      ...(d.mods ?? []),
+      ...(d.commander?.leaderWardMods ?? []),
+      ...(d.commander?.followerMods ?? []),
+    ];
     const r = row(`affixes:${d.id}`, d.name, d.hint, ['Elite affix', d.slot, d.paradigm], [
       fact('Slot', d.slot),
       fact('Counterplay', d.paradigm),
       fact('First level', d.minLevel),
       ...(d.mods?.length ? [fact('Grants', mods(d.mods))] : []),
+      ...(d.commander?.leaderWardMods?.length ? [fact('Leader ward', mods(d.commander.leaderWardMods))] : []),
+      ...(d.commander?.followerMods?.length ? [fact('Retinue bonus', mods(d.commander.followerMods))] : []),
+      ...(d.cycle ? [fact('Warning', `${d.cycle.warning}s`), fact('Interval', `${d.cycle.cooldown}s`)] : []),
+      ...(d.shell ? [fact('Directional shield', `${d.shell.side} · ${number(d.shell.maxFrac, true)} life`)] : []),
+      ...(d.plies ? [fact('Armor plies', `${d.plies.count} (reforms after ${d.plies.reformSec}s)`)] : []),
       ...(d.bossSafe ? [fact('Boss-eligible', 'Yes')] : []),
     ]);
     r.color = d.color;
-    r.related = modifierTopics(d.mods ?? []);
+    r.related = modifierTopics(allMods);
     return r;
   }),
   rarities: () => Object.entries(RARITY_DEFS).map(([id, d]) => {

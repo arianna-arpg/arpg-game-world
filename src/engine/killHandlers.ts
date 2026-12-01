@@ -23,6 +23,7 @@ import { worldMoment } from '../data/worldMoments';
 import { WORLD_DRIVES } from '../world/drives';
 import { FACTIONS, MONSTERS, factionStance } from '../data/monsters';
 import { LEDGER_BOSS_SLAIN, bossSlainKey } from '../meta/account';
+import { LEDGER_RUN_BOSS_SLAIN } from '../data/foundationalArts';
 import type { ZoneDef } from '../data/zones';
 import type { OverlayView } from '../world/overlay';
 import type { WorldSim } from '../world/sim';
@@ -222,6 +223,7 @@ registerKillHandler({
   when: ctx => ctx.credit && !ctx.actor.noBounty && ctx.actor.team === 'enemy'
     && !!ctx.actor.defId && !!MONSTERS[ctx.actor.defId]?.boss,
   run: ctx => {
+    ctx.bumpLedger(LEDGER_RUN_BOSS_SLAIN);
     ctx.bumpAccountLedger(LEDGER_BOSS_SLAIN, 1, true);
     if (ctx.actor.faction) ctx.bumpAccountLedger(bossSlainKey(ctx.actor.faction), 1, true);
   },

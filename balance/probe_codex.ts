@@ -362,12 +362,14 @@ test('every registered skill, its growth, its tree modifiers and its resolved pr
   assert.ok(ignition && previewMechanics(ignition).includes('status/burn'));
   console.log(Object.keys(SKILLS).length+' skills · '+previews+' skill configurations · '+rows+' preview rows · '+nodeMods+' tree modifier lines');
 });
-test('Foundational Goals page lists all 24 Wayfarer Repertoire goals unshrouded with live ledger progress', () => {
+test('Foundational Goals page lists all 24 Wayfarer Repertoire goals unshrouded with single-run recall-ready progress', () => {
   const fresh = makeAccount();
+  fresh.ledger['deed:melee_finishes'] = 999; // lifetime account ledger must NOT bleed into single-run goals
   const entries = codexEntries(fresh, 'foundations');
   assert.equal(entries.length, 24);
   assert.ok(entries.every(e => !e.locked && e.openGoal && e.source?.kind === 'skill'), 'every Foundational Goal is openly inspectable on a fresh account');
-  assert.equal(codexFilter(entries, { ...all, status: 'known' }).length, 0, 'known filter shows 0 completed goals on fresh account');
+  assert.equal(entries.find(e => e.source?.id === 'gore_rend')?.state, 'Goal · 0 / 25', 'lifetime account.ledger does not satisfy single-run goals');
+  assert.equal(codexFilter(entries, { ...all, status: 'known' }).length, 0, 'known filter shows 0 unlocked goals on fresh account');
   assert.equal(codexFilter(entries, { ...all, status: 'locked' }).length, 24, 'locked/unearned filter shows all 24 remaining goals');
   assert.ok(codexFilter(entries, { ...all, query: SKILLS.gore_rend.name }).some(e => e.source?.id === 'gore_rend'), 'searchable by Art name before earning');
   assert.equal(codexFilter(entries, { ...all, tags: ['strength'] }).length, 8, 'filterable by attribute triad');
@@ -376,8 +378,14 @@ test('Foundational Goals page lists all 24 Wayfarer Repertoire goals unshrouded 
   const live = codexEntries(fresh, 'foundations', { 'deed:melee_finishes': 25 });
   assert.equal(JSON.stringify(serializeAccount(fresh)), before, 'live ledger projection never mutates Account');
   const gore = live.find(e => e.source?.id === 'gore_rend')!;
-  assert.equal(gore.state, 'Unlocked');
-  assert.equal(codexFilter(live, { ...all, status: 'known' }).length, 1);
-  assert.equal(codexFilter(live, { ...all, status: 'locked' }).length, 23);
+  assert.match(gore.state, /^Ready · next Strength Memory recall$/, 'fulfilled in-run goal shows Ready for next matching triad recall until recalled');
+  assert.equal(codexFilter(live, { ...all, status: 'known' }).length, 0, 'unrecalled goal is not yet permanently unlocked');
+
+  fresh.unlockedSkills.add('gore_rend');
+  fresh.explicitSkillUnlocks.add('gore_rend');
+  const afterRecall = codexEntries(fresh, 'foundations');
+  assert.equal(afterRecall.find(e => e.source?.id === 'gore_rend')?.state, 'Unlocked');
+  assert.equal(codexFilter(afterRecall, { ...all, status: 'known' }).length, 1);
+  assert.equal(codexFilter(afterRecall, { ...all, status: 'locked' }).length, 23);
 });
 console.log(`CODEX OK: ${count} contracts`);

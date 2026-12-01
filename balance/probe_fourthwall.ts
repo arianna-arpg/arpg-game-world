@@ -40,6 +40,8 @@ import { FOURTH_WALL_CFG, fallbackRect, frameReflect } from '../src/engine/fourt
 import { makeSkillInstance, supportFitsInst } from '../src/engine/skills';
 import { STATUS_DEFS } from '../src/engine/status';
 import { STATUS_FX_REGISTRY } from '../src/render/screenFx';
+import { CAMERA_CFG, makeCameraLockRelease, resetCameraLockRelease, stepCameraLockRelease } from '../src/render/camera';
+import { deserializeSettings, makeSettings, serializeSettings } from '../src/meta/settings';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 
@@ -287,6 +289,52 @@ const spawn = (w: World, id: string, lv: number, x: number, y: number): Actor =>
     SKILLS.caged_comet?.delivery.type === 'carom');
   check('gate: Mirrored Bounds refuses a flightless host (honesty, self-lifting)',
     !supportFitsInst(SUPPORTS.mirrored_bounds, makeSkillInstance(SKILLS.cleave, 1, 2)));
+}
+
+// ------------------------------------------------ camera lock-release & option
+{
+  const s = makeSettings();
+  check('settings: skillCameraSmooth defaults ON (SMOOTH for motion comfort)',
+    s.skillCameraSmooth === true);
+  s.skillCameraSmooth = false;
+  const savedSnap = serializeSettings(s);
+  check('settings: SNAP choice survives save/load round-trip',
+    deserializeSettings(savedSnap)?.skillCameraSmooth === false);
+  delete (savedSnap as { skillCameraSmooth?: boolean }).skillCameraSmooth;
+  check('settings: legacy saves missing skillCameraSmooth default to SMOOTH',
+    deserializeSettings(savedSnap)?.skillCameraSmooth === true);
+
+  // SMOOTH mode: pinned during lock, zero frame-1 snap at release, smooth S-curve to hero.
+  const rel = makeCameraLockRelease();
+  const lock = { x: 800, y: 600 };
+  const held = stepCameraLockRelease(rel, lock, { x: 1320, y: 860 }, 1 / 60, true);
+  check('camera: while lock holds, focus equals lockFocus verbatim',
+    held.x === 800 && held.y === 600);
+  const f1 = stepCameraLockRelease(rel, null, { x: 1320, y: 860 }, 1 / 60, true);
+  const jump1 = Math.hypot(f1.x - 800, f1.y - 600);
+  check('camera: SMOOTH release avoids jarring frame-1 snap (< 5px initial step)',
+    jump1 < 5 && f1.x < 810, `step1 ${jump1.toFixed(2)}px at ${f1.x.toFixed(1)},${f1.y.toFixed(1)}`);
+  const mid = stepCameraLockRelease(rel, null, { x: 1350, y: 870 }, rel.duration * 0.5, true);
+  check('camera: mid-glide eases halfway in offset space even while hero walks',
+    mid.x > 1000 && mid.x < 1150, `mid ${mid.x.toFixed(1)},${mid.y.toFixed(1)}`);
+  const done = stepCameraLockRelease(rel, null, { x: 1380, y: 880 }, rel.duration, true);
+  check('camera: glide settles cleanly onto live hero with zero residual offset',
+    done.x === 1380 && done.y === 880 && rel.duration === 0);
+
+  // SNAP mode: toggling skillCameraSmooth OFF restores classic 1-frame snap.
+  const snapRel = makeCameraLockRelease();
+  stepCameraLockRelease(snapRel, lock, { x: 1320, y: 860 }, 1 / 60, false);
+  const snapped = stepCameraLockRelease(snapRel, null, { x: 1320, y: 860 }, 1 / 60, false);
+  check('camera: SNAP mode restores instant 1-frame snap to hero',
+    snapped.x === 1320 && snapped.y === 860 && snapRel.duration === 0);
+
+  // Zone/scene reset clears any active glide immediately.
+  stepCameraLockRelease(rel, lock, { x: 1320, y: 860 }, 1 / 60, true);
+  stepCameraLockRelease(rel, null, { x: 1320, y: 860 }, 1 / 60, true);
+  resetCameraLockRelease(rel);
+  const afterReset = stepCameraLockRelease(rel, null, { x: 1320, y: 860 }, 1 / 60, true);
+  check('camera: zone/scene reset clears in-flight glide immediately',
+    afterReset.x === 1320 && afterReset.y === 860 && CAMERA_CFG.lockRelease.defaultSmooth === true);
 }
 
 console.log(failed ? `\n${failed} FAILURE(S)` : '\nALL OK');

@@ -40,7 +40,6 @@ import {
   LEDGER_VENDOR_BOUGHT, LEDGER_ZONES_EXPLORED, STARTER_CLASSES, isClassUnlocked, bossSlainKey,
   classLevelLedgerKey, reachedLevelKey, unlockedClassCount, type Account,
 } from './account';
-import { foundationalLevelMilestones } from './foundationalArts';
 import {
   gateClassLevelNeeds, gateLevelNeeds, gateMet, gateRowLabel, gateRowMet, gateRowProgress,
   type GateRow,
@@ -1589,7 +1588,6 @@ export function catalogLevelMilestones(): number[] {
       if (m) out.add(Number(m[1]));
     }
   }
-  for (const n of foundationalLevelMilestones()) out.add(n);
   return levelMilestoneCache = [...out].sort((x, y) => x - y);
 }
 

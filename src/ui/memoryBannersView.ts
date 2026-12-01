@@ -252,10 +252,11 @@ export function foundationalRepertoireVaultHtml(
   const rowsHtml = upcoming.map(item => {
     const s = SKILLS[item.skillId];
     const rowPct = Math.round(item.frac * 100);
+    const statusLabel = item.readyToRecall ? 'Ready to recall' : item.progressText;
     return `<div class="mb-rep-goal" title="${esc(s?.description ?? '')}">
       <span class="mb-rep-icon" style="color:${esc(s?.color ?? '#c8aa73')}">${s ? skillIconSvg(s, 20) : '✦'}</span>
       <span class="mb-rep-copy">
-        <span class="mb-rep-line"><b>${esc(s?.name ?? item.skillId)}</b><small>${esc(item.progressText)}</small></span>
+        <span class="mb-rep-line"><b>${esc(s?.name ?? item.skillId)}</b><small>${esc(statusLabel)}</small></span>
         <span class="mb-rep-desc">${esc(item.def.summary)}</span>
         <span class="mb-rep-meter"><i style="width:${rowPct}%"></i></span>
       </span>
@@ -266,7 +267,7 @@ export function foundationalRepertoireVaultHtml(
     <div class="mb-rep-head">
       <div>
         <div class="mb-rep-title">Wayfarer's Repertoire · <span>${summary.unlocked} / ${summary.total} Foundational Arts Unlocked</span></div>
-        <p class="mb-rep-sub">Earned free through early-journey deeds (never drawn from paid Vault Banners). Completed goals drop a Rough Memory in the field.</p>
+        <p class="mb-rep-sub">Earned free in a single run (never drawn from paid Vault Banners): fulfill a goal, then recall a matching triad Memory in that run to claim &amp; unlock the Art.</p>
       </div>
       <button type="button" class="mb-rep-btn" data-open-foundations>View All ${summary.total} Goals</button>
     </div>

@@ -128,7 +128,7 @@ export const MAGIC_PACK_SKILLS: Record<string, SkillDef> = {
     description: 'A slow prismatic bolt banks once off stone walls and the edge of the screen.',
     tags: ['spell', 'projectile', 'cold', 'lightning'], manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { cold: [4, 6], lightning: [3, 5] }, effects: [{ type: 'damage' }],
-    delivery: { type: 'projectile', speed: 235, radius: 7, range: 440, shape: 'octagon', trajectory: { bounce: 1, frameBounce: 1 } },
+    delivery: { type: 'projectile', speed: 235, radius: 7, range: 440, shape: 'triangle', trajectory: { bounce: 1, frameBounce: 1 } },
   },
   magic_pack_pyre_wire: {
     id: 'magic_pack_pyre_wire', name: 'Pyre Chain', color: '#ff7d4d', noDrop: true,
@@ -149,7 +149,7 @@ export const MAGIC_PACK_SKILLS: Record<string, SkillDef> = {
     description: 'A synchronized piercing lance loosed along the cohort’s locked bearing.',
     tags: ['attack', 'projectile', 'physical'], manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [7, 10] }, effects: [{ type: 'damage' }],
-    delivery: { type: 'projectile', speed: 480, radius: 6, range: 460, shape: 'line', pierce: 2 },
+    delivery: { type: 'projectile', speed: 480, radius: 6, range: 460, shape: 'square', pierce: 2 },
   },
   magic_pack_doom_sigil: {
     id: 'magic_pack_doom_sigil', name: 'Doombrand Rupture', color: '#c46ee8', noDrop: true,
