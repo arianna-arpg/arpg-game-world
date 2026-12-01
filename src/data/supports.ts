@@ -2229,7 +2229,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   efficiency: {
     id: 'efficiency', name: 'Efficiency',
     description: "Inscribed arts have 30% less mana cost.",
-    color: '#6ab8d8',
+    color: '#6ab8d8', requiresMechanisms: ['resourceCost'],
     mods: [mod('manaCost', 'more', -0.3)],
     perLevel: [mod('manaCost', 'increased', -0.06)],
     weight: 9,
@@ -3347,7 +3347,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   fleetfoot: {
     id: 'fleetfoot', name: 'Fleetfoot Casting',
     description: "Allows you to move at 25% of normal movement speed while casting inscribed arts, stacking with any movement speed while casting the art already grants.",
-    color: '#b8e0c8',
+    color: '#b8e0c8', requiresMechanisms: ['castTime'],
     mods: [mod('castMobility', 'flat', 0.25)],
     perLevel: [mod('castMobility', 'flat', 0.1)],
     weight: 6,

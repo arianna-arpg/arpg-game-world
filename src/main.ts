@@ -128,7 +128,8 @@ import {
 // THE OBJECTIVE WEB (meta/unlocks.ts): the run's end settles any class a
 // merged deed now claims; THE OPENING (meta/classkit.ts): the class card's
 // kit picks resolve against the account HERE, never trusted from the card.
-import { settleClassUnlocks, reconcileClassBundleGems } from './meta/unlocks';
+import { ownedUnlockById, settleClassUnlocks, reconcileClassBundleGems } from './meta/unlocks';
+import { settleFoundationalArts } from './meta/foundationalArts';
 import { rememberKitPicks, resolveClassKit } from './meta/classkit';
 import {
   loadAccount, loadAccountAsync, loadSettings, loadSettingsAsync,
@@ -2493,7 +2494,10 @@ function hostTail(dt: number): void {
     // THE OBJECTIVE WEB's belt: the live sweep claims mid-run, but a deed
     // whose last count merged only now (a play milestone stamped this run)
     // lands here — before the reckoning's Vault renders it Owned.
-    if (stage.metaProgression) settleClassUnlocks(account);
+    if (stage.metaProgression) {
+      settleFoundationalArts(account, undefined, ownedUnlockById(account));
+      settleClassUnlocks(account);
+    }
     // CORPSE RUN + the lifetime death tally: only an actual death (not a
     // forfeit) records a corpse or counts toward death-gated unlocks — both
     // captured BEFORE clearCharacter wipes the gems. A FALL already banked

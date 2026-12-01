@@ -362,4 +362,22 @@ test('every registered skill, its growth, its tree modifiers and its resolved pr
   assert.ok(ignition && previewMechanics(ignition).includes('status/burn'));
   console.log(Object.keys(SKILLS).length+' skills · '+previews+' skill configurations · '+rows+' preview rows · '+nodeMods+' tree modifier lines');
 });
+test('Foundational Goals page lists all 24 Wayfarer Repertoire goals unshrouded with live ledger progress', () => {
+  const fresh = makeAccount();
+  const entries = codexEntries(fresh, 'foundations');
+  assert.equal(entries.length, 24);
+  assert.ok(entries.every(e => !e.locked && e.openGoal && e.source?.kind === 'skill'), 'every Foundational Goal is openly inspectable on a fresh account');
+  assert.equal(codexFilter(entries, { ...all, status: 'known' }).length, 0, 'known filter shows 0 completed goals on fresh account');
+  assert.equal(codexFilter(entries, { ...all, status: 'locked' }).length, 24, 'locked/unearned filter shows all 24 remaining goals');
+  assert.ok(codexFilter(entries, { ...all, query: SKILLS.gore_rend.name }).some(e => e.source?.id === 'gore_rend'), 'searchable by Art name before earning');
+  assert.equal(codexFilter(entries, { ...all, tags: ['strength'] }).length, 8, 'filterable by attribute triad');
+
+  const before = JSON.stringify(serializeAccount(fresh));
+  const live = codexEntries(fresh, 'foundations', { 'deed:melee_finishes': 25 });
+  assert.equal(JSON.stringify(serializeAccount(fresh)), before, 'live ledger projection never mutates Account');
+  const gore = live.find(e => e.source?.id === 'gore_rend')!;
+  assert.equal(gore.state, 'Unlocked');
+  assert.equal(codexFilter(live, { ...all, status: 'known' }).length, 1);
+  assert.equal(codexFilter(live, { ...all, status: 'locked' }).length, 23);
+});
 console.log(`CODEX OK: ${count} contracts`);

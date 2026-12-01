@@ -8,15 +8,15 @@
 // Pins:
 //   S) static: the def stands (authored boss, a ladder of >= 2 rungs,
 //      thresholds strictly descending so array order IS depth order, every
-//      summoned id resolves, each rung mints, the first rung SPEAKS — the
-//      authored honor-guard beat), and the Unsealing surge names this def.
+//      summoned id resolves, each rung mints guard on a valid ring),
+//      and the Unsealing surge names this def.
 //   A) THE LADDER FIGHT on the real engine — the real spawn shape
 //      (createMonster + the kill-row tag + promoteMonster at the surge's
 //      rarity) driven by REAL resolveHit blows through shell/resists, never
 //      a boss.life assignment:
 //      A1 crossing rung 1 fires it EXACTLY once — the def's count of husks
 //         on the enemy team, seated on the def's ring around the boss, the
-//         announce genuinely surfaced on world.texts;
+//         each with an arrival effect at its feet and no caption;
 //      A2 a heal back to full and a REAL re-cross re-fire NOTHING (the
 //         one-way ladder under honest life jitter);
 //      A3 each deeper rung appends exactly its own count (shallow rungs
@@ -48,6 +48,7 @@ import { updateAI } from '../src/engine/ai';
 import { makeSkillInstance } from '../src/engine/skills';
 import { SKILLS } from '../src/data/skills';
 import { MONSTERS } from '../src/data/monsters';
+import { worldMoment } from '../src/data/worldMoments';
 import { UNSEALING_SURGE } from '../src/packages/defs/unsealing';
 import { dist, vec } from '../src/core/math';
 import type { Actor } from '../src/engine/actor';
@@ -70,7 +71,7 @@ seedGlobalRandom(SEED);
 // --- the def, read whole (content is DATA — the probe drives what it reads) --
 const REGENT_ID = UNSEALING_SURGE.regent.monsterId;
 const DEF = MONSTERS[REGENT_ID];
-type SummonAct = { do: 'summon'; monster: string; count?: number; ring?: number; announce?: string };
+type SummonAct = Extract<AIAction, { do: 'summon' }>;
 const isSummon = (a: AIAction): a is SummonAct => a.do === 'summon';
 const PHASES: BrainPhase[] = ((DEF?.brain ?? {}) as { phases?: BrainPhase[] }).phases ?? [];
 const RUNGS = PHASES.map(ph => {
@@ -80,10 +81,12 @@ const RUNGS = PHASES.map(ph => {
     count: rows.reduce((s, r) => s + (r.count ?? 1), 0),
     rings: rows.map(r => r.ring ?? 140), // 140 = the summon verb's own default
     monsters: rows.map(r => r.monster),
+    effects: rows.map(r => r.fx ?? worldMoment('summoned')),
     announces: rows.flatMap(r => (r.announce ? [r.announce] : [])),
   };
 });
 const ALL_ANNOUNCES = new Set(RUNGS.flatMap(r => r.announces));
+const SUMMON_EFFECTS = new Set(RUNGS.flatMap(r => r.effects));
 const HUSK_IDS = new Set(RUNGS.flatMap(r => r.monsters));
 
 // ========================================================= S) the script stands
@@ -99,9 +102,8 @@ const HUSK_IDS = new Set(RUNGS.flatMap(r => r.monsters));
     RUNGS.length > 0 && RUNGS.every(r => r.count >= 1)
       && [...HUSK_IDS].every(id => !!MONSTERS[id]),
     RUNGS.map(r => `${r.count}@${r.frac}`).join(', ') || 'no rungs');
-  check('S5 the first rung SPEAKS (the authored announce) and every ring is positive',
-    (RUNGS[0]?.announces.length ?? 0) >= 1 && RUNGS.every(r => r.rings.every(g => g > 0)),
-    RUNGS[0]?.announces[0] ?? 'no announce');
+  check('S5 every arrival has a visual and a positive ring',
+    RUNGS.every(r => r.effects.every(Boolean) && r.rings.every(g => g > 0)));
 }
 
 // =============================================================== the fight rig
@@ -126,7 +128,11 @@ function stage(lane: number) {
   // swept after every tick — decay can never hide a line that surfaced.
   const seen = new Set<object>();
   const heard = new Map<string, number>();
+  const arrivals = new Set<(typeof world.flashes)[number]>();
   const sweep = (): void => {
+    for (const flash of world.flashes) {
+      if (flash.fx && SUMMON_EFFECTS.has(flash.fx)) arrivals.add(flash);
+    }
     for (const t of world.texts as { text: string }[]) {
       if (!ALL_ANNOUNCES.has(t.text) || seen.has(t)) continue;
       seen.add(t);
@@ -162,7 +168,7 @@ function stage(lane: number) {
   const husks = (): Actor[] =>
     (world.actors as Actor[]).filter(a => !a.dead && a.team === boss.team
       && a.defId !== undefined && HUSK_IDS.has(a.defId));
-  return { world, p, boss, inst, hit, fullStep, bossTick, tickUntil, husks, heardCount, sweep };
+  return { world, p, boss, inst, hit, fullStep, bossTick, tickUntil, husks, arrivals, heardCount, sweep };
 }
 type Rig = ReturnType<typeof stage>;
 type BlowMap = { r: number; R: number };
@@ -210,7 +216,7 @@ if (SCRIPT_OK) {
   const max0 = boss.maxLife();
   s.fullStep(30); // the fight is LIVE (the boss engages a real hero) before any wound
   check('A0 at full life nothing fires (no rung, no husk, no announce)',
-    boss.aiPhaseIdx === -1 && husks().length === 0
+    boss.aiPhaseIdx === -1 && husks().length === 0 && s.arrivals.size === 0
       && RUNGS.every(r => r.announces.every(t => heardCount(t) === 0)),
     `idx ${boss.aiPhaseIdx}, husks ${husks().length}`);
   check('A0b the boss stands whole at the bell (full life, max unmoved)',
@@ -241,9 +247,10 @@ if (SCRIPT_OK) {
         && d <= Math.max(...RUNGS[0].rings) + RING_TOL;
     }),
     `seats ${batch1.map(h => Math.round(dist(h.pos, boss.pos))).join(',')} vs ring ${RUNGS[0].rings.join('/')}`);
-  check('A1c the announce genuinely surfaces on the world\'s text stream, once',
-    RUNGS[0].announces.every(t => heardCount(t) === 1),
-    RUNGS[0].announces.map(t => `${heardCount(t)}x "${t}"`).join('; '));
+  check('A1c each honor guard rises with its own visual at its feet and no caption',
+    s.arrivals.size === RUNGS[0].count
+      && batch1.every(h => [...s.arrivals].some(f => dist(f.pos, h.pos) < 1))
+      && RUNGS[0].announces.every(t => heardCount(t) === 0));
   s.bossTick(45);
   check('A1d held under the threshold, the rung never re-mints (45 ticks)',
     husks().length === RUNGS[0].count && boss.aiPhaseIdx === 0,
@@ -258,7 +265,7 @@ if (SCRIPT_OK) {
   s.bossTick(90);
   check('A2b the re-cross re-fires NOTHING (no new husk, no second announce, index held)',
     husks().length === RUNGS[0].count && boss.aiPhaseIdx === 0
-      && RUNGS[0].announces.every(t => heardCount(t) === 1),
+      && s.arrivals.size === RUNGS[0].count && RUNGS[0].announces.every(t => heardCount(t) === 0),
     `husks ${husks().length}, idx ${boss.aiPhaseIdx}, ${hits2} blows`);
 
   // --- A3: every deeper rung appends exactly its own count --------------------
@@ -272,8 +279,8 @@ if (SCRIPT_OK) {
     check(`A3 crossing ${RUNGS[ri].frac} fires rung ${ri + 1} once: +${RUNGS[ri].count} guard (total ${cum}), shallow rungs silent`,
       firedR && boss.aiPhaseIdx === ri && batchR.length === RUNGS[ri].count
         && husks().length === cum
-        && RUNGS[ri].announces.every(t => heardCount(t) === 1)
-        && RUNGS.slice(0, ri).every(r => r.announces.every(t => heardCount(t) === 1)),
+        && s.arrivals.size === cum && batchR.every(h => [...s.arrivals].some(f => dist(f.pos, h.pos) < 1))
+        && RUNGS.slice(0, ri + 1).every(r => r.announces.every(t => heardCount(t) === 0)),
       `idx ${boss.aiPhaseIdx}, +${batchR.length} after ${hitsR} blows, total ${husks().length}`);
     check(`A3b rung ${ri + 1}'s guard seats on its authored ring`,
       batchR.length > 0 && batchR.every(h => {
@@ -342,7 +349,8 @@ if (SCRIPT_OK && calShared && calShared.r > 0.001) {
   s.bossTick(45);
   check('B3 the skipped shallow rung NEVER fires late — bodies unminted, announce unspoken',
     husks().length === RUNGS[deepIdx].count
-      && RUNGS.slice(0, deepIdx).every(r => r.announces.every(t => heardCount(t) === 0)),
+      && s.arrivals.size === RUNGS[deepIdx].count
+      && RUNGS.every(r => r.announces.every(t => heardCount(t) === 0)),
     `husks ${husks().length}, shallow announces ${RUNGS.slice(0, deepIdx)
       .flatMap(r => r.announces).map(t => `${heardCount(t)}x`).join(',') || 'none authored'}`);
 } else if (SCRIPT_OK) {

@@ -278,6 +278,12 @@ export const TELL_SOURCES: Record<string, TellSource> = {
     const max = a.maxLife();
     return max > 0 ? Math.max(0, Math.min(1, a.life / max)) : 0;
   },
+  /** Live vulnerability window (sheet.get('damageTaken') > 1): 0 at normal/guarded,
+   *  1 at +30% damageTaken — DRAWN == TESTED directly off the sheet. */
+  vulnerable: a => {
+    const dt = a.sheet?.get('damageTaken') ?? 1;
+    return dt > 1.001 ? Math.min(1, (dt - 1) / 0.3) : 0;
+  },
   /** Plies SPENT fraction (the ply fabric): 0 fresh → 1 one blow from done. */
   plies: a => (a.pliesMax > 0 ? (a.pliesMax - a.plies) / a.pliesMax : 0),
   /** THE WANTS (BrainDef.drives): the named meter, already 0..1 — the same

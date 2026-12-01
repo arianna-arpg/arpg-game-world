@@ -22893,8 +22893,6 @@ export const MONSTERS: Record<string, MonsterDef> = {
     turnSpeed: 2.4,
     ventDweller: {
       upSec: 14, sinkSec: 1.4,
-      breachText: 'the Geysermaw BREACHES!',
-      sinkText: 'the maw sinks into the throat…',
     },
     // THE SINKING TELL: the window's tail read off the worn state the sweep
     // stamps (drawn == tested — the lean and the cooling tint say "it is

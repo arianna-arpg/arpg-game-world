@@ -86,6 +86,8 @@ try {
     const random = Math.random; Math.random = () => 0.999;
     s.w.executeSkill(s.p, s.inst, a.pos);
     check('Measured Reopening guarantees the first ready reset even on a failed random roll', !s.p.cooldowns.has('goad') && [...s.p.buffs.keys()].some(id => id.startsWith('goad_reopening:')));
+    check('reset shows readiness on the caster and stays silent', s.w.flashes.some(f => f.fx === 'world:challengeReady'
+      && f.pos.x === s.p.pos.x && f.pos.y === s.p.pos.y) && !s.w.texts.some(t => t.text.includes('Goad reset')));
     Math.random = () => 0.5; tick(s.w, 0.3);
     const wound = a.statuses.find(st => st.id === 'bleed'); if (wound) { wound.dps = 100; wound.remaining = 4; wound.stacks = 1; }
     const before = a.life; s.w.executeSkill(s.p, s.inst, a.pos); tick(s.w, 0.3); Math.random = random;

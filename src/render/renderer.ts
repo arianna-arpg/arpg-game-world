@@ -37,6 +37,7 @@ import { drawRaisedGuard } from './vis/raisedGuard';
 import { guardArcRadians } from '../engine/combatCues';
 import { chestReadout, drawChestReadout } from './vis/chestReadout';
 import { drawCastSlot } from './vis/castReadout';
+import { drawHotbarSlotRefusal, drawHotbarScrambleArc, drawOrbRefusalPulse, slotRefusalShakeX } from './vis/skillRefusal';
 import { treePointBudget } from '../engine/skillEmpowerment';
 import { concealmentActive } from '../engine/perception';
 import { anatomyCueState, anatomyOverheadRise, type AnatomyCueState } from '../engine/anatomyCues';
@@ -175,6 +176,7 @@ import { playerCastPreparation } from '../engine/playerCastVisual';
 import { COMBAT_CUE_CFG } from '../data/combatCues';
 import { drawFrameBodyCue } from './vis/frameVoice';
 import { collectStatusBodyCues, drawShellCue, drawPoiseCue, statusBodyLean, drawStatusBodyCue } from './vis/defenseCueLayer';
+import { drawSurvivalDistress } from './vis/survivalDistress';
 import { DEBUFF_LOOKS } from '../data/debuffLooks';
 import { drawWatchSense, drawWatchTrails } from './vis/watchLayer';
 import { drawMovementTether } from './vis/movementTetherLayer';
@@ -6901,6 +6903,11 @@ export class Renderer {
       }
     }
     drawShellCue(ctx, a, world.time);
+    if (a.lastGaspAt && !a.downed && !a.dead) {
+      ctx.save(); ctx.globalAlpha = baseAlpha;
+      drawSurvivalDistress(ctx, a.lastGaspAt, a.radius, world.time, a.id);
+      ctx.restore();
+    }
     const hasPayloadBody = !hudBuffBearer && (a.payloadCues !== undefined
       ? a.payloadCues.some(r => r.kind !== 'carom' && r.profile !== false)
       : (a.primedPours.length > 0
@@ -8484,6 +8491,7 @@ export class Renderer {
   }
 
   private hudSlotPayloads?: PayloadCueRow[];
+  private hudSlotCenters?: { id?: string; hostId?: string; x: number; y: number }[];
   private hudToggledZoneIds?: Set<string>;
   private hudExplodedZoneCounts?: Map<string, number>;
   private hudThrongCounts?: Map<string, number>;
@@ -8614,6 +8622,8 @@ export class Renderer {
     const feedingCues = feedingCueState(p);
     drawRestoreHud(ctx, feedingCues.gains, 'life', lifeX, orbY, orbR, world.time);
     drawRestoreHud(ctx, feedingCues.gains, 'mana', manaX, orbY, orbR, world.time);
+    drawOrbRefusalPulse(ctx, p.skillRefusal, 'life', lifeX, orbY, orbR, time);
+    drawOrbRefusalPulse(ctx, p.skillRefusal, 'mana', manaX, orbY, orbR, time);
 
     // Environmental-survival meters (breath underwater; future heat/cold) — tucked
     // under the mana orb, shown only while a resource is below max (i.e. active)
@@ -8671,6 +8681,8 @@ export class Renderer {
     for (let i = 0; i < p.skills.length; i++) {
       const x = bx + i * (slot + gap);
       const inst = p.skills[i];
+      const shakeX = inst ? slotRefusalShakeX(p, inst.def.id, inst.hostSkillId, time) : 0;
+      if (shakeX !== 0) { ctx.save(); ctx.translate(shakeX, 0); }
       // THE TOGGLE GOLDEN RULE: one gold border for EVERY "this is running"
       // state — auras, summon contracts (Stone Golem's reservation), pool
       // vents, and toggled curse-fields alike. If a support converts a
@@ -9149,11 +9161,32 @@ export class Renderer {
         }
         drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us);
         drawCooldownReturn(ctx,procCues,inst.def.id,x,by,slot);
+        drawHotbarSlotRefusal(ctx, p.skillRefusal, def.id, inst.hostSkillId, x, by, slot, time);
       }
       if (this.getSettings?.().castSlotHint === true) drawCastSlot(ctx, p, inst, x, by, slot);
       ctx.fillStyle = '#8a8678';
       ctx.font = '10px Verdana';
       ctx.fillText(keyLabels[i] ?? '?', x + slot / 2, by + slot + 12);
+      if (shakeX !== 0) ctx.restore();
+    }
+    if (p.slotScramble && time !== undefined) {
+      const centers = (this.hudSlotCenters ??= []);
+      centers.length = p.skills.length;
+      for (let i = 0; i < p.skills.length; i++) {
+        const inst = p.skills[i];
+        const cx = bx + i * (slot + gap) + slot / 2;
+        const cy = by + slot / 2;
+        const cur = centers[i];
+        if (cur) {
+          cur.id = inst?.def.id;
+          cur.hostId = inst?.hostSkillId;
+          cur.x = cx;
+          cur.y = cy;
+        } else {
+          centers[i] = { id: inst?.def.id, hostId: inst?.hostSkillId, x: cx, y: cy };
+        }
+      }
+      drawHotbarScrambleArc(ctx, p.slotScramble, centers, slot, time);
     }
 
     // Compact debuffs sit over Life, away from the body and the buff lane.

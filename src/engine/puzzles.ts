@@ -638,26 +638,26 @@ registerPuzzleKind({
         const n = run.nodes[seq[note]];
         h.kindle(n, beat * 0.6);
         h.flash(n.pos, n.radius + 22, REFRAIN_TINT, 0.3, worldMoment('puzzleBeat'));
-        h.say(n.pos, '♪', REFRAIN_TINT, 14);
         run.state.note = note + 1;
         run.state.at = h.now() + beat;
       } else {
         run.state.phase = 'answer';
         run.state.progress = 0;
         run.state.at = h.now() + (run.spec.window ?? 8) * seq.length;
-        h.say(run.at, 'answer the refrain…', REFRAIN_TINT, 13);
+        // Together the stones offer the turn back to the player. Playback always lights one.
+        for (const n of run.nodes) h.flash(n.pos, n.radius + 12, REFRAIN_TINT, 0.55, worldMoment('puzzleReady'));
       }
       return;
     }
     // answer phase: dawdling past the window replays the song.
     if (h.now() >= (run.state.at as number)) {
-      h.say(run.at, 'the refrain fades — listen again…', REFRAIN_FALTER, 12);
+      for (const n of run.nodes) h.flash(n.pos, n.radius + 12, REFRAIN_FALTER, 0.35, worldMoment('puzzleFalter'));
       refrainReplay(run, h, 1.2);
     }
   },
   struck(run, node, h) {
     if (run.state.phase !== 'answer') {
-      h.say(node.pos, 'listen…', REFRAIN_TINT, 11);
+      h.flash(node.pos, node.radius, REFRAIN_TINT, 0.2, worldMoment('puzzleListen'));
       return;
     }
     const seq = run.state.seq as number[];
@@ -670,7 +670,6 @@ registerPuzzleKind({
       if ((run.state.progress as number) >= seq.length) h.complete(run);
     } else {
       h.flash(node.pos, node.radius + 26, REFRAIN_FALTER, 0.35, worldMoment('puzzleFalter'));
-      h.say(node.pos, 'the refrain falters…', REFRAIN_FALTER, 12);
       refrainReplay(run, h, 1.2);
     }
   },
@@ -817,7 +816,6 @@ registerPuzzleKind({
       return;
     }
     h.flash(node.pos, node.radius + 26, TEMPO_BREAK, 0.35, worldMoment('tempoBreak'));
-    h.say(node.pos, 'the measure breaks…', TEMPO_BREAK, 12);
     run.state.progress = 0;
     for (const n of run.nodes) h.quench(n);
     tempoResync(run, h); // a fresh bar — the re-read starts legible
@@ -882,7 +880,7 @@ registerPuzzleKind({
       pending[p] = null; // the lone voice's window lapses — its light with it
       const node = run.nodes[pend.half];
       h.quench(node);
-      h.say(node.pos, 'the accord slips…', ACCORD_SLIP, 11);
+      h.flash(node.pos, node.radius + 10, ACCORD_SLIP, 0.25, worldMoment('accordLapses'));
     }
   },
   struck(run, node, h) {
@@ -1290,7 +1288,10 @@ registerPuzzleKind({
     const dest = slideDest(slideOcc(run.state.rocks as number[], cells, idx),
       w, hh, cells[idx], dc, dr);
     if (dest < 0) { // THE CATCH LAW: with nothing to stop it, the block refuses
-      h.say(node.pos, 'nothing would catch it…', ICESLIDE_CFG.tintRefuse, 11);
+      // Mark the missing catch at the open edge in the attempted direction.
+      const col = dc === 0 ? cells[idx] % w : dc > 0 ? w - 1 : 0;
+      const row = dr === 0 ? Math.floor(cells[idx] / w) : dr > 0 ? hh - 1 : 0;
+      h.flash(slideCellPos(run, row * w + col), node.radius, ICESLIDE_CFG.tintRefuse, 0.3, worldMoment('iceNoCatch'));
       h.flash(node.pos, node.radius + 12, ICESLIDE_CFG.tintRefuse, 0.2, worldMoment('slideBlocked'));
       return;
     }

@@ -5,14 +5,19 @@ starting points for playtesting, not settled balance.
 
 ## Player loop
 
+- **Day-1 Starting Repertoire & The Wayfarer's Repertoire (`src/data/foundationalArts.ts` + `src/meta/foundationalArts.ts`):**
+  - Every account begins with **20 Day-1 Unlocked Arts** (`INITIAL_UNLOCKED_SKILLS`: the 9 derived starter-class bar Arts in `STARTER_SKILLS` plus 11 `DAY_ONE_FOUNDATIONAL_SKILLS` including `life_flask`, `mana_flask`, and 3 STR / 3 DEX / 3 INT cross-archetype foundations) and **32 Day-1 Starting Inscriptions** (`STARTER_SUPPORTS`, ensuring every Day-1 Art has multiple honest, compatible Inscriptions from minute one; high-ceiling multipliers like `spell_echo` remain in Vault Banners).
+  - **The Wayfarer's Repertoire** adds **24 early-growth Art goals** (`FOUNDATIONAL_ART_GOALS` — 8 STR, 8 DEX, 8 INT) earned automatically during early play (level milestones 2/4/6, combat deeds, blocks/evades/heals, exploration, Mireille's lesson, Memory recall/finds, first Bounty/Quest, and first Boss) with zero Mortal Essence cost.
+  - **Show, Don't Tell Delivery:** Completing a Wayfarer's Repertoire goal in-run never fires a HUD banner or popup. Instead, `World.settleFoundationalClaims()` silently unlocks the Art on the account and drops an **unlabelled Rough Memory** (`MemoryPin` with `u: true`) at the player's feet that stacks with ordinary `'found'` Rough Memories without exposing a `sealed to` spoiler chip, then reveals the newly unlocked Art upon recall. Offline/Reckoning/Vault catch-up settles earned goals via `settleFoundationalArts`.
+  - **Strict Banner Separation:** All 35 Foundational Arts (`11` Day-1 + `24` Wayfarer's Repertoire) and 32 Starting Inscriptions are excluded from paid Vault `memory_discovery` draws and `MEMORY_BANNERS` (`FOUNDATIONAL_ARTS_CFG.excludeFromVaultDiscovery`), while still participating normally in Art Awakening once Proven + Legendary obtained. Goals and live progress are inspectable in **Codex → Arts & Inscriptions → Foundational Goals** and on the Vault's **Memories & Power** shelf.
 - **Discover a Memory** costs 30 Mortal Essence. Each completed purchase
   permanently adds one previously locked skill (Art) or support (Inscription) to
   the account's find/selection pool. Opening the Vault automatically attunes the
   top active **Debut/Special** or **Weekly Memory Banner** (`src/data/memoryBanners.ts`
   + `src/meta/memoryBanners.ts`), while **The Unbound Archive** remains selectable
   at all times for uniform 1× baseline draws.
-  - **100% Playstyle Coverage:** 36 curated Playstyle Banners cover 100% of all
-    non-starter discoverable Arts and Inscriptions in `memoryCatalog()` (validated
+  - **100% Playstyle Coverage:** Curated Playstyle Banners cover 100% of all
+    non-starter, non-foundational discoverable Arts and Inscriptions in `memoryCatalog()` (validated
     in `src/data/validate.ts`), and the **Memory Banner Schedule** includes live
     search + full roster previews so players can see when any playstyle or Art
     rotates in.

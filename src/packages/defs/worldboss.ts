@@ -445,7 +445,6 @@ registerKillHandler({
         for (const t of def.reward.tables ?? []) ctx.dropLootTable(t, ctx.actor.pos);
       }
       ctx.flash(ctx.actor.pos, 220, def.color, 1.0, worldMoment('bossFalls'));
-      ctx.text({ x: ctx.actor.pos.x, y: ctx.actor.pos.y - 64 }, `${def.name} falls!`, '#ffd700', 20);
       return;
     }
   },

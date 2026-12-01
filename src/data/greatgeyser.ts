@@ -36,6 +36,7 @@
 // ---------------------------------------------------------------------------
 
 import { vec } from '../core/math';
+import { worldMoment } from './worldMoments';
 import { LAIR_CFG, registerLair } from '../engine/lairs';
 import {
   registerDoodadRule, registerLandmark, registerLandmarkBuilder, type DoodadKind,
@@ -198,7 +199,7 @@ registerKillHandler({
   run: ctx => {
     ctx.bumpLedger(GREAT_GEYSER_CFG.ledgerSlain);
     ctx.bumpAccountLedger(GREAT_GEYSER_CFG.ledgerSlain, 1, true);
-    ctx.text(vec(ctx.actor.pos.x, ctx.actor.pos.y - 44), 'The Geysermaw falls — and the great throat goes quiet.', '#9fe0e8', 15);
+    ctx.flash(ctx.actor.pos, ctx.actor.radius, '#9fe0e8', 0.55, worldMoment('ventGutters'));
   },
 });
 

@@ -82,10 +82,11 @@ const def = (p: Partial<StatusDef>): StatusDef => ({ label: 'qa', color: '#fffff
   const retired = ["'chilled to the bone!'", "'sunscorched!'", "'befuddled!'", "'maddened!'", "'possessed!'", "'corrupted!'", "'SEEN!'", "'beheld…'",
     "'carried!'", "'torn free!'", "'broke free!'", "'the grip breaks!'", "'UNHORSED'", "'FRENZY!'", "'contagion!'", "'transfused!'",
     "'swallowed by the dark!'", "'over the edge!'", "'renewing'", "'time stops!'", "'time bends!'", "'DOOM!'", "'volatile!'", "'CULLED!'", "'capped'", "'LAST GASP!'", "'primed'",
-    "'dominated!'", "'undying!'", "'marked'"];
+    "'dominated!'", "'undying!'", "'marked'",
+    "'addled!'", "'snatched!'", "'time slips'", "'TRANSGRESSION!'", "'hex drawn'", "'hex sheathed'", "'the guise breaks!'", "'cleansed'", "'rung clean'"];
   const still = retired.filter(l => src.includes(l));
   check("D1 THE RETIREMENT CENSUS: the player-axis status captions are gone from world.ts (the landing's accent + worn face carry them)", still.length === 0, still.join(', '));
-  const kinded = ["'addled!'", "'snatched!'", "'time slips'", "'TRANSGRESSION!'", "'hex drawn'", "'hex sheathed'", "'the guise breaks!'", "'cleansed'", "'rung clean'"];
+  const kinded: string[] = [];
   const bare = kinded.filter(l => { const i = src.indexOf(l); if (i < 0) return true; const tail = src.slice(i, src.indexOf(';', i)); return !/'combat'/.test(tail); });
   check("D2 remaining unmigrated cries ride the `combat` float kind (the player's own mute)", bare.length === 0, bare.join(', '));
 }

@@ -3,6 +3,8 @@ import { SKILLS } from '../data/skills';
 import { SUPPORTS } from '../data/supports';
 import { powerProgressionOpen } from '../data/powerProgression';
 import { FEATURE, gemDropKey, isSkillUnlockedForDrop, isSupportUnlockedForDrop, type Account } from './account';
+import { FOUNDATIONAL_ARTS_CFG } from '../data/foundationalArts';
+import { isFoundationalSkillId } from './foundationalArts';
 import {
   applyMemoryBannerWeights,
   bannerFeaturedLookup,
@@ -100,6 +102,7 @@ function baseMemoryCandidates(a: Account, def: MemoryUnlockDef): MemoryCandidate
   if (def.tier === 'secondary' && (!MEMORY_UNLOCK_CFG.secondary.vault || !memoryProgressionOpen(a))) return [];
   return memoryCatalog().filter(c => def.tier === 'discovery'
     ? !memoryDiscovered(a, c.kind, c.id)
+      && !(FOUNDATIONAL_ARTS_CFG.excludeFromVaultDiscovery && c.kind === 'skill' && isFoundationalSkillId(c.id))
     : MEMORY_UNLOCK_CFG.secondary.kinds.includes(c.kind)
       && memoryDiscovered(a, c.kind, c.id) && !memorySecondaryOwned(a, c.kind, c.id))
     .map(c => ({ ...c, weight: def.weights[c.kind]

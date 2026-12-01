@@ -207,19 +207,30 @@ registerTheaterKind({
       run.done = true; return;
     }
     const level = Math.max(1, w.zone.level);
-    // The bannerman leads; the column heels to him (the patrol grammar).
+    // The bannerman leads; the column heels to him in ranked double-column formation.
     const lead = w.theaterSpawn(run, [{ id: 'grind_bannerman', weight: 1 }], level, run.primary, 'war_column');
     if (!lead) { run.done = true; return; }
     lead.pos = w.clampNear(route[0], p.leadJitter);
+    const heading = Math.atan2(route[1].y - lead.pos.y, route[1].x - lead.pos.x);
+    lead.facing = heading;
     lead.patrolRoute = route;
-    lead.patrolIdx = 0;
+    lead.patrolIdx = 1;
+    const fx = Math.cos(heading), fy = Math.sin(heading), px = -fy, py = fx;
+    const form = { shape: 'double_column' as const, spacing: 44, lateral: 22 };
     for (let i = 0; i < p.followers; i++) {
       const f = w.theaterSpawn(run, roster.table, level, run.primary, 'war_column');
       if (!f) break;
-      f.pos = w.clampNear(route[0], p.followJitter);
+      w.clampNear(lead.pos, p.followJitter);
+      const row = Math.floor(i / 2) + 1;
+      const side = (i === p.followers - 1 && p.followers % 2 === 1) ? 0 : (i % 2 === 0 ? -1 : 1);
+      f.pos = w.clampPos({
+        x: lead.pos.x - fx * row * form.spacing + px * side * form.lateral,
+        y: lead.pos.y - fy * row * form.spacing + py * side * form.lateral,
+      }, f.radius);
+      f.facing = heading;
       f.patrolFollow = lead.id;
+      f.patrolFormation = { ...form };
     }
-    w.notice('a grind-column on the march', '#e8823a', 14, 'world');
   },
   tick: (w: World, run: ActiveTheaterRun) => {
     // Column troops are ordinary bounties; breaking it ends the march quietly.

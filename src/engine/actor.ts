@@ -1282,6 +1282,16 @@ export class Actor {
   patrolIdx?: number;
   /** Actor id of the patrol leader a follower heels to. */
   patrolFollow?: number;
+  /** Runtime patrol-column geometry for followers heeling to `patrolFollow`
+   *  (columns, two-abreast marches, funeral corteges, fleeing herds). */
+  patrolFormation?: {
+    shape: 'ring' | 'line' | 'wedge' | 'column' | 'double_column' | 'loose';
+    spacing?: number;
+    lateral?: number;
+  };
+  /** Solemn/peaceful procession truce: walks its route and ignores unprovoked
+   *  players until any member of its march is struck (`aiAwakened` / `aiHitAt`). */
+  solemnMarch?: boolean;
   /** THE CARRIED LAMP at ACTOR grain (the grove's MonsterDef.light grammar,
    *  handed to ONE body at runtime — the terrace pilgrim's prism-crust
    *  lantern): the dynamic light layer reads it BEFORE the def's own lamp
@@ -1391,6 +1401,10 @@ export class Actor {
   /** World time of the last underflow warning PER RESOURCE ('drowning!', 'the
    *  dark gnaws!') — throttles each meter's cry on its own clock. */
   lastGaspAt?: Record<string, number>;
+  /** Transient HUD refusal stamp for mid-combat skill/resource/roster blocks. */
+  skillRefusal?: import('../render/vis/skillRefusal').SkillRefusalStamp;
+  /** Transient HUD scramble stamp when befuddled/addled redirects a slot press. */
+  slotScramble?: import('../render/vis/skillRefusal').SlotScrambleStamp;
   /** World time each survival resource STARTED running empty (resource id → time);
    *  drives THAT meter's underflow-damage ramp. Keyed per resource so a head held
    *  under water and a light eaten by the gloom each panic on their own schedule.

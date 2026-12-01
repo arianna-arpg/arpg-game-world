@@ -2,13 +2,15 @@ import { strict as assert } from 'node:assert';
 import { MEMORY_UNLOCK_CFG, MEMORY_UNLOCKS } from '../src/data/memoryUnlocks';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
-import { FEATURE, makeAccount, serializeAccount, deserializeAccount, STARTER_SKILLS, STARTER_SUPPORTS } from '../src/meta/account';
+import { FEATURE, INITIAL_UNLOCKED_SKILLS, makeAccount, serializeAccount, deserializeAccount, STARTER_SKILLS, STARTER_SUPPORTS } from '../src/meta/account';
+import { DAY_ONE_FOUNDATIONAL_SKILLS, FOUNDATIONAL_ART_GOALS } from '../src/data/foundationalArts';
+import { ALL_FOUNDATIONAL_SKILL_IDS, foundationalRepertoireSummary, settleFoundationalArts } from '../src/meta/foundationalArts';
 import { allUnlockables, applyUnlock, investUnlock, isUnlockVisible, reconcileClassBundleGems, UNLOCK_CATALOG, unlockCompleted } from '../src/meta/unlocks';
 import {
   awakenMemoryFromDrop, awakenMemoryFromFontMerge, grantMemoryUnlock, memoryCatalog, memoryCommissionReady,
   memoryKey, memoryProven, memorySecondaryOpen, memoryUnlockCandidates, proveMemoryFromLevel,
 } from '../src/meta/memoryUnlocks';
-import { makeSkillGem } from '../src/engine/skills';
+import { makeSkillGem, makeSkillInstance, supportFitsInst } from '../src/engine/skills';
 import { makeSkillGemItem } from '../src/engine/gemitems';
 import { empowermentPassive, treePointBudget } from '../src/engine/skillEmpowerment';
 import { bootSimEngine, makeSimWorld } from '../src/sim/arena';
@@ -16,7 +18,8 @@ import { GEM_DROP_CFG } from '../src/engine/loot';
 import { treeGraph } from '../src/engine/skilltree';
 import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
 import { VENDOR_CFG } from '../src/data/vendors';
-import { makeMemoryItem, memoryGroupKey } from '../src/engine/memories';
+import { makeMemoryItem, memoryGroupKey, memoryGroups } from '../src/engine/memories';
+import { deedKey } from '../src/engine/deeds';
 import { autoPlace } from '../src/engine/inventory';
 import { CLASSES } from '../src/data/classes';
 import { POWER_PROGRESSION, odysseyMilestoneKey, powerProgressionOpen } from '../src/data/powerProgression';
@@ -342,6 +345,7 @@ check('banners cover 100% of non-starter catalog, rotate weekly, support multi-s
   const catalogKeys = new Set(catalog.map(c => memoryKey(c.kind, c.id)));
   const starterKeys = new Set<string>([
     ...STARTER_SKILLS.map(id => memoryKey('skill', id)),
+    ...ALL_FOUNDATIONAL_SKILL_IDS.map(id => memoryKey('skill', id)),
     ...STARTER_SUPPORTS.map(id => memoryKey('support', id)),
   ]);
   const coveredKeys = new Set<string>();
@@ -350,6 +354,7 @@ check('banners cover 100% of non-starter catalog, rotate weekly, support multi-s
     for (const ref of b.featured) {
       const k = memoryKey(ref.kind, ref.id);
       assert(catalogKeys.has(k), `${b.id} featured ${k} exists in memoryCatalog`);
+      assert(!starterKeys.has(k), `${b.id} does not re-sell Day-1 or Foundational Repertoire item ${k}`);
       coveredKeys.add(k);
     }
   }
@@ -546,6 +551,90 @@ check('rarity-first curated Legendary pool honors Proven Arts, Preformed facets 
   // Curated Legendary hook returns exclusively Proven Arts.
   const picked = w.rollCuratedLegendarySkill([strSkill.def, ...Object.values(SKILLS).filter(s => !s.noDrop).slice(0, 10)], { next: () => 0.5 }, { seat: w.localSeat });
   assert.equal(picked?.id, strSkill.def.id, 'curated Legendary pool draws exclusively from Proven Arts');
+});
+
+check('Day-1 Foundational Arts, 32 Starting Inscriptions (spell_echo in Banners), Wayfarer Repertoire goals, and silent unlabelled Rough Memory drops', () => {
+  assert.equal(DAY_ONE_FOUNDATIONAL_SKILLS.length, 11, '11 Day-1 Foundational Arts');
+  assert.equal(INITIAL_UNLOCKED_SKILLS.length, 20, '20 total Day-1 Arts (9 class starters + 11 foundational)');
+  assert.equal(STARTER_SUPPORTS.length, 32, '32 Day-1 Starting Inscriptions');
+  assert(!STARTER_SUPPORTS.includes('spell_echo'), 'Twin Incantation (spell_echo) stays in Vault Banners rather than Day 1');
+  assert(MEMORY_BANNERS.some(b => b.featured.some(r => r.kind === 'support' && r.id === 'spell_echo')), 'spell_echo is featured in Vault Banners');
+  assert.equal(FOUNDATIONAL_ART_GOALS.length, 24, '24 Wayfarer Repertoire early-growth goals');
+  assert.equal(ALL_FOUNDATIONAL_SKILL_IDS.length, 35, '35 total Foundational Arts excluded from paid Vault Discovery');
+
+  const fresh = makeAccount();
+  for (const sid of INITIAL_UNLOCKED_SKILLS) assert(fresh.unlockedSkills.has(sid), `fresh account seeds Day-1 Art ${sid}`);
+  for (const supId of STARTER_SUPPORTS) assert(fresh.unlockedSupports.has(supId), `fresh account seeds Day-1 Inscription ${supId}`);
+
+  // Every single Day-1 Art has >= 3 genuinely compatible Day-1 Starting Inscriptions from minute one.
+  for (const sid of INITIAL_UNLOCKED_SKILLS) {
+    const inst = makeSkillInstance(SKILLS[sid], 1, 3);
+    const fits = STARTER_SUPPORTS.filter(supId => supportFitsInst(SUPPORTS[supId], inst));
+    assert(fits.length >= 3, `Day-1 Art ${sid} has >= 3 compatible Starting Inscriptions (got ${fits.length})`);
+  }
+
+  // Paid Vault Discovery never offers any of the 35 Foundational Arts, even before their goals complete.
+  const discPool = memoryUnlockCandidates(fresh, discovery);
+  for (const sid of ALL_FOUNDATIONAL_SKILL_IDS) {
+    assert(!discPool.some(c => c.kind === 'skill' && c.id === sid), `Foundational Art ${sid} excluded from paid Vault Discovery`);
+  }
+
+  // Foundational Arts still participate normally in Awakening once Proven + Legendary obtained after Odyssey 2.
+  graduate(fresh);
+  proveMemoryFromLevel(fresh, 'gore_rend', 5);
+  awakenMemoryFromFontMerge(fresh, 'gore_rend', 'legendary');
+  assert(memorySecondaryOpen(fresh, 'skill', 'gore_rend', 'tree'), 'Foundational Arts awaken normally via Proven + Legendary convergence');
+
+  // Show, Don't Tell: completing a Wayfarer's Repertoire goal in a wild zone silently unlocks the Art
+  // and drops an unlabelled Rough Memory (u: true) with zero HUD notice and no "sealed to" spoiler.
+  const w = makeSimWorld('warrior', 0x71b2);
+  w.zone = { ...w.zone, id: 'crossroads', objective: { kind: 'clear' } };
+  const noticesBefore = w.notices.length;
+  w.drops.length = 0;
+  w.account.ledger[deedKey('melee_finishes')] = 25;
+  assert.equal(w.settleFoundationalClaims(), 1, 'settleFoundationalClaims settles newly met goal once');
+  assert.equal(w.settleFoundationalClaims(), 0, 'settleFoundationalClaims is idempotent via explicitSkillUnlocks');
+  assert(w.account.unlockedSkills.has('gore_rend') && w.account.explicitSkillUnlocks.has('gore_rend'), 'gore_rend unlocks on account when goal threshold is met');
+  assert.equal(w.notices.length, noticesBefore, 'Show, Don\'t Tell: zero HUD notices emitted on Wayfarer Repertoire unlock');
+  assert.equal(foundationalRepertoireSummary(w.account).unlocked, 1);
+
+  // Safe sanctuary zones (e.g. Lastlight / sim_arena) unlock the Art on the account without cluttering town floors.
+  const safeDropsBefore = w.drops.length;
+  w.zone = { ...w.zone, id: 'lastlight', objective: { kind: 'safe' } };
+  w.account.ledger.mireille_flasks_filled = 1;
+  assert.equal(w.settleFoundationalClaims(), 1, 'safe zone still unlocks heave on account');
+  assert(w.account.unlockedSkills.has('heave'), 'heave unlocked in safe zone');
+  assert.equal(w.drops.length, safeDropsBefore, 'safe zone does not drop unlabelled Rough Memory onto town floor');
+
+  const drop = w.drops.find(g => g.item.kind === 'gear' && g.item.item.baseId === 'rough_memory' && g.item.item.mem);
+  assert(drop && drop.item.kind === 'gear' && drop.item.item.mem, 'unlabelled Rough Memory dropped at player feet');
+  const droppedUnit = drop.item.item.mem[0];
+  assert.deepEqual(droppedUnit.g, { k: 'skill', id: 'gore_rend', u: true }, 'Rough Memory carries silent unlabelled pin');
+
+  // Unlabelled Rough Memory stacks identically with an ordinary 'found' Rough Memory and hides its pin in memoryRecallView!
+  const normalUnit = { d: 'found', s: 42 };
+  assert.equal(memoryGroupKey(droppedUnit), memoryGroupKey(normalUnit), 'unlabelled pin shares ordinary found group key');
+  const stacked = makeMemoryItem('rough', [droppedUnit, normalUnit]);
+  const groups = memoryGroups(stacked.mem!);
+  assert.equal(groups.length, 1, 'stacks cleanly into one found group');
+  assert.equal(groups[0].pin, undefined, 'no pin exposed on stacked memoryGroups');
+  w.meta.items.length = 0;
+  assert(autoPlace(w.meta.items, stacked));
+  const view = w.memoryRecallView(w.localSeat, stacked.uid);
+  assert.equal(view?.groups.length, 1, 'memoryRecallView shows a single found group');
+  assert.equal(view?.groups[0].pin, undefined, 'no sealed-to spoiler chip exposed in memoryRecallView');
+
+  // Recalling the unlabelled unit reveals the exact newly unlocked Art!
+  w.meta.items.length = 0;
+  const singlePouch = makeMemoryItem('rough', [droppedUnit]);
+  assert(autoPlace(w.meta.items, singlePouch));
+  const recalled = w.recallMemory(w.localSeat, singlePouch.uid, memoryGroupKey(droppedUnit));
+  assert(recalled && recalled.kind === 'skill' && recalled.id === 'gore_rend', 'recalling the unlabelled Rough Memory yields gore_rend');
+
+  // Offline / Reckoning catch-up settles earned goals without re-firing already claimed ones.
+  w.account.ledger.reached_level_2 = 1;
+  const settled = settleFoundationalArts(w.account);
+  assert(settled.some(r => r.skillId === 'sunder') && !settled.some(r => r.skillId === 'gore_rend'));
 });
 
 console.log(`\n${passed} memory progression checks passed.`);

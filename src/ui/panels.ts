@@ -20,7 +20,8 @@ import { passiveNodeArt } from './passiveNodeArt';
 import { resolvePassiveNodeVisual } from './passiveNodeConfig';
 import { VOCATION_LAYOUT_CFG } from '../data/vocationLayouts';
 import { MemoryReveal } from './memoryReveal';
-import { buildFrontScreenBanners, vaultBannerAltarHtml } from './memoryBannersView';
+import { buildFrontScreenBanners, foundationalRepertoireVaultHtml, vaultBannerAltarHtml } from './memoryBannersView';
+import { settleFoundationalArts } from '../meta/foundationalArts';
 import { ensureVaultDefaultBanner, selectMemoryBanner } from '../meta/memoryBanners';
 import { storedSupportsHtml } from './storedSupports';
 import { empowermentPassive, empowermentPoints, empowermentRank, hasEmpowermentPassive, skillInstanceName, treeAbilityNodes, treeInstanceNodeRanks, treePointBudget } from '../engine/skillEmpowerment';
@@ -1715,7 +1716,12 @@ export class UI {
     this.closeCodexView();
     this.escRefresh = null;
     hideTooltip(); dndCancel();
-    this.codexDispose = renderCodex(root, { account: () => this.getAccount(), state: this.codexState,
+    this.codexDispose = renderCodex(root, { account: () => this.getAccount(),
+      ledgerView: () => {
+        const w = this.getWorld();
+        return w && w.localSeat && w.account === this.getAccount() && w.metaProgressionActive() ? w.ledgerView() : undefined;
+      },
+      state: this.codexState,
       paintPortraits: el => this.paintPortraitsIn(el), page, readMechanic:this.readSkillMechanic,
       shell: { profile: SIDE_SCREENS.codex, context },
       back: () => { this.closeCodexView(); back(); },
@@ -3507,7 +3513,7 @@ export class UI {
     // never crosses between runs). A Vault opened empty is plain browsing.
     const creditsAtOpen = acc.credits;
     let reckoningSealed = false;
-    if (settleClassUnlocks(acc).length) this.saveAccount();
+    if (settleFoundationalArts(acc, undefined, ownedUnlockById(acc)).length | settleClassUnlocks(acc).length) this.saveAccount();
     const prevBannerId = acc.memoryBannerId;
     ensureVaultDefaultBanner(acc);
     if (acc.memoryBannerId !== prevBannerId) this.saveAccount();
@@ -3523,7 +3529,7 @@ export class UI {
       acc.ledger.bounty_lesson_prompted = 1;
       this.saveAccount();
     }
-    if (settleClassUnlocks(acc).length) this.saveAccount();
+    if (settleFoundationalArts(acc, undefined, ownedUnlockById(acc)).length | settleClassUnlocks(acc).length) this.saveAccount();
     this.vaultTab = initialTab ?? (boardLessonTalk ? vaultSeatOf('feature').id : '');
     // What THIS visit poured, for the seal prompt's honest summary.
     const visitLog = new Map<string, { label: string; put: number; done: boolean }>();
@@ -3603,7 +3609,7 @@ export class UI {
       this.vaultPressCleanup?.();
       const sideFocus = captureSideScreenFocus(this.accountScreen);
       // Record earned rewards without acknowledging them on the player's behalf.
-      if (settleClassUnlocks(acc).length) this.saveAccount();
+      if (settleFoundationalArts(acc, undefined, ownedUnlockById(acc)).length | settleClassUnlocks(acc).length) this.saveAccount();
       const innerPrevBannerId = acc.memoryBannerId;
       ensureVaultDefaultBanner(acc);
       if (acc.memoryBannerId !== innerPrevBannerId) this.saveAccount();
@@ -3765,6 +3771,7 @@ export class UI {
           const isMemoryShelf = tab.id === vaultSeatOf('memory').id;
           const discoveryInStock = isMemoryShelf ? row.stock.find(u => u.id === 'memory_discovery') : undefined;
           const discoveryDef = isMemoryShelf ? memoryUnlockDef('memory_discovery') : undefined;
+          const repertoireStrip = isMemoryShelf ? foundationalRepertoireVaultHtml(acc) : '';
           let bannerAltar = '';
           if (isMemoryShelf && discoveryDef && (discoveryInStock || row.memoryHistory)) {
             const discU = discoveryInStock ?? getAllById().get('memory_discovery')!;
@@ -3785,13 +3792,13 @@ export class UI {
           }
           const rows = bannerAltar ? row.stock.filter(u => u.id !== 'memory_discovery') : row.stock;
           const sealedRows = row.sealed;
-          if (!bannerAltar && rows.length === 0 && sealedRows.length === 0 && row.pending.length === 0 && row.rumors.length === 0) {
+          if (!repertoireStrip && !bannerAltar && rows.length === 0 && sealedRows.length === 0 && row.pending.length === 0 && row.rumors.length === 0) {
             body = `<div class="vault-empty">${esc(tab.emptyNote
               ?? `Nothing here right now; earn more ${META_CURRENCY_LABEL} and milestones by playing.`)}</div>`;
           } else if ((tab.kinds?.length ?? 0) > 1) {
-            body = bannerAltar + kindSections(rows, cardHtml);
+            body = repertoireStrip + bannerAltar + kindSections(rows, cardHtml);
           } else {
-            body = bannerAltar + (rows.length ? grid(rows.map(cardHtml).join('')) : '');
+            body = repertoireStrip + bannerAltar + (rows.length ? grid(rows.map(cardHtml).join('')) : '');
           }
           body = pendingSection(row.pending) + body;
           body += sealedRack(sealedRows);
@@ -3816,6 +3823,11 @@ export class UI {
       renderSideScreen(this.accountScreen, SIDE_SCREENS.vault, sideContext, markup, sideFocus);
       this.accountScreen.querySelector('#acct-codex')!.addEventListener('click', () => {
         saveShelfScroll(); this.codexView(this.accountScreen, render, 'owned');
+      });
+      this.accountScreen.querySelectorAll<HTMLElement>('[data-open-foundations]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          saveShelfScroll(); this.codexView(this.accountScreen, render, 'foundations');
+        });
       });
       const availMemoryDefs: NonNullable<ReturnType<typeof memoryUnlockDef>>[] = [];
       for (const u of cachedAvailById.values()) {

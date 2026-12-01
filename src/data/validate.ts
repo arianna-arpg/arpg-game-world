@@ -77,6 +77,8 @@ import { hasBlendField } from '../engine/blend';
 import { allUnlockables, CLASS_BUNDLES } from '../meta/unlocks';
 import { CLASS_TIER_BY_ID } from './classTiers';
 import { STARTER_CLASSES, STARTER_SKILLS, STARTER_SUPPORTS } from '../meta/account';
+import { DAY_ONE_FOUNDATIONAL_SKILLS, FOUNDATIONAL_ART_GOALS, FOUNDATIONAL_ARTS_CFG } from './foundationalArts';
+import { ALL_FOUNDATIONAL_SKILL_IDS, isFoundationalSkillId } from '../meta/foundationalArts';
 import { skillMimicable } from '../engine/mimic';
 import { DEFAULT_MODE_ID, MODE_BY_ID, MODES } from '../meta/modes';
 import { MERC_CFG } from '../meta/mercs';
@@ -320,12 +322,10 @@ export function validateContent(): void {
   }
 
   // SURVIVAL METERS (world/regions.ts SURVIVAL_RESOURCES): a meter that deals
-  // underflow damage must NAME its own doom — the warning text is per-row data,
-  // so the gloom can never cry 'drowning!' in breath-blue. Ramp knobs coherent.
+  // underflow damage uses a material on the body. Check the mechanical ramp here.
   {
     for (const r of Object.values(SURVIVAL_RESOURCES)) {
       const damaging = r.underflowPctLifePerSec > 0 || r.underflowRampTo !== undefined;
-      if (damaging && !r.underflowText) warn(`survival '${r.id}': underflow damage with no underflowText — the doom is nameless`);
       if (r.underflowRampTo !== undefined && !(r.underflowRampSecs && r.underflowRampSecs > 0)) warn(`survival '${r.id}': underflowRampTo without a positive underflowRampSecs`);
       if (r.underflowRampTo !== undefined && r.underflowRampTo < r.underflowPctLifePerSec) warn(`survival '${r.id}': ramp peak ${r.underflowRampTo} below the starting rate`);
       // A FILL row NEVER COOKS (the scorch law — her ruling): its bad end is a
@@ -3092,20 +3092,63 @@ export function validateContent(): void {
   // and unreachable forever, with nothing else that would say so. Forward
   // checks (unlock → real gem) existed; this is the reverse.
   {
-    const pooled = new Set<string>(STARTER_SKILLS);
+    const pooled = new Set<string>([...STARTER_SKILLS, ...ALL_FOUNDATIONAL_SKILL_IDS]);
     const pooledSup = new Set<string>(STARTER_SUPPORTS);
     for (const c of memoryCatalog()) {
+      if (c.kind === 'skill' && FOUNDATIONAL_ARTS_CFG.excludeFromVaultDiscovery && isFoundationalSkillId(c.id)) continue;
       if (MEMORY_UNLOCKS.some(r => r.tier === 'discovery' && r.weights[c.kind] > 0))
         (c.kind === 'skill' ? pooled : pooledSup).add(c.id);
     }
+    // Validate Day-1 Foundational Arts & Wayfarer's Repertoire early-growth goals.
+    {
+      const classOwnedSkills = new Set<string>();
+      for (const cls of CLASSES) {
+        for (const sid of cls.bar) if (sid) classOwnedSkills.add(sid);
+        for (const k of cls.kit ?? []) classOwnedSkills.add(k.skill);
+      }
+      const seenFoundational = new Set<string>();
+      for (const sid of DAY_ONE_FOUNDATIONAL_SKILLS) {
+        if (seenFoundational.has(sid)) warn(`foundational arts: duplicate Day-1 skill '${sid}'`);
+        seenFoundational.add(sid);
+        const def = SKILLS[sid];
+        if (!def) warn(`foundational arts: Day-1 skill '${sid}' missing from SKILLS`);
+        else if (def.noDrop || (def.dropWeight ?? 100) <= 0) warn(`foundational arts: Day-1 skill '${sid}' must be droppable`);
+        if (STARTER_SKILLS.includes(sid)) warn(`foundational arts: Day-1 skill '${sid}' overlaps STARTER_SKILLS`);
+        if (classOwnedSkills.has(sid)) warn(`foundational arts: Day-1 skill '${sid}' overlaps a class bar or mastery kit`);
+      }
+      const seenGoalIds = new Set<string>();
+      for (const row of FOUNDATIONAL_ART_GOALS) {
+        if (seenGoalIds.has(row.id)) warn(`foundational arts: duplicate goal id '${row.id}'`);
+        seenGoalIds.add(row.id);
+        if (seenFoundational.has(row.skillId)) warn(`foundational arts: duplicate skill '${row.skillId}' across Day-1 / goal rows`);
+        seenFoundational.add(row.skillId);
+        const def = SKILLS[row.skillId];
+        if (!def) warn(`foundational arts '${row.id}': skill '${row.skillId}' missing from SKILLS`);
+        else if (def.noDrop || (def.dropWeight ?? 100) <= 0) warn(`foundational arts '${row.id}': skill '${row.skillId}' must be droppable`);
+        if (STARTER_SKILLS.includes(row.skillId)) warn(`foundational arts '${row.id}': skill '${row.skillId}' overlaps STARTER_SKILLS`);
+        if (classOwnedSkills.has(row.skillId)) warn(`foundational arts '${row.id}': skill '${row.skillId}' overlaps a class bar or mastery kit`);
+        if (!row.summary.trim()) warn(`foundational arts '${row.id}': empty summary`);
+        if (!row.goals.length) warn(`foundational arts '${row.id}': requires at least one goal`);
+        for (const g of row.goals) {
+          const kinds = [g.ledger, g.ledgerPrefix, g.unlock, g.feature, g.level, g.classLevel, g.vocation, g.quest].filter(v => v !== undefined).length;
+          if (kinds !== 1) warn(`foundational arts '${row.id}': GateRow must set exactly one avenue kind`);
+          if (g.label !== undefined && !g.label.trim()) warn(`foundational arts '${row.id}': empty goal label`);
+          if ((g.level !== undefined && g.level <= 1) || (g.n !== undefined && g.n <= 0)) {
+            warn(`foundational arts '${row.id}': invalid goal threshold`);
+          }
+        }
+      }
+    }
     // Validate Vault Memory Banners against the live discoverable catalog,
-    // including full non-starter playstyle coverage so every Art & Inscription
-    // has a home in at least one Banner.
+    // including full non-starter playstyle coverage so every Vault-discoverable
+    // Art & Inscription has a home in at least one Banner (while Day-1 and
+    // Wayfarer's Repertoire items stay strictly out of paid Banners).
     {
       const catalog = memoryCatalog();
       const catalogKeys = new Set(catalog.map(c => memoryKey(c.kind, c.id)));
       const starterKeys = new Set<string>([
         ...STARTER_SKILLS.map(id => memoryKey('skill', id)),
+        ...(FOUNDATIONAL_ARTS_CFG.excludeFromVaultDiscovery ? ALL_FOUNDATIONAL_SKILL_IDS.map(id => memoryKey('skill', id)) : []),
         ...STARTER_SUPPORTS.map(id => memoryKey('support', id)),
       ]);
       const bannerCovered = new Set<string>();
@@ -3130,6 +3173,7 @@ export function validateContent(): void {
           seenRefs.add(k);
           bannerCovered.add(k);
           if (!catalogKeys.has(k)) warn(`memory banner '${b.id}': featured entry '${k}' is not in memoryCatalog()`);
+          if (starterKeys.has(k)) warn(`memory banner '${b.id}': featured entry '${k}' is a Day-1 or Foundational Repertoire item and should not appear in paid Banners`);
         }
       }
       const unfeatured = catalog

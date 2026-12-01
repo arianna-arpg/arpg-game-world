@@ -6995,6 +6995,36 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     if ((d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
     return !hostSockets(inst).some(s => s.def !== asking && s.def.trigger !== undefined);
   },
+  /** Spends or reserves mana/life scaled by the `manaCost` multiplier
+   *  (refuses 0-cost charge-only flasks and passive replenish summons, while
+   *  self-lifting when a co-socketed gem adds flat mana/life cost). */
+  resourceCost: (inst, _param, asking) => {
+    const d = instanceDelivery(inst);
+    if (d.type === 'summon' && d.replenish) return false;
+    if (inst.def.manaCost > 0 || (inst.def.lifeCost ?? 0) > 0) return true;
+    const cs = inst.def.costScaling;
+    if (cs && ((cs.manaPctMax ?? 0) > 0 || (cs.lifePctMax ?? 0) > 0 || (cs.lifePctCur ?? 0) > 0)) return true;
+    if (d.type === 'aura' && ((d.upkeep?.reserveMana ?? 0) > 0 || (d.upkeep?.manaPerSec ?? 0) > 0 || (d.upkeep?.manaPctMaxPerSec ?? 0) > 0 || (d.upkeep?.manaPctCurPerSec ?? 0) > 0 || (d.upkeep?.lifeFractionPerSec ?? 0) > 0)) return true;
+    if (d.type === 'summon' && (d.persistent?.reserve ?? 0) > 0) return true;
+    if (instanceCurseField(inst)) return true;
+    return hostSockets(inst).some(s => s.def !== asking
+      && [...s.def.mods, ...(s.def.perLevel ?? [])].some(m => (m.stat === 'addedManaCost' || m.stat === 'addedLifeCost') && m.value > 0));
+  },
+  /** Has a non-instant, non-channel, non-guard cast bar whose movement speed
+   *  is below 100%, so `castMobility` (Fleetfoot Casting) actually unroots or
+   *  accelerates the caster; self-lifts under Overcharge or Gathered Casting. */
+  castTime: (inst, _param, asking) => {
+    const mode = instanceCastMode(inst);
+    if (mode === 'channel' || mode === 'guard') return false;
+    const d = instanceDelivery(inst);
+    if ((d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
+    if ((inst.def.castMove ?? 0) >= 1) return false;
+    const others = hostSockets(inst).filter(s => s.def !== asking);
+    const hasBar = (inst.def.useTime > 0 && !inst.def.tags.includes('instant'))
+      || mode === 'overcharge' || mode === 'charge'
+      || others.some(s => s.def.overcharge !== undefined || s.def.gather !== undefined);
+    return hasBar;
+  },
   /** Single-authority override lanes ('exclusive:<lane>'): prevents co-socketing
    *  two mutually contradictory overrides where one would silently die while
    *  still charging its cost/damage penalty. */

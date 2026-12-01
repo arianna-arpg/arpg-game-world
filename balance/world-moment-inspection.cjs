@@ -5,8 +5,10 @@ exports.entry = require('./mechanic-visual-inspection.cjs').entry + [
   "import { PUZZLE_KINDS } from './engine/puzzles';",
   "import { HARVEST_NODES } from './data/harvest';",
   "import { PAINTERS as qaDoodads } from './render/vis/painters';",
+  "import { drawSurvivalDistress } from './render/vis/survivalDistress';",
+  "import { drawHotbarSlotRefusal, drawOrbRefusalPulse, drawHotbarScrambleArc, slotRefusalShakeX } from './render/vis/skillRefusal';",
   "import { serializeSnapshot as worldQAEncode, applySnapshot as worldQADecode } from './net/snapshot';",
-  "Object.assign(window.mechanicInspection,{WORLD_MOMENTS,runAIActions,PUZZLE_KINDS,HARVEST_NODES,paintDoor:qaDoodads.door,paintLever:qaDoodads.watcherStone,paintMouth:qaDoodads.caveMouth,serializeSnapshot:worldQAEncode,applySnapshot:worldQADecode});",
+  "Object.assign(window.mechanicInspection,{WORLD_MOMENTS,runAIActions,PUZZLE_KINDS,HARVEST_NODES,paintDoor:qaDoodads.door,paintLever:qaDoodads.watcherStone,paintMouth:qaDoodads.caveMouth,drawDistress:drawSurvivalDistress,drawSlotRefusal:drawHotbarSlotRefusal,drawOrbRefusal:drawOrbRefusalPulse,drawScrambleArc:drawHotbarScrambleArc,slotRefusalShakeX,serializeSnapshot:worldQAEncode,applySnapshot:worldQADecode});",
 ].join('\n');
 
 exports.inspect = function inspectWorldMoments() {
@@ -164,6 +166,59 @@ exports.inspect = function inspectWorldMoments() {
     const mouthShuttered=doorFrame(mouthBody,w,'Shuttered barrow',q.paintMouth);
     w.netMouthSeals=null;
     check(new Set([mouthOpen,mouthSealed,mouthShuttered]).size===3,'sidezone mouth seals collapsed');
-    return {count:samples+panels,samples:canvas.toDataURL(),failures,fatal:__game.crash().fatal};
+    w.flashes=[]; w.texts=[]; w.onFleeArrive(a);
+    const escape=take('world:beastFlees');
+    check(!w.actors.includes(a) && !w.texts.length && escape.pos.x===a.pos.x && escape.pos.y===a.pos.y
+      && escape.recoveryCueTier===a.tier,'fleeing body lost its exit or narrated it');
+    const shapes=[];
+    for(const resource of ['breath','light','soul']){
+      p.survival=new Map([[resource,0]]); p.lastGaspAt=undefined; p.invulnerable=false;
+      const hp=p.life; w.drainSurvival(p,resource,1,.02);
+      check(p.life<hp && p.lastGaspAt?.[resource]===w.time && !w.texts.length,'underflow lost damage/cue or narrated '+resource);
+      const snap=q.serializeSnapshot(w,6);
+      q.applySnapshot(mirror,snap);
+      const remote=mirror.actors[snap.actors.findIndex(act=>act.id===p.id)];
+      check(remote?.lastGaspAt?.[resource]===w.time,'co-op lost underflow '+resource);
+      c.resetTransform(); c.clearRect(0,0,tile.width,tile.height); const blank=tile.toDataURL();
+      c.translate(105,76); q.drawDistress(c,p.lastGaspAt,20,w.time,p.id); shapes.push(tile.toDataURL());
+      check(shapes.at(-1)!==blank,'missing damage cue for '+resource);
+      c.clearRect(-105,-76,tile.width,tile.height); q.drawDistress(c,p.lastGaspAt,20,w.time+1,p.id);
+      check(tile.toDataURL()===blank,'damage cue persisted after recovery '+resource);
+    }
+    check(new Set(shapes).size===3,'survival damage shapes overlap');
+    const refusalFrames=[];
+    c.resetTransform(); c.clearRect(0,0,tile.width,tile.height); const blankTile=tile.toDataURL();
+    for(const kind of ['mana','life','target','roster','bank','locked']){
+      p.skillRefusal={skillId:'slash',kind,at:w.time};
+      const snapRef=q.serializeSnapshot(w,7);
+      q.applySnapshot(mirror,snapRef);
+      const remRef=mirror.actors[snapRef.actors.findIndex(act=>act.id===p.id)];
+      check(remRef?.skillRefusal?.kind===kind && remRef?.skillRefusal?.skillId==='slash','co-op lost skillRefusal '+kind);
+      check(Math.abs(q.slotRefusalShakeX(p,'slash',undefined,w.time+0.05))>0.5,'missing recoil shake for '+kind);
+      c.resetTransform(); c.clearRect(0,0,tile.width,tile.height);
+      q.drawSlotRefusal(c,p.skillRefusal,'slash',undefined,80,50,48,w.time+0.06);
+      refusalFrames.push(tile.toDataURL());
+      check(refusalFrames.at(-1)!==blankTile,'missing slot refusal cue for '+kind);
+      c.clearRect(0,0,tile.width,tile.height);
+      q.drawSlotRefusal(c,p.skillRefusal,'slash',undefined,80,50,48,w.time+1);
+      check(tile.toDataURL()===blankTile,'slot refusal cue persisted for '+kind);
+    }
+    check(new Set(refusalFrames).size===6,'slot refusal diagnostic kinds collapsed');
+    p.skillRefusal={skillId:'slash',kind:'mana',at:w.time};
+    c.resetTransform(); c.clearRect(0,0,tile.width,tile.height);
+    q.drawOrbRefusal(c,p.skillRefusal,'mana',105,76,34,w.time+0.08);
+    check(tile.toDataURL()!==blankTile,'missing mana orb refusal pulse');
+    c.clearRect(0,0,tile.width,tile.height);
+    q.drawOrbRefusal(c,p.skillRefusal,'life',105,76,34,w.time+0.08);
+    check(tile.toDataURL()===blankTile,'mana refusal leaked onto life orb');
+    p.slotScramble={fromId:'slash',toId:'leap_slam',at:w.time};
+    const snapScr=q.serializeSnapshot(w,8);
+    q.applySnapshot(mirror,snapScr);
+    const remScr=mirror.actors[snapScr.actors.findIndex(act=>act.id===p.id)];
+    check(remScr?.slotScramble?.fromId==='slash' && remScr?.slotScramble?.toId==='leap_slam','co-op lost slotScramble');
+    c.resetTransform(); c.clearRect(0,0,tile.width,tile.height);
+    q.drawScrambleArc(c,p.slotScramble,[{id:'slash',x:55,y:100},{id:'leap_slam',x:155,y:100}],48,w.time+0.1);
+    check(tile.toDataURL()!==blankTile,'missing scramble arc');
+    return {count:samples+panels+6,samples:canvas.toDataURL(),failures,fatal:__game.crash().fatal};
   } finally { r.ctx=original; }
 };
