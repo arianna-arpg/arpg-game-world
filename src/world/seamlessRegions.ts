@@ -669,18 +669,64 @@ export class SeamlessAtlasLayout {
             || Math.abs(y0 - nActive.y0) <= 30 || Math.abs(y0 + bh - nActive.y1) <= 30) {
             score -= 180;
           }
-          // Avoid unnecessary cantilevering past a hub neighbor's STILL-UNSEATED perpendicular exit sides
-          // (subtracting unavoidable size mismatch when placing a wider box beside a compact adventure locale)
-          // so all 4 cardinal exits of Crossroads and major hubs lock flush at gap=0px!
-          const touchNS = (y0 + bh <= nActive.y0 + 60) || (y0 >= nActive.y1 - 60);
+          // Avoid cantilevering past a hub neighbor's STILL-UNSEATED perpendicular exit sides:
+          // on compact hubs (< 2800px), prefer pinwheel corner alignment (leaving one perpendicular
+          // side 0-overhang unbounded) and forbid opposite faces from clamping shut ("jaw pinch")
+          // across the same open perpendicular face!
+          const touchNorth = y0 + bh <= nActive.y0 + 60;
+          const touchSouth = y0 >= nActive.y1 - 60;
+          const touchNS = touchNorth || touchSouth;
           if (touchNS) {
-            const minOverW = Math.max(0, bw - ns.w) * 0.5;
-            if (nb.openSides.has('w') && x0 < nActive.x0) score += Math.max(0, (nActive.x0 - x0) - minOverW) * 3.8;
-            if (nb.openSides.has('e') && x0 + bw > nActive.x1) score += Math.max(0, (x0 + bw - nActive.x1) - minOverW) * 3.8;
+            const overW = Math.max(0, nActive.x0 - x0);
+            const overE = Math.max(0, (x0 + bw) - nActive.x1);
+            const bothOpenX = nb.openSides.has('w') && nb.openSides.has('e');
+            const minOverW = bothOpenX ? Math.max(0, bw - ns.w) * 0.5 : 0;
+            if (nb.openSides.has('w') && overW > 0) score += Math.max(0, overW - minOverW) * 3.8;
+            if (nb.openSides.has('e') && overE > 0) score += Math.max(0, overE - minOverW) * 3.8;
+            if (ns.h < 2800) {
+              if (overW > 0 && nb.openSides.has('w')) {
+                for (const os of this.seats.values()) {
+                  if (os === ns) continue;
+                  const oppTouch = touchNorth ? (os.originPx.y >= nActive.y1 - 60 && os.originPx.y <= nActive.y1 + 60)
+                    : (os.originPx.y + os.h <= nActive.y0 + 60 && os.originPx.y + os.h >= nActive.y0 - 60);
+                  if (oppTouch && os.originPx.x < nActive.x0 - 30) { score += overW * 8.0; break; }
+                }
+              }
+              if (overE > 0 && nb.openSides.has('e')) {
+                for (const os of this.seats.values()) {
+                  if (os === ns) continue;
+                  const oppTouch = touchNorth ? (os.originPx.y >= nActive.y1 - 60 && os.originPx.y <= nActive.y1 + 60)
+                    : (os.originPx.y + os.h <= nActive.y0 + 60 && os.originPx.y + os.h >= nActive.y0 - 60);
+                  if (oppTouch && os.originPx.x + os.w > nActive.x1 + 30) { score += overE * 8.0; break; }
+                }
+              }
+            }
           } else {
-            const minOverH = Math.max(0, bh - ns.h) * 0.5;
-            if (nb.openSides.has('n') && y0 < nActive.y0) score += Math.max(0, (nActive.y0 - y0) - minOverH) * 3.8;
-            if (nb.openSides.has('s') && y0 + bh > nActive.y1) score += Math.max(0, (y0 + bh - nActive.y1) - minOverH) * 3.8;
+            const touchWest = x0 + bw <= nActive.x0 + 60;
+            const overN = Math.max(0, nActive.y0 - y0);
+            const overS = Math.max(0, (y0 + bh) - nActive.y1);
+            const bothOpenY = nb.openSides.has('n') && nb.openSides.has('s');
+            const minOverH = bothOpenY ? Math.max(0, bh - ns.h) * 0.5 : 0;
+            if (nb.openSides.has('n') && overN > 0) score += Math.max(0, overN - minOverH) * 3.8;
+            if (nb.openSides.has('s') && overS > 0) score += Math.max(0, overS - minOverH) * 3.8;
+            if (ns.w < 2800) {
+              if (overN > 0 && nb.openSides.has('n')) {
+                for (const os of this.seats.values()) {
+                  if (os === ns) continue;
+                  const oppTouch = touchWest ? (os.originPx.x >= nActive.x1 - 60 && os.originPx.x <= nActive.x1 + 60)
+                    : (os.originPx.x + os.w <= nActive.x0 + 60 && os.originPx.x + os.w >= nActive.x0 - 60);
+                  if (oppTouch && os.originPx.y < nActive.y0 - 30) { score += overN * 8.0; break; }
+                }
+              }
+              if (overS > 0 && nb.openSides.has('s')) {
+                for (const os of this.seats.values()) {
+                  if (os === ns) continue;
+                  const oppTouch = touchWest ? (os.originPx.x >= nActive.x1 - 60 && os.originPx.x <= nActive.x1 + 60)
+                    : (os.originPx.x + os.w <= nActive.x0 + 60 && os.originPx.x + os.w >= nActive.x0 - 60);
+                  if (oppTouch && os.originPx.y + os.h > nActive.y1 + 30) { score += overS * 8.0; break; }
+                }
+              }
+            }
           }
           // For Lastlight's Sanctuary gate, reward centering directly on the town's actual active midpoint!
           if (nb.def.id === START_ZONE) {

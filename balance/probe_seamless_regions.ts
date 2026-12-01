@@ -580,6 +580,7 @@ try {
   // =========================================================================
   // R10. Thrash-free streaming stability, planar flush alignment, & hibernation
   // =========================================================================
+  seedGlobalRandom(424242);
   const wPerf = makeSeamlessWorld(424242);
   const scPerf = wPerf.seamless!;
   const hubPerfSeat = scPerf.seatOf(HUB_ZONE)!;
@@ -892,6 +893,7 @@ try {
   // -------------------------------------------------------------------------
   // R13. Dynamic Spawning, Live Bounties, Cross-Border Credits & Town Refolds
   // -------------------------------------------------------------------------
+  seedGlobalRandom(828282);
   const wDyn = makeSeamlessWorld(828282);
   const scDyn = wDyn.seamless!;
 
