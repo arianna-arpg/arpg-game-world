@@ -1398,6 +1398,10 @@ export class Actor {
   /** World time of the last underflow warning PER RESOURCE ('drowning!', 'the
    *  dark gnaws!') — throttles each meter's cry on its own clock. */
   lastGaspAt?: Record<string, number>;
+  /** Transient HUD refusal stamp for mid-combat skill/resource/roster blocks. */
+  skillRefusal?: import('../render/vis/skillRefusal').SkillRefusalStamp;
+  /** Transient HUD scramble stamp when befuddled/addled redirects a slot press. */
+  slotScramble?: import('../render/vis/skillRefusal').SlotScrambleStamp;
   /** World time each survival resource STARTED running empty (resource id → time);
    *  drives THAT meter's underflow-damage ramp. Keyed per resource so a head held
    *  under water and a light eaten by the gloom each panic on their own schedule.

@@ -1,5 +1,6 @@
 import { noteSupportFired, noteSupportStat } from './supportPresentation';
 import { DOOR_MOTION_SECONDS, worldMoment } from '../data/worldMoments';
+import { SKILL_REFUSAL_SEC, type SkillRefusalKind } from '../render/vis/skillRefusal';
 import { FrameArts, frameOf } from './frameArts';
 import { PERF_SLABS, SIM_SLAB_IDX, perfSlabsAddSim, perfSlabsSampleEntities } from './perfSlabs';
 import { SECONDARY_LOOKS } from '../data/secondaryVisuals';
@@ -408,7 +409,7 @@ import {
   type LiteCond, type LiteKind, type LitePocket, type LiteRegenSpec, type LiteSwarmRow,
 } from './lite';
 import {
-  GRAB_CFG, GRAB_MARKER, GRAB_VERB_LABEL, grabHolderMove, grabHoldBounds,
+  GRAB_CFG, GRAB_MARKER, grabHolderMove, grabHoldBounds,
   grabRefusal, grabSeatPos, LEDGER_SEIZED, struggleRate,
   type GrabHandoffSpec, type GrabSpec, type GrabThrowSpec, type GrabVerb,
 } from './grab';
@@ -5257,7 +5258,7 @@ export class World {
     if (!seat || seat.home) return;         // brains have no seat; away seats press the convert face
     if (target.team !== 'enemy' || target.dead) return;
     const why = possessRefusal(target, spec);
-    if (why) { this.failNote(caster, inst.def.id + ':possess', why); return; }
+    if (why) { this.refuseSkill(caster, inst, 'target', target.pos, target.tier); return; }
     const tags = skillContextTags(inst, grantedTags(inst));
     const extra = instanceMods(inst);
     const durMul = caster.sheet.get('possessDuration', tags, extra);
@@ -32112,7 +32113,12 @@ export class World {
         if (dist(a.pos, d.pos) > reach) continue;
         (a.lootSack ??= []).push(d.item);
         this.drops.splice(i, 1);
-        this.text(vec(a.pos.x, a.pos.y - 16), 'snatched!', '#e8c84a', 12, 'combat');
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('lootSnatched'), recoveryCueTier: a.tier,
+          pos: vec(a.pos.x, a.pos.y), radius: a.radius + 12,
+          color: '#e8c84a', life: 0.25, maxLife: 0.25,
+        });
       }
     }
   }
@@ -33847,8 +33853,12 @@ export class World {
               this.mintThrongFind(lord, inst, this.throngStandNear(lord.pos, lord.tier),
                 { ttl: THRONG_CFG.motes.ttl, tier: lord.tier });
             }
-            this.text(vec(lord.pos.x, lord.pos.y - 18), 'the throng stirs',
-              THRONG_CFG.joinColor, 12);
+            void rand(-10, 10);
+            this.flashes.push({
+              fx: worldMoment('throngRecruits'), recoveryCueTier: lord.tier,
+              pos: vec(lord.pos.x, lord.pos.y), radius: lord.radius + 14,
+              color: THRONG_CFG.joinColor, life: 0.26, maxLife: 0.26,
+            });
           }
         }
       }
@@ -33907,7 +33917,7 @@ export class World {
     const liteKindIdx = spec.tier === 'lite' ? this.liteKindOf(spec.monsterId) : -1;
     const liteRows = liteKindIdx >= 0 ? this.lite.countOwned(caster.id, liteKindIdx) : 0;
     if (!bodies.length && !liteRows) {
-      this.failNote(caster, inst.def.id + ':nothrong', 'no throng gathered');
+      this.refuseSkill(caster, inst, 'roster');
       return;
     }
     const mark = vec(aim.x, aim.y);
@@ -35534,8 +35544,7 @@ export class World {
     if (nv === 'swallow') v.untargetable = true;
     v.applyStatus(GRAB_MARKER[nv], 0, 1, 'grab');
     best.aiTargetId = v.id;      // the catch IS the fight (the seize's own law)
-    this.text(vec(v.pos.x, v.pos.y - 14),
-      'passed — ' + GRAB_VERB_LABEL[nv] + '!', '#d8a06a', 13);
+    void rand(-10, 10);
     this.flashes.push({
       fx: worldMoment('grappleHandoff'), recoveryCueTier: best.tier,
       pos: vec(best.pos.x, best.pos.y), radius: best.radius + v.radius + 10,
@@ -35586,13 +35595,13 @@ export class World {
     if (isDormant(victim)) return false;                    // planted stays planted
     if (!this.hostileTo(caster, victim)) return false;
     if (this.time < victim.grabProofUntil) {
-      if (caster === this.player) this.failNote(caster, inst.def.id + ':slip', 'it slips the grip');
+      if (caster === this.player) this.refuseSkill(caster, inst, 'target', victim.pos, victim.tier, inst.def.id + ':slip');
       return false;
     }
     const grip = caster.sheet.get('gripPower', skillContextTags(inst), instanceMods(inst));
     const why = grabRefusal(caster, victim, spec, grip);
     if (why) {
-      if (caster === this.player) this.failNote(caster, inst.def.id + ':grab', why);
+      if (caster === this.player) this.refuseSkill(caster, inst, 'target', victim.pos, victim.tier, inst.def.id + ':grab');
       return false;
     }
     // A latched rider is peeled INTO the fist (the latch's own release
@@ -35613,8 +35622,7 @@ export class World {
     if (spec.verb === 'swallow') victim.untargetable = true;
     victim.applyStatus(GRAB_MARKER[spec.verb], 0, 1, 'grab');
     caster.aiTargetId = victim.id; // the catch IS the fight
-    this.text(vec(victim.pos.x, victim.pos.y - 14),
-      GRAB_VERB_LABEL[spec.verb] + '!', '#d8a06a', 13);
+    void rand(-10, 10);
     this.flashes.push({
       fx: worldMoment('grappleSeized'), recoveryCueTier: victim.tier,
       pos: vec(victim.pos.x, victim.pos.y), radius: victim.radius + 12,
@@ -36172,10 +36180,15 @@ export class World {
         const replenishmentSeat = this.seatOf(caster);
         if (replenishmentSeat) this.markMetaDirty(replenishmentSeat);
         this.charDirty = true;
-        this.text(vec(caster.pos.x, caster.pos.y - 20), inst.replenishmentPaused ? 'replenishment paused' : 'replenishment enabled', inst.def.color, 13);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('replenishToggle'), recoveryCueTier: caster.tier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 12,
+          color: inst.def.color, life: 0.26, maxLife: 0.26,
+        });
         return true;
       }
-      if (seatPress) this.failNote(caster, inst.def.id + ':replenish', 'replenishes while on your bar');
+      if (seatPress) this.refuseSkill(caster, inst, 'locked');
       return false;
     }
     this.markSeatActed(caster); // a cast/attack interrupts THAT seat's dwell
@@ -36186,7 +36199,7 @@ export class World {
       const holder = this.actorById(caster.heldBy);
       const hold = holder?.gripping;
       if (hold && hold.id === caster.id) hold.struggle += GRAB_CFG.break.mashPress;
-      this.failNote(caster, 'grab:held', 'held fast — struggle!');
+      this.refuseSkill(caster, inst, 'locked', undefined, undefined, 'grab:held');
       return false;
     }
     // THE GNAW's quiet kit (engine/cling.ts): while a gnaw-tempered body
@@ -36209,14 +36222,14 @@ export class World {
       if (dv.type === 'aura' && dv.mode === 'toggle' && dv.overdrive
         && caster.activeAuras.has(inst.def.id)
         && (caster.overdrive[dv.overdrive.lane]?.debt ?? 0) > 0) {
-        this.failNote(caster, inst.def.id + ':debt', 'debt outstanding');
+        this.refuseSkill(caster, inst, dv.overdrive.lane === 'life' ? 'life' : 'mana');
         return false;
       }
       // A life-locked toggle (Berserk) refuses to release a healthy host.
       if (dv.type === 'aura' && dv.mode === 'toggle' && dv.lockAboveLife !== undefined
         && caster.activeAuras.has(inst.def.id)
         && caster.life > dv.lockAboveLife * caster.maxLife()) {
-        this.failNote(caster, inst.def.id + ':locked', 'it will not let go');
+        this.refuseSkill(caster, inst, 'life');
         return false;
       }
     }
@@ -36286,7 +36299,7 @@ export class World {
     if (inst.def.mimic) {
       const sel = mimicSelected(caster, this.time);
       if (!sel || !SKILLS[sel.sid]) {
-        this.failNote(caster, inst.def.id + ':empty', 'no art captured');
+        this.refuseSkill(caster, inst, 'bank');
         return false;
       }
       const minted = this.mintMetaInstance(caster, inst, sel.sid);
@@ -36302,13 +36315,13 @@ export class World {
     {
       const unmet = caster.unmetGate(inst);
       if (unmet) {
-        this.failNote(caster, inst.def.id + ':gate', unmet.note ?? 'not ready');
+        this.refuseSkill(caster, inst, 'bank');
         return false;
       }
     }
     for (const fx of instanceEffects(inst)) {
       if (fx.type === 'relocateConstruct' && !this.relocationTarget(caster, inst, fx.radius)) {
-        this.failNote(caster, inst.def.id + ':device', 'no device from this art in reach');
+        this.refuseSkill(caster, inst, 'roster');
         return false;
       }
     }
@@ -36335,7 +36348,7 @@ export class World {
         // Belt only: canUse already refused this press (the affordability
         // read lives there so AI rotations fall through cleanly) — this
         // enforcement catches any path that skipped it.
-        this.failNote(caster, inst.def.id + ':reserve', 'nothing left');
+        this.refuseSkill(caster, inst, 'bank');
         return false;
       }
       for (const spec of caster.reserveSpecs) {
@@ -36437,7 +36450,17 @@ export class World {
         if (caster.aiActionInsts) for (const k of caster.aiActionInsts.values()) admit(k);
         if (pool.length) {
           const sub = pool[Math.min(pool.length - 1, Math.floor(rand(0, pool.length)))];
-          this.text(vec(caster.pos.x, caster.pos.y - 16), 'addled!', sd.color, 12, 'combat');
+          caster.slotScramble = {
+            fromId: inst.hostSkillId ?? def.id,
+            toId: sub.hostSkillId ?? sub.def.id,
+            at: this.time,
+          };
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('addledScramble'), recoveryCueTier: caster.tier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+            color: sd.color, life: 0.32, maxLife: 0.32,
+          });
           this.scrambleLatch = true;
           const ok = this.useSkill(caster, sub, aim, seatPress);
           this.scrambleLatch = false;
@@ -36472,13 +36495,18 @@ export class World {
         if (!seatPress) return false;
         caster.reservedMana = Math.max(0, caster.reservedMana - held.reserved);
         caster.strobes.delete(def.id);
-        this.text(caster.pos, 'the earth rests', def.color, 11);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('strobeRests'), recoveryCueTier: caster.tier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+          color: def.color, life: 0.28, maxLife: 0.28,
+        });
         caster.useLock = 0.25;
         return true;
       }
       const reserve = Math.round(caster.maxMana() * (strobe.reservePct ?? 0.2) / Math.max(0.25, caster.sheet.get('manaReserveEff', skillContextTags(inst), instanceMods(inst))));
       if (caster.reservedMana + reserve > caster.maxMana()) {
-        this.failNote(caster, def.id + ':reserve', 'mana locked');
+        this.refuseSkill(caster, inst, 'mana');
         return false;
       }
       this.paySkillCost(caster, inst, caster.skillCost(inst));
@@ -36506,19 +36534,29 @@ export class World {
           if (!seatPress) return false;
           caster.reservedMana = Math.max(0, caster.reservedMana - drawn.reserved);
           caster.hexToggles.delete(def.id);
-          this.text(caster.pos, 'hex sheathed', def.color, 11, 'combat');
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('hexSheathed'), recoveryCueTier: caster.tier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 13,
+            color: def.color, life: 0.26, maxLife: 0.26,
+          });
           caster.useLock = 0.25;
           return true;
         }
         const reserve = Math.round(caster.maxMana() * (coh.reservePct ?? 0.25) / Math.max(0.25, caster.sheet.get('manaReserveEff', skillContextTags(inst), instanceMods(inst))));
         if (caster.reservedMana + reserve > caster.maxMana()) {
-          this.failNote(caster, def.id + ':reserve', 'mana locked');
+          this.refuseSkill(caster, inst, 'mana');
           return false;
         }
         this.paySkillCost(caster, inst, caster.skillCost(inst));
         caster.reservedMana += reserve;
         caster.hexToggles.set(def.id, { inst, reserved: reserve });
-        this.text(caster.pos, 'hex drawn', def.color, 11, 'combat');
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('hexDrawn'), recoveryCueTier: caster.tier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+          color: def.color, life: 0.28, maxLife: 0.28,
+        });
         caster.useLock = 0.25;
         return true;
       }
@@ -36587,7 +36625,7 @@ export class World {
         if (stood.length) targetInfo = this.resolveTargeting(caster, inst, aim);
       }
       if (!targetInfo && targetSpec.fallback !== 'aim') {
-        this.failNote(caster, def.id + ':notarget', 'no valid target');
+        this.refuseSkill(caster, inst, 'target', undefined, undefined, def.id + ':notarget');
         return false;
       }
     }
@@ -36787,7 +36825,7 @@ export class World {
     // updateCasting owns the focus/break/drain machinery.
     if (def.concentration) {
       if (!targetInfo?.actor) {
-        this.failNote(caster, def.id + ':noquarry', 'no quarry held');
+        this.refuseSkill(caster, inst, 'target', undefined, undefined, def.id + ':noquarry');
         return false;
       }
       caster.casting = {
@@ -37184,7 +37222,12 @@ export class World {
           caster.addBuff(buffWithSource({ ...def.empower.buffPerPower, stacksOnApply: power }, inst),
             caster.sheet.get('effectDuration', tags, extra));
         }
-        this.text(vec(caster.pos.x, caster.pos.y - 22), `power ${power}`, def.color, 11);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('crowdEmpowered'), recoveryCueTier: effectTier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 16,
+          color: def.color, life: 0.3, maxLife: 0.3,
+        });
       }
     }
     // THE ULTIMATE MARK (SkillDef.ultimate → engine/ultimates.ts): the
@@ -37236,7 +37279,7 @@ export class World {
 
     // Revalidate what was resolved at press time (the cast took a moment).
     if (targetInfo?.actor && targetInfo.actor.dead) {
-      this.failNote(caster, def.id + ':lost', 'target lost');
+      this.refuseSkill(caster, inst, 'target', targetInfo.actor.pos, effectTier);
       return false;
     }
     if (targetInfo?.corpse && !this.corpses.includes(targetInfo.corpse)) {
@@ -37247,7 +37290,7 @@ export class World {
       if (fresh?.corpse) {
         targetInfo = fresh;
       } else {
-        this.failNote(caster, def.id + ':lost', 'corpse lost');
+        this.refuseSkill(caster, inst, 'target', aim, effectTier);
         return false;
       }
     }
@@ -37260,7 +37303,7 @@ export class World {
       && instanceTargeting(inst)?.target === 'corpse') {
       targetInfo = this.resolveTargeting(caster, inst, aim);
       if (!targetInfo) {
-        this.failNote(caster, def.id + ':lost', 'corpse lost');
+        this.refuseSkill(caster, inst, 'target', aim, effectTier);
         return false;
       }
     }
@@ -37297,7 +37340,7 @@ export class World {
       const runes = caster.runes;
       const rule = resolveInvocation(runes);
       if (!rule || !SKILLS[rule.skillId]) {
-        this.failNote(caster, def.id + ':norunes', 'no runes woven');
+        this.refuseSkill(caster, inst, 'bank');
         return false;
       }
       const count = runes.length;
@@ -38452,7 +38495,7 @@ export class World {
           const reserve = (cf.reservePct ?? 0.25) * caster.maxMana()
             / Math.max(0.25, caster.sheet.get('manaReserveEff', tags, extra));
           if (caster.reservedMana + reserve > caster.maxMana()) {
-            this.failNote(caster, def.id + ':reserve', 'cannot sustain');
+            this.refuseSkill(caster, inst, 'mana');
             return false;
           }
           caster.reservedMana += reserve;
@@ -39931,7 +39974,7 @@ export class World {
             }
           }
           if (slots <= 0 || caster.reservedMana - freed + reserve > caster.maxMana()) {
-            this.text(caster.pos, 'cannot sustain', '#d05050', 12);
+            this.refuseSkill(caster, inst, 'mana', undefined, undefined, '__always');
             break;
           }
           this.dismissExclusiveSummons(caster, inst, d);
@@ -40613,7 +40656,7 @@ export class World {
           this.pendingDetonations.push({ mine, timer, visual });
         });
         if (mines.length) this.showSelfRelease(caster, inst);
-        if (!mines.length) this.text(caster.pos, 'no mines placed', '#8a8678', 11);
+        if (!mines.length) this.refuseSkill(caster, inst, 'roster', undefined, undefined, '__always');
         break;
       }
     }
@@ -40644,8 +40687,12 @@ export class World {
               * caster.sheet.get('fuseDelay', tags, extra),
             caster, inst, fx, durScale, mult: useMult, recipientId: targetInfo?.actor?.id ?? (targetInfo?.self ? caster.id : undefined),
           });
-          this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 10),
-            buffFuse.tell ?? '…', def.color, 11);
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('delayedCast'), recoveryCueTier: effectTier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 12,
+            color: def.color, life: 0.28, maxLife: 0.28,
+          });
         } else {
           this.applyBuffEffect(caster, inst, fx, durScale, useMult, targetInfo?.actor ?? (targetInfo?.self ? caster : undefined));
         }
@@ -40659,13 +40706,13 @@ export class World {
           const paid = Math.min(hostAura.ledger.balance,
             (fx.flat ?? 0) + (fx.pct ?? 0) * hostAura.ledger.balance);
           hostAura.ledger.balance -= paid;
-          this.text(caster.pos, `absolved ${Math.round(paid)}`, '#d8c878', 12);
+          void rand(-10, 10);
           this.flashes.push({ fx: worldMoment('debtPaid'), recoveryCueTier: effectTier,
             pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
             color: '#d8c878', life: 0.3, maxLife: 0.3,
           });
         } else {
-          this.failNote(caster, def.id + ':noledger', 'nothing owed');
+          this.refuseSkill(caster, inst, 'bank');
         }
       }
       // THE THRONG SWEEP (throngDirect — the Overlord verb): the carrying
@@ -40756,7 +40803,7 @@ export class World {
           this.executeSkill(m, order, orderAt, { noRepeat: true });
           sent++;
         }
-        if (sent === 0) this.failNote(caster, def.id + ':nominions', 'no minions to command');
+        if (sent === 0) this.refuseSkill(caster, inst, 'roster');
       }
       // COMMAND (Attack! / the enemy warcaller's bark): recipients are put
       // UNDER a standing order (the command fabric — ai.ts COMMAND_KINDS):
@@ -40808,7 +40855,11 @@ export class World {
             // discipline the issuer's pressure — both plain data.
             if (!chance(Math.min(1, obedienceOf(m) + discipline))) {
               balked++;
-              this.text(vec(m.pos.x, m.pos.y - 14), 'defies!', '#c08a68', 10);
+              void rand(-10, 10);
+              this.flashes.push({
+                ...combatCueFlash(m.pos, 'companion_reject', m.radius + 8, angleTo(caster.pos, m.pos)),
+                recoveryCueTier: m.tier,
+              });
               continue;
             }
             issueCommand(m, {
@@ -40825,10 +40876,15 @@ export class World {
               life: 0.3, maxLife: 0.3,
             });
           } else if (balked > 0) {
-            // The whole pack shrugged — the bark alone marks the moment.
-            this.text(vec(caster.pos.x, caster.pos.y - 18), 'unheeded!', '#c08a68', 11);
+            // The whole pack shrugged — the balk mark alone shows the moment.
+            void rand(-10, 10);
+            this.flashes.push({
+              fx: worldMoment('commandBalked'), recoveryCueTier: effectTier,
+              pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+              color: '#c08a68', life: 0.28, maxLife: 0.28,
+            });
           } else {
-            this.failNote(caster, def.id + ':nominions', 'no minions to command');
+            this.refuseSkill(caster, inst, 'roster');
           }
         }
       }
@@ -40843,7 +40899,7 @@ export class World {
           ? this.companionsOfSkill(caster, inst.hostSkillId)
           : this.actors.filter(a => a.companion && !a.dead && a.owner === caster);
         if (!bonded.length) {
-          this.failNote(caster, def.id + ':nobond', 'no companion bonded');
+          this.refuseSkill(caster, inst, 'roster');
           this.refundCooldown(caster, def.id);
         } else {
           bonded.forEach((comp, i) => {
@@ -41049,14 +41105,18 @@ export class World {
         caster.gainCharge(fx.charge, fx.amount, fx.max, inst);
       }
       // MIMIC SELECTION (the slot's meta press — engine/mimic.ts): step or
-      // jump the caster's selected captured art; the new face speaks.
+      // jump the caster's selected captured art; the slot face swaps directly.
       if (fx.type === 'mimicSelect') {
         const sel = mimicSelect(caster, this.time, fx.sid ?? fx.step ?? 1);
         if (sel && SKILLS[sel.sid]) {
-          this.text(vec(caster.pos.x, caster.pos.y - 24),
-            SKILLS[sel.sid].name, SKILLS[sel.sid].color, 12);
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('attuned'), recoveryCueTier: effectTier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 12,
+            color: SKILLS[sel.sid].color, life: 0.24, maxLife: 0.24,
+          });
         } else if (!sel) {
-          this.failNote(caster, 'mimic:none', 'no art captured');
+          this.refuseSkill(caster, inst, 'bank', undefined, undefined, 'mimic:none');
         }
       }
       // STATUS SIPHON (Draw Corruption — the martyr's draw): PULL the
@@ -41083,9 +41143,9 @@ export class World {
           }
         }
         if (drawn > 0) {
-          this.text(vec(caster.pos.x, caster.pos.y - 22), drawn + ' drawn', def.color, 13);
+          void rand(-10, 10);
         } else {
-          this.failNote(caster, def.id + ':nothing', 'nothing to draw');
+          this.refuseSkill(caster, inst, 'bank', undefined, undefined, def.id + ':nothing');
         }
       }
       // EXTRACTION (recallImpales): every lodged spear in reach is
@@ -41135,9 +41195,9 @@ export class World {
           }
         }
         if (wrenched > 0) {
-          this.text(vec(caster.pos.x, caster.pos.y - 22), wrenched + ' wrenched free!', def.color, 13);
+          void rand(-10, 10);
         } else {
-          this.failNote(caster, def.id + ':nospears', 'nothing lodged');
+          this.refuseSkill(caster, inst, 'target', aim, effectTier, def.id + ':nospears');
         }
       }
       // UNLEASH (Bloodlust): start the one-way burn — the bank drains and
@@ -41179,7 +41239,7 @@ export class World {
           if (!m.dead) this.kill(m, false, caster);
           spent++;
         }
-        if (!spent) this.failNote(caster, def.id + ':nobodies', 'no minions to spend');
+        if (!spent) this.refuseSkill(caster, inst, 'roster');
       }
       // EXHUME (spawnCorpse): fresh fuel for the corpse economy. THE WAGON,
       // INVERTED: on a producer the corpseBatch stat digs MORE bodies per
@@ -41228,7 +41288,7 @@ export class World {
             color: cosmeticColor, life: 0.3, maxLife: 0.3,
           });
         } else {
-          this.failNote(caster, def.id + ':nobodies', 'no dead to gather');
+          this.refuseSkill(caster, inst, 'target', aim, effectTier);
         }
       }
       // SHATTERRITE (shatterConstructs): the totem-into-mine conversion —
@@ -41252,7 +41312,7 @@ export class World {
           this.kill(t, true);
           blown++;
         }
-        if (!blown) this.failNote(caster, def.id + ':nototems', 'nothing standing to shatter');
+        if (!blown) this.refuseSkill(caster, inst, 'roster');
       }
       // CHRONO (#19): wind every OTHER clock — never this skill's own.
       if (fx.type === 'reduceCooldowns') {
@@ -41264,10 +41324,17 @@ export class World {
           else caster.cooldowns.set(id, left);
           wound++;
         }
-        if (wound > 0) this.text(caster.pos, 'time slips', '#8ae0e8', 12, 'combat');
+        if (wound > 0) {
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('timeSlips'), recoveryCueTier: effectTier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 15,
+            color: '#8ae0e8', life: 0.28, maxLife: 0.28,
+          });
+        }
       }
       if (fx.type === 'guardSurge' && applyGuardSurge(caster, inst, fx)) {
-        this.text(caster.pos, 'TRANSGRESSION!', '#8ab8d8', 14, 'combat');
+        void rand(-10, 10);
         this.flashes.push({ fx: worldMoment('guardSurge'), recoveryCueTier: effectTier, pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 16,
           color: '#8ab8d8', life: 0.3, maxLife: 0.3 });
       }
@@ -41406,8 +41473,12 @@ export class World {
         const cycleBuff = buffWithSource(castCycle.buff, inst);
         this.treeBuffSources.set(cycleBuff, { caster, inst });
         caster.addBuff(cycleBuff, caster.sheet.get('effectDuration', tags, extra));
-        this.text(vec(caster.pos.x, caster.pos.y - 18),
-          castCycle.buff.id.replace(/_/g, ' ') + '!', def.color, 12);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('cycleImbued'), recoveryCueTier: effectTier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+          color: def.color, life: 0.26, maxLife: 0.26,
+        });
       } else {
         caster.castCycles.set(def.id, n);
       }
@@ -42904,7 +42975,7 @@ export class World {
     if (d.persistent && !d.persistent.toggle) {
       reserve = summonReservationUnit(caster, inst, d);
       if (caster.reservedMana + reserve > caster.maxMana()) {
-        this.text(caster.pos, 'cannot sustain', '#d05050', 12);
+        this.refuseSkill(caster, inst, 'mana', undefined, undefined, '__always');
         return null;
       }
     }
@@ -43719,7 +43790,7 @@ export class World {
     // bail-out below has passed (an orphaned lane would be unreachable by
     // all cleanup paths, which key off activeAuras).
     if (d.overdrive && caster.overdrive[d.overdrive.lane]) {
-      this.failNote(caster, inst.def.id + ':lane', 'already overdriven');
+      this.refuseSkill(caster, inst, 'locked');
       return;
     }
     // LIFE RESERVATION (reserveLife graft): the toggle locks LIFE instead
@@ -43731,14 +43802,14 @@ export class World {
         / Math.max(0.25, caster.sheet.get('manaReserveEff', tags, extra));
       if (bloodPact) {
         if (caster.reservedLife + reserved > caster.maxLife() * 0.9) {
-          this.text(caster.pos, 'cannot sustain', '#d05050', 12);
+          this.refuseSkill(caster, inst, 'life', undefined, undefined, '__always');
           return;
         }
         caster.reservedLife += reserved;
         caster.life = Math.min(caster.life, caster.lifeCeiling());
       } else {
         if (caster.reservedMana + reserved > caster.maxMana()) {
-          this.text(caster.pos, 'cannot sustain', '#d05050', 12);
+          this.refuseSkill(caster, inst, 'mana', undefined, undefined, '__always');
           return;
         }
         caster.reservedMana += reserved;
@@ -43832,7 +43903,12 @@ export class World {
         const bill = ((led.upkeep.base ?? 0)
           + led.upkeep.perPoint * aura.ledger.balance) * dt;
         if (a.mana < bill) {
-          this.text(a.pos, 'the ledger closes', '#d05050', 12);
+          this.refuseSkill(a, skillId, 'mana', undefined, undefined, '__always');
+          this.flashes.push({
+            fx: worldMoment('ledgerCloses'), recoveryCueTier: a.tier,
+            pos: vec(a.pos.x, a.pos.y), radius: a.radius + 15,
+            color: '#d05050', life: 0.3, maxLife: 0.3,
+          });
           this.deactivateAura(a, skillId); // the settle fires inside
           continue;
         }
@@ -43861,14 +43937,16 @@ export class World {
       this.damageText(bearer, due, '#d05050', 13, 'Arrears');
       if (bearer.life <= 0 && !bearer.dead) this.kill(bearer);
     } else if (spec.lapse === 'ventMana') {
+      const before = bearer.mana;
       bearer.mana = Math.min(bearer.availableMaxMana(), bearer.mana + due);
+      if (bearer.mana > before) noteRestoreGain(bearer, 'mana', bearer.mana - before);
       const vd = spec.ventDamage;
       if (vd) {
         const tint = DAMAGE_COLOR[vd.damageType ?? 'lightning'];
         this.burstDamage(vec(bearer.pos.x, bearer.pos.y), vd.radius,
           due * vd.perPoint, vd.damageType ?? 'lightning', tint, bearer.team, bearer.tier, undefined, undefined, mechanicBurst('ventDamage'));
       }
-      this.text(bearer.pos, `reclaimed ${Math.round(due)}`, '#4a78d8', 13);
+      void rand(-10, 10);
     }
   }
 
@@ -46400,7 +46478,14 @@ export class World {
    *  first. Consumed, not expired — a cleansed Doom never detonates. */
   private cleanseActor(target: Actor, count = 2): number {
     const stripped = target.cleanseDebuffs(count);
-    if (stripped > 0) this.text(target.pos, 'cleansed', '#a8e8d8', 12, 'combat');
+    if (stripped > 0) {
+      void rand(-10, 10);
+      this.flashes.push({
+        fx: worldMoment('statusCleansed'), recoveryCueTier: target.tier,
+        pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14,
+        color: '#a8e8d8', life: 0.28, maxLife: 0.28,
+      });
+    }
     return stripped;
   }
 
@@ -46438,7 +46523,14 @@ export class World {
       }
       rung++;
     }
-    if (rung > 0) this.text(target.pos, 'rung clean', '#d8c8a0', 12, 'combat');
+    if (rung > 0) {
+      void rand(-10, 10);
+      this.flashes.push({
+        fx: worldMoment('afflictionRung'), recoveryCueTier: target.tier,
+        pos: vec(target.pos.x, target.pos.y), radius: target.radius + 15,
+        color: '#d8c8a0', life: 0.28, maxLife: 0.28,
+      });
+    }
     return rung;
   }
 
@@ -46893,8 +46985,7 @@ export class World {
           hitOrigin: { ...(hitOrigin ?? caster.pos) }, hitTier: hitTier ?? caster.tier,
           wasStealthed,
         });
-        this.text(vec(target.pos.x, target.pos.y - target.radius - 8),
-          fuse.tell ?? '…', def.color, 11);
+        void rand(-10, 10);
         this.flashes.push({
           fx: mechanicBurst('fuseArmed'),
           pos: vec(target.pos.x, target.pos.y), radius: target.radius + 8,
@@ -46929,8 +47020,12 @@ export class World {
     // dial is the guise itself (PossessSpec.guise).
     if (caster.possession?.guiseFaction && !caster.possession.guiseBroken && target !== caster) {
       caster.possession.guiseBroken = true;
-      this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 10),
-        'the guise breaks!', '#b8a8e8', 12, 'combat');
+      void rand(-10, 10);
+      this.flashes.push({
+        fx: worldMoment('guiseBreaks'), recoveryCueTier: caster.tier,
+        pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 15,
+        color: '#b8a8e8', life: 0.3, maxLife: 0.3,
+      });
     }
     inst = this.attackSequences.forTarget(caster, inst, target, depth);
     const extra = instanceMods(inst);
@@ -46978,7 +47073,11 @@ export class World {
       const amb = caster.sheet.get('ambushBonus', skillContextTags(inst), extra);
       if (amb > 0) {
         dmgMult *= 1 + amb;
-        this.text(vec(target.pos.x, target.pos.y - 18), 'AMBUSH!', '#b8d0ff', 13, 'combat');
+        void rand(-10, 10);
+        this.flashes.push({
+          ...combatCueFlash(target.pos, 'ambush_strike', target.radius + 10, angleTo(caster.pos, target.pos), '#b8d0ff'),
+          recoveryCueTier: target.tier,
+        });
       }
     }
 
@@ -49187,7 +49286,12 @@ export class World {
         hexLink++;
       }
       if (hexLink > 0) {
-        this.text(vec(target.pos.x, target.pos.y - 16), `${hexLink} hexes!`, def.color, 12);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('hexLinked'), recoveryCueTier: target.tier,
+          pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14 + Math.min(10, hexLink * 3),
+          color: def.color, life: 0.28, maxLife: 0.28,
+        });
       }
     }
     const hexDmg = 1 + (def.linkedHexes?.dmgPerHex ?? 0) * hexLink;
@@ -49509,7 +49613,7 @@ export class World {
             { ...fx, duration: fx.duration ?? 'refresh' }, 'transfusionTransfer', moved);
           for (const s of moved) caster.removeStatusInstance(s);
         } else {
-          this.failNote(caster, def.id + ':clean', 'nothing to pour');
+          this.refuseSkill(caster, inst, 'bank');
         }
       }
     }
@@ -49858,7 +49962,12 @@ export class World {
       // depth) never spend it: the stride pays the hand, not the echo.
       if (depth === 0 && caster.strideDist > 0 && !caster.strideSpent && caster.conditionHolds('strided')) {
         caster.strideSpent = true;
-        this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 10), 'STRIDE!', '#9ad0ff', 12, 'combat');
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('strideStrike'), recoveryCueTier: caster.tier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+          facing: caster.facing, color: '#9ad0ff', life: 0.26, maxLife: 0.26,
+        });
       }
       target.spendBuffs('hurt');
     }
@@ -50523,10 +50632,15 @@ export class World {
         if (scale <= 0) continue;
         for (const r of gatherSympathyRecipients(this, holder, link, gainer)) {
           const landed = this.applySympathyEcho(r, ev, scale);
-          // Charge pips and buff bars already show their echoes — float
-          // text only where the gain itself is otherwise invisible.
+          // Charge pips and buff bars already show their echoes — mark
+          // echoed resource/orb transfers directly on the recipient body.
           if (landed && SYMPATHY_CFG.text && ev.kind !== 'charge' && ev.kind !== 'buff') {
-            this.text(r.pos, link.label, link.color ?? '#9ab8e8', 10);
+            void rand(-10, 10);
+            this.flashes.push({
+              fx: worldMoment('sympathyEcho'), recoveryCueTier: r.tier,
+              pos: vec(r.pos.x, r.pos.y), radius: r.radius + 12,
+              color: link.color ?? '#9ab8e8', life: 0.26, maxLife: 0.26,
+            });
           }
         }
       }
@@ -55687,8 +55801,12 @@ export class World {
             a.sheet.setSource('rooted', held ? root.mods : (root.off ?? []));
             const note = held ? root.noteOn : root.note;
             if (note) {
-              this.text(vec(a.pos.x, a.pos.y - 18), note,
-                held ? ROOTED_CFG.onColor : ROOTED_CFG.offColor, 11);
+              void rand(-10, 10);
+              this.flashes.push({
+                fx: worldMoment(held ? 'rootedGain' : 'rootedLost'), recoveryCueTier: a.tier,
+                pos: vec(a.pos.x, a.pos.y), radius: a.radius + 12,
+                color: held ? ROOTED_CFG.onColor : ROOTED_CFG.offColor, life: 0.26, maxLife: 0.26,
+              });
             }
           }
         }
@@ -59748,7 +59866,12 @@ export class World {
               // A real instant gain and nothing else events it — untagged,
               // because a run-over collect is a PICKUP, not a cast.
               if (col.resource) this.applyRestore(owner, { resource: col.resource, amount: col.amount });
-              this.text(owner.pos, 'collected', c.color, 11);
+              void rand(-10, 10);
+              this.flashes.push({
+                fx: worldMoment('embedCollected'), recoveryCueTier: c.tier,
+                pos: vec(c.pos.x, c.pos.y), radius: c.radius + 12,
+                color: c.color, life: 0.24, maxLife: 0.24,
+              });
             } else if (spec.runOver === 'detonate' && spec.detonateSkillId && SKILLS[spec.detonateSkillId]) {
               const payload = makeSkillInstance(SKILLS[spec.detonateSkillId],
                 c.summonInst ? effectiveSkillLevel(c.summonInst) : c.level);
@@ -63629,7 +63752,7 @@ export class World {
         // runs dry — the bombardment costs per volley, not per press.
         if (ps.costPer) {
           if (!ps.caster.canAfford(ps.costPer)) {
-            this.failNote(ps.caster, ps.inst.def.id + ':dry', 'the rift sputters out');
+            this.refuseSkill(ps.caster, ps.inst, 'mana', ps.at ?? ps.caster.pos, ps.caster.tier);
             this.pendingSummons.splice(i, 1);
             continue;
           }
@@ -65778,6 +65901,44 @@ export class World {
     if (this.time - last < 1.4) return;
     this.failNoteAt.set(key, this.time);
     this.text(a.pos, msg, '#8a8678', 11);
+  }
+
+  /** Mid-combat skill refusal feedback — stamps hotbar-slot recoil + diagnostic
+   *  rim/orb pulse (replicated on snapshot) and optional cursor/target fizzle. */
+  private refuseSkillAt = new Map<string, number>();
+  private refuseSkill(
+    a: Actor,
+    inst: SkillInstance | string,
+    kind: SkillRefusalKind,
+    worldFizzleAt?: Vec2,
+    tier?: number,
+    noteKey?: string,
+  ): void {
+    const rawId = typeof inst === 'string' ? inst : inst.def.id;
+    const rngKey = noteKey ?? `${rawId}:${kind}`;
+    if (noteKey === '__always') {
+      void rand(-10, 10);
+    } else if (a === this.player) {
+      const lastNote = this.failNoteAt.get(rngKey) ?? -9;
+      if (this.time - lastNote >= 1.4) {
+        this.failNoteAt.set(rngKey, this.time);
+        void rand(-10, 10);
+      }
+    }
+    if (!this.seats.some(s => s.actor === a)) return;
+    const skillId = typeof inst === 'string' ? inst : (inst.hostSkillId ?? inst.def.id);
+    const key = `${a.id}:${skillId}:${kind}`;
+    const last = this.refuseSkillAt.get(key) ?? -9;
+    if (this.time - last < SKILL_REFUSAL_SEC + 0.1) return;
+    this.refuseSkillAt.set(key, this.time);
+    a.skillRefusal = { skillId, kind, at: this.time };
+    if (worldFizzleAt) {
+      const color = typeof inst === 'string' ? SKILLS[inst]?.color : inst.def.color;
+      this.flashes.push({
+        ...combatCueFlash(vec(worldFizzleAt.x, worldFizzleAt.y), 'cast_fizzle', 16, 0, color),
+        recoveryCueTier: tier ?? a.tier,
+      });
+    }
   }
 
   /** THE TRIGGER ARTERY (SupportDef.trigger — the "Cast on X" gems): one

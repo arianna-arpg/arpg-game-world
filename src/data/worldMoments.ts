@@ -285,6 +285,27 @@ export const WORLD_MOMENTS = {
   puzzleTouch: sign('rune', 'chimes', 'in'),
   trapActuates: sign('gear', 'teeth', 'out'),
   occurrenceOpens: sign('portal', 'runes', 'out'),
+  // Combat callouts and skill state transitions.
+  strideStrike: sign('spectralStep', 'blades', 'out'),
+  addledScramble: sign('spiral', 'sparks', 'orbit'),
+  statusCleansed: sign('chalice', 'petals', 'out'),
+  afflictionRung: sign('tollingBell', 'chimes', 'out'),
+  timeSlips: sign('rewoundDial', 'runes', 'in'),
+  guiseBreaks: sign('masks', 'souls', 'out'),
+  ledgerCloses: sign('ledger', 'cracks', 'in'),
+  hexDrawn: sign('rune', 'souls', 'out'),
+  hexSheathed: sign('rune', 'steam', 'in'),
+  strobeRests: sign('stone', 'steam', 'in'),
+  replenishToggle: sign('grave', 'souls', 'in'),
+  commandBalked: sign('brokenNote', 'teeth', 'out'),
+  hexLinked: sign('chainReaction', 'runes', 'out'),
+  cycleImbued: sign('orbit', 'rays', 'out'),
+  crowdEmpowered: sign('horn', 'rays', 'out'),
+  lootSnatched: sign('hand', 'sparks', 'in'),
+  sympathyEcho: sign('heart', 'chimes', 'in'),
+  rootedGain: sign('roots', 'petals', 'in'),
+  rootedLost: sign('roots', 'cracks', 'out'),
+  embedCollected: sign('crystal', 'sparks', 'in'),
 } satisfies Record<string, WorldMomentProfile>;
 
 export type WorldMoment = keyof typeof WORLD_MOMENTS;

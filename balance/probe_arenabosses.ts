@@ -9,7 +9,8 @@ import { generateLayout } from '../src/engine/levelgen';
 import { lairLandmarkRolls } from '../src/engine/lairs';
 import { mod } from '../src/engine/stats';
 import { ARENA_BOSS_HABITATS } from '../src/data/arenaBossHabitats';
-import { ARENA_BOSS_LOOKS, ARENA_BOSS_PATTERNS } from '../src/data/arenaBosses';
+import { ARENA_BOSS_LOOKS, ARENA_BOSS_MONSTERS, ARENA_BOSS_PATTERNS } from '../src/data/arenaBosses';
+import { tellDressOf } from '../src/engine/tells';
 import { MONSTERS } from '../src/data/monsters';
 import { SKILLS } from '../src/data/skills';
 import { sidezoneOf } from '../src/data/sidezones';
@@ -96,14 +97,22 @@ for (const row of ARENA_BOSS_HABITATS) {
       && z.attackPattern && z.inst.def.id === 'arena_boss_bass'));
   }
   boss.life = boss.maxLife() * 0.35;
+  w.texts.length = 0;
   const phases = new Set<string>();
+  let sawExposedTell = false;
   for (let i = 0; i < 22; i++) {
     step(1);
     phases.add(boss.brain?.script?.[boss.aiScriptIdx]?.id ?? '');
+    const dress = tellDressOf(boss);
+    if (dress && dress.scale < 1) sawExposedTell = true;
   }
   check(`${row.id}: wounded phase reached`, [...phases].some(p => ['requiem', 'hot', 'bloom_banks'].includes(p)));
-  if (row.boss === 'arena_boss_mireheart') check('mire: tide and recovery cycle', phases.has('bloom_channel') && phases.has('bloom_drained'));
-  if (row.boss === 'arena_boss_crucible') check('crucible: reverse sweep and opening cycle', phases.has('hot_backwash') && phases.has('hot_breath'));
+  check(`${row.id}: wounded body tell active without phase-label floaters`,
+    (tellDressOf(boss)?.glow?.a ?? 0) > 0
+    && (ARENA_BOSS_MONSTERS[row.boss]?.brain?.script ?? []).every(ph => ph.announce === undefined)
+    && !w.texts.some(t => ['Exposed', 'Antiphon', 'Requiem', 'Furnace Sweep', 'Overheated', 'Black Seep', 'Rising Tide', 'Quickened Tide'].includes(t.text)));
+  if (row.boss === 'arena_boss_mireheart') check('mire: tide, recovery cycle and exposed tell', phases.has('bloom_channel') && phases.has('bloom_drained') && sawExposedTell);
+  if (row.boss === 'arena_boss_crucible') check('crucible: reverse sweep, opening cycle and exposed tell', phases.has('hot_backwash') && phases.has('hot_breath') && sawExposedTell);
   w.kill(boss, false, w.player);
   step(0.2);
   check(`${row.id}: victory completes objective and clears patterns`, w.objectiveDone

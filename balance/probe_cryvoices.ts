@@ -73,7 +73,7 @@ const w = makeSimWorld('warrior', 0xc47);
   const has = (a: string, b: string): boolean => src.split('\n').some(l => l.includes(a) && l.includes(b));
   // GT-003–010 supersede the old caption twins; keep the legacy wrapper
   // contract above for families still in the backlog.
-  const retired = /this\.(?:cry|text)\([^;]*?(?:'PARRY!'|'blocked'|'block!'|'guard broken!'|'shield bash!'|'evade'|'immune'|'resisted'|'POISED'|'SHELL BREAKS!'|'BROKEN!'|'Perfect!'|'Flawless!'|'On the spark!'|'crit mend!'|'crit affliction!'|'aftershock!')/g;
+  const retired = /this\.(?:cry|text)\([^;]*?(?:'PARRY!'|'blocked'|'block!'|'guard broken!'|'shield bash!'|'evade'|'immune'|'resisted'|'AMBUSH!'|'STRIDE!'|'POISED'|'SHELL BREAKS!'|'BROKEN!'|'Perfect!'|'Flawless!'|'On the spark!'|'crit mend!'|'crit affliction!'|'aftershock!')/g;
   check('C2 migrated defensive/outcome captions cannot return', !retired.test(src));
   check('C3 current cue families register through the renderer',
     rend.includes("from './vis/defenseCueLayer'") && rend.includes("from './vis/combatCueLayer'"));
