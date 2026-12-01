@@ -245,7 +245,7 @@ import { AOE_SHAPE } from '../engine/skills';
 
 import { riderSurface as trackRiderSurface, trackPose } from '../engine/tracks';
 import { UnderstoryLayer } from './vis/understory';
-import { cameraModeOf, couchConfineRect, couchFit, placeCamera } from './camera';
+import { CAMERA_CFG, cameraModeOf, couchConfineRect, couchFit, makeCameraLockRelease, placeCamera, resetCameraLockRelease, stepCameraLockRelease } from './camera';
 import { COUCH_CFG } from '../data/couch';
 import { drawVoidFrame, voidBaseOf } from './vis/voidFrame';
 import { activePieces } from '../world/shape';
@@ -775,6 +775,8 @@ export class Renderer {
    *  and which zone the last frame drew — identity flips fan out the trims. */
   private stewardWorld: unknown = null;
   private stewardZone: unknown = null;
+  private camLockRelease = makeCameraLockRelease();
+  private camLockZone: unknown = null;
 
   /** This frame's collected status screen-fx (screenFx.ts) — gathered once
    *  at the top of render() for the falter gate, reused by drawStatusFx. */
@@ -976,17 +978,30 @@ export class Renderer {
     // couch fit and the ordinary follow. The couch zoom still breathes;
     // the walls stand where the lock stamped them.
     const lockFocus = world.scene?.focus ? null : world.frameLockFocus();
-    let focus: { x: number; y: number } = this.directorFocus ?? world.scene?.focus ?? lockFocus ?? world.player.pos;
+    let followFocus: { x: number; y: number } = world.player.pos;
     if (couchOn && viewOk) {
       // The fit sees the EFFECTIVE base zoom (× pixelScale): buffer dims and
       // zoom scale together, so the stretch math is scale-invariant.
       const fit = couchFit(couchEyes.map(a => a.pos), w, h, this.baseZoom * this.pixelScale, COUCH_CFG.camera);
       this.couchStretch += (fit.stretch - this.couchStretch)
         * Math.min(1, this.frameDt * COUCH_CFG.camera.zoomLerp);
-      if (!lockFocus) focus = fit.focus; // a locked frame beats the fit's follow
+      followFocus = fit.focus;
     } else if (!couchOn) {
       this.couchStretch = 1; // solo: pinned exactly — the classic frame
     } // else: couch play under a degenerate view — hold the stretch as-is
+    if (this.camLockZone !== world.zone) {
+      this.camLockZone = world.zone;
+      resetCameraLockRelease(this.camLockRelease);
+    }
+    let focus: { x: number; y: number };
+    const cineFocus = this.directorFocus ?? world.scene?.focus;
+    if (cineFocus) {
+      resetCameraLockRelease(this.camLockRelease);
+      focus = cineFocus;
+    } else {
+      const smoothLock = this.getSettings?.().skillCameraSmooth ?? CAMERA_CFG.lockRelease.defaultSmooth;
+      focus = stepCameraLockRelease(this.camLockRelease, lockFocus, followFocus, this.frameDt, smoothLock);
+    }
     // The positional veils are single-eye fabrics — under a shared couch
     // frame they suspend per COUCH_CFG.render (both players see what the
     // camera sees); each veil's own fade handles the transition gracefully.

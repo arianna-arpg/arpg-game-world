@@ -13972,6 +13972,12 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.saveSettings();
       this.renderOptions(root, onBack);
     });
+    root.querySelector<HTMLElement>('#opt-skillcamera')?.addEventListener('click', () => {
+      const st = this.getSettings();
+      st.skillCameraSmooth = !st.skillCameraSmooth;
+      this.saveSettings();
+      this.renderOptions(root, onBack);
+    });
     root.querySelector<HTMLElement>('#opt-swapsticks')?.addEventListener('click', () => {
       const st = this.getSettings();
       st.pad.swapSticks = !st.pad.swapSticks;
