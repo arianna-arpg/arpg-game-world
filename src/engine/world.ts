@@ -351,6 +351,25 @@ import { passiveRefund } from './passiveRefund';
 import { QUEST_CATEGORY_CAPS, DEFAULT_QUEST_CATEGORY, questStandingLine, type QuestCategory, type QuestStanding } from '../quests/types';
 import { Rng, rollSeed, withSeededRandom } from '../core/rng';
 import { ALTARS, INTERACT_PLACE_CFG, SHRINES, type AltarDef, type ShrineDef } from '../data/shrines';
+import { addedDamageStat } from './stats';
+import type { SpringWellSite } from './wells';
+import type { FieldCurioSite, TreasureCritterRuntime } from './fieldCurios';
+import {
+  bootFieldCurios,
+  bootSpringWells,
+  curioDwellTargets,
+  onCurioBrittlePopped,
+  onCurioCoatedHit,
+  onCurioDoodadStruck,
+  onCurioFlaskSipped,
+  onTreasureCritterDamaged,
+  onTreasureCritterKilled,
+  persistedCurioMemoState,
+  updateFieldCurios,
+  updateSpringWells,
+  wellDwellTargets,
+  type ZoneActivitiesHost,
+} from './zoneActivitiesRuntime';
 import { WorldSim } from '../world/sim';
 import { patronFaction, biomesForFaction, biomeEventDensity, biomeSpacing, BIOMES, BIOME_FIELD, OCEAN_BIOME } from '../world/biomes';
 import { boundaryGateOf } from '../data/boundaryGates';
@@ -2858,6 +2877,10 @@ interface ZoneMemory {
    *  placement order (1 = the rite was armed — shattered stays shattered;
    *  objective-independent, the occSprung idiom). */
   harvestSpent?: number[];
+  /** Biome-Morphing Wells remaining charges (0..2) in placement order. */
+  springWellCharges?: number[];
+  /** Field Curio lifecycle codes (0 = untouched, 1 = uncovered, 2 = spent). */
+  fieldCurioStates?: number[];
   /** THE REGROWTH CYCLE's authored clock (World.updateCharRegrowth — the
    *  Scald Basin's Char): the world time this zone's authored burn ground
    *  was born; ash → flush → meadow age off it, so a walked Char zone is
@@ -4169,6 +4192,11 @@ export class World {
   shrines: Shrine[] = [];
   altars: Altar[] = [];
   chests: Chest[] = [];
+  springWells: SpringWellSite[] = [];
+  fieldCurios: FieldCurioSite[] = [];
+  treasureCritters: TreasureCritterRuntime[] = [];
+  private lastStrikeContext: { actor: Actor; inst: SkillInstance; time: number } | null = null;
+  private zoneActivitiesHostCache: ZoneActivitiesHost | null = null;
   /** Sacrificial Fonts: merge gems, convert Ability Essence, unmake tree
    *  picks (the M-ECON recipes — fontMergeSkill/fontConvertEssence/
    *  fontResetTree; the old gems→points lane died with the point economy). */
@@ -7789,6 +7817,7 @@ export class World {
       // You know the way home: the town's waypoint starts attuned.
       if (def.id === START_ZONE) this.discoveredWaypoints.add(def.id);
     }
+    this.bootZoneActivities(def, [...pois], memory);
     // The normal arrival and developer unlock share one idempotent range mint.
     syncTrainingYard(this);
     // THE TRACKER: the Bestiary's keeper camps at the west edge once his
@@ -18109,6 +18138,10 @@ export class World {
       // occSprung idiom — a shattered node stays shattered).
       ...(this.harvestNodes.length
         ? { harvestSpent: this.harvestNodes.map(n => n.spent ? 1 : 0) } : {}),
+      ...(this.springWells.length
+        ? { springWellCharges: this.springWells.map(w => w.charges) } : {}),
+      ...(this.fieldCurios.length
+        ? { fieldCurioStates: this.fieldCurios.map(persistedCurioMemoState) } : {}),
       ...(procession ? { procession } : {}),
       ...(z.objective.kind === 'offering' && this.offering
         ? { altarOffered: this.offering.offered } : {}),
@@ -18570,6 +18603,8 @@ export class World {
       ...(m.digCharges ? { digCharges: [...m.digCharges] } : {}),
       ...(m.occSprung ? { occSprung: [...m.occSprung] } : {}),
       ...(m.harvestSpent ? { harvestSpent: [...m.harvestSpent] } : {}),
+      ...(m.springWellCharges ? { springWellCharges: [...m.springWellCharges] } : {}),
+      ...(m.fieldCurioStates ? { fieldCurioStates: [...m.fieldCurioStates] } : {}),
       ...(m.procession ? { procession: { ...m.procession } } : {}),
       ...(m.altarOffered !== undefined ? { altarOffered: m.altarOffered } : {}),
       ...(m.cullKills !== undefined ? { cullKills: m.cullKills } : {}),
@@ -18845,6 +18880,10 @@ export class World {
         // Harvest spent flags: honest 0/1 only (the occSprung scrub).
         ...(Array.isArray(m.harvestSpent)
           ? { harvestSpent: m.harvestSpent.map(c => typeof c === 'number' && c > 0 ? 1 : 0) } : {}),
+        ...(Array.isArray(m.springWellCharges)
+          ? { springWellCharges: m.springWellCharges.map(c => typeof c === 'number' && Number.isFinite(c) ? clamp(Math.floor(c), 0, 2) : 2) } : {}),
+        ...(Array.isArray(m.fieldCurioStates)
+          ? { fieldCurioStates: m.fieldCurioStates.map(c => typeof c === 'number' && Number.isFinite(c) ? clamp(Math.floor(c), 0, 30) : 0) } : {}),
         ...(procMemo ? { procession: procMemo } : {}),
         ...(typeof m.altarOffered === 'number' && Number.isFinite(m.altarOffered)
           ? { altarOffered: Math.max(0, Math.floor(m.altarOffered)) } : {}),
@@ -37140,6 +37179,7 @@ export class World {
     inst = this.frameArts.prepare(caster,inst,!opts.noRepeat&&!opts.fromFuse);
     inst = this.carriedFields.prepare(caster, inst, !opts.noRepeat && !opts.noCooldown && !opts.fromFuse);
     const def = inst.def;
+    this.lastStrikeContext = { actor: caster, inst, time: this.time };
     const cosmeticPaint = cosmeticSkillPaint(this, caster, def.id);
     const cosmeticColor = cosmeticPaint.color ?? def.color;
     const extra = instanceMods(inst);
@@ -41763,6 +41803,7 @@ export class World {
       patrol?: Vec2[];
     }): void {
     const def = inst.def;
+    this.lastStrikeContext = { actor: caster, inst, time: this.time };
     const cosmeticPaint = cosmeticSkillPaint(this, caster, def.id);
     // (Skill-mode audit: projectile-family fields — pierce/forks/fire —
     // are off the M1 whitelist; the piercing_arrow/fireball waves adopt
@@ -44122,6 +44163,11 @@ export class World {
       // sounds whether or not the stone also breaks (a pop tolls loudest via
       // popBrittle's own call; the per-stone cooldown folds the two into one).
       if (rule.resonance) this.resonate(o, rule.resonance);
+      if (o.curioStrikeId) {
+        const ctxInst = striker && this.lastStrikeContext?.time === this.time && this.lastStrikeContext.actor === striker
+          ? this.lastStrikeContext.inst : undefined;
+        this.strikeCurioDoodad(o, striker, ctxInst);
+      }
       const br = rule.brittle;
       if (!br || !br.on.includes('hit')) continue;
       this.popBrittle(o, striker, at); // `at` = the blow's seat (the dissolution grammar's strike point)
@@ -44355,6 +44401,175 @@ export class World {
     let roll = rng.next() * total;
     for (const r of rows) { roll -= r.weight ?? 1; if (roll <= 0) return r; }
     return rows[rows.length - 1];
+  }
+
+  private zoneActivitiesHost(): ZoneActivitiesHost {
+    if (this.zoneActivitiesHostCache) return this.zoneActivitiesHostCache;
+    const self = this;
+    this.zoneActivitiesHostCache = {
+      get time() { return self.time; },
+      get currentZoneSeed() { return self.currentZoneSeed; },
+      get zone() { return self.zone; },
+      get doodads() { return self.doodads; },
+      get actors() { return self.actors; },
+      get flashes() { return self.flashes; },
+      get springWells() { return self.springWells; },
+      set springWells(v) { self.springWells = v; },
+      get fieldCurios() { return self.fieldCurios; },
+      set fieldCurios(v) { self.fieldCurios = v; },
+      get treasureCritters() { return self.treasureCritters; },
+      set treasureCritters(v) { self.treasureCritters = v; },
+      interactSpot: (pois, rng, minDist, clear) => {
+        const cleanAt = (pt: Vec2): boolean =>
+          self.clearOfDoors(pt, clear) && self.clearOfInteractiveStands(pt, 88);
+        const clearIdx: number[] = [];
+        for (let i = 0; i < pois.length; i++) {
+          if (cleanAt(pois[i])) clearIdx.push(i);
+        }
+        if (clearIdx.length) return pois.splice(clearIdx[rng.int(0, clearIdx.length - 1)], 1)[0];
+        const far = self.farPoint(minDist, false, () => rng.next());
+        if (cleanAt(far)) return far;
+        const seed = pois.length ? pois.splice(rng.int(0, pois.length - 1), 1)[0] : far;
+        const slid = self.clearTransitSpot(vec(seed.x, seed.y), clear);
+        if (self.clearOfInteractiveStands(slid, 88)) return slid;
+        for (let ring = 1; ring <= 4; ring++) {
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * Math.PI * 2 + ring * 0.35;
+            const cand = self.clampPos(vec(slid.x + Math.cos(a) * ring * 54, slid.y + Math.sin(a) * ring * 54), 18);
+            if (cleanAt(cand)) return cand;
+          }
+        }
+        return slid;
+      },
+      clampPos: (p, r) => self.clampPos(p, r),
+      spoilStoryAt: p => self.spoilStoryAt(p),
+      markDoodadsChanged: d => self.markDoodadsChanged(d),
+      touchers: () => self.touchers(),
+      dwellReachable: (from, to, reach, story) => self.dwellReachable(from, to, reach, story),
+      applyRestore: (target, fx, opts) => self.applyRestore(target, fx, opts),
+      spoilsSealed: () => self.spoilsSealed(),
+      withSpoilStory: (story, fn) => {
+        const prev = self.spoilStory;
+        self.spoilStory = story;
+        try { return fn(); } finally { self.spoilStory = prev; }
+      },
+      contentPotencyAt: pos => self.contentLootProfile(undefined, pos).potency,
+      mintLootResult: (pos, result, owed, provenance) => self.mintLootResult(pos, result, owed, provenance),
+      dropGearAt: (pos, item) => self.dropGearAt(pos, item),
+      dropGemAt: pos => self.dropGemAt(pos),
+      dropEssenceAt: (pos, essence, count) => self.dropEssenceAt(pos, { essence, count }),
+      shedOrb: (kind, pos, opts) => self.shedOrb(kind, pos, opts),
+      spawnCurioMonster: (defId, level, pos, tier, emergeMode, promote, tag, noBounty) => {
+        if (!MONSTERS[defId]) return null;
+        const m = self.createMonster(defId, Math.max(1, level), 'enemy');
+        m.tier = tier;
+        if (tag) m.tag = tag;
+        if (noBounty) m.noBounty = true;
+        m.pos = self.clampPos(vec(pos.x, pos.y), m.radius, undefined, { mover: m });
+        if (promote) self.promoteMonster(m, promote);
+        self.actors.push(m);
+        if (emergeMode === 'host') self.emergeBody(m, { host: true });
+        else if (emergeMode === 'groundRising') self.emergeBody(m, {});
+        return m;
+      },
+      hostileTo: (a, b) => self.hostileTo(a, b),
+      pushActor: (target, dir, strength, caster) => self.pushActor(target, dir, strength, caster),
+      killActor: (target, killer) => self.kill(target, false, killer),
+      spawnRescuedCageAlly: (defId, level, pos, owner, baseDurationSec) => {
+        if (!MONSTERS[defId]) return null;
+        const keeper = (owner.owner && !owner.owner.dead) ? owner.owner : owner;
+        const ally = self.createMonster(defId, Math.max(1, level), 'player', keeper);
+        const minionTags = new Set<SkillTag>(['minion']);
+        const durMult = Math.max(0.1, keeper.sheet.get('effectDuration', minionTags));
+        ally.lifespan = baseDurationSec * durMult;
+        ally.lifespanTotal = ally.lifespan;
+        ally.summonPactTemporary = true;
+        ally.summonEscort = { distance: 95 };
+        ally.noBounty = true;
+        ally.tier = keeper.tier ?? 0;
+        const lifeMult = Math.max(0.1, keeper.sheet.get('minionLife', minionTags));
+        const dmgMult = Math.max(0, keeper.sheet.get('minionDamage', minionTags));
+        const spdMult = Math.max(0.1, keeper.sheet.get('minionMoveSpeed', minionTags));
+        const hasteMult = Math.max(0.1, keeper.sheet.get('minionHaste', minionTags));
+        ally.sheet.setSource('owner', [
+          mod('life', 'more', lifeMult - 1),
+          mod('damage', 'more', dmgMult - 1),
+          mod('moveSpeed', 'more', spdMult - 1),
+          mod('attackSpeed', 'more', hasteMult - 1),
+          mod('castSpeed', 'more', hasteMult - 1),
+        ]);
+        ally.fillResources();
+        ally.pos = self.clampPos(vec(pos.x, pos.y), ally.radius, undefined, { mover: ally });
+        self.actors.push(ally);
+        self.emergeBody(ally, { host: true });
+        return ally;
+      },
+      triggerMusterLure: (id, pos, radius, tier) => {
+        self.setLure(`curio_muster#${id}`, pos, radius, RESONANCE_CFG.lurePace, RESONANCE_CFG.lureStandoff, 8.0, tier);
+        for (const a of self.actors) {
+          if (a.dead || a.team !== 'enemy' || a.passive) continue;
+          if (!sameStory(a, { tier })) continue;
+          if (dist(a.pos, pos) > radius) continue;
+          a.aiAwakened = true;
+          a.alertUntil = Math.max(a.alertUntil, self.time + 8.0);
+          if (!a.alertFrom) { a.alertFrom = vec(pos.x, pos.y); a.alertTier = tier; }
+        }
+      },
+    };
+    return this.zoneActivitiesHostCache;
+  }
+
+  private clearOfInteractiveStands(p: Vec2, minSep: number): boolean {
+    for (const s of this.shrines) if (dist(p, s.pos) < minSep) return false;
+    for (const a of this.altars) if (dist(p, a.pos) < minSep) return false;
+    for (const c of this.chests) if (dist(p, c.pos) < minSep) return false;
+    for (const f of this.fonts) if (dist(p, f.pos) < minSep) return false;
+    for (const h of this.harvestNodes) if (dist(p, h.pos) < minSep) return false;
+    for (const w of this.springWells) if (dist(p, w.pos) < minSep) return false;
+    for (const fc of this.fieldCurios) if (dist(p, fc.pos) < minSep) return false;
+    for (const d of this.doodadsNear(p.x, p.y, 26)) {
+      if (d.kind === 'water' || d.kind === 'lava' || d.kind === 'chasm'
+        || d.kind === 'bog' || d.kind === 'swamp' || d.kind === 'abyssal_rent') {
+        if (dist(p, d.pos) <= d.radius + 20) return false;
+      }
+    }
+    return true;
+  }
+
+  private bootZoneActivities(def: ZoneDef, pois: Vec2[], memory?: ZoneMemory | null): void {
+    this.zoneActivitiesHostCache = null;
+    const host = this.zoneActivitiesHost();
+    bootSpringWells(host, def, pois, memory?.springWellCharges);
+    bootFieldCurios(host, def, pois, memory?.fieldCurioStates);
+  }
+
+  private strikeCurioDoodad(o: Doodad, striker: Actor | null, inst?: SkillInstance, explicitElem?: DamageType): void {
+    let dom: DamageType | null | undefined = explicitElem;
+    let forceHeavy = !!striker?.buffs.has('curio_rack_anvil');
+    if (inst) {
+      if (inst.def.delivery.type === 'leap' || inst.def.delivery.type === 'dash' || inst.def.tags.includes('slam' as SkillTag)) {
+        forceHeavy = true;
+      }
+      if (!dom) {
+        const amounts: Partial<Record<DamageType, number>> = {};
+        const tags = skillContextTags(inst);
+        const extra = instanceMods(inst);
+        for (const [k, band] of Object.entries(inst.def.baseDamage ?? {})) {
+          if (band) amounts[k as DamageType] = (band[0] + band[1]) * 0.5;
+        }
+        if (striker) {
+          for (const dt of DAMAGE_TYPES) {
+            const added = striker.sheet.get(addedDamageStat(dt), tags, extra);
+            if (added > 0) amounts[dt] = (amounts[dt] ?? 0) + added;
+          }
+          applyConversion(striker, amounts, tags, extra);
+        }
+        dom = toneOfAmounts(amounts) ?? skillBaseTypeOf(inst.def.baseDamage) ?? 'physical';
+      }
+    } else if (!dom) {
+      dom = 'physical';
+    }
+    onCurioDoodadStruck(this.zoneActivitiesHost(), o, striker, dom, forceHeavy);
   }
 
   private bootScenery(def: ZoneDef, pois: Vec2[]): void {
@@ -45155,6 +45370,14 @@ export class World {
     if (this.time < a.slamIcdUntil) return;
     const frac = impactFrac(speed, a.effectiveWeight()) * (caster ? impactScale(caster, p.inst) : 1);
     if (frac <= 0) return;
+    // Shoving or bowling a body into an Iron-Banded Ossuary Casket or Waystone
+    // smashes it with heavy impact!
+    for (const d of this.doodadsNear(a.pos.x, a.pos.y, a.radius + 24)) {
+      if (!d.curioStrikeId || d.gone || !sameStory(a, d)) continue;
+      if (dist(a.pos, d.pos) <= a.radius + d.radius + 14) {
+        onCurioDoodadStruck(this.zoneActivitiesHost(), d, caster ?? a, 'physical', true);
+      }
+    }
     a.slamIcdUntil = this.time + MASS_CFG.impact.icdSec;
     const out: { clamped?: boolean } = {};
     const taken = mitigateTyped(a, { physical: frac * a.maxLife() }, { out });
@@ -47873,6 +48096,7 @@ export class World {
       // banked AFTER any discharge above, so one blow pops the old spear
       // and plants the next (the inverse Echoing Might).
       if (dealt > 0 && depth === 0 && !target.dead && target.life > 0) {
+        if (target.defId === 'gilded_scuttler') onTreasureCritterDamaged(this.zoneActivitiesHost(), target);
         const ip = caster.sheet.get('impalePower', packet.tags, extra);
         const phys = packet.amounts.physical ?? 0;
         if (ip > 0 && phys > 0) {
@@ -49345,6 +49569,7 @@ export class World {
         if (rider.procId && PROCS[rider.procId]) {
           this.executeProc(PROCS[rider.procId], caster, inst, target, 1);
         }
+        onCurioCoatedHit(this.zoneActivitiesHost(), bid, caster, target);
         caster.consumeBuffStacks(bid, 1);
         // The procCue material follows the actually consumed rider to its victim.
         noteProcCue(target, buffProcCue(b.def), 'release', 'rider:' + bid);
@@ -51826,6 +52051,9 @@ export class World {
   }
 
   private rewardCombatDeath(actor: Actor, killer?: Actor): void {
+    if (actor.defId === 'gilded_scuttler' || actor.defId === 'jewel_beetle') {
+      onTreasureCritterKilled(this.zoneActivitiesHost(), actor);
+    }
     // RUPTURE SEED: detonates on death and spreads active DoTs to nearby foes.
     if (actor.ruptureSeed) this.detonateRuptureSeed(actor);
     // FERAL DRAUGHT: slaying foes during Beast Form counts toward clearing Hangover.
@@ -57453,6 +57681,8 @@ export class World {
     this.updateShrines();
     this.updateAltars(dt);
     this.updateChests(dt);
+    updateSpringWells(this.zoneActivitiesHost(), dt);
+    updateFieldCurios(this.zoneActivitiesHost(), dt);
 
     this.updateLeaps(dt);
     this.updateWorms(dt);
@@ -58315,6 +58545,8 @@ export class World {
     // corpseTargetsView read exactly what the ticks fire on).
     for (const r of this.reviveTargetsView()) put(r.pos, r.frac, r.kind);
     for (const c of this.corpseTargetsView()) put(c.pos, c.frac, c.kind);
+    for (const w of wellDwellTargets(this.zoneActivitiesHost())) put(w.pos, w.frac, w.kind);
+    for (const fc of curioDwellTargets(this.zoneActivitiesHost())) put(fc.pos, fc.frac, fc.kind);
     return out;
   }
 
@@ -65399,6 +65631,9 @@ export class World {
   /** Imbuement rounds: every consumeOnUse buff whose tag gate matches this
    *  skill spends ONE stack per real use; the last round ends the buff. */
   private consumeAmmunition(caster: Actor, def: SkillDef): void {
+    if (def.tags.includes('flask')) {
+      onCurioFlaskSipped(this.zoneActivitiesHost(), caster);
+    }
     for (const [id, buff] of [...caster.buffs]) {
       const c = (buff.def as BuffEffect).consumeOnUse;
       if (!c) continue;
@@ -66826,6 +67061,9 @@ export class World {
           // give. Flight continues unless the kind also blocks shots (a
           // secret wall stops the arrow THAT opened it).
           const br = doodadRuleOf(o.kind).brittle;
+          if (o.curioStrikeId && !o.gone && this.projTouches(p, o.pos.x, o.pos.y, o.radius)) {
+            this.strikeCurioDoodad(o, p.caster ?? null, p.inst, p.conductElem);
+          }
           if (br && !o.gone && br.on.includes('hit')
             && this.projTouches(p, o.pos.x, o.pos.y, o.radius)) {
             this.popBrittle(o, p.caster ?? null, p.pos); // the arrow's seat = the strike point
@@ -69039,6 +69277,7 @@ export class World {
     // (annexReveal is idempotent). Silent — the pop's own flash at the
     // WALL is the tell; the reveal pulse would fire in still-unseen space.
     if (d.annex) this.annexReveal(d.annex, { silent: true });
+    if (d.curioCoverId) onCurioBrittlePopped(this.zoneActivitiesHost(), d);
     const br = doodadRuleOf(d.kind).brittle;
     if (!br) return;
     const color = br.color ?? '#c8b89a';

@@ -256,6 +256,7 @@ import './vis/paintersSea'; // side-effect: the ship-deck kit + ghost hull regis
 import './vis/paintersGarden'; // side-effect: the Garden kit's painters register
 import './vis/paintersGrove'; // side-effect: the Grove kit's painters register
 import './vis/paintersWarfront'; // side-effect: the Warfront kit's painters register
+import './vis/paintersFieldCurios'; // side-effect: Biome Wells & Field Curios painters register
 import { drawAmbientFx } from './vis/ambientFx';
 import { WEATHER_DEFS, type WeatherKind } from '../world/weather';
 import { foldZoneWash } from '../world/zoneWash';

@@ -19850,6 +19850,39 @@ export const MONSTERS: Record<string, MonsterDef> = {
       move: { style: 'juke', hookEvery: [0.5, 1.0], hookArc: 1.4, freezeChance: 0.5, freeze: [0.6, 1.2] },
     },
   },
+  // Flushed from glitter-hoard stones and logs: panics, jukes away, sheds orbs
+  // when struck, and bursts in a hoard payout if felled before burrowing free.
+  gilded_scuttler: {
+    id: 'gilded_scuttler', name: 'Gilded Scuttler',
+    color: '#f0c44c', shape: 'oval', radius: 10, material: 'chitin', look: 'gilded_scuttler',
+    base: { life: 72, moveSpeed: 215, evasion: 30, armor: 20, mana: 0 },
+    skills: [], xp: 14, tag: 'critter', faction: 'beast', tags: ['beast'],
+    detection: 0.35, drops: 1,
+    light: { radius: -2.0, color: '#ffe066', intensity: 0.22, flicker: 1.6 },
+    scaleVariance: [0.95, 1.12],
+    brain: {
+      type: 'basic',
+      morale: { skittish: { radius: 260, duration: [2.2, 3.6] } },
+      move: { style: 'juke', hookEvery: [0.28, 0.55], hookArc: 1.35 },
+    },
+  },
+  // Tiny faceted beetles scattered from disturbed logs, stones, and caskets:
+  // tender enough to squish underfoot (`ratio: 1.5`) in a cascade of sparks.
+  jewel_beetle: {
+    id: 'jewel_beetle', name: 'Jewel Beetle',
+    color: '#4de8b0', shape: 'oval', radius: 5.5, material: 'chitin', look: 'jewel_beetle',
+    base: { life: 6, moveSpeed: 155, evasion: 20, armor: 0, mana: 0 },
+    skills: [], xp: 2, tag: 'critter', faction: 'beast', tags: ['beast'],
+    squish: { ratio: 1.5, color: '#5ef2b8' },
+    detection: 0.25, drops: 0,
+    scaleVariance: [0.85, 1.18],
+    brain: {
+      type: 'basic',
+      morale: { skittish: { radius: 190, duration: [1.5, 2.6] } },
+      move: { style: 'juke', hookEvery: [0.25, 0.5], hookArc: 1.5 },
+      behavior: { flock: { kin: 'def', radius: 130, cohesion: 0.5, alignment: 0.6, separation: 1.2, weave: 1.6, erratic: 1.3 } },
+    },
+  },
   // The soul minnow: a sliver of someone, still swimming — the River of
   // Souls keeps SHOALS, and they school like memory: close, silent, lit.
   soul_minnow: {

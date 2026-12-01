@@ -728,6 +728,8 @@ export interface StateSnapshot {
    *  dries: the whole-ground common case ships zero bytes (absent == the
    *  pre-evap wire, byte for byte). */
   ev?: EvapW[];
+  /** Dynamic Biome-Wells & Field-Curio doodad reconciliation (20 Hz upsert/retire). */
+  cn?: CurioNetDoodadW[];
   /** THE ENTRY FREEZE's mid-visit wire (World.freezeStandingWater): 1 while a
    *  Deepwinter front holds the host's zone. Join/entry guests already meet
    *  frozen KINDS on the one-shot zone list (the host materializes before
@@ -1131,8 +1133,72 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     lt: liteOf(world),
     fell: fellOf(world),
     ev: evapOf(world),
+    cn: curioNetOf(world),
     dwf: world.frostHeld() ? 1 : undefined,
   };
+}
+
+export interface CurioNetDoodadW {
+  i: string;
+  x: number;
+  y: number;
+  r: number;
+  k: string;
+  rot?: number;
+  t?: number;
+  /** Active dwell invitation & progress [frac, transitKind] for co-op guests. */
+  dw?: [number, string];
+}
+
+function curioNetDwellOf(world: World): Map<Doodad, [number, string]> | undefined {
+  if (!world.springWells.length && !world.fieldCurios.length) return undefined;
+  let map: Map<Doodad, [number, string]> | undefined;
+  const set = (d: Doodad, frac: number, kind: string): void => {
+    (map ??= new Map()).set(d, [Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 1000, kind]);
+  };
+  for (const sw of world.springWells) {
+    if (sw.charges > 0 && world.time >= sw.cooldownUntil) {
+      set(sw.doodad, sw.dwell / 0.5, `well:${sw.def.id}`);
+    }
+  }
+  for (const fc of world.fieldCurios) {
+    if (fc.kind === 'ritual_altar' && fc.ritual && fc.memoState === 1 && !fc.ritual.trialActive) {
+      set(fc.doodad, fc.dwell / 0.85, 'curio:ritual_altar');
+    } else if (fc.kind === 'shallow_grave' && fc.grave?.crowsFlushed && fc.memoState < 2) {
+      set(fc.doodad, fc.dwell / 1.05, 'curio:shallow_grave');
+    } else if (fc.kind === 'alchemist_still' && fc.still && fc.memoState < 2) {
+      set(fc.doodad, fc.dwell / 0.75, 'curio:alchemist_still');
+    } else if (fc.kind === 'weapon_rack' && fc.rack && fc.memoState < 2) {
+      set(fc.doodad, fc.dwell / 0.55, 'curio:weapon_rack');
+    } else if (fc.kind === 'wayfarer_hearth' && fc.hearth && !fc.hearth.lit) {
+      set(fc.doodad, fc.dwell / 0.65, 'curio:wayfarer_hearth');
+    } else if (fc.kind === 'blood_chalice' && fc.chalice && fc.chalice.taps < 3 && world.time >= fc.chalice.cooldownUntil) {
+      set(fc.doodad, fc.dwell / 0.7, 'curio:blood_chalice');
+    } else if (fc.kind === 'sinking_coffer' && fc.coffer?.state === 'sinking') {
+      set(fc.doodad, fc.dwell / 0.65, 'curio:sinking_coffer');
+    }
+  }
+  return map;
+}
+
+function curioNetOf(world: World): CurioNetDoodadW[] | undefined {
+  let out: CurioNetDoodadW[] | undefined;
+  const dwells = curioNetDwellOf(world);
+  for (const d of world.doodads) {
+    if (!d.curioNetId || d.gone) continue;
+    const dw = dwells?.get(d);
+    (out ??= []).push({
+      i: d.curioNetId,
+      x: Math.round(d.pos.x),
+      y: Math.round(d.pos.y),
+      r: Math.round(d.radius * 10) / 10,
+      k: d.kind,
+      ...(d.rot !== undefined ? { rot: Math.round(d.rot * 100) / 100 } : {}),
+      ...(d.tier ? { t: d.tier } : {}),
+      ...(dw ? { dw } : {}),
+    });
+  }
+  return out;
 }
 
 /** The rampage fabric's felled rows (undefined while the ground stands whole
@@ -1288,6 +1354,57 @@ let MINION_OWNER: Actor | null = null;
  *  can never be retired by absence. Keyed to the applied zone: a hop drops
  *  the ledger whole (stale keys can never retire a fresh zone's ground). */
 const EVAP_LEDGER = new WeakMap<World, { zone: string | null; byKey: Map<string, Doodad> }>();
+const CURIO_NET_LEDGER = new WeakMap<World, { zone: string | null; byId: Map<string, Doodad> }>();
+
+function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | undefined): void {
+  let led = CURIO_NET_LEDGER.get(world);
+  if (led && led.zone !== world.appliedZoneId) led = undefined;
+  if (!led && !rows?.length) return;
+  if (!led) {
+    led = { zone: world.appliedZoneId, byId: new Map() };
+    CURIO_NET_LEDGER.set(world, led);
+  }
+  const listed = new Set<string>();
+  let changed = false;
+  for (const row of rows ?? []) {
+    listed.add(row.i);
+    let d = led.byId.get(row.i);
+    if (!d) {
+      d = {
+        pos: { x: row.x, y: row.y },
+        radius: row.r,
+        kind: row.k as Doodad['kind'],
+        curioNetId: row.i,
+        ...(row.rot !== undefined ? { rot: row.rot } : {}),
+        ...(row.t !== undefined ? { tier: row.t } : {}),
+        ...(row.dw ? { curioNetDwell: { frac: row.dw[0], kind: row.dw[1] } } : {}),
+      };
+      world.doodads.push(d);
+      led.byId.set(row.i, d);
+      changed = true;
+    } else {
+      if (d.kind !== row.k || d.radius !== row.r) {
+        d.kind = row.k as Doodad['kind'];
+        d.radius = row.r;
+        changed = true;
+      }
+      d.curioNetDwell = row.dw ? { frac: row.dw[0], kind: row.dw[1] } : undefined;
+    }
+  }
+  for (const [id, d] of led.byId) {
+    if (listed.has(id)) continue;
+    led.byId.delete(id);
+    const di = world.doodads.indexOf(d);
+    if (di !== -1) {
+      world.doodads.splice(di, 1);
+      changed = true;
+    }
+  }
+  if (changed) {
+    world.markDoodadsChanged();
+    world.rebuildClientTerrain();
+  }
+}
 
 /** Converge the client's drying ground on the host's rows (the wells idiom —
  *  mint/restate/retire; idempotent, self-healing at 20 Hz). A free function,
@@ -1414,6 +1531,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     // THE EVAPORATING GROUND — same idiom, same guard: the guest's drying
     // pieces shrink and retire exactly where (and as fast as) the host's do.
     applyNetEvap(world, snap.ev);
+    applyNetCurioDoodads(world, snap.cn);
     // THE ENTRY FREEZE's mid-visit wire — same guard: while the host's front
     // holds this zone (dwf), run the SAME registry swap the host ran over our
     // own replicated doodads, so a guest standing in a zone the marching
@@ -1952,7 +2070,7 @@ export function serializeZone(world: World): ZoneMsg {
     // Pooled LIGHTWELLS are excluded on purpose: they ride the per-tick
     // wells channel EXCLUSIVELY (a copy here would arrive stateless and
     // duplicate the reconciled one).
-    doodads: world.doodads.filter(d => !d.well && !world.titans.owns(d)).map(d => ({ p: v2(d.pos), r: d.radius, kind: d.kind, tier: d.tier || undefined, dir: d.dir, shallow: d.shallow, rot: d.rot, adorn: d.adorn, door: d.door, hitbox: d.hitbox, hollow: d.hollow, annex: d.annex, wild: d.wild, fall: d.fall })),
+    doodads: world.doodads.filter(d => !d.well && !d.curioNetId && !world.titans.owns(d)).map(d => ({ p: v2(d.pos), r: d.radius, kind: d.kind, tier: d.tier || undefined, dir: d.dir, shallow: d.shallow, rot: d.rot, adorn: d.adorn, door: d.door, hitbox: d.hitbox, hollow: d.hollow, annex: d.annex, wild: d.wild, fall: d.fall })),
     exits: world.exits.map(e => ({ p: v2(e.pos), r: e.radius, to: e.to, label: e.label, b: e.boundary })),
     waypoint: world.waypointPos ? v2(world.waypointPos) : null,
     walk: world.walk instanceof GridWalkField ? world.walk.pack() : null,

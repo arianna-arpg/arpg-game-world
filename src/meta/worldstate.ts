@@ -171,6 +171,10 @@ export interface SavedZoneMemory {
    *  placement order (harvestSpent — 1 = the rite was armed; a shattered
    *  node stays shattered for the memory's life). */
   harvestSpent?: number[];
+  /** Biome-Morphing Wells remaining charges (0..2) in placement order. */
+  springWellCharges?: number[];
+  /** Field Curio lifecycle codes (0 = untouched, 1 = uncovered, 2 = spent). */
+  fieldCurioStates?: number[];
   /** PROCESSION zones: the escort's stand at capture (see the engine's
    *  ZoneMemory.procession — lost flag, cart spot + life, march origin,
    *  pinned crossing). */
