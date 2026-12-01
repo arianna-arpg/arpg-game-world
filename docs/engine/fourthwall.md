@@ -39,8 +39,14 @@ FREEZES where the status found it: stamped once at the rising edge onto
 beside the other status states, cleared at the falling edge. The camera pins
 to the stamped rect's center — BELOW the cinematic eye (a running scene owns
 the camera outright), ABOVE the couch fit and the ordinary follow; the couch
-zoom still breathes, the walls stand. Zone landings clear stamped rects (a
-surviving lock re-stamps fresh walls on arrival ground). The lock's tell is
+zoom still breathes, the walls stand. When the lock falls, `stepCameraLockRelease`
+(`render/camera.ts`, `CAMERA_CFG.lockRelease`) glides the camera from the
+released lock center back onto the live follow target along a zero-jerk cosine
+S-curve in offset space for motion comfort (`Settings.skillCameraSmooth = true`,
+default `SMOOTH` under `Options → Display & motion → Art Camera Return`;
+`SNAP` restores the instant 1-frame snap). Zone landings clear stamped rects
+and reset any in-flight release glide (a surviving lock re-stamps fresh walls
+on arrival ground). The lock's tell is
 the `'framecage'` screen-fx kind (render/screenFx.ts — a thin glassy rim
 breathing at the screen's very edge, worn by the `caroming` status): the one
 overlay whose referent literally IS the screen edge, so the anchored-sky
