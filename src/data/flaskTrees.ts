@@ -153,10 +153,10 @@ export const FLASK_TREES: Record<string, SkillTreeSpec> = {
   ], [ready('stone_practice', 'Loose Stopper', 0.1), n('stone_hold', 'Seasoned Stone', '8% increased buff duration.', [mod('effectDuration', 'increased', 0.08)])]),
 
   antidote_flask: flaskTree([
-    [rider(n('green_company', 'Clean Company', 'Also removes 2 harmful status effects from allies within 200 radius.'), 'flask_clean_company'),
+    [rider(n('green_company', 'Clean Company', 'Also removes 2 harmful status effects from allies within 145 radius.'), 'flask_clean_company'),
       [spread('green_circle', 'Wide Dispensary'),
-        b(n('green_bless', 'Clean Shelter', 'Grants allies within 200 radius 12% less damage taken for 4 seconds.'), 'green_bless', [mod('damageTaken', 'more', -0.12)], { duration: 4, affects: 'allies', radius: 200 }),
-        b(n('green_feet', 'Get Them Moving', 'Also grants affected allies 20% increased movement speed.'), 'green_bless', [mod('moveSpeed', 'increased', 0.2)], { duration: 4, affects: 'allies', radius: 200 })],
+        b(n('green_bless', 'Clean Shelter', 'Grants allies within 145 radius 12% less damage taken for 4 seconds.'), 'green_bless', [mod('damageTaken', 'more', -0.12)], { duration: 4, affects: 'allies', radius: 145 }),
+        b(n('green_feet', 'Get Them Moving', 'Also grants affected allies 20% increased movement speed.'), 'green_bless', [mod('moveSpeed', 'increased', 0.2)], { duration: 4, affects: 'allies', radius: 145 })],
       [tap(n('green_supply', 'Supply the Ward', 'Gains 1 charge every 10 seconds while equipped.'), 'flask_antidote', 10, 2),
         reserve('green_spares', 'Spare Bandages'),
         ready('green_rounds', 'Hospital Rounds', 0.5)]],

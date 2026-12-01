@@ -37,7 +37,7 @@ export const NATIVE_PASSIVE_SCHOOLS:Record<string,PassiveChoiceOption[]>={
     power('patient_channel','Patient Channel','While channeling, take 8% less damage and gain 20% increased energy-shield recharge rate.',mod('damageTaken','more',-.08,undefined,'channeling'),mod('esRechargeRate','increased',.20,undefined,'channeling')),
   ],
   host:[
-    event('parting_blessing','Parting Blessing','When one of your minions dies, heal allies near its corpse for 4 (+1 per level) life.',{trigger:'minionDeath',icd:4,effect:{type:'delayedBurst',at:'target',delay:.4,radius:110,healAllies:{base:4,perLevel:1}}}),
+    event('parting_blessing','Parting Blessing','When one of your minions dies, heal allies near its corpse for 4 (+1 per level) life.',{trigger:'minionDeath',icd:4,effect:{type:'delayedBurst',at:'target',delay:.4,radius:74,healAllies:{base:4,perLevel:1}}}),
     event('summoners_breath','Summoner\'s Breath','Using a summon art restores 5% of maximum mana.',{trigger:'cast',tags:['summon'],icd:4,effect:{type:'restore',resource:'mana',pctMax:.05}}),
     power('sheltered_brood','Sheltered Brood','Summoned minions take 10% less damage and deal 8% less damage.',mod('minionDamageTaken','more',-.10),mod('minionDamage','more',-.08)),
     power('host_fortitude','Fortitude of the Host','+8 maximum poise, plus +2 maximum poise per active minion.',mod('poise','flat',8),gaugeMod('poise','flat',2,'minions')),
@@ -70,7 +70,7 @@ export const NATIVE_PASSIVE_SCHOOLS:Record<string,PassiveChoiceOption[]>={
   ],
   chorus:[
     event('verse_reservoir','Verse Reservoir','Gaining a Verse charge restores 3% of maximum mana.',{trigger:'chargeGain',charge:'verse',icd:2,effect:{type:'restore',resource:'mana',pctMax:.03}}),
-    event('song_of_return','Song of Return','Using a song art heals nearby allies for 3 (+1 per level) life.',{trigger:'cast',tags:['song'],icd:5,effect:{type:'delayedBurst',at:'self',delay:.5,radius:110,healAllies:{base:3,perLevel:1}}}),
+    event('song_of_return','Song of Return','Using a song art heals nearby allies for 3 (+1 per level) life.',{trigger:'cast',tags:['song'],icd:5,effect:{type:'delayedBurst',at:'self',delay:.5,radius:74,healAllies:{base:3,perLevel:1}}}),
     power('gathered_warmth','Gathered Warmth','10% increased healing power. Regenerate 0.2 life per second per nearby ally.',gaugeMod('lifeRegen','flat',.2,'allies:near'),mod('healPower','increased',.10)),
     power('mercy_lingers','Mercy Lingers','10% increased ward gained. Ward loses 10 fewer percentage points per second if you have been healed recently.',mod('wardDecay','flat',-.10,undefined,'recentlyHealed'),mod('wardGain','increased',.10)),
     power('verse_shelter','Verse Shelter','Gain +3 maximum energy shield per Verse charge; song arts cost 12% less mana.',gaugeMod('energyShield','flat',3,'charge:verse'),mod('manaCost','more',-.12,['song'])),

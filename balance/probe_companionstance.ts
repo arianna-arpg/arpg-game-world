@@ -339,7 +339,7 @@ try {
     check('An explicit Assault order lands on a passive beast', a.aiCommand?.kind === 'assault' && a.aiCommand.targetId === e.id);
     tick(s.w, 3, true);
     check('The order outranks the stance: the passive beast fights', e.life < before);
-    tick(s.w, 4, true);
+    tick(s.w, 4.5, true);
     check('The order lapses and the stance resumes: the beast heels, still passive', !a.aiCommand && orderOf(a) === 'passive' && heeled(a, s.p));
   }
   {

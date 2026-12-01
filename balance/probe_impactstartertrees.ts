@@ -129,7 +129,7 @@ try {
     check('Deep Skewer increases the real lodged bank at equal investment', plain.bank > 0 && deep.bank > plain.bank * 1.8);
     const pin = bank('pinning_spear', ['lodging_spear']);
     check('Lodging Spear actually primes Extraction and bleeding at range', pin.bank > 0 && pin.foe.statuses.some(st => st.id === 'bleed'));
-    const s = setup('skewer', ['raking_spear']), side = body(s.w, 30); side.pos.y += 55;
+    const s = setup('skewer', ['raking_spear']), side = body(s.w, 35); side.pos.y += 35;
     cast(s.w, s.inst); check('Raking Spear lodges steel outside the native narrow arc', side.statuses.some(st => st.id === 'impaled'));
   }
   {

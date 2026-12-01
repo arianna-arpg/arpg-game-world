@@ -15,7 +15,7 @@ export const IMPACT_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('cheap_maul', 'Cheap Maul', '35% reduced mana cost.', [mod('manaCost', 'increased', -0.35)]),
       n('hungry_maul', 'Hungry Maul', 'Leech 8% of hit damage as life.', [mod('lifeLeech', 'flat', 0.08)])],
   ], [
-    n('sundering_sweep', 'Sundering Sweep', 'Strikes in a 170-degree arc, but deals 25% less damage.', [mod('damage', 'more', -0.25)], { arcDeg: 170 }),
+    n('sundering_sweep', 'Sundering Sweep', 'Strikes in a 120-degree arc, but deals 25% less damage.', [mod('damage', 'more', -0.25)], { arcDeg: 120 }),
     [n('long_sweep', 'Long Sweep', '35% increased melee reach.', [mod('meleeReach', 'increased', 0.35)]),
       n('stunning_sweep', 'Stunning Sweep', '+30% chance to stun.', [mod('apply_stun', 'flat', 0.3)]),
       n('lodged_maul', 'Lodged Fragments', 'Impales enemies for 25% of physical hit damage.', [mod('impalePower', 'flat', 0.25)])],
@@ -123,7 +123,7 @@ export const IMPACT_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('feeding_skewer', 'Feeding Skewer', 'Recover life equal to 5% of bleed damage dealt by this art.', [mod('dotLeech_bleed', 'flat', 0.05)]),
       n('hungry_skewer', 'Hungry Skewer', 'Leech 8% of hit damage as life.', [mod('lifeLeech', 'flat', 0.08)])],
   ], [
-    n('raking_spear', 'Raking Spear', 'Strikes in a 150-degree arc, but deals 25% less damage.', [mod('damage', 'more', -0.25)], { arcDeg: 150 }),
+    n('raking_spear', 'Raking Spear', 'Strikes in a 105-degree arc, but deals 25% less damage.', [mod('damage', 'more', -0.25)], { arcDeg: 105 }),
     [n('wide_rake', 'Wide Rake', '30% increased melee reach.', [mod('meleeReach', 'increased', 0.3)]),
       n('stunning_rake', 'Stunning Rake', '+25% chance to stun.', [mod('apply_stun', 'flat', 0.25)]),
       n('heavy_rake', 'Heavy Rake', 'Deals 40% more poise damage.', [mod('poiseDamage', 'more', 0.4)])],
@@ -151,7 +151,7 @@ export const IMPACT_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], physical('pin')),
 
   spear_recall: tree([
-    n('rending_extraction', 'Rending Extraction', 'Extracts impales from enemies within 460 radius for 180% of stored damage, while returning spears carry 20% of stored damage as added physical damage. Costs 25% more mana.', [mod('manaCost', 'more', 0.25)], { recallImpales: { radius: 460, damageScale: 1.8, spearShare: 0.2 } }),
+    n('rending_extraction', 'Rending Extraction', 'Extracts impales from enemies within 240 radius for 180% of stored damage, while returning spears carry 20% of stored damage as added physical damage. Costs 25% more mana.', [mod('manaCost', 'more', 0.25)], { recallImpales: { radius: 240, damageScale: 1.8, spearShare: 0.2 } }),
     [n('far_extraction', 'Far Extraction', '30% increased extraction radius.', [mod('aoeRadius', 'increased', 0.3)]),
       n('ready_extraction', 'Ready Extraction', '40% increased cooldown recovery.', [mod('cooldownRecovery', 'increased', 0.4)]),
       n('cheap_extraction', 'Cheap Extraction', '35% reduced mana cost.', [mod('manaCost', 'increased', -0.35)])],
@@ -159,7 +159,7 @@ export const IMPACT_STARTER_TREES: Record<string, SkillTreeSpec> = {
       buff(n('mending_resolve', 'Mending Resolve', 'While active, regenerate 3 life per second.'), 'steel_resolve', { mods: [mod('lifeRegen', 'flat', 3)] }),
       n('lasting_resolve', 'Lasting Resolve', '50% increased buff duration.', [mod('effectDuration', 'increased', 0.5)])],
   ], [
-    n('crossing_steel', 'Crossing Steel', 'Extracts impales from enemies within 460 radius for 70% of stored damage, while returning spears carry 110% of stored damage as added physical damage to enemies in their path.', undefined, { recallImpales: { radius: 460, damageScale: 0.7, spearShare: 1.1 } }),
+    n('crossing_steel', 'Crossing Steel', 'Extracts impales from enemies within 240 radius for 70% of stored damage, while returning spears carry 110% of stored damage as added physical damage to enemies in their path.', undefined, { recallImpales: { radius: 240, damageScale: 0.7, spearShare: 1.1 } }),
     [buff(n('retrievers_stride', "Retriever's Stride", 'Grants 30% increased movement speed for 3 seconds when cast.', undefined, { tags: { add: ['buff', 'duration'] } }), 'retrievers_stride', { duration: 3, mods: [mod('moveSpeed', 'increased', 0.3)] }),
       buff(n('retrievers_tempo', "Retriever's Tempo", 'While active, gain 20% increased attack speed.'), 'retrievers_stride', { mods: [mod('attackSpeed', 'increased', 0.2)] }),
       n('lasting_retrieval', 'Lasting Retrieval', '50% increased buff duration.', [mod('effectDuration', 'increased', 0.5)])],

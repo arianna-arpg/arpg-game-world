@@ -137,7 +137,7 @@ try {
     const a = summon(t);
     check('worn frame protects rear and sides with a forward opening', !!a.summonShell && a.shellGuard?.side === 'rear' && a.shellGuard.arcDeg === 300);
     check('worn guardian selects its articulated bone anatomy', a.shellGuard?.shellVisual === 'ossuary');
-    check('worn strike has shorter authored reach', a.skills.some(s => s?.def.id === 'frame_marrow_sweep' && s.def.delivery.type === 'cone' && s.def.delivery.range === 85));
+    check('worn strike has shorter authored reach', a.skills.some(s => s?.def.id === 'frame_marrow_sweep' && s.def.delivery.type === 'cone' && s.def.delivery.range === 58 && s.def.delivery.range < (SKILLS.marrow_sweep.delivery as { range: number }).range));
     const slots = t.p.summonToggles.get(t.host.def.id)!.slots;
     step(t.w, 10);
     check('extra reserved slots consolidate into one stronger worn frame', slots === 3 && a.frameState?.reservedSlots === 3 && t.w.actors.filter(x => !x.dead && x.summonInst === t.host).length === 1);

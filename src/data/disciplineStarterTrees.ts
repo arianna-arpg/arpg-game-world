@@ -11,7 +11,7 @@ const wide = (id: string) => n(id, 'Carry the Force', '30% increased area radius
 
 export const DISCIPLINE_STARTER_TREES: Record<string, SkillTreeSpec> = {
   mantra_strike: tree([
-    n('flowing_palm', 'Flowing Palm', 'Strikes in a 240-degree arc, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 240 }),
+    n('flowing_palm', 'Flowing Palm', 'Strikes in a 175-degree arc, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 175 }),
     [n('long_palm', 'Open Circle', '35% increased melee reach.', [mod('meleeReach', 'increased', 0.35)]),
       n('mending_palm', 'Shared Breath', 'Gain 3 life on hit.', [mod('lifeOnHit', 'flat', 3)]),
       n('stunning_palm', 'Unsteady Circle', '+30% chance to stun.', [mod('apply_stun', 'flat', 0.3)])],

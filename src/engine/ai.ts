@@ -2483,12 +2483,14 @@ function hitReach(actor: Actor): number {
 function skillAIRange(actor: Actor, inst: SkillInstance): number {
   const ai = inst.def.ai;
   if (!ai) return 0;
-  if (!ai.rangeStat) return ai.range;
+  const meleeBodyGirth = inst.def.delivery.type === 'melee' ? Math.max(0, actor.radius - 20) : 0;
+  const baseRange = ai.range + meleeBodyGirth;
+  if (!ai.rangeStat) return baseRange;
   const extra = instanceMods(inst);
   if (extra.length === 0 && !actor.sheet.hasTaggedMods(ai.rangeStat)) {
-    return ai.range * actor.sheet.get(ai.rangeStat);
+    return baseRange * actor.sheet.get(ai.rangeStat);
   }
-  return ai.range * actor.sheet.get(ai.rangeStat, skillContextTags(inst), extra);
+  return baseRange * actor.sheet.get(ai.rangeStat, skillContextTags(inst), extra);
 }
 
 /** The authored distance comfort for one skill at a distance: SkillPolicy.bands as a

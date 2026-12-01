@@ -35,7 +35,7 @@ export const PRECISION_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('certain_reopening', 'Certain Reopening', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)]),
       n('frugal_reopening', 'Frugal Reopening', '35% reduced mana cost.', [mod('manaCost', 'increased', -0.35)])],
   ], [
-    n('crimson_execution', 'Crimson Execution', 'Hits deal splash damage in a 65 radius, but deal 20% less damage.', [mod('splashRadius', 'flat', 65), mod('damage', 'more', -0.2)], { tags: { add: ['aoe'] } }),
+    n('crimson_execution', 'Crimson Execution', 'Hits deal splash damage in a 44 radius, but deal 20% less damage.', [mod('splashRadius', 'flat', 44), mod('damage', 'more', -0.2)], { tags: { add: ['aoe'] } }),
     [n('wide_execution', 'Wide Execution', '35% increased area radius.', [mod('aoeRadius', 'increased', 0.35)]),
       n('final_execution', 'Final Execution', 'Culls enemies below 12% life.', [mod('cullThreshold', 'flat', 0.12)]),
       n('hungry_execution', 'Hungry Execution', 'Leech 8% of hit damage as life.', [mod('lifeLeech', 'flat', 0.08)])],
@@ -161,7 +161,7 @@ export const PRECISION_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('staggering_hook', 'Staggering Hook', '+30% chance to stun.', [mod('apply_stun', 'flat', 0.3)]),
       n('hungry_hook', 'Hungry Hook', 'Leech 10% of hit damage as life.', [mod('lifeLeech', 'flat', 0.1)])],
   ], [
-    n('clearing_hook', 'Clearing Hook', 'Strikes in a 150-degree arc, but deals 15% less damage.', [mod('damage', 'more', -0.15)], { arcDeg: 150 }),
+    n('clearing_hook', 'Clearing Hook', 'Strikes in a 105-degree arc, but deals 15% less damage.', [mod('damage', 'more', -0.15)], { arcDeg: 105 }),
     [n('long_hook', 'Long Hook', '40% increased melee reach.', [mod('meleeReach', 'increased', 0.4)]),
       n('broad_hook', 'Broad Hook', '30% increased arc width.', [mod('swingArc', 'increased', 0.3)]),
       n('certain_hook', 'Certain Hook', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)])],

@@ -116,7 +116,7 @@ try {
     body.pos.x = p.pos.x + 38; body.tier = p.tier + 1; launch(w, jab); check('melee release respects story separation', !body.summonReform);
     body.tier = p.tier; const owner = body.owner; body.owner = w.createMonster('zombie', 1, 'player'); launch(w, jab);
     check('another owner cannot release your stones', !body.summonReform); body.owner = owner;
-    const cross = makeSkillInstance(SKILLS.cross_jab, 1); body.pos.x = p.pos.x + 60; launch(w, cross);
+    const cross = makeSkillInstance(SKILLS.cross_jab, 1); body.pos.x = p.pos.x + 34; launch(w, cross);
     check('Cross Jab uses its real band footprint to release stones', !!body.summonReform);
   }
   {

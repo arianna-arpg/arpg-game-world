@@ -365,7 +365,7 @@ const packRun = (id: string, n: number, seconds: number):
 {
   const gaps = (id: string, seconds: number): number[] => {
     const post = mkPost();
-    const m = spawnAt(id, 60);
+    const m = spawnAt(id, 45);
     const casts: number[] = [];
     let lastAt = -1;
     for (let f = 0; f < seconds * 60; f++) {
@@ -373,7 +373,7 @@ const packRun = (id: string, n: number, seconds: number):
       w.update(DT);
       const at = m.aiLastSkill?.at ?? -1;
       if (at >= 0 && at !== lastAt) { casts.push(at); lastAt = at; }
-      m.pos = vec(C.x + 60, C.y);
+      m.pos = vec(C.x + 45, C.y);
       post.pos = vec(C.x, C.y);
       post.life = post.maxLife();
     }
@@ -404,7 +404,7 @@ const packRun = (id: string, n: number, seconds: number):
     for (let i = 0; i < trials; i++) {
       const post = mkPost();
       prep(post);
-      const p = firstPick(id, 45, post);
+      const p = firstPick(id, 34, post);
       if (p === 'thunderclap') claps++;
       despawn(post);
     }

@@ -669,8 +669,8 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
   if (anvilRack && casketTarget) {
     anvilRack.pos = vec(380, 620);
     anvilRack.doodad.pos = vec(380, 620);
-    casketTarget.pos = vec(606, 620);
-    casketTarget.doodad.pos = vec(606, 620);
+    casketTarget.pos = vec(590, 620);
+    casketTarget.doodad.pos = vec(590, 620);
     w.fieldCurios = [anvilRack, casketTarget];
     w.doodads = [anvilRack.doodad, casketTarget.doodad];
     w.markDoodadsChanged();

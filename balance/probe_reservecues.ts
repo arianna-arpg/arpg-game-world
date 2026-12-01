@@ -76,7 +76,8 @@ function rig() {
   inst.def = { ...inst.def, innateMods: [mod('aoeRadius', 'more', 0.5), mod('damage', 'more', 1)] };
   p.sheet.removeSource('reserve-rig');
   const geo = poolVentRead(p, inst)!;
-  check('world cue uses the exact scoped damage radius and rate', near(poolCueRows(p)[0].radius, geo.radius) && near(poolCueRows(p)[0].rate, geo.rate) && geo.radius > 170);
+  const baseVenomRadius = SKILLS.venomous_aura.pool!.release.radius;
+  check('world cue uses the exact scoped damage radius and rate', near(poolCueRows(p)[0].radius, geo.radius) && near(poolCueRows(p)[0].rate, geo.rate) && geo.radius > baseVenomRadius);
   e.pos = { x: p.pos.x + geo.radius + e.radius - 0.1, y: p.pos.y };
   const outside = w.createMonster('zombie', 1, 'enemy'); outside.tier = p.tier; outside.pos = { x: p.pos.x + geo.radius + outside.radius + 0.1, y: p.pos.y }; w.actors.push(outside);
   // The authored activation release is separate from the continuous vent.

@@ -24,7 +24,7 @@ export const CONTROL_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], n('spike_practice', 'Spike Practice', '15% increased physical damage.', [mod('damage', 'increased', 0.15, ['physical'])])),
 
   aftershock_snare: tree([
-    n('sensitive_tripplate', 'Sensitive Tripplate', 'Doubles trigger radius to 110, but deals 15% less damage.', [mod('damage', 'more', -0.15)], { construct: { range: 110, castSkillId: 'snare_shock' } }),
+    n('sensitive_tripplate', 'Sensitive Tripplate', 'Doubles trigger radius to 76, but deals 15% less damage.', [mod('damage', 'more', -0.15)], { construct: { range: 76, castSkillId: 'snare_shock' } }),
     [n('broad_tripplate', 'Broad Tripplate', '35% increased blast and aftershock radius.', [mod('aoeRadius', 'increased', 0.35)]),
       n('stunning_tripplate', 'Stunning Tripplate', '+25% chance to stun.', [mod('apply_stun', 'flat', 0.25)]),
       n('heavy_tripplate', 'Heavy Tripplate', 'Deals 35% more poise damage.', [mod('poiseDamage', 'more', 0.35)])],
@@ -32,7 +32,7 @@ export const CONTROL_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('patient_tripplate', 'Patient Tripplate', '40% increased trap duration.', [mod('effectDuration', 'increased', 0.4)]),
       n('cheap_tripplate', 'Cheap Tripplate', '35% reduced mana cost.', [mod('manaCost', 'increased', -0.35)])],
   ], [
-    n('splinter_snare', 'Splinter Snare', 'Instead of a blast, triggers Fan of Blades toward the enemy that sprung the trap within 80 radius.', undefined, { construct: { range: 80, castSkillId: 'fan_of_blades' }, tags: { add: ['projectile'] } }),
+    n('splinter_snare', 'Splinter Snare', 'Instead of a blast, triggers Fan of Blades toward the enemy that sprung the trap within 56 radius.', undefined, { construct: { range: 56, castSkillId: 'fan_of_blades' }, tags: { add: ['projectile'] } }),
     [n('crowded_splinters', 'Crowded Splinters', 'Fires 2 additional blades.', [mod('projectileCount', 'flat', 2)]),
       n('piercing_splinters', 'Piercing Splinters', 'Blades pierce 2 additional enemies.', [mod('pierceCount', 'flat', 2)]),
       n('seeking_splinters', 'Seeking Splinters', 'Blades curve toward nearby enemies.', [mod('homingPower', 'flat', 1.5)])],
@@ -132,7 +132,7 @@ export const CONTROL_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], n('stasis_practice', 'Stasis Practice', '15% increased chaos damage.', [mod('damage', 'increased', 0.15, ['chaos'])])),
 
   torpor_field: tree([
-    n('deep_stillness', 'Deep Stillness', 'Slows enemy projectiles inside the dome to 10% speed and increases dome life to 80, but costs 25% more mana.', [mod('manaCost', 'more', 0.25)], { construct: { domeSlow: 0.1, life: 80, domeRadius: 140, maxActive: 1 } }),
+    n('deep_stillness', 'Deep Stillness', 'Slows enemy projectiles inside the dome to 10% speed and increases dome life to 80, but costs 25% more mana.', [mod('manaCost', 'more', 0.25)], { construct: { domeSlow: 0.1, life: 80, domeRadius: 92, maxActive: 1 } }),
     [n('sturdy_stillness', 'Sturdy Stillness', '50% increased dome life.', [mod('minionLife', 'increased', 0.5)]),
       n('wide_stillness', 'Wide Stillness', '35% increased dome radius.', [mod('aoeRadius', 'increased', 0.35)]),
       n('enduring_stillness', 'Enduring Stillness', '40% increased dome life.', [mod('minionLife', 'increased', 0.4)])],
@@ -140,7 +140,7 @@ export const CONTROL_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('lasting_stillness', 'Lasting Stillness', '40% increased dome duration.', [mod('effectDuration', 'increased', 0.4)]),
       n('cheap_stillness', 'Cheap Stillness', '35% reduced mana cost.', [mod('manaCost', 'increased', -0.35)])],
   ], [
-    n('pocket_seconds', 'Pocket Seconds', 'Allows up to 3 active domes, each with 90 radius and 40 life, slowing enemy projectiles to 30% speed.', undefined, { construct: { maxActive: 3, domeRadius: 90, life: 40, domeSlow: 0.3 } }),
+    n('pocket_seconds', 'Pocket Seconds', 'Allows up to 3 active domes, each with 62 radius and 40 life, slowing enemy projectiles to 30% speed.', undefined, { construct: { maxActive: 3, domeRadius: 62, life: 40, domeSlow: 0.3 } }),
     [n('wide_pockets', 'Wide Pockets', '30% increased dome radius.', [mod('aoeRadius', 'increased', 0.3)]),
       n('extra_pocket', 'Extra Pocket', '+1 maximum active dome.', [mod('constructMaxCount', 'flat', 1)]),
       n('strong_pockets', 'Strong Pockets', '40% increased dome life.', [mod('minionLife', 'increased', 0.4)])],

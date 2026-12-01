@@ -185,10 +185,10 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#d8b06a',
     manaCost: 2, cooldown: 0, useTime: 0.7,
     baseDamage: { physical: [7, 11] },
-    delivery: { type: 'melee', range: 55, arcDeg: 130 },
+    delivery: { type: 'melee', range: 40, arcDeg: 95 },
     effects: [{ type: 'damage' }],
     requirements: { strength: 12 },
-    ai: { range: 60, weight: 2 },
+    ai: { range: 44, weight: 2 },
   },
 
   heavy_strike: {
@@ -198,14 +198,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#e09040',
     manaCost: 4, cooldown: 2.5, useTime: 0.9,
     baseDamage: { physical: [16, 24] },
-    delivery: { type: 'melee', range: 50, arcDeg: 60 },
+    delivery: { type: 'melee', range: 34, arcDeg: 42 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.35 },
       { type: 'knockback', strength: 90 },
     ],
     requirements: { strength: 14 },
-    ai: { range: 55, weight: 3 },
+    ai: { range: 38, weight: 3 },
   },
 
   ground_slam: {
@@ -214,13 +214,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#b8865a',
     manaCost: 7, cooldown: 4, useTime: 0.9,
     baseDamage: { physical: [12, 18] },
-    delivery: { type: 'nova', radius: 95 },
+    delivery: { type: 'nova', radius: 62 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.3 },
     ],
     requirements: { strength: 24 },
-    ai: { range: 80, weight: 3 },
+    ai: { range: 54, weight: 3 },
   },
 
   // --- THE IRON BELL's verbs (worldboss 'iron_bell') -------------------------
@@ -318,7 +318,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#e05545',
     manaCost: 3, cooldown: 0, useTime: 0.6,
     baseDamage: { physical: [6, 9] },
-    delivery: { type: 'melee', range: 50, arcDeg: 90 },
+    delivery: { type: 'melee', range: 34, arcDeg: 60 },
     effects: [
       { type: 'damage' },
       {
@@ -329,7 +329,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'gainCharge', charge: 'fury', amount: 1, max: 5 },
     ],
     requirements: { strength: 10, dexterity: 14 },
-    ai: { range: 55, weight: 2 },
+    ai: { range: 38, weight: 2 },
   },
 
   whirlwind: {
@@ -342,10 +342,10 @@ export const SKILLS: Record<string, SkillDef> = {
     castMode: 'channel',
     channel: { interval: 0.45, move: 'slowed', moveFactor: 0.7, trackAim: false },
     baseDamage: { physical: [8, 12] },
-    delivery: { type: 'nova', radius: 75 },
+    delivery: { type: 'nova', radius: 48 },
     effects: [{ type: 'damage' }],
     requirements: { strength: 14, dexterity: 10 },
-    ai: { range: 65, weight: 2 },
+    ai: { range: 42, weight: 2 },
   },
 
   undertow: {
@@ -368,17 +368,17 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       // Each beat re-lays ONE worn suction field (exclusive + follow): the
       // current is continuous while held and eddies out ~0.6s after.
-      type: 'ground', radius: 95, castRange: 0,
+      type: 'ground', radius: 62, castRange: 0,
       lingerDuration: 0.6, tickInterval: 0.3,
       noImpact: true, exclusive: true, follow: true,
-      pull: 210, pullRadius: 300,
+      pull: 210, pullRadius: 195,
     },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 0.2 },
     ],
     requirements: { intelligence: 16, willpower: 12 },
-    ai: { range: 90, weight: 2 },
+    ai: { range: 58, weight: 2 },
   },
 
   // ============= The Drowned Court's verbs (sunken nobility) ===============
@@ -395,14 +395,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'cold'], color: '#6ac8d8',
     manaCost: 0, cooldown: 0, useTime: 0.5,
     baseDamage: { physical: [5, 8], cold: [3, 6] },
-    delivery: { type: 'melee', range: 58, arcDeg: 80 },
+    delivery: { type: 'melee', range: 40, arcDeg: 58 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'sodden', chance: 0.45 },
     ],
     requirements: { dexterity: 12, strength: 10 },
     minDropLevel: 8, dropWeight: 0.7,
-    ai: { range: 55, weight: 2 },
+    ai: { range: 42, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('attackSpeed', 'increased', 0.02)] },
   },
 
@@ -414,9 +414,9 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 11, cooldown: 7, useTime: 0.6,
     baseDamage: { cold: [6, 10], physical: [4, 7] },
     delivery: {
-      type: 'ground', radius: 85, castRange: 320,
+      type: 'ground', radius: 54, castRange: 320,
       lingerDuration: 0.7, tickInterval: 0.35,
-      pull: 180, pullRadius: 170,
+      pull: 180, pullRadius: 112,
     },
     effects: [
       { type: 'damage' },
@@ -452,11 +452,11 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'fire'], color: '#e8d8a8',
     manaCost: 4, cooldown: 0, useTime: 0.42,
     baseDamage: { physical: [6, 10], fire: [3, 6] },
-    delivery: { type: 'melee', range: 60, arcDeg: 70 },
+    delivery: { type: 'melee', range: 38, arcDeg: 52 },
     effects: [{ type: 'damage' }],
     requirements: { dexterity: 14 },
     minDropLevel: 7, dropWeight: 0.7,
-    ai: { range: 55, weight: 2 },
+    ai: { range: 40, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('attackSpeed', 'increased', 0.02)] },
   },
 
@@ -481,11 +481,11 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe', 'physical'], color: '#e8e0c8',
     manaCost: 10, cooldown: 6, useTime: 0.5,
     baseDamage: { physical: [9, 15] },
-    delivery: { type: 'nova', radius: 95 },
+    delivery: { type: 'nova', radius: 60 },
     effects: [{ type: 'damage' }],
     requirements: { strength: 14 },
     minDropLevel: 7, dropWeight: 0.7,
-    ai: { range: 70, weight: 2 },
+    ai: { range: 52, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11)] },
   },
 
@@ -496,11 +496,11 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe', 'physical'], color: '#d8b878',
     manaCost: 9, cooldown: 4, useTime: 0.55,
     baseDamage: { physical: [8, 13] },
-    delivery: { type: 'cone', range: 150, arcDeg: 55 },
+    delivery: { type: 'cone', range: 124, arcDeg: 42 },
     effects: [{ type: 'damage' }, { type: 'knockback', strength: 90 }],
     requirements: { intelligence: 12, dexterity: 10 },
     minDropLevel: 8, dropWeight: 0.7,
-    ai: { range: 130, weight: 2 },
+    ai: { range: 120, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('aoeRadius', 'increased', 0.03)] },
   },
 
@@ -551,7 +551,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'movement', 'physical'], color: '#d8b878',
     manaCost: 10, cooldown: 5, useTime: 0.3,
     baseDamage: { physical: [10, 16] },
-    delivery: { type: 'dash', distance: 240, speed: 860, width: 54 },
+    delivery: { type: 'dash', distance: 240, speed: 860, width: 36 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 130 },
@@ -588,14 +588,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe', 'fire', 'duration'], color: '#ffb64a',
     manaCost: 14, cooldown: 7, useTime: 0.65,
     baseDamage: { fire: [7, 12] },
-    delivery: { type: 'nova', radius: 130 },
+    delivery: { type: 'nova', radius: 88 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'sunscorched', chance: 1 },
     ],
     requirements: { intelligence: 16 },
     minDropLevel: 11,
-    ai: { range: 100, weight: 2 },
+    ai: { range: 76, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('aoeRadius', 'increased', 0.03)] },
   },
 
@@ -608,7 +608,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [5, 8] },
     // The brand strikes only what this spec resolves (probe_targetstrike).
     targeting: { target: 'enemy', castRange: 420 },
-    delivery: { type: 'target', splash: 40 },
+    delivery: { type: 'target', splash: 28 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'sunscorched', chance: 1 },
@@ -674,13 +674,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe'], color: '#ff9a3a',
     manaCost: 9, cooldown: 1.5, useTime: 0.8,
     baseDamage: { fire: [9, 14] },
-    delivery: { type: 'cone', range: 190, arcDeg: 60 },
+    delivery: { type: 'cone', range: 130, arcDeg: 44 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.45, magnitude: 0.3 },
     ],
     requirements: { intelligence: 18 },
-    ai: { range: 160, weight: 3, keepDistance: 120 },
+    ai: { range: 115, weight: 3, keepDistance: 90 },
   },
 
   infernal_rift: {
@@ -689,8 +689,8 @@ export const SKILLS: Record<string, SkillDef> = {
       + ' fire damage with a 60% chance to burn.',
     tags: ['spell', 'fire', 'aoe', 'duration'], color: '#ff5a1a',
     manaCost: 14, cooldown: 5, useTime: 0.85,
-    baseDamage: { fire: [24, 36] },
-    delivery: { type: 'ground', radius: 85, castRange: 450, delay: 0.8 },
+    baseDamage: { fire: [25, 38] },
+    delivery: { type: 'ground', radius: 52, castRange: 450, delay: 0.8 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.6, magnitude: 0.35 },
@@ -709,8 +709,8 @@ export const SKILLS: Record<string, SkillDef> = {
       + ' chaos damage with a 50% chance to inflict torment.',
     tags: ['spell', 'chaos', 'aoe', 'duration'], color: '#7de84a',
     manaCost: 14, cooldown: 5, useTime: 0.85,
-    baseDamage: { chaos: [20, 32] },
-    delivery: { type: 'ground', radius: 80, castRange: 450, delay: 0.85 },
+    baseDamage: { chaos: [22, 34] },
+    delivery: { type: 'ground', radius: 50, castRange: 450, delay: 0.85 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'torment', chance: 0.5, magnitude: 0.35 },
@@ -750,7 +750,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe', 'duration'], color: '#5ee88a',
     manaCost: 14, cooldown: 6, useTime: 0.85,
     baseDamage: { chaos: [4, 7] },
-    delivery: { type: 'ground', radius: 85, castRange: 430, lingerDuration: 4.5, tickInterval: 0.5, noImpact: true, exposure: 0.3 },
+    delivery: { type: 'ground', radius: 58, castRange: 430, lingerDuration: 4.5, tickInterval: 0.5, noImpact: true, exposure: 0.3 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'unravelling', chance: 0.35, magnitude: 0.45 },
@@ -785,14 +785,14 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 5, cooldown: 1.2, useTime: 0.75,
     baseDamage: { fire: [9, 15] },
     // Twice a sword's reach, half its arc — the whip hits a RIBBON, not a fan.
-    delivery: { type: 'melee', range: 105, arcDeg: 70 },
+    delivery: { type: 'melee', range: 72, arcDeg: 50 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'sear', chance: 0.5 },
       { type: 'status', status: 'burn', chance: 0.25, magnitude: 0.3 },
     ],
     requirements: { strength: 14, intelligence: 10 },
-    ai: { range: 100, weight: 3 },
+    ai: { range: 68, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedFire', 'flat', 1.2)] },
   },
 
@@ -803,7 +803,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe', 'storm', 'duration'], color: '#ff7a3a',
     manaCost: 13, cooldown: 5, useTime: 0.85,
     baseDamage: { fire: [11, 17], physical: [4, 7] },
-    delivery: { type: 'storm', count: [3, 4], interval: 0.22, areaRadius: 120, hitRadius: 60, castRange: 460 },
+    delivery: { type: 'storm', count: [3, 4], interval: 0.22, areaRadius: 86, hitRadius: 38, castRange: 460 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.35, magnitude: 0.3 },
@@ -822,7 +822,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [3, 5] },
     // The exposure fume pattern (toxic_cloud): no impact blast, occupants
     // only, and the ash needs 0.35s in the lungs before it bites.
-    delivery: { type: 'ground', radius: 95, castRange: 430, lingerDuration: 4.5, tickInterval: 0.5, noImpact: true, exposure: 0.35 },
+    delivery: { type: 'ground', radius: 74, castRange: 430, lingerDuration: 4.5, tickInterval: 0.5, noImpact: true, exposure: 0.35 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'sear', chance: 0.4 },
@@ -879,7 +879,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 2, useTime: 0.7,
     baseDamage: { fire: [8, 13], physical: [5, 9] },
     delivery: {
-      type: 'storm', count: [2, 2], interval: 0.22, areaRadius: 55, hitRadius: 26,
+      type: 'storm', count: [2, 2], interval: 0.22, areaRadius: 38, hitRadius: 19,
       castRange: 900, occlusion: 'free',
       telegraph: 0.5, lob: { arc: 0.42 },
       fx: 'blast', // THE EFFECT VOICE: hellshot_volley's family — a mortar bursts
@@ -1018,7 +1018,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 12, cooldown: 6, useTime: 0.7,
     baseDamage: { chaos: [10, 16] },
     innateMods: [mod('curseRupture', 'flat', 2.0)],
-    delivery: { type: 'ground', radius: 100, castRange: 440 },
+    delivery: { type: 'ground', radius: 62, castRange: 440 },
     effects: [
       { type: 'status', status: 'doom', chance: 1 },
       { type: 'status', status: 'torment', chance: 0.6 },
@@ -1034,13 +1034,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#c03a4a',
     manaCost: 3, cooldown: 2, useTime: 0.8,
     baseDamage: { physical: [12, 19] },
-    delivery: { type: 'melee', range: 60, arcDeg: 90 },
+    delivery: { type: 'melee', range: 40, arcDeg: 64 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'hemorrhage', chance: 0.6, magnitude: 0.5 },
     ],
     requirements: { strength: 18 },
-    ai: { range: 60, weight: 3 },
+    ai: { range: 42, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11)] },
   },
 
@@ -1087,13 +1087,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'cold', 'aoe'], color: '#a8e4ff',
     manaCost: 10, cooldown: 3, useTime: 0.7,
     baseDamage: { cold: [7, 12] },
-    delivery: { type: 'nova', radius: 115 },
+    delivery: { type: 'nova', radius: 74 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 1 },
     ],
     requirements: { intelligence: 16 },
-    ai: { range: 90, weight: 3 },
+    ai: { range: 64, weight: 3 },
   },
 
   // ======================= Lightning =======================================
@@ -1156,7 +1156,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 0, useTime: 0.3,
     baseDamage: { lightning: [14, 30] },
     delivery: {
-      type: 'storm', count: [1, 1], interval: 0, areaRadius: 8, hitRadius: 58,
+      type: 'storm', count: [1, 1], interval: 0, areaRadius: 6, hitRadius: 38,
       castRange: 900, occlusion: 'free',
     },
     effects: [
@@ -1203,8 +1203,8 @@ export const SKILLS: Record<string, SkillDef> = {
       + ' lightning damage with a 60% chance to shock.',
     tags: ['spell', 'lightning', 'aoe'], color: '#c8e84a',
     manaCost: 12, cooldown: 4, useTime: 0.8,
-    baseDamage: { lightning: [18, 30] },
-    delivery: { type: 'ground', radius: 75, castRange: 460, delay: 0.6 },
+    baseDamage: { lightning: [20, 32] },
+    delivery: { type: 'ground', radius: 46, castRange: 460, delay: 0.6 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.6 },
@@ -1220,7 +1220,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'cold', 'physical', 'aoe'], color: '#9ad4e8',
     manaCost: 14, cooldown: 5, useTime: 0.8,
     baseDamage: { physical: [10, 16], cold: [8, 14] },
-    delivery: { type: 'ground', radius: 70, castRange: 460, delay: 0.7 },
+    delivery: { type: 'ground', radius: 45, castRange: 460, delay: 0.7 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 0.45 },
@@ -1243,16 +1243,16 @@ export const SKILLS: Record<string, SkillDef> = {
       + ' to 3 times at half probability per hop.',
     tags: ['spell', 'fire', 'aoe'], color: '#ff7a3a',
     manaCost: 11, cooldown: 3, useTime: 0.7,
-    baseDamage: { fire: [9, 15] },
+    baseDamage: { fire: [10, 16] },
     contagion: { chance: 0.35, decay: 0.5, maxGenerations: 3, damageScale: 0.75 },
-    delivery: { type: 'nova', radius: 110 },
+    delivery: { type: 'nova', radius: 68 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.3, magnitude: 0.3 },
     ],
     leveling: { perLevel: [mod('damage', 'increased', 0.11, ['fire'])] },
     requirements: { intelligence: 18 },
-    ai: { range: 130, weight: 3 },
+    ai: { range: 60, weight: 3 },
   },
 
   // PYROCLAST BOLT — the SEQUEL showcase: a heavy ember whose flight's
@@ -1293,7 +1293,7 @@ export const SKILLS: Record<string, SkillDef> = {
     // CELESTIAL (occlusion 'free'): it falls from the SKY — walls neither
     // stop the placement nor shield the crater. The artillery niche: its
     // casters bombard from behind cover while ray casters must reposition.
-    delivery: { type: 'ground', radius: 96, castRange: 600, delay: 0.9, occlusion: 'free' },
+    delivery: { type: 'ground', radius: 62, castRange: 600, delay: 0.9, occlusion: 'free' },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.5 },
@@ -1334,14 +1334,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'aoe', 'physical'], color: '#9ac86a',
     manaCost: 4, cooldown: 0, useTime: 0.55,
     baseDamage: { physical: [9, 15] },
-    delivery: { type: 'cone', range: 92, arcDeg: 110 },
+    delivery: { type: 'cone', range: 64, arcDeg: 78 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.35, magnitude: 0.35 },
     ],
     requirements: { strength: 12, dexterity: 10 },
     minDropLevel: 3,
-    ai: { range: 85, weight: 2 },
+    ai: { range: 58, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('aoeRadius', 'increased', 0.04)] },
   },
 
@@ -1390,7 +1390,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 11, cooldown: 2.5, useTime: 0.6,
     baseDamage: { chaos: [4, 7] },
     delivery: {
-      type: 'ground', radius: 88, castRange: 420,
+      type: 'ground', radius: 58, castRange: 420,
       lingerDuration: 4, tickInterval: 0.5, noImpact: true, exposure: 0.4,
     },
     effects: [
@@ -1410,7 +1410,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'movement'], color: '#5aa848',
     manaCost: 8, cooldown: 4.5, useTime: 0,
     baseDamage: { physical: [11, 18] },
-    delivery: { type: 'leap', range: 300, airTime: 0.42, radius: 80 },
+    delivery: { type: 'leap', range: 300, airTime: 0.42, radius: 52 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.5, magnitude: 0.4 },
@@ -1501,8 +1501,8 @@ export const SKILLS: Record<string, SkillDef> = {
     channel: { interval: 0.55, move: 'slowed', moveFactor: 0.5 },
     delivery: {
       type: 'storm', count: [1, 2], interval: 0.2,
-      areaRadius: 240, hitRadius: 62, castRange: 360,
-      atEnemies: true, scatter: 55,
+      areaRadius: 155, hitRadius: 36, castRange: 360,
+      atEnemies: true, scatter: 38,
       awaitRelease: { order: 'placed', interval: 0.09 },
     },
     effects: [
@@ -1543,7 +1543,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'movement', 'physical', 'guard'], color: '#c8d8e8',
     manaCost: 8, cooldown: 5, useTime: 0,
     baseDamage: { physical: [12, 20] },
-    delivery: { type: 'dash', distance: 260, speed: 900, width: 46 },
+    delivery: { type: 'dash', distance: 260, speed: 900, width: 32 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 160 },
@@ -1589,9 +1589,9 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 13, cooldown: 7, useTime: 0.4,
     baseDamage: { fire: [12, 19] },
     delivery: {
-      type: 'ground', radius: 34, castRange: 0, delay: 0, noImpact: true,
+      type: 'ground', radius: 24, castRange: 0, delay: 0, noImpact: true,
       lingerDuration: 1.2, tickInterval: 0.1,
-      follow: true, grow: 300,
+      follow: true, grow: 200,
       retract: { at: 1.15, fizzle: true },
       endBurst: { damageScale: 0.6, radiusScale: 1 },
       hitOnce: true,
@@ -1601,7 +1601,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'heal', amount: 2, excludeCaster: true },
     ],
     requirements: { willpower: 16, intelligence: 8 },
-    ai: { range: 200, weight: 2 },
+    ai: { range: 140, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1, ['fire'])] },
   },
 
@@ -1657,12 +1657,12 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'song', 'fire', 'aoe'], color: '#ffd97a',
     manaCost: 13, cooldown: 0, useTime: 0.55,
     baseDamage: { fire: [7, 12], lightning: [4, 8] },
-    delivery: { type: 'nova', radius: 150 },
+    delivery: { type: 'nova', radius: 94 },
     effects: [{ type: 'damage' }],
     equipMods: [mod('combo_liturgy', 'flat', 1)],
     requirements: { willpower: 14 },
     minDropLevel: 11,
-    ai: { range: 140, weight: 2 },
+    ai: { range: 84, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('aoeRadius', 'increased', 0.03)] },
   },
 
@@ -1704,7 +1704,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe', 'instant'], color: '#b06bd4',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { chaos: [4, 7] },
-    delivery: { type: 'nova', radius: 90 },
+    delivery: { type: 'nova', radius: 58 },
     effects: [{ type: 'damage' }],
   },
 
@@ -1773,7 +1773,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'fire'], color: '#ffd24a',
     manaCost: 7, cooldown: 0, useTime: 0.55,
     baseDamage: { physical: [8, 14], fire: [6, 10] },
-    delivery: { type: 'melee', range: 92, arcDeg: 130 },
+    delivery: { type: 'melee', range: 60, arcDeg: 92 },
     empower: {
       radius: 240, dmgPerPower: 0.05,
       buffPerPower: {
@@ -1783,7 +1783,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
     effects: [{ type: 'damage' }],
     requirements: { strength: 14, willpower: 8 },
-    ai: { range: 90, weight: 2 },
+    ai: { range: 58, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1, ['melee'])] },
   },
 
@@ -1867,10 +1867,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 4, cooldown: 0, useTime: 0,
     castMode: 'channel',
     channel: { interval: 0.7, move: 'slowed', moveFactor: 0.4 },
-    delivery: { type: 'nova', radius: 170, affects: 'allies' },
+    delivery: { type: 'nova', radius: 118, affects: 'allies' },
     effects: [{ type: 'heal', amount: 7, pctMax: 0.015 }],
     requirements: { willpower: 18 },
-    ai: { range: 240, weight: 2 },
+    ai: { range: 130, weight: 2 },
     leveling: { perLevel: [mod('healPower', 'increased', 0.1)] },
   },
 
@@ -1885,7 +1885,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#d8d0c0',
     manaCost: 4, cooldown: 0, useTime: 0.5,
     baseDamage: { physical: [10, 16] },
-    delivery: { type: 'melee', range: 96, arcDeg: 100 },
+    delivery: { type: 'melee', range: 62, arcDeg: 72 },
     castCycle: {
       count: 3,
       buff: {
@@ -1896,7 +1896,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
     effects: [{ type: 'damage' }],
     requirements: { dexterity: 12, prowess: 8 },
-    ai: { range: 92, weight: 2 },
+    ai: { range: 60, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11, ['melee'])] },
   },
 
@@ -1915,7 +1915,7 @@ export const SKILLS: Record<string, SkillDef> = {
     castMode: 'timed',
     timing: { kind: 'timed', bonus: 1.5 },
     baseDamage: { physical: [26, 40] },
-    delivery: { type: 'dash', distance: 250, speed: 1500, width: 64, phase: true },
+    delivery: { type: 'dash', distance: 250, speed: 1500, width: 42, phase: true },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'disarm', chance: 1 },
@@ -1972,9 +1972,9 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [22, 34] },
     gate: { charge: { id: 'verdict', amount: 3 } },
     chargeCost: { charge: 'verdict', amount: 'all' },
-    delivery: { type: 'nova', radius: 150 },
+    delivery: { type: 'nova', radius: 92 },
     effects: [{ type: 'damage' }],
-    ai: { range: 140, weight: 2 },
+    ai: { range: 82, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.12, ['fire'])] },
   },
 
@@ -2005,7 +2005,7 @@ export const SKILLS: Record<string, SkillDef> = {
     // (noImpact), and the ticks bite only occupants 0.3s deep into the
     // smoke — the data line between a lingering effect and an
     // instant-damage area. Blasts don't need breathing; fumes do.
-    delivery: { type: 'ground', radius: 80, castRange: 420, lingerDuration: 4, tickInterval: 0.5, noImpact: true, exposure: 0.3 },
+    delivery: { type: 'ground', radius: 54, castRange: 420, lingerDuration: 4, tickInterval: 0.5, noImpact: true, exposure: 0.3 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'poison', chance: 0.35, magnitude: 0.4 },
@@ -2025,7 +2025,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'physical', 'aoe', 'duration'], color: '#9a948a',
     manaCost: 0, cooldown: 0, useTime: 0.3,
     baseDamage: { physical: [6, 10] },
-    delivery: { type: 'ground', radius: 54, castRange: 200, lingerDuration: 2.2, tickInterval: 0.4, noImpact: true },
+    delivery: { type: 'ground', radius: 38, castRange: 200, lingerDuration: 2.2, tickInterval: 0.4, noImpact: true },
     effects: [{ type: 'damage' }],
   },
 
@@ -2079,7 +2079,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 17, cooldown: 7, useTime: 0.9,
     baseDamage: { fire: [13, 20] },
     // CELESTIAL (occlusion 'free'): meteors answer to the sky, not the wall.
-    delivery: { type: 'storm', count: [4, 6], interval: 0.25, areaRadius: 150, hitRadius: 55, castRange: 480, occlusion: 'free' },
+    delivery: { type: 'storm', count: [4, 6], interval: 0.25, areaRadius: 104, hitRadius: 35, castRange: 480, occlusion: 'free' },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.4, magnitude: 0.3 },
@@ -2209,13 +2209,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'lightning', 'aoe'], color: '#e8e86a',
     manaCost: 11, cooldown: 2.5, useTime: 0.7,
     baseDamage: { lightning: [18, 30] },
-    delivery: { type: 'nova', radius: 135, edgeOnly: 0.6 },
+    delivery: { type: 'nova', radius: 88, edgeOnly: 0.6 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.5 },
     ],
     requirements: { intelligence: 16 },
-    ai: { range: 120, weight: 3 },
+    ai: { range: 78, weight: 3 },
   },
 
   surgical_strike: {
@@ -2224,13 +2224,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#d8e0e8',
     manaCost: 6, cooldown: 0, useTime: 0.85,
     baseDamage: { physical: [22, 34] },
-    delivery: { type: 'cone', range: 150, arcDeg: 55, edgeOnly: 0.72 },
+    delivery: { type: 'cone', range: 106, arcDeg: 40, edgeOnly: 0.72 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.35, magnitude: 1 },
     ],
     requirements: { dexterity: 18, strength: 10 },
-    ai: { range: 140, weight: 2 },
+    ai: { range: 98, weight: 2 },
   },
 
   wild_strike: {
@@ -2256,13 +2256,13 @@ export const SKILLS: Record<string, SkillDef> = {
     // Measured Blade focuses it, offsetDeg can lock it aside or behind.
     aim: { random: { offsetDeg: 0, spreadDeg: 90 } },
     baseDamage: { physical: [8, 13] },
-    delivery: { type: 'cone', range: 150, arcDeg: 30 },
+    delivery: { type: 'cone', range: 105, arcDeg: 22 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.2, magnitude: 0.25 },
     ],
     requirements: { dexterity: 16 },
-    ai: { range: 130, weight: 2 },
+    ai: { range: 95, weight: 2 },
   },
 
   buckler_strike: {
@@ -2275,10 +2275,10 @@ export const SKILLS: Record<string, SkillDef> = {
     castMove: 0.35,
     aim: { sequence: { steps: [-75, 75], pause: 0.22 } },
     baseDamage: { physical: [9, 14] },
-    delivery: { type: 'melee', range: 120, arcDeg: 100 },
+    delivery: { type: 'melee', range: 46, arcDeg: 74 },
     effects: [{ type: 'damage' }],
     requirements: { dexterity: 16 },
-    ai: { range: 100, weight: 2 },
+    ai: { range: 48, weight: 2 },
   },
 
   // ======================= DoT, curses & blessings =========================
@@ -2305,7 +2305,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe', 'duration'], color: '#78c878',
     manaCost: 12, cooldown: 2, useTime: 0.75,
     baseDamage: { chaos: [3, 5] },
-    delivery: { type: 'ground', radius: 105, castRange: 420 },
+    delivery: { type: 'ground', radius: 76, castRange: 420 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'contagion', chance: 1, magnitude: 1.4 },
@@ -2354,8 +2354,8 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Curses enemies in the target area for 7 seconds, reducing all of their resistances by 25%.",
     tags: ['spell', 'curse', 'aoe', 'chaos', 'duration'], color: '#8a68b8',
     manaCost: 10, cooldown: 4, useTime: 0.6,
-    baseDamage: { chaos: [9, 14] },
-    delivery: { type: 'ground', radius: 115, castRange: 440 },
+    baseDamage: { chaos: [7, 11] },
+    delivery: { type: 'ground', radius: 72, castRange: 440 },
     effects: [{ type: 'status', status: 'despair', chance: 1 }],
     requirements: { willpower: 14, intelligence: 12 },
     ai: { range: 400, weight: 2, keepDistance: 280 },
@@ -2366,8 +2366,8 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Curses enemies in the target area for 7 seconds, heavily reducing their armor and reducing their evasion by a third.",
     tags: ['spell', 'curse', 'aoe', 'chaos', 'duration'], color: '#b85858',
     manaCost: 10, cooldown: 4, useTime: 0.6,
-    baseDamage: { chaos: [9, 14] },
-    delivery: { type: 'ground', radius: 115, castRange: 440 },
+    baseDamage: { chaos: [7, 11] },
+    delivery: { type: 'ground', radius: 72, castRange: 440 },
     effects: [{ type: 'status', status: 'agony', chance: 1 }],
     requirements: { willpower: 14, strength: 10 },
     ai: { range: 400, weight: 2, keepDistance: 280 },
@@ -2378,8 +2378,8 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Curses enemies in the target area, slowing their attack and cast speed by 25–30%.",
     tags: ['spell', 'curse', 'aoe', 'chaos', 'duration'], color: '#6888b8',
     manaCost: 10, cooldown: 4, useTime: 0.6,
-    baseDamage: { chaos: [9, 14] },
-    delivery: { type: 'ground', radius: 115, castRange: 440 },
+    baseDamage: { chaos: [7, 11] },
+    delivery: { type: 'ground', radius: 72, castRange: 440 },
     effects: [{ type: 'status', status: 'indecision', chance: 1 }],
     requirements: { willpower: 14, intelligence: 12 },
     ai: { range: 400, weight: 2, keepDistance: 280 },
@@ -2390,8 +2390,8 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Curses enemies in the target area, giving them a 35% chance to fumble any attack or spell they start and briefly stun themselves.",
     tags: ['spell', 'curse', 'aoe', 'chaos', 'duration'], color: '#c878b8',
     manaCost: 12, cooldown: 5, useTime: 0.6,
-    baseDamage: { chaos: [9, 14] },
-    delivery: { type: 'ground', radius: 115, castRange: 440 },
+    baseDamage: { chaos: [7, 11] },
+    delivery: { type: 'ground', radius: 72, castRange: 440 },
     effects: [{ type: 'status', status: 'befuddlement', chance: 1 }],
     requirements: { willpower: 18 },
     ai: { range: 400, weight: 2, keepDistance: 280 },
@@ -2402,8 +2402,8 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Curses enemies in the target area for 7 seconds, reducing their accuracy and causing their ranged attacks and spells to scatter wide of their target.",
     tags: ['spell', 'curse', 'aoe', 'chaos', 'duration'], color: '#c8a8e8',
     manaCost: 10, cooldown: 4, useTime: 0.6,
-    baseDamage: { chaos: [9, 14] },
-    delivery: { type: 'ground', radius: 115, castRange: 440 },
+    baseDamage: { chaos: [7, 11] },
+    delivery: { type: 'ground', radius: 72, castRange: 440 },
     effects: [{ type: 'status', status: 'bewilder', chance: 1 }],
     requirements: { willpower: 16, intelligence: 12 },
     ai: { range: 400, weight: 2, keepDistance: 280 },
@@ -2416,10 +2416,10 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Grants you and nearby allies 45% increased detection range for 8 seconds, allowing minions to engage enemies from farther away.",
     tags: ['spell', 'buff', 'aoe', 'duration'], color: '#d8a848',
     manaCost: 14, cooldown: 8, useTime: 0.5,
-    delivery: { type: 'nova', radius: 170, affects: 'allies' },
+    delivery: { type: 'nova', radius: 118, affects: 'allies' },
     effects: [{ type: 'status', status: 'belligerence', chance: 1 }],
     requirements: { willpower: 12 },
-    ai: { range: 200, weight: 1 },
+    ai: { range: 125, weight: 1 },
   },
 
   furor: {
@@ -2427,10 +2427,10 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Grants you and nearby allies 20% increased movement, attack, and cast speed for 8 seconds.",
     tags: ['spell', 'buff', 'aoe', 'duration'], color: '#e8c848',
     manaCost: 16, cooldown: 10, useTime: 0.5,
-    delivery: { type: 'nova', radius: 170, affects: 'allies' },
+    delivery: { type: 'nova', radius: 118, affects: 'allies' },
     effects: [{ type: 'status', status: 'furor', chance: 1 }],
     requirements: { willpower: 14 },
-    ai: { range: 200, weight: 1 },
+    ai: { range: 125, weight: 1 },
   },
 
   // ======================= Casting showcases ===============================
@@ -2446,8 +2446,8 @@ export const SKILLS: Record<string, SkillDef> = {
       interval: 0.5, move: 'immobile', trackAim: false,
       ramp: { per: 0.35, max: 1.5 },
     },
-    baseDamage: { cold: [7, 10] },
-    delivery: { type: 'ground', radius: 110, castRange: 420 },
+    baseDamage: { cold: [6, 9] },
+    delivery: { type: 'ground', radius: 82, castRange: 420 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 0.5 },
@@ -2464,7 +2464,7 @@ export const SKILLS: Record<string, SkillDef> = {
     castMode: 'charge',
     chargeUp: { maxTime: 2.2, minScale: 0.5, maxScale: 2.4, aoeScaleMax: 1.5 },
     baseDamage: { lightning: [16, 26] },
-    delivery: { type: 'ground', radius: 95, castRange: 440 },
+    delivery: { type: 'ground', radius: 58, castRange: 440 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.45 },
@@ -2487,7 +2487,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
     baseDamage: { fire: [4, 7] },
     delivery: {
-      type: 'projectile', speed: 250, radius: 14, range: 300, pierce: 3,
+      type: 'projectile', speed: 250, radius: 11, range: 300, pierce: 3,
       shape: 'wave',
     },
     effects: [
@@ -2515,13 +2515,13 @@ export const SKILLS: Record<string, SkillDef> = {
       rampAoe: { per: 0.04, max: 1, curve: 'quadratic' },
     },
     baseDamage: { fire: [5, 8] },
-    delivery: { type: 'cone', range: 240, arcDeg: 16 },
+    delivery: { type: 'cone', range: 190, arcDeg: 11 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.25, magnitude: 0.3 },
     ],
     requirements: { intelligence: 22 },
-    ai: { range: 220, weight: 3, keepDistance: 180 },
+    ai: { range: 175, weight: 3, keepDistance: 140 },
   },
 
   sunpiercer: {
@@ -2536,13 +2536,13 @@ export const SKILLS: Record<string, SkillDef> = {
     // full gather converges it back to the killing line (#49's duality).
     chargeUp: { maxTime: 1.8, minScale: 0.25, maxScale: 3.2, aoeScaleMax: 1.6, arcTaper: 6 },
     baseDamage: { fire: [20, 32] },
-    delivery: { type: 'cone', range: 420, arcDeg: 7, beamFx: true },
+    delivery: { type: 'cone', range: 350, arcDeg: 5, beamFx: true },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.4, magnitude: 0.5 },
     ],
     requirements: { intelligence: 26 },
-    ai: { range: 380, weight: 3, keepDistance: 300 },
+    ai: { range: 320, weight: 3, keepDistance: 250 },
   },
 
   focusing_ray: {
@@ -2561,13 +2561,13 @@ export const SKILLS: Record<string, SkillDef> = {
       rampArc: { per: -0.14, max: 0 },
     },
     baseDamage: { lightning: [6, 9] },
-    delivery: { type: 'cone', range: 280, arcDeg: 56 },
+    delivery: { type: 'cone', range: 198, arcDeg: 40 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.2 },
     ],
     requirements: { intelligence: 20 },
-    ai: { range: 260, weight: 3, keepDistance: 200 },
+    ai: { range: 182, weight: 3, keepDistance: 145 },
   },
 
   static_strike: {
@@ -2576,7 +2576,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'lightning', 'physical'], color: '#ffe94a',
     manaCost: 4, cooldown: 0, useTime: 0.55,
     baseDamage: { physical: [7, 11], lightning: [5, 9] },
-    delivery: { type: 'melee', range: 55, arcDeg: 100 },
+    delivery: { type: 'melee', range: 38, arcDeg: 70 },
     // The banked storm: one 'static' charge per swing, one bolt per 0.7s
     // beat to the nearest enemy within 300 at 55% of the skill's roll.
     discharge: { charge: 'static', interval: 0.7, range: 300, damageScale: 0.55 },
@@ -2586,7 +2586,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'shock', chance: 0.2 },
     ],
     requirements: { strength: 12, dexterity: 12 },
-    ai: { range: 60, weight: 2 },
+    ai: { range: 42, weight: 2 },
   },
 
   serpent_ray: {
@@ -2618,10 +2618,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 6, cooldown: 0.4, useTime: 0.25,
     castMove: 0.5,
     baseDamage: { chaos: [8, 13] },
-    delivery: { type: 'cone', range: 560, arcDeg: 3, beamFx: true },
+    delivery: { type: 'cone', range: 450, arcDeg: 3, beamFx: true },
     effects: [{ type: 'damage' }],
     requirements: { intelligence: 16 },
-    ai: { range: 520, weight: 2, keepDistance: 380 },
+    ai: { range: 420, weight: 2, keepDistance: 310 },
   },
 
   imperious_barrage: {
@@ -2663,8 +2663,8 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [9, 21] },
     // CELESTIAL (occlusion 'free'): the barrage falls from above.
     delivery: {
-      type: 'storm', count: [1, 2], interval: 0.1, areaRadius: 120,
-      hitRadius: 46, scatter: 42, castRange: 460, occlusion: 'free',
+      type: 'storm', count: [1, 2], interval: 0.1, areaRadius: 86,
+      hitRadius: 30, scatter: 28, castRange: 460, occlusion: 'free',
     },
     effects: [
       { type: 'damage' },
@@ -2683,7 +2683,7 @@ export const SKILLS: Record<string, SkillDef> = {
     channel: { interval: 0.8, move: 'immobile', trackAim: true, cooldownOnEnd: true },
     baseDamage: { fire: [12, 18] },
     // CELESTIAL (occlusion 'free'): the bombardment falls from above.
-    delivery: { type: 'storm', count: [2, 3], interval: 0.12, areaRadius: 130, hitRadius: 50, castRange: 480, occlusion: 'free' },
+    delivery: { type: 'storm', count: [2, 3], interval: 0.12, areaRadius: 92, hitRadius: 32, castRange: 480, occlusion: 'free' },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.35, magnitude: 0.3 },
@@ -2700,13 +2700,13 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 6, cooldown: 0, useTime: 1.1,
     castMode: 'perfect',
     baseDamage: { physical: [22, 34] },
-    delivery: { type: 'melee', range: 60, arcDeg: 70 },
+    delivery: { type: 'melee', range: 40, arcDeg: 50 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.3 },
     ],
     requirements: { strength: 16 },
-    ai: { range: 65, weight: 2 },
+    ai: { range: 44, weight: 2 },
   },
 
   timed_strike: {
@@ -2716,10 +2716,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 6, cooldown: 0, useTime: 1.2,
     castMode: 'timed',
     baseDamage: { physical: [16, 26] },
-    delivery: { type: 'melee', range: 58, arcDeg: 90 },
+    delivery: { type: 'melee', range: 40, arcDeg: 64 },
     effects: [{ type: 'damage' }],
     requirements: { dexterity: 16 },
-    ai: { range: 65, weight: 2 },
+    ai: { range: 44, weight: 2 },
   },
 
   infinite_slashes: {
@@ -2729,10 +2729,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 8, cooldown: 1, useTime: 1.4,
     castMode: 'multitude',
     baseDamage: { physical: [3, 5] },
-    delivery: { type: 'melee', range: 55, arcDeg: 100 },
+    delivery: { type: 'melee', range: 38, arcDeg: 68 },
     effects: [{ type: 'damage' }],
     requirements: { dexterity: 18 },
-    ai: { range: 60, weight: 2 },
+    ai: { range: 42, weight: 2 },
   },
 
   // ======================= Movement ========================================
@@ -2759,7 +2759,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'movement', 'physical'], color: '#d89858',
     manaCost: 7, cooldown: 4, useTime: 0,
     baseDamage: { physical: [9, 14] },
-    delivery: { type: 'dash', distance: 430, speed: 420, width: 85 },
+    delivery: { type: 'dash', distance: 430, speed: 420, width: 54 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 70 },
@@ -2985,7 +2985,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 9, cooldown: 0.5, useTime: 0.6,
     baseDamage: { fire: [8, 12] },
     targeting: { target: 'corpse', castRange: 420, corpseLifeDamage: 0.15, plural: true },
-    delivery: { type: 'nova', radius: 90 },
+    delivery: { type: 'nova', radius: 58 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.3, magnitude: 0.3 },
@@ -3001,7 +3001,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 8, cooldown: 0, useTime: 0.65,
     baseDamage: { chaos: [11, 17] },
     targeting: { target: 'minion', castRange: 420, fallback: 'self', drainsTargetLife: 0.08 },
-    delivery: { type: 'nova', radius: 95 },
+    delivery: { type: 'nova', radius: 60 },
     effects: [{ type: 'damage' }],
     requirements: { willpower: 18 },
     leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
@@ -3014,10 +3014,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 11, cooldown: 1.5, useTime: 0.6,
     baseDamage: { chaos: [14, 20] },
     targeting: { target: 'enemy', requiresStatus: 'poison', castRange: 400 },
-    delivery: { type: 'target', splash: 60 },
+    delivery: { type: 'target', splash: 40 },
     effects: [
       { type: 'damage' },
-      { type: 'spawnZone', radius: 75, duration: 3, tickInterval: 0.5, damageScale: 0.4 },
+      { type: 'spawnZone', radius: 48, duration: 3, tickInterval: 0.5, damageScale: 0.4 },
       { type: 'status', status: 'poison', chance: 0.6, magnitude: 0.4 },
     ],
     requirements: { willpower: 16 },
@@ -3031,13 +3031,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#e05545',
     manaCost: 3, cooldown: 0, useTime: 0.6,
     baseDamage: { physical: [6, 9] },
-    delivery: { type: 'melee', range: 50, arcDeg: 90 },
+    delivery: { type: 'melee', range: 34, arcDeg: 62 },
 	effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.7, magnitude: 0.4 },
     ],
     requirements: { strength: 6, dexterity: 6 },
-    ai: { range: 55, weight: 2 },
+    ai: { range: 38, weight: 2 },
   },
 
   bloodlet: {
@@ -3046,7 +3046,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'physical', 'aoe'], color: '#a83040',
     manaCost: 6, cooldown: 3, useTime: 0.6,
     baseDamage: { physical: [3, 5] },
-    delivery: { type: 'nova', radius: 105, affects: 'all' },
+    delivery: { type: 'nova', radius: 68, affects: 'all' },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 1, magnitude: 1.4 },
@@ -3080,7 +3080,7 @@ export const SKILLS: Record<string, SkillDef> = {
     // OPTIONAL charges: swings bare-handed at zero Fury — a plain blow —
     // and scales 25% MORE per charge it DID consume. Five make a verdict.
     chargeCost: { charge: 'fury', amount: 'all', optional: true, damagePerCharge: 0.25 },
-    delivery: { type: 'melee', range: 60, arcDeg: 100 },
+    delivery: { type: 'melee', range: 42, arcDeg: 72 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.3 },
@@ -3191,7 +3191,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'corpse'], color: '#8a90a8',
     manaCost: 6, cooldown: 3, useTime: 0.35,
     delivery: { type: 'self' },
-    effects: [{ type: 'dragCorpses', radius: 240 }],
+    effects: [{ type: 'dragCorpses', radius: 165 }],
     requirements: { willpower: 10 },
     thresholds: [
       { level: 12, label: 'The long walk', mods: [mod('aoeRadius', 'increased', 0.35)] },
@@ -3229,7 +3229,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'projectile', speed: 210, radius: 10, range: 520,
       duration: 3.5,
       origin: 'cursor', originRange: 9999,
-      explode: { radius: 60, damageScale: 0.8 },
+      explode: { radius: 38, damageScale: 0.8 },
       trajectory: { homing: 3.0, erratic: 1.4 },
     },
     effects: [
@@ -3261,7 +3261,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 480, radius: 9, range: 900,
       count: 3, spreadDeg: 110,
-      explode: { radius: 72, damageScale: 0.8 },
+      explode: { radius: 45, damageScale: 0.8 },
       trajectory: { arcTo: 2.2 },
     },
     effects: [
@@ -3330,18 +3330,18 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 8, cooldown: 2, useTime: 0.8,
     baseDamage: { physical: [14, 22] },
     delivery: {
-      type: 'projectile', speed: 260, radius: 16, range: 2200,
+      type: 'projectile', speed: 260, radius: 12, range: 2200,
       shape: 'square', rehit: 1,
       // Orbit drives the revolution; the touch of spiral is the old 30 u/s
       // reel-out (1.15 × 260 × 0.1) — the ever-widening ring, now two axes.
-      trajectory: { orbit: 1, spiral: 1.15, orbitRadius: 55 },
+      trajectory: { orbit: 1, spiral: 1.15, orbitRadius: 42 },
     },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.2 },
     ],
     requirements: { strength: 10, fortitude: 12 },
-    ai: { range: 220, weight: 2 },
+    ai: { range: 175, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.12), mod('effectDuration', 'increased', 0.05)] },
   },
 
@@ -3352,7 +3352,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 22, cooldown: 4, useTime: 0.9,
     baseDamage: { cold: [10, 15] },
     delivery: {
-      type: 'projectile', speed: 110, radius: 15, range: 420,
+      type: 'projectile', speed: 110, radius: 12, range: 420,
       shape: 'octagon', rehit: 0.8,
       emit: { skillId: 'frostbolt', interval: 0.18, pattern: 'rotating' },
     },
@@ -3437,7 +3437,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 10, cooldown: 2.5, useTime: 0.6,
     delivery: {
       type: 'construct', kind: 'trap', look: 'device_frost_trap', castSkillId: 'frost_nova',
-      range: 75, duration: 25, maxActive: 3, placeRange: 380,
+      range: 50, duration: 25, maxActive: 3, placeRange: 380,
     },
     effects: [],
     requirements: { intelligence: 12 },
@@ -3482,7 +3482,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'construct', kind: 'pylon', look: 'device_storm_pylon', castSkillId: 'spark',
       range: 360, duration: 12, maxActive: 1, life: 50, placeRange: 260, interval: 1.2,
-      aura: { radius: 150, allyMods: [mod('damage', 'increased', 0.15)] },
+      aura: { radius: 102, allyMods: [mod('damage', 'increased', 0.15)] },
     },
     effects: [],
     requirements: { intelligence: 18, willpower: 12 },
@@ -3496,13 +3496,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe'], color: '#ff7a3a',
     manaCost: 13, cooldown: 2, useTime: 0.8,
     baseDamage: { fire: [18, 28] },
-    delivery: { type: 'nova', radius: 100 },
+    delivery: { type: 'nova', radius: 62 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.4, magnitude: 0.3 },
     ],
     requirements: { intelligence: 20 },
-    ai: { range: 85, weight: 3 },
+    ai: { range: 54, weight: 3 },
   },
 
   // ======================= Auras / presences ===============================
@@ -3517,13 +3517,13 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'aura', mode: 'toggle',
       upkeep: { lifeFractionPerSec: 0.035 },
       aura: {
-        radius: 115,
+        radius: 76,
         enemyDps: { type: 'fire', drainLifeFraction: 0.035 },
       },
     },
     effects: [],
     requirements: { strength: 12, intelligence: 12 },
-    ai: { range: 120, weight: 1 },
+    ai: { range: 76, weight: 1 },
     leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
   },
 
@@ -3535,14 +3535,14 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'duration', duration: 6,
       aura: {
-        radius: 125,
+        radius: 82,
         enemyDps: { type: 'chaos', amount: 9 },
         siphonFraction: 1,
       },
     },
     effects: [],
     requirements: { willpower: 16 },
-    ai: { range: 130, weight: 2 },
+    ai: { range: 82, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('effectDuration', 'increased', 0.08)] },
   },
 
@@ -3555,14 +3555,14 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'aura', mode: 'toggle',
       upkeep: { manaPerSec: 6 },
       aura: {
-        radius: 135,
+        radius: 90,
         enemyMods: [mod('moveSpeed', 'more', -0.25), mod('damage', 'more', -0.12)],
         deathSpawn: { monsterId: 'zombie', chance: 0.5, maxActive: 6, duration: 15 },
       },
     },
     effects: [],
     requirements: { willpower: 20 },
-    ai: { range: 140, weight: 1 },
+    ai: { range: 90, weight: 1 },
     leveling: { perLevel: [mod('effectDuration', 'increased', 0.06), mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -3575,13 +3575,13 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'aura', mode: 'toggle',
       upkeep: { reserveMana: 40 },
       aura: {
-        radius: 145,
+        radius: 102,
         allyMods: [mod('armor', 'flat', 60), mod('damageTaken', 'more', -0.08)],
       },
     },
     effects: [],
     requirements: { strength: 14 },
-    ai: { range: 150, weight: 1 },
+    ai: { range: 105, weight: 1 },
     leveling: { perLevel: [mod('aoeRadius', 'increased', 0.06)] },
   },
 
@@ -3596,7 +3596,7 @@ export const SKILLS: Record<string, SkillDef> = {
       // The stance IS the base: poise ships empty (a pool you BUILD), so
       // the kit carries its own footing — attributes and % passives then
       // scale this 30 like any other flat source.
-      aura: { radius: 60, selfMods: [mod('poise', 'flat', 30), mod('poiseRegenPct', 'increased', 0.25)] },
+      aura: { radius: 44, selfMods: [mod('poise', 'flat', 30), mod('poiseRegenPct', 'increased', 0.25)] },
     },
     conduits: [{ from: 'mana', to: 'poise', drainPct: 0.035, ratio: 1.2, floor: 0.35 }],
     effects: [],
@@ -3613,14 +3613,14 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'duration', duration: 10,
       aura: {
-        radius: 145,
+        radius: 102,
         allyMods: [mod('lifeRegen', 'flat', 4)],
         pulse: { interval: 3, healAllies: { base: 'maxLife', amount: 0.04 } },
       },
     },
     effects: [],
     requirements: { willpower: 14 },
-    ai: { range: 150, weight: 1 },
+    ai: { range: 105, weight: 1 },
     leveling: { perLevel: [mod('effectDuration', 'increased', 0.08), mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -3661,7 +3661,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'movement'], color: '#6ab8d8',
     manaCost: 6, cooldown: 3, useTime: 0,
     baseDamage: { physical: [10, 15] },
-    delivery: { type: 'dash', distance: 230, speed: 950, width: 70 },
+    delivery: { type: 'dash', distance: 230, speed: 950, width: 44 },
     effects: [{ type: 'damage' }],
     requirements: { dexterity: 14 },
     ai: { range: 240, weight: 2 },
@@ -3731,7 +3731,7 @@ export const SKILLS: Record<string, SkillDef> = {
       // bar; no per-skill armTime here, the shared clock rules) and the
       // stance converts into the bash. THE teaching guard: wall first,
       // answer second — and the answer is earned by the hold.
-      bash: { mult: 0.7, range: 60, arcDeg: 110, stunChance: 0.4, knockback: 70 },
+      bash: { mult: 0.7, range: 42, arcDeg: 82, stunChance: 0.4, knockback: 70 },
     },
     delivery: { type: 'self' },
     effects: [],
@@ -3769,14 +3769,14 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 10, cooldown: 6, useTime: 0.55,
     baseDamage: { physical: [26, 40] },
     gate: { recentDamage: { within: 3 } },
-    delivery: { type: 'melee', range: 105, arcDeg: 120 },
+    delivery: { type: 'melee', range: 68, arcDeg: 88 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.35 },
       { type: 'knockback', strength: 30 },
     ],
     requirements: { strength: 12, fortitude: 14 },
-    ai: { range: 100, weight: 2 },
+    ai: { range: 65, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
 
@@ -3788,7 +3788,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [16, 26] },
     chargeCost: { charge: 'riposte', amount: 1 },
-    delivery: { type: 'melee', range: 110, arcDeg: 34 },
+    delivery: { type: 'melee', range: 52, arcDeg: 20 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.3 },
@@ -3826,10 +3826,10 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['warcry', 'aoe', 'duration', 'instant'], color: '#e0763a',
     manaCost: 8, cooldown: 10, useTime: 0,
     usableWhileGuarding: true,
-    delivery: { type: 'nova', radius: 240, affects: 'enemies' },
+    delivery: { type: 'nova', radius: 150, affects: 'enemies' },
     effects: [{ type: 'status', status: 'taunted', chance: 1 }],
     requirements: { strength: 12, charisma: 8 },
-    ai: { range: 200, weight: 1.4 },
+    ai: { range: 135, weight: 1.4 },
     leveling: { perLevel: [mod('aoeRadius', 'increased', 0.08), mod('cooldownRecovery', 'increased', 0.06)] },
   },
 
@@ -3839,7 +3839,7 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Taunts enemies in a ring around you for 2.5 seconds.",
     tags: ['warcry', 'aoe', 'instant'], color: '#e0763a',
     manaCost: 0, cooldown: 0, useTime: 0,
-    delivery: { type: 'nova', radius: 170, affects: 'enemies' },
+    delivery: { type: 'nova', radius: 115, affects: 'enemies' },
     effects: [{ type: 'status', status: 'taunted', chance: 1, durationOverride: 2.5 }],
   },
 
@@ -3935,7 +3935,7 @@ export const SKILLS: Record<string, SkillDef> = {
     castMode: 'guard',
     guard: {
       arcDeg: 90, shieldLife: 55, moveFactor: 0.75, turnRate: 2.8,
-      bash: { mult: 0.8, range: 70, arcDeg: 100, stunChance: 0.3, knockback: 60 },
+      bash: { mult: 0.8, range: 48, arcDeg: 74, stunChance: 0.3, knockback: 60 },
     },
     delivery: { type: 'self' },
     effects: [],
@@ -3995,10 +3995,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 6, cooldown: 3, useTime: 0.7,
     baseDamage: { physical: [14, 24] },
     innateMods: [mod('poiseDamage', 'more', 1.5), mod('sunderDuration', 'increased', 0.5)],
-    delivery: { type: 'melee', range: 100, arcDeg: 90 },
+    delivery: { type: 'melee', range: 64, arcDeg: 64 },
     effects: [{ type: 'damage' }],
     requirements: { strength: 18 },
-    ai: { range: 95, weight: 2 },
+    ai: { range: 62, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.09), mod('poiseDamage', 'increased', 0.1)] },
   },
 
@@ -4011,13 +4011,13 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [20, 34] },
     targeting: { target: 'enemy', requiresStatus: 'sundered', castRange: 110 },
     poiseReap: { mult: 1.5 },
-    delivery: { type: 'melee', range: 110, arcDeg: 60 },
+    delivery: { type: 'melee', range: 70, arcDeg: 44 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 40 },
     ],
     requirements: { strength: 20 },
-    ai: { range: 105, weight: 3 },
+    ai: { range: 66, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
 
@@ -4028,13 +4028,13 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 8, cooldown: 2.5, useTime: 0.45,
     baseDamage: { physical: [12, 20] },
     innateMods: [mod('insightPen', 'flat', 0.6), mod('accuracy', 'increased', 0.3)],
-    delivery: { type: 'melee', range: 145, arcDeg: 40 },
+    delivery: { type: 'melee', range: 96, arcDeg: 28 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'reeling', chance: 0.5 },
     ],
     requirements: { dexterity: 16, strength: 10 },
-    ai: { range: 140, weight: 2 },
+    ai: { range: 92, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.09), mod('insightPen', 'flat', 0.04)] },
   },
 
@@ -4071,10 +4071,10 @@ export const SKILLS: Record<string, SkillDef> = {
       mods: [mod('damage', 'increased', 0.05), mod('attackSpeed', 'increased', 0.05)],
       maxStacks: 8, duration: 2.2, decay: 'peel',
     },
-    delivery: { type: 'melee', range: 88, arcDeg: 70 },
+    delivery: { type: 'melee', range: 56, arcDeg: 52 },
     effects: [{ type: 'damage' }],
     requirements: { dexterity: 16, prowess: 8 },
-    ai: { range: 85, weight: 2 },
+    ai: { range: 54, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.09)] },
   },
 
@@ -4086,13 +4086,13 @@ export const SKILLS: Record<string, SkillDef> = {
     castMode: 'charge',
     chargeUp: { maxTime: 2, minScale: 0.6, maxScale: 2.6, aoeScaleMax: 1.6 },
     baseDamage: { physical: [18, 30] },
-    delivery: { type: 'melee', range: 120, arcDeg: 160 },
+    delivery: { type: 'melee', range: 80, arcDeg: 115 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.4, magnitude: 0.35 },
     ],
     requirements: { dexterity: 18, prowess: 12 },
-    ai: { range: 110, weight: 2 },
+    ai: { range: 76, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -4103,7 +4103,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 10, cooldown: 1, useTime: 0,
     delivery: {
       type: 'aura', mode: 'toggle',
-      aura: { radius: 180, allyMods: [mod('energyShield', 'flat', 40)] },
+      aura: { radius: 125, allyMods: [mod('energyShield', 'flat', 40)] },
       upkeep: { reserveMana: 35 },
     },
     effects: [],
@@ -4118,7 +4118,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 11, cooldown: 0, useTime: 0.7,
     baseDamage: { cold: [9, 14] },
     delivery: {
-      type: 'projectile', speed: 300, radius: 26, range: 360,
+      type: 'projectile', speed: 300, radius: 18, range: 360,
       pierce: 6, shape: 'arc',
     },
     effects: [
@@ -4136,7 +4136,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 15, cooldown: 3, useTime: 0.85,
     baseDamage: { fire: [14, 22] },
     delivery: {
-      type: 'projectile', speed: 200, radius: 30, range: 430,
+      type: 'projectile', speed: 200, radius: 20, range: 430,
       pierce: 99, shape: 'wave',
     },
     effects: [
@@ -4155,7 +4155,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 12, cooldown: 2, useTime: 0.75,
     baseDamage: { physical: [12, 19] },
     delivery: {
-      type: 'projectile', speed: 380, radius: 32, range: 380,
+      type: 'projectile', speed: 380, radius: 22, range: 380,
       pierce: 3, shape: 'bar',
     },
     effects: [
@@ -4180,7 +4180,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [6, 10] },
     delivery: {
       type: 'construct', kind: 'barrier', look: 'device_bone_prison',
-      ring: { segments: 10, radius: 78 },
+      ring: { segments: 10, radius: 56 },
       range: 0, duration: 6, maxActive: 10, life: 30, placeRange: 340,
     },
     effects: [{ type: 'damage' }],
@@ -4199,7 +4199,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [7, 12] },
     delivery: {
       type: 'construct', kind: 'barrier', look: 'device_bone_cage',
-      ring: { segments: 8, radius: 50 },
+      ring: { segments: 8, radius: 38 },
       range: 0, duration: 4, maxActive: 8, life: 20, placeRange: 320,
     },
     effects: [{ type: 'damage' }],
@@ -4241,13 +4241,13 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Grants you and nearby allies a 45-point absorption shield and bonus armor for 8 seconds.",
     tags: ['spell', 'buff', 'aoe', 'duration'], color: '#d8e8f8',
     manaCost: 16, cooldown: 12, useTime: 0.6,
-    delivery: { type: 'nova', radius: 200, affects: 'allies' },
+    delivery: { type: 'nova', radius: 135, affects: 'allies' },
     effects: [
       { type: 'absorb', amount: 45, duration: 8 },
       { type: 'status', status: 'warded', chance: 1 },
     ],
     requirements: { fortitude: 14, willpower: 6 },
-    ai: { range: 220, weight: 1 },
+    ai: { range: 140, weight: 1 },
     leveling: { perLevel: [mod('effectDuration', 'increased', 0.08), mod('aoeRadius', 'increased', 0.06)] },
   },
 
@@ -4280,7 +4280,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'construct', kind: 'dome', look: 'device_sanctuary',
       range: 0, duration: 6, maxActive: 1,
       invulnerable: true, placeRange: 140,
-      domeRadius: 120, domeMode: 'dissolve',
+      domeRadius: 82, domeMode: 'dissolve',
     },
     effects: [],
     requirements: { intelligence: 20, willpower: 14 },
@@ -4298,7 +4298,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe', 'movement'], color: '#d8a050',
     manaCost: 12, cooldown: 5, useTime: 0,
     baseDamage: { physical: [14, 22] },
-    delivery: { type: 'leap', range: 320, airTime: 0.55, radius: 110 },
+    delivery: { type: 'leap', range: 320, airTime: 0.55, radius: 70 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 42 },
@@ -4332,13 +4332,13 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 8, cooldown: 1.2, useTime: 0.5,
     baseDamage: { physical: [11, 17] },
     backstabMult: 2.5,
-    delivery: { type: 'melee', range: 42, arcDeg: 90 },
+    delivery: { type: 'melee', range: 28, arcDeg: 55 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.35, magnitude: 0.4 },
     ],
     requirements: { dexterity: 16 },
-    ai: { range: 52, weight: 3 },
+    ai: { range: 34, weight: 3 },
   },
 
   rallying_howl: {
@@ -4347,10 +4347,10 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Grants you and nearby allies (including minions) 25% increased damage and 15% increased movement speed for 6 seconds.",
     tags: ['warcry', 'buff', 'aoe', 'duration'], color: '#e8a040',
     manaCost: 10, cooldown: 9, useTime: 0.5,
-    delivery: { type: 'nova', radius: 220, affects: 'allies' },
+    delivery: { type: 'nova', radius: 145, affects: 'allies' },
     effects: [{ type: 'status', status: 'rally', chance: 1 }],
     requirements: { strength: 10, fortitude: 12 },
-    ai: { range: 240, weight: 1 },
+    ai: { range: 150, weight: 1 },
     leveling: { perLevel: [mod('effectDuration', 'increased', 0.1), mod('aoeRadius', 'increased', 0.06)] },
   },
 
@@ -4360,14 +4360,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'chaos', 'aoe'], color: '#9ec83a',
     manaCost: 9, cooldown: 2, useTime: 0.6,
     baseDamage: { chaos: [7, 12] },
-    delivery: { type: 'cone', range: 150, arcDeg: 70 },
+    delivery: { type: 'cone', range: 105, arcDeg: 50 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'poison', chance: 0.6, magnitude: 0.35 },
       { type: 'status', status: 'agony', chance: 0.25 },
     ],
     requirements: { dexterity: 14, intelligence: 12 },
-    ai: { range: 140, weight: 2 },
+    ai: { range: 95, weight: 2 },
   },
 
   // ======================= The Lightning archetype ==========================
@@ -4382,7 +4382,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 110, radius: 12, range: 380,
       rehit: 999, shape: 'octagon',
-      zap: { interval: 0.35, radius: 95, damageScale: 0.55 },
+      zap: { interval: 0.35, radius: 60, damageScale: 0.55 },
     },
     effects: [
       { type: 'damage' },
@@ -4447,7 +4447,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'lightning', 'movement', 'instant'], color: '#f8ec5a',
     manaCost: 12, cooldown: 4, useTime: 0,
     baseDamage: { lightning: [10, 24] },
-    delivery: { type: 'dash', distance: 300, speed: 1400, width: 56 },
+    delivery: { type: 'dash', distance: 300, speed: 1400, width: 38 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.5 },
@@ -4460,9 +4460,9 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Call down a lightning storm around yourself for 2.5 seconds that pulses every 0.3 seconds, slightly pushing enemies back with a 25% chance to shock.",
     tags: ['spell', 'lightning', 'aoe', 'duration'], color: '#e8e05a',
     manaCost: 20, cooldown: 8, useTime: 0.5,
-    baseDamage: { lightning: [5, 12] },
+    baseDamage: { lightning: [4, 11] },
     delivery: {
-      type: 'ground', radius: 120, castRange: 0,
+      type: 'ground', radius: 82, castRange: 0,
       lingerDuration: 2.5, tickInterval: 0.3,
     },
     effects: [
@@ -4473,7 +4473,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'shock', chance: 0.25 },
     ],
     requirements: { intelligence: 22 },
-    ai: { range: 110, weight: 2 },
+    ai: { range: 74, weight: 2 },
   },
 
   gale: {
@@ -4483,7 +4483,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 20, cooldown: 8, useTime: 0.7,
     baseDamage: { physical: [2, 4] },
     delivery: {
-      type: 'ground', radius: 240, castRange: 420,
+      type: 'ground', radius: 155, castRange: 420,
       lingerDuration: 5, tickInterval: 0.5,
     },
     effects: [
@@ -4516,9 +4516,9 @@ export const SKILLS: Record<string, SkillDef> = {
     },
     baseDamage: { chaos: [9, 14] },
     delivery: {
-      type: 'ground', radius: 55, castRange: 340,
+      type: 'ground', radius: 38, castRange: 340,
       lingerDuration: 0.45, tickInterval: 0.22,
-      pull: 240, pullRadius: 230,
+      pull: 240, pullRadius: 150,
     },
     effects: [{ type: 'damage' }],
     requirements: { intelligence: 26, willpower: 10 },
@@ -4533,7 +4533,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 18, cooldown: 7, useTime: 0.6,
     delivery: {
       type: 'construct', kind: 'pylon', look: 'device_repulsor_beacon', castSkillId: 'repulse_wave',
-      range: 180, duration: 6, maxActive: 2, invulnerable: true,
+      range: 125, duration: 6, maxActive: 2, invulnerable: true,
       placeRange: 380, interval: 0.6,
     },
     effects: [],
@@ -4548,7 +4548,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'lightning', 'aoe'], color: '#9ad8e8',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { lightning: [3, 6] },
-    delivery: { type: 'nova', radius: 180 },
+    delivery: { type: 'nova', radius: 120 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 55 },
@@ -4605,7 +4605,7 @@ export const SKILLS: Record<string, SkillDef> = {
       // Poison payloads feed 1:1; raw chaos hits at a trickle — the ratios
       // ARE the knobs.
       fromDot: { poison: 1 }, fromDamage: { chaos: 0.35 },
-      release: { mode: 'vent', dps: 55, radius: 170 },
+      release: { mode: 'vent', dps: 55, radius: 108 },
     },
     delivery: { type: 'self' },
     effects: [],
@@ -4620,7 +4620,7 @@ export const SKILLS: Record<string, SkillDef> = {
     pool: {
       id: 'pyre', cap: 500, damageType: 'fire', min: 40,
       fromDot: { burn: 1 }, fromDamage: { fire: 0.25 },
-      release: { mode: 'burst', radius: 190 },
+      release: { mode: 'burst', radius: 118 },
     },
     delivery: { type: 'self' },
     effects: [],
@@ -4637,7 +4637,7 @@ export const SKILLS: Record<string, SkillDef> = {
       target: 'enemy', requiresStatus: ['chill', 'frozen'], consumesStatus: true,
       castRange: 420,
     },
-    delivery: { type: 'target', splash: 140 },
+    delivery: { type: 'target', splash: 86 },
     effects: [
       { type: 'damage' },
       // The re-freeze is a FIXED clock: 2.0s, unscaled by effectDuration.
@@ -4658,8 +4658,8 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 12, cooldown: 3, useTime: 0.7,
     baseDamage: { physical: [18, 28] },
     delivery: {
-      type: 'ground', radius: 90, castRange: 60, delay: 0.1,
-      cascade: { count: 3, dir: 'forward', step: 110, scaleStep: 0.85, dmgStep: 0.85, interval: 0.12 },
+      type: 'ground', radius: 56, castRange: 60, delay: 0.1,
+      cascade: { count: 3, dir: 'forward', step: 72, scaleStep: 0.85, dmgStep: 0.85, interval: 0.12 },
     },
     effects: [
       { type: 'damage' },
@@ -4667,7 +4667,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'stun', chance: 0.15 },
     ],
     requirements: { strength: 18 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 95, weight: 2 },
   },
 
   tolling_ruin: {
@@ -4677,11 +4677,11 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 14, cooldown: 4, useTime: 0.7,
     baseDamage: { physical: [16, 25] },
     delivery: {
-      type: 'ground', radius: 90, castRange: 60, delay: 0.1,
+      type: 'ground', radius: 56, castRange: 60, delay: 0.1,
       // Sunder's grammar at a funeral tempo: the SAME cascade spec with the
       // interval knob turned from ripple (0.12s) to TOLL (0.5s) — every
       // shock a readable, dodgeable telegraph that grows for the wait.
-      cascade: { count: 4, dir: 'forward', step: 115, scaleStep: 1.0, dmgStep: 1.12, interval: 0.5 },
+      cascade: { count: 4, dir: 'forward', step: 74, scaleStep: 1.0, dmgStep: 1.12, interval: 0.5 },
     },
     effects: [
       { type: 'damage' },
@@ -4689,7 +4689,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'stun', chance: 0.18 },
     ],
     requirements: { strength: 20 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 95, weight: 2 },
   },
 
   earthquake: {
@@ -4698,9 +4698,9 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Slam the ground at your feet for physical damage with a 12% chance to stun, followed 1 second later by an aftershock in a 25% larger radius for 240% damage.",
     tags: ['attack', 'melee', 'aoe', 'physical', 'pulse'], color: '#b89058',
     manaCost: 12, cooldown: 5, useTime: 0.8,
-    baseDamage: { physical: [12, 19] },
+    baseDamage: { physical: [11, 17] },
     delivery: {
-      type: 'ground', radius: 110, castRange: 40,
+      type: 'ground', radius: 74, castRange: 40,
       // The slam family's dormant year: minor opening hit, then the TRUE
       // quake one second later at 2.4× across a wider ring (GroundPulseSpec
       // — Aftershocks scatters the pulse, Unsettled Earth adds beats).
@@ -4712,7 +4712,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'stun', chance: 0.12 },
     ],
     requirements: { strength: 20 },
-    ai: { range: 110, weight: 2 },
+    ai: { range: 74, weight: 2 },
   },
 
   epicenter: {
@@ -4722,7 +4722,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 18, cooldown: 6, useTime: 0.7,
     baseDamage: { physical: [10, 16] },
     delivery: {
-      type: 'ground', radius: 100, castRange: 420, delay: 0.15,
+      type: 'ground', radius: 62, castRange: 420, delay: 0.15,
       // Earthquake's ranged cousin: two pulses on a 0.9s beat, each 1.8×
       // the warning tremor — remote artillery you must LEAD, not land.
       pulse: { delay: 0.9, count: 2, interval: 0.9, dmgMult: 1.8, radiusMult: 1.15 },
@@ -4742,10 +4742,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 13, cooldown: 3.5, useTime: 0.7,
     baseDamage: { physical: [17, 27] },
     delivery: {
-      type: 'ground', radius: 88, castRange: 60, delay: 0.1,
+      type: 'ground', radius: 54, castRange: 60, delay: 0.1,
       // The bouncing ball as data: each gap × 0.6 (0.55s, 0.33, 0.20,
       // 0.12, 0.07) while the skips shed size and force — kinetic honesty.
-      cascade: { count: 6, dir: 'forward', step: 95, scaleStep: 0.88, dmgStep: 0.82, interval: 0.55, intervalStep: 0.6 },
+      cascade: { count: 6, dir: 'forward', step: 62, scaleStep: 0.88, dmgStep: 0.82, interval: 0.55, intervalStep: 0.6 },
     },
     effects: [
       { type: 'damage' },
@@ -4753,7 +4753,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'stun', chance: 0.12 },
     ],
     requirements: { strength: 19 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 95, weight: 2 },
   },
 
   crumble: {
@@ -4763,7 +4763,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 17, cooldown: 7, useTime: 0.7,
     baseDamage: { physical: [9, 14] },
     delivery: {
-      type: 'ground', radius: 115, castRange: 400, delay: 0.15,
+      type: 'ground', radius: 72, castRange: 400, delay: 0.15,
       // The inverse ball, dropped from height: the first fall waits 1.5s,
       // then every gap × 0.55 while each collapse softens (dmgStep) and
       // tightens (radiusStep) — big slow dread into fast small gravel.
@@ -4790,7 +4790,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 18, cooldown: 8, useTime: 0.7,
     baseDamage: { physical: [7, 11] },
     delivery: {
-      type: 'ground', radius: 105, castRange: 380, delay: 0.2,
+      type: 'ground', radius: 66, castRange: 380, delay: 0.2,
       // Accelerando: gaps × 0.72 per toll, each ringing ×1.08 harder — and
       // the linger's dying breath IS the crescendo (endBurst fires as the
       // pulse-imposed surface expires, right after the last toll).
@@ -4812,7 +4812,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 16, cooldown: 7, useTime: 0.65,
     baseDamage: { physical: [8, 12] },
     delivery: {
-      type: 'ground', radius: 95, castRange: 380, delay: 0.15,
+      type: 'ground', radius: 60, castRange: 380, delay: 0.15,
       pulse: { delay: 0.35, count: 6, interval: 0.35, intervalStep: 1.5, dmgMult: 0.8, dmgStep: 1.28, radiusStep: 1.05 },
     },
     effects: [
@@ -4837,7 +4837,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 19, cooldown: 9, useTime: 0.8,
     baseDamage: { fire: [6, 10] },
     delivery: {
-      type: 'ground', radius: 70, castRange: 360, delay: 0.3,
+      type: 'ground', radius: 46, castRange: 360, delay: 0.3,
       lingerDuration: 7, tickInterval: 0.7,
       // The eruption: globs rise at random points in the cone and fire
       // OUTWARD (bearing 'out' + the payload's cursor origin), on a
@@ -4866,7 +4866,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'projectile', speed: 340, radius: 9, range: 230,
       origin: 'cursor', originRange: 9999,
       trajectory: { accel: -0.55 },
-      explode: { radius: 68, damageScale: 1 },
+      explode: { radius: 44, damageScale: 1 },
     },
     effects: [
       { type: 'damage' },
@@ -4881,16 +4881,16 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 16, cooldown: 6, useTime: 0.8,
     baseDamage: { physical: [8, 13] },
     delivery: {
-      type: 'ground', radius: 55, castRange: 60,
+      type: 'ground', radius: 38, castRange: 60,
       lingerDuration: 2.8, tickInterval: 0.4,
-      drift: 130, grow: 40,
+      drift: 130, grow: 28,
     },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 26 },
     ],
     requirements: { strength: 20 },
-    ai: { range: 140, weight: 2 },
+    ai: { range: 110, weight: 2 },
   },
 
   // ======================= Projectile & melee variants =====================
@@ -4945,10 +4945,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 6, cooldown: 0, useTime: 0.5,
     baseDamage: { physical: [12, 18] },
     innateMods: [mod('impalePower', 'flat', 0.35)],
-    delivery: { type: 'melee', range: 100, arcDeg: 40 },
+    delivery: { type: 'melee', range: 68, arcDeg: 28 },
     effects: [{ type: 'damage' }],
     requirements: { strength: 14, dexterity: 12 },
-    ai: { range: 95, weight: 2 },
+    ai: { range: 65, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.09)] },
   },
 
@@ -4959,9 +4959,9 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'physical', 'aoe', 'instant'], color: '#aab4c8',
     manaCost: 10, cooldown: 5, useTime: 0,
     delivery: { type: 'self' },
-    effects: [{ type: 'recallImpales', radius: 460, damageScale: 1.2, spearShare: 0.5 }],
+    effects: [{ type: 'recallImpales', radius: 240, damageScale: 1.2, spearShare: 0.5 }],
     requirements: { strength: 14, dexterity: 14 },
-    ai: { range: 300, weight: 2 },
+    ai: { range: 225, weight: 2 },
     leveling: { perLevel: [mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -5005,15 +5005,15 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 12, cooldown: 3, useTime: 0.7,
     baseDamage: { physical: [10, 15] },
     delivery: {
-      type: 'ground', radius: 55, castRange: 60, delay: 0.1,
-      cascade: { count: 3, dir: 'forward', step: 105, scaleStep: 1.25, dmgStep: 1.2, interval: 0.12 },
+      type: 'ground', radius: 38, castRange: 60, delay: 0.1,
+      cascade: { count: 3, dir: 'forward', step: 56, scaleStep: 1.25, dmgStep: 1.2, interval: 0.12 },
     },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 26 },
     ],
     requirements: { strength: 18 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 95, weight: 2 },
   },
 
   scythe_sweep: {
@@ -5023,13 +5023,13 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 8, cooldown: 1.5, useTime: 0.55,
     aim: { sequence: { steps: [-70, 0, 70], pause: 0.09 } },
     baseDamage: { physical: [8, 12] },
-    delivery: { type: 'melee', range: 95, arcDeg: 85 },
+    delivery: { type: 'melee', range: 64, arcDeg: 64 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.25, magnitude: 0.3 },
     ],
     requirements: { strength: 14, dexterity: 12 },
-    ai: { range: 90, weight: 2 },
+    ai: { range: 62, weight: 2 },
   },
 
   summon_blade_wraith: {
@@ -5058,7 +5058,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 440, radius: 8, range: 420,
       count: 2, fire: 'salvo', salvoInterval: 0.12,
-      explode: { radius: 50, damageScale: 0.6 },
+      explode: { radius: 34, damageScale: 0.6 },
     },
     effects: [
       { type: 'damage' },
@@ -5135,7 +5135,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 0, useTime: 0.1,
     baseDamage: { chaos: [5, 8] },
     delivery: {
-      type: 'ground', radius: 74, castRange: 0,
+      type: 'ground', radius: 50, castRange: 0,
       lingerDuration: 2.6, tickInterval: 0.55,
       noImpact: true,
       sizeOver: { from: 0.5, to: 1, curve: 'quadOut' },
@@ -5228,10 +5228,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 9, cooldown: 3, useTime: 0.85,
     baseDamage: { physical: [20, 30] },
     shatterStatus: { statuses: ['vulnerable'], mult: 1.45, perStack: true },
-    delivery: { type: 'melee', range: 60, arcDeg: 70 },
+    delivery: { type: 'melee', range: 40, arcDeg: 50 },
     effects: [{ type: 'damage' }],
     requirements: { strength: 18 },
-    ai: { range: 65, weight: 2 },
+    ai: { range: 44, weight: 2 },
   },
 
   // ======================= Reactive defense ================================
@@ -5244,9 +5244,9 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'buff', 'physical', 'aoe', 'duration'], color: '#c8c0a8',
     manaCost: 20, cooldown: 14, useTime: 0.4,
     delivery: { type: 'self' },
-    effects: [{ type: 'ironWard', duration: 6, reduce: 0.25, ratio: 1.2, cap: 300, radius: 160 }],
+    effects: [{ type: 'ironWard', duration: 6, reduce: 0.25, ratio: 1.2, cap: 300, radius: 102 }],
     requirements: { strength: 18 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 88, weight: 2 },
     leveling: { perLevel: [mod('poolCap', 'increased', 0.08), mod('effectDuration', 'increased', 0.05)] },
   },
 
@@ -5258,13 +5258,13 @@ export const SKILLS: Record<string, SkillDef> = {
     chargeGain: [{ charge: 'magma', amount: 1, max: 5, on: 'block' }],
     chargeCost: { charge: 'magma', amount: 'all', minimum: 2, damagePerCharge: 0.4 },
     baseDamage: { fire: [10, 16] },
-    delivery: { type: 'nova', radius: 120 },
+    delivery: { type: 'nova', radius: 76 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.4, magnitude: 0.3 },
     ],
     requirements: { strength: 16, intelligence: 10 },
-    ai: { range: 100, weight: 2 },
+    ai: { range: 66, weight: 2 },
   },
 
   transgression: {
@@ -5302,7 +5302,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'toggle',
       aura: {
-        radius: 170,
+        radius: 118,
         allyMods: [mod('thorns', 'flat', 10), mod('thornsReflect', 'flat', 0.1)],
       },
       upkeep: { reserveMana: 30 },
@@ -5487,13 +5487,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#a8a090',
     manaCost: 9, cooldown: 3, useTime: 0.55,
     baseDamage: { physical: [14, 22] },
-    delivery: { type: 'melee', range: 95, arcDeg: 130 },
+    delivery: { type: 'melee', range: 64, arcDeg: 95 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'sundered', chance: 0.3 },
     ],
     requirements: { strength: 16 },
-    ai: { range: 90, weight: 2 },
+    ai: { range: 62, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('poiseDamage', 'increased', 0.08)] },
   },
 
@@ -5612,13 +5612,13 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Unleashes a disruptive shout that gives nearby enemies a 45% chance to become Maddened (attacking the nearest creature, including allies) and a 35% chance to become Befuddled.",
     tags: ['spell', 'aoe', 'chaos', 'duration'], color: '#e07040',
     manaCost: 16, cooldown: 10, useTime: 0.5,
-    delivery: { type: 'nova', radius: 220, affects: 'enemies' },
+    delivery: { type: 'nova', radius: 138, affects: 'enemies' },
     effects: [
       { type: 'status', status: 'maddened', chance: 0.45 },
       { type: 'status', status: 'befuddlement', chance: 0.35 },
     ],
     requirements: { charisma: 16 },
-    ai: { range: 200, weight: 1.6 },
+    ai: { range: 125, weight: 1.6 },
     leveling: { perLevel: [mod('aoeRadius', 'increased', 0.08), mod('effectDuration', 'increased', 0.08)] },
   },
 
@@ -5630,7 +5630,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'duration'], color: '#b0d8c8',
     manaCost: 7, cooldown: 0, useTime: 0.45,
     baseDamage: { physical: [8, 13] },
-    delivery: { type: 'melee', range: 85, arcDeg: 85 },
+    delivery: { type: 'melee', range: 56, arcDeg: 62 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'attuned_fire', chance: 0.34 },
@@ -5638,7 +5638,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'attuned_lightning', chance: 0.33 },
     ],
     requirements: { willpower: 14 },
-    ai: { range: 80, weight: 2 },
+    ai: { range: 54, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('statusMagnitude', 'increased', 0.05)] },
   },
   shatterchord: {
@@ -5648,10 +5648,10 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe', 'fire', 'cold', 'lightning'], color: '#88c8d8',
     manaCost: 18, cooldown: 7, useTime: 0.6,
     baseDamage: { fire: [7, 11], cold: [7, 11], lightning: [5, 14] },
-    delivery: { type: 'nova', radius: 190, affects: 'enemies' },
+    delivery: { type: 'nova', radius: 116, affects: 'enemies' },
     effects: [{ type: 'damage' }],
     requirements: { willpower: 16 },
-    ai: { range: 170, weight: 1.8 },
+    ai: { range: 104, weight: 1.8 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -5783,10 +5783,10 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Release an instant healing nova that restores a flat amount plus 4% of maximum life to all nearby allies.",
     tags: ['spell', 'heal', 'aoe', 'instant'], color: '#9ae0b0',
     manaCost: 22, cooldown: 9, useTime: 0,
-    delivery: { type: 'nova', radius: 190, affects: 'allies' },
+    delivery: { type: 'nova', radius: 130, affects: 'allies' },
     effects: [{ type: 'heal', amount: 14, pctMax: 0.04 }],
     requirements: { willpower: 16 },
-    ai: { range: 200, weight: 2 },
+    ai: { range: 135, weight: 2 },
     leveling: { perLevel: [mod('healPower', 'increased', 0.08), mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -5795,10 +5795,10 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Channel an invocation that releases a healing wave over all nearby allies, restoring a large flat amount plus 10% of their maximum life.",
     tags: ['spell', 'heal', 'aoe'], color: '#b8f0c8',
     manaCost: 34, cooldown: 12, useTime: 1.4,
-    delivery: { type: 'nova', radius: 220, affects: 'allies' },
+    delivery: { type: 'nova', radius: 145, affects: 'allies' },
     effects: [{ type: 'heal', amount: 32, pctMax: 0.1 }],
     requirements: { willpower: 24 },
-    ai: { range: 220, weight: 2 },
+    ai: { range: 145, weight: 2 },
     leveling: { perLevel: [mod('healPower', 'increased', 0.1)] },
   },
 
@@ -5808,7 +5808,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'heal', 'aoe', 'duration'], color: '#8ad8c8',
     manaCost: 26, cooldown: 10, useTime: 0.8,
     delivery: {
-      type: 'ground', radius: 130, castRange: 420,
+      type: 'ground', radius: 86, castRange: 420,
       lingerDuration: 5, tickInterval: 0.5,
     },
     effects: [{ type: 'heal', amount: 4, pctMax: 0.01 }],
@@ -5825,7 +5825,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 24, cooldown: 9, useTime: 0.7,
     baseDamage: { fire: [4, 7] },
     delivery: {
-      type: 'ground', radius: 110, castRange: 300,
+      type: 'ground', radius: 74, castRange: 300,
       lingerDuration: 5, tickInterval: 0.5,
     },
     effects: [
@@ -5875,13 +5875,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'heal', 'physical', 'fire', 'aoe'], color: '#f0e0a0',
     manaCost: 7, cooldown: 0, useTime: 0.7,
     baseDamage: { physical: [8, 12], fire: [4, 7] },
-    delivery: { type: 'melee', range: 62, arcDeg: 130 },
+    delivery: { type: 'melee', range: 44, arcDeg: 96 },
     effects: [
       { type: 'damage' },
       { type: 'heal', amount: 7, pctMax: 0.02, excludeCaster: true },
     ],
     requirements: { strength: 6, willpower: 12 },
-    ai: { range: 65, weight: 2 },
+    ai: { range: 46, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.08), mod('healPower', 'increased', 0.08)] },
   },
 
@@ -5894,10 +5894,10 @@ export const SKILLS: Record<string, SkillDef> = {
     channel: { interval: 0.25, windup: 0.15, move: 'slowed', moveFactor: 0.5, trackAim: true },
     baseDamage: { chaos: [4, 6] },
     siphon: 0.8,
-    delivery: { type: 'cone', range: 260, arcDeg: 8 },
+    delivery: { type: 'cone', range: 205, arcDeg: 6 },
     effects: [{ type: 'damage' }],
     requirements: { willpower: 16, intelligence: 12 },
-    ai: { range: 240, weight: 2, keepDistance: 200 },
+    ai: { range: 188, weight: 2, keepDistance: 155 },
   },
 
   soul_volley: {
@@ -5921,7 +5921,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'construct', kind: 'tree', look: 'device_tree_of_life',
       range: 260, duration: 8, maxActive: 1, life: 60, placeRange: 240,
-      healBurst: { ratio: 0.35, cap: 400, radius: 240 },
+      healBurst: { ratio: 0.35, cap: 400, radius: 155 },
     },
     effects: [],
     requirements: { willpower: 22 },
@@ -6002,7 +6002,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'toggle',
       aura: {
-        radius: 180,
+        radius: 125,
         allyMods: [
           mod('fireRes', 'flat', 0.2), mod('coldRes', 'flat', 0.2),
           mod('lightningRes', 'flat', 0.2), mod('chaosRes', 'flat', 0.2),
@@ -6024,7 +6024,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'toggle',
       aura: {
-        radius: 180,
+        radius: 125,
         allyMods: [mod('fireRes', 'flat', 0.35), mod('ailmentResist', 'flat', 0.5, ['fire'])],
       },
       upkeep: { reserveMana: 25 },
@@ -6042,7 +6042,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'toggle',
       aura: {
-        radius: 180,
+        radius: 125,
         allyMods: [mod('coldRes', 'flat', 0.35), mod('ailmentResist', 'flat', 0.5, ['cold'])],
       },
       upkeep: { reserveMana: 25 },
@@ -6060,7 +6060,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'toggle',
       aura: {
-        radius: 180,
+        radius: 125,
         allyMods: [mod('lightningRes', 'flat', 0.35), mod('ailmentResist', 'flat', 0.5, ['lightning'])],
       },
       upkeep: { reserveMana: 25 },
@@ -6078,7 +6078,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'toggle',
       aura: {
-        radius: 180,
+        radius: 125,
         allyMods: [mod('armor', 'increased', 0.6), mod('armor', 'flat', 30)],
       },
       upkeep: { reserveMana: 40 },
@@ -6102,7 +6102,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 15, cooldown: 5, useTime: 0.75,
     baseDamage: { physical: [6, 9], fire: [6, 9] },
     delivery: {
-      type: 'ground', radius: 42, castRange: 60,
+      type: 'ground', radius: 30, castRange: 60,
       lingerDuration: 3.2, tickInterval: 0.5, drift: 130,
       emit: { skillId: 'fissure_burst', interval: 0.45, at: 'point' },
     },
@@ -6111,7 +6111,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'burn', chance: 0.3, magnitude: 0.3 },
     ],
     requirements: { strength: 18, intelligence: 12 },
-    ai: { range: 140, weight: 2 },
+    ai: { range: 110, weight: 2 },
   },
 
   // The fissure's gout (and a fine emit payload for anything else).
@@ -6121,7 +6121,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe'], color: '#ff7a30',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { fire: [7, 11] },
-    delivery: { type: 'ground', radius: 52, castRange: 9999, delay: 0.3 },
+    delivery: { type: 'ground', radius: 35, castRange: 9999, delay: 0.3 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.35, magnitude: 0.3 },
@@ -6135,7 +6135,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 16, cooldown: 6, useTime: 0.8,
     baseDamage: { fire: [20, 30] },
     delivery: {
-      type: 'ground', radius: 85, castRange: 420, delay: 0.25,
+      type: 'ground', radius: 54, castRange: 420, delay: 0.25,
       lingerDuration: 3, tickInterval: 0.5,
     },
     effects: [
@@ -6153,7 +6153,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'lightning', 'aoe', 'duration', 'storm'], color: '#e8e44a',
     manaCost: 22, cooldown: 9, useTime: 0.8,
     delivery: {
-      type: 'ground', radius: 175, castRange: 440,
+      type: 'ground', radius: 115, castRange: 440,
       lingerDuration: 6, tickInterval: 9,
       emit: { skillId: 'thunder_bolt', interval: 0.5, at: 'enemy' },
     },
@@ -6169,7 +6169,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'lightning', 'aoe'], color: '#fff06a',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { lightning: [14, 24] },
-    delivery: { type: 'ground', radius: 48, castRange: 9999, delay: 0.25 },
+    delivery: { type: 'ground', radius: 32, castRange: 9999, delay: 0.25 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.5 },
@@ -6183,7 +6183,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 14, cooldown: 6, useTime: 0.7,
     baseDamage: { physical: [4, 7] },
     delivery: {
-      type: 'ground', radius: 95, castRange: 380, delay: 0.2,
+      type: 'ground', radius: 62, castRange: 380, delay: 0.2,
       lingerDuration: 4, tickInterval: 0.8,
       emit: { skillId: 'lash_tendril', interval: 0.7, count: 2, at: 'enemy' },
     },
@@ -6199,7 +6199,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'physical', 'aoe'], color: '#6fbe5a',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [4, 6], chaos: [2, 4] },
-    delivery: { type: 'ground', radius: 34, castRange: 9999, delay: 0.15 },
+    delivery: { type: 'ground', radius: 24, castRange: 9999, delay: 0.15 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'ensnared', chance: 1, durationOverride: 1.1 },
@@ -6252,13 +6252,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#c88a4a',
     manaCost: 2, cooldown: 0.8, useTime: 0.55,
     baseDamage: { physical: [6, 10] },
-    delivery: { type: 'melee', range: 65, arcDeg: 100 },
+    delivery: { type: 'melee', range: 42, arcDeg: 72 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.5, magnitude: 0.4 },
     ],
     requirements: { dexterity: 14 },
-    ai: { range: 65, weight: 2 },
+    ai: { range: 44, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('attackSpeed', 'increased', 0.01)] },
   },
 
@@ -6268,14 +6268,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe', 'duration', 'warcry'], color: '#c8b8e8',
     manaCost: 10, cooldown: 6, useTime: 0.7,
     baseDamage: { physical: [4, 7] },
-    delivery: { type: 'cone', range: 170, arcDeg: 70 },
+    delivery: { type: 'cone', range: 120, arcDeg: 54 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'befuddlement', chance: 0.6 },
       { type: 'status', status: 'weaken', chance: 0.35 },
     ],
     requirements: { willpower: 14 },
-    ai: { range: 150, weight: 3, keepDistance: 110 },
+    ai: { range: 108, weight: 3, keepDistance: 85 },
   },
 
   root_grasp: {
@@ -6284,7 +6284,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'physical', 'aoe', 'duration'], color: '#8a9a4a',
     manaCost: 11, cooldown: 5, useTime: 0.8,
     baseDamage: { physical: [10, 16] },
-    delivery: { type: 'ground', radius: 75, castRange: 400, delay: 0.7 },
+    delivery: { type: 'ground', radius: 48, castRange: 400, delay: 0.7 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'rooted', chance: 0.6 },
@@ -6300,14 +6300,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#7fae4a',
     manaCost: 4, cooldown: 1.6, useTime: 0.75,
     baseDamage: { physical: [8, 13] },
-    delivery: { type: 'melee', range: 75, arcDeg: 100 },
+    delivery: { type: 'melee', range: 52, arcDeg: 72 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'ensnared', chance: 0.8, durationOverride: 1.4 },
       { type: 'status', status: 'bleed', chance: 0.25, magnitude: 0.3 },
     ],
     requirements: { strength: 14 },
-    ai: { range: 75, weight: 3 },
+    ai: { range: 52, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
 
@@ -6333,7 +6333,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe', 'storm', 'duration'], color: '#9ac86a',
     manaCost: 13, cooldown: 6, useTime: 0.9,
     baseDamage: { chaos: [8, 13] },
-    delivery: { type: 'storm', count: [3, 5], interval: 0.3, areaRadius: 130, hitRadius: 55, castRange: 440 },
+    delivery: { type: 'storm', count: [3, 5], interval: 0.3, areaRadius: 92, hitRadius: 35, castRange: 440 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'poison', chance: 0.5, magnitude: 0.4 },
@@ -6351,7 +6351,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'physical', 'cold', 'aoe', 'storm'], color: '#9aa8c0',
     manaCost: 12, cooldown: 5, useTime: 0.85,
     baseDamage: { physical: [9, 14], cold: [4, 7] },
-    delivery: { type: 'storm', count: [5, 7], interval: 0.12, areaRadius: 120, hitRadius: 48, castRange: 420 },
+    delivery: { type: 'storm', count: [5, 7], interval: 0.12, areaRadius: 86, hitRadius: 30, castRange: 420 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.15 },
@@ -6368,14 +6368,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe'], color: '#aed86a',
     manaCost: 10, cooldown: 4, useTime: 0.7,
     baseDamage: { chaos: [7, 11] },
-    delivery: { type: 'nova', radius: 130 },
+    delivery: { type: 'nova', radius: 82 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'poison', chance: 0.5, magnitude: 0.4 },
       { type: 'status', status: 'befuddlement', chance: 0.3 },
     ],
     requirements: { willpower: 16 },
-    ai: { range: 120, weight: 3 },
+    ai: { range: 74, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('aoeRadius', 'increased', 0.02)] },
   },
 
@@ -6385,13 +6385,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe'], color: '#9ab83a',
     manaCost: 9, cooldown: 2.5, useTime: 0.75,
     baseDamage: { chaos: [9, 14] },
-    delivery: { type: 'cone', range: 180, arcDeg: 55 },
+    delivery: { type: 'cone', range: 125, arcDeg: 40 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'decay', chance: 0.5, magnitude: 0.35 },
     ],
     requirements: { willpower: 16 },
-    ai: { range: 160, weight: 3, keepDistance: 120 },
+    ai: { range: 112, weight: 3, keepDistance: 90 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
 
@@ -6423,7 +6423,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'physical', 'duration'], color: '#9a948a',
     manaCost: 11, cooldown: 4, useTime: 0.9,
     baseDamage: { physical: [8, 13] },
-    delivery: { type: 'cone', range: 300, arcDeg: 8, beamFx: true },
+    delivery: { type: 'cone', range: 240, arcDeg: 6, beamFx: true },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'petrifying', chance: 1 },
@@ -6444,7 +6444,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'cold', 'lightning'], color: '#cfe8ff',
     manaCost: 12, cooldown: 0.5, useTime: 0.75,
     baseDamage: { fire: [6, 9], cold: [6, 9], lightning: [3, 12] },
-    delivery: { type: 'cone', range: 330, arcDeg: 7, beamFx: true },
+    delivery: { type: 'cone', range: 265, arcDeg: 6, beamFx: true },
     effects: [{ type: 'damage' }],
     requirements: { intelligence: 22 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11)] },
@@ -6524,7 +6524,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe'], color: '#d8ccd8',
     manaCost: 16, cooldown: 4, useTime: 0.7,
     baseDamage: { chaos: [12, 19] },
-    delivery: { type: 'nova', radius: 150 },
+    delivery: { type: 'nova', radius: 94 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'faintness', chance: 1 },
@@ -6540,7 +6540,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 22, cooldown: 6, useTime: 0.8,
     baseDamage: { chaos: [7, 11] },
     delivery: {
-      type: 'ground', radius: 72, castRange: 380,
+      type: 'ground', radius: 48, castRange: 380,
       lingerDuration: 6, tickInterval: 0.8,
       // The spread: born tight, worked wide — the pool grows INTO its meal.
       sizeOver: { from: 0.55, to: 1.5 },
@@ -6581,13 +6581,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe'], color: '#9ad8d0',
     manaCost: 14, cooldown: 3.6, useTime: 0.7,
     baseDamage: { chaos: [9, 14] },
-    delivery: { type: 'nova', radius: 140 },
+    delivery: { type: 'nova', radius: 88 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'disoriented', chance: 1 },
     ],
     requirements: { willpower: 18 },
-    ai: { range: 120, weight: 3 },
+    ai: { range: 78, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('aoeRadius', 'increased', 0.02)] },
   },
   scatterhex: {
@@ -6663,12 +6663,12 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'physical', 'aoe'], color: '#b0a890',
     manaCost: 0, cooldown: 2.5, useTime: 0.1,
     baseDamage: { physical: [10, 16] },
-    delivery: { type: 'nova', radius: 48 },
+    delivery: { type: 'nova', radius: 38 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'rooted', chance: 0.8, durationOverride: 1.6 },
     ],
-    ai: { range: 46, weight: 5 },
+    ai: { range: 36, weight: 5 },
   },
 
   web_shot: {
@@ -6924,7 +6924,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'physical', 'aoe'], color: '#6f9e3a',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [10, 16], chaos: [6, 9] },
-    delivery: { type: 'ground', radius: 120, castRange: 9999, delay: 0.1 },
+    delivery: { type: 'ground', radius: 78, castRange: 9999, delay: 0.1 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'ensnared', chance: 1, durationOverride: 1.4 },
@@ -6944,7 +6944,7 @@ export const SKILLS: Record<string, SkillDef> = {
       placeRange: 320,
       wallSegments: 6,
       breakable: { ownerMult: 2, affinityTags: ['fire'], affinityMult: 2.5 },
-      deathBurst: { impactFx: 'mechanic:deathBrambles', radius: 70, damageScale: 0.7 },
+      deathBurst: { impactFx: 'mechanic:deathBrambles', radius: 48, damageScale: 0.7 },
       clearway: true,
     },
     effects: [
@@ -6963,9 +6963,9 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 15, cooldown: 6, useTime: 0.7,
     baseDamage: { physical: [6, 9], chaos: [2, 4] },
     delivery: {
-      type: 'ground', radius: 60, castRange: 80, delay: 0.1,
+      type: 'ground', radius: 42, castRange: 80, delay: 0.1,
       lingerDuration: 3.2, tickInterval: 0.45,
-      drift: 110, grow: 30,
+      drift: 110, grow: 20,
     },
     effects: [
       { type: 'damage' },
@@ -6973,7 +6973,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.3 },
     ],
     requirements: { willpower: 16, dexterity: 10 },
-    ai: { range: 140, weight: 2 },
+    ai: { range: 110, weight: 2 },
   },
 
   rune_of_power: {
@@ -6983,7 +6983,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'buff', 'aoe', 'duration'], color: '#7a9aff',
     manaCost: 20, cooldown: 10, useTime: 0.6,
     delivery: {
-      type: 'ground', radius: 110, castRange: 200,
+      type: 'ground', radius: 74, castRange: 200,
       lingerDuration: 8, tickInterval: 9,
       domain: {
         allyMods: [
@@ -7005,7 +7005,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 22, cooldown: 9, useTime: 0.8,
     baseDamage: { chaos: [3, 5] },
     delivery: {
-      type: 'ground', radius: 120, castRange: 400,
+      type: 'ground', radius: 78, castRange: 400,
       lingerDuration: 6, tickInterval: 0.6,
       domain: {
         enemyMods: [
@@ -7037,7 +7037,7 @@ export const SKILLS: Record<string, SkillDef> = {
       // A pure fume DOMAIN: no impact, no ticks (the interval outlives the
       // linger — the rune_of_power trick); the stupor is the whole skill,
       // and it takes 1.2s of breathing to set in (exposureDomain).
-      type: 'ground', radius: 130, castRange: 380,
+      type: 'ground', radius: 84, castRange: 380,
       lingerDuration: 5, tickInterval: 9,
       noImpact: true, exposure: 1.2, exposureDomain: true,
       domain: {
@@ -7064,7 +7064,7 @@ export const SKILLS: Record<string, SkillDef> = {
       // The worn incense: a follow field whose DOMAIN soaks in on the
       // exposure clock — allies bathe a full second before the blessing
       // takes, and it strips the instant they step off the smoke.
-      type: 'ground', radius: 120, castRange: 0,
+      type: 'ground', radius: 82, castRange: 0,
       lingerDuration: 9, tickInterval: 10,
       noImpact: true, follow: true,
       exposure: 1.0, exposureDomain: true,
@@ -7079,7 +7079,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
     effects: [],
     requirements: { willpower: 20 },
-    ai: { range: 120, weight: 1 },
+    ai: { range: 82, weight: 1 },
     leveling: { perLevel: [mod('effectDuration', 'increased', 0.08), mod('aoeRadius', 'increased', 0.04)] },
   },
 
@@ -7114,7 +7114,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 300, radius: 9, range: 260,
       origin: 'cursor', originRange: 420,
-      explode: { radius: 70, damageScale: 0.6 },
+      explode: { radius: 44, damageScale: 0.6 },
     },
     effects: [
       { type: 'damage' },
@@ -7172,7 +7172,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 320, radius: 7, range: 800,
       trajectory: { guide: 2.2, erratic: 2 },
-      explode: { radius: 55, damageScale: 0.5 },
+      explode: { radius: 38, damageScale: 0.5 },
     },
     effects: [
       { type: 'damage' },
@@ -7275,13 +7275,13 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 11, lifeCost: 3, cooldown: 1.2, useTime: 0.8,
     baseDamage: { physical: [11, 16], chaos: [5, 8] },
     delivery: {
-      type: 'ground', radius: 92, castRange: 0, delay: 0,
-      lingerDuration: 0.5, tickInterval: 0, drift: 460,
-      hitOnce: true, shape: 'crescent', arcDeg: 120,
+      type: 'ground', radius: 62, castRange: 0, delay: 0,
+      lingerDuration: 0.5, tickInterval: 0, drift: 340,
+      hitOnce: true, shape: 'crescent', arcDeg: 92,
     },
     effects: [{ type: 'damage' }],
     requirements: { strength: 16, intelligence: 10 },
-    ai: { range: 220, weight: 2 },
+    ai: { range: 165, weight: 2 },
   },
 
   // Pure composition: a full turn played as an aim-sequence figure — with
@@ -7293,11 +7293,11 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#c8a05e',
     manaCost: 10, cooldown: 2.5, useTime: 0.65,
     baseDamage: { physical: [8, 12] },
-    delivery: { type: 'melee', range: 62, arcDeg: 110 },
+    delivery: { type: 'melee', range: 44, arcDeg: 84 },
     aim: { sequence: { steps: [0, 60, 120, 180, 240, 300], pause: 0.05 } },
     effects: [{ type: 'damage' }],
     requirements: { strength: 18 },
-    ai: { range: 70, weight: 2 },
+    ai: { range: 48, weight: 2 },
   },
 
   summon_raging_spirit: {
@@ -7402,13 +7402,13 @@ export const SKILLS: Record<string, SkillDef> = {
     costScaling: { lifePctMax: 0.04 },
     innateMods: [mod('costDamage_life', 'flat', 0.9)],
     baseDamage: { physical: [12, 18] },
-    delivery: { type: 'nova', radius: 110 },
+    delivery: { type: 'nova', radius: 68 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.4, magnitude: 0.35 },
     ],
     requirements: { strength: 16, willpower: 16 },
-    ai: { range: 100, weight: 2 },
+    ai: { range: 60, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.10), mod('costDamage_life', 'flat', 0.07)] },
   },
 
@@ -7537,7 +7537,7 @@ export const SKILLS: Record<string, SkillDef> = {
     ],
     chargeCost: { charge: 'soul', amount: 'all', minimum: 1, damagePerCharge: 0.35 },
     baseDamage: { chaos: [8, 13], cold: [4, 7] },
-    delivery: { type: 'nova', radius: 130 },
+    delivery: { type: 'nova', radius: 82 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 0.3 },
@@ -7546,7 +7546,7 @@ export const SKILLS: Record<string, SkillDef> = {
     thresholds: [
       { level: 12, label: 'Wider hunger', mods: [mod('chargeCap', 'flat', 4)] },
     ],
-    ai: { range: 110, weight: 2 },
+    ai: { range: 72, weight: 2 },
   },
 
   flame_imbuement: {
@@ -7595,13 +7595,13 @@ export const SKILLS: Record<string, SkillDef> = {
       rampAoe: { per: 0.4, max: 1.6 },
     },
     baseDamage: { lightning: [6, 13] },
-    delivery: { type: 'nova', radius: 90, edgeOnly: 0.55 },
+    delivery: { type: 'nova', radius: 60, edgeOnly: 0.55 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.3 },
     ],
     requirements: { intelligence: 24 },
-    ai: { range: 150, weight: 2 },
+    ai: { range: 54, weight: 2 },
   },
 
   eye_of_the_storm: {
@@ -7612,14 +7612,14 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'duration', duration: 8,
       aura: {
-        radius: 150,
+        radius: 98,
         allyMods: [mod('manaRegen', 'flat', 5)],
         enemyDps: { amount: 8, type: 'lightning' },
       },
     },
     effects: [],
     requirements: { intelligence: 22, willpower: 12 },
-    ai: { range: 160, weight: 1 },
+    ai: { range: 98, weight: 1 },
   },
 
   // --- Five of the house's own design ----------------------------------------
@@ -7630,14 +7630,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'lightning', 'aoe', 'instant'], color: '#fff0a0',
     manaCost: 11, cooldown: 3, useTime: 0,
     baseDamage: { lightning: [9, 18] },
-    delivery: { type: 'nova', radius: 105 },
+    delivery: { type: 'nova', radius: 64 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 55 },
       { type: 'status', status: 'stun', chance: 0.3 },
     ],
     requirements: { intelligence: 18, strength: 10 },
-    ai: { range: 95, weight: 2 },
+    ai: { range: 56, weight: 2 },
   },
 
   overload: {
@@ -7647,10 +7647,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 20, cooldown: 6, useTime: 0.7,
     baseDamage: { lightning: [14, 30] },
     shatterStatus: { statuses: ['shock'], mult: 1.8 },
-    delivery: { type: 'nova', radius: 140 },
+    delivery: { type: 'nova', radius: 84 },
     effects: [{ type: 'damage' }],
     requirements: { intelligence: 26 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 74, weight: 2 },
   },
 
   static_field: {
@@ -7661,7 +7661,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'toggle',
       aura: {
-        radius: 160,
+        radius: 104,
         enemyMods: [mod('damageTaken', 'more', 0.15)],
         enemyDps: { amount: 3, type: 'lightning' },
       },
@@ -7698,15 +7698,15 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'projectile', speed: 240, radius: 11, range: 1400,
       rehit: 999, shape: 'octagon',
       // Widening tether = orbit + spiral (30 u/s = 1.25 × 240 × 0.1).
-      trajectory: { orbit: 1, spiral: 1.25, orbitRadius: 60 },
-      zap: { interval: 0.4, radius: 80, damageScale: 0.5, visual: 'coil' },
+      trajectory: { orbit: 1, spiral: 1.25, orbitRadius: 46 },
+      zap: { interval: 0.4, radius: 52, damageScale: 0.5, visual: 'coil' },
     },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.25 },
     ],
     requirements: { intelligence: 26 },
-    ai: { range: 200, weight: 2 },
+    ai: { range: 155, weight: 2 },
   },
 
   // ======================= The Fire archetype ===============================
@@ -7721,7 +7721,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [14, 22] },
     delivery: {
       type: 'projectile', speed: 380, radius: 11, range: 440,
-      explode: { radius: 85, damageScale: 0.7 },
+      explode: { radius: 52, damageScale: 0.7 },
     },
     effects: [
       { type: 'damage' },
@@ -7742,7 +7742,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 15, cooldown: 4, useTime: 0.5,
     baseDamage: { fire: [10, 15] },
     targeting: { target: 'enemy', requiresStatus: 'burn', consumesStatus: true, castRange: 380 },
-    delivery: { type: 'target', splash: 120 },
+    delivery: { type: 'target', splash: 74 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 1, magnitude: 0.4 },
@@ -7799,7 +7799,7 @@ export const SKILLS: Record<string, SkillDef> = {
       },
     },
     baseDamage: { fire: [11, 17] },
-    delivery: { type: 'ground', radius: 90, castRange: 420 },
+    delivery: { type: 'ground', radius: 56, castRange: 420 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.5, magnitude: 0.35 },
@@ -7817,7 +7817,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [9, 14] },
     delivery: {
       type: 'projectile', speed: 420, radius: 9, range: 420,
-      explode: { radius: 55, damageScale: 0.6 },
+      explode: { radius: 36, damageScale: 0.6 },
     },
     effects: [
       { type: 'damage' },
@@ -7852,7 +7852,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [8, 13] },
     delivery: {
       type: 'projectile', speed: 300, radius: 8, range: 240,
-      explode: { radius: 60, damageScale: 0.8 },
+      explode: { radius: 40, damageScale: 0.8 },
     },
     effects: [
       { type: 'damage' },
@@ -7880,8 +7880,8 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       // aims:false — it hangs and radiates; a sun points at nothing.
       type: 'construct', kind: 'pylon', look: 'device_solar_orb', aims: false,
-      range: 150, duration: 7, maxActive: 1, placeRange: 320, invulnerable: true,
-      aura: { radius: 150, enemyDps: { amount: 9, type: 'fire' } },
+      range: 98, duration: 7, maxActive: 1, placeRange: 320, invulnerable: true,
+      aura: { radius: 98, enemyDps: { amount: 9, type: 'fire' } },
     },
     effects: [],
     requirements: { intelligence: 24 },
@@ -7944,9 +7944,9 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Raise a burning ring at the target location that sears enemies on its rim and contracts inward over 2.6 seconds, repeatedly dealing fire damage with a 14% chance to ignite.",
     tags: ['spell', 'fire', 'aoe', 'duration'], color: '#ff6428',
     manaCost: 24, cooldown: 9, useTime: 0.8,
-    baseDamage: { fire: [9, 14] },
+    baseDamage: { fire: [8, 12] },
     delivery: {
-      type: 'ground', radius: 135, castRange: 420, delay: 0.35,
+      type: 'ground', radius: 90, castRange: 420, delay: 0.35,
       lingerDuration: 3, tickInterval: 0.35,
       fillFrom: 0.85, fillTime: 2.6,
     },
@@ -7965,9 +7965,9 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 17, cooldown: 7, useTime: 0.6,
     baseDamage: { fire: [5, 8] },
     delivery: {
-      type: 'ground', radius: 26, castRange: 260,
+      type: 'ground', radius: 19, castRange: 260,
       lingerDuration: 5, tickInterval: 0.4,
-      line: { segments: 7, spacing: 36 },
+      line: { segments: 7, spacing: 26 },
     },
     effects: [
       { type: 'damage' },
@@ -7985,7 +7985,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe', 'movement'], color: '#ff8c3a',
     manaCost: 15, cooldown: 6, useTime: 0,
     baseDamage: { fire: [16, 24] },
-    delivery: { type: 'leap', range: 300, airTime: 0.5, radius: 105 },
+    delivery: { type: 'leap', range: 300, airTime: 0.5, radius: 66 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.6, magnitude: 0.4 },
@@ -8020,14 +8020,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe'], color: '#e8622c',
     manaCost: 13, cooldown: 4, useTime: 0.6,
     baseDamage: { fire: [11, 17] },
-    delivery: { type: 'cone', range: 190, arcDeg: 70 },
+    delivery: { type: 'cone', range: 132, arcDeg: 50 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: -80 }, // negative: dragged IN
       { type: 'status', status: 'burn', chance: 0.35, magnitude: 0.35 },
     ],
     requirements: { intelligence: 20 },
-    ai: { range: 170, weight: 2 },
+    ai: { range: 118, weight: 2 },
   },
 
   trailblaze: {
@@ -8038,7 +8038,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [6, 10] },
     delivery: {
       type: 'dash', distance: 280, speed: 900, width: 0,
-      trailZone: { radius: 34, duration: 2.5, tickInterval: 0.4, damageScale: 0.6 },
+      trailZone: { radius: 24, duration: 2.5, tickInterval: 0.4, damageScale: 0.6 },
     },
     effects: [
       { type: 'damage' },
@@ -8102,11 +8102,11 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Call down an ice comet that lands after 0.9 seconds, dealing cold damage in a wide area with a 60% chance to chill and leaving slick ice ground for 6 seconds.",
     tags: ['spell', 'cold', 'aoe', 'duration'], color: '#8ec8ec',
     manaCost: 16, cooldown: 5, useTime: 0.8,
-    baseDamage: { cold: [20, 30] },
+    baseDamage: { cold: [22, 32] },
     delivery: {
       // CELESTIAL (occlusion 'free'): called down from the sky.
-      type: 'ground', radius: 95, castRange: 460, delay: 0.9, occlusion: 'free',
-      leaveTerrain: { kind: 'ice', radius: 95, duration: 6 },
+      type: 'ground', radius: 56, castRange: 460, delay: 0.9, occlusion: 'free',
+      leaveTerrain: { kind: 'ice', radius: 56, duration: 6 },
     },
     effects: [
       { type: 'damage' },
@@ -8128,14 +8128,14 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Release a ring of frost and physical force around yourself that chills and knocks back all enemies hit.",
     tags: ['attack', 'cold', 'aoe'], color: '#bfe8ff',
     manaCost: 20, cooldown: 9, useTime: 1.15,
-    baseDamage: { cold: [9, 14], physical: [8, 12] },
-    delivery: { type: 'nova', radius: 175 },
+    baseDamage: { cold: [8, 12], physical: [7, 11] },
+    delivery: { type: 'nova', radius: 112 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 1 },
       { type: 'knockback', strength: 190 },
     ],
-    ai: { range: 155, weight: 3 },
+    ai: { range: 98, weight: 3 },
   },
 
   call_of_the_deep: {
@@ -8145,8 +8145,8 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 24, cooldown: 12, useTime: 0.9,
     baseDamage: { cold: [5, 8] },
     delivery: {
-      type: 'ground', radius: 150, castRange: 430, delay: 0.9,
-      lingerDuration: 2.4, tickInterval: 0.5, pull: 200, pullRadius: 280,
+      type: 'ground', radius: 96, castRange: 430, delay: 0.9,
+      lingerDuration: 2.4, tickInterval: 0.5, pull: 200, pullRadius: 180,
     },
     effects: [
       { type: 'damage' },
@@ -8162,8 +8162,8 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 18, cooldown: 10, useTime: 0.8,
     baseDamage: { cold: [4, 7] },
     delivery: {
-      type: 'ground', radius: 130, castRange: 460, delay: 0.7, occlusion: 'free',
-      leaveTerrain: { kind: 'ice', radius: 130, duration: 9 },
+      type: 'ground', radius: 88, castRange: 460, delay: 0.7, occlusion: 'free',
+      leaveTerrain: { kind: 'ice', radius: 88, duration: 9 },
     },
     effects: [
       { type: 'damage' },
@@ -8199,7 +8199,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 19, cooldown: 8, useTime: 0.7,
     baseDamage: { cold: [5, 8] },
     delivery: {
-      type: 'ground', radius: 110, castRange: 420,
+      type: 'ground', radius: 72, castRange: 420,
       lingerDuration: 3.5, tickInterval: 0.5, pull: 85,
     },
     effects: [
@@ -8217,7 +8217,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 14, cooldown: 6, useTime: 0.7,
     baseDamage: { cold: [6, 9] },
     delivery: {
-      type: 'ground', radius: 80, castRange: 120,
+      type: 'ground', radius: 54, castRange: 120,
       lingerDuration: 4, tickInterval: 0.45, drift: 95,
     },
     effects: [
@@ -8234,7 +8234,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'cold', 'aoe'], color: '#9ad4f0',
     manaCost: 13, cooldown: 3, useTime: 0.5,
     baseDamage: { cold: [16, 24] },
-    delivery: { type: 'detonateProjectile', radius: 120, requireTag: 'cold', consumeBonus: 1.5 },
+    delivery: { type: 'detonateProjectile', radius: 76, requireTag: 'cold', consumeBonus: 1.5 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 0.5 },
@@ -8250,10 +8250,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 22, cooldown: 7, useTime: 0.75,
     baseDamage: { cold: [18, 26] },
     shatterStatus: { statuses: ['chill', 'frozen'], mult: 2 },
-    delivery: { type: 'nova', radius: 130 },
+    delivery: { type: 'nova', radius: 78 },
     effects: [{ type: 'damage' }],
     requirements: { intelligence: 26 },
-    ai: { range: 110, weight: 2 },
+    ai: { range: 68, weight: 2 },
   },
 
   ice_shield: {
@@ -8269,7 +8269,7 @@ export const SKILLS: Record<string, SkillDef> = {
     // is bought back with investment, not shield mass.
     guard: {
       arcDeg: 360, shieldLife: 90, moveFactor: 0, turnRate: 10,
-      bash: { mult: 0.5, range: 95, arcDeg: 360, stunChance: 0.3, knockback: 55 },
+      bash: { mult: 0.5, range: 64, arcDeg: 360, stunChance: 0.3, knockback: 55 },
       bashOnBreak: true,
     },
     delivery: { type: 'self' },
@@ -8287,13 +8287,13 @@ export const SKILLS: Record<string, SkillDef> = {
     castMode: 'timed',
     baseDamage: { cold: [9, 14] },
     innateMods: [mod('critChance', 'flat', 0.18), mod('critMulti', 'flat', 0.3)],
-    delivery: { type: 'melee', range: 30, arcDeg: 45 },
+    delivery: { type: 'melee', range: 30, arcDeg: 36 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 0.3 },
     ],
     requirements: { dexterity: 16, intelligence: 12 },
-    ai: { range: 40, weight: 3 },
+    ai: { range: 42, weight: 3 },
   },
 
   // --- Three of the house's own design --------------------------------------
@@ -8309,14 +8309,14 @@ export const SKILLS: Record<string, SkillDef> = {
       ramp: { per: 0.25, max: 1.5 }, rampAoe: { per: 0.12, max: 0.6 },
     },
     baseDamage: { cold: [7, 11] },
-    delivery: { type: 'cone', range: 200, arcDeg: 55 },
+    delivery: { type: 'cone', range: 138, arcDeg: 40 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 0.45 },
       { type: 'knockback', strength: 26 },
     ],
     requirements: { intelligence: 22, strength: 10 },
-    ai: { range: 180, weight: 2 },
+    ai: { range: 124, weight: 2 },
   },
 
   shatterstep: {
@@ -8327,8 +8327,8 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { cold: [10, 16] },
     delivery: { type: 'blink', range: 260 },
     effects: [
-      { type: 'spawnZone', radius: 85, duration: 1.2, tickInterval: 0.4, damageScale: 1 },
-      { type: 'terrain', kind: 'ice', radius: 70, duration: 5 },
+      { type: 'spawnZone', radius: 56, duration: 1.2, tickInterval: 0.4, damageScale: 1 },
+      { type: 'terrain', kind: 'ice', radius: 48, duration: 5 },
     ],
     requirements: { intelligence: 18, dexterity: 12 },
   },
@@ -8341,7 +8341,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'toggle',
       aura: {
-        radius: 170,
+        radius: 110,
         allyMods: [mod('energyShield', 'flat', 30)],
         enemyMods: [
           mod('moveSpeed', 'more', -0.18),
@@ -8701,11 +8701,11 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Releases a panic scent in a ring around you that inflicts Bolted on nearby enemies, causing them to flee.",
     tags: ['spell', 'aoe', 'duration'], color: '#d8b84a',
     manaCost: 16, cooldown: 12, useTime: 0.55,
-    delivery: { type: 'nova', radius: 190 },
+    delivery: { type: 'nova', radius: 122 },
     effects: [{ type: 'status', status: 'bolted', chance: 1 }],
     requirements: { willpower: 16 },
     dropWeight: 6, minDropLevel: 6,
-    ai: { range: 160, weight: 2 },
+    ai: { range: 108, weight: 2 },
     leveling: { perLevel: [mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -8716,9 +8716,9 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 14, cooldown: 8, useTime: 0.6,
     baseDamage: { chaos: [2, 4] },
     delivery: {
-      type: 'ground', radius: 110, castRange: 380,
+      type: 'ground', radius: 72, castRange: 380,
       lingerDuration: 4.5, tickInterval: 0.4,
-      pull: 130, pullRadius: 250,
+      pull: 130, pullRadius: 165,
     },
     effects: [
       { type: 'damage' },
@@ -8758,7 +8758,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe', 'duration'], color: '#e8832a',
     manaCost: 12, cooldown: 4, useTime: 0.8,
     baseDamage: { fire: [11, 17] },
-    delivery: { type: 'ground', radius: 75, castRange: 430, delay: 0.6 },
+    delivery: { type: 'ground', radius: 48, castRange: 430, delay: 0.6 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'harrowing', chance: 0.5 },
@@ -8783,7 +8783,7 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Place a standing wick at the target location that restores Light to units within its radius, draining faster when shared by multiple targets until depleted.",
     tags: ['spell', 'duration', 'aoe'], color: '#ffd890',
     manaCost: 16, cooldown: 5, useTime: 0.6,
-    delivery: { type: 'ground', radius: 30, castRange: 380, occlusion: 'free' },
+    delivery: { type: 'ground', radius: 22, castRange: 380, occlusion: 'free' },
     effects: [
       { type: 'kindle', kind: 'kindled_wick' },
     ],
@@ -8803,13 +8803,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe', 'duration', 'warcry'], color: '#b8a4d8',
     manaCost: 10, cooldown: 5, useTime: 0.7,
     baseDamage: { physical: [5, 8] },
-    delivery: { type: 'cone', range: 170, arcDeg: 75 },
+    delivery: { type: 'cone', range: 120, arcDeg: 56 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'harrowing', chance: 0.85 },
     ],
     requirements: { willpower: 14 },
-    ai: { range: 150, weight: 3, keepDistance: 110 },
+    ai: { range: 108, weight: 3, keepDistance: 85 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('statusChance', 'increased', 0.03)] },
   },
 
@@ -9036,7 +9036,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe', 'duration'], color: '#f0c26a',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { fire: [3, 5] },
-    delivery: { type: 'ground', radius: 38, castRange: 60, lingerDuration: 2.5, tickInterval: 0.5, noImpact: true },
+    delivery: { type: 'ground', radius: 28, castRange: 60, lingerDuration: 2.5, tickInterval: 0.5, noImpact: true },
     effects: [{ type: 'damage' }],
   },
 
@@ -9046,7 +9046,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe'], color: '#ffb45e',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { fire: [8, 13] },
-    delivery: { type: 'nova', radius: 70 },
+    delivery: { type: 'nova', radius: 48 },
     effects: [{ type: 'damage' }],
   },
 
@@ -9072,10 +9072,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 0, useTime: 0.55,
     useCharges: { max: 3, recharge: 5 },
     baseDamage: { physical: [14, 20] },
-    delivery: { type: 'melee', range: 62, arcDeg: 140 },
+    delivery: { type: 'melee', range: 44, arcDeg: 102 },
     effects: [{ type: 'damage' }],
     requirements: { strength: 14, dexterity: 10 },
-    ai: { range: 65, weight: 2 },
+    ai: { range: 46, weight: 2 },
     thresholds: [
       { level: 12, label: 'Deeper devotion', mods: [mod('skillCharges', 'flat', 1)] },
     ],
@@ -9191,7 +9191,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [16, 24] },
     delivery: {
       type: 'projectile', speed: 340, radius: 8, range: 330,
-      explode: { radius: 72, damageScale: 1 },
+      explode: { radius: 46, damageScale: 1 },
     },
     effects: [{ type: 'damage' }],
     requirements: { strength: 16 },
@@ -9210,13 +9210,13 @@ export const SKILLS: Record<string, SkillDef> = {
     ],
     chargeCost: { charge: 'static', amount: 'all', minimum: 1, damagePerCharge: 0.12 },
     baseDamage: { lightning: [9, 16] },
-    delivery: { type: 'nova', radius: 260, maxTargets: 5 },
+    delivery: { type: 'nova', radius: 165, maxTargets: 5 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.3 },
     ],
     requirements: { intelligence: 14, dexterity: 10 },
-    ai: { range: 220, weight: 2 },
+    ai: { range: 148, weight: 2 },
     thresholds: [
       { level: 12, label: 'Wider battery', mods: [mod('chargeCap', 'flat', 4)] },
     ],
@@ -9228,13 +9228,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#5a8ae8',
     manaCost: 0, cooldown: 0, useTime: 0.6,
     baseDamage: { physical: [8, 12] },
-    delivery: { type: 'melee', range: 58, arcDeg: 120 },
+    delivery: { type: 'melee', range: 40, arcDeg: 88 },
     effects: [
       { type: 'damage' },
       { type: 'siphonOrb', resource: 'mana', amount: 7 },
     ],
     requirements: { strength: 10, intelligence: 10 },
-    ai: { range: 60, weight: 2 },
+    ai: { range: 44, weight: 2 },
   },
 
   siphon_blood: {
@@ -9469,7 +9469,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe'], color: '#9ac838',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { chaos: [8, 14] },
-    delivery: { type: 'nova', radius: 130 },
+    delivery: { type: 'nova', radius: 84 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'poison', chance: 0.6, magnitude: 1.2 },
@@ -9520,7 +9520,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'physical', 'aoe'], color: '#ffb35a',
     manaCost: 14, cooldown: 9, useTime: 0.45,
     baseDamage: { fire: [10, 16], physical: [8, 14] },
-    delivery: { type: 'nova', radius: 130 },
+    delivery: { type: 'nova', radius: 80 },
     innateMods: [
       linkMod('addedFire', 'armor', 0.06),
       linkMod('addedPhysical', 'armor', 0.06),
@@ -9535,7 +9535,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'burn', chance: 0.25 },
     ],
     requirements: { strength: 16 },
-    ai: { range: 100, weight: 3 },
+    ai: { range: 70, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
   },
 
@@ -9549,7 +9549,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'aura', mode: 'toggle',
       upkeep: { charges: { charge: 'wakeflame', perSec: 0.5 } },
       aura: {
-        radius: 140,
+        radius: 98,
         allyMods: [mod('damage', 'increased', 0.12), mod('moveSpeed', 'increased', 0.06)],
       },
     },
@@ -9563,7 +9563,7 @@ export const SKILLS: Record<string, SkillDef> = {
       ],
     }],
     requirements: { strength: 12, willpower: 12 },
-    ai: { range: 150, weight: 1 },
+    ai: { range: 100, weight: 1 },
     leveling: { perLevel: [mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -9573,7 +9573,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe'], color: '#f0c060',
     manaCost: 20, cooldown: 14, useTime: 0.7,
     baseDamage: { fire: [16, 26] },
-    delivery: { type: 'nova', radius: 150 },
+    delivery: { type: 'nova', radius: 94 },
     chargeCost: { charge: 'wakeflame', amount: 'all', minimum: 1, damagePerCharge: 0.4 },
     innateMods: [mod('orbRefund_wakeflame', 'flat', 1.5)],
     equipMods: [
@@ -9588,7 +9588,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'burn', chance: 0.35 },
     ],
     requirements: { strength: 10, willpower: 16 },
-    ai: { range: 110, weight: 3 },
+    ai: { range: 82, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
   },
 
@@ -9667,7 +9667,7 @@ export const SKILLS: Record<string, SkillDef> = {
     chargeUp: { maxTime: 1.8, minScale: 0.8, maxScale: 2.4, aoeScaleMax: 1.8, speedAtFull: 0.45 },
     baseDamage: { fire: [12, 18] },
     innateMods: [mod('moveExplode', 'flat', 0.9)],
-    delivery: { type: 'dash', distance: 380, speed: 620, width: 56 },
+    delivery: { type: 'dash', distance: 380, speed: 620, width: 38 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.4, magnitude: 0.35 },
@@ -9685,7 +9685,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [11, 16] },
     innateMods: [mod('moveExplode', 'flat', 0.8)],
     // The trip GRAZES; the arrival bites (no free double-hit on the way in).
-    delivery: { type: 'dash', distance: 280, speed: 900, width: 44, corridorScale: 0.35 },
+    delivery: { type: 'dash', distance: 280, speed: 900, width: 30, corridorScale: 0.35 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.3 },
@@ -9708,13 +9708,13 @@ export const SKILLS: Record<string, SkillDef> = {
     },
     baseDamage: { physical: [7, 11] },
     innateMods: [mod('knockBuffet', 'flat', 1)],
-    delivery: { type: 'nova', radius: 130 },
+    delivery: { type: 'nova', radius: 82 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 85, mode: 'buffet' },
     ],
     requirements: { intelligence: 20, dexterity: 12 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 72, weight: 2 },
   },
 
   sanguine_leech: {
@@ -9779,10 +9779,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 6, cooldown: 0, useTime: 0.65,
     baseDamage: { physical: [11, 17] },
     innateMods: [mod('proc_forge_weapon', 'flat', 0.3)],
-    delivery: { type: 'melee', range: 62, arcDeg: 120 },
+    delivery: { type: 'melee', range: 42, arcDeg: 88 },
     effects: [{ type: 'damage' }],
     requirements: { strength: 20 },
-    ai: { range: 65, weight: 2 },
+    ai: { range: 45, weight: 2 },
   },
 
   warden_relic: {
@@ -9807,7 +9807,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'physical', 'aoe', 'minion'], color: '#e8d8a0',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [8, 13] },
-    delivery: { type: 'nova', radius: 120 },
+    delivery: { type: 'nova', radius: 78 },
     effects: [{ type: 'damage' }],
   },
 
@@ -9831,7 +9831,7 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Release a healing wave to allies around the Mender Relic when its owner completes an attack.",
     tags: ['spell', 'heal', 'aoe', 'minion'], color: '#a8e0b8',
     manaCost: 0, cooldown: 0, useTime: 0,
-    delivery: { type: 'nova', radius: 150, affects: 'allies' },
+    delivery: { type: 'nova', radius: 105, affects: 'allies' },
     effects: [{ type: 'heal', amount: 6 }],
   },
 
@@ -9889,7 +9889,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'physical', 'aoe', 'instant'], color: '#c8a878',
     manaCost: 0, cooldown: 3, useTime: 0,
     delivery: { type: 'self' },
-    effects: [{ type: 'shatterConstructs', fraction: 1.2, radius: 110 }],
+    effects: [{ type: 'shatterConstructs', fraction: 1.2, radius: 74 }],
   },
 
   // ======================= Status puppeteering ==============================
@@ -9905,10 +9905,10 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe', 'duration'], color: '#8ac860',
     manaCost: 14, cooldown: 5, useTime: 0.55,
     baseDamage: { chaos: [3, 5] },
-    delivery: { type: 'ground', radius: 130, castRange: 440, delay: 0.15 },
+    delivery: { type: 'ground', radius: 86, castRange: 440, delay: 0.15 },
     effects: [
       { type: 'damage' },
-      { type: 'spreadStatus', radius: 180, duration: 'refresh' },
+      { type: 'spreadStatus', radius: 120, duration: 'refresh' },
     ],
     requirements: { intelligence: 16, willpower: 12 },
     ai: { range: 400, weight: 2, keepDistance: 240 },
@@ -9921,7 +9921,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'instant'], color: '#9a78b8',
     manaCost: 10, cooldown: 4, useTime: 0,
     delivery: { type: 'self' },
-    effects: [{ type: 'siphonStatus', radius: 280, from: 'allies', healPer: 8 }],
+    effects: [{ type: 'siphonStatus', radius: 190, from: 'allies', healPer: 8 }],
     requirements: { willpower: 18 },
     leveling: { perLevel: [mod('aoeRadius', 'increased', 0.05)] },
   },
@@ -9936,7 +9936,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: { type: 'target' },
     effects: [
       { type: 'damage' },
-      { type: 'transfuseStatus', duration: 'refresh', splash: 130 },
+      { type: 'transfuseStatus', duration: 'refresh', splash: 84 },
     ],
     requirements: { willpower: 16, intelligence: 12 },
     ai: { range: 320, weight: 2 },
@@ -9954,7 +9954,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { chaos: [6, 9] },
     linkedHexes: { dmgPerHex: 0.3, durPerHex: 0.25 },
     delivery: {
-      type: 'ground', radius: 130, castRange: 440, delay: 0.2,
+      type: 'ground', radius: 82, castRange: 440, delay: 0.2,
       lingerDuration: 3, tickInterval: 0.5,
     },
     effects: [
@@ -9976,7 +9976,7 @@ export const SKILLS: Record<string, SkillDef> = {
       statuses: ['despair', 'agony', 'indecision', 'befuddlement', 'bewilder', 'torment', 'doombrand', 'doom'],
       mult: 1.8,
     },
-    delivery: { type: 'target', splash: 130 },
+    delivery: { type: 'target', splash: 80 },
     effects: [{ type: 'damage' }],
     requirements: { willpower: 22 },
     ai: { range: 380, weight: 2, keepDistance: 260 },
@@ -9989,7 +9989,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 10, cooldown: 2.5, useTime: 0.55,
     baseDamage: { chaos: [12, 18] },
     delivery: {
-      type: 'nova', radius: 250,
+      type: 'nova', radius: 150,
       requiresStatus: ['despair', 'agony', 'indecision', 'befuddlement', 'torment', 'decay', 'doombrand'],
     },
     effects: [
@@ -9997,7 +9997,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'ward', amount: 9, onHit: true },
     ],
     requirements: { willpower: 24 },
-    ai: { range: 220, weight: 2 },
+    ai: { range: 135, weight: 2 },
   },
 
   fulgurweb: {
@@ -10042,13 +10042,13 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 380, radius: 12, range: 460,
       count: 3, spreadDeg: 70,
-      explode: { radius: 80, damageScale: 0.75 },
+      explode: { radius: 50, damageScale: 0.75 },
       trajectory: { homing: 2.4 },
     },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'decay', chance: 0.4, magnitude: 0.5 },
-      { type: 'spawnZone', radius: 110, duration: 1.2, tickInterval: 0.3, damageScale: 0.4 },
+      { type: 'spawnZone', radius: 68, duration: 1.2, tickInterval: 0.3, damageScale: 0.4 },
     ],
     requirements: { willpower: 22, intelligence: 14 },
     ai: { range: 400, weight: 2, keepDistance: 260 },
@@ -10065,9 +10065,9 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 11, cooldown: 2.5, useTime: 0.65,
     baseDamage: { fire: [10, 15] },
     delivery: {
-      type: 'ground', radius: 190, castRange: 0, delay: 0.15,
+      type: 'ground', radius: 124, castRange: 0, delay: 0.15,
       lingerDuration: 2.2, tickInterval: 0.4,
-      shape: 'crescent', arcDeg: 95,
+      shape: 'crescent', arcDeg: 74,
       fillFrom: 0.95, fillTime: 1.6,
     },
     effects: [
@@ -10075,7 +10075,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'burn', chance: 0.4, magnitude: 0.3 },
     ],
     requirements: { intelligence: 18 },
-    ai: { range: 160, weight: 2 },
+    ai: { range: 110, weight: 2 },
   },
 
   reavers_sweep: {
@@ -10085,10 +10085,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 10, cooldown: 2, useTime: 0.6,
     baseDamage: { physical: [10, 15] },
     delivery: {
-      type: 'ground', radius: 150, castRange: 0, delay: 0,
+      type: 'ground', radius: 98, castRange: 0, delay: 0,
       lingerDuration: 1.1, tickInterval: 0.2,
-      shape: 'crescent', arcDeg: 85,
-      sweep: { arcDeg: 200 },
+      shape: 'crescent', arcDeg: 68,
+      sweep: { arcDeg: 150 },
       hitOnce: true,
       // The pass does the cutting — no opening smack on the whole crescent
       // (the Scythe Arc discipline; Harvest Stroke below keeps the
@@ -10100,7 +10100,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'bleed', chance: 0.25, magnitude: 0.25 },
     ],
     requirements: { strength: 18 },
-    ai: { range: 130, weight: 2 },
+    ai: { range: 88, weight: 2 },
   },
 
   scythe_arc: {
@@ -10110,10 +10110,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 9, cooldown: 1.8, useTime: 0.5,
     baseDamage: { physical: [11, 16] },
     delivery: {
-      type: 'ground', radius: 115, castRange: 0, delay: 0,
+      type: 'ground', radius: 76, castRange: 0, delay: 0,
       lingerDuration: 0.9, tickInterval: 0.18,
-      shape: 'sector', arcDeg: 80,
-      sweep: { arcDeg: 190 },
+      shape: 'sector', arcDeg: 65,
+      sweep: { arcDeg: 145 },
       hitOnce: true,
       // The blade hurts where it PASSES — no opening hit on the whole
       // sector (the impact stays a lever for skills that want one).
@@ -10124,7 +10124,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'bleed', chance: 0.25, magnitude: 0.25 },
     ],
     requirements: { strength: 16 },
-    ai: { range: 100, weight: 2 },
+    ai: { range: 68, weight: 2 },
   },
 
   harvest_stroke: {
@@ -10133,7 +10133,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#c88ae0',
     manaCost: 11, cooldown: 2.2, useTime: 0.55,
     baseDamage: { physical: [14, 21] },
-    delivery: { type: 'melee', range: 95, arcDeg: 70 },
+    delivery: { type: 'melee', range: 64, arcDeg: 52 },
     // The follow-through (FollowUpSpec): the sweep fires itself 0.4s after
     // every completed swing — unpaid, uncooled, at the same bearing.
     followUp: { skillId: 'follow_sweep', delay: 0.4 },
@@ -10142,7 +10142,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.3 },
     ],
     requirements: { strength: 18, dexterity: 10 },
-    ai: { range: 90, weight: 2 },
+    ai: { range: 62, weight: 2 },
   },
 
   follow_sweep: {
@@ -10152,10 +10152,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [8, 12] },
     delivery: {
-      type: 'ground', radius: 125, castRange: 0, delay: 0,
+      type: 'ground', radius: 56, castRange: 0, delay: 0,
       lingerDuration: 0.8, tickInterval: 0.18,
-      shape: 'sector', arcDeg: 75,
-      sweep: { arcDeg: 200 },
+      shape: 'sector', arcDeg: 46,
+      sweep: { arcDeg: 112 },
       hitOnce: true, noImpact: true,
     },
     effects: [
@@ -10173,10 +10173,10 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       // converge: the 240° span is split into two mirrored 120° hands
       // closing onto the cast bearing over the linger (sweep.converge).
-      type: 'ground', radius: 135, castRange: 0, delay: 0,
+      type: 'ground', radius: 88, castRange: 0, delay: 0,
       lingerDuration: 1.0, tickInterval: 0.2,
-      shape: 'sector', arcDeg: 75,
-      sweep: { arcDeg: 240, converge: true },
+      shape: 'sector', arcDeg: 58,
+      sweep: { arcDeg: 180, converge: true },
       hitOnce: true, noImpact: true,
     },
     effects: [
@@ -10185,7 +10185,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'stun', chance: 0.12 },
     ],
     requirements: { strength: 20 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 80, weight: 2 },
   },
 
   sparkfield: {
@@ -10196,7 +10196,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { lightning: [10, 16] },
     delivery: {
       type: 'storm', count: 6, interval: 0.05,
-      areaRadius: 200, hitRadius: 58, castRange: 460,
+      areaRadius: 135, hitRadius: 36, castRange: 460,
       atEnemies: true,
     },
     effects: [
@@ -10214,10 +10214,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 12, cooldown: 6, useTime: 0.4,
     baseDamage: { lightning: [7, 11] },
     delivery: {
-      type: 'ground', radius: 60, castRange: 0, delay: 0,
+      type: 'ground', radius: 42, castRange: 0, delay: 0,
       lingerDuration: 3, tickInterval: 0.4,
       follow: true,
-      grow: 95,
+      grow: 64,
       retract: { at: 1.5, speed: 130 },
       endBurst: { damageScale: 2.2, radiusScale: 1.6 },
       domain: { allyMods: [mod('moveSpeed', 'increased', 0.2), mod('attackSpeed', 'increased', 0.12)] },
@@ -10227,7 +10227,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'shock', chance: 0.35 },
     ],
     requirements: { intelligence: 20 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 84, weight: 2 },
   },
 
   devouring_swarm: {
@@ -10237,7 +10237,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 9, cooldown: 1, useTime: 0.4,
     baseDamage: { chaos: [6, 9] },
     delivery: {
-      type: 'ground', radius: 105, castRange: 0, delay: 0,
+      type: 'ground', radius: 68, castRange: 0, delay: 0,
       lingerDuration: 4, tickInterval: 0.4,
       follow: true, exclusive: true,
     },
@@ -10246,7 +10246,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'poison', chance: 0.25, magnitude: 0.3 },
     ],
     requirements: { willpower: 16 },
-    ai: { range: 100, weight: 2 },
+    ai: { range: 62, weight: 2 },
   },
 
   blizzard_coil: {
@@ -10256,7 +10256,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 10, cooldown: 0, useTime: 0.5,
     baseDamage: { cold: [5, 8] },
     delivery: {
-      type: 'ground', radius: 115, castRange: 0, delay: 0,
+      type: 'ground', radius: 74, castRange: 0, delay: 0,
       lingerDuration: 3.5, tickInterval: 0.45,
       follow: true,
     },
@@ -10265,7 +10265,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'chill', chance: 0.4 },
     ],
     requirements: { intelligence: 18 },
-    ai: { range: 110, weight: 2 },
+    ai: { range: 68, weight: 2 },
   },
 
   // ======================= Fissures, rifts & markers =======================
@@ -10279,10 +10279,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 10, cooldown: 2.5, useTime: 0.6,
     baseDamage: { physical: [9, 14], fire: [4, 7] },
     delivery: {
-      type: 'ground', radius: 46, castRange: 120, delay: 0.12,
+      type: 'ground', radius: 32, castRange: 120, delay: 0.12,
       tickInterval: 0.5,
       fissure: {
-        length: 420, speed: 520,
+        length: 310, speed: 520,
         close: { delay: 0.8, damageScale: 0.7 },
       },
     },
@@ -10291,7 +10291,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'stun', chance: 0.15 },
     ],
     requirements: { strength: 16, intelligence: 12 },
-    ai: { range: 340, weight: 2 },
+    ai: { range: 260, weight: 2 },
   },
 
   earthrender: {
@@ -10304,7 +10304,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'projectile', speed: 340, radius: 12, range: 380,
       pierce: 2,
       fissureTrail: {
-        radius: 30, linger: 1.6, tickInterval: 0.4, damageScale: 0.7,
+        radius: 21, linger: 1.6, tickInterval: 0.4, damageScale: 0.7,
         close: { delay: 0.6, damageScale: 0.9 },
       },
     },
@@ -10323,7 +10323,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 14, cooldown: 4, useTime: 0.7,
     baseDamage: { fire: [5, 8], chaos: [5, 8] },
     delivery: {
-      type: 'ground', radius: 44, castRange: 160, delay: 0.12,
+      type: 'ground', radius: 30, castRange: 160, delay: 0.12,
       lingerDuration: 6, tickInterval: 0.5,
       exclusive: true,
       // Spirits RISE FROM THE CRACK (origin 'cursor' on the payload plants
@@ -10331,14 +10331,14 @@ export const SKILLS: Record<string, SkillDef> = {
       // homing does the hunting from there. A river of souls, not a
       // fountain out of the caster.
       emit: { skillId: 'nether_spirit', interval: 1.4, at: 'point', bearing: 'random' },
-      fissure: { length: 340, speed: 480 },
+      fissure: { length: 250, speed: 480 },
     },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.25, magnitude: 0.3 },
     ],
     requirements: { willpower: 20, intelligence: 14 },
-    ai: { range: 300, weight: 2 },
+    ai: { range: 230, weight: 2 },
   },
 
   nether_spirit: {
@@ -10372,18 +10372,18 @@ export const SKILLS: Record<string, SkillDef> = {
       // (castRange 0 projects it along the facing), stays open as the one
       // wound in the world (exclusive), and its whole length lashes
       // tendrils at enemies within 90 units of the crack (emit.reach).
-      type: 'ground', radius: 40, castRange: 0, delay: 0.1,
+      type: 'ground', radius: 28, castRange: 0, delay: 0.1,
       lingerDuration: 7, tickInterval: 0.6,
       exclusive: true,
-      emit: { skillId: 'chasm_tendril', interval: 0.8, count: 2, at: 'enemy', reach: 90 },
-      fissure: { length: 300, speed: 520 },
+      emit: { skillId: 'chasm_tendril', interval: 0.8, count: 2, at: 'enemy', reach: 62 },
+      fissure: { length: 220, speed: 520 },
     },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'poison', chance: 0.3, magnitude: 0.3 },
     ],
     requirements: { willpower: 18, intelligence: 12 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 95, weight: 2 },
   },
 
   chasm_tendril: {
@@ -10392,7 +10392,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'physical', 'aoe'], color: '#6a8a4a',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [3, 5], chaos: [3, 5] },
-    delivery: { type: 'ground', radius: 36, castRange: 9999, delay: 0.12 },
+    delivery: { type: 'ground', radius: 25, castRange: 9999, delay: 0.12 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'ensnared', chance: 1, durationOverride: 1.5 },
@@ -10407,16 +10407,16 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 11, cooldown: 3, useTime: 0.65,
     baseDamage: { physical: [14, 22] },
     delivery: {
-      type: 'ground', radius: 30, castRange: 55, delay: 0.08,
+      type: 'ground', radius: 22, castRange: 55, delay: 0.08,
       lingerDuration: 2.4, tickInterval: 0.5,
-      fissure: { length: 300, speed: 540 },
+      fissure: { length: 220, speed: 540 },
     },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.12 },
     ],
     requirements: { strength: 20 },
-    ai: { range: 110, weight: 2 },
+    ai: { range: 90, weight: 2 },
   },
 
   restless_earth: {
@@ -10426,9 +10426,9 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 12, cooldown: 1.5, useTime: 0.4,
     baseDamage: { physical: [8, 13] },
     delivery: {
-      type: 'ground', radius: 26, castRange: 55, delay: 0.1,
+      type: 'ground', radius: 20, castRange: 55, delay: 0.1,
       lingerDuration: 2.2, tickInterval: 0.5,
-      fissure: { length: 260, speed: 470 },
+      fissure: { length: 195, speed: 470 },
       strobe: { interval: 2.6, bearing: 'random', reservePct: 0.2 },
     },
     effects: [
@@ -10436,7 +10436,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'stun', chance: 0.08 },
     ],
     requirements: { strength: 16, willpower: 14 },
-    ai: { range: 200, weight: 2 },
+    ai: { range: 160, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
 
@@ -10473,9 +10473,9 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { cold: [8, 13] },
     delivery: {
       type: 'projectile', speed: 460, radius: 9, range: 420, pierce: 0,
-      explode: { radius: 70, damageScale: 0.8 },
+      explode: { radius: 44, damageScale: 0.8 },
       endZone: {
-        radius: 80, duration: 4.5, tickInterval: 0.5, damageScale: 0.35,
+        radius: 52, duration: 4.5, tickInterval: 0.5, damageScale: 0.35,
         seek: { speed: 55, range: 380 },
       },
     },
@@ -10507,9 +10507,9 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'construct', kind: 'barrier', look: 'device_stone_spires',
       range: 0, duration: 12, maxActive: 10, life: 44,
       placeRange: 240,
-      ring: { segments: 5, radius: 85 },
+      ring: { segments: 5, radius: 60 },
       breakable: { ownerMult: 4 },
-      deathBurst: { impactFx: 'mechanic:deathStone', radius: 95, damageScale: 1 },
+      deathBurst: { impactFx: 'mechanic:deathStone', radius: 62, damageScale: 1 },
       clearway: true,
     },
     effects: [
@@ -10533,9 +10533,9 @@ export const SKILLS: Record<string, SkillDef> = {
       placeRange: 340,
       wallSegments: 6,
       breakable: { ownerMult: 2.5, affinityTags: ['cold'], affinityMult: 2 },
-      deathBurst: { impactFx: 'mechanic:deathFrostWall', radius: 85, damageScale: 0.8 },
+      deathBurst: { impactFx: 'mechanic:deathFrostWall', radius: 56, damageScale: 0.8 },
       clearway: true,
-      fx: { pulse: { interval: 0.8, radius: 70, damageScale: 0.25 } },
+      fx: { pulse: { interval: 0.8, radius: 46, damageScale: 0.25 } },
     },
     effects: [
       { type: 'damage' },
@@ -10563,7 +10563,7 @@ export const SKILLS: Record<string, SkillDef> = {
       placeRange: 300,
       wallSegments: 5,
       breakable: { ownerMult: 3 },
-      deathBurst: { impactFx: 'mechanic:deathFleshWall', radius: 85, damageScale: 0.9 },
+      deathBurst: { impactFx: 'mechanic:deathFleshWall', radius: 56, damageScale: 0.9 },
       clearway: true,
     },
     effects: [
@@ -10582,7 +10582,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 13, cooldown: 4, useTime: 0.6,
     baseDamage: { physical: [11, 17], chaos: [3, 5] },
     delivery: {
-      type: 'ground', radius: 90, castRange: 340, delay: 0.2,
+      type: 'ground', radius: 56, castRange: 340, delay: 0.2,
       // The twitch: the meat convulses again 0.8s after the eruption
       // (GroundPulseSpec — Unsettled Earth keeps it seizing).
       pulse: { delay: 0.8, dmgMult: 1.5, radiusMult: 1.1 },
@@ -10634,7 +10634,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 6, cooldown: 0, useTime: 0.4,
     baseDamage: { lightning: [12, 19] },
     delivery: {
-      type: 'ground', radius: 78, castRange: 460, delay: 1.3,
+      type: 'ground', radius: 48, castRange: 460, delay: 1.3,
       marker: { cap: 5 },
     },
     effects: [
@@ -10660,7 +10660,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 200, radius: 11, range: 480,
       duration: 3,
-      explode: { radius: 52, damageScale: 0.7 },
+      explode: { radius: 34, damageScale: 0.7 },
       trajectory: { erratic: 2.2, accel: 0.25 },
     },
     effects: [
@@ -10699,7 +10699,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'physical', 'aoe'], color: '#d8c0a0',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [12, 18] },
-    delivery: { type: 'nova', radius: 95 },
+    delivery: { type: 'nova', radius: 62 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.3 },
@@ -10716,7 +10716,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'construct', kind: 'eruptor', look: 'device_stormbrand_beacon', castSkillId: 'beacon_bolt',
       range: 200, duration: 5, maxActive: 2, life: 40, placeRange: 380,
       interval: 0.55,
-      fx: { burst: { radius: 110, damageScale: 0.8 } },
+      fx: { burst: { radius: 72, damageScale: 0.8 } },
     },
     effects: [{ type: 'damage' }],
     requirements: { intelligence: 20 },
@@ -10729,7 +10729,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'lightning', 'cold', 'aoe'], color: '#e8c86a',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { fire: [3, 6], lightning: [3, 6], cold: [3, 6] },
-    delivery: { type: 'ground', radius: 52, castRange: 9999, delay: 0.25 },
+    delivery: { type: 'ground', radius: 35, castRange: 9999, delay: 0.25 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.12 },
@@ -10770,7 +10770,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'construct', kind: 'barrier', look: 'device_glacial_bulwark',
       range: 0, duration: 7, maxActive: 5, life: 55, placeRange: 240,
       wallSegments: 5,
-      fx: { pulse: { interval: 0.9, radius: 46, damageScale: 0.45 } },
+      fx: { pulse: { interval: 0.9, radius: 32, damageScale: 0.45 } },
     },
     effects: [
       { type: 'damage' },
@@ -10787,8 +10787,8 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 11, cooldown: 6, useTime: 0.5,
     baseDamage: { cold: [10, 15] },
     delivery: {
-      type: 'ground', radius: 26, castRange: 260,
-      line: { segments: 5, spacing: 42 },
+      type: 'ground', radius: 19, castRange: 260,
+      line: { segments: 5, spacing: 30 },
       // Per-frame surface tests (the Reap pattern): struck+rearm do the
       // gating, so a sprinting crosser can never slip between tick beats.
       lingerDuration: 6, tickInterval: 0,
@@ -10811,7 +10811,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [8, 13] },
     delivery: {
       type: 'construct', kind: 'trap', look: 'device_cinderwhirl_trap', castSkillId: 'cinder_whirl',
-      range: 55, duration: 20, maxActive: 3, placeRange: 320,
+      range: 38, duration: 20, maxActive: 3, placeRange: 320,
     },
     effects: [
       { type: 'damage' },
@@ -10828,9 +10828,9 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { fire: [7, 11] },
     delivery: {
-      type: 'ground', radius: 110, castRange: 9999, delay: 0,
+      type: 'ground', radius: 74, castRange: 9999, delay: 0,
       lingerDuration: 3.5, tickInterval: 0.3,
-      shape: 'crescent', arcDeg: 95, rotate: 3.2,
+      shape: 'crescent', arcDeg: 72, rotate: 3.2,
     },
     effects: [
       { type: 'damage' },
@@ -10847,15 +10847,15 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 340, radius: 14, range: 9999,
       duration: 6, rehit: 0.6,
-      trajectory: { orbit: 1.1, orbitRadius: 95 },
-      zap: { interval: 0.55, radius: 130, damageScale: 0.45, visual: 'ember' },
+      trajectory: { orbit: 1.1, orbitRadius: 68 },
+      zap: { interval: 0.55, radius: 82, damageScale: 0.45, visual: 'ember' },
     },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.25, magnitude: 0.3 },
     ],
     requirements: { intelligence: 20 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 95, weight: 2 },
   },
 
   aftershock_snare: {
@@ -10867,7 +10867,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [10, 16] },
     delivery: {
       type: 'construct', kind: 'trap', look: 'device_aftershock_snare', castSkillId: 'snare_shock',
-      range: 55, duration: 20, maxActive: 3, placeRange: 320,
+      range: 38, duration: 20, maxActive: 3, placeRange: 320,
     },
     effects: [
       { type: 'damage' },
@@ -10884,7 +10884,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [9, 14] },
     innateMods: [mod('aoeScatter', 'flat', 2)],
-    delivery: { type: 'ground', radius: 92, castRange: 9999, delay: 0 },
+    delivery: { type: 'ground', radius: 60, castRange: 9999, delay: 0 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.25 },
@@ -10908,14 +10908,14 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 5, cooldown: 0, useTime: 0.85,
     baseDamage: { physical: [14, 22] },
     innateMods: [mod('poiseDamage', 'more', 0.5)],
-    delivery: { type: 'melee', range: 55, arcDeg: 60 },
+    delivery: { type: 'melee', range: 40, arcDeg: 44 },
     effects: [
       { type: 'damage' },
       { type: 'gainCharge', charge: 'fury', amount: 2, max: 5 },
       { type: 'status', status: 'stun', chance: 0.15 },
     ],
     requirements: { strength: 14, fortitude: 8 },
-    ai: { range: 60, weight: 2 },
+    ai: { range: 48, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
 
@@ -10952,7 +10952,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 8, cooldown: 3, useTime: 0.4,
     baseDamage: { physical: [3, 5] },
     delivery: {
-      type: 'ground', radius: 80, castRange: 280,
+      type: 'ground', radius: 54, castRange: 280,
       lingerDuration: 8, tickInterval: 0.6,
     },
     effects: [
@@ -10982,13 +10982,13 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 2, cooldown: 0, useTime: 0.35,
     baseDamage: { physical: [6, 10] },
     comboChain: { skills: ['one_two', 'cross_jab'], window: 2 },
-    delivery: { type: 'melee', range: 46, arcDeg: 50 },
+    delivery: { type: 'melee', range: 30, arcDeg: 38 },
     effects: [
       { type: 'damage' },
       { type: 'gainCharge', charge: 'fury', amount: 1, max: 5 },
     ],
     requirements: { prowess: 10 },
-    ai: { range: 50, weight: 2 },
+    ai: { range: 34, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('attackSpeed', 'increased', 0.02)] },
   },
 
@@ -11006,7 +11006,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#f0c088',
     manaCost: 3, cooldown: 0, useTime: 0.4,
     baseDamage: { physical: [11, 17] },
-    delivery: { type: 'melee', range: 52, arcDeg: 110, shape: 'band', fx: 'crossjab' },
+    delivery: { type: 'melee', range: 36, arcDeg: 84, shape: 'band', fx: 'crossjab' },
     effects: [
       { type: 'damage' },
       { type: 'gainCharge', charge: 'fury', amount: 1, max: 5 },
@@ -11027,14 +11027,14 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [16, 26] },
     chargeCost: { charge: 'fury', amount: 'all', optional: true, damagePerCharge: 0.15 },
     innateMods: [mod('poiseDamage', 'more', 0.35)],
-    delivery: { type: 'melee', range: 50, arcDeg: 40 },
+    delivery: { type: 'melee', range: 34, arcDeg: 34 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 190 },
       { type: 'status', status: 'stun', chance: 0.25 },
     ],
     requirements: { strength: 12, prowess: 10 },
-    ai: { range: 55, weight: 2 },
+    ai: { range: 38, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11)] },
   },
 
@@ -11050,7 +11050,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'construct', kind: 'pylon', look: 'device_battle_standard', aims: false,
       range: 0, duration: 16, maxActive: 1, life: 70, placeRange: 240,
       aura: {
-        radius: 180,
+        radius: 120,
         allyMods: [mod('damage', 'increased', 0.12), mod('moveSpeed', 'increased', 0.05), mod('thorns', 'flat', 8)],
       },
     },
@@ -11095,7 +11095,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 14, cooldown: 6, useTime: 0.4,
     chargeGain: [{ charge: 'verse', on: 'use', amount: 1, max: 5 }],
     delivery: {
-      type: 'ground', radius: 130, castRange: 0,
+      type: 'ground', radius: 88, castRange: 0,
       lingerDuration: 6, tickInterval: 10,
       noImpact: true, follow: true,
       exposure: 0.5, exposureDomain: true,
@@ -11109,7 +11109,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
     effects: [],
     requirements: { charisma: 12 },
-    ai: { range: 200, weight: 1 },
+    ai: { range: 88, weight: 1 },
     leveling: { perLevel: [mod('effectDuration', 'increased', 0.08), mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -11122,7 +11122,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { chaos: [3, 6] },
     chargeGain: [{ charge: 'verse', on: 'use', amount: 1, max: 5 }],
     delivery: {
-      type: 'ground', radius: 130, castRange: 0,
+      type: 'ground', radius: 86, castRange: 0,
       lingerDuration: 6, tickInterval: 0.8,
       noImpact: true, follow: true,
     },
@@ -11131,7 +11131,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'befuddlement', chance: 0.15 },
     ],
     requirements: { charisma: 10, willpower: 6 },
-    ai: { range: 150, weight: 2 },
+    ai: { range: 80, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('effectDuration', 'increased', 0.05)] },
   },
 
@@ -11143,14 +11143,14 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 10, cooldown: 4, useTime: 0.5,
     baseDamage: { physical: [12, 20] },
     chargeCost: { charge: 'verse', amount: 'all', optional: true, damagePerCharge: 0.3 },
-    delivery: { type: 'nova', radius: 180 },
+    delivery: { type: 'nova', radius: 110 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 60 },
       { type: 'status', status: 'bewilder', chance: 0.25 },
     ],
     requirements: { charisma: 14 },
-    ai: { range: 150, weight: 2 },
+    ai: { range: 98, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11)] },
   },
 
@@ -11188,10 +11188,10 @@ export const SKILLS: Record<string, SkillDef> = {
       mods: [mod('damage', 'increased', 0.06), mod('poiseDamage', 'increased', 0.08)],
       maxStacks: 6, duration: 2.5, decay: 'peel',
     },
-    delivery: { type: 'melee', range: 50, arcDeg: 60 },
+    delivery: { type: 'melee', range: 34, arcDeg: 44 },
     effects: [{ type: 'damage' }],
     requirements: { willpower: 10, strength: 8 },
-    ai: { range: 55, weight: 2 },
+    ai: { range: 38, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
 
@@ -11211,9 +11211,9 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#b8b0a0',
     manaCost: 0, cooldown: 0, useTime: 0.55,
     baseDamage: { physical: [4, 7] },
-    delivery: { type: 'melee', range: 48, arcDeg: 100 },
+    delivery: { type: 'melee', range: 30, arcDeg: 65 },
     effects: [{ type: 'damage' }],
-    ai: { range: 50, weight: 1 },
+    ai: { range: 34, weight: 1 },
   },
 
   long_exhale: {
@@ -11225,14 +11225,14 @@ export const SKILLS: Record<string, SkillDef> = {
     castMode: 'charge',
     chargeUp: { maxTime: 1.8, minScale: 0.7, maxScale: 2.4, aoeScaleMax: 1.5 },
     baseDamage: { physical: [14, 22] },
-    delivery: { type: 'cone', range: 230, arcDeg: 50 },
+    delivery: { type: 'cone', range: 156, arcDeg: 36 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 130 },
       { type: 'status', status: 'winded', chance: 0.4 },
     ],
     requirements: { willpower: 12 },
-    ai: { range: 200, weight: 2 },
+    ai: { range: 140, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('aoeRadius', 'increased', 0.04)] },
   },
 
@@ -11252,7 +11252,7 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Targets a weakened enemy to possess their body, controlling their movement and abilities until the duration ends, the host dies, or your vacated body takes too much damage. Press again to end Possession early.",
     tags: ['spell', 'possession', 'melee'], color: '#b8a8e8',
     manaCost: 30, cooldown: 10, useTime: 0.7,
-    delivery: { type: 'melee', range: 78, arcDeg: 40 },
+    delivery: { type: 'melee', range: 52, arcDeg: 34 },
     effects: [{ type: 'possess' }],
     convert: { when: 'seatAway', skillId: 'relinquish' },
     requirements: { willpower: 16 },
@@ -11320,13 +11320,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'grab'], color: '#d8a06a',
     manaCost: 0, cooldown: 5, useTime: 0.45,
     baseDamage: { physical: [6, 10] },
-    delivery: { type: 'melee', range: 70, arcDeg: 70 },
+    delivery: { type: 'melee', range: 46, arcDeg: 52 },
     effects: [
       { type: 'damage' },
       { type: 'grabSeize', grab: { verb: 'carry' } },
     ],
     requirements: { strength: 12 },
-    ai: { range: 66, weight: 3 },
+    ai: { range: 46, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('gripPower', 'flat', 0.04)] },
   },
   heave: {
@@ -11605,7 +11605,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 115, radius: 14, range: 800,
       duration: 6,
-      explode: { radius: 70, damageScale: 0.7 },
+      explode: { radius: 44, damageScale: 0.7 },
       trajectory: { homing: 1.4 },
     },
     effects: [
@@ -11625,7 +11625,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 480, radius: 9, range: 900,
       count: 3, spreadDeg: 110,
-      explode: { radius: 72, damageScale: 0.8 },
+      explode: { radius: 45, damageScale: 0.8 },
       trajectory: { arcTo: 2.2 },
     },
     effects: [
@@ -11643,15 +11643,15 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 9, cooldown: 1.5, useTime: 0.65,
     baseDamage: { cold: [10, 15] },
     delivery: {
-      type: 'ground', radius: 66, castRange: 150, delay: 0.15,
-      cascade: { count: 2, dir: 'forward', step: 105, scaleStep: 1.3, dmgStep: 1.25, interval: 0.14 },
+      type: 'ground', radius: 44, castRange: 150, delay: 0.15,
+      cascade: { count: 2, dir: 'forward', step: 70, scaleStep: 1.3, dmgStep: 1.25, interval: 0.14 },
     },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'chill', chance: 0.5 },
     ],
     requirements: { intelligence: 18 },
-    ai: { range: 260, weight: 2 },
+    ai: { range: 200, weight: 2 },
   },
 
   splayshot: {
@@ -11677,7 +11677,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [8, 13] },
     delivery: {
       type: 'storm', count: [8, 11], interval: 0.07,
-      areaRadius: 130, hitRadius: 44, castRange: 460,
+      areaRadius: 92, hitRadius: 28, castRange: 460,
     },
     effects: [{ type: 'damage' }],
     requirements: { dexterity: 18 },
@@ -11691,7 +11691,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 7, cooldown: 0, useTime: 0.55,
     baseDamage: { physical: [7, 11] },
     delivery: {
-      type: 'projectile', speed: 300, radius: 16, range: 900,
+      type: 'projectile', speed: 300, radius: 12, range: 900,
       duration: 5, pierce: 30,
       trajectory: { bounce: 5, erratic: 1.2 },
     },
@@ -11710,7 +11710,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 7, cooldown: 0, useTime: 0.55,
     baseDamage: { physical: [9, 14] },
     delivery: {
-      type: 'projectile', speed: 340, radius: 15, range: 900,
+      type: 'projectile', speed: 340, radius: 11, range: 900,
       duration: 5,
       trajectory: { bounce: 6, caromOnHit: 0.5 },
     },
@@ -11730,7 +11730,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'lightning'], color: '#c8e84a',
     manaCost: 3, cooldown: 0, useTime: 0.55,
     baseDamage: { physical: [7, 11], lightning: [3, 6] },
-    delivery: { type: 'melee', range: 56, arcDeg: 100 },
+    delivery: { type: 'melee', range: 38, arcDeg: 70 },
     effects: [
       { type: 'damage' },
       { type: 'gainCharge', charge: 'storm', amount: 1, max: 8 },
@@ -11740,7 +11740,7 @@ export const SKILLS: Record<string, SkillDef> = {
       range: 340, damageScale: 0.55,
     },
     requirements: { dexterity: 14, intelligence: 10 },
-    ai: { range: 60, weight: 2 },
+    ai: { range: 42, weight: 2 },
     thresholds: [
       { level: 12, label: 'Gathering front', mods: [mod('chargeCap', 'flat', 3)] },
     ],
@@ -11753,10 +11753,10 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 3, cooldown: 0, useTime: 0.5,
     comboChain: { skills: ['bisect_cut', 'trisect_finisher'], window: 2 },
     baseDamage: { physical: [8, 12] },
-    delivery: { type: 'melee', range: 55, arcDeg: 90 },
+    delivery: { type: 'melee', range: 38, arcDeg: 64 },
     effects: [{ type: 'damage' }],
     requirements: { strength: 12, dexterity: 12 },
-    ai: { range: 58, weight: 2 },
+    ai: { range: 42, weight: 2 },
   },
 
   bisect_cut: {
@@ -11765,7 +11765,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#d8c88a',
     manaCost: 3, cooldown: 0, useTime: 0.45,
     baseDamage: { physical: [10, 15] },
-    delivery: { type: 'melee', range: 58, arcDeg: 140 },
+    delivery: { type: 'melee', range: 40, arcDeg: 100 },
     effects: [{ type: 'damage' }],
   },
 
@@ -11775,7 +11775,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#e8d89a',
     manaCost: 4, cooldown: 0, useTime: 0.55,
     baseDamage: { physical: [16, 24] },
-    delivery: { type: 'melee', range: 60, arcDeg: 360 },
+    delivery: { type: 'melee', range: 42, arcDeg: 360 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 60 },
@@ -11788,7 +11788,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#c89058',
     manaCost: 3, cooldown: 0, useTime: 0.5,
     baseDamage: { physical: [7, 11] },
-    delivery: { type: 'melee', range: 55, arcDeg: 100 },
+    delivery: { type: 'melee', range: 36, arcDeg: 68 },
     effects: [
       { type: 'damage' },
       {
@@ -11797,7 +11797,7 @@ export const SKILLS: Record<string, SkillDef> = {
       },
     ],
     requirements: { strength: 14 },
-    ai: { range: 58, weight: 2 },
+    ai: { range: 40, weight: 2 },
   },
 
   deep_carve: {
@@ -11806,7 +11806,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#a87848',
     manaCost: 4, cooldown: 0, useTime: 0.6,
     baseDamage: { physical: [9, 14] },
-    delivery: { type: 'melee', range: 55, arcDeg: 100 },
+    delivery: { type: 'melee', range: 36, arcDeg: 68 },
     effects: [
       { type: 'damage' },
       {
@@ -11816,7 +11816,7 @@ export const SKILLS: Record<string, SkillDef> = {
       },
     ],
     requirements: { strength: 16 },
-    ai: { range: 58, weight: 2 },
+    ai: { range: 40, weight: 2 },
   },
 
   invocation: {
@@ -11845,7 +11845,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [16, 24] },
     delivery: {
-      type: 'ground', radius: 135, castRange: 480, delay: 0.25,
+      type: 'ground', radius: 90, castRange: 480, delay: 0.25,
       lingerDuration: 2.5, tickInterval: 0.4,
     },
     effects: [
@@ -11862,7 +11862,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [11, 17] },
     delivery: {
       type: 'storm', count: 7, interval: 0.12,
-      areaRadius: 190, hitRadius: 62, castRange: 480,
+      areaRadius: 130, hitRadius: 42, castRange: 480,
     },
     effects: [
       { type: 'damage' },
@@ -11877,8 +11877,8 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [14, 20] },
     delivery: {
-      type: 'ground', radius: 150, castRange: 480, delay: 0.2,
-      leaveTerrain: { kind: 'ice', radius: 130, duration: 4 },
+      type: 'ground', radius: 102, castRange: 480, delay: 0.2,
+      leaveTerrain: { kind: 'ice', radius: 90, duration: 4 },
     },
     effects: [
       { type: 'damage' },
@@ -11894,7 +11894,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [13, 19] },
     delivery: {
       type: 'projectile', speed: 700, radius: 10, range: 560,
-      pierce: 3, explode: { radius: 64, damageScale: 0.7 },
+      pierce: 3, explode: { radius: 44, damageScale: 0.7 },
     },
     effects: [{ type: 'damage' }],
   },
@@ -11907,7 +11907,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [13, 19] },
     delivery: {
       type: 'storm', count: 10, interval: 0.08,
-      areaRadius: 230, hitRadius: 70, castRange: 500,
+      areaRadius: 158, hitRadius: 48, castRange: 500,
     },
     effects: [
       { type: 'damage' },
@@ -11923,7 +11923,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe'], color: '#c8b8e0',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [20, 30] }, // Glyph's baseline release pays for a two-cast loop
-    delivery: { type: 'ground', radius: 110, castRange: 480, delay: 0.15 },
+    delivery: { type: 'ground', radius: 74, castRange: 480, delay: 0.15 },
     effects: [{ type: 'damage' }],
   },
 
@@ -11941,7 +11941,7 @@ export const SKILLS: Record<string, SkillDef> = {
       moveFactor: 0,
       upkeep: { manaPerSec: 3, rampPerSec: 0.14 },
       aura: {
-        radius: 190,
+        radius: 120,
         selfMods: [
           mod('damage', 'more', 0.35, ['spell']),
           mod('castSpeed', 'increased', 0.25),
@@ -11965,7 +11965,7 @@ export const SKILLS: Record<string, SkillDef> = {
       moveFactor: 0,
       upkeep: { manaPerSec: 3.5, rampPerSec: 0.1 },
       aura: {
-        radius: 170,
+        radius: 108,
         selfMods: [
           mod('damage', 'more', 0.3, ['fire']),
           mod('statusMagnitude', 'increased', 0.3, ['fire']),
@@ -12049,7 +12049,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'physical', 'chaos', 'aoe'], color: '#b090b0',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [14, 20], chaos: [10, 15] },
-    delivery: { type: 'nova', radius: 185 },
+    delivery: { type: 'nova', radius: 118 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'weaken', chance: 0.4 },
@@ -12067,7 +12067,7 @@ export const SKILLS: Record<string, SkillDef> = {
       cooldownOnEnd: true, trackAim: false,
     },
     baseDamage: { chaos: [6, 9] },
-    delivery: { type: 'nova', radius: 135 },
+    delivery: { type: 'nova', radius: 84 },
     effects: [
       { type: 'damage' },
       {
@@ -12079,7 +12079,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'decay', chance: 0.35, magnitude: 0.5 },
     ],
     requirements: { willpower: 22 },
-    ai: { range: 110, weight: 2 },
+    ai: { range: 74, weight: 2 },
   },
 
   oblation_of_life: {
@@ -12127,7 +12127,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 9, cooldown: 6, useTime: 0.45,
     targeting: { target: 'corpse', castRange: 420, plural: true },
     delivery: {
-      type: 'ground', radius: 150, castRange: 420,
+      type: 'ground', radius: 98, castRange: 420,
       lingerDuration: 8, tickInterval: 0.5,
       domain: {
         minionMods: [
@@ -12194,7 +12194,7 @@ export const SKILLS: Record<string, SkillDef> = {
       // and gathers — the wake needs dwell time to actually rot the pack.
       type: 'projectile', speed: 190, radius: 10, range: 560, pierce: 4,
       trajectory: { homing: 2.6, spin: 4, accel: 0.32 },
-      aura: { radius: 62, dps: 16, damageType: 'chaos' },
+      aura: { radius: 42, dps: 16, damageType: 'chaos' },
     },
     effects: [
       { type: 'damage' },
@@ -12214,7 +12214,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'projectile', speed: 150, radius: 13, range: 900,
       duration: 4.5,
       trajectory: { homing: 5 },
-      explode: { radius: 100, damageScale: 1 },
+      explode: { radius: 62, damageScale: 1 },
     },
     effects: [
       { type: 'damage' },
@@ -12232,12 +12232,12 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'aoe'], color: '#8a4a68',
     manaCost: 0, cooldown: 0, useTime: 0.85,
     baseDamage: { physical: [11, 17] },
-    delivery: { type: 'melee', range: 58, arcDeg: 210 },
+    delivery: { type: 'melee', range: 42, arcDeg: 155 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.35, magnitude: 0.4 },
     ],
-    ai: { range: 62, weight: 2 },
+    ai: { range: 44, weight: 2 },
   },
 
   reaper_lunge: {
@@ -12394,7 +12394,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
     baseDamage: { cold: [8, 13] },
     delivery: {
-      type: 'storm', count: 2, interval: 0, areaRadius: 200, hitRadius: 44,
+      type: 'storm', count: 2, interval: 0, areaRadius: 135, hitRadius: 28,
       castRange: 0, atEnemies: true,
     },
     effects: [
@@ -12402,7 +12402,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'chill', chance: 0.5 },
     ],
     requirements: { intelligence: 22 },
-    ai: { range: 180, weight: 2 },
+    ai: { range: 120, weight: 2 },
   },
 
   // --- The Impaler family (javelins) ----------------------------------------
@@ -12434,7 +12434,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'projectile', speed: 500, radius: 8, range: 440,
       shape: 'line',
-      endZone: { radius: 95, duration: 2.6, tickInterval: 0.4, damageScale: 0.5 },
+      endZone: { radius: 60, duration: 2.6, tickInterval: 0.4, damageScale: 0.5 },
     },
     effects: [
       { type: 'damage' },
@@ -12461,15 +12461,15 @@ export const SKILLS: Record<string, SkillDef> = {
       duration: 4.6,
       trajectory: { homing: 0.8 },
       trail: {
-        every: 58,
+        every: 42,
         zone: {
-          radius: 40, duration: 3.0, tickInterval: 0.5, damageScale: 0.3,
+          radius: 28, duration: 3.0, tickInterval: 0.5, damageScale: 0.3,
           sizeOver: { from: 1, to: 0, curve: 'quadIn' },
           durationBySpeed: { ref: 90, exp: -0.55, min: 0.6, max: 1.8 },
         },
       },
       endZone: {
-        radius: 68, duration: 4.0, tickInterval: 0.5, damageScale: 0.55,
+        radius: 44, duration: 4.0, tickInterval: 0.5, damageScale: 0.55,
         sizeOver: { from: 1.1, to: 0, curve: 'quadIn' },
       },
     },
@@ -12494,9 +12494,9 @@ export const SKILLS: Record<string, SkillDef> = {
       rehit: 0.6,
       trajectory: { guide: 3.0 },
       trail: {
-        every: 50,
+        every: 36,
         zone: {
-          radius: 36, duration: 2.6, tickInterval: 0.5, damageScale: 0.26,
+          radius: 25, duration: 2.6, tickInterval: 0.5, damageScale: 0.26,
           sizeOver: { from: 1, to: 0, curve: 'linear' },
           durationBySpeed: { ref: 150, exp: -0.5, min: 0.6, max: 2.0 },
         },
@@ -12600,7 +12600,7 @@ export const SKILLS: Record<string, SkillDef> = {
       release: { pulses: false },
       brim: { fillTime: 3.5, minRelease: 0.2, minScale: 0.15 },
     },
-    delivery: { type: 'nova', radius: 230, affects: 'allies' },
+    delivery: { type: 'nova', radius: 150, affects: 'allies' },
     effects: [
       { type: 'heal', amount: 26, pctMax: 0.1 },
     ],
@@ -12619,13 +12619,13 @@ export const SKILLS: Record<string, SkillDef> = {
       interval: 0.55, move: 'immobile', maxHold: 4, cooldownOnEnd: true,
       release: { pulses: false, requireFull: true, dmgRamp: { per: 0.4, max: 1.6 } },
     },
-    delivery: { type: 'nova', radius: 220 },
+    delivery: { type: 'nova', radius: 130 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.5, magnitude: 0.5 },
     ],
     requirements: { intelligence: 20 },
-    ai: { range: 190, weight: 2 },
+    ai: { range: 115, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('aoeRadius', 'increased', 0.02)] },
   },
 
@@ -12652,9 +12652,9 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { fire: [14, 22] },
     delivery: {
       type: 'projectile', speed: 190, radius: 10, range: 460,
-      explode: { radius: 60, damageScale: 0.7 },
+      explode: { radius: 38, damageScale: 0.7 },
       endZone: {
-        radius: 62, duration: 3.2, tickInterval: 0.5, damageScale: 0.4,
+        radius: 42, duration: 3.2, tickInterval: 0.5, damageScale: 0.4,
         sizeOver: { from: 1, to: 0, curve: 'quadOut' },
       },
     },
@@ -12693,13 +12693,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'aoe', 'physical'], color: '#8a6ab0',
     manaCost: 0, cooldown: 2.6, useTime: 0.85,
     baseDamage: { physical: [14, 22] },
-    delivery: { type: 'melee', range: 118, arcDeg: 150 },
+    delivery: { type: 'melee', range: 78, arcDeg: 108 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 260, mode: 'shove' },
     ],
     requirements: { strength: 12 },
-    ai: { range: 118, weight: 3 },
+    ai: { range: 76, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
   // The maw's cast-and-reel: void_hook's grammar in meat — a tongue that
@@ -12748,13 +12748,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#a04a5a',
     manaCost: 0, cooldown: 1.6, useTime: 0.6,
     baseDamage: { physical: [16, 26] },
-    delivery: { type: 'melee', range: 64, arcDeg: 100 },
+    delivery: { type: 'melee', range: 42, arcDeg: 70 },
     effects: [
       { type: 'damage' },
       { type: 'siphonOrb', resource: 'life', amount: 10 },
     ],
     requirements: { strength: 14 },
-    ai: { range: 64, weight: 4 },
+    ai: { range: 44, weight: 4 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
   // The weaver's jangle: a soft chaos ring that makes the floor's own nerves
@@ -12766,13 +12766,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe', 'instant'], color: '#9a72c8',
     manaCost: 10, cooldown: 3.2, useTime: 0.65,
     baseDamage: { chaos: [9, 15] },
-    delivery: { type: 'nova', radius: 150 },
+    delivery: { type: 'nova', radius: 94 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'ensnared', chance: 0.4, magnitude: 1 },
     ],
     requirements: { intelligence: 12, willpower: 10 },
-    ai: { range: 150, weight: 2 },
+    ai: { range: 84, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('aoeRadius', 'increased', 0.02)] },
   },
 
@@ -12785,13 +12785,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'aoe', 'chaos'], color: '#8a6ab0',
     manaCost: 4, cooldown: 0, useTime: 0.75,
     baseDamage: { physical: [8, 13], chaos: [6, 10] },
-    delivery: { type: 'melee', range: 130, arcDeg: 160 },
+    delivery: { type: 'melee', range: 86, arcDeg: 112 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'ensnared', chance: 0.3, magnitude: 1 },
     ],
     requirements: { strength: 10, willpower: 10 },
-    ai: { range: 130, weight: 3 },
+    ai: { range: 82, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
   maw_bloom: {
@@ -12801,9 +12801,9 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 22, cooldown: 5, useTime: 0.7,
     baseDamage: { chaos: [7, 11], physical: [4, 7] },
     delivery: {
-      type: 'ground', radius: 70, castRange: 420,
+      type: 'ground', radius: 46, castRange: 420,
       lingerDuration: 4, tickInterval: 0.5,
-      pull: 190, pullRadius: 190,
+      pull: 190, pullRadius: 125,
     },
     effects: [
       { type: 'damage' },
@@ -12853,7 +12853,7 @@ export const SKILLS: Record<string, SkillDef> = {
     baseDamage: { physical: [8, 13] },
     delivery: {
       type: 'storm', count: [7, 10], interval: 0.05,
-      areaRadius: 140, hitRadius: 34, castRange: 480,
+      areaRadius: 98, hitRadius: 22, castRange: 480,
     },
     effects: [
       { type: 'damage' },
@@ -12869,13 +12869,13 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'javelin', 'aoe', 'physical'], color: '#d8c8a0',
     manaCost: 12, cooldown: 3, useTime: 0.5,
     baseDamage: { physical: [12, 19] },
-    delivery: { type: 'nova', radius: 230, maxTargets: 24, lanceFx: true },
+    delivery: { type: 'nova', radius: 145, maxTargets: 24, lanceFx: true },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.35 },
     ],
     requirements: { dexterity: 26 },
-    ai: { range: 200, weight: 2 },
+    ai: { range: 130, weight: 2 },
   },
 
   // --- Fields, storms & pods -------------------------------------------------
@@ -12888,7 +12888,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 14, cooldown: 8, useTime: 0.5,
     delivery: {
       type: 'construct', kind: 'dome', look: 'device_torpor_field',
-      domeMode: 'slow', domeSlow: 0.3, domeRadius: 140,
+      domeMode: 'slow', domeSlow: 0.3, domeRadius: 92,
       range: 0, duration: 7, maxActive: 1, life: 55, placeRange: 320,
     },
     effects: [],
@@ -12905,7 +12905,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       // CELESTIAL (occlusion 'free'): the sky empties where the mark is set.
       type: 'storm', count: [9, 13], interval: 0.04,
-      areaRadius: 180, hitRadius: 42, castRange: 460, occlusion: 'free',
+      areaRadius: 124, hitRadius: 27, castRange: 460, occlusion: 'free',
       telegraph: 0.9,
     },
     effects: [
@@ -12965,7 +12965,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe'], color: '#ff8a3a',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { fire: [26, 40] },
-    delivery: { type: 'ground', radius: 150, castRange: 9999, delay: 0 },
+    delivery: { type: 'ground', radius: 96, castRange: 9999, delay: 0 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.5, magnitude: 0.4 },
@@ -12984,20 +12984,20 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 6, cooldown: 1.2, useTime: 0,
     usableWhileGuarding: true,
     baseDamage: { physical: [16, 26] },
-    delivery: { type: 'cone', range: 135, arcDeg: 12 },
+    delivery: { type: 'cone', range: 96, arcDeg: 10 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.35, magnitude: 0.4 },
     ],
     requirements: { strength: 20, dexterity: 12 },
-    ai: { range: 120, weight: 2 },
+    ai: { range: 88, weight: 2 },
   },
 
   phalanx_thrust: {
     id: 'phalanx_thrust', name: 'Phalanx Thrust', noDrop: true,
     // The AI hint lets shield-drilled MONSTERS poke from behind the wall
     // (pickSkill's guard-combo path) — the same discipline the player runs.
-    ai: { range: 120, weight: 3 },
+    ai: { range: 86, weight: 3 },
     description: "Thrust a lance from behind a raised guard to deal physical damage and knock the target back. Requires an active guard stance.",
     tags: ['attack', 'melee', 'physical', 'javelin', 'instant'], color: '#c8b890',
     manaCost: 6, cooldown: 1.5, useTime: 0,
@@ -13005,7 +13005,7 @@ export const SKILLS: Record<string, SkillDef> = {
     usableWhileGuarding: true,
     gate: { guard: true },
     baseDamage: { physical: [14, 22] },
-    delivery: { type: 'cone', range: 125, arcDeg: 12 },
+    delivery: { type: 'cone', range: 90, arcDeg: 10 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 70 },
@@ -13076,7 +13076,7 @@ export const SKILLS: Record<string, SkillDef> = {
         source: 'manaRegen', rate: 0.65,
         cap: { maxManaPct: 0.5 },
         lapse: 'ventMana',
-        ventDamage: { perPoint: 1.4, radius: 170, damageType: 'lightning' },
+        ventDamage: { perPoint: 1.4, radius: 108, damageType: 'lightning' },
         ventBelowMana: 0.18,
       },
     },
@@ -13100,7 +13100,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
     baseDamage: { cold: [9, 14] },
     delivery: {
-      type: 'storm', count: 2, interval: 0, areaRadius: 200, hitRadius: 44,
+      type: 'storm', count: 2, interval: 0, areaRadius: 135, hitRadius: 28,
       castRange: 0, atEnemies: true,
     },
     effects: [
@@ -13108,7 +13108,7 @@ export const SKILLS: Record<string, SkillDef> = {
       { type: 'status', status: 'chill', chance: 0.5 },
     ],
     requirements: { intelligence: 24 },
-    ai: { range: 180, weight: 2 },
+    ai: { range: 120, weight: 2 },
   },
 
   whirlaxe: {
@@ -13152,7 +13152,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'physical', 'aoe', 'heal'], color: '#f0e0b0',
     manaCost: 0, cooldown: 0.55, useTime: 0,
     baseDamage: { physical: [5, 8] },
-    delivery: { type: 'nova', radius: 95 },
+    delivery: { type: 'nova', radius: 64 },
     effects: [
       { type: 'damage' },
       { type: 'heal', amount: 4 },
@@ -13183,7 +13183,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'physical', 'aoe'], color: '#c8a858',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [9, 14] },
-    delivery: { type: 'nova', radius: 130 },
+    delivery: { type: 'nova', radius: 84 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 90 },
@@ -13196,9 +13196,9 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical'], color: '#a08878',
     manaCost: 0, cooldown: 0, useTime: 0.9,
     baseDamage: { physical: [5, 8] },
-    delivery: { type: 'melee', range: 42, arcDeg: 80 },
+    delivery: { type: 'melee', range: 31, arcDeg: 58 },
     effects: [{ type: 'damage' }],
-    ai: { range: 48, weight: 2 },
+    ai: { range: 37, weight: 2 },
   },
 
   gloom_nip: {
@@ -13471,7 +13471,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe', 'movement'], color: '#9fe4ea',
     manaCost: 11, cooldown: 5, useTime: 0.35,
     baseDamage: { fire: [9, 15] },
-    delivery: { type: 'leap', range: 340, airTime: 0.5, radius: 84, vent: { columnR: 40, scale: 0.6 } },
+    delivery: { type: 'leap', range: 340, airTime: 0.5, radius: 54, vent: { columnR: 28, scale: 0.6 } },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'scalded', chance: 1, magnitude: 0.5 },
@@ -13507,14 +13507,14 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'fire', 'aoe'], color: '#9fe4ea',
     manaCost: 6, cooldown: 0, useTime: 0.55,
     baseDamage: { fire: [8, 13] },
-    delivery: { type: 'cone', range: 120, arcDeg: 75 },
+    delivery: { type: 'cone', range: 84, arcDeg: 54 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'scalded', chance: 1, magnitude: 0.5 },
     ],
     requirements: { strength: 12, willpower: 10 },
     minDropLevel: 3,
-    ai: { range: 110, weight: 2 },
+    ai: { range: 76, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
 
@@ -13529,7 +13529,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'fire', 'aoe'], color: '#d9f7fb',
     manaCost: 12, cooldown: 3, useTime: 0.5,
     baseDamage: { fire: [10, 16] },
-    delivery: { type: 'ground', radius: 96, castRange: 300 },
+    delivery: { type: 'ground', radius: 60, castRange: 300 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'scalded', chance: 1, magnitude: 0.45 },
@@ -13555,7 +13555,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 14, cooldown: 5, useTime: 0.5,
     baseDamage: { fire: [9, 14] },
     targeting: { target: 'enemy', castRange: 420 },
-    delivery: { type: 'target', splash: 70 },
+    delivery: { type: 'target', splash: 46 },
     effects: [
       { type: 'damage' },
       { type: 'rupture', status: 'scalded', fraction: 0.6 },
@@ -13601,7 +13601,7 @@ export const SKILLS: Record<string, SkillDef> = {
     useCharges: { max: 4, recharge: 4, ventAll: true, still: { bleed: 0.5 } },
     baseDamage: { fire: [11, 17] },
     delivery: {
-      type: 'storm', count: 1, interval: 0.18, areaRadius: 260, hitRadius: 52,
+      type: 'storm', count: 1, interval: 0.18, areaRadius: 175, hitRadius: 33,
       castRange: 340, atEnemies: true, scatter: 12, telegraph: 0.9,
     },
     effects: [
@@ -13628,8 +13628,8 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 8, cooldown: 4, useTime: 0,
     baseDamage: { fire: [5, 9] },
     delivery: {
-      type: 'dash', distance: 230, speed: 900, width: 56,
-      trailVent: { bank: 'steam', radius: 62, duration: 5, spacing: 80 },
+      type: 'dash', distance: 230, speed: 900, width: 38,
+      trailVent: { bank: 'steam', radius: 42, duration: 5, spacing: 56 },
     },
     effects: [
       { type: 'damage' },
@@ -13651,9 +13651,9 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Vents a cloud of dense steam at the target location that blocks line of sight and inflicts Fog-Veiled without blocking projectiles.",
     tags: ['spell', 'fire', 'duration', 'aoe'], color: '#eef6f8',
     manaCost: 10, cooldown: 9, useTime: 0.4,
-    delivery: { type: 'ground', radius: 100, castRange: 320, noImpact: true },
+    delivery: { type: 'ground', radius: 68, castRange: 320, noImpact: true },
     effects: [
-      { type: 'vent', bank: 'steam', radius: 100, duration: 9 },
+      { type: 'vent', bank: 'steam', radius: 68, duration: 9 },
     ],
     requirements: { willpower: 12 },
     minDropLevel: 4,
@@ -13688,7 +13688,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'fire', 'aoe'], color: '#eef6f8',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { fire: [9, 15] },
-    delivery: { type: 'nova', radius: 84 },
+    delivery: { type: 'nova', radius: 58 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'burn', chance: 0.35 },
@@ -14317,12 +14317,12 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos'], color: '#7c766a',
     manaCost: 0, cooldown: 2.5, useTime: 0.8,
     baseDamage: { chaos: [3, 6] },
-    delivery: { type: 'melee', range: 46, arcDeg: 70 },
+    delivery: { type: 'melee', range: 32, arcDeg: 50 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'faintness', chance: 0.7 },
     ],
-    ai: { range: 50, weight: 2 },
+    ai: { range: 36, weight: 2 },
   },
 
   // A puff of spent fire. Almost no damage — the blind is the verb, and it
@@ -14353,7 +14353,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'melee', 'physical', 'lightning', 'aoe', 'movement'], color: '#ffe9a8',
     manaCost: 14, cooldown: 6, useTime: 0,
     baseDamage: { physical: [10, 16], lightning: [8, 14] },
-    delivery: { type: 'leap', range: 380, airTime: 0.7, radius: 130 },
+    delivery: { type: 'leap', range: 380, airTime: 0.7, radius: 82 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 48 },
@@ -14375,14 +14375,14 @@ export const SKILLS: Record<string, SkillDef> = {
       mods: [mod('damage', 'increased', 0.06), mod('castSpeed', 'increased', 0.05)],
       maxStacks: 6, duration: 2.4, decay: 'peel',
     },
-    delivery: { type: 'nova', radius: 140 },
+    delivery: { type: 'nova', radius: 88 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.2 },
     ],
     requirements: { intelligence: 16, willpower: 10 },
     minDropLevel: 10,
-    ai: { range: 130, weight: 2 },
+    ai: { range: 78, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('aoeRadius', 'increased', 0.04)] },
   },
 
@@ -14393,7 +14393,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 19, cooldown: 3.5, useTime: 0.75,
     baseDamage: { fire: [7, 11], lightning: [6, 10] },
     delivery: {
-      type: 'ground', radius: 42, castRange: 320,
+      type: 'ground', radius: 30, castRange: 320,
       lingerDuration: 2.6, tickInterval: 0.35,
       pulse: { delay: 1.3 },
     },
@@ -14414,7 +14414,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 24, cooldown: 5, useTime: 0.7,
     baseDamage: { fire: [9, 14], physical: [7, 12] },
     delivery: {
-      type: 'ground', radius: 64, castRange: 380,
+      type: 'ground', radius: 44, castRange: 380,
       lingerDuration: 0.1, tickInterval: 0.1,
       pulse: { delay: 2.0 },
     },
@@ -14499,7 +14499,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'warcry', 'aoe', 'lightning'], color: '#f2e2b8',
     manaCost: 15, cooldown: 7, useTime: 0.6,
     baseDamage: { lightning: [7, 12] },
-    delivery: { type: 'cone', range: 210, arcDeg: 55 },
+    delivery: { type: 'cone', range: 146, arcDeg: 40 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 44 },
@@ -14507,7 +14507,7 @@ export const SKILLS: Record<string, SkillDef> = {
     ],
     requirements: { willpower: 16 },
     minDropLevel: 11,
-    ai: { range: 190, weight: 2 },
+    ai: { range: 132, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -14519,7 +14519,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'duration', duration: 9,
       aura: {
-        radius: 135,
+        radius: 96,
         allyMods: [mod('damageTaken', 'more', -0.06)],
         pulse: { interval: 2.5, healAllies: { base: 'maxLife', amount: 0.03 } },
       },
@@ -14527,7 +14527,7 @@ export const SKILLS: Record<string, SkillDef> = {
     effects: [],
     requirements: { willpower: 18 },
     minDropLevel: 11,
-    ai: { range: 150, weight: 1.5 },
+    ai: { range: 100, weight: 1.5 },
     leveling: { perLevel: [mod('effectDuration', 'increased', 0.08), mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -14588,7 +14588,7 @@ export const SKILLS: Record<string, SkillDef> = {
       type: 'construct', kind: 'pylon', look: 'device_colonnade',
       // The colonnade LAW (vs bone_prison's tight ten-bar cage): FIVE
       // columns on a WIDE ring — a court you duel across, never a wall.
-      ring: { segments: 5, radius: 118 },
+      ring: { segments: 5, radius: 82 },
       range: 240, interval: 1.2, duration: 6, maxActive: 5,
       life: 30, placeRange: 340,
       castSkillId: 'aureate_lash',
@@ -14627,8 +14627,8 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 20, cooldown: 5.5, useTime: 0.65,
     baseDamage: { fire: [14, 21], lightning: [11, 17] },
     delivery: {
-      type: 'ground', radius: 150, castRange: 330,
-      shape: 'crescent', arcDeg: 175,
+      type: 'ground', radius: 98, castRange: 330,
+      shape: 'crescent', arcDeg: 135,
       lingerDuration: 1.15, tickInterval: 0.1,
       // THE CLOSING COURT: the hemicycle collapses onto its center over
       // the linger (quadIn — holds a beat, then the verdict falls). With
@@ -14666,7 +14666,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 16, cooldown: 2.5, useTime: 0.65,
     baseDamage: { cold: [8, 13], physical: [6, 10] },
     delivery: {
-      type: 'ground', radius: 55, castRange: 340,
+      type: 'ground', radius: 38, castRange: 340,
       lingerDuration: 0.9, tickInterval: 0.9,
       pulse: { delay: 0.55 },
     },
@@ -14724,7 +14724,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'physical', 'cold', 'movement'], color: '#c8dcee',
     manaCost: 8, cooldown: 3, useTime: 0,
     baseDamage: { physical: [7, 11], cold: [3, 6] },
-    delivery: { type: 'dash', distance: 230, speed: 1400, width: 30 },
+    delivery: { type: 'dash', distance: 230, speed: 1400, width: 22 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.4 },
@@ -14745,14 +14745,14 @@ export const SKILLS: Record<string, SkillDef> = {
       mods: [mod('damage', 'increased', 0.07), mod('aoeRadius', 'increased', 0.04)],
       maxStacks: 6, duration: 2.6, decay: 'peel',
     },
-    delivery: { type: 'nova', radius: 125 },
+    delivery: { type: 'nova', radius: 78 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'shock', chance: 0.25 },
     ],
     requirements: { intelligence: 18 },
     minDropLevel: 9,
-    ai: { range: 120, weight: 2 },
+    ai: { range: 68, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11)] },
   },
 
@@ -14773,7 +14773,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 14, cooldown: 3.5, useTime: 0,
     delivery: {
       type: 'dash', distance: 260, speed: 920, width: 0,
-      trailConjure: { radius: 40, duration: 4, grants: [{ status: 'windlane', side: 'allies' }] },
+      trailConjure: { radius: 28, duration: 4, grants: [{ status: 'windlane', side: 'allies' }] },
     },
     effects: [],
     requirements: { dexterity: 16 },
@@ -14789,9 +14789,9 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Conjures a standing cloud at the target location for 6 seconds that serves as walkable ground over gaps and grants Cloudhaven to allies inside, reducing enemy accuracy against them.",
     tags: ['spell', 'aoe', 'duration', 'buff'], color: '#cfeaff',
     manaCost: 22, cooldown: 8, useTime: 0.5,
-    delivery: { type: 'ground', radius: 60, castRange: 480, occlusion: 'free' },
+    delivery: { type: 'ground', radius: 42, castRange: 480, occlusion: 'free' },
     effects: [
-      { type: 'conjure', radius: 60, duration: 6, grants: [{ status: 'cloudhaven', side: 'allies' }] },
+      { type: 'conjure', radius: 42, duration: 6, grants: [{ status: 'cloudhaven', side: 'allies' }] },
     ],
     requirements: { willpower: 15 },
     minDropLevel: 9,
@@ -14807,7 +14807,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['attack', 'aoe', 'physical'], color: '#dce8f4',
     manaCost: 7, cooldown: 0, useTime: 0.7,
     baseDamage: { physical: [9, 15] },
-    delivery: { type: 'cone', range: 200, arcDeg: 70 },
+    delivery: { type: 'cone', range: 140, arcDeg: 50 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 60 },
@@ -14815,7 +14815,7 @@ export const SKILLS: Record<string, SkillDef> = {
     ],
     requirements: { strength: 12, dexterity: 12 },
     minDropLevel: 8,
-    ai: { range: 180, weight: 2 },
+    ai: { range: 126, weight: 2 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11)] },
     thresholds: [
       { level: 10, label: 'The wind leans harder', mods: [mod('apply_winded', 'flat', 0.25)] },
@@ -14828,7 +14828,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe', 'cold', 'duration'], color: '#a8d4e8',
     manaCost: 24, cooldown: 6, useTime: 0.55,
     baseDamage: { cold: [14, 22], physical: [6, 10] },
-    delivery: { type: 'ground', radius: 95, castRange: 460, delay: 0.9 },
+    delivery: { type: 'ground', radius: 56, castRange: 460, delay: 0.9 },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 70 },
@@ -14845,14 +14845,14 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Release a non-damaging ring of compressed wind around yourself that knocks all nearby enemies back with a 60% chance to inflict Winded.",
     tags: ['spell', 'warcry', 'aoe'], color: '#d8ecf8',
     manaCost: 18, cooldown: 9, useTime: 0.4,
-    delivery: { type: 'nova', radius: 130 },
+    delivery: { type: 'nova', radius: 84 },
     effects: [
       { type: 'knockback', strength: 85 },
       { type: 'status', status: 'winded', chance: 0.6 },
     ],
     requirements: { willpower: 12 },
     minDropLevel: 9,
-    ai: { range: 120, weight: 2 },
+    ai: { range: 74, weight: 2 },
     leveling: { perLevel: [mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -14895,7 +14895,7 @@ export const SKILLS: Record<string, SkillDef> = {
     delivery: {
       type: 'aura', mode: 'duration', duration: 8,
       aura: {
-        radius: 140,
+        radius: 98,
         allyMods: [
           mod('moveSpeed', 'increased', 0.14),
           mod('attackSpeed', 'increased', 0.06),
@@ -14906,7 +14906,7 @@ export const SKILLS: Record<string, SkillDef> = {
     effects: [],
     requirements: { willpower: 14, dexterity: 12 },
     minDropLevel: 9,
-    ai: { range: 150, weight: 1.5 },
+    ai: { range: 100, weight: 1.5 },
     leveling: { perLevel: [mod('effectDuration', 'increased', 0.08), mod('aoeRadius', 'increased', 0.05)] },
   },
 
@@ -14927,7 +14927,7 @@ export const SKILLS: Record<string, SkillDef> = {
     manaCost: 28, cooldown: 14, useTime: 0.4,
     delivery: { type: 'self' },
     effects: [
-      { type: 'conjure', radius: 46, duration: 8, follow: true, grants: [{ status: 'cloudhaven', side: 'allies' }] },
+      { type: 'conjure', radius: 34, duration: 8, follow: true, grants: [{ status: 'cloudhaven', side: 'allies' }] },
     ],
     requirements: { willpower: 16, intelligence: 10 },
     minDropLevel: 11,
@@ -14943,10 +14943,10 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Raises a thunderhead at the target location for 7 seconds that serves as walkable ground over gaps, grants Stormlaced to allies inside to add lightning damage to their hits, and inflicts Winded on enemies inside.",
     tags: ['spell', 'aoe', 'duration', 'lightning', 'buff'], color: '#e8e8c0',
     manaCost: 24, cooldown: 10, useTime: 0.55,
-    delivery: { type: 'ground', radius: 70, castRange: 420, occlusion: 'free' },
+    delivery: { type: 'ground', radius: 48, castRange: 420, occlusion: 'free' },
     effects: [
       {
-        type: 'conjure', radius: 70, duration: 7, look: '#e8e8b0',
+        type: 'conjure', radius: 48, duration: 7, look: '#e8e8b0',
         grants: [
           { status: 'stormlaced', side: 'allies' },
           { status: 'winded', side: 'enemies' },
@@ -14967,9 +14967,9 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Settles a silver-lined cloud over the target area for 7 seconds that grants Silverlined to allies beneath it, regenerating their life and mana while they remain inside.",
     tags: ['spell', 'aoe', 'duration', 'buff', 'heal'], color: '#e4f0fa',
     manaCost: 24, cooldown: 11, useTime: 0.5,
-    delivery: { type: 'ground', radius: 64, castRange: 400, occlusion: 'free' },
+    delivery: { type: 'ground', radius: 44, castRange: 400, occlusion: 'free' },
     effects: [
-      { type: 'conjure', radius: 64, duration: 7, look: '#e4f0fa', grants: [{ status: 'silverlined', side: 'allies' }] },
+      { type: 'conjure', radius: 44, duration: 7, look: '#e4f0fa', grants: [{ status: 'silverlined', side: 'allies' }] },
     ],
     requirements: { willpower: 17 },
     minDropLevel: 10,
@@ -14982,9 +14982,9 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Paves a bridge of standing cloud from your feet to the target location for 5 seconds that crosses gaps as walkable ground and grants Windlane to allies traveling along it.",
     tags: ['spell', 'aoe', 'duration', 'buff'], color: '#cfe6f8',
     manaCost: 26, cooldown: 12, useTime: 0.6,
-    delivery: { type: 'ground', radius: 34, castRange: 520, occlusion: 'free' },
+    delivery: { type: 'ground', radius: 24, castRange: 520, occlusion: 'free' },
     effects: [
-      { type: 'conjure', radius: 34, duration: 5, line: true, grants: [{ status: 'windlane', side: 'allies' }] },
+      { type: 'conjure', radius: 24, duration: 5, line: true, grants: [{ status: 'windlane', side: 'allies' }] },
     ],
     requirements: { willpower: 14, dexterity: 12 },
     minDropLevel: 10,
@@ -15000,9 +15000,9 @@ export const SKILLS: Record<string, SkillDef> = {
     description: "Drops a dense cloud over the target area for 6 seconds that inflicts Smothered on enemies inside, reducing their vision range and accuracy.",
     tags: ['spell', 'aoe', 'duration'], color: '#aab6cc',
     manaCost: 22, cooldown: 9, useTime: 0.55,
-    delivery: { type: 'ground', radius: 66, castRange: 440, occlusion: 'free' },
+    delivery: { type: 'ground', radius: 46, castRange: 440, occlusion: 'free' },
     effects: [
-      { type: 'conjure', radius: 66, duration: 6, look: '#9aa8c2', grants: [{ status: 'smothered', side: 'enemies' }] },
+      { type: 'conjure', radius: 46, duration: 6, look: '#9aa8c2', grants: [{ status: 'smothered', side: 'enemies' }] },
     ],
     requirements: { intelligence: 15, willpower: 12 },
     minDropLevel: 11,

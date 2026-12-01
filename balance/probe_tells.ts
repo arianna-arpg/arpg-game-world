@@ -316,10 +316,11 @@ const row = (source: string, over?: Partial<TellSpec>): TellSpec =>
 {
   seedGlobalRandom(0xfeed);
   const w = makeSimWorld('warrior', 0x7e11c);
+  w.player.pos = vec(60, 60);
   const leech = spawn(w, 'mire_leech', 6);
   const dummy = spawn(w, 'probe_tells_dummy', 6, 'player');
-  dummy.pos = vec(w.arena.w / 2 + 30, w.arena.h / 2);
-  leech.pos = vec(w.arena.w / 2 - 30, w.arena.h / 2);
+  dummy.pos = vec(w.arena.w / 2 + 20, w.arena.h / 2);
+  leech.pos = vec(w.arena.w / 2 - 20, w.arena.h / 2);
   let sawFull = false;   // the sac read ≥ 7/8 while the bank stood
   let burstAt = -1;      // the burst EXECUTED (tap ground truth — the real cast)
   let drainedAt = -1;    // the sac fell back near empty after the burst

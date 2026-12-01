@@ -770,7 +770,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: 'Hits from inscribed melee arts have a 25% chance to project a fissure forward for 60% damage, and grant the art the Fissure tag.',
     color: '#c89a5e', requiresTags: ['melee'],
     grantsTags: ['fissure'],
-    meleeFissure: { chance: 0.25, length: 300, speed: 520, radius: 26, linger: 2.4, damageScale: 0.6 },
+    meleeFissure: { chance: 0.25, length: 205, speed: 520, radius: 18, linger: 2.4, damageScale: 0.6 },
     mods: [],
     perLevel: [mod('damage', 'increased', 0.06)],
     weight: 5,
@@ -960,7 +960,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     requiresMechanisms: ['strikes'],
     description: 'Hits from inscribed arts have a 30% chance to spread one random affliction from the target to the nearest unaffected enemy within range at 75% strength for its remaining duration.',
     color: '#a0c878',
-    spreadOnHit: { chance: 0.3, radius: 200, strengthScale: 0.75, duration: 'remaining' },
+    spreadOnHit: { chance: 0.3, radius: 135, strengthScale: 0.75, duration: 'remaining' },
     mods: [],
     perLevel: [mod('damage', 'increased', 0.05)],
     weight: 5,
@@ -985,7 +985,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     dropTags: ['totem', 'trap', 'mine'],
     breakableGraft: {
       ownerMult: 4,
-      deathBurst: { radius: 100, fraction: 1.1 },
+      deathBurst: { radius: 66, fraction: 1.1 },
     },
     mods: [],
     perLevel: [mod('damage', 'increased', 0.06)],
@@ -1064,7 +1064,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     // The graft is read ONLY when the host guard lacks an innate bash
     // (guardBashSpec: innate wins) — the stat mods land either way, which
     // is the whole dual-use contract: no second gem, no duplicate.
-    guardBash: { mult: 0.55, range: 70, arcDeg: 110, stunChance: 0.25, knockback: 50 },
+    guardBash: { mult: 0.55, range: 48, arcDeg: 78, stunChance: 0.25, knockback: 50 },
     mods: [mod('bashPower', 'increased', 0.4), mod('bashFloor', 'increased', -0.2)],
     perLevel: [mod('bashPower', 'increased', 0.06)],
     weight: 5,
@@ -1113,9 +1113,9 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: 'Minions summoned by inscribed arts each gain a random aura granting nearby allies +1.2 life regeneration per second, 6% increased attack and cast speed, or +25 armor.',
     color: '#f8e8c8', requiresTags: ['summon'],
     minionAuraPool: [
-      { radius: 130, allyMods: [mod('lifeRegen', 'flat', 1.2)] },
-      { radius: 130, allyMods: [mod('attackSpeed', 'increased', 0.06), mod('castSpeed', 'increased', 0.06)] },
-      { radius: 130, allyMods: [mod('armor', 'flat', 25)] },
+      { radius: 92, allyMods: [mod('lifeRegen', 'flat', 1.2)] },
+      { radius: 92, allyMods: [mod('attackSpeed', 'increased', 0.06), mod('castSpeed', 'increased', 0.06)] },
+      { radius: 92, allyMods: [mod('armor', 'flat', 25)] },
     ],
     mods: [],
     weight: 5,
@@ -1156,7 +1156,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'blood_toll', name: 'Blood Toll',
     description: 'Casting an inscribed art sacrifices your nearest minion within range, granting 0.6% more damage for that cast per point of the minion\'s remaining life.',
     color: '#c02848',
-    sacrifice: { radius: 260, dmgPerLife: 0.006 },
+    sacrifice: { radius: 185, dmgPerLife: 0.006 },
     mods: [],
     weight: 4,
   },
@@ -1205,7 +1205,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'overgrowth', name: 'Overgrowth',
     description: 'Lingering ground from inscribed arts expands continuously over its duration, but deals 15% less damage.',
     color: '#6aa84a', requiresTags: ['duration'], requiresMechanisms: ['surface'],
-    zoneGrow: 30,
+    zoneGrow: 20,
     mods: [mod('damage', 'more', -0.15)],
     perLevel: [mod('aoeRadius', 'increased', 0.04)],
     weight: 5,
@@ -1364,10 +1364,10 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   monolith: {
     id: 'monolith', name: 'Monolith',
-    description: 'Inscribed arts have 30% increased area of effect and deal 25% more area damage, but have 30% less attack and cast speed.',
+    description: 'Inscribed arts have 24% increased area of effect and deal 25% more area damage, but have 30% less attack and cast speed.',
     color: '#8a8a9a',
     mods: [
-      mod('aoeRadius', 'increased', 0.3),
+      mod('aoeRadius', 'increased', 0.24),
       mod('damage', 'more', 0.25, ['aoe']),
       mod('attackSpeed', 'more', -0.3),
       mod('castSpeed', 'more', -0.3),
@@ -1907,7 +1907,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: 'Protection domes from inscribed guard arts deflect enemy projectiles back at attackers instead of destroying them.',
     color: '#9ad8c8', requiresTags: ['guard'], requiresMechanisms: ['dome'],
     mods: [mod('domeDeflects', 'flat', 1)],
-    perLevel: [mod('aoeRadius', 'increased', 0.08)],
+    perLevel: [mod('aoeRadius', 'increased', 0.05)],
     weight: 4,
   },
 
@@ -2118,11 +2118,11 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   concentrated: {
     id: 'concentrated', name: 'Focused Ruin',
-    description: 'Inscribed area arts deal 30% more area damage and have 25% reduced area of effect.',
+    description: 'Inscribed area arts deal 32% more area damage and have 25% less area of effect.',
     color: '#d8a04a', requiresTags: ['aoe'],
     mods: [
-      mod('damage', 'more', 0.3),
-      mod('aoeRadius', 'increased', -0.25),
+      mod('damage', 'more', 0.32),
+      mod('aoeRadius', 'more', -0.25),
     ],
     perLevel: [mod('damage', 'increased', 0.06)],
     weight: 8,
@@ -2130,10 +2130,10 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   widening: {
     id: 'widening', name: 'Widening',
-    description: 'Inscribed area arts have 30% increased area of effect.',
+    description: 'Inscribed area arts have 28% increased area of effect.',
     color: '#a0b8d8', requiresTags: ['aoe'],
-    mods: [mod('aoeRadius', 'increased', 0.3)],
-    perLevel: [mod('aoeRadius', 'increased', 0.08)],
+    mods: [mod('aoeRadius', 'increased', 0.28)],
+    perLevel: [mod('aoeRadius', 'increased', 0.05)],
     weight: 10,
   },
 
@@ -2520,14 +2520,14 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   colossal: {
     id: 'colossal', name: 'Colossal Projectiles',
-    description: "Projectiles from inscribed arts have 60% increased size, 20% more damage, and 30% reduced projectile speed.",
+    description: "Projectiles from inscribed arts have 45% increased size, 20% more damage, and 30% reduced projectile speed.",
     color: '#d89858', requiresTags: ['projectile'],
     mods: [
-      mod('projectileSize', 'increased', 0.6),
+      mod('projectileSize', 'increased', 0.45),
       mod('damage', 'more', 0.2),
       mod('projectileSpeed', 'increased', -0.3),
     ],
-    perLevel: [mod('projectileSize', 'increased', 0.12)],
+    perLevel: [mod('projectileSize', 'increased', 0.08)],
     weight: 7,
   },
 
@@ -3210,7 +3210,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     color: '#b0a890', requiresTags: ['trap', 'mine', 'totem'],
     grantsTags: ['tether'],
     mods: [],
-    tether: { visual: 'tripwire_web', link: 'network', dps: 7, damageType: 'physical', width: 8, radius: 380 },
+    tether: { visual: 'tripwire_web', link: 'network', dps: 7, damageType: 'physical', width: 8, radius: 270 },
     weight: 5,
   },
 
@@ -3264,7 +3264,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     requiresMechanisms: ['spawnedObject'],
     grantsTags: ['tether'],
     mods: [],
-    tether: { visual: 'charged_span', link: 'network', dps: 8, damageType: 'lightning', width: 10, radius: 800 },
+    tether: { visual: 'charged_span', link: 'network', dps: 8, damageType: 'lightning', width: 10, radius: 560 },
     weight: 4,
   },
 
@@ -3309,25 +3309,25 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   alternating_strikes: {
     id: 'alternating_strikes', name: 'Alternating Strikes',
-    description: "Inscribed melee arts swing in a two-step sequence: one strike 70 degrees to one flank, followed 0.2 seconds later by an answering strike 70 degrees to the opposite flank.",
+    description: "Inscribed melee arts swing in a two-step sequence: one strike 52 degrees to one flank, followed 0.2 seconds later by an answering strike 52 degrees to the opposite flank.",
     color: '#88c0d8', requiresTags: ['melee'],
     requiresMechanisms: ['aimable', 'exclusive:aim'],
     mods: [],
-    aim: { sequence: { steps: [-70, 70], pause: 0.2 } },
+    aim: { sequence: { steps: [-52, 52], pause: 0.2 } },
     weight: 5,
   },
 
   wild_abandon: {
     id: 'wild_abandon', name: 'Wild Abandon',
-    description: "Inscribed melee arts strike at random angles across a 220-degree sector and have 50% increased random-strike arc.",
+    description: "Inscribed melee arts strike at random angles across a 165-degree sector and have 40% increased random-strike arc.",
     color: '#78c0e8', requiresTags: ['melee'],
     requiresMechanisms: ['aimable', 'exclusive:aim'],
     // The GRAFT is the identity (AimSpec.random on any strike — a socketed
     // transform wins over the innate one); randomArc then widens the
     // sector, here and on innately-random skills alike.
-    aim: { random: { spreadDeg: 220 } },
-    mods: [mod('randomArc', 'increased', 0.5)],
-    perLevel: [mod('randomArc', 'increased', 0.12)],
+    aim: { random: { spreadDeg: 165 } },
+    mods: [mod('randomArc', 'increased', 0.4)],
+    perLevel: [mod('randomArc', 'increased', 0.08)],
     weight: 5,
   },
 
@@ -3486,7 +3486,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     color: '#f0b060', requiresTags: ['projectile'],
     requiresMechanisms: ['flight:mints', 'exclusive:trail'],
     mods: [],
-    trail: { every: 80, blast: { radius: 55, damageScale: 0.35 } },
+    trail: { every: 64, blast: { radius: 38, damageScale: 0.35 } },
     weight: 5,
   },
 
@@ -3496,7 +3496,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     color: '#e88a4a', requiresTags: ['projectile'],
     requiresMechanisms: ['flight:mints', 'exclusive:trail'],
     mods: [],
-    trail: { every: 90, zone: { radius: 40, duration: 2.5, tickInterval: 0.4, damageScale: 0.3 } },
+    trail: { every: 72, zone: { radius: 28, duration: 2.5, tickInterval: 0.4, damageScale: 0.3 } },
     weight: 5,
   },
 
@@ -3507,9 +3507,9 @@ export const SUPPORTS: Record<string, SupportDef> = {
     requiresMechanisms: ['flight:mints', 'exclusive:trail'],
     mods: [],
     trail: {
-      every: 74,
+      every: 60,
       zone: {
-        radius: 44, duration: 2.8, tickInterval: 0.45, damageScale: 0.28,
+        radius: 30, duration: 2.8, tickInterval: 0.45, damageScale: 0.28,
         sizeOver: { from: 1, to: 0, curve: 'quadIn' },
         durationBySpeed: { ref: 240, exp: -0.6, min: 0.5, max: 2.2 },
       },
@@ -3822,8 +3822,8 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'splash', name: 'Splintering Impact',
     description: "Hits from inscribed arts splash 50% of their damage to enemies near the target. Inscribed arts deal 10% less damage.",
     color: '#a8c8d8', requiresTags: ['melee', 'projectile'],
-    mods: [mod('splashRadius', 'flat', 60), mod('damage', 'more', -0.1)],
-    perLevel: [mod('splashRadius', 'flat', 12)],
+    mods: [mod('splashRadius', 'flat', 42), mod('damage', 'more', -0.1)],
+    perLevel: [mod('splashRadius', 'flat', 6)],
     weight: 8,
   },
 
@@ -4365,13 +4365,13 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   reckless_breadth: {
     id: 'reckless_breadth', name: 'Reckless Breadth',
-    description: "Inscribed melee arts have 80% increased swing arc and 30% less reach.",
+    description: "Inscribed melee arts have 65% increased swing arc and 25% less reach.",
     color: '#e88a68', requiresTags: ['melee'], requiresMechanisms: ['meleeSwing:arc'],
     mods: [
-      mod('swingArc', 'increased', 0.8),
-      mod('meleeReach', 'more', -0.3),
+      mod('swingArc', 'increased', 0.65),
+      mod('meleeReach', 'more', -0.25),
     ],
-    perLevel: [mod('swingArc', 'increased', 0.15)],
+    perLevel: [mod('swingArc', 'increased', 0.1)],
     weight: 6,
   },
 
@@ -4459,7 +4459,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   chambered_casting: {
     presentation: { counter: 'chamber' },
     id: 'chambered_casting', name: 'Chambered Casting',
-    description: 'Converts the inscribed art into a 3-round munition art that deals 20% more damage and has 30% increased area of effect, +25% ailment chance, and 25% increased effect duration. When all rounds are spent, the next use reloads the chamber.',
+    description: 'Converts the inscribed art into a 3-round munition art that deals 20% more damage and has 20% increased area of effect, +25% ailment chance, and 25% increased effect duration. When all rounds are spent, the next use reloads the chamber.',
     color: '#9ae0c8',
     requiresTags: ['attack', 'spell'],
     excludeTags: ['channel', 'flask', 'aura', 'summon', 'totem', 'guard', 'possession'],
@@ -4468,13 +4468,13 @@ export const SUPPORTS: Record<string, SupportDef> = {
     munition: { rounds: 3 },
     mods: [
       mod('damage', 'more', 0.2),
-      mod('aoeRadius', 'increased', 0.3),
+      mod('aoeRadius', 'increased', 0.2),
       mod('statusChance', 'flat', 0.25),
       mod('effectDuration', 'increased', 0.25),
     ],
     perLevel: [
       mod('damage', 'more', 0.03),
-      mod('aoeRadius', 'increased', 0.04),
+      mod('aoeRadius', 'increased', 0.03),
     ],
     weight: 6,
   },
@@ -4547,7 +4547,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     color: '#c8a8b8', requiresTags: ['construct'],
     dropTags: ['totem', 'trap', 'mine'],
     mods: [mod('manaCost', 'more', 0.3)],
-    constructFx: { pulse: { interval: 1.0, radius: 48, damageScale: 0.4 } },
+    constructFx: { pulse: { interval: 1.0, radius: 34, damageScale: 0.4 } },
     perLevel: [mod('damage', 'increased', 0.06)],
     weight: 5,
   },
@@ -4560,7 +4560,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     color: '#e88a58', requiresTags: ['construct'],
     dropTags: ['totem', 'trap', 'mine'],
     mods: [mod('manaCost', 'more', 0.25)],
-    constructFx: { burst: { radius: 78, damageScale: 0.6 } },
+    constructFx: { burst: { radius: 52, damageScale: 0.6 } },
     perLevel: [mod('damage', 'increased', 0.06)],
     weight: 5,
   },
@@ -4714,7 +4714,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: "Minions from inscribed arts deal 6 fire damage per second to nearby enemies. Inscribed arts cost 25% more mana.",
     color: '#ff8a4a', requiresTags: ['summon'],
     mods: [mod('manaCost', 'more', 0.25)],
-    minionAura: { radius: 90, enemyDps: { amount: 6, type: 'fire' } },
+    minionAura: { radius: 62, enemyDps: { amount: 6, type: 'fire' } },
     perLevel: [mod('damage', 'increased', 0.06, ['fire'])],
     weight: 5,
   },
@@ -4739,7 +4739,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     // planted mark refuses structurally rather than wear a counter-
     // intuitive auto-aim (the user's stealth ruling).
     color: '#c8a068', requiresTags: ['movement'], requiresMechanisms: ['displaces'],
-    targeting: { target: 'enemy', castRange: 420, searchRadius: 220, fallback: 'aim' },
+    targeting: { target: 'enemy', castRange: 420, searchRadius: 160, fallback: 'aim' },
     mods: [
       mod('repeatCount', 'flat', 1),
       mod('repeatRetarget', 'override', 1),
@@ -4764,7 +4764,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'sundering_flight', name: 'Sundering Flight',
     description: "Projectiles from inscribed arts tear a fissure along their flight path that lingers for 1.2 seconds and deals 40% of the art's damage. Inscribed arts cost 30% more mana.",
     color: '#c8a058', requiresTags: ['projectile'], requiresMechanisms: ['flight:mints'],
-    fissureTrail: { radius: 24, linger: 1.2, tickInterval: 0.4, damageScale: 0.4 },
+    fissureTrail: { radius: 17, linger: 1.2, tickInterval: 0.4, damageScale: 0.4 },
     mods: [mod('manaCost', 'more', 0.3)],
     perLevel: [mod('damage', 'increased', 0.06)],
     weight: 5,
@@ -4787,7 +4787,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: "Minions from inscribed arts devour your nearest other minion every 6 seconds, healing for 12% of their maximum life and gaining 5% increased damage and 3% increased attack speed for 15 seconds (up to 5 stacks). Inscribed arts cost 15% more mana.",
     color: '#b04868', requiresTags: ['summon'],
     devour: {
-      interval: 6, radius: 200, heal: 0.12,
+      interval: 6, radius: 145, heal: 0.12,
       mods: [mod('damage', 'increased', 0.05), mod('attackSpeed', 'increased', 0.03)],
       maxStacks: 5, duration: 15,
     },
@@ -4800,7 +4800,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'miasma', name: 'Miasma',
     description: "Inscribed curse arts become toggled auras that reserve 25% mana and apply the curse at 40% effect to nearby enemies every 0.75 seconds.",
     color: '#a868c8', requiresTags: ['curse'], requiresMechanisms: ['exclusive:curseField'],
-    curseField: { mode: 'follow', radius: 170, tickInterval: 0.75, damageScale: 0.4, reservePct: 0.25 },
+    curseField: { mode: 'follow', radius: 112, tickInterval: 0.75, damageScale: 0.4, reservePct: 0.25 },
     mods: [],
     perLevel: [mod('aoeRadius', 'increased', 0.06)],
     weight: 5,
@@ -4811,7 +4811,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'miasmic_ground', name: 'Miasmic Ground',
     description: "Inscribed curse arts create a cursed ground patch for 10 seconds (up to 1 active at a time) that applies the curse at 50% effect every 0.6 seconds.",
     color: '#8858b8', requiresTags: ['curse'], requiresMechanisms: ['exclusive:curseField'],
-    curseField: { mode: 'ground', radius: 150, tickInterval: 0.6, damageScale: 0.5, duration: 10 },
+    curseField: { mode: 'ground', radius: 98, tickInterval: 0.6, damageScale: 0.5, duration: 10 },
     mods: [],
     perLevel: [mod('effectDuration', 'increased', 0.08)],
     weight: 5,
@@ -4878,10 +4878,10 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   return_stroke: {
     id: 'return_stroke', name: 'Return Stroke',
-    description: "Directional lingering ground areas from inscribed arts sweep back and forth across a 160-degree arc every 1.5 seconds and have 25% increased duration.",
+    description: "Directional lingering ground areas from inscribed arts sweep back and forth across a 120-degree arc every 1.5 seconds and have 25% increased duration.",
     color: '#b06ad8', requiresTags: ['aoe'],
     excludeTags: ['melee'], requiresMechanisms: ['surface:directional'],
-    pendulum: { arcDeg: 160, period: 1.5 },
+    pendulum: { arcDeg: 120, period: 1.5 },
     mods: [mod('effectDuration', 'increased', 0.25)],
     perLevel: [mod('effectDuration', 'increased', 0.08)],
     weight: 5,

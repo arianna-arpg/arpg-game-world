@@ -136,10 +136,10 @@ check('orbit growth integrates consistently, expiry can both explode and release
   assert.equal(b.w.projectiles.length, 0); assert.equal(b.w.flashes.length, 0);
 });
 check('Wildfire remains leashed to its moving orbital home, excludes other stories and retires on caster death', () => {
-  const { w, p, inst } = rig([...orbit, 'searing_orbit', 'wildfire_sparks']); body(w, 170);
+  const { w, p, inst } = rig([...orbit, 'searing_orbit', 'wildfire_sparks']); body(w, 138);
   cast(w, inst); step(w, 1); const q = w.projectiles[0];
   assert.ok(Math.hypot(q.projectileOrbit!.offset.x, q.projectileOrbit!.offset.y) > 1);
-  assert.ok(Math.hypot(q.projectileOrbit!.offset.x, q.projectileOrbit!.offset.y) <= 110);
+  assert.ok(Math.hypot(q.projectileOrbit!.offset.x, q.projectileOrbit!.offset.y) <= 80);
   assert.ok(q.projectileOrbit && q.orbit > 0); p.dead = true; step(w, .1); assert.equal(w.projectiles.length, 0);
 });
 check('Cinder Lance pierces exactly two extra targets and cast chance resets only on an accepted ignite', () => {

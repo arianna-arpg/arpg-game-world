@@ -354,8 +354,9 @@ const press = (w: World, p: Actor, jab: SkillInstance, secs = 0.6): { ok: boolea
 {
   const { w, p, jab } = rig(0xd0a1);
   const tags = new Set(SKILLS.cross_jab.tags);
-  const reach = (p.radius + 52) * p.sheet.get('meleeReach', tags);
-  const arcRad = (110 * Math.PI / 180) * Math.sqrt(p.sheet.get('aoeRadius', tags)) * p.sheet.get('swingArc', tags);
+  const cjDel = SKILLS.cross_jab.delivery as { type: 'melee'; range: number; arcDeg: number };
+  const reach = (p.radius + cjDel.range) * p.sheet.get('meleeReach', tags);
+  const arcRad = (cjDel.arcDeg * Math.PI / 180) * Math.sqrt(p.sheet.get('aoeRadius', tags)) * p.sheet.get('swingArc', tags);
   const g = bandSwingGeo(reach, arcRad);
   const zr = MONSTERS.zombie.radius;
   // Two bodies beside the lead and rear shoulders: inside the strip, well

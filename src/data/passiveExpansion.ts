@@ -168,7 +168,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Crackling Gap', '+8% chance to inflict shock.', m('apply_shock', 'flat', 0.08)),
       procNode('', 'notable', 'voltaic_arc', 'Voltaic Conduit', 'Lightning critical strikes arc to 2 nearby enemies for 45% of hit damage; +6% lightning penetration.', '#ffe14a', {
         trigger: 'hit', crit: true, tags: ['lightning'], icd: 1.5,
-        effect: { type: 'arc', damageScale: 0.45, range: 200, hops: 2 },
+        effect: { type: 'arc', damageScale: 0.45, range: 145, hops: 2 },
       }, m('lightningPen', 'flat', 0.06)),
     ],
   },
@@ -479,7 +479,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Heavy Break', '12% increased sunder duration.', m('sunderDuration', 'increased', 0.12)),
       procNode('', 'notable', 'aftershock_pulse', 'Earthsplitter', 'Breaking an enemy\'s poise unleashes a physical shockwave around you; 18% increased poise damage.', '#cc8b63', {
         trigger: 'poiseBreakDealt', icd: 3,
-        effect: { type: 'burst', damage: 'physical', base: 24, perLevel: 4, radius: 135 },
+        effect: { type: 'burst', damage: 'physical', base: 24, perLevel: 4, radius: 86 },
       }, m('poiseDamage', 'increased', 0.18)),
       n('tailA', 'notable', 'Shatterplate', 'Melee hits rend +1 additional ply and penetrate 12% of enemy armor.', m('plyRend', 'flat', 1, ['melee']), m('armorPen', 'flat', 0.12, ['melee'])),
       n('tailB', 'notable', 'Tectonic Fault', '+1 fissure branch; 18% increased fissure area of effect and damage.', m('fissureBranches', 'flat', 1), m('aoeRadius', 'increased', 0.18, ['fissure']), m('damage', 'increased', 0.18, ['fissure'])),
@@ -517,7 +517,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b1', 'small', 'Jagged Rivets', '12% of landed hit damage taken is reflected back to the attacker.', m('thornsReflect', 'flat', 0.12)),
       procNode('mid', 'notable', 'iron_retort', 'Iron Retort', 'Blocking a hit unleashes a physical retaliation burst around you; gain 3% of maximum life as flat thorns.', '#a5bcc5', {
         trigger: 'block', icd: 2,
-        effect: { type: 'burst', damage: 'physical', base: 20, perLevel: 3.5, radius: 120 },
+        effect: { type: 'burst', damage: 'physical', base: 20, perLevel: 3.5, radius: 78 },
       }, link('thorns', 'life', 0.03)),
       n('a2', 'small', 'Bristling Guard', '+4% block chance; +4 (+0.9 per character level) thorns.', m('blockChance', 'flat', 0.04), m('thorns', 'flat', 4), g('thorns', 'flat', 0.9, 'level')),
       n('b2', 'small', 'Spiked Gauntlet', '12% of landed hit damage taken is reflected back to the attacker; 8% increased guard strength.', m('thornsReflect', 'flat', 0.12), m('guardStrength', 'increased', 0.08)),
@@ -859,7 +859,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b1', 'small', 'Banked Coal', '10% increased fire area of effect; 6% increased fire damage against burning enemies.', m('aoeRadius', 'increased', 0.10, ['fire']), m('damage', 'increased', 0.06, ['fire', 'vs:burn'])),
       procNode('mid', 'notable', 'falling_cinder', 'Falling Cinder', 'Fire critical strikes call down a meteor 0.55s later for fire area damage at the target; 12% increased fire damage.', '#ff8a4a', {
         trigger: 'hit', crit: true, tags: ['fire'], icd: 3.5,
-        effect: { type: 'delayedBurst', delay: 0.55, radius: 130, at: 'target', damage: { type: 'fire', base: 34, perLevel: 5.5 } },
+        effect: { type: 'delayedBurst', delay: 0.55, radius: 84, at: 'target', damage: { type: 'fire', base: 34, perLevel: 5.5 } },
       }, m('damage', 'increased', 0.12, ['fire'])),
       n('a2', 'small', 'Cinder Wake', '10% increased fire area of effect; 8% increased fire damage against burning enemies.', m('aoeRadius', 'increased', 0.10, ['fire']), m('damage', 'increased', 0.08, ['fire', 'vs:burn'])),
       n('b2', 'small', 'Scorched Crater', '10% increased fire ailment magnitude; +6% fire penetration.', m('statusMagnitude', 'increased', 0.10, ['fire']), m('firePen', 'flat', 0.06)),
@@ -885,7 +885,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b1', 'small', 'Sanctuary Light', '10% increased ward gained; +10 maximum life.', m('wardGain', 'increased', 0.10), m('life', 'flat', 10)),
       procNode('mid', 'notable', 'consecrated_ring', 'Hallowed Ring', 'Casting an aura calls down a hallowed ring 0.5s later that burns foes and heals nearby allies; 12% increased healing power.', '#dca07a', {
         trigger: 'cast', tags: ['aura'], icd: 5,
-        effect: { type: 'delayedBurst', delay: 0.5, radius: 155, at: 'self', damage: { type: 'fire', base: 20, perLevel: 3.5 }, healAllies: { base: 14, perLevel: 2.5 } },
+        effect: { type: 'delayedBurst', delay: 0.5, radius: 102, at: 'self', damage: { type: 'fire', base: 20, perLevel: 3.5 }, healAllies: { base: 14, perLevel: 2.5 } },
       }, m('healPower', 'increased', 0.12)),
       n('a2', 'small', 'Radiant Grace', '14% increased healing power.', m('healPower', 'increased', 0.14)),
       n('b2', 'small', 'Searing Mercy', '10% increased fire damage; 10% increased healing received.', m('damage', 'increased', 0.10, ['fire']), m('healTaken', 'increased', 0.10)),
@@ -1060,7 +1060,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b1', 'small', 'Iron Rim', '+6 (+1.2 per level) block value; 8% increased guard strength.', m('blockValue', 'flat', 6), g('blockValue', 'flat', 1.2, 'level'), m('guardStrength', 'increased', 0.08)),
       procNode('mid', 'notable', 'frost_bulwark', 'Ringing Pavise', 'Blocking a hit releases a freezing counter-wave around you; +5% block chance; +8 (+1.5 per level) block value.', '#9ebedc', {
         trigger: 'block', icd: 2.5,
-        effect: { type: 'burst', damage: 'cold', base: 22, perLevel: 3.5, radius: 135 },
+        effect: { type: 'burst', damage: 'cold', base: 22, perLevel: 3.5, radius: 86 },
       }, m('blockChance', 'flat', 0.05), m('blockValue', 'flat', 8), g('blockValue', 'flat', 1.5, 'level')),
       n('a2', 'small', 'Steady Catch', '+4% block chance; +1 (+0.25 per level) life gained on block.', m('blockChance', 'flat', 0.04), m('lifeOnBlock', 'flat', 1), g('lifeOnBlock', 'flat', 0.25, 'level')),
       n('b2', 'small', 'Glancing Rim', '+20 armor; 10% increased guard strength.', m('armor', 'flat', 20), m('guardStrength', 'increased', 0.10)),
@@ -1092,7 +1092,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('tailA', 'notable', 'Borrowed Breath', '+15% Last Gasp retained life; 25% shorter Last Gasp cooldown.', m('lastGaspLife', 'flat', 0.15), m('lastGaspCooldown', 'more', -0.25)),
       procNode('tailB', 'notable', 'desperate_nova', 'Desperate Surge', 'Dropping to low life unleashes a physical shockwave around you; recover 25% of life lost to hits over time.', '#cc8b63', {
         trigger: 'condition', condition: 'lowLife', icd: 12,
-        effect: { type: 'burst', damage: 'physical', base: 32, perLevel: 5, radius: 165 },
+        effect: { type: 'burst', damage: 'physical', base: 32, perLevel: 5, radius: 106 },
       }, m('recuperate', 'flat', 0.25)),
     ],
   },
@@ -1186,7 +1186,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b1', 'small', 'Deepening Venom', '10% increased ailment magnitude; +6% ailment chance.', m('statusMagnitude', 'increased', 0.10), m('statusChance', 'flat', 0.06)),
       procNode('mid', 'notable', 'blight_pop', 'Blight Detonation', 'Slaying an enemy suffering from a damaging ailment detonates them for 55% of the slaying blow in an area; +10% ailment chance.', '#a5b27c', {
         trigger: 'kill', vs: ['afflicted'], icd: 0.6,
-        effect: { type: 'explosion', damageScale: 0.55, radius: 140 },
+        effect: { type: 'explosion', damageScale: 0.55, radius: 88 },
       }, m('statusChance', 'flat', 0.10)),
       n('a2', 'small', 'Plague Drift', '12% chance for damaging ailments to propagate on kill.', m('dotPropagates', 'flat', 0.12)),
       n('b2', 'small', 'Wider Spill', '12% increased area of effect; 10% increased ailment magnitude.', m('aoeRadius', 'increased', 0.12), m('statusMagnitude', 'increased', 0.10)),
@@ -1222,7 +1222,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Jolted Wound', '+6% lightning penetration.', m('lightningPen', 'flat', 0.06)),
       procNode('', 'notable', 'shock_chain', 'Conducting Nerve', 'Inflicting shock arcs lightning across 3 nearby enemies for 40% of hit damage; +15% chance to inflict shock.', '#ffe14a', {
         trigger: 'statusApply', status: 'shock', icd: 1.5,
-        effect: { type: 'arc', damageScale: 0.40, range: 210, hops: 3 },
+        effect: { type: 'arc', damageScale: 0.40, range: 150, hops: 3 },
       }, m('apply_shock', 'flat', 0.15)),
     ],
   },
@@ -1353,7 +1353,7 @@ const PASS1_AND_2_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Canopy Shade', '10% increased minion life; +0.8% minion life regenerated per second.', m('minionLife', 'increased', 0.10), m('minionRegenPct', 'flat', 0.008)),
       procNode('', 'notable', 'bough_renewal', 'Bough of Renewal', 'Taking a hit calls a healing wave 0.4s later that mends you and nearby allies; 15% increased healing power; +1% maximum life regenerated per second.', '#9dbb8b', {
         trigger: 'hurt', icd: 5,
-        effect: { type: 'delayedBurst', delay: 0.4, radius: 170, at: 'self', healAllies: { base: 18, perLevel: 3 } },
+        effect: { type: 'delayedBurst', delay: 0.4, radius: 115, at: 'self', healAllies: { base: 18, perLevel: 3 } },
       }, m('healPower', 'increased', 0.15), m('lifeRegenPct', 'flat', 0.01)),
     ],
   },

@@ -142,7 +142,7 @@ try {
     w.executeSkill(lich, rite, aim);
     const fields = w.zones.filter(z => z.inst.summonArtCast?.field === 'ritual');
     check('Winter Crown adds both boundary and interior blizzard', fields.some(z => z.inst.def.id === 'skeletal_rite_boundary') && fields.some(z => z.inst.def.id === 'skeletal_rite_blizzard'));
-    check('each ritual field receives its own compatible support', fields.every(z => z.inst.sockets.some(s => s?.def.id === 'widening')) && fields.every(z => z.radius > 130));
+    check('each ritual field receives its own compatible support', fields.every(z => z.inst.sockets.some(s => s?.def.id === 'widening')) && fields.every(z => z.radius > (SKILLS.skeletal_ritual_dominion.delivery as { radius: number }).radius));
     step(w, 1); const life = foe.life; step(w, 1);
     check('enemies remaining inside the rite keep taking blizzard damage', foe.life < life);
     const oldPos = { ...lich.summonArtState!.ritual!.pos };
@@ -289,7 +289,7 @@ try {
     check(school.name + ' signature actually damages its target', foe.life < foe.maxLife());
     check(school.name + ' signature feeds communal recovery', ally.life > before);
     const fields = w.zones.filter(z => z.caster === caster && z.inst.def.id === school.trace);
-    check(school.name + ' hit creates one supported elemental inscription', fields.length === 1 && fields[0].radius > 65);
+    check(school.name + ' hit creates one supported elemental inscription', fields.length === 1 && fields[0].radius > (SKILLS.skeletal_fire_script.delivery as { radius: number }).radius);
     if (school.id === 'fire' || school.id === 'chaos') {
       check(school.name + ' ailment carries signature attribution', foe.statuses.some(s => s.skillId === school.signature && s.casterId === caster.id));
       w.zones = []; w.projectiles = []; const healed = ally.life; step(w, 0.5);

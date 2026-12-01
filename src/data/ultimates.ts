@@ -42,7 +42,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     // keep biting a lone quarry — the disc is deliberately narrow so the
     // art concentrates instead of decorating the field.
     delivery: {
-      type: 'storm', count: 14, interval: 0.07, areaRadius: 240, hitRadius: 60,
+      type: 'storm', count: 14, interval: 0.07, areaRadius: 168, hitRadius: 42,
       castRange: 420, atEnemies: true, scatter: 14, occlusion: 'free',
     },
     effects: [
@@ -69,8 +69,8 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     manaCost: 60, cooldown: 75, useTime: 0.8,
     baseDamage: { chaos: [9, 14] },
     delivery: {
-      type: 'ground', radius: 120, castRange: 460, occlusion: 'free', delay: 0.35,
-      lingerDuration: 3, tickInterval: 0.3, pull: 260, pullRadius: 320,
+      type: 'ground', radius: 84, castRange: 460, occlusion: 'free', delay: 0.35,
+      lingerDuration: 3, tickInterval: 0.3, pull: 260, pullRadius: 245,
     },
     effects: [{ type: 'damage' }],
     // The collapse fires FREE at the same aim a breath after the well closes
@@ -94,7 +94,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe', 'ultimate'], color: '#8a5ae8',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { chaos: [55, 85] },
-    delivery: { type: 'ground', radius: 200, castRange: 520, occlusion: 'free' },
+    delivery: { type: 'ground', radius: 140, castRange: 520, occlusion: 'free' },
     effects: [
       { type: 'damage' },
       { type: 'knockback', strength: 70 },
@@ -210,17 +210,17 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe', 'physical', 'ultimate'], color: '#c8a84b',
     manaCost: 55, cooldown: 60, useTime: 0.6,
     baseDamage: { physical: [40, 62] },
-    delivery: { type: 'nova', radius: 400 },
+    delivery: { type: 'nova', radius: 280 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 1 },
       { type: 'knockback', strength: 90 },
     ],
-    empower: { radius: 400, dmgPerPower: 0.06 },
+    empower: { radius: 280, dmgPerPower: 0.06 },
     ultimate: { sub: 'every debt, at once' },
     requirements: { strength: 24 },
     minDropLevel: 12, dropWeight: 8,
-    ai: { range: 300, weight: 4 },
+    ai: { range: 240, weight: 4 },
     leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
   },
 
@@ -253,7 +253,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'aoe', 'physical', 'ultimate'], color: '#b84a4a',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { physical: [50, 80] },
-    delivery: { type: 'nova', radius: 240 },
+    delivery: { type: 'nova', radius: 168 },
     effects: [{ type: 'damage' }, { type: 'status', status: 'stun', chance: 1 }],
     leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
   },
@@ -267,7 +267,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     manaCost: 65, cooldown: 80, useTime: 0.7,
     baseDamage: { lightning: [22, 44] },
     delivery: {
-      type: 'storm', count: 24, interval: 0.16, areaRadius: 300, hitRadius: 72,
+      type: 'storm', count: 24, interval: 0.16, areaRadius: 210, hitRadius: 50,
       castRange: 480, occlusion: 'free', sky: true, telegraph: 0.4,
     },
     effects: [{ type: 'damage' }, { type: 'status', status: 'shock', chance: 0.6 }],
@@ -313,12 +313,12 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'chaos', 'aoe'], color: '#7a5aa8',
     manaCost: 12, cooldown: 0, useTime: 0.3,
     baseDamage: { chaos: [18, 30] },
-    delivery: { type: 'nova', radius: 170 },
+    delivery: { type: 'nova', radius: 116 },
     effects: [{ type: 'damage' }],
     gauge: { need: 8, unit: 'souls', lockoutSec: 4, feeds: [{ on: 'kill', amount: 1 }] },
     requirements: { intelligence: 14 },
     minDropLevel: 6, dropWeight: 20,
-    ai: { range: 150, weight: 3 },
+    ai: { range: 108, weight: 3 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
 
@@ -401,7 +401,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'cold', 'aoe', 'buff', 'ultimate'], color: '#9ad8f0',
     manaCost: 60, cooldown: 80, useTime: 0.3,
     baseDamage: { cold: [30, 50] },
-    delivery: { type: 'nova', radius: 260 },
+    delivery: { type: 'nova', radius: 182 },
     // The caster's stillness rides a BUFF (allies-only by the buff law);
     // never an `absorb` here — on a damaging delivery, absorb shields the
     // victims it touches (the per-target effect loop), and a shielded field
@@ -415,7 +415,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     ultimate: { sub: 'nothing reaches you here either' },
     requirements: { intelligence: 26 },
     minDropLevel: 12, dropWeight: 8,
-    ai: { range: 220, weight: 4 },
+    ai: { range: 165, weight: 4 },
     leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
     tree: {
       level: 5,
@@ -456,7 +456,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'cold', 'aoe', 'ultimate'], color: '#9ad8f0',
     manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { cold: [60, 100] },
-    delivery: { type: 'nova', radius: 280 },
+    delivery: { type: 'nova', radius: 196 },
     effects: [{ type: 'damage' }, { type: 'knockback', strength: 60 }],
     leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
   },
@@ -474,7 +474,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     manaCost: 30, cooldown: 0, useTime: 0.5,
     baseDamage: { physical: [16, 26] },
     delivery: {
-      type: 'storm', count: 24, interval: 0.05, areaRadius: 220, hitRadius: 40,
+      type: 'storm', count: 24, interval: 0.05, areaRadius: 154, hitRadius: 28,
       castRange: 520, atEnemies: true, scatter: 20, occlusion: 'free',
     },
     effects: [{ type: 'damage' }, { type: 'status', status: 'bleed', chance: 0.35 }],
@@ -533,7 +533,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     manaCost: 55, cooldown: 70, useTime: 0.6,
     baseDamage: { fire: [24, 40] },
     delivery: {
-      type: 'storm', count: 10, interval: 0.2, areaRadius: 240, hitRadius: 70,
+      type: 'storm', count: 10, interval: 0.2, areaRadius: 168, hitRadius: 48,
       castRange: 400, atEnemies: true, scatter: 16, occlusion: 'free', telegraph: 0.3,
     },
     effects: [{ type: 'damage' }, { type: 'status', status: 'weaken', chance: 1 }],
@@ -581,7 +581,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     description: 'Heal all nearby allies for 33% of their maximum life.',
     tags: ['spell', 'heal', 'aoe', 'ultimate'], color: '#f0d890',
     manaCost: 0, cooldown: 0, useTime: 0,
-    delivery: { type: 'nova', radius: 300 },
+    delivery: { type: 'nova', radius: 210 },
     effects: [{ type: 'heal', pctMax: 0.33 }],
   },
 

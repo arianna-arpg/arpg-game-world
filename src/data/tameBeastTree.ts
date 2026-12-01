@@ -13,7 +13,7 @@ export const TAME_BEAST_TREE = tree([
     bond(n('gentle_return', 'Living Lifeline', 'Your beast gains 5% life leech, and 50% of its leech and healing is also applied to you.', [mod('sympathy_feral_reciprocity', 'flat', 1.25)]), { beastMods: [mod('lifeLeech', 'flat', 0.05)] })],
 ], [
   bond(n('swift_claim', 'Growing Litter', '+1 maximum beast companion. Downed beasts automatically revive at full life after 20 seconds.'), { slotsAdd: 1, reviveSeconds: 20 }),
-  [bond(n('repeat_claim', 'Dread Pack', 'Each beast deals 4 base chaos damage per second to enemies within 110 radius, increasing by 25% for each consecutive second (up to 5 stacks).'), { dread: { radius: 110, interval: 1, damage: 4, ramp: 0.25, maxStacks: 5 } }),
+  [bond(n('repeat_claim', 'Dread Pack', 'Each beast deals 4 base chaos damage per second to enemies within 78 radius, increasing by 25% for each consecutive second (up to 5 stacks).'), { dread: { radius: 78, interval: 1, damage: 4, ramp: 0.25, maxStacks: 5 } }),
     bond(n('light_claim', 'Third of the Litter', '+1 maximum beast companion.'), { slotsAdd: 1 }),
     bond(n('steady_claim', 'Rallying Whistle', 'At full companion capacity, Whistle becomes Rallying Whistle, reviving, healing, and recalling all beasts before ordering them toward your cursor while pulsing physical damage every second for 5 seconds.'), { whistle: { skillId: 'beast_rallying_whistle', pulseSkill: 'beast_rally_pulse', duration: 5, interval: 1 } })],
   [bond(n('swift_instinct', 'Hunting Partners', 'Your beast\'s hits grant you 10% increased attack damage on your next hit, and your hits grant your beasts the same bonus (up to 3 stacks for 8s).'), { rally: { maxStacks: 3, damagePerStack: 0.1, duration: 8 } }),

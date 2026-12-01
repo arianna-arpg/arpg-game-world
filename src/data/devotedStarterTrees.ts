@@ -61,7 +61,7 @@ export const DEVOTED_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], n('dash_practice', 'Dash Practice', '12% increased cooldown recovery.', [mod('cooldownRecovery', 'increased', 0.12)])),
 
   infernal_ray: tree([
-    n('siege_furnace', 'Siege Furnace', 'Narrows the beam to a 10-degree arc. Damage ramps quadratically at 12% per second squared while channeled, up to +300%.', undefined, { arcDeg: 10, channel: { ramp: { per: 0.12, max: 3, curve: 'quadratic' } } }),
+    n('siege_furnace', 'Siege Furnace', 'Narrows the beam to a 7-degree arc. Damage ramps quadratically at 12% per second squared while channeled, up to +300%.', undefined, { arcDeg: 7, channel: { ramp: { per: 0.12, max: 3, curve: 'quadratic' } } }),
     [n('long_crucible', 'Long Crucible', '35% increased beam range.', [mod('meleeReach', 'increased', 0.35)]),
       n('white_core', 'White Core', 'Penetrates 15% fire resistance.', [mod('firePen', 'flat', 0.15)]),
       n('pressure_core', 'Pressure Core', 'Gains an additional +12% damage per second channeled (up to +150%).', [mod('channelRamp', 'flat', 0.12)])],
@@ -69,7 +69,7 @@ export const DEVOTED_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('furnace_ward', 'Furnace Ward', 'Gain a shield for 3 seconds equal to 2 per mana spent, up to 30% of your maximum life.', [mod('costWard_mana', 'flat', 2)]),
       n('turning_crucible', 'Turning Crucible', '100% increased turning speed while channeling.', [mod('channelTurnRate', 'increased', 1)])],
   ], [
-    n('roaming_furnace', 'Roaming Furnace', 'Widens the beam to a 38-degree cone and allows you to move at 50% speed while channeling. Damage increases by 15% per second channeled (up to +60%), with 150% increased turning speed.', [mod('channelMobility', 'flat', 0.5), mod('channelTurnRate', 'increased', 1.5)], { arcDeg: 38, channel: { ramp: { per: 0.15, max: 0.6 } } }),
+    n('roaming_furnace', 'Roaming Furnace', 'Widens the beam to a 26-degree cone and allows you to move at 50% speed while channeling. Damage increases by 15% per second channeled (up to +60%), with 150% increased turning speed.', [mod('channelMobility', 'flat', 0.5), mod('channelTurnRate', 'increased', 1.5)], { arcDeg: 26, channel: { ramp: { per: 0.15, max: 0.6 } } }),
     [n('kindling_wake', 'Kindling Wake', 'Hits have +40% chance to ignite.', [mod('apply_burn', 'flat', 0.4)]),
       n('walking_wildfire', 'Walking Wildfire', 'Ignites spread to nearby enemies when their victim dies.', [mod('dotPropagates', 'flat', 1)]),
       n('clinging_heat', 'Clinging Heat', '40% increased fire ailment magnitude and 25% increased effect duration.', [mod('statusMagnitude', 'increased', 0.4, ['fire']), mod('effectDuration', 'increased', 0.25)])],
