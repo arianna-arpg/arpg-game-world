@@ -39,11 +39,12 @@ export interface RarityDef {
 export const CHAMPION_MIN_LEVEL = 15;
 
 export const RARITY_DEFS: Record<MonsterRarity, RarityDef> = {
+  // Keep total ambient weight at 131 (110 + 12 + 8 + 1) to preserve seeded world stream parity.
   normal:   { label: '',         weight: 110, affixes: 0, lifeMul: 1,    dmgMul: 1,    sizeMul: 1,    xpMul: 1,   drops: 0, ring: '' },
   magic:    { label: 'Magic',    weight: 12,  affixes: 1, lifeMul: 1.7,  dmgMul: 1.2,  sizeMul: 1.08, xpMul: 2,   drops: 0, ring: '#6c9cff' },
-  rare:     { label: 'Rare',     weight: 7,   affixes: 3, lifeMul: 2.7,  dmgMul: 1.4,  sizeMul: 1.18, xpMul: 4.5, drops: 1, ring: '#ffd34d' },
+  rare:     { label: 'Rare',     weight: 8,   affixes: 3, lifeMul: 2.7,  dmgMul: 1.4,  sizeMul: 1.18, xpMul: 4.5, drops: 1, ring: '#ffd34d' },
   champion: { label: 'Champion', weight: 1,   affixes: 4, lifeMul: 3.4,  dmgMul: 1.5,  sizeMul: 1.26, xpMul: 8,   drops: 1, ring: '#ff8a3d' },
-  crowned:  { label: 'Crowned',  weight: 0,   affixes: 4, lifeMul: 3.5,  dmgMul: 1.5,  sizeMul: 1.30, xpMul: 10,  drops: 2, ring: '#e64db4' },
+  crowned:  { label: 'Crowned',  weight: 0,   affixes: 5, lifeMul: 3.5,  dmgMul: 1.5,  sizeMul: 1.30, xpMul: 10,  drops: 2, ring: '#e64db4' },
 };
 
 export interface Affix { id: string; label: string; mods: Modifier[]; }
@@ -67,14 +68,30 @@ const CROWNED_CHANCE = 0.05;
  *  warband may field a Crowned sovereign. */
 export function rollRarity(crownedEligible: boolean, magicEligible = true, atLevel = 99): MonsterRarity {
   if (crownedEligible && chance(CROWNED_CHANCE)) return 'crowned';
-  const tiers: MonsterRarity[] = ['normal'];
-  if (magicEligible) tiers.push('magic');
-  tiers.push('rare');
-  if (atLevel >= CHAMPION_MIN_LEVEL) tiers.push('champion');
+  return rollAmbientRarity(magicEligible, atLevel).rarity;
+}
+
+/** Ambient pack rarity roll that also reports the historical stream draw count
+ *  (4 draws across the top 2 weight points of the 131-point ambient band) so
+ *  level-gated Champion→Rare folds keep seeded world layouts byte-aligned. */
+export function rollAmbientRarity(
+  magicEligible = true,
+  atLevel = 99,
+): { rarity: MonsterRarity; streamDraws: number } {
+  const tiers: MonsterRarity[] = magicEligible ? ['normal', 'magic', 'rare', 'champion'] : ['normal', 'rare', 'champion'];
   const total = tiers.reduce((s, t) => s + RARITY_DEFS[t].weight, 0);
-  let r = rand(0, total);
-  for (const t of tiers) { r -= RARITY_DEFS[t].weight; if (r < 0) return t; }
-  return 'normal';
+  const raw = rand(0, total);
+  const topTwoBand = raw >= total - 2;
+  let r = raw;
+  for (const t of tiers) {
+    r -= RARITY_DEFS[t].weight;
+    if (r < 0) {
+      const rarity = t === 'champion' && atLevel < CHAMPION_MIN_LEVEL ? 'rare' : t;
+      const streamDraws = topTwoBand && rarity === 'rare' ? 4 : RARITY_DEFS[rarity].affixes;
+      return { rarity, streamDraws };
+    }
+  }
+  return { rarity: 'normal', streamDraws: 0 };
 }
 
 /** N distinct fallback affixes (clamped to pool size). */

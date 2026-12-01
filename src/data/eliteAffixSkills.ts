@@ -19,7 +19,7 @@ export const ELITE_AFFIX_SKILLS: Record<string, SkillDef> = {
     delivery: { type: 'ground', radius: 42, castRange: 460, delay: 0 },
   },
   elite_frost_trail: {
-    id: 'elite_frost_trail', name: 'Rime Wake', color: '#9ee6ff', noDrop: true,
+    id: 'elite_frost_trail', name: 'Glacial Spoor', color: '#9ee6ff', noDrop: true,
     description: 'Crystalline frost lingers underfoot, chilling and brittling what crosses it.',
     tags: ['spell', 'aoe', 'cold'], manaCost: 0, cooldown: 0, useTime: 0,
     baseDamage: { cold: [2, 4] },

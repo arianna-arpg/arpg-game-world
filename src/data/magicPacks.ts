@@ -179,19 +179,19 @@ export const MAGIC_PACKS: Record<string, MagicPackDef> = {
   // BRACKET I — WAKING WILDS EXPANSION (Lv 1–12)
   // =========================================================================
   froststep: {
-    id: 'froststep', name: 'Froststep', minLevel: 1, weight: 3, color: '#a8ecff',
+    id: 'froststep', name: 'Froststep', minLevel: 3, weight: 3, color: '#a8ecff',
     hint: 'Moving members shed chilled ice footprints; fight beside their stride rather than chasing behind.',
     activeLabel: 'Frost footprints', inactiveLabel: 'Frost footprints', rules: [],
     wake: { skill: 'magic_pack_froststep', everyDist: 34 },
   },
   lockstep: {
-    id: 'lockstep', name: 'Lockstep', minLevel: 1, weight: 3, color: '#a8c6e8',
+    id: 'lockstep', name: 'Lockstep', minLevel: 4, weight: 3, color: '#a8c6e8',
     hint: 'Members facing the same bearing raise aligned front shields; circle their flank to split their facing.',
     activeLabel: 'Aligned shields', inactiveLabel: 'Alignment broken', rules: [],
     alignGuard: { maxSpread: 0.62, minAligned: 1, arcDeg: 95, maxFrac: 0.42, color: '#a8c6e8' },
   },
   ember_toss: {
-    id: 'ember_toss', name: 'Ember-Toss', minLevel: 1, weight: 3, color: '#ffa25c',
+    id: 'ember_toss', name: 'Ember-Toss', minLevel: 5, weight: 3, color: '#ffa25c',
     hint: 'Members lob fizzing coals to haste an ally; step on the coal first to snuff it out.',
     activeLabel: 'Fizzing coal', inactiveLabel: 'Coal snuffed', rules: [],
     pod: { trigger: 'periodic', mode: 'allyCatch', fuse: 1.6, cooldown: 7.5, initialDelay: 2.8, radius: 42, buffSec: 5.5, stompRadius: 28 },

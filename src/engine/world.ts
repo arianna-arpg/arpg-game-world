@@ -533,7 +533,7 @@ import { gateOf } from '../packages/weighting';
 import { courtLord, courtLordForZone } from '../packages/courts';
 import type { ActiveEncounter, BoroughRuntime, VeilKnot } from './encounter';
 import { boroughVendorWeights, townResidentsHere, noteSoulsSheltered } from '../data/boroughs';
-import { rollRarity, rarityTierMods, RARITY_DEFS, type MonsterRarity } from './rarity';
+import { rollRarity, rollAmbientRarity, rarityTierMods, RARITY_DEFS, CHAMPION_MIN_LEVEL, type MonsterRarity } from './rarity';
 import { rollEliteAffixes, commanderAffixOf, applyEliteAffixes, clearEliteAffixes, bindEliteRetinue, eliteAffixDeath, stepEliteAffixes, eliteAffixThreatTo, readEliteAffixes, type EliteAffixVisual } from './eliteAffixes';
 import { magicPackPool, magicPackSize, magicPackMinimum, rollMagicPack, readMagicPack, updateMagicPacks, magicPackDeath, type MagicPackState } from './magicPacks';
 import { MAGIC_PACKS, MAGIC_PACK_CFG } from '../data/magicPacks';
@@ -12295,6 +12295,9 @@ export class World {
     const areaFactor = clamp(Math.sqrt(area / REF_AREA), def.pocket ? POCKET_CFG.packAreaFloor : 0.8, cap);
     const packs = Math.max(1,
       Math.round(randInt(spec.count[0], spec.count[1]) * factor * COUNT_SCALE * areaFactor * (def.packDensity ?? 1)));
+    const warbandPace = def.objective.kind !== 'safe'
+      && this.player !== undefined
+      && this.sim.packageActive('warbands', this.player.level);
     for (let i = 0; i < packs; i++) {
       // Beyond a typical monster's reach, so packs are FOUND, not delivered.
       // The keenest sensors (blood mites, whose swarm AI ×1.4's an already-high
@@ -12335,20 +12338,42 @@ export class World {
         : spec.archetypes?.length ? rollPackSize(spec.archetypes) : randInt(spec.size[0], spec.size[1]);
       const magicEligible = !mdef?.boss && !mdef?.passive
         && (!ps || ps[1] > 1) && magicPackPool(def.level, def.magicPacks, ps?.[1]).length > 0;
-      let leaderRarity = rollRarity(false, magicEligible, def.level);
+      const apexBeat = warbandPace && chance(0.05);
+      const ambientRoll = apexBeat ? null : rollAmbientRarity(magicEligible, def.level);
+      let leaderRarity: MonsterRarity = apexBeat
+        ? (def.level >= CHAMPION_MIN_LEVEL ? 'champion' : 'rare')
+        : ambientRoll!.rarity;
+      const rarityStreamDraws = apexBeat ? 5 : ambientRoll!.streamDraws;
       if (leaderRarity === 'magic') n = Math.min(magicPackSize(def.level, def.magicPacks), ps?.[1] ?? Infinity);
       const magicPack = leaderRarity === 'magic' ? rollMagicPack(def.level, def.magicPacks, Math.random, n) : undefined;
       if (leaderRarity === 'magic' && !magicPack) leaderRarity = 'normal';
       let preAffixes: string[] | undefined;
+      let loneElite = false;
+      let wantRetinueTotal = 0;
+      let localSeed = ((this.currentZoneSeed || 1)
+        ^ Math.imul(Math.round(at.x) + 1, 0x85ebca6b)
+        ^ Math.imul(Math.round(at.y) + 1, 0xc2b2ae35)
+        ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0;
       if (leaderRarity === 'rare' || leaderRarity === 'champion') {
+        const localRng = (): number => {
+          localSeed = (localSeed + 0x6d2b79f5) >>> 0;
+          let z = localSeed;
+          z = Math.imul(z ^ (z >>> 15), z | 1);
+          z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+          return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+        };
         preAffixes = rollEliteAffixes(leaderRarity, def.level, {
           isBoss: !!mdef?.boss, bossAffixes: mdef?.bossAffixes,
-          solitary: ps?.[1] === 1, stationary: mdef?.base.moveSpeed === 0,
+          solitary: n <= 1 || ps?.[1] === 1, stationary: mdef?.base.moveSpeed === 0,
           composite: !!(mdef?.worm || mdef?.parts?.length),
+          rng: localRng,
         });
         const cmd = commanderAffixOf(preAffixes)?.commander;
-        if (!cmd) n = 1; // Lone Monstrosity Signature — spawns completely solo!
-        else n = Math.min(1 + randInt(cmd.retinueCount[0], cmd.retinueCount[1]), ps?.[1] ?? Infinity);
+        loneElite = !cmd;
+        if (cmd) {
+          const cnt = cmd.retinueCount[0] + Math.floor(localRng() * (cmd.retinueCount[1] - cmd.retinueCount[0] + 1));
+          wantRetinueTotal = Math.min(1 + cnt, ps?.[1] ?? Infinity);
+        }
       }
       const magicPackMembers: Actor[] = [];
       // A co-spawned pack IS a squad: shared id + a leader (the elite when one
@@ -12385,7 +12410,7 @@ export class World {
         // (a zone with no big-enough pond simply has no lake horror).
         if (m.habitat && !this.placeInHabitat(m)) continue;
         if (k === 0 && leaderRarity !== 'normal' && !magicPack) {
-          this.promoteRarity(m, leaderRarity, { distinctName: true, affixes: preAffixes });
+          this.promoteRarity(m, leaderRarity, { distinctName: true, affixes: preAffixes, streamDraws: rarityStreamDraws });
         }
         m.squadId = squadId;
         m.squadLeader = k === 0;
@@ -12401,8 +12426,28 @@ export class World {
             else { m.pos = vec(tierAnchor.x, tierAnchor.y); m.tier = tierAnchorAt; }
           }
         }
-        this.actors.push(m);
-        magicPackMembers.push(m);
+        if (!loneElite || k === 0) {
+          this.actors.push(m);
+          magicPackMembers.push(m);
+        }
+      }
+      if (wantRetinueTotal > magicPackMembers.length && magicPackMembers.length > 0 && !magicPackMembers[0].habitat) {
+        withSeededRandom(localSeed, () => {
+          while (magicPackMembers.length < wantRetinueTotal) {
+            const m = this.createMonster(type, def.level, 'enemy');
+            m.squadId = squadId;
+            m.squadLeader = false;
+            m.pos = this.findFreeSpot(vec(at.x + rand(-90, 90), at.y + rand(-90, 90)), m.radius);
+            if (tierAnchor && this.walk && this.tierViews?.[tierAnchorAt]) {
+              const q = this.tierViews[tierAnchorAt]!.snapToWalkable(
+                vec(tierAnchor.x + rand(-90, 90), tierAnchor.y + rand(-90, 90)));
+              if (tierFloorAt(this.walk.regionAt?.(q.x, q.y), tierAnchorAt)) { m.pos = vec(q.x, q.y); m.tier = tierAnchorAt; }
+              else { m.pos = vec(tierAnchor.x, tierAnchor.y); m.tier = tierAnchorAt; }
+            }
+            this.actors.push(m);
+            magicPackMembers.push(m);
+          }
+        });
       }
       if (magicPack) this.promoteMagicPack(magicPackMembers, magicPack.id);
       else if (preAffixes && commanderAffixOf(preAffixes) && magicPackMembers.length > 1) {
@@ -12867,7 +12912,7 @@ export class World {
   private promoteRarity(
     a: Actor,
     rarity: MonsterRarity,
-    opts?: { distinctName?: string | boolean; affixes?: string[]; noAffixes?: boolean; hasRetinue?: boolean },
+    opts?: { distinctName?: string | boolean; affixes?: string[]; noAffixes?: boolean; hasRetinue?: boolean; streamDraws?: number },
   ): void {
     const mdef = a.defId ? MONSTERS[a.defId] : undefined;
     const prevRarity = a.rarity;
@@ -12899,6 +12944,20 @@ export class World {
     a.sheet.setSource('rarity', rarityTierMods(rarity));
     a.radius = base.radius * def.sizeMul;
     a.xpValue = Math.round(base.xp * def.xpMul);
+    // Preserve exact global Math.random() draw parity with the historical affix roll
+    // while seeding an isolated local PRNG for categorized EliteAffix selection.
+    let affixSeed = ((this.currentZoneSeed || 1) ^ Math.imul(a.id + 1, 0x9e3779b1)) >>> 0;
+    const drawCount = !a.magicPack ? (opts?.streamDraws ?? def.affixes) : 0;
+    for (let d = 0; d < drawCount; d++) {
+      affixSeed = (Math.imul(affixSeed, 1664525) + Math.floor(Math.random() * 0x100000000) + 1013904223) >>> 0;
+    }
+    const localRng = (): number => {
+      affixSeed = (affixSeed + 0x6d2b79f5) >>> 0;
+      let z = affixSeed;
+      z = Math.imul(z ^ (z >>> 15), z | 1);
+      z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+      return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+    };
     const killProp = (id: number): void => {
       const p = this.actorById(id);
       if (p && !p.dead) this.kill(p, true);
@@ -12914,6 +12973,7 @@ export class World {
         solitary: !hasRetinue || mdef?.packSize?.[1] === 1,
         stationary: !!a.stationary || mdef?.base.moveSpeed === 0,
         composite: !!(mdef?.worm || mdef?.parts?.length || a.worm || a.partActors?.length),
+        rng: localRng,
       });
       applyEliteAffixes(a, affixes, killProp);
     }
@@ -12937,7 +12997,11 @@ export class World {
     opts?: { distinctName?: string | boolean; affixes?: string[]; noAffixes?: boolean; hasRetinue?: boolean },
   ): void {
     this.promoteRarity(a, rarity, opts);
-    for (let i = 1; i < stacks; i++) a.sheet.setSource('rarityStack' + i, rarityTierMods(rarity));
+    const extraDraws = RARITY_DEFS[rarity].affixes;
+    for (let i = 1; i < stacks; i++) {
+      for (let d = 0; d < extraDraws; d++) Math.random();
+      a.sheet.setSource('rarityStack' + i, rarityTierMods(rarity));
+    }
     if (stacks > 1) a.fillResources();
   }
 
@@ -13052,10 +13116,13 @@ export class World {
   refreshEliteAffixes(dt = 0): void {
     if (this.eliteResolving) { this.eliteRefreshPending = true; return; }
     this.eliteResolving = true;
+    const eliteSeed = ((this.currentZoneSeed || 1) ^ Math.imul(Math.floor(this.time * 1000) + 1, 0x9e3779b1)) >>> 0;
     try {
-      this.eliteEffects = stepEliteAffixes(this.actors, dt, {
+      withSeededRandom(eliteSeed, () => {
+        this.eliteEffects = stepEliteAffixes(this.actors, dt, {
         time: this.time,
-        dormant: a => isDormant(a) || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
+        dormant: a => isDormant(a) || (a.watch?.sleep !== undefined && !a.aggroed)
+          || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
           || a.statuses.some(s => STATUS_DEFS[s.id]?.conceals),
         elapsed: (a, d) => d * this.timeflow.actorScale(a),
         enemies: a => this.enemiesOf(a),
@@ -13155,6 +13222,7 @@ export class World {
             ],
           });
         },
+        });
       });
     } finally { this.eliteResolving = false; }
     if (this.eliteRefreshPending) { this.eliteRefreshPending = false; this.refreshEliteAffixes(0); }
@@ -13167,7 +13235,8 @@ export class World {
     this.magicPackResolving = true;
     try {
       this.magicPackEffects = stepMagicPackMechanics(this.actors, dt, {
-        dormant: a => isDormant(a) || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
+        dormant: a => isDormant(a) || (a.watch?.sleep !== undefined && !a.aggroed)
+          || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
           || a.statuses.some(s => STATUS_DEFS[s.id]?.conceals),
         elapsed: (a, d) => d * this.timeflow.actorScale(a),
         enemies: a => this.enemiesOf(a),

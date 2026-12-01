@@ -26,9 +26,9 @@ check('registry, progression boundaries, tapered weights, content filters and bo
   assert.deepEqual(magicPackErrors(id => !!SKILLS[id]), []);
   assert.ok(Object.keys(MAGIC_PACKS).length >= 50);
   assert.deepEqual(magicPackPool(1).map(d => d.id).sort(),
-    ['ember_toss', 'footfall', 'froststep', 'lockstep', 'scattershock', 'wardbound']);
-  assert.equal(magicPackPool(2).length, 8);
-  assert.equal(magicPackPool(3).length, 9);
+    ['footfall', 'scattershock', 'wardbound']);
+  assert.equal(magicPackPool(2).length, 5);
+  assert.equal(magicPackPool(3).length, 7);
   for (const d of Object.values(MAGIC_PACKS)) {
     assert.ok(!magicPackPool(d.minLevel - 1).includes(d));
     assert.ok(magicPackPool(d.minLevel).includes(d));
@@ -58,8 +58,8 @@ check('registry, progression boundaries, tapered weights, content filters and bo
 
 check('rarity budget enforces <=1.50x damage cap, gates Champion at Lv 15, and excludes ambient Crowned', () => {
   const total = ['normal', 'magic', 'rare', 'champion'].reduce((n, id) => n + RARITY_DEFS[id as MonsterRarity].weight, 0);
-  assert.equal(total, 130); assert.equal(RARITY_DEFS.magic.weight, 12);
-  assert.equal(RARITY_DEFS.rare.weight, 7); assert.equal(RARITY_DEFS.champion.weight, 1);
+  assert.equal(total, 131); assert.equal(RARITY_DEFS.magic.weight, 12);
+  assert.equal(RARITY_DEFS.rare.weight, 8); assert.equal(RARITY_DEFS.champion.weight, 1);
   assert.equal(RARITY_DEFS.crowned.weight, 0);
   for (const d of Object.values(RARITY_DEFS)) assert.ok(d.dmgMul <= 1.5, `${d.label} dmgMul ${d.dmgMul} > 1.5`);
   seedGlobalRandom(210921);
