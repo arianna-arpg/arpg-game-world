@@ -21,7 +21,6 @@ import { resolvePassiveNodeVisual } from './passiveNodeConfig';
 import { VOCATION_LAYOUT_CFG } from '../data/vocationLayouts';
 import { MemoryReveal } from './memoryReveal';
 import { buildFrontScreenBanners, foundationalRepertoireVaultHtml, vaultBannerAltarHtml } from './memoryBannersView';
-import { settleFoundationalArts } from '../meta/foundationalArts';
 import { ensureVaultDefaultBanner, selectMemoryBanner } from '../meta/memoryBanners';
 import { storedSupportsHtml } from './storedSupports';
 import { empowermentPassive, empowermentPoints, empowermentRank, hasEmpowermentPassive, skillInstanceName, treeAbilityNodes, treeInstanceNodeRanks, treePointBudget } from '../engine/skillEmpowerment';
@@ -1719,7 +1718,9 @@ export class UI {
     this.codexDispose = renderCodex(root, { account: () => this.getAccount(),
       ledgerView: () => {
         const w = this.getWorld();
-        return w && w.localSeat && w.account === this.getAccount() && w.metaProgressionActive() ? w.ledgerView() : undefined;
+        return w && w.localSeat && !w.gameOver && w.account === this.getAccount() && w.metaProgressionActive()
+          ? w.runFoundationalLedger(w.localSeat)
+          : undefined;
       },
       state: this.codexState,
       paintPortraits: el => this.paintPortraitsIn(el), page, readMechanic:this.readSkillMechanic,
@@ -3513,7 +3514,7 @@ export class UI {
     // never crosses between runs). A Vault opened empty is plain browsing.
     const creditsAtOpen = acc.credits;
     let reckoningSealed = false;
-    if (settleFoundationalArts(acc, undefined, ownedUnlockById(acc)).length | settleClassUnlocks(acc).length) this.saveAccount();
+    if (settleClassUnlocks(acc).length) this.saveAccount();
     const prevBannerId = acc.memoryBannerId;
     ensureVaultDefaultBanner(acc);
     if (acc.memoryBannerId !== prevBannerId) this.saveAccount();
@@ -3529,7 +3530,7 @@ export class UI {
       acc.ledger.bounty_lesson_prompted = 1;
       this.saveAccount();
     }
-    if (settleFoundationalArts(acc, undefined, ownedUnlockById(acc)).length | settleClassUnlocks(acc).length) this.saveAccount();
+    if (settleClassUnlocks(acc).length) this.saveAccount();
     this.vaultTab = initialTab ?? (boardLessonTalk ? vaultSeatOf('feature').id : '');
     // What THIS visit poured, for the seal prompt's honest summary.
     const visitLog = new Map<string, { label: string; put: number; done: boolean }>();
@@ -3609,7 +3610,7 @@ export class UI {
       this.vaultPressCleanup?.();
       const sideFocus = captureSideScreenFocus(this.accountScreen);
       // Record earned rewards without acknowledging them on the player's behalf.
-      if (settleFoundationalArts(acc, undefined, ownedUnlockById(acc)).length | settleClassUnlocks(acc).length) this.saveAccount();
+      if (settleClassUnlocks(acc).length) this.saveAccount();
       const innerPrevBannerId = acc.memoryBannerId;
       ensureVaultDefaultBanner(acc);
       if (acc.memoryBannerId !== innerPrevBannerId) this.saveAccount();

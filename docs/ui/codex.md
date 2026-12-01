@@ -25,8 +25,9 @@ Skills derive from the droppable skill registry plus class openings/mastery
 kits and optional configured inclusions. Monster-only/internal payload arts
 are excluded. Supports derive from the positive-weight support catalog.
 **Foundational Goals** (`foundations` under `Arts & Inscriptions`) lists all 24
-Wayfarer's Repertoire early-growth Art goals unshrouded (`openGoal: true`) with
-live `ledgerView` progress bars, attribute/tag filtering, and playable showcase
+Wayfarer's Repertoire single-run early-growth Art goals unshrouded (`openGoal: true`)
+with live per-run `ledgerView` progress (`Ready on next <Triad> Memory recall` once
+met in the active run; `Unlocked` once recalled), attribute/tag filtering, and playable showcase
 previews so players can plan early unlocks without mutating account state.
 Descriptions, requirements, native damage, timings, modifiers and level limits
 come from those definitions. Actual skill icons and monster/class portraits

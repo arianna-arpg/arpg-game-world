@@ -41,11 +41,16 @@ function getCodexPageEntries(account: Account, page: string, ledgerView?: Readon
 }
 
 function accountPollStamp(a: Account, ledgerView?: Readonly<Record<string, number>>): string {
-  const lv = ledgerView ?? a.ledger;
   let ledgerSum = 0, ledgerLen = 0;
-  for (const k in lv) {
+  for (const k in a.ledger) {
     ledgerLen++;
-    ledgerSum = (ledgerSum * 31 + k.length + (lv[k] | 0)) | 0;
+    ledgerSum = (ledgerSum * 31 + k.length + (a.ledger[k] | 0)) | 0;
+  }
+  if (ledgerView && ledgerView !== a.ledger) {
+    for (const k in ledgerView) {
+      ledgerLen++;
+      ledgerSum = (ledgerSum * 31 + k.length + (ledgerView[k] | 0)) | 0;
+    }
   }
   let investSum = 0, investLen = 0;
   for (const k in a.invested) {

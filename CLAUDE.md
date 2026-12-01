@@ -131,8 +131,9 @@ and boot smoke.
 Day-1 Foundational Arts (`INITIAL_UNLOCKED_SKILLS`: 20 Arts), the 32 Starting
 Inscriptions (`STARTER_SUPPORTS`), and the 24-goal Wayfarer's Repertoire live in
 `data/foundationalArts.ts` and `meta/foundationalArts.ts` (excluded from paid
-Vault Discovery/Banners; in-run completions drop silent unlabelled Rough Memories
-via `MemoryPin.u` with zero HUD notices, inspectable in Codex `foundations`). See
+Vault Discovery/Banners; single-run completions arm the Art to be granted and
+permanently unlocked on the next triad-matching Memory recall in that run with
+zero extra drops or HUD notices, inspectable in Codex `foundations`). See
 [docs/meta/memory-unlocks.md](docs/meta/memory-unlocks.md).
 
 Optional summed damage numbers live in `world/damageText.ts` and

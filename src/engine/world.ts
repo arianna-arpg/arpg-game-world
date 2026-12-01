@@ -599,8 +599,16 @@ import { planSkillSlots, rememberSkillSlot } from '../meta/skillSlotMemory';
 import {
   allUnlockables, catalogClassLevelMilestones, catalogLevelMilestones, isUnlockOwned, ownedUnlockById, settleClassUnlocks,
 } from '../meta/unlocks';
-import { FOUNDATIONAL_ARTS_CFG } from '../data/foundationalArts';
-import { settleFoundationalArts } from '../meta/foundationalArts';
+import {
+  LEDGER_RUN_WILD_ZONES,
+  runTriadLevelKey,
+  type FoundationalTriad,
+} from '../data/foundationalArts';
+import {
+  claimNextFoundationalArtForTriad,
+  classPrimaryTriad,
+  skillTriadOf,
+} from '../meta/foundationalArts';
 import { CLASS_WEB_CFG } from '../data/classTiers';
 import {
   modeById, resurrectFee, stageOf, DEFAULT_MODE_ID, FADE_DEFAULTS,
@@ -5928,34 +5936,26 @@ export class World {
   }
   private classClaimNextAt = 0;
   private devMintedZones = new Set<string>();
-  /** Settle any newly fulfilled Wayfarer's Repertoire goals silently ("Show, Don't Tell"):
-   *  permanently unlocks the Art on the account and drops an unlabelled Rough Memory
-   *  that reveals the new Art on recall, using a forked seed so gameplay RNG never shifts. */
-  settleFoundationalClaims(): number {
-    if (!this.metaProgressionActive()) return 0;
-    const got = settleFoundationalArts(this.account, this.ledgerView(), ownedUnlockById(this.account));
-    if (!got.length) return 0;
-    this.accountDirty = true;
-    if (
-      FOUNDATIONAL_ARTS_CFG.dropUnlabelledMemoryOnClaim && this.zone.objective.kind !== 'safe'
-      && !this.spoilsSealed()
-      && !this.scene
-      && !this.devMintedZones.has(this.zone.id)
-    ) {
-      for (const reward of got) {
-        const dropSeed = (this.manifest.seed ^ hashStr(`foundational:${reward.id}`)) >>> 0;
-        withSeededRandom(dropSeed, () => {
-          this.dropGemAt(this.player.pos, undefined, false, 'found', 'rough', { k: 'skill', id: reward.skillId, u: true });
-        });
-      }
+  /** Pure single-run progress ledger for Wayfarer's Repertoire goals: reads only
+   *  this run's `this.ledger`, the seat's class triad + current level, and wild
+   *  zones visited in this run — zero carryover from `account.ledger`. */
+  runFoundationalLedger(seat: Seat = this.localSeat): Record<string, number> {
+    const triad = classPrimaryTriad(seat.meta.classDef);
+    let wildZones = 0;
+    for (const id of this.visited) {
+      const z = this.zoneMap[id];
+      if (z && z.objective.kind !== 'safe' && !this.devMintedZones.has(id)) wildZones++;
     }
-    return got.length;
+    return {
+      ...this.ledger,
+      [runTriadLevelKey(triad)]: seat.actor.level,
+      [LEDGER_RUN_WILD_ZONES]: wildZones,
+    };
   }
   private sweepClassClaims(): void {
     if (this.time < this.classClaimNextAt) return;
     this.classClaimNextAt = this.time + CLASS_WEB_CFG.sweepSec;
     if (!this.metaProgressionActive()) return;
-    this.settleFoundationalClaims();
     const cosmeticRewards = settleCosmetics(this.account, this.ledgerView());
     if (cosmeticRewards.length) {
       this.accountDirty = true;
@@ -53361,7 +53361,31 @@ export class World {
       const at = seat.meta.items.indexOf(pouch);
       if (at >= 0) seat.meta.items.splice(at, 1);
     } else pouch.mem = rest;
-    const cut = this.resolveMemoryCut(seat, unit, facetId as AttributeId | undefined);
+    let cut = this.resolveMemoryCut(seat, unit, facetId as AttributeId | undefined);
+    // THE WAYFARER'S REPERTOIRE: when a natural Memory recall's skill cut hits a
+    // triad that has an unowned goal fulfilled in THIS living run (never hijacking
+    // explicit boss/quest pins or Rough Memory Inscription rolls), grant that Art
+    // and permanently unlock it into the account pool right now.
+    if (cut.kind === 'skill' && !unit.g && this.metaProgressionActive()) {
+      const seatTriad = classPrimaryTriad(seat.meta.classDef);
+      const hitTriad: FoundationalTriad = facetId !== undefined
+        ? (facetId as FoundationalTriad)
+        : skillTriadOf(cut.def, seatTriad);
+      const claimed = claimNextFoundationalArtForTriad(
+        this.account,
+        hitTriad,
+        this.runFoundationalLedger(seat),
+        ownedUnlockById(this.account),
+      );
+      if (claimed && SKILLS[claimed.skillId]) {
+        this.accountDirty = true;
+        let rarity = cut.rarity;
+        if (rarity === 'legendary' && !memoryProven(this.account, 'skill', claimed.skillId)) {
+          rarity = 'rare';
+        }
+        cut = { kind: 'skill', def: SKILLS[claimed.skillId], rarity, level: cut.level };
+      }
+    }
     let item: ItemInstance;
     let color: string;
     if (cut.kind === 'skill') {

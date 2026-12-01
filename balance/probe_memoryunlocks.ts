@@ -4,7 +4,7 @@ import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { FEATURE, INITIAL_UNLOCKED_SKILLS, makeAccount, serializeAccount, deserializeAccount, STARTER_SKILLS, STARTER_SUPPORTS } from '../src/meta/account';
 import { DAY_ONE_FOUNDATIONAL_SKILLS, FOUNDATIONAL_ART_GOALS } from '../src/data/foundationalArts';
-import { ALL_FOUNDATIONAL_SKILL_IDS, foundationalRepertoireSummary, settleFoundationalArts } from '../src/meta/foundationalArts';
+import { ALL_FOUNDATIONAL_SKILL_IDS, classPrimaryTriad, foundationalRepertoireSummary, skillTriadOf } from '../src/meta/foundationalArts';
 import { allUnlockables, applyUnlock, investUnlock, isUnlockVisible, reconcileClassBundleGems, UNLOCK_CATALOG, unlockCompleted } from '../src/meta/unlocks';
 import {
   awakenMemoryFromDrop, awakenMemoryFromFontMerge, grantMemoryUnlock, memoryCatalog, memoryCommissionReady,
@@ -18,7 +18,7 @@ import { GEM_DROP_CFG } from '../src/engine/loot';
 import { treeGraph } from '../src/engine/skilltree';
 import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
 import { VENDOR_CFG } from '../src/data/vendors';
-import { makeMemoryItem, memoryGroupKey, memoryGroups } from '../src/engine/memories';
+import { makeMemoryItem, memoryGroupKey } from '../src/engine/memories';
 import { deedKey } from '../src/engine/deeds';
 import { autoPlace } from '../src/engine/inventory';
 import { CLASSES } from '../src/data/classes';
@@ -553,7 +553,7 @@ check('rarity-first curated Legendary pool honors Proven Arts, Preformed facets 
   assert.equal(picked?.id, strSkill.def.id, 'curated Legendary pool draws exclusively from Proven Arts');
 });
 
-check('Day-1 Foundational Arts, 32 Starting Inscriptions (spell_echo in Banners), Wayfarer Repertoire goals, and silent unlabelled Rough Memory drops', () => {
+check('Day-1 Foundational Arts, 32 Starting Inscriptions, single-run goals, and triad-matched recall unlocking', () => {
   assert.equal(DAY_ONE_FOUNDATIONAL_SKILLS.length, 11, '11 Day-1 Foundational Arts');
   assert.equal(INITIAL_UNLOCKED_SKILLS.length, 20, '20 total Day-1 Arts (9 class starters + 11 foundational)');
   assert.equal(STARTER_SUPPORTS.length, 32, '32 Day-1 Starting Inscriptions');
@@ -561,6 +561,10 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions (spell_echo in Banners)
   assert(MEMORY_BANNERS.some(b => b.featured.some(r => r.kind === 'support' && r.id === 'spell_echo')), 'spell_echo is featured in Vault Banners');
   assert.equal(FOUNDATIONAL_ART_GOALS.length, 24, '24 Wayfarer Repertoire early-growth goals');
   assert.equal(ALL_FOUNDATIONAL_SKILL_IDS.length, 35, '35 total Foundational Arts excluded from paid Vault Discovery');
+
+  assert.equal(classPrimaryTriad(CLASSES.find(c => c.id === 'warrior')!), 'strength');
+  assert.equal(classPrimaryTriad(CLASSES.find(c => c.id === 'rogue')!), 'dexterity');
+  assert.equal(classPrimaryTriad(CLASSES.find(c => c.id === 'magician')!), 'intelligence');
 
   const fresh = makeAccount();
   for (const sid of INITIAL_UNLOCKED_SKILLS) assert(fresh.unlockedSkills.has(sid), `fresh account seeds Day-1 Art ${sid}`);
@@ -585,56 +589,123 @@ check('Day-1 Foundational Arts, 32 Starting Inscriptions (spell_echo in Banners)
   awakenMemoryFromFontMerge(fresh, 'gore_rend', 'legendary');
   assert(memorySecondaryOpen(fresh, 'skill', 'gore_rend', 'tree'), 'Foundational Arts awaken normally via Proven + Legendary convergence');
 
-  // Show, Don't Tell: completing a Wayfarer's Repertoire goal in a wild zone silently unlocks the Art
-  // and drops an unlabelled Rough Memory (u: true) with zero HUD notice and no "sealed to" spoiler.
+  // 1. Triad-matched Level 3 milestone (Sunder / Talon Rake / Spark):
+  //    Reaching Level 3 on Warrior arms Sunder (STR) with zero extra Memory drops and zero HUD popups,
+  //    leaving Talon Rake (DEX) and Spark (INT) unarmed, and never hijacking Rough Memory Inscription rolls!
   const w = makeSimWorld('warrior', 0x71b2);
-  w.zone = { ...w.zone, id: 'crossroads', objective: { kind: 'clear' } };
-  const noticesBefore = w.notices.length;
   w.drops.length = 0;
-  w.account.ledger[deedKey('melee_finishes')] = 25;
-  assert.equal(w.settleFoundationalClaims(), 1, 'settleFoundationalClaims settles newly met goal once');
-  assert.equal(w.settleFoundationalClaims(), 0, 'settleFoundationalClaims is idempotent via explicitSkillUnlocks');
-  assert(w.account.unlockedSkills.has('gore_rend') && w.account.explicitSkillUnlocks.has('gore_rend'), 'gore_rend unlocks on account when goal threshold is met');
-  assert.equal(w.notices.length, noticesBefore, 'Show, Don\'t Tell: zero HUD notices emitted on Wayfarer Repertoire unlock');
-  assert.equal(foundationalRepertoireSummary(w.account).unlocked, 1);
+  const noticesBefore = w.notices.length;
+  w.player.level = 3;
+  const runSummary = foundationalRepertoireSummary(w.account, w.runFoundationalLedger(w.localSeat));
+  assert(runSummary.items.find(i => i.skillId === 'sunder')?.readyToRecall, 'Warrior L3 arms Sunder for recall');
+  assert(!runSummary.items.find(i => i.skillId === 'talon_rake')?.readyToRecall, 'Warrior L3 does not arm Talon Rake');
+  assert(!runSummary.items.find(i => i.skillId === 'spark')?.readyToRecall, 'Warrior L3 does not arm Spark');
+  assert(!w.account.unlockedSkills.has('sunder'), 'Sunder is not unlocked until a matching Strength Memory is recalled');
+  assert.equal(w.drops.length, 0, 'zero synthetic Memory items dropped onto the ground');
+  assert.equal(w.notices.length, noticesBefore, 'zero HUD notices emitted');
 
-  // Safe sanctuary zones (e.g. Lastlight / sim_arena) unlock the Art on the account without cluttering town floors.
-  const safeDropsBefore = w.drops.length;
-  w.zone = { ...w.zone, id: 'lastlight', objective: { kind: 'safe' } };
-  w.account.ledger.mireille_flasks_filled = 1;
-  assert.equal(w.settleFoundationalClaims(), 1, 'safe zone still unlocks heave on account');
-  assert(w.account.unlockedSkills.has('heave'), 'heave unlocked in safe zone');
-  assert.equal(w.drops.length, safeDropsBefore, 'safe zone does not drop unlabelled Rough Memory onto town floor');
-
-  const drop = w.drops.find(g => g.item.kind === 'gear' && g.item.item.baseId === 'rough_memory' && g.item.item.mem);
-  assert(drop && drop.item.kind === 'gear' && drop.item.item.mem, 'unlabelled Rough Memory dropped at player feet');
-  const droppedUnit = drop.item.item.mem[0];
-  assert.deepEqual(droppedUnit.g, { k: 'skill', id: 'gore_rend', u: true }, 'Rough Memory carries silent unlabelled pin');
-
-  // Unlabelled Rough Memory stacks identically with an ordinary 'found' Rough Memory and hides its pin in memoryRecallView!
-  const normalUnit = { d: 'found', s: 42 };
-  assert.equal(memoryGroupKey(droppedUnit), memoryGroupKey(normalUnit), 'unlabelled pin shares ordinary found group key');
-  const stacked = makeMemoryItem('rough', [droppedUnit, normalUnit]);
-  const groups = memoryGroups(stacked.mem!);
-  assert.equal(groups.length, 1, 'stacks cleanly into one found group');
-  assert.equal(groups[0].pin, undefined, 'no pin exposed on stacked memoryGroups');
+  // Preformed Dexterity recall on L3 Warrior does NOT claim Sunder or Talon Rake.
   w.meta.items.length = 0;
-  assert(autoPlace(w.meta.items, stacked));
-  const view = w.memoryRecallView(w.localSeat, stacked.uid);
-  assert.equal(view?.groups.length, 1, 'memoryRecallView shows a single found group');
-  assert.equal(view?.groups[0].pin, undefined, 'no sealed-to spoiler chip exposed in memoryRecallView');
+  const dexPouch = makeMemoryItem('preformed', [{ d: 'found', s: 101 }]);
+  assert(autoPlace(w.meta.items, dexPouch));
+  const dexRes = w.recallMemory(w.localSeat, dexPouch.uid, 'found', 'dexterity');
+  assert(dexRes && dexRes.kind === 'skill' && dexRes.id !== 'sunder' && dexRes.id !== 'talon_rake');
+  assert(!w.account.unlockedSkills.has('sunder'), 'Dexterity recall leaves Sunder armed');
 
-  // Recalling the unlabelled unit reveals the exact newly unlocked Art!
-  w.meta.items.length = 0;
-  const singlePouch = makeMemoryItem('rough', [droppedUnit]);
-  assert(autoPlace(w.meta.items, singlePouch));
-  const recalled = w.recallMemory(w.localSeat, singlePouch.uid, memoryGroupKey(droppedUnit));
-  assert(recalled && recalled.kind === 'skill' && recalled.id === 'gore_rend', 'recalling the unlabelled Rough Memory yields gore_rend');
+  // Scan Rough Memory seeds: Inscription rolls (!wantSkill) and non-STR skill rolls are NEVER hijacked,
+  // while the first Rough Memory seed whose skill cut hits Strength grants Sunder and unlocks it permanently!
+  let sawSupportUnintercepted = false;
+  let sawNonStrSkillUnintercepted = false;
+  let claimedSunderViaRough = false;
+  for (let seed = 1; seed <= 300 && !(sawSupportUnintercepted && sawNonStrSkillUnintercepted && claimedSunderViaRough); seed++) {
+    // Peek in a clean level-1 control world to see what this seed naturally rolls.
+    const ctrl = makeSimWorld('warrior', 0x71b3);
+    ctrl.meta.items.length = 0;
+    const cp = makeMemoryItem('rough', [{ d: 'found', s: seed }]);
+    autoPlace(ctrl.meta.items, cp);
+    const natural = ctrl.recallMemory(ctrl.localSeat, cp.uid, 'found')!;
+    if (natural.kind === 'support' && !sawSupportUnintercepted) {
+      w.meta.items.length = 0;
+      const rp = makeMemoryItem('rough', [{ d: 'found', s: seed }]);
+      autoPlace(w.meta.items, rp);
+      const got = w.recallMemory(w.localSeat, rp.uid, 'found')!;
+      assert.equal(got.kind, 'support', 'Rough Memory Inscription roll is never hijacked by armed Art goal');
+      assert(!w.account.unlockedSkills.has('sunder'), 'Inscription roll leaves Sunder armed for later');
+      sawSupportUnintercepted = true;
+    } else if (natural.kind === 'skill' && skillTriadOf(SKILLS[natural.id], 'strength') !== 'strength' && !sawNonStrSkillUnintercepted) {
+      w.meta.items.length = 0;
+      const rp = makeMemoryItem('rough', [{ d: 'found', s: seed }]);
+      autoPlace(w.meta.items, rp);
+      const got = w.recallMemory(w.localSeat, rp.uid, 'found')!;
+      assert.equal(got.id, natural.id, 'Rough Memory hitting another triad is not hijacked when only STR goal is armed');
+      assert(!w.account.unlockedSkills.has('sunder'));
+      sawNonStrSkillUnintercepted = true;
+    } else if (natural.kind === 'skill' && skillTriadOf(SKILLS[natural.id], 'strength') === 'strength' && sawSupportUnintercepted && sawNonStrSkillUnintercepted && !claimedSunderViaRough) {
+      w.meta.items.length = 0;
+      const rp = makeMemoryItem('rough', [{ d: 'found', s: seed }]);
+      autoPlace(w.meta.items, rp);
+      const got = w.recallMemory(w.localSeat, rp.uid, 'found')!;
+      assert.equal(got.id, 'sunder', 'Rough Memory hitting Strength triad grants Sunder on first hit');
+      assert(w.account.unlockedSkills.has('sunder') && w.account.explicitSkillUnlocks.has('sunder'), 'Sunder permanently unlocked into account pool upon recall');
+      claimedSunderViaRough = true;
+    }
+  }
+  assert(sawSupportUnintercepted && sawNonStrSkillUnintercepted && claimedSunderViaRough, 'exercised support, off-triad, and matching-triad Rough Memory paths');
 
-  // Offline / Reckoning catch-up settles earned goals without re-firing already claimed ones.
-  w.account.ledger.reached_level_2 = 1;
-  const settled = settleFoundationalArts(w.account);
-  assert(settled.some(r => r.skillId === 'sunder') && !settled.some(r => r.skillId === 'gore_rend'));
+  // Rogue L3 + Dexterity Preformed recall -> Talon Rake; Magician L3 + Intelligence Preformed recall -> Spark.
+  const wRogue = makeSimWorld('rogue', 0x71b4);
+  wRogue.player.level = 3;
+  wRogue.meta.items.length = 0;
+  const roguePouch = makeMemoryItem('preformed', [{ d: 'found', s: 11 }]);
+  autoPlace(wRogue.meta.items, roguePouch);
+  assert.equal(wRogue.recallMemory(wRogue.localSeat, roguePouch.uid, 'found', 'dexterity')?.id, 'talon_rake');
+  assert(wRogue.account.unlockedSkills.has('talon_rake'));
+
+  const wMag = makeSimWorld('magician', 0x71b5);
+  wMag.player.level = 3;
+  wMag.meta.items.length = 0;
+  const magPouch = makeMemoryItem('preformed', [{ d: 'found', s: 12 }]);
+  autoPlace(wMag.meta.items, magPouch);
+  assert.equal(wMag.recallMemory(wMag.localSeat, magPouch.uid, 'found', 'intelligence')?.id, 'spark');
+  assert(wMag.account.unlockedSkills.has('spark'));
+
+  // 2. Strictly independent single-run goals & death-before-recall edge case:
+  //    Surviving 400 damage (iron_ward) or blocking 10/12 hits without recalling a Strength Memory,
+  //    then dying / starting a new run, must NOT unlock Iron Ward or carry partial block progress over!
+  const sharedAccount = w.account; // already owns sunder from above
+  sharedAccount.ledger[deedKey('blocks')] = 500;
+  sharedAccount.ledger[deedKey('survived_hit_damage')] = 9000;
+  w.ledger[deedKey('blocks')] = 10; // partial (need 12)
+  w.ledger[deedKey('survived_hit_damage')] = 400; // met in Run 1, but player dies before recalling!
+  assert(foundationalRepertoireSummary(sharedAccount, w.runFoundationalLedger(w.localSeat)).items.find(i => i.skillId === 'iron_ward')?.readyToRecall);
+  assert(!sharedAccount.unlockedSkills.has('iron_ward'), 'Iron Ward is not unlocked before recall even when 400 damage survived');
+
+  // Simulate new run on the SAME persisted account (fresh World run ledger):
+  const reloadedAccount = deserializeAccount(serializeAccount(sharedAccount))!;
+  const wNextRun = makeSimWorld('warrior', 0x71b6);
+  wNextRun.account.unlockedSkills = reloadedAccount.unlockedSkills;
+  wNextRun.account.explicitSkillUnlocks = reloadedAccount.explicitSkillUnlocks;
+  Object.assign(wNextRun.account.ledger, reloadedAccount.ledger);
+  const nextRunSummary = foundationalRepertoireSummary(wNextRun.account, wNextRun.runFoundationalLedger(wNextRun.localSeat));
+  assert.equal(nextRunSummary.items.find(i => i.skillId === 'defiant_bulwark')?.current, 0, 'blocks reset to 0 on next run despite lifetime account.ledger');
+  assert.equal(nextRunSummary.items.find(i => i.skillId === 'iron_ward')?.current, 0, 'survived_hit_damage resets to 0 on next run');
+  assert(!nextRunSummary.items.find(i => i.skillId === 'iron_ward')?.readyToRecall, 'unrecalled Iron Ward from prior dead run is no longer armed');
+
+  wNextRun.meta.items.length = 0;
+  const checkPouch = makeMemoryItem('preformed', [{ d: 'found', s: 77 }]);
+  autoPlace(wNextRun.meta.items, checkPouch);
+  const uninhibited = wNextRun.recallMemory(wNextRun.localSeat, checkPouch.uid, 'found', 'strength')!;
+  assert.notEqual(uninhibited.id, 'iron_ward', 'next run Strength recall does not grant unrecalled Iron Ward');
+  assert(!wNextRun.account.unlockedSkills.has('iron_ward'));
+
+  // Fulfilling 12 blocks in Run 2 and recalling a Strength Memory immediately grants & unlocks Defiant Bulwark!
+  wNextRun.ledger[deedKey('blocks')] = 12;
+  wNextRun.meta.items.length = 0;
+  const claimPouch = makeMemoryItem('preformed', [{ d: 'found', s: 88 }]);
+  autoPlace(wNextRun.meta.items, claimPouch);
+  const bulwark = wNextRun.recallMemory(wNextRun.localSeat, claimPouch.uid, 'found', 'strength')!;
+  assert.equal(bulwark.id, 'defiant_bulwark', 'blocking 12 hits in this run + recalling Strength Memory grants Defiant Bulwark');
+  assert(wNextRun.account.unlockedSkills.has('defiant_bulwark') && wNextRun.account.explicitSkillUnlocks.has('defiant_bulwark'));
 });
 
 console.log(`\n${passed} memory progression checks passed.`);

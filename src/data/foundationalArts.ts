@@ -8,10 +8,15 @@
 //      Intelligence triads, unlocked on every account from the first breath
 //      alongside the 9 starter-class bar Arts (STARTER_SKILLS).
 //   2. FOUNDATIONAL_ART_GOALS (24 Arts — 8 per attribute triad): concrete,
-//      independent, bite-sized early gameplay targets visible in the Codex and
-//      Vault. Completing a goal mid-run silently unlocks the Art permanently
-//      and drops an unlabelled Rough Memory at the hero's feet ("Show, Don't
-//      Tell") that reveals the new Art when recalled.
+//      independent, single-run early gameplay targets visible in the Codex and
+//      Vault. Fulfilling a goal within a run arms its Art for that triad: the
+//      next natural Memory recall (Preformed or Rough) in that same run whose
+//      skill roll hits that triad grants that exact Art and permanently unlocks
+//      it into the account's drop pool ("Show, Don't Tell" — zero extra Memory
+//      item drops, zero HUD popups, and Rough Memory Inscription rolls stay
+//      completely untouched). Progress does not carry across deaths: you must
+//      both fulfill the goal and recall the matching triad Memory in a living
+//      run to unlock the Art.
 //
 // All 35 Foundational Arts (11 Day-1 + 24 Repertoire) are excluded from paid
 // Vault Discovery & Playstyle Banners so players never spend Mortal Essence on
@@ -34,20 +39,28 @@ export interface FoundationalArtGoalDef {
   id: string;
   /** Unlocked Art id in `SKILLS`. */
   skillId: string;
-  /** Primary attribute triad for filtering and presentation. */
+  /** Primary attribute triad matched at Memory recall. */
   triad: FoundationalTriad;
   /** Thematic grouping in the Codex & Vault tracker. */
   category: FoundationalGoalCategory;
-  /** Clear, player-facing target sentence shown in the Codex and Vault. */
+  /** Clear, player-facing single-run target sentence shown in the Codex and Vault. */
   summary: string;
-  /** Gatework avenues (`any-of`): meeting any one claims the Art permanently. */
+  /** Single-run gatework avenues (`any-of`): meeting any one in the current run
+   *  arms the Art for the next Memory recall hitting `triad`. */
   goals: readonly GateRow[];
 }
 
+export const RUN_TRIAD_LEVEL_PREFIX = 'run_triad_level:';
+export const runTriadLevelKey = (triad: FoundationalTriad): string => `${RUN_TRIAD_LEVEL_PREFIX}${triad}`;
+export const LEDGER_RUN_WILD_ZONES = 'run_wild_zones';
+export const LEDGER_RUN_BOSS_SLAIN = 'run_boss_slain';
+
 export const FOUNDATIONAL_ARTS_CFG = {
-  /** Drop an unlabelled Rough Memory pinned to the newly earned Art on live claim
-   *  ("Show, Don't Tell" — no HUD banner; the Rough Memory reveals the new Art on recall). */
-  dropUnlabelledMemoryOnClaim: true,
+  /** Intercept the next natural Memory recall in the same living run whose skill
+   *  cut lands on a fulfilled goal's triad, granting and permanently unlocking it. */
+  grantOnMatchingTriadRecall: true,
+  /** Character level milestone within each triad for Sunder / Talon Rake / Spark. */
+  levelMilestone: 3,
   /** Exclude Day-1 Foundational Arts and Wayfarer's Repertoire Arts from paid Vault
    *  Memory Discovery & Banners so players never waste Mortal Essence on early Arts. */
   excludeFromVaultDiscovery: true,
@@ -93,88 +106,90 @@ const goal = (
   goals,
 });
 
-/** 24 independent early-game goals (8 STR · 8 DEX · 8 INT). */
+const L3 = FOUNDATIONAL_ARTS_CFG.levelMilestone;
+
+/** 24 independent single-run early-game goals (8 STR · 8 DEX · 8 INT). */
 export const FOUNDATIONAL_ART_GOALS: readonly FoundationalArtGoalDef[] = [
-  // --- Level Milestones (3) ---
+  // --- Triad Level Milestones (3) ---
   goal('sunder', 'strength', 'Milestones',
-    'Reach character level 2',
-    [{ level: 2, label: 'Reach character level 2' }]),
+    `Reach level ${L3} in a single run as a Strength-triad character`,
+    [{ ledger: runTriadLevelKey('strength'), n: L3, label: `Reach level ${L3} in a single run as a Strength-triad character` }]),
   goal('talon_rake', 'dexterity', 'Milestones',
-    'Reach character level 4',
-    [{ level: 4, label: 'Reach character level 4' }]),
+    `Reach level ${L3} in a single run as a Dexterity-triad character`,
+    [{ ledger: runTriadLevelKey('dexterity'), n: L3, label: `Reach level ${L3} in a single run as a Dexterity-triad character` }]),
   goal('spark', 'intelligence', 'Milestones',
-    'Reach character level 6',
-    [{ level: 6, label: 'Reach character level 6' }]),
+    `Reach level ${L3} in a single run as an Intelligence-triad character`,
+    [{ ledger: runTriadLevelKey('intelligence'), n: L3, label: `Reach level ${L3} in a single run as an Intelligence-triad character` }]),
 
   // --- Combat & Offense (11) ---
   goal('gore_rend', 'strength', 'Offense',
-    'Finish 25 enemies with melee hits',
-    [{ ledger: deedKey('melee_finishes'), n: 25, label: 'Finish 25 enemies with melee hits' }]),
+    'Finish 25 enemies with melee hits in a single run',
+    [{ ledger: deedKey('melee_finishes'), n: 25, label: 'Finish 25 enemies with melee hits in a single run' }]),
   goal('barrage', 'dexterity', 'Offense',
-    'Land 40 projectile hits against enemies',
-    [{ ledger: deedKey('projectile_hits'), n: 40, label: 'Land 40 projectile hits' }]),
+    'Land 40 projectile hits against enemies in a single run',
+    [{ ledger: deedKey('projectile_hits'), n: 40, label: 'Land 40 projectile hits in a single run' }]),
   goal('pyre_nova', 'intelligence', 'Offense',
-    'Land 35 hits dealing fire damage',
-    [{ ledger: deedKey('fire_hits'), n: 35, label: 'Land 35 fire hits' }]),
+    'Land 35 hits dealing fire damage in a single run',
+    [{ ledger: deedKey('fire_hits'), n: 35, label: 'Land 35 fire hits in a single run' }]),
   goal('frost_storm', 'intelligence', 'Offense',
-    'Land 25 hits dealing cold damage',
-    [{ ledger: deedKey('cold_hits'), n: 25, label: 'Land 25 cold hits' }]),
+    'Land 25 hits dealing cold damage in a single run',
+    [{ ledger: deedKey('cold_hits'), n: 25, label: 'Land 25 cold hits in a single run' }]),
   goal('lightning_blast', 'intelligence', 'Offense',
-    'Land 35 hits dealing lightning damage',
-    [{ ledger: deedKey('lightning_hits'), n: 35, label: 'Land 35 lightning hits' }]),
+    'Land 35 hits dealing lightning damage in a single run',
+    [{ ledger: deedKey('lightning_hits'), n: 35, label: 'Land 35 lightning hits in a single run' }]),
   goal('ground_slam', 'strength', 'Offense',
-    'Break enemy poise 5 times',
-    [{ ledger: deedKey('poise_breaks'), n: 5, label: 'Break enemy poise 5 times' }]),
+    'Break enemy poise 5 times in a single run',
+    [{ ledger: deedKey('poise_breaks'), n: 5, label: 'Break enemy poise 5 times in a single run' }]),
   goal('panther_pounce', 'dexterity', 'Offense',
-    'Land 10 hits while concealed by Cloak or Stealth',
-    [{ ledger: deedKey('hidden_hits'), n: 10, label: 'Land 10 hits while concealed' }]),
+    'Land 10 hits while concealed by Cloak or Stealth in a single run',
+    [{ ledger: deedKey('hidden_hits'), n: 10, label: 'Land 10 hits while concealed in a single run' }]),
   goal('frenzy', 'strength', 'Offense',
-    'Use 10 warcries in combat',
-    [{ ledger: deedKey('battle_cries'), n: 10, label: 'Use 10 warcries in combat' }]),
+    'Use 10 warcries in combat in a single run',
+    [{ ledger: deedKey('battle_cries'), n: 10, label: 'Use 10 warcries in combat in a single run' }]),
   goal('snipe', 'dexterity', 'Offense',
-    'Land 25 projectile hits from at least 160 units away',
-    [{ ledger: deedKey('distant_projectile_hits'), n: 25, label: 'Land 25 distant projectile hits' }]),
+    'Land 25 projectile hits from at least 160 units away in a single run',
+    [{ ledger: deedKey('distant_projectile_hits'), n: 25, label: 'Land 25 distant projectile hits in a single run' }]),
   goal('whirlaxe', 'dexterity', 'Offense',
-    'Deliver 12 critical killing blows',
-    [{ ledger: deedKey('critical_finishes'), n: 12, label: 'Deliver 12 critical killing blows' }]),
+    'Deliver 12 critical killing blows in a single run',
+    [{ ledger: deedKey('critical_finishes'), n: 12, label: 'Deliver 12 critical killing blows in a single run' }]),
   goal('summon_skeleton', 'intelligence', 'Offense',
-    'Slay 1 boss of any faction',
-    [{ ledger: 'boss_slain', n: 1, label: 'Slay 1 boss of any faction' }]),
+    'Slay 1 boss of any faction in a single run',
+    [{ ledger: LEDGER_RUN_BOSS_SLAIN, n: 1, label: 'Slay 1 boss of any faction in a single run' }]),
 
   // --- Defense & Recovery (4) ---
   goal('defiant_bulwark', 'strength', 'Defense & Recovery',
-    'Block 12 hostile hits with a raised guard or passive block',
-    [{ ledger: deedKey('blocks'), n: 12, label: 'Block 12 hostile hits' }]),
+    'Block 12 hostile hits with a raised guard or passive block in a single run',
+    [{ ledger: deedKey('blocks'), n: 12, label: 'Block 12 hostile hits in a single run' }]),
   goal('timed_strike', 'dexterity', 'Defense & Recovery',
-    'Evade 25 hostile attacks',
-    [{ ledger: deedKey('evades'), n: 25, label: 'Evade 25 hostile attacks' }]),
+    'Evade 25 hostile attacks in a single run',
+    [{ ledger: deedKey('evades'), n: 25, label: 'Evade 25 hostile attacks in a single run' }]),
   goal('summon_sporeling', 'intelligence', 'Defense & Recovery',
-    'Restore 150 life lost to enemy hits using flasks, orbs, or healing arts',
-    [{ ledger: deedKey('mended_wounds'), n: 150, label: 'Restore 150 life lost to enemy hits' }]),
+    'Restore 150 life lost to enemy hits using flasks, orbs, or healing arts in a single run',
+    [{ ledger: deedKey('mended_wounds'), n: 150, label: 'Restore 150 life lost to enemy hits in a single run' }]),
   goal('iron_ward', 'strength', 'Defense & Recovery',
-    'Survive 400 total life damage from enemy hits',
-    [{ ledger: deedKey('survived_hit_damage'), n: 400, label: 'Survive 400 life damage from enemy hits' }]),
+    'Survive 400 total life damage from enemy hits in a single run',
+    [{ ledger: deedKey('survived_hit_damage'), n: 400, label: 'Survive 400 life damage from enemy hits in a single run' }]),
 
-  // --- Exploration, Memories & Town (6) ---
+  // --- Exploration & Town (6) ---
   goal('heave', 'strength', 'Exploration & Town',
-    'Complete Mireille\'s flask lesson in Lastlight',
-    [{ ledger: 'mireille_flasks_filled', n: 1, label: 'Complete Mireille\'s flask lesson' }]),
+    'Slay 1 Crowned champion in a single run',
+    [{ ledger: 'crowned_killed', n: 1, label: 'Slay 1 Crowned champion in a single run' }]),
   goal('machete_arc', 'dexterity', 'Exploration & Town',
-    'Recall 1 Memory from your bag',
-    [{ ledger: 'memory_recall_lived', n: 1, label: 'Recall 1 Memory from your bag' }]),
+    'Land 8 melee critical hits in a single run',
+    [{ ledger: deedKey('melee_crits'), n: 8, label: 'Land 8 melee critical hits in a single run' }]),
   goal('crushing_leap', 'strength', 'Exploration & Town',
-    'Explore 3 wild zones',
-    [{ ledger: 'zones_explored', n: 3, label: 'Explore 3 wild zones' }]),
+    'Explore 3 wild zones in a single run',
+    [{ ledger: LEDGER_RUN_WILD_ZONES, n: 3, label: 'Explore 3 wild zones in a single run' }]),
   goal('hex_pulse', 'intelligence', 'Exploration & Town',
-    'Find 5 Memory drops in the world',
-    [{ ledger: 'gemdrops_total', n: 5, label: 'Find 5 Memory drops in the world' }]),
+    'Accumulate 250 indirect damage via ailments, bursts, or companions in a single run',
+    [{ ledger: deedKey('indirect_damage'), n: 250, label: 'Accumulate 250 indirect damage in a single run' }]),
   goal('teleport', 'intelligence', 'Exploration & Town',
-    'Explore 8 wild zones',
-    [{ ledger: 'zones_explored', n: 8, label: 'Explore 8 wild zones' }]),
+    'Explore 6 wild zones in a single run',
+    [{ ledger: LEDGER_RUN_WILD_ZONES, n: 6, label: 'Explore 6 wild zones in a single run' }]),
   goal('arrowfall', 'dexterity', 'Exploration & Town',
-    'Turn in 1 Bounty at Lastlight\'s board or complete 1 Quest',
+    'Turn in 1 Bounty at Lastlight\'s board or complete 1 Quest in a single run',
     [
-      { ledger: 'bounty_done', n: 1, label: 'Turn in 1 bounty' },
-      { quest: true, label: 'Complete 1 quest' },
+      { ledger: 'bounty_done', n: 1, label: 'Turn in 1 bounty in a single run' },
+      { quest: true, label: 'Complete 1 quest in a single run' },
     ]),
 ];
