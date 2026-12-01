@@ -9,7 +9,8 @@ import { encipher } from '../data/runescript';
 import { mechanicKeys, mechanicTopic, modifierTopics, skillMechanics, skillReferenceFacts, skillReferenceKey } from './mechanics';
 import { ATTRIBUTES, ATTRIBUTE_IDS, DAMAGE_TYPES, STAT_DEFS, conversionStat, extraAsStat, StatSheet, type DamageType, type Modifier } from '../engine/stats';
 import { formatModLine } from '../engine/items';
-import { AFFIXES, RARITY_DEFS, type MonsterRarity } from '../engine/rarity';
+import { RARITY_DEFS, type MonsterRarity } from '../engine/rarity';
+import { ELITE_AFFIXES } from '../data/eliteAffixes';
 import { DROP_CFG } from '../engine/loot';
 import { applyConversion } from '../engine/damage';
 import { codexEncountered } from '../engine/codexSightings';
@@ -212,13 +213,28 @@ export const CODEX_PROVIDERS: Record<string, (a: Account, ledgerView?: Readonly<
     ...(d.burst ? [fact('Warning', `${d.burst.warning}s`), fact('Pulse interval', `${d.burst.cooldown}s`)] : []),
     ...(d.mend ? [fact('Healing warning', `${d.mend.warning}s`), fact('Healing', number(d.mend.fraction, true))] : []),
   ])),
-  affixes: () => AFFIXES.map(d => ({...row(`affixes:${d.id}`, d.label, mods(d.mods), ['Elite affix']),related:modifierTopics(d.mods)})),
+  affixes: () => Object.values(ELITE_AFFIXES).map(d => {
+    const r = row(`affixes:${d.id}`, d.name, d.hint, ['Elite affix', d.slot, d.paradigm], [
+      fact('Slot', d.slot),
+      fact('Counterplay', d.paradigm),
+      fact('First level', d.minLevel),
+      ...(d.mods?.length ? [fact('Grants', mods(d.mods))] : []),
+      ...(d.bossSafe ? [fact('Boss-eligible', 'Yes')] : []),
+    ]);
+    r.color = d.color;
+    r.related = modifierTopics(d.mods ?? []);
+    return r;
+  }),
   rarities: () => Object.entries(RARITY_DEFS).map(([id, d]) => {
     const pot = DROP_CFG.elitePotency[id as MonsterRarity] ?? 0;
     const r = row(`rarities:${id}`, d.label || 'Normal',
-      id === 'magic' ? 'Magic cohorts share a pack mechanic. Individual rarity modifiers and pack effects are separate.' : 'Rarity scales a creature’s base statistics, innate Roll Potency and rewards.', ['Rarity'], [
+      id === 'magic' ? 'Magic cohorts share a distributed pack mechanic across two to six kin.'
+        : id === 'rare' ? 'Rare elites fight as singular monstrosities—either solo with a spatial signature or commanding a bound retinue.'
+        : id === 'champion' ? 'Empowered Rares unlock at level 15 and bear a miniboss keystone on top of their rare slots.'
+        : id === 'crowned' ? 'Reserved for exceptional warband sovereigns and apex world encounters; never rolled on ordinary ambient packs.'
+        : 'Ordinary creatures of the world without elite slots.', ['Rarity'], [
         fact('Life multiplier', `×${d.lifeMul}`), fact('Damage multiplier', `×${d.dmgMul}`),
-        fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (individual leaders)', d.affixes),
+        fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (ceiling)', d.affixes),
         fact('Bonus Memory drops', d.drops),
         fact('Innate Roll Potency', pot > 0 ? `+${pot.toFixed(2)}` : 'Baseline (0)'),
       ]);

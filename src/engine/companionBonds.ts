@@ -359,6 +359,7 @@ export class CompanionBonds {
       radius: this.states.get(beast)?.baseRadius ?? beast.radius,
       ...(beast.spawnScale !== undefined ? { spawnScale: beast.spawnScale } : {}),
       ...(beast.downed ? { downed: true } : {}), ...(beast.rarity ? { rarity: beast.rarity, name: beast.name,
+        ...(beast.eliteAffixes?.length ? { eliteAffixes: [...beast.eliteAffixes] } : {}),
         raritySources: beast.sheet.sourceNames().filter(s => s === 'rarity' || s.startsWith('rarityStack')).map(s => [s, beast.sheet.getSourceMods(s)!] as [string, import('./stats').Modifier[]]) } : {}),
       ...(beast.companionReviveRemaining !== undefined ? { reviveRemaining: beast.companionReviveRemaining } : {}) };
   }

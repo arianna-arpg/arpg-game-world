@@ -193,6 +193,8 @@ export interface ActorW {
   ep?: PartSpec[];
   rarity?: string;
   magicPack?: import('../engine/magicPacks').MagicPackState;
+  eliteAffixes?: string[];
+  eliteGroup?: Actor['eliteGroup'];
   magicPackFrom?: number;
   magicPackPower?: number;
   magicPackRole?: Actor['magicPackRole'];
@@ -600,6 +602,7 @@ export interface StateSnapshot {
   guardians?: import('../engine/guardians').GuardianVisual[];
   creepers?: import('../engine/creepers').CreeperVisual[];
   magicPackEffects?: import('../engine/magicPackMechanics').MagicPackVisual[];
+  eliteEffects?: import('../engine/eliteAffixes').EliteAffixVisual[];
   /** Per-owner terrain grants: replicas draw exactly the host's circles. */
   grantedPockets?: { owner: number; pockets: import('../engine/fieldgrants').GrantedPocket[] }[];
   tick: number;
@@ -832,6 +835,8 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.extraParts?.length) w.ep = a.extraParts;
   if (a.rarity) w.rarity = a.rarity;
   if (a.magicPack) w.magicPack = { ...a.magicPack, runtime: undefined };
+  if (a.eliteAffixes?.length) w.eliteAffixes = [...a.eliteAffixes];
+  if (a.eliteGroup) w.eliteGroup = { ...a.eliteGroup };
   w.encounterCue = encounterCueOf(a, world);
   if (a.kind === 'player' && a.statuses.length) w.afflictionPressure = afflictionPressureOf(a);
   if (a.lastGaspAt) for (const [resource, at] of Object.entries(a.lastGaspAt)) {
@@ -1024,6 +1029,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
   return {
     tick, time: world.time, zoneId: world.zone.id,
     magicPackEffects: world.magicPackEffects.map(v => ({ ...v })),
+    eliteEffects: world.eliteEffects.map(v => ({ ...v })),
     satellites: world.satellites.visuals.map(v => ({ ...v })),
     guardArts: world.guardArts.visuals.map(v => ({ ...v })),
     auroras: world.auroras.visuals.map(v => ({ ...v })),
@@ -1650,6 +1656,8 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     }
     a.rarity = aw.rarity as Actor['rarity'];
     a.magicPack = aw.magicPack ? { ...aw.magicPack } : undefined;
+    a.eliteAffixes = aw.eliteAffixes ? [...aw.eliteAffixes] : undefined;
+    a.eliteGroup = aw.eliteGroup ? { ...aw.eliteGroup } : undefined;
     a.encounterGroup = aw.encounterGroup ? { ...aw.encounterGroup } : undefined;
     const encounter = encounterPose(pa?.encounterCue, aw.encounterCue, alpha);
     a.encounterCue = encounter && { ...encounter };
@@ -1792,6 +1800,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     cosmeticLoadout: sanitizeCosmeticLoadout(p.cosmeticLoadout) }));
 
   world.magicPackEffects = (snap.magicPackEffects ?? []).map(v => ({ ...v }));
+  world.eliteEffects = (snap.eliteEffects ?? []).map(v => ({ ...v }));
   world.satellites.visuals = (snap.satellites ?? []).map(v => ({ ...v }));
   world.guardArts.visuals = (snap.guardArts ?? []).map(v => ({ ...v }));
   world.auroras.visuals = (snap.auroras ?? []).map(v => ({ ...v }));

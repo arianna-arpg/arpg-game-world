@@ -18,6 +18,7 @@ import { MEMORY_UNLOCKS } from './memoryUnlocks';
 import { MEMORY_BANNERS, MEMORY_BANNER_CFG } from './memoryBanners';
 import { invocationTreeErrors } from '../engine/invocation';
 import { magicPackErrors } from '../engine/magicPacks';
+import { eliteAffixErrors } from '../engine/eliteAffixes';
 import { satelliteErrors } from '../engine/satelliteSpec';
 import { SATELLITES } from '../engine/satelliteSpec';
 import { guardArtsErrors } from '../engine/guardArtsSpec';
@@ -261,6 +262,7 @@ export function validateContent(): void {
   for (const def of [...Object.values(TILESETS), ...Object.values(ZONES)])
     for (const issue of encounterGroupSpecErrors(def.packs?.encounterGroups)) warn(`encounterGroups ${def.id}: ${issue}`);
   for (const issue of magicPackErrors(id => !!SKILLS[id])) warn(issue);
+  for (const issue of eliteAffixErrors(id => !!SKILLS[id])) warn(issue);
   for (const issue of satelliteErrors(id => !!SKILLS[id], id => SKILLS[id]?.delivery.type)) warn(issue);
   for (const issue of auroraErrors(id => SKILLS[id]?.delivery.type)) warn(issue);
   for (const issue of guardianErrors()) warn(issue);

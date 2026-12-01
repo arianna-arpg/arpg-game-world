@@ -10,6 +10,73 @@ export function drawMagicPackEffects(ctx: CanvasRenderingContext2D, rows: readon
   for (const row of rows) {
     ctx.strokeStyle = ctx.fillStyle = row.color;
     ctx.setLineDash([]);
+    if (row.kind === 'sigil') {
+      const r = row.radius ?? 75;
+      const isLantern = row.sub === 'lantern';
+      ctx.beginPath();
+      ctx.arc(row.ax, row.ay, r, 0, Math.PI * 2);
+      ctx.globalAlpha = isLantern ? 0.08 : 0.09 + row.progress * 0.1;
+      ctx.fill();
+      ctx.lineWidth = isLantern ? 2.2 : 2;
+      ctx.setLineDash(isLantern ? [10, 5] : [7, 5]);
+      ctx.globalAlpha = isLantern ? 0.62 : 0.55;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (!isLantern) {
+        ctx.lineWidth = 3.5;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        ctx.arc(row.ax, row.ay, r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, row.progress));
+        ctx.stroke();
+      }
+      continue;
+    }
+    if (row.kind === 'pod') {
+      const r = row.radius ?? 28;
+      if (row.sub === 'soulTravel' || row.sub === 'shadowReturn') {
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.moveTo(row.ax, row.ay);
+        ctx.lineTo(row.bx, row.by);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.beginPath();
+      ctx.arc(row.ax, row.ay, r, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.1 + row.progress * 0.14;
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 4]);
+      ctx.globalAlpha = 0.72 + row.progress * 0.25;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(row.ax, row.ay, 6, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    if (row.kind === 'halo') {
+      const r = row.radius ?? 24;
+      ctx.lineWidth = row.sub === 'bell' ? 3.5 : 2.2;
+      ctx.globalAlpha = row.sub === 'bell' ? 0.88 : 0.72;
+      ctx.beginPath();
+      ctx.arc(row.ax, row.ay, r, 0, Math.PI * 2);
+      ctx.stroke();
+      if (row.sub === 'plus' || row.sub === 'minus') {
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(row.ax - 4, row.ay - r - 6);
+        ctx.lineTo(row.ax + 4, row.ay - r - 6);
+        if (row.sub === 'plus') {
+          ctx.moveTo(row.ax, row.ay - r - 10);
+          ctx.lineTo(row.ax, row.ay - r - 2);
+        }
+        ctx.stroke();
+      }
+      continue;
+    }
     if (row.kind === 'burst' || row.kind === 'ritual') {
       if (row.warning && row.sourceX !== undefined && row.sourceY !== undefined) {
         ctx.globalAlpha = 0.35 + row.progress * 0.3; ctx.lineWidth = 1.5; ctx.setLineDash([3, 6]);
@@ -119,10 +186,10 @@ export function drawMagicPackRole(ctx: CanvasRenderingContext2D, a: Actor, time:
       ctx.lineTo(Math.cos(angle) * (r - (siphon ? 5 : 2)), Math.sin(angle) * (r - (siphon ? 5 : 2))); ctx.stroke();
     }
   } else if (a.magicPackRole === 'donor') {
-    ctx.strokeStyle = cfg.donorColor; ctx.globalAlpha = 0.75; ctx.setLineDash([2, 5]);
+    ctx.strokeStyle = cfg.donorColor; ctx.globalAlpha = 0.75; ctx.setLineDash([5, 5]);
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
   } else if (!siphon && def.bearer.protectedOthers !== false && a.magicPackRole === 'member') {
-    ctx.strokeStyle = cfg.protectedColor; ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = cfg.protectedColor; ctx.globalAlpha = 0.78;
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
   }
   if (a.magicPackPending > 0) {

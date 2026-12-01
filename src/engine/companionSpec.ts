@@ -69,6 +69,7 @@ export interface CompanionSaved {
   /** Original per-spawn variance; omitted by older saves. */
   spawnScale?: number;
   raritySources?: [string, Modifier[]][];
+  eliteAffixes?: string[];
 }
 
 export function companionBondOf(inst: SkillInstance): CompanionBondSpec {
