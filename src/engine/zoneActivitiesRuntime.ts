@@ -78,7 +78,7 @@ export interface ZoneActivitiesHost {
   fieldCurios: FieldCurioSite[];
   treasureCritters: TreasureCritterRuntime[];
 
-  interactSpot(pois: Vec2[], rng: Rng, fallbackSpread: number, portalClear: number): Vec2;
+  interactSpot(pois: Vec2[], rng: Rng, fallbackSpread: number, portalClear: number): Vec2 | null;
   clampPos(p: Vec2, radius: number): Vec2;
   spoilStoryAt(p: Vec2): number;
   markDoodadsChanged(d?: Doodad): void;
@@ -154,6 +154,7 @@ export function bootSpringWells(
   for (let i = 0; i < count; i++) {
     const fam = pickWellFamily(families, rng);
     const raw = host.interactSpot(pois, rng, 560, WELL_CFG.portalClear);
+    if (!raw) continue;
     const pos = host.clampPos(vec(raw.x, raw.y), WELL_CFG.nodeRadius);
     const tier = host.spoilStoryAt(pos);
     const saved = savedCharges?.[i];
@@ -322,6 +323,7 @@ export function bootFieldCurios(
     chosenKinds.add(kind);
 
     const raw = host.interactSpot(pois, rng, 580, CURIO_CFG.portalClear);
+    if (!raw) continue;
     const radius = kind === 'ritual_altar' ? CURIO_CFG.ritual.plinthRadius : 15;
     const pos = host.clampPos(vec(raw.x, raw.y), radius);
     const tier = host.spoilStoryAt(pos);

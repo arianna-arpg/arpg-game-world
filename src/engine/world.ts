@@ -44427,19 +44427,23 @@ export class World {
           if (cleanAt(pois[i])) clearIdx.push(i);
         }
         if (clearIdx.length) return pois.splice(clearIdx[rng.int(0, clearIdx.length - 1)], 1)[0];
-        const far = self.farPoint(minDist, false, () => rng.next());
-        if (cleanAt(far)) return far;
-        const seed = pois.length ? pois.splice(rng.int(0, pois.length - 1), 1)[0] : far;
-        const slid = self.clearTransitSpot(vec(seed.x, seed.y), clear);
-        if (self.clearOfInteractiveStands(slid, 88)) return slid;
-        for (let ring = 1; ring <= 4; ring++) {
-          for (let k = 0; k < 8; k++) {
-            const a = (k / 8) * Math.PI * 2 + ring * 0.35;
-            const cand = self.clampPos(vec(slid.x + Math.cos(a) * ring * 54, slid.y + Math.sin(a) * ring * 54), 18);
+        let seed: Vec2 | null = null;
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const far = self.farPoint(minDist, false, () => rng.next());
+          if (cleanAt(far)) return far;
+          seed ??= far;
+        }
+        const anchor = pois.length ? pois.splice(rng.int(0, pois.length - 1), 1)[0] : (seed ?? vec(0, 0));
+        const slid = self.clearTransitSpot(vec(anchor.x, anchor.y), clear);
+        if (cleanAt(slid)) return slid;
+        for (let ring = 1; ring <= 6; ring++) {
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2 + ring * 0.37;
+            const cand = self.clampPos(vec(slid.x + Math.cos(a) * ring * 56, slid.y + Math.sin(a) * ring * 56), 24);
             if (cleanAt(cand)) return cand;
           }
         }
-        return slid;
+        return null;
       },
       clampPos: (p, r) => self.clampPos(p, r),
       spoilStoryAt: p => self.spoilStoryAt(p),
@@ -44520,6 +44524,7 @@ export class World {
   }
 
   private clearOfInteractiveStands(p: Vec2, minSep: number): boolean {
+    if (this.waypointPos && dist(p, this.waypointPos) < minSep) return false;
     for (const s of this.shrines) if (dist(p, s.pos) < minSep) return false;
     for (const a of this.altars) if (dist(p, a.pos) < minSep) return false;
     for (const c of this.chests) if (dist(p, c.pos) < minSep) return false;
@@ -44527,10 +44532,20 @@ export class World {
     for (const h of this.harvestNodes) if (dist(p, h.pos) < minSep) return false;
     for (const w of this.springWells) if (dist(p, w.pos) < minSep) return false;
     for (const fc of this.fieldCurios) if (dist(p, fc.pos) < minSep) return false;
-    for (const d of this.doodadsNear(p.x, p.y, 26)) {
+    if (this.walk) {
+      if (!this.walk.isWalkable(p.x, p.y)) return false;
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        if (!this.walk.isWalkable(p.x + Math.cos(a) * 50, p.y + Math.sin(a) * 50)) return false;
+      }
+    }
+    for (const d of this.doodadsNear(p.x, p.y, 56)) {
+      if (d.gone) continue;
       if (d.kind === 'water' || d.kind === 'lava' || d.kind === 'chasm'
         || d.kind === 'bog' || d.kind === 'swamp' || d.kind === 'abyssal_rent') {
         if (dist(p, d.pos) <= d.radius + 20) return false;
+      } else if (doodadRuleOf(d.kind).blocksMove) {
+        if (dist(p, d.pos) <= d.radius + 34) return false;
       }
     }
     return true;
@@ -44538,9 +44553,37 @@ export class World {
 
   private bootZoneActivities(def: ZoneDef, pois: Vec2[], memory?: ZoneMemory | null): void {
     this.zoneActivitiesHostCache = null;
+    const navBefore = this.pathField();
+    const requiredTargets: Vec2[] = [];
+    if (navBefore?.reachable) {
+      for (const e of this.exits) {
+        if (navBefore.reachable(this.player.pos, e.pos)) requiredTargets.push(e.pos);
+      }
+      if (this.waypointPos && navBefore.reachable(this.player.pos, this.waypointPos)) {
+        requiredTargets.push(this.waypointPos);
+      }
+    }
     const host = this.zoneActivitiesHost();
     bootSpringWells(host, def, pois, memory?.springWellCharges);
     bootFieldCurios(host, def, pois, memory?.fieldCurioStates);
+    if (requiredTargets.length > 0 && (this.springWells.length > 0 || this.fieldCurios.length > 0)) {
+      const allReachable = (): boolean => {
+        const navNow = this.pathField();
+        if (!navNow?.reachable) return true;
+        return requiredTargets.every(t => navNow.reachable!(this.player.pos, t));
+      };
+      while (!allReachable() && (this.fieldCurios.length > 0 || this.springWells.length > 0)) {
+        if (this.fieldCurios.length > 0) {
+          const popped = this.fieldCurios.pop()!;
+          const dropSet = new Set<Doodad>([popped.doodad, ...popped.auxDoodads]);
+          this.doodads = this.doodads.filter(d => !dropSet.has(d));
+        } else if (this.springWells.length > 0) {
+          const popped = this.springWells.pop()!;
+          this.doodads = this.doodads.filter(d => d !== popped.doodad);
+        }
+        this.markDoodadsChanged();
+      }
+    }
   }
 
   private strikeCurioDoodad(o: Doodad, striker: Actor | null, inst?: SkillInstance, explicitElem?: DamageType): void {
