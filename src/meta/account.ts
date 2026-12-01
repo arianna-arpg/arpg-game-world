@@ -26,6 +26,7 @@ import { sanitizeCosmetics } from './cosmetics';
 import type { CraftLore } from '../engine/crafting';
 import { CLASSES } from '../data/classes';
 import { COMBAT_DEEDS } from '../data/classdeeds';
+import { DAY_ONE_FOUNDATIONAL_SKILLS } from '../data/foundationalArts';
 import { reconcileDeedProgress } from '../engine/deeds';
 import { DEATH_SCHEMA, MAX_DEATH_RECORDS, type DeathRecord } from './death';
 import { clampFrequency, DEFAULT_FREQUENCY, type FrequencyProfile } from '../packages/frequency';
@@ -54,9 +55,33 @@ export const STARTER_SKILLS: readonly string[] = [...new Set(
     .flatMap(c => c.bar.filter((s): s is string => s !== null)),
 )];
 
-/** Starter support gems (verified ids from data/supports.ts). */
+/** Complete Day-1 unlocked Art pool: the 9 starter-class bar Arts plus the 11
+ *  Day-1 Foundational Arts (Life & Mana Flasks + 3 STR / 3 DEX / 3 INT L1-ready
+ *  Arts), seeded onto every fresh and loaded account. */
+export const INITIAL_UNLOCKED_SKILLS: readonly string[] = /* @__PURE__ */ (() => [...new Set([
+  ...STARTER_SKILLS,
+  ...DAY_ONE_FOUNDATIONAL_SKILLS,
+])])();
+
+/** Starter support gems (32 foundational Inscriptions covering melee, attack,
+ *  spell, projectile, AoE, fire/cold/lightning, bleed/poison/chill, guard,
+ *  warcry, movement, duration, cooldown, mana cost, charges, sustain, flasks,
+ *  and summons from minute one; verified ids from data/supports.ts). */
 export const STARTER_SUPPORTS: readonly string[] = [
+  // Original 6
   'arcing', 'splitting', 'piercing', 'concentrated', 'precision', 'slow_burn',
+  // Melee & Attack (5)
+  'relentless', 'brutality', 'stunning', 'multistrike', 'splash',
+  // Spell, Projectile & Area (3 — spell_echo intentionally kept in Banners)
+  'accelerated', 'widening', 'swiftness',
+  // Elements & Ailments (5)
+  'biting_cold', 'static_charge', 'serrated_edge', 'envenomed_tips', 'chill_chance',
+  // Guard, Warcry & Movement (4)
+  'bulwark_of_thorns', 'perfect_timing', 'commanding_presence', 'fire_walker',
+  // Timing, Cost, Mobility & Magazines (5)
+  'lingering', 'alacrity', 'efficiency', 'fleetfoot', 'deep_reserves',
+  // Sustain, Flasks & Summons (4)
+  'vampiric', 'libation', 'chaser', 'vicious_brood',
 ];
 
 /** Selectable class SLOTS a brand-new account has at character select. More are
@@ -581,8 +606,8 @@ export function makeAccount(): Account {
     unlockedClassTiers: new Set<string>(),
     kitPicks: {},
     skillSlotMemory: {},
-    unlockedSkills: new Set(STARTER_SKILLS),
-    explicitSkillUnlocks: new Set(STARTER_SKILLS),
+    unlockedSkills: new Set(INITIAL_UNLOCKED_SKILLS),
+    explicitSkillUnlocks: new Set(INITIAL_UNLOCKED_SKILLS),
     unlockedSupports: new Set(STARTER_SUPPORTS),
     memorySecondary: new Set<string>(),
     memoryProven: new Set<string>(),
@@ -684,8 +709,8 @@ export function deserializeAccount(s: AccountSave): Account | null {
       .filter(([, v]) => v && typeof v === 'object')
       .map(([cls, v]) => [cls, Object.fromEntries(Object.entries(v)
         .filter(([, sid]) => typeof sid === 'string'))] as const)),
-    unlockedSkills: new Set([...STARTER_SKILLS, ...(s.unlockedSkills ?? [])]),
-    explicitSkillUnlocks: new Set([...STARTER_SKILLS, ...(s.explicitSkillUnlocks ?? [])]),
+    unlockedSkills: new Set([...INITIAL_UNLOCKED_SKILLS, ...(s.unlockedSkills ?? [])]),
+    explicitSkillUnlocks: new Set([...INITIAL_UNLOCKED_SKILLS, ...(s.explicitSkillUnlocks ?? [])]),
     unlockedSupports: new Set([...STARTER_SUPPORTS, ...(s.unlockedSupports ?? [])]),
     memorySecondary: new Set((s.memorySecondary ?? []).filter(k => typeof k === 'string' && /^(skill|support):.+/.test(k))),
     // Saves predating memoryProven keep previously Awakened skills Proven so no unlocked tree regresses.

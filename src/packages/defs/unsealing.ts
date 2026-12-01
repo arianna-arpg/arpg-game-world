@@ -72,12 +72,7 @@ registerKillHandler({
     if (!uf.flare(ward)) return;
     ctx.bumpLedger('canopic_flared');
     const cfg = uf.surge();
-    const n = uf.flaredCount(), total = cfg.wards.length;
-    const label = cfg.wards.find(w => w.id === ward)?.label ?? 'a talisman';
     ctx.flash(vec(ctx.actor.pos.x, ctx.actor.pos.y), 150, cfg.gold, 0.8, worldMoment('brazierIgnites'));
-    ctx.notice(n >= total
-        ? `${label} flares: the LAST seal! The Regent's door stands open!`
-        : `${label} flares on the Regent's door, ${n}/${total}`, cfg.gold, 16, 'events');
   },
 });
 
@@ -92,7 +87,6 @@ registerKillHandler({
     uf.onRegentSlain();
     ctx.bumpLedger('regent_slain');
     ctx.flash(vec(ctx.actor.pos.x, ctx.actor.pos.y), 220, UNSEALING_SURGE.gold, 1, worldMoment('regentDefeated'));
-    ctx.notice('The Sand Regent is UNMADE, and the dynasty\'s throne stands empty!', '#ffd890', 18, 'events');
   },
 });
 

@@ -189,9 +189,6 @@ const HANDLERS: Record<Exclude<AIAction['do'], `x_${string}`>, Handler> = {
         color: actor.color, life: 0.4, maxLife: 0.4,
       });
     }
-    if (act.announce) {
-      world.text(vec(actor.pos.x, actor.pos.y - 26), act.announce, '#ffd700', 16);
-    }
   },
 
   // CLAIM a structure garrison slot (the tower-imp verb): World owns the slot

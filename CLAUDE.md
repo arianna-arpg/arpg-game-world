@@ -130,6 +130,15 @@ unlocks, memoryunlocks, classmastery, sheet, all types and sim smoke; after
 a build, run hidden `balance/codex-ui.cjs`, `balance/vault-discovery-ui.cjs`
 and boot smoke.
 
+Day-1 Foundational Arts (`INITIAL_UNLOCKED_SKILLS`: 20 Arts), the 32 Starting
+Inscriptions (`STARTER_SUPPORTS`), and the 24-goal Wayfarer's Repertoire live in
+`data/foundationalArts.ts` and `meta/foundationalArts.ts` (excluded from paid
+Vault Discovery/Banners; single-run completions arm the Art to be granted and
+permanently unlocked on the next newly gained triad-matching Memory recall in
+that run — never retroactively from pre-existing inventory Memories — with zero
+extra drops or HUD notices, inspectable in Codex `foundations`). See
+[docs/meta/memory-unlocks.md](docs/meta/memory-unlocks.md).
+
 Optional summed damage numbers live in `world/damageText.ts` and
 `render/vis/damageText.ts`. Options → Combat feedback retains separate popups by default;
 the saved opt-in combines target-owned numeric receipts across damage sources.

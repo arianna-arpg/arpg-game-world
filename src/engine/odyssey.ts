@@ -5,6 +5,7 @@ import { issueCommand } from './ai';
 import { angleDiff, angleTo, dist, vec } from '../core/math';
 import { START_ZONE } from '../data/zones';
 import { MONSTERS } from '../data/monsters';
+import { worldMoment } from '../data/worldMoments';
 import { POWER_PROGRESSION, odysseyMilestoneKey } from '../data/powerProgression';
 import { ORACLE_RESCUED } from '../data/oracle';
 import { QUESTS } from '../quests/defs';
@@ -306,7 +307,7 @@ export class OdysseyRuntime {
       remaining: Array.from({ length: count }, (_, i) => `odyssey_hunt:${i}`) };
     const zoneName = this.w.zoneMap[scout.zoneId]?.name ?? this.w.zone.name;
     delete s.scout; this.scoutActor = undefined;
-    this.w.slipAway(a, 'The messenger escaped!');
+    this.w.slipAway(a, '', a.color, worldMoment('messengerEscapes'));
     this.tell(`The messenger escaped. A Bandit hunting party is coming to ${zoneName}.`);
     this.dirty(); return true;
   }

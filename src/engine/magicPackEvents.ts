@@ -1,6 +1,6 @@
-import type { Actor } from './actor';
+import { STANCE_MOVE_WINDOW, type Actor } from './actor';
 import type { MagicPackContext, MagicPackVisual } from './magicPackMechanics';
-import type { Vec2 } from '../core/math';
+import { angleDiff, type Vec2 } from '../core/math';
 import { sameStory } from './tiers';
 import { mod } from './stats';
 
@@ -12,6 +12,22 @@ export interface MagicPackBurst extends MagicPackCycle {
   single?: boolean;
   /** Mark the nearest visible enemy's current ground position; never track it. */
   targetRange?: number;
+  /** Only strike moving foes; standing briefly still avoids the seismic wave. */
+  movingOnly?: boolean;
+  /** Only strike foes facing toward the caster; turning away avoids the glare. */
+  facingCasterOnly?: boolean;
+  /** Foes standing within this distance of the cohort's live bearer are spared. */
+  safeBearerRadius?: number;
+  /** Scale payload damage by cohort members holding line-of-sight to the mark. */
+  scaleByVisibleKin?: number;
+  /** Replay the burst once at its fixed ground footprint after this delay. */
+  echoAfter?: number;
+  /** Gently pull foes inside the ring inward by this fraction before striking. */
+  pullInward?: number;
+  /** Alternate outer/inner rings between even and odd cohort slots. */
+  paritySplit?: { altSkill: string; innerRadius: number; stagger: number };
+  /** Anchor the mark at the midpoint between two visible cohort members. */
+  midpointPair?: boolean;
 }
 export interface MagicPackMend extends MagicPackCycle {
   range: number; fraction: number; below: number;
@@ -22,7 +38,18 @@ export interface MagicPackMend extends MagicPackCycle {
 export interface MagicPackRitual extends MagicPackCycle { skill: string; range: number; minArea: number; }
 export interface MagicPackEventSpec { burst?: MagicPackBurst; mend?: MagicPackMend; ritual?: MagicPackRitual; }
 interface Anchor extends Vec2 { slot: number; tier: number; }
-interface Charge { anchors: Anchor[]; left: number; fired: boolean; center?: Vec2; }
+interface Charge {
+  anchors: Anchor[];
+  left: number;
+  totalWarn?: number;
+  fired: boolean;
+  center?: Vec2;
+  /** Detached ground echo (no caster plant required). */
+  echo?: boolean;
+  skillOverride?: string;
+  radiusOverride?: number;
+  innerOverride?: number;
+}
 export interface MagicPackEventState { left: number; cursor: number; charges: Charge[]; visited: number[]; }
 export type MagicPackEvents = Partial<Record<keyof MagicPackEventSpec, MagicPackEventState>>;
 const alive = (a: Actor): boolean => !a.dead && !a.owner && a.team === 'enemy' && a.rarity === 'magic' && !!a.magicPack;
@@ -43,7 +70,7 @@ export function stepMagicPackEvents(group: Actor[], spec: MagicPackEventSpec, st
   const find = (p: Anchor): Actor | undefined => group.find(a => alive(a) && a.magicPack!.slot === p.slot && a.tier === p.tier);
   const kin = (a: Actor, b: Actor): boolean => alive(a) && alive(b) && sameStory(a, b) && a.faction === b.faction
     && a.magicPack!.mechanic === b.magicPack!.mechanic;
-  const charge = (members: Actor[], rule: MagicPackCycle): Charge => ({ anchors: members.map(anchor), left: rule.warning, fired: false });
+  const charge = (members: Actor[], rule: MagicPackCycle): Charge => ({ anchors: members.map(anchor), left: rule.warning, totalWarn: rule.warning, fired: false });
   const candidates = (): Actor[] => group.filter(alive);
   for (const kind of ['burst', 'mend', 'ritual'] as const) {
     const rule = spec[kind]; if (!rule) continue;
@@ -56,17 +83,40 @@ export function stepMagicPackEvents(group: Actor[], spec: MagicPackEventSpec, st
         const members = candidates();
         if (kind === 'burst') {
           const burst = spec.burst!;
-          const starters = burst.chainRange || burst.single ? [members[state.cursor++ % members.length]].filter(Boolean) : members;
-          for (const a of starters) {
-            const c = charge([a], rule);
-            if (burst.targetRange !== undefined) {
-              const target = ctx.enemies(a).filter(e => !e.dead && !e.untargetable && sameStory(a, e)
-                && gap(a.pos, e.pos) <= burst.targetRange! && ctx.clear(a.pos, e.pos, a.tier))
-                .sort((b, c) => gap(a.pos, b.pos) - gap(a.pos, c.pos) || b.id - c.id)[0];
-              if (!target) continue;
-              c.center = { ...target.pos };
+          if (burst.midpointPair) {
+            const pairs = members.flatMap((a, i) => members.slice(i + 1).filter(b => kin(a, b)
+              && gap(a.pos, b.pos) <= 380 && ctx.clear(a.pos, b.pos, a.tier)).map(b => [a, b] as const));
+            const pair = pairs[state.cursor++ % Math.max(1, pairs.length)];
+            if (pair) {
+              const c = charge([pair[0], pair[1]], rule);
+              c.center = { x: (pair[0].pos.x + pair[1].pos.x) * 0.5, y: (pair[0].pos.y + pair[1].pos.y) * 0.5 };
+              pending.push(c);
             }
-            pending.push(c);
+          } else {
+            const starters = burst.chainRange || burst.single ? [members[state.cursor++ % members.length]].filter(Boolean) : members;
+            for (const a of starters) {
+              const c = charge([a], rule);
+              if (burst.paritySplit) {
+                const odd = (a.magicPack!.slot ?? 0) % 2 === 1;
+                if (odd) {
+                  c.left = rule.warning + burst.paritySplit.stagger;
+                  c.totalWarn = c.left;
+                  c.skillOverride = burst.paritySplit.altSkill;
+                  c.radiusOverride = burst.paritySplit.innerRadius;
+                  c.innerOverride = 0;
+                } else {
+                  c.innerOverride = burst.paritySplit.innerRadius;
+                }
+              }
+              if (burst.targetRange !== undefined) {
+                const target = ctx.enemies(a).filter(e => !e.dead && !e.untargetable && sameStory(a, e)
+                  && gap(a.pos, e.pos) <= burst.targetRange! && ctx.clear(a.pos, e.pos, a.tier))
+                  .sort((b, c) => gap(a.pos, b.pos) - gap(a.pos, c.pos) || b.id - c.id)[0];
+                if (!target) continue;
+                c.center = { ...target.pos };
+              }
+              pending.push(c);
+            }
           }
           state.visited = pending.map(c => c.anchors[0].slot);
         } else if (kind === 'mend') {
@@ -94,15 +144,17 @@ export function stepMagicPackEvents(group: Actor[], spec: MagicPackEventSpec, st
         state.left = pending.length ? rule.cooldown : Math.min(rule.initialDelay, rule.cooldown);
       }
     }
+    const bearerBody = group.find(a => alive(a) && a.magicPackRole === 'bearer');
     for (const c of state.charges) {
       c.left -= elapsed;
       const bodies = c.anchors.map(find);
-      const first = bodies[0];
-      const valid = !!first && bodies.every((a, i) => a && kin(first, a)
+      const first = c.echo ? candidates()[0] : bodies[0];
+      const valid = !!first && (c.echo || (bodies.every((a, i) => a && kin(first, a)
         && (c.fired || gap(a.pos, c.anchors[i]) <= rule.breakDistance || (kind === 'mend' && i === 1)))
-        && bodies.every((a, i) => bodies.slice(i + 1).every(b => a && b && ctx.clear(a.pos, b.pos, a.tier)));
+        && bodies.every((a, i) => bodies.slice(i + 1).every(b => a && b && ctx.clear(a.pos, b.pos, a.tier)))));
       const linked = kind !== 'mend' || (!!first && !!bodies[1] && gap(first.pos, bodies[1].pos) <= spec.mend!.range);
-      if (!valid || !linked || (c.center && !ctx.clear(first!.pos, c.center, first!.tier)) || (c.fired && c.left <= 0)) continue;
+      const skipCenterLos = c.echo || !!(kind === 'burst' && spec.burst?.scaleByVisibleKin);
+      if (!valid || !linked || (c.center && !skipCenterLos && !ctx.clear(first!.pos, c.center, first!.tier)) || (c.fired && c.left <= 0)) continue;
       if (kind === 'mend') c.anchors[1] = anchor(bodies[1]!);
       if (!c.fired && c.left <= 0 && elapsed > 0) {
         c.fired = true; c.left = rule.flash;
@@ -121,21 +173,57 @@ export function stepMagicPackEvents(group: Actor[], spec: MagicPackEventSpec, st
           }
           target.healBy(amount);
         } else {
-          const skill = kind === 'burst' ? spec.burst!.skill : spec.ritual!.skill;
+          const bSpec = kind === 'burst' ? spec.burst : undefined;
+          const skill = c.skillOverride ?? (kind === 'burst' ? bSpec!.skill : spec.ritual!.skill);
+          const hitCenter = c.center ?? c.anchors[0];
+          const hitRadius = c.radiusOverride ?? bSpec?.radius ?? 0;
+          const hitInner = c.innerOverride ?? bSpec?.innerRadius ?? 0;
+          let dmgMult = 1;
+          if (bSpec?.scaleByVisibleKin) {
+            const visCount = candidates().filter(k => kin(first!, k) && ctx.clear(k.pos, hitCenter, c.anchors[0].tier)).length;
+            dmgMult = Math.max(0.25, 0.25 + bSpec.scaleByVisibleKin * visCount);
+          }
           for (const victim of ctx.enemies(first!)) {
             if (!alive(first!)) break;
             if (victim.dead || victim.untargetable || !sameStory(victim, c.anchors[0])) continue;
             if (kind === 'burst') {
-              const b = spec.burst!, d = gap(victim.pos, c.center ?? c.anchors[0]);
-              // The center point owns ring membership; this is exactly the
-              // visible safe center. Outer contact includes the body radius.
-              if (d < (b.innerRadius ?? 0) || d > b.radius + victim.radius) continue;
+              const d = gap(victim.pos, hitCenter);
+              if (d < hitInner || d > hitRadius + victim.radius) continue;
+              if (bSpec!.movingOnly && (victim.stationary || victim.idleFor >= STANCE_MOVE_WINDOW)) continue;
+              if (bSpec!.facingCasterOnly) {
+                const angToSrc = Math.atan2(hitCenter.y - victim.pos.y, hitCenter.x - victim.pos.x);
+                if (Math.abs(angleDiff(victim.facing, angToSrc)) >= 1.35) continue;
+              }
+              if (bSpec!.safeBearerRadius && bearerBody && sameStory(victim, bearerBody)
+                && gap(victim.pos, bearerBody.pos) <= bSpec!.safeBearerRadius) continue;
+              if (bSpec!.pullInward && d > 18 && ctx.walkable) {
+                const pulled = ctx.walkable(
+                  victim.pos.x + (hitCenter.x - victim.pos.x) * bSpec!.pullInward,
+                  victim.pos.y + (hitCenter.y - victim.pos.y) * bSpec!.pullInward,
+                  victim.radius,
+                  victim.tier,
+                );
+                victim.pos.x = pulled.x; victim.pos.y = pulled.y;
+              }
             } else if (!insideMagicPackTriangle(victim.pos, c.anchors)) continue;
-            if (ctx.clear(c.center ?? c.anchors[0], victim.pos, victim.tier)) ctx.hit(first!, skill, victim);
+            if (ctx.clear(hitCenter, victim.pos, victim.tier)) ctx.hit(first!, skill, victim, dmgMult);
           }
-          if (kind === 'burst' && spec.burst!.chainRange && alive(first!)) {
+          if (kind === 'burst' && bSpec!.echoAfter && !c.echo && alive(first!)) {
+            pending.push({
+              anchors: [{ ...hitCenter, slot: c.anchors[0].slot, tier: c.anchors[0].tier }],
+              center: { ...hitCenter },
+              left: bSpec!.echoAfter,
+              totalWarn: bSpec!.echoAfter,
+              fired: false,
+              echo: true,
+              skillOverride: skill,
+              radiusOverride: hitRadius,
+              innerOverride: hitInner,
+            });
+          }
+          if (kind === 'burst' && bSpec!.chainRange && alive(first!)) {
             for (const a of candidates()) if (!state.visited.includes(a.magicPack!.slot!) && kin(first!, a)
-              && gap(c.anchors[0], a.pos) <= spec.burst!.chainRange && ctx.clear(c.anchors[0], a.pos, a.tier)) {
+              && gap(c.anchors[0], a.pos) <= bSpec!.chainRange && ctx.clear(c.anchors[0], a.pos, a.tier)) {
               state.visited.push(a.magicPack!.slot!); pending.push(charge([a], rule));
             }
           }
@@ -145,17 +233,19 @@ export function stepMagicPackEvents(group: Actor[], spec: MagicPackEventSpec, st
     }
     state.charges = pending;
     // Do not publish a charge whose member died to retaliation this frame.
-    state.charges = state.charges.filter(c => c.anchors.every(p => !!find(p)));
+    state.charges = state.charges.filter(c => c.echo ? candidates().length > 0 : c.anchors.every(p => !!find(p)));
     for (const c of state.charges) {
       const [a, b] = c.anchors;
       const center = c.center ?? a;
-      if (!c.fired) for (const p of (kind === 'mend' ? [a] : c.anchors)) { const body = find(p); if (body) held.add(body); }
+      if (!c.fired && !c.echo) for (const p of (kind === 'mend' ? [a] : c.anchors)) { const body = find(p); if (body) held.add(body); }
+      const warnTotal = c.totalWarn ?? rule.warning;
       visuals.push({ kind: kind === 'burst' ? 'burst' : kind === 'mend' ? 'mend' : 'ritual', pack: group[0].magicPack!.id,
-        color, ax: center.x, ay: center.y, bx: b?.x ?? center.x, by: b?.y ?? center.y, tier: a.tier, width: 2,
-        ...(c.center ? { sourceX: a.x, sourceY: a.y } : {}),
-        warning: !c.fired, progress: c.fired ? 1 - c.left / rule.flash : 1 - c.left / rule.warning,
-        radius: kind === 'burst' ? spec.burst!.radius : undefined,
-        innerRadius: kind === 'burst' ? spec.burst!.innerRadius : undefined,
+        color: c.skillOverride === spec.burst?.paritySplit?.altSkill ? '#9ab8ff' : color,
+        ax: center.x, ay: center.y, bx: b?.x ?? center.x, by: b?.y ?? center.y, tier: a.tier, width: 2,
+        ...(c.center && !c.echo ? { sourceX: a.x, sourceY: a.y } : {}),
+        warning: !c.fired, progress: c.fired ? 1 - c.left / rule.flash : 1 - c.left / warnTotal,
+        radius: kind === 'burst' ? (c.radiusOverride ?? spec.burst!.radius) : undefined,
+        innerRadius: kind === 'burst' ? (c.innerOverride ?? spec.burst!.innerRadius) : undefined,
         points: kind === 'ritual' ? c.anchors.map(p => ({ x: p.x, y: p.y })) : undefined });
     }
   }
@@ -176,6 +266,7 @@ export function magicPackEventErrors(spec: MagicPackEventSpec, skillExists?: (id
   for (const s of [spec.burst, spec.ritual]) if (s && (!s.skill || (skillExists && !skillExists(s.skill)))) errors.push('missing event skill');
   if (spec.burst) {
     const s = spec.burst;
+    if (s.paritySplit?.altSkill && skillExists && !skillExists(s.paritySplit.altSkill)) errors.push('missing paritySplit altSkill');
     if (!positive(s.radius) || (s.chainRange !== undefined && !positive(s.chainRange))
       || (s.targetRange !== undefined && (!positive(s.targetRange) || s.chainRange !== undefined))
       || (s.innerRadius !== undefined && (!positive(s.innerRadius) || s.innerRadius >= s.radius))) errors.push('invalid burst geometry');

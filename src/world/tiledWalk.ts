@@ -691,14 +691,22 @@ export class TiledWalkField implements CellWalkField {
     return vec(p.x, p.y);
   }
 
+  private isNavClearAt(x: number, y: number): boolean {
+    const gx = Math.floor(x / this.cell), gy = Math.floor(y / this.cell);
+    const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
+    if (!ch) return false;
+    const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
+    return ch.mask[li] === 1 && ch.navBlocked[li] === 0;
+  }
+
   lineWalkable(from: Vec2, to: Vec2): boolean {
     const dx = to.x - from.x, dy = to.y - from.y;
     const len = Math.hypot(dx, dy);
     const step = this.cell / 2;
     for (let s = step; s <= len; s += step) {
-      if (!this.isWalkable(from.x + dx * (s / len), from.y + dy * (s / len))) return false;
+      if (!this.isNavClearAt(from.x + dx * (s / len), from.y + dy * (s / len))) return false;
     }
-    return len <= 0 || this.isWalkable(to.x, to.y);
+    return len <= 0 || this.isNavClearAt(to.x, to.y);
   }
 
   private profileEntry(p: PathProfile): { idx: number; t: Uint8Array; uniform: boolean } {

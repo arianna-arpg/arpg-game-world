@@ -52,12 +52,12 @@ export const ARENA_BOSS_SKILLS: Record<string, SkillDef> = {
 };
 
 const breath = (next: string, hot?: string): PhaseDef => ({
-  id: 'breath', announce: 'Exposed',
+  id: 'breath',
   mods: [mod('damageTaken', 'increased', 0.25)],
   goto: [...(hot ? [{ to: hot, atLifeFrac: 0.4 }] : []), { to: next, after: 3 }],
 });
 const common = {
-  boss: true, noNemesis: true, loot: 'lair_hoard', packSize: [1, 1] as [number, number],
+  boss: true, bossAffixes: false as const, noNemesis: true, loot: 'lair_hoard', packSize: [1, 1] as [number, number],
   detection: 2.4, vision: { arcDeg: 360, rearMul: 1 }, turnSpeed: 0, spawnFacing: Math.PI / 2,
   ambush: { radius: 620, visible: true, emerge: { motion: 'stir' as const } },
   scaling: { life: { incPerLevel: 0.12 } },
@@ -69,6 +69,10 @@ export const ARENA_BOSS_MONSTERS: Record<string, MonsterDef> = {
     color: '#bca886', shape: 'square', radius: 58, material: 'bone', look: 'arena_boss_organ',
     base: { life: 1050, moveSpeed: 0, armor: 25, mana: 100, manaRegen: 8, weight: 12 },
     skills: ['arena_boss_requiem'], xp: 320, faction: 'carven',
+    tells: [
+      { source: 'life', band: [0.41, 0.39], steps: 1, portrait: 0, channel: { kind: 'glow', color: '#e6d3a3', max: 0.85 } },
+      { source: 'life', band: [0.41, 0.39], steps: 1, portrait: 0, channel: { kind: 'scale', amp: 0.08 } },
+    ],
     parts: [
       { monster: 'arena_boss_bass_pipe', dx: 0, dy: -1.6, lifeFrac: 0.19, breakDamage: 0.08,
         breakDisables: ['arena_boss_bass'], breakMods: [mod('damageTaken', 'increased', 0.1)] },
@@ -76,12 +80,12 @@ export const ARENA_BOSS_MONSTERS: Record<string, MonsterDef> = {
         breakDisables: ['arena_boss_treble'], breakMods: [mod('damageTaken', 'increased', 0.1)] },
     ],
     brain: { type: 'artillery', script: [
-      { id: 'antiphon', announce: 'Antiphon',
+      { id: 'antiphon',
         cadences: [
           { every: 8, first: 2, actions: [pattern('arena_boss_bass', ARENA_BOSS_PATTERNS.bass)] },
           { every: 8, first: 6, actions: [pattern('arena_boss_treble', ARENA_BOSS_PATTERNS.treble)] },
         ], goto: [{ to: 'requiem', atLifeFrac: 0.4 }] },
-      { id: 'requiem', announce: 'Requiem',
+      { id: 'requiem',
         cadences: [{ every: 6.5, first: 2, actions: [
           pattern('arena_boss_bass', ARENA_BOSS_PATTERNS.bass),
           pattern('arena_boss_treble', ARENA_BOSS_PATTERNS.treble),
@@ -103,14 +107,19 @@ export const ARENA_BOSS_MONSTERS: Record<string, MonsterDef> = {
     color: '#c9653c', shape: 'hexagon', radius: 63, material: 'ember', look: 'arena_boss_crucible',
     base: { life: 1250, moveSpeed: 0, armor: 38, mana: 100, manaRegen: 8, weight: 15 },
     mods: [mod('fireRes', 'flat', 0.35)], skills: ['arena_boss_ember'], xp: 400,
+    tells: [
+      { source: 'vulnerable', steps: 4, portrait: 0, channel: { kind: 'scale', amp: -0.1 } },
+      { source: 'vulnerable', steps: 4, portrait: 0, channel: { kind: 'tint', color: '#ffd9a0', max: 0.5 } },
+      { source: 'life', band: [0.41, 0.39], steps: 1, portrait: 0, channel: { kind: 'glow', color: '#ff6a2b', max: 0.9 } },
+    ],
     brain: { type: 'artillery', script: [
-      { id: 'sweep', announce: 'Furnace Sweep',
+      { id: 'sweep',
         onEnter: [pattern('arena_boss_furnace', ARENA_BOSS_PATTERNS.sweep)],
         goto: [{ to: 'hot', atLifeFrac: 0.4, after: 4 }, { to: 'backwash', after: 4.5 }] },
       { id: 'backwash', onEnter: [pattern('arena_boss_furnace', ARENA_BOSS_PATTERNS.backwash)],
         goto: [{ to: 'breath', after: 4.5 }] },
       breath('sweep', 'hot'),
-      { id: 'hot', announce: 'Overheated',
+      { id: 'hot',
         onEnter: [pattern('arena_boss_furnace', ARENA_BOSS_PATTERNS.sweep)],
         goto: [{ to: 'hot_backwash', after: 4 }] },
       { id: 'hot_backwash', onEnter: [pattern('arena_boss_furnace', ARENA_BOSS_PATTERNS.backwash)],
@@ -123,17 +132,22 @@ export const ARENA_BOSS_MONSTERS: Record<string, MonsterDef> = {
     color: '#7c9455', shape: 'oval', radius: 61, material: 'verdant', look: 'arena_boss_mireheart',
     base: { life: 1150, moveSpeed: 0, armor: 16, mana: 100, manaRegen: 8, weight: 12 },
     mods: [mod('chaosRes', 'flat', 0.3)], skills: ['arena_boss_pulse'], xp: 360, faction: 'coven',
+    tells: [
+      { source: 'vulnerable', steps: 4, portrait: 0, channel: { kind: 'scale', amp: -0.1 } },
+      { source: 'vulnerable', steps: 4, portrait: 0, channel: { kind: 'tint', color: '#d8ef9f', max: 0.45 } },
+      { source: 'life', band: [0.41, 0.39], steps: 1, portrait: 0, channel: { kind: 'glow', color: '#a8dc58', max: 0.85 } },
+    ],
     brain: { type: 'artillery', script: [
-      { id: 'banks', announce: 'Black Seep',
+      { id: 'banks',
         onEnter: [pattern('arena_boss_seep', ARENA_BOSS_PATTERNS.banks)],
         goto: [{ to: 'channel', after: 6 }] },
-      { id: 'channel', announce: 'Rising Tide',
+      { id: 'channel',
         onEnter: [pattern('arena_boss_seep', ARENA_BOSS_PATTERNS.channel)],
         goto: [{ to: 'drained', after: 6 }] },
-      { id: 'drained', announce: 'Exposed',
+      { id: 'drained',
         mods: [mod('damageTaken', 'increased', 0.3)],
         goto: [{ to: 'bloom_banks', atLifeFrac: 0.4, after: 3 }, { to: 'banks', after: 4 }] },
-      { id: 'bloom_banks', announce: 'Quickened Tide',
+      { id: 'bloom_banks',
         onEnter: [pattern('arena_boss_seep', ARENA_BOSS_PATTERNS.banks)],
         goto: [{ to: 'bloom_channel', after: 5 }] },
       { id: 'bloom_channel', onEnter: [pattern('arena_boss_seep', ARENA_BOSS_PATTERNS.channel)],

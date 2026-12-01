@@ -120,6 +120,9 @@ export function resolveResumeSpawn(
 /** One remembered enemy (mirrors the engine's ZoneEnemyMemo — plain JSON). */
 export interface SavedEnemyMemo {
   magicPack?: import('../engine/magicPacks').MagicPackState;
+  eliteAffixes?: string[];
+  eliteGroup?: { id: number; leader?: 1; slot: number };
+  eliteStreamDraws?: number;
   movementTether?: import('../engine/movementTether').MovementTetherState;
   encounterGroup?: import('../engine/encounterGroups').EncounterGroupState;
   defId: string;
@@ -171,6 +174,10 @@ export interface SavedZoneMemory {
    *  placement order (harvestSpent — 1 = the rite was armed; a shattered
    *  node stays shattered for the memory's life). */
   harvestSpent?: number[];
+  /** Biome-Morphing Wells remaining charges (0..2) in placement order. */
+  springWellCharges?: number[];
+  /** Field Curio lifecycle codes (0 = untouched, 1 = uncovered, 2 = spent). */
+  fieldCurioStates?: number[];
   /** PROCESSION zones: the escort's stand at capture (see the engine's
    *  ZoneMemory.procession — lost flag, cart spot + life, march origin,
    *  pinned crossing). */
@@ -423,6 +430,7 @@ function sanitizeZoneDef(raw: unknown): ZoneDef | null {
   delete z.exitBoundaries;
   delete z.exitRoads;
   delete z.exitMelds;
+  if (z.devMinted !== undefined && typeof z.devMinted !== 'boolean') delete z.devMinted;
   // KIND is IDENTITY, and live registries own identity: an authored zone
   // re-adopts its authored kind (a save minted before the town was kinded
   // still wakes wearing the ring), and a generated zone's saved kind must

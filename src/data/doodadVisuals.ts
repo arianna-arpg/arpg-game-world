@@ -15,6 +15,8 @@ import { WATER_SURFACE } from './waterSurface';
 import type { DoodadVisualDef } from '../render/vis/painters';
 import { ARENA_BOSS_DOORS } from './arenaBossTilesets';
 import { TITAN_DOODAD_VISUALS } from './titans';
+import { WELL_DOODAD_VISUALS } from './wells';
+import { FIELD_CURIO_DOODAD_VISUALS } from './fieldCurios';
 
 // THE WATER LOOK — one shared params object (the reskin doctrine: hovel/
 // goblin_hut for plans, this for liquids). The mirage oasis draws with these
@@ -38,6 +40,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   service_sign_quests: { painter: 'serviceSign', order: 59, params: { name: 'Quartermaster · Quests', glyph: '!', color: '#9dcbe6' } },
   ...TITAN_DOODAD_VISUALS,
   ...ARENA_BOSS_DOORS,
+  ...WELL_DOODAD_VISUALS,
+  ...FIELD_CURIO_DOODAD_VISUALS,
   ashen_kennel_gate: {
     painter:'caveMouth',order:55,
     params:{color:'#594239',edge:'#ad7954',material:'stone',glow:'#e18e4d',throat:'#1b1010'},

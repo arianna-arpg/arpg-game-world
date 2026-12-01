@@ -1291,6 +1291,7 @@ export function rebuildItem(saved: ItemInstance): ItemInstance | null {
       return [cloned];
     }),
     implicitRolls: [...(saved.implicitRolls ?? [])],
+    ...(Array.isArray(saved.mem) ? { mem: saved.mem.map(u => ({ ...u, ...(u.g ? { g: { ...u.g } } : {}) })) } : {}),
   };
   // Sockets: clamp to the (possibly retuned) cap; unknown vestiges empty out.
   if (item.sockets) {

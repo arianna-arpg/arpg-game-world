@@ -93,9 +93,11 @@ export interface VentDwellerSpec {
   /** The window's tail worn as the sinking tell (default
    *  VENT_DWELLER_CFG.sinkSec; capped at sinkShareMax × the window). */
   sinkSec?: number;
-  /** Floated at the breach (the rise). */
+  /** Optional material overrides for the emergence and retreat. */
+  breachFx?: string;
+  sinkFx?: string;
+  /** Legacy caption fields. */
   breachText?: string;
-  /** Floated as it sinks back. */
   sinkText?: string;
   /** Home-vent reach override (VENT_DWELLER_CFG.homeReach). */
   reach?: number;

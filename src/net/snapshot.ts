@@ -1,4 +1,6 @@
 import { instanceDelivery } from '../engine/skills';
+import { SURVIVAL_DISTRESS_TAIL } from '../world/regions';
+import { SKILL_REFUSAL_SEC, SKILL_SCRAMBLE_SEC, type SkillRefusalStamp, type SlotScrambleStamp } from '../render/vis/skillRefusal';
 import { strikeTimingsOf } from '../engine/strikeTiming';
 import { bodyActionPoseOf } from '../engine/bodyAction';
 import type { DamageTextSummary } from '../world/damageText';
@@ -110,6 +112,9 @@ export interface ActorW {
   encounterGroup?: Actor['encounterGroup'];
   encounterCue?: import('../engine/warningCues').EncounterCue;
   afflictionPressure?: import('../engine/afflictionPressure').AfflictionPressure;
+  lastGaspAt?: Record<string, number>;
+  skillRefusal?: SkillRefusalStamp;
+  slotScramble?: SlotScrambleStamp;
   armedCues?: import('../engine/armedCues').ArmedCue[];
   reactiveCue?: import('../engine/combatReadability').ReactiveCue;
   poolCues?: import('../engine/reserveCues').PoolCueRow[];
@@ -188,6 +193,8 @@ export interface ActorW {
   ep?: PartSpec[];
   rarity?: string;
   magicPack?: import('../engine/magicPacks').MagicPackState;
+  eliteAffixes?: string[];
+  eliteGroup?: Actor['eliteGroup'];
   magicPackFrom?: number;
   magicPackPower?: number;
   magicPackRole?: Actor['magicPackRole'];
@@ -595,6 +602,7 @@ export interface StateSnapshot {
   guardians?: import('../engine/guardians').GuardianVisual[];
   creepers?: import('../engine/creepers').CreeperVisual[];
   magicPackEffects?: import('../engine/magicPackMechanics').MagicPackVisual[];
+  eliteEffects?: import('../engine/eliteAffixes').EliteAffixVisual[];
   /** Per-owner terrain grants: replicas draw exactly the host's circles. */
   grantedPockets?: { owner: number; pockets: import('../engine/fieldgrants').GrantedPocket[] }[];
   tick: number;
@@ -723,6 +731,8 @@ export interface StateSnapshot {
    *  dries: the whole-ground common case ships zero bytes (absent == the
    *  pre-evap wire, byte for byte). */
   ev?: EvapW[];
+  /** Dynamic Biome-Wells & Field-Curio doodad reconciliation (20 Hz upsert/retire). */
+  cn?: CurioNetDoodadW[];
   /** THE ENTRY FREEZE's mid-visit wire (World.freezeStandingWater): 1 while a
    *  Deepwinter front holds the host's zone. Join/entry guests already meet
    *  frozen KINDS on the one-shot zone list (the host materializes before
@@ -825,8 +835,19 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.extraParts?.length) w.ep = a.extraParts;
   if (a.rarity) w.rarity = a.rarity;
   if (a.magicPack) w.magicPack = { ...a.magicPack, runtime: undefined };
+  if (a.eliteAffixes?.length) w.eliteAffixes = [...a.eliteAffixes];
+  if (a.eliteGroup) w.eliteGroup = { ...a.eliteGroup };
   w.encounterCue = encounterCueOf(a, world);
   if (a.kind === 'player' && a.statuses.length) w.afflictionPressure = afflictionPressureOf(a);
+  if (a.lastGaspAt) for (const [resource, at] of Object.entries(a.lastGaspAt)) {
+    if (world.time - at < SURVIVAL_DISTRESS_TAIL) (w.lastGaspAt ??= {})[resource] = at;
+  }
+  if (a.skillRefusal && world.time - a.skillRefusal.at < SKILL_REFUSAL_SEC) {
+    w.skillRefusal = { ...a.skillRefusal };
+  }
+  if (a.slotScramble && world.time - a.slotScramble.at < SKILL_SCRAMBLE_SEC) {
+    w.slotScramble = { ...a.slotScramble };
+  }
   const armedCues = armedStatusCues(a);
   if (armedCues.length) w.armedCues = armedCues.map(cue => ({ ...cue }));
   w.reactiveCue = reactiveCueOf(a, world.time);
@@ -1008,6 +1029,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
   return {
     tick, time: world.time, zoneId: world.zone.id,
     magicPackEffects: world.magicPackEffects.map(v => ({ ...v })),
+    eliteEffects: world.eliteEffects.map(v => ({ ...v })),
     satellites: world.satellites.visuals.map(v => ({ ...v })),
     guardArts: world.guardArts.visuals.map(v => ({ ...v })),
     auroras: world.auroras.visuals.map(v => ({ ...v })),
@@ -1128,8 +1150,72 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     lt: liteOf(world),
     fell: fellOf(world),
     ev: evapOf(world),
+    cn: curioNetOf(world),
     dwf: world.frostHeld() ? 1 : undefined,
   };
+}
+
+export interface CurioNetDoodadW {
+  i: string;
+  x: number;
+  y: number;
+  r: number;
+  k: string;
+  rot?: number;
+  t?: number;
+  /** Active dwell invitation & progress [frac, transitKind] for co-op guests. */
+  dw?: [number, string];
+}
+
+function curioNetDwellOf(world: World): Map<Doodad, [number, string]> | undefined {
+  if (!world.springWells.length && !world.fieldCurios.length) return undefined;
+  let map: Map<Doodad, [number, string]> | undefined;
+  const set = (d: Doodad, frac: number, kind: string): void => {
+    (map ??= new Map()).set(d, [Math.round(Math.max(0, Math.min(1, frac)) * 1000) / 1000, kind]);
+  };
+  for (const sw of world.springWells) {
+    if (sw.charges > 0 && world.time >= sw.cooldownUntil) {
+      set(sw.doodad, sw.dwell / 0.55, `well:${sw.def.id}`);
+    }
+  }
+  for (const fc of world.fieldCurios) {
+    if (fc.kind === 'ritual_altar' && fc.ritual && fc.memoState === 1 && !fc.ritual.trialActive) {
+      set(fc.doodad, fc.dwell / 0.85, 'curio:ritual_altar');
+    } else if (fc.kind === 'shallow_grave' && fc.grave?.crowsFlushed && fc.memoState < 2) {
+      set(fc.doodad, fc.dwell / 1.05, 'curio:shallow_grave');
+    } else if (fc.kind === 'alchemist_still' && fc.still && fc.memoState < 2) {
+      set(fc.doodad, fc.dwell / 0.75, 'curio:alchemist_still');
+    } else if (fc.kind === 'weapon_rack' && fc.rack && fc.memoState < 2) {
+      set(fc.doodad, fc.dwell / 0.55, 'curio:weapon_rack');
+    } else if (fc.kind === 'wayfarer_hearth' && fc.hearth && !fc.hearth.lit) {
+      set(fc.doodad, fc.dwell / 0.65, 'curio:wayfarer_hearth');
+    } else if (fc.kind === 'blood_chalice' && fc.chalice && fc.chalice.taps < 3 && world.time >= fc.chalice.cooldownUntil) {
+      set(fc.doodad, fc.dwell / 0.7, 'curio:blood_chalice');
+    } else if (fc.kind === 'sinking_coffer' && fc.coffer?.state === 'sinking') {
+      set(fc.doodad, fc.dwell / 0.65, 'curio:sinking_coffer');
+    }
+  }
+  return map;
+}
+
+function curioNetOf(world: World): CurioNetDoodadW[] | undefined {
+  let out: CurioNetDoodadW[] | undefined;
+  const dwells = curioNetDwellOf(world);
+  for (const d of world.doodads) {
+    if (!d.curioNetId || d.gone) continue;
+    const dw = dwells?.get(d);
+    (out ??= []).push({
+      i: d.curioNetId,
+      x: Math.round(d.pos.x),
+      y: Math.round(d.pos.y),
+      r: Math.round(d.radius * 10) / 10,
+      k: d.kind,
+      ...(d.rot !== undefined ? { rot: Math.round(d.rot * 100) / 100 } : {}),
+      ...(d.tier ? { t: d.tier } : {}),
+      ...(dw ? { dw } : {}),
+    });
+  }
+  return out;
 }
 
 /** The rampage fabric's felled rows (undefined while the ground stands whole
@@ -1285,6 +1371,57 @@ let MINION_OWNER: Actor | null = null;
  *  can never be retired by absence. Keyed to the applied zone: a hop drops
  *  the ledger whole (stale keys can never retire a fresh zone's ground). */
 const EVAP_LEDGER = new WeakMap<World, { zone: string | null; byKey: Map<string, Doodad> }>();
+const CURIO_NET_LEDGER = new WeakMap<World, { zone: string | null; byId: Map<string, Doodad> }>();
+
+function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | undefined): void {
+  let led = CURIO_NET_LEDGER.get(world);
+  if (led && led.zone !== world.appliedZoneId) led = undefined;
+  if (!led && !rows?.length) return;
+  if (!led) {
+    led = { zone: world.appliedZoneId, byId: new Map() };
+    CURIO_NET_LEDGER.set(world, led);
+  }
+  const listed = new Set<string>();
+  let changed = false;
+  for (const row of rows ?? []) {
+    listed.add(row.i);
+    let d = led.byId.get(row.i);
+    if (!d) {
+      d = {
+        pos: { x: row.x, y: row.y },
+        radius: row.r,
+        kind: row.k as Doodad['kind'],
+        curioNetId: row.i,
+        ...(row.rot !== undefined ? { rot: row.rot } : {}),
+        ...(row.t !== undefined ? { tier: row.t } : {}),
+        ...(row.dw ? { curioNetDwell: { frac: row.dw[0], kind: row.dw[1] } } : {}),
+      };
+      world.doodads.push(d);
+      led.byId.set(row.i, d);
+      changed = true;
+    } else {
+      if (d.kind !== row.k || d.radius !== row.r) {
+        d.kind = row.k as Doodad['kind'];
+        d.radius = row.r;
+        changed = true;
+      }
+      d.curioNetDwell = row.dw ? { frac: row.dw[0], kind: row.dw[1] } : undefined;
+    }
+  }
+  for (const [id, d] of led.byId) {
+    if (listed.has(id)) continue;
+    led.byId.delete(id);
+    const di = world.doodads.indexOf(d);
+    if (di !== -1) {
+      world.doodads.splice(di, 1);
+      changed = true;
+    }
+  }
+  if (changed) {
+    world.markDoodadsChanged();
+    world.rebuildClientTerrain();
+  }
+}
 
 /** Converge the client's drying ground on the host's rows (the wells idiom —
  *  mint/restate/retire; idempotent, self-healing at 20 Hz). A free function,
@@ -1411,6 +1548,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     // THE EVAPORATING GROUND — same idiom, same guard: the guest's drying
     // pieces shrink and retire exactly where (and as fast as) the host's do.
     applyNetEvap(world, snap.ev);
+    applyNetCurioDoodads(world, snap.cn);
     // THE ENTRY FREEZE's mid-visit wire — same guard: while the host's front
     // holds this zone (dwf), run the SAME registry swap the host ran over our
     // own replicated doodads, so a guest standing in a zone the marching
@@ -1529,10 +1667,15 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     }
     a.rarity = aw.rarity as Actor['rarity'];
     a.magicPack = aw.magicPack ? { ...aw.magicPack } : undefined;
+    a.eliteAffixes = aw.eliteAffixes ? [...aw.eliteAffixes] : undefined;
+    a.eliteGroup = aw.eliteGroup ? { ...aw.eliteGroup } : undefined;
     a.encounterGroup = aw.encounterGroup ? { ...aw.encounterGroup } : undefined;
     const encounter = encounterPose(pa?.encounterCue, aw.encounterCue, alpha);
     a.encounterCue = encounter && { ...encounter };
     a.afflictionPressure = aw.afflictionPressure ? { ...aw.afflictionPressure } : undefined;
+    a.lastGaspAt = aw.lastGaspAt ? { ...aw.lastGaspAt } : undefined;
+    a.skillRefusal = aw.skillRefusal ? { ...aw.skillRefusal } : undefined;
+    a.slotScramble = aw.slotScramble ? { ...aw.slotScramble } : undefined;
     a.armedCues = aw.armedCues?.map(cue => ({ ...cue }));
     a.reactiveCue = aw.reactiveCue ? { ...aw.reactiveCue, volatile: aw.reactiveCue.volatile ? { ...aw.reactiveCue.volatile } : undefined } : undefined;
     a.poolCues = aw.poolCues?.map(row => ({ ...row })) ?? [];
@@ -1668,6 +1811,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     cosmeticLoadout: sanitizeCosmeticLoadout(p.cosmeticLoadout) }));
 
   world.magicPackEffects = (snap.magicPackEffects ?? []).map(v => ({ ...v }));
+  world.eliteEffects = (snap.eliteEffects ?? []).map(v => ({ ...v }));
   world.satellites.visuals = (snap.satellites ?? []).map(v => ({ ...v }));
   world.guardArts.visuals = (snap.guardArts ?? []).map(v => ({ ...v }));
   world.auroras.visuals = (snap.auroras ?? []).map(v => ({ ...v }));
@@ -1870,6 +2014,8 @@ export interface ExitW {
 }
 export interface ZoneMsg {
   zoneId: string; name: string; level: number;
+  /** Monotonic host seamless surface epoch — constant across seamless border crossings & neighbor mounts. */
+  surfaceEpoch?: number;
   tiers?: ZoneDef['tiers'];
   /** Baked regional identity for the current locale, optional on old peers. */
   journey?: CourseJourney;
@@ -1932,6 +2078,7 @@ export function serializeZone(world: World): ZoneMsg {
   const zoneAnnexSpecs = cs ? cs.zoneAnnexSpecs : world.zoneAnnexSpecs;
   return {
     zoneId: world.zone.id, name: world.zone.name, level: world.zone.level,
+    ...(world.seamlessSurfaceActive ? { surfaceEpoch: world.seamless!.surfaceEpoch } : {}),
     tiers: world.zone.tiers && structuredClone(world.zone.tiers),
     ...(world.zone.locale ? { locale: structuredClone(world.zone.locale) } : {}),
     ...(world.zone.complex ? { complex: structuredClone(world.zone.complex) } : {}),
@@ -1954,7 +2101,7 @@ export function serializeZone(world: World): ZoneMsg {
     // Pooled LIGHTWELLS are excluded on purpose: they ride the per-tick
     // wells channel EXCLUSIVELY (a copy here would arrive stateless and
     // duplicate the reconciled one).
-    doodads: world.doodads.filter(d => !d.well && !world.titans.owns(d)).map(d => ({
+    doodads: world.doodads.filter(d => !d.well && !d.curioNetId && !world.titans.owns(d)).map(d => ({
       p: v2(d.pos), r: d.radius, kind: d.kind, tier: d.tier || undefined, dir: d.dir, shallow: d.shallow, rot: d.rot,
       adorn: d.adorn, door: d.door, hitbox: d.hitbox, hollow: d.hollow, annex: d.annex,
       wild: d.wild, fall: d.fall,
@@ -1973,13 +2120,19 @@ export function serializeZone(world: World): ZoneMsg {
 
 /** Client: rebuild the render terrain from a host zone message. */
 export function applyZone(world: World, msg: ZoneMsg): void {
-  if (world.appliedZoneId !== msg.zoneId) {
+  const sameSeamlessSurface = !!msg.arena.boundless
+    && msg.surfaceEpoch !== undefined
+    && msg.surfaceEpoch === world.clientSurfaceEpoch;
+  if (world.appliedZoneId !== msg.zoneId && !sameSeamlessSurface) {
     world.drops = []; world.orbs = []; world.remnants = []; world.corpses = [];
     world.deathBursts = []; world.flashes = []; world.projectiles = [];
     for (const actor of world.actors) if (actor.feedingCues) actor.feedingCues = { gains: [] };
   }
-  world.remoteSkillTethers = [];
-  world.remoteSkillFields = []; // discard the previous room's telegraphs immediately
+  if (!sameSeamlessSurface) {
+    world.remoteSkillTethers = [];
+    world.remoteSkillFields = []; // discard the previous room's telegraphs immediately
+  }
+  world.syncClientSurfaceEpoch(msg.arena.boundless ? msg.surfaceEpoch : undefined);
   world.arena.w = msg.arena.w; world.arena.h = msg.arena.h; world.arena.shape = msg.arena.shape;
   world.arena.boundless = !!msg.arena.boundless;
   // THE COMPOSITE BOUND: adopt the host's pieces whole (fresh objects), then

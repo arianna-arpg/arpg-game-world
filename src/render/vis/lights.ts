@@ -132,6 +132,9 @@ export class LightLayer {
       g.sig = Math.imul(g.sig ^ (Math.round(d.pos.x * 8) | 0), 16777619) >>> 0;
       g.sig = Math.imul(g.sig ^ (Math.round(d.pos.y * 8) | 0), 16777619) >>> 0;
       g.sig = Math.imul(g.sig ^ (Math.round(d.radius * 8) | 0), 16777619) >>> 0;
+      for (let ki = 0; ki < d.kind.length; ki++) {
+        g.sig = Math.imul(g.sig ^ d.kind.charCodeAt(ki), 16777619) >>> 0;
+      }
       g.items.push(d);
     }
 
@@ -307,9 +310,18 @@ export class LightLayer {
       if (!storyPointVisible(world, o.pos, oTier, stacks)) continue;
       push(o.pos.x, o.pos.y, r, ORB_DEFS[o.kind].color, oi, o, undefined, 'orbs', oTier);
     }
-    // GLOWING BODIES (MonsterDef.light — the firefly fabric)
+    // GLOWING BODIES (MonsterDef.light — the firefly fabric) + CAROMING COMETS:
+    // kin that carry their own lamp join the persistent light field alongside
+    // the hero's lantern. Dead bodies shed nothing; a concealed body
+    // (StatusDef.conceals — the swallowed) keeps its light swallowed too.
     for (const a of world.actors) {
       if (a.dead) continue;
+      if ((a.caromRun || a.statuses.some(s => s.id === 'caroming')) && 0.78 >= minIntensity) {
+        const cr = 175 + Math.min(5, a.caromRun?.bounces ?? 0) * 18;
+        if (inView(a.pos.x, a.pos.y, cr) && storyPointVisible(world, a.pos, a.tier, stacks)) {
+          push(a.pos.x, a.pos.y, cr, '#8ad0e8', 0.78, undefined, undefined, 'projectiles', a.tier);
+        }
+      }
       // THE CARRIED LAMP at actor grain first (Actor.carriedLamp — a lantern
       // handed to ONE body by a fabric: the terrace pilgrim), then the kind's
       // own lamp (MonsterDef.light). Same LightSpec, same breath.

@@ -1,6 +1,10 @@
 import { MEMORY_BANNER_CFG, type MemoryBannerMotif } from '../data/memoryBanners';
+import { FOUNDATIONAL_ARTS_CFG } from '../data/foundationalArts';
 import type { MemoryUnlockDef } from '../data/memoryUnlocks';
+import { SKILLS } from '../data/skills';
 import type { Account } from '../meta/account';
+import { foundationalRepertoireSummary, nextFoundationalGoals } from '../meta/foundationalArts';
+import { ownedUnlockById } from '../meta/unlocks';
 import {
   activeMemoryBanners,
   bannerProgress,
@@ -223,6 +227,52 @@ export function vaultBannerAltarHtml(args: VaultBannerAltarRenderArgs): string {
       ${resonanceHtml}
       ${showcaseHtml}
     </div>
+  </section>`;
+}
+
+/** Compact Wayfarer's Repertoire progress strip rendered on the Vault's Memories & Power shelf. */
+export function foundationalRepertoireVaultHtml(
+  account: Account,
+  ledgerView?: Readonly<Record<string, number>>,
+): string {
+  const owned = ownedUnlockById(account);
+  const summary = foundationalRepertoireSummary(account, ledgerView, owned);
+  if (summary.total <= 0) return '';
+  const pct = Math.round((summary.unlocked / summary.total) * 100);
+  if (summary.completed) {
+    return `<section class="mb-repertoire complete" aria-label="Wayfarer's Repertoire">
+      <div class="mb-rep-head">
+        <span class="mb-rep-badge">✦ Wayfarer's Repertoire Complete (${summary.unlocked}/${summary.total})</span>
+        <span class="mb-rep-sub">All ${summary.total} early-journey Foundational Arts are permanently unlocked.</span>
+        <button type="button" class="mb-rep-btn" data-open-foundations>View in Codex</button>
+      </div>
+    </section>`;
+  }
+  const upcoming = nextFoundationalGoals(account, FOUNDATIONAL_ARTS_CFG.vaultPreviewCount, ledgerView);
+  const rowsHtml = upcoming.map(item => {
+    const s = SKILLS[item.skillId];
+    const rowPct = Math.round(item.frac * 100);
+    const statusLabel = item.readyToRecall ? 'Ready to recall' : item.progressText;
+    return `<div class="mb-rep-goal" title="${esc(s?.description ?? '')}">
+      <span class="mb-rep-icon" style="color:${esc(s?.color ?? '#c8aa73')}">${s ? skillIconSvg(s, 20) : '✦'}</span>
+      <span class="mb-rep-copy">
+        <span class="mb-rep-line"><b>${esc(s?.name ?? item.skillId)}</b><small>${esc(statusLabel)}</small></span>
+        <span class="mb-rep-desc">${esc(item.def.summary)}</span>
+        <span class="mb-rep-meter"><i style="width:${rowPct}%"></i></span>
+      </span>
+    </div>`;
+  }).join('');
+
+  return `<section class="mb-repertoire" aria-label="Wayfarer's Repertoire">
+    <div class="mb-rep-head">
+      <div>
+        <div class="mb-rep-title">Wayfarer's Repertoire · <span>${summary.unlocked} / ${summary.total} Foundational Arts Unlocked</span></div>
+        <p class="mb-rep-sub">Earned free in a single run (never drawn from paid Vault Banners): fulfill a goal, then recall a newly gained matching triad Memory in that run to claim &amp; unlock the Art.</p>
+      </div>
+      <button type="button" class="mb-rep-btn" data-open-foundations>View All ${summary.total} Goals</button>
+    </div>
+    <div class="mb-rep-bar"><i style="width:${pct}%"></i></div>
+    <div class="mb-rep-grid">${rowsHtml}</div>
   </section>`;
 }
 

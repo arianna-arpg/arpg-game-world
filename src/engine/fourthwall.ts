@@ -54,6 +54,9 @@
 /** One frame in world units: camera top-left + view dims. */
 export interface ViewRect { x: number; y: number; w: number; h: number }
 
+/** Which rim(s) of the governing frame a reflection struck. */
+export type FrameEdge = 'L' | 'R' | 'T' | 'B';
+
 export const FOURTH_WALL_CFG = {
   /** THE FALLBACK half-dims (world units): the synthetic frame that stands
    *  in wherever no drawn frame governs — headless sim, probes, enemy
@@ -77,7 +80,7 @@ export const FOURTH_WALL_CFG = {
     /** Per-victim re-hit clock, seconds (CaromDelivery.rehit overrides). */
     rehitSec: 0.55,
     /** Contact reach past the two bodies' own radii, units. */
-    contactPad: 2,
+    contactPad: 6,
     /** An axis whose achieved step fell under this fraction of its asked
      *  step was BLOCKED by standing world — flip that velocity component
      *  (the wall rebound). */
@@ -85,27 +88,83 @@ export const FOURTH_WALL_CFG = {
     /** Judge an axis only when it asked at least this much travel — a
      *  near-tangent glide is not a wall. Units. */
     blockedMin: 0.05,
+    /** Speed escalation per wall/frame ricochet (+10% per bank). */
+    bounceSpeedPct: 0.10,
+    /** Damage escalation per wall/frame ricochet (+12% per bank). */
+    bounceDamagePct: 0.12,
+    /** Maximum ricochet escalation stacks (caps speed +50%, damage +60%). */
+    maxBounceStacks: 5,
+    /** Kinetic comet-blast splash radius around each enemy impact, units. */
+    blastRadius: 72,
+    /** Secondary splash damage multiplier for nearby enemies caught in the blast. */
+    blastDamageScale: 0.65,
+    /** Subtle bank-shot target magnetism half-angle (radians, ≈18°). */
+    magnetArcRad: 0.32,
+    /** Maximum search distance for bank-shot target magnetism, units. */
+    magnetRange: 580,
+    /** Screen-shake impulses (local heroes only). */
+    shakeLaunch: 2.4,
+    shakeBank: 1.9,
+    shakeBankStep: 0.35,
+    shakeHit: 2.4,
+    shakeHitStep: 0.25,
+    shakeEnd: 1.0,
+    /** Lifetime of reactive screen-edge ripple cues, seconds. */
+    bankCueLife: 0.44,
+    /** Bounded cap on concurrent screen-edge ripple cues. */
+    maxBankCues: 8,
   },
 };
 
 /** THE ONE REFLECTION: bank a heading off the inside of `rect`. Returns the
- *  corrected position + heading when the body (radius `r`) pressed past a
- *  wall, or null when it stayed clear. Component flip + clamp — a corner
- *  flips both axes in the same call, honestly. A rect too small to hold the
- *  body degenerates to its center line and still terminates. */
+ *  corrected position + heading + struck edges when the body (radius `r`)
+ *  pressed past a wall, or null when it stayed clear. Component flip + clamp
+ *  — a corner flips both axes in the same call, honestly. A rect too small
+ *  to hold the body degenerates to its center line and still terminates. */
 export function frameReflect(
   x: number, y: number, dir: number, r: number, rect: ViewRect, pad = 0,
-): { x: number; y: number; dir: number } | null {
+): { x: number; y: number; dir: number; edges: FrameEdge[] } | null {
   let dx = Math.cos(dir), dy = Math.sin(dir);
   const loX = rect.x + r + pad, hiX = rect.x + rect.w - r - pad;
   const loY = rect.y + r + pad, hiY = rect.y + rect.h - r - pad;
   const midX = (loX + hiX) / 2, midY = (loY + hiY) / 2;
   let nx = x, ny = y, hit = false;
-  if (nx < loX) { nx = loX <= hiX ? loX : midX; if (dx < 0) dx = -dx; hit = true; }
-  else if (nx > hiX) { nx = loX <= hiX ? hiX : midX; if (dx > 0) dx = -dx; hit = true; }
-  if (ny < loY) { ny = loY <= hiY ? loY : midY; if (dy < 0) dy = -dy; hit = true; }
-  else if (ny > hiY) { ny = loY <= hiY ? hiY : midY; if (dy > 0) dy = -dy; hit = true; }
-  return hit ? { x: nx, y: ny, dir: Math.atan2(dy, dx) } : null;
+  const edges: FrameEdge[] = [];
+  if (nx < loX) { nx = loX <= hiX ? loX : midX; if (dx < 0) dx = -dx; hit = true; edges.push('L'); }
+  else if (nx > hiX) { nx = loX <= hiX ? hiX : midX; if (dx > 0) dx = -dx; hit = true; edges.push('R'); }
+  if (ny < loY) { ny = loY <= hiY ? loY : midY; if (dy < 0) dy = -dy; hit = true; edges.push('T'); }
+  else if (ny > hiY) { ny = loY <= hiY ? hiY : midY; if (dy > 0) dy = -dy; hit = true; edges.push('B'); }
+  return hit ? { x: nx, y: ny, dir: Math.atan2(dy, dx), edges } : null;
+}
+
+/** Deterministic pinball bank-shot magnetism: if a live target lies within
+ *  `arcRad` of the reflected heading `dir` and within `range`, steer cleanly
+ *  toward the nearest such target so bank shots snap into packs instead of
+ *  skimming past empty air. Pure geometry, zero RNG. */
+export function caromMagnetDir(
+  x: number, y: number, dir: number,
+  targets: Iterable<{ pos: { x: number; y: number }; dead?: boolean; untargetable?: boolean }>,
+  arcRad: number, range: number,
+): number {
+  if (!(arcRad > 0) || !(range > 0)) return dir;
+  const maxD2 = range * range;
+  let bestD2 = maxD2;
+  let bestDir = dir;
+  for (const t of targets) {
+    if (t.dead || t.untargetable) continue;
+    const dx = t.pos.x - x, dy = t.pos.y - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < 16 || d2 >= bestD2) continue;
+    const ang = Math.atan2(dy, dx);
+    let diff = ang - dir;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) <= arcRad) {
+      bestD2 = d2;
+      bestDir = ang;
+    }
+  }
+  return bestDir;
 }
 
 /** The rect's center — the camera's pin while a lock holds. */

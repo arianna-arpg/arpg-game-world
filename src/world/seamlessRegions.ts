@@ -1193,7 +1193,8 @@ export class SeamlessAtlasLayout {
         const maxY = Math.max(p0.y, p1.y) + padBox;
         compactInPlace(liveDoodads, d => {
           if (d.pos.x < minX || d.pos.x > maxX || d.pos.y < minY || d.pos.y > maxY) return true;
-          if (d.door || d.anchor || d.kind === 'chasm' || d.kind === 'bridge' || d.kind === 'rotten_bridge'
+          if (d.door || d.anchor || d.curioNetId || d.curioCoverId || d.curioStrikeId || d.hollow || d.annex
+            || d.kind === 'chasm' || d.kind === 'bridge' || d.kind === 'rotten_bridge'
             || d.kind === 'road' || d.kind === 'lantern_post' || d.kind === 'banner_post' || d.kind === 'signpost'
             || d.kind === 'bounty_board' || d.kind === 'harbor_board' || d.kind === 'dock') return true;
           const proj = clamp(((d.pos.x - p0.x) * vx + (d.pos.y - p0.y) * vy) / l2, 0, 1);
@@ -1552,7 +1553,8 @@ export class SeamlessAtlasLayout {
       const minY = Math.min(sA.y, eB.y) - padBox, maxY = Math.max(sA.y, eB.y) + padBox;
       compactInPlace(liveDoodads, d => {
         if (d.pos.x < minX || d.pos.x > maxX || d.pos.y < minY || d.pos.y > maxY) return true;
-        if (d.door || d.kind === 'road' || d.kind === 'lantern_post' || d.kind === 'banner_post' || d.kind === 'signpost') return true;
+        if (d.door || d.anchor || d.curioNetId || d.curioCoverId || d.curioStrikeId || d.hollow || d.annex
+          || d.kind === 'road' || d.kind === 'lantern_post' || d.kind === 'banner_post' || d.kind === 'signpost') return true;
         const proj = clamp(((d.pos.x - sA.x) * vx + (d.pos.y - sA.y) * vy) / l2, 0, 1);
         const cx = sA.x + vx * proj, cy = sA.y + vy * proj;
         const dx = d.pos.x - cx, dy = d.pos.y - cy;

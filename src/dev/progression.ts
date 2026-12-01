@@ -1,6 +1,7 @@
 import type { World } from '../engine/world';
 import type { Account } from '../meta/account';
 import { CONTAINER_DEFS, RELIQUARY_ID } from '../data/containers';
+import { FOUNDATIONAL_ART_GOALS } from '../data/foundationalArts';
 import { POWER_PROGRESSION, odysseyMilestoneKey } from '../data/powerProgression';
 import { RELIQUARY_CFG } from '../data/reliquary';
 import { memoryCatalog, memoryKey, type MemoryCandidate } from '../meta/memoryUnlocks';
@@ -22,6 +23,7 @@ export interface DevProgressionDef {
   ledger?: Record<string, number>;
   features?: readonly string[];
   memories?: MemoryCandidate[];
+  foundationalSkills?: readonly string[];
 }
 
 export const devProgressionReceipt = (id: string): string => `dev_progression:${id}`;
@@ -62,6 +64,14 @@ export function devProgressionCatalog(): DevProgressionDef[] {
   rows.push({ id: 'reliquary:attunement', label: 'Reliquary Empowerment lesson', group: 'Containers',
     description: 'Expose the ordinary empowerment investments in the Vault; no ranks or currency are granted.',
     requires: [containerId(RELIQUARY_ID, 0)], ledger: { [RELIQUARY_CFG.attunement]: 1 } });
+  rows.push({
+    id: 'foundational:repertoire',
+    label: "Wayfarer's Repertoire (all 24 Foundational Arts)",
+    group: 'Account milestones',
+    core: true,
+    description: 'Unlock all 24 early-journey Foundational Arts permanently without fabricating combat or quest ledger counters.',
+    foundationalSkills: FOUNDATIONAL_ART_GOALS.map(g => g.skillId),
+  });
   for (const memory of memoryCatalog()) rows.push({
     id: `memory:${memoryKey(memory.kind, memory.id)}`, label: memory.name, group: 'Memory awakenings',
     description: `Discover and awaken this ${memory.kind} for the account, including its configured secondary mechanics. Does not create an item or grant levels.`,
@@ -79,6 +89,7 @@ export function devProgressionOwned(a: Account, row: DevProgressionDef,
     && (row.memories ?? []).every(m => a.memorySecondary.has(memoryKey(m.kind, m.id))
       && (m.kind !== 'skill' || a.memoryProven.has(memoryKey(m.kind, m.id)))
       && (m.kind === 'skill' ? a.unlockedSkills : a.unlockedSupports).has(m.id))
+    && (row.foundationalSkills ?? []).every(sid => a.unlockedSkills.has(sid) && a.explicitSkillUnlocks.has(sid))
     && (row.requires ?? []).every(id => {
       const parent = catalog.find(r => r.id === id);
       return !!parent && devProgressionOwned(a, parent, catalog, path);
@@ -112,6 +123,10 @@ export function applyDevProgression(w: World, ids: readonly string[],
       if (m.kind === 'skill') w.account.explicitSkillUnlocks.add(m.id);
       w.account.memorySecondary.add(memoryKey(m.kind, m.id));
       if (m.kind === 'skill') w.account.memoryProven.add(memoryKey(m.kind, m.id));
+    }
+    for (const sid of row.foundationalSkills ?? []) {
+      w.account.unlockedSkills.add(sid);
+      w.account.explicitSkillUnlocks.add(sid);
     }
     w.account.ledger[devProgressionReceipt(row.id)] = 1;
     changed++;

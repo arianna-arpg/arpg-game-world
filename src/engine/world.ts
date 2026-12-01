@@ -1,5 +1,6 @@
 import { noteSupportFired, noteSupportStat } from './supportPresentation';
 import { DOOR_MOTION_SECONDS, worldMoment } from '../data/worldMoments';
+import { SKILL_REFUSAL_SEC, type SkillRefusalKind } from '../render/vis/skillRefusal';
 import { FrameArts, frameOf } from './frameArts';
 import { PERF_SLABS, SIM_SLAB_IDX, perfSlabsAddSim, perfSlabsSampleEntities } from './perfSlabs';
 import { SECONDARY_LOOKS } from '../data/secondaryVisuals';
@@ -112,7 +113,7 @@ import { DiscIndex } from './spatial';
 import { ReplenishmentClocks, replenishingDelivery, replenishShape, replenishmentActive } from './replenishment';
 import { ActorGrid } from './actorGrid';
 import { erraticTurn, spinOffset, weaveOffset, weaveVel } from './flight';
-import { FOURTH_WALL_CFG, type ViewRect, fallbackRect, frameReflect, rectCenter } from './fourthwall';
+import { FOURTH_WALL_CFG, type ViewRect, type FrameEdge, caromMagnetDir, fallbackRect, frameReflect, rectCenter } from './fourthwall';
 import { supportFamily } from './supportCensus';
 import { triggerBankThreshold, overchargeStageCap, channelSpoolBank, gatheredCast, canPlantSkillTotem, echoableSkill, echoCapacity, strikeEchoFlights, constructCapacity, graftConstructBaseCap } from './supportBanks';
 import { mod, type AttributeId, type Attributes, type ConditionId, type DamageType, type Modifier, type SkillTag } from './stats';
@@ -351,6 +352,25 @@ import { passiveRefund } from './passiveRefund';
 import { QUEST_CATEGORY_CAPS, DEFAULT_QUEST_CATEGORY, questStandingLine, type QuestCategory, type QuestStanding } from '../quests/types';
 import { Rng, rollSeed, withSeededRandom } from '../core/rng';
 import { ALTARS, INTERACT_PLACE_CFG, SHRINES, type AltarDef, type ShrineDef } from '../data/shrines';
+import { addedDamageStat } from './stats';
+import type { SpringWellSite } from './wells';
+import type { FieldCurioSite, TreasureCritterRuntime } from './fieldCurios';
+import {
+  bootFieldCurios,
+  bootSpringWells,
+  curioDwellTargets,
+  onCurioBrittlePopped,
+  onCurioCoatedHit,
+  onCurioDoodadStruck,
+  onCurioFlaskSipped,
+  onTreasureCritterDamaged,
+  onTreasureCritterKilled,
+  persistedCurioMemoState,
+  updateFieldCurios,
+  updateSpringWells,
+  wellDwellTargets,
+  type ZoneActivitiesHost,
+} from './zoneActivitiesRuntime';
 import { WorldSim } from '../world/sim';
 import { patronFaction, biomesForFaction, biomeEventDensity, biomeSpacing, BIOMES, BIOME_FIELD, OCEAN_BIOME } from '../world/biomes';
 import { boundaryGateOf } from '../data/boundaryGates';
@@ -412,7 +432,7 @@ import {
   type LiteCond, type LiteKind, type LitePocket, type LiteRegenSpec, type LiteSwarmRow,
 } from './lite';
 import {
-  GRAB_CFG, GRAB_MARKER, GRAB_VERB_LABEL, grabHolderMove, grabHoldBounds,
+  GRAB_CFG, GRAB_MARKER, grabHolderMove, grabHoldBounds,
   grabRefusal, grabSeatPos, LEDGER_SEIZED, struggleRate,
   type GrabHandoffSpec, type GrabSpec, type GrabThrowSpec, type GrabVerb,
 } from './grab';
@@ -537,7 +557,8 @@ import { gateOf } from '../packages/weighting';
 import { courtLord, courtLordForZone } from '../packages/courts';
 import type { ActiveEncounter, BoroughRuntime, VeilKnot } from './encounter';
 import { boroughVendorWeights, townResidentsHere, noteSoulsSheltered } from '../data/boroughs';
-import { rollRarity, rarityMods, RARITY_DEFS, type MonsterRarity } from './rarity';
+import { rollAmbientRarity, rarityTierMods, RARITY_DEFS, CHAMPION_MIN_LEVEL, type MonsterRarity } from './rarity';
+import { rollEliteAffixes, commanderAffixOf, applyEliteAffixes, clearEliteAffixes, bindEliteRetinue, eliteAffixDeath, stepEliteAffixes, eliteAffixThreatTo, readEliteAffixes, type EliteAffixVisual } from './eliteAffixes';
 import { magicPackPool, magicPackSize, magicPackMinimum, rollMagicPack, readMagicPack, updateMagicPacks, magicPackDeath, type MagicPackState } from './magicPacks';
 import { MAGIC_PACKS, MAGIC_PACK_CFG } from '../data/magicPacks';
 import { encounterGroupContext, rollEncounterGroup, planEncounterGroup, applyEncounterGroup,
@@ -545,7 +566,7 @@ import { encounterGroupContext, rollEncounterGroup, planEncounterGroup, applyEnc
   type EncounterGroupSpawnOptions } from './encounterGroups';
 import { ENCOUNTER_GROUPS, ENCOUNTER_GROUP_CFG } from '../data/encounterGroups';
 import { updateEncounterCombat } from './encounterCombat';
-import { stepMagicPackMechanics, type MagicPackVisual } from './magicPackMechanics';
+import { stepMagicPackMechanics, magicPackThreatTo, type MagicPackVisual } from './magicPackMechanics';
 import { Satellites } from './satellites';
 import type { CarriedEffectContext } from './carriedEffects';
 import { Auroras } from './auroras';
@@ -599,8 +620,20 @@ import { planSkillSlots, rememberSkillSlot } from '../meta/skillSlotMemory';
 // CONSTRUCTION (unlocks.ts → vendors.ts touches world only type-wise; no
 // runtime cycle).
 import {
-  allUnlockables, catalogClassLevelMilestones, catalogLevelMilestones, isUnlockOwned, settleClassUnlocks,
+  allUnlockables, catalogClassLevelMilestones, catalogLevelMilestones, isUnlockOwned, ownedUnlockById, settleClassUnlocks,
 } from '../meta/unlocks';
+import {
+  LEDGER_RUN_WILD_ZONES,
+  runTriadLevelKey,
+  type FoundationalTriad,
+} from '../data/foundationalArts';
+import {
+  armedSeqBoundsForRecall,
+  claimNextFoundationalArtForTriad,
+  classPrimaryTriad,
+  skillTriadOf,
+  syncArmedFoundationalGoals,
+} from '../meta/foundationalArts';
 import { CLASS_WEB_CFG } from '../data/classTiers';
 import {
   modeById, resurrectFee, stageOf, DEFAULT_MODE_ID, FADE_DEFAULTS,
@@ -2770,6 +2803,9 @@ export interface BossRun {
 interface ZoneEnemyMemo {
   encounterGroup?: EncounterGroupState;
   magicPack?: MagicPackState;
+  eliteAffixes?: string[];
+  eliteGroup?: { id: number; leader?: 1; slot: number };
+  eliteStreamDraws?: number;
   movementTether?: MovementTetherState;
   defId: string;
   level: number;
@@ -2861,6 +2897,10 @@ interface ZoneMemory {
    *  placement order (1 = the rite was armed — shattered stays shattered;
    *  objective-independent, the occSprung idiom). */
   harvestSpent?: number[];
+  /** Biome-Morphing Wells remaining charges (0..2) in placement order. */
+  springWellCharges?: number[];
+  /** Field Curio lifecycle codes (0 = untouched, 1 = uncovered, 2 = spent). */
+  fieldCurioStates?: number[];
   /** THE REGROWTH CYCLE's authored clock (World.updateCharRegrowth — the
    *  Scald Basin's Char): the world time this zone's authored burn ground
    *  was born; ash → flush → meadow age off it, so a walked Char zone is
@@ -4174,6 +4214,11 @@ export class World {
   altars: Altar[] = [];
   private nextAltarUid = 0;
   chests: Chest[] = [];
+  springWells: SpringWellSite[] = [];
+  fieldCurios: FieldCurioSite[] = [];
+  treasureCritters: TreasureCritterRuntime[] = [];
+  private lastStrikeContext: { actor: Actor; inst: SkillInstance; time: number } | null = null;
+  private zoneActivitiesHostCache: ZoneActivitiesHost | null = null;
   /** Sacrificial Fonts: merge gems, convert Ability Essence, unmake tree
    *  picks (the M-ECON recipes — fontMergeSkill/fontConvertEssence/
    *  fontResetTree; the old gems→points lane died with the point economy). */
@@ -4612,7 +4657,10 @@ export class World {
   readonly seamlessAwakeActors: Actor[] = [];
   private seamlessHasSegmented = false;
   private seamlessHasActiveMagicPack = false;
-  stagingSeamlessMount: { localExits: (Vec2 | undefined)[]; entryLocal: Vec2 } | null = null;
+  private seamlessHasActiveEliteAffixes = false;
+  clientSurfaceEpoch?: number;
+  private clientSurfaceTokenObj: object | null = null;
+  stagingSeamlessMount: { localExits: (Vec2 | undefined)[]; entryLocal: Vec2; seamClearPoints?: Vec2[] } | null = null;
   private stagedLiteHearts: Vec2[] = [];
 
   hasSegmentedActor(): boolean { return this.seamlessHasSegmented; }
@@ -4621,8 +4669,33 @@ export class World {
     return !!this.seamless?.active && !this.stagingSeamlessMount;
   }
 
+  syncClientSurfaceEpoch(epoch: number | undefined): void {
+    if (epoch === undefined) {
+      this.clientSurfaceEpoch = undefined;
+      this.clientSurfaceTokenObj = null;
+      return;
+    }
+    if (this.clientSurfaceEpoch !== epoch || !this.clientSurfaceTokenObj) {
+      this.clientSurfaceEpoch = epoch;
+      this.clientSurfaceTokenObj = {};
+    }
+  }
+
   get groundCacheToken(): object | undefined {
-    return this.seamlessSurfaceActive ? this.seamless!.groundCacheToken : undefined;
+    if (this.seamlessSurfaceActive) return this.seamless!.groundCacheToken;
+    if (this.arena.boundless && this.clientSurfaceTokenObj) return this.clientSurfaceTokenObj;
+    return undefined;
+  }
+
+  regionDefAt(pos?: Vec2, fallbackRegionId?: string): ZoneDef {
+    if (this.seamlessSurfaceActive) {
+      if (fallbackRegionId && this.zoneMap[fallbackRegionId]) return this.zoneMap[fallbackRegionId];
+      if (pos) {
+        const rid = this.seamless!.regionIdAt(pos.x, pos.y);
+        if (rid && this.zoneMap[rid]) return this.zoneMap[rid];
+      }
+    }
+    return this.zone;
   }
 
   constructor(account: Account, manifest: ExpeditionManifest, opts?: { seamless?: boolean }) {
@@ -4948,6 +5021,9 @@ export class World {
    *  boot degrades to the fallback instead of yanking stale walls around. */
   viewFrame: ViewRect | null = null;
   viewFrameAt = -1;
+  /** Paint-only reactive rim ripples recorded when a player-team comet banks
+   *  off the governing frame's edge. Read by drawFrameCage; zero gameplay effect. */
+  frameBankCues: { x: number; y: number; edges: FrameEdge[]; at: number; bounces: number; color: string }[] = [];
 
   /** THE PUBLISH: the renderer hands back the drawn frame each rAF. */
   publishViewFrame(x: number, y: number, w: number, h: number): void {
@@ -5014,6 +5090,9 @@ export class World {
       this.movementMoment(a, inst, 'arrive');
       this.moveBlast(a, inst, a.pos);
       this.dropLingerField(a, inst, a.pos);
+      if (a === this.player || this.couchHeroes().includes(a)) {
+        this.shake = Math.max(this.shake, FOURTH_WALL_CFG.carom.shakeEnd);
+      }
     }
   }
 
@@ -5293,7 +5372,7 @@ export class World {
     if (!seat || seat.home) return;         // brains have no seat; away seats press the convert face
     if (target.team !== 'enemy' || target.dead) return;
     const why = possessRefusal(target, spec);
-    if (why) { this.failNote(caster, inst.def.id + ':possess', why); return; }
+    if (why) { this.refuseSkill(caster, inst, 'target', target.pos, target.tier); return; }
     const tags = skillContextTags(inst, grantedTags(inst));
     const extra = instanceMods(inst);
     const durMul = caster.sheet.get('possessDuration', tags, extra);
@@ -5347,7 +5426,6 @@ export class World {
       mintedForm: true,
     };
     this.seatEmbody(seat, form, ride, possessPowerFactor(shift, 'shift', powBonus), 0, inst);
-    this.text(vec(form.pos.x, form.pos.y - form.radius - 12), def.name + '!', '#b8d8a8', 14);
     this.flashes.push({
       fx: worldMoment('shapeshift'), recoveryCueTier: form.tier,
       pos: vec(form.pos.x, form.pos.y), radius: form.radius + 14,
@@ -5672,7 +5750,8 @@ export class World {
    *  profile plus opt-in escalating mechanics (Fractures, Breaches/Extractions,
    *  risk-reward Altars, Bounty Marks, Event Apexes, and Elite/Boss ranks). */
   contentLootProfile(actor?: Actor, at?: Vec2): { bounty: number; potency: number } {
-    const base = this.zoneLootProfile(this.zone);
+    const ownerZone = this.regionDefAt(at ?? actor?.pos, actor?.homeRegionId);
+    const base = this.zoneLootProfile(ownerZone);
     let { bounty, potency } = base;
     const ev = DROP_CFG.eventPotency;
     const pos = at ?? actor?.pos;
@@ -5796,7 +5875,7 @@ export class World {
       && this.nemesisActive() && Math.random() < NEMESIS_CFG.mercFelledChance) {
       const saga = touchSaga(this.account, seat.merc.name);
       const n = formNemesis(saga, killer.defId!, killer.faction ?? '', 'felled_hireling', Math.random,
-        { name: this.distinctNameOf(killer), bornRarity: killer.rarity });
+        { name: this.distinctNameOf(killer), bornRarity: killer.rarity, bornAffixes: killer.eliteAffixes });
       this.text(vec(killer.pos.x, killer.pos.y - 30), `${nemesisTitle(n)} marks ${seat.merc.name}.`, '#e07840', 13);
       this.events.emit('nemesis/formed', { saga: sagaKey(seat.merc.name), nemesis: n.name, deed: 'felled_hireling' });
       this.sagaDirty(true);
@@ -5888,6 +5967,8 @@ export class World {
    *  sealed stage claims nothing. Cheap by construction (a few dozen rows,
    *  every couple of seconds). */
   private readonly combatDeeds = new DeedTracker(COMBAT_DEEDS);
+  private readonly runCombatDeeds = new DeedTracker(COMBAT_DEEDS);
+  runDeedLedger: Record<string, number> = {};
   private deedActor: Actor | null = null;
   private bindCombatDeeds(): void {
     if (this.deedActor === this.player) return;
@@ -5896,6 +5977,7 @@ export class World {
       this.deedActor.onLifeSpent = undefined;
     }
     this.combatDeeds.reset();
+    this.runCombatDeeds.reset();
     const hero = this.deedActor = this.player;
     hero.onLifeSpent = amount => this.recordSelfDamage(hero, amount);
     // Observe immediately, before another hit can change the wound budget.
@@ -5907,7 +5989,9 @@ export class World {
     };
   }
   private recordDeed(event: DeedEvent): void {
-    if (this.metaProgressionActive() && this.combatDeeds.record(this.account.ledger, event, this.time)) this.accountDirty = true;
+    if (!this.metaProgressionActive()) return;
+    if (this.combatDeeds.record(this.account.ledger, event, this.time)) this.accountDirty = true;
+    this.runCombatDeeds.record(this.runDeedLedger, event, this.time);
   }
   private deedEnemy(a: Actor): boolean {
     return a.team === 'enemy' && !a.passive && !a.noBounty && !a.invulnerable
@@ -5961,10 +6045,73 @@ export class World {
   private updateDeedRecovery(): void {
     this.bindCombatDeeds();
     const p = this.player;
-    if (!this.metaProgressionActive() || p.dead || p.downed) { this.combatDeeds.reset(); return; }
+    if (!this.metaProgressionActive() || p.dead || p.downed) {
+      this.combatDeeds.reset();
+      this.runCombatDeeds.reset();
+      return;
+    }
     if (this.combatDeeds.recovered(p.life, p.maxLife(), DEED_CFG.crisisRecover)) this.recordDeed({ kind: 'crisis' });
   }
   private classClaimNextAt = 0;
+  private devMintedZones = new Set<string>();
+  /** Monotonic per-run Memory acquisition sequence (`>= 1`) and per-goal arming
+   *  sequence (`goal.id -> seq`) so pre-existing inventory/ground Memories never
+   *  retroactively grant newly fulfilled Wayfarer's Repertoire Arts. */
+  foundationalSeq = 1;
+  foundationalArmedAt: Record<string, number> = {};
+  /** Pure single-run progress ledger for Wayfarer's Repertoire goals: reads only
+   *  this run's `this.ledger` + `this.runDeedLedger`, the seat's class triad +
+   *  current level, and wild zones visited in this run — zero carryover from `account.ledger`. */
+  runFoundationalLedger(seat: Seat = this.localSeat): Record<string, number> {
+    const triad = classPrimaryTriad(seat.meta.classDef);
+    let wildZones = 0;
+    for (const id of this.visited) {
+      const z = this.zoneMap[id];
+      if (z && z.objective.kind !== 'safe' && !z.devMinted && !this.devMintedZones.has(id)) wildZones++;
+    }
+    const out: Record<string, number> = {
+      ...this.ledger,
+      [runTriadLevelKey(triad)]: seat.actor.level,
+      [LEDGER_RUN_WILD_ZONES]: wildZones,
+    };
+    for (const [k, v] of Object.entries(this.runDeedLedger)) {
+      out[k] = Math.max(out[k] ?? 0, v);
+    }
+    return out;
+  }
+  syncArmedFoundationalGoals(seat: Seat = this.localSeat, atSeq = this.foundationalSeq): void {
+    if (seat !== this.localSeat || !this.metaProgressionActive()) return;
+    syncArmedFoundationalGoals(
+      this.account,
+      this.runFoundationalLedger(seat),
+      this.foundationalArmedAt,
+      atSeq,
+      ownedUnlockById(this.account),
+    );
+  }
+  /** Stamp newly gained/minted Memory units (`u.q === undefined`) with a fresh
+   *  monotonic run sequence AFTER syncing any already-fulfilled Wayfarer's
+   *  Repertoire goals. Already-stamped units keep their original `u.q` so
+   *  dropping/picking up or stashing items can never launder old Memories. */
+  stampAcquiredMemory(item: ItemInstance): ItemInstance {
+    if (!item.mem?.some(u => u.q === undefined)) return item;
+    this.syncArmedFoundationalGoals(this.localSeat);
+    const seq = this.foundationalSeq++;
+    for (const u of item.mem) {
+      if (u.q === undefined) u.q = seq;
+    }
+    return item;
+  }
+  private buyItemIntoBag(seat: Seat, item: ItemInstance): boolean {
+    const kind = memoryKindOf(item);
+    if (kind && item.mem) {
+      const pouch = findMemoryItem(seat.meta.items, kind);
+      if (!pouch && freeCellCount(seat.meta.items) < 1) return false;
+      this.stampAcquiredMemory(item);
+      return this.tryMergeMemoryItem(seat, item) || autoPlace(seat.meta.items, item);
+    }
+    return autoPlace(seat.meta.items, item);
+  }
   private sweepClassClaims(): void {
     if (this.time < this.classClaimNextAt) return;
     this.classClaimNextAt = this.time + CLASS_WEB_CFG.sweepSec;
@@ -6029,6 +6176,8 @@ export class World {
     //    the sealed stage after it never merges again).
     if (stage.metaProgression) mergeLedger(this.account.ledger, this.ledger);
     if (stage.countsAccountDeath) bumpLedger(this.account.ledger, LEDGER_ACCOUNT_DEATHS);
+    this.runDeedLedger = {};
+    this.runCombatDeeds.reset();
     this.accountDirty = true;
     // 3. THE CONTRACTS: a survived death still concludes the company's hire —
     //    the blades return to the world's pool (never destroyed; an Undying
@@ -6082,6 +6231,8 @@ export class World {
     //    (moot for the sealed Undying — kept stage-honest for any future
     //    falling stage still inside the account loop).
     if (stage.metaProgression) mergeLedger(this.account.ledger, this.ledger);
+    this.runDeedLedger = {};
+    this.runCombatDeeds.reset();
     this.accountDirty = true;
     // 3. THE CORPSE + THE PRICE: captured before the strip, routed by the
     //    dying stage's ring (self-only for the Undying), then the carry
@@ -6490,6 +6641,16 @@ export class World {
     this.actors = this.actors.filter(a =>
       seatActors.has(a) || (!!a.owner && seatActors.has(a.owner) && !a.dead && !a.construct));
     this.seamlessAwakeActors.length = 0;
+    this.seamlessHasSegmented = false;
+    this.seamlessHasActiveMagicPack = false;
+    this.seamlessHasActiveEliteAffixes = false;
+    this.magicPackEffects = [];
+    this.eliteEffects = [];
+    this.frameBankCues.length = 0;
+    this.springWells = [];
+    this.fieldCurios = [];
+    this.treasureCritters = [];
+    this.theaterRuns = [];
     this.doodads = [];
     this.bridges = [];
     this.grounds = [];
@@ -6660,6 +6821,8 @@ export class World {
       }
     }
     this.magicPackEffects = [];
+    this.eliteEffects = [];
+    this.frameBankCues.length = 0;
     this.satellites.clear();
     this.auroras.clear();
     this.guardians.clear();
@@ -6780,6 +6943,11 @@ export class World {
       cull: this.cull,
       harvestNodes: this.harvestNodes,
       theaterSpots: this.theaterSpots,
+      theaterVisit: this.theaterVisit,
+      theaterAmbientBudget: this.theaterAmbientBudget,
+      theaterPour: this.theaterPour,
+      theaterRuns: this.theaterRuns,
+      geysers: this.geysers,
       mercOutpost: this.mercOutpost,
       zoneHasVendorCounter: this.zoneHasVendorCounter,
       holdfastSite: this.holdfastSite,
@@ -6807,6 +6975,11 @@ export class World {
       this.cull = rt.cull;
       this.harvestNodes = rt.harvestNodes;
       this.theaterSpots = rt.theaterSpots;
+      this.theaterVisit = rt.theaterVisit;
+      this.theaterAmbientBudget = rt.theaterAmbientBudget;
+      this.theaterPour = rt.theaterPour;
+      this.theaterRuns = rt.theaterRuns;
+      this.geysers = rt.geysers;
       this.mercOutpost = rt.mercOutpost;
       this.zoneHasVendorCounter = rt.hasVendorCounter;
       this.holdfastSite = rt.holdfastSite as typeof this.holdfastSite;
@@ -6861,6 +7034,8 @@ export class World {
       rt.huntBeast = this.huntBeast;
       rt.fog = this.fog;
       rt.creep = this.creep;
+      rt.geysers = this.geysers;
+      rt.theaterRuns = this.theaterRuns;
 
       if (saved) {
         this.zone = saved.zone;
@@ -6872,6 +7047,11 @@ export class World {
         this.cull = saved.cull;
         this.harvestNodes = saved.harvestNodes;
         this.theaterSpots = saved.theaterSpots;
+        this.theaterVisit = saved.theaterVisit;
+        this.theaterAmbientBudget = saved.theaterAmbientBudget;
+        this.theaterPour = saved.theaterPour;
+        this.theaterRuns = saved.theaterRuns;
+        this.geysers = saved.geysers;
         this.mercOutpost = saved.mercOutpost;
         this.zoneHasVendorCounter = saved.zoneHasVendorCounter;
         this.holdfastSite = saved.holdfastSite;
@@ -7259,10 +7439,38 @@ export class World {
     const m = this.createMonster(defId, Math.max(1, level), 'enemy');
     m.faction = faction;
     if (isLeader) {
-      const r = rollRarity(this.sim.factionInvasionActive(faction, this.player.level), false);
-      if (r !== 'normal') this.promoteRarity(m, r, { distinctName: true });
+      const crowned = this.sim.factionInvasionActive(faction, this.player.level);
+      const apex = crowned && chance(0.05);
+      const amb = apex ? null : rollAmbientRarity(false, Math.max(1, level));
+      const r: MonsterRarity = apex ? 'crowned' : amb!.rarity;
+      if (r !== 'normal') {
+        this.promoteRarity(m, r, { distinctName: true, hasRetinue: true, streamDraws: apex ? 5 : amb!.streamDraws });
+      }
     }
     return m;
+  }
+
+  nextSquadIdForSeamless(): number {
+    return this.nextSquadId();
+  }
+
+  getEliteStreamDrawsForSeamless(a: Actor): number | undefined {
+    return this.eliteStreamDraws.get(a);
+  }
+
+  clearSeamlessCurioLure(curioId: string): void {
+    this.lures.delete(`curio_muster#${curioId}`);
+  }
+
+  retireSeamlessRegionTheaterRuns(rt: MountedRegionRuntime): void {
+    if (!rt.theaterRuns.length) return;
+    this.withSeamlessRegionContext(rt, () => {
+      for (const r of rt.theaterRuns) {
+        r.done = true;
+        r.tick(0);
+      }
+      rt.theaterRuns.length = 0;
+    });
   }
 
   applySeamlessActiveRegion(
@@ -7326,6 +7534,7 @@ export class World {
     this.theaterDwellSec = rt.theaterDwellSec;
     this.theaterBeatIdx = rt.theaterBeatIdx;
     this.theaterPour = rt.theaterPour;
+    this.theaterRuns = rt.theaterRuns;
     this.holdfastSite = rt.holdfastSite as typeof this.holdfastSite;
     this.fractureRun = rt.fractureRun as typeof this.fractureRun;
     this.ritualSite = rt.ritualSite as typeof this.ritualSite;
@@ -7368,6 +7577,8 @@ export class World {
       if (n?.veiled) n.veiled = false;
     }
 
+    this.reconcileSeamlessMountedRegion(rt);
+
     // Arrival notices & one-time discovery ledgers deferred from background staging:
     if (!rt.arrivalNoted) {
       rt.arrivalNoted = true;
@@ -7396,6 +7607,11 @@ export class World {
         this.text(vec(p.pos.x, p.pos.y - 92),
           `${FACTIONS[invader].name} storms ${def.name}!`, '#e8a050', 16);
       }
+      const wl = this.actors.find(a => !a.dead && a.tag === 'warlord' && this.inRegion(a, def.id));
+      if (wl) {
+        const wname = wl.faction && FACTIONS[wl.faction] ? FACTIONS[wl.faction].name : 'A';
+        this.text(vec(p.pos.x, p.pos.y - 116), `${wname} warlord rules ${def.name}!`, '#e85050', 16);
+      }
       seedOccClockMarks(this.occs, rt.memorySavedAt, this.time);
       wakeRousedResidents(this.occHost(), def, this.occs,
         zid => this.zoneMemory.get(zid)?.occSprung,
@@ -7419,7 +7635,6 @@ export class World {
       this.applyGrudgeEffects(def);
     }
 
-    this.reconcileSeamlessMountedRegion(rt);
     if (firstVisit) {
       this.refreshExitLabels();
       if (!this.objectiveDone && def.objective.kind === 'escape') {
@@ -7452,6 +7667,7 @@ export class World {
       theaterDwellSec: this.theaterDwellSec,
       theaterBeatIdx: this.theaterBeatIdx,
       theaterPour: this.theaterPour,
+      theaterRuns: this.theaterRuns,
       holdfastSite: this.holdfastSite,
       fractureRun: this.fractureRun,
       ritualSite: this.ritualSite,
@@ -7469,6 +7685,7 @@ export class World {
     seat: RegionSeatRect,
     localExits: (Vec2 | undefined)[],
     entryLocal: Vec2,
+    seamClearPoints?: Vec2[],
   ): StagedRegionSlice {
     // Save live World state so building `def` in local (0..w, 0..h) coordinates
     // never disturbs ongoing combat, projectiles, party seats, or other mounted regions.
@@ -7503,6 +7720,12 @@ export class World {
       occs: this.occs,
       puzzles: this.puzzles,
       harvestNodes: this.harvestNodes,
+      springWells: this.springWells,
+      fieldCurios: this.fieldCurios,
+      treasureCritters: this.treasureCritters,
+      magicPackEffects: this.magicPackEffects,
+      eliteEffects: this.eliteEffects,
+      frameBankCues: [...this.frameBankCues],
       caveEntrances: this.caveEntrances,
       exits: this.exits,
       encounters: this.encounters,
@@ -7640,12 +7863,19 @@ export class World {
     this.zones = [];
     this.doodads = [];
     this.structures = [];
+    this.drops = [];
+    this.springWells = [];
+    this.fieldCurios = [];
+    this.treasureCritters = [];
+    this.theaterRuns = [];
+    this.magicPackEffects = [];
+    this.eliteEffects = [];
     this.speakerRows = new Map();
     this.lastLayoutSpawnAt = null;
     const hadMemory = !def.boundless && this.zoneMemoryFresh(def.id);
     const memorySavedAt = hadMemory ? this.zoneMemory.get(def.id)?.savedAt : undefined;
     this.stagedLiteHearts = [];
-    this.stagingSeamlessMount = { localExits, entryLocal };
+    this.stagingSeamlessMount = { localExits, entryLocal, seamClearPoints };
 
     try {
       this.loadZone(def.id);
@@ -7699,6 +7929,9 @@ export class World {
         shrines: this.shrines,
         altars: this.altars,
         fonts: this.fonts,
+        drops: this.drops,
+        springWells: this.springWells,
+        fieldCurios: this.fieldCurios,
         playerCorpses: this.playerCorpses,
         spires: this.spires,
         rifts: this.rifts,
@@ -7726,6 +7959,7 @@ export class World {
         theaterVisit: this.theaterVisit,
         theaterQuiet: this.theaterQuiet,
         theaterAmbientBudget: this.theaterAmbientBudget,
+        theaterRuns: this.theaterRuns,
         hasVendorCounter: this.zoneHasVendorCounter,
         mercOutpost: this.mercOutpost,
         zoneHollows: this.zoneHollows,
@@ -7783,6 +8017,13 @@ export class World {
       this.occs = saved.occs;
       this.puzzles = saved.puzzles;
       this.harvestNodes = saved.harvestNodes;
+      this.springWells = saved.springWells;
+      this.fieldCurios = saved.fieldCurios;
+      this.treasureCritters = saved.treasureCritters;
+      this.magicPackEffects = saved.magicPackEffects;
+      this.eliteEffects = saved.eliteEffects;
+      this.frameBankCues.length = 0;
+      this.frameBankCues.push(...saved.frameBankCues);
       this.caveEntrances = saved.caveEntrances;
       this.exits = saved.exits;
       this.encounters = saved.encounters;
@@ -7922,6 +8163,7 @@ export class World {
           && (this.inCave || !!this.caveMap[this.zone?.id] || this.visited.size > 0);
         if (hadDiscreteZone) {
           this.magicPackEffects = [];
+          this.eliteEffects = [];
           this.satellites.clear();
           this.auroras.clear();
           this.guardians.clear();
@@ -7941,6 +8183,7 @@ export class World {
           this.guardArts.rebind();
           this.odyssey.leaveZone();
           this.combatDeeds.reset();
+          this.runCombatDeeds.reset();
           for (const s of this.seats) if (s.home) this.seatEject(s, 'travel');
           this.couchConfine = null;
           this.scanNemesisSurvivors();
@@ -7992,6 +8235,7 @@ export class World {
       // Legacy rescue evidence must arrive before the town layout is generated.
       this.questRescues.reconcile();
       this.magicPackEffects = [];
+      this.eliteEffects = [];
       this.satellites.clear();
       this.auroras.clear();
       this.guardians.clear();
@@ -8011,6 +8255,7 @@ export class World {
       this.guardArts.rebind();
       this.odyssey.leaveZone();
       this.combatDeeds.reset();
+      this.runCombatDeeds.reset();
       // THE POSSESSION SEAM: transit unwinds every embodiment FIRST — a
       // borrowed body belongs to its zone (it stays, staggered, with its
       // pack), a form disperses and re-presses cheap on the far side, and
@@ -8488,6 +8733,7 @@ export class World {
     this.migrantSquadId = undefined; // each zone's herd is its own squad
     this.arenaWash = null;
     this.shake = 0;
+    this.frameBankCues.length = 0;
     // Snow is per-visit: frozen biomes wake already blanketed (their floor),
     // everyone else starts bare and lets the sky decide. The runtime floor
     // resets with it — whoever holds snow here (Deepwinter) re-pins on entry.
@@ -9499,6 +9745,7 @@ export class World {
       // You know the way home: the town's waypoint starts attuned.
       if (def.id === START_ZONE) this.discoveredWaypoints.add(def.id);
     }
+    this.bootZoneActivities(def, [...pois], memory);
     // The normal arrival and developer unlock share one idempotent range mint.
     syncTrainingYard(this);
     // THE TRACKER: the Bestiary's keeper camps at the west edge once his
@@ -10291,12 +10538,23 @@ export class World {
     for (let k = 0; k < n; k++) {
       const m = this.createMonster(this.weightedPick(roster.table, lvl), lvl, 'enemy');
       // Invasion hosts have a leader/retinue; magicPack rolls belong to ambient cohorts.
-      if (k === 0) { const r = rollRarity(crowned, false); if (r !== 'normal') this.promoteRarity(m, r, { distinctName: true }); leader = m; }
+      if (k === 0) {
+        const apex = crowned && chance(0.05);
+        const amb = apex ? null : rollAmbientRarity(false, lvl);
+        const r: MonsterRarity = apex ? 'crowned' : amb!.rarity;
+        if (r !== 'normal') {
+          this.promoteRarity(m, r, { distinctName: true, hasRetinue: true, streamDraws: apex ? 5 : amb!.streamDraws });
+        }
+        leader = m;
+      }
       m.pos = this.clampPos(vec(at.x + rand(-70, 70), at.y + rand(-70, 70)), m.radius);
       m.homeRegionId = host.targetZoneId;
       m.roamsCrossRegion = true;
       this.actors.push(m);
       pack.push(m);
+    }
+    if (leader && commanderAffixOf(leader.eliteAffixes) && pack.length > 1) {
+      bindEliteRetinue(leader, pack.slice(1), this.nextSquadId());
     }
     // Give the warband a TASK: the champion marches the pack toward a destination
     // exit (continuing the faction's campaign across the zone), the rest heel to
@@ -10494,7 +10752,6 @@ export class World {
     e.maxTimer = e.scale.baseTime + e.scale.maxBonusTime;
     e.spawnTimer = 0; // first pulse immediately
     bumpLedger(this.ledger, e.def.ledger.onEncounter); // DISCOVERY — now you know it exists
-    this.text(vec(e.pos.x, e.pos.y - 30), `${e.scale.label} opens!`, e.def.trigger.color, 20);
     this.flashes.push({
       fx: worldMoment('encounterOpens'),
       pos: vec(e.pos.x, e.pos.y), radius: e.scale.startRadius,
@@ -10753,11 +11010,9 @@ export class World {
     if (e.def.court?.door && lord && run.deepened) {
       e.phase = 'door';
       e.doorAt = this.clearTransitSpot(vec(e.pos.x, e.pos.y), 60);
-      this.text(vec(e.pos.x, e.pos.y - 30), lord.deeds.stands, lord.color, 18);
-      this.flashes.push({ fx: worldMoment('courtDoor'), pos: vec(e.pos.x, e.pos.y), radius: 130, color: lord.color, life: 0.8, maxLife: 0.8 });
+      this.flashes.push({ fx: worldMoment('courtDoor'), pos: vec(e.doorAt.x, e.doorAt.y), radius: 130, color: lord.color, life: 0.8, maxLife: 0.8 });
     } else {
       e.phase = 'closing';
-      this.text(vec(e.pos.x, e.pos.y - 30), `${e.def.label} sealed!`, e.def.trigger.color, 18);
       this.flashes.push({
         fx: worldMoment('encounterSeals'),
         pos: vec(e.pos.x, e.pos.y), radius: Math.max(90, run.collapseFrom * 0.5),
@@ -10844,7 +11099,6 @@ export class World {
   private closeEncounter(e: ActiveEncounter): void {
     e.phase = 'closing';
     bumpLedger(this.ledger, e.def.ledger.onClose);
-    this.text(vec(e.pos.x, e.pos.y - 30), `${e.def.label} sealed!`, e.def.trigger.color, 18);
     this.flashes.push({ fx: worldMoment('encounterSeals'), pos: vec(e.pos.x, e.pos.y), radius: e.radius, color: e.def.trigger.color, life: 0.5, maxLife: 0.5 });
     const mul = e.scale.rewardMul;
     this.grantXp(Math.round((ENCOUNTER_CFG.reward.xpBase + this.zone.level * ENCOUNTER_CFG.reward.xpPerLevel) * mul));
@@ -14036,10 +14290,12 @@ export class World {
           const ze = this.placeExit(ed, idx);
           const ox = seat.originPx.x, oy = seat.originPx.y;
           ze.pos = this.walk ? this.walk.snapToWalkable(vec(ze.pos.x + ox, ze.pos.y + oy)) : vec(ze.pos.x + ox, ze.pos.y + oy);
-          const dest = ze.to === '?' ? null : (this.zoneMap[ze.to] ?? this.caveMap[ze.to]);
-          this.flashes.push({ fx: worldMoment('passageOpened'), pos: vec(ze.pos.x, ze.pos.y), radius: 64, color: '#7ec8d8', life: 0.8, maxLife: 0.8 });
-          this.text(vec(ze.pos.x, ze.pos.y - 38),
-            dest ? `a path to ${dest.name} opens!` : 'a new path opens!', '#9ad0e0', 15);
+          this.flashes.push({
+            fx: worldMoment('passageOpened'),
+            pos: vec(ze.pos.x, ze.pos.y),
+            radius: 64, color: '#7ec8d8', life: 0.8, maxLife: 0.8,
+            recoveryCueTier: this.spoilStoryAt(ze.pos),
+          });
           return ze;
         } finally {
           this.zone = prevZone;
@@ -14057,10 +14313,7 @@ export class World {
       // A mid-session append resolves ONLY itself against the standing portals —
       // never sliding one the player already saw.
       this.separateOverlappingExits(this.exits.length - 1);
-      const dest = ze.to === '?' ? null : (this.zoneMap[ze.to] ?? this.caveMap[ze.to]);
       this.flashes.push({ fx: worldMoment('passageOpened'), pos: vec(ze.pos.x, ze.pos.y), radius: 64, color: '#7ec8d8', life: 0.8, maxLife: 0.8 });
-      this.text(vec(ze.pos.x, ze.pos.y - 38),
-        dest ? `a path to ${dest.name} opens!` : 'a new path opens!', '#9ad0e0', 15);
     }
   }
 
@@ -14105,9 +14358,7 @@ export class World {
     const areaFactor = clamp(Math.sqrt(area / REF_AREA), def.pocket ? POCKET_CFG.packAreaFloor : 0.8, cap);
     const packs = Math.max(1,
       Math.round(randInt(spec.count[0], spec.count[1]) * factor * COUNT_SCALE * areaFactor * (def.packDensity ?? 1)));
-    // Crowned champions are warband leaders — only eligible while the Warbands
-    // package is live (it gates the apex tier that drives its own unlock).
-    const crownedEligible = def.objective.kind !== 'safe'
+    const warbandPace = def.objective.kind !== 'safe'
       && this.player !== undefined
       && this.sim.packageActive('warbands', this.player.level);
     for (let i = 0; i < packs; i++) {
@@ -14144,15 +14395,49 @@ export class World {
       // grazing) when the zone defines one, else the flat band. One size
       // roll on the stream whichever lane resolves, so undeclared defs
       // spawn byte-identically to what they always did.
-      const ps = MONSTERS[type]?.packSize;
+      const mdef = MONSTERS[type];
+      const ps = mdef?.packSize;
       let n = ps ? randInt(ps[0], ps[1])
         : spec.archetypes?.length ? rollPackSize(spec.archetypes) : randInt(spec.size[0], spec.size[1]);
-      const magicEligible = !MONSTERS[type]?.boss && !MONSTERS[type]?.passive
+      const magicEligible = !mdef?.boss && !mdef?.passive
         && (!ps || ps[1] > 1) && magicPackPool(def.level, def.magicPacks, ps?.[1]).length > 0;
-      let leaderRarity = rollRarity(crownedEligible, magicEligible);
+      const apexBeat = warbandPace && chance(0.05);
+      const ambientRoll = apexBeat ? null : rollAmbientRarity(magicEligible, def.level);
+      let leaderRarity: MonsterRarity = apexBeat
+        ? (def.level >= CHAMPION_MIN_LEVEL ? 'champion' : 'rare')
+        : ambientRoll!.rarity;
+      const rarityStreamDraws = apexBeat ? 5 : ambientRoll!.streamDraws;
       if (leaderRarity === 'magic') n = Math.min(magicPackSize(def.level, def.magicPacks), ps?.[1] ?? Infinity);
       const magicPack = leaderRarity === 'magic' ? rollMagicPack(def.level, def.magicPacks, Math.random, n) : undefined;
       if (leaderRarity === 'magic' && !magicPack) leaderRarity = 'normal';
+      let preAffixes: string[] | undefined;
+      let loneElite = false;
+      let wantRetinueTotal = 0;
+      let localSeed = ((this.currentZoneSeed || 1)
+        ^ Math.imul(Math.round(at.x) + 1, 0x85ebca6b)
+        ^ Math.imul(Math.round(at.y) + 1, 0xc2b2ae35)
+        ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0;
+      if (leaderRarity === 'rare' || leaderRarity === 'champion') {
+        const localRng = (): number => {
+          localSeed = (localSeed + 0x6d2b79f5) >>> 0;
+          let z = localSeed;
+          z = Math.imul(z ^ (z >>> 15), z | 1);
+          z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+          return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+        };
+        preAffixes = rollEliteAffixes(leaderRarity, def.level, {
+          isBoss: !!mdef?.boss, bossAffixes: mdef?.bossAffixes,
+          solitary: n <= 1 || ps?.[1] === 1, stationary: mdef?.base.moveSpeed === 0,
+          composite: !!(mdef?.worm || mdef?.parts?.length),
+          rng: localRng,
+        });
+        const cmd = commanderAffixOf(preAffixes)?.commander;
+        loneElite = !cmd;
+        if (cmd) {
+          const cnt = cmd.retinueCount[0] + Math.floor(localRng() * (cmd.retinueCount[1] - cmd.retinueCount[0] + 1));
+          wantRetinueTotal = Math.min(1 + cnt, ps?.[1] ?? Infinity);
+        }
+      }
       const magicPackMembers: Actor[] = [];
       // A co-spawned pack IS a squad: shared id + a leader (the elite when one
       // rolled, else the first body) — squad tactics (muster, tokens, focus
@@ -14187,7 +14472,9 @@ export class World {
         // ground — relocate onto a matching doodad, or don't spawn it at all
         // (a zone with no big-enough pond simply has no lake horror).
         if (m.habitat && !this.placeInHabitat(m)) continue;
-        if (k === 0 && leaderRarity !== 'normal' && !magicPack) this.promoteRarity(m, leaderRarity, { distinctName: true });
+        if (k === 0 && leaderRarity !== 'normal' && !magicPack) {
+          this.promoteRarity(m, leaderRarity, { distinctName: true, affixes: preAffixes, streamDraws: rarityStreamDraws });
+        }
         m.squadId = squadId;
         m.squadLeader = k === 0;
         if (!m.habitat) {
@@ -14202,10 +14489,33 @@ export class World {
             else { m.pos = vec(tierAnchor.x, tierAnchor.y); m.tier = tierAnchorAt; }
           }
         }
-        this.actors.push(m);
-        magicPackMembers.push(m);
+        if (!loneElite || k === 0) {
+          this.actors.push(m);
+          magicPackMembers.push(m);
+        }
+      }
+      if (wantRetinueTotal > magicPackMembers.length && magicPackMembers.length > 0 && !magicPackMembers[0].habitat) {
+        withSeededRandom(localSeed, () => {
+          while (magicPackMembers.length < wantRetinueTotal) {
+            const m = this.createMonster(type, def.level, 'enemy');
+            m.squadId = squadId;
+            m.squadLeader = false;
+            m.pos = this.findFreeSpot(vec(at.x + rand(-90, 90), at.y + rand(-90, 90)), m.radius);
+            if (tierAnchor && this.walk && this.tierViews?.[tierAnchorAt]) {
+              const q = this.tierViews[tierAnchorAt]!.snapToWalkable(
+                vec(tierAnchor.x + rand(-90, 90), tierAnchor.y + rand(-90, 90)));
+              if (tierFloorAt(this.walk.regionAt?.(q.x, q.y), tierAnchorAt)) { m.pos = vec(q.x, q.y); m.tier = tierAnchorAt; }
+              else { m.pos = vec(tierAnchor.x, tierAnchor.y); m.tier = tierAnchorAt; }
+            }
+            this.actors.push(m);
+            magicPackMembers.push(m);
+          }
+        });
       }
       if (magicPack) this.promoteMagicPack(magicPackMembers, magicPack.id);
+      else if (preAffixes && commanderAffixOf(preAffixes) && magicPackMembers.length > 1) {
+        bindEliteRetinue(magicPackMembers[0], magicPackMembers.slice(1), squadId);
+      }
     }
   }
 
@@ -14397,7 +14707,6 @@ export class World {
       dustAcc: 0, color: '#c8b070',
     };
     a.untargetable = true;
-    if (act.announce) this.text(vec(a.pos.x, a.pos.y - 20), act.announce, '#c8b070', 12);
   }
 
   /** Advance a live burrow: dust the dive, run the underground line, mark
@@ -14447,7 +14756,6 @@ export class World {
     a.burrow = undefined;
     a.untargetable = false;
     this.burstDamage(vec(a.pos.x, a.pos.y), b.emergeRadius, a.maxLife() * b.damageFrac, 'physical', b.color, a.team, a.tier, undefined, undefined, mechanicBurst('burrowEruption'));
-    this.text(vec(a.pos.x, a.pos.y - 24), 'ERUPTION!', '#e8c86a', 14);
   }
 
   /** THE FAUNA PROVENANCE RESOLVER — which WILDLIFE table a zone's ambient
@@ -14660,21 +14968,84 @@ export class World {
    *  Bilious"); a STRING = restore this exact remembered name (zone memory);
    *  absent = the authored path — set-piece bosses keep their identity under
    *  the plain tier label, exactly as before. */
-  private promoteRarity(a: Actor, rarity: MonsterRarity, opts?: { distinctName?: string | boolean }): void {
+  private promotionBase = new WeakMap<Actor, { radius: number; xp: number }>();
+  private eliteStreamDraws = new WeakMap<Actor, number>();
+
+  private promoteRarity(
+    a: Actor,
+    rarity: MonsterRarity,
+    opts?: { distinctName?: string | boolean; affixes?: string[]; noAffixes?: boolean; hasRetinue?: boolean; streamDraws?: number },
+  ): void {
+    if (rarity !== 'normal') this.seamlessHasActiveEliteAffixes = true;
+    const mdef = a.defId ? MONSTERS[a.defId] : undefined;
+    const prevRarity = a.rarity;
+    let base = this.promotionBase.get(a);
+    if (!base) {
+      const prevDef = prevRarity && prevRarity in RARITY_DEFS ? RARITY_DEFS[prevRarity] : undefined;
+      base = {
+        radius: prevDef && prevDef.sizeMul > 0 ? a.radius / prevDef.sizeMul : a.radius,
+        xp: prevDef && prevDef.xpMul > 0 ? Math.round(a.xpValue / prevDef.xpMul) : a.xpValue,
+      };
+      this.promotionBase.set(a, base);
+    }
+    if (prevRarity && prevRarity in RARITY_DEFS) {
+      const prevDef = RARITY_DEFS[prevRarity];
+      if (prevDef.label && a.name.startsWith(prevDef.label + ' ')) {
+        a.name = a.name.slice(prevDef.label.length + 1);
+      }
+    }
+    for (const s of a.sheet.sourceNames()) {
+      if (s.startsWith('rarityStack')) a.sheet.removeSource(s);
+    }
     if (a.magicPack && rarity !== 'magic') {
       a.magicPack = undefined;
+      if (mdef) a.name = mdef.name;
       this.refreshMagicPacks();
     }
     const def = RARITY_DEFS[rarity];
     a.rarity = rarity;
-    a.sheet.setSource('rarity', rarityMods(rarity, !a.magicPack));
-    a.radius *= def.sizeMul;
-    a.xpValue = Math.round(a.xpValue * def.xpMul);
+    a.sheet.setSource('rarity', rarityTierMods(rarity));
+    a.radius = base.radius * def.sizeMul;
+    a.xpValue = Math.round(base.xp * def.xpMul);
+    // Preserve exact global Math.random() draw parity with the historical affix roll
+    // while seeding an isolated local PRNG for categorized EliteAffix selection.
+    let affixSeed = ((this.currentZoneSeed || 1) ^ Math.imul(a.id + 1, 0x9e3779b1)) >>> 0;
+    const drawCount = !a.magicPack ? (opts?.streamDraws ?? this.eliteStreamDraws.get(a) ?? def.affixes) : 0;
+    if (!a.magicPack && drawCount > 0) this.eliteStreamDraws.set(a, drawCount);
+    for (let d = 0; d < drawCount; d++) {
+      affixSeed = (Math.imul(affixSeed, 1664525) + Math.floor(Math.random() * 0x100000000) + 1013904223) >>> 0;
+    }
+    const localRng = (): number => {
+      affixSeed = (affixSeed + 0x6d2b79f5) >>> 0;
+      let z = affixSeed;
+      z = Math.imul(z ^ (z >>> 15), z | 1);
+      z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+      return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+    };
+    const killProp = (id: number): void => {
+      const p = this.actorById(id);
+      if (p && !p.dead) this.kill(p, true);
+    };
+    const nonCombat = !!a.passive || !!mdef?.passive || !!mdef?.spawner || !!a.partLink;
+    if (a.magicPack || opts?.noAffixes || rarity === 'normal' || nonCombat) {
+      if (a.eliteAffixes || a.eliteState) clearEliteAffixes(a, killProp);
+    } else if (opts?.affixes !== undefined || prevRarity !== rarity || !a.eliteAffixes?.length) {
+      const hasRetinue = !!opts?.hasRetinue || !!a.eliteGroup;
+      const affixes = opts?.affixes ?? rollEliteAffixes(rarity, a.level, {
+        isBoss: !!mdef?.boss,
+        bossAffixes: mdef?.bossAffixes,
+        solitary: !hasRetinue || mdef?.packSize?.[1] === 1,
+        stationary: !!a.stationary || mdef?.base.moveSpeed === 0,
+        composite: !!(mdef?.worm || mdef?.parts?.length || a.worm || a.partActors?.length),
+        rng: localRng,
+      });
+      applyEliteAffixes(a, affixes, killProp);
+    }
     if (typeof opts?.distinctName === 'string') {
       a.name = opts.distinctName;
     } else if (opts?.distinctName && MONSTER_NAME_CFG.namedRarities.includes(rarity)) {
       a.name = rollMonsterName(Math.random, a.faction);
-    } else if (def.label) {
+    } else if (def.label && !a.name.startsWith(def.label + ' ')) {
       a.name = `${def.label} ${a.name}`;
     }
     a.fillResources(); // re-fill now that max life has grown
@@ -14683,15 +15054,29 @@ export class World {
   /** Promote, then STACK the rarity's stat mods `stacks-1` more times (each as its own
    *  compounding source) — the difficulty-spike lever for bosses. stacks=1 is a plain
    *  single promote; 2+ multiplies life/damage hard (e.g. a double-Crowned uber). */
-  private promoteRarityStacked(a: Actor, rarity: MonsterRarity, stacks: number, opts?: { distinctName?: string | boolean }): void {
+  private promoteRarityStacked(
+    a: Actor,
+    rarity: MonsterRarity,
+    stacks: number,
+    opts?: { distinctName?: string | boolean; affixes?: string[]; noAffixes?: boolean; hasRetinue?: boolean },
+  ): void {
     this.promoteRarity(a, rarity, opts);
-    for (let i = 1; i < stacks; i++) a.sheet.setSource('rarityStack' + i, rarityMods(rarity));
+    const extraDraws = RARITY_DEFS[rarity].affixes;
+    for (let i = 1; i < stacks; i++) {
+      for (let d = 0; d < extraDraws; d++) Math.random();
+      a.sheet.setSource('rarityStack' + i, rarityTierMods(rarity));
+    }
     if (stacks > 1) a.fillResources();
   }
 
   /** Public promotion seam — AI choreography (the `summon` verb's rarity
    *  option) and packages elevate spawns through the same one door. */
-  promoteMonster(a: Actor, rarity: MonsterRarity, stacks = 1, opts?: { distinctName?: string | boolean }): void {
+  promoteMonster(
+    a: Actor,
+    rarity: MonsterRarity,
+    stacks = 1,
+    opts?: { distinctName?: string | boolean; affixes?: string[]; noAffixes?: boolean; hasRetinue?: boolean },
+  ): void {
     this.promoteRarityStacked(a, rarity, stacks, opts);
   }
 
@@ -14793,6 +15178,146 @@ export class World {
     }
     return this.carriedCtxCache;
   }
+  eliteEffects: EliteAffixVisual[] = [];
+  private eliteResolving = false;
+  private eliteRefreshPending = false;
+  private domeSlowedProjectiles = new WeakSet<object>();
+
+  refreshEliteAffixes(dt = 0): void {
+    if (this.eliteResolving) { this.eliteRefreshPending = true; return; }
+    const pool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
+      ? this.seamlessAwakeActors
+      : this.actors;
+    if (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0
+      && !this.seamlessHasActiveEliteAffixes && this.eliteEffects.length === 0) {
+      return;
+    }
+    this.eliteResolving = true;
+    const eliteSeed = ((this.currentZoneSeed || 1) ^ Math.imul(Math.floor(this.time * 1000) + 1, 0x9e3779b1)) >>> 0;
+    try {
+      withSeededRandom(eliteSeed, () => {
+        this.eliteEffects = stepEliteAffixes(pool, dt, {
+        time: this.time,
+        actorById: id => this.actorById(id),
+        dormant: a => !!a.seamlessSleep || isDormant(a) || (a.watch?.sleep !== undefined && !a.aggroed)
+          || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
+          || a.statuses.some(s => STATUS_DEFS[s.id]?.conceals),
+        elapsed: (a, d) => d * this.timeflow.actorScale(a),
+        enemies: a => {
+          const raw = this.enemiesOf(a);
+          if (this.seamlessSurfaceActive && a.team === 'enemy' && !this.seamlessIsSanctuaryAt(a.pos.x, a.pos.y)) {
+            return raw.filter(e => !this.seamlessIsSanctuaryAt(e.pos.x, e.pos.y));
+          }
+          return raw;
+        },
+        clear: (a, b, tier) => this.lineOfSight(a, b, tier, tier),
+        clip: (a, b, tier) => this.clipShot(a, b, tier),
+        walkable: (x, y, radius, tier, mover, from) =>
+          this.clampPos(vec(x, y), radius, from ?? mover?.pos, { tier, ...(mover ? { mover } : {}) }),
+        pointSolid: (x, y, radius, tier) => !!this.pointInSolid(x, y, radius, tier),
+        hit: (caster, skillId, victim, dmgMult = 1) => {
+          const def = SKILLS[skillId];
+          if (def) this.resolveHit(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), victim, dmgMult, 1);
+        },
+        fireProjectile: (caster, skillId, angle, dmgMult = 1) => {
+          const def = SKILLS[skillId];
+          if (def) this.spawnProjectile(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), vec(caster.pos.x, caster.pos.y), angle, { tier: caster.tier, mult: dmgMult, depth: 1 });
+        },
+        placeZone: (caster, skillId, at, dmgMult = 1) => {
+          const def = SKILLS[skillId];
+          if (!def || def.delivery.type !== 'ground') return;
+          const inst = makeSkillInstance(def, monsterSkillLevelOf(caster.level));
+          const gd = def.delivery;
+          this.zones.push({
+            tier: caster.tier,
+            pos: vec(at.x, at.y),
+            radius: gd.radius,
+            caster,
+            inst,
+            color: def.color,
+            delay: gd.delay ?? 0,
+            exploded: (gd.delay ?? 0) <= 0,
+            linger: gd.lingerDuration ?? 3.5,
+            tickInterval: gd.tickInterval ?? 0.65,
+            tickTimer: 0,
+            shape: 0,
+            facing: caster.facing,
+            dmgMult,
+            depth: 1,
+          });
+        },
+        slowEnemyProjectilesIn: (owner, center, radius, factor) => {
+          for (const p of this.projectiles) {
+            if (p.caster.team === owner.team || this.domeSlowedProjectiles.has(p)) continue;
+            if ((p.tier ?? 0) !== owner.tier) continue;
+            if (Math.hypot(p.pos.x - center.x, p.pos.y - center.y) <= radius + p.radius) {
+              this.domeSlowedProjectiles.add(p);
+              p.speed = Math.max(45, p.speed * factor);
+            }
+          }
+        },
+        spawnProp: (owner, opts) => {
+          const prop = new Actor(opts.name, owner.team, vec(opts.pos.x, opts.pos.y));
+          prop.statusRelay = this.relayStatus;
+          prop.color = opts.color;
+          prop.shape = opts.anchored ? 'diamond' : 'circle';
+          prop.radius = opts.radius;
+          prop.level = owner.level;
+          prop.tier = owner.tier;
+          prop.passive = true;
+          prop.noBounty = true;
+          prop.elitePropOwnerId = owner.id;
+          prop.homeRegionId = owner.homeRegionId
+            ?? (this.seamlessSurfaceActive ? (this.seamless!.regionIdAt(prop.pos.x, prop.pos.y) ?? this.zone.id) : undefined);
+          if (opts.anchored) {
+            prop.stationary = true;
+            prop.anchored = true;
+          }
+          prop.sheet.setBase('life', 1);
+          prop.sheet.setBase('evasion', 0);
+          prop.life = 1;
+          prop.pliesMax = Math.max(0, opts.plies - 1);
+          prop.plies = prop.pliesMax;
+          if (opts.onStruck) {
+            (prop.hitObservers ??= new Map()).set('eliteProp', (atk: Actor, _pkt: DamagePacket, res: import('./damage').HitResult) => {
+              if (!res.evaded) opts.onStruck!(atk, prop);
+            });
+          }
+          this.actors.push(prop);
+          return prop;
+        },
+        spawnMonster: (defId, level, team, pos, tier, owner) => {
+          if (!MONSTERS[defId]) return null;
+          const m = this.createMonster(defId, Math.max(1, level), team);
+          m.tier = tier;
+          m.homeRegionId = owner?.homeRegionId
+            ?? (this.seamlessSurfaceActive ? (this.seamless!.regionIdAt(pos.x, pos.y) ?? this.zone.id) : undefined);
+          m.pos = this.clampPos(vec(pos.x, pos.y), m.radius, owner?.pos, { tier, mover: m });
+          this.actors.push(m);
+          return m;
+        },
+        killSilent: a => { if (!a.dead) this.kill(a, true); },
+        killCredited: (a, killer) => { if (!a.dead) this.kill(a, false, killer); },
+        grantPlayerShrineBuff: hero => {
+          hero.addBuff({
+            type: 'buff',
+            id: 'usurped_dominion',
+            label: 'Usurped Dominion',
+            duration: 8,
+            mods: [
+              mod('damage', 'increased', 0.22),
+              mod('attackSpeed', 'increased', 0.18),
+              mod('castSpeed', 'increased', 0.18),
+              mod('moveSpeed', 'increased', 0.16),
+            ],
+          });
+        },
+        });
+      });
+    } finally { this.eliteResolving = false; }
+    if (this.eliteRefreshPending) { this.eliteRefreshPending = false; this.refreshEliteAffixes(0); }
+  }
+
   refreshMagicPacks(dt = 0): void {
     // A reflected hit can kill a conductor during this fold. Reconcile the
     // death after the hit loop, without advancing any encounter clock twice.
@@ -14807,12 +15332,83 @@ export class World {
     this.magicPackResolving = true;
     try {
       this.magicPackEffects = stepMagicPackMechanics(pool, dt, {
-        enemies: a => this.enemiesOf(a),
+        actorById: id => this.actorById(id),
+        dormant: a => !!a.seamlessSleep || isDormant(a) || (a.watch?.sleep !== undefined && !a.aggroed)
+          || !!a.burrow || !!a.summonShell || a.heldBy !== undefined
+          || a.statuses.some(s => STATUS_DEFS[s.id]?.conceals),
+        elapsed: (a, d) => d * this.timeflow.actorScale(a),
+        enemies: a => {
+          const raw = this.enemiesOf(a);
+          if (this.seamlessSurfaceActive && a.team === 'enemy' && !this.seamlessIsSanctuaryAt(a.pos.x, a.pos.y)) {
+            return raw.filter(e => !this.seamlessIsSanctuaryAt(e.pos.x, e.pos.y));
+          }
+          return raw;
+        },
         clear: (a, b, tier) => this.lineOfSight(a, b, tier, tier),
         clip: (a, b, tier) => this.clipShot(a, b, tier),
-        hit: (caster, skill, victim) => {
+        hit: (caster, skill, victim, dmgMult = 1) => {
           const def = SKILLS[skill];
-          if (def) this.resolveHit(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), victim, 1, 1);
+          if (def) this.resolveHit(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), victim, dmgMult, 1);
+        },
+        walkable: (x, y, radius, tier, mover, from) =>
+          this.clampPos(vec(x, y), radius, from ?? mover?.pos, { tier, ...(mover ? { mover } : {}) }),
+        fireProjectile: (caster, skill, angle) => {
+          const def = SKILLS[skill];
+          if (def) this.spawnProjectile(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), vec(caster.pos.x, caster.pos.y), angle, { tier: caster.tier, depth: 1 });
+        },
+        spawnProp: (owner, opts) => {
+          const prop = new Actor(opts.name, owner.team, vec(opts.pos.x, opts.pos.y));
+          prop.statusRelay = this.relayStatus;
+          prop.color = opts.color;
+          prop.shape = opts.anchored ? 'diamond' : 'circle';
+          prop.radius = opts.radius;
+          prop.level = owner.level;
+          prop.tier = owner.tier;
+          prop.passive = true;
+          prop.noBounty = true;
+          prop.magicPropPackId = owner.magicPack?.id;
+          prop.homeRegionId = owner.homeRegionId
+            ?? (this.seamlessSurfaceActive ? (this.seamless!.regionIdAt(prop.pos.x, prop.pos.y) ?? this.zone.id) : undefined);
+          if (opts.anchored) {
+            prop.stationary = true;
+            prop.anchored = true;
+          }
+          prop.sheet.setBase('life', 1);
+          prop.sheet.setBase('evasion', 0);
+          prop.life = 1;
+          prop.pliesMax = Math.max(0, opts.plies - 1);
+          prop.plies = prop.pliesMax;
+          if (opts.onStruck) {
+            (prop.hitObservers ??= new Map()).set('magicProp', (atk: Actor, _pkt: DamagePacket, res: import('./damage').HitResult) => {
+              if (!res.evaded) opts.onStruck!(atk, prop);
+            });
+          }
+          this.actors.push(prop);
+          return prop;
+        },
+        spawnMonster: (defId, level, team, pos, tier, owner) => {
+          if (!MONSTERS[defId]) return null;
+          const m = this.createMonster(defId, Math.max(1, level), team);
+          m.tier = tier;
+          m.homeRegionId = owner?.homeRegionId
+            ?? (this.seamlessSurfaceActive ? (this.seamless!.regionIdAt(pos.x, pos.y) ?? this.zone.id) : undefined);
+          m.pos = this.clampPos(vec(pos.x, pos.y), m.radius, owner?.pos, { tier, mover: m });
+          this.actors.push(m);
+          return m;
+        },
+        killSilent: a => { if (!a.dead) this.kill(a, true); },
+        grantPlayerSigilBuff: hero => {
+          hero.addBuff({
+            type: 'buff',
+            id: 'claimed_ground_haste',
+            label: 'Claimed Sigil',
+            duration: 6,
+            mods: [
+              mod('moveSpeed', 'increased', 0.2),
+              mod('attackSpeed', 'increased', 0.2),
+              mod('castSpeed', 'increased', 0.2),
+            ],
+          });
         },
       });
       updateMagicPacks(pool);
@@ -15015,6 +15611,17 @@ export class World {
           best = { ref: v, pos: vec(v.pos.x, v.pos.y), radius: r, eta };
         }
       }
+    }
+    const threatActors = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
+      ? this.seamlessAwakeActors
+      : this.actors;
+    if (!this.seamlessSurfaceActive || this.seamlessAwakeActors.length === 0 || this.seamlessHasActiveEliteAffixes) {
+      const eliteThreat = eliteAffixThreatTo(threatActors, actor, pad, BEHAVIOR_CFG.dodgeHorizon, (c, t) => this.hostileTo(c, t), id => this.actorById(id));
+      if (eliteThreat && (!best || eliteThreat.eta < best.eta)) best = eliteThreat;
+    }
+    if (!this.seamlessSurfaceActive || this.seamlessAwakeActors.length === 0 || this.seamlessHasActiveMagicPack) {
+      const packThreat = magicPackThreatTo(threatActors, actor, pad, BEHAVIOR_CFG.dodgeHorizon, (c, t) => this.hostileTo(c, t), id => this.actorById(id));
+      if (packThreat && (!best || packThreat.eta < best.eta)) best = packThreat;
     }
     return best;
   }
@@ -15670,6 +16277,15 @@ export class World {
     }
   }
 
+  /** The first break scatters the body's brace. Further shocks may prolong the same rout. */
+  breakMorale(actor: Actor, seconds: number): void {
+    const wasRouted = actor.aiMoraleUntil > this.time;
+    actor.aiMoraleUntil = Math.max(actor.aiMoraleUntil, this.time + seconds);
+    if (wasRouted || actor.aiMoraleUntil <= this.time) return;
+    this.flashes.push({ fx: worldMoment('moraleBreak'), pos: vec(actor.pos.x, actor.pos.y),
+      recoveryCueTier: actor.tier, radius: actor.radius, color: '#d9b671', life: 0.4, maxLife: 0.4 });
+  }
+
   /** A death ripples through nearby conduct: the fallen LEADER's band
    *  scatters or frenzies per its SquadSpec; morale-brittle allies who
    *  watched may panic (MoraleSpec.panicOnAllyDeath). Data decides. */
@@ -15687,8 +16303,7 @@ export class World {
       if (actor.squadLeader && actor.squadId !== undefined && a.squadId === actor.squadId) {
         const react = spec.squad?.onLeaderDeath;
         if (react === 'scatter') {
-          a.aiMoraleUntil = Math.max(a.aiMoraleUntil, this.time + rand(3, 5));
-          this.text(vec(a.pos.x, a.pos.y - 18), '!!', '#e8d44a', 13);
+          this.breakMorale(a, rand(3, 5));
         } else if (react === 'frenzy') {
           a.addBuff({
             type: 'buff', id: 'leader_frenzy', duration: 8,
@@ -15702,8 +16317,7 @@ export class World {
       }
       const p = spec.morale?.panicOnAllyDeath;
       if (p && dist(a.pos, actor.pos) <= p.radius && Math.random() < (p.chance ?? 1)) {
-        a.aiMoraleUntil = Math.max(a.aiMoraleUntil, this.time + p.duration);
-        this.text(vec(a.pos.x, a.pos.y - 18), '!!', '#e8d44a', 13);
+        this.breakMorale(a, p.duration);
       }
     }
   }
@@ -15888,7 +16502,9 @@ export class World {
         ...(opts?.variant ? { variant: opts.variant } : {}),
         ...(opts?.layoutType ? { layoutType: opts.layoutType } : {}),
       });
+    def.devMinted = true;
     this.zoneMap[def.id] = def;
+    this.devMintedZones.add(def.id);
     this.loadZone(def.id);
     const box = this.activeRegionBox();
     this.landPartyAt(vec(box.cx, box.cy)); // the whole party, per the law
@@ -15961,6 +16577,8 @@ export class World {
       seed: opts?.seed ?? rollSeed(),
     });
     if (!def) return null;
+    def.devMinted = true;
+    this.devMintedZones.add(def.id);
     this.loadZone(def.id);
     this.landPartyAt(vec(this.player.pos.x, this.player.pos.y));
     return def.id;
@@ -16370,9 +16988,21 @@ export class World {
    *  ground re-draws on the beat lattice ((beat+1) × everySec of dwell) —
    *  the zone breathes whether or not you were here when it started. */
   private updateTheater(dt: number): void {
-    for (const r of this.theaterRuns) if (!r.done) r.tick(dt);
-    if (this.theaterRuns.some(r => r.done)) {
-      this.theaterRuns = this.theaterRuns.filter(r => !r.done);
+    if (this.seamlessSurfaceActive) {
+      for (const rt of this.seamless!.mounted.values()) {
+        if (!rt.theaterRuns.length) continue;
+        this.withSeamlessRegionContext(rt, () => {
+          for (const r of this.theaterRuns) if (!r.done) r.tick(dt);
+          if (this.theaterRuns.some(r => r.done)) {
+            this.theaterRuns = this.theaterRuns.filter(r => !r.done);
+          }
+        });
+      }
+    } else {
+      for (const r of this.theaterRuns) if (!r.done) r.tick(dt);
+      if (this.theaterRuns.some(r => r.done)) {
+        this.theaterRuns = this.theaterRuns.filter(r => !r.done);
+      }
     }
     if (this.theaterQuiet) return;
     this.theaterDwellSec += dt;
@@ -16484,7 +17114,7 @@ export class World {
     if (this.odyssey.escaped(actor)) return;
     actor.aiFleeing = false;
     if (this.onBeastEscape(actor)) return; // the Hunt handled it (migrated + despawned)
-    this.slipAway(actor, `${actor.name} slips away!`);
+    this.slipAway(actor, '', actor.color, worldMoment('beastFlees'));
   }
 
   /** A DEPARTING composite takes its still-standing parts with it — spliced
@@ -16512,7 +17142,7 @@ export class World {
     // THE EFFECT VOICE: a refuge row may name its exit's painter (the
     // squirrel's 'scramble' leaf-flick); every unkeyed departure keeps the
     // classic soft flash — the honored generic (absent == identical).
-    this.flashes.push({ pos: vec(actor.pos.x, actor.pos.y), radius: 60, color, life: 0.5, maxLife: 0.5, fx });
+    this.flashes.push({ pos: vec(actor.pos.x, actor.pos.y), recoveryCueTier: actor.tier, radius: 60, color, life: 0.5, maxLife: 0.5, fx });
     if (text) this.text(vec(actor.pos.x, actor.pos.y - 30), text, color, 14);
   }
 
@@ -16821,7 +17451,6 @@ export class World {
       pos: vec(run.chasm.x, run.chasm.y), radius: surge.chasm.radius,
       color: run.color, life: 0.6, maxLife: 0.6,
     });
-    this.text(vec(run.chasm.x, run.chasm.y - 30), 'Chasm', run.color, 17);
   }
 
   /** The chasm's foes are cleared in time: small reward, then split a fresh
@@ -16884,7 +17513,6 @@ export class World {
     this.grantXp(Math.round(surge.sealReward.xpBase + this.zone.level * surge.sealReward.xpPerLevel));
     for (let i = 0; i < surge.sealReward.gems; i++) this.dropGemAt(at);
     this.flashes.push({ fx: worldMoment('chasmSeals'), pos: vec(at.x, at.y), radius: 150, color: run.color, life: 0.7, maxLife: 0.7 });
-    this.text(vec(at.x, at.y - 36), 'The fracture collapses — sealed!', '#ffd700', 18);
     // STACKED RNG (the capstone): only a FULL max-span run (span ≥ minSpan) gets a
     // chance to tear open its variant's reward RIFT — an off-graph boss chamber.
     // Rolled on the SEEDED fracture rng (determinism), BEFORE the run is cleared.
@@ -16978,7 +17606,6 @@ export class World {
     if (!ff || !run) return;
     const at = run.chasm ?? run.head;
     this.flashes.push({ fx: worldMoment('fractureFades'), pos: vec(at.x, at.y), radius: 90, color: '#5a3a8a', life: 0.5, maxLife: 0.5 });
-    this.notice('Fracture Sealed', '#9a7ad0', 15, 'events');
     ff.endFracture();
     run.phase = 'done';
     this.clearFractureRun(true);
@@ -17291,7 +17918,6 @@ export class World {
       pos: vec(site.center.x, site.center.y), radius: (cfg?.pentagramRadius ?? 80) * 1.6,
       color: '#a86ad8', life: 0.7, maxLife: 0.7,
     });
-    this.text(vec(site.center.x, site.center.y - 40), 'The ritual is broken!', '#ffd700', 18);
   }
 
   /** The live ritual site in this zone (for the renderer / tests), or null. */
@@ -17632,7 +18258,7 @@ export class World {
   /** Open the holdfast gate: unlock the overlay, splice the sealed BAR out of
    *  the mouth (the façade + road are terrain and remain — a paid toll leaves
    *  a kept waypost), and flash + toast the open path. */
-  private openHoldfastExit(msg: string): void {
+  private openHoldfastExit(_msg: string): void {
     const site = this.holdfastSite;
     const hf = this.sim.holdfastField;
     if (!site || !hf) return;
@@ -17642,7 +18268,6 @@ export class World {
     const portal = this.exits.find(e => this.zone.exits[e.defIndex]?.lock === site.lockId);
     const at = portal ? portal.pos : this.player.pos;
     this.flashes.push({ fx: worldMoment('passageOpened'), pos: vec(at.x, at.y), radius: 90, color: '#9ad0e0', life: 0.8, maxLife: 0.8 });
-    this.text(vec(at.x, at.y - 40), msg, '#9ad0e0', 16);
     this.holdfastSite = null;
   }
 
@@ -17847,8 +18472,6 @@ export class World {
       site.door.kind = 'regent_door_open';
       this.markDoodadsChanged();
       this.flashes.push({ fx: worldMoment('regentGate'), pos: vec(site.doorPos.x, site.doorPos.y), radius: 160, color: cfg.gold, life: 0.9, maxLife: 0.9 });
-      this.text(vec(site.doorPos.x, site.doorPos.y - 60),
-        'The last talisman burns — the Regent\'s door stands OPEN', cfg.gold, 17);
     }
     if (site.opened && !site.woken && !uf.regentSlain()
       && dist(this.player.pos, site.doorPos) <= cfg.door.wakeRadius) {
@@ -17862,8 +18485,6 @@ export class World {
       this.promoteRarity(r, cfg.regent.rarity, { distinctName: false });
       this.actors.push(r);
       this.flashes.push({ fx: worldMoment('regentRises'), pos: vec(r.pos.x, r.pos.y), radius: 200, color: cfg.gold, life: 1, maxLife: 1 });
-      this.text(vec(site.doorPos.x, site.doorPos.y - 70),
-        'THE SAND REGENT WAKES — at full strength, as promised', '#ffd890', 18);
     }
   }
 
@@ -17974,7 +18595,6 @@ export class World {
     this.actors.push(boss);
     site.bossId = boss.id;
     this.flashes.push({ fx: worldMoment('amalgamRises'), pos: vec(boss.pos.x, boss.pos.y), radius: 180, color: '#9ad0b0', life: 0.9, maxLife: 0.9 });
-    this.text(vec(boss.pos.x, boss.pos.y - 64), `${boss.name} rises!`, '#9ad0b0', 20);
   }
 
   /** Per-part dwell-spot positions ringing the Bonewright (one per offered part). */
@@ -18590,7 +19210,7 @@ export class World {
     // THE RESIDENCE: fit-before-spend for gems too (buyVendorGem's law) —
     // and a bought Memory stack merges onto its standing pouch first.
     const landed = entry.kind === 'item'
-      ? (this.tryMergeMemoryItem(seat, entry.item) || autoPlace(m.items, entry.item))
+      ? this.buyItemIntoBag(seat, entry.item)
       : entry.kind === 'skill' ? !!autoPlace(m.items, makeSkillGemItem(entry.inst))
       : !!autoPlace(m.items, makeSupportGemItem(entry.gem));
     if (!landed) {
@@ -18733,7 +19353,6 @@ export class World {
     });
     if (!d) return;
     this.flashes.push({ fx: worldMoment('kindle'), pos: vec(at.x, at.y), radius: 80, color: '#ffd890', life: 0.4, maxLife: 0.4 });
-    this.text(vec(at.x, at.y - 14), 'kindled', '#ffd890', 11);
   }
 
   /** PLANT A FOG BANK (the 'vent' skill effect — the scald kit's steam): a
@@ -18825,7 +19444,6 @@ export class World {
             pos: vec(d.pos.x, d.pos.y), radius: 120,
             color: def.burst.color ?? '#ffe08a', life: 0.5, maxLife: 0.5,
           });
-          if (def.burst.text) this.text(vec(d.pos.x, d.pos.y - 16), def.burst.text, def.burst.color ?? '#ffe08a', 13);
           break; // first toucher takes it
         }
         continue;
@@ -18872,7 +19490,6 @@ export class World {
           pos: vec(d.pos.x, d.pos.y), radius: 90,
           color: def.out?.color ?? '#ffe08a', life: 0.45, maxLife: 0.45,
         });
-        if (def.out?.text) this.text(vec(d.pos.x, d.pos.y - 14), def.out.text, def.out.color ?? '#ffe08a', 12);
       }
     }
   }
@@ -19153,7 +19770,6 @@ export class World {
                 pos: vec(p.x, p.y), radius: 110,
                 color: '#ffe08a', life: 0.6, maxLife: 0.6,
               });
-              this.text(vec(p.x, p.y - 18), 'a light flares through the murk', '#ffe08a', 12);
             }
             break;
           }
@@ -20008,6 +20624,11 @@ export class World {
         defId: a.defId, level: a.level, x: a.pos.x, y: a.pos.y,
         life: a.life, faction: a.faction, rarity: a.rarity, tag: a.tag,
         ...(a.magicPack ? { magicPack: JSON.parse(JSON.stringify(a.magicPack)) as MagicPackState } : {}),
+        ...(a.eliteAffixes !== undefined
+          ? { eliteAffixes: [...a.eliteAffixes] }
+          : (a.rarity && a.rarity !== 'normal' && !a.magicPack ? { eliteAffixes: [] } : {})),
+        ...(a.eliteGroup ? { eliteGroup: { ...a.eliteGroup } } : {}),
+        ...(this.eliteStreamDraws.has(a) ? { eliteStreamDraws: this.eliteStreamDraws.get(a) } : {}),
         movementTether: savedMovementTether(a),
         ...(a.encounterGroup ? { encounterGroup: { ...a.encounterGroup } } : {}),
         name: a.name, ...(a.tier ? { tier: a.tier } : {}),
@@ -20064,6 +20685,10 @@ export class World {
       // occSprung idiom — a shattered node stays shattered).
       ...(this.harvestNodes.length
         ? { harvestSpent: this.harvestNodes.map(n => n.spent ? 1 : 0) } : {}),
+      ...(this.springWells.length
+        ? { springWellCharges: this.springWells.map(w => w.charges) } : {}),
+      ...(this.fieldCurios.length
+        ? { fieldCurioStates: this.fieldCurios.map(persistedCurioMemoState) } : {}),
       ...(procession ? { procession } : {}),
       ...(z.objective.kind === 'offering' && this.offering
         ? { altarOffered: this.offering.offered } : {}),
@@ -20121,6 +20746,8 @@ export class World {
     this.actors = this.actors.filter(a => !(a.fromZoneGen && a.team === 'enemy'));
     const magicPackIds = new Map<number, number>();
     const encounterGroupIds = new Map<number, number>();
+    const eliteGroupIds = new Map<number, number>();
+    const eliteGroups = new Map<number, { leader?: Actor; followers: Actor[] }>();
     for (const e of memory.enemies) {
       if (!MONSTERS[e.defId]) continue;
       const m = this.createMonster(e.defId, Math.max(1, e.level), 'enemy');
@@ -20137,7 +20764,22 @@ export class World {
         if (!encounterGroupIds.has(encounterGroup.id)) encounterGroupIds.set(encounterGroup.id, m.magicPack?.id ?? this.nextSquadId());
         applyEncounterGroup(m, { ...encounterGroup, id: encounterGroupIds.get(encounterGroup.id)! });
       }
-      if (e.rarity) this.promoteRarity(m, e.rarity);
+      if (e.eliteGroup && Number.isFinite(e.eliteGroup.id)) {
+        if (!eliteGroupIds.has(e.eliteGroup.id)) eliteGroupIds.set(e.eliteGroup.id, this.nextSquadId());
+        const gid = eliteGroupIds.get(e.eliteGroup.id)!;
+        m.eliteGroup = { id: gid, slot: e.eliteGroup.slot, ...(e.eliteGroup.leader ? { leader: 1 as const } : {}) };
+        m.squadId = gid;
+        m.squadLeader = e.eliteGroup.leader === 1;
+        const bucket = eliteGroups.get(gid) ?? { followers: [] };
+        if (e.eliteGroup.leader === 1) bucket.leader = m; else bucket.followers.push(m);
+        eliteGroups.set(gid, bucket);
+      }
+      if (e.rarity) {
+        this.promoteRarity(m, e.rarity, {
+          ...(e.eliteAffixes !== undefined ? { affixes: e.eliteAffixes } : {}),
+          ...(e.eliteStreamDraws !== undefined ? { streamDraws: e.eliteStreamDraws } : {}),
+        });
+      }
       if (e.name) m.name = e.name; // the exact remembered name, never a re-roll
       if (e.tag) m.tag = e.tag;
       if (e.tier) m.tier = e.tier; // the tier fabric: a deck body returns to its deck
@@ -20149,7 +20791,11 @@ export class World {
       m.movementTether = restoreMovementTether(e.movementTether);
       this.actors.push(m);
     }
+    for (const [gid, grp] of eliteGroups) {
+      if (grp.leader && grp.followers.length) bindEliteRetinue(grp.leader, grp.followers, gid);
+    }
     this.refreshMagicPacks();
+    this.refreshEliteAffixes(0);
   }
 
   /** Shared refusal for the button, menu, input and the authoritative cast. */
@@ -20579,6 +21225,8 @@ export class World {
       ...(m.digCharges ? { digCharges: [...m.digCharges] } : {}),
       ...(m.occSprung ? { occSprung: [...m.occSprung] } : {}),
       ...(m.harvestSpent ? { harvestSpent: [...m.harvestSpent] } : {}),
+      ...(m.springWellCharges ? { springWellCharges: [...m.springWellCharges] } : {}),
+      ...(m.fieldCurioStates ? { fieldCurioStates: [...m.fieldCurioStates] } : {}),
       ...(m.procession ? { procession: { ...m.procession } } : {}),
       ...(m.altarOffered !== undefined ? { altarOffered: m.altarOffered } : {}),
       ...(m.cullKills !== undefined ? { cullKills: m.cullKills } : {}),
@@ -20817,6 +21465,13 @@ export class World {
           defId: memo.defId, level: memo.level, x: memo.x, y: memo.y, life: memo.life,
           ...(memo.faction ? { faction: memo.faction } : {}),
           ...(readMagicPack(memo.magicPack) ? { magicPack: readMagicPack(memo.magicPack) } : {}),
+          ...(Array.isArray(memo.eliteAffixes) && memo.eliteAffixes.length === 0
+            ? { eliteAffixes: [] }
+            : (readEliteAffixes(memo.eliteAffixes) ? { eliteAffixes: readEliteAffixes(memo.eliteAffixes) } : {})),
+          ...(memo.eliteGroup && typeof memo.eliteGroup === 'object' && Number.isFinite(memo.eliteGroup.id) && Number.isFinite(memo.eliteGroup.slot)
+            ? { eliteGroup: { id: memo.eliteGroup.id, slot: memo.eliteGroup.slot, ...(memo.eliteGroup.leader === 1 ? { leader: 1 as const } : {}) } } : {}),
+          ...(typeof memo.eliteStreamDraws === 'number' && Number.isFinite(memo.eliteStreamDraws) && memo.eliteStreamDraws >= 0
+            ? { eliteStreamDraws: Math.floor(memo.eliteStreamDraws) } : {}),
           ...(memo.rarity && RARITY_DEFS[memo.rarity as MonsterRarity] ? { rarity: memo.rarity as MonsterRarity } : {}),
           ...(memo.tag ? { tag: memo.tag } : {}),
           ...(memo.name ? { name: memo.name } : {}),
@@ -20827,6 +21482,17 @@ export class World {
         });
       }
       const contents = savedZoneContents(m.contents);
+      if (contents?.drops) {
+        for (const dr of contents.drops) {
+          if (dr.item.kind === 'gear' && dr.item.item.mem) {
+            for (const u of dr.item.item.mem) {
+              const q = typeof u.q === 'number' && Number.isFinite(u.q) && u.q >= 0 ? Math.floor(u.q) : 0;
+              u.q = q;
+              if (q >= this.foundationalSeq) this.foundationalSeq = q + 1;
+            }
+          }
+        }
+      }
       const zDef = healed[m.zoneId];
       if (this.seamlessEnabled && zDef && isSeamlessSurfaceZone(zDef)) {
         const zw = zDef.size.w, zh = zDef.size.h;
@@ -20900,6 +21566,10 @@ export class World {
         // Harvest spent flags: honest 0/1 only (the occSprung scrub).
         ...(Array.isArray(m.harvestSpent)
           ? { harvestSpent: m.harvestSpent.map(c => typeof c === 'number' && c > 0 ? 1 : 0) } : {}),
+        ...(Array.isArray(m.springWellCharges)
+          ? { springWellCharges: m.springWellCharges.map(c => typeof c === 'number' && Number.isFinite(c) ? clamp(Math.floor(c), 0, 2) : 2) } : {}),
+        ...(Array.isArray(m.fieldCurioStates)
+          ? { fieldCurioStates: m.fieldCurioStates.map(c => typeof c === 'number' && Number.isFinite(c) ? clamp(Math.floor(c), 0, 30) : 0) } : {}),
         ...(procMemo ? { procession: procMemo } : {}),
         ...(typeof m.altarOffered === 'number' && Number.isFinite(m.altarOffered)
           ? { altarOffered: Math.max(0, Math.floor(m.altarOffered)) } : {}),
@@ -20931,6 +21601,17 @@ export class World {
     this.bountyHands = bb?.hands ?? [];
     this.bountyRewards = (bb?.rewards ?? []).map(r => {
       const rebuilt = rebuildItem({ ...r.item, uid: nextItemUid(), x: undefined, y: undefined });
+      if (rebuilt?.mem) {
+        for (const u of rebuilt.mem) {
+          if (u.q === undefined) { u.q = 0; continue; }
+          if (typeof u.q === 'number' && Number.isFinite(u.q) && u.q >= 0) {
+            u.q = Math.floor(u.q);
+            if (u.q >= this.foundationalSeq) this.foundationalSeq = u.q + 1;
+          } else {
+            u.q = 0;
+          }
+        }
+      }
       return rebuilt ? { ...r, item: rebuilt } : null;
     }).filter((r): r is BountyBoardReward => r !== null);
     // Quests: active entries whose def AND zone both still stand; the
@@ -21133,8 +21814,9 @@ export class World {
   }
 
   /** Is any living tagged actor of this faction still standing? */
-  anyAliveWithTag(tag: string, faction: string): boolean {
-    return this.actors.some(a => !a.dead && a.tag === tag && a.faction === faction);
+  anyAliveWithTag(tag: string, faction: string, zoneId?: string): boolean {
+    return this.actors.some(a => !a.dead && a.tag === tag && a.faction === faction
+      && (!zoneId || this.inRegion(a, zoneId)));
   }
 
   // (payEventReward is GONE — THE RESIDENT LAW's arcless gate: a theater
@@ -21601,11 +22283,7 @@ export class World {
     const dp = { pos: vec(at.x, at.y), invId: info.id };
     if (this.seamlessSurfaceActive) this.seamless!.tagObject(dp, this.zone.id);
     this.demonPortals.push(dp);
-    const realmName = info.type.realm?.name;
     this.flashes.push({ fx: worldMoment('demonGate'), pos: vec(at.x, at.y), radius: 120, color: info.color ?? '#c81e3a', life: 0.9, maxLife: 0.9 });
-    this.text(vec(at.x, at.y - 44),
-      realmName ? `A rift to ${realmName} tears open!` : 'A rift to the demon realm tears open!',
-      info.color ?? '#c81e3a', 18);
   }
 
   /** Step through the rift into THIS invasion type's own underworld — minted
@@ -23836,7 +24514,7 @@ export class World {
         if (w.seekLeft <= 0) {
           // Nothing worth blessing in reach: the light gutters out.
           wf.noteGuttered(sc.id, w.slot);
-          this.slipAway(w.a, 'the light gutters out…', col);
+          this.slipAway(w.a, '', col, worldMoment('lightSpent'));
           sc.wisps.splice(wi, 1);
         }
       }
@@ -23879,7 +24557,6 @@ export class World {
         pos: vec(h.a.pos.x, h.a.pos.y), radius: 90,
         color: col, life: 0.6, maxLife: 0.6,
       });
-      this.text(vec(h.a.pos.x, h.a.pos.y - 24), 'the light spills out…', col, 14);
     }
   }
 
@@ -23922,7 +24599,6 @@ export class World {
         pos: vec(w.a.pos.x, w.a.pos.y), radius: 70,
         color: cfg.color ?? '#b8f0a0', life: 0.6, maxLife: 0.6,
       });
-      this.text(vec(w.a.pos.x, w.a.pos.y - 22), 'the light wakes — the mire stirs around it', cfg.color ?? '#b8f0a0', 14);
     }
   }
 
@@ -24698,7 +25374,7 @@ export class World {
           pos: vec(m.pos.x, m.pos.y), radius: 180,
           color: '#c8a03c', life: 0.9, maxLife: 0.9,
         });
-        this.slipAway(m, `${m.name} sinks away…`);
+        this.slipAway(m, '');
         this.wbBoss = null;
       } else {
         f.setBossLife(fight.instanceId, Math.max(0.005, m.life / m.maxLife()));
@@ -24763,7 +25439,6 @@ export class World {
         if (!this.materializedWorldBoss.has(`wall:${w.serpentId}`)) {
           this.materializedWorldBoss.add(`wall:${w.serpentId}`);
           bumpLedger(this.ledger, 'worldboss_seen');
-          this.text(vec(e.pos.x, e.pos.y - 46), 'the coils close on this pass!', w.color, 14);
         }
       }
       const want = Math.min(wcfg.count, Math.round(clamp(w.sealFrac, 0, 1) * wcfg.count));
@@ -24794,9 +25469,6 @@ export class World {
         this.flashes.push({ fx: worldMoment('wallCrumbles'), pos: vec(d.pos.x, d.pos.y), radius: 44, color: '#8a7a5c', life: 0.5, maxLife: 0.5 });
       }
       this.wbWalls.delete(key);
-      if (list.length) {
-        this.notice('the coils crumble — the pass is open!', '#c8a03c', 15, 'events');
-      }
     }
   }
 
@@ -24859,7 +25531,7 @@ export class World {
       if (m.dead || !goal) {
         this.wbPassing = null; this.wbPassingGoal = null;
       } else if (dist(m.pos, goal) < 46 || !f.passingIn(this.zone.id)) {
-        this.slipAway(m, 'the earth swallows it whole');
+        this.slipAway(m, '', m.color, worldMoment('burrowDust'));
         this.wbPassing = null; this.wbPassingGoal = null;
       } else {
         this.moveActor(m, goal.x - m.pos.x, goal.y - m.pos.y, dt);
@@ -24949,7 +25621,6 @@ export class World {
       if (this.seamlessSurfaceActive) this.seamless!.tagObject(np, this.zone.id);
       this.necropolisPortals.push(np);
       this.flashes.push({ fx: worldMoment('necropolisGate'), pos: vec(at.x, at.y), radius: 130, color: '#d8cdb0', life: 1, maxLife: 1 });
-      this.text(vec(at.x, at.y - 44), 'A gate to the Necropolis yawns open!', '#e8dcb0', 18);
     } else if (!near && hasHere) {
       clearHere(); // the seat drifted on — the gate closes
       this.notice('The Necropolis drifts beyond reach…', '#b0a888', 15, 'events');
@@ -25005,7 +25676,6 @@ export class World {
     if (this.seamlessSurfaceActive) this.seamless!.tagObject(cp, this.zone.id);
     this.crusadePortals.push(cp);
     this.flashes.push({ fx: worldMoment('sanctumGate'), pos: vec(at.x, at.y), radius: 120, color: info.color, life: 0.9, maxLife: 0.9 });
-    this.text(vec(at.x, at.y - 44), 'The crusade sanctum gate grinds open!', info.color, 18);
   }
 
   /** Descend through the sanctum gate into the Crusade Leader's inner realm —
@@ -26311,10 +26981,11 @@ export class World {
   /** Shed an essence packet on the ground (the spill fabric) — vacuumed on
    *  touch like a vestige; scatter keeps a trail readable at a glance. */
   dropEssenceAt(at: Vec2, gain: EssenceCost): void {
-    if (this.spoilsSealed()) return; // THE SPOILS LAW — spilled essence is minted wealth
+    const dropZone = this.regionDefAt(at);
+    if (this.spoilsSealed(dropZone)) return; // THE SPOILS LAW — spilled essence is minted wealth
     if (gain.count <= 0) return;
     const s = ESSENCE_SPILL_CFG.scatter;
-    const pos = this.clampPos(vec(at.x + rand(-s, s), at.y + rand(-s, s)), 10, undefined, this.spoilClamp());
+    const pos = this.sanitizeDropPos(at, vec(at.x + rand(-s, s), at.y + rand(-s, s)), this.spoilClamp());
     this.drops.push({ pos, item: { kind: 'essence', essence: gain.essence, count: gain.count }, bob: rand(0, Math.PI * 2), tier: this.spoilStory });
   }
 
@@ -26359,11 +27030,12 @@ export class World {
    *  room; the pickup feed banks the quiet ledger row. `rng` lets the kill
    *  path scatter off its own fork (below); direct mints default global. */
   dropAbilityEssenceAt(at: Vec2, tier: number, count: number, rng: () => number = Math.random): void {
-    if (this.spoilsSealed()) return; // THE SPOILS LAW — minted wealth
+    const dropZone = this.regionDefAt(at);
+    if (this.spoilsSealed(dropZone)) return; // THE SPOILS LAW — minted wealth
     if (count <= 0) return;
     const def = abilityEssenceOfTier(tier);
     const s = ESSENCE_SPILL_CFG.scatter;
-    const pos = this.clampPos(vec(at.x + (rng() * 2 - 1) * s, at.y + (rng() * 2 - 1) * s), 10, undefined, this.spoilClamp());
+    const pos = this.sanitizeDropPos(at, vec(at.x + (rng() * 2 - 1) * s, at.y + (rng() * 2 - 1) * s), this.spoilClamp());
     this.drops.push({ pos, item: { kind: 'abilityEssence', tier: def.tier, count }, bob: rng() * Math.PI * 2, tier: this.spoilStory });
     this.text(at, `${def.label}!`, def.color, 14, 'drop', FLOAT_CFG.dropNameSec);
   }
@@ -26383,7 +27055,8 @@ export class World {
     const cfg = ABILITY_ESSENCE_CFG;
     const rng = this.abilityDropRng ??= new Rng((this.manifest.seed ^ hashStr('abilitytrickle')) >>> 0);
     if (!rng.chance(cfg.killChance * bounty)) return;
-    const tier = rollMemoryEssenceTier(this.zone.level, () => rng.next());
+    const dropZone = this.regionDefAt(at);
+    const tier = rollMemoryEssenceTier(dropZone.level, () => rng.next());
     if (tier !== null) this.dropAbilityEssenceAt(at, tier, rng.int(cfg.count[0], cfg.count[1]), () => rng.next());
   }
 
@@ -26477,7 +27150,7 @@ export class World {
     // standing pouch of its kind first (the pickup's own law — no second
     // tile ever forms).
     const landed = entry.kind === 'item'
-      ? (this.tryMergeMemoryItem(seat, entry.item) || autoPlace(m.items, entry.item))
+      ? this.buyItemIntoBag(seat, entry.item)
       : entry.kind === 'skill' ? !!autoPlace(m.items, makeSkillGemItem(entry.inst))
       : !!autoPlace(m.items, makeSupportGemItem(entry.gem));
     if (!landed) {
@@ -28448,6 +29121,7 @@ export class World {
   ): BountyBoardReward {
     item.x = undefined;
     item.y = undefined;
+    if (item.mem) this.stampAcquiredMemory(item);
     const entry: BountyBoardReward = {
       id: `br_${item.uid}`,
       boardId,
@@ -28471,6 +29145,7 @@ export class World {
     if (idx < 0) return false;
     const r = this.bountyRewards[idx];
     if (!this.nearBountyBoard(seat, r.boardId)) return false;
+    if (r.item.mem) this.stampAcquiredMemory(r.item);
     let placed = false;
     if (x !== undefined && y !== undefined) {
       placed = placeAt(seat.meta.items, r.item, x, y);
@@ -30317,15 +30992,10 @@ export class World {
           // The win names the port: the hold's own quay door re-speaks NOW
           // (the entry law) — a re-won siege changes nothing and stays quiet.
           if (news) this.refreshExitLabels();
-          this.text(vec(at.x, at.y - 100),
-            `the quay causeway stands open — ${port.name} waits through the gate`, '#9fd8ec', 14);
         }
       }
       const first = !this.ledger.first_hold_opened;
       if (first) bumpLedger(this.ledger, 'first_hold_opened');
-      this.text(vec(at.x, at.y - 76),
-        first ? `the siege breaks — ${def.name} opens its gates to you` : `the siege breaks — ${def.name} stands`,
-        '#7fd0ff', first ? 17 : 16);
       this.flashes.push({ fx: worldMoment('holdSaved'), pos: at, radius: 150, color: '#7fd0ff', life: 0.8, maxLife: 0.8 });
     } else {
       bumpLedger(this.ledger, 'ports_lost');
@@ -31843,7 +32513,7 @@ export class World {
         }
       } else if (Math.random() < NEMESIS_CFG.slayerChance) {
         const n = formNemesis(saga, killer.defId!, killer.faction ?? '', 'slayer', Math.random,
-          { name: this.distinctNameOf(killer), bornRarity: killer.rarity });
+          { name: this.distinctNameOf(killer), bornRarity: killer.rarity, bornAffixes: killer.eliteAffixes });
         this.text(vec(killer.pos.x, killer.pos.y - 34),
           `${nemesisTitle(n)} will remember the name ${this.meta.name}.`, '#e07840', 15);
         this.events.emit('nemesis/formed', { saga: sagaKey(this.meta.name), nemesis: n.name, deed: 'slayer' });
@@ -31879,7 +32549,7 @@ export class World {
       if (Math.random() >= NEMESIS_CFG.survivorChance) continue;
       const saga = touchSaga(this.account, this.meta.name);
       const n = formNemesis(saga, a.defId!, a.faction ?? '', 'escaped', Math.random,
-        { name: this.distinctNameOf(a), bornRarity: a.rarity });
+        { name: this.distinctNameOf(a), bornRarity: a.rarity, bornAffixes: a.eliteAffixes });
       formed++;
       this.notice(`Something you left alive will remember the name ${this.meta.name}.`, '#c8a84b', 13, 'events');
       this.events.emit('nemesis/formed', { saga: sagaKey(this.meta.name), nemesis: n.name, deed: 'escaped' });
@@ -31923,7 +32593,12 @@ export class World {
     const a = this.createMonster(rec.defId, Math.max(1, def.level), 'enemy');
     // A foe that was an ELITE in life returns at that tier (ring, affixes,
     // stats) — the nemesis rank then stacks its own menace on top.
-    if (rec.bornRarity && rec.bornRarity !== 'normal') this.promoteRarity(a, rec.bornRarity);
+    const nemAffixes = readEliteAffixes(rec.bornAffixes);
+    if (rec.bornRarity && rec.bornRarity !== 'normal') {
+      this.promoteRarity(a, rec.bornRarity, nemAffixes ? { affixes: nemAffixes } : undefined);
+    } else if (nemAffixes) {
+      applyEliteAffixes(a, nemAffixes);
+    }
     a.name = nemesisTitle(rec);
     a.nemesis = { sagaKey: sagaKey(watch.name), id: rec.id, tint: rank.tint };
     a.radius = Math.round(a.radius * rank.sizeMult);
@@ -32694,35 +33369,9 @@ export class World {
       for (const feature of q.reward.features ?? []) this.account.features.add(feature);
       if (q.reward.features?.length) this.accountDirty = true;
       if (q.reward.xp) this.grantXp(q.reward.xp);
-      // OWED pay: a quest's gems are earned of the writ, not of the ground
-      // underfoot — they land even where THE SPOILS LAW seals local mints.
-      // THE MEMORY LAW: unnamed gem pay falls as Memories of the writ (the
-      // 'quest' provenance word); a quest that NAMES its gem is an offered
-      // reward and would mint it whole — none does today.
-      for (let i = 0; i < (q.reward.gems ?? 0); i++) this.dropGemAt(this.player.pos, undefined, true, 'quest');
-      // R1 ESSENCE (bounty board M0; any authored quest may pay it too):
-      // ground packets at the payout site. Turn-in quests pay at the giver
-      // — town for the board — so the spoils seal never bites; a future
-      // non-turn-in essence quest paying on sealed ground would need the
-      // owed lever grown onto dropEssenceAt (charter pitfall 4, recorded).
-      for (const c of q.reward.essence ?? []) {
-        if (posting) this.grantEssence(turnInSeat, c);
-        else this.dropEssenceAt(this.player.pos, c);
-      }
-      if (q.reward.passivePoints) {
-        this.meta.passivePoints += q.reward.passivePoints;
-        this.text(vec(this.player.pos.x, this.player.pos.y - 64),
-          `+${q.reward.passivePoints} passive point`, '#a0e0ff', 16);
-      }
-      if (q.reward.vocationPoints) {
-        this.meta.vocationPoints += q.reward.vocationPoints;
-        const vocColor = q.vocation ? VOCATIONS[q.vocation]?.color : undefined;
-        this.text(vec(this.player.pos.x, this.player.pos.y - 44),
-          `+${q.reward.vocationPoints} vocation point${q.reward.vocationPoints > 1 ? 's' : ''}`,
-          vocColor ?? '#e8c860', 16);
-        this.markMetaDirty(this.localSeat);
-      }
-      if (q.reward.grantVocation) this.grantVocation(q.reward.grantVocation);
+      // Stamp quest / bounty completion ledgers BEFORE `q.reward.gems` drops so a
+      // Memory earned from this Quest or Bounty receives `q >= armedAt` for any
+      // goal fulfilled by completing it (e.g. `arrowfall`), with zero RNG change.
       if (q.reward.ledger) {
         for (const [k, v] of Object.entries(q.reward.ledger)) bumpLedger(this.ledger, k, v);
       }
@@ -32752,6 +33401,37 @@ export class World {
             (this.account.ledger[questDoneKey(aq.questId)] ?? 0) + 1;
           this.accountDirty = true;
         }
+      }
+      // OWED pay: a quest's gems are earned of the writ, not of the ground
+      // underfoot — they land even where THE SPOILS LAW seals local mints.
+      // THE MEMORY LAW: unnamed gem pay falls as Memories of the writ (the
+      // 'quest' provenance word); a quest that NAMES its gem is an offered
+      // reward and would mint it whole — none does today.
+      for (let i = 0; i < (q.reward.gems ?? 0); i++) this.dropGemAt(this.player.pos, undefined, true, 'quest');
+      // R1 ESSENCE (bounty board M0; any authored quest may pay it too):
+      // ground packets at the payout site. Turn-in quests pay at the giver
+      // — town for the board — so the spoils seal never bites; a future
+      // non-turn-in essence quest paying on sealed ground would need the
+      // owed lever grown onto dropEssenceAt (charter pitfall 4, recorded).
+      for (const c of q.reward.essence ?? []) {
+        if (posting) this.grantEssence(turnInSeat, c);
+        else this.dropEssenceAt(this.player.pos, c);
+      }
+      if (q.reward.passivePoints) {
+        this.meta.passivePoints += q.reward.passivePoints;
+        this.text(vec(this.player.pos.x, this.player.pos.y - 64),
+          `+${q.reward.passivePoints} passive point`, '#a0e0ff', 16);
+      }
+      if (q.reward.vocationPoints) {
+        this.meta.vocationPoints += q.reward.vocationPoints;
+        const vocColor = q.vocation ? VOCATIONS[q.vocation]?.color : undefined;
+        this.text(vec(this.player.pos.x, this.player.pos.y - 44),
+          `+${q.reward.vocationPoints} vocation point${q.reward.vocationPoints > 1 ? 's' : ''}`,
+          vocColor ?? '#e8c860', 16);
+        this.markMetaDirty(this.localSeat);
+      }
+      if (q.reward.grantVocation) this.grantVocation(q.reward.grantVocation);
+      if (!posting) {
         this.notice(`Quest complete: ${q.offerLabel}!`, '#ffd700', 18, 'civic');
       }
     }
@@ -34484,7 +35164,12 @@ export class World {
         if (dist(a.pos, d.pos) > reach) continue;
         (a.lootSack ??= []).push(d.item);
         this.drops.splice(i, 1);
-        this.text(vec(a.pos.x, a.pos.y - 16), 'snatched!', '#e8c84a', 12, 'combat');
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('lootSnatched'), recoveryCueTier: a.tier,
+          pos: vec(a.pos.x, a.pos.y), radius: a.radius + 12,
+          color: '#e8c84a', life: 0.25, maxLife: 0.25,
+        });
       }
     }
   }
@@ -34871,6 +35556,7 @@ export class World {
     beast.aiStance = undefined;         // nor the stance it wore fighting you
     beast.standingOrder = undefined;   // the bond stamps the stance's order
     beast.squadId = undefined; beast.squadLeader = undefined;
+    beast.eliteGroup = undefined;
     clearEncounterGroup(beast);
     beast.tag = undefined;
     beast.aiCommand = undefined;
@@ -35021,7 +35707,9 @@ export class World {
         beast.rarity = c.rarity;
         if (savedRadius === undefined) beast.radius *= RARITY_DEFS[c.rarity].sizeMul;
         if (c.raritySources) for (const [name, mods] of c.raritySources) beast.sheet.setSource(name, mods);
-        else beast.sheet.setSource('rarity', rarityMods(c.rarity));
+        else beast.sheet.setSource('rarity', rarityTierMods(c.rarity));
+        const compAffixes = readEliteAffixes(c.eliteAffixes);
+        if (compAffixes) applyEliteAffixes(beast, compAffixes);
         beast.name = c.name ?? beast.name;
       }
       this.tameCompanion(keeper, beast, c.skillId);
@@ -36224,8 +36912,12 @@ export class World {
               this.mintThrongFind(lord, inst, this.throngStandNear(lord.pos, lord.tier),
                 { ttl: THRONG_CFG.motes.ttl, tier: lord.tier });
             }
-            this.text(vec(lord.pos.x, lord.pos.y - 18), 'the throng stirs',
-              THRONG_CFG.joinColor, 12);
+            void rand(-10, 10);
+            this.flashes.push({
+              fx: worldMoment('throngRecruits'), recoveryCueTier: lord.tier,
+              pos: vec(lord.pos.x, lord.pos.y), radius: lord.radius + 14,
+              color: THRONG_CFG.joinColor, life: 0.26, maxLife: 0.26,
+            });
           }
         }
       }
@@ -36284,7 +36976,7 @@ export class World {
     const liteKindIdx = spec.tier === 'lite' ? this.liteKindOf(spec.monsterId) : -1;
     const liteRows = liteKindIdx >= 0 ? this.lite.countOwned(caster.id, liteKindIdx) : 0;
     if (!bodies.length && !liteRows) {
-      this.failNote(caster, inst.def.id + ':nothrong', 'no throng gathered');
+      this.refuseSkill(caster, inst, 'roster');
       return;
     }
     const mark = vec(aim.x, aim.y);
@@ -37936,8 +38628,7 @@ export class World {
     if (nv === 'swallow') v.untargetable = true;
     v.applyStatus(GRAB_MARKER[nv], 0, 1, 'grab');
     best.aiTargetId = v.id;      // the catch IS the fight (the seize's own law)
-    this.text(vec(v.pos.x, v.pos.y - 14),
-      'passed — ' + GRAB_VERB_LABEL[nv] + '!', '#d8a06a', 13);
+    void rand(-10, 10);
     this.flashes.push({
       fx: worldMoment('grappleHandoff'), recoveryCueTier: best.tier,
       pos: vec(best.pos.x, best.pos.y), radius: best.radius + v.radius + 10,
@@ -37988,13 +38679,13 @@ export class World {
     if (isDormant(victim)) return false;                    // planted stays planted
     if (!this.hostileTo(caster, victim)) return false;
     if (this.time < victim.grabProofUntil) {
-      if (caster === this.player) this.failNote(caster, inst.def.id + ':slip', 'it slips the grip');
+      if (caster === this.player) this.refuseSkill(caster, inst, 'target', victim.pos, victim.tier, inst.def.id + ':slip');
       return false;
     }
     const grip = caster.sheet.get('gripPower', skillContextTags(inst), instanceMods(inst));
     const why = grabRefusal(caster, victim, spec, grip);
     if (why) {
-      if (caster === this.player) this.failNote(caster, inst.def.id + ':grab', why);
+      if (caster === this.player) this.refuseSkill(caster, inst, 'target', victim.pos, victim.tier, inst.def.id + ':grab');
       return false;
     }
     // A latched rider is peeled INTO the fist (the latch's own release
@@ -38015,8 +38706,7 @@ export class World {
     if (spec.verb === 'swallow') victim.untargetable = true;
     victim.applyStatus(GRAB_MARKER[spec.verb], 0, 1, 'grab');
     caster.aiTargetId = victim.id; // the catch IS the fight
-    this.text(vec(victim.pos.x, victim.pos.y - 14),
-      GRAB_VERB_LABEL[spec.verb] + '!', '#d8a06a', 13);
+    void rand(-10, 10);
     this.flashes.push({
       fx: worldMoment('grappleSeized'), recoveryCueTier: victim.tier,
       pos: vec(victim.pos.x, victim.pos.y), radius: victim.radius + 12,
@@ -38579,10 +39269,15 @@ export class World {
         const replenishmentSeat = this.seatOf(caster);
         if (replenishmentSeat) this.markMetaDirty(replenishmentSeat);
         this.charDirty = true;
-        this.text(vec(caster.pos.x, caster.pos.y - 20), inst.replenishmentPaused ? 'replenishment paused' : 'replenishment enabled', inst.def.color, 13);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('replenishToggle'), recoveryCueTier: caster.tier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 12,
+          color: inst.def.color, life: 0.26, maxLife: 0.26,
+        });
         return true;
       }
-      if (seatPress) this.failNote(caster, inst.def.id + ':replenish', 'replenishes while on your bar');
+      if (seatPress) this.refuseSkill(caster, inst, 'locked');
       return false;
     }
     this.markSeatActed(caster); // a cast/attack interrupts THAT seat's dwell
@@ -38593,7 +39288,7 @@ export class World {
       const holder = this.actorById(caster.heldBy);
       const hold = holder?.gripping;
       if (hold && hold.id === caster.id) hold.struggle += GRAB_CFG.break.mashPress;
-      this.failNote(caster, 'grab:held', 'held fast — struggle!');
+      this.refuseSkill(caster, inst, 'locked', undefined, undefined, 'grab:held');
       return false;
     }
     // THE GNAW's quiet kit (engine/cling.ts): while a gnaw-tempered body
@@ -38616,14 +39311,14 @@ export class World {
       if (dv.type === 'aura' && dv.mode === 'toggle' && dv.overdrive
         && caster.activeAuras.has(inst.def.id)
         && (caster.overdrive[dv.overdrive.lane]?.debt ?? 0) > 0) {
-        this.failNote(caster, inst.def.id + ':debt', 'debt outstanding');
+        this.refuseSkill(caster, inst, dv.overdrive.lane === 'life' ? 'life' : 'mana');
         return false;
       }
       // A life-locked toggle (Berserk) refuses to release a healthy host.
       if (dv.type === 'aura' && dv.mode === 'toggle' && dv.lockAboveLife !== undefined
         && caster.activeAuras.has(inst.def.id)
         && caster.life > dv.lockAboveLife * caster.maxLife()) {
-        this.failNote(caster, inst.def.id + ':locked', 'it will not let go');
+        this.refuseSkill(caster, inst, 'life');
         return false;
       }
     }
@@ -38693,7 +39388,7 @@ export class World {
     if (inst.def.mimic) {
       const sel = mimicSelected(caster, this.time);
       if (!sel || !SKILLS[sel.sid]) {
-        this.failNote(caster, inst.def.id + ':empty', 'no art captured');
+        this.refuseSkill(caster, inst, 'bank');
         return false;
       }
       const minted = this.mintMetaInstance(caster, inst, sel.sid);
@@ -38709,13 +39404,13 @@ export class World {
     {
       const unmet = caster.unmetGate(inst);
       if (unmet) {
-        this.failNote(caster, inst.def.id + ':gate', unmet.note ?? 'not ready');
+        this.refuseSkill(caster, inst, 'bank');
         return false;
       }
     }
     for (const fx of instanceEffects(inst)) {
       if (fx.type === 'relocateConstruct' && !this.relocationTarget(caster, inst, fx.radius)) {
-        this.failNote(caster, inst.def.id + ':device', 'no device from this art in reach');
+        this.refuseSkill(caster, inst, 'roster');
         return false;
       }
     }
@@ -38742,7 +39437,7 @@ export class World {
         // Belt only: canUse already refused this press (the affordability
         // read lives there so AI rotations fall through cleanly) — this
         // enforcement catches any path that skipped it.
-        this.failNote(caster, inst.def.id + ':reserve', 'nothing left');
+        this.refuseSkill(caster, inst, 'bank');
         return false;
       }
       for (const spec of caster.reserveSpecs) {
@@ -38844,7 +39539,17 @@ export class World {
         if (caster.aiActionInsts) for (const k of caster.aiActionInsts.values()) admit(k);
         if (pool.length) {
           const sub = pool[Math.min(pool.length - 1, Math.floor(rand(0, pool.length)))];
-          this.text(vec(caster.pos.x, caster.pos.y - 16), 'addled!', sd.color, 12, 'combat');
+          caster.slotScramble = {
+            fromId: inst.hostSkillId ?? def.id,
+            toId: sub.hostSkillId ?? sub.def.id,
+            at: this.time,
+          };
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('addledScramble'), recoveryCueTier: caster.tier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+            color: sd.color, life: 0.32, maxLife: 0.32,
+          });
           this.scrambleLatch = true;
           const ok = this.useSkill(caster, sub, aim, seatPress);
           this.scrambleLatch = false;
@@ -38879,13 +39584,18 @@ export class World {
         if (!seatPress) return false;
         caster.reservedMana = Math.max(0, caster.reservedMana - held.reserved);
         caster.strobes.delete(def.id);
-        this.text(caster.pos, 'the earth rests', def.color, 11);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('strobeRests'), recoveryCueTier: caster.tier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+          color: def.color, life: 0.28, maxLife: 0.28,
+        });
         caster.useLock = 0.25;
         return true;
       }
       const reserve = Math.round(caster.maxMana() * (strobe.reservePct ?? 0.2) / Math.max(0.25, caster.sheet.get('manaReserveEff', skillContextTags(inst), instanceMods(inst))));
       if (caster.reservedMana + reserve > caster.maxMana()) {
-        this.failNote(caster, def.id + ':reserve', 'mana locked');
+        this.refuseSkill(caster, inst, 'mana');
         return false;
       }
       this.paySkillCost(caster, inst, caster.skillCost(inst));
@@ -38913,19 +39623,29 @@ export class World {
           if (!seatPress) return false;
           caster.reservedMana = Math.max(0, caster.reservedMana - drawn.reserved);
           caster.hexToggles.delete(def.id);
-          this.text(caster.pos, 'hex sheathed', def.color, 11, 'combat');
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('hexSheathed'), recoveryCueTier: caster.tier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 13,
+            color: def.color, life: 0.26, maxLife: 0.26,
+          });
           caster.useLock = 0.25;
           return true;
         }
         const reserve = Math.round(caster.maxMana() * (coh.reservePct ?? 0.25) / Math.max(0.25, caster.sheet.get('manaReserveEff', skillContextTags(inst), instanceMods(inst))));
         if (caster.reservedMana + reserve > caster.maxMana()) {
-          this.failNote(caster, def.id + ':reserve', 'mana locked');
+          this.refuseSkill(caster, inst, 'mana');
           return false;
         }
         this.paySkillCost(caster, inst, caster.skillCost(inst));
         caster.reservedMana += reserve;
         caster.hexToggles.set(def.id, { inst, reserved: reserve });
-        this.text(caster.pos, 'hex drawn', def.color, 11, 'combat');
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('hexDrawn'), recoveryCueTier: caster.tier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+          color: def.color, life: 0.28, maxLife: 0.28,
+        });
         caster.useLock = 0.25;
         return true;
       }
@@ -38994,7 +39714,7 @@ export class World {
         if (stood.length) targetInfo = this.resolveTargeting(caster, inst, aim);
       }
       if (!targetInfo && targetSpec.fallback !== 'aim') {
-        this.failNote(caster, def.id + ':notarget', 'no valid target');
+        this.refuseSkill(caster, inst, 'target', undefined, undefined, def.id + ':notarget');
         return false;
       }
     }
@@ -39194,7 +39914,7 @@ export class World {
     // updateCasting owns the focus/break/drain machinery.
     if (def.concentration) {
       if (!targetInfo?.actor) {
-        this.failNote(caster, def.id + ':noquarry', 'no quarry held');
+        this.refuseSkill(caster, inst, 'target', undefined, undefined, def.id + ':noquarry');
         return false;
       }
       caster.casting = {
@@ -39509,6 +40229,7 @@ export class World {
     inst = this.frameArts.prepare(caster,inst,!opts.noRepeat&&!opts.fromFuse);
     inst = this.carriedFields.prepare(caster, inst, !opts.noRepeat && !opts.noCooldown && !opts.fromFuse);
     const def = inst.def;
+    this.lastStrikeContext = { actor: caster, inst, time: this.time };
     const cosmeticPaint = cosmeticSkillPaint(this, caster, def.id);
     const cosmeticColor = cosmeticPaint.color ?? def.color;
     const extra = instanceMods(inst);
@@ -39591,7 +40312,12 @@ export class World {
           caster.addBuff(buffWithSource({ ...def.empower.buffPerPower, stacksOnApply: power }, inst),
             caster.sheet.get('effectDuration', tags, extra));
         }
-        this.text(vec(caster.pos.x, caster.pos.y - 22), `power ${power}`, def.color, 11);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('crowdEmpowered'), recoveryCueTier: effectTier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 16,
+          color: def.color, life: 0.3, maxLife: 0.3,
+        });
       }
     }
     // THE ULTIMATE MARK (SkillDef.ultimate → engine/ultimates.ts): the
@@ -39643,7 +40369,7 @@ export class World {
 
     // Revalidate what was resolved at press time (the cast took a moment).
     if (targetInfo?.actor && targetInfo.actor.dead) {
-      this.failNote(caster, def.id + ':lost', 'target lost');
+      this.refuseSkill(caster, inst, 'target', targetInfo.actor.pos, effectTier);
       return false;
     }
     if (targetInfo?.corpse && !this.corpses.includes(targetInfo.corpse)) {
@@ -39654,7 +40380,7 @@ export class World {
       if (fresh?.corpse) {
         targetInfo = fresh;
       } else {
-        this.failNote(caster, def.id + ':lost', 'corpse lost');
+        this.refuseSkill(caster, inst, 'target', aim, effectTier);
         return false;
       }
     }
@@ -39667,7 +40393,7 @@ export class World {
       && instanceTargeting(inst)?.target === 'corpse') {
       targetInfo = this.resolveTargeting(caster, inst, aim);
       if (!targetInfo) {
-        this.failNote(caster, def.id + ':lost', 'corpse lost');
+        this.refuseSkill(caster, inst, 'target', aim, effectTier);
         return false;
       }
     }
@@ -39704,7 +40430,7 @@ export class World {
       const runes = caster.runes;
       const rule = resolveInvocation(runes);
       if (!rule || !SKILLS[rule.skillId]) {
-        this.failNote(caster, def.id + ':norunes', 'no runes woven');
+        this.refuseSkill(caster, inst, 'bank');
         return false;
       }
       const count = runes.length;
@@ -40859,7 +41585,7 @@ export class World {
           const reserve = (cf.reservePct ?? 0.25) * caster.maxMana()
             / Math.max(0.25, caster.sheet.get('manaReserveEff', tags, extra));
           if (caster.reservedMana + reserve > caster.maxMana()) {
-            this.failNote(caster, def.id + ':reserve', 'cannot sustain');
+            this.refuseSkill(caster, inst, 'mana');
             return false;
           }
           caster.reservedMana += reserve;
@@ -42338,7 +43064,7 @@ export class World {
             }
           }
           if (slots <= 0 || caster.reservedMana - freed + reserve > caster.maxMana()) {
-            this.text(caster.pos, 'cannot sustain', '#d05050', 12);
+            this.refuseSkill(caster, inst, 'mana', undefined, undefined, '__always');
             break;
           }
           this.dismissExclusiveSummons(caster, inst, d);
@@ -42678,9 +43404,15 @@ export class World {
         const caromSpeed = d.speed * (opts.speedMult ?? 1);
         const caromDur = d.duration * caster.sheet.get('effectDuration', tags, extra);
         const rideStatus = d.status ?? 'caroming';
-        caster.caromRun = { dir: caster.facing, speed: caromSpeed, status: rideStatus };
+        caster.caromRun = {
+          dir: caster.facing, speed: caromSpeed, baseSpeed: caromSpeed,
+          status: rideStatus, bounces: 0, lastBankAt: this.time,
+        };
         this.movementFlashes.delete(caster);
         this.movementMoment(caster, inst, 'depart');
+        if (caster === this.player || this.couchHeroes().includes(caster)) {
+          this.shake = Math.max(this.shake, FOURTH_WALL_CFG.carom.shakeLaunch);
+        }
         (caster as Actor & { caromSkill?: SkillInstance }).caromSkill = inst;
         (caster as Actor & { caromHits?: Map<number, number> }).caromHits = new Map();
         (caster as Actor & { caromRung?: Set<number> }).caromRung = new Set();
@@ -43025,7 +43757,7 @@ export class World {
           this.pendingDetonations.push({ mine, timer, visual });
         });
         if (mines.length) this.showSelfRelease(caster, inst);
-        if (!mines.length) this.text(caster.pos, 'no mines placed', '#8a8678', 11);
+        if (!mines.length) this.refuseSkill(caster, inst, 'roster', undefined, undefined, '__always');
         break;
       }
     }
@@ -43056,8 +43788,12 @@ export class World {
               * caster.sheet.get('fuseDelay', tags, extra),
             caster, inst, fx, durScale, mult: useMult, recipientId: targetInfo?.actor?.id ?? (targetInfo?.self ? caster.id : undefined),
           });
-          this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 10),
-            buffFuse.tell ?? '…', def.color, 11);
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('delayedCast'), recoveryCueTier: effectTier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 12,
+            color: def.color, life: 0.28, maxLife: 0.28,
+          });
         } else {
           this.applyBuffEffect(caster, inst, fx, durScale, useMult, targetInfo?.actor ?? (targetInfo?.self ? caster : undefined));
         }
@@ -43071,13 +43807,13 @@ export class World {
           const paid = Math.min(hostAura.ledger.balance,
             (fx.flat ?? 0) + (fx.pct ?? 0) * hostAura.ledger.balance);
           hostAura.ledger.balance -= paid;
-          this.text(caster.pos, `absolved ${Math.round(paid)}`, '#d8c878', 12);
+          void rand(-10, 10);
           this.flashes.push({ fx: worldMoment('debtPaid'), recoveryCueTier: effectTier,
             pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
             color: '#d8c878', life: 0.3, maxLife: 0.3,
           });
         } else {
-          this.failNote(caster, def.id + ':noledger', 'nothing owed');
+          this.refuseSkill(caster, inst, 'bank');
         }
       }
       // THE THRONG SWEEP (throngDirect — the Overlord verb): the carrying
@@ -43168,7 +43904,7 @@ export class World {
           this.executeSkill(m, order, orderAt, { noRepeat: true });
           sent++;
         }
-        if (sent === 0) this.failNote(caster, def.id + ':nominions', 'no minions to command');
+        if (sent === 0) this.refuseSkill(caster, inst, 'roster');
       }
       // COMMAND (Attack! / the enemy warcaller's bark): recipients are put
       // UNDER a standing order (the command fabric — ai.ts COMMAND_KINDS):
@@ -43220,7 +43956,11 @@ export class World {
             // discipline the issuer's pressure — both plain data.
             if (!chance(Math.min(1, obedienceOf(m) + discipline))) {
               balked++;
-              this.text(vec(m.pos.x, m.pos.y - 14), 'defies!', '#c08a68', 10);
+              void rand(-10, 10);
+              this.flashes.push({
+                ...combatCueFlash(m.pos, 'companion_reject', m.radius + 8, angleTo(caster.pos, m.pos)),
+                recoveryCueTier: m.tier,
+              });
               continue;
             }
             issueCommand(m, {
@@ -43237,10 +43977,15 @@ export class World {
               life: 0.3, maxLife: 0.3,
             });
           } else if (balked > 0) {
-            // The whole pack shrugged — the bark alone marks the moment.
-            this.text(vec(caster.pos.x, caster.pos.y - 18), 'unheeded!', '#c08a68', 11);
+            // The whole pack shrugged — the balk mark alone shows the moment.
+            void rand(-10, 10);
+            this.flashes.push({
+              fx: worldMoment('commandBalked'), recoveryCueTier: effectTier,
+              pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+              color: '#c08a68', life: 0.28, maxLife: 0.28,
+            });
           } else {
-            this.failNote(caster, def.id + ':nominions', 'no minions to command');
+            this.refuseSkill(caster, inst, 'roster');
           }
         }
       }
@@ -43255,7 +44000,7 @@ export class World {
           ? this.companionsOfSkill(caster, inst.hostSkillId)
           : this.actors.filter(a => a.companion && !a.dead && a.owner === caster);
         if (!bonded.length) {
-          this.failNote(caster, def.id + ':nobond', 'no companion bonded');
+          this.refuseSkill(caster, inst, 'roster');
           this.refundCooldown(caster, def.id);
         } else {
           bonded.forEach((comp, i) => {
@@ -43461,14 +44206,18 @@ export class World {
         caster.gainCharge(fx.charge, fx.amount, fx.max, inst);
       }
       // MIMIC SELECTION (the slot's meta press — engine/mimic.ts): step or
-      // jump the caster's selected captured art; the new face speaks.
+      // jump the caster's selected captured art; the slot face swaps directly.
       if (fx.type === 'mimicSelect') {
         const sel = mimicSelect(caster, this.time, fx.sid ?? fx.step ?? 1);
         if (sel && SKILLS[sel.sid]) {
-          this.text(vec(caster.pos.x, caster.pos.y - 24),
-            SKILLS[sel.sid].name, SKILLS[sel.sid].color, 12);
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('attuned'), recoveryCueTier: effectTier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 12,
+            color: SKILLS[sel.sid].color, life: 0.24, maxLife: 0.24,
+          });
         } else if (!sel) {
-          this.failNote(caster, 'mimic:none', 'no art captured');
+          this.refuseSkill(caster, inst, 'bank', undefined, undefined, 'mimic:none');
         }
       }
       // STATUS SIPHON (Draw Corruption — the martyr's draw): PULL the
@@ -43495,9 +44244,9 @@ export class World {
           }
         }
         if (drawn > 0) {
-          this.text(vec(caster.pos.x, caster.pos.y - 22), drawn + ' drawn', def.color, 13);
+          void rand(-10, 10);
         } else {
-          this.failNote(caster, def.id + ':nothing', 'nothing to draw');
+          this.refuseSkill(caster, inst, 'bank', undefined, undefined, def.id + ':nothing');
         }
       }
       // EXTRACTION (recallImpales): every lodged spear in reach is
@@ -43547,9 +44296,9 @@ export class World {
           }
         }
         if (wrenched > 0) {
-          this.text(vec(caster.pos.x, caster.pos.y - 22), wrenched + ' wrenched free!', def.color, 13);
+          void rand(-10, 10);
         } else {
-          this.failNote(caster, def.id + ':nospears', 'nothing lodged');
+          this.refuseSkill(caster, inst, 'target', aim, effectTier, def.id + ':nospears');
         }
       }
       // UNLEASH (Bloodlust): start the one-way burn — the bank drains and
@@ -43591,7 +44340,7 @@ export class World {
           if (!m.dead) this.kill(m, false, caster);
           spent++;
         }
-        if (!spent) this.failNote(caster, def.id + ':nobodies', 'no minions to spend');
+        if (!spent) this.refuseSkill(caster, inst, 'roster');
       }
       // EXHUME (spawnCorpse): fresh fuel for the corpse economy. THE WAGON,
       // INVERTED: on a producer the corpseBatch stat digs MORE bodies per
@@ -43640,7 +44389,7 @@ export class World {
             color: cosmeticColor, life: 0.3, maxLife: 0.3,
           });
         } else {
-          this.failNote(caster, def.id + ':nobodies', 'no dead to gather');
+          this.refuseSkill(caster, inst, 'target', aim, effectTier);
         }
       }
       // SHATTERRITE (shatterConstructs): the totem-into-mine conversion —
@@ -43664,7 +44413,7 @@ export class World {
           this.kill(t, true);
           blown++;
         }
-        if (!blown) this.failNote(caster, def.id + ':nototems', 'nothing standing to shatter');
+        if (!blown) this.refuseSkill(caster, inst, 'roster');
       }
       // CHRONO (#19): wind every OTHER clock — never this skill's own.
       if (fx.type === 'reduceCooldowns') {
@@ -43676,10 +44425,17 @@ export class World {
           else caster.cooldowns.set(id, left);
           wound++;
         }
-        if (wound > 0) this.text(caster.pos, 'time slips', '#8ae0e8', 12, 'combat');
+        if (wound > 0) {
+          void rand(-10, 10);
+          this.flashes.push({
+            fx: worldMoment('timeSlips'), recoveryCueTier: effectTier,
+            pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 15,
+            color: '#8ae0e8', life: 0.28, maxLife: 0.28,
+          });
+        }
       }
       if (fx.type === 'guardSurge' && applyGuardSurge(caster, inst, fx)) {
-        this.text(caster.pos, 'TRANSGRESSION!', '#8ab8d8', 14, 'combat');
+        void rand(-10, 10);
         this.flashes.push({ fx: worldMoment('guardSurge'), recoveryCueTier: effectTier, pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 16,
           color: '#8ab8d8', life: 0.3, maxLife: 0.3 });
       }
@@ -43818,8 +44574,12 @@ export class World {
         const cycleBuff = buffWithSource(castCycle.buff, inst);
         this.treeBuffSources.set(cycleBuff, { caster, inst });
         caster.addBuff(cycleBuff, caster.sheet.get('effectDuration', tags, extra));
-        this.text(vec(caster.pos.x, caster.pos.y - 18),
-          castCycle.buff.id.replace(/_/g, ' ') + '!', def.color, 12);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('cycleImbued'), recoveryCueTier: effectTier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+          color: def.color, life: 0.26, maxLife: 0.26,
+        });
       } else {
         caster.castCycles.set(def.id, n);
       }
@@ -44104,6 +44864,7 @@ export class World {
       patrol?: Vec2[];
     }): void {
     const def = inst.def;
+    this.lastStrikeContext = { actor: caster, inst, time: this.time };
     const cosmeticPaint = cosmeticSkillPaint(this, caster, def.id);
     // (Skill-mode audit: projectile-family fields — pierce/forks/fire —
     // are off the M1 whitelist; the piercing_arrow/fireball waves adopt
@@ -44979,7 +45740,8 @@ export class World {
     payload.hostSkillId = pod.sourceSkillId;
     this.executeSkill(owner, payload, vec(pod.pos.x, pod.pos.y),
       { tier: pod.tier, keepFacing: true, noCooldown: true, noRepeat: true });
-    this.text(pod.pos, 'hatched!', pod.color, 12);
+    this.flashes.push({ fx: worldMoment('clutchHatch'), pos: vec(pod.pos.x, pod.pos.y), recoveryCueTier: pod.tier,
+      radius: pod.radius, color: pod.color, life: 0.35, maxLife: 0.35 });
   }
 
   /** Minions summoned by a specific skill (caps are per-skill). */
@@ -45315,7 +46077,7 @@ export class World {
     if (d.persistent && !d.persistent.toggle) {
       reserve = summonReservationUnit(caster, inst, d);
       if (caster.reservedMana + reserve > caster.maxMana()) {
-        this.text(caster.pos, 'cannot sustain', '#d05050', 12);
+        this.refuseSkill(caster, inst, 'mana', undefined, undefined, '__always');
         return null;
       }
     }
@@ -46130,7 +46892,7 @@ export class World {
     // bail-out below has passed (an orphaned lane would be unreachable by
     // all cleanup paths, which key off activeAuras).
     if (d.overdrive && caster.overdrive[d.overdrive.lane]) {
-      this.failNote(caster, inst.def.id + ':lane', 'already overdriven');
+      this.refuseSkill(caster, inst, 'locked');
       return;
     }
     // LIFE RESERVATION (reserveLife graft): the toggle locks LIFE instead
@@ -46142,14 +46904,14 @@ export class World {
         / Math.max(0.25, caster.sheet.get('manaReserveEff', tags, extra));
       if (bloodPact) {
         if (caster.reservedLife + reserved > caster.maxLife() * 0.9) {
-          this.text(caster.pos, 'cannot sustain', '#d05050', 12);
+          this.refuseSkill(caster, inst, 'life', undefined, undefined, '__always');
           return;
         }
         caster.reservedLife += reserved;
         caster.life = Math.min(caster.life, caster.lifeCeiling());
       } else {
         if (caster.reservedMana + reserved > caster.maxMana()) {
-          this.text(caster.pos, 'cannot sustain', '#d05050', 12);
+          this.refuseSkill(caster, inst, 'mana', undefined, undefined, '__always');
           return;
         }
         caster.reservedMana += reserved;
@@ -46243,7 +47005,12 @@ export class World {
         const bill = ((led.upkeep.base ?? 0)
           + led.upkeep.perPoint * aura.ledger.balance) * dt;
         if (a.mana < bill) {
-          this.text(a.pos, 'the ledger closes', '#d05050', 12);
+          this.refuseSkill(a, skillId, 'mana', undefined, undefined, '__always');
+          this.flashes.push({
+            fx: worldMoment('ledgerCloses'), recoveryCueTier: a.tier,
+            pos: vec(a.pos.x, a.pos.y), radius: a.radius + 15,
+            color: '#d05050', life: 0.3, maxLife: 0.3,
+          });
           this.deactivateAura(a, skillId); // the settle fires inside
           continue;
         }
@@ -46272,14 +47039,16 @@ export class World {
       this.damageText(bearer, due, '#d05050', 13, 'Arrears');
       if (bearer.life <= 0 && !bearer.dead) this.kill(bearer);
     } else if (spec.lapse === 'ventMana') {
+      const before = bearer.mana;
       bearer.mana = Math.min(bearer.availableMaxMana(), bearer.mana + due);
+      if (bearer.mana > before) noteRestoreGain(bearer, 'mana', bearer.mana - before);
       const vd = spec.ventDamage;
       if (vd) {
         const tint = DAMAGE_COLOR[vd.damageType ?? 'lightning'];
         this.burstDamage(vec(bearer.pos.x, bearer.pos.y), vd.radius,
           due * vd.perPoint, vd.damageType ?? 'lightning', tint, bearer.team, bearer.tier, undefined, undefined, mechanicBurst('ventDamage'));
       }
-      this.text(bearer.pos, `reclaimed ${Math.round(due)}`, '#4a78d8', 13);
+      void rand(-10, 10);
     }
   }
 
@@ -46455,6 +47224,11 @@ export class World {
       // sounds whether or not the stone also breaks (a pop tolls loudest via
       // popBrittle's own call; the per-stone cooldown folds the two into one).
       if (rule.resonance) this.resonate(o, rule.resonance);
+      if (o.curioStrikeId) {
+        const ctxInst = striker && this.lastStrikeContext?.time === this.time && this.lastStrikeContext.actor === striker
+          ? this.lastStrikeContext.inst : undefined;
+        this.strikeCurioDoodad(o, striker, ctxInst);
+      }
       const br = rule.brittle;
       if (!br || !br.on.includes('hit')) continue;
       this.popBrittle(o, striker, at); // `at` = the blow's seat (the dissolution grammar's strike point)
@@ -46594,7 +47368,7 @@ export class World {
       now: () => this.time,
       rng: () => rand(0, 1),
       flash: (pos, radius, color, life = 0.25, flashVisual = worldMoment('puzzleTouch')) =>
-        this.flashes.push({ fx: flashVisual, pos: vec(pos.x, pos.y), radius, color, life, maxLife: life }),
+        this.flashes.push({ fx: flashVisual, recoveryCueTier: this.spoilStoryAt(pos), pos: vec(pos.x, pos.y), radius, color, life, maxLife: life }),
       say: (pos, msg, color, size = 12) => this.text(vec(pos.x, pos.y), msg, color, size),
       setTone: (node, tone) => this.setPuzzleTone(node, tone),
       kindle: (node, seconds) => node.applyStatus(PUZZLE_CFG.kindleStatus, 0,
@@ -46690,6 +47464,213 @@ export class World {
     let roll = rng.next() * total;
     for (const r of rows) { roll -= r.weight ?? 1; if (roll <= 0) return r; }
     return rows[rows.length - 1];
+  }
+
+  private zoneActivitiesHost(): ZoneActivitiesHost {
+    if (this.zoneActivitiesHostCache) return this.zoneActivitiesHostCache;
+    const self = this;
+    this.zoneActivitiesHostCache = {
+      get time() { return self.time; },
+      get currentZoneSeed() { return self.currentZoneSeed; },
+      get zone() { return self.zone; },
+      get doodads() { return self.doodads; },
+      get actors() { return self.actors; },
+      get flashes() { return self.flashes; },
+      get springWells() { return self.springWells; },
+      set springWells(v) { self.springWells = v; },
+      get fieldCurios() { return self.fieldCurios; },
+      set fieldCurios(v) { self.fieldCurios = v; },
+      get treasureCritters() { return self.treasureCritters; },
+      set treasureCritters(v) { self.treasureCritters = v; },
+      interactSpot: (pois, rng, minDist, clear) => {
+        const cleanAt = (pt: Vec2): boolean =>
+          self.clearOfDoors(pt, clear) && self.clearOfInteractiveStands(pt, 88)
+          && (!self.walk?.reachable || !self.walk.isWalkable(self.zoneEntry.x, self.zoneEntry.y) || self.walk.reachable(self.zoneEntry, pt));
+        const clearIdx: number[] = [];
+        for (let i = 0; i < pois.length; i++) {
+          if (cleanAt(pois[i])) clearIdx.push(i);
+        }
+        if (clearIdx.length) return pois.splice(clearIdx[rng.int(0, clearIdx.length - 1)], 1)[0];
+        const drawRange = (lo: number, hi: number): number => lo + rng.next() * (hi - lo);
+        let seed: Vec2 | null = null;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const far = self.farPoint(minDist, false, drawRange);
+          if (cleanAt(far)) return far;
+          seed ??= far;
+        }
+        const anchor = pois.length ? pois.splice(rng.int(0, pois.length - 1), 1)[0] : (seed ?? vec(0, 0));
+        const slid = self.clearTransitSpot(vec(anchor.x, anchor.y), clear);
+        if (cleanAt(slid)) return slid;
+        for (let ring = 1; ring <= 6; ring++) {
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2 + ring * 0.37;
+            const cand = self.clampPos(vec(slid.x + Math.cos(a) * ring * 56, slid.y + Math.sin(a) * ring * 56), 24);
+            if (cleanAt(cand)) return cand;
+          }
+        }
+        return null;
+      },
+      regionDef: (regionId, pos) => self.regionDefAt(pos, regionId),
+      regionSeed: regionId => (self.seamlessSurfaceActive && regionId ? self.seamless?.runtimeOf(regionId)?.seed : undefined) ?? self.currentZoneSeed,
+      pushRegionDoodad: (regionId, d) => {
+        if (self.seamlessSurfaceActive && !self.stagingSeamlessMount) {
+          const rId = regionId || self.seamless!.regionIdAt(d.pos.x, d.pos.y) || self.zone.id;
+          d.regionId = rId;
+          d.regionTheme = self.zoneMap[rId]?.theme ?? self.zone.theme;
+        }
+        self.doodads.push(d);
+      },
+      clampPos: (p, r) => self.clampPos(p, r),
+      spoilStoryAt: p => self.spoilStoryAt(p),
+      markDoodadsChanged: d => self.markDoodadsChanged(d),
+      touchers: () => self.touchers(),
+      dwellReachable: (from, to, reach, story) => self.dwellReachable(from, to, reach, story),
+      applyRestore: (target, fx, opts) => self.applyRestore(target, fx, opts),
+      spoilsSealed: (regionId, pos) => self.spoilsSealed(self.regionDefAt(pos, regionId)),
+      withSpoilStory: (story, fn) => {
+        const prev = self.spoilStory;
+        self.spoilStory = story;
+        try { return fn(); } finally { self.spoilStory = prev; }
+      },
+      contentPotencyAt: pos => self.contentLootProfile(undefined, pos).potency,
+      mintLootResult: (pos, result, owed, provenance) => self.mintLootResult(pos, result, owed, provenance),
+      dropGearAt: (pos, item) => self.dropGearAt(pos, item),
+      dropGemAt: pos => self.dropGemAt(pos),
+      dropEssenceAt: (pos, essence, count) => self.dropEssenceAt(pos, { essence, count }),
+      shedOrb: (kind, pos, opts) => self.shedOrb(kind, pos, opts),
+      spawnCurioMonster: (defId, level, pos, tier, emergeMode, promote, tag, noBounty, regionId) => {
+        if (!MONSTERS[defId]) return null;
+        const m = self.createMonster(defId, Math.max(1, level), 'enemy');
+        m.tier = tier;
+        m.fromFieldCurio = true;
+        if (tag) m.tag = tag;
+        if (noBounty) m.noBounty = true;
+        if (self.seamlessSurfaceActive && !self.stagingSeamlessMount) {
+          m.homeRegionId = regionId || self.seamless!.regionIdAt(pos.x, pos.y) || self.zone.id;
+        }
+        m.pos = self.clampPos(vec(pos.x, pos.y), m.radius, undefined, { mover: m });
+        if (promote) self.promoteMonster(m, promote);
+        self.actors.push(m);
+        if (emergeMode === 'host') self.emergeBody(m, { host: true });
+        else if (emergeMode === 'groundRising') self.emergeBody(m, {});
+        return m;
+      },
+      hostileTo: (a, b) => self.hostileTo(a, b),
+      pushActor: (target, dir, strength, caster) => self.pushActor(target, dir, strength, caster),
+      killActor: (target, killer) => self.kill(target, false, killer),
+      spawnRescuedCageAlly: (defId, level, pos, owner, baseDurationSec) => {
+        if (!MONSTERS[defId]) return null;
+        const keeper = (owner.owner && !owner.owner.dead) ? owner.owner : owner;
+        const ally = self.createMonster(defId, Math.max(1, level), 'player', keeper);
+        const minionTags = new Set<SkillTag>(['minion']);
+        const durMult = Math.max(0.1, keeper.sheet.get('effectDuration', minionTags));
+        ally.lifespan = baseDurationSec * durMult;
+        ally.lifespanTotal = ally.lifespan;
+        ally.summonPactTemporary = true;
+        ally.summonEscort = { distance: 95 };
+        ally.noBounty = true;
+        ally.tier = keeper.tier ?? 0;
+        const lifeMult = Math.max(0.1, keeper.sheet.get('minionLife', minionTags));
+        const dmgMult = Math.max(0, keeper.sheet.get('minionDamage', minionTags));
+        const spdMult = Math.max(0.1, keeper.sheet.get('minionMoveSpeed', minionTags));
+        const hasteMult = Math.max(0.1, keeper.sheet.get('minionHaste', minionTags));
+        ally.sheet.setSource('owner', [
+          mod('life', 'more', lifeMult - 1),
+          mod('damage', 'more', dmgMult - 1),
+          mod('moveSpeed', 'more', spdMult - 1),
+          mod('attackSpeed', 'more', hasteMult - 1),
+          mod('castSpeed', 'more', hasteMult - 1),
+        ]);
+        ally.fillResources();
+        ally.pos = self.clampPos(vec(pos.x, pos.y), ally.radius, undefined, { mover: ally });
+        self.actors.push(ally);
+        self.emergeBody(ally, { host: true });
+        return ally;
+      },
+      triggerMusterLure: (id, pos, radius, tier) => {
+        self.setLure(`curio_muster#${id}`, pos, radius, RESONANCE_CFG.lurePace, RESONANCE_CFG.lureStandoff, 8.0, tier);
+        for (const a of self.actors) {
+          if (a.dead || a.team !== 'enemy' || a.passive) continue;
+          if (!sameStory(a, { tier })) continue;
+          if (dist(a.pos, pos) > radius) continue;
+          a.aiAwakened = true;
+          a.alertUntil = Math.max(a.alertUntil, self.time + 8.0);
+          if (!a.alertFrom) { a.alertFrom = vec(pos.x, pos.y); a.alertTier = tier; }
+        }
+      },
+    };
+    return this.zoneActivitiesHostCache;
+  }
+
+  private clearOfInteractiveStands(p: Vec2, minSep: number): boolean {
+    if (this.stagingSeamlessMount) {
+      if (p.x < 96 || p.y < 96 || p.x > this.arena.w - 96 || p.y > this.arena.h - 96) return false;
+      if (this.stagingSeamlessMount.seamClearPoints?.some(sp => dist(p, sp) < 120)) return false;
+    }
+    if (this.waypointPos && dist(p, this.waypointPos) < minSep) return false;
+    for (const s of this.shrines) if (dist(p, s.pos) < minSep) return false;
+    for (const a of this.altars) if (dist(p, a.pos) < minSep) return false;
+    for (const c of this.chests) if (dist(p, c.pos) < minSep) return false;
+    for (const f of this.fonts) if (dist(p, f.pos) < minSep) return false;
+    for (const h of this.harvestNodes) if (dist(p, h.pos) < minSep) return false;
+    for (const w of this.springWells) if (dist(p, w.pos) < minSep) return false;
+    for (const fc of this.fieldCurios) if (dist(p, fc.pos) < minSep) return false;
+    if (this.walk) {
+      if (!this.walk.isWalkable(p.x, p.y)) return false;
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        if (!this.walk.isWalkable(p.x + ca * 28, p.y + sa * 28)) return false;
+        if (!this.walk.isWalkable(p.x + ca * 58, p.y + sa * 58)) return false;
+      }
+    }
+    const curioClearPad = 58;
+    for (const d of this.doodadsNear(p.x, p.y, curioClearPad + 10)) {
+      if (d.gone) continue;
+      if (d.kind === 'water' || d.kind === 'lava' || d.kind === 'chasm'
+        || d.kind === 'bog' || d.kind === 'swamp' || d.kind === 'abyssal_rent') {
+        if (dist(p, d.pos) <= d.radius + curioClearPad - 34) return false;
+      } else if (doodadRuleOf(d.kind).blocksMove) {
+        if (dist(p, d.pos) <= d.radius + curioClearPad) return false;
+      }
+    }
+    return true;
+  }
+
+  private bootZoneActivities(def: ZoneDef, pois: Vec2[], memory?: ZoneMemory | null): void {
+    this.zoneActivitiesHostCache = null;
+    const host = this.zoneActivitiesHost();
+    bootSpringWells(host, def, pois, memory?.springWellCharges);
+    bootFieldCurios(host, def, pois, memory?.fieldCurioStates);
+  }
+
+  private strikeCurioDoodad(o: Doodad, striker: Actor | null, inst?: SkillInstance, explicitElem?: DamageType): void {
+    let dom: DamageType | null | undefined = explicitElem;
+    let forceHeavy = !!striker?.buffs.has('curio_rack_anvil');
+    if (inst) {
+      if (inst.def.delivery.type === 'leap' || inst.def.delivery.type === 'dash' || inst.def.tags.includes('slam' as SkillTag)) {
+        forceHeavy = true;
+      }
+      if (!dom) {
+        const amounts: Partial<Record<DamageType, number>> = {};
+        const tags = skillContextTags(inst);
+        const extra = instanceMods(inst);
+        for (const [k, band] of Object.entries(inst.def.baseDamage ?? {})) {
+          if (band) amounts[k as DamageType] = (band[0] + band[1]) * 0.5;
+        }
+        if (striker) {
+          for (const dt of DAMAGE_TYPES) {
+            const added = striker.sheet.get(addedDamageStat(dt), tags, extra);
+            if (added > 0) amounts[dt] = (amounts[dt] ?? 0) + added;
+          }
+          applyConversion(striker, amounts, tags, extra);
+        }
+        dom = toneOfAmounts(amounts) ?? skillBaseTypeOf(inst.def.baseDamage) ?? 'physical';
+      }
+    } else if (!dom) {
+      dom = 'physical';
+    }
+    onCurioDoodadStruck(this.zoneActivitiesHost(), o, striker, dom, forceHeavy);
   }
 
   private bootScenery(def: ZoneDef, pois: Vec2[]): void {
@@ -46820,12 +47801,13 @@ export class World {
     }
   }
 
-  private findPuzzleRunById(id: string): { run: PuzzleRun; rt: MountedRegionRuntime | null } | null {
-    const local = this.puzzles.find(r => r.id === id);
+  private findPuzzleRunById(id: string, node?: Actor): { run: PuzzleRun; rt: MountedRegionRuntime | null } | null {
+    const matches = (r: PuzzleRun): boolean => r.id === id && (!node || r.nodes.includes(node) || r.heart === node);
+    const local = this.puzzles.find(matches);
     if (local) return { run: local, rt: this.seamlessSurfaceActive ? (this.seamless!.mounted.get(this.zone.id) ?? null) : null };
     if (this.seamlessSurfaceActive) {
       for (const rt of this.seamless!.mounted.values()) {
-        const hit = rt.puzzles.find(r => r.id === id);
+        const hit = rt.puzzles.find(matches);
         if (hit) return { run: hit, rt };
       }
     }
@@ -46887,14 +47869,14 @@ export class World {
     for (const k of knocks) {
       const pn = k.node.puzzleNode;
       if (!pn || k.node.dead) continue;
-      const found = this.findPuzzleRunById(pn.id);
+      const found = this.findPuzzleRunById(pn.id, k.node);
       if (!found) continue;
       const { run, rt } = found;
       if (run.done || !run.kind.struck) continue;
       if (puzzleKnockOf(run) === 'wounding' && !k.wounding) continue;
       const who = run.spec.who ?? run.kind.who;
       if (who === 'player' && k.striker?.team !== 'player') continue;
-      const key = `${run.id}|${k.striker?.id ?? -1}|${k.t}`;
+      const key = `${rt?.zoneId ?? ''}|${run.id}|${k.striker?.id ?? -1}|${k.t}`;
       let g = groups.get(key);
       if (!g) groups.set(key, g = { run, rt, striker: k.striker, nodes: [] });
       if (!g.nodes.includes(k.node)) g.nodes.push(k.node);
@@ -46923,7 +47905,7 @@ export class World {
     void striker;
     const pn = node.puzzleNode;
     if (!pn) return;
-    const found = this.findPuzzleRunById(pn.id);
+    const found = this.findPuzzleRunById(pn.id, node);
     if (!found) return;
     const { run, rt } = found;
     if (run.done || !run.kind.tuned) return;
@@ -46940,17 +47922,16 @@ export class World {
     // SOVEREIGNTY: census — the puzzle's own reward pass (the derived census, probe_tiers RIG T).
     if (run.done) return;
     run.done = true;
-    const label = run.spec.label ?? run.kind.label;
+    const puzZone = this.regionDefAt(run.at);
     const goal = (run.state.goal as DamageType | undefined) ?? 'lightning';
     const tint = toneTint(goal);
     for (const n of run.nodes) {
       this.flashes.push({
-        fx: worldMoment('puzzleSolved'),
+        fx: worldMoment('puzzleSolved'), recoveryCueTier: n.tier,
         pos: vec(n.pos.x, n.pos.y), radius: n.radius + 26,
         color: tint, life: 0.5, maxLife: 0.5,
       });
     }
-    this.text(vec(run.at.x, run.at.y - 20), `${label} resolves!`, tint, 16);
     const rw = puzzleRewardOf(run);
     if (rw?.gems) {
       for (let i = 0; i < rw.gems; i++) {
@@ -46963,9 +47944,9 @@ export class World {
     // purpose: a riddle pays of the ground underfoot, not of a writ — sealed
     // (spoils 'none') ground refuses the mint exactly like the gem lane
     // above (the cheap skip is rollDrops' own idiom: no resolution, no rng).
-    if (rw?.table && !this.spoilsSealed()) {
+    if (rw?.table && !this.spoilsSealed(puzZone)) {
       const { potency } = this.contentLootProfile(undefined, run.at);
-      for (const res of resolveLootTable(rw.table, { ilvl: this.zone.level, ...(potency > 0 ? { potency } : {}) })) {
+      for (const res of resolveLootTable(rw.table, { ilvl: puzZone.level, ...(potency > 0 ? { potency } : {}) })) {
         const at = this.clampPos(vec(run.at.x + rand(-30, 30), run.at.y + rand(-30, 30)), 10);
         this.mintLootResult(at, res);
       }
@@ -46987,17 +47968,22 @@ export class World {
         this.hazardCaster = c;
       }
       const caster = this.hazardCaster;
-      caster.level = Math.max(1, this.zone.level);
+      caster.level = Math.max(1, puzZone.level);
       caster.pos = vec(run.at.x, run.at.y);
-      const inst = makeSkillInstance(SKILLS[rw.cast], 1 + Math.floor(this.zone.level / 3));
+      const inst = makeSkillInstance(SKILLS[rw.cast], 1 + Math.floor(puzZone.level / 3));
       this.executeSkill(caster, inst, vec(run.at.x, run.at.y), { noCooldown: true, noRepeat: true });
     }
   }
 
   /** Live riddle views for the zone panel + attention chevrons
    *  (data/puzzles.ts registers both — the beacons.ts idiom). */
-  puzzleViews(): { id: string; label: string; line: string; done: boolean; pos: Vec2; isObjective: boolean }[] {
-    return this.puzzles.map(r => ({
+  puzzleViews(zoneId?: string): { id: string; label: string; line: string; done: boolean; pos: Vec2; isObjective: boolean }[] {
+    const list = zoneId !== undefined
+      ? (this.seamlessSurfaceActive
+        ? (this.seamless!.mounted.get(zoneId)?.puzzles ?? (this.zone?.id === zoneId ? this.puzzles : []))
+        : (this.zone?.id === zoneId ? this.puzzles : []))
+      : this.puzzles;
+    return list.map(r => ({
       id: r.id, label: r.spec.label ?? r.kind.label, line: r.kind.status(r),
       done: r.done, pos: r.at, isObjective: r.isObjective,
     }));
@@ -47529,6 +48515,14 @@ export class World {
     if (this.time < a.slamIcdUntil) return;
     const frac = impactFrac(speed, a.effectiveWeight()) * (caster ? impactScale(caster, p.inst) : 1);
     if (frac <= 0) return;
+    // Shoving or bowling a body into an Iron-Banded Ossuary Casket or Waystone
+    // smashes it with heavy impact!
+    for (const d of this.doodadsNear(a.pos.x, a.pos.y, a.radius + 24)) {
+      if (!d.curioStrikeId || d.gone || !sameStory(a, d)) continue;
+      if (dist(a.pos, d.pos) <= a.radius + d.radius + 14) {
+        onCurioDoodadStruck(this.zoneActivitiesHost(), d, caster ?? a, 'physical', true);
+      }
+    }
     a.slamIcdUntil = this.time + MASS_CFG.impact.icdSec;
     const out: { clamped?: boolean } = {};
     const taken = mitigateTyped(a, { physical: frac * a.maxLife() }, { out });
@@ -48852,7 +49846,14 @@ export class World {
    *  first. Consumed, not expired — a cleansed Doom never detonates. */
   private cleanseActor(target: Actor, count = 2): number {
     const stripped = target.cleanseDebuffs(count);
-    if (stripped > 0) this.text(target.pos, 'cleansed', '#a8e8d8', 12, 'combat');
+    if (stripped > 0) {
+      void rand(-10, 10);
+      this.flashes.push({
+        fx: worldMoment('statusCleansed'), recoveryCueTier: target.tier,
+        pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14,
+        color: '#a8e8d8', life: 0.28, maxLife: 0.28,
+      });
+    }
     return stripped;
   }
 
@@ -48890,7 +49891,14 @@ export class World {
       }
       rung++;
     }
-    if (rung > 0) this.text(target.pos, 'rung clean', '#d8c8a0', 12, 'combat');
+    if (rung > 0) {
+      void rand(-10, 10);
+      this.flashes.push({
+        fx: worldMoment('afflictionRung'), recoveryCueTier: target.tier,
+        pos: vec(target.pos.x, target.pos.y), radius: target.radius + 15,
+        color: '#d8c8a0', life: 0.28, maxLife: 0.28,
+      });
+    }
     return rung;
   }
 
@@ -49345,8 +50353,7 @@ export class World {
           hitOrigin: { ...(hitOrigin ?? caster.pos) }, hitTier: hitTier ?? caster.tier,
           wasStealthed,
         });
-        this.text(vec(target.pos.x, target.pos.y - target.radius - 8),
-          fuse.tell ?? '…', def.color, 11);
+        void rand(-10, 10);
         this.flashes.push({
           fx: mechanicBurst('fuseArmed'),
           pos: vec(target.pos.x, target.pos.y), radius: target.radius + 8,
@@ -49381,8 +50388,12 @@ export class World {
     // dial is the guise itself (PossessSpec.guise).
     if (caster.possession?.guiseFaction && !caster.possession.guiseBroken && target !== caster) {
       caster.possession.guiseBroken = true;
-      this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 10),
-        'the guise breaks!', '#b8a8e8', 12, 'combat');
+      void rand(-10, 10);
+      this.flashes.push({
+        fx: worldMoment('guiseBreaks'), recoveryCueTier: caster.tier,
+        pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 15,
+        color: '#b8a8e8', life: 0.3, maxLife: 0.3,
+      });
     }
     inst = this.attackSequences.forTarget(caster, inst, target, depth);
     const extra = instanceMods(inst);
@@ -49413,7 +50424,6 @@ export class World {
         dmgMult *= def.shatterStatus.perStack
           ? 1 + (def.shatterStatus.mult - 1) * consumedStacks
           : def.shatterStatus.mult;
-        this.text(vec(target.pos.x, target.pos.y - 14), 'SHATTER!', '#bfe8ff', 14, 'combat');
         this.flashes.push({
           fx: mechanicBurst('shatter'),
           pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14,
@@ -49431,7 +50441,11 @@ export class World {
       const amb = caster.sheet.get('ambushBonus', skillContextTags(inst), extra);
       if (amb > 0) {
         dmgMult *= 1 + amb;
-        this.text(vec(target.pos.x, target.pos.y - 18), 'AMBUSH!', '#b8d0ff', 13, 'combat');
+        void rand(-10, 10);
+        this.flashes.push({
+          ...combatCueFlash(target.pos, 'ambush_strike', target.radius + 10, angleTo(caster.pos, target.pos), '#b8d0ff'),
+          recoveryCueTier: target.tier,
+        });
       }
     }
 
@@ -50227,6 +51241,7 @@ export class World {
       // banked AFTER any discharge above, so one blow pops the old spear
       // and plants the next (the inverse Echoing Might).
       if (dealt > 0 && depth === 0 && !target.dead && target.life > 0) {
+        if (target.defId === 'gilded_scuttler') onTreasureCritterDamaged(this.zoneActivitiesHost(), target);
         const ip = caster.sheet.get('impalePower', packet.tags, extra);
         const phys = packet.amounts.physical ?? 0;
         if (ip > 0 && phys > 0) {
@@ -51640,7 +52655,12 @@ export class World {
         hexLink++;
       }
       if (hexLink > 0) {
-        this.text(vec(target.pos.x, target.pos.y - 16), `${hexLink} hexes!`, def.color, 12);
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('hexLinked'), recoveryCueTier: target.tier,
+          pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14 + Math.min(10, hexLink * 3),
+          color: def.color, life: 0.28, maxLife: 0.28,
+        });
       }
     }
     const hexDmg = 1 + (def.linkedHexes?.dmgPerHex ?? 0) * hexLink;
@@ -51694,6 +52714,7 @@ export class World {
         if (rider.procId && PROCS[rider.procId]) {
           this.executeProc(PROCS[rider.procId], caster, inst, target, 1);
         }
+        onCurioCoatedHit(this.zoneActivitiesHost(), bid, caster, target);
         caster.consumeBuffStacks(bid, 1);
         // The procCue material follows the actually consumed rider to its victim.
         noteProcCue(target, buffProcCue(b.def), 'release', 'rider:' + bid);
@@ -51962,7 +52983,7 @@ export class World {
             { ...fx, duration: fx.duration ?? 'refresh' }, 'transfusionTransfer', moved);
           for (const s of moved) caster.removeStatusInstance(s);
         } else {
-          this.failNote(caster, def.id + ':clean', 'nothing to pour');
+          this.refuseSkill(caster, inst, 'bank');
         }
       }
     }
@@ -52311,7 +53332,12 @@ export class World {
       // depth) never spend it: the stride pays the hand, not the echo.
       if (depth === 0 && caster.strideDist > 0 && !caster.strideSpent && caster.conditionHolds('strided')) {
         caster.strideSpent = true;
-        this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 10), 'STRIDE!', '#9ad0ff', 12, 'combat');
+        void rand(-10, 10);
+        this.flashes.push({
+          fx: worldMoment('strideStrike'), recoveryCueTier: caster.tier,
+          pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 14,
+          facing: caster.facing, color: '#9ad0ff', life: 0.26, maxLife: 0.26,
+        });
       }
       target.spendBuffs('hurt');
     }
@@ -52976,10 +54002,15 @@ export class World {
         if (scale <= 0) continue;
         for (const r of gatherSympathyRecipients(this, holder, link, gainer)) {
           const landed = this.applySympathyEcho(r, ev, scale);
-          // Charge pips and buff bars already show their echoes — float
-          // text only where the gain itself is otherwise invisible.
+          // Charge pips and buff bars already show their echoes — mark
+          // echoed resource/orb transfers directly on the recipient body.
           if (landed && SYMPATHY_CFG.text && ev.kind !== 'charge' && ev.kind !== 'buff') {
-            this.text(r.pos, link.label, link.color ?? '#9ab8e8', 10);
+            void rand(-10, 10);
+            this.flashes.push({
+              fx: worldMoment('sympathyEcho'), recoveryCueTier: r.tier,
+              pos: vec(r.pos.x, r.pos.y), radius: r.radius + 12,
+              color: link.color ?? '#9ab8e8', life: 0.26, maxLife: 0.26,
+            });
           }
         }
       }
@@ -54185,6 +55216,9 @@ export class World {
   }
 
   private rewardCombatDeath(actor: Actor, killer?: Actor): void {
+    if (actor.team === 'enemy') {
+      onTreasureCritterKilled(this.zoneActivitiesHost(), actor);
+    }
     // RUPTURE SEED: detonates on death and spreads active DoTs to nearby foes.
     if (actor.ruptureSeed) this.detonateRuptureSeed(actor);
     // FERAL DRAUGHT: slaying foes during Beast Form counts toward clearing Hangover.
@@ -54250,7 +55284,10 @@ export class World {
     if(this.frameArts.deferDeath(actor,silent,killer))return;
     if (!silent) for (const cue of takeWeakPointBreaks(actor))
       this.flashes.push(anatomyFlash(actor.pos, actor.radius, actor.facing, cue));
-    if (actor === this.player) this.combatDeeds.reset();
+    if (actor === this.player) {
+      this.combatDeeds.reset();
+      this.runCombatDeeds.reset();
+    }
     // THE ANSWERING WALL BREAKS (guardBash beyond the stance, 2026-07-22):
     // a construct minted by a bash-carrying working answers when it DIES —
     // and a broken wall answers HARDEST: violent deaths pay the whole
@@ -54574,6 +55611,8 @@ export class World {
     this.creepers.retire(actor);
     if (!silent) magicPackDeath(actor, this.actors);
     if (actor.magicPack) this.refreshMagicPacks();
+    if (!silent) eliteAffixDeath(actor, this.actors, { killSilent: p => { if (!p.dead) this.kill(p, true); } });
+    if (actor.eliteAffixes || actor.eliteGroup) this.refreshEliteAffixes(0);
     if (!silent && actor.summonInst?.def.hivecall) this.hivecallDeath(actor);
     if (!silent && actor.owner && actor.summonInst?.def.throng) this.throngKeepMinimum(actor.owner, actor.summonInst);
     if (!silent && this.deedEnemy(actor) && killer && killer !== this.player && this.deedOwned(killer)) {
@@ -54716,6 +55755,7 @@ export class World {
       // block's end), and the marks catch any literal push (stampSpoils):
       // the loot, the purse, the sack, the orbs, the kill rows' bounties.
       const spoilD0 = this.drops.length, spoilO0 = this.orbs.length;
+      const seqAtKillStart = this.foundationalSeq;
       const prevSpoil = this.spoilStory;
       this.spoilStory = actor.tier;
       if (credit) {
@@ -54759,6 +55799,7 @@ export class World {
       const kctx = this.killCtx(actor, killer ?? null, credit);
       for (const r of killRules()) if (killRuleMatches(r, kctx)) r.run(kctx);
       for (const r of this.worldKillRules) if (killRuleMatches(r, kctx)) r.run(kctx);
+      this.syncArmedFoundationalGoals(this.localSeat, seqAtKillStart);
       // THE MEAL (BrainDef.drives): a landed kill jumps the killer's wants —
       // the hunt sates the hunger that drove it.
       this.bumpDrives(killer ?? null, 'onKill');
@@ -54769,7 +55810,7 @@ export class World {
       // dropEssenceAt anyway, and "the purse bursts!" must never announce
       // wealth that cannot land. THE SPOILS LAW stays honest at the float.)
       const spillDef = actor.defId ? MONSTERS[actor.defId]?.essenceSpill : undefined;
-      if (spillDef && spillDef.deathBurst !== false && !this.spoilsSealed()) {
+      if (spillDef && spillDef.deathBurst !== false && !this.spoilsSealed(this.regionDefAt(actor.pos, actor.homeRegionId))) {
         const owed = spillBudget(spillDef) - actor.essenceSpilled;
         for (let k = 0; k < owed; k++) this.dropEssenceAt(actor.pos, rollSpillPacket(actor.level, spillDef));
         if (owed > 0) {
@@ -54886,8 +55927,8 @@ export class World {
    *  keep the account-wide law, so a floor is a place to FIND a gem, never
    *  a second economy. Floored gems also roll at ×floorMult weight — the
    *  country leans toward its own. */
-  private zoneGemFloor(): GemFloor | undefined {
-    return gemFloorFor(this.zone.tileset);
+  private zoneGemFloor(zone: ZoneDef = this.zone): GemFloor | undefined {
+    return gemFloorFor(zone.tileset);
   }
 
   /** Currently equipped (seated) skill ids for a seat (or all active seats). */
@@ -55057,11 +56098,12 @@ export class World {
   ): void {
     // THE SPOILS LAW: sealed ground refuses the mint — except OWED pay
     // (a quest's payout is earned of the writ, not of this ground).
-    if (!owed && this.spoilsSealed()) return;
-    const pos = this.clampPos(vec(at.x + rand(-20, 20), at.y + rand(-20, 20)), 10, undefined, this.spoilClamp());
+    const dropZone = this.regionDefAt(at);
+    if (!owed && this.spoilsSealed(dropZone)) return;
+    const pos = this.sanitizeDropPos(at, vec(at.x + rand(-20, 20), at.y + rand(-20, 20)), this.spoilClamp());
     // THE GEM FLOOR (charter §4): this ground's country may floor its own
     // gems into the mint — found in the scald before the account owns them.
-    const floor = this.zoneGemFloor();
+    const floor = this.zoneGemFloor(dropZone);
     const prov: MemoryProvenance = typeof from === 'string' ? { d: from } : from ?? { d: MEMORY_CFG.foundProvenance };
     // THE FORM: one read off the sealed seed decides memory vs bare gem,
     // then that lane lands it. `direct` is the bare gem's OWN mint (the
@@ -55072,7 +56114,7 @@ export class World {
       if (!asMemory) { direct(); return; }
       const kind: MemoryKind = pin ? 'rough' : memoryKind ?? memoryKindForSeed(seed, GEM_DROP_CFG.preformedShare);
       const floored = !!floor && (floor.skills.size > 0 || floor.supports.size > 0);
-      this.dropMemoryUnit(pos, at, prov, seed, kind, bobF, pin, floored ? this.zone.tileset : undefined);
+      this.dropMemoryUnit(pos, at, prov, seed, kind, bobF, pin, floored ? dropZone.tileset : undefined);
     };
     if (pin) {
       // THE PROMISE spends the plain lane's own draw count (jitter + bob) —
@@ -55082,7 +56124,7 @@ export class World {
       return;
     }
     const dropSkill = (): void => {
-      const inst = this.rollSkillGem(bias, this.zone.level, floor);
+      const inst = this.rollSkillGem(bias, dropZone.level, floor);
       const bobF = Math.random(); // rand(0, 2π)'s own draw, raw — the seed site
       land(bobF, () => {
         this.noteGemDrop(inst.def.id, inst.rarity);
@@ -55092,7 +56134,7 @@ export class World {
       });
     };
     if (chance(GEM_DROP_CFG.skillShare)) { dropSkill(); return; }
-    const gemDef = this.rollSupportDropGated(bias, this.zone.level, floor);
+    const gemDef = this.rollSupportDropGated(bias, dropZone.level, floor);
     if (!gemDef) { dropSkill(); return; } // no supports unlocked → a skill gem instead
     const bobF = Math.random();
     land(bobF, () => {
@@ -55146,7 +56188,8 @@ export class World {
       ...(tileset ? { t: tileset } : {}),
       ...(pin ? { g: { ...pin } } : {}),
     };
-    this.drops.push({ pos, item: { kind: 'gear', item: makeMemoryItem(kind, [unit]) }, bob: bobF * Math.PI * 2, tier: this.spoilStory });
+    const memItem = this.stampAcquiredMemory(makeMemoryItem(kind, [unit]));
+    this.drops.push({ pos, item: { kind: 'gear', item: memItem }, bob: bobF * Math.PI * 2, tier: this.spoilStory });
     this.text(at, `${MEMORY_KINDS[kind].name}!`, MEMORY_KINDS[kind].color, 14, 'drop', FLOAT_CFG.dropNameSec);
   }
 
@@ -55208,7 +56251,8 @@ export class World {
       | { kind: 'skill'; def: SkillDef; rarity: SkillRarity; level: number }
       | { kind: 'support'; def: SupportDef; level: number; rand: () => number } {
     const mdef = MONSTERS[unit.d];
-    const lvl = Math.max(this.zone.level, seat.actor.level);
+    const seatZone = this.regionDefAt(seat.actor.pos);
+    const lvl = Math.max(seatZone.level, seat.actor.level);
     // THE PROVENANCE LEAN: the boss lean (a def truth) × the tier lean (the
     // unit's sealed `e` event fact) — one fold, memories.ts owns it.
     const lean = memoryRarityLean(!!mdef?.boss, unit.e) ?? undefined;
@@ -55298,7 +56342,7 @@ export class World {
   /** Optional first-reward invitation; selection and reward odds stay native. */
   memoryRecallLesson(seat: Seat = this.localSeat): boolean {
     return seat === this.localSeat && !this.account.ledger[MEMORY_CFG.lessonReceipt]
-      && !this.ledger[MEMORY_CFG.lessonReceipt] && !this.spoilsSealed()
+      && !this.ledger[MEMORY_CFG.lessonReceipt] && !this.spoilsSealed(this.regionDefAt(seat.actor.pos))
       && seat.meta.items.some(item => !!memoryUnitsOf(item)?.length);
   }
 
@@ -55320,8 +56364,7 @@ export class World {
     const units = pouch ? memoryUnitsOf(pouch) : null;
     const memKind = pouch ? memoryKindOf(pouch) : null;
     if (!pouch || !units || !memKind) return null;
-    const idx = units.findIndex(u => memoryGroupKey(u) === dropperId);
-    if (idx < 0) return null;
+    if (!units.some(u => memoryGroupKey(u) === dropperId)) return null;
     // THE FACET gate (the banner lane): a preformed recall names its triad
     // by the LEAD attribute id, validated against the live registry — a
     // stale or foreign facet refuses before anything moves.
@@ -55331,7 +56374,7 @@ export class World {
       this.text(seat.actor.pos, MEMORY_CFG.strings.noFacet, '#c08a68', 12);
       return null;
     }
-    if (this.spoilsSealed()) {
+    if (this.spoilsSealed(this.regionDefAt(seat.actor.pos))) {
       this.text(seat.actor.pos, MEMORY_CFG.strings.sealed, '#c08a68', 12);
       return null;
     }
@@ -55340,6 +56383,27 @@ export class World {
       this.text(seat.actor.pos, MEMORY_CFG.strings.noRoom, '#c08a68', 12);
       return null;
     }
+    // Sync any newly fulfilled Wayfarer's Repertoire goals before selecting which
+    // stacked unit to consume: when a post-fulfillment unit (`q >= armedAt`) exists
+    // in `dropperId`, consume that newly gained unit first so pre-existing stacked
+    // Memories neither block it behind FIFO nor claim newly armed Arts themselves.
+    this.syncArmedFoundationalGoals(seat);
+    let idx = -1;
+    if (seat === this.localSeat && this.metaProgressionActive()) {
+      const bounds = armedSeqBoundsForRecall(
+        this.account,
+        this.foundationalArmedAt,
+        facetId !== undefined ? (facetId as FoundationalTriad) : undefined,
+      );
+      if (bounds) {
+        idx = units.findIndex(u => memoryGroupKey(u) === dropperId && !u.g && (u.q ?? 0) >= bounds.max);
+        if (idx < 0) {
+          idx = units.findIndex(u => memoryGroupKey(u) === dropperId && !u.g && (u.q ?? 0) >= bounds.min);
+        }
+      }
+    }
+    if (idx < 0) idx = units.findIndex(u => memoryGroupKey(u) === dropperId);
+    if (idx < 0) return null;
     const unit = units[idx];
     // Consume by REPLACING the array (never splicing in place — saves and
     // the wire shallow-copy items; a fresh array can't reach a snapshot).
@@ -55348,7 +56412,33 @@ export class World {
       const at = seat.meta.items.indexOf(pouch);
       if (at >= 0) seat.meta.items.splice(at, 1);
     } else pouch.mem = rest;
-    const cut = this.resolveMemoryCut(seat, unit, facetId as AttributeId | undefined);
+    let cut = this.resolveMemoryCut(seat, unit, facetId as AttributeId | undefined);
+    // THE WAYFARER'S REPERTOIRE: when a newly gained (`u.q >= armedAt`) Memory's
+    // skill cut hits a triad with an unowned goal fulfilled in THIS living run
+    // (never hijacking pre-existing inventory Memories, explicit boss/quest pins,
+    // or Rough Memory Inscription rolls), grant that Art and permanently unlock it.
+    if (cut.kind === 'skill' && !unit.g && seat === this.localSeat && this.metaProgressionActive()) {
+      const seatTriad = classPrimaryTriad(seat.meta.classDef);
+      const hitTriad: FoundationalTriad = facetId !== undefined
+        ? (facetId as FoundationalTriad)
+        : skillTriadOf(cut.def, seatTriad);
+      const claimed = claimNextFoundationalArtForTriad(
+        this.account,
+        hitTriad,
+        this.runFoundationalLedger(seat),
+        ownedUnlockById(this.account),
+        unit.q ?? 0,
+        this.foundationalArmedAt,
+      );
+      if (claimed && SKILLS[claimed.skillId]) {
+        this.accountDirty = true;
+        let rarity = cut.rarity;
+        if (rarity === 'legendary' && !memoryProven(this.account, 'skill', claimed.skillId)) {
+          rarity = 'rare';
+        }
+        cut = { kind: 'skill', def: SKILLS[claimed.skillId], rarity, level: cut.level };
+      }
+    }
     let item: ItemInstance;
     let color: string;
     if (cut.kind === 'skill') {
@@ -55398,9 +56488,10 @@ export class World {
     const memKind = pouch ? memoryKindOf(pouch) : null;
     if (!pouch || !units || !memKind) return null;
     const facets = MEMORY_KINDS[memKind].facets;
-    const lvl = Math.max(this.zone.level, seat.actor.level);
+    const seatZone = this.regionDefAt(seat.actor.pos);
+    const lvl = Math.max(seatZone.level, seat.actor.level);
     const pool = this.skillDropPool(lvl);
-    const refusal = this.spoilsSealed() ? MEMORY_CFG.strings.sealed
+    const refusal = this.spoilsSealed(seatZone) ? MEMORY_CFG.strings.sealed
       : freeCellCount(seat.meta.items) + (units.length === 1 ? 1 : 0) < 1 ? MEMORY_CFG.strings.noRoom
       : null;
     const groups = memoryGroups(units).map((g): MemoryRecallGroup => {
@@ -55927,15 +57018,17 @@ export class World {
       && (this.account.ledger[c.dropLedger] ?? 0) < 1 && containerAccepts(c, item))) return;
     // THE SPOILS LAW: minted gear refuses on sealed ground; a player's own
     // discards (droppedBy) and owed returns are movement and always land.
-    if (!droppedBy && !owed && this.spoilsSealed()) return;
+    if (!droppedBy && !owed && this.spoilsSealed(this.regionDefAt(at))) return;
     // THE SPOILS STORY: a discard lands on its dropper's story, minted gear
     // on the shedder's (the context) — the clamp confines on that story.
     const dropper = droppedBy ? this.seats.find(s => s.id === droppedBy)?.actor : undefined;
     const story = dropper ? dropper.tier : this.spoilStory;
-    const pos = this.clampPos(vec(at.x + rand(-16, 16), at.y + rand(-16, 16)), 10, undefined,
-      story !== undefined && story >= 1 ? { tier: story } : undefined);
+    const clampOpts = story !== undefined && story >= 1 ? { tier: story } : undefined;
+    const jittered = vec(at.x + rand(-16, 16), at.y + rand(-16, 16));
+    const pos = droppedBy ? this.clampPos(jittered, 10, undefined, clampOpts) : this.sanitizeDropPos(at, jittered, clampOpts);
     delete item.x;
     delete item.y;
+    if (!droppedBy && item.mem) this.stampAcquiredMemory(item);
     const drop: GemDrop = { pos, item: { kind: 'gear', item }, bob: rand(0, Math.PI * 2), tier: story };
     if (droppedBy) { drop.grace = DROP_PICKUP_GRACE; drop.droppedBy = droppedBy; }
     this.drops.push(drop);
@@ -55977,9 +57070,9 @@ export class World {
 
   /** Shed a vestige on the ground (kill path / tables) — vacuumed on touch. */
   dropVestigeAt(at: Vec2, id: string, count = 1): void {
-    if (this.spoilsSealed()) return; // THE SPOILS LAW — vestiges are minted wealth
+    if (this.spoilsSealed(this.regionDefAt(at))) return; // THE SPOILS LAW — vestiges are minted wealth
     if (!VESTIGES[id]) return;
-    const pos = this.clampPos(vec(at.x + rand(-14, 14), at.y + rand(-14, 14)), 10, undefined, this.spoilClamp());
+    const pos = this.sanitizeDropPos(at, vec(at.x + rand(-14, 14), at.y + rand(-14, 14)), this.spoilClamp());
     this.drops.push({ pos, item: { kind: 'vestige', id, count }, bob: rand(0, Math.PI * 2), tier: this.spoilStory });
   }
 
@@ -57086,7 +58179,7 @@ export class World {
     // THE RESIDENCE: fit-before-spend for gems too (buyVendorGem's law) —
     // and a bought Memory stack merges onto its standing pouch first.
     const landed = entry.kind === 'item'
-      ? (this.tryMergeMemoryItem(seat, entry.item) || autoPlace(m.items, entry.item))
+      ? this.buyItemIntoBag(seat, entry.item)
       : entry.kind === 'skill' ? !!autoPlace(m.items, makeSkillGemItem(entry.inst))
       : !!autoPlace(m.items, makeSupportGemItem(entry.gem));
     if (!landed) {
@@ -57115,8 +58208,17 @@ export class World {
    *  a player already owns (discards, corpse reclaims, a looter's snatched
    *  sack, zone-memory restores) NEVER consults it. XP and sustain orbs are
    *  not spoils and flow untouched. */
-  private spoilsSealed(): boolean {
-    return this.zone.spoils === 'none';
+  private spoilsSealed(zone: ZoneDef = this.zone): boolean {
+    return zone.spoils === 'none';
+  }
+
+  /** Keep wilds drop scatter from landing across the Sanctuary gate into Lastlight / safe hubs. */
+  private sanitizeDropPos(at: Vec2, jittered: Vec2, clampOpts?: ClampOpts): Vec2 {
+    let pos = this.clampPos(jittered, 10, undefined, clampOpts);
+    if (this.seamlessSurfaceActive && !this.seamlessIsSanctuaryAt(at.x, at.y) && this.seamlessIsSanctuaryAt(pos.x, pos.y)) {
+      pos = this.clampPos(vec(at.x, at.y), 10, undefined, clampOpts);
+    }
+    return pos;
   }
 
   /** Every loot-table consumer shares currency, gem and item delivery. */
@@ -57133,16 +58235,17 @@ export class World {
   }
 
   private rollDrops(actor: Actor): void {
+    const ownerZone = this.regionDefAt(actor.pos, actor.homeRegionId);
     // THE SPOILS LAW: sealed ground mints nothing — no tables, no gem
     // trickle, no vestige shed (XP + orbs were already paid upstream in
     // kill(); the primitives below each re-check, this is the cheap out).
-    if (this.spoilsSealed()) return;
+    if (this.spoilsSealed(ownerZone)) return;
     const def = actor.defId ? MONSTERS[actor.defId] : undefined;
     if (def?.containerLoot) {
-      const table = def.loot ?? selectContainerLoot(def.containerLoot, this.zone);
+      const table = def.loot ?? selectContainerLoot(def.containerLoot, ownerZone);
       const { potency } = this.contentLootProfile(undefined, actor.pos);
       for (const result of resolveLootTable(table, {
-        ilvl: this.zone.level, sourceId: actor.defId,
+        ilvl: ownerZone.level, sourceId: actor.defId,
         ...(potency > 0 ? { potency } : {}),
       })) {
         this.mintLootResult(actor.pos, result, false, this.provenanceOf(actor));
@@ -57186,7 +58289,7 @@ export class World {
     const miTheme = def?.infrequentTheme ?? (actor.defId ? MONSTER_THEMES[actor.defId] : undefined);
     for (const t of tables) {
       for (const res of resolveLootTable(t, {
-        ilvl: this.zone.level, miTheme,
+        ilvl: ownerZone.level, miTheme,
         ...(potency > 0 ? { potency } : {}),
       })) {
         this.mintLootResult(actor.pos, res, false, this.provenanceOf(actor));
@@ -57293,6 +58396,7 @@ export class World {
       awake.length = 0;
       let hasSegmented = false;
       let hasMagicPack = false;
+      let hasEliteAffix = false;
       const seamlessOn = this.seamlessSurfaceActive;
       const sleepR2 = SEAMLESS_CFG.liveAiRadiusPx * SEAMLESS_CFG.liveAiRadiusPx;
       const hardSleepR2 = 1850 * 1850;
@@ -57307,13 +58411,19 @@ export class World {
           if (!pa.dead && pa.team === 'player') partyIds.add(pa.id);
         }
       }
+      let awakeMagicPacks: Set<number> | null = null;
+      let awakeEliteGroups: Set<number> | null = null;
+      let awakeEliteOwners: Set<number> | null = null;
       for (let i = 0; i < this.actors.length; i++) {
         const a = this.actors[i];
         if (a.dead) { a.seamlessSleep = false; continue; }
         if (a.worm?.hittable) hasSegmented = true;
+        const es = a.eliteState;
+        const hasInFlightElite = !!(es && (es.marks.length > 0 || es.spindles.length > 0 || es.shrines.length > 0 || es.bombs.length > 0 || es.sealWardLeft > 0));
         let sleep = false;
         if (seamlessOn && a.team === 'enemy' && !a.bossBarLive
           && !(a.defId && MONSTERS[a.defId]?.boss) && a.tag !== 'hunt_beast'
+          && !hasInFlightElite
           && !a.casting && !a.leap && !a.dash && !(a.aiHitAt > 0 && now - a.aiHitAt < 3)) {
           let minD2 = Infinity;
           for (let si = 0; si < seatCount; si++) {
@@ -57338,12 +58448,47 @@ export class World {
         a.seamlessSleep = sleep;
         if (!sleep) {
           awake.push(a);
-          if (a.magicPack) hasMagicPack = true;
+          if (a.magicPack) {
+            hasMagicPack = true;
+            if (seamlessOn) (awakeMagicPacks ??= new Set()).add(a.magicPack.id);
+          }
+          if (a.eliteAffixes?.length || a.eliteGroup || a.elitePropOwnerId !== undefined) {
+            hasEliteAffix = true;
+            if (seamlessOn) {
+              if (a.eliteGroup) (awakeEliteGroups ??= new Set()).add(a.eliteGroup.id);
+              if (a.eliteAffixes?.length) (awakeEliteOwners ??= new Set()).add(a.id);
+              if (a.elitePropOwnerId !== undefined) (awakeEliteOwners ??= new Set()).add(a.elitePropOwnerId);
+            }
+          }
+          if (seamlessOn && a.magicPropPackId !== undefined) {
+            hasMagicPack = true;
+            (awakeMagicPacks ??= new Set()).add(a.magicPropPackId);
+          }
           ensureMovementTether(a);
+        }
+      }
+      // Cohort wake propagation: if any member/prop of a Magic Pack or Elite Retinue is
+      // awake, wake its living cohort mates and props so tethers/links/auras never split.
+      if (seamlessOn && (awakeMagicPacks || awakeEliteGroups || awakeEliteOwners)) {
+        for (let i = 0; i < this.actors.length; i++) {
+          const a = this.actors[i];
+          if (a.dead || !a.seamlessSleep) continue;
+          const wakeMagic = !!(awakeMagicPacks && ((a.magicPack && awakeMagicPacks.has(a.magicPack.id))
+            || (a.magicPropPackId !== undefined && awakeMagicPacks.has(a.magicPropPackId))));
+          const wakeElite = !!((awakeEliteGroups && a.eliteGroup && awakeEliteGroups.has(a.eliteGroup.id))
+            || (awakeEliteOwners && (awakeEliteOwners.has(a.id) || (a.elitePropOwnerId !== undefined && awakeEliteOwners.has(a.elitePropOwnerId)))));
+          if (wakeMagic || wakeElite) {
+            a.seamlessSleep = false;
+            awake.push(a);
+            if (a.magicPack || a.magicPropPackId !== undefined) hasMagicPack = true;
+            if (a.eliteAffixes?.length || a.eliteGroup || a.elitePropOwnerId !== undefined) hasEliteAffix = true;
+            ensureMovementTether(a);
+          }
         }
       }
       this.seamlessHasSegmented = hasSegmented;
       this.seamlessHasActiveMagicPack = hasMagicPack;
+      this.seamlessHasActiveEliteAffixes = hasEliteAffix;
     }
     // A survived death's fade/wake sequence (character modes). The world keeps
     // simulating beneath the dark — the death itself was already banked.
@@ -57822,6 +58967,7 @@ export class World {
 
     // Actors: timers, DoT, dash movement, lifespans.
     this.refreshMagicPacks(dt);
+    this.refreshEliteAffixes(dt);
     const flowDt = dt; // the world-scaled frame; each body bends it below
     for (const a of this.actors) {
       if (a.dead) continue;
@@ -58246,8 +59392,12 @@ export class World {
             a.sheet.setSource('rooted', held ? root.mods : (root.off ?? []));
             const note = held ? root.noteOn : root.note;
             if (note) {
-              this.text(vec(a.pos.x, a.pos.y - 18), note,
-                held ? ROOTED_CFG.onColor : ROOTED_CFG.offColor, 11);
+              void rand(-10, 10);
+              this.flashes.push({
+                fx: worldMoment(held ? 'rootedGain' : 'rootedLost'), recoveryCueTier: a.tier,
+                pos: vec(a.pos.x, a.pos.y), radius: a.radius + 12,
+                color: held ? ROOTED_CFG.onColor : ROOTED_CFG.offColor, life: 0.26, maxLife: 0.26,
+              });
             }
           }
         }
@@ -59625,6 +60775,29 @@ export class World {
             a.pos.y = fw.y;
             run.dir = fw.dir;
           }
+          const isLocalHero = a === this.player || this.couchHeroes().includes(a);
+          const maxStacks = spec?.maxBounceStacks ?? C.maxBounceStacks;
+          if (banked || fw) {
+            run.bounces++;
+            run.lastBankAt = this.time;
+            const stacks = Math.min(maxStacks, run.bounces);
+            run.speed = run.baseSpeed * (1 + stacks * (spec?.bounceSpeedPct ?? C.bounceSpeedPct));
+            // Subtle deterministic pinball magnetism: bend bank shots slightly
+            // toward a live enemy in the reflected corridor so ricochets snap
+            // into packs instead of skimming past empty space.
+            run.dir = caromMagnetDir(
+              a.pos.x, a.pos.y, run.dir, this.enemiesOf(a),
+              spec?.magnetArcRad ?? C.magnetArcRad, C.magnetRange,
+            );
+            if (isLocalHero) {
+              this.shake = Math.max(this.shake, Math.min(4.2, C.shakeBank + stacks * C.shakeBankStep));
+            }
+            if (fw && a.team === this.player.team) {
+              const color = inst ? (cosmeticSkillPaint(this, a, inst.def.id).color ?? inst.def.color) : '#8ad0e8';
+              this.frameBankCues.push({ x: fw.x, y: fw.y, edges: fw.edges, at: this.time, bounces: run.bounces, color });
+              while (this.frameBankCues.length > C.maxBankCues) this.frameBankCues.shift();
+            }
+          }
           a.facing = run.dir;
           if (inst) {
             if (dist({ x: beforeX, y: beforeY }, a.pos) <= step + .01) this.noteMovementTravel(a, inst, { x: beforeX, y: beforeY }, this.time % 1);
@@ -59632,18 +60805,51 @@ export class World {
           }
           // CONTACT: the skill's whole payload through the one pipeline,
           // per victim on the rehit clock (segment-aware — coils are real
-          // bodies; the corridor's noteBodyHit grammar verbatim).
+          // bodies; the corridor's noteBodyHit grammar verbatim), escalated
+          // by ricochet momentum with a kinetic comet-blast splash.
           if (inst) {
             const rehit = spec?.rehit ?? C.rehitSec;
             const reach = a.radius + C.contactPad;
-            for (const enemy of this.enemiesOf(a)) {
+            const stacks = Math.min(maxStacks, run.bounces);
+            const bounceMult = 1 + stacks * (spec?.bounceDamagePct ?? C.bounceDamagePct);
+            const blastR = spec?.blastRadius ?? C.blastRadius;
+            const enemies = this.enemiesOf(a);
+            const caromFlat = (a as Actor & { caromFlat?: Partial<Record<DamageType, number>> }).caromFlat;
+            for (const enemy of enemies) {
+              if (enemy.dead || enemy.untargetable) continue;
               const nb = nearestBody(enemy, a.pos);
               if (dist(a.pos, nb.pos) - nb.r > reach) continue;
               if ((caromC.caromHits?.get(enemy.id) ?? -1) > this.time) continue;
               caromC.caromHits?.set(enemy.id, this.time + rehit);
               noteBodyHit(enemy, nb.seg);
-              const caromFlat = (a as Actor & { caromFlat?: Partial<Record<DamageType, number>> }).caromFlat;
-              this.resolveHit(a, inst, enemy, spec?.contactScale ?? 1, undefined, caromFlat);
+              this.resolveHit(a, inst, enemy, (spec?.contactScale ?? 1) * bounceMult, undefined, caromFlat);
+              if (isLocalHero) {
+                this.shake = Math.max(this.shake, Math.min(4.4, C.shakeHit + stacks * C.shakeHitStep));
+              }
+              // Comet impact burst flash at the collision point.
+              const impactFx = skillMovementVoice(inst.def.id, 'impact');
+              if (impactFx && this.flashes.filter(f => f.movement || f.fx?.startsWith('skillMove:')).length < 80) {
+                this.flashes.push({
+                  pos: { x: (a.pos.x + nb.pos.x) * 0.5, y: (a.pos.y + nb.pos.y) * 0.5 },
+                  radius: Math.max(a.radius * 2.2, blastR * 0.85),
+                  facing: a.facing,
+                  color: cosmeticSkillPaint(this, a, inst.def.id).color ?? inst.def.color,
+                  life: 0.24, maxLife: 0.24, fx: impactFx, recoveryCueTier: a.tier,
+                });
+              }
+              // Kinetic comet-blast splash: nearby enemies caught in the wake
+              // get blasted too (throttled by the same per-victim rehit clock).
+              if (blastR > 0) {
+                for (const splash of enemies) {
+                  if (splash === enemy || splash.dead || splash.untargetable) continue;
+                  if ((caromC.caromHits?.get(splash.id) ?? -1) > this.time) continue;
+                  const snb = nearestBody(splash, nb.pos);
+                  if (dist(nb.pos, snb.pos) - snb.r > blastR) continue;
+                  caromC.caromHits?.set(splash.id, this.time + rehit);
+                  noteBodyHit(splash, snb.seg);
+                  this.resolveHit(a, inst, splash, (spec?.contactScale ?? 1) * bounceMult * C.blastDamageScale, undefined, caromFlat);
+                }
+              }
             }
             // THE MALLET: bells rung and pots popped along the roll, once
             // per ride (the dash corridor's own ledger law).
@@ -59839,6 +61045,8 @@ export class World {
     this.updateShrines();
     this.updateAltars(dt);
     this.updateChests(dt);
+    updateSpringWells(this.zoneActivitiesHost(), dt);
+    updateFieldCurios(this.zoneActivitiesHost(), dt);
 
     this.updateLeaps(dt);
     this.updateWorms(dt);
@@ -60039,13 +61247,13 @@ export class World {
         if (wpBesieged) {
           if (this.time - this.wpRefusedAt > 2.5) {
             this.wpRefusedAt = this.time;
-            this.flashes.push({ fx: worldMoment('waypointBlocked'), pos: vec(wp.pos.x, wp.pos.y),
+            this.flashes.push({ fx: worldMoment('waypointBlocked'), recoveryCueTier: this.spoilStoryAt(wp.pos), pos: vec(wp.pos.x, wp.pos.y),
               radius: LEYLINE_CFG.attuneRadius * 0.5, color: LEYLINE_CFG.beam, life: 0.5, maxLife: 0.5 });
           }
         } else {
           this.discoveredWaypoints.add(wp.zoneId);
           this.flashes.push({
-            fx: worldMoment('waypointAttuned'),
+            fx: worldMoment('waypointAttuned'), recoveryCueTier: this.spoilStoryAt(wp.pos),
             pos: vec(wp.pos.x, wp.pos.y),
             radius: 50, color: '#5ad8d8', life: 0.5, maxLife: 0.5,
           });
@@ -60785,6 +61993,8 @@ export class World {
     // corpseTargetsView read exactly what the ticks fire on).
     for (const r of this.reviveTargetsView()) put(r.pos, r.frac, r.kind);
     for (const c of this.corpseTargetsView()) put(c.pos, c.frac, c.kind);
+    for (const w of wellDwellTargets(this.zoneActivitiesHost())) put(w.pos, w.frac, w.kind);
+    for (const fc of curioDwellTargets(this.zoneActivitiesHost())) put(fc.pos, fc.frac, fc.kind);
     return out;
   }
 
@@ -61691,7 +62901,6 @@ export class World {
         pos: vec(a.pos.x, a.pos.y), radius: a.radius + 16,
         color: '#dfe8fa', life: 0.4, maxLife: 0.4,
       });
-      this.text(vec(a.pos.x, a.pos.y - 22), 'falls!', '#c8d4ea', 12);
       a.dead = true;
       const idx = this.actors.indexOf(a);
       if (idx >= 0) this.actors.splice(idx, 1);
@@ -62360,7 +63569,12 @@ export class World {
               // A real instant gain and nothing else events it — untagged,
               // because a run-over collect is a PICKUP, not a cast.
               if (col.resource) this.applyRestore(owner, { resource: col.resource, amount: col.amount });
-              this.text(owner.pos, 'collected', c.color, 11);
+              void rand(-10, 10);
+              this.flashes.push({
+                fx: worldMoment('embedCollected'), recoveryCueTier: c.tier,
+                pos: vec(c.pos.x, c.pos.y), radius: c.radius + 12,
+                color: c.color, life: 0.24, maxLife: 0.24,
+              });
             } else if (spec.runOver === 'detonate' && spec.detonateSkillId && SKILLS[spec.detonateSkillId]) {
               const payload = makeSkillInstance(SKILLS[spec.detonateSkillId],
                 c.summonInst ? effectiveSkillLevel(c.summonInst) : c.level);
@@ -63751,7 +64965,7 @@ export class World {
       // on the ordinary dwindle clock below, exactly as beside a fire.
       let warmed = a.sheet.get('windchillWard') > 0 || this.underRoofAt(a.pos);
       if (!warmed) {
-        for (const d of this.doodadsNear(a.pos.x, a.pos.y, WINDCHILL_CFG.warmReach)) {
+        for (const d of this.doodadsNear(a.pos.x, a.pos.y, Math.max(WINDCHILL_CFG.warmReach, 148))) {
           if (d.gone || d.felled) continue; // a crushed hearth warms no one (the rampage fabric)
           const warms = doodadRuleOf(d.kind).warms;
           if (!warms) continue;
@@ -64399,11 +65613,10 @@ export class World {
         a.invulnerable = true;
         if (!first) {
           this.flashes.push({
-            fx: worldMoment('ventSink'), recoveryCueTier: a.tier,
+            fx: spec.sinkFx ?? worldMoment('ventSink'), recoveryCueTier: a.tier,
             pos: vec(v.pos.x, v.pos.y), radius: a.radius * 1.6,
             color: VENT_DWELLER_CFG.color, life: 0.45, maxLife: 0.45,
           });
-          if (spec.sinkText) this.text(vec(v.pos.x, v.pos.y - a.radius - 12), spec.sinkText, VENT_DWELLER_CFG.color, 13);
         }
         continue;
       }
@@ -64419,12 +65632,11 @@ export class World {
         // THE BREACH: the rise (the spawn-in scale-up re-stamped), the splash, the word.
         a.spawnedAt = this.time;
         this.flashes.push({
-          fx: worldMoment('ventBreach'), recoveryCueTier: a.tier,
+          fx: spec.breachFx ?? worldMoment('ventBreach'), recoveryCueTier: a.tier,
           pos: vec(a.pos.x, a.pos.y), radius: a.radius * VENT_DWELLER_CFG.breachFlashMul,
           color: VENT_DWELLER_CFG.color, life: 0.5, maxLife: 0.5,
         });
         this.shake = Math.max(this.shake, VENT_DWELLER_CFG.breachShake);
-        if (spec.breachText) this.text(vec(a.pos.x, a.pos.y - a.radius - 16), spec.breachText, VENT_DWELLER_CFG.color, 15);
       }
     }
   }
@@ -64795,7 +66007,7 @@ export class World {
         this.collapseFloor(cells, delaySec, presserId, visualOnly),
       clearDoodads: (kind, at, r) => this.clearDoodadsNear(kind, at, r),
       fx: (at, radius, color, flashVisual = worldMoment('trapActuates')) =>
-        this.flashes.push({ fx: flashVisual, pos: vec(at.x, at.y), radius, color, life: 0.4, maxLife: 0.4 }),
+        this.flashes.push({ fx: flashVisual, recoveryCueTier: this.spoilStoryAt(at), pos: vec(at.x, at.y), radius, color, life: 0.4, maxLife: 0.4 }),
       defer: (sec, run) => this.trapDeferred.push({ at: this.time + Math.max(0, sec), run, ...(regionId ? { regionId } : {}) }),
     };
   }
@@ -66004,7 +67216,11 @@ export class World {
     if (entered) {
       const es = def.enterStatus;
       if (es) a.applyStatus(es.id, (es.amount ?? 0) + (es.amountPerLevel ?? 0) * this.zone.level, es.duration, src);
-      if (def.enterText) this.text(a.pos, def.enterText.text, def.enterText.color, 11);
+      const contact = def.enterCue ?? def.enterText;
+      if (contact) {
+        this.flashes.push({ fx: def.enterCue?.fx ?? worldMoment('mireContact'), pos: vec(a.pos.x, a.pos.y),
+          recoveryCueTier: a.tier, radius: a.radius, color: contact.color, life: 0.32, maxLife: 0.32 });
+      }
       def.onEnter?.(a, this);
     }
     // TERRAIN DAMAGE (RegionKind.standDamage — lava): typed dps through
@@ -66094,13 +67310,7 @@ export class World {
         pct = def.underflowPctLifePerSec + (def.underflowRampTo - def.underflowPctLifePerSec) * t;
       }
       a.life -= a.maxLife() * pct * dt;
-      // Throttle the warning on a dedicated per-resource timer (NOT movement) so it
-      // shows once every ~0.8s whether the suffering actor is still or moving.
-      const gasp = (a.lastGaspAt ??= {});
-      if (this.time - (gasp[resource] ?? -9) >= 0.8) {
-        gasp[resource] = this.time;
-        this.text(a.pos, def.underflowText ?? 'failing!', def.underflowTextColor ?? def.color, 12);
-      }
+      if (dt > 0) (a.lastGaspAt ??= {})[resource] = this.time;
       if (a.life <= 0 && !a.dead) this.kill(a, false);
     }
   }
@@ -66207,8 +67417,7 @@ export class World {
       if (!p) continue;
       s.used = true;
       p.addBuff({ type: 'buff', id: 'shrine_' + s.def.id, label: s.def.name, duration: s.def.duration, mods: s.def.mods, buffLook:s.def.buffLook });
-      this.text(vec(s.pos.x, s.pos.y - 20), s.def.name + '!', s.def.color, 16);
-      this.flashes.push({ fx: worldMoment('shrineBlessing'), pos: vec(s.pos.x, s.pos.y), radius: 60, color: s.def.color, life: 0.45, maxLife: 0.45 });
+      this.flashes.push({ fx: worldMoment('shrineBlessing'), recoveryCueTier: s.tier ?? 0, pos: vec(s.pos.x, s.pos.y), radius: 60, color: s.def.color, life: 0.45, maxLife: 0.45 });
     }
   }
 
@@ -66272,7 +67481,7 @@ export class World {
           }
           if (touched > 0) {
             this.flashes.push({
-              fx: worldMoment('altarAnswers'),
+              fx: worldMoment('altarAnswers'), recoveryCueTier: al.tier ?? 0,
               pos: vec(al.pos.x, al.pos.y), radius: al.def.radius * 0.5,
               color: al.def.color, life: 0.35, maxLife: 0.35,
             });
@@ -66358,7 +67567,7 @@ export class World {
         // runs dry — the bombardment costs per volley, not per press.
         if (ps.costPer) {
           if (!ps.caster.canAfford(ps.costPer)) {
-            this.failNote(ps.caster, ps.inst.def.id + ':dry', 'the rift sputters out');
+            this.refuseSkill(ps.caster, ps.inst, 'mana', ps.at ?? ps.caster.pos, ps.caster.tier);
             this.pendingSummons.splice(i, 1);
             continue;
           }
@@ -68011,6 +69220,9 @@ export class World {
   /** Imbuement rounds: every consumeOnUse buff whose tag gate matches this
    *  skill spends ONE stack per real use; the last round ends the buff. */
   private consumeAmmunition(caster: Actor, def: SkillDef): void {
+    if (def.tags.includes('flask')) {
+      onCurioFlaskSipped(this.zoneActivitiesHost(), caster);
+    }
     for (const [id, buff] of [...caster.buffs]) {
       const c = (buff.def as BuffEffect).consumeOnUse;
       if (!c) continue;
@@ -68513,6 +69725,44 @@ export class World {
     if (this.time - last < 1.4) return;
     this.failNoteAt.set(key, this.time);
     this.text(a.pos, msg, '#8a8678', 11);
+  }
+
+  /** Mid-combat skill refusal feedback — stamps hotbar-slot recoil + diagnostic
+   *  rim/orb pulse (replicated on snapshot) and optional cursor/target fizzle. */
+  private refuseSkillAt = new Map<string, number>();
+  private refuseSkill(
+    a: Actor,
+    inst: SkillInstance | string,
+    kind: SkillRefusalKind,
+    worldFizzleAt?: Vec2,
+    tier?: number,
+    noteKey?: string,
+  ): void {
+    const rawId = typeof inst === 'string' ? inst : inst.def.id;
+    const rngKey = noteKey ?? `${rawId}:${kind}`;
+    if (noteKey === '__always') {
+      void rand(-10, 10);
+    } else if (a === this.player) {
+      const lastNote = this.failNoteAt.get(rngKey) ?? -9;
+      if (this.time - lastNote >= 1.4) {
+        this.failNoteAt.set(rngKey, this.time);
+        void rand(-10, 10);
+      }
+    }
+    if (!this.seats.some(s => s.actor === a)) return;
+    const skillId = typeof inst === 'string' ? inst : (inst.hostSkillId ?? inst.def.id);
+    const key = `${a.id}:${skillId}:${kind}`;
+    const last = this.refuseSkillAt.get(key) ?? -9;
+    if (this.time - last < SKILL_REFUSAL_SEC + 0.1) return;
+    this.refuseSkillAt.set(key, this.time);
+    a.skillRefusal = { skillId, kind, at: this.time };
+    if (worldFizzleAt) {
+      const color = typeof inst === 'string' ? SKILLS[inst]?.color : inst.def.color;
+      this.flashes.push({
+        ...combatCueFlash(vec(worldFizzleAt.x, worldFizzleAt.y), 'cast_fizzle', 16, 0, color),
+        recoveryCueTier: tier ?? a.tier,
+      });
+    }
   }
 
   /** THE TRIGGER ARTERY (SupportDef.trigger — the "Cast on X" gems): one
@@ -69400,6 +70650,9 @@ export class World {
           // give. Flight continues unless the kind also blocks shots (a
           // secret wall stops the arrow THAT opened it).
           const br = doodadRuleOf(o.kind).brittle;
+          if (o.curioStrikeId && !o.gone && this.projTouches(p, o.pos.x, o.pos.y, o.radius)) {
+            this.strikeCurioDoodad(o, p.caster ?? null, p.inst, p.conductElem);
+          }
           if (br && !o.gone && br.on.includes('hit')
             && this.projTouches(p, o.pos.x, o.pos.y, o.radius)) {
             this.popBrittle(o, p.caster ?? null, p.pos); // the arrow's seat = the strike point
@@ -71629,6 +72882,7 @@ export class World {
     // (annexReveal is idempotent). Silent — the pop's own flash at the
     // WALL is the tell; the reveal pulse would fire in still-unseen space.
     if (d.annex) this.annexReveal(d.annex, { silent: true });
+    if (d.curioCoverId) onCurioBrittlePopped(this.zoneActivitiesHost(), d);
     const br = doodadRuleOf(d.kind).brittle;
     if (!br) return;
     const color = br.color ?? '#c8b89a';
@@ -72617,6 +73871,7 @@ export class World {
    *  by what actually stands on THIS floor, not by what its def promised. */
   private objectiveCountableCore(a: Actor): boolean {
     return a.team === 'enemy'
+      && !a.fromFieldCurio
       && !this.isAmbientTag(a.tag)
       && !(a.passive && a.untargetable)
       && !(a.defId && (MONSTERS[a.defId]?.passive || MONSTERS[a.defId]?.noObjective))
@@ -73318,7 +74573,7 @@ export class World {
         }
         // The goods pull: idle locals drift after the rolling cart and turn on
         // it the moment they truly perceive it (team-player body, fair game).
-        this.setLure('procession', cart.pos,
+        this.setLure(`procession:${this.zone.id}`, cart.pos,
           PROCESSION_CFG.lureRadius, PROCESSION_CFG.lurePace, PROCESSION_CFG.lureStandoff, undefined, cart.tier);
         // Robbed: any live foe at the wheels stops the cart dead.
         const robbed = this.enemiesOf(cart).some(e => !e.dead && !e.passive
@@ -74721,6 +75976,33 @@ export class World {
             opts.out.at = vec(out.x, out.y);
             opts.out.blockedKind = 'wall';
           }
+        } else if (!from) {
+          // Originless teleports / blinks / leaps / spawns: clamp back to the farthest
+          // walkable wilds point along the segment from `mv.pos` (or the home region entry).
+          let anchor: Vec2 | null = !this.seamlessIsSanctuaryAt(mv.pos.x, mv.pos.y) ? mv.pos : null;
+          if (!anchor && mv.homeRegionId) {
+            const homeRt = this.seamless!.runtimeOf(mv.homeRegionId);
+            if (homeRt && !this.seamlessIsSanctuaryAt(homeRt.zoneEntry.x, homeRt.zoneEntry.y)) {
+              anchor = homeRt.zoneEntry;
+            }
+          }
+          if (anchor) {
+            let bestX = anchor.x, bestY = anchor.y;
+            for (let step = 1; step <= 8; step++) {
+              const f = step / 8;
+              const tx = anchor.x + (out.x - anchor.x) * f;
+              const ty = anchor.y + (out.y - anchor.y) * f;
+              if (this.seamlessIsSanctuaryAt(tx, ty)) break;
+              if (!this.walk || this.walk.isWalkable(tx, ty)) { bestX = tx; bestY = ty; }
+            }
+            out.x = bestX;
+            out.y = bestY;
+            if (opts.out) {
+              opts.out.hit = 'wall';
+              opts.out.at = vec(out.x, out.y);
+              opts.out.blockedKind = 'wall';
+            }
+          }
         }
       }
     }
@@ -74876,6 +76158,9 @@ export class World {
     // A LEVITATING actor floats over fall pits (void): no fall damage / eject — so it
     // can't be knocked into the void for a cheap kill. (Pathing still avoids void.)
     if (this.levitating(a) && (policy.kind === 'fall' || policy.kind === 'descend')) return;
+    // CAGED COMET (caromRun): unforced rim banks ricochet cleanly off pit mouths without
+    // incurring pitfall / eject / skyfall damage.
+    if (!forced && a.caromRun && (policy.kind === 'fall' || policy.kind === 'eject' || policy.kind === 'descend' || policy.kind === 'skyfall')) return;
     // Debounce fall/eject/skyfall/descend so being held against a void edge
     // doesn't melt the actor every frame — one recovery per ~0.6s.
     if (policy.kind === 'fall' || policy.kind === 'eject' || policy.kind === 'skyfall' || policy.kind === 'descend') {
@@ -74905,13 +76190,12 @@ export class World {
         // 'edge': the actor is ALREADY confined to the chasm edge — just hurt them
         // (the "respawn on the edge + damage on respawn" mechanic). 'lastNode':
         // teleport back to safe ground first.
-        if (policy.to === 'lastNode') this.teleportActor(a, vec(pre.x, pre.y), '#3a3a4e');
-        this.text(a.pos, 'fell!', '#9a6a4a', 13);
         this.flashes.push({
           fx: worldMoment('pitFall'), recoveryCueTier: a.tier,
           pos: vec(a.pos.x, a.pos.y), radius: 36,
           color: '#1a1014', life: 0.3, maxLife: 0.3,
         });
+        if (policy.to === 'lastNode') this.teleportActor(a, vec(pre.x, pre.y), '#3a3a4e');
         if (policy.damage) this.applyEnvDamage(a, policy.damage);
         return;
       }
@@ -75529,6 +76813,7 @@ export class World {
     if (a.statuses.some(s => s.remaining > 0 && STATUS_DEFS[s.id]?.immobilize)) return true;
     if (a.magicPack && a.sheet.getSourceMods('magicPack:beamChannel')) return true;
     if (a.magicPack && a.sheet.getSourceMods('magicPack:eventChannel')) return true;
+    if (a.eliteAffixes && a.sheet.getSourceMods('eliteAffix:hold')) return true;
     // The PASSIVE lock is a volition lock — a DRIVEN body (engine-wheeled
     // scenery: the serpent's passing glimpse) has no volition to lock; the
     // engine's own hand moves it. Death, stun, dash and anchors still hold.

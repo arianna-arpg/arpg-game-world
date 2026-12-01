@@ -69,7 +69,106 @@ export const CAMERA_CFG = {
    *  wakes with. The hero-locked frame is the current default on purpose:
    *  the whole world is being auditioned under the Descent's camera. */
   default: 'hero' as CameraModeId,
+  /** Smooth camera return when a frame-locking art (e.g. Caged Comet) ends:
+   *  instead of snapping across the screen in one frame, the residual offset
+   *  between the released lock center and the live follow target decays along
+   *  a zero-jerk cosine S-curve. Settings.skillCameraSmooth toggles this off
+   *  ('SNAP') to restore the classic instant snap. */
+  lockRelease: {
+    defaultSmooth: true,
+    minSec: 0.28,
+    maxSec: 0.56,
+    secPerUnit: 0.00055,
+    minDist: 4,
+  },
 };
+
+/** Mutable per-renderer state tracking a frame-lock's release glide. */
+export interface CameraLockReleaseState {
+  heldFocus: { x: number; y: number } | null;
+  prevFollow: { x: number; y: number } | null;
+  offsetX: number;
+  offsetY: number;
+  elapsed: number;
+  duration: number;
+}
+
+export const makeCameraLockRelease = (): CameraLockReleaseState => ({
+  heldFocus: null, prevFollow: null, offsetX: 0, offsetY: 0, elapsed: 0, duration: 0,
+});
+
+export function resetCameraLockRelease(state: CameraLockReleaseState): void {
+  state.heldFocus = null;
+  state.prevFollow = null;
+  state.offsetX = 0;
+  state.offsetY = 0;
+  state.elapsed = 0;
+  state.duration = 0;
+}
+
+/** Resolve the camera focus across frame-lock hold and post-lock return.
+ *  While `lockFocus` holds, returns `lockFocus` verbatim (drawn == tested).
+ *  On the falling edge when `lockFocus` becomes null:
+ *   - `smooth = false` ('SNAP'): returns `followFocus` immediately.
+ *   - `smooth = true` ('SMOOTH'): captures the residual offset from the
+ *     locked center to `followFocus` and decays it along a zero-jerk cosine
+ *     S-curve so the camera glides cleanly back onto even a moving hero. */
+export function stepCameraLockRelease(
+  state: CameraLockReleaseState,
+  lockFocus: { x: number; y: number } | null,
+  followFocus: { x: number; y: number },
+  dt: number,
+  smooth: boolean,
+): { x: number; y: number } {
+  if (state.prevFollow) {
+    const jump = Math.hypot(followFocus.x - state.prevFollow.x, followFocus.y - state.prevFollow.y);
+    if (!Number.isFinite(jump) || jump > 950) {
+      resetCameraLockRelease(state);
+    }
+  }
+  state.prevFollow = { x: followFocus.x, y: followFocus.y };
+  if (lockFocus) {
+    state.heldFocus = { x: lockFocus.x, y: lockFocus.y };
+    state.offsetX = 0;
+    state.offsetY = 0;
+    state.elapsed = 0;
+    state.duration = 0;
+    return lockFocus;
+  }
+  if (!smooth) {
+    resetCameraLockRelease(state);
+    state.prevFollow = { x: followFocus.x, y: followFocus.y };
+    return followFocus;
+  }
+  const C = CAMERA_CFG.lockRelease;
+  if (state.heldFocus) {
+    const dx = state.heldFocus.x - followFocus.x;
+    const dy = state.heldFocus.y - followFocus.y;
+    const dist = Math.hypot(dx, dy);
+    state.heldFocus = null;
+    if (Number.isFinite(dist) && dist >= C.minDist && dist <= 1800) {
+      state.offsetX = dx;
+      state.offsetY = dy;
+      state.duration = Math.min(C.maxSec, Math.max(C.minSec, C.minSec + dist * C.secPerUnit));
+      state.elapsed = 0;
+    }
+  }
+  if (state.duration > 0) {
+    const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    state.elapsed += stepDt;
+    if (state.elapsed >= state.duration) {
+      resetCameraLockRelease(state);
+      return followFocus;
+    }
+    const u = state.elapsed / state.duration;
+    const w = 0.5 * (1 + Math.cos(Math.PI * u));
+    return {
+      x: followFocus.x + state.offsetX * w,
+      y: followFocus.y + state.offsetY * w,
+    };
+  }
+  return followFocus;
+}
 
 /** Registry lookup with the fabric's default as the safety net — a renamed
  *  mode in an old save (or a bad ZoneDef pin) degrades to the default, never

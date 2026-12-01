@@ -24,7 +24,7 @@ import { saveResetNotice } from './meta/saveCompatibility';
 import { DEATH_PRESENTATION } from './data/deathPresentation';
 import { deathPresentationPose } from './engine/deathPresentation';
 import { Input, isMenuMouseEvent } from './core/input';
-import { HotbarTooltip } from './ui/hotbarTooltip';
+import { HotbarTooltip, type HotbarHoverTarget } from './ui/hotbarTooltip';
 import { LoadingScreen, type LoadingLease } from './ui/loadingScreen';
 import { preparePlayerAbilityArtwork } from './ui/prepareAbilityArtwork';
 import { PAD_CFG, PadState, connectedPadIndices, padIdAt, synthEscape, type FakePad, type PadTuning } from './core/gamepad';
@@ -471,13 +471,23 @@ const ui = new UI(
   () => !net.isHost,        // a network co-op CLIENT (world is a render shell)
   () => leaveCoop(),        // tear down a co-op session → back to the menu
 );
-const hotbarTooltip = new HotbarTooltip(canvas, (x, y) => {
+const hudHoverHit: { world: World; target: HotbarHoverTarget } = { world, target: null! };
+const hotbarTooltip = new HotbarTooltip(canvas, (x, y, trustedCanvasHit) => {
   // The title has a world and a live canvas before a hero owns any HUD.
   if (!running || !world.localSeat || loadingScreen.active) return null;
-  if (!reticleAllowed() || world.scene?.hudVeil || renderer.worldOnly || renderer.padAim
-    || dialogue.choosing || ui.storyCardOpen()) return null;
+  if (world.player.dead || world.player.downed || world.scene?.hudVeil || renderer.worldOnly) return null;
+  if (renderer.padAim || padPointer.active) return null;
+  if (ui.escapeMenuOpen || ui.couchJoinOpen || ui.muCardOpen || ui.storyCardOpen() || ui.minigameRunning()) return null;
   const target = hudSlotAt(x, y) ?? renderer.hudResourceAt(world.localSeat.id, x, y);
-  return target ? { world, target } : null;
+  if (!target || document.body.classList.contains('dnd-active')) return null;
+  // A direct pointer event on #game already hit-tested the canvas; re-check DOM
+  // occlusion only while a stationary cursor sits under open UI surfaces.
+  if (!trustedCanvasHit && (ui.uiBlocking() || dialogue.open) && document.elementFromPoint(x, y) !== canvas) {
+    return null;
+  }
+  hudHoverHit.world = world;
+  hudHoverHit.target = target;
+  return hudHoverHit;
 }, (actor, skill) => ui.hotbarSkillTooltip(actor, skill), () => renderer.hudClusterRects);
 // The rebind view captures pad buttons through these (panels never touch the
 // device layer directly — same altitude as its getSettings/saveSettings deps).
@@ -2292,9 +2302,12 @@ function tick(now: number): void {
         // so single-player AND local co-op (a stand-in ally is a LocalTransport peer)
         // never serialize anything — byte-identical SP / no wasted work.
         if (!(net instanceof LocalTransport) && net.peers().length > 1) {
-          // Terrain: ship the (heavier) zone message ONCE per zone change.
-          if (world.zone.id !== lastSentZone) {
-            lastSentZone = world.zone.id;
+          // Terrain: ship the (heavier) zone message ONCE per zone or seamless topology change.
+          const zoneWireKey = world.seamlessSurfaceActive
+            ? `${world.zone.id}|${world.seamless!.surfaceEpoch}|${world.seamless!.mountedTopologyRev}`
+            : world.zone.id;
+          if (zoneWireKey !== lastSentZone) {
+            lastSentZone = zoneWireKey;
             net.sendZone(serializeZone(world));
           }
           // META HEARTBEAT: seatMeta is delta-replicated (shipped once per change,
@@ -2618,8 +2631,15 @@ function predictOwnHero(): void {
   if (!me) return;
   const p = world.player;
   if (p.dead || p.downed) return;     // downed → the interpolated snapshot pos stands
-  // A zone change teleports us; the buffered inputs are from the old zone → drop them.
-  if (latestSnapshot.zoneId !== predZoneId) { predZoneId = latestSnapshot.zoneId; predictHistory.length = 0; }
+  // A discrete zone change or large teleport drops stale buffered inputs; seamless border walks keep continuity.
+  if (latestSnapshot.zoneId !== predZoneId) {
+    const keepSeamlessStride = world.arena.boundless && predZoneId !== '';
+    predZoneId = latestSnapshot.zoneId;
+    if (!keepSeamlessStride) predictHistory.length = 0;
+  }
+  if (Math.hypot(p.pos.x - me.pos[0], p.pos.y - me.pos[1]) > 600) {
+    predictHistory.length = 0;
+  }
   // Forget inputs the host has already applied.
   const ack = me.seq ?? 0;
   while (predictHistory.length && predictHistory[0].seq <= ack) predictHistory.shift();

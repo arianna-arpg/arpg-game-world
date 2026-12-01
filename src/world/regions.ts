@@ -8,7 +8,7 @@
 //   • collision policy  — walkable? blocks at the boundary, or enter-then-resolve?
 //   • boundary policy    — what happens when a MOVE enters it (void → fall)
 //   • standing effect    — a per-tick status / survival drain / speed scale
-//   • enter effect       — a once-on-entry status + floating text (bog poison…)
+//   • enter effect       — a once-on-entry status and local material cue
 //   • visual             — a purely-graphical region needs NO behaviour
 //   • escape-hatch hooks — onEnter/onStand/onExit for arbitrary future behaviour
 //
@@ -23,6 +23,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Actor } from '../engine/actor';
+import { worldMoment } from '../data/worldMoments';
 import type { World } from '../engine/world';
 import type { DamageType } from '../engine/stats';
 import { scorchErosionAt } from '../engine/status';
@@ -211,7 +212,9 @@ export interface RegionKind {
   standStatusDeep?: string;
   /** Once-on-enter status (bog→poison, tentacle_field→stun). */
   enterStatus?: RegionEnterStatus;
-  /** Floating text on enter ("bogged!"). */
+  /** Contact material at the feet of the actor who entered. */
+  enterCue?: { fx: string; color: string };
+  /** Legacy rows retain their contact tint. */
   enterText?: { text: string; color: string };
   /** Drains a survival resource while standing in (deep_water → breath). */
   survival?: { resource: string; drain: number };
@@ -365,12 +368,10 @@ export interface SurvivalResourceDef {
   underflowRampTo?: number;
   /** Seconds of continuous underflow to reach underflowRampTo (omit = no ramp). */
   underflowRampSecs?: number;
-  /** Floating warning shown ~every 0.8s while empty and taking underflow damage.
-   *  Each meter names its own doom ('drowning!', 'the dark gnaws!') — REQUIRED when
-   *  underflowPctLifePerSec > 0 (validated at boot, so a damaging meter can never
-   *  borrow another meter's death cry). */
+  /** Body motion during actual underflow damage. Legacy rows get the pulse shape. */
+  distress?: { shape: 'bubbles' | 'claws' | 'current' | 'pulse'; color?: string };
+  /** Legacy presentation fields. Existing rows may still supply their tint. */
   underflowText?: string;
-  /** Warning text colour (defaults to the meter colour). */
   underflowTextColor?: string;
   /** HUD meter fill colour (the readout loops this table, so a new resource draws
    *  for free — just add a row + a colour). */
@@ -501,7 +502,7 @@ export const SURVIVAL_RESOURCES: Record<string, SurvivalResourceDef> = {
   // breath, closing in as the meter empties, squeezing at the last gasp, and
   // deepening on the drowning ramp's own clock while you stay under.
   breath: {
-    id: 'breath', label: 'Breath', max: 12, regen: 5, underflowPctLifePerSec: 0.05, underflowRampTo: 0.25, underflowRampSecs: 10, underflowText: 'drowning!', color: '#6ac0f8',
+    id: 'breath', label: 'Breath', max: 12, regen: 5, underflowPctLifePerSec: 0.05, underflowRampTo: 0.25, underflowRampSecs: 10, distress: { shape: 'bubbles' }, color: '#6ac0f8',
     vignette: { mid: '#3b96f0', edge: '#0b2d60', flush: '#9adcff', startFrac: 0.5, maxAlpha: 0.62 },
   },
   // LIGHT — the darkness-survival meter, worn by TWO fabrics. It only ever DRAINS
@@ -511,7 +512,7 @@ export const SURVIVAL_RESOURCES: Record<string, SurvivalResourceDef> = {
   // (the surface dark, packages/defs/gloaming.ts) an empty meter gnaws exactly like
   // drowning: same ramp shape, the panic of the unlit. The HUD survival readout
   // draws this meter for free (it loops this table).
-  light: { id: 'light', label: 'Light', max: 100, regen: 0, underflowPctLifePerSec: 0.05, underflowRampTo: 0.25, underflowRampSecs: 10, underflowText: 'the dark gnaws!', underflowTextColor: '#a89ad0', color: '#ffe08a' },
+  light: { id: 'light', label: 'Light', max: 100, regen: 0, underflowPctLifePerSec: 0.05, underflowRampTo: 0.25, underflowRampSecs: 10, distress: { shape: 'claws', color: '#a89ad0' }, color: '#ffe08a' },
   // THE SOUL TETHER — the River of Souls' meter (world/soulriver.ts): the
   // pale water's dead GRASP at the living. Drains while soul-water is the
   // ground under your feet (the region row names it); refills fast ashore
@@ -519,7 +520,7 @@ export const SURVIVAL_RESOURCES: Record<string, SurvivalResourceDef> = {
   // entirely). Underflow is the river DRAWING THE SOUL OUT — the drowning
   // ramp's shape, crueler: linger and it takes you whole. The HUD readout
   // draws this meter for free (it loops this table).
-  soul: { id: 'soul', label: 'Soul', max: 10, regen: 2.5, underflowPctLifePerSec: 0.06, underflowRampTo: 0.3, underflowRampSecs: 8, underflowText: 'the river takes hold!', underflowTextColor: '#9fd8ec', color: '#9fd8ec' },
+  soul: { id: 'soul', label: 'Soul', max: 10, regen: 2.5, underflowPctLifePerSec: 0.06, underflowRampTo: 0.3, underflowRampSecs: 8, distress: { shape: 'current' }, color: '#9fd8ec' },
   // THE SCORCH BAR (scald-basin charter §10 — her ruled shape, 2026-08-20,
   // re-shaped at the fourth walk + sealed at the fifth, 2026-08-21): the
   // desert's heat mechanic STANDARDIZED as the fabric's first FILL-polarity
@@ -560,6 +561,9 @@ export const SURVIVAL_RESOURCES: Record<string, SurvivalResourceDef> = {
 };
 
 export function survivalResource(id: string): SurvivalResourceDef | undefined { return SURVIVAL_RESOURCES[id]; }
+
+/** Brief release after the last damage tick, shared by the painter and co-op. */
+export const SURVIVAL_DISTRESS_TAIL = 0.16;
 
 const REGION_KINDS: Record<string, RegionKind> = {};
 
@@ -738,7 +742,7 @@ registerRegion({ id: 'bog', walkable: true, blocks: false, label: 'the bog', sta
   // bog_rot, NOT combat 'poison': its own row carries the same level-scaled
   // dot without the combat-poison screen vignette — crossing a bog line
   // must sting, never read as the renderer breaking (see status.ts).
-  enterStatus: { id: 'bog_rot', amount: 1.5, amountPerLevel: 0.7, duration: 1 }, enterText: { text: 'bogged!', color: '#6a8a3a' } });
+  enterStatus: { id: 'bog_rot', amount: 1.5, amountPerLevel: 0.7, duration: 1 }, enterCue: { fx: worldMoment('mireContact'), color: '#6a8a3a' } });
 // The littoral country's wet kit, RANKED 2026-07-31 (the causeway pass left
 // both rows at texture grade for parity — mud outranked them, as it always
 // had — and reserved the ranking as a considered change; this is that
@@ -775,7 +779,7 @@ registerRegion({ id: 'brine_sink', walkable: true, blocks: false, label: 'the br
   // screen vignette: the Coast playtest's "shaders break past a line" was
   // this exact borrow snapping the wash at every sink shoreline.
   enterStatus: { id: 'brine_burn', amount: 1.5, amountPerLevel: 0.7, duration: 1 },
-  enterText: { text: 'the brine burns!', color: '#9fd8c8' } });
+  enterCue: { fx: worldMoment('scaldContact'), color: '#9fd8c8' } });
 // LAVA — a real LIQUID: crossable, and it COOKS whoever isn't insured
 // (fliers, habitat-matched bodies, immuneGround bearers wade free). Heavy
 // typed fire per second through RESISTANCE only — capping fire res is the
@@ -796,7 +800,7 @@ registerRegion({ id: 'lava', walkable: true, blocks: false, label: 'the lava',
   standStatus: 'mired',
   standDamage: { dps: 14, dpsPerLevel: 2.2, type: 'fire' },
   enterStatus: { id: 'burn', amount: 1.2, amountPerLevel: 0.5, duration: 2 },
-  enterText: { text: 'scalded!', color: '#ff8a3a' } });
+  enterCue: { fx: worldMoment('scaldContact'), color: '#ff8a3a' } });
 // THE FLESH COUNTRY's grounds. Pooled BLOOD: entry turns the head light (one
 // faintness stack — the vasovagal ladder does the rest; blood-mist fog is the
 // sustained lane). The drag is moveScale-mild ON PURPOSE: no icon for wading
@@ -804,7 +808,7 @@ registerRegion({ id: 'lava', walkable: true, blocks: false, label: 'the lava',
 registerRegion({ id: 'blood_pool', walkable: true, blocks: false, label: 'the blood',
   moveScale: 0.94, pathCost: 1.3,
   enterStatus: { id: 'faintness', duration: 6 },
-  enterText: { text: 'light-headed…', color: '#d8ccd8' } });
+  enterCue: { fx: worldMoment('bloodContact'), color: '#d8ccd8' } });
 // CHYME — the Gutworks' digesting bile: the lava doctrine in acid. Typed
 // chaos per second through resistance only, a mired slog, queasy on entry —
 // capping chaos res is the build answer, wading anyway the desperate one.
@@ -815,9 +819,9 @@ registerRegion({ id: 'chyme_pool', walkable: true, blocks: false, label: 'the bi
   standStatus: 'mired',
   standDamage: { dps: 9, dpsPerLevel: 1.8, type: 'chaos' },
   enterStatus: { id: 'queasy', duration: 5 },
-  enterText: { text: 'stomach turns!', color: '#a8b86a' } });
+  enterCue: { fx: worldMoment('mireContact'), color: '#a8b86a' } });
 registerRegion({ id: 'tentacle_field', walkable: true, blocks: false, label: 'the tentacles', standStatus: 'ensnared', pathCost: 4.5, severity: 30,
-  enterStatus: { id: 'stun', duration: 0.6 }, enterText: { text: 'ensnared!', color: '#7fce6a' } });
+  enterStatus: { id: 'stun', duration: 0.6 }, enterCue: { fx: worldMoment('snareContact'), color: '#7fce6a' } });
 // ROAD: a packed gravel path — a VERY mild move-speed boost (moveScale, NOT a status, so
 // there's no status icon for so minor an effect). The first consumer of the moveScale seam.
 // pathCost 0.9: the road PULLS — flow-field minds drift onto live ways when
@@ -833,7 +837,7 @@ registerRegion({ id: 'road', walkable: true, blocks: false, label: 'the road', m
 //  engine/fog.ts grants fogveiled from roaming banks; no ground region.)
 // WEBBING: sticky sheets slow like mire (spider country).
 registerRegion({ id: 'web', walkable: true, blocks: false, label: 'the webbing', standStatus: 'mired', pathCost: 2.2,
-  enterText: { text: 'webbed!', color: '#d8d4c8' } });
+  enterCue: { fx: worldMoment('snareContact'), color: '#d8d4c8' } });
 // REEDS: water-margin blades conceal like brush (the ambush margin).
 registerRegion({ id: 'reeds', walkable: true, blocks: false, label: 'the reeds', standStatus: 'concealed' });
 // BERRY BUSH: a fruiting shrub — conceals exactly like the brush it grows from.

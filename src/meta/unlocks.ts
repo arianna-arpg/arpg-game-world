@@ -35,9 +35,9 @@ import { grantMemoryUnlock, memoryCatalog, memoryCommissionReady, memoryProgress
 import { powerProgressionRefusal } from '../data/powerProgression';
 import { encipher, revealScript } from '../data/runescript';
 import {
-  FEATURE, LEDGER_ACCOUNT_DEATHS, LEDGER_CORPSES_RECLAIMED,
+  FEATURE, INITIAL_UNLOCKED_SKILLS, LEDGER_ACCOUNT_DEATHS, LEDGER_CORPSES_RECLAIMED,
   LEDGER_FLASK_LESSON, LEDGER_LEGENDARY_SKILL_DROP,
-  LEDGER_VENDOR_BOUGHT, LEDGER_ZONES_EXPLORED, STARTER_CLASSES, STARTER_SKILLS, isClassUnlocked, bossSlainKey,
+  LEDGER_VENDOR_BOUGHT, LEDGER_ZONES_EXPLORED, STARTER_CLASSES, isClassUnlocked, bossSlainKey,
   classLevelLedgerKey, reachedLevelKey, unlockedClassCount, type Account,
 } from './account';
 import {
@@ -1265,7 +1265,7 @@ export function reconcileClassBundleGems(a: Account): void {
  * independent grant. Ambiguous legacy pending-only grants stay drop-only. */
 export function isSkillUnlockedForSelection(a: Account, id: string): boolean {
   if (!a.unlockedSkills.has(id)) return false;
-  if (STARTER_SKILLS.includes(id) || a.explicitSkillUnlocks.has(id)) return true;
+  if (INITIAL_UNLOCKED_SKILLS.includes(id) || a.explicitSkillUnlocks.has(id)) return true;
   const owners = CLASS_BUNDLES.filter(b => b.skillIds.includes(id));
   if (owners.some(b => isClassUnlocked(a, b.classId))) return true;
   return !owners.some(b => a.pendingClassUnlocks.has(b.classId));

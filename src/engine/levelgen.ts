@@ -646,6 +646,14 @@ export interface Doodad {
    *  pepper noise. Genqa's clearway invariant exempts wild ground exactly as
    *  the carve does. */
   wild?: boolean;
+  /** Runtime Field Curio cover link (obscuring pots or glitter-hoard cover). */
+  curioCoverId?: string;
+  /** Runtime Field Curio strike link (ossuary caskets & sealed waystones). */
+  curioStrikeId?: string;
+  /** Co-op 20 Hz reconciliation key for dynamic Wells & Field Curio doodads. */
+  curioNetId?: string;
+  /** Replicated dwell-ring invitation & progress fraction for co-op guests. */
+  curioNetDwell?: { frac: number; kind: string };
   /** GEN-TIME ONLY: coherence gates this piece was DELIBERATELY placed against
    *  (a rule-breaker stamp ignored 'clearway'/'habitat') — the matching sweep
    *  and genqa invariant spare it, same discipline as `keep` for portal clears.

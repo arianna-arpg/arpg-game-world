@@ -214,6 +214,12 @@ export interface Settings {
    *  'zone' is the classic frame that never leaves the zone. A ZoneDef.camera
    *  pin overrides this per-zone; boundless zones always free-follow. */
   cameraMode: CameraModeId;
+  /** ART CAMERA RETURN (render/camera.ts stepCameraLockRelease): when an art
+   *  that locks the view frame (such as Caged Comet) ends with your hero far
+   *  from the locked center, ON ('SMOOTH', default) glides the camera back
+   *  along a zero-jerk S-curve for motion comfort; OFF ('SNAP') restores the
+   *  classic instant camera snap. */
+  skillCameraSmooth: boolean;
   /** THE RENDER SCALE (render/renderScale.ts): internal resolution as a
    *  dial — the same world view rasterized into a smaller buffer, CSS-
    *  stretched to the window (zoom rides the scale, so framing/camera/aim
@@ -346,6 +352,7 @@ export interface SettingsSave {
   treePrompt?: boolean;
   passiveTreeFullWindow?: boolean;
   cameraMode?: CameraModeId;
+  skillCameraSmooth?: boolean;
   renderScale?: number | 'auto';
   veilDarkness?: number;
   noticeSec?: number;
@@ -542,6 +549,7 @@ export const makeSettings = (): Settings => ({
   treePrompt: false,
   passiveTreeFullWindow: false,
   cameraMode: CAMERA_CFG.default,
+  skillCameraSmooth: CAMERA_CFG.lockRelease.defaultSmooth,
   renderScale: 'auto',
   veilDarkness: 1,
   noticeSec: NOTICE_CFG.defaultSec,
@@ -602,6 +610,7 @@ export const serializeSettings = (s: Settings): SettingsSave => ({
   treePrompt: s.treePrompt,
   passiveTreeFullWindow: s.passiveTreeFullWindow,
   cameraMode: s.cameraMode,
+  skillCameraSmooth: s.skillCameraSmooth,
   renderScale: s.renderScale,
   veilDarkness: s.veilDarkness,
   noticeSec: s.noticeSec,
@@ -733,6 +742,7 @@ export function deserializeSettings(s: SettingsSave): Settings | null {
     // Unknown values (a renamed mode, a pre-dial save) fall back to the
     // registry default — currently the hero-locked frame.
     cameraMode: CAMERA_MODES.some(m => m.id === s.cameraMode) ? s.cameraMode! : CAMERA_CFG.default,
+    skillCameraSmooth: typeof s.skillCameraSmooth === 'boolean' ? s.skillCameraSmooth : CAMERA_CFG.lockRelease.defaultSmooth,
     // 'auto' passes whole; numbers re-clamp into the fabric's rails; anything
     // else (a pre-dial save) falls back to the governor.
     renderScale: s.renderScale === 'auto' ? 'auto'

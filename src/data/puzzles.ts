@@ -231,11 +231,9 @@ registerPuzzleKind({
     if (dug[idx] >= need) {
       h.kindle(node, 9999);
       h.flash(node.pos, node.radius + 20, EXHUME_TINT, 0.3, worldMoment('exhumeFind'));
-      h.say(node.pos, 'the grave stands open', EXHUME_TINT, 12);
       if (dug.every(d => d >= need)) h.complete(run);
     } else {
       h.flash(node.pos, node.radius + 14, EXHUME_TINT, 0.2, worldMoment('exhumeSearch'));
-      if (dug[idx] === 1) h.say(node.pos, 'the turf breaks…', EXHUME_TINT, 11);
     }
   },
   solved(run, h) {
@@ -512,11 +510,10 @@ registerTenantKind('shrine', (ctx, def, grid, cm, rng, kd, row) => {
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Zone panel: every live riddle in the CURRENT zone reads out its state —
+// Zone panel: every live riddle in the requested zone reads out its state —
 // resolved ones stand as proof (and stop advertising a gift).
 registerZoneInfoSource((world: World, zoneId: string) => {
-  if (world.zone?.id !== zoneId) return [];
-  return world.puzzleViews().map(p => ({
+  return world.puzzleViews(zoneId).map(p => ({
     kind: 'event' as const, icon: '◈', color: PUZZLE_ACCENT,
     label: p.done ? `${cap(p.label)} — resolved` : cap(p.label),
     detail: p.done ? 'its gift is spent' : p.line,

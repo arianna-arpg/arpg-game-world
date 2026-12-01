@@ -81,6 +81,27 @@ export function drawMovementMoment(ctx: CanvasRenderingContext2D, f: EffectVoice
     ctx.strokeStyle = withAlpha(f.color, life * .3); ctx.lineWidth = 1; ctx.stroke();
   }
   ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0); ctx.globalAlpha *= Math.pow(life, .5);
+  if (p.family === 'carom') {
+    const bright = shade(f.color, .78), deep = shade(f.color, -.25);
+    const ringR = f.radius * (phase === 'depart' ? 1.05 - k * .45 : .42 + k * .56);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // Expanding starlight shockwave ring
+    ctx.strokeStyle = withAlpha(deep, life * .55); ctx.lineWidth = 4.2 * life + 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, ringR, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = withAlpha(bright, life * .9); ctx.lineWidth = 1.6 * life + .6;
+    ctx.beginPath(); ctx.arc(0, 0, ringR * .94, 0, TAU); ctx.stroke();
+    // Crisp radial starburst rays (strongest on bank & impact)
+    const rays = phase === 'impact' ? 8 : phase === 'bank' ? 6 : 4;
+    const rayR = f.radius * (phase === 'impact' ? .88 : .78) * (.55 + k * .45);
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * TAU + (phase === 'bank' ? .25 : 0);
+      ctx.strokeStyle = withAlpha(bright, life * .82); ctx.lineWidth = 2.2 * life + .5;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * rayR * .24, Math.sin(a) * rayR * .24);
+      ctx.lineTo(Math.cos(a) * rayR, Math.sin(a) * rayR);
+      ctx.stroke();
+    }
+  }
   if (phase === 'impact') {
     // One legible impact silhouette; material fragments carry the radial release.
     layeredGesture(ctx, p, f.radius * (.55 + .38 * k), k, f.color);
@@ -103,6 +124,47 @@ export function drawMovementTrail(ctx: CanvasRenderingContext2D, f: { radius: nu
   if (!p || p.family === 'blink' || !Number.isFinite(t.clock + t.progress + f.radius) || f.radius <= 0 || life <= 0) return;
   const pts = t.points.slice(-C.maxPoints), width = Math.min(32, f.radius);
   ctx.save();
+  if (p.family === 'carom' && pts.length >= 2) {
+    // Continuous tapered comet plasma ribbon connecting actual traveled points
+    // so ricochet corners and high-speed ping-pong arcs blaze across the arena.
+    const bright = shade(f.color, .78), deep = shade(f.color, -.32);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
+      if (!(length > .01) || !Number.isFinite(length + a.x + a.y + b.at)) continue;
+      const frac = i / (pts.length - 1);
+      const age = Math.max(0, 1 - (t.clock - b.at) / C.tailSeconds);
+      const wScale = (.22 + .78 * frac) * (.35 + .65 * age);
+      const alpha = life * (.14 + .86 * frac) * (.25 + .75 * age);
+      // Outer astral glow ribbon
+      ctx.globalAlpha = alpha * .36;
+      ctx.strokeStyle = deep;
+      ctx.lineWidth = Math.max(2, width * 1.45 * wScale);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      // Mid plasma streak
+      ctx.globalAlpha = alpha * .68;
+      ctx.strokeStyle = f.color;
+      ctx.lineWidth = Math.max(1.5, width * .82 * wScale);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      // White-hot incandescent core
+      ctx.globalAlpha = alpha * .92;
+      ctx.strokeStyle = bright;
+      ctx.lineWidth = Math.max(1, width * .34 * wScale);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      // Starlight motes shearing off every second segment
+      if (i % 2 === 1 && age > .2) {
+        const nx = -dy / length, ny = dx / length;
+        const side = (i % 4 === 1 ? 1 : -1) * width * (.45 + hash01(i, 31) * .55) * wScale;
+        ctx.globalAlpha = alpha * .75;
+        ctx.fillStyle = bright;
+        ctx.beginPath();
+        ctx.arc((a.x + b.x) * .5 + nx * side, (a.y + b.y) * .5 + ny * side, Math.max(1, 2.6 * wScale), 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
     if (!(length > .01) || !Number.isFinite(length + a.x + a.y + b.at)) continue;

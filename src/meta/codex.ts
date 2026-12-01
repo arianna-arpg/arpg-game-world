@@ -9,13 +9,15 @@ import { encipher } from '../data/runescript';
 import { mechanicKeys, mechanicTopic, modifierTopics, skillMechanics, skillReferenceFacts, skillReferenceKey } from './mechanics';
 import { ATTRIBUTES, ATTRIBUTE_IDS, DAMAGE_TYPES, STAT_DEFS, conversionStat, extraAsStat, StatSheet, type DamageType, type Modifier } from '../engine/stats';
 import { formatModLine } from '../engine/items';
-import { AFFIXES, RARITY_DEFS, type MonsterRarity } from '../engine/rarity';
+import { RARITY_DEFS, type MonsterRarity } from '../engine/rarity';
+import { ELITE_AFFIXES } from '../data/eliteAffixes';
 import { DROP_CFG } from '../engine/loot';
 import { applyConversion } from '../engine/damage';
 import { codexEncountered } from '../engine/codexSightings';
 import { makeSkillInstance, supportFitsInst, skillMaxLevel, supportMaxLevel } from '../engine/skills';
 import { FEATURE, isClassDiscovered, isClassUnlocked, isSkillUnlockedForDrop, isSupportUnlockedForDrop, type Account } from './account';
-import { allUnlockables, classRumorRead, classUnlockFor, classUnlockProgress, isUnlockOwned, shroudedClassUnlocks, vaultSectionLabel } from './unlocks';
+import { foundationalRepertoireSummary } from './foundationalArts';
+import { allUnlockables, classRumorRead, classUnlockFor, classUnlockProgress, isUnlockOwned, ownedUnlockById, shroudedClassUnlocks, vaultSectionLabel } from './unlocks';
 import { memoryLegendaryOwned, memoryProven, memorySecondaryOwned } from './memoryUnlocks';
 
 export interface CodexFact { label: string; value: string }
@@ -23,6 +25,10 @@ export interface CodexFact { label: string; value: string }
  * The opaque key indexes the current registry, never a secret content identifier. */
 export interface CodexEntry {
   key: string; title: string; description: string; tags: string[]; state: string; locked: boolean;
+  /** Open goal not yet earned: readable, searchable and previewable, while matching the 'locked' discovery filter. */
+  openGoal?: boolean;
+  /** Optional priority key before alphabetical tie-breaking (lower = earlier). */
+  sortOrder?: number;
   facts: CodexFact[];
   source?: { kind: 'skill' | 'support' | 'monster' | 'class'; id: string };
   color?: string;
@@ -153,9 +159,54 @@ function classEntries(a: Account): CodexEntry[] {
     return r;
   });
 }
+function foundationalEntries(a: Account, ledgerView?: Readonly<Record<string, number>>): CodexEntry[] {
+  const summary = foundationalRepertoireSummary(a, ledgerView, ownedUnlockById(a));
+  return summary.items.map((item, i) => {
+    const s = SKILLS[item.skillId];
+    const key = `foundations:${i}`;
+    const done = item.unlocked;
+    const triadLabel = ATTRIBUTES[item.triad].label;
+    const pct = Math.round(item.frac * 100);
+    const state = done
+      ? 'Unlocked'
+      : item.readyToRecall
+        ? `Ready · recall a new ${triadLabel} Memory`
+        : item.frac > 0
+          ? `Goal · ${item.progressText} (${pct}%)`
+          : `Goal · ${item.progressText}`;
+    const progressFact = done
+      ? 'Unlocked · Permanently added to drop pool'
+      : item.readyToRecall
+        ? `${item.progressText} · Ready on next newly gained ${triadLabel} Memory recall in this run`
+        : `${item.progressText} (${pct}%) in current run`;
+    const r = row(key, s.name, `${item.def.summary}. ${s.description}`, [
+      item.triad,
+      item.category.toLowerCase(),
+      ...s.tags,
+    ], [
+      fact('Goal', item.def.summary),
+      fact('Progress', progressFact),
+      fact('Claim rule', `Fulfill in a single run, then recall a newly gained ${triadLabel}-triad Memory in that run`),
+      fact('Primary triad', triadLabel),
+      fact('Category', item.category),
+      fact('Requirements', Object.entries(s.requirements ?? {}).map(([k, v]) => `${ATTRIBUTES[k as keyof typeof ATTRIBUTES]?.label ?? k} ${v}`).join(' · ') || 'None'),
+      ...skillReferenceFacts(s),
+    ]);
+    r.source = { kind: 'skill', id: item.skillId };
+    r.color = s.color;
+    r.state = state;
+    r.openGoal = !done;
+    // Sort ready-to-recall goals first, then active goals by fraction, then unlocked goals alphabetically.
+    r.sortOrder = done ? 2 : item.readyToRecall ? -1 : (1 - item.frac);
+    r.related = [skillReferenceKey(item.skillId), ...skillMechanics(s)];
+    if (!SHOWCASE_SETUPS[item.skillId]?.skip) r.preview = { skillId: item.skillId };
+    else r.facts.push(fact('Demonstration', SHOWCASE_SETUPS[item.skillId].skip!));
+    return r;
+  });
+}
 /** Providers are open: adding a shelf means one provider and a section/page row. */
-export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
-  skills: skillEntries, supports: supportEntries, creatures: creatureEntries, classes: classEntries,
+export const CODEX_PROVIDERS: Record<string, (a: Account, ledgerView?: Readonly<Record<string, number>>) => CodexEntry[]> = {
+  skills: skillEntries, supports: supportEntries, foundations: foundationalEntries, creatures: creatureEntries, classes: classEntries,
   owned: a => allUnlockables(a).filter(u => isUnlockOwned(a, u)
     && !(u.kind === 'class' && a.pendingClassUnlocks.has(u.payload.classId))).map((u, i) => {
     const r = row(`owned:${i}`, u.label, u.description, [vaultSectionLabel(u)],
@@ -171,13 +222,38 @@ export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
     ...(d.burst ? [fact('Warning', `${d.burst.warning}s`), fact('Pulse interval', `${d.burst.cooldown}s`)] : []),
     ...(d.mend ? [fact('Healing warning', `${d.mend.warning}s`), fact('Healing', number(d.mend.fraction, true))] : []),
   ])),
-  affixes: () => AFFIXES.map(d => ({...row(`affixes:${d.id}`, d.label, mods(d.mods), ['Elite affix']),related:modifierTopics(d.mods)})),
+  affixes: () => Object.values(ELITE_AFFIXES).map(d => {
+    const allMods = [
+      ...(d.mods ?? []),
+      ...(d.commander?.leaderWardMods ?? []),
+      ...(d.commander?.followerMods ?? []),
+    ];
+    const r = row(`affixes:${d.id}`, d.name, d.hint, ['Elite affix', d.slot, d.paradigm], [
+      fact('Slot', d.slot),
+      fact('Counterplay', d.paradigm),
+      fact('First level', d.minLevel),
+      ...(d.mods?.length ? [fact('Grants', mods(d.mods))] : []),
+      ...(d.commander?.leaderWardMods?.length ? [fact('Leader ward', mods(d.commander.leaderWardMods))] : []),
+      ...(d.commander?.followerMods?.length ? [fact('Retinue bonus', mods(d.commander.followerMods))] : []),
+      ...(d.cycle ? [fact('Warning', `${d.cycle.warning}s`), fact('Interval', `${d.cycle.cooldown}s`)] : []),
+      ...(d.shell ? [fact('Directional shield', `${d.shell.side} · ${number(d.shell.maxFrac, true)} life`)] : []),
+      ...(d.plies ? [fact('Armor plies', `${d.plies.count} (reforms after ${d.plies.reformSec}s)`)] : []),
+      ...(d.bossSafe ? [fact('Boss-eligible', 'Yes')] : []),
+    ]);
+    r.color = d.color;
+    r.related = modifierTopics(allMods);
+    return r;
+  }),
   rarities: () => Object.entries(RARITY_DEFS).map(([id, d]) => {
     const pot = DROP_CFG.elitePotency[id as MonsterRarity] ?? 0;
     const r = row(`rarities:${id}`, d.label || 'Normal',
-      id === 'magic' ? 'Magic cohorts share a pack mechanic. Individual rarity modifiers and pack effects are separate.' : 'Rarity scales a creature’s base statistics, innate Roll Potency and rewards.', ['Rarity'], [
+      id === 'magic' ? 'Magic cohorts share a distributed pack mechanic across two to six kin.'
+        : id === 'rare' ? 'Rare elites fight as singular monstrosities—either solo with a spatial signature or commanding a bound retinue.'
+        : id === 'champion' ? 'Empowered Rares unlock at level 15 and bear a miniboss keystone on top of their rare slots.'
+        : id === 'crowned' ? 'Reserved for exceptional warband sovereigns and apex world encounters; never rolled on ordinary ambient packs.'
+        : 'Ordinary creatures of the world without elite slots.', ['Rarity'], [
         fact('Life multiplier', `×${d.lifeMul}`), fact('Damage multiplier', `×${d.dmgMul}`),
-        fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (individual leaders)', d.affixes),
+        fact('Experience multiplier', `×${d.xpMul}`), fact('Affix slots (ceiling)', d.affixes),
         fact('Bonus Memory drops', d.drops),
         fact('Innate Roll Potency', pot > 0 ? `+${pot.toFixed(2)}` : 'Baseline (0)'),
       ]);
@@ -197,7 +273,9 @@ export const CODEX_PROVIDERS: Record<string, (a: Account) => CodexEntry[]> = {
       return mechanicEntry('stat/'+id,'conversions:'+id,[to]); }),
   ],
 };
-export function codexEntries(a: Account, page: string): CodexEntry[] { return CODEX_PROVIDERS[page]?.(a) ?? []; }
+export function codexEntries(a: Account, page: string, ledgerView?: Readonly<Record<string, number>>): CodexEntry[] {
+  return CODEX_PROVIDERS[page]?.(a, ledgerView) ?? [];
+}
 /** Shared normalization for names, prose and tags. Query terms may match across fields. */
 const searchText = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
@@ -217,7 +295,8 @@ export function codexFilter(entries: readonly CodexEntry[], f: CodexFilter): Cod
   const matched: { entry: CodexEntry; rank: number }[] = [];
   for (let i = 0; i < entries.length; i++) {
     const r = entries[i];
-    if (f.status !== 'all' && r.locked !== (f.status === 'locked')) continue;
+    const filterLocked = r.openGoal ? true : r.locked;
+    if (f.status !== 'all' && filterLocked !== (f.status === 'locked')) continue;
     // Never index a locked row: even punctuation/runes-only queries cannot reveal it.
     if (r.locked) {
       if (!searching && !f.tags.length) matched.push({ entry: r, rank: 4 });
@@ -235,6 +314,7 @@ export function codexFilter(entries: readonly CodexEntry[], f: CodexFilter): Cod
     matched.push({ entry: r, rank });
   }
   return matched.sort((a, b) => Number(a.entry.locked) - Number(b.entry.locked) || a.rank - b.rank
+    || ((a.entry.sortOrder ?? 0) - (b.entry.sortOrder ?? 0))
     || (a.entry.locked ? 0 : a.entry.title.localeCompare(b.entry.title))).map(r => r.entry);
 }
 /** A worked example executed by the actual combat conversion path. */

@@ -348,6 +348,8 @@ export function theaterRng(seed: number, zoneId: string, visit: number, kind: st
  *  bodies through the ordinary actor snapshot). */
 export class ActiveTheaterRun {
   done = false;
+  /** Owning zone/region ID stamped at creation for multi-region seamless scoping. */
+  readonly zoneId: string;
   /** Per-kind scratch — the kind owns the shape; the runner carries it. */
   data: Record<string, unknown> = {};
 
@@ -359,7 +361,9 @@ export class ActiveTheaterRun {
     readonly secondary: string | null,
     /** The beat that seated this run (0 = the entry beat). */
     readonly beat: number,
-  ) {}
+  ) {
+    this.zoneId = world.zone.id;
+  }
 
   /** The entry beat's runs pour whole (the parity floor). */
   get entry(): boolean { return this.beat === 0; }
@@ -483,6 +487,12 @@ function weightedIdx(weights: number[], rng: Rng): number {
 // law); bodies killed en route are ordinary bounties. Movement two's cast
 // (the faction patrol's true walk, the funeral, the cart guard) rides this.
 
+export interface MarchFormationSpec {
+  shape: 'ring' | 'line' | 'wedge' | 'column' | 'double_column' | 'loose';
+  spacing?: number;
+  lateral?: number;
+}
+
 export interface MarchSpec {
   /** Escort roster (drawn presence-banded via World.spawnEventActor). */
   table: PackTableEntry[];
@@ -504,6 +514,14 @@ export interface MarchSpec {
    *  a 'theater_march_pace' stat source on every member, LIFTED when the
    *  march dissolves (mourners break stride when the procession shatters). */
   speedMul?: number;
+  /** Drilled formation geometry for followers marching behind the leader. */
+  formation?: MarchFormationSpec;
+  /** Solemn truce: members ignore unprovoked players until any member of the
+   *  march is struck, at which point the whole march breaks truce together. */
+  solemn?: boolean;
+  /** Optional distance behind `from` along the route heading to seat this
+   *  clump (e.g. hunters trailing a fleeing herd). */
+  trailBack?: number;
   leadJitter?: number;
   followJitter?: number;
   level?: number;
@@ -519,6 +537,9 @@ export interface MarchState {
   goal: Vec2;
   /** speedMul stood on the members (lifted once on dissolve). */
   pace?: number;
+  /** Solemn truce active until any member is struck. */
+  solemn?: boolean;
+  provoked?: boolean;
   /** The lead fell — pace lifted, stragglers mill as ordinary bodies. */
   dissolved?: boolean;
   done?: boolean;
@@ -541,11 +562,12 @@ function runMarches(run: ActiveTheaterRun): MarchState[] {
  *  tick — a march that already passed through. Pure geometry, draw-free:
  *  a route head already clear of the arrival seats byte-identically at
  *  pts[0]. */
-export function marchSeat(world: World, pts: Vec2[]): { pos: Vec2; nextIdx: number } {
+export function marchSeat(world: World, pts: Vec2[], tailPad = 0): { pos: Vec2; nextIdx: number } {
   const entry = world.zoneEntryPos();
   const grace = THEATER_CFG.march.seatGrace;
   const d0 = Math.hypot(pts[0].x - entry.x, pts[0].y - entry.y);
   if (d0 >= grace) return { pos: vec(pts[0].x, pts[0].y), nextIdx: 1 };
+  const targetGrace = grace + tailPad;
   const step = 40;
   let best = { pos: vec(pts[0].x, pts[0].y), nextIdx: 1 };
   let bestD = d0;
@@ -558,12 +580,56 @@ export function marchSeat(world: World, pts: Vec2[]): { pos: Vec2; nextIdx: numb
       const x = a.x + (b.x - a.x) * f;
       const y = a.y + (b.y - a.y) * f;
       const d = Math.hypot(x - entry.x, y - entry.y);
-      if (d >= grace) return { pos: vec(x, y), nextIdx: i + 1 };
+      if (d >= targetGrace) return { pos: vec(x, y), nextIdx: i + 1 };
       if (d > bestD) { bestD = d; best = { pos: vec(x, y), nextIdx: i + 1 }; }
       if (f >= 1) break;
     }
   }
   return best;
+}
+
+export function marchSlotOffset(
+  form: MarchFormationSpec, i: number, n: number, fx: number, fy: number,
+): { dx: number; dy: number } {
+  const spacing = form.spacing ?? 44;
+  const lateral = form.lateral ?? Math.round(spacing * 0.5);
+  const px = -fy, py = fx;
+  switch (form.shape) {
+    case 'column':
+      return { dx: -fx * (i + 1) * spacing, dy: -fy * (i + 1) * spacing };
+    case 'double_column': {
+      const row = Math.floor(i / 2) + 1;
+      const side = (i === n - 1 && n % 2 === 1) ? 0 : (i % 2 === 0 ? -1 : 1);
+      return { dx: -fx * row * spacing + px * side * lateral, dy: -fy * row * spacing + py * side * lateral };
+    }
+    case 'wedge': {
+      const row = Math.floor(i / 2) + 1;
+      const side = i % 2 === 0 ? 1 : -1;
+      return {
+        dx: -fx * row * spacing + px * side * row * spacing * 0.8,
+        dy: -fy * row * spacing + py * side * row * spacing * 0.8,
+      };
+    }
+    case 'line': {
+      const off = (i - (n - 1) / 2) * spacing;
+      return { dx: px * off - fx * spacing, dy: py * off - fy * spacing };
+    }
+    case 'ring': {
+      const ang = (i / Math.max(1, n)) * Math.PI * 2;
+      const r = Math.max(spacing * 1.4, spacing * n * 0.35);
+      return { dx: Math.cos(ang) * r, dy: Math.sin(ang) * r };
+    }
+    case 'loose':
+      return { dx: -fx * (i + 1) * spacing * 0.6, dy: -fy * (i + 1) * spacing * 0.6 };
+  }
+}
+
+function formationTailDepth(form: MarchFormationSpec | undefined, followers: number): number {
+  if (!form || followers <= 0) return 0;
+  const spacing = form.spacing ?? 44;
+  if (form.shape === 'column') return followers * spacing;
+  if (form.shape === 'double_column' || form.shape === 'wedge') return Math.ceil(followers / 2) * spacing;
+  return spacing;
 }
 
 /** Stand a march up (appends to the run's march ledger — a run may walk
@@ -577,18 +643,49 @@ export function marchSpawn(world: World, run: ActiveTheaterRun, spec: MarchSpec)
   if (!lead) { if (!runMarches(run).length) run.done = true; return null; }
   const pts = [vec(spec.from.x, spec.from.y),
     ...(spec.via ?? []).map(v => vec(v.x, v.y)), vec(spec.to.x, spec.to.y)];
-  const seat = marchSeat(world, pts);
-  lead.pos = world.clampNear(seat.pos, spec.leadJitter ?? 30);
-  lead.patrolRoute = pts;
-  lead.patrolIdx = seat.nextIdx; // head onward — never back toward the arrival's leg
-  const ids = [lead.id];
   const room = Math.max(0, world.theaterPourRoom(run.def()!, run.row, run.entry));
   const n = run.entry ? spec.followers : Math.min(spec.followers, room);
+  const rngSeat = marchSeat(world, pts);
+  const jitteredLead = world.clampNear(rngSeat.pos, spec.leadJitter ?? 30);
+  const tailPad = formationTailDepth(spec.formation, n) + (spec.trailBack ?? 0);
+  const seat = marchSeat(world, pts, tailPad);
+  const nextPt = pts[Math.min(pts.length - 1, seat.nextIdx)] ?? spec.to;
+  const heading = Math.atan2(nextPt.y - seat.pos.y, nextPt.x - seat.pos.x);
+  const fx = Math.cos(heading), fy = Math.sin(heading);
+  const headBase = spec.trailBack
+    ? vec(seat.pos.x - fx * spec.trailBack, seat.pos.y - fy * spec.trailBack)
+    : seat.pos;
+  lead.pos = spec.formation
+    ? world.clampPos(headBase, lead.radius)
+    : jitteredLead;
+  lead.facing = heading;
+  lead.patrolRoute = pts;
+  lead.patrolIdx = seat.nextIdx; // head onward — never back toward the arrival's leg
+  if (spec.solemn) lead.solemnMarch = true;
+  const ids = [lead.id];
+  const entry = world.zoneEntryPos();
+  const grace = THEATER_CFG.march.seatGrace;
+  const leadClearsGrace = Math.hypot(lead.pos.x - entry.x, lead.pos.y - entry.y) >= grace;
   for (let i = 0; i < n; i++) {
     const f = world.theaterSpawn(run, spec.table, level, run.primary, tag);
     if (!f) break;
-    f.pos = world.clampNear(seat.pos, spec.followJitter ?? 55);
+    // Preserve exact global RNG draw parity with pre-formation clampNear(rngSeat.pos).
+    const jitteredFollow = world.clampNear(rngSeat.pos, spec.followJitter ?? 55);
+    if (spec.formation) {
+      const off = marchSlotOffset(spec.formation, i, n, fx, fy);
+      let cand = world.clampPos(vec(lead.pos.x + off.dx, lead.pos.y + off.dy), f.radius);
+      if (leadClearsGrace && Math.hypot(cand.x - entry.x, cand.y - entry.y) < grace) {
+        // Flip forward along the march line if the route started just past the entry grace ring.
+        cand = world.clampPos(vec(lead.pos.x - off.dx, lead.pos.y - off.dy), f.radius);
+      }
+      f.pos = cand;
+      f.facing = heading;
+      f.patrolFormation = { ...spec.formation };
+    } else {
+      f.pos = jitteredFollow;
+    }
     f.patrolFollow = lead.id;
+    if (spec.solemn) f.solemnMarch = true;
     ids.push(f.id);
   }
   if (spec.speedMul !== undefined && spec.speedMul !== 1) {
@@ -600,6 +697,7 @@ export function marchSpawn(world: World, run: ActiveTheaterRun, spec: MarchSpec)
   runMarches(run).push({
     lead: lead.id, ids, goal: vec(spec.to.x, spec.to.y),
     pace: spec.speedMul !== undefined && spec.speedMul !== 1 ? spec.speedMul : undefined,
+    solemn: spec.solemn || undefined,
   });
   return lead;
 }
@@ -615,6 +713,43 @@ export function marchTick(world: World, run: ActiveTheaterRun): void {
   let allDone = true;
   for (const m of marches) {
     if (m.done) continue;
+    if (m.solemn && !m.provoked) {
+      let attackerId: number | undefined;
+      let struckAt: Vec2 | undefined;
+      for (const id of m.ids) {
+        const a = world.actorById(id);
+        if (!a) { struckAt = world.player.pos; break; }
+        if (a.dead || a.aiAwakened || a.aiHitAt >= 0) {
+          if (a.aiHitById !== undefined && a.aiHitById >= 0) attackerId = a.aiHitById;
+          struckAt = vec(a.pos.x, a.pos.y);
+          break;
+        }
+      }
+      if (struckAt) {
+        m.provoked = true;
+        const foe = attackerId !== undefined ? world.actorById(attackerId) : world.player;
+        for (const id of m.ids) {
+          const a = world.actorById(id);
+          if (!a || a.dead) continue;
+          a.solemnMarch = false;
+          a.aiAwakened = true;
+          a.aiRescanAt = 0;
+          a.sheet.removeSource('theater_march_pace');
+          if (foe && !foe.dead && world.hostileTo(a, foe)) {
+            a.alertUntil = Math.max(a.alertUntil, world.time + 6);
+            a.alertFrom = vec(foe.pos.x, foe.pos.y);
+            a.alertTier = foe.tier;
+            a.aiTargetId = foe.id;
+            a.aiTargetRef = foe;
+            a.aiLosSeenAt = world.time;
+          } else {
+            a.alertUntil = Math.max(a.alertUntil, world.time + 6);
+            a.alertFrom = vec(struckAt.x, struckAt.y);
+            a.alertTier = a.tier;
+          }
+        }
+      }
+    }
     const lead = world.actorById(m.lead);
     const leadAlive = !!lead && !lead.dead;
     if (leadAlive) {

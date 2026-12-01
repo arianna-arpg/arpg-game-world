@@ -1096,7 +1096,8 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       // Idle stalkers fade back into their shroud.
       if (tuning.move?.shroud) setShroud(actor, true);
       // ALERTED but blind: stalk toward where the blow came from, searching.
-      if (world.time < actor.alertUntil && actor.alertFrom && !actor.isMinion()) {
+      const unprovokedSolemn = !!(actor.solemnMarch && !actor.aiAwakened && actor.aiHitAt < 0);
+      if (!unprovokedSolemn && world.time < actor.alertUntil && actor.alertFrom && !actor.isMinion()) {
         // THE INVESTIGATION CROSSES: a mark on another story is not "here"
         // at any flat distance — walk the crossing first (the goal carries
         // its story; the stair election reads it).
@@ -1125,14 +1126,17 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
         return;
       }
       // Patrol rank-and-file heel to their leader — in FORMATION when the
-      // squad drills one (ring / line / wedge / column / loose).
+      // squad or march drills one (ring / line / wedge / column / double_column / loose).
       if (actor.patrolFollow !== undefined) {
         const lead = world.actorById(actor.patrolFollow);
         if (lead && !lead.dead) {
           const post = formationPost(actor, world, lead, tuning) ?? lead.pos;
-          if (dist(actor.pos, post) > (tuning.squad?.formation ? 24 : 60)) {
+          const leash = actor.patrolFormation ? 12 : tuning.squad?.formation ? 24 : 60;
+          if (dist(actor.pos, post) > leash) {
             actor.facing = angleTo(actor.pos, post);
             moveToward(actor, world, post, dt);
+          } else {
+            actor.facing = lead.facing;
           }
         }
         return;
@@ -1303,7 +1307,6 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
     const trigger = (norm.fuseRange ?? 50) + actor.radius + target.radius;
     if (best <= trigger) {
       actor.fuse = norm.fuseTime ?? 0.7;
-      world.text(vec(actor.pos.x, actor.pos.y - 14), '!!', '#ff5050', 16);
       return;
     }
   }
@@ -1934,8 +1937,7 @@ function updateMorale(actor: Actor, world: World, tuning: BrainTuning, dt: numbe
     actor.aiNerve = nerve;
     return false;
   }
-  actor.aiMoraleUntil = world.time + (m.rallyAfter ?? 3);
-  world.text(vec(actor.pos.x, actor.pos.y - 18), '!!', '#e8d44a', 14);
+  world.breakMorale(actor, m.rallyAfter ?? 3);
   return moraleRout(actor, world, tuning, dt);
 }
 
@@ -2220,6 +2222,8 @@ function acquireTarget(
     // Scenery is not prey: nobody dedicates their life to a barrel,
     // and the townsfolk are not on the menu.
     if (e.passive || !minionPreyInReach(actor, e)) continue;
+    if ((actor.solemnMarch && !actor.aiAwakened && actor.aiHitAt < 0 && e.team === 'player')
+      || (e.solemnMarch && !e.aiAwakened && e.aiHitAt < 0 && actor.isMinion() && actor.team === 'player')) continue;
     if (!(world.hostileTo(actor, e, sourceTier)
       || (e.construct?.breakable !== undefined && e.owner === actor))) continue;
     // Reject only beyond the widest CURRENT sense reach before paying for
@@ -3593,16 +3597,23 @@ function squadIdle(actor: Actor, world: World, tuning: BrainTuning, dt: number):
  *  `fallback` names the shape when the squad drills but declares none. */
 function formationPost(
   actor: Actor, world: World, lead: Actor, tuning: BrainTuning,
-  fallback?: 'ring' | 'line' | 'wedge' | 'column' | 'loose',
+  fallback?: 'ring' | 'line' | 'wedge' | 'column' | 'double_column' | 'loose',
 ): Vec2 | null {
-  const f = tuning.squad?.formation ?? fallback;
+  const pf = actor.patrolFormation;
+  const f = pf?.shape ?? tuning.squad?.formation ?? fallback;
   if (!f) return null;
-  const spacing = tuning.squad?.spacing ?? 46;
+  const spacing = pf?.spacing ?? tuning.squad?.spacing ?? 46;
+  const lateral = pf?.lateral ?? Math.round(spacing * 0.5);
   let count = 0, less = 0, foundSelf = false;
   const roster = world.actors;
+  const bySquad = actor.squadId !== undefined;
   for (let k = 0; k < roster.length; k++) {
     const a = roster[k];
-    if (!a.dead && a.squadId === actor.squadId && !a.squadLeader) {
+    if (a.dead) continue;
+    const mate = bySquad
+      ? (a.squadId === actor.squadId && !a.squadLeader)
+      : (a.patrolFollow !== undefined && a.patrolFollow === lead.id);
+    if (mate) {
       count++;
       if (a.id === actor.id) foundSelf = true;
       else if (a.id < actor.id) less++;
@@ -3631,6 +3642,13 @@ function formationPost(
     }
     case 'column':
       return vec(lead.pos.x - fx * (i + 1) * spacing, lead.pos.y - fy * (i + 1) * spacing);
+    case 'double_column': {
+      const row = Math.floor(i / 2) + 1;
+      const side = (i === n - 1 && n % 2 === 1) ? 0 : (i % 2 === 0 ? -1 : 1);
+      return vec(
+        lead.pos.x - fx * row * spacing + px * side * lateral,
+        lead.pos.y - fy * row * spacing + py * side * lateral);
+    }
     case 'loose': {
       // Stable per-member jitter around the leader — a rabble, not a drill.
       const h = Math.sin(actor.id * 127.1) * 43758.5453;

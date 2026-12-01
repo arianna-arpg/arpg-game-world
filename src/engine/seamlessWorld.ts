@@ -21,14 +21,21 @@ import { TiledWalkField } from '../world/tiledWalk';
 import type { BoundsPiece } from '../world/shape';
 import { Actor } from './actor';
 import type { CreepField } from './creep';
+import { bindEliteRetinue, commanderAffixOf } from './eliteAffixes';
+import type { FieldCurioSite } from './fieldCurios';
 import type { FogField } from './fog';
 import { spillBearing, type GeyserField } from './geysers';
+import { MAGIC_PACKS } from '../data/magicPacks';
+import { restoreMagicPackRuntime } from './magicPackMechanics';
 import { restoreMovementTether, savedMovementTether } from './movementTether';
 import type { AnnexSpec, Doodad, HollowSpec, PlacedRoom, PlacedStructure } from './levelgen';
 import type { OccSite } from './occurrences';
 import type { PuzzleRun } from './puzzles';
+import type { ActiveTheaterRun } from './theater';
 import { placeTrack, type PlacedTrack, type TrackSpec } from './tracks';
 import { trapAnchor, type PlacedTrapwork, type TrapEffectRow, type TrapTrigger, type TrapworkSpec } from './trapworks';
+import type { SpringWellSite } from './wells';
+import { persistedCurioMemoState } from './zoneActivitiesRuntime';
 import { captureZoneContents, ZONE_MEMORY_CFG, type ZoneContents } from './zonecontents';
 import type { Chest, GemDrop, World, ZoneExit } from './world';
 
@@ -53,6 +60,9 @@ export interface StagedRegionSlice {
   shrines: World['shrines'];
   altars: World['altars'];
   fonts: World['fonts'];
+  drops: GemDrop[];
+  springWells: SpringWellSite[];
+  fieldCurios: FieldCurioSite[];
   playerCorpses: World['playerCorpses'];
   spires: StagedHoldFixture[];
   rifts: StagedHoldFixture[];
@@ -80,6 +90,7 @@ export interface StagedRegionSlice {
   theaterVisit: number;
   theaterQuiet: boolean;
   theaterAmbientBudget: number;
+  theaterRuns: ActiveTheaterRun[];
   hasVendorCounter: boolean;
   mercOutpost: World['mercOutpost'];
   zoneHollows: HollowSpec[];
@@ -122,6 +133,8 @@ export interface MountedRegionRuntime {
   occs: OccSite[];
   puzzles: PuzzleRun[];
   harvestNodes: World['harvestNodes'];
+  springWells: SpringWellSite[];
+  fieldCurios: FieldCurioSite[];
   charBorn: number | undefined;
   theaterSpots: { camps: Vec2[]; pois: Vec2[] };
   theaterVisit: number;
@@ -130,6 +143,7 @@ export interface MountedRegionRuntime {
   theaterDwellSec: number;
   theaterBeatIdx: number;
   theaterPour: Map<string, number>;
+  theaterRuns: ActiveTheaterRun[];
   theaterEntryRolled: boolean;
   nemesisRolled: boolean;
   arrivalNoted: boolean;
@@ -204,6 +218,8 @@ interface PendingRegionMount {
 export class SeamlessCoordinator {
   active = false;
   groundCacheToken: object = {};
+  surfaceEpoch = 0;
+  mountedTopologyRev = 0;
   readonly atlas: SeamlessAtlasLayout;
   readonly walk = new TiledWalkField();
   readonly mounted = new Map<string, MountedRegionRuntime>();
@@ -247,6 +263,8 @@ export class SeamlessCoordinator {
     this.lastSyncedZoneCount = -1;
     this.streamTick = 0;
     this.groundCacheToken = {};
+    this.surfaceEpoch++;
+    this.mountedTopologyRev++;
     this.active = false;
     if (hadMounted && this.world.seats.length > 0) {
       this.world.clearWorldEntitiesForSeamlessTransition();
@@ -573,6 +591,8 @@ export class SeamlessCoordinator {
       this.walk.clear();
       this.world.clearWorldEntitiesForSeamlessTransition();
       this.groundCacheToken = {};
+      this.surfaceEpoch++;
+      this.mountedTopologyRev++;
       this.active = true;
     }
 
@@ -728,6 +748,8 @@ export class SeamlessCoordinator {
     this.walk.clear();
     this.active = false;
     this.groundCacheToken = {};
+    this.surfaceEpoch++;
+    this.mountedTopologyRev++;
     this.world.clearWorldEntitiesForSeamlessTransition();
   }
 
@@ -1394,6 +1416,7 @@ export class SeamlessCoordinator {
 
     if (job.stage === 1) {
       const localExits = this.atlas.localExitPositionsFor(def, this.world.zoneMap);
+      const seamClearPoints = this.seamClearPointsFor(job.zoneId, seat);
       let entryLocal = vec(seat.w / 2, seat.h / 2);
       if (job.fromZoneId) {
         const backIdx = def.exits.findIndex(e => e.to === job.fromZoneId && !e.crossDim);
@@ -1403,7 +1426,7 @@ export class SeamlessCoordinator {
           entryLocal = vec(bp.x + Math.cos(ang) * 120, bp.y + Math.sin(ang) * 120);
         }
       }
-      const slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal);
+      const slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal, seamClearPoints);
       this.translateSliceToWorld(job.zoneId, def.theme, seat.originPx.x, seat.originPx.y, slice);
       job.slice = slice;
       job.stage = 2;
@@ -1483,6 +1506,7 @@ export class SeamlessCoordinator {
     if (!def || !seat) return;
 
     const localExits = this.atlas.localExitPositionsFor(def, this.world.zoneMap);
+    const seamClearPoints = this.seamClearPointsFor(zoneId, seat);
     let entryLocal = vec(seat.w / 2, seat.h / 2);
     if (fromZoneId) {
       const backIdx = def.exits.findIndex(e => e.to === fromZoneId && !e.crossDim);
@@ -1493,7 +1517,7 @@ export class SeamlessCoordinator {
       }
     }
 
-    const slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal);
+    const slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal, seamClearPoints);
     this.translateSliceToWorld(zoneId, def.theme, seat.originPx.x, seat.originPx.y, slice);
     this.commitPreparedSlice(zoneId, def, seat, slice);
   }
@@ -1522,6 +1546,9 @@ export class SeamlessCoordinator {
       for (const s of slice.shrines) { this.itemRegion.set(s, zoneId); this.world.shrines.push(s); }
       for (const a of slice.altars) { this.itemRegion.set(a, zoneId); this.world.altars.push(a); }
       for (const f of slice.fonts) { this.itemRegion.set(f, zoneId); this.world.fonts.push(f); }
+      for (const dr of slice.drops) { this.itemRegion.set(dr, zoneId); this.world.drops.push(dr); }
+      this.world.springWells.push(...slice.springWells);
+      this.world.fieldCurios.push(...slice.fieldCurios);
       for (const pc of slice.playerCorpses) { this.itemRegion.set(pc, zoneId); this.world.playerCorpses.push(pc); }
       for (const ex of slice.portalExits) { this.itemRegion.set(ex, zoneId); this.world.exits.push(ex); }
       for (const enc of slice.encounters) { this.itemRegion.set(enc, zoneId); this.world.encounters.push(enc); }
@@ -1557,14 +1584,17 @@ export class SeamlessCoordinator {
         occs: slice.occs,
         puzzles: slice.puzzles,
         harvestNodes: slice.harvestNodes,
+        springWells: slice.springWells,
+        fieldCurios: slice.fieldCurios,
         charBorn: slice.charBorn,
         theaterSpots: slice.theaterSpots,
         theaterVisit: slice.theaterVisit,
         theaterQuiet: slice.theaterQuiet,
         theaterAmbientBudget: slice.theaterAmbientBudget,
         theaterDwellSec: 0,
-        theaterBeatIdx: 1,
+        theaterBeatIdx: 0,
         theaterPour: new Map(),
+        theaterRuns: slice.theaterRuns,
         theaterEntryRolled: slice.hadMemory,
         nemesisRolled: false,
         arrivalNoted: false,
@@ -1600,6 +1630,7 @@ export class SeamlessCoordinator {
         enteredRuntimes: false,
       };
       this.mounted.set(zoneId, rt);
+      this.mountedTopologyRev++;
       this.rebuildMountedSeatList();
 
       // 3. Compose perimeter borders, mouths, road bridges, and gate landmarks for `def`!
@@ -1648,6 +1679,22 @@ export class SeamlessCoordinator {
     this.world.rehydrateSeamlessEvaporating();
     this.world.collectContactHazards();
     this.world.markDoodadsChanged();
+  }
+
+  private seamClearPointsFor(zoneId: string, seat: RegionSeatRect): Vec2[] {
+    const out: Vec2[] = [];
+    const ox = seat.originPx.x, oy = seat.originPx.y;
+    for (const seam of this.atlas.seamsFor(zoneId)) {
+      if (seam.corridorBlocked) continue;
+      const isA = seam.aId === zoneId;
+      const mouth = isA ? seam.mouthA : seam.mouthB;
+      out.push(vec(mouth.x - ox, mouth.y - oy));
+      for (const gap of seam.extraGaps) {
+        const gp = isA ? gap.a : gap.b;
+        out.push(vec(gp.x - ox, gp.y - oy));
+      }
+    }
+    return out;
   }
 
   private portalPointsFor(zoneId: string): Vec2[] {
@@ -1718,17 +1765,46 @@ export class SeamlessCoordinator {
     const seatActors = new Set(this.world.seats.map(s => s.actor));
     const pPos = this.world.player.pos;
     const keptChasers = new Set<Actor>();
+    const keptMagicPackIds = new Set<number>();
+    const keptEliteGroupIds = new Set<number>();
     for (let i = 0; i < this.world.actors.length; i++) {
       const a = this.world.actors[i];
       if (seatActors.has(a) || (a.owner && seatActors.has(a.owner))) continue;
       if (a.homeRegionId !== zoneId) continue;
-      if (a.team === 'enemy' && a.aggroed && !a.dead) {
+      if (a.team === 'enemy' && a.aggroed && !a.dead && a.elitePropOwnerId === undefined && a.magicPropPackId === undefined) {
         const dx = a.pos.x - pPos.x, dy = a.pos.y - pPos.y;
         if (dx * dx + dy * dy < 1600 * 1600) {
           a.fromZoneGen = false;
           keptChasers.add(a);
+          if (a.magicPack) keptMagicPackIds.add(a.magicPack.id);
+          if (a.eliteGroup) keptEliteGroupIds.add(a.eliteGroup.id);
         }
       }
+    }
+    if (keptMagicPackIds.size > 0 || keptEliteGroupIds.size > 0) {
+      for (let i = 0; i < this.world.actors.length; i++) {
+        const a = this.world.actors[i];
+        if (a.dead || a.team !== 'enemy' || a.homeRegionId !== zoneId || keptChasers.has(a)) continue;
+        if ((a.magicPack && keptMagicPackIds.has(a.magicPack.id))
+          || (a.eliteGroup && keptEliteGroupIds.has(a.eliteGroup.id))) {
+          a.fromZoneGen = false;
+          keptChasers.add(a);
+        }
+      }
+    }
+    const keptChaserIds = new Set<number>();
+    for (const c of keptChasers) keptChaserIds.add(c.id);
+
+    // Settle abandoned active timed curios & muster lures before snapshotting ZoneMemory!
+    for (const fc of rt.fieldCurios) {
+      if (fc.kind === 'sinking_coffer' && fc.coffer?.state === 'sinking') {
+        fc.coffer.state = 'submerged';
+        fc.memoState = 4;
+      }
+      this.world.clearSeamlessCurioLure(fc.id);
+    }
+    if (rt.theaterRuns.length > 0) {
+      this.world.retireSeamlessRegionTheaterRuns(rt);
     }
 
     // 1. Persist local ZoneMemory before removing entities!
@@ -1742,7 +1818,17 @@ export class SeamlessCoordinator {
       this.world.runSeamlessRegionLeaveHooks(zoneId, rt.ritualSite);
     }
 
-    // 2. Remove region doodads, structures, fixtures, stationary constructs, and un-aggro'd actors in O(N).
+    // 2. Remove region doodads, structures, fixtures, stationary constructs, curio critters/props, and un-aggro'd actors in O(N).
+    const unmountedCritterIds = new Set<number>();
+    compactInPlace(this.world.treasureCritters, tc => {
+      if (tc.regionId === zoneId) {
+        unmountedCritterIds.add(tc.actorId);
+        return false;
+      }
+      return true;
+    });
+    compactInPlace(this.world.springWells, sw => sw.regionId !== zoneId);
+    compactInPlace(this.world.fieldCurios, fc => fc.regionId !== zoneId);
     compactInPlace(this.world.doodads, d => d.regionId !== zoneId);
     compactInPlace(this.world.structures, s => s.regionId !== zoneId);
     compactInPlace(this.world.actors, a => {
@@ -1754,8 +1840,34 @@ export class SeamlessCoordinator {
         }
         return true;
       }
+      if (unmountedCritterIds.has(a.id)) {
+        a.dead = true;
+        return false;
+      }
+      if (a.elitePropOwnerId !== undefined) {
+        if (keptChaserIds.has(a.elitePropOwnerId)) {
+          a.homeRegionId = this.regionIdAt(a.pos.x, a.pos.y) ?? this.world.zone.id;
+          return true;
+        }
+        if (a.homeRegionId === zoneId) {
+          a.dead = true;
+          return false;
+        }
+      }
+      if (a.magicPropPackId !== undefined) {
+        if (keptMagicPackIds.has(a.magicPropPackId)) {
+          a.homeRegionId = this.regionIdAt(a.pos.x, a.pos.y) ?? this.world.zone.id;
+          return true;
+        }
+        if (a.homeRegionId === zoneId) {
+          a.dead = true;
+          return false;
+        }
+      }
       if (a.homeRegionId !== zoneId) return true;
-      return keptChasers.has(a);
+      if (keptChasers.has(a)) return true;
+      a.dead = true;
+      return false;
     });
     for (const aid of rt.speakerIds) this.world.deleteSpeakerRowForSeamless(aid);
 
@@ -1786,6 +1898,7 @@ export class SeamlessCoordinator {
       this.walk.endDirtyBatch();
     }
     this.mounted.delete(zoneId);
+    this.mountedTopologyRev++;
     this.rebuildMountedSeatList();
     this.world.clearSeamlessRegionMaterializations(zoneId);
     this.world.rehydrateSeamlessEvaporating();
@@ -1861,10 +1974,18 @@ export class SeamlessCoordinator {
       }
     }
 
+    const shiftedPackRuntimes = new Set<object>();
     for (const a of slice.actors) {
       a.pos.x += ox;
       a.pos.y += oy;
       a.homeRegionId = zoneId;
+      if (a.magicPack?.runtime && !shiftedPackRuntimes.has(a.magicPack.runtime)) {
+        shiftedPackRuntimes.add(a.magicPack.runtime);
+        for (const g of a.magicPack.runtime.graves) {
+          g.x += ox;
+          g.y += oy;
+        }
+      }
       if (a.doorId && !a.doorId.startsWith(pfx)) a.doorId = pfx + a.doorId;
       if (a.puzzleNode && !a.puzzleNode.id.startsWith(pfx)) a.puzzleNode.id = pfx + a.puzzleNode.id;
       if (a.aiAnchor) { a.aiAnchor.x += ox; a.aiAnchor.y += oy; }
@@ -1891,6 +2012,9 @@ export class SeamlessCoordinator {
     for (const s of slice.shrines) { s.pos.x += ox; s.pos.y += oy; }
     for (const a of slice.altars) { a.pos.x += ox; a.pos.y += oy; }
     for (const f of slice.fonts) { f.pos.x += ox; f.pos.y += oy; }
+    for (const dr of slice.drops) { dr.pos.x += ox; dr.pos.y += oy; }
+    for (const sw of slice.springWells) { sw.pos.x += ox; sw.pos.y += oy; }
+    for (const fc of slice.fieldCurios) { fc.pos.x += ox; fc.pos.y += oy; }
     for (const pc of slice.playerCorpses) { pc.pos.x += ox; pc.pos.y += oy; }
     for (const sp of slice.spires) { sp.pos.x += ox; sp.pos.y += oy; }
     for (const rf of slice.rifts) { rf.pos.x += ox; rf.pos.y += oy; }
@@ -2110,6 +2234,7 @@ export class SeamlessCoordinator {
     cur.theaterDwellSec = state.theaterDwellSec;
     cur.theaterBeatIdx = state.theaterBeatIdx;
     cur.theaterPour = state.theaterPour;
+    cur.theaterRuns = state.theaterRuns;
     cur.holdfastSite = state.holdfastSite;
     cur.fractureRun = state.fractureRun;
     cur.ritualSite = state.ritualSite;
@@ -2150,6 +2275,29 @@ export class SeamlessCoordinator {
         savedTether.point.x = clamp(savedTether.point.x - ox, 8, rt.seat.w - 8);
         savedTether.point.y = clamp(savedTether.point.y - oy, 8, rt.seat.h - 8);
       }
+      let savedMagicPack: Actor['magicPack'];
+      if (a.magicPack) {
+        const packDef = MAGIC_PACKS[a.magicPack.mechanic];
+        const cleanRt = packDef
+          ? restoreMagicPackRuntime(a.magicPack.runtime, packDef, a.magicPack.size)
+          : undefined;
+        if (cleanRt) {
+          for (const g of cleanRt.graves) {
+            g.x = clamp(g.x - ox, 8, rt.seat.w - 8);
+            g.y = clamp(g.y - oy, 8, rt.seat.h - 8);
+          }
+        }
+        savedMagicPack = {
+          id: a.magicPack.id,
+          mechanic: a.magicPack.mechanic,
+          size: a.magicPack.size,
+          fallen: a.magicPack.fallen,
+          ...(a.magicPack.leader === 1 ? { leader: 1 as const } : {}),
+          ...(a.magicPack.slot !== undefined ? { slot: a.magicPack.slot } : {}),
+          ...(cleanRt ? { runtime: cleanRt } : {}),
+        };
+      }
+      const streamDraws = this.world.getEliteStreamDrawsForSeamless(a);
       enemies.push({
         defId: a.defId,
         level: a.level,
@@ -2159,7 +2307,12 @@ export class SeamlessCoordinator {
         faction: a.faction,
         rarity: a.rarity,
         tag: a.tag,
-        ...(a.magicPack ? { magicPack: JSON.parse(JSON.stringify(a.magicPack)) } : {}),
+        ...(savedMagicPack ? { magicPack: savedMagicPack } : {}),
+        ...(a.eliteAffixes !== undefined
+          ? { eliteAffixes: [...a.eliteAffixes] }
+          : (a.rarity && a.rarity !== 'normal' && !a.magicPack ? { eliteAffixes: [] } : {})),
+        ...(a.eliteGroup ? { eliteGroup: { ...a.eliteGroup } } : {}),
+        ...(streamDraws !== undefined ? { eliteStreamDraws: streamDraws } : {}),
         movementTether: savedTether,
         ...(a.encounterGroup ? { encounterGroup: { ...a.encounterGroup } } : {}),
         name: a.name,
@@ -2222,6 +2375,8 @@ export class SeamlessCoordinator {
       ...(z.objective.kind === 'unearth' && rt.digs.length ? { digCharges: rt.digs.map(s => s.charge) } : {}),
       ...(rt.occs.length ? { occSprung: rt.occs.map(s => s.state === 'sprung' ? 1 : 0) } : {}),
       ...(rt.harvestNodes.length ? { harvestSpent: rt.harvestNodes.map(n => n.spent ? 1 : 0) } : {}),
+      ...(rt.springWells.length ? { springWellCharges: rt.springWells.map(w => w.charges) } : {}),
+      ...(rt.fieldCurios.length ? { fieldCurioStates: rt.fieldCurios.map(persistedCurioMemoState) } : {}),
       ...(procession ? { procession } : {}),
       ...(z.objective.kind === 'offering' && rt.offering ? { altarOffered: rt.offering.offered } : {}),
       ...(z.objective.kind === 'clear' && rt.cull ? { cullKills: rt.cull.kills, cullNeed: rt.cull.need } : {}),
@@ -2316,6 +2471,9 @@ export class SeamlessCoordinator {
         squad.push(m);
       }
       if (leader) {
+        if (squad.length > 1 && commanderAffixOf(leader.eliteAffixes)) {
+          bindEliteRetinue(leader, squad.slice(1), this.world.nextSquadIdForSeamless());
+        }
         leader.patrolRoute = [vec(entryMouth.x, entryMouth.y), vec(goalInTarget.x, goalInTarget.y)];
         leader.patrolIdx = 0;
         for (const m of squad) {

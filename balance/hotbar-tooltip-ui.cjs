@@ -87,9 +87,125 @@ app.whenReady().then(async () => {
     assert.equal(await visible(), false, 'a replaced skill cannot keep its old card');
     await step(50);
     assert.match(await js('testCard.innerText'), /Frostbolt.*Lv 6/i);
-    await js('__game.ui.toggleInventory()'); await step();
-    assert.equal(await visible(), false, 'opening a panel dismisses the card');
-    await js('__game.ui.toggleInventory()'); await step();
+    await js('__game.ui.toggleInventory(); __game.ui.folioSync()'); await step();
+    assert.equal(await visible(), true, 'opening Inventory leaves uncovered hotbar tooltips readable');
+    await js(`(() => {
+      const w = __game.world();
+      w.account.features.add('reliquary');
+      w.account.ledger.reliquary_lesson = 1;
+      __game.ui.containerPane.toggle('reliquary', w.localSeat.id, 'show');
+      __game.ui.folioSync();
+    })()`);
+    await step();
+    assert.equal(await js("!document.getElementById('container-panel-reliquary').classList.contains('hidden')"), true, 'Reliquary page is open');
+    const reliquaryPoint = await js(`(() => {
+      const r = document.getElementById('container-panel-reliquary').getBoundingClientRect();
+      return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + 24) };
+    })()`);
+    await move(reliquaryPoint); await step();
+    assert.equal(await visible(), false, 'moving into the open Reliquary clears the hotbar tooltip');
+    await move(second); await step(51);
+    assert.equal(await visible(), true, 'hovering a hotbar slot while Inventory and Reliquary are open reveals its tooltip');
+    await js("document.body.classList.add('dnd-active')"); await step();
+    assert.equal(await visible(), false, 'active drag-and-drop suppresses the hotbar tooltip');
+    await js("document.body.classList.remove('dnd-active')"); await step(51);
+    assert.equal(await visible(), true, 'finishing drag-and-drop restores hotbar inspection');
+    await js('__game.ui.showEscapeMenu()'); await step();
+    assert.equal(await visible(), false, 'pause menu dismisses the card');
+    await js('__game.ui.hideEscapeMenu(); __game.ui.hideAll()'); await step();
+
+    // Dense skill breakdowns wrap dynamically inside a bounded frame with no scrollbar and auto-scroll downward.
+    await js(`(() => {
+      const world = __game.world(), pool = world.supportDropPool(100);
+      const skill = world.player.skills[4];
+      skill.sockets = pool.slice(0, 6).map(def => ({ def, level: 3 }));
+    })()`);
+    await move(first); await step(2);
+    await move(second); await step(51);
+    assert.equal(await visible(), true, 'dense multi-support skill card opens');
+    const scrollState = await js(`(() => {
+      const body = testCard.querySelector('.tt-scroll-body');
+      const text = testCard.querySelector('.tt-scroll-text');
+      const title = testCard.querySelector('.tt-title');
+      const cardRect = testCard.getBoundingClientRect();
+      const anims = text.getAnimations();
+      return {
+        height: cardRect.height,
+        scrollbarWidth: getComputedStyle(body).scrollbarWidth,
+        overflowX: body.scrollWidth - body.clientWidth,
+        overflowFlag: body.dataset.overflow,
+        distance: text.offsetHeight - body.clientHeight,
+        animCount: anims.length,
+        playState: anims[0]?.playState,
+        titlePinned: title.getBoundingClientRect().bottom <= body.getBoundingClientRect().top + 8,
+      };
+    })()`);
+    assert.ok(scrollState.height <= 284, `bounded tooltip height (${scrollState.height})`);
+    assert.equal(scrollState.scrollbarWidth, 'none', 'no visible scrollbar on hotbar tooltip');
+    assert.ok(scrollState.overflowX <= 1, `text wraps without horizontal overflow (${scrollState.overflowX})`);
+    assert.equal(scrollState.overflowFlag, 'true', 'overflowing body sets overflow state');
+    assert.ok(scrollState.distance >= 20 && scrollState.animCount === 1 && scrollState.playState === 'running', 'auto-scroll animation runs on overflowing content');
+    assert.equal(scrollState.titlePinned, true, 'skill title stays pinned above scrolling body');
+    const scrolledDown = await js(`(() => {
+      const body = testCard.querySelector('.tt-scroll-body');
+      const text = testCard.querySelector('.tt-scroll-text');
+      const title = testCard.querySelector('.tt-title');
+      const titleTopBefore = title.getBoundingClientRect().top;
+      const anim = text.getAnimations()[0];
+      anim.currentTime = 4200;
+      const midDelta = body.getBoundingClientRect().top - text.getBoundingClientRect().top;
+      const duration = anim.effect.getTiming().duration;
+      // Seek into the bottom hold (before the 360ms*2 fade) to verify the last line clears the 12px feather mask.
+      anim.currentTime = duration - 1200;
+      const bottomClearance = body.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom;
+      // Advance into loop 3 so a height-changing live refresh proves multi-loop phase continuity.
+      anim.currentTime = duration * 2 + 4200;
+      return {
+        movedDown: midDelta > 12,
+        titleSteady: Math.abs(title.getBoundingClientRect().top - titleTopBefore) < 0.5,
+        bottomClearance,
+      };
+    })()`);
+    assert.equal(scrolledDown.movedDown, true, 'body text glides downward automatically');
+    assert.equal(scrolledDown.titleSteady, true, 'pinned title stays steady while body scrolls');
+    assert.ok(scrolledDown.bottomClearance >= 7, `bottom hold clears feather mask (${scrolledDown.bottomClearance})`);
+    await js("__game.world().player.sheet.setSource('scroll-live-test', [{ stat: 'spellDamage', kind: 'inc', value: 0.5 }, { stat: 'apply_ignite', kind: 'add', value: 0.25 }])");
+    await step(28);
+    const refreshedCycle = await js(`(() => {
+      const anim = testCard.querySelector('.tt-scroll-text').getAnimations()[0];
+      const d = anim.effect.getTiming().duration;
+      return (anim.currentTime % d) / d;
+    })()`);
+    assert.ok(refreshedCycle > 0.2 && refreshedCycle < 0.65, `height-changing live refresh preserves cycle phase (${refreshedCycle})`);
+    await js("__game.world().player.sheet.setSource('scroll-live-test', [])");
+
+    // Performance gate: pointer movement and steady combat hover must not spam document.elementFromPoint.
+    await js(`(() => {
+      window.__efpCalls = 0;
+      const orig = document.elementFromPoint.bind(document);
+      document.elementFromPoint = (x, y) => { window.__efpCalls++; return orig(x, y); };
+    })()`);
+    for (let i = 0; i < 8; i++) {
+      await move({ x: second.x + (i % 2 ? 2 : -2), y: second.y + (i % 3 - 1) });
+    }
+    await step(12);
+    const efpDuringCombatHover = await js(`(() => {
+      const calls = window.__efpCalls;
+      delete document.elementFromPoint;
+      return calls;
+    })()`);
+    assert.equal(efpDuringCombatHover, 0, 'combat hover and pointer moves trigger zero elementFromPoint layout flushes');
+
+    await send({ type: 'mouseWheel', x: second.x, y: second.y, deltaX: 0, deltaY: -48, canScroll: true }, 'wheel');
+    const manualState = await js(`(() => {
+      const body = testCard.querySelector('.tt-scroll-body');
+      const text = testCard.querySelector('.tt-scroll-text');
+      return { manual: body.dataset.manual, anims: text.getAnimations().length, top: body.scrollTop };
+    })()`);
+    assert.equal(manualState.manual, 'true', 'wheel over slot hands off to manual scroll');
+    assert.equal(manualState.anims, 0, 'manual wheel cancels automatic scroll animation');
+    assert.ok(manualState.top > 0, 'manual scroll preserves reading offset');
+
     await move(await center(5)); await step(51);
     assert.equal(await visible(), false, 'empty slots stay quiet');
     // Resource cards use the same input path and the actual drawn circle.

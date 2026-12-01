@@ -628,6 +628,12 @@ export class Actor {
   homeRegionId?: string;
   /** True for patrols, faction warbands, and world-event actors that roam across borders even while idle. */
   roamsCrossRegion?: boolean;
+  /** True for monsters spawned by Field Curios so they do not inflate region clear/cull objectives. */
+  fromFieldCurio?: boolean;
+  /** Owner actor ID for passive Elite Affix props (Seal Crystals, Chrono Hourglass, etc.). */
+  elitePropOwnerId?: number;
+  /** Owning Magic Pack ID for passive Magic Pack props (Triad Prism, Cinder-Sphere, etc.). */
+  magicPropPackId?: number;
   /** Ephemeral runtime hibernation flag for off-screen idle enemies in distant seamless regions. */
   seamlessSleep = false;
   facing = 0;
@@ -1288,6 +1294,16 @@ export class Actor {
   patrolIdx?: number;
   /** Actor id of the patrol leader a follower heels to. */
   patrolFollow?: number;
+  /** Runtime patrol-column geometry for followers heeling to `patrolFollow`
+   *  (columns, two-abreast marches, funeral corteges, fleeing herds). */
+  patrolFormation?: {
+    shape: 'ring' | 'line' | 'wedge' | 'column' | 'double_column' | 'loose';
+    spacing?: number;
+    lateral?: number;
+  };
+  /** Solemn/peaceful procession truce: walks its route and ignores unprovoked
+   *  players until any member of its march is struck (`aiAwakened` / `aiHitAt`). */
+  solemnMarch?: boolean;
   /** THE CARRIED LAMP at ACTOR grain (the grove's MonsterDef.light grammar,
    *  handed to ONE body at runtime — the terrace pilgrim's prism-crust
    *  lantern): the dynamic light layer reads it BEFORE the def's own lamp
@@ -1345,6 +1361,9 @@ export class Actor {
   rarity?: MonsterRarity;
   /** Original magic cohort identity; never copied to summons or new allies. */
   magicPack?: import('./magicPacks').MagicPackState;
+  eliteAffixes?: string[];
+  eliteState?: import('./eliteAffixes').EliteRuntimeState;
+  eliteGroup?: { id: number; leader?: 1; slot: number };
   magicPackFrom?: Actor;
   magicPackPower = 0;
   magicPackSources?: string[];
@@ -1394,6 +1413,10 @@ export class Actor {
   /** World time of the last underflow warning PER RESOURCE ('drowning!', 'the
    *  dark gnaws!') — throttles each meter's cry on its own clock. */
   lastGaspAt?: Record<string, number>;
+  /** Transient HUD refusal stamp for mid-combat skill/resource/roster blocks. */
+  skillRefusal?: import('../render/vis/skillRefusal').SkillRefusalStamp;
+  /** Transient HUD scramble stamp when befuddled/addled redirects a slot press. */
+  slotScramble?: import('../render/vis/skillRefusal').SlotScrambleStamp;
   /** World time each survival resource STARTED running empty (resource id → time);
    *  drives THAT meter's underflow-damage ramp. Keyed per resource so a head held
    *  under water and a light eaten by the gloom each panic on their own schedule.
@@ -1634,7 +1657,7 @@ export class Actor {
    *  overrides normal movement, banks off walls and the governing view
    *  frame, ends when its worn `status` leaves the body (the ride's one
    *  clock). Transient combat state, never snapshotted. */
-  caromRun: { dir: number; speed: number; status: string } | null = null;
+  caromRun: { dir: number; speed: number; baseSpeed: number; status: string; bounces: number; lastBankAt: number } | null = null;
   /** THE FRAME LOCK's stamped walls (StatusDef.frameLock — the fourth
    *  wall): the governing view frame frozen where the lock's rising edge
    *  found it; null while no frameLock status is worn. Re-derived each

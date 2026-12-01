@@ -32,6 +32,7 @@ import { registerCreep } from '../engine/creep'; // the runoff row (M2b)
 import { registerEventFront } from '../engine/eventWeather'; // THE SURGE HOUR's steam (M3)
 import type { World } from '../engine/world';
 import { registerRegion } from '../world/regions';
+import { worldMoment } from './worldMoments';
 import { registerWeather } from '../world/weather';
 import { registerMeld } from './melds';
 import { DOODAD_VISUALS } from './doodadVisuals';
@@ -172,7 +173,7 @@ registerRegion({ id: 'sulphur_pool', walkable: true, blocks: false, label: 'the 
   standStatus: 'wading', surfaceWake: 'ripple', pathCost: 6, severity: 30,
   standDamage: { dps: 4.5, dpsPerLevel: 0.8, type: 'fire' },
   enterStatus: { id: 'sulphur_sting', amount: 1.2, amountPerLevel: 0.6, duration: 1 },
-  enterText: { text: 'the pool scalds!', color: '#d8e04a' },
+  enterCue: { fx: worldMoment('scaldContact'), color: '#d8e04a' },
   survival: { resource: 'scorch', drain: 0.5 } });
 registerDoodadRule('sulphur_pool', { overlap: 'ground', hazardGround: true });
 registerStamp('sulphur_pool', stampSingle('sulphur_pool', [26, 50]));
@@ -198,7 +199,7 @@ registerRegion({ id: 'sulphur_shelf', walkable: true, blocks: false, label: 'the
   standStatus: 'wading', surfaceWake: 'ripple', pathCost: 4, severity: 30,
   standDamage: { dps: 2.5, dpsPerLevel: 0.45, type: 'fire' },
   enterStatus: { id: 'sulphur_sting', amount: 0.8, amountPerLevel: 0.4, duration: 1 },
-  enterText: { text: 'the shallows scald!', color: '#d8e04a' },
+  enterCue: { fx: worldMoment('scaldContact'), color: '#d8e04a' },
   survival: { resource: 'scorch', drain: 0.35 },
   visual: { fill: '#8fb04a', alpha: 0.5, blot: true } });
 // THE DEEP — `sulphur_deep`: THE DEEP-MIDDLE REFUSAL under deepPolicy

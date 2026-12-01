@@ -30,8 +30,8 @@ function staticRegistryStamp(): string {
   return `${attrSig}|${cachedCodexRegistryCounts}|${STAT_DEFS.fireRes?.max ?? 0}|${PROCS.emberbrand_rekindle?.icd ?? 0}`;
 }
 
-function getCodexPageEntries(account: Account, page: string): CodexEntry[] {
-  if (!STATIC_CODEX_PAGES.has(page)) return codexEntries(account, page);
+function getCodexPageEntries(account: Account, page: string, ledgerView?: Readonly<Record<string, number>>): CodexEntry[] {
+  if (!STATIC_CODEX_PAGES.has(page)) return codexEntries(account, page, ledgerView);
   const stamp = staticRegistryStamp();
   const cached = staticCodexCache.get(page);
   if (cached && cached.stamp === stamp) return cached.entries;
@@ -40,11 +40,17 @@ function getCodexPageEntries(account: Account, page: string): CodexEntry[] {
   return entries;
 }
 
-function accountPollStamp(a: Account): string {
+function accountPollStamp(a: Account, ledgerView?: Readonly<Record<string, number>>): string {
   let ledgerSum = 0, ledgerLen = 0;
   for (const k in a.ledger) {
     ledgerLen++;
     ledgerSum = (ledgerSum * 31 + k.length + (a.ledger[k] | 0)) | 0;
+  }
+  if (ledgerView && ledgerView !== a.ledger) {
+    for (const k in ledgerView) {
+      ledgerLen++;
+      ledgerSum = (ledgerSum * 31 + k.length + (ledgerView[k] | 0)) | 0;
+    }
   }
   let investSum = 0, investLen = 0;
   for (const k in a.invested) {
@@ -91,13 +97,13 @@ function codexEntriesStamp(list: readonly CodexEntry[]): string {
   return `${list.length}:${h1 >>> 0}:${h2 >>> 0}:${totalChars}`;
 }
 const cardSignature = (e: CodexEntry): string =>
-  `${e.key}\0${e.locked ? 1 : 0}\0${e.title}\0${e.state}\0${e.color ?? ''}\0${e.source?.kind ?? ''}\0${e.source?.id ?? ''}`;
+  `${e.key}\0${e.locked ? 1 : 0}\0${e.openGoal ? 1 : 0}\0${e.title}\0${e.state}\0${e.color ?? ''}\0${e.source?.kind ?? ''}\0${e.source?.id ?? ''}`;
 interface PageState extends CodexFilter { selected: string | null; scroll?: number; anchor?: GridAnchor; host?: string }
 export interface CodexState { section: string; pages: Record<string, PageState>; leaves: Record<string, string>; autoplay?: boolean }
 export const newCodexState = (): CodexState => ({ section: CODEX_SECTIONS[0].id, pages: {}, leaves: {}, autoplay: CODEX_CFG.autoplay });
 export interface CodexOptions {
   readMechanic?: InspectionReader;
-  account: () => Account; back: () => void; paintPortraits: (root: HTMLElement) => void; state: CodexState; page?: string;
+  account: () => Account; ledgerView?: () => Readonly<Record<string, number>> | undefined; back: () => void; paintPortraits: (root: HTMLElement) => void; state: CodexState; page?: string;
   shell?: { profile: SideScreenProfile; context: SideScreenContext };
 }
 function icon(e: CodexEntry, size = 40): string {
@@ -234,8 +240,9 @@ export function renderCodex(root: HTMLElement, opts: CodexOptions): () => void {
     const focus = captureSideScreenFocus(root);
     filtered = codexFilter(entries, st);
     if (!filtered.some(e => e.key === st.selected)) st.selected = filtered[0]?.key ?? null;
-    const known = entries.filter(e => !e.locked).length;
-    q('.cx-count').textContent = `${known} discovered · ${entries.length} entries${activeFilters() ? ` · ${filtered.length} ${filtered.length === 1 ? 'match' : 'matches'}` : ''}`;
+    const known = entries.filter(e => !e.locked && !e.openGoal).length;
+    const countLabel = page === 'foundations' ? 'unlocked' : 'discovered';
+    q('.cx-count').textContent = `${known} ${countLabel} · ${entries.length} entries${activeFilters() ? ` · ${filtered.length} ${filtered.length === 1 ? 'match' : 'matches'}` : ''}`;
     q('.cx-list-meta').textContent = filtered.length ? `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'} · Scroll to explore` : 'No matching entries';
     q('.cx-tags').innerHTML = st.tags.map((tag, index) => `<button data-cx-remove="${index}" aria-label="Remove ${esc(tag)} filter">${esc(tag)} <span aria-hidden="true">×</span></button>`).join('');
     q<HTMLButtonElement>('[data-cx-clear-query]').disabled = !st.query;
@@ -260,15 +267,15 @@ export function renderCodex(root: HTMLElement, opts: CodexOptions): () => void {
     const section = CODEX_SECTIONS.find(s => s.id === state.section) ?? CODEX_SECTIONS[0];
     const leaf = section.pages.find(p => p.id === state.leaves[section.id]) ?? section.pages[0]; page = leaf.id;
     st = state.pages[page] ??= { query: '', tags: [], status: 'all', selected: null, scroll: 0 };
-    const account = opts.account();
-    entries = getCodexPageEntries(account, page);
-    lastPollStamp = accountPollStamp(account);
+    const account = opts.account(), lv = opts.ledgerView?.();
+    entries = getCodexPageEntries(account, page, lv);
+    lastPollStamp = accountPollStamp(account, lv);
     signature = STATIC_CODEX_PAGES.has(page) ? page : codexEntriesStamp(entries);
     const markup = `<div class="cx-head"><header><h1>Codex</h1><p>${esc(leaf.description ?? 'Knowledge that endures across your lives.')}</p></header>
       <nav aria-label="Codex sections" class="cx-sections">${CODEX_SECTIONS.map(s => `<button data-cx-section="${s.id}" aria-current="${section.id === s.id}" tabindex="${section.id === s.id ? 0 : -1}">${esc(s.label)}</button>`).join('')}</nav>
       <nav class="cx-leaves" aria-label="${esc(section.label)} pages" ${section.pages.length === 1 ? 'hidden' : ''}>${section.pages.map(p => `<button data-cx-page="${p.id}" aria-current="${p.id === page}" tabindex="${p.id === page ? 0 : -1}">${esc(p.label)}</button>`).join('')}</nav>
       <div class="cx-tools"><div class="cx-search"><input type="search" data-cx-search aria-label="Search known ${esc(leaf.label.toLocaleLowerCase())}" placeholder="Search names, tags and details…" value="${esc(st.query)}" autocomplete="off" spellcheck="false"><button data-cx-clear-query aria-label="Clear search" title="Clear search">×</button></div>
-        <select data-cx-tag aria-label="Add tag filter"></select><select data-cx-status aria-label="Discovery filter"><option value="all">All entries</option><option value="known">Known only</option><option value="locked">Locked only</option></select><button data-cx-clear>Clear filters</button></div>
+        <select data-cx-tag aria-label="Add tag filter"></select><select data-cx-status aria-label="Discovery filter"><option value="all">All entries</option><option value="known">${page === 'foundations' ? 'Unlocked only' : 'Known only'}</option><option value="locked">${page === 'foundations' ? 'In progress only' : 'Locked only'}</option></select><button data-cx-clear>Clear filters</button></div>
       <div class="cx-search-summary"><div class="cx-tags"></div><div class="cx-count" role="status" aria-live="polite" aria-atomic="true"></div></div></div>
       <div class="cx-body"><div class="cx-list"><div class="cx-list-meta"></div><div class="cx-grid" role="group" aria-label="${esc(leaf.label)} entries"></div><div class="cx-list-empty" hidden></div></div><article class="cx-detail" aria-label="Selected entry"></article></div>
       <footer class="cx-foot"><span class="cx-help"><kbd>/</kbd> Search <span>·</span> <kbd>↑</kbd><kbd>↓</kbd> Browse <span>·</span> <kbd>Esc</kbd> Back</span><button data-cx-results-footer>Results</button><button data-cx-back>Back</button></footer>`;
@@ -366,12 +373,12 @@ export function renderCodex(root: HTMLElement, opts: CodexOptions): () => void {
   window.addEventListener('keydown', onKey, true); draw();
   const timer = window.setInterval(() => {
     if (disposed || root.classList.contains('hidden') || !root.querySelector('.codex')) return;
-    const account = opts.account();
+    const account = opts.account(), lv = opts.ledgerView?.();
     if (!STATIC_CODEX_PAGES.has(page)) {
-      const nextStamp = accountPollStamp(account);
+      const nextStamp = accountPollStamp(account, lv);
       if (nextStamp !== lastPollStamp) {
         lastPollStamp = nextStamp;
-        const next = codexEntries(account, page), sig = codexEntriesStamp(next);
+        const next = codexEntries(account, page, lv), sig = codexEntriesStamp(next);
         if (sig !== signature) { entries = next; signature = sig; results(); updateTags(); }
       }
     }

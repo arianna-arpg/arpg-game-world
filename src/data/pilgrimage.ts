@@ -167,6 +167,9 @@ type Phase = 'walk' | 'vigil' | 'disperse';
 
 interface PilgrimageState {
   phase: Phase;
+  field: GeyserField;
+  zoneId: string;
+  visit: number;
   ventIdx: number;
   cue: PilgrimCue;
   mouth: Vec2;
@@ -250,7 +253,7 @@ function layOfferings(w: World, run: ActiveTheaterRun, S: PilgrimageState, vent:
     const r = O.radius[0] + hash01(Math.round(vent.pos.x), Math.round(vent.pos.y), 40 + j) * (O.radius[1] - O.radius[0]);
     w.plantDressAt(s, r, { kind: O.kind, evapAfter: [O.dwell[0], O.dwell[1]] });
   }
-  const rng = theaterRng(w.manifest.seed, w.zone.id, w.theaterVisit, `${C.kind}:offering`, run.beat);
+  const rng = theaterRng(w.manifest.seed, S.zoneId || w.zone.id, S.visit ?? w.theaterVisit, `${C.kind}:offering`, run.beat);
   if (rng.chance(O.gemChance)) w.dropGemAt(S.brim);
 }
 
@@ -337,6 +340,8 @@ registerTheaterKind({
       table: C.cast.escort.slice(), leadTable: [{ id: C.cast.lead, weight: 1 }],
       followers, from: plan.mouth, to: plan.brim, via: plan.via,
       speedMul: pace0, tag: C.kind, leadJitter: 20, followJitter: 40,
+      formation: { shape: 'column', spacing: 38 },
+      solemn: true,
     });
     if (!lead) return; // marchSpawn marked the run done when nothing poured
     const m = (run.data.marches as MarchState[])[0];
@@ -350,17 +355,17 @@ registerTheaterKind({
     }
     const route = [vec(plan.mouth.x, plan.mouth.y), ...plan.via.map(p => vec(p.x, p.y)), vec(plan.brim.x, plan.brim.y)];
     run.data.pg = {
-      phase: 'walk', ventIdx: plan.ventIdx, cue: plan.cue, mouth: plan.mouth, brim: plan.brim,
+      phase: 'walk', field: plan.field, zoneId: w.zone.id, visit: w.theaterVisit,
+      ventIdx: plan.ventIdx, cue: plan.cue, mouth: plan.mouth, brim: plan.brim,
       route, setOut: w.time, pace: pace0, nextSolve: 0, nextStep: 0, offered: false,
       forced: run.data.forced as PilgrimageState['forced'],
     } satisfies PilgrimageState;
-    w.notice('a lantern line sets out across the terraces', '#ffd9a0', 14, 'world');
   },
   tick: (w: World, run: ActiveTheaterRun) => {
     const S = stateOf(run);
     const m = (run.data.marches as MarchState[] | undefined)?.[0];
     if (!S || !m) { marchTick(w, run); return; }
-    const field = w.geysers;
+    const field = S.field ?? w.geysers;
     const vent = field?.vents[S.ventIdx];
     let lead = w.actorById(m.lead);
     // THE LINE CLOSES RANKS before the fabric's dissolve can scatter it.

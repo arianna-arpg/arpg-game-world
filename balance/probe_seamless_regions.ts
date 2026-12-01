@@ -47,6 +47,13 @@ import { GridWalkField } from '../src/world/gridWalk';
 import { LitePool } from '../src/engine/lite';
 import { ALTARS, type AltarDef } from '../src/data/shrines';
 import type { Doodad } from '../src/engine/levelgen';
+import { FALLBACK_WELL_FAMILY, wellDoodadKindForCharges } from '../src/data/wells';
+import { MAGIC_PACKS } from '../src/data/magicPacks';
+import type { FieldCurioSite } from '../src/engine/fieldCurios';
+import type { SpringWellSite } from '../src/engine/wells';
+import { restoreMagicPackRuntime } from '../src/engine/magicPackMechanics';
+import { applySavedCharacter, serializeCharacter } from '../src/meta/character';
+import { makeCameraLockRelease, stepCameraLockRelease } from '../src/render/camera';
 
 bootSimEngine();
 
@@ -80,8 +87,9 @@ function stepWorld(w: World, seconds: number): void {
 function walkHeroToward(w: World, goal: Vec2, maxSteps = 900, stepPx = 14): boolean {
   for (let i = 0; i < maxSteps; i++) {
     if (dist(w.player.pos, goal) <= 48) return true;
-    const beeline = !!w.walk?.lineWalkable?.(w.player.pos, goal);
-    const wp = (beeline ? goal : w.walk?.pathStep?.(w.player.pos, goal)) ?? goal;
+    const pf = w.pathField() ?? w.walk;
+    const beeline = !!pf?.lineWalkable?.(w.player.pos, goal);
+    const wp = (beeline ? goal : pf?.pathStep?.(w.player.pos, goal)) ?? goal;
     const vx = wp.x - w.player.pos.x;
     const vy = wp.y - w.player.pos.y;
     const vLen = Math.hypot(vx, vy) || 1;
@@ -785,7 +793,7 @@ try {
     creep: { pockets: [2, 2], kinds: [{ id: 'caulflesh' }] },
     tracks: [sharedTrackSpec],
     trapworks: [sharedTrapSpec],
-    geysers: { geyser: [2, 2], bands: [1, 1] },
+    geysers: { geyser: [6, 6], hiss: [4, 4], bands: [1, 1] },
   };
   clearMemo(wPar, fabId);
   if (wPar.seamless!.isMounted(fabId)) {
@@ -1072,9 +1080,11 @@ try {
     scDyn.remountRegionInPlace(regB, { forgetMemory: true });
 
     // Plant an unrelated bounty_mark in regB: it must NEVER pollute regA's bountyView or block regA!
+    wDyn.visited.add(regB);
     const foreignMark = wDyn.createMonster('zombie', 2, 'enemy');
     const seatB = scDyn.seatOf(regB)!;
     foreignMark.pos = wDyn.walk!.snapToWalkable(vec(seatB.originPx.x + seatB.w * 0.5, seatB.originPx.y + seatB.h * 0.5));
+    foreignMark.fromZoneGen = true;
     foreignMark.tag = 'bounty_mark';
     foreignMark.name = 'Foreign Quarry';
     foreignMark.homeRegionId = regB;
@@ -1089,11 +1099,13 @@ try {
 
     // Move regA's marks across the border into Crossroads, step into Crossroads, and kill them there!
     scDyn.travelOnSurfaceTo(HUB_ZONE);
+    scDyn.ensureMounted(regB);
     for (const m of marksA) {
       m.pos = vec(wDyn.player.pos.x + 36, wDyn.player.pos.y);
       wDyn.kill(m, false, wDyn.player);
     }
-    const crossBorderObjDone = wDyn.completedObjectives.has(regA) && !foreignMark.dead;
+    const foreignMarkAlive = wDyn.actors.some(a => !a.dead && a.homeRegionId === regB && a.name === 'Foreign Quarry');
+    const crossBorderObjDone = wDyn.completedObjectives.has(regA) && foreignMarkAlive;
     check('R13.5a active-region objective views ignore foreign regions and cross-border bounty objective kills complete home region',
       isolatedViewOk && crossBorderObjDone,
       `marksA=${marksA.length} isolatedView=${isolatedViewOk} completedCrossBorder=${crossBorderObjDone}`);
@@ -1298,6 +1310,212 @@ try {
     check('R14.5 TiledWalkField.mountRegion clamps non-30px-multiple grids cleanly and tiersAt resolves multi-region storeys',
       eastCellIntact && tiersCrossRegionOk,
       `eastCellIntact=${eastCellIntact} tiersCrossRegion=${tiersCrossRegionOk}`);
+
+    // -----------------------------------------------------------------------
+    // R15. Upstream Main Parity Suite (Biome Wells, Field Curios, Elite Affixes,
+    //      Magic Pack Graves, Originless Sanctuary Gate Leash, Run Deeds,
+    //      Caged Comet Pit-Rim Bank, & Smooth Art Camera Return)
+    // -----------------------------------------------------------------------
+    {
+      type PrivZoneMemo = {
+        springWellCharges?: number[];
+        fieldCurioStates?: number[];
+        enemies?: Array<{ name?: string; magicPack?: { id: number; runtime?: { graves?: Array<{ x: number; y: number }> } } }>;
+      };
+      const unmountPriv = (id: string): void =>
+        (scDyn as unknown as { unmountRegion(zid: string): void }).unmountRegion(id);
+      const zoneMemoOf = (worldInst: World, id: string): PrivZoneMemo | undefined =>
+        (worldInst as unknown as { zoneMemory: Map<string, PrivZoneMemo> }).zoneMemory.get(id);
+
+      // 15.1 Multi-region Biome Wells & Field Curios coexist across simultaneous mounts,
+      //      wear region-namespaced IDs & distinct Vec2s, and round-trip ZoneMemory + WorldState!
+      scDyn.travelOnSurfaceTo(HUB_ZONE);
+      scDyn.ensureMounted(regA);
+      scDyn.ensureMounted(regB);
+      const seatA15 = scDyn.seatOf(regA)!;
+      const seatB15 = scDyn.seatOf(regB)!;
+      const fullWellKind = wellDoodadKindForCharges(FALLBACK_WELL_FAMILY, 2);
+      if (!wDyn.springWells.some(sw => sw.regionId === regA)) {
+        const wd: Doodad = { pos: vec(seatA15.originPx.x + 320, seatA15.originPx.y + 320), radius: 22, kind: fullWellKind, regionId: regA };
+        wDyn.doodads.push(wd);
+        const ws: SpringWellSite = {
+          id: `${regA}:well_synth`, regionId: regA, pos: vec(wd.pos.x, wd.pos.y), doodad: wd,
+          def: FALLBACK_WELL_FAMILY, charges: 2, maxCharges: 2,
+          dwell: 0, cooldownUntil: 0,
+        };
+        wDyn.springWells.push(ws);
+        scDyn.runtimeOf(regA)?.springWells.push(ws);
+      }
+      if (!wDyn.fieldCurios.some(fc => fc.regionId === regA)) {
+        const cd: Doodad = { pos: vec(seatA15.originPx.x + 380, seatA15.originPx.y + 320), radius: 20, kind: 'casket_strapped_3', regionId: regA };
+        wDyn.doodads.push(cd);
+        const cs = {
+          id: `${regA}:curio_synth`, regionId: regA, index: 0, seed: 12345, kind: 'ossuary_casket',
+          pos: vec(cd.pos.x, cd.pos.y), doodad: cd, auxDoodads: [], tier: 0, memoState: 0,
+        } as unknown as FieldCurioSite;
+        wDyn.fieldCurios.push(cs);
+        scDyn.runtimeOf(regA)?.fieldCurios.push(cs);
+      }
+      if (!wDyn.springWells.some(sw => sw.regionId === regB)) {
+        const wdB: Doodad = { pos: vec(seatB15.originPx.x + 320, seatB15.originPx.y + 320), radius: 22, kind: fullWellKind, regionId: regB };
+        wDyn.doodads.push(wdB);
+        const wsB: SpringWellSite = {
+          id: `${regB}:well_synth`, regionId: regB, pos: vec(wdB.pos.x, wdB.pos.y), doodad: wdB,
+          def: FALLBACK_WELL_FAMILY, charges: 2, maxCharges: 2,
+          dwell: 0, cooldownUntil: 0,
+        };
+        wDyn.springWells.push(wsB);
+        scDyn.runtimeOf(regB)?.springWells.push(wsB);
+      }
+      const wellsRegA = wDyn.springWells.filter(sw => sw.regionId === regA);
+      const wellsRegB = wDyn.springWells.filter(sw => sw.regionId === regB);
+      const curiosRegA = wDyn.fieldCurios.filter(fc => fc.regionId === regA);
+      const multiCoexistOk = wellsRegA.length > 0 && wellsRegB.length > 0 && curiosRegA.length > 0
+        && wDyn.springWells.every(sw => !!sw.regionId && sw.id.startsWith(`${sw.regionId}:`) && sw.pos !== sw.doodad.pos)
+        && wDyn.fieldCurios.every(fc => !!fc.regionId && fc.id.startsWith(`${fc.regionId}:`) && fc.pos !== fc.doodad.pos);
+
+      const natWellA = wellsRegA.find(sw => !sw.id.endsWith(':well_synth'));
+      const natCurioA = curiosRegA.find(fc => !fc.id.endsWith(':curio_synth'));
+      if (natWellA) natWellA.charges = 0;
+      if (natCurioA) natCurioA.memoState = 2;
+      wellsRegA[0].charges = 0;
+      curiosRegA[0].memoState = 2;
+      unmountPriv(regA);
+      const memA15 = zoneMemoOf(wDyn, regA);
+      const memCapturedOk = !!memA15
+        && Array.isArray(memA15.springWellCharges) && memA15.springWellCharges[0] === 0
+        && Array.isArray(memA15.fieldCurioStates) && memA15.fieldCurioStates[0] === 2
+        && wDyn.springWells.some(sw => sw.regionId === regB);
+      const savedWs15 = wDyn.serializeWorldState();
+      const wReload15 = makeSeamlessWorld(wDyn.manifest.seed);
+      const wsAdopted15 = wReload15.adoptWorldState(savedWs15);
+      const reloadMemA15 = zoneMemoOf(wReload15, regA);
+      const wsRoundTripOk = wsAdopted15 && !!reloadMemA15
+        && reloadMemA15.springWellCharges?.[0] === 0
+        && reloadMemA15.fieldCurioStates?.[0] === 2;
+      scDyn.ensureMounted(regA);
+      const remountRestoredOk = (!natWellA || wDyn.springWells.find(sw => sw.id === natWellA.id)?.charges === 0)
+        && (!natCurioA || wDyn.fieldCurios.find(fc => fc.id === natCurioA.id)?.memoState === 2);
+      check('R15.1 Multi-region Biome Wells & Field Curios coexist with region-namespaced IDs and persist through ZoneMemory + WorldState',
+        multiCoexistOk && memCapturedOk && wsRoundTripOk && remountRestoredOk,
+        `coexist=${multiCoexistOk} mem=${memCapturedOk} ws=${wsRoundTripOk} remount=${remountRestoredOk}`);
+
+      // 15.2 Elite Affixes (`eliteAffixes`, `eliteGroup`, `eliteStreamDraws`) & Magic Pack `graves`
+      //      world<->local coordinate round-trip across unmountRegion -> ensureMounted!
+      scDyn.travelOnSurfaceTo(HUB_ZONE);
+      scDyn.ensureMounted(regA);
+      wDyn.visited.add(regA);
+      const seatARemount = scDyn.seatOf(regA)!;
+      const rareFoe = wDyn.createMonster('zombie', Math.max(4, wDyn.zoneMap[regA].level), 'enemy');
+      rareFoe.fromZoneGen = true;
+      rareFoe.homeRegionId = regA;
+      rareFoe.eliteGroup = { id: 77701, leader: 1, slot: 0 };
+      wDyn.promoteMonster(rareFoe, 'rare', 1, { affixes: ['iron_orbit', 'mortar_barrage'] });
+      rareFoe.name = 'Probe Rare R15';
+      const drawsBefore = wDyn.getEliteStreamDrawsForSeamless(rareFoe);
+      rareFoe.pos = wDyn.walk!.snapToWalkable(vec(seatARemount.originPx.x + 420, seatARemount.originPx.y + 420));
+      wDyn.actors.push(rareFoe);
+
+      const graveWorldPos = vec(seatARemount.originPx.x + 460, seatARemount.originPx.y + 440);
+      const packFoe = wDyn.createMonster('skeleton_warrior', Math.max(16, wDyn.zoneMap[regA].level), 'enemy');
+      packFoe.fromZoneGen = true;
+      packFoe.homeRegionId = regA;
+      packFoe.rarity = 'magic';
+      packFoe.name = 'Probe Gravewheel R15';
+      packFoe.pos = wDyn.walk!.snapToWalkable(vec(seatARemount.originPx.x + 450, seatARemount.originPx.y + 420));
+      packFoe.magicPack = {
+        id: 88801, mechanic: 'gravewheel', size: 3, fallen: 1, leader: 1, slot: 0,
+        runtime: restoreMagicPackRuntime({
+          graves: [{ slot: 1, x: graveWorldPos.x, y: graveWorldPos.y, tier: 0, angle: 0.5 }],
+        }, MAGIC_PACKS.gravewheel, 3),
+      };
+      wDyn.actors.push(packFoe);
+
+      unmountPriv(regA);
+      const memElite = zoneMemoOf(wDyn, regA);
+      const savedGrave = memElite?.enemies?.find(e => e.name === 'Probe Gravewheel R15')?.magicPack?.runtime?.graves?.[0];
+      const graveStoredLocal = !!savedGrave
+        && Math.abs(savedGrave.x - 460) < 1 && Math.abs(savedGrave.y - 440) < 1;
+
+      scDyn.ensureMounted(regA);
+      const restoredRare = wDyn.actors.find(a => !a.dead && a.homeRegionId === regA && a.name === 'Probe Rare R15');
+      const restoredPack = wDyn.actors.find(a => !a.dead && a.homeRegionId === regA && a.name === 'Probe Gravewheel R15');
+      const restoredGrave = restoredPack?.magicPack?.runtime?.graves?.[0];
+      const elitePreserved = !!restoredRare
+        && !!restoredRare.eliteGroup && restoredRare.eliteGroup.leader === 1
+        && restoredRare.eliteAffixes?.join(',') === 'iron_orbit,mortar_barrage'
+        && wDyn.getEliteStreamDrawsForSeamless(restoredRare) === drawsBefore;
+      const graveRestoredWorld = !!restoredGrave
+        && Math.hypot(restoredGrave.x - graveWorldPos.x, restoredGrave.y - graveWorldPos.y) < 1;
+      if (restoredRare) restoredRare.dead = true;
+      if (restoredPack) restoredPack.dead = true;
+      check('R15.2 Elite Affixes, stream draws, and Magic Pack graves survive seamless unmount/remount with exact local<->world translation',
+        graveStoredLocal && elitePreserved && graveRestoredWorld,
+        `graveLocal=${graveStoredLocal} elite=${elitePreserved} graveWorld=${graveRestoredWorld}`);
+
+      // 15.3 Originless Sanctuary Gate Leash, wilds drop Sanctuary clamp, & single-run Wayfarer's Repertoire deeds:
+      scDyn.ensureMounted(START_ZONE);
+      scDyn.ensureMounted(HUB_ZONE);
+      const gateSeam15 = [...scDyn.atlas.seamsFor(START_ZONE)][0]!;
+      const gateIsA15 = gateSeam15.aId === START_ZONE;
+      const gateSide15 = gateIsA15 ? gateSeam15.sideOnA : gateSeam15.sideOnB;
+      const gateMouth15 = gateIsA15 ? gateSeam15.mouthA : gateSeam15.mouthB;
+      const gateOut15 = gateSide15 === 'e' ? vec(1, 0) : gateSide15 === 'w' ? vec(-1, 0) : gateSide15 === 's' ? vec(0, 1) : vec(0, -1);
+      const wildGateSpot = wDyn.walk!.snapToWalkable(vec(gateMouth15.x + gateOut15.x * 45, gateMouth15.y + gateOut15.y * 45));
+      const sancGateSpot = wDyn.walk!.snapToWalkable(vec(gateMouth15.x - gateOut15.x * 60, gateMouth15.y - gateOut15.y * 60));
+
+      const blinkEnemy = wDyn.createMonster('zombie', 3, 'enemy');
+      blinkEnemy.homeRegionId = HUB_ZONE;
+      blinkEnemy.pos = vec(wildGateSpot.x, wildGateSpot.y);
+      const clampedBlink = wDyn.clampPos(sancGateSpot, blinkEnemy.radius, undefined, { mover: blinkEnemy });
+      const originlessBlocked = !wDyn.seamlessIsSanctuaryAt(clampedBlink.x, clampedBlink.y);
+
+      const justOutsideGate = wDyn.walk!.snapToWalkable(vec(gateMouth15.x + gateOut15.x * 12, gateMouth15.y + gateOut15.y * 12));
+      const dropsBefore15 = wDyn.drops.length;
+      for (let k = 0; k < 16; k++) wDyn.dropGemAt(justOutsideGate);
+      const newDrops15 = wDyn.drops.slice(dropsBefore15);
+      const dropsClearOfSanctuary = !wDyn.seamlessIsSanctuaryAt(justOutsideGate.x, justOutsideGate.y)
+        && newDrops15.length > 0
+        && newDrops15.every(d => !wDyn.seamlessIsSanctuaryAt(d.pos.x, d.pos.y));
+      wDyn.drops.length = dropsBefore15;
+
+      (wDyn as unknown as { recordDeed(ev: { kind: 'block'; counter: boolean }): void }).recordDeed({ kind: 'block', counter: true });
+      const runLedger = (wDyn as unknown as { runFoundationalLedger(): Record<string, number> }).runFoundationalLedger();
+      const deedRecordedInRun = Object.entries(runLedger).some(([k, v]) => k.startsWith('deed:') && v >= 1);
+      const savedChar15 = serializeCharacter(wDyn);
+      const wCharReload = makeSeamlessWorld(wDyn.manifest.seed);
+      applySavedCharacter(wCharReload, savedChar15);
+      const reloadedLedger = (wCharReload as unknown as { runFoundationalLedger(): Record<string, number> }).runFoundationalLedger();
+      const deedSurvivedSave = Object.entries(reloadedLedger).some(([k, v]) => k.startsWith('deed:') && v >= 1);
+      check('R15.3 Originless blinks halt at Sanctuary gate, gate-edge drops stay outside Sanctuary, and runDeedLedger round-trips CharacterSave',
+        originlessBlocked && dropsClearOfSanctuary && deedRecordedInRun && deedSurvivedSave,
+        `blinkBlocked=${originlessBlocked} dropsClear=${dropsClearOfSanctuary} deedRun=${deedRecordedInRun} deedSave=${deedSurvivedSave}`);
+
+      // 15.4 Caged Comet (`caromRun`) unforced pit-rim bank spares pitfall damage &
+      //      Smooth Art Camera Return (`stepCameraLockRelease` + `groundCacheToken`) glides across seams!
+      const lifeBeforeCarom = wDyn.player.life;
+      wDyn.player.caromRun = { dir: 0, speed: 400, baseSpeed: 400, status: 'caroming', bounces: 0, lastBankAt: -9 };
+      (wDyn as unknown as {
+        resolveBoundary(a: typeof wDyn.player, res: { hit: 'void'; at: Vec2; blockedKind: string }, pre: Vec2, forced?: boolean): void;
+      }).resolveBoundary(wDyn.player, { hit: 'void', at: vec(wDyn.player.pos.x, wDyn.player.pos.y), blockedKind: 'chasm' }, wDyn.player.pos, false);
+      const caromSparedFall = wDyn.player.life === lifeBeforeCarom;
+      wDyn.player.caromRun = null;
+
+      const tokenBeforeCross = wDyn.groundCacheToken;
+      scDyn.travelOnSurfaceTo(HUB_ZONE);
+      scDyn.travelOnSurfaceTo(regA);
+      const tokenContinuous = !!tokenBeforeCross && wDyn.groundCacheToken === tokenBeforeCross;
+
+      const camRelease = makeCameraLockRelease();
+      stepCameraLockRelease(camRelease, { x: 1000, y: 1000 }, { x: 1000, y: 1000 }, 1 / 60, true);
+      const midGlide = stepCameraLockRelease(camRelease, null, { x: 1240, y: 1060 }, 1 / 60, true);
+      const glideSmoothOk = Math.hypot(midGlide.x - 1240, midGlide.y - 1060) > 40;
+      const snapOnTeleport = stepCameraLockRelease(camRelease, null, { x: 3500, y: 3500 }, 1 / 60, true);
+      const teleportGuardOk = snapOnTeleport.x === 3500 && snapOnTeleport.y === 3500;
+      check('R15.4 Caged Comet unforced rim bank skips pitfall damage and Smooth Camera Return preserves surface continuity with teleport guard',
+        caromSparedFall && tokenContinuous && glideSmoothOk && teleportGuardOk,
+        `caromSpared=${caromSparedFall} token=${tokenContinuous} glide=${glideSmoothOk} tpGuard=${teleportGuardOk}`);
+    }
   }
 } finally {
   restoreRng();

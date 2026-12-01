@@ -8396,6 +8396,29 @@ export const LOOKS: Record<string, LookDef> = {
     ],
     shadowScale: 0.7,
   },
+  /** The gilded scuttler: a hoard-crusted crawler carrying glittering ore on its shell. */
+  gilded_scuttler: {
+    parts: [
+      { kind: 'shellSpiral', scale: 1.12, role: 'metal' },
+      { kind: 'gem', x: -0.18, scale: 0.48, role: 'glow' },
+      { kind: 'spots', color: '#fff2a8', scale: 0.8, role: 'glow', params: { n: 4 } },
+      { kind: 'legs', scale: 0.9, params: { n: 6 } },
+      { kind: 'pincers', scale: 0.7, role: 'metal' },
+      { kind: 'eyestalks', x: 0.44, scale: 0.72 },
+    ],
+    shadowScale: 0.8,
+  },
+  /** The jewel beetle: a tiny faceted beetle that bursts into emerald-gold glints underfoot. */
+  jewel_beetle: {
+    parts: [
+      { kind: 'carapace', scale: 0.92 },
+      { kind: 'gem', scale: 0.44, role: 'glow' },
+      { kind: 'legs', scale: 0.68, params: { n: 6 } },
+      { kind: 'mandibles', scale: 0.65 },
+      { kind: 'spots', color: '#ffe066', scale: 0.65, role: 'metal', params: { n: 3 } },
+    ],
+    shadowScale: 0.55,
+  },
   /** The gleam dove: the Civitas' own bird — a faint ring rides its wake. */
   gleam_dove: {
     parts: [

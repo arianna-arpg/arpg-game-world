@@ -1,9 +1,16 @@
 import type { Actor } from './actor';
 import type { Modifier } from './stats';
+import { clamp } from '../core/math';
 import { MAGIC_PACK_CFG, MAGIC_PACKS } from '../data/magicPacks';
 import { packLinks, PACK_CFG, type PackLink } from './pack';
 import { STAT_DEFS } from './stats';
-import { magicPackFallen, restoreMagicPackRuntime, type MagicPackBearer, type MagicPackBeam, type MagicPackGrave, type MagicPackRuntime } from './magicPackMechanics';
+import {
+  magicPackFallen, restoreMagicPackRuntime,
+  type MagicPackBearer, type MagicPackBeam, type MagicPackGrave, type MagicPackRuntime,
+  type MagicPackPodSpec, type MagicPackFieldObjSpec, type MagicPackSniperSpec,
+  type MagicPackVaultSpec, type MagicPackRetortSpec, type MagicPackPolaritySpec,
+  type MagicPackVolleySpec, type MagicPackSwapSpec, type MagicPackWebSpec, type MagicPackPendulumSpec,
+} from './magicPackMechanics';
 import { magicPackEventErrors, type MagicPackEventSpec } from './magicPackEvents';
 
 export interface MagicPackDef extends MagicPackEventSpec {
@@ -20,6 +27,19 @@ export interface MagicPackDef extends MagicPackEventSpec {
   bearer?: MagicPackBearer;
   beam?: MagicPackBeam;
   grave?: MagicPackGrave;
+  wake?: { skill: string; everyDist: number };
+  alignGuard?: { maxSpread: number; minAligned: number; arcDeg: number; maxFrac: number; color: string };
+  cohortTune?: { resistBonus: number };
+  pod?: MagicPackPodSpec;
+  fieldObj?: MagicPackFieldObjSpec;
+  sniper?: MagicPackSniperSpec;
+  vault?: MagicPackVaultSpec;
+  retort?: MagicPackRetortSpec;
+  polarity?: MagicPackPolaritySpec;
+  volley?: MagicPackVolleySpec;
+  swap?: MagicPackSwapSpec;
+  web?: MagicPackWebSpec;
+  pendulum?: MagicPackPendulumSpec;
   rules: {
     role?: 'bearer' | 'others' | 'donor';
     perDonor?: boolean;
@@ -42,7 +62,16 @@ export interface MagicPackState {
 }
 
 export function magicPackMinimum(def: MagicPackDef): number {
-  return Math.max(def.ritual ? 3 : 2, ...def.rules.map(rule => (rule.nearby?.min ?? 0) + 1));
+  const baseMin = def.ritual || (def.beam?.pairs ?? 1) > 1 ? 3 : 2;
+  return Math.max(baseMin, ...def.rules.map(rule => (rule.nearby?.min ?? 0) + 1));
+}
+
+/** Debut-surge + evergreen-taper weight at a given monster/zone level. */
+export function magicPackWeight(def: MagicPackDef, level: number): number {
+  if (level < def.minLevel || def.weight <= 0) return 0;
+  const t = clamp((level - def.minLevel) / Math.max(1, MAGIC_PACK_CFG.debutSpan), 0, 1);
+  const mult = MAGIC_PACK_CFG.debutMult + (MAGIC_PACK_CFG.evergreenMult - MAGIC_PACK_CFG.debutMult) * t;
+  return def.weight * mult;
 }
 
 export function magicPackPool(level: number, policy?: MagicPackPolicy | false, memberCap = MAGIC_PACK_CFG.maxMembers): MagicPackDef[] {
@@ -53,8 +82,8 @@ export function magicPackPool(level: number, policy?: MagicPackPolicy | false, m
 
 export function rollMagicPack(level: number, policy?: MagicPackPolicy | false, rng = Math.random, memberCap = MAGIC_PACK_CFG.maxMembers): MagicPackDef | undefined {
   const pool = magicPackPool(level, policy, memberCap);
-  let roll = rng() * pool.reduce((n, d) => n + d.weight, 0);
-  return pool.find(d => (roll -= d.weight) < 0);
+  let roll = rng() * pool.reduce((n, d) => n + magicPackWeight(d, level), 0);
+  return pool.find(d => (roll -= magicPackWeight(d, level)) < 0);
 }
 
 export function magicPackSize(level: number, policy?: MagicPackPolicy | false, rng = Math.random): number {
@@ -87,8 +116,22 @@ export function magicPackDeath(a: Actor, actors: readonly Actor[]): void {
   const p = a.magicPack;
   if (!p || a.owner || a.team !== 'enemy' || a.rarity !== 'magic') return;
   magicPackFallen(a, actors);
+  let survivors = 0;
   for (const b of actors) if (active(b) && b.magicPack!.id === p.id && b.magicPack!.mechanic === p.mechanic) {
     b.magicPack = { ...b.magicPack!, fallen: Math.min(p.size - 1, b.magicPack!.fallen + 1) };
+    survivors++;
+  }
+  if (survivors === 0) {
+    const rt = p.runtime;
+    const prismId = rt?.prismPropId;
+    const billiardId = rt?.billiard?.propId;
+    for (const b of actors) {
+      if (b.dead) continue;
+      if (b.magicPropPackId === p.id || (prismId !== undefined && b.id === prismId) || (billiardId !== undefined && b.id === billiardId)) {
+        b.dead = true;
+        b.life = 0;
+      }
+    }
   }
 }
 
@@ -167,10 +210,21 @@ export function magicPackErrors(skillExists?: (id: string) => boolean): string[]
   if (MAGIC_PACK_CFG.sizeByLevel[0]?.level !== 1) errors.push('magicPack: missing level-one size');
   for (const [id, def] of Object.entries(MAGIC_PACKS)) {
     errors.push(...magicPackEventErrors(def, skillExists).map(message => `magicPack ${id}: ${message}`));
-    for (const skill of [def.beam?.skill, def.grave?.skill]) if (skill && skillExists && !skillExists(skill)) errors.push(`magicPack ${id}: missing skill ${skill}`);
+    for (const skill of [
+      def.beam?.skill, def.grave?.skill, def.wake?.skill, def.pod?.skill, def.fieldObj?.skill,
+      def.sniper?.skill, def.vault?.skill, def.retort?.skill, def.polarity?.skill,
+      def.volley?.skill, def.web?.skill, def.pendulum?.skill,
+    ]) {
+      if (skill && skillExists && !skillExists(skill)) errors.push(`magicPack ${id}: missing skill ${skill}`);
+    }
+    const hasPayload = !!(def.rules.length || def.beam || def.grave || def.burst || def.mend || def.ritual
+      || def.wake || def.alignGuard || def.cohortTune || def.pod || def.fieldObj
+      || def.sniper || def.vault || def.retort || def.polarity || def.volley
+      || def.swap || def.web || def.pendulum);
     if (id !== def.id || !integer(def.minLevel, 1) || !Number.isFinite(def.weight) || def.weight < 0
-      || !def.name || !def.hint || !def.color || !def.activeLabel || !def.inactiveLabel
-      || (!def.rules.length && !def.beam && !def.grave && !def.burst && !def.mend && !def.ritual)) errors.push(`magicPack ${id}: invalid recipe`);
+      || !def.name || !def.hint || !def.color || !def.activeLabel || !def.inactiveLabel || !hasPayload) {
+      errors.push(`magicPack ${id}: invalid recipe`);
+    }
     const positive = (n: number): boolean => Number.isFinite(n) && n > 0;
     if (def.bearer && (!positive(def.bearer.warning) || (def.bearer.rotateEvery !== undefined
       && (!positive(def.bearer.rotateEvery) || def.bearer.rotateEvery <= def.bearer.warning))

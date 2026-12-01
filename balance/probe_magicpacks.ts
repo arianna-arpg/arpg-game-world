@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { bootSimEngine, makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
 import { MAGIC_PACKS, MAGIC_PACK_CFG } from '../src/data/magicPacks';
-import { magicPackErrors, magicPackPool, magicPackSize, rollMagicPack, readMagicPack, updateMagicPacks, magicPackLinks } from '../src/engine/magicPacks';
-import { RARITY_DEFS, rarityMods, rollRarity, type MonsterRarity } from '../src/engine/rarity';
+import { magicPackErrors, magicPackPool, magicPackSize, magicPackWeight, rollMagicPack, readMagicPack, updateMagicPacks, magicPackLinks } from '../src/engine/magicPacks';
+import { CHAMPION_MIN_LEVEL, RARITY_DEFS, rarityMods, rollRarity, type MonsterRarity } from '../src/engine/rarity';
+import { SKILLS } from '../src/data/skills';
 import { MONSTERS } from '../src/data/monsters';
 import { START_ZONE, type ZoneDef } from '../src/data/zones';
 import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
@@ -21,15 +22,21 @@ const cohort = (w: World, n = 3, level = 12) => Array.from({ length: n }, (_, i)
 const check = (label: string, test: () => void): void => { test(); console.log(`PASS ${label}`); };
 const near = (a: number, b: number): void => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 
-check('registry, progression boundaries, content filters and bounded difficulty', () => {
-  assert.deepEqual(magicPackErrors(), []);
-  assert.deepEqual(magicPackPool(1).map(d => d.id).sort(), ['footfall', 'scattershock', 'wardbound']);
+check('registry, progression boundaries, tapered weights, content filters and bounded difficulty', () => {
+  assert.deepEqual(magicPackErrors(id => !!SKILLS[id]), []);
+  assert.ok(Object.keys(MAGIC_PACKS).length >= 50);
+  assert.deepEqual(magicPackPool(1).map(d => d.id).sort(),
+    ['footfall', 'scattershock', 'wardbound']);
   assert.equal(magicPackPool(2).length, 5);
-  assert.equal(magicPackPool(3).length, 6);
+  assert.equal(magicPackPool(3).length, 7);
   for (const d of Object.values(MAGIC_PACKS)) {
     assert.ok(!magicPackPool(d.minLevel - 1).includes(d));
     assert.ok(magicPackPool(d.minLevel).includes(d));
-    assert.ok(magicPackPool(99).includes(d));
+    assert.ok(magicPackPool(100).includes(d));
+    // Debut surge tapers smoothly to evergreen floor over debutSpan
+    near(magicPackWeight(d, d.minLevel), d.weight * MAGIC_PACK_CFG.debutMult);
+    near(magicPackWeight(d, d.minLevel + MAGIC_PACK_CFG.debutSpan), d.weight * MAGIC_PACK_CFG.evergreenMult);
+    near(magicPackWeight(d, d.minLevel + 60), d.weight * MAGIC_PACK_CFG.evergreenMult);
   }
   assert.ok(!magicPackPool(5).some(d => d.id === 'chorus'));
   assert.ok(magicPackPool(6).some(d => d.id === 'chorus'));
@@ -49,16 +56,22 @@ check('registry, progression boundaries, content filters and bounded difficulty'
   assert.equal(readMagicPack({ id: 1, mechanic: 'wardbound', size: 3, fallen: 3 }), undefined);
 });
 
-check('rarity budget moves magic opportunities to normal and the seeded roll follows it', () => {
+check('rarity budget enforces <=1.50x damage cap, gates Champion at Lv 15, and excludes ambient Crowned', () => {
   const total = ['normal', 'magic', 'rare', 'champion'].reduce((n, id) => n + RARITY_DEFS[id as MonsterRarity].weight, 0);
   assert.equal(total, 131); assert.equal(RARITY_DEFS.magic.weight, 12);
-  assert.equal(RARITY_DEFS.rare.weight, 7); assert.equal(RARITY_DEFS.champion.weight, 2);
+  assert.equal(RARITY_DEFS.rare.weight, 8); assert.equal(RARITY_DEFS.champion.weight, 1);
+  assert.equal(RARITY_DEFS.crowned.weight, 0);
+  for (const d of Object.values(RARITY_DEFS)) assert.ok(d.dmgMul <= 1.5, `${d.label} dmgMul ${d.dmgMul} > 1.5`);
   seedGlobalRandom(210921);
   const counts = { normal: 0, magic: 0, rare: 0, champion: 0, crowned: 0 };
-  for (let i = 0; i < 20000; i++) counts[rollRarity(false)]++;
+  for (let i = 0; i < 20000; i++) counts[rollRarity(false, true, 30)]++;
+  assert.equal(counts.crowned, 0);
   for (const id of ['normal', 'magic', 'rare', 'champion'] as const)
     assert.ok(Math.abs(counts[id] / 20000 - RARITY_DEFS[id].weight / total) < 0.01, id);
-  for (let i = 0; i < 1000; i++) assert.notEqual(rollRarity(false, false), 'magic');
+  for (let i = 0; i < 1000; i++) {
+    assert.notEqual(rollRarity(false, false, 30), 'magic');
+    assert.notEqual(rollRarity(false, true, CHAMPION_MIN_LEVEL - 1), 'champion');
+  }
 });
 
 check('rally buffs only followers near their original bearer and ends permanently on leader loss', () => {
@@ -78,7 +91,7 @@ check('rally buffs only followers near their original bearer and ends permanentl
   assert.ok(b.magicPack!.runtime!.retired); assert.equal(b.magicPackFrom, undefined);
   assert.equal(b.magicPackPower, 0); assert.equal(c.magicPackPower, 0);
   w.refreshMagicPacks(20); assert.equal(b.magicPackRole, undefined);
-  assert.ok(remote[1].magicPackPower > 0); // nearby foreign cohort cannot replace its leader
+  assert.ok(remote[1].magicPackPower > 0);
 });
 
 check('isolation speed uses a maximum-neighbor gate and clears on crowding, claim or promotion', () => {
@@ -96,7 +109,7 @@ check('isolation speed uses a maximum-neighbor gate and clears on crowding, clai
   w.promoteMonster(a, 'rare'); assert.ok(!a.sheet.getSourceMods('magicPack:skirmishers:0'));
 });
 
-check('real ambient spawner promotes the whole cohort; rares retain one elite leader', () => {
+check('real ambient spawner promotes the whole cohort; rares retain one elite leader (solo or retinue)', () => {
   const weights = Object.fromEntries(Object.entries(RARITY_DEFS).map(([id, d]) => [id, d.weight]));
   try {
     for (const tier of ['magic', 'rare'] as const) {
@@ -133,7 +146,7 @@ check('proximity is pack-, faction-, team- and story-scoped; ownership removes b
   b.pos = { ...a.pos }; b.tier = 1; updateMagicPacks(w.actors); near(a.sheet.get('damageTaken'), 1);
   b.tier = a.tier; b.faction = 'other'; updateMagicPacks(w.actors); near(a.sheet.get('damageTaken'), 1);
   b.faction = a.faction; b.team = 'player'; updateMagicPacks(w.actors); near(a.sheet.get('damageTaken'), 1);
-  b.team = 'enemy'; b.owner = w.player; updateMagicPacks(w.actors); near(b.sheet.get('damageTaken'), 1);
+  b.team = 'enemy'; b.owner = w.player; updateMagicPacks(w.actors); near(a.sheet.get('damageTaken'), 1);
   b.owner = undefined; updateMagicPacks(w.actors); near(a.sheet.get('damageTaken'), 0.82);
   const life = b.life; w.update(1 / 60); assert.ok(b.life <= life);
   assert.equal(w.promoteMagicPack([cohort(w, 1)[0]], 'wardbound'), false);
@@ -142,7 +155,8 @@ check('proximity is pack-, faction-, team- and story-scoped; ownership removes b
   w.promoteMonster(b, 'rare');
   assert.equal(b.magicPack, undefined);
   near(a.sheet.get('damageTaken'), 1); near(b.sheet.get('damageTaken'), 1);
-  assert.ok(b.sheet.getSourceMods('rarity')!.length > 2);
+  assert.equal(b.sheet.getSourceMods('rarity')!.length, 2);
+  assert.ok((b.eliteAffixes?.length ?? 0) >= 2);
 });
 
 check('natural pack ceilings and solitary, disabled and unavailable content policies', () => {
@@ -194,6 +208,43 @@ check('vendetta counts actual original deaths once, caps power, excludes silent 
   near(survivor.sheet.getSourceMods('magicPack:vendetta:0')![0].value, 0.36);
 });
 
+check('expanded cohort mechanics: lockstep alignment shields, stomp-to-snuff pods, and contested sigils', () => {
+  // Lockstep: aligned facings raise front shellGuard; flanking splits facings and drops it
+  const w = world(), [a, b] = cohort(w, 2, 5);
+  a.facing = 0; b.facing = 0.2;
+  assert.ok(w.promoteMagicPack([a, b], 'lockstep'));
+  w.refreshMagicPacks(1 / 60);
+  assert.ok(a.shellGuard && b.shellGuard);
+  b.facing = Math.PI;
+  w.refreshMagicPacks(1 / 60);
+  assert.equal(a.shellGuard, undefined);
+  assert.equal(b.shellGuard, undefined);
+
+  // Ember-Toss: stepping on the tossed coal snuffs it before the cohort gains haste
+  const w2 = world(), [c1, c2] = cohort(w2, 2, 5);
+  w2.player.pos = { x: 320, y: 360 };
+  assert.ok(w2.promoteMagicPack([c1, c2], 'ember_toss'));
+  for (let i = 0; i < 180; i++) w2.refreshMagicPacks(1 / 60);
+  assert.ok((c1.magicPack!.runtime!.pods?.length ?? 0) >= 1);
+  const pod = c1.magicPack!.runtime!.pods![0];
+  w2.player.pos = { x: pod.x, y: pod.y };
+  w2.refreshMagicPacks(1 / 60);
+  assert.equal(c1.magicPack!.runtime!.pods!.length, 0);
+  assert.equal(c1.sheet.getSourceMods('magicPack:packBuff'), undefined);
+
+  // Claimed Ground: standing inside the contested sigil for 1.0s steals haste for the player
+  const w3 = world(), [d1, d2] = cohort(w3, 2, 20);
+  w3.player.pos = { x: 350, y: 350 };
+  assert.ok(w3.promoteMagicPack([d1, d2], 'claimed_ground'));
+  for (let i = 0; i < 190; i++) w3.refreshMagicPacks(1 / 60);
+  const sig = d1.magicPack!.runtime!.sigil;
+  assert.ok(sig);
+  w3.player.pos = { x: sig!.x, y: sig!.y };
+  for (let i = 0; i < 65; i++) w3.refreshMagicPacks(1 / 60);
+  assert.equal(d1.magicPack!.runtime!.sigil, undefined);
+  assert.ok(w3.player.buffs.has('claimed_ground_haste'));
+});
+
 check('co-op preserves recipe, live supporter and power; omitted state clears pooled shells', () => {
   const host = world(), members = cohort(host, 2, 1);
   host.promoteMagicPack(members, 'wardbound');
@@ -223,7 +274,7 @@ check('zone travel and a JSON save preserve casualties, membership, names, healt
   restored = resumed.actors.filter(a => a.magicPack);
   assert.equal(restored.length, 2); assert.equal(new Set(restored.map(a => a.magicPack!.id)).size, 1);
   assert.ok(restored.every(a => a.magicPack!.size === 3 && a.magicPack!.fallen === 1));
-  assert.ok(restored.every(a => !a.squadLeader)); // the dead leader is never replaced by travel
+  assert.ok(restored.every(a => !a.squadLeader));
   near(restored[0].life, life); near(restored[0].sheet.get('damage'), damage);
   const fresh = cohort(resumed, 2, 12); resumed.promoteMagicPack(fresh, 'vendetta');
   assert.notEqual(fresh[0].magicPack!.id, restored[0].magicPack!.id);

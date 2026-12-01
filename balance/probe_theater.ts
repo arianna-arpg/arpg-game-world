@@ -483,6 +483,17 @@ registerTheaterKind({
   check('funeral: the censer-bearer leads 4 mourners (the authored cortege)',
     cortege.length === 5 && !!lead && cortege.every(a => a.faction === 'undead'),
     `stood ${cortege.length}`);
+  check('funeral: mourners march in ranked double-column formation carrying mourning lamps, with no spawn notice',
+    cortege.every(a => a === lead || a.patrolFormation?.shape === 'double_column')
+    && cortege.every(a => !!a.carriedLamp)
+    && w.notices.length === 0);
+  // Standing right beside an unprovoked funeral cortege does NOT break its solemn march.
+  w.player.pos.x = lead!.pos.x + 80; w.player.pos.y = lead!.pos.y - 54;
+  const pLife0 = w.player.life;
+  step(w, 1.2);
+  check('funeral: unprovoked cortege passes peacefully beside the player without breaking formation',
+    cortege.every(a => a.solemnMarch === true && a.aiTargetId === undefined) && w.player.life === pLife0);
+  w.player.pos.x = 100; w.player.pos.y = 100;
   // The slow walk: the paced lead moves at speedMul of an unpaced twin.
   const ctrl = w.spawnEventActor([{ id: 'thurible_bearer', weight: 1 }], 1, 'enemy', 'undead', 'qa_ctrl');
   const paced = lead ? lead.sheet.get('moveSpeed') : 0;
@@ -498,6 +509,21 @@ registerTheaterKind({
   }
   check('funeral: the procession winds across and leaves whole',
     crossed && w.theaterRuns.length === 0);
+
+  // Provoking a funeral cortege shatters the truce across the whole procession at once.
+  w.theaterRunBeat(1, ctxOf({ owner: null }));
+  const provokedCortege = w.actors.filter(a => a.tag === 'funeral' && !a.dead);
+  const pacedSpeeds = provokedCortege.map(a => a.sheet.get('moveSpeed'));
+  const mourner = provokedCortege.find(a => a.defId !== 'thurible_bearer')!;
+  w.player.pos.x = mourner.pos.x + 40; w.player.pos.y = mourner.pos.y;
+  mourner.aiHitAt = w.time; mourner.aiHitById = w.player.id;
+  step(w, 0.25);
+  check('funeral: striking one mourner wakes the entire cortege and lifts the slow funeral pace',
+    provokedCortege.length === 5
+    && provokedCortege.every((a, idx) => !a.solemnMarch && a.aiAwakened
+      && Math.abs(a.sheet.get('moveSpeed') / (pacedSpeeds[idx] / 0.55) - 1) < 0.02));
+  for (const a of provokedCortege) a.dead = true;
+  step(w, 0.1);
   w.exits.length = 0;
   swapTheaterRows(prior);
 }

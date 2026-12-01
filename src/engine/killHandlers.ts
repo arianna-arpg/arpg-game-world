@@ -18,10 +18,12 @@
 // row's effects or rely on dispatch order.
 // ---------------------------------------------------------------------------
 
-import { vec, type Vec2 } from '../core/math';
+import type { Vec2 } from '../core/math';
+import { worldMoment } from '../data/worldMoments';
 import { WORLD_DRIVES } from '../world/drives';
 import { FACTIONS, MONSTERS, factionStance } from '../data/monsters';
 import { LEDGER_BOSS_SLAIN, bossSlainKey } from '../meta/account';
+import { LEDGER_RUN_BOSS_SLAIN } from '../data/foundationalArts';
 import type { ZoneDef } from '../data/zones';
 import type { OverlayView } from '../world/overlay';
 import type { WorldSim } from '../world/sim';
@@ -204,7 +206,7 @@ registerKillHandler({
   when: ctx => ctx.actor.rarity === 'crowned',
   run: ctx => {
     ctx.bumpLedger('crowned_killed');
-    ctx.text(vec(ctx.actor.pos.x, ctx.actor.pos.y - 40), 'A Crowned champion falls!', '#e64db4', 16);
+    ctx.flash(ctx.actor.pos, ctx.actor.radius + 8, '#e64db4', 0.45, worldMoment('crownBreak'));
   },
 });
 
@@ -221,6 +223,7 @@ registerKillHandler({
   when: ctx => ctx.credit && !ctx.actor.noBounty && ctx.actor.team === 'enemy'
     && !!ctx.actor.defId && !!MONSTERS[ctx.actor.defId]?.boss,
   run: ctx => {
+    ctx.bumpLedger(LEDGER_RUN_BOSS_SLAIN);
     ctx.bumpAccountLedger(LEDGER_BOSS_SLAIN, 1, true);
     if (ctx.actor.faction) ctx.bumpAccountLedger(bossSlainKey(ctx.actor.faction), 1, true);
   },
@@ -283,8 +286,7 @@ registerKillHandler({
     ctx.bumpLedger('fallen_stars_broken');
     ctx.grantXp(60 + ctx.zone.level * 14);
     ctx.dropGemAt(ctx.actor.pos);
-    ctx.text(vec(ctx.actor.pos.x, ctx.actor.pos.y - 36),
-      'The lattice shatters — starlight spills out of it.', '#9ad4e8', 15);
+    ctx.flash(ctx.actor.pos, ctx.actor.radius + 8, '#9ad4e8', 0.5, worldMoment('latticeBreak'));
   },
 });
 

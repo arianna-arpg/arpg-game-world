@@ -36,8 +36,9 @@ export const MERC_BRAIN = {
 } as const;
 
 function stepToward(actor: Actor, world: World, goal: { x: number; y: number }): { x: number; y: number } {
-  if (world.walk?.lineWalkable && !world.walk.lineWalkable(actor.pos, goal)) {
-    const step = world.pathField(actor.tier ?? 0)?.pathStep?.(actor.pos, goal);
+  const pf = world.pathField(actor.tier ?? 0);
+  if (pf?.lineWalkable && !pf.lineWalkable(actor.pos, goal)) {
+    const step = pf.pathStep?.(actor.pos, goal);
     if (step) return step;
   }
   return goal;

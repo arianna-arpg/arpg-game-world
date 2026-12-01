@@ -37,6 +37,7 @@ import { drawRaisedGuard } from './vis/raisedGuard';
 import { guardArcRadians } from '../engine/combatCues';
 import { chestReadout, drawChestReadout } from './vis/chestReadout';
 import { drawCastSlot } from './vis/castReadout';
+import { drawHotbarSlotRefusal, drawHotbarScrambleArc, drawOrbRefusalPulse, slotRefusalShakeX } from './vis/skillRefusal';
 import { treePointBudget } from '../engine/skillEmpowerment';
 import { concealmentActive } from '../engine/perception';
 import { anatomyCueState, anatomyOverheadRise, type AnatomyCueState } from '../engine/anatomyCues';
@@ -148,6 +149,9 @@ import { RARITY_DEFS } from '../engine/rarity';
 import { magicPackLinks } from '../engine/magicPacks';
 import { MAGIC_PACK_CFG, MAGIC_PACKS } from '../data/magicPacks';
 import { drawMagicPackEffects, drawMagicPackRole } from './vis/magicPackLayer';
+import { eliteAffixLinks } from '../engine/eliteAffixes';
+import { ELITE_AFFIXES } from '../data/eliteAffixes';
+import { drawEliteAffixEffects } from './vis/eliteAffixLayer';
 import { FACTIONS, MONSTERS, type MonsterDef } from '../data/monsters';
 import { APPARITION_ROLE, MU_CFG } from '../data/mu';
 import { PACK_CFG, packLinks, type LinkStyleOf, type PackLink } from '../engine/pack';
@@ -172,6 +176,7 @@ import { playerCastPreparation } from '../engine/playerCastVisual';
 import { COMBAT_CUE_CFG } from '../data/combatCues';
 import { drawFrameBodyCue } from './vis/frameVoice';
 import { collectStatusBodyCues, drawShellCue, drawPoiseCue, statusBodyLean, drawStatusBodyCue } from './vis/defenseCueLayer';
+import { drawSurvivalDistress } from './vis/survivalDistress';
 import { DEBUFF_LOOKS } from '../data/debuffLooks';
 import { drawWatchSense, drawWatchTrails } from './vis/watchLayer';
 import { drawMovementTether } from './vis/movementTetherLayer';
@@ -223,6 +228,7 @@ import { drawDeathBurstMark, drawMechanicField, drawMechanicLink, drawMechanicMa
 import './vis/skillStrikeVoice';
 import { drawLightningTrace } from './vis/lightningVoice';
 import { drawMovementTrail } from './vis/skillMovementVoice';
+import { drawCometBodyUnder, drawCometBodyOver, drawFrameCageOverlay } from './vis/cometVisuals';
 import { drawRecallMark, drawSelfBanks } from './vis/skillSelfVoice';
 import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
@@ -239,7 +245,7 @@ import { AOE_SHAPE } from '../engine/skills';
 
 import { riderSurface as trackRiderSurface, trackPose } from '../engine/tracks';
 import { UnderstoryLayer } from './vis/understory';
-import { cameraModeOf, couchConfineRect, couchFit, placeCamera } from './camera';
+import { CAMERA_CFG, cameraModeOf, couchConfineRect, couchFit, makeCameraLockRelease, placeCamera, resetCameraLockRelease, stepCameraLockRelease } from './camera';
 import { COUCH_CFG } from '../data/couch';
 import { drawVoidFrame, voidBaseOf } from './vis/voidFrame';
 import { activePieces } from '../world/shape';
@@ -253,6 +259,7 @@ import './vis/paintersSea'; // side-effect: the ship-deck kit + ghost hull regis
 import './vis/paintersGarden'; // side-effect: the Garden kit's painters register
 import './vis/paintersGrove'; // side-effect: the Grove kit's painters register
 import './vis/paintersWarfront'; // side-effect: the Warfront kit's painters register
+import './vis/paintersFieldCurios'; // side-effect: Biome Wells & Field Curios painters register
 import { drawAmbientFx } from './vis/ambientFx';
 import { WEATHER_DEFS, type WeatherKind } from '../world/weather';
 import { foldZoneWash } from '../world/zoneWash';
@@ -769,6 +776,8 @@ export class Renderer {
    *  and which zone the last frame drew — identity flips fan out the trims. */
   private stewardWorld: unknown = null;
   private stewardZone: unknown = null;
+  private camLockRelease = makeCameraLockRelease();
+  private camLockZone: unknown = null;
 
   /** This frame's collected status screen-fx (screenFx.ts) — gathered once
    *  at the top of render() for the falter gate, reused by drawStatusFx. */
@@ -971,17 +980,31 @@ export class Renderer {
     // couch fit and the ordinary follow. The couch zoom still breathes;
     // the walls stand where the lock stamped them.
     const lockFocus = world.scene?.focus ? null : world.frameLockFocus();
-    let focus: { x: number; y: number } = this.directorFocus ?? world.scene?.focus ?? lockFocus ?? world.player.pos;
+    let followFocus: { x: number; y: number } = world.player.pos;
     if (couchOn && viewOk) {
       // The fit sees the EFFECTIVE base zoom (× pixelScale): buffer dims and
       // zoom scale together, so the stretch math is scale-invariant.
       const fit = couchFit(couchEyes.map(a => a.pos), w, h, this.baseZoom * this.pixelScale, COUCH_CFG.camera);
       this.couchStretch += (fit.stretch - this.couchStretch)
         * Math.min(1, this.frameDt * COUCH_CFG.camera.zoomLerp);
-      if (!lockFocus) focus = fit.focus; // a locked frame beats the fit's follow
+      followFocus = fit.focus;
     } else if (!couchOn) {
       this.couchStretch = 1; // solo: pinned exactly — the classic frame
     } // else: couch play under a degenerate view — hold the stretch as-is
+    const camSpaceKey: unknown = world.groundCacheToken ?? (world.arena.boundless ? 'boundless-surface' : world.zone);
+    if (this.camLockZone !== camSpaceKey) {
+      this.camLockZone = camSpaceKey;
+      resetCameraLockRelease(this.camLockRelease);
+    }
+    let focus: { x: number; y: number };
+    const cineFocus = this.directorFocus ?? world.scene?.focus;
+    if (cineFocus) {
+      resetCameraLockRelease(this.camLockRelease);
+      focus = cineFocus;
+    } else {
+      const smoothLock = this.getSettings?.().skillCameraSmooth ?? CAMERA_CFG.lockRelease.defaultSmooth;
+      focus = stepCameraLockRelease(this.camLockRelease, lockFocus, followFocus, this.frameDt, smoothLock);
+    }
     // The positional veils are single-eye fabrics — under a shared couch
     // frame they suspend per COUCH_CFG.render (both players see what the
     // camera sees); each veil's own fade handles the transition gracefully.
@@ -1169,7 +1192,30 @@ export class Renderer {
     for (const field of world.mechanicFields()) {
       if (this.companionCuePointVisible(field.pos, field.tier, world)) drawMechanicField(ctx, field, world.time);
     }
-    drawMagicPackEffects(this.ctx, world.magicPackEffects, world.time);
+    if (world.magicPackEffects.length) {
+      const visPackFx = world.magicPackEffects.filter(row => {
+        const pad = Math.max(row.radius ?? 0, row.width, 48) + 24;
+        const cx = row.cx ?? row.ax, cy = row.cy ?? row.ay;
+        const minX = Math.min(row.ax, row.bx, cx) - pad, maxX = Math.max(row.ax, row.bx, cx) + pad;
+        const minY = Math.min(row.ay, row.by, cy) - pad, maxY = Math.max(row.ay, row.by, cy) + pad;
+        if (maxX < this.cam.x || minX > this.cam.x + vw || maxY < this.cam.y || minY > this.cam.y + vh) return false;
+        return this.companionCuePointVisible({ x: row.ax, y: row.ay }, row.tier, world)
+          || ((row.bx !== row.ax || row.by !== row.ay) && this.companionCuePointVisible({ x: row.bx, y: row.by }, row.tier, world));
+      });
+      if (visPackFx.length) drawMagicPackEffects(this.ctx, visPackFx, world.time);
+    }
+    if (world.eliteEffects.length) {
+      const visEliteFx = world.eliteEffects.filter(row => {
+        const pad = Math.max(row.radius ?? 0, row.width ?? 0, 48) + 24;
+        const bx = row.bx ?? row.x, by = row.by ?? row.y;
+        const minX = Math.min(row.x, bx) - pad, maxX = Math.max(row.x, bx) + pad;
+        const minY = Math.min(row.y, by) - pad, maxY = Math.max(row.y, by) + pad;
+        if (maxX < this.cam.x || minX > this.cam.x + vw || maxY < this.cam.y || minY > this.cam.y + vh) return false;
+        return this.companionCuePointVisible({ x: row.x, y: row.y }, row.tier, world)
+          || (row.bx !== undefined && row.by !== undefined && this.companionCuePointVisible({ x: row.bx, y: row.by }, row.tier, world));
+      });
+      if (visEliteFx.length) drawEliteAffixEffects(this.ctx, visEliteFx, world.time);
+    }
     // TRACK WARN ARCS: the approach telegraph — with the un-exploded discs,
     // under actors, sampling the riders' ACTUAL future along their lanes.
     if (world.tracks.length && !VIS_ABLATE.has('tracks')) {
@@ -1414,7 +1460,7 @@ export class Renderer {
       if (slabOn) { const now = performance.now(); perfSlabsAddRen(REN_SLAB_IDX.lightsAtmos, now - slabT); perfSlabsCommitRen(now - renT0); }
       return;
     }
-    this.drawStatusFx();          // status ailment overlays (edge vignettes/frost/stars)
+    this.drawStatusFx(world);     // status ailment overlays (edge vignettes/frost/stars/framecage)
     this.drawSurvivalVignette(world); // THE SURVIVAL VEIL: per-row meter washes (breath's asphyxiation blue)
     this.drawLowLifeGlow(world);  // low-life blood vignette + heartbeat + hit surge — over the veil: death keeps the last word
     this.drawAfflictionOverlays(world); // blood, kindling, poison and curses retain separate identities
@@ -1534,8 +1580,10 @@ export class Renderer {
     let bestReveal = 0;
     let bd = 80;
     for (const a of (this.visActors.length > 0 ? this.visActors : world.actors)) {
-      if (a.dead || a.nemesis || !a.defId) continue;
-      if (!allMode && a.team !== 'enemy') continue;
+      if (a.dead || !a.defId) continue;
+      const hasAffixes = !!a.eliteAffixes?.length;
+      if (a.nemesis && !hasAffixes) continue;
+      if (!allMode && !a.nemesis && a.team !== 'enemy') continue;
       const dx = a.pos.x - cur.x, dy = a.pos.y - cur.y;
       const maxReach = bd + a.radius;
       if (dx >= maxReach || dx <= -maxReach || dy >= maxReach || dy <= -maxReach) continue;
@@ -1543,10 +1591,10 @@ export class Renderer {
       if (d >= bd) continue;
       const def = MONSTERS[a.defId];
       if (!def) continue;
-      if (!allMode) {
-        if (a.name === def.name) continue;
+      if (!allMode && !a.nemesis) {
+        if (!hasAffixes && a.name === def.name) continue;
         const label = a.rarity ? RARITY_DEFS[a.rarity].label : '';
-        if (label && a.name === `${label} ${def.name}`) continue; // tier-prefixed, not minted
+        if (!hasAffixes && label && a.name === `${label} ${def.name}`) continue; // tier-prefixed, not minted
       }
       const reveal = this.labelRevealAt(world, a.pos); // hidden foes don't bid
       if (reveal <= 0.02) continue;
@@ -1555,21 +1603,41 @@ export class Renderer {
     if (!best) return;
     const { ctx } = this;
     const def = MONSTERS[best.defId!];
+    const affixTags = best.eliteAffixes?.map(id => ELITE_AFFIXES[id]?.name).filter(Boolean).join(' · ');
+    if (best.nemesis) {
+      if (!affixTags) return;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.globalAlpha = 0.85 * bestReveal;
+      ctx.fillStyle = '#e8dcc8';
+      ctx.font = '9px Verdana';
+      ctx.fillText(affixTags, best.pos.x, best.pos.y - best.radius - 30);
+      ctx.restore();
+      return;
+    }
     const tint = (best.rarity ? RARITY_DEFS[best.rarity].ring : '') || '#e8dcc8';
     const sub = best.magicPack ? undefined : (best.rarity && RARITY_DEFS[best.rarity].label
       ? `${RARITY_DEFS[best.rarity].label} ${def.name}` : def.name);
+    const subShown = !!(sub && sub !== best.name);
+    const baseLift = affixTags ? (subShown ? 31 : 20) : 20;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.globalAlpha = bestReveal;
     ctx.fillStyle = tint;
     ctx.font = 'bold 12px Verdana';
-    ctx.fillText(best.name, best.pos.x, best.pos.y - best.radius - 20);
+    ctx.fillText(best.name, best.pos.x, best.pos.y - best.radius - baseLift);
     // Pack identity is the only caption; its world effects explain the mechanic.
-    // Other named bodies may retain a concise species/rarity subtitle.
-    if (sub && sub !== best.name) {
+    // Named Rare/Empowered foes add a concise species subtitle + keyword addendum.
+    if (subShown) {
       ctx.globalAlpha = 0.75 * bestReveal;
       ctx.font = '10px Verdana';
-      ctx.fillText(sub, best.pos.x, best.pos.y - best.radius - 8);
+      ctx.fillText(sub!, best.pos.x, best.pos.y - best.radius - (affixTags ? 19 : 8));
+    }
+    if (affixTags) {
+      ctx.globalAlpha = 0.85 * bestReveal;
+      ctx.fillStyle = '#e8dcc8';
+      ctx.font = '9px Verdana';
+      ctx.fillText(affixTags, best.pos.x, best.pos.y - best.radius - 8);
     }
     ctx.restore();
   }
@@ -2578,14 +2646,14 @@ export class Renderer {
    *  wash draws through the baked edge-overlay fabric (vis/overlays.ts):
    *  the pulse rides globalAlpha over a cached sprite, so a fight full of
    *  ailments costs blits, not per-frame gradient rasters. */
-  private drawStatusFx(): void {
+  private drawStatusFx(world: World): void {
     const fx = this.frameFx; // gathered once at the top of render()
     if (fx.length === 0) return;
     const { canvas } = this;
     const w = canvas.width, h = canvas.height, t = performance.now() / 1000;
     // Material ailment layers draw separately in drawAfflictionOverlays.
     if (fx.some(f => f.def.kind === 'frost')) this.drawFrost(w, h, t);
-    if (fx.some(f => f.def.kind === 'framecage')) this.drawFrameCage(w, h, t);
+    if (fx.some(f => f.def.kind === 'framecage')) this.drawFrameCage(w, h, t, world);
     if (fx.some(f => f.def.kind === 'stars')) this.drawStunStars(w, h, t);
     if (fx.some(f => f.def.kind === 'spin')) this.drawSpin(w, h, t);
     const pall = fx.filter(f => f.def.kind === 'pall');
@@ -2643,20 +2711,12 @@ export class Renderer {
     }, C.darkenFloor * k);
   }
 
-  /** THE FRAME CAGE (the fourth wall — the 'framecage' fx kind): a thin
-   *  glassy rim hugging the screen's very edge, breathing faintly — the
-   *  sealed wall of vision the ball is about to bank off. Drawn ON its
+  /** THE FRAME CAGE (the fourth wall — the 'framecage' fx kind): luminous
+   *  astral rails, corner lock-brackets and reactive wall impact ripples
+   *  hugging the screen's edge while the sealed arena holds. Drawn ON its
    *  subject: this is the one overlay whose referent IS the screen edge. */
-  private drawFrameCage(w: number, h: number, t: number): void {
-    const pulse = 0.78 + 0.22 * Math.sin(t * 5);
-    drawEdgeOverlay(this.ctx, w, h, {
-      key: 'framecage', innerFrac: 0.88,
-      stops: [
-        [0, 'rgba(138,208,232,0)'],
-        [0.82, 'rgba(138,208,232,0.10)'],
-        [1, 'rgba(170,230,250,0.55)'],
-      ],
-    }, 0.65 * pulse);
+  private drawFrameCage(w: number, h: number, t: number, world: World): void {
+    drawFrameCageOverlay(this.ctx, w, h, t, world, this.cam.x, this.cam.y, this.zoom);
   }
 
   /** Icy edge wash + drifting snowflakes (chill / frozen). */
@@ -6947,6 +7007,9 @@ export class Renderer {
       ctx.drawImage(spr, -span * 0.5, -span * 0.5, span, span);
       ctx.globalAlpha = baseAlpha;
     }
+    const isComet = !!(a.caromRun || a.statuses.some(s => s.id === 'caroming'));
+    const cometColor = isComet ? (cosmeticSkillPaint(world, a, 'caged_comet').color ?? '#8ad0e8') : '';
+    if (isComet) drawCometBodyUnder(ctx, a, cometColor, world.time);
     ctx.save();
     // THE FALLEN BODY: a downed seat draws AS ITSELF crushed — the rampage
     // fabric's fell-face read (squash + fade + a sink toward the feet), so a
@@ -7254,6 +7317,7 @@ export class Renderer {
     }
 
     // (The skeleton's rib overlay now bakes into the ribcage body sprite.)
+    if (isComet) drawCometBodyOver(ctx, a, cometColor, world.time);
 
     // Guard stance: the raised shield arc, fading as its health drains.
     if (a.casting?.mode === 'guard' && a.casting.inst.def.guard) {
@@ -7295,6 +7359,11 @@ export class Renderer {
       }
     }
     drawShellCue(ctx, a, world.time);
+    if (a.lastGaspAt && !a.downed && !a.dead) {
+      ctx.save(); ctx.globalAlpha = baseAlpha;
+      drawSurvivalDistress(ctx, a.lastGaspAt, a.radius, world.time, a.id);
+      ctx.restore();
+    }
     const hasPayloadBody = !hudBuffBearer && (a.payloadCues !== undefined
       ? a.payloadCues.some(r => r.kind !== 'carom' && r.profile !== false)
       : (a.primedPours.length > 0
@@ -8412,6 +8481,7 @@ export class Renderer {
   private drawPackLinks(world: World): void {
     const links = packLinks(this.visActors, PACK_LINK_STYLE_OF, this.cam, this.packLinkBuf);
     links.push(...magicPackLinks(this.visActors, this.cam, PACK_CFG.links.max - links.length));
+    links.push(...eliteAffixLinks(this.visActors, this.cam, PACK_CFG.links.max - links.length));
     if (!links.length) return;
     const { ctx } = this;
     const cfg = PACK_CFG.links;
@@ -8906,6 +8976,7 @@ export class Renderer {
   }
 
   private hudSlotPayloads?: PayloadCueRow[];
+  private hudSlotCenters?: { id?: string; hostId?: string; x: number; y: number }[];
   private hudToggledZoneIds?: Set<string>;
   private hudExplodedZoneCounts?: Map<string, number>;
   private hudThrongCounts?: Map<string, number>;
@@ -9036,6 +9107,8 @@ export class Renderer {
     const feedingCues = feedingCueState(p);
     drawRestoreHud(ctx, feedingCues.gains, 'life', lifeX, orbY, orbR, world.time);
     drawRestoreHud(ctx, feedingCues.gains, 'mana', manaX, orbY, orbR, world.time);
+    drawOrbRefusalPulse(ctx, p.skillRefusal, 'life', lifeX, orbY, orbR, time);
+    drawOrbRefusalPulse(ctx, p.skillRefusal, 'mana', manaX, orbY, orbR, time);
 
     // Environmental-survival meters (breath underwater; future heat/cold) — tucked
     // under the mana orb, shown only while a resource is below max (i.e. active)
@@ -9093,6 +9166,8 @@ export class Renderer {
     for (let i = 0; i < p.skills.length; i++) {
       const x = bx + i * (slot + gap);
       const inst = p.skills[i];
+      const shakeX = inst ? slotRefusalShakeX(p, inst.def.id, inst.hostSkillId, time) : 0;
+      if (shakeX !== 0) { ctx.save(); ctx.translate(shakeX, 0); }
       // THE TOGGLE GOLDEN RULE: one gold border for EVERY "this is running"
       // state — auras, summon contracts (Stone Golem's reservation), pool
       // vents, and toggled curse-fields alike. If a support converts a
@@ -9571,11 +9646,32 @@ export class Renderer {
         }
         drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us);
         drawCooldownReturn(ctx,procCues,inst.def.id,x,by,slot);
+        drawHotbarSlotRefusal(ctx, p.skillRefusal, def.id, inst.hostSkillId, x, by, slot, time);
       }
       if (this.getSettings?.().castSlotHint === true) drawCastSlot(ctx, p, inst, x, by, slot);
       ctx.fillStyle = '#8a8678';
       ctx.font = '10px Verdana';
       ctx.fillText(keyLabels[i] ?? '?', x + slot / 2, by + slot + 12);
+      if (shakeX !== 0) ctx.restore();
+    }
+    if (p.slotScramble && time !== undefined) {
+      const centers = (this.hudSlotCenters ??= []);
+      centers.length = p.skills.length;
+      for (let i = 0; i < p.skills.length; i++) {
+        const inst = p.skills[i];
+        const cx = bx + i * (slot + gap) + slot / 2;
+        const cy = by + slot / 2;
+        const cur = centers[i];
+        if (cur) {
+          cur.id = inst?.def.id;
+          cur.hostId = inst?.hostSkillId;
+          cur.x = cx;
+          cur.y = cy;
+        } else {
+          centers[i] = { id: inst?.def.id, hostId: inst?.hostSkillId, x: cx, y: cy };
+        }
+      }
+      drawHotbarScrambleArc(ctx, p.slotScramble, centers, slot, time);
     }
 
     // Compact debuffs sit over Life, away from the body and the buff lane.
@@ -9961,6 +10057,12 @@ export class Renderer {
       ctx.font = 'bold 12px Verdana';
       ctx.fillStyle = warded ? '#c0c0cc' : '#ffd0d0';
       ctx.fillText(boss.name, w / 2, 52 + oy);
+      const bossAffixes = boss.eliteAffixes?.map(id => ELITE_AFFIXES[id]?.name).filter(Boolean).join(' · ');
+      if (bossAffixes) {
+        ctx.font = '10px Verdana';
+        ctx.fillStyle = '#e8dcc8';
+        ctx.fillText(bossAffixes, w / 2, 65 + oy);
+      }
       // THE MARQUEE PORTRAIT — the boss itself beside its bar, through the
       // portrait fabric (the same bakes its body blits from). Subject memoed
       // per boss actor; the tile is the fabric's cached blit. Built from the

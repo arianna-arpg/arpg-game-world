@@ -428,6 +428,9 @@ export interface MemoryPin {
   r?: SkillRarity;
   /** The promised level — absent = 1 (DROP-AT-1). */
   l?: number;
+  /** Unlabelled silent promise ("Show, Don't Tell"): stacks with ordinary `d`
+   *  units and omits the `sealed to` spoiler chip until recalled. */
+  u?: true;
 }
 
 /** THE STONE (skill-items M2): one Memory unit — THE EVENT FACTS and NOTHING
@@ -451,6 +454,8 @@ export interface RoughMemoryUnit {
   g?: MemoryPin;
   /** Purchased memories retain their counter's rarity ceiling through recall. */
   ceiling?: SkillRarity;
+  /** Monotonic per-run acquisition sequence (`0` = pre-existing before goal arming). */
+  q?: number;
 }
 
 /** A live item — PURE JSON (ids + numbers only), which makes it the save

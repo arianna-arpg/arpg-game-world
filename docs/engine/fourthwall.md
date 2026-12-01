@@ -39,8 +39,14 @@ FREEZES where the status found it: stamped once at the rising edge onto
 beside the other status states, cleared at the falling edge. The camera pins
 to the stamped rect's center — BELOW the cinematic eye (a running scene owns
 the camera outright), ABOVE the couch fit and the ordinary follow; the couch
-zoom still breathes, the walls stand. Zone landings clear stamped rects (a
-surviving lock re-stamps fresh walls on arrival ground). The lock's tell is
+zoom still breathes, the walls stand. When the lock falls, `stepCameraLockRelease`
+(`render/camera.ts`, `CAMERA_CFG.lockRelease`) glides the camera from the
+released lock center back onto the live follow target along a zero-jerk cosine
+S-curve in offset space for motion comfort (`Settings.skillCameraSmooth = true`,
+default `SMOOTH` under `Options → Display & motion → Art Camera Return`;
+`SNAP` restores the instant 1-frame snap). Zone landings clear stamped rects
+and reset any in-flight release glide (a surviving lock re-stamps fresh walls
+on arrival ground). The lock's tell is
 the `'framecage'` screen-fx kind (render/screenFx.ts — a thin glassy rim
 breathing at the screen's very edge, worn by the `caroming` status): the one
 overlay whose referent literally IS the screen edge, so the anchored-sky
@@ -86,9 +92,16 @@ Per tick the ball flies at `speed` through `steppedClamp` — the ONE mover
 every walker shares — and banks: a blocked axis flips (the projectile
 grid-bounce's axis law at body scale, judged by achieved-vs-asked step under
 `carom.blockedFrac`), and the governing frame reflects through
-`frameReflect`. Contact pays the skill's WHOLE payload through `resolveHit`
-per victim on the `rehit` clock (segment-aware; `noteBodyHit`; supports,
-statuses, knockback, credit — the one pipeline), and `strikeSurfaces` rings
+`frameReflect`. Each wall or frame ricochet increments `caromRun.bounces`,
+escalating flight speed (`bounceSpeedPct`, capped at `maxBounceStacks`) and
+contact damage (`bounceDamagePct`), subtly bending the reflected heading
+toward a live enemy within `magnetArcRad` (`caromMagnetDir`, pure geometry),
+and recording a paint-only rim ripple (`World.frameBankCues`) for the living
+frame cage (`render/vis/cometVisuals.ts`). Contact pays the skill's WHOLE
+payload through `resolveHit` per victim on the `rehit` clock (segment-aware;
+`noteBodyHit`; supports, statuses, knockback, credit — the one pipeline),
+unleashes a kinetic comet-blast splash (`blastRadius`, `blastDamageScale`)
+to nearby enemies off their own rehit clock, and `strikeSurfaces` rings
 bells and pots along the roll once per ride.
 
 **The one clock.** The worn status IS the ride: expiry, dispel and the
@@ -102,12 +115,12 @@ moving turret is the point. The comet is carried like dash/leap everywhere
 the world asks (pits, skyfall, collapse drops, ground hazards, stuck-rescue,
 pads): it sails what it crosses.
 
-**Caged Comet** (data/skills.ts — attack/melee/movement/physical, 18s
-first-pass cooldown as the deliberate throttle, 3s ride at speed 620,
-physical 14–22 + knockback per touch) is the debut. Monsters cast the same
-skill through the same door — the probe pins a zombie caged in its own
-frame. Vault rows `gem_skills_fourthwall` → `sup_fourthwall` (teased, the
-Scald tuition idiom) put both halves in the drop pools.
+**Caged Comet** (data/skills.ts — attack/melee/movement/physical, 12s
+cooldown, 3s ride at base speed 920 escalating with bounces, physical 18–28
++ strong knockback and comet-blast splash per touch) is the debut. Monsters
+cast the same skill through the same door — the probe pins a zombie caged in
+its own frame. Vault rows `gem_skills_fourthwall` → `sup_fourthwall` (teased,
+the Scald tuition idiom) put both halves in the drop pools.
 
 ## Dials
 

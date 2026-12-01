@@ -9,7 +9,7 @@ const TAU = Math.PI * 2;
 function drawWorldMoment(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash, t: number, art: WorldMomentProfile): void {
   if (art.kind === 'area') { drawSkillBurst(ctx, f, t, art.burst); return; }
   const age = 1 - t;
-  const seed = (Math.floor(f.pos.x) * 13 + Math.floor(f.pos.y) * 7) % 31;
+  const seed = (((Math.floor(f.pos.x) * 13 + Math.floor(f.pos.y) * 7) % 31) + 31) % 31;
   const r = f.radius;
   ctx.save();
   ctx.translate(f.pos.x, f.pos.y);
