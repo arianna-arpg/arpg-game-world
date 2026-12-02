@@ -37,7 +37,13 @@ for (const id of ['riposte','verdict']) {
   assert.ok(!capacityAffixes.includes('fount_cap_'+id),'A command counter alone cannot introduce an equipment roll');
 }
 const coveredFaces = new Set([...paintings.map(p=>p.id), ...Object.keys(ENGRAVED_SUPPORT_FACES)]);
-assert.deepEqual([...coveredFaces].sort(),defs.map(d=>d.id).sort(),'every support has its selected painting or an explicitly authored engraving');
+// The December paintings include named development supports queued for release.
+const prepared = JSON.parse(readFileSync('scripts/fixtures/ability-artwork-2026-12-02.json', 'utf8')) as { pendingRegistration: string[] };
+const expectedFaces = new Set(defs.map(d=>d.id));
+for (const key of prepared.pendingRegistration) {
+  if (key.startsWith('support:')) expectedFaces.add(key.slice('support:'.length));
+}
+assert.deepEqual([...coveredFaces].sort(),[...expectedFaces].sort(),'cover every registered or explicitly prepared support, with no unexpected IDs');
 assert.equal(new Set(paintings.map(p=>p.id)).size,paintings.length,'one selected painting per painted support');
 assert.equal(new Set(paintings.map(p=>p.imageSha256)).size,paintings.length,'each painted support has its own selected painting');
 for(const p of paintings)

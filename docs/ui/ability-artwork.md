@@ -96,10 +96,12 @@ display name, file and content hash. A missing or shared painting fails the chec
 Use `--json` to list the affected IDs and their fallback drawing recipes.
 
 For an art sweep, add `--library "<asset library root>"` to compare local
-selections. A selected image may reach the consumer before its gameplay definition.
-With the library supplied, the audit reports each such exact ID and hash match
-as `libraryOnly`. Strict mode flags unregistered entries without that confirmation.
-Registering the gameplay ID activates its existing painting automatically. Supply `--baseline "<previous inventory.json or inventory.json.gz>"`
+selections. The December sweep included 57 Arts and 28 Inscriptions ahead of
+their gameplay release. Their verified IDs are in `scripts/fixtures/ability-artwork-2026-12-02.json`.
+The audit checks their files and reports them as `pendingRegistration` until
+the live registry supplies the ID. An unexpected extra selection or a missing
+prepared painting fails strict verification. The game and site resolve each
+painting automatically when its definition lands. Supply `--baseline "<previous inventory.json or inventory.json.gz>"`
 to identify new abilities, renamed entries and changed definition fields.
 The list includes enemy and internal Arts as well as player-facing entries.
 

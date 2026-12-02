@@ -19,6 +19,7 @@ const args = process.argv.slice(2);
 const library = option('--library');
 const baseline = option('--baseline') ?? (library && resolve(library, 'sources/icon-catalogue-v1/inventory.json'));
 const manifest = read<{ entries: Selection[] }>('site/assets/art/icons/manifest.json');
+const prepared = read<{ pendingRegistration: string[] }>('scripts/fixtures/ability-artwork-2026-12-02.json').pendingRegistration;
 const local = library ? read<{ entries: Selection[] }>(resolve(library, 'catalog/icon-art.json')).entries : [];
 const history = baseline ? read<{ entries: Snapshot[] }>(baseline).entries : [];
 const snapshots = new Map(history.map(entry => [entry.key, entry]));
@@ -102,9 +103,12 @@ for (const [key, art] of shipped) {
   hashes.set(art.imageSha256, key);
 }
 const unregistered = [...shipped.keys()].filter(key => !seen.has(key));
-const libraryOnly = unregistered.filter(key => localByKey.get(key)?.imageSha256 === shipped.get(key)?.imageSha256);
-const confirmed = new Set(libraryOnly);
-const orphaned = unregistered.filter(key => !confirmed.has(key));
+const preparedKeys = new Set(prepared);
+for (const key of preparedKeys) {
+  if (!shipped.has(key)) issues.push('Missing prepared painting for ' + key);
+}
+const pendingRegistration = unregistered.filter(key => preparedKeys.has(key));
+const orphaned = unregistered.filter(key => !preparedKeys.has(key));
 const summary = {
   arts: Object.keys(SKILLS).length, inscriptions: Object.keys(SUPPORTS).length,
   missingArts: missing.filter(entry => entry.kind === 'skill').length,
@@ -112,7 +116,7 @@ const summary = {
   namedVectorRecipes: missing.filter(entry => entry.recipe).length,
   localSelectionsForMissing: missing.filter(entry => entry.localSelection).length,
   addedSinceBaseline: added.length, nameChanges: renamed.length, definitionChanges: revised.length,
-  libraryOnly: libraryOnly.length, orphaned: orphaned.length, integrityIssues: issues.length,
+  pendingRegistration: pendingRegistration.length, orphaned: orphaned.length, integrityIssues: issues.length,
 };
-console.log(JSON.stringify(args.includes('--json') ? { summary, missing, added, renamed, revised, libraryOnly, orphaned, issues } : summary, null, 2));
+console.log(JSON.stringify(args.includes('--json') ? { summary, missing, added, renamed, revised, pendingRegistration, orphaned, issues } : summary, null, 2));
 if (issues.length || (args.includes('--strict') && (missing.length || orphaned.length))) process.exitCode = 1;
