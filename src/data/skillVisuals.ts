@@ -3,7 +3,7 @@
  * profiles change neither the delivery's geometry nor its timing. */
 export type BurstMotif = 'ice' | 'flame' | 'cracks' | 'blades' | 'arcs' | 'runes'
   | 'petals' | 'spores' | 'blood' | 'souls' | 'rays' | 'shields' | 'teeth' | 'chimes'
-  | 'sparks' | 'steam' | 'facets' | 'tracks' | 'stoneChips';
+  | 'sparks' | 'steam' | 'facets' | 'rigging' | 'filings' | 'tracks' | 'crescent' | 'stoneChips';
 export interface SkillBurstProfile {
   motif: BurstMotif;
   motion: 'out' | 'in' | 'orbit';

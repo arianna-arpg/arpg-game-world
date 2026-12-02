@@ -1172,8 +1172,28 @@ export class Renderer {
     for (const field of world.mechanicFields()) {
       if (this.companionCuePointVisible(field.pos, field.tier, world)) drawMechanicField(ctx, field, world.time);
     }
-    drawMagicPackEffects(this.ctx, world.magicPackEffects, world.time);
-    drawEliteAffixEffects(this.ctx, world.eliteEffects, world.time);
+    const affixVis = {
+      pointVisible: (x: number, y: number, tier: number) => this.companionCuePointVisible({ x, y }, tier, world),
+      actorAlpha: (actorId: number | undefined, x: number, y: number, tier = 0) => {
+        let a = actorId !== undefined ? world.actorById(actorId) : undefined;
+        if (a && (a.tier !== tier || Math.abs(a.pos.x - x) > 4 || Math.abs(a.pos.y - y) > 4)) a = undefined;
+        if (!a) {
+          a = world.actors.find(b => !b.dead && b.tier === tier && Math.abs(b.pos.x - x) < 2 && Math.abs(b.pos.y - y) < 2);
+        }
+        if (a) {
+          if (a.dead || !this.anatomyCueVisible(a, world)) return 0;
+          let mul = 1;
+          if (a.sheet.get('invisible') > 0) mul = 0.3;
+          else if (concealmentActive(a, world.time) || a.sheet.get('detectability') < 1) mul = 0.55;
+          if (a !== world.player) mul *= 1 - this.sightVeil.actorShade(a, this.frameDt);
+          return mul;
+        }
+        return 1 - this.sightVeil.occludedAt({ x, y });
+      },
+      view: { x: this.cam.x, y: this.cam.y, w: vw, h: vh },
+    };
+    drawMagicPackEffects(this.ctx, world.magicPackEffects, world.time, affixVis);
+    drawEliteAffixEffects(this.ctx, world.eliteEffects, world.time, affixVis);
     // TRACK WARN ARCS: the approach telegraph — with the un-exploded discs,
     // under actors, sampling the riders' ACTUAL future along their lanes.
     if (world.tracks.length && !VIS_ABLATE.has('tracks')) {

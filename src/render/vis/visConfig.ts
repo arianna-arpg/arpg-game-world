@@ -8,6 +8,9 @@
 import { DAMAGE_COLOR } from '../../engine/stats';
 
 export const VIS_CFG = {
+  /** Alternating footfalls inside the rare's host-provided rush footprint. */
+  rushTracks: { minStride:18, strideRadius:.85, sizeRadius:.28, maxSize:7.5, offsetRadius:.26,
+    previewAlpha:.58, pressedAlpha:.94 },
   /** Shoulder seals fill the flanks in body-radius units. */
   statusSeals: { rowsPerSide:3, top:-1.06, shoulder:.64, flank:1.08, rowGap:.76, columnGap:.88 },
   /** Compact Life-adjacent debuffs; one detailed readout only while hovered. */

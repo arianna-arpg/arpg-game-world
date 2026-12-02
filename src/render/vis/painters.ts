@@ -1,3 +1,4 @@
+import { drawIronBrazier } from './ironBrazier';
 import { paintRockFaceEntrance } from './rockFaceEntrance';
 import { paintWaterSurface } from './waterSurface';
 // ---------------------------------------------------------------------------
@@ -3438,10 +3439,11 @@ const caveMouth: GroupPainter = (env, group, def) => {
  *  pools against a wall instead of melting into or through it. */
 const campfire: GroupPainter = (env, group, def) => {
   const { ctx, world, time, theme } = env;
-  const p = (def.params ?? {}) as { bowl?: boolean; flame?: ColorSpec; cold?: boolean };
+  const p = (def.params ?? {}) as { bowl?: boolean; flame?: ColorSpec; fuel?: ColorSpec; cold?: boolean };
   // FLAME family: one param retints the whole fire (halo, licks, core, embers)
   // — soulfire braziers, witch-lights. Unset = the classic warm hexes verbatim.
   const fl = p.flame ? resolveColor(p.flame, theme) : null;
+  const fuel = p.fuel ? resolveColor(p.fuel, theme) : undefined;
   const F = (dflt: string, lift: number): string => (fl ? shade(fl, lift) : dflt);
   for (const o of group) {
     const R = o.radius;
@@ -3453,19 +3455,8 @@ const campfire: GroupPainter = (env, group, def) => {
     // (the Unsealing), a doused camp: the same kind, one word.
     if (p.cold) {
       if (p.bowl) {
-        ctx.fillStyle = '#1c1a18';
-        ctx.beginPath(); ctx.arc(o.pos.x, o.pos.y, R * 1.02, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#4a4440';
-        ctx.lineWidth = Math.max(2, R * 0.22);
-        ctx.beginPath(); ctx.arc(o.pos.x, o.pos.y, R * 0.92, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = '#5c5650';
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2 + 0.3;
-          ctx.beginPath();
-          ctx.arc(o.pos.x + Math.cos(a) * R * 0.92, o.pos.y + Math.sin(a) * R * 0.92,
-            R * 0.09, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        drawIronBrazier(ctx,o.pos.x,o.pos.y,R,null,time,seed%53);
+        continue;
       }
       ctx.fillStyle = '#2a2724';
       ctx.beginPath(); ctx.arc(o.pos.x, o.pos.y, R * 0.6, 0, Math.PI * 2); ctx.fill();
@@ -3488,53 +3479,40 @@ const campfire: GroupPainter = (env, group, def) => {
     ctx.fill();
     ctx.restore();
     if (p.bowl) {
-      // The brazier: an iron fire-bowl — dark basin, riveted rim.
-      ctx.fillStyle = '#1c1a18';
-      ctx.beginPath(); ctx.arc(o.pos.x, o.pos.y, R * 1.02, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#4a4440';
-      ctx.lineWidth = Math.max(2, R * 0.22);
-      ctx.beginPath(); ctx.arc(o.pos.x, o.pos.y, R * 0.92, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#5c5650';
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + 0.3;
-        ctx.beginPath();
-        ctx.arc(o.pos.x + Math.cos(a) * R * 0.92, o.pos.y + Math.sin(a) * R * 0.92,
-          R * 0.09, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
-      // The fire-ring: tone-jittered stones, each its own shape and set.
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2 + hash01(i, seed) * 0.5;
-        const sr = R * (0.17 + hash01(i, seed + 3) * 0.09);
-        const sx = o.pos.x + Math.cos(a) * R * 0.98, sy = o.pos.y + Math.sin(a) * R * 0.98;
-        ctx.fillStyle = shade('#6a6058', (hash01(i, seed + 5) - 0.5) * 0.3);
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, sr * 1.2, sr, a, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = withAlpha('#241f1a', 0.7);
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-      // Char bed + crossed logs, ember cracks glowing along them.
-      ctx.fillStyle = '#241d16';
-      ctx.beginPath(); ctx.arc(o.pos.x, o.pos.y, R * 0.72, 0, Math.PI * 2); ctx.fill();
-      ctx.lineCap = 'round';
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI + 0.35 + hash01(i, seed + 9) * 0.3;
-        ctx.strokeStyle = '#3a2c1e';
-        ctx.lineWidth = Math.max(2.5, R * 0.2);
-        ctx.beginPath();
-        ctx.moveTo(o.pos.x - Math.cos(a) * R * 0.58, o.pos.y - Math.sin(a) * R * 0.58);
-        ctx.lineTo(o.pos.x + Math.cos(a) * R * 0.58, o.pos.y + Math.sin(a) * R * 0.58);
-        ctx.stroke();
-        ctx.strokeStyle = withAlpha(F('#ff6a2a', -0.08), 0.4 + 0.4 * flick);
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(o.pos.x - Math.cos(a) * R * 0.3, o.pos.y - Math.sin(a) * R * 0.3);
-        ctx.lineTo(o.pos.x + Math.cos(a) * R * 0.34, o.pos.y + Math.sin(a) * R * 0.34);
-        ctx.stroke();
-      }
+      drawIronBrazier(ctx,o.pos.x,o.pos.y,R,fl ?? '#ff993d',time,seed%53,fuel);
+      continue;
+    }
+    // The fire-ring: tone-jittered stones, each its own shape and set.
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + hash01(i, seed) * 0.5;
+      const sr = R * (0.17 + hash01(i, seed + 3) * 0.09);
+      const sx = o.pos.x + Math.cos(a) * R * 0.98, sy = o.pos.y + Math.sin(a) * R * 0.98;
+      ctx.fillStyle = shade('#6a6058', (hash01(i, seed + 5) - 0.5) * 0.3);
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, sr * 1.2, sr, a, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = withAlpha('#241f1a', 0.7);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    // Char bed + crossed logs, ember cracks glowing along them.
+    ctx.fillStyle = '#241d16';
+    ctx.beginPath(); ctx.arc(o.pos.x, o.pos.y, R * 0.72, 0, Math.PI * 2); ctx.fill();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI + 0.35 + hash01(i, seed + 9) * 0.3;
+      ctx.strokeStyle = '#3a2c1e';
+      ctx.lineWidth = Math.max(2.5, R * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(o.pos.x - Math.cos(a) * R * 0.58, o.pos.y - Math.sin(a) * R * 0.58);
+      ctx.lineTo(o.pos.x + Math.cos(a) * R * 0.58, o.pos.y + Math.sin(a) * R * 0.58);
+      ctx.stroke();
+      ctx.strokeStyle = withAlpha(F('#ff6a2a', -0.08), 0.4 + 0.4 * flick);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(o.pos.x - Math.cos(a) * R * 0.3, o.pos.y - Math.sin(a) * R * 0.3);
+      ctx.lineTo(o.pos.x + Math.cos(a) * R * 0.34, o.pos.y + Math.sin(a) * R * 0.34);
+      ctx.stroke();
     }
     // The flame: petal licks wheeling round a molten core (top-down).
     for (let i = 0; i < 5; i++) {

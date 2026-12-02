@@ -140,6 +140,8 @@ export type MagicPackVisual = {
   /** Optional warning tether from a remote footprint to its actual caster. */
   sourceX?: number; sourceY?: number;
   sub?: string;
+  fx?: string;
+  actorId?: number;
 };
 export interface MagicPackContext {
   dormant?(a: Actor): boolean;
@@ -150,10 +152,20 @@ export interface MagicPackContext {
   hit(a: Actor, skill: string, victim: Actor, dmgMult?: number): void;
   walkable?(x: number, y: number, radius: number, tier: number): Vec2;
   fireProjectile?(caster: Actor, skill: string, angle: number): void;
-  spawnProp?(owner: Actor, opts: { name: string; pos: Vec2; radius: number; color: string; plies: number; anchored?: boolean; onStruck?: (attacker: Actor, prop: Actor) => void }): Actor;
+  spawnProp?(owner: Actor, opts: {
+    name: string; pos: Vec2; radius: number; color: string; plies: number;
+    anchored?: boolean; look?: string; material?: Actor['material'];
+    onStruck?: (attacker: Actor, prop: Actor) => void;
+  }): Actor;
   spawnMonster?(defId: string, level: number, team: Actor['team'], pos: Vec2, tier: number): Actor | null;
   killSilent?(a: Actor): void;
   grantPlayerSigilBuff?(player: Actor): void;
+  flash?(pos: Vec2, radius: number, color: string, tier: number, opts?: {
+    skill?: string;
+    moment?: import('../data/worldMoments').WorldMoment;
+    innerRadius?: number;
+    life?: number;
+  }): void;
 }
 
 function active(a: Actor): boolean {
@@ -340,6 +352,14 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
               mod('moveSpeed', 'increased', 0.18),
             ]);
           }
+          if (engaged && !ctx.dormant?.(a)) {
+            visuals.push({
+              kind: 'halo', pack: packId, color: def.color,
+              ax: a.pos.x, ay: a.pos.y, bx: a.pos.x, by: a.pos.y,
+              width: 2.2, warning: false, progress: 1, tier: a.tier,
+              radius: a.radius + 9, sub: 'packBuff',
+            });
+          }
         } else a.sheet.removeSource('magicPack:packBuff');
       }
     }
@@ -518,7 +538,10 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
           pod.left -= Math.max(0, dt);
           // Opposing hero/ally foot-overlap snuffs/intercepts the pod!
           const stomped = allFoes.some(v => !v.isMinion() && v.tier === pod.tier && gap(v.pos, pod) <= stompR + v.radius);
-          if (stomped) continue;
+          if (stomped) {
+            ctx.flash?.({ x: pod.x, y: pod.y }, stompR, '#9ee6b8', pod.tier, { moment: 'sporesChips' });
+            continue;
+          }
           const tgtMember = pod.targetSlot !== undefined ? group.find(b => slot(b) === pod.targetSlot && b.tier === pod.tier) : undefined;
           if ((pod.mode === 'soulTravel' || pod.mode === 'shadowReturn') && tgtMember && dt > 0) {
             const spd = podSpec.speed ?? 125;
@@ -533,8 +556,10 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
             if (pod.mode === 'allyCatch') {
               if (group.some(b => b.tier === pod.tier && gap(b.pos, pod) <= pod.radius + b.radius)) {
                 state.packBuffLeft = podSpec.buffSec ?? 5.5;
+                ctx.flash?.({ x: pod.x, y: pod.y }, pod.radius, def.color, pod.tier, { moment: 'kindle' });
               }
             } else if (pod.mode === 'hazardPop' && podSpec.skill) {
+              ctx.flash?.({ x: pod.x, y: pod.y }, pod.radius, def.color, pod.tier, { skill: podSpec.skill });
               const caster = group.find(b => b.tier === pod.tier) ?? group[0];
               for (const v of foesOf(caster)) {
                 if (v.tier === pod.tier && gap(v.pos, pod) <= pod.radius + v.radius && ctx.clear(pod, v.pos, pod.tier)) {
@@ -547,11 +572,13 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
                 tgtMember.pliesMax = Math.max(tgtMember.pliesMax, podSpec.pliesGrant);
                 tgtMember.plies = Math.min(tgtMember.pliesMax, tgtMember.plies + podSpec.pliesGrant);
               }
+              ctx.flash?.(tgtMember.pos, tgtMember.radius + 16, def.color, pod.tier, { moment: 'healed' });
             } else if (pod.mode === 'reviveHusk' && pod.defId && ctx.spawnMonster) {
               const risen = ctx.spawnMonster(pod.defId, pod.level ?? group[0].level, 'enemy', { x: pod.x, y: pod.y }, pod.tier);
               if (risen) {
                 risen.noBounty = true;
                 risen.life = Math.max(1, risen.maxLife() * 0.35);
+                ctx.flash?.({ x: pod.x, y: pod.y }, pod.radius, def.color, pod.tier, { moment: 'corpsesRaised' });
               }
             } else if (pod.mode === 'shadowReturn' && tgtMember && !tgtMember.shellGuard) {
               const max = Math.max(15, Math.round(tgtMember.maxLife() * 0.45));
@@ -559,6 +586,7 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
                 side: 'all', arcDeg: 360, max, pool: max, regenDelay: 99, regenRate: 0,
                 lastHitAt: -999, broken: false, color: def.color, fromAura: '__magicPack',
               };
+              ctx.flash?.(tgtMember.pos, tgtMember.radius + 16, def.color, pod.tier, { moment: 'wardBirth' });
             }
             continue;
           }
@@ -595,9 +623,11 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
           if (heroIn) sig.playerDwell += Math.max(0, dt);
           if (sig.playerDwell >= 1.0) {
             ctx.grantPlayerSigilBuff?.(heroIn!);
+            ctx.flash?.({ x: sig.x, y: sig.y }, sig.radius, '#7ef7b8', sig.tier, { moment: 'shrineBlessing' });
             state.sigil = undefined;
           } else if (sig.left <= 0) {
             state.packBuffLeft = 6.0;
+            ctx.flash?.({ x: sig.x, y: sig.y }, sig.radius, def.color, sig.tier, { moment: 'altarAnswers' });
             state.sigil = undefined;
           } else {
             visuals.push({
@@ -620,6 +650,7 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
             const bState: BilliardInstance = { propId: 0, left: fo.duration, total: fo.duration, radius: fo.radius, punted: false, vx: 0, vy: 0 };
             const prop = ctx.spawnProp(group[0], {
               name: 'Cinder-Sphere', pos: pt, radius: 12, color: def.color, plies: 3, anchored: false,
+              look: 'construct_sun', material: 'ember',
               onStruck: (atk, self) => {
                 if (atk.team === group[0].team) return;
                 const ang = Math.atan2(self.pos.y - atk.pos.y, self.pos.x - atk.pos.x);
@@ -643,6 +674,7 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
             if (group.some(m => gap(m.pos, activeProp.pos) <= m.radius + activeProp.radius + 14)) b.left = 0;
           }
           if (b.left <= 0) {
+            ctx.flash?.(activeProp.pos, b.radius, b.punted ? '#88ff99' : def.color, activeProp.tier, { skill: fo.skill });
             if (b.punted) {
               const ownerDmg = Math.max(1, group[0].sheet.get('damage'));
               for (const m of group) {
@@ -668,7 +700,10 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
           const cx = group.reduce((s, m) => s + m.pos.x, 0) / group.length;
           const cy = group.reduce((s, m) => s + m.pos.y, 0) / group.length;
           const pt = ctx.walkable ? ctx.walkable(cx, cy, 13, group[0].tier) : { x: cx, y: cy };
-          const prism = ctx.spawnProp(group[0], { name: 'Triad Prism', pos: pt, radius: 13, color: def.color, plies: 3, anchored: true });
+          const prism = ctx.spawnProp(group[0], {
+            name: 'Triad Prism', pos: pt, radius: 13, color: def.color, plies: 3, anchored: true,
+            look: 'starfall_prism', material: 'crystal',
+          });
           byId.set(prism.id, prism);
           state.prismPropId = prism.id;
           state.prismAngle = 0;
@@ -717,6 +752,7 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
           state.sniper.left -= elapsed;
           if (state.sniper.left <= 0 && elapsed > 0) {
             ctx.hit(shooter, sn.skill, tgt);
+            ctx.flash?.(tgt.pos, 22, def.color, shooter.tier, { skill: sn.skill });
             state.sniper = undefined; state.auxLeft = sn.cooldown;
           } else {
             visuals.push({
@@ -753,6 +789,7 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
               ? ctx.walkable(state.vault.destX, state.vault.destY, leaper.radius, leaper.tier)
               : { x: state.vault.destX, y: state.vault.destY };
             leaper.pos.x = dest.x; leaper.pos.y = dest.y;
+            ctx.flash?.(dest, vl.radius, def.color, leaper.tier, { skill: vl.skill });
             for (const v of foesOf(leaper)) {
               if (gap(v.pos, dest) <= vl.radius + v.radius) ctx.hit(leaper, vl.skill, v);
             }
@@ -796,6 +833,7 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
             (holder.hitObservers ??= new Map()).set('magicPack:retort', (atk: Actor, _pkt: import('./damage').DamagePacket, res: import('./damage').HitResult) => {
               if (!res.evaded && atk.team !== holder.team && state.retort && !state.retort.struck) {
                 state.retort.struck = true;
+                ctx.flash?.(holder.pos, rt.radius, def.color, holder.tier, { skill: rt.skill });
                 for (const v of foesOf(holder)) {
                   if (gap(v.pos, holder.pos) <= rt.radius + v.radius) ctx.hit(holder, rt.skill, v);
                 }
@@ -805,7 +843,10 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
           state.retort.left -= elapsed;
           if (state.retort.left <= 0 || state.retort.struck) {
             holder.hitObservers?.delete('magicPack:retort');
-            if (!state.retort.struck) holder.applyStatus('stun', 0, 1.2, 'resonant_fizzle');
+            if (!state.retort.struck) {
+              holder.applyStatus('stun', 0, 1.2, 'resonant_fizzle');
+              ctx.flash?.(holder.pos, holder.radius + 14, def.color, holder.tier, { moment: 'puzzleFalter' });
+            }
             state.retort = undefined; state.auxLeft = rt.cooldown;
           } else {
             visuals.push({
@@ -915,12 +956,15 @@ export function stepMagicPackMechanics(actors: readonly Actor[], dt: number, ctx
             const ax = a.pos.x, ay = a.pos.y;
             a.pos.x = b.pos.x; a.pos.y = b.pos.y;
             b.pos.x = ax; b.pos.y = ay;
+            ctx.flash?.(a.pos, a.radius + 12, def.color, a.tier, { moment: 'decoySwap' });
+            ctx.flash?.(b.pos, b.radius + 12, def.color, b.tier, { moment: 'decoySwap' });
             state.swap = undefined; state.auxLeft = sw.cooldown;
           } else {
             visuals.push({
               kind: 'mend', pack: packId, color: def.color,
               ax: a.pos.x, ay: a.pos.y, bx: b.pos.x, by: b.pos.y,
               width: 2.5, warning: true, progress: 1 - state.swap.left / sw.warning, tier: a.tier,
+              sub: 'swap',
             });
           }
         }

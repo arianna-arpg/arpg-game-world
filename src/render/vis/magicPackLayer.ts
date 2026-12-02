@@ -1,13 +1,52 @@
 import type { Actor } from '../../engine/actor';
 import type { MagicPackVisual } from '../../engine/magicPackMechanics';
 import { MAGIC_PACK_CFG, MAGIC_PACKS } from '../../data/magicPacks';
+import { fieldProfile } from '../../data/skillAreaVisuals';
+import type { AffixLayerVisibility } from './eliteAffixLayer';
+import { drawSkillMark } from './skillBurstVoice';
+
+function packRowInView(
+  row: MagicPackVisual,
+  view?: { x: number; y: number; w: number; h: number },
+): boolean {
+  if (!view) return true;
+  const pad = (row.radius ?? 48) + 48;
+  let minX = Math.min(row.ax, row.bx), maxX = Math.max(row.ax, row.bx);
+  let minY = Math.min(row.ay, row.by), maxY = Math.max(row.ay, row.by);
+  if (row.cx !== undefined && row.cy !== undefined) {
+    minX = Math.min(minX, row.cx); maxX = Math.max(maxX, row.cx);
+    minY = Math.min(minY, row.cy); maxY = Math.max(maxY, row.cy);
+  }
+  if (row.points) for (const p of row.points) {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+  }
+  return maxX + pad >= view.x && minX - pad <= view.x + view.w
+    && maxY + pad >= view.y && minY - pad <= view.y + view.h;
+}
 
 /** Both warning and hurt surfaces are host geometry. Cosmetic flow never
  * changes the tested width, endpoints, angle or timing. */
-export function drawMagicPackEffects(ctx: CanvasRenderingContext2D, rows: readonly MagicPackVisual[], time: number): void {
+export function drawMagicPackEffects(
+  ctx: CanvasRenderingContext2D,
+  rows: readonly MagicPackVisual[],
+  time: number,
+  vis?: AffixLayerVisibility,
+): void {
+  if (!rows.length) return;
   ctx.save(); ctx.lineCap = 'round';
   const circles = new Set<string>();
   for (const row of rows) {
+    if (vis) {
+      const visA = vis.pointVisible(row.ax, row.ay, row.tier);
+      const visB = vis.pointVisible(row.bx, row.by, row.tier);
+      const visP = row.points?.some(p => vis.pointVisible(p.x, p.y, row.tier)) ?? false;
+      if (!visA && !visB && !visP) continue;
+      if (!packRowInView(row, vis.view)) continue;
+    }
+    const personal = row.kind === 'halo' || row.sub === 'lantern' || row.actorId !== undefined;
+    const bodyAlpha = personal && vis?.actorAlpha ? vis.actorAlpha(row.actorId, row.ax, row.ay, row.tier) : 1;
+    if (bodyAlpha <= 0.02) continue;
     ctx.strokeStyle = ctx.fillStyle = row.color;
     ctx.setLineDash([]);
     if (row.kind === 'sigil') {
@@ -15,16 +54,16 @@ export function drawMagicPackEffects(ctx: CanvasRenderingContext2D, rows: readon
       const isLantern = row.sub === 'lantern';
       ctx.beginPath();
       ctx.arc(row.ax, row.ay, r, 0, Math.PI * 2);
-      ctx.globalAlpha = isLantern ? 0.08 : 0.09 + row.progress * 0.1;
+      ctx.globalAlpha = (isLantern ? 0.08 : 0.09 + row.progress * 0.1) * bodyAlpha;
       ctx.fill();
       ctx.lineWidth = isLantern ? 2.2 : 2;
       ctx.setLineDash(isLantern ? [10, 5] : [7, 5]);
-      ctx.globalAlpha = isLantern ? 0.62 : 0.55;
+      ctx.globalAlpha = (isLantern ? 0.62 : 0.55) * bodyAlpha;
       ctx.stroke();
       ctx.setLineDash([]);
       if (!isLantern) {
         ctx.lineWidth = 3.5;
-        ctx.globalAlpha = 0.9;
+        ctx.globalAlpha = 0.9 * bodyAlpha;
         ctx.beginPath();
         ctx.arc(row.ax, row.ay, r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, row.progress));
         ctx.stroke();
@@ -60,7 +99,7 @@ export function drawMagicPackEffects(ctx: CanvasRenderingContext2D, rows: readon
     if (row.kind === 'halo') {
       const r = row.radius ?? 24;
       ctx.lineWidth = row.sub === 'bell' ? 3.5 : 2.2;
-      ctx.globalAlpha = row.sub === 'bell' ? 0.88 : 0.72;
+      ctx.globalAlpha = (row.sub === 'bell' ? 0.88 : 0.72) * bodyAlpha;
       ctx.beginPath();
       ctx.arc(row.ax, row.ay, r, 0, Math.PI * 2);
       ctx.stroke();
@@ -99,7 +138,24 @@ export function drawMagicPackEffects(ctx: CanvasRenderingContext2D, rows: readon
       ctx.globalAlpha = row.warning ? 0.65 + row.progress * 0.3 : 1 - row.progress * 0.65; ctx.stroke();
       ctx.setLineDash([]); ctx.lineWidth = 3;
       for (const p of row.points ?? [{ x: row.ax, y: row.ay }]) {
-        ctx.beginPath(); ctx.arc(p.x, p.y, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (row.warning ? row.progress : 1)); ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, p.y, row.innerRadius ? row.innerRadius + ((row.radius ?? row.innerRadius) - row.innerRadius) * .66 : 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (row.warning ? row.progress : 1)); ctx.stroke();
+      }
+      if (!row.warning && row.fx) {
+        const prof = fieldProfile(row.fx);
+        if (prof) {
+          const n = Math.min(8, Math.max(4, prof.count));
+          const rad = row.radius ? (row.innerRadius ? (row.innerRadius + row.radius) * 0.5 : row.radius * (0.35 + row.progress * 0.52)) : 32;
+          ctx.lineWidth = 1.6;
+          ctx.globalAlpha = 0.85 * (1 - row.progress);
+          for (let i = 0; i < n; i++) {
+            const ang = (Math.PI * 2 * i) / n + (prof.motion === 'orbit' ? row.progress * 1.4 : 0);
+            ctx.save();
+            ctx.translate(row.ax + Math.cos(ang) * rad, row.ay + Math.sin(ang) * rad);
+            ctx.rotate(ang + (prof.motion === 'in' ? Math.PI : 0));
+            drawSkillMark(ctx, i % 3 === 2 && prof.echo ? prof.echo : prof.motif, 5.5, row.progress);
+            ctx.restore();
+          }
+        }
       }
       continue;
     }
@@ -108,6 +164,21 @@ export function drawMagicPackEffects(ctx: CanvasRenderingContext2D, rows: readon
       ctx.setLineDash(row.warning ? [6, 4] : []);
       ctx.beginPath(); ctx.moveTo(row.ax, row.ay); ctx.lineTo(row.bx, row.by); ctx.stroke();
       ctx.setLineDash([]);
+      if (row.sub === 'swap') {
+        const ang = Math.atan2(row.by - row.ay, row.bx - row.ax);
+        for (const [endX, endY, dir] of [[row.ax, row.ay, ang], [row.bx, row.by, ang + Math.PI]] as const) {
+          ctx.beginPath();
+          ctx.arc(endX, endY, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (row.warning ? row.progress : 1));
+          ctx.stroke();
+          const hx = endX + Math.cos(dir) * 28, hy = endY + Math.sin(dir) * 28;
+          ctx.beginPath();
+          ctx.moveTo(hx - Math.cos(dir - 0.55) * 8, hy - Math.sin(dir - 0.55) * 8);
+          ctx.lineTo(hx, hy);
+          ctx.lineTo(hx - Math.cos(dir + 0.55) * 8, hy - Math.sin(dir + 0.55) * 8);
+          ctx.stroke();
+        }
+        continue;
+      }
       for (let i = 0; i < 3; i++) {
         const t = (time * 0.7 + i / 3) % 1;
         ctx.beginPath(); ctx.arc(row.ax + (row.bx - row.ax) * t, row.ay + (row.by - row.ay) * t, 3, 0, Math.PI * 2); ctx.fill();

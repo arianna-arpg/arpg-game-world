@@ -35,7 +35,7 @@ export interface SkillFieldProfile {
   /** Authored concentric bands retained when a nova becomes a placed impact. */
   rings?: number;
   /** Windblown crystals and landing splinters, shared by fields and their impacts. */
-  blizzard?: { streaks: number; shards: number; wind: number };
+  blizzard?: { streaks: number; shards: number; wind: number; formation?: 'ranks' };
   /** A vertical flame column above an honest circular ground footprint. */
   column?: true;
   motif: BurstMotif;
@@ -339,7 +339,7 @@ export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
   primeval_venom_well: f('spores','spiral','in',8,'teeth'),
   primeval_upheaval: f('cracks','spokes','rise',10,'teeth'),
   titan_caldera: f('flame','rings','rise',10,'cracks'),
-  titan_whiteout: { ...f('ice','spiral','orbit',10,'arcs'), blizzard: { streaks: 9, shards: 8, wind: .85 } },
+  titan_whiteout: { ...f('ice','spiral','orbit',10,'arcs'), blizzard: { streaks: 9, shards: 8, wind: .85, formation: 'ranks' } },
   sovereign_rimeheart: f('ice','lattice','in',8,'shields'),
   sovereign_stormcrown: f('sparks','rings','orbit',8,'shields'),
   flask_volatile_bomb: f('sparks','scatter','out',5,'flame'),

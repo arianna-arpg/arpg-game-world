@@ -150,6 +150,8 @@ export interface EliteAffixVisual {
   /** Optional directional angle (rush arrows, parry arcs, eclipse phases). */
   angle?: number;
   sub?: string;
+  /** Optional body anchor for stealth/sight-veil fade on personal cues. */
+  actorId?: number;
 }
 
 interface PendingMark {
@@ -173,6 +175,8 @@ interface PendingMark {
   holdCaster?: boolean;
   castX?: number;
   castY?: number;
+  /** Locked aim before terrain clips the charge. bx/by carry the reachable end. */
+  rushAim?: Vec2;
   originX?: number;
   originY?: number;
 }
@@ -264,11 +268,22 @@ export interface EliteAffixContext {
   fireProjectile(caster: Actor, skillId: string, angle: number, dmgMult?: number): void;
   placeZone(caster: Actor, skillId: string, at: Vec2, dmgMult?: number): void;
   slowEnemyProjectilesIn(owner: Actor, center: Vec2, radius: number, factor: number): void;
-  spawnProp(owner: Actor, opts: { name: string; pos: Vec2; radius: number; color: string; plies: number; anchored?: boolean; onStruck?: (attacker: Actor, prop: Actor) => void }): Actor;
+  spawnProp(owner: Actor, opts: {
+    name: string; pos: Vec2; radius: number; color: string; plies: number;
+    anchored?: boolean; look?: string; material?: Actor['material'];
+    onStruck?: (attacker: Actor, prop: Actor) => void;
+  }): Actor;
   spawnMonster(defId: string, level: number, team: Actor['team'], pos: Vec2, tier: number): Actor | null;
   killSilent(a: Actor): void;
   killCredited(a: Actor, killer: Actor): void;
   grantPlayerShrineBuff(player: Actor): void;
+  flash?(pos: Vec2, radius: number, color: string, tier: number, opts?: {
+    skill?: string;
+    moment?: import('../data/worldMoments').WorldMoment;
+    innerRadius?: number;
+    seg?: { ax: number; ay: number; bx: number; by: number };
+    life?: number;
+  }): void;
 }
 
 export function freshEliteRuntime(): EliteRuntimeState {
@@ -728,6 +743,7 @@ export function eliteAffixLinks(actors: readonly Actor[], view: Vec2, limit: num
   }), view).slice(0, Math.max(0, limit));
 }
 
+const GRAVITON_CORE_RADIUS = 20;
 const gap = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Host-authoritative tick across all active EliteAffixes. */
@@ -754,6 +770,9 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         f.movementTether.point = { ...leader!.pos };
         f.movementTether.tier = leader!.tier;
       }
+    }
+    if (!f.dead && !f.owner && f.team === 'enemy' && f.sheet.hasSource('eliteAffix:heir_crown') && !ctx.dormant?.(f)) {
+      visuals.push({ kind: 'halo', color: '#f2c14e', tier: f.tier, x: f.pos.x, y: f.pos.y, radius: f.radius + 10, sub: 'armed' });
     }
   }
 
@@ -789,6 +808,26 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
     let holdFeet = false;
 
     if (st.retaliateReadyAt > 0) st.retaliateReadyAt = Math.max(0, st.retaliateReadyAt - actorDt);
+    if (st.martyrDecayLeft > 0) {
+      st.martyrDecayLeft -= Math.max(0, dt);
+      if (st.martyrDecayLeft <= 0) {
+        st.martyrStacks = 0;
+        a.sheet.removeSource('eliteAffix:martyr:stacks');
+      } else if (!isAsleep && st.martyrStacks > 0) {
+        visuals.push({ kind: 'halo', color: '#ff785a', tier: a.tier, x: a.pos.x, y: a.pos.y, radius: a.radius + 10, sub: 'hot' });
+      }
+    }
+    if (st.devourBuffLeft > 0) {
+      st.devourBuffLeft -= Math.max(0, dt);
+      if (st.devourBuffLeft <= 0) {
+        a.sheet.removeSource('eliteAffix:usurperClaim');
+        for (const sName of a.sheet.sourceNames()) {
+          if (sName.endsWith(':devourBuff')) a.sheet.removeSource(sName);
+        }
+      } else if (!isAsleep) {
+        visuals.push({ kind: 'halo', color: '#f5cb5c', tier: a.tier, x: a.pos.x, y: a.pos.y, radius: a.radius + 10, sub: 'armed' });
+      }
+    }
 
     for (const id of a.eliteAffixes) {
       const def = ELITE_AFFIXES[id];
@@ -835,9 +874,11 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         const waived = !!def.dome.litWaiver && a.statuses.some(s => s.id === 'burn' || s.id === 'shock' || s.id === 'sunscorched');
         if (!waived) {
           if (def.dome.projSlow) ctx.slowEnemyProjectilesIn(a, a.pos, def.dome.radius, def.dome.projSlow);
+          const eyeMark = def.id === 'eye_of_the_storm' ? st.marks.find(m => m.affixId === id) : undefined;
           visuals.push({
             kind: 'dome', color: def.dome.color, tier: a.tier, x: a.pos.x, y: a.pos.y,
             radius: def.dome.radius, sub: def.dome.litWaiver ? 'veil' : 'dome',
+            ...(eyeMark ? { progress: clamp(1 - eyeMark.left / Math.max(0.01, eyeMark.total), 0, 1) } : {}),
           });
         }
       }
@@ -897,7 +938,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
             });
           }
         }
-        if (st.actionCount === def.cadence.everyActions - 1) {
+        if (!isAsleep && st.actionCount === def.cadence.everyActions - 1) {
           visuals.push({ kind: 'halo', color: def.color, tier: a.tier, x: a.pos.x, y: a.pos.y, radius: a.radius + 10, sub: 'armed' });
         }
       }
@@ -969,6 +1010,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
           };
           const prop = ctx.spawnProp(a, {
             name: 'Cinder-Seed', pos: mid, radius: 12, color: def.color, plies: 3, anchored: false,
+            look: 'construct_sun', material: 'ember',
             onStruck: (attacker, self) => {
               if (attacker.team === a.team) return;
               const ang = Math.atan2(self.pos.y - attacker.pos.y, self.pos.x - attacker.pos.x);
@@ -996,18 +1038,10 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         if (cmd.leaderWardMods?.length) {
           if (nearKin.length > 0) {
             if (!a.sheet.getSourceMods(`eliteAffix:${id}:ward`)) a.sheet.setSource(`eliteAffix:${id}:ward`, cmd.leaderWardMods);
-            visuals.push({ kind: 'halo', color: '#64a8ff', tier: a.tier, x: a.pos.x, y: a.pos.y, radius: a.radius + 9, sub: 'ward' });
+            if (!isAsleep) visuals.push({ kind: 'halo', color: '#64a8ff', tier: a.tier, x: a.pos.x, y: a.pos.y, radius: a.radius + 9, sub: 'ward' });
           } else if (a.sheet.getSourceMods(`eliteAffix:${id}:ward`)) {
             a.sheet.removeSource(`eliteAffix:${id}:ward`);
           }
-        }
-        if (st.martyrDecayLeft > 0) {
-          st.martyrDecayLeft -= Math.max(0, dt);
-          if (st.martyrDecayLeft <= 0) { st.martyrStacks = 0; a.sheet.removeSource('eliteAffix:martyr:stacks'); }
-        }
-        if (st.devourBuffLeft > 0) {
-          st.devourBuffLeft -= Math.max(0, dt);
-          if (st.devourBuffLeft <= 0) a.sheet.removeSource(`eliteAffix:${id}:devourBuff`);
         }
         if (cmd.devour && engaged && lifeFrac <= cmd.devour.belowLife && nearKin.length > 0) {
           st.timers[id + ':devour'] = (st.timers[id + ':devour'] ?? 3) - step;
@@ -1119,6 +1153,8 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
               const prop = ctx.spawnProp(a, {
                 name: isTotem ? 'Ward Totem' : 'Storm Pylon', pos: spot, radius: 13,
                 color: def.color, plies: cyc.plies ?? 3, anchored: true,
+                look: isTotem ? 'construct_totem' : 'construct_pylon',
+                material: isTotem ? 'wood' : 'metal',
                 onStruck: (_atk, self) => {
                   if (isTotem && self.life <= 0 && !a.dead) {
                     a.applyStatus('stun', 0, 1.1, 'totem_shatter');
@@ -1182,8 +1218,16 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
             } else if (cyc.kind === 'ricochet' && cyc.skill) {
               const baseAng = Math.atan2(nearest.pos.y - a.pos.y, nearest.pos.x - a.pos.x);
               const cnt = cyc.count ?? 3;
-              for (let k = 0; k < cnt; k++) {
-                ctx.fireProjectile(a, cyc.skill, baseAng + (k - (cnt - 1) / 2) * 0.28, 1);
+              if (cyc.warning > 0) {
+                st.marks.push({
+                  affixId: id, kind: 'thorn', x: a.pos.x, y: a.pos.y, radius: a.radius + 14,
+                  left: cyc.warning, total: cyc.warning, skill: cyc.skill, color: def.color,
+                  angle: baseAng, count: cnt, spread: 0.28,
+                });
+              } else {
+                for (let k = 0; k < cnt; k++) {
+                  ctx.fireProjectile(a, cyc.skill, baseAng + (k - (cnt - 1) / 2) * 0.28, 1);
+                }
               }
             }
           }
@@ -1198,7 +1242,10 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         } else if (ks.kind === 'chrono_anchor') {
           if (!st.propIds[id]?.length && !st.rewindUsed) {
             const spot = ctx.walkable(a.pos.x - Math.cos(a.facing) * 110, a.pos.y - Math.sin(a.facing) * 110, 14, a.tier);
-            const hg = ctx.spawnProp(a, { name: 'Chrono Hourglass', pos: spot, radius: 14, color: def.color, plies: 4, anchored: true });
+            const hg = ctx.spawnProp(a, {
+              name: 'Chrono Hourglass', pos: spot, radius: 14, color: def.color, plies: 4, anchored: true,
+              look: 'construct_relic', material: 'crystal',
+            });
             byId.set(hg.id, hg);
             st.propIds[id] = [hg.id];
           }
@@ -1232,6 +1279,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
             twin.color = '#7ae4ff';
             twin.sheet.setSource('eliteAffix:twinShade', [mod('life', 'more', -0.45), mod('damage', 'more', -0.55)]);
             twin.fillResources();
+            ctx.flash?.(spot, twin.radius + 18, '#7ae4ff', a.tier, { moment: 'apparitionArrives' });
           }
         } else if (ks.kind === 'fourfold_seal') {
           const trigger60 = !st.seals60Used && lifeFrac <= 0.6;
@@ -1243,7 +1291,10 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
             for (let k = 0; k < 3; k++) {
               const ang = (Math.PI * 2 * k) / 3 + 0.5;
               const pt = ctx.walkable(a.pos.x + Math.cos(ang) * 145, a.pos.y + Math.sin(ang) * 145, 12, a.tier);
-              const seal = ctx.spawnProp(a, { name: 'Seal Crystal', pos: pt, radius: 12, color: def.color, plies: 1, anchored: true });
+              const seal = ctx.spawnProp(a, {
+                name: 'Seal Crystal', pos: pt, radius: 12, color: def.color, plies: 1, anchored: true,
+                look: 'lattice_crystal', material: 'crystal',
+              });
               byId.set(seal.id, seal);
               spawned.push(seal.id);
             }
@@ -1260,6 +1311,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
               a.sheet.setSource(`eliteAffix:${id}:sealBroken`, [mod('damageTaken', 'more', 0.35)]);
               st.timers[id + ':sealBrokenLeft'] = 3.2;
               a.applyStatus('stun', 0, 2.2, 'fourfold_shatter');
+              ctx.flash?.(a.pos, a.radius + 32, def.color, a.tier, { moment: 'sealBroken' });
             } else {
               a.sheet.setSource(`eliteAffix:${id}:sealWard`, [mod('damageTaken', 'more', -0.7)]);
               for (const s of liveSeals) {
@@ -1337,6 +1389,15 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         if (!hg || hg.dead) continue;
       }
 
+      let rushHitsWall = false;
+      if (m.kind === 'rush') {
+        const aim = m.rushAim ??= { x: m.bx ?? m.x, y: m.by ?? m.y };
+        const clipped = ctx.clip(a.pos, aim, a.tier);
+        const dest = ctx.walkable(clipped.x, clipped.y, a.radius, a.tier);
+        m.bx = dest.x;
+        m.by = dest.y;
+        if (m.left <= 0) rushHitsWall = gap(clipped, aim) > 14 || ctx.pointSolid(aim.x, aim.y, a.radius * 0.7, a.tier);
+      }
       if (m.left > 0) {
         const progress = clamp(1 - m.left / Math.max(0.01, m.total), 0, 1);
         if (m.kind === 'sniper' || m.kind === 'rush' || m.kind === 'rewind') {
@@ -1352,7 +1413,8 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         } else {
           visuals.push({
             kind: 'ring', color: m.color, tier: a.tier, x: m.x, y: m.y,
-            bx: m.originX, by: m.originY, radius: m.radius, innerRadius: m.innerRadius,
+            bx: m.originX, by: m.originY, radius: m.radius,
+              innerRadius: m.kind === 'gravitonPull' ? GRAVITON_CORE_RADIUS : m.innerRadius,
             warning: true, progress, sub: m.kind,
           });
         }
@@ -1365,21 +1427,28 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         const cnt = m.count ?? 3, sp = m.spread ?? 0.34, base = m.angle ?? a.facing;
         for (let k = 0; k < cnt; k++) ctx.fireProjectile(a, m.skill, base + (k - (cnt - 1) / 2) * sp, 1);
       } else if (m.kind === 'rush' && m.skill) {
-        const end = { x: m.bx ?? m.x, y: m.by ?? m.y };
-        const clipped = ctx.clip(a.pos, end, a.tier);
-        const hitWall = gap(clipped, end) > 14 || ctx.pointSolid(end.x, end.y, a.radius * 0.7, a.tier);
-        const dest = ctx.walkable(clipped.x, clipped.y, a.radius, a.tier);
+        const startX = a.pos.x, startY = a.pos.y;
+        const dest = { x: m.bx ?? m.x, y: m.by ?? m.y };
         for (const v of foes) {
-          if (pointSegDist(v.pos.x, v.pos.y, a.pos.x, a.pos.y, dest.x, dest.y) <= m.radius + v.radius) {
+          if (pointSegDist(v.pos.x, v.pos.y, startX, startY, dest.x, dest.y) <= m.radius + v.radius) {
             ctx.hit(a, m.skill, v, 1);
           }
         }
         a.pos.x = dest.x; a.pos.y = dest.y;
-        if (hitWall) a.applyStatus('stun', 0, 1.8, 'stampede_crash');
+        ctx.flash?.(dest, m.radius, m.color, a.tier, {
+          skill: m.skill, seg: { ax: startX, ay: startY, bx: dest.x, by: dest.y },
+        });
+        if (rushHitsWall) {
+          a.applyStatus('stun', 0, 1.8, 'stampede_crash');
+          ctx.flash?.(dest, a.radius + 18, m.color, a.tier, { moment: 'collision' });
+        }
       } else if (m.kind === 'sniper' && m.skill) {
         if (m.targetId !== undefined) {
           const tgt = byId.get(m.targetId);
-          if (tgt && !tgt.dead && ctx.clear(a.pos, tgt.pos, a.tier)) ctx.hit(a, m.skill, tgt, 1);
+          if (tgt && !tgt.dead && ctx.clear(a.pos, tgt.pos, a.tier)) {
+            ctx.hit(a, m.skill, tgt, 1);
+            ctx.flash?.(tgt.pos, m.radius, m.color, a.tier, { skill: m.skill });
+          }
         } else if (m.pawnId !== undefined) {
           const pyl = byId.get(m.pawnId);
           if (pyl && !pyl.dead) {
@@ -1388,24 +1457,31 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
                 ctx.hit(a, m.skill, v, 1);
               }
             }
+            ctx.flash?.(pyl.pos, m.radius, m.color, a.tier, {
+              skill: m.skill, seg: { ax: a.pos.x, ay: a.pos.y, bx: pyl.pos.x, by: pyl.pos.y },
+            });
           }
         }
       } else if (m.kind === 'gravitonPull') {
         for (const v of foes) {
           const d = gap(a.pos, v.pos);
-          if (d <= m.radius + v.radius && d > 20 && ctx.clear(a.pos, v.pos, a.tier)) {
+          if (d <= m.radius + v.radius && d > GRAVITON_CORE_RADIUS && ctx.clear(a.pos, v.pos, a.tier)) {
             const to = ctx.walkable(v.pos.x + (a.pos.x - v.pos.x) * 0.45, v.pos.y + (a.pos.y - v.pos.y) * 0.45, v.radius, v.tier);
             v.pos.x = to.x; v.pos.y = to.y;
           }
         }
+        ctx.flash?.(a.pos, m.radius, m.color, a.tier, { moment: 'anchorSet', innerRadius: GRAVITON_CORE_RADIUS });
         nextMarks.push({
           affixId: m.affixId, kind: 'gravitonSlam', x: a.pos.x, y: a.pos.y,
           radius: m.innerRadius ?? 95, left: 0.75, total: 0.75, skill: m.skill, color: m.color,
         });
       } else if (m.kind === 'blink') {
+        ctx.flash?.({ x: m.originX ?? a.pos.x, y: m.originY ?? a.pos.y }, a.radius + 10, m.color, a.tier, { moment: 'decoySwap' });
         a.pos.x = m.x; a.pos.y = m.y;
         a.aiPlantUntil = Math.max(a.aiPlantUntil, ctx.time + 0.5);
+        ctx.flash?.({ x: m.x, y: m.y }, m.radius, m.color, a.tier, { moment: 'apparitionArrives' });
       } else if (m.kind === 'gaze' && m.skill) {
+        ctx.flash?.(a.pos, 48, m.color, a.tier, { skill: m.skill });
         for (const v of foes) {
           if (gap(a.pos, v.pos) > m.radius || !ctx.clear(a.pos, v.pos, a.tier)) continue;
           const angToRare = Math.atan2(a.pos.y - v.pos.y, a.pos.x - v.pos.x);
@@ -1416,11 +1492,13 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         if (hg && !hg.dead) {
           a.pos.x = hg.pos.x; a.pos.y = hg.pos.y;
           a.healBy(a.maxLife() * 0.3);
+          ctx.flash?.(hg.pos, m.radius, m.color, a.tier, { moment: 'delayedCast' });
           ctx.killSilent(hg);
         }
       } else if (m.kind === 'artillery' && m.skill) {
         const pawn = m.pawnId !== undefined ? byId.get(m.pawnId) : undefined;
         if (pawn && !pawn.dead) { pawn.pos.x = m.x; pawn.pos.y = m.y; pawn.applyStatus('stun', 0, 1.0, 'hurled_pawn'); }
+        ctx.flash?.({ x: m.x, y: m.y }, m.radius, m.color, a.tier, { skill: m.skill });
         for (const v of foes) {
           if (gap(v.pos, m) <= m.radius + v.radius) ctx.hit(a, m.skill, v, 1);
         }
@@ -1429,6 +1507,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         const pawn = byId.get(m.pawnId);
         const cmd = ELITE_AFFIXES[m.affixId]?.commander?.devour;
         if (pawn && !pawn.dead && cmd && sameStory(a, pawn) && gap(a.pos, pawn.pos) <= cmd.range) {
+          ctx.flash?.(pawn.pos, pawn.radius + 16, m.color, a.tier, { moment: 'graftTakes' });
           ctx.killCredited(pawn, a);
           a.healBy(a.maxLife() * cmd.healFrac);
           a.sheet.setSource(`eliteAffix:${m.affixId}:devourBuff`, cmd.buffMods);
@@ -1442,8 +1521,10 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
           raised.noBounty = true;
           raised.life = Math.max(1, raised.maxLife() * cmd.lifeFrac);
           if (a.eliteGroup) bindEliteRetinue(a, [raised], a.eliteGroup.id);
+          ctx.flash?.({ x: m.x, y: m.y }, m.radius, m.color, a.tier, { moment: 'corpsesRaised' });
         }
       } else if (m.skill) {
+        ctx.flash?.({ x: m.x, y: m.y }, m.radius, m.color, a.tier, { skill: m.skill, innerRadius: m.innerRadius });
         for (const v of foes) {
           const d = gap(v.pos, m);
           if (d >= (m.innerRadius ?? 0) && d <= m.radius + v.radius && ctx.clear(m, v.pos, a.tier)) {
@@ -1497,6 +1578,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
       if (heroIn) sh.playerDwell += Math.max(0, dt);
       if (sh.playerDwell >= 1.0) {
         if (heroIn) ctx.grantPlayerShrineBuff(heroIn);
+        ctx.flash?.({ x: sh.x, y: sh.y }, sh.radius, '#7ef7b8', a.tier, { moment: 'shrineBlessing' });
         continue;
       }
       if (sh.left <= 0) {
@@ -1504,6 +1586,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
           mod('damage', 'increased', 0.2), mod('attackSpeed', 'increased', 0.22), mod('moveSpeed', 'increased', 0.18),
         ]);
         st.devourBuffLeft = Math.max(st.devourBuffLeft, 6);
+        ctx.flash?.({ x: sh.x, y: sh.y }, sh.radius, sh.color, a.tier, { moment: 'regentRises' });
         continue;
       }
       visuals.push({
@@ -1529,6 +1612,7 @@ export function stepEliteAffixes(actors: readonly Actor[], dt: number, ctx: Elit
         if (hitEnemy) b.left = 0;
       }
       if (b.left <= 0) {
+        ctx.flash?.(prop.pos, b.radius, b.punted ? '#88ff99' : b.color, prop.tier, { skill: b.skill });
         if (b.punted) {
           const ownerDmg = Math.max(1, a.sheet.get('damage'));
           for (const e of actors) {

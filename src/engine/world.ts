@@ -555,6 +555,7 @@ import type { ActiveEncounter, BoroughRuntime, VeilKnot } from './encounter';
 import { boroughVendorWeights, townResidentsHere, noteSoulsSheltered } from '../data/boroughs';
 import { rollAmbientRarity, rarityTierMods, RARITY_DEFS, CHAMPION_MIN_LEVEL, type MonsterRarity } from './rarity';
 import { rollEliteAffixes, commanderAffixOf, applyEliteAffixes, clearEliteAffixes, bindEliteRetinue, eliteAffixDeath, stepEliteAffixes, eliteAffixThreatTo, readEliteAffixes, type EliteAffixVisual } from './eliteAffixes';
+import type { EliteAffixContext } from './eliteAffixes';
 import { magicPackPool, magicPackSize, magicPackMinimum, rollMagicPack, readMagicPack, updateMagicPacks, magicPackDeath, type MagicPackState } from './magicPacks';
 import { MAGIC_PACKS, MAGIC_PACK_CFG } from '../data/magicPacks';
 import { encounterGroupContext, rollEncounterGroup, planEncounterGroup, applyEncounterGroup,
@@ -13212,6 +13213,18 @@ export class World {
   private eliteRefreshPending = false;
   private domeSlowedProjectiles = new WeakSet<object>();
 
+  private readonly emitEncounterFlash: NonNullable<EliteAffixContext['flash']> = (pos, radius, color, tier, opts) => {
+    const skillFx = opts?.skill ? skillFieldImpactVoice(opts.skill) : undefined;
+    const life = opts?.life ?? 0.35;
+    this.flashes.push({
+      pos: vec(pos.x, pos.y), radius, color, life, maxLife: life,
+      recoveryCueTier: tier,
+      fx: skillFx ?? worldMoment(opts?.moment ?? 'collision'),
+      ...(opts?.innerRadius && radius > 0 ? { edgeFrac: Math.min(0.95, opts.innerRadius / radius) } : {}),
+      ...(opts?.seg ? { fieldImpact: { seg: { ...opts.seg }, flowAt: this.time } } : {}),
+    });
+  };
+
   refreshEliteAffixes(dt = 0): void {
     if (this.eliteResolving) { this.eliteRefreshPending = true; return; }
     this.eliteResolving = true;
@@ -13275,6 +13288,8 @@ export class World {
           prop.statusRelay = this.relayStatus;
           prop.color = opts.color;
           prop.shape = opts.anchored ? 'diamond' : 'circle';
+          if (opts.look) prop.look = opts.look;
+          if (opts.material) prop.material = opts.material;
           prop.radius = opts.radius;
           prop.level = owner.level;
           prop.tier = owner.tier;
@@ -13321,6 +13336,7 @@ export class World {
             ],
           });
         },
+        flash: this.emitEncounterFlash,
         });
       });
     } finally { this.eliteResolving = false; }
@@ -13355,6 +13371,8 @@ export class World {
           prop.statusRelay = this.relayStatus;
           prop.color = opts.color;
           prop.shape = opts.anchored ? 'diamond' : 'circle';
+          if (opts.look) prop.look = opts.look;
+          if (opts.material) prop.material = opts.material;
           prop.radius = opts.radius;
           prop.level = owner.level;
           prop.tier = owner.tier;
@@ -13399,6 +13417,7 @@ export class World {
             ],
           });
         },
+        flash: this.emitEncounterFlash,
       });
       updateMagicPacks(this.actors);
     } finally { this.magicPackResolving = false; }

@@ -47,18 +47,23 @@ export function drawBlizzard(ctx: CanvasRenderingContext2D, field: SkillFieldVis
     ctx.stroke();
   }
   // Falling two-facet needles each touch a fixed point, then split into rime on that spot.
-  const n = Math.min(22, Math.round(weather.shards * (.75 + .65 * strength)));
+  const ranked = weather.formation === 'ranks';
+  const n = ranked ? 12 : Math.min(22, Math.round(weather.shards * (.75 + .65 * strength)));
   for (let i = 0; i < n; i++) {
     const a = hash01(seed, i * 7 + 41) * Math.PI * 2;
     const dist = Math.sqrt(hash01(seed, i * 7 + 42)) * r * .97;
-    const landingX = Math.cos(a) * dist, landingY = Math.sin(a) * dist;
-    const u = (clock * 1.8 + hash01(seed, i * 7 + 43)) % 1;
-    const length = Math.min(21, r * (.09 + .08 * hash01(seed, i * 7 + 44)));
+    // Istral's ranks land together, one diagonal after another. Frost Storm
+    // peppers the same footprint with individually timed flakes and needles.
+    const rank = Math.floor(i / 4), file = i % 4;
+    const landingX = ranked ? (file - 1.5) * r * .39 + (rank - 1) * r * .17 : Math.cos(a) * dist;
+    const landingY = ranked ? (rank - 1) * r * .45 - (file - 1.5) * r * .13 : Math.sin(a) * dist;
+    const u = ranked ? (clock * 1.2 + rank / 3) % 1 : (clock * 1.8 + hash01(seed, i * 7 + 43)) % 1;
+    const length = ranked ? Math.min(32, r * .37) : Math.min(21, r * (.09 + .08 * hash01(seed, i * 7 + 44)));
     if (u < .75) {
       const fall = 1 - u / .75;
       const x = landingX - fall * r * drift, y = landingY - fall * r * .64;
       const h = length * (1 + strength * .2), w = h * .19;
-      if (i % 3 === 0) {
+      if (!ranked && i % 3 === 0) {
         // Flakes tumble broadside among the sleet. Forks retain their silhouette under a Wardrobe tint.
         const size = Math.min(8.5, length * .52);
         ctx.beginPath();

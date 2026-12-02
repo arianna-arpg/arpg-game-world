@@ -36,7 +36,38 @@ export function drawSurfaceReaction(ctx: CanvasRenderingContext2D, art: Surface,
     }
     return;
   }
-  const lift = art.movement==='vapor';
+  if (art.movement === 'ripple' || art.movement === 'drain') {
+    ctx.lineWidth = 1.25; ctx.strokeStyle = color;
+    for(let i=0;i<art.count;i++) {
+      const wave = (age*.74 + i/art.count)%1;
+      const width = r*(.14+.78*(art.movement==='drain' ? 1-wave : wave));
+      ctx.beginPath();ctx.ellipse(0,0,width,width*.66,0,.18,turn-.2);
+      ctx.stroke();
+    }
+    ctx.fillStyle=light;ctx.beginPath();ctx.ellipse(-r*.22,-r*.21,2,.78,-.32,0,turn);ctx.fill();
+    if (art.material!=='chimes' && art.material!=='chains') {
+      ctx.translate(r*.20,-r*.18);ctx.rotate(-1.2);
+      drawSkillMark(ctx,art.material,r*.17,age);
+    }
+    return;
+  }
+  if (art.movement === 'inlay') {
+    // Light runs along fixed channels cut into the stone, in its own plane.
+    ctx.lineWidth=1.6;
+    for(let i=0;i<art.count;i++) {
+      const a=turn*i/art.count-Math.PI/2;
+      ctx.save();ctx.rotate(a);
+      ctx.strokeStyle=color;ctx.beginPath();
+      const front=r*(.61+age*.29), offset=art.material==='rays'?0:-r*.10;
+      ctx.moveTo(r*.19,0);ctx.lineTo(r*.43,0);
+      if (art.material==='arcs') ctx.lineTo(r*.37,-r*.15);
+      ctx.lineTo(r*.56,offset);ctx.lineTo(front,offset);
+      ctx.stroke();ctx.fillStyle=light;ctx.fillRect(front-1,offset-1,2,2);
+      ctx.restore();
+    }
+    return;
+  }
+  const lift = art.movement==='embers'||art.movement==='vapor';
   for(let i=0;i<art.count;i++){
     const jitter=hash01(i,seed+17), a=turn*(i+jitter*.55)/art.count;
     const u=art.movement==='draw'?1-age:age;
