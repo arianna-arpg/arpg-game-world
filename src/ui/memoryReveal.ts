@@ -22,6 +22,7 @@ import {
   type MemoryCandidate,
   type MemoryReceipt,
 } from '../meta/memoryUnlocks';
+import { INVEST_CFG } from '../meta/unlocks';
 import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { skillIconSvg } from '../render/skillIcons';
 import { skillShowcaseMarkup } from '../showcase/host';
@@ -37,10 +38,25 @@ import { memoryChanceLabel, memoryPoolOdds, memoryPresentation, memoryRevealReel
 const esc = (s: string | number): string => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** The Vault quotes and commits each explicit purchase; theater only reads its receipt. */
+/** Live quote for continuing to unlock or partially invest from a Memory receipt. */
+export interface MemoryRevealOffer {
+  cost: number;
+  totalCost: number;
+  invested: number;
+  available: number;
+  currency: string;
+  eligible: boolean;
+  unavailable?: string;
+}
+
+/** The Vault quotes and commits each explicit purchase or partial pour; theater only reads its receipt. */
 export interface MemoryRevealContinuation {
-  offer: () => { cost: number; currency: string; unavailable?: string };
+  offer: () => MemoryRevealOffer;
   purchase: () => { receipt: MemoryReceipt; pool: readonly MemoryCandidate[] } | undefined;
+  invest: (amount: number, syncSave: boolean) => {
+    poured: number;
+    awarded?: { receipt: MemoryReceipt; pool: readonly MemoryCandidate[] };
+  };
 }
 
 export interface MemoryVaultCallbacks {
@@ -62,6 +78,7 @@ export class MemoryReveal {
   private changedAt = 0;
   private previewCleanup: (() => void) | null = null;
   private stopPreview: (() => void) | null = null;
+  private nextPressCleanup: (() => void) | null = null;
   private motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(private settings: () => Settings, private saveSettings: () => void) {}
@@ -171,6 +188,7 @@ export class MemoryReveal {
   };
 
   private clearRoll(): void {
+    this.nextPressCleanup?.(); this.nextPressCleanup = null;
     window.clearTimeout(this.timer); this.timer = 0;
     if (this.animation) { this.animation.onfinish = null; this.animation.cancel(); this.animation = null; }
     this.reveal = null;
@@ -357,7 +375,7 @@ export class MemoryReveal {
         <label><input type="checkbox" data-memory-instant ${this.settings().memoryReveal === 'instant' ? 'checked' : ''}> Use Instant next time</label>
         ${face.skillId ? `<label><input type="checkbox" data-memory-autoplay ${this.settings().memoryPreview ? 'checked' : ''}> Autoplay art previews</label>` : ''}
       </div><div class="memory-result-actions">
-        ${continuation ? '<div class="memory-next"><button data-memory-next aria-describedby="memory-next-note"></button><p id="memory-next-note" class="memory-note" role="status"></p></div>' : ''}
+        ${continuation ? '<div class="memory-next"><button type="button" data-memory-next aria-describedby="memory-next-note"></button><div class="memory-next-bar" data-memory-next-bar aria-hidden="true"><i></i></div><p id="memory-next-note" class="memory-note" role="status"></p></div>' : ''}
         <button data-memory-done>Return to Vault</button></div></div>
       <div class="memory-sr" role="status">${esc(tier.title)}: ${esc(face.name)}. ${esc(tier.benefit)}</div>
       </section>`;
@@ -365,24 +383,172 @@ export class MemoryReveal {
     done.onclick = e => { if (this.root === root && e.detail < 2 && performance.now() - this.changedAt >= CFG.settleGuardMs) this.close(); };
     if (continuation) {
       const next = root.querySelector<HTMLButtonElement>('[data-memory-next]')!;
+      const barTrack = root.querySelector<HTMLElement>('[data-memory-next-bar]')!;
+      const barFill = barTrack.querySelector<HTMLElement>('i')!;
       const note = root.querySelector<HTMLElement>('#memory-next-note')!;
-      const refreshOffer = (): boolean => {
-        const offer = continuation.offer();
-        next.textContent = `${tier.again} · ${offer.cost} ${offer.currency}`;
-        next.disabled = !!offer.unavailable; note.textContent = offer.unavailable ?? '';
-        return !next.disabled;
-      };
-      next.onclick = e => {
-        if (this.root !== root || e.detail > 1 || performance.now() - this.changedAt < CFG.settleGuardMs) return;
+      let pressActive = false;
+      let suppressClickUntil = 0;
+      const openAwarded = (awarded: { receipt: MemoryReceipt; pool: readonly MemoryCandidate[] }): void => {
         const owner = this.owner, focus = this.returnFocus;
-        if (!owner?.isConnected || owner.classList.contains('hidden') || !focus || !refreshOffer()) return;
-        next.disabled = true;
-        const awarded = continuation.purchase();
-        if (!awarded) { refreshOffer(); return; }
-        // Reopening disposes the previous preview and timers, keeps the owner
-        // inert, and still shows the new receipt when Instant is selected.
+        if (!owner?.isConnected || owner.classList.contains('hidden') || !focus) return;
         this.showReceipt(owner, awarded.receipt, awarded.pool,
           this.settings().memoryReveal !== 'instant' && !reducedMotion(), focus, continuation, account);
+      };
+      const refreshOffer = (): MemoryRevealOffer => {
+        const offer = continuation.offer();
+        const pct = offer.totalCost > 0 ? Math.min(100, Math.round((offer.invested / offer.totalCost) * 100)) : 0;
+        barFill.style.width = `${pct}%`;
+        barTrack.classList.toggle('has-progress', offer.invested > 0);
+        if (!offer.eligible) {
+          next.textContent = `${tier.again} · ${offer.cost} ${offer.currency}`;
+          next.disabled = true;
+          next.removeAttribute('title');
+          note.textContent = offer.unavailable ?? 'No eligible Memories available.';
+        } else if (offer.available >= offer.cost) {
+          next.textContent = `${tier.again} · ${offer.cost} ${offer.currency}`;
+          next.disabled = false;
+          next.title = 'Unlock another Memory right away';
+          note.textContent = offer.invested > 0 && offer.cost > 0
+            ? `${offer.invested}/${offer.totalCost} invested · ${offer.available} ${offer.currency} available`
+            : offer.available > 0 ? `${offer.available} ${offer.currency} available` : '';
+        } else if (offer.available > 0) {
+          next.textContent = `${tier.investAgain} · ${offer.available} ${offer.currency}`;
+          next.disabled = false;
+          next.title = 'Click to invest remaining Essence · Hold to pour incrementally';
+          note.textContent = offer.invested > 0
+            ? `${offer.invested}/${offer.totalCost} invested · ${offer.cost} more ${offer.currency} needed`
+            : `${offer.cost} ${offer.currency} needed · invest what you carry`;
+        } else {
+          next.textContent = `${tier.again} · ${offer.cost} ${offer.currency}`;
+          next.disabled = true;
+          next.removeAttribute('title');
+          note.textContent = offer.invested > 0
+            ? `${offer.invested}/${offer.totalCost} invested · ${offer.cost} more ${offer.currency} needed.`
+            : `${offer.cost} more ${offer.currency} needed.`;
+        }
+        return offer;
+      };
+      const activateClickOrTap = (): void => {
+        const owner = this.owner, focus = this.returnFocus;
+        if (!owner?.isConnected || owner.classList.contains('hidden') || !focus) return;
+        const offer = refreshOffer();
+        if (!offer.eligible || next.disabled) return;
+        if (offer.available >= offer.cost) {
+          next.disabled = true;
+          const awarded = continuation.purchase();
+          if (!awarded) { refreshOffer(); return; }
+          openAwarded(awarded);
+          return;
+        }
+        if (offer.available > 0) {
+          const res = continuation.invest(offer.available, true);
+          if (res.awarded) { openAwarded(res.awarded); return; }
+          refreshOffer();
+        }
+      };
+      next.addEventListener('pointerdown', e => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (this.root !== root || pressActive || performance.now() - this.changedAt < CFG.settleGuardMs) return;
+        const owner = this.owner;
+        if (!owner?.isConnected || owner.classList.contains('hidden')) return;
+        const initial = refreshOffer();
+        if (!initial.eligible || initial.available <= 0 || initial.available >= initial.cost) return;
+        e.preventDefault();
+        pressActive = true;
+        const pointerId = e.pointerId;
+        try { next.setPointerCapture(pointerId); } catch { /* best-effort */ }
+        let held = false;
+        let pouredTotal = 0;
+        let holdTimer = 0;
+        let pourTimer = 0;
+        let settled = false;
+        const stopTimers = (): void => {
+          if (holdTimer) { window.clearTimeout(holdTimer); holdTimer = 0; }
+          if (pourTimer) { window.clearInterval(pourTimer); pourTimer = 0; }
+        };
+        const finishPress = (): void => {
+          stopTimers();
+          window.removeEventListener('pointerup', onPointerEnd, true);
+          window.removeEventListener('pointercancel', onPointerEnd, true);
+          window.removeEventListener('blur', onBlur);
+          pressActive = false;
+          if (this.nextPressCleanup === abortPress) this.nextPressCleanup = null;
+        };
+        const settleHold = (awarded?: { receipt: MemoryReceipt; pool: readonly MemoryCandidate[] }): void => {
+          if (settled) return;
+          settled = true;
+          stopTimers();
+          if (awarded) { finishPress(); openAwarded(awarded); return; }
+          if (pouredTotal > 0) continuation.invest(0, true);
+          refreshOffer();
+        };
+        const abortPress = (): void => {
+          const wasPouring = held && !settled && pouredTotal > 0;
+          finishPress();
+          if (wasPouring) { settled = true; continuation.invest(0, true); }
+        };
+        const beginPour = (): void => {
+          holdTimer = 0;
+          if (this.root !== root || !this.owner?.isConnected || this.owner.classList.contains('hidden')) {
+            finishPress(); return;
+          }
+          held = true;
+          let rate = INVEST_CFG.baseRate;
+          let frac = INVEST_CFG.tapAmount;
+          let last = performance.now();
+          const stepPour = (dt: number): boolean => {
+            if (this.root !== root || !this.owner?.isConnected || this.owner.classList.contains('hidden')) {
+              settleHold(); return true;
+            }
+            if (dt > 0) {
+              rate = Math.min(INVEST_CFG.maxRate, rate * Math.pow(INVEST_CFG.accel, dt));
+              frac += rate * dt;
+            }
+            const whole = Math.floor(frac);
+            if (whole < 1) return false;
+            frac -= whole;
+            const res = continuation.invest(whole, false);
+            pouredTotal += res.poured;
+            if (res.awarded) { settleHold(res.awarded); return true; }
+            const fresh = refreshOffer();
+            if (res.poured < whole || fresh.available <= 0) { settleHold(); return true; }
+            return false;
+          };
+          if (stepPour(0)) return;
+          pourTimer = window.setInterval(() => {
+            const now = performance.now();
+            const dt = (now - last) / 1000;
+            last = now;
+            stepPour(dt);
+          }, INVEST_CFG.tickMs);
+        };
+        const onPointerEnd = (ev: PointerEvent): void => {
+          if (ev.pointerId !== pointerId) return;
+          const wasHeld = held;
+          finishPress();
+          suppressClickUntil = performance.now() + 450;
+          if (!wasHeld) {
+            if (ev.type === 'pointercancel' || this.root !== root) return;
+            activateClickOrTap();
+            return;
+          }
+          settleHold();
+        };
+        const onBlur = (): void => {
+          const wasHeld = held;
+          finishPress();
+          if (wasHeld) settleHold();
+        };
+        this.nextPressCleanup = abortPress;
+        holdTimer = window.setTimeout(beginPour, INVEST_CFG.holdDelayMs);
+        window.addEventListener('pointerup', onPointerEnd, true);
+        window.addEventListener('pointercancel', onPointerEnd, true);
+        window.addEventListener('blur', onBlur);
+      });
+      next.onclick = e => {
+        if (pressActive || performance.now() < suppressClickUntil) return;
+        if (this.root !== root || e.detail > 1 || performance.now() - this.changedAt < CFG.settleGuardMs) return;
+        activateClickOrTap();
       };
       refreshOffer();
     }

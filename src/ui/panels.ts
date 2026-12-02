@@ -3946,8 +3946,17 @@ export class UI {
             offer: () => {
               const next = availableUnlocks(acc).find(x => x.id === u.id);
               const cost = remainingCost(acc, next ?? u);
-              return { cost, currency: META_CURRENCY_LABEL, unavailable: !next ? 'No eligible Memories available.'
-                : acc.credits < cost ? `${cost - acc.credits} more ${META_CURRENCY_LABEL} needed.` : undefined };
+              const totalCost = (next ?? u).cost;
+              const invested = next ? investedToward(acc, next) : 0;
+              return {
+                cost,
+                totalCost,
+                invested,
+                available: Math.max(0, Math.floor(acc.credits)),
+                currency: META_CURRENCY_LABEL,
+                eligible: !!next,
+                unavailable: !next ? 'No eligible Memories available.' : undefined,
+              };
             },
             purchase: () => {
               // Re-resolve eligibility and price for every deliberate repeat.
@@ -3960,6 +3969,29 @@ export class UI {
               if (!applyUnlock(acc, next)) return undefined;
               logPour(next, cost); saveShelfScroll(); this.saveAccount(); render();
               return { receipt: { ...acc.memoryReceipts[next.id]! }, pool };
+            },
+            invest: (amount: number, syncSave: boolean) => {
+              const next = availableUnlocks(acc).find(x => x.id === u.id);
+              if (!next || next.kind !== 'memory') {
+                if (syncSave) this.saveAccount();
+                return { poured: 0 };
+              }
+              const def = memoryUnlockDef(next.payload.memoryUnlockId);
+              const prevSeq = acc.memoryReceipts[next.id]?.sequence ?? 0;
+              const willComplete = amount > 0 && investedToward(acc, next) + amount >= next.cost;
+              const pool = def && willComplete ? memoryUnlockCandidates(acc, def) : [];
+              const poured = amount > 0 ? investUnlock(acc, next, amount) : 0;
+              if (poured > 0) logPour(next, poured);
+              if ((acc.memoryReceipts[next.id]?.sequence ?? 0) !== prevSeq) {
+                saveShelfScroll(); this.saveAccount(); render();
+                return { poured, awarded: { receipt: { ...acc.memoryReceipts[next.id]! }, pool } };
+              }
+              if (poured > 0) {
+                cachedCensus = null;
+                syncLiveInvestment();
+              }
+              if (syncSave) this.saveAccount();
+              return { poured };
             },
           }, acc)) return;
           this.vaultToast(doneToast(u));

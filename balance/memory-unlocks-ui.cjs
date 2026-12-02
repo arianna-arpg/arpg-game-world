@@ -213,7 +213,21 @@ app.whenReady().then(async () => {
     const chainLast = await receipt('memory_discovery');
     assert.equal(chainLast.sequence, chainSecond.sequence + 2);
     assert.equal(await js(`__game.account().credits`), 15);
-    assert(await js(`document.querySelector('[data-memory-next]').disabled && document.querySelector('#memory-next-note').textContent.includes('15 more Mortal Essence needed')`), 'unaffordable repeat explains the shortfall');
+    assert(await js(`!document.querySelector('[data-memory-next]').disabled && document.querySelector('[data-memory-next]').textContent.includes('Invest toward next memory · 15 Mortal Essence')`), 'leftover Essence enables partial investment directly on the result screen');
+    await wait(300);
+    await js(`(() => { const b=document.querySelector('[data-memory-next]'); window.__nextRect=b.getBoundingClientRect().toJSON(); b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:11})); })()`);
+    await wait(440);
+    await js(`window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,pointerId:11})); void 0`);
+    const midNext = await js(`(() => ({ credits:__game.account().credits, invested:__game.account().invested.memory_discovery||0, rect:document.querySelector('[data-memory-next]').getBoundingClientRect().toJSON(), before:window.__nextRect }))()`);
+    assert(midNext.invested > 0 && midNext.invested < 15 && midNext.credits === 15 - midNext.invested
+      && midNext.rect.top === midNext.before.top && midNext.rect.height === midNext.before.height,
+      'holding Next Memory pours incrementally without shifting button geometry');
+    await wait(500);
+    await click('[data-memory-next]');
+    assert.equal(await js(`__game.account().credits`), 0, 'clicking Next Memory pours remaining leftover Essence');
+    assert.equal(await js(`__game.account().invested.memory_discovery`), 15, 'partial investment accumulates onto the next Memory');
+    assert.equal((await receipt('memory_discovery')).sequence, chainLast.sequence, 'partial leftover pour never grants an unpaid Memory');
+    assert(await js(`document.querySelector('[data-memory-next]').disabled && document.querySelector('#memory-next-note').textContent.includes('15 more Mortal Essence needed') && document.querySelector('[data-memory-next-bar] i').style.width === '50%'`), 'exhausted purse disables Next Memory and shows invested progress + shortfall');
     await wait(300); await click('[data-memory-next]');
     assert.equal((await receipt('memory_discovery')).sequence, chainLast.sequence, 'disabled repeat spends nothing');
     win.setSize(420, 820); await wait(150);
@@ -223,12 +237,13 @@ app.whenReady().then(async () => {
     await shot('memory-repeat-result');
     await win.loadURL(server.url); await wait(800); await js(`__game.hydrated()`); await open();
     assert.equal((await receipt('memory_discovery')).id, chainLast.id, 'repeat receipt is saved before presentation');
-    assert.equal(await js(`__game.account().credits`), 15, 'repeat payment persists');
+    assert.equal(await js(`__game.account().credits`), 0, 'in-modal leftover pour persists after reload');
+    assert.equal(await js(`__game.account().invested.memory_discovery`), 15, 'in-modal partial investment persists after reload');
     await click('[data-memory-review="memory_discovery"]');
     assert.equal(await js(`!!document.querySelector('[data-memory-next]')`), false, 'history stays a read-only receipt');
     await closeReveal();
     // Eligibility is rechecked on activation, even if it changed after quoting.
-    await js(`__game.settings().memoryReveal='cinematic'; __game.account().credits=60; void 0`); await open();
+    await js(`__game.settings().memoryReveal='cinematic'; __game.account().credits=60; delete __game.account().invested.memory_discovery; void 0`); await open();
     await click('[data-invest="memory_discovery"]'); await click('.memory-orbit'); await wait(300);
     const beforeEmpty = await receipt('memory_discovery');
     await js(`__game.account().features.add('unlock_all_gems'); void 0`);
