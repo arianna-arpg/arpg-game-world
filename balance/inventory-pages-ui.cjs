@@ -33,7 +33,6 @@ app.whenReady().then(async () => {
       const skill = [...w.localSeat.meta.knownSkills.values()].find(p => p.def.tree).def.id;
       w.account.memorySecondary.add('skill:' + skill);
       w.account.memoryProven.add('skill:' + skill);
-      s.keybinds.panelSkills = 'k';
       ui.hideAll(); ui.folioSync();
       const checks = [];
       const check = (name, ok) => { if (!ok) throw Error(name); checks.push(name); };
@@ -56,7 +55,7 @@ app.whenReady().then(async () => {
       const panelSealed = w.panelSealed;
       w.panelSealed = id => id === 'inventory' ? 'Inventory is sealed for this test' : panelSealed.call(w, id);
       key('p'); check('Page shortcut respects the parent inventory gate', closed());
-      key('k'); check('Skills shortcut respects the parent inventory gate', closed());
+      key('c'); check('Character shortcut respects the parent inventory gate', closed());
       ui.openSkillTree(skill); check('Skill handle respects the parent inventory gate', closed());
       check('Unknown page requests are harmless', !ui.inventoryPages.request('missing-page', w.localSeat.id) && closed());
       w.panelSealed = panelSealed;
@@ -84,14 +83,14 @@ app.whenReady().then(async () => {
       key('p'); check('Passive key opens Inventory on Passives', front('passives'));
       key('i'); check('Inventory key hides the whole workspace', closed());
       key('i'); check('Inventory restores Passives', front('passives'));
-      key('k'); check('Skills shortcut overrides remembered Passives', front('skills'));
-      key('k'); check('Repeating Skills shortcut closes the workspace', closed());
-      key('p'); check('Passive shortcut overrides remembered Skills', front('passives'));
+      key('c'); check('Character shortcut overrides remembered Passives', front('character'));
+      key('c'); check('Repeating Character shortcut closes the workspace', closed());
+      key('p'); check('Passive shortcut overrides remembered Character', front('passives'));
       key('p'); check('Repeating Passive shortcut closes the workspace', closed());
       key('i'); check('Generic reopen remembers the latest explicit page', front('passives'));
       click('[data-containerflap="reliquary"]'); check('Reliquary ribbon selects its page', front('container:reliquary'));
-      key('k'); key('i'); key('i');
-      check('Reliquary then Skills survives Inventory close/reopen', front('skills'));
+      key('c'); key('i'); key('i');
+      check('Reliquary then Character survives Inventory close/reopen', front('character'));
       ui.menuVerbs().passives.open(); check('Menu switches to the requested page', front('passives'));
       ui.menuVerbs().passives.open(); check('Repeating active menu toggle closes Inventory', closed());
       ui.menuVerbs().skills.open(); check('Skills menu opens its inventory page', front('skills'));

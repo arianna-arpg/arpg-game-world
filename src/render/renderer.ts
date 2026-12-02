@@ -79,8 +79,12 @@ import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
 import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, instanceTelluric, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
 import { cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
 import { leydenElementColor } from '../engine/leyden';
+import { skillInstanceName } from '../engine/skillEmpowerment';
 import { ITEM_RARITIES } from '../engine/items';
-import { drawGroundItem } from './groundItems';
+import { memoryKindDefByBase } from '../engine/memories';
+import { visualMotionId } from '../engine/visualMotion';
+import { inspectionGestureHeld } from '../ui/inspectionMode';
+import { drawGroundItem, groundDropLabelAlpha } from './groundItems';
 import { TOWN_PORTAL_CFG } from '../data/townportals';
 import { VESTIGES } from '../data/vestiges';
 import { abilityEssenceOfTier, ESSENCES } from '../data/essences';
@@ -405,7 +409,13 @@ function blendRgb(from: string, to: string, k: number): string {
 
 export class Renderer {
   private floatingTextLayout = new CombatTextLayout(() => ({ ...VIS_CFG.combatFocus.numbers, enabled: true }));
-  private rewardLabelLayout = new RewardLabelLayout(() => ({ ...VIS_CFG.drops.rewardLabels, enabled: true }));
+  private rewardLabelTuningCache = { ...VIS_CFG.drops.rewardLabels, enabled: true as const };
+  private rewardLabelLayout = new RewardLabelLayout(() => {
+    const r = VIS_CFG.drops.rewardLabels;
+    const c = this.rewardLabelTuningCache;
+    c.gap = r.gap; c.step = r.step; c.rings = r.rings; c.maxLabels = r.maxLabels;
+    return c;
+  });
   private combatMeters = new CombatMeterLayout();
   private castBars = new CastBarOverlay();
   private castBarContrast = new CastBarContrast();
@@ -7914,18 +7924,43 @@ export class Renderer {
   }
 
   private dropLabelWidths = new Map<string, number>();
+  private dropLabelFontPx = 0;
+  private dropLabelScratch: { key: number | object; x: number; y: number; label: string; color: string; alpha: number }[] = [];
+  private dropLabelKeysScratch: (number | object)[] = [];
+  private wasInspectingDrops = false;
+  private dropLabelsResetAt = -Infinity;
+  private dropLabelsZone: object | null = null;
 
-  /** World drops use the inventory's category glyphs / gem initials and
-   *  support badge. Rarity outlines, bobbing and gear name labels remain;
-   *  co-op shells carry the base id and gem name needed by the same reads. */
+  /** World drops use category silhouettes, framed gem diamonds, memory sigils,
+   *  and currency glyphs. Primary drops (gear, memories, bare skill/support
+   *  gems) display a temporary pill label that smoothly fades away; holding the
+   *  Inspect bind reveals all ground labels (currencies included) and resets
+   *  their linger-and-fade clock on release. */
   private drawDrops(world: World): void {
+    const D = VIS_CFG.drops; // every size below is a lever, never a literal
+    const now = world.time ?? 0;
+    const holdingInspect = inspectionGestureHeld();
+    if (this.dropLabelsZone !== world.zone) {
+      this.dropLabelsZone = world.zone ?? null;
+      this.dropLabelsResetAt = -Infinity;
+    }
+    let resetAt = this.dropLabelsResetAt ?? -Infinity;
+    if (resetAt > now) resetAt = -Infinity;
+    if (holdingInspect) {
+      this.wasInspectingDrops = true;
+    } else if (this.wasInspectingDrops === true) {
+      this.wasInspectingDrops = false;
+      if (world.drops.length > 0) resetAt = now;
+    }
+    this.dropLabelsResetAt = resetAt;
+
     const avoidLabels = this.getSettings?.().rewardLabelAvoidance === true;
+    const layout = avoidLabels ? (this.rewardLabelLayout ??= new RewardLabelLayout(() => ({ ...VIS_CFG.drops.rewardLabels, enabled: true }))) : null;
     if (!world.drops.length) {
-      if (avoidLabels) this.rewardLabelLayout.begin([], [], { x: 0, y: 0, w: 0, h: 0 });
+      layout?.clear();
       return;
     }
     const { ctx } = this;
-    const D = VIS_CFG.drops; // every size below is a lever, never a literal
     const hasDom = typeof document !== 'undefined';
     const canCull = !!(this.canvas && this.cam && this.zoom);
     const viewW = canCull ? this.canvas.width / this.zoom : 0;
@@ -7935,35 +7970,46 @@ export class Renderer {
     const vy0 = canCull ? this.cam.y - cullPad : -Infinity;
     const vx1 = canCull ? this.cam.x + viewW + cullPad : Infinity;
     const vy1 = canCull ? this.cam.y + viewH + cullPad : Infinity;
-    if (avoidLabels) this.rewardLabelLayout.begin(world.drops.map(d => d.item.kind === 'gear' ? d.item.item.uid ?? d : d),
-      this.visibleCombatBodies(world).map(a => combatBodyRect(a.pos, Math.max(a.radius, D.rewardClearance / 2))),
-      { x: this.cam?.x ?? 0, y: this.cam?.y ?? 0, w: viewW, h: viewH });
-    for (const d of world.drops) {
+    const scratch = (this.dropLabelScratch ??= []);
+    const keys = (this.dropLabelKeysScratch ??= []);
+    let pendingCount = 0;
+    const pushLabel = (key: number | object, x: number, y: number, label: string, color: string, alpha: number): void => {
+      const slot = scratch[pendingCount];
+      if (slot) {
+        slot.key = key; slot.x = x; slot.y = y; slot.label = label; slot.color = color; slot.alpha = alpha;
+      } else {
+        scratch[pendingCount] = { key, x, y, label, color, alpha };
+      }
+      keys[pendingCount] = key;
+      pendingCount++;
+    };
+
+    ctx.textAlign = 'center';
+    for (let i = 0; i < world.drops.length; i++) {
+      const d = world.drops[i];
       if (d.pos.x < vx0 || d.pos.x > vx1 || d.pos.y < vy0 || d.pos.y > vy1) continue;
       if (!this.companionCuePointVisible(d.pos, d.tier ?? world.spoilStoryAt(d.pos), world)) continue;
       const y = d.pos.y + Math.sin(d.bob) * D.bobAmp;
       const item = d.item;
       if (item.kind === 'vestige') {
-        // A glowing glyph — vestiges vacuum on touch, so no label pill.
         const v = VESTIGES[item.id];
         const col = v?.color ?? '#b06bd4';
         if (hasDom) drawGlow(ctx, d.pos.x, y, D.glow + 8, col, 0.55, false);
-        ctx.save();
         ctx.font = `bold ${D.vestigeFont}px Verdana`;
         ctx.textAlign = 'center';
         ctx.fillStyle = col;
         ctx.fillText(v?.glyph ?? '؟', d.pos.x, y + 5);
-        ctx.restore();
+        const alpha = groundDropLabelAlpha(now, d.bornAt, resetAt, holdingInspect, false,
+          D.labelHoldSec, D.labelResetHoldSec, D.labelFadeSec);
+        if (alpha > 0.01) {
+          const baseName = v?.name ?? item.id;
+          pushLabel(d.id ?? visualMotionId(d), d.pos.x, y, item.count > 1 ? `${baseName} ×${item.count}` : baseName, col, alpha);
+        }
         continue;
       }
       if (item.kind === 'essence' || item.kind === 'abilityEssence') {
-        // Currency underfoot: the essence's own glyph in its tint, with a
-        // count tag when the packet is fat — reads as a trail mid-chase.
-        // Ability Essence packets share the exact draw (their registry
-        // carries its own glyph/color — the same look levers apply).
         const e = item.kind === 'essence' ? ESSENCES[item.essence] : abilityEssenceOfTier(item.tier);
         if (hasDom) drawGlow(ctx, d.pos.x, y, D.glow + 6, e.color, 0.5, false);
-        ctx.save();
         ctx.font = `bold ${D.essenceFont}px Verdana`;
         ctx.textAlign = 'center';
         ctx.fillStyle = e.color;
@@ -7972,49 +8018,37 @@ export class Renderer {
           ctx.font = `bold ${D.essenceCountFont}px Verdana`;
           ctx.fillText(`×${item.count}`, d.pos.x + D.essenceFont - 2, y + 7);
         }
-        ctx.restore();
+        const alpha = groundDropLabelAlpha(now, d.bornAt, resetAt, holdingInspect, false,
+          D.labelHoldSec, D.labelResetHoldSec, D.labelFadeSec);
+        if (alpha > 0.01) {
+          pushLabel(d.id ?? visualMotionId(d), d.pos.x, y, item.count > 1 ? `${e.label} ×${item.count}` : e.label, e.color, alpha);
+        }
         continue;
       }
       if (item.kind === 'gear') {
+        const mem = memoryKindDefByBase(item.item.baseId);
         const rc = ITEM_RARITIES[item.item.rarity] ?? ITEM_RARITIES.common;
+        const color = mem ? mem.color : rc.color;
         const unique = item.item.rarity === 'unique';
         const half = unique ? D.gearUniqueHalf : D.gearHalf;
-        if (hasDom) drawGlow(ctx, d.pos.x, y, half + (unique ? D.glowUnique : D.glow), rc.color, unique ? 0.65 : 0.48, false);
+        if (hasDom) drawGlow(ctx, d.pos.x, y, half + (unique ? D.glowUnique : D.glow), color, unique ? 0.65 : 0.48, false);
         ctx.save();
         ctx.translate(d.pos.x, y);
-        drawGroundItem(ctx, item.item.baseId, half, rc.color, D.symbolEdgeColor, D.outlineWidth);
+        drawGroundItem(ctx, item.item.baseId, half, color, D.symbolEdgeColor, D.outlineWidth);
         ctx.restore();
-        // The floating label — dark pill + rarity-colored name.
-        ctx.font = `bold ${D.labelFont}px Verdana`;
-        ctx.textAlign = 'center';
-        const label = item.item.name;
-        const wKey = `${D.labelFont}|${label}`;
-        const widths = (this.dropLabelWidths ??= new Map());
-        let w = widths.get(wKey);
-        if (w === undefined) {
-          w = ctx.measureText(label).width;
-          if (widths.size >= 512) widths.delete(widths.keys().next().value!);
-          widths.set(wKey, w);
-        }
-        const anchor = { x: d.pos.x, y: y - D.labelLift };
-        const placed = avoidLabels ? this.rewardLabelLayout.place(item.item.uid ?? d, anchor, w + D.labelPadX * 2, D.labelPillH,
-          r => this.labelRevealAt(world, { x: r.x + r.w / 2, y: r.y }) > .05) :
-          { x: anchor.x - w / 2 - D.labelPadX, y: anchor.y, w: w + D.labelPadX * 2, h: D.labelPillH };
-        if (placed) {
-          const x = placed.x + placed.w / 2;
-          if (avoidLabels && Math.hypot(x - anchor.x, placed.y - anchor.y) > 2) {
-            ctx.strokeStyle = D.rewardLabels.linkColor; ctx.lineWidth = D.rewardLabels.linkWidth;
-            ctx.beginPath(); ctx.moveTo(d.pos.x, y); ctx.lineTo(x, placed.y + placed.h); ctx.stroke();
-          }
-          ctx.fillStyle = 'rgba(10,8,14,0.78)';
-          ctx.fillRect(placed.x, placed.y, placed.w, placed.h);
-          ctx.fillStyle = rc.color;
-          ctx.fillText(label, x, placed.y + placed.h - 4);
+        const alpha = groundDropLabelAlpha(now, d.bornAt, resetAt, holdingInspect, true,
+          D.labelHoldSec, D.labelResetHoldSec, D.labelFadeSec);
+        if (alpha > 0.01) {
+          const count = item.item.mem?.length ?? 0;
+          pushLabel(d.id ?? item.item.uid ?? visualMotionId(d), d.pos.x, y,
+            mem && count > 1 ? `${item.item.name} ×${count}` : item.item.name, color, alpha);
         }
         continue;
       }
       const fill = item.kind === 'support' ? item.gem.def.color : item.inst.def.color;
       const half = item.kind === 'support' ? D.supportHalf : D.skillHalf;
+      const labelColor = item.kind === 'skill'
+        ? SKILL_RARITIES[item.inst.rarity ?? 'common'].color : fill;
       if (hasDom) drawGlow(ctx, d.pos.x, y, half + D.glow, fill, 0.52, false);
       ctx.save();
       ctx.translate(d.pos.x, y);
@@ -8022,8 +8056,7 @@ export class Renderer {
       ctx.fillStyle = fill;
       ctx.fillRect(-half, -half, half * 2, half * 2);
       // Framed gemstones remain distinct from the bare currency glyphs.
-      ctx.strokeStyle = item.kind === 'skill'
-        ? SKILL_RARITIES[item.inst.rarity ?? 'common'].color : fill;
+      ctx.strokeStyle = labelColor;
       ctx.lineWidth = D.ringWidth;
       ctx.strokeRect(-half - D.ringPad, -half - D.ringPad, (half + D.ringPad) * 2, (half + D.ringPad) * 2);
       ctx.strokeStyle = D.gemEdgeColor;
@@ -8035,7 +8068,61 @@ export class Renderer {
         ctx.fillRect(-D.supportCoreHalf, -D.supportCoreHalf, D.supportCoreHalf * 2, D.supportCoreHalf * 2);
       }
       ctx.restore();
+      const alpha = groundDropLabelAlpha(now, d.bornAt, resetAt, holdingInspect, true,
+        D.labelHoldSec, D.labelResetHoldSec, D.labelFadeSec);
+      if (alpha > 0.01) {
+        pushLabel(d.id ?? visualMotionId(d), d.pos.x, y,
+          item.kind === 'support' ? item.gem.def.name : skillInstanceName(item.inst), labelColor, alpha);
+      }
     }
+
+    if (!pendingCount) {
+      layout?.clear();
+      return;
+    }
+    if (layout) {
+      keys.length = pendingCount;
+      layout.begin(
+        keys,
+        this.visibleCombatBodies(world).map(a => combatBodyRect(a.pos, Math.max(a.radius, D.rewardClearance / 2))),
+        { x: this.cam?.x ?? 0, y: this.cam?.y ?? 0, w: viewW, h: viewH },
+      );
+    }
+
+    ctx.font = `bold ${D.labelFont}px Verdana`;
+    ctx.textAlign = 'center';
+    const widths = (this.dropLabelWidths ??= new Map());
+    if (this.dropLabelFontPx !== D.labelFont) {
+      this.dropLabelFontPx = D.labelFont;
+      widths.clear();
+    }
+    for (let i = 0; i < pendingCount; i++) {
+      const row = scratch[i];
+      let w = widths.get(row.label);
+      if (w === undefined) {
+        w = ctx.measureText(row.label).width;
+        if (widths.size >= 512) widths.clear();
+        widths.set(row.label, w);
+      }
+      const anchor = { x: row.x, y: row.y - D.labelLift };
+      const placed = layout ? layout.place(row.key, anchor, w + D.labelPadX * 2, D.labelPillH,
+        r => this.labelRevealAt(world, { x: r.x + r.w / 2, y: r.y }) > .05) :
+        { x: anchor.x - w / 2 - D.labelPadX, y: anchor.y, w: w + D.labelPadX * 2, h: D.labelPillH };
+      row.key = 0; // release any fallback object ref before next frame
+      if (!placed) continue;
+      ctx.globalAlpha = row.alpha;
+      const x = placed.x + placed.w / 2;
+      if (layout && Math.hypot(x - anchor.x, placed.y - anchor.y) > 2) {
+        ctx.strokeStyle = D.rewardLabels.linkColor; ctx.lineWidth = D.rewardLabels.linkWidth;
+        ctx.beginPath(); ctx.moveTo(row.x, row.y); ctx.lineTo(x, placed.y + placed.h); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(10,8,14,0.78)';
+      ctx.fillRect(placed.x, placed.y, placed.w, placed.h);
+      ctx.fillStyle = row.color;
+      ctx.fillText(row.label, x, placed.y + placed.h - 4);
+    }
+    keys.length = 0;
+    ctx.globalAlpha = 1;
   }
 
   private drawTownPortals(world: World): void {

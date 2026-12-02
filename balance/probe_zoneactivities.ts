@@ -876,8 +876,9 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
   w.markDoodadsChanged();
 
   // At 15% HP (< 24% safe threshold) -> non-lethal guard prevents self-execution!
+  // Stand inside dwell reach (58px <= 66px + radius) without overlapping the 24px life-orb scatter disc.
   w.player.life = w.player.maxLife() * 0.15;
-  w.player.pos = vec(442, 420);
+  w.player.pos = vec(478, 420);
   w.player.vel = vec(0, 0);
   step(w, CURIO_CFG.chalice.dwellSec + 0.2);
   const guardedLowLife = chalice.chalice!.taps === 0 && w.player.life > 0;
@@ -1809,7 +1810,8 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
       && disarmSite.smuggler!.pegDoodad?.kind === 'smuggler_rig_cut'
       && persistedCurioMemoState(disarmSite) === CURIO_MEMO_STATE.UNCOVERED;
 
-    w.player.pos = vec(disarmSite.pos.x - Math.cos(disarmSite.smuggler!.wireDir) * 24, disarmSite.pos.y - Math.sin(disarmSite.smuggler!.wireDir) * 24);
+    // Dwell inside 64px + radius reach while staying outside currency auto-vacuum so dropped spoils remain on the floor to count.
+    w.player.pos = vec(disarmSite.pos.x - Math.cos(disarmSite.smuggler!.wireDir) * 62, disarmSite.pos.y - Math.sin(disarmSite.smuggler!.wireDir) * 62);
     w.player.vel = vec(0, 0);
     step(w, CURIO_CFG.smuggler.dwellSec + 0.15);
     const lootedSafely = disarmSite.smuggler!.state === 'looted'

@@ -73,7 +73,7 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
             <h3 class="folio-section-title">Bag</h3><div class="wd-interface-slots" aria-hidden="true">${['weapon','ring','boots','','','','',''].map(id => `<span>${id ? equipmentFaceHtml(id) : ''}</span>`).join('')}</div>
           </div>
           <div data-preview-pane="Skills" hidden><h3 class="folio-section-title">Learned arts</h3>
-            ${sampleSkills.map(skill => `<div class="skill-entry" style="border-left:3px solid ${esc(skill.color)}"><b class="name">${esc(skill.name)}</b><div class="tags">${esc(skill.tags.join(' · '))}</div></div>`).join('')}
+            ${sampleSkills.map(skill => `<div class="skill-entry" style="position:relative;padding-left:13px"><span style="position:absolute;left:2px;top:0;bottom:0;width:5px;box-sizing:border-box;border-left:1px solid var(--folio-rule);border-right:1px solid var(--folio-rule);background:${esc(skill.color)}"></span><b class="name">${esc(skill.name)}</b><div class="tags">${esc(skill.tags.join(' · '))}</div></div>`).join('')}
           </div>
         </div>
       </div>

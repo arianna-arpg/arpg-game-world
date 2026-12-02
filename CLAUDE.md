@@ -2966,10 +2966,10 @@ we verify changes.
   Brandt's counter gathers the bench + the stone as quiet tabs, their WORK
   allowed from the counter through the ONE reach predicate every action
   gate reads, closing with their anchor (one Esc leaves the workbench).
-  Inventory owns Skills, Passives, skill trees and container boards through
+  Inventory owns Skills (`ui/artsPanel.css` Collapsible Sovereign Grimoire), Passives, skill trees and container boards through
   `ui/inventoryPages.ts`. Their canonical lifecycle, selection, layout and
   extension contract is `docs/ui/inventory-pages.md`; verify with the hidden
-  `balance/inventory-pages-ui.cjs` and `balance/inventory-tabs-ui.cjs` harnesses.
+  `balance/inventory-pages-ui.cjs`, `balance/inventory-tabs-ui.cjs` and `balance/build-panels-ui.cjs` harnesses.
   THE PANEL MOVE (`ui/panelmove.ts`): independent windows drag by their `h2` — the
   zoom law (screen px ÷ the .panel zoom), THE KEEP (never fully off
   screen), double-click resets, the couch dock wins, and a folio book
@@ -3012,8 +3012,11 @@ we verify changes.
 - Entry point: `index.html` → `src/main.ts`.
 - Opening progression and item readability: `PROGRESSION` owns the starting
   passive budget (zero; first point on level-up); `render/itemIcons.ts` shares
-  inventory/drop glyphs and support stars, and `engine/bagsort.ts` groups
-  duplicates in adjacent blocks when space permits. Extension notes:
+  inventory/drop glyphs and support stars, `render/groundItems.ts` + `VIS_CFG.drops`
+  own temporary fading ground item pill labels (revealed and reset via the
+  unified `inspectTooltips` bind across keyboard and controller, with rising
+  `'drop'` floaters retired), and `engine/bagsort.ts` groups duplicates in
+  adjacent blocks when space permits. Extension notes:
   `docs/design/item-readability.md`; probe `balance/probe_itemreadability.ts`.
 
 Some data files are very large (`src/data/skills.ts`, `src/engine/world.ts`).

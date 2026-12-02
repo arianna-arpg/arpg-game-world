@@ -23,14 +23,14 @@ app.whenReady().then(async () => {
   await click('[data-buildflap]');
   const scroll = await js(`(()=>{
    const root=document.querySelector('#skills-panel'),body=root.querySelector('.build-scroll'),rack=root.querySelector('.build-rack');
-   const seat=rack.querySelector('[data-rackunbind]'),drop=rack.querySelector('[data-drop="rackFree"]');
+   const seat=rack.querySelector('[data-rackunbind]'),rackTile=rack.querySelector('.arts-rack-seat');
    const entry=[...body.children].find(el=>el.getClientRects().length);
    body.scrollTop=0;
-   const before=[seat.getBoundingClientRect().y,drop.getBoundingClientRect().y,entry.getBoundingClientRect().y];
+   const before=[seat.getBoundingClientRect().y,rackTile.getBoundingClientRect().y,entry.getBoundingClientRect().y];
    body.scrollTop=body.scrollHeight;
-   const after=[seat.getBoundingClientRect().y,drop.getBoundingClientRect().y,entry.getBoundingClientRect().y];
-   const r=drop.getBoundingClientRect();
-   return {before,after,top:body.scrollTop,reachable:drop.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),outer:root.scrollHeight<=root.clientHeight+1};
+   const after=[seat.getBoundingClientRect().y,rackTile.getBoundingClientRect().y,entry.getBoundingClientRect().y];
+   const r=rackTile.getBoundingClientRect();
+   return {before,after,top:body.scrollTop,reachable:rackTile.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height-6)),outer:root.scrollHeight<=root.clientHeight+1};
   })()`);
   assert(scroll.top>0);assert.deepEqual(scroll.before.slice(0,2),scroll.after.slice(0,2));
   assert(scroll.after[2]<scroll.before[2], JSON.stringify(scroll));assert(scroll.reachable && scroll.outer, JSON.stringify(scroll));

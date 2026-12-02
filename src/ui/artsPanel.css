@@ -1,0 +1,720 @@
+/* ---------------------------------------------------------------------------
+   THE COLLAPSIBLE SOVEREIGN GRIMOIRE (#skills-panel / Arts Folio Page)
+   Geometry stays invariant with or without .inventory-surface so Wardrobe
+   themes/finishes/typefaces paint cleanly without shifting box dimensions.
+   --------------------------------------------------------------------------- */
+
+#skills-panel .arts-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+#skills-panel .arts-header .build-wallet-header {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 16px;
+  font-family: var(--inv-reading-font, 'Segoe UI', sans-serif);
+}
+
+#skills-panel .build-rack {
+  margin-bottom: 8px;
+}
+
+#skills-panel .arts-rack-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+#skills-panel .arts-rack-seat,
+#skills-panel .arts-rack-empty {
+  height: 52px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.16s ease, filter 0.16s ease;
+}
+
+#skills-panel .arts-rack-empty {
+  border: 1px dashed var(--inv-empty-edge, var(--folio-rule, #4a4458));
+  background: var(--inv-cell-fill, #1c1626);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+#skills-panel .arts-rack-seat {
+  position: relative;
+  border: 1px solid var(--art-col, var(--panel-border));
+  background: var(--inv-item-fill, var(--folio-plate, #241d2e));
+  padding: 3px 5px;
+  overflow: hidden;
+  cursor: var(--cursor-point, pointer);
+}
+
+#skills-panel .arts-rack-seat:hover,
+#skills-panel .arts-rack-seat.tt-anchor {
+  background: color-mix(in srgb, var(--inv-light, #e8d8b0) 10%, var(--inv-raised, #2c2338)) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 232, 176, 0.24);
+}
+
+#skills-panel .arts-rack-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-right: var(--unlearn-size, 24px);
+  min-height: 18px;
+  line-height: 14px;
+}
+
+#skills-panel .arts-rack-key {
+  font-size: 8.5px;
+  line-height: 12px;
+  font-weight: 600;
+  color: var(--gold);
+  letter-spacing: 0.03em;
+}
+
+#skills-panel .arts-rack-body {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+#skills-panel .arts-rack-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(8, 10, 14, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+#skills-panel .rack-skill-name {
+  display: block;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--inv-title, #f2ede2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- Art Cards (Collapsible Sovereign Grimoire) --- */
+
+#skills-panel .skill-entry.arts-card {
+  position: relative;
+  box-sizing: border-box;
+  border: 1px solid var(--folio-rule, var(--panel-border));
+  border-radius: 5px;
+  background: var(--folio-plate, rgba(255, 255, 255, 0.025));
+  padding: 8px 9px 8px 13px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.16s ease, filter 0.16s ease;
+}
+
+#skills-panel .skill-entry.arts-card:hover,
+#skills-panel .skill-entry.arts-card.tt-anchor {
+  border-color: color-mix(in srgb, var(--inv-light, #b8c8c4) 52%, var(--folio-rule, #5a527a));
+}
+
+#skills-panel .skill-entry.arts-card.is-flash {
+  animation: arts-card-flash 0.65s ease-out;
+}
+
+@keyframes arts-card-flash {
+  0%   { box-shadow: 0 0 0 1px var(--gold), 0 0 16px rgba(223, 192, 107, 0.42); }
+  100% { box-shadow: none; }
+}
+
+/* Double-rail left spine with Art-colored enamel inlay channel */
+#skills-panel .arts-spine-inlay {
+  position: absolute;
+  left: 2px;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  box-sizing: border-box;
+  border-left: 1px solid color-mix(in srgb, var(--inv-edge, #6a6478) 82%, rgba(255, 255, 255, 0.24));
+  border-right: 1px solid color-mix(in srgb, var(--inv-edge, #6a6478) 82%, rgba(255, 255, 255, 0.24));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--art-col, #c8a84b) 94%, #fff),
+    var(--art-col, #c8a84b) 52%,
+    color-mix(in srgb, var(--art-col, #c8a84b) 62%, #000)
+  );
+  box-shadow: 0 0 8px color-mix(in srgb, var(--art-col, #c8a84b) 30%, transparent);
+  pointer-events: none;
+}
+
+/* Pinned [⌄]/[⌃] button — identical (top: 8px, right: 8px) in collapsed & expanded! */
+#skills-panel button.arts-chevron-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1px solid var(--folio-rule, var(--panel-border));
+  background: rgba(12, 16, 22, 0.56);
+  color: var(--inv-light, var(--text));
+  box-shadow: none;
+  cursor: var(--cursor-point, pointer);
+}
+
+#skills-panel button.arts-chevron-btn:hover,
+#skills-panel button.arts-chevron-btn:focus-visible {
+  border-color: var(--inv-light, var(--gold));
+  color: var(--inv-title, #fff);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+#skills-panel .arts-key-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 3px;
+  border: 1px solid var(--folio-rule, var(--panel-border));
+  background: rgba(0, 0, 0, 0.34);
+  color: var(--gold);
+  font-size: 9.5px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+#skills-panel .arts-key-pill[data-drag] {
+  cursor: var(--cursor-grab, grab);
+}
+
+#skills-panel .arts-key-pill.is-unseated {
+  color: var(--inv-muted, var(--text-dim));
+  font-weight: 600;
+}
+
+#skills-panel .arts-art-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #0a0c10;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+/* --- Collapsed Card Row --- */
+
+#skills-panel .arts-collapsed-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 30px;
+  padding-right: 28px;
+  cursor: var(--cursor-point, pointer);
+}
+
+#skills-panel .arts-collapsed-mid {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+#skills-panel .arts-collapsed-line1 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 18px;
+  line-height: 18px;
+}
+
+/* 2-layer zero-reflow marquee slot: height & width never change on hover/reset */
+#skills-panel .arts-collapsed-name {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 18px;
+  line-height: 18px;
+  position: relative;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--inv-title, #fff);
+}
+
+#skills-panel .arts-name-ellipsis {
+  display: block;
+  width: 100%;
+  height: 18px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#skills-panel .arts-name-ellipsis > .skill-tree-link {
+  display: inline;
+  max-width: 100%;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+#skills-panel .arts-name-glider {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 18px;
+  line-height: 18px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+#skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-ellipsis {
+  opacity: 0;
+}
+
+#skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-glider {
+  opacity: 1;
+  animation: arts-name-glide var(--marquee-dur, 7s) ease-in-out infinite;
+}
+
+@keyframes arts-name-glide {
+  0%, 18%   { transform: translateX(0); }
+  58%, 76%  { transform: translateX(var(--marquee-shift, 0px)); }
+  94%, 100% { transform: translateX(0); }
+}
+
+#skills-panel .arts-lv-inline {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+#skills-panel .arts-collapsed-sockets {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#skills-panel .arts-mini-sup {
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid var(--sup-col, var(--panel-border));
+  background: #0b0f14;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  cursor: var(--cursor-point, pointer);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--sup-col, transparent) 32%, transparent);
+}
+
+#skills-panel .arts-mini-sup:hover {
+  transform: scale(1.08);
+  border-color: #fff;
+}
+
+#skills-panel .arts-mini-empty {
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px dashed var(--folio-rule, #4a4458);
+  background: rgba(0, 0, 0, 0.24);
+  color: var(--inv-muted, #8a8678);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+}
+
+/* --- Expanded Two-Column Card --- */
+
+#skills-panel .arts-expanded-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 182px;
+  gap: 10px;
+  align-items: stretch;
+}
+
+@media (max-width: 460px) {
+  #skills-panel .arts-expanded-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#skills-panel .arts-col-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+#skills-panel .arts-expanded-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+#skills-panel .arts-expanded-meta {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+/* Full static Art name when expanded (no marquee agitation) */
+#skills-panel .arts-expanded-name {
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--inv-title, #fff);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#skills-panel .arts-expanded-name > .skill-tree-link {
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: inherit;
+  text-align: left;
+  white-space: normal;
+}
+
+#skills-panel .arts-expanded-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--inv-muted, var(--text-dim));
+}
+
+#skills-panel .skill-entry.arts-card .tags {
+  font-size: 9.5px;
+  line-height: 13px;
+  color: var(--inv-muted, var(--text-dim));
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#skills-panel .arts-card.is-expanded .tags {
+  white-space: normal;
+  margin-top: 1px;
+}
+
+#skills-panel .arts-power-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 7px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  border: 1px solid var(--folio-rule, var(--panel-border));
+  background: rgba(0, 0, 0, 0.22);
+}
+
+#skills-panel .arts-metric {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--inv-light, var(--text));
+  font-variant-numeric: tabular-nums;
+}
+
+#skills-panel .arts-metric strong {
+  color: var(--inv-title, #fff);
+  font-weight: 600;
+}
+
+#skills-panel .arts-power-bar .bind-btns {
+  flex: 0 0 auto;
+  margin: 0 0 0 auto;
+}
+
+#skills-panel .arts-card .tree-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--folio-rule, var(--panel-border));
+  background: rgba(0, 0, 0, 0.18);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+#skills-panel .arts-card .tree-summary > .tree-points {
+  flex: 1 0 100%;
+  width: 100% !important;
+  margin-top: 1px;
+}
+
+#skills-panel .arts-card button.tree-summary:hover,
+#skills-panel .arts-card button.tree-summary:focus-visible {
+  border-color: var(--inv-light, var(--gold));
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* --- Right Column: Top-Anchored Centered Inscriptions Conduit --- */
+
+#skills-panel .arts-col-ins {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  border-left: 1px solid var(--folio-rule, var(--panel-border));
+  padding-left: 9px;
+  min-width: 0;
+}
+
+@media (max-width: 460px) {
+  #skills-panel .arts-col-ins {
+    border-left: 0;
+    border-top: 1px solid var(--folio-rule, var(--panel-border));
+    padding-left: 0;
+    padding-top: 7px;
+  }
+}
+
+#skills-panel .arts-ins-header {
+  height: 18px;
+  line-height: 18px;
+  padding-right: 26px;
+  margin-bottom: 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--inv-muted, var(--text-dim));
+}
+
+#skills-panel .arts-conduit-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+}
+
+#skills-panel .arts-conduit-line {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--folio-rule, var(--panel-border));
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Socketed Stadium Capsule */
+#skills-panel .gem-chip.arts-sup-capsule {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-height: 28px;
+  margin: 0;
+  padding: 2px 5px 2px 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 1px solid var(--sup-col, var(--panel-border));
+  background: linear-gradient(90deg, rgba(10, 14, 20, 0.9), rgba(20, 26, 36, 0.82));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 4px rgba(0, 0, 0, 0.32);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: var(--cursor-point, pointer);
+}
+
+#skills-panel .gem-chip.arts-sup-capsule:hover {
+  border-color: color-mix(in srgb, var(--sup-col, #fff) 75%, #fff);
+  background: linear-gradient(90deg, rgba(16, 22, 30, 0.95), rgba(28, 36, 48, 0.9));
+}
+
+#skills-panel .arts-sup-icon {
+  flex: 0 0 auto;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #080b0f;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+#skills-panel .arts-sup-label {
+  flex: 1 1 0%;
+  min-width: 0;
+  font-size: 10.5px;
+  line-height: 14px;
+  color: var(--inv-text, var(--text));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#skills-panel .arts-sup-label b {
+  color: var(--inv-title, #fff);
+}
+
+#skills-panel .gem-chip.arts-sup-capsule button {
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  font-size: 9.5px;
+  line-height: 16px;
+}
+
+/* Centered Circular Empty Medallion (◇) */
+#skills-panel .gem-chip.empty.support-slot.arts-sup-empty {
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, var(--inv-light, #b8c8c4) 44%, var(--folio-rule, #4a4458));
+  background: radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.06), rgba(8, 12, 16, 0.92));
+  color: color-mix(in srgb, var(--inv-light, #b8c8c4) 76%, var(--inv-muted, #8a8678));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+}
+
+#skills-panel .gem-chip.empty.support-slot.arts-sup-empty:hover,
+#skills-panel .gem-chip.empty.support-slot.arts-sup-empty.dnd-over {
+  transform: scale(1.08);
+  border-style: solid;
+  border-color: var(--inv-light, var(--gold));
+  color: var(--inv-title, #fff);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.16);
+}
+
+#skills-panel .gem-chip.arts-sup-capsule.is-bloom {
+  animation: arts-capsule-bloom 0.34s cubic-bezier(0.2, 0.9, 0.25, 1);
+  transform-origin: center center;
+}
+
+@keyframes arts-capsule-bloom {
+  0%   { transform: scaleX(0.28) scaleY(0.84); opacity: 0.45; }
+  68%  { transform: scaleX(1.02) scaleY(1.01); opacity: 1; }
+  100% { transform: scaleX(1) scaleY(1); opacity: 1; }
+}
+
+/* --- Silent Bag-Carry & Hover Masking (Show, Don't Tell) --- */
+
+#skills-panel[data-sup-mask] .arts-rack-empty,
+#skills-panel[data-sup-mask] .arts-rack-seat.is-sup-masked,
+#skills-panel[data-sup-mask] .arts-card.is-sup-masked {
+  opacity: 0.24;
+  filter: brightness(0.56) saturate(0.24);
+}
+
+#skills-panel[data-sup-mask] .arts-card.is-sup-fit {
+  border-color: color-mix(in srgb, var(--sup-mask-col, var(--gold)) 62%, var(--folio-rule, #5a527a));
+}
+
+#skills-panel[data-sup-mask] .arts-card.is-sup-fit .arts-sup-empty {
+  border-style: solid;
+  border-color: var(--sup-mask-col, var(--gold));
+  color: var(--sup-mask-col, var(--gold));
+  box-shadow: 0 0 9px color-mix(in srgb, var(--sup-mask-col, var(--gold)) 46%, transparent);
+}
+
+/* --- Stored Arts Inscription Recovery Tray --- */
+
+#skills-panel section[data-stored-supports] {
+  margin-top: 8px;
+  padding: 8px 10px !important;
+  border-radius: 5px;
+  border: 1px solid var(--folio-rule, var(--panel-border));
+  background: rgba(0, 0, 0, 0.2);
+}
+
+#skills-panel section[data-stored-supports] h3 {
+  margin: 0 0 3px;
+  font-size: 11px;
+  line-height: 15px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--inv-title, var(--gold));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #skills-panel .arts-name-glider,
+  #skills-panel .skill-entry.arts-card.is-flash,
+  #skills-panel .gem-chip.arts-sup-capsule.is-bloom {
+    animation: none !important;
+  }
+  #skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-ellipsis {
+    opacity: 1;
+  }
+  #skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-glider {
+    opacity: 0;
+  }
+}

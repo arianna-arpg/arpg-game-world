@@ -57,7 +57,7 @@ export const VIS_CFG = {
   combatFocus: {
     player: { enabled: true, pad: 7, corner: 6, nose: 7, width: 1.5, outline: 1.25,
       color: '#edf9e9', edge: '#18201f', crowdAlpha: .95, restAlpha: .4, crowdReach: 130 },
-    numbers: { enabled: false, kinds: ['dmg','gains','xp','drop','pickup','progression'] as readonly string[],
+    numbers: { enabled: false, kinds: ['dmg','gains','xp','pickup','progression'] as readonly string[],
       bodyPad: 12, barRise: 34, gap: 3, step: 16, rings: 12 },
     threats: { enabled: true, radius: 280, minWidth: 22 },
     bodies: { enabled: true, radius: 280, fade: 60, halfAngle: Math.PI / 3, angleFade: Math.PI / 18, width: 1.15, color: '#ddd5b8', alpha: .62 },
@@ -433,11 +433,15 @@ export const VIS_CFG = {
     glowUnique: 14,
     /** Bob amplitude (px) of the idle float. */
     bobAmp: 2.5,
-    /** The floating gear label: font px, pill pad/height, lift above the item. */
+    /** The floating ground-drop label: font px, pill pad/height, lift above the item,
+     *  and temporary legibility + fade clocks (Inspect hold pins at 1 and resets on release). */
     labelFont: 10,
     labelPadX: 4,
     labelPillH: 14,
     labelLift: 30,
+    labelHoldSec: 3.5,
+    labelResetHoldSec: 1.6,
+    labelFadeSec: 0.75,
     /** Keep reward names clear of hostile bodies and their immediate action.
      * Zero restores unconditional labels. Item glyphs and the pickup feed stay. */
     rewardClearance: 52,

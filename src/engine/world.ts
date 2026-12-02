@@ -607,7 +607,7 @@ import type { OverlayView } from '../world/overlay';
 import { claimedZonesFromBag } from '../world/overlay';
 import {
   collectBulletins, pushNotice, pruneNotices, notePickup, prunePickupFeed,
-  FLOAT_CFG, type NoticeEntry, type PickupFeedEntry,
+  type NoticeEntry, type PickupFeedEntry,
 } from '../world/bulletins';
 import { edgeBlockAt } from '../world/edgeBlocks';
 import type { WorldBossField, WorldBossMint } from '../packages/overlays/worldboss';
@@ -1904,6 +1904,11 @@ export interface GemDrop {
   pos: Vec2;
   item: DropItem;
   bob: number;
+  /** Transient render/wire id so label collision offsets stay stable across snapshots. */
+  id?: number;
+  /** World-clock second when this drop landed (drives temporary ground-label
+   *  legibility + smooth fade-out; -Infinity keeps revisited floor loot quiet). */
+  bornAt?: number;
   /** Seconds before this drop becomes grabbable AT ALL (player drops only — see
    *  DROP_PICKUP_GRACE). Undefined ⇒ grabbable immediately (monster/chest loot). */
   grace?: number;
@@ -24318,7 +24323,7 @@ export class World {
         this.drops.push({
           pos: this.clampPos(vec(seat.actor.pos.x + rand(-14, 14), seat.actor.pos.y + rand(-14, 14)), 10, undefined,
             seat.actor.tier >= 1 ? { tier: seat.actor.tier } : undefined),
-          item: { kind: 'skill', inst }, bob: rand(0, Math.PI * 2), tier: seat.actor.tier, // THE SPOILS STORY: at the seat's feet
+          item: { kind: 'skill', inst }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: seat.actor.tier, // THE SPOILS STORY: at the seat's feet
         });
         this.text(seat.actor.pos, 'your pack is full — it falls at your feet', '#c08a68', 12);
         return null;
@@ -24337,7 +24342,7 @@ export class World {
       if (spill) {
         this.drops.push({
           pos: this.clampPos(vec(seat.actor.pos.x + rand(-14, 14), seat.actor.pos.y + rand(-14, 14)), 10, undefined, { tier: seat.actor.tier }),
-          item: { kind: 'support', gem }, bob: rand(0, Math.PI * 2), tier: seat.actor.tier,
+          item: { kind: 'support', gem }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: seat.actor.tier,
         });
         this.text(seat.actor.pos, 'your pack is full — it falls at your feet', '#c08a68', 12);
         return null;
@@ -24801,7 +24806,6 @@ export class World {
     // surfaces the Salvage Station naturally upon the Reckoning (Show, Don't Tell).
     bumpLedger(this.ledger, LEDGER_ESSENCE_TOUCHED, gain.count);
     const def = ESSENCES[gain.essence];
-    this.text(seat.actor.pos, `+${gain.count} ${def.label}`, def.color, 12, 'gains');
     // The PICKUP FEED keeps the ledger (coalesced — a spill trail reads as one row).
     notePickup(this.pickupFeed, seat.id, def.label, def.color, this.time, gain.count);
     this.markMetaDirty(seat); // the wallet rides seatMeta — replicate every gain
@@ -24814,7 +24818,7 @@ export class World {
     if (gain.count <= 0) return;
     const s = ESSENCE_SPILL_CFG.scatter;
     const pos = this.clampPos(vec(at.x + rand(-s, s), at.y + rand(-s, s)), 10, undefined, this.spoilClamp());
-    this.drops.push({ pos, item: { kind: 'essence', essence: gain.essence, count: gain.count }, bob: rand(0, Math.PI * 2), tier: this.spoilStory });
+    this.drops.push({ pos, item: { kind: 'essence', essence: gain.essence, count: gain.count }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: this.spoilStory });
   }
 
   // --- ABILITY ESSENCES (data/essences.ts ABILITY_ESSENCES) ------------------
@@ -24847,24 +24851,21 @@ export class World {
     if (count <= 0) return;
     const def = abilityEssenceOfTier(tier);
     seat.meta.abilityEssences[def.id] = (seat.meta.abilityEssences[def.id] ?? 0) + count;
-    this.text(seat.actor.pos, `+${count} ${def.label}`, def.color, 12, 'gains');
     notePickup(this.pickupFeed, seat.id, def.label, def.color, this.time, count);
     this.markMetaDirty(seat);
   }
 
   /** Shed an Ability Essence packet on the ground — vacuumed on touch like
-   *  the tints. THE DROP IS AN EVENT: the mint floats the tier's name in
-   *  its color (the dropGemAt idiom), so the moment reads from across the
-   *  room; the pickup feed banks the quiet ledger row. `rng` lets the kill
-   *  path scatter off its own fork (below); direct mints default global. */
+   *  the tints; glyph-only on the floor unless Inspect is held, while the
+   *  pickup feed banks the quiet ledger row. `rng` lets the kill path scatter
+   *  off its own fork (below); direct mints default global. */
   dropAbilityEssenceAt(at: Vec2, tier: number, count: number, rng: () => number = Math.random): void {
     if (this.spoilsSealed()) return; // THE SPOILS LAW — minted wealth
     if (count <= 0) return;
     const def = abilityEssenceOfTier(tier);
     const s = ESSENCE_SPILL_CFG.scatter;
     const pos = this.clampPos(vec(at.x + (rng() * 2 - 1) * s, at.y + (rng() * 2 - 1) * s), 10, undefined, this.spoilClamp());
-    this.drops.push({ pos, item: { kind: 'abilityEssence', tier: def.tier, count }, bob: rng() * Math.PI * 2, tier: this.spoilStory });
-    this.text(at, `${def.label}!`, def.color, 14, 'drop', FLOAT_CFG.dropNameSec);
+    this.drops.push({ pos, item: { kind: 'abilityEssence', tier: def.tier, count }, bob: rng() * Math.PI * 2, bornAt: this.time, tier: this.spoilStory });
   }
 
   /** THE FORKED TRICKLE: the kill-path roll draws from its OWN salted
@@ -31356,9 +31357,9 @@ export class World {
       if (!item) return;
       if (item.gem) {
         const inst = skillOfGemItem(item);
-        if (inst) { this.drops.push({ pos, item: { kind: 'skill', inst }, bob: rand(0, Math.PI * 2), tier: this.spoilStory }); return; }
+        if (inst) { this.drops.push({ pos, item: { kind: 'skill', inst }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: this.spoilStory }); return; }
         const gem = supportOfGemItem(item);
-        if (gem) this.drops.push({ pos, item: { kind: 'support', gem }, bob: rand(0, Math.PI * 2), tier: this.spoilStory });
+        if (gem) this.drops.push({ pos, item: { kind: 'support', gem }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: this.spoilStory });
         return;
       }
       this.dropGearAt(at, item, undefined, true);
@@ -31366,7 +31367,7 @@ export class World {
     }
     if (it.kind === 'skill') {
       const inst = rebuildSkill(it) /* preserve empowerment cargo on reclaim */;
-      if (inst) this.drops.push({ pos, item: { kind: 'skill', inst }, bob: rand(0, Math.PI * 2), tier: this.spoilStory });
+      if (inst) this.drops.push({ pos, item: { kind: 'skill', inst }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: this.spoilStory });
     } else {
       const def = SUPPORTS[it.supportId];
       // REHYDRATION, never a re-mint: a saved cut rides back verbatim
@@ -31375,7 +31376,7 @@ export class World {
         this.drops.push({
           pos,
           item: { kind: 'support', gem: { def, level: it.level, ...(it.rolled ? { rolled: { ...it.rolled } } : {}) } }, tier: this.spoilStory,
-          bob: rand(0, Math.PI * 2),
+          bob: rand(0, Math.PI * 2), bornAt: this.time,
         });
       }
     }
@@ -49907,7 +49908,7 @@ export class World {
         const item = target.lootSack.pop()!;
         this.drops.push({
           pos: this.clampPos(vec(target.pos.x + rand(-20, 20), target.pos.y + rand(-20, 20)), 10, undefined, { tier: target.tier }),
-          item, bob: rand(0, Math.PI * 2),
+          item, bob: rand(0, Math.PI * 2), bornAt: this.time,
           tier: target.tier, // THE SPOILS STORY: shaken loose where the sack stands
         });
         }
@@ -55145,7 +55146,7 @@ export class World {
         for (const item of actor.lootSack) {
           this.drops.push({
             pos: this.clampPos(vec(actor.pos.x + rand(-26, 26), actor.pos.y + rand(-26, 26)), 10, undefined, { tier: actor.tier }),
-            item, bob: rand(0, Math.PI * 2), tier: actor.tier,
+            item, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: actor.tier,
           });
         }
         actor.lootSack = undefined;
@@ -55449,9 +55450,7 @@ export class World {
       const bobF = Math.random(); // rand(0, 2π)'s own draw, raw — the seed site
       land(bobF, () => {
         this.noteGemDrop(inst.def.id, inst.rarity);
-        this.drops.push({ pos, item: { kind: 'skill', inst }, bob: bobF * Math.PI * 2, tier: this.spoilStory });
-        this.text(at, `${skillInstanceName(inst)}!`, SKILL_RARITIES[inst.rarity ?? 'common'].color, 15,
-          'drop', FLOAT_CFG.dropNameSec);
+        this.drops.push({ pos, item: { kind: 'skill', inst }, bob: bobF * Math.PI * 2, bornAt: this.time, tier: this.spoilStory });
       });
     };
     if (chance(GEM_DROP_CFG.skillShare)) { dropSkill(); return; }
@@ -55460,8 +55459,7 @@ export class World {
     const bobF = Math.random();
     land(bobF, () => {
       this.noteGemDrop(gemDef.id);
-      this.drops.push({ pos, item: { kind: 'support', gem: { def: gemDef, level: 1 } }, bob: bobF * Math.PI * 2, tier: this.spoilStory });
-      this.text(at, `${gemDef.name}!`, gemDef.color, 14, 'drop', FLOAT_CFG.dropNameSec);
+      this.drops.push({ pos, item: { kind: 'support', gem: { def: gemDef, level: 1 } }, bob: bobF * Math.PI * 2, bornAt: this.time, tier: this.spoilStory });
     });
   }
 
@@ -55471,23 +55469,21 @@ export class World {
    *  so this form spends no draw the memory form doesn't; a chassis support
    *  cuts its vein off the same seed). A vanished id mints nothing here and
    *  says so once — the memory form's recall falls to the wild cut instead. */
-  private dropPinnedGem(pos: Vec2, at: Vec2, pin: MemoryPin, bobF: number): void {
+  private dropPinnedGem(pos: Vec2, _at: Vec2, pin: MemoryPin, bobF: number): void {
     const seed = (bobF * 4294967296) >>> 0;
     if (pin.k === 'skill') {
       const def = SKILLS[pin.id];
       if (!def) { console.warn(`dropGemAt: pinned skill '${pin.id}' is not in the registry`); return; }
       const inst = makeSkillGem(def, pin.l ?? 1, pin.r ?? rollSkillRarity(seedLaneFrac(seed, 'rarity')));
       this.noteGemDrop(inst.def.id, inst.rarity); // a BUILT spoil is a genuine mint too — the drop index sees it
-      this.drops.push({ pos, item: { kind: 'skill', inst }, bob: bobF * Math.PI * 2, tier: this.spoilStory });
-      this.text(at, `${skillInstanceName(inst)}!`, SKILL_RARITIES[inst.rarity ?? 'common'].color, 15, 'drop', FLOAT_CFG.dropNameSec);
+      this.drops.push({ pos, item: { kind: 'skill', inst }, bob: bobF * Math.PI * 2, bornAt: this.time, tier: this.spoilStory });
       return;
     }
     const def = SUPPORTS[pin.id];
     if (!def) { console.warn(`dropGemAt: pinned support '${pin.id}' is not in the registry`); return; }
     const cutRng = new Rng((seed ^ 0x9e3779b9) >>> 0);
     this.noteGemDrop(def.id);
-    this.drops.push({ pos, item: { kind: 'support', gem: mintSupportInstance(def, pin.l ?? 1, () => cutRng.next()) }, bob: bobF * Math.PI * 2, tier: this.spoilStory });
-    this.text(at, `${def.name}!`, def.color, 14, 'drop', FLOAT_CFG.dropNameSec);
+    this.drops.push({ pos, item: { kind: 'support', gem: mintSupportInstance(def, pin.l ?? 1, () => cutRng.next()) }, bob: bobF * Math.PI * 2, bornAt: this.time, tier: this.spoilStory });
   }
 
   /** THE STONE's ground mint: one Memory unit sealed around its foreordained
@@ -55496,11 +55492,10 @@ export class World {
    *  written only when it says something), riding the GEAR drop lane whole
    *  (the pouch item IS the drop — pickup auto-merges it onto the standing
    *  tile of its KIND). NOT a gem mint: THE MINT LAW stamps at the RECALL,
-   *  where the gem actually enters the world. One text call, like the gem
-   *  it replaced (the float fabric draws jitter per call — parity is the law
-   *  here). */
+   *  where the gem actually enters the world. Ground pill labels carry the
+   *  temporary name without consuming global RNG. */
   private dropMemoryUnit(
-    pos: Vec2, at: Vec2, prov: MemoryProvenance, seed: number, kind: MemoryKind, bobF: number,
+    pos: Vec2, _at: Vec2, prov: MemoryProvenance, seed: number, kind: MemoryKind, bobF: number,
     pin?: MemoryPin, tileset?: string,
   ): void {
     const unit: RoughMemoryUnit = {
@@ -55510,15 +55505,14 @@ export class World {
       ...(pin ? { g: { ...pin } } : {}),
     };
     const memItem = this.stampAcquiredMemory(makeMemoryItem(kind, [unit]));
-    this.drops.push({ pos, item: { kind: 'gear', item: memItem }, bob: bobF * Math.PI * 2, tier: this.spoilStory });
-    this.text(at, `${MEMORY_KINDS[kind].name}!`, MEMORY_KINDS[kind].color, 14, 'drop', FLOAT_CFG.dropNameSec);
+    this.drops.push({ pos, item: { kind: 'gear', item: memItem }, bob: bobF * Math.PI * 2, bornAt: this.time, tier: this.spoilStory });
   }
 
-  /** The pouch pickup's one float + feed line (the count IS the news). */
-  private noteMemoryPickup(seat: Seat, kind: MemoryKind, total: number): void {
+  /** The pouch pickup's one float + coalescing feed line (count = units gained). */
+  private noteMemoryPickup(seat: Seat, kind: MemoryKind, count = 1): void {
     const k = MEMORY_KINDS[kind];
-    this.text(seat.actor.pos, `${k.name} (×${total})`, k.color, 13, 'pickup');
-    notePickup(this.pickupFeed, seat.id, `${k.name} (×${total})`, k.color, this.time);
+    this.text(seat.actor.pos, count > 1 ? `${k.name} ×${count}` : k.name, k.color, 13, 'pickup');
+    notePickup(this.pickupFeed, seat.id, k.name, k.color, this.time, count);
   }
 
   /** THE POUCH SHAPE (skill-items M2/M3, §3b): a picked-up Memory drop
@@ -55531,8 +55525,9 @@ export class World {
     if (!kind || !item.mem) return false;
     const pouch = findMemoryItem(seat.meta.items, kind);
     if (!pouch) return false;
+    const gained = item.mem.length;
     mergeMemory(pouch, item.mem);
-    this.noteMemoryPickup(seat, kind, pouch.mem!.length);
+    this.noteMemoryPickup(seat, kind, gained);
     this.markMetaDirty(seat);
     return true;
   }
@@ -55774,7 +55769,6 @@ export class World {
       color = cut.def.color;
     }
     autoPlace(seat.meta.items, item); // guaranteed: 1×1 + the room check above
-    this.text(seat.actor.pos, `${item.name}!`, color, 14, 'drop', FLOAT_CFG.dropNameSec);
     notePickup(this.pickupFeed, seat.id, `${item.name} (recalled)`, color, this.time);
     this.markMetaDirty(seat);
     const res: MemoryRecallResult = {
@@ -55854,17 +55848,15 @@ export class World {
       const inst = skillOfGemItem(wrapped);
       if (!inst) return null;
       item = { kind: 'skill', inst };
-      this.text(p.pos, `dropped ${skillInstanceName(inst)}`, SKILL_RARITIES[inst.rarity ?? 'common'].color, 13, 'pickup');
     } else {
       const gem = supportOfGemItem(wrapped);
       if (!gem) return null;
       item = { kind: 'support', gem };
-      this.text(p.pos, `dropped ${gem.def.name}`, gem.def.color, 13, 'pickup');
     }
     removeFromBag(m.items, uid);
     // THE SPOILS STORY: dropped at the seat's own feet, on its own story.
     const pos = this.clampPos(vec(p.pos.x + rand(-14, 14), p.pos.y + rand(-14, 14)), 10, undefined, p.tier >= 1 ? { tier: p.tier } : undefined);
-    this.drops.push({ pos, item, bob: rand(0, Math.PI * 2), grace: DROP_PICKUP_GRACE, droppedBy: seat.id, tier: p.tier });
+    this.drops.push({ pos, item, bob: rand(0, Math.PI * 2), bornAt: this.time, grace: DROP_PICKUP_GRACE, droppedBy: seat.id, tier: p.tier });
     this.markMetaDirty(seat);
     return item;
   }
@@ -56347,18 +56339,16 @@ export class World {
     delete item.x;
     delete item.y;
     if (!droppedBy && item.mem) this.stampAcquiredMemory(item);
-    const drop: GemDrop = { pos, item: { kind: 'gear', item }, bob: rand(0, Math.PI * 2), tier: story };
+    const drop: GemDrop = { pos, item: { kind: 'gear', item }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: story };
     if (droppedBy) { drop.grace = DROP_PICKUP_GRACE; drop.droppedBy = droppedBy; }
     this.drops.push(drop);
-    if (!droppedBy) {
-      this.text(at, `${item.name}!`, ITEM_RARITIES[item.rarity].color,
-        item.rarity === 'unique' ? 17 : 14, 'drop', FLOAT_CFG.dropNameSec);
+    if (!droppedBy && !owed) {
       // THE DISCOVERY LEDGER (engine/containers.ts ContainerDef.foundLedger):
       // a GENUINE world mint of a piece some side board accepts stamps the
       // account once — the Vault's case for it surfaces only after the
       // world has shown one (never a discard, a reclaim or an owed pay —
       // the gem index's own doctrine).
-      if (!owed) this.noteContainerFind(item);
+      this.noteContainerFind(item);
     }
   }
 
@@ -56391,7 +56381,7 @@ export class World {
     if (this.spoilsSealed()) return; // THE SPOILS LAW — vestiges are minted wealth
     if (!VESTIGES[id]) return;
     const pos = this.clampPos(vec(at.x + rand(-14, 14), at.y + rand(-14, 14)), 10, undefined, this.spoilClamp());
-    this.drops.push({ pos, item: { kind: 'vestige', id, count }, bob: rand(0, Math.PI * 2), tier: this.spoilStory });
+    this.drops.push({ pos, item: { kind: 'vestige', id, count }, bob: rand(0, Math.PI * 2), bornAt: this.time, tier: this.spoilStory });
   }
 
   /** INLAY a vestige into a socket: consumes one from the satchel; whatever
@@ -68604,6 +68594,7 @@ export class World {
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const drop = this.drops[i];
       drop.bob += dt * 3;
+      drop.bornAt ??= this.time;
       // THE SPOILS STORY, settled once: the shedder's stamp, else the floor's
       // word (World.spoilStoryAt) — every pickup below asks the same story.
       drop.tier ??= this.spoilStoryAt(drop.pos);

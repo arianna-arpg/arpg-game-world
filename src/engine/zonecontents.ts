@@ -18,7 +18,7 @@ export interface ZoneContents {
   chests: Chest[];
   shrines: { pos: { x: number; y: number }; id: string; used: boolean }[];
   altars: { pos: { x: number; y: number }; id: string; tier?: number; objective?: boolean }[];
-  drops: (Omit<GemDrop, 'item'> & { item: SavedDropItem })[];
+  drops: (Omit<GemDrop, 'item' | 'bornAt' | 'id'> & { item: SavedDropItem })[];
 }
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 export function captureZoneContents(w: World): ZoneContents {
@@ -26,7 +26,7 @@ export function captureZoneContents(w: World): ZoneContents {
     chests: w.chests,
     shrines: w.shrines.map(s => ({ pos: s.pos, id: s.def.id, used: s.used })),
     altars: w.altars.map(a => ({ pos: a.pos, id: a.def.id, tier: a.tier, objective: a.objective })),
-    drops: w.drops.map(d => ({ ...d, item: d.item.kind === 'skill'
+    drops: w.drops.map(({ bornAt: _bornAt, id: _id, ...d }) => ({ ...d, item: d.item.kind === 'skill'
       ? { kind: 'gem' as const, gem: packSkillGemPayload(d.item.inst), locked: d.item.inst.locked }
       : d.item.kind === 'support'
         ? { kind: 'gem' as const, gem: packSupportGemPayload(d.item.gem), locked: d.item.gem.locked }
@@ -72,6 +72,6 @@ export function restoreZoneContents(w: World, saved: ZoneContents): void {
       else if (it.kind === 'essence' && ESSENCES[it.essence] && it.count > 0) item = it;
       else if (it.kind === 'abilityEssence' && Number.isFinite(it.tier) && it.tier >= 1 && it.count > 0) item = it;
     } catch { /* Invalid saved loot is refused, never regenerated as a new reward. */ }
-    return item ? [{ ...d, bob: Number.isFinite(d.bob) ? d.bob : 0, item }] : [];
+    return item ? [{ ...d, bob: Number.isFinite(d.bob) ? d.bob : 0, bornAt: -Infinity, item }] : [];
   });
 }

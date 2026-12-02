@@ -258,6 +258,7 @@ function lift(payload: DragPayload, m: 'drag' | 'lift', x: number, y: number): v
   else ghost.textContent = payload.label;
   document.body.appendChild(ghost);
   moveGhost(x, y);
+  document.dispatchEvent(new CustomEvent('dndstart', { detail: payload }));
   markTargets(true);
   hover(x, y);
 }

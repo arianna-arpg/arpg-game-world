@@ -306,7 +306,7 @@ export interface ProjW { motionId?: number; auraRadius?: number; tier?: number; 
 /** A tether band, RENDER-ONLY on the client (the host owns the damage ticks). */
 export interface TetherW { motionId?: number; fromSeat?: string; toSeat?: string; ax: number; ay: number; bx: number; by: number; c: string; w: number;
   voice?: string; skillId?: string; age?: number; fade?: number; fromTier?: number; toTier?: number; }
-export interface DropW { motionId?: number; uid?: number; tier?: number; p: Vec2W; bob: number; kind: 'skill' | 'support' | 'gear' | 'vestige' | 'essence' | 'abilityEssence'; color: string; rarity?: string; name?: string; baseId?: string; vid?: string; eid?: string; tid?: number; cnt?: number; }
+export interface DropW { motionId?: number; uid?: number; tier?: number; p: Vec2W; bob: number; born?: number; kind: 'skill' | 'support' | 'gear' | 'vestige' | 'essence' | 'abilityEssence'; color: string; rarity?: string; name?: string; baseId?: string; vid?: string; eid?: string; tid?: number; cnt?: number; }
 /** kind is an ORB_DEFS registry id — the client renders from the registry. */
 export interface OrbW { motionId?: number; p: Vec2W; bob: number; life: number; kind: string; tier?: number; flowTo?: Vec2W; flowTier?: number; flowFromTier?: number; }
 export interface RemnantW { motionId?: number; p: Vec2W; element?: import('../engine/world').RemnantElement; kind?: string; tier: number; bob: number; life: number; }
@@ -1191,7 +1191,9 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     }),
     townPortalViews: world.townPortalViews(),
     drops: world.drops.map(d => ({ motionId: visualMotionId(d), uid: d.item.kind === 'gear' ? d.item.item.uid : undefined, tier: d.tier ?? world.spoilStoryAt(d.pos),
-      p: v2(d.pos), bob: d.bob, kind: d.item.kind,
+      p: v2(d.pos), bob: d.bob,
+      born: d.bornAt !== undefined ? (Number.isFinite(d.bornAt) ? Math.round(d.bornAt * 100) / 100 : -1e9) : undefined,
+      kind: d.item.kind,
       color: d.item.kind === 'support' ? d.item.gem.def.color
         : d.item.kind === 'gear' ? ITEM_RARITIES[d.item.item.rarity].color
         : d.item.kind === 'vestige' ? (VESTIGES[d.item.id]?.color ?? '#b06bd4')
@@ -1207,7 +1209,9 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
       vid: d.item.kind === 'vestige' ? d.item.id : undefined,
       eid: d.item.kind === 'essence' ? d.item.essence : undefined,
       tid: d.item.kind === 'abilityEssence' ? d.item.tier : undefined,
-      cnt: d.item.kind === 'essence' || d.item.kind === 'abilityEssence' ? d.item.count : undefined,
+      cnt: d.item.kind === 'essence' || d.item.kind === 'abilityEssence' || d.item.kind === 'vestige'
+        ? (d.item.count > 1 ? d.item.count : undefined)
+        : d.item.kind === 'gear' && (d.item.item.mem?.length ?? 0) > 1 ? d.item.item.mem!.length : undefined,
     })),
     orbs: world.orbs.map(o => ({ motionId: visualMotionId(o), p: v2(o.pos), bob: o.bob, life: o.life, kind: o.kind, tier: o.tier ?? world.spoilStoryAt(o.pos),
       flowFromTier: o.flowFromTier,
@@ -2076,15 +2080,16 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       arming: b.arm === 1, t: b.t, coalesce: b.co, trail: b.trail.map(tp => ({ x: tp[0], y: tp[1] })),
       team: b.tm, impactFx: b.impactFx, tier: b.tier, stuck: !!b.stuck,
     })) as unknown as World['deathBursts'];
-    world.drops = sampleSurvivors(snap.drops, previous?.drops, alpha, dropPose).map(d => ({ tier: d.tier ?? 0,
-      pos: { x: d.p[0], y: d.p[1] }, bob: d.bob,
+    world.drops = sampleSurvivors(snap.drops, previous?.drops, alpha, dropPose).map(d => ({ id: d.motionId, tier: d.tier ?? 0,
+      pos: { x: d.p[0], y: d.p[1] }, bob: d.bob, bornAt: d.born,
       item: d.kind === 'support'
         ? { kind: 'support', gem: { def: { color: d.color, name: d.name ?? '?' }, level: 1 } }
         : d.kind === 'gear'
           // Render-shell gear: base identity resolves the shared inventory glyph.
-          ? { kind: 'gear', item: { uid: d.uid, name: d.name ?? '?', rarity: (d.rarity ?? 'common'), baseId: d.baseId ?? '' } }
+          ? { kind: 'gear', item: { uid: d.uid, name: d.name ?? '?', rarity: (d.rarity ?? 'common'), baseId: d.baseId ?? '',
+            ...(d.cnt && d.cnt > 1 ? { mem: { length: Math.min(9999, d.cnt) } } : {}) } }
           : d.kind === 'vestige'
-            ? { kind: 'vestige', id: d.vid ?? '', count: 1 }
+            ? { kind: 'vestige', id: d.vid ?? '', count: d.cnt ?? 1 }
             : d.kind === 'essence'
               ? { kind: 'essence', essence: d.eid ?? 'coarse', count: d.cnt ?? 1 }
               : d.kind === 'abilityEssence'

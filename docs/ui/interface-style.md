@@ -55,8 +55,8 @@ Choose Aether, Brass Ledger, Midnight Atlas or Field Kit, then adjust the
 frame, divider, ribbons, palette, page finish and equipment marks individually.
 Aether reproduces the default inventory. The template name follows the six
 current selections and reads **Custom mix** when they depart from a template.
-**Inventory lettering** offers Classic, Clear print and Book hand for Inventory
-and Character. Changing templates preserves the lettering preference.
+**Inventory lettering** offers Classic, Clear print and Book hand for Inventory,
+Arts and Character. Changing templates preserves the lettering preference.
 **Warded vellum** prints a palette-colored seal behind the equipment and bag.
 The Inventory and Skills preview tabs use the game's equipment stamps, ability
 artwork and shared materials. Previewing,

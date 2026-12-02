@@ -7,6 +7,7 @@ import { handleFrontMenuBack } from './ui/frontScreen';
 import './ui/sideScreen.css';
 import './ui/codexShell.css';
 import './ui/interfaceStyle.css';
+import './ui/artsPanel.css';
 import './ui/passiveNodeArt.css';
 import { applyInterfaceStyle } from './ui/interfaceStyle';
 import { sanitizeCosmeticLoadout } from './meta/cosmetics';
@@ -1376,8 +1377,8 @@ function handleLocalPanels(): void {
   if (world.player.dead || world.player.downed) return;
   const kb = settings.keybinds;
   if (dialogue.open && !padPointer.active) {
-    const next = settings.padBinds.dialogueAdvance, back = PAD_CFG.pointer.cancel;
-    const cancel = next !== back && pad.justPressed(back);
+    const next = PAD_CFG.pointer.confirm, back = PAD_CFG.pointer.cancel;
+    const cancel = pad.justPressed(back);
     const advance = pad.justPressed(next);
     if (cancel) dialoguePadHeld.add(back);
     if (advance) dialoguePadHeld.add(next);
@@ -1470,7 +1471,6 @@ function handleLocalPanels(): void {
   const pb = settings.padBinds;
   if (input.justPressed(kb.panelChar) || pad.justPressed(pb.panelChar)) ui.toggleCharSheet();
   if (input.justPressed(kb.panelTree) || pad.justPressed(pb.panelTree)) ui.toggleTree();
-  if (input.justPressed(kb.panelSkills) || pad.justPressed(pb.panelSkills)) ui.toggleBuildPanel();
   if (input.justPressed(kb.panelMap) || pad.justPressed(pb.panelMap)) ui.toggleMap();
   if (input.justPressed(kb.panelInv) || pad.justPressed(pb.panelInv)) ui.toggleInventory();
   // THE MENU BAR's tray (ui/menubar.ts): the bind fans the pages. Its
@@ -1827,7 +1827,6 @@ function handleCouchPanels(): void {
     if (!g.pointer.active && g.gpad.justPressed(pb.companionStance)) world.applyAction(seat, { t: 'companionStance' });
     if (g.gpad.justPressed(pb.panelChar)) ui.toggleCharSheet(g.seatId);
     if (g.gpad.justPressed(pb.panelTree)) ui.toggleTree(g.seatId);
-    if (g.gpad.justPressed(pb.panelSkills)) ui.toggleBuildPanel(g.seatId);
     if (g.gpad.justPressed(pb.panelMap)) ui.toggleMap(g.seatId);
     if (g.gpad.justPressed(pb.panelInv)) ui.toggleInventory(g.seatId);
     if (g.gpad.justPressed(pb.pickup)) {
@@ -2109,22 +2108,13 @@ function tick(now: number): void {
     padPointer.update(dt, menuMode, nowSec);
     couchTick(dt, nowSec);
     const inspectPad = settings.padBinds.inspectTooltips;
-    let guestInspectHeld = false;
-    let lockPad: { pointer: typeof padPointer } | undefined;
-    if (couchGuests.size > 0) {
-      const lockBind = settings.padBinds.itemLock;
+    let inspectPadDown = !!inspectPad && pad.isDown(inspectPad);
+    if (!inspectPadDown && inspectPad && couchGuests.size > 0) {
       for (const g of couchGuests.values()) {
-        if (!g.pointer.active) continue;
-        if (inspectPad && g.gpad.isDown(inspectPad)) guestInspectHeld = true;
-        if (!lockPad && g.gpad.isDown(lockBind)) lockPad = g;
+        if (g.gpad.isDown(inspectPad)) { inspectPadDown = true; break; }
       }
     }
-    setInspectionPadHeld(!!inspectPad && document.hasFocus()
-      && ((padPointer.active && pad.isDown(inspectPad)) || guestInspectHeld));
-    const boundLockPad = settings.padBinds.itemLock !== PAD_CFG.pointer.confirm;
-    ui.itemLockInput(running && (input.keys.has(settings.keybinds.itemLock)
-      || (boundLockPad && (padPointer.active && pad.isDown(settings.padBinds.itemLock) || !!lockPad))),
-      lockPad?.pointer.position() ?? (padPointer.active ? padPointer.position() : undefined));
+    setInspectionPadHeld(inspectPadDown && document.hasFocus() && !loadingScreen.active && !loadingScreen.padQuarantined);
     if (pad.justPressed(PAD_CFG.escapeButton)) synthEscape();
 
     if (running) {

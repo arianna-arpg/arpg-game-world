@@ -101,8 +101,8 @@ Towns keep their card in every mode, and cards never block a waypoint's click.">
       </div>
       </section>
       <section class="options-section"><h2>Keybindings</h2>
-      <p class="options-note">Choose a binding and press a key. Escape cancels. The mouse buttons use arts 1 and 2.</p>
-      <div class="rebind-list">${ACTION_IDS.filter(a => a !== 'focusItemTooltip').map(a => keyboardRow(s,a)).join('')}</div>
+      <p class="options-note">Choose a binding and press a key. Escape cancels. Press Delete or Backspace while assigning Inspect to unbind it. The mouse buttons use arts 1 and 2.</p>
+      <div class="rebind-list">${ACTION_IDS.map(a => keyboardRow(s,a)).join('')}</div>
       </section>`,
   },
   controller: {
@@ -144,13 +144,18 @@ Towns keep their card in every mode, and cards never block a waypoint's click.">
       </div>
       </section>
       <section class="options-section"><h2>Button bindings</h2>
-      <p class="options-note" role="status" data-pad-bind-help>Choose a binding and press a controller button. Menu or Escape cancels.</p>
+      <p class="options-note" role="status" data-pad-bind-help>Choose a binding and press a controller button. Menu or Escape cancels; Delete or Backspace unbinds.</p>
       <div class="rebind-list">${PAD_ACTION_IDS.map(a => `<div class="rebind-row"><span>${esc(PAD_ACTION_LABELS[a])}</span><button data-padrebind="${a}">${esc(padDisplay(s.padBinds[a]) || 'Unbound')}</button></div>`).join('')}</div>
       </section>`,
   },
   interface: {
     label: 'Interface',
-    render: ({settings:s}: OptionsContext) => `
+    render: ({settings:s}: OptionsContext) => {
+      const inspectLabel = [
+        s.keybinds.inspectTooltips ? keyDisplay(s.keybinds.inspectTooltips) : '',
+        s.padBinds.inspectTooltips ? padDisplay(s.padBinds.inspectTooltips) : '',
+      ].filter(Boolean).join(' / ');
+      return `
       <section class="options-section"><h2>Tooltips</h2>
       <div class="rebind-row">
         <span>Tooltip detail</span>
@@ -160,9 +165,12 @@ Towns keep their card in every mode, and cards never block a waypoint's click.">
         <span>Advanced tooltips by default</span>
         <button id="opt-inspectionAlways" aria-pressed="${s.inspectionAlways}">${s.inspectionAlways ? 'On' : 'Off'}</button>
       </div>
-      ${keyboardRow(s,'inspectTooltips')}
-      ${keyboardRow(s,'focusItemTooltip','On a hovered or keyboard-focused item, press this key to select the first linked stat or effect. Enter opens its details. Escape steps back. Press Delete while assigning to clear the shortcut.')}
-      <p class="options-note">${s.inspectionAlways ? 'Links stay visible and item tooltips stay open for inspection.' : s.keybinds.inspectTooltips ? 'Hold '+esc(keyDisplay(s.keybinds.inspectTooltips))+' to reveal links and inspect an item under the pointer.' : 'Assign an inspection key to reveal links on demand.'}</p>
+      <p class="options-note">${s.inspectionAlways
+        ? 'Links stay visible and item tooltips stay open for inspection.'
+          + (inspectLabel ? ' Hold ' + esc(inspectLabel) + ' to expand compact tooltips and reveal ground item labels.' : '')
+        : inspectLabel
+          ? 'Hold ' + esc(inspectLabel) + ' (rebindable in Keyboard / Controller) to show full tooltip details, inspect mechanic links, and reveal ground item labels.'
+          : 'Assign Inspect Tooltips / Show Loot in Keyboard or Controller to inspect links and reveal ground item labels on demand.'}</p>
       </section>
       <section class="options-section"><h2>Windows & scale</h2>
       <div class="rebind-row">
@@ -203,7 +211,8 @@ ${ESCAPE_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}">${escapeModeOf(s.e
         <span>Town Portal Visibility</span>
         <button id="opt-portalvisibility" title="${esc(PORTAL_VISIBILITY.map(v => `${v.label}: ${v.blurb}`).join(' '))}">${esc(PORTAL_VISIBILITY.find(v => v.id === s.portalButton.visibility)?.label ?? s.portalButton.visibility)}</button>
       </div>
-      </section>`,
+      </section>`;
+    },
   },
   visuals: {
     label: 'Combat feedback',
