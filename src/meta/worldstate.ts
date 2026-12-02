@@ -274,6 +274,8 @@ export interface SavedPlayerSpot {
   entryFrom?: string;
   x: number;
   y: number;
+  /** Optional story/elevation tier on a multi-tier surface zone (absent = 0). */
+  tier?: number;
   vitals?: { life?: number; mana?: number; es?: number };
   /** THE UNDERGROUND LADDER (optional — absent on every pre-ladder save and
    *  whenever any live rung is not a re-mintable sidezone mouth: pitfalls,

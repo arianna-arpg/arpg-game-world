@@ -6402,7 +6402,7 @@ export class World {
       : this.zone.id;
     const ownerDef = this.zoneMap[ownerId] ?? this.zone;
     const localPos = this.seamless?.active
-      ? this.seamless.toLocal(ownerDef.id, hero.pos)
+      ? this.seamless.toLocalOffset(ownerDef.id, hero.pos)
       : vec(hero.pos.x, hero.pos.y);
     const rec: DeathRecord = {
       schema: DEATH_SCHEMA,
@@ -6437,7 +6437,7 @@ export class World {
       : this.zone.id;
     const ownerDef = this.zoneMap[ownerId] ?? this.zone;
     const localPos = this.seamless?.active
-      ? this.seamless.toLocal(ownerDef.id, hero.pos)
+      ? this.seamless.toLocalOffset(ownerDef.id, hero.pos)
       : vec(hero.pos.x, hero.pos.y);
     const rec: DeathRecord = {
       schema: DEATH_SCHEMA,
@@ -6792,6 +6792,28 @@ export class World {
     this.text(vec(this.player.pos.x, this.player.pos.y - 50), `${label} +${bonus} xp`, '#ffd700', 18);
     if (isQuestZone) this.onQuestZoneFieldCleared(def.id);
     this.seamless?.syncAllSeamLocksNow();
+  }
+
+  noteMountedOfferingFeed(altarPos: Vec2, offered: number, need: number): void {
+    this.flashes.push({
+      fx: worldMoment('offeringGained'),
+      pos: vec(altarPos.x, altarPos.y),
+      radius: 54,
+      color: OFFERING_CFG.accent,
+      life: 0.4,
+      maxLife: 0.4,
+    });
+    this.text(vec(altarPos.x, altarPos.y - 26), `the altar feeds — ${offered}/${need}`, OFFERING_CFG.accent, 13);
+  }
+
+  ensureSeamlessOpeningProgression(startZoneId: string): void {
+    if ((startZoneId !== START_ZONE && startZoneId !== HUB_ZONE) || this.visited.has(HUB_ZONE)) return;
+    const hub = this.zoneMap[HUB_ZONE];
+    if (hub) this.prepareSeamlessZoneGraph(hub, { fullHorizon: true });
+    if (!Object.keys(this.zoneMap).some(id => id.startsWith('gen_opening_'))) return;
+    if (Object.keys(this.zoneMap).some(id => id.startsWith('gen_') && id !== HUB_ZONE && this.visited.has(id))) return;
+    tuneOpeningProgression(this.zoneMap, (a, b) => this.landRoute(a.map, b.map)
+      && escarpmentRoad(a.map, b.map, this.sim.biomeField.fieldSeed));
   }
 
   setZoneMemoryForSeamless(zoneId: string, memo: ZoneMemory): void {
@@ -7687,6 +7709,7 @@ export class World {
     localExits: (Vec2 | undefined)[],
     entryLocal: Vec2,
     seamClearPoints?: Vec2[],
+    fromZoneId?: string,
   ): StagedRegionSlice {
     // Save live World state so building `def` in local (0..w, 0..h) coordinates
     // never disturbs ongoing combat, projectiles, party seats, or other mounted regions.
@@ -7877,6 +7900,7 @@ export class World {
     const memorySavedAt = hadMemory ? this.zoneMemory.get(def.id)?.savedAt : undefined;
     this.stagedLiteHearts = [];
     this.stagingSeamlessMount = { localExits, entryLocal, seamClearPoints };
+    this.entryFrom = fromZoneId ?? null;
 
     try {
       this.loadZone(def.id);
@@ -10454,6 +10478,12 @@ export class World {
   /** Materialize the hunted beast at its current zone: restore its life fraction
    *  + flee-phase so the chase carries over, tag it for the kill/flee hooks. */
   private spawnHuntBeast(info: { id: string; beastDefId: string; faction: string; color: string; lifeFrac: number; phaseIdx: number }): void {
+    const liveBeast = this.actors.find(a => !a.dead && a.tag === 'hunt_beast' && a.defId === info.beastDefId);
+    if (liveBeast) {
+      this.materializedHunts.add(info.id);
+      this.huntBeast = liveBeast;
+      return;
+    }
     if (this.materializedHunts.has(info.id)) return;
     this.materializedHunts.add(info.id);
     if (!MONSTERS[info.beastDefId]) return;
@@ -17201,10 +17231,17 @@ export class World {
     if (this.seamlessSurfaceActive && this.seamless) {
       const destSeat = this.seamless.ensureMounted(dest, this.zone.id);
       if (destSeat) {
+        const prevRt = this.seamless.mounted.get(this.zone.id);
+        if (prevRt && prevRt.huntBeast === actor) prevRt.huntBeast = null;
+        if (this.huntBeast === actor) this.huntBeast = null;
         actor.homeRegionId = dest;
         actor.roamsCrossRegion = true;
         actor.sheet.setSource('aiPhase', []);
         actor.aiFleeGoal = undefined;
+        const destRt = this.seamless.mounted.get(dest);
+        if (destRt) destRt.huntBeast = actor;
+        const destInfo = hf.beastIn(dest);
+        if (destInfo) this.materializedHunts.add(destInfo.id);
         const stand = this.walk
           ? this.walk.snapToWalkable(vec(destSeat.originPx.x + destSeat.w / 2, destSeat.originPx.y + destSeat.h / 2))
           : vec(destSeat.originPx.x + destSeat.w / 2, destSeat.originPx.y + destSeat.h / 2);
@@ -17253,9 +17290,11 @@ export class World {
           if (step === 'locate' || !dest) {
             const where = dest ?? this.zone.id;
             hf.locateBeast(where);
+            this.seamless?.reconcileRegion(where);
             this.notice(`Cornered · ${this.zoneMap[where]?.name ?? where}`, '#d8a83a', 16, 'events');
           } else {
             hf.relocateTrack(dest);
+            this.seamless?.reconcileRegion(dest);
             this.notice(`Beast Tracks · ${this.zoneMap[dest]?.name ?? dest}`, '#d8a83a', 16, 'events');
           }
         }
@@ -21327,6 +21366,7 @@ export class World {
         player: {
           zoneId: spotZone, x: spotPos.x, y: spotPos.y,
           ...(spotEntryFrom != null ? { entryFrom: spotEntryFrom } : {}),
+          ...(!laddered && p.tier ? { tier: p.tier } : {}),
           vitals: {
             life: vfrac(p.life, p.maxLife()),
             mana: vfrac(p.mana, p.maxMana()),
@@ -21503,7 +21543,7 @@ export class World {
           let rimClamped = 0;
           for (let ei = 0; ei < enemies.length; ei++) {
             const e = enemies[ei];
-            if (e.x < -64 || e.x > zw + 64 || e.y < -64 || e.y > zh + 64) {
+            if (e.x < -2400 || e.x > zw + 2400 || e.y < -2400 || e.y > zh + 2400) {
               corrupted = true;
               break;
             }
@@ -21516,8 +21556,10 @@ export class World {
           if (rimClamped >= 18) corrupted = true;
         }
         if (!corrupted && contents) {
+          // Allow transitional borderland corridors & snapBox margins (up to ±8192px in
+          // `toLocalOffset`) while catching genuine world-coord corruption!
           const outOfBounds = (p: { x: number; y: number }): boolean =>
-            p.x < -64 || p.x > zw + 64 || p.y < -64 || p.y > zh + 64;
+            p.x < -8192 || p.x > zw + 8192 || p.y < -8192 || p.y > zh + 8192;
           if (contents.chests.some(c => outOfBounds(c.pos))
             || contents.shrines.some(s => outOfBounds(s.pos))
             || contents.altars.some(a => outOfBounds(a.pos))
@@ -21703,6 +21745,7 @@ export class World {
       this.seamless.bootSurface(exact.zoneId, {
         fromZoneId: from ?? savedEntryFrom,
         exactLocalPos: exact.zoneId === START_ZONE && this.townLayoutChangedOnLoad ? undefined : vec(exact.x, exact.y),
+        exactTier: typeof exact.tier === 'number' && Number.isFinite(exact.tier) ? Math.max(0, Math.floor(exact.tier)) : 0,
       });
     } else {
       this.loadZone(exact.zoneId, from ?? savedEntryFrom);
@@ -29690,7 +29733,7 @@ export class World {
           ...(this.seamlessSurfaceActive && !this.stagingSeamlessMount ? { regionId: def.id, regionTheme: def.theme } : {}),
         };
         this.doodads.push(d);
-        const node: HarvestNode = { pos: d.pos, def: row, doodad: d, spent: false };
+        const node: HarvestNode = { pos: vec(d.pos.x, d.pos.y), def: row, doodad: d, spent: false };
         if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) this.seamless!.tagObject(node, def.id);
         this.harvestNodes.push(node);
       }
@@ -33567,7 +33610,11 @@ export class World {
       const exact = d.zoneId === def.id;
       const generated = /^(gen_|quest_|cave_)/.test(d.zoneId);
       if (generated) {
-        if (!exact && Math.hypot(def.map.x - d.mapX, def.map.y - d.mapY) > CORPSE_MATCH_RADIUS) continue;
+        if (this.seamlessEnabled) {
+          if (this.corpseZoneOf(d)?.id !== def.id) continue;
+        } else if (!exact && Math.hypot(def.map.x - d.mapX, def.map.y - d.mapY) > CORPSE_MATCH_RADIUS) {
+          continue;
+        }
       } else if (!exact) {
         continue;
       }
@@ -35543,6 +35590,9 @@ export class World {
     beast.bondGroup = String(beast.id);
     beast.noBounty = true;
     beast.lifelineId = undefined;      // a bond is not borrowed unlife
+    beast.homeRegionId = undefined;    // belongs to the keeper, never an unmounting region
+    beast.fromZoneGen = false;
+    beast.roamsCrossRegion = false;
     // ONE FOLD for the keeper's investment: a body minted WITH an owner (the
     // starting hound, a restored bond) carries createMonster's untagged
     // 'owner' minion source — the bond's own 'companionBond' source
@@ -47453,7 +47503,7 @@ export class World {
         ...(isSpent && row.husk ? { litterLook: row.husk } : {}),
       };
       this.doodads.push(d);
-      this.harvestNodes.push({ pos: d.pos, def: row, doodad: d, spent: isSpent });
+      this.harvestNodes.push({ pos: vec(d.pos.x, d.pos.y), def: row, doodad: d, spent: isSpent });
     }
   }
 
@@ -59032,6 +59082,7 @@ export class World {
     this.materializeLiveZoneEvents();
 
     this.updateObjective(dt);
+    this.tickMountedSeamlessProcessions(dt);
     this.updatePuzzles(dt);
     this.updateOccurrences(dt);
     this.updateEncounters(dt);
@@ -63083,6 +63134,20 @@ export class World {
    *  own machinery, and falls route through the ONE skyfall path the
    *  collapse and flux already share. */
   private updateSpans(dt: number): void {
+    if (this.seamlessSurfaceActive && this.seamless) {
+      let eligible: readonly Actor[] | null = null;
+      for (const rt of this.seamless.mounted.values()) {
+        if (!rt.spans) continue;
+        eligible ??= this.groundFallEligible();
+        const ev = rt.spans.update(dt, (c) => this.radianceCondHeldForZone(rt.def, c), eligible);
+        for (let i = 0; i < Math.min(5, ev.voided.length); i++) {
+          const v = ev.voided[i];
+          this.flashes.push({ fx: worldMoment('spanBreak'), pos: vec(v.x, v.y), radius: 22, color: '#dfe8fa', life: 0.4, maxLife: 0.4 });
+        }
+        this.routeSkyFalls(ev.fell);
+      }
+      return;
+    }
     const sf = this.spans;
     if (!sf) return;
     const ev = sf.update(dt, (c) => this.radianceCondHeld(c), this.groundFallEligible());
@@ -63091,6 +63156,69 @@ export class World {
       this.flashes.push({ fx: worldMoment('spanBreak'), pos: vec(v.x, v.y), radius: 22, color: '#dfe8fa', life: 0.4, maxLife: 0.4 });
     }
     this.routeSkyFalls(ev.fell);
+  }
+
+  private tickMountedSeamlessProcessions(dt: number): void {
+    if (!this.seamlessSurfaceActive || !this.seamless) return;
+    for (const rt of this.seamless.mounted.values()) {
+      if (rt.zoneId === this.zone.id || rt.objectiveDone || rt.objectiveLost) continue;
+      const o = rt.def.objective;
+      if (o.kind !== 'procession') continue;
+      const pr = rt.procession;
+      if (!pr || !pr.rolling || pr.cartId == null) continue;
+      const cart = this.actorById(pr.cartId);
+      if (!cart || cart.dead) {
+        rt.objectiveLost = true;
+        if (cart) {
+          this.dropGemAt(cart.pos);
+          this.flashes.push({
+            fx: worldMoment('cartWreck'), recoveryCueTier: cart.tier,
+            pos: vec(cart.pos.x, cart.pos.y), radius: 90,
+            color: PROCESSION_CFG.smoke, life: 0.7, maxLife: 0.7,
+          });
+        }
+        pr.cartId = null;
+        this.notice('The caravan is lost — its bounty with it.', '#d05050', 16, 'events');
+        continue;
+      }
+      this.setLure(`procession:${rt.zoneId}`, cart.pos,
+        PROCESSION_CFG.lureRadius, PROCESSION_CFG.lurePace, PROCESSION_CFG.lureStandoff, undefined, cart.tier);
+      const robbed = this.enemiesOf(cart).some(e => !e.dead && !e.passive
+        && dist(e.pos, cart.pos) <= PROCESSION_CFG.robRadius);
+      if (!robbed) {
+        const pf = this.pathField();
+        let to = pr.dest;
+        if (pf?.pathStep && !(pf.lineWalkable?.(cart.pos, pr.dest) ?? false)) {
+          to = pf.pathStep(cart.pos, pr.dest) ?? pr.dest;
+        }
+        pr.heading = angleTo(cart.pos, to);
+        cart.facing = pr.heading;
+        this.moveActor(cart, to.x - cart.pos.x, to.y - cart.pos.y,
+          dt * (o.speedMul ?? PROCESSION_CFG.speedMul));
+      }
+      if (this.time >= pr.puffAt) {
+        pr.puffAt = this.time + rand(o.puffEvery?.[0] ?? PROCESSION_CFG.puffEvery[0],
+          o.puffEvery?.[1] ?? PROCESSION_CFG.puffEvery[1]);
+        const prevZone = this.zone;
+        this.zone = rt.def;
+        try {
+          this.spawnProcessionAmbush(pr, cart, o.robbers);
+        } finally {
+          this.zone = prevZone;
+        }
+      }
+      if (dist(cart.pos, pr.dest) <= PROCESSION_CFG.arriveDist) {
+        this.flashes.push({
+          fx: worldMoment('cartArrives'), recoveryCueTier: cart.tier,
+          pos: vec(cart.pos.x, cart.pos.y), radius: 110,
+          color: PROCESSION_CFG.accent, life: 0.7, maxLife: 0.7,
+        });
+        cart.dead = true;
+        pr.cartId = null;
+        rt.objectiveDone = true;
+        this.completeMountedRegionObjective(rt.def, 'The caravan arrives — the road held!');
+      }
+    }
   }
 
   /** CONJURED GROUND (engine/flux.ts): call a standing cloud into being —
@@ -67079,6 +67207,10 @@ export class World {
    *  span fabric, front lanes and any future radiance-keyed row consult. */
   radianceCondHeld(cond: RadianceCond | undefined): boolean {
     return radianceCondHeld(cond, this.time, this.skyFront()?.kind ?? null, skyOf(this.zone) === 'sheltered');
+  }
+
+  radianceCondHeldForZone(def: ZoneDef, cond: RadianceCond | undefined): boolean {
+    return radianceCondHeld(cond, this.time, this.skyFront(def)?.kind ?? null, skyOf(def) === 'sheltered');
   }
 
   zoneWind(): { nx: number; ny: number; strength: number } | null {

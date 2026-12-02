@@ -112,9 +112,10 @@ export class TiledWalkField implements CellWalkField {
   private chunks = new Map<number, TileChunk>();
   private lastCk = -1;
   private lastCh: TileChunk | undefined = undefined;
-  private kindList: string[] = ['wall'];
-  private kindIdx = new Map<string, number>([['wall', 0]]);
-  private kindWalkable: Uint8Array = new Uint8Array([0]);
+  readonly defaultKind: string;
+  private kindList: string[];
+  private kindIdx: Map<string, number>;
+  private kindWalkable: Uint8Array;
   private kindTierTables = new Map<number, { tab: Uint8Array; n: number }>();
   private compBuiltVer = -1;
   private compQueueX: number[] = [];
@@ -139,8 +140,12 @@ export class TiledWalkField implements CellWalkField {
   private refreshesLeft = Infinity;
   private newBakesLeft = Infinity;
 
-  constructor(cell = DEFAULT_CELL) {
+  constructor(cell = DEFAULT_CELL, defaultKind = 'wall') {
     this.cell = cell;
+    this.defaultKind = defaultKind;
+    this.kindList = [defaultKind];
+    this.kindIdx = new Map([[defaultKind, 0]]);
+    this.kindWalkable = new Uint8Array([regionKind(defaultKind)?.walkable ? 1 : 0]);
   }
 
   get cellSize(): number { return this.cell; }
@@ -405,7 +410,7 @@ export class TiledWalkField implements CellWalkField {
         pt.x = px; pt.y = py;
         const cl = clampToBounds(pt, 2, arena);
         const inShape = Math.abs(cl.x - px) < 0.5 && Math.abs(cl.y - py) < 0.5;
-        let kindId = 'wall';
+        let kindId = this.defaultKind;
         if (inShape) {
           kindId = localWalk ? localWalk.regionAt(Math.min(px, maxLocalX), Math.min(py, maxLocalY)) : 'ground';
         }
@@ -503,15 +508,95 @@ export class TiledWalkField implements CellWalkField {
   }
 
   carveCorridor(ax: number, ay: number, bx: number, by: number, halfW: number, id = 'ground', ownerId?: string): void {
-    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (this.cell * 0.5)));
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
-      this.fillRegion(x - halfW, y - halfW, x + halfW, y + halfW, id, true, ownerId);
+    this.carveCapsule(ax, ay, bx, by, halfW, id, ownerId);
+  }
+
+  /** Smooth single-pass capsule carve (zero 30px stair-step square teeth on
+   *  angled or gently curved transitional passes, and O(area) instead of
+   *  O(steps * area) overlapping rect fills!). */
+  carveCapsule(ax: number, ay: number, bx: number, by: number, radius: number, id = 'ground', ownerId?: string): void {
+    const byte = this.kindByte(id);
+    const walk = this.kindWalkable[byte];
+    const owner = ownerId !== undefined ? this.internRegion(ownerId) : undefined;
+    const minX = Math.min(ax, bx) - radius, maxX = Math.max(ax, bx) + radius;
+    const minY = Math.min(ay, by) - radius, maxY = Math.max(ay, by) + radius;
+    const gx0 = Math.floor(minX / this.cell), gx1 = Math.floor(maxX / this.cell);
+    const gy0 = Math.floor(minY / this.cell), gy1 = Math.floor(maxY / this.cell);
+    const vx = bx - ax, vy = by - ay;
+    const l2 = vx * vx + vy * vy;
+    const r2 = radius * radius;
+    for (let gy = gy0; gy <= gy1; gy++) {
+      const py = (gy + 0.5) * this.cell;
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const px = (gx + 0.5) * this.cell;
+        let t = l2 > 1e-6 ? ((px - ax) * vx + (py - ay) * vy) / l2 : 0;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        const dx = px - (ax + vx * t);
+        const dy = py - (ay + vy * t);
+        if (dx * dx + dy * dy > r2) continue;
+        this.setCellRaw(gx, gy, byte, walk, owner);
+      }
     }
-    this.pushDirty(
-      Math.min(ax, bx) - halfW, Math.min(ay, by) - halfW,
-      Math.max(ax, bx) + halfW, Math.max(ay, by) + halfW,
-    );
+    this.pushDirty(minX, minY, maxX, maxY);
+  }
+
+  /** Carve a multi-waypoint transitional polyline smoothly in one pass,
+   *  assigning cell ownership to `ownerA` for arc-length progress `u <= 0.5`
+   *  and `ownerB` for `u > 0.5`. */
+  carvePolyline(pts: readonly Vec2[], radius: number, id: string, ownerA: string, ownerB: string): void {
+    if (pts.length < 2) return;
+    const byte = this.kindByte(id);
+    const walk = this.kindWalkable[byte];
+    const idxA = this.internRegion(ownerA);
+    const idxB = this.internRegion(ownerB);
+    const segLen: number[] = [];
+    const cumLen: number[] = [0];
+    let totLen = 0;
+    let minX = pts[0].x, maxX = pts[0].x, minY = pts[0].y, maxY = pts[0].y;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      segLen.push(len);
+      totLen += len;
+      cumLen.push(totLen);
+      if (b.x < minX) minX = b.x;
+      if (b.x > maxX) maxX = b.x;
+      if (b.y < minY) minY = b.y;
+      if (b.y > maxY) maxY = b.y;
+    }
+    minX -= radius; maxX += radius;
+    minY -= radius; maxY += radius;
+    const gx0 = Math.floor(minX / this.cell), gx1 = Math.floor(maxX / this.cell);
+    const gy0 = Math.floor(minY / this.cell), gy1 = Math.floor(maxY / this.cell);
+    const r2 = radius * radius;
+    const halfTot = totLen * 0.5;
+
+    for (let gy = gy0; gy <= gy1; gy++) {
+      const py = (gy + 0.5) * this.cell;
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const px = (gx + 0.5) * this.cell;
+        let bestD2 = Infinity;
+        let bestAlong = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1];
+          const vx = b.x - a.x, vy = b.y - a.y;
+          const l2 = vx * vx + vy * vy;
+          let t = l2 > 1e-6 ? ((px - a.x) * vx + (py - a.y) * vy) / l2 : 0;
+          if (t < 0) t = 0;
+          else if (t > 1) t = 1;
+          const dx = px - (a.x + vx * t), dy = py - (a.y + vy * t);
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestAlong = cumLen[i] + segLen[i] * t;
+          }
+        }
+        if (bestD2 > r2) continue;
+        this.setCellRaw(gx, gy, byte, walk, bestAlong <= halfTot ? idxA : idxB);
+      }
+    }
+    this.pushDirty(minX, minY, maxX, maxY);
   }
 
   // --- WalkField queries -----------------------------------------------------
@@ -641,12 +726,12 @@ export class TiledWalkField implements CellWalkField {
     const gx = Math.floor(x / this.cell), gy = Math.floor(y / this.cell);
     const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
     if (!ch) return undefined;
-    return this.kindList[ch.kind[((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK)]] ?? 'wall';
+    return this.kindList[ch.kind[((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK)]] ?? this.defaultKind;
   }
 
   regionAt(x: number, y: number): string {
     const gx = Math.floor(x / this.cell), gy = Math.floor(y / this.cell);
-    return this.kindList[this.kindByteAtCell(gx, gy)] ?? 'wall';
+    return this.kindList[this.kindByteAtCell(gx, gy)] ?? this.defaultKind;
   }
 
   supportedAt(x: number, y: number, r: number): boolean {

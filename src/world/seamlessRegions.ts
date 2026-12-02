@@ -105,6 +105,13 @@ export type BorderStyle =
   | 'broken_divide'    // Partial natural ridge/wall/copse/brook with 2–3 tactical openings
   | 'chokepoint_pass'; // Strong perimeter barrier forcing travel through a dramatic road mouth
 
+export type TransitionArchetype =
+  | 'sanctuary_watchgate' // Palisade gate, twin watch-lanterns & banners, king's road
+  | 'stone_wall_stile'    // Diablo II Cold Plains -> Stony Field coursed drystone wall, stone pillars & signpost
+  | 'woodland_hollow'     // Arching canopy trees, woodland verge & mossy trail signpost
+  | 'canyon_defile'       // Flanking crags / sandstone bluffs funneling through a rocky defile
+  | 'ruined_causeway';    // Weathered masonry parapets, ruined columns & flagstone causeway
+
 export interface SeamCrossing {
   key: string;
   aId: string;
@@ -112,17 +119,22 @@ export interface SeamCrossing {
   sideOnA: Dir;
   sideOnB: Dir;
   style: BorderStyle;
+  archetype: TransitionArchetype;
   /** World-space mouth anchor on A's active perimeter. */
   mouthA: Vec2;
   /** World-space mouth anchor on B's active perimeter. */
   mouthB: Vec2;
+  /** Full ordered polyline `[mouthA, ...bends, mouthB]` along the crossing / transitional segment. */
+  waypoints: Vec2[];
+  /** Total world-pixel arc length along `waypoints`. */
+  totalLength: number;
   /** Additional flanking breach centers (world-space midpoints) for broken_divide / open_frontier. */
   extraGaps: { a: Vec2; b: Vec2; halfW: number }[];
-  /** True when A and B's active boxes butt directly (<= 60px gap); false when connected by a pass corridor. */
+  /** True when A and B's active boxes butt directly (<= 60px gap); false when connected by a transitional pass. */
   flush: boolean;
-  /** Optional intermediate corner waypoint when a non-flush pass corridor bends around a third region's corner. */
+  /** Optional first intermediate bend waypoint when a non-flush pass curves or skirts around a third region. */
   elbow?: Vec2;
-  /** True when a redundant cyclic graph shortcut cannot route a corridor cleanly without crossing a third region. */
+  /** True only when a redundant cyclic graph shortcut is completely boxed in beyond 2-bend reach. */
   corridorBlocked?: boolean;
   /** Optional lock key or sealing condition keeping this crossing barred until met. */
   locked: boolean;
@@ -190,9 +202,53 @@ function borderPropKindFor(def: ZoneDef): KnownDoodadKind {
   if (b === 'tundra') return 'ice_spike';
   if (b === 'desert' || b === 'courtland' || b === 'sepulcher') return 'rock';
   if (b === 'farmland' || b === 'field') return 'tree';
-  if (b === 'metropolis' || b === 'manor' || b === 'ruin' || b === 'ossuary') return 'wall';
+  if (b === 'metropolis' || b === 'manor' || b === 'ruin' || b === 'ossuary') return 'standing_stone';
   if (def.id === START_ZONE) return 'wall';
   return 'rock';
+}
+
+/** Pick biome-authentic walk-grid boundary region kind (eliminating dungeon
+ *  30px beveled `'wall'` blocks and underground SightVeil shadows outdoors!). */
+function borderRegionKindFor(def: ZoneDef, seamStyle?: BorderStyle): string {
+  if (def.id === START_ZONE || def.objective.kind === 'safe') return 'palisade';
+  if (seamStyle === 'open_frontier') return 'verge';
+  const b = def.biome ?? '';
+  if (b === 'field' || b === 'downs' || b === 'farmland' || b === 'steppes' || b === 'courtland' || b === 'beach') {
+    return 'drystone';
+  }
+  if (b === 'forest' || b === 'grove' || b === 'garden' || b === 'taiga') {
+    return seamStyle === 'chokepoint_pass' ? 'hedgewall' : 'verge';
+  }
+  if (b === 'gloamwood') return 'briarwall';
+  if (b === 'jungle') return 'verdure';
+  if (b === 'mycelia') return 'fungal_wall';
+  if (b === 'flesh' || b === 'caul') return 'flesh_wall';
+  if (b === 'desert') return 'sandstone';
+  if (b === 'scald' || b === 'volcanic') return 'slagcrag';
+  if (b === 'highland' || b === 'mountain' || b === 'karst' || b === 'tundra') return 'crag';
+  if (b === 'ruin' || b === 'ossuary' || b === 'sepulcher') return 'ruin_wall';
+  if (b === 'manor') return 'manor_wall';
+  if (b === 'metropolis') return 'tenement_wall';
+  if (b === 'durance' || b === 'warfront') return 'rampart';
+  return seamStyle === 'chokepoint_pass' || seamStyle === 'sealed_gate' ? 'drystone' : 'verge';
+}
+
+function resolveTransitionArchetype(aDef: ZoneDef, bDef: ZoneDef, style: BorderStyle): TransitionArchetype {
+  if (style === 'sanctuary_gate' || aDef.id === START_ZONE || bDef.id === START_ZONE
+    || aDef.objective.kind === 'safe' || bDef.objective.kind === 'safe') {
+    return 'sanctuary_watchgate';
+  }
+  const ba = aDef.biome ?? '', bb = bDef.biome ?? '';
+  const hasBuilt = (b: string): boolean =>
+    b === 'ruin' || b === 'manor' || b === 'metropolis' || b === 'ossuary' || b === 'sepulcher' || b === 'durance' || b === 'warfront';
+  if (hasBuilt(ba) || hasBuilt(bb)) return 'ruined_causeway';
+  const hasWood = (b: string): boolean =>
+    b === 'forest' || b === 'gloamwood' || b === 'grove' || b === 'garden' || b === 'taiga' || b === 'jungle' || b === 'mycelia';
+  if (hasWood(ba) && hasWood(bb)) return 'woodland_hollow';
+  const hasCrag = (b: string): boolean =>
+    b === 'highland' || b === 'mountain' || b === 'karst' || b === 'desert' || b === 'tundra' || b === 'scald' || b === 'volcanic';
+  if (hasCrag(ba) || hasCrag(bb)) return 'canyon_defile';
+  return 'stone_wall_stile';
 }
 
 export function pointToRectDist(x: number, y: number, r: { x0: number; y0: number; x1: number; y1: number }): number {
@@ -201,12 +257,109 @@ export function pointToRectDist(x: number, y: number, r: { x0: number; y0: numbe
   return Math.hypot(dx, dy);
 }
 
+export interface PolylineProjection {
+  dist: number;
+  along: number;
+  total: number;
+  u: number;
+}
+
+const projScratch: PolylineProjection = { dist: Infinity, along: 0, total: 0, u: 0 };
+
+/** Zero-allocation projection of world point `(px, py)` onto a polyline `pts`. */
+export function projectOntoPolyline(
+  px: number,
+  py: number,
+  pts: readonly Vec2[],
+  out: PolylineProjection = projScratch,
+): PolylineProjection {
+  if (pts.length === 0) {
+    out.dist = Infinity; out.along = 0; out.total = 0; out.u = 0;
+    return out;
+  }
+  if (pts.length === 1) {
+    out.dist = Math.hypot(px - pts[0].x, py - pts[0].y);
+    out.along = 0; out.total = 0; out.u = 0;
+    return out;
+  }
+  let bestD2 = Infinity;
+  let bestAlong = 0;
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const vx = b.x - a.x, vy = b.y - a.y;
+    const l2 = vx * vx + vy * vy;
+    const segLen = Math.sqrt(l2);
+    let t = l2 > 1e-6 ? ((px - a.x) * vx + (py - a.y) * vy) / l2 : 0;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const dx = px - (a.x + vx * t), dy = py - (a.y + vy * t);
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestAlong = total + segLen * t;
+    }
+    total += segLen;
+  }
+  out.dist = Math.sqrt(bestD2);
+  out.along = bestAlong;
+  out.total = total;
+  out.u = total > 1e-6 ? bestAlong / total : 0.5;
+  return out;
+}
+
+export function polylineLength(pts: readonly Vec2[]): number {
+  let tot = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    tot += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+  }
+  return tot;
+}
+
+export function pointAlongPolyline(pts: readonly Vec2[], targetDist: number): Vec2 {
+  if (pts.length === 0) return vec(0, 0);
+  if (pts.length === 1 || targetDist <= 0) return vec(pts[0].x, pts[0].y);
+  let rem = targetDist;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const seg = Math.hypot(b.x - a.x, b.y - a.y);
+    if (rem <= seg && seg > 1e-6) {
+      const t = rem / seg;
+      return vec(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+    }
+    rem -= seg;
+  }
+  const last = pts[pts.length - 1];
+  return vec(last.x, last.y);
+}
+
+/** Authoritative World Map cardinal direction from `a` to `b` (`b.map - a.map`
+ *  takes precedence over potentially stale pre-settle `explicitSide` hints!). */
 function edgeDirBetween(a: ZoneDef, b: ZoneDef, explicitSide?: Dir): Dir {
-  if (explicitSide) return explicitSide;
+  if (a.id === START_ZONE && explicitSide) return explicitSide;
   const dx = b.map.x - a.map.x, dy = b.map.y - a.map.y;
+  if (Math.hypot(dx, dy) >= 8) {
+    if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'e' : 'w';
+    return dy >= 0 ? 's' : 'n';
+  }
+  if (explicitSide) return explicitSide;
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'e' : 'w';
   return dy >= 0 ? 's' : 'n';
 }
+
+function polylineIntersectsRect(
+  pts: readonly Vec2[],
+  x0: number, y0: number, x1: number, y1: number,
+  pad = 0,
+): boolean {
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (segmentIntersectsRect(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, x0, ryOrY0(y0), x1, y1, pad)) {
+      return true;
+    }
+  }
+  return false;
+}
+function ryOrY0(y0: number): number { return y0; }
 
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -315,6 +468,7 @@ export class SeamlessAtlasLayout {
     const town = zoneMap[START_ZONE];
     if (town) siteZoneExits(town);
     if (town && !this.seats.has(START_ZONE)) {
+      town.seamlessSeated = true;
       const tw = Math.min(SEAMLESS_CFG.townReserveW, snapBox(town.size.w));
       const th = Math.min(SEAMLESS_CFG.townReserveH, snapBox(town.size.h));
       this.registerSeat(START_ZONE, {
@@ -325,6 +479,7 @@ export class SeamlessAtlasLayout {
         plot: { x0: 0, y0: 0, x1: tw, y1: th },
       }, placedNew);
     } else if (town) {
+      town.seamlessSeated = true;
       this.syncTownSize(town);
     }
 
@@ -439,6 +594,7 @@ export class SeamlessAtlasLayout {
       const idealCx = townCenterX + (pick.def.map.x - townMapX) * MAP_TO_WORLD_SCALE;
       const idealCy = townCenterY + (pick.def.map.y - townMapY) * MAP_TO_WORLD_SCALE;
       const placed = this.placeRegionPlanar(pick.def, pick.seatedNeighbors, idealCx, idealCy);
+      pick.def.seamlessSeated = true;
       this.registerSeat(pick.id, placed, placedNew);
       this.syncSeamsForSeat(pick.id, placed, zoneMap, isLinkLocked);
       progress = true;
@@ -478,11 +634,9 @@ export class SeamlessAtlasLayout {
     for (const existing of this.seams.values()) {
       if (existing.flush || existing.corridorBlocked) continue;
       if (existing.aId === seatId || existing.bId === seatId) continue;
-      const hit = existing.elbow
-        ? (segmentIntersectsRect(existing.mouthA.x, existing.mouthA.y, existing.elbow.x, existing.elbow.y, rx0, ry0, rx1, ry1, 30)
-          || segmentIntersectsRect(existing.elbow.x, existing.elbow.y, existing.mouthB.x, existing.mouthB.y, rx0, ry0, rx1, ry1, 30))
-        : segmentIntersectsRect(existing.mouthA.x, existing.mouthA.y, existing.mouthB.x, existing.mouthB.y, rx0, ry0, rx1, ry1, 30);
-      if (hit) this.resolveSeamCorridorRoute(existing);
+      if (polylineIntersectsRect(existing.waypoints, rx0, ry0, rx1, ry1, 30)) {
+        this.resolveSeamCorridorRoute(existing);
+      }
     }
   }
 
@@ -516,18 +670,15 @@ export class SeamlessAtlasLayout {
           existing.locked = locked;
           if (existing.style === 'sealed_gate' && !locked) {
             existing.style = this.rollUnlockedStyle(aDef, bDef, pk);
+            existing.archetype = resolveTransitionArchetype(aDef, bDef, existing.style);
           } else if (locked && existing.style !== 'sanctuary_gate') {
             existing.style = 'sealed_gate';
           }
-          if (!existing.flush && !existing.corridorBlocked && placedNew.length > 0) {
-            const hitNew = placedNew.some(ns => {
+          if (!existing.flush && placedNew.length > 0) {
+            const hitNew = existing.corridorBlocked || placedNew.some(ns => {
               if (ns.zoneId === existing.aId || ns.zoneId === existing.bId) return false;
               const rx0 = ns.originPx.x, ry0 = ns.originPx.y, rx1 = rx0 + ns.w, ry1 = ry0 + ns.h;
-              if (existing.elbow) {
-                return segmentIntersectsRect(existing.mouthA.x, existing.mouthA.y, existing.elbow.x, existing.elbow.y, rx0, ry0, rx1, ry1, 30)
-                  || segmentIntersectsRect(existing.elbow.x, existing.elbow.y, existing.mouthB.x, existing.mouthB.y, rx0, ry0, rx1, ry1, 30);
-              }
-              return segmentIntersectsRect(existing.mouthA.x, existing.mouthA.y, existing.mouthB.x, existing.mouthB.y, rx0, ry0, rx1, ry1, 30);
+              return polylineIntersectsRect(existing.waypoints, rx0, ry0, rx1, ry1, 30);
             });
             if (hitNew) {
               this.resolveSeamCorridorRoute(existing);
@@ -571,19 +722,60 @@ export class SeamlessAtlasLayout {
     return false;
   }
 
-  /** Route a non-flush seam either straight across open dead-air or via a 1-corner
-   *  L-dogleg around an intervening region's corner. Marks `corridorBlocked = true`
-   *  only when a redundant graph cycle edge is completely boxed in beyond reach. */
+  private isWaypointClearOfSeats(px: number, py: number, aId: string, bId: string): boolean {
+    const sA = this.seats.get(aId);
+    const sB = this.seats.get(bId);
+    if (sA && px > sA.originPx.x + 30 && px < sA.originPx.x + sA.w - 30
+      && py > sA.originPx.y + 30 && py < sA.originPx.y + sA.h - 30) return false;
+    if (sB && px > sB.originPx.x + 30 && px < sB.originPx.x + sB.w - 30
+      && py > sB.originPx.y + 30 && py < sB.originPx.y + sB.h - 30) return false;
+    for (let i = 0; i < this.seatList.length; i++) {
+      const s = this.seatList[i];
+      if (s.zoneId === aId || s.zoneId === bId) continue;
+      if (px > s.originPx.x - 30 && px < s.originPx.x + s.w + 30
+        && py > s.originPx.y - 30 && py < s.originPx.y + s.h + 30) return false;
+    }
+    return true;
+  }
+
+  /** Route a non-flush transitional seam either along a natural gently-curved
+   *  country pass across open verge, or via a 1-bend / 2-bend skirt around
+   *  intervening regions. Marks `corridorBlocked = true` only when completely
+   *  boxed in beyond 2-bend reach. */
   private resolveSeamCorridorRoute(seam: SeamCrossing): void {
     seam.elbow = undefined;
     seam.corridorBlocked = false;
     const ax = seam.mouthA.x, ay = seam.mouthA.y;
     const bx = seam.mouthB.x, by = seam.mouthB.y;
     const gapLen = Math.hypot(bx - ax, by - ay);
-    if (gapLen <= 1800 && !this.isSegmentBlockedByOtherSeat(ax, ay, bx, by, seam.aId, seam.bId, 30)) {
+    if (gapLen <= 2600 && !this.isSegmentBlockedByOtherSeat(ax, ay, bx, by, seam.aId, seam.bId, 30)) {
+      // On open transitional stretches >= 210px, add a subtle deterministic country-road
+      // bend when clear of neighboring seats so passes feel natural rather than ruler-straight!
+      if (gapLen >= 210) {
+        const cRng = new Rng((this.worldSeed ^ hashKey(`${seam.key}:curve`, 0x47d2a913)) >>> 0);
+        const ux = (bx - ax) / gapLen, uy = (by - ay) / gapLen;
+        const px = -uy, py = ux;
+        const sgn = cRng.next() < 0.5 ? -1 : 1;
+        const sway = clamp(gapLen * cRng.range(0.08, 0.14), 30, 84) * sgn;
+        const midX = snapCell((ax + bx) * 0.5 + px * sway);
+        const midY = snapCell((ay + by) * 0.5 + py * sway);
+        if ((midX !== ax || midY !== ay) && (midX !== bx || midY !== by)
+          && this.isWaypointClearOfSeats(midX, midY, seam.aId, seam.bId)
+          && !this.isSegmentBlockedByOtherSeat(ax, ay, midX, midY, seam.aId, seam.bId, 36)
+          && !this.isSegmentBlockedByOtherSeat(midX, midY, bx, by, seam.aId, seam.bId, 36)) {
+          const midPt = vec(midX, midY);
+          seam.waypoints = [seam.mouthA, midPt, seam.mouthB];
+          seam.totalLength = polylineLength(seam.waypoints);
+          seam.elbow = midPt;
+          return;
+        }
+      }
+      seam.waypoints = [seam.mouthA, seam.mouthB];
+      seam.totalLength = gapLen;
       return;
     }
-    // Test clean axis-aligned and corner-skirted dogleg elbows around nearby seats.
+
+    // Build candidate corner waypoints around intervening seats for 1-bend and 2-bend passes.
     const candidates: Vec2[] = [
       vec(snapCell(ax), snapCell(by)),
       vec(snapCell(bx), snapCell(ay)),
@@ -596,30 +788,59 @@ export class SeamlessAtlasLayout {
       const sy0 = snapCell(s.originPx.y - clearOff), sy1 = snapCell(s.originPx.y + s.h + clearOff);
       candidates.push(vec(sx0, sy0), vec(sx1, sy0), vec(sx0, sy1), vec(sx1, sy1));
     }
-    let bestElbow: Vec2 | undefined;
+    const validCorners = candidates.filter(e => this.isWaypointClearOfSeats(e.x, e.y, seam.aId, seam.bId));
+
+    // 1. Single-bend route `[mouthA, e, mouthB]` up to 6400px:
+    let bestPts: Vec2[] | undefined;
     let bestLen = Infinity;
-    for (let i = 0; i < candidates.length; i++) {
-      const e = candidates[i];
-      const d1 = Math.hypot(e.x - ax, e.y - ay);
-      const d2 = Math.hypot(bx - e.x, by - e.y);
-      const tot = d1 + d2;
-      if (tot > 5200 || tot >= bestLen) continue;
-      // Ensure elbow itself isn't inside A or B's interior either.
-      const sA = this.seats.get(seam.aId);
-      const sB = this.seats.get(seam.bId);
-      if (sA && e.x > sA.originPx.x + 30 && e.x < sA.originPx.x + sA.w - 30
-        && e.y > sA.originPx.y + 30 && e.y < sA.originPx.y + sA.h - 30) continue;
-      if (sB && e.x > sB.originPx.x + 30 && e.x < sB.originPx.x + sB.w - 30
-        && e.y > sB.originPx.y + 30 && e.y < sB.originPx.y + sB.h - 30) continue;
+    for (let i = 0; i < validCorners.length; i++) {
+      const e = validCorners[i];
+      const tot = Math.hypot(e.x - ax, e.y - ay) + Math.hypot(bx - e.x, by - e.y);
+      if (tot > 6400 || tot >= bestLen) continue;
       if (this.isSegmentBlockedByOtherSeat(ax, ay, e.x, e.y, seam.aId, seam.bId, 30)) continue;
       if (this.isSegmentBlockedByOtherSeat(e.x, e.y, bx, by, seam.aId, seam.bId, 30)) continue;
       bestLen = tot;
-      bestElbow = e;
+      bestPts = [seam.mouthA, e, seam.mouthB];
     }
-    if (bestElbow) {
-      seam.elbow = bestElbow;
+
+    // 2. Two-bend S/U-skirt route `[mouthA, e1, e2, mouthB]` up to 7800px when 1-bend is blocked:
+    if (!bestPts && validCorners.length >= 2) {
+      const reachFromA: { pt: Vec2; d: number }[] = [];
+      const reachToB: { pt: Vec2; d: number }[] = [];
+      for (let i = 0; i < validCorners.length; i++) {
+        const c = validCorners[i];
+        const dA = Math.hypot(c.x - ax, c.y - ay);
+        if (dA <= 5200 && !this.isSegmentBlockedByOtherSeat(ax, ay, c.x, c.y, seam.aId, seam.bId, 30)) {
+          reachFromA.push({ pt: c, d: dA });
+        }
+        const dB = Math.hypot(bx - c.x, by - c.y);
+        if (dB <= 5200 && !this.isSegmentBlockedByOtherSeat(c.x, c.y, bx, by, seam.aId, seam.bId, 30)) {
+          reachToB.push({ pt: c, d: dB });
+        }
+      }
+      for (let i = 0; i < reachFromA.length; i++) {
+        const rA = reachFromA[i];
+        for (let j = 0; j < reachToB.length; j++) {
+          const rB = reachToB[j];
+          if (rA.pt === rB.pt) continue;
+          const midD = Math.hypot(rB.pt.x - rA.pt.x, rB.pt.y - rA.pt.y);
+          const tot = rA.d + midD + rB.d;
+          if (tot > 7800 || tot >= bestLen) continue;
+          if (this.isSegmentBlockedByOtherSeat(rA.pt.x, rA.pt.y, rB.pt.x, rB.pt.y, seam.aId, seam.bId, 30)) continue;
+          bestLen = tot;
+          bestPts = [seam.mouthA, rA.pt, rB.pt, seam.mouthB];
+        }
+      }
+    }
+
+    if (bestPts) {
+      seam.waypoints = bestPts;
+      seam.totalLength = bestLen;
+      seam.elbow = bestPts[1];
       seam.corridorBlocked = false;
     } else {
+      seam.waypoints = [seam.mouthA, seam.mouthB];
+      seam.totalLength = gapLen;
       seam.corridorBlocked = true;
     }
   }
@@ -652,6 +873,20 @@ export class SeamlessAtlasLayout {
       for (const nb of neighbors) {
         const ns = nb.seat;
         const nActive = { x0: ns.originPx.x, y0: ns.originPx.y, x1: ns.originPx.x + ns.w, y1: ns.originPx.y + ns.h };
+        const nCx = ns.originPx.x + ns.w * 0.5, nCy = ns.originPx.y + ns.h * 0.5;
+        const mdx = bDef.map.x - nb.def.map.x, mdy = bDef.map.y - nb.def.map.y;
+        const mLen = Math.hypot(mdx, mdy);
+        if (mLen >= 6) {
+          const mux = mdx / mLen, muy = mdy / mLen;
+          const cdx = cx - nCx, cdy = cy - nCy;
+          const cLen = Math.max(1, Math.hypot(cdx, cdy));
+          const cosAng = (cdx * mux + cdy * muy) / cLen;
+          // Reward faithful World Map compass bearing and heavily reject 180° backwards wraps!
+          score += (1 - cosAng) * 780;
+          if (cosAng < -0.15) {
+            score += (-cosAng) * 5800;
+          }
+        }
         const rel = rectRelation(cand, nActive);
         if (rel.flush) {
           flushCount++;
@@ -661,8 +896,8 @@ export class SeamlessAtlasLayout {
             : cand.x1 <= nActive.x0 + 60 ? 'w'
             : cand.y0 >= nActive.y1 - 60 ? 's' : 'n';
           const sidePenalty = actualDir === expectedDir ? 0
-            : actualDir === OPP_DIR[expectedDir] ? 2200
-            : nb.openSides.has(actualDir) ? 950 : 250;
+            : actualDir === OPP_DIR[expectedDir] ? 3800
+            : nb.openSides.has(actualDir) ? 1100 : 320;
           score -= (2600 - sidePenalty) + Math.min(rel.overlap, 1800) * 0.5;
           // Prefer cleanly aligned edges (shared corners or centered gates) over awkward half-notches.
           if (Math.abs(x0 - nActive.x0) <= 30 || Math.abs(x0 + bw - nActive.x1) <= 30
@@ -753,7 +988,7 @@ export class SeamlessAtlasLayout {
               break;
             }
           }
-          if (!blocked && rel.gap <= 1500) {
+          if (!blocked && rel.gap <= 2400) {
             walkableLinkCount++;
           }
         }
@@ -766,11 +1001,7 @@ export class SeamlessAtlasLayout {
       // Strongly avoid seating directly across an existing live non-flush pass corridor!
       for (const sm of this.seams.values()) {
         if (sm.flush || sm.corridorBlocked) continue;
-        const hitsCorridor = sm.elbow
-          ? (segmentIntersectsRect(sm.mouthA.x, sm.mouthA.y, sm.elbow.x, sm.elbow.y, cand.x0, cand.y0, cand.x1, cand.y1, 45)
-            || segmentIntersectsRect(sm.elbow.x, sm.elbow.y, sm.mouthB.x, sm.mouthB.y, cand.x0, cand.y0, cand.x1, cand.y1, 45))
-          : segmentIntersectsRect(sm.mouthA.x, sm.mouthA.y, sm.mouthB.x, sm.mouthB.y, cand.x0, cand.y0, cand.x1, cand.y1, 45);
-        if (hitsCorridor) {
+        if (polylineIntersectsRect(sm.waypoints, cand.x0, cand.y0, cand.x1, cand.y1, 45)) {
           score += 28000;
         }
       }
@@ -860,11 +1091,29 @@ export class SeamlessAtlasLayout {
       const dirs: Dir[] = [primaryDir];
       if (primaryDir === 'e' || primaryDir === 'w') {
         const sec: Dir = dyMap >= 0 ? 's' : 'n';
-        dirs.push(sec, OPP_DIR[sec], OPP_DIR[primaryDir]);
+        dirs.push(sec, OPP_DIR[sec]);
+        if (neighbors.length >= 2) dirs.push(OPP_DIR[primaryDir]);
       } else {
         const sec: Dir = dxMap >= 0 ? 'e' : 'w';
-        dirs.push(sec, OPP_DIR[sec], OPP_DIR[primaryDir]);
+        dirs.push(sec, OPP_DIR[sec]);
+        if (neighbors.length >= 2) dirs.push(OPP_DIR[primaryDir]);
       }
+
+      // 1c. Diablo II Directional Transitional Borderland seats: when the forward
+      //     flush face is occupied (e.g. 5th hub exit or twin NNW/NNE neighbors),
+      //     test seating directly along the true World Map compass ray across a
+      //     compact 240..660px transitional pass rather than twisting backwards!
+      const mapMag = Math.hypot(dxMap, dyMap);
+      if (mapMag >= 6) {
+        const mux = dxMap / mapMag, muy = dyMap / mapMag;
+        const nCx = ns.originPx.x + ns.w * 0.5, nCy = ns.originPx.y + ns.h * 0.5;
+        const halfSpan = Math.abs(mux) * (ns.w + bw) * 0.5 + Math.abs(muy) * (ns.h + bh) * 0.5;
+        for (const passGap of [240, 420, 660]) {
+          const distC = halfSpan * 0.78 + passGap;
+          consider(nCx + mux * distC - bw * 0.5, nCy + muy * distC - bh * 0.5);
+        }
+      }
+      consider(idealCx - bw * 0.5, idealCy - bh * 0.5);
 
       for (const dir of dirs) {
         if (dir === 'e' || dir === 'w') {
@@ -1000,6 +1249,7 @@ export class SeamlessAtlasLayout {
       : locked
         ? 'sealed_gate'
         : this.rollUnlockedStyle(aDef, bDef, pk);
+    const archetype = resolveTransitionArchetype(aDef, bDef, style);
 
     const aBox = {
       x0: aSeat.originPx.x, y0: aSeat.originPx.y,
@@ -1020,7 +1270,10 @@ export class SeamlessAtlasLayout {
     else if (aBox.x0 >= bBox.x1 - 30 && Math.min(aBox.y1, bBox.y1) - Math.max(aBox.y0, bBox.y0) >= 240) sideOnA = 'w';
     else if (bBox.y0 >= aBox.y1 - 30 && Math.min(aBox.x1, bBox.x1) - Math.max(aBox.x0, bBox.x0) >= 240) sideOnA = 's';
     else if (aBox.y0 >= bBox.y1 - 30 && Math.min(aBox.x1, bBox.x1) - Math.max(aBox.x0, bBox.x0) >= 240) sideOnA = 'n';
-    const sideOnB: Dir = OPP_DIR[sideOnA];
+    else if (aDef.id !== START_ZONE) {
+      sideOnA = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'e' : 'w') : (dy >= 0 ? 's' : 'n');
+    }
+    let sideOnB: Dir = OPP_DIR[sideOnA];
 
     const margin = 210;
     let mouthA: Vec2;
@@ -1029,20 +1282,49 @@ export class SeamlessAtlasLayout {
     const extraGaps: { a: Vec2; b: Vec2; halfW: number }[] = [];
     const rng = new Rng((this.worldSeed ^ hashKey(pk, 0x91e10da5)) >>> 0);
 
+    const aEx = aDef.exits.find(e => e.to === bDef.id && !e.crossDim);
+    const bEx = bDef.exits.find(e => e.to === aDef.id && !e.crossDim);
+    const aFracAlong = (horiz: boolean): number | undefined => {
+      if (aDef.exitSiting && aEx?.at !== undefined) return aEx.at;
+      if (aEx?.posFrac) return horiz ? aEx.posFrac.fx : aEx.posFrac.fy;
+      return undefined;
+    };
+    const bFracAlong = (horiz: boolean): number | undefined => {
+      if (bDef.exitSiting && bEx?.at !== undefined) return bEx.at;
+      if (bEx?.posFrac) return horiz ? bEx.posFrac.fx : bEx.posFrac.fy;
+      return undefined;
+    };
+
+    const mouthOnSide = (box: { x0: number; y0: number; x1: number; y1: number }, side: Dir, toward: Vec2, frac?: number): Vec2 => {
+      const w = box.x1 - box.x0, h = box.y1 - box.y0;
+      if (side === 'e' || side === 'w') {
+        const x = side === 'e' ? box.x1 : box.x0;
+        const y = frac !== undefined
+          ? snapCell(clamp(box.y0 + frac * h, box.y0 + margin, box.y1 - margin))
+          : snapCell(clamp(toward.y, box.y0 + margin, box.y1 - margin));
+        return vec(x, y);
+      }
+      const y = side === 's' ? box.y1 : box.y0;
+      const x = frac !== undefined
+        ? snapCell(clamp(box.x0 + frac * w, box.x0 + margin, box.x1 - margin))
+        : snapCell(clamp(toward.x, box.x0 + margin, box.x1 - margin));
+      return vec(x, y);
+    };
+
     if (sideOnA === 'e' || sideOnA === 'w') {
       const ovLo = Math.max(aBox.y0 + margin, bBox.y0 + margin);
       const ovHi = Math.min(aBox.y1 - margin, bBox.y1 - margin);
       const ax = sideOnA === 'e' ? aBox.x1 : aBox.x0;
       const bx = sideOnA === 'e' ? bBox.x0 : bBox.x1;
-      flush = Math.abs(bx - ax) <= 60 && ovHi > ovLo;
-      const aSitedEx = aDef.exitSiting ? aDef.exits.find(e => e.to === bDef.id) : undefined;
-      const bSitedEx = bDef.exitSiting ? bDef.exits.find(e => e.to === aDef.id) : undefined;
-      if (aSitedEx?.at !== undefined || bSitedEx?.at !== undefined) {
-        if (aSitedEx?.at !== undefined) {
-          mouthA = vec(ax, snapCell(aBox.y0 + aSitedEx.at * aSeat.h));
-          mouthB = vec(bx, snapCell(clamp(mouthA.y, bBox.y0 + margin, bBox.y1 - margin)));
+      flush = Math.abs(bx - ax) <= 60 && ovHi - ovLo >= 30;
+      const aAt = aFracAlong(false);
+      const bAt = bFracAlong(false);
+      if (aAt !== undefined || bAt !== undefined) {
+        if (aAt !== undefined) {
+          mouthA = vec(ax, snapCell(clamp(aBox.y0 + aAt * aSeat.h, aBox.y0 + margin, aBox.y1 - margin)));
+          mouthB = vec(bx, snapCell(clamp(bAt !== undefined ? bBox.y0 + bAt * bSeat.h : mouthA.y, bBox.y0 + margin, bBox.y1 - margin)));
         } else {
-          mouthB = vec(bx, snapCell(bBox.y0 + bSitedEx!.at! * bSeat.h));
+          mouthB = vec(bx, snapCell(clamp(bBox.y0 + bAt! * bSeat.h, bBox.y0 + margin, bBox.y1 - margin)));
           mouthA = vec(ax, snapCell(clamp(mouthB.y, aBox.y0 + margin, aBox.y1 - margin)));
         }
       } else if (ovHi > ovLo) {
@@ -1053,7 +1335,6 @@ export class SeamlessAtlasLayout {
         const sameBiomeOpen = flush && !locked && style !== 'sanctuary_gate' && style !== 'chokepoint_pass'
           && !!aDef.biome && aDef.biome === bDef.biome;
         if ((sameBiomeOpen || (flush && style === 'open_frontier')) && span >= 300) {
-          // Wide organic porous frontier covering ~86–94% of the shared edge (zero artificial room divider)!
           const frac = sameBiomeOpen ? rng.range(0.45, 0.48) : rng.range(0.42, 0.46);
           extraGaps.push({
             a: vec(ax, (ovLo + ovHi) / 2),
@@ -1067,23 +1348,27 @@ export class SeamlessAtlasLayout {
           if (Math.abs(off2 - midY) >= 180) extraGaps.push({ a: vec(ax, off2), b: vec(bx, off2), halfW: 110 });
         }
       } else {
-        mouthA = vec(ax, snapCell(clamp(bCenter.y, aBox.y0 + margin, aBox.y1 - margin)));
-        mouthB = vec(bx, snapCell(clamp(aCenter.y, bBox.y0 + margin, bBox.y1 - margin)));
+        // Diagonal non-overlapping offset: let B face A along its true closest side if cleaner!
+        if (bDef.id !== START_ZONE && Math.abs(dy) > Math.abs(dx) * 0.85) {
+          sideOnB = dy >= 0 ? 'n' : 's';
+        }
+        mouthA = mouthOnSide(aBox, sideOnA, bCenter, aFracAlong(false));
+        mouthB = mouthOnSide(bBox, sideOnB, mouthA, bFracAlong(sideOnB === 'n' || sideOnB === 's'));
       }
     } else {
       const ovLo = Math.max(aBox.x0 + margin, bBox.x0 + margin);
       const ovHi = Math.min(aBox.x1 - margin, bBox.x1 - margin);
       const ay = sideOnA === 's' ? aBox.y1 : aBox.y0;
       const by = sideOnA === 's' ? bBox.y0 : bBox.y1;
-      flush = Math.abs(by - ay) <= 60 && ovHi > ovLo;
-      const aSitedEx = aDef.exitSiting ? aDef.exits.find(e => e.to === bDef.id) : undefined;
-      const bSitedEx = bDef.exitSiting ? bDef.exits.find(e => e.to === aDef.id) : undefined;
-      if (aSitedEx?.at !== undefined || bSitedEx?.at !== undefined) {
-        if (aSitedEx?.at !== undefined) {
-          mouthA = vec(snapCell(aBox.x0 + aSitedEx.at * aSeat.w), ay);
-          mouthB = vec(snapCell(clamp(mouthA.x, bBox.x0 + margin, bBox.x1 - margin)), by);
+      flush = Math.abs(by - ay) <= 60 && ovHi - ovLo >= 30;
+      const aAt = aFracAlong(true);
+      const bAt = bFracAlong(true);
+      if (aAt !== undefined || bAt !== undefined) {
+        if (aAt !== undefined) {
+          mouthA = vec(snapCell(clamp(aBox.x0 + aAt * aSeat.w, aBox.x0 + margin, aBox.x1 - margin)), ay);
+          mouthB = vec(snapCell(clamp(bAt !== undefined ? bBox.x0 + bAt * bSeat.w : mouthA.x, bBox.x0 + margin, bBox.x1 - margin)), by);
         } else {
-          mouthB = vec(snapCell(bBox.x0 + bSitedEx!.at! * bSeat.w), by);
+          mouthB = vec(snapCell(clamp(bBox.x0 + bAt! * bSeat.w, bBox.x0 + margin, bBox.x1 - margin)), by);
           mouthA = vec(snapCell(clamp(mouthB.x, aBox.x0 + margin, aBox.x1 - margin)), ay);
         }
       } else if (ovHi > ovLo) {
@@ -1107,12 +1392,32 @@ export class SeamlessAtlasLayout {
           if (Math.abs(off2 - midX) >= 180) extraGaps.push({ a: vec(off2, ay), b: vec(off2, by), halfW: 110 });
         }
       } else {
-        mouthA = vec(snapCell(clamp(bCenter.x, aBox.x0 + margin, aBox.x1 - margin)), ay);
-        mouthB = vec(snapCell(clamp(aCenter.x, bBox.x0 + margin, bBox.x1 - margin)), by);
+        if (bDef.id !== START_ZONE && Math.abs(dx) > Math.abs(dy) * 0.85) {
+          sideOnB = dx >= 0 ? 'w' : 'e';
+        }
+        mouthA = mouthOnSide(aBox, sideOnA, bCenter, aFracAlong(false));
+        mouthB = mouthOnSide(bBox, sideOnB, mouthA, bFracAlong(sideOnB === 'n' || sideOnB === 's'));
       }
     }
 
-    return { key: pk, aId: aDef.id, bId: bDef.id, sideOnA, sideOnB, style, mouthA, mouthB, extraGaps, flush, locked };
+    const waypoints = [mouthA, mouthB];
+    const totalLength = Math.hypot(mouthB.x - mouthA.x, mouthB.y - mouthA.y);
+    return {
+      key: pk,
+      aId: aDef.id,
+      bId: bDef.id,
+      sideOnA,
+      sideOnB,
+      style,
+      archetype,
+      mouthA,
+      mouthB,
+      waypoints,
+      totalLength,
+      extraGaps,
+      flush,
+      locked,
+    };
   }
 
   /** Local (0..w, 0..h) exit anchor positions for `def.exits` so `generateLayout`
@@ -1177,13 +1482,17 @@ export class SeamlessAtlasLayout {
     const thick = def.id === START_ZONE ? DEFAULT_CELL : SEAMLESS_CFG.borderWallThickPx;
     const seams = this.seamsFor(def.id);
 
-    // 1. Seal the requested outer edge(s) of this region's active box with a 2-cell solid
-    //    perimeter band first, then carve open every unlocked mouth / frontier span!
-    const wallKind = 'wall';
-    if (!onlySide || onlySide === 'n') walk.fillRegion(x0, y0, x1 - 0.1, y0 + thick - 0.1, wallKind, true, def.id);
-    if (!onlySide || onlySide === 's') walk.fillRegion(x0, y1 - thick, x1 - 0.1, y1 - 0.1, wallKind, true, def.id);
-    if (!onlySide || onlySide === 'w') walk.fillRegion(x0, y0, x0 + thick - 0.1, y1 - 0.1, wallKind, true, def.id);
-    if (!onlySide || onlySide === 'e') walk.fillRegion(x1 - thick, y0, x1 - 0.1, y1 - 0.1, wallKind, true, def.id);
+    // 1. Seal the requested outer edge(s) of this region's active box with a biome-authentic
+    //    perimeter band (drystone field wall, hedgerow, crag, palisade, or natural verge —
+    //    never dungeon stone blocks across open skies!), then carve open every unlocked mouth!
+    const rimKindForSide = (side: Dir): string => {
+      const seamOnSide = seams.find(s => (s.aId === def.id ? s.sideOnA : s.sideOnB) === side);
+      return borderRegionKindFor(def, seamOnSide && !seamOnSide.locked && seamOnSide.flush ? seamOnSide.style : undefined);
+    };
+    if (!onlySide || onlySide === 'n') walk.fillRegion(x0, y0, x1 - 0.1, y0 + thick - 0.1, rimKindForSide('n'), true, def.id);
+    if (!onlySide || onlySide === 's') walk.fillRegion(x0, y1 - thick, x1 - 0.1, y1 - 0.1, rimKindForSide('s'), true, def.id);
+    if (!onlySide || onlySide === 'w') walk.fillRegion(x0, y0, x0 + thick - 0.1, y1 - 0.1, rimKindForSide('w'), true, def.id);
+    if (!onlySide || onlySide === 'e') walk.fillRegion(x1 - thick, y0, x1 - 0.1, y1 - 0.1, rimKindForSide('e'), true, def.id);
 
     // Collect open intervals along each side so border prop scatter skips them cleanly.
     const openSpans: Record<Dir, { lo: number; hi: number }[]> = { n: [], s: [], e: [], w: [] };
@@ -1294,7 +1603,7 @@ export class SeamlessAtlasLayout {
           : SEAMLESS_CFG.mouthHalfW;
         carveSideOpening(mySide, myMouth, hw, true);
         for (const g of seam.extraGaps) {
-          carveSideOpening(mySide, isA ? g.a : g.b, g.halfW, false);
+          carveSideOpening(mySide, isA ? g.a : g.b, g.halfW, true);
         }
 
         // When both sides of the seam are mounted, stitch the exact crossing
@@ -1304,90 +1613,131 @@ export class SeamlessAtlasLayout {
           const bridgeHw = seam.flush
             ? hw
             : (seam.style === 'open_frontier' ? 165 : seam.style === 'broken_divide' ? 145 : SEAMLESS_CFG.passHalfW);
-          const outVec = mySide === 'e' ? vec(1, 0) : mySide === 'w' ? vec(-1, 0) : mySide === 's' ? vec(0, 1) : vec(0, -1);
-          const dirX = otherMouth.x - myMouth.x, dirY = otherMouth.y - myMouth.y;
-          const gapLen = Math.hypot(dirX, dirY);
-          const ux = gapLen > 1 ? dirX / gapLen : outVec.x;
-          const uy = gapLen > 1 ? dirY / gapLen : outVec.y;
-          const midMouth = vec((myMouth.x + otherMouth.x) / 2, (myMouth.y + otherMouth.y) / 2);
+          const outVecMy = mySide === 'e' ? vec(1, 0) : mySide === 'w' ? vec(-1, 0) : mySide === 's' ? vec(0, 1) : vec(0, -1);
+          const otherSide = isA ? seam.sideOnB : seam.sideOnA;
+          const outVecOther = otherSide === 'e' ? vec(1, 0) : otherSide === 'w' ? vec(-1, 0) : otherSide === 's' ? vec(0, 1) : vec(0, -1);
+          const wps = seam.waypoints.length >= 2 ? seam.waypoints : [seam.mouthA, seam.mouthB];
+          const gapLen = seam.totalLength;
           const punch = thick + 90;
-          const startInA = vec(myMouth.x - ux * punch, myMouth.y - uy * punch);
-          const endInB = vec(otherMouth.x + ux * punch, otherMouth.y + uy * punch);
-          const elbow = seam.elbow;
+          const startInA = vec(seam.mouthA.x - (seam.sideOnA === 'e' ? 1 : seam.sideOnA === 'w' ? -1 : 0) * punch,
+            seam.mouthA.y - (seam.sideOnA === 's' ? 1 : seam.sideOnA === 'n' ? -1 : 0) * punch);
+          const endInB = vec(seam.mouthB.x - (seam.sideOnB === 'e' ? 1 : seam.sideOnB === 'w' ? -1 : 0) * punch,
+            seam.mouthB.y - (seam.sideOnB === 's' ? 1 : seam.sideOnB === 'n' ? -1 : 0) * punch);
+          const fullCarvePts = [startInA, ...wps, endInB];
+
           if (!skipSharedCorridor) {
             const otherSeat = this.seats.get(otherId);
+            const otherDef = zoneMap?.[otherId];
             const otherThick = otherId === START_ZONE ? DEFAULT_CELL : SEAMLESS_CFG.borderWallThickPx;
-            const probeB = vec(otherMouth.x + ux * (otherThick + 105), otherMouth.y + uy * (otherThick + 105));
+            const probeB = vec(otherMouth.x - outVecOther.x * (otherThick + 105), otherMouth.y - outVecOther.y * (otherThick + 105));
             const anchorB = otherSeat ? findInteriorWalkableAnchor(otherSeat, otherId, probeB, otherThick) : null;
-            if (elbow) {
-              walk.carveCorridor(myMouth.x, myMouth.y, elbow.x, elbow.y, bridgeHw + thick, 'wall', def.id);
-              walk.carveCorridor(elbow.x, elbow.y, otherMouth.x, otherMouth.y, bridgeHw + thick, 'wall', otherId);
-              walk.carveCorridor(startInA.x, startInA.y, elbow.x, elbow.y, bridgeHw, 'ground', def.id);
-              walk.carveCorridor(elbow.x, elbow.y, endInB.x, endInB.y, bridgeHw, 'ground', otherId);
-            } else {
-              if (gapLen > 30) {
-                walk.carveCorridor(myMouth.x, myMouth.y, midMouth.x, midMouth.y, bridgeHw + thick, 'wall', def.id);
-                walk.carveCorridor(midMouth.x, midMouth.y, otherMouth.x, otherMouth.y, bridgeHw + thick, 'wall', otherId);
+            if (gapLen > 30) {
+              const shoulderKind = seam.archetype === 'stone_wall_stile' ? 'drystone'
+                : seam.archetype === 'canyon_defile' ? borderRegionKindFor(def, 'chokepoint_pass')
+                : seam.archetype === 'ruined_causeway' ? 'ruin_wall'
+                : seam.archetype === 'sanctuary_watchgate' ? (otherDef ? borderRegionKindFor(otherDef, 'chokepoint_pass') : 'drystone')
+                : 'verge';
+              if (shoulderKind !== 'verge') {
+                walk.carvePolyline(wps, bridgeHw + 36, shoulderKind, seam.aId, seam.bId);
+              } else {
+                walk.carvePolyline(wps, bridgeHw + 30, 'verge', seam.aId, seam.bId);
               }
-              walk.carveCorridor(startInA.x, startInA.y, midMouth.x, midMouth.y, bridgeHw, 'ground', def.id);
-              walk.carveCorridor(midMouth.x, midMouth.y, endInB.x, endInB.y, bridgeHw, 'ground', otherId);
             }
+            walk.carvePolyline(fullCarvePts, bridgeHw, 'ground', seam.aId, seam.bId);
             if (anchorB) {
               const approachHwB = Math.max(54, bridgeHw * 0.68);
-              walk.carveCorridor(otherMouth.x, otherMouth.y, anchorB.x, anchorB.y, approachHwB, 'ground', otherId);
+              walk.carveCapsule(otherMouth.x, otherMouth.y, anchorB.x, anchorB.y, approachHwB, 'ground', otherId);
             }
             for (const g of seam.extraGaps) {
               const gMid = vec((g.a.x + g.b.x) / 2, (g.a.y + g.b.y) / 2);
               const gA = isA ? g.a : g.b;
               const gB = isA ? g.b : g.a;
-              walk.carveCorridor(gA.x - ux * (thick + 45), gA.y - uy * (thick + 45), gMid.x, gMid.y, g.halfW, 'ground', def.id);
-              walk.carveCorridor(gMid.x, gMid.y, gB.x + ux * (thick + 45), gB.y + uy * (thick + 45), g.halfW, 'ground', otherId);
+              walk.carveCapsule(gA.x - outVecMy.x * (thick + 45), gA.y - outVecMy.y * (thick + 45), gMid.x, gMid.y, g.halfW, 'ground', def.id);
+              walk.carveCapsule(gMid.x, gMid.y, gB.x - outVecOther.x * (thick + 45), gB.y - outVecOther.y * (thick + 45), g.halfW, 'ground', otherId);
             }
             // Clear any blocking non-door scenery doodads inside the crossing throat in O(N) with AABB pre-reject!
             const clearHalf = Math.max(72, bridgeHw - 18);
-            const segs: [Vec2, Vec2][] = elbow ? [[startInA, elbow], [elbow, endInB]] : [[startInA, endInB]];
+            const segs: [Vec2, Vec2][] = [];
+            for (let wi = 0; wi < fullCarvePts.length - 1; wi++) {
+              segs.push([fullCarvePts[wi], fullCarvePts[wi + 1]]);
+            }
             if (anchorB) segs.push([otherMouth, anchorB]);
+            for (const g of seam.extraGaps) {
+              segs.push([
+                vec(g.a.x - (seam.sideOnA === 'e' ? 1 : seam.sideOnA === 'w' ? -1 : 0) * 60, g.a.y - (seam.sideOnA === 's' ? 1 : seam.sideOnA === 'n' ? -1 : 0) * 60),
+                vec(g.b.x - (seam.sideOnB === 'e' ? 1 : seam.sideOnB === 'w' ? -1 : 0) * 60, g.b.y - (seam.sideOnB === 's' ? 1 : seam.sideOnB === 'n' ? -1 : 0) * 60),
+              ]);
+            }
             clearCorridorScenery(segs, clearHalf);
           }
 
-          // Dress THIS region's half (myMouth -> halfEnd) of road flagstones & corridor edge props
-          // so both mount orders (A->B and B->A) produce the exact same doodads per region!
-          const halfEnd = elbow ?? midMouth;
-          if (!seam.flush || seam.style === 'sanctuary_gate' || seam.style === 'chokepoint_pass') {
-            const distHalf = Math.hypot(halfEnd.x - myMouth.x, halfEnd.y - myMouth.y);
-            const roadSteps = Math.max(1, Math.ceil(distHalf / 52));
-            const maxStep = isA ? roadSteps : roadSteps - 1;
-            for (let s = 0; s <= maxStep; s++) {
-              const t = s / roadSteps;
-              const rx = myMouth.x + (halfEnd.x - myMouth.x) * t;
-              const ry = myMouth.y + (halfEnd.y - myMouth.y) * t;
-              pushBorderDoodad(mySide, {
-                pos: vec(rx, ry),
-                radius: 34,
-                kind: 'road',
-                regionId: def.id,
-                regionTheme: def.theme,
-              });
+          // Dress THIS region's half of the continuous wayfarer road in strictly FORWARD
+          // A->B order (`inA -> mouthA -> ... -> midPt` for A; `midPt -> ... -> mouthB -> inB`
+          // for B), bridging the 64px exit inset on both sides with zero gap or width jump!
+          if (!seam.flush || seam.style === 'sanctuary_gate' || seam.style === 'chokepoint_pass' || seam.style === 'broken_divide') {
+            const inA = vec(
+              seam.mouthA.x - (seam.sideOnA === 'e' ? 1 : seam.sideOnA === 'w' ? -1 : 0) * 72,
+              seam.mouthA.y - (seam.sideOnA === 's' ? 1 : seam.sideOnA === 'n' ? -1 : 0) * 72,
+            );
+            const inB = vec(
+              seam.mouthB.x - (seam.sideOnB === 'e' ? 1 : seam.sideOnB === 'w' ? -1 : 0) * 72,
+              seam.mouthB.y - (seam.sideOnB === 's' ? 1 : seam.sideOnB === 'n' ? -1 : 0) * 72,
+            );
+            const roadChain = [inA, ...wps, inB];
+            const totalRoad = polylineLength(roadChain);
+            const halfRoad = totalRoad * 0.5;
+            const stepPx = 38;
+            if (isA) {
+              const steps = Math.max(2, Math.ceil(halfRoad / stepPx));
+              for (let s = 0; s <= steps; s++) {
+                const pt = pointAlongPolyline(roadChain, (s / steps) * halfRoad);
+                pushBorderDoodad(mySide, {
+                  pos: pt,
+                  radius: 22,
+                  kind: 'road',
+                  regionId: def.id,
+                  regionTheme: def.theme,
+                });
+              }
+            } else {
+              const remRoad = Math.max(1, totalRoad - halfRoad);
+              const steps = Math.max(2, Math.ceil(remRoad / stepPx));
+              for (let s = 0; s <= steps; s++) {
+                const pt = pointAlongPolyline(roadChain, halfRoad + (s / steps) * remRoad);
+                pushBorderDoodad(mySide, {
+                  pos: pt,
+                  radius: 22,
+                  kind: 'road',
+                  regionId: def.id,
+                  regionTheme: def.theme,
+                });
+              }
             }
           }
+
+          // Dress natural boundary verge props along THIS region's half of a non-flush transitional pass!
           if (gapLen > 90) {
-            const hDx = halfEnd.x - myMouth.x, hDy = halfEnd.y - myMouth.y;
-            const hLen = Math.hypot(hDx, hDy);
-            if (hLen > 45) {
+            const totalWps = polylineLength(wps);
+            const halfWps = totalWps * 0.5;
+            const startD = isA ? 24 : halfWps + 18;
+            const endD = isA ? Math.max(24, halfWps - 18) : Math.max(halfWps + 18, totalWps - 24);
+            if (endD > startD + 30) {
               const pKind = borderPropKindFor(def);
               const passRng = new Rng((this.worldSeed ^ hashKey(`${seam.key}:${def.id}:pass`, 0x3b71a2d1)) >>> 0);
-              const hux = hDx / hLen, huy = hDy / hLen;
-              const px = -huy, py = hux;
-              const sideSteps = Math.max(2, Math.floor(hLen / 84));
-              for (let s = 1; s < sideSteps; s++) {
-                const t = s / sideSteps;
-                const bx = myMouth.x + hDx * t;
-                const by = myMouth.y + hDy * t;
+              const sideSteps = Math.max(1, Math.floor((endD - startD) / 82));
+              for (let s = 0; s <= sideSteps; s++) {
+                const dAlong = sideSteps === 0 ? (startD + endD) * 0.5 : startD + ((endD - startD) * s) / sideSteps;
+                const p0 = pointAlongPolyline(wps, Math.max(0, dAlong - 8));
+                const p1 = pointAlongPolyline(wps, Math.min(totalWps, dAlong + 8));
+                const tdx = p1.x - p0.x, tdy = p1.y - p0.y;
+                const tLen = Math.hypot(tdx, tdy) || 1;
+                const px = -tdy / tLen, py = tdx / tLen;
+                const center = pointAlongPolyline(wps, dAlong);
                 for (const sgn of [-1, 1]) {
-                  const off = bridgeHw + passRng.range(18, 44);
+                  const off = bridgeHw + passRng.range(28, 56);
                   pushBorderDoodad(mySide, {
-                    pos: vec(bx + px * sgn * off + passRng.range(-12, 12), by + py * sgn * off + passRng.range(-12, 12)),
-                    radius: pKind === 'forest_oak' || pKind === 'gloam_oak' ? passRng.range(34, 48) : passRng.range(22, 32),
+                    pos: vec(center.x + px * sgn * off + passRng.range(-10, 10), center.y + py * sgn * off + passRng.range(-10, 10)),
+                    radius: pKind === 'forest_oak' || pKind === 'gloam_oak' ? passRng.range(34, 48) : passRng.range(20, 30),
                     kind: pKind,
                     rot: passRng.range(0, Math.PI * 2),
                     regionId: def.id,
@@ -1401,8 +1751,6 @@ export class SeamlessAtlasLayout {
       } else {
         // Locked or trailhead crossing: reserve span from random clutter.
         recordSpan(mySide, mySide === 'e' || mySide === 'w' ? myMouth.y : myMouth.x, SEAMLESS_CFG.mouthHalfW + 30);
-        // Visually barricade locked surface seams with removable stone boulders across the mouth
-        // so players read a sealed pass rather than an invisible wall; openSeamInPlace clears them!
         if (seam.locked && !seam.corridorBlocked) {
           const perp = mySide === 'e' || mySide === 'w' ? vec(0, 1) : vec(1, 0);
           const inward = mySide === 'e' ? vec(-1, 0) : mySide === 'w' ? vec(1, 0) : mySide === 's' ? vec(0, -1) : vec(0, 1);
@@ -1422,35 +1770,63 @@ export class SeamlessAtlasLayout {
         }
       }
 
-      // Gateposts / lanterns at sanctuary gates & chokepoint mouths!
-      if (seam.style === 'sanctuary_gate' && def.id === START_ZONE) {
-        const perp = mySide === 'e' || mySide === 'w' ? vec(0, 1) : vec(1, 0);
-        const outDir = mySide === 'e' ? vec(1, 0) : mySide === 'w' ? vec(-1, 0) : mySide === 's' ? vec(0, 1) : vec(0, -1);
-        for (const sgn of [-1, 1]) {
-          pushBorderDoodad(mySide, {
-            pos: vec(myMouth.x + perp.x * sgn * (SEAMLESS_CFG.sanctuaryGateHalfW + 18), myMouth.y + perp.y * sgn * (SEAMLESS_CFG.sanctuaryGateHalfW + 18)),
-            radius: 12,
-            kind: 'lantern_post',
-            regionId: def.id,
-            regionTheme: def.theme,
-          });
-          pushBorderDoodad(mySide, {
-            pos: vec(myMouth.x + outDir.x * 28 + perp.x * sgn * (SEAMLESS_CFG.sanctuaryGateHalfW + 26), myMouth.y + outDir.y * 28 + perp.y * sgn * (SEAMLESS_CFG.sanctuaryGateHalfW + 26)),
-            radius: 10,
-            kind: 'banner_post',
-            regionId: def.id,
-            regionTheme: def.theme,
-          });
+      // Diablo II Threshold Landmarks: Sanctuary Watch-Gate, Stone-Wall Stile Pillars, & Oriented Road Signposts!
+      if (!seam.corridorBlocked) {
+        if (seam.style === 'sanctuary_gate' && def.id === START_ZONE) {
+          const perp = mySide === 'e' || mySide === 'w' ? vec(0, 1) : vec(1, 0);
+          const outDir = mySide === 'e' ? vec(1, 0) : mySide === 'w' ? vec(-1, 0) : mySide === 's' ? vec(0, 1) : vec(0, -1);
+          for (const sgn of [-1, 1]) {
+            pushBorderDoodad(mySide, {
+              pos: vec(myMouth.x + perp.x * sgn * (SEAMLESS_CFG.sanctuaryGateHalfW + 18), myMouth.y + perp.y * sgn * (SEAMLESS_CFG.sanctuaryGateHalfW + 18)),
+              radius: 12,
+              kind: 'lantern_post',
+              regionId: def.id,
+              regionTheme: def.theme,
+            });
+            pushBorderDoodad(mySide, {
+              pos: vec(myMouth.x + outDir.x * 28 + perp.x * sgn * (SEAMLESS_CFG.sanctuaryGateHalfW + 26), myMouth.y + outDir.y * 28 + perp.y * sgn * (SEAMLESS_CFG.sanctuaryGateHalfW + 26)),
+              radius: 10,
+              kind: 'banner_post',
+              regionId: def.id,
+              regionTheme: def.theme,
+            });
+          }
+        } else if (seam.style === 'chokepoint_pass' || !seam.flush) {
+          const perp = mySide === 'e' || mySide === 'w' ? vec(0, 1) : vec(1, 0);
+          const nextPt = isA
+            ? (seam.waypoints[1] ?? otherMouth)
+            : (seam.waypoints.length >= 2 ? seam.waypoints[seam.waypoints.length - 2] : otherMouth);
+          const roadAng = Math.atan2(nextPt.y - myMouth.y, nextPt.x - myMouth.x);
+          // Twin mossy cairn waymarks / monoliths framing Cold Plains -> Stony Field passes:
+          if (isA || !seam.flush) {
+            const pillarKind: KnownDoodadKind = seam.archetype === 'stone_wall_stile'
+              ? 'cairn'
+              : seam.archetype === 'ruined_causeway'
+                ? 'standing_stone'
+                : 'rock';
+            for (const sgn of [-1, 1]) {
+              pushBorderDoodad(mySide, {
+                pos: vec(myMouth.x + perp.x * sgn * (SEAMLESS_CFG.mouthHalfW + 16), myMouth.y + perp.y * sgn * (SEAMLESS_CFG.mouthHalfW + 16)),
+                radius: pillarKind === 'cairn' ? 14 : pillarKind === 'standing_stone' ? 16 : 20,
+                kind: pillarKind,
+                rot: roadAng,
+                regionId: def.id,
+                regionTheme: def.theme,
+              });
+            }
+          }
+          if (isA || !seam.flush) {
+            pushBorderDoodad(mySide, {
+              pos: vec(myMouth.x + perp.x * (SEAMLESS_CFG.mouthHalfW + 36), myMouth.y + perp.y * (SEAMLESS_CFG.mouthHalfW + 36)),
+              radius: 10,
+              kind: 'signpost',
+              // Primary fingerboard in `signpost` painter sits at +0.35 rad in local space!
+              rot: roadAng - 0.35,
+              regionId: def.id,
+              regionTheme: def.theme,
+            });
+          }
         }
-      } else if (seam.style === 'chokepoint_pass' && isA) {
-        const perp = mySide === 'e' || mySide === 'w' ? vec(0, 1) : vec(1, 0);
-        pushBorderDoodad(mySide, {
-          pos: vec(myMouth.x + perp.x * (SEAMLESS_CFG.mouthHalfW + 22), myMouth.y + perp.y * (SEAMLESS_CFG.mouthHalfW + 22)),
-          radius: 10,
-          kind: 'signpost',
-          regionId: def.id,
-          regionTheme: def.theme,
-        });
       }
     }
 
@@ -1569,44 +1945,43 @@ export class SeamlessAtlasLayout {
     if (seam.corridorBlocked) return;
     const thick = SEAMLESS_CFG.borderWallThickPx;
     const hw = seam.flush ? SEAMLESS_CFG.mouthHalfW : SEAMLESS_CFG.passHalfW;
-    const outVec = seam.sideOnA === 'e' ? vec(1, 0) : seam.sideOnA === 'w' ? vec(-1, 0) : seam.sideOnA === 's' ? vec(0, 1) : vec(0, -1);
-    const dirX = seam.mouthB.x - seam.mouthA.x, dirY = seam.mouthB.y - seam.mouthA.y;
-    const gapLen = Math.hypot(dirX, dirY);
-    const ux = gapLen > 1 ? dirX / gapLen : outVec.x;
-    const uy = gapLen > 1 ? dirY / gapLen : outVec.y;
-    const mid = vec((seam.mouthA.x + seam.mouthB.x) / 2, (seam.mouthA.y + seam.mouthB.y) / 2);
-    const sA = vec(seam.mouthA.x - ux * (thick + 90), seam.mouthA.y - uy * (thick + 90));
-    const eB = vec(seam.mouthB.x + ux * (thick + 90), seam.mouthB.y + uy * (thick + 90));
-    if (seam.elbow) {
-      walk.carveCorridor(seam.mouthA.x, seam.mouthA.y, seam.elbow.x, seam.elbow.y, hw + thick, 'wall', seam.aId);
-      walk.carveCorridor(seam.elbow.x, seam.elbow.y, seam.mouthB.x, seam.mouthB.y, hw + thick, 'wall', seam.bId);
-      walk.carveCorridor(sA.x, sA.y, seam.elbow.x, seam.elbow.y, hw, 'ground', seam.aId);
-      walk.carveCorridor(seam.elbow.x, seam.elbow.y, eB.x, eB.y, hw, 'ground', seam.bId);
-    } else {
-      if (gapLen > 30) {
-        walk.carveCorridor(seam.mouthA.x, seam.mouthA.y, mid.x, mid.y, hw + thick, 'wall', seam.aId);
-        walk.carveCorridor(mid.x, mid.y, seam.mouthB.x, seam.mouthB.y, hw + thick, 'wall', seam.bId);
-      }
-      walk.carveCorridor(sA.x, sA.y, mid.x, mid.y, hw, 'ground', seam.aId);
-      walk.carveCorridor(mid.x, mid.y, eB.x, eB.y, hw, 'ground', seam.bId);
+    const wps = seam.waypoints.length >= 2 ? seam.waypoints : [seam.mouthA, seam.mouthB];
+    const sA = vec(
+      seam.mouthA.x - (seam.sideOnA === 'e' ? 1 : seam.sideOnA === 'w' ? -1 : 0) * (thick + 90),
+      seam.mouthA.y - (seam.sideOnA === 's' ? 1 : seam.sideOnA === 'n' ? -1 : 0) * (thick + 90),
+    );
+    const eB = vec(
+      seam.mouthB.x - (seam.sideOnB === 'e' ? 1 : seam.sideOnB === 'w' ? -1 : 0) * (thick + 90),
+      seam.mouthB.y - (seam.sideOnB === 's' ? 1 : seam.sideOnB === 'n' ? -1 : 0) * (thick + 90),
+    );
+    if (seam.totalLength > 30) {
+      const shKind = seam.archetype === 'stone_wall_stile' ? 'drystone'
+        : seam.archetype === 'ruined_causeway' ? 'ruin_wall'
+        : 'verge';
+      walk.carvePolyline(wps, hw + 36, shKind, seam.aId, seam.bId);
     }
+    const fullPts = [sA, ...wps, eB];
+    walk.carvePolyline(fullPts, hw, 'ground', seam.aId, seam.bId);
     if (liveDoodads && liveDoodads.length) {
       const clearHalf = Math.max(72, hw - 18);
-      const vx = eB.x - sA.x, vy = eB.y - sA.y;
-      const l2 = vx * vx + vy * vy || 1;
-      const padBox = clearHalf + 64;
-      const minX = Math.min(sA.x, eB.x) - padBox, maxX = Math.max(sA.x, eB.x) + padBox;
-      const minY = Math.min(sA.y, eB.y) - padBox, maxY = Math.max(sA.y, eB.y) + padBox;
-      compactInPlace(liveDoodads, d => {
-        if (d.pos.x < minX || d.pos.x > maxX || d.pos.y < minY || d.pos.y > maxY) return true;
-        if (d.door || d.anchor || d.curioNetId || d.curioCoverId || d.curioStrikeId || d.hollow || d.annex
-          || d.kind === 'road' || d.kind === 'lantern_post' || d.kind === 'banner_post' || d.kind === 'signpost') return true;
-        const proj = clamp(((d.pos.x - sA.x) * vx + (d.pos.y - sA.y) * vy) / l2, 0, 1);
-        const cx = sA.x + vx * proj, cy = sA.y + vy * proj;
-        const dx = d.pos.x - cx, dy = d.pos.y - cy;
-        const lim = clearHalf + d.radius * 0.5;
-        return dx * dx + dy * dy >= lim * lim;
-      });
+      for (let wi = 0; wi < fullPts.length - 1; wi++) {
+        const p0 = fullPts[wi], p1 = fullPts[wi + 1];
+        const vx = p1.x - p0.x, vy = p1.y - p0.y;
+        const l2 = vx * vx + vy * vy || 1;
+        const padBox = clearHalf + 64;
+        const minX = Math.min(p0.x, p1.x) - padBox, maxX = Math.max(p0.x, p1.x) + padBox;
+        const minY = Math.min(p0.y, p1.y) - padBox, maxY = Math.max(p0.y, p1.y) + padBox;
+        compactInPlace(liveDoodads, d => {
+          if (d.pos.x < minX || d.pos.x > maxX || d.pos.y < minY || d.pos.y > maxY) return true;
+          if (d.door || d.anchor || d.curioNetId || d.curioCoverId || d.curioStrikeId || d.hollow || d.annex
+            || d.kind === 'road' || d.kind === 'lantern_post' || d.kind === 'banner_post' || d.kind === 'signpost') return true;
+          const proj = clamp(((d.pos.x - p0.x) * vx + (d.pos.y - p0.y) * vy) / l2, 0, 1);
+          const cx = p0.x + vx * proj, cy = p0.y + vy * proj;
+          const dx = d.pos.x - cx, dy = d.pos.y - cy;
+          const lim = clearHalf + d.radius * 0.5;
+          return dx * dx + dy * dy >= lim * lim;
+        });
+      }
     }
   }
 
@@ -1746,6 +2121,39 @@ export class SeamlessAtlasLayout {
     const wy3 = (borderNoise2D(wx * 0.024 + 7.7, wy * 0.024 + 29.1, s0 + 71) - 0.5) * 32;
     const qx = wx + wx1 + wx2 + wx3;
     const qy = wy + wy1 + wy2 + wy3;
+
+    // 2b. Corridor-parameterized theme blend: when `(qx, qy)` lies outside any
+    //     seat (`rawBestDist > 0`) and inside/alongside a non-flush transitional
+    //     segment `A <-> B`, blend smoothly along polyline progress `u in [0, 1]`
+    //     so third regions behind the pass wall NEVER hijack the pass's biome!
+    if (rawBestDist > 0 && this.seams.size > 0) {
+      let bestSeam: SeamCrossing | null = null;
+      let bestCorridorDist = SEAMLESS_CFG.passHalfW + 340;
+      let bestU = 0.5;
+      for (const sm of this.seams.values()) {
+        if (sm.flush || sm.corridorBlocked || sm.totalLength <= 60) continue;
+        const pr = projectOntoPolyline(qx, qy, sm.waypoints);
+        if (pr.dist < bestCorridorDist) {
+          bestCorridorDist = pr.dist;
+          bestSeam = sm;
+          bestU = pr.u;
+        }
+      }
+      if (bestSeam) {
+        const sA = this.seats.get(bestSeam.aId);
+        const sB = this.seats.get(bestSeam.bId);
+        if (sA && sB) {
+          const s = bestU * bestU * (3 - 2 * bestU);
+          let cCount = 0;
+          cCount = this.pushSeatThemeWeight(target, cCount, sA, zoneMap, fallback, wx, wy, 1 - s);
+          cCount = this.pushSeatThemeWeight(target, cCount, sB, zoneMap, fallback, wx, wy, s);
+          if (cCount > 0) {
+            target.count = cCount;
+            return target;
+          }
+        }
+      }
+    }
 
     const dists = this.seatDistScratch;
     let dMin = Infinity;

@@ -1009,6 +1009,8 @@ export interface ZoneDef {
   townPortals?: boolean;
   /** True when minted by Dev panel tools so visited count never inflates Wayfarer's Repertoire wild zones. */
   devMinted?: boolean;
+  /** True once SeamlessAtlasLayout has seated this region in world space (locks map.x/y against late settleWeb drift). */
+  seamlessSeated?: boolean;
   id: string;
   name: string;
   /** Monster level for everything spawned here (waves may ramp beyond it). */

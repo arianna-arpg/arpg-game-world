@@ -36,12 +36,16 @@ import { HARVEST_CFG, harvestSeqFor } from '../src/engine/harvest';
 import { forgeItem } from '../src/engine/itemgen';
 import { sceneBegin } from '../src/engine/scenes';
 import { makeSkillGem } from '../src/engine/skills';
+import { buildZoneSpans } from '../src/engine/spans';
 import { marchEndpoints } from '../src/engine/theater';
 import { World } from '../src/engine/world';
 import { FEATURE, makeAccount } from '../src/meta/account';
 import { buildManifest } from '../src/packages/manifest';
 import { HUB_ZONE } from '../src/world/openingProgression';
-import { SEAMLESS_CFG, isSeamlessSurfaceZone, type BorderStyle } from '../src/world/seamlessRegions';
+import {
+  SEAMLESS_CFG, SeamlessAtlasLayout, isSeamlessSurfaceZone, pointAlongPolyline, type BorderStyle,
+} from '../src/world/seamlessRegions';
+import { regionKind } from '../src/world/regions';
 import { TiledWalkField } from '../src/world/tiledWalk';
 import { GridWalkField } from '../src/world/gridWalk';
 import { LitePool } from '../src/engine/lite';
@@ -49,7 +53,8 @@ import { ALTARS, type AltarDef } from '../src/data/shrines';
 import type { Doodad } from '../src/engine/levelgen';
 import { FALLBACK_WELL_FAMILY, wellDoodadKindForCharges } from '../src/data/wells';
 import { MAGIC_PACKS } from '../src/data/magicPacks';
-import type { FieldCurioSite } from '../src/engine/fieldCurios';
+import { corneredCaravanForBiome, deadfallForBiome } from '../src/data/fieldCurios';
+import { CURIO_MEMO_STATE, type FieldCurioSite } from '../src/engine/fieldCurios';
 import type { SpringWellSite } from '../src/engine/wells';
 import { restoreMagicPackRuntime } from '../src/engine/magicPackMechanics';
 import { applySavedCharacter, serializeCharacter } from '../src/meta/character';
@@ -1517,6 +1522,428 @@ try {
       check('R15.4 Caged Comet unforced rim bank skips pitfall damage and Smooth Camera Return preserves surface continuity with teleport guard',
         caromSparedFall && tokenContinuous && glideSmoothOk && teleportGuardOk,
         `caromSpared=${caromSparedFall} token=${tokenContinuous} glide=${glideSmoothOk} tpGuard=${teleportGuardOk}`);
+
+      // =========================================================================
+      // R16. World Map Directional Alignment, Diablo II Transitional Borderlands,
+      //      Corridor Streaming Hysteresis, Mid-Corridor Save/Portal/Drop Survival,
+      //      Harvest/Procession/Opening/Altar/Span Parity, & Categories IV-V Curios
+      // =========================================================================
+      {
+        // 16.1 World Map compass bearing fidelity, `seamlessSeated` settle lock, `seamSideBetween`, & `liveMapPos()`
+        const mapSnapshot = new Map<string, { x: number; y: number }>();
+        let allSeatedLocked = true;
+        for (const zid of scDyn.atlas.seats.keys()) {
+          const zd = wDyn.zoneMap[zid];
+          if (!zd) continue;
+          if (!zd.seamlessSeated) allSeatedLocked = false;
+          mapSnapshot.set(zid, { x: zd.map.x, y: zd.map.y });
+        }
+        for (let k = 0; k < 6; k++) wDyn.update(0.1);
+        let settleDriftPx = 0;
+        for (const [zid, before] of mapSnapshot) {
+          const after = wDyn.zoneMap[zid]!.map;
+          settleDriftPx = Math.max(settleDriftPx, Math.hypot(after.x - before.x, after.y - before.y));
+        }
+        let checkedBearings = 0;
+        let alignedBearings = 0;
+        for (const seam of scDyn.atlas.seams.values()) {
+          if (seam.corridorBlocked || seam.aId === START_ZONE || seam.bId === START_ZONE) continue;
+          const aDef = wDyn.zoneMap[seam.aId], bDef = wDyn.zoneMap[seam.bId];
+          const aS = scDyn.atlas.seats.get(seam.aId), bS = scDyn.atlas.seats.get(seam.bId);
+          if (!aDef || !bDef || !aS || !bS) continue;
+          const mdx = bDef.map.x - aDef.map.x, mdy = bDef.map.y - aDef.map.y;
+          const mLen = Math.hypot(mdx, mdy);
+          const wdx = (bS.originPx.x + bS.w * 0.5) - (aS.originPx.x + aS.w * 0.5);
+          const wdy = (bS.originPx.y + bS.h * 0.5) - (aS.originPx.y + aS.h * 0.5);
+          const wLen = Math.hypot(wdx, wdy);
+          if (mLen < 8 || wLen < 1) continue;
+          checkedBearings++;
+          const cosAng = (mdx * wdx + mdy * wdy) / (mLen * wLen);
+          if (cosAng >= -0.2) alignedBearings++;
+        }
+        const bearingRatio = checkedBearings > 0 ? alignedBearings / checkedBearings : 1;
+        const seamSideAB = scDyn.seamSideBetween(HUB_ZONE, regA);
+        const seamSideBA = scDyn.seamSideBetween(regA, HUB_ZONE);
+        const hubSeat16 = scDyn.seatOf(HUB_ZONE)!;
+        wDyn.player.pos = vec(hubSeat16.originPx.x + hubSeat16.w * 0.5 + 360, hubSeat16.originPx.y + hubSeat16.h * 0.5 - 180);
+        const liveInSeat = scDyn.liveMapPos();
+        const hubMap = wDyn.zoneMap[HUB_ZONE].map;
+        const inSeatOffsetOk = Math.abs(liveInSeat.x - (hubMap.x + 10)) < 1.5
+          && Math.abs(liveInSeat.y - (hubMap.y - 5)) < 1.5;
+        check('R16.1 World Map compass alignment, seamlessSeated settle lock, seamSideBetween, and liveMapPos interpolation',
+          allSeatedLocked && settleDriftPx < 0.01 && bearingRatio >= 0.85 && !!seamSideAB && !!seamSideBA && inSeatOffsetOk,
+          `locked=${allSeatedLocked} drift=${settleDriftPx.toFixed(3)} bearings=${alignedBearings}/${checkedBearings} side=${seamSideAB}/${seamSideBA} live=${inSeatOffsetOk}`);
+
+        // 16.2 Diablo II Transitional Borderlands (`stone_wall_stile`), `'verge'` outdoor substrate,
+        //      smooth capsule corridor carving, unbroken cross-border road chain, & oriented signposts
+        const vergeKind = regionKind('verge');
+        const vergeSubstrateOk = scDyn.walk.defaultKind === 'verge'
+          && scDyn.walk.regionAt(-95000, -95000) === 'verge'
+          && !!vergeKind && !vergeKind.walkable && !vergeKind.blocksSight && !vergeKind.blocksShot;
+
+        const d2Walk = new TiledWalkField(30, 'verge');
+        const d2Atlas = new SeamlessAtlasLayout(90210);
+        const coldPlains = {
+          ...wDyn.zoneMap[HUB_ZONE],
+          id: 'd2_cold_plains',
+          name: 'Cold Plains',
+          biome: 'field',
+          map: { x: 100, y: 200 },
+          size: { w: 1800, h: 1800 },
+          exits: [{ to: 'd2_stony_field', side: 'e' as const }],
+        };
+        const stonyField = {
+          ...wDyn.zoneMap[regA],
+          id: 'd2_stony_field',
+          name: 'Stony Field',
+          biome: 'downs',
+          theme: { ...wDyn.zoneMap[regA].theme, floor: '#3e4238', accent: '#b8c4a0' },
+          map: { x: 260, y: 180 },
+          size: { w: 1800, h: 1800 },
+          exits: [{ to: 'd2_cold_plains', side: 'w' as const }],
+        };
+        const d2Map = { [coldPlains.id]: coldPlains, [stonyField.id]: stonyField };
+        const gA = new GridWalkField(1800, 1800);
+        gA.fillRegion(0, 0, 1799.9, 1799.9, 'ground', true);
+        const gB = new GridWalkField(1800, 1800);
+        gB.fillRegion(0, 0, 1799.9, 1799.9, 'ground', true);
+        const seatCold = { zoneId: coldPlains.id, originPx: { x: 0, y: 0 }, w: 1800, h: 1800, plot: { x0: 0, y0: 0, x1: 1800, y1: 1800 } };
+        const seatStony = { zoneId: stonyField.id, originPx: { x: 2220, y: -240 }, w: 1800, h: 1800, plot: { x0: 2220, y0: -240, x1: 4020, y1: 1560 } };
+        d2Atlas.registerSeat(coldPlains.id, seatCold);
+        d2Atlas.registerSeat(stonyField.id, seatStony);
+        d2Atlas.ensureSeats(d2Map, () => false);
+        d2Walk.mountRegion(coldPlains.id, 0, 0, { w: 1800, h: 1800, shape: 'rect' }, gA);
+        d2Walk.mountRegion(stonyField.id, 2220, -240, { w: 1800, h: 1800, shape: 'rect' }, gB);
+        const d2Mounted = new Set([coldPlains.id, stonyField.id]);
+        const d2Doodads: Doodad[] = [];
+        d2Doodads.push(...d2Atlas.composeRegionBorders(coldPlains, seatCold, d2Walk, d2Mounted, undefined, undefined, false, d2Map));
+        d2Doodads.push(...d2Atlas.composeRegionBorders(stonyField, seatStony, d2Walk, d2Mounted, undefined, undefined, true, d2Map));
+        const d2Seam = [...d2Atlas.seamsFor(coldPlains.id)][0]!;
+        let passAllWalkable = !d2Seam.flush && d2Seam.waypoints.length >= 3 && d2Seam.archetype === 'stone_wall_stile';
+        for (let s = 0; s <= 20; s++) {
+          const pt = pointAlongPolyline(d2Seam.waypoints, (s / 20) * d2Seam.totalLength);
+          if (!d2Walk.isWalkable(pt.x, pt.y)) passAllWalkable = false;
+        }
+        // Drystone perimeter wall (not dungeon 'wall') along sealed rim away from mouth:
+        const rimKindCold = d2Walk.regionAt(1785, 120);
+        const drystoneRimOk = rimKindCold === 'drystone';
+        const d2Roads = d2Doodads.filter(d => d.kind === 'road');
+        let roadContinuous = d2Roads.length >= 10;
+        let crossThemeBridged = false;
+        for (let ri = 0; ri + 1 < d2Roads.length; ri++) {
+          const ra = d2Roads[ri], rb = d2Roads[ri + 1];
+          const gap = Math.hypot(rb.pos.x - ra.pos.x, rb.pos.y - ra.pos.y);
+          if (ra.regionId === rb.regionId && gap > (ra.radius + rb.radius) * 1.35) roadContinuous = false;
+          if (ra.regionId !== rb.regionId && gap <= (ra.radius + rb.radius) * 1.35) crossThemeBridged = true;
+        }
+        const cairns = d2Doodads.filter(d => d.kind === 'cairn');
+        const signposts = d2Doodads.filter(d => d.kind === 'signpost' && d.rot !== undefined);
+        const roadAngA = Math.atan2(d2Seam.waypoints[1].y - d2Seam.mouthA.y, d2Seam.waypoints[1].x - d2Seam.mouthA.x);
+        const signpostOriented = signposts.some(sp => Math.abs(sp.rot! - (roadAngA - 0.35)) < 0.05);
+        const pt50 = pointAlongPolyline(d2Seam.waypoints, 0.50 * d2Seam.totalLength);
+        const twA = d2Atlas.sampleThemeAt(d2Seam.mouthA.x, d2Seam.mouthA.y, d2Map, coldPlains.theme);
+        const tw50 = d2Atlas.sampleThemeWeightsAt(pt50.x, pt50.y, d2Map, coldPlains.theme);
+        const twB = d2Atlas.sampleThemeAt(d2Seam.mouthB.x, d2Seam.mouthB.y, d2Map, coldPlains.theme);
+        const corridorBlendOk = twA.primary === coldPlains.theme
+          && tw50.count >= 2
+          && twB.primary === stonyField.theme;
+        check('R16.2 Diablo II transitional borderlands: verge substrate, drystone rims, curved capsule pass, unbroken cross-theme road, cairns, oriented signposts, & corridor ground blend',
+          vergeSubstrateOk && passAllWalkable && drystoneRimOk && roadContinuous && crossThemeBridged && cairns.length >= 4 && signpostOriented && corridorBlendOk,
+          `verge=${vergeSubstrateOk} walk=${passAllWalkable} rim=${rimKindCold} road=${roadContinuous}/${crossThemeBridged}(${d2Roads.length}) cairns=${cairns.length} sign=${signpostOriented} blend=${corridorBlendOk}`);
+
+        // 16.3 Corridor midpoint hysteresis (±60px deadband), downed ally rescue, & full corridor cell cleanup on unmount
+        const wCorr = makeSeamlessWorld(71717);
+        const scCorr = wCorr.seamless!;
+        let corrSeam = [...scCorr.atlas.seams.values()].find(
+          s => !s.flush && !s.corridorBlocked && s.aId !== START_ZONE && s.bId !== START_ZONE,
+        );
+        if (!corrSeam) {
+          const fbIdB = wCorr.zoneMap[HUB_ZONE].exits.find(
+            e => e.to !== '?' && e.to !== START_ZONE && !e.crossDim && isSeamlessSurfaceZone(wCorr.zoneMap[e.to]),
+          )!.to;
+          scCorr.ensureMounted(HUB_ZONE);
+          scCorr.ensureMounted(fbIdB);
+          (scCorr as unknown as { unmountRegion(id: string, skip?: boolean): void }).unmountRegion(fbIdB, true);
+          const sHub = scCorr.seatOf(HUB_ZONE)!;
+          const oldSB = scCorr.seatOf(fbIdB)!;
+          const shiftedX = sHub.plot.x1 + 540;
+          const shiftedY = sHub.originPx.y;
+          scCorr.atlas.registerSeat(fbIdB, {
+            zoneId: fbIdB,
+            originPx: { x: shiftedX, y: shiftedY },
+            w: oldSB.w,
+            h: oldSB.h,
+            plot: { x0: shiftedX, y0: shiftedY, x1: shiftedX + oldSB.w, y1: shiftedY + oldSB.h },
+          });
+          scCorr.atlas.seams.clear();
+          (scCorr.atlas as unknown as {
+            syncAllSeams(zm: typeof wCorr.zoneMap, locked: () => boolean, force: boolean): void;
+          }).syncAllSeams(wCorr.zoneMap, () => false, true);
+          corrSeam = [...scCorr.atlas.seamsFor(HUB_ZONE)].find(s => (s.aId === fbIdB || s.bId === fbIdB) && !s.corridorBlocked)!;
+        }
+        const cIdA = corrSeam.aId;
+        const cIdB = corrSeam.bId;
+        scCorr.travelOnSurfaceTo(cIdA);
+        scCorr.ensureMounted(cIdB, cIdA);
+        // Re-stitch `cIdA` after ensuring `cIdB` is mounted so the full corridor is open:
+        const uAt = (frac: number): Vec2 => pointAlongPolyline(corrSeam!.waypoints, frac * corrSeam!.totalLength);
+        // Jitter ±20px across the exact 0.50 midpoint: active zone MUST stay `cIdA` (no ping-pong!)
+        let midpointStable = true;
+        for (const f of [0.47, 0.52, 0.49, 0.53]) {
+          wCorr.player.pos = uAt(f);
+          scCorr.update(1 / 60);
+          if (wCorr.zone.id !== cIdA) midpointStable = false;
+        }
+        // Step clearly past the +60px deadband (`f = 0.85`): active zone switches cleanly to `cIdB`!
+        wCorr.player.pos = uAt(0.85);
+        scCorr.update(1 / 60);
+        const switchedPastDeadband = wCorr.zone.id === cIdB;
+        // Live map pos mid-corridor (`f = 0.50`) sits halfway between `cIdA.map` and `cIdB.map`!
+        wCorr.player.pos = uAt(0.50);
+        const midLiveMap = scCorr.liveMapPos();
+        const expectedMidMapX = (wCorr.zoneMap[cIdA].map.x + wCorr.zoneMap[cIdB].map.x) * 0.5;
+        const expectedMidMapY = (wCorr.zoneMap[cIdA].map.y + wCorr.zoneMap[cIdB].map.y) * 0.5;
+        const corrMapInterpOk = Math.hypot(midLiveMap.x - expectedMidMapX, midLiveMap.y - expectedMidMapY) < 4;
+
+        // Place a downed player companion inside `cIdB`, travel hero back to `cIdA`, and unmount `cIdB`:
+        scCorr.travelOnSurfaceTo(cIdA);
+        scCorr.ensureMounted(cIdB, cIdA);
+        const sbSeat = scCorr.seatOf(cIdB)!;
+        const downedPet = wCorr.createMonster('zombie', 3, 'player');
+        wCorr.tameCompanion(wCorr.player, downedPet, 'tame_beast');
+        const tamedClearedRegion = downedPet.homeRegionId === undefined && !downedPet.fromZoneGen;
+        downedPet.downed = true;
+        downedPet.pos = wCorr.walk!.snapToWalkable(vec(sbSeat.originPx.x + sbSeat.w * 0.5, sbSeat.originPx.y + sbSeat.h * 0.5));
+        wCorr.actors.push(downedPet);
+        (scCorr as unknown as { unmountRegion(id: string, skip?: boolean): void }).unmountRegion(cIdB, false);
+        const downedRescued = wCorr.actors.includes(downedPet)
+          && Math.hypot(downedPet.pos.x - wCorr.player.pos.x, downedPet.pos.y - wCorr.player.pos.y) < 120
+          && wCorr.walk!.isWalkable(downedPet.pos.x, downedPet.pos.y);
+        const bSideCorridorPt = uAt(0.82);
+        const corridorCellsCleaned = scCorr.walk.ownerAt(bSideCorridorPt.x, bSideCorridorPt.y) !== cIdB;
+        check('R16.3 Corridor midpoint hysteresis prevents flip-flop, liveMapPos tracks road progress, downed allies rescue on unmount, and corridor cells clean up',
+          midpointStable && switchedPastDeadband && corrMapInterpOk && tamedClearedRegion && downedRescued && corridorCellsCleaned,
+          `stable=${midpointStable} switched=${switchedPastDeadband} mapInterp=${corrMapInterpOk} tame=${tamedClearedRegion} rescue=${downedRescued} clean=${corridorCellsCleaned}`);
+
+        // 16.4 Mid-corridor Save & Continue, Town Portal round-trip, surface `tier` save,
+        //      corridor loot drop survival (`adoptWorldState`), & single-zone `gen_` corpse deduplication
+        scCorr.ensureMounted(cIdB, cIdA);
+        const corrSpotA = uAt(0.28); // Outside `cIdA`'s seat box, inside `cIdA`'s half of the transitional corridor!
+        wCorr.player.pos = vec(corrSpotA.x, corrSpotA.y);
+        wCorr.player.tier = 1;
+        scCorr.update(1 / 60);
+        wCorr.dropGemAt(corrSpotA);
+        const corrDrop = wCorr.drops[wCorr.drops.length - 1]!;
+        const corrDropPos = vec(corrDrop.pos.x, corrDrop.pos.y);
+        scCorr.snapshotMountedRegionsToMemory();
+        const wsCorr = wCorr.serializeWorldState();
+        const savedTierOk = wsCorr.player?.tier === 1;
+        const wCorrReload = makeSeamlessWorld(wCorr.manifest.seed);
+        const adoptedCorr = wCorrReload.adoptWorldState(wsCorr);
+        wCorrReload.resumeSpawn('exact', wsCorr.player);
+        const resumedNearCorridorSpot = Math.hypot(wCorrReload.player.pos.x - corrSpotA.x, wCorrReload.player.pos.y - corrSpotA.y) < 45;
+        const corridorDropSurvived = wCorrReload.drops.some(d => Math.hypot(d.pos.x - corrDropPos.x, d.pos.y - corrDropPos.y) < 45);
+
+        // Mid-corridor Town Portal round-trip:
+        wCorrReload.townPortals.length = 0;
+        wCorrReload.player.cooldowns.clear();
+        wCorrReload.player.useLock = 0;
+        wCorrReload.player.tier = 0;
+        wCorrReload.player.pos = vec(corrSpotA.x, corrSpotA.y);
+        const castedCorrTp = wCorrReload.castTownPortal();
+        stepWorld(wCorrReload, 1.4);
+        const tpViewField = wCorrReload.townPortalViews()[0];
+        if (tpViewField) {
+          wCorrReload.player.pos = vec(tpViewField.pos.x, tpViewField.pos.y);
+          stepWorld(wCorrReload, 2.2);
+        }
+        const arrivedTown = castedCorrTp && wCorrReload.zone.id === START_ZONE;
+        // Clear arrival grace by stepping briefly away from the town portal before dwelling back:
+        wCorrReload.player.pos = vec(wCorrReload.player.pos.x + 140, wCorrReload.player.pos.y);
+        stepWorld(wCorrReload, 0.4);
+        const tpViewTown = wCorrReload.townPortalViews()[0];
+        if (tpViewTown) {
+          wCorrReload.player.pos = vec(tpViewTown.pos.x, tpViewTown.pos.y);
+          stepWorld(wCorrReload, 2.2);
+        }
+        const tpReturnedCorridor = Math.hypot(wCorrReload.player.pos.x - corrSpotA.x, wCorrReload.player.pos.y - corrSpotA.y) < 110;
+
+        // Single-zone `gen_` corpse deduplication when co-mounted `gen_` neighbors sit close on the map:
+        const genZones = Object.keys(wCorrReload.zoneMap).filter(id => id.startsWith('gen_') && isSeamlessSurfaceZone(wCorrReload.zoneMap[id]));
+        let corpseSingleOk = true;
+        if (genZones.length >= 2) {
+          const gz0 = genZones[0], gz1 = genZones[1];
+          wCorrReload.seamless!.ensureMounted(gz0);
+          wCorrReload.seamless!.ensureMounted(gz1);
+          wCorrReload.account.deaths.push({
+            schema: 1,
+            mapX: wCorrReload.zoneMap[gz0].map.x + 2,
+            mapY: wCorrReload.zoneMap[gz0].map.y + 2,
+            pos: { x: 400, y: 400 },
+            zoneId: 'gen_999999', // churned prior-run gen_ id matching by map proximity
+            loot: { items: [{ kind: 'skill', skillId: Object.keys(SKILLS)[0]!, level: 1, rarity: 'common', sockets: [] }] },
+            classId: CLASSES[0].id,
+            charLevel: 5,
+            zoneName: 'Old Wilds',
+            owner: 'p0',
+            timestamp: Date.now(),
+          });
+          const c0 = wCorrReload.buildPlayerCorpsesForDef(wCorrReload.zoneMap[gz0]);
+          const c1 = wCorrReload.buildPlayerCorpsesForDef(wCorrReload.zoneMap[gz1]);
+          corpseSingleOk = (c0.length + c1.length) === 1;
+        }
+        check('R16.4 Mid-corridor Save & Continue, surface tier save, corridor loot ZoneMemory survival, Town Portal corridor return, and gen_ corpse deduplication',
+          adoptedCorr && savedTierOk && resumedNearCorridorSpot && corridorDropSurvived && arrivedTown && tpReturnedCorridor && corpseSingleOk,
+          `adopt=${adoptedCorr} tier=${savedTierOk} resume=${resumedNearCorridorSpot} drop=${corridorDropSurvived} town=${arrivedTown} tpBack=${tpReturnedCorridor} corpse=${corpseSingleOk}`);
+
+        // 16.5 Non-aliased Harvest Nodes, Opening Progression pre-mount level cap,
+        //      Procession non-entry destination, Cross-Region `offering` Altar feed, & Overworld `spans`
+        const wFreshBoot = makeSeamlessWorld(51515);
+        const openingZones = Object.values(wFreshBoot.zoneMap).filter(z => z.id.startsWith('gen_opening_'));
+        const openingApproaches = openingZones.filter(z => z.exits.some(e => e.to === HUB_ZONE && !e.lock));
+        const mountedOpeningRts = [...wFreshBoot.seamless!.mounted.values()].filter(rt => rt.zoneId.startsWith('gen_opening_'));
+        const openingCappedOk = openingZones.length > 0
+          && openingApproaches.every(z => z.level <= 2)
+          && mountedOpeningRts.every(rt => rt.def.level <= 4);
+        let harvestNonAliased = true;
+        for (const rt of wFreshBoot.seamless!.mounted.values()) {
+          for (const hn of rt.harvestNodes) {
+            if (hn.pos === hn.doodad.pos || Math.hypot(hn.pos.x - hn.doodad.pos.x, hn.pos.y - hn.doodad.pos.y) > 1) {
+              harvestNonAliased = false;
+            }
+          }
+        }
+        // Cross-region `offering` altar kill credit when active zone is `HUB_ZONE`:
+        wFreshBoot.seamless!.travelOnSurfaceTo(HUB_ZONE);
+        const offerZoneId = openingZones[0]?.id ?? cIdB;
+        wFreshBoot.seamless!.ensureMounted(offerZoneId, HUB_ZONE);
+        const offerRt = wFreshBoot.seamless!.runtimeOf(offerZoneId)!;
+        const prevObj = offerRt.def.objective;
+        const altarDef0: AltarDef = Object.values(ALTARS)[0]!;
+        const fakeAltar = {
+          pos: vec(offerRt.seat.originPx.x + 500, offerRt.seat.originPx.y + 500),
+          def: { ...altarDef0, radius: 180 },
+          active: true,
+          affected: new Set<number>(),
+        } as unknown as World['altars'][number];
+        offerRt.def.objective = { kind: 'offering', need: [1, 1] };
+        offerRt.objectiveDone = false;
+        offerRt.offering = { offered: 0, need: 1, altarObj: fakeAltar };
+        const offerVictim = wFreshBoot.createMonster('zombie', 2, 'enemy');
+        offerVictim.homeRegionId = HUB_ZONE; // Even a neighbor's kited monster feeds the altar!
+        offerVictim.pos = vec(fakeAltar.pos.x + 20, fakeAltar.pos.y + 20);
+        wFreshBoot.seamless!.creditCrossRegionKill(offerVictim);
+        const crossOfferingOk = offerRt.offering.offered === 1 && Boolean(offerRt.objectiveDone);
+        offerRt.def.objective = prevObj;
+
+        // Overworld `spans` world-offset mounting & evaluation:
+        const spanZoneId = (openingApproaches[0] ?? openingZones.find(z => isSeamlessSurfaceZone(z)))!.id;
+        const spanDef = wFreshBoot.zoneMap[spanZoneId]!;
+        const prevSpans = spanDef.theme.spans;
+        spanDef.theme = {
+          ...spanDef.theme,
+          spans: [{ region: 'sunspan', when: { radiance: { from: 0.5 } }, fadeRegion: 'sunspan_fading', voidRegion: 'cloud_void', fade: 0.2 }],
+        };
+        if (wFreshBoot.seamless!.isMounted(spanZoneId)) {
+          (wFreshBoot.seamless as unknown as { unmountRegion(id: string, skip?: boolean): void }).unmountRegion(spanZoneId, true);
+        }
+        const sSeat = wFreshBoot.seamless!.ensureMounted(spanZoneId, HUB_ZONE)!;
+        wFreshBoot.seamless!.walk.fillRegion(
+          sSeat.originPx.x + 300, sSeat.originPx.y + 300,
+          sSeat.originPx.x + 390, sSeat.originPx.y + 360, 'sunspan', true, spanZoneId);
+        const spanRt = wFreshBoot.seamless!.runtimeOf(spanZoneId)!;
+        spanRt.spans = buildZoneSpans(
+          spanDef.theme.spans,
+          {
+            cols: Math.round(sSeat.w / 30),
+            rows: Math.round(sSeat.h / 30),
+            cell: 30,
+            originX: sSeat.originPx.x,
+            originY: sSeat.originPx.y,
+            regionAt: (x, y) => wFreshBoot.seamless!.walk.regionAt(x, y),
+            fillRegion: (x0, y0, x1, y1, id) => wFreshBoot.seamless!.walk.fillRegion(x0, y0, x1, y1, id, false, spanZoneId),
+            supportedAt: (x, y, r) => wFreshBoot.seamless!.walk.supportedAt(x, y, r),
+          },
+          () => false, // Night: sunspan transitions immediately to 'cloud_void' in world space!
+        );
+        const spanWorldVoided = !!spanRt.spans && wFreshBoot.seamless!.walk.regionAt(sSeat.originPx.x + 330, sSeat.originPx.y + 330) === 'cloud_void';
+        spanDef.theme.spans = prevSpans;
+        check('R16.5 Harvest nodes stay non-aliased, opening progression caps before pre-mount, cross-region offering altars feed, and Overworld spans paint in world coords',
+          openingCappedOk && harvestNonAliased && crossOfferingOk && spanWorldVoided,
+          `opening=${openingCappedOk} harvest=${harvestNonAliased} offering=${crossOfferingOk} spans=${spanWorldVoided}`);
+
+        // 16.6 Categories IV-V Field Curios (`chocked_deadfall`, `smuggler_camp`, `cornered_caravan`) seamless world translation & unmount retry
+        const curioZoneId = offerZoneId;
+        wFreshBoot.seamless!.ensureMounted(curioZoneId, HUB_ZONE);
+        wFreshBoot.visited.add(curioZoneId);
+        const cRt = wFreshBoot.seamless!.runtimeOf(curioZoneId)!;
+        const cSeat = cRt.seat;
+        const cvDef = corneredCaravanForBiome(cRt.def.biome);
+        const dfDef = deadfallForBiome(cRt.def.biome);
+        const caravanDoodad: Doodad = { pos: vec(cSeat.originPx.x + 620, cSeat.originPx.y + 620), radius: 22, kind: cvDef.kindIntact as Doodad['kind'], regionId: curioZoneId };
+        wFreshBoot.doodads.push(caravanDoodad);
+        const caravanDefender = wFreshBoot.createMonster(cvDef.allyMonsterId, Math.max(2, cRt.def.level), 'player');
+        caravanDefender.pos = vec(caravanDoodad.pos.x + 28, caravanDoodad.pos.y);
+        caravanDefender.homeRegionId = curioZoneId;
+        caravanDefender.fromFieldCurio = true;
+        caravanDefender.sourceSkillId = `curio_caravan_ally:${curioZoneId}:caravan_probe`;
+        wFreshBoot.actors.push(caravanDefender);
+        const caravanSite: FieldCurioSite = {
+          id: `${curioZoneId}:caravan_probe`,
+          regionId: curioZoneId,
+          index: cRt.fieldCurios.length,
+          seed: 424242,
+          kind: 'cornered_caravan',
+          pos: vec(caravanDoodad.pos.x, caravanDoodad.pos.y),
+          doodad: caravanDoodad,
+          auxDoodads: [],
+          tier: 0,
+          dwell: 0,
+          lastStruckAt: -999,
+          memoState: CURIO_MEMO_STATE.UNTOUCHED,
+          caravan: {
+            cvDef,
+            state: 'active',
+            allyTag: `curio_caravan_ally:${curioZoneId}:caravan_probe`,
+            raiderTag: `curio_caravan_raider:${curioZoneId}:caravan_probe`,
+            sheltersBonusSoul: false,
+            allyActorId: caravanDefender.id,
+          },
+        };
+        const deadfallDoodad: Doodad = { pos: vec(cSeat.originPx.x + 700, cSeat.originPx.y + 620), radius: 20, kind: 'log', regionId: curioZoneId };
+        wFreshBoot.doodads.push(deadfallDoodad);
+        const deadfallSite: FieldCurioSite = {
+          id: `${curioZoneId}:deadfall_probe`,
+          regionId: curioZoneId,
+          index: cRt.fieldCurios.length + 1,
+          seed: 434343,
+          kind: 'chocked_deadfall',
+          pos: vec(deadfallDoodad.pos.x, deadfallDoodad.pos.y),
+          doodad: deadfallDoodad,
+          auxDoodads: [],
+          tier: 0,
+          dwell: 0,
+          lastStruckAt: -999,
+          memoState: CURIO_MEMO_STATE.UNTOUCHED,
+          deadfall: {
+            dfDef,
+            sprung: false,
+            dir: 0,
+            from: vec(deadfallDoodad.pos.x, deadfallDoodad.pos.y),
+            to: vec(deadfallDoodad.pos.x + 240, deadfallDoodad.pos.y),
+          },
+        };
+        cRt.fieldCurios.push(caravanSite, deadfallSite);
+        wFreshBoot.fieldCurios.push(caravanSite, deadfallSite);
+        const deadfallWorldOk = deadfallSite.deadfall!.to.x > cSeat.originPx.x + 900;
+        (wFreshBoot.seamless as unknown as { unmountRegion(id: string, skip?: boolean): void }).unmountRegion(curioZoneId, false);
+        const curioMemo16 = zoneMemoOf(wFreshBoot, curioZoneId);
+        const caravanRetriedSaved = curioMemo16?.fieldCurioStates?.[caravanSite.index] === CURIO_MEMO_STATE.CARAVAN_RETRIED;
+        const defenderCleaned = !wFreshBoot.actors.includes(caravanDefender);
+        check('R16.6 Categories IV-V Field Curios preserve world-space deadfall vectors and settle active Cornered Caravans to CARAVAN_RETRIED on unmount',
+          deadfallWorldOk && caravanRetriedSaved && defenderCleaned,
+          `deadfall=${deadfallWorldOk} retried=${caravanRetriedSaved} allyCleaned=${defenderCleaned}`);
+      }
     }
   }
 } finally {

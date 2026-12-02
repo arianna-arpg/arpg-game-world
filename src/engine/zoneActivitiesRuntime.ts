@@ -1248,6 +1248,7 @@ function dropCurioSpoils(
  *  as `TRIAL_RETRIED` so returning players can still complete the trial fairly
  *  without infinite XP farming on wave 1/2. */
 export function persistedCurioMemoState(site: FieldCurioSite): number {
+  if (site.memoState === CURIO_MEMO_STATE.SPENT) return CURIO_MEMO_STATE.SPENT;
   if (site.kind === 'ritual_altar' && site.ritual && (site.ritual.trialActive || site.ritual.retried)
     && site.memoState !== CURIO_MEMO_STATE.SPENT) {
     return CURIO_MEMO_STATE.TRIAL_RETRIED;

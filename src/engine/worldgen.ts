@@ -533,7 +533,7 @@ export function insideFieldFootprint(pt: MapCoord, zoneMap: Record<string, ZoneD
  *  (berths carry the drawn edges) — so a blob that minted around authored
  *  ground can slide its node off the squatter instead of deadlocking. */
 export function settleMovable(z: ZoneDef): boolean {
-  return !z.geo?.escarpment && !z.destination && z.objective.kind !== 'safe' && !z.port && !z.holdAnchor
+  return !z.seamlessSeated && !z.geo?.escarpment && !z.destination && z.objective.kind !== 'safe' && !z.port && !z.holdAnchor
     && z.caveDepth == null && !zoneKindOf(z)?.staticExits && !isRoadlessGateHub(z);
 }
 

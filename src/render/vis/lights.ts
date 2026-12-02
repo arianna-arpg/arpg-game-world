@@ -95,6 +95,9 @@ export class LightLayer {
   private clustersLen = -1;
   private clustersRev = -1;
   private clustersTier = -1;
+  private smoothedDark = -1;
+  private lastDarkAt = -1;
+  private lastDarkSeamlessEpoch = -1;
   /** This frame's resolved ambient darkness (rendered + reusable by callers). */
   ambient = 0;
 
@@ -569,7 +572,23 @@ export class LightLayer {
     const gloom = world.gloomDarkness();
     if (gloom > 0) dark = Math.max(dark, gloom);
     if (world.descentView()) dark = Math.min(dark, 0.12);
-    return Math.min(0.92, dark);
+    const target = Math.min(0.92, dark);
+    if (world.seamlessSurfaceActive && world.seamless) {
+      const ep = world.seamless.surfaceEpoch;
+      if (this.smoothedDark < 0 || this.lastDarkSeamlessEpoch !== ep || world.time < this.lastDarkAt) {
+        this.smoothedDark = target;
+      } else {
+        const dt = Math.max(0, Math.min(0.25, world.time - this.lastDarkAt));
+        this.smoothedDark += (target - this.smoothedDark) * (1 - Math.exp(-dt * 3.2));
+      }
+      this.lastDarkSeamlessEpoch = ep;
+      this.lastDarkAt = world.time;
+      return this.smoothedDark;
+    }
+    this.smoothedDark = target;
+    this.lastDarkSeamlessEpoch = -1;
+    this.lastDarkAt = world.time;
+    return target;
   }
 }
 

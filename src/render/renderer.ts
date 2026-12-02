@@ -3024,18 +3024,34 @@ export class Renderer {
     return liveActorPortrait(a);
   }
 
+  private smoothDayLight = -1;
+  private smoothSporeDensity = 0;
+  private smoothSporeColor = '#7aa85c';
+  private smoothAtmosAt = -1;
+  private smoothAtmosEpoch = -1;
+
   /** A screen-space wash for time of day and weather — subtle enough to keep
    *  the world readable, enough to feel the night close in and a storm gather. */
   private drawAtmosphere(world: World, shakeX = 0, shakeY = 0): void {
     if (VIS_ABLATE.has('atmosphere')) return; // perf forensics (visConfig)
     const { ctx, canvas } = this;
     const w = canvas.width, h = canvas.height;
+    const seamlessActive = !!(world.seamlessSurfaceActive && world.seamless);
+    const ep = seamlessActive ? world.seamless!.surfaceEpoch : -1;
+    const snapAtmos = !seamlessActive || this.smoothDayLight < 0 || this.smoothAtmosEpoch !== ep || world.time < this.smoothAtmosAt;
+    const atmosDt = snapAtmos ? 0 : Math.max(0, Math.min(0.25, world.time - this.smoothAtmosAt));
+    this.smoothAtmosAt = world.time;
+    this.smoothAtmosEpoch = ep;
+    const targetDayLight = world.zone.theme.dayLight ?? 1;
+    this.smoothDayLight = snapAtmos
+      ? targetDayLight
+      : this.smoothDayLight + (targetDayLight - this.smoothDayLight) * (1 - Math.exp(-atmosDt * 3.0));
     // THE SUN-LIFT: high day brightens the whole scene with a warm additive
     // breath — days finally feel like days. Scaled by the biome's own
     // dayLight (a desert SWELTERS at 1.6; a canopied wood barely lifts).
     const sunUp = dayCycle(sceneSkyTime(world)).light;
     if (sunUp > 0.55) {
-      const lift = 0.055 * ((sunUp - 0.55) / 0.45) * (world.zone.theme.dayLight ?? 1);
+      const lift = 0.055 * ((sunUp - 0.55) / 0.45) * this.smoothDayLight;
       if (lift > 0.004) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -3107,21 +3123,50 @@ export class Renderer {
       const vL = this.cam.x - shakeX, vT = this.cam.y - shakeY;
       const groundAt = (x: number, y: number): boolean =>
         (!world.walk || world.walk.isWalkable(x, y)) && world.roofedStructureAt({ x, y }) === null;
+      const hero = world.player.pos;
+      const seatWeights = new Map<string, number>();
+      let weightSum = 0;
+      for (const rt of world.seamless.mounted.values()) {
+        if (!rt.def.theme.ambientFx?.length) continue;
+        const s = rt.seat;
+        const dx = hero.x < s.originPx.x ? s.originPx.x - hero.x : hero.x > s.originPx.x + s.w ? hero.x - (s.originPx.x + s.w) : 0;
+        const dy = hero.y < s.originPx.y ? s.originPx.y - hero.y : hero.y > s.originPx.y + s.h ? hero.y - (s.originPx.y + s.h) : 0;
+        const raw = clamp(1 - Math.hypot(dx, dy) / 420, 0, 1);
+        const sw = raw * raw * (3 - 2 * raw);
+        if (sw > 0.01) {
+          seatWeights.set(rt.zoneId, sw);
+          weightSum += sw;
+        }
+      }
+      const normDenom = Math.max(1, weightSum);
       let drewGlobal = false;
       for (const rt of world.seamless.mounted.values()) {
         const fxList = rt.def.theme.ambientFx;
         if (!fxList?.length) continue;
         const s = rt.seat;
-        if (s.originPx.x + s.w < vL - 120 || s.originPx.x > vL + vwWorld + 120
-          || s.originPx.y + s.h < vT - 120 || s.originPx.y > vT + vhWorld + 120) continue;
-        const bounds = { x: s.originPx.x, y: s.originPx.y, w: s.w, h: s.h };
+        if (s.originPx.x + s.w < vL - 320 || s.originPx.x > vL + vwWorld + 320
+          || s.originPx.y + s.h < vT - 320 || s.originPx.y > vT + vhWorld + 320) continue;
+        // Expand bounds into transitional passes so desert sand drift, dust devils,
+        // tumbleweeds, and heat haze don't slice off along a hard rectangle at `originPx`.
+        const pad = 260;
+        const bounds = { x: s.originPx.x - pad, y: s.originPx.y - pad, w: s.w + pad * 2, h: s.h + pad * 2 };
+        const screenWeight = (seatWeights.get(rt.zoneId) ?? 0) / normDenom;
         for (const fx of fxList) {
           const isScreenWide = fx.kind === 'overclouds' || fx.kind === 'caustics' || fx.kind === 'bubbles';
           if (isScreenWide) {
             if (rt.zoneId !== world.zone.id || drewGlobal) continue;
             drewGlobal = true;
+            drawAmbientFx(ctx, fx, w, h, world.time,
+              this.cam.x - world.ambientCamShift.x, this.cam.y - world.ambientCamShift.y,
+              { x: vL, y: vT, w, h, zoom: this.zoom, seed: rt.seed, bounds, groundAt });
+            continue;
           }
-          drawAmbientFx(ctx, fx, w, h, world.time,
+          const isWorldAnchored = fx.kind === 'sandDrift' || fx.kind === 'tumbleweeds' || fx.kind === 'heatHaze';
+          if (!isWorldAnchored && screenWeight <= 0.015) continue;
+          const effFx = isWorldAnchored
+            ? fx
+            : { ...fx, intensity: (fx.intensity ?? 1) * screenWeight };
+          drawAmbientFx(ctx, effFx, w, h, world.time,
             this.cam.x - world.ambientCamShift.x, this.cam.y - world.ambientCamShift.y,
             { x: vL, y: vT, w, h, zoom: this.zoom, seed: rt.seed, bounds, groundAt });
         }
@@ -3185,19 +3230,26 @@ export class Renderer {
       ctx.fillRect(0, 0, w, h);
     }
     // MYCELIA: a sickly spore haze when the player stands in a spore-laced zone (thicker
-    // with density) + a denser edge vignette + drifting spore motes — the bloom's pall.
+    // with density) + a denser edge vignette + drifting spore motes — eased smoothly across
+    // seamless borders so stepping across a bloom seam never snaps full-screen green haze.
     const spore = world.sim.myceliaField?.sporeOn(world.zone.id);
-    if (spore) {
-      const d = Math.min(1, spore.density);
-      const [sr, sg, sb] = hexToRgb(spore.color); // the bloom's own hue (data-driven — a 2nd influence-biome tints its own)
-      ctx.fillStyle = `rgba(${sr},${sg},${sb},${(0.04 + 0.10 * d).toFixed(3)})`;
+    const targetSporeD = spore ? Math.min(1, spore.density) : 0;
+    if (spore) this.smoothSporeColor = spore.color;
+    this.smoothSporeDensity = snapAtmos
+      ? targetSporeD
+      : this.smoothSporeDensity + (targetSporeD - this.smoothSporeDensity) * (1 - Math.exp(-atmosDt * 2.6));
+    if (this.smoothSporeDensity > 0.01) {
+      const d = this.smoothSporeDensity;
+      const sporeFade = clamp(d / Math.max(0.08, targetSporeD || 0.25), 0, 1);
+      const [sr, sg, sb] = hexToRgb(this.smoothSporeColor);
+      ctx.fillStyle = `rgba(${sr},${sg},${sb},${((0.04 + 0.10 * d) * sporeFade).toFixed(3)})`;
       ctx.fillRect(0, 0, w, h);
       drawEdgeOverlay(ctx, w, h, {
-        key: `spore|${spore.color}`, innerFrac: 0.32, outerFrac: 1.2,
+        key: `spore|${this.smoothSporeColor}`, innerFrac: 0.32, outerFrac: 1.2,
         stops: [[0, `rgba(${Math.round(sr * 0.6)},${Math.round(sg * 0.7)},${Math.round(sb * 0.6)},0)`],
           [1, `rgba(${Math.round(sr * 0.6)},${Math.round(sg * 0.7)},${Math.round(sb * 0.6)},1)`]],
-      }, 0.10 + 0.18 * d);
-      this.drawSporeMotes(w, h, world.time, d, spore.color);
+      }, (0.10 + 0.18 * d) * sporeFade);
+      this.drawSporeMotes(w, h, world.time, d, this.smoothSporeColor);
     }
   }
 
@@ -4243,17 +4295,27 @@ export class Renderer {
           env.theme = world.zone.theme;
           return;
         }
+        const bridgePath = gdef.painter === 'gravelPath' || gdef.blend?.mode === 'path';
         for (let ti = 0; ti < this.themeBucketActive.length; ti++) {
           const prev = this.themeBucketPool.get(this.themeBucketActive[ti]);
           if (prev) prev.length = 0;
         }
         this.themeBucketActive.length = 0;
-        for (const d of list) {
+        for (let li = 0; li < list.length; li++) {
+          const d = list[li];
           const th = d.regionTheme ?? world.zone.theme;
           let arr = this.themeBucketPool.get(th);
           if (!arr) { arr = []; this.themeBucketPool.set(th, arr); }
           if (arr.length === 0) this.themeBucketActive.push(th);
           arr.push(d);
+          if (bridgePath && li + 1 < list.length) {
+            const next = list[li + 1];
+            const nextTh = next.regionTheme ?? world.zone.theme;
+            if (nextTh !== th
+              && Math.hypot(next.pos.x - d.pos.x, next.pos.y - d.pos.y) <= (d.radius + next.radius) * 1.35) {
+              arr.push(next);
+            }
+          }
         }
         for (let ti = 0; ti < this.themeBucketActive.length; ti++) {
           const th = this.themeBucketActive[ti] as typeof world.zone.theme;
@@ -5665,16 +5727,16 @@ export class Renderer {
       this.queueDestinationLabel(g, g.pos, g.pos.x, g.pos.y + g.radius + 20, g.label, g.accent, g.radius);
     }
     // SEAMLESS ROAD & SEALED SEAM LABELS: name sanctuary gates, mountain passes,
-    // and barricaded locked seams without painting a discrete teleport ring!
+    // transitional borderland signposts, and barricaded locked seams without painting a discrete teleport ring!
     if (world.seamlessSurfaceActive && world.seamless) {
       const seenSeams = new Set<string>();
       for (const zid of world.seamless.mounted.keys()) {
         for (const seam of world.seamless.atlas.seamsFor(zid)) {
           if (seenSeams.has(seam.key)) continue;
           seenSeams.add(seam.key);
-          if (!seam.locked && seam.flush && seam.style !== 'sanctuary_gate' && seam.style !== 'chokepoint_pass') {
-            continue;
-          }
+          if (seam.corridorBlocked) continue;
+          const isPassOrGate = !seam.flush || seam.locked
+            || seam.style === 'sanctuary_gate' || seam.style === 'chokepoint_pass';
           let fromId: string;
           if (seam.aId === world.zone.id || seam.bId === world.zone.id) {
             fromId = world.zone.id;
@@ -5703,7 +5765,21 @@ export class Renderer {
             ctx.arc(mouth.x, mouth.y - 4, 5, Math.PI, 0);
             ctx.stroke();
           }
-          this.queueDestinationLabel(seam, mouth, mouth.x, mouth.y + 34, label, accent, 36);
+          if (isPassOrGate) {
+            if (dist(world.player.pos, mouth) <= 175) {
+              this.queueLabelAt(seam, mouth, mouth.x, mouth.y + 34, label, accent, { font: 'bold 12px Verdana' });
+            } else {
+              this.queueDestinationLabel(seam, mouth, mouth.x, mouth.y + 34, label, accent, 42);
+            }
+          } else {
+            // Flush open border signposts stay quiet until hovered by aim/cursor.
+            const aim = this.padAim ?? (this.hudMouse.x >= 0 ? this.toWorld(this.hudMouse) : null);
+            const caption = { x: mouth.x, y: mouth.y + 34 };
+            if (destinationLabelVisible('near', aim, mouth, caption, 38)
+              || this.couchAims.some(a => destinationLabelVisible('near', a, mouth, caption, 38))) {
+              this.queueLabelAt(seam, mouth, mouth.x, mouth.y + 34, label, accent, { font: 'bold 12px Verdana' });
+            }
+          }
         }
       }
     }

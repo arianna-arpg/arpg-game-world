@@ -678,6 +678,16 @@ registerRegion({ id: 'ground', walkable: true, blocks: false });
 // 'void'/'chasm', which bodies cannot cross but shots sail over). Flipped in
 // the primitives pass now that AI reposition (implicit losSeek) exists.
 registerRegion({ id: 'wall', walkable: false, blocks: true, blocksShot: true, blocksSight: true });
+// VERGE: the untamed outdoor wilderness margin outside seamless surface seats
+// and flanking natural frontier passes. Feet stop at it (walkable: false,
+// blocks: true), while arrows and sight sail over it (no underground dungeon
+// SightVeil wedges across open skies, and GroundRenderer keeps the multi-theme
+// biome floor visible under a soft blotched verge edge instead of 30px blocks).
+registerRegion({
+  id: 'verge', walkable: false, blocks: true, label: 'the wilds',
+  blocksShot: false, blocksSight: false,
+  visual: { fill: '#0b0e09', alpha: 0.24, blot: true },
+});
 // (The HOLLOWS fabric — engine/levelgen stampHollows — deliberately adds NO
 //  region kind: a sealed pocket's cells KEEP their native wall kind, whatever
 //  the zone builds from (wall, fungal_wall, sunkstone_wall…). Identity is the

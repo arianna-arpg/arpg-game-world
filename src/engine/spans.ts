@@ -38,6 +38,8 @@ export interface SpanWalk {
   readonly cols: number;
   readonly rows: number;
   readonly cell: number;
+  readonly originX?: number;
+  readonly originY?: number;
   regionAt(x: number, y: number): string;
   fillRegion(x0: number, y0: number, x1: number, y1: number, id: string): void;
   supportedAt(x: number, y: number, r: number): boolean;
@@ -102,6 +104,8 @@ interface SpanRow {
 export class SpanField {
   private readonly rows: SpanRow[] = [];
   private readonly walk: SpanWalk;
+  private readonly ox: number;
+  private readonly oy: number;
   /** Union of every row's cells — the fabric's fall-test jurisdiction (the
    *  boundary/collapse machinery keeps every other void's). */
   private readonly mine = new Set<number>();
@@ -110,12 +114,14 @@ export class SpanField {
 
   constructor(specs: readonly SpanRowSpec[], walk: SpanWalk, held: (cond: RadianceCond) => boolean) {
     this.walk = walk;
+    this.ox = walk.originX ?? 0;
+    this.oy = walk.originY ?? 0;
     const { cols, rows, cell } = walk;
     const byKind = new Map<string, number[]>();
     for (const s of specs) byKind.set(s.region, []);
     for (let gy = 0; gy < rows; gy++) {
       for (let gx = 0; gx < cols; gx++) {
-        const k = walk.regionAt((gx + 0.5) * cell, (gy + 0.5) * cell);
+        const k = walk.regionAt(this.ox + (gx + 0.5) * cell, this.oy + (gy + 0.5) * cell);
         const list = byKind.get(k);
         if (list) list.push(gy * cols + gx);
       }
@@ -138,9 +144,10 @@ export class SpanField {
 
   private paint(r: SpanRow, kind: string): void {
     const { cols, cell } = this.walk;
+    const ox = this.ox, oy = this.oy;
     for (const i of r.cells) {
       const gx = i % cols, gy = i / cols | 0;
-      this.walk.fillRegion(gx * cell + 1, gy * cell + 1, (gx + 1) * cell - 1, (gy + 1) * cell - 1, kind);
+      this.walk.fillRegion(ox + gx * cell + 1, oy + gy * cell + 1, ox + (gx + 1) * cell - 1, oy + (gy + 1) * cell - 1, kind);
     }
   }
 
@@ -177,7 +184,7 @@ export class SpanField {
           this.paint(r, this.voidKind(r));
           const { cols, cell } = this.walk;
           for (const i of r.cells) {
-            events.voided.push({ x: ((i % cols) + 0.5) * cell, y: ((i / cols | 0) + 0.5) * cell });
+            events.voided.push({ x: this.ox + ((i % cols) + 0.5) * cell, y: this.oy + ((i / cols | 0) + 0.5) * cell });
           }
           continue;
         }
@@ -204,8 +211,9 @@ export class SpanField {
   private fallTest(dt: number, actors: readonly SpanActorLike[], events: SpanEvents): void {
     if (!this.rows.some(r => r.state !== SpanState.Held)) { this.teeter.clear(); return; }
     const { cols, rows, cell } = this.walk;
+    const ox = this.ox, oy = this.oy;
     for (const a of actors) {
-      const gx = a.pos.x / cell | 0, gy = a.pos.y / cell | 0;
+      const gx = Math.floor((a.pos.x - ox) / cell), gy = Math.floor((a.pos.y - oy) / cell);
       const inGrid = gx >= 0 && gy >= 0 && gx < cols && gy < rows;
       if (!inGrid || !this.mine.has(gy * cols + gx)
         || this.walk.supportedAt(a.pos.x, a.pos.y, a.radius * SPAN_CFG.graspFrac)) {

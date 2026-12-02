@@ -728,11 +728,27 @@ export class GroundRenderer {
     if (!world.seamlessSurfaceActive || !world.seamlessThemeWeightsAt) {
       return { theme: world.zone.theme, seed: this.seed, blend: this.blendFor(world), multi: null, nearSeats: undefined };
     }
-    const halo = SEAMLESS_CFG.blendBandPx * 0.5 + 220;
+    const halo = SEAMLESS_CFG.blendBandPx + 640;
     const near = world.seamlessSeatsNearRect
       ? world.seamlessSeatsNearRect(ox, oy, ox + C, oy + C, halo, this.chunkSeatsScratch)
       : null;
     const nearSeats = near && near.length > 0 ? near : undefined;
+    const cxMid = ox + C * 0.5, cyMid = oy + C * 0.5;
+    let chunkInsideSeat = false;
+    if (nearSeats) {
+      for (let i = 0; i < nearSeats.length; i++) {
+        const s = nearSeats[i];
+        if (cxMid >= s.originPx.x && cxMid <= s.originPx.x + s.w
+          && cyMid >= s.originPx.y && cyMid <= s.originPx.y + s.h) {
+          chunkInsideSeat = true;
+          break;
+        }
+      }
+    }
+    // Chunks outside all region seats (inside a transitional borderland corridor)
+    // pass `undefined` so `seamlessThemeWeightsAt` blends both seam endpoints smoothly
+    // across arbitrarily long country roads or canyon passes without 384px chunk pops.
+    const sampleSeats = chunkInsideSeat ? nearSeats : undefined;
     // Fast single-seat interior path: if only 1 seated region is within blend reach
     // (or the chunk sits strictly inside that seat's safe interior), skip all 16 samples!
     if (nearSeats && nearSeats.length === 1) {
@@ -742,7 +758,7 @@ export class GroundRenderer {
       if (!zDef?.blend && ox >= s.originPx.x + safeIn && ox + C <= s.originPx.x + s.w - safeIn
         && oy >= s.originPx.y + safeIn && oy + C <= s.originPx.y + s.h - safeIn) {
         const th = zDef?.theme ?? world.zone.theme;
-        const ws = world.seamlessThemeWeightsAt(ox + C * 0.5, oy + C * 0.5, undefined, nearSeats);
+        const ws = world.seamlessThemeWeightsAt(cxMid, cyMid, undefined, nearSeats);
         return { theme: th, seed: ws?.seed ?? this.seed, blend: null, multi: null, nearSeats };
       }
     }
@@ -753,7 +769,7 @@ export class GroundRenderer {
       const wy = oy - pad + (iy / 3) * (C + pad * 2);
       for (let ix = 0; ix <= 3; ix++) {
         const wx = ox - pad + (ix / 3) * (C + pad * 2);
-        const ws = world.seamlessThemeWeightsAt(wx, wy, undefined, nearSeats);
+        const ws = world.seamlessThemeWeightsAt(wx, wy, undefined, sampleSeats);
         if (!ws) continue;
         seed = ws.seed;
         for (let k = 0; k < ws.count; k++) {
@@ -766,12 +782,12 @@ export class GroundRenderer {
     }
     if (byKey.size <= 1) {
       const single = byKey.values().next().value ?? world.zone.theme;
-      return { theme: single, seed, blend: null, multi: null, nearSeats };
+      return { theme: single, seed, blend: null, multi: null, nearSeats: sampleSeats };
     }
     const sorted = [...byKey.entries()]
       .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
       .map(e => e[1]);
-    return { theme: sorted[0], seed, blend: null, multi: sorted, nearSeats };
+    return { theme: sorted[0], seed, blend: null, multi: sorted, nearSeats: sampleSeats };
   }
 
   private bake(world: World, wf: CellWalkField | null, cx: number, cy: number,
@@ -1238,6 +1254,7 @@ export class GroundRenderer {
           if (g.blend) paintBlendUnderlay(env, wholeChain ? g.list : sub, g.def);
           if (g.body) paintLiquidStatics(env, sub, g.def);
         } else {
+          const isPathChain = !!(g.blend && g.def.blend!.mode === 'path');
           const byTh = new Map<ZoneTheme, Doodad[]>();
           for (let si = 0; si < sub.length; si++) {
             const d = sub[si];
@@ -1245,6 +1262,14 @@ export class GroundRenderer {
             let bucket = byTh.get(th);
             if (!bucket) { bucket = []; byTh.set(th, bucket); }
             bucket.push(d);
+            if (isPathChain && si + 1 < sub.length) {
+              const next = sub[si + 1];
+              const nextTh = next.regionTheme ?? theme;
+              if (nextTh !== th
+                && Math.hypot(next.pos.x - d.pos.x, next.pos.y - d.pos.y) <= (d.radius + next.radius) * 1.35) {
+                bucket.push(next);
+              }
+            }
           }
           for (const [th, bucket] of byTh) {
             env.theme = th;

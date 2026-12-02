@@ -11,10 +11,11 @@ import { holdClassOf } from '../data/harborholds';
 import { FACTIONS, factionStance, MONSTERS } from '../data/monsters';
 import { START_ZONE, type ZoneDef, type ZoneExitDef, type ZoneTheme } from '../data/zones';
 type Dir = ZoneExitDef['side'];
-import { GridWalkField } from '../world/gridWalk';
+import { DEFAULT_CELL, GridWalkField } from '../world/gridWalk';
 import { holdGateApron, holdGateDoor, holdStructureIn } from '../world/harborholds';
 import {
-  BORDER_DOODAD_SIDE, compactInPlace, isSeamlessSurfaceZone, SEAMLESS_CFG, SeamlessAtlasLayout,
+  BORDER_DOODAD_SIDE, compactInPlace, isSeamlessSurfaceZone, projectOntoPolyline,
+  SEAMLESS_CFG, SeamlessAtlasLayout,
   type RegionSeatRect, type SeamCrossing, type ThemeBlendSample, type ThemeWeightSample,
 } from '../world/seamlessRegions';
 import { TiledWalkField } from '../world/tiledWalk';
@@ -31,6 +32,7 @@ import { restoreMovementTether, savedMovementTether } from './movementTether';
 import type { AnnexSpec, Doodad, HollowSpec, PlacedRoom, PlacedStructure } from './levelgen';
 import type { OccSite } from './occurrences';
 import type { PuzzleRun } from './puzzles';
+import { buildZoneSpans, type SpanField } from './spans';
 import type { ActiveTheaterRun } from './theater';
 import { placeTrack, type PlacedTrack, type TrackSpec } from './tracks';
 import { trapAnchor, type PlacedTrapwork, type TrapEffectRow, type TrapTrigger, type TrapworkSpec } from './trapworks';
@@ -159,6 +161,7 @@ export interface MountedRegionRuntime {
   arenaPieces: BoundsPiece[];
   fog: FogField | null;
   creep: CreepField | null;
+  spans: SpanField | null;
   geysers: GeyserField | null;
   bossRun: World['bossRun'];
   crusadeWorksAt: Vec2 | null;
@@ -221,7 +224,7 @@ export class SeamlessCoordinator {
   surfaceEpoch = 0;
   mountedTopologyRev = 0;
   readonly atlas: SeamlessAtlasLayout;
-  readonly walk = new TiledWalkField();
+  readonly walk = new TiledWalkField(DEFAULT_CELL, 'verge');
   readonly mounted = new Map<string, MountedRegionRuntime>();
   private readonly pendingMounts = new Map<string, PendingRegionMount>();
   private readonly itemRegion = new WeakMap<object, string>();
@@ -298,6 +301,55 @@ export class SeamlessCoordinator {
     if (!isSeamlessSurfaceZone(dest)) return false;
     const seam = this.findSeamBetween(fromId, toId);
     return !!seam && !seam.corridorBlocked;
+  }
+
+  /** Authoritative physical border side from `fromId` to `toId` when connected by a walkable seam. */
+  seamSideBetween(fromId: string, toId: string): Dir | undefined {
+    const seam = this.findSeamBetween(fromId, toId);
+    if (!seam || seam.corridorBlocked) return undefined;
+    return seam.aId === fromId ? seam.sideOnA : seam.sideOnB;
+  }
+
+  /** Continuous World Map coordinates for the live hero — interpolates subtly within
+   *  region seats and smoothly along World Map roads while traversing transitional passes. */
+  liveMapPos(): { x: number; y: number } {
+    const hero = this.world.player.pos;
+    for (const [id, rt] of this.mounted) {
+      const s = rt.seat;
+      if (hero.x >= s.originPx.x && hero.x <= s.originPx.x + s.w
+        && hero.y >= s.originPx.y && hero.y <= s.originPx.y + s.h) {
+        const z = this.world.zoneMap[id] ?? rt.def;
+        return {
+          x: z.map.x + clamp((hero.x - (s.originPx.x + s.w * 0.5)) / 36, -24, 24),
+          y: z.map.y + clamp((hero.y - (s.originPx.y + s.h * 0.5)) / 36, -24, 24),
+        };
+      }
+    }
+    let bestSeam: SeamCrossing | null = null;
+    let bestDist = Infinity;
+    let bestU = 0;
+    for (const seam of this.atlas.seams.values()) {
+      if (seam.corridorBlocked || seam.waypoints.length < 2) continue;
+      if (!this.mounted.has(seam.aId) && !this.mounted.has(seam.bId)) continue;
+      const proj = projectOntoPolyline(hero.x, hero.y, seam.waypoints);
+      if (proj.dist <= SEAMLESS_CFG.passHalfW + 135 && proj.dist < bestDist) {
+        bestDist = proj.dist;
+        bestSeam = seam;
+        bestU = clamp(proj.u, 0, 1);
+      }
+    }
+    if (bestSeam) {
+      const aDef = this.world.zoneMap[bestSeam.aId];
+      const bDef = this.world.zoneMap[bestSeam.bId];
+      if (aDef && bDef) {
+        return {
+          x: aDef.map.x + (bDef.map.x - aDef.map.x) * bestU,
+          y: aDef.map.y + (bDef.map.y - aDef.map.y) * bestU,
+        };
+      }
+    }
+    const z = this.world.zone;
+    return { x: z.map.x, y: z.map.y };
   }
 
   /** Region owning a world-space point (disjoint active seat rect is authoritative;
@@ -597,6 +649,7 @@ export class SeamlessCoordinator {
     }
 
     this.world.prepareSeamlessZoneGraph(startDef, { fullHorizon: true });
+    this.world.ensureSeamlessOpeningProgression(startZoneId);
     this.syncAtlasSeats();
     // If startZoneId was a floating/disconnected surface zone not yet reachable from START_ZONE,
     // ensure it still gets a seat in the atlas.
@@ -631,18 +684,22 @@ export class SeamlessCoordinator {
       landingWorld = vec(anchorRuntime.zoneEntry.x, anchorRuntime.zoneEntry.y);
     }
 
-    // Activate `startZoneId` as the current active region on World.
+    // Activate `startZoneId` and seat hero tentatively at `landingWorld` BEFORE mounting
+    // neighbors so any transitional corridor underfoot is carved BEFORE `landPartyAtSeamless`
+    // clamps party positions (preventing mid-corridor Save & Continue from snapping to the rim!).
     this.activateRegion(startZoneId, opts?.fromZoneId, true);
-    this.world.landPartyAtSeamless(landingWorld, opts?.exactTier ?? 0);
-    if (returnedThroughPortal) {
-      this.world.armSeamlessExitGrace();
-    }
+    this.world.player.pos = vec(landingWorld.x, landingWorld.y);
 
     // Mount immediate ringInPx surface neighbors synchronously at boot (including any
     // 2-hop neighbor brought within ringInPx once 1-hop neighbors seat) so walking out
     // of town or waking from a save has zero border pop-in and zero Frame-1 mount spike.
     this.mountApproachedNeighbors(Infinity, true);
     this.mountApproachedNeighbors(Math.max(0, SEAMLESS_CFG.maxMountedRegions - this.mounted.size), false);
+
+    this.world.landPartyAtSeamless(landingWorld, opts?.exactTier ?? 0);
+    if (returnedThroughPortal) {
+      this.world.armSeamlessExitGrace();
+    }
     this.refreshWorldDerivedLists();
   }
 
@@ -676,6 +733,9 @@ export class SeamlessCoordinator {
     }
     const portalBack = this.world.exits.find(ex => this.itemRegion.get(ex) === targetZoneId && ex.to === fromZoneId);
     if (portalBack) {
+      if (def.harborhold && fromZoneId === def.holdPort) {
+        return { pos: this.walk.snapToWalkable(vec(portalBack.pos.x, portalBack.pos.y + 44)), returnedThroughPortal: true };
+      }
       const center = vec(seat.originPx.x + seat.w / 2, seat.originPx.y + seat.h / 2);
       const ang = angleTo(portalBack.pos, center);
       const cand = vec(portalBack.pos.x + Math.cos(ang) * 90, portalBack.pos.y + Math.sin(ang) * 90);
@@ -720,11 +780,14 @@ export class SeamlessCoordinator {
     } else {
       dest = rt.waypointPos ? vec(rt.waypointPos.x, rt.waypointPos.y + 50) : vec(rt.zoneEntry.x, rt.zoneEntry.y);
     }
+    // Mount approached neighbors around `dest` BEFORE `landPartyAtSeamless` so Town Portals
+    // opened inside transitional borderland corridors carve their corridor before clamping!
+    this.world.player.pos = vec(dest.x, dest.y);
+    this.mountApproachedNeighbors(Infinity);
     this.world.landPartyAtSeamless(dest, tier);
     if (returnedThroughPortal) {
       this.world.armSeamlessExitGrace();
     }
-    this.mountApproachedNeighbors(Infinity);
     this.demoteDistantRegions();
     this.refreshWorldDerivedLists();
     return dest;
@@ -782,9 +845,27 @@ export class SeamlessCoordinator {
           const nextSeat = this.mounted.get(candId)!.seat;
           const inDepthX = Math.min(heroPos.x - nextSeat.originPx.x, nextSeat.originPx.x + nextSeat.w - heroPos.x);
           const inDepthY = Math.min(heroPos.y - nextSeat.originPx.y, nextSeat.originPx.y + nextSeat.h - heroPos.y);
+          const inNextSeat = inDepthX >= 0 && inDepthY >= 0;
           const outPrev = pointRectDist(heroPos, curRt.seat) > 45;
-          if ((inDepthX >= 36 && inDepthY >= 36) || outPrev) {
-            crossedTo = candId;
+          if (inNextSeat) {
+            if ((inDepthX >= 36 && inDepthY >= 36) || outPrev) {
+              crossedTo = candId;
+            }
+          } else {
+            // Inside a non-flush transitional borderland corridor: require >= 60px progress
+            // past the corridor's polyline midpoint so active-region switching has a 120px
+            // hysteresis deadband and never ping-pongs when standing mid-pass!
+            const seam = this.findSeamBetween(curId, candId);
+            if (seam && seam.waypoints.length >= 2) {
+              const proj = projectOntoPolyline(heroPos.x, heroPos.y, seam.waypoints);
+              const marginU = Math.min(0.22, 60 / Math.max(240, seam.totalLength));
+              const pastMid = curId === seam.aId ? proj.u >= 0.5 + marginU : proj.u <= 0.5 - marginU;
+              if (pastMid && outPrev) {
+                crossedTo = candId;
+              }
+            } else if (outPrev) {
+              crossedTo = candId;
+            }
           }
         }
       }
@@ -902,6 +983,24 @@ export class SeamlessCoordinator {
    *  census even if the fight carried across a border into an adjacent region! */
   creditCrossRegionKill(victim: Actor): void {
     if (!this.active) return;
+    // Credit any non-active mounted region's Hungering Altar (`offering`) if an enemy falls
+    // within its altar circle — even when kited across a border from a neighboring region!
+    if (victim.team === 'enemy') {
+      for (const [zid, mRt] of this.mounted) {
+        if (zid === this.world.zone.id || mRt.objectiveDone || mRt.def.objective.kind !== 'offering') continue;
+        const of = mRt.offering;
+        const al = of?.altarObj;
+        if (!of || !al || of.offered >= of.need) continue;
+        if (dist(victim.pos, al.pos) - victim.radius <= al.def.radius) {
+          of.offered = Math.min(of.need, of.offered + 1);
+          this.world.noteMountedOfferingFeed(al.pos, of.offered, of.need);
+          if (of.offered >= of.need) {
+            mRt.objectiveDone = true;
+            this.world.completeMountedRegionObjective(mRt.def, 'The altar is sated!');
+          }
+        }
+      }
+    }
     const hid = victim.homeRegionId;
     if (!hid) return;
     if (victim.faction) {
@@ -1310,20 +1409,33 @@ export class SeamlessCoordinator {
   }
 
   /** Distance metric shared by BOTH mount and demote predicates so their
-   *  thresholds (`ringInPx` vs `ringOutPx`) are strictly disjoint and never thrash. */
+   *  thresholds (`ringInPx` vs `ringOutPx`) are strictly disjoint and never thrash.
+   *  Includes distance to incident transitional borderland polylines so bent/long
+   *  corridors always keep both endpoint regions mounted! */
   private approachDistanceTo(zoneId: string, seat: RegionSeatRect): number {
     const activeId = this.world.zone.id;
-    const seam = zoneId !== activeId ? this.findSeamBetween(activeId, zoneId) : undefined;
-    const activeMouth = seam ? (seam.aId === activeId ? seam.mouthA : seam.mouthB) : null;
+    const incidentSeams = this.atlas.seamsFor(zoneId);
     let minDist = Infinity;
     for (const s of this.world.seats) {
       if (s.merc) continue;
       const p = s.actor.pos;
       const dRect = pointRectDist(p, seat);
       if (dRect < minDist) minDist = dRect;
-      if (activeMouth) {
-        const dMouth = dist(p, activeMouth);
-        if (dMouth < minDist) minDist = dMouth;
+      for (let i = 0; i < incidentSeams.length; i++) {
+        const sm = incidentSeams[i];
+        if (sm.corridorBlocked) continue;
+        const otherId = sm.aId === zoneId ? sm.bId : sm.aId;
+        if (otherId !== activeId && !this.mounted.has(otherId)) continue;
+        const otherMouth = sm.aId === zoneId ? sm.mouthB : sm.mouthA;
+        if (otherId === activeId) {
+          const dMouth = dist(p, otherMouth);
+          if (dMouth < minDist) minDist = dMouth;
+        }
+        if (sm.waypoints.length >= 2) {
+          const proj = projectOntoPolyline(p.x, p.y, sm.waypoints);
+          if (proj.dist <= SEAMLESS_CFG.passHalfW + 140) return 0;
+          if (otherId === activeId && proj.dist < minDist) minDist = proj.dist;
+        }
       }
     }
     return minDist;
@@ -1426,7 +1538,7 @@ export class SeamlessCoordinator {
           entryLocal = vec(bp.x + Math.cos(ang) * 120, bp.y + Math.sin(ang) * 120);
         }
       }
-      const slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal, seamClearPoints);
+      const slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal, seamClearPoints, job.fromZoneId);
       this.translateSliceToWorld(job.zoneId, def.theme, seat.originPx.x, seat.originPx.y, slice);
       job.slice = slice;
       job.stage = 2;
@@ -1517,7 +1629,7 @@ export class SeamlessCoordinator {
       }
     }
 
-    const slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal, seamClearPoints);
+    const slice = this.world.buildRegionSliceForSeamless(def, seat, localExits, entryLocal, seamClearPoints, fromZoneId);
     this.translateSliceToWorld(zoneId, def.theme, seat.originPx.x, seat.originPx.y, slice);
     this.commitPreparedSlice(zoneId, def, seat, slice);
   }
@@ -1531,9 +1643,26 @@ export class SeamlessCoordinator {
     const ox = seat.originPx.x, oy = seat.originPx.y;
 
     this.walk.beginDirtyBatch();
+    let regionSpans: SpanField | null = null;
     try {
       // 1. Mount local GridWalkField 1:1 onto the continuous TiledWalkField!
       this.walk.mountRegion(zoneId, ox, oy, { w: seat.w, h: seat.h, shape: slice.arenaShape }, slice.walk);
+      if (def.theme.spans?.length) {
+        regionSpans = buildZoneSpans(
+          def.theme.spans,
+          {
+            cols: slice.walk.cols,
+            rows: slice.walk.rows,
+            cell: slice.walk.cell,
+            originX: ox,
+            originY: oy,
+            regionAt: (x, y) => this.walk.regionAt(x, y),
+            fillRegion: (x0, y0, x1, y1, id) => this.walk.fillRegion(x0, y0, x1, y1, id, false, zoneId),
+            supportedAt: (x, y, r) => this.walk.supportedAt(x, y, r),
+          },
+          c => this.world.radianceCondHeldForZone(def, c),
+        );
+      }
 
       // 2. Merge already-translated slice entities into World's live arrays!
       this.world.doodads.push(...slice.doodads);
@@ -1610,6 +1739,7 @@ export class SeamlessCoordinator {
         arenaPieces: slice.arenaPieces,
         fog: slice.fog,
         creep: slice.creep,
+        spans: regionSpans,
         geysers: slice.geysers,
         bossRun: slice.bossRun,
         crusadeWorksAt: slice.crusadeWorksAt,
@@ -1795,12 +1925,9 @@ export class SeamlessCoordinator {
     const keptChaserIds = new Set<number>();
     for (const c of keptChasers) keptChaserIds.add(c.id);
 
-    // Settle abandoned active timed curios & muster lures before snapshotting ZoneMemory!
+    // Clear active muster lures before snapshotting ZoneMemory (`persistedCurioMemoState`
+    // in `buildLocalZoneMemory` handles timed `sinking_coffer` & `cornered_caravan` states!).
     for (const fc of rt.fieldCurios) {
-      if (fc.kind === 'sinking_coffer' && fc.coffer?.state === 'sinking') {
-        fc.coffer.state = 'submerged';
-        fc.memoState = 4;
-      }
       this.world.clearSeamlessCurioLure(fc.id);
     }
     if (rt.theaterRuns.length > 0) {
@@ -1839,6 +1966,10 @@ export class SeamlessCoordinator {
           return false;
         }
         return true;
+      }
+      if (a.sourceSkillId?.startsWith('curio_caravan_ally:') && a.homeRegionId === zoneId) {
+        a.dead = true;
+        return false;
       }
       if (unmountedCritterIds.has(a.id)) {
         a.dead = true;
@@ -1891,15 +2022,45 @@ export class SeamlessCoordinator {
     this.world.dropSeamlessPrivateFixtures(obj => this.itemRegion.get(obj) === zoneId);
     this.world.unmountSeamlessRegionLite(zoneId);
 
+    // Rescue any downed mercenary or player companion still lying in `zoneId` BEFORE its
+    // walk cells unmount so they follow beside the party instead of stranding in void!
+    const downedAllies: Actor[] = [];
+    for (let i = 0; i < this.world.actors.length; i++) {
+      const a = this.world.actors[i];
+      if (!a.downed || a.dead) continue;
+      if (!seatActors.has(a) && !(a.owner && seatActors.has(a.owner))) continue;
+      if (this.regionIdAt(a.pos.x, a.pos.y) === zoneId) {
+        downedAllies.push(a);
+      }
+    }
+
+    let minX = rt.seat.originPx.x - 900;
+    let minY = rt.seat.originPx.y - 900;
+    let maxX = rt.seat.originPx.x + rt.seat.w + 900;
+    let maxY = rt.seat.originPx.y + rt.seat.h + 900;
+    for (const sm of this.atlas.seamsFor(zoneId)) {
+      for (const wp of sm.waypoints) {
+        if (wp.x - 360 < minX) minX = wp.x - 360;
+        if (wp.y - 360 < minY) minY = wp.y - 360;
+        if (wp.x + 360 > maxX) maxX = wp.x + 360;
+        if (wp.y + 360 > maxY) maxY = wp.y + 360;
+      }
+    }
+
     this.walk.beginDirtyBatch();
     try {
-      this.walk.unmountRegion(zoneId, rt.seat.originPx.x - 900, rt.seat.originPx.y - 900, rt.seat.w + 1800, rt.seat.h + 1800);
+      this.walk.unmountRegion(zoneId, minX, minY, maxX - minX, maxY - minY);
     } finally {
       this.walk.endDirtyBatch();
     }
     this.mounted.delete(zoneId);
     this.mountedTopologyRev++;
     this.rebuildMountedSeatList();
+    for (let i = 0; i < downedAllies.length; i++) {
+      const a = downedAllies[i];
+      const ang = (i / Math.max(1, downedAllies.length)) * Math.PI * 2;
+      a.pos = this.walk.snapToWalkable(vec(pPos.x + Math.cos(ang) * 34, pPos.y + Math.sin(ang) * 34));
+    }
     this.world.clearSeamlessRegionMaterializations(zoneId);
     this.world.rehydrateSeamlessEvaporating();
     this.world.collectContactHazards();
@@ -2039,7 +2200,12 @@ export class SeamlessCoordinator {
       pz.at.x += ox;
       pz.at.y += oy;
     }
-    for (const hn of slice.harvestNodes) { hn.pos.x += ox; hn.pos.y += oy; }
+    for (const hn of slice.harvestNodes) {
+      if (hn.pos !== hn.doodad.pos) {
+        hn.pos.x += ox;
+        hn.pos.y += oy;
+      }
+    }
     for (const cm of slice.caveEntrances) { cm.pos.x += ox; cm.pos.y += oy; }
     for (const ex of slice.portalExits) { ex.pos.x += ox; ex.pos.y += oy; }
     for (const dg of slice.dimGates) { dg.pos.x += ox; dg.pos.y += oy; }

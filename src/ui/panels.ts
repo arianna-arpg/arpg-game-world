@@ -12008,6 +12008,9 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       world.odyssey.status(),
       world.odyssey.clues().length,
       world.reliquaryLesson() ? 1 : 0,
+      world.seamlessSurfaceActive && world.seamless
+        ? (() => { const lp = world.seamless.liveMapPos(); return `${Math.round(lp.x)}:${Math.round(lp.y)}`; })()
+        : '',
       quests,
     ].join('|');
   }
@@ -12422,7 +12425,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       <div id="map-chips"></div>
       <div id="map-here" style="font-size:10px;color:#8a8678;margin:-3px 0 5px 0;height:13px;line-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" hidden></div>
       <div class="map-body">
-        <svg id="world-map-svg" viewBox="0 0 100 100" style="cursor:var(--cursor-grab, grab);touch-action:none"><g id="atlas-layer" pointer-events="none"><image id="atlas-base" preserveAspectRatio="none" display="none"/><image id="atlas-window" preserveAspectRatio="none" display="none"/></g><defs><clipPath id="map-veil-clip"></clipPath></defs><g id="map-under" pointer-events="none"></g><g id="map-links" pointer-events="none"></g><g id="map-nodes"></g><g id="map-over" pointer-events="none"></g><g id="atlas-labels" pointer-events="none"></g><g id="map-cards" pointer-events="none"></g><g id="map-bearings" pointer-events="none"></g></svg>
+        <svg id="world-map-svg" viewBox="0 0 100 100" style="cursor:var(--cursor-grab, grab);touch-action:none"><g id="atlas-layer" pointer-events="none"><image id="atlas-base" preserveAspectRatio="none" display="none"/><image id="atlas-window" preserveAspectRatio="none" display="none"/></g><defs><clipPath id="map-veil-clip"></clipPath></defs><g id="map-under" pointer-events="none"></g><g id="map-links" pointer-events="none"></g><g id="map-nodes"></g><g id="map-over" pointer-events="none"></g><g id="atlas-labels" pointer-events="none"></g><g id="map-cards" pointer-events="none"></g><g id="map-live-hero" pointer-events="none"></g><g id="map-bearings" pointer-events="none"></g></svg>
         <aside id="map-aside"></aside>
       </div>`;
     // Keep the shell, SVG, decoded terrain and controls mounted. Live weather,
@@ -12470,6 +12473,20 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const lbl = this.worldMap.querySelector<HTMLElement>('[data-mz="reset"]');
     if (lbl) lbl.textContent = mapZoomLabel(this.mapZoom);
     this.showZoneCard(svg, this.hoveredZone, true);
+    const liveHeroG = svg.querySelector<SVGGElement>('#map-live-hero');
+    if (liveHeroG) {
+      const showLive = !!(world.seamlessSurfaceActive && world.seamless
+        && (this.mapDimension ?? (world.zone.dimension ?? 'surface')) === 'surface');
+      if (showLive) {
+        const lp = world.seamless!.liveMapPos();
+        const cx = lp.x.toFixed(1), cy = lp.y.toFixed(1);
+        this.setPanelHtml(liveHeroG,
+          `<circle cx="${cx}" cy="${cy}" r="6.5" fill="#ffd700" fill-opacity="0.22" stroke="#ffd700" stroke-opacity="0.55" stroke-width="1"/>`
+          + `<circle cx="${cx}" cy="${cy}" r="2.8" fill="#fff2b2" stroke="#2c2008" stroke-width="1.1"/>`);
+      } else {
+        this.setPanelHtml(liveHeroG, '');
+      }
+    }
     const aside = this.worldMap.querySelector<HTMLElement>('#map-aside');
     if (aside) {
       const next = this.zoneBoxHtml(world);

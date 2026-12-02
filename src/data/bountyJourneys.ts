@@ -86,7 +86,15 @@ registerBountyKind({
     const t = p.trail;
     if (!t || t.crossed >= t.path.length - 1) return 'Route complete';
     const from = world.zoneMap[t.path[t.crossed]], to = world.zoneMap[t.path[t.crossed + 1]];
-    const side = from?.exits.find(e => e.to === to?.id)?.side;
+    let side = from && to ? world.seamless?.seamSideBetween(from.id, to.id) : undefined;
+    if (!side && from && to) {
+      const dx = to.map.x - from.map.x, dy = to.map.y - from.map.y;
+      if (Math.hypot(dx, dy) >= 8) {
+        side = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'e' : 'w') : (dy >= 0 ? 's' : 'n');
+      } else {
+        side = from.exits.find(e => e.to === to.id)?.side;
+      }
+    }
     const direction = side ? ({ n: 'north', s: 'south', e: 'east', w: 'west' } as const)[side] : 'road';
     return from && to ? `Next: ${from.name} → ${direction} → ${to.name}` : 'Route unavailable';
   },
