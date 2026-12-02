@@ -3,7 +3,7 @@
  * profiles change neither the delivery's geometry nor its timing. */
 export type BurstMotif = 'ice' | 'flame' | 'cracks' | 'blades' | 'arcs' | 'runes'
   | 'petals' | 'spores' | 'blood' | 'souls' | 'rays' | 'shields' | 'teeth' | 'chimes'
-  | 'sparks' | 'steam';
+  | 'sparks' | 'steam' | 'facets' | 'tracks' | 'stoneChips';
 export interface SkillBurstProfile {
   motif: BurstMotif;
   motion: 'out' | 'in' | 'orbit';
@@ -64,7 +64,7 @@ export const SKILL_BURSTS: Readonly<Record<string, SkillBurstProfile>> = {
   hordefathers_reckoning: p('teeth', 'out', 12, 'flame', 3),
   gravefathers_lament: p('souls', 'out', 12, 'chimes', 3),
   harvestfathers_gleaning: p('blades', 'in', 12, 'petals', 3),
-  herdfathers_stampede: p('cracks', 'out', 12, 'shields', 3),
+  herdfathers_stampede: p('cracks', 'out', 12, 'tracks', 3),
   packfathers_frenzy: p('teeth', 'orbit', 12, 'blood', 3),
   pyrefathers_immolation: p('flame', 'in', 12, 'shields', 3),
   swarmfathers_seethe: p('spores', 'orbit', 12, 'blades', 3),

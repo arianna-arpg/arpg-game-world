@@ -15,14 +15,16 @@ export function clipStrike(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash): 
 }
 /** Contact geometry stays visible from birth. Moving ink is follow-through,
  * never a delayed hit or a replacement for the real attack telegraph. */
-export function drawSkillStrike(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash, life: number, p: SkillStrikeProfile): void {
+export function drawSkillStrike(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash, life: number, p: SkillStrikeProfile, showBoundary = true): void {
   if (!(f.radius > 0 && life > 0) || !Number.isFinite(f.radius + life + f.pos.x + f.pos.y)) return;
   const k = Math.max(0, Math.min(1, 1 - life)), r = f.radius;
   const beat = p.motion === 'in' ? 1 - k : p.motion === 'recoil' ? Math.sin(Math.PI * k) : k;
   const turn = p.motion === 'sweep' ? (k - .5) * .9 : 0;
   ctx.save(); clipStrike(ctx, f);
-  ctx.beginPath(); traceFlashFigure(ctx, f); ctx.fillStyle = withAlpha(f.color, C.wash * life); ctx.fill();
-  ctx.strokeStyle = withAlpha(f.color, C.boundary * life); ctx.lineWidth = 1; ctx.stroke();
+  if (showBoundary) {
+    ctx.beginPath(); traceFlashFigure(ctx, f); ctx.fillStyle = withAlpha(f.color, C.wash * life); ctx.fill();
+    ctx.strokeStyle = withAlpha(f.color, C.boundary * life); ctx.lineWidth = 1; ctx.stroke();
+  }
   ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.arc?.facing ?? f.facing ?? 0);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.globalAlpha *= Math.pow(life, .55);
   const n = Math.min(C.maxStrokes, p.count), wide = Math.min(1.1, (f.arc?.arcRad ?? f.arcRad ?? 1.7) * .46);

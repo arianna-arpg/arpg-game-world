@@ -311,7 +311,9 @@ export class ProjectileArts {
           if (focus.target.sheet.get('debuffImmunity') > 0) continue;
           const i = enemy.statuses.indexOf(wound); if (i < 0) continue;
           enemy.statuses.splice(i, 1);
-          focus.target.statuses.push({ ...wound, gathered: true, sourceKey: `gathered:${++this.serial}` });
+          focus.target.statuses.push({ ...wound, gathered: true, sourceKey: `gathered:${++this.serial}`,
+            visualBasis: STATUS_DEFS[wound.id]?.visualResponse?.source === 'applicationDamageShare'
+              ? { life: focus.target.life, duration: wound.remaining } : undefined });
           if (!enemy.statuses.some(s => s.id === wound.id)) enemy.sheet.removeSource('status:' + wound.id);
           slots--;
           this.w.flashes.push({ pos: { ...enemy.pos }, radius: dist(enemy.pos, focus.target.pos),

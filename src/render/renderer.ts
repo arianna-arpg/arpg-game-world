@@ -1,3 +1,4 @@
+import { drawBeastPrint } from './vis/beastTracks';
 import { drawDeviceState } from './vis/deviceState';
 import { PERF_SLABS, REN_SLAB_IDX, perfSlabsAddRen, perfSlabsCommitRen } from '../engine/perfSlabs';
 import { CastBarOverlay, prepareCastBar } from './vis/castBars';
@@ -1934,14 +1935,7 @@ export class Renderer {
     ctx.fillStyle = '#d8a83a';
     for (const [ox, oy] of [[-11, 7], [9, -3], [-2, -15], [15, 11]] as const) {
       ctx.globalAlpha = 0.5 + 0.3 * pulse;
-      ctx.beginPath();
-      ctx.ellipse(fp.pos.x + ox, fp.pos.y + oy, 5, 7.5, 0.4, 0, Math.PI * 2);
-      ctx.fill();
-      for (const a of [-0.7, 0, 0.7]) {
-        ctx.beginPath();
-        ctx.arc(fp.pos.x + ox + Math.cos(a - 1.0) * 8, fp.pos.y + oy + Math.sin(a - 1.0) * 8, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      drawBeastPrint(ctx, fp.pos.x + ox, fp.pos.y + oy, -1, 9);
     }
     ctx.globalAlpha = 0.35 * pulse;
     ctx.strokeStyle = '#d8a83a';

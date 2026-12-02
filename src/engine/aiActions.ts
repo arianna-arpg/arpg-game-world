@@ -121,7 +121,7 @@ const HANDLERS: Record<Exclude<AIAction['do'], `x_${string}`>, Handler> = {
       if ((!world.arena.boundless && (pos.x < 0 || pos.y < 0 || pos.x > world.arena.w || pos.y > world.arena.h))
         || (world.walk && !world.walk.isWalkable(pos.x, pos.y))) continue;
       world.zones.push({
-        pos, radius: act.pattern.radius, caster: actor, inst, color: inst.def.color,
+        pos, tier: actor.tier, radius: act.pattern.radius, caster: actor, inst, color: inst.def.color,
         delay, exploded: false, linger: act.pattern.linger ?? 0,
         tickInterval: act.pattern.tickInterval ?? 1, tickTimer: 0,
         shape: 0, facing: 0, dmgMult: 1, depth: 1, attackPattern: true,

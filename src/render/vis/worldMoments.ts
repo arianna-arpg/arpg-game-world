@@ -3,6 +3,7 @@ import { drawBuffMark } from './buffMantle';
 import { registerEffectVoice, type EffectVoiceFlash } from './effectVoice';
 import { drawSkillBurst, drawSkillMark } from './skillBurstVoice';
 import { shade } from './color';
+import { drawSurfaceReaction } from './surfaceReaction';
 
 const TAU = Math.PI * 2;
 
@@ -16,7 +17,9 @@ function drawWorldMoment(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash, t: 
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   // The seed fixes the dust and ticks to the event for its whole life.
-  if (art.kind === 'rim') {
+  if (art.kind === 'surface') {
+    drawSurfaceReaction(ctx,art,r,seed,f.color,age);
+  } else if (art.kind === 'rim') {
     const width = Math.min(2.5, Math.max(1, r * .022));
     const inner = r * Math.max(0, Math.min(1, f.edgeFrac ?? .74));
     ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU);

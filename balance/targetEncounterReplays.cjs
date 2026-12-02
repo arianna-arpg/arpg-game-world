@@ -16,7 +16,7 @@ exports.plugin=function(repo) {
   // assertion also covers client-registered inhabitants outside combat.
   const available=passiveScenes?[...defaults,'threatdials']:defaults;
   const compiled=only>=0 ? process.argv[only+1].split(',') :
-    !passiveScenes && ['--recheck-open','--hud-only','--owners-only'].some(flag=>process.argv.includes(flag)) ? [] :
+    !passiveScenes && ['--recheck-open','--hud-only','--owners-only','--effect-list'].some(flag=>process.argv.includes(flag)) ? [] :
     process.argv.includes('--retry-passive-scenes')?available:defaults;
   if(compiled.some(name=>!available.includes(name)))throw Error('Unknown visual encounter scenario');
   return {name:'target-encounter-scenarios',setup(b) {

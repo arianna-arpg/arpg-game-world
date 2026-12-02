@@ -1,4 +1,5 @@
 import type { BurstMotif } from './skillVisuals';
+import { visualFraction, visualValue, type VisualRange } from '../core/visualRange';
 import type { PartSpec } from '../render/vis/parts';
 import { WEAPON_FLIGHT_ART, type WeaponFlightArt } from './weaponFlightVisuals';
 import { PLANTED_SPEAR, BARBED_LANCE, CONDUCTIVE_ARROW, SPECTRAL_ARROW, BONE_ARROW } from './secondaryVisuals';
@@ -27,6 +28,12 @@ export interface SkillFlightProfile {
   weaponPose?: WeaponFlightArt['weaponPose'];
 }
 export interface SkillFieldProfile {
+  /** Change decorative density over a range of resolved world-unit radii. */
+  radiusDensity?: { radius: VisualRange; marks: VisualRange };
+  /** Material left by the original delivery when an encounter or support gives it a field. */
+  imprint?: 'flight' | 'strike' | 'movement' | 'self' | 'presence' | 'target';
+  /** Authored concentric bands retained when a nova becomes a placed impact. */
+  rings?: number;
   /** Windblown crystals and landing splinters, shared by fields and their impacts. */
   blizzard?: { streaks: number; shards: number; wind: number };
   /** A vertical flame column above an honest circular ground footprint. */
@@ -484,7 +491,7 @@ export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
   purity_of_fire: f('flame','lattice','orbit',6,'runes'),
   purity_of_cold: f('ice','lattice','orbit',6,'runes'),
   purity_of_lightning: f('sparks','lattice','orbit',6,'runes'),
-  determination: f('shields','spokes','in',6,'cracks'),
+  determination: { ...f('shields','spokes','in',6,'cracks'), radiusDensity: { radius: [50, 250], marks: [4, 10] } },
   rearguard_aegis: f('shields','rings','orbit',5,'blades'),
   overclock: f('sparks','spiral','out',6,'shields'),
   blood_mortgage: f('blood','lattice','in',4,'runes'),
@@ -513,3 +520,10 @@ export function skillBeamVoice(id: string): string | undefined {
   return Object.hasOwn(SKILL_BEAMS, id) ? `skillBeam:${id}` : undefined;
 }
 export const SKILL_FLIGHT_STYLE = { reach: 5.2, maxMarks: 5, maxFieldMarks: 10, fieldAlpha: 0.82 };
+
+export function fieldMarkCount(profile: SkillFieldProfile, radius: number): number {
+  const density = profile.radiusDensity;
+  if (!density) return Math.min(SKILL_FLIGHT_STYLE.maxFieldMarks, profile.count);
+  const count = Math.round(visualValue(density.marks, visualFraction(radius, density.radius)));
+  return Math.max(1, Math.min(SKILL_FLIGHT_STYLE.maxFieldMarks, count));
+}

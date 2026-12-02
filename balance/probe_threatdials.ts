@@ -38,9 +38,20 @@ const r3 = (x: number): number => Math.round(x * 1000) / 1000;
   const odd = Object.entries(MONSTER_DAMAGE_TUNED)
     .flatMap(([id, d]) => Object.entries(d).filter(([, v]) => !(typeof v === 'number' && v > 0 && v <= 2)).map(([k, v]) => `${id}.${k}=${v}`));
   check('every dial is a multiplier above 0 and at most 2', !odd.length, odd.join(', '));
-  // The sim's sparring dummy registers after the table is built; it is not a game body.
-  const rowless = Object.keys(MONSTERS).filter(id => !MONSTER_DAMAGE[id] && !id.startsWith('target_dummy'));
+  const rowless = Object.keys(MONSTERS).filter(id => !MONSTER_DAMAGE[id]);
   check('every monster has a row', !rowless.length, rowless.join(', '));
+  const id = 'probe_late_threat_dial';
+  MONSTERS[id] = { ...MONSTERS.imp, id };
+  try {
+    check('a body registered after boot has an enumerable neutral dial',
+      Object.keys(MONSTER_DAMAGE).includes(id) && MONSTER_DAMAGE[id].all === 1 && MONSTER_DAMAGE[id].melee === 1);
+    const applied = applyKnobs([parseKnob('monsterDamage.' + id + '.all*0.5')]);
+    try {
+      check('the tuning tool reaches the late body at its next enemy spawn',
+        !applied.errors.length && w.createMonster(id, 1, 'enemy').sheet.hasSource('threat'));
+    } finally { applied.restore(); }
+  } finally { delete MONSTERS[id]; }
+  check('removing the body removes its neutral tuning row', !(id in MONSTER_DAMAGE) && !Object.keys(MONSTER_DAMAGE).includes(id));
 }
 
 // --- B) An enemy wears its dial ---------------------------------------------------------

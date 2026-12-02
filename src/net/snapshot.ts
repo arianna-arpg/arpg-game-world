@@ -9,6 +9,8 @@ import { meleeReachCueOf } from '../engine/meleeReach';
 import { foresightRowOf, foresightOfRow, type ForesightW } from './foresightWire';
 import { empowermentRank, skillInstanceName } from '../engine/skillEmpowerment';
 import { afflictionPressureOf } from '../engine/afflictionPressure';
+import { statusVisualStep } from '../engine/statusVisualStrength';
+import { STATUS_DEFS } from '../engine/status';
 import { armedStatusCues } from '../engine/armedCues';
 import { reactiveCueOf, wardCueActive, wardGuardians } from '../engine/combatReadability';
 import { memoryAccessView } from '../meta/memoryUnlocks';
@@ -249,10 +251,10 @@ export interface ActorW {
 /** `bk` = THE BANK READ (StatusDef.bank — ActiveStatus.bankFrac, 0..1 at
  *  two decimals): the derived scalar the body FX scale by (the tells-wire
  *  idiom — never the bank's source numbers). Absent = no bank worn. */
-export interface StatusW { ruptureFuse?: true; visual?: string; id: string; stacks: number; bk?: number; dot?: 1; rem?: number; statusDuration?: number; breakaway?: number; }
+export interface StatusW { visualStep?: number; ruptureFuse?: true; visual?: string; id: string; stacks: number; bk?: number; dot?: 1; rem?: number; statusDuration?: number; breakaway?: number; }
 export interface AuraW { c: string; r: number; sh: number; skillId?: string; }
 /** A cast in progress — the few fields the renderer's cast bar + guard arc read. */
-export interface CastW { motionId?: number; parryCue?: number;
+export interface CastW { poiseCap?: number; motionId?: number; parryCue?: number;
   damageTags?: import('../engine/stats').DamageType[];
   fg?: ForesightW;
   meleeReach?: import('../engine/meleeReach').MeleeReachCue;
@@ -921,6 +923,7 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.statuses.length) {
     w.st = a.statuses.map(s => ({
       rem: s.remaining, ruptureFuse: s.ruptureFuse, statusDuration: s.statusDuration ?? s.total, id: s.id, stacks: s.stacks, visual: s.visual,
+      visualStep: statusVisualStep(s, STATUS_DEFS[s.id]?.visualResponse),
       ...(s.breakaway ? { breakaway: s.breakaway } : {}),
       ...(s.dps > 0 ? { dot: 1 as const } : {}),
       ...(s.bankFrac !== undefined ? { bk: Math.round(s.bankFrac * 100) / 100 } : {}) }));
@@ -948,6 +951,7 @@ function actorToW(a: Actor, world: World): ActorW {
     if (cs.channelTime !== undefined) cw.channelTime = cs.channelTime;
     if (cs.mode === 'guard') cw.parryCue = parryCueStrength(a);
     cw.guardReleaseCue = guardReleaseCue(a, world.time);
+    if (a.isChanneling()) cw.poiseCap = a.maxPoise();
     cw.castingCompletion = castingCompletion(a);
     cw.castingCue = castingCueOf(a);
     cw.focusBroken = cs.focusBroken;
@@ -1731,9 +1735,10 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.bodyActionPose = aw.bodyActionPose ? { ...aw.bodyActionPose } : null;
     a.bodyWalkPose = aw.bodyWalkPose ? { ...aw.bodyWalkPose } : null;
     a.statuses.length = 0;
-    if (aw.st) for (const s of aw.st) a.statuses.push({ ruptureFuse: s.ruptureFuse, visual: s.visual, id: s.id, remaining: Number.isFinite(s.rem) ? s.rem! : 99, remainingKnown: Number.isFinite(s.rem), statusDuration: s.statusDuration, stacks: s.stacks, dps: 0, screenDot: s.dot ? true : undefined, sourceName: '', bankFrac: s.bk, breakaway: s.breakaway });
+    if (aw.st) for (const s of aw.st) a.statuses.push({ ruptureFuse: s.ruptureFuse, visual: s.visual, visualStep: s.visualStep, id: s.id, remaining: Number.isFinite(s.rem) ? s.rem! : 99, remainingKnown: Number.isFinite(s.rem), statusDuration: s.statusDuration, stacks: s.stacks, dps: 0, screenDot: s.dot ? true : undefined, sourceName: '', bankFrac: s.bk, breakaway: s.breakaway });
     const cast = castPose(pa?.cast, aw.cast, alpha);
     a.casting = cast ? ({
+      renderOnly: true, resolvedPoiseCap: cast.poiseCap,
       // THE VENT-RIDE's broil: the client's cast stub carries the column
       // radius as a leap delivery with a vent, so the roil layer reads one
       // shape on both sides of the wire.

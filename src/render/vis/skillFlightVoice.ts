@@ -2,14 +2,20 @@ import './projectileArtVoice';
 import '../../data/glyphParts';
 import { paintLook, lookPalette } from './parts';
 import { projectileFlightProfile } from '../../data/projectileArtVisuals';
-import { SKILL_BEAMS, SKILL_FLIGHT_STYLE as C, skillBeamVoice } from '../../data/skillFlightVisuals';
+import { SKILL_BEAMS, SKILL_FLIGHT_STYLE as C, fieldMarkCount, skillBeamVoice, type SkillFieldProfile } from '../../data/skillFlightVisuals';
 import { SKILL_AREA_PROFILES, fieldProfile, skillFieldImpactVoice } from '../../data/skillAreaVisuals';
 import { skillStrikeProfile } from '../../data/skillStrikeVisuals';
 import { drawSkillStrike } from './skillStrikeVoice';
+import { SKILL_SELFS } from '../../data/skillSelfVisuals';
+import { SKILL_MOVEMENTS } from '../../data/skillMovementVisuals';
+import { SKILL_TARGETS } from '../../data/skillTargetVisuals';
+import { drawSelfGlyph } from './skillSelfVoice';
+import { drawMovementGesture } from './skillMovementVoice';
+import { drawTargetSeal } from './skillTargetVoice';
 import { lightningProfile } from '../../data/lightningVisuals';
 import { drawLightningHead } from './lightningVoice';
 import { presenceProfile } from '../../data/skillPresenceVisuals';
-import { drawPresenceField } from './skillPresenceVoice';
+import { drawPresenceField, drawPresenceGlyph } from './skillPresenceVoice';
 import type { SkillFieldVisual } from '../../engine/skillFieldVisual';
 import { PROJ_FORM_GEO } from '../../engine/projForms';
 import { drawBlizzard } from './blizzard';
@@ -208,6 +214,36 @@ export function clipSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisua
   }
 }
 
+function drawFieldImprint(ctx: CanvasRenderingContext2D, z: SkillFieldVisual, kind: SkillFieldProfile['imprint'],
+  size: number, age: number): boolean {
+  const id = z.skillId, pos = { x: 0, y: 0 };
+  switch (kind) {
+    case 'flight':
+      return drawSkillFlightHead(ctx, { skillVisualId: id, radius: size, pos, color: z.color, dir: 0, age, shape: 'circle' });
+    case 'strike': {
+      const art = skillStrikeProfile(id);
+      if (!art) return false;
+      drawSkillStrike(ctx, { pos, radius:size, color:z.color, life:1-age, maxLife:1 }, 1-age, art, false); return true;
+    }
+    case 'movement':
+      if (!SKILL_MOVEMENTS[id]) return false;
+      drawMovementGesture(ctx, SKILL_MOVEMENTS[id], size, age, z.color); return true;
+    case 'self':
+      if (!SKILL_SELFS[id]) return false;
+      drawSelfGlyph(ctx, SKILL_SELFS[id], size, z.color, age); return true;
+    case 'presence': {
+      const art = presenceProfile(id);
+      if (!art) return false;
+      drawPresenceGlyph(ctx, art, size, z.color, age, 'idle'); return true;
+    }
+    case 'target':
+      if (!SKILL_TARGETS[id]) return false;
+      ctx.strokeStyle=shade(z.color,.45); ctx.lineWidth=1.5;
+      drawTargetSeal(ctx, SKILL_TARGETS[id].seal, size*.77, age); return true;
+    default: return false;
+  }
+}
+
 export function drawSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisual, time: number): boolean {
   if (!z.onGround && presenceProfile(z.skillId)?.family === 'storm' && z.radius > 0 && Number.isFinite(z.radius + z.pos.x + z.pos.y + time)) {
     ctx.save(); clipSkillField(ctx, z); drawPresenceField(ctx, z, time); ctx.restore(); return true;
@@ -241,7 +277,7 @@ export function drawSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisua
   if (strike && z.exploded && !z.seg && !z.edge) {
     drawSkillStrike(ctx, { ...z, life: 1, maxLife: 1 }, .68 + .22 * Math.sin(time * 12), strike); return true;
   }
-  const r = z.radius, n = Math.min(C.maxFieldMarks, p.count), phase = time * 1.3;
+  const r = z.radius, n = fieldMarkCount(p, r), phase = time * 1.3;
   const inner = Math.min(1, Math.max(0, z.edge ?? 0, z.edgeFrac ?? 0));
   const sector = z.shape === AOE_SHAPE.sector || z.shape === AOE_SHAPE.crescent;
   const activeRim = inner > 0 && !z.seg && (sector || !z.shape);
@@ -259,8 +295,10 @@ export function drawSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisua
       ctx.lineTo(Math.cos(a + .1) * r * .63, Math.sin(a + .1) * r * .63);
       ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     } else if (p.layout === 'rings') {
-      const rr = r * (.25 + i / n * .7 + .025 * wave);
-      ctx.arc(0, 0, rr, a + phase * .2, a + phase * .2 + Math.PI * 1.3);
+      const band = p.rings ? (i % p.rings + 1) / (p.rings + 1) : i / n;
+      const rr = r * (.25 + band * .7 + .025 * wave);
+      const sweep = p.rings ? Math.min(Math.PI, TAU * p.rings / n * .74) : Math.PI * 1.3;
+      ctx.arc(0, 0, rr, a + phase * .2, a + phase * .2 + sweep);
     } else if (p.layout === 'lattice') {
       const q = -r + (i + .5) * 2 * r / n;
       ctx.moveTo(q, -r); ctx.lineTo(q, r); ctx.moveTo(-r, q); ctx.lineTo(r, q);
@@ -309,7 +347,12 @@ export function drawSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisua
     ctx.strokeStyle = withAlpha(shade(z.color, .58), alpha * fade);
     ctx.fillStyle = withAlpha(shade(z.color, .2), alpha * fade * .8);
     const size = Math.min(14, r * .1) * (p.motion === 'breathe' ? .85 + .15 * Math.sin(phase + i) : 1);
-    drawSkillMark(ctx, i % 3 === 2 && p.echo ? p.echo : p.motif, size, travels ? u : .5 - .5 * Math.cos(u * TAU));
+    const age = travels ? u : .5 - .5 * Math.cos(u * TAU);
+    // One pair of fragments carries the casting source's anatomy within the
+    // tested surface. Ordinary field particles keep their quieter cadence.
+    const imprint = p.imprint && z.exploded && (i === 1 || i === 1 + Math.floor(n / 2));
+    if (!imprint || !drawFieldImprint(ctx,z,p.imprint,Math.min(15,r*.22),age))
+      drawSkillMark(ctx, i % 3 === 2 && p.echo ? p.echo : p.motif, size, age);
     ctx.restore();
   }
   ctx.restore(); return true;

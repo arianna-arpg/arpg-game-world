@@ -13,6 +13,8 @@
 // ---------------------------------------------------------------------------
 
 import { STATUS_DEFS, type ActiveStatus } from '../engine/status';
+import { statusVisualStep, VISUAL_STEPS } from '../engine/statusVisualStrength';
+import { visualValue } from '../core/visualRange';
 
 import {activeDebuffs,statusPresentation,type ScreenFxDef} from './statusPresentation';
 export {STATUS_FX_REGISTRY,type ScreenFxDef,type ScreenFxKind} from './statusPresentation';
@@ -34,7 +36,12 @@ export function collectActiveFx(statuses: ActiveStatus[]): ActiveFx[] {
     const presentation=statusPresentation({...s,dps:Math.max(...lanes.map(lane=>lane.dps)),screenDot:lanes.some(lane=>lane.screenDot)?true:undefined});
     const def=presentation?.screen;if(!def)continue;
     const cap=STATUS_DEFS[s.id]?.maxStacks??1;
-    const k=def.stacksScale?Math.min(1,Math.max(...lanes.map(lane=>lane.stacks))/cap):1;
+    let k=def.stacksScale?Math.min(1,Math.max(...lanes.map(lane=>lane.stacks))/cap):1;
+    const response=STATUS_DEFS[s.id]?.visualResponse;
+    if(response?.screen){
+      const step=Math.max(...lanes.map(lane=>statusVisualStep(lane,response)??-1));
+      if(step>=0)k*=visualValue(response.screen,step/VISUAL_STEPS);
+    }
     (out??=[]).push({id:s.id,def,color:def.color??presentation!.color,k});
   }
   return out ?? EMPTY_FX;

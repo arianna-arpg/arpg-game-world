@@ -47,6 +47,36 @@ standing read.
    landing simply wears its worn face. Cost: one small set-diff per drawn
    body per frame; a handful of strokes per live accent.
 
+## Scaling a worn effect
+
+`StatusDef.visualResponse` maps a gameplay range to presentation multipliers.
+Choose `potency`, `stacks`, `bankFraction` or `applicationDamageShare` and
+set the input range. Optional output ranges control body opacity, size, the
+number of marks on parts with an authored `n`, and screen intensity. A status
+appearance override retains its own parts and palette. The renderer caches
+32 intervals per appearance, with the last level reserved for the high stop.
+Co-op sends the resolved level with the status.
+
+A content package can register a pure function with
+`registerStatusVisualSignal('package:signal', status => ...)`. Reference that
+key from a profile to scale the same art from another calculated quantity.
+
+For Ignite the input is the wound’s DPS times its stacks and accepted duration,
+divided by the recipient’s current life when that application took hold.
+Replacing or transferring a burn establishes a new baseline. Elapsed time and
+subsequent hits leave it stable. Defenses, healing and cleansing can change how
+much damage is ultimately paid. The player’s edge overlay separately tracks
+near-term pressure after defenses.
+
+For fields, `SkillFieldProfile.radiusDensity` maps the resolved radius in world
+units to a decorative mark count within the renderer’s existing budget.
+Iron Resolve uses the same radius for ally inclusion, its outline, and this
+density calculation. Buffs scoped to one character can keep their hotbar cue.
+
+Run `node balance/skill-impact-ui.cjs --visual-strength` to compare three
+strengths in the game client. Set `SKILL_IMPACT_PREVIEW` to a PNG path to
+save the comparison.
+
 ## Dials (ALL unblessed — her walk)
 
 `STATUS_VOICE_CFG` (life 0.55s · radiusScale 1.5 · maxLive 24) ·

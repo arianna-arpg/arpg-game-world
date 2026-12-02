@@ -29,6 +29,7 @@ export interface StatusBodyCue {
 }
 
 export interface StatusDef {
+  visualResponse?: import('./statusVisualStrength').StatusVisualResponse;
   /** Player-facing context for marks whose behavior is owned by a skill, encounter or other system. */
   description?: string;
   buffLook?: import('../data/buffLooks').BuffLook;
@@ -427,6 +428,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   soul_venom: { ruptureFx: mechanicBurst('releaseVenom'), bodyCue: AILMENT_BODY.poison, label: 'Soulvenom', color: '#a8ce72', duration: 4, dotType: 'chaos', element: 'chaos' },
   burn: {
     bodyCue: AILMENT_BODY.burn,
+    visualResponse: { source: 'applicationDamageShare', input: [0, 1], count: [.67, 2], size: [.8, 1.2], opacity: [.78, 1] },
     label: 'Burning', color: '#ff7a2a', duration: 4,
     element: 'fire',
     dotType: 'fire',
@@ -695,6 +697,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   },
   shock: {
     bodyCue: AILMENT_BODY.shock,
+    visualResponse: { source: 'potency', input: [0, 2], opacity: [.25, 1], size: [.92, 1.25], screen: [.45, 1.35] },
     label: 'Shocked', color: '#ffe14a', duration: 4,
     element: 'lightning',
     mods: [mod('damageTaken', 'more', 0.2)],
@@ -1984,6 +1987,10 @@ for (const [id, def] of Object.entries(STATUS_DEFS)) {
 }
 
 export interface ActiveStatus {
+  /** The recipient's current life and accepted span at application or replacement. */
+  visualBasis?: { life: number; duration: number };
+  /** Resolved cosmetic level from a host. Remote statuses carry no simulated DPS. */
+  visualStep?: number;
   /** Signed number of accepted inputs. The sign is the last physical side. */
   breakaway?: number;
   /** Originating ability for independently attributed periodic recovery. */

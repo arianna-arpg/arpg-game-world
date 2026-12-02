@@ -145,7 +145,9 @@ export interface GainEvent {
 export interface CastingState {
   /** Host-resolved damage tags on render-only co-op shells. */
   damageTags?: import('./stats').DamageType[];
-  /** Resolved completion and body read on render-only co-op shells. */
+  /** Replica casts have resolved presentation data and no executable skill instance. */
+  renderOnly?: true;
+  resolvedPoiseCap?: number;
   castingCompletion?: number;
   castingCue?: import('./castingCues').CastingCue;
   /** Resolved host-only presentation read on a co-op render shell. */
@@ -2635,6 +2637,7 @@ export class Actor {
   maxMana(): number { return this.sheet.get('mana'); }
   maxEs(): number { return this.sheet.get('energyShield'); }
   maxPoise(): number {
+    if (this.casting?.resolvedPoiseCap !== undefined) return this.casting.resolvedPoiseCap;
     // The held stance's kit counts (Unyielding Stance's 'guarding' grant).
     const sc = this.stanceRead();
     return this.sheet.get('poise', sc?.tags, sc?.extra);
@@ -2942,7 +2945,7 @@ export class Actor {
    *  on the sheet, so a bare read cannot see a 'guarding'-scoped mod.
    *  Null when no stance holds. */
   stanceRead(): { tags: ReadonlySet<SkillTag>; extra: Modifier[] } | null {
-    if (!this.isChanneling()) return null;
+    if (!this.isChanneling() || this.casting?.renderOnly) return null;
     const inst = this.casting!.inst;
     return { tags: skillContextTags(inst), extra: instanceMods(inst) };
   }
@@ -3523,6 +3526,8 @@ export class Actor {
     const duration = opts?.transfer?.remaining ?? baseDur * durationScale / expiry;
     const existing = this.statuses.find(s => s.id === id && s.challengeField === opts?.challengeField && s.sourceKey === opts?.sourceKey && s.ruptureFuse === opts?.ruptureFuse);
     const previousRemaining = existing?.remaining;
+    const previousDps = existing?.dps;
+    const previousStacks = existing?.stacks;
     const prevMult = existing !== undefined
       ? (def.modsPerStack ? existing.stacks : 1) * (existing.power ?? 1)
       : -1;
@@ -3598,6 +3603,7 @@ export class Actor {
     } else {
       this.statuses.push({
         id, remaining: duration, stacks: 1, dps, sourceName, challengeField: opts?.challengeField,
+        visualBasis: def.visualResponse?.source === 'applicationDamageShare' ? { life: this.life, duration } : undefined,
         stackTimes: def.independentStacks ? [duration] : undefined,
         sourceKey: opts?.sourceKey, holdDischarge: opts?.holdDischarge,
         power: power !== 1 ? power : undefined,
@@ -3628,6 +3634,9 @@ export class Actor {
       return true;
     }
     if (existing && existing.remaining !== previousRemaining) existing.statusDuration = existing.remaining;
+    if (existing && def.visualResponse?.source === 'applicationDamageShare'
+      && (existing.dps !== previousDps || existing.stacks !== previousStacks || existing.remaining !== previousRemaining))
+      existing.visualBasis = { life: this.life, duration: existing.remaining };
     if (existing && opts) {
       existing.propagates = existing.propagates || opts.propagates || def.propagateOnDeath;
       // Rupture payloads ADD (pumping the keg on its fixed fuse) rather than
