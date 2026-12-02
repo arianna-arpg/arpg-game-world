@@ -280,18 +280,19 @@ app.whenReady().then(async () => {
     for(const size of [9,24]) {
       const engraved=await run(size=>{
       const tile=document.createElement('canvas');tile.width=tile.height=size;
-      const ctx=tile.getContext('2d'), silhouettes=new Set();
+      const ctx=tile.getContext('2d'), silhouettes=new Map();
       for(const def of Object.values(AbilityQA.SUPPORTS)) {
         ctx.clearRect(0,0,size,size);
         AbilityQA.drawSupportEmblem(ctx,{...def,color:'#dddddd'},0,0,size);
         const pixels=tile.toDataURL();
-        if(!ctx.getImageData(0,0,size,size).data.some((value,i)=>i%4===3 && value>64) || silhouettes.has(pixels))
-          throw Error('Missing or duplicated monochrome engraving for '+def.id);
-        silhouettes.add(pixels);
+        if(!ctx.getImageData(0,0,size,size).data.some((value,i)=>i%4===3 && value>64))
+          throw Error('Missing monochrome engraving for '+def.id);
+        if(silhouettes.has(pixels)) throw Error(def.id+' matches '+silhouettes.get(pixels)+' at '+size+' pixels');
+        silhouettes.set(pixels,def.id);
       }
       return silhouettes.size;
       },size);
-      assert.equal(engraved,selected.filter(e=>e.kind==='support').length);
+      assert.equal(engraved,await run(()=>Object.keys(AbilityQA.SUPPORTS).length));
       report.checks.push(engraved+' distinct monochrome socket engravings at '+size+' pixels');
     }
     await run(()=>{

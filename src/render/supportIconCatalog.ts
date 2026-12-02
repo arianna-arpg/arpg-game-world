@@ -526,7 +526,8 @@ export const SUPPORT_ICON_CATALOG: Readonly<Record<string, IconRecipe>> = {
   ...ENGRAVED_SUPPORT_FACES,
 };
 
-/** Glyph-only at combat scale where the negative space defines the object. */
-export const OBJECT_EMBLEMS: ReadonlySet<string> = new Set([
-  'chamberDrum', 'beamedNotes', 'ramHead', 'clockworkMetronome', 'skewerCluster', 'portcullis',
+/** These readings keep only their central glyph at combat scale. Other
+ * supports using the same object retain their own action and payload. */
+export const GLYPH_ONLY_SUPPORTS: ReadonlySet<string> = new Set([
+  'chambered_casting', 'building_rhythm', 'battering_ram', 'metronome', 'skewering_blows', 'embargo',
 ]);

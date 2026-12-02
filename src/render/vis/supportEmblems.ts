@@ -1,5 +1,5 @@
 import { ICON_SUBJECTS } from '../skillIconArt';
-import { OBJECT_EMBLEMS, SUPPORT_ICON_CATALOG } from '../supportIconCatalog';
+import { GLYPH_ONLY_SUPPORTS, SUPPORT_ICON_CATALOG } from '../supportIconCatalog';
 import { drawSkillIcon, SKILL_ICONS, supportIconFace } from '../skillIcons';
 import { registerVisCache } from './caches';
 import { releaseCanvas } from './sprites';
@@ -55,7 +55,7 @@ function emblemTile(face:Face,px:number) {
   tile=document.createElement('canvas');tile.width=tile.height=px;
   const ink=tile.getContext('2d')!;
   ink.scale(px/24,px/24);ink.lineCap='round';ink.lineJoin='round';
-  const object=OBJECT_EMBLEMS.has(recipe[0]);
+  const object=GLYPH_ONLY_SUPPORTS.has(face.id);
   const layers=object ? ICON_SUBJECTS[recipe[0]] : SKILL_ICONS['support:'+face.id].layers;
   for (const layer of layers) {
     ink.save();

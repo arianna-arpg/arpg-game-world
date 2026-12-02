@@ -56,7 +56,8 @@ module.exports = function projectileFlightPixels(ids, finishFlight) {
     samples.push({id,a,b});
     if (def.delivery.explode) {
       p.radius = nativeRadius; p.color = nativeTint; finishFlight(w,p);
-      const blast = w.flashes.find(f => f.radius > nativeRadius && !f.projectileEnd);
+      const impactFx = def.delivery.explode.impactFx ?? 'projectileBurst:' + id;
+      const blast = w.flashes.find(f => f.fx === impactFx && f.radius > nativeRadius);
       if (!blast) throw Error(id+' missing native splash');
       const sample = remaining => renderer.drawFlash({...blast,life:blast.maxLife*remaining});
       draw(blast.pos,35/blast.radius,() => sample(.62)); copy(id,def.name);
