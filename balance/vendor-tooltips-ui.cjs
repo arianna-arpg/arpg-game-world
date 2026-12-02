@@ -31,7 +31,9 @@ app.whenReady().then(async () => {
       const skills = w.skillDropPool(1);
       const skill = skills.find(s => !w.meta.knownSkills.has(s.id) && s.description);
       const otherSupport = w.supportDropPool(100).find(s => !s.rollBase);
-      const support = w.supportDropPool(100).find(s => s.rollBase);
+      const supportBase = w.supportDropPool(100).find(s => s.rollBase);
+      // Support Base ships disabled (SUPPORTBASE_CFG.enabled); the fixture opts in per def, like support-tooltips-ui.
+      const support = { ...supportBase, rollBase: { ...supportBase.rollBase, forceEnabled: true } };
       check('fixture uses real unlearned skill and rolled support definitions', !!skill && !!otherSupport && !!support);
       const rolled = Object.fromEntries(support.rollBase.axes.map(a => [a.id, a.rows.at(-1).id]));
       const cutLines = support.rollBase.axes.map(a => a.rows.at(-1).line);
