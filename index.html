@@ -1478,9 +1478,9 @@
     body.dnd-kind-relicTile .bag-item-tile { pointer-events: none; }
     body.dnd-kind-personalStashTile .stash-item-tile, body.dnd-kind-personalStashTile .bag-item-tile { pointer-events: none; }
     body.dnd-kind-bountyReward .bag-item-tile { pointer-events: none; }
-    body.dnd-kind-sockGem .bag-item-tile, body.dnd-kind-bagSockGem .bag-item-tile { pointer-events: none; }
+    body.dnd-kind-sockGem .bag-item-tile, body.dnd-kind-bagSockGem .bag-item-tile, body.dnd-kind-rackSeat .bag-item-tile { pointer-events: none; }
     body.dnd-kind-gearItem [data-cell].dnd-over, body.dnd-kind-bountyReward [data-cell].dnd-over,
-    body.dnd-kind-sockGem [data-cell].dnd-over, body.dnd-kind-bagSockGem [data-cell].dnd-over { outline: none; background: #16131d; }
+    body.dnd-kind-sockGem [data-cell].dnd-over, body.dnd-kind-bagSockGem [data-cell].dnd-over, body.dnd-kind-rackSeat [data-cell].dnd-over { outline: none; background: #16131d; }
     /* An overhanging preview ends at the board edge. The inventory frame owns scrolling. */
     [data-bag-grid]:has(> .bag-landing:not([hidden])) { overflow: clip; }
     .bag-landing { position: absolute; pointer-events: none; box-sizing: border-box; border-radius: 3px; z-index: 2; }

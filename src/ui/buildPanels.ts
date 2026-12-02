@@ -3,7 +3,7 @@ export const BUILD_PANEL_CFG = {
   firstOpenMs: 820,
   railWidth: 42,
   minRibbonPitch: 28, // Keep a compact button and its gap reachable on a low, moved pack.
-  skillsWidth: 360,
+  skillsWidth: 512,
   characterWidth: 320,
   passivesWidth: 760,
   /** THE CONTAINER DRAWERS (ui/containerPane.ts): a side board's page —

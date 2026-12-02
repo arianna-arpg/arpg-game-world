@@ -21,6 +21,10 @@ app.whenReady().then(async () => {
   if (result?.qaError) throw Error(result.qaError);
   return result;
  };
+ const snap = async name => {
+  await js(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+  for(let i=0;i<3;i++){ try { fs.writeFileSync(path.join(dir,name),(await win.webContents.capturePage()).toPNG()); return; } catch(e){ if(i===2) throw e; await wait(120); } }
+ };
  try {
   await win.loadURL(server.url); await wait(1200);
   await js(`Object.defineProperty(navigator,'getGamepads',{value:()=>[]});void 0`);
@@ -34,8 +38,24 @@ app.whenReady().then(async () => {
   assert(await js(`document.querySelectorAll('.build-wallet-header .build-essence').length > 0`));
   const geometry = await js(`(()=>{const b=document.querySelector('[data-rackunbind]'),r=b.getBoundingClientRect(),p=document.querySelector('#skills-panel').getBoundingClientRect(),h=document.querySelector('.build-ribbons').getBoundingClientRect(); return {button:{x:r.x,y:r.y,w:r.width,h:r.height}, panel:{x:p.x,y:p.y,w:p.width,right:p.right},rail:{x:h.x,y:h.y}, skills:__game.world().localSeat.meta.knownSkills.size}})()`);
   console.log('GEOMETRY',geometry); assert(geometry.button.w>=24 && geometry.button.h>=24); assert(Math.abs(geometry.panel.right-geometry.rail.x)<2);
-  const dropSize = await js(`(()=>{const box=document.querySelector('[data-drop="rackFree"]'),old=box.cloneNode(false);old.style.display='block';old.style.minHeight='20px';old.innerHTML='<span>drag seats to reorder · drop a seat here (or press its ✕) to unlearn — the skill returns to your pack</span>';box.after(old);const sizes={current:box.getBoundingClientRect().height,original:old.getBoundingClientRect().height};old.remove();return sizes;})()`);
-  console.log('UNLEARN DROP',dropSize); assert.equal(dropSize.current,dropSize.original);
+  const chevronStability = await js(`(()=>{
+   const card=document.querySelector('#skills-panel .arts-card[data-skill-id="cleave"]');
+   const measure=()=>{const c=document.querySelector('#skills-panel .arts-card[data-skill-id="cleave"]'),b=c.querySelector('[data-arts-toggle]'),cr=c.getBoundingClientRect(),br=b.getBoundingClientRect();
+     return {expanded:c.classList.contains('is-expanded'),dxRight:Math.round((cr.right-br.right)*10)/10,dyTop:Math.round((br.top-cr.top)*10)/10,w:Math.round(br.width),h:Math.round(br.height)};};
+   const before=measure();
+   card.querySelector('[data-arts-toggle]').click();
+   const collapsed=measure();
+   document.querySelector('#skills-panel .arts-rack-seat[data-rack-jump="cleave"]').click();
+   const afterRackJump=measure();
+   return {before,collapsed,afterRackJump,dndActive:document.body.classList.contains('dnd-active')};
+  })()`);
+  console.log('CHEVRON & RACK JUMP',chevronStability);
+  assert.equal(chevronStability.before.expanded,true);
+  assert.equal(chevronStability.collapsed.expanded,false);
+  assert.equal(chevronStability.afterRackJump.expanded,true);
+  assert.equal(chevronStability.dndActive,false);
+  assert.deepEqual({dxRight:chevronStability.before.dxRight,dyTop:chevronStability.before.dyTop,w:chevronStability.before.w,h:chevronStability.before.h},
+   {dxRight:chevronStability.collapsed.dxRight,dyTop:chevronStability.collapsed.dyTop,w:chevronStability.collapsed.w,h:chevronStability.collapsed.h});
   // Hints inside rich skill tiles must win, then yield back to the rich card.
   await js(`(()=>{const b=document.querySelector('[data-rackunbind]'),r=b.getBoundingClientRect();b.dispatchEvent(new MouseEvent('mouseover',{bubbles:true,clientX:r.x+2,clientY:r.y+2}));})()`);
   assert.match(await js(`document.querySelector('#tooltip').textContent`),/Unlearn/);
@@ -111,8 +131,7 @@ app.whenReady().then(async () => {
   const treeNodesBefore = await js(`__game.world().localSeat.meta.knownSkills.get('cleave').treeNodes.slice()`);
   assert.equal(await js(`document.querySelectorAll('#skills-panel button.gem-chip[data-treeopen]').length`),0);
   for (const selector of [treeStrip + ' > span:first-child', treeStrip + ' > span:nth-child(2)',
-    ...[0,1,2,3].map(point), treeRow + ' .name [data-treeopen]',
-    '.build-rack [data-skill-id="cleave"] [data-treeopen]']) await openTreeAt(selector);
+    ...[0,1,2,3].map(point), treeRow + ' .name [data-treeopen]']) await openTreeAt(selector);
   await openTreeAt(treeStrip, true);
   assert.deepEqual(await js(`__game.world().localSeat.meta.knownSkills.get('cleave').treeNodes`),treeNodesBefore);
   for (const [keyCode, character] of [['Return','\r'],['Space',' ']]) {
@@ -137,10 +156,10 @@ app.whenReady().then(async () => {
   await js(`(()=>{const w=__game.world();w.localSeat.meta.knownSkills.get('cleave').level=20;w.account.memorySecondary.delete('skill:cleave');__game.ui.refreshInventory()})()`);
   assert.equal(await js(`document.querySelectorAll('#skills-panel [data-treeopen="cleave"]').length`),0);
   await js(`(()=>{const w=__game.world();w.account.memorySecondary.add('skill:cleave');w.localSeat.meta.knownSkills.get('cleave').treeNodes=${JSON.stringify(treeNodesBefore)};__game.ui.refreshInventory()})()`);
-  assert.equal(await js(`document.querySelectorAll('#skills-panel [data-treeopen="cleave"]').length`),3);
+  assert.equal(await js(`document.querySelectorAll('#skills-panel [data-treeopen="cleave"]').length`),2);
   console.log('TREE SURFACES PASS');
   await js(`document.querySelector('#tooltip').classList.add('hidden');void 0`);
-  fs.writeFileSync(path.join(dir,'build-panels-skill-points.png'),(await win.webContents.capturePage()).toPNG());
+  await snap('build-panels-skill-points.png');
   await js(`document.querySelector('[data-passiveflap]').click(); void 0`); await wait(100);
   console.log('BOOK',await js(`__game.ui.folio.bookFor('passives')`));
   assert.equal(await js(`__game.ui.folio.bookFor('passives').front`),'passives');
@@ -168,7 +187,7 @@ app.whenReady().then(async () => {
    assert(dock.ribbons.every(r=>r.reachable));
   }
   win.setContentSize(1600,1000); await wait(150);
-  fs.writeFileSync(path.join(dir,'build-panels-skill-tree.png'),(await win.webContents.capturePage()).toPNG());
+  await snap('build-panels-skill-tree.png');
   await js(`document.querySelector('[data-containerflap="reliquary"]').click(); void 0`); await wait(100);
   assert.equal(await js(`__game.ui.folio.bookFor('skills').front`),'container:reliquary');
   await js(`document.querySelector('[data-buildflap]').click(); void 0`); await wait(100);
@@ -338,10 +357,59 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({type:'mouseDown',...clickLiftPts.to,button:'left',clickCount:1});
   win.webContents.sendInputEvent({type:'mouseUp',...clickLiftPts.to,button:'left',clickCount:1}); await wait(120);
   assert.equal(await js(`__game.world().seatHero(__game.world().localSeat).skills[1].sockets[0]?.def.id`), 'brutality', 'Click-lift also transfers socketed chip alongside press-and-drag');
+  // Silent bag-hover masking + right-click rack unlearn + aimed drag-to-bag-cell unlearn:
+  const maskCheck = await js(`(()=>{
+   const msTile=[...document.querySelectorAll('#inventory .bag-item-tile[data-item-uid]')].find(t=>{
+    const it=__game.world().localSeat.meta.items.find(i=>i.uid===Number(t.dataset.itemUid));
+    return it?.gem?.kind==='support';
+   });
+   const r=msTile.getBoundingClientRect();
+   msTile.dispatchEvent(new MouseEvent('mouseover',{bubbles:true,clientX:r.x+4,clientY:r.y+4}));
+   const active=document.querySelector('#skills-panel').hasAttribute('data-sup-mask');
+   const anyClassified=document.querySelectorAll('#skills-panel .is-sup-fit, #skills-panel .is-sup-masked').length>0;
+   document.querySelector('#inventory').dispatchEvent(new MouseEvent('mouseleave',{bubbles:false}));
+   const cleared=!document.querySelector('#skills-panel').hasAttribute('data-sup-mask');
+   return {active,anyClassified,cleared};
+  })()`);
+  assert(maskCheck.active && maskCheck.anyClassified && maskCheck.cleared, 'Silent inscription hover masking toggles cleanly');
+  // Right-click top-rack seat 1 (heavy_strike, carrying socketed brutality) unlearns with cargo intact + surfaces storedSupports:
+  await js(`(()=>{const s=document.querySelector('#skills-panel .arts-rack-seat[data-rack-jump="heavy_strike"]'),r=s.getBoundingClientRect();
+   s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.x+8,clientY:r.y+30}));})()`);
+  await wait(80);
+  const afterRightClickUnlearn = await js(`(()=>{
+   const seat=__game.world().localSeat, hero=__game.world().seatHero(seat);
+   const bagHs=seat.meta.items.find(i=>i.gem?.kind==='skill'&&i.gem.skillId==='heavy_strike');
+   const storedDrawer=!!document.querySelector('#skills-panel [data-stored-supports]');
+   return {slot1:hero.skills[1]??null, inBag:!!bagHs, cargoPreserved:bagHs?.gem?.sockets?.[0]?.supportId==='brutality', storedDrawer};
+  })()`);
+  assert.equal(afterRightClickUnlearn.slot1, null);
+  assert(afterRightClickUnlearn.inBag && afterRightClickUnlearn.cargoPreserved && afterRightClickUnlearn.storedDrawer,
+   'Right-clicking rack seat unlearns Art with socketed Inscription intact and shows Stored Arts recovery tray');
+  // Re-seat heavy_strike, then press-and-drag rackSeat:1 directly onto an empty bag grid cell:
+  const rackToBagPts = await js(`(()=>{
+   const w=__game.world(), seat=w.localSeat;
+   const hsItem=seat.meta.items.find(i=>i.gem?.kind==='skill'&&i.gem.skillId==='heavy_strike');
+   w.learnSkill(hsItem.uid,seat,1); __game.ui.refreshInventory();
+   const src=document.querySelector('#skills-panel [data-drag="rackSeat:1"]');
+   const freeCell=[...document.querySelectorAll('#inventory [data-bag-grid]:not([data-container-grid]) [data-cell]')].find(c=>{
+    const [cx,cy]=c.dataset.cell.split(':').map(Number);
+    return !seat.meta.items.some(it=>it.x===cx&&it.y===cy);
+   });
+   freeCell.scrollIntoView({block:'nearest'});
+   const sr=src.getBoundingClientRect(), fr=freeCell.getBoundingClientRect();
+   const [tx,ty]=freeCell.dataset.cell.split(':').map(Number);
+   return {tx,ty,from:{x:Math.round(sr.x+10),y:Math.round(sr.y+34)},to:{x:Math.round(fr.x+fr.width/2),y:Math.round(fr.y+fr.height/2)}};
+  })()`);
+  win.webContents.sendInputEvent({type:'mouseMove',...rackToBagPts.from});
+  win.webContents.sendInputEvent({type:'mouseDown',...rackToBagPts.from,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseMove',...rackToBagPts.to}); await wait(80);
+  win.webContents.sendInputEvent({type:'mouseUp',...rackToBagPts.to,button:'left',clickCount:1}); await wait(160);
+  const landedHs = await js(`(()=>{const it=__game.world().localSeat.meta.items.find(i=>i.gem?.kind==='skill'&&i.gem.skillId==='heavy_strike');return it?{x:it.x,y:it.y}:null;})()`);
+  assert.deepEqual(landedHs, {x:rackToBagPts.tx, y:rackToBagPts.ty}, 'Dragging rack Art onto bag grid unlearns into aimed cell');
   await js(`document.querySelector('#tooltip').classList.add('hidden'); void 0`);
-  fs.writeFileSync(path.join(dir,'build-panels-skills.png'),(await win.webContents.capturePage()).toPNG());
+  await snap('build-panels-skills.png');
   await js(`document.querySelector('[data-passiveflap]').click(); void 0`); await wait(100);
-  fs.writeFileSync(path.join(dir,'build-panels-passives.png'),(await win.webContents.capturePage()).toPNG());
+  await snap('build-panels-passives.png');
   for(const [width,height] of [[1280,800],[1920,1080]]) {
    win.setContentSize(width,height); await wait(150);
    const box=await js(`(()=>{const r=document.querySelector('#passive-tree').getBoundingClientRect();return {x:r.x,right:r.right,width:r.width}})()`);
@@ -358,6 +426,7 @@ app.whenReady().then(async () => {
     if(!item||!w.learnSkill(item.uid,w.localSeat,slot)) throw Error('Full rack fixture: '+gem.def.id);
    }
    __game.ui.toggleBuildPanel(); __game.step(3);
+   document.querySelectorAll('#skills-panel .arts-card.is-collapsed [data-arts-toggle]').forEach(b=>b.click());
   })()`);
   for(const [width,height,scale] of [[1920,1080,1],[1366,768,1],[1280,720,1],[1920,1080,1.5]]) {
    win.setContentSize(width,height); await wait(150);
@@ -385,7 +454,7 @@ app.whenReady().then(async () => {
    assert(layout.lastReachable&&layout.rackVisible,'Last skill stays reachable while the rack stays visible');
    if(width===1920&&scale===1) {
     await js(`document.querySelector('.build-scroll').scrollTop=0; void 0`); await wait(100);
-    fs.writeFileSync(path.join(dir,'build-panels-full-skills.png'),(await win.webContents.capturePage()).toPNG());
+    await snap('build-panels-full-skills.png');
    }
   }
   console.log('BUILD PANELS UI PASS');

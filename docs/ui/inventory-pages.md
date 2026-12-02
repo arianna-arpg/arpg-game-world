@@ -54,11 +54,18 @@ does not displace an active station; explicitly requesting a page does.
 
 Tree surfaces use the shared `skillTreeLinkHtml` presenter: the full tree summary
 (label, branch or unchosen state, ticks and point counts) and skill names in the
-rack and learned list open the same page. Native buttons retain keyboard activation
+learned Arts cards open the same page. Native buttons retain keyboard activation
 and focus cues without a separate Tree chip. Each tick keeps its own tooltip;
 opening the page never spends a point. Existing tree-level and Memory unlock gates
-apply to every surface. Rack icons and seat backgrounds keep their drag gestures;
-unlearn, level-up and support controls keep their independent actions.
+apply to every surface. In the `2×4` top rack, left-clicking a seated Art expands
+and scrolls to its card below, right-clicking or pressing `✕` or dragging onto a
+bag grid cell unlearns it, and dragging between seats swaps or moves keybinds.
+Arts cards (`ui/artsPanel.css`) pair a double-rail color-coded left spine and a
+pinned `[⌄]`/`[⌃]` toggle button with a collapsible two-column layout: collapsed
+rows show a zero-reflow marquee title and mini socket medallions, while expanded
+cards show the full static title, live output preview, level-up and tree controls,
+and a top-anchored centered Inscription conduit. Carrying or hovering an
+Inscription silently masks incompatible Arts across the rack and card list.
 
 | Concern | Authority |
 | --- | --- |

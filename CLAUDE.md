@@ -2966,10 +2966,10 @@ we verify changes.
   Brandt's counter gathers the bench + the stone as quiet tabs, their WORK
   allowed from the counter through the ONE reach predicate every action
   gate reads, closing with their anchor (one Esc leaves the workbench).
-  Inventory owns Skills, Passives, skill trees and container boards through
+  Inventory owns Skills (`ui/artsPanel.css` Collapsible Sovereign Grimoire), Passives, skill trees and container boards through
   `ui/inventoryPages.ts`. Their canonical lifecycle, selection, layout and
   extension contract is `docs/ui/inventory-pages.md`; verify with the hidden
-  `balance/inventory-pages-ui.cjs` and `balance/inventory-tabs-ui.cjs` harnesses.
+  `balance/inventory-pages-ui.cjs`, `balance/inventory-tabs-ui.cjs` and `balance/build-panels-ui.cjs` harnesses.
   THE PANEL MOVE (`ui/panelmove.ts`): independent windows drag by their `h2` — the
   zoom law (screen px ÷ the .panel zoom), THE KEEP (never fully off
   screen), double-click resets, the couch dock wins, and a folio book

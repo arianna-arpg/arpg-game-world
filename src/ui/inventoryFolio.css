@@ -229,13 +229,13 @@
 }
 :is([data-ui-finish=ledger],[data-ui-finish=atlas]) .equipment-figure { background:var(--folio-print); }
 
-:is(#inventory,#char-sheet,[data-interface-preview])[data-ui-typeface]:not([data-ui-typeface=classic]) > :not(.build-ribbons,.folio-strip) {
+:is(#inventory,#char-sheet,#skills-panel,[data-interface-preview])[data-ui-typeface]:not([data-ui-typeface=classic]) > :not(.build-ribbons,.folio-strip) {
   font-family:var(--inv-reading-font);
 }
-:is(#inventory,#char-sheet,[data-interface-preview])[data-ui-typeface]:not([data-ui-typeface=classic]) :is(h2,.folio-section-title) {
+:is(#inventory,#char-sheet,#skills-panel,[data-interface-preview])[data-ui-typeface]:not([data-ui-typeface=classic]) :is(h2,.folio-section-title) {
   font-family:var(--inv-heading-font);
 }
-:is(#inventory,#char-sheet,[data-interface-preview])[data-ui-typeface]:not([data-ui-typeface=classic]) :is(button:not(.build-ribbon,.folio-tab,.folio-x),select,.inventory-wallet,.sheet-heading small) {
+:is(#inventory,#char-sheet,#skills-panel,[data-interface-preview])[data-ui-typeface]:not([data-ui-typeface=classic]) :is(button:not(.build-ribbon,.folio-tab,.folio-x),select,.inventory-wallet,.sheet-heading small) {
   font-family:var(--inv-reading-font);
 }
 [data-ui-finish=warded] :is(.equipment-figure,.wd-interface-slots,[data-bag-grid]) {
