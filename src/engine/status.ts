@@ -1619,7 +1619,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // rank kin; scene-only, discarded with the provisional world. Every
   // color and alpha here is a dial.
   mu_sworn: {
-    description: 'Marks the vessel offering a covenant in Mu.',
+    description: 'Marks a vessel offering a covenant between lives.',
     label: 'Sworn', color: '#c83a3a', duration: 3600,
     beneficial: true, powerInert: true,
     bodyFx: { glow: '#c83a3a', glowScale: 2.3, glowAlpha: 0.34, rim: '#e04848', rimWidth: 1.5, rimAlpha: 0.6 },

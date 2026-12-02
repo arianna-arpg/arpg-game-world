@@ -67,7 +67,7 @@ export class LoadingSurface {
       .map(el => ({ el, was: el.inert }));
     for (const row of this.inert) row.el.inert = true;
     const root = this.root = document.createElement('div'); root.id = 'mu-loading-screen';
-    root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Mu crossing'); root.tabIndex = -1;
+    root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Crossing the veil'); root.tabIndex = -1;
     root.style.cssText = `position:fixed;inset:0;z-index:${Z_LADDER.loading};background:#080e16;color:var(--inv-text,#d9e9e3);font-family:Georgia,serif;overflow:hidden;touch-action:none;user-select:none`;
     root.innerHTML = `<style>
       #mu-loading-screen *{box-sizing:border-box}

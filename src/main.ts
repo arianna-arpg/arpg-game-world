@@ -743,7 +743,7 @@ function beginPressed(): void {
     startPicked(CLASSES.find(c => c.id === MU_CFG.provisionalClass) ?? CLASSES[0]);
     return;
   }
-  void withLoadingScreen(() => startMu(), 'Entering Mu');
+  void withLoadingScreen(() => startMu(), 'Beyond the veil');
 }
 ui.onBeginRun = beginPressed;
 ui.onSaveExit = async destination => {
@@ -2800,7 +2800,7 @@ function onDeathDismiss(): void {
     // THE LOOP CLOSES IN MU (data/mu.ts): a solo run's end drifts the player
     // back into the hub between lives — the next vessel is a walk, not a
     // menu. The main menu stays one Esc away from inside Mu.
-    void withLoadingScreen(() => startMu(), 'Entering Mu');
+    void withLoadingScreen(() => startMu(), 'Beyond the veil');
   }
 }
 

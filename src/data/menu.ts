@@ -102,7 +102,7 @@ registerMenuEntry({
 
 registerMenuEntry({
   id: 'wardrobe', label: 'Wardrobe', icon: 'sheet', group: 'hero', verb: 'wardrobe', order: 6,
-  blurb: 'Your account’s models, Mu wisps, portals, hotbars, art skins, colors and companions.',
+  blurb: 'Your account’s models, soul wisps, portals, hotbars, art skins, colors and companions.',
   // Wardrobe stays available in Mu and while character panels are sealed.
 });
 

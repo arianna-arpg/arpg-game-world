@@ -40,7 +40,13 @@ app.whenReady().then(async () => {
     assert.equal(await js(`document.querySelectorAll('[data-invest^="memory_"]').length`), 1, 'Awakening is absent before Odyssey 2');
     assert.equal(await js(`!!document.querySelector('.memory-vault-tools')`), false, 'Legacy memory toolbar is removed from Vault body');
     assert(await js(`!!document.querySelector('.vault-foot [data-memory-mode]')`), 'Memory reveal mode lives cleanly in the Vault footer');
-    assert.equal(await js(`document.querySelector('.vault-head .acct-head')?.textContent.includes('Account Level') ?? false`), false, 'Vault header omits redundant Account Level');
+    assert(await js(`(() => {
+      const head = document.querySelector('.vault-head'), tabs = document.querySelector('.vault-tabs'), ess = document.querySelector('.vault-head #vault-essence');
+      if (!head || !tabs || !ess) return false;
+      return head.getBoundingClientRect().bottom <= tabs.getBoundingClientRect().top + 1
+        && !head.textContent.includes('Account Level')
+        && !/\\bMu\\b/.test(document.querySelector('#account-screen').textContent);
+    })()`), 'Vault header consolidates Essence counter above tabs, omits Account Level, and avoids backend Mu naming');
     await js(`__game.account().ledger.odyssey_stage_1=1; void 0`); await open();
     assert.equal(await js(`document.querySelectorAll('[data-invest="memory_secondary"]').length`), 0, 'Odyssey 1 does not open Awakening');
     await js(`__game.account().ledger.odyssey_stage_2=1; __game.account().memoryReceipts.memory_secondary={tier:'secondary',kind:'skill',id:'cleave',sequence:1}; void 0`); await open();
@@ -158,7 +164,16 @@ app.whenReady().then(async () => {
     await click('[data-invest="memory_discovery"]');
     assert.equal(await js(`__game.account().invested.memory_discovery`), 7);
     assert.equal(await js(`!!document.querySelector('.memory-reveal')`), false);
-    await js(`__game.account().credits=23; void 0`); await open();
+    await js(`__game.account().credits=8; void 0`); await open();
+    await js(`(() => { const b=document.querySelector('[data-invest="memory_discovery"]'); window.__mbBefore=b.getBoundingClientRect().toJSON(); b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:9})); })()`);
+    await wait(900);
+    await js(`window.__mbDry=document.querySelector('[data-invest="memory_discovery"]').getBoundingClientRect().toJSON(); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,pointerId:9})); void 0`);
+    const mbHold = await js(`(() => { const r=document.querySelector('[data-invest="memory_discovery"]').getBoundingClientRect().toJSON(); return { credits:__game.account().credits, invested:__game.account().invested.memory_discovery, before:window.__mbBefore, dry:window.__mbDry, after:r }; })()`);
+    assert(mbHold.credits === 0 && mbHold.invested === 15
+      && mbHold.before.top === mbHold.dry.top && mbHold.before.top === mbHold.after.top
+      && mbHold.before.width === mbHold.after.width && mbHold.before.height === mbHold.after.height,
+      'Banner Altar roll button never shifts or resizes when essence runs dry mid-hold');
+    await js(`__game.account().credits=15; void 0`); await open(); await wait(450);
     await click('[data-invest="memory_discovery"]');
     assert.equal((await receipt('memory_discovery')).sequence, prepaid.sequence + 1);
     await closeReveal();

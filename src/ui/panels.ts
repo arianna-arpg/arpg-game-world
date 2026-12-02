@@ -198,7 +198,7 @@ import '../data/menu';
 // in the vestiges' runes; THE OPENING CHOOSER (meta/classkit.ts): the class
 // card's mastery alternates.
 import { encipher } from '../data/runescript';
-import { MU_CFG, MU_ZONE } from '../data/mu'; // MU_CFG.offer = the offered contract's card words (muOffer)
+import { MU_CFG } from '../data/mu'; // MU_CFG.offer = the offered contract's card words (muOffer)
 import { STATUS_DEFS } from '../engine/status'; // the muOffer marker's own ink lights the card header
 import { kitChoicesFor, kitRungOf } from '../meta/classkit';
 import { MERC_CFG } from '../meta/mercs';
@@ -3566,9 +3566,25 @@ export class UI {
       const detail = `: ${stockN} available${c.pending.length ? `; ${c.pending.length} ready to unlock` : ''}${canBuy ? `, ${canBuy} affordable now` : ''}${sealedN ? `; ${sealedN} sealed` : ''}${rumorN ? `; ${rumorN} shrouded` : ''}`;
       return { title: t.blurb + detail, shown, urgent };
     };
-    const acctHeadHtml = (): string => acc.credits > 0
-      ? `<span style="color:#e8b06a"><b id="vault-cred">${acc.credits}</b> ${META_CURRENCY_LABEL} will be lost to ${esc(MU_ZONE.name)}</span>`
-      : '';
+    const reckoning = creditsAtOpen > 0;
+    const vaultEssenceHint = (): string => acc.credits > 0
+      ? `Unspent ${META_CURRENCY_LABEL} fades when you depart — invest it before sealing.`
+      : reckoning
+        ? `All ${META_CURRENCY_LABEL} from this reckoning has been assigned.`
+        : `Earn ${META_CURRENCY_LABEL} during runs to invest in permanent unlocks.`;
+    const syncVaultEssence = (): void => {
+      const cred = document.getElementById('vault-cred');
+      if (cred) cred.textContent = String(acc.credits);
+      const pill = document.getElementById('vault-essence');
+      if (pill) {
+        pill.classList.toggle('is-live', acc.credits > 0);
+        const hint = vaultEssenceHint();
+        if (pill.hasAttribute('data-ui-hint')) pill.setAttribute('data-ui-hint', hint);
+        else pill.setAttribute('title', hint);
+        const note = pill.querySelector<HTMLElement>('.vault-essence-note');
+        if (note) note.textContent = acc.credits > 0 ? '· unspent fades' : '· all assigned';
+      }
+    };
     let cachedCensus: ReturnType<typeof vaultShelfCensus> | null = null;
     let cachedAvailById = new Map<string, Unlockable>();
     let cachedAllById: Map<string, Unlockable> | null = null;
@@ -3578,8 +3594,7 @@ export class UI {
     // releasing a held button or emptying the essence pool never replaces the
     // card, drops hover tooltips, or disturbs smooth bar transitions.
     const syncLiveInvestment = (): void => {
-      const headSummary = this.accountScreen.querySelector<HTMLElement>('.vault-head .acct-head');
-      if (headSummary) headSummary.innerHTML = acctHeadHtml();
+      syncVaultEssence();
       const freshCensus = cachedCensus ?? (cachedCensus = vaultShelfCensus(acc));
       for (const c of freshCensus) {
         if (c.tab.owned || !c.visible) continue;
@@ -3807,16 +3822,20 @@ export class UI {
         }
       }
 
-      const reckoning = creditsAtOpen > 0;
       const hasMemoryShelf = visible.some(c => c.tab.id === vaultSeatOf('memory').id);
-      const vaultHeading = `<div class="vault-head">
-        <h1>${reckoning ? 'The Reckoning: Assign Your Essence' : 'The Vault: Account Unlocks'}</h1>
-        <div class="acct-head">${acctHeadHtml()}</div>
-      </div>`;
+      const vaultHeading = `<header class="vault-head vault-header-bar">
+        <h1>${reckoning ? 'The Reckoning' : 'The Vault'}</h1>
+        <div class="vault-essence${acc.credits > 0 ? ' is-live' : ''}" id="vault-essence" title="${esc(vaultEssenceHint())}">
+          <span class="vault-essence-gem" aria-hidden="true">◆</span>
+          <b id="vault-cred">${acc.credits}</b>
+          <span class="vault-essence-label">${META_CURRENCY_LABEL}</span>
+          ${reckoning ? `<span class="vault-essence-note">${acc.credits > 0 ? '· unspent fades' : '· all assigned'}</span>` : ''}
+        </div>
+      </header>`;
       const markup = `
-        ${tabStrip || vaultHeading}
+        ${vaultHeading}
+        ${tabStrip}
         <div class="vault-body">
-          ${strip ? vaultHeading : ''}
           ${boardLessonTalk && !featureEnabled(acc, FEATURE.BOUNTY_BOARD) ? `<div class="vault-lesson">Every run ends here: what you carried home became ${META_CURRENCY_LABEL}, and ${META_CURRENCY_LABEL} buys the town's standing services, which persist run after run.<br>The <b>Bounty Board</b> asks nothing. Claim it free, and Lastlight raises a posting board whose work pays the very essence this Vault spends.</div>` : ''}
           ${body}
         </div>
@@ -3905,12 +3924,7 @@ export class UI {
           btn.textContent = investButtonLabel(u);
           const bar = btn.parentElement?.querySelector<HTMLElement>('.uinvest i');
           if (bar && u.cost > 0) bar.style.width = `${Math.min(100, Math.round((investedToward(acc, u) / u.cost) * 100))}%`;
-          const cred = document.getElementById('vault-cred');
-          if (cred && acc.credits > 0) cred.textContent = String(acc.credits);
-          else {
-            const headSummary = this.accountScreen.querySelector<HTMLElement>('.vault-head .acct-head');
-            if (headSummary) headSummary.innerHTML = acctHeadHtml();
-          }
+          syncVaultEssence();
         };
         const doneToast = (u: Unlockable): string => u.kind === 'memory'
           ? (() => {
@@ -4027,7 +4041,7 @@ export class UI {
               poured += put;
               logPour(u, put);
               if (completed(u)) { settle(poured > 0, u); return true; }
-              if (put < whole) { settle(poured > 0); return true; } // pool ran dry
+              if (put < whole || acc.credits <= 0) { settle(poured > 0); return true; } // pool ran dry
               updateFaces(u);
               return false;
             };
@@ -4111,7 +4125,7 @@ export class UI {
             ${spentHtml}
             ${loose > 0
               ? `<div class="seal-warn"><b>${loose}</b> ${META_CURRENCY_LABEL} remains unassigned
-                 and will be lost to ${esc(MU_ZONE.name)}. Invest it now, or let it pass.</div>`
+                 and will fade when you depart. Invest it now, or let it pass.</div>`
               : `<div class="seal-ok">Every point assigned. The next run starts clean.</div>`}
             <div class="acct-btns">
               <button id="seal-back" data-front-back>Keep Assigning</button>

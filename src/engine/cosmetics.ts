@@ -6,7 +6,7 @@ export const COSMETIC_SLOTS = {
   playerModel: 'Character models',
   playerSkin: 'Character skins', playerEffect: 'Character effects', footprints: 'Footprints',
   avatar: 'Avatars', skillSkin: 'Art skins', skillRecolor: 'Art colors', summonSkin: 'Summon skins',
-  portalSkin: 'Town portals', portalRecolor: 'Portal colors', hotbarSkin: 'Hotbars', wispSkin: 'Mu wisps',
+  portalSkin: 'Town portals', portalRecolor: 'Portal colors', hotbarSkin: 'Hotbars', wispSkin: 'Soul wisps',
 } as const;
 export type CosmeticSlot = keyof typeof COSMETIC_SLOTS;
 export type CosmeticMotif = 'stars' | 'petals' | 'embers';

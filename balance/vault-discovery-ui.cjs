@@ -35,22 +35,40 @@ app.whenReady().then(async () => {
       && getComputedStyle(window.__vaultPane).opacity === '1'`), 'claiming an unlock never replays the Vault entrance fade');
     const holdBtn = await js(`(() => {
       const b = document.querySelector('[data-invest="feat_vendor_wares_1"]');
+      const sync = document.getElementById('vault-cred');
+      if (sync) sync.textContent = String(__game.account().credits);
+      document.getElementById('vault-essence')?.classList.add('is-live');
       window.__holdBtn = b;
+      window.__holdBeforeRect = b.getBoundingClientRect().toJSON();
       b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 7 }));
       return !!b;
     })()`);
     assert(holdBtn, 'partial-investment target exists on Town');
-    await wait(420);
+    await wait(1250);
+    await js(`window.__holdDryRect = window.__holdBtn.getBoundingClientRect().toJSON(); void 0`);
     await js(`window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 7 })); void 0`);
     const afterHold = await js(`(() => ({
+      credits: __game.account().credits,
+      credText: document.getElementById('vault-cred')?.textContent,
       invested: __game.account().invested.feat_vendor_wares_1 || 0,
+      disabled: window.__holdBtn.disabled,
+      before: window.__holdBeforeRect,
+      dry: window.__holdDryRect,
+      after: window.__holdBtn.getBoundingClientRect().toJSON(),
       samePane: window.__vaultPane === document.querySelector('#account-screen .side-pane'),
       sameButton: window.__holdBtn === document.querySelector('[data-invest="feat_vendor_wares_1"]'),
       animations: window.__vaultPane.getAnimations().length,
       opacity: getComputedStyle(window.__vaultPane).opacity,
+      noMu: !/\\bMu\\b/.test(document.querySelector('#account-screen').textContent),
     }))()`);
-    assert(afterHold.invested > 0 && afterHold.samePane && afterHold.sameButton && afterHold.animations === 0 && afterHold.opacity === '1',
-      'holding and releasing to invest essence updates in place without resetting or fading the Vault');
+    assert(afterHold.credits === 0 && afterHold.credText === '0' && afterHold.invested === 18 && afterHold.disabled
+      && afterHold.samePane && afterHold.sameButton && afterHold.animations === 0 && afterHold.opacity === '1' && afterHold.noMu,
+      'holding and draining essence to zero updates in place without resetting, fading, or naming Mu: ' + JSON.stringify(afterHold));
+    assert(afterHold.before.top === afterHold.dry.top && afterHold.before.top === afterHold.after.top
+      && afterHold.before.left === afterHold.after.left
+      && afterHold.before.width === afterHold.after.width
+      && afterHold.before.height === afterHold.after.height,
+      'running out of essence during hold-to-invest never displaces or resizes the button: ' + JSON.stringify({ before: afterHold.before, dry: afterHold.dry, after: afterHold.after }));
     await js(`document.querySelector('[data-vtab="classes"]').click(); void 0`);
     assert(await js(`window.__vaultPane === document.querySelector('#account-screen .side-pane')
       && window.__vaultPane.getAnimations().length === 0
