@@ -62,7 +62,7 @@ function gesture(ctx: CanvasRenderingContext2D, p: MovementProfile, r: number, k
     ctx.stroke(); ctx.restore();
   }
 }
-function layeredGesture(ctx: CanvasRenderingContext2D, p: MovementProfile, r: number, k: number, color: string): void {
+export function drawMovementGesture(ctx: CanvasRenderingContext2D, p: MovementProfile, r: number, k: number, color: string): void {
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.strokeStyle = C.outline; ctx.fillStyle = C.outline; ctx.lineWidth = 4; gesture(ctx, p, r, k);
   ctx.strokeStyle = shade(color, .5); ctx.fillStyle = withAlpha(color, .5); ctx.lineWidth = 1.6; gesture(ctx, p, r, k);
@@ -104,8 +104,8 @@ export function drawMovementMoment(ctx: CanvasRenderingContext2D, f: EffectVoice
   }
   if (phase === 'impact') {
     // One legible impact silhouette; material fragments carry the radial release.
-    layeredGesture(ctx, p, f.radius * (.55 + .38 * k), k, f.color);
-  } else layeredGesture(ctx, p, f.radius * spread * .92, inward ? 1 - k : k, f.color);
+    drawMovementGesture(ctx, p, f.radius * (.55 + .38 * k), k, f.color);
+  } else drawMovementGesture(ctx, p, f.radius * spread * .92, inward ? 1 - k : k, f.color);
   const marks = Math.min(C.maxMarks, p.count), mr = f.radius * spread * .68;
   for (let i = 0; i < marks; i++) {
     const a = i / marks * TAU + (p.motion === 'scatter' ? k * .4 : 0);
@@ -193,7 +193,7 @@ export function drawMovementTrail(ctx: CanvasRenderingContext2D, f: { radius: nu
     const count = Math.min(3, Math.max(1, Math.ceil(length / (width * 2))));
     for (let j = 0; j < count; j++) {
       ctx.save(); ctx.translate((j + .5) / count * length, 0);
-      layeredGesture(ctx, p, Math.min(width * .85, Math.max(8, length / count)),
+      drawMovementGesture(ctx, p, Math.min(width * .85, Math.max(8, length / count)),
         p.form === 'bolt' ? (t.progress + i * .173) % 1 : t.progress, f.color); ctx.restore();
     }
     ctx.restore();

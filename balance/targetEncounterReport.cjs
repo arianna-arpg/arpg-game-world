@@ -93,6 +93,61 @@ function save(file,rows,baseline,summary) {
     '<p>'+quick('Owner unobserved','Effect voice','Show visual owners still unseen')+quick('Proc fired','','Show passives that fired')+quick('Sheet changed','','Show sheet-only changes')+quick('Event gate verified','','Show controlled passive triggers')+'</p>'+
     '<label>Find an effect or owner<input id="q" type="search"></label><label>Group<select id="g"><option value="">All groups</option>'+options(groups)+'</select></label><label>Evidence<select id="s"><option value="">All evidence</option>'+options(states)+'</select></label><p id="count"></p><table><thead><tr><th>Game content</th><th>Evidence</th><th>What happened and what the player saw</th></tr></thead><tbody id="body"></tbody></table><button id="more">Show more</button><script type="application/json" id="entries">'+data+'</script><script>const rows=JSON.parse(entries.textContent);let limit=150;function filter(){const a=rows.filter(r=>(!g.value||r.group===g.value)&&(!s.value||r.state===s.value)&&[r.name,r.id,r.detail,r.appearance,r.nextEncounter].join(" ").toLowerCase().includes(q.value.toLowerCase().trim()));body.replaceChildren();for(const r of a.slice(0,limit)){const tr=body.insertRow(),c=tr.insertCell(),name=document.createElement("strong"),id=document.createElement("code");name.textContent=r.name||r.id;id.textContent=r.group+" / "+r.id;c.append(name,document.createElement("br"),id);tr.insertCell().textContent=r.state;const detail=tr.insertCell();detail.textContent=r.detail;if(r.nextEncounter){const next=document.createElement("small");next.textContent=r.nextEncounter;detail.append(document.createElement("br"),next)}if(r.appearance){const art=document.createElement("small");art.textContent="Visual design · "+r.appearance;detail.append(document.createElement("br"),art)}}count.textContent=a.length.toLocaleString()+" matching entries";more.hidden=a.length<=limit}for(const el of [q,g,s])el.oninput=()=>{limit=150;filter()};more.onclick=()=>{limit+=150;filter()};filter()</script></html>');
 }
+// Check calls against their declared callback type. A default parameter
+// being present in World does not establish that a shipped caller omits it.
+function checkKillAndCryCallers(repo) {
+  const cfg=ts.readConfigFile(path.join(repo,'tsconfig.json'),ts.sys.readFile);
+  const project=ts.parseJsonConfigFileContent(cfg.config,ts.sys,repo);
+  const program=ts.createProgram(project.fileNames,project.options), types=program.getTypeChecker();
+  const killSites=[],crySites=[];
+  for(const source of program.getSourceFiles()){
+    if(source.isDeclarationFile||!source.fileName.replaceAll('\\','/').includes('/src/'))continue;
+    const visit=node=>{
+      if(ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)&&['flash','cry'].includes(node.expression.name.text)){
+        const declaration=types.getResolvedSignature(node)?.declaration;
+        const owner=declaration?.parent?.name?.getText();
+        const site=path.relative(repo,source.fileName)+':'+(source.getLineAndCharacterOfPosition(node.getStart()).line+1);
+        if(owner==='World'&&declaration.name?.getText()==='cry')crySites.push(site);
+        if(owner==='KillCtx'&&declaration.name?.getText()==='flash'){
+          const arg=node.arguments[4];
+          const type=arg&&types.getTypeAtLocation(arg);
+          const variants=type?.isUnion()?type.types:[type];
+          const uncertain=ts.TypeFlags.Undefined|ts.TypeFlags.Null|ts.TypeFlags.Any|ts.TypeFlags.Unknown;
+          if(variants.some(t=>!t||(t.flags&uncertain)))
+            throw Error('Exercise the default kill flash at '+site);
+          killSites.push(site);
+        }
+      }
+      ts.forEachChild(node,visit);
+    };
+    // Only parse candidate modules. Signatures resolve against the full project.
+    if(/\.\s*(?:flash|cry)\s*\(/.test(source.text))visit(source);
+  }
+  if(!killSites.length||crySites.length)throw Error('Recheck combat cry and kill producers: '+crySites.join(', '));
+  return killSites;
+}
+function saveFocused(out,results,revision) {
+  const entries=JSON.stringify(results).replaceAll('<','\\u003c');
+  const cards=results.map((r,i)=>'<article><img alt="'+esc(r.name)+' encounter"><button data-index="'+i+'" aria-pressed="false">Hide effect</button><h2>'+esc(r.name)+'</h2><code>'+esc(r.id)+'</code><p><b>'+esc(r.state)+'</b> · '+r.pixels+' visible pixels</p><p>'+esc(r.detail)+'</p></article>').join('');
+  const style='*{box-sizing:border-box}body{margin:2rem auto;padding:0 1rem;max-width:1200px;background:#15191b;color:#eee8db;font:16px/1.45 system-ui}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:1rem}article{background:#22282a;padding:1rem;overflow-wrap:anywhere}img{display:block;width:100%;aspect-ratio:28/19;object-fit:contain}h2{font-size:1.1rem;margin:.6rem 0 .2rem}code{font-size:.85rem;color:#e7bc84}input{padding:.5rem;margin-bottom:1rem}button{margin-top:.4rem;padding:.3rem .6rem}';
+  function bind() {
+    const rows=JSON.parse(document.querySelector('#entries').textContent);
+    const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q');
+    q.oninput=()=>{for(const card of cards)card.hidden=!card.textContent.toLowerCase().includes(q.value.trim().toLowerCase());};
+    cards.forEach((card,i)=>{
+      const img=card.querySelector('img'),button=card.querySelector('button');
+      img.src=rows[i].frame;
+      button.onclick=()=>{
+        const hiding=button.getAttribute('aria-pressed')==='false';
+        img.src=hiding?rows[i].control:rows[i].frame;
+        button.setAttribute('aria-pressed',String(hiding));
+        button.textContent=hiding?'Show effect':'Hide effect';
+      };
+    });
+  }
+  fs.mkdirSync(path.dirname(out),{recursive:true});
+  fs.writeFileSync(out,'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hollow Wake · Trigger encounters</title><style>'+style+'</style><h1>Trigger encounters</h1><p>'+results.length+' effects reviewed on '+esc(revision)+'. Each comparison holds the scene still and removes only the named effect. Configured encounters use supplied conditions. Extension callbacks show art available to custom content. Superseded entries show the current gameplay cue.</p><label>Find an effect <input type="search" id="q"></label><main>'+cards+'</main><script type="application/json" id="entries">'+entries+'</script><script>('+bind.toString()+')()</script></html>');
+}
 exports.run=async function(win,baseline,out,repo) {
   if (!baseline || (out && path.resolve(out).toLowerCase()===path.resolve(baseline).toLowerCase())) throw Error('Provide a baseline HTML file and a distinct output path');
   const js=async(method,...args)=>{
@@ -101,6 +156,46 @@ exports.run=async function(win,baseline,out,repo) {
     return result.value;
   };
   const only=process.argv.indexOf('--case');
+  if(process.argv.includes('--effect-list')){
+    const ids=JSON.parse(fs.readFileSync(baseline,'utf8'));
+    if(!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length)
+      throw Error('Expected a nonempty list of unique effect IDs');
+    const targets=ids.map(id=>({group:'Effect voice',id}));
+    await js('start',targets,producers(repo,targets),null,'effect-list');
+    for(const group of ['Encounter interactions','Combined encounters','Trigger encounters']){
+      await js('run',group,['targeted visual triggers']);
+    }
+    const results=await js('finish');
+    if(!out)throw Error('Provide SKILL_COVERAGE_REPORT for the encounter evidence');
+    const covered=new Set(['Combat frame','Emitted animation','Configured encounter','Extension callback','Superseded combat art']);
+    const witnessed=new Set(results.filter(r=>r.frame&&r.control&&r.pixels>=8&&covered.has(r.state)).map(r=>r.id));
+    const missing=ids.filter(id=>!witnessed.has(id));
+    if(missing.length||results.length!==ids.length)throw Error('Effects without a witnessed explanation: '+missing.join(', '));
+    if(results.some(r=>['glint','ward','blur','world:killReward'].includes(r.id))){
+      const sites=checkKillAndCryCallers(repo),kill=results.find(r=>r.id==='world:killReward');
+      if(kill?.state==='Extension callback')kill.detail='All '+sites.length+' shipped KillCtx.flash calls provide an explicit effect. The default was rendered through the extension callback.';
+    }
+    const revision=require('node:child_process').execFileSync('git',['rev-parse','--short','HEAD'],{cwd:repo,encoding:'utf8'}).trim();
+    saveFocused(out,results,revision);
+    await win.loadFile(path.resolve(out));
+    const visible=await win.webContents.executeJavaScript(`(async()=>{
+      const images=[...document.images];
+      for(const img of images)img.loading='eager';
+      await Promise.all(images.map(img=>img.decode()));
+      const q=document.querySelector('#q'), cards=[...document.querySelectorAll('article')];
+      const buttons=cards.map(c=>c.querySelector('button')), before=images.map(img=>img.src);
+      buttons.forEach(b=>b.click());await Promise.all(images.map(img=>img.decode()));
+      if(images.some((img,i)=>img.src===before[i]))throw Error('Missing comparison frame');
+      buttons.forEach(b=>b.click());
+      q.value=cards[0].querySelector('code').textContent;q.dispatchEvent(new Event('input'));
+      const matched=cards.some(card=>!card.hidden)&&(!cards[1]||cards.some(card=>card.hidden));
+      q.value='';q.dispatchEvent(new Event('input'));
+      return matched&&images.every(img=>img.naturalWidth>0)&&cards.every(card=>!card.hidden)?images.length:0;
+    })()`);
+    if(visible!==ids.length)throw Error('Encounter report failed its image or search check');
+    console.table(results.reduce((s,r)=>(s[r.state]=(s[r.state]??0)+1,s),{}));
+    return;
+  }
   if(only>=0 && !process.argv.includes('--passive-scenes')) {
     const ids=baselineRows(baseline).filter(r=>r.group==='Effect voice').map(r=>r.id);
     for(const name of process.argv[only+1].split(',')){

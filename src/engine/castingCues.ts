@@ -26,7 +26,7 @@ export function castingCompletion(a: Actor): number | undefined {
   if (!cs || a.dead || a.downed || a.isStunned()) return;
   if (cs.castingCompletion !== undefined) return cs.castingCompletion;
   if (cs.mode === 'charge') return cs.total > 0 ? unit(cs.elapsed / cs.total) : 1;
-  if (cs.mode !== 'channel') return;
+  if (cs.mode !== 'channel' || cs.renderOnly) return;
   const spec = cs.gather ?? instanceChannel(cs.inst);
   if (spec?.brim) return unit(a.brims?.get(cs.inst.def.id)?.fill ?? 0);
   if (spec?.maxHold !== undefined) {
@@ -41,7 +41,7 @@ export function castingCueOf(a: Actor): CastingCue | undefined {
   if (!cs || a.dead || a.downed || a.isStunned() || cs.inst.def.castingCue === false) return;
   // Client stubs cannot derive identities or finite-channel clocks. The host
   // supplies the whole resolved cue, including ordinary casts and guards.
-  if (cs.castingCue) return cs.castingCue;
+  if (cs.castingCue || cs.renderOnly) return cs.castingCue;
   const decorative = hasDecorativeCast(cs.inst.def) || cs.mode === 'guard';
   const skillId = decorative && selfProfile(cs.inst.def.id) ? cs.inst.def.id : undefined;
   let fill = castingCompletion(a);

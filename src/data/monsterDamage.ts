@@ -94,10 +94,33 @@ export const MONSTER_DAMAGE_TUNED: Record<string, DamageDial> = {
   vent_matron: { all: 0.85 },
 };
 
-/** Every monster's dials, defaults included, so a knob can reach any of them. */
-export const MONSTER_DAMAGE: Record<string, DamageDial> = Object.fromEntries(
-  Object.keys(MONSTERS).map(id => [id, { all: 1, melee: 1, ...MONSTER_DAMAGE_TUNED[id] }]),
-);
+// Some definitions arrive after boot, including workshop bodies and apparitions.
+// Cache by definition so removing a workshop entry also releases its tuning row.
+const dials = new WeakMap<object, DamageDial>();
+function registeredDial(id: PropertyKey): DamageDial | undefined {
+  if (typeof id !== 'string' || !Object.hasOwn(MONSTERS, id)) return;
+  const def = MONSTERS[id];
+  let dial = dials.get(def);
+  if (!dial) {
+    dial = { all: 1, melee: 1, ...MONSTER_DAMAGE_TUNED[id] };
+    dials.set(def, dial);
+  }
+  return dial;
+}
+
+/** Keep the mutable keyed tuning API, including wildcard enumeration, in sync
+ * with the live monster catalog regardless of which content package loads first. */
+export const MONSTER_DAMAGE = new Proxy<Record<string, DamageDial>>(Object.create(null), {
+  get: (overrides, id) => Reflect.get(overrides, id) ?? registeredDial(id),
+  has: (overrides, id) => Object.hasOwn(overrides, id) || Object.hasOwn(MONSTERS, id),
+  ownKeys: overrides => [...new Set([...Reflect.ownKeys(overrides), ...Object.keys(MONSTERS)])],
+  getOwnPropertyDescriptor(overrides, id) {
+    const explicit = Reflect.getOwnPropertyDescriptor(overrides, id);
+    if (explicit) return explicit;
+    const value = registeredDial(id);
+    if (value) return { configurable: true, writable: true, enumerable: true, value };
+  },
+});
 
 /** The modifiers a body's dials fold into, none for a dial at 1. */
 export function damageDialMods(monsterId: string): Modifier[] {

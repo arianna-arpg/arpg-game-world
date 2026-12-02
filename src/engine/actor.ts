@@ -145,7 +145,9 @@ export interface GainEvent {
 export interface CastingState {
   /** Host-resolved damage tags on render-only co-op shells. */
   damageTags?: import('./stats').DamageType[];
-  /** Resolved completion and body read on render-only co-op shells. */
+  /** Replica casts have resolved presentation data and no executable skill instance. */
+  renderOnly?: true;
+  resolvedPoiseCap?: number;
   castingCompletion?: number;
   castingCue?: import('./castingCues').CastingCue;
   /** Resolved host-only presentation read on a co-op render shell. */
@@ -2623,6 +2625,7 @@ export class Actor {
   maxMana(): number { return this.sheet.get('mana'); }
   maxEs(): number { return this.sheet.get('energyShield'); }
   maxPoise(): number {
+    if (this.casting?.resolvedPoiseCap !== undefined) return this.casting.resolvedPoiseCap;
     // The held stance's kit counts (Unyielding Stance's 'guarding' grant).
     const sc = this.stanceRead();
     return this.sheet.get('poise', sc?.tags, sc?.extra);
@@ -2930,7 +2933,7 @@ export class Actor {
    *  on the sheet, so a bare read cannot see a 'guarding'-scoped mod.
    *  Null when no stance holds. */
   stanceRead(): { tags: ReadonlySet<SkillTag>; extra: Modifier[] } | null {
-    if (!this.isChanneling()) return null;
+    if (!this.isChanneling() || this.casting?.renderOnly) return null;
     const inst = this.casting!.inst;
     return { tags: skillContextTags(inst), extra: instanceMods(inst) };
   }

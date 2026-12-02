@@ -2,7 +2,10 @@ import type { IconSubject } from '../render/skillIconArt';
 import type { BurstMotif, SkillBurstProfile } from './skillVisuals';
 
 type Motion = SkillBurstProfile['motion'];
+export type SurfaceMotion = 'vapor' | 'scatter' | 'draw' | 'unshackle';
+export type SurfaceMaterial = BurstMotif | 'chains';
 export type WorldMomentProfile =
+  | { kind: 'surface'; movement: SurfaceMotion; material: SurfaceMaterial; reach: number; count: number; lift?: number }
   | { kind: 'sign'; subject: IconSubject; material: BurstMotif; motion: Motion }
   | { kind: 'fleck'; material: BurstMotif; motion: Motion }
   | { kind: 'trail'; material: BurstMotif; motion: Motion }
@@ -16,6 +19,11 @@ const trail = (material: BurstMotif, motion: Motion): WorldMomentProfile => ({ k
 const rim = (material: BurstMotif): WorldMomentProfile => ({ kind: 'rim', material });
 const area = (motif: BurstMotif, motion: Motion, echo: BurstMotif): WorldMomentProfile =>
   ({ kind: 'area', burst: { motif, motion, echo, count: 5 } });
+
+const surface = (movement: SurfaceMotion, material: SurfaceMaterial, reach: number, count = 5, lift = 0): WorldMomentProfile =>
+  ({ kind: 'surface', movement, material, reach, count, lift });
+
+export const WARD_LINK_TRAVEL = 21;
 
 /** Seconds from the latch releasing to the leaf resting, lever settling, or last fragment falling. */
 export const DOOR_MOTION_SECONDS = { open: 0.38, broken: 0.52, pull: 0.32 } as const;
@@ -60,7 +68,7 @@ export const WORLD_MOMENTS = {
   plinthSanctified: sign('sun', 'rays', 'out'),
   ritualCleared: sign('censer', 'rays', 'out'),
   hoardStirs: sign('beetle', 'sparks', 'out'),
-  scuttlerHoard: sign('beetle', 'rays', 'out'),
+  scuttlerHoard: surface('scatter','facets',22,7),
   casketStrap: fleck('blades', 'out'),
   casketOpens: sign('coffin', 'cracks', 'out'),
   waystoneChip: fleck('sparks', 'out'),
@@ -68,20 +76,20 @@ export const WORLD_MOMENTS = {
   waystoneGift: sign('prism', 'runes', 'in'),
   hearthCold: fleck('steam', 'out'),
   hearthGift: sign('ember', 'rays', 'out'),
-  hearthAmbush: sign('ember', 'flame', 'out'),
+  hearthAmbush: surface('scatter','flame',23,6,22),
   cageLink: fleck('shields', 'out'),
   captiveFreed: sign('wisp', 'souls', 'out'),
-  captiveLoose: sign('claws', 'teeth', 'out'),
+  captiveLoose: surface('unshackle','chains',45,4),
   carrionTakesFlight: sign('wings', 'steam', 'out'),
   stillBottled: sign('chalice', 'chimes', 'in'),
-  stillVapor: fleck('steam', 'out'),
+  stillVapor: surface('vapor','steam',14,4,21),
   brewCinder: area('flame', 'out', 'sparks'),
   brewQuicksilver: sign('feather', 'ice', 'out'),
   brewIronbark: sign('shield', 'shields', 'in'),
-  bladeHoned: fleck('sparks', 'out'),
+  bladeHoned: surface('scatter','sparks',16,5,22),
   bladeQuenched: sign('hammer', 'ice', 'out'),
-  bladeOiled: sign('flame', 'flame', 'in'),
-  rackGlint: fleck('blades', 'out'),
+  bladeOiled: surface('draw','flame',15,4,22),
+  rackGlint: surface('scatter','blades',12,2,22),
   chalicePaid: sign('chalice', 'blood', 'in'),
   chaliceRefused: fleck('blood', 'in'),
   chaliceAvatar: sign('skull', 'blood', 'out'),
@@ -144,6 +152,7 @@ export const WORLD_MOMENTS = {
   tentacleGraft: sign('tentacle', 'spores', 'out'),
   eldritchBirth: sign('egg', 'teeth', 'out'),
   growthLash: trail('teeth', 'out'),
+  thicketBloom: surface('vapor', 'petals', 15, 4),
   thicketMend: trail('petals', 'out'),
   tentacleLash: trail('blood', 'out'),
   mawReels: trail('teeth', 'in'),
@@ -156,8 +165,8 @@ export const WORLD_MOMENTS = {
   demonBreach: sign('demon', 'flame', 'out'),
   demonRain: fleck('flame', 'out'),
   demonGate: sign('portal', 'flame', 'out'),
-  sealBroken: sign('brokenShield', 'sparks', 'out'),
-  wardFalls: sign('crown', 'shields', 'out'),
+  sealBroken: surface('scatter', 'facets', 38, 7),
+  wardFalls: surface('unshackle', 'chains', WARD_LINK_TRAVEL, 6),
   crowdCalled: sign('trumpet', 'chimes', 'out'),
   crusadeMarch: sign('banner', 'rays', 'out'),
   patientZero: sign('plague', 'spores', 'out'),
@@ -256,7 +265,7 @@ export const WORLD_MOMENTS = {
   stageBanks: sign('capacitor', 'sparks', 'out'),
   delayedCast: sign('splitHourglass', 'runes', 'out'),
   summonReforms: sign('familiar', 'souls', 'in'),
-  harvestBreak: sign('pick', 'cracks', 'out'),
+  harvestBreak: surface('scatter', 'stoneChips', 20, 5, 15),
   oreChips: fleck('sparks', 'out'),
   hollowRevealed: sign('stoneSill', 'cracks', 'out'),
   annexRevealed: sign('stoneSill', 'rays', 'out'),

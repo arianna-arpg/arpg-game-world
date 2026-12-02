@@ -93,3 +93,19 @@ renderer bypass.
 This census guards against missing bodies and weapon rendering routes.
 It does not claim that every possible support combination, effect, terrain
 or future piece of content has been manually inspected.
+
+### Reproduce the 56 open trigger encounters
+
+From the repository root in PowerShell, run:
+
+```powershell
+$env:SKILL_COVERAGE_REPORT = Join-Path $PWD 'balance/reports/effect-trigger-closure.html'
+node balance/skill-impact-ui.cjs --targets balance/encounterTriggerIds.json --effect-list
+```
+
+The searchable report lets you show or hide each effect in the same frame.
+Verification brackets the effect’s draw call and checks the pixels that survive
+the final scene composition. The encounter description records
+any supplied conditions, replacement art, or extension callback. The same run
+checks the placement of delayed attacks, seal releases, thicket healing, and
+guard rendering on a second client with current and older snapshots.

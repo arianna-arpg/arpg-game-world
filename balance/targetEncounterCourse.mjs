@@ -2,6 +2,7 @@
 import { arena, prepareSkill } from './skillVisualFixture';
 import { preparePreviewFaces } from './previewAbilityFaces.mjs';
 import { combinedEncounters } from './targetEncounterFollowups.mjs';
+import { triggerEncounters } from './triggerEncounters.mjs';
 import { passiveLoadout, extendedLoadout } from './passiveEncounterLoadouts.mjs';
 import { SKILLS } from '../src/data/skills';
 import { PASSIVE_NODES } from '../src/data/passives';
@@ -49,6 +50,44 @@ import { drawProcHud } from '../src/render/vis/procCueLayer';
 
 const rows=new Map(), voices=new Map(), choices=new Map(), ownSkills=new Map();
 let renderer, references, tile;
+let captureWitnesses=false, lastWitness;
+function keepWitness(w,f) {
+  const flashes=w.flashes,clock=Object.getOwnPropertyDescriptor(performance,'now');
+  const draw=renderer.drawTerrainFlash;
+  const crop=document.createElement('canvas');crop.width=280;crop.height=190;
+  const ctx=crop.getContext('2d',{willReadFrequently:true});
+  function capture() {
+    const restore=seedGlobalRandom(180);
+    try{renderer.render(w);}finally{restore();}
+    const src=renderer.ctx.canvas, at=renderer.toScreen(f.pos);
+    const x=Math.max(0,Math.min(src.width-crop.width,Math.round(at.x-crop.width/2)));
+    const y=Math.max(0,Math.min(src.height-crop.height,Math.round(at.y-crop.height/2)));
+    ctx.drawImage(src,x,y,crop.width,crop.height,0,0,crop.width,crop.height);
+    return ctx.getImageData(0,0,crop.width,crop.height).data;
+  }
+  try{
+    const now=performance.now();
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>now});
+    // Keep the event's scene lighting in both frames so a light cast onto an
+    // opaque actor cannot earn credit for a symbol concealed behind that actor.
+    if(f.mechanicLink||f.lightning)w.flashes=flashes.filter(other=>other!==f);
+    else renderer.drawTerrainFlash=function(obj,world){if(obj!==f)return draw.call(this,obj,world);};
+    capture();const before=capture(), control=crop.toDataURL('image/webp',.95);
+    const repeated=capture();
+    w.flashes=flashes;
+    renderer.drawTerrainFlash=draw;
+    const after=capture();
+    let visible=0;
+    const delta=(a,b,i)=>Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]));
+    for(let i=0;i<after.length;i+=4)if(delta(after,before,i)-delta(repeated,before,i)>=12)visible++;
+    lastWitness={frame:crop.toDataURL('image/webp',.95),control,zone:w.zone.id};
+    return visible;
+  }finally{
+    w.flashes=flashes;
+    renderer.drawTerrainFlash=draw;
+    if(clock)Object.defineProperty(performance,'now',clock);else delete performance.now;
+  }
+}
 const key=(group,id)=>group+'/'+id;
 const allSkills=()=>Object.values(SKILLS);
 const artSamples=new WeakSet();
@@ -104,22 +143,44 @@ function witness(w,f) {
   // A QA camera may inspect a distant source. Its view must never grant a
   // camera-dependent combat bonus or move the usable viewport for one trial.
   w.publishViewFrame=()=>{};
-  try {renderer.render(w);} finally {if(f.mechanicLink||f.lightning)delete flashes[Symbol.iterator];restore();w.publishViewFrame=publish;w.couchConfine=confine;renderer.worldOnly=mode;renderer.directorFocus=focus;renderer.drawTerrainFlash=prior;}
+  try {
+    renderer.render(w);
+    if(captureWitnesses&&changed>=8){
+      renderer.drawTerrainFlash=prior;
+      if(f.mechanicLink||f.lightning)delete flashes[Symbol.iterator];
+      changed=keepWitness(w,f);
+    }
+  } finally {if(f.mechanicLink||f.lightning)delete flashes[Symbol.iterator];restore();w.publishViewFrame=publish;w.couchConfine=confine;renderer.worldOnly=mode;renderer.directorFocus=focus;renderer.drawTerrainFlash=prior;}
   if (changed>=8) artSamples.add(f);
   return changed;
+}
+function witnessAnimation(w,f) {
+  const atEmission=witness(w,f);
+  if(!captureWitnesses||atEmission>=8||!(f.maxLife>0)||artSamples.has(f))return atEmission;
+  const original=f.life;
+  try{
+    for(const fraction of [.72,.42]){
+      f.life=f.maxLife*fraction;
+      const n=witness(w,f);
+      if(n>=8){lastWitness.sampleAge=Math.round(100*(1-fraction));return n;}
+    }
+    return 0;
+  }finally{f.life=original;}
 }
 function collect(w,label,configured=false) {
   for (const f of w.flashes) {
     const row=voices.get(f.fx);
     if (!row || ['Combat frame','Encounter replay'].includes(row.state) || (configured && ['Configured encounter','Shared combat phase'].includes(row.state))) continue;
-    let n=witness(w,f),sampled=false;
-    if(n<8 && (!row.state||row.state==='Owner unobserved') && f.maxLife>0 && f.life===f.maxLife){
+    let n=captureWitnesses?witnessAnimation(w,f):witness(w,f);
+    let sampled=captureWitnesses&&n>=8&&lastWitness.sampleAge!==undefined;
+    if(!captureWitnesses&&n<8 && (!row.state||row.state==='Owner unobserved') && f.maxLife>0 && f.life===f.maxLife){
       const life=f.life;
       try{f.life=life*.72;n=witness(w,f);sampled=n>=8;}finally{f.life=life;artSamples.delete(f);}
     }
     if (n>=8) {
+      if(captureWitnesses)Object.assign(row,lastWitness,{pixels:n});
       row.state=configured?'Configured encounter':sampled?'Emitted animation':'Combat frame';
-      row.detail=label+' · '+n+' pixels changed when the game drew this effect.'+(sampled?' The real event was captured at emission and sampled 28% into its animation.':'');
+      row.detail=label+' · '+n+' pixels changed when the game drew this effect.'+(sampled?' The emitted effect was sampled '+(captureWitnesses?lastWitness.sampleAge:28)+'% into its animation.':'');
     }
   }
 }
@@ -1106,6 +1167,7 @@ function describeVoice(row) {
   row.appearance=[...new Set(shapes.map(words)),motion,profile.layout].filter(Boolean).join(' · ');
 }
 export function start(targets,refs,previous,scope) {
+  captureWitnesses=scope==='effect-list';
   __game.account().ledger.prologue_lived=1;__game.devStartRun('warrior');__game.ui.hideAll();__game.hold(true);
   renderer=__game.renderer;references=refs;
   const canvas=document.createElement('canvas');canvas.width=160;canvas.height=100;tile=canvas.getContext('2d',{willReadFrequently:true});
@@ -1144,7 +1206,8 @@ export function run(group,ids) {
       else if(group==='Enemy encounters')actor(id);
       else if(group==='Expedition events'){eventPalette(id);if(/^(Extraction|Borough)/.test(id))eventPalette(id,'overrun');}
       else if(group==='Encounter interactions')specialOwners();
-      else if(group==='Combined encounters')combinedEncounters({collect,ticks,voices,witness});
+      else if(group==='Combined encounters')combinedEncounters({collect,ticks,voices,witness:witnessAnimation,keep:(row,n)=>{if(captureWitnesses)Object.assign(row,lastWitness,{pixels:n});}});
+      else if(group==='Trigger encounters')triggerEncounters({collect,ticks,voices,witness,keep:(row,n)=>Object.assign(row,lastWitness,{pixels:n})});
       else {
         const row=rows.get(key(group,id)),prior=row?.state==='Encounter calculation'?{...row}:undefined;
         passive(group,id);

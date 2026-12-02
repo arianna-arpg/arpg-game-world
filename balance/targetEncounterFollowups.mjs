@@ -39,7 +39,7 @@ function prepare(){
   enemy.sheet.setSource('course-target',[mod('evasion','override',0),mod('blockChance','override',0)]);
   return fight;
 }
-export function combinedEncounters({collect,ticks,voices,witness}){
+export function combinedEncounters({collect,ticks,voices,witness,keep}){
   for(const active of [false,true]){
     const {w,p,enemy}=prepare();
     const name=active?grant(w,'harmonyPower',.05):'Unallocated';
@@ -153,7 +153,7 @@ export function combinedEncounters({collect,ticks,voices,witness}){
     const {w,p,enemy}=prepare(),fx=def.effects.find(f=>f.type===type),status=fx.status??'poison',donor=id==='ruptureBank'?enemy:p;
     donor.applyStatus(status,20,1,p.name,{casterId:p.id});w.resolveHit(p,makeSkillInstance(def),enemy);
     const receipt=w.flashes.find(f=>id==='ruptureBank'?f.statusRelease:f.mechanicLink?.kind==='transfusionTransfer');
-    if(receipt){const n=witness(w,receipt);if(n>=8 && row.state!=='Combat frame')Object.assign(row,{state:'Superseded combat art',detail:def.name+' produced '+(receipt.fx??receipt.mechanicLink?.kind)+' ('+n+' changed pixels). The released status or transfer link carries the real effect.'});}
+    if(receipt){const n=witness(w,receipt);if(n>=8 && row.state!=='Combat frame'){keep?.(row,n);Object.assign(row,{state:'Superseded combat art',detail:def.name+' produced '+(receipt.fx??receipt.mechanicLink?.kind)+' ('+n+' changed pixels). The released status or transfer link carries the real effect.'});}}
   }
   for(const funded of [false,true]){
     const {w,p,enemy}=prepare(),retaliation=makeSkillInstance(SKILLS.pain_hounds);
@@ -502,7 +502,7 @@ export function combinedEncounters({collect,ticks,voices,witness}){
       if(!row||['Combat frame','Encounter replay'].includes(row.state))continue;
       const start=w.flashes.length;call();
       const event=w.flashes.slice(start).find(f=>f.fx===key);
-      if(event){const n=witness(w,event);if(n>=8)Object.assign(row,{state:'Extension callback',detail:'The production '+id+' callback with no art override changed '+n+' combat-frame pixels. A shipped encounter requesting this default has yet to be observed.'});}
+      if(event){const n=witness(w,event);if(n>=8){keep?.(row,n);Object.assign(row,{state:'Extension callback',detail:'The production '+id+' callback with no art override changed '+n+' combat-frame pixels. A shipped encounter requesting this default has yet to be observed.'});}}
     }
   }
 }

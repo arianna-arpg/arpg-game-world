@@ -252,7 +252,7 @@ export interface ActorW {
 export interface StatusW { ruptureFuse?: true; visual?: string; id: string; stacks: number; bk?: number; dot?: 1; rem?: number; statusDuration?: number; breakaway?: number; }
 export interface AuraW { c: string; r: number; sh: number; skillId?: string; }
 /** A cast in progress — the few fields the renderer's cast bar + guard arc read. */
-export interface CastW { motionId?: number; parryCue?: number;
+export interface CastW { poiseCap?: number; motionId?: number; parryCue?: number;
   damageTags?: import('../engine/stats').DamageType[];
   fg?: ForesightW;
   meleeReach?: import('../engine/meleeReach').MeleeReachCue;
@@ -948,6 +948,7 @@ function actorToW(a: Actor, world: World): ActorW {
     if (cs.channelTime !== undefined) cw.channelTime = cs.channelTime;
     if (cs.mode === 'guard') cw.parryCue = parryCueStrength(a);
     cw.guardReleaseCue = guardReleaseCue(a, world.time);
+    if (a.isChanneling()) cw.poiseCap = a.maxPoise();
     cw.castingCompletion = castingCompletion(a);
     cw.castingCue = castingCueOf(a);
     cw.focusBroken = cs.focusBroken;
@@ -1723,6 +1724,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     if (aw.st) for (const s of aw.st) a.statuses.push({ ruptureFuse: s.ruptureFuse, visual: s.visual, id: s.id, remaining: Number.isFinite(s.rem) ? s.rem! : 99, remainingKnown: Number.isFinite(s.rem), statusDuration: s.statusDuration, stacks: s.stacks, dps: 0, screenDot: s.dot ? true : undefined, sourceName: '', bankFrac: s.bk, breakaway: s.breakaway });
     const cast = castPose(pa?.cast, aw.cast, alpha);
     a.casting = cast ? ({
+      renderOnly: true, resolvedPoiseCap: cast.poiseCap,
       // THE VENT-RIDE's broil: the client's cast stub carries the column
       // radius as a leap delivery with a vent, so the roil layer reads one
       // shape on both sides of the wire.

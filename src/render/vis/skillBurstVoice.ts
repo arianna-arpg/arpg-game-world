@@ -2,6 +2,7 @@ import { SKILL_BURSTS, SKILL_BURST_STYLE as C, skillBurstVoice, type BurstMotif,
 import { registerEffectVoice, type EffectVoiceFlash } from './effectVoice';
 import { PROJECTILE_BURSTS, projectileBurstVoice, type ProjectileBurstProfile } from '../../data/projectileBursts';
 import { drawProjectileRupture } from './projectileRupture';
+import { drawBeastPrint } from './beastTracks';
 import { traceFlashFigure } from './aoeTrace';
 import { hash01, shade, withAlpha } from './color';
 
@@ -102,6 +103,16 @@ export function drawSkillMark(ctx: CanvasRenderingContext2D, motif: BurstMotif, 
       ctx.lineTo(-s * 0.4, s * 0.15); ctx.lineTo(s * 0.35, -s * 0.18);
       ctx.lineTo(s * 0.15, s * 0.45); ctx.lineTo(s, 0); ctx.stroke();
       break;
+    case 'facets':
+      ctx.moveTo(-s,0);ctx.lineTo(-s*.2,-s*.76);ctx.lineTo(s,0);
+      ctx.lineTo(s*.05,s*.67);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.moveTo(-s*.2,-s*.76);ctx.lineTo(s*.16,0);ctx.lineTo(s*.05,s*.67);ctx.stroke();break;
+    case 'tracks':
+      drawBeastPrint(ctx,0,0,0,s);break;
+    case 'stoneChips':
+      ctx.moveTo(-s,-s*.19);ctx.lineTo(-s*.37,-s*.63);ctx.lineTo(s*.62,-s*.37);
+      ctx.lineTo(s,s*.14);ctx.lineTo(s*.33,s*.61);ctx.lineTo(-s*.74,s*.48);ctx.closePath();ctx.fill();
+      ctx.moveTo(-s*.37,-s*.63);ctx.lineTo(-s*.09,s*.05);ctx.lineTo(s,s*.14);ctx.stroke();break;
     case 'steam':
       for (let j = -1; j <= 1; j++) {
         ctx.moveTo(-s, j * s * 0.45);

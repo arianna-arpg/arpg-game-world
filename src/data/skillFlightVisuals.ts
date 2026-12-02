@@ -27,6 +27,10 @@ export interface SkillFlightProfile {
   weaponPose?: WeaponFlightArt['weaponPose'];
 }
 export interface SkillFieldProfile {
+  /** Material left by the original delivery when an encounter or support gives it a field. */
+  imprint?: 'flight' | 'strike' | 'movement' | 'self' | 'presence' | 'target';
+  /** Authored concentric bands retained when a nova becomes a placed impact. */
+  rings?: number;
   /** Windblown crystals and landing splinters, shared by fields and their impacts. */
   blizzard?: { streaks: number; shards: number; wind: number };
   /** A vertical flame column above an honest circular ground footprint. */

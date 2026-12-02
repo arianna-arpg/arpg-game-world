@@ -1,5 +1,5 @@
 import { noteSupportFired, noteSupportStat } from './supportPresentation';
-import { DOOR_MOTION_SECONDS, worldMoment } from '../data/worldMoments';
+import { DOOR_MOTION_SECONDS, WARD_LINK_TRAVEL, worldMoment } from '../data/worldMoments';
 import { SKILL_REFUSAL_SEC, type SkillRefusalKind } from '../render/vis/skillRefusal';
 import { FrameArts, frameOf } from './frameArts';
 import { PERF_SLABS, SIM_SLAB_IDX, perfSlabsAddSim, perfSlabsSampleEntities } from './perfSlabs';
@@ -18086,9 +18086,17 @@ export class World {
     kin.life = Math.min(kin.life + amount, kin.maxLife());
     const col = eff.color ?? '#8ae0a8';
     this.text(kin.pos, '+' + Math.round(healed), col, 12);
+    const reach = dist(d.pos, kin.pos);
+    if (!eff.impactFx && reach <= kin.radius) {
+      // Underfoot, the entire path is behind the recipient. Let petals rise
+      // from its crown instead of drawing a zero-length healing tether.
+      this.flashes.push({ fx: worldMoment('thicketBloom'), recoveryCueTier: kin.tier,
+        pos: vec(kin.pos.x, kin.pos.y - kin.radius), radius: 15, color: col, life: .28, maxLife: .28 });
+      return;
+    }
     this.flashes.push({
       fx: eff.impactFx ?? worldMoment('thicketMend'), recoveryCueTier: d.tier,
-      pos: vec(d.pos.x, d.pos.y), radius: Math.max(1, dist(d.pos, kin.pos)), facing: angleTo(d.pos, kin.pos),
+      pos: vec(d.pos.x, d.pos.y), radius: Math.max(1, reach), facing: angleTo(d.pos, kin.pos),
       color: col, life: 0.22, maxLife: 0.22,
     });
   }
@@ -18410,7 +18418,9 @@ export class World {
     obs.xpValue = Math.max(obs.xpValue, 160);
     obs.pos = this.clampPos(this.farPoint(440, true), obs.radius);
     this.actors.push(obs);
-    this.flashes.push({ fx: worldMoment('observerArrives'), pos: vec(obs.pos.x, obs.pos.y), radius: 150, color: '#7fce6a', life: 0.8, maxLife: 0.8 });
+    // The crowned body draws over ground effects. Place its eye above the crown.
+    this.flashes.push({ fx: worldMoment('observerArrives'), pos: vec(obs.pos.x, obs.pos.y - obs.radius * 2.4 - 10),
+      recoveryCueTier: obs.tier, radius: 150, color: '#7fce6a', life: 0.8, maxLife: 0.8 });
     this.text(vec(obs.pos.x, obs.pos.y - 50), 'The Observer turns its gaze upon you.', '#7fce6a', 18);
   }
 
@@ -20162,7 +20172,8 @@ export class World {
     if (idx < 0) return;
     ward.seals.splice(idx, 1);
     seal.kind = `${ward.spec.doodadKind ?? 'ward_seal'}_broken`;
-    this.flashes.push({ fx: worldMoment('sealBroken'), pos: vec(seal.pos.x, seal.pos.y), radius: 90, color: '#ff9a50', life: 0.6, maxLife: 0.6 });
+    this.flashes.push({ fx: worldMoment('sealBroken'), pos: vec(seal.pos.x, seal.pos.y), radius: seal.radius + 12,
+      recoveryCueTier: seal.tier ?? 0, color: '#ff9a50', life: 0.6, maxLife: 0.6 });
     // The seal's guard answers the break.
     const guards = ward.spec.guards;
     if (guards) {
@@ -20188,8 +20199,9 @@ export class World {
     const boss = ward.boss;
     this.arenaWard = null;
     this.notice(ward.spec.announceAll ?? 'The last seal breaks — the warded one manifests!', '#ffd700', 18, 'events');
-    this.flashes.push({ fx: worldMoment('wardFalls'), pos: vec(this.player.pos.x, this.player.pos.y), radius: 170, color: '#ff6a3a', life: 0.9, maxLife: 0.9 });
     const manifested = this.spawnArenaBoss(boss);
+    if (manifested) this.flashes.push({ fx: worldMoment('wardFalls'), pos: { ...manifested.pos }, radius: manifested.radius + WARD_LINK_TRAVEL,
+      recoveryCueTier: manifested.tier, color: '#efbb73', life: 0.9, maxLife: 0.9 });
     if (this.arenaCrowd) this.arenaCrowd.bossId = manifested?.id ?? null; // the stands turn to watch
   }
 
