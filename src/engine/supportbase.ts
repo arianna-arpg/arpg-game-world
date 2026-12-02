@@ -83,16 +83,26 @@ export interface SupportRollBase {
    *  Multistrike shape): the rows' rolled modifiers are the whole payload
    *  and no executor runs. */
   kind?: 'spawn';
+  /** Synthetic test override while `SUPPORTBASE_CFG.enabled` is false. */
+  forceEnabled?: boolean;
   axes: SupportRollAxis[];
 }
 
 export const SUPPORTBASE_CFG = {
+  /** Master switch: disabled while the 2-gem prototype awaits full endgame
+   *  expansion & UI normalization. While false, chassis gems mint clean and
+   *  evaluate deterministically on their canonical rows[0] spec. */
+  enabled: false as boolean,
   spawn: {
     /** Seconds a vein-born body serves (× the keeper's effectDuration,
      *  folded by birthAt's instance-less lane). */
     duration: 12,
   },
-} as const;
+};
+
+export function supportBaseActive(base?: SupportRollBase): base is SupportRollBase {
+  return !!base && (SUPPORTBASE_CFG.enabled || !!base.forceEnabled);
+}
 
 /** Draw one cut: a weighted row per axis. `rand` defaults to the ambient
  *  stream — vendor mints call under the foreordained shelf's seeded swap,
@@ -127,10 +137,11 @@ export function canonicalVein(base: SupportRollBase): SupportRolled {
 export function resolveVein(
   base: SupportRollBase, rolled?: SupportRolled,
 ): Record<string, SupportRollRow> {
+  const activeRolled = supportBaseActive(base) ? rolled : undefined;
   const out: Record<string, SupportRollRow> = {};
   for (const ax of base.axes) {
     if (!ax.rows.length) continue;
-    const want = rolled?.[ax.id];
+    const want = activeRolled?.[ax.id];
     out[ax.id] = ax.rows.find(r => r.id === want) ?? ax.rows[0];
   }
   return out;
@@ -195,6 +206,6 @@ export function mintSupportInstance(
 ): SupportInstance {
   return {
     def, level,
-    ...(def.rollBase ? { rolled: rollVein(def.rollBase, rand) } : {}),
+    ...(supportBaseActive(def.rollBase) ? { rolled: rollVein(def.rollBase, rand) } : {}),
   };
 }

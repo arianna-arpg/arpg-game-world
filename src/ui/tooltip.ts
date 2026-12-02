@@ -17,6 +17,7 @@
 // ---------------------------------------------------------------------------
 
 import { nearestTreeTarget } from './treeProximity';
+import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { clearTooltipInspection } from './inspectableTooltips';
 import { inspectionEnabled, matchesItemInspectionKey, keyboardInspection, onInspectionChange, syncInspectHost } from './inspectionMode';
 import { enableTooltipMove, type TooltipPosition } from './tooltipMove';
@@ -75,7 +76,63 @@ let movedCard: TooltipPosition | undefined;
 let lastTipLeft = NaN, lastTipTop = NaN;
 let lastTipHtml = '';
 let tipScrolled = false;
+let tipAutoScrollRaf = 0;
+let tipAutoScrollStart = 0;
+let tipAutoScrollDist = 0;
 const scrollObservedTips = new WeakSet<HTMLElement>();
+
+function stopTipAutoScroll(tip: HTMLElement | null, resetTop = true): void {
+  if (tipAutoScrollRaf) {
+    window.cancelAnimationFrame(tipAutoScrollRaf);
+    tipAutoScrollRaf = 0;
+  }
+  tipAutoScrollDist = 0;
+  if (!tip) return;
+  if (tip.hasAttribute('data-auto-overflow')) tip.removeAttribute('data-auto-overflow');
+  if (resetTop && tipScrolled) {
+    tip.scrollTop = 0;
+    tipScrolled = false;
+  }
+}
+
+function syncTipAutoScroll(tip: HTMLElement): void {
+  if (tip.classList.contains('hidden') || tip.classList.contains('tt-interactive')
+    || tip.classList.contains('tt-beside-picker')
+    || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) {
+    stopTipAutoScroll(tip, false);
+    return;
+  }
+  const dist = tip.scrollHeight - tip.clientHeight;
+  if (dist < 2) {
+    stopTipAutoScroll(tip, true);
+    return;
+  }
+  if (tip.getAttribute('data-auto-overflow') !== 'true') tip.setAttribute('data-auto-overflow', 'true');
+  if (tipAutoScrollRaf && Math.abs(dist - tipAutoScrollDist) < 2) return;
+  if (tipAutoScrollRaf) window.cancelAnimationFrame(tipAutoScrollRaf);
+  tipAutoScrollDist = dist;
+  tipAutoScrollStart = performance.now();
+  const topHold = TIP_CFG.hudScrollTopMs;
+  const travel = Math.max(TIP_CFG.hudScrollMinTravelMs, (dist / TIP_CFG.hudScrollPxPerSec) * 1000);
+  const bottomHold = TIP_CFG.hudScrollBottomMs;
+  const resetMs = TIP_CFG.hudScrollFadeMs;
+  const cycle = topHold + travel + bottomHold + resetMs;
+  const tick = (now: number): void => {
+    if (tip.classList.contains('hidden') || tip.classList.contains('tt-interactive') || tip.classList.contains('tt-beside-picker')) {
+      stopTipAutoScroll(tip, false);
+      return;
+    }
+    const t = (now - tipAutoScrollStart) % cycle;
+    let nextTop = 0;
+    if (t < topHold) nextTop = 0;
+    else if (t < topHold + travel) nextTop = ((t - topHold) / travel) * tipAutoScrollDist;
+    else if (t < topHold + travel + bottomHold) nextTop = tipAutoScrollDist;
+    else nextTop = (1 - (t - topHold - travel - bottomHold) / resetMs) * tipAutoScrollDist;
+    tip.scrollTop = nextTop;
+    tipAutoScrollRaf = window.requestAnimationFrame(tick);
+  };
+  tipAutoScrollRaf = window.requestAnimationFrame(tick);
+}
 onInspectionChange(() => updateActiveMode?.());
 let heldCard = false;
 let leaveTimer = 0;
@@ -518,7 +575,8 @@ export function bindTooltips(
     lastTipTop = NaN;
     if (html !== lastTipHtml || !tip.firstChild) {
       lastTipHtml = html;
-      tip.innerHTML = html;
+      if (html.includes('data-ability-key=')) replaceAbilityPanelHtml(tip, html);
+      else tip.innerHTML = html;
     }
     syncInspectHost(tip);
     tip.classList.toggle('tt-linked-source', linkedSource);
@@ -537,6 +595,7 @@ export function bindTooltips(
       tip.scrollTop = 0;
       tipScrolled = false;
     }
+    syncTipAutoScroll(tip);
     activeTooltipOwner = owner;
     invalidateTipCache = () => {
       cachedTipW = 0; cachedTipH = 0;
@@ -582,6 +641,7 @@ export function bindTooltips(
       cancelLeave();
       if (!nextInteractive && (!el.isConnected || (!pointerOnAnchor && !el.matches(':hover,:focus-visible')))) { hide(); return; }
       if (nextInteractive === wasInteractive && !movedCard) return;
+      syncTipAutoScroll(tip);
       placedAnchor = null;
       placedInteractive = false;
       const knownW = nextInteractive ? interactiveTipW : normalTipW;
@@ -618,6 +678,7 @@ export function bindTooltips(
     placedInteractive = false;
     opts?.onAnchor?.(null);
     if (activeTooltipOwner === owner) {
+      stopTipAutoScroll(tip);
       tip.classList.add('hidden');
       activeTooltipOwner = null;
       updateActiveMode = undefined;

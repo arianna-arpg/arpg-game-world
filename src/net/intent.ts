@@ -112,9 +112,11 @@ export type MetaAction =
   | { t: 'pickTreeNode'; skillId: string; nodeId: string }     // skill-mode tree: spend/replace the pick (World.pickTreeNode)
   | { t: 'untameCompanion'; actorId: number }                  // the Tracker's release counter
   | { t: 'companionStance'; skillId?: string; stance?: string } // THE STANCE SHIFT (engine/companionStances.ts): cycle (or set) one bond's conduct, or every bond on the bar when no skill is named
-  | { t: 'socket'; uid: number; skillId: string }              // bag support item → skill socket
-  | { t: 'unsocketBagSkill'; uid: number; socket: number }
-  | { t: 'unsocket'; skillId: string; socket: number }         // socket → bag item (needs room)
+  | { t: 'socket'; uid: number; skillId: string; socket?: number } // bag support item → skill socket (or swap at socket)
+  | { t: 'moveSocket'; fromSkillId: string; fromSocket: number; toSkillId: string; toSocket: number } // socket → socket (reorder, move, or swap)
+  | { t: 'transferBagSupport'; uid: number; bagSocket: number; skillId: string; socket: number } // stored bag art socket → active art socket
+  | { t: 'unsocketBagSkill'; uid: number; socket: number; x?: number; y?: number }
+  | { t: 'unsocket'; skillId: string; socket: number; x?: number; y?: number } // socket → bag item (needs room)
   | { t: 'allocate'; nodeId: string; optionId?: string } // optionId: choice-node pick (data/passiveChoices.ts)
   | { t: 'refundPassive'; nodeId: string } // Font service: return a connected node's original points
   | { t: 'rotateStarRing'; band: 'middle' | 'outer'; delta: -1 | 1 } // Star Astrolabe: rotate Middle or Outer passive ring 40°

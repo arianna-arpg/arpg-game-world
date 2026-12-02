@@ -27,7 +27,7 @@ import type { World } from '../src/engine/world';
 import type { Actor } from '../src/engine/actor';
 import { instanceMods, makeSkillInstance, supportFitsInst, type SkillInstance, type SupportInstance } from '../src/engine/skills';
 import {
-  canonicalVein, mintSupportInstance, resolveVein, rollVein, spawnVeinOf, veinLines, veinMechanisms,
+  canonicalVein, mintSupportInstance, resolveVein, rollVein, spawnVeinOf, SUPPORTBASE_CFG, veinLines, veinMechanisms,
 } from '../src/engine/supportbase';
 import { packSupportGemPayload, makeSupportGemItem, supportOfGemItem } from '../src/engine/gemitems';
 import { MONSTERS } from '../src/data/monsters';
@@ -61,6 +61,16 @@ const hit = (w: World, inst: SkillInstance, dummy: Actor, n = 1): void => {
 };
 const VEIN = SUPPORTS.teeming_vein;
 const BASE = VEIN.rollBase!;
+
+// Default live posture: dormant until endgame rollout, folding cleanly on canonical rows[0].
+{
+  check('dormant default: SUPPORTBASE_CFG.enabled starts false and mints clean instances',
+    SUPPORTBASE_CFG.enabled === false
+    && mintSupportInstance(VEIN, 1, () => 0.99).rolled === undefined
+    && resolveVein(SUPPORTS.multistrike.rollBase!, { strikes: 'one', tempo: 'leaden' }).strikes.id === 'two'
+    && resolveVein(SUPPORTS.multistrike.rollBase!, { strikes: 'one', tempo: 'leaden' }).tempo.id === 'clean');
+}
+SUPPORTBASE_CFG.enabled = true;
 
 // ------------------------------------------------------------- the vein
 {

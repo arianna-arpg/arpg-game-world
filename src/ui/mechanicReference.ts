@@ -1,6 +1,6 @@
 import { formatModLine, type ModLineDef } from '../engine/items';
 import type { SkillDef, SupportDef } from '../engine/skills';
-import { resolveVein, type SupportRolled } from '../engine/supportbase';
+import { resolveVein, supportBaseActive, type SupportRolled } from '../engine/supportbase';
 import type { Modifier } from '../engine/stats';
 import { SEATED_CAT_BY_STAT } from '../data/sheet';
 import { mechanicAliases, mechanicTitle, mechanicTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth } from '../meta/mechanics';
@@ -350,7 +350,7 @@ export function supportDescription(def: SupportDef): string {
 }
 
 export function supportRollHtml(def: SupportDef, rolled?: SupportRolled): string {
-  if (!def.rollBase) return '';
+  if (!supportBaseActive(def.rollBase)) return '';
   return Object.values(resolveVein(def.rollBase,rolled)).map(row =>
     '<div style="color:#c8b06a">◈ '+linkedDescription(row.line,modifierTopics(row.mods ?? []))+'</div>').join('');
 }

@@ -8,7 +8,10 @@ const fullRack = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', '
  { cwd: path.resolve(__dirname, '..'), env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' }));
 const scratch = makeTempDir('hollow-build-panels-');
 app.setPath('userData', path.join(scratch,'profile'));
+app.disableHardwareAcceleration();
+app.commandLine.appendSwitch('disable-gpu');
 const dir = path.join(__dirname, 'reports');
+fs.mkdirSync(dir, { recursive: true });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 app.whenReady().then(async () => {
  const server = await startGameServer({ root: path.resolve(__dirname, '..', process.env.HOLLOW_WAKE_QA_DIST || 'dist'), savesDir: path.join(scratch,'saves') });
@@ -183,6 +186,158 @@ app.whenReady().then(async () => {
   assert.equal(await js(`__game.world().localSeat.actor.skills[7]?.def.id`),drag.id);
   assert.deepEqual(await js(`[...document.querySelectorAll('#skills-panel .skill-entry[data-skill-id]')].map(e=>e.dataset.skillId)`),
    await js(`__game.world().localSeat.actor.skills.filter(Boolean).map(s=>s.def.id)`));
+  // Direct rack-tile inscription socketing + normalized consolidated Art & Inscription hovers.
+  const insSetup = await js(`(()=>{
+   const w=__game.world(), seat=w.localSeat, hero=w.seatHero(seat);
+   for(const f of ['unlock_all_gems','vendor_gems','brandt_sell_supports']) w.account.features.add(f);
+   const cleaveMem=seat.meta.items.find(i=>i.gem?.kind==='skill'&&i.gem.skillId==='cleave');
+   if(cleaveMem) w.learnSkill(cleaveMem.uid,seat,0);
+   const target=hero.skills[0];
+   if(!target.sockets.includes(null)) target.sockets.push(null);
+   const pool=w.supportDropPool(100);
+   const fit=pool.find(d=>d.id==='brutality') || pool[0];
+   const graftDef=pool.find(d=>d.id!==fit.id) || fit;
+   const bagItem=w.grantSupportGemItem(seat,{def:fit,level:2});
+   __game.ui.refreshInventory();
+   const tile=document.querySelector('#inventory [data-tip="item"][data-item-uid="'+bagItem.uid+'"]');
+   tile.scrollIntoView({block:'nearest'});
+   const rackSeat=document.querySelector('#skills-panel [data-drop="rackSeat:0"]');
+   const tr=tile.getBoundingClientRect(), rr=rackSeat.getBoundingClientRect();
+   return {uid:bagItem.uid, skillId:target.def.id, supName:fit.name, supDesc:fit.description,
+    graftId:graftDef.id, graftName:graftDef.name, graftDesc:graftDef.description,
+    from:{x:Math.round(tr.x+tr.width/2),y:Math.round(tr.y+tr.height/2)},
+    to:{x:Math.round(rr.x+12),y:Math.round(rr.y+35)}};
+  })()`);
+  win.webContents.sendInputEvent({type:'mouseMove',...insSetup.from});
+  win.webContents.sendInputEvent({type:'mouseDown',...insSetup.from,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseMove',...insSetup.to}); await wait(80);
+  win.webContents.sendInputEvent({type:'mouseUp',...insSetup.to,button:'left',clickCount:1}); await wait(180);
+  const afterRackSocket = await js(`(()=>{
+   const w=__game.world(), hero=w.seatHero(w.localSeat), target=hero.skills[0];
+   const graftDef=w.supportDropPool(100).find(d=>d.id===${JSON.stringify(insSetup.graftId)});
+   target.grafts=[{def:graftDef,level:3}];
+   __game.ui.refreshInventory();
+   const rackSeat=document.querySelector('#skills-panel [data-drop="rackSeat:0"]');
+   return {
+    socketedName:target.sockets.find(Boolean)?.def.name ?? null,
+    filledPips:rackSeat.querySelectorAll('.rack-pip.is-filled').length,
+    graftPips:rackSeat.querySelectorAll('.rack-pip.is-graft').length,
+    hotbarMeta:__game.ui.hotbarSkillTooltip(hero,target).meta,
+    panelMeta:__game.ui.skillTooltip(target.def.id,false,w.localSeat).meta
+   };
+  })()`);
+  assert.equal(afterRackSocket.socketedName, insSetup.supName);
+  assert(afterRackSocket.filledPips >= 1 && afterRackSocket.graftPips === 1, 'Rack tile displays filled socket and graft pips');
+  assert(afterRackSocket.hotbarMeta.includes('Linked inscriptions') && afterRackSocket.panelMeta.includes('Linked inscriptions'));
+  const rackHoverText = await hover('#skills-panel [data-drop="rackSeat:0"]');
+  assert(rackHoverText.includes('Linked inscriptions') && rackHoverText.includes(insSetup.supName) && rackHoverText.includes('Lv 2') && rackHoverText.includes(insSetup.supDesc));
+  assert(rackHoverText.includes(insSetup.graftName) && rackHoverText.includes('Lv 3') && rackHoverText.includes('Graft') && rackHoverText.includes(insSetup.graftDesc));
+  const rowHoverText = await hover(`.skill-entry[data-skill-id="${insSetup.skillId}"] .name`);
+  assert(rowHoverText.includes('Linked inscriptions') && rowHoverText.includes(insSetup.supName) && rowHoverText.includes(insSetup.supDesc));
+  assert(rowHoverText.includes(insSetup.graftName) && rowHoverText.includes(insSetup.graftDesc));
+  // Individual socketed-inscription chip hover still takes precedence and yields back to the Art card.
+  const chipHoverText = await hover(`.skill-entry[data-skill-id="${insSetup.skillId}"] [data-tip="socketed-support"]`);
+  assert(chipHoverText.includes(`${insSetup.supName} · Lv 2`) && chipHoverText.includes(insSetup.supDesc) && !chipHoverText.includes('Linked inscriptions'));
+  const returnArtText = await hover(`.skill-entry[data-skill-id="${insSetup.skillId}"] .tags`);
+  assert(returnArtText.includes('Linked inscriptions') && returnArtText.includes(insSetup.supName));
+  await js(`(()=>{const target=__game.world().seatHero(__game.world().localSeat).skills[0]; delete target.grafts; __game.ui.refreshInventory();})()`);
+  // 1) Dormant Support Base: Rapid Reprise (multistrike) shows normalized prose with zero rolled-cut lines.
+  // 2) Full-Art Swap: dragging a bag inscription onto an occupied chip swaps them in one step.
+  // 3) Socket-to-Socket Drag: dragging a socketed chip onto another Art's chip cross-swaps directly, and dragging to bag unsockets.
+  const swapSetup = await js(`(()=>{
+   const w=__game.world(), seat=w.localSeat, hero=w.seatHero(seat), pool=w.supportDropPool(100);
+   const cleave=hero.skills[0];
+   if(cleave.sockets.length<2) cleave.sockets.push(null);
+   const msDef=pool.find(d=>d.id==='multistrike');
+   const fillerDef=pool.find(d=>d.id!=='brutality'&&d.id!=='multistrike'&&w.canSocketFitAt(cleave,1,{def:d,level:1}));
+   cleave.sockets[1]={def:fillerDef,level:1};
+   const msBag=w.grantSupportGemItem(seat,{def:msDef,level:4,rolled:{strikes:'one',tempo:'leaden'}});
+   const bagCardHtml=__game.ui.gemItemTooltip(msBag,seat,null).description;
+   __game.ui.refreshInventory();
+   const bagTile=document.querySelector('#inventory [data-tip="item"][data-item-uid="'+msBag.uid+'"]');
+   bagTile.scrollIntoView({block:'nearest'});
+   const chip0=document.querySelector('#skills-panel [data-drop="gemSlot:cleave:0"]');
+   chip0.scrollIntoView({block:'nearest'});
+   const br=bagTile.getBoundingClientRect(), cr=chip0.getBoundingClientRect();
+   return {
+    bagCardHtml,
+    cleaveFull:!cleave.sockets.includes(null),
+    from:{x:Math.round(br.x+br.width/2),y:Math.round(br.y+br.height/2)},
+    to:{x:Math.round(cr.x+8),y:Math.round(cr.y+cr.height/2)}
+   };
+  })()`);
+  assert.equal(swapSetup.cleaveFull, true, 'Cleave starts with all inscription slots full');
+  assert(swapSetup.bagCardHtml.includes('repeat twice') && !/extra strike|less attack speed|Cut once at the vein/i.test(swapSetup.bagCardHtml),
+   'Rapid Reprise omits dormant Support Base cut lines');
+  win.webContents.sendInputEvent({type:'mouseMove',...swapSetup.from});
+  win.webContents.sendInputEvent({type:'mouseDown',...swapSetup.from,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseMove',...swapSetup.to}); await wait(80);
+  win.webContents.sendInputEvent({type:'mouseUp',...swapSetup.to,button:'left',clickCount:1}); await wait(160);
+  const afterBagSwap = await js(`(()=>{
+   const w=__game.world(), seat=w.localSeat, hero=w.seatHero(seat), cleave=hero.skills[0];
+   const hsDef=w.skillDropPool(100).find(s=>s.id==='heavy_strike');
+   const hsInst={def:hsDef,level:5,rarity:'magic',sockets:[null]};
+   const brutalBag=seat.meta.items.find(i=>i.gem?.kind==='support'&&i.gem.supportId==='brutality');
+   hero.skills[1]=hsInst; seat.meta.knownSkills.set('heavy_strike',hsInst);
+   if(brutalBag) w.socketSupport(brutalBag.uid,'heavy_strike',seat,0);
+   __game.ui.refreshInventory();
+   const srcChip=document.querySelector('#skills-panel [data-drag="sockGem:cleave:0"]');
+   const dstChip=document.querySelector('#skills-panel [data-drop="gemSlot:heavy_strike:0"]');
+   srcChip.scrollIntoView({block:'nearest'}); dstChip.scrollIntoView({block:'nearest'});
+   const sr=srcChip.getBoundingClientRect(), dr=dstChip.getBoundingClientRect();
+   return {
+    cleaveSlot0:cleave.sockets[0]?.def.id ?? null,
+    hsSlot0:hsInst.sockets[0]?.def.id ?? null,
+    from:{x:Math.round(sr.x+8),y:Math.round(sr.y+sr.height/2)},
+    to:{x:Math.round(dr.x+8),y:Math.round(dr.y+dr.height/2)}
+   };
+  })()`);
+  assert.equal(afterBagSwap.cleaveSlot0, 'multistrike', 'Dropping bag inscription onto full Art chip swaps directly');
+  assert.equal(afterBagSwap.hsSlot0, 'brutality', 'Displaced inscription returned to bag and seated on Heavy Strike');
+  win.webContents.sendInputEvent({type:'mouseMove',...afterBagSwap.from});
+  win.webContents.sendInputEvent({type:'mouseDown',...afterBagSwap.from,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseMove',...afterBagSwap.to}); await wait(80);
+  win.webContents.sendInputEvent({type:'mouseUp',...afterBagSwap.to,button:'left',clickCount:1}); await wait(160);
+  const afterCrossSwap = await js(`(()=>{
+   const w=__game.world(), seat=w.localSeat, hero=w.seatHero(seat);
+   const srcChip=document.querySelector('#skills-panel [data-drag="sockGem:heavy_strike:0"]');
+   srcChip.scrollIntoView({block:'nearest'});
+   const freeCell=[...document.querySelectorAll('#inventory [data-bag-grid]:not([data-container-grid]) [data-cell]')].find(c=>{
+    const [cx,cy]=c.dataset.cell.split(':').map(Number);
+    return !seat.meta.items.some(it=>it.x===cx&&it.y===cy);
+   });
+   freeCell.scrollIntoView({block:'nearest'});
+   const sr=srcChip.getBoundingClientRect(), fr=freeCell.getBoundingClientRect();
+   return {
+    cleaveSlot0:hero.skills[0].sockets[0]?.def.id ?? null,
+    hsSlot0:hero.skills[1].sockets[0]?.def.id ?? null,
+    from:{x:Math.round(sr.x+8),y:Math.round(sr.y+sr.height/2)},
+    to:{x:Math.round(fr.x+fr.width/2),y:Math.round(fr.y+fr.height/2)}
+   };
+  })()`);
+  assert.equal(afterCrossSwap.cleaveSlot0, 'brutality', 'Cross-Art chip drag swapped Brutality onto Cleave');
+  assert.equal(afterCrossSwap.hsSlot0, 'multistrike', 'Cross-Art chip drag swapped Rapid Reprise onto Heavy Strike');
+  win.webContents.sendInputEvent({type:'mouseMove',...afterCrossSwap.from});
+  win.webContents.sendInputEvent({type:'mouseDown',...afterCrossSwap.from,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseMove',...afterCrossSwap.to}); await wait(80);
+  win.webContents.sendInputEvent({type:'mouseUp',...afterCrossSwap.to,button:'left',clickCount:1}); await wait(160);
+  assert.equal(await js(`__game.world().seatHero(__game.world().localSeat).skills[1].sockets[0]`), null, 'Dragging socketed chip to bag cell unsockets cleanly');
+  assert(await js(`__game.world().localSeat.meta.items.some(i=>i.gem?.kind==='support'&&i.gem.supportId==='multistrike')`), 'Unsocketed chip landed in bag');
+  // Twin gesture parity: plain single-click lift + single-click drop also moves a socketed chip cleanly.
+  const clickLiftPts = await js(`(()=>{
+   const src=document.querySelector('#skills-panel [data-drag="sockGem:cleave:0"]');
+   const dst=document.querySelector('#skills-panel [data-drop="gemSlot:heavy_strike:0"]');
+   src.scrollIntoView({block:'nearest'}); dst.scrollIntoView({block:'nearest'});
+   const sr=src.getBoundingClientRect(), dr=dst.getBoundingClientRect();
+   return {from:{x:Math.round(sr.x+8),y:Math.round(sr.y+sr.height/2)}, to:{x:Math.round(dr.x+dr.width/2),y:Math.round(dr.y+dr.height/2)}};
+  })()`);
+  win.webContents.sendInputEvent({type:'mouseMove',...clickLiftPts.from});
+  win.webContents.sendInputEvent({type:'mouseDown',...clickLiftPts.from,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseUp',...clickLiftPts.from,button:'left',clickCount:1}); await wait(60);
+  win.webContents.sendInputEvent({type:'mouseMove',...clickLiftPts.to});
+  win.webContents.sendInputEvent({type:'mouseDown',...clickLiftPts.to,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseUp',...clickLiftPts.to,button:'left',clickCount:1}); await wait(120);
+  assert.equal(await js(`__game.world().seatHero(__game.world().localSeat).skills[1].sockets[0]?.def.id`), 'brutality', 'Click-lift also transfers socketed chip alongside press-and-drag');
   await js(`document.querySelector('#tooltip').classList.add('hidden'); void 0`);
   fs.writeFileSync(path.join(dir,'build-panels-skills.png'),(await win.webContents.capturePage()).toPNG());
   await js(`document.querySelector('[data-passiveflap]').click(); void 0`); await wait(100);

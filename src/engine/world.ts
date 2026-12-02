@@ -2037,9 +2037,18 @@ function isValidMetaAction(a: MetaAction): boolean {
     // socket-in, and the loose level-up all address the wrapper by uid.
     case 'learn': return isIdx(a.uid) && (a.slot === undefined || isIdx(a.slot));
     case 'levelSupportInv': return isIdx(a.uid);
-    case 'unsocketBagSkill': return isIdx(a.uid) && isIdx(a.socket);
-    case 'socket': return isIdx(a.uid) && isStr(a.skillId);
-    case 'levelSupportSocket': case 'unsocket': return isStr(a.skillId) && isIdx(a.socket);
+    case 'unsocketBagSkill':
+      return isIdx(a.uid) && isIdx(a.socket)
+        && ((a.x === undefined && a.y === undefined) || (isIdx(a.x) && isIdx(a.y)));
+    case 'transferBagSupport':
+      return isIdx(a.uid) && isIdx(a.bagSocket) && isStr(a.skillId) && isIdx(a.socket);
+    case 'socket': return isIdx(a.uid) && isStr(a.skillId) && (a.socket === undefined || isIdx(a.socket));
+    case 'moveSocket':
+      return isStr(a.fromSkillId) && isIdx(a.fromSocket) && isStr(a.toSkillId) && isIdx(a.toSocket);
+    case 'levelSupportSocket': return isStr(a.skillId) && isIdx(a.socket);
+    case 'unsocket':
+      return isStr(a.skillId) && isIdx(a.socket)
+        && ((a.x === undefined && a.y === undefined) || (isIdx(a.x) && isIdx(a.y)));
     case 'unlearn':
       return isStr(a.skillId)
         && ((a.x === undefined && a.y === undefined) || (isIdx(a.x) && isIdx(a.y)));
@@ -31383,7 +31392,164 @@ export class World {
    *  skill purely because the minted minions cast something it fits —
    *  Splitting sockets into Summon Skeleton Archer for the bow the bones
    *  carry. */
-  socketSupport(uid: number, skillId: string, seat: Seat = this.localSeat): boolean {
+  /** Pure non-mutating check: would `inst` remain structurally valid (no
+   *  duplicate support IDs, all socketed stones fitting `inst` or its crew) if
+   *  `inst.sockets[socketIndex]` were replaced with `incoming`? */
+  canSocketFitAt(inst: SkillInstance, socketIndex: number, incoming: SupportInstance | null): boolean {
+    if (socketIndex < 0 || socketIndex >= inst.sockets.length) return false;
+    if (incoming) {
+      for (let i = 0; i < inst.sockets.length; i++) {
+        if (i !== socketIndex && inst.sockets[i]?.def.id === incoming.def.id) return false;
+      }
+    }
+    const prev = inst.sockets[socketIndex];
+    inst.sockets[socketIndex] = incoming;
+    try {
+      const crew = this.summonCrewSkills(inst);
+      for (let i = 0; i < inst.sockets.length; i++) {
+        const g = inst.sockets[i];
+        if (g && !supportFitsInstOrCrew(g.def, inst, crew, g.rolled)) return false;
+      }
+      return true;
+    } finally {
+      inst.sockets[socketIndex] = prev;
+    }
+  }
+
+  /** Pure non-mutating precheck for placing/swapping a bag support into a specific socket. */
+  canSocketSupportAt(uid: number, skillId: string, socketIndex: number, seat: Seat = this.localSeat): boolean {
+    const m = seat.meta;
+    const item = this.bagItem(seat, uid);
+    const gem = item ? supportOfGemItem(item) : null;
+    const inst = m.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
+    if (!gem || !inst || !this.canSocketFitAt(inst, socketIndex, gem)) return false;
+    const existing = inst.sockets[socketIndex];
+    if (existing && this.swapRefusal(seat, 'unsocket', skillId)) return false;
+    if (this.swapRefusal(seat, 'socket', skillId)) return false;
+    return true;
+  }
+
+  /** Place a bag support gem into a specific socket index on `skillId`,
+   *  atomically swapping any existing stone into the vacated 1×1 bag cell. */
+  socketSupportAt(uid: number, skillId: string, socketIndex: number, seat: Seat = this.localSeat): boolean {
+    const m = seat.meta;
+    const item = this.bagItem(seat, uid);
+    const gem = item ? supportOfGemItem(item) : null;
+    const inst = m.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
+    if (!gem || !inst || !this.canSocketFitAt(inst, socketIndex, gem)) return false;
+    const existing = inst.sockets[socketIndex];
+    if (existing) {
+      const whyOut = this.swapRefusal(seat, 'unsocket', skillId);
+      if (whyOut) { this.failNote(seat.actor, skillId + ':discipline', whyOut); return false; }
+    }
+    const whyIn = this.swapRefusal(seat, 'socket', skillId);
+    if (whyIn) { this.failNote(seat.actor, skillId + ':discipline', whyIn); return false; }
+
+    const ox = item!.x, oy = item!.y;
+    removeFromBag(m.items, uid);
+    if (existing) {
+      const outItem = makeSupportGemItem(existing);
+      const placed = (ox !== undefined && oy !== undefined && placeAt(m.items, outItem, ox, oy))
+        || autoPlace(m.items, outItem);
+      if (!placed) {
+        if (ox !== undefined && oy !== undefined) placeAt(m.items, item!, ox, oy);
+        else autoPlace(m.items, item!);
+        this.failNote(seat.actor, 'bagfull', 'inventory full');
+        return false;
+      }
+    }
+    inst.sockets[socketIndex] = gem;
+    this.recalcSeat(seat);
+    this.reconcileSocketToggles(seat.actor, inst);
+    this.resyncMinionSupports(inst);
+    this.markMetaDirty(seat);
+    return true;
+  }
+
+  /** Pure non-mutating precheck for moving/swapping a socketed stone to another socket. */
+  canMoveSocketSupport(
+    fromSkillId: string, fromSocket: number, toSkillId: string, toSocket: number, seat: Seat = this.localSeat,
+  ): boolean {
+    const m = seat.meta;
+    const fromInst = m.knownSkills.get(fromSkillId) ?? seat.grantedInsts?.get(fromSkillId);
+    const toInst = m.knownSkills.get(toSkillId) ?? seat.grantedInsts?.get(toSkillId);
+    const gem = fromInst?.sockets[fromSocket];
+    if (!fromInst || !toInst || !gem
+      || fromSocket < 0 || fromSocket >= fromInst.sockets.length
+      || toSocket < 0 || toSocket >= toInst.sockets.length) return false;
+    if (fromInst === toInst) {
+      return fromSocket !== toSocket && !this.swapRefusal(seat, 'socket', fromSkillId);
+    }
+    if (!this.canSocketFitAt(toInst, toSocket, gem)) return false;
+    if (this.swapRefusal(seat, 'unsocket', fromSkillId) || this.swapRefusal(seat, 'socket', toSkillId)) return false;
+    const other = toInst.sockets[toSocket];
+    if (!other) return true;
+    if (this.swapRefusal(seat, 'unsocket', toSkillId)) return false;
+    if (this.canSocketFitAt(fromInst, fromSocket, other) && !this.swapRefusal(seat, 'socket', fromSkillId)) {
+      return true;
+    }
+    return freeCellCount(m.items) >= 1;
+  }
+
+  /** Move or swap a socketed inscription directly between sockets (within one
+   *  art to reorder, or across two arts to transfer / cross-swap without manual
+   *  unsocketing). If the destination slot holds a stone that cannot fit the
+   *  origin art, that displaced stone returns cleanly to the bag when room allows. */
+  moveSocketSupport(
+    fromSkillId: string, fromSocket: number, toSkillId: string, toSocket: number, seat: Seat = this.localSeat,
+  ): boolean {
+    const m = seat.meta;
+    const fromInst = m.knownSkills.get(fromSkillId) ?? seat.grantedInsts?.get(fromSkillId);
+    const toInst = m.knownSkills.get(toSkillId) ?? seat.grantedInsts?.get(toSkillId);
+    const gem = fromInst?.sockets[fromSocket];
+    if (!fromInst || !toInst || !gem
+      || fromSocket < 0 || fromSocket >= fromInst.sockets.length
+      || toSocket < 0 || toSocket >= toInst.sockets.length) return false;
+    if (fromInst === toInst) {
+      if (fromSocket === toSocket) return false;
+      const why = this.swapRefusal(seat, 'socket', fromSkillId);
+      if (why) { this.failNote(seat.actor, fromSkillId + ':discipline', why); return false; }
+      fromInst.sockets[fromSocket] = fromInst.sockets[toSocket];
+      fromInst.sockets[toSocket] = gem;
+      this.recalcSeat(seat);
+      this.reconcileSocketToggles(seat.actor, fromInst);
+      this.resyncMinionSupports(fromInst);
+      this.markMetaDirty(seat);
+      return true;
+    }
+    if (!this.canSocketFitAt(toInst, toSocket, gem)) return false;
+    const whyFrom = this.swapRefusal(seat, 'unsocket', fromSkillId);
+    if (whyFrom) { this.failNote(seat.actor, fromSkillId + ':discipline', whyFrom); return false; }
+    const whyTo = this.swapRefusal(seat, 'socket', toSkillId);
+    if (whyTo) { this.failNote(seat.actor, toSkillId + ':discipline', whyTo); return false; }
+
+    const other = toInst.sockets[toSocket];
+    if (!other) {
+      fromInst.sockets[fromSocket] = null;
+      toInst.sockets[toSocket] = gem;
+    } else {
+      const whyOtherOut = this.swapRefusal(seat, 'unsocket', toSkillId);
+      if (whyOtherOut) { this.failNote(seat.actor, toSkillId + ':discipline', whyOtherOut); return false; }
+      if (this.canSocketFitAt(fromInst, fromSocket, other) && !this.swapRefusal(seat, 'socket', fromSkillId)) {
+        fromInst.sockets[fromSocket] = other;
+        toInst.sockets[toSocket] = gem;
+      } else {
+        if (!this.grantSupportGemItem(seat, other)) return false;
+        fromInst.sockets[fromSocket] = null;
+        toInst.sockets[toSocket] = gem;
+      }
+    }
+    this.recalcSeat(seat);
+    this.reconcileSocketToggles(seat.actor, fromInst);
+    this.reconcileSocketToggles(seat.actor, toInst);
+    this.resyncMinionSupports(fromInst);
+    this.resyncMinionSupports(toInst);
+    this.markMetaDirty(seat);
+    return true;
+  }
+
+  socketSupport(uid: number, skillId: string, seat: Seat = this.localSeat, socketIndex?: number): boolean {
+    if (socketIndex !== undefined) return this.socketSupportAt(uid, skillId, socketIndex, seat);
     const m = seat.meta;
     const item = this.bagItem(seat, uid);
     const gem = item ? supportOfGemItem(item) : null;
@@ -31425,7 +31591,7 @@ export class World {
   /** Pull a gem back out of a skill into the BAG (free — but the wrapper
    *  needs a cell: a full bag REFUSES before the socket empties, the
    *  charter's mutate-last law). */
-  unsocketSupport(skillId: string, socketIndex: number, seat: Seat = this.localSeat): boolean {
+  unsocketSupport(skillId: string, socketIndex: number, seat: Seat = this.localSeat, x?: number, y?: number): boolean {
     const m = seat.meta;
     const inst = m.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
     const gem = inst?.sockets[socketIndex];
@@ -31435,7 +31601,15 @@ export class World {
       const why = this.swapRefusal(seat, 'unsocket', skillId);
       if (why) { this.failNote(seat.actor, skillId + ':discipline', why); return false; }
     }
-    if (!this.grantSupportGemItem(seat, gem)) return false; // bagfull — noted
+    if (x !== undefined && y !== undefined) {
+      const item = makeSupportGemItem(gem);
+      if (!placeAt(m.items, item, x, y)) {
+        this.failNote(seat.actor, 'bagfull', 'inventory full');
+        return false;
+      }
+    } else if (!this.grantSupportGemItem(seat, gem)) {
+      return false; // bagfull — noted
+    }
     inst.sockets[socketIndex] = null;
     // Re-derive worn slot grafts: a worn copy that yielded to this stone
     // returns, and a worn gem whose mechanism LEFT with it goes dormant.
@@ -31518,15 +31692,67 @@ export class World {
 
   /** Recover a stored skill's support without seating it. The native bag and
    * discipline laws still apply; only the selected cargo cell changes. */
-  unsocketBagSkill(uid: number, socketIndex: number, seat: Seat = this.localSeat): boolean {
+  unsocketBagSkill(uid: number, socketIndex: number, seat: Seat = this.localSeat, x?: number, y?: number): boolean {
     const item = this.bagItem(seat, uid);
     const payload = item && skillGemPayloadOf(item);
     const gem = item && bagSkillSupport(item, socketIndex);
     if (!payload || !gem) return false;
     const why = this.swapRefusal(seat, 'unsocket', payload.skillId);
     if (why) { this.failNote(seat.actor, payload.skillId + ':discipline', why); return false; }
-    if (!this.grantSupportGemItem(seat, gem)) return false;
+    if (x !== undefined && y !== undefined) {
+      const out = makeSupportGemItem(gem);
+      if (!placeAt(seat.meta.items, out, x, y)) {
+        this.failNote(seat.actor, 'bagfull', 'inventory full');
+        return false;
+      }
+    } else if (!this.grantSupportGemItem(seat, gem)) {
+      return false;
+    }
     payload.sockets[socketIndex] = null;
+    this.markMetaDirty(seat);
+    return true;
+  }
+
+  /** Precheck: can a support stored inside a bag Art Memory move/swap directly onto a seated Art? */
+  canTransferBagSupport(
+    uid: number, bagSocket: number, skillId: string, socketIndex: number, seat: Seat = this.localSeat,
+  ): boolean {
+    const item = this.bagItem(seat, uid);
+    const payload = item && skillGemPayloadOf(item);
+    const gem = item && bagSkillSupport(item, bagSocket);
+    const inst = seat.meta.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
+    if (!payload || !gem || !inst || !this.canSocketFitAt(inst, socketIndex, gem)) return false;
+    if (this.swapRefusal(seat, 'unsocket', payload.skillId) || this.swapRefusal(seat, 'socket', skillId)) return false;
+    const existing = inst.sockets[socketIndex];
+    if (!existing) return true;
+    if (this.swapRefusal(seat, 'unsocket', skillId)) return false;
+    return freeCellCount(seat.meta.items) >= 1;
+  }
+
+  /** Move a support stored inside a bag Art Memory directly into a seated Art's socket. */
+  transferBagSupport(
+    uid: number, bagSocket: number, skillId: string, socketIndex: number, seat: Seat = this.localSeat,
+  ): boolean {
+    const item = this.bagItem(seat, uid);
+    const payload = item && skillGemPayloadOf(item);
+    const gem = item && bagSkillSupport(item, bagSocket);
+    const inst = seat.meta.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
+    if (!payload || !gem || !inst || !this.canSocketFitAt(inst, socketIndex, gem)) return false;
+    const whyFrom = this.swapRefusal(seat, 'unsocket', payload.skillId);
+    if (whyFrom) { this.failNote(seat.actor, payload.skillId + ':discipline', whyFrom); return false; }
+    const whyTo = this.swapRefusal(seat, 'socket', skillId);
+    if (whyTo) { this.failNote(seat.actor, skillId + ':discipline', whyTo); return false; }
+    const existing = inst.sockets[socketIndex];
+    if (existing) {
+      const whyOut = this.swapRefusal(seat, 'unsocket', skillId);
+      if (whyOut) { this.failNote(seat.actor, skillId + ':discipline', whyOut); return false; }
+      if (!this.grantSupportGemItem(seat, existing)) return false;
+    }
+    payload.sockets[bagSocket] = null;
+    inst.sockets[socketIndex] = gem;
+    this.recalcSeat(seat);
+    this.reconcileSocketToggles(seat.actor, inst);
+    this.resyncMinionSupports(inst);
     this.markMetaDirty(seat);
     return true;
   }
@@ -31943,9 +32169,11 @@ export class World {
         break;
       }
       case 'reacquireSkill': this.reacquireSkill(action.skillId, seat); break;
-      case 'socket': this.socketSupport(action.uid, action.skillId, seat); break;
-      case 'unsocket': this.unsocketSupport(action.skillId, action.socket, seat); break;
-      case 'unsocketBagSkill': this.unsocketBagSkill(action.uid, action.socket, seat); break;
+      case 'socket': this.socketSupport(action.uid, action.skillId, seat, action.socket); break;
+      case 'moveSocket': this.moveSocketSupport(action.fromSkillId, action.fromSocket, action.toSkillId, action.toSocket, seat); break;
+      case 'transferBagSupport': this.transferBagSupport(action.uid, action.bagSocket, action.skillId, action.socket, seat); break;
+      case 'unsocket': this.unsocketSupport(action.skillId, action.socket, seat, action.x, action.y); break;
+      case 'unsocketBagSkill': this.unsocketBagSkill(action.uid, action.socket, seat, action.x, action.y); break;
       case 'allocate': this.allocateNode(action.nodeId, seat, action.optionId); break;
       case 'refundPassive': this.refundPassiveNode(action.nodeId, seat); break;
       case 'rotateStarRing': this.rotateStarRing(action.band, action.delta, seat); break;

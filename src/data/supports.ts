@@ -1540,7 +1540,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   teeming_vein: {
     presentation: { counter: 'clutch', populationCounter: 'hive' },
     id: 'teeming_vein', name: 'Teeming Vein',
-    description: 'Hits from inscribed arts spawn temporary minions based on the modifiers rolled on this inscription.',
+    description: 'Hits from inscribed arts spawn a skittering broodling that fights for you temporarily, up to 3 active at once.',
     color: '#b8a86a', requiresTags: ['attack', 'spell'],
     grantsTags: ['minion'],
     rollBase: {
@@ -3727,7 +3727,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   // strike, leaden) keeps a drop from ever being "complete" by default.
   multistrike: {
     id: 'multistrike', name: 'Rapid Reprise',
-    description: 'Inscribed melee arts repeat additional times in rapid succession, re-aiming at the nearest enemy on each repeat and locking you in place until the sequence finishes. Inscribed arts deal 25% less damage.',
+    description: 'Inscribed melee arts repeat twice in rapid succession, re-aiming at the nearest enemy on each repeat and locking you in place until the sequence finishes. Inscribed arts deal 25% less damage.',
     color: '#e09858', requiresTags: ['melee'], excludeTags: ['channel'],
     rollBase: {
       axes: [

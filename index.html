@@ -248,11 +248,35 @@
       background:rgba(20,16,28,.8); color:#b9aec9; font-size:11px; cursor:var(--cursor-point, pointer); }
     .rack-unlearn:hover, .rack-unlearn:focus-visible { background:#493047; color:#fff; outline:1px solid var(--gold); outline-offset:-1px; }
     [data-drag^="rackSeat:"] > div:first-child { padding-right:var(--unlearn-size); min-height:20px; }
+    [data-drag^="rackSeat:"] { transition: background 0.12s ease, box-shadow 0.12s ease; }
+    [data-drag^="rackSeat:"]:hover, [data-drag^="rackSeat:"].tt-anchor {
+      background: #2c2338 !important; box-shadow: inset 0 0 0 1px rgba(255, 232, 176, 0.24);
+    }
+    .rack-skill-sub { display:flex; align-items:center; gap:5px; font-size:8px; color:#8a8678; line-height:1.15; }
+    .rack-pips { display:inline-flex; align-items:center; gap:3px; flex-shrink:0; }
+    .rack-pip {
+      display:inline-block; width:5px; height:5px; border:1px solid #564d68;
+      background:rgba(16, 12, 22, 0.72); transform:rotate(45deg);
+    }
+    .rack-pip.is-filled {
+      background:var(--pip-col, #c8a8ff); border-color:rgba(255, 255, 255, 0.55);
+      box-shadow:0 0 4px var(--pip-col, #c8a8ff);
+    }
+    .rack-pip.is-graft {
+      border-radius:50%; transform:none;
+      background:var(--pip-col, #b8a2e8); border-color:#ebdfff;
+      box-shadow:0 0 4px var(--pip-col, #b8a2e8);
+    }
     .build-tree-tools { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:6px;
       color:#8a8678; font-size:11px; font-weight:normal; letter-spacing:normal; text-transform:none; }
     .skill-entry {
       border: 1px solid var(--panel-border); border-radius: 4px;
       padding: 8px; margin-bottom: 6px; cursor: var(--cursor-default, default);
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .skill-entry:hover, .skill-entry.tt-anchor {
+      border-top-color: #5a527a; border-right-color: #5a527a; border-bottom-color: #5a527a;
+      background: rgba(255, 255, 255, 0.022);
     }
     .skill-entry .name { font-weight: bold; color: #fff; }
     .skill-entry .tags { color: var(--text-dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
@@ -1153,6 +1177,18 @@
       padding: 1px 8px; font-size: 10px; background: rgba(255,255,255,0.04);
     }
     .gem-chip.empty { color: #555; border-style: dashed; }
+    .gem-chip[data-tip="socketed-support"] {
+      cursor: var(--cursor-grab, grab); transition: background 0.12s ease, box-shadow 0.12s ease;
+    }
+    .gem-chip[data-tip="socketed-support"]:hover, .gem-chip[data-tip="socketed-support"].tt-anchor {
+      background: rgba(255, 255, 255, 0.09); box-shadow: 0 0 8px rgba(200, 168, 255, 0.18);
+    }
+    .gem-chip:not(.empty)[data-drop^="gemSlot:"].dnd-can {
+      outline: 1px dashed rgba(224, 160, 80, 0.65); outline-offset: 1px;
+    }
+    .gem-chip:not(.empty)[data-drop^="gemSlot:"].dnd-over {
+      outline: 2px solid #e0a050; outline-offset: 1px; background: rgba(224, 160, 80, 0.2);
+    }
     .gem-chip.support-slot { width:30px; height:30px; padding:0; justify-content:center;
       border-radius:5px; color:#8a789f; background:radial-gradient(circle, #30243d, #19151f); }
     .support-slot:hover, .support-slot.tt-anchor { color:#d4b8f0; border-color:#b89ad6; }
@@ -1442,7 +1478,9 @@
     body.dnd-kind-relicTile .bag-item-tile { pointer-events: none; }
     body.dnd-kind-personalStashTile .stash-item-tile, body.dnd-kind-personalStashTile .bag-item-tile { pointer-events: none; }
     body.dnd-kind-bountyReward .bag-item-tile { pointer-events: none; }
-    body.dnd-kind-gearItem [data-cell].dnd-over, body.dnd-kind-bountyReward [data-cell].dnd-over { outline: none; background: #16131d; }
+    body.dnd-kind-sockGem .bag-item-tile, body.dnd-kind-bagSockGem .bag-item-tile { pointer-events: none; }
+    body.dnd-kind-gearItem [data-cell].dnd-over, body.dnd-kind-bountyReward [data-cell].dnd-over,
+    body.dnd-kind-sockGem [data-cell].dnd-over, body.dnd-kind-bagSockGem [data-cell].dnd-over { outline: none; background: #16131d; }
     /* An overhanging preview ends at the board edge. The inventory frame owns scrolling. */
     [data-bag-grid]:has(> .bag-landing:not([hidden])) { overflow: clip; }
     .bag-landing { position: absolute; pointer-events: none; box-sizing: border-box; border-radius: 3px; z-index: 2; }
@@ -1646,6 +1684,15 @@
       padding: 9px 11px; font-size: 11px; line-height: 1.4; box-shadow: 0 4px 16px rgba(0,0,0,0.8);
     }
     .tooltip.hidden { display: none; }
+    .tooltip:not(#hotbar-tooltip):not(.tt-interactive):not(.tt-beside-picker) {
+      max-height: calc((100dvh - 12px) / var(--ui-scale, 1));
+      overflow-x: hidden; overflow-y: auto; scrollbar-width: none;
+    }
+    .tooltip:not(#hotbar-tooltip):not(.tt-interactive):not(.tt-beside-picker)::-webkit-scrollbar { display: none; }
+    .tooltip[data-auto-overflow="true"]:not(#hotbar-tooltip):not(.tt-interactive):not(.tt-beside-picker) {
+      mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 12px), transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 12px), transparent 100%);
+    }
     .tooltip.tt-beside-picker { max-height: calc(var(--tt-space, 100vh) / var(--ui-scale)); overflow-y: auto; scrollbar-width: thin; }
     /* WIDE content (TooltipContent.wide — the Vault's unlock stories and dense
        skill breakdowns): walls of text get a balanced measure instead of a 280px ribbon. */
@@ -1687,11 +1734,32 @@
     .tt-preview-val { color: #e8dfc8; font-weight: 600; margin-left: auto; text-align: right; min-width: 0; max-width: 100%; overflow-wrap: break-word; }
     .tt-preview-note { color: #6a6478; font-size: 10px; min-width: 0; max-width: 100%; overflow-wrap: break-word; }
     .tt-preview-foot { color: #6a6478; font-size: 10px; margin-top: 3px; }
-    .hotbar-support-detail { display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:start;margin-top:6px;line-height:1.4; }
-    .hotbar-support-detail > span:last-child { min-width:0;overflow-wrap:break-word; }
-    .hotbar-grant-art{position:relative;display:inline-flex;margin-top:1px}
-    .hotbar-grant-art>img{position:absolute;bottom:-3px;right:-4px;background:#10161c;border-radius:2px}
-    .hotbar-support-detail b { color:var(--text);font-size:11px; }
+    .tt-inscriptions { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(90, 82, 118, 0.38); }
+    .tt-inscriptions-head {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      color: #c2b2e2; font-size: 10px; font-weight: 600; letter-spacing: 0.03em; margin-bottom: 4px;
+    }
+    .tt-inscriptions-cap { color: var(--text-dim); font-weight: normal; font-size: 9.5px; font-variant-numeric: tabular-nums; }
+    .hotbar-support-detail {
+      display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: start;
+      margin-top: 5px; padding: 4px 6px; border-radius: 4px;
+      background: rgba(255, 255, 255, 0.025); border-left: 2px solid var(--ins-col, #6a5a8c);
+      line-height: 1.38;
+    }
+    .hotbar-support-detail.is-dormant { opacity: 0.66; border-left-style: dashed; }
+    .hotbar-support-detail > span:last-child { min-width: 0; overflow-wrap: break-word; }
+    .hotbar-grant-art { position: relative; display: inline-flex; margin-top: 1px; }
+    .hotbar-grant-art > img { position: absolute; bottom: -3px; right: -4px; background: #10161c; border-radius: 2px; }
+    .tt-ins-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 5px; }
+    .hotbar-support-detail b { color: #f0ece0; font-size: 11px; }
+    .tt-ins-lv { color: #ffd700; font-size: 10px; font-weight: 600; }
+    .tt-ins-tag {
+      display: inline-block; padding: 0 5px; border-radius: 6px;
+      font-size: 9px; line-height: 14px; color: #dacaff; background: rgba(168, 132, 232, 0.16);
+      border: 1px solid rgba(168, 132, 232, 0.32);
+    }
+    .tt-ins-desc { display: block; color: var(--text); font-size: 10.5px; margin-top: 2px; }
+    .tt-ins-meta { display: block; color: #9a94a8; font-size: 9.5px; margin-top: 2px; }
     .tt-meta { color: var(--text-dim); font-size: 10px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--panel-border); min-width: 0; overflow-wrap: break-word; }
     .unlock-card.uowned { opacity: 0.5; }
     .vault-sub { color: var(--text-dim); font-size: 12px; letter-spacing: 2px; text-transform: uppercase;

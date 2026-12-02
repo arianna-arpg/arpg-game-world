@@ -7,7 +7,7 @@ import { triggerBankThreshold, overchargeStageCap, channelSpoolBank, gatheredCas
 import { THRONG_CFG } from './throng';
 import { instanceDelivery, instanceChannel, instanceMods } from './skills';
 import { chargeLabel } from './charges';
-import { resolveVein, spawnVeinOf, veinMods } from './supportbase';
+import { resolveVein, spawnVeinOf, supportBaseActive, veinMods } from './supportbase';
 import { gateOpen } from './buffPresentation';
 import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
   instanceTrigger, instanceTriggerArmed, useChargeSupport, instanceUseCharges, socketsWithGrafts, skillContextTags, grantedTags, type SkillInstance, type SupportInstance, type SupportDef } from './skills';
@@ -93,7 +93,7 @@ function fittedView(gem:SupportInstance) {
     def.summon || def.echo || totem || def.turret || def.curseField?.mode==='ground' || def.caparisonOutrider ||
     mods.some(m=>m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles'));
   return {def,rolled,level,mods,banks,populations,vein,spool,totem,hasPopulation,roles:classify(def,mods),gates:mods.filter(m=>m.when || m.unless || (m.gauge && m.gauge!=='level')),
-    lines:def.rollBase ? Object.values(resolveVein(def.rollBase,rolled)).map(row=>row.line) : []};
+    lines:supportBaseActive(def.rollBase) ? Object.values(resolveVein(def.rollBase,rolled)).map(row=>row.line) : []};
 }
 function viewOf(gem:SupportInstance) {
   const cached=fittedViews.get(gem);

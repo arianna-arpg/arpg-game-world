@@ -64,9 +64,12 @@ app.whenReady().then(async () => {
     assert.match(await js('testCard.innerText'), /Frostbolt.*Lv 2/i);
     assert.ok(await js('testCard.innerText.includes(__game.world().player.skills[4].def.description)'));
     assert.match(await js('testCard.innerText'), /damage/i);
-    assert.ok(await js('testCard.innerText.includes(testSupport.name) && !testCard.innerText.includes(testSupport.description)'));
+    assert.ok(await js('testCard.innerText.includes(testSupport.name) && testCard.innerText.includes("Lv 1") && testCard.innerText.includes(testSupport.description)'),
+      'compact Art hover compiles the linked inscription name, level, and effect in one spot');
+    const compactRows = await js('testCard.querySelectorAll(".tt-preview-row").length');
     await js("__game.settings().tooltipDetail = 'full'"); await step(26);
-    assert.ok(await js('testCard.innerText.includes(testSupport.description)'), 'full detail names the linked effect');
+    assert.ok(await js('testCard.innerText.includes(testSupport.description) && testCard.querySelectorAll(".tt-preview-row").length > ' + compactRows),
+      'full detail retains linked effects and expands secondary stat breakdown rows');
     assert.ok(await js(`(() => {
       const b = testCard.getBoundingClientRect();
       return b.x >= 0 && b.right <= innerWidth && b.y >= 0 && b.bottom < ${second.y} &&
@@ -159,7 +162,7 @@ app.whenReady().then(async () => {
       anim.currentTime = duration - 1200;
       const bottomClearance = body.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom;
       // Advance into loop 3 so a height-changing live refresh proves multi-loop phase continuity.
-      anim.currentTime = duration * 2 + 4200;
+      anim.currentTime = duration * 2.35;
       return {
         movedDown: midDelta > 12,
         titleSteady: Math.abs(title.getBoundingClientRect().top - titleTopBefore) < 0.5,

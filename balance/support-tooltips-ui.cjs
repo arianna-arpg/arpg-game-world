@@ -92,7 +92,7 @@ app.whenReady().then(async () => {
       // A temporary data extension makes row-specific requirements observable;
       // the live catalog currently rolls the same requirements on every cut.
       const rolledDef = support('multistrike'), originalBase = rolledDef.rollBase;
-      rolledDef.rollBase = { axes: [{ id: 'test', rows: [
+      rolledDef.rollBase = { forceEnabled: true, axes: [{ id: 'test', rows: [
         { id: 'plain', weight: 1, line: 'plain cut' },
         { id: 'clock', weight: 1, line: 'requires a cooldown', requiresMechanisms: ['cooldown'] },
       ] }] };
