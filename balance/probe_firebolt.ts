@@ -180,6 +180,7 @@ check('Pyreheart selects the strongest struck body and conserves transferred wou
   w.projectileArts.update(.01);
   const moved = strong.statuses.find(s => s.gathered)!;
   assert.ok(moved); near(moved.dps * moved.remaining * moved.stacks, 80); assert.equal(moved.casterId, 9123); near(moved.leech!, .2);
+  assert.deepEqual(moved.visualBasis, { life: strong.life, duration: moved.remaining });
   assert.equal(donor.statuses.length, 0); assert.ok(upstairs.statuses.some(s => s.id === 'burn'));
   assert.ok(!weak.statuses.some(s => s.id === 'ignite_attractor'));
   internals(w).clearTreeFields(p, inst); assert.ok(!strong.statuses.some(s => s.id === 'ignite_attractor'));

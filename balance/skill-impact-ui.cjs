@@ -8,7 +8,8 @@ const targetFlag = process.argv.indexOf('--targets');
 const motionStudy = process.argv.includes('--field-motion');
 const combatMotion = process.argv.includes('--combat-motion');
 const pickupStudy = process.argv.includes('--ground-pickups');
-const coverageMode = pickupStudy || combatMotion || motionStudy || process.argv.includes('--coverage') || targetFlag >= 0;
+const strengthStudy = process.argv.includes('--visual-strength');
+const coverageMode = strengthStudy || pickupStudy || combatMotion || motionStudy || process.argv.includes('--coverage') || targetFlag >= 0;
 if (!process.versions.electron) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'hollow-skill-impact-'));
   const launch = async () => {
@@ -67,8 +68,8 @@ if (!process.versions.electron) {
       await win.loadURL(server.url);
       await win.webContents.executeJavaScript('Promise.resolve(__game.hydrated())');
       if (coverageMode) console.log('Game hydrated. Loading the visual course.');
-      if (combatMotion || pickupStudy) {
-        const course = pickupStudy ? 'groundPickupStudy' : 'combatMotionStudy';
+      if (combatMotion || pickupStudy || strengthStudy) {
+        const course = strengthStudy ? 'visualStrengthStudy' : pickupStudy ? 'groundPickupStudy' : 'combatMotionStudy';
         const study = await win.webContents.executeJavaScript(`(() => { try { return ${course}(); } catch (e) { return { error: String(e.stack ?? e) }; } })()`);
         if (study.error) throw Error(study.error);
         console.log(study.summary);

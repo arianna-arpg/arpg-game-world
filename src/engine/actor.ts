@@ -3514,6 +3514,8 @@ export class Actor {
     const duration = opts?.transfer?.remaining ?? baseDur * durationScale / expiry;
     const existing = this.statuses.find(s => s.id === id && s.challengeField === opts?.challengeField && s.sourceKey === opts?.sourceKey && s.ruptureFuse === opts?.ruptureFuse);
     const previousRemaining = existing?.remaining;
+    const previousDps = existing?.dps;
+    const previousStacks = existing?.stacks;
     const prevMult = existing !== undefined
       ? (def.modsPerStack ? existing.stacks : 1) * (existing.power ?? 1)
       : -1;
@@ -3589,6 +3591,7 @@ export class Actor {
     } else {
       this.statuses.push({
         id, remaining: duration, stacks: 1, dps, sourceName, challengeField: opts?.challengeField,
+        visualBasis: def.visualResponse?.source === 'applicationDamageShare' ? { life: this.life, duration } : undefined,
         stackTimes: def.independentStacks ? [duration] : undefined,
         sourceKey: opts?.sourceKey, holdDischarge: opts?.holdDischarge,
         power: power !== 1 ? power : undefined,
@@ -3619,6 +3622,9 @@ export class Actor {
       return true;
     }
     if (existing && existing.remaining !== previousRemaining) existing.statusDuration = existing.remaining;
+    if (existing && def.visualResponse?.source === 'applicationDamageShare'
+      && (existing.dps !== previousDps || existing.stacks !== previousStacks || existing.remaining !== previousRemaining))
+      existing.visualBasis = { life: this.life, duration: existing.remaining };
     if (existing && opts) {
       existing.propagates = existing.propagates || opts.propagates || def.propagateOnDeath;
       // Rupture payloads ADD (pumping the keg on its fixed fuse) rather than

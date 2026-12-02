@@ -2,7 +2,7 @@ import './projectileArtVoice';
 import '../../data/glyphParts';
 import { paintLook, lookPalette } from './parts';
 import { projectileFlightProfile } from '../../data/projectileArtVisuals';
-import { SKILL_BEAMS, SKILL_FLIGHT_STYLE as C, skillBeamVoice, type SkillFieldProfile } from '../../data/skillFlightVisuals';
+import { SKILL_BEAMS, SKILL_FLIGHT_STYLE as C, fieldMarkCount, skillBeamVoice, type SkillFieldProfile } from '../../data/skillFlightVisuals';
 import { SKILL_AREA_PROFILES, fieldProfile, skillFieldImpactVoice } from '../../data/skillAreaVisuals';
 import { skillStrikeProfile } from '../../data/skillStrikeVisuals';
 import { drawSkillStrike } from './skillStrikeVoice';
@@ -277,7 +277,7 @@ export function drawSkillField(ctx: CanvasRenderingContext2D, z: SkillFieldVisua
   if (strike && z.exploded && !z.seg && !z.edge) {
     drawSkillStrike(ctx, { ...z, life: 1, maxLife: 1 }, .68 + .22 * Math.sin(time * 12), strike); return true;
   }
-  const r = z.radius, n = Math.min(C.maxFieldMarks, p.count), phase = time * 1.3;
+  const r = z.radius, n = fieldMarkCount(p, r), phase = time * 1.3;
   const inner = Math.min(1, Math.max(0, z.edge ?? 0, z.edgeFrac ?? 0));
   const sector = z.shape === AOE_SHAPE.sector || z.shape === AOE_SHAPE.crescent;
   const activeRim = inner > 0 && !z.seg && (sector || !z.shape);

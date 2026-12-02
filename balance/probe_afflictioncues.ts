@@ -18,6 +18,9 @@ import { makeSettings, serializeSettings, deserializeSettings } from '../src/met
 import { CLASSES } from '../src/data/classes';
 import { SKILLS } from '../src/data/skills';
 import { makeSkillInstance } from '../src/engine/skills';
+import { fieldMarkCount } from '../src/data/skillFlightVisuals';
+import { fieldProfile } from '../src/data/skillAreaVisuals';
+import { registerStatusVisualSignal, statusVisualStep } from '../src/engine/statusVisualStrength';
 import { NullInput } from '../src/net/intent';
 
 seedGlobalRandom(0xaff1);
@@ -346,5 +349,66 @@ for (const pool of ['ward', 'absorb', 'es'] as const) {
   p.sheet.removeSource('impale-cue-bank'); w.executeSkill(p, impaleCueHit, impaleCueTarget.pos);
   check('real qualifying hit discharges Impale and removes both cues', !impaleCueTarget.statuses.some(s => s.id === 'impaled')
     && !collectStatusBodyParts(impaleCueTarget).length && !collectActiveFx(impaleCueTarget.statuses).length);
+}
+{
+  const {p,w}=fixture(), remote=fixture().w;
+  const flames=()=>collectStatusBodyParts(p).find(part=>part.kind==='wornFlames')!;
+  p.applyStatus('burn',2.5,1,'small ember');
+  const mild=flames(), wound=p.statuses[0];
+  registerStatusVisualSignal('probe:double-dps', status => 2 * status.dps);
+  check('a custom signal can drive a profile from a calculated value',
+    statusVisualStep(wound,{source:'probe:double-dps',input:[0,10]})===16);
+  check('a 10% burn wears two tongues', mild.params?.n===2);
+  p.life=25;wound.remaining=1;
+  p.applyStatus('burn',1,2,'weaker reapply');
+  check('damage, elapsed time and a rejected ignite preserve the original comparison', flames()===mild);
+  p.applyStatus('burn',7,1,'stronger ignite');
+  check('accepted replacement compares its four-second budget to the 25 life at impact',
+    flames().params?.n===6 && wound.visualBasis?.life===25);
+  p.life=100;
+  check('healing does not dilute the burn on the body', flames().params?.n===6);
+  wound.dps*=.25;
+  check('mechanically draining the wound dims its existing flames', Number(flames().params?.n)<6);
+  const packet=JSON.parse(JSON.stringify(serializeSnapshot(w,1)));
+  applySnapshot(remote,packet);
+  assert.deepEqual(collectStatusBodyParts(remote.player),collectStatusBodyParts(p));
+  check('a peer paints the same drained burn without receiving damage authority', remote.player.statuses[0].dps===0);
+  wound.visual='white_heat';
+  check('the same response preserves the graft’s white flames', collectStatusBodyParts(p)[0].color==='#fff8ed');
+  p.endStatus('burn');
+  p.applyStatus('burn',24.99,1,'below full'); const below=flames().params?.n;
+  p.applyStatus('burn',25,1,'full budget');
+  check('the sixth flame appears exactly at a full starting-life budget', below===5 && flames().params?.n===6);
+  p.endStatus('burn');
+  p.applyStatus('shock',0,1,'weak shock',{power:.25});
+  const weak=collectStatusBodyParts(p)[0].alpha!, edge=collectActiveFx(p.statuses)[0].k;
+  p.applyStatus('shock',0,1,'strong shock',{power:2});
+  check('stronger shock increases the opacity of both actor sparks and HUD', collectStatusBodyParts(p)[0].alpha!>weak && collectActiveFx(p.statuses)[0].k>edge);
+  applySnapshot(remote, JSON.parse(JSON.stringify(serializeSnapshot(w,2))));
+  assert.deepEqual(collectStatusBodyParts(remote.player),collectStatusBodyParts(p));
+  check('old snapshots without a strength field still show the authored effect', (() => {
+    const snap=serializeSnapshot(w,3);
+    for(const a of snap.actors)for(const s of a.st??[])delete s.visualStep;
+    applySnapshot(remote,snap);
+    return collectStatusBodyParts(remote.player).some(part=>part.kind==='currentArcs');
+  })());
+}
+{
+  const {p,w}=fixture(), remote=fixture().w, skill=makeSkillInstance(SKILLS.determination);
+  const ally=w.createMonster('skeleton_warrior',1,'player',p);
+  ally.brain=undefined;ally.pos={x:p.pos.x+180,y:p.pos.y};ally.tier=p.tier;w.actors.push(ally);
+  p.sheet.setSource('aura-test-mana',[mod('mana','override',1000)]);p.fillResources();
+  const armor=ally.sheet.get('armor'),art=fieldProfile('determination')!;
+  for(const scale of [1,2]){
+    p.sheet.setSource('aura-test-radius',[mod('aoeRadius','override',scale)]);
+    w.executeSkill(p,skill,p.pos);w.update(.05);
+    const aura=p.activeAuras.get(skill.def.id)!;
+    check('Iron Resolve at '+scale+'× paints its actual reach and mark density',
+      aura.radius===125*scale && fieldMarkCount(art,aura.radius)===(scale===1?6:10));
+    check('the ally at 180 units receives armor only inside the wider field',(ally.sheet.get('armor')>armor)===(scale===2));
+    applySnapshot(remote,JSON.parse(JSON.stringify(serializeSnapshot(w,scale))));
+    check('peer field preserves the resolved radius',[...remote.player.activeAuras.values()][0].radius===aura.radius);
+    w.deactivateAura(p,skill.def.id);
+  }
 }
 console.log(`PASS ${count} affliction cue checks`);

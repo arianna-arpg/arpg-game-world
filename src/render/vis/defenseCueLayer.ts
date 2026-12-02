@@ -4,6 +4,8 @@ import { defenseStyle } from '../../engine/defenseCues';
 import { shellArcFactor, type Actor } from '../../engine/actor';
 import { STATUS_APPEARANCES } from '../../data/projectileArtVisuals';
 import { STATUS_DEFS, type StatusBodyCue } from '../../engine/status';
+import { statusVisualStep, VISUAL_STEPS, type StatusVisualResponse } from '../../engine/statusVisualStrength';
+import { visualValue } from '../../core/visualRange';
 import type { PartSpec } from './parts';
 import { registerEffectVoice } from './effectVoice';
 import { drawPartSpecs, type BodyLook } from './body';
@@ -113,6 +115,26 @@ const NO_CUES: readonly StatusBodyCue[] = [];
 
 const stackStageCache = new WeakMap<StatusBodyCue, StatusBodyCue>();
 const wickCueCache = new WeakMap<StatusBodyCue, (StatusBodyCue | undefined)[]>();
+const strengthCache = new WeakMap<StatusBodyCue, WeakMap<StatusVisualResponse, StatusBodyCue[]>>();
+
+function strengthCue(cue: StatusBodyCue, profile: StatusVisualResponse, step: number): StatusBodyCue {
+  let profiles = strengthCache.get(cue);
+  if (!profiles) strengthCache.set(cue, profiles = new WeakMap());
+  let levels = profiles.get(profile);
+  if (!levels) profiles.set(profile, levels = []);
+  if (levels[step]) return levels[step];
+  const fraction = step / VISUAL_STEPS;
+  const opacity = profile.opacity ? visualValue(profile.opacity, fraction) : 1;
+  const size = profile.size ? visualValue(profile.size, fraction) : 1;
+  const density = profile.count ? visualValue(profile.count, fraction) : 1;
+  const parts = cue.parts?.map(part => {
+    const count = part.params?.n;
+    return { ...part, scale: (part.scale ?? 1) * size, alpha: Math.min(1, (part.alpha ?? 1) * opacity),
+      params: profile.count && typeof count === 'number'
+        ? { ...part.params, n: Math.max(1, Math.min(12, Math.floor(count * density))) } : part.params };
+  });
+  return levels[step] = { ...cue, parts, coating: cue.coating && { ...cue.coating, alpha: Math.min(1, cue.coating.alpha * opacity) } };
+}
 
 function resolveStackStage(cue: StatusBodyCue): StatusBodyCue {
   let staged = stackStageCache.get(cue);
@@ -160,6 +182,7 @@ function cmpCue(a: StatusBodyCue, b: StatusBodyCue): number {
 
 let scratchExp: number[] = [];
 let scratchSpan: number[] = [];
+const scratchStrength: number[] = [];
 
 /** Group by material across source lanes. The higher layer wins within a
  * group (solid ice over chill, White Heat over ordinary kindling). */
@@ -176,6 +199,8 @@ export function collectStatusBodyCues(a: StatusBearer, includeBeneficial = true,
     if (!includeBeneficial && def?.beneficial) continue;
     let cue: StatusBodyCue | undefined = (s.visual && STATUS_APPEARANCES[s.visual]) || def?.bodyCue || (def && !def.beneficial ? DEBUFF_LOOKS[s.id]?.body : undefined);
     if (!cue) continue;
+    const response = def?.visualResponse;
+    const strength = statusVisualStep(s, response) ?? -1;
     if (cue.stackStage && s.stacks >= cue.stackStage.at) {
       cue = resolveStackStage(cue);
     }
@@ -187,6 +212,7 @@ export function collectStatusBodyCues(a: StatusBearer, includeBeneficial = true,
       exp = s.remaining;
       sp = span;
     }
+    if (response && strength >= 0) cue = strengthCue(cue, response, strength);
     cues ??= [];
     let prior = -1;
     if (cue.group) {
@@ -198,11 +224,14 @@ export function collectStatusBodyCues(a: StatusBearer, includeBeneficial = true,
       cues[count] = cue;
       scratchExp[count] = exp;
       scratchSpan[count] = sp;
+      scratchStrength[count] = strength;
       count++;
-    } else if (takesPrecedence(cue.layer ?? 0, exp, sp, cues[prior].layer ?? 0, scratchExp[prior], scratchSpan[prior])) {
+    } else if (takesPrecedence(cue.layer ?? 0, exp, sp, cues[prior].layer ?? 0, scratchExp[prior], scratchSpan[prior])
+      || (cue.layer === cues[prior].layer && exp === scratchExp[prior] && sp === scratchSpan[prior] && strength > scratchStrength[prior])) {
       cues[prior] = cue;
       scratchExp[prior] = exp;
       scratchSpan[prior] = sp;
+      scratchStrength[prior] = strength;
     }
   }
   if (!cues || count === 0) return into ?? NO_CUES;
