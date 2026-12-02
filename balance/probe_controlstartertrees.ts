@@ -147,7 +147,7 @@ try {
     const s = setup('torpor_field', ['pocket_seconds', 'wide_pockets', 'extra_pocket']);
     for (let i = 0; i < 5; i++) cast(s.w, s.inst, { x: s.p.pos.x + 40 * i, y: s.p.pos.y });
     const domes = s.w.actors.filter(a => !a.dead && a.summonInst === s.inst);
-    check('Pocket Seconds respects its invested four-dome cap, radius and destructibility', domes.length === 4 && domes.every(a => !a.invulnerable && near(a.construct!.domeRadius!, 117)));
+    check('Pocket Seconds respects its invested four-dome cap, radius and destructibility', domes.length === 4 && domes.every(a => !a.invulnerable && near(a.construct!.domeRadius!, 80.6)));
     const other = makeSkillInstance(SKILLS.torpor_field, 20); s.w.executeSkill(s.p, other, s.p.pos); const foreign = s.w.actors.find(a => !a.dead && a.summonInst === other)!;
     const nearby = body(s.w, 30); const lifeBeforeReset = nearby.life;
     domes[0].construct!.deathBurst = { radius: 500, fraction: 5 };
@@ -193,7 +193,7 @@ try {
     check('tree impale investment reaches the autonomous arrow payload', base.damage > 0 && base.turret.sheet.get('impalePower') >= 0.3);
     reset(fast.w, fast.inst);
     check('respec retires invested sentry and its outstanding missiles', fast.turret.dead && !fast.w.projectiles.some(p => p.caster === fast.turret));
-    const splinter = setup('aftershock_snare', ['splinter_snare']); const foe = body(splinter.w, 90); cast(splinter.w, splinter.inst, splinter.p.pos);
+    const splinter = setup('aftershock_snare', ['splinter_snare']); const foe = body(splinter.w, 55); cast(splinter.w, splinter.inst, splinter.p.pos);
     const trap = splinter.w.actors.find(a => a.summonInst === splinter.inst)!; step(splinter.w, 0.65);
     check('Splinter Snare fires its replacement payload on proximity', trap.construct?.castInst?.def.id === 'fan_of_blades' && trap.dead && (foe.life < foe.maxLife() || splinter.w.projectiles.some(p => p.caster === trap)));
     reset(splinter.w, splinter.inst); check('respec also clears the flying payload of an already spent trap', !splinter.w.projectiles.some(p => p.caster === trap));

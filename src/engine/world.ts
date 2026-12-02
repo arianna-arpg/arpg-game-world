@@ -610,6 +610,7 @@ import {
   LEDGER_CRAFTS_UNLOCKED, LEDGER_LEGENDARY_SKILL_DROP, LEDGER_ZONES_EXPLORED,
   questDoneKey, reachedLevelKey,
   LEDGER_BOUNTY_DONE, LEDGER_BOUNTY_CRAFT_DONE, bountyDoneKindKey,
+  LEDGER_SOULS_SHELTERED,
   type Account,
 } from '../meta/account';
 import { gateMet } from '../meta/gates';
@@ -21569,7 +21570,7 @@ export class World {
         ...(Array.isArray(m.springWellCharges)
           ? { springWellCharges: m.springWellCharges.map(c => typeof c === 'number' && Number.isFinite(c) ? clamp(Math.floor(c), 0, 2) : 2) } : {}),
         ...(Array.isArray(m.fieldCurioStates)
-          ? { fieldCurioStates: m.fieldCurioStates.map(c => typeof c === 'number' && Number.isFinite(c) ? clamp(Math.floor(c), 0, 30) : 0) } : {}),
+          ? { fieldCurioStates: m.fieldCurioStates.map(c => typeof c === 'number' && Number.isFinite(c) ? clamp(Math.floor(c), 0, 63) : 0) } : {}),
         ...(procMemo ? { procession: procMemo } : {}),
         ...(typeof m.altarOffered === 'number' && Number.isFinite(m.altarOffered)
           ? { altarOffered: Math.max(0, Math.floor(m.altarOffered)) } : {}),
@@ -47473,6 +47474,7 @@ export class World {
       get time() { return self.time; },
       get currentZoneSeed() { return self.currentZoneSeed; },
       get zone() { return self.zone; },
+      get account() { return self.account; },
       get doodads() { return self.doodads; },
       get actors() { return self.actors; },
       get flashes() { return self.flashes; },
@@ -47520,7 +47522,7 @@ export class World {
         }
         self.doodads.push(d);
       },
-      clampPos: (p, r) => self.clampPos(p, r),
+      clampPos: (p, r, tier) => self.clampPos(p, r, undefined, tier !== undefined ? { tier } : undefined),
       spoilStoryAt: p => self.spoilStoryAt(p),
       markDoodadsChanged: d => self.markDoodadsChanged(d),
       touchers: () => self.touchers(),
@@ -47593,10 +47595,104 @@ export class World {
           if (a.dead || a.team !== 'enemy' || a.passive) continue;
           if (!sameStory(a, { tier })) continue;
           if (dist(a.pos, pos) > radius) continue;
+          a.seamlessSleep = false;
           a.aiAwakened = true;
           a.alertUntil = Math.max(a.alertUntil, self.time + 8.0);
           if (!a.alertFrom) { a.alertFrom = vec(pos.x, pos.y); a.alertTier = tier; }
         }
+      },
+      isBowlingStepClear: (pos, radius, ignoreDoodad) => {
+        if (!insideBounds(pos, radius, self.arena)) return false;
+        const mvTier = ignoreDoodad.tier ?? 0;
+        const walkAt = mvTier >= 1
+          ? (self.seamlessSurfaceActive
+            ? self.seamless!.walk.tierPathField(mvTier)
+            : (self.zone.tiers && self.tierViews ? (self.tierViews[mvTier] ?? self.walk) : self.walk))
+          : self.walk;
+        if (walkAt && !walkAt.isWalkable(pos.x, pos.y)) return false;
+        for (const d of self.doodadsNear(pos.x, pos.y, radius + 28)) {
+          if (d === ignoreDoodad || d.gone || !sameStory(d, ignoreDoodad)) continue;
+          if (!doodadRuleOf(d.kind).blocksMove) continue;
+          if (dist(pos, d.pos) <= radius + d.radius) return false;
+        }
+        return true;
+      },
+      launchDeadfallTrack: spec => {
+        self.tracksEnsure([spec]);
+      },
+      alertEnemiesNear: (pos, radius, tier) => {
+        for (const a of self.actors) {
+          if (a.dead || a.team !== 'enemy' || a.passive || !sameStory(a, { tier })) continue;
+          if (dist(a.pos, pos) > radius) continue;
+          a.seamlessSleep = false;
+          a.aiAwakened = true;
+          a.alertUntil = Math.max(a.alertUntil, self.time + 6.0);
+          if (!a.alertFrom) {
+            a.alertFrom = vec(pos.x, pos.y);
+            a.alertTier = tier;
+          }
+        }
+      },
+      spawnCaravanDefender: (defId, allyName, level, pos, tier, tag, regionId) => {
+        const chosenId = MONSTERS[defId] ? defId : 'plow_ox';
+        if (!MONSTERS[chosenId]) return null;
+        const ally = self.createMonster(chosenId, Math.max(1, level), 'player');
+        ally.name = allyName;
+        ally.tag = tag;
+        ally.tier = tier;
+        ally.anchored = true;
+        ally.juvenile = false;
+        ally.noBounty = true;
+        ally.fromFieldCurio = true;
+        if (self.seamlessSurfaceActive && !self.stagingSeamlessMount) {
+          ally.homeRegionId = regionId || self.seamless!.regionIdAt(pos.x, pos.y) || self.zone.id;
+        }
+        ally.sheet.setSource('caravan_bulk', [
+          mod('life', 'more', 1.65),
+          mod('armor', 'flat', 26 + Math.max(1, level) * 3.5),
+          mod('moveSpeed', 'more', -0.82),
+        ]);
+        ally.fillResources();
+        ally.pos = self.clampPos(vec(pos.x, pos.y), ally.radius, undefined, { mover: ally });
+        ally.aiPost = vec(ally.pos.x, ally.pos.y);
+        self.actors.push(ally);
+        self.emergeBody(ally, { host: true });
+        return ally;
+      },
+      recordSoulSheltered: (regionId, pos) => {
+        if (self.spoilsSealed(self.regionDefAt(pos, regionId))) return;
+        self.account.ledger[LEDGER_SOULS_SHELTERED] = (self.account.ledger[LEDGER_SOULS_SHELTERED] ?? 0) + 1;
+        self.ledger[LEDGER_SOULS_SHELTERED] = (self.ledger[LEDGER_SOULS_SHELTERED] ?? 0) + 1;
+      },
+      recordCurioHitFeedback: (target, amount, type, label, attacker, poiseFrac = 0) => {
+        if (amount >= 0.5) {
+          self.damageText(target, amount, DAMAGE_COLOR[type], 13, label);
+        }
+        if (target.esBroke) {
+          target.esBroke = false;
+          self.rollOwnProcs(target, 'esBreak', { depth: 1 });
+        }
+        if (poiseFrac > 0 && target.team === 'enemy' && !target.dead) {
+          target.damagePoise(target.maxPoise() * poiseFrac, attacker ?? undefined);
+        }
+      },
+      strikeBlastEnvironment: (striker, at, reach, tier) => {
+        for (const o of [...self.doodadsNear(at.x, at.y, reach)]) {
+          if (o.gone || (o.tier ?? 0) !== tier) continue;
+          if (dist(at, o.pos) - o.radius > reach) continue;
+          const rule = doodadRuleOf(o.kind);
+          if (rule.resonance) self.resonate(o, rule.resonance);
+          if (o.curioStrikeId) continue; // sympathetic curio strike loop handles curioStrikeId explicitly
+          const br = rule.brittle;
+          if (br && br.on.includes('hit')) {
+            self.popBrittle(o, striker, at);
+          }
+        }
+        self.liteCarve(striker ?? null, at, reach, undefined, tier);
+      },
+      popCurioBrittle: (doodad, striker, strikeAt) => {
+        if (doodad.gone) return;
+        self.popBrittle(doodad, striker, strikeAt);
       },
     };
     return this.zoneActivitiesHostCache;
@@ -47648,13 +47744,19 @@ export class World {
     let dom: DamageType | null | undefined = explicitElem;
     let forceHeavy = !!striker?.buffs.has('curio_rack_anvil');
     if (inst) {
-      if (inst.def.delivery.type === 'leap' || inst.def.delivery.type === 'dash' || inst.def.tags.includes('slam' as SkillTag)) {
+      const tags = skillContextTags(inst);
+      const extra = instanceMods(inst);
+      if (
+        inst.def.delivery.type === 'leap'
+        || inst.def.delivery.type === 'dash'
+        || inst.def.tags.includes('slam' as SkillTag)
+        || inst.def.effects.some(fx => fx.type === 'knockback')
+        || (striker != null && striker.sheet.get('knockback', tags, extra) > 0)
+      ) {
         forceHeavy = true;
       }
       if (!dom) {
         const amounts: Partial<Record<DamageType, number>> = {};
-        const tags = skillContextTags(inst);
-        const extra = instanceMods(inst);
         for (const [k, band] of Object.entries(inst.def.baseDamage ?? {})) {
           if (band) amounts[k as DamageType] = (band[0] + band[1]) * 0.5;
         }
@@ -47670,7 +47772,7 @@ export class World {
     } else if (!dom) {
       dom = 'physical';
     }
-    onCurioDoodadStruck(this.zoneActivitiesHost(), o, striker, dom, forceHeavy);
+    onCurioDoodadStruck(this.zoneActivitiesHost(), o, striker, dom, forceHeavy, striker?.pos);
   }
 
   private bootScenery(def: ZoneDef, pois: Vec2[]): void {
@@ -48515,12 +48617,13 @@ export class World {
     if (this.time < a.slamIcdUntil) return;
     const frac = impactFrac(speed, a.effectiveWeight()) * (caster ? impactScale(caster, p.inst) : 1);
     if (frac <= 0) return;
-    // Shoving or bowling a body into an Iron-Banded Ossuary Casket or Waystone
-    // smashes it with heavy impact!
+    // Shoving or bowling a body into a solid Ossuary Casket, Volatile Cask, Iron Cage, or Waystone
+    // smashes or bowls it with heavy impact! (Non-solid pegs/chocks cannot wall-arrest a body.)
     for (const d of this.doodadsNear(a.pos.x, a.pos.y, a.radius + 24)) {
       if (!d.curioStrikeId || d.gone || !sameStory(a, d)) continue;
+      if (!doodadRuleOf(d.kind).blocksMove) continue;
       if (dist(a.pos, d.pos) <= a.radius + d.radius + 14) {
-        onCurioDoodadStruck(this.zoneActivitiesHost(), d, caster ?? a, 'physical', true);
+        onCurioDoodadStruck(this.zoneActivitiesHost(), d, caster ?? a, 'physical', true, a.pos);
       }
     }
     a.slamIcdUntil = this.time + MASS_CFG.impact.icdSec;
@@ -55216,7 +55319,12 @@ export class World {
   }
 
   private rewardCombatDeath(actor: Actor, killer?: Actor): void {
-    if (actor.team === 'enemy') {
+    if (
+      actor.defId === 'gilded_scuttler'
+      || actor.defId === 'jewel_beetle'
+      || actor.team === 'enemy'
+      || actor.tag?.startsWith('curio_caravan_ally:')
+    ) {
       onTreasureCritterKilled(this.zoneActivitiesHost(), actor);
     }
     // RUPTURE SEED: detonates on death and spreads active DoTs to nearby foes.
@@ -72882,7 +72990,7 @@ export class World {
     // (annexReveal is idempotent). Silent — the pop's own flash at the
     // WALL is the tell; the reveal pulse would fire in still-unseen space.
     if (d.annex) this.annexReveal(d.annex, { silent: true });
-    if (d.curioCoverId) onCurioBrittlePopped(this.zoneActivitiesHost(), d);
+    if (d.curioCoverId) onCurioBrittlePopped(this.zoneActivitiesHost(), d, striker ?? null);
     const br = doodadRuleOf(d.kind).brittle;
     if (!br) return;
     const color = br.color ?? '#c8b89a';

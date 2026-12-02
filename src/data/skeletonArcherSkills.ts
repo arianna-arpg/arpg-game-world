@@ -23,7 +23,7 @@ export const SKELETON_ARCHER_SKILLS: Record<string, SkillDef> = {
     description: 'Lob a heavy bone shell that bursts over a target area, dealing physical damage and inflicting rattled bones.',
     tags: ['attack', 'projectile', 'physical', 'aoe', 'storm'], color: '#d8d0b0',
     manaCost: 0, cooldown: 0, useTime: 1.4, baseDamage: { physical: [9, 15] },
-    delivery: { type: 'storm', count: 1, interval: 0, areaRadius: 0, hitRadius: 65, castRange: 520, telegraph: 0.65, lob: { arc: 0.4 }, fx: 'blast' },
+    delivery: { type: 'storm', count: 1, interval: 0, areaRadius: 0, hitRadius: 44, castRange: 520, telegraph: 0.65, lob: { arc: 0.4 }, fx: 'blast' },
     effects: rattling, ai: { range: 470, weight: 2, keepDistance: 280 },
   },
 };
@@ -44,9 +44,9 @@ for (const school of SKELETAL_SCHOOLS) {
     id: novaId, name: 'Skeletal ' + (type === 'chaos' ? 'Nightshade' : type === 'cold' ? 'Frost' : type[0].toUpperCase() + type.slice(1)) + ' Nova',
     description: 'Release an elemental nova around the mage that damages and applies its elemental status to nearby enemies.', noDrop: true,
     tags: ['spell', 'aoe', type], color, manaCost: 0, cooldown: 7, useTime: 0.5,
-    baseDamage: { [type]: [9, 15] }, delivery: { type: 'nova', radius: 190 },
+    baseDamage: { [type]: [9, 15] }, delivery: { type: 'nova', radius: 125 },
     effects: [{ type: 'damage' }, { type: 'status', status: school.novaStatus, chance: 1 }],
-    ai: { range: 180, weight: 7 },
+    ai: { range: 118, weight: 7 },
   };
   const fieldId = 'skeletal_weather_' + type;
   SKELETON_ARCHER_SKILLS[fieldId] = {
@@ -55,7 +55,7 @@ for (const school of SKELETAL_SCHOOLS) {
     manaCost: 0, cooldown: 10, useTime: 0, castMode: 'channel',
     channel: { interval: 0.5, windup: 0.35, move: 'immobile', trackAim: false, maxHold: 3, aiHold: 3, cooldownOnEnd: true },
     baseDamage: { [type]: [3, 5] },
-    delivery: { type: 'storm', count: [2, 3], interval: 0.08, areaRadius: 100, hitRadius: 42, castRange: 460, telegraph: 0.15, fx: school.fx },
+    delivery: { type: 'storm', count: [2, 3], interval: 0.08, areaRadius: 68, hitRadius: 28, castRange: 460, telegraph: 0.15, fx: school.fx },
     effects: [{ type: 'damage' }], ai: { range: 430, weight: 6, keepDistance: 270 },
   };
 }

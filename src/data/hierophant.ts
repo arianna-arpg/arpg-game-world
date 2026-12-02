@@ -5,12 +5,12 @@ import { PROCESSION as field, carriedFieldStat } from './carriedFields';
 
 const blessingChance = 0.3, weakenChance = 0.35;
 const blessing = {
-  type: 'buff', nearbyAlly: 220,
+  type: 'buff', nearbyAlly: 155,
   buff: { type: 'buff', id: 'votive_zeal', label: 'Votive Zeal', duration: 5,
     mods: [mod('attackSpeed', 'increased', 0.15), mod('castSpeed', 'increased', 0.15)] },
 } as const satisfies ProcDef['effect'];
-const response = { chance: 0.6, radius: 220, flat: 6, pctMax: 0.02,
-  onHeal: { chance: 0.5, radius: 200, damage: 'fire', base: 9, perLevel: 1.5 } } as const;
+const response = { chance: 0.6, radius: 155, flat: 6, pctMax: 0.02,
+  onHeal: { chance: 0.5, radius: 138, damage: 'fire', base: 9, perLevel: 1.5 } } as const;
 export const LITANY_PROCS: Record<string, ProcDef> = {
   litany_blessing: { id: 'litany_blessing', name: 'Votive Zeal', color: '#ffe4a2',
     trigger: 'cast', tags: ['spell'], effect: blessing },

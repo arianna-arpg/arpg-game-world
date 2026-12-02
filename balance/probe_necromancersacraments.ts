@@ -80,10 +80,11 @@ try {
   }
   {
     const { w, p, inst } = setup('sanguine_burst', ['hemorrhagic_rite', 'deep_veins', 'bursting_veins', 'red_circulation']);
-    const a = foe(w); cast(w, inst); const bleed = a.statuses.find(s => s.id === 'bleed');
+    p.sheet.setSource('sure-bleed', [mod('apply_bleed', 'flat', 0.1)]);
+    const a = foe(w, 60); cast(w, inst); const bleed = a.statuses.find(s => s.id === 'bleed');
     check('hemorrhagic bleed carries rupture, leech and its original caster', !!bleed && bleed.casterId === p.id && !!bleed.propagates && !!bleed.rupture && bleed.leech === 0.04);
     const life = p.life; step(w, 0.5); check('hemorrhagic bleed repays its caster over time', p.life > life);
-    const next = foe(w, 80); w.kill(a, false, p); step(w, 0.05);
+    const next = foe(w, 65); w.kill(a, false, p); step(w, 0.05);
     check('hemorrhagic death spreads the attributed bleeding chain', next.statuses.some(s => s.id === 'bleed' && s.casterId === p.id && s.propagates && s.leech === 0.04));
   }
   {

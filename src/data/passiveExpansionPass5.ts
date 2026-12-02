@@ -56,7 +56,7 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Heated Shove', '+0.15 shove authority; 10% increased fire area of effect.', m('shoveAuthority', 'flat', 0.15), m('aoeRadius', 'increased', 0.10, ['fire'])),
       procNode('', 'notable', 'wall_cinder_burst', 'Kiln Impact', 'Knocking an enemy into a wall or void erupts in a fiery blast around you; +20% burn chance; +20% collision impact damage.', '#dca07a', {
         trigger: 'collision', icd: 1.5,
-        effect: { type: 'burst', damage: 'fire', base: 24, perLevel: 4, radius: 135 },
+        effect: { type: 'burst', damage: 'fire', base: 24, perLevel: 4, radius: 86 },
       }, m('apply_burn', 'flat', 0.20), m('impactDamage', 'flat', 0.20)),
     ],
   },
@@ -284,7 +284,7 @@ export const PASS5_CLUSTERS: ExpansionCluster[] = [
       n('b', 'small', 'Stacked Pyre', '10% increased corpse art damage; 10% increased fire damage.', m('damage', 'increased', 0.10, ['corpse']), m('damage', 'increased', 0.10, ['fire'])),
       procNode('', 'notable', 'cremation_pyre', 'Cinder-Bier', 'Slaying a burning enemy erupts in a fiery blast around you; +8% fire penetration; 18% increased corpse art damage.', '#dca07a', {
         trigger: 'kill', vs: ['burn'], icd: 0.6,
-        effect: { type: 'burst', damage: 'fire', base: 26, perLevel: 4, radius: 135 },
+        effect: { type: 'burst', damage: 'fire', base: 26, perLevel: 4, radius: 86 },
       }, m('firePen', 'flat', 0.08), m('damage', 'increased', 0.18, ['corpse'])),
     ],
   },

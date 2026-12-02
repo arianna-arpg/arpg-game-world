@@ -84,13 +84,13 @@ const action = (d: BattleDoctrineDef): SkillDef => ({ id: d.skill, name: d.name,
 export const DOCTRINE_SKILLS: Record<string, SkillDef> = Object.fromEntries(BATTLE_DOCTRINES.map(d => [d.skill, action(d)]));
 const payload = (id: string, name: string, color: string): SkillDef => ({ id, name, noDrop: true, description: 'An attributed release from a battle doctrine.',
   tags: ['spell', 'physical', 'aoe'], color, manaCost: 0, cooldown: 0, useTime: 0, baseDamage: { physical: [18, 26] },
-  delivery: { type: 'ground', radius: 95, castRange: 700, delay: .15 }, effects: [{ type: 'damage' }],
+  delivery: { type: 'ground', radius: 64, castRange: 700, delay: .15 }, effects: [{ type: 'damage' }],
   leveling: { perLevel: [mod('damage', 'increased', .12)] },
 });
 DOCTRINE_SKILLS.doctrine_stoneburst = payload('doctrine_stoneburst', 'Cairn Collapse', '#c2aa83');
 DOCTRINE_SKILLS.doctrine_rootburst = { ...payload('doctrine_rootburst', 'Seedstorm', '#76d39c'), effects: [{ type: 'damage' }, { type: 'status', status: 'rooted', chance: 1, durationOverride: 1.5 }] };
-DOCTRINE_SKILLS.doctrine_rupture = { ...payload('doctrine_rupture', 'Breach Wave', '#e79d59'), tags: ['attack', 'melee', 'physical', 'aoe'], delivery: { type: 'cone', range: 240, arcDeg: 90 }, effects: [{ type: 'damage' }, { type: 'status', status: 'sundered', chance: 1 }] };
-DOCTRINE_SKILLS.doctrine_advance = { ...DOCTRINE_SKILLS.doctrine_rupture, id: 'doctrine_advance', name: 'Iron Advance', tags: ['attack', 'melee', 'physical', 'movement'], delivery: { type: 'dash', distance: 220, speed: 650, width: 50 } };
+DOCTRINE_SKILLS.doctrine_rupture = { ...payload('doctrine_rupture', 'Breach Wave', '#e79d59'), tags: ['attack', 'melee', 'physical', 'aoe'], delivery: { type: 'cone', range: 168, arcDeg: 66 }, effects: [{ type: 'damage' }, { type: 'status', status: 'sundered', chance: 1 }] };
+DOCTRINE_SKILLS.doctrine_advance = { ...DOCTRINE_SKILLS.doctrine_rupture, id: 'doctrine_advance', name: 'Iron Advance', tags: ['attack', 'melee', 'physical', 'movement'], delivery: { type: 'dash', distance: 220, speed: 650, width: 36 } };
 
 for (const d of BATTLE_DOCTRINES) {
   for (const stat of [d.stat, ...d.forms.flatMap(f => f.stat ? [f.stat] : []), ...(d.traits ?? []).map(t => t.stat)]) STAT_DEFS[stat] = { label: d.name, base: 0, min: 0 };

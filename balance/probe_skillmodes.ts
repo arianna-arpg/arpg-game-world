@@ -118,14 +118,14 @@ check('A: duelist batch expands Wild Strike to 15 nodes and a four-rank neutral'
   && treeNodeOf(WS, NEUTRAL)?.ranks === 4);
 const sprinkler = treeNodeOf(WS, 'ws_sprinkler');
 const duelist = treeNodeOf(WS, 'ws_duelist');
-check('A: rung 1 keeps the MEASURED identity payloads (30/130 vs 16/24)',
-  sprinkler?.over?.arcDeg === 30 && sprinkler?.over?.spreadDeg === 130
-  && duelist?.over?.arcDeg === 16 && duelist?.over?.spreadDeg === 24);
+check('A: rung 1 keeps the MEASURED identity payloads (22/95 vs 12/18)',
+  sprinkler?.over?.arcDeg === 22 && sprinkler?.over?.spreadDeg === 95
+  && duelist?.over?.arcDeg === 12 && duelist?.over?.spreadDeg === 18);
 check('A: deepening routes inherit their complete identity from the exclusive trunk',
   [DUELIST, SPRINKLER].every((route, i) => {
     const inst = makeSkillInstance(WS, 20); inst.treeNodes = route;
-    return (instanceDelivery(inst) as { arcDeg?: number }).arcDeg === [16, 30][i]
-      && instanceAim(inst)?.random?.spreadDeg === [24, 130][i];
+    return (instanceDelivery(inst) as { arcDeg?: number }).arcDeg === [12, 22][i]
+      && instanceAim(inst)?.random?.spreadDeg === [18, 95][i];
   }));
 
 // The grammar census: every tree-wearing def, hard-pinned (boot validation
@@ -133,7 +133,13 @@ check('A: deepening routes inherit their complete identity from the exclusive tr
 // takes every wearer, ids unique, every node root-reachable, THE COVER LAW
 // (each limb's terminal walk + the lock-free ground absorbs the cap
 // budget), and the payload whitelist on every graph node.
-const OVER_KEYS = new Set(['arcDeg', 'spreadDeg', 'channel', 'summon', 'tags', 'chargeCost', 'ground', 'castCycle', 'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation']);
+const OVER_KEYS = new Set([
+  'arcDeg', 'spreadDeg', 'channel', 'summon', 'tags', 'chargeCost', 'ground', 'castCycle',
+  'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation', 'dash',
+  'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand',
+  'telluric', 'telluricCommand', 'caparison', 'caparisonCommand',
+  'syzygy', 'syzygyCommand',
+]);
 const SUMMON_KEYS = new Set(['frame', 'arts', 'cohort', 'count', 'maxActive', 'capacityMultiple', 'duration', 'replenish', 'monsterId', 'pool', 'selectPool', 'crewSkills', 'crewAuras', 'crewMods', 'escort', 'shell', 'crewRules', 'crewInherit', 'crewOnDeath', 'devour', 'placeAt', 'strikeRelease', 'channelFormation', 'channelFormationRelease']);
 const OVER_CHANNEL_KEYS = new Set(['ramp', 'rampMove']);
 let censusBad = '';
@@ -290,10 +296,10 @@ pick('ws_duelist');
 
 // ------------------------------- D. THE RESOLVED VIEW ---------------------
 inst.treeNodes = ['ws_duelist'];
-check('D: picked, instanceDelivery folds the arc (duelist 16)',
-  (instanceDelivery(inst) as { arcDeg?: number }).arcDeg === 16);
-check('D: picked, instanceAim folds the sector (duelist 24)',
-  instanceAim(inst)?.random?.spreadDeg === 24);
+check('D: picked, instanceDelivery folds the arc (duelist 12)',
+  (instanceDelivery(inst) as { arcDeg?: number }).arcDeg === 12);
+check('D: picked, instanceAim folds the sector (duelist 18)',
+  instanceAim(inst)?.random?.spreadDeg === 18);
 inst.treeNodes = undefined;
 check('D: UNPICKED, the resolvers return the def\'s own objects BY REFERENCE',
   instanceDelivery(inst) === WS.delivery && instanceAim(inst) === WS.aim
@@ -421,8 +427,8 @@ check('D: the duelist\'s rolled bearings live inside its 24° sector',
 check('D: the duelist touches ONLY the dead-ahead body (arc 16 through the real cone test)',
   dueEp.victims === 1, `victims ${dueEp.victims}`);
 const sprEp = castEpisode(['ws_sprinkler'], 0xd0e2);
-check('D: the sprinkler\'s wander rolls beyond 50° (the 130° sector is live)',
-  sprEp.casts > 60 && sprEp.maxAbsBearingDeg > 50,
+check('D: the sprinkler\'s wander rolls beyond 36° (the 96° sector is live)',
+  sprEp.casts > 60 && sprEp.maxAbsBearingDeg > 36,
   `casts ${sprEp.casts}, max |bearing| ${sprEp.maxAbsBearingDeg.toFixed(1)}°`);
 check('D: the sprinkler rains on the whole ring (5/5 victims)',
   sprEp.victims === 5, `victims ${sprEp.victims}`);
@@ -606,9 +612,9 @@ inst.level = 10;
     check('H: the kit mints with the pinned spend (the one validation seam)',
       kit?.treeNodes?.length === 1 && kit.treeNodes[0] === 'ws_duelist');
     check('H: the TELEGRAPH view folds the pinned arc — drawn == tested for enemy wedges',
-      !!kit && (instanceDelivery(kit) as { arcDeg?: number }).arcDeg === 16);
+      !!kit && (instanceDelivery(kit) as { arcDeg?: number }).arcDeg === 12);
     check('H: the def itself stays frozen (the fold is per-instance)',
-      (WS.delivery as { arcDeg?: number }).arcDeg === 30);
+      (WS.delivery as { arcDeg?: number }).arcDeg === 22);
     const bare = w.createMonster('nettle_dervish', 10, 'enemy');
     dervish.skillTrees = undefined;
     const unpinned = w.createMonster('nettle_dervish', 10, 'enemy');

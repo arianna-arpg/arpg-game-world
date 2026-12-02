@@ -53,7 +53,12 @@ const same = (a: ReturnType<typeof runEpisode>, b: ReturnType<typeof runEpisode>
 
 // --- B) Nothing to dodge, nothing given up --------------------------------------------------
 {
-  const plain = taken(pilotFor('warrior'), 'gnoll_colossus'), vet = taken(veteranPilotFor('warrior'), 'gnoll_colossus');
+  const def = MONSTERS.gnoll_colossus, skills = def.skills;
+  def.skills = ['packfathers_frenzy'];
+  let plain = 0, vet = 0;
+  try {
+    plain = taken(pilotFor('warrior'), 'gnoll_colossus'); vet = taken(veteranPilotFor('warrior'), 'gnoll_colossus');
+  } finally { def.skills = skills; }
   check('a room-wide rally cry costs the veteran no swings', Math.abs(vet - plain) <= plain * 0.05, `${plain.toFixed(1)} → ${vet.toFixed(1)} per s`);
 }
 

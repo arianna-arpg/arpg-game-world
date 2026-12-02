@@ -135,7 +135,7 @@ try {
     w.useSkill(p, inst, aim, true); step(w, 2);
     check('Bone Mortars raises actual mortarmen', bodies().length === 2 && bodies().every(a => a.defId === 'skeletal_mortarman' && a.skills.some(s => s?.def.id === 'skeletal_bombardment')));
     p.casting!.held = false; step(w, 1 / 60);
-    const mortar = w.zones.filter(z => z.inst.def.id === 'skeletal_bombardment' && z.radius >= 130);
+    const mortar = w.zones.filter(z => z.inst.def.id === 'skeletal_bombardment' && z.radius >= 2 * (SKILLS.skeletal_bombardment.delivery as { hitRadius: number }).hitRadius);
     check('full mortar release launches empowered lobbed areas', mortar.length === 2 && bodies().length === 0);
     const foe = target(w, mortar[0].pos.x, mortar[0].pos.y), life = foe.life;
     step(w, 0.9); check('released mortars land after retirement', foe.life < life);

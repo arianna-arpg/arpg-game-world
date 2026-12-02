@@ -8,7 +8,7 @@ export const FLASK_SKILLS: Record<string, SkillDef> = {
     description: 'Release a nova of physical damage around you that inflicts bleed.',
     tags: ['spell', 'physical', 'aoe'], color: '#d04848',
     manaCost: 0, cooldown: 0, useTime: 0, baseDamage: { physical: [34, 42] },
-    delivery: { type: 'nova', radius: 145 },
+    delivery: { type: 'nova', radius: 94 },
     effects: [{ type: 'damage' }, { type: 'status', status: 'bleed', chance: 1 }],
   },
   flask_mana_lance: {
@@ -24,7 +24,7 @@ export const FLASK_SKILLS: Record<string, SkillDef> = {
     description: 'Lob a fiery explosive at the target area that scales with flask charges spent.',
     tags: ['spell', 'fire', 'aoe'], color: '#e4a443',
     manaCost: 0, cooldown: 0, useTime: 0, baseDamage: { fire: [18, 24] },
-    delivery: { type: 'ground', radius: 120, castRange: 440, delay: 0.55 },
+    delivery: { type: 'ground', radius: 78, castRange: 440, delay: 0.55 },
     effects: [{ type: 'damage' }],
   },
   flask_cold_wake: {
@@ -32,7 +32,7 @@ export const FLASK_SKILLS: Record<string, SkillDef> = {
     description: 'Leave a lingering pool of cold at your feet for 4 seconds that damages and chills enemies.',
     tags: ['spell', 'cold', 'aoe', 'duration'], color: '#b8e8ef',
     manaCost: 0, cooldown: 0, useTime: 0, baseDamage: { cold: [7, 10] },
-    delivery: { type: 'ground', radius: 95, castRange: 0, lingerDuration: 4, tickInterval: 0.5 },
+    delivery: { type: 'ground', radius: 62, castRange: 0, lingerDuration: 4, tickInterval: 0.5 },
     effects: [{ type: 'damage' }, { type: 'status', status: 'chill', chance: 1 }],
   },
   flask_fault: {
@@ -40,7 +40,7 @@ export const FLASK_SKILLS: Record<string, SkillDef> = {
     description: 'Trigger a delayed physical rupture at your feet that damages enemies and has a 50% chance to stun.',
     tags: ['spell', 'physical', 'aoe'], color: '#ba9875',
     manaCost: 0, cooldown: 0, useTime: 0, baseDamage: { physical: [72, 92] },
-    delivery: { type: 'ground', radius: 155, castRange: 0, delay: 0.8 },
+    delivery: { type: 'ground', radius: 100, castRange: 0, delay: 0.8 },
     effects: [{ type: 'damage' }, { type: 'status', status: 'stun', chance: 0.5 }],
   },
   flask_venom_bed: {
@@ -48,7 +48,7 @@ export const FLASK_SKILLS: Record<string, SkillDef> = {
     description: 'Create a lingering poisonous patch at the target area for 5 seconds that deals chaos damage and poisons enemies.',
     tags: ['spell', 'chaos', 'aoe', 'duration'], color: '#8fbe59',
     manaCost: 0, cooldown: 0, useTime: 0, baseDamage: { chaos: [6, 9] },
-    delivery: { type: 'ground', radius: 100, castRange: 360, lingerDuration: 5, tickInterval: 1 },
+    delivery: { type: 'ground', radius: 66, castRange: 360, lingerDuration: 5, tickInterval: 1 },
     effects: [{ type: 'damage' }, { type: 'status', status: 'poison', chance: 1, magnitude: 0.25 }],
   },
   flask_clean_company: {
@@ -56,6 +56,6 @@ export const FLASK_SKILLS: Record<string, SkillDef> = {
     description: 'Cleanse up to 2 harmful statuses from yourself and nearby allies.',
     tags: ['spell', 'aoe'], color: '#b9e8ae',
     manaCost: 0, cooldown: 0, useTime: 0,
-    delivery: { type: 'nova', radius: 200 }, effects: [{ type: 'cleanse', count: 2 }],
+    delivery: { type: 'nova', radius: 145 }, effects: [{ type: 'cleanse', count: 2 }],
   },
 };

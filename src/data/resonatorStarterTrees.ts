@@ -16,7 +16,7 @@ export const RESONATOR_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('quick_peal', 'Quick Peal', '25% increased attack speed.', [mod('attackSpeed', 'increased', 0.25)]),
       n('cheap_peal', 'Measured Peal', '35% reduced mana cost.', [mod('manaCost', 'increased', -0.35)])],
   ], [
-    n('choir_sweep', 'Choir Sweep', 'Strikes in a 240-degree arc, applying attunements to enemies hit, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 240 }),
+    n('choir_sweep', 'Choir Sweep', 'Strikes in a 175-degree arc, applying attunements to enemies hit, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 175 }),
     [n('wide_choir', 'Gather the Choir', '35% increased melee reach.', [mod('meleeReach', 'increased', 0.35)]),
       n('paid_choir', 'Living Chorus', 'Gain 4 life on hit.', [mod('lifeOnHit', 'flat', 4)]),
       n('heavy_choir', 'Unsteady Chorus', 'Deals 50% more poise damage.', [mod('poiseDamage', 'more', 0.5)])],

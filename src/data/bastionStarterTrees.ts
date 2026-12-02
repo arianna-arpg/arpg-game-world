@@ -53,7 +53,7 @@ export const BASTION_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('hungry_answer', 'Claim Restitution', 'Leech 10% of hit damage as life.', [mod('lifeLeech', 'flat', 0.1)]),
       n('certain_answer', 'Certain Answer', '50% increased accuracy.', [mod('accuracy', 'increased', 0.5)])],
   ], [
-    n('sweeping_rebuke', 'Sweeping Rebuke', 'Strikes in a 240-degree arc, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 240 }),
+    n('sweeping_rebuke', 'Sweeping Rebuke', 'Strikes in a 175-degree arc, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 175 }),
     [n('long_rebuke', 'Long Rebuke', '30% increased melee reach.', [mod('meleeReach', 'increased', 0.3)]),
       n('stunning_rebuke', 'Stunning Rebuke', '+40% chance to stun.', [mod('apply_stun', 'flat', 0.4)]),
       n('heavy_rebuke', 'Weight of Rebuke', 'Deals 50% more poise damage.', [mod('poiseDamage', 'more', 0.5)])],
@@ -143,7 +143,7 @@ export const BASTION_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('hungry_demolition', 'Paid in Rubble', 'Leech 8% of hit damage as life.', [mod('lifeLeech', 'flat', 0.08)]),
       n('ready_demolition', 'Swing Again', '40% increased cooldown recovery.', [mod('cooldownRecovery', 'increased', 0.4)])],
   ], [
-    n('clearing_stroke', 'Clearing Stroke', 'Strikes in a 240-degree arc, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 240 }),
+    n('clearing_stroke', 'Clearing Stroke', 'Strikes in a 175-degree arc, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 175 }),
     [n('long_clearance', 'Wide Clearance', '35% increased melee reach.', [mod('meleeReach', 'increased', 0.35)]),
       n('paid_clearance', 'Crowded Clearance', 'Gain 4 life on hit.', [mod('lifeOnHit', 'flat', 4)]),
       n('shoving_clearance', 'Make Room', '+60 knockback strength.', [mod('knockback', 'flat', 60)])],

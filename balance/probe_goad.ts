@@ -161,7 +161,7 @@ try {
     tick(s.w, 0.8); check('Pursuer moves in both axes and pelts its prey', creeper!.pos.x !== x && creeper!.pos.y !== y && a.life < life);
     check('Pursuer leaves damaging ground in its wake', s.w.zones.some(z => z.inst.def.name === 'Burrow Wake'));
     tick(s.w, 0.3);
-    check('Taunted targets produce greater aftershocks and finite standard echoes', shocks.includes(110) && shocks.includes(65) && shocks.length < 32);
+    check('Taunted targets produce greater aftershocks and finite standard echoes', shocks.includes(74) && shocks.includes(44) && shocks.length < 32);
     check('Aftershocks and wake damage nearby incidental targets', b.life < b.maxLife());
     Math.random = random;
     s.w.kill(device, true); tick(s.w, 0.05); check('Destroying the effigy retires its pursuer', creeper!.dead);

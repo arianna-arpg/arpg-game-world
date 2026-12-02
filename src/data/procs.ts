@@ -397,13 +397,13 @@ export const PROCS: Record<string, ProcDef> = {
   cave_in: {
     id: 'cave_in', name: 'Cave-In',
     color: '#9aa8c0', trigger: 'surface', icd: 2,
-    effect: { type: 'burst', damage: 'physical', base: 14, perLevel: 3, radius: 110 },
+    effect: { type: 'burst', damage: 'physical', base: 14, perLevel: 3, radius: 70 },
   },
 
   thunderstruck: {
     id: 'thunderstruck', name: 'Thunderstruck',
     color: '#ffe14a', trigger: 'hit',
-    effect: { type: 'explosion', damageScale: 0.5, radius: 80 },
+    effect: { type: 'explosion', damageScale: 0.5, radius: 52 },
   },
 
   // THE FLASHED KETTLE (THE SCALD KIT K2 — the Vaporize support's payload):
@@ -416,7 +416,7 @@ export const PROCS: Record<string, ProcDef> = {
   vaporize: {
     id: 'vaporize', name: 'Vaporize',
     color: '#eef6f8', trigger: 'hit', icd: 2.5, oncePerCast: true,
-    effect: { type: 'vent', bank: 'steam', radius: 66, duration: 4 },
+    effect: { type: 'vent', bank: 'steam', radius: 44, duration: 4 },
   },
 
   corpsefire: {
@@ -425,7 +425,7 @@ export const PROCS: Record<string, ProcDef> = {
     // skill, the court's kills erupt FOR THE OWNER — true kills whole, the
     // elite-hit lane normalized by living court size (world.ts carry loop).
     color: '#ff5a2a', trigger: 'kill', minionCarry: true,
-    effect: { type: 'explosion', damageScale: 0.8, radius: 90 },
+    effect: { type: 'explosion', damageScale: 0.8, radius: 58 },
   },
 
   // GUTTERGLOW (the Gloaming's counterplay in gem form — the Gutterglow
@@ -452,7 +452,7 @@ export const PROCS: Record<string, ProcDef> = {
   short_circuit: {
     id: 'short_circuit', name: 'Short Circuit',
     color: '#9ae8ff', trigger: 'hit', rollTop: 0.15,
-    effect: { type: 'explosion', damageScale: 0.6, radius: 90 },
+    effect: { type: 'explosion', damageScale: 0.6, radius: 58 },
   },
 
   // OVERLOAD ARC: the peak roll LEAPS — struck target to nearest fresh
@@ -461,7 +461,7 @@ export const PROCS: Record<string, ProcDef> = {
   overload_arc: {
     id: 'overload_arc', name: 'Overload Arc',
     color: '#7af0ff', trigger: 'hit', rollTop: 0.12,
-    effect: { type: 'arc', damageScale: 0.5, range: 240, hops: 3 },
+    effect: { type: 'arc', damageScale: 0.5, range: 170, hops: 3 },
   },
 
   displacement_field: {
@@ -536,7 +536,7 @@ export const PROCS: Record<string, ProcDef> = {
   bulwark_nova: {
     id: 'bulwark_nova', name: 'Bulwark Nova',
     color: '#d8c8a0', trigger: 'block', icd: 1.5,
-    effect: { type: 'burst', damage: 'physical', base: 10, perLevel: 2.2, radius: 110 },
+    effect: { type: 'burst', damage: 'physical', base: 10, perLevel: 2.2, radius: 70 },
   },
 
   // GUARDED HEART: a made block closes a wound — flat plus a sliver of max.
@@ -585,7 +585,7 @@ export const PROCS: Record<string, ProcDef> = {
   capacitor_burst: {
     id: 'capacitor_burst', name: 'Capacitor Burst',
     color: '#ffe14a', trigger: 'esBreak', icd: 4,
-    effect: { type: 'burst', damage: 'lightning', base: 14, perLevel: 3, radius: 140 },
+    effect: { type: 'burst', damage: 'lightning', base: 14, perLevel: 3, radius: 88 },
   },
 
   // PHASE SURGE: the popped shield leaves you briefly BODILESS — phasing
@@ -635,7 +635,7 @@ export const PROCS: Record<string, ProcDef> = {
   shatterplate: {
     id: 'shatterplate', name: 'Shatterplate',
     color: '#d8b06a', trigger: 'poiseBroken', icd: 4,
-    effect: { type: 'burst', damage: 'physical', base: 16, perLevel: 4, radius: 120 },
+    effect: { type: 'burst', damage: 'physical', base: 16, perLevel: 4, radius: 76 },
   },
 
   // UNBROKEN WRATH: the berserker reading of the broken window — while the
@@ -681,7 +681,7 @@ export const PROCS: Record<string, ProcDef> = {
   crest_discharge: {
     id: 'crest_discharge', name: 'Crest Discharge',
     color: '#5ad8d8', trigger: 'esFilled', icd: 5,
-    effect: { type: 'burst', damage: 'lightning', base: 12, perLevel: 3, radius: 130 },
+    effect: { type: 'burst', damage: 'lightning', base: 12, perLevel: 3, radius: 82 },
   },
 
   // MIND LIKE WATER: a clean slip settles the mind — a sliver of shield
@@ -704,7 +704,7 @@ export const PROCS: Record<string, ProcDef> = {
     color: '#ffe8b0', trigger: 'hit',
     skills: ['sanctified_strike'], oncePerCast: true,
     effect: {
-      type: 'delayedBurst', delay: 0.5, radius: 120, at: 'target',
+      type: 'delayedBurst', delay: 0.5, radius: 76, at: 'target',
       damage: { type: 'fire', base: 12, perLevel: 2.5 },
       healAllies: { base: 8, perLevel: 1.5 }, sharesCastMend: true,
     },
@@ -718,7 +718,7 @@ export const PROCS: Record<string, ProcDef> = {
     color: '#ffd890', trigger: 'hit',
     skills: ['sanctified_strike'],
     effect: {
-      type: 'delayedBurst', delay: 0.5, radius: 70, at: 'target',
+      type: 'delayedBurst', delay: 0.5, radius: 46, at: 'target',
       damage: { type: 'fire', base: 6, perLevel: 1.2 },
       healAllies: { base: 4, perLevel: 0.8 }, sharesCastMend: true,
     },
@@ -841,7 +841,7 @@ export const PROCS: Record<string, ProcDef> = {
     // shepherd (same court-credit law as Corpsefire).
     color: '#ffe8b0', trigger: 'kill', minionCarry: true,
     effect: {
-      type: 'delayedBurst', delay: 0.35, radius: 110, at: 'target',
+      type: 'delayedBurst', delay: 0.35, radius: 70, at: 'target',
       damage: { type: 'fire', base: 10, perLevel: 2 },
       healAllies: { base: 6, perLevel: 1.2 },
     },
@@ -1041,7 +1041,7 @@ export const PROCS: Record<string, ProcDef> = {
   phoenix: {
     id: 'phoenix', name: 'Phoenix',
     color: '#ff7a3a', trigger: 'lastGasp',
-    effect: { type: 'burst', damage: 'fire', base: 40, perLevel: 8, radius: 160 },
+    effect: { type: 'burst', damage: 'fire', base: 40, perLevel: 8, radius: 102 },
   },
 
   // UNBOUND — a hard CC landing on you ('condition' on the hurt edge is not

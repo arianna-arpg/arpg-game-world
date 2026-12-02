@@ -143,7 +143,7 @@ try {
     strike(); check('shell covers side angles too', shell.pool < sidePool && p.life === life);
     foe.pos = { x: p.pos.x + 100, y: p.pos.y }; const rearPool = shell.pool;
     strike(); check('front opening lets damage through without spending shell', p.life < life && shell.pool === rearPool);
-    p.fillResources(); foe.pos = { x: p.pos.x - 100, y: p.pos.y };
+    p.fillResources(); foe.pos = { x: p.pos.x - 50, y: p.pos.y }; foe.skills = [];
     shell.pool = 1; const beforeBreak = p.life;
     strike(); check('breaking blow spends only remaining shell and leaks overflow', shell.broken && shell.pool === 0 && p.life < beforeBreak);
     let lashes = 0; SIM_TAP.current = { onCast: a => { if (a === golem) lashes++; } };
@@ -240,8 +240,8 @@ try {
     big.w.useSkill(foe,hit,big.p.pos); check('absorbed hit retaliates from attached shell', foe.life < life);
     foe.pos={x:big.p.pos.x+100,y:big.p.pos.y}; const rearLife=foe.life;
     foe.useLock=0;big.w.useSkill(foe,hit,big.p.pos); check('front-gap hit only receives keeper Thorns', Math.abs(rearLife - foe.life - 40 * foe.sheet.get('damageTaken')) < 1e-6);
-    foe.pos={x:big.p.pos.x+250,y:big.p.pos.y};
-    // Only Warding available: AI must recognize size-expanded reach beyond its base 150.
+    foe.pos={x:big.p.pos.x+170,y:big.p.pos.y};
+    // Only Warding available: AI must recognize size-expanded reach beyond its base 102.
     b.skills=[sw]; let casts=0;SIM_TAP.current={onCast:(actor,skill)=>{if(actor===b&&skill.def.id==='warding_sweep')casts++;}};
     for(let i=0;i<180 && casts===0;i++){updateAI(b,big.w,1/60);big.w.update(1/60);}SIM_TAP.current=null;
     check('Warding AI casts at expanded reach',casts>0);

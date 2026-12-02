@@ -11,41 +11,56 @@
 // crows, and measured restoration arcs.
 // ---------------------------------------------------------------------------
 
-import { chance, clamp, dist, vec, type Vec2 } from '../core/math';
+import { chance, clamp, dist, pointSegDist, vec, type Vec2 } from '../core/math';
 import { Rng } from '../core/rng';
 import { worldMoment } from '../data/worldMoments';
 import { wellDoodadKindForCharges, wellFamiliesFor } from '../data/wells';
 import {
   alchemistBrewForBiome,
   ALCHEMIST_BREWS,
+  corneredCaravanForBiome,
+  deadfallForBiome,
   FALLBACK_MUSTER_INSTRUMENT,
+  fallenAdventurerForBiome,
   glitterHoardKindForBiome,
+  leyCapacitorDoodadKind,
+  leyCapacitorRingKind,
+  LEY_TONE_COLORS,
   musterInstrumentForBiome,
+  ravenousMawForBiome,
+  ravenousMawRingKind,
+  ravenousMawStageForKills,
   ritualCoverForBiome,
   sinkingCofferForBiome,
+  volatileCaskForBiome,
   waystoneSealForBiome,
   weaponRackForBiome,
   WEAPON_RACKS,
   type AlchemistBrewDef,
+  type FallenAdventurerDef,
   type RitualWaveRosterSpec,
   type WeaponRackDef,
 } from '../data/fieldCurios';
+import { ITEM_BASES } from '../data/itembases';
 import { FACTIONS, MONSTERS } from '../data/monsters';
 import { selectContainerLoot } from '../data/containerloot';
 import type { ZoneDef } from '../data/zones';
 import { transitRadius, type DwellReach } from '../data/transit';
 import type { Actor } from './actor';
-import { mitigateTyped } from './damage';
+import { landLifeDamage, mitigateTyped } from './damage';
 import type { Doodad } from './levelgen';
 import { sameStory } from './tiers';
+import { trackRider, type TrackSpec } from './tracks';
 import { feedingCueFlash, restorationCueFlash } from './feedingCues';
 import { attunedStatus, toneTint } from './tuning';
 import { resolveLootTable, type LootResult } from './loot';
 import { rollItem } from './itemgen';
-import type { ItemInstance, ItemRarity } from './items';
+import { isCarriableCategory, type ItemInstance, type ItemRarity } from './items';
 import { presenceMul } from './presence';
-import { mod, type DamageType, type SkillTag } from './stats';
+import { DAMAGE_TYPES, mod, type DamageType, type SkillTag } from './stats';
 import { baselineStatusDps } from './status';
+import type { BuffLook } from '../data/buffLooks';
+import type { Account } from '../meta/account';
 import {
   actorNeedsWell,
   pickWellFamily,
@@ -64,6 +79,7 @@ import {
   type FieldCurioKind,
   type FieldCurioSite,
   type TreasureCritterRuntime,
+  type VolatileCaskUnit,
 } from './fieldCurios';
 
 /** Narrow host interface implemented by World — keeps World lean and decoupled. */
@@ -71,6 +87,7 @@ export interface ZoneActivitiesHost {
   time: number;
   currentZoneSeed: number;
   zone: ZoneDef;
+  account?: Account;
   doodads: Doodad[];
   actors: Actor[];
   flashes: unknown[];
@@ -79,7 +96,7 @@ export interface ZoneActivitiesHost {
   treasureCritters: TreasureCritterRuntime[];
 
   interactSpot(pois: Vec2[], rng: Rng, fallbackSpread: number, portalClear: number): Vec2 | null;
-  clampPos(p: Vec2, radius: number): Vec2;
+  clampPos(p: Vec2, radius: number, tier?: number): Vec2;
   spoilStoryAt(p: Vec2): number;
   markDoodadsChanged(d?: Doodad): void;
   touchers(): Actor[];
@@ -126,6 +143,54 @@ export interface ZoneActivitiesHost {
     baseDurationSec: number,
   ): Actor | null;
   triggerMusterLure(id: string, pos: Vec2, radius: number, tier: number): void;
+  isBowlingStepClear(pos: Vec2, radius: number, ignoreDoodad: Doodad): boolean;
+  launchDeadfallTrack(spec: TrackSpec): void;
+  alertEnemiesNear(pos: Vec2, radius: number, tier: number): void;
+  spawnCaravanDefender(
+    defId: string,
+    allyName: string,
+    level: number,
+    pos: Vec2,
+    tier: number,
+    tag: string,
+    regionId?: string,
+  ): Actor | null;
+  recordSoulSheltered(regionId?: string, pos?: Vec2): void;
+  recordCurioHitFeedback(
+    target: Actor,
+    amount: number,
+    type: DamageType,
+    label: string,
+    attacker?: Actor | null,
+    poiseFrac?: number,
+  ): void;
+  strikeBlastEnvironment(striker: Actor | null, at: Vec2, reach: number, tier: number): void;
+  popCurioBrittle(doodad: Doodad, striker: Actor | null, strikeAt: Vec2): void;
+}
+
+function resolveCreditOwner(striker: Actor | null): Actor | null {
+  if (!striker) return null;
+  return (striker.owner && !striker.owner.dead) ? striker.owner : striker;
+}
+
+function waystoneBuffLook(weakTo: DamageType): BuffLook {
+  switch (weakTo) {
+    case 'fire': return { subject: 'flame', pose: 'hand', color: '#ff8a3d' };
+    case 'cold': return { subject: 'icicle', pose: 'hand', color: '#78dcff' };
+    case 'lightning': return { subject: 'lightning', pose: 'hand', color: '#ffe46a' };
+    case 'chaos': return { subject: 'void', pose: 'hand', color: '#cf74ff' };
+    default: return { subject: 'sword', pose: 'hand', color: '#e6d7af' };
+  }
+}
+
+function musterBuffLook(instId: string, accentColor: string): BuffLook {
+  switch (instId) {
+    case 'flesh': return { subject: 'nerve', pose: 'crown', color: accentColor };
+    case 'drum': return { subject: 'drum', pose: 'crown', color: accentColor };
+    case 'chime': return { subject: 'skull', pose: 'crown', color: accentColor };
+    case 'spire': return { subject: 'prism', pose: 'crown', color: accentColor };
+    default: return { subject: 'tollingBell', pose: 'crown', color: accentColor };
+  }
 }
 
 function pushFlash(host: ZoneActivitiesHost, flash: Record<string, unknown>): void {
@@ -157,6 +222,47 @@ function isActorIdleForDwell(a: Actor): boolean {
   return !a.casting && (a.vel.x * a.vel.x + a.vel.y * a.vel.y) <= 4;
 }
 
+/** Exact 2D segment-to-segment distance so fast shoves or dashes cannot tunnel over an armed tripwire. */
+function segSegDist(
+  x0: number, y0: number, x1: number, y1: number,
+  ax: number, ay: number, bx: number, by: number,
+): number {
+  const ccw = (px: number, py: number, qx: number, qy: number, rx: number, ry: number): number =>
+    (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const d1 = ccw(x0, y0, x1, y1, ax, ay);
+  const d2 = ccw(x0, y0, x1, y1, bx, by);
+  const d3 = ccw(ax, ay, bx, by, x0, y0);
+  const d4 = ccw(ax, ay, bx, by, x1, y1);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    return 0;
+  }
+  return Math.min(
+    pointSegDist(x0, y0, ax, ay, bx, by),
+    pointSegDist(x1, y1, ax, ay, bx, by),
+    pointSegDist(ax, ay, x0, y0, x1, y1),
+    pointSegDist(bx, by, x0, y0, x1, y1),
+  );
+}
+
+function sweptActorTouchesWire(
+  a: Actor,
+  dt: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  pad: number,
+): boolean {
+  if (pointSegDist(a.pos.x, a.pos.y, ax, ay, bx, by) <= pad) return true;
+  const pushScale = Math.exp(5.5 * Math.min(dt, 0.1));
+  const vx = a.vel.x + (a.push ? a.push.vx * pushScale : 0);
+  const vy = a.vel.y + (a.push ? a.push.vy * pushScale : 0);
+  if (vx * vx + vy * vy < 1) return false;
+  const prevX = a.pos.x - vx * dt;
+  const prevY = a.pos.y - vy * dt;
+  return segSegDist(prevX, prevY, a.pos.x, a.pos.y, ax, ay, bx, by) <= pad;
+}
+
 // ===========================================================================
 // 1. BIOME-MORPHING WELLS
 // ===========================================================================
@@ -181,13 +287,14 @@ export function bootSpringWells(
     const fam = pickWellFamily(families, rng);
     const raw = host.interactSpot(pois, rng, 560, WELL_CFG.portalClear);
     if (!raw) continue;
-    const pos = host.clampPos(vec(raw.x, raw.y), WELL_CFG.nodeRadius);
-    const tier = host.spoilStoryAt(pos);
-    const saved = savedCharges?.[i];
+    const tier = host.spoilStoryAt(raw);
+    const pos = host.clampPos(vec(raw.x, raw.y), WELL_CFG.nodeRadius, tier);
+    const wellIdx = host.springWells.length;
+    const saved = savedCharges?.[wellIdx];
     const charges = saved !== undefined && Number.isFinite(saved)
       ? clamp(Math.floor(saved), 0, WELL_CFG.maxCharges)
       : WELL_CFG.maxCharges;
-    const id = `${pfx}well_${i}`;
+    const id = `${pfx}well_${wellIdx}`;
     const doodad: Doodad = {
       pos: vec(pos.x, pos.y),
       radius: WELL_CFG.nodeRadius,
@@ -247,7 +354,7 @@ export function updateSpringWells(host: ZoneActivitiesHost, dt: number): void {
         if (fullVisitor) {
           site.lastFullShimmerAt = host.time;
           pushFlash(host, {
-            fx: 'sparkle',
+            fx: worldMoment('wellSurface'),
             pos: vec(site.pos.x, site.pos.y),
             radius: 20,
             color: site.def.gleam,
@@ -290,7 +397,7 @@ export function updateSpringWells(host: ZoneActivitiesHost, dt: number): void {
       if (arc) pushFlash(host, arc as unknown as Record<string, unknown>);
     }
     pushFlash(host, {
-      fx: worldMoment('shrineBlessing'),
+      fx: worldMoment('wellDraw'),
       pos: vec(site.pos.x, site.pos.y),
       radius: 42,
       color: site.def.accent,
@@ -353,15 +460,16 @@ export function bootFieldCurios(
     const raw = host.interactSpot(pois, rng, 580, CURIO_CFG.portalClear);
     if (!raw) continue;
     const radius = kind === 'ritual_altar' ? CURIO_CFG.ritual.plinthRadius : 15;
-    const pos = host.clampPos(vec(raw.x, raw.y), radius);
-    const tier = host.spoilStoryAt(pos);
+    const tier = host.spoilStoryAt(raw);
+    const pos = host.clampPos(vec(raw.x, raw.y), radius, tier);
+    const slotIdx = host.fieldCurios.length;
     const siteSeed = (host.currentZoneSeed ^ Math.imul(i + 1, 0x9e3779b1) ^ CURIO_CFG.salt) >>> 0;
-    const saved = savedStates?.[i];
+    const saved = savedStates?.[slotIdx];
     const memoState = saved !== undefined && Number.isFinite(saved)
-      ? clamp(Math.floor(saved), 0, 30)
+      ? clamp(Math.floor(saved), 0, 63)
       : CURIO_MEMO_STATE.UNTOUCHED;
 
-    const site = createCurioSite(host, def, i, kind, pos, tier, siteSeed, memoState);
+    const site = createCurioSite(host, def, slotIdx, kind, pos, tier, siteSeed, memoState);
     host.fieldCurios.push(site);
   }
   if (host.fieldCurios.length > 0) host.markDoodadsChanged();
@@ -405,7 +513,7 @@ function createCurioSite(
       for (let p = 0; p < potCount; p++) {
         const a = (p / potCount) * Math.PI * 2 + outRng.range(-0.22, 0.22);
         const d = p === 0 ? outRng.range(0, 5) : outRng.range(CURIO_CFG.ritual.coverRing[0], CURIO_CFG.ritual.coverRing[1] * 0.85);
-        const potPos = host.clampPos(vec(pos.x + Math.cos(a) * d, pos.y + Math.sin(a) * d), 13);
+        const potPos = host.clampPos(vec(pos.x + Math.cos(a) * d, pos.y + Math.sin(a) * d), 13, tier);
         const pot: Doodad = {
           pos: potPos,
           radius: outRng.range(10.5, 13.5),
@@ -679,10 +787,13 @@ function createCurioSite(
 
   if (kind === 'sinking_coffer') {
     const theme = sinkingCofferForBiome(zoneDef.biome);
+    const retried = memoState === CURIO_MEMO_STATE.COFFER_RETRIED;
     const state: 'dormant' | 'opened' | 'submerged' =
       memoState === CURIO_MEMO_STATE.SPENT ? 'opened'
       : memoState === 4 ? 'submerged'
       : 'dormant';
+    const initFrac = state === 'submerged' ? 1 : retried ? 0.5 : 0;
+    const initStage = Math.min(3, Math.floor(initFrac * 4));
     const doodad: Doodad = {
       pos: vec(pos.x, pos.y),
       radius: CURIO_CFG.coffer.radius,
@@ -690,7 +801,7 @@ function createCurioSite(
       rot: outRng.range(-0.25, 0.25),
       kind: state === 'opened' ? theme.openedKind
         : state === 'submerged' ? theme.submergedKind
-        : theme.stageKinds[0],
+        : theme.stageKinds[initStage]!,
       curioNetId: `${id}_coffer`,
     };
     pushDoodad(host, regionId, doodad);
@@ -701,9 +812,370 @@ function createCurioSite(
       coffer: {
         theme,
         woken: state !== 'dormant',
-        sunkElapsed: state === 'submerged' ? CURIO_CFG.coffer.sinkDurationSec : 0,
+        retried,
+        sunkElapsed: state === 'submerged'
+          ? CURIO_CFG.coffer.sinkDurationSec
+          : retried ? CURIO_CFG.coffer.sinkDurationSec * 0.5 : 0,
         state,
       },
+    };
+  }
+
+  if (kind === 'volatile_cask') {
+    const caskDef = volatileCaskForBiome(zoneDef.biome);
+    const totalCount = outRng.int(CURIO_CFG.cask.clusterCount[0], CURIO_CFG.cask.clusterCount[1]);
+    // Codes 41..46 encode exact per-unit spent bitmask (bits 0..2); legacy 28/29 fall back to prefix counts.
+    const spentMask = memoState === CURIO_MEMO_STATE.SPENT
+      ? ((1 << totalCount) - 1)
+      : (memoState >= 41 && memoState <= 47)
+        ? (memoState - 40)
+        : memoState === 29 ? 0b011
+        : memoState === 28 ? 0b001
+        : 0;
+    const units: VolatileCaskUnit[] = [];
+    let spentCount = 0;
+    for (let u = 0; u < totalCount; u++) {
+      let cPos = vec(pos.x, pos.y);
+      if (u > 0) {
+        const ang = ((u - 1) / Math.max(1, totalCount - 1)) * Math.PI * 1.4 + outRng.range(-0.3, 0.3);
+        const rad = outRng.range(CURIO_CFG.cask.clusterRing[0], CURIO_CFG.cask.clusterRing[1]);
+        const cand = host.clampPos(vec(pos.x + Math.cos(ang) * rad, pos.y + Math.sin(ang) * rad), CURIO_CFG.cask.radius, tier);
+        const dummy: Doodad = { pos: cand, radius: CURIO_CFG.cask.radius, tier, kind: caskDef.kindIntact };
+        if (host.isBowlingStepClear(cand, CURIO_CFG.cask.radius, dummy)) {
+          cPos = cand;
+        }
+      }
+      const isSpent = ((spentMask >>> u) & 1) === 1;
+      if (isSpent) spentCount++;
+      const uDoodad: Doodad = {
+        pos: cPos,
+        radius: CURIO_CFG.cask.radius,
+        tier,
+        rot: outRng.range(0, Math.PI * 2),
+        kind: isSpent ? caskDef.kindSpent : caskDef.kindIntact,
+        curioNetId: `${id}_cask_${u}`,
+        ...(isSpent ? {} : { curioStrikeId: id }),
+      };
+      pushDoodad(host, regionId, uDoodad);
+      if (u > 0) auxDoodads.push(uDoodad);
+      units.push({
+        index: u,
+        doodad: uDoodad,
+        state: isSpent ? 'spent' : 'intact',
+        fuseRemaining: 0,
+        vel: vec(0, 0),
+      });
+    }
+    const primary = units[0]!.doodad;
+    return {
+      id, regionId, index, kind, pos: vec(primary.pos.x, primary.pos.y), tier, seed: siteSeed,
+      doodad: primary, auxDoodads,
+      memoState: spentCount >= totalCount ? CURIO_MEMO_STATE.SPENT : memoState,
+      dwell: 0, lastStruckAt: -Infinity,
+      cask: { caskDef, units },
+    };
+  }
+
+  if (kind === 'ley_capacitor') {
+    const fused = memoState === CURIO_MEMO_STATE.SPENT;
+    // Codes 31..40 preserve both partial charge (1 or 2) AND exact attuned DamageType!
+    let savedCharge = 0;
+    let tone: DamageType = 'physical';
+    if (fused) {
+      savedCharge = 4;
+    } else if (memoState >= 31 && memoState <= 40) {
+      const idx = memoState - 31;
+      savedCharge = Math.floor(idx / 5) + 1;
+      tone = DAMAGE_TYPES[idx % 5] ?? 'physical';
+    } else if (memoState === 14) {
+      savedCharge = 2;
+    } else if (memoState === 13) {
+      savedCharge = 1;
+    }
+    const stage = (fused ? 4 : savedCharge) as 0 | 1 | 2 | 4;
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: CURIO_CFG.capacitor.radius,
+      tier,
+      kind: leyCapacitorDoodadKind(stage, tone),
+      curioNetId: `${id}_leycap`,
+      ...(fused ? {} : { curioStrikeId: id }),
+    };
+    pushDoodad(host, regionId, doodad);
+    return {
+      id, regionId, index, kind, pos: vec(pos.x, pos.y), tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: fused ? CURIO_MEMO_STATE.SPENT : memoState,
+      dwell: 0, lastStruckAt: -Infinity,
+      capacitor: {
+        charge: fused ? CURIO_CFG.capacitor.maxCharge : savedCharge,
+        tone,
+        active: false,
+        fused,
+        expiresAt: 0,
+        nextShotAt: 0,
+      },
+    };
+  }
+
+  if (kind === 'chocked_deadfall') {
+    const dfDef = deadfallForBiome(zoneDef.biome);
+    const sprung = memoState === CURIO_MEMO_STATE.SPENT;
+    const baseAngle = outRng.range(0, Math.PI * 2);
+    let bestDir = baseAngle;
+    let bestClearSteps = -1;
+    const probeDummy: Doodad = { pos: vec(pos.x, pos.y), radius: 14, tier, kind: dfDef.cradleKind };
+    for (let k = 0; k < 8; k++) {
+      const candDir = baseAngle + (k / 8) * Math.PI * 2;
+      let stepsOk = 0;
+      for (let step = 48; step <= dfDef.laneLength; step += 42) {
+        const pt = vec(pos.x + Math.cos(candDir) * step, pos.y + Math.sin(candDir) * step);
+        if (!host.isBowlingStepClear(pt, 15, probeDummy)) break;
+        stepsOk++;
+      }
+      if (stepsOk > bestClearSteps) {
+        bestClearSteps = stepsOk;
+        bestDir = candDir;
+      }
+    }
+    const from = vec(pos.x, pos.y);
+    const effectiveLen = Math.max(120, Math.min(dfDef.laneLength, (bestClearSteps + 1) * 42));
+    const to = host.clampPos(
+      vec(pos.x + Math.cos(bestDir) * effectiveLen, pos.y + Math.sin(bestDir) * effectiveLen),
+      18,
+      tier,
+    );
+    const actualRunLen = Math.max(48, Math.round(dist(from, to)));
+    const grooveDoodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: actualRunLen,
+      tier,
+      rot: bestDir,
+      kind: dfDef.grooveKind,
+      curioNetId: `${id}_df_groove`,
+    };
+    pushDoodad(host, regionId, grooveDoodad);
+    auxDoodads.push(grooveDoodad);
+
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: CURIO_CFG.deadfall.radius,
+      tier,
+      rot: bestDir,
+      kind: sprung ? dfDef.spentKind : dfDef.cradleKind,
+      curioNetId: `${id}_df_cradle`,
+      ...(sprung ? {} : { curioStrikeId: id }),
+    };
+    pushDoodad(host, regionId, doodad);
+
+    let chockDoodad: Doodad | undefined;
+    if (!sprung) {
+      const chockPos = host.clampPos(
+        vec(pos.x + Math.cos(bestDir) * dfDef.chockOffset, pos.y + Math.sin(bestDir) * dfDef.chockOffset),
+        11,
+        tier,
+      );
+      chockDoodad = {
+        pos: chockPos,
+        radius: 11,
+        tier,
+        rot: bestDir,
+        kind: dfDef.chockKind,
+        curioNetId: `${id}_df_chock`,
+        curioCoverId: id,
+        curioStrikeId: id,
+      };
+      pushDoodad(host, regionId, chockDoodad);
+      auxDoodads.push(chockDoodad);
+    }
+
+    return {
+      id, regionId, index, kind, pos: vec(pos.x, pos.y), tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: sprung ? CURIO_MEMO_STATE.SPENT : CURIO_MEMO_STATE.UNTOUCHED,
+      dwell: 0, lastStruckAt: -Infinity,
+      deadfall: {
+        dfDef,
+        sprung,
+        dir: bestDir,
+        from,
+        to,
+        chockDoodad,
+        grooveDoodad,
+      },
+    };
+  }
+
+  if (kind === 'fallen_adventurer') {
+    const rollOffset = outRng.int(0, 7);
+    const faDef = fallenAdventurerForBiome(zoneDef.biome, rollOffset);
+    const rousesEcho = outRng.next() < CURIO_CFG.fallen.echoChance;
+    const spent = memoState === CURIO_MEMO_STATE.SPENT;
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: CURIO_CFG.fallen.radius,
+      tier,
+      rot: outRng.range(-0.35, 0.35),
+      kind: spent ? faDef.kindSpent : faDef.kindReady,
+      curioNetId: `${id}_fallen`,
+    };
+    pushDoodad(host, regionId, doodad);
+    return {
+      id, regionId, index, kind, pos: vec(pos.x, pos.y), tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: spent ? CURIO_MEMO_STATE.SPENT : CURIO_MEMO_STATE.UNTOUCHED,
+      dwell: 0, lastStruckAt: -Infinity,
+      fallen: { faDef, rousesEcho },
+    };
+  }
+
+  if (kind === 'cornered_caravan') {
+    const cvDef = corneredCaravanForBiome(zoneDef.biome);
+    const sheltersBonusSoul = cvDef.sheltersSoul || outRng.next() < CURIO_CFG.caravan.bonusSoulChance;
+    const retried = memoState === CURIO_MEMO_STATE.CARAVAN_RETRIED;
+    const state: 'dormant' | 'saved' | 'wrecked' =
+      memoState === CURIO_MEMO_STATE.SPENT ? 'saved'
+      : memoState === 5 ? 'wrecked'
+      : 'dormant';
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: CURIO_CFG.caravan.radius,
+      tier,
+      rot: outRng.range(-0.28, 0.28),
+      kind: state === 'saved' ? cvDef.kindSaved
+        : state === 'wrecked' ? cvDef.kindWrecked
+        : cvDef.kindIntact,
+      curioNetId: `${id}_caravan`,
+    };
+    pushDoodad(host, regionId, doodad);
+    return {
+      id, regionId, index, kind, pos: vec(pos.x, pos.y), tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: state === 'saved' ? CURIO_MEMO_STATE.SPENT : state === 'wrecked' ? 5 : memoState,
+      dwell: 0, lastStruckAt: -Infinity,
+      caravan: {
+        cvDef,
+        state,
+        retried,
+        allyTag: `curio_caravan_ally:${id}`,
+        raiderTag: `curio_caravan_raider:${id}`,
+        sheltersBonusSoul,
+      },
+    };
+  }
+
+  if (kind === 'ravenous_maw') {
+    const mawDef = ravenousMawForBiome(zoneDef.biome);
+    const bloomed = memoState === CURIO_MEMO_STATE.SPENT;
+    const kills = bloomed
+      ? CURIO_CFG.maw.requiredKills
+      : (memoState >= 15 && memoState <= 19)
+        ? Math.min(CURIO_CFG.maw.requiredKills - 1, memoState - 14)
+        : 0;
+    const st = ravenousMawStageForKills(kills, CURIO_CFG.maw.requiredKills);
+    let feedRing: Doodad | undefined;
+    if (!bloomed) {
+      feedRing = {
+        pos: vec(pos.x, pos.y),
+        radius: CURIO_CFG.maw.feedRadius,
+        tier,
+        kind: ravenousMawRingKind(mawDef, kills),
+        curioNetId: `${id}_maw_ring`,
+      };
+      pushDoodad(host, regionId, feedRing);
+      auxDoodads.push(feedRing);
+    }
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: CURIO_CFG.maw.radius,
+      tier,
+      rot: outRng.range(0, Math.PI * 2),
+      kind: bloomed ? mawDef.bloomKind : mawDef.stageKinds[st]!,
+      curioNetId: `${id}_maw`,
+    };
+    pushDoodad(host, regionId, doodad);
+    return {
+      id, regionId, index, kind, pos: vec(pos.x, pos.y), tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: bloomed ? CURIO_MEMO_STATE.SPENT : memoState,
+      dwell: 0, lastStruckAt: -Infinity,
+      maw: { mawDef, kills, bloomed, feedRing },
+    };
+  }
+
+  if (kind === 'smuggler_camp') {
+    const rigged = outRng.next() < CURIO_CFG.smuggler.riggedChance;
+    const baseWireDir = outRng.range(0, Math.PI * 2);
+    const state: 'ready' | 'disarmed' | 'looted' | 'sprung' =
+      memoState === CURIO_MEMO_STATE.SPENT ? 'looted'
+      : memoState === 6 ? 'sprung'
+      : (memoState === CURIO_MEMO_STATE.UNCOVERED || !rigged) ? 'disarmed'
+      : 'ready';
+    let wireDir = baseWireDir;
+    let pegPos = host.clampPos(
+      vec(pos.x + Math.cos(wireDir) * CURIO_CFG.smuggler.pegOffset, pos.y + Math.sin(wireDir) * CURIO_CFG.smuggler.pegOffset),
+      10,
+      tier,
+    );
+    let bestWireLen = dist(pos, pegPos);
+    const pegProbe: Doodad = { pos: vec(pos.x, pos.y), radius: 10, tier, kind: 'smuggler_rig_peg' };
+    for (let k = 0; k < 8; k++) {
+      const candDir = baseWireDir + (k / 8) * Math.PI * 2;
+      const rawCand = vec(
+        pos.x + Math.cos(candDir) * CURIO_CFG.smuggler.pegOffset,
+        pos.y + Math.sin(candDir) * CURIO_CFG.smuggler.pegOffset,
+      );
+      if (!host.isBowlingStepClear(rawCand, 10, pegProbe)) continue;
+      const clampedCand = host.clampPos(rawCand, 10, tier);
+      const len = dist(pos, clampedCand);
+      if (len >= CURIO_CFG.smuggler.pegOffset - 1 || len > bestWireLen) {
+        wireDir = candDir;
+        pegPos = clampedCand;
+        bestWireLen = len;
+        if (len >= CURIO_CFG.smuggler.pegOffset - 1) break;
+      }
+    }
+    const actualWireLen = dist(pos, pegPos);
+    const actualPegRot = actualWireLen > 1
+      ? Math.atan2(pos.y - pegPos.y, pos.x - pegPos.x)
+      : (wireDir + Math.PI);
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: CURIO_CFG.smuggler.radius,
+      tier,
+      rot: wireDir,
+      kind: state === 'looted' ? 'smuggler_stash_looted'
+        : state === 'sprung' ? 'smuggler_stash_sprung'
+        : 'smuggler_stash_ready',
+      curioNetId: `${id}_smuggler_stash`,
+    };
+    pushDoodad(host, regionId, doodad);
+
+    let pegDoodad: Doodad | undefined;
+    if (rigged && state !== 'sprung') {
+      const armed = state === 'ready';
+      pegDoodad = {
+        pos: vec(pegPos.x, pegPos.y),
+        radius: 10,
+        tier,
+        rot: actualPegRot,
+        kind: armed ? 'smuggler_rig_peg' : 'smuggler_rig_cut',
+        curioNetId: `${id}_smuggler_peg`,
+        ...(armed ? { curioCoverId: id, curioStrikeId: id } : {}),
+      };
+      pushDoodad(host, regionId, pegDoodad);
+      auxDoodads.push(pegDoodad);
+    }
+
+    return {
+      id, regionId, index, kind, pos: vec(pos.x, pos.y), tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: state === 'looted' ? CURIO_MEMO_STATE.SPENT
+        : state === 'sprung' ? 6
+        : (rigged && state === 'disarmed') ? CURIO_MEMO_STATE.UNCOVERED
+        : CURIO_MEMO_STATE.UNTOUCHED,
+      dwell: 0, lastStruckAt: -Infinity,
+      smuggler: { rigged, state, wireDir, wireLen: actualWireLen, pegPos, pegDoodad },
     };
   }
 
@@ -757,6 +1229,7 @@ function dropCurioSpoils(
           ilvl: Math.max(1, z.level),
           rarityWeights: { [opts.guaranteedRarity]: 1 },
           ...(potency > 0 ? { potency } : {}),
+          ...(host.account ? { account: host.account } : {}),
         });
         if (gear) host.dropGearAt(vec(pos.x + 8, pos.y + 6), gear);
       }
@@ -788,6 +1261,12 @@ export function persistedCurioMemoState(site: FieldCurioSite): number {
   if (site.kind === 'sinking_coffer' && site.coffer) {
     if (site.coffer.state === 'opened') return CURIO_MEMO_STATE.SPENT;
     if (site.coffer.state === 'submerged') return 4;
+    if (site.coffer.state === 'sinking') {
+      return site.coffer.sunkElapsed >= CURIO_CFG.coffer.sinkDurationSec * 0.75
+        ? 4
+        : CURIO_MEMO_STATE.COFFER_RETRIED;
+    }
+    if (site.coffer.retried) return CURIO_MEMO_STATE.COFFER_RETRIED;
   }
   if (site.kind === 'ossuary_casket' && site.casket) {
     if (site.casket.straps <= 0) return CURIO_MEMO_STATE.SPENT;
@@ -803,15 +1282,69 @@ export function persistedCurioMemoState(site: FieldCurioSite): number {
     if (site.cage.chains === 1) return 26;
     if (site.cage.chains === 2) return 27;
   }
+  if (site.kind === 'volatile_cask' && site.cask) {
+    // Any barrel already spent OR actively mid-fuse when leaving the zone counts as spent
+    // (prevents portaling out to cancel a lit barrel, and preserves exact unit indices via bitmask 41..46).
+    let mask = 0;
+    let spentCount = 0;
+    for (let u = 0; u < site.cask.units.length; u++) {
+      const st = site.cask.units[u]!.state;
+      if (st === 'spent' || st === 'primed') {
+        mask |= (1 << u);
+        spentCount++;
+      }
+    }
+    if (spentCount >= site.cask.units.length) return CURIO_MEMO_STATE.SPENT;
+    if (mask > 0) return 40 + (mask & 0b111);
+    return CURIO_MEMO_STATE.UNTOUCHED;
+  }
+  if (site.kind === 'ley_capacitor' && site.capacitor) {
+    if (site.capacitor.fused || site.capacitor.active) return CURIO_MEMO_STATE.SPENT;
+    if (site.capacitor.charge === 1 || site.capacitor.charge === 2) {
+      const tIdx = Math.max(0, DAMAGE_TYPES.indexOf(site.capacitor.tone));
+      return 31 + (site.capacitor.charge - 1) * 5 + tIdx;
+    }
+    return CURIO_MEMO_STATE.UNTOUCHED;
+  }
+  if (site.kind === 'chocked_deadfall' && site.deadfall) {
+    return site.deadfall.sprung ? CURIO_MEMO_STATE.SPENT : CURIO_MEMO_STATE.UNTOUCHED;
+  }
+  if (site.kind === 'cornered_caravan' && site.caravan) {
+    if (site.caravan.state === 'saved') return CURIO_MEMO_STATE.SPENT;
+    if (site.caravan.state === 'wrecked') return 5;
+    if (site.caravan.state === 'active' || site.caravan.retried) return CURIO_MEMO_STATE.CARAVAN_RETRIED;
+    return CURIO_MEMO_STATE.UNTOUCHED;
+  }
+  if (site.kind === 'ravenous_maw' && site.maw) {
+    if (site.maw.bloomed || site.maw.kills >= CURIO_CFG.maw.requiredKills) return CURIO_MEMO_STATE.SPENT;
+    if (site.maw.kills >= 1 && site.maw.kills <= 5) return 14 + site.maw.kills;
+    return CURIO_MEMO_STATE.UNTOUCHED;
+  }
+  if (site.kind === 'smuggler_camp' && site.smuggler) {
+    if (site.smuggler.state === 'looted') return CURIO_MEMO_STATE.SPENT;
+    if (site.smuggler.state === 'sprung') return 6;
+    if (site.smuggler.rigged && site.smuggler.state === 'disarmed') return CURIO_MEMO_STATE.UNCOVERED;
+    return CURIO_MEMO_STATE.UNTOUCHED;
+  }
   return site.memoState;
 }
 
 /** Called from World.popBrittle whenever a doodad wearing `curioCoverId` breaks. */
-export function onCurioBrittlePopped(host: ZoneActivitiesHost, popped: Doodad): void {
+export function onCurioBrittlePopped(host: ZoneActivitiesHost, popped: Doodad, striker: Actor | null = null): void {
   const cid = popped.curioCoverId;
   if (!cid) return;
   const site = host.fieldCurios.find(s => s.id === cid);
   if (!site) return;
+
+  if (site.kind === 'chocked_deadfall' && site.deadfall && !site.deadfall.sprung) {
+    springChockedDeadfall(host, site, striker);
+    return;
+  }
+
+  if (site.kind === 'smuggler_camp' && site.smuggler && site.smuggler.state === 'ready') {
+    disarmSmugglerCamp(host, site);
+    return;
+  }
 
   if (site.kind === 'glitter_hoard' && site.memoState < CURIO_MEMO_STATE.SPENT && site.glitter) {
     site.memoState = CURIO_MEMO_STATE.SPENT;
@@ -843,7 +1376,7 @@ export function onCurioBrittlePopped(host: ZoneActivitiesHost, popped: Doodad): 
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + rng.range(-0.25, 0.25);
         const d = rng.range(16, 36);
-        const at = host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 6);
+        const at = host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 6, site.tier);
         const b = host.spawnCurioMonster('jewel_beetle', zLvl, at, site.tier, 'host', undefined, undefined, undefined, site.regionId);
         if (b) {
           host.treasureCritters.push({
@@ -857,7 +1390,7 @@ export function onCurioBrittlePopped(host: ZoneActivitiesHost, popped: Doodad): 
       }
     }
     pushFlash(host, {
-      fx: 'sparkle',
+      fx: worldMoment('hoardStirs'),
       pos: vec(site.pos.x, site.pos.y),
       radius: 44,
       color: '#ffe066',
@@ -881,7 +1414,7 @@ export function onCurioBrittlePopped(host: ZoneActivitiesHost, popped: Doodad): 
       swapDoodadKind(host, site.doodad, 'ritual_plinth_ready');
       host.markDoodadsChanged();
       pushFlash(host, {
-        fx: worldMoment('shrineBlessing'),
+        fx: worldMoment('plinthUncovered'),
         pos: vec(site.pos.x, site.pos.y),
         radius: 48,
         color: '#e88a4e',
@@ -900,6 +1433,7 @@ export function onCurioDoodadStruck(
   striker: Actor | null,
   dominantType: DamageType | null | undefined,
   forceHeavy = false,
+  originPos?: Vec2,
 ): void {
   const sid = d.curioStrikeId;
   if (!sid || d.gone) return;
@@ -913,7 +1447,7 @@ export function onCurioDoodadStruck(
 
     site.casket.straps = heavy ? 0 : Math.max(0, site.casket.straps - 1);
     pushFlash(host, {
-      fx: worldMoment('doodadBreak'),
+      fx: worldMoment(site.casket.straps === 0 ? 'casketOpens' : 'casketStrap'),
       pos: vec(site.pos.x, site.pos.y),
       radius: site.casket.straps === 0 ? 52 : 30,
       color: site.casket.straps === 0 ? '#ffd884' : '#a8b0bc',
@@ -945,9 +1479,10 @@ export function onCurioDoodadStruck(
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + rng.range(-0.2, 0.2);
         const distR = rng.range(16, 36);
-        const at = host.clampPos(vec(site.pos.x + Math.cos(a) * distR, site.pos.y + Math.sin(a) * distR), 6);
-        const b = host.spawnCurioMonster('jewel_beetle', zLvl, at, site.tier, 'host', undefined, undefined, undefined, site.regionId);
-        if (b) {
+        const at = host.clampPos(vec(site.pos.x + Math.cos(a) * distR, site.pos.y + Math.sin(a) * distR), 8, site.tier);
+        const useTombScarab = i < 2 && !!MONSTERS.tomb_scarab;
+        const b = host.spawnCurioMonster(useTombScarab ? 'tomb_scarab' : 'jewel_beetle', zLvl, at, site.tier, 'host', undefined, undefined, undefined, site.regionId);
+        if (b && !useTombScarab) {
           host.treasureCritters.push({
             actorId: b.id,
             regionId: site.regionId,
@@ -955,6 +1490,8 @@ export function onCurioDoodadStruck(
             despawnAt: host.time + CURIO_CFG.glitter.beetleLifespanSec,
             lastHitDropAt: -Infinity,
           });
+        } else if (b) {
+          b.aiAwakened = true;
         }
       }
     } else {
@@ -978,7 +1515,7 @@ export function onCurioDoodadStruck(
       : Math.min(CURIO_CFG.waystone.maxHits, site.waystone.wear + 1);
 
     pushFlash(host, {
-      fx: countered ? worldMoment('shrineBlessing') : worldMoment('doodadBreak'),
+      fx: worldMoment(site.waystone.wear >= CURIO_CFG.waystone.maxHits ? 'waystoneShatters' : 'waystoneChip'),
       pos: vec(site.pos.x, site.pos.y),
       radius: site.waystone.wear >= CURIO_CFG.waystone.maxHits ? 64 : 28,
       color: countered ? sealDef.coreColor : sealDef.shellColor,
@@ -1009,10 +1546,11 @@ export function onCurioDoodadStruck(
         label: sealDef.name,
         duration: CURIO_CFG.waystone.buffDurationSec,
         mods: sealDef.buffMods,
+        buffLook: waystoneBuffLook(sealDef.weakTo),
       });
     }
     pushFlash(host, {
-      fx: worldMoment('shrineBlessing'),
+      fx: worldMoment('waystoneGift'),
       pos: vec(site.pos.x, site.pos.y),
       radius: CURIO_CFG.waystone.buffRadius,
       color: tint,
@@ -1034,7 +1572,7 @@ export function onCurioDoodadStruck(
     } else if (host.time - site.lastStruckAt >= 0.25) {
       site.lastStruckAt = host.time;
       pushFlash(host, {
-        fx: 'sparkle',
+        fx: worldMoment('hearthCold'),
         pos: vec(site.pos.x, site.pos.y),
         radius: 16,
         color: '#c8a878',
@@ -1054,7 +1592,7 @@ export function onCurioDoodadStruck(
 
     site.cage.chains = heavy ? 0 : Math.max(0, site.cage.chains - 1);
     pushFlash(host, {
-      fx: worldMoment('sealBroken'),
+      fx: worldMoment('cageLink'),
       pos: vec(site.pos.x, site.pos.y),
       radius: site.cage.chains === 0 ? 58 : 30,
       color: site.cage.outcome === 'ally' ? '#7ce8ff' : '#ff3848',
@@ -1077,12 +1615,13 @@ export function onCurioDoodadStruck(
     if (site.cage.outcome === 'ally') {
       const allyPool = ['wayfarer_hunter', 'plains_wolf', 'stone_golem'].filter(id => !!MONSTERS[id]);
       const allyId = allyPool[cageRng.int(0, Math.max(0, allyPool.length - 1))] ?? 'wayfarer_hunter';
-      const owner = (striker && striker.team === 'player') ? striker : host.touchers()[0];
+      const creditOwner = resolveCreditOwner(striker);
+      const owner = (creditOwner && creditOwner.team === 'player') ? creditOwner : host.touchers()[0];
       if (owner) {
         host.spawnRescuedCageAlly(allyId, lvl, site.pos, owner, CURIO_CFG.cage.allyBaseDurationSec);
       }
       pushFlash(host, {
-        fx: worldMoment('summoned'),
+        fx: worldMoment('captiveFreed'),
         pos: vec(site.pos.x, site.pos.y),
         radius: 52,
         color: '#7ce8ff',
@@ -1094,12 +1633,12 @@ export function onCurioDoodadStruck(
         host.shedOrb('life', site.pos, { scatter: 18, tier: site.tier });
       });
     } else {
-      const abomPool = ['brute', 'pain_hound', 'abyssal_vanguard'].filter(id => !!MONSTERS[id]);
+      const abomPool = ['brute', 'abyssal_render', 'abyssal_vanguard'].filter(id => !!MONSTERS[id]);
       const abomId = abomPool[cageRng.int(0, Math.max(0, abomPool.length - 1))] ?? 'brute';
       const abom = host.spawnCurioMonster(abomId, lvl, site.pos, site.tier, 'host', 'rare', undefined, undefined, site.regionId);
       if (abom) abom.aiAwakened = true;
       pushFlash(host, {
-        fx: worldMoment('abyssBreach'),
+        fx: worldMoment('captiveLoose'),
         pos: vec(site.pos.x, site.pos.y),
         radius: 74,
         color: '#ff3848',
@@ -1184,8 +1723,138 @@ export function onCurioDoodadStruck(
           mod('castSpeed', 'increased', 0.15),
           mod('moveSpeed', 'increased', 0.15),
         ],
+        buffLook: musterBuffLook(instDef.id, instDef.accentColor),
       });
     }
+    return;
+  }
+
+  // Category IV #12: Biome Volatile Casks & Spore-Bladders (Strike-to-Fuse or Bowl-and-Detonate!)
+  if (site.kind === 'volatile_cask' && site.cask) {
+    const unit = site.cask.units.find(u => u.doodad === d);
+    if (!unit || unit.state === 'spent') return;
+    const creditOwner = resolveCreditOwner(striker);
+    const heavy = forceHeavy || (striker != null && isHeavyCasketSmash(striker.effectiveWeight(), false));
+    if (creditOwner) unit.igniterId = creditOwner.id;
+    primeVolatileCaskUnit(host, site, unit, CURIO_CFG.cask.fuseSec);
+    if (heavy) {
+      const src = originPos ?? striker?.pos;
+      const ang = src && (src.x !== unit.doodad.pos.x || src.y !== unit.doodad.pos.y)
+        ? Math.atan2(unit.doodad.pos.y - src.y, unit.doodad.pos.x - src.x)
+        : (unit.doodad.rot ?? 0);
+      unit.vel = vec(
+        Math.cos(ang) * CURIO_CFG.cask.bowlSpeed,
+        Math.sin(ang) * CURIO_CFG.cask.bowlSpeed,
+      );
+      pushFlash(host, {
+        fx: worldMoment('caskShoved'),
+        pos: vec(unit.doodad.pos.x, unit.doodad.pos.y),
+        radius: 30,
+        color: site.cask.caskDef.glowColor,
+        life: 0.22,
+        maxLife: 0.22,
+        recoveryCueTier: site.tier,
+      });
+    }
+    return;
+  }
+
+  // Category IV #13: Dormant Ley-Capacitors (Player-Charged Elemental Arc-Turrets!)
+  if (site.kind === 'ley_capacitor' && site.capacitor && !site.capacitor.active && !site.capacitor.fused) {
+    if (host.time - site.lastStruckAt < CURIO_CFG.capacitor.hitIcdSec) return;
+    site.lastStruckAt = host.time;
+
+    const cap = site.capacitor;
+    const creditOwner = resolveCreditOwner(striker);
+    const newTone: DamageType = dominantType ?? cap.tone ?? 'physical';
+    cap.tone = newTone;
+    const gain = forceHeavy ? 2 : 1;
+    cap.charge = Math.min(CURIO_CFG.capacitor.maxCharge, cap.charge + gain);
+    if (creditOwner) cap.ownerId = creditOwner.id;
+
+    const pal = LEY_TONE_COLORS[newTone];
+    pushFlash(host, {
+      fx: worldMoment('capacitorTuned'),
+      pos: vec(site.pos.x, site.pos.y),
+      radius: cap.charge >= CURIO_CFG.capacitor.maxCharge ? 62 : 36,
+      color: pal.core,
+      life: 0.3,
+      maxLife: 0.3,
+      recoveryCueTier: site.tier,
+    });
+
+    if (cap.charge < CURIO_CFG.capacitor.maxCharge) {
+      const stage = clamp(cap.charge, 1, 2) as 1 | 2;
+      swapDoodadKind(host, site.doodad, leyCapacitorDoodadKind(stage, newTone));
+      return;
+    }
+
+    // Fully charged -> Activate Allied Elemental Arc-Turret!
+    cap.active = true;
+    site.doodad.curioStrikeId = undefined;
+    swapDoodadKind(host, site.doodad, leyCapacitorDoodadKind(3, newTone));
+    const durScale = creditOwner
+      ? clamp(creditOwner.sheet.get('effectDuration'), 0.5, 2.5)
+      : 1;
+    cap.expiresAt = host.time + CURIO_CFG.capacitor.turretBaseDurationSec * durScale;
+    cap.nextShotAt = host.time + CURIO_CFG.capacitor.fireIntervalSec;
+
+    const ring: Doodad = {
+      pos: vec(site.pos.x, site.pos.y),
+      radius: CURIO_CFG.capacitor.turretRadius,
+      tier: site.tier,
+      kind: leyCapacitorRingKind(newTone),
+      curioNetId: `${site.id}_ley_ring`,
+    };
+    pushDoodad(host, site.regionId, ring);
+    cap.turretRing = ring;
+    host.markDoodadsChanged();
+
+    pushFlash(host, {
+      fx: 'tune',
+      pos: vec(site.pos.x, site.pos.y),
+      radius: CURIO_CFG.capacitor.turretRadius,
+      color: pal.core,
+      life: 0.45,
+      maxLife: 0.45,
+      recoveryCueTier: site.tier,
+    });
+
+    // Cross-category synergy: Inaugural discharge automatically shatters nearby
+    // Element-Choked Waystones whose seal is countered by the capacitor's tone,
+    // and a Fire-attuned Ley-Capacitor kindles nearby unlit Wayfarer Hearths!
+    for (const other of host.fieldCurios) {
+      if (!sameStory(other.doodad, site.doodad)) continue;
+      if (dist(other.pos, site.pos) > CURIO_CFG.capacitor.turretRadius + other.doodad.radius) continue;
+      if (other.kind === 'sealed_waystone' && other.waystone && other.memoState !== CURIO_MEMO_STATE.SPENT) {
+        if (strikeCountersWaystone(other.waystone.sealDef, newTone)) {
+          onCurioDoodadStruck(host, other.doodad, creditOwner, newTone, true);
+        }
+      } else if (newTone === 'fire' && other.kind === 'wayfarer_hearth' && other.hearth && !other.hearth.lit) {
+        kindleWayfarerHearth(host, other);
+      }
+    }
+
+    // Fire inaugural pulse right away for crisp responsiveness!
+    fireLeyCapacitorPulse(host, site);
+    return;
+  }
+
+  // Category IV #14: Chocked Deadfalls & Suspended Chandeliers
+  if (site.kind === 'chocked_deadfall' && site.deadfall && !site.deadfall.sprung) {
+    const heavy = forceHeavy || (striker != null && isHeavyCasketSmash(striker.effectiveWeight(), false));
+    if (d === site.deadfall.chockDoodad || heavy) {
+      springChockedDeadfall(host, site, striker);
+    }
+    return;
+  }
+
+  // Category V #18: Clipping the Tripwire Peg disarms a Booby-Trapped Smuggler Camp!
+  if (site.kind === 'smuggler_camp' && site.smuggler && site.smuggler.state === 'ready') {
+    if (d === site.smuggler.pegDoodad) {
+      disarmSmugglerCamp(host, site);
+    }
+    return;
   }
 }
 
@@ -1222,7 +1891,7 @@ function kindleWayfarerHearth(host: ZoneActivitiesHost, site: FieldCurioSite): v
   }
   host.markDoodadsChanged();
   pushFlash(host, {
-    fx: worldMoment('shrineBlessing'),
+    fx: worldMoment('kindle'),
     pos: vec(site.pos.x, site.pos.y),
     radius: 78,
     color: '#ffa24a',
@@ -1244,9 +1913,8 @@ function pickHearthStalkerId(z: ZoneDef, rng: Rng): string {
     let r = rng.next() * tot;
     for (const e of eligible) { r -= e.w; if (r <= 0) return e.id; }
   }
-  for (const fb of ['shadow_stalker', 'dire_wolf', 'wraith', 'wolf', 'zombie']) {
-    if (MONSTERS[fb]) return fb;
-  }
+  const fallbacks = ['thicket_stalker', 'plains_wolf', 'dire_wolf', 'abyssal_crawler', 'zombie'].filter(id => !!MONSTERS[id]);
+  if (fallbacks.length > 0) return fallbacks[rng.int(0, fallbacks.length - 1)]!;
   return 'zombie';
 }
 
@@ -1300,14 +1968,14 @@ function spawnRitualWave(host: ZoneActivitiesHost, site: FieldCurioSite, waveIdx
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2 + rng.range(-0.3, 0.3);
     const d = rng.range(CURIO_CFG.ritual.spawnBand[0], CURIO_CFG.ritual.spawnBand[1]);
-    const at = host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 14);
+    const at = host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 14, site.tier);
     const defId = pickRitualMonsterId(z, rit.roster, rng);
     const promote = waveIdx === CURIO_CFG.ritual.waves && i === 0 ? 'rare' : undefined;
     host.spawnCurioMonster(defId, level, at, site.tier, 'groundRising', promote, rit.bornTag, rit.retried, site.regionId);
   }
   rit.waveStartedAt = host.time;
   pushFlash(host, {
-    fx: worldMoment('abyssBreach'),
+    fx: worldMoment('ritualWave'),
     pos: vec(site.pos.x, site.pos.y),
     radius: 110,
     color: '#c84aff',
@@ -1321,7 +1989,7 @@ function igniteRitualBrazier(host: ZoneActivitiesHost, brazier: Doodad | undefin
   if (!brazier || brazier.kind === 'ritual_brazier_lit') return;
   swapDoodadKind(host, brazier, 'ritual_brazier_lit');
   pushFlash(host, {
-    fx: worldMoment('riftPour'),
+    fx: worldMoment('brazierKindled'),
     pos: vec(brazier.pos.x, brazier.pos.y),
     radius: 34,
     color: '#d848ff',
@@ -1349,7 +2017,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
             const idx = host.doodads.indexOf(crow);
             if (idx >= 0) host.doodads.splice(idx, 1);
             pushFlash(host, {
-              fx: worldMoment('doodadBreak'),
+              fx: worldMoment('carrionTakesFlight'),
               pos: vec(crow.pos.x, crow.pos.y - 8),
               radius: 22,
               color: '#2d323e',
@@ -1414,7 +2082,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
               site.memoState = CURIO_MEMO_STATE.SPENT;
               swapDoodadKind(host, site.doodad, 'ritual_plinth_sanctified');
               pushFlash(host, {
-                fx: worldMoment('shrineBlessing'),
+                fx: worldMoment('plinthSanctified'),
                 pos: vec(site.pos.x, site.pos.y),
                 radius: 75,
                 color: '#ffd878',
@@ -1447,7 +2115,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
                 const a = (k / 4) * Math.PI * 2 + scarRng.range(-0.2, 0.2);
                 const d = scarRng.range(28, 48);
                 pushDoodad(host, site.regionId, {
-                  pos: host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 14),
+                  pos: host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 14, site.tier),
                   radius: scarRng.range(13, 19),
                   tier: site.tier,
                   kind: 'abyss_crack',
@@ -1461,6 +2129,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
                 const bPos = host.clampPos(
                   vec(site.pos.x + Math.cos(a) * CURIO_CFG.ritual.brazierRing, site.pos.y + Math.sin(a) * CURIO_CFG.ritual.brazierRing),
                   11,
+                  site.tier,
                 );
                 const brazier: Doodad = {
                   pos: bPos,
@@ -1483,7 +2152,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
         // Drive active cursed waves, perimeter braziers, and sigil ley-spokes
         let liveBorn = 0;
         for (const a of host.actors) {
-          if (!a.dead && a.tag === rit.bornTag) liveBorn++;
+          if (!a.dead && a.team === 'enemy' && a.tag === rit.bornTag) liveBorn++;
         }
         const mercyReady = liveBorn <= 1 && host.time - rit.waveStartedAt >= CURIO_CFG.ritual.waveMercySec;
         if (rit.waveIndex < CURIO_CFG.ritual.waves && (liveBorn === 0 || mercyReady)) {
@@ -1503,7 +2172,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
           swapDoodadKind(host, site.doodad, 'ritual_plinth_spent');
           host.markDoodadsChanged();
           pushFlash(host, {
-            fx: worldMoment('shrineBlessing'),
+            fx: worldMoment('ritualCleared'),
             pos: vec(site.pos.x, site.pos.y),
             radius: 120,
             color: '#ffd878',
@@ -1545,6 +2214,11 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
             }
           }
           const cueProfile = brewDef.id === 'cinder' ? 'fire' : brewDef.id === 'quicksilver' ? 'cold' : 'physical';
+          const brewLook: BuffLook = brewDef.id === 'cinder'
+            ? { subject: 'bottle', pose: 'hand', color: brewDef.liquidColor }
+            : brewDef.id === 'quicksilver'
+              ? { subject: 'twinFlask', pose: 'trail', color: brewDef.liquidColor }
+              : { subject: 'bottle', pose: 'shoulder', color: brewDef.liquidColor };
           drinker.addBuff({
             type: 'buff',
             id: brewDef.buffId,
@@ -1555,6 +2229,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
             mods: [],
             consumeOnUse: { tags: ['flask'] },
             storedCue: { profile: cueProfile, color: brewDef.liquidColor },
+            buffLook: brewLook,
           }, 1, 0, ['flask']);
           // Top off slotted flasks so even a dry belt can test its new brew.
           replenishActorFlaskBanks(drinker);
@@ -1566,7 +2241,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
           );
           if (arc) pushFlash(host, arc as unknown as Record<string, unknown>);
           pushFlash(host, {
-            fx: worldMoment('shrineBlessing'),
+            fx: worldMoment('stillBottled'),
             pos: vec(site.pos.x, site.pos.y),
             radius: 56,
             color: brewDef.liquidColor,
@@ -1580,7 +2255,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
         if (inRangeHands.length > 0 && host.time - (site.still.lastFullShimmerAt ?? -Infinity) >= 2.6) {
           site.still.lastFullShimmerAt = host.time;
           pushFlash(host, {
-            fx: 'sparkle',
+            fx: worldMoment('stillVapor'),
             pos: vec(site.pos.x, site.pos.y),
             radius: 20,
             color: brewDef.vaporColor,
@@ -1624,6 +2299,11 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
                 mod('shoveAuthority', 'increased', 0.45),
                 mod('impactDamage', 'increased', 0.35),
               ];
+          const rackLook: BuffLook = rackDef.id === 'whetstone'
+            ? { subject: 'dagger', pose: 'hand', color: rackDef.accentColor }
+            : rackDef.id === 'oil'
+              ? { subject: 'flame', pose: 'hand', color: rackDef.accentColor }
+              : { subject: 'hammer', pose: 'hand', color: rackDef.accentColor };
           bearer.addBuff({
             type: 'buff',
             id: rackDef.buffId,
@@ -1634,9 +2314,10 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
             mods,
             nextHit: { status: rackDef.statusId, statusScale: 1.45 },
             storedCue: { profile: rackDef.damageType, color: rackDef.accentColor },
+            buffLook: rackLook,
           });
           pushFlash(host, {
-            fx: worldMoment('shrineBlessing'),
+            fx: worldMoment(rackDef.prepareMoment),
             pos: vec(site.pos.x, site.pos.y),
             radius: 52,
             color: rackDef.accentColor,
@@ -1650,7 +2331,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
         if (inRangeHands.length > 0 && host.time - (site.rack.lastFullShimmerAt ?? -Infinity) >= 2.6) {
           site.rack.lastFullShimmerAt = host.time;
           pushFlash(host, {
-            fx: 'sparkle',
+            fx: worldMoment('rackGlint'),
             pos: vec(site.pos.x, site.pos.y),
             radius: 18,
             color: rackDef.accentColor,
@@ -1691,6 +2372,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
           if (!sameStory(a, site.doodad)) continue;
           if (dist(a.pos, site.pos) > CURIO_CFG.hearth.warmRadius + a.radius) continue;
 
+          a.applyStatus('hearthglow', 0, 1.5, 'Wayfarer Hearth');
           for (let si = a.statuses.length - 1; si >= 0; si--) {
             const st = a.statuses[si];
             if (st.id === 'chill' || st.id === 'frozen' || st.id === 'poison' || st.id === 'bleed') {
@@ -1715,7 +2397,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
           hearth.visitorResolved = true;
           if (hearth.visitorOutcome === 'cache') {
             pushFlash(host, {
-              fx: 'sparkle',
+              fx: worldMoment('hearthGift'),
               pos: vec(site.pos.x + 14, site.pos.y - 10),
               radius: 44,
               color: '#ffe078',
@@ -1737,13 +2419,13 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
             for (let i = 0; i < count; i++) {
               const a = (i / count) * Math.PI * 2 + visRng.range(-0.28, 0.28);
               const d = visRng.range(132, 168);
-              const at = host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 14);
+              const at = host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 14, site.tier);
               const defId = pickHearthStalkerId(z, visRng);
               const m = host.spawnCurioMonster(defId, lvl, at, site.tier, 'groundRising', i === 0 ? 'magic' : undefined, undefined, undefined, site.regionId);
               if (m) m.aiAwakened = true;
             }
             pushFlash(host, {
-              fx: worldMoment('abyssBreach'),
+              fx: worldMoment('hearthAmbush'),
               pos: vec(site.pos.x, site.pos.y),
               radius: 86,
               color: '#ff7048',
@@ -1791,7 +2473,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
             if (siphon) pushFlash(host, siphon as unknown as Record<string, unknown>);
 
             pushFlash(host, {
-              fx: worldMoment('bloodContact'),
+              fx: worldMoment('chalicePaid'),
               pos: vec(site.pos.x, site.pos.y),
               radius: 38 + ch.taps * 14,
               color: '#e62848',
@@ -1826,12 +2508,13 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
                 orbs: 2,
               });
               if (ch.wakesAvatar) {
-                const avatarId = MONSTERS.blood_golem ? 'blood_golem' : 'brute';
+                const avatarId = MONSTERS.chalice_blood_avatar ? 'chalice_blood_avatar'
+                  : MONSTERS.blood_golem ? 'blood_golem' : 'brute';
                 const zLvl = Math.max(1, zoneOf(host, site.regionId, site.pos).level);
                 const av = host.spawnCurioMonster(avatarId, zLvl, site.pos, site.tier, 'groundRising', 'rare', undefined, undefined, site.regionId);
                 if (av) av.aiAwakened = true;
                 pushFlash(host, {
-                  fx: worldMoment('amalgamRises'),
+                  fx: worldMoment('chaliceAvatar'),
                   pos: vec(site.pos.x, site.pos.y),
                   radius: 82,
                   color: '#ff2448',
@@ -1847,7 +2530,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
           if (inRangeHands.length > 0 && host.time - (ch.lastRefusalShimmerAt ?? -Infinity) >= 2.2) {
             ch.lastRefusalShimmerAt = host.time;
             pushFlash(host, {
-              fx: worldMoment('bloodContact'),
+              fx: worldMoment('chaliceRefused'),
               pos: vec(site.pos.x, site.pos.y),
               radius: 18,
               color: '#7a1828',
@@ -1891,13 +2574,13 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
           for (let g = 0; g < guards; g++) {
             const a = (g / guards) * Math.PI * 2 + gRng.range(-0.3, 0.3);
             const d = gRng.range(38, 62);
-            const at = host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 14);
+            const at = host.clampPos(vec(site.pos.x + Math.cos(a) * d, site.pos.y + Math.sin(a) * d), 14, site.tier);
             const defId = pickHearthStalkerId(z, gRng);
-            const m = host.spawnCurioMonster(defId, lvl, at, site.tier, 'groundRising', undefined, undefined, undefined, site.regionId);
+            const m = host.spawnCurioMonster(defId, lvl, at, site.tier, 'groundRising', undefined, undefined, cf.retried, site.regionId);
             if (m) m.aiAwakened = true;
           }
           pushFlash(host, {
-            fx: worldMoment('burrowDust'),
+            fx: worldMoment('cofferSinks'),
             pos: vec(site.pos.x, site.pos.y),
             radius: 56,
             color: cf.theme.rimColor,
@@ -1929,7 +2612,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
             site.memoState = CURIO_MEMO_STATE.SPENT;
             swapDoodadKind(host, site.doodad, cf.theme.openedKind);
             pushFlash(host, {
-              fx: worldMoment('shrineBlessing'),
+              fx: worldMoment('cofferSalvaged'),
               pos: vec(site.pos.x, site.pos.y),
               radius: 64,
               color: '#ffd86b',
@@ -1955,7 +2638,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
           site.memoState = 4;
           swapDoodadKind(host, site.doodad, cf.theme.submergedKind);
           pushFlash(host, {
-            fx: worldMoment('mireContact'),
+            fx: worldMoment('cofferSubmerged'),
             pos: vec(site.pos.x, site.pos.y),
             radius: 48,
             color: cf.theme.rimColor,
@@ -1968,6 +2651,342 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
             host.shedOrb('mana', site.pos, { scatter: 16, tier: site.tier });
           });
         }
+      }
+    }
+
+    // 8b. Category IV #12: Tick Volatile Cask bowling & swelling fuse detonations!
+    if (site.kind === 'volatile_cask' && site.cask && site.memoState !== CURIO_MEMO_STATE.SPENT) {
+      for (const unit of site.cask.units) {
+        if (unit.state !== 'primed') continue;
+        const vx = unit.vel.x, vy = unit.vel.y;
+        const speed = Math.hypot(vx, vy);
+        if (speed > 8) {
+          const nextPos = vec(unit.doodad.pos.x + vx * dt, unit.doodad.pos.y + vy * dt);
+          let arrested = false;
+
+          // Check collision with other curio doodads (Caskets, Cages, Pegs, Chocks, Cover Pots, sibling Casks!)
+          const bowlIgniter = unit.igniterId !== undefined
+            ? (host.actors.find(a => a.id === unit.igniterId) ?? null)
+            : null;
+          for (const otherSite of host.fieldCurios) {
+            const cands = otherSite.kind === 'volatile_cask' && otherSite.cask
+              ? otherSite.cask.units.map(u => u.doodad)
+              : [otherSite.doodad, ...otherSite.auxDoodads];
+            for (const od of cands) {
+              if (od === unit.doodad || od.gone || (!od.curioStrikeId && !od.curioCoverId) || !sameStory(od, unit.doodad)) {
+                continue;
+              }
+              if (dist(nextPos, od.pos) <= unit.doodad.radius + od.radius + 4) {
+                if (od.curioStrikeId) {
+                  onCurioDoodadStruck(host, od, bowlIgniter, site.cask.caskDef.primaryType, true, unit.doodad.pos);
+                } else if (od.curioCoverId) {
+                  host.popCurioBrittle(od, bowlIgniter, unit.doodad.pos);
+                }
+                arrested = true;
+              }
+            }
+          }
+
+          // Check collision with living hostile actors (plow & trigger impact detonation!)
+          const igniter = bowlIgniter;
+          const moveAng = Math.atan2(vy, vx);
+          for (const actor of host.actors) {
+            if (actor.dead || actor.invulnerable || !sameStory(actor, unit.doodad)) continue;
+            if (actor === igniter) continue;
+            if (igniter ? !host.hostileTo(igniter, actor) : actor.team !== 'enemy') continue;
+            if (dist(nextPos, actor.pos) <= unit.doodad.radius + actor.radius + 5) {
+              host.pushActor(actor, moveAng, 210, igniter ?? undefined);
+              unit.fuseRemaining = Math.min(unit.fuseRemaining, CURIO_CFG.cask.impactFuseSec);
+              arrested = true;
+            }
+          }
+
+          if (!arrested && host.isBowlingStepClear(nextPos, unit.doodad.radius, unit.doodad)) {
+            host.markDoodadsChanged(unit.doodad);
+            unit.doodad.pos.x = nextPos.x;
+            unit.doodad.pos.y = nextPos.y;
+            unit.doodad.rot = (unit.doodad.rot ?? 0) + speed * dt * 0.045;
+            host.markDoodadsChanged(unit.doodad);
+            if (unit.ringDoodad) {
+              host.markDoodadsChanged(unit.ringDoodad);
+              unit.ringDoodad.pos.x = nextPos.x;
+              unit.ringDoodad.pos.y = nextPos.y;
+              host.markDoodadsChanged(unit.ringDoodad);
+            }
+            const damp = Math.exp(-CURIO_CFG.cask.bowlDrag * dt);
+            unit.vel.x *= damp;
+            unit.vel.y *= damp;
+          } else {
+            unit.vel.x = 0;
+            unit.vel.y = 0;
+            unit.fuseRemaining = Math.min(unit.fuseRemaining, CURIO_CFG.cask.impactFuseSec);
+          }
+        }
+
+        unit.fuseRemaining -= dt;
+        if (unit.fuseRemaining <= 0) {
+          detonateVolatileCaskUnit(host, site, unit);
+        }
+      }
+      if (site.cask.units.every(u => u.state === 'spent')) {
+        site.memoState = CURIO_MEMO_STATE.SPENT;
+      }
+    }
+
+    // 8c. Category IV #13: Tick active Dormant Ley-Capacitor elemental arc-turrets!
+    if (site.kind === 'ley_capacitor' && site.capacitor?.active) {
+      const cap = site.capacitor;
+      if (host.time >= cap.expiresAt) {
+        cap.active = false;
+        cap.fused = true;
+        site.memoState = CURIO_MEMO_STATE.SPENT;
+        swapDoodadKind(host, site.doodad, leyCapacitorDoodadKind(4, cap.tone));
+        if (cap.turretRing) {
+          cap.turretRing.gone = true;
+          const rIdx = host.doodads.indexOf(cap.turretRing);
+          if (rIdx >= 0) host.doodads.splice(rIdx, 1);
+          cap.turretRing = undefined;
+        }
+        host.markDoodadsChanged();
+        pushFlash(host, {
+          fx: worldMoment('capacitorCracks'),
+          pos: vec(site.pos.x, site.pos.y),
+          radius: 52,
+          color: LEY_TONE_COLORS[cap.tone].core,
+          life: 0.36,
+          maxLife: 0.36,
+          recoveryCueTier: site.tier,
+        });
+        dropCurioSpoils(host, site.regionId, site.pos, site.tier, site.seed ^ 0x61a9, {
+          potencyBonus: 0.45,
+          guaranteedRarity: 'magic',
+          gemChance: 0.45,
+          orbs: 2,
+        });
+      } else if (host.time >= cap.nextShotAt) {
+        cap.nextShotAt = host.time + CURIO_CFG.capacitor.fireIntervalSec;
+        fireLeyCapacitorPulse(host, site);
+      }
+    }
+
+    // 8d. Category V #15: Fallen Adventurer Micro-Scenes (Archetype-Targeted Gear + Restless Echo!)
+    if (site.kind === 'fallen_adventurer' && site.fallen && site.memoState < CURIO_MEMO_STATE.SPENT) {
+      const searcher = hands.find(
+        h => isActorIdleForDwell(h)
+          && sameStory(h, site.doodad)
+          && dist(h.pos, site.pos) <= CURIO_CFG.fallen.dwellRadius + h.radius
+          && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+      );
+      if (searcher) {
+        site.dwell += dt;
+        if (site.dwell >= CURIO_CFG.fallen.dwellSec) {
+          site.dwell = 0;
+          site.memoState = CURIO_MEMO_STATE.SPENT;
+          const { faDef, rousesEcho } = site.fallen;
+          swapDoodadKind(host, site.doodad, faDef.kindSpent);
+
+          pushFlash(host, {
+            fx: worldMoment('relicRecovered'),
+            pos: vec(site.pos.x, site.pos.y),
+            radius: 52,
+            color: faDef.accentColor,
+            life: 0.4,
+            maxLife: 0.4,
+            recoveryCueTier: site.tier,
+          });
+
+          const fRng = deriveCurioOutcomeRng(site.seed, 0x41e9a3);
+          const z = zoneOf(host, site.regionId, site.pos);
+          const lvl = Math.max(1, z.level);
+          host.withSpoilStory(site.tier, () => {
+            if (!host.spoilsSealed(site.regionId, site.pos)) {
+              const potency = host.contentPotencyAt(site.pos) + 0.5;
+              const targeted = rollFallenAdventurerGear(faDef, lvl, potency, fRng, undefined, host.account);
+              if (targeted) host.dropGearAt(vec(site.pos.x + 6, site.pos.y + 4), targeted);
+              const bonusPiece = rollFallenAdventurerGear(faDef, lvl, potency * 0.7, fRng, 'magic', host.account);
+              if (bonusPiece && fRng.next() < 0.55) {
+                host.dropGearAt(vec(site.pos.x - 7, site.pos.y + 5), bonusPiece);
+              }
+              if (faDef.guaranteesGem) {
+                host.dropGemAt(vec(site.pos.x, site.pos.y - 6));
+              }
+              if (faDef.guaranteesEssence) {
+                host.dropEssenceAt(site.pos, fRng.next() < 0.35 ? 'glimmering' : 'coarse', 1);
+              }
+            }
+            host.shedOrb('life', site.pos, { scatter: 18, tier: site.tier });
+            host.shedOrb('mana', site.pos, { scatter: 18, tier: site.tier });
+          });
+
+          if (rousesEcho) {
+            const echoCandidates = faDef.echoPool.filter(id => !!MONSTERS[id]);
+            const echoId = echoCandidates[fRng.int(0, Math.max(0, echoCandidates.length - 1))] ?? 'skeleton_warrior';
+            const echo = host.spawnCurioMonster(echoId, lvl, site.pos, site.tier, 'groundRising', 'magic', undefined, undefined, site.regionId);
+            if (echo) echo.aiAwakened = true;
+            pushFlash(host, {
+              fx: worldMoment('echoRises'),
+              pos: vec(site.pos.x, site.pos.y),
+              radius: 64,
+              color: '#9ad8ff',
+              life: 0.42,
+              maxLife: 0.42,
+              recoveryCueTier: site.tier,
+            });
+          }
+        }
+      } else {
+        site.dwell = Math.max(0, site.dwell - dt * 1.5);
+      }
+    }
+
+    // 8e. Category V #16: Active Turf-Clashes & Cornered Mules (Wake-on-Sight Live Rescue!)
+    if (site.kind === 'cornered_caravan' && site.caravan) {
+      const cv = site.caravan;
+      if (cv.state === 'dormant') {
+        const spotted = hands.some(
+          h => sameStory(h, site.doodad) && dist(h.pos, site.pos) <= CURIO_CFG.caravan.wakeRadius,
+        );
+        if (spotted) {
+          cv.state = 'active';
+          const z = zoneOf(host, site.regionId, site.pos);
+          const lvl = Math.max(1, z.level);
+          const allyPos = host.clampPos(vec(site.pos.x + 20, site.pos.y + 8), 15, site.tier);
+          const ally = host.spawnCaravanDefender(
+            cv.cvDef.allyMonsterId,
+            cv.cvDef.allyName,
+            lvl,
+            allyPos,
+            site.tier,
+            cv.allyTag,
+            site.regionId,
+          );
+          cv.allyActorId = ally?.id;
+
+          const cRng = deriveCurioOutcomeRng(site.seed, 0x52c871);
+          const rCount = cRng.int(CURIO_CFG.caravan.raiderCount[0], CURIO_CFG.caravan.raiderCount[1]);
+          for (let r = 0; r < rCount; r++) {
+            const ang = (r / rCount) * Math.PI * 2 + cRng.range(-0.25, 0.25);
+            const rad = cRng.range(48, 78);
+            const rPos = host.clampPos(vec(allyPos.x + Math.cos(ang) * rad, allyPos.y + Math.sin(ang) * rad), 13, site.tier);
+            const raiderId = pickHearthStalkerId(z, cRng);
+            const raider = host.spawnCurioMonster(
+              raiderId,
+              lvl,
+              rPos,
+              site.tier,
+              'host',
+              r === 0 ? 'magic' : undefined,
+              cv.raiderTag,
+              cv.retried,
+              site.regionId,
+            );
+            if (raider) {
+              raider.aiAwakened = true;
+              if (ally) {
+                raider.aiTargetId = ally.id;
+                raider.aggroed = true;
+                raider.addThreat(ally.id, 120);
+              }
+            }
+          }
+          pushFlash(host, {
+            fx: worldMoment('caravanStirs'),
+            pos: vec(site.pos.x, site.pos.y),
+            radius: 68,
+            color: cv.cvDef.accentColor,
+            life: 0.38,
+            maxLife: 0.38,
+            recoveryCueTier: site.tier,
+          });
+        }
+      } else if (cv.state === 'active') {
+        evaluateCorneredCaravan(host, site);
+      }
+    }
+
+    // 8f. Category V #18: Booby-Trapped Smuggler Camps (Observant Tripwire Disarm vs. Snare Ambush!)
+    if (site.kind === 'smuggler_camp' && site.smuggler && (site.smuggler.state === 'ready' || site.smuggler.state === 'disarmed')) {
+      const sm = site.smuggler;
+      if (sm.state === 'ready' && sm.rigged) {
+        const trippedHero = hands.find(
+          h => sameStory(h, site.doodad)
+            && sweptActorTouchesWire(
+              h,
+              dt,
+              site.pos.x,
+              site.pos.y,
+              sm.pegPos.x,
+              sm.pegPos.y,
+              CURIO_CFG.smuggler.wireTouchWidth + h.radius,
+            ),
+        );
+        if (trippedHero) {
+          springSmugglerCamp(host, site, trippedHero);
+          continue;
+        }
+        // Tactical shove counterplay: knocking/shoving a hostile body across the armed wire springs the snare on THEM!
+        const shovedEnemy = host.actors.find(
+          a => !a.dead
+            && a.team === 'enemy'
+            && !!a.push
+            && sameStory(a, site.doodad)
+            && sweptActorTouchesWire(
+              a,
+              dt,
+              site.pos.x,
+              site.pos.y,
+              sm.pegPos.x,
+              sm.pegPos.y,
+              CURIO_CFG.smuggler.wireTouchWidth + a.radius,
+            ),
+        );
+        if (shovedEnemy) {
+          springSmugglerCamp(host, site, shovedEnemy);
+          continue;
+        }
+      }
+
+      const looter = hands.find(
+        h => isActorIdleForDwell(h)
+          && sameStory(h, site.doodad)
+          && dist(h.pos, site.pos) <= CURIO_CFG.smuggler.dwellRadius + h.radius
+          && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+      );
+      if (looter) {
+        site.dwell += dt;
+        // Rushing the bag while the tripwire is still armed springs the snare immediately at 35% dwell!
+        if (sm.state === 'ready' && sm.rigged && site.dwell >= CURIO_CFG.smuggler.dwellSec * 0.35) {
+          site.dwell = 0;
+          springSmugglerCamp(host, site, looter);
+        } else if (site.dwell >= CURIO_CFG.smuggler.dwellSec) {
+          site.dwell = 0;
+          sm.state = 'looted';
+          site.memoState = CURIO_MEMO_STATE.SPENT;
+          swapDoodadKind(host, site.doodad, 'smuggler_stash_looted');
+
+          pushFlash(host, {
+            fx: worldMoment('stashLooted'),
+            pos: vec(site.pos.x, site.pos.y),
+            radius: 56,
+            color: '#ffd86b',
+            life: 0.4,
+            maxLife: 0.4,
+            recoveryCueTier: site.tier,
+          });
+          dropCurioSpoils(host, site.regionId, site.pos, site.tier, site.seed ^ 0x73d4, {
+            potencyBonus: sm.rigged ? 0.75 : 0.45,
+            guaranteedRarity: sm.rigged ? 'rare' : 'magic',
+            gemChance: sm.rigged ? 0.8 : 0.45,
+            orbs: 2,
+          });
+          host.withSpoilStory(site.tier, () => {
+            if (!host.spoilsSealed(site.regionId, site.pos) && sm.rigged) {
+              host.dropEssenceAt(site.pos, 'coarse', 1);
+            }
+          });
+        }
+      } else {
+        site.dwell = Math.max(0, site.dwell - dt * 1.5);
       }
     }
   }
@@ -1986,7 +3005,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
       if (idx >= 0) host.actors.splice(idx, 1);
       host.treasureCritters.splice(i, 1);
       pushFlash(host, {
-        fx: worldMoment('doodadBreak'),
+        fx: worldMoment('burrowDust'),
         pos: vec(actor.pos.x, actor.pos.y),
         radius: tc.kind === 'scuttler' ? 28 : 16,
         color: '#8c7654',
@@ -2011,9 +3030,19 @@ export function curioDwellTargets(host: ZoneActivitiesHost): { pos: Vec2; frac: 
       const nd = d.curioNetDwell;
       if (!nd || d.gone) continue;
       const reachR = transitRadius(nd.kind, 68);
+      const brewDef = nd.kind === 'curio:alchemist_still'
+        ? ALCHEMIST_BREWS.find(b => b.kindReady === d.kind)
+        : undefined;
+      const rackDef = nd.kind === 'curio:weapon_rack'
+        ? WEAPON_RACKS.find(r => r.kindReady === d.kind)
+        : undefined;
       const inRange = hands.some(
         h => sameStory(h, d)
           && dist(h.pos, d.pos) <= reachR + h.radius
+          && (!nd.kind.startsWith('well:') || actorNeedsWell(h))
+          && (!brewDef || actorNeedsBrew(h, brewDef))
+          && (!rackDef || actorNeedsCoating(h, rackDef))
+          && (nd.kind !== 'curio:blood_chalice' || h.life > h.maxLife() * CURIO_CFG.chalice.minSafeLifeFrac)
           && host.dwellReachable(h.pos, d.pos, 'sight', { from: h.tier ?? 0, to: d.tier ?? 0 }),
       );
       if (inRange) {
@@ -2125,6 +3154,36 @@ export function curioDwellTargets(host: ZoneActivitiesHost): { pos: Vec2; frac: 
           kind: 'curio:sinking_coffer',
         });
       }
+    } else if (site.kind === 'fallen_adventurer' && site.fallen && site.memoState < CURIO_MEMO_STATE.SPENT) {
+      const inRange = hands.some(
+        h => sameStory(h, site.doodad)
+          && dist(h.pos, site.pos) <= CURIO_CFG.fallen.dwellRadius + h.radius
+          && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+      );
+      if (inRange) {
+        out.push({
+          pos: site.pos,
+          frac: clamp(site.dwell / CURIO_CFG.fallen.dwellSec, 0, 1),
+          kind: 'curio:fallen_adventurer',
+        });
+      }
+    } else if (
+      site.kind === 'smuggler_camp'
+      && site.smuggler
+      && (site.smuggler.state === 'ready' || site.smuggler.state === 'disarmed')
+    ) {
+      const inRange = hands.some(
+        h => sameStory(h, site.doodad)
+          && dist(h.pos, site.pos) <= CURIO_CFG.smuggler.dwellRadius + h.radius
+          && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+      );
+      if (inRange) {
+        out.push({
+          pos: site.pos,
+          frac: clamp(site.dwell / CURIO_CFG.smuggler.dwellSec, 0, 1),
+          kind: 'curio:smuggler_camp',
+        });
+      }
     }
   }
   return out;
@@ -2147,9 +3206,10 @@ export function onCurioFlaskSipped(host: ZoneActivitiesHost, caster: Actor): voi
       if (d > r + target.radius) continue;
       const landed = mitigateTyped(target, { fire: baseFire }, { attacker: caster, tags: new Set<SkillTag>(['fire']) });
       if (landed > 0) {
-        target.life -= landed;
+        landLifeDamage(target, landed);
         target.hitFlash = 0.14;
         target.hitFlashType = 'fire';
+        host.recordCurioHitFeedback(target, landed, 'fire', 'Cinder-Brew', caster, 0.18);
       }
       target.applyStatus('burn', burnDps, 4.5, caster.name, { casterId: caster.id });
       const ang = Math.atan2(target.pos.y - caster.pos.y, target.pos.x - caster.pos.x);
@@ -2159,7 +3219,7 @@ export function onCurioFlaskSipped(host: ZoneActivitiesHost, caster: Actor): voi
       }
     }
     pushFlash(host, {
-      fx: worldMoment('shrineBlessing'),
+      fx: worldMoment('brewCinder'),
       pos: vec(caster.pos.x, caster.pos.y),
       radius: r,
       color: '#ff7828',
@@ -2181,9 +3241,10 @@ export function onCurioFlaskSipped(host: ZoneActivitiesHost, caster: Actor): voi
         mod('attackSpeed', 'increased', 0.18),
         mod('castSpeed', 'increased', 0.18),
       ],
+      buffLook: { subject: 'feather', pose: 'trail', color: '#66ecff' },
     }, 1, 0, ['flask']);
     pushFlash(host, {
-      fx: worldMoment('shrineBlessing'),
+      fx: worldMoment('brewQuicksilver'),
       pos: vec(caster.pos.x, caster.pos.y),
       radius: 48,
       color: '#66ecff',
@@ -2207,9 +3268,10 @@ export function onCurioFlaskSipped(host: ZoneActivitiesHost, caster: Actor): voi
         mod('shoveAuthority', 'increased', 0.35),
         mod('weight', 'increased', 0.25),
       ],
+      buffLook: { subject: 'plate', pose: 'shoulder', color: '#56d878' },
     }, 1, 0, ['flask']);
     pushFlash(host, {
-      fx: worldMoment('shrineBlessing'),
+      fx: worldMoment('brewIronbark'),
       pos: vec(caster.pos.x, caster.pos.y),
       radius: 52,
       color: '#56d878',
@@ -2242,7 +3304,7 @@ export function onTreasureCritterKilled(host: ZoneActivitiesHost, victim: Actor)
   const critterRegionId = tc?.regionId ?? victim.homeRegionId;
   if (victim.defId === 'gilded_scuttler') {
     pushFlash(host, {
-      fx: 'sparkle',
+      fx: worldMoment('scuttlerHoard'),
       pos: vec(victim.pos.x, victim.pos.y),
       radius: 56,
       color: '#ffe066',
@@ -2269,22 +3331,671 @@ export function onTreasureCritterKilled(host: ZoneActivitiesHost, victim: Actor)
     });
   }
 
-  // Category III #10: Enemies felled inside an active Muster Challenge ring pay bonus tribute!
-  if (victim.team === 'enemy' && !victim.noBounty) {
+  // Category III #10 & Category V #16/#17: Muster Challenge tribute, Ravenous Root-Maw feeding & Caravan resolution!
+  if (victim.tag?.startsWith('curio_caravan_ally:')) {
     for (const site of host.fieldCurios) {
-      if (site.kind !== 'muster_instrument' || !site.muster?.challengeRing) continue;
-      if (!sameStory(victim, site.doodad)) continue;
-      if (dist(victim.pos, site.pos) <= CURIO_CFG.muster.challengeRadius + victim.radius) {
-        host.withSpoilStory(site.tier, () => {
-          if (chance(0.35)) {
-            host.shedOrb(chance(0.5) ? 'life' : 'mana', victim.pos, { scatter: 16, tier: site.tier });
-          }
-          if (!host.spoilsSealed(site.regionId, site.pos) && chance(0.22)) {
-            host.dropEssenceAt(victim.pos, chance(0.25) ? 'glimmering' : 'coarse', 1);
-          }
-        });
-        break;
+      if (site.kind === 'cornered_caravan' && site.caravan?.state === 'active' && site.caravan.allyTag === victim.tag) {
+        evaluateCorneredCaravan(host, site, true);
       }
     }
   }
+
+  if (victim.team === 'enemy') {
+    for (const site of host.fieldCurios) {
+      if (site.kind === 'cornered_caravan' && site.caravan?.state === 'active' && victim.tag === site.caravan.raiderTag) {
+        evaluateCorneredCaravan(host, site, false, victim);
+      }
+    }
+  }
+
+  if (victim.team === 'enemy' && !victim.noBounty && !victim.isMinion()) {
+    let nearestMaw: FieldCurioSite | null = null;
+    let nearestMawDist = Infinity;
+    for (const site of host.fieldCurios) {
+      if (site.kind === 'muster_instrument' && site.muster?.challengeRing) {
+        if (!sameStory(victim, site.doodad)) continue;
+        if (dist(victim.pos, site.pos) <= CURIO_CFG.muster.challengeRadius + victim.radius) {
+          host.withSpoilStory(site.tier, () => {
+            if (chance(0.35)) {
+              host.shedOrb(chance(0.5) ? 'life' : 'mana', victim.pos, { scatter: 16, tier: site.tier });
+            }
+            if (!host.spoilsSealed(site.regionId, site.pos) && chance(0.22)) {
+              host.dropEssenceAt(victim.pos, chance(0.25) ? 'glimmering' : 'coarse', 1);
+            }
+          });
+        }
+      } else if (site.kind === 'ravenous_maw' && site.maw && !site.maw.bloomed) {
+        if (!sameStory(victim, site.doodad)) continue;
+        const d = dist(victim.pos, site.pos);
+        if (d <= CURIO_CFG.maw.feedRadius + victim.radius && d < nearestMawDist) {
+          nearestMawDist = d;
+          nearestMaw = site;
+        }
+      }
+    }
+    if (nearestMaw) {
+      feedRavenousMaw(host, nearestMaw, victim);
+    }
+  }
+}
+
+// ===========================================================================
+// 3. CATEGORY IV HELPERS: VOLATILE CASKS, LEY-CAPACITORS & CHOCKED DEADFALLS
+// ===========================================================================
+
+function primeVolatileCaskUnit(
+  host: ZoneActivitiesHost,
+  site: FieldCurioSite,
+  unit: VolatileCaskUnit,
+  fuseSec: number,
+): void {
+  if (!site.cask || unit.state === 'spent') return;
+  if (unit.state === 'intact') {
+    unit.state = 'primed';
+    unit.fuseRemaining = fuseSec;
+    swapDoodadKind(host, unit.doodad, site.cask.caskDef.kindPrimed);
+    const ring: Doodad = {
+      pos: vec(unit.doodad.pos.x, unit.doodad.pos.y),
+      radius: CURIO_CFG.cask.blastRadius,
+      tier: site.tier,
+      kind: site.cask.caskDef.ringKind,
+      curioNetId: `${site.id}_cask_ring_${unit.index}`,
+    };
+    pushDoodad(host, site.regionId, ring);
+    unit.ringDoodad = ring;
+    host.markDoodadsChanged();
+  } else {
+    unit.fuseRemaining = Math.min(unit.fuseRemaining, fuseSec);
+  }
+}
+
+function detonateVolatileCaskUnit(
+  host: ZoneActivitiesHost,
+  site: FieldCurioSite,
+  unit: VolatileCaskUnit,
+): void {
+  if (!site.cask || unit.state === 'spent') return;
+  const { caskDef } = site.cask;
+  const center = vec(unit.doodad.pos.x, unit.doodad.pos.y);
+  const blastR = CURIO_CFG.cask.blastRadius;
+
+  unit.state = 'spent';
+  unit.vel = vec(0, 0);
+  unit.doodad.curioStrikeId = undefined;
+  swapDoodadKind(host, unit.doodad, caskDef.kindSpent);
+  if (unit.ringDoodad) {
+    unit.ringDoodad.gone = true;
+    const rIdx = host.doodads.indexOf(unit.ringDoodad);
+    if (rIdx >= 0) host.doodads.splice(rIdx, 1);
+    unit.ringDoodad = undefined;
+  }
+  host.markDoodadsChanged();
+
+  const igniter = unit.igniterId !== undefined
+    ? (host.actors.find(a => a.id === unit.igniterId) ?? null)
+    : null;
+  const lvl = Math.max(1, zoneOf(host, site.regionId, center).level);
+  const baseBlast = 36 + lvl * 10.5;
+  const statusDps = baselineStatusDps(caskDef.statusId as 'burn', lvl) * 1.65;
+
+  // Honest blast ring flash (drawn == tested: radius == blastR!) + acoustic pack alert
+  pushFlash(host, {
+    fx: worldMoment(caskDef.burstMoment),
+    pos: vec(center.x, center.y),
+    radius: blastR,
+    color: caskDef.glowColor,
+    life: 0.42,
+    maxLife: 0.42,
+    recoveryCueTier: site.tier,
+  });
+  host.alertEnemiesNear(center, 240, site.tier);
+
+  // Damage & launch actors inside exact blastR
+  for (const target of [...host.actors]) {
+    if (target.dead || target.invulnerable || !sameStory(target, unit.doodad)) continue;
+    if (dist(center, target.pos) > blastR + target.radius) continue;
+
+    const isFriendly = target.team === 'player';
+    const isCaravanAlly = isFriendly && !!target.tag?.startsWith('curio_caravan_ally:');
+    const rawTotal = isCaravanAlly
+      ? target.maxLife() * 0.05
+      : isFriendly
+        ? target.maxLife() * CURIO_CFG.cask.heroSelfFrac
+        : baseBlast + target.maxLife() * 0.14;
+    const packet: Partial<Record<DamageType, number>> = caskDef.secondaryType
+      ? { [caskDef.primaryType]: rawTotal * 0.65, [caskDef.secondaryType]: rawTotal * 0.35 }
+      : { [caskDef.primaryType]: rawTotal };
+
+    const landed = mitigateTyped(
+      target,
+      packet,
+      !isFriendly && igniter ? { attacker: igniter } : undefined,
+    );
+    if (landed > 0) {
+      if (isCaravanAlly) target.life = Math.max(1, target.life - landed);
+      else landLifeDamage(target, landed);
+      target.hitFlash = 0.16;
+      target.hitFlashType = caskDef.primaryType;
+      host.recordCurioHitFeedback(
+        target,
+        landed,
+        caskDef.primaryType,
+        caskDef.name,
+        !isFriendly ? igniter : null,
+        isFriendly ? 0 : 0.32,
+      );
+    }
+
+    if (!isFriendly) {
+      if (chance(caskDef.statusChance)) {
+        target.applyStatus(
+          caskDef.statusId,
+          statusDps,
+          4.5,
+          igniter?.name ?? caskDef.name,
+          igniter ? { casterId: igniter.id } : undefined,
+        );
+      }
+      if (caskDef.secondaryStatusId) {
+        target.applyStatus(caskDef.secondaryStatusId, 0, 3.0, igniter?.name ?? caskDef.name);
+      }
+    }
+
+    const pushAng = target.pos.x === center.x && target.pos.y === center.y
+      ? 0
+      : Math.atan2(target.pos.y - center.y, target.pos.x - center.x);
+    host.pushActor(
+      target,
+      pushAng,
+      isFriendly ? caskDef.blastImpulse * 0.45 : caskDef.blastImpulse,
+      !isFriendly && igniter ? igniter : undefined,
+    );
+
+    if (target.life <= 0 && !target.dead) {
+      host.killActor(target, !isFriendly && igniter ? igniter : undefined);
+    }
+  }
+
+  // Sympathetic chain-reactions across nearby Casks, Caskets, Cages, Waystones, Hearths, Deadfalls & Smuggler Pegs!
+  for (const other of host.fieldCurios) {
+    if (!sameStory(other.doodad, unit.doodad)) continue;
+    if (other.kind === 'volatile_cask' && other.cask) {
+      for (const sibling of other.cask.units) {
+        if (sibling === unit || sibling.state === 'spent') continue;
+        if (dist(center, sibling.doodad.pos) <= blastR + sibling.doodad.radius) {
+          if (unit.igniterId !== undefined && sibling.igniterId === undefined) {
+            sibling.igniterId = unit.igniterId;
+          }
+          primeVolatileCaskUnit(host, other, sibling, CURIO_CFG.cask.chainFuseSec);
+        }
+      }
+    } else if (other.memoState !== CURIO_MEMO_STATE.SPENT) {
+      const strikeables = [other.doodad, ...other.auxDoodads];
+      for (const sd of strikeables) {
+        if (sd.gone || !sd.curioStrikeId) continue;
+        if (dist(center, sd.pos) <= blastR + sd.radius) {
+          onCurioDoodadStruck(host, sd, igniter, caskDef.primaryType, true, center);
+          break;
+        }
+      }
+    }
+  }
+
+  // Shatter brittle scenery/pots/secret-hollow plugs, toll resonant stones & mow lite swarm critters!
+  host.strikeBlastEnvironment(igniter, center, blastR, site.tier);
+}
+
+function fireLeyCapacitorPulse(host: ZoneActivitiesHost, site: FieldCurioSite): void {
+  const cap = site.capacitor;
+  if (!cap || !cap.active) return;
+  const owner = cap.ownerId !== undefined
+    ? (host.actors.find(a => a.id === cap.ownerId && !a.dead) ?? null)
+    : null;
+  const tone = cap.tone;
+  const pal = LEY_TONE_COLORS[tone];
+  const lvl = Math.max(1, zoneOf(host, site.regionId, site.pos).level);
+  const dmgMult = owner
+    ? Math.max(0.5, owner.sheet.get('damage', new Set<SkillTag>([tone as SkillTag])))
+    : 1;
+  const rawArc = (22 + lvl * 6.8) * dmgMult;
+  const statusDps = baselineStatusDps(pal.statusId as 'burn', lvl) * 1.4;
+
+  const candidates = host.actors
+    .filter(a =>
+      !a.dead
+      && !a.invulnerable
+      && sameStory(a, site.doodad)
+      && (owner ? host.hostileTo(owner, a) : a.team === 'enemy')
+      && dist(site.pos, a.pos) <= CURIO_CFG.capacitor.turretRadius + a.radius,
+    )
+    .sort((a, b) => dist(site.pos, a.pos) - dist(site.pos, b.pos));
+
+  let fired = 0;
+  for (const foe of candidates) {
+    const landed = mitigateTyped(
+      foe,
+      { [tone]: rawArc },
+      owner ? { attacker: owner, tags: new Set<SkillTag>([tone as SkillTag]) } : undefined,
+    );
+    if (landed > 0) {
+      landLifeDamage(foe, landed);
+      foe.hitFlash = 0.14;
+      foe.hitFlashType = tone;
+      host.recordCurioHitFeedback(foe, landed, tone, 'Ley-Capacitor', owner, 0.14);
+    }
+    if (chance(pal.statusChance)) {
+      foe.applyStatus(
+        pal.statusId,
+        statusDps,
+        4.0,
+        owner?.name ?? 'Ley-Capacitor',
+        owner ? { casterId: owner.id } : undefined,
+      );
+    }
+    if (tone === 'physical') {
+      const ang = Math.atan2(foe.pos.y - site.pos.y, foe.pos.x - site.pos.x);
+      host.pushActor(foe, ang, 110, owner ?? undefined);
+    }
+
+    const bolt = feedingCueFlash(site.pos, foe, { color: pal.core }, 'ritual', site.tier);
+    if (bolt) pushFlash(host, bolt as unknown as Record<string, unknown>);
+    pushFlash(host, {
+      fx: worldMoment('leyBoltStrikes'),
+      pos: vec(foe.pos.x, foe.pos.y),
+      radius: foe.radius + 10,
+      color: pal.core,
+      life: 0.2,
+      maxLife: 0.2,
+      recoveryCueTier: site.tier,
+    });
+
+    if (foe.life <= 0 && !foe.dead) {
+      host.killActor(foe, owner ?? undefined);
+    }
+    if (++fired >= CURIO_CFG.capacitor.targetsPerPulse) break;
+  }
+}
+
+function springChockedDeadfall(
+  host: ZoneActivitiesHost,
+  site: FieldCurioSite,
+  striker: Actor | null,
+): void {
+  const df = site.deadfall;
+  if (!df || df.sprung) return;
+  df.sprung = true;
+  site.memoState = CURIO_MEMO_STATE.SPENT;
+  site.doodad.curioStrikeId = undefined;
+  swapDoodadKind(host, site.doodad, df.dfDef.spentKind);
+
+  if (df.chockDoodad && !df.chockDoodad.gone) {
+    df.chockDoodad.gone = true;
+    const cIdx = host.doodads.indexOf(df.chockDoodad);
+    if (cIdx >= 0) host.doodads.splice(cIdx, 1);
+  }
+  df.chockDoodad = undefined;
+  host.markDoodadsChanged();
+
+  pushFlash(host, {
+    fx: worldMoment('deadfallLoosed'),
+    pos: vec(df.from.x, df.from.y),
+    radius: 48,
+    color: df.dfDef.accentColor,
+    life: 0.36,
+    maxLife: 0.36,
+    recoveryCueTier: site.tier,
+  });
+  host.alertEnemiesNear(df.from, 240, site.tier);
+
+  const creditOwner = resolveCreditOwner(striker);
+  const bornAt = host.time + df.dfDef.delaySec;
+  host.launchDeadfallTrack({
+    path: [vec(df.from.x, df.from.y), vec(df.to.x, df.to.y)],
+    mode: 'once',
+    speed: df.dfDef.speed,
+    riders: [{ kind: df.dfDef.riderId }],
+    bornAt,
+    groove: false,
+    ...(creditOwner ? { ownerId: creditOwner.id } : {}),
+    ...(site.tier ? { tier: site.tier } : {}),
+    tag: site.id,
+  });
+
+  // Cross-category synergy: Smash any Ossuary Casket, Iron Cage, or Volatile Cask
+  // sitting directly in the deadfall's crush corridor!
+  const rDef = trackRider(df.dfDef.riderId);
+  const sweepHalfW = rDef
+    ? (rDef.surface.kind === 'circle' ? rDef.surface.r : Math.max(rDef.surface.hw, rDef.surface.hh))
+    : 26;
+  const hitElem: DamageType = df.dfDef.id === 'slag_ladle' ? 'fire' : 'physical';
+  for (const other of host.fieldCurios) {
+    if (other === site || !sameStory(other.doodad, site.doodad)) continue;
+    const targets = other.kind === 'volatile_cask' && other.cask
+      ? other.cask.units.map(u => u.doodad)
+      : [other.doodad, ...other.auxDoodads];
+    for (const td of targets) {
+      if (td.gone || !td.curioStrikeId) continue;
+      if (pointSegDist(td.pos.x, td.pos.y, df.from.x, df.from.y, df.to.x, df.to.y) <= sweepHalfW + td.radius) {
+        onCurioDoodadStruck(host, td, creditOwner, hitElem, true, df.from);
+        if (other.kind !== 'volatile_cask') break;
+      }
+    }
+  }
+}
+
+// ===========================================================================
+// 4. CATEGORY V HELPERS: FALLEN ADVENTURERS, CARAVANS, MAWS & SMUGGLER CAMPS
+// ===========================================================================
+
+function rollFallenAdventurerGear(
+  faDef: FallenAdventurerDef,
+  ilvl: number,
+  potency: number,
+  rng: Rng,
+  forcedRarity?: ItemRarity,
+  account?: Account,
+): ItemInstance | null {
+  const candidates = Object.values(ITEM_BASES).filter(
+    b => b.dropWeight > 0
+      && isCarriableCategory(b.category)
+      && faDef.targetCategories.includes(b.category)
+      && (b.minIlvl === undefined || ilvl >= b.minIlvl),
+  );
+  let chosenBaseId: string | undefined;
+  if (candidates.length > 0) {
+    const weighted = candidates.map(b => {
+      const defBonus = faDef.preferredDefense && b.defense?.[faDef.preferredDefense] ? 3.5 : 1;
+      return { id: b.id, w: b.dropWeight * defBonus };
+    });
+    let total = 0;
+    for (const row of weighted) total += row.w;
+    let pick = rng.next() * total;
+    for (const row of weighted) {
+      pick -= row.w;
+      if (pick <= 0) {
+        chosenBaseId = row.id;
+        break;
+      }
+    }
+    chosenBaseId ??= weighted[weighted.length - 1]?.id;
+  }
+
+  return rollItem({
+    ilvl,
+    ...(chosenBaseId ? { baseId: chosenBaseId } : {}),
+    ...(forcedRarity ? { rarity: forcedRarity } : { rarityWeights: { magic: 0.45, rare: 0.52, unique: 0.03 } }),
+    ...(potency > 0 ? { potency } : {}),
+    ...(account ? { account } : {}),
+    rng: () => rng.next(),
+  });
+}
+
+function evaluateCorneredCaravan(
+  host: ZoneActivitiesHost,
+  site: FieldCurioSite,
+  allyJustDied = false,
+  dyingRaider?: Actor,
+): void {
+  const cv = site.caravan;
+  if (!cv || cv.state !== 'active') return;
+
+  const ally = cv.allyActorId !== undefined
+    ? host.actors.find(a => a.id === cv.allyActorId)
+    : host.actors.find(a => a.tag === cv.allyTag);
+  const allyDead = allyJustDied || !ally || ally.dead || ally.life <= 0;
+
+  if (allyDead) {
+    cv.state = 'wrecked';
+    site.memoState = 5;
+    swapDoodadKind(host, site.doodad, cv.cvDef.kindWrecked);
+
+    // Remaining victorious raiders fly into a looting frenzy!
+    for (const r of host.actors) {
+      if (r.dead || r === dyingRaider || r.team !== 'enemy' || r.tag !== cv.raiderTag) continue;
+      r.addBuff({
+        type: 'buff',
+        id: 'enraged',
+        label: 'Plunder Frenzy',
+        duration: 14,
+        mods: [
+          mod('damage', 'increased', 0.22),
+          mod('moveSpeed', 'increased', 0.18),
+        ],
+      });
+    }
+
+    pushFlash(host, {
+      fx: worldMoment('caravanWrecks'),
+      pos: vec(site.pos.x, site.pos.y),
+      radius: 62,
+      color: '#b84838',
+      life: 0.42,
+      maxLife: 0.42,
+      recoveryCueTier: site.tier,
+    });
+    host.withSpoilStory(site.tier, () => {
+      if (!host.spoilsSealed(site.regionId, site.pos)) host.dropEssenceAt(site.pos, 'coarse', 1);
+      host.shedOrb('life', site.pos, { scatter: 16, tier: site.tier });
+    });
+    return;
+  }
+
+  let liveRaiders = 0;
+  for (const a of host.actors) {
+    if (a.dead || a === dyingRaider || a.life <= 0 || a.team !== 'enemy') continue;
+    if (a.tag === cv.raiderTag) liveRaiders++;
+  }
+
+  if (liveRaiders === 0) {
+    cv.state = 'saved';
+    site.memoState = CURIO_MEMO_STATE.SPENT;
+    swapDoodadKind(host, site.doodad, cv.cvDef.kindSaved);
+
+    if (ally) {
+      ally.life = ally.maxLife();
+      ally.invulnerable = true;
+      ally.untargetable = true;
+      ally.passive = true;
+      const arc = restorationCueFlash(
+        site.pos,
+        ally,
+        { profile: 'restoration', color: cv.cvDef.accentColor },
+        site.tier,
+      );
+      if (arc) pushFlash(host, arc as unknown as Record<string, unknown>);
+    }
+
+    if (cv.sheltersBonusSoul) {
+      host.recordSoulSheltered(site.regionId, site.pos);
+    }
+
+    pushFlash(host, {
+      fx: worldMoment('caravanSaved'),
+      pos: vec(site.pos.x, site.pos.y),
+      radius: 82,
+      color: cv.cvDef.accentColor,
+      life: 0.5,
+      maxLife: 0.5,
+      recoveryCueTier: site.tier,
+    });
+
+    dropCurioSpoils(host, site.regionId, site.pos, site.tier, site.seed ^ 0x68f2, {
+      potencyBonus: 0.8,
+      guaranteedRarity: 'rare',
+      gemChance: 0.85,
+      orbs: 3,
+    });
+    host.withSpoilStory(site.tier, () => {
+      if (!host.spoilsSealed(site.regionId, site.pos)) {
+        host.dropEssenceAt(site.pos, cv.cvDef.sheltersSoul ? 'glimmering' : 'coarse', 1);
+      }
+    });
+  }
+}
+
+function feedRavenousMaw(host: ZoneActivitiesHost, site: FieldCurioSite, victim: Actor): void {
+  const maw = site.maw;
+  if (!maw || maw.bloomed) return;
+
+  maw.kills = Math.min(CURIO_CFG.maw.requiredKills, maw.kills + 1);
+  const siphon = feedingCueFlash(
+    victim.pos,
+    { pos: site.pos, tier: site.tier } as Actor,
+    { profile: maw.mawDef.siphonProfile, color: maw.mawDef.gulletColor },
+    maw.mawDef.siphonProfile,
+    site.tier,
+  );
+  if (siphon) pushFlash(host, siphon as unknown as Record<string, unknown>);
+
+  if (maw.kills < CURIO_CFG.maw.requiredKills) {
+    const st = ravenousMawStageForKills(maw.kills, CURIO_CFG.maw.requiredKills);
+    const nextKind = maw.mawDef.stageKinds[st]!;
+    if (site.doodad.kind !== nextKind) {
+      swapDoodadKind(host, site.doodad, nextKind);
+    }
+    if (maw.feedRing) {
+      const nextRingKind = ravenousMawRingKind(maw.mawDef, maw.kills);
+      if (maw.feedRing.kind !== nextRingKind) {
+        swapDoodadKind(host, maw.feedRing, nextRingKind);
+      }
+    }
+    pushFlash(host, {
+      fx: worldMoment(maw.mawDef.siphonProfile === 'flesh' ? 'mawFeeds' : 'mawDrinks'),
+      pos: vec(site.pos.x, site.pos.y),
+      radius: 26 + st * 8,
+      color: maw.mawDef.gulletColor,
+      life: 0.3,
+      maxLife: 0.3,
+      recoveryCueTier: site.tier,
+    });
+    return;
+  }
+
+  // Gorged to capacity (6/6 kills) -> Blooms open & regurgitates digested Rare+ hoard!
+  maw.bloomed = true;
+  site.memoState = CURIO_MEMO_STATE.SPENT;
+  swapDoodadKind(host, site.doodad, maw.mawDef.bloomKind);
+  if (maw.feedRing) {
+    maw.feedRing.gone = true;
+    const rIdx = host.doodads.indexOf(maw.feedRing);
+    if (rIdx >= 0) host.doodads.splice(rIdx, 1);
+    maw.feedRing = undefined;
+  }
+  host.markDoodadsChanged();
+
+  pushFlash(host, {
+    fx: worldMoment('mawSated'),
+    pos: vec(site.pos.x, site.pos.y),
+    radius: 78,
+    color: '#ffe07a',
+    life: 0.5,
+    maxLife: 0.5,
+    recoveryCueTier: site.tier,
+  });
+
+  dropCurioSpoils(host, site.regionId, site.pos, site.tier, site.seed ^ 0x94c7, {
+    potencyBonus: 0.85,
+    guaranteedRarity: 'rare',
+    gemChance: 1.0,
+    orbs: 3,
+  });
+  host.withSpoilStory(site.tier, () => {
+    if (!host.spoilsSealed(site.regionId, site.pos)) {
+      host.dropEssenceAt(site.pos, 'glimmering', 1);
+    }
+  });
+}
+
+function disarmSmugglerCamp(host: ZoneActivitiesHost, site: FieldCurioSite): void {
+  const sm = site.smuggler;
+  if (!sm || sm.state !== 'ready') return;
+  sm.state = 'disarmed';
+  site.memoState = CURIO_MEMO_STATE.UNCOVERED;
+  if (sm.pegDoodad) {
+    sm.pegDoodad.gone = false;
+    sm.pegDoodad.curioCoverId = undefined;
+    sm.pegDoodad.curioStrikeId = undefined;
+    swapDoodadKind(host, sm.pegDoodad, 'smuggler_rig_cut');
+    if (!host.doodads.includes(sm.pegDoodad)) {
+      pushDoodad(host, site.regionId ?? '', sm.pegDoodad);
+    }
+  }
+  host.markDoodadsChanged();
+
+  pushFlash(host, {
+    fx: worldMoment('pegReleased'),
+    pos: vec(sm.pegPos.x, sm.pegPos.y),
+    radius: 34,
+    color: '#ffe08a',
+    life: 0.34,
+    maxLife: 0.34,
+    recoveryCueTier: site.tier,
+  });
+}
+
+function springSmugglerCamp(host: ZoneActivitiesHost, site: FieldCurioSite, victim: Actor): void {
+  const sm = site.smuggler;
+  if (!sm || sm.state !== 'ready') return;
+  sm.state = 'sprung';
+  site.dwell = 0;
+  site.memoState = 6;
+  swapDoodadKind(host, site.doodad, 'smuggler_stash_sprung');
+  if (sm.pegDoodad) {
+    sm.pegDoodad.gone = true;
+    const pIdx = host.doodads.indexOf(sm.pegDoodad);
+    if (pIdx >= 0) host.doodads.splice(pIdx, 1);
+    sm.pegDoodad = undefined;
+  }
+  host.markDoodadsChanged();
+
+  // Snare-net & shrapnel burst (non-lethal graze + brief root/reel)
+  const shrapnel = mitigateTyped(victim, { physical: victim.maxLife() * CURIO_CFG.smuggler.heroShrapnelFrac });
+  if (shrapnel > 0) {
+    victim.life = Math.max(1, victim.life - shrapnel);
+    victim.hitFlash = 0.16;
+    victim.hitFlashType = 'physical';
+    host.recordCurioHitFeedback(victim, shrapnel, 'physical', 'Smuggler Snare', null, 0);
+  }
+  victim.applyStatus('rooted', 0, CURIO_CFG.smuggler.snareDurationSec, 'Smuggler Snare');
+  victim.applyStatus('sundered', 0, CURIO_CFG.smuggler.snareDurationSec, 'Smuggler Snare');
+
+  pushFlash(host, {
+    fx: worldMoment('snareTightens'),
+    pos: vec(victim.pos.x, victim.pos.y),
+    radius: 66,
+    color: '#ff8242',
+    life: 0.42,
+    maxLife: 0.42,
+    recoveryCueTier: site.tier,
+  });
+  host.alertEnemiesNear(site.pos, 220, site.tier);
+
+  const sRng = deriveCurioOutcomeRng(site.seed, 0x85b19d);
+  const aCount = sRng.int(CURIO_CFG.smuggler.ambushCount[0], CURIO_CFG.smuggler.ambushCount[1]);
+  const z = zoneOf(host, site.regionId, site.pos);
+  const lvl = Math.max(1, z.level);
+  for (let i = 0; i < aCount; i++) {
+    const ang = (i / aCount) * Math.PI * 2 + sRng.range(-0.25, 0.25);
+    const rad = sRng.range(46, 74);
+    const aPos = host.clampPos(vec(site.pos.x + Math.cos(ang) * rad, site.pos.y + Math.sin(ang) * rad), 13, site.tier);
+    const cutthroatId = pickHearthStalkerId(z, sRng);
+    const ambusher = host.spawnCurioMonster(
+      cutthroatId,
+      lvl,
+      aPos,
+      site.tier,
+      'groundRising',
+      i === 0 ? 'magic' : undefined,
+      undefined,
+      undefined,
+      site.regionId,
+    );
+    if (ambusher) ambusher.aiAwakened = true;
+  }
+
+  // Scattered salvage still drops so even a sprung camp isn't empty-handed
+  dropCurioSpoils(host, site.regionId, site.pos, site.tier, site.seed ^ 0x33e2, {
+    potencyBonus: 0.2,
+    orbs: 1,
+  });
 }

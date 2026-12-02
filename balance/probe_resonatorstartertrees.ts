@@ -106,7 +106,7 @@ try {
   {
     const durations = (nodes: string[]) => { const s = setup('tuning_strike', ['full_peal', ...nodes]), a = body(s.w); cast(s.w, s.inst, a.pos); return a.statuses.find(st => st.id === 'attuned_fire')!.remaining; };
     check('Sustained Peal lengthens a real applied tone', durations(['sustained_peal']) > durations([]));
-    const hit = (nodes: string[]) => { const s = setup('tuning_strike', nodes), a = body(s.w, 0); a.pos.y += 60; cast(s.w, s.inst, { x: s.p.pos.x + 80, y: s.p.pos.y }); return a.life < a.maxLife(); };
+    const hit = (nodes: string[]) => { const s = setup('tuning_strike', nodes), a = body(s.w, 12); a.pos.y += 45; cast(s.w, s.inst, { x: s.p.pos.x + 80, y: s.p.pos.y }); return a.life < a.maxLife(); };
     check('Choir Sweep reaches a flanker excluded by the native arc', !hit([]) && hit(['choir_sweep']));
   }
   // A/B with identical rolled damage and victim defenses: the only difference
@@ -123,7 +123,7 @@ try {
     check('chord preserves native and invested tone statuses: ' + count, chosen.every(id => native.a.statuses.some(st => st.id === id) && invested.a.statuses.some(st => st.id === id)));
   }
   const reach = setup('shatterchord');
-  const nativeRadius = 190 * reach.p.sheet.get('aoeRadius', skillContextTags(reach.inst), instanceMods(reach.inst));
+  const nativeRadius = 125 * reach.p.sheet.get('aoeRadius', skillContextTags(reach.inst), instanceMods(reach.inst));
   check('Sympathetic Ruin trades actual reach for its payoff', chord([], [], nativeRadius * 0.95).damage > 0 && chord(['sympathetic_ruin'], [], nativeRadius * 0.95).damage === 0);
   check('Piercing Harmony overcomes real elemental resistance', chord(['sympathetic_ruin', 'piercing_harmony'], tones).damage > chord(['sympathetic_ruin'], tones).damage);
   {

@@ -78,6 +78,7 @@ for (const hz of [30, 60, 120]) {
   check('player aim remains immediate', p.facing === 3);
   m.sheet.removeSource('pivot-probe');
   m.life = 1;
+  m.pos = vec(p.pos.x - 45, p.pos.y);
   m.sheet.setSource('noevade', [mod('evasion', 'override', 0)]);
   w.executeSkill(p, makeSkillInstance(SKILLS.possession, 1), vec(m.pos.x, m.pos.y));
   check('the real possession path transfers the seat', w.localSeat.actor === m);

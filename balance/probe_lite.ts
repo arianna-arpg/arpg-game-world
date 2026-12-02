@@ -351,10 +351,10 @@ const bolt = {
   const w = makeSimWorld('summoner', 0xd306);
   const p = w.player;
   p.facing = 0;
-  w.devLitePour('vermin_tide', 3, vec(p.pos.x + 55, p.pos.y));
+  w.devLitePour('vermin_tide', 3, vec(p.pos.x + 12, p.pos.y));
   w.update(1 / 60);
   p.useLock = 0; p.mana = p.maxMana();
-  w.executeSkill(p, makeSkillInstance(SKILLS.seize, 1), vec(p.pos.x + 60, p.pos.y));
+  w.executeSkill(p, makeSkillInstance(SKILLS.seize, 1), vec(p.pos.x + 46, p.pos.y));
   const held = p.gripping ? w.actors.find(a => a.id === p.gripping!.id) : undefined;
   check('grab: a seize with no full body PROMOTES the row into the hand',
     !!held && held.defId === 'vermin_tide',

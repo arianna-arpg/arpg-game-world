@@ -362,7 +362,7 @@ try {
     const before = r.target.life; r.w.useSkill(r.p, r.cleave, r.target.pos, true);
     check('Heavy Wave no longer requires or grants a casting sweep', r.target.life === before && !r.w.flashes.some(f => f.fx === 'serratedSweep' || f.fx === 'serratedBackswing'));
     r.p.casting = null; r.p.useLock = 0;
-    const other = r.w.createMonster('zombie', 1, 'enemy'); other.skills = []; other.brain = undefined; other.pos = { x: r.target.pos.x, y: r.target.pos.y + 55 };
+    const other = r.w.createMonster('zombie', 1, 'enemy'); other.skills = []; other.brain = undefined; other.pos = { x: r.target.pos.x, y: r.target.pos.y + 40 };
     other.sheet.setSource('rig', [mod('life', 'flat', 10000)]); other.fillResources(); r.w.actors.push(other);
     r.w.executeSkill(r.p, r.cleave, r.target.pos); step(r, 0.5);
     check('Heavy Wave damages and bleeds nearby bodies', other.life < other.maxLife() && other.statuses.some(s => s.id === 'bleed' && s.sourceKey?.includes(':impact')));

@@ -20,34 +20,34 @@ export const SKELETON_MAGE_SKILLS: Record<string, SkillDef> = {
     description: 'Lob a soul-wreathed ember that explodes over a marked area, dealing fire damage.',
     tags: ['spell', 'projectile', 'fire', 'aoe', 'storm'], color: '#bc9be8',
     manaCost: 0, cooldown: 8, useTime: 0.8, baseDamage: { fire: [16, 24] },
-    delivery: { type: 'storm', count: 1, interval: 0, areaRadius: 0, hitRadius: 100,
+    delivery: { type: 'storm', count: 1, interval: 0, areaRadius: 0, hitRadius: 66,
       castRange: 520, telegraph: 0.7, lob: { arc: 0.4 }, fx: 'blast' },
     effects: [{ type: 'damage' }], ai: { range: 460, weight: 5, keepDistance: 270 },
   },
   skeletal_grand_rite: {
-    ...field('skeletal_grand_rite', 'Grand Rite', 'fire', '#ed985a', 130, [22, 34], { delay: 0.6 }),
+    ...field('skeletal_grand_rite', 'Grand Rite', 'fire', '#ed985a', 88, [22, 34], { delay: 0.6 }),
     cooldown: 8, useTime: 0.8, ai: { range: 460, weight: 5, keepDistance: 270 },
   },
-  skeletal_ritual_dominion: field('skeletal_ritual_dominion', 'Ritual Dominion', 'fire', '#cb7d56', 130, [2, 3],
+  skeletal_ritual_dominion: field('skeletal_ritual_dominion', 'Ritual Dominion', 'fire', '#cb7d56', 88, [2, 3],
     { lingerDuration: 6, tickInterval: 1, noImpact: true }),
-  skeletal_ritual_flare: field('skeletal_ritual_flare', 'Ritual Flare', 'fire', '#f5bc72', 48, [5, 8]),
+  skeletal_ritual_flare: field('skeletal_ritual_flare', 'Ritual Flare', 'fire', '#f5bc72', 34, [5, 8]),
   skeletal_rite_boundary: {
-    ...field('skeletal_rite_boundary', 'Winter Boundary', 'cold', '#a5e8f1', 140, [3, 5],
+    ...field('skeletal_rite_boundary', 'Winter Boundary', 'cold', '#a5e8f1', 96, [3, 5],
       { lingerDuration: 6, tickInterval: 0.75, noImpact: true, innerFraction: 0.78 }),
     effects: [{ type: 'damage' }, { type: 'status', status: 'frozen', chance: 1, durationOverride: 0.6 }],
   },
   skeletal_rite_blizzard: {
-    ...field('skeletal_rite_blizzard', 'Ritual Blizzard', 'cold', '#8bd6ed', 130, [4, 7],
+    ...field('skeletal_rite_blizzard', 'Ritual Blizzard', 'cold', '#8bd6ed', 88, [4, 7],
       { lingerDuration: 6, tickInterval: 0.5, noImpact: true }),
     effects: [{ type: 'damage' }, { type: 'status', status: 'chill', chance: 1 }],
   },
-  skeletal_rite_rupture: field('skeletal_rite_rupture', 'Storm Succession', 'lightning', '#cbb7ff', 155, [18, 34]),
-  skeletal_discordant_burst: field('skeletal_discordant_burst', 'Discordant Souls', 'fire', '#d9c1ec', 55, [3, 5]),
+  skeletal_rite_rupture: field('skeletal_rite_rupture', 'Storm Succession', 'lightning', '#cbb7ff', 104, [18, 34]),
+  skeletal_discordant_burst: field('skeletal_discordant_burst', 'Discordant Souls', 'fire', '#d9c1ec', 38, [3, 5]),
   ...Object.fromEntries(([
     ['fire', 'Cinder Script', '#ed985a'], ['cold', 'Rime Script', '#8bd6ed'],
     ['lightning', 'Storm Script', '#c5b6fa'], ['chaos', 'Venom Script', '#a8ce72'],
   ] as const).map(([element, name, color]) => {
     const id = 'skeletal_' + element + '_script';
-    return [id, field(id, name, element, color, 65, [2, 4], { lingerDuration: 3, tickInterval: 0.6, noImpact: true })];
+    return [id, field(id, name, element, color, 44, [2, 4], { lingerDuration: 3, tickInterval: 0.6, noImpact: true })];
   })),
 };

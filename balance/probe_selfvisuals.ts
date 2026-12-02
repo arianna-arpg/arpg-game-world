@@ -135,7 +135,8 @@ for (const id of ['last_rite', 'command_detonate', 'shatter_totem']) {
   w.executeSkill(p, skill('cold_snap'), pr.pos);
   check('Cold Snap consumes the real projectile at its actual position', !w.projectiles.includes(pr) && w.flashes.some(f => f.fx === skillSelfVoice('cold_snap', 'burst') && f.pos.x === 815));
   const peer = rig().w; applySnapshot(peer, serializeSnapshot(w, 1));
-  check('detonation identity and footprint survive co-op', peer.flashes.some(f => f.fx === skillSelfVoice('cold_snap', 'burst') && f.pos.x === 815 && f.radius === 120));
+  const snapRadius = (SKILLS.cold_snap.delivery as { radius: number }).radius;
+  check('detonation identity and footprint survive co-op', peer.flashes.some(f => f.fx === skillSelfVoice('cold_snap', 'burst') && f.pos.x === 815 && f.radius === snapRadius));
 }
 mkdirSync('balance/reports/skill-visuals', { recursive: true });
 {

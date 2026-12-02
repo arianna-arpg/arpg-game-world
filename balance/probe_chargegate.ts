@@ -162,7 +162,7 @@ const firstPick = (id: string, d: number, frames = 120): string => {
   const TRIALS = 200;
   let charges = 0, none = 0;
   for (let i = 0; i < TRIALS; i++) {
-    const p = firstPick('probe_cd_gorer', 50);
+    const p = firstPick('probe_cd_gorer', 35);
     if (p === 'charge') charges++;
     else if (p === '') none++;
   }
@@ -173,13 +173,13 @@ const firstPick = (id: string, d: number, frames = 120): string => {
 }
 
 // --- C) Absent == identical: the un-authored control keeps full weight ------
-// dash_strike (w2, NO minRange) + heavy_strike (w3) at the same d=50: the
+// dash_strike (w2, NO minRange) + heavy_strike (w3) at the same d=35: the
 // dash keeps its honest 40% share — the discount only engages where authored.
 {
   const TRIALS = 120;
   let dashes = 0, none = 0;
   for (let i = 0; i < TRIALS; i++) {
-    const p = firstPick('probe_cd_ctrl', 50);
+    const p = firstPick('probe_cd_ctrl', 35);
     if (p === 'dash_strike') dashes++;
     else if (p === '') none++;
   }

@@ -37,7 +37,7 @@ try{
   check(id+': binary tree with exactly two exclusive trunks',ns.length===15&&roots.length===2&&roots.every(r=>ns.filter(n=>n.links?.includes(r.id)).length===2));
   for(const root of roots){const mids=ns.filter(n=>n.links?.includes(root.id));const mixed=setup(id,[root.id,...mids.map(n=>n.id),neutral.id]);check(id+'/'+root.id+': both forks mix with neutral while rival locks',mixed.inst.treeNodes?.length===4&&!!treeNodeRefusal(mixed.inst,root.excludes![0]));}
   for(const leaf of ns.filter(n=>n.links?.length&&!ns.some(other=>other.links?.includes(n.id)))){
-   const mid=ns.find(n=>n.id===leaf.links![0])!,root=mid.links![0],s=setup(id,[root,mid.id,leaf.id]);const a=foe(s.w,id==='whirling_reap'?(root==='unbound_wheel'?180:45):80);
+   const mid=ns.find(n=>n.id===leaf.links![0])!,root=mid.links![0],s=setup(id,[root,mid.id,leaf.id]);const a=foe(s.w,id==='whirling_reap'?(root==='unbound_wheel'?180:40):60);
    check(id+'/'+leaf.id+': live cast applies its damage or curse',cast(s.w,s.inst)&&(()=>{step(s.w,1.5);return a.life<a.maxLife()||a.statuses.some(s=>s.id==='despair');})());
    const loaded=rebuildSkill({skillId:id,level:20,rarity:'common',sockets:[],treeNodes:s.inst.treeNodes});
    check(id+'/'+leaf.id+': allocation survives save repair',loaded?.treeNodes?.join()===s.inst.treeNodes?.join());

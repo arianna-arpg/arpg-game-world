@@ -82,7 +82,7 @@ export const LEGEND_PROCS: ProcDef[] = [
   {
     id: 'bloodletting', name: 'The Letting', color: '#d04a4a',
     trigger: 'kill', vs: ['bleed'], oncePerCast: true,
-    effect: { type: 'explosion', damageScale: 0.9, radius: 85 },
+    effect: { type: 'explosion', damageScale: 0.9, radius: 55 },
   },
   // THE SECOND REFUSAL (Fleetfeather Treads): a made evade becomes flight.
   {

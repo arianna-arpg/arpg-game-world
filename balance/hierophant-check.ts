@@ -59,7 +59,7 @@ try {
     const pulseHeal = (1.5 + 0.004 * ally.maxLife()) * p.sheet.get('healPower') * spec.pulsePower;
     close(ally.life - life, 2 * pulseHeal);
     assert(foe.life < before && z.tickTimer > 8);
-    p.pos.x -= 70; step(w, 0.05);
+    p.pos.x -= 48; step(w, 0.05);
     close(z.pos.x, p.pos.x); close(floor.pos.x, at.x);
     assert(serializeSnapshot(w, 1).skillFields?.some(f => f.skillId === spec.skill && f.radius === z.radius));
     const oldLife = ally.life; z.tickTimer = 0; step(w, 0.02);
@@ -100,7 +100,7 @@ try {
     const strike = art('sanctified_strike'), z = field();
     strike.level = 20; w.pickTreeNode('sanctified_strike', 'pilgrim_arc');
     assert(strike.treeNodes?.includes('pilgrim_arc'));
-    const a = body(w, 120, 'player'), b = body(w, 155, 'player');
+    const a = body(w, 84, 'player'), b = body(w, 108, 'player');
     a.life /= 2; b.life /= 2; z.tickTimer = 100;
     strike.sockets[0] = { def: SUPPORTS.mending_echoes, level: 1 };
     assert(w.executeSkill(p, strike, b.pos)); assert.equal(z.carriedFieldBeats!.length, 0);

@@ -2014,7 +2014,20 @@ export class SeamlessCoordinator {
     for (const f of slice.fonts) { f.pos.x += ox; f.pos.y += oy; }
     for (const dr of slice.drops) { dr.pos.x += ox; dr.pos.y += oy; }
     for (const sw of slice.springWells) { sw.pos.x += ox; sw.pos.y += oy; }
-    for (const fc of slice.fieldCurios) { fc.pos.x += ox; fc.pos.y += oy; }
+    for (const fc of slice.fieldCurios) {
+      fc.pos.x += ox;
+      fc.pos.y += oy;
+      if (fc.deadfall) {
+        fc.deadfall.from.x += ox;
+        fc.deadfall.from.y += oy;
+        fc.deadfall.to.x += ox;
+        fc.deadfall.to.y += oy;
+      }
+      if (fc.smuggler) {
+        fc.smuggler.pegPos.x += ox;
+        fc.smuggler.pegPos.y += oy;
+      }
+    }
     for (const pc of slice.playerCorpses) { pc.pos.x += ox; pc.pos.y += oy; }
     for (const sp of slice.spires) { sp.pos.x += ox; sp.pos.y += oy; }
     for (const rf of slice.rifts) { rf.pos.x += ox; rf.pos.y += oy; }

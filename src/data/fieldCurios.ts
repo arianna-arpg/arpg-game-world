@@ -15,9 +15,12 @@
 // ---------------------------------------------------------------------------
 
 import '../render/vis/paintersFieldCurios';
+import type { WorldMoment } from './worldMoments';
 import type { DoodadVisualDef } from '../render/vis/painters';
+import type { ItemCategory } from '../engine/items';
 import { registerDoodadRule } from '../engine/levelgen';
-import { mod, type DamageType, type Modifier } from '../engine/stats';
+import { DAMAGE_TYPES, mod, type DamageType, type Modifier } from '../engine/stats';
+import { registerTrackRider } from '../engine/tracks';
 import type { OccKinRow } from '../engine/occurrences';
 import { registerTransit } from './transit';
 
@@ -58,7 +61,7 @@ export interface RitualCoverTheme {
 export const DEFAULT_RITUAL_COVER: RitualCoverTheme = {
   id: 'clay',
   potKind: 'ritual_pots_clay',
-  biomes: ['field', 'downs', 'farmland', 'manor', 'borough', 'desert', 'steppes', 'butteland', 'beach'],
+  biomes: ['field', 'downs', 'farmland', 'manor', 'borough', 'metropolis', 'courtland', 'desert', 'steppes', 'butteland', 'beach'],
   clay: '#b88858',
   lid: '#7a5638',
 };
@@ -68,7 +71,7 @@ export const RITUAL_COVER_THEMES: readonly RitualCoverTheme[] = [
   {
     id: 'ossuary',
     potKind: 'ritual_pots_ossuary',
-    biomes: ['grave', 'ossuary', 'sepulcher', 'ruin', 'flesh'],
+    biomes: ['grave', 'ossuary', 'sepulcher', 'ruin', 'flesh', 'soulway', 'eldritch'],
     clay: '#867e72',
     lid: '#544e46',
   },
@@ -90,8 +93,8 @@ export const RITUAL_COVER_THEMES: readonly RitualCoverTheme[] = [
     id: 'slag',
     potKind: 'ritual_pots_slag',
     biomes: [
-      'volcanic', 'flame', 'warfront', 'crystal', 'cavern', 'karst', 'rift', 'durance',
-      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift', 'aether_vesper', 'aether_bastion', 'aether_civitas',
+      'volcanic', 'flame', 'warfront', 'scald', 'crystal', 'cavern', 'karst', 'rift', 'durance',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift', 'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
     ],
     clay: '#6e4c42',
     lid: '#3c2a28',
@@ -140,7 +143,7 @@ export const FALLBACK_WAYSTONE_SEAL: WaystoneSealDef = defineWaystone({
   biomes: [
     'crystal', 'cavern', 'karst', 'rift', 'durance',
     'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
-    'aether_vesper', 'aether_bastion', 'aether_civitas',
+    'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
   ],
   weakTo: 'lightning',
   coreColor: '#ffe066',
@@ -157,7 +160,7 @@ export const WAYSTONE_SEALS: readonly WaystoneSealDef[] = [
     id: 'briar',
     name: 'Briar-Choked Waystone',
     seal: 'briar',
-    biomes: ['grove', 'forest', 'jungle', 'taiga', 'garden', 'field', 'downs', 'farmland', 'manor'],
+    biomes: ['grove', 'forest', 'jungle', 'taiga', 'garden', 'field', 'downs', 'farmland', 'manor', 'borough', 'metropolis', 'courtland'],
     weakTo: 'fire',
     coreColor: '#ff9642',
     shellColor: '#3f642e',
@@ -183,7 +186,7 @@ export const WAYSTONE_SEALS: readonly WaystoneSealDef[] = [
     id: 'slag',
     name: 'Slag-Crusted Waystone',
     seal: 'slag',
-    biomes: ['volcanic', 'flame', 'warfront', 'desert', 'steppes', 'butteland', 'beach'],
+    biomes: ['volcanic', 'flame', 'warfront', 'scald', 'desert', 'steppes', 'butteland', 'beach'],
     weakTo: 'cold',
     coreColor: '#84e4ff',
     shellColor: '#4e2c22',
@@ -196,7 +199,7 @@ export const WAYSTONE_SEALS: readonly WaystoneSealDef[] = [
     id: 'bonewax',
     name: 'Bonewax-Sealed Waystone',
     seal: 'bonewax',
-    biomes: ['grave', 'ossuary', 'sepulcher', 'ruin', 'flesh', 'gloamwood', 'mycelia', 'marsh', 'caul'],
+    biomes: ['grave', 'ossuary', 'sepulcher', 'ruin', 'flesh', 'gloamwood', 'mycelia', 'marsh', 'caul', 'soulway', 'eldritch'],
     weakTo: 'physical',
     coreColor: '#e6dcc8',
     shellColor: '#8e8470',
@@ -249,9 +252,9 @@ export const FALLBACK_ALCHEMIST_BREW: AlchemistBrewDef = {
   biomes: [
     'crystal', 'cavern', 'karst', 'rift', 'highland',
     'isle', 'littoral', 'deepsea', 'river',
-    'field', 'downs', 'farmland', 'manor', 'borough',
+    'field', 'downs', 'farmland', 'manor', 'borough', 'metropolis', 'courtland',
     'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
-    'aether_vesper', 'aether_bastion', 'aether_civitas',
+    'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
   ],
   buffId: 'curio_brew_quicksilver',
   stacks: 3,
@@ -267,7 +270,7 @@ export const ALCHEMIST_BREWS: readonly AlchemistBrewDef[] = [
     id: 'cinder',
     name: 'Cinder-Brew',
     vessel: 'alembic',
-    biomes: ['desert', 'steppes', 'butteland', 'beach', 'volcanic', 'flame', 'warfront', 'ruin', 'durance'],
+    biomes: ['desert', 'steppes', 'butteland', 'beach', 'volcanic', 'flame', 'warfront', 'scald', 'ruin', 'durance'],
     buffId: 'curio_brew_cinder',
     stacks: 3,
     liquidColor: '#ff7828',
@@ -282,8 +285,8 @@ export const ALCHEMIST_BREWS: readonly AlchemistBrewDef[] = [
     vessel: 'cauldron',
     biomes: [
       'grove', 'forest', 'jungle', 'taiga', 'garden',
-      'gloamwood', 'mycelia', 'marsh', 'caul',
-      'grave', 'ossuary', 'sepulcher', 'flesh', 'tundra',
+      'gloamwood', 'mycelia', 'marsh', 'caul', 'eldritch',
+      'grave', 'ossuary', 'sepulcher', 'flesh', 'soulway', 'tundra',
     ],
     buffId: 'curio_brew_ironbark',
     stacks: 3,
@@ -307,6 +310,7 @@ export type WeaponRackId = 'whetstone' | 'oil' | 'anvil';
 
 export interface WeaponRackDef {
   id: WeaponRackId;
+  prepareMoment: WorldMoment;
   name: string;
   style: 'whetstone' | 'oil' | 'anvil';
   biomes: string[];
@@ -321,9 +325,10 @@ export interface WeaponRackDef {
 
 export const FALLBACK_WEAPON_RACK: WeaponRackDef = {
   id: 'whetstone',
+  prepareMoment: 'bladeHoned',
   name: 'Battlefield Whetstone',
   style: 'whetstone',
-  biomes: ['field', 'downs', 'farmland', 'manor', 'borough', 'ruin', 'grave', 'ossuary', 'sepulcher', 'karst'],
+  biomes: ['field', 'downs', 'farmland', 'manor', 'borough', 'metropolis', 'courtland', 'ruin', 'grave', 'ossuary', 'sepulcher', 'soulway', 'karst'],
   buffId: 'curio_rack_whetstone',
   charges: 8,
   statusId: 'bleed',
@@ -338,8 +343,9 @@ export const WEAPON_RACKS: readonly WeaponRackDef[] = [
   {
     id: 'oil',
     name: 'Pitch-Oil Brazier',
+    prepareMoment: 'bladeOiled',
     style: 'oil',
-    biomes: ['grove', 'forest', 'jungle', 'desert', 'steppes', 'butteland', 'beach', 'volcanic', 'flame', 'warfront', 'marsh', 'gloamwood', 'mycelia', 'caul', 'flesh'],
+    biomes: ['grove', 'forest', 'jungle', 'desert', 'steppes', 'butteland', 'beach', 'volcanic', 'flame', 'warfront', 'scald', 'marsh', 'gloamwood', 'mycelia', 'caul', 'flesh', 'eldritch'],
     buffId: 'curio_rack_oil',
     charges: 10,
     statusId: 'burn',
@@ -351,12 +357,13 @@ export const WEAPON_RACKS: readonly WeaponRackDef[] = [
   {
     id: 'anvil',
     name: 'Rime-Quench Anvil',
+    prepareMoment: 'bladeQuenched',
     style: 'anvil',
     biomes: [
       'tundra', 'highland', 'taiga', 'crystal', 'cavern', 'rift', 'durance',
       'isle', 'littoral', 'deepsea', 'river',
       'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
-      'aether_vesper', 'aether_bastion', 'aether_civitas',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
     ],
     buffId: 'curio_rack_anvil',
     charges: 6,
@@ -408,7 +415,7 @@ export const MUSTER_INSTRUMENTS: readonly MusterInstrumentDef[] = [
     id: 'flesh',
     name: 'Visceral Nerve-Tympanum',
     style: 'flesh',
-    biomes: ['flesh', 'caul'],
+    biomes: ['flesh', 'caul', 'eldritch'],
     voice: 'thrum',
     extraMoment: 'bloodContact',
     accentColor: '#d9386a',
@@ -421,7 +428,7 @@ export const MUSTER_INSTRUMENTS: readonly MusterInstrumentDef[] = [
     id: 'gong',
     name: 'Legion Bronze Muster-Gong',
     style: 'gong',
-    biomes: ['warfront', 'ruin', 'durance', 'volcanic', 'flame', 'desert', 'steppes', 'butteland'],
+    biomes: ['warfront', 'ruin', 'durance', 'volcanic', 'flame', 'scald', 'desert', 'steppes', 'butteland'],
     voice: 'toll',
     accentColor: '#f0b84c',
     frameColor: '#5c422c',
@@ -433,7 +440,7 @@ export const MUSTER_INSTRUMENTS: readonly MusterInstrumentDef[] = [
     id: 'chime',
     name: 'Ossuary Femur-Carillon',
     style: 'chime',
-    biomes: ['grave', 'ossuary', 'sepulcher', 'gloamwood'],
+    biomes: ['grave', 'ossuary', 'sepulcher', 'gloamwood', 'soulway'],
     voice: 'toll',
     accentColor: '#b8e8d8',
     frameColor: '#484a50',
@@ -445,7 +452,7 @@ export const MUSTER_INSTRUMENTS: readonly MusterInstrumentDef[] = [
     id: 'drum',
     name: 'Highland Hide War-Drum',
     style: 'drum',
-    biomes: ['highland', 'tundra', 'taiga', 'karst', 'borough', 'manor'],
+    biomes: ['highland', 'tundra', 'taiga', 'karst', 'borough', 'metropolis', 'courtland', 'manor'],
     voice: 'toll',
     accentColor: '#8ec8f0',
     frameColor: '#6a4c32',
@@ -460,7 +467,7 @@ export const MUSTER_INSTRUMENTS: readonly MusterInstrumentDef[] = [
     biomes: [
       'crystal', 'cavern', 'rift',
       'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
-      'aether_vesper', 'aether_bastion', 'aether_civitas',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
     ],
     voice: 'tune',
     accentColor: '#d49cff',
@@ -526,7 +533,7 @@ function defineSinkingCoffer(
 
 export const FALLBACK_SINKING_COFFER = defineSinkingCoffer(
   'mud',
-  ['marsh', 'gloamwood', 'mycelia', 'caul', 'forest', 'grove', 'jungle', 'taiga', 'isle', 'littoral', 'deepsea', 'river', 'field', 'downs', 'farmland', 'garden', 'manor', 'borough'],
+  ['marsh', 'gloamwood', 'mycelia', 'caul', 'forest', 'grove', 'jungle', 'taiga', 'isle', 'littoral', 'deepsea', 'river', 'field', 'downs', 'farmland', 'garden', 'manor', 'borough', 'metropolis', 'courtland'],
   '#283022',
   '#566246',
 );
@@ -534,12 +541,12 @@ export const FALLBACK_SINKING_COFFER = defineSinkingCoffer(
 export const SINKING_COFFER_THEMES: readonly SinkingCofferTheme[] = [
   FALLBACK_SINKING_COFFER,
   defineSinkingCoffer('sand', ['desert', 'steppes', 'butteland', 'beach', 'karst', 'ruin'], '#8e7044', '#c8a66e'),
-  defineSinkingCoffer('slag', ['volcanic', 'flame', 'warfront', 'durance', 'flesh'], '#4a1e16', '#ff6e2c'),
+  defineSinkingCoffer('slag', ['volcanic', 'flame', 'warfront', 'scald', 'durance', 'flesh', 'eldritch'], '#4a1e16', '#ff6e2c'),
   defineSinkingCoffer(
     'rift',
     [
-      'grave', 'ossuary', 'sepulcher', 'tundra', 'highland', 'crystal', 'cavern', 'rift',
-      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift', 'aether_vesper', 'aether_bastion', 'aether_civitas',
+      'grave', 'ossuary', 'sepulcher', 'soulway', 'tundra', 'highland', 'crystal', 'cavern', 'rift',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift', 'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
     ],
     '#241a38',
     '#9e68e8',
@@ -549,6 +556,540 @@ export const SINKING_COFFER_THEMES: readonly SinkingCofferTheme[] = [
 export function sinkingCofferForBiome(biome?: string): SinkingCofferTheme {
   if (!biome) return FALLBACK_SINKING_COFFER;
   return SINKING_COFFER_THEMES.find(t => t.biomes.includes(biome)) ?? FALLBACK_SINKING_COFFER;
+}
+
+// --- 8. Category IV #12: Biome Volatile Casks & Spore-Bladders ---------------
+
+/** Honest blast reach (px): drawn danger-ring radius == tested detonation disc. */
+export const VOLATILE_CASK_BLAST_RADIUS = 122;
+
+export type VolatileCaskStyle = 'powder_keg' | 'spore_bladder' | 'magma_pod' | 'arc_cell' | 'bile_cyst';
+
+export interface VolatileCaskDef {
+  id: VolatileCaskStyle;
+  burstMoment: WorldMoment;
+  name: string;
+  biomes: string[];
+  primaryType: DamageType;
+  secondaryType?: DamageType;
+  statusId: string;
+  statusChance: number;
+  secondaryStatusId?: string;
+  blastImpulse: number;
+  bodyColor: string;
+  glowColor: string;
+  ringKind: string;
+  kindIntact: string;
+  kindPrimed: string;
+  kindSpent: string;
+}
+
+function defineVolatileCask(
+  id: VolatileCaskStyle,
+  burstMoment: WorldMoment,
+  name: string,
+  biomes: string[],
+  primaryType: DamageType,
+  secondaryType: DamageType | undefined,
+  statusId: string,
+  statusChance: number,
+  blastImpulse: number,
+  bodyColor: string,
+  glowColor: string,
+  secondaryStatusId?: string,
+): VolatileCaskDef {
+  return {
+    id,
+    burstMoment,
+    name,
+    biomes,
+    primaryType,
+    secondaryType,
+    statusId,
+    statusChance,
+    secondaryStatusId,
+    blastImpulse,
+    bodyColor,
+    glowColor,
+    ringKind: `volatile_cask_ring_${id}`,
+    kindIntact: `cask_${id}_intact`,
+    kindPrimed: `cask_${id}_primed`,
+    kindSpent: `cask_${id}_spent`,
+  };
+}
+
+export const FALLBACK_VOLATILE_CASK: VolatileCaskDef = defineVolatileCask(
+  'powder_keg',
+  'kegBursts',
+  'Iron-Hooped Blackpowder Keg',
+  [
+    'borough', 'metropolis', 'courtland', 'manor', 'warfront', 'durance', 'ruin', 'field', 'downs',
+    'farmland', 'beach', 'isle', 'littoral', 'river', 'steppes', 'butteland',
+  ],
+  'fire',
+  'physical',
+  'burn',
+  0.85,
+  295,
+  '#6e4a30',
+  '#ff8a38',
+);
+
+export const VOLATILE_CASK_DEFS: readonly VolatileCaskDef[] = [
+  FALLBACK_VOLATILE_CASK,
+  defineVolatileCask(
+    'spore_bladder',
+    'bladderBursts',
+    'Bloated Marsh Spore-Bladder',
+    ['marsh', 'gloamwood', 'mycelia', 'forest', 'grove', 'jungle', 'taiga', 'garden'],
+    'chaos',
+    undefined,
+    'poison',
+    0.95,
+    205,
+    '#3e5e38',
+    '#7af26e',
+    'disoriented',
+  ),
+  defineVolatileCask(
+    'magma_pod',
+    'magmaPodBursts',
+    'Pressurized Magma-Pod',
+    ['volcanic', 'flame', 'scald', 'desert', 'karst'],
+    'fire',
+    undefined,
+    'burn',
+    1.0,
+    255,
+    '#4a2822',
+    '#ff5824',
+  ),
+  defineVolatileCask(
+    'arc_cell',
+    'arcCellBursts',
+    'Cracked Prismatic Arc-Cell',
+    [
+      'crystal', 'cavern', 'rift', 'tundra', 'highland', 'deepsea',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
+    ],
+    'lightning',
+    undefined,
+    'shock',
+    0.9,
+    235,
+    '#425874',
+    '#66ddff',
+  ),
+  defineVolatileCask(
+    'bile_cyst',
+    'bileCystBursts',
+    'Throbbing Sanguine Bile-Cyst',
+    ['flesh', 'caul', 'eldritch', 'grave', 'ossuary', 'sepulcher', 'soulway'],
+    'chaos',
+    'physical',
+    'bleed',
+    0.9,
+    240,
+    '#681e2c',
+    '#e83858',
+  ),
+];
+
+export function volatileCaskForBiome(biome?: string): VolatileCaskDef {
+  if (!biome) return FALLBACK_VOLATILE_CASK;
+  return VOLATILE_CASK_DEFS.find(c => c.biomes.includes(biome)) ?? FALLBACK_VOLATILE_CASK;
+}
+
+// --- 9. Category IV #13: Dormant Ley-Capacitors (Player-Charged Obelisks) ----
+
+/** Honest turret perimeter reach (px): drawn ground ring == tested arc range. */
+export const LEY_TURRET_RADIUS = 235;
+
+export const LEY_CAPACITOR_BIOMES: readonly string[] = [
+  'ruin', 'durance', 'warfront', 'highland', 'tundra', 'desert', 'butteland',
+  'karst', 'volcanic', 'flame', 'scald', 'grave', 'ossuary', 'sepulcher', 'soulway', 'eldritch',
+  'manor', 'borough', 'metropolis', 'courtland',
+  'crystal', 'cavern', 'rift',
+  'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
+  'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
+];
+
+export const LEY_TONE_COLORS: Record<DamageType, { core: string; rim: string; statusId: string; statusChance: number }> = {
+  physical: { core: '#e6d8be', rim: '#b8a484', statusId: 'bleed', statusChance: 0.7 },
+  fire: { core: '#ff8238', rim: '#ffc468', statusId: 'burn', statusChance: 0.85 },
+  cold: { core: '#74d8ff', rim: '#cff2ff', statusId: 'chill', statusChance: 1.0 },
+  lightning: { core: '#ffe868', rim: '#78d8ff', statusId: 'shock', statusChance: 0.8 },
+  chaos: { core: '#c868ff', rim: '#88e8a8', statusId: 'poison', statusChance: 0.8 },
+};
+
+export function leyCapacitorEligibleForBiome(biome?: string, forceSpawn = false): boolean {
+  if (forceSpawn) return true;
+  if (!biome) return false;
+  return LEY_CAPACITOR_BIOMES.includes(biome);
+}
+
+export function leyCapacitorDoodadKind(stage: 0 | 1 | 2 | 3 | 4, tone: DamageType): string {
+  if (stage === 0) return 'ley_cap_dormant';
+  if (stage === 4) return 'ley_cap_fused';
+  if (stage === 3) return `ley_cap_active_${tone}`;
+  return `ley_cap_charge_${stage}_${tone}`;
+}
+
+export function leyCapacitorRingKind(tone: DamageType): string {
+  return `ley_turret_ring_${tone}`;
+}
+
+// --- 10. Category IV #14: Chocked Deadfalls & Suspended Chandeliers ----------
+
+export type DeadfallStyle = 'timber_stack' | 'ridge_boulder' | 'bone_chandelier' | 'slag_ladle';
+
+export interface DeadfallDef {
+  id: DeadfallStyle;
+  name: string;
+  biomes: string[];
+  riderId: string;
+  laneLength: number;
+  speed: number;
+  delaySec: number;
+  chockOffset: number;
+  accentColor: string;
+  chockColor: string;
+  cradleKind: string;
+  chockKind: string;
+  grooveKind: string;
+  spentKind: string;
+}
+
+function defineDeadfall(
+  id: DeadfallStyle,
+  name: string,
+  biomes: string[],
+  riderId: string,
+  laneLength: number,
+  speed: number,
+  chockOffset: number,
+  accentColor: string,
+  chockColor: string,
+): DeadfallDef {
+  return {
+    id,
+    name,
+    biomes,
+    riderId,
+    laneLength,
+    speed,
+    delaySec: 0.32,
+    chockOffset,
+    accentColor,
+    chockColor,
+    cradleKind: `deadfall_cradle_${id}`,
+    chockKind: `deadfall_chock_${id}`,
+    grooveKind: `deadfall_groove_${id}`,
+    spentKind: `deadfall_spent_${id}`,
+  };
+}
+
+export const FALLBACK_DEADFALL: DeadfallDef = defineDeadfall(
+  'timber_stack',
+  'Wedged Quarry Timber-Stack',
+  [
+    'forest', 'grove', 'jungle', 'taiga', 'gloamwood', 'marsh', 'mycelia',
+    'garden', 'river', 'isle', 'littoral', 'farmland', 'field', 'downs', 'manor', 'borough', 'metropolis', 'courtland',
+  ],
+  'deadfall_logs',
+  255,
+  265,
+  -22,
+  '#c89456',
+  '#e0aa5e',
+);
+
+export const DEADFALL_DEFS: readonly DeadfallDef[] = [
+  FALLBACK_DEADFALL,
+  defineDeadfall(
+    'ridge_boulder',
+    'Chocked Scree-Boulder',
+    [
+      'highland', 'tundra', 'desert', 'steppes', 'butteland', 'karst', 'cavern',
+      'crystal', 'beach', 'deepsea', 'rift',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
+    ],
+    'deadfall_boulder',
+    275,
+    275,
+    -23,
+    '#9ea8b4',
+    '#d8a45c',
+  ),
+  defineDeadfall(
+    'bone_chandelier',
+    'Chain-Hung Ossuary Chandelier',
+    ['grave', 'ossuary', 'sepulcher', 'soulway', 'ruin', 'durance', 'warfront'],
+    'deadfall_chandelier',
+    225,
+    250,
+    -26,
+    '#d8ceb8',
+    '#9aa8b8',
+  ),
+  defineDeadfall(
+    'slag_ladle',
+    'Tipping Foundry Slag-Crucible',
+    ['volcanic', 'flame', 'scald', 'flesh', 'caul', 'eldritch'],
+    'deadfall_slag_wave',
+    240,
+    255,
+    -22,
+    '#ff6e2c',
+    '#c87844',
+  ),
+];
+
+export function deadfallForBiome(biome?: string, forceStyle?: DeadfallStyle): DeadfallDef {
+  if (forceStyle) return DEADFALL_DEFS.find(d => d.id === forceStyle) ?? FALLBACK_DEADFALL;
+  if (!biome) return FALLBACK_DEADFALL;
+  return DEADFALL_DEFS.find(d => d.biomes.includes(biome)) ?? FALLBACK_DEADFALL;
+}
+
+// --- 11. Category V #15: Fallen Adventurer Micro-Scenes ----------------------
+
+export type FallenAdventurerId = 'shieldbearer' | 'arcanist' | 'zealot' | 'outrider';
+
+export interface FallenAdventurerDef {
+  id: FallenAdventurerId;
+  name: string;
+  biomes: readonly string[];
+  targetCategories: readonly ItemCategory[];
+  preferredDefense?: 'armor' | 'evasion' | 'energyShield';
+  guaranteesGem?: boolean;
+  guaranteesEssence?: boolean;
+  echoPool: readonly string[];
+  primaryColor: string;
+  accentColor: string;
+  kindReady: string;
+  kindSpent: string;
+}
+
+export const FALLEN_ADVENTURER_DEFS: readonly FallenAdventurerDef[] = [
+  {
+    id: 'shieldbearer',
+    name: 'Pinned Vanguard Shieldbearer',
+    biomes: ['warfront', 'ruin', 'durance', 'highland', 'karst', 'field', 'downs', 'farmland', 'borough', 'manor'],
+    targetCategories: ['chest', 'helmet', 'gloves'],
+    preferredDefense: 'armor',
+    echoPool: ['barrow_swordsaint', 'skeleton_warrior'],
+    primaryColor: '#7a8694',
+    accentColor: '#e2b866',
+    kindReady: 'fallen_shieldbearer_ready',
+    kindSpent: 'fallen_shieldbearer_spent',
+  },
+  {
+    id: 'arcanist',
+    name: 'Rime-Scorched Arcanist',
+    biomes: [
+      'tundra', 'crystal', 'cavern', 'rift', 'volcanic', 'flame',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift', 'aether_vesper', 'aether_bastion', 'aether_civitas',
+    ],
+    targetCategories: ['helmet', 'chest', 'gloves'],
+    preferredDefense: 'energyShield',
+    guaranteesGem: true,
+    echoPool: ['skeleton_mage', 'blade_wraith'],
+    primaryColor: '#486898',
+    accentColor: '#68e2ff',
+    kindReady: 'fallen_arcanist_ready',
+    kindSpent: 'fallen_arcanist_spent',
+  },
+  {
+    id: 'zealot',
+    name: 'Fallen Reliquary Zealot',
+    biomes: ['grave', 'ossuary', 'sepulcher', 'flesh', 'caul', 'gloamwood', 'mycelia'],
+    targetCategories: ['relic', 'amulet', 'ring', 'belt'],
+    guaranteesEssence: true,
+    echoPool: ['skeletal_cleric', 'blade_wraith'],
+    primaryColor: '#6e3a4c',
+    accentColor: '#f0c868',
+    kindReady: 'fallen_zealot_ready',
+    kindSpent: 'fallen_zealot_spent',
+  },
+  {
+    id: 'outrider',
+    name: 'Wayfarer Outrider',
+    biomes: ['forest', 'grove', 'jungle', 'taiga', 'garden', 'marsh', 'desert', 'steppes', 'butteland', 'beach', 'river', 'isle', 'littoral'],
+    targetCategories: ['boots', 'legs', 'belt', 'gloves'],
+    preferredDefense: 'evasion',
+    echoPool: ['skeleton_archer', 'night_hunter'],
+    primaryColor: '#546e48',
+    accentColor: '#9ce070',
+    kindReady: 'fallen_outrider_ready',
+    kindSpent: 'fallen_outrider_spent',
+  },
+];
+
+export function fallenAdventurerForBiome(biome?: string, rollOffset = 0): FallenAdventurerDef {
+  if (biome) {
+    const matches = FALLEN_ADVENTURER_DEFS.filter(f => f.biomes.includes(biome));
+    if (matches.length > 0) {
+      return matches[Math.abs(rollOffset) % matches.length]!;
+    }
+  }
+  return FALLEN_ADVENTURER_DEFS[Math.abs(rollOffset) % FALLEN_ADVENTURER_DEFS.length]!;
+}
+
+// --- 12. Category V #16: Active Turf-Clashes & Cornered Mules ----------------
+
+export type CorneredCaravanStyle = 'pack_ox' | 'sled_elk' | 'pilgrim_steward';
+
+export interface CorneredCaravanDef {
+  id: CorneredCaravanStyle;
+  name: string;
+  allyName: string;
+  allyMonsterId: string;
+  biomes: readonly string[];
+  sheltersSoul: boolean;
+  frameColor: string;
+  accentColor: string;
+  kindIntact: string;
+  kindSaved: string;
+  kindWrecked: string;
+}
+
+export const FALLBACK_CARAVAN: CorneredCaravanDef = {
+  id: 'pack_ox',
+  name: 'Cornered Supply-Wain',
+  allyName: 'Laden Pack-Ox',
+  allyMonsterId: 'plow_ox',
+  biomes: [
+    'field', 'downs', 'farmland', 'forest', 'grove', 'jungle', 'garden', 'marsh',
+    'gloamwood', 'mycelia', 'desert', 'steppes', 'butteland', 'beach', 'river', 'isle', 'littoral',
+  ],
+  sheltersSoul: false,
+  frameColor: '#7a5838',
+  accentColor: '#f0b858',
+  kindIntact: 'caravan_wain_intact',
+  kindSaved: 'caravan_wain_saved',
+  kindWrecked: 'caravan_wain_wrecked',
+};
+
+export const CORNERED_CARAVAN_DEFS: readonly CorneredCaravanDef[] = [
+  FALLBACK_CARAVAN,
+  {
+    id: 'sled_elk',
+    name: 'Cornered Provision-Sledge',
+    allyName: 'Harnessed Sled-Elk',
+    allyMonsterId: 'taiga_elk',
+    biomes: ['tundra', 'highland', 'taiga', 'alpine'],
+    sheltersSoul: false,
+    frameColor: '#5c6c7c',
+    accentColor: '#78dcff',
+    kindIntact: 'caravan_sledge_intact',
+    kindSaved: 'caravan_sledge_saved',
+    kindWrecked: 'caravan_sledge_wrecked',
+  },
+  {
+    id: 'pilgrim_steward',
+    name: 'Besieged Wayfarer Envoy',
+    allyName: 'Besieged Wayfarer',
+    allyMonsterId: 'wayfarer_pilgrim',
+    biomes: [
+      'ruin', 'grave', 'ossuary', 'sepulcher', 'warfront', 'durance', 'crystal', 'karst', 'cavern',
+      'volcanic', 'flame', 'flesh', 'caul', 'rift', 'borough', 'manor',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift', 'aether_vesper', 'aether_bastion', 'aether_civitas',
+    ],
+    sheltersSoul: true,
+    frameColor: '#645c6e',
+    accentColor: '#ffd878',
+    kindIntact: 'caravan_envoy_intact',
+    kindSaved: 'caravan_envoy_saved',
+    kindWrecked: 'caravan_envoy_wrecked',
+  },
+];
+
+export function corneredCaravanForBiome(biome?: string): CorneredCaravanDef {
+  if (!biome) return FALLBACK_CARAVAN;
+  return CORNERED_CARAVAN_DEFS.find(c => c.biomes.includes(biome)) ?? FALLBACK_CARAVAN;
+}
+
+// --- 13. Category V #17: Ravenous Root-Maws & Carrion Totems -----------------
+
+export type RavenousMawStyle = 'root_maw' | 'carrion_idol' | 'slag_gullet';
+
+export const RAVENOUS_MAW_RADIUS = 175;
+
+export interface RavenousMawDef {
+  id: RavenousMawStyle;
+  name: string;
+  biomes: readonly string[];
+  siphonProfile: 'flesh' | 'ritual';
+  bodyColor: string;
+  gulletColor: string;
+  stageKinds: readonly [string, string, string, string];
+  bloomKind: string;
+  ringKind: string;
+}
+
+export const FALLBACK_RAVENOUS_MAW: RavenousMawDef = {
+  id: 'root_maw',
+  name: 'Ravenous Strangler-Maw',
+  biomes: [
+    'forest', 'grove', 'jungle', 'taiga', 'garden', 'gloamwood', 'mycelia',
+    'marsh', 'field', 'downs', 'farmland', 'river', 'isle', 'littoral',
+  ],
+  siphonProfile: 'flesh',
+  bodyColor: '#3c5e34',
+  gulletColor: '#d84268',
+  stageKinds: ['maw_plant_0', 'maw_plant_1', 'maw_plant_2', 'maw_plant_3'],
+  bloomKind: 'maw_plant_bloom',
+  ringKind: 'maw_ring_plant',
+};
+
+export const RAVENOUS_MAW_DEFS: readonly RavenousMawDef[] = [
+  FALLBACK_RAVENOUS_MAW,
+  {
+    id: 'carrion_idol',
+    name: 'Ossuary Carrion-Idol',
+    biomes: ['grave', 'ossuary', 'sepulcher', 'flesh', 'caul', 'ruin', 'warfront', 'durance', 'borough', 'manor'],
+    siphonProfile: 'flesh',
+    bodyColor: '#8c8478',
+    gulletColor: '#e62848',
+    stageKinds: ['maw_idol_0', 'maw_idol_1', 'maw_idol_2', 'maw_idol_3'],
+    bloomKind: 'maw_idol_bloom',
+    ringKind: 'maw_ring_idol',
+  },
+  {
+    id: 'slag_gullet',
+    name: 'Crucible Slag-Gullet',
+    biomes: [
+      'volcanic', 'flame', 'desert', 'steppes', 'butteland', 'beach', 'highland', 'tundra',
+      'crystal', 'cavern', 'karst', 'rift', 'deepsea',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift', 'aether_vesper', 'aether_bastion', 'aether_civitas',
+    ],
+    siphonProfile: 'ritual',
+    bodyColor: '#584e5e',
+    gulletColor: '#ff7a32',
+    stageKinds: ['maw_gullet_0', 'maw_gullet_1', 'maw_gullet_2', 'maw_gullet_3'],
+    bloomKind: 'maw_gullet_bloom',
+    ringKind: 'maw_ring_gullet',
+  },
+];
+
+export function ravenousMawForBiome(biome?: string): RavenousMawDef {
+  if (!biome) return FALLBACK_RAVENOUS_MAW;
+  return RAVENOUS_MAW_DEFS.find(m => m.biomes.includes(biome)) ?? FALLBACK_RAVENOUS_MAW;
+}
+
+export function ravenousMawStageForKills(kills: number, requiredKills: number): 0 | 1 | 2 | 3 {
+  if (kills <= 0) return 0;
+  const frac = kills / Math.max(1, requiredKills);
+  if (frac >= 0.8) return 3;
+  if (frac >= 0.48) return 2;
+  return 1;
+}
+
+export function ravenousMawRingKind(mawDef: RavenousMawDef, kills: number): string {
+  const clamped = Math.max(0, Math.min(5, Math.floor(kills)));
+  return clamped <= 0 ? mawDef.ringKind : `${mawDef.ringKind}_${clamped}`;
 }
 
 // --- 4. Doodad Rules, Visuals & Transit Registrations ------------------------
@@ -567,7 +1108,7 @@ export const FIELD_CURIO_DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     order: 53,
     shadow: 0.55,
     params: { state: 'ready' },
-    light: { radius: -2.2, color: '#e88a4e', intensity: 0.24, flicker: 1.5 },
+    light: { radius: -2.4, color: '#e88a4e', intensity: 0.3, flicker: 1.5 },
   },
   ritual_plinth_cursed: {
     painter: 'ritualPlinth',
@@ -581,7 +1122,7 @@ export const FIELD_CURIO_DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     order: 53,
     shadow: 0.5,
     params: { state: 'sanctified' },
-    light: { radius: -2.0, color: '#ffd878', intensity: 0.16, flicker: 0.8 },
+    light: { radius: -2.2, color: '#ffd878', intensity: 0.28, flicker: 0.8 },
   },
   ritual_plinth_spent: {
     painter: 'ritualPlinth',
@@ -601,8 +1142,8 @@ export const FIELD_CURIO_DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     order: 53,
     shadow: 0.5,
     longShadow: 0.55,
-    params: { bowl: true },
-    light: { radius: -4.2, color: '#d848ff', intensity: 0.48, flicker: 2.4 },
+    params: { bowl: true, flame: '#cc73dd', fuel: '#ffa951' },
+    light: { radius: -4.2, color: '#d478b1', intensity: 0.48, flicker: 2.4 },
   },
   // Ground containment sigil & 3 ley-spokes connecting braziers to cursed plinth
   ritual_sigil_ring_0: { painter: 'ritualSigilRing', order: 29, params: { litCount: 0 } },
@@ -734,7 +1275,7 @@ for (const ws of WAYSTONE_SEALS) {
       shadow: 0.55,
       longShadow: 0.95,
       params: { seal: ws.seal, weakTo: ws.weakTo, wear: w, core: ws.coreColor, shell: ws.shellColor },
-      light: { radius: -1.8, color: ws.coreColor, intensity: 0.12 + w * 0.04, flicker: 1.2 },
+      light: { radius: -1.9, color: ws.coreColor, intensity: 0.15 + w * 0.04, flicker: 1.2 },
     };
     registerDoodadRule(kind, {
       overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
@@ -747,7 +1288,7 @@ for (const ws of WAYSTONE_SEALS) {
     shadow: 0.5,
     longShadow: 0.95,
     params: { seal: 'unsealed', weakTo: ws.weakTo, core: ws.coreColor, shell: ws.shellColor },
-    light: { radius: -2.4, color: ws.coreColor, intensity: 0.26, flicker: 0.8 },
+    light: { radius: -2.5, color: ws.coreColor, intensity: 0.32, flicker: 0.8 },
   };
   registerDoodadRule(ws.unsealedKind, {
     overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
@@ -798,7 +1339,7 @@ for (const brew of ALCHEMIST_BREWS) {
       vapor: brew.vaporColor,
       trim: brew.trimColor,
     },
-    light: { radius: -2.1, color: brew.liquidColor, intensity: 0.24, flicker: 1.8 },
+    light: { radius: -2.2, color: brew.liquidColor, intensity: 0.3, flicker: 1.8 },
   };
   FIELD_CURIO_DOODAD_VISUALS[brew.kindSpent] = {
     painter: 'alchemistStill',
@@ -830,9 +1371,9 @@ for (const rack of WEAPON_RACKS) {
     longShadow: 0.7,
     params: { style: rack.style, spent: false, accent: rack.accentColor },
     light: {
-      radius: rack.style === 'oil' ? -2.6 : -1.7,
+      radius: rack.style === 'oil' ? -2.6 : -1.9,
       color: rack.accentColor,
-      intensity: rack.style === 'oil' ? 0.34 : 0.16,
+      intensity: rack.style === 'oil' ? 0.36 : 0.27,
       flicker: rack.style === 'oil' ? 2.4 : 0.9,
     },
   };
@@ -895,9 +1436,7 @@ for (let stage = 0; stage < 3; stage++) {
     shadow: 0.52,
     longShadow: 0.72,
     params: { stage, spent: false },
-    ...(stage > 0
-      ? { light: { radius: -1.8 - stage * 0.5, color: '#e62848', intensity: 0.16 + stage * 0.12, flicker: 1.6 + stage } }
-      : {}),
+    light: { radius: -1.9 - stage * 0.4, color: '#e62848', intensity: 0.26 + stage * 0.08, flicker: 1.5 + stage * 0.8 },
   };
   registerDoodadRule(kind, {
     overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
@@ -926,9 +1465,9 @@ for (const mood of ['calm', 'feral'] as const) {
       longShadow: 0.85,
       params: { mood, chains },
       light: {
-        radius: -1.9,
+        radius: -2.0,
         color: mood === 'calm' ? '#7ce8ff' : '#ff3848',
-        intensity: mood === 'calm' ? 0.18 : 0.24,
+        intensity: mood === 'calm' ? 0.27 : 0.32,
         flicker: mood === 'calm' ? 0.9 : 3.6,
       },
     };
@@ -965,7 +1504,7 @@ for (const inst of MUSTER_INSTRUMENTS) {
       accent: inst.accentColor,
       frame: inst.frameColor,
     },
-    light: { radius: -1.9, color: inst.accentColor, intensity: 0.2, flicker: 1.4 },
+    light: { radius: -2.0, color: inst.accentColor, intensity: 0.28, flicker: 1.4 },
   };
   FIELD_CURIO_DOODAD_VISUALS[inst.kindSpent] = {
     painter: 'musterInstrument',
@@ -1010,7 +1549,7 @@ for (const coffer of SINKING_COFFER_THEMES) {
         pool: coffer.poolColor,
         rim: coffer.rimColor,
       },
-      light: { radius: -1.7, color: '#ffd86b', intensity: Math.max(0.08, 0.22 - depth * 0.04), flicker: 1.8 },
+      light: { radius: -1.8, color: '#ffd86b', intensity: Math.max(0.1, 0.28 - depth * 0.05), flicker: 1.8 },
     };
     registerDoodadRule(kind, {
       overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
@@ -1048,6 +1587,247 @@ for (const coffer of SINKING_COFFER_THEMES) {
     });
   }
 }
+
+// Category IV #12: Biome Volatile Casks & Spore-Bladders
+for (const cask of VOLATILE_CASK_DEFS) {
+  FIELD_CURIO_DOODAD_VISUALS[cask.kindIntact] = {
+    painter: 'volatileCask',
+    order: 53,
+    shadow: 0.5,
+    params: { style: cask.id, state: 'intact', body: cask.bodyColor, glow: cask.glowColor },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[cask.kindPrimed] = {
+    painter: 'volatileCask',
+    order: 54,
+    shadow: 0.56,
+    params: { style: cask.id, state: 'primed', body: cask.bodyColor, glow: cask.glowColor },
+    light: { radius: -3.2, color: cask.glowColor, intensity: 0.44, flicker: 4.5 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[cask.kindSpent] = {
+    painter: 'volatileCask',
+    order: 32,
+    shadow: 0.12,
+    params: { style: cask.id, state: 'spent', body: cask.bodyColor, glow: cask.glowColor },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[cask.ringKind] = {
+    painter: 'volatileCaskRing',
+    order: 28,
+    params: { style: cask.id, glow: cask.glowColor },
+  };
+  registerDoodadRule(cask.kindIntact, {
+    overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 64,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+  registerDoodadRule(cask.kindPrimed, {
+    overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 64,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+  registerDoodadRule(cask.kindSpent, {
+    overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 64,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+  registerDoodadRule(cask.ringKind, {
+    overlap: 'inert', blocksMove: false, blocksShot: false,
+  });
+}
+
+// Category IV #13: Dormant Ley-Capacitors
+FIELD_CURIO_DOODAD_VISUALS.ley_cap_dormant = {
+  painter: 'leyCapacitor',
+  order: 53,
+  shadow: 0.55,
+  longShadow: 0.65,
+  params: { stage: 0, tone: 'physical', core: '#7a8494', rim: '#525a68' },
+};
+FIELD_CURIO_DOODAD_VISUALS.ley_cap_fused = {
+  painter: 'leyCapacitor',
+  order: 50,
+  shadow: 0.4,
+  longShadow: 0.45,
+  params: { stage: 4, tone: 'physical', core: '#3c3a42', rim: '#524e58' },
+};
+registerDoodadRule('ley_cap_dormant', {
+  overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
+  forbidOn: ['water', 'lava', 'chasm'],
+});
+registerDoodadRule('ley_cap_fused', {
+  overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
+  forbidOn: ['water', 'lava', 'chasm'],
+});
+for (const tone of DAMAGE_TYPES) {
+  const pal = LEY_TONE_COLORS[tone];
+  for (const stage of [1, 2, 3] as const) {
+    const kind = leyCapacitorDoodadKind(stage, tone);
+    FIELD_CURIO_DOODAD_VISUALS[kind] = {
+      painter: 'leyCapacitor',
+      order: 54,
+      shadow: 0.58,
+      longShadow: 0.72,
+      params: { stage, tone, core: pal.core, rim: pal.rim },
+      light: {
+        radius: stage === 3 ? -4.8 : -2.2 - stage * 0.6,
+        color: pal.core,
+        intensity: stage === 3 ? 0.52 : 0.18 + stage * 0.08,
+        flicker: stage === 3 ? 2.8 : 1.4,
+      },
+    };
+    registerDoodadRule(kind, {
+      overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
+      forbidOn: ['water', 'lava', 'chasm'],
+    });
+  }
+  const rKind = leyCapacitorRingKind(tone);
+  FIELD_CURIO_DOODAD_VISUALS[rKind] = {
+    painter: 'leyTurretRing',
+    order: 28,
+    params: { tone, core: pal.core, rim: pal.rim },
+  };
+  registerDoodadRule(rKind, {
+    overlap: 'inert', blocksMove: false, blocksShot: false,
+  });
+}
+
+// Category IV #14: Chocked Deadfalls & Track Riders
+for (const df of DEADFALL_DEFS) {
+  FIELD_CURIO_DOODAD_VISUALS[df.cradleKind] = {
+    painter: 'deadfallCradle',
+    order: 54,
+    shadow: 0.58,
+    params: { style: df.id, state: 'armed', accent: df.accentColor },
+    ...(df.id === 'slag_ladle'
+      ? { light: { radius: -3.0, color: '#ff6e2c', intensity: 0.36, flicker: 2.0 } }
+      : {}),
+  };
+  FIELD_CURIO_DOODAD_VISUALS[df.spentKind] = {
+    painter: 'deadfallCradle',
+    order: 48,
+    shadow: 0.25,
+    params: { style: df.id, state: 'spent', accent: df.accentColor },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[df.chockKind] = {
+    painter: 'deadfallChock',
+    order: 53,
+    shadow: 0.38,
+    params: { style: df.id, chock: df.chockColor, accent: df.accentColor },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[df.grooveKind] = {
+    painter: 'deadfallGroove',
+    order: 26,
+    params: { style: df.id, accent: df.accentColor, length: df.laneLength },
+  };
+  registerDoodadRule(df.cradleKind, {
+    overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+  registerDoodadRule(df.spentKind, {
+    overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 220,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+  const chockDissolve = df.id === 'ridge_boulder'
+    ? { material: 'stone' as const }
+    : df.id === 'bone_chandelier'
+      ? { material: 'bone' as const, motion: 'shatter' as const }
+      : df.id === 'slag_ladle'
+        ? { material: 'iron' as const }
+        : { material: 'wood' as const, motion: 'shatter' as const };
+  registerDoodadRule(df.chockKind, {
+    overlap: 'solid', blocksMove: false, blocksShot: false,
+    brittle: { on: ['hit'], color: df.chockColor },
+    dissolve: chockDissolve,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+  registerDoodadRule(df.grooveKind, {
+    overlap: 'inert', blocksMove: false, blocksShot: false,
+  });
+}
+
+// Deadfall TrackRider visual rows + track rider registrations
+// (Note: rect riders carry beamHw/beamHh matching surface.hw/hh per validate.ts!)
+FIELD_CURIO_DOODAD_VISUALS.deadfall_logs = {
+  painter: 'deadfallRider',
+  order: 55,
+  shadow: 0.55,
+  params: { style: 'timber_stack', beamHw: 18, beamHh: 36, accent: '#c89456' },
+};
+FIELD_CURIO_DOODAD_VISUALS.deadfall_boulder = {
+  painter: 'deadfallRider',
+  order: 55,
+  shadow: 0.6,
+  params: { style: 'ridge_boulder', accent: '#9ea8b4' },
+};
+FIELD_CURIO_DOODAD_VISUALS.deadfall_chandelier = {
+  painter: 'deadfallRider',
+  order: 55,
+  shadow: 0.55,
+  params: { style: 'bone_chandelier', accent: '#d8ceb8' },
+};
+FIELD_CURIO_DOODAD_VISUALS.deadfall_slag_wave = {
+  painter: 'deadfallRider',
+  order: 55,
+  shadow: 0.45,
+  params: { style: 'slag_ladle', beamHw: 20, beamHh: 34, accent: '#ff6e2c' },
+  light: { radius: -3.6, color: '#ff6e2c', intensity: 0.48, flicker: 3.0 },
+};
+for (const rk of ['deadfall_logs', 'deadfall_boulder', 'deadfall_chandelier', 'deadfall_slag_wave']) {
+  registerDoodadRule(rk, { overlap: 'inert', blocksMove: false, blocksShot: false });
+}
+
+registerTrackRider({
+  id: 'deadfall_logs',
+  kind: 'deadfall_logs',
+  surface: { kind: 'rect', hw: 18, hh: 36 },
+  orient: 'radial',
+  payload: {
+    hit: { base: 34, perLevel: 8.5, type: 'physical' },
+    status: { id: 'bleed', chance: 0.85 },
+    impulse: 320,
+    icdSec: 0.6,
+  },
+  warnAhead: 150,
+  color: '#d8a45c',
+});
+registerTrackRider({
+  id: 'deadfall_boulder',
+  kind: 'deadfall_boulder',
+  surface: { kind: 'circle', r: 26 },
+  spin: 8,
+  payload: {
+    hit: { base: 38, perLevel: 9.5, type: 'physical' },
+    status: { id: 'stun', chance: 0.75 },
+    impulse: 360,
+    icdSec: 0.6,
+  },
+  warnAhead: 165,
+  color: '#b8c4d0',
+});
+registerTrackRider({
+  id: 'deadfall_chandelier',
+  kind: 'deadfall_chandelier',
+  surface: { kind: 'circle', r: 27 },
+  spin: 5,
+  payload: {
+    hit: { base: 35, perLevel: 8.8, type: 'physical' },
+    status: { id: 'bleed', chance: 0.9 },
+    impulse: 300,
+    icdSec: 0.6,
+  },
+  warnAhead: 145,
+  color: '#e0d6be',
+});
+registerTrackRider({
+  id: 'deadfall_slag_wave',
+  kind: 'deadfall_slag_wave',
+  surface: { kind: 'rect', hw: 20, hh: 34 },
+  orient: 'radial',
+  payload: {
+    hit: { base: 32, perLevel: 8.5, type: 'fire' },
+    status: { id: 'burn', chance: 1.0 },
+    impulse: 290,
+    icdSec: 0.55,
+  },
+  warnAhead: 150,
+  color: '#ff7834',
+});
 
 // Register Dwell Transit Rings
 registerTransit({
@@ -1091,4 +1871,167 @@ registerTransit({
   dwell: 0.65,
   radius: 68,
   ring: { radius: 26, width: 3.4, color: '#ffd86b' },
+});
+registerTransit({
+  kind: 'curio:fallen_adventurer',
+  dwell: 0.7,
+  radius: 66,
+  ring: { radius: 26, width: 3.2, color: '#e2c488' },
+});
+registerTransit({
+  kind: 'curio:smuggler_camp',
+  dwell: 0.65,
+  radius: 64,
+  ring: { radius: 25, width: 3.2, color: '#d8a85c' },
+});
+
+// Category V doodad visuals & rules: Fallen Adventurers, Cornered Caravans, Ravenous Maws & Smuggler Camps
+for (const fa of FALLEN_ADVENTURER_DEFS) {
+  FIELD_CURIO_DOODAD_VISUALS[fa.kindReady] = {
+    painter: 'fallenAdventurer',
+    order: 52,
+    shadow: 0.45,
+    params: { style: fa.id, state: 'ready', primary: fa.primaryColor, accent: fa.accentColor },
+    light: { radius: -2.0, color: fa.accentColor, intensity: 0.24, flicker: 1.4 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[fa.kindSpent] = {
+    painter: 'fallenAdventurer',
+    order: 49,
+    shadow: 0.35,
+    params: { style: fa.id, state: 'spent', primary: fa.primaryColor, accent: fa.accentColor },
+  };
+  registerDoodadRule(fa.kindReady, {
+    overlap: 'solid', blocksMove: false, blocksShot: false, spacing: 200,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+  registerDoodadRule(fa.kindSpent, {
+    overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 200,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+}
+
+for (const cv of CORNERED_CARAVAN_DEFS) {
+  FIELD_CURIO_DOODAD_VISUALS[cv.kindIntact] = {
+    painter: 'caravanWain',
+    order: 54,
+    shadow: 0.58,
+    params: { style: cv.id, state: 'intact', frame: cv.frameColor, accent: cv.accentColor },
+    light: { radius: -2.6, color: cv.accentColor, intensity: 0.32, flicker: 2.2 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[cv.kindSaved] = {
+    painter: 'caravanWain',
+    order: 54,
+    shadow: 0.55,
+    params: { style: cv.id, state: 'saved', frame: cv.frameColor, accent: cv.accentColor },
+    light: { radius: -3.2, color: cv.accentColor, intensity: 0.42, flicker: 1.2 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[cv.kindWrecked] = {
+    painter: 'caravanWain',
+    order: 49,
+    shadow: 0.35,
+    params: { style: cv.id, state: 'wrecked', frame: cv.frameColor, accent: cv.accentColor },
+  };
+  for (const ck of [cv.kindIntact, cv.kindSaved]) {
+    registerDoodadRule(ck, {
+      overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 230,
+      forbidOn: ['water', 'lava', 'chasm'],
+    });
+  }
+  registerDoodadRule(cv.kindWrecked, {
+    overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 230,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+}
+
+for (const maw of RAVENOUS_MAW_DEFS) {
+  for (let st = 0; st < 4; st++) {
+    const sk = maw.stageKinds[st]!;
+    FIELD_CURIO_DOODAD_VISUALS[sk] = {
+      painter: 'ravenousMaw',
+      order: 53,
+      shadow: 0.52,
+      params: { style: maw.id, stage: st, body: maw.bodyColor, gullet: maw.gulletColor },
+      light: { radius: -(2.0 + st * 0.45), color: maw.gulletColor, intensity: 0.22 + st * 0.08, flicker: 1.8 + st * 0.6 },
+    };
+    registerDoodadRule(sk, {
+      overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 230,
+      forbidOn: ['water', 'lava', 'chasm'],
+    });
+  }
+  FIELD_CURIO_DOODAD_VISUALS[maw.bloomKind] = {
+    painter: 'ravenousMaw',
+    order: 52,
+    shadow: 0.45,
+    params: { style: maw.id, stage: 4, body: maw.bodyColor, gullet: maw.gulletColor },
+    light: { radius: -2.2, color: '#ffe07a', intensity: 0.24, flicker: 0.8 },
+  };
+  registerDoodadRule(maw.bloomKind, {
+    overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 230,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+
+  for (let k = 0; k <= 5; k++) {
+    const rk = ravenousMawRingKind(maw, k);
+    FIELD_CURIO_DOODAD_VISUALS[rk] = {
+      painter: 'ravenousMawRing',
+      order: 24,
+      params: { style: maw.id, kills: k, body: maw.bodyColor, gullet: maw.gulletColor },
+    };
+    registerDoodadRule(rk, {
+      overlap: 'inert', blocksMove: false, blocksShot: false,
+    });
+  }
+}
+
+FIELD_CURIO_DOODAD_VISUALS.smuggler_stash_ready = {
+  painter: 'smugglerStash',
+  order: 53,
+  shadow: 0.52,
+  params: { state: 'ready' },
+  light: { radius: -2.1, color: '#ff9642', intensity: 0.28, flicker: 2.0 },
+};
+FIELD_CURIO_DOODAD_VISUALS.smuggler_stash_looted = {
+  painter: 'smugglerStash',
+  order: 50,
+  shadow: 0.4,
+  params: { state: 'looted' },
+};
+FIELD_CURIO_DOODAD_VISUALS.smuggler_stash_sprung = {
+  painter: 'smugglerStash',
+  order: 49,
+  shadow: 0.36,
+  params: { state: 'sprung' },
+};
+for (const sk of ['smuggler_stash_ready', 'smuggler_stash_looted']) {
+  registerDoodadRule(sk, {
+    overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 210,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+}
+registerDoodadRule('smuggler_stash_sprung', {
+  overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 210,
+  forbidOn: ['water', 'lava', 'chasm'],
+});
+
+FIELD_CURIO_DOODAD_VISUALS.smuggler_rig_peg = {
+  painter: 'smugglerRigPeg',
+  order: 51,
+  shadow: 0.32,
+  params: { state: 'armed' },
+};
+FIELD_CURIO_DOODAD_VISUALS.smuggler_rig_cut = {
+  painter: 'smugglerRigPeg',
+  order: 48,
+  shadow: 0.25,
+  params: { state: 'cut' },
+};
+registerDoodadRule('smuggler_rig_peg', {
+  overlap: 'solid', blocksMove: false, blocksShot: false,
+  brittle: { on: ['hit'], color: '#c89e64' },
+  dissolve: { material: 'wood', motion: 'shatter', pieces: [3, 5], debris: false },
+  forbidOn: ['water', 'lava', 'chasm'],
+});
+registerDoodadRule('smuggler_rig_cut', {
+  overlap: 'inert', blocksMove: false, blocksShot: false,
+  forbidOn: ['water', 'lava', 'chasm'],
 });

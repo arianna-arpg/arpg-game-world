@@ -20,7 +20,7 @@ export interface CarriedFieldDef {
 
 export const PROCESSION = {
   id: 'procession', name: 'Living Consecration', skill: 'consecration',
-  radius: 92, interval: 1.5, pulsePower: 0.55,
+  radius: 68, interval: 1.5, pulsePower: 0.55,
   castSkills: ['consecration'], mendSkills: ['sanctified_strike'], beats: 2, beatGap: 0.22,
   growth: { stat: 'processionReach', perStack: 0.2, duration: 22, max: 3 },
   escort: { stat: 'processionEscort', skill: 'radiant_sentinel', duration: 8, maxGuests: 4, reform: 4 },

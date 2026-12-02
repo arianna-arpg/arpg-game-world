@@ -229,7 +229,7 @@ try {
     const s = setup('toppling_stroke', ['demolition_stroke']), a = body(s.w, 40); cast(s.w, s.inst, a.pos);
     check('Demolition Stroke guarantees the native sunder on a landed victim', a.statuses.some(st => st.id === 'sundered'));
     for (const [id, root] of [['reprisal', 'sweeping_rebuke'], ['toppling_stroke', 'clearing_stroke']]) {
-      const wide = setup(id, [root]), side = body(wide.w, 0); side.pos.y += 60; wide.p.recentHurt = 0;
+      const wide = setup(id, [root]), side = body(wide.w, 12); side.pos.y += 50; wide.p.recentHurt = 0;
       cast(wide.w, wide.inst, { x: wide.p.pos.x + 100, y: wide.p.pos.y });
       check(id + ': expanded arc hits a real flanker', side.life < side.maxLife());
     }

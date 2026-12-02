@@ -133,7 +133,8 @@ try {
     const ally = body(w, 30, 'player'), enemy = body(w, 30); p.life /= 2; const life = p.life;
     cast(w, inst, ally.pos); step(w, 1.2);
     check('sanctuary ground mends caster, banks ally overhealing, harms enemy', p.life > life && ally.absorb > 0 && enemy.absorb === 0 && enemy.life < enemy.maxLife());
-    check('invested field keeps source, radius, duration and cadence', w.zones.some(z => z.inst === inst && z.caster === p && z.radius > 110 && z.linger > 5 && z.tickInterval === 0.5));
+    const baseConsecRadius = (SKILLS.consecration.delivery as { radius: number }).radius;
+    check('invested field keeps source, radius, duration and cadence', w.zones.some(z => z.inst === inst && z.caster === p && z.radius > baseConsecRadius && z.linger > 5 && z.tickInterval === 0.5));
     check('respec clears old consecration fields', reset(w, inst) && !w.zones.some(z => z.inst === inst));
   }
   {

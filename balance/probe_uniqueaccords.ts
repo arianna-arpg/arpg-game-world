@@ -199,7 +199,7 @@ for (const unique of UNIQUE_LIST) {
   w.useSkill(p, blow, { x: p.pos.x + 40, y: p.pos.y }); step(w, 1);
   check('Unspent Reply: attacks do not consume the prepared spell', p.buffs.has('unspent_reply'));
   p.skills[1] = nova; p.cooldowns.clear(); p.useLock = 0; p.mana = 0;
-  const fringe = body(w); fringe.pos = { x: p.pos.x + 145, y: p.pos.y }; const lifeBefore = fringe.life;
+  const fringe = body(w); fringe.pos = { x: p.pos.x + 108, y: p.pos.y }; const lifeBefore = fringe.life;
   const pressed = w.useSkill(p, nova, p.pos); step(w, 1);
   check('Unspent Reply: real spell completes from empty mana and spends preparation', pressed && !p.buffs.has('unspent_reply') && p.skillCost(nova).mana > nova.def.manaCost && fringe.life < lifeBefore);
   step(w, 3.1);

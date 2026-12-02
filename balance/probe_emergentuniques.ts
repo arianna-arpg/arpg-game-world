@@ -90,8 +90,8 @@ check('each new proc registers once', EMERGENT_PROCS.every(p => PROC_LIST.filter
   p.skills[7] = dash;
   let chilled = false;
   for (let n = 0; n < 6 && !novaCasts.length; n++) {
-    // Beyond the unsocketed nova's 115 + body-radius reach, within Widening.
-    const target = body(w, p.pos.x + 145, p.pos.y);
+    // Beyond the unsocketed nova's 78 + body-radius reach, within Widening.
+    const target = body(w, p.pos.x + 100, p.pos.y);
     p.mana = p.maxMana();
     p.cooldowns.clear();
     w.useSkill(p, dash, vec(p.pos.x + 120, p.pos.y));

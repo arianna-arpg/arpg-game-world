@@ -21,7 +21,7 @@ for (const [id, def] of Object.entries(ROOTWILD_MONSTERS)) {
   const casts: Record<string, number> = {};
   let damage = 0, healing = 0, ensnared = false, bleeding = false, peakBrood = 0, flowered = false;
   const distances = ['rootwild_coppice', 'rootwild_hookvine', 'rootwild_nectar_bell'].includes(id)
-    ? [32, 220] : [id === 'rootwild_burrling' ? 32 : ['rootwild_hingejaw', 'rootwild_brambleback'].includes(id) ? 60 : 220];
+    ? [32, 220] : [id === 'rootwild_burrling' ? 32 : id === 'rootwild_brambleback' ? 48 : id === 'rootwild_hingejaw' ? 60 : 220];
   for (const distance of distances) withSeededRandom(31931 + distance, () => {
     const w = makeSimWorld('warrior', 71321), a = w.createMonster(id, 15, 'enemy');
     w.player.sheet.setBase('life', 90000); w.player.life = 90000;

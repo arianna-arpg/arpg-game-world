@@ -68,14 +68,15 @@ console.log('PASS real melee, elemental, healing and shout casts emit their own 
 function hitRun(fx?: string) {
   const host = makeSimWorld('warrior', 77291), p = host.player;
   host.actors = [p];
-  const targets = [20, 110, 210].map(dx => {
+  const def = SKILLS.shock_nova; assert(def.delivery.type === 'nova');
+  const r = def.delivery.radius;
+  const targets = [Math.round(r * 0.2), Math.round(r * 0.8), Math.round(r * 1.6)].map(dx => {
     const a = host.createMonster('zombie', 1, 'enemy');
     a.pos = { x: p.pos.x + dx, y: p.pos.y }; a.brain = undefined;
     a.sheet.setSource('skillvisuals', [{ stat: 'life', kind: 'override', value: 100000 },
       { stat: 'evasion', kind: 'override', value: 0 }]);
     a.fillResources(); host.actors.push(a); return a;
   });
-  const def = SKILLS.shock_nova; assert(def.delivery.type === 'nova');
   const inst = makeSkillInstance({ ...def, delivery: { ...def.delivery, fx } });
   seedGlobalRandom(18234);
   host.executeSkill(p, inst, { x: p.pos.x + 100, y: p.pos.y });

@@ -95,7 +95,7 @@ try {
     const fresh = foe.statuses.find(s => s.id === 'bleed');
     check('Reopened Wound consumes the old bleed and lands a new one', !!fresh && fresh !== old && fresh.dps > 0);
     check('fresh wound permits the next real execution', cast(w, inst, foe.pos));
-    const splash = setup('eviscerate', ['crimson_execution', 'wide_execution']); const primary = body(splash.w), nearby = body(splash.w, 130), far = body(splash.w, 250), ally = body(splash.w, 120, 'player');
+    const splash = setup('eviscerate', ['crimson_execution', 'wide_execution']); const primary = body(splash.w), nearby = body(splash.w, 100), far = body(splash.w, 250), ally = body(splash.w, 90, 'player');
     primary.applyStatus('bleed', 10, 1, splash.p.name); cast(splash.w, splash.inst, primary.pos);
     check('Crimson Execution consumes bleed and splashes at invested radius without hurting allies', !primary.statuses.some(s => s.id === 'bleed') && nearby.life < nearby.maxLife() && far.life === far.maxLife() && ally.life === ally.maxLife());
     check('area support follows Crimson Execution area behavior', supportFitsInst(SUPPORTS.widening, splash.inst) && !supportFitsInst(SUPPORTS.widening, inst));
@@ -169,7 +169,7 @@ try {
     check('Measured Hook refuses fewer than two Fury before charging mana', !cast(w, inst, foe.pos) && p.mana === mana && p.charges.get('fury') === 1);
     p.gainCharge('fury', 4, 5); const x = foe.pos.x; cast(w, inst, foe.pos); step(w, 0.3);
     check('Measured Hook spends two Fury, preserves three, and retains knockback', p.charges.get('fury') === 3 && foe.pos.x > x);
-    const wide = setup('haymaker', ['clearing_hook']), enemy = body(wide.w, 20); enemy.pos.y += 30; cast(wide.w, wide.inst);
+    const wide = setup('haymaker', ['clearing_hook']), enemy = body(wide.w, 22); enemy.pos.y += 22; cast(wide.w, wide.inst);
     check('Clearing Hook hits a side target beyond the original narrow arc', enemy.life < enemy.maxLife());
   }
   {

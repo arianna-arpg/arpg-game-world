@@ -303,6 +303,8 @@ export interface TrackSpec {
   /** Wiring handle: the trapworks fabric (and anything else) arms, disarms
    *  and finds lanes by tag. Not unique — one plate may throw many lanes. */
   tag?: string;
+  /** Optional story/elevation tier this lane runs on (default 0). */
+  tier?: number;
 }
 
 // --- placed tracks (runtime) ----------------------------------------------
@@ -451,7 +453,11 @@ export function placeTrack(spec: TrackSpec): PlacedTrack {
     arcR = buildArc(rSpec.path, false);
     scheduleR = buildSchedule(arcR, rSpec).spans;
   }
-  return { spec, arc, schedule: spans, arcR, scheduleR, passSec, periodSec, riders, bound, armed: spec.armed ?? true };
+  return {
+    spec, arc, schedule: spans, arcR, scheduleR, passSec, periodSec, riders, bound,
+    ...(spec.tier ? { tier: spec.tier } : {}),
+    armed: spec.armed ?? true,
+  };
 }
 
 // --- the pure resolver -----------------------------------------------------

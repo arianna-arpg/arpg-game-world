@@ -267,7 +267,7 @@ const slay = (w: World, z: Actor): boolean => {
   const w = makeSimWorld('warrior', 23);
   const p = w.player;
   feed(p); p.sheet.setBase('accuracy', 5000);
-  const zs = [spawn(w, 'zombie', 1, p.pos.x + 150, p.pos.y, 900), spawn(w, 'zombie', 1, p.pos.x - 300, p.pos.y + 40, 900)];
+  const zs = [spawn(w, 'zombie', 1, p.pos.x + 150, p.pos.y, 900), spawn(w, 'zombie', 1, p.pos.x - 230, p.pos.y + 40, 900)];
   const life0 = zs[0].life + zs[1].life;
   check('bell: the cast is accepted', w.useSkill(p, makeSkillInstance(SKILLS.doom_bell, 1, 2), vec(p.pos.x, p.pos.y)) === true);
   step(w, secs(0.75));

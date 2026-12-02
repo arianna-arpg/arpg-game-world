@@ -15,7 +15,7 @@ export const DUELIST_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('lodged_figure', 'Lodged Edges', 'Impales for an additional 20% of physical hit damage.', [mod('impalePower', 'flat', 0.2)]),
       n('cheap_figure', 'Light Grip', '30% reduced mana cost.', [mod('manaCost', 'increased', -0.3)])],
   ], [
-    n('encircling_figure', 'Encircling Figure', 'Each strike sweeps a 160-degree arc, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 160 }),
+    n('encircling_figure', 'Encircling Figure', 'Each strike sweeps a 120-degree arc, but deals 20% less damage.', [mod('damage', 'more', -0.2)], { arcDeg: 120 }),
     [n('long_figure', 'Long Figure', '30% increased melee reach.', [mod('meleeReach', 'increased', 0.3)]),
       n('paid_figure', 'Crowded Recovery', 'Gain 3 life on hit.', [mod('lifeOnHit', 'flat', 3)]),
       n('stunning_figure', 'Ringing Buckler', '+25% chance to stun.', [mod('apply_stun', 'flat', 0.25)])],
@@ -25,7 +25,7 @@ export const DUELIST_STARTER_TREES: Record<string, SkillTreeSpec> = {
   ], damage('buckler')),
 
   wild_strike: tree([
-    n('ws_sprinkler', 'The Sprinkler', 'Strikes sweep in a 30-degree arc across a 130-degree cone.', undefined, { arcDeg: 30, spreadDeg: 130 }),
+    n('ws_sprinkler', 'The Sprinkler', 'Strikes sweep in a 22-degree arc across a 95-degree cone.', undefined, { arcDeg: 22, spreadDeg: 95 }),
     [n('ws_cloudburst', 'The Cloudburst', '12% increased attack speed.', [mod('attackSpeed', 'increased', 0.12)]),
       n('ws_monsoon', 'The Monsoon', 'Gain 8% increased movement speed per second while channeling, up to +50%.', undefined, { channel: { rampMove: { per: 0.08, max: 0.5 } } }),
       n('ws_rain_recovery', 'Shelter in Rain', 'Gain 2 life on hit.', [mod('lifeOnHit', 'flat', 2)])],
@@ -33,7 +33,7 @@ export const DUELIST_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('ws_red_rain', 'Red Rain', '+40% chance to inflict bleed.', [mod('apply_bleed', 'flat', 0.4)]),
       n('ws_lodged_rain', 'Steel Rain', 'Impales enemies for 25% of physical hit damage.', [mod('impalePower', 'flat', 0.25)])],
   ], [
-    n('ws_duelist', 'The Duelist', 'Narrows strikes to a 16-degree arc within a tight 24-degree cone.', undefined, { arcDeg: 16, spreadDeg: 24 }),
+    n('ws_duelist', 'The Duelist', 'Narrows strikes to a 12-degree arc within a tight 18-degree cone.', undefined, { arcDeg: 12, spreadDeg: 18 }),
     [n('ws_firm_wrist', 'The Firm Wrist', '18% increased damage and +7% critical chance.', [mod('damage', 'increased', 0.18), mod('critChance', 'flat', 0.07)]),
       n('ws_long_point', 'The Long Point', 'Gain 6% more damage per second while channeling, up to +45%.', undefined, { channel: { ramp: { per: 0.06, max: 0.45 } } }),
       n('ws_open_point', 'Open Point', 'Ignores 20% of enemy armor.', [mod('armorPen', 'flat', 0.2)])],
@@ -105,7 +105,7 @@ export const DUELIST_STARTER_TREES: Record<string, SkillTreeSpec> = {
       n('hungry_act', 'Hungry Act', 'Leech 10% of hit damage as life.', [mod('lifeLeech', 'flat', 0.1)]),
       n('cheap_act', 'Measured Effort', '35% reduced mana cost.', [mod('manaCost', 'increased', -0.35)])],
   ], [
-    n('sweeping_finale', 'Sweeping Finale', 'Strikes in a 150-degree arc, but deals 25% less damage.', [mod('damage', 'more', -0.25)], { arcDeg: 150 }),
+    n('sweeping_finale', 'Sweeping Finale', 'Strikes in a 105-degree arc, but deals 25% less damage.', [mod('damage', 'more', -0.25)], { arcDeg: 105 }),
     [n('long_finale', 'Long Finale', '40% increased melee reach.', [mod('meleeReach', 'increased', 0.4)]),
       n('stunning_finale', 'Stunning Finale', '+40% chance to stun.', [mod('apply_stun', 'flat', 0.4)]),
       n('paid_finale', 'Crowd\'s Tribute', 'Gain 4 life on hit.', [mod('lifeOnHit', 'flat', 4)])],

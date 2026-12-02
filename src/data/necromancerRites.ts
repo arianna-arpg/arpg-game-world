@@ -25,7 +25,7 @@ export const NECROMANCER_RITES: Record<string, SkillTreeSpec> = {
   ], n('venomous_studies', 'Venomous Studies', '15% increased poison magnitude.', [mod('statusMagnitude', 'increased', 0.15, ['chaos'])])),
 
   despair: tree([
-    graft(n('worn_grief', 'Worn Grief', 'Toggle Desolation as a 170-radius haze around you, reapplying every 0.75 seconds at 40% latent damage. Reserves 25% maximum mana while active; press again to release it.'), 'miasma'),
+    graft(n('worn_grief', 'Worn Grief', 'Toggle Desolation as a 112-radius haze around you, reapplying every 0.75 seconds at 40% latent damage. Reserves 25% maximum mana while active; press again to release it.'), 'miasma'),
     [n('shrouding_reach', 'Shrouding Reach', '30% increased haze radius.', [mod('aoeRadius', 'increased', 0.3)]),
       n('clinging_grief', 'Clinging Grief', '40% increased curse duration.', [mod('effectDuration', 'increased', 0.4)]),
       n('crushing_presence', 'Crushing Presence', '30% increased curse potency, deepening its resistance penalties.', [mod('statusMagnitude', 'increased', 0.3)])],
@@ -33,7 +33,7 @@ export const NECROMANCER_RITES: Record<string, SkillTreeSpec> = {
       n('brief_suffering', 'Brief Suffering', '35% less curse duration and an additional 100% latent damage on rupture. Reapplication continues to feed the same fixed fuse.', [mod('effectDuration', 'more', -0.35), mod('curseRupture', 'flat', 1)]),
       n('blackened_memory', 'Blackened Memory', '50% increased latent chaos damage, strengthening the final rupture.', [mod('damage', 'increased', 0.5, ['chaos'])])],
   ], [
-    graft(n('profane_ground', 'Profane Ground', 'Place a 150-radius curse patch at your mark for 10 seconds. It reapplies every 0.6 seconds at 50% latent damage. Recasting relocates your one patch.'), 'miasmic_ground'),
+    graft(n('profane_ground', 'Profane Ground', 'Place a 98-radius curse patch at your mark for 10 seconds. It reapplies every 0.6 seconds at 50% latent damage. Recasting relocates your one patch.'), 'miasmic_ground'),
     [n('inscribed_borders', 'Inscribed Borders', '25% increased patch radius and 25% increased effect duration.', [mod('aoeRadius', 'increased', 0.25), mod('effectDuration', 'increased', 0.25)]),
       n('binding_inscription', 'Binding Inscription', '35% increased curse potency, deepening the patch\'s resistance penalties.', [mod('statusMagnitude', 'increased', 0.35)]),
       n('patient_malice', 'Patient Malice', '50% increased duration for the patch and the curses it applies.', [mod('effectDuration', 'increased', 0.5)])],

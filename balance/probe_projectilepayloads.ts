@@ -172,7 +172,7 @@ withSeededRandom(4721, () => {
     assert.equal(inside.life < inside.maxLife(), id === 'fireball', id);
     for (const a of [outside, ally, upstairs]) assert.equal(a.life, a.maxLife(), id);
     assert.equal(fireBlasts().length, id === 'fireball' ? 1 : 0);
-    if (id === 'fireball') assert.equal(fireBlasts()[0].radius, 85);
+    if (id === 'fireball') assert.equal(fireBlasts()[0].radius, 52);
     console.log('PASS', id, 'natural range, off-path HP lost', inside.maxLife() - inside.life);
   }
 
@@ -248,7 +248,7 @@ withSeededRandom(4721, () => {
   for (const supports of [[], ['square_sigil']]) {
     const p = launch('fireball', supports);
     p.range = 0;
-    const pos = { x: origin.x + 79, y: origin.y + 79 };
+    const pos = { x: origin.x + 48, y: origin.y + 48 };
     const target = bystander(pos.x, pos.y); target.radius = 3;
     w.doodads = [{ kind: 'clay_pots', pos, radius: 3 }]; w.markDoodadsChanged();
     const pot = w.doodads[0];

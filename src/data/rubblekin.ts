@@ -36,8 +36,8 @@ export const RUBBLEKIN_SKILLS: Record<string, SkillDef> = {
     description: 'Strike an enemy with a short-range physical melee attack.',
     tags: ['attack', 'melee', 'physical'], color: '#b5a58b',
     manaCost: 0, cooldown: 0.5, useTime: 0.45, baseDamage: { physical: [4, 7] },
-    delivery: { type: 'melee', range: 24, arcDeg: 65 }, effects: [{ type: 'damage' }],
-    ai: { range: 40, weight: 1 }, leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
+    delivery: { type: 'melee', range: 20, arcDeg: 48 }, effects: [{ type: 'damage' }],
+    ai: { range: 26, weight: 1 }, leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
   },
   rubble_flight: flight('rubble_flight', 'Living Stone'),
   rubble_flint: flight('rubble_flint', 'Flying Flint', {
@@ -46,12 +46,12 @@ export const RUBBLEKIN_SKILLS: Record<string, SkillDef> = {
   }),
   rubble_burst: flight('rubble_burst', 'Bursting Stone', {
     tags: ['attack', 'projectile', 'physical', 'aoe'],
-    delivery: { type: 'projectile', speed: 440, radius: 10, range: 500, shape: 'octagon', explode: { radius: 72, damageScale: 0.8 } },
+    delivery: { type: 'projectile', speed: 440, radius: 10, range: 500, shape: 'octagon', explode: { radius: 48, damageScale: 0.8 } },
   }),
   rubble_conduit: flight('rubble_conduit', 'Rolling Conduit', {
     tags: ['attack', 'projectile', 'physical', 'aoe', 'duration'],
     delivery: { type: 'projectile', speed: 190, radius: 11, range: 550, duration: 2.4, shape: 'octagon',
-      rehit: 0.6, zap: { interval: 0.3, radius: 65, damageScale: 0.3, visual: 'quartz' }, explode: { radius: 72, damageScale: 0.8 } },
+      rehit: 0.6, zap: { interval: 0.3, radius: 44, damageScale: 0.3 }, explode: { radius: 48, damageScale: 0.8 } },
   }),
 };
 
