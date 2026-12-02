@@ -3,7 +3,7 @@ import type { SaveImportPlan } from '../meta/portage';
 import { AIM_ASSIST_MODES, padDisplay } from '../core/gamepad';
 import { MEMORY_CFG } from '../engine/memories';
 import { CAMERA_MODES, cameraModeOf } from '../render/camera';
-import { DAMAGE_TEXT_CFG } from '../world/damageText';
+import { DAMAGE_NUMBER_SCOPES, DAMAGE_TEXT_CFG } from '../world/damageText';
 import { floatKindOn, floatKinds, noticeChannelOn, noticeChannels, NOTICE_ANCHORS, NOTICE_CFG, PICKUP_FEED_CFG } from '../world/bulletins';
 import { ESCAPE_MODES, escapeModeOf } from './escapeConfig';
 import { MAP_LABEL_MODES } from './mapConfig';
@@ -210,13 +210,21 @@ ${ESCAPE_MODES.map(m => `${m.name}: ${m.blurb}`).join('\n')}">${escapeModeOf(s.e
     render: ({settings:s}: OptionsContext) => `
       <section class="options-section"><h2>Damage numbers</h2>
       <div class="rebind-row">
-        <span>Damage Number Display</span>
-        <button id="opt-damagesum" title="Keep one running total per target until it finishes fading.">${s.summedDamageText ? 'SUMMED' : 'SEPARATE'}</button>
+        <span>Combat Damage Numbers</span>
+        <button id="opt-damagenumbers" aria-label="Combat damage numbers" aria-pressed="${floatKindOn(s.floatKinds, 'dmg')}" title="Show or hide numeric damage popups on the battlefield. Visual combat cues for blocks, evasions, parries, and impacts always show.">${floatKindOn(s.floatKinds, 'dmg') ? 'ON' : 'OFF'}</button>
       </div>
       <div class="rebind-row">
-        <label for="opt-damagesize">Damage Number Size</label>
-        <span class="pad-opt"><input type="range" id="opt-damagesize" min="${DAMAGE_TEXT_CFG.sizePercent.min}" max="${DAMAGE_TEXT_CFG.sizePercent.max}"
+        <label for="opt-damagesize" title="Scale combat damage numbers from ${DAMAGE_TEXT_CFG.sizePercent.min}% to ${DAMAGE_TEXT_CFG.sizePercent.max}%, independent of global UI Scale (100% is the compact default).">Damage Number Size</label>
+        <span class="pad-opt" title="Scale combat damage numbers from ${DAMAGE_TEXT_CFG.sizePercent.min}% to ${DAMAGE_TEXT_CFG.sizePercent.max}%, independent of global UI Scale (100% is the compact default)."><input type="range" id="opt-damagesize" min="${DAMAGE_TEXT_CFG.sizePercent.min}" max="${DAMAGE_TEXT_CFG.sizePercent.max}"
           step="${DAMAGE_TEXT_CFG.sizePercent.step}" value="${s.damageNumberSize}"> <b id="val-damagesize">${s.damageNumberSize}%</b></span>
+      </div>
+      <div class="rebind-row">
+        <span>Damage Number Scope</span>
+        <button id="opt-damagescope" title="${esc(DAMAGE_NUMBER_SCOPES.map(m => `${m.label}: ${m.blurb}`).join('\n'))}">${esc((DAMAGE_NUMBER_SCOPES.find(m => m.id === s.damageNumberScope) ?? DAMAGE_NUMBER_SCOPES[0]).label)}</button>
+      </div>
+      <div class="rebind-row">
+        <span>Damage Number Display</span>
+        <button id="opt-damagesum" title="Keep one running total per target until it finishes fading.">${s.summedDamageText ? 'SUMMED' : 'SEPARATE'}</button>
       </div>
       <div class="rebind-row">
         <span>Damage Effect Labels</span>

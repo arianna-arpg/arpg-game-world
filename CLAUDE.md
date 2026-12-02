@@ -137,9 +137,11 @@ that run — never retroactively from pre-existing inventory Memories — with z
 extra drops or HUD notices, inspectable in Codex `foundations`). See
 [docs/meta/memory-unlocks.md](docs/meta/memory-unlocks.md).
 
-Optional summed damage numbers live in `world/damageText.ts` and
-`render/vis/damageText.ts`. Options → Combat feedback retains separate popups by default;
-the saved opt-in combines target-owned numeric receipts across damage sources.
+Combat damage numbers live in `world/damageText.ts` and
+`render/vis/damageText.ts` (compact default scale, skill-aligned predominant
+damage-type colors, upright hits vs. italic DoTs vs. `!` crits/dotCrits,
+shield-soak rims, crimson incoming framing, Separate/Summed modes, master
+toggle, 50%–200% size slider, and scope filter in Options → Combat feedback).
 See `docs/ui/damage-text.md`; verify damagetext, infostream, combatcues and all
 types, then hidden `balance/damage-text-ui.cjs` after an isolated build.
 

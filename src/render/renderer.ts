@@ -8,6 +8,7 @@ import { visibilityDiagnosticsEnabled, visibilityRecord, visibilityCaptureSurfac
 import { drawStatusReadout, statusReadoutRows, statusReadoutAnchor, type StatusReadoutRow } from './vis/statusReadout';
 import { CombatTextLayout, combatBodyRect } from './vis/combatFocus';
 import { damageTextRows, damageTextAlpha } from './vis/damageText';
+import { DAMAGE_TEXT_CFG } from '../world/damageText';
 import { RewardLabelLayout } from './vis/rewardLabels';
 import { combatTargetStrength } from './vis/combatTargets';
 import { drawBuffReadout } from './vis/buffReadout';
@@ -8414,10 +8415,19 @@ export class Renderer {
           { x: x0, y: y0, w: this.canvas.width / this.zoom, h: this.canvas.height / this.zoom },
         );
       }
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-      let lastSize = -1;
+      const viewerSeat = world.localSeat;
+      const viewer = {
+        scope: settings?.damageNumberScope ?? 'all',
+        seatId: viewerSeat?.id,
+        heroId: (viewerSeat?.actor ?? world.player)?.id,
+      };
+      const prevJoin = ctx.lineJoin;
+      const prevMiter = ctx.miterLimit;
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      let lastFont = '';
       const summed = settings?.summedDamageText === true;
-      const rows = damageTextRows(world.texts, summed, labels, (settings?.damageNumberSize ?? 100) / 100);
+      const rows = damageTextRows(world.texts, summed, labels, (settings?.damageNumberSize ?? 100) / 100, viewer);
       for (let i = 0; i < rows.length; i++) {
         const t = rows[i];
         const kind = t.damage ? 'dmg' : t.kind;
@@ -8430,17 +8440,19 @@ export class Renderer {
           if (t.pos.x < x0 - 260 || t.pos.x > x1 + 260 || t.pos.y < y0 - 180 || t.pos.y > y1 + 180) continue;
         }
         const txt = this.resolveText(t.text);
-        if (t.size !== lastSize) {
-          ctx.font = `bold ${t.size}px Verdana`;
-          lastSize = t.size;
+        const fontSize = t.size * (t.popScale ?? 1);
+        const font = `${t.italic ? 'italic ' : ''}bold ${fontSize}px Verdana`;
+        if (font !== lastFont) {
+          ctx.font = font;
+          lastFont = font;
         }
         let at = t.pos;
         if (needsPlace) {
-          const wKey = `${t.size}|${txt}`;
+          const wKey = `${t.italic ? 'i' : 'n'}|${t.size}|${txt}`;
           const widths = (this.floatTextWidths ??= new Map());
           let tw = widths.get(wKey);
           if (tw === undefined) {
-            tw = ctx.measureText(txt).width;
+            tw = ctx.measureText(txt).width * (t.size / Math.max(0.01, fontSize));
             if (widths.size >= 512) widths.delete(widths.keys().next().value!);
             widths.set(wKey, tw);
           }
@@ -8449,11 +8461,59 @@ export class Renderer {
           if (canCull && (at.x < x0 - 160 || at.x > x1 + 160 || at.y < y0 - 60 || at.y > y1 + 80)) continue;
         }
         ctx.globalAlpha = kind === 'dmg' ? damageTextAlpha(t) : clamp(t.life / t.maxLife, 0, 1);
-        ctx.fillStyle = t.color;
-        ctx.lineWidth = kind === 'dmg' ? Math.max(1, t.size * 0.2) : 3;
-        ctx.strokeText(txt, at.x, at.y);
-        ctx.fillText(txt, at.x, at.y);
+        if (kind === 'dmg') {
+          if (t.incoming) {
+            ctx.strokeStyle = DAMAGE_TEXT_CFG.incoming.rimColor;
+            ctx.lineWidth = Math.max(2.4, fontSize * 0.32);
+            ctx.strokeText(txt, at.x, at.y);
+            if (t.shielded) {
+              ctx.strokeStyle = DAMAGE_TEXT_CFG.shield.rimColor;
+              ctx.lineWidth = Math.max(1.8, fontSize * 0.23);
+              ctx.strokeText(txt, at.x, at.y);
+            }
+            ctx.strokeStyle = DAMAGE_TEXT_CFG.incoming.coreColor;
+            ctx.lineWidth = Math.max(1.25, fontSize * 0.16);
+            ctx.strokeText(txt, at.x, at.y);
+          } else if (t.shielded) {
+            ctx.strokeStyle = DAMAGE_TEXT_CFG.shield.rimColor;
+            ctx.lineWidth = Math.max(2.3, fontSize * 0.30);
+            ctx.strokeText(txt, at.x, at.y);
+            ctx.strokeStyle = DAMAGE_TEXT_CFG.shield.coreColor;
+            ctx.lineWidth = Math.max(1.25, fontSize * 0.16);
+            ctx.strokeText(txt, at.x, at.y);
+          } else {
+            ctx.strokeStyle = 'rgba(8, 10, 14, 0.85)';
+            ctx.lineWidth = Math.max(1.3, fontSize * (t.crit ? 0.22 : 0.19));
+            ctx.strokeText(txt, at.x, at.y);
+          }
+          ctx.fillStyle = t.color;
+          ctx.fillText(txt, at.x, at.y);
+          if (t.incoming) {
+            const scaleRatio = Math.max(0.75, fontSize / DAMAGE_TEXT_CFG.sizes.hit);
+            const hw = DAMAGE_TEXT_CFG.incoming.chevronHalfWidth * scaleRatio;
+            const depth = DAMAGE_TEXT_CFG.incoming.chevronDepth * scaleRatio;
+            const cy = at.y + DAMAGE_TEXT_CFG.incoming.chevronGap * scaleRatio;
+            ctx.beginPath();
+            ctx.moveTo(at.x - hw, cy);
+            ctx.lineTo(at.x, cy + depth);
+            ctx.lineTo(at.x + hw, cy);
+            ctx.strokeStyle = DAMAGE_TEXT_CFG.incoming.chevronShadow;
+            ctx.lineWidth = Math.max(1.9, 2.2 * scaleRatio);
+            ctx.stroke();
+            ctx.strokeStyle = t.shielded ? DAMAGE_TEXT_CFG.shield.rimColor : DAMAGE_TEXT_CFG.incoming.chevronColor;
+            ctx.lineWidth = Math.max(1.1, 1.3 * scaleRatio);
+            ctx.stroke();
+          }
+        } else {
+          ctx.fillStyle = t.color;
+          ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+          ctx.lineWidth = 3;
+          ctx.strokeText(txt, at.x, at.y);
+          ctx.fillText(txt, at.x, at.y);
+        }
       }
+      ctx.lineJoin = prevJoin;
+      ctx.miterLimit = prevMiter;
       ctx.globalAlpha = 1;
     }
     const focus = VIS_CFG.combatFocus;

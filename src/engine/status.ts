@@ -2062,6 +2062,8 @@ export interface ActiveStatus {
   stackTimes?: number[];
   /** DoT damage per second per stack (locked in at application time). */
   dps: number;
+  /** True when this damaging ailment critically afflicted at application (`dotCrit`). */
+  crit?: boolean;
   /** THE POWER LANE (2026-07-21, "scale ALL ailments"): the applier's ailment
    *  potency (statusMagnitude) for NON-damaging statuses — multiplies the
    *  StatusDef.mods values as they fold onto the victim's sheet (a 30%-

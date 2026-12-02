@@ -3528,6 +3528,8 @@ export class Actor {
        *  ActiveStatus.power): multiplies the def's mods as they fold onto
        *  this sheet. Callers pass their statusMagnitude read; omitted = 1. */
       power?: number;
+      /** True when this application critically afflicted (`dotCrit`). */
+      crit?: boolean;
     },
   ): boolean {
     const def = STATUS_DEFS[id];
@@ -3593,6 +3595,7 @@ export class Actor {
       existing.remaining = Math.max(existing.remaining, duration);
       existing.total = Math.max(existing.total ?? 0, existing.remaining);
       existing.bankFrac = bankFracOf(existing, def);
+      if (opts?.crit) existing.crit = true;
     } else if (existing && def.stacking) {
       if (def.independentStacks) {
         existing.stackTimes ??= Array(existing.stacks).fill(existing.remaining);
@@ -3603,6 +3606,7 @@ export class Actor {
         if (existing.stacks < cap) existing.stacks++;
         if (!fixedFuse) existing.remaining = duration;
       }
+      if (opts?.crit || dps > existing.dps) existing.crit = opts?.crit || existing.crit;
       existing.dps = Math.max(existing.dps, dps);
       // (Per-stack mods — Vulnerable — refold at the tail, power-aware.)
       // BUILDUP (chill → frozen): at peak intensity the stacks are consumed
@@ -3620,6 +3624,7 @@ export class Actor {
       // burns. (Armed kegs fall through to the fixed-fuse path instead.)
       if (dps > existing.dps) {
         existing.dps = dps;
+        existing.crit = opts?.crit || undefined;
         existing.remaining = duration;
         existing.visual = undefined; // a stronger ordinary application replaces its former appearance
       }
@@ -3632,14 +3637,17 @@ export class Actor {
       const frac = def.pop.fraction * (1 + Math.max(0, opts?.popBonus ?? 0));
       if (owed > 0 && frac > 0) existing.popAcc = (existing.popAcc ?? 0) + owed * frac;
       existing.dps = dps;
+      existing.crit = opts?.crit || undefined;
       existing.remaining = duration;
       existing.total = duration;
     } else if (existing) {
       if (!fixedFuse) existing.remaining = Math.max(existing.remaining, duration);
+      if (opts?.crit) existing.crit = true;
+      else if (dps > existing.dps) existing.crit = undefined;
       existing.dps = Math.max(existing.dps, dps);
     } else {
       this.statuses.push({
-        id, remaining: duration, stacks: 1, dps, sourceName, challengeField: opts?.challengeField,
+        id, remaining: duration, stacks: 1, dps, crit: opts?.crit || undefined, sourceName, challengeField: opts?.challengeField,
         visualBasis: def.visualResponse?.source === 'applicationDamageShare' ? { life: this.life, duration } : undefined,
         stackTimes: def.independentStacks ? [duration] : undefined,
         sourceKey: opts?.sourceKey, holdDischarge: opts?.holdDischarge,

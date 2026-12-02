@@ -29,7 +29,7 @@ import { ESCAPE_CFG, ESCAPE_MODES, type EscapeCloseMode } from '../ui/escapeConf
 import { PORTAL_ANCHORS, PORTAL_VISIBILITY, PORTAL_BUTTON_CFG, type PortalAnchorId, type PortalVisibilityId } from '../ui/portalConfig';
 import { MEMORY_REVEAL_CFG } from '../ui/memoryRevealConfig';
 import { DEFAULT_INTERFACE_STYLE, normalizeInterfaceStyle, type InterfaceStyle } from '../ui/interfaceStyleConfig';
-import { DAMAGE_TEXT_CFG, damageSizePercent } from '../world/damageText';
+import { DAMAGE_TEXT_CFG, damageSizePercent, sanitizeDamageScope, type DamageNumberScope } from '../world/damageText';
 
 export const SETTINGS_SCHEMA_VERSION = 1;
 
@@ -100,6 +100,7 @@ export interface Settings {
   summedDamageText: boolean;
   damageEffectLabels: boolean;
   damageNumberSize: number;
+  damageNumberScope: DamageNumberScope;
   castSlotHint: boolean;
   castMovementHint: boolean;
   castNameHint: boolean;
@@ -324,6 +325,7 @@ export interface SettingsSave {
   summedDamageText?: boolean;
   damageEffectLabels?: boolean;
   damageNumberSize?: number;
+  damageNumberScope?: DamageNumberScope;
   castSlotHint?: boolean;
   castMovementHint?: boolean;
   castNameHint?: boolean;
@@ -521,6 +523,7 @@ export const makeSettings = (): Settings => ({
   summedDamageText: DAMAGE_TEXT_CFG.defaultSummed,
   damageEffectLabels: false,
   damageNumberSize: DAMAGE_TEXT_CFG.sizePercent.default,
+  damageNumberScope: DAMAGE_TEXT_CFG.defaultScope,
   castSlotHint: false,
   castMovementHint: false,
   castNameHint: false,
@@ -582,6 +585,7 @@ export const serializeSettings = (s: Settings): SettingsSave => ({
   summedDamageText: s.summedDamageText,
   damageEffectLabels: s.damageEffectLabels,
   damageNumberSize: s.damageNumberSize,
+  damageNumberScope: s.damageNumberScope,
   castSlotHint: s.castSlotHint,
   castMovementHint: s.castMovementHint,
   castNameHint: s.castNameHint,
@@ -696,6 +700,7 @@ export function deserializeSettings(s: SettingsSave): Settings | null {
     floatingTextAvoidance: s.floatingTextAvoidance === true,
     damageEffectLabels: s.damageEffectLabels === true,
     damageNumberSize: damageSizePercent(s.damageNumberSize),
+    damageNumberScope: sanitizeDamageScope(s.damageNumberScope),
     summedDamageText: typeof s.summedDamageText === 'boolean' ? s.summedDamageText : DAMAGE_TEXT_CFG.defaultSummed,
     castSlotHint: s.castSlotHint === true,
     castMovementHint: s.castMovementHint === true,

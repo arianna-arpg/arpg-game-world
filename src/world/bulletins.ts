@@ -226,7 +226,7 @@ export const FLOAT_CFG = {
 // The debut kinds — every row is a mint site that already tags its text.
 registerFloatKind({
   id: 'dmg', label: 'Damage Numbers',
-  blurb: 'Hit and tick numbers on struck bodies — crits land large and gold.',
+  blurb: 'Skill-tinted hit and DoT numbers on struck bodies — DoTs lean italic, crits land larger with !',
   defaultOn: true,
 });
 registerFloatKind({

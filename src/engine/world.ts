@@ -14,7 +14,11 @@ import { DEVICE_CFG, DeviceContacts, deviceContactEligible, groundDeviceState } 
 import { resolveStrikeTiming, rollStrikeMarker, strikeTimingsOf } from './strikeTiming';
 import { CodexSightings } from './codexSightings';
 import { syncAltarBodies } from './altarBodies';
-import { DAMAGE_TEXT_CFG, DamageTextBursts, type DamageTextSummary } from '../world/damageText';
+import {
+  DAMAGE_TEXT_CFG, DamageTextBursts, damageTypeColor, deterministicPopupJitter,
+  formatDamageNumber, predominantDamageType,
+  type DamageTextInputMeta, type DamageTextSummary,
+} from '../world/damageText';
 import { CarriedFields } from './carriedFields';
 import { BattleDoctrines } from './battleDoctrines';
 import { refreshTransmutation } from './minionTransmutation';
@@ -5999,30 +6003,55 @@ export class World {
   }
   // Observe each contributing affliction BEFORE timers remove its last tick.
   // Pool mitigation stays unchanged; account credit gets only its source's share.
-  private readonly dotTextSources = new Map<string, number>();
+  private readonly dotTextSources = new Map<string, {
+    amount: number;
+    type?: DamageType | 'untyped';
+    crit?: boolean;
+    shielded?: boolean;
+    attacker?: Actor;
+  }>();
+  private readonly dotTypeResults: Partial<Record<DamageType | 'untyped', { pool: number; raw: number; shielded: boolean }>> = {};
   private trackDeedDot = false;
   private summonDotShares: { source: Actor; amount: number; type: DamageType | 'untyped' }[] = [];
   private deedDotAmounts: Partial<Record<DamageType | 'untyped', number>> | undefined;
   private collectDeedDot = (status: ActiveStatus, amount: number, type: DamageType | 'untyped'): void => {
+    const source = status.casterId === undefined ? undefined : this.actorById(status.casterId);
     if (amount > 0) {
       const label = STATUS_DEFS[status.id]?.label ?? status.id;
-      this.dotTextSources.set(label, (this.dotTextSources.get(label) ?? 0) + amount);
+      const prev = this.dotTextSources.get(label);
+      if (prev) {
+        prev.amount += amount;
+        if (status.crit) prev.crit = true;
+        if (!prev.type) prev.type = type;
+        if (!prev.attacker && source) prev.attacker = source;
+      } else {
+        this.dotTextSources.set(label, {
+          amount,
+          type,
+          crit: status.crit || undefined,
+          attacker: source,
+        });
+      }
     }
-    const source = status.casterId === undefined ? undefined : this.actorById(status.casterId);
     if (source && status.skillId && this.summonArts.signature(source, status.skillId)) this.summonDotShares.push({ source, amount, type });
     if (!this.trackDeedDot || !source || !this.deedOwned(source)) return;
     this.deedDotAmounts ??= {};
     this.deedDotAmounts[type] = (this.deedDotAmounts[type] ?? 0) + amount;
   };
-  private applyDeedDot(target: Actor, amount: number, type: DamageType | 'untyped'): void {
-    if (!(amount > 0)) return;
+  private applyDeedDot(target: Actor, amount: number, type: DamageType | 'untyped'): number {
+    if (!(amount > 0)) return 0;
     const before = target.life;
-    applyDot(target, amount, type === 'untyped' ? undefined : type);
+    const dotOut: { shieldDealt?: number } = {};
+    applyDot(target, amount, type === 'untyped' ? undefined : type, dotOut);
     const landed = Math.max(0, before - Math.max(0, target.life));
+    const shieldDealt = dotOut.shieldDealt ?? 0;
+    const poolDealt = landed + shieldDealt;
+    this.dotTypeResults[type] = { pool: poolDealt, raw: amount, shielded: landed <= 0 && shieldDealt > 0 };
     for (const row of this.summonDotShares) if (row.type === type) this.summonArts.siphon(row.source, landed * row.amount / amount);
     const share = Math.min(1, (this.deedDotAmounts?.[type] ?? 0) / amount);
-    const value = Math.max(0, before - Math.max(0, target.life)) * share;
+    const value = landed * share;
     if (value > 0) this.recordDeed({ kind: 'indirect', value });
+    return poolDealt;
   }
   private updateDeedRecovery(): void {
     this.bindCombatDeeds();
@@ -18194,7 +18223,11 @@ export class World {
     victim.life -= taken;
     victim.hitFlash = 0.15;
     victim.hitFlashType = 'physical';
-    this.damageText(victim, taken, '#6ac860', 12, 'Growth lash');
+    if (Math.round(taken) >= 1) {
+      this.damageText(victim, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Growth lash', victim.pos, undefined, { type: 'physical' });
+    } else {
+      void rand(-10, 10);
+    }
     this.flashes.push({
       fx: eff.impactFx ?? worldMoment('growthLash'), recoveryCueTier: d.tier,
       pos: vec(d.pos.x, d.pos.y), radius: Math.max(1, dist(d.pos, victim.pos)), facing: angleTo(d.pos, victim.pos),
@@ -18251,7 +18284,11 @@ export class World {
     victim.hitFlash = 0.15;
     victim.hitFlashType = 'chaos';
     this.pushActor(victim, angleTo(d.pos, victim.pos), 60);
-    this.damageText(victim, taken, '#7fce6a', 13, 'Tentacle');
+    if (Math.round(taken) >= 1) {
+      this.damageText(victim, taken, undefined, undefined, 'Tentacle', victim.pos, undefined, { type: 'chaos' });
+    } else {
+      void rand(-10, 10);
+    }
     this.flashes.push({
       fx: eff.impactFx ?? worldMoment('tentacleLash'), recoveryCueTier: d.tier,
       pos: vec(d.pos.x, d.pos.y), radius: Math.max(1, dist(d.pos, victim.pos)), facing: angleTo(d.pos, victim.pos),
@@ -18288,7 +18325,11 @@ export class World {
     victim.life -= taken;
     victim.hitFlash = 0.15;
     victim.hitFlashType = 'physical';
-    this.damageText(victim, taken, '#b46a8a', 13, 'Maw', vec(victim.pos.x, victim.pos.y - 14));
+    if (Math.round(taken) >= 1) {
+      this.damageText(victim, taken, undefined, undefined, 'Maw', vec(victim.pos.x, victim.pos.y - 14), undefined, { type: 'physical' });
+    } else {
+      void rand(-10, 10);
+    }
     this.flashes.push({
       fx: eff.impactFx ?? worldMoment('mawBites'), recoveryCueTier: d.tier,
       pos: vec(d.pos.x, d.pos.y), radius: d.radius * 1.3,
@@ -18307,7 +18348,11 @@ export class World {
     victim.life -= taken;
     victim.hitFlash = 0.15;
     victim.hitFlashType = 'chaos';
-    this.damageText(victim, taken, '#a06ad8', 12, 'Trap', vec(victim.pos.x, victim.pos.y - 14));
+    if (Math.round(taken) >= 1) {
+      this.damageText(victim, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Trap', vec(victim.pos.x, victim.pos.y - 14), undefined, { type: 'chaos' });
+    } else {
+      void rand(-10, 10);
+    }
     this.flashes.push({
       fx: eff.impactFx ?? worldMoment('descentTrap'), recoveryCueTier: d.tier,
       pos: vec(d.pos.x, d.pos.y), radius: Math.max(1, dist(d.pos, victim.pos)), facing: angleTo(d.pos, victim.pos),
@@ -18341,7 +18386,11 @@ export class World {
       a.life -= taken;
       a.hitFlash = 0.15;
       a.hitFlashType = element;
-      this.damageText(a, taken, col, 12, 'Crystal beam', vec(a.pos.x, a.pos.y - 14));
+      if (Math.round(taken) >= 1) {
+        this.damageText(a, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Crystal beam', vec(a.pos.x, a.pos.y - 14), undefined, { type: element });
+      } else {
+        void rand(-10, 10);
+      }
       if (a.life <= 0 && !a.dead) this.kill(a);
     }
   }
@@ -33471,7 +33520,11 @@ export class World {
     this.recordIndirectDamage(target, caster, before);
     SIM_TAP.current?.onDot?.(target, taken, 'physical');
     target.hitFlash = 0.15; target.hitFlashType = 'physical';
-    this.damageText(target, taken, '#bc4540', 14, inst.def.name);
+    if (Math.round(taken) >= 1) {
+      this.damageText(target, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, inst.def.name, target.pos, undefined, { type: 'physical', attacker: caster });
+    } else {
+      void rand(-10, 10);
+    }
     if (taken > 0) this.flashes.push({ fx: impactFx, recoveryCueTier: target.tier, pos: { ...target.pos }, radius: target.radius + 18, color: '#c6453b', life: 0.25, maxLife: 0.25 });
     if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
   }
@@ -33481,7 +33534,11 @@ export class World {
     if (taken <= 0 || target.dead) return;
     target.life -= taken; target.hitFlash = 0.15;
     this.flashes.push(statusReleaseFlash(target, 'bleed', 'spend', 'physical', target.radius + 10));
-    this.damageText(target, taken, '#d96962', 13, 'Reopened Wound');
+    if (Math.round(taken) >= 1) {
+      this.damageText(target, taken, undefined, undefined, 'Reopened Wound', target.pos, undefined, { type: 'physical', attacker: caster });
+    } else {
+      void rand(-10, 10);
+    }
     if (target.life <= 0) this.kill(target, false, caster);
   }
 
@@ -35336,7 +35393,11 @@ export class World {
     if (credit) this.assaults.pooledHit(credit, v, taken, amounts, contactOrigin);
     v.hitFlash = 0.15;
     v.hitFlashType = domType;
-    if (taken > 0.5) this.damageText(v, taken, DAMAGE_COLOR[domType], 11, 'Swarm');
+    if (taken > 0.5) {
+      this.damageText(v, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Swarm', v.pos, undefined, {
+        amounts, type: domType, attacker: credit ?? undefined, minion: !!credit || undefined,
+      });
+    }
     if (v.life <= 0 && !v.dead) {
       // Pooled companions carry their keeper as kill credit, not an Actor body.
       this.kill(v, false, credit);
@@ -36078,7 +36139,9 @@ export class World {
               v.hitFlash = 0.12;
               v.hitFlashType = type;
               if (taken >= 1) {
-                this.damageText(v, taken, DAMAGE_COLOR[type], 11, 'Gnaw');
+                this.damageText(v, taken, undefined, undefined, 'Gnaw', v.pos, undefined, {
+                  type, cadence: 'dot', attacker: a,
+                });
               }
               if (v.life <= 0 && !v.dead) this.kill(v, false, a);
             }
@@ -36222,7 +36285,11 @@ export class World {
           a.life -= taken;
           a.hitFlash = 0.15;
           a.hitFlashType = 'physical';
-          this.damageText(a, taken, DAMAGE_COLOR.physical, 13, 'Grab');
+          if (Math.round(taken) >= 1) {
+            this.damageText(a, taken, undefined, undefined, 'Grab', a.pos, undefined, { type: 'physical', attacker: v });
+          } else {
+            void rand(-10, 10);
+          }
           if (a.life <= 0 && !a.dead) this.kill(a, false, v);
         }
         this.grabRelease(a);
@@ -42371,7 +42438,13 @@ export class World {
               e.life -= taken;
               e.hitFlash = 0.12;
               e.hitFlashType = s.ruptureType ?? 'physical';
-              this.damageText(e, taken, STATUS_DEFS[s.id]?.color ?? '#c8ccd8', 12, STATUS_DEFS[s.id]?.label ?? 'Impale');
+              if (Math.round(taken) >= 1) {
+                this.damageText(e, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, STATUS_DEFS[s.id]?.label ?? 'Impale', e.pos, undefined, {
+                  type: s.ruptureType ?? 'physical', crit: s.crit, attacker: caster,
+                });
+              } else {
+                void rand(-10, 10);
+              }
               if (e.life <= 0 && !e.dead) this.kill(e, false, caster);
             }
             // The spear itself carries the bank share homeward. Native recalls
@@ -43493,7 +43566,7 @@ export class World {
             e.hitFlash = 0.1;
             e.hitFlashType = dominantTypeOf(tick);
             stampSegFlash(e, touch.seg);
-            this.accumulateDotText(e, taken, TETHER_TICK, 'Tether');
+            this.accumulateDotText(e, taken, TETHER_TICK, 'Tether', { amounts: tick, attacker: t.owner });
             if (!t.owner.dead && t.owner.sheet.get('wireClothesline') > 0 && !e.dead) {
               e.addBuff({
                 type: 'buff', id: 'wire_snagged', duration: 2.0,
@@ -45302,7 +45375,11 @@ export class World {
       bearer.life -= due;
       bearer.hitFlash = 0.2;
       bearer.hitFlashType = undefined; // raw arrears — the flash reads white
-      this.damageText(bearer, due, '#d05050', 13, 'Arrears');
+      if (Math.round(due) >= 1) {
+        this.damageText(bearer, due, undefined, undefined, 'Arrears', bearer.pos, undefined, { type: 'untyped', attacker: bearer });
+      } else {
+        void rand(-10, 10);
+      }
       if (bearer.life <= 0 && !bearer.dead) this.kill(bearer);
     } else if (spec.lapse === 'ventMana') {
       const before = bearer.mana;
@@ -45909,7 +45986,7 @@ export class World {
       },
       recordCurioHitFeedback: (target, amount, type, label, attacker, poiseFrac = 0) => {
         if (amount >= 0.5) {
-          self.damageText(target, amount, DAMAGE_COLOR[type], 13, label);
+          self.damageText(target, amount, undefined, undefined, label, target.pos, undefined, { type, attacker });
         }
         if (target.esBroke) {
           target.esBroke = false;
@@ -46471,7 +46548,27 @@ export class World {
     this.recordIndirectDamage(target, caster, before);
     if (result.clamped) this.showCombatOutcome(target, 'hit_cap', threatPos);
     if (result.culled) this.showCombatOutcome(target, 'culled', threatPos);
-    if (result.total > 0) this.damageText(target, result.total, '#ffd700', 14, 'Parry');
+    const parryShield = result.shieldDealt ?? 0;
+    const parryPool = result.total + parryShield;
+    if (result.total > 0) {
+      if (Math.round(parryPool) >= 1) {
+        this.damageText(target, parryPool, undefined, undefined, 'Parry', target.pos, undefined, {
+          amounts: result.mitigatedAmounts ?? result.receivedAmounts ?? packet.amounts,
+          crit: result.crit,
+          attacker: caster,
+        });
+      } else {
+        void rand(-10, 10);
+      }
+    } else if (Math.round(parryPool) >= 1) {
+      this.damageText(target, parryPool, undefined, undefined, 'Parry', target.pos,
+        deterministicPopupJitter(target.id, this.texts.length), {
+          amounts: result.mitigatedAmounts ?? result.receivedAmounts ?? packet.amounts,
+          crit: result.crit,
+          shielded: true,
+          attacker: caster,
+        });
+    }
     if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
   }
 
@@ -46565,7 +46662,13 @@ export class World {
           this.recordIndirectDamage(attacker, guardian, before);
           attacker.hitFlash = 0.15;
           attacker.hitFlashType = undefined;
-          this.damageText(attacker, counter, '#ffd700', 14, 'Guard counter');
+          if (Math.round(counter) >= 1) {
+            this.damageText(attacker, counter, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Guard counter', attacker.pos, undefined, {
+              type: 'physical', attacker: guardian,
+            });
+          } else {
+            void rand(-10, 10);
+          }
           this.flashes.push({
             fx: mechanicBurst('guardCounter'),
             pos: vec(attacker.pos.x, attacker.pos.y), radius: attacker.radius + 10,
@@ -46823,7 +46926,7 @@ export class World {
       }
     }
     a.slamIcdUntil = this.time + MASS_CFG.impact.icdSec;
-    const out: { clamped?: boolean } = {};
+    const out: { clamped?: boolean; shieldDealt?: number } = {};
     const taken = mitigateTyped(a, { physical: frac * a.maxLife() }, { out });
     a.life -= taken;
     const poiseFrac = MASS_CFG.impact.poiseFrac;
@@ -46835,7 +46938,15 @@ export class World {
       pos: vec(a.pos.x, a.pos.y), radius: a.radius + 12,
       color: '#c8b8a0', life: 0.22, maxLife: 0.22,
     });
-    this.damageText(a, taken, DAMAGE_COLOR.physical, 14, 'Impact');
+    const impactShield = out.shieldDealt ?? 0;
+    const impactPool = taken + impactShield;
+    if (Math.round(impactPool) >= 1) {
+      this.damageText(a, impactPool, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Impact', a.pos, undefined, {
+        type: 'physical', shielded: taken <= 0 && impactShield > 0, attacker: caster,
+      });
+    } else {
+      void rand(-10, 10);
+    }
     if (out.clamped) this.showCombatOutcome(a, 'hit_cap', caster?.pos);
     if (a.life <= 0 && !a.dead) this.kill(a, false, caster);
   }
@@ -46879,14 +46990,22 @@ export class World {
           * (casterLive ? impactScale(casterLive, p.inst) : 1)
           * MASS_CFG.slam.struckFrac;
         if (frac > 0 && (casterLive ? this.hostileTo(casterLive, b) : MASS_CFG.impact.casterless)) {
-          const out: { clamped?: boolean } = {};
+          const out: { clamped?: boolean; shieldDealt?: number } = {};
           const taken = mitigateTyped(b, { physical: frac * b.maxLife() }, { out });
           b.life -= taken;
           const poiseFrac = MASS_CFG.impact.poiseFrac;
           if (poiseFrac > 0) b.damagePoise(frac * poiseFrac * b.maxPoise(), casterLive);
           b.hitFlash = 0.15;
           b.hitFlashType = 'physical';
-          this.damageText(b, taken, DAMAGE_COLOR.physical, 13, 'Body slam');
+          const slamShield = out.shieldDealt ?? 0;
+          const slamPool = taken + slamShield;
+          if (Math.round(slamPool) >= 1) {
+            this.damageText(b, slamPool, undefined, undefined, 'Body slam', b.pos, undefined, {
+              type: 'physical', shielded: taken <= 0 && slamShield > 0, attacker: casterLive,
+            });
+          } else {
+            void rand(-10, 10);
+          }
           if (out.clamped) this.showCombatOutcome(b, 'hit_cap', a.pos);
           if (b.life <= 0 && !b.dead) this.kill(b, false, casterLive);
         }
@@ -47483,7 +47602,13 @@ export class World {
     if (taken > 0) {
       landLifeDamage(attacker, taken);
       attacker.hitFlash = 0.14; attacker.hitFlashType = 'physical';
-      this.damageText(attacker, taken, isCrit ? '#ffd978' : '#e2c8a4', isCrit ? 15 : 12, 'Counter');
+      if (Math.round(taken) >= 1) {
+        this.damageText(attacker, taken, undefined, undefined, 'Counter', attacker.pos, undefined, {
+          type: 'physical', crit: isCrit, attacker: actor,
+        });
+      } else {
+        void rand(-10, 10);
+      }
       if (attacker.life <= 0 && !attacker.dead) this.kill(attacker, false, actor);
     }
     if (!attacker.dead) {
@@ -48251,7 +48376,13 @@ export class World {
     this.recordIndirectDamage(attacker, victim, deedLifeBefore);
     attacker.hitFlash = 0.1;
     attacker.hitFlashType = undefined; // raw thorns — the flash reads white
-    this.damageText(attacker, dealt, '#d88a50', 11, 'Thorns');
+    if (Math.round(dealt) >= 1) {
+      this.damageText(attacker, dealt, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Thorns', attacker.pos, undefined, {
+        type: 'physical', attacker: victim,
+      });
+    } else {
+      void rand(-10, 10);
+    }
     // applyThorns credits the defender, including an attached summon.
     if (attacker.life <= 0 && !attacker.dead) this.kill(attacker, false, victim);
   }
@@ -48280,7 +48411,7 @@ export class World {
       if (!this.isBurstTarget(e, sourceTeam, sourceTier)) continue;
       if (sourceActor && !this.hostileTo(sourceActor, e, sourceTier)) continue;
       if (dist(pos, e.pos) - e.radius > radius) continue;
-      const out: { clamped?: boolean } = {};
+      const out: { clamped?: boolean; shieldDealt?: number; mitigatedAmounts?: Partial<Record<DamageType, number>> } = {};
       const packet: DamagePacket = { amounts: { [type]: dmg }, crit: false,
         tags: new Set<SkillTag>(['aoe', type]), sourceName: sourceActor?.summonInst?.def.name ?? sourceActor?.name ?? 'Explosion' };
       if (sourceActor) applyConversion(sourceActor, packet.amounts, packet.tags);
@@ -48293,7 +48424,19 @@ export class World {
         e.hitFlash = 0.15;
         e.hitFlashType = type;
       }
-      this.damageText(e, taken, color, 14, sourceActor?.summonInst?.def.name ?? 'Explosion');
+      const shieldDealt = (result ? result.shieldDealt : out.shieldDealt) ?? 0;
+      const poolDealt = taken + shieldDealt;
+      if (Math.round(poolDealt) >= 1) {
+        this.damageText(e, poolDealt, undefined, undefined,
+          sourceActor?.summonInst?.def.name ?? 'Explosion', e.pos, undefined, {
+            amounts: result?.mitigatedAmounts ?? out.mitigatedAmounts ?? packet.amounts,
+            crit: !!result?.crit,
+            shielded: taken <= 0 && shieldDealt > 0,
+            attacker: sourceActor,
+          });
+      } else {
+        void rand(-10, 10);
+      }
       // Area wounds show the same cap/execution outcome as direct strikes.
       if (out.clamped || result?.clamped) this.showCombatOutcome(e, 'hit_cap', pos);
       if (result?.culled) this.showCombatOutcome(e, 'culled', pos);
@@ -49045,6 +49188,16 @@ export class World {
         }
         // A seeping block leaks its excess through (result.total) — the guard
         // law's chip can finish a wounded blocker.
+        const blockShield = result.shieldDealt ?? 0;
+        const blockPool = result.total + blockShield;
+        if (Math.round(blockPool) >= 1) {
+          this.damageText(target, blockPool, undefined, undefined, def.name, target.pos,
+            deterministicPopupJitter(target.id, this.texts.length), {
+              amounts: result.mitigatedAmounts ?? result.receivedAmounts ?? packet.amounts,
+              shielded: result.total <= 0 && blockShield > 0,
+              attacker: caster,
+            });
+        }
         if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
         return; // a passively blocked hit applies nothing either
       }
@@ -49306,8 +49459,18 @@ export class World {
         && this.player.life < this.player.maxLife() * this.player.lowLifeLine()) {
         this.lowLifeHitFlash = LOW_LIFE_FLASH_SEC;
       }
-      this.damageText(target, dealt,
-        result.crit ? '#ffd24a' : '#ffffff', result.crit ? 18 : 13, def.name);
+      const shieldDealt = result.shieldDealt ?? 0;
+      const poolDealt = dealt + shieldDealt;
+      if (Math.round(poolDealt) >= 1) {
+        this.damageText(target, poolDealt, undefined, undefined, def.name, target.pos, undefined, {
+          amounts: result.mitigatedAmounts ?? result.receivedAmounts ?? packet.amounts,
+          crit: result.crit,
+          shielded: dealt <= 0 && shieldDealt > 0,
+          attacker: caster,
+        });
+      } else {
+        void rand(-10, 10);
+      }
       // EMBER-FED RUPTURE (minionStruckFirePulse): when any of an owner's minions
       // takes a landed hit, it pulses minor minion-scaled fire damage around itself
       // on ONE shared 0.60s internal cooldown across ALL of that owner's minions.
@@ -49545,8 +49708,14 @@ export class World {
             landLifeDamage(target, taken);
             target.hitFlash = 0.12;
             target.hitFlashType = s.ruptureType ?? 'physical';
-            this.damageText(target, taken, STATUS_DEFS[s.id]?.color ?? '#c8ccd8', 13,
-              STATUS_DEFS[s.id]?.label ?? 'Impale', vec(target.pos.x, target.pos.y - 26));
+            if (Math.round(taken) >= 1) {
+              this.damageText(target, taken, undefined, undefined,
+                STATUS_DEFS[s.id]?.label ?? 'Impale', vec(target.pos.x, target.pos.y - 26), undefined, {
+                  type: s.ruptureType ?? 'physical', crit: s.crit, attacker: caster,
+                });
+            } else {
+              void rand(-10, 10);
+            }
             if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
           }
         }
@@ -49618,7 +49787,13 @@ export class World {
                 landLifeDamage(other, taken);
                 other.hitFlash = 0.12;
                 other.hitFlashType = dtype;
-                this.damageText(other, taken, '#ffb469', 14, 'Overkill');
+                if (Math.round(taken) >= 1) {
+                  this.damageText(other, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Overkill', other.pos, undefined, {
+                    type: dtype, attacker: caster,
+                  });
+                } else {
+                  void rand(-10, 10);
+                }
                 if (other.life <= 0 && !other.dead) this.kill(other, false, caster);
               }
             }
@@ -49641,11 +49816,13 @@ export class World {
           const effCd = (def.cooldown ?? 0) + caster.sheet.get('addedCooldown', packet.tags, extra);
           if (packet.crit || effCd >= 1.5) {
             let remDot = 0;
+            let reapCrit = packet.crit;
             const consumedIds: string[] = [];
             for (let i = target.statuses.length - 1; i >= 0; i--) {
               const s = target.statuses[i];
               if (s.dps > 0 && s.remaining > 0) {
                 remDot += s.dps * Math.max(1, s.stacks) * s.remaining;
+                if (s.crit) reapCrit = true;
                 consumedIds.push(s.id);
                 target.statuses.splice(i, 1);
               }
@@ -49662,7 +49839,9 @@ export class World {
                 landLifeDamage(target, burstAmt);
                 target.hitFlash = 0.14;
                 target.hitFlashType = 'chaos';
-                this.damageText(target, burstAmt, '#c47ae8', 15, 'Reap');
+                this.damageText(target, burstAmt, undefined, undefined, 'Reap', target.pos, undefined, {
+                  type: 'chaos', crit: reapCrit, attacker: caster,
+                });
                 if (target.life <= 0 && !target.dead) this.kill(target, false, caster);
               }
             }
@@ -49711,7 +49890,13 @@ export class World {
             if (arcTaken > 0) {
               landLifeDamage(chainTarget, arcTaken);
               chainTarget.hitFlash = 0.12; chainTarget.hitFlashType = 'lightning';
-              this.damageText(chainTarget, arcTaken, '#e8dc66', 12, 'Arc');
+              if (Math.round(arcTaken) >= 1) {
+                this.damageText(chainTarget, arcTaken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Arc', chainTarget.pos, undefined, {
+                  type: 'lightning', attacker: caster,
+                });
+              } else {
+                void rand(-10, 10);
+              }
               if (chainTarget.life <= 0 && !chainTarget.dead) this.kill(chainTarget, false, caster);
             }
             if (!chainTarget.dead) {
@@ -50950,7 +51135,13 @@ export class World {
         target.life -= amt;
         target.hitFlash = 0.15;
         target.hitFlashType = elem;
-        this.damageText(target, amt, '#ffe14a', 13, def.name, vec(target.pos.x, target.pos.y - 12));
+        if (Math.round(amt) >= 1) {
+          this.damageText(target, amt, undefined, undefined, def.name, vec(target.pos.x, target.pos.y - 12), undefined, {
+            type: elem, attacker: caster,
+          });
+        } else {
+          void rand(-10, 10);
+        }
       }
     }
 
@@ -51024,11 +51215,18 @@ export class World {
           });
         }
         if (rider.addedDamage && !target.invulnerable) {
+          const riderOut: { mitigatedAmounts?: Partial<Record<DamageType, number>> } = {};
           const landed = mitigateTyped(target, { ...rider.addedDamage },
-            { attacker: caster, tags: packet.tags, extra });
+            { attacker: caster, tags: packet.tags, extra, out: riderOut });
           if (landed > 0) {
             target.life -= landed;
-            this.damageText(target, landed, '#e8d44a', 12, 'Imbued hit', vec(target.pos.x, target.pos.y - 10));
+            if (Math.round(landed) >= 1) {
+              this.damageText(target, landed, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Imbued hit', vec(target.pos.x, target.pos.y - 10), undefined, {
+                amounts: riderOut.mitigatedAmounts ?? rider.addedDamage, attacker: caster,
+              });
+            } else {
+              void rand(-10, 10);
+            }
           }
         }
         if (rider.procId && PROCS[rider.procId]) {
@@ -51161,6 +51359,7 @@ export class World {
           // application — rolled ONCE (dotCrit × critChance), the burn
           // ticking at the full critical multiplier for its whole life;
           // the armed keg scales with it, deriving from the same dps.
+          let dotCritLanded = false;
           if (dpsOut > 0) {
             const dc = caster.sheet.get('dotCrit', tags, extra);
             const dcm = caster.sheet.get('dotCritMulti', tags, extra);
@@ -51172,6 +51371,7 @@ export class World {
                 : 1 + (rawCm - 1) * Math.min(1.5, dcm);
               dpsOut *= cm;
               if (rupture !== undefined) rupture *= cm;
+              dotCritLanded = true;
               this.flashes.push(combatCueFlash(target.pos, 'affliction', target.radius + 7, angleTo(target.pos, caster.pos), sdef?.color));
             }
           }
@@ -51189,6 +51389,7 @@ export class World {
             // Propagation is a CHANCE rolled once at application (1 = the
             // old always-spreads flag).
             propagates: chance(caster.sheet.get('dotPropagates', tags, extra)) || undefined,
+            crit: dotCritLanded || undefined,
             rupture, ruptureType, ruptureFuse: rupture && sdef?.dischargeOnHit ? true : undefined,
             ruptureRadius: rupture !== undefined ? 90 * caster.sheet.get('aoeRadius', tags, extra) : undefined,
             stacksBonus: stacksBonusFor(fx.status),
@@ -52666,11 +52867,20 @@ export class World {
           .sort((a, b) => dist(ally.pos, a.pos) - dist(ally.pos, b.pos) || a.id - b.id)[0];
         if (!enemy) break;
         const amount = (hit.base + hit.perLevel * Math.max(0, caster.level - 1)) * pw;
-        const damage = mitigateTyped(enemy, { [hit.damage]: amount }, { attacker: caster, tags, extra });
+        const mendOut: { shieldDealt?: number } = {};
+        const damage = mitigateTyped(enemy, { [hit.damage]: amount }, { attacker: caster, tags, extra, out: mendOut });
         enemy.life -= damage;
         enemy.hitFlash = 0.15;
         enemy.hitFlashType = hit.damage;
-        this.damageText(enemy, damage, proc.color, 12, proc.name);
+        const mendShield = mendOut.shieldDealt ?? 0;
+        const mendPool = damage + mendShield;
+        if (Math.round(mendPool) >= 1) {
+          this.damageText(enemy, mendPool, undefined, DAMAGE_TEXT_CFG.sizes.secondary, proc.name, enemy.pos, undefined, {
+            type: hit.damage, shielded: damage <= 0 && mendShield > 0, attacker: caster,
+          });
+        } else {
+          void rand(-10, 10);
+        }
         if (enemy.esBroke) { enemy.esBroke = false; this.rollOwnProcs(enemy, 'esBreak', { depth: depth + 1 }); }
         this.sweepDefenseEvents(enemy, depth + 1);
         if (enemy.life <= 0 && !enemy.dead) this.kill(enemy, false, caster);
@@ -52720,7 +52930,13 @@ export class World {
           enemy.life -= landed;
           enemy.hitFlash = 0.15;
           enemy.hitFlashType = fx.damage;
-          this.damageText(enemy, landed, proc.color, 12, proc.name);
+          if (Math.round(landed) >= 1) {
+            this.damageText(enemy, landed, undefined, DAMAGE_TEXT_CFG.sizes.secondary, proc.name, enemy.pos, undefined, {
+              type: fx.damage, attacker: caster,
+            });
+          } else {
+            void rand(-10, 10);
+          }
           // The burst emptied a shield: the victim's esBreak reactions
           // fire one link deeper (this damage IS proc output). Poise
           // breaks/rungs it caused ride the same sweep at the same depth.
@@ -53150,7 +53366,13 @@ export class World {
           a.life -= landed;
           a.hitFlash = 0.15;
           a.hitFlashType = b.fx.damage.type;
-          this.damageText(a, landed, b.color, 12, b.name);
+          if (Math.round(landed) >= 1) {
+            this.damageText(a, landed, undefined, DAMAGE_TEXT_CFG.sizes.secondary, b.name, a.pos, undefined, {
+              type: b.fx.damage.type, attacker: b.owner,
+            });
+          } else {
+            void rand(-10, 10);
+          }
           if (a.esBroke) {
             a.esBroke = false;
             this.rollOwnProcs(a, 'esBreak', { depth: b.depth });
@@ -53221,6 +53443,7 @@ export class World {
     const banked = s.dps * s.stacks * Math.max(0, s.remaining);
     if (f <= 0 || banked <= 0) return 0;
     const el: DamageType = sdef.dotType ?? sdef.element ?? 'fire';
+    const wasCrit = s.crit;
     const burst = banked * f * Math.max(0, mul);
     // Spend first (the verb is the spend; the burst is what it pays out).
     s.dps *= 1 - f;
@@ -53232,7 +53455,13 @@ export class World {
     victim.life -= taken;
     victim.hitFlash = 0.15;
     victim.hitFlashType = el;
-    this.damageText(victim, taken, sdef.color, 13, sdef.label, vec(victim.pos.x, victim.pos.y - 14));
+    if (Math.round(taken) >= 1) {
+      this.damageText(victim, taken, undefined, undefined, sdef.label, vec(victim.pos.x, victim.pos.y - 14), undefined, {
+        type: el, crit: wasCrit, attacker: caster,
+      });
+    } else {
+      void rand(-10, 10);
+    }
     if (victim.life <= 0 && !victim.dead) this.kill(victim, false, caster);
     return taken;
   }
@@ -53240,6 +53469,7 @@ export class World {
   private ruptureStatus(victim: Actor, s: ActiveStatus, trigger: 'death' | 'expiry' | 'threshold'): void {
     const type: DamageType = s.ruptureType ?? 'chaos';
     const radius = statusRuptureRadius(s);
+    const ruptureAttacker = s.casterId === undefined ? undefined : this.actorById(s.casterId);
     this.flashes.push(statusReleaseFlash(victim, s.id, trigger, type, radius));
     for (const e of this.actors) {
       if (e.dead || e.team !== victim.team || e.untargetable || !sameStory(e, victim)) continue; // (the sovereignty gate)
@@ -53249,11 +53479,18 @@ export class World {
       if (e.invulnerable || amount <= 0) continue;
       const deedLifeBefore = e.life;
       e.life -= amount;
-      this.recordIndirectDamage(e, s.casterId === undefined ? undefined : this.actorById(s.casterId), deedLifeBefore);
+      this.recordIndirectDamage(e, ruptureAttacker, deedLifeBefore);
       e.hitFlash = 0.15;
       e.hitFlashType = type;
-      this.damageText(e, amount, DAMAGE_COLOR[type], 12, STATUS_DEFS[s.id]?.label ?? 'Rupture');
-      if (e.life <= 0 && !e.dead) this.kill(e, false, s.casterId === undefined ? undefined : this.actorById(s.casterId));
+      if (Math.round(amount) >= 1) {
+        this.damageText(e, amount, undefined, s.crit ? DAMAGE_TEXT_CFG.sizes.crit : DAMAGE_TEXT_CFG.sizes.secondary,
+          STATUS_DEFS[s.id]?.label ?? 'Rupture', e.pos, undefined, {
+            type, crit: s.crit, attacker: ruptureAttacker,
+          });
+      } else {
+        void rand(-10, 10);
+      }
+      if (e.life <= 0 && !e.dead) this.kill(e, false, ruptureAttacker);
     }
   }
 
@@ -57405,13 +57642,14 @@ export class World {
       if (dot) {
         // TYPED ticks: each element pools separately so tag-filtered DoT
         // interactions (esDotBypass per element, tagged damageTaken) apply.
-        // The floating text keeps showing the pre-soak total, as ever.
+        for (const k in this.dotTypeResults) delete this.dotTypeResults[k as keyof typeof this.dotTypeResults];
         let raw = 0;
+        let poolTotal = 0;
         for (const ty in dot) {
           const amt = dot[ty as keyof typeof dot];
           if (!amt || amt <= 0) continue;
           raw += amt;
-          this.applyDeedDot(a, amt, ty as DamageType | 'untyped');
+          poolTotal += this.applyDeedDot(a, amt, ty as DamageType | 'untyped');
           // PYROCLASTIC FEAST — Watch Them Burn (burnFeastPower): Burn DoT ticks heal the burn's applier!
           if (ty === 'fire') {
             const burnSt = a.statuses.find(s => s.id === 'burn' && s.stacks > 0 && s.casterId !== undefined);
@@ -57445,7 +57683,24 @@ export class World {
             }
           }
         }
-        if (raw > 0) this.accumulateDotText(a, raw, dt, this.dotTextSources);
+        if (poolTotal > 0) {
+          let anyLifeLost = false;
+          for (const ty in this.dotTypeResults) {
+            const r = this.dotTypeResults[ty as keyof typeof this.dotTypeResults];
+            if (r && r.pool > 0 && !r.shielded) anyLifeLost = true;
+          }
+          for (const [label, entry] of this.dotTextSources) {
+            const res = entry.type ? this.dotTypeResults[entry.type] : undefined;
+            if (res && res.raw > 0) {
+              if (res.pool !== res.raw) entry.amount *= res.pool / res.raw;
+              if (res.shielded) entry.shielded = true;
+            }
+            if (entry.amount <= 0) this.dotTextSources.delete(label);
+          }
+          if (this.dotTextSources.size > 0) {
+            this.accumulateDotText(a, poolTotal, dt, this.dotTextSources, { hadLife: anyLifeLost });
+          }
+        }
         // A DoT emptied the shield — the esBreak proc seam fires here too.
         if (a.esBroke) {
           a.esBroke = false;
@@ -57761,7 +58016,9 @@ export class World {
             kin.life -= taken;
             kin.hitFlash = 0.1;
             kin.hitFlashType = el;
-            this.accumulateDotText(kin, taken, zn.interval, STATUS_DEFS[s.id].label);
+            this.accumulateDotText(kin, taken, zn.interval, STATUS_DEFS[s.id].label, {
+              type: el, crit: s.crit, attacker: s.casterId === undefined ? undefined : this.actorById(s.casterId),
+            });
             if (kin.life <= 0 && !kin.dead) this.kill(kin);
             this.flashes.push(mechanicLink('fulgurArc', a, kin, STATUS_DEFS[s.id]?.color));
           }
@@ -57793,7 +58050,13 @@ export class World {
           prey.life -= taken;
           prey.hitFlash = 0.12;
           prey.hitFlashType = 'physical';
-          this.damageText(prey, taken, '#d84a9a', 12, STATUS_DEFS[s.id]?.label ?? 'Lash');
+          if (Math.round(taken) >= 1) {
+            this.damageText(prey, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, STATUS_DEFS[s.id]?.label ?? 'Lash', prey.pos, undefined, {
+              type: 'physical', attacker: a,
+            });
+          } else {
+            void rand(-10, 10);
+          }
           if (prey.life <= 0 && !prey.dead) this.kill(prey);
         }
         this.flashes.push({
@@ -57897,7 +58160,13 @@ export class World {
           this.flashes.push({pos:{...a.pos}, radius:ed.aoe > 0 && src ? ed.aoe : a.radius+8, fx:mechanicBurst('echoDebt'), color:'#92dbd0', life:.28, maxLife:.28, recoveryCueTier:a.tier});
           a.hitFlash = 0.14;
           a.hitFlashType = ed.type;
-          this.damageText(a, ed.stored, '#8fbeb8', 14, 'Temporal Echo', vec(a.pos.x, a.pos.y - 24));
+          if (Math.round(ed.stored) >= 1) {
+            this.damageText(a, ed.stored, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Temporal Echo', vec(a.pos.x, a.pos.y - 24), undefined, {
+              type: ed.type, attacker: src,
+            });
+          } else {
+            void rand(-10, 10);
+          }
           if (ed.aoe > 0 && src) {
             const splash: Partial<Record<DamageType, number>> = { [ed.type]: ed.stored * 0.5 };
             for (const other of this.actors) {
@@ -62175,7 +62444,7 @@ export class World {
               if (e.invulnerable) amount = 0;
               if (amount > 0) {
                 e.life -= amount;
-                this.accumulateDotText(e, amount, dt, aura.inst.def.name);
+                this.accumulateDotText(e, amount, dt, aura.inst.def.name, { amounts: auraAmounts, attacker: bearer });
                 if (aura.spec.siphonFraction) {
                   noteResourceFlow(bearer, e, 'life', bearer.healBy(amount * aura.spec.siphonFraction), aura.inst.def.feedingCue);
                 }
@@ -62585,7 +62854,13 @@ export class World {
                 e.life -= taken;
                 e.hitFlash = 0.1;
                 e.hitFlashType = b.type ?? 'physical';
-                this.damageText(e, taken, b.color ?? '#ffd24a', 11, 'Burrow', vec(e.pos.x, e.pos.y - 12));
+                if (Math.round(taken) >= 1) {
+                  this.damageText(e, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Burrow', vec(e.pos.x, e.pos.y - 12), undefined, {
+                    type: b.type ?? 'physical', attacker: a,
+                  });
+                } else {
+                  void rand(-10, 10);
+                }
                 if (e.life <= 0 && !e.dead) this.kill(e, false, a);
               }
             }
@@ -64630,12 +64905,20 @@ export class World {
       gate.set(a.id, this.time + (payload.icdSec ?? TRACK_CFG.icdSec));
       if (payload.hit) {
         const dmg = payload.hit.base + (payload.hit.perLevel ?? 0) * Math.max(1, this.zone.level);
-        const out: { clamped?: boolean } = {};
+        const out: { clamped?: boolean; shieldDealt?: number } = {};
         const taken = mitigateTyped(a, { [payload.hit.type]: dmg }, { out });
         a.life -= taken;
         a.hitFlash = 0.15;
         a.hitFlashType = payload.hit.type;
-        this.damageText(a, taken, DAMAGE_COLOR[payload.hit.type], 14, 'Hazard');
+        const hazShield = out.shieldDealt ?? 0;
+        const hazPool = taken + hazShield;
+        if (Math.round(hazPool) >= 1) {
+          this.damageText(a, hazPool, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Hazard', a.pos, undefined, {
+            type: payload.hit.type, shielded: taken <= 0 && hazShield > 0, attacker: owner,
+          });
+        } else {
+          void rand(-10, 10);
+        }
         if (out.clamped) this.showCombatOutcome(a, 'hit_cap', { x, y });
         if (a.life <= 0 && !a.dead) this.kill(a, false, owner);
       }
@@ -67703,25 +67986,130 @@ export class World {
     }
   }
 
-  private dotAccum = new WeakMap<Actor, { amount: number; timer: number; sources: Map<string, number> }>();
-  private accumulateDotText(a: Actor, dot: number, dt: number, source: string | ReadonlyMap<string, number> = 'Damage over time'): void {
+  private dotLabelTypes: Map<string, DamageType | 'untyped'> | null = null;
+  private inferDotLabelType(label: string): DamageType | 'untyped' | undefined {
+    let map = this.dotLabelTypes;
+    if (!map) {
+      map = new Map<string, DamageType | 'untyped'>([
+        ['burn', 'fire'], ['burning', 'fire'], ['ignite', 'fire'], ['scald', 'fire'],
+        ['bleed', 'physical'], ['bleeding', 'physical'], ['hemorrhage', 'physical'],
+        ['poison', 'chaos'], ['poisoned', 'chaos'], ['blight', 'chaos'],
+        ['frostbite', 'cold'], ['chill', 'cold'], ['chilled', 'cold'],
+        ['shock', 'lightning'], ['shocked', 'lightning'], ['electrocute', 'lightning'],
+      ]);
+      for (const [id, def] of Object.entries(STATUS_DEFS)) {
+        const dt = def.dotType ?? def.element;
+        if (dt) {
+          map.set(id.toLowerCase(), dt);
+          if (def.label) map.set(def.label.toLowerCase(), dt);
+        }
+      }
+      this.dotLabelTypes = map;
+    }
+    return map.get(label.toLowerCase());
+  }
+
+  private dotAccum = new WeakMap<Actor, {
+    amount: number;
+    timer: number;
+    hadLife: boolean;
+    sources: Map<string, {
+      amount: number;
+      type?: DamageType | 'untyped';
+      crit?: boolean;
+      shielded?: boolean;
+      attacker?: Actor | null;
+    }>;
+  }>();
+  private accumulateDotText(
+    a: Actor,
+    dot: number,
+    dt: number,
+    source: string | ReadonlyMap<string, number | {
+      amount: number;
+      type?: DamageType | 'untyped';
+      crit?: boolean;
+      shielded?: boolean;
+      attacker?: Actor | null;
+    }> = 'Damage over time',
+    opts?: {
+      amounts?: Partial<Record<DamageType, number>>;
+      type?: DamageType | 'untyped';
+      crit?: boolean;
+      shielded?: boolean;
+      attacker?: Actor | null;
+      hadLife?: boolean;
+    },
+  ): void {
     let acc = this.dotAccum.get(a);
     if (!acc) {
-      acc = { amount: 0, timer: 0, sources: new Map() };
+      acc = { amount: 0, timer: 0, hadLife: false, sources: new Map() };
       this.dotAccum.set(a, acc);
     }
-    if (typeof source === 'string') acc.sources.set(source, (acc.sources.get(source) ?? 0) + dot);
-    else for (const [name, amount] of source) acc.sources.set(name, (acc.sources.get(name) ?? 0) + amount);
+    if (opts?.hadLife !== false) acc.hadLife = true;
+    const optType = predominantDamageType(opts?.amounts, opts?.type);
+    const mergeEntry = (
+      name: string,
+      amt: number,
+      type?: DamageType | 'untyped',
+      crit?: boolean,
+      shielded?: boolean,
+      attacker?: Actor | null,
+    ): void => {
+      if (!(amt > 0)) return;
+      const prev = acc!.sources.get(name);
+      const effType = type ?? optType ?? this.inferDotLabelType(name);
+      if (prev) {
+        prev.amount += amt;
+        if (crit || opts?.crit) prev.crit = true;
+        prev.shielded = !!(prev.shielded && (shielded ?? opts?.shielded));
+        if (!prev.type && effType) prev.type = effType;
+        if (!prev.attacker && (attacker ?? opts?.attacker)) prev.attacker = attacker ?? opts?.attacker;
+      } else {
+        acc!.sources.set(name, {
+          amount: amt,
+          type: effType,
+          crit: (crit || opts?.crit) || undefined,
+          shielded: !!(shielded ?? opts?.shielded) || undefined,
+          attacker: attacker ?? opts?.attacker ?? undefined,
+        });
+      }
+    };
+    if (typeof source === 'string') {
+      mergeEntry(source, dot, optType, opts?.crit, opts?.shielded, opts?.attacker);
+    } else {
+      for (const [name, entry] of source) {
+        if (typeof entry === 'number') mergeEntry(name, entry);
+        else mergeEntry(name, entry.amount, entry.type, entry.crit, entry.shielded, entry.attacker);
+      }
+    }
     acc.amount += dot; acc.timer += dt;
     if (acc.timer >= 0.5 && acc.amount >= 1) {
-      // One presentation RNG draw per original batch, independent of how many ailments contributed.
-      const jitter = rand(-10, 10);
-      let y = a.pos.y;
-      for (const [name, amount] of acc.sources) {
-        this.damageText(a, amount, '#d88a50', 11, name, vec(a.pos.x, y), jitter);
-        y -= 16;
+      let anyReady = false;
+      for (const entry of acc.sources.values()) {
+        if (entry.amount >= 0.5) { anyReady = true; break; }
       }
-      acc.sources.clear(); acc.amount = 0; acc.timer = 0;
+      if (!anyReady) return;
+      // One presentation RNG draw per original life-damaging batch; purely shield-soaked batches use deterministic jitter.
+      const jitter = acc.hadLife ? rand(-10, 10) : deterministicPopupJitter(a.id, this.texts.length);
+      let y = a.pos.y;
+      let remainder = 0;
+      for (const [name, entry] of [...acc.sources]) {
+        if (entry.amount >= 0.5) {
+          this.damageText(a, entry.amount, undefined, undefined, name, vec(a.pos.x, y), jitter, {
+            type: entry.type ?? 'untyped',
+            cadence: 'dot',
+            crit: entry.crit,
+            shielded: entry.shielded,
+            attacker: entry.attacker,
+          });
+          acc.sources.delete(name);
+          y -= 16;
+        } else {
+          remainder += entry.amount;
+        }
+      }
+      acc.amount = remainder; acc.timer = 0; acc.hadLife = remainder > 0 ? acc.hadLife : false;
     }
   }
 
@@ -67832,7 +68220,7 @@ export class World {
           const taken = mitigateTyped(e, { [pl.damageType]: drain });
           if (taken > 0) {
             e.life -= taken;
-            this.accumulateDotText(e, taken, TETHER_TICK, 'Pool discharge');
+            this.accumulateDotText(e, taken, TETHER_TICK, 'Pool discharge', { type: pl.damageType, attacker: a });
             if (e.life <= 0 && !e.dead) this.kill(e, false, a);
           }
         }
@@ -69143,7 +69531,9 @@ export class World {
               e.life -= taken;
               e.hitFlash = 0.1;
               e.hitFlashType = dominantTypeOf(tick);
-              this.accumulateDotText(e, taken, PROJ_AURA_TICK, p.inst?.def.name ?? 'Projectile aura');
+              this.accumulateDotText(e, taken, PROJ_AURA_TICK, p.inst?.def.name ?? 'Projectile aura', {
+                amounts: tick, attacker: p.caster,
+              });
               if (e.life <= 0 && !e.dead) this.kill(e, false, p.caster);
             }
           }
@@ -74230,8 +74620,9 @@ export class World {
     const amt = d.amount + (d.pctMaxLife ?? 0) * a.maxLife();
     if (amt <= 0) return;
     a.life -= amt;
-    this.text(vec(a.pos.x, a.pos.y - 16), '-' + Math.round(amt), '#d86060', 13, 'dmg', DAMAGE_TEXT_CFG.lifeSec,
-      this.damageTextBursts.record(a.id, amt, this.time, a.pos, 'Environment'));
+    const meta = this.damageNumberMeta(a, undefined, { type: 'untyped', cadence: 'env' });
+    this.text(vec(a.pos.x, a.pos.y - 16), '-' + Math.round(amt), DAMAGE_TEXT_CFG.untypedColor, DAMAGE_TEXT_CFG.sizes.hit, 'dmg', DAMAGE_TEXT_CFG.lifeSec,
+      this.damageTextBursts.record(a.id, amt, this.time, a.pos, 'Environment', meta));
     if (a.life <= 0 && !a.dead) {
       if (d.canKill) this.kill(a, false); else a.life = 1;
     }
@@ -74710,10 +75101,65 @@ export class World {
     if (fx) this.flashes.push({ pos: vec(at.x, at.y), radius, color, life: 0.22, maxLife: 0.22, fx, ...(facing === undefined ? {} : { facing }) });
   }
 
-  /** Each numeric payout carries its cause and unrounded amount to every viewer. */
-  damageText(target: Actor, amount: number, color: string, size = 13, source = 'Hit', at = target.pos, jitter?: number): void {
-    this.text(at, Math.round(amount).toString(), color, size, 'dmg', DAMAGE_TEXT_CFG.lifeSec,
-      this.damageTextBursts.record(target.id, amount, this.time, target.pos, source), jitter);
+  private damageNumberMeta(
+    target: Actor,
+    attacker?: Actor | null,
+    extra?: DamageTextInputMeta,
+  ): DamageTextInputMeta {
+    const targetSeat = (this.seatOf(target) ?? (target === this.player ? this.localSeat : undefined))?.id;
+    const rootOwner = attacker ? (attacker.owner && !attacker.owner.dead ? attacker.owner : attacker) : undefined;
+    const ownerSeat = rootOwner
+      ? (this.seatOf(rootOwner) ?? (rootOwner === this.player ? this.localSeat : undefined))?.id
+      : undefined;
+    const minion = !!attacker && (
+      attacker.isMinion() || !!attacker.construct || attacker.kind === 'mercenary'
+      || (!!attacker.owner && attacker.owner !== attacker)
+    );
+    return {
+      ...extra,
+      ...(targetSeat ? { targetSeat } : {}),
+      ...(ownerSeat ? { ownerSeat } : {}),
+      ...(minion ? { minion: true } : {}),
+      outgoing: target.team === 'enemy',
+    };
+  }
+
+  /** Each numeric payout carries its cause, type breakdown, cadence, and scope metadata to every viewer. */
+  damageText(
+    target: Actor,
+    amount: number,
+    color?: string,
+    size?: number,
+    source = 'Hit',
+    at = target.pos,
+    jitter?: number,
+    opts?: DamageTextInputMeta & { attacker?: Actor | null },
+  ): void {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    if (opts) {
+      if (Math.round(amount) <= 0) return;
+      const cadence = opts.cadence ?? 'hit';
+      const domType = predominantDamageType(opts.amounts, opts.type);
+      const resolvedColor = color || damageTypeColor(domType);
+      const resolvedSize = size ?? (
+        cadence === 'dot'
+          ? (opts.crit ? DAMAGE_TEXT_CFG.sizes.dotCrit : DAMAGE_TEXT_CFG.sizes.dot)
+          : (opts.crit ? DAMAGE_TEXT_CFG.sizes.crit : DAMAGE_TEXT_CFG.sizes.hit)
+      );
+      const formatted = formatDamageNumber(amount, cadence, !!opts.crit);
+      const { attacker, ...rest } = opts;
+      const meta = this.damageNumberMeta(target, attacker, rest);
+      this.text(
+        at, formatted, resolvedColor, resolvedSize, 'dmg', DAMAGE_TEXT_CFG.lifeSec,
+        this.damageTextBursts.record(target.id, amount, this.time, target.pos, source, meta), jitter,
+      );
+      return;
+    }
+    const meta = this.damageNumberMeta(target);
+    this.text(
+      at, Math.round(amount).toString(), color ?? '#ffffff', size ?? DAMAGE_TEXT_CFG.sizes.hit, 'dmg', DAMAGE_TEXT_CFG.lifeSec,
+      this.damageTextBursts.record(target.id, amount, this.time, target.pos, source, meta), jitter,
+    );
   }
 
   text(at: Vec2, text: string, color: string, size = 13, kind?: string, life = 1, damage?: DamageTextSummary, jitter = rand(-10, 10)): void {
@@ -77738,10 +78184,28 @@ export class World {
       pkt.assaultGuaranteed = true;
 
       const res = applyHit(caster, foe, pkt);
+      const fluxShield = res.shieldDealt ?? 0;
+      const fluxPool = res.total + fluxShield;
       if (res.total > 0) {
-        this.damageText(foe, res.total, '#ffd670', 13, 'Flux Collapse');
+        if (Math.round(fluxPool) >= 1) {
+          this.damageText(foe, fluxPool, undefined, undefined, 'Flux Collapse', foe.pos, undefined, {
+            amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
+            crit: res.crit,
+            attacker: caster,
+          });
+        } else {
+          void rand(-10, 10);
+        }
         foe.damagePoise(foe.maxPoise() * 0.14 * Math.min(2, gainStat), caster);
         if (foe.life <= 0 && !foe.dead) this.kill(foe, false, caster);
+      } else if (!res.evaded && !res.blocked && !res.immune && Math.round(fluxPool) >= 1) {
+        this.damageText(foe, fluxPool, undefined, undefined, 'Flux Collapse', foe.pos,
+          deterministicPopupJitter(foe.id, this.texts.length), {
+            amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
+            crit: res.crit,
+            shielded: true,
+            attacker: caster,
+          });
       }
     }
 
@@ -78279,10 +78743,28 @@ export class World {
       }
 
       const res = applyHit(owner, foe, pkt);
+      const clashShield = res.shieldDealt ?? 0;
+      const clashPool = res.total + clashShield;
       if (res.total > 0) {
-        this.damageText(foe, res.total, '#9ee8ff', 14, 'Bipolar Clash');
+        if (Math.round(clashPool) >= 1) {
+          this.damageText(foe, clashPool, undefined, undefined, 'Bipolar Clash', foe.pos, undefined, {
+            amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
+            crit: res.crit,
+            attacker: owner,
+          });
+        } else {
+          void rand(-10, 10);
+        }
         foe.damagePoise(foe.maxPoise() * 0.18 * Math.min(2.2, impStat), owner);
         if (foe.life <= 0 && !foe.dead) this.kill(foe, false, owner);
+      } else if (!res.evaded && !res.blocked && !res.immune && Math.round(clashPool) >= 1) {
+        this.damageText(foe, clashPool, undefined, undefined, 'Bipolar Clash', foe.pos,
+          deterministicPopupJitter(foe.id, this.texts.length), {
+            amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
+            crit: res.crit,
+            shielded: true,
+            attacker: owner,
+          });
       }
     }
     this.fireFerricHaloSplinter(owner, mid, tier);

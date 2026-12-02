@@ -166,6 +166,7 @@ import { BIOMES, biomeOf } from '../world/biomes';
 import {
   floatKindOn, noticeChannelOn, NOTICE_ANCHORS,
 } from '../world/bulletins';
+import { DAMAGE_NUMBER_SCOPES } from '../world/damageText';
 import { boundaryGateOf } from '../data/boundaryGates';
 import { dimensionDef } from '../world/dimensions';
 import { collectMarkers } from '../world/mapMarkers';
@@ -13990,6 +13991,19 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     root.querySelector<HTMLElement>('#opt-affliction')?.addEventListener('click', () => {
       const s = this.getSettings();
       s.afflictionOverlays = s.afflictionOverlays === 'gentle' ? 'still' : s.afflictionOverlays === 'still' ? 'off' : 'gentle';
+      this.saveSettings();
+      this.renderOptions(root, onBack);
+    });
+    root.querySelector<HTMLElement>('#opt-damagenumbers')?.addEventListener('click', () => {
+      const settings = this.getSettings();
+      settings.floatKinds.dmg = !floatKindOn(settings.floatKinds, 'dmg');
+      this.saveSettings();
+      this.renderOptions(root, onBack);
+    });
+    root.querySelector<HTMLElement>('#opt-damagescope')?.addEventListener('click', () => {
+      const settings = this.getSettings();
+      const idx = DAMAGE_NUMBER_SCOPES.findIndex(m => m.id === settings.damageNumberScope);
+      settings.damageNumberScope = DAMAGE_NUMBER_SCOPES[(idx + 1) % DAMAGE_NUMBER_SCOPES.length].id;
       this.saveSettings();
       this.renderOptions(root, onBack);
     });
