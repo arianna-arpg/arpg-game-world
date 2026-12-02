@@ -338,7 +338,7 @@ test('every registered skill, its growth, its tree modifiers and its resolved pr
   const shield = makeSkillInstance(SKILLS.shield_up);
   const capacity = () => previewSkill(actor,shield).rows.find(row => row.key==='guardArtCapacity')!;
   const base = capacity();
-  assert.equal(previewMechanics(base)[0],'stat/guardStrength');
+  assert.deepEqual(previewMechanics(base), ['rule/guardStance','stat/guardStrength']);
   shield.level++;
   assert.ok(Number(capacity().value)>Number(base.value));
   assert.ok(skillReferenceCard('shield_up',undefined)!.description.includes('data-inspect-topic="stat/guardStrength"'));

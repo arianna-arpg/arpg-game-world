@@ -1131,6 +1131,7 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   //     construction. -------------------------------------------------------
   ...CONTAINER_DEFS.flatMap(c => c.ladder.flatMap((rung, i): Unlockable[] => rung.rewardOnly ? [] : [{
     id: `feat_${rung.feature}`, kind: 'feature', cost: rung.cost, reqLevel: 0,
+      ...(c.id === 'reliquary' ? { section: 'reliquary' as const } : {}),
     ...(i === 0
       ? (c.foundLedger ? { reqLedger: c.foundLedger } : {})
       : { requiresFeature: c.ladder[i - 1].feature }),

@@ -42533,7 +42533,7 @@ export class World {
       if (ss) {
         const st = (inst.state ??= {});
         st.stackN = Math.min(ss.maxStacks, (st.stackN ?? 0) + 1);
-        st.stackT = ss.duration * durScale;
+        st.stackT = ss.duration;
       }
     }
     // CAST CYCLE (SkillDef.castCycle): every Nth completed REAL use grants
@@ -61480,9 +61480,11 @@ export class World {
           if (prey && st.castInst) {
             c.useLock = 0; c.mana = c.maxMana();
             st.spentDevice = true;
+            this.onDeviceBeforeDetonate(c);
             // EXECUTE, never cast: a payload with a cast bar would die with
             // the trap the same frame and never land (the eaten-blast bug).
             this.executeSkill(c, st.castInst, prey.pos, { keepFacing: true });
+            this.onDeviceAfterDetonate(c);
             this.kill(c, true); // single use
           }
           break;

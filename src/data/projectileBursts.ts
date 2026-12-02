@@ -10,6 +10,13 @@ const burst = (release: ProjectileBurstProfile['release'], motif: BurstMotif,
   ({ release, motif, motion, count, echo, rings });
 
 export const PROJECTILE_BURSTS: Readonly<Record<string, ProjectileBurstProfile>> = {
+  incendiary_carbine: burst('pyre','flame','out',5,'sparks'),
+  sky_lattice_barrage: burst('splinters','rays','out',8,'blades'),
+  grand_battery_broadside: burst('splinters','blades','out',6,'steam',1),
+  grand_battery_minelayer: burst('pyre','cracks','out',5,'teeth',1),
+  broadside_of_the_black_flag: burst('splinters','teeth','out',7,'flame'),
+  dead_mans_hand: burst('vortex','runes','orbit',5,'blades'),
+  blightshaft: burst('droplets','petals','out',6,'teeth'),
   beast_amphibian_art: burst('droplets','arcs','out',7,'ice',1),
   skeletal_lich_fireball: burst('pyre','teeth','out',6,'flame'),
   rubble_burst: burst('splinters','cracks','out',7,'teeth'),

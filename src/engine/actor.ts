@@ -3739,7 +3739,7 @@ export class Actor {
    *  This runs per actor per frame; the old form allocated two arrays and a
    *  string per gauge every frame just to let the sheet discover that
    *  nothing changed. */
-  private condMask = -1;
+  private condMask: number | undefined;
   private gaugeHashA = -1;
   private gaugeHashB = -1;
   private condSheet: StatSheet | null = null;
@@ -3756,7 +3756,7 @@ export class Actor {
    *  engine seams that consume a condition (the stride's spend) — the same
    *  bits the sheet's `when` modifiers test, so a seam and a roll agree. */
   conditionHolds(id: ConditionId): boolean {
-    return this.condMask !== -1 && (this.condMask & COND_BIT[id]) !== 0;
+    return this.condMask !== undefined && (this.condMask & COND_BIT[id]) !== 0;
   }
 
   /** Recompute the actor-state conditions conditional modifiers test. */
@@ -3828,9 +3828,9 @@ export class Actor {
     if (mask !== this.condMask || sheetChanged) {
       // THE EDGE IS AN EVENT: every bit that just flipped ON is queued for
       // the world's 'condition' proc sweep (a real state change, depth 0).
-      // The first fold (condMask -1) raises nothing — a body is born into
+      // The first fold (no previous mask) raises nothing — a body is born into
       // its state, it does not "enter" it.
-      const rose = this.condMask === -1 ? 0 : (mask & ~this.condMask);
+      const rose = this.condMask === undefined ? 0 : (mask & ~this.condMask);
       this.condMask = mask;
       if (rose !== 0) {
         for (let i = 0; i < CONDITION_IDS.length && this.condRose.length < 16; i++) {
@@ -4309,6 +4309,9 @@ export class Actor {
         if (buff.expiries.length === 0) {
           this.buffs.delete(id);
           this.syncBuffSource(id);
+          if (!/^(golem_|skel_|swarm_symbiosis_veil|totem_grounded_ward|beast_stance_boon|radiant_standard|desperate_clarity|juggernaut_momentum|oppressive_presence|cornered_frenzy)/.test(id)) {
+            this.buffExpiredSince = true;
+          }
         } else if (moved) {
           buff.stacks = buff.expiries.length;
           buff.remaining = Math.max(...buff.expiries);
@@ -4322,6 +4325,9 @@ export class Actor {
       if (buff.remaining <= 0) {
         this.buffs.delete(id);
         this.syncBuffSource(id);
+        if (!/^(golem_|skel_|swarm_symbiosis_veil|totem_grounded_ward|beast_stance_boon|radiant_standard|desperate_clarity|juggernaut_momentum|oppressive_presence|cornered_frenzy)/.test(id)) {
+          this.buffExpiredSince = true;
+        }
       }
     }
 
@@ -4345,7 +4351,7 @@ export class Actor {
       } else s.remaining -= statusDt;
       if (s.dps > 0) {
         const sdef = STATUS_DEFS[s.id];
-        const key = sdef?.dotType ?? 'untyped';
+        const key = sdef?.dotType ?? (s.rupture ? sdef?.armedTickType : undefined) ?? 'untyped';
         // DPS CURVES (Curse-of-Agony ramps, dying tapers): the tick scales
         // 0→2 or 2→0 across the status's span — same flat total either way.
         let curve = 1;
@@ -4630,12 +4636,18 @@ export class Actor {
         }
       }
       const rawToEs = Math.max(0, this.sheet.get('lifeRegenToEs'));
+      const rawToWard = Math.max(0, this.sheet.get('lifeRegenToWard'));
       const divToEs = Math.min(1, rawToEs);
+      const divToWard = Math.min(Math.max(0, 1 - divToEs), rawToWard);
       // Life fills only to the CEILING (overdrive debt borrows from the
       // top) — and regeneration is HEALING: seared wounds slow it too.
       // Beyond 100% lifeRegenToEs (e.g., Soul Battery + Covenant of Recovery),
       // life stops receiving regen while ES scales above 100% cleanly!
-      this.healBy(regen * (1 - divToEs) * dt, true);
+      this.healBy(regen * (1 - divToEs - divToWard) * dt, true);
+      if (rawToWard > 0 && regen > 0) {
+        const wGain = regen * rawToWard * dt;
+        if (wGain > 0 && this.ward < maxLife) this.gainWard(Math.min(wGain, maxLife - this.ward));
+      }
       this.mana = Math.min(maxMana, this.mana + manaRegen * dt);
 
       // OVERDRIVE repayment: each lane melts its debt once the breather

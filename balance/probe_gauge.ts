@@ -41,7 +41,8 @@ import {
   gaugeSpend, gaugeTick,
 } from '../src/engine/gauge';
 import { ULT_QA } from '../src/engine/ultimates';
-import { makeSkillInstance, treeNodeRefusal, type SkillInstance } from '../src/engine/skills';
+import { bandPointsAt, makeSkillInstance, MAX_SKILL_LEVEL, treeNodeRefusal, validTreeNodes, type SkillInstance } from '../src/engine/skills';
+import { treeGraph } from '../src/engine/skilltree';
 import { mod } from '../src/engine/stats';
 import { CHARGE_DEFS } from '../src/engine/charges';
 import { SKILLS } from '../src/data/skills';
@@ -267,13 +268,18 @@ const slay = (w: World, z: Actor): boolean => {
   const w = makeSimWorld('warrior', 23);
   const p = w.player;
   feed(p); p.sheet.setBase('accuracy', 5000);
-  const zs = [spawn(w, 'zombie', 1, p.pos.x + 150, p.pos.y, 900), spawn(w, 'zombie', 1, p.pos.x - 230, p.pos.y + 40, 900)];
+  const bell = makeSkillInstance(SKILLS.doom_bell, 1, 2);
+  if (bell.def.delivery.type !== 'nova') throw Error('Doom Bell requires a nova footprint');
+  const reach = bell.def.delivery.radius;
+  const zs = [spawn(w, 'zombie', 1, p.pos.x + reach * .5, p.pos.y, 900), spawn(w, 'zombie', 1, p.pos.x - reach * .8, p.pos.y, 900)];
+  const outside = spawn(w, 'zombie', 1, p.pos.x, p.pos.y + reach * 1.4, 900);
   const life0 = zs[0].life + zs[1].life;
-  check('bell: the cast is accepted', w.useSkill(p, makeSkillInstance(SKILLS.doom_bell, 1, 2), vec(p.pos.x, p.pos.y)) === true);
+  check('bell: the cast is accepted', w.useSkill(p, bell, vec(p.pos.x, p.pos.y)) === true);
   step(w, secs(0.75));
   check('bell: both inside the ring are stunned and wounded',
-    zs.every(z => z.statuses.some(s => s.id === 'stun')) && zs[0].life + zs[1].life < life0 - 20,
+    zs.every(z => z.life < 900 && z.statuses.some(s => s.id === 'stun')) && zs[0].life + zs[1].life < life0 - 20,
     `life ${life0.toFixed(0)} -> ${(zs[0].life + zs[1].life).toFixed(0)}`);
+  check('bell: the body beyond the warning is spared', outside.life === 900 && !outside.statuses.some(s => s.id === 'stun'));
 }
 {
   // Last Rites — the low-life license
@@ -393,10 +399,20 @@ const slay = (w: World, z: Actor): boolean => {
   w.pickTreeNode('grave_tide', 'gt_grave_court');
   check('tree: a branch rung spends and seals its rival',
     (tide.treeNodes ?? []).includes('gt_grave_court') && treeNodeRefusal(tide, 'gt_unburied') !== null);
+  const budget = bandPointsAt(MAX_SKILL_LEVEL);
   for (const d of Object.values(SKILLS)) {
     if (!d.tree || !d.ultimate) continue;
-    check(`tree census: ${d.id} obeys the exact cover (2 × 3 + neutral)`,
-      (d.tree.branches?.length ?? 0) === 2 && (d.tree.branches ?? []).every(b => b.rungs.length === 3) && !!d.tree.neutral);
+    const g = treeGraph(d);
+    const sugarOk = (d.tree.branches?.length ?? 0) === 2
+      && (d.tree.branches ?? []).every(b => b.rungs.length === 3) && !!d.tree.neutral;
+    const limbSet = new Set((g?.limbs ?? []).flatMap(b => b.rungs.map(n => n.id)));
+    const free = (g?.order ?? []).filter(id => !limbSet.has(id));
+    const graphOk = !!g && g.limbs.length === 2 && g.limbs.every(limb => {
+      const all = [...limb.rungs.map(n => n.id), ...free];
+      for (const id of [...all]) for (let r = 1; r < (g.nodes.get(id)?.ranks ?? 1); r++) all.push(id);
+      return (validTreeNodes(d, all, undefined, { quiet: true })?.length ?? 0) >= budget;
+    });
+    check(`tree census: ${d.id} obeys the exact cover (2 limbs + neutral/passive)`, sugarOk || graphOk);
   }
 }
 

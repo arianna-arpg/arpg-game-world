@@ -540,6 +540,8 @@ const step = (secs: number): void => {
     // The bond is worn BENEFICIARY-side: the MATRON reads held while a
     // weaver stands in reach, and the drawn rope runs to that weaver —
     // cut the court out from under her is the kill order.
+    // Isolate the chosen anchor from other valid weavers in the seeded court.
+    for (const other of weavers.slice(1)) other.pos = vec(matron.pos.x + 1000, matron.pos.y);
     weavers[0].pos = vec(matron.pos.x + 60, matron.pos.y);
     step(1.2);
     check('G9 the silk rope is REAL (the matron hangs on her court)',

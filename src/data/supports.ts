@@ -375,7 +375,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   packed_workshop: {
     id: 'packed_workshop', name: 'Packed Workshop',
     description: 'Grants the Reposition command (Shift + art key), moving the nearest active totem or sentry from the inscribed art within 600 units to a new location while preserving its health and remaining duration. Reposition costs 6 mana and has a 4-second cooldown. Inscribed constructs have 15% less duration.',
-    color: '#c6ad80', requiresMechanisms: ['periodicConstruct'],
+    color: '#c6ad80', requiresMechanisms: ['movableWorkshop'],
     dropTags: ['totem'],
     meta: { skillId: 'relocate_workshop', label: 'Reposition' },
     mods: [mod('effectDuration', 'more', -0.15)],

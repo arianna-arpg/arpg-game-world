@@ -5362,6 +5362,9 @@ export function treeAuraOverrideErrors(def: SkillDef, node: SkillTreeNode): stri
   return errors;
 }
 
+export const TREE_OVER_KEYS: ReadonlySet<string> = new Set(['arcDeg', 'spreadDeg', 'channel', 'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand', 'telluric', 'telluricCommand', 'caparison', 'caparisonCommand', 'summon', 'tags', 'chargeCost', 'ground', 'storm', 'carom', 'dash', 'projectile', 'blink', 'cone', 'chargeUp', 'weaveRunes', 'shedRemnants', 'contagion', 'discharge', 'guard', 'comboChain', 'auraDelivery', 'shatterStatus', 'followUp', 'gate', 'costScaling', 'chrono', 'fuse', 'empower', 'pool', 'overcharge', 'amalgam', 'shapeshift', 'ironWard', 'litePour', 'rupture', 'spawnCorpse', 'detonateMinions', 'conjure', 'vent', 'grabThrow', 'poiseReap', 'castCycle', 'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation']);
+export const TREE_OVER_CHANNEL_KEYS: ReadonlySet<string> = new Set(['ramp', 'rampAoe', 'rampMove', 'move', 'moveFactor', 'turnRate', 'interval', 'maxHold', 'persist', 'brim', 'release']);
+export const TREE_SUMMON_KEYS: ReadonlySet<string> = new Set(['frame', 'arts', 'cohort', 'count', 'maxActive', 'capacityMultiple', 'duration', 'replenish', 'monsterId', 'pool', 'selectPool', 'crewSkills', 'crewAuras', 'crewMods', 'escort', 'shell', 'crewRules', 'crewInherit', 'crewOnDeath', 'devour', 'placeAt', 'strikeRelease', 'channelFormation', 'channelFormationRelease']);
 export const CONSTRUCT_TREE_KEYS = ['castSkillId', 'range', 'duration', 'maxActive', 'life', 'placeRange', 'domeRadius', 'domeSlow', 'domeMode', 'interval', 'follows', 'ring', 'wallSegments', 'breakable', 'deathBurst', 'fx', 'echo', 'taunt'] as const;
 export const GROUND_TREE_KEYS = ['follow', 'domain', 'pulse', 'radius', 'lingerDuration', 'tickInterval', 'pull', 'pullRadius'] as const;
 export const PROJECTILE_TREE_KEYS = ['speed', 'radius', 'range', 'pierce', 'count', 'spreadDeg', 'fire', 'salvoInterval', 'volleySpacing', 'ring', 'duration', 'forks', 'returns', 'rehit', 'explode', 'plantOnLand', 'zap', 'endZone', 'sequel', 'trajectory'] as const;
@@ -7039,6 +7042,10 @@ export const CHILD_GRANTING_FLIGHT_STATS: readonly string[] = [
 export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: string, asking?: SupportDef) => boolean> = {
   /** Autonomous aimed casters whose action clocks inherit constructCastRate.
    * Single-use traps, event-driven relics and passive domes cannot benefit. */
+  movableWorkshop: inst => {
+    const d = instanceDelivery(inst);
+    return d.type === 'construct' && ['totem', 'sentry'].includes(d.kind) && !!d.castSkillId;
+  },
   periodicConstruct: inst => {
     const d = instanceDelivery(inst);
     return d.type === 'construct' && (

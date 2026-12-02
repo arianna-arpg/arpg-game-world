@@ -1,3 +1,4 @@
+import { TREE_OVER_KEYS, TREE_OVER_CHANNEL_KEYS, TREE_SUMMON_KEYS } from '../engine/skills';
 import { frameErrors } from '../engine/frameSpec';
 import { summonArtIds } from '../engine/summonArtsSpec';
 import { deviceTriggerErrors } from '../engine/groundDevices';
@@ -3422,9 +3423,6 @@ export function validateContent(): void {
   // validatePassiveChoices warn-degrade idiom). Monster tree PINS resolve
   // against the kit's own defs.
   {
-    const OVER_KEYS = new Set(['arcDeg', 'spreadDeg', 'channel', 'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand', 'telluric', 'telluricCommand', 'caparison', 'caparisonCommand', 'summon', 'tags', 'chargeCost', 'ground', 'storm', 'carom', 'dash', 'projectile', 'blink', 'cone', 'chargeUp', 'weaveRunes', 'shedRemnants', 'contagion', 'discharge', 'guard', 'comboChain', 'auraDelivery', 'shatterStatus', 'followUp', 'gate', 'costScaling', 'chrono', 'fuse', 'empower', 'pool', 'overcharge', 'amalgam', 'shapeshift', 'ironWard', 'litePour', 'rupture', 'spawnCorpse', 'detonateMinions', 'conjure', 'vent', 'grabThrow', 'poiseReap', 'castCycle', 'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation']);
-    const SUMMON_KEYS = new Set(['frame', 'arts', 'cohort', 'count', 'maxActive', 'capacityMultiple', 'duration', 'replenish', 'monsterId', 'pool', 'selectPool', 'crewSkills', 'crewAuras', 'crewMods', 'escort', 'shell', 'crewRules', 'crewInherit', 'crewOnDeath', 'devour', 'placeAt', 'strikeRelease', 'channelFormation', 'channelFormationRelease']);
-    const OVER_CHANNEL_KEYS = new Set(['ramp', 'rampAoe', 'rampMove', 'move', 'moveFactor', 'turnRate', 'interval', 'maxHold', 'persist', 'brim', 'release']);
     const KINDS = new Set(['minor', 'major', 'keystone']);
     const budget = bandPointsAt(MAX_SKILL_LEVEL);
     for (const def of Object.values(SKILLS)) {
@@ -3495,10 +3493,10 @@ export function validateContent(): void {
           }
         }
         for (const k of Object.keys(n.over ?? {})) {
-          if (!OVER_KEYS.has(k)) warn(`${at}/${n.id}: over.${k} is off the audited whitelist`);
+          if (!TREE_OVER_KEYS.has(k)) warn(`${at}/${n.id}: over.${k} is off the audited whitelist`);
         }
         for (const k of Object.keys(n.over?.channel ?? {})) {
-          if (!OVER_CHANNEL_KEYS.has(k)) warn(`${at}/${n.id}: over.channel.${k} is off the audited whitelist`);
+          if (!TREE_OVER_CHANNEL_KEYS.has(k)) warn(`${at}/${n.id}: over.channel.${k} is off the audited whitelist`);
         }
         if(n.over?.summon?.frame)for(const error of frameErrors(n.over.summon.frame,id=>!!SKILLS[id],id=>!!MONSTERS[id]))warn(at+'/'+n.id+': '+error);
         const treeChargeCost = n.over?.chargeCost;
@@ -3699,7 +3697,7 @@ export function validateContent(): void {
           }
         }
         if (summonTree) {
-          for (const k of Object.keys(summonTree)) if (!SUMMON_KEYS.has(k)) warn(`${at}/${n.id}: summon.${k} is off the audited whitelist`);
+          for (const k of Object.keys(summonTree)) if (!TREE_SUMMON_KEYS.has(k)) warn(`${at}/${n.id}: summon.${k} is off the audited whitelist`);
           if (def.delivery.type !== 'summon') warn(`${at}/${n.id}: summon overrides require a summon delivery`);
           else checkSummonContract(`${at}/${n.id}`, { ...def.delivery, ...summonTree });
           for (const k of ['count', 'maxActive', 'duration'] as const) {

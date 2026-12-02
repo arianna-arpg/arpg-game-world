@@ -3,9 +3,9 @@
 export interface BeastFamily { id: string; name: string; skillId: string; members: string[] }
 const family = (id: string, name: string, members: string): BeastFamily => ({ id, name, skillId: `beast_${id}_art`, members: members.split(' ') });
 export const BEAST_FAMILIES: BeastFamily[] = [
-  family('hound', 'Hounds', 'barrow_hound plains_wolf shepherds_hound den_matron den_whelp dire_wolf moon_howler gravemaw_hound warg red_fox pan_jackal cinder_jackal gloam_courser'),
+  family('hound', 'Hounds', 'ult_primeval_alpha barrow_hound plains_wolf shepherds_hound den_matron den_whelp dire_wolf moon_howler gravemaw_hound warg red_fox pan_jackal cinder_jackal gloam_courser'),
   family('cat', 'Stalking Cats', 'emerald_prowler lynx manor_mouser dust_pard larder_pard dust_lion crag_lynx'),
-  family('horn', 'Horned Beasts', 'bone_steed migration_aurochs migration_tusker taiga_elk feral_aurochs the_bellwether broken_ewe wool_sheep plow_ox sounder_boar siegeback_aurochs roe_deer salt_ibex pale_hart maze_bull great_aurochs veld_oryx sod_boar white_hart'),
+  family('horn', 'Horned Beasts', 'ult_mammoth_matriarch bone_steed migration_aurochs migration_tusker taiga_elk feral_aurochs the_bellwether broken_ewe wool_sheep plow_ox sounder_boar siegeback_aurochs roe_deer salt_ibex pale_hart maze_bull great_aurochs veld_oryx sod_boar white_hart'),
   family('brute', 'Great Beasts', 'pit_mauler charnel_glutton yeti yeti_alpha rimeclad_elder tideheart_matron drumclaw_patriarch prismbrock_matriarch scald_basker terrace_warden geysermaw scald_wallower'),
   family('raptor', 'Raptors', 'dune_vulture bloodwing bloodwing_nest gore_hawk carrion_crow magpie_snatch magpie_shrikeblade the_magpie_king carrion_shrike shrike_juggler snow_owl steppe_harrier peak_roc'),
   family('bird', 'Winged Beasts', 'bog_heron feral_hen dooryard_hen greylag_goose ptarmigan woodgrouse crag_chorister dust_quail tomb_dove strand_piper harbor_gull gorge_swift gleam_dove zephyr_darter scald_gull'),

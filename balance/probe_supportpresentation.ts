@@ -14,7 +14,7 @@ import { makeSkillGem, type SkillInstance } from '../src/engine/skills';
 import { mod } from '../src/engine/stats';
 import type { Actor } from '../src/engine/actor';
 import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
-import { SUPPORT_ICON_CATALOG } from '../src/render/supportIconCatalog';
+import { ENGRAVED_SUPPORT_FACES, SUPPORT_ICON_CATALOG } from '../src/render/supportIconCatalog';
 import { skillIconKey, supportIconFace, SKILL_ICONS } from '../src/render/skillIcons';
 import { useChargeSupport } from '../src/engine/skills';
 import { socketExample, counterExamples, slotFitExamples } from '../scripts/hotbar-study/socketExample';
@@ -35,8 +35,10 @@ for (const id of ['riposte','verdict']) {
   assert.equal(CHARGE_DEFS[id].hud,'slot');
   assert.ok(!capacityAffixes.includes('fount_cap_'+id),'A command counter alone cannot introduce an equipment roll');
 }
-assert.deepEqual(paintings.map(p=>p.id).sort(),defs.map(d=>d.id).sort());
-assert.equal(new Set(paintings.map(p=>p.imageSha256)).size,defs.length,'each support has its own selected painting');
+const coveredFaces = new Set([...paintings.map(p=>p.id), ...Object.keys(ENGRAVED_SUPPORT_FACES)]);
+assert.deepEqual([...coveredFaces].sort(),defs.map(d=>d.id).sort(),'every support has its selected painting or an explicitly authored engraving');
+assert.equal(new Set(paintings.map(p=>p.id)).size,paintings.length,'one selected painting per painted support');
+assert.equal(new Set(paintings.map(p=>p.imageSha256)).size,paintings.length,'each painted support has its own selected painting');
 for(const p of paintings)
   assert.equal(createHash('sha256').update(readFileSync('site/'+p.src)).digest('hex'),p.imageSha256,p.id);
 assert.deepEqual(Object.keys(SUPPORT_ICON_CATALOG).sort(),defs.map(d=>d.id).sort(),'every socket has its own engraving');
@@ -295,4 +297,4 @@ reflex.sockets[0]=socket;
 assert.ok(!supportMarks(w,actor,reflex)[0].roles?.includes('cooldown'));
 socket.level=2;
 assert.ok(supportMarks(w,actor,reflex)[0].roles?.includes('cooldown'));
-console.log('PASS '+defs.length+' unique verified paintings, '+seen.size+' mechanic categories, '+multi+' multi-role supports; native hit, recipient, source, expiry, co-op and narrow rail.');
+console.log('PASS '+paintings.length+' unique verified paintings, '+Object.keys(ENGRAVED_SUPPORT_FACES).length+' authored engraving faces, '+seen.size+' mechanic categories, '+multi+' multi-role supports; native hit, recipient, source, expiry, co-op and narrow rail.');
