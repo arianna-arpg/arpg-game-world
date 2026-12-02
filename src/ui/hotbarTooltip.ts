@@ -3,6 +3,7 @@ import type { Actor } from '../engine/actor';
 import type { SkillInstance } from '../engine/skills';
 import type { World } from '../engine/world';
 import { OrbReadout, type GuardDial, type HudOrb, type OrbReadoutKey } from './orbReadout';
+import { inspectionGestureHeld, onInspectionChange } from './inspectionMode';
 import { TIP_CFG, type TooltipContent } from './tooltip';
 
 interface HudRect { x: number; y: number; w: number; h: number; tooltipY?: number }
@@ -28,6 +29,7 @@ export class HotbarTooltip {
   private revealAt = 0;
   private refreshAt = 0;
   private html = '';
+  private wasInspecting = false;
   private isPlaced = false;
   private placedX = NaN;
   private placedY = NaN;
@@ -85,6 +87,7 @@ export class HotbarTooltip {
     canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('pointercancel', leave);
     window.addEventListener('blur', leave);
+    onInspectionChange(() => { this.refreshAt = 0; });
     document.addEventListener('visibilitychange', () => this.syncPlayState());
     this.reducedMotion.addEventListener('change', () => {
       this.scrollKey = '';
@@ -218,6 +221,7 @@ export class HotbarTooltip {
     this.target = null;
     this.orbReadout = undefined;
     this.html = '';
+    this.wasInspecting = false;
     this.isPlaced = false;
   }
 
@@ -277,6 +281,9 @@ export class HotbarTooltip {
       this.orbReadout.update(actor, world);
     } else if (skill && now >= this.refreshAt) {
       this.refreshAt = now + TIP_CFG.liveRefreshMs;
+      const inspecting = inspectionGestureHeld();
+      const modeSwitched = inspecting !== this.wasInspecting;
+      this.wasInspecting = inspecting;
       const content = this.describe(actor, skill);
       const titleHtml = content.title ?? '';
       const bodyHtml = `<div class="tt-desc">${content.description}</div>`
@@ -284,7 +291,7 @@ export class HotbarTooltip {
       const html = `${titleHtml}\n${bodyHtml}`;
       const wantWide = !!content.wide;
       if (html !== this.html || this.card.classList.contains('tt-wide') !== wantWide) {
-        const opening = !this.html;
+        const opening = !this.html || modeSwitched;
         const prevCycleRatio = !opening && this.scrollAnim && this.scrollDuration > 0 && typeof this.scrollAnim.currentTime === 'number'
           ? (this.scrollAnim.currentTime % this.scrollDuration) / this.scrollDuration : 0;
         const prevTop = !opening && this.manualScroll ? this.scrollBody.scrollTop : 0;

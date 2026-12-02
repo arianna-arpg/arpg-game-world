@@ -69,7 +69,7 @@ CONTAINER_DEFS.forEach((c, i) => registerMenuEntry({
   ...sealed('inventory'),
 }));
 registerMenuEntry({
-  id: 'skills', label: 'Arts', icon: 'tree', group: 'hero', verb: 'skills', bind: 'panelSkills', order: 0.5,
+  id: 'skills', label: 'Arts', icon: 'tree', group: 'hero', verb: 'skills', order: 0.5,
   blurb: 'Your learned arts and Memory Essences.',
   ...sealed('inventory'),
 });

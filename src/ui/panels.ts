@@ -752,8 +752,7 @@ export class UI {
     bindItemTooltips: (el) => bindTooltips(el, (t, ext) =>
       t.dataset.tip === 'item' ? this.itemTooltip(Number(t.dataset.itemUid), ext, this.panelSeat(this.inventory), null) : null,
     { extend: true }),
-    padLock: (ev) => ev.button === 0 && ev.pointerId === PAD_POINTER_ID
-      && this.getSettings().padBinds.itemLock === PAD_CFG.pointer.confirm,
+    padLock: (ev) => ev.button === 0 && ev.pointerId === PAD_POINTER_ID,
     beginLockHold: (ev, uid, pad) => this.beginLockHold(ev, uid, this.panelSeatIds.get(this.inventory), pad),
   });
   private get skillsOpen(): boolean { return this.inventoryPages.isOpen('skills'); }
@@ -974,8 +973,6 @@ export class UI {
     if (this.salvageOpen) this.refreshSalvage();
     if (this.vendorOpen) this.refreshVendor();
   });
-  private itemHoldKeyDown = false;
-  private itemHoldPointer = { x: 0, y: 0 };
   /** THE BAG SORT's last press: the lit glyph and its direction — pressing
    *  the lit mode again flips it. Panel state, never saved (the bag's cells
    *  are the truth; this only says what the NEXT press will do). */
@@ -1084,7 +1081,6 @@ export class UI {
     });
     this.portalButton = new PortalButton(this.getWorld, this.getSettings,
       () => this.menuBar.buttonRect(), () => this.menuBar.controls);
-    window.addEventListener('pointermove', ev => { this.itemHoldPointer = { x: ev.clientX, y: ev.clientY }; });
     // Tooltips: bound ONCE on the stable panel containers (delegation survives
     // their innerHTML re-renders); content is read from live data each hover.
     bindTooltips(this.charSheet, (el, ext) =>
@@ -2007,8 +2003,9 @@ export class UI {
     if (this.inventoryPages.isIndependent('passives', seatId)) this.closeTree();
     const owned = (el: HTMLElement): boolean =>
       (this.panelSeatIds.get(el) ?? this.getWorld().localSeat.id) === seatId;
-    if (this.charSheetOpen && owned(this.charSheet)) this.toggleCharSheet(seatId);
+    // Hide the parent before closing enrolled pages so every development page keeps its session membership.
     if (this.inventoryOpen && owned(this.inventory)) this.toggleInventory(seatId);
+    if (this.charSheetOpen && owned(this.charSheet)) this.toggleCharSheet(seatId);
     if (this.mapOpen && owned(this.worldMap)) this.toggleMap();
     if (this.vendorOpen && owned(this.vendorMenu)) this.closeVendor();
     if (this.salvageOpen && owned(this.salvageMenu)) this.closeSalvage();
@@ -2974,7 +2971,7 @@ export class UI {
 
   /** The bar may seat a granted or borrowed skill outside the inventory's learned book. */
   hotbarSkillTooltip(actor: Actor, inst: SkillInstance): TooltipContent {
-    const extended = this.getSettings().tooltipDetail === 'full';
+    const extended = this.getSettings().tooltipDetail === 'full' || inspectionGestureHeld();
     const world = this.getWorld();
     const seat = world.seats.find(s => world.seatHero(s) === actor || s.actor === actor);
     const card = this.equippedSkillTooltip(actor, inst, extended, false, seat);
@@ -5750,8 +5747,7 @@ export class UI {
     // never double as a lift. (The pad has no second button here, so a
     // pouch's Recall still has no pad door — named, not solved.)
     q<HTMLElement>('[data-lock-uid]').forEach(el => el.addEventListener('pointerdown', ev => {
-      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID
-        && this.getSettings().padBinds.itemLock === PAD_CFG.pointer.confirm;
+      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID;
       if ((ev.button !== 2 && !pad) || dndCarried()) return;
       const uid = Number(el.dataset.lockUid);
       const it = findCarried(seatMeta(), uid)?.item; // bag, doll, or a side board
@@ -5928,37 +5924,17 @@ export class UI {
 
   /** THE LOCK GESTURE, spoken once (2026-09-11, her ask: the bag, the
    *  bench, the counter and every tooltip name it the same way, and never
-   *  stale). The held right-click is the mouse's fixed gesture (button 2 in
-   *  the hold's own wiring); the keyboard bind (itemLock, rebindable) and —
-   *  with a pad connected — its pad bind read LIVE off Settings, so a
-   *  rebinding rewrites every line that names it. Plain text; lockHintHtml
-   *  is the bag's bolded form. */
+   *  stale). Mouse uses held right-click; controller pointer uses held Ⓐ. */
   lockGestureText(): string {
-    const s = this.getSettings();
     const alts: string[] = [];
-    if (s.keybinds.itemLock) alts.push(keyDisplay(s.keybinds.itemLock));
-    if (connectedPadIndices().length > 0 && s.padBinds.itemLock) alts.push(padDisplay(s.padBinds.itemLock));
+    if (connectedPadIndices().length > 0) alts.push(`hold ${padDisplay(PAD_CFG.pointer.confirm)}`);
     return `hold right-click${alts.length ? ` / ${alts.join(' / ')}` : ''}`;
   }
 
-  /** "hold right-click / L: lock 🔒" — the bag's wording, worn by the bench
+  /** "hold right-click: lock 🔒" — the bag's wording, worn by the bench
    *  and the counter too (a reserve IS a lock on the shelf's slot). */
   lockHintHtml(): string {
     return `<b>${esc(this.lockGestureText())}</b>: lock 🔒`;
-  }
-
-  /** Bindable held key/button, sharing the right-click timer. CSS pixels. */
-  itemLockInput(down: boolean, point = this.itemHoldPointer): void {
-    if (down === this.itemHoldKeyDown) return;
-    this.itemHoldKeyDown = down;
-    if (!down) { this.itemHold.end(); return; }
-    if (dndCarried() || this.escapeMenuOpen || this.armedRebind || !this.uiBlocking()) return;
-    if (document.activeElement?.matches('input,textarea,[contenteditable="true"]')) return;
-    const el = document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>('[data-lock-uid],[data-vhold]');
-    if (!el) return;
-    const target = el.dataset.vhold ? this.vendorHoldTarget(el)
-      : this.lockTarget(Number(el.dataset.lockUid), this.panelSeatIds.get(this.inventory));
-    if (target) this.itemHold.begin(target, point.x, point.y, false, true);
   }
 
   // --- THE LANDING LAW + THE FOOTPRINT GHOST (installGearDnd) ---------------
@@ -8123,8 +8099,7 @@ export class UI {
     // in co-op; the client's optimistic repaint self-heals off the snapshot).
     // The shared hold consumes controller clicks after firing.
     q<HTMLElement>('[data-vhold]').forEach(el => el.addEventListener('pointerdown', ev => {
-      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID
-        && this.getSettings().padBinds.itemLock === PAD_CFG.pointer.confirm;
+      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID;
       if ((ev.button !== 2 && !pad) || dndCarried()) return;
       const target = this.vendorHoldTarget(el); if (!target) return;
       if (!pad) { ev.preventDefault(); ev.stopPropagation(); }
@@ -14715,10 +14690,14 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         };
         this.armPadCapture?.(capture);
         const onKey = (e: KeyboardEvent): void => {
-          if (e.key !== 'Escape') return;
+          if (e.key !== 'Escape' && e.key !== 'Delete' && e.key !== 'Backspace') return;
           e.preventDefault();
           e.stopImmediatePropagation();
           this.disarmRebind();
+          if (e.key === 'Delete' || e.key === 'Backspace') {
+            this.getSettings().padBinds[action] = '';
+            this.saveSettings();
+          }
           this.renderOptions(root, onBack);
         };
         this.armedRebind = onKey;
@@ -14736,7 +14715,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           if (e.key !== 'Escape') {
             const binds = this.getSettings().keybinds;
             const action = btn.dataset.rebind as ActionId;
-            const nk = action === 'focusItemTooltip' && e.key === 'Delete' ? '' : e.key.toLowerCase();
+            const nk = action === 'inspectTooltips' && (e.key === 'Delete' || e.key === 'Backspace') ? '' : e.key.toLowerCase();
             // SWAP-ON-CONFLICT: one key must drive ONE action. justPressed()
             // is consumed by the first checker each frame, so a silent
             // duplicate leaves the second action unreachable (bind the char

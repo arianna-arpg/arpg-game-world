@@ -19,7 +19,7 @@
 import { nearestTreeTarget } from './treeProximity';
 import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { clearTooltipInspection } from './inspectableTooltips';
-import { inspectionEnabled, matchesItemInspectionKey, keyboardInspection, onInspectionChange, syncInspectHost } from './inspectionMode';
+import { inspectionEnabled, inspectionGestureHeld, matchesItemInspectionKey, keyboardInspection, onInspectionChange, syncInspectHost } from './inspectionMode';
 import { enableTooltipMove, type TooltipPosition } from './tooltipMove';
 
 const TIP_TARGET = '[data-tip], [data-ui-hint]';
@@ -292,8 +292,11 @@ export function installTooltipHints(root: HTMLElement = document.body): void {
   observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
   bindTooltips(root, () => null);
   root.addEventListener('keydown',event => {
-    if (heldCard || !matchesItemInspectionKey(event) || activeAnchor?.dataset.tip !== 'item' || !activeAnchor.matches(':hover')) return;
+    if (heldCard || !activeAnchor?.matches(':hover')) return;
     if ((event.target as Element).closest('input,select,textarea,#tooltip,.inspection-tooltip,[data-tip="item"]')) return;
+    const isTabInspect = event.key === 'Tab' && !event.shiftKey && inspectionEnabled();
+    const isItemInspect = matchesItemInspectionKey(event) && activeAnchor.dataset.tip === 'item';
+    if (!isTabInspect && !isItemInspect) return;
     focusItemDetails(event);
   });
 }
@@ -614,7 +617,7 @@ export function bindTooltips(
           hide();
           return;
         }
-        const extended = !!opts?.extend && tooltipDetail() === 'full';
+        const extended = !!opts?.extend && (tooltipDetail() === 'full' || inspectionGestureHeld());
         const nextContent = getContent(el, extended);
         if (!nextContent) {
           hide();
@@ -696,7 +699,7 @@ export function bindTooltips(
     if (heldCard && (activeTooltipOwner !== owner || cur !== el)) return;
     if (isOpenSelectHint(el)) { hide(); return; }
     if (el !== cur || activeTooltipOwner !== owner) {
-      const extended = !!opts?.extend && tooltipDetail() === 'full';
+      const extended = !!opts?.extend && (tooltipDetail() === 'full' || inspectionGestureHeld());
       const hint = el.dataset.uiHint;
       const c = el.dataset.tip ? getContent(el, extended)
         : hint ? { description: hintEscape(hint).replace(/\n/g, '<br>') } : getContent(el, extended);

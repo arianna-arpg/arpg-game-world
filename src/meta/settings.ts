@@ -36,13 +36,13 @@ export const SETTINGS_SCHEMA_VERSION = 1;
 export type ActionId =
   | 'moveUp' | 'moveDown' | 'moveLeft' | 'moveRight'
   | 'skillSlot2' | 'skillSlot3' | 'skillSlot4' | 'skillSlot5' | 'skillSlot6' | 'skillSlot7'
-  | 'metaModifier' | 'pickup' | 'inspectTooltips' | 'focusItemTooltip'
-  | 'panelChar' | 'panelTree' | 'panelSkills' | 'panelMap' | 'panelInv'
-  | 'panelMenu' | 'townPortal' | 'itemLock' | 'companionStance' | 'dialogueAdvance';
+  | 'metaModifier' | 'pickup' | 'inspectTooltips'
+  | 'panelChar' | 'panelTree' | 'panelMap' | 'panelInv'
+  | 'panelMenu' | 'townPortal' | 'companionStance';
 
 /** Pad-bindable actions: everything the keyboard binds, PLUS bar slots 0/1
  *  (fixed to LMB/RMB on mouse, free to live on any button on a pad). */
-export type PadActionId = Exclude<ActionId, 'focusItemTooltip'> | 'skillSlot0' | 'skillSlot1';
+export type PadActionId = ActionId | 'skillSlot0' | 'skillSlot1';
 
 /** The player-tunable controller feel — persisted; PAD_CFG holds the engine
  *  defaults these start from (and the internals players never need). */
@@ -377,28 +377,23 @@ export const DEFAULT_KEYBINDS: Record<ActionId, string> = {
   moveUp: 'w', moveDown: 's', moveLeft: 'a', moveRight: 'd',
   skillSlot2: '1', skillSlot3: '2', skillSlot4: '3',
   skillSlot5: '4', skillSlot6: '5', skillSlot7: '6',
-  metaModifier: 'shift', pickup: 'f', inspectTooltips: 'alt', focusItemTooltip: '',
-  // Page shortcuts select within Inventory. Skills ships unbound.
-  panelChar: 'c', panelTree: 'p', panelSkills: '', panelMap: 'm', panelInv: 'i',
+  metaModifier: 'shift', pickup: 'f', inspectTooltips: 'alt',
+  // Page shortcuts select within Inventory.
+  panelChar: 'c', panelTree: 'p', panelMap: 'm', panelInv: 'i',
   // THE MENU BAR (ui/menubar.ts): the tray of every page — Tab, the
   // MMO habit; the folio's Tab walk wins while a book of tabs stands.
   panelMenu: 'tab',
-  townPortal: 't', itemLock: 'l',
+  townPortal: 't',
   // THE COMPANION STANCE (engine/companionStances.ts): cycles every bonded
   // beast's conduct on the bar — the hunter's whistle-and-hand-signal key.
   companionStance: 'x',
-  dialogueAdvance: 'enter',
 };
 
 export const ACTION_IDS = Object.keys(DEFAULT_KEYBINDS) as ActionId[];
 
-/** Menu holds may share combat controls, but not panel/pickup controls
- *  which remain active while browsing. */
-export function bindingContextsOverlap(a: string, b: string): boolean {
-  if (a === 'inspectTooltips' || b === 'inspectTooltips' || a === 'focusItemTooltip' || b === 'focusItemTooltip') return true;
-  if (a === 'dialogueAdvance' || b === 'dialogueAdvance') return false;
-  const other = a === 'itemLock' ? b : b === 'itemLock' ? a : null;
-  return !other || !/^(skillSlot\d+|moveUp|moveDown|moveLeft|moveRight|townPortal|companionStance)$/.test(other);
+/** Every remaining rebindable action shares the global input context. */
+export function bindingContextsOverlap(_a: string, _b: string): boolean {
+  return true;
 }
 
 /** A shared contextual key may have several owners. Move each conflicting owner
@@ -424,11 +419,10 @@ export const DEFAULT_PAD_BINDS: Record<PadActionId, string> = {
   skillSlot2: 'pad:a', skillSlot3: 'pad:b', skillSlot4: 'pad:x', skillSlot5: 'pad:y',
   skillSlot6: 'pad:rb', skillSlot7: 'pad:lb',
   metaModifier: 'pad:select', pickup: 'pad:r3', inspectTooltips: '',
-  panelChar: 'pad:up', panelTree: 'pad:right', panelSkills: '', panelMap: 'pad:left', panelInv: 'pad:down',
+  panelChar: 'pad:up', panelTree: 'pad:right', panelMap: 'pad:left', panelInv: 'pad:down',
   panelMenu: 'pad:l3',
-  townPortal: '', itemLock: 'pad:a',
+  townPortal: '',
   companionStance: '', // pad buttons are scarce — bindable, ships unbound
-  dialogueAdvance: 'pad:a',
 };
 
 /** Rebind-UI order for the controller section: the bar first (incl. the two
@@ -450,13 +444,12 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   moveUp: 'Move Up', moveDown: 'Move Down', moveLeft: 'Move Left', moveRight: 'Move Right',
   skillSlot2: 'Art 3', skillSlot3: 'Art 4', skillSlot4: 'Art 5',
   skillSlot5: 'Art 6', skillSlot6: 'Art 7', skillSlot7: 'Art 8',
-  metaModifier: 'Meta-Art Modifier', pickup: 'Pick Up Item', inspectTooltips: 'Inspect tooltips (hold)',
-  focusItemTooltip: 'Focus item tooltip',
-  panelChar: 'Character Sheet', panelTree: 'Passive Tree', panelSkills: 'Arts', panelMap: 'World Map',
+  metaModifier: 'Meta-Art Modifier', pickup: 'Pick Up Item',
+  inspectTooltips: 'Inspect Tooltips / Show Loot (hold)',
+  panelChar: 'Character Sheet', panelTree: 'Passive Tree', panelMap: 'World Map',
   panelInv: 'Inventory', panelMenu: 'Menu',
-  townPortal: 'Town Portal', itemLock: 'Hold to Lock / Reserve (menus)',
+  townPortal: 'Town Portal',
   companionStance: 'Companion Stance (cycle)',
-  dialogueAdvance: 'Advance Dialogue',
 };
 
 /** Labels for the pad-only actions; everything else reuses ACTION_LABELS. */
@@ -471,7 +464,7 @@ export const PAD_ACTION_LABELS: Record<PadActionId, string> = {
 const KEY_DISPLAY_NAMES: Record<string, string> = {
   ' ': 'SPACE',
   'arrowup': '↑', 'arrowdown': '↓', 'arrowleft': '←', 'arrowright': '→',
-  'control': 'CTRL', 'escape': 'ESC', 'delete': 'DEL', 'insert': 'INS',
+  'control': 'CTRL', 'escape': 'ESC', 'delete': 'DEL', 'backspace': 'BKSP', 'insert': 'INS',
   'pageup': 'PGUP', 'pagedown': 'PGDN', 'capslock': 'CAPS', 'contextmenu': 'MENU',
 };
 

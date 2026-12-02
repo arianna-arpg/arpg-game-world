@@ -202,41 +202,35 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   await alt(false);move({x:1,y:1});await key('Tab');
   await run(tile=>document.querySelector(tile).focus(),tile);
   const focusIsInItem = () => run(()=>document.activeElement.matches('#tooltip [data-inspect-topic]'));
-  const bind='#escape-menu [data-rebind="focusItemTooltip"]';
-  const tooltipOptions = () => run(()=>{
+  const bind='#escape-menu [data-rebind="inspectTooltips"]';
+  const keyOptions = () => run(()=>{
     const ui=__game.ui;ui.showEscapeMenu();document.getElementById('esc-keys').click();
-    document.querySelector('#escape-menu [data-opttab="interface"]').click();
+    document.querySelector('#escape-menu [data-opttab="controls"]').click();
   });
-  await key('F2'); assert.equal(await focusIsInItem(),false,'F2 starts unassigned');
-  await tooltipOptions();
-  assert.match(await run(s=>document.querySelector(s).textContent,bind),/Unbound/i);
-  move(await point(bind));await wait(180);
-  assert.match(await run(()=>document.querySelector('#tooltip:not(.hidden)')?.textContent),/first linked stat or effect/);
-  await click('#escape-menu [data-opttab="controls"]');
-  assert.equal(await run(s=>!!document.querySelector(s),bind),false);
-  await click('#escape-menu [data-opttab="interface"]');
-  await click(bind);await key('F2');
-  assert.equal(await run(()=>__game.settings().keybinds.focusItemTooltip),'f2');
-  await run(()=>__game.ui.hideEscapeMenu());
-  await run(tile=>document.querySelector(tile).focus(),tile);
   for (const dwell of [0,500]) {
-    await key('F2');
-    assert.ok(await run(()=>document.activeElement.matches('#tooltip [data-inspect-topic]')),'keyboard focus enters item details');
+    await key('Alt');
+    assert.ok(await run(()=>document.activeElement.matches('#tooltip [data-inspect-topic]')),'keyboard focus enters item details via unified Inspect bind');
     await key('Enter');await count(1);await key('Escape');await count(0);
     await wait(dwell);
     assert.ok(await run(()=>document.activeElement.matches('#tooltip:not(.hidden) [data-inspect-topic]')),'the item keeps focus through the pointer crossing delay');
     await key('Escape');
     assert.ok(await run(tile=>document.activeElement.matches(tile),tile),'keyboard returns to the gear tile');
   }
-  await tooltipOptions();await click(bind);await key('Y');
+  await keyOptions();
+  await click('#escape-menu [data-opttab="interface"]');
+  assert.equal(await run(s=>!!document.querySelector(s),bind),false,'Inspect rebind row lives once in Keyboard');
+  assert.equal(await run(()=>!!document.querySelector('#escape-menu [data-rebind="focusItemTooltip"]')),false,'redundant focusItemTooltip bind is retired');
+  await click('#escape-menu [data-opttab="controls"]');
+  await click(bind);await key('Y');
+  assert.equal(await run(()=>__game.settings().keybinds.inspectTooltips),'y');
   await run(()=>{__game.ui.hideEscapeMenu();document.activeElement.blur();});
   move({x:1,y:1});await wait(70);move(await point(tile));await wait(130);
-  await key('F2');assert.equal(await focusIsInItem(),false,'previous binding is released');
   await key('Y');assert.equal(await focusIsInItem(),true,'new binding enters a pointer-hovered item');
   await key('Tab');assert.equal(await focusIsInItem(),true,'Tab moves between item links');
   await key('Escape');
-  await tooltipOptions();await click(bind);await key('Delete');
-  assert.equal(await run(()=>__game.settings().keybinds.focusItemTooltip),'');
+  await keyOptions();await click(bind);await key('Backspace');
+  assert.equal(await run(()=>__game.settings().keybinds.inspectTooltips),'','Backspace unbinds Inspect');
+  await click(bind);await key('Alt');
   await run(()=>__game.ui.hideEscapeMenu());
   await run(lattice=>{
     const ui=__game.ui,seat=__game.world().localSeat;
@@ -249,11 +243,8 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   await click(relay);await count(1);
   await click('.inspection-tooltip '+topic('status/shock'));await count(2);
   await key('Escape');await key('Escape');await count(0);await alt(false);
-  await run(()=>{
-    const ui=__game.ui;ui.showEscapeMenu();document.getElementById('esc-keys').click();
-    document.querySelector('[data-opttab="interface"]').click();
-  });
-  await click('#escape-menu [data-rebind="inspectTooltips"]');
+  await keyOptions();
+  await click(bind);
   await key('J');
   assert.equal(await run(()=>__game.settings().keybinds.inspectTooltips),'j');
   const inspecting = ()=>run(()=>document.documentElement.hasAttribute('data-inspecting'));
@@ -263,7 +254,6 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
     win.webContents.sendInputEvent({type:'keyUp',keyCode});await wait(45);
     assert.equal(await inspecting(),false);
   }
-  await click('#escape-menu [data-opttab="controls"]');
   assert.equal(await run(()=>document.querySelector('#escape-menu [data-rebind="inspectTooltips"]').textContent),'J');
   await click('#escape-menu [data-rebind="inspectTooltips"]');await key('Escape');
   assert.equal(await run(()=>__game.settings().keybinds.inspectTooltips),'j');

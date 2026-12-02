@@ -3012,8 +3012,11 @@ we verify changes.
 - Entry point: `index.html` → `src/main.ts`.
 - Opening progression and item readability: `PROGRESSION` owns the starting
   passive budget (zero; first point on level-up); `render/itemIcons.ts` shares
-  inventory/drop glyphs and support stars, and `engine/bagsort.ts` groups
-  duplicates in adjacent blocks when space permits. Extension notes:
+  inventory/drop glyphs and support stars, `render/groundItems.ts` + `VIS_CFG.drops`
+  own temporary fading ground item pill labels (revealed and reset via the
+  unified `inspectTooltips` bind across keyboard and controller, with rising
+  `'drop'` floaters retired), and `engine/bagsort.ts` groups duplicates in
+  adjacent blocks when space permits. Extension notes:
   `docs/design/item-readability.md`; probe `balance/probe_itemreadability.ts`.
 
 Some data files are very large (`src/data/skills.ts`, `src/engine/world.ts`).

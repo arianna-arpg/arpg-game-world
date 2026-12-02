@@ -6,11 +6,11 @@
 //   B. the PURE LIST LAWS (pushNotice cap + channel default, pruneNotices
 //      aging, notePickup coalesce/clock-refresh/per-seat cap/seat isolation),
 //   C. the LIVE ENGINE (bulletins land in the notice feed and NEVER in the
-//      overhead float lane; drop names mint kind 'drop' standing
-//      FLOAT_CFG.dropNameSec; pickups tag 'pickup' + write coalescing feed
-//      rows; essence pays 'gains' + a row; a credited kill floats kind 'xp';
-//      a real melee swing floats kind 'dmg'; the co-op wire round-trips
-//      kinds, notices and feed rows losslessly),
+//      overhead float lane; ground drops stamp bornAt with NO duplicate rising
+//      'drop' proclamation; pickups incl. Memories coalesce cleanly in the
+//      pickup feed; essence pays a counted feed row with no duplicate overhead
+//      floater; a credited kill floats kind 'xp'; a real melee swing floats
+//      kind 'dmg'; the co-op wire round-trips kinds, notices and feed rows),
 //   D. the SETTINGS round-trip (defaults, rail clamps, sparse-record
 //      sanitization, unknown-anchor fallback),
 //   E. the WAR DESK (faction conquest news obeys the entry law — an
@@ -23,7 +23,7 @@ import { makeSimWorld } from '../src/sim/arena';
 import {
   floatKinds, floatKindOn, noticeChannels, noticeChannelOn,
   notePickup, prunePickupFeed, pushNotice, pruneNotices,
-  registerBulletinSource, NOTICE_CFG, PICKUP_FEED_CFG, FLOAT_CFG,
+  registerBulletinSource, NOTICE_CFG, PICKUP_FEED_CFG,
   type NoticeEntry, type PickupFeedEntry, type WorldBulletin,
 } from '../src/world/bulletins';
 import { makeSettings, serializeSettings, deserializeSettings, type SettingsSave } from '../src/meta/settings';
@@ -47,11 +47,11 @@ const check = (name: string, ok: boolean, detail = ''): void => {
   check('A1: the debut notice channels stand (world/events/war/civic)',
     ['world', 'events', 'war', 'civic'].every(id => chIds.includes(id)), chIds.join(', '));
   const fkIds = floatKinds().map(k => k.id);
-  check('A2: the debut float kinds stand (dmg/combat/gains/xp/drop/pickup)',
-    ['dmg', 'combat', 'gains', 'xp', 'drop', 'pickup'].every(id => fkIds.includes(id)), fkIds.join(', '));
+  check('A2: the debut float kinds stand (dmg/combat/gains/xp/pickup — drop retired to ground labels)',
+    ['dmg', 'combat', 'gains', 'xp', 'pickup'].every(id => fkIds.includes(id)) && !fkIds.includes('drop'), fkIds.join(', '));
   check('A3: defaults — pickup overhead ships OFF (the feed keeps the ledger), the rest ON',
     !floatKindOn(undefined, 'pickup') && floatKindOn(undefined, 'dmg')
-    && floatKindOn(undefined, 'xp') && floatKindOn(undefined, 'drop')
+    && floatKindOn(undefined, 'xp') && floatKindOn(undefined, 'gains')
     && noticeChannels().every(c => noticeChannelOn(undefined, c.id)));
   check('A4: prefs OVERRIDE registry defaults both ways',
     !floatKindOn({ dmg: false }, 'dmg') && floatKindOn({ pickup: true }, 'pickup')
@@ -117,12 +117,15 @@ const check = (name: string, ok: boolean, detail = ''): void => {
   check('C3: bulletins NEVER enter the overhead float lane (the declutter law)',
     !w.texts.some(t => t.text === 'qa probe line'), `floats ${floatsBefore} → ${w.texts.length}`);
 
-  // Drop names: dropGemAt announces where it falls, standing dropNameSec.
-  w.dropGemAt(w.player.pos);
-  const dropFloat = w.texts.find(t => t.kind === 'drop');
-  check('C4: a minted drop names itself (kind \'drop\')', !!dropFloat, dropFloat?.text ?? 'none');
-  check('C5: the drop name STANDS FLOAT_CFG.dropNameSec (3s, not the 1s tick)',
-    !!dropFloat && dropFloat.maxLife === FLOAT_CFG.dropNameSec, `maxLife ${dropFloat?.maxLife}`);
+  // Ground drops stamp bornAt for temporary fading labels and emit NO rising 'drop' float.
+  const textsBeforeDrop = w.texts.length;
+  w.dropGemAt({ x: w.player.pos.x + 220, y: w.player.pos.y }, undefined, false, undefined, 'rough');
+  w.dropAbilityEssenceAt({ x: w.player.pos.x + 220, y: w.player.pos.y }, 1, 2);
+  check('C4: minted drops emit NO duplicate rising floater (ground pill labels carry the name)',
+    w.texts.length === textsBeforeDrop && !w.texts.some(t => t.kind === 'drop'));
+  check('C5: minted ground drops stamp bornAt on the world clock',
+    w.drops.length >= 2 && w.drops.every(d => d.bornAt === w.time));
+  w.drops.length = 0;
 
   // The pickup feed: two identical support gems vacuum → ONE coalesced row.
   const supId = Object.keys(SUPPORTS)[0];
@@ -142,12 +145,22 @@ const check = (name: string, ok: boolean, detail = ''): void => {
   check('C8: the second identical pickup COALESCES live (one row, x2)',
     rows.length === 1 && rows[0].count === 2, `${rows.length} rows, x${rows[0]?.count}`);
 
-  // Essence: the wallet gain pays a 'gains' float + a feed row with the count.
+  // Memory pickups ALSO coalesce into a single "Rough Memory" row (no "(×total)" suffix).
+  w.dropGemAt(w.player.pos, undefined, false, undefined, 'rough');
+  step(0.3);
+  w.dropGemAt(w.player.pos, undefined, false, undefined, 'rough');
+  step(0.3);
+  const memRows = w.pickupFeed.filter(e => e.seatId === seatId && e.label === 'Rough Memory');
+  check('C8b: consecutive Rough Memory pickups coalesce into one counted row',
+    memRows.length === 1 && memRows[0].count === 2, `${memRows.length} rows, x${memRows[0]?.count}`);
+
+  // Essence: the wallet gain writes a counted feed row without a duplicate overhead 'gains' float.
+  const gainsBefore = w.texts.filter(t => t.kind === 'gains').length;
   const eid = Object.keys(ESSENCES)[0] as keyof typeof ESSENCES;
   w.grantEssence(w.localSeat, { essence: eid, count: 3 });
   const eRow = w.pickupFeed.find(e => e.seatId === seatId && e.label === ESSENCES[eid].label);
-  check('C9: an essence grant writes gains float + a counted feed row',
-    w.texts.some(t => t.kind === 'gains') && !!eRow && eRow.count === 3,
+  check('C9: an essence grant writes a counted feed row without a duplicate overhead gains float',
+    w.texts.filter(t => t.kind === 'gains').length === gainsBefore && !!eRow && eRow.count === 3,
     eRow ? `${eRow.label} x${eRow.count}` : 'no row');
 
   // The kill pays: '+N xp' wears kind 'xp' at the corpse.
@@ -177,13 +190,16 @@ const check = (name: string, ok: boolean, detail = ''): void => {
 
   // THE WIRE: kinds, notices and feed rows round-trip the snapshot losslessly.
   pending.push({ text: 'wire line', channel: 'war' });
-  w.dropGemAt(w.player.pos); // keep a fresh 'drop' float alive across the trip
+  const m3 = wx.createMonster(defId, 1, 'enemy');
+  w.actors.push(m3);
+  m3.pos.x = w.player.pos.x + 40; m3.pos.y = w.player.pos.y;
+  w.kill(m3, false, w.player); // keep a fresh 'xp' float alive across the trip
   step(0.15);
   const preNotices = w.notices.length;
   const preRow = w.pickupFeed.find(e => e.seatId === seatId && e.label === `${sup.name} (Inscription Memory)`);
   const snap = serializeSnapshot(w, 0);
   check('C12: the snapshot ships kinds + both feeds',
-    (snap.texts ?? []).some(t => t.k === 'drop')
+    (snap.texts ?? []).some(t => t.k === 'xp')
     && (snap.no ?? []).some(n => n.text === 'wire line' && n.ch === 'war')
     && (snap.pfd ?? []).some(p => p.s === seatId && p.l === `${sup.name} (Inscription Memory)` && p.n === 2));
   applySnapshot(w, snap, null, 1);
@@ -191,7 +207,7 @@ const check = (name: string, ok: boolean, detail = ''): void => {
   check('C13: applySnapshot rebuilds notices, feed rows and float kinds exactly',
     w.notices.length === preNotices
     && !!postRow && !!preRow && postRow.count === preRow.count && postRow.bornAt === preRow.bornAt
-    && w.texts.some(t => t.kind === 'drop'));
+    && w.texts.some(t => t.kind === 'xp'));
 }
 
 // ------------------------------------------------ D. the settings round-trip
