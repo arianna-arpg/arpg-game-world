@@ -8,6 +8,7 @@ import { instanceTrigger, instanceTriggerArmed, skillContextTags, skillCooldownS
 import { attackSequenceOf, attackSequenceErrors, attackSequenceSweepInstances } from '../src/engine/attackSequenceSpec';
 import { supportCompatibilityHtml } from '../src/ui/supportCompatibility';
 import { makeSupportGemItem } from '../src/engine/gemitems';
+import { SUPPORTBASE_CFG } from '../src/engine/supportbase';
 import { instanceDelivery } from '../src/engine/skills';
 import { skillDamageBands } from '../src/engine/damage';
 import { previewSkill } from '../src/engine/skillPreview';
@@ -215,15 +216,20 @@ try {
     check('retiring the skill cancels its component repeat train', !r.w.pendingRepeats.some(p => p.inst.sequenceHost === r.cleave));
   }
   {
-    const clean = thrown(['unbound_cleave', 'heavy_wave', 'tempered_wave']);
-    const slow = thrown(['unbound_cleave', 'heavy_wave', 'tempered_wave']);
-    clean.cleave.sockets[0] = { def: SUPPORTS.multistrike, level: 1, rolled: { strikes: 'three', tempo: 'clean' } };
-    slow.cleave.sockets[0] = { def: SUPPORTS.multistrike, level: 1, rolled: { strikes: 'three', tempo: 'heavy' } };
-    clean.w.useSkill(clean.p, clean.cleave, clean.target.pos, true);
-    slow.w.useSkill(slow.p, slow.cleave, slow.target.pos, true);
-    const a = clean.w.pendingRepeats[0], b = slow.w.pendingRepeats[0];
-    check('rolled Multistrike count and tempo reach the melee repeat train', !!a && !!b && a.n === 3 && b.n === 3 && b.interval > a.interval);
-    check('melee tempo price does not slow the axe windup', near(clean.p.speedFactor(clean.cleave), slow.p.speedFactor(slow.cleave)));
+    SUPPORTBASE_CFG.enabled = true;
+    try {
+      const clean = thrown(['unbound_cleave', 'heavy_wave', 'tempered_wave']);
+      const slow = thrown(['unbound_cleave', 'heavy_wave', 'tempered_wave']);
+      clean.cleave.sockets[0] = { def: SUPPORTS.multistrike, level: 1, rolled: { strikes: 'three', tempo: 'clean' } };
+      slow.cleave.sockets[0] = { def: SUPPORTS.multistrike, level: 1, rolled: { strikes: 'three', tempo: 'heavy' } };
+      clean.w.useSkill(clean.p, clean.cleave, clean.target.pos, true);
+      slow.w.useSkill(slow.p, slow.cleave, slow.target.pos, true);
+      const a = clean.w.pendingRepeats[0], b = slow.w.pendingRepeats[0];
+      check('rolled Multistrike count and tempo reach the melee repeat train', !!a && !!b && a.n === 3 && b.n === 3 && b.interval > a.interval);
+      check('melee tempo price does not slow the axe windup', near(clean.p.speedFactor(clean.cleave), slow.p.speedFactor(slow.cleave)));
+    } finally {
+      SUPPORTBASE_CFG.enabled = false;
+    }
   }
   {
     const r = rig(['readied_cleave']), values: number[] = [];

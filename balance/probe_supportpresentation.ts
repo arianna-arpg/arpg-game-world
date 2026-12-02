@@ -6,6 +6,7 @@ import { SKILLS } from '../src/data/skills';
 import { PROCS } from '../src/data/procs';
 import { visualRoleForStat, type SupportRole } from '../src/data/supportVisuals';
 import { multipleSupportBuffs, supportMarks, supportMeters, supportRoles } from '../src/engine/supportPresentation';
+import { SUPPORTBASE_CFG } from '../src/engine/supportbase';
 import { buffAddendum } from '../src/render/vis/buffAddendum';
 import { wornBuffRows } from '../src/engine/buffPresentation';
 import { CHARGE_DEFS } from '../src/engine/charges';
@@ -231,25 +232,30 @@ assert.ok(minion);
 assert.deepEqual(wornBuffRows(minion).find(r=>r.id==='fresh_ranks')?.supportSources,['fresh_ranks']);
 assert.ok(!wornBuffRows(actor).some(r=>r.id==='fresh_ranks'));
 assert.equal(supportMarks(w,actor,summon)[0].fired,true);
-const vein=makeSkillGem(SKILLS.cleave,1,'rare');
-vein.sockets[0]={def:SUPPORTS.teeming_vein,level:1,rolled:{trigger:'gauge_quick'}};
-for(let i=0;i<100 && !supportMarks(w,actor,vein)[0].fired;i++) hit(actor,vein,target);
-assert.equal(supportMarks(w,actor,vein)[0].fired,true);
-assert.deepEqual(supportMarks(w,actor,vein)[0].meter,{count:0,cap:9});
-// A counted cut owns two ledgers. Observe an actual hit and birth, then remove its living brood.
-actor.skills[0]=vein;
-const readings=()=>supportMeters(supportMarks(w,actor,vein)).map(m=>({id:m.counter,...m.meter}));
-const born=w.actors.filter(a=>a.owner===actor && !a.dead && a.sourceSkillId==='__vein:cleave:teeming_vein');
-assert.ok(born.length>0);
-assert.deepEqual(readings().map(m=>[m.id,m.count]),[['clutch',0],['hive',born.length]]);
-applySnapshot(mirror,serializeSnapshot(w,2));
-assert.deepEqual(supportMeters(mirror.player.supportPresentation!.cleave).map(m=>m.meter),readings().map(m=>({count:m.count,cap:m.cap})));
-w.kill(born[0],true);
-assert.deepEqual(readings().map(m=>m.count),[0,born.length-1]);
-for(const width of [54,38,28]) {
-  const layout=buffAddendum([],[],[vein],0,120,width,4,[supportMarks(w,actor,vein)]);
-  assert.deepEqual(layout.meters.map(m=>m.mark.counter),['clutch','hive']);
-  assert.ok(!overlaps(layout.meters[0].rect,layout.meters[1].rect));
+SUPPORTBASE_CFG.enabled = true;
+try {
+  const vein=makeSkillGem(SKILLS.cleave,1,'rare');
+  vein.sockets[0]={def:SUPPORTS.teeming_vein,level:1,rolled:{trigger:'gauge_quick'}};
+  for(let i=0;i<100 && !supportMarks(w,actor,vein)[0].fired;i++) hit(actor,vein,target);
+  assert.equal(supportMarks(w,actor,vein)[0].fired,true);
+  assert.deepEqual(supportMarks(w,actor,vein)[0].meter,{count:0,cap:9});
+  // A counted cut owns two ledgers. Observe an actual hit and birth, then remove its living brood.
+  actor.skills[0]=vein;
+  const readings=()=>supportMeters(supportMarks(w,actor,vein)).map(m=>({id:m.counter,...m.meter}));
+  const born=w.actors.filter(a=>a.owner===actor && !a.dead && a.sourceSkillId==='__vein:cleave:teeming_vein');
+  assert.ok(born.length>0);
+  assert.deepEqual(readings().map(m=>[m.id,m.count]),[['clutch',0],['hive',born.length]]);
+  applySnapshot(mirror,serializeSnapshot(w,2));
+  assert.deepEqual(supportMeters(mirror.player.supportPresentation!.cleave).map(m=>m.meter),readings().map(m=>({count:m.count,cap:m.cap})));
+  w.kill(born[0],true);
+  assert.deepEqual(readings().map(m=>m.count),[0,born.length-1]);
+  for(const width of [54,38,28]) {
+    const layout=buffAddendum([],[],[vein],0,120,width,4,[supportMarks(w,actor,vein)]);
+    assert.deepEqual(layout.meters.map(m=>m.mark.counter),['clutch','hive']);
+    assert.ok(!overlaps(layout.meters[0].rect,layout.meters[1].rect));
+  }
+} finally {
+  SUPPORTBASE_CFG.enabled = false;
 }
 const commands=makeSimWorld('warrior',4490), hero=commands.player;
 const shield=makeSkillGem(SKILLS.shield_charge,1,'legendary');
