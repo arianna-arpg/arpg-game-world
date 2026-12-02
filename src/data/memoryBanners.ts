@@ -129,6 +129,7 @@ export const MEMORY_BANNERS: readonly MemoryBannerDef[] = [
     tag: 'Debut Banner',
     motif: 'eclipse',
     palette: { accent: '#c59bff', secondary: '#f0cc7e', glow: '#9f6cff42', surface: '#1a142c' },
+    featuredShare: 0.68,
     window: { startsAt: '2026-11-16T00:00:00Z', endsAt: '2026-12-21T00:00:00Z', graduateToWeekly: true },
     featured: [
       art('hollow_star', true), art('hundred_partings', true), art('woken_hollow', true), art('stormcrown'),

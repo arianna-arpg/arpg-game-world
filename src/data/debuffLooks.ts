@@ -208,7 +208,7 @@ export const DEBUFF_LOOKS: Partial<Record<string, DebuffLook>> = {
   penumbra_marked: seal('penumbraEclipse','Eclipsed penumbral crescent ring overhead','#e6b86a'),
   spore_pollinated: seal('flower','Alchemical golden pollen blossom drifting overhead','#d8ec72'),
   aegis_sheared: seal('capacitor','Sheared galvanic capacitor arc flickering overhead','#6ce6ff'),
-  glassbound: native('prism','Crystalline prism shell encasing the body'),
+  glassbound: skin('prism','Crystalline prism shell encasing the body','#a8f0ff',.32,ink('prism','#e2fbff',0,-.06,1.08)),
   ...Object.fromEntries(['impaled','impaled_physical','impaled_fire','impaled_cold','impaled_lightning','impaled_chaos']
     .map(id => [id,native('spear','Lodged metal spikes')])),
 };
