@@ -116,11 +116,16 @@ app.whenReady().then(async () => {
       studyBodies.forEach(a => { a.facing = a.facingPrev = -.5; });
       return { checked, solid, hidden, bodies: studyFacts, fatal: __game.crash().fatal };
     });
-    assert.equal(facts.checked, 32); assert.equal(facts.fatal, null);
+    assert.deepEqual(facts.bodies.map(b => b.look), rows.map(row => row.look));
+    assert.equal(facts.checked, rows.length * 4, 'every secondary body renders distinctly in all four directions');
+    assert.equal(facts.fatal, null);
     for (const bright of [false, true]) {
       await win.webContents.executeJavaScript('window.studyBright=' + bright);
       const png = await run(() => {
-        const c = document.createElement('canvas'); c.width = 1200; c.height = 820; const ctx = c.getContext('2d');
+        const footerY = 100 + Math.ceil(studyBodies.length / 4) * 220;
+        const c = document.createElement('canvas'); c.width = 1200;
+        c.height = footerY + 80 + Math.max(1, Math.ceil(studyFlights.length / 3)) * 160;
+        const ctx = c.getContext('2d');
         const fg = studyBright ? '#233039' : '#e2e8e8';
         ctx.fillStyle = studyBright ? '#d8d6cc' : '#121a20'; ctx.fillRect(0, 0, c.width, c.height);
         ctx.fillStyle = fg; ctx.font = '25px sans-serif'; ctx.fillText('HOLLOW WAKE / LANDED WEAPONS & SECONDARY BODIES', 28, 40);
@@ -132,13 +137,14 @@ app.whenReady().then(async () => {
           }
           ctx.fillStyle = fg; ctx.font = '17px sans-serif'; ctx.fillText(studyRows[i].name, x + 24, y + 155, 270);
         });
-        ctx.fillStyle = fg; ctx.font = '18px sans-serif'; ctx.fillText('Pinning Spear: old wall body → spear body     |     Real airborne weapons', 28, 586);
+        ctx.fillStyle = fg; ctx.font = '18px sans-serif'; ctx.fillText('Pinning Spear: old wall body → spear body     |     Real airborne weapons', 28, footerY + 32);
         const pin = studyBodies[studyRows.findIndex(row => row.id === 'pinning_spear')];
-        ctx.save(); ctx.translate(85, 665); paintStudyBody(ctx, pin, 3, false, 'construct_barrier_stone'); ctx.restore();
-        ctx.save(); ctx.translate(250, 665); paintStudyBody(ctx, pin, 3); ctx.restore();
+        ctx.save(); ctx.translate(85, footerY + 108); paintStudyBody(ctx, pin, 3, false, 'construct_barrier_stone'); ctx.restore();
+        ctx.save(); ctx.translate(250, footerY + 108); paintStudyBody(ctx, pin, 3); ctx.restore();
         studyFlights.forEach((p, i) => {
-          ctx.save(); ctx.translate(520 + i * 240, 665); paintStudyFlight(ctx, p, 3); ctx.restore();
-          ctx.fillStyle = fg; ctx.font = '15px sans-serif'; ctx.fillText(p.inst.def.name, 460 + i * 240, 735, 220);
+          const x = 520 + i % 3 * 240, y = footerY + Math.floor(i / 3) * 160;
+          ctx.save(); ctx.translate(x, y + 108); paintStudyFlight(ctx, p, 3); ctx.restore();
+          ctx.fillStyle = fg; ctx.font = '15px sans-serif'; ctx.fillText(p.inst.def.name, x - 60, y + 178, 220);
         });
         return c.toDataURL('image/png').split(',')[1];
       });
@@ -154,7 +160,7 @@ app.whenReady().then(async () => {
     const peer = await run(() => { __game.applySnap(__game.snapshot()); __game.renderer.render(__game.world()); return __game.crash().fatal; });
     assert.equal(peer, null); assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(dir, 'checks.json'), JSON.stringify(facts, null, 2));
-    console.log('PASS 8 real secondary spawns, 32 native silhouettes, flight/body continuity, dark/bright studies and peer frame');
+    console.log(`PASS ${rows.length} real secondary spawns, ${facts.checked} native silhouettes, flight/body continuity, dark/bright studies and peer frame`);
   } catch (e) { console.error(e, errors); process.exitCode = 1; }
   finally { clearTimeout(timer); win.destroy(); server.server.close(); app.exit(process.exitCode || 0); }
 }).catch(e => { console.error(e); app.exit(1); });

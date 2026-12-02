@@ -1,6 +1,6 @@
 // Runs inside the built game. Launch each registered projectile and compare the same
 // pixels a player sees, once at native size and twice with tint and radius held equal.
-module.exports = function projectileFlightPixels(ids) {
+module.exports = function projectileFlightPixels(ids, finishFlight) {
   const w = __game.world(), hero = w.player, renderer = __game.renderer;
   const tile = document.createElement('canvas'); tile.width = 116; tile.height = 80;
   const ctx = tile.getContext('2d', { willReadFrequently: true });
@@ -55,7 +55,7 @@ module.exports = function projectileFlightPixels(ids) {
     }
     samples.push({id,a,b});
     if (def.delivery.explode) {
-      p.radius = nativeRadius; p.range = 0; p.color = nativeTint; w.updateProjectiles(1/60);
+      p.radius = nativeRadius; p.color = nativeTint; finishFlight(w,p);
       const blast = w.flashes.find(f => f.radius > nativeRadius && !f.projectileEnd);
       if (!blast) throw Error(id+' missing native splash');
       const sample = remaining => renderer.drawFlash({...blast,life:blast.maxLife*remaining});
