@@ -172,7 +172,30 @@ export const MECHANIC_BURSTS = {
   caparisonVault: burst('shields','out',7,'sparks'),
   caparisonTrample: burst('tracks','out',4,'stoneChips'),
   caparisonFurnace: burst('flame','out',7,'cracks'),
+  syzygyEquinox: burst('crescent','orbit',4,'rays'),
+  syzygyCorona: burst('rays','out',9,'flame'),
+  syzygyUmbra: burst('arcs','in',8,'souls'),
+  cultivarBloom: burst('petals','out',6,'spores'),
+  cultivarPyre: burst('petals','out',7,'flame'),
+  cultivarRime: burst('petals','out',7,'ice'),
+  cultivarFulgur: burst('petals','out',7,'arcs'),
+  cultivarBlight: burst('spores','in',7,'teeth'),
+  cultivarHarvest: burst('petals','orbit',8,'blades'),
+  leydenCatchSweep: { ...burst('shields','in',6,'arcs'), focus:'source' },
+  leydenBellPulse: burst('chimes','out',6,'arcs'),
+  leydenReboundRelease: burst('rays','out',7,'arcs'),
+  leydenSlamBlast: burst('cracks','out',8,'arcs'),
+  leydenSovereignDischarge: burst('chimes','orbit',8,'rays'),
+  glassCageForm: { ...burst('facets','in',6,'ice'), focus:'source' },
+  glassCageShatter: burst('facets','out',9,'blades'),
+  temporalAnchorSet: { ...burst('runes','in',5,'chimes'), focus:'source' },
+  temporalAnchorRewind: burst('chimes','out',7,'souls'),
+  domainRicochet: { ...burst('facets','out',4,'rays'), focus:'source' },
   domainWallSlam: burst('cracks','in',6,'shields'),
+  gestaltPulse: burst('rays','out',6,'arcs'),
+  ultOverturePulse: burst('cracks','out',7,'runes'),
+  ultCurtainCallNova: burst('chimes','out',8,'rays'),
+  ultSanctuaryWard: { ...burst('shields','out',6,'rays'), focus:'source' },
 } satisfies Record<string, SkillBurstProfile>;
 export type MechanicBurst = keyof typeof MECHANIC_BURSTS;
 export const mechanicBurst = (key: MechanicBurst): string => 'mechanic:' + key;
@@ -217,6 +240,11 @@ export const MECHANIC_LINKS = {
   telluricPinchLink: { color: '#7ab8ff', accent: '#ffaa58', form: 'pinch', duration: .32 },
   telluricSplinterLink: { color: '#d8dee8', accent: '#ffe078', form: 'splinter', duration: .2 },
   caparisonReinsLink: { color: '#e6c274', accent: '#fff4c8', form: 'reins', duration: .24 },
+  syzygyMeridianLink: { color: '#ffd98a', accent: '#9ed8ff', form: 'meridian', duration: .24 },
+  cultivarFoliarLink: { color: '#8ee674', accent: '#e6ffbc', form: 'vine', duration: .26 },
+  cultivarSnapLink: { color: '#b4e86a', accent: '#fff4b8', form: 'vine', duration: .22 },
+  leydenSiphonLink: { color: '#78ecff', accent: '#ffffff', form: 'capacitor', duration: .24 },
+  domainSharedLink: { color: '#e04f68', accent: '#ffc2cc', motion: 'blood', duration: .24 },
 } as const;
 export type MechanicLinkKind = keyof typeof MECHANIC_LINKS;
 export interface MechanicLink { kind: MechanicLinkKind; from: number; to: number }

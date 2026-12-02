@@ -1591,6 +1591,15 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     conceals: true,
     mods: [mod('insightSap', 'flat', 1)],
   },
+  glassbound: {
+    label: 'Glassbound', color: '#9ee8ff', duration: 5,
+    description: 'Encased in a brittle crystalline cage. Shattering the cage before it melts triggers a violent AoE rupture.',
+    mods: [
+      mod('moveSpeed', 'more', -0.35),
+      mod('attackSpeed', 'more', -0.2),
+      mod('castSpeed', 'more', -0.2),
+    ],
+  },
   // THE BURROW MARKER (engine/cling.ts): worn by a rider sunk INSIDE the
   // body it rides — pure legibility (the ghost read + a pip + the co-op
   // status wire); the gameplay truth is the ride state and the one-
@@ -1962,6 +1971,46 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
       mod('moveSpeed', 'increased', -0.12),
       mod('armor', 'increased', -0.08),
       mod('damageTaken', 'increased', 0.06),
+    ],
+  },
+
+  // --- Track A Pillar #6: Scales of the Syzygy (Eclipse Equilibrium) ---
+  penumbra_marked: {
+    label: 'Penumbra Marked', color: '#e6b86a', duration: 5.5,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'chaos',
+    description: 'Etched by a Lunar Crescent or Equinox Transit shadow. Elemental and Chaos resistances are pared away, leaving the victim exposed to Syzygy rebounds.',
+    mods: [
+      mod('fireRes', 'flat', -0.05),
+      mod('coldRes', 'flat', -0.05),
+      mod('lightningRes', 'flat', -0.05),
+      mod('chaosRes', 'flat', -0.05),
+      mod('damageTaken', 'increased', 0.05),
+    ],
+  },
+
+  // --- Track A Pillar #7: Glasshouses of the Cultivar (Alchemical Arboriculture) ---
+  spore_pollinated: {
+    label: 'Spore-Pollinated', color: '#9be06a', duration: 6.0,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'chaos',
+    description: 'Dusted in living alchemical spores from a Cultivar bloom or grafted seed-coat. Movement speed is weighed down and all incoming wounds bite deeper per stack.',
+    mods: [
+      mod('damageTaken', 'increased', 0.06),
+      mod('moveSpeed', 'increased', -0.06),
+    ],
+  },
+
+  // --- Track A Pillar #8: Vessels of the Leyden-Aegis (Kinetic Catch & Re-Fire) ---
+  aegis_sheared: {
+    label: 'Aegis-Sheared', color: '#6ce6ff', duration: 5.0,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'lightning',
+    description: 'Kinetic momentum has been siphoned from this target by a Leyden-Aegis working. Attack and cast speed falter while all incoming damage bites deeper per stack.',
+    mods: [
+      mod('damageTaken', 'increased', 0.05),
+      mod('attackSpeed', 'increased', -0.04),
+      mod('castSpeed', 'increased', -0.04),
     ],
   },
 };

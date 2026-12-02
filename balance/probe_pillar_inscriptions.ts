@@ -35,6 +35,9 @@ const PILLAR_ARTS = [
   'iron_guignol', 'porcelain_manikin', 'voltaic_caryatid', 'reel_the_strings', 'crux_pirouette', 'curtain_transposition',
   'siderite_lance', 'amber_discharge', 'iron_terrella', 'ferric_annulus', 'compass_hammer', 'declination_reversal',
   'bridled_destrier', 'brass_howdah', 'couched_lancetilt', 'parthian_salvo', 'peytral_cleave', 'cantle_vault',
+  'heliacal_vesper', 'umbral_crescent', 'equinox_vespers', 'armillary_escapement', 'meridian_sunder', 'syzygy_culmination',
+  'rootstock_bulb', 'espalier_briar', 'nectar_censer', 'seed_volley', 'cambium_lash', 'pruning_shears',
+  'vortex_palm', 'leyden_bell', 'capacitor_rebound', 'spell_sponge_mantle', 'recoil_piledriver', 'sovereign_discharge',
 ] as const;
 
 const PILLAR_SUPPORTS = [
@@ -43,6 +46,9 @@ const PILLAR_SUPPORTS = [
   'gilded_crux', 'twin_strings', 'razor_catenary', 'long_skein', 'ventriloquist_rig', 'quicksilver_joints',
   'lodestar_coil', 'coercive_flux', 'voltaic_arc_gap', 'wide_meridian', 'bipolar_imprint', 'twin_terrellas',
   'scale_peytral', 'spurred_cantle', 'gilded_stirrups', 'ironshod_trample', 'outrider_reins', 'howdah_pulpit',
+  'lead_pendulum', 'verge_escapement', 'diamond_ring_corona', 'prolonged_totality', 'vesper_pendulum', 'bimetallic_coil',
+  'forcing_bell', 'scion_wax', 'runner_rhizome', 'thorned_bark', 'epiphyte_spores', 'alchemical_mulch',
+  'vacuum_aperture', 'overcharged_filament', 'auxiliary_jar_rack', 'dielectric_lining', 'vortex_guard_rim', 'galvanic_refirer',
 ] as const;
 
 let passed = 0;
@@ -862,7 +868,216 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     wargAbsorbed && wargGallopDmg > wargStillDmg * 1.25,
     `wargAbsorbed=${wargAbsorbed}, still=${wargStillDmg.toFixed(1)}->gallop=${wargGallopDmg.toFixed(1)}`);
 
+  // (36) Inverse Modular Syzygy Inscriptions: Horologe Escapement on Living Writs (Cinder Writ + Hoarfrost Writ) & Ventriloquist's Rig projecting Equinox Vespers from Iron Guignol!
+  const wSyzCross = makeArena(20261247);
+  wSyzCross.player.pos = vec(400, 400);
+  const cinderW = makeSkillInstance(SKILLS.cinder_writ, 10, 2);
+  cinderW.sockets[0] = makeSupportInstance(SUPPORTS.vesper_pendulum, 5);
+  cinderW.sockets[1] = makeSupportInstance(SUPPORTS.lead_pendulum, 5); // self-lifted 'syzygy' support on a Writ!
+  const hoarW = makeSkillInstance(SKILLS.hoarfrost_writ, 10, 2);
+  hoarW.sockets[0] = makeSupportInstance(SUPPORTS.vesper_pendulum, 5);
+  const guignol = makeSkillInstance(SKILLS.iron_guignol, 10, 2);
+  const vespers = makeSkillInstance(SKILLS.equinox_vespers, 10, 2);
+  vespers.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
+  wSyzCross.player.skills = [cinderW, hoarW, guignol, vespers];
+  const syzFoe = spawnFoe(wSyzCross, 620, 400, 15000);
+  wSyzCross.executeSkill(wSyzCross.player, guignol, vec(560, 400));
+  wSyzCross.executeSkill(wSyzCross.player, cinderW, vec(620, 400)); // +Solar via Horologe Escapement + Weighted Bob!
+  const writSolarNeedle = wSyzCross.player.syzygyNeedle;
+  wSyzCross.flashes = [];
+  wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // -Lunar rebound!
+  wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // crosses 0 -> Equinox Transit!
+  const sawWritTransit = wSyzCross.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
+  const hpBeforeProjVespers = syzFoe.life;
+  wSyzCross.executeSkill(wSyzCross.player, vespers, vec(620, 400)); // projected from Iron Guignol!
+  step(wSyzCross, 0.25);
+  check("Horologe Escapement + Weighted Bob drive Syzygy Pendulum on Cinder/Hoarfrost Writs, & Ventriloquist's Rig projects Equinox Vespers from Iron Guignol",
+    supportFitsInst(SUPPORTS.lead_pendulum, cinderW)
+    && writSolarNeedle > 40
+    && sawWritTransit
+    && syzFoe.life < hpBeforeProjVespers,
+    `writSolarNeedle=${writSolarNeedle.toFixed(1)}, transit=${sawWritTransit}`);
 
+  // (37) New Syzygy Inscriptions -> Old Catalog Arts across Channel, Movement, Targeted, Guard Bash, Spell Echo & Strobe deliveries!
+  const wOldDeliv = makeArena(20261249);
+  wOldDeliv.player.pos = vec(400, 400);
+  const oldFoe = spawnFoe(wOldDeliv, 445, 400, 50000);
+  const ww = makeSkillInstance(SKILLS.whirlwind, 10, 2);
+  ww.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
+  ww.sockets[1] = makeSupportInstance(SUPPORTS.lead_pendulum, 5);
+  wOldDeliv.player.skills[0] = ww;
+  wOldDeliv.useSkill(wOldDeliv.player, ww, vec(445, 400), true);
+  let wwTransits = 0;
+  for (let i = 0; i < 40; i++) {
+    wOldDeliv.flashes = [];
+    wOldDeliv.update(0.05);
+    if (wOldDeliv.player.casting) wOldDeliv.player.casting.held = true;
+    if (wOldDeliv.flashes.some(f => f.fx === 'mechanic:syzygyEquinox')) wwTransits++;
+  }
+
+  const wMv2 = makeArena(20261250);
+  wMv2.player.pos = vec(400, 400);
+  spawnFoe(wMv2, 540, 400, 20000);
+  const pDive = makeSkillInstance(SKILLS.phoenix_dive, 10, 1);
+  pDive.sockets[0] = makeSupportInstance(SUPPORTS.vesper_pendulum, 5);
+  const rStep = makeSkillInstance(SKILLS.riftstep, 10, 1);
+  rStep.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
+  wMv2.executeSkill(wMv2.player, pDive, vec(520, 400));
+  step(wMv2, 0.7);
+  wMv2.flashes = [];
+  wMv2.executeSkill(wMv2.player, rStep, vec(540, 400));
+  const mvTransit = wMv2.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
+
+  const wBash = makeArena(20261251);
+  wBash.player.pos = vec(400, 400);
+  const bashFoe = spawnFoe(wBash, 445, 400, 20000);
+  const aegis = makeSkillInstance(SKILLS.aegis_of_the_last_bastion, 10, 1);
+  aegis.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
+  wBash.player.facing = 0;
+  wBash.guardBash(wBash.player, aegis, SKILLS.aegis_of_the_last_bastion.guard!.bash!, 120);
+  wBash.flashes = [];
+  wBash.guardBash(wBash.player, aegis, SKILLS.aegis_of_the_last_bastion.guard!.bash!, 120);
+  const bashTransit = wBash.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
+
+  const wFbEcho = makeArena(20261252);
+  wFbEcho.player.pos = vec(400, 400);
+  spawnFoe(wFbEcho, 560, 400, 20000);
+  const fbEcho = makeSkillInstance(SKILLS.fireball, 10, 2);
+  fbEcho.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
+  fbEcho.sockets[1] = makeSupportInstance(SUPPORTS.spell_echo, 5);
+  wFbEcho.player.skills[0] = fbEcho;
+  wFbEcho.useSkill(wFbEcho.player, fbEcho, vec(560, 400), true);
+  let echoTransit = false;
+  for (let i = 0; i < 36; i++) {
+    wFbEcho.update(0.05);
+    if (wFbEcho.flashes.some(f => f.fx === 'mechanic:syzygyEquinox')) echoTransit = true;
+  }
+  check('Horologe & Bimetallic Escapements weave Equinox Transits across Channeled Whirlwind, Phoenix Dive -> Riftstep, Shield Bash, & Spell Echo Fireball',
+    wwTransits >= 1 && oldFoe.life < oldFoe.maxLife() && mvTransit && bashTransit && bashFoe.life < bashFoe.maxLife() && echoTransit);
+
+  // (38) Old Catalog Inscriptions -> New Syzygy Arts (Spell Cascade, Buried Charge, No Man's Land, Aftershocks, Structural Flaw, Beckoning, Shatterrite, Flight Wakes & Broodbearer)
+  const wCatToSyz = makeArena(20261253);
+  wCatToSyz.player.pos = vec(400, 400);
+  const syzNearPrey = spawnFoe(wCatToSyz, 500, 400, 50000);
+  const syzFarPrey = spawnFoe(wCatToSyz, 640, 400, 50000);
+  const culmSuite = makeSkillInstance(SKILLS.syzygy_culmination, 10, 4);
+  culmSuite.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
+  culmSuite.sockets[1] = makeSupportInstance(SUPPORTS.buried_charge, 5);
+  culmSuite.sockets[2] = makeSupportInstance(SUPPORTS.no_mans_land, 5);
+  culmSuite.sockets[3] = makeSupportInstance(SUPPORTS.aftershocks, 5);
+  wCatToSyz.player.syzygyNeedle = 50;
+  wCatToSyz.executeSkill(wCatToSyz.player, culmSuite, vec(500, 400));
+  const lingerZ = wCatToSyz.zones.filter(z => z.inst === culmSuite && z.linger > 0).length;
+  const scatterZ = wCatToSyz.zones.filter(z => z.inst === culmSuite && z.depth > 0).length;
+
+  const cresFlight = makeSkillInstance(SKILLS.umbral_crescent, 10, 3);
+  cresFlight.sockets[0] = makeSupportInstance(SUPPORTS.detonating_passage, 5);
+  cresFlight.sockets[1] = makeSupportInstance(SUPPORTS.sundering_flight, 5);
+  cresFlight.sockets[2] = makeSupportInstance(SUPPORTS.broodbearer, 5);
+  wCatToSyz.executeSkill(wCatToSyz.player, cresFlight, vec(540, 400));
+  step(wCatToSyz, 1.6);
+  const broodCount = wCatToSyz.actors.filter(a => !a.dead && a.owner === wCatToSyz.player && !a.construct).length;
+  check("Catalog Supports (Spell Cascade, Buried Charge, No Man's Land, Aftershocks, Detonating Passage, Sundering Flight, Broodbearer) drive Grand Culmination & Nocturnal Crescent",
+    syzNearPrey.life < syzNearPrey.maxLife() && syzFarPrey.life < syzFarPrey.maxLife() && lingerZ >= 2 && scatterZ >= 1 && broodCount >= 1);
+
+  // (39) 3-Way Cultivar Inscription × Art Sweep (Observatory Array + Creeping Stolon + Violent Genesis on Rootstock Bulb, Spell Echo + Symbiotic Foliar Feed on Fireball -> Cultivar Scion, & Epiphyte Seed-Coat on Whirlwind)
+  const wCulMix = makeArena(20261254);
+  wCulMix.player.pos = vec(400, 400);
+  const culFoe = spawnFoe(wCulMix, 500, 400, 40000);
+  const bulbMix = makeSkillInstance(SKILLS.rootstock_bulb, 10, 3);
+  bulbMix.sockets[0] = makeSupportInstance(SUPPORTS.runner_rhizome, 5);
+  bulbMix.sockets[1] = makeSupportInstance(SUPPORTS.observatory_array, 5);
+  bulbMix.sockets[2] = makeSupportInstance(SUPPORTS.violent_genesis, 5);
+  wCulMix.player.skills = [bulbMix];
+  for (let i = 0; i < 7; i++) {
+    wCulMix.executeSkill(wCulMix.player, bulbMix, vec(470 + (i % 3) * 18, 400));
+  }
+  const activeBulbs = wCulMix.activeCultivarsOf(wCulMix.player, 0, 'rootstock_bulb');
+  const fbFeed = makeSkillInstance(SKILLS.fireball, 10, 2);
+  fbFeed.sockets[0] = makeSupportInstance(SUPPORTS.alchemical_mulch, 5);
+  fbFeed.sockets[1] = makeSupportInstance(SUPPORTS.spell_echo, 5);
+  wCulMix.player.skills = [bulbMix, fbFeed];
+  wCulMix.executeSkill(wCulMix.player, fbFeed, vec(700, 400));
+  step(wCulMix, 1.3);
+  check('3-Way Cultivar × Catalog Inscriptions (Creeping Stolon + Observatory Array + Violent Genesis + Symbiotic Foliar Feed) expand cap, graft Pyre-Briar, & burst on recycle',
+    activeBulbs.length === 6
+    && activeBulbs.some(b => b.construct?.cultivarStrain === 'pyre_thorn')
+    && culFoe.life < culFoe.maxLife());
+
+  // (40) Old Catalog Inscriptions -> New Cultivar Arts (Spell Cascade + Square Sigil + Buried Charge on Rootstock Bulb, Seismic March + No Man's Land + Aftershocks on Sovereign Harvest, & Detonating Passage + Splitting on Seed-Volley)
+  const wCatToCul = makeArena(20261255);
+  wCatToCul.player.pos = vec(400, 400);
+  wCatToCul.player.facing = 0;
+  const culNearPrey = spawnFoe(wCatToCul, 495, 400, 50000);
+  const culFarPrey = spawnFoe(wCatToCul, 665, 400, 50000);
+  const bulbCasc = makeSkillInstance(SKILLS.rootstock_bulb, 10, 3);
+  bulbCasc.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
+  bulbCasc.sockets[1] = makeSupportInstance(SUPPORTS.square_sigil, 5);
+  bulbCasc.sockets[2] = makeSupportInstance(SUPPORTS.buried_charge, 5);
+  const harvMarch = makeSkillInstance(SKILLS.pruning_shears, 10, 3);
+  harvMarch.sockets[0] = makeSupportInstance(SUPPORTS.seismic_march, 5);
+  harvMarch.sockets[1] = makeSupportInstance(SUPPORTS.no_mans_land, 5);
+  harvMarch.sockets[2] = makeSupportInstance(SUPPORTS.aftershocks, 5);
+  const svTrail = makeSkillInstance(SKILLS.seed_volley, 10, 2);
+  svTrail.sockets[0] = makeSupportInstance(SUPPORTS.detonating_passage, 5);
+  svTrail.sockets[1] = makeSupportInstance(SUPPORTS.splitting, 5);
+  wCatToCul.player.skills = [bulbCasc, harvMarch, svTrail];
+  wCatToCul.executeSkill(wCatToCul.player, bulbCasc, vec(495, 400));
+  wCatToCul.executeSkill(wCatToCul.player, harvMarch, vec(495, 400));
+  const seedPassagePrey = spawnFoe(wCatToCul, 428, 528, 50000);
+  wCatToCul.executeSkill(wCatToCul.player, svTrail, vec(400, 620));
+  step(wCatToCul, 0.8);
+  const harvLinger = wCatToCul.zones.filter(z => z.inst === harvMarch && z.linger > 0).length;
+  check("Catalog Supports (Spell Cascade, Square Sigil, Buried Charge, Seismic March, No Man's Land, Aftershocks, Detonating Passage, Splitting) drive Cultivar Arts",
+    culNearPrey.life < culNearPrey.maxLife()
+    && culFarPrey.life < culFarPrey.maxLife()
+    && harvLinger >= 1
+    && seedPassagePrey.life < seedPassagePrey.maxLife(),
+    `near=${culNearPrey.maxLife() - culNearPrey.life}, far=${culFarPrey.maxLife() - culFarPrey.life}, harvLinger=${harvLinger}, passageBlast=${seedPassagePrey.maxLife() - seedPassagePrey.life}`);
+
+  // (41) Cross-Pillar 4-Way Conservatory: Ventriloquist's Rig projects Cambium Lash from Iron Guignol to command distant Syzygy-fed Rootstock Bulb Briar Snap!
+  const wFourWay = makeArena(20261256);
+  wFourWay.player.pos = vec(350, 400);
+  const guig4 = makeSkillInstance(SKILLS.iron_guignol, 10, 1);
+  const bulb4 = makeSkillInstance(SKILLS.rootstock_bulb, 10, 1);
+  const lash4 = makeSkillInstance(SKILLS.cambium_lash, 10, 2);
+  lash4.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
+  lash4.sockets[1] = makeSupportInstance(SUPPORTS.vesper_pendulum, 5); // Horologe Escapement on Cambium Lash!
+  wFourWay.player.skills = [guig4, bulb4, lash4];
+  wFourWay.executeSkill(wFourWay.player, guig4, vec(640, 400)); // Armature 290px east!
+  wFourWay.executeSkill(wFourWay.player, bulb4, vec(700, 400)); // Bulb 350px east (outside player's 280 Lash range, inside Guignol's 280 Lash range!)
+  const remBulb = wFourWay.activeCultivarsOf(wFourWay.player)[0]!;
+  remBulb.construct!.cultivarGrowth = 1.4;
+  remBulb.construct!.cultivarStage = 'sapling';
+  remBulb.construct!.cultivarPulseAt = wFourWay.time + 99;
+  const snapPrey = spawnFoe(wFourWay, 775, 400, 40000); // Hit ONLY by the remote Bulb's Synchronized Briar Snap!
+  wFourWay.executeSkill(wFourWay.player, lash4, vec(700, 400));
+  check("Cross-Pillar 4-Way: Ventriloquist's Rig projects Cambium Lash (+Horologe Escapement) from Iron Guignol, stepping Syzygy needle & commanding distant Briar Snap",
+    Math.abs(wFourWay.player.syzygyNeedle) >= 30
+    && snapPrey.life < snapPrey.maxLife());
+
+  // (42) 3-Way Leyden × Catalog Inscriptions: Spell Cascade + Square Sigil + Creeping Stolon on Leyden Catch-Bell, Multistrike + Vacuum Aperture on Vortex Palm, & Vortex Guard-Rim + Galvanic Re-Firer on Frost Nova!
+  const wLeyMix = makeArena(20261257);
+  wLeyMix.player.pos = vec(400, 400);
+  const leyFoe = spawnFoe(wLeyMix, 485, 400, 60000);
+  const bellCasc = makeSkillInstance(SKILLS.leyden_bell, 10, 3);
+  bellCasc.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
+  bellCasc.sockets[1] = makeSupportInstance(SUPPORTS.square_sigil, 5);
+  bellCasc.sockets[2] = makeSupportInstance(SUPPORTS.runner_rhizome, 5);
+  const fnBridge = makeSkillInstance(SKILLS.frost_nova, 10, 3);
+  fnBridge.sockets[0] = makeSupportInstance(SUPPORTS.vortex_guard_rim, 5);
+  fnBridge.sockets[1] = makeSupportInstance(SUPPORTS.galvanic_refirer, 5);
+  fnBridge.sockets[2] = makeSupportInstance(SUPPORTS.overcharged_filament, 5);
+  wLeyMix.player.skills = [bellCasc, fnBridge];
+  wLeyMix.recalcPlayer();
+  wLeyMix.spawnProjectile(leyFoe, makeSkillInstance(SKILLS.fireball, 10), vec(455, 400), Math.PI);
+  wLeyMix.executeSkill(wLeyMix.player, fnBridge, vec(485, 400));
+  wLeyMix.executeSkill(wLeyMix.player, bellCasc, vec(485, 400));
+  step(wLeyMix, 0.7);
+  check('3-Way Leyden × Catalog Inscriptions (Vortex Guard-Rim + Galvanic Re-Firer + Overcharged Filament on Frost Nova & Spell Cascade + Creeping Stolon on Leyden Catch-Bell) catch projectiles & amplify damage',
+    wLeyMix.projectiles.length === 0
+    && wLeyMix.player.leydenElement === 'fire'
+    && leyFoe.life < leyFoe.maxLife());
 }
 
 console.log(`\nALL ${passed} PILLAR INSCRIPTION × ART SYNERGY CHECKS PASSED!`);

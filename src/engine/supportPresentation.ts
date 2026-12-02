@@ -9,10 +9,11 @@ import { instanceDelivery, instanceChannel, instanceMods } from './skills';
 import { chargeLabel } from './charges';
 import { resolveVein, spawnVeinOf, supportBaseActive, veinMods } from './supportbase';
 import { gateOpen } from './buffPresentation';
-import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
+import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, instanceCultivar, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
   instanceTrigger, instanceTriggerArmed, useChargeSupport, instanceUseCharges, socketsWithGrafts, skillContextTags, grantedTags, type SkillInstance, type SupportInstance, type SupportDef } from './skills';
 import { WRIT_CFG } from './writs';
 import { terrellaCapacity } from './telluric';
+import { CULTIVAR_CFG, cultivarCapacity } from './cultivars';
 import type { Modifier, SkillTag } from './stats';
 import type { Actor } from './actor';
 import type { World } from './world';
@@ -91,7 +92,7 @@ function fittedView(gem:SupportInstance) {
   const vein=def.rollBase && spawnVeinOf(def.rollBase,rolled), totem=mods.some(m=>m.stat==='castAsTotem');
   const hasPopulation=!!(vein || populations.size || def.corpseSpawn || def.dominate || def.brood || def.birth ||
     def.summon || def.echo || totem || def.turret || def.curseField?.mode==='ground' || def.caparisonOutrider ||
-    mods.some(m=>m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles'));
+    mods.some(m=>m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles' || m.stat==='cultivarCap' || m.stat==='leydenCap'));
   return {def,rolled,level,mods,banks,populations,vein,spool,totem,hasPopulation,roles:classify(def,mods),gates:mods.filter(m=>m.when || m.unless || (m.gauge && m.gauge!=='level')),
     lines:supportBaseActive(def.rollBase) ? Object.values(resolveVein(def.rollBase,rolled)).map(row=>row.line) : []};
 }
@@ -170,7 +171,7 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
   }
   let needsBodyCensus = false;
   let needsZoneCensus = false;
-  let s = `${includeReadout ? 1 : 0}|${actor.sheet.revision}:${actor.construct ? 1 : 0}:${actor.dead ? 1 : 0}|`;
+  let s = `${includeReadout ? 1 : 0}|${actor.sheet.revision}:${actor.construct ? 1 : 0}:${actor.dead ? 1 : 0}:${actor.leydenCharges}|`;
   if (actor.charges.size > 0) {
     for (const [id, c] of actor.charges) s += `${id}=${c},`;
   }
@@ -379,6 +380,22 @@ function addPopulationReadings(world:World,mark:SupportMark,view:ReturnType<type
       const count=world.actors.reduce((n,a)=>n+(!a.dead && a.owner===actor && a.mountId!==undefined && a.defId===d.caparisonOutrider!.outriderId ? 1 : 0),0);
       population(count,cap,'Mounted outriders');
     }
+  }
+  if (view.mods.some(m=>m.stat==='cultivarCap')) {
+    const del=instanceDelivery(inst);
+    const cul=instanceCultivar(inst);
+    if (cul && (cul.kind==='bulb' || cul.kind==='espalier' || cul.kind==='censer' || cul.kind==='seedshot')) {
+      const baseMax=cul.maxCultivars ?? (del.type==='construct' ? (del.maxActive ?? CULTIVAR_CFG.defaultMaxCultivars) : 2);
+      const cap=cultivarCapacity(baseMax,Math.max(0,Math.round(actor.sheet.get('cultivarCap',tags,extra))),Math.max(0,Math.round(actor.sheet.get('constructMaxCount',tags,extra))));
+      population(census('construct',actor,host),cap,'Active Cultivars in this art’s roster');
+    } else if (del.type==='construct') {
+      const cap=constructCapacity(actor,inst,del.maxActive ?? 1);
+      population(census('construct',actor,host),cap,'Active Constructs in this art’s roster');
+    }
+  }
+  if (view.mods.some(m=>m.stat==='leydenCap')) {
+    const cap=world.maxLeydenChargesOf(actor,inst);
+    population(actor.leydenCharges,cap,'Banked Leyden Charges in your orbiting vessel');
   }
 }
 

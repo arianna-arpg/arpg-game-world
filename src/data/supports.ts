@@ -13,6 +13,7 @@ import { conversionStat, gaugeGateMod, gaugeMod, mod, STAT_DEFS } from '../engin
 import { AOE_SHAPE, PROJ_RETURN, GUARD_CAST_CFG, BAR_SLOTS, MAX_SUPPORT_LEVEL, slotGraftStat } from '../engine/skills';
 import type { SupportDef } from '../engine/skills';
 import { ORB_HIT_CADENCE_TEXT } from './orbs';
+import { ULTIMATE_SUPPORTS } from './ultimateSupports';
 
 export const SUPPORTS: Record<string, SupportDef> = {
 
@@ -6137,7 +6138,305 @@ export const SUPPORTS: Record<string, SupportDef> = {
     weight: 4, minDropLevel: 7,
   },
 
+  // --- Scales of the Syzygy (Horological Duality & Eclipse Inscriptions) ------
 
+  lead_pendulum: {
+    id: 'lead_pendulum', name: 'Weighted Bob',
+    description: "Loads inscribed Syzygy arts with a heavy plumb bob, granting 32% increased Pendulum Swing Amplitude to reach ±100 Syzygy Totality in fewer casts, 20% increased Syzygy Magnitude, and 12% more damage, at 14% more mana cost.",
+    color: '#ffd06b', requiresTags: ['syzygy'], excludeTags: ['minion'],
+    mods: [
+      mod('syzygySwing', 'increased', 0.32),
+      mod('syzygyGain', 'increased', 0.2),
+      mod('damage', 'more', 0.12),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('syzygySwing', 'increased', 0.03), mod('syzygyGain', 'increased', 0.025)],
+    weight: 6, minDropLevel: 2,
+  },
+
+  verge_escapement: {
+    id: 'verge_escapement', name: 'Verge Escapement',
+    description: "Fits inscribed Syzygy attacks and spells with a short-arc verge pallet, granting +34% Counterweight Rebound Bonus and 14% increased attack and cast speed while narrowing Pendulum Swing Amplitude by 20% for rapid Meridian weaving.",
+    color: '#e8c488', requiresTags: ['syzygy'], excludeTags: ['minion', 'construct'],
+    mods: [
+      mod('counterweightBonus', 'flat', 0.34),
+      mod('attackSpeed', 'increased', 0.14),
+      mod('castSpeed', 'increased', 0.14),
+      mod('syzygySwing', 'increased', -0.2),
+    ],
+    perLevel: [mod('counterweightBonus', 'flat', 0.03), mod('syzygyGain', 'increased', 0.02)],
+    weight: 5, minDropLevel: 3,
+  },
+
+  diamond_ring_corona: {
+    id: 'diamond_ring_corona', name: "Baily's Corona",
+    description: "Inscribed striking Syzygy arts gain 38% increased Equinox Transit Potency, +35% chance to inflict Penumbra Marked on hit, and deal 18% more damage against penumbra-marked enemies, at 14% more mana cost.",
+    color: '#ffe89c', requiresTags: ['syzygy'], excludeTags: ['minion'],
+    requiresMechanisms: ['strikes'],
+    mods: [
+      mod('equinoxBurst', 'increased', 0.38),
+      mod('apply_penumbra_marked', 'flat', 0.35),
+      mod('damage', 'more', 0.18, ['vs:penumbraMarked']),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('equinoxBurst', 'increased', 0.04), mod('damage', 'more', 0.015, ['vs:penumbraMarked'])],
+    weight: 5, minDropLevel: 4,
+  },
+
+  prolonged_totality: {
+    id: 'prolonged_totality', name: 'Sustained Totality',
+    description: "Inscribed Syzygy arts gain 40% increased Syzygy Totality Duration, 18% increased Syzygy Magnitude, and 16% increased area of effect, at 12% more mana cost.",
+    color: '#9ec4ff', requiresTags: ['syzygy'], excludeTags: ['minion'],
+    mods: [
+      mod('totalityDuration', 'increased', 0.4),
+      mod('syzygyGain', 'increased', 0.18),
+      mod('aoeRadius', 'increased', 0.16),
+      mod('manaCost', 'more', 0.12),
+    ],
+    perLevel: [mod('totalityDuration', 'increased', 0.04), mod('syzygyGain', 'increased', 0.025)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  vesper_pendulum: {
+    id: 'vesper_pendulum', name: 'Horologe Escapement',
+    description: "Grants the Syzygy tag to inscribed non-Syzygy elemental and chaos striking arts, coupling them into your Syzygy Pendulum (Fire/Lightning drive +Solar; Cold/Chaos drive −Lunar) while granting +18% Counterweight Rebound Bonus, 16% increased Syzygy Magnitude, and 14% more damage against penumbra-marked enemies, at 14% more mana cost.",
+    color: '#f2b866', requiresTags: ['fire', 'cold', 'lightning', 'chaos'],
+    excludeTags: ['syzygy', 'aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['syzygy'],
+    mods: [
+      mod('escapementBridge', 'flat', 1),
+      mod('counterweightBonus', 'flat', 0.18),
+      mod('syzygyGain', 'increased', 0.16),
+      mod('damage', 'more', 0.14, ['vs:penumbraMarked']),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('syzygyGain', 'increased', 0.025), mod('counterweightBonus', 'flat', 0.02)],
+    weight: 4, minDropLevel: 5,
+  },
+
+  bimetallic_coil: {
+    id: 'bimetallic_coil', name: 'Bimetallic Escapement',
+    description: "Grants the Syzygy tag and fits inscribed striking attacks and spells with a bimetallic balance spring that alternates +Solar and −Lunar swings on consecutive casts, crossing 0 every second cast to self-trigger Equinox Transits, while granting 24% increased Equinox Transit Potency and 15% increased Syzygy Magnitude, at 15% more mana cost.",
+    color: '#b8d6ff', requiresTags: ['attack', 'spell'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['syzygy'],
+    mods: [
+      mod('escapementBridge', 'flat', 2),
+      mod('equinoxBurst', 'increased', 0.24),
+      mod('syzygyGain', 'increased', 0.15),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('equinoxBurst', 'increased', 0.03), mod('syzygyGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 6,
+  },
+
+  // --- Track A Pillar #7: Glasshouses of the Cultivar (Alchemical Arboriculture) ---
+
+  forcing_bell: {
+    id: 'forcing_bell', name: 'Glasshouse Cloche',
+    description: "Shelters inscribed Cultivar workings beneath warmed Wardian glass, granting 42% increased Arboreal Growth Rate, 18% increased Cultivar Magnitude, and 16% increased effect duration so planted rootstocks rapidly ascend to full Canopy, at 14% more mana cost.",
+    color: '#9ee27a', requiresTags: ['cultivar'],
+    requiresMechanisms: ['cultivar'],
+    mods: [
+      mod('cultivarGrowth', 'increased', 0.42),
+      mod('cultivarGain', 'increased', 0.18),
+      mod('effectDuration', 'increased', 0.16),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('cultivarGrowth', 'increased', 0.06), mod('cultivarGain', 'increased', 0.03)],
+    weight: 6, minDropLevel: 2,
+  },
+
+  scion_wax: {
+    id: 'scion_wax', name: 'Grafting Wax',
+    description: "Seals alchemical cambium cuts on inscribed Cultivar workings, granting 34% increased Alchemical Scion Potency, 18% increased damage against spore-pollinated enemies, and +15% status chance, at 14% more mana cost.",
+    color: '#ffd06e', requiresTags: ['cultivar'],
+    requiresMechanisms: ['cultivar'],
+    mods: [
+      mod('scionPotency', 'increased', 0.34),
+      mod('damage', 'increased', 0.18, ['vs:pollinated']),
+      mod('statusChance', 'flat', 0.15),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('scionPotency', 'increased', 0.05), mod('damage', 'increased', 0.03, ['vs:pollinated'])],
+    weight: 6, minDropLevel: 3,
+  },
+
+  runner_rhizome: {
+    id: 'runner_rhizome', name: 'Creeping Stolon',
+    presentation: { counter: 'sprouts' },
+    description: "Propagates horizontal root-runners from inscribed Cultivar flora and periodic constructs, granting +1 maximum active Cultivar, +1 maximum Construct, and 22% increased Canopy Spread, at 10% less hit damage and 16% more mana cost.",
+    color: '#7cd488', requiresTags: ['cultivar', 'construct'],
+    excludeTags: ['summon', 'minion'],
+    requiresMechanisms: ['periodicConstruct'],
+    mods: [
+      mod('cultivarCap', 'flat', 1),
+      mod('constructMaxCount', 'flat', 1),
+      mod('canopyRadius', 'increased', 0.22),
+      mod('aoeRadius', 'increased', 0.12),
+      mod('damage', 'more', -0.10),
+      mod('manaCost', 'more', 0.16),
+    ],
+    perLevel: [mod('canopyRadius', 'increased', 0.04), mod('cultivarGain', 'increased', 0.03)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  thorned_bark: {
+    id: 'thorned_bark', name: 'Heartwood Bark',
+    description: "Hardens inscribed Cultivar workings with dense resinous heartwood, granting 26% increased Canopy Spread, 20% increased Cultivar Magnitude, and +1 maximum ailment stack, at 14% more mana cost.",
+    color: '#b8d868', requiresTags: ['cultivar'],
+    requiresMechanisms: ['cultivar'],
+    mods: [
+      mod('canopyRadius', 'increased', 0.26),
+      mod('cultivarGain', 'increased', 0.20),
+      mod('ailmentStacks', 'flat', 1),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('cultivarGain', 'increased', 0.03), mod('canopyRadius', 'increased', 0.035)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  epiphyte_spores: {
+    id: 'epiphyte_spores', name: 'Epiphyte Seed-Coat',
+    description: "Grants the Cultivar tag to inscribed striking attacks and spells, dusting struck foes with Spore-Pollinated and germinating volatile Epiphyte Spore-Pods on hit (0.95s cooldown) that burst in your skill's element while nourishing nearby Cultivars, plus 15% increased Cultivar Magnitude, at 14% more mana cost.",
+    color: '#8ee674', requiresTags: ['attack', 'spell'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['cultivar'],
+    mods: [
+      mod('verdantGraft', 'flat', 1),
+      mod('cultivarGain', 'increased', 0.15),
+      mod('apply_spore_pollinated', 'flat', 0.35),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('cultivarGain', 'increased', 0.025), mod('scionPotency', 'increased', 0.03)],
+    weight: 4, minDropLevel: 5,
+  },
+
+  alchemical_mulch: {
+    id: 'alchemical_mulch', name: 'Symbiotic Foliar Feed',
+    description: "Grants the Cultivar tag and links inscribed elemental and chaos striking arts to your living garden: each cast projects a remote Foliar Scion Wave into your nearest Cultivar within 460 range (grafting its Elemental Scion and surging +0.68 growth), while granting 24% increased Alchemical Scion Potency and 14% more damage against spore-pollinated enemies, at 15% more mana cost.",
+    color: '#a8f08e', requiresTags: ['fire', 'cold', 'lightning', 'chaos'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['cultivar'],
+    mods: [
+      mod('verdantGraft', 'flat', 2),
+      mod('scionPotency', 'increased', 0.24),
+      mod('cultivarGain', 'increased', 0.14),
+      mod('damage', 'more', 0.14, ['vs:pollinated']),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('scionPotency', 'increased', 0.035), mod('cultivarGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 6,
+  },
+
+  // --- Track A Pillar #8: Vessels of the Leyden-Aegis (Catch & Re-Fire) ------
+
+  vacuum_aperture: {
+    id: 'vacuum_aperture', name: 'Vacuum Aperture',
+    description: "Widens the kinetic intake of inscribed Leyden-Aegis workings, granting 40% increased Projectile Catch Radius, 18% increased Leyden Crucible Magnitude, and 16% increased area of effect, at 14% more mana cost.",
+    color: '#76e8ff', requiresTags: ['leyden'],
+    excludeTags: ['minion'],
+    requiresMechanisms: ['leyden'],
+    mods: [
+      mod('catchRadius', 'increased', 0.40),
+      mod('leydenGain', 'increased', 0.18),
+      mod('aoeRadius', 'increased', 0.16),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('catchRadius', 'increased', 0.05), mod('leydenGain', 'increased', 0.025)],
+    weight: 6, minDropLevel: 2,
+  },
+
+  overcharged_filament: {
+    id: 'overcharged_filament', name: 'Overcharged Filament',
+    description: "Superheats the discharge coils of inscribed striking Leyden-Aegis workings, granting 36% increased Supercharged Re-Fire Potency, +35% chance to inflict Aegis-Sheared on hit, and 18% more damage against aegis-sheared enemies, at 14% more mana cost.",
+    color: '#ffe678', requiresTags: ['leyden'],
+    excludeTags: ['minion'],
+    requiresMechanisms: ['leyden', 'strikes'],
+    mods: [
+      mod('reboundPotency', 'increased', 0.36),
+      mod('apply_aegis_sheared', 'flat', 0.35),
+      mod('damage', 'more', 0.18, ['vs:aegisSheared']),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('reboundPotency', 'increased', 0.045), mod('damage', 'more', 0.015, ['vs:aegisSheared'])],
+    weight: 6, minDropLevel: 3,
+  },
+
+  auxiliary_jar_rack: {
+    id: 'auxiliary_jar_rack', name: 'Auxiliary Jar-Rack',
+    presentation: { counter: 'leyden_jars' },
+    description: "Straps an auxiliary bank of foil-lined Leyden jars onto inscribed Leyden-Aegis workings, granting +2 Additional Leyden Charge Capacity (and +1 active Leyden Catch-Bell), 20% increased Supercharged Re-Fire Potency, and 16% increased Leyden Crucible Magnitude, at 15% more mana cost.",
+    color: '#8cf4ff', requiresTags: ['leyden'],
+    excludeTags: ['minion'],
+    requiresMechanisms: ['leyden'],
+    mods: [
+      mod('leydenCap', 'flat', 2),
+      mod('reboundPotency', 'increased', 0.20),
+      mod('leydenGain', 'increased', 0.16),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('reboundPotency', 'increased', 0.03), mod('leydenGain', 'increased', 0.025)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  dielectric_lining: {
+    id: 'dielectric_lining', name: 'Dielectric Lining',
+    description: "Insulates inscribed Leyden-Aegis workings with layered mica-foil, granting +8% Spell-Sponge Hit Absorption while worn on your bar, 22% increased Leyden Crucible Magnitude, and +1 maximum ailment stack, at 12% more mana cost.",
+    color: '#7ad4f8', requiresTags: ['leyden'],
+    excludeTags: ['minion'],
+    requiresMechanisms: ['leyden'],
+    mods: [
+      mod('spongeMitigation', 'flat', 0.08),
+      mod('leydenGain', 'increased', 0.22),
+      mod('ailmentStacks', 'flat', 1),
+      mod('manaCost', 'more', 0.12),
+    ],
+    perLevel: [mod('leydenGain', 'increased', 0.03), mod('spongeMitigation', 'flat', 0.01)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  vortex_guard_rim: {
+    id: 'vortex_guard_rim', name: 'Vortex Guard-Rim',
+    description: "Grants the Leyden tag to inscribed melee, nova, cone, dash, leap, and guard workings, spinning a Vortex Catch-Rim that intercepts and dissolves hostile projectiles in reach into orbiting Leyden Charges (plus +1 Charge inducted on hit), while granting 24% increased Projectile Catch Radius and 15% increased Leyden Crucible Magnitude, at 14% more mana cost.",
+    color: '#6ce4ff', requiresTags: ['attack', 'spell', 'guard'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['leydenCatchHost'],
+    grantsTags: ['leyden'],
+    mods: [
+      mod('leydenBridge', 'flat', 1),
+      mod('catchRadius', 'increased', 0.24),
+      mod('leydenGain', 'increased', 0.15),
+      mod('apply_aegis_sheared', 'flat', 0.30),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('catchRadius', 'increased', 0.035), mod('leydenGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 5,
+  },
+
+  galvanic_refirer: {
+    id: 'galvanic_refirer', name: 'Galvanic Re-Firer',
+    description: "Grants the Leyden tag and links inscribed striking attacks and spells to your orbiting Leyden Battery: hits spend 1 banked Leyden Charge (0.42s cooldown; or induct +1 Charge when your battery is empty) to fire a supercharged Captured-Element Re-Fire Burst, while granting 24% increased Supercharged Re-Fire Potency and 14% more damage against aegis-sheared enemies, at 15% more mana cost.",
+    color: '#aaf6ff', requiresTags: ['attack', 'spell'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['leyden'],
+    mods: [
+      mod('leydenBridge', 'flat', 2),
+      mod('reboundPotency', 'increased', 0.24),
+      mod('leydenGain', 'increased', 0.14),
+      mod('apply_aegis_sheared', 'flat', 0.30),
+      mod('damage', 'more', 0.14, ['vs:aegisSheared']),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('reboundPotency', 'increased', 0.035), mod('leydenGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 6,
+  },
+  ...ULTIMATE_SUPPORTS,
 };
 
 for (const def of Object.values(SUPPORTS)) {

@@ -17,6 +17,8 @@ import { ULTIMATE_TREES_PASS2 } from './ultimateTreesPass2';
 import { ULTIMATE_TREES_PASS3 } from './ultimateTreesPass3';
 import { ULTIMATE_TREES_PASS4 } from './ultimateTreesPass4';
 import { ULTIMATE_TREES_PASS5 } from './ultimateTreesPass5';
+import { ULTIMATE_TREES_PASS6 } from './ultimateTreesPass6';
+import { ULTIMATE_TREES_PASS7 } from './ultimateTreesPass7';
 
 const buff = (node: Node, id: string, patch: Omit<TreeBuffPatch, 'id'>): Node => ({
   ...node,
@@ -1012,4 +1014,6 @@ export const ULTIMATE_TREES: Record<string, SkillTreeSpec> = {
   ...ULTIMATE_TREES_PASS3,
   ...ULTIMATE_TREES_PASS4,
   ...ULTIMATE_TREES_PASS5,
+  ...ULTIMATE_TREES_PASS6,
+  ...ULTIMATE_TREES_PASS7,
 };

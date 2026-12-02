@@ -301,6 +301,63 @@ export const COMBO_RULES: Record<string, ComboRuleDef> = {
     },
   },
 
+  equinox_cadence: {
+    id: 'equinox_cadence', name: 'Equinox Cadence', color: '#ffd98a',
+    blurb: 'Two distinct Syzygy arts wind the horologe — +18% Syzygy Magnitude, +24% Equinox Transit Potency, and +14% Counterweight Rebound for 5s.',
+    detail: 'Trigger: Use two different Syzygy arts within 6s (0.25s cooldown). Effect: Gain 18% increased Syzygy Magnitude, 24% increased Equinox Transit Potency, and +14% Counterweight Rebound Bonus for 5s, up to 2 stacks.',
+    vary: { n: 2, by: 'skill' },
+    gate: { anyTags: ['syzygy'] },
+    within: 6,
+    effect: {
+      type: 'buff', buff: {
+        type: 'buff', id: 'equinox_cadence', duration: 5, maxStacks: 2,
+        mods: [
+          mod('syzygyGain', 'increased', 0.18),
+          mod('equinoxBurst', 'increased', 0.24),
+          mod('counterweightBonus', 'flat', 0.14),
+        ],
+      },
+    },
+  },
+
+  vernal_graft: {
+    id: 'vernal_graft', name: 'Vernal Graft Cadence', color: '#94e272',
+    blurb: 'Two distinct Cultivar arts warm the glasshouse — +18% Cultivar Magnitude, +24% Arboreal Growth Rate, and +20% Scion Potency for 5s.',
+    detail: 'Trigger: Use two different Cultivar arts within 6s (0.25s cooldown). Effect: Gain 18% increased Cultivar Magnitude, 24% increased Arboreal Growth Rate, and 20% increased Alchemical Scion Potency for 5s, up to 2 stacks.',
+    vary: { n: 2, by: 'skill' },
+    gate: { anyTags: ['cultivar'] },
+    within: 6,
+    effect: {
+      type: 'buff', buff: {
+        type: 'buff', id: 'vernal_graft', duration: 5, maxStacks: 2,
+        mods: [
+          mod('cultivarGain', 'increased', 0.18),
+          mod('cultivarGrowth', 'increased', 0.24),
+          mod('scionPotency', 'increased', 0.2),
+        ],
+      },
+    },
+  },
+
+  galvanic_rebound: {
+    id: 'galvanic_rebound', name: 'Galvanic Rebound Cadence', color: '#78ecff',
+    blurb: 'Two distinct Leyden arts cycle harvest into discharge — +18% Leyden Magnitude, +24% Re-Fire Potency, and +20% Catch Radius for 5s.',
+    detail: 'Trigger: Use two different Leyden arts within 6s (0.25s cooldown). Effect: Gain 18% increased Leyden Crucible Magnitude, 24% increased Supercharged Re-Fire Potency, and 20% increased Projectile Catch Radius for 5s, up to 2 stacks.',
+    vary: { n: 2, by: 'skill' },
+    gate: { anyTags: ['leyden'] },
+    within: 6,
+    effect: {
+      type: 'buff', buff: {
+        type: 'buff', id: 'galvanic_rebound', duration: 5, maxStacks: 2,
+        mods: [
+          mod('leydenGain', 'increased', 0.18),
+          mod('reboundPotency', 'increased', 0.24),
+          mod('catchRadius', 'increased', 0.2),
+        ],
+      },
+    },
+  },
+
 };
 
 export const COMBO_LIST: ComboRuleDef[] = Object.values(COMBO_RULES);

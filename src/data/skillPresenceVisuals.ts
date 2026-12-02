@@ -217,6 +217,21 @@ export const SKILL_PRESENCES: Readonly<Record<string, PresenceProfile>> = {
   glacial_sarcophagus: c('rampart', 'ice', 7, 'coil'),
   cathedral_of_still_hours: c('orb', 'chimes', 7, 'coil'),
   carillon_of_shattered_spheres: c('bell', 'runes', 7, 'coil'),
+  armillary_escapement: c('orb', 'runes', 6, 'coil'),
+  rootstock_bulb: c('bough', 'petals', 7, 'rise'),
+  espalier_briar: c('bough', 'flame', 6, 'split'),
+  nectar_censer: c('bell', 'petals', 6, 'coil'),
+  leyden_bell: c('bell', 'sparks', 6, 'coil'),
+  grand_guignol_catenary: c('pylon', 'blades', 7, 'coil'),
+  constellation_of_driven_iron: s('shafts', 'blades', 8, 'fall'),
+  grand_syzygy_eclipse: s('meteor', 'rays', 7, 'fall'),
+  horologium_of_the_last_meridian: c('orb', 'chimes', 8, 'coil'),
+  world_tree_overbloom: c('bough', 'petals', 8, 'rise'),
+  archimedes_burning_heavens: c('orb', 'rays', 8, 'coil'),
+  theatre_of_the_red_strings: c('effigy', 'blades', 8, 'split'),
+  sanctus_sentinel_host: m('rampart', 'rays', 6, 'rise'),
+  monolith_of_the_ossuary_pact: m('golem', 'teeth', 8, 'rise'),
+  wildhunt_of_the_eternal_bough: m('bough', 'ice', 8, 'split'),
 };
 export function presenceProfile(id: string): PresenceProfile | undefined {
   return Object.hasOwn(SKILL_PRESENCES, id) ? SKILL_PRESENCES[id] : undefined;

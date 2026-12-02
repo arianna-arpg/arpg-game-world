@@ -1,6 +1,8 @@
 import { SHRINES } from "../data/shrines";
 import { ALTARS } from "../data/shrines";
-import { grantedTags, instanceDelivery, instanceMods, instanceTelluric, skillContextTags } from '../engine/skills';
+import { grantedTags, instanceCultivar, instanceDelivery, instanceLeyden, instanceMods, instanceSyzygy, instanceTelluric, skillContextTags } from '../engine/skills';
+import { cultivarCodeToStage, cultivarCodeToStrain, cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor, cultivarStrainToCode } from '../engine/cultivars';
+import { leydenCodeToElement, leydenElementColor, leydenElementToCode } from '../engine/leyden';
 import { SURVIVAL_DISTRESS_TAIL } from '../world/regions';
 import { SKILL_REFUSAL_SEC, SKILL_SCRAMBLE_SEC, type SkillRefusalStamp, type SlotScrambleStamp } from '../render/vis/skillRefusal';
 import { strikeTimingsOf } from '../engine/strikeTiming';
@@ -200,6 +202,10 @@ export interface ActorW {
    *  worn over the body; the client bakes them identically. */
   ep?: PartSpec[];
   rarity?: string;
+  syz?: [number, number];
+  ley?: [number, number, number];
+  /** BESPOKE GLASS CAGE (engine/bespokeUltimates.ts): [hp, maxHp, color] when encased. */
+  gc?: [number, number, string];
   magicPack?: import('../engine/magicPacks').MagicPackState;
   eliteAffixes?: string[];
   eliteGroup?: Actor['eliteGroup'];
@@ -241,7 +247,7 @@ export interface ActorW {
   st?: StatusW[];              // active statuses (pips + screen ailment FX)
   cast?: CastW;                // cast bar + guard arc
   auras?: AuraW[];             // emanating aura fields
-  con?: { kind: string; domeRadius?: number; timer?: number; armingDuration?: number; detonationLeft?: number; overcharged?: number; };
+  con?: { kind: string; domeRadius?: number; timer?: number; armingDuration?: number; detonationLeft?: number; overcharged?: number; cul?: [number, number]; ley?: number };
   fuse?: number;               // armed bomber fuse
   leap?: { timer: number; total: number; vent?: number };  // airborne leap (body swell; `vent` = the vent-ride's column radius — the steam jet draws)
   /** Snake/worm trailing segments. SEGMENT-FABRIC extras ride only when
@@ -676,6 +682,10 @@ export interface StateSnapshot {
     ci: number; sk: string; st: string; ti: string; sb?: string;
     tn: string; sd: 'ally' | 'enemy'; el: number; ps: number; av?: string;
   };
+  /** BESPOKE ULTIMATE FABRICS (engine/bespokeUltimates.ts) replicated for co-op peers. */
+  temporalAnchors?: { p: Vec2W; tr: number; c: string; rem: number; tot: number; max: number; rec: number }[];
+  gestaltBeams?: { a: Vec2W; b: Vec2W; w: number; c: string; tr: number; l: number; ml: number; m: import('../engine/bespokeUltimates').GestaltConductMode }[];
+  crucibleRims?: { p: Vec2W; r: number; c: string; tr: number; k: import('../engine/bespokeUltimates').DomainLawKind }[];
   deathBursts: DeathBurstW[];
   /** Structure-door states (id → open/broken), present only when any door has
    *  flipped — rides the 20 Hz snapshot so a dropped packet SELF-HEALS on the
@@ -862,6 +872,15 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.rarity) w.rarity = a.rarity;
   if (a.tone) w.tone = a.tone;
   if (a.caparisonSteed) w.cap = [a.caparisonSteed.inst.def.id, Math.round(a.caparisonSteed.bardingShare * 100) / 100];
+  if (a.syzygyNeedle !== 0 || a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality')) {
+    const inTot = a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality');
+    const totCode = inTot ? (a.syzygyTotalityPole === 'lunar' ? -1 : 1) : 0;
+    w.syz = [Math.round(a.syzygyNeedle), totCode];
+  }
+  if (a.leydenCharges > 0 || (a.leydenWardCatchRadius > 0 && a.buffs.has('spell_sponge_ward'))) {
+    const wardR = a.buffs.has('spell_sponge_ward') ? Math.round(a.leydenWardCatchRadius) : 0;
+    w.ley = [a.leydenCharges, leydenElementToCode(a.leydenElement), wardR];
+  }
   if (a.magicPack) w.magicPack = { ...a.magicPack, runtime: undefined };
   if (a.eliteAffixes?.length) w.eliteAffixes = [...a.eliteAffixes];
   if (a.eliteGroup) w.eliteGroup = { ...a.eliteGroup };
@@ -947,6 +966,9 @@ function actorToW(a: Actor, world: World): ActorW {
     }
   }
   if (a.absorbTotal > 0) w.ab = Math.round(a.absorbTotal);
+  if (a.glassCage && a.glassCage.hp > 0) {
+    w.gc = [Math.round(a.glassCage.hp), Math.round(a.glassCage.maxHp), a.glassCage.color];
+  }
   if (a.statuses.length) {
     w.st = a.statuses.map(s => ({
       rem: s.remaining, ruptureFuse: s.ruptureFuse, statusDuration: s.statusDuration ?? s.total, id: s.id, stacks: s.stacks, visual: s.visual,
@@ -989,7 +1011,7 @@ function actorToW(a: Actor, world: World): ActorW {
     if (cs.bashArmAt !== undefined) cw.bashArmAt = cs.bashArmAt;
     w.cast = cw;
   }
-  if (a.activeAuras.size || (a.construct?.terrellaPole && a.summonInst) || (a.ferricHalo && a.ferricHalo.until > world.time)) {
+  if (a.activeAuras.size || (a.construct?.terrellaPole && a.summonInst) || (a.construct?.armillaryPole && a.summonInst) || (a.construct?.cultivarStage !== undefined && a.summonInst) || (a.construct?.leydenCatchRadius !== undefined && a.summonInst) || (a.ferricHalo && a.ferricHalo.until > world.time)) {
     const auraRows: AuraW[] = [...a.activeAuras.values()].map(au => ({ skillId: au.inst.def.id,
       c: cosmeticSkillPaint(world, a, au.inst.def.id).color ?? au.inst.def.color, r: au.radius, sh: au.shape }));
     if (a.construct?.terrellaPole && a.summonInst && a.owner) {
@@ -1002,6 +1024,42 @@ function actorToW(a: Actor, world: World): ActorW {
         const shape = a.owner.sheet.get('aoeShape', tTags, tExtra);
         const r = (tSpec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
         const c = a.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
+        auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
+      }
+    }
+    if (a.construct?.armillaryPole && a.summonInst && a.owner) {
+      const oSpec = instanceSyzygy(a.summonInst);
+      if (oSpec?.kind === 'orrery') {
+        const oTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
+        const oExtra = instanceMods(a.summonInst);
+        const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', oTags, oExtra));
+        const shape = a.owner.sheet.get('aoeShape', oTags, oExtra);
+        const r = (oSpec.orreryRadius ?? 140) * aoeScale;
+        const c = a.construct.armillaryPole === 'solar' ? '#ffd278' : '#9ec8ff';
+        auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
+      }
+    }
+    if (a.construct?.cultivarStage !== undefined && a.summonInst && a.owner) {
+      const cSpec = instanceCultivar(a.summonInst);
+      if (cSpec) {
+        const cTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
+        const cExtra = instanceMods(a.summonInst);
+        const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', cTags, cExtra));
+        const canopyRad = Math.max(0.35, a.owner.sheet.get('canopyRadius', cTags, cExtra));
+        const shape = a.owner.sheet.get('aoeShape', cTags, cExtra);
+        const r = (cSpec.canopyBaseRadius ?? 136) * cultivarRadiusMult(a.construct.cultivarStage, canopyRad) * aoeScale;
+        const c = cultivarStrainColor(a.construct.cultivarStrain ?? 'untamed', a.color);
+        auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
+      }
+    }
+    if (a.construct?.leydenCatchRadius !== undefined && a.summonInst && a.owner) {
+      const lSpec = instanceLeyden(a.summonInst);
+      if (lSpec?.kind === 'bell') {
+        const lTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
+        const lExtra = instanceMods(a.summonInst);
+        const shape = a.owner.sheet.get('aoeShape', lTags, lExtra);
+        const r = a.construct.leydenCatchRadius;
+        const c = a.owner.leydenCharges > 0 ? leydenElementColor(a.owner.leydenElement, a.color) : a.color;
         auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
       }
     }
@@ -1024,6 +1082,15 @@ function actorToW(a: Actor, world: World): ActorW {
     }
     if ((a.construct.armatureOverchargeUntil ?? 0) > world.time) {
       w.con.overcharged = Math.round((a.construct.armatureOverchargeUntil! - world.time) * 100) / 100;
+    }
+    if (a.construct.cultivarStage !== undefined) {
+      w.con.cul = [
+        cultivarStageToCode(a.construct.cultivarStage),
+        cultivarStrainToCode(a.construct.cultivarStrain ?? 'untamed'),
+      ];
+    }
+    if (a.construct.leydenCatchRadius !== undefined) {
+      w.con.ley = Math.round(a.construct.leydenCatchRadius);
     }
   }
   if (a.fuse !== undefined) w.fuse = a.fuse;
@@ -1178,6 +1245,25 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
         ps: world.eyecatch.paneSec, av: world.eyecatch.avatarDefId,
       }
       : undefined,
+    temporalAnchors: world.temporalAnchors.length
+      ? world.temporalAnchors.map(a => ({
+        p: v2(a.pos), tr: a.tier, c: a.color,
+        rem: Math.round(a.remaining * 100) / 100, tot: Math.round(a.totalDuration * 100) / 100,
+        max: a.maxCasts, rec: a.recordedCount ?? a.recorded.length,
+      }))
+      : undefined,
+    gestaltBeams: world.gestaltBeams.length
+      ? world.gestaltBeams.map(b => ({
+        a: v2(b.a), b: v2(b.b), w: Math.round(b.width * 10) / 10, c: b.color, tr: b.tier,
+        l: Math.round(b.life * 100) / 100, ml: Math.round(b.maxLife * 100) / 100, m: b.mode,
+      }))
+      : undefined,
+    crucibleRims: (() => {
+      const rims = world.zones
+        .filter(z => !!z.domain?.law && z.exploded && z.linger > 0 && z.delay <= 0)
+        .map(z => ({ p: v2(z.pos), r: Math.round(z.radius), c: z.color, tr: z.tier ?? z.caster.tier, k: z.domain!.law!.kind }));
+      return rims.length ? rims : undefined;
+    })(),
     deathBursts: world.deathBurstsView().map(b => ({
       p: v2(b.pos), ph: (b.phase === 'gather' ? 0 : 1) as 0 | 1, r: b.radius, c: b.color,
       motionId: visualMotionId(b), stuck: b.stuck || undefined,
@@ -1749,6 +1835,23 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.caparisonSteed = aw.cap && SKILLS[aw.cap[0]]
       ? { inst: makeSkillInstance(SKILLS[aw.cap[0]], 1), bardingShare: aw.cap[1], jawAt: -999, trampleHits: new Map(), extraSeats: 0 }
       : undefined;
+    if (aw.syz) {
+      a.syzygyNeedle = aw.syz[0];
+      a.syzygyTotalityUntil = aw.syz[1] !== 0 ? world.time + 1.0 : 0;
+      a.syzygyTotalityPole = aw.syz[1] < 0 ? 'lunar' : aw.syz[1] > 0 ? 'solar' : undefined;
+    } else {
+      a.syzygyNeedle = 0;
+      a.syzygyTotalityUntil = 0;
+      a.syzygyTotalityPole = undefined;
+    }
+    if (aw.ley) {
+      a.leydenCharges = aw.ley[0];
+      a.leydenElement = leydenCodeToElement(aw.ley[1]);
+      a.leydenWardCatchRadius = aw.ley[2];
+    } else {
+      a.leydenCharges = 0;
+      a.leydenWardCatchRadius = 0;
+    }
     a.magicPack = aw.magicPack ? { ...aw.magicPack } : undefined;
     a.eliteAffixes = aw.eliteAffixes ? [...aw.eliteAffixes] : undefined;
     a.eliteGroup = aw.eliteGroup ? { ...aw.eliteGroup } : undefined;
@@ -1832,7 +1935,17 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.construct = aw.con ? ({ kind: aw.con.kind, domeRadius: aw.con.domeRadius,
       timer: aw.con.timer ?? 0, armingDuration: aw.con.armingDuration,
       detonationLeft: aw.con.detonationLeft,
-      armatureOverchargeUntil: aw.con.overcharged ? world.time + aw.con.overcharged : undefined, } as unknown as ConstructState) : undefined;
+      armatureOverchargeUntil: aw.con.overcharged ? world.time + aw.con.overcharged : undefined,
+      cultivarStage: aw.con.cul ? cultivarCodeToStage(aw.con.cul[0]) : undefined,
+      cultivarStrain: aw.con.cul ? cultivarCodeToStrain(aw.con.cul[1]) : undefined,
+      leydenCatchRadius: aw.con.ley } as unknown as ConstructState) : undefined;
+    a.glassCage = aw.gc
+      ? {
+        hp: aw.gc[0], maxHp: aw.gc[1], color: aw.gc[2],
+        remaining: 1, duration: 1, burstMult: 0, radius: 0,
+        damageType: 'cold', applierId: -1,
+      }
+      : undefined;
     a.fuse = aw.fuse;
     a.leap = aw.leap
       ? ({ timer: aw.leap.timer, total: aw.leap.total,
@@ -2003,6 +2116,30 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     t0: world.timeflow.age - snap.ec.el, paneSec: snap.ec.ps,
     avatarDefId: snap.ec.av,
   } : null;
+  world.temporalAnchors = (snap.temporalAnchors ?? []).map(a => ({
+    casterId: -1, pos: { x: a.p[0], y: a.p[1] }, tier: a.tr, color: a.c,
+    remaining: a.rem, totalDuration: a.tot, maxCasts: a.max, replayScale: 1,
+    snapBack: false, rewindResources: false, snapLife: 0, snapMana: 0, snapEs: 0,
+    recorded: [], recordedCount: a.rec,
+  })) as unknown as World['temporalAnchors'];
+  world.gestaltBeams = (snap.gestaltBeams ?? []).map(b => ({
+    a: { x: b.a[0], y: b.a[1] }, b: { x: b.b[0], y: b.b[1] },
+    width: b.w, color: b.c, tier: b.tr, life: b.l, maxLife: b.ml, mode: b.m,
+  }));
+  world.remoteCrucibleRims = snap.crucibleRims
+    ? snap.crucibleRims.map(r => ({
+      pos: { x: r.p[0], y: r.p[1] }, radius: r.r, color: r.c, tier: r.tr, kind: r.k,
+    }))
+    : undefined;
+  // Render-only telegraph: the client draws these but never advances them (no updateDeathBursts
+  // runs client-side). Only the fields drawDeathBursts touches are carried; sim fields are inert.
+  // `team` rides tm (THE SPARED RING's read): absent on an old host's wire it stays undefined,
+  // which compares unequal to every hero team — the full-strength fallback by construction.
+  world.deathBursts = (snap.deathBursts ?? []).map(b => ({
+    pos: { x: b.p[0], y: b.p[1] }, phase: b.ph === 0 ? 'gather' : 'orb', radius: b.r, color: b.c,
+    arming: b.arm === 1, t: b.t, coalesce: b.co, trail: b.trail.map(tp => ({ x: tp[0], y: tp[1] })),
+    team: b.tm, impactFx: b.impactFx, tier: b.tier,
+  })) as unknown as World['deathBursts'];
   // Mirror the host's authoritative vendor stock so the smith panel renders the
   // real wares and a buyVendor index resolves against the SAME list host-side.
   if (snap.vendor) {

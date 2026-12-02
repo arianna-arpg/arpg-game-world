@@ -47,6 +47,9 @@ import { OPTIC_TREES } from '../src/data/opticTrees';
 import { ARMATURE_TREES } from '../src/data/armatureTrees';
 import { TELLURIC_TREES } from '../src/data/telluricTrees';
 import { CAPARISON_TREES } from '../src/data/caparisonTrees';
+import { SYZYGY_TREES } from '../src/data/syzygyTrees';
+import { CULTIVAR_TREES } from '../src/data/cultivarTrees';
+import { LEYDEN_TREES } from '../src/data/leydenTrees';
 import { SHOWCASE_CFG } from '../src/data/skillShowcase';
 import { planStage } from '../src/showcase/stagePlan';
 import { buildStage } from '../src/showcase/stage';
@@ -107,6 +110,9 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     ['strings_of_the_armature', 'armature'],
     ['irons_of_the_telluric_compass', 'telluric'],
     ['reins_of_the_caparison', 'caparison'],
+    ['scales_of_the_syzygy', 'syzygy'],
+    ['glasshouses_of_the_cultivar', 'cultivar'],
+    ['vessels_of_the_leyden_aegis', 'leyden'],
   ] as const;
 
   const dec01 = Date.parse('2026-12-01T12:00:00Z');
@@ -166,6 +172,21 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     ['caparison_spurs', 'caparison'],
     ['vs_trampled', 'caparison'],
     ['relic_caparison_barding', 'caparison'],
+    ['dmg_syzygy', 'syzygy'],
+    ['syzygy_pendulum', 'syzygy'],
+    ['syzygy_totality_crown', 'syzygy'],
+    ['relic_dmg_syzygy', 'syzygy'],
+    ['relic_syzygy_pendulum', 'syzygy'],
+    ['dmg_cultivar', 'cultivar'],
+    ['cultivar_growth_bell', 'cultivar'],
+    ['cultivar_scion_crown', 'cultivar'],
+    ['relic_dmg_cultivar', 'cultivar'],
+    ['relic_cultivar_scion', 'cultivar'],
+    ['dmg_leyden', 'leyden'],
+    ['leyden_aperture_coil', 'leyden'],
+    ['leyden_rebound_sponge', 'leyden'],
+    ['relic_dmg_leyden', 'leyden'],
+    ['relic_leyden_crucible', 'leyden'],
   ];
 
   for (const [affixId] of pillarAffixSamples) {
@@ -226,12 +247,18 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     'gauntlets_of_the_iron_meridian',
     'peytral_of_the_gilded_chamfron',
     'spurs_of_the_iron_cataphract',
+    'horologe_of_baily_and_umbra',
+    'bell_jar_of_wardian',
+    'musschenbroeks_condenser',
   ] as const;
   const nonGrantingUniques: [string, typeof GATED_PILLAR_TAGS[number], string][] = [
     ['bailiffs_docket', 'writ', 'fulgur_writ'],
     ['astrolabe_of_glass', 'optic', 'silvered_speculum'],
     ['dramaturges_crux_grips', 'armature', 'iron_guignol'],
     ['gilberts_brass_armilla', 'telluric', 'siderite_lance'],
+    ['crown_of_the_twin_apse', 'syzygy', 'heliacal_vesper'],
+    ['secateurs_of_the_grafted_bough', 'cultivar', 'rootstock_bulb'],
+    ['gauntlets_of_the_vortex_aegis', 'leyden', 'vortex_palm'],
   ];
 
   const initialBountyIds = new Set(bountyUniquePool(25, acc).map(u => u.id));
@@ -251,15 +278,15 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
 }
 
 // ===========================================================================
-// 4. RELIQUARY EMPOWERMENT SCALING ACROSS ALL FIVE PILLARS
+// 4. RELIQUARY EMPOWERMENT SCALING ACROSS ALL 7 PILLARS
 // ===========================================================================
 {
-  check('RELIC_SCALABLE covers bespoke stats across all five reviewed Pillars',
-    ['writTickRate', 'writHostDamage', 'opticGain', 'armatureGain', 'telluricGain', 'caparisonGain']
+  check('RELIC_SCALABLE covers bespoke stats across all 8 Pillars (including Writ, Optic, Armature, Telluric, Caparison, Syzygy, Cultivar & Leyden)',
+    ['writTickRate', 'writHostDamage', 'opticGain', 'armatureGain', 'telluricGain', 'caparisonGain', 'syzygyGain', 'equinoxBurst', 'cultivarGain', 'scionPotency', 'leydenGain', 'reboundPotency', 'catchRadius']
       .every(st => Number.isFinite(RELIC_SCALABLE[st]) && RELIC_SCALABLE[st] > 0));
 
   const relicBaseId = Object.values(ITEM_BASES).find(b => b.category === 'relic')!.id;
-  for (const affixId of ['relic_writ_cadence', 'relic_optic_glare', 'relic_armature_wire', 'relic_telluric_flux', 'relic_caparison_barding'] as const) {
+  for (const affixId of ['relic_writ_cadence', 'relic_optic_glare', 'relic_armature_wire', 'relic_telluric_flux', 'relic_caparison_barding', 'relic_syzygy_pendulum', 'relic_cultivar_scion', 'relic_leyden_crucible'] as const) {
     const relic = forgeItem({ baseId: relicBaseId, ilvl: 20, rarity: 'magic', affixes: [{ id: affixId, tier: 0 }], quality: 1 })!;
     const raw = compileItemMods(relic);
     const m0 = empowerRelicMods(raw, 0)[0]?.value ?? 0;
@@ -478,6 +505,9 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     ...Object.keys(ARMATURE_TREES),
     ...Object.keys(TELLURIC_TREES),
     ...Object.keys(CAPARISON_TREES),
+    ...Object.keys(SYZYGY_TREES),
+    ...Object.keys(CULTIVAR_TREES),
+    ...Object.keys(LEYDEN_TREES),
   ];
   const showcaseFailures: string[] = [];
   const totalSec = SHOWCASE_CFG.lead + SHOWCASE_CFG.act + SHOWCASE_CFG.tail;
@@ -492,16 +522,18 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       showcaseFailures.push(`${id}(casts=${rep.casts},dealt=${rep.dealt.toFixed(1)})`);
     }
   }
-  check('All 30 Pillar Arts cast & deal live stage damage in Skill Showcase / Codex Preview (including Armatures and Terrellas)',
-    allPillarSkillIds.length === 30 && showcaseFailures.length === 0,
-    showcaseFailures.length ? showcaseFailures.join(', ') : '30/30 active');
+  check('All 48 Pillar Arts cast & deal live stage damage in Skill Showcase / Codex Preview (including Armatures, Terrellas, Armillaries, Cultivars & Leyden Catch-Bells)',
+    allPillarSkillIds.length === 48 && showcaseFailures.length === 0,
+    showcaseFailures.length ? showcaseFailures.join(', ') : '48/48 active');
 
-  // (30) All 30 Pillar Specialization Trees (450 nodes) satisfy treeGraph, exact-cover budget, & SkillTreeOver laws
+  // (30) All 48 Pillar Specialization Trees (720 nodes) satisfy treeGraph, exact-cover budget, & SkillTreeOver laws
   const ALLOWED_PILLAR_OVER = new Set([
     'arcDeg', 'spreadDeg', 'channel', 'summon', 'tags', 'chargeCost', 'ground', 'castCycle',
     'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation', 'dash',
     'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand',
     'telluric', 'telluricCommand', 'caparison', 'caparisonCommand',
+    'syzygy', 'syzygyCommand', 'cultivar', 'cultivarCommand',
+    'leyden', 'leydenCommand',
   ]);
   const treeErrors: string[] = [];
   const capBudget = bandPointsAt(MAX_SKILL_LEVEL);
@@ -533,10 +565,74 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       if (n.graft && !SUPPORTS[n.graft.support]) treeErrors.push(`${id}/${nid}:graft.${n.graft.support}`);
     }
   }
-  check('All 30 Pillar Specialization Trees (450 nodes) satisfy treeGraph, exact-cover budget & SkillTreeOver laws',
-    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : '450/450 nodes clean');
+  check('All 48 Pillar Specialization Trees (720 nodes) satisfy treeGraph, exact-cover budget & SkillTreeOver laws',
+    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : '720/720 nodes clean');
 
+  // (31) Cross-Pillar (Optics × Syzygy × Caparison): Mounted rider fires Heliacal Ray (+Outrider's Bridle) through Achromatic Prism -> splits into 3 solar rays while driving Syzygy Pendulum!
+  {
+    const wCross = makeArena(9760);
+    wCross.player.pos = vec(450, 500);
+    const courser = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+    const prism = makeSkillInstance(SKILLS.achromatic_prism, 12, 2);
+    const ray = makeSkillInstance(SKILLS.heliacal_vesper, 12, 2);
+    ray.sockets[0] = { def: SUPPORTS.outrider_reins, level: 4 };
+    wCross.player.skills = [courser, prism, ray];
+    wCross.executeSkill(wCross.player, courser, vec(450, 500));
+    wCross.executeSkill(wCross.player, prism, vec(560, 500));
+    const foeCenter = spawnDummy(wCross, 690, 500);
+    const foeTop = spawnDummy(wCross, 680, 445);
+    wCross.executeSkill(wCross.player, ray, vec(560, 500));
+    step(wCross, 0.55);
+    check("Cross-Pillar (Optics × Syzygy × Caparison): Mounted Heliacal Ray (+Outrider's Bridle) splits through Achromatic Prism & drives Syzygy needle",
+      wCross.player.syzygyNeedle === 38
+      && wCross.player.mountId !== undefined
+      && foeCenter.life < foeCenter.maxLife()
+      && foeTop.life < foeTop.maxLife());
+  }
 
+  // (32) Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Ray refracting off Silvered Speculum brushes Rootstock Bulb -> grafts Pyre-Briar Scion while advancing Syzygy Pendulum!
+  {
+    const wGarden = makeArena(9770);
+    wGarden.player.pos = vec(450, 500);
+    const speculum = makeSkillInstance(SKILLS.silvered_speculum, 12, 2);
+    const bulb = makeSkillInstance(SKILLS.rootstock_bulb, 12, 2);
+    const ray = makeSkillInstance(SKILLS.heliacal_vesper, 12, 2);
+    wGarden.player.skills = [speculum, bulb, ray];
+    const foe = spawnDummy(wGarden, 700, 500);
+    wGarden.executeSkill(wGarden.player, speculum, vec(550, 500));
+    wGarden.executeSkill(wGarden.player, bulb, vec(640, 500));
+    wGarden.executeSkill(wGarden.player, ray, vec(550, 500));
+    step(wGarden, 1.3);
+    const flora = wGarden.activeCultivarsOf(wGarden.player)[0]!;
+    check('Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Ray refracts through Speculum, grafts Rootstock Bulb to Pyre-Briar, & drives Syzygy needle',
+      wGarden.player.syzygyNeedle === 38
+      && flora.construct?.cultivarStrain === 'pyre_thorn'
+      && foe.life < foe.maxLife()
+      && foe.statuses.some(s => s.id === 'burn'));
+  }
+
+  // (33) Cross-Pillar (Leyden × Optics × Cultivar): Vortex Palm catches enemy Fireball -> Capacitor Rebound splits 6 fire-infused bolts through Achromatic Prism & grafts Rootstock Bulb to Pyre-Briar!
+  {
+    const wLey = makeArena(9780);
+    wLey.player.pos = vec(420, 500);
+    const palm = makeSkillInstance(SKILLS.vortex_palm, 12, 2);
+    const prism = makeSkillInstance(SKILLS.achromatic_prism, 12, 2);
+    const bulb = makeSkillInstance(SKILLS.rootstock_bulb, 12, 2);
+    const rebound = makeSkillInstance(SKILLS.capacitor_rebound, 12, 2);
+    wLey.player.skills = [palm, prism, bulb, rebound];
+    const enemyMage = spawnDummy(wLey, 720, 500, 90000);
+    wLey.spawnProjectile(enemyMage, makeSkillInstance(SKILLS.fireball, 10), vec(480, 500), Math.PI);
+    wLey.executeSkill(wLey.player, palm, vec(500, 500));
+    wLey.executeSkill(wLey.player, prism, vec(530, 500));
+    wLey.executeSkill(wLey.player, bulb, vec(610, 500));
+    wLey.executeSkill(wLey.player, rebound, vec(530, 500));
+    step(wLey, 0.8);
+    const flora = wLey.activeCultivarsOf(wLey.player)[0]!;
+    check('Cross-Pillar (Leyden × Optics × Cultivar): Vortex Palm catches Fireball, Capacitor Rebound splits through Achromatic Prism, & brushes Cultivar!',
+      wLey.player.leydenElement === 'fire'
+      && (flora.construct?.cultivarGrowth ?? 0) > 0.5
+      && enemyMage.life < enemyMage.maxLife());
+  }
 }
 
 console.log(`\nALL ${passed}/${passed} TANDEM PILLAR INTEGRATION CHECKS PASSED!`);

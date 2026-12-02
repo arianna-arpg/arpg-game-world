@@ -98,7 +98,10 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
       || !!def.optic
       || !!def.armature
       || !!def.telluric
-      || def.effects.some(e => e.type === 'spawnZone' || e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'telluricCommand' || e.type === 'caparisonCommand')
+      || def.syzygy?.kind === 'orrery'
+      || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
+      || def.leyden?.kind === 'bell'
+      || def.effects.some(e => e.type === 'spawnZone' || e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'telluricCommand' || e.type === 'caparisonCommand' || e.type === 'syzygyCommand' || e.type === 'cultivarCommand' || e.type === 'leydenCommand')
       || defCarriesStat(def, 'lingerField'),
     site: 'area-shape queries (novas, ground zones, storms, auras, linger fields, melee swings)',
     inertOk: [
@@ -114,7 +117,10 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
       || !!def.optic
       || !!def.armature
       || !!def.telluric
-      || def.effects.some(e => e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'telluricCommand' || e.type === 'caparisonCommand'),
+      || def.syzygy?.kind === 'orrery'
+      || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
+      || def.leyden?.kind === 'bell'
+      || def.effects.some(e => e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'telluricCommand' || e.type === 'caparisonCommand' || e.type === 'syzygyCommand' || e.type === 'cultivarCommand' || e.type === 'leydenCommand'),
     site: 'spawnAftershocks (nova bursts, exploding/pulsing zones, storm strikes, melee swings, cone waves, leaps, exploding flights)',
     inertOk: [
       { support: 'aftershocks', why: `the 'aoe' theme gate spans non-exploding flights/self/target deliveries that spawnAftershocks never reads`, since: '2026-07-28' },
@@ -159,7 +165,10 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     defReads: def => def.optic?.kind === 'lens'
       || !!def.armature
       || def.telluric?.kind === 'terrella'
-      || def.effects.some(e => e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'caparisonCommand'),
+      || def.syzygy?.kind === 'orrery'
+      || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
+      || def.leyden?.kind === 'bell'
+      || def.effects.some(e => e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'caparisonCommand' || e.type === 'syzygyCommand' || e.type === 'cultivarCommand' || e.type === 'leydenCommand'),
     site: 'instanceCascadePlan (ground placements + the aftermath minter on bursts/swings/waves/skyfalls; kindred gems elongate the native march, different-direction gems re-cast it; storms deliberately unwired — a scatter has no bearing to march)',
     inertOk: [
       { support: 'spell_cascade', why: `the 'aoe' theme gate admits deliveries the cascade never re-casts (flights, storms — a scatter has no bearing to march; the site note owns the storm decision)`, since: '2026-07-28' },
@@ -173,7 +182,10 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     defReads: def => def.optic?.kind === 'lens'
       || !!def.armature
       || def.telluric?.kind === 'terrella'
-      || def.effects.some(e => e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'telluricCommand' || e.type === 'caparisonCommand'),
+      || def.syzygy?.kind === 'orrery'
+      || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
+      || def.leyden?.kind === 'bell'
+      || def.effects.some(e => e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'telluricCommand' || e.type === 'caparisonCommand' || e.type === 'syzygyCommand' || e.type === 'cultivarCommand' || e.type === 'leydenCommand'),
     site: 'instancePulsePlan (ground placements + the aftermath minter on bursts/swings/waves/skyfalls + THE BURIED STRIKE: every storm strike arms the composed plan)',
     inertOk: [
       { support: 'buried_charge', why: `the 'aoe' theme gate admits hosts with no plan to arm (flights, self bursts, target zaps) — the buried strike serves storms and the aftermath minter serves swings; the rest wear the tag without a beat surface`, since: '2026-07-28' },
@@ -186,7 +198,10 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     defReads: def => def.optic?.kind === 'lens'
       || !!def.armature
       || def.telluric?.kind === 'terrella'
-      || def.effects.some(e => e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'telluricCommand' || e.type === 'caparisonCommand'),
+      || def.syzygy?.kind === 'orrery'
+      || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
+      || def.leyden?.kind === 'bell'
+      || def.effects.some(e => e.type === 'writRevoke' || e.type === 'opticConvergence' || e.type === 'armatureCommand' || e.type === 'telluricCommand' || e.type === 'caparisonCommand' || e.type === 'syzygyCommand' || e.type === 'cultivarCommand' || e.type === 'leydenCommand'),
     site: 'the beat mints (pulse gaps, cascade skips, emitter salvos — ground and aftermath alike)',
     inertOk: [
       { support: 'accelerando', why: `the 'aoe' theme gate admits hosts with no beat to warp — cadence multiplies pulse gaps/cascade skips/emitter salvos only where those mints run`, since: '2026-07-28' },
@@ -319,6 +334,30 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   { kind: 'stat', key: 'caparisonGain', deliveries: [], defReads: def => !!def.caparison || def.tags.includes('caparison') || def.effects.some(e => e.type === 'caparisonCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / updateCaparisons / executeCaparisonCommand' },
   { kind: 'stat', key: 'trampleForce', deliveries: ['dash', 'leap', 'carom'], defReads: def => !!def.caparison || def.tags.includes('caparison') || def.tags.includes('movement') || def.effects.some(e => e.type === 'caparisonCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.updateCaparisons / triggerCaparisonSyncSlams / executeCaparisonCommand / updateDashes / updateLeaps / carom shove' },
   { kind: 'stat', key: 'saddleCastMobility', deliveries: [], defReads: def => !!def.caparison || def.tags.includes('caparison') || def.effects.some(e => e.type === 'caparisonCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.castMoveFactor / channelMobility while mounted' },
+  // SCALES OF THE SYZYGY (engine/syzygy.ts): syzygy* & escapementBridge stats read on Syzygy arts,
+  // Equinox Transits, Corona/Umbra Totality eruptions, Armillary Orreries, Culminations, and Escapement-bridged hosts.
+  { kind: 'stat', key: 'syzygyGain', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / triggerEquinoxTransit / triggerSyzygyTotality / deployArmillaryOrrery / updateArmillaryConstruct / executeSyzygyCommand' },
+  { kind: 'stat', key: 'syzygySwing', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / updateArmillaryConstruct / executeSyzygyCommand (pendulum swing amplitude)' },
+  { kind: 'stat', key: 'equinoxBurst', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.triggerEquinoxTransit / fireSynchronizedArmillaryBeams (0-crossing shockwave & Meridian beam)' },
+  { kind: 'stat', key: 'counterweightBonus', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / executeSyzygyCommand (opposing-needle Counterweight Rebound bonus)' },
+  { kind: 'stat', key: 'totalityDuration', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('syzygy') || def.effects.some(e => e.type === 'syzygyCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.triggerSyzygyTotality (Corona/Umbra Syzygy Totality duration & haste)' },
+  { kind: 'stat', key: 'escapementBridge', deliveries: [], defReads: def => !!def.syzygy || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill (Horologe elemental pendulum & Bimetallic alternating escapement bridge)' },
+  // GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts): cultivar* & verdantGraft stats read on Cultivar flora,
+  // Seed-Volleys, Cambium Lashes, Sovereign Harvests, periodic constructs, and Seed-Graft bridged hosts.
+  { kind: 'stat', key: 'cultivarGain', deliveries: ['construct'], defReads: def => !!def.cultivar || def.tags.includes('cultivar') || def.effects.some(e => e.type === 'cultivarCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / deployCultivarFlora / updateCultivarConstruct / resolveHit / executeCultivarCommand' },
+  { kind: 'stat', key: 'cultivarGrowth', deliveries: [], defReads: def => !!def.cultivar || def.tags.includes('cultivar') || def.effects.some(e => e.type === 'cultivarCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.updateCultivarConstruct / nourishCultivarFromSkill (passive & cast-driven stage maturation)' },
+  { kind: 'stat', key: 'scionPotency', deliveries: [], defReads: def => !!def.cultivar || def.tags.includes('cultivar') || def.effects.some(e => e.type === 'cultivarCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.updateCultivarConstruct / executeCultivarCommand / detonateEpiphytePod (elemental Scion & Canopy potency)' },
+  { kind: 'stat', key: 'canopyRadius', deliveries: ['construct'], defReads: def => !!def.cultivar || def.tags.includes('cultivar') || def.effects.some(e => e.type === 'cultivarCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.deployCultivarFlora / updateCultivarConstruct / executeCultivarCommand (canopy & harvest spread)' },
+   { kind: 'stat', key: 'cultivarCap', deliveries: ['construct'], defReads: def => !!def.cultivar || def.tags.includes('cultivar') || def.effects.some(e => e.type === 'cultivarCommand'), site: 'World.deployCultivarFlora (maximum active Cultivar specimens)' },
+  { kind: 'stat', key: 'verdantGraft', deliveries: [], defReads: def => !!def.cultivar || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / resolveHit (Epiphyte Seed-Coat pods & Symbiotic Foliar Feed remote Scion waves)' },
+  // VESSELS OF THE LEYDEN-AEGIS (engine/leyden.ts): leyden* & leydenBridge stats read on Leyden arts,
+  // Catch-Bell constructs, Spell-Sponge wards, Capacitor Rebounds, Sovereign Discharges, and Conduit-bridged hosts.
+  { kind: 'stat', key: 'leydenGain', deliveries: [], defReads: def => !!def.leyden || def.tags.includes('leyden') || def.effects.some(e => e.type === 'leydenCommand') || def.tags.includes('attack') || def.tags.includes('spell') || def.tags.includes('guard'), site: 'World.executeSkill / deployLeydenBell / updateLeydenConstruct / resolveHit / executeLeydenCommand' },
+  { kind: 'stat', key: 'catchRadius', deliveries: [], defReads: def => !!def.leyden || def.tags.includes('leyden') || def.effects.some(e => e.type === 'leydenCommand') || def.tags.includes('attack') || def.tags.includes('spell') || def.tags.includes('guard'), site: 'World.catchHostileProjectilesInArea / deployLeydenBell / updateLeydenConstruct / executeSkill' },
+  { kind: 'stat', key: 'reboundPotency', deliveries: [], defReads: def => !!def.leyden || def.tags.includes('leyden') || def.effects.some(e => e.type === 'leydenCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / resolveHit / executeLeydenCommand (supercharged per-charge & captured-element scaling)' },
+  { kind: 'stat', key: 'spongeMitigation', deliveries: [], defReads: def => !!def.leyden || def.tags.includes('leyden') || def.effects.some(e => e.type === 'leydenCommand') || def.tags.includes('attack') || def.tags.includes('spell') || def.tags.includes('guard'), site: 'World.syncWornLeydenStats / mitigateTyped (incoming hit-sponge absorption into Leyden Charges)' },
+  { kind: 'stat', key: 'leydenCap', deliveries: [], defReads: def => !!def.leyden || def.tags.includes('leyden') || def.effects.some(e => e.type === 'leydenCommand') || def.tags.includes('attack') || def.tags.includes('spell') || def.tags.includes('guard'), site: 'World.maxLeydenChargesOf / deployLeydenBell (orbiting Leyden Charge & Catch-Bell capacity)' },
+  { kind: 'stat', key: 'leydenBridge', deliveries: [], defReads: def => !!def.leyden || def.tags.includes('attack') || def.tags.includes('spell') || def.tags.includes('guard'), site: 'World.executeSkill / resolveHit (Vortex Guard-Rim projectile catching & Galvanic Re-Firer supercharged discharge)' },
 ];
 
 // exposure / zoneGrow / zoneSizeOver are ROWED as of 2026-07-28 (above) —

@@ -1,18 +1,3 @@
-import { FOG_BANKS } from "./fog";
-import { shoveAuthority } from "./mass";
-import { FOURTH_WALL_CFG } from "./fourthwall";
-import { possessPowerFactor } from "./possess";
-import { WRIT_CFG } from "./writs";
-import { writTollInterval } from "./writs";
-import { OPTIC_CFG } from "./optics";
-import { ARMATURE_CFG } from "./armatures";
-import { armatureCapacity } from "./armatures";
-import { armatureLeashSpan } from "./armatures";
-import { TELLURIC_CFG } from "./telluric";
-import { telluricFieldSpan } from "./telluric";
-import { terrellaCapacity } from "./telluric";
-import { CAPARISON_CFG } from "./caparisons";
-import { resolveBardingShare } from "./caparisons";
 import { summonArtIds } from './summonArtsSpec';
 // ---------------------------------------------------------------------------
 // THE PREVIEW FABRIC — what a skill does FOR THIS BUILD, right now.
@@ -51,16 +36,21 @@ import { attackSequenceOf, attackSequenceStatuses, attackSequenceSweepInstances 
 import { guardSurgePreview } from './guardSurge';
 import { instanceInvocation, makeInvocationPayload } from './invocation';
 import { resolveInvocation, RUNE_INFO, type RuneId } from '../data/invocations';
-import { CAST_TIMING, instanceCastMode, instanceChannel, instanceCurseField, instanceEffects, instanceOvercharge, instanceStrikeTimings, instanceTrigger, instanceTriggerLimit, instanceUseCharges, instanceVariance, SUPPORT_MECHANISMS, UNLEASH_CFG, type Delivery } from './skills';
-
-
-
-
-
-
-
-
-import { canPlantSkillTotem, gatheredCast, overchargeStageCap, constructCapacity, echoCapacity } from './supportBanks';
+import { CAST_TIMING, CONTAGION_CFG, effectiveSkillLevel, guardBashSpec, hostSockets, instanceAmalgam, instanceArmature, instanceCaparison, instanceCastMode, instanceChannel, instanceChargeCost, instanceChargeUp, instanceChrono, instanceComboChain, instanceConduits, instanceContagion, instanceCultivar, instanceCurseField, instanceDischarge, instanceEffects, instanceEmpower, instanceFollowUps, instanceFuse, instanceGuard, instanceLeyden, instanceOptic, instanceOvercharge, instancePoiseReap, instanceSelfStack, instanceShatterStatus, instanceStrikeTimings, instanceSyzygy, instanceTelluric, instanceTemporalAnchor, instanceTreeOver, instanceTrigger, instanceTriggerLimit, instanceUseCharges, instanceVariance, instanceWrit, poolReadOf, poolVentRead, SUPPORT_MECHANISMS, UNLEASH_CFG, type ConduitPool, type Delivery } from './skills';
+import { FOG_BANKS } from './fog';
+import { shoveAuthority } from './mass';
+import { FOURTH_WALL_CFG } from './fourthwall';
+import { possessPowerFactor } from './possess';
+import { WRIT_CFG, writTollInterval } from './writs';
+import { OPTIC_CFG } from './optics';
+import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan } from './armatures';
+import { TELLURIC_CFG, telluricFieldSpan, terrellaCapacity } from './telluric';
+import { CAPARISON_CFG, resolveBardingShare } from './caparisons';
+import { SYZYGY_CFG, armillaryCapacity } from './syzygy';
+import { CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult } from './cultivars';
+import { LEYDEN_CFG, computeLeydenSpendBonus, leydenBellCapacity, leydenCatchRadius, leydenChargeCapacity } from './leyden';
+import { BESPOKE_ULT_CFG } from './bespokeUltimates';
+import { canPlantSkillTotem, constructCapacity, echoCapacity, gatheredCast, overchargeStageCap } from './supportBanks';
 import { costWard } from './costward';
 import { corpseTargetCount, grimoireForm, instanceTargeting, summonKitIds } from './skills';
 import type { Actor } from './actor';
@@ -70,7 +60,7 @@ import { replenishingDelivery, replenishShape } from './replenishment';
 import { summonBodyLimit, summonContractSlots } from './summonContracts';
 import { formatGolemInvocationLine, golemInvocationScale, golemMetaBySkill, formatStanceDanceLine } from './passiveBoonSpec';
 import { skillCostFlatBonus, skillDamageBands } from './damage';
-import { instanceDelivery, instanceMods, skillContextTags, skillCooldownSeconds, socketSpec, type SkillInstance, FERMENT_CFG, skillCanFerment, hostSockets, instanceArmature, instanceCaparison, instanceOptic, instanceTelluric, instanceWrit, instanceTreeMods, CONTAGION_CFG, effectiveSkillLevel, guardBashSpec, instanceAmalgam, instanceChargeCost, instanceChargeUp, instanceChrono, instanceComboChain, instanceConduits, instanceContagion, instanceDischarge, instanceEmpower, instanceFollowUps, instanceFuse, instanceGuard, instancePoiseReap, instanceSelfStack, instanceShatterStatus, instanceTreeOver, poolReadOf, poolVentRead, type ConduitPool } from './skills';
+import { instanceDelivery, instanceMods, instanceTreeMods, skillContextTags, skillCooldownSeconds, socketSpec, type SkillInstance, FERMENT_CFG, skillCanFerment } from './skills';
 import { STATUS_DEFS, tuneAilmentChance } from './status';
 import { DAMAGE_TYPES, STAT_TRADES, type DamageType, conversionStat } from './stats';
 
@@ -1068,8 +1058,163 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         'on opposite-pole flip');
     }
   }
+  const syzygy = instanceSyzygy(inst);
+  if (syzygy) {
+    const syzGain = Math.max(0.2, get('syzygyGain'));
+    const swingMult = Math.max(0.25, get('syzygySwing'));
+    const eqMult = Math.max(0, get('equinoxBurst'));
+    const cwBonus = Math.max(0, get('counterweightBonus'));
+    if (syzygy.kind === 'orrery') {
+      const baseMax = syzygy.maxOrreries ?? (d.type === 'construct' ? (d.maxActive ?? SYZYGY_CFG.armillaryCapBase) : SYZYGY_CFG.armillaryCapBase);
+      const cap = armillaryCapacity(baseMax, get('constructMaxCount'));
+      push('syzygyOrreryCap', ['stat/constructMaxCount', 'rule/syzygyEquilibrium'], 'Active armillaries', String(cap), 'headline');
+      const pInt = Math.max(0.25, (syzygy.orreryInterval ?? 1.1) / Math.max(0.4, get('constructCastRate')));
+      const pScale = (syzygy.orreryScale ?? 0.52) * syzGain;
+      push('syzygyOrreryPulse', ['stat/syzygyGain', 'stat/constructCastRate', 'rule/syzygyEquilibrium'], 'Pendulum pulse',
+        `${pct(pScale)} / ${secs(pInt)}`, 'headline', `feeds ±${Math.round((syzygy.orreryFeed ?? 8) * swingMult)} counterweight`);
+      const syncScale = (syzygy.syncBeamScale ?? 0.72) * eqMult * syzGain;
+      push('syzygyOrrerySync', ['stat/equinoxBurst', 'stat/syzygyGain', 'status/penumbra_marked'], 'Meridian beam',
+        pct(syncScale), 'detail', 'fires on Equinox Transit & Totality');
+    } else {
+      const aspectLabel = syzygy.aspect === 'solar' ? `Solar (+${Math.round(syzygy.swing * swingMult)})`
+        : syzygy.aspect === 'lunar' ? `Lunar (−${Math.round(syzygy.swing * swingMult)})`
+        : syzygy.aspect === 'equinox' ? `Equinox (±${Math.round(syzygy.swing * swingMult)} opposing)`
+        : `Alternating (±${Math.round(syzygy.swing * swingMult)})`;
+      push('syzygySwingRow', ['stat/syzygySwing', 'rule/syzygyEquilibrium'], 'Pendulum swing', aspectLabel, 'headline',
+        'cross 0 for Equinox Transit · ±100 for Totality');
+      const maxRebound = SYZYGY_CFG.reboundMaxBonus * (syzygy.reboundScale ?? 1) + cwBonus;
+      push('syzygyReboundRow', ['stat/counterweightBonus', 'rule/syzygyEquilibrium'], 'Counterweight rebound',
+        `up to +${pct(maxRebound)}`, 'detail', 'scales with opposing needle depth');
+      const transitVal = SYZYGY_CFG.transitBaseScale * (syzygy.transitScale ?? 1) * eqMult * syzGain;
+      push('syzygyTransitRow', ['stat/equinoxBurst', 'stat/syzygyGain', 'status/penumbra_marked'], 'Equinox transit',
+        pct(transitVal), 'detail', `+${Math.round(SYZYGY_CFG.transitWardBase * eqMult)} ward on crossing 0`);
+    }
+  } else if (!instanceEffects(inst).some(fx => fx.type === 'syzygyCommand') && get('escapementBridge') > 0) {
+    const bMode = get('escapementBridge');
+    const swingMult = Math.max(0.25, get('syzygySwing'));
+    const eqMult = Math.max(0, get('equinoxBurst'));
+    const syzGain = Math.max(0.2, get('syzygyGain'));
+    const swingPts = Math.round(SYZYGY_CFG.bridgeSwing * swingMult);
+    push('syzygyBridgeRow', ['stat/escapementBridge', 'stat/syzygySwing', 'rule/syzygyEquilibrium'], 'Escapement swing',
+      bMode >= 1.5 ? `Alternating (±${swingPts})` : `Elemental (±${swingPts})`, 'headline',
+      `Equinox transit ${pct(SYZYGY_CFG.transitBaseScale * eqMult * syzGain)}`);
+  }
+  const cultivar = instanceCultivar(inst);
+  if (cultivar) {
+    const culGain = Math.max(0.2, get('cultivarGain'));
+    const growthMult = Math.max(0.25, get('cultivarGrowth'));
+    const scionPot = Math.max(0.2, get('scionPotency'));
+    const canopyRad = Math.max(0.35, get('canopyRadius'));
+    const isFlora = cultivar.kind === 'bulb' || cultivar.kind === 'espalier' || cultivar.kind === 'censer';
+    if (isFlora) {
+      const baseMax = cultivar.maxCultivars ?? (d.type === 'construct' ? (d.maxActive ?? CULTIVAR_CFG.defaultMaxCultivars) : CULTIVAR_CFG.defaultMaxCultivars);
+      const cap = cultivarCapacity(baseMax, get('cultivarCap'), get('constructMaxCount'));
+      push('cultivarCapRow', ['stat/cultivarCap', 'stat/constructMaxCount', 'rule/cultivarAlchemy'], 'Active cultivars', String(cap), 'headline',
+        `lasts ${secs((d.type === 'construct' ? d.duration : 15) * durScale)}`);
+      const pInt = Math.max(0.25, (cultivar.pulseInterval ?? 1.1) / Math.max(0.4, get('constructCastRate')));
+      const sproutPulse = (cultivar.pulseScale ?? 0.58) * culGain;
+      const canopyScionPulse = (cultivar.pulseScale ?? 0.58) * culGain * cultivarStageAndScionMult('canopy', 'pyre_thorn', scionPot);
+      push('cultivarPulseRow', ['stat/cultivarGain', 'stat/scionPotency', 'stat/constructCastRate', 'rule/cultivarAlchemy'],
+        'Sprout → Canopy pulse', `${pct(sproutPulse)} → ${pct(canopyScionPulse)} / ${secs(pInt)}`, 'headline',
+        `canopy radius ${Math.round((cultivar.canopyBaseRadius ?? 138) * cultivarRadiusMult('canopy', canopyRad) * Math.max(0.25, get('aoeRadius')))}`);
+      const secToCanopy = Math.max(0, CULTIVAR_CFG.canopyThreshold - (cultivar.initialGrowth ?? 0)) / (CULTIVAR_CFG.passiveGrowthPerSec * growthMult);
+      push('cultivarGrowthRow', ['stat/cultivarGrowth', 'rule/cultivarAlchemy'], 'Natural canopy maturity',
+        secToCanopy <= 0.05 ? 'Immediate' : secs(secToCanopy), 'detail', 'accelerated by friendly casts & flights');
+      if (cultivar.kind === 'censer' && (cultivar.mendAmount ?? 0) > 0) {
+        const mend = (cultivar.mendAmount ?? 14) * Math.max(0.2, get('healPower')) * culGain;
+        push('cultivarMendRow', ['stat/healPower', 'stat/cultivarGain', 'stat/wardGain'], 'Sanctuary mend',
+          `${Math.round(mend)} life / pulse`, 'headline', 'also grants ward to allies under canopy');
+      }
+      if (cultivar.kind === 'espalier' && (cultivar.vineScale ?? 0) > 0) {
+        const vScale = (cultivar.vineScale ?? 0.68) * 0.45 * Math.max(0, get('tetherDamage')) * culGain;
+        push('cultivarVineRow', ['stat/tetherDamage', 'stat/tetherWidth', 'stat/canopyRadius'], 'Espalier razor-vine',
+          pct(vScale), 'detail', `links sibling Cultivars within ${Math.round(CULTIVAR_CFG.espalierVineSpan * canopyRad)}`);
+      }
+    } else if (cultivar.kind === 'seedshot' && (cultivar.sproutDuration ?? 0) > 0) {
+      const cap = cultivarCapacity(cultivar.maxCultivars ?? 2, get('cultivarCap'), get('constructMaxCount'));
+      push('cultivarSeedSprout', ['stat/cultivarGain', 'stat/cultivarCap', 'stat/effectDuration', 'rule/cultivarAlchemy'], 'Wild radicle sprout',
+        `Up to ${cap} · ${secs((cultivar.sproutDuration ?? 6.5) * durScale)}`, 'headline', 'germinates at primary impact & grafts Scions');
+    } else if (cultivar.kind === 'lash') {
+      const snapVal = (cultivar.syncSnapScale ?? 0.66) * culGain * cultivarStageAndScionMult('canopy', 'pyre_thorn', scionPot);
+      push('cultivarLashSnap', ['stat/cultivarGain', 'stat/scionPotency', 'rule/cultivarAlchemy'], 'Synchronized briar snap',
+        `up to ${pct(snapVal)}`, 'headline',
+        `commands Sapling & Canopy Cultivars within ${Math.round((cultivar.lashCommandRange ?? 280) * Math.max(0.5, get('aoeRadius')))}`);
+    }
+  }
+  if (!instanceEffects(inst).some(fx => fx.type === 'cultivarCommand') && get('verdantGraft') > 0) {
+    const vMask = Math.round(get('verdantGraft'));
+    const culGain = Math.max(0.2, get('cultivarGain'));
+    const scionPot = Math.max(0.2, get('scionPotency'));
+    if ((vMask & 1) !== 0) {
+      const podVal = CULTIVAR_CFG.epiphytePodScale * culGain * (1 + CULTIVAR_CFG.scionBaseBonus * scionPot);
+      push('cultivarPodBridge', ['stat/verdantGraft', 'stat/cultivarGain', 'status/spore_pollinated'], 'Epiphyte spore-pod',
+        pct(podVal), 'headline', `bursts on hit (${secs(CULTIVAR_CFG.epiphytePodIcdSec)} cd) & nourishes Cultivars`);
+    }
+    if ((vMask & 2) !== 0) {
+      push('cultivarFoliarBridge', ['stat/verdantGraft', 'stat/scionPotency', 'rule/cultivarAlchemy'], 'Symbiotic foliar feed',
+        `Range ${CULTIVAR_CFG.foliarFeedRange}`, 'headline', 'grafts Elemental Scion & surges nearest Cultivar');
+    }
+  }
+  const leyden = instanceLeyden(inst);
+  if (leyden) {
+    const leyGain = Math.max(0.2, get('leydenGain'));
+    const catchStat = Math.max(0.35, get('catchRadius'));
+    const reboundPot = Math.max(0.2, get('reboundPotency'));
+    const aoeMul = Math.max(0.25, get('aoeRadius'));
+    const maxBank = leydenChargeCapacity(get('leydenCap'));
+    if (leyden.kind === 'palm') {
+      const catchR = leydenCatchRadius(leyden.catchBaseRadius ?? 142, catchStat, aoeMul);
+      push('leydenPalmCatch', ['stat/catchRadius', 'stat/leydenCap', 'rule/leydenCrucible'], 'Projectile catch reach',
+        `${Math.round(catchR)}`, 'headline',
+        `+${leyden.chargesPerCatch ?? 1} charge per caught shot · +${leyden.selfInductCharges ?? 1} inducted · vessel cap ${maxBank}`);
+    } else if (leyden.kind === 'bell') {
+      const bellCap = leydenBellCapacity(leyden.maxBells ?? LEYDEN_CFG.defaultMaxBells, get('leydenCap'), get('constructMaxCount'));
+      const catchR = leydenCatchRadius(leyden.catchBaseRadius ?? LEYDEN_CFG.bellBaseCatchRadius, catchStat, aoeMul);
+      const pInt = Math.max(0.22, (leyden.pulseInterval ?? 1.05) / Math.max(0.25, get('constructCastRate')));
+      push('leydenBellCap', ['stat/leydenCap', 'stat/constructMaxCount', 'rule/leydenCrucible'], 'Active catch-bells',
+        String(bellCap), 'headline',
+        `catch field ${Math.round(catchR)} · lasts ${secs((d.type === 'construct' ? d.duration : 11) * durScale)}`);
+      push('leydenBellPulse', ['stat/leydenGain', 'stat/reboundPotency', 'stat/constructCastRate', 'rule/leydenCrucible'], 'Captured-element pulse',
+        `${pct((leyden.pulseScale ?? 0.72) * leyGain)} / ${secs(pInt)}`, 'headline',
+        'siphons hostile projectiles into your orbiting Leyden Battery');
+    } else if (leyden.kind === 'rebound') {
+      const maxSpend = Math.min(maxBank, Math.max(1, Math.round(leyden.maxSpendCharges ?? 5)));
+      const fullSpend = computeLeydenSpendBonus(maxSpend, LEYDEN_CFG.caughtPotencyCap, reboundPot, leyden.extraProjPerCharge ?? 1);
+      push('leydenReboundVolley', ['stat/reboundPotency', 'stat/leydenGain', 'stat/leydenCap', 'rule/leydenCrucible'], 'Supercharged re-fire',
+        `+${fullSpend.extraProjectiles} bolts · ${pct(fullSpend.damageMult - 1)} more`, 'headline',
+        `at ${maxSpend} spent Leyden Charges + captured-element infusion`);
+    } else if (leyden.kind === 'mantle') {
+      const wardR = leydenCatchRadius(leyden.catchBaseRadius ?? LEYDEN_CFG.wardBaseCatchRadius, catchStat, aoeMul);
+      const spongeTot = Math.min(0.45, (leyden.wardSpongeMitigation ?? 0.22) + get('spongeMitigation'));
+      push('leydenMantleWard', ['stat/spongeMitigation', 'stat/catchRadius', 'stat/effectDuration', 'rule/leydenCrucible'], 'Faraday spell-sponge',
+        `${pct(spongeTot)} hit absorb · ${secs((leyden.wardDuration ?? 4.5) * durScale)}`, 'headline',
+        `catch halo ${Math.round(wardR)} · inducts +${leyden.selfInductCharges ?? 2} Leyden Charges`);
+    } else if (leyden.kind === 'slam') {
+      const maxSpend = Math.min(maxBank, Math.max(1, Math.round(leyden.maxSpendCharges ?? 5)));
+      const maxAfterblast = (0.68 + (leyden.slamAfterblastScale ?? 0.34) * maxSpend * reboundPot) * leyGain;
+      push('leydenSlamCashout', ['stat/reboundPotency', 'stat/leydenGain', 'rule/leydenCrucible'], 'Captured-element afterblast',
+        `up to ${pct(maxAfterblast)}`, 'headline',
+        `radius ${Math.round((leyden.slamAfterblastRadius ?? 112) * aoeMul)} · spends up to ${maxSpend} Charges`);
+    }
+  }
+  if (!instanceEffects(inst).some(fx => fx.type === 'leydenCommand') && get('leydenBridge') > 0) {
+    const lMask = Math.round(get('leydenBridge'));
+    const leyGain = Math.max(0.2, get('leydenGain'));
+    const reboundPot = Math.max(0.2, get('reboundPotency'));
+    if ((lMask & 1) !== 0 && !leyden) {
+      const rimR = leydenCatchRadius(LEYDEN_CFG.guardRimCatchRadius, Math.max(0.35, get('catchRadius')), Math.max(0.4, get('aoeRadius')));
+      push('leydenGuardRimBridge', ['stat/leydenBridge', 'stat/catchRadius', 'rule/leydenCrucible'], 'Vortex guard-rim',
+        `Catch radius ${Math.round(rimR)}`, 'headline', 'intercepts hostile projectiles into orbiting Leyden Charges');
+    }
+    if ((lMask & 2) !== 0) {
+      const refireVal = LEYDEN_CFG.galvanicRefireScale * leyGain * reboundPot;
+      push('leydenRefireBridge', ['stat/leydenBridge', 'stat/reboundPotency', 'rule/leydenCrucible'], 'Galvanic re-firer',
+        pct(refireVal), 'headline', `spends 1 Leyden Charge on hit (${secs(LEYDEN_CFG.galvanicRefireIcdSec)} cd) for captured-element burst`);
+    }
+  }
   if (d.type === 'construct') {
-    if (!optic && !armature && telluric?.kind !== 'terrella') {
+    const isCultivarFlora = cultivar && (cultivar.kind === 'bulb' || cultivar.kind === 'espalier' || cultivar.kind === 'censer');
+    if (!optic && !armature && telluric?.kind !== 'terrella' && syzygy?.kind !== 'orrery' && !isCultivarFlora && leyden?.kind !== 'bell') {
       if (d.kind === 'echo' && d.echo) {
         const eCap = Math.max(1, echoCapacity(caster, inst, d.echo, def.id + ':self'));
         const ePower = (d.echo.damageFactor ?? 0.5) * get('mirageDamage');
@@ -1252,6 +1397,50 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       push('caparisonCmdRange', ['rule/caparisonMounts', 'stat/aoeRadius'], 'Vault reach / blast',
         `${Math.round(fx.range)} / ${Math.round(fx.burstRadius * get('aoeRadius'))}`, 'detail');
     }
+    if (fx.type === 'syzygyCommand') {
+      const cmdGain = Math.max(0.2, get('syzygyGain'));
+      const modeLabel = fx.mode === 'eclipse' ? 'Total occultation'
+        : fx.mode === 'oscillate' ? 'Horologe resonance'
+        : 'Meridian culmination';
+      push('syzygyCmdBurst', ['rule/syzygyEquilibrium', 'stat/syzygyGain', 'status/penumbra_marked'], modeLabel,
+        pct(fx.damageScale * cmdGain), 'headline',
+        fx.mode === 'eclipse' ? 'snaps needle & collapses Penumbra stacks (+30% per stack)'
+          : fx.mode === 'oscillate' ? 'snaps needle & resonates all active Armillaries'
+          : 'inverts needle across 0; |needle| >= 72 ignites Totality');
+      push('syzygyCmdRange', ['rule/syzygyEquilibrium', 'stat/aoeRadius'], 'Snap reach / blast',
+        `${Math.round(fx.range)} / ${Math.round(fx.burstRadius * get('aoeRadius'))}`, 'detail');
+    }
+    if (fx.type === 'cultivarCommand') {
+      const cmdGain = Math.max(0.2, get('cultivarGain'));
+      const scionPot = Math.max(0.2, get('scionPotency'));
+      const canopyRad = Math.max(0.35, get('canopyRadius'));
+      const soloScionMult = 1 + 0.22 * (scionPot - 1);
+      const modeLabel = fx.mode === 'consume_pollination' ? 'Pollination distillation'
+        : fx.mode === 'reseed' ? 'Coppice regrowth'
+        : 'Sovereign overbloom';
+      push('cultivarCmdBurst', ['rule/cultivarAlchemy', 'stat/cultivarGain', 'stat/scionPotency', 'status/spore_pollinated'], modeLabel,
+        pct(fx.damageScale * cmdGain * soloScionMult), 'headline',
+        fx.mode === 'consume_pollination' ? 'consumes Spore-Pollinated stacks (+28% per stack) & ascends Cultivars'
+          : fx.mode === 'reseed' ? 'shatters Canopy Cultivars & replants Stage 2 Saplings'
+          : 'detonates around all Cultivars, ascends to Canopy & grants Verdant Canopy');
+      push('cultivarCmdRange', ['rule/cultivarAlchemy', 'stat/canopyRadius', 'stat/aoeRadius'], 'Harvest reach / blast',
+        `${Math.round(fx.range * Math.max(0.5, canopyRad))} / ${Math.round(fx.burstRadius * canopyRad * get('aoeRadius'))}`, 'detail');
+    }
+    if (fx.type === 'leydenCommand') {
+      const cmdGain = Math.max(0.2, get('leydenGain'));
+      const reboundPot = Math.max(0.2, get('reboundPotency'));
+      const catchStat = Math.max(0.35, get('catchRadius'));
+      const modeLabel = fx.mode === 'implode_battery' ? 'Singularity vacuum'
+        : fx.mode === 'overclock_coil' ? 'Perpetual condenser'
+        : 'Sovereign volley discharge';
+      push('leydenCmdBurst', ['rule/leydenCrucible', 'stat/leydenGain', 'stat/reboundPotency', 'status/aegis_sheared'], modeLabel,
+        pct(fx.damageScale * cmdGain * (1 + 0.28 * reboundPot)), 'headline',
+        fx.mode === 'implode_battery' ? 'pulls foes & consumes Aegis-Sheared stacks (+32% per stack)'
+          : fx.mode === 'overclock_coil' ? 'fills orbiting Leyden Battery to max & ignites Leyden Overdrive'
+          : 'surges +2 Charges & fires synchronized Captured-Element volleys across Catch-Bells');
+      push('leydenCmdRange', ['rule/leydenCrucible', 'stat/catchRadius', 'stat/aoeRadius'], 'Discharge reach / blast',
+        `${Math.round(fx.range * Math.max(0.5, catchStat))} / ${Math.round(fx.burstRadius * get('aoeRadius'))}`, 'detail');
+    }
     if (fx.type === 'absorb') push('absorb', ['stat/absorbPower', 'stat/effectDuration'], 'Absorb shield',
       Math.round(skillAbsorbAmount(caster, inst, fx.amount)) + ' for ' + secs(fx.duration * durScale), 'headline');
     if (fx.type === 'restoreOverTime') {
@@ -1359,11 +1548,121 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         `${imp} impulse`, 'headline',
         fx.damageMult ? `${pct(fx.damageMult)} send-off blow + wall collision` : 'launches held target');
     }
+    if (fx.type === 'glassCage') {
+      const cageHp = Math.round(skillAbsorbAmount(caster, inst, fx.amount));
+      const shatterDmg = Math.round(cageHp * fx.burstMult);
+      const sRad = Math.round(fx.radius * get('aoeRadius'));
+      const cDur = secs(fx.duration * durScale);
+      const extraNotes: string[] = [`${shatterDmg} ${fx.damageType} shatter (${sRad} radius)`];
+      const cageMechs: [string, ...string[]] = ['rule/glassCage', 'status/glassbound', 'stat/absorbPower', 'stat/aoeRadius'];
+      if (fx.shatterHealPct) {
+        extraNotes.push(`heals ${pct(fx.shatterHealPct * get('healPower'))} max life`);
+        cageMechs.push('stat/healPower');
+      }
+      if (fx.shatterLitePour) extraNotes.push(`pours ${fx.shatterLitePour.count[0]}–${fx.shatterLitePour.count[1]} ${MONSTERS[fx.shatterLitePour.monsterId]?.name ?? fx.shatterLitePour.monsterId}`);
+      push('glassCage', cageMechs, 'Glass cage shell',
+        `${cageHp} shell (${cDur})`, 'headline', extraNotes.join(' · '));
+    }
+    if (fx.type === 'gestaltConduct') {
+      const wScaled = Math.round((fx.width ?? (fx.mode === 'detonate' ? 135 : 22)) * get('aoeRadius'));
+      const modeLabel = fx.mode === 'lattice' ? 'Star-polygon lattice' : fx.mode === 'converge' ? 'Focal convergence' : 'Harmonic pulse';
+      const gNotes: string[] = [`links ${fx.sources.join(', ')}`, fx.mode === 'detonate' ? `radius ${wScaled}` : `width ${wScaled}`];
+      const gMechs: [string, ...string[]] = ['rule/gestaltArray', 'stat/aoeRadius'];
+      if (fx.pullRadius) gNotes.push(`pulls within ${Math.round(fx.pullRadius * get('aoeRadius'))}`);
+      if (fx.healAlliesPct) {
+        gNotes.push(`heals ${pct(fx.healAlliesPct * get('healPower'))} max life`);
+        gMechs.push('stat/healPower');
+      }
+      push('gestaltConduct', gMechs, 'Gestalt array',
+        `${modeLabel} (${pct(fx.damageScale)})`, 'headline', gNotes.join(' · '));
+    }
     if (fx.type !== 'buff' || !fx.duration) continue;
     if (fx.affects === 'allies') push('buffRadius_' + fx.id, ['stat/aoeRadius'], 'Ally blessing radius',
       String(Math.round((fx.radius ?? 0) * get('aoeRadius'))), 'detail', 'same team and story; granted when cast');
     push(`buff_${fx.id}`, ['stat/effectDuration'], 'Effect duration', secs(fx.duration * durScale), 'detail',
       Math.abs(durScale - 1) > 0.005 ? `base ${secs(fx.duration)}` : undefined);
+  }
+  if (!effects.some(e => e.type === 'gestaltConduct')) {
+    const fuGestaltSkill = instanceFollowUps(inst)
+      .map(fu => SKILLS[fu.skillId])
+      .find(sd => sd?.effects.some(e => e.type === 'gestaltConduct'));
+    const baseGestalt = fuGestaltSkill?.effects.find((e): e is Extract<typeof e, { type: 'gestaltConduct' }> => e.type === 'gestaltConduct');
+    if (baseGestalt) {
+      const overGestalt = instanceTreeOver(inst)?.gestaltConduct;
+      const mergedG = overGestalt ? { ...baseGestalt, ...overGestalt } : baseGestalt;
+      const wScaled = Math.round((mergedG.width ?? (mergedG.mode === 'detonate' ? 135 : 22)) * get('aoeRadius'));
+      const modeLabel = mergedG.mode === 'lattice' ? 'Star-polygon lattice' : mergedG.mode === 'converge' ? 'Focal convergence' : 'Harmonic pulse';
+      const gNotes: string[] = [`links ${mergedG.sources.join(', ')}`, mergedG.mode === 'detonate' ? `radius ${wScaled}` : `width ${wScaled}`];
+      const gMechs: [string, ...string[]] = ['rule/gestaltArray', 'stat/aoeRadius'];
+      if (mergedG.pullRadius) gNotes.push(`pulls within ${Math.round(mergedG.pullRadius * get('aoeRadius'))}`);
+      if (mergedG.healAlliesPct) {
+        gNotes.push(`heals ${pct(mergedG.healAlliesPct * get('healPower'))} max life`);
+        gMechs.push('stat/healPower');
+      }
+      push('gestaltConduct', gMechs, 'Gestalt array',
+        `${modeLabel} (${pct(mergedG.damageScale)})`, 'headline', gNotes.join(' · '));
+    }
+  }
+  if (def.ultimate) {
+    const overture = get('ultOverture');
+    if (overture > 0) {
+      const ovRad = Math.round(BESPOKE_ULT_CFG.overtureRadius * get('aoeRadius'));
+      push('overtureOfRuin', ['stat/ultOverture', 'status/exposed', 'status/sundered', 'stat/aoeRadius', 'stat/effectDuration'],
+        'Overture of ruin', `Exposed + Sundered (${ovRad} radius)`, 'detail', 'pulses before the Ultimate resolves');
+    }
+    const sanct = get('ultSanctuary');
+    if (sanct > 0) {
+      const wardAmt = Math.round(skillAbsorbAmount(caster, inst, 250 * sanct));
+      const sRad = Math.round(BESPOKE_ULT_CFG.sanctuaryRadius * get('aoeRadius'));
+      const sDur = secs(BESPOKE_ULT_CFG.sanctuaryDuration * durScale);
+      push('sovereignSanctuary', ['stat/ultSanctuary', 'stat/absorbPower', 'stat/aoeRadius', 'stat/effectDuration'],
+        'Sovereign sanctuary', `${wardAmt} barrier (${sDur})`, 'detail', `22% less damage taken & +120 poise within ${sRad}`);
+    }
+    const curtain = get('ultCurtainCall');
+    if (curtain > 0) {
+      const cRad = Math.round(BESPOKE_ULT_CFG.curtainCallRadius * get('aoeRadius'));
+      push('curtainCallFinale', ['stat/ultCurtainCall', 'stat/aoeRadius'],
+        'Curtain call finale', `${pct(curtain)} nova after ${secs(BESPOKE_ULT_CFG.curtainCallDelay)}`, 'detail',
+        `${cRad} radius · rewinds non-Ultimate cooldowns by ${BESPOKE_ULT_CFG.curtainCallRewindSec}s`);
+    }
+    const echoRep = get('ultEchoReplay');
+    if (echoRep > 0 && d.type !== 'aura' && !effects.some(e => e.type === 'shapeshift')) {
+      push('mirageTwinReplay', ['stat/ultEchoReplay'],
+        'Mirage twin replay', `${pct(echoRep)} replay after ${secs(BESPOKE_ULT_CFG.echoReplayDelay)}`, 'detail',
+        'phantom twin repeats the Ultimate from launch origin');
+    }
+  }
+  const taSpec = instanceTemporalAnchor(inst);
+  if (taSpec) {
+    const taDur = secs(taSpec.duration * durScale);
+    const taNotes: string[] = [`${taDur} window`];
+    if (taSpec.snapBack) taNotes.push('snaps back');
+    if (taSpec.rewindResources) taNotes.push('rewinds Life/Mana/ES');
+    if (taSpec.departSkillId && SKILLS[taSpec.departSkillId]) taNotes.push(`casts ${SKILLS[taSpec.departSkillId].name}`);
+    push('temporalAnchor', ['rule/temporalAnchor', 'stat/effectDuration'], 'Chronal anchor',
+      `Up to ${Math.round(taSpec.recordCasts)} casts at ${pct(taSpec.replayScale)}`, 'headline', taNotes.join(' · '));
+  }
+  if (d.type === 'ground' && d.domain?.law) {
+    const law = d.domain.law;
+    let lawVal = '';
+    let lawNote: string | undefined;
+    if (law.kind === 'ricochet_cage') {
+      lawVal = `${law.bounces ?? 2} rebounds × ${Number((law.bounceMult ?? 1.15).toFixed(2))}`;
+      lawNote = law.containEnemies ? 'fences enemies inside' : undefined;
+    } else if (law.kind === 'gravity_well') {
+      lawVal = `${pct(law.wallImpactMult ?? 1.35)} rim wall-slam`;
+      lawNote = 'fences enemies inside';
+    } else if (law.kind === 'shared_ledger') {
+      lawVal = `${pct(law.shareFrac ?? 0.30)} splash`;
+      lawNote = `up to ${law.maxTargets ?? 6} peers in ring`;
+    } else {
+      lawVal = `${pct(law.cooldownMult ?? 0.4)} cooldown`;
+      const oNotes: string[] = [];
+      if (law.manaRefundFrac) oNotes.push(`refunds ${pct(law.manaRefundFrac)} base mana`);
+      if (law.lifeCostPct) oNotes.push(`costs ${pct(law.lifeCostPct)} max life`);
+      lawNote = oNotes.join(' · ') || undefined;
+    }
+    push('crucibleLaw', ['rule/crucibleLaws', 'stat/aoeRadius', 'stat/effectDuration'], 'Crucible law', lawVal, 'headline', lawNote);
   }
   if (d.type === 'summon') {
     const kinds = d.monsterId ? [d.monsterId] : (d.pool ?? []).map(p => p.id);

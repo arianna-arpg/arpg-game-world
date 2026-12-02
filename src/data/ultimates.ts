@@ -32,6 +32,8 @@ import { ULTIMATE_PASS2_SKILLS } from './ultimatesPass2';
 import { ULTIMATE_PASS3_FORMS, ULTIMATE_PASS3_SKILLS } from './ultimatesPass3';
 import { ULTIMATE_PASS4_SKILLS } from './ultimatesPass4';
 import { ULTIMATE_PASS5_FORMS, ULTIMATE_PASS5_SKILLS } from './ultimatesPass5';
+import { ULTIMATE_PASS6_SKILLS } from './ultimatesPass6';
+import { ULTIMATE_PASS7_FORMS, ULTIMATE_PASS7_SKILLS } from './ultimatesPass7';
 
 export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
 
@@ -603,6 +605,8 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
   ...ULTIMATE_PASS3_SKILLS,
   ...ULTIMATE_PASS4_SKILLS,
   ...ULTIMATE_PASS5_SKILLS,
+  ...ULTIMATE_PASS6_SKILLS,
+  ...ULTIMATE_PASS7_SKILLS,
 };
 
 // THE FORM BODIES — the Woken Hollow itself: a gold revenant minted at the
@@ -634,4 +638,5 @@ export const ULTIMATE_FORMS: Record<string, MonsterDef> = {
   ...ULTIMATE_PASS1_FORMS,
   ...ULTIMATE_PASS3_FORMS,
   ...ULTIMATE_PASS5_FORMS,
+  ...ULTIMATE_PASS7_FORMS,
 };

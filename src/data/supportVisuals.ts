@@ -24,7 +24,7 @@ export type SupportCounter = 'chamber'|'score'|'cistern'|'pressure'|'feathers'|'
   |'shield'|'embers'|'venom'|'wounds'|'bolts'|'husks'|'bobbin'|'barbs'
   |'glass'|'ripostes'|'scales'|'crawlers'|'spirits'|'crowns'|'brood'|'shrouds'|'hatchlings'|'shadows'
   |'mirrors'|'ancestors'|'totems'|'effigies'|'mires'|'carapace'|'hive'
-  |'rime'|'jolts'|'gavels'|'indictments'|'codices'|'riggings'|'gimbals'|'howdahs';
+  |'rime'|'jolts'|'gavels'|'indictments'|'codices'|'riggings'|'gimbals'|'howdahs'|'sprouts'|'leyden_jars';
 
 type Metadata = 'id'|'name'|'color'|'description'|'requiresTags'|'excludeTags'|'requiresMechanisms'
   |'weight'|'dropTags'|'minDropLevel'|'maxLevel'|'mods'|'perLevel'|'presentation';
@@ -46,7 +46,7 @@ export const FIELD_ROLES = {
   targeting:['cast'], turret:['companion'], cascade:['field','sequence'], pulse:['field','sequence'],
   followUp:['sequence'], zoneFollow:['field'], exposure:['target'], zoneGrow:['field'], zoneSizeOver:['field'],
   cadence:['timing'], variance:['cast'], sequel:['sequence'], contagion:['target'], pendulum:['cast'],
-  echo:['sequence','companion'], summon:['companion'], caparisonOutrider:['companion'], grantsTags:['cast'],
+  echo:['sequence','companion'], summon:['companion'], caparisonOutrider:['companion'], ultimateGauge:['gauge'], grantsTags:['cast'],
 } as const satisfies Record<Exclude<keyof SupportDef,Metadata>,readonly SupportRole[]>;
 
 /** The proc trigger is one fact. Its recipient and payload are separate facts. */
@@ -89,18 +89,26 @@ register('timing','reflex');
 register('field','suffusion writMaxCount writPerTarget writBindRange writSurgeDamage writSeekSpeed opticFlareDamage');
 register('timing','writTickRate');
 register('target','writHostDamage');
-register('mod','opticGain armatureGain telluricGain caparisonGain');
+register('mod','opticGain armatureGain telluricGain caparisonGain syzygyGain counterweightBonus cultivarGain scionPotency leydenGain reboundPotency');
+register('timing','syzygySwing totalityDuration cultivarGrowth');
+register('field','equinoxBurst canopyRadius catchRadius');
+register('sequence','escapementBridge verdantGraft leydenBridge');
 register('flight','opticBounceCount opticSplitCount bounceDamageScale');
 register('cast','opticRange armatureRange armatureOrigin telluricRange saddleStride saddleCastMobility');
-register('companion','armatureMaxCount telluricMaxPoles');
+register('companion','armatureMaxCount telluricMaxPoles cultivarCap');
+register('capacity','leydenCap');
 register('field','catenaryDamage telluricForce fluxDischarge');
-register('recovery','bardingIntercept stirrupPoise');
+register('recovery','bardingIntercept stirrupPoise spongeMitigation');
 register('hit','trampleForce');
 register('mod','armorPen chaosPen coldPen firePen lightningPen');
 register('target','dipolarOnHit');
+register('field','ultOverture');
+register('sequence','ultCurtainCall ultEchoReplay');
+register('recovery','ultSanctuary');
+register('gauge','ultGaugeOverflow');
 export function visualRoleForStat(stat:string):SupportRole|undefined {
   if (Object.hasOwn(STAT_ROLES,stat)) return STAT_ROLES[stat];
-  if (/^(added(Min_|Max_|[A-Z])|convert_|extraAs_|damageVs_|costDamage_)/.test(stat)) return 'mod';
+  if (/^(added(Min_|Max_|[A-Z])|convert_|extraAs_|gainAs_|damageVs_|costDamage_)/.test(stat)) return 'mod';
   if (stat.startsWith('dotLeech_')) return 'recovery';
   if (/^(apply_|applyWet_)/.test(stat)) return 'target';
   if (/^(minion|summon|sympathy_|throng|mirage)/.test(stat)) return 'companion';

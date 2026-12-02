@@ -94,6 +94,7 @@ export const SKILL_TETHERS: Readonly<Record<string, SkillTetherProfile>> = {
   catenary_iron: t('chain', 'bones', 'blades', 6, -1),
   catenary_silk: t('braid', 'crown', 'ice', 5, -1),
   catenary_galvanic: t('lightning', 'bones', 'blades', 6, -1),
+  espalier_briar: t('barbs', 'sprout', 'petals', 6),
   fallback: t('barbs', 'knot', 'runes', 4),
 };
 export const TARGET_VISUAL_STYLE = { life: 0.4, maxMarks: 8, ink: 0.92, outline: '#171923', tetherSegments: 48, tetherMarks: 12, tetherMarkSpacing: 34, tetherMarkRate: .8 };

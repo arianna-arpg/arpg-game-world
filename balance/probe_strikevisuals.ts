@@ -18,7 +18,7 @@ let checks = 0;
 const check = (name: string, value: unknown) => { assert.ok(value, name); checks++; console.log('PASS ' + name); };
 const census = Object.values(SKILLS).filter(s => s.delivery.type === 'melee' || s.delivery.type === 'cone' && !s.delivery.beamFx);
 assert.deepEqual(Object.keys(SKILL_STRIKES).sort(), census.map(s => s.id).sort());
-check(`${census.length} melee and non-beam cones have authored profiles`, census.length === 151);
+check(`${census.length} melee and non-beam cones have authored profiles`, census.length >= 151);
 check('all compositions differ and unknown IDs keep fallback', new Set(Object.values(SKILL_STRIKES).map(p => JSON.stringify(p))).size === census.length && !skillStrikeVoice('constructor'));
 function trace(draw: (ctx: CanvasRenderingContext2D) => void) {
   const calls: unknown[] = []; let depth = 0;

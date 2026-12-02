@@ -194,6 +194,18 @@ registerVictimCondition('trampled', {
   label: 'against hoof-trampled enemies',
   test: v => v.statuses.some(s => s.stacks > 0 && s.id === 'hoof_trampled'),
 });
+registerVictimCondition('penumbraMarked', {
+  label: 'against penumbra-marked enemies',
+  test: v => v.statuses.some(s => s.stacks > 0 && s.id === 'penumbra_marked'),
+});
+registerVictimCondition('pollinated', {
+  label: 'against spore-pollinated enemies',
+  test: v => v.statuses.some(s => s.stacks > 0 && s.id === 'spore_pollinated'),
+});
+registerVictimCondition('aegisSheared', {
+  label: 'against aegis-sheared enemies',
+  test: v => v.statuses.some(s => s.stacks > 0 && s.id === 'aegis_sheared'),
+});
 registerVictimCondition('behind', {
   label: 'when striking from behind',
   // The backstab geometry the skill-side backstabMult already uses.

@@ -3378,7 +3378,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     color: '#2c5a6a', shape: 'star', radius: 21, material: 'cloth', look: 'tidebound_regent',
     base: { life: 400, moveSpeed: 104, accuracy: 118, armor: 28, poise: 60, mana: 170, manaRegen: 10 },
     mods: [mod('coldRes', 'flat', 0.75), mod('lightningRes', 'flat', -0.2), mod('damageTaken', 'more', -0.1)],
-    skills: ['tideward_swell', 'tide_lash', 'drowning_grasp', 'frost_nova'],
+    skills: ['tideward_swell', 'tide_lash', 'drowning_grasp', 'frost_nova', 'caldera_of_the_great_geyser'],
     brain: {
       type: 'commander',
       rules: [{
@@ -13033,7 +13033,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // knockback build may hurl the King into his own deep: the pitfall
     // fabric credits the shover and the winter honestly breaks.
     skills: ['shield_up', 'avalanche', 'frost_nova', 'heavy_strike',
-      'winters_sweep', 'call_of_the_deep', 'glare_ice'],
+      'winters_sweep', 'call_of_the_deep', 'glare_ice', 'cathedral_of_living_glass'],
     xp: 90,
     faction: 'rimebound',
     // The crown answers insult with the whole court.
@@ -15688,9 +15688,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
   sand_regent: {
     id: 'sand_regent', name: 'Sand Regent',
     color: '#e8c060', shape: 'hexagon', radius: 26, material: 'stone', look: 'sand_regent',
-    base: { life: 640, moveSpeed: 95, accuracy: 112, armor: 55, poise: 150, evasion: 0, mana: 90, manaRegen: 8 },
+    base: { life: 640, moveSpeed: 95, accuracy: 112, armor: 55, poise: 150, evasion: 0, mana: 160, manaRegen: 10 },
     mods: [mod('ailmentResist', 'flat', 0.75, ['chaos']), mod('chaosRes', 'flat', 0.4), mod('fireRes', 'flat', -0.25)],
-    skills: ['entombing_lash', 'ground_slam', 'doom_chant'], xp: 420,
+    skills: ['entombing_lash', 'ground_slam', 'doom_chant', 'citadel_of_raised_stone'], xp: 420,
     faction: 'sarcophate',
     tags: ['undead'],
     boss: true,
@@ -18201,7 +18201,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     color: '#f4e2b0', shape: 'star', radius: 24, material: 'ethereal', look: 'dawn_tribunal',
     base: { life: 780, moveSpeed: 105, accuracy: 130, armor: 30, energyShield: 200, mana: 280, manaRegen: 16 },
     mods: [mod('fireRes', 'flat', 0.4), mod('lightningRes', 'flat', 0.4)],
-    skills: ['versicle', 'antiphon', 'solar_brand'],
+    skills: ['versicle', 'antiphon', 'solar_brand', 'gilded_indictment'],
     xp: 300, boss: true, faction: 'seraphic', noNemesis: true,
     levitates: true,
     scaling: { life: { incPerLevel: 0.14 } },
@@ -18254,7 +18254,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     id: 'elemental_concordance', name: 'the Elemental Concordance',
     color: '#b8d0e0', shape: 'star', radius: 25, material: 'crystal', look: 'elemental_concordance',
     base: { life: 760, moveSpeed: 100, accuracy: 128, energyShield: 240, mana: 300, manaRegen: 18 },
-    skills: ['shatterchord', 'tempest', 'blizzard_coil', 'sirocco_ring'],
+    skills: ['shatterchord', 'tempest', 'blizzard_coil', 'sirocco_ring', 'grand_syzygy_eclipse'],
     xp: 310, boss: true, faction: 'elemental', tags: ['elemental'], noNemesis: true,
     levitates: true,
     tune: {},
@@ -18357,7 +18357,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     color: '#b8a8d8', shape: 'star', radius: 30, material: 'bone', look: 'morthessa_unburied',
     base: { life: 1100, moveSpeed: 100, accuracy: 140, armor: 45, energyShield: 180, poise: 100, mana: 320, manaRegen: 18 },
     mods: [mod('chaosRes', 'flat', 0.5), mod('coldRes', 'flat', 0.3), mod('damage', 'increased', 0.45)],
-    skills: ['soulflay', 'despair', 'rising_knell', 'shambler_horde'],
+    skills: ['soulflay', 'despair', 'rising_knell', 'shambler_horde', 'sanguine_amphitheatre'],
     xp: 400, boss: true, faction: 'undead', noNemesis: true,
     levitates: true, possessable: false,
     light: { radius: -2.6, color: '#b8a8e8', intensity: 0.4, flicker: 1.6 },

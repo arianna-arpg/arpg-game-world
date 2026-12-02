@@ -760,6 +760,96 @@ export const UNIQUE_LIST: UniqueDef[] = [
       { stat: 'evasion', kind: 'increased', range: [0.28, 0.42], local: true },
     ],
   },
+  // HOROLOGE OF BAILY & UMBRA — pocket-orrery opal talisman that teaches
+  // Equinox Cadence, grants Equinox Vespers, and amplifies every Meridian
+  // crossing and Totality alignment.
+  {
+    id: 'horologe_of_baily_and_umbra', name: 'Horologe of Baily & Umbra', baseId: 'amulet_opal', weight: 55,
+    minIlvl: 8,
+    flavor: 'Two counter-wound escapement wheels — one hammered from noon-gold, one cut from cold siderite — ticking loudest at the instant they eclipse.',
+    lines: [
+      { stat: comboStat('equinox_cadence'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: skillGrantStat('equinox_vespers'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: 'syzygyGain', kind: 'increased', range: [0.18, 0.28] },
+      { stat: 'equinoxBurst', kind: 'increased', range: [0.24, 0.36] },
+      { stat: 'totalityDuration', kind: 'increased', range: [0.2, 0.3] },
+    ],
+  },
+  // CROWN OF THE TWIN APSE — pure-modifier Syzygy diadem (gated by pillarUnlocks
+  // until at least one Syzygy art is unlocked) that rewards deep Solar ↔ Lunar
+  // counterweight swings and etches Penumbra Marked onto struck prey.
+  {
+    id: 'crown_of_the_twin_apse', name: 'Crown of the Twin Apse', baseId: 'helmet_armor_es', weight: 52,
+    minIlvl: 10,
+    flavor: 'Observatory-wardens wore the split brass circlet to sight both horizons at once; those who lingered at rest saw nothing at all.',
+    lines: [
+      { stat: 'counterweightBonus', kind: 'flat', range: [0.24, 0.36] },
+      { stat: 'syzygyGain', kind: 'increased', range: [0.2, 0.3] },
+      { stat: 'syzygySwing', kind: 'increased', range: [0.18, 0.26] },
+      { stat: 'apply_penumbra_marked', kind: 'flat', range: [0.25, 0.35] },
+      { stat: 'energyShield', kind: 'increased', range: [0.32, 0.48], local: true },
+    ],
+  },
+  // WARDIAN BELL-JAR — leaded crystal glasshouse talisman (always drop-eligible
+  // because it grants Rootstock Bulb) that teaches Vernal Graft Cadence and
+  // accelerates every planted Cultivar to towering Canopy maturity.
+  {
+    id: 'bell_jar_of_wardian', name: 'Wardian Bell-Jar', baseId: 'amulet_amber', weight: 55,
+    minIlvl: 8,
+    flavor: 'Six panes of leaded conservatory glass sealed over warm black peat; carry it into ash or blizzard and an orchard still wakes at your heels.',
+    lines: [
+      { stat: comboStat('vernal_graft'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: skillGrantStat('rootstock_bulb'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: 'cultivarGain', kind: 'increased', range: [0.18, 0.28] },
+      { stat: 'cultivarGrowth', kind: 'increased', range: [0.24, 0.36] },
+      { stat: 'canopyRadius', kind: 'increased', range: [0.16, 0.24] },
+    ],
+  },
+  // SECATEURS OF THE GRAFTED BOUGH — pure-modifier Cultivar arborist gauntlets
+  // (gated by pillarUnlocks until at least one Cultivar art is unlocked) that
+  // add +1 active Cultivar capacity and supercharge cross-elemental Scion grafts.
+  {
+    id: 'secateurs_of_the_grafted_bough', name: 'Secateurs of the Grafted Bough', baseId: 'gloves_armor_poise', weight: 52,
+    minIlvl: 10,
+    flavor: 'Brass-riveted pruning gauntlets stained with four alchemical saps; pare back one wild shoot and four strange blossoms answer the cut.',
+    lines: [
+      { stat: 'cultivarCap', kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'scionPotency', kind: 'increased', range: [0.26, 0.38] },
+      { stat: 'cultivarGain', kind: 'increased', range: [0.18, 0.28] },
+      { stat: 'apply_spore_pollinated', kind: 'flat', range: [0.25, 0.35] },
+      { stat: 'armor', kind: 'increased', range: [0.32, 0.48], local: true },
+    ],
+  },
+  // MUSSCHENBROEK'S CONDENSER — foil-lined crown-glass Leyden talisman (always
+  // drop-eligible because it grants Leyden Catch-Bell) that teaches Galvanic
+  // Rebound Cadence and widens projectile-catching fields.
+  {
+    id: 'musschenbroeks_condenser', name: "Musschenbroek's Condenser", baseId: 'amulet_amber', weight: 55,
+    minIlvl: 8,
+    flavor: 'A stoppered phial of Leiden glass lined inside and out with beaten tin; bottle the enemy’s thunder by noon and pour it back by dusk.',
+    lines: [
+      { stat: comboStat('galvanic_rebound'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: skillGrantStat('leyden_bell'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: 'leydenGain', kind: 'increased', range: [0.18, 0.28] },
+      { stat: 'catchRadius', kind: 'increased', range: [0.24, 0.36] },
+      { stat: 'reboundPotency', kind: 'increased', range: [0.18, 0.28] },
+    ],
+  },
+  // GAUNTLETS OF THE VORTEX AEGIS — pure-modifier Leyden absorber gauntlets
+  // (gated by pillarUnlocks until at least one Leyden art is unlocked) that
+  // expand maximum orbiting Leyden Charges by +2 and supercharge re-fires.
+  {
+    id: 'gauntlets_of_the_vortex_aegis', name: 'Gauntlets of the Vortex Aegis', baseId: 'gloves_armor_poise', weight: 52,
+    minIlvl: 10,
+    flavor: 'Open-palmed cuffs wound with braided copper busbars; every arrow and bolt snatched out of the wind spins tame around your wrists.',
+    lines: [
+      { stat: 'leydenCap', kind: 'flat', range: [2, 2], tierScale: 0 },
+      { stat: 'reboundPotency', kind: 'increased', range: [0.26, 0.38] },
+      { stat: 'spongeMitigation', kind: 'flat', range: [0.08, 0.12] },
+      { stat: 'apply_aegis_sheared', kind: 'flat', range: [0.25, 0.35] },
+      { stat: 'armor', kind: 'increased', range: [0.32, 0.48], local: true },
+    ],
+  },
 ];
 
 UNIQUE_LIST.push(...ACCORD_UNIQUES);

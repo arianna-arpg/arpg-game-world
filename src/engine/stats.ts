@@ -134,6 +134,15 @@ export type SkillTag =
   // 'caparison' marks player cavalry steeds, howdah-colossi, couched lance tilts,
   // stirrup cleaves, mobile horse-archery volleys, and cantle vaults (engine/caparisons.ts).
   | 'caparison'
+  // 'syzygy' marks Solar/Lunar horological pendulum arts, Equinox Vespers,
+  // Armillary Escapements, Perihelion Cleaves, and Grand Culminations (engine/syzygy.ts).
+  | 'syzygy'
+  // 'cultivar' marks multi-stage battlefield flora, cross-elemental Scion rootstocks,
+  // Espalier briars, Dew-Bell censers, Seed-Volleys, Cambium Lashes, and Sovereign Harvests (engine/cultivars.ts).
+  | 'cultivar'
+  // 'leyden' marks projectile-catching & kinetic-absorbing Leyden-Aegis arts (engine/leyden.ts),
+  // Vortex Palms, Leyden Catch-Bells, Spell-Sponge Mantles, Capacitor Rebounds, and Sovereign Discharges.
+  | 'leyden'
   | 'physical' | 'fire' | 'cold' | 'lightning' | 'chaos'
   // THE VICTIM SCOPE (engine/victim.ts — the talent fabric, docs in
   // docs/engine/talents.md): 'vs:<condition>' tags describe WHO a hit is
@@ -2271,6 +2280,48 @@ export const STAT_DEFS: Record<string, StatDef> = {
   stirrupPoise:         { label: 'Stirrup Seat-Fastness', base: 0, min: 0, max: 0.85, percent: true },
   /** Minimum movement-speed floor preserved while casting skills from a Caparison saddle. */
   saddleCastMobility:   { label: 'Saddleborne Poise', base: 0, min: 0, max: 1, percent: true },
+
+  // --- Track A Pillar #6: Scales of the Syzygy (engine/syzygy.ts) ---
+  /** Multiplicative potency scalar for Syzygy arts, Equinox Transit shockwaves, Corona/Umbra Totality eruptions, Armillary pulses, and Culmination snaps. */
+  syzygyGain:           { label: 'Syzygy Magnitude', base: 1, min: 0.2, percent: true },
+  /** Multiplier on how far each Solar (+) or Lunar (−) cast swings the Syzygy pendulum needle. */
+  syzygySwing:          { label: 'Pendulum Swing Amplitude', base: 1, min: 0.25, percent: true },
+  /** Multiplier on Equinox Transit (0-crossing) shockwave damage, ward, mana restore, and synchronized Armillary beams. */
+  equinoxBurst:         { label: 'Equinox Transit Potency', base: 1, min: 0, percent: true },
+  /** Additional Counterweight Rebound damage bonus at full opposing excursion when casting across the Meridian. */
+  counterweightBonus:   { label: 'Counterweight Rebound Bonus', base: 0, min: 0, max: 2, percent: true },
+  /** Multiplier on the duration and haste of Syzygy Totality (±100 Corona/Umbra overdrive). */
+  totalityDuration:     { label: 'Syzygy Totality Duration', base: 1, min: 0.4, percent: true },
+  /** Modular Escapement Bridge: 1 = bridges non-Syzygy elemental/physical strikes into Solar/Lunar swings; 2 = alternates +Solar and −Lunar per cast. */
+  escapementBridge:     { label: 'Horologe Elemental Pendulum', base: 0, min: 0, max: 2 },
+
+  // --- Track A Pillar #7: Glasshouses of the Cultivar (engine/cultivars.ts) ---
+  /** Multiplicative potency scalar for Cultivar flora pulses, Seed-Volleys, Cambium Lashes, Sovereign Harvests, and Epiphyte Spore-Pods. */
+  cultivarGain:         { label: 'Cultivar Magnitude', base: 1, min: 0.2, percent: true },
+  /** Multiplier on passive arboreal maturation speed (`radicle -> sapling -> canopy`) and friendly skill nourishment surges. */
+  cultivarGrowth:       { label: 'Arboreal Growth Rate', base: 1, min: 0.25, percent: true },
+  /** Multiplier on cross-elemental Scion transfiguration damage bonus, Canopy overdrive potency, and Scion status riders. */
+  scionPotency:         { label: 'Alchemical Scion Potency', base: 1, min: 0.2, percent: true },
+  /** Multiplier on Cultivar canopy pulse radius, pollination cloud spread, Espalier vine reach, and Sovereign Harvest blast area. */
+  canopyRadius:         { label: 'Canopy Spread', base: 1, min: 0.35, percent: true },
+  /** Additional simultaneous Cultivar flora specimens that may stand at once. */
+  cultivarCap:          { label: 'Additional Active Cultivars', base: 0, min: 0 },
+  /** Modular Rhizome Bridge bitmask: 1 = strikes germinate Epiphyte Spore-Pods; 2 = casts project remote Foliar Scion Waves; 3 = both active. */
+  verdantGraft:         { label: 'Rhizome Seed-Graft', base: 0, min: 0, max: 3 },
+
+  // --- Track A Pillar #8: Vessels of the Leyden-Aegis (engine/leyden.ts) ---
+  /** Multiplicative potency scalar for Leyden-Aegis strikes, Catch-Bell pulses, Capacitor Rebounds, Recoil Slams, and Sovereign Discharges. */
+  leydenGain:           { label: 'Leyden Crucible Magnitude', base: 1, min: 0.2, percent: true },
+  /** Multiplier on projectile-interception reach for Vortex Palms, Leyden Catch-Bells, Spell-Sponge Mantles, and Vortex Guard-Rims. */
+  catchRadius:          { label: 'Projectile Catch Radius', base: 1, min: 0.35, percent: true },
+  /** Multiplier on per-charge supercharge bonus damage and captured-element infusion when spending banked Leyden Charges. */
+  reboundPotency:       { label: 'Supercharged Re-Fire Potency', base: 1, min: 0.2, percent: true },
+  /** Fraction of incoming enemy hit damage absorbed before pool soak and channeled into orbiting Leyden Charges. */
+  spongeMitigation:     { label: 'Spell-Sponge Hit Absorption', base: 0, min: 0, max: 0.45, percent: true },
+  /** Additional maximum orbiting Leyden Charges in your vessel (`+1` active Catch-Bell per 2 capacity). */
+  leydenCap:            { label: 'Additional Leyden Charge Capacity', base: 0, min: 0, max: 5 },
+  /** Modular Leyden Bridge bitmask: 1 = melee/nova/dash/guard skills catch hostile projectiles; 2 = strikes spend 1 Charge for a captured-element bolt; 3 = both active. */
+  leydenBridge:         { label: 'Leyden Conduit Bridge', base: 0, min: 0, max: 3 },
 };
 
 // Source-typed extra damage: gainAs_<from>_<to> = fraction of pre-conversion
@@ -2380,7 +2431,7 @@ for (const coreTag of [
   'mirage', 'clone', 'sweep', 'overdrive', 'overcharge', 'heal',
   'persistent', 'javelin', 'chrono', 'ultimate', 'fissure', 'pulse',
   'flask', 'munition', 'reload', 'song', 'companion', 'grab', 'throw',
-  'mimic', 'writ', 'optic', 'armature', 'telluric', 'caparison',
+  'mimic', 'writ', 'optic', 'armature', 'telluric', 'caparison', 'syzygy', 'cultivar', 'leyden',
 ] as const) {
   TAG_SLOTS[coreTag] = nextTagSlot++;
 }

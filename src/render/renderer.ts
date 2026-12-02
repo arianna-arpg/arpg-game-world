@@ -76,7 +76,9 @@ import { replenishmentActive } from '../engine/replenishment';
 import { clamp, dist, mixHex, type Vec2 } from '../core/math';
 import { RENDER_SCALE_CFG } from './renderScale';
 import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
-import { grantedTags, instanceChargeCost, instanceDelivery, instanceMeta, instanceMods, instanceTelluric, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
+import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, instanceTelluric, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
+import { cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
+import { leydenElementColor } from '../engine/leyden';
 import { ITEM_RARITIES } from '../engine/items';
 import { drawGroundItem } from './groundItems';
 import { TOWN_PORTAL_CFG } from '../data/townportals';
@@ -7487,6 +7489,149 @@ export class Renderer {
             linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
         }
       }
+      if (a.construct?.armillaryPole && a.summonInst && a.owner) {
+        const oSpec = instanceSyzygy(a.summonInst);
+        if (oSpec?.kind === 'orrery') {
+          const oTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
+          const oExtra = instanceMods(a.summonInst);
+          const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', oTags, oExtra));
+          const shape = a.owner.sheet.get('aoeShape', oTags, oExtra);
+          const r = (oSpec.orreryRadius ?? 140) * aoeScale;
+          const color = a.construct.armillaryPole === 'solar' ? '#ffd278' : '#9ec8ff';
+          ctx.globalAlpha = 0.06 + 0.02 * Math.sin(t * 3.6);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          this.traceAoe(a.pos.x, a.pos.y, r, shape, a.facing);
+          ctx.fill();
+          ctx.globalAlpha = 0.34;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          drawSkillField(ctx, { skillId: a.summonInst.def.id, pos: a.pos, radius: r,
+            color, shape, facing: a.facing, delay: 0, exploded: true,
+            linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
+        }
+      }
+      if (a.construct?.cultivarStage !== undefined) {
+        const stage = a.construct.cultivarStage;
+        const stageCode = cultivarStageToCode(stage);
+        const strain = a.construct.cultivarStrain ?? 'untamed';
+        const strainCol = cultivarStrainColor(strain, a.color);
+        if (a.summonInst && a.owner) {
+          const cSpec = instanceCultivar(a.summonInst);
+          if (cSpec) {
+            const cTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
+            const cExtra = instanceMods(a.summonInst);
+            const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', cTags, cExtra));
+            const canopyRad = Math.max(0.35, a.owner.sheet.get('canopyRadius', cTags, cExtra));
+            const shape = a.owner.sheet.get('aoeShape', cTags, cExtra);
+            const r = (cSpec.canopyBaseRadius ?? 136) * cultivarRadiusMult(stage, canopyRad) * aoeScale;
+            ctx.globalAlpha = 0.045 + 0.015 * stageCode + 0.015 * Math.sin(t * 2.8);
+            ctx.fillStyle = strainCol;
+            ctx.beginPath();
+            this.traceAoe(a.pos.x, a.pos.y, r, shape, a.facing);
+            ctx.fill();
+            ctx.globalAlpha = 0.24 + 0.06 * stageCode;
+            ctx.strokeStyle = strainCol;
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
+        }
+        ctx.save();
+        for (let ring = 1; ring <= stageCode; ring++) {
+          const rr = a.radius + 4 + ring * 4.5;
+          ctx.globalAlpha = 0.28 + ring * 0.12;
+          ctx.strokeStyle = strainCol;
+          ctx.lineWidth = ring === stageCode ? 1.8 : 1.1;
+          ctx.beginPath();
+          ctx.arc(a.pos.x, a.pos.y, rr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (strain !== 'untamed' || stageCode >= 3) {
+          const petals = stageCode >= 3 ? 6 : 4;
+          const crownR = a.radius + 5 + stageCode * 4.5;
+          ctx.fillStyle = strainCol;
+          ctx.globalAlpha = 0.72;
+          for (let pi = 0; pi < petals; pi++) {
+            const pang = t * 0.9 + (pi / petals) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(a.pos.x + Math.cos(pang) * crownR, a.pos.y + Math.sin(pang) * crownR, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+      if (a.construct?.leydenCatchRadius !== undefined) {
+        const catchR = a.construct.leydenCatchRadius;
+        const ownerElemCol = a.owner && a.owner.leydenCharges > 0
+          ? leydenElementColor(a.owner.leydenElement, a.color)
+          : a.color;
+        ctx.save();
+        ctx.globalAlpha = 0.055 + 0.02 * Math.sin(t * 3.4);
+        ctx.fillStyle = ownerElemCol;
+        ctx.beginPath();
+        ctx.arc(a.pos.x, a.pos.y, catchR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.32;
+        ctx.strokeStyle = ownerElemCol;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        // Collector rim beads around the Catch-Bell plinth:
+        const beads = 4;
+        const beadR = a.radius + 7;
+        ctx.globalAlpha = 0.78;
+        for (let bi = 0; bi < beads; bi++) {
+          const bang = -t * 1.4 + (bi / beads) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(a.pos.x + Math.cos(bang) * beadR, a.pos.y + Math.sin(bang) * beadR, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (a.leydenWardCatchRadius > 0 || a.leydenCharges > 0) {
+        const elemCol = leydenElementColor(a.leydenElement, '#78ecff');
+        ctx.save();
+        if (a.leydenWardCatchRadius > 0) {
+          const wr = a.leydenWardCatchRadius;
+          ctx.globalAlpha = 0.05 + 0.02 * Math.sin(t * 4.5);
+          ctx.fillStyle = elemCol;
+          ctx.beginPath();
+          ctx.arc(a.pos.x, a.pos.y, wr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.34;
+          ctx.strokeStyle = elemCol;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        if (a.leydenCharges > 0) {
+          const n = Math.min(10, a.leydenCharges);
+          const orbitR = a.radius + 11;
+          ctx.globalAlpha = 0.24;
+          ctx.strokeStyle = elemCol;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.arc(a.pos.x, a.pos.y, orbitR, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let mi = 0; mi < n; mi++) {
+            const mang = t * 2.1 + (mi / n) * Math.PI * 2;
+            const mx = a.pos.x + Math.cos(mang) * orbitR;
+            const my = a.pos.y + Math.sin(mang) * orbitR;
+            ctx.globalAlpha = 0.88;
+            ctx.fillStyle = elemCol;
+            ctx.beginPath();
+            ctx.arc(mx, my, 2.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.95;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(mx, my, 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
       if (a.ferricHalo && a.ferricHalo.until > t) {
         const hInst = a.ferricHalo.inst;
         const hTags = skillContextTags(hInst.def, grantedTags(hInst));
@@ -7538,6 +7683,59 @@ export class Renderer {
         ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.globalAlpha = 1;
+      }
+      const hasLiveTotality = a.syzygyTotalityUntil > t || a.buffs.has('syzygy_totality');
+      if (!a.dead && (a.syzygyNeedle !== 0 || hasLiveTotality)) {
+        const frac = Math.max(-1, Math.min(1, a.syzygyNeedle / 100));
+        const inTot = hasLiveTotality;
+        const dialR = a.radius + 11;
+        const meridianAng = Math.PI * 0.5;
+        const halfSpan = Math.PI * 0.42;
+        // Subtle brass horological arc beneath the actor's feet:
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = inTot ? 0.52 : 0.28 + Math.abs(frac) * 0.22;
+        ctx.strokeStyle = '#c8a86b';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(a.pos.x, a.pos.y, dialR, meridianAng - halfSpan, meridianAng + halfSpan);
+        ctx.stroke();
+        // Meridian zero notch:
+        ctx.beginPath();
+        ctx.moveTo(a.pos.x, a.pos.y + dialR - 3);
+        ctx.lineTo(a.pos.x, a.pos.y + dialR + 3);
+        ctx.strokeStyle = '#fff3d1';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        // Active Solar (right/gold) or Lunar (left/silver-indigo) excursion sweep + bob:
+        if (frac !== 0) {
+          const handAng = meridianAng - frac * halfSpan;
+          const handCol = frac > 0 ? '#ffbe58' : '#8ec4ff';
+          ctx.globalAlpha = 0.72;
+          ctx.strokeStyle = handCol;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(a.pos.x, a.pos.y, dialR, Math.min(meridianAng, handAng), Math.max(meridianAng, handAng));
+          ctx.stroke();
+          const bx = a.pos.x + Math.cos(handAng) * dialR;
+          const by = a.pos.y + Math.sin(handAng) * dialR;
+          ctx.fillStyle = handCol;
+          ctx.beginPath();
+          ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Syzygy Totality Corona / Umbra eclipse halo:
+        if (inTot) {
+          const totCol = a.syzygyTotalityPole === 'lunar' ? '#9eb8ff' : '#ffd26a';
+          const haloR = a.radius + 15 + 1.5 * Math.sin(t * 7);
+          ctx.globalAlpha = 0.34 + 0.1 * Math.sin(t * 7);
+          ctx.strokeStyle = totCol;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(a.pos.x, a.pos.y, haloR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
     }
   }
@@ -8186,6 +8384,24 @@ export class Renderer {
       if (row.fromTier !== undefined && row.toTier !== undefined && !this.feedingTransferVisible(
         { x: row.ax, y: row.ay }, { fromTier: row.fromTier, toTier: row.toTier, to: { x: row.bx, y: row.by } }, world)) continue;
       drawSkillTether(ctx, row, world.time);
+    }
+    for (const gb of world.gestaltBeams) {
+      if (!this.companionCuePointVisible(gb.a, gb.tier, world) && !this.companionCuePointVisible(gb.b, gb.tier, world)) continue;
+      const alpha = Math.max(0, Math.min(1, gb.life / Math.max(0.05, gb.maxLife)));
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = gb.color;
+      ctx.globalAlpha = 0.42 * alpha;
+      ctx.lineWidth = Math.max(4, gb.width * 1.5 * alpha);
+      ctx.beginPath();
+      ctx.moveTo(gb.a.x, gb.a.y);
+      ctx.lineTo(gb.b.x, gb.b.y);
+      ctx.stroke();
+      ctx.strokeStyle = shade(gb.color, 0.65);
+      ctx.globalAlpha = 0.9 * alpha;
+      ctx.lineWidth = Math.max(1.8, gb.width * 0.42 * alpha);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 

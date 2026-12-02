@@ -265,11 +265,25 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   masquerade_glass_dagger: withWeapon(p('souls','quills','weave',4,'chimes'), 'knife'),
   trinity_arc_chain: p('sparks','links','weave',5,'runes'),
   glacial_lance_volley: { ...p('ice','quills','steady',5,'blades'), core: { form: 'crystal', prongs: 2, width: 0.78, bound: true } },
+  heliacal_vesper: p('rays','beads','steady',4,'flame'),
+  umbral_crescent: p('souls','ribbon','tumble',4,'ice'),
+  seed_volley: withWeapon(p('petals','quills','steady',3,'spores'), 'thorn'),
+  capacitor_rebound: withWeapon(p('sparks','quills','steady',5,'arcs'), 'voltLance'),
+  deja_vu_fusillade: withWeapon(p('sparks','quills','steady',5,'chimes'), 'arrow'),
+  infinite_angles_prism_volley: withWeapon(p('rays','saw','steady',5,'ice'), 'glass'),
+  eden_canopy_seedburst: withWeapon(p('petals','helix','tumble',4,'spores'), 'seed'),
+  lodestar_rail_cataclysm: withWeapon(p('sparks','rings','steady',6,'blades'), 'voltLance'),
+  high_noon_deadeye_reckoning: withWeapon(p('flame','quills','steady',6,'cracks'), 'shell'),
 };
 
 /** Long-lived patterns: architecture, material and movement are independent.
  * Related arts share materials, never an entire composition. */
 export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
+  amber_sarcophagus: f('spores','lattice','in',8,'shields'),
+  crucible_of_no_exit: f('cracks','rings','in',9,'shields'),
+  chamber_of_infinite_angles: f('rays','lattice','orbit',9,'ice'),
+  sanguine_amphitheatre: f('blood','rings','orbit',9,'souls'),
+  furnace_of_unwritten_hours: f('flame','spokes','orbit',9,'sparks'),
   mausoleum_of_hungry_earth: f('teeth','roots','in',9,'flame'),
   broodmother_royal_nursery: f('spores','rings','breathe',7,'petals'),
   hussar_stampede_slam: f('cracks','lattice','out',8,'sparks'),
@@ -574,6 +588,12 @@ export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
   pestilence_blight_mire: f('spores','roots','breathe',9,'runes'),
   abyssal_anathema: f('runes','spiral','in',9,'souls'),
   astral_syzygy_implosion: f('rays','spiral','in',9,'runes'),
+  equinox_vespers: f('rays','rings','breathe',8,'ice'),
+  gilded_indictment: f('flame','lattice','in',10,'shields'),
+  helios_panopticon_array: f('rays','spokes','in',10,'flame'),
+  primordial_eden_canopy: f('petals','lattice','breathe',10,'spores'),
+  domesday_chancery: f('runes','rings','in',10,'sparks'),
+  sanctus_of_the_seven_seals: f('rays','rings','breathe',10,'shields'),
 };
 
 export const SKILL_BEAMS = {
@@ -581,6 +601,7 @@ export const SKILL_BEAMS = {
   stone_gaze: 'fault', prismatic_ray: 'prism', petrifying_gaze: 'scales',
   heliostat_ray: 'heliostat', zenith_cataclysm: 'zenith', amber_discharge: 'amber',
   cataclysm_prism_ray: 'cataclysm', coronal_prominence: 'prominence',
+  archimedes_solar_sweep: 'archimedes',
 } as const;
 export function skillBeamVoice(id: string): string | undefined {
   return Object.hasOwn(SKILL_BEAMS, id) ? `skillBeam:${id}` : undefined;

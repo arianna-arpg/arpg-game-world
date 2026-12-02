@@ -1,7 +1,7 @@
 import { shade } from './color';
 import { drawSkillMark } from './skillBurstVoice';
 
-export type PillarLink = 'script' | 'recallScript' | 'refraction' | 'marionette' | 'flux' | 'filings' | 'pinch' | 'splinter' | 'reins' | 'meridian' | 'vine';
+export type PillarLink = 'script' | 'recallScript' | 'refraction' | 'marionette' | 'flux' | 'filings' | 'pinch' | 'splinter' | 'reins' | 'meridian' | 'vine' | 'capacitor';
 
 /** Coordinates run from sender to recipient. Keep the ends pinned, even for a short link. */
 export function drawPillarLink(ctx: CanvasRenderingContext2D, form: PillarLink, length: number,
@@ -103,6 +103,20 @@ export function drawPillarLink(ctx: CanvasRenderingContext2D, form: PillarLink, 
       ctx.strokeStyle = glint; ctx.lineWidth = 1.0; ctx.stroke();
       ctx.restore();
     }
+    return;
+  }
+  if (form === 'capacitor') {
+    // Twin insulated Leyden busbars funneling a captured dielectric spark-bead into the vessel.
+    const rail = span * 0.42;
+    ctx.beginPath();
+    ctx.moveTo(0, -rail); ctx.lineTo(length, -rail);
+    ctx.moveTo(0, rail); ctx.lineTo(length, rail);
+    ctx.strokeStyle = color; ctx.lineWidth = 1.25; ctx.stroke();
+    const beadX = length * (1 - (1 - age) ** 2);
+    ctx.beginPath();
+    ctx.arc(beadX, 0, span * 0.62, 0, Math.PI * 2);
+    ctx.fillStyle = glint; ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 1.3; ctx.stroke();
     return;
   }
   if (form === 'marionette' || form === 'reins') {

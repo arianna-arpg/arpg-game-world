@@ -65,6 +65,29 @@ import { uniqueContainerRefusal } from './itemLimits';
 import { TitanRuntime } from './titans';
 import { resolveMinionInheritance, applyMinionPlyBonus, minionAreaAvoidanceOf } from './minionInheritance';
 import { throngEvolution, throngTravelProtected, throngClusterPlies, THRONG_EVOLUTION } from './throngEvolution';
+import { WRIT_CFG, writTollInterval, type WritSpec } from './writs';
+import { OPTIC_CFG, opticFanAngles, type OpticSpec } from './optics';
+import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
+import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, terrellaCapacity, type TelluricPole, type TelluricSpec } from './telluric';
+import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
+import { SYZYGY_CFG, armillaryCapacity, counterweightMultiplier, resolveSyzygyPole, stepSyzygyNeedle, type SyzygyAspect, type SyzygyPole, type SyzygySpec } from './syzygy';
+import {
+  CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult, cultivarStageToCode,
+  cultivarStrainColor, resolveCultivarStage, resolveScionFromTags, stepCultivarGrowth,
+  type CultivarSpec, type CultivarStage, type CultivarStrain,
+} from './cultivars';
+import {
+  LEYDEN_CFG, bankLeydenCharges, computeLeydenSpendBonus, leydenBellCapacity, leydenCatchRadius,
+  leydenChargeCapacity, leydenElementColor, resolveDominantLeydenElement, stepLeydenIdleDecay,
+  type LeydenElement, type LeydenSpec,
+} from './leyden';
+import {
+  BESPOKE_ULT_CFG, pointSegDistSq,
+  type ActiveGestaltBeam, type ActiveGlassCage, type ActiveTemporalAnchor, type ActiveTemporalReplay,
+  type DomainLawKind,
+  type GestaltConductorSpec,
+} from './bespokeUltimates';
+import { instanceTemporalAnchor } from './skills';
 import { cosmeticPortalLoadout, cosmeticSkillPaint, settleCosmetics } from '../meta/cosmetics';
 import { COSMETIC_CFG } from '../data/cosmetics';
 // ---------------------------------------------------------------------------
@@ -88,11 +111,6 @@ import { castSequenceInstance } from './castSequence';
 import { AttackSequences } from './attackSequences';
 import { GuardArts } from './guardArts';
 import { guardCapacity } from './guardArtsSpec';
-import { WRIT_CFG, writTollInterval, type WritSpec } from './writs';
-import { OPTIC_CFG, opticFanAngles, type OpticSpec } from './optics';
-import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
-import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, terrellaCapacity, type TelluricPole, type TelluricSpec } from './telluric';
-import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
 
 import { challengeOf } from './challengeSpec';
 import { companionBondOf, companionRecoverySeconds, COMPANION_CFG, type CompanionSaved } from './companionSpec';
@@ -157,7 +175,11 @@ import {
   BAR_SLOTS, MAX_SUPPORT_LEVEL, parseSlotGraftStat, SLOTGRAFT_PREFIX, SWAP_DISCIPLINE_CFG,
   BLOOM_CFG, GRANT_CFG, parseSkillGrantStat, skillGrantStat, SKILLGRANT_PREFIX,
   type AuraDelivery, type BuffEffect, type ChannelSpec, type ConstructDelivery, type GroundDelivery, type GroundCascadeSpec, type GroundPulseSpec, type GuardBashSpec,
-  type LitePourEffect,
+  type LitePourEffect, type OpticConvergenceEffect, type ArmatureCommandEffect, type TelluricCommandEffect, instanceTelluric,
+  type CaparisonCommandEffect, instanceCaparison,
+  type SyzygyCommandEffect, instanceSyzygy,
+  type CultivarCommandEffect, instanceCultivar,
+  type LeydenCommandEffect, instanceLeyden,
   type ProjectileDelivery, type ProjectileShape, type SkillDef, type SkillEffect,
   type ProjTrailSpec, type FissureTrailSpec, type DropZoneSpec, type LedgerSpec, type SkillInstance, type SummonDelivery, type SupportDef, type SupportInstance,
   type TetherSpec, type ConduitSpec, type ImpactDressSpec,
@@ -458,7 +480,7 @@ import { buffWithSource } from './buffSource';
 import { addPassiveBuffGrant, buffGrantNodes, newPassiveBuffGrants } from './buffPresentation';
 import { procBuffLook } from '../data/buffLooks';
 import { PROC_CUE_CFG } from '../data/procCues';
-import { instanceAmalgam, instanceArmature, instanceChargeUp, instanceChrono, instanceComboChain, instanceDischarge, instanceEmpower, instanceGuard, instanceOptic, instancePoiseReap, instancePool, instanceShatterStatus, instanceWrit, type OpticConvergenceEffect, type ArmatureCommandEffect, type TelluricCommandEffect, instanceTelluric, type CaparisonCommandEffect, instanceCaparison, summonKitIds, poolVentRead } from './skills';
+import { instanceAmalgam, instanceArmature, instanceChargeUp, instanceChrono, instanceComboChain, instanceDischarge, instanceEmpower, instanceGuard, instanceOptic, instancePoiseReap, instancePool, instanceShatterStatus, instanceWrit, summonKitIds, poolVentRead } from './skills';
 import { RESERVE_CUE_CFG } from '../data/reserveCues';
 import { defenseCueFlash } from './defenseCues';
 import { combatCueFlash, timingCueFlash, guardArcRadians } from './combatCues';
@@ -1239,6 +1261,7 @@ export interface Projectile {
   /** CATOPTRIC OPTICS (engine/optics.ts): Optical Apparatus IDs & bounces already traversed. */
   opticVisits?: Set<number>;
   opticBounces?: number;
+  /** CRUCIBLE RICOCHET CAGE (engine/bespokeUltimates.ts): perimeter rebounds already spent. */
   cageBounces?: number;
   /** TELLURIC COMPASS (engine/telluric.ts): Terrella sphere IDs that already rail-boosted this flight. */
   telluricVisits?: Set<number>;
@@ -1481,6 +1504,8 @@ interface Zone {
   attackPattern?: boolean;
   pos: Vec2; radius: number;
   caster: Actor; inst: SkillInstance; color: string;
+  /** Snapshot of the cast's Solar/Lunar Syzygy pole so delayed or Twin-Aspect zones keep their exact identity. */
+  syzygyPole?: SyzygyPole;
   /** THE FIELD'S STORY (the sovereignty gate): the story the ground lies on
    *  — stamped from the caster at the field's first tick (updateZones), so
    *  a field laid upstairs keeps to the story it was laid on even after its
@@ -3195,6 +3220,7 @@ export class World {
   /** Replicated paint only. Never added to the simulation's damage zones. */
   remoteSkillFields?: SkillFieldVisual[];
   remoteSkillTethers?: SkillTetherVisual[];
+  remoteCrucibleRims?: { pos: Vec2; radius: number; color: string; tier: number; kind: DomainLawKind }[];
   private lightningFlashes = new WeakMap<Projectile, Flash>();
   private movementFlashes = new WeakMap<Actor, Flash>();
   /** Mints unique sheet-source keys for domain zones. */
@@ -3252,6 +3278,16 @@ export class World {
   private avalancheSlides: { pos: Vec2; dir: number; speed: number; owner: Actor; power: number; golems: Actor[]; remain: number; tick: number; radius: number; tier: number }[] = [];
   /** PASS 25 DELAYED BURSTS (phantomAfterimage & skyfallVolley): timed arrival blasts anchored to story tier. */
   private pendingPass25Bursts: { kind: 'afterimage' | 'skyfall'; pos: Vec2; owner: Actor; power: number; remain: number; radius: number; tier: number }[] = [];
+  /** BESPOKE ULTIMATE FABRICS (engine/bespokeUltimates.ts): Chronal Hourglass Anchors, Action-Echo Replays, Gestalt Beams & Curtain Calls. */
+  temporalAnchors: ActiveTemporalAnchor[] = [];
+  temporalReplays: ActiveTemporalReplay[] = [];
+  gestaltBeams: ActiveGestaltBeam[] = [];
+  pendingCurtainCalls: {
+    caster: Actor; inst: SkillInstance; timer: number; scale: number;
+    color: string; tier: number;
+    replayAim?: Vec2; replayFacing?: number; replayOrigin?: Vec2;
+  }[] = [];
+  private sharedLedgerActive = false;
   /** BINDING & PASSING LIVING WRITS (engine/writs.ts): autonomous spell-scrolls waiting on ground (host=null) or bound onto enemies. */
   unboundWrits: {
     pos: Vec2;
@@ -4599,8 +4635,11 @@ export class World {
      *  resolved body rides along (the caster for a self-fallback mend);
      *  the drain re-resolves through the skill's own spec, anchored on it. */
     mark?: Actor;
-
+    /** Explicit opposing Syzygy pole for Equinox Vespers' Twin-Aspect Totality manifestation. */
+    syzygyDualEchoPole?: SyzygyPole;
   }[] = [];
+  /** Active zone's snapshotted Syzygy pole during updateZones hit resolution. */
+  private resolvingSyzygyPole?: SyzygyPole;
   /** Scheduled SEQUENCE steps (AimSpec.sequence): each carries its ABSOLUTE
    *  strike bearing, baked at cast time — the figure holds even as the
    *  caster whirls. Multistrike repeats re-enter the skill fresh (no baked
@@ -6593,6 +6632,7 @@ export class World {
     this.zones = [];
     this.remoteSkillFields = undefined;
     this.remoteSkillTethers = undefined;
+    this.remoteCrucibleRims = undefined;
     this.mirroredMechanicFields = undefined;
     for (const kind of MECHANIC_FIELD_KINDS) this[kind].length = 0;
     this.lightningFlashes = new WeakMap();
@@ -6605,9 +6645,17 @@ export class World {
       a.procCuePulses.length = 0; a.procPopEvents.length = 0;
       a.restoreGains.length = 0; a.resourceFlows.length = 0; a.feedingMeal = undefined;
       a.writCount = 0; a.writRemain = 0;
+      a.syzygyNeedle = 0; a.syzygyIdleFor = 0; a.syzygyTotalityUntil = 0; a.syzygyTotalityPole = undefined;
+      a.leydenCharges = 0; a.leydenStoredPotency = 0; a.leydenHoldLeft = 0; a.leydenDecayTimer = 0; a.leydenWardCatchRadius = 0;
+      a.glassCage = undefined; a.glassCageJustShattered = undefined; a.endStatus('glassbound');
     }
     this.unboundWrits = [];
     this.writMeteors = [];
+    this.temporalAnchors = [];
+    this.temporalReplays = [];
+    this.gestaltBeams = [];
+    this.pendingCurtainCalls = [];
+    this.sharedLedgerActive = false;
     this.dissolves = []; // THE DISSOLUTION GRAMMAR: motions are zone-local after-images
     this.emergences = []; // THE EMERGENCE GRAMMAR: arrivals are zone-local too
     this.dissolveFloorCracks = []; // … and so is a failing floor's telegraph
@@ -24061,6 +24109,7 @@ export class World {
     if (p.sheet.get('adaptiveElemShield') <= 0) {
       p.removeBuff('adaptive_carapace_fire'); p.removeBuff('adaptive_carapace_cold'); p.removeBuff('adaptive_carapace_lightning');
     }
+    this.syncWornLeydenStats(p);
   }
 
   /** CO-OP (Layer 2): flag a seat's META as changed so the host re-replicates its
@@ -25346,8 +25395,10 @@ export class World {
         const k = attr as keyof Attributes;
         if ((m.baseAttrs[k] ?? 0) < (need ?? 0)) { m.baseAttrs[k] = need!; bumped = true; }
       }
-      if (m.knownSkills.has(def.id) || findBagGem(m.items, 'skill', def.id)) continue;
-      if (this.grantSkillGemItem(seat, makeSkillGem(def, 1, 'magic'), true)) dealt++;
+      if (m.knownSkills.has(def.id) || findBagGem(m.items, 'skill', def.id)
+        || this.drops.some(d => d.item.kind === 'skill' && d.item.inst.def.id === def.id)) continue;
+      const dropsBefore = this.drops.length;
+      if (this.grantSkillGemItem(seat, makeSkillGem(def, 1, 'magic'), true) || this.drops.length > dropsBefore) dealt++;
     }
     if (bumped) this.recalcSeat(seat);
     return dealt;
@@ -25358,7 +25409,7 @@ export class World {
   devFillGauges(seat: Seat = this.localSeat): number {
     let n = 0;
     for (const inst of seat.actor.skills) {
-      if (!inst?.def.gauge) continue;
+      if (!inst || !seat.actor.gaugeSpecOf(inst)) continue;
       const eff = seat.actor.gaugeEff(inst)!;
       (inst.state ??= {}).gauge = eff.need;
       inst.state.gaugeLock = 0;
@@ -31692,10 +31743,20 @@ export class World {
       }
     }
     if (p.ferricHalo?.inst === inst) p.ferricHalo = undefined;
-    if (inst.def.telluric?.kind === 'terrella'
+    if (inst.def.syzygy?.kind === 'orrery' || inst.def.telluric?.kind === 'terrella'
+      || !!inst.def.cultivar
+      || !!inst.def.leyden
       || inst.def.optic || inst.def.armature) {
       this.clearTreeConstructs(p, inst);
     }
+    if (p.leydenLastInst === inst) {
+      p.leydenLastInst = undefined;
+      if (inst.def.leyden?.kind === 'mantle') {
+        p.endStatus('spell_sponge_ward');
+        p.leydenWardCatchRadius = 0;
+      }
+    }
+    this.syncWornLeydenStats(p);
     if (inst.def.writ) {
       const prevWrits = this.unboundWrits.length;
       this.unboundWrits = this.unboundWrits.filter(b => b.caster !== p || b.inst !== inst);
@@ -32093,6 +32154,9 @@ export class World {
       if (!seat.actor.skills.includes(inst)) {
         if (inst.def.tags.includes('flask')) this.clearTreeFields(seat.actor, inst);
         if (inst.def.writ || inst.def.telluric?.kind === 'halo' || inst.def.telluric?.kind === 'terrella'
+          || inst.def.syzygy?.kind === 'orrery'
+          || !!inst.def.cultivar
+          || !!inst.def.leyden
           || inst.def.optic || inst.def.armature) {
           this.shutdownSkillWorkings(seat.actor, inst);
         }
@@ -33340,6 +33404,26 @@ export class World {
     // on the fold's answer, never a rewrite of the authored price (THE
     // PRICE FLOOR stays census-pinned; shipped builds cap at Infinity).
     if (inst.def.ultimate) cdSet = Math.min(cdSet, ultCooldownCap());
+    // CRUCIBLE OVERDRIVE FLOOR (DomainLawSpec 'overdrive_floor'): casts made while
+    // standing inside an active friendly Overdrive Crucible compress non-Ultimate
+    // cooldowns and refund mana (optionally paying a blood-clock life tithe).
+    if (!inst.def.ultimate) {
+      for (const z of this.zones) {
+        const law = z.domain?.law;
+        if (!law || law.kind !== 'overdrive_floor' || !z.exploded || z.linger <= 0 || z.delay > 0) continue;
+        if ((z.tier ?? z.caster.tier) !== caster.tier) continue;
+        if (caster !== z.caster && !(law.allies && caster.team === z.caster.team)) continue;
+        if (!this.zoneHas(z, caster.pos, caster.radius)) continue;
+        if (law.cooldownMult !== undefined && cdSet > 0) cdSet *= law.cooldownMult;
+        if (law.manaRefundFrac && inst.def.manaCost > 0) {
+          caster.mana = Math.min(caster.availableMaxMana(), caster.mana + inst.def.manaCost * law.manaRefundFrac);
+        }
+        if (law.lifeCostPct && caster.life > 1) {
+          caster.life = Math.max(1, caster.life - Math.min(caster.life - 1, caster.maxLife() * law.lifeCostPct));
+        }
+        break;
+      }
+    }
     if (cdSet <= 0) return;
     caster.cooldowns.set(inst.def.id, cdSet);
     caster.cooldownTotals.set(inst.def.id, cdSet); // the HUD sweep's denominator
@@ -35118,7 +35202,8 @@ export class World {
     const skillAnchors = (s: SkillInstance | null | undefined): boolean => {
       if (!s) return false;
       if (s.def.throng?.tier === 'lite' && s.def.throng.monsterId === defId) return true;
-      if (instanceEffects(s).some(f => f.type === 'litePour' && f.owned && f.monsterId === defId)) return true;
+      if (instanceEffects(s).some(f => (f.type === 'litePour' && f.owned && f.monsterId === defId)
+        || (f.type === 'glassCage' && f.shatterLitePour?.owned && f.shatterLitePour.monsterId === defId))) return true;
       if (instanceFollowUps(s).some(fu => SKILLS[fu.skillId]?.effects.some(
         f => f.type === 'litePour' && f.owned && f.monsterId === defId))) return true;
       return false;
@@ -37776,6 +37861,11 @@ export class World {
     // damage multiplier here and as a count/stack scale at execution.
     const pressGauge = caster.gaugeSpecOf(inst);
     const gPower = pressGauge ? gaugeSpend(inst, pressGauge, caster.gaugeEff(inst)!) : 1;
+    if (pressGauge) {
+      const gSock = hostSockets(inst).find(s => !!s.def.ultimateGauge);
+      if (gSock) noteSupportFired(inst, [gSock.def.id], this.time);
+      if (gPower > 1.001) noteSupportStat(caster, inst, 'ultGaugeOverflow', this.time);
+    }
     // The honesty datum for resource-as-damage: constructs' payments are
     // ceremonial (999-mana pools), so their casts carry no paidCost.
     const paid = caster.construct ? undefined : cost;
@@ -38109,7 +38199,10 @@ export class World {
       originPos?: Vec2;
       /** True when projected through an Armature relay so it never re-relays. */
       fromArmature?: boolean;
+      /** True on scheduled Multistrike / Spell Echo / Unleash repeats so Syzygy pendulums step per repeat without double-dipping Pillar Gain. */
       isSkillRepeat?: boolean;
+      /** Explicit opposing Syzygy pole for Equinox Vespers' Twin-Aspect Totality manifestation. */
+      syzygyDualEchoPole?: SyzygyPole;
     } = {},
   ): boolean {
     const effectTier = opts.tier ?? caster.tier;
@@ -39534,6 +39627,162 @@ export class World {
       if (telGain !== 1) noteSupportStat(pillarOwner, inst, 'telluricGain', this.time, tags);
       useMult *= telGain;
     }
+    // SCALES OF THE SYZYGY (engine/syzygy.ts): fold syzygyGain once into direct
+    // Syzygy & Escapement-bridged casts (never double-dipping Armillary constructs,
+    // Equinox Transits, Totality eruptions, or Grand Culmination commands, each of
+    // which folds syzygyGain once at its own resolution site), then step the
+    // Solar/Lunar pendulum needle, Counterweight Rebound, Equinox Transit, & Totality!
+    const preSyzygyUseMult = useMult;
+    const syzSpec = instanceSyzygy(inst);
+    const hasSyzygyCmd = instanceEffects(inst).some(fx => fx.type === 'syzygyCommand');
+    if (tags.has('syzygy') && d.type !== 'construct' && !hasSyzygyCmd) {
+      const syzGain = Math.max(0.2, pillarOwner.sheet.get('syzygyGain', tags, extra));
+      if (syzGain !== 1) noteSupportStat(pillarOwner, inst, 'syzygyGain', this.time, tags);
+      useMult *= syzGain;
+    }
+    let pendingSyzygyTransit: { transitScale: number } | null = null;
+    let pendingSyzygyTotality: SyzygyPole | null = null;
+    if (opts.syzygyDualEchoPole) {
+      caster.syzygyLastPole = opts.syzygyDualEchoPole;
+    } else if ((!opts.noRepeat || opts.isSkillRepeat) && !opts.fromArmature
+      && d.type !== 'construct' && !hasSyzygyCmd) {
+      const bridgeMode = Math.max(
+        caster.sheet.get('escapementBridge', tags, extra),
+        pillarOwner !== caster ? pillarOwner.sheet.get('escapementBridge', tags, extra) : 0,
+      );
+      if (syzSpec || bridgeMode > 0) {
+        if (bridgeMode > 0) noteSupportStat(pillarOwner, inst, 'escapementBridge', this.time, tags);
+        let effAspect: SyzygyAspect;
+        let baseSwing: number;
+        let reboundScale = 1;
+        let transitScale = 1;
+        let totalityReset: number = SYZYGY_CFG.totalityResetNeedle;
+        if (syzSpec) {
+          effAspect = bridgeMode >= 1.5 ? 'alternate' : syzSpec.aspect;
+          baseSwing = syzSpec.swing;
+          reboundScale = syzSpec.reboundScale ?? 1;
+          transitScale = syzSpec.transitScale ?? 1;
+          totalityReset = syzSpec.totalityReset ?? SYZYGY_CFG.totalityResetNeedle;
+        } else if (bridgeMode >= 1.5) {
+          effAspect = 'alternate';
+          baseSwing = SYZYGY_CFG.bridgeSwing;
+        } else {
+          const hasSolar = tags.has('fire') || tags.has('lightning') || (tags.has('physical') && !tags.has('cold') && !tags.has('chaos'));
+          const hasLunar = tags.has('cold') || tags.has('chaos');
+          effAspect = (hasSolar && hasLunar) ? 'equinox' : hasLunar ? 'lunar' : 'solar';
+          baseSwing = SYZYGY_CFG.bridgeSwing;
+        }
+        // Smooth channel & strobe beat pacing so rapid periodic beats weave the pendulum steadily:
+        if (caster.casting?.mode === 'channel' && caster.casting.inst === inst) {
+          const chSpec = instanceChannel(inst);
+          const chPace = clamp((chSpec?.interval ?? 0.25) / 0.50, 0.30, 1.0);
+          baseSwing *= chPace;
+          transitScale *= chPace;
+        } else if (d.type === 'ground' && d.strobe && caster.strobes.has(def.id)) {
+          const stPace = clamp(d.strobe.interval / 0.65, 0.35, 1.0);
+          baseSwing *= stPace;
+          transitScale *= stPace;
+        }
+        const swingStat = Math.max(0.25, pillarOwner.sheet.get('syzygySwing', tags, extra));
+        if (swingStat !== 1) noteSupportStat(pillarOwner, inst, 'syzygySwing', this.time, tags);
+        const cwBonus = Math.max(0, pillarOwner.sheet.get('counterweightBonus', tags, extra));
+        if (cwBonus > 0) noteSupportStat(pillarOwner, inst, 'counterweightBonus', this.time, tags);
+        if (caster.construct) {
+          if (pillarOwner !== caster) {
+            const pole = resolveSyzygyPole(effAspect, pillarOwner.syzygyNeedle, caster.syzygyEscapementFlip);
+            if (effAspect === 'alternate' || (effAspect === 'equinox' && pillarOwner.syzygyNeedle === 0)) {
+              caster.syzygyEscapementFlip = !caster.syzygyEscapementFlip;
+            }
+            useMult *= counterweightMultiplier(pillarOwner.syzygyNeedle, pole, cwBonus, reboundScale);
+            caster.syzygyLastInst = inst;
+            caster.syzygyLastPole = pole;
+            const feedSign = pole === 'solar' ? 1 : -1;
+            const feedDelta = feedSign * Math.max(1, Math.round(baseSwing * 0.5 * swingStat));
+            pillarOwner.syzygyNeedle = clamp(pillarOwner.syzygyNeedle + feedDelta, -95, 95);
+            pillarOwner.syzygyIdleFor = 0;
+          }
+        } else {
+          const inTotalityBefore = caster.syzygyTotalityUntil > this.time || caster.buffs.has('syzygy_totality');
+          const pole = resolveSyzygyPole(effAspect, caster.syzygyNeedle, caster.syzygyEscapementFlip);
+          caster.syzygyEscapementFlip = pole === 'solar';
+          const syzStep = stepSyzygyNeedle(
+            caster.syzygyNeedle, pole, baseSwing, swingStat, cwBonus, reboundScale, totalityReset,
+          );
+          useMult *= syzStep.reboundMult;
+          caster.syzygyNeedle = syzStep.nextNeedle;
+          caster.syzygyIdleFor = 0;
+          caster.syzygyLastInst = inst;
+          caster.syzygyLastPole = pole;
+          if (syzSpec && syzSpec.aspect === 'equinox' && (inTotalityBefore || syzStep.reachedTotality !== null)) {
+            // Twin-Aspect Equinox Manifestation during Syzygy Totality: calls down the opposing aspect echo!
+            this.pendingRepeats.push({
+              caster, inst, aim: vec(aim.x, aim.y),
+              n: 1, k: 0, timer: 0.16, interval: 0.16,
+              dmgMult: prePillarUseMult * syzStep.reboundMult * (syzSpec.dualEchoScale ?? 0.65),
+              aoeMult: opts.aoeMult ?? 1,
+              scaleStep: 0, retarget: false,
+              syzygyDualEchoPole: pole === 'solar' ? 'lunar' : 'solar',
+            });
+          }
+          if (syzStep.crossedZero) pendingSyzygyTransit = { transitScale };
+          if (syzStep.reachedTotality) pendingSyzygyTotality = syzStep.reachedTotality;
+        }
+      }
+    }
+    // GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts): fold cultivarGain once into
+    // direct Cultivar & Seed-Graft casts (never double-dipping Cultivar flora constructs,
+    // Epiphyte Spore-Pods, Synchronized Briar Snaps, or Sovereign Harvest commands, each
+    // of which folds cultivarGain once at its own resolution site).
+    const hasCultivarCmd = instanceEffects(inst).some(fx => fx.type === 'cultivarCommand');
+    if (tags.has('cultivar') && d.type !== 'construct' && !hasCultivarCmd) {
+      const culGain = Math.max(0.2, pillarOwner.sheet.get('cultivarGain', tags, extra));
+      if (culGain !== 1) noteSupportStat(pillarOwner, inst, 'cultivarGain', this.time, tags);
+      useMult *= culGain;
+    }
+    // VESSELS OF THE LEYDEN-AEGIS (engine/leyden.ts): fold leydenGain once into
+    // direct Leyden & Conduit-bridged casts (never double-dipping Leyden Catch-Bells,
+    // Galvanic Re-Firer secondary bolts, or Sovereign Discharge commands, each of
+    // which folds leydenGain once at its own resolution site).
+    const hasLeydenCmd = instanceEffects(inst).some(fx => fx.type === 'leydenCommand');
+    const leyCastSpec = instanceLeyden(inst);
+    let leydenBonusProjectiles = 0;
+    if (tags.has('leyden') && d.type !== 'construct' && !hasLeydenCmd) {
+      const leyGain = Math.max(0.2, pillarOwner.sheet.get('leydenGain', tags, extra));
+      if (leyGain !== 1) noteSupportStat(pillarOwner, inst, 'leydenGain', this.time, tags);
+      useMult *= leyGain;
+    }
+    if (leyCastSpec?.kind === 'rebound') {
+      const reboundPot = Math.max(0.2, pillarOwner.sheet.get('reboundPotency', tags, extra));
+      if (reboundPot !== 1) noteSupportStat(pillarOwner, inst, 'reboundPotency', this.time, tags);
+      if ((!opts.noRepeat || opts.isSkillRepeat) && pillarOwner.leydenCharges > 0) {
+        const maxSpend = Math.max(1, Math.round(leyCastSpec.maxSpendCharges ?? 5));
+        const spent = Math.min(pillarOwner.leydenCharges, maxSpend);
+        const capturedElem = pillarOwner.leydenElement;
+        const prevPot = pillarOwner.leydenStoredPotency;
+        const retained = Math.min(spent, Math.round(spent * Math.max(0, Math.min(0.8, leyCastSpec.retainChargesFrac ?? 0))));
+        const nextCharges = Math.max(0, pillarOwner.leydenCharges - spent + retained);
+        pillarOwner.leydenStoredPotency = nextCharges <= 0
+          ? 0
+          : prevPot * Math.min(1, nextCharges / Math.max(1, pillarOwner.leydenCharges));
+        pillarOwner.leydenCharges = nextCharges;
+        pillarOwner.leydenHoldLeft = nextCharges > 0 ? LEYDEN_CFG.holdDuration : 0;
+        const spendBonus = computeLeydenSpendBonus(
+          spent, prevPot, reboundPot, leyCastSpec.extraProjPerCharge ?? 1,
+        );
+        useMult *= spendBonus.damageMult;
+        flatBonus = this.leydenCapturedFlat(inst, capturedElem, spendBonus.extraElemFrac, flatBonus);
+        leydenBonusProjectiles = spendBonus.extraProjectiles;
+        const reboundCol = leydenElementColor(capturedElem, cosmeticColor);
+        this.flashes.push({
+          fx: mechanicBurst('leydenReboundRelease'), recoveryCueTier: effectTier,
+          pos: vec(castPos.x, castPos.y), radius: 34 + spent * 6,
+          color: reboundCol, life: 0.24, maxLife: 0.24, facing: castFacing,
+        });
+      } else {
+        // Unbanked baseline coil resonance so reboundPotency remains live on dry shots:
+        useMult *= Math.max(0.5, 1 + 0.16 * (reboundPot - 1));
+      }
+    }
     // STRINGS OF THE BONE ARMATURE (engine/armatures.ts): fold armatureGain once onto
     // Ventriloquist-rigged direct casts (combining Armature proxy & cast investment without
     // double-dipping global armatureGain or secondary Armature relays).
@@ -39570,6 +39819,116 @@ export class World {
         this.layFissure(caster, inst, vec(castPos.x, castPos.y), castFacing,
           lashD, useMult * lash.damageScale, flatBonus,
           Math.round(caster.sheet.get('fissureBranches', tags, extra)), 0, effectTier);
+      }
+    }
+
+    // (Spirit Totem interception now happens in useSkill, so it covers
+    // guard stances, channels and charges too.)
+
+    // BESPOKE ULTIMATE FABRICS & INSCRIPTIONS (engine/bespokeUltimates.ts):
+    // 1) Chronal Temporal Anchor: record subsequent offensive casts onto any active
+    //    anchor of `caster`, or stamp a fresh Chronal Anchor when `temporalAnchor` is present.
+    // 2) Ultimate Inscriptions: Overture of Ruin (pre-hit Exposed + Sundered pulse),
+    //    Sovereign Presence (sanctuary ward + mantle), Curtain Call (delayed finale nova),
+    //    and Chorus of Two Horizons (Mirage Twin Ultimate replay).
+    if (!opts.noRepeat && !opts.noCooldown && !opts.fromFuse && !opts.multitudeSub && !caster.construct) {
+      const embodiedNow = this.seats.find(s => s.home === caster)?.actor ?? caster;
+      const durScaleNow = caster.sheet.get('effectDuration', tags, extra);
+      for (const anc of this.temporalAnchors) {
+        if (anc.casterId === caster.id && anc.hostInst !== inst
+          && anc.recorded.length < anc.maxCasts
+          && !def.ultimate && !def.noDrop && def.castPolicy?.castReactions !== false
+          && !def.tags.includes('aura') && !instanceGuard(inst) && !def.pool && !def.invokes
+          && caster.casting?.mode !== 'channel'
+          && d.type !== 'self' && d.type !== 'aura' && d.type !== 'summon' && d.type !== 'construct') {
+          anc.recorded.push({ inst, aim: vec(aim.x, aim.y), facing: castFacing });
+        }
+      }
+      const taSpec = instanceTemporalAnchor(inst);
+      if (taSpec) {
+        this.temporalAnchors = this.temporalAnchors.filter(a => a.casterId !== caster.id);
+        const taDur = Math.max(0.5, taSpec.duration * durScaleNow);
+        this.temporalAnchors.push({
+          casterId: caster.id,
+          hostInst: inst,
+          pos: vec(embodiedNow.pos.x, embodiedNow.pos.y),
+          tier: effectTier,
+          color: cosmeticColor,
+          remaining: taDur,
+          totalDuration: taDur,
+          maxCasts: Math.max(1, Math.round(taSpec.recordCasts)),
+          replayScale: taSpec.replayScale,
+          snapBack: !!taSpec.snapBack,
+          rewindResources: !!taSpec.rewindResources,
+          departSkillId: taSpec.departSkillId,
+          snapLife: embodiedNow.life,
+          snapMana: embodiedNow.mana,
+          snapEs: embodiedNow.es,
+          recorded: [],
+        });
+        this.flashes.push({
+          fx: mechanicBurst('temporalAnchorSet'), recoveryCueTier: effectTier,
+          pos: vec(embodiedNow.pos.x, embodiedNow.pos.y), radius: 52,
+          color: cosmeticColor, life: 0.36, maxLife: 0.36,
+        });
+      }
+      if (def.ultimate) {
+        const overture = caster.sheet.get('ultOverture', tags, extra);
+        if (overture > 0) {
+          noteSupportStat(caster, inst, 'ultOverture', this.time, tags);
+          const ovRad = BESPOKE_ULT_CFG.overtureRadius * aoeScale;
+          this.flashes.push({
+            fx: mechanicBurst('ultOverturePulse'), recoveryCueTier: effectTier,
+            pos: vec(embodiedNow.pos.x, embodiedNow.pos.y), radius: ovRad,
+            color: cosmeticColor, life: 0.32, maxLife: 0.32,
+          });
+          for (const foe of this.enemiesOf(embodiedNow, effectTier)) {
+            if (foe.dead || foe.untargetable || dist(embodiedNow.pos, foe.pos) - foe.radius > ovRad) continue;
+            foe.applyStatus('exposed', 0, durScaleNow * Math.max(1, overture), def.name, { casterId: caster.id });
+            foe.applyStatus('sundered', 0, durScaleNow * Math.max(1, overture), def.name, { casterId: caster.id });
+          }
+        }
+        const sanct = caster.sheet.get('ultSanctuary', tags, extra);
+        if (sanct > 0) {
+          noteSupportStat(caster, inst, 'ultSanctuary', this.time, tags);
+          const sRad = BESPOKE_ULT_CFG.sanctuaryRadius * aoeScale;
+          const sDur = BESPOKE_ULT_CFG.sanctuaryDuration * durScaleNow;
+          const wardAmt = skillAbsorbAmount(caster, inst, 250 * sanct) * gPow;
+          this.flashes.push({
+            fx: mechanicBurst('ultSanctuaryWard'), recoveryCueTier: effectTier,
+            pos: vec(embodiedNow.pos.x, embodiedNow.pos.y), radius: sRad,
+            color: '#ffd98a', life: 0.35, maxLife: 0.35,
+          });
+          for (const ally of this.actors) {
+            if (ally.dead || ally.downed || ally.construct || ally.team !== embodiedNow.team || ally.tier !== effectTier) continue;
+            if (ally !== embodiedNow && dist(embodiedNow.pos, ally.pos) - ally.radius > sRad) continue;
+            this.grantAbsorb(ally, wardAmt, sDur);
+            ally.addBuff({
+              type: 'buff', id: 'ult_sovereign_mantle', duration: sDur,
+              mods: [
+                mod('damageTaken', 'more', -0.22),
+                mod('poise', 'flat', 120),
+              ],
+            });
+          }
+        }
+        const curtain = caster.sheet.get('ultCurtainCall', tags, extra);
+        if (curtain > 0) {
+          noteSupportStat(caster, inst, 'ultCurtainCall', this.time, tags);
+          this.pendingCurtainCalls.push({
+            caster: embodiedNow, inst, timer: BESPOKE_ULT_CFG.curtainCallDelay,
+            scale: curtain * useMult, color: cosmeticColor, tier: effectTier,
+          });
+        }
+        const echoRep = caster.sheet.get('ultEchoReplay', tags, extra);
+        if (echoRep > 0 && d.type !== 'aura' && !instanceEffects(inst).some(fx => fx.type === 'shapeshift')) {
+          noteSupportStat(caster, inst, 'ultEchoReplay', this.time, tags);
+          this.pendingCurtainCalls.push({
+            caster, inst, timer: BESPOKE_ULT_CFG.echoReplayDelay,
+            scale: echoRep * prePillarUseMult, color: cosmeticColor, tier: effectTier,
+            replayAim: vec(aim.x, aim.y), replayFacing: castFacing, replayOrigin: vec(castPos.x, castPos.y),
+          });
+        }
       }
     }
 
@@ -39701,6 +40060,7 @@ export class World {
           + (instanceFissureTrail(inst) ? Math.round(caster.sheet.get('fissureCount', tags, extra)) : 0)
           + this.projectileArts.count(caster, inst)
           + (opts.bonusProjectiles ?? 0)
+          + leydenBonusProjectiles
           // THE VENT PRESS's spent rounds (useCharges.ventAll): more shots.
           + ventRounds
           // Charge-fed volleys (Gyre Hurl): every charge burned is a blade.
@@ -40697,7 +41057,7 @@ export class World {
               pos: this.clampPos(pt, 10, undefined, { tier: effectTier }), radius: d.radius * aoeScale * (sizeOver?.from ?? 1),
               caster, inst, color: cosmeticColor,
               fx: d.fx,
-
+              syzygyPole: caster.syzygyLastPole,
               fieldStrength: opts.fieldStrength,
               delay: d.delay ?? 0, exploded: (d.delay ?? 0) <= 0,
               impactDress: d.impactDress,
@@ -40744,7 +41104,7 @@ export class World {
           pos: at, radius: d.radius * aoeScale * (sizeOver?.from ?? 1),
           caster, inst, color: cosmeticColor,
           fx: d.fx,
-
+          syzygyPole: caster.syzygyLastPole,
           fieldStrength: opts.fieldStrength,
           marker: d.marker ? true : undefined,
           // noImpact (Scythe Arc): the zone begins LIVE — no opening hit,
@@ -41784,6 +42144,39 @@ export class World {
           );
           break;
         }
+        // SCALES OF THE SYZYGY (engine/syzygy.ts): deploys a horological Armillary
+        // Escapement orrery that alternates Solar/Lunar pulses and fires synchronized
+        // Meridian beams whenever its owner crosses 0 or ignites Syzygy Totality!
+        const syzConstruct = instanceSyzygy(inst);
+        if (syzConstruct?.kind === 'orrery') {
+          fieldAt = this.deployArmillaryOrrery(
+            caster, inst, d, syzConstruct, aim, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
+            castPos, castFacing,
+          );
+          break;
+        }
+        // GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts): plants a living multi-stage
+        // Cultivar specimen (Rootstock Bulb, Espalier Briar, or Dew-Bell Censer) that
+        // matures through Sprout -> Sapling -> Canopy and grafts Elemental Scions!
+        const culConstruct = instanceCultivar(inst);
+        if (culConstruct && (culConstruct.kind === 'bulb' || culConstruct.kind === 'espalier' || culConstruct.kind === 'censer')) {
+          fieldAt = this.deployCultivarFlora(
+            caster, inst, d, culConstruct, aim, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
+            castPos, castFacing,
+          );
+          break;
+        }
+        // VESSELS OF THE LEYDEN-AEGIS (engine/leyden.ts): deploys an insulated
+        // Leyden Catch-Bell construct that intercepts hostile projectiles into the
+        // owner's orbiting battery while pulsing captured-element shockwaves!
+        const leyConstruct = instanceLeyden(inst);
+        if (leyConstruct?.kind === 'bell') {
+          fieldAt = this.deployLeydenBell(
+            caster, inst, d, leyConstruct, aim, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
+            castPos, castFacing,
+          );
+          break;
+        }
         // Bone Prison / Cage: a ring of segments around the point (or the
         // resolved target — origin already honors targeting).
         if (d.ring) {
@@ -42383,6 +42776,9 @@ export class World {
           this.refuseSkill(caster, inst, 'bank', undefined, undefined, 'mimic:none');
         }
       }
+      if (fx.type === 'gestaltConduct') {
+        this.executeGestaltConduct(caster, liveCaster(), inst, fx, aim, aoeScale, useMult, flatBonus, effectTier, cosmeticColor);
+      }
       // STATUS SIPHON (Draw Corruption — the martyr's draw): PULL the
       // afflictions off nearby flesh onto the CASTER, clocks still
       // running; each drawn wound pays a little healing. The vessel
@@ -42525,6 +42921,36 @@ export class World {
           this.dropLingerField(caster, inst, capFieldAt, useMult);
         }
       }
+      if (fx.type === 'syzygyCommand') {
+        const syzFieldAt = this.executeSyzygyCommand(
+          caster, inst, aim, fx, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
+          castPos, castFacing,
+        );
+        if (!fieldAt && syzFieldAt) {
+          fieldAt = syzFieldAt;
+          this.dropLingerField(caster, inst, syzFieldAt, useMult);
+        }
+      }
+      if (fx.type === 'cultivarCommand') {
+        const culFieldAt = this.executeCultivarCommand(
+          caster, inst, aim, fx, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
+          castPos, castFacing,
+        );
+        if (!fieldAt && culFieldAt) {
+          fieldAt = culFieldAt;
+          this.dropLingerField(caster, inst, culFieldAt, useMult);
+        }
+      }
+      if (fx.type === 'leydenCommand') {
+        const leyFieldAt = this.executeLeydenCommand(
+          caster, inst, aim, fx, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
+          castPos, castFacing,
+        );
+        if (!fieldAt && leyFieldAt) {
+          fieldAt = leyFieldAt;
+          this.dropLingerField(caster, inst, leyFieldAt, useMult);
+        }
+      }
       // IRON WARD: arm the accumulate-then-detonate ward (the reduce rides
       // an ordinary buff; the bank lives on the actor until it blows).
       if (fx.type === 'ironWard') {
@@ -42631,7 +43057,9 @@ export class World {
           if (!['totem', 'sentry', 'pylon'].includes(t.construct.kind)
             && !(t.summonInst && instanceArmature(t.summonInst))
             && !(t.summonInst && instanceTelluric(t.summonInst)?.kind === 'terrella')
-) continue;
+            && !(t.summonInst && instanceSyzygy(t.summonInst)?.kind === 'orrery')
+            && !(t.summonInst && instanceCultivar(t.summonInst) && ['bulb', 'espalier', 'censer'].includes(instanceCultivar(t.summonInst)!.kind))
+            && !(t.summonInst && instanceLeyden(t.summonInst)?.kind === 'bell')) continue;
           this.burstDamage(vec(t.pos.x, t.pos.y), fx.radius,
             t.maxLife() * fx.fraction, 'physical', cosmeticColor, caster.team, effectTier, undefined, undefined, skillSelfVoice(def.id, 'burst'));
           this.kill(t, true);
@@ -42730,6 +43158,40 @@ export class World {
           dmgMult: (fx.damageScale ?? 0.5) * useMult, depth: 1,
         });
       }
+    }
+
+    // Fire deferred Syzygy Equinox Transit & Totality Eruption once per cast after effects!
+    const syzFocalAim = targetInfo?.pos ?? aim;
+    if (pendingSyzygyTransit) {
+      this.triggerEquinoxTransit(
+        caster, inst, castPos, syzFocalAim, preSyzygyUseMult, pendingSyzygyTransit.transitScale,
+        aoeScale, effectTier, cosmeticColor, flatBonus,
+      );
+    }
+    if (pendingSyzygyTotality) {
+      this.triggerSyzygyTotality(
+        caster, inst, pendingSyzygyTotality, castPos, syzFocalAim, preSyzygyUseMult,
+        aoeScale, effectTier, cosmeticColor, flatBonus,
+      );
+    }
+
+    // GLASSHOUSES OF THE CULTIVAR — spatial cast nourishment, Cambium Lash synchronized
+    // Briar Snaps, and Symbiotic Foliar Feed (`verdantGraft & 2`) remote Scion waves:
+    if (d.type !== 'construct' && !hasCultivarCmd) {
+      this.brushCultivarsFromCast(
+        caster, inst, castPos, castFacing, fieldAt ?? syzFocalAim, prePillarUseMult,
+        aoeScale, arcScale, effectTier, cosmeticColor, flatBonus,
+        !!opts.noRepeat && !opts.isSkillRepeat, !!opts.fromArmature,
+      );
+    }
+
+    // VESSELS OF THE LEYDEN-AEGIS — Vortex Palm sweeps, Spell-Sponge Mantle catch-halos,
+    // and Vortex Guard-Rim (`leydenBridge & 1`) projectile catching on cast:
+    if (d.type !== 'construct' && !hasLeydenCmd) {
+      this.processLeydenCastHarvest(
+        caster, inst, castPos, castFacing, fieldAt ?? syzFocalAim,
+        aoeScale, arcScale, effectTier, !!opts.noRepeat && !opts.isSkillRepeat,
+      );
     }
 
     // A BIRTH from any remaining delivery stands where the skill resolved
@@ -46797,6 +47259,55 @@ export class World {
     const bashTags = skillContextTags(inst, grantedTags(inst));
     const bashExtra = instanceMods(inst);
     const power = a.sheet.get('bashPower', bashTags, bashExtra);
+    let bashMult = 1;
+    let bashSyzygyTransit = false;
+    let bashSyzygyTotality: SyzygyPole | null = null;
+    if (bashTags.has('syzygy')) {
+      const syzGain = Math.max(0.2, a.sheet.get('syzygyGain', bashTags, bashExtra));
+      if (syzGain !== 1) noteSupportStat(a, inst, 'syzygyGain', this.time, bashTags);
+      bashMult *= syzGain;
+      const bridgeMode = a.sheet.get('escapementBridge', bashTags, bashExtra);
+      if (!a.construct && instanceCastMode(inst) === 'guard' && (instanceSyzygy(inst) || bridgeMode > 0)) {
+        if (bridgeMode > 0) noteSupportStat(a, inst, 'escapementBridge', this.time, bashTags);
+        const effAspect: SyzygyAspect = bridgeMode >= 1.5 ? 'alternate'
+          : (bashTags.has('cold') || bashTags.has('chaos')) && !(bashTags.has('fire') || bashTags.has('lightning')) ? 'lunar'
+          : (bashTags.has('cold') || bashTags.has('chaos')) ? 'equinox' : 'solar';
+        const swingStat = Math.max(0.25, a.sheet.get('syzygySwing', bashTags, bashExtra));
+        if (swingStat !== 1) noteSupportStat(a, inst, 'syzygySwing', this.time, bashTags);
+        const cwBonus = Math.max(0, a.sheet.get('counterweightBonus', bashTags, bashExtra));
+        if (cwBonus > 0) noteSupportStat(a, inst, 'counterweightBonus', this.time, bashTags);
+        const pole = resolveSyzygyPole(effAspect, a.syzygyNeedle, a.syzygyEscapementFlip);
+        a.syzygyEscapementFlip = pole === 'solar';
+        const syzStep = stepSyzygyNeedle(a.syzygyNeedle, pole, SYZYGY_CFG.bridgeSwing, swingStat, cwBonus, 1, SYZYGY_CFG.totalityResetNeedle);
+        bashMult *= syzStep.reboundMult;
+        a.syzygyNeedle = syzStep.nextNeedle;
+        a.syzygyIdleFor = 0;
+        a.syzygyLastInst = inst;
+        a.syzygyLastPole = pole;
+        bashSyzygyTransit = syzStep.crossedZero;
+        bashSyzygyTotality = syzStep.reachedTotality;
+      }
+    }
+    if (bashTags.has('cultivar')) {
+      const culGain = Math.max(0.2, a.sheet.get('cultivarGain', bashTags, bashExtra));
+      if (culGain !== 1) noteSupportStat(a, inst, 'cultivarGain', this.time, bashTags);
+      bashMult *= culGain;
+    }
+    if (bashTags.has('leyden')) {
+      const leyGain = Math.max(0.2, a.sheet.get('leydenGain', bashTags, bashExtra));
+      if (leyGain !== 1) noteSupportStat(a, inst, 'leydenGain', this.time, bashTags);
+      bashMult *= leyGain;
+      const leyBridge = Math.round(a.sheet.get('leydenBridge', bashTags, bashExtra));
+      if ((leyBridge & 1) !== 0) {
+        noteSupportStat(a, inst, 'leydenBridge', this.time, bashTags);
+        const catchStat = Math.max(0.35, a.sheet.get('catchRadius', bashTags, bashExtra));
+        if (catchStat !== 1) noteSupportStat(a, inst, 'catchRadius', this.time, bashTags);
+        this.catchHostileProjectilesInArea(
+          a, inst, a.pos, a.facing, fullCircle ? Math.PI * 2 : Math.max(arcRad, Math.PI * 0.8),
+          leydenCatchRadius(LEYDEN_CFG.guardRimCatchRadius, catchStat, 1), a.tier, 1,
+        );
+      }
+    }
     const flat: Partial<Record<DamageType, number>> =
       { [elem ?? 'physical']: payloadShield * bash.mult * power };
     this.guardArts.bashWave(a, inst, flat);
@@ -46810,7 +47321,15 @@ export class World {
       if (dist(a.pos, e.pos) - e.radius > reach) continue;
       if (!fullCircle
         && Math.abs(angleDiff(a.facing, angleTo(a.pos, e.pos))) > arcRad / 2) continue;
-      this.resolveHit(a, inst, e, 1, 0, flat, true, false, hitEffects);
+      this.resolveHit(a, inst, e, bashMult, 0, flat, true, false, hitEffects);
+    }
+    const bashAoeScale = Math.max(0.35, a.sheet.get('aoeRadius', bashTags, bashExtra));
+    const bashAim = vec(a.pos.x + Math.cos(a.facing) * Math.min(reach, 80), a.pos.y + Math.sin(a.facing) * Math.min(reach, 80));
+    if (bashSyzygyTransit) {
+      this.triggerEquinoxTransit(a, inst, a.pos, bashAim, 1, 1, bashAoeScale, a.tier, inst.def.color);
+    }
+    if (bashSyzygyTotality) {
+      this.triggerSyzygyTotality(a, inst, bashSyzygyTotality, a.pos, bashAim, 1, bashAoeScale, a.tier, inst.def.color);
     }
     this.flashes.push({
       pos: vec(a.pos.x, a.pos.y), radius: reach, color: inst.def.color,
@@ -49005,6 +49524,7 @@ export class World {
     if (raw > 0 && this.tryShellBlock(target, caster.pos, packet, caster)) return;
 
     const hasDamage = forceDamage || def.effects.some(e => e.type === 'damage');
+    const hadGlassCageBeforeHit = !!target.glassCage && target.glassCage.hp > 0;
     let dealt = 0;
     let wasCrit = false;
 
@@ -49248,6 +49768,50 @@ export class World {
       if (dealt > 0) {
         for (const [ty, amt] of Object.entries(packet.amounts)) {
           this.bankPools(caster, { type: ty as DamageType }, amt ?? 0);
+        }
+      }
+      // CRUCIBLE SHARED LEDGER (DomainLawSpec 'shared_ledger'): post-mitigation hit
+      // damage dealt to one enemy inside an active friendly Shared-Ledger Crucible
+      // splashes across peer enemies standing inside the same ring (non-recursive).
+      if (dealt > 0 && !this.sharedLedgerActive && target.team !== caster.team) {
+        for (const z of this.zones) {
+          const law = z.domain?.law;
+          if (!law || law.kind !== 'shared_ledger' || !z.exploded || z.linger <= 0 || z.delay > 0) continue;
+          if (z.caster.team !== caster.team || (z.tier ?? z.caster.tier) !== target.tier) continue;
+          if (!this.zoneHas(z, target.pos, target.radius)) continue;
+          const shareAmt = dealt * (law.shareFrac ?? 0.30);
+          if (shareAmt > 0.5) {
+            const shareType = dominantTypeOf(packet.amounts) ?? 'physical';
+            const maxPeers = law.maxTargets ?? 6;
+            let hitPeers = 0;
+            this.sharedLedgerActive = true;
+            try {
+              for (const peer of this.enemiesOf(z.caster, target.tier)) {
+                if (peer === target || peer.dead || peer.invulnerable || peer.construct?.breakable) continue;
+                if (!this.zoneHas(z, peer.pos, peer.radius)) continue;
+                const taken = mitigateTyped(peer, { [shareType]: shareAmt }, { attacker: caster });
+                if (taken > 0) {
+                  this.flashes.push(mechanicLink('domainSharedLink', target, peer, z.color));
+                  landLifeDamage(peer, taken);
+                  peer.hitFlash = 0.12;
+                  peer.hitFlashType = shareType;
+                  if (Math.round(taken) >= 1) {
+                    this.damageText(peer, taken, undefined, DAMAGE_TEXT_CFG.sizes.secondary, z.inst.def.name, peer.pos, undefined, {
+                      type: shareType, attacker: caster,
+                    });
+                  } else {
+                    void rand(-10, 10);
+                  }
+                  this.sweepDefenseEvents(peer, depth + 1);
+                  if (peer.life <= 0 && !peer.dead) this.kill(peer, false, caster);
+                }
+                if (++hitPeers >= maxPeers) break;
+              }
+            } finally {
+              this.sharedLedgerActive = false;
+            }
+          }
+          break;
         }
       }
       // SIPHON (Lifedrain, Soul Volley): a fraction of the landed hit flows
@@ -50610,6 +51174,29 @@ export class World {
             }
           }
         }
+        // SPELL-SPONGE HIT ABSORPTION (leydenSpongePending — engine/leyden.ts):
+        // converts sponged incoming enemy hit damage into orbiting Leyden Charges!
+        if (target.leydenSpongePending) {
+          const sp = target.leydenSpongePending;
+          target.leydenSpongePending = undefined;
+          if (!target.dead && this.time >= target.leydenSpongeReadyAt) {
+            target.leydenSpongeReadyAt = this.time + LEYDEN_CFG.spongeHarvestIcdSec;
+            this.bankActorLeydenCharges(target, 1, sp.element, LEYDEN_CFG.caughtPotencyPerEvent, target.leydenLastInst);
+            for (const sk of target.skills) {
+              if (!sk) continue;
+              const sTags = skillContextTags(sk, grantedTags(sk));
+              if (target.sheet.get('spongeMitigation', sTags, instanceMods(sk)) > 0) {
+                noteSupportStat(target, sk, 'spongeMitigation', this.time, sTags);
+              }
+            }
+            const elemCol = leydenElementColor(sp.element);
+            this.flashes.push({
+              fx: mechanicBurst('flightAbsorb'), recoveryCueTier: target.tier,
+              pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14,
+              color: elemCol, life: 0.22, maxLife: 0.22,
+            });
+          }
+        }
         // RIME COCOON (cryoCocoonPower): dropping below 35% life encases victim in 2s invulnerable healing ice (25s ICD).
         if (!target.dead && target.life > 0 && target.life <= target.maxLife() * 0.35 && this.time >= target.cryoCocoonReadyAt) {
           const ccp = target.sheet.get('cryoCocoonPower');
@@ -51526,6 +52113,34 @@ export class World {
         } else {
           this.refuseSkill(caster, inst, 'bank');
         }
+      } else if (fx.type === 'glassCage') {
+        if (target.team !== caster.team && !target.dead && !target.invulnerable && !target.construct?.breakable
+          && !hadGlassCageBeforeHit && (!target.glassCage || target.glassCage.hp <= 0)) {
+          const cagePow = caster.gaugeSpecOf(inst) ? (inst.state?.gaugePower ?? 1) : 1;
+          const cageHp = Math.max(1, skillAbsorbAmount(caster, inst, fx.amount) * cagePow);
+          const cageDur = Math.max(0.5, fx.duration * durScale);
+          const cageRad = fx.radius * caster.sheet.get('aoeRadius', tags, extra);
+          target.glassCage = {
+            hp: cageHp,
+            maxHp: cageHp,
+            remaining: cageDur,
+            duration: cageDur,
+            burstMult: fx.burstMult,
+            radius: cageRad,
+            damageType: fx.damageType,
+            applierId: caster.id,
+            inst,
+            color: def.color,
+            shatterLitePour: fx.shatterLitePour,
+            shatterHealPct: fx.shatterHealPct,
+          };
+          target.applyStatus('glassbound', 0, cageDur / STATUS_DEFS.glassbound.duration, def.name, { casterId: caster.id });
+          this.flashes.push({
+            fx: mechanicBurst('glassCageForm'), recoveryCueTier: target.tier,
+            pos: vec(target.pos.x, target.pos.y), radius: target.radius + 14,
+            color: def.color, life: 0.28, maxLife: 0.28,
+          });
+        }
       }
     }
 
@@ -51692,7 +52307,68 @@ export class World {
           });
         }
       }
-
+      // SCALES OF THE SYZYGY — Adaptive Equinox & Alternating Blade status riders:
+      const hitSyzSpec = instanceSyzygy(inst);
+      if (hitSyzSpec && (hitSyzSpec.kind === 'vespers' || hitSyzSpec.kind === 'blade')) {
+        const castPole = this.resolvingSyzygyPole ?? caster.syzygyLastPole ?? 'solar';
+        if (castPole === 'lunar' && !effects.some(e => e.type === 'status' && e.status === 'penumbra_marked' && e.chance === undefined)) {
+          target.applyStatus('penumbra_marked', 0, durScale, caster.name, {
+            casterId: caster.id,
+            stacksBonus: stacksBonusFor('penumbra_marked'),
+            power: potencyFor('penumbra_marked'),
+          });
+        } else if (castPole === 'solar' && !effects.some(e => e.type === 'status' && e.status === 'burn')) {
+          const igCh = tuneAilmentChance('burn', 0.55) + bonusChance + caster.sheet.get('apply_burn', tags, extra);
+          if (chance(Math.min(1, igCh))) {
+            target.applyStatus('burn', Math.max(1, dealt * 0.35 * potencyFor('burn')), durScale, caster.name, {
+              casterId: caster.id,
+              stacksBonus: stacksBonusFor('burn'),
+              power: potencyFor('burn'),
+            });
+          }
+        }
+      }
+      // GLASSHOUSES OF THE CULTIVAR — Epiphyte Seed-Coat (`verdantGraft & 1`) spore-pod germination & hit nourishment:
+      const hitOwner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+      const vMask = Math.round(Math.max(
+        caster.sheet.get('verdantGraft', tags, extra),
+        hitOwner !== caster ? hitOwner.sheet.get('verdantGraft', tags, extra) : 0,
+      ));
+      if (vMask > 0 && dealt > 0 && depth <= 1) {
+        noteSupportStat(hitOwner, inst, 'verdantGraft', this.time, tags);
+        for (const flora of this.activeCultivarsOf(hitOwner, target.tier)) {
+          if (dist(target.pos, flora.pos) <= flora.radius + 140) {
+            this.nourishCultivarFromSkill(hitOwner, inst, flora);
+          }
+        }
+        if ((vMask & 1) !== 0 && !tags.has('construct') && this.time >= hitOwner.cultivarPodReadyAt) {
+          hitOwner.cultivarPodReadyAt = this.time + CULTIVAR_CFG.epiphytePodIcdSec;
+          this.detonateEpiphytePod(hitOwner, inst, target.pos, tags, extra, target.tier);
+        }
+      }
+      // VESSELS OF THE LEYDEN-AEGIS — Vortex Guard-Rim (`leydenBridge & 1`) hit induction
+      // and Galvanic Re-Firer (`leydenBridge & 2`) supercharged Captured-Element burst:
+      const lMask = Math.round(Math.max(
+        caster.sheet.get('leydenBridge', tags, extra),
+        hitOwner !== caster ? hitOwner.sheet.get('leydenBridge', tags, extra) : 0,
+      ));
+      if (lMask > 0 && dealt > 0 && depth <= 1) {
+        noteSupportStat(hitOwner, inst, 'leydenBridge', this.time, tags);
+        if ((lMask & 1) !== 0 && !tags.has('construct') && this.time >= hitOwner.leydenSpongeReadyAt) {
+          hitOwner.leydenSpongeReadyAt = this.time + 0.32;
+          const hitElem = resolveDominantLeydenElement(packet.amounts, 'lightning');
+          this.bankActorLeydenCharges(hitOwner, 1, hitElem, 0.04, inst);
+        }
+        if ((lMask & 2) !== 0 && !tags.has('construct') && this.time >= hitOwner.leydenRefireReadyAt) {
+          hitOwner.leydenRefireReadyAt = this.time + LEYDEN_CFG.galvanicRefireIcdSec;
+          if (hitOwner.leydenCharges > 0) {
+            this.detonateGalvanicRefireBurst(hitOwner, inst, target.pos, tags, extra, target.tier);
+          } else {
+            const seedElem = resolveDominantLeydenElement(packet.amounts, 'lightning');
+            this.bankActorLeydenCharges(hitOwner, 1, seedElem, 0.04, inst);
+          }
+        }
+      }
     }
 
     // Splash: the hit detonates into a small area around its target.
@@ -51977,7 +52653,7 @@ export class World {
       // THE GAUGE FABRIC (engine/gauge.ts): the SAME events feed a slotted
       // skill's own bank through the same filter chain — the Vaal-soul
       // shape. Two gauge arts on one bar each drink the same kill.
-      const gs = inst.def.gauge;
+      const gs = a.gaugeSpecOf(inst);
       if (gs?.feeds) {
         for (const spec of gs.feeds) {
           if (!this.tapFires(a, inst, spec, on, at, orbKind, victim)) continue;
@@ -51986,11 +52662,16 @@ export class World {
           // clock runs, the point hurries it instead of banking — the
           // two-phase art (shave now, grow later).
           const cd = a.cooldowns.get(inst.def.id) ?? 0;
+          const gSock = hostSockets(inst).find(s => !!s.def.ultimateGauge);
           if (gs.cooldownPer && cd > 0) {
-            a.cooldowns.set(inst.def.id, Math.max(0, cd - gaugeShaveSec(gs, eff, spec.amount)));
+            const shavedNext = cd - gaugeShaveSec(gs, eff, spec.amount);
+            if (shavedNext <= 0) a.cooldowns.delete(inst.def.id);
+            else a.cooldowns.set(inst.def.id, shavedNext);
+            if (gSock) noteSupportFired(inst, [gSock.def.id], this.time);
             continue;
           }
           gaugeAdd(inst, spec.amount, eff);
+          if (gSock) noteSupportFired(inst, [gSock.def.id], this.time);
         }
       }
     }
@@ -52785,6 +53466,11 @@ export class World {
     if (a.wardJustBroke) {
       a.wardJustBroke = false;
       this.rollOwnProcs(a, 'wardBreak', { depth });
+    }
+    if (a.glassCageJustShattered) {
+      const sh = a.glassCageJustShattered;
+      a.glassCageJustShattered = undefined;
+      this.detonateGlassCage(a, sh, depth);
     }
   }
 
@@ -54110,6 +54796,10 @@ export class World {
         }
       }
     }
+    if (!silent && actor.glassCageJustShattered) this.sweepDefenseEvents(actor, 0);
+    actor.glassCage = undefined;
+    actor.glassCageJustShattered = undefined;
+    actor.endStatus('glassbound');
     const propagatingAfflictions = silent ? [] : actor.statuses.filter(s => s.propagates && s.dps > 0 && transferableStatus(s));
     // ARMED RUPTURES fire on DEATH as well as expiry (Doombrand's "whichever
     // comes first"; a Living Bomb pops with its host) — the keg never rots
@@ -59199,8 +59889,22 @@ export class World {
               trail.duration * speedLingerMul(trail.durationBySpeed, a.dash.speed));
           }
         }
+        if (inst) {
+          const dTags = skillContextTags(inst, grantedTags(inst));
+          const dExtra = instanceMods(inst);
+          const lMask = Math.round(dashRider.sheet.get('leydenBridge', dTags, dExtra));
+          if ((lMask & 1) !== 0) {
+            const cRad = Math.max(0.35, dashRider.sheet.get('catchRadius', dTags, dExtra));
+            this.catchHostileProjectilesInArea(
+              dashRider, inst, a.pos, a.dash.dir, Math.PI * 2,
+              leydenCatchRadius(LEYDEN_CFG.guardRimCatchRadius * 0.85, cRad, 1), a.tier, 1,
+            );
+          }
+        }
         a.dash.remaining -= dt;
         if (a.dash.remaining <= 0) {
+          const endedDashMult = (a as Actor & { dashMult?: number }).dashMult ?? 1;
+          const endedDashFlat = (a as Actor & { dashFlat?: Partial<Record<DamageType, number>> }).dashFlat;
           // THE RUN'S-END SHED (DashDelivery.onContact — the charge
           // carry's release): a catch this run's corridor seized leaves
           // NOW — re-seated at the stopped charger's leading rim (the
@@ -59249,6 +59953,7 @@ export class World {
           if (inst) {
             this.movementMoment(a, inst, 'arrive');
             this.moveBlast(dashRider, inst, a.pos);
+            this.resolveLeydenSlamArrival(dashRider, inst, a.pos, a.facing, endedDashMult, endedDashFlat, a.tier);
             this.dropLingerField(dashRider, inst, a.pos);
             // THE ANSWERING CHARGE (guardBash beyond the stance,
             // 2026-07-22): a guard-tagged dash with a bash spec answers
@@ -59635,6 +60340,8 @@ export class World {
     // riders' seats still win the frame.
     this.updateMounts();
     this.updateCaparisons(dt);
+    this.updateSyzygyPendulums(dt);
+    this.updateLeydenVessels(dt);
     this.updateSummonShells();
     updateMovementTethers(this, dt); // movementTether wins after body displacement
     updateEncounterGroups(this.actors);
@@ -61912,6 +62619,18 @@ export class World {
       const telSpec = c.summonInst ? instanceTelluric(c.summonInst) : undefined;
       if (telSpec?.kind === 'terrella' && c.summonInst) {
         this.updateTerrellaConstruct(c, telSpec, dt);
+      }
+      const syzOrrerySpec = c.summonInst ? instanceSyzygy(c.summonInst) : undefined;
+      if (syzOrrerySpec?.kind === 'orrery' && c.summonInst) {
+        this.updateArmillaryConstruct(c, syzOrrerySpec, dt);
+      }
+      const culFloraSpec = c.summonInst ? instanceCultivar(c.summonInst) : undefined;
+      if (culFloraSpec && st.cultivarStage !== undefined && c.summonInst) {
+        this.updateCultivarConstruct(c, culFloraSpec, dt);
+      }
+      const leyBellSpec = c.summonInst ? instanceLeyden(c.summonInst) : undefined;
+      if (leyBellSpec?.kind === 'bell' && st.leydenCatchRadius !== undefined && c.summonInst) {
+        this.updateLeydenConstruct(c, leyBellSpec, dt);
       }
       switch (st.kind) {
         case 'totem': {
@@ -66963,8 +67682,8 @@ export class World {
         dmgMult: r.dmgMult * factor,
         aoeMult: r.aoeMult * factor,
         noCooldown: true, noRepeat: true,
-        isSkillRepeat: !r.caster.construct,
-
+        isSkillRepeat: !r.syzygyDualEchoPole && !r.caster.construct,
+        syzygyDualEchoPole: r.syzygyDualEchoPole,
         targetInfo,
         chargesSpent: r.chargesSpent,
       });
@@ -67502,6 +68221,16 @@ export class World {
     this.pendingRepeats = this.pendingRepeats.filter(r => r.caster !== caster || !ownsTreePayload(r.inst));
     this.pendingSalvos = this.pendingSalvos.filter(r => r.caster !== caster || !ownsTreePayload(r.inst));
     this.pendingSteps = this.pendingSteps.filter(r => r.caster !== caster || !ownsTreePayload(r.inst));
+    this.temporalAnchors = this.temporalAnchors.filter(a => a.casterId !== caster.id || !ownsTreePayload(a.hostInst));
+    this.temporalReplays = this.temporalReplays.filter(r => r.casterId !== caster.id || !ownsTreePayload(r.hostInst));
+    this.pendingCurtainCalls = this.pendingCurtainCalls.filter(c => (c.caster !== caster && c.caster !== embodiedBody) || !ownsTreePayload(c.inst));
+    this.gestaltBeams = this.gestaltBeams.filter(b => b.skillId !== inst.def.id);
+    for (const actor of this.actors) {
+      if (actor.glassCage?.applierId === caster.id && actor.glassCage.inst && ownsTreePayload(actor.glassCage.inst)) {
+        actor.glassCage = undefined;
+        actor.endStatus('glassbound');
+      }
+    }
     // Flights and their carried ground can outlive the allocation too.
     this.projectiles = this.projectiles.filter(p => p.caster !== caster || (!ownsTreePayload(p.inst) && this.recallTreeSpears.get(p.inst) !== inst));
     for (const p of this.projectiles) if (p.caster === caster && p.suffuse?.inst === inst) delete p.suffuse;
@@ -67541,6 +68270,9 @@ export class World {
       // quietTreeRelease also strips the aura sources worn by nearby recipients.
       for (const id of [...body.activeAuras.keys()]) this.deactivateAura(body, id, true);
       body.casting = null; body.dead = true; body.life = 0;
+      for (let ti = this.tethers.length - 1; ti >= 0; ti--) {
+        if (this.tethers[ti].a === body || this.tethers[ti].b === body) this.tethers.splice(ti, 1);
+      }
     }
   }
 
@@ -68409,7 +69141,8 @@ export class World {
         }
       }
       if (uc) owner.skillChargeBank(inst).timer = 0;
-      const gPower = inst.def.gauge ? gaugeSpend(inst, inst.def.gauge, owner.gaugeEff(inst)!) : 1;
+      const trigGauge = owner.gaugeSpecOf(inst);
+      const gPower = trigGauge ? gaugeSpend(inst, trigGauge, owner.gaugeEff(inst)!) : 1;
       const cc = this.consumeChargeCost(owner, inst);
       const trigMult = cc.mult * roundMult * gPower;
       if (inst.def.useTime > instanceTriggerLimit(inst)) {
@@ -69366,6 +70099,7 @@ export class World {
       if (p.parryDamage) {
         let parryTurned = false;
         if (!dead) dead = this.interceptProjectileDomes(p);
+        if (!dead) dead = this.interceptProjectileLeyden(p);
         if (!dead) {
           const pTier = p.tier ?? 0;
           const parryPool = this.projectileHitPool(p);
@@ -69557,6 +70291,8 @@ export class World {
 
       if (!dead) dead = this.interceptProjectileDomes(p);
       if (!dead) dead = this.interceptProjectileSkeletons(p);
+      if (!dead) dead = this.interceptProjectileLeyden(p);
+      if (!dead) this.reboundProjectileRicochetCages(p, prev);
       if (!dead) this.projectileArts.tick(p);
 
       // THE MALLET IN FLIGHT: your own shot rings your own bell as it
@@ -69644,6 +70380,7 @@ export class World {
       // reflect, disperse, or magnify projectiles (from the owner, minions, totems, or clones)!
       if (!dead) this.refractProjectileOnOptics(p);
       if (!dead) this.steerProjectileInTelluricField(p, dt);
+      if (!dead) this.brushCultivarsFromProjectile(p);
       if (!dead) {
         const pTier = p.tier ?? 0;
         const hitPool = this.projectileHitPool(p);
@@ -70045,6 +70782,9 @@ export class World {
         if (endSurface && !plants) this.flashes.push(projectileEndFlash(p, endSurface, endPoint));
         this.projectileArts.expire(p);
         this.explodeProjectile(p, contactId, stoppedOnLite);
+        if (instanceCultivar(p.inst)?.kind === 'seedshot' && !p.caster.dead) {
+          this.germinateSeedshotSprout(p);
+        }
         // SHREDDING RETURN, THE UNSPENT END (2026-07-22): a flight that
         // ends WITHOUT dying on a body — range spent, aged out, stopped by
         // masonry, out of bounds — splinters where its road ends, exactly
@@ -70297,6 +71037,7 @@ export class World {
     }
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
+      this.resolvingSyzygyPole = z.syzygyPole;
       if (z.attackPattern && (z.caster.dead || z.caster.aiSkillBans?.has(z.inst.def.id))) {
         this.expireZone(z); this.zones.splice(i, 1); continue;
       }
@@ -70659,15 +71400,18 @@ export class World {
                 z.caster.facing = dist(z.pos, at) < 1
                   ? rand(0, Math.PI * 2) : angleTo(z.pos, at);
               }
+              this.resolvingSyzygyPole = undefined;
               this.executeSkill(z.caster, z.emitInst, at, { tier: z.tier ?? z.caster.tier,
                 dmgMult: z.dmgMult, noCooldown: true, noRepeat: true, keepFacing: true,
               });
+              this.resolvingSyzygyPole = z.syzygyPole;
               z.caster.facing = keepDir;
             }
           }
         }
         // DOMAIN zones dress and strip occupants as they cross the rim.
         if (z.domain && z.domainKey) this.updateZoneDomain(z);
+        if (z.domain?.law && z.linger > 0) this.applyZoneDomainLaw(z, dt);
         // LINGERING FUME (GroundDelivery.exposure): breath before bite —
         // each occupant's CONTINUOUS dwell accrues per frame (the madden
         // ledger, frame-accurate: the grace is shorter than a tick), and
@@ -70832,6 +71576,7 @@ export class World {
         }
       }
     }
+    this.resolvingSyzygyPole = undefined;
   }
 
   private zoneCandidates(z: Zone, out: Actor[], extraReach = 0): Actor[] {
@@ -75799,6 +76544,7 @@ export class World {
     this.updateWrits(dt);
     this.updateFerricHalos(dt);
     this.updateTelluricPhysics(dt);
+    this.updateBespokeUltimates(dt);
   }
 
   /** SENTINEL'S VIGIL (totemRetaliate): commands active Totems and Sentries to fire an off-cooldown Retaliatory Salvo at the attacker (2.5s ICD). */
@@ -77010,6 +77756,11 @@ export class World {
         if (!phase && !this.lineOfFire(apparatus.pos, nb.pos, tier)) continue;
         noteBodyHit(enemy, nb.seg);
         this.resolveHit(caster, rayInst, enemy, nextMult, depth + 1, flatBonus, undefined, undefined, undefined, undefined, tier);
+      }
+      for (const flora of this.activeCultivarsOf(appOwner, tier)) {
+        if (pointSegDist(flora.pos.x, flora.pos.y, apparatus.pos.x, apparatus.pos.y, segEnd.x, segEnd.y) <= flora.radius + beamHalfWidth + 12) {
+          this.nourishCultivarFromSkill(appOwner, rayInst, flora);
+        }
       }
       this.flashes.push({
         recoveryCueTier: tier,
@@ -79745,10 +80496,3022 @@ export class World {
 
   netHoldRings: { pos: Vec2; frac: number; kind: string; state?: 'contested' | 'draining' | 'recouping' }[] = [];
 
+  // =========================================================================
+  // SCALES OF THE SYZYGY — Horological Pendulum, Equinox Transit, Totality & Orrery Runtime
+  // =========================================================================
+
+  private activeArmillariesOf(owner: Actor, tier: number, skillId?: string): Actor[] {
+    const out: Actor[] = [];
+    for (const c of this.actors) {
+      if (c.dead || !c.construct || c.owner !== owner || c.tier !== tier || !c.summonInst) continue;
+      if (instanceSyzygy(c.summonInst)?.kind !== 'orrery') continue;
+      if (skillId && c.summonInst.def.id !== skillId) continue;
+      out.push(c);
+    }
+    return out;
+  }
+
+  /** Settle out-of-combat Syzygy needles smoothly toward the Meridian (0) after SYZYGY_CFG.decayDelaySec. */
+  private updateSyzygyPendulums(dt: number): void {
+    if (dt <= 0) return;
+    for (const a of this.actors) {
+      if (a.dead) {
+        a.syzygyNeedle = 0;
+        a.syzygyIdleFor = 0;
+        a.syzygyTotalityUntil = 0;
+        continue;
+      }
+      // Keep syzygyTotalityUntil synchronized with the live `syzygy_totality` buff (Astral Canticle extensions / cleanses):
+      const totBuff = a.buffs.get('syzygy_totality');
+      if (totBuff && totBuff.remaining > 0) {
+        a.syzygyTotalityUntil = this.time + totBuff.remaining;
+      } else if (a.syzygyTotalityUntil > 0 && !totBuff) {
+        a.syzygyTotalityUntil = 0;
+      }
+      if (a.syzygyNeedle === 0) continue;
+      a.syzygyIdleFor += dt;
+      if (a.syzygyIdleFor < SYZYGY_CFG.decayDelaySec) continue;
+      const step = SYZYGY_CFG.decayPerSec * dt;
+      if (Math.abs(a.syzygyNeedle) <= step) {
+        a.syzygyNeedle = 0;
+      } else {
+        a.syzygyNeedle -= Math.sign(a.syzygyNeedle) * step;
+      }
+    }
+  }
+
+  /** Unleash an Equinox Transit shockwave on crossing the Meridian (0), restoring Mana + Ward,
+   *  applying `penumbra_marked`, and commanding active Armillary Escapements to fire Meridian beams! */
+  private triggerEquinoxTransit(
+    caster: Actor, inst: SkillInstance, castPos: Vec2, aim: Vec2,
+    preSyzygyUseMult: number, transitScale: number, aoeScale: number,
+    tier: number, cosmeticColor: string | undefined,
+    flatBonus?: Partial<Record<DamageType, number>>,
+    skipPenumbraStamp = false,
+  ): void {
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const eqBurst = Math.max(0, caster.sheet.get('equinoxBurst', tags, extra));
+    if (eqBurst !== 1) noteSupportStat(caster, inst, 'equinoxBurst', this.time, tags);
+    const syzGain = Math.max(0.2, caster.sheet.get('syzygyGain', tags, extra));
+    if (syzGain !== 1) noteSupportStat(caster, inst, 'syzygyGain', this.time, tags);
+    const durScale = caster.sheet.get('effectDuration', tags, extra);
+    const stacksBonus = Math.round(caster.sheet.get('ailmentStacks', tags, extra));
+    const power = caster.sheet.get('statusMagnitude', tags, extra);
+    const shape = caster.sheet.get('aoeShape', tags, extra);
+    const phase = this.skillOcclusion(caster, inst) === 'free';
+
+    // Restore Mana and Ward on every Meridian crossing (paced smoothly on channeled beats):
+    if (eqBurst > 0) {
+      const paceRestore = clamp(transitScale, 0.25, 1);
+      caster.mana = Math.min(caster.maxMana(), caster.mana + SYZYGY_CFG.transitManaRestore * Math.max(0.5, eqBurst) * paceRestore);
+      caster.gainWard(SYZYGY_CFG.transitWardBase * eqBurst * paceRestore);
+    }
+
+    const rad = SYZYGY_CFG.transitBaseRadius * Math.max(0.35, aoeScale);
+    const mult = SYZYGY_CFG.transitBaseScale * transitScale * eqBurst * syzGain * preSyzygyUseMult;
+    const rawDist = dist(castPos, aim);
+    const ang = rawDist > 2 ? angleTo(castPos, aim) : caster.facing;
+    const clampedReach = Math.min(rawDist, 420);
+    const aimPt = rawDist > 28
+      ? this.clampPos(vec(castPos.x + Math.cos(ang) * clampedReach, castPos.y + Math.sin(ang) * clampedReach), 12, undefined, { tier })
+      : null;
+
+    const centers = aimPt ? [castPos, aimPt] : [castPos];
+    const col = cosmeticColor ?? '#ffd98a';
+    const struck = new Set<Actor>();
+
+    for (const pt of centers) {
+      this.flashes.push({
+        fx: mechanicBurst('syzygyEquinox'), recoveryCueTier: tier,
+        pos: vec(pt.x, pt.y), radius: rad,
+        color: col, life: 0.28, maxLife: 0.28, shape, facing: ang,
+      });
+      if (mult <= 0) continue;
+      for (const foe of this.enemiesOf(caster, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable || struck.has(foe)) continue;
+        const nb = inAoeBody(pt, rad, shape, ang, foe, undefined,
+          (bp) => phase || this.lineOfFire(pt, bp, tier));
+        if (!nb) continue;
+        struck.add(foe);
+        noteBodyHit(foe, nb.seg);
+        this.resolveHit(caster, inst, foe, mult, 0, flatBonus, undefined, undefined, undefined, undefined, tier);
+        if (!foe.dead && !skipPenumbraStamp) {
+          foe.applyStatus('penumbra_marked', 0, durScale, caster.name, {
+            casterId: caster.id, stacksBonus, power,
+          });
+        }
+      }
+      this.spawnAftershocks(caster, inst, pt, rad, shape, undefined, tier);
+      this.strikeSurfaces(caster, pt, rad, undefined, undefined, tier);
+    }
+
+    // Synchronized Armillary Meridian Beams: every active Armillary Escapement answers the transit!
+    this.fireSynchronizedArmillaryBeams(caster, eqBurst, tier, cosmeticColor);
+  }
+
+  /** Ignite Corona (+100) or Umbra (-100) Syzygy Totality, erupting around the caster/impact
+   *  and granting `syzygy_totality` overdrive! */
+  private triggerSyzygyTotality(
+    caster: Actor, inst: SkillInstance, pole: SyzygyPole, castPos: Vec2, aim: Vec2,
+    preSyzygyUseMult: number, aoeScale: number, tier: number,
+    cosmeticColor: string | undefined,
+    flatBonus?: Partial<Record<DamageType, number>>,
+    skipPenumbraStamp = false,
+  ): void {
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const totDurStat = Math.max(0.4, caster.sheet.get('totalityDuration', tags, extra));
+    if (totDurStat !== 1) noteSupportStat(caster, inst, 'totalityDuration', this.time, tags);
+    const syzGain = Math.max(0.2, caster.sheet.get('syzygyGain', tags, extra));
+    if (syzGain !== 1) noteSupportStat(caster, inst, 'syzygyGain', this.time, tags);
+    const durScale = caster.sheet.get('effectDuration', tags, extra);
+    const stacksBonus = Math.round(caster.sheet.get('ailmentStacks', tags, extra));
+    const power = caster.sheet.get('statusMagnitude', tags, extra);
+    const shape = caster.sheet.get('aoeShape', tags, extra);
+    const phase = this.skillOcclusion(caster, inst) === 'free';
+
+    const dur = SYZYGY_CFG.totalityDuration * totDurStat * Math.max(0.2, durScale);
+    caster.syzygyTotalityUntil = this.time + dur;
+    caster.syzygyTotalityPole = pole;
+    const speedBonus = SYZYGY_CFG.totalitySpeedBonus * Math.min(1.8, Math.sqrt(totDurStat));
+    caster.addBuff(buffWithSource({
+      type: 'buff',
+      id: 'syzygy_totality',
+      duration: dur,
+      mods: [
+        mod('attackSpeed', 'increased', speedBonus),
+        mod('castSpeed', 'increased', speedBonus),
+        mod('damage', 'more', 0.12, ['syzygy']),
+      ],
+    }, inst));
+
+    const rad = SYZYGY_CFG.totalityBurstRadius * Math.max(0.35, aoeScale);
+    const mult = SYZYGY_CFG.totalityBurstScale * syzGain * preSyzygyUseMult;
+    const rawDist = dist(castPos, aim);
+    const ang = rawDist > 2 ? angleTo(castPos, aim) : caster.facing;
+    const clampedReach = Math.min(rawDist, 420);
+    const aimPt = rawDist > 28
+      ? this.clampPos(vec(castPos.x + Math.cos(ang) * clampedReach, castPos.y + Math.sin(ang) * clampedReach), 12, undefined, { tier })
+      : null;
+
+    const centers = aimPt ? [castPos, aimPt] : [castPos];
+    const col = cosmeticColor ?? (pole === 'solar' ? '#ffbe58' : '#9eb8ff');
+    const burstVoice = pole === 'solar' ? mechanicBurst('syzygyCorona') : mechanicBurst('syzygyUmbra');
+    const struck = new Set<Actor>();
+
+    for (const pt of centers) {
+      this.flashes.push({
+        fx: burstVoice, recoveryCueTier: tier,
+        pos: vec(pt.x, pt.y), radius: rad,
+        color: col, life: 0.34, maxLife: 0.34, shape, facing: ang,
+      });
+      for (const foe of this.enemiesOf(caster, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable || struck.has(foe)) continue;
+        const nb = inAoeBody(pt, rad, shape, ang, foe, undefined,
+          (bp) => phase || this.lineOfFire(pt, bp, tier));
+        if (!nb) continue;
+        struck.add(foe);
+        noteBodyHit(foe, nb.seg);
+        this.resolveHit(caster, inst, foe, mult, 0, flatBonus, undefined, undefined, undefined, undefined, tier);
+        if (!foe.dead) {
+          if (!skipPenumbraStamp) {
+            for (let k = 0; k < 2; k++) {
+              foe.applyStatus('penumbra_marked', 0, durScale, caster.name, {
+                casterId: caster.id, stacksBonus, power,
+              });
+            }
+          }
+          if (pole === 'lunar') {
+            foe.applyStatus('chill', 0, durScale, caster.name, { casterId: caster.id, stacksBonus, power });
+          } else {
+            foe.applyStatus('shock', 0, durScale, caster.name, { casterId: caster.id, stacksBonus, power });
+          }
+        }
+      }
+      this.spawnAftershocks(caster, inst, pt, rad, shape, undefined, tier);
+      this.strikeSurfaces(caster, pt, rad, undefined, undefined, tier);
+    }
+
+    this.fireSynchronizedArmillaryBeams(caster, 1.15, tier, col);
+  }
+
+  /** Command active Armillary Escapement constructs owned by `owner` to fire synchronized Meridian beams! */
+  private fireSynchronizedArmillaryBeams(
+    owner: Actor, burstMult: number, tier: number, cosmeticColor?: string,
+  ): void {
+    const orreries = this.activeArmillariesOf(owner, tier);
+    if (!orreries.length || burstMult <= 0) return;
+    for (const orrery of orreries) {
+      const oInst = orrery.summonInst;
+      const oSpec = oInst ? instanceSyzygy(oInst) : undefined;
+      if (!oInst || !oSpec) continue;
+      const oTags = skillContextTags(oInst, grantedTags(oInst));
+      const oExtra = instanceMods(oInst);
+      const oGain = Math.max(0.2, owner.sheet.get('syzygyGain', oTags, oExtra));
+      if (oGain !== 1) noteSupportStat(owner, oInst, 'syzygyGain', this.time, oTags);
+      const aoeScale = Math.max(0.35, owner.sheet.get('aoeRadius', oTags, oExtra));
+      const reach = (oSpec.orreryRadius ?? 260) * 1.25 * aoeScale;
+      const cUseMult = orrery.construct?.constructUseMult ?? 1;
+      const cFlat = orrery.construct?.constructFlatBonus;
+      const beamScale = (oSpec.syncBeamScale ?? 0.72) * burstMult * oGain * cUseMult;
+
+      let best: Actor | null = null;
+      let bestScore = Infinity;
+      for (const foe of this.enemiesOf(owner, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        const d = dist(orrery.pos, foe.pos);
+        if (d > reach) continue;
+        const marked = foe.statuses.some(s => s.id === 'penumbra_marked' && s.stacks > 0);
+        const score = marked ? d * 0.45 : d;
+        if (score < bestScore) { bestScore = score; best = foe; }
+      }
+      if (!best) continue;
+      orrery.facing = angleTo(orrery.pos, best.pos);
+      this.presenceMoment(orrery, 'pulse');
+      this.flashes.push(mechanicLink('syzygyMeridianLink', orrery, best, cosmeticColor ?? oInst.def.color));
+      this.resolveHit(owner, oInst, best, beamScale, 0, cFlat, undefined, undefined, undefined, undefined, tier);
+      if (!best.dead) {
+        const durScale = owner.sheet.get('effectDuration', oTags, oExtra);
+        best.applyStatus('penumbra_marked', 0, durScale, owner.name, { casterId: owner.id });
+      }
+    }
+  }
+
+  /** Deploy an Armillary Escapement horological orrery construct. */
+  private deployArmillaryOrrery(
+    caster: Actor, inst: SkillInstance, d: ConstructDelivery, spec: SyzygySpec,
+    aim: Vec2, useMult: number, aoeScale: number, tier: number, cosmeticColor: string | undefined,
+    flatBonus?: Partial<Record<DamageType, number>>,
+    originPos: Vec2 = caster.pos, originFacing: number = caster.facing,
+  ): Vec2 {
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const bonusCon = Math.max(0, Math.round(caster.sheet.get('constructMaxCount', tags, extra)));
+    const maxActive = armillaryCapacity(spec.maxOrreries ?? d.maxActive ?? SYZYGY_CFG.armillaryCapBase, bonusCon);
+
+    const isBreakable = !!socketSpec(inst, 'breakableGraft') || !!d.breakable;
+    const isTaunt = !!d.taunt || caster.sheet.get('constructTaunt', tags, extra) > 0;
+    const hasDeathPayload = isBreakable || !!d.deathBurst || !!d.healBurst
+      || caster.sheet.get('minionExplodeDeath', tags, extra) > 0;
+
+    const existing = this.activeArmillariesOf(caster, tier, inst.def.id);
+    let reused: Actor | null = null;
+    if (existing.length >= maxActive) {
+      if (hasDeathPayload) {
+        while (existing.length >= maxActive) {
+          const evicted = existing.shift();
+          if (evicted) this.kill(evicted, true);
+        }
+      } else {
+        reused = existing.shift() ?? null;
+        while (existing.length >= maxActive) {
+          const extraOld = existing.shift();
+          if (extraOld) this.kill(extraOld, true);
+        }
+      }
+    }
+
+    const startPole: SyzygyPole = existing.length > 0
+      ? (existing[0].construct?.armillaryPole === 'solar' ? 'lunar' : 'solar')
+      : (caster.syzygyNeedle >= 0 ? 'lunar' : 'solar');
+
+    const placeCap = d.placeRange ?? 340;
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
+    const reach = Math.min(rawDist, placeCap);
+    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
+    const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
+      ? this.clipShot(originPos, wantDest, tier)
+      : wantDest;
+    const dest = this.clampPos(clippedDest, 14, undefined, { tier });
+
+    const rateStat = Math.max(0.4, caster.sheet.get('constructCastRate', tags, extra));
+    if (rateStat > 1) noteSupportStat(caster, inst, 'constructCastRate', this.time, tags);
+    const pInterval = Math.max(0.25, (spec.orreryInterval ?? 1.1) / rateStat);
+
+    let spawned: Actor | null = reused;
+    if (reused && reused.construct) {
+      const idx = this.actors.indexOf(reused);
+      if (idx >= 0) { this.actors.splice(idx, 1); this.actors.push(reused); }
+      reused.summonInst = inst;
+      reused.lifespan = d.duration * caster.sheet.get('effectDuration', tags, extra);
+      reused.sheet.setSource('parentSkill', instanceInnateMods(inst));
+      reused.sheet.setSource('owner', [
+        mod('damage', 'more', caster.sheet.get('minionDamage', tags, extra) - 1),
+        mod('life', 'more', caster.sheet.get('minionLife', tags, extra) - 1),
+      ]);
+      reused.construct.armillaryPulseAt = Math.min(
+        reused.construct.armillaryPulseAt ?? (this.time + pInterval),
+        this.time + pInterval,
+      );
+    } else {
+      const spawnDef: ConstructDelivery = {
+        ...d,
+        life: d.life ?? 110,
+        maxActive: 99,
+        invulnerable: !isBreakable && !isTaunt,
+      };
+      spawned = this.spawnConstruct(caster, inst, spawnDef, dest, undefined, dest, 1, tier);
+      if (spawned?.construct) {
+        spawned.construct.armillaryPulseAt = this.time + Math.min(0.45, pInterval);
+      }
+    }
+    if (spawned && spawned.construct) {
+      spawned.pos = vec(dest.x, dest.y);
+      spawned.facing = ang;
+      spawned.color = cosmeticColor ?? (startPole === 'solar' ? '#ffd278' : '#9ec8ff');
+      spawned.construct.armillaryPole = startPole;
+      spawned.construct.constructUseMult = useMult;
+      spawned.construct.constructFlatBonus = flatBonus;
+      if (reused) this.attachObjectTethers(spawned, inst, caster);
+
+      const syzGain = Math.max(0.2, caster.sheet.get('syzygyGain', tags, extra));
+      if (syzGain !== 1) noteSupportStat(caster, inst, 'syzygyGain', this.time, tags);
+      const arrRadius = (spec.orreryRadius ?? 140) * 0.72 * Math.max(0.25, aoeScale);
+      const shape = caster.sheet.get('aoeShape', tags, extra);
+      const durScale = caster.sheet.get('effectDuration', tags, extra);
+
+      this.flashes.push({
+        fx: mechanicBurst('syzygyEquinox'), recoveryCueTier: tier,
+        pos: vec(spawned.pos.x, spawned.pos.y), radius: arrRadius,
+        color: spawned.color, life: 0.28, maxLife: 0.28, shape, facing: ang,
+      });
+      for (const foe of this.enemiesOf(caster, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        const nb = inAoeBody(spawned.pos, arrRadius, shape, ang, foe, undefined,
+          (bp) => this.lineOfFire(spawned.pos, bp, tier));
+        if (!nb) continue;
+        noteBodyHit(foe, nb.seg);
+        this.resolveHit(caster, inst, foe, useMult * syzGain, 0, flatBonus, undefined, undefined, undefined, undefined, tier);
+        if (!foe.dead) {
+          foe.applyStatus('penumbra_marked', 0, durScale, caster.name, { casterId: caster.id });
+        }
+      }
+      if (reused) {
+        const vgBurst = spawned.construct.fx?.burst;
+        if (vgBurst) {
+          const vgRad = vgBurst.radius * Math.max(0.25, aoeScale);
+          for (const foe of this.enemiesOf(spawned, tier)) {
+            if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+            if (dist(spawned.pos, foe.pos) - foe.radius > vgRad) continue;
+            this.resolveHit(spawned, inst, foe, vgBurst.damageScale ?? 0.5, 1, undefined, undefined, undefined, undefined, undefined, tier);
+          }
+          this.flashes.push({
+            fx: mechanicBurst('summonImpact'), recoveryCueTier: tier,
+            pos: vec(spawned.pos.x, spawned.pos.y), radius: vgRad,
+            color: spawned.color, life: 0.25, maxLife: 0.25,
+          });
+        }
+      }
+      this.spawnAftershocks(caster, inst, spawned.pos, arrRadius, shape, undefined, tier);
+      this.strikeSurfaces(caster, spawned.pos, arrRadius, undefined, undefined, tier);
+      this.armPillarPulseZone(caster, inst, spawned.pos, arrRadius, shape, ang, useMult * syzGain, tier, spawned.color);
+      this.eachPillarCascadePoint(caster, inst, spawned.pos, arrRadius * 1.25, 'axis', ang, tier, (clamped, stepMult) => {
+        const cascMult = useMult * syzGain * stepMult;
+        this.flashes.push({
+          fx: mechanicBurst('syzygyEquinox'), recoveryCueTier: tier,
+          pos: vec(clamped.x, clamped.y), radius: arrRadius,
+          color: spawned!.color, life: 0.24, maxLife: 0.24, shape, facing: ang,
+        });
+        for (const foe of this.enemiesOf(caster, tier)) {
+          if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+          const nb = inAoeBody(clamped, arrRadius, shape, ang, foe, undefined,
+            (bp) => this.lineOfFire(clamped, bp, tier));
+          if (!nb) continue;
+          noteBodyHit(foe, nb.seg);
+          this.resolveHit(caster, inst, foe, cascMult, 0, flatBonus, undefined, undefined, undefined, undefined, tier);
+        }
+        this.spawnAftershocks(caster, inst, clamped, arrRadius, shape, undefined, tier);
+        this.armPillarPulseZone(caster, inst, clamped, arrRadius, shape, ang, cascMult, tier, spawned!.color);
+      });
+      return vec(spawned.pos.x, spawned.pos.y);
+    }
+    return dest;
+  }
+
+  /** Tick active Armillary Escapement constructs: alternate Solar/Lunar pulses & feed gentle counterweight ticks. */
+  private updateArmillaryConstruct(orrery: Actor, spec: SyzygySpec, dt: number): void {
+    void dt;
+    const owner = orrery.owner;
+    const inst = orrery.summonInst;
+    const st = orrery.construct;
+    if (!owner || owner.dead || !inst || !st) return;
+
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const rateStat = Math.max(0.4, owner.sheet.get('constructCastRate', tags, extra));
+    if (rateStat > 1) noteSupportStat(owner, inst, 'constructCastRate', this.time, tags);
+    const pInterval = Math.max(0.25, (spec.orreryInterval ?? 1.1) / rateStat);
+    st.armillaryPulseAt ??= this.time + pInterval;
+
+    if (this.time < st.armillaryPulseAt) return;
+    st.armillaryPulseAt = this.time + pInterval;
+
+    const pole: SyzygyPole = st.armillaryPole === 'solar' ? 'lunar' : 'solar';
+    st.armillaryPole = pole;
+    orrery.color = pole === 'solar' ? '#ffd278' : '#9ec8ff';
+
+    const aoeScale = Math.max(0.25, owner.sheet.get('aoeRadius', tags, extra));
+    const syzGain = Math.max(0.2, owner.sheet.get('syzygyGain', tags, extra));
+    if (syzGain !== 1) noteSupportStat(owner, inst, 'syzygyGain', this.time, tags);
+    const swingStat = Math.max(0.25, owner.sheet.get('syzygySwing', tags, extra));
+    if (swingStat !== 1) noteSupportStat(owner, inst, 'syzygySwing', this.time, tags);
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+    const shape = owner.sheet.get('aoeShape', tags, extra);
+    const phase = this.skillOcclusion(owner, inst) === 'free';
+    const cUseMult = st.constructUseMult ?? 1;
+    const cFlat = st.constructFlatBonus;
+    const pulseR = (spec.orreryRadius ?? 140) * aoeScale;
+    const pulseMult = (spec.orreryScale ?? 0.52) * syzGain * cUseMult;
+
+    let hitAny = false;
+    for (const foe of this.enemiesOf(owner, orrery.tier)) {
+      if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+      const nb = inAoeBody(orrery.pos, pulseR, shape, orrery.facing, foe, undefined,
+        (bp) => phase || this.lineOfFire(orrery.pos, bp, orrery.tier));
+      if (!nb) continue;
+      hitAny = true;
+      noteBodyHit(foe, nb.seg);
+      this.resolveHit(owner, inst, foe, pulseMult, 0, cFlat, undefined, undefined, undefined, undefined, orrery.tier);
+      if (!foe.dead) {
+        if (pole === 'lunar') {
+          foe.applyStatus('penumbra_marked', 0, durScale, owner.name, { casterId: owner.id });
+        } else {
+          foe.applyStatus('shock', 0, durScale, owner.name, { casterId: owner.id });
+        }
+      }
+    }
+
+    // Feed counterweight swing toward the opposite of owner's live needle (priming rebounds without capping at ±100):
+    const feedBase = spec.orreryFeed ?? 8;
+    if (feedBase > 0) {
+      const feedDir = owner.syzygyNeedle > 0 ? -1 : owner.syzygyNeedle < 0 ? 1 : (pole === 'solar' ? 1 : -1);
+      owner.syzygyNeedle = clamp(owner.syzygyNeedle + feedDir * feedBase * swingStat, -95, 95);
+      if (hitAny) owner.syzygyIdleFor = 0;
+    }
+
+    this.presenceMoment(orrery, 'pulse');
+    this.flashes.push({
+      fx: mechanicBurst(pole === 'solar' ? 'syzygyCorona' : 'syzygyUmbra'),
+      recoveryCueTier: orrery.tier,
+      pos: vec(orrery.pos.x, orrery.pos.y), radius: pulseR,
+      color: orrery.color, life: 0.24, maxLife: 0.24, shape, facing: orrery.facing,
+    });
+  }
+
+  /** Execute Grand Culmination ('culminate' | 'eclipse' | 'oscillate') Syzygy commands. */
+  private executeSyzygyCommand(
+    caster: Actor, inst: SkillInstance, aim: Vec2, fx: SyzygyCommandEffect,
+    useMult: number, aoeScale: number, tier: number, cosmeticColor: string | undefined,
+    flatBonus?: Partial<Record<DamageType, number>>,
+    originPos: Vec2 = caster.pos, originFacing: number = caster.facing,
+  ): Vec2 {
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const syzGain = Math.max(0.2, caster.sheet.get('syzygyGain', tags, extra));
+    if (syzGain !== 1) noteSupportStat(caster, inst, 'syzygyGain', this.time, tags);
+    const swingStat = Math.max(0.25, caster.sheet.get('syzygySwing', tags, extra));
+    if (swingStat !== 1) noteSupportStat(caster, inst, 'syzygySwing', this.time, tags);
+    const cwBonus = Math.max(0, caster.sheet.get('counterweightBonus', tags, extra));
+    if (cwBonus > 0) noteSupportStat(caster, inst, 'counterweightBonus', this.time, tags);
+    const bridgeMode = caster.sheet.get('escapementBridge', tags, extra);
+    if (bridgeMode > 0) noteSupportStat(caster, inst, 'escapementBridge', this.time, tags);
+    const durScale = caster.sheet.get('effectDuration', tags, extra);
+    const stacksBonus = Math.round(caster.sheet.get('ailmentStacks', tags, extra));
+    const power = caster.sheet.get('statusMagnitude', tags, extra);
+    const shape = caster.sheet.get('aoeShape', tags, extra);
+    const phase = this.skillOcclusion(caster, inst) === 'free';
+
+    const prevNeedle = caster.syzygyNeedle;
+    const absPrev = Math.abs(prevNeedle);
+    const effNeedle = Math.max((fx.minEquivalentNeedle ?? 30) * swingStat, absPrev);
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
+    const clampedReach = Math.min(rawDist, fx.range);
+    const focalPt = fx.range > 0 && rawDist > 16
+      ? this.clampPos(vec(originPos.x + Math.cos(ang) * clampedReach, originPos.y + Math.sin(ang) * clampedReach), 12, undefined, { tier })
+      : vec(originPos.x, originPos.y);
+
+    // Invert the Syzygy needle straight across the Meridian (0) — or if cold-starting from 0
+    // with an Escapement Bridge (Bimetallic Escapement), kick-start an immediate Meridian swing!
+    const nextPole: SyzygyPole = prevNeedle > 0 ? 'lunar' : prevNeedle < 0 ? 'solar' : (caster.syzygyEscapementFlip ? 'lunar' : 'solar');
+    if (prevNeedle === 0) caster.syzygyEscapementFlip = !caster.syzygyEscapementFlip;
+    const coldStartBridge = prevNeedle === 0 && bridgeMode > 0;
+    caster.syzygyNeedle = coldStartBridge
+      ? clamp((nextPole === 'solar' ? 1 : -1) * Math.round(SYZYGY_CFG.bridgeSwing * swingStat), -95, 95)
+      : -prevNeedle;
+    caster.syzygyIdleFor = 0;
+    caster.syzygyLastInst = inst;
+    caster.syzygyLastPole = nextPole;
+
+    // Scale Culmination damage by live needle offset + Counterweight Rebound investment:
+    let needleScale = 1 + (0.85 + cwBonus * 0.5) * (effNeedle / SYZYGY_CFG.maxNeedle);
+    let collapsedPenumbra = 0;
+    const toConsumePenumbra: Actor[] = [];
+
+    if (fx.mode === 'eclipse') {
+      const scanRad = Math.max(fx.range, fx.burstRadius) * Math.max(0.4, aoeScale);
+      for (const foe of this.enemiesOf(caster, tier)) {
+        if (foe.dead || foe.invulnerable) continue;
+        if (dist(focalPt, foe.pos) - foe.radius > scanRad) continue;
+        const st = foe.statuses.find(s => s.id === 'penumbra_marked' && s.stacks > 0);
+        if (st) {
+          collapsedPenumbra += st.stacks;
+          toConsumePenumbra.push(foe);
+        }
+      }
+      needleScale *= 1 + 0.30 * Math.min(8, collapsedPenumbra);
+    }
+
+    const burstR = fx.burstRadius * Math.max(0.35, aoeScale);
+    const col = cosmeticColor ?? inst.def.color;
+
+    const resolveAtPoint = (pt: Vec2, stepScale: number) => {
+      const totalMult = useMult * fx.damageScale * needleScale * syzGain * stepScale;
+      for (const foe of this.enemiesOf(caster, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        const nb = inAoeBody(pt, burstR, shape, ang, foe, undefined,
+          (bp) => phase || this.lineOfFire(pt, bp, tier));
+        if (!nb) continue;
+        noteBodyHit(foe, nb.seg);
+        this.resolveHit(caster, inst, foe, totalMult, 0, flatBonus, undefined, undefined, undefined, undefined, tier);
+        if (!foe.dead && fx.mode !== 'eclipse') {
+          foe.applyStatus('penumbra_marked', 0, durScale, caster.name, {
+            casterId: caster.id, stacksBonus, power,
+          });
+        }
+      }
+      this.spawnAftershocks(caster, inst, pt, burstR, shape, undefined, tier);
+      this.strikeSurfaces(caster, pt, burstR, undefined, undefined, tier);
+      this.armPillarPulseZone(caster, inst, pt, burstR, shape, ang, totalMult, tier, col);
+      this.flashes.push({
+        fx: mechanicBurst(nextPole === 'solar' ? 'syzygyCorona' : 'syzygyUmbra'),
+        recoveryCueTier: tier,
+        pos: vec(pt.x, pt.y), radius: burstR,
+        color: col, life: 0.32, maxLife: 0.32, shape, facing: ang,
+      });
+    };
+
+    resolveAtPoint(focalPt, 1);
+    this.eachPillarCascadePoint(caster, inst, focalPt, burstR * 1.15, 'axis', ang, tier, (clamped, stepMult) => {
+      resolveAtPoint(clamped, stepMult);
+    });
+
+    // Oscillate mode also detonates resonance bursts around every active Armillary Escapement!
+    if (fx.mode === 'oscillate') {
+      for (const orrery of this.activeArmillariesOf(caster, tier)) {
+        this.presenceMoment(orrery, 'pulse');
+        resolveAtPoint(orrery.pos, 0.65);
+      }
+    }
+
+    // Crossing 0 from any non-zero offset (or cold-starting with Bimetallic Escapement) unleashes an Equinox Transit!
+    const isEclipseConsume = fx.mode === 'eclipse';
+    if (absPrev > 0 || coldStartBridge) {
+      this.triggerEquinoxTransit(caster, inst, originPos, focalPt, useMult, 1, aoeScale, tier, col, flatBonus, isEclipseConsume);
+    }
+
+    // Snapping from deep excursion (>= 72) or collapsing >= 3 Penumbra stacks ignites Syzygy Totality!
+    if (absPrev >= SYZYGY_CFG.culminateTotalityThreshold || (isEclipseConsume && (collapsedPenumbra >= 3 || absPrev >= 50))) {
+      caster.syzygyNeedle = 0;
+      this.triggerSyzygyTotality(caster, inst, nextPole, originPos, focalPt, useMult, aoeScale, tier, col, flatBonus, isEclipseConsume);
+    }
+
+    // Consume Penumbra Marked stacks AFTER the occultation + transit/totality blasts benefit from them!
+    for (const foe of toConsumePenumbra) {
+      if (!foe.dead) foe.endStatus('penumbra_marked');
+    }
+
+    return focalPt;
+  }
 
 
+  // ---------------------------------------------------------------------------
+  // GLASSHOUSES OF THE CULTIVAR — Alchemical Arboriculture & Scion Grafting (engine/cultivars.ts)
+  // ---------------------------------------------------------------------------
 
+  private seedshotReadyByOwner = new WeakMap<Actor, number>();
 
+  /** All living Cultivar flora constructs owned by `owner` (optionally scoped by story `tier` or `skillId`). */
+  activeCultivarsOf(owner: Actor, tier?: number, skillId?: string): Actor[] {
+    return this.actors.filter(c =>
+      !c.dead && c.owner === owner && c.construct?.cultivarStage !== undefined
+      && (tier === undefined || c.tier === tier)
+      && (!skillId || c.summonInst?.def.id === skillId));
+  }
 
+  private cultivarBurstVoice(strain: CultivarStrain): Parameters<typeof mechanicBurst>[0] {
+    switch (strain) {
+      case 'pyre_thorn': return 'cultivarPyre';
+      case 'rime_calyx': return 'cultivarRime';
+      case 'fulgur_bough': return 'cultivarFulgur';
+      case 'blight_pitcher': return 'cultivarBlight';
+      default: return 'cultivarBloom';
+    }
+  }
 
+  private cultivarScionElem(strain: CultivarStrain): DamageType | null {
+    switch (strain) {
+      case 'pyre_thorn': return 'fire';
+      case 'rime_calyx': return 'cold';
+      case 'fulgur_bough': return 'lightning';
+      case 'blight_pitcher': return 'chaos';
+      default: return null;
+    }
+  }
+
+  private cultivarScionFlat(
+    inst: SkillInstance, strain: CultivarStrain, scionPot: number,
+    flatBonus?: Partial<Record<DamageType, number>>,
+  ): Partial<Record<DamageType, number>> | undefined {
+    const elem = this.cultivarScionElem(strain);
+    if (!elem) return flatBonus;
+    let baseAvg = 0;
+    const bd = inst.def.baseDamage;
+    if (bd) {
+      for (const band of Object.values(bd)) {
+        if (band) baseAvg += (band[0] + band[1]) * 0.5;
+      }
+    }
+    if (baseAvg <= 0) baseAvg = 12 + effectiveSkillLevel(inst) * 2;
+    const added = baseAvg * 0.28 * Math.max(0.2, scionPot);
+    const out: Partial<Record<DamageType, number>> = flatBonus ? { ...flatBonus } : {};
+    out[elem] = (out[elem] ?? 0) + added;
+    return out;
+  }
+
+  private applyCultivarScionRiders(
+    owner: Actor, inst: SkillInstance, floraPos: Vec2, foe: Actor,
+    strain: CultivarStrain, dealtRef: number, durScale: number, tier: number,
+    allowChainArc: boolean,
+  ): void {
+    if (foe.dead) return;
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const baseStacksBonus = Math.round(owner.sheet.get('ailmentStacks', tags, extra))
+      + (owner.sheet.get('dualAilmentApply', tags, extra) >= 0.5 ? 2 : 0);
+    if (baseStacksBonus > 0) noteSupportStat(owner, inst, 'ailmentStacks', this.time, tags);
+    const power = Math.max(0.2, owner.sheet.get('statusMagnitude', tags, extra));
+    if (power !== 1) noteSupportStat(owner, inst, 'statusMagnitude', this.time, tags);
+    foe.applyStatus('spore_pollinated', 0, durScale, owner.name, {
+      casterId: owner.id, stacksBonus: baseStacksBonus, power,
+    });
+    if (strain === 'pyre_thorn') {
+      const fireTags = skillContextTags(inst, [...grantedTags(inst), 'fire']);
+      const fireStacks = Math.round(owner.sheet.get('ailmentStacks', fireTags, extra))
+        + (owner.sheet.get('dualAilmentApply', tags, extra) >= 0.5 ? 2 : 0);
+      const firePow = Math.max(0.2, owner.sheet.get('statusMagnitude', fireTags, extra));
+      foe.applyStatus('burn', Math.max(1, dealtRef * 0.35 * firePow), durScale, owner.name, {
+        casterId: owner.id, stacksBonus: fireStacks, power: firePow,
+      });
+    } else if (strain === 'rime_calyx') {
+      foe.applyStatus('chill', 0, durScale, owner.name, {
+        casterId: owner.id, stacksBonus: baseStacksBonus, power,
+      });
+    } else if (strain === 'fulgur_bough') {
+      foe.applyStatus('shock', 0, durScale, owner.name, {
+        casterId: owner.id, stacksBonus: baseStacksBonus, power,
+      });
+      if (allowChainArc) {
+        let arcTarget: Actor | null = null;
+        let bestD = 165;
+        for (const cand of this.enemiesOf(owner, tier)) {
+          if (cand === foe || cand.dead || cand.invulnerable || cand.construct?.breakable) continue;
+          const dd = dist(foe.pos, cand.pos);
+          if (dd < bestD) { bestD = dd; arcTarget = cand; }
+        }
+        if (arcTarget) {
+          this.flashes.push(mechanicLink('fulgurArc', foe, arcTarget, '#ffe066'));
+          this.resolveHit(owner, inst, arcTarget, 0.42, 1,
+            this.cultivarScionFlat(inst, strain, Math.max(0.2, owner.sheet.get('scionPotency', tags, extra))),
+            undefined, undefined, undefined, undefined, tier);
+        }
+      }
+    } else if (strain === 'blight_pitcher') {
+      const chaosTags = skillContextTags(inst, [...grantedTags(inst), 'chaos']);
+      const chaosStacks = Math.round(owner.sheet.get('ailmentStacks', chaosTags, extra))
+        + (owner.sheet.get('dualAilmentApply', tags, extra) >= 0.5 ? 2 : 0);
+      const chaosPow = Math.max(0.2, owner.sheet.get('statusMagnitude', chaosTags, extra));
+      foe.applyStatus('poison', Math.max(1, dealtRef * 0.35 * chaosPow), durScale, owner.name, {
+        casterId: owner.id, stacksBonus: chaosStacks, power: chaosPow,
+      });
+      if (!foe.anchored && dist(foe.pos, floraPos) > foe.radius + 14) {
+        const pullAng = angleTo(foe.pos, floraPos);
+        const step = Math.min(16, dist(foe.pos, floraPos) - foe.radius - 10);
+        if (step > 1) {
+          foe.pos = this.clampPos(vec(
+            foe.pos.x + Math.cos(pullAng) * step,
+            foe.pos.y + Math.sin(pullAng) * step,
+          ), foe.radius, undefined, { mover: foe });
+        }
+      }
+    }
+  }
+
+  /** Nourish a standing Cultivar specimen from a friendly skill cast, flight, or Foliar Feed wave! */
+  nourishCultivarFromSkill(
+    caster: Actor, inst: SkillInstance, flora: Actor, forceSurge = false,
+  ): boolean {
+    const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+    const st = flora.construct;
+    const fInst = flora.summonInst;
+    const fSpec = fInst ? instanceCultivar(fInst) : undefined;
+    if (!st || st.cultivarStage === undefined || !fInst || !fSpec || flora.dead) return false;
+
+    const nTags = skillContextTags(inst, grantedTags(inst));
+    const nExtra = instanceMods(inst);
+    const fTags = skillContextTags(fInst, grantedTags(fInst));
+    const fExtra = instanceMods(fInst);
+
+    let incomingScion = resolveScionFromTags(nTags);
+    const curStrain = st.cultivarStrain ?? 'untamed';
+    // Prevent a Cultivar skill's own innate element from overwriting an already-grafted sibling unless mutableScion
+    let transfigured = false;
+    if (incomingScion && (curStrain === 'untamed' || fSpec.mutableScion) && curStrain !== incomingScion) {
+      st.cultivarStrain = incomingScion;
+      flora.color = cultivarStrainColor(incomingScion, fInst.def.color);
+      transfigured = true;
+    }
+
+    const ready = forceSurge || this.time >= (st.cultivarNourishReadyAt ?? 0);
+    let ascended = false;
+    if (ready) {
+      st.cultivarNourishReadyAt = this.time + CULTIVAR_CFG.nourishIcdSec;
+      const fGrowthStat = Math.max(0.25, owner.sheet.get('cultivarGrowth', fTags, fExtra));
+      const nGrowthStat = Math.max(0.25, owner.sheet.get('cultivarGrowth', nTags, nExtra));
+      const growthStat = Math.max(fGrowthStat, nGrowthStat);
+      if (fGrowthStat !== 1) noteSupportStat(owner, fInst, 'cultivarGrowth', this.time, fTags);
+      if (nGrowthStat !== 1) noteSupportStat(owner, inst, 'cultivarGrowth', this.time, nTags);
+
+      const rawFeed = incomingScion ? CULTIVAR_CFG.elementalNourishGrowth : CULTIVAR_CFG.verdantNourishGrowth;
+      const stepped = stepCultivarGrowth(st.cultivarGrowth ?? 0, rawFeed, growthStat);
+      st.cultivarGrowth = stepped.nextGrowth;
+      st.cultivarStage = stepped.nextStage;
+      ascended = stepped.ascended;
+    }
+
+    if (transfigured || ascended) {
+      const strainNow = st.cultivarStrain ?? 'untamed';
+      this.presenceMoment(flora, 'pulse');
+      this.flashes.push({
+        fx: mechanicBurst(this.cultivarBurstVoice(strainNow)),
+        recoveryCueTier: flora.tier,
+        pos: vec(flora.pos.x, flora.pos.y),
+        radius: flora.radius + 26,
+        color: cultivarStrainColor(strainNow, flora.color),
+        life: 0.24, maxLife: 0.24,
+      });
+    }
+    return transfigured || ready;
+  }
+
+  private brushCultivarsFromProjectile(p: Projectile): void {
+    const owner = (p.caster.construct && p.caster.owner && !p.caster.owner.dead) ? p.caster.owner : p.caster;
+    const pTier = p.tier ?? 0;
+    const cultivars = this.activeCultivarsOf(owner, pTier);
+    if (!cultivars.length) return;
+    for (const flora of cultivars) {
+      if (this.projTouches(p, flora.pos.x, flora.pos.y, flora.radius + 22)) {
+        // Honour conductive element picked up mid-flight too!
+        if (p.conductElem && (flora.construct?.cultivarStrain === 'untamed' || (flora.summonInst && instanceCultivar(flora.summonInst)?.mutableScion))) {
+          const condStrain: CultivarStrain = p.conductElem === 'fire' ? 'pyre_thorn'
+            : p.conductElem === 'cold' ? 'rime_calyx'
+              : p.conductElem === 'lightning' ? 'fulgur_bough' : 'blight_pitcher';
+          if (flora.construct && flora.construct.cultivarStrain !== condStrain) {
+            flora.construct.cultivarStrain = condStrain;
+            flora.color = cultivarStrainColor(condStrain, flora.color);
+          }
+        }
+        this.nourishCultivarFromSkill(owner, p.inst, flora);
+      }
+    }
+  }
+
+  private brushCultivarsFromCast(
+    caster: Actor, inst: SkillInstance, castPos: Vec2, castFacing: number, focalPt: Vec2,
+    baseUseMult: number, aoeScale: number, arcScale: number, tier: number, cosmeticColor: string | undefined,
+    flatBonus: Partial<Record<DamageType, number>> | undefined, isSubCast: boolean, fromArmature = false,
+  ): void {
+    const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+    const cultivars = this.activeCultivarsOf(owner, tier);
+    if (!cultivars.length) return;
+
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const d = instanceDelivery(inst);
+    const cSpec = instanceCultivar(inst);
+
+    // 1. Spatial cast brushing for non-projectile deliveries (novas, ground, melee, cones/beams, dashes/leaps, storms):
+    if (d.type !== 'projectile') {
+      if (d.type === 'cone') {
+        const coneRange = d.range * Math.max(0.4, aoeScale);
+        const coneArcRad = Math.min(Math.PI * 2, (d.arcDeg * Math.PI / 180) * Math.max(0.25, arcScale));
+        const coneEnd = vec(castPos.x + Math.cos(castFacing) * coneRange, castPos.y + Math.sin(castFacing) * coneRange);
+        for (const flora of cultivars) {
+          const dd = dist(castPos, flora.pos);
+          const inSector = dd <= coneRange + flora.radius + 16
+            && (dd <= flora.radius + 22 || Math.abs(angleDiff(castFacing, angleTo(castPos, flora.pos))) <= coneArcRad * 0.5 + 0.14);
+          const onBeamLine = pointSegDist(flora.pos.x, flora.pos.y, castPos.x, castPos.y, coneEnd.x, coneEnd.y) <= flora.radius + 24;
+          if (inSector || onBeamLine) {
+            this.nourishCultivarFromSkill(owner, inst, flora);
+          }
+        }
+      } else if (d.type === 'melee') {
+        const reachMult = Math.max(0.4, caster.sheet.get('meleeReach', tags, extra));
+        const swingR = d.range * reachMult * Math.max(0.4, aoeScale);
+        for (const flora of cultivars) {
+          if (dist(castPos, flora.pos) <= swingR + flora.radius + 18) {
+            this.nourishCultivarFromSkill(owner, inst, flora);
+          }
+        }
+      } else if (d.type === 'nova') {
+        const novaR = d.radius * Math.max(0.4, aoeScale);
+        for (const flora of cultivars) {
+          if (dist(castPos, flora.pos) <= novaR + flora.radius + 18) {
+            this.nourishCultivarFromSkill(owner, inst, flora);
+          }
+        }
+      } else if (d.type === 'dash' || d.type === 'leap' || d.type === 'blink' || d.type === 'carom') {
+        const baseR = d.type === 'leap' ? d.radius : 64;
+        const touchR = Math.max(52, baseR * Math.max(0.4, aoeScale));
+        for (const flora of cultivars) {
+          if (pointSegDist(flora.pos.x, flora.pos.y, castPos.x, castPos.y, focalPt.x, focalPt.y) <= touchR + flora.radius + 16) {
+            this.nourishCultivarFromSkill(owner, inst, flora);
+          }
+        }
+      } else {
+        const baseR = d.type === 'ground' ? d.radius : d.type === 'storm' ? d.areaRadius : 85;
+        const touchR = Math.max(55, baseR * Math.max(0.4, aoeScale));
+        for (const flora of cultivars) {
+          if (dist(focalPt, flora.pos) <= touchR + flora.radius + 18 || dist(castPos, flora.pos) <= Math.min(touchR, 95) + flora.radius) {
+            this.nourishCultivarFromSkill(owner, inst, flora);
+          }
+        }
+      }
+    }
+
+    if (fromArmature) return;
+
+    // 2. Cambium Lash: nourishes all friendly Cultivars within lashCommandRange & triggers Synchronized Briar Snaps!
+    if (cSpec?.kind === 'lash') {
+      const cmdRange = (cSpec.lashCommandRange ?? 280) * Math.max(0.5, aoeScale);
+      const lGain = Math.max(0.2, owner.sheet.get('cultivarGain', tags, extra));
+      if (lGain !== 1) noteSupportStat(owner, inst, 'cultivarGain', this.time, tags);
+      const lScion = Math.max(0.2, owner.sheet.get('scionPotency', tags, extra));
+      if (lScion !== 1) noteSupportStat(owner, inst, 'scionPotency', this.time, tags);
+      const lCanopy = Math.max(0.35, owner.sheet.get('canopyRadius', tags, extra));
+      if (lCanopy !== 1) noteSupportStat(owner, inst, 'canopyRadius', this.time, tags);
+      const globalGain = Math.max(0.2, owner.sheet.get('cultivarGain'));
+      const globalScion = Math.max(0.2, owner.sheet.get('scionPotency'));
+      const globalCanopy = Math.max(0.35, owner.sheet.get('canopyRadius'));
+      const durScale = owner.sheet.get('effectDuration', tags, extra);
+
+      for (const flora of cultivars) {
+        if (dist(castPos, flora.pos) > cmdRange) continue;
+        this.nourishCultivarFromSkill(owner, inst, flora);
+        const stage = flora.construct?.cultivarStage ?? 'radicle';
+        if (cultivarStageToCode(stage) < 2) continue; // Sapling (Stage 2) or Canopy (Stage 3) required to snap!
+
+        const strain = flora.construct?.cultivarStrain ?? 'untamed';
+        const fInst = flora.summonInst;
+        const fSpec = fInst ? instanceCultivar(fInst) : undefined;
+        let effGain = lGain;
+        let effScion = lScion;
+        let effCanopy = lCanopy;
+        if (fInst) {
+          const fTags = skillContextTags(fInst, grantedTags(fInst));
+          const fExtra = instanceMods(fInst);
+          const fGain = Math.max(0.2, owner.sheet.get('cultivarGain', fTags, fExtra));
+          if (fGain !== 1) noteSupportStat(owner, fInst, 'cultivarGain', this.time, fTags);
+          const fScion = Math.max(0.2, owner.sheet.get('scionPotency', fTags, fExtra));
+          if (fScion !== 1) noteSupportStat(owner, fInst, 'scionPotency', this.time, fTags);
+          const fCanopy = Math.max(0.35, owner.sheet.get('canopyRadius', fTags, fExtra));
+          if (fCanopy !== 1) noteSupportStat(owner, fInst, 'canopyRadius', this.time, fTags);
+          effGain = (fGain * lGain) / globalGain;
+          effScion = (fScion * lScion) / globalScion;
+          effCanopy = (fCanopy * lCanopy) / globalCanopy;
+        }
+        const snapReach = ((fSpec?.canopyBaseRadius ?? 138) * 1.45) * cultivarRadiusMult(stage, effCanopy) * Math.max(0.4, aoeScale);
+        let bestFoe: Actor | null = null;
+        let bestScore = Infinity;
+        for (const foe of this.enemiesOf(owner, tier)) {
+          if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+          const dd = dist(flora.pos, foe.pos);
+          if (dd > snapReach) continue;
+          const pollinated = foe.statuses.some(s => s.id === 'spore_pollinated' && s.stacks > 0);
+          const score = pollinated ? dd * 0.5 : dd;
+          if (score < bestScore) { bestScore = score; bestFoe = foe; }
+        }
+        if (!bestFoe) continue;
+
+        const stageScionMult = cultivarStageAndScionMult(stage, strain, effScion);
+        const snapMult = baseUseMult * (cSpec.syncSnapScale ?? 0.66) * stageScionMult * effGain;
+        const snapFlat = this.cultivarScionFlat(inst, strain, effScion, flatBonus);
+        flora.facing = angleTo(flora.pos, bestFoe.pos);
+        this.presenceMoment(flora, 'pulse');
+        this.flashes.push(mechanicLink('cultivarSnapLink', flora, bestFoe, cosmeticColor ?? cultivarStrainColor(strain, flora.color)));
+        const lifeBefore = bestFoe.life;
+        this.resolveHit(owner, inst, bestFoe, snapMult, 0, snapFlat, undefined, undefined, undefined, undefined, tier);
+        const dealtRef = Math.max(8, lifeBefore - bestFoe.life);
+        this.applyCultivarScionRiders(owner, inst, flora.pos, bestFoe, strain, dealtRef, durScale, tier, true);
+      }
+    }
+
+    // 3. Symbiotic Foliar Feed (`verdantGraft & 2`): projects a remote Foliar Scion Wave into the nearest Cultivar!
+    const vMask = Math.round(Math.max(
+      caster.sheet.get('verdantGraft', tags, extra),
+      owner !== caster ? owner.sheet.get('verdantGraft', tags, extra) : 0,
+    ));
+    if ((vMask & 2) !== 0 && !isSubCast) {
+      noteSupportStat(owner, inst, 'verdantGraft', this.time, tags);
+      let nearest: Actor | null = null;
+      let bestD: number = CULTIVAR_CFG.foliarFeedRange;
+      for (const flora of cultivars) {
+        const dd = dist(castPos, flora.pos);
+        if (dd <= bestD) { bestD = dd; nearest = flora; }
+      }
+      if (nearest) {
+        this.flashes.push(mechanicLink('cultivarFoliarLink', caster, nearest, cosmeticColor ?? inst.def.color));
+        this.nourishCultivarFromSkill(owner, inst, nearest, true);
+      }
+    }
+  }
+
+  /** Epiphyte Seed-Coat (`verdantGraft & 1`): germinates a volatile Spore-Pod burst on hit! */
+  private detonateEpiphytePod(
+    owner: Actor, inst: SkillInstance, at: Vec2,
+    tags: Set<SkillTag>, extra: Modifier[], tier: number,
+  ): void {
+    const culGain = Math.max(0.2, owner.sheet.get('cultivarGain', tags, extra));
+    if (culGain !== 1) noteSupportStat(owner, inst, 'cultivarGain', this.time, tags);
+    const scionPot = Math.max(0.2, owner.sheet.get('scionPotency', tags, extra));
+    if (scionPot !== 1) noteSupportStat(owner, inst, 'scionPotency', this.time, tags);
+    const canopyRad = Math.max(0.35, owner.sheet.get('canopyRadius', tags, extra));
+    if (canopyRad !== 1) noteSupportStat(owner, inst, 'canopyRadius', this.time, tags);
+    const aoeScale = Math.max(0.25, owner.sheet.get('aoeRadius', tags, extra));
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+
+    const podStrain = resolveScionFromTags(tags) ?? 'untamed';
+    const podRadius = CULTIVAR_CFG.epiphytePodRadius * canopyRad * aoeScale;
+    const podMult = CULTIVAR_CFG.epiphytePodScale * culGain * (1 + CULTIVAR_CFG.scionBaseBonus * scionPot);
+    const podFlat = this.cultivarScionFlat(inst, podStrain, scionPot);
+
+    this.flashes.push({
+      fx: mechanicBurst(this.cultivarBurstVoice(podStrain)),
+      recoveryCueTier: tier,
+      pos: vec(at.x, at.y), radius: podRadius,
+      color: cultivarStrainColor(podStrain, inst.def.color),
+      life: 0.24, maxLife: 0.24,
+    });
+    for (const foe of this.enemiesOf(owner, tier)) {
+      if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+      if (dist(at, foe.pos) - foe.radius > podRadius) continue;
+      const lifeBefore = foe.life;
+      this.resolveHit(owner, inst, foe, podMult, 2, podFlat, undefined, undefined, undefined, undefined, tier);
+      const dealtRef = Math.max(6, lifeBefore - foe.life);
+      this.applyCultivarScionRiders(owner, inst, at, foe, podStrain, dealtRef, durScale, tier, false);
+    }
+  }
+
+  /** Dehiscent Seed-Volley (`kind === 'seedshot'`): germinates a short-lived Wild Radicle bulb at primary impact! */
+  private germinateSeedshotSprout(p: Projectile): void {
+    const spec = instanceCultivar(p.inst);
+    if (!spec || spec.kind !== 'seedshot' || (spec.sproutDuration ?? 0) <= 0) return;
+    const owner = (p.caster.construct && p.caster.owner && !p.caster.owner.dead) ? p.caster.owner : p.caster;
+    if (owner.dead) return;
+    const readyAt = this.seedshotReadyByOwner.get(owner) ?? 0;
+    if (this.time < readyAt) return;
+    this.seedshotReadyByOwner.set(owner, this.time + 0.12);
+
+    const tier = p.tier ?? 0;
+    const tags = skillContextTags(p.inst, grantedTags(p.inst));
+    const extra = instanceMods(p.inst);
+    const culCap = Math.max(0, Math.round(owner.sheet.get('cultivarCap', tags, extra)));
+    if (culCap > 0) noteSupportStat(owner, p.inst, 'cultivarCap', this.time, tags);
+    const bonusCon = Math.max(0, Math.round(owner.sheet.get('constructMaxCount', tags, extra)));
+    const maxActive = cultivarCapacity(spec.maxCultivars ?? 2, culCap, bonusCon);
+
+    const existing = this.activeCultivarsOf(owner, tier, p.inst.def.id);
+    while (existing.length >= maxActive) {
+      const oldest = existing.shift();
+      if (oldest) this.kill(oldest, true);
+    }
+
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+    const dest = this.clampPos(vec(p.pos.x, p.pos.y), 12, undefined, { tier });
+    const spawnDef: ConstructDelivery = {
+      type: 'construct', kind: 'relic', look: 'device_rootstock_bulb',
+      aims: false, invulnerable: true, life: 95,
+      maxActive: 99, duration: (spec.sproutDuration ?? 6.5) * durScale,
+      range: 220, placeRange: 420, interval: 1.15,
+    };
+    const spawned = this.spawnConstruct(owner, p.inst, spawnDef, dest, undefined, dest, 1, tier);
+    if (spawned?.construct) {
+      const pCulGain = Math.max(0.2, owner.sheet.get('cultivarGain', tags, extra));
+      const baseUseMult = tags.has('cultivar') ? p.mult / pCulGain : p.mult;
+      const seedStrain: CultivarStrain = p.conductElem
+        ? (p.conductElem === 'fire' ? 'pyre_thorn'
+          : p.conductElem === 'cold' ? 'rime_calyx'
+            : p.conductElem === 'lightning' ? 'fulgur_bough' : 'blight_pitcher')
+        : (resolveScionFromTags(tags) ?? spec.initialStrain ?? 'untamed');
+      const initGrowth = Math.max(0, spec.initialGrowth ?? 0);
+      spawned.pos = vec(dest.x, dest.y);
+      spawned.facing = p.dir;
+      spawned.color = cultivarStrainColor(seedStrain, p.color);
+      spawned.construct.cultivarGrowth = initGrowth;
+      spawned.construct.cultivarStage = resolveCultivarStage(initGrowth);
+      spawned.construct.cultivarStrain = seedStrain;
+      spawned.construct.cultivarPulseAt = this.time + 0.55;
+      spawned.construct.cultivarNourishReadyAt = this.time + 0.15;
+      spawned.construct.constructUseMult = baseUseMult;
+      spawned.construct.constructFlatBonus = p.flat;
+      this.flashes.push({
+        fx: mechanicBurst(this.cultivarBurstVoice(seedStrain)),
+        recoveryCueTier: tier,
+        pos: vec(dest.x, dest.y), radius: 34,
+        color: spawned.color, life: 0.22, maxLife: 0.22,
+      });
+    }
+  }
+
+  /** Deploy a Cultivar flora construct (`Rootstock Bulb`, `Espalier Briar`, or `Dew-Bell Censer`). */
+  private deployCultivarFlora(
+    caster: Actor, inst: SkillInstance, d: ConstructDelivery, spec: CultivarSpec,
+    aim: Vec2, useMult: number, aoeScale: number, tier: number, cosmeticColor: string | undefined,
+    flatBonus?: Partial<Record<DamageType, number>>,
+    originPos: Vec2 = caster.pos, originFacing: number = caster.facing,
+  ): Vec2 {
+    const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+
+    const culCap = Math.max(0, Math.round(owner.sheet.get('cultivarCap', tags, extra)));
+    if (culCap > 0) noteSupportStat(owner, inst, 'cultivarCap', this.time, tags);
+    const bonusCon = Math.max(0, Math.round(owner.sheet.get('constructMaxCount', tags, extra)));
+    if (bonusCon > 0) noteSupportStat(owner, inst, 'constructMaxCount', this.time, tags);
+    const maxActive = cultivarCapacity(spec.maxCultivars ?? d.maxActive ?? CULTIVAR_CFG.defaultMaxCultivars, culCap, bonusCon);
+
+    const isBreakable = !!socketSpec(inst, 'breakableGraft') || !!d.breakable;
+    const isTaunt = !!d.taunt || owner.sheet.get('constructTaunt', tags, extra) > 0;
+    const hasDeathPayload = isBreakable || !!d.deathBurst || !!d.healBurst
+      || owner.sheet.get('minionExplodeDeath', tags, extra) > 0;
+
+    const existing = this.activeCultivarsOf(owner, tier, inst.def.id);
+    let reused: Actor | null = null;
+    if (existing.length >= maxActive) {
+      if (hasDeathPayload) {
+        while (existing.length >= maxActive) {
+          const evicted = existing.shift();
+          if (evicted) this.kill(evicted, true);
+        }
+      } else {
+        reused = existing.shift() ?? null;
+        while (existing.length >= maxActive) {
+          const extraOld = existing.shift();
+          if (extraOld) this.kill(extraOld, true);
+        }
+      }
+    }
+
+    const placeCap = d.placeRange ?? 350;
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
+    const reach = Math.min(rawDist, placeCap);
+    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
+    const clippedDest = this.skillOcclusion(owner, inst) === 'blocked'
+      ? this.clipShot(originPos, wantDest, tier)
+      : wantDest;
+    const dest = this.clampPos(clippedDest, 14, undefined, { tier });
+
+    const rateStat = Math.max(0.4, owner.sheet.get('constructCastRate', tags, extra));
+    if (rateStat > 1) noteSupportStat(owner, inst, 'constructCastRate', this.time, tags);
+    const pInterval = Math.max(0.25, (spec.pulseInterval ?? 1.1) / rateStat);
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+
+    let spawned: Actor | null = reused;
+    if (reused && reused.construct) {
+      const idx = this.actors.indexOf(reused);
+      if (idx >= 0) { this.actors.splice(idx, 1); this.actors.push(reused); }
+      reused.summonInst = inst;
+      reused.lifespan = d.duration * durScale;
+      reused.sheet.setSource('parentSkill', instanceInnateMods(inst));
+      reused.sheet.setSource('owner', [
+        mod('damage', 'more', owner.sheet.get('minionDamage', tags, extra) - 1),
+        mod('life', 'more', owner.sheet.get('minionLife', tags, extra) - 1),
+      ]);
+      reused.construct.cultivarPulseAt = Math.min(
+        reused.construct.cultivarPulseAt ?? (this.time + pInterval),
+        this.time + Math.min(0.45, pInterval),
+      );
+    } else {
+      const spawnDef: ConstructDelivery = {
+        ...d,
+        life: d.life ?? 115,
+        maxActive: 99,
+        invulnerable: !isBreakable && !isTaunt,
+      };
+      spawned = this.spawnConstruct(owner, inst, spawnDef, dest, undefined, dest, 1, tier);
+      if (spawned?.construct) {
+        spawned.construct.cultivarPulseAt = this.time + Math.min(0.45, pInterval);
+      }
+    }
+
+    if (spawned && spawned.construct) {
+      // Initial strain: respects explicit spec.initialStrain, or an external element grafted onto a neutral bulb (e.g. Added Fire Damage)
+      const graftedElemStrain = !inst.def.tags.some(t => t === 'fire' || t === 'cold' || t === 'lightning' || t === 'chaos')
+        ? resolveScionFromTags(tags)
+        : null;
+      const initStrain: CultivarStrain = graftedElemStrain ?? spec.initialStrain ?? 'untamed';
+      const initGrowth = Math.max(0, spec.initialGrowth ?? 0);
+      const initStage = resolveCultivarStage(initGrowth);
+
+      spawned.pos = vec(dest.x, dest.y);
+      spawned.facing = ang;
+      spawned.color = cosmeticColor ?? cultivarStrainColor(initStrain, inst.def.color);
+      spawned.construct.cultivarGrowth = initGrowth;
+      spawned.construct.cultivarStage = initStage;
+      spawned.construct.cultivarStrain = initStrain;
+      spawned.construct.cultivarNourishReadyAt = this.time + 0.15;
+      spawned.construct.constructUseMult = useMult;
+      spawned.construct.constructFlatBonus = flatBonus;
+      if (reused) this.attachObjectTethers(spawned, inst, owner);
+      if (spec.kind === 'espalier') this.syncEspalierVines(spawned, owner, inst, spec);
+
+      const culGain = Math.max(0.2, owner.sheet.get('cultivarGain', tags, extra));
+      if (culGain !== 1) noteSupportStat(owner, inst, 'cultivarGain', this.time, tags);
+      const scionPot = Math.max(0.2, owner.sheet.get('scionPotency', tags, extra));
+      if (scionPot !== 1) noteSupportStat(owner, inst, 'scionPotency', this.time, tags);
+      const canopyRad = Math.max(0.35, owner.sheet.get('canopyRadius', tags, extra));
+      if (canopyRad !== 1) noteSupportStat(owner, inst, 'canopyRadius', this.time, tags);
+
+      const stageScionMult = cultivarStageAndScionMult(initStage, initStrain, scionPot);
+      const arrRadius = (spec.canopyBaseRadius ?? 138) * 0.72 * cultivarRadiusMult(initStage, canopyRad) * Math.max(0.25, aoeScale);
+      const arrMult = useMult * culGain * stageScionMult;
+      const arrFlat = this.cultivarScionFlat(inst, initStrain, scionPot, flatBonus);
+      const shape = owner.sheet.get('aoeShape', tags, extra);
+
+      this.flashes.push({
+        fx: mechanicBurst(this.cultivarBurstVoice(initStrain)),
+        recoveryCueTier: tier,
+        pos: vec(spawned.pos.x, spawned.pos.y), radius: arrRadius,
+        color: spawned.color, life: 0.28, maxLife: 0.28, shape, facing: ang,
+      });
+      for (const foe of this.enemiesOf(owner, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        const nb = inAoeBody(spawned.pos, arrRadius, shape, ang, foe, undefined,
+          (bp) => this.lineOfFire(spawned!.pos, bp, tier));
+        if (!nb) continue;
+        noteBodyHit(foe, nb.seg);
+        const lifeBefore = foe.life;
+        this.resolveHit(owner, inst, foe, arrMult, 0, arrFlat, undefined, undefined, undefined, undefined, tier);
+        const dealtRef = Math.max(8, lifeBefore - foe.life);
+        this.applyCultivarScionRiders(owner, inst, spawned.pos, foe, initStrain, dealtRef, durScale, tier, false);
+      }
+      if (spec.kind === 'censer' && (spec.mendAmount ?? 0) > 0) {
+        this.pulseCultivarSanctuaryMend(owner, inst, spawned.pos, arrRadius * 1.15, spec.mendAmount ?? 14, initStage, culGain, tier);
+      }
+      if (reused) {
+        const vgBurst = spawned.construct.fx?.burst;
+        if (vgBurst) {
+          const vgRad = vgBurst.radius * Math.max(0.25, aoeScale);
+          for (const foe of this.enemiesOf(spawned, tier)) {
+            if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+            if (dist(spawned.pos, foe.pos) - foe.radius > vgRad) continue;
+            this.resolveHit(spawned, inst, foe, vgBurst.damageScale ?? 0.5, 1, undefined, undefined, undefined, undefined, undefined, tier);
+          }
+          this.flashes.push({
+            fx: mechanicBurst('summonImpact'), recoveryCueTier: tier,
+            pos: vec(spawned.pos.x, spawned.pos.y), radius: vgRad,
+            color: spawned.color, life: 0.25, maxLife: 0.25,
+          });
+        }
+      }
+      this.spawnAftershocks(owner, inst, spawned.pos, arrRadius, shape, undefined, tier);
+      this.strikeSurfaces(owner, spawned.pos, arrRadius, undefined, undefined, tier);
+      this.armPillarPulseZone(owner, inst, spawned.pos, arrRadius, shape, ang, arrMult, tier, spawned.color);
+      this.eachPillarCascadePoint(owner, inst, spawned.pos, arrRadius * 1.25, 'axis', ang, tier, (clamped, stepMult) => {
+        const cascMult = arrMult * stepMult;
+        this.flashes.push({
+          fx: mechanicBurst(this.cultivarBurstVoice(initStrain)),
+          recoveryCueTier: tier,
+          pos: vec(clamped.x, clamped.y), radius: arrRadius,
+          color: spawned!.color, life: 0.24, maxLife: 0.24, shape, facing: ang,
+        });
+        for (const foe of this.enemiesOf(owner, tier)) {
+          if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+          const nb = inAoeBody(clamped, arrRadius, shape, ang, foe, undefined,
+            (bp) => this.lineOfFire(clamped, bp, tier));
+          if (!nb) continue;
+          noteBodyHit(foe, nb.seg);
+          const lifeBefore = foe.life;
+          this.resolveHit(owner, inst, foe, cascMult, 0, arrFlat, undefined, undefined, undefined, undefined, tier);
+          const dealtRef = Math.max(8, lifeBefore - foe.life);
+          this.applyCultivarScionRiders(owner, inst, clamped, foe, initStrain, dealtRef, durScale, tier, false);
+        }
+        this.spawnAftershocks(owner, inst, clamped, arrRadius, shape, undefined, tier);
+        this.armPillarPulseZone(owner, inst, clamped, arrRadius, shape, ang, cascMult, tier, spawned!.color);
+      });
+      return vec(spawned.pos.x, spawned.pos.y);
+    }
+    return dest;
+  }
+
+  private pulseCultivarSanctuaryMend(
+    owner: Actor, inst: SkillInstance, pos: Vec2, radius: number,
+    baseMend: number, stage: CultivarStage, culGain: number, tier: number,
+  ): void {
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const healPow = Math.max(0.2, owner.sheet.get('healPower', tags, extra));
+    const wardGain = Math.max(0.2, owner.sheet.get('wardGain', tags, extra));
+    const stageMult = CULTIVAR_CFG.stageDamageMult[stage];
+    const mendTotal = baseMend * healPow * culGain * stageMult;
+    const wardTotal = Math.max(2, Math.round(6 * wardGain * stageMult));
+    for (const ally of this.actors) {
+      if (ally.dead || ally.construct || ally.untargetable || ally.team !== owner.team || ally.tier !== tier) continue;
+      if (dist(pos, ally.pos) - ally.radius > radius) continue;
+      if (mendTotal > 0 && ally.life < ally.maxLife()) {
+        ally.healBy(mendTotal);
+      }
+      ally.gainWard(wardTotal);
+    }
+  }
+
+  /** Maintain living razor-vine tethers between Espalier Briar stocks and sibling Cultivars! */
+  private syncEspalierVines(flora: Actor, owner: Actor, inst: SkillInstance, _spec: CultivarSpec): void {
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const canopyRad = Math.max(0.35, owner.sheet.get('canopyRadius', tags, extra));
+    const aoeScale = Math.max(0.4, owner.sheet.get('aoeRadius', tags, extra));
+    const tetherWid = Math.max(0.5, owner.sheet.get('tetherWidth', tags, extra));
+    if (tetherWid > 1) noteSupportStat(owner, inst, 'tetherWidth', this.time, tags);
+    const maxSpan = CULTIVAR_CFG.espalierVineSpan * canopyRad * aoeScale;
+    const width = 11 * aoeScale * tetherWid;
+    const vineKey = inst.def.id + ':espalier';
+
+    const siblings = this.activeCultivarsOf(owner, flora.tier);
+    for (const sib of siblings) {
+      if (sib === flora || sib.dead) continue;
+      const inSpan = dist(flora.pos, sib.pos) <= maxSpan;
+      const existingIdx = this.tethers.findIndex(t =>
+        t.skillId === vineKey
+        && ((t.a === flora && t.b === sib) || (t.a === sib && t.b === flora)));
+      if (!inSpan) {
+        if (existingIdx >= 0) this.tethers.splice(existingIdx, 1);
+        continue;
+      }
+      if (existingIdx >= 0) {
+        const ex = this.tethers[existingIdx];
+        ex.width = width;
+        ex.color = flora.color;
+        ex.remaining = Infinity;
+        ex.ax = flora.pos.x; ex.ay = flora.pos.y;
+        ex.bx = sib.pos.x; ex.by = sib.pos.y;
+      } else {
+        this.tethers.push({
+          a: flora, b: sib, owner,
+          skillId: vineKey, link: 'network', inst,
+          visual: 'espalier_briar', visualAge: 0,
+          amounts: {}, heal: 0, affects: 'enemies',
+          width, remaining: Infinity, tickTimer: 0.3,
+          color: flora.color,
+          ax: flora.pos.x, ay: flora.pos.y,
+          bx: sib.pos.x, by: sib.pos.y,
+        });
+      }
+    }
+  }
+
+  /** Tick active Cultivar flora constructs: continuous 3-stage maturation, Espalier vine-shear, & Canopy Scion pulses! */
+  private updateCultivarConstruct(flora: Actor, spec: CultivarSpec, dt: number): void {
+    const owner = flora.owner;
+    const inst = flora.summonInst;
+    const st = flora.construct;
+    if (!owner || owner.dead || !inst || !st) return;
+
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const growthStat = Math.max(0.25, owner.sheet.get('cultivarGrowth', tags, extra));
+    if (growthStat !== 1) noteSupportStat(owner, inst, 'cultivarGrowth', this.time, tags);
+
+    // 1. Advance continuous botanical maturation (radicle -> sapling -> canopy):
+    if ((st.cultivarGrowth ?? 0) < CULTIVAR_CFG.maxGrowth) {
+      const stepped = stepCultivarGrowth(st.cultivarGrowth ?? 0, dt * CULTIVAR_CFG.passiveGrowthPerSec, growthStat);
+      st.cultivarGrowth = stepped.nextGrowth;
+      st.cultivarStage = stepped.nextStage;
+      if (stepped.ascended) {
+        const strain = st.cultivarStrain ?? 'untamed';
+        this.presenceMoment(flora, 'pulse');
+        this.flashes.push({
+          fx: mechanicBurst(this.cultivarBurstVoice(strain)),
+          recoveryCueTier: flora.tier,
+          pos: vec(flora.pos.x, flora.pos.y), radius: flora.radius + 28,
+          color: cultivarStrainColor(strain, flora.color),
+          life: 0.25, maxLife: 0.25,
+        });
+      }
+    }
+
+    const rateStat = Math.max(0.4, owner.sheet.get('constructCastRate', tags, extra));
+    if (rateStat > 1) noteSupportStat(owner, inst, 'constructCastRate', this.time, tags);
+    const aoeScale = Math.max(0.25, owner.sheet.get('aoeRadius', tags, extra));
+    const culGain = Math.max(0.2, owner.sheet.get('cultivarGain', tags, extra));
+    if (culGain !== 1) noteSupportStat(owner, inst, 'cultivarGain', this.time, tags);
+    const scionPot = Math.max(0.2, owner.sheet.get('scionPotency', tags, extra));
+    if (scionPot !== 1) noteSupportStat(owner, inst, 'scionPotency', this.time, tags);
+    const canopyRad = Math.max(0.35, owner.sheet.get('canopyRadius', tags, extra));
+    if (canopyRad !== 1) noteSupportStat(owner, inst, 'canopyRadius', this.time, tags);
+
+    const stage = st.cultivarStage ?? 'radicle';
+    const strain = st.cultivarStrain ?? 'untamed';
+    const stageScionMult = cultivarStageAndScionMult(stage, strain, scionPot);
+    const cUseMult = st.constructUseMult ?? 1;
+    const cFlat = this.cultivarScionFlat(inst, strain, scionPot, st.constructFlatBonus);
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+
+    // 2. Espalier Briar razor-vine network sync & line-shear ticks:
+    if (spec.kind === 'espalier') {
+      this.syncEspalierVines(flora, owner, inst, spec);
+      const vineInt = Math.max(0.22, 0.65 / rateStat);
+      st.cultivarVineAt ??= this.time + vineInt;
+      if (this.time >= st.cultivarVineAt) {
+        st.cultivarVineAt = this.time + vineInt;
+        const tetherDmg = Math.max(0, owner.sheet.get('tetherDamage', tags, extra));
+        if (tetherDmg > 1) noteSupportStat(owner, inst, 'tetherDamage', this.time, tags);
+        const tetherWid = Math.max(0.5, owner.sheet.get('tetherWidth', tags, extra));
+        if (tetherWid > 1) noteSupportStat(owner, inst, 'tetherWidth', this.time, tags);
+        const maxSpan = CULTIVAR_CFG.espalierVineSpan * canopyRad * Math.max(0.4, aoeScale);
+        const vineWidth = 11 * Math.max(0.4, aoeScale) * tetherWid;
+        const vineMult = (spec.vineScale ?? 0.68) * 0.45 * tetherDmg * stageScionMult * culGain * cUseMult;
+        const phase = this.skillOcclusion(owner, inst) === 'free';
+        if (vineMult > 0) {
+          for (const sib of this.activeCultivarsOf(owner, flora.tier)) {
+            if (sib === flora || sib.dead || sib.id < flora.id) continue;
+            if (dist(flora.pos, sib.pos) > maxSpan) continue;
+            for (const foe of this.enemiesOf(owner, flora.tier)) {
+              if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+              const nb = nearestBody(foe, flora.pos);
+              if (pointSegDist(nb.pos.x, nb.pos.y, flora.pos.x, flora.pos.y, sib.pos.x, sib.pos.y) > vineWidth + nb.r) continue;
+              if (!phase && !this.lineOfFire(flora.pos, nb.pos, flora.tier) && !this.lineOfFire(sib.pos, nb.pos, flora.tier)) continue;
+              noteBodyHit(foe, nb.seg);
+              const lifeBefore = foe.life;
+              this.resolveHit(owner, inst, foe, vineMult, 0, cFlat, undefined, undefined, undefined, undefined, flora.tier);
+              const dealtRef = Math.max(6, lifeBefore - foe.life);
+              this.applyCultivarScionRiders(owner, inst, flora.pos, foe, strain, dealtRef, durScale, flora.tier, false);
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Autonomous Canopy / Calyx / Bulb pulses:
+    const pInterval = Math.max(0.25, (spec.pulseInterval ?? 1.1) / rateStat);
+    st.cultivarPulseAt ??= this.time + pInterval;
+    if (this.time < st.cultivarPulseAt) return;
+    st.cultivarPulseAt = this.time + pInterval;
+
+    const pulseRadius = (spec.canopyBaseRadius ?? 136) * cultivarRadiusMult(stage, canopyRad) * aoeScale;
+    const pulseMult = (spec.pulseScale ?? 0.58) * stageScionMult * culGain * cUseMult;
+    const shape = owner.sheet.get('aoeShape', tags, extra);
+    const phase = this.skillOcclusion(owner, inst) === 'free';
+
+    this.presenceMoment(flora, 'pulse');
+    this.flashes.push({
+      fx: mechanicBurst(this.cultivarBurstVoice(strain)),
+      recoveryCueTier: flora.tier,
+      pos: vec(flora.pos.x, flora.pos.y), radius: pulseRadius,
+      color: cultivarStrainColor(strain, flora.color),
+      life: 0.25, maxLife: 0.25, shape, facing: flora.facing,
+    });
+
+    for (const foe of this.enemiesOf(owner, flora.tier)) {
+      if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+      const nb = inAoeBody(flora.pos, pulseRadius, shape, flora.facing, foe, undefined,
+        (bp) => phase || this.lineOfFire(flora.pos, bp, flora.tier));
+      if (!nb) continue;
+      noteBodyHit(foe, nb.seg);
+      const lifeBefore = foe.life;
+      this.resolveHit(owner, inst, foe, pulseMult, 0, cFlat, undefined, undefined, undefined, undefined, flora.tier);
+      const dealtRef = Math.max(8, lifeBefore - foe.life);
+      this.applyCultivarScionRiders(owner, inst, flora.pos, foe, strain, dealtRef, durScale, flora.tier, true);
+    }
+
+    if (spec.kind === 'censer' && (spec.mendAmount ?? 0) > 0) {
+      this.pulseCultivarSanctuaryMend(owner, inst, flora.pos, pulseRadius * 1.08, spec.mendAmount ?? 14, stage, culGain, flora.tier);
+    }
+  }
+
+  /** Execute Sovereign Harvest (`cultivarCommand`): Overbloom, Pollination Distillation, or Coppice Regrowth! */
+  private executeCultivarCommand(
+    caster: Actor, inst: SkillInstance, aim: Vec2, fx: CultivarCommandEffect,
+    useMult: number, aoeScale: number, tier: number, cosmeticColor: string | undefined,
+    flatBonus?: Partial<Record<DamageType, number>>,
+    originPos: Vec2 = caster.pos, originFacing: number = caster.facing,
+  ): Vec2 {
+    const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+
+    const culGain = Math.max(0.2, owner.sheet.get('cultivarGain', tags, extra));
+    if (culGain !== 1) noteSupportStat(owner, inst, 'cultivarGain', this.time, tags);
+    const scionPot = Math.max(0.2, owner.sheet.get('scionPotency', tags, extra));
+    if (scionPot !== 1) noteSupportStat(owner, inst, 'scionPotency', this.time, tags);
+    const canopyRad = Math.max(0.35, owner.sheet.get('canopyRadius', tags, extra));
+    if (canopyRad !== 1) noteSupportStat(owner, inst, 'canopyRadius', this.time, tags);
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+    const shape = owner.sheet.get('aoeShape', tags, extra);
+    const phase = this.skillOcclusion(owner, inst) === 'free';
+
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
+    const cmdRange = fx.range * Math.max(0.5, canopyRad);
+    const focalPt = dist(originPos, aim) <= Math.min(200, cmdRange) && dist(originPos, aim) > 8
+      ? this.clampPos(vec(aim.x, aim.y), 10, undefined, { tier })
+      : vec(originPos.x, originPos.y);
+
+    // Optional Alchemical Distillation: count & consume Spore-Pollinated stacks across foes in range!
+    let collapsedPollen = 0;
+    const toConsumePollen: Actor[] = [];
+    if (fx.mode === 'consume_pollination') {
+      for (const foe of this.enemiesOf(owner, tier)) {
+        if (foe.dead || dist(originPos, foe.pos) > cmdRange + 80) continue;
+        const st = foe.statuses.find(s => s.id === 'spore_pollinated' && s.stacks > 0);
+        if (st) {
+          collapsedPollen += st.stacks;
+          toConsumePollen.push(foe);
+        }
+      }
+    }
+    const pollenBonusMult = fx.mode === 'consume_pollination'
+      ? (1 + 0.28 * Math.min(10, collapsedPollen))
+      : 1;
+    // Solo / base scionPotency scaling on Sovereign Harvest so Grafting Wax benefits solo casts too:
+    const soloScionMult = 1 + 0.22 * (scionPot - 1);
+
+    const baseBurstR = fx.burstRadius * canopyRad * Math.max(0.35, aoeScale);
+    const col = cosmeticColor ?? inst.def.color;
+
+    const resolveBurstAt = (
+      pt: Vec2, stepScale: number, strain: CultivarStrain, burstRadius: number,
+      effGain = culGain, effScion = scionPot,
+    ) => {
+      const totalMult = useMult * fx.damageScale * effGain * pollenBonusMult * stepScale;
+      const hitFlat = this.cultivarScionFlat(inst, strain, effScion, flatBonus);
+      for (const foe of this.enemiesOf(owner, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        const nb = inAoeBody(pt, burstRadius, shape, ang, foe, undefined,
+          (bp) => phase || this.lineOfFire(pt, bp, tier));
+        if (!nb) continue;
+        noteBodyHit(foe, nb.seg);
+        const lifeBefore = foe.life;
+        this.resolveHit(owner, inst, foe, totalMult, 0, hitFlat, undefined, undefined, undefined, undefined, tier);
+        const dealtRef = Math.max(10, lifeBefore - foe.life);
+        if (!foe.dead && fx.mode !== 'consume_pollination') {
+          this.applyCultivarScionRiders(owner, inst, pt, foe, strain, dealtRef, durScale, tier, false);
+        }
+      }
+      this.spawnAftershocks(owner, inst, pt, burstRadius, shape, undefined, tier);
+      this.strikeSurfaces(owner, pt, burstRadius, undefined, undefined, tier);
+      this.armPillarPulseZone(owner, inst, pt, burstRadius, shape, ang, totalMult, tier, col);
+      this.flashes.push({
+        fx: mechanicBurst('cultivarHarvest'),
+        recoveryCueTier: tier,
+        pos: vec(pt.x, pt.y), radius: burstRadius,
+        color: strain === 'untamed' ? col : cultivarStrainColor(strain, col),
+        life: 0.30, maxLife: 0.30, shape, facing: ang,
+      });
+    };
+
+    // 1. Caster / focal shear shockwave:
+    resolveBurstAt(focalPt, soloScionMult, 'untamed', baseBurstR);
+    this.eachPillarCascadePoint(owner, inst, focalPt, baseBurstR * 1.15, 'axis', ang, tier, (clamped, stepMult) => {
+      resolveBurstAt(clamped, soloScionMult * stepMult, 'untamed', baseBurstR);
+    });
+
+    // 2. Detonate Overbloom / Coppice Reseed across all standing Cultivars within range!
+    const globalGain = Math.max(0.2, owner.sheet.get('cultivarGain'));
+    const globalScion = Math.max(0.2, owner.sheet.get('scionPotency'));
+    const globalCanopy = Math.max(0.35, owner.sheet.get('canopyRadius'));
+    const cultivars = this.activeCultivarsOf(owner, tier);
+    for (const flora of cultivars) {
+      if (flora.dead || !flora.construct || dist(originPos, flora.pos) > cmdRange) continue;
+      const prevStage = flora.construct.cultivarStage ?? 'radicle';
+      const strain = flora.construct.cultivarStrain ?? 'untamed';
+      let effGain = culGain;
+      let effScion = scionPot;
+      let effCanopy = canopyRad;
+      if (flora.summonInst) {
+        const fTags = skillContextTags(flora.summonInst, grantedTags(flora.summonInst));
+        const fExtra = instanceMods(flora.summonInst);
+        const fGain = Math.max(0.2, owner.sheet.get('cultivarGain', fTags, fExtra));
+        if (fGain !== 1) noteSupportStat(owner, flora.summonInst, 'cultivarGain', this.time, fTags);
+        const fScion = Math.max(0.2, owner.sheet.get('scionPotency', fTags, fExtra));
+        if (fScion !== 1) noteSupportStat(owner, flora.summonInst, 'scionPotency', this.time, fTags);
+        const fCanopy = Math.max(0.35, owner.sheet.get('canopyRadius', fTags, fExtra));
+        if (fCanopy !== 1) noteSupportStat(owner, flora.summonInst, 'canopyRadius', this.time, fTags);
+        effGain = (fGain * culGain) / globalGain;
+        effScion = (fScion * scionPot) / globalScion;
+        effCanopy = (fCanopy * canopyRad) / globalCanopy;
+      }
+      const stageScionMult = cultivarStageAndScionMult(prevStage, strain, effScion);
+      const fRadius = fx.burstRadius * effCanopy * Math.max(0.35, aoeScale) * CULTIVAR_CFG.stageRadiusMult[prevStage];
+
+      this.flashes.push(mechanicLink('cultivarFoliarLink', caster, flora, cultivarStrainColor(strain, col)));
+      resolveBurstAt(flora.pos, stageScionMult, strain, fRadius, effGain, effScion);
+
+      if (fx.mode === 'reseed' && prevStage === 'canopy') {
+        // Coppice Regrowth: shatter the Canopy specimen for an extra seed-burst & immediately replant a Stage 2 Sapling!
+        const parentInst = flora.summonInst;
+        const parentPos = vec(flora.pos.x, flora.pos.y);
+        const parentFacing = flora.facing;
+        const parentUseMult = flora.construct.constructUseMult ?? 1;
+        const parentFlat = flora.construct.constructFlatBonus;
+        this.kill(flora, true);
+        for (let ti = this.tethers.length - 1; ti >= 0; ti--) {
+          if (this.tethers[ti].a === flora || this.tethers[ti].b === flora) this.tethers.splice(ti, 1);
+        }
+        if (parentInst) {
+          const pDeliv = instanceDelivery(parentInst);
+          const pSpec = instanceCultivar(parentInst);
+          if (pDeliv.type === 'construct' && pSpec) {
+            const replanted = this.deployCultivarFlora(
+              owner, parentInst, pDeliv,
+              { ...pSpec, initialStrain: strain, initialGrowth: CULTIVAR_CFG.saplingThreshold },
+              parentPos, parentUseMult, aoeScale, tier, cultivarStrainColor(strain, parentInst.def.color),
+              parentFlat, parentPos, parentFacing,
+            );
+            void replanted;
+          }
+        }
+      } else {
+        // Ascend standing Cultivar immediately to full Stage 3 Canopy!
+        flora.construct.cultivarGrowth = Math.max(flora.construct.cultivarGrowth ?? 0, CULTIVAR_CFG.canopyThreshold);
+        flora.construct.cultivarStage = 'canopy';
+        this.presenceMoment(flora, 'pulse');
+      }
+    }
+
+    // 3. Consume Spore-Pollinated stacks after burst damage resolves:
+    for (const foe of toConsumePollen) {
+      if (!foe.dead) foe.endStatus('spore_pollinated');
+    }
+
+    // 4. Grant Verdant Canopy buff to the live host body:
+    const liveHost = this.seats.find(s => s.home === owner)?.actor ?? owner;
+    liveHost.addBuff(buffWithSource({
+      type: 'buff',
+      id: 'verdant_canopy',
+      duration: CULTIVAR_CFG.overbloomBuffDuration,
+      mods: [
+        mod('castSpeed', 'increased', 0.15),
+        mod('attackSpeed', 'increased', 0.15),
+        mod('moveSpeed', 'increased', 0.12),
+        mod('cultivarGrowth', 'increased', 0.25),
+      ],
+    }, inst), durScale, 0, [...tags]);
+
+    return focalPt;
+  }
+
+  // ---------------------------------------------------------------------------
+  // VESSELS OF THE LEYDEN-AEGIS — Projectile Catching, Hit Sponging & Re-Fire (engine/leyden.ts)
+  // ---------------------------------------------------------------------------
+
+  /** All living Leyden Catch-Bell constructs owned by `owner` (optionally scoped by `tier` or `skillId`). */
+  activeLeydenBellsOf(owner: Actor, tier?: number, skillId?: string): Actor[] {
+    return this.actors.filter(c =>
+      !c.dead && c.owner === owner && c.construct?.leydenCatchRadius !== undefined
+      && (tier === undefined || c.tier === tier)
+      && (skillId === undefined || c.sourceSkillId === skillId));
+  }
+
+  /** Total `leydenCap` bonus combining global sheet sources and worn hotbar skill-local grants (never double-counting). */
+  totalLeydenCapBonusOf(owner: Actor, extraInst?: SkillInstance): number {
+    const globalCap = Math.max(0, Math.round(owner.sheet.get('leydenCap')));
+    let localSum = 0;
+    const seen = new Set<SkillInstance>();
+    const consider = (sk: SkillInstance | null | undefined) => {
+      if (!sk || seen.has(sk)) return;
+      seen.add(sk);
+      const sTags = skillContextTags(sk, grantedTags(sk));
+      const withSk = Math.max(0, Math.round(owner.sheet.get('leydenCap', sTags, instanceMods(sk))));
+      localSum += Math.max(0, withSk - globalCap);
+    };
+    for (const sk of owner.skills) consider(sk);
+    if (extraInst) consider(extraInst);
+    return Math.min(5, globalCap + localSum);
+  }
+
+  /** Maximum orbiting Leyden Charges for `owner` (`5 + totalLeydenCapBonus`, clamped `[1, 10]`). */
+  maxLeydenChargesOf(owner: Actor, extraInst?: SkillInstance): number {
+    return leydenChargeCapacity(this.totalLeydenCapBonusOf(owner, extraInst));
+  }
+
+  /** Fold skill-local `spongeMitigation` from worn hotbar Leyden skills onto `'leydenWorn'` and clamp `leydenCharges`. */
+  private syncWornLeydenStats(actor: Actor): void {
+    actor.sheet.removeSource('leydenWorn');
+    const globalSponge = actor.sheet.get('spongeMitigation');
+    let wornSponge = 0;
+    const seen = new Set<SkillInstance>();
+    for (const sk of actor.skills) {
+      if (!sk || seen.has(sk)) continue;
+      seen.add(sk);
+      const sTags = skillContextTags(sk, grantedTags(sk));
+      const withSk = actor.sheet.get('spongeMitigation', sTags, instanceMods(sk));
+      wornSponge += Math.max(0, withSk - globalSponge);
+    }
+    if (wornSponge > 1e-6) {
+      actor.sheet.setSource('leydenWorn', [mod('spongeMitigation', 'flat', Math.min(0.35, wornSponge))]);
+    }
+    const maxCh = this.maxLeydenChargesOf(actor);
+    if (actor.leydenCharges > maxCh) {
+      actor.leydenCharges = maxCh;
+    }
+  }
+
+  /** Bank harvested or inducted Leyden Charges into `owner` (routing construct/embodied proxies cleanly to the hero). */
+  bankActorLeydenCharges(
+    owner: Actor,
+    addedCharges: number,
+    incomingElem: LeydenElement | null,
+    addedPotency = 0,
+    attrInst?: SkillInstance,
+  ): number {
+    const hero = (owner.construct && owner.owner && !owner.owner.dead) ? owner.owner : owner;
+    if (hero.dead) return 0;
+    const maxCh = this.maxLeydenChargesOf(hero, attrInst);
+    if (attrInst) {
+      const aTags = skillContextTags(attrInst, grantedTags(attrInst));
+      if (hero.sheet.get('leydenCap', aTags, instanceMods(attrInst)) > 0) {
+        noteSupportStat(hero, attrInst, 'leydenCap', this.time, aTags);
+      }
+      hero.leydenLastInst = attrInst;
+    }
+    const res = bankLeydenCharges(
+      hero.leydenCharges,
+      maxCh,
+      addedCharges,
+      incomingElem,
+      hero.leydenElement,
+      hero.leydenStoredPotency,
+      addedPotency,
+    );
+    hero.leydenCharges = res.charges;
+    hero.leydenElement = res.element;
+    hero.leydenStoredPotency = res.storedPotency;
+    hero.leydenHoldLeft = res.holdLeft;
+    hero.leydenDecayTimer = LEYDEN_CFG.decayStepSec;
+    return res.gained;
+  }
+
+  /** Build flat bonus damage infused with the captured `LeydenElement` for supercharged re-fires & slams. */
+  private leydenCapturedFlat(
+    inst: SkillInstance,
+    elem: LeydenElement,
+    frac: number,
+    baseFlat?: Partial<Record<DamageType, number>>,
+  ): Partial<Record<DamageType, number>> {
+    const out: Partial<Record<DamageType, number>> = { ...(baseFlat ?? {}) };
+    if (frac <= 0) return out;
+    let baseMid = 0;
+    if (inst.def.baseDamage) {
+      for (const range of Object.values(inst.def.baseDamage)) {
+        if (range) baseMid += (range[0] + range[1]) * 0.5;
+      }
+    }
+    const added = Math.max(4, baseMid * frac);
+    out[elem] = (out[elem] ?? 0) + added;
+    return out;
+  }
+
+  /** Apply `aegis_sheared` status rider honoring `ailmentStacks`, `statusMagnitude`, and `noteSupportStat`. */
+  private applyLeydenShearRider(
+    owner: Actor,
+    inst: SkillInstance,
+    foe: Actor,
+    durScale: number,
+    baseChance = 0.6,
+  ): void {
+    if (foe.dead) return;
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const bonusChance = owner.sheet.get('statusChance', tags, extra);
+    const applyBonus = owner.sheet.get('apply_aegis_sheared', tags, extra);
+    const ch = Math.min(1, tuneAilmentChance('aegis_sheared', baseChance) + bonusChance + applyBonus);
+    if (!chance(ch)) return;
+    const stacksBonus = Math.round(owner.sheet.get('ailmentStacks', tags, extra));
+    if (stacksBonus > 0) noteSupportStat(owner, inst, 'ailmentStacks', this.time, tags);
+    const statusPow = owner.sheet.get('statusMagnitude', tags, extra);
+    if (statusPow !== 1) noteSupportStat(owner, inst, 'statusMagnitude', this.time, tags);
+    if (applyBonus > 0) noteSupportStat(owner, inst, 'apply_aegis_sheared', this.time, tags);
+    foe.applyStatus('aegis_sheared', 0, durScale, owner.name, {
+      casterId: owner.id,
+      stacksBonus,
+      power: statusPow,
+    });
+  }
+
+  /** Physically catch and dissolve hostile projectiles in a circular or sector area, banking Leyden Charges! */
+  catchHostileProjectilesInArea(
+    caster: Actor,
+    inst: SkillInstance,
+    origin: Vec2,
+    facing: number,
+    arcRad: number,
+    radius: number,
+    tier: number,
+    chargesPerCatch = 1,
+  ): { caught: number; lastElem: LeydenElement | null } {
+    const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+    let caught = 0;
+    let lastElem: LeydenElement | null = null;
+    const fullCircle = arcRad >= Math.PI * 1.95;
+    for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
+      const p = this.projectiles[pi];
+      if (p.dissolved || p.caster.team === owner.team || (p.tier ?? 0) !== tier) continue;
+      const d = dist(origin, p.pos);
+      if (d - p.radius > radius) continue;
+      if (!fullCircle && d > 16) {
+        const halfArc = Math.max(arcRad * 0.5 + 0.22, Math.PI * 0.42);
+        if (Math.abs(angleDiff(facing, angleTo(origin, p.pos))) > halfArc) continue;
+      }
+      const pElem: LeydenElement = p.conductElem ?? resolveDominantLeydenElement(p.inst.def.baseDamage
+        ? Object.fromEntries(Object.entries(p.inst.def.baseDamage).map(([k, r]) => [k, r ? (r[0] + r[1]) * 0.5 : 0]))
+        : undefined, 'lightning');
+      p.dissolved = true;
+      this.projectiles.splice(pi, 1);
+      caught++;
+      lastElem = pElem;
+      this.bankActorLeydenCharges(owner, chargesPerCatch, pElem, LEYDEN_CFG.caughtPotencyPerEvent, inst);
+      const elemCol = leydenElementColor(pElem);
+      this.flashes.push({
+        fx: mechanicBurst('flightAbsorb'), recoveryCueTier: tier,
+        pos: vec(p.pos.x, p.pos.y), radius: 16,
+        color: elemCol, life: 0.22, maxLife: 0.22,
+      });
+      const liveHero = this.seats.find(s => s.home === owner)?.actor ?? owner;
+      if (dist(p.pos, liveHero.pos) > 14) {
+        this.flashes.push(mechanicLink('leydenSiphonLink', { id: -1 - pi, pos: p.pos }, liveHero, elemCol));
+      }
+    }
+    return { caught, lastElem };
+  }
+
+  /** Continuous hostile-projectile interception for active Spell-Sponge wards, Vortex Guard-Rim stances, & Leyden Catch-Bells. */
+  private interceptProjectileLeyden(p: Projectile): boolean {
+    if (p.dissolved) return false;
+    const pTier = p.tier ?? 0;
+    const resolveProjElem = (): LeydenElement => p.conductElem ?? resolveDominantLeydenElement(
+      p.inst.def.baseDamage
+        ? Object.fromEntries(Object.entries(p.inst.def.baseDamage).map(([k, r]) => [k, r ? (r[0] + r[1]) * 0.5 : 0]))
+        : undefined,
+      'lightning',
+    );
+
+    for (let i = 0; i < this.actors.length; i++) {
+      const a = this.actors[i];
+      if (a.dead || a.team === p.caster.team || a.tier !== pTier) continue;
+
+      // 1. Deployed Leyden Catch-Bell construct field:
+      const bellR = a.construct?.leydenCatchRadius;
+      if (bellR && bellR > 0 && a.owner && !a.owner.dead) {
+        if (dist(p.pos, a.pos) - p.radius <= bellR) {
+          const bSpec = a.summonInst ? instanceLeyden(a.summonInst) : undefined;
+          const pElem = resolveProjElem();
+          const elemCol = leydenElementColor(pElem);
+          p.dissolved = true;
+          a.construct!.leydenCaughtCount = (a.construct!.leydenCaughtCount ?? 0) + 1;
+          a.color = elemCol;
+          this.bankActorLeydenCharges(
+            a.owner, bSpec?.chargesPerCatch ?? 1, pElem, LEYDEN_CFG.caughtPotencyPerEvent, a.summonInst,
+          );
+          this.flashes.push({
+            fx: mechanicBurst('flightAbsorb'), recoveryCueTier: pTier,
+            pos: vec(p.pos.x, p.pos.y), radius: 16, color: elemCol, life: 0.22, maxLife: 0.22,
+          });
+          const liveHero = this.seats.find(s => s.home === a.owner)?.actor ?? a.owner;
+          this.flashes.push(mechanicLink('leydenSiphonLink', a, liveHero, elemCol));
+          return true;
+        }
+        continue;
+      }
+
+      // 2. Active Spell-Sponge Mantle personal Faraday halo:
+      if (a.leydenWardCatchRadius > 0 && a.buffs.has('spell_sponge_ward')) {
+        if (dist(p.pos, a.pos) - p.radius <= a.leydenWardCatchRadius) {
+          const mSpec = a.leydenLastInst ? instanceLeyden(a.leydenLastInst) : undefined;
+          const pElem = resolveProjElem();
+          const elemCol = leydenElementColor(pElem);
+          p.dissolved = true;
+          this.bankActorLeydenCharges(
+            a, mSpec?.chargesPerCatch ?? 1, pElem, LEYDEN_CFG.caughtPotencyPerEvent, a.leydenLastInst,
+          );
+          this.flashes.push({
+            fx: mechanicBurst('flightAbsorb'), recoveryCueTier: pTier,
+            pos: vec(p.pos.x, p.pos.y), radius: 16, color: elemCol, life: 0.22, maxLife: 0.22,
+          });
+          return true;
+        }
+      }
+
+      // 3. Held Guard stance socketed with Vortex Guard-Rim (`leydenBridge & 1`):
+      if (a.casting?.mode === 'guard' && a.casting.inst) {
+        const gInst = a.casting.inst;
+        const gTags = skillContextTags(gInst, grantedTags(gInst));
+        const gExtra = instanceMods(gInst);
+        const lMask = Math.round(a.sheet.get('leydenBridge', gTags, gExtra));
+        if ((lMask & 1) !== 0) {
+          const cRadStat = Math.max(0.35, a.sheet.get('catchRadius', gTags, gExtra));
+          const rimR = leydenCatchRadius(LEYDEN_CFG.guardRimCatchRadius * 0.9, cRadStat, 1);
+          if (dist(p.pos, a.pos) - p.radius <= rimR) {
+            noteSupportStat(a, gInst, 'leydenBridge', this.time, gTags);
+            if (cRadStat !== 1) noteSupportStat(a, gInst, 'catchRadius', this.time, gTags);
+            const pElem = resolveProjElem();
+            const elemCol = leydenElementColor(pElem);
+            p.dissolved = true;
+            this.bankActorLeydenCharges(a, 1, pElem, LEYDEN_CFG.caughtPotencyPerEvent, gInst);
+            this.flashes.push({
+              fx: mechanicBurst('flightAbsorb'), recoveryCueTier: pTier,
+              pos: vec(p.pos.x, p.pos.y), radius: 15, color: elemCol, life: 0.2, maxLife: 0.2,
+            });
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Execute cast-time projectile catching & baseline induction for Vortex Palm, Spell-Sponge Mantle, & Vortex Guard-Rim. */
+  private processLeydenCastHarvest(
+    caster: Actor,
+    inst: SkillInstance,
+    castPos: Vec2,
+    castFacing: number,
+    focalPt: Vec2,
+    aoeScale: number,
+    arcScale: number,
+    tier: number,
+    isSecondaryRepeat: boolean,
+  ): void {
+    const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const spec = instanceLeyden(inst);
+    const lMask = Math.round(owner.sheet.get('leydenBridge', tags, extra));
+
+    if (!spec && (lMask & 1) === 0) return;
+
+    const catchStat = Math.max(0.35, owner.sheet.get('catchRadius', tags, extra));
+    if (catchStat !== 1) noteSupportStat(owner, inst, 'catchRadius', this.time, tags);
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+    const d = instanceDelivery(inst);
+
+    if (spec?.kind === 'palm') {
+      const arcDeg = d.type === 'melee' ? (d.arcDeg ?? 135) : 135;
+      const arcRad = Math.min(Math.PI * 2, (arcDeg * Math.PI / 180) * Math.max(0.5, arcScale));
+      const palmR = leydenCatchRadius(
+        (spec.catchBaseRadius ?? 142) + ((lMask & 1) !== 0 ? 24 : 0),
+        catchStat,
+        aoeScale,
+      );
+      const res = this.catchHostileProjectilesInArea(
+        caster, inst, castPos, castFacing, arcRad, palmR, tier, spec.chargesPerCatch ?? 1,
+      );
+      if (!isSecondaryRepeat && (spec.selfInductCharges ?? 1) > 0) {
+        const inductElem = res.lastElem ?? (owner.leydenCharges > 0 ? owner.leydenElement : 'lightning');
+        this.bankActorLeydenCharges(owner, spec.selfInductCharges ?? 1, inductElem, 0, inst);
+      }
+      this.flashes.push({
+        fx: mechanicBurst('leydenCatchSweep'), recoveryCueTier: tier,
+        pos: vec(castPos.x, castPos.y), radius: palmR * 0.78,
+        color: leydenElementColor(owner.leydenElement, inst.def.color),
+        life: 0.22, maxLife: 0.22, facing: castFacing,
+      });
+      return;
+    }
+
+    if (spec?.kind === 'mantle') {
+      const wardR = leydenCatchRadius(
+        (spec.catchBaseRadius ?? LEYDEN_CFG.wardBaseCatchRadius) + ((lMask & 1) !== 0 ? 22 : 0),
+        catchStat,
+        aoeScale,
+      );
+      const res = this.catchHostileProjectilesInArea(
+        caster, inst, castPos, castFacing, Math.PI * 2, wardR, tier, spec.chargesPerCatch ?? 1,
+      );
+      if (!isSecondaryRepeat && (spec.selfInductCharges ?? 2) > 0) {
+        const inductElem = res.lastElem ?? (owner.leydenCharges > 0 ? owner.leydenElement : 'lightning');
+        this.bankActorLeydenCharges(owner, spec.selfInductCharges ?? 2, inductElem, 0, inst);
+      }
+      const liveHost = this.seats.find(s => s.home === owner)?.actor ?? owner;
+      liveHost.leydenWardCatchRadius = wardR;
+      liveHost.leydenLastInst = inst;
+      liveHost.addBuff(buffWithSource({
+        type: 'buff',
+        id: 'spell_sponge_ward',
+        duration: spec.wardDuration ?? 4.5,
+        mods: [
+          mod('spongeMitigation', 'flat', spec.wardSpongeMitigation ?? 0.22),
+          mod('wardGain', 'increased', 0.18),
+        ],
+      }, inst), durScale, 0, [...tags]);
+      return;
+    }
+
+    // Vortex Guard-Rim (`leydenBridge & 1`) on classic melee, nova, cone, leap, or dash skills:
+    if ((lMask & 1) !== 0) {
+      noteSupportStat(owner, inst, 'leydenBridge', this.time, tags);
+      let center = castPos;
+      let arcRad = Math.PI * 2;
+      let baseR: number = LEYDEN_CFG.guardRimCatchRadius;
+      if (d.type === 'melee') {
+        baseR = Math.max(105, d.range * owner.sheet.get('meleeReach', tags, extra) + 26);
+        arcRad = Math.min(Math.PI * 2, Math.max(Math.PI * 0.75, ((d.arcDeg ?? 110) * Math.PI / 180) * arcScale));
+      } else if (d.type === 'cone') {
+        baseR = Math.max(115, Math.min(220, d.range * 0.78));
+        arcRad = Math.min(Math.PI * 2, Math.max(Math.PI * 0.65, ((d.arcDeg ?? 70) * Math.PI / 180) * arcScale));
+      } else if (d.type === 'nova') {
+        baseR = Math.max(110, d.radius);
+      } else if (d.type === 'leap') {
+        center = focalPt;
+        baseR = Math.max(110, d.radius + 24);
+      }
+      const rimR = leydenCatchRadius(baseR, catchStat, aoeScale);
+      const res = this.catchHostileProjectilesInArea(
+        caster, inst, center, castFacing, arcRad, rimR, tier, 1,
+      );
+      if (res.caught > 0) {
+        this.flashes.push({
+          fx: mechanicBurst('leydenCatchSweep'), recoveryCueTier: tier,
+          pos: vec(center.x, center.y), radius: rimR * 0.72,
+          color: leydenElementColor(owner.leydenElement, inst.def.color),
+          life: 0.20, maxLife: 0.20, facing: castFacing,
+        });
+      }
+    }
+  }
+
+  /** Galvanic Re-Firer (`leydenBridge & 2`): spend 1 banked Leyden Charge on hit for a supercharged Captured-Element burst! */
+  private detonateGalvanicRefireBurst(
+    owner: Actor,
+    inst: SkillInstance,
+    at: Vec2,
+    tags: Set<SkillTag>,
+    extra: Modifier[],
+    tier: number,
+  ): void {
+    if (owner.leydenCharges <= 0) return;
+    const capturedElem = owner.leydenElement;
+    const prevPot = owner.leydenStoredPotency;
+    const nextCharges = Math.max(0, owner.leydenCharges - 1);
+    owner.leydenStoredPotency = nextCharges <= 0 ? 0 : prevPot * (nextCharges / owner.leydenCharges);
+    owner.leydenCharges = nextCharges;
+    owner.leydenHoldLeft = nextCharges > 0 ? LEYDEN_CFG.holdDuration : 0;
+
+    const leyGain = Math.max(0.2, owner.sheet.get('leydenGain', tags, extra));
+    if (leyGain !== 1) noteSupportStat(owner, inst, 'leydenGain', this.time, tags);
+    const reboundPot = Math.max(0.2, owner.sheet.get('reboundPotency', tags, extra));
+    if (reboundPot !== 1) noteSupportStat(owner, inst, 'reboundPotency', this.time, tags);
+    const aoeScale = Math.max(0.4, owner.sheet.get('aoeRadius', tags, extra));
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+
+    const burstRad = 62 * aoeScale;
+    const burstMult = LEYDEN_CFG.galvanicRefireScale * leyGain * reboundPot * (1 + prevPot * 0.75);
+    const burstFlat = this.leydenCapturedFlat(inst, capturedElem, 0.34 * reboundPot);
+    const elemCol = leydenElementColor(capturedElem, inst.def.color);
+
+    this.flashes.push({
+      fx: mechanicBurst('leydenReboundRelease'), recoveryCueTier: tier,
+      pos: vec(at.x, at.y), radius: burstRad,
+      color: elemCol, life: 0.22, maxLife: 0.22,
+    });
+    for (const foe of this.enemiesOf(owner, tier)) {
+      if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+      if (dist(at, foe.pos) - foe.radius > burstRad) continue;
+      this.resolveHit(owner, inst, foe, burstMult, 2, burstFlat, undefined, undefined, undefined, undefined, tier);
+      if (!foe.dead) this.applyLeydenShearRider(owner, inst, foe, durScale, 0.55);
+    }
+  }
+
+  /** Recoil Piledriver (`leyden.kind === 'slam'`): cash out banked Leyden Charges into a Captured-Element Afterblast on dash arrival! */
+  private resolveLeydenSlamArrival(
+    caster: Actor,
+    inst: SkillInstance,
+    at: Vec2,
+    facing: number,
+    endedDashMult: number,
+    endedDashFlat: Partial<Record<DamageType, number>> | undefined,
+    tier: number,
+  ): void {
+    const spec = instanceLeyden(inst);
+    if (spec?.kind !== 'slam') return;
+    const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+
+    const reboundPot = Math.max(0.2, owner.sheet.get('reboundPotency', tags, extra));
+    if (reboundPot !== 1) noteSupportStat(owner, inst, 'reboundPotency', this.time, tags);
+    const aoeScale = Math.max(0.4, owner.sheet.get('aoeRadius', tags, extra));
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+    const shape = owner.sheet.get('aoeShape', tags, extra);
+
+    const maxSpend = Math.max(1, Math.round(spec.maxSpendCharges ?? 5));
+    const spent = Math.min(owner.leydenCharges, maxSpend);
+    const capturedElem = owner.leydenElement;
+    const prevPot = owner.leydenStoredPotency;
+
+    let slamMult: number;
+    let slamFlat = endedDashFlat;
+    if (spent > 0) {
+      const retained = Math.min(spent, Math.round(spent * Math.max(0, Math.min(0.8, spec.retainChargesFrac ?? 0))));
+      const nextCharges = Math.max(0, owner.leydenCharges - spent + retained);
+      owner.leydenStoredPotency = nextCharges <= 0 ? 0 : prevPot * Math.min(1, nextCharges / Math.max(1, owner.leydenCharges));
+      owner.leydenCharges = nextCharges;
+      owner.leydenHoldLeft = nextCharges > 0 ? LEYDEN_CFG.holdDuration : 0;
+      slamMult = endedDashMult * (0.68 + (spec.slamAfterblastScale ?? 0.34) * spent * reboundPot + prevPot * reboundPot);
+      slamFlat = this.leydenCapturedFlat(inst, capturedElem, (0.24 + 0.05 * spent) * reboundPot, endedDashFlat);
+    } else {
+      slamMult = endedDashMult * 0.68 * Math.max(0.5, 1 + 0.16 * (reboundPot - 1));
+      const dashElem: LeydenElement = tags.has('fire') ? 'fire' : 'physical';
+      this.bankActorLeydenCharges(owner, 1, dashElem, 0, inst);
+    }
+
+    const blastR = (spec.slamAfterblastRadius ?? 112) * aoeScale * (1 + 0.04 * spent);
+    const elemCol = spent > 0 ? leydenElementColor(capturedElem, inst.def.color) : inst.def.color;
+
+    this.flashes.push({
+      fx: mechanicBurst('leydenSlamBlast'), recoveryCueTier: tier,
+      pos: vec(at.x, at.y), radius: blastR,
+      color: elemCol, life: 0.28, maxLife: 0.28, shape, facing,
+    });
+    for (const foe of this.enemiesOf(owner, tier)) {
+      if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+      const nb = inAoeBody(at, blastR, shape, facing, foe, undefined,
+        (bp) => this.lineOfFire(at, bp, tier));
+      if (!nb) continue;
+      noteBodyHit(foe, nb.seg);
+      this.resolveHit(owner, inst, foe, slamMult, 0, slamFlat, undefined, undefined, undefined, undefined, tier);
+      if (!foe.dead) this.applyLeydenShearRider(owner, inst, foe, durScale, 0.7);
+    }
+    this.spawnAftershocks(owner, inst, at, blastR, shape, undefined, tier);
+    this.strikeSurfaces(owner, at, blastR, undefined, undefined, tier);
+  }
+
+  /** Advance active Spell-Sponge ward halos and gentle out-of-combat Leyden Charge bleed. */
+  private updateLeydenVessels(dt: number): void {
+    if (dt <= 0) return;
+    for (let i = 0; i < this.actors.length; i++) {
+      const a = this.actors[i];
+      if (a.dead) {
+        a.leydenCharges = 0;
+        a.leydenStoredPotency = 0;
+        a.leydenHoldLeft = 0;
+        a.leydenDecayTimer = 0;
+        a.leydenWardCatchRadius = 0;
+        continue;
+      }
+      if (a.leydenWardCatchRadius > 0 && !a.buffs.has('spell_sponge_ward')) {
+        a.leydenWardCatchRadius = 0;
+      }
+      if (a.leydenCharges <= 0) continue;
+      const stepped = stepLeydenIdleDecay(
+        a.leydenCharges, a.leydenHoldLeft, a.leydenDecayTimer, a.leydenStoredPotency, dt,
+      );
+      a.leydenCharges = stepped.charges;
+      a.leydenHoldLeft = stepped.holdLeft;
+      a.leydenDecayTimer = stepped.decayTimer;
+      a.leydenStoredPotency = stepped.storedPotency;
+    }
+  }
+
+  /** Deploy or recycle an insulated Leyden Catch-Bell construct (`leyden.kind === 'bell'`). */
+  private deployLeydenBell(
+    caster: Actor, inst: SkillInstance, d: ConstructDelivery, spec: LeydenSpec,
+    aim: Vec2, useMult: number, aoeScale: number, tier: number, cosmeticColor: string | undefined,
+    flatBonus?: Partial<Record<DamageType, number>>,
+    originPos: Vec2 = caster.pos, originFacing: number = caster.facing,
+  ): Vec2 {
+    const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+
+    const maxRange = d.placeRange ?? d.range ?? 300;
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
+    const reach = Math.min(rawDist, maxRange);
+    const rawDest = rawDist > 2
+      ? vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach)
+      : vec(originPos.x + Math.cos(ang) * Math.min(84, maxRange), originPos.y + Math.sin(ang) * Math.min(84, maxRange));
+    const dest = this.clampPos(rawDest, 16, undefined, { tier });
+
+    const totalCapBonus = this.totalLeydenCapBonusOf(owner, inst);
+    const cMaxStat = Math.max(0, Math.round(owner.sheet.get('constructMaxCount', tags, extra)));
+    const maxCount = leydenBellCapacity(spec.maxBells ?? d.maxActive ?? LEYDEN_CFG.defaultMaxBells, totalCapBonus, cMaxStat);
+    const existing = this.activeLeydenBellsOf(owner, undefined, inst.def.id);
+
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+    const cRate = Math.max(0.25, owner.sheet.get('constructCastRate', tags, extra));
+    const baseInterval = Math.max(0.3, spec.pulseInterval ?? 1.05);
+    const pInterval = Math.max(0.22, baseInterval / cRate);
+
+    const isBreakable = !!socketSpec(inst, 'breakableGraft') || !!d.breakable;
+    const isTaunt = !!d.taunt || owner.sheet.get('constructTaunt', tags, extra) > 0;
+    const hasDeathPayload = isBreakable || !!d.deathBurst || !!d.healBurst
+      || owner.sheet.get('minionExplodeDeath', tags, extra) > 0;
+
+    let reused: Actor | undefined;
+    if (existing.length >= maxCount) {
+      if (hasDeathPayload) {
+        while (existing.length >= maxCount) {
+          const evicted = existing.shift();
+          if (evicted) this.kill(evicted, true);
+        }
+      } else {
+        reused = existing.shift();
+        while (existing.length >= maxCount) {
+          const oldest = existing.shift();
+          if (oldest) this.kill(oldest, true);
+        }
+      }
+    }
+
+    let spawned: Actor | null = null;
+    if (reused && reused.construct) {
+      spawned = reused;
+      const idx = this.actors.indexOf(reused);
+      if (idx >= 0) { this.actors.splice(idx, 1); this.actors.push(reused); }
+      reused.summonInst = inst;
+      reused.tier = tier;
+      reused.lifespan = d.duration * durScale;
+      reused.sheet.setSource('parentSkill', instanceInnateMods(inst));
+      reused.sheet.setSource('owner', [
+        mod('damage', 'more', owner.sheet.get('minionDamage', tags, extra) - 1),
+        mod('life', 'more', owner.sheet.get('minionLife', tags, extra) - 1),
+      ]);
+      reused.construct.leydenPulseAt = Math.min(
+        reused.construct.leydenPulseAt ?? (this.time + pInterval),
+        this.time + Math.min(0.45, pInterval),
+      );
+    } else {
+      const spawnDef: ConstructDelivery = {
+        ...d,
+        life: d.life ?? 120,
+        maxActive: 99,
+        invulnerable: !isBreakable && !isTaunt,
+      };
+      spawned = this.spawnConstruct(owner, inst, spawnDef, dest, undefined, dest, 1, tier);
+      if (spawned?.construct) {
+        spawned.construct.leydenPulseAt = this.time + Math.min(0.45, pInterval);
+      }
+    }
+
+    if (spawned && spawned.construct) {
+      const leyGain = Math.max(0.2, owner.sheet.get('leydenGain', tags, extra));
+      if (leyGain !== 1) noteSupportStat(owner, inst, 'leydenGain', this.time, tags);
+      const catchStat = Math.max(0.35, owner.sheet.get('catchRadius', tags, extra));
+      if (catchStat !== 1) noteSupportStat(owner, inst, 'catchRadius', this.time, tags);
+      const reboundPot = Math.max(0.2, owner.sheet.get('reboundPotency', tags, extra));
+      if (reboundPot !== 1) noteSupportStat(owner, inst, 'reboundPotency', this.time, tags);
+
+      const catchRad = leydenCatchRadius(spec.catchBaseRadius ?? LEYDEN_CFG.bellBaseCatchRadius, catchStat, aoeScale);
+      const elemNow = owner.leydenElement;
+      const bellCol = cosmeticColor ?? (owner.leydenCharges > 0 ? leydenElementColor(elemNow, inst.def.color) : inst.def.color);
+
+      spawned.pos = vec(dest.x, dest.y);
+      spawned.facing = ang;
+      spawned.color = bellCol;
+      spawned.construct.leydenCatchRadius = catchRad;
+      spawned.construct.leydenCaughtCount = 0;
+      spawned.construct.constructUseMult = useMult;
+      spawned.construct.constructFlatBonus = flatBonus;
+      if (reused) this.attachObjectTethers(spawned, inst, owner);
+
+      // Catch any hostile projectiles already inside the newly planted bell's field!
+      const caughtOnPlant = this.catchHostileProjectilesInArea(
+        spawned, inst, spawned.pos, ang, Math.PI * 2, catchRad, tier, spec.chargesPerCatch ?? 1,
+      );
+      if ((spec.selfInductCharges ?? 1) > 0) {
+        this.bankActorLeydenCharges(
+          owner, spec.selfInductCharges ?? 1, caughtOnPlant.lastElem ?? elemNow, 0, inst,
+        );
+      }
+
+      const arrRadius = catchRad * 0.78;
+      const arrMult = useMult * leyGain * (1 + 0.06 * owner.leydenCharges * reboundPot);
+      const arrFlat = owner.leydenCharges > 0
+        ? this.leydenCapturedFlat(inst, owner.leydenElement, 0.20 * reboundPot, flatBonus)
+        : flatBonus;
+      const shape = owner.sheet.get('aoeShape', tags, extra);
+
+      this.flashes.push({
+        fx: mechanicBurst('leydenBellPulse'), recoveryCueTier: tier,
+        pos: vec(spawned.pos.x, spawned.pos.y), radius: arrRadius,
+        color: spawned.color, life: 0.28, maxLife: 0.28, shape, facing: ang,
+      });
+      for (const foe of this.enemiesOf(owner, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        const nb = inAoeBody(spawned.pos, arrRadius, shape, ang, foe, undefined,
+          (bp) => this.lineOfFire(spawned!.pos, bp, tier));
+        if (!nb) continue;
+        noteBodyHit(foe, nb.seg);
+        this.resolveHit(owner, inst, foe, arrMult, 0, arrFlat, undefined, undefined, undefined, undefined, tier);
+        if (!foe.dead) this.applyLeydenShearRider(owner, inst, foe, durScale, 0.55);
+      }
+      if (reused) {
+        const vgBurst = spawned.construct.fx?.burst;
+        if (vgBurst) {
+          const vgRad = vgBurst.radius * Math.max(0.25, aoeScale);
+          for (const foe of this.enemiesOf(spawned, tier)) {
+            if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+            if (dist(spawned.pos, foe.pos) - foe.radius > vgRad) continue;
+            this.resolveHit(spawned, inst, foe, vgBurst.damageScale ?? 0.5, 1, undefined, undefined, undefined, undefined, undefined, tier);
+          }
+          this.flashes.push({
+            fx: mechanicBurst('summonImpact'), recoveryCueTier: tier,
+            pos: vec(spawned.pos.x, spawned.pos.y), radius: vgRad,
+            color: spawned.color, life: 0.25, maxLife: 0.25,
+          });
+        }
+      }
+      this.spawnAftershocks(owner, inst, spawned.pos, arrRadius, shape, undefined, tier);
+      this.strikeSurfaces(owner, spawned.pos, arrRadius, undefined, undefined, tier);
+      this.armPillarPulseZone(owner, inst, spawned.pos, arrRadius, shape, ang, arrMult, tier, spawned.color);
+      this.eachPillarCascadePoint(owner, inst, spawned.pos, arrRadius * 1.25, 'axis', ang, tier, (clamped, stepMult) => {
+        const cascMult = arrMult * stepMult;
+        this.flashes.push({
+          fx: mechanicBurst('leydenBellPulse'), recoveryCueTier: tier,
+          pos: vec(clamped.x, clamped.y), radius: arrRadius,
+          color: spawned!.color, life: 0.24, maxLife: 0.24, shape, facing: ang,
+        });
+        for (const foe of this.enemiesOf(owner, tier)) {
+          if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+          const nb = inAoeBody(clamped, arrRadius, shape, ang, foe, undefined,
+            (bp) => this.lineOfFire(clamped, bp, tier));
+          if (!nb) continue;
+          noteBodyHit(foe, nb.seg);
+          this.resolveHit(owner, inst, foe, cascMult, 0, arrFlat, undefined, undefined, undefined, undefined, tier);
+          if (!foe.dead) this.applyLeydenShearRider(owner, inst, foe, durScale, 0.55);
+        }
+        this.spawnAftershocks(owner, inst, clamped, arrRadius, shape, undefined, tier);
+        this.armPillarPulseZone(owner, inst, clamped, arrRadius, shape, ang, cascMult, tier, spawned!.color);
+      });
+      return vec(spawned.pos.x, spawned.pos.y);
+    }
+    return dest;
+  }
+
+  /** Tick a standing Leyden Catch-Bell: update live catch field & emit captured-element shockwaves! */
+  private updateLeydenConstruct(bell: Actor, spec: LeydenSpec, dt: number): void {
+    const owner = bell.owner;
+    const inst = bell.summonInst;
+    const st = bell.construct;
+    if (!owner || owner.dead || !inst || !st || dt <= 0) return;
+
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const catchStat = Math.max(0.35, owner.sheet.get('catchRadius', tags, extra));
+    const aoeScale = Math.max(0.35, owner.sheet.get('aoeRadius', tags, extra));
+    st.leydenCatchRadius = leydenCatchRadius(spec.catchBaseRadius ?? LEYDEN_CFG.bellBaseCatchRadius, catchStat, aoeScale);
+    if (owner.leydenCharges > 0) {
+      bell.color = leydenElementColor(owner.leydenElement, inst.def.color);
+    }
+
+    if (st.leydenPulseAt === undefined || this.time < st.leydenPulseAt) return;
+    const cRate = Math.max(0.25, owner.sheet.get('constructCastRate', tags, extra));
+    if (cRate !== 1) noteSupportStat(owner, inst, 'constructCastRate', this.time, tags);
+    const baseInterval = Math.max(0.3, spec.pulseInterval ?? 1.05);
+    st.leydenPulseAt = this.time + Math.max(0.22, baseInterval / cRate);
+
+    const leyGain = Math.max(0.2, owner.sheet.get('leydenGain', tags, extra));
+    if (leyGain !== 1) noteSupportStat(owner, inst, 'leydenGain', this.time, tags);
+    const reboundPot = Math.max(0.2, owner.sheet.get('reboundPotency', tags, extra));
+    if (reboundPot !== 1) noteSupportStat(owner, inst, 'reboundPotency', this.time, tags);
+    if (catchStat !== 1) noteSupportStat(owner, inst, 'catchRadius', this.time, tags);
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+    const shape = owner.sheet.get('aoeShape', tags, extra);
+
+    const pulseRad = st.leydenCatchRadius * 0.85;
+    const cUseMult = st.constructUseMult ?? 1;
+    const pulseMult = cUseMult * (spec.pulseScale ?? 0.72) * leyGain * (1 + 0.06 * owner.leydenCharges * reboundPot);
+    const cFlat = owner.leydenCharges > 0
+      ? this.leydenCapturedFlat(inst, owner.leydenElement, 0.22 * reboundPot, st.constructFlatBonus)
+      : st.constructFlatBonus;
+
+    let hitAny = false;
+    for (const foe of this.enemiesOf(owner, bell.tier)) {
+      if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+      const nb = inAoeBody(bell.pos, pulseRad, shape, bell.facing, foe, undefined,
+        (bp) => this.lineOfFire(bell.pos, bp, bell.tier));
+      if (!nb) continue;
+      hitAny = true;
+      noteBodyHit(foe, nb.seg);
+      this.resolveHit(owner, inst, foe, pulseMult, 0, cFlat, undefined, undefined, undefined, undefined, bell.tier);
+      if (!foe.dead) this.applyLeydenShearRider(owner, inst, foe, durScale, 0.55);
+    }
+    if (hitAny) {
+      this.bankActorLeydenCharges(owner, 1, owner.leydenElement, 0, inst);
+    } else if (owner.leydenCharges > 0) {
+      owner.leydenHoldLeft = Math.max(owner.leydenHoldLeft, 3.5);
+    }
+    this.presenceMoment(bell, 'pulse');
+    this.flashes.push({
+      fx: mechanicBurst('leydenBellPulse'), recoveryCueTier: bell.tier,
+      pos: vec(bell.pos.x, bell.pos.y), radius: pulseRad,
+      color: bell.color, life: 0.25, maxLife: 0.25, shape, facing: bell.facing,
+    });
+    this.spawnAftershocks(owner, inst, bell.pos, pulseRad, shape, undefined, bell.tier);
+    this.strikeSurfaces(owner, bell.pos, pulseRad, undefined, undefined, bell.tier);
+  }
+
+  /** Sovereign Discharge (`leydenCommand`): synchronized Volley Re-Fire, Vacuum Implosion, or Coil Overclock! */
+  private executeLeydenCommand(
+    caster: Actor, inst: SkillInstance, aim: Vec2, fx: LeydenCommandEffect,
+    useMult: number, aoeScale: number, tier: number, cosmeticColor: string | undefined,
+    flatBonus?: Partial<Record<DamageType, number>>,
+    originPos: Vec2 = caster.pos, originFacing: number = caster.facing,
+  ): Vec2 {
+    const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+
+    const leyGain = Math.max(0.2, owner.sheet.get('leydenGain', tags, extra));
+    if (leyGain !== 1) noteSupportStat(owner, inst, 'leydenGain', this.time, tags);
+    const reboundPot = Math.max(0.2, owner.sheet.get('reboundPotency', tags, extra));
+    if (reboundPot !== 1) noteSupportStat(owner, inst, 'reboundPotency', this.time, tags);
+    const catchStat = Math.max(0.35, owner.sheet.get('catchRadius', tags, extra));
+    if (catchStat !== 1) noteSupportStat(owner, inst, 'catchRadius', this.time, tags);
+    const durScale = owner.sheet.get('effectDuration', tags, extra);
+    const shape = owner.sheet.get('aoeShape', tags, extra);
+    const phase = this.skillOcclusion(owner, inst) === 'free';
+
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
+    const cmdRange = fx.range * Math.max(0.5, catchStat);
+    const focalPt = rawDist <= Math.min(200, cmdRange) && rawDist > 8
+      ? this.clampPos(vec(aim.x, aim.y), 10, undefined, { tier })
+      : vec(originPos.x, originPos.y);
+
+    // Catch hostile projectiles around focalPt before discharging!
+    const caughtNow = this.catchHostileProjectilesInArea(
+      caster, inst, focalPt, ang, Math.PI * 2, fx.burstRadius * catchStat * aoeScale, tier, 1,
+    );
+
+    const maxCap = this.maxLeydenChargesOf(owner, inst);
+    const capturedElem = caughtNow.lastElem ?? owner.leydenElement;
+    let spentCharges = 0;
+    const prevPot = owner.leydenStoredPotency;
+
+    if (fx.mode === 'overclock_coil') {
+      // Perpetual Condenser: surge battery to full capacity & max potency!
+      this.bankActorLeydenCharges(owner, maxCap, capturedElem, LEYDEN_CFG.caughtPotencyCap, inst);
+      spentCharges = Math.max(2, Math.round(owner.leydenCharges * 0.5));
+    } else if (fx.mode === 'volley_refire') {
+      // Surge +2 emergency charges first, then spend battery into the synchronized barrage!
+      this.bankActorLeydenCharges(owner, 2, capturedElem, 0, inst);
+      spentCharges = owner.leydenCharges;
+      owner.leydenCharges = 0;
+      owner.leydenStoredPotency = 0;
+      owner.leydenHoldLeft = 0;
+    } else {
+      // implode_battery: surge +1 charge if empty, spend up to half battery!
+      if (owner.leydenCharges <= 0) this.bankActorLeydenCharges(owner, 1, capturedElem, 0, inst);
+      spentCharges = Math.max(1, Math.ceil(owner.leydenCharges * 0.5));
+      owner.leydenCharges = Math.max(0, owner.leydenCharges - spentCharges);
+      owner.leydenHoldLeft = owner.leydenCharges > 0 ? LEYDEN_CFG.holdDuration : 0;
+    }
+
+    // Optional Singularity Vacuum (`implode_battery`): count & consume Aegis-Sheared stacks!
+    let collapsedShear = 0;
+    const toConsumeShear: Actor[] = [];
+    if (fx.mode === 'implode_battery') {
+      for (const foe of this.enemiesOf(owner, tier)) {
+        if (foe.dead || dist(originPos, foe.pos) > cmdRange + 90) continue;
+        const st = foe.statuses.find(s => s.id === 'aegis_sheared' && s.stacks > 0);
+        if (st) {
+          collapsedShear += st.stacks;
+          toConsumeShear.push(foe);
+        }
+      }
+    }
+    const shearCollapseMult = fx.mode === 'implode_battery'
+      ? (1 + 0.32 * Math.min(10, collapsedShear))
+      : 1;
+
+    const baseBurstR = fx.burstRadius * Math.max(0.5, catchStat * 0.65 + 0.35) * Math.max(0.35, aoeScale);
+    const elemCol = leydenElementColor(capturedElem, cosmeticColor ?? inst.def.color);
+
+    const resolveDischargeAt = (
+      pt: Vec2, stepScale: number, burstRadius: number,
+      effGain = leyGain, effRebound = reboundPot, fireVolleyCount = 0,
+    ) => {
+      const chargeScale = 1 + 0.14 * spentCharges * effRebound + prevPot * 0.6 * effRebound;
+      const totalMult = useMult * fx.damageScale * effGain * chargeScale * shearCollapseMult * stepScale;
+      const hitFlat = this.leydenCapturedFlat(inst, capturedElem, (0.24 + 0.03 * spentCharges) * effRebound, flatBonus);
+      for (const foe of this.enemiesOf(owner, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        const nb = inAoeBody(pt, burstRadius, shape, ang, foe, undefined,
+          (bp) => phase || this.lineOfFire(pt, bp, tier));
+        if (!nb) continue;
+        noteBodyHit(foe, nb.seg);
+        if (fx.mode === 'implode_battery' && dist(foe.pos, pt) > 14) {
+          this.pushActor(foe, angleTo(foe.pos, pt), 120, owner, inst);
+        }
+        this.resolveHit(owner, inst, foe, totalMult, 0, hitFlat, undefined, undefined, undefined, undefined, tier);
+        if (!foe.dead && fx.mode !== 'implode_battery') {
+          this.applyLeydenShearRider(owner, inst, foe, durScale, 0.7);
+        }
+      }
+      if (fireVolleyCount > 0) {
+        const candidates = this.enemiesOf(owner, tier)
+          .filter(f => !f.dead && !f.invulnerable && !f.construct?.breakable && dist(pt, f.pos) <= cmdRange + 60)
+          .sort((a, b) => dist(pt, a.pos) - dist(pt, b.pos));
+        if (candidates.length > 0) {
+          const lanceMult = useMult * 0.42 * effGain * effRebound * stepScale;
+          for (let vi = 0; vi < fireVolleyCount; vi++) {
+            const tgt = candidates[vi % candidates.length];
+            if (tgt.dead) continue;
+            this.flashes.push(mechanicLink('leydenSiphonLink', { id: -200 - vi, pos: pt }, tgt, elemCol));
+            this.resolveHit(owner, inst, tgt, lanceMult, 1, hitFlat, undefined, undefined, undefined, undefined, tier);
+            if (!tgt.dead) this.applyLeydenShearRider(owner, inst, tgt, durScale, 0.5);
+          }
+        }
+      }
+      this.spawnAftershocks(owner, inst, pt, burstRadius, shape, undefined, tier);
+      this.strikeSurfaces(owner, pt, burstRadius, undefined, undefined, tier);
+      this.armPillarPulseZone(owner, inst, pt, burstRadius, shape, ang, totalMult, tier, elemCol);
+      this.flashes.push({
+        fx: mechanicBurst('leydenSovereignDischarge'),
+        recoveryCueTier: tier,
+        pos: vec(pt.x, pt.y), radius: burstRadius,
+        color: elemCol, life: 0.30, maxLife: 0.30, shape, facing: ang,
+      });
+    };
+
+    const mainVolley = fx.mode === 'volley_refire'
+      ? Math.min(8, (fx.volleyCount ?? 4) + Math.floor(spentCharges * 0.5))
+      : 0;
+    resolveDischargeAt(focalPt, 1, baseBurstR, leyGain, reboundPot, mainVolley);
+    this.eachPillarCascadePoint(owner, inst, focalPt, baseBurstR * 1.15, 'axis', ang, tier, (clamped, stepMult) => {
+      resolveDischargeAt(clamped, stepMult, baseBurstR, leyGain, reboundPot, 0);
+    });
+
+    // Synchronize across all standing Leyden Catch-Bells within command range!
+    const globalGain = Math.max(0.2, owner.sheet.get('leydenGain'));
+    const globalRebound = Math.max(0.2, owner.sheet.get('reboundPotency'));
+    const globalCatch = Math.max(0.35, owner.sheet.get('catchRadius'));
+    const bells = this.activeLeydenBellsOf(owner, tier);
+    for (const bell of bells) {
+      if (bell.dead || !bell.construct || dist(originPos, bell.pos) > cmdRange) continue;
+      let effGain = leyGain;
+      let effRebound = reboundPot;
+      let effCatch = catchStat;
+      if (bell.summonInst) {
+        const bTags = skillContextTags(bell.summonInst, grantedTags(bell.summonInst));
+        const bExtra = instanceMods(bell.summonInst);
+        const bGain = Math.max(0.2, owner.sheet.get('leydenGain', bTags, bExtra));
+        if (bGain !== 1) noteSupportStat(owner, bell.summonInst, 'leydenGain', this.time, bTags);
+        const bRebound = Math.max(0.2, owner.sheet.get('reboundPotency', bTags, bExtra));
+        if (bRebound !== 1) noteSupportStat(owner, bell.summonInst, 'reboundPotency', this.time, bTags);
+        const bCatch = Math.max(0.35, owner.sheet.get('catchRadius', bTags, bExtra));
+        if (bCatch !== 1) noteSupportStat(owner, bell.summonInst, 'catchRadius', this.time, bTags);
+        effGain = (bGain * leyGain) / globalGain;
+        effRebound = (bRebound * reboundPot) / globalRebound;
+        effCatch = (bCatch * catchStat) / globalCatch;
+      }
+      const bRadius = fx.burstRadius * Math.max(0.5, effCatch * 0.65 + 0.35) * Math.max(0.35, aoeScale);
+      this.flashes.push(mechanicLink('leydenSiphonLink', caster, bell, elemCol));
+      resolveDischargeAt(bell.pos, 0.85, bRadius, effGain, effRebound, fx.mode === 'volley_refire' ? 2 : 0);
+      this.presenceMoment(bell, 'pulse');
+    }
+
+    for (const foe of toConsumeShear) {
+      if (!foe.dead) foe.endStatus('aegis_sheared');
+    }
+
+    const liveHost = this.seats.find(s => s.home === owner)?.actor ?? owner;
+    liveHost.addBuff(buffWithSource({
+      type: 'buff',
+      id: 'leyden_overdrive',
+      duration: fx.mode === 'overclock_coil' ? LEYDEN_CFG.overdriveBuffDuration * 1.3 : LEYDEN_CFG.overdriveBuffDuration,
+      mods: [
+        mod('attackSpeed', 'increased', 0.16),
+        mod('castSpeed', 'increased', 0.16),
+        mod('moveSpeed', 'increased', 0.12),
+        mod('reboundPotency', 'increased', 0.18),
+      ],
+    }, inst), durScale, 0, [...tags]);
+
+    return focalPt;
+  }
+
+  // ---------------------------------------------------------------------------
+  // BESPOKE ULTIMATE FABRICS — Pass 6 Runtime Helpers
+  // ---------------------------------------------------------------------------
+
+  private detonateGlassCage(victim: Actor, cage: ActiveGlassCage, depth: number): void {
+    const applier = this.actorById(cage.applierId);
+    const tier = victim.tier;
+    const burstDmg = cage.maxHp * cage.burstMult;
+    this.flashes.push({
+      fx: mechanicBurst('glassCageShatter'), recoveryCueTier: tier,
+      pos: vec(victim.pos.x, victim.pos.y), radius: cage.radius,
+      color: cage.color, life: 0.34, maxLife: 0.34,
+    });
+    if (burstDmg > 0.5) {
+      const oppTeam = victim.team;
+      for (const foe of this.actors) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable || foe.team !== oppTeam || foe.tier !== tier) continue;
+        if (dist(victim.pos, foe.pos) - foe.radius > cage.radius) continue;
+        const taken = mitigateTyped(foe, { [cage.damageType]: burstDmg }, applier ? { attacker: applier } : undefined);
+        if (taken > 0) {
+          landLifeDamage(foe, taken);
+          foe.hitFlash = 0.15;
+          foe.hitFlashType = cage.damageType;
+          if (Math.round(taken) >= 1) {
+            this.damageText(foe, taken, undefined, undefined, cage.inst?.def.name ?? 'Shatter', foe.pos, undefined, {
+              type: cage.damageType, attacker: applier ?? undefined,
+            });
+          } else {
+            void rand(-10, 10);
+          }
+          if (depth < 3) this.sweepDefenseEvents(foe, depth + 1);
+          if (foe.life <= 0 && !foe.dead) this.kill(foe, false, applier ?? undefined);
+        }
+      }
+    }
+    if (cage.shatterLitePour && applier && !applier.dead) {
+      const liveOwner = this.seats.find(s => s.home === applier)?.actor ?? applier;
+      this.litePourAt(liveOwner, { type: 'litePour', ...cage.shatterLitePour }, vec(victim.pos.x, victim.pos.y));
+    }
+    if (cage.shatterHealPct && applier) {
+      const hTags = cage.inst ? skillContextTags(cage.inst, grantedTags(cage.inst)) : undefined;
+      const hExtra = cage.inst ? instanceMods(cage.inst) : undefined;
+      const healScale = applier.sheet.get('healPower', hTags, hExtra);
+      for (const ally of this.actors) {
+        if (ally.dead || ally.downed || ally.construct || ally.team !== applier.team || ally.tier !== tier) continue;
+        if (dist(victim.pos, ally.pos) - ally.radius > cage.radius) continue;
+        ally.healBy(ally.maxLife() * cage.shatterHealPct * healScale);
+      }
+    }
+  }
+
+  private executeGestaltConduct(
+    caster: Actor,
+    liveBody: Actor,
+    inst: SkillInstance,
+    fx: GestaltConductorSpec,
+    aim: Vec2,
+    aoeScale: number,
+    useMult: number,
+    flatBonus: Partial<Record<DamageType, number>> | undefined,
+    tier: number,
+    color: string,
+  ): void {
+    const nodes: Vec2[] = [];
+    const seenPos = (p: Vec2) => nodes.some(q => dist(p, q) < 8);
+    const maxN = BESPOKE_ULT_CFG.gestaltMaxNodes;
+    const gatherR = BESPOKE_ULT_CFG.gestaltGatherRadius * Math.max(1, aoeScale);
+    const gTags = skillContextTags(inst, grantedTags(inst));
+    const gExtra = instanceMods(inst);
+    const healScale = caster.sheet.get('healPower', gTags, gExtra);
+    const hostSid = (inst.followUpHost ?? inst).def.id;
+
+    if (fx.sources.includes('constructs')) {
+      for (const a of this.actors) {
+        if (nodes.length >= maxN) break;
+        if (a.dead || !a.construct || a.owner !== caster || a.tier !== tier) continue;
+        if (dist(liveBody.pos, a.pos) > gatherR && dist(aim, a.pos) > gatherR) continue;
+        if (!seenPos(a.pos)) nodes.push(vec(a.pos.x, a.pos.y));
+      }
+    }
+    if (fx.sources.includes('minions')) {
+      for (const a of this.actors) {
+        if (nodes.length >= maxN) break;
+        if (a.dead || a.construct || !a.isMinion() || (a.owner !== caster && a.owner !== liveBody) || a.tier !== tier) continue;
+        if (dist(liveBody.pos, a.pos) > gatherR && dist(aim, a.pos) > gatherR) continue;
+        if (!seenPos(a.pos)) nodes.push(vec(a.pos.x, a.pos.y));
+      }
+    }
+    if (fx.sources.includes('impales')) {
+      for (const a of this.actors) {
+        if (nodes.length >= maxN) break;
+        if (a.dead || a.tier !== tier) continue;
+        const isEmbed = a.construct?.kind === 'embed' && a.owner === caster;
+        const isImpaledFoe = a.team !== caster.team && a.statuses.some(s => isLodgedBank(s) && (!s.casterId || s.casterId === caster.id));
+        if (!isEmbed && !isImpaledFoe) continue;
+        if (dist(liveBody.pos, a.pos) > gatherR && dist(aim, a.pos) > gatherR) continue;
+        if (!seenPos(a.pos)) nodes.push(vec(a.pos.x, a.pos.y));
+      }
+    }
+    // Always anchor on the caster / aim if fewer than 2 field nodes exist so a bare cast still conducts cleanly.
+    if (nodes.length === 0) {
+      nodes.push(vec(liveBody.pos.x, liveBody.pos.y));
+      const ang = dist(liveBody.pos, aim) > 6 ? angleTo(liveBody.pos, aim) : liveBody.facing;
+      const dAim = Math.max(140, Math.min(340, dist(liveBody.pos, aim)));
+      nodes.push(vec(liveBody.pos.x + Math.cos(ang) * dAim, liveBody.pos.y + Math.sin(ang) * dAim));
+    } else if (nodes.length === 1 && fx.mode === 'lattice') {
+      nodes.push(vec(liveBody.pos.x, liveBody.pos.y));
+      if (dist(nodes[0], nodes[1]) < 16) {
+        const ang = dist(liveBody.pos, aim) > 6 ? angleTo(liveBody.pos, aim) : liveBody.facing;
+        nodes[1] = vec(liveBody.pos.x + Math.cos(ang) * 200, liveBody.pos.y + Math.sin(ang) * 200);
+      }
+    }
+
+    // Order nodes angularly around their centroid so perimeter + star-chords form clean geometry.
+    if (nodes.length >= 3) {
+      const cx = nodes.reduce((s, p) => s + p.x, 0) / nodes.length;
+      const cy = nodes.reduce((s, p) => s + p.y, 0) / nodes.length;
+      nodes.sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx));
+    }
+
+    const beamLife = BESPOKE_ULT_CFG.gestaltBeamLife;
+    if (fx.mode === 'lattice') {
+      const halfW = (fx.width ?? 22) * aoeScale;
+      const segs: [Vec2, Vec2][] = [];
+      for (let i = 0; i < nodes.length; i++) {
+        const next = nodes[(i + 1) % nodes.length];
+        if (i === 1 && nodes.length === 2) break;
+        segs.push([nodes[i], next]);
+      }
+      if (nodes.length >= 4) {
+        for (let i = 0; i < nodes.length; i++) {
+          const opp = nodes[(i + 2) % nodes.length];
+          if (i < (i + 2) % nodes.length || (i + 2) >= nodes.length) segs.push([nodes[i], opp]);
+        }
+      }
+      for (const [a, b] of segs) {
+        this.gestaltBeams.push({ a, b, width: halfW, color, tier, life: beamLife, maxLife: beamLife, mode: 'lattice', skillId: hostSid });
+      }
+      for (const foe of this.enemiesOf(caster, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        let wireHits = 0;
+        for (const [a, b] of segs) {
+          const r = halfW + foe.radius;
+          if (pointSegDistSq(foe.pos, a, b) <= r * r) wireHits++;
+        }
+        if (wireHits > 0) {
+          const crossMult = 1 + BESPOKE_ULT_CFG.latticeCrossBonus * Math.min(2, wireHits - 1);
+          this.resolveHit(caster, inst, foe, useMult * fx.damageScale * crossMult, 0, flatBonus, true, false, undefined, liveBody.pos, tier);
+        }
+      }
+      if (fx.healAlliesPct) {
+        for (const ally of this.actors) {
+          if (ally.dead || ally.downed || ally.construct || ally.team !== caster.team || ally.tier !== tier) continue;
+          const touched = segs.some(([a, b]) => pointSegDistSq(ally.pos, a, b) <= (halfW + ally.radius + 18) ** 2);
+          if (touched) ally.healBy(ally.maxLife() * fx.healAlliesPct * healScale);
+        }
+      }
+    } else if (fx.mode === 'converge') {
+      const halfW = (fx.width ?? 24) * aoeScale;
+      const focal = vec(aim.x, aim.y);
+      if (fx.pullRadius) {
+        const pullR = fx.pullRadius * aoeScale;
+        for (const foe of this.enemiesOf(caster, tier)) {
+          if (foe.dead || foe.construct || foe.anchored || foe.leap || isDormant(foe)) continue;
+          const d = dist(focal, foe.pos);
+          if (d > 14 && d <= pullR) {
+            this.pushActor(foe, angleTo(foe.pos, focal), Math.min(220, d * 0.85), caster, inst);
+          }
+        }
+      }
+      for (const n of nodes) {
+        this.gestaltBeams.push({ a: n, b: focal, width: halfW, color, tier, life: beamLife, maxLife: beamLife, mode: 'converge', skillId: hostSid });
+      }
+      this.flashes.push({
+        fx: mechanicBurst('gestaltPulse'), recoveryCueTier: tier,
+        pos: vec(focal.x, focal.y), radius: halfW * 3.2,
+        color, life: 0.35, maxLife: 0.35,
+      });
+      for (const foe of this.enemiesOf(caster, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        let beamHits = 0;
+        for (const n of nodes) {
+          const r = halfW + foe.radius;
+          if (pointSegDistSq(foe.pos, n, focal) <= r * r) beamHits++;
+        }
+        if (beamHits === 0 && dist(focal, foe.pos) - foe.radius <= halfW * 2.4) beamHits = 1;
+        if (beamHits > 0) {
+          const convMult = 1 + BESPOKE_ULT_CFG.convergeExtraMult * Math.min(4, beamHits - 1);
+          this.resolveHit(caster, inst, foe, useMult * fx.damageScale * convMult, 0, flatBonus, true, false, undefined, focal, tier);
+        }
+      }
+      if (fx.healAlliesPct) {
+        const focalHealR = Math.max(halfW * 3.2, (fx.pullRadius ?? 180) * 0.65 * aoeScale);
+        for (const ally of this.actors) {
+          if (ally.dead || ally.downed || ally.construct || ally.team !== caster.team || ally.tier !== tier) continue;
+          const inFocal = dist(focal, ally.pos) - ally.radius <= focalHealR;
+          const onBeam = !inFocal && nodes.some(n => pointSegDistSq(ally.pos, n, focal) <= (halfW + ally.radius + 18) ** 2);
+          if (inFocal || onBeam) ally.healBy(ally.maxLife() * fx.healAlliesPct * healScale);
+        }
+      }
+    } else {
+      // 'detonate': overlapping harmonic pulses from every Gestalt node (+ chord links for readability)
+      const pulseR = (fx.width ?? 135) * aoeScale;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        this.flashes.push({
+          fx: mechanicBurst('gestaltPulse'), recoveryCueTier: tier,
+          pos: vec(n.x, n.y), radius: pulseR,
+          color, life: 0.34, maxLife: 0.34,
+        });
+        if (nodes.length >= 2) {
+          const next = nodes[(i + 1) % nodes.length];
+          if (!(i === 1 && nodes.length === 2)) {
+            this.gestaltBeams.push({ a: n, b: next, width: 12, color, tier, life: beamLife * 0.85, maxLife: beamLife * 0.85, mode: 'detonate', skillId: hostSid });
+          }
+        }
+      }
+      for (const foe of this.enemiesOf(caster, tier)) {
+        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+        let overlaps = 0;
+        for (const n of nodes) {
+          if (dist(n, foe.pos) - foe.radius <= pulseR) overlaps++;
+        }
+        if (overlaps > 0) {
+          const harmMult = 1 + 0.25 * Math.min(3, overlaps - 1);
+          this.resolveHit(caster, inst, foe, useMult * fx.damageScale * harmMult, 0, flatBonus, true, false, undefined, liveBody.pos, tier);
+        }
+      }
+      if (fx.healAlliesPct) {
+        for (const ally of this.actors) {
+          if (ally.dead || ally.downed || ally.construct || ally.team !== caster.team || ally.tier !== tier) continue;
+          let overlaps = 0;
+          for (const n of nodes) if (dist(n, ally.pos) - ally.radius <= pulseR) overlaps++;
+          if (overlaps > 0) ally.healBy(ally.maxLife() * fx.healAlliesPct * healScale * (1 + 0.2 * Math.min(2, overlaps - 1)));
+        }
+      }
+    }
+  }
+
+  private reboundProjectileRicochetCages(p: Projectile, prev: Vec2): void {
+    if (p.projectileOrbit) return;
+    const pTier = p.tier ?? 0;
+    for (const z of this.zones) {
+      const law = z.domain?.law;
+      if (!law || law.kind !== 'ricochet_cage' || !z.exploded || z.linger <= 0 || z.delay > 0) continue;
+      if (z.caster.team !== p.caster.team || (z.tier ?? z.caster.tier) !== pTier) continue;
+      const maxB = law.bounces ?? 2;
+      if ((p.cageBounces ?? 0) >= maxB) continue;
+      const dPrev = dist(z.pos, prev);
+      const dNow = dist(z.pos, p.pos);
+      const rim = Math.max(18, z.radius - p.radius);
+      if (dPrev <= rim && dNow > rim) {
+        const nx = (p.pos.x - z.pos.x) / Math.max(1e-4, dNow);
+        const ny = (p.pos.y - z.pos.y) / Math.max(1e-4, dNow);
+        const dx = Math.cos(p.dir), dy = Math.sin(p.dir);
+        const dot = dx * nx + dy * ny;
+        if (dot > 0) {
+          p.dir = Math.atan2(dy - 2 * dot * ny, dx - 2 * dot * nx);
+          if (p.guideDir !== undefined) p.guideDir = p.dir;
+          p.pos.x = z.pos.x + nx * (rim - 2);
+          p.pos.y = z.pos.y + ny * (rim - 2);
+          p.cageBounces = (p.cageBounces ?? 0) + 1;
+          p.caromCount = (p.caromCount ?? 0) + 1;
+          p.mult *= law.bounceMult ?? 1.15;
+          p.hits.clear();
+          p.range += z.radius * 2.15;
+          this.flashes.push({
+            fx: mechanicBurst('domainRicochet'), recoveryCueTier: pTier,
+            pos: vec(p.pos.x, p.pos.y), radius: p.radius + 9,
+            color: z.color, life: 0.2, maxLife: 0.2,
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  private applyZoneDomainLaw(z: Zone, _dt: number): void {
+    const law = z.domain?.law;
+    if (!law) return;
+    if (!law.containEnemies && law.kind !== 'gravity_well' && law.kind !== 'ricochet_cage') return;
+    const caster = z.caster, tier = z.tier ?? caster.tier;
+    for (const foe of this.enemiesOf(caster, tier)) {
+      if (foe.dead || foe.untargetable || foe.construct || foe.leap || isDormant(foe)) continue;
+      const d = dist(z.pos, foe.pos);
+      const rim = Math.max(16, z.radius - foe.radius);
+      if (d > rim && d <= z.radius + 32) {
+        const inAng = angleTo(foe.pos, z.pos);
+        // Outward push slamming into an iron 'gravity_well' rim triggers real wall-impact damage!
+        if (law.kind === 'gravity_well' && foe.push) {
+          const nx = (foe.pos.x - z.pos.x) / Math.max(1e-4, d);
+          const ny = (foe.pos.y - z.pos.y) / Math.max(1e-4, d);
+          const outSpeed = foe.push.vx * nx + foe.push.vy * ny;
+          if (outSpeed > 45) {
+            const wallScale = (law.wallImpactMult ?? 1.35) * Math.min(2.2, 0.55 + outSpeed / 280);
+            foe.push.vx = -foe.push.vx * 0.45;
+            foe.push.vy = -foe.push.vy * 0.45;
+            this.flashes.push({
+              fx: mechanicBurst('domainWallSlam'), recoveryCueTier: tier,
+              pos: vec(foe.pos.x, foe.pos.y), radius: foe.radius + 14,
+              color: z.color, life: 0.24, maxLife: 0.24,
+            });
+            this.resolveHit(z.caster, z.inst, foe, z.dmgMult * wallScale, 1, z.flatBonus, true, false, undefined, z.pos, tier);
+          }
+        }
+        if (!foe.dead) {
+          foe.pos = this.clampPos(vec(
+            z.pos.x - Math.cos(inAng) * (rim - 2),
+            z.pos.y - Math.sin(inAng) * (rim - 2),
+          ), foe.radius, undefined, { mover: foe });
+        }
+      }
+    }
+  }
+
+  /** Execute a replayed offensive action (Temporal Anchor shadow understudy or
+   *  Chorus of Two Horizons Mirage Twin) from `originPos -> aim`. Movement
+   *  deliveries (`dash`, `blink`, `leap`, `carom`) project a phantom corridor
+   *  or landing strike without physically relocating or hijacking `caster`. */
+  private executePhantomReplay(
+    caster: Actor, inst: SkillInstance, originPos: Vec2, aim: Vec2,
+    fallbackFacing: number, dmgMult: number, tier: number, color: string,
+  ): void {
+    const d = instanceDelivery(inst);
+    const tags = skillContextTags(inst, grantedTags(inst));
+    const extra = instanceMods(inst);
+    const aoeScale = caster.sheet.get('aoeRadius', tags, extra);
+    const dir = dist(originPos, aim) > 4 ? angleTo(originPos, aim) : fallbackFacing;
+
+    if (d.type === 'dash') {
+      const endPos = this.clampPos(
+        vec(originPos.x + Math.cos(dir) * d.distance, originPos.y + Math.sin(dir) * d.distance),
+        caster.radius, undefined, { tier },
+      );
+      const halfW = Math.max(18, (d.width || 36) * 0.5) * aoeScale;
+      this.gestaltBeams.push({
+        a: vec(originPos.x, originPos.y), b: endPos,
+        width: Math.max(10, halfW * 0.65), color, tier,
+        life: 0.28, maxLife: 0.28, mode: 'lattice', skillId: inst.def.id,
+      });
+      if (d.width > 0 || inst.def.baseDamage) {
+        const hitMult = dmgMult * (d.corridorScale ?? 1);
+        for (const foe of this.enemiesOf(caster, tier)) {
+          if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+          const r = halfW + foe.radius;
+          if (pointSegDistSq(foe.pos, originPos, endPos) <= r * r) {
+            this.resolveHit(caster, inst, foe, hitMult, 1, undefined, true, false, undefined, originPos, tier);
+          }
+        }
+      }
+      return;
+    }
+
+    if (d.type === 'blink' || d.type === 'leap' || d.type === 'carom') {
+      const reach = d.type === 'carom'
+        ? Math.min(220, dist(originPos, aim))
+        : Math.min(dist(originPos, aim), d.range);
+      const dest = this.clampPos(
+        vec(originPos.x + Math.cos(dir) * reach, originPos.y + Math.sin(dir) * reach),
+        caster.radius, undefined, { tier },
+      );
+      const rad = (d.type === 'leap' ? d.radius : d.type === 'carom' ? (d.blastRadius ?? 95) : 85) * aoeScale;
+      this.flashes.push({
+        fx: mechanicBurst('temporalAnchorRewind'), recoveryCueTier: tier,
+        pos: vec(dest.x, dest.y), radius: Math.max(36, rad),
+        color, life: 0.30, maxLife: 0.30,
+      });
+      if (d.type !== 'blink' || inst.def.baseDamage) {
+        const hitMult = dmgMult * (d.type === 'carom' ? (d.contactScale ?? 1) : 1);
+        for (const foe of this.enemiesOf(caster, tier)) {
+          if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+          if (dist(dest, foe.pos) - foe.radius <= rad) {
+            this.resolveHit(caster, inst, foe, hitMult, 1, undefined, true, false, undefined, dest, tier);
+          }
+        }
+      }
+      return;
+    }
+
+    const prevFacing = caster.facing;
+    caster.facing = dir;
+    this.executeSkill(caster, inst, vec(aim.x, aim.y), {
+      tier,
+      dmgMult,
+      noCooldown: true,
+      noRepeat: true,
+      keepFacing: true,
+      originPos: vec(originPos.x, originPos.y),
+    });
+    caster.facing = prevFacing;
+  }
+
+  private updateBespokeUltimates(dt: number): void {
+    // 1. Gestalt Array Beams fade-out
+    for (let i = this.gestaltBeams.length - 1; i >= 0; i--) {
+      this.gestaltBeams[i].life -= dt;
+      if (this.gestaltBeams[i].life <= 0) this.gestaltBeams.splice(i, 1);
+    }
+
+    // 2. Chronal Temporal Anchors countdown & rewind / echo-queue spawn
+    for (let i = this.temporalAnchors.length - 1; i >= 0; i--) {
+      const anc = this.temporalAnchors[i];
+      const caster = this.actorById(anc.casterId);
+      if (!caster || caster.dead) {
+        this.temporalAnchors.splice(i, 1);
+        continue;
+      }
+      anc.remaining -= dt;
+      if (anc.remaining <= 0) {
+        this.temporalAnchors.splice(i, 1);
+        const liveBody = this.seats.find(s => s.home === caster)?.actor ?? caster;
+        if (anc.rewindResources && !liveBody.dead) {
+          if (anc.snapLife > liveBody.life) liveBody.life = Math.min(liveBody.maxLife(), anc.snapLife);
+          if (anc.snapMana > liveBody.mana) liveBody.mana = Math.min(liveBody.availableMaxMana(), anc.snapMana);
+          if (anc.snapEs > liveBody.es) liveBody.es = Math.min(liveBody.maxEs(), anc.snapEs);
+        }
+        if (anc.snapBack && !liveBody.dead) {
+          this.teleportActor(liveBody, anc.pos, anc.color, undefined, anc.tier);
+        }
+        this.flashes.push({
+          fx: mechanicBurst('temporalAnchorRewind'), recoveryCueTier: anc.tier,
+          pos: vec(anc.pos.x, anc.pos.y), radius: 56,
+          color: anc.color, life: 0.38, maxLife: 0.38,
+        });
+        if (anc.departSkillId && SKILLS[anc.departSkillId]) {
+          const depInst = makeSkillInstance(SKILLS[anc.departSkillId], effectiveSkillLevel(anc.hostInst));
+          depInst.followUpHost = anc.hostInst;
+          this.executeSkill(caster, depInst, vec(anc.pos.x, anc.pos.y), {
+            tier: anc.tier, noCooldown: true, noRepeat: true, noFollowUp: true, originPos: vec(anc.pos.x, anc.pos.y),
+          });
+        }
+        if (anc.recorded.length > 0) {
+          this.temporalReplays.push({
+            casterId: anc.casterId,
+            hostInst: anc.hostInst,
+            pos: vec(anc.pos.x, anc.pos.y),
+            tier: anc.tier,
+            color: anc.color,
+            replayScale: anc.replayScale,
+            timer: 0.04,
+            queue: [...anc.recorded],
+          });
+        }
+      }
+    }
+
+    // 3. Active Temporal Replays fire recorded actions one-by-one from the anchor!
+    for (let i = this.temporalReplays.length - 1; i >= 0; i--) {
+      const rep = this.temporalReplays[i];
+      const caster = this.actorById(rep.casterId);
+      if (!caster || caster.dead || rep.queue.length === 0) {
+        this.temporalReplays.splice(i, 1);
+        continue;
+      }
+      rep.timer -= dt;
+      if (rep.timer <= 0) {
+        const act = rep.queue.shift()!;
+        rep.timer = BESPOKE_ULT_CFG.replayInterval;
+        this.executePhantomReplay(
+          caster, act.inst, rep.pos, act.aim, act.facing,
+          rep.replayScale, rep.tier, rep.color,
+        );
+        if (rep.queue.length === 0) this.temporalReplays.splice(i, 1);
+      }
+    }
+
+    // 4. Curtain Call finales & Chorus of Two Horizons Mirage Twin Ultimate replays
+    for (let i = this.pendingCurtainCalls.length - 1; i >= 0; i--) {
+      const cc = this.pendingCurtainCalls[i];
+      if (cc.caster.dead) {
+        this.pendingCurtainCalls.splice(i, 1);
+        continue;
+      }
+      cc.timer -= dt;
+      if (cc.timer <= 0) {
+        this.pendingCurtainCalls.splice(i, 1);
+        if (cc.replayAim) {
+          // Mirage Twin Ultimate Replay (`ultEchoReplay`)
+          const repOrigin = cc.replayOrigin ?? cc.caster.pos;
+          this.executePhantomReplay(
+            cc.caster, cc.inst, repOrigin, cc.replayAim,
+            cc.replayFacing ?? cc.caster.facing, cc.scale, cc.tier, cc.color,
+          );
+        } else {
+          // Curtain Call Finale Nova (`ultCurtainCall`) + non-Ultimate cooldown shave
+          const tags = skillContextTags(cc.inst, grantedTags(cc.inst));
+          const extra = instanceMods(cc.inst);
+          const rad = BESPOKE_ULT_CFG.curtainCallRadius * cc.caster.sheet.get('aoeRadius', tags, extra);
+          this.flashes.push({
+            fx: mechanicBurst('ultCurtainCallNova'), recoveryCueTier: cc.tier,
+            pos: vec(cc.caster.pos.x, cc.caster.pos.y), radius: rad,
+            color: cc.color, life: 0.36, maxLife: 0.36,
+          });
+          for (const foe of this.enemiesOf(cc.caster, cc.tier)) {
+            if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
+            if (dist(cc.caster.pos, foe.pos) - foe.radius > rad) continue;
+            this.resolveHit(cc.caster, cc.inst, foe, cc.scale, 1, undefined, true, false, undefined, cc.caster.pos, cc.tier);
+          }
+          for (const [sid, rem] of [...cc.caster.cooldowns]) {
+            if (SKILLS[sid]?.ultimate) continue;
+            const next = rem - BESPOKE_ULT_CFG.curtainCallRewindSec;
+            if (next <= 0) cc.caster.cooldowns.delete(sid);
+            else cc.caster.cooldowns.set(sid, next);
+          }
+        }
+      }
+    }
+  }
 }

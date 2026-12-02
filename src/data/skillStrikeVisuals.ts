@@ -156,6 +156,9 @@ export const SKILL_STRIKES: Readonly<Record<string, SkillStrikeProfile>> = {
   gloaming_shadow_cut: p('cross','souls',5,'in','blades'),
   black_flag_riposte_lunge: p('thrust','sparks',4,'out','blades'),
   hundred_palm_nirvana: p('fan','chimes',7,'out','rays'),
+  meridian_sunder: p('cut','rays',5,'sweep','ice'),
+  cambium_lash: p('cut','petals',5,'sweep','spores'),
+  vortex_palm: p('grasp','arcs',5,'in','shields'),
 };
 export const STRIKE_VISUAL_STYLE = { maxMarks: 7, maxStrokes: 7, outline: '#18202a', wash: .065, boundary: .24 };
 export function skillStrikeProfile(id: string): SkillStrikeProfile | undefined {

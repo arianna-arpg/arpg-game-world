@@ -206,6 +206,17 @@ export const SKILL_BURSTS: Readonly<Record<string, SkillBurstProfile>> = {
   panacea_elixir_wave: p('petals', 'in', 11, 'rays', 2),
   pestilence_spore_burst: p('spores', 'out', 10, 'teeth', 2),
   anathema_soul_collapse: p('souls', 'in', 11, 'runes', 3),
+  cathedral_of_living_glass: p('ice', 'out', 12, 'rays', 3),
+  second_hand_of_the_unmade: p('runes', 'orbit', 11, 'sparks', 3),
+  second_hand_chronal_collapse: p('chimes', 'in', 11, 'arcs', 3),
+  phantom_troupe_bow: p('blades', 'orbit', 10, 'souls', 2),
+  echo_of_the_first_mantra: p('sparks', 'out', 11, 'chimes', 3),
+  first_mantra_zenith_palm: p('rays', 'out', 11, 'cracks', 3),
+  guignol_razor_pulse: p('blades', 'out', 8, 'sparks', 2),
+  red_strings_curtain_slash: p('blades', 'orbit', 11, 'blood', 3),
+  ossuary_pact_quake: p('cracks', 'out', 11, 'teeth', 3),
+  eternal_bough_briar_surge: p('petals', 'out', 11, 'ice', 3),
+  spell_sponge_mantle: p('shields', 'in', 9, 'arcs', 2),
 };
 
 /** Existing fx transport is enough: no new save or network identity field. */

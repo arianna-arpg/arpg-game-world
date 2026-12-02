@@ -391,7 +391,7 @@ const ADDED_AFFIXES: AffixDef[] = DAMAGE_TYPES.map(t => fam({
 const LANE_THEME: Record<string, string[]> = {
   melee: [MARTIAL], spell: [CASTER], projectile: [RANGER], minion: [SUMMONER],
   physical: [MARTIAL], fire: [CASTER], cold: [CASTER], lightning: [CASTER], chaos: [CASTER],
-  channel: [CASTER], construct: [SUMMONER], conjure: [CASTER], javelin: [MARTIAL, RANGER], writ: [CASTER], optic: [CASTER, RANGER], armature: [CASTER, MARTIAL, SUMMONER], telluric: [CASTER, MARTIAL], caparison: [MARTIAL, RANGER, SUMMONER],
+  channel: [CASTER], construct: [SUMMONER], conjure: [CASTER], javelin: [MARTIAL, RANGER], writ: [CASTER], optic: [CASTER, RANGER], armature: [CASTER, MARTIAL, SUMMONER], telluric: [CASTER, MARTIAL], caparison: [MARTIAL, RANGER, SUMMONER], syzygy: [CASTER, MARTIAL], cultivar: [CASTER, RANGER, SUMMONER], leyden: [CASTER, MARTIAL, RANGER],
 };
 const DAMAGE_LANES: { key: string; tag: SkillTag; name: string; weight?: number }[] = [
   { key: 'melee', tag: 'melee', name: 'Brutal' },
@@ -416,6 +416,9 @@ const DAMAGE_LANES: { key: string; tag: SkillTag; name: string; weight?: number 
   { key: 'armature', tag: 'armature', name: 'Articulated', weight: 55 },
   { key: 'telluric', tag: 'telluric', name: 'Sideritic', weight: 55 },
   { key: 'caparison', tag: 'caparison', name: 'Caparisoned', weight: 55 },
+  { key: 'syzygy', tag: 'syzygy', name: 'Equinoctial', weight: 55 },
+  { key: 'cultivar', tag: 'cultivar', name: 'Verdant', weight: 55 },
+  { key: 'leyden', tag: 'leyden', name: 'Galvanic', weight: 55 },
 ];
 const DAMAGE_AFFIXES: AffixDef[] = DAMAGE_LANES.map(l => fam({
   id: `dmg_${l.key}`, kind: 'prefix', themes: LANE_THEME[l.key],
@@ -743,6 +746,21 @@ export const RELIC_SUFFIXES: AffixDef[] = [
     id: 'relic_caparison_barding', kind: 'suffix', names: ['of the Peytral', 'of the Outrider'], themes: [MARTIAL, RANGER, SUMMONER],
     lines: [{ stat: 'caparisonGain', kind: 'increased' }, { stat: 'bardingIntercept', kind: 'flat', sharedRoll: true }],
     top: [0.1, 0.08], baseTags: RELIC_TAGS, weight: 28,
+  }),
+  fam({
+    id: 'relic_syzygy_pendulum', kind: 'suffix', names: ['of the Syzygy', 'of the Equinox'], themes: [CASTER, MARTIAL],
+    lines: [{ stat: 'syzygyGain', kind: 'increased' }, { stat: 'equinoxBurst', kind: 'increased', sharedRoll: true }],
+    top: [0.1, 0.14], baseTags: RELIC_TAGS, weight: 28,
+  }),
+  fam({
+    id: 'relic_cultivar_scion', kind: 'suffix', names: ['of the Cultivar', 'of the Scion'], themes: [CASTER, RANGER, SUMMONER],
+    lines: [{ stat: 'cultivarGain', kind: 'increased' }, { stat: 'scionPotency', kind: 'increased', sharedRoll: true }],
+    top: [0.1, 0.14], baseTags: RELIC_TAGS, weight: 28,
+  }),
+  fam({
+    id: 'relic_leyden_crucible', kind: 'suffix', names: ['of the Leyden Jar', 'of Rebound'], themes: [CASTER, MARTIAL, RANGER],
+    lines: [{ stat: 'leydenGain', kind: 'increased' }, { stat: 'reboundPotency', kind: 'increased', sharedRoll: true }],
+    top: [0.1, 0.14], baseTags: RELIC_TAGS, weight: 28,
   }),
   ...AFFIX_EXPANSION.relicSuffixes,
   ...AFFIX_PASS2.relicSuffixes,
@@ -1684,6 +1702,48 @@ const SUFFIXES: AffixDef[] = [
     lines: [{ stat: 'caparisonGain', kind: 'increased' }, { stat: 'saddleStride', kind: 'increased' }],
     top: [0.26, 0.2], floor: 0.28, count: 4,
     baseTags: ['boots', 'belt', 'amulet', 'ring'], weight: 36,
+  }),
+  fam({
+    id: 'syzygy_pendulum', kind: 'suffix', themes: [CASTER, MARTIAL],
+    names: ['of the Syzygy', 'of the Meridian'],
+    lines: [{ stat: 'syzygyGain', kind: 'increased' }, { stat: 'equinoxBurst', kind: 'increased' }],
+    top: [0.26, 0.3], floor: 0.28, count: 4,
+    baseTags: ['amulet', 'ring', 'belt', 'gloves'], weight: 36,
+  }),
+  fam({
+    id: 'syzygy_totality_crown', kind: 'suffix', themes: [CASTER, MARTIAL],
+    names: ['of Totality', 'of the Counterweight'],
+    lines: [{ stat: 'counterweightBonus', kind: 'flat' }, { stat: 'totalityDuration', kind: 'increased' }],
+    top: [0.26, 0.3], floor: 0.28, count: 4,
+    baseTags: ['helmet', 'amulet', 'ring', 'chest'], weight: 36,
+  }),
+  fam({
+    id: 'cultivar_growth_bell', kind: 'suffix', themes: [CASTER, RANGER, SUMMONER],
+    names: ['of the Glasshouse', 'of Germination'],
+    lines: [{ stat: 'cultivarGain', kind: 'increased' }, { stat: 'cultivarGrowth', kind: 'increased' }],
+    top: [0.26, 0.32], floor: 0.28, count: 4,
+    baseTags: ['amulet', 'ring', 'belt', 'gloves'], weight: 36,
+  }),
+  fam({
+    id: 'cultivar_scion_crown', kind: 'suffix', themes: [CASTER, RANGER, SUMMONER],
+    names: ['of the Grafted Scion', 'of Canopy'],
+    lines: [{ stat: 'scionPotency', kind: 'increased' }, { stat: 'canopyRadius', kind: 'increased' }],
+    top: [0.28, 0.24], floor: 0.28, count: 4,
+    baseTags: ['helmet', 'amulet', 'ring', 'chest'], weight: 36,
+  }),
+  fam({
+    id: 'leyden_aperture_coil', kind: 'suffix', themes: [CASTER, MARTIAL, RANGER],
+    names: ['of the Leyden Jar', 'of the Faraday Coil'],
+    lines: [{ stat: 'leydenGain', kind: 'increased' }, { stat: 'catchRadius', kind: 'increased' }],
+    top: [0.26, 0.32], floor: 0.28, count: 4,
+    baseTags: ['amulet', 'ring', 'belt', 'gloves'], weight: 36,
+  }),
+  fam({
+    id: 'leyden_rebound_sponge', kind: 'suffix', themes: [CASTER, MARTIAL, RANGER],
+    names: ['of Supercharged Rebound', 'of the Spell-Sponge'],
+    lines: [{ stat: 'reboundPotency', kind: 'increased' }, { stat: 'spongeMitigation', kind: 'flat' }],
+    top: [0.28, 0.08], floor: 0.28, count: 4,
+    baseTags: ['helmet', 'amulet', 'ring', 'chest'], weight: 36,
   }),
   // THE RECENCY LEDGER on gear: an ordinary `when`.
   fam({

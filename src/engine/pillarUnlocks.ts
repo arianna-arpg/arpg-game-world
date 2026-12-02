@@ -25,6 +25,9 @@ export const GATED_PILLAR_TAGS = [
   'armature',
   'telluric',
   'caparison',
+  'syzygy',
+  'cultivar',
+  'leyden',
 ] as const satisfies readonly SkillTag[];
 
 export type GatedPillarTag = typeof GATED_PILLAR_TAGS[number];
@@ -79,6 +82,42 @@ const STAT_TO_PILLAR: Readonly<Record<string, GatedPillarTag>> = {
   saddleCastMobility: 'caparison',
   apply_hoof_trampled: 'caparison',
   combo_thundering_cavalcade: 'caparison',
+
+  // Pillar #6 — Scales of the Syzygy
+  syzygyGain: 'syzygy',
+  syzygySwing: 'syzygy',
+  equinoxBurst: 'syzygy',
+  counterweightBonus: 'syzygy',
+  totalityDuration: 'syzygy',
+  escapementBridge: 'syzygy',
+  apply_penumbra_marked: 'syzygy',
+  minionApply_penumbra_marked: 'syzygy',
+  damageVs_penumbra_marked: 'syzygy',
+  combo_equinox_cadence: 'syzygy',
+
+  // Pillar #7 — Glasshouses of the Cultivar
+  cultivarGain: 'cultivar',
+  cultivarGrowth: 'cultivar',
+  scionPotency: 'cultivar',
+  canopyRadius: 'cultivar',
+  cultivarCap: 'cultivar',
+  verdantGraft: 'cultivar',
+  apply_spore_pollinated: 'cultivar',
+  minionApply_spore_pollinated: 'cultivar',
+  damageVs_spore_pollinated: 'cultivar',
+  combo_vernal_graft: 'cultivar',
+
+  // Pillar #8 — Vessels of the Leyden-Aegis
+  leydenGain: 'leyden',
+  catchRadius: 'leyden',
+  reboundPotency: 'leyden',
+  spongeMitigation: 'leyden',
+  leydenCap: 'leyden',
+  leydenBridge: 'leyden',
+  apply_aegis_sheared: 'leyden',
+  minionApply_aegis_sheared: 'leyden',
+  damageVs_aegis_sheared: 'leyden',
+  combo_galvanic_rebound: 'leyden',
 };
 
 /** Maps bespoke Pillar victim-scope tags (`vs:...`) & skill tags to their Pillar tag. */
@@ -91,6 +130,12 @@ const TAG_TO_PILLAR: Readonly<Record<string, GatedPillarTag>> = {
   'vs:poleStamped': 'telluric',
   caparison: 'caparison',
   'vs:trampled': 'caparison',
+  syzygy: 'syzygy',
+  'vs:penumbraMarked': 'syzygy',
+  cultivar: 'cultivar',
+  'vs:pollinated': 'cultivar',
+  leyden: 'leyden',
+  'vs:aegisSheared': 'leyden',
 };
 
 const CONDITION_TO_PILLAR: Readonly<Record<string, GatedPillarTag>> = {

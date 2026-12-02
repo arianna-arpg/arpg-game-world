@@ -43,9 +43,21 @@ import type { TelluricCommandEffect, TelluricSpec } from './telluric';
 export type { TelluricCommandEffect } from './telluric';
 import type { CaparisonCommandEffect, CaparisonSpec } from './caparisons';
 export type { CaparisonCommandEffect } from './caparisons';
+import type { SyzygyCommandEffect, SyzygySpec } from './syzygy';
+export type { SyzygyCommandEffect } from './syzygy';
+import type { CultivarCommandEffect, CultivarSpec } from './cultivars';
+export type { CultivarCommandEffect } from './cultivars';
+import type { LeydenCommandEffect, LeydenSpec } from './leyden';
+export type { LeydenCommandEffect } from './leyden';
 import type { GrabHandoffSpec, GrabSpec } from './grab';
 import type { PossessSpec, ShiftSpec } from './possess';
 import type { GaugeSpec } from './gauge'; // THE GAUGE FABRIC — SkillDef.gauge
+import type {
+  DomainLawSpec, GestaltConductorSpec, GlassCageSpec, TemporalAnchorSpec,
+} from './bespokeUltimates';
+export type {
+  DomainLawSpec, GestaltConductorSpec, GlassCageSpec, TemporalAnchorSpec,
+} from './bespokeUltimates';
 import type { BirthEffect } from './clutch';
 import { veinMechanisms, veinMods, type SupportRollBase, type SupportRolled } from './supportbase';
 import { treeGraph, treeLimbOfNode, treePrereqMissing, treeSealName, treeSealedSet, treeSpentCount } from './skilltree'; // THE SKILL-TREE GRAPH — the one resolver behind the tree reads below
@@ -2041,7 +2053,7 @@ export interface GroundDelivery {
    *  stripped on exit, death, or the zone's end. `minionMods` dress the
    *  caster's minions on top of any allyMods (Oblation of Flesh's ring).
    *  `law` optionally rewrites local Crucible physics inside the boundary. */
-  domain?: { allyMods?: Modifier[]; enemyMods?: Modifier[]; minionMods?: Modifier[]; stackGroup?: string; };
+  domain?: { allyMods?: Modifier[]; enemyMods?: Modifier[]; minionMods?: Modifier[]; stackGroup?: string; law?: DomainLawSpec };
   /** On impact, leave real TERRAIN behind for a while (Icy Comet's ice
    *  patch — it is actual ice: slippery, with all terrain rules). */
   leaveTerrain?: { kind: 'ice' | 'mud' | 'bog' | 'swamp' | 'water'; radius: number; duration: number };
@@ -4625,6 +4637,33 @@ export interface ArmatureCommandEffect {
   overchargeSec?: number;
 }
 
+/** Inscribes runes directly into the caster's Invocation rune bank, optionally
+ *  triggering an immediate free Invocation release while retaining half the weave. */
+export interface WeaveRunesEffect {
+  type: 'weaveRunes';
+  runes: ('ember' | 'arc' | 'rime' | 'glyph')[];
+  autoInvoke?: boolean;
+}
+
+/** Sheds collectible Elemental Remnant orbs around the cast/impact origin. */
+export interface ShedRemnantsEffect {
+  type: 'shedRemnants';
+  elements: ('fire' | 'cold' | 'lightning')[];
+  count: number;
+}
+
+/** Encases struck enemies in a Crystalline Shell (`glassbound`); shattering it
+ *  before expiry detonates a high-multiplier AoE Shatter Rupture. */
+export interface GlassCageEffect extends GlassCageSpec {
+  type: 'glassCage';
+}
+
+/** Conducts a geometric firing network ('lattice' | 'converge' | 'detonate')
+ *  across the caster's active constructs, minions, and/or impale anchors. */
+export interface GestaltConductEffect extends GestaltConductorSpec {
+  type: 'gestaltConduct';
+}
+
 export type SkillEffect =
   | DamageEffect | StatusEffect | BuffEffect | KnockbackEffect
   | PullEffect | SpawnZoneEffect | GainChargeEffect | AbsorbEffect
@@ -4641,7 +4680,8 @@ export type SkillEffect =
   | PossessEffect | PossessEndEffect | ShapeshiftEffect | LitePourEffect
   | LureEffect | VentEffect | RuptureEffect | BirthEffect | WritRevokeEffect
   | OpticConvergenceEffect | ArmatureCommandEffect | TelluricCommandEffect
-  | CaparisonCommandEffect | WeaveRunesEffect | ShedRemnantsEffect;
+  | CaparisonCommandEffect | SyzygyCommandEffect | CultivarCommandEffect | LeydenCommandEffect | WeaveRunesEffect | ShedRemnantsEffect
+  | GlassCageEffect | GestaltConductEffect;
 
 // --- The skill definition ---------------------------------------------------
 
@@ -5067,6 +5107,11 @@ export interface SkillDef {
    *  the enemy chronomancer is one data entry. */
   chrono?: ChronoSpec;
 
+  /** TEMPORAL ANCHOR (engine/bespokeUltimates.ts): stamps a Chronal Hourglass
+   *  Anchor at cast that snapshots resources and records up to `recordCasts`
+   *  real offensive actions, then rewinds/snaps and replays them as echoes. */
+  temporalAnchor?: TemporalAnchorSpec;
+
   /** THE ULTIMATE MARK (engine/ultimates.ts): this skill is a SUPER ART.
    *  Executing it flashes THE EYECATCH — the anime cut-away pane whose
    *  avatar is the caster's OWN live body through the portrait fabric —
@@ -5187,6 +5232,18 @@ export interface SkillDef {
   /** REINS OF THE CAPARISON (engine/caparisons.ts): player cavalry steed/howdah
    *  summon, couched lance tilt, stirrup cleave, or mobile saddle volley. */
   caparison?: CaparisonSpec;
+  /** SCALES OF THE SYZYGY (engine/syzygy.ts): Solar/Lunar horological pendulum
+   *  working (Heliacal Ray, Nocturnal Crescent, Equinox Vespers, Armillary
+   *  Escapement orrery, or Perihelion Cleave). */
+  syzygy?: SyzygySpec;
+  /** GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts): multi-stage battlefield
+   *  flora & cross-elemental Scion working (Rootstock Bulb, Espalier Briar,
+   *  Dew-Bell Censer, Dehiscent Seed-Volley, or Cambium Lash). */
+  cultivar?: CultivarSpec;
+  /** VESSELS OF THE LEYDEN-AEGIS (engine/leyden.ts): projectile-catching &
+   *  kinetic-absorbing working (Vortex Palm, Leyden Catch-Bell, Capacitor
+   *  Rebound, Spell-Sponge Mantle, or Recoil Piledriver). */
+  leyden?: LeydenSpec;
 }
 
 export interface SkillThreshold {
@@ -5328,7 +5385,7 @@ export type TreeBuffPatch = { id: string } & Partial<Pick<BuffEffect,
   'mods' | 'duration' | 'affects' | 'radius' | 'clearOnHit' | 'consumeOn' | 'nextHit' | 'buffLook' | 'buffHud' | 'label'>>;
 
 /** Utility payloads resolve through the ordinary self/ally effect lanes. */
-export type TreeUtilityEffect = RestoreOverTimeEffect | RestoreEffect | CleanseEffect | HealEffect | AbsorbEffect | WardEffect;
+export type TreeUtilityEffect = RestoreOverTimeEffect | RestoreEffect | CleanseEffect | HealEffect | AbsorbEffect | WardEffect | RecallMinionsEffect;
 
 /** One complete InvocationTreeSpec belongs on an exclusive identity root. */
 export interface InvocationTreeSpec {
@@ -5362,7 +5419,7 @@ export function treeAuraOverrideErrors(def: SkillDef, node: SkillTreeNode): stri
   return errors;
 }
 
-export const TREE_OVER_KEYS: ReadonlySet<string> = new Set(['arcDeg', 'spreadDeg', 'channel', 'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand', 'telluric', 'telluricCommand', 'caparison', 'caparisonCommand', 'summon', 'tags', 'chargeCost', 'ground', 'storm', 'carom', 'dash', 'projectile', 'blink', 'cone', 'chargeUp', 'weaveRunes', 'shedRemnants', 'contagion', 'discharge', 'guard', 'comboChain', 'auraDelivery', 'shatterStatus', 'followUp', 'gate', 'costScaling', 'chrono', 'fuse', 'empower', 'pool', 'overcharge', 'amalgam', 'shapeshift', 'ironWard', 'litePour', 'rupture', 'spawnCorpse', 'detonateMinions', 'conjure', 'vent', 'grabThrow', 'poiseReap', 'castCycle', 'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation']);
+export const TREE_OVER_KEYS: ReadonlySet<string> = new Set(['arcDeg', 'spreadDeg', 'channel', 'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand', 'telluric', 'telluricCommand', 'caparison', 'caparisonCommand', 'syzygy', 'syzygyCommand', 'cultivar', 'cultivarCommand', 'leyden', 'leydenCommand', 'glassCage', 'temporalAnchor', 'crucibleLaw', 'gestaltConduct', 'summon', 'tags', 'chargeCost', 'ground', 'storm', 'carom', 'dash', 'projectile', 'blink', 'cone', 'chargeUp', 'weaveRunes', 'shedRemnants', 'contagion', 'discharge', 'guard', 'comboChain', 'auraDelivery', 'shatterStatus', 'followUp', 'gate', 'costScaling', 'chrono', 'fuse', 'empower', 'pool', 'overcharge', 'amalgam', 'shapeshift', 'ironWard', 'litePour', 'rupture', 'spawnCorpse', 'detonateMinions', 'conjure', 'vent', 'grabThrow', 'poiseReap', 'castCycle', 'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation']);
 export const TREE_OVER_CHANNEL_KEYS: ReadonlySet<string> = new Set(['ramp', 'rampAoe', 'rampMove', 'move', 'moveFactor', 'turnRate', 'interval', 'maxHold', 'persist', 'brim', 'release']);
 export const TREE_SUMMON_KEYS: ReadonlySet<string> = new Set(['frame', 'arts', 'cohort', 'count', 'maxActive', 'capacityMultiple', 'duration', 'replenish', 'monsterId', 'pool', 'selectPool', 'crewSkills', 'crewAuras', 'crewMods', 'escort', 'shell', 'crewRules', 'crewInherit', 'crewOnDeath', 'devour', 'placeAt', 'strikeRelease', 'channelFormation', 'channelFormationRelease']);
 export const CONSTRUCT_TREE_KEYS = ['castSkillId', 'range', 'duration', 'maxActive', 'life', 'placeRange', 'domeRadius', 'domeSlow', 'domeMode', 'interval', 'follows', 'ring', 'wallSegments', 'breakable', 'deathBurst', 'fx', 'echo', 'taunt'] as const;
@@ -5384,8 +5441,10 @@ export function impactTreeOverrideErrors(def: SkillDef, node: SkillTreeNode): st
 function mergeTreeDomain(a: GroundDelivery['domain'], b: GroundDelivery['domain']): GroundDelivery['domain'] {
   if (!a) return b;
   if (!b) return a;
+  const mergedLaw = a.law || b.law ? ({ ...a.law, ...b.law } as DomainLawSpec) : undefined;
   return {
     stackGroup: b.stackGroup ?? a.stackGroup,
+    ...(mergedLaw ? { law: mergedLaw } : {}),
     ...Object.fromEntries((['allyMods', 'enemyMods', 'minionMods'] as const).map(k => [k, [...(a[k] ?? []), ...(b[k] ?? [])]])),
   };
 }
@@ -5507,6 +5566,12 @@ export interface SkillTreeNode {
     vent?: Partial<Omit<VentEffect, 'type'>> | null;
     /** Grab-throw overrides (impulse, damageMult, handoff). */
     grabThrow?: Partial<Omit<GrabThrowEffect, 'type'>>;
+    /** Glass-cage crystalline encasement overrides or suppression (null). */
+    glassCage?: Partial<Omit<GlassCageEffect, 'type'>> | null;
+    /** Temporal Anchor overrides, grant, or suppression (null). */
+    temporalAnchor?: Partial<TemporalAnchorSpec> | null;
+    /** Gestalt Array Conductor overrides (sources, mode, damageScale, width, pullRadius, healAlliesPct). */
+    gestaltConduct?: Partial<Omit<GestaltConductEffect, 'type'>>;
     /** Poise-reap multiplier replacement or grant. */
     poiseReap?: { mult: number };
     /** Dash delivery overrides (distance, speed, width, decoyDuration, trailZone, onContact). */
@@ -5588,6 +5653,18 @@ export interface SkillTreeNode {
     caparison?: Partial<CaparisonSpec>;
     /** Vault/spur payload replacement for skills carrying a caparisonCommand effect. */
     caparisonCommand?: Omit<CaparisonCommandEffect, 'type'>;
+    /** SyzygySpec field replacements folded onto the def's own syzygy through instanceSyzygy. */
+    syzygy?: Partial<SyzygySpec>;
+    /** Culmination/eclipse payload replacement for skills carrying a syzygyCommand effect. */
+    syzygyCommand?: Omit<SyzygyCommandEffect, 'type'>;
+    /** CultivarSpec field replacements folded onto the def's own cultivar through instanceCultivar. */
+    cultivar?: Partial<CultivarSpec>;
+    /** Harvest/overbloom payload replacement for skills carrying a cultivarCommand effect. */
+    cultivarCommand?: Omit<CultivarCommandEffect, 'type'>;
+    /** LeydenSpec field replacements folded onto the def's own leyden through instanceLeyden. */
+    leyden?: Partial<LeydenSpec>;
+    /** Discharge/implode/overclock payload replacement for skills carrying a leydenCommand effect. */
+    leydenCommand?: Omit<LeydenCommandEffect, 'type'>;
   };
   /** Skill-local modifiers granted while this node is spent — folded in
    *  instanceInnateMods, so every stat read (damage, costs, speeds,
@@ -5753,76 +5830,100 @@ export function instanceTreeOver(inst: SkillInstance): SkillTreeNode['over'] | u
     const baseOver = treeNodeOf(inst.def, id)?.over;
     const over = baseOver?.aura ? { ...baseOver, aura: rankTreeAura(baseOver.aura, ids.filter(pick => pick === id).length) } : baseOver;
     if (!over) continue;
-    out = out
-      ? {
-        ...out, ...over,
-        ...(out.aura || over.aura ? { aura: mergeTreeAura(out.aura, over.aura) } : {}),
-        ...(out.construct || over.construct ? { construct: { ...out.construct, ...over.construct } } : {}),
-        ...(out.ground || over.ground ? { ground: { ...out.ground, ...over.ground,
-          ...(out.ground?.domain || over.ground?.domain
-            ? { domain: mergeTreeDomain(out.ground?.domain, over.ground?.domain) } : {}) } } : {}),
-        ...(out.storm || over.storm ? { storm: { ...out.storm, ...over.storm } } : {}),
-        ...(out.carom || over.carom ? { carom: { ...out.carom, ...over.carom } } : {}),
-        ...(out.dash || over.dash ? { dash: { ...out.dash, ...over.dash } } : {}),
-        ...(out.projectile || over.projectile ? { projectile: { ...out.projectile, ...over.projectile } } : {}),
-        ...(out.blink || over.blink ? { blink: { ...out.blink, ...over.blink } } : {}),
-        ...(out.cone || over.cone ? { cone: { ...out.cone, ...over.cone } } : {}),
-        ...(out.chargeUp || over.chargeUp ? { chargeUp: { ...out.chargeUp, ...over.chargeUp } } : {}),
-        ...(out.weaveRunes || over.weaveRunes ? { weaveRunes: { ...out.weaveRunes, ...over.weaveRunes } } : {}),
-        ...(out.shedRemnants || over.shedRemnants ? { shedRemnants: { ...out.shedRemnants, ...over.shedRemnants } } : {}),
-        ...(over.discharge === null ? { discharge: null } : (out.discharge || over.discharge ? { discharge: { ...(out.discharge ?? {}), ...(over.discharge ?? {}) } } : {})),
-        ...(out.guard || over.guard ? { guard: { ...out.guard, ...over.guard,
-          ...(out.guard?.bash || over.guard?.bash ? { bash: { ...out.guard?.bash, ...over.guard?.bash } as GuardBashSpec } : {}),
-          ...(out.guard?.parry || over.guard?.parry ? { parry: { ...out.guard?.parry, ...over.guard?.parry } as NonNullable<GuardSpec['parry']> } : {}) } } : {}),
-        ...(out.auraDelivery || over.auraDelivery ? { auraDelivery: { ...out.auraDelivery, ...over.auraDelivery } } : {}),
-        ...(out.chrono || over.chrono ? { chrono: { ...out.chrono, ...over.chrono } } : {}),
-        ...(out.fuse || over.fuse ? { fuse: { ...(out.fuse ?? {}), ...(over.fuse ?? {}) } as FuseSpec } : {}),
-        ...(out.pool || over.pool ? { pool: { ...out.pool, ...over.pool } } : {}),
-        ...(out.overcharge || over.overcharge ? { overcharge: { ...out.overcharge, ...over.overcharge } } : {}),
-        ...(out.amalgam || over.amalgam ? { amalgam: { ...out.amalgam, ...over.amalgam,
-          ...(out.amalgam?.perMinion || over.amalgam?.perMinion
-            ? { perMinion: { ...out.amalgam?.perMinion, ...over.amalgam?.perMinion } as NonNullable<SkillDef['amalgam']>['perMinion'] } : {}) } } : {}),
-        ...(out.shapeshift || over.shapeshift ? { shapeshift: { ...out.shapeshift, ...over.shapeshift } } : {}),
-        ...(out.ironWard || over.ironWard ? { ironWard: { ...out.ironWard, ...over.ironWard } } : {}),
-        ...(out.litePour || over.litePour ? { litePour: { ...out.litePour, ...over.litePour } } : {}),
-        ...(out.rupture || over.rupture ? { rupture: { ...out.rupture, ...over.rupture } } : {}),
-        ...(out.spawnCorpse || over.spawnCorpse ? { spawnCorpse: { ...out.spawnCorpse, ...over.spawnCorpse } } : {}),
-        ...(over.detonateMinions === null ? { detonateMinions: null } : (out.detonateMinions || over.detonateMinions ? { detonateMinions: { ...(out.detonateMinions ?? {}), ...(over.detonateMinions ?? {}) } } : {})),
-        ...(out.conjure || over.conjure ? { conjure: { ...out.conjure, ...over.conjure } } : {}),
-        ...(over.vent === null ? { vent: null } : (out.vent || over.vent ? { vent: { ...(out.vent ?? {}), ...(over.vent ?? {}) } } : {})),
-        ...(out.grabThrow || over.grabThrow ? { grabThrow: { ...out.grabThrow, ...over.grabThrow } } : {}),
-        ...(out.channel || over.channel
-          ? { channel: { ...out.channel, ...over.channel,
-            ...(out.channel?.brim || over.channel?.brim ? { brim: { ...out.channel?.brim, ...over.channel?.brim } } : {}) } } : {}),
-        ...(out.writ || over.writ
-          ? { writ: { ...out.writ, ...over.writ } } : {}),
-        ...(out.optic || over.optic
-          ? { optic: { ...out.optic, ...over.optic } } : {}),
-        ...(out.armature || over.armature
-          ? { armature: { ...out.armature, ...over.armature } } : {}),
-        ...(out.telluric || over.telluric
-          ? { telluric: { ...out.telluric, ...over.telluric } } : {}),
-        ...(out.caparison || over.caparison
-          ? { caparison: { ...out.caparison, ...over.caparison } } : {}),
-        ...(out.summon || over.summon
-          ? { summon: { ...out.summon, ...over.summon,
-            ...(over.summon?.pool ? { monsterId: undefined } : over.summon?.monsterId ? { pool: undefined } : {}),
-            frame: out.summon?.frame || over.summon?.frame ? { ...out.summon?.frame, ...over.summon?.frame } : undefined,
-            cohort: out.summon?.cohort || over.summon?.cohort ? { ...out.summon?.cohort, ...over.summon?.cohort } : undefined,
-            arts: out.summon?.arts || over.summon?.arts ? { ...out.summon?.arts, ...over.summon?.arts } : undefined,
-            selectPool: union(out.summon?.selectPool, over.summon?.selectPool),
-            crewSkills: union(out.summon?.crewSkills, over.summon?.crewSkills),
-            crewAuras: union(out.summon?.crewAuras, over.summon?.crewAuras),
-            crewRules: [...(out.summon?.crewRules ?? []), ...(over.summon?.crewRules ?? [])],
-            crewInherit: [...(out.summon?.crewInherit ?? []), ...(over.summon?.crewInherit ?? [])],
-            crewOnDeath: [...(out.summon?.crewOnDeath ?? []), ...(over.summon?.crewOnDeath ?? [])],
-            crewMods: [...(out.summon?.crewMods ?? []), ...(over.summon?.crewMods ?? [])],
-          } } : {}),
-        ...(out.tags || over.tags ? { tags: {
-          add: union(out.tags?.add, over.tags?.add), remove: union(out.tags?.remove, over.tags?.remove),
-        } } : {}),
-      }
-      : over;
+    if (!out) { out = over; continue; }
+    const next: NonNullable<SkillTreeNode['over']> = { ...out, ...over };
+    if (out.aura || over.aura) next.aura = mergeTreeAura(out.aura, over.aura);
+    if (out.construct || over.construct) next.construct = { ...out.construct, ...over.construct };
+    if (out.ground || over.ground) {
+      next.ground = {
+        ...out.ground, ...over.ground,
+        ...(out.ground?.domain || over.ground?.domain
+          ? { domain: mergeTreeDomain(out.ground?.domain, over.ground?.domain) } : {}),
+      };
+    }
+    if (out.storm || over.storm) next.storm = { ...out.storm, ...over.storm };
+    if (out.carom || over.carom) next.carom = { ...out.carom, ...over.carom };
+    if (out.dash || over.dash) next.dash = { ...out.dash, ...over.dash };
+    if (out.projectile || over.projectile) next.projectile = { ...out.projectile, ...over.projectile };
+    if (out.blink || over.blink) next.blink = { ...out.blink, ...over.blink };
+    if (out.cone || over.cone) next.cone = { ...out.cone, ...over.cone };
+    if (out.chargeUp || over.chargeUp) next.chargeUp = { ...out.chargeUp, ...over.chargeUp };
+    if (out.weaveRunes || over.weaveRunes) next.weaveRunes = { ...out.weaveRunes, ...over.weaveRunes };
+    if (out.shedRemnants || over.shedRemnants) next.shedRemnants = { ...out.shedRemnants, ...over.shedRemnants };
+    if (over.discharge === null) next.discharge = null;
+    else if (out.discharge || over.discharge) next.discharge = { ...(out.discharge ?? {}), ...(over.discharge ?? {}) };
+    if (out.guard || over.guard) {
+      next.guard = {
+        ...out.guard, ...over.guard,
+        ...(out.guard?.bash || over.guard?.bash ? { bash: { ...out.guard?.bash, ...over.guard?.bash } as GuardBashSpec } : {}),
+        ...(out.guard?.parry || over.guard?.parry ? { parry: { ...out.guard?.parry, ...over.guard?.parry } as NonNullable<GuardSpec['parry']> } : {}),
+      };
+    }
+    if (out.auraDelivery || over.auraDelivery) next.auraDelivery = { ...out.auraDelivery, ...over.auraDelivery };
+    if (out.chrono || over.chrono) next.chrono = { ...out.chrono, ...over.chrono };
+    if (out.fuse || over.fuse) next.fuse = { ...(out.fuse ?? {}), ...(over.fuse ?? {}) } as FuseSpec;
+    if (out.pool || over.pool) next.pool = { ...out.pool, ...over.pool };
+    if (out.overcharge || over.overcharge) next.overcharge = { ...out.overcharge, ...over.overcharge };
+    if (out.amalgam || over.amalgam) {
+      next.amalgam = {
+        ...out.amalgam, ...over.amalgam,
+        ...(out.amalgam?.perMinion || over.amalgam?.perMinion
+          ? { perMinion: { ...out.amalgam?.perMinion, ...over.amalgam?.perMinion } as NonNullable<SkillDef['amalgam']>['perMinion'] } : {}),
+      };
+    }
+    if (out.shapeshift || over.shapeshift) next.shapeshift = { ...out.shapeshift, ...over.shapeshift };
+    if (out.ironWard || over.ironWard) next.ironWard = { ...out.ironWard, ...over.ironWard };
+    if (out.litePour || over.litePour) next.litePour = { ...out.litePour, ...over.litePour };
+    if (out.rupture || over.rupture) next.rupture = { ...out.rupture, ...over.rupture };
+    if (out.spawnCorpse || over.spawnCorpse) next.spawnCorpse = { ...out.spawnCorpse, ...over.spawnCorpse };
+    if (over.detonateMinions === null) next.detonateMinions = null;
+    else if (out.detonateMinions || over.detonateMinions) next.detonateMinions = { ...(out.detonateMinions ?? {}), ...(over.detonateMinions ?? {}) };
+    if (out.conjure || over.conjure) next.conjure = { ...out.conjure, ...over.conjure };
+    if (over.vent === null) next.vent = null;
+    else if (out.vent || over.vent) next.vent = { ...(out.vent ?? {}), ...(over.vent ?? {}) };
+    if (out.grabThrow || over.grabThrow) next.grabThrow = { ...out.grabThrow, ...over.grabThrow };
+    if (over.glassCage === null) next.glassCage = null;
+    else if (out.glassCage || over.glassCage) next.glassCage = { ...(out.glassCage ?? {}), ...(over.glassCage ?? {}) };
+    if (over.temporalAnchor === null) next.temporalAnchor = null;
+    else if (out.temporalAnchor || over.temporalAnchor) next.temporalAnchor = { ...(out.temporalAnchor ?? {}), ...(over.temporalAnchor ?? {}) };
+    if (out.gestaltConduct || over.gestaltConduct) next.gestaltConduct = { ...out.gestaltConduct, ...over.gestaltConduct };
+    if (out.channel || over.channel) {
+      next.channel = {
+        ...out.channel, ...over.channel,
+        ...(out.channel?.brim || over.channel?.brim ? { brim: { ...out.channel?.brim, ...over.channel?.brim } } : {}),
+      };
+    }
+    if (out.writ || over.writ) next.writ = { ...out.writ, ...over.writ };
+    if (out.optic || over.optic) next.optic = { ...out.optic, ...over.optic };
+    if (out.armature || over.armature) next.armature = { ...out.armature, ...over.armature };
+    if (out.telluric || over.telluric) next.telluric = { ...out.telluric, ...over.telluric };
+    if (out.caparison || over.caparison) next.caparison = { ...out.caparison, ...over.caparison };
+    if (out.syzygy || over.syzygy) next.syzygy = { ...out.syzygy, ...over.syzygy };
+    if (out.cultivar || over.cultivar) next.cultivar = { ...out.cultivar, ...over.cultivar };
+    if (out.leyden || over.leyden) next.leyden = { ...out.leyden, ...over.leyden };
+    if (out.summon || over.summon) {
+      next.summon = {
+        ...out.summon, ...over.summon,
+        ...(over.summon?.pool ? { monsterId: undefined } : over.summon?.monsterId ? { pool: undefined } : {}),
+        frame: out.summon?.frame || over.summon?.frame ? { ...out.summon?.frame, ...over.summon?.frame } : undefined,
+        cohort: out.summon?.cohort || over.summon?.cohort ? { ...out.summon?.cohort, ...over.summon?.cohort } : undefined,
+        arts: out.summon?.arts || over.summon?.arts ? { ...out.summon?.arts, ...over.summon?.arts } : undefined,
+        selectPool: union(out.summon?.selectPool, over.summon?.selectPool),
+        crewSkills: union(out.summon?.crewSkills, over.summon?.crewSkills),
+        crewAuras: union(out.summon?.crewAuras, over.summon?.crewAuras),
+        crewRules: [...(out.summon?.crewRules ?? []), ...(over.summon?.crewRules ?? [])],
+        crewInherit: [...(out.summon?.crewInherit ?? []), ...(over.summon?.crewInherit ?? [])],
+        crewOnDeath: [...(out.summon?.crewOnDeath ?? []), ...(over.summon?.crewOnDeath ?? [])],
+        crewMods: [...(out.summon?.crewMods ?? []), ...(over.summon?.crewMods ?? [])],
+      };
+    }
+    if (out.tags || over.tags) {
+      next.tags = {
+        add: union(out.tags?.add, over.tags?.add),
+        remove: union(out.tags?.remove, over.tags?.remove),
+      };
+    }
+    out = next;
   }
   return out;
 }
@@ -5835,67 +5936,93 @@ export function instanceEffects(inst: SkillInstance): SkillEffect[] {
   if (!inst.treeNodes?.length) {
     const hostOver = inst.followUpHost ? instanceTreeOver(inst.followUpHost) : undefined;
     if (hostOver) {
-      let fOut = inst.def.effects;
+      let fOut: SkillEffect[] = inst.def.effects;
       if (hostOver.grabThrow && fOut.some(fx => fx.type === 'grabThrow')) {
-        fOut = fOut.map(fx => fx.type === 'grabThrow' ? { ...fx, ...hostOver.grabThrow } : fx);
+        fOut = fOut.map((fx): SkillEffect => fx.type === 'grabThrow' ? { ...fx, ...hostOver.grabThrow } : fx);
+      }
+      if (hostOver.gestaltConduct && fOut.some(fx => fx.type === 'gestaltConduct')) {
+        fOut = fOut.map((fx): SkillEffect => fx.type === 'gestaltConduct' ? { ...fx, ...hostOver.gestaltConduct } : fx);
+      }
+      if (hostOver.glassCage && fOut.some(fx => fx.type === 'glassCage')) {
+        fOut = fOut.map((fx): SkillEffect => fx.type === 'glassCage' ? { ...fx, ...hostOver.glassCage } : fx);
       }
       return fOut;
     }
     return inst.def.effects;
   }
+  const treeOver = instanceTreeOver(inst);
   let out: SkillEffect[] | undefined;
-  const reduceCooldowns = instanceTreeOver(inst)?.reduceCooldowns;
-  if (reduceCooldowns) out = inst.def.effects.map(fx => fx.type === 'reduceCooldowns' ? { ...fx, ...reduceCooldowns } : fx);
-  const recallImpales = instanceTreeOver(inst)?.recallImpales;
-  if (recallImpales) out = (out ?? inst.def.effects).map(fx => fx.type === 'recallImpales' ? { ...fx, ...recallImpales } : fx);
-  const writRevoke = instanceTreeOver(inst)?.writRevoke;
-  if (writRevoke) out = (out ?? inst.def.effects).map(fx => fx.type === 'writRevoke' ? { ...fx, ...writRevoke } : fx);
-  const opticConvergence = instanceTreeOver(inst)?.opticConvergence;
-  if (opticConvergence) out = (out ?? inst.def.effects).map(fx => fx.type === 'opticConvergence' ? { ...fx, ...opticConvergence } : fx);
-  const armatureCommand = instanceTreeOver(inst)?.armatureCommand;
-  if (armatureCommand) out = (out ?? inst.def.effects).map(fx => fx.type === 'armatureCommand' ? { ...fx, ...armatureCommand } : fx);
-  const telluricCommand = instanceTreeOver(inst)?.telluricCommand;
-  if (telluricCommand) out = (out ?? inst.def.effects).map(fx => fx.type === 'telluricCommand' ? { ...fx, ...telluricCommand } : fx);
-  const caparisonCommand = instanceTreeOver(inst)?.caparisonCommand;
-  if (caparisonCommand) out = (out ?? inst.def.effects).map(fx => fx.type === 'caparisonCommand' ? { ...fx, ...caparisonCommand } : fx);
-  const shapeshift = instanceTreeOver(inst)?.shapeshift;
-  if (shapeshift) out = (out ?? inst.def.effects).map(fx => fx.type === 'shapeshift' ? { ...fx, shift: { ...fx.shift, ...shapeshift } } : fx);
-  const ironWard = instanceTreeOver(inst)?.ironWard;
-  if (ironWard) out = (out ?? inst.def.effects).map(fx => fx.type === 'ironWard' ? { ...fx, ...ironWard } : fx);
-  const litePour = instanceTreeOver(inst)?.litePour;
-  if (litePour) out = (out ?? inst.def.effects).map(fx => fx.type === 'litePour' ? { ...fx, ...litePour } : fx);
-  const rupture = instanceTreeOver(inst)?.rupture;
-  if (rupture) out = (out ?? inst.def.effects).map(fx => fx.type === 'rupture' ? { ...fx, ...rupture } : fx);
-  const weaveRunes = instanceTreeOver(inst)?.weaveRunes;
-  if (weaveRunes) out = (out ?? inst.def.effects).map(fx => fx.type === 'weaveRunes' ? { ...fx, ...weaveRunes } : fx);
-  const shedRemnants = instanceTreeOver(inst)?.shedRemnants;
-  if (shedRemnants) out = (out ?? inst.def.effects).map(fx => fx.type === 'shedRemnants' ? { ...fx, ...shedRemnants } : fx);
-  const spawnCorpse = instanceTreeOver(inst)?.spawnCorpse;
-  if (spawnCorpse) out = (out ?? inst.def.effects).map(fx => fx.type === 'spawnCorpse' ? { ...fx, ...spawnCorpse } : fx);
-  const detonateMinions = instanceTreeOver(inst)?.detonateMinions;
-  if (detonateMinions === null) out = (out ?? inst.def.effects).filter(fx => fx.type !== 'detonateMinions');
-  else if (detonateMinions) out = (out ?? inst.def.effects).map(fx => fx.type === 'detonateMinions' ? { ...fx, ...detonateMinions } : fx);
-  const conjure = instanceTreeOver(inst)?.conjure;
-  if (conjure) {
-    const src = out ?? inst.def.effects;
-    if (src.some(fx => fx.type === 'conjure')) {
-      out = src.map(fx => fx.type === 'conjure' ? { ...fx, ...conjure } : fx);
-    } else if (conjure.radius !== undefined && conjure.duration !== undefined) {
-      out = [...src, { type: 'conjure', radius: conjure.radius, duration: conjure.duration, ...conjure }];
+  const mapOut = (fn: (fx: SkillEffect) => SkillEffect): void => {
+    out = (out ?? inst.def.effects).map(fn);
+  };
+  if (treeOver) {
+    if (treeOver.reduceCooldowns) mapOut(fx => fx.type === 'reduceCooldowns' ? { ...fx, ...treeOver.reduceCooldowns } : fx);
+    if (treeOver.recallImpales) mapOut(fx => fx.type === 'recallImpales' ? { ...fx, ...treeOver.recallImpales } : fx);
+    if (treeOver.writRevoke) mapOut(fx => fx.type === 'writRevoke' ? { ...fx, ...treeOver.writRevoke } : fx);
+    if (treeOver.opticConvergence) mapOut(fx => fx.type === 'opticConvergence' ? { ...fx, ...treeOver.opticConvergence } : fx);
+    if (treeOver.armatureCommand) mapOut(fx => fx.type === 'armatureCommand' ? { ...fx, ...treeOver.armatureCommand } : fx);
+    if (treeOver.telluricCommand) mapOut(fx => fx.type === 'telluricCommand' ? { ...fx, ...treeOver.telluricCommand } : fx);
+    if (treeOver.caparisonCommand) mapOut(fx => fx.type === 'caparisonCommand' ? { ...fx, ...treeOver.caparisonCommand } : fx);
+    if (treeOver.syzygyCommand) mapOut(fx => fx.type === 'syzygyCommand' ? { ...fx, ...treeOver.syzygyCommand } : fx);
+    if (treeOver.cultivarCommand) mapOut(fx => fx.type === 'cultivarCommand' ? { ...fx, ...treeOver.cultivarCommand } : fx);
+    if (treeOver.leydenCommand) {
+      const lc = treeOver.leydenCommand;
+      mapOut(fx => {
+        if (fx.type === 'leydenCommand') return { ...fx, ...lc };
+        if (fx.type === 'buff' && fx.id === 'leyden_overdrive' && lc.mode === 'overclock_coil') {
+          return { ...fx, duration: (fx.duration ?? 5) * 1.3 };
+        }
+        return fx;
+      });
     }
-  }
-  const vent = instanceTreeOver(inst)?.vent;
-  if (vent === null) out = (out ?? inst.def.effects).filter(fx => fx.type !== 'vent');
-  else if (vent) {
-    const src = out ?? inst.def.effects;
-    if (src.some(fx => fx.type === 'vent')) {
-      out = src.map(fx => fx.type === 'vent' ? { ...fx, ...vent } : fx);
-    } else if (vent.bank && vent.radius !== undefined && vent.duration !== undefined) {
-      out = [...src, { type: 'vent', bank: vent.bank, radius: vent.radius, duration: vent.duration }];
+    const leydenOver = treeOver.leyden;
+    if (leydenOver && (leydenOver.wardDuration !== undefined || leydenOver.wardSpongeMitigation !== undefined)) {
+      mapOut(fx => {
+        if (fx.type === 'buff' && fx.id === 'spell_sponge_ward') {
+          return {
+            ...fx,
+            duration: leydenOver.wardDuration ?? fx.duration,
+            mods: leydenOver.wardSpongeMitigation !== undefined
+              ? fx.mods.map(m => m.stat === 'spongeMitigation' && m.kind === 'flat' ? { ...m, value: leydenOver.wardSpongeMitigation! } : m)
+              : fx.mods,
+          };
+        }
+        return fx;
+      });
     }
+    if (treeOver.shapeshift) mapOut(fx => fx.type === 'shapeshift' ? { ...fx, shift: { ...fx.shift, ...treeOver.shapeshift } } : fx);
+    if (treeOver.ironWard) mapOut(fx => fx.type === 'ironWard' ? { ...fx, ...treeOver.ironWard } : fx);
+    if (treeOver.litePour) mapOut(fx => fx.type === 'litePour' ? { ...fx, ...treeOver.litePour } : fx);
+    if (treeOver.rupture) mapOut(fx => fx.type === 'rupture' ? { ...fx, ...treeOver.rupture } : fx);
+    if (treeOver.weaveRunes) mapOut(fx => fx.type === 'weaveRunes' ? { ...fx, ...treeOver.weaveRunes } : fx);
+    if (treeOver.shedRemnants) mapOut(fx => fx.type === 'shedRemnants' ? { ...fx, ...treeOver.shedRemnants } : fx);
+    if (treeOver.spawnCorpse) mapOut(fx => fx.type === 'spawnCorpse' ? { ...fx, ...treeOver.spawnCorpse } : fx);
+    if (treeOver.detonateMinions === null) out = (out ?? inst.def.effects).filter(fx => fx.type !== 'detonateMinions');
+    else if (treeOver.detonateMinions) mapOut(fx => fx.type === 'detonateMinions' ? { ...fx, ...treeOver.detonateMinions } : fx);
+    if (treeOver.conjure) {
+      const conjure = treeOver.conjure;
+      const src = out ?? inst.def.effects;
+      if (src.some(fx => fx.type === 'conjure')) {
+        mapOut(fx => fx.type === 'conjure' ? { ...fx, ...conjure } : fx);
+      } else if (conjure.radius !== undefined && conjure.duration !== undefined) {
+        out = [...src, { type: 'conjure', radius: conjure.radius, duration: conjure.duration, ...conjure }];
+      }
+    }
+    if (treeOver.vent === null) out = (out ?? inst.def.effects).filter(fx => fx.type !== 'vent');
+    else if (treeOver.vent) {
+      const vent = treeOver.vent;
+      const src = out ?? inst.def.effects;
+      if (src.some(fx => fx.type === 'vent')) {
+        mapOut(fx => fx.type === 'vent' ? { ...fx, ...vent } : fx);
+      } else if (vent.bank && vent.radius !== undefined && vent.duration !== undefined) {
+        out = [...src, { type: 'vent', bank: vent.bank, radius: vent.radius, duration: vent.duration }];
+      }
+    }
+    if (treeOver.grabThrow) mapOut(fx => fx.type === 'grabThrow' ? { ...fx, ...treeOver.grabThrow } : fx);
+    if (treeOver.glassCage === null) out = (out ?? inst.def.effects).filter(fx => fx.type !== 'glassCage');
+    else if (treeOver.glassCage) mapOut(fx => fx.type === 'glassCage' ? { ...fx, ...treeOver.glassCage } : fx);
+    if (treeOver.gestaltConduct) mapOut(fx => fx.type === 'gestaltConduct' ? { ...fx, ...treeOver.gestaltConduct } : fx);
   }
-  const grabThrow = instanceTreeOver(inst)?.grabThrow;
-  if (grabThrow) out = (out ?? inst.def.effects).map(fx => fx.type === 'grabThrow' ? { ...fx, ...grabThrow } : fx);
   for (const id of inst.treeNodes) {
     const node = treeNodeOf(inst.def, id);
     if (!node) continue;
@@ -6009,6 +6136,27 @@ export function instanceCaparison(inst: SkillInstance): CaparisonSpec | undefine
   return over ? { ...base, ...over } : base;
 }
 
+export function instanceSyzygy(inst: SkillInstance): SyzygySpec | undefined {
+  const base = inst.def.syzygy;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.syzygy;
+  return over ? { ...base, ...over } : base;
+}
+
+export function instanceCultivar(inst: SkillInstance): CultivarSpec | undefined {
+  const base = inst.def.cultivar;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.cultivar;
+  return over ? { ...base, ...over } : base;
+}
+
+export function instanceLeyden(inst: SkillInstance): LeydenSpec | undefined {
+  const base = inst.def.leyden;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.leyden;
+  return over ? { ...base, ...over } : base;
+}
+
 export function instanceChrono(inst: SkillInstance): ChronoSpec | undefined {
   const base = inst.def.chrono;
   const over = instanceTreeOver(inst)?.chrono;
@@ -6018,8 +6166,29 @@ export function instanceChrono(inst: SkillInstance): ChronoSpec | undefined {
   return base;
 }
 
-export function instanceGauge(inst: SkillInstance): GaugeSpec | undefined {
-  return inst.def.gauge;
+export function instanceTemporalAnchor(inst: SkillInstance): TemporalAnchorSpec | undefined {
+  const base = inst.def.temporalAnchor;
+  const over = instanceTreeOver(inst)?.temporalAnchor;
+  if (over === null) return undefined;
+  if (!base && !over) return undefined;
+  if (base && over) return { ...base, ...over };
+  if (over && over.duration !== undefined && over.recordCasts !== undefined && over.replayScale !== undefined) {
+    return over as TemporalAnchorSpec;
+  }
+  return base;
+}
+
+export function instanceGauge(inst: SkillInstance, overflowExtra = 0): GaugeSpec | undefined {
+  const base = inst.def.gauge ?? socketSpec(inst, 'ultimateGauge');
+  if (!base) return undefined;
+  if (overflowExtra > 0) {
+    return {
+      ...base,
+      overflow: true,
+      bankMult: (base.bankMult ?? 1) + overflowExtra,
+    };
+  }
+  return base;
 }
 
 export function instanceEmpower(inst: SkillInstance): SkillDef['empower'] {
@@ -6486,6 +6655,11 @@ export interface SupportDef {
   /** Twin-Seat Howdah graft: equips summoned Caparison steeds/howdahs with an
    *  extra dorsal turret seat staffed by an autonomous Clockwork Outrider. */
   caparisonOutrider?: { extraSeats: number; outriderId: string };
+  /** ULTIMATE GAUGE GRAFT (Soul-Priced Pact / Hour of the Martyr): grafts a
+   *  GaugeSpec onto a gauge-less host Ultimate — either converting its base
+   *  cooldown into a pure event-fed Soul Gauge (`!cooldownPer`) or attaching a
+   *  two-phase hastening/overflow bank alongside its cooldown (`cooldownPer`). */
+  ultimateGauge?: GaugeSpec;
   /** Tags this support GRANTS the skill while socketed — Dive Bomb makes a
    *  dash 'aoe', which is what lets No Man's Land socket in beside it.
    *  Granted tags count for OTHER supports' gates and for stat contexts. */
@@ -6861,6 +7035,7 @@ const MINION_SEAT_BOUND_FIELD_LIST = [
   // Dorsal outrider crew is minted once by the keeper at steed summon time.
   'caparisonOutrider',
   // Ultimate-scoped gauge conversion belongs to the seat's Ultimate bar.
+  'ultimateGauge',
 ] as const satisfies readonly (keyof SupportDef)[];
 export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
   new Set(MINION_SEAT_BOUND_FIELD_LIST);
@@ -7053,6 +7228,9 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
       || !!instanceArmature(inst)
       || !!instanceOptic(inst)
       || instanceTelluric(inst)?.kind === 'terrella'
+      || instanceSyzygy(inst)?.kind === 'orrery'
+      || (!!instanceCultivar(inst) && ['bulb', 'espalier', 'censer'].includes(instanceCultivar(inst)!.kind))
+      || instanceLeyden(inst)?.kind === 'bell'
     );
   },
   /** A COOLDOWN from any source: the def's own clock, a socketed levy
@@ -7061,11 +7239,26 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
    *  same clock). Recharge-lane banks pace by skillChargeRate instead and
    *  deliberately do NOT count — cooldown investment has nothing to serve
    *  there. */
-  cooldown: inst => {
-    return inst.def.cooldown > 0
+  cooldown: (inst, _param, asking) => {
+    const otherPureGauge = hostSockets(inst).some(s => s.def !== asking && s.def.ultimateGauge !== undefined && !s.def.ultimateGauge.cooldownPer);
+    return (inst.def.cooldown > 0 && !otherPureGauge)
       || instanceInnateMods(inst).some(m => m.stat === 'addedCooldown' && m.value > 0)
       || hostSockets(inst).some(s =>
         [...s.def.mods, ...(s.def.perLevel ?? [])].some(m => m.stat === 'addedCooldown' && m.value > 0));
+  },
+  /** A GAUGE-PRICED OR GAUGE-GRAFTED SKILL (native SkillDef.gauge or socketed
+   *  SupportDef.ultimateGauge — self-lifts when Soul-Priced Pact is socketed). */
+  ultimateGauge: inst => !!instanceGauge(inst),
+  /** A SUSTAINED PRESENCE ULTIMATE (duration, summons, shapeshift, temporal
+   *  anchors, conjured clouds/vents, lingering ground, or deployed constructs). */
+  ultimateDuration: inst => {
+    const d = instanceDelivery(inst);
+    return inst.def.tags.includes('duration')
+      || d.type === 'summon'
+      || d.type === 'construct'
+      || (d.type === 'ground' && !!d.lingerDuration)
+      || !!instanceTemporalAnchor(inst)
+      || instanceEffects(inst).some(f => f.type === 'shapeshift' || f.type === 'conjure' || f.type === 'vent');
   },
   /** A STANDING ENGAGEMENT: the host holds a presence — an aura's toggle
    *  burns, a summon's contract stands, a guard stance is held. The gate
@@ -7122,7 +7315,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
    *  promotion path — each lifts its family off this floor by making
    *  the host GENUINELY strike, never by faking the predicate. */
   strikes: (inst, _param, asking) =>
-    instanceEffects(inst).some(e => e.type === 'damage' || e.type === 'spawnZone' || e.type === 'grabThrow')
+    instanceEffects(inst).some(e => e.type === 'damage' || e.type === 'spawnZone' || e.type === 'grabThrow' || e.type === 'syzygyCommand' || e.type === 'cultivarCommand' || e.type === 'leydenCommand')
     || (!!inst.def.baseDamage && !inst.def.tags.includes('curse'))
     || (!!inst.def.baseDamage && instanceMods(inst).some(m => (m.stat === 'hexBlast' || m.stat === 'curseRupture') && m.value > 0))
     || hostSockets(inst).some(s => s.def !== asking
@@ -7258,6 +7451,37 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   telluricConstruct: inst => inst.def.telluric?.kind === 'terrella',
   /** Player-bridled Caparison war-steed or howdah-colossus summons (SkillDef.caparison.kind === 'steed'). */
   caparisonSteed: inst => inst.def.caparison?.kind === 'steed',
+  /** Horological Armillary Escapement constructs (SkillDef.syzygy.kind === 'orrery'). */
+  syzygyOrrery: inst => inst.def.syzygy?.kind === 'orrery',
+  /** Native or Escapement-bridged Syzygy pendulum arts. */
+  syzygy: (inst, _param, asking) =>
+    !!instanceSyzygy(inst)
+    || inst.def.tags.includes('syzygy')
+    || instanceEffects(inst).some(e => e.type === 'syzygyCommand')
+    || hostSockets(inst).some(s => s.def !== asking && !!s.def.grantsTags?.includes('syzygy')),
+  /** Multi-stage Cultivar flora constructs (`bulb` / `espalier` / `censer`). */
+  cultivarFlora: inst =>
+    !!inst.def.cultivar && ['bulb', 'espalier', 'censer'].includes(inst.def.cultivar.kind),
+  /** Native or Rhizome-bridged Cultivar botanical arts. */
+  cultivar: (inst, _param, asking) =>
+    !!instanceCultivar(inst)
+    || inst.def.tags.includes('cultivar')
+    || instanceEffects(inst).some(e => e.type === 'cultivarCommand')
+    || hostSockets(inst).some(s => s.def !== asking && !!s.def.grantsTags?.includes('cultivar')),
+  /** Deployable Leyden Catch-Bell constructs (`bell`). */
+  leydenBell: inst => !!inst.def.leyden && inst.def.leyden.kind === 'bell',
+  /** Native or Conduit-bridged Leyden-Aegis arts. */
+  leyden: (inst, _param, asking) =>
+    !!instanceLeyden(inst)
+    || inst.def.tags.includes('leyden')
+    || instanceEffects(inst).some(e => e.type === 'leydenCommand')
+    || hostSockets(inst).some(s => s.def !== asking && !!s.def.grantsTags?.includes('leyden')),
+  /** Close-quarters sweeps, novas, cones, lunges, or guard stances able to host Vortex Guard-Rim projectile catching. */
+  leydenCatchHost: inst => {
+    const d = instanceDelivery(inst);
+    return ['melee', 'nova', 'dash', 'leap', 'cone'].includes(d.type)
+      || instanceCastMode(inst) === 'guard';
+  },
   /** Direct spatial offensive arts that can originate from an active Armature via Ventriloquist's Rig. */
   armatureProjectable: inst => {
     const d = instanceDelivery(inst);
@@ -7347,6 +7571,8 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
       return true;
     };
     return attackSequenceStatuses(inst).some(qualifies) || [...inst.def.effects, ...(inst.def.castSequence?.effects ?? [])].some(e => e.type === 'status' && qualifies(e.status))
+      || ((!!instanceCultivar(inst) || instanceEffects(inst).some(e => e.type === 'cultivarCommand' && e.mode !== 'consume_pollination')) && qualifies('spore_pollinated'))
+      || ((!!instanceLeyden(inst) || instanceEffects(inst).some(e => e.type === 'leydenCommand' && e.mode !== 'implode_battery')) && qualifies('aegis_sheared'))
       || hostSockets(inst).some(s => [...s.def.mods, ...(s.def.perLevel ?? [])]
         .some(m => (m.stat.startsWith('apply_') && qualifies(m.stat.slice(6)))
           || (m.stat === 'dipolarOnHit' && m.value > 0 && (qualifies('boreal_pole') || qualifies('austral_pole')))));
@@ -7604,6 +7830,8 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
         return !others.some(s => s.def.trail !== undefined);
       case 'aim':
         return !others.some(s => s.def.aim !== undefined);
+      case 'ultimateGauge':
+        return !inst.def.gauge && !others.some(s => s.def.ultimateGauge !== undefined);
       default:
         return true;
     }
@@ -8264,13 +8492,17 @@ function computeInstanceMods(inst: SkillInstance): Modifier[] {
   const out: Modifier[] = instanceInnateMods(inst);
   // Lane-routed: only host-serving gems shape this cast's numbers...
   // THE FORWARD PRICE (2026-07-22): a construct-forwarded copy folds its
-  // numeric values ×forwardScale (overrides pass whole — a scaled override
-  // is a corrupted one; the malus-totality precedent).
+  // numeric values ×forwardScale (overrides and discrete mode-flag stats pass
+  // whole — scaling an enum/bitmask flag like verdantGraft or escapementBridge
+  // by 0.7 would corrupt its mode branch).
+  const IDENTITY_FORWARD_STATS: ReadonlySet<string> = new Set([
+    'verdantGraft', 'escapementBridge', 'dipolarOnHit', 'armatureOrigin', 'leydenBridge',
+  ]);
   const serving = hostSockets(inst);
   for (const socket of serving) {
     const fs = socket.forwardScale ?? 1;
     for (const m of socket.def.mods) {
-      out.push(fs === 1 || m.kind === 'override' ? m : { ...m, value: m.value * fs });
+      out.push(fs === 1 || m.kind === 'override' || IDENTITY_FORWARD_STATS.has(m.stat) ? m : { ...m, value: m.value * fs });
     }
     // THE SUPPORT BASE's rolled mods (engine/supportbase.ts — the
     // Multistrike shape): the CUT's own numbers join the fold under the
@@ -8505,9 +8737,11 @@ export function skillCooldownSeconds(
   caster: { sheet: { get(stat: string, tags?: Set<SkillTag>, extra?: Modifier[]): number } },
   inst: SkillInstance, base = inst.def.cooldown,
 ): number {
+  const ug = !inst.def.gauge ? socketSpec(inst, 'ultimateGauge') : undefined;
+  const effectiveBase = ug && !ug.cooldownPer ? 0 : base;
   const tags = skillContextTags(inst);
   const extra = instanceMods(inst);
-  const cdBase = (guardArtsOf(inst)?.absorb?.cooldown ?? base) + caster.sheet.get('addedCooldown', tags, extra);
+  const cdBase = (guardArtsOf(inst)?.absorb?.cooldown ?? effectiveBase) + caster.sheet.get('addedCooldown', tags, extra);
   if (cdBase <= 0) return 0;
   return cdBase / Math.max(0.1,
     caster.sheet.get('cooldownRecovery', tags, extra) / caster.sheet.get('cooldownRecovery'));

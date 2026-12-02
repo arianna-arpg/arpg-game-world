@@ -3775,6 +3775,42 @@ export function validateContent(): void {
             warn(`${at}/${n.id}: invalid caparisonCommand override values`);
           }
         }
+        if (n.over?.syzygy && !def.syzygy) {
+          warn(`${at}/${n.id}: syzygy overrides on a syzygy-less skill — resolve inert`);
+        }
+        if (n.over?.syzygyCommand) {
+          if (!def.effects.some(fx => fx.type === 'syzygyCommand')) {
+            warn(`${at}/${n.id}: syzygyCommand override on a skill without syzygyCommand — resolves inert`);
+          }
+          const sc = n.over.syzygyCommand;
+          if (!Number.isFinite(sc.range) || sc.range <= 0 || !Number.isFinite(sc.damageScale) || sc.damageScale <= 0 || !Number.isFinite(sc.burstRadius) || sc.burstRadius <= 0) {
+            warn(`${at}/${n.id}: invalid syzygyCommand override values`);
+          }
+        }
+        if (n.over?.cultivar && !def.cultivar) {
+          warn(`${at}/${n.id}: cultivar overrides on a cultivar-less skill — resolve inert`);
+        }
+        if (n.over?.cultivarCommand) {
+          if (!def.effects.some(fx => fx.type === 'cultivarCommand')) {
+            warn(`${at}/${n.id}: cultivarCommand override on a skill without cultivarCommand — resolves inert`);
+          }
+          const cc2 = n.over.cultivarCommand;
+          if (!Number.isFinite(cc2.range) || cc2.range <= 0 || !Number.isFinite(cc2.damageScale) || cc2.damageScale <= 0 || !Number.isFinite(cc2.burstRadius) || cc2.burstRadius <= 0) {
+            warn(`${at}/${n.id}: invalid cultivarCommand override values`);
+          }
+        }
+        if (n.over?.leyden && !def.leyden) {
+          warn(`${at}/${n.id}: leyden overrides on a leyden-less skill — resolve inert`);
+        }
+        if (n.over?.leydenCommand) {
+          if (!def.effects.some(fx => fx.type === 'leydenCommand')) {
+            warn(`${at}/${n.id}: leydenCommand override on a skill without leydenCommand — resolves inert`);
+          }
+          const lc = n.over.leydenCommand;
+          if (!Number.isFinite(lc.range) || lc.range <= 0 || !Number.isFinite(lc.damageScale) || lc.damageScale <= 0 || !Number.isFinite(lc.burstRadius) || lc.burstRadius <= 0) {
+            warn(`${at}/${n.id}: invalid leydenCommand override values`);
+          }
+        }
         for (const m of n.mods ?? []) {
           if (!STAT_DEFS[m.stat]) warn(`${at}/${n.id}: mod references unknown stat '${m.stat}'`);
         }

@@ -30,6 +30,9 @@ import { OPTIC_TREES } from './opticTrees';
 import { ARMATURE_TREES } from './armatureTrees';
 import { TELLURIC_TREES } from './telluricTrees';
 import { CAPARISON_TREES } from './caparisonTrees';
+import { SYZYGY_TREES } from './syzygyTrees';
+import { CULTIVAR_TREES } from './cultivarTrees';
+import { LEYDEN_TREES } from './leydenTrees';
 import { NECROMANCER_SACRAMENTS } from './necromancerSacraments';
 import { NECROMANCER_RITES } from './necromancerRites';
 // ---------------------------------------------------------------------------
@@ -16265,6 +16268,519 @@ export const SKILLS: Record<string, SkillDef> = {
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cooldownRecovery', 'increased', 0.04)] },
   },
 
+  // --- SCALES OF THE SYZYGY (Horological Duality & Eclipse Equilibrium) -------
+
+  heliacal_vesper: {
+    tree: SYZYGY_TREES.heliacal_vesper,
+    id: 'heliacal_vesper', name: 'Heliacal Ray',
+    description: "Fires a piercing perihelion solar lance that sears enemies with fire and lightning, detonates on final impact, and swings your Syzygy Pendulum +38 toward Solar Corona. Casting from Lunar (< 0) territory amplifies damage via Counterweight Rebound and unleashes an Equinox Transit shockwave upon crossing 0.",
+    tags: ['spell', 'projectile', 'aoe', 'fire', 'lightning', 'syzygy'], color: '#ffbe58',
+    manaCost: 11, cooldown: 0, useTime: 0.42,
+    baseDamage: { fire: [14, 22], lightning: [10, 17] },
+    delivery: {
+      type: 'projectile', speed: 760, pierce: 4, radius: 14, range: 520,
+      shape: 'line', explode: { radius: 52, damageScale: 0.45 },
+    },
+    syzygy: { kind: 'ray', aspect: 'solar', swing: 38 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'burn', chance: 0.35, magnitude: 0.4 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Collimated Albedo', mods: [mod('pierceCount', 'flat', 1), mod('projectileSpeed', 'increased', 0.2)] },
+      { level: 22, label: 'Perihelion Counterweight', mods: [mod('syzygyGain', 'increased', 0.24), mod('counterweightBonus', 'flat', 0.2)] },
+      { level: 26, label: 'Solar Prominence', mods: [mod('equinoxBurst', 'increased', 0.28), mod('aoeRadius', 'increased', 0.2)] },
+    ],
+    requirements: { intelligence: 10, wisdom: 6 },
+    minDropLevel: 2,
+    ai: { range: 440, weight: 2.1, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('syzygyGain', 'increased', 0.03)] },
+  },
+
+  umbral_crescent: {
+    tree: SYZYGY_TREES.umbral_crescent,
+    id: 'umbral_crescent', name: 'Nocturnal Crescent',
+    description: "Hurls a curved aphelion moon-sickle that pierces all enemies in its path, etches Penumbra Marked, and curves back to your hand while swinging your Syzygy Pendulum −38 toward Umbral Totality. Casting from Solar (> 0) territory rebounds with amplified damage and triggers an Equinox Transit across 0.",
+    tags: ['spell', 'projectile', 'cold', 'chaos', 'syzygy'], color: '#8ec4ff',
+    manaCost: 11, cooldown: 0, useTime: 0.44,
+    baseDamage: { cold: [13, 21], chaos: [11, 18] },
+    delivery: {
+      type: 'projectile', speed: 610, pierce: 99, radius: 20, range: 420,
+      shape: 'arc', returns: 'caster',
+    },
+    syzygy: { kind: 'crescent', aspect: 'lunar', swing: 38 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'penumbra_marked', chance: 0.65 },
+      { type: 'status', status: 'chill', chance: 0.45 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Silvered Apogee', mods: [mod('projectileSpeed', 'increased', 0.22), mod('apply_penumbra_marked', 'flat', 0.2)] },
+      { level: 22, label: 'Umbral Undertow', mods: [mod('syzygyGain', 'increased', 0.24), mod('counterweightBonus', 'flat', 0.2)] },
+      { level: 26, label: 'Deep Penumbra', mods: [mod('damage', 'increased', 0.24, ['vs:penumbraMarked']), mod('totalityDuration', 'increased', 0.25)] },
+    ],
+    requirements: { intelligence: 8, willpower: 8 },
+    minDropLevel: 2,
+    ai: { range: 390, weight: 2.0, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('syzygyGain', 'increased', 0.03)] },
+  },
+
+  equinox_vespers: {
+    tree: SYZYGY_TREES.equinox_vespers,
+    id: 'equinox_vespers', name: 'Equinox Vespers',
+    description: "Calls down an adaptive celestial alignment at the target point that automatically opposes your current Syzygy needle (±44 swing) to rebound across the Meridian. During Syzygy Totality, manifests both its Solar and Lunar rings in twin succession.",
+    tags: ['spell', 'aoe', 'fire', 'cold', 'syzygy'], color: '#ffd98a',
+    manaCost: 14, cooldown: 0, useTime: 0.48,
+    baseDamage: { fire: [15, 24], cold: [15, 24] },
+    delivery: { type: 'ground', radius: 94, castRange: 420, delay: 0.14 },
+    syzygy: { kind: 'vespers', aspect: 'equinox', swing: 44, dualEchoScale: 0.68 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'penumbra_marked', chance: 0.5 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Calibrated Equator', mods: [mod('aoeRadius', 'increased', 0.2), mod('equinoxBurst', 'increased', 0.22)] },
+      { level: 22, label: 'Twin Horizon', mods: [mod('syzygyGain', 'increased', 0.24), mod('totalityDuration', 'increased', 0.25)] },
+      { level: 26, label: 'Vesper Convergence', mods: [mod('counterweightBonus', 'flat', 0.24), mod('castSpeed', 'increased', 0.16)] },
+    ],
+    requirements: { intelligence: 8, wisdom: 8 },
+    minDropLevel: 4,
+    ai: { range: 380, weight: 2.0, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('equinoxBurst', 'increased', 0.035)] },
+  },
+
+  armillary_escapement: {
+    tree: SYZYGY_TREES.armillary_escapement,
+    id: 'armillary_escapement', name: 'Armillary Escapement',
+    description: "Deploys a brass-and-moonstone horological orrery (up to 2 active) that alternates Solar and Lunar shockwaves, feeds gentle opposing counterweight ticks to your pendulum, and fires a Synchronized Meridian Beam at nearby foes every time you cross 0 or ignite Syzygy Totality.",
+    tags: ['spell', 'construct', 'totem', 'aoe', 'lightning', 'cold', 'syzygy'], color: '#e6c878',
+    manaCost: 16, cooldown: 2.2, useTime: 0.36,
+    baseDamage: { lightning: [13, 21], cold: [13, 21] },
+    delivery: {
+      type: 'construct', kind: 'relic', look: 'device_armillary_escapement',
+      aims: false, invulnerable: true, life: 110,
+      maxActive: 2, duration: 14, range: 280, placeRange: 340, interval: 1.1,
+    },
+    meta: { skillId: 'syzygy_culmination', label: 'Culmination' },
+    syzygy: {
+      kind: 'orrery', aspect: 'alternate', swing: 22,
+      orreryInterval: 1.1, orreryScale: 0.56, orreryRadius: 145,
+      orreryFeed: 8, syncBeamScale: 0.76, maxOrreries: 2,
+    },
+    effects: [
+      { type: 'damage' },
+    ],
+    thresholds: [
+      { level: 12, label: 'Oiled Escapement Train', mods: [mod('constructCastRate', 'increased', 0.24), mod('effectDuration', 'increased', 0.2)] },
+      { level: 22, label: 'Meridian Triangulation', mods: [mod('syzygyGain', 'increased', 0.24), mod('equinoxBurst', 'increased', 0.25)] },
+      { level: 26, label: 'Grand Observatory', mods: [mod('aoeRadius', 'increased', 0.22), mod('damage', 'increased', 0.22, ['vs:penumbraMarked'])] },
+    ],
+    requirements: { intelligence: 9, finesse: 7 },
+    minDropLevel: 4,
+    ai: { range: 300, weight: 1.8, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('syzygyGain', 'increased', 0.03)] },
+  },
+
+  meridian_sunder: {
+    tree: SYZYGY_TREES.meridian_sunder,
+    id: 'meridian_sunder', name: 'Perihelion Cleave',
+    description: "Cleaves a wide horological halberd arc that alternates between Solar (+42) and Lunar (−42) swings on consecutive strikes, naturally rebounding across 0 every second blow to unleash Equinox Transits at close quarters.",
+    tags: ['attack', 'melee', 'aoe', 'physical', 'fire', 'cold', 'syzygy'], color: '#f0b868',
+    manaCost: 9, cooldown: 0, useTime: 0.44,
+    baseDamage: { physical: [14, 22], fire: [8, 13], cold: [8, 13] },
+    delivery: { type: 'melee', range: 108, arcDeg: 145 },
+    syzygy: { kind: 'blade', aspect: 'alternate', swing: 42, reboundScale: 1.2 },
+    effects: [
+      { type: 'damage' },
+    ],
+    thresholds: [
+      { level: 12, label: 'Balanced Pendulum Haft', mods: [mod('attackSpeed', 'increased', 0.18), mod('meleeReach', 'flat', 14)] },
+      { level: 22, label: 'Counterpoised Edge', mods: [mod('syzygyGain', 'increased', 0.24), mod('counterweightBonus', 'flat', 0.22)] },
+      { level: 26, label: 'Equinox Guillotine', mods: [mod('equinoxBurst', 'increased', 0.28), mod('critMulti', 'flat', 0.25)] },
+    ],
+    requirements: { strength: 8, dexterity: 8 },
+    minDropLevel: 2,
+    ai: { range: 104, weight: 2.2, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('syzygyGain', 'increased', 0.03)] },
+  },
+
+  syzygy_culmination: {
+    tree: SYZYGY_TREES.syzygy_culmination,
+    id: 'syzygy_culmination', name: 'Grand Culmination',
+    description: "Snaps your Syzygy Pendulum violently across the Meridian (needle → −needle), detonating a celestial Culmination blast scaled by your live needle excursion plus an immediate Equinox Transit. Snapping from deep excursion (|needle| ≥ 72) instantly ignites Syzygy Totality.",
+    tags: ['spell', 'aoe', 'fire', 'chaos', 'syzygy'], color: '#ffcf7c',
+    manaCost: 15, cooldown: 4.5, useTime: 0.24,
+    baseDamage: { fire: [16, 26], chaos: [16, 26] },
+    delivery: { type: 'self' },
+    effects: [
+      { type: 'damage' },
+      { type: 'syzygyCommand', mode: 'culminate', range: 380, damageScale: 1.48, burstRadius: 116, minEquivalentNeedle: 30 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Hair-Spring Release', mods: [mod('cooldownRecovery', 'increased', 0.25)] },
+      { level: 22, label: 'Cataclysmic Snap', mods: [mod('syzygyGain', 'increased', 0.25), mod('equinoxBurst', 'increased', 0.25)] },
+      { level: 26, label: 'Sovereign Totality', mods: [mod('totalityDuration', 'increased', 0.3), mod('aoeRadius', 'increased', 0.22)] },
+    ],
+    requirements: { wisdom: 9, willpower: 7 },
+    minDropLevel: 5,
+    ai: { range: 320, weight: 1.9, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cooldownRecovery', 'increased', 0.04)] },
+  },
+
+  // --- GLASSHOUSES OF THE CULTIVAR (Alchemical Arboriculture & Scion Grafting) ---
+
+  rootstock_bulb: {
+    tree: CULTIVAR_TREES.rootstock_bulb,
+    id: 'rootstock_bulb', name: 'Rootstock Bulb',
+    description: "Plants a hardy alchemical rootstock (up to 3 active) that matures through Sprout, Sapling, and Canopy stages while pulsing thorny shockwaves and dusting Spore-Pollinated. Touching a Bulb with any Fire, Cold, Lightning, or Chaos working grafts it into a specialized Pyre-Briar, Rime-Calyx, Fulgur-Bough, or Carrion-Pitcher Scion!",
+    tags: ['spell', 'construct', 'totem', 'aoe', 'physical', 'cultivar'], color: '#84d86a',
+    manaCost: 14, cooldown: 1.8, useTime: 0.34,
+    baseDamage: { physical: [14, 22] },
+    delivery: {
+      type: 'construct', kind: 'relic', look: 'device_rootstock_bulb',
+      aims: false, invulnerable: true, life: 115,
+      maxActive: 3, duration: 15, range: 260, placeRange: 360, interval: 1.05,
+    },
+    meta: { skillId: 'pruning_shears', label: 'Harvest' },
+    cultivar: {
+      kind: 'bulb', pulseInterval: 1.05, pulseScale: 0.62,
+      canopyBaseRadius: 138, maxCultivars: 3,
+    },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'spore_pollinated', chance: 0.75 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Warmed Loam-Bed', mods: [mod('cultivarGrowth', 'increased', 0.25), mod('effectDuration', 'increased', 0.2)] },
+      { level: 22, label: 'Grafted Cambium', mods: [mod('cultivarGain', 'increased', 0.24), mod('scionPotency', 'increased', 0.25)] },
+      { level: 26, label: 'Sovereign Conservatory', mods: [mod('canopyRadius', 'increased', 0.22), mod('damage', 'increased', 0.22, ['vs:pollinated'])] },
+    ],
+    requirements: { intelligence: 8, wisdom: 8 },
+    minDropLevel: 2,
+    ai: { range: 300, weight: 2.0, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cultivarGain', 'increased', 0.03)] },
+  },
+
+  espalier_briar: {
+    tree: CULTIVAR_TREES.espalier_briar,
+    id: 'espalier_briar', name: 'Espalier Briar',
+    description: "Plants a trellised cinder-thorn stock (up to 2 active) that weaves searing razor-vine tethers between sibling Cultivars while pulsing briar novas and dusting Spore-Pollinated. Brushing stocks with friendly skills accelerates maturation to Canopy.",
+    tags: ['spell', 'construct', 'totem', 'tether', 'aoe', 'physical', 'fire', 'cultivar'], color: '#e88246',
+    manaCost: 16, cooldown: 2.2, useTime: 0.36,
+    baseDamage: { physical: [10, 16], fire: [10, 16] },
+    delivery: {
+      type: 'construct', kind: 'relic', look: 'device_espalier_briar',
+      aims: false, invulnerable: true, life: 120,
+      maxActive: 2, duration: 15, range: 280, placeRange: 350, interval: 1.15,
+    },
+    meta: { skillId: 'pruning_shears', label: 'Harvest' },
+    cultivar: {
+      kind: 'espalier', initialStrain: 'pyre_thorn', pulseInterval: 1.15,
+      pulseScale: 0.56, canopyBaseRadius: 132, maxCultivars: 2, vineScale: 0.68,
+    },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'burn', chance: 0.4, magnitude: 0.35 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Braided Cane-Ties', mods: [mod('tetherDamage', 'increased', 0.25), mod('tetherWidth', 'increased', 0.18)] },
+      { level: 22, label: 'Pyre-Grafted Stock', mods: [mod('cultivarGain', 'increased', 0.24), mod('scionPotency', 'increased', 0.24)] },
+      { level: 26, label: 'Living Cheval-de-Frise', mods: [mod('canopyRadius', 'increased', 0.24), mod('cultivarGrowth', 'increased', 0.25)] },
+    ],
+    requirements: { intelligence: 9, willpower: 7 },
+    minDropLevel: 3,
+    ai: { range: 300, weight: 1.9, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cultivarGain', 'increased', 0.03)] },
+  },
+
+  nectar_censer: {
+    tree: CULTIVAR_TREES.nectar_censer,
+    id: 'nectar_censer', name: 'Dew-Bell Censer',
+    description: "Plants a luminous frost-bell calyx (up to 2 active) whose alchemical canopy mists chill and pollinate enemies while restoring Life and Ward to allies standing beneath its boughs. Evolves its mist and matures faster when nourished by friendly workings.",
+    tags: ['spell', 'construct', 'totem', 'aoe', 'heal', 'cold', 'chaos', 'cultivar'], color: '#78d8d0',
+    manaCost: 16, cooldown: 2.4, useTime: 0.38,
+    baseDamage: { cold: [11, 18], chaos: [9, 15] },
+    delivery: {
+      type: 'construct', kind: 'relic', look: 'device_nectar_censer',
+      aims: false, invulnerable: true, life: 120,
+      maxActive: 2, duration: 15, range: 280, placeRange: 350, interval: 1.15,
+    },
+    meta: { skillId: 'pruning_shears', label: 'Harvest' },
+    cultivar: {
+      kind: 'censer', initialStrain: 'rime_calyx', pulseInterval: 1.15,
+      pulseScale: 0.52, canopyBaseRadius: 148, maxCultivars: 2, mendAmount: 14,
+    },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'chill', chance: 0.45 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Condensing Calyx', mods: [mod('healPower', 'increased', 0.24), mod('constructCastRate', 'increased', 0.2)] },
+      { level: 22, label: 'Alchemical Nectar', mods: [mod('cultivarGain', 'increased', 0.24), mod('scionPotency', 'increased', 0.24)] },
+      { level: 26, label: 'Orchidarium Sanctuary', mods: [mod('canopyRadius', 'increased', 0.24), mod('wardGain', 'increased', 0.2)] },
+    ],
+    requirements: { wisdom: 10, willpower: 6 },
+    minDropLevel: 4,
+    ai: { range: 280, weight: 1.8, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cultivarGain', 'increased', 0.03)] },
+  },
+
+  seed_volley: {
+    tree: CULTIVAR_TREES.seed_volley,
+    id: 'seed_volley', name: 'Dehiscent Seed-Volley',
+    description: "Looses a pressurized fan of 3 barbed seed-husks that burst on impact, dusting Spore-Pollinated, nourishing any friendly Cultivar along their flight path, and germinating a short-lived Wild Radicle bulb at the primary impact site.",
+    tags: ['attack', 'projectile', 'aoe', 'physical', 'cultivar'], color: '#9cd864',
+    manaCost: 10, cooldown: 0, useTime: 0.42,
+    baseDamage: { physical: [11, 18] },
+    delivery: {
+      type: 'projectile', speed: 640, radius: 7, range: 430, count: 3, spreadDeg: 18,
+      explode: { radius: 46, damageScale: 0.45 },
+    },
+    cultivar: {
+      kind: 'seedshot', sproutDuration: 6.5, maxCultivars: 2,
+      pulseInterval: 1.15, pulseScale: 0.48, canopyBaseRadius: 118,
+    },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'spore_pollinated', chance: 0.55 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Spring-Loaded Pod', mods: [mod('projectileSpeed', 'increased', 0.24), mod('apply_spore_pollinated', 'flat', 0.2)] },
+      { level: 22, label: 'Grafted Seed-Stock', mods: [mod('cultivarGain', 'increased', 0.22), mod('projectileCount', 'flat', 1)] },
+      { level: 26, label: 'Explosive Dehiscence', mods: [mod('aoeRadius', 'increased', 0.22), mod('damage', 'increased', 0.24, ['vs:pollinated'])] },
+    ],
+    requirements: { dexterity: 10, finesse: 6 },
+    minDropLevel: 2,
+    ai: { range: 390, weight: 2.2, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cultivarGain', 'increased', 0.03)] },
+  },
+
+  cambium_lash: {
+    tree: CULTIVAR_TREES.cambium_lash,
+    id: 'cambium_lash', name: 'Cambium Lash',
+    description: "Sweeps a wide living-briar whip across enemies in front of you, dusting Spore-Pollinated, nourishing every friendly Cultivar within 280 range, and commanding every mature Sapling or Canopy Cultivar to lash nearby foes with a Synchronized Briar Snap.",
+    tags: ['attack', 'melee', 'aoe', 'physical', 'chaos', 'cultivar'], color: '#a8d86c',
+    manaCost: 9, cooldown: 0, useTime: 0.44,
+    baseDamage: { physical: [15, 24], chaos: [8, 13] },
+    delivery: { type: 'melee', range: 112, arcDeg: 140 },
+    cultivar: { kind: 'lash', lashCommandRange: 280, syncSnapScale: 0.66 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'spore_pollinated', chance: 0.65 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Braided Phloem-Cord', mods: [mod('attackSpeed', 'increased', 0.18), mod('meleeReach', 'increased', 0.16)] },
+      { level: 22, label: 'Symbiotic Scourge', mods: [mod('cultivarGain', 'increased', 0.24), mod('cultivarGrowth', 'increased', 0.25)] },
+      { level: 26, label: 'Thorned Harvester', mods: [mod('damage', 'more', 0.15, ['vs:pollinated']), mod('scionPotency', 'increased', 0.22)] },
+    ],
+    requirements: { strength: 9, prowess: 7 },
+    minDropLevel: 2,
+    ai: { range: 106, weight: 2.2, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cultivarGain', 'increased', 0.03)] },
+  },
+
+  pruning_shears: {
+    tree: CULTIVAR_TREES.pruning_shears,
+    id: 'pruning_shears', name: 'Sovereign Harvest',
+    description: "Snaps alchemical secateurs to detonate Harvest Overbloom shockwaves around yourself and every active Cultivar you own (scaled by each specimen's live Growth Stage and Elemental Scion), instantly ascending all standing Cultivars to Stage 3 Canopy and granting you Verdant Canopy haste.",
+    tags: ['spell', 'aoe', 'physical', 'fire', 'cold', 'cultivar'], color: '#bde86e',
+    manaCost: 15, cooldown: 4.5, useTime: 0.24,
+    baseDamage: { physical: [14, 22], fire: [10, 16], cold: [10, 16] },
+    delivery: { type: 'self' },
+    effects: [
+      { type: 'damage' },
+      { type: 'cultivarCommand', mode: 'harvest', range: 400, damageScale: 1.42, burstRadius: 118 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Tempered Secateurs', mods: [mod('cooldownRecovery', 'increased', 0.25)] },
+      { level: 22, label: 'Bountiful Overbloom', mods: [mod('cultivarGain', 'increased', 0.25), mod('scionPotency', 'increased', 0.25)] },
+      { level: 26, label: 'Master Arborist', mods: [mod('canopyRadius', 'increased', 0.24), mod('aoeRadius', 'increased', 0.2)] },
+    ],
+    requirements: { intelligence: 9, wisdom: 7 },
+    minDropLevel: 5,
+    ai: { range: 320, weight: 1.9, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cooldownRecovery', 'increased', 0.04)] },
+  },
+
+  // --- VESSELS OF THE LEYDEN-AEGIS (Projectile-Catching & Kinetic Re-Firing) ---
+
+  vortex_palm: {
+    tree: LEYDEN_TREES.vortex_palm,
+    id: 'vortex_palm', name: 'Vortex Palm',
+    description: "Sweeps a vacuum-eddying open palm across foes in front of you, physically catching and dissolving enemy projectiles within its arc into your orbiting Leyden Battery (attuning the battery to their element), shearing enemies with Aegis-Sheared, and inducting +1 guaranteed Leyden Charge.",
+    tags: ['attack', 'melee', 'aoe', 'physical', 'lightning', 'leyden'], color: '#6ee6ff',
+    manaCost: 8, cooldown: 0, useTime: 0.42,
+    baseDamage: { physical: [15, 23], lightning: [9, 15] },
+    delivery: { type: 'melee', range: 118, arcDeg: 135 },
+    leyden: { kind: 'palm', catchBaseRadius: 142, selfInductCharges: 1, chargesPerCatch: 1 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'aegis_sheared', chance: 0.65 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Vacuum Wrist-Snap', mods: [mod('attackSpeed', 'increased', 0.18), mod('catchRadius', 'increased', 0.2)] },
+      { level: 22, label: 'Leyden Knuckle-Seal', mods: [mod('leydenGain', 'increased', 0.24), mod('reboundPotency', 'increased', 0.22)] },
+      { level: 26, label: 'Siphoning Counter-Arc', mods: [mod('damage', 'more', 0.15, ['vs:aegisSheared']), mod('leydenCap', 'flat', 1)] },
+    ],
+    requirements: { dexterity: 8, prowess: 8 },
+    minDropLevel: 2,
+    ai: { range: 112, weight: 2.2, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('leydenGain', 'increased', 0.03)] },
+  },
+
+  leyden_bell: {
+    tree: LEYDEN_TREES.leyden_bell,
+    id: 'leyden_bell', name: 'Leyden Catch-Bell',
+    description: "Deploys an insulated brass-and-glass Leyden Catch-Bell (up to 2 active) whose vacuum field continuously intercepts and dissolves hostile projectiles in flight—channeling their charges and element into your orbiting Leyden Battery—while pulsing captured-element shockwaves every 1.05s.",
+    tags: ['spell', 'construct', 'totem', 'aoe', 'lightning', 'leyden'], color: '#7cf0ff',
+    manaCost: 15, cooldown: 1.5, useTime: 0.34,
+    baseDamage: { lightning: [16, 26] },
+    delivery: {
+      type: 'construct', kind: 'relic', look: 'device_leyden_bell',
+      aims: false, invulnerable: true, life: 120,
+      maxActive: 2, duration: 11, range: 260, placeRange: 300, interval: 1.05,
+    },
+    meta: { skillId: 'sovereign_discharge', label: 'Discharge' },
+    leyden: {
+      kind: 'bell', catchBaseRadius: 132, pulseInterval: 1.05, pulseScale: 0.72,
+      maxBells: 2, selfInductCharges: 1, chargesPerCatch: 1,
+    },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'aegis_sheared', chance: 0.55 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Polished Tin-Foil', mods: [mod('catchRadius', 'increased', 0.24), mod('effectDuration', 'increased', 0.2)] },
+      { level: 22, label: 'Resonant Collector', mods: [mod('leydenGain', 'increased', 0.24), mod('constructCastRate', 'increased', 0.2)] },
+      { level: 26, label: 'Twin-Jar Relay', mods: [mod('leydenCap', 'flat', 1), mod('reboundPotency', 'increased', 0.22)] },
+    ],
+    requirements: { intelligence: 9, willpower: 7 },
+    minDropLevel: 2,
+    ai: { range: 280, weight: 2.0, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('leydenGain', 'increased', 0.03)] },
+  },
+
+  capacitor_rebound: {
+    tree: LEYDEN_TREES.capacitor_rebound,
+    id: 'capacitor_rebound', name: 'Capacitor Rebound',
+    description: "Manually aims and fires a high-velocity Leyden Bolt, spending up to 5 banked Leyden Charges from your orbiting battery to loose +1 additional supercharged projectile per Charge, gaining +20% more damage per spent Charge and infusing your captured element into every exploding impact.",
+    tags: ['spell', 'projectile', 'aoe', 'lightning', 'physical', 'leyden'], color: '#98f2ff',
+    manaCost: 12, cooldown: 0, useTime: 0.44,
+    baseDamage: { lightning: [14, 23], physical: [9, 14] },
+    delivery: {
+      type: 'projectile', speed: 620, range: 540, radius: 9,
+      count: 1, spreadDeg: 14, pierce: 0,
+      explode: { radius: 48, damageScale: 0.45 },
+    },
+    leyden: { kind: 'rebound', maxSpendCharges: 5, extraProjPerCharge: 1 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'aegis_sheared', chance: 0.55 },
+    ],
+    thresholds: [
+      { level: 12, label: 'High-Velocity Gap', mods: [mod('projectileSpeed', 'increased', 0.24), mod('castSpeed', 'increased', 0.16)] },
+      { level: 22, label: 'Supercharged Discharge', mods: [mod('reboundPotency', 'increased', 0.26), mod('leydenGain', 'increased', 0.22)] },
+      { level: 26, label: 'Overvolted Volley', mods: [mod('damage', 'more', 0.15, ['vs:aegisSheared']), mod('leydenCap', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 9, finesse: 7 },
+    minDropLevel: 2,
+    ai: { range: 460, weight: 2.3, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('leydenGain', 'increased', 0.03)] },
+  },
+
+  spell_sponge_mantle: {
+    tree: LEYDEN_TREES.spell_sponge_mantle,
+    id: 'spell_sponge_mantle', name: 'Spell-Sponge Mantle',
+    description: "Unleashes a galvanic counter-nova and wraps you in a Faraday Spell-Sponge Ward for 4.5s that catches hostile projectiles entering your personal halo, absorbs 22% of incoming hit damage into orbiting Leyden Charges, and inducts +2 Leyden Charges on cast.",
+    tags: ['spell', 'buff', 'aoe', 'duration', 'lightning', 'cold', 'leyden'], color: '#68dcff',
+    manaCost: 16, cooldown: 5.5, useTime: 0.26,
+    baseDamage: { lightning: [16, 25], cold: [11, 18] },
+    delivery: { type: 'nova', radius: 124 },
+    leyden: {
+      kind: 'mantle', catchBaseRadius: 122, wardDuration: 4.5,
+      wardSpongeMitigation: 0.22, selfInductCharges: 2, chargesPerCatch: 1,
+    },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'aegis_sheared', chance: 0.7 },
+      {
+        type: 'buff',
+        id: 'spell_sponge_ward',
+        duration: 4.5,
+        mods: [
+          mod('spongeMitigation', 'flat', 0.22),
+          mod('wardGain', 'increased', 0.18),
+        ],
+      },
+    ],
+    thresholds: [
+      { level: 12, label: 'Braided Copper-Weave', mods: [mod('cooldownRecovery', 'increased', 0.22), mod('catchRadius', 'increased', 0.2)] },
+      { level: 22, label: 'Dielectric Mantle', mods: [mod('leydenGain', 'increased', 0.24), mod('spongeMitigation', 'flat', 0.05)] },
+      { level: 26, label: 'Aegis Reservoir', mods: [mod('leydenCap', 'flat', 1), mod('reboundPotency', 'increased', 0.24)] },
+    ],
+    requirements: { willpower: 9, charisma: 7 },
+    minDropLevel: 3,
+    ai: { range: 130, weight: 2.0, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('leydenGain', 'increased', 0.03)] },
+  },
+
+  recoil_piledriver: {
+    tree: LEYDEN_TREES.recoil_piledriver,
+    id: 'recoil_piledriver', name: 'Recoil Piledriver',
+    description: "Rockets forward on compressed kinetic recoil to slam into enemies; spends up to 5 banked Leyden Charges on arrival to detonate a supercharged Captured-Element Afterblast, or inducts +1 Leyden Charge from dash friction when launched empty.",
+    tags: ['attack', 'movement', 'melee', 'aoe', 'physical', 'fire', 'leyden'], color: '#7ee0ff',
+    manaCost: 13, cooldown: 2.8, useTime: 0.22,
+    baseDamage: { physical: [18, 28], fire: [10, 16] },
+    delivery: { type: 'dash', distance: 210, speed: 740, width: 52 },
+    leyden: { kind: 'slam', maxSpendCharges: 5, slamAfterblastRadius: 112, slamAfterblastScale: 0.34 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'aegis_sheared', chance: 0.7 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Tempered Recoil-Spring', mods: [mod('cooldownRecovery', 'increased', 0.22), mod('aoeRadius', 'increased', 0.16)] },
+      { level: 22, label: 'Overcharged Piston', mods: [mod('reboundPotency', 'increased', 0.26), mod('leydenGain', 'increased', 0.24)] },
+      { level: 26, label: 'Concussive Cash-Out', mods: [mod('damage', 'more', 0.15, ['vs:aegisSheared']), mod('poiseDamage', 'increased', 0.25)] },
+    ],
+    requirements: { strength: 9, fortitude: 7 },
+    minDropLevel: 4,
+    ai: { range: 205, weight: 2.0, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('leydenGain', 'increased', 0.03)] },
+  },
+
+  sovereign_discharge: {
+    tree: LEYDEN_TREES.sovereign_discharge,
+    id: 'sovereign_discharge', name: 'Sovereign Discharge',
+    description: "Surges +2 Leyden Charges into your vessel, ignites Leyden Overdrive, and discharges your orbiting battery alongside every active Leyden Catch-Bell within 420 range in synchronized shockwaves and supercharged Captured-Element volleys.",
+    tags: ['spell', 'aoe', 'buff', 'lightning', 'fire', 'cold', 'leyden'], color: '#aef8ff',
+    manaCost: 16, cooldown: 4.8, useTime: 0.24,
+    baseDamage: { lightning: [15, 24], fire: [9, 15], cold: [9, 15] },
+    delivery: { type: 'self' },
+    effects: [
+      { type: 'damage' },
+      { type: 'leydenCommand', mode: 'volley_refire', range: 420, damageScale: 1.38, burstRadius: 120, volleyCount: 4 },
+      {
+        type: 'buff',
+        id: 'leyden_overdrive',
+        duration: 5.0,
+        mods: [
+          mod('attackSpeed', 'increased', 0.16),
+          mod('castSpeed', 'increased', 0.16),
+          mod('moveSpeed', 'increased', 0.12),
+          mod('reboundPotency', 'increased', 0.18),
+        ],
+      },
+    ],
+    thresholds: [
+      { level: 12, label: 'Grounded Spark-Switch', mods: [mod('cooldownRecovery', 'increased', 0.25)] },
+      { level: 22, label: 'Grand Capacitor', mods: [mod('leydenGain', 'increased', 0.25), mod('reboundPotency', 'increased', 0.25)] },
+      { level: 26, label: 'Sovereign Arc-Bus', mods: [mod('leydenCap', 'flat', 1), mod('aoeRadius', 'increased', 0.22)] },
+    ],
+    requirements: { intelligence: 9, willpower: 8 },
+    minDropLevel: 5,
+    ai: { range: 340, weight: 1.9, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cooldownRecovery', 'increased', 0.04)] },
+  },
 
   // THE ULTIMATE ARTS (data/ultimates.ts → engine/ultimates.ts): super
   // skills on super cooldowns wearing THE EYECATCH. Absorbed inside the
@@ -16343,6 +16859,30 @@ for (const def of Object.values(SKILLS)) {
 for (const def of Object.values(SKILLS)) {
   const isCaparison = !!def.caparison || def.effects.some(fx => fx.type === 'caparisonCommand');
   if (isCaparison && !def.tags.includes('caparison')) def.tags.push('caparison');
+}
+
+// THE SYZYGY PENDULUM CAPABILITY FOLD: every skill carrying a SyzygySpec or syzygyCommand
+// effect IS 'syzygy'-capable by construction so syzygy-scoped inscriptions, affixes, and
+// passives gate cleanly.
+for (const def of Object.values(SKILLS)) {
+  const isSyzygy = !!def.syzygy || def.effects.some(fx => fx.type === 'syzygyCommand');
+  if (isSyzygy && !def.tags.includes('syzygy')) def.tags.push('syzygy');
+}
+
+// THE CULTIVAR FLORA CAPABILITY FOLD: every skill carrying a CultivarSpec or cultivarCommand
+// effect IS 'cultivar'-capable by construction so cultivar-scoped inscriptions, affixes, and
+// passives gate cleanly.
+for (const def of Object.values(SKILLS)) {
+  const isCultivar = !!def.cultivar || def.effects.some(fx => fx.type === 'cultivarCommand');
+  if (isCultivar && !def.tags.includes('cultivar')) def.tags.push('cultivar');
+}
+
+// THE LEYDEN-AEGIS CAPABILITY FOLD: every skill carrying a LeydenSpec or leydenCommand
+// effect IS 'leyden'-capable by construction so leyden-scoped inscriptions, affixes, and
+// passives gate cleanly.
+for (const def of Object.values(SKILLS)) {
+  const isLeyden = !!def.leyden || def.effects.some(fx => fx.type === 'leydenCommand');
+  if (isLeyden && !def.tags.includes('leyden')) def.tags.push('leyden');
 }
 
 for (const def of Object.values(SKILLS)) {

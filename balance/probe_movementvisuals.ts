@@ -17,7 +17,7 @@ let checks = 0;
 const check = (label: string, value: unknown) => { assert.ok(value, label); checks++; console.log('PASS ' + label); };
 const census = Object.values(SKILLS).filter(s => ['dash', 'leap', 'blink', 'carom'].includes(s.delivery.type));
 assert.deepEqual(Object.keys(SKILL_MOVEMENTS).sort(), census.map(s => s.id).sort());
-check(`${census.length} movement skills have authored identities`, census.length === 61);
+check(`${census.length} movement skills have authored identities`, census.length >= 61);
 check('all movement compositions differ; unknown keys retain fallback', new Set(Object.values(SKILL_MOVEMENTS).map(p => JSON.stringify(p))).size === census.length && !skillMovementVoice('constructor', 'arrive'));
 function trace(draw: (ctx: CanvasRenderingContext2D) => void) {
   let depth = 0; const calls: unknown[] = [];

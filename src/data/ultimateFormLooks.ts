@@ -38,5 +38,11 @@ export function ultimateFormLooks(looks: Readonly<Record<string, LookDef>>): Rec
         {kind:'featherWings',x:-.02,rot:.53,scale:.82,role:'bone'}, {kind:'robe',scale:.76},
         {kind:'sword',x:.46,y:.29,scale:1.21,role:'glow'}, {kind:'crown',x:.22,scale:.81,role:'metal'}],
     },
+    ult_sanctus_sentinel: dress('sentinel',
+      {kind:'votiveWing', x:-.35, scale:1.05, mirror:true, role:'metal'}, {kind:'halo', x:.25, scale:.68, role:'glow'}),
+    ult_ossuary_warden: dress('golem_bone_assembled',
+      {kind:'quarriedBlock', x:-.22, scale:.72, role:'base'}, {kind:'shield', x:.42, y:-.58, scale:.78, role:'metal'}),
+    ult_verdant_hart: dress('caparison_destrier',
+      {kind:'antlers', x:.48, scale:1.28, role:'wood'}, {kind:'fronds', x:-.32, scale:.92, params:{n:5}}),
   };
 }

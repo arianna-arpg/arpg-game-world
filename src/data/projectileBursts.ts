@@ -39,6 +39,11 @@ export const PROJECTILE_BURSTS: Readonly<Record<string, ProjectileBurstProfile>>
   invoke_lance: burst('arcing','rays','out',4,'runes'),
   gravewisp: burst('vortex','souls','orbit',5,'teeth'),
   magma_lob: burst('droplets','flame','orbit',4,'blood'),
+  heliacal_vesper: burst('pyre','rays','out',6,'sparks',1),
+  seed_volley: burst('splinters','petals','out',5,'teeth'),
+  capacitor_rebound: burst('arcing','sparks','out',6,'rays',1),
+  eden_canopy_seedburst: burst('splinters','petals','out',7,'runes',1),
+  high_noon_deadeye_reckoning: burst('pyre','blades','out',7,'sparks',1),
 };
 
 export function projectileBurstVoice(id: string): string | undefined {

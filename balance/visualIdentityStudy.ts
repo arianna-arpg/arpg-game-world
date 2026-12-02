@@ -237,8 +237,8 @@ export function visualIdentityStudy(canvas: CanvasFactory) {
       [SKILLS[id].name,ctx=>{ctx.scale(1.55,1.55);paintArt(ctx,id,SKILLS[id].color,.45); }])],
     ['One tint', ['frost_storm','titan_whiteout','trinity_frost_ring','ragnarok_refrain'].map(id=>
       [SKILLS[id].name,ctx=>paintArt(ctx,id,silver,.49)])],
-    ['Connections', (['writPass','armatureSnapLink','telluricAttractLink','caparisonReinsLink'] as const).map((id,i)=>
-      [['Passing writ','Armature string','Magnetic attraction','Mount reins'][i],
+    ['Connections', (['writPass','armatureSnapLink','telluricAttractLink','caparisonReinsLink','syzygyMeridianLink','cultivarFoliarLink','leydenSiphonLink'] as const).map((id,i)=>
+      [['Passing writ','Armature string','Magnetic attraction','Mount reins','Syzygy meridian','Cultivar vine','Leyden siphon'][i],
         ctx=>drawMechanicLink(ctx,id,{x:-72,y:0},{x:72,y:0},MECHANIC_LINKS[id].color,.52)])],
     ['Elite telegraphs', ['eclipseSolar','eclipseLunar','gravitonPull','hoarfrost'].map((sub,i)=>
       [['Solar ring','Lunar impact','Gravity well','Hoarfrost'][i],ctx=>drawEliteAffixEffects(ctx,
@@ -258,9 +258,11 @@ export function visualIdentityStudy(canvas: CanvasFactory) {
       ['Armature Slam',burst('mechanic:armatureSlam',silver)],
       ['Telluric Collapse',burst('mechanic:telluricCollapse',silver)],
       ['Caparison Trample',burst('mechanic:caparisonTrample',silver)],
-      ['Writ verdict',burst('mechanic:writVerdictBurst',silver)],
+      ['Syzygy Equinox',burst('mechanic:syzygyEquinox',silver)],
+      ['Cultivar Bloom',burst('mechanic:cultivarBloom',silver)],
+      ['Leyden Rebound',burst('mechanic:leydenReboundRelease',silver)],
     ]],
-    ['Support counters at two of three', ['double_indictment','codicil_array','twin_strings','twin_terrellas','howdah_pulpit'].map(id=>{
+    ['Support counters at two of three', ['double_indictment','codicil_array','twin_strings','twin_terrellas','howdah_pulpit','runner_rhizome','auxiliary_jar_rack'].map(id=>{
       const def=SUPPORTS[id];
       return [def.name,ctx=>drawSupportCounter(ctx,{id,name:def.name,color:def.color,role:'companion',graft:false,
         serving:true,counter:def.presentation?.counter},{count:2,cap:3},{x:-53,y:-12,w:106,h:24},cosmeticHotbar())];

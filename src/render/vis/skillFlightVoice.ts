@@ -522,6 +522,16 @@ export function drawSkillBeam(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash
       ctx.ellipse(x, 0, 4.5, w, 0, 0, TAU);
       ctx.stroke();
     }
+  } else if (kind === 'archimedes') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(0, sign * 2.1); ctx.lineTo(len, sign * 1.1); ctx.stroke();
+    }
+    for (let i = 1; i <= 8; i++) {
+      const x = len * i / 9, w = Math.max(2.0, width(x) * .88);
+      ctx.beginPath();
+      ctx.arc(x, 0, w, -0.75, 0.75);
+      ctx.stroke();
+    }
   } else {
     const count = kind === 'eye' ? 5 : kind === 'prism' ? 7 : 11;
     for (let i = 0; i < count; i++) {

@@ -72,6 +72,8 @@ export const SKILL_MOVEMENTS: Readonly<Record<string, MovementProfile>> = {
   prismatic_mirage_waltz: p('blink', 'shatter', 'rays', 5, 'split'),
   gloaming_nocturne: p('blink', 'slit', 'blood', 5, 'coil'),
   kiss_of_the_nightshade: p('dash', 'blade', 'spores', 5, 'coil'),
+  phantom_troupe_curtain: p('dash', 'ribbon', 'souls', 5, 'split'),
+  recoil_piledriver: { ...p('dash', 'ram', 'sparks', 5, 'drive'), groundWake: true },
 };
 export const CHARGE_WAKE_STYLE = { railOffset: .58, dustOffset: .84, alpha: .55, width: 1.7, dustWidth: 1.1 };
 export const MOVEMENT_VISUAL_STYLE = { maxTraces: 40, maxPoints: 16, tailSeconds: .22, fadeSeconds: .2, maxMarks: 6, outline: '#17232b' };

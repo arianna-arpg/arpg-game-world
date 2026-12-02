@@ -148,6 +148,11 @@ export const SKILL_SELFS: Readonly<Record<string, SelfProfile>> = {
   supreme_indictment_foreclose: p('book', 'rays', 7, 'snap'),
   aegis_of_the_last_bastion: p('plate', 'shields', 8, 'open'),
   cantle_vault: p('horn', 'arcs', 5, 'snap'),
+  syzygy_culmination: p('gear', 'rays', 6, 'snap'),
+  pruning_shears: p('claw', 'petals', 6, 'snap'),
+  sovereign_discharge: p('plate', 'sparks', 6, 'snap'),
+  driven_iron_star_snap: p('claw', 'blades', 7, 'snap'),
+  choir_of_the_linked_soul: p('book', 'flame', 7, 'open'),
 };
 export function selfProfile(id: string): SelfProfile | undefined { return Object.hasOwn(SKILL_SELFS, id) ? SKILL_SELFS[id] : undefined; }
 export function skillSelfVoice(id: string, phase: SelfPhase = 'release'): string | undefined { return selfProfile(id) ? `skillSelf:${phase}:${id}` : undefined; }

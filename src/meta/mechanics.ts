@@ -15,7 +15,7 @@ import { procReference, procEffectReference } from '../engine/procReference';
 import { ATTRIBUTES, ATTRIBUTE_IDS, DAMAGE_TYPES, STAT_DEFS, addedDamageStat, isAttributeId, type AttributeId, type DamageType, type Modifier } from '../engine/stats';
 import { STATUS_DEFS, WET_STAND_STATUSES } from '../engine/status';
 import type { PreviewRow } from '../engine/skillPreview';
-import { DEFAULT_LEVELING, instanceDelivery, instanceEffects, instanceFollowUps, instanceSequels, instanceTurret, makeSkillInstance, parseSkillGrantStat, parseSlotGraftStat, type SkillDef, type SkillInstance, instanceAmalgam, instanceChannel, instanceChargeCost, instanceChargeUp, instanceChrono, instanceConduits, instanceContagion, instanceDischarge, instanceEmpower, instanceFuse, instanceGuard, instanceOvercharge, instancePoiseReap, instancePool, instanceSelfStack, instanceShatterStatus } from '../engine/skills';
+import { DEFAULT_LEVELING, instanceDelivery, instanceEffects, instanceFollowUps, instanceSequels, instanceTurret, makeSkillInstance, parseSkillGrantStat, parseSlotGraftStat, type SkillDef, type SkillInstance, instanceAmalgam, instanceChannel, instanceChargeCost, instanceChargeUp, instanceChrono, instanceConduits, instanceContagion, instanceDischarge, instanceEmpower, instanceFuse, instanceGauge, instanceGuard, instanceOvercharge, instancePoiseReap, instancePool, instanceSelfStack, instanceShatterStatus, instanceTemporalAnchor } from '../engine/skills';
 
 export interface MechanicTopic {
   key: string;
@@ -321,6 +321,13 @@ const previewRules: Record<string, PreviewRuleDef> = {
     ],
     related: ['stat/adaptivePrismExposure', 'stat/firePen', 'stat/coldPen', 'stat/lightningPen'],
   },
+  syzygyEquilibrium: {title:'Syzygy pendulum, equinox transits & totality',description:'Syzygy arts drive an opposing horological pendulum between −100 (Lunar Aphelion) and +100 (Solar Perihelion), resting at the Meridian (0). Casting an opposing aspect multiplies damage via Counterweight Rebound proportional to live needle depth; crossing 0 unleashes an Equinox Transit shockwave that restores Mana and Ward, marks foes with Penumbra Marked, and commands active Armillary Escapements to fire Synchronized Meridian Beams. Driving the needle to ±100 erupts in a Corona or Umbra blast, grants Syzygy Totality overdrive (haste and Twin-Aspect Equinox echoes), and resets the needle to 0. Horologe and Bimetallic Escapement inscriptions couple non-Syzygy arts directly into the pendulum.',related:['status/penumbra_marked','stat/syzygyGain','stat/syzygySwing','stat/equinoxBurst','stat/counterweightBonus','stat/totalityDuration','stat/escapementBridge']},
+  cultivarAlchemy: {title:'Cultivar flora, 3-stage maturation & scion grafting',description:'Planted Cultivar flora — Rootstock Bulbs, Espalier Briars, Dew-Bell Censers, and Wild Radicles — mature continuously from Sprout (Stage 1) through Sapling (Stage 2) to Canopy (Stage 3), expanding radius and pulse potency at each stage. Brushing a Cultivar with any friendly cast, projectile, or Foliar Feed surges its growth and grafts an Elemental Scion matching the working’s element: Fire → Pyre-Briar (Burn), Cold → Rime-Calyx (Chill), Lightning → Fulgur-Bough (Shock + Chain Arc), or Chaos → Carrion-Pitcher (Poison + Pull). Cambium Lash commands mature Saplings and Canopies to snap in unison, while Sovereign Harvest detonates Overbloom blasts around every Cultivar, ascends them to Canopy, or coppice-reseeds fresh Saplings.',related:['status/spore_pollinated','stat/cultivarGain','stat/cultivarGrowth','stat/scionPotency','stat/canopyRadius','stat/cultivarCap','stat/verdantGraft']},
+  leydenCrucible: {title:'Leyden vessels, projectile catching & supercharged re-fire',description:'Leyden-Aegis workings physically catch and dissolve hostile projectiles in flight — through Vortex Palm sweeps, deployed Leyden Catch-Bell fields, active Spell-Sponge Mantles, or Vortex Guard-Rim bridges — while Spell-Sponge Hit Absorption shaves incoming hit damage before pool soak. Harvested enemy offense banks as visible orbiting Leyden Charges (up to 5 + Leyden Charge Capacity) and attunes your vessel to the captured threat’s element. Banked Charges hold steady until you manually aim and spend them via Capacitor Rebound (+1 supercharged projectile and +20% more damage per spent Charge), Recoil Piledriver (Captured-Element Afterblast), Galvanic Re-Firer, or Sovereign Discharge.',related:['status/aegis_sheared','stat/leydenGain','stat/catchRadius','stat/reboundPotency','stat/spongeMitigation','stat/leydenCap','stat/leydenBridge']},
+  glassCage: {title:'Glass cages & shatter ruptures',description:'Glass Cage arts encase struck enemies in a crystalline Glassbound shell scaled by Absorb Power. Incoming damage chips the cage before life or shields; cracking the cage before its timer runs out detonates an area Shatter Rupture for a high multiple of the shell’s maximum capacity, whereas an unbroken cage melts harmlessly when its clock expires.',related:['status/glassbound','stat/absorbPower','stat/aoeRadius','stat/effectDuration']},
+  temporalAnchor: {title:'Temporal anchors & action-echo replays',description:'Stamps a Chronal Hourglass Anchor at cast that snapshots your pools and records real offensive arts cast during its window. When the anchor expires, it optionally rewinds lost Life, Mana, and Energy Shield, snaps you back to the anchor, and spawns a chronal afterimage that replays every recorded art in sequence at its Replay Scale.',related:['stat/effectDuration','stat/castSpeed','stat/attackSpeed','stat/cooldownRecovery']},
+  crucibleLaws: {title:'Crucible domain laws',description:'Crucible domains rewrite local combat physics inside their perimeter: Ricochet Cages rebound friendly projectiles inward with compounding damage; Gravity Wells fence enemies inside and slam shoved foes into the iron rim as wall-impacts; Shared Ledgers splash a share of post-mitigation hit damage across peer enemies inside; and Overdrive Floors compress non-Ultimate cooldowns and refund mana for casts made inside.',related:['stat/aoeRadius','stat/effectDuration','stat/impactDamage','stat/cooldownRecovery']},
+  gestaltArray: {title:'Gestalt array conductors',description:'Gestalt Conductors link active Constructs, Minions, and Impale anchors into a synchronized firing geometry: Lattice strings perimeter and star-diagonal razor wires (+bonus on intersecting wires); Converge pulls foes inward while every node fires a focal lance into the singularity; and Detonate emits overlapping harmonic pulses around every linked body.',related:['stat/constructMaxCount','stat/minionMaxCount','stat/impalePower','stat/aoeRadius']},
 };
 
 const STAT_RULES: Record<string, readonly string[]> = {
@@ -448,7 +455,7 @@ export function skillPayloadKeys(inst: SkillInstance, precomputedEffects?: Retur
   const d = instanceDelivery(inst);
   const effects = precomputedEffects ?? instanceEffects(inst);
   const ids = [inst.def.guard?.pulse?.skillId, ...instanceSequels(inst).map(s => s.skillId), instanceTurret(inst)?.castSkillId,
-    ...instanceFollowUps(inst).map(f => f.skillId)];
+    instanceTemporalAnchor(inst)?.departSkillId, ...instanceFollowUps(inst).map(f => f.skillId)];
   if (d.type === 'construct') ids.push(d.castSkillId,d.hatch?.skillId);
   if (d.type === 'projectile') ids.push(d.emit?.skillId,d.shatter?.skillId);
   if (d.type === 'ground') ids.push(d.emit?.skillId);
@@ -481,6 +488,9 @@ export function skillMechanics(def: SkillDef, inst?: SkillInstance): string[] {
     ...(def.armature || def.tags.includes('armature') || def.effects.some(fx => fx.type === 'armatureCommand') ? ['rule/boneArmature'] : []),
     ...(def.telluric || def.tags.includes('telluric') || def.effects.some(fx => fx.type === 'telluricCommand') ? ['rule/telluricMagnetism'] : []),
     ...(def.caparison || def.tags.includes('caparison') || def.effects.some(fx => fx.type === 'caparisonCommand') ? ['rule/caparisonMounts'] : []),
+    ...(def.syzygy || def.tags.includes('syzygy') || def.effects.some(fx => fx.type === 'syzygyCommand') ? ['rule/syzygyEquilibrium'] : []),
+    ...(def.cultivar || def.tags.includes('cultivar') || def.effects.some(fx => fx.type === 'cultivarCommand') ? ['rule/cultivarAlchemy'] : []),
+    ...(def.leyden || def.tags.includes('leyden') || def.effects.some(fx => fx.type === 'leydenCommand') ? ['rule/leydenCrucible'] : []),
     ...(instancePool(resolvedInst) ? ['rule/damagePool', stat('poolCap')] : []),
     ...(instanceFuse(resolvedInst) ? ['rule/doomFuse', stat('fuseDelay'), stat('fusePower')] : []),
     ...(instanceDelivery(resolvedInst).type === 'carom' || (instanceDelivery(resolvedInst).type === 'projectile' && ((instanceDelivery(resolvedInst) as Extract<SkillDef['delivery'], { type: 'projectile' }>).trajectory?.frameBounce ?? 0) > 0) ? ['rule/fourthWall', stat('projFrameBounce')] : []),
@@ -494,6 +504,10 @@ export function skillMechanics(def: SkillDef, inst?: SkillInstance): string[] {
     ...(instanceChannel(resolvedInst)?.brim ? [stat('brimFill'), stat('brimPower')] : []),
     ...(instanceConduits(resolvedInst).length ? ['rule/resourceConduit', stat('conduitEfficiency'), stat('conduitRate')] : []),
     ...(instanceSelfStack(resolvedInst) ? [stat('effectDuration')] : []),
+    ...(instanceTemporalAnchor(resolvedInst) ? ['rule/temporalAnchor', stat('effectDuration')] : []),
+    ...(instanceDelivery(resolvedInst).type === 'ground' && (instanceDelivery(resolvedInst) as Extract<SkillDef['delivery'], { type: 'ground' }>).domain?.law ? ['rule/crucibleLaws', stat('aoeRadius'), stat('effectDuration')] : []),
+    ...(instanceFollowUps(resolvedInst).some(fu => SKILLS[fu.skillId]?.effects.some(e => e.type === 'gestaltConduct')) ? ['rule/gestaltArray', stat('aoeRadius')] : []),
+    ...(instanceGauge(resolvedInst) ? ['rule/ultimateGauge', stat('gaugeGain'), stat('gaugeNeed'), stat('gaugeLockout')] : []),
     ...(def.invokes ? ['rule/runeInvocation', stat('runeCap')] : []),
     ...(def.targeting?.target === 'corpse' ? ['rule/corpseRites', stat('corpseBatch')] : []),
     ...Object.keys(def.requirements ?? {}).map(id => 'attr/'+id),
@@ -510,7 +524,8 @@ export function skillMechanics(def: SkillDef, inst?: SkillInstance): string[] {
     if (effect.type === 'vent') keys.push('rule/steamScald');
     if (effect.type === 'grabSeize') keys.push('rule/grappleThrow', stat('gripPower'));
     if (effect.type === 'grabThrow') keys.push('rule/grappleThrow', stat('shoveAuthority'), stat('impactDamage'));
-
+    if (effect.type === 'glassCage') keys.push('rule/glassCage', status('glassbound'), stat('absorbPower'), stat('aoeRadius'), ...(effect.shatterHealPct ? [stat('healPower')] : []));
+    if (effect.type === 'gestaltConduct') keys.push('rule/gestaltArray', stat('aoeRadius'), ...(effect.healAlliesPct ? [stat('healPower')] : []));
   }
   const out = [...new Set(keys)].filter(k => mechanicTitle(k));
   skillMechanicsCache.set(resolvedInst, { stamp, keys: out });

@@ -20,6 +20,7 @@ import { weakPointBonus } from './weakpoints';
 
 import { dominantTypeOf } from './bodyVoices'; // THE HIT TINT — the landing stamps the blow's type
 import { boneInvocationValues } from './passiveBoonSpec';
+import { resolveDominantLeydenElement } from './leyden';
 import {
   DAMAGE_TYPES, addedDamageStat, conversionStat, extraAsStat, gainAsStat, markImmutableTagSet,
   type DamageType, type Modifier, type SkillTag,
@@ -1120,6 +1121,26 @@ function mitigatePools(
       if (gw > 0 && saved > 0) grazeWardGain = saved * gw;
     }
   }
+  // SPELL-SPONGE HIT ABSORPTION (spongeMitigation — engine/leyden.ts):
+  // shaves a slice of incoming non-friendly hit damage before pool soak, grants
+  // dielectric Ward, and queues a Leyden Charge + elemental attunement receipt.
+  let spongeWardGain = 0;
+  if (total > 0 && (!opts?.attacker || opts.attacker.team !== target.team)) {
+    const sm = Math.min(0.45, Math.max(0, target.sheet.get('spongeMitigation', opts?.tags)));
+    if (sm > 0) {
+      const sponged = total * sm;
+      if (sponged > 0) {
+        total -= sponged;
+        spongeWardGain = sponged * 0.25;
+        const srcAmounts = opts?.out?.mitigatedAmounts ?? opts?.out?.receivedAmounts;
+        target.leydenSpongePending = {
+          sponged,
+          element: resolveDominantLeydenElement(srcAmounts, 'lightning'),
+          attacker: opts?.attacker,
+        };
+      }
+    }
+  }
   // CARAPACE INTEGRATION (blockIntegratePower): banked Block Charges automatically blunt incoming hits, grant Ward, and queue physical reflection.
   if (total > 0 && target.blockCharges > 0) {
     const bip = target.sheet.get('blockIntegratePower');
@@ -1252,7 +1273,7 @@ function mitigatePools(
       }
     }
   }
-  if (grazeWardGain > 0) target.gainWard(grazeWardGain);
+  if (grazeWardGain + spongeWardGain > 0) target.gainWard(grazeWardGain + spongeWardGain);
   return landed;
 }
 
@@ -1861,6 +1882,19 @@ function soakDamage(
   let shieldSpent = 0;
   if (!opts?.delayOnDrainOnly && target.sheet.get('energyShield') > 0) {
     interruptEsRecharge(target);
+  }
+  // 0a) GLASS CAGE — crystalline encasement chipped first; breaking it early
+  // detonates its shatter rupture in World.sweepDefenseEvents.
+  if (target.glassCage && target.glassCage.hp > 0) {
+    const c = Math.min(target.glassCage.hp, total);
+    target.glassCage.hp -= c;
+    total -= c;
+    shieldSpent += c;
+    if (target.glassCage.hp <= 0.001) {
+      target.glassCageJustShattered = target.glassCage;
+      target.glassCage = undefined;
+      target.endStatus('glassbound');
+    }
   }
   // 0) WARD — the decaying shield, spent before everything else.
   if (target.ward > 0) {
