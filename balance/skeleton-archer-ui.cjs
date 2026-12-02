@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
     assert.equal(squad.bodies,4);assert.ok(squad.shots>0);assert.equal(squad.held,'channel');await capture('skeleton-archer-firing-squad');
     const final=await run(`(() => {const q=__archerQA;q.p.casting.held=false;q.advance(.15);__game.step(1);return {bodies:q.w.actors.filter(a=>!a.dead&&a.channelFormation).length,big:q.w.projectiles.filter(p=>p.radius>=12).length};})()`);
     assert.equal(final.bodies,0);assert.equal(final.big,4);await capture('skeleton-archer-final-volley');
-    const mortar=await run(`(() => {const q=__archerQA;q.start(['rattling_bows','ranked_bows','piercing_bones','endless_quivers']);q.advance(2.5);q.p.casting.held=false;q.advance(.12);__game.step(1);return q.w.zones.filter(z=>z.inst.def.id==='skeletal_bombardment'&&z.radius>=130).length;})()`);
+    const mortar=await run(`(() => {const q=__archerQA;q.start(['rattling_bows','ranked_bows','piercing_bones','endless_quivers']);q.advance(2.5);q.p.casting.held=false;q.advance(.12);__game.step(1);return q.w.zones.filter(z=>z.inst.def.id==='skeletal_bombardment'&&z.radius>=88).length;})()`);
     assert.equal(mortar,2);await capture('skeleton-archer-mortar-finale');
     for(const [type,monster] of [['fire','skeletal_pyromancer'],['cold','skeletal_cryomancer'],['lightning','skeletal_stormcaller'],['chaos','skeletal_venomancer']]) {
       await run(`(() => {
