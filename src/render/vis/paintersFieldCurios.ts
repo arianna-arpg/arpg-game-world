@@ -71,7 +71,7 @@ function paintBasinLiquid(
   }
 
   const full = fillState === 'full';
-  const wr = full ? r * 0.64 : r * 0.40;
+  const wr = Math.max(2, full ? r * 0.64 : r * 0.40);
 
   if (!full) {
     // Damp dark waterline ring left behind by the first draught.
@@ -219,13 +219,17 @@ const biomeWell: GroupPainter = (env, group, def) => {
         ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill();
       } else {
         paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
-        const wispPhase = (time * 0.55 + (seed % 11) * 0.1) % 1;
-        ctx.globalAlpha = (fillState === 'full' ? 0.36 : 0.17) * Math.sin(wispPhase * Math.PI);
-        ctx.fillStyle = '#eefaff';
-        ctx.beginPath();
-        ctx.arc(Math.cos(time * 0.7) * r * 0.16, -wispPhase * r * 0.35, r * (0.24 + wispPhase * 0.25), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        // Separate curling vents leave the waterline readable as the bowl empties.
+        for (let k = 0; k < (fillState === 'full' ? 3 : 1); k++) {
+          const u = (time * .49 + (seed % 11) * .07 + k / 3) % 1;
+          const x = (k === 1 ? -.34 : k === 2 ? .32 : 0) * r;
+          const y = (.05 - u * .51) * r, curl = Math.sin(u * 4.8 + k) * r * .17;
+          ctx.strokeStyle = withAlpha(gleam,.62 * Math.sin(u * Math.PI));
+          ctx.lineWidth = Math.max(1, r * .068 * (1 - .35 * u));
+          ctx.beginPath(); ctx.moveTo(x, y);
+          ctx.bezierCurveTo(x - r * .31, y - r * .27, x + r * .31, y - r * .29, x + curl, y - r * .59);
+          ctx.stroke();
+        }
       }
     } else if (style === 'stalagmite') {
       ctx.fillStyle = shade(rim, -0.18);
@@ -233,16 +237,14 @@ const biomeWell: GroupPainter = (env, group, def) => {
       ctx.fillStyle = rim;
       ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.fill();
       paintBasinLiquid(ctx, r, time, seed, fillState, water, gleam, inner);
-      ctx.fillStyle = trim;
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2 + 0.3;
         const bx = Math.cos(a) * r * 0.74, by = Math.sin(a) * r * 0.74;
-        ctx.beginPath();
-        ctx.moveTo(bx + Math.cos(a) * r * 0.28, by + Math.sin(a) * r * 0.28);
-        ctx.lineTo(bx + Math.cos(a + 1.4) * r * 0.13, by + Math.sin(a + 1.4) * r * 0.13);
-        ctx.lineTo(bx + Math.cos(a - 1.4) * r * 0.13, by + Math.sin(a - 1.4) * r * 0.13);
-        ctx.closePath();
-        ctx.fill();
+        const tipX = bx + Math.cos(a) * r * .18, tipY = by - r * (.3 + .19 * (i % 3));
+        ctx.fillStyle = shade(trim,-.32); ctx.beginPath(); ctx.moveTo(bx-r*.14,by);
+        ctx.lineTo(bx,by+r*.09); ctx.lineTo(bx+r*.14,by); ctx.lineTo(tipX,tipY); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = shade(trim,.45); ctx.beginPath(); ctx.moveTo(bx-r*.14,by);
+        ctx.lineTo(tipX,tipY); ctx.lineTo(bx,by+r*.09); ctx.closePath(); ctx.fill();
       }
     } else if (style === 'laver') {
       ctx.fillStyle = rim;
@@ -1411,7 +1413,8 @@ const wayfarerHearth: GroupPainter = (env, group, def) => {
 const wayfarerEmberRing: GroupPainter = (env, group) => {
   const { ctx, time } = env;
   for (const o of group) {
-    const r = o.radius;
+    const r = Math.max(4, o.radius);
+    if (!Number.isFinite(r + o.pos.x + o.pos.y)) continue;
     const pulse = 0.8 + 0.2 * Math.sin(time * 2.4 + o.pos.x);
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
@@ -1500,7 +1503,7 @@ const bloodChalice: GroupPainter = (env, group, def) => {
       ctx.stroke();
     } else if (stage > 0) {
       // Blood fill: 1/3 = dark crimson pool; 2/3 = brimming boiling scarlet vortex!
-      const fillR = stage === 1 ? r * 0.38 : r * 0.56;
+      const fillR = Math.max(2, stage === 1 ? r * 0.38 : r * 0.56);
       const g = ctx.createRadialGradient(-fillR * 0.2, -fillR * 0.2, 1, 0, 0, fillR);
       g.addColorStop(0, stage === 2 ? '#ff6880' : '#d82848');
       g.addColorStop(0.7, stage === 2 ? '#d91638' : '#8c1228');
@@ -1965,6 +1968,1135 @@ const sinkingCoffer: GroupPainter = (env, group, def) => {
   }
 };
 
+// ===========================================================================
+// 18. CATEGORY IV #12: BIOME VOLATILE CASKS & DANGER RINGS
+// ===========================================================================
+
+interface VolatileCaskParams {
+  style?: string;
+  state?: string;
+  body?: string;
+  glow?: string;
+}
+
+const volatileCask: GroupPainter = (env, list, def) => {
+  const { ctx, time: t } = env;
+  const p = (def.params ?? {}) as VolatileCaskParams;
+  const style = p.style ?? 'powder_keg';
+  const state = p.state ?? 'intact';
+  const bodyCol = p.body ?? '#6e4a30';
+  const glowCol = p.glow ?? '#ff8a38';
+  for (const o of list) {
+    const r = o.radius;
+
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+
+    if (state === 'spent') {
+      // Scorched crater / ruptured husk scar on the ground
+      ctx.rotate(o.rot ?? 0);
+      ctx.fillStyle = style === 'bile_cyst' ? 'rgba(68, 12, 22, 0.72)'
+        : style === 'spore_bladder' ? 'rgba(26, 48, 22, 0.68)'
+        : 'rgba(20, 16, 14, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.18, r * 0.96, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = withAlpha(glowCol, 0.28);
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r * 0.35, Math.sin(a) * r * 0.35);
+        ctx.lineTo(Math.cos(a) * r * 1.08, Math.sin(a) * r * 0.92);
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
+
+    const primed = state === 'primed';
+    const swell = primed ? 1 + 0.11 * Math.abs(Math.sin(t * 14 + o.pos.x)) : 1;
+    ctx.rotate(o.rot ?? 0);
+    ctx.scale(swell, swell);
+
+    if (style === 'powder_keg') {
+      // Iron-hooped oak blackpowder barrel
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 0.98, r * 0.84, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#24160c';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Wood stave lines
+      ctx.strokeStyle = 'rgba(28, 16, 8, 0.55)';
+      ctx.lineWidth = 1.1;
+      for (const sy of [-0.42, 0, 0.42]) {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.88, sy * r);
+        ctx.lineTo(r * 0.88, sy * r);
+        ctx.stroke();
+      }
+
+      // Twin riveted iron hoops
+      ctx.fillStyle = '#4a525e';
+      ctx.fillRect(-r * 0.52, -r * 0.8, 3.2, r * 1.6);
+      ctx.fillRect(r * 0.52 - 3.2, -r * 0.8, 3.2, r * 1.6);
+
+      // Fuse bung + hazard powder-horn / ember glow
+      ctx.fillStyle = primed ? glowCol : '#d86e28';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.1, r * (primed ? 0.28 : 0.2), 0, Math.PI * 2);
+      ctx.fill();
+      if (primed) {
+        ctx.strokeStyle = '#fff2a6';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.1);
+        ctx.quadraticCurveTo(r * 0.35, -r * 0.55, r * 0.62, -r * 0.42);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(r * 0.62, -r * 0.42, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (style === 'spore_bladder') {
+      // Bloated translucent marsh spore-bladder with glowing green pustules
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.04, r * 0.94, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1c3018';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      for (const [px, py, pr] of [[-0.32, -0.24, 0.26], [0.34, 0.18, 0.22], [-0.12, 0.34, 0.2], [0.15, -0.32, 0.18]] as const) {
+        ctx.fillStyle = withAlpha(glowCol, primed ? 0.92 : 0.65);
+        ctx.beginPath();
+        ctx.arc(px * r, py * r, pr * r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (style === 'magma_pod') {
+      // Basalt magma-pod glowing fiercely through crust fissures
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const rr = r * (i % 2 === 0 ? 1.02 : 0.88);
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#1e0e0a';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.strokeStyle = primed ? '#fff0a0' : glowCol;
+      ctx.lineWidth = primed ? 2.6 : 1.9;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.55, -r * 0.3);
+      ctx.lineTo(0, 0.08 * r);
+      ctx.lineTo(r * 0.58, -r * 0.22);
+      ctx.moveTo(0, 0.08 * r);
+      ctx.lineTo(-r * 0.12, r * 0.62);
+      ctx.stroke();
+    } else if (style === 'arc_cell') {
+      // Brass-ribbed octagonal crystal arc-cell
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const px = Math.cos(a) * r * 0.96, py = Math.sin(a) * r * 0.96;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#9e8448';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      ctx.fillStyle = primed ? '#ffffff' : glowCol;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (primed ? 0.48 : 0.36), 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // 'bile_cyst': Throbbing crimson sanguine cyst with arterial tendrils
+      ctx.strokeStyle = '#4e101c';
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * r * 1.18, Math.sin(a) * r * 1.18);
+        ctx.stroke();
+      }
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.0, r * 0.9, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = withAlpha(glowCol, primed ? 0.95 : 0.72);
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.14, -r * 0.12, r * 0.52, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+};
+
+interface VolatileCaskRingParams {
+  style?: string;
+  glow?: string;
+}
+
+const volatileCaskRing: GroupPainter = (env, list, def) => {
+  const { ctx, time: t } = env;
+  const p = (def.params ?? {}) as VolatileCaskRingParams;
+  const glow = p.glow ?? '#ff8a38';
+  for (const o of list) {
+    const r = o.radius; // exact blast radius (drawn == tested!)
+    const pulse = 0.5 + 0.5 * Math.sin(t * 16 + o.pos.x);
+
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+
+    const grad = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, r);
+    grad.addColorStop(0, withAlpha(glow, 0.04));
+    grad.addColorStop(0.82, withAlpha(glow, 0.11 + pulse * 0.08));
+    grad.addColorStop(1, withAlpha(glow, 0.28 + pulse * 0.14));
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = withAlpha(glow, 0.62 + pulse * 0.28);
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 1, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+  }
+};
+
+// ===========================================================================
+// 19. CATEGORY IV #13: DORMANT LEY-CAPACITORS & TURRET PERIMETER RINGS
+// ===========================================================================
+
+interface LeyCapacitorParams {
+  stage?: number;
+  tone?: string;
+  core?: string;
+  rim?: string;
+}
+
+const leyCapacitor: GroupPainter = (env, list, def) => {
+  const { ctx, time: t } = env;
+  const p = (def.params ?? {}) as LeyCapacitorParams;
+  const stage = Number.isFinite(p.stage) ? Number(p.stage) : 0;
+  const core = p.core ?? '#7a8494';
+  const rim = p.rim ?? '#525a68';
+  for (const o of list) {
+    const r = o.radius;
+
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+
+    // Stepped octagonal stone-and-brass plinth base
+    ctx.fillStyle = '#2c303a';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const px = Math.cos(a) * r * 1.06, py = Math.sin(a) * r * 0.92 + 3;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#786844';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Tapered obsidian conductive obelisk shaft
+    ctx.fillStyle = stage === 4 ? '#222026' : '#363c4a';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.62, r * 0.42);
+    ctx.lineTo(-r * 0.42, -r * 1.28);
+    ctx.lineTo(r * 0.42, -r * 1.28);
+    ctx.lineTo(r * 0.62, r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#181b22';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // 3 segmented horizontal charge bands (wordless 1 -> 2 -> 3 charge gauge!)
+    for (let b = 1; b <= 3; b++) {
+      const lit = stage >= b && stage < 4;
+      const by = r * 0.22 - (b - 1) * (r * 0.44);
+      const bw = r * (0.54 - (b - 1) * 0.06);
+      ctx.fillStyle = lit ? core : 'rgba(20, 24, 30, 0.85)';
+      ctx.fillRect(-bw, by - 2.3, bw * 2, 4.6);
+      if (lit) {
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(-bw, by - 2.3, bw * 2, 4.6);
+      }
+    }
+
+    // Crown crystal prism
+    const bob = stage === 3 ? Math.sin(t * 5.5 + o.pos.x) * 2.5 : 0;
+    ctx.save();
+    ctx.translate(0, -r * 1.48 + bob);
+    ctx.fillStyle = stage === 0 ? '#4e5868' : stage === 4 ? '#343038' : core;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.56);
+    ctx.lineTo(r * 0.42, 0);
+    ctx.lineTo(0, r * 0.48);
+    ctx.lineTo(-r * 0.42, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = stage >= 1 && stage <= 3 ? '#ffffff' : '#20242c';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Active arc-turret corona filaments
+    if (stage === 3) {
+      ctx.strokeStyle = withAlpha(rim, 0.85);
+      ctx.lineWidth = 1.7;
+      for (let k = 0; k < 4; k++) {
+        const a = t * 2.8 + (k / 4) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.72, a, a + 0.9);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+};
+
+interface LeyTurretRingParams {
+  tone?: string;
+  core?: string;
+  rim?: string;
+}
+
+const leyTurretRing: GroupPainter = (env, list, def) => {
+  const { ctx, time: t } = env;
+  const p = (def.params ?? {}) as LeyTurretRingParams;
+  const core = p.core ?? '#ffe868';
+  const rim = p.rim ?? '#78d8ff';
+  for (const o of list) {
+    const r = o.radius; // exact LEY_TURRET_RADIUS = 235px (drawn == tested!)
+
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+
+    ctx.strokeStyle = withAlpha(core, 0.42);
+    ctx.lineWidth = 2.0;
+    ctx.setLineDash([14, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 1, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 6 slowly revolving conduit tick-nodes along the exact turret perimeter
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + t * 0.35;
+      const nx = Math.cos(a) * (r - 1), ny = Math.sin(a) * (r - 1);
+      ctx.fillStyle = withAlpha(rim, 0.75);
+      ctx.beginPath();
+      ctx.arc(nx, ny, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+};
+
+// ===========================================================================
+// 20. CATEGORY IV #14: CHOCKED DEADFALLS, CHOCKS, GROOVES & TRACK RIDERS
+// ===========================================================================
+
+interface DeadfallCradleParams {
+  style?: string;
+  state?: string;
+  accent?: string;
+}
+
+const deadfallCradle: GroupPainter = (env, list, def) => {
+  const { ctx } = env;
+  const p = (def.params ?? {}) as DeadfallCradleParams;
+  const style = p.style ?? 'timber_stack';
+  const state = p.state ?? 'armed';
+  const accent = p.accent ?? '#c89456';
+  for (const o of list) {
+    const r = o.radius;
+
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    ctx.rotate(o.rot ?? 0);
+
+    // Base skid rails / stone cradle frame (remains visible even when spent!)
+    ctx.fillStyle = '#463424';
+    ctx.fillRect(-r * 0.9, -r * 1.15, r * 1.8, 4.5);
+    ctx.fillRect(-r * 0.9, r * 1.15 - 4.5, r * 1.8, 4.5);
+
+    if (state === 'spent') {
+      ctx.strokeStyle = 'rgba(20, 14, 10, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(-r * 0.75, -r * 0.95, r * 1.5, r * 1.9);
+      ctx.restore();
+      continue;
+    }
+
+    if (style === 'timber_stack') {
+      // Three heavy iron-chained quarry logs poised to roll along +X!
+      for (const lx of [-0.36, 0.08, -0.14]) {
+        ctx.fillStyle = '#785230';
+        ctx.fillRect(lx * r - 5, -r * 1.25, 10, r * 2.5);
+        ctx.strokeStyle = '#2a1a0e';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(lx * r - 5, -r * 1.25, 10, r * 2.5);
+        // Cut end-grain rings
+        ctx.fillStyle = accent;
+        ctx.beginPath(); ctx.arc(lx * r, -r * 1.25, 4.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(lx * r, r * 1.25, 4.2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (style === 'ridge_boulder') {
+      ctx.fillStyle = '#6c7480';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rr = r * (i % 2 === 0 ? 1.16 : 0.98);
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#2a3038';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+    } else if (style === 'bone_chandelier') {
+      // Spiked wrought-iron wheel studded with skulls & bone-candles
+      ctx.strokeStyle = '#48505c';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.96, Math.sin(a) * r * 0.96, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // 'slag_ladle': Iron foundry crucible brimming with molten orange slag
+      ctx.fillStyle = '#383238';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#181418';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(r * 0.08, 0, r * 0.78, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff0a4';
+      ctx.beginPath();
+      ctx.arc(r * 0.16, -r * 0.1, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+};
+
+interface DeadfallChockParams {
+  style?: string;
+  chock?: string;
+  accent?: string;
+}
+
+const deadfallChock: GroupPainter = (env, list, def) => {
+  const { ctx, time: t } = env;
+  const p = (def.params ?? {}) as DeadfallChockParams;
+  const chockCol = p.chock ?? '#e0aa5e';
+  for (const o of list) {
+    const r = o.radius;
+    const glint = 0.7 + 0.3 * Math.sin(t * 4.2 + o.pos.y);
+
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    ctx.rotate(o.rot ?? 0);
+
+    // Distinct triangular wedge / anchor pin holding the deadfall under tension!
+    ctx.fillStyle = chockCol;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.95, 0);
+    ctx.lineTo(-r * 0.85, -r * 0.78);
+    ctx.lineTo(-r * 0.85, r * 0.78);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#24180e';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Tension iron pin highlight (makes the brittle target crystal-clear without text!)
+    ctx.fillStyle = withAlpha('#fff4c2', glint);
+    ctx.beginPath();
+    ctx.arc(-r * 0.25, 0, 3.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+};
+
+interface DeadfallGrooveParams {
+  style?: string;
+  accent?: string;
+  length?: number;
+}
+
+const deadfallGroove: GroupPainter = (env, list, def) => {
+  const { ctx } = env;
+  const p = (def.params ?? {}) as DeadfallGrooveParams;
+  const accent = p.accent ?? '#c89456';
+  const fallbackLen = Number.isFinite(p.length) ? Number(p.length) : 240;
+  for (const o of list) {
+    const len = Math.max(48, o.radius > 30 ? o.radius : fallbackLen);
+
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    ctx.rotate(o.rot ?? 0);
+
+    // Twin physical skid-ruts / scorch grooves pointing down the deadfall's exact runway!
+    ctx.strokeStyle = 'rgba(20, 16, 12, 0.32)';
+    ctx.lineWidth = 4.5;
+    ctx.setLineDash([16, 10]);
+    for (const gy of [-13, 13]) {
+      ctx.beginPath();
+      ctx.moveTo(16, gy);
+      ctx.lineTo(len, gy);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = withAlpha(accent, 0.22);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.lineTo(len * 0.92, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+  }
+};
+
+interface DeadfallRiderParams {
+  style?: string;
+  beamHw?: number;
+  beamHh?: number;
+  accent?: string;
+}
+
+const deadfallRider: GroupPainter = (env, list, def) => {
+  const { ctx } = env;
+  const p = (def.params ?? {}) as DeadfallRiderParams;
+  const style = p.style ?? 'ridge_boulder';
+  const accent = p.accent ?? '#c89456';
+  for (const o of list) {
+
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    ctx.rotate(o.rot ?? 0);
+
+    if (style === 'timber_stack') {
+      // Honest rect footprint [-beamHw..+beamHw, -beamHh..+beamHh] (18 x 36)!
+      const hw = Number.isFinite(p?.beamHw) ? Number(p!.beamHw) : 18;
+      const hh = Number.isFinite(p?.beamHh) ? Number(p!.beamHh) : 36;
+      ctx.fillStyle = '#785230';
+      ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
+      ctx.strokeStyle = '#28180c';
+      ctx.lineWidth = 2.0;
+      ctx.strokeRect(-hw, -hh, hw * 2, hh * 2);
+      ctx.fillStyle = '#4e5662';
+      ctx.fillRect(-hw, -hh * 0.55, hw * 2, 4);
+      ctx.fillRect(-hw, hh * 0.55 - 4, hw * 2, 4);
+      ctx.fillStyle = accent;
+      for (const lx of [-hw * 0.5, hw * 0.45]) {
+        ctx.beginPath(); ctx.arc(lx, -hh + 4, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(lx, hh - 4, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (style === 'slag_ladle') {
+      // Honest rect footprint [-beamHw..+beamHw, -beamHh..+beamHh] (20 x 34)!
+      const hw = Number.isFinite(p?.beamHw) ? Number(p!.beamHw) : 20;
+      const hh = Number.isFinite(p?.beamHh) ? Number(p!.beamHh) : 34;
+      ctx.fillStyle = '#5c1e12';
+      ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
+      ctx.fillStyle = accent;
+      ctx.fillRect(-hw * 0.82, -hh * 0.88, hw * 1.64, hh * 1.76);
+      ctx.fillStyle = '#fff0a4';
+      ctx.fillRect(-hw * 0.35, -hh * 0.68, hw * 0.7, hh * 1.36);
+    } else if (style === 'bone_chandelier') {
+      const r = o.radius;
+      ctx.strokeStyle = '#4a525e';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.strokeStyle = '#383e48';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // 'ridge_boulder': Honest disc r = 26!
+      const r = o.radius;
+      ctx.fillStyle = '#6c7480';
+      ctx.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const rr = r * (i % 2 === 0 ? 1.0 : 0.88);
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#283038';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.45, -r * 0.25);
+      ctx.lineTo(r * 0.35, r * 0.3);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+};
+
+// ===========================================================================
+// CATEGORY V PAINTERS: FALLEN ADVENTURERS, CARAVANS, MAWS & SMUGGLER CAMPS
+// ===========================================================================
+
+const fallenAdventurer: GroupPainter = (env, list, def) => {
+  const { ctx, time } = env;
+  const p = (def.params ?? {}) as { style?: string; state?: string; primary?: string; accent?: string };
+  const style = p.style ?? 'shieldbearer';
+  const ready = p.state !== 'spent';
+  const primary = p.primary ?? '#7a8694';
+  const accent = p.accent ?? '#e2b866';
+  const glint = 0.55 + 0.45 * Math.sin(time * 2.8);
+
+  for (const o of list) {
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    if (o.rot) ctx.rotate(o.rot);
+    const r = o.radius;
+
+    // Weathered cloak / turf stain base
+    ctx.fillStyle = ready ? 'rgba(26, 22, 20, 0.55)' : 'rgba(26, 22, 20, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, r * 0.96, r * 0.72, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tattered traveler cloak fold
+    ctx.fillStyle = primary;
+    ctx.globalAlpha = ready ? 0.92 : 0.62;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.78, 3);
+    ctx.quadraticCurveTo(-r * 0.15, -r * 0.62, r * 0.62, -r * 0.18);
+    ctx.quadraticCurveTo(r * 0.48, r * 0.58, -r * 0.58, r * 0.48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#1d1a1e';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    if (style === 'shieldbearer') {
+      // Kite shield + crossed broken spear shafts
+      ctx.strokeStyle = '#6c5238';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.85, -r * 0.55);
+      ctx.lineTo(r * 0.72, r * 0.52);
+      ctx.moveTo(-r * 0.65, r * 0.58);
+      ctx.lineTo(r * 0.68, -r * 0.45);
+      ctx.stroke();
+
+      const shiftX = ready ? 0 : 4;
+      ctx.fillStyle = '#5c6674';
+      ctx.beginPath();
+      ctx.moveTo(-7 + shiftX, -9);
+      ctx.lineTo(7 + shiftX, -9);
+      ctx.lineTo(8 + shiftX, 1);
+      ctx.lineTo(0 + shiftX, 11);
+      ctx.lineTo(-8 + shiftX, 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = ready ? accent : '#383e48';
+      ctx.lineWidth = 1.9;
+      ctx.stroke();
+
+      // Shield boss
+      ctx.fillStyle = ready ? accent : '#6e685c';
+      ctx.beginPath();
+      ctx.arc(shiftX, -1, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (style === 'arcanist') {
+      // Cracked focus staff + scattered parchment scrolls + arcane crystal
+      ctx.strokeStyle = '#583e2c';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.82, r * 0.36);
+      ctx.lineTo(r * 0.68, -r * 0.42);
+      ctx.stroke();
+
+      // Crystal finial at staff head
+      ctx.fillStyle = ready ? accent : '#4a6070';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.78, -r * 0.5);
+      ctx.lineTo(r * 0.56, -r * 0.54);
+      ctx.lineTo(r * 0.54, -r * 0.28);
+      ctx.lineTo(r * 0.76, -r * 0.3);
+      ctx.closePath();
+      ctx.fill();
+
+      // Scroll tube
+      ctx.fillStyle = '#dfd0ad';
+      ctx.fillRect(-6, 2, 11, 4.5);
+      ctx.strokeStyle = '#3a2c22';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(-6, 2, 11, 4.5);
+    } else if (style === 'zealot') {
+      // Gilded reliquary casket + brass censer chain
+      ctx.strokeStyle = '#9c8248';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([2.2, 2]);
+      ctx.beginPath();
+      ctx.arc(-4, 2, 7.5, -0.4, Math.PI * 1.1);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = ready ? '#8a5a2c' : '#4e3c2c';
+      ctx.fillRect(-5, -7, 12, 9);
+      ctx.strokeStyle = ready ? accent : '#6e624c';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(-5, -7, 12, 9);
+      if (!ready) {
+        // Hinged open lid
+        ctx.fillStyle = '#32241c';
+        ctx.fillRect(-3.5, -5.5, 9, 6);
+      }
+    } else {
+      // 'outrider': Recurve bow + spilled arrow quiver
+      ctx.strokeStyle = '#7c5634';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(-2, -1, r * 0.68, -Math.PI * 0.72, Math.PI * 0.58);
+      ctx.stroke();
+
+      // Quiver & fletched shafts
+      ctx.fillStyle = '#5c4028';
+      ctx.fillRect(-8, 1, 11, 5);
+      ctx.strokeStyle = ready ? accent : '#7e8a74';
+      ctx.lineWidth = 1.5;
+      for (let a = 0; a < 3; a++) {
+        ctx.beginPath();
+        ctx.moveTo(2 + a * 2, 2 + a * 1.1);
+        ctx.lineTo(9 + a * 2.2, -2 + a * 1.4);
+        ctx.stroke();
+      }
+    }
+
+    // Subtle Show-Don't-Tell loot glint when unsearched!
+    if (ready) {
+      ctx.globalAlpha = 0.75 * glint;
+      ctx.fillStyle = '#fff6d6';
+      ctx.beginPath();
+      ctx.moveTo(0, -5.5);
+      ctx.lineTo(1.6, -1.6);
+      ctx.lineTo(5.5, 0);
+      ctx.lineTo(1.6, 1.6);
+      ctx.lineTo(0, 5.5);
+      ctx.lineTo(-1.6, 1.6);
+      ctx.lineTo(-5.5, 0);
+      ctx.lineTo(-1.6, -1.6);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+};
+
+const caravanWain: GroupPainter = (env, list, def) => {
+  const { ctx, time } = env;
+  const p = (def.params ?? {}) as { style?: string; state?: string; frame?: string; accent?: string };
+  const style = p.style ?? 'pack_ox';
+  const state = p.state ?? 'intact';
+  const frame = p.frame ?? '#7a5838';
+  const accent = p.accent ?? '#f0b858';
+  const pulse = 0.7 + 0.3 * Math.sin(time * 3.4);
+
+  for (const o of list) {
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    if (o.rot) ctx.rotate(o.rot);
+    const r = o.radius;
+
+    if (state === 'wrecked') {
+      // Splintered axle, broken wheel rim & spilledplank scraps
+      ctx.fillStyle = 'rgba(28, 20, 16, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, r * 1.05, r * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = frame;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.85, -5);
+      ctx.lineTo(r * 0.75, 6);
+      ctx.moveTo(-r * 0.65, 7);
+      ctx.lineTo(r * 0.6, -7);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#3c3028';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(-6, 5, 7, 0.3, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+
+    // Wheels or iron sledge runners
+    if (style === 'sled_elk') {
+      ctx.strokeStyle = '#8fa0b2';
+      ctx.lineWidth = 2.8;
+      for (const sy of [-r * 0.62, r * 0.62]) {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.92, sy);
+        ctx.lineTo(r * 0.85, sy);
+        ctx.quadraticCurveTo(r * 1.08, sy, r * 1.05, sy * 0.55);
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = '#3a2a1e';
+      for (const sy of [-r * 0.68, r * 0.68]) {
+        ctx.fillRect(-6, sy - 2.2, 12, 4.4);
+      }
+    }
+
+    // Cart bed / strongbox body
+    ctx.fillStyle = frame;
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.82, -r * 0.54, r * 1.64, r * 1.08, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#1f1814';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    // Canvas tarp / lashed crates / strongbox bands
+    ctx.fillStyle = style === 'pilgrim_steward' ? '#8c7e98' : style === 'sled_elk' ? '#9cb6c8' : '#cbb894';
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.58, -r * 0.38, r * 1.05, r * 0.76, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#2c241e';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Hanging beacon lantern on the front post (bright & steady when saved!)
+    const lx = r * 0.64;
+    const ly = -r * 0.32;
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = state === 'saved' ? 0.95 : 0.75 * pulse;
+    ctx.beginPath();
+    ctx.arc(lx, ly, state === 'saved' ? 4.8 : 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    if (state === 'saved') {
+      ctx.globalAlpha = 0.32;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 10.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+};
+
+const ravenousMaw: GroupPainter = (env, list, def) => {
+  const { ctx, time } = env;
+  const p = (def.params ?? {}) as { style?: string; stage?: number; body?: string; gullet?: string };
+  const style = p.style ?? 'root_maw';
+  const stage = p.stage ?? 0; // 0..3 = hungry/gorging, 4 = bloomed!
+  const body = p.body ?? '#3c5e34';
+  const gullet = p.gullet ?? '#d84268';
+  const bloomed = stage >= 4;
+  const swell = bloomed ? 1.18 : 0.88 + stage * 0.08 + Math.sin(time * (2.6 + stage * 1.1)) * (0.03 + stage * 0.015);
+
+  for (const o of list) {
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    if (o.rot) ctx.rotate(o.rot);
+    const r = o.radius * swell;
+
+    // Radiating root tendrils / bone ribs / slag fissures
+    const lobes = style === 'carrion_idol' ? 6 : 7;
+    for (let i = 0; i < lobes; i++) {
+      const a = (i / lobes) * Math.PI * 2;
+      const len = bloomed ? r * 1.25 : r * (0.95 + (i % 2) * 0.16);
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.cos(a) * len * 0.48,
+        Math.sin(a) * len * 0.48,
+        len * 0.46,
+        r * (bloomed ? 0.34 : 0.26),
+        a,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.strokeStyle = '#1b161a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Central gullet / bloomed treasure heart
+    const gRadius = bloomed ? r * 0.62 : r * (0.36 + stage * 0.07);
+    ctx.fillStyle = bloomed ? '#ffe07a' : gullet;
+    ctx.beginPath();
+    ctx.arc(0, 0, gRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#241018';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Ring of inward-pointing teeth (flared outward if bloomed!)
+    const teeth = 8;
+    ctx.fillStyle = style === 'slag_gullet' ? '#ffd2a0' : '#efe6d2';
+    for (let t = 0; t < teeth; t++) {
+      const a = (t / teeth) * Math.PI * 2;
+      const baseR = gRadius * (bloomed ? 1.05 : 0.98);
+      const tipR = bloomed ? gRadius * 1.32 : gRadius * 0.42;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a - 0.18) * baseR, Math.sin(a - 0.18) * baseR);
+      ctx.lineTo(Math.cos(a) * tipR, Math.sin(a) * tipR);
+      ctx.lineTo(Math.cos(a + 0.18) * baseR, Math.sin(a + 0.18) * baseR);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+};
+
+const ravenousMawRing: GroupPainter = (env, list, def) => {
+  const { ctx, time } = env;
+  const p = (def.params ?? {}) as { kills?: number; body?: string; gullet?: string };
+  const litKills = p.kills ?? 0;
+  const gullet = p.gullet ?? '#d84268';
+  const body = p.body ?? '#3c5e34';
+  const breathe = 0.24 + 0.08 * Math.sin(time * 2.4);
+
+  for (const o of list) {
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    const r = o.radius; // exact drawn == tested 175px feeding circle!
+
+    ctx.strokeStyle = body;
+    ctx.globalAlpha = 0.34;
+    ctx.lineWidth = 3.0;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = gullet;
+    ctx.globalAlpha = breathe + litKills * 0.04;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Small inward-pointing jaw ticks around the perimeter
+    const ticks = 12;
+    ctx.fillStyle = gullet;
+    ctx.globalAlpha = 0.42;
+    for (let i = 0; i < ticks; i++) {
+      const a = (i / ticks) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a - 0.03) * r, Math.sin(a - 0.03) * r);
+      ctx.lineTo(Math.cos(a) * (r - 9), Math.sin(a) * (r - 9));
+      ctx.lineTo(Math.cos(a + 0.03) * r, Math.sin(a + 0.03) * r);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 6 diegetic Show-Don't-Tell perimeter gullet-buds (0..5 lit as corpses siphon in!)
+    const totalBuds = 6;
+    for (let b = 0; b < totalBuds; b++) {
+      const ba = -Math.PI * 0.5 + (b / totalBuds) * Math.PI * 2;
+      const bx = Math.cos(ba) * (r - 3.2);
+      const by = Math.sin(ba) * (r - 3.2);
+      const isLit = b < litKills;
+      ctx.globalAlpha = isLit ? 0.94 : 0.45;
+      ctx.fillStyle = isLit ? gullet : '#262024';
+      ctx.beginPath();
+      ctx.arc(bx, by, isLit ? 5.2 : 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isLit ? '#ffe07a' : body;
+      ctx.lineWidth = isLit ? 1.6 : 1.2;
+      ctx.stroke();
+      if (isLit) {
+        ctx.fillStyle = '#fff0a8';
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+};
+
+const smugglerStash: GroupPainter = (env, list, def) => {
+  const { ctx, time } = env;
+  const p = (def.params ?? {}) as { state?: string };
+  const state = p.state ?? 'ready';
+  const ember = 0.65 + 0.35 * Math.sin(time * 4.2);
+
+  for (const o of list) {
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    if (o.rot) ctx.rotate(o.rot);
+    const r = o.radius;
+
+    // Rolled canvas bedroll
+    ctx.fillStyle = state === 'sprung' ? '#58483e' : '#7c5e42';
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.85, -r * 0.68, r * 1.25, 7.5, 3.5);
+    ctx.fill();
+    ctx.strokeStyle = '#241a14';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Small camp stew-pot & ember stones
+    ctx.fillStyle = '#32363e';
+    ctx.beginPath();
+    ctx.arc(-r * 0.42, r * 0.36, 5.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (state === 'ready') {
+      ctx.fillStyle = '#ff8a38';
+      ctx.globalAlpha = 0.85 * ember;
+      ctx.beginPath();
+      ctx.arc(-r * 0.42, r * 0.36, 3.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Contraband pack (bulging & buckled when ready, unbuckled when looted, net-torn when sprung!)
+    ctx.fillStyle = state === 'ready' ? '#9e6b3b' : '#5e4834';
+    ctx.beginPath();
+    ctx.ellipse(r * 0.24, r * 0.14, state === 'ready' ? 8.8 : 7.2, state === 'ready' ? 7.8 : 6.2, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#221812';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+
+    if (state === 'ready') {
+      // Brass buckle glint
+      ctx.fillStyle = '#f0c868';
+      ctx.fillRect(r * 0.16, r * 0.06, 3.6, 3.6);
+    } else if (state === 'sprung') {
+      // Sprung snare-net cords splayed across the camp
+      ctx.strokeStyle = '#c2b08a';
+      ctx.lineWidth = 1.3;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.7, i * 4.5);
+        ctx.lineTo(r * 0.75, i * 4.5 + 3);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+};
+
+const smugglerRigPeg: GroupPainter = (env, list, def) => {
+  const { ctx } = env;
+  const p = (def.params ?? {}) as { state?: string };
+  const armed = p.state !== 'cut';
+
+  for (const o of list) {
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    if (o.rot) ctx.rotate(o.rot); // +X points directly back toward the smuggler_stash!
+
+    if (armed) {
+      // Subtle taut metallic tripwire stretching 34px back to the contraband pack!
+      ctx.strokeStyle = 'rgba(232, 220, 188, 0.62)';
+      ctx.lineWidth = 1.35;
+      ctx.setLineDash([4, 2.5]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(34, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      // Snapped slack wire curl on the turf
+      ctx.strokeStyle = 'rgba(168, 158, 138, 0.5)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(5, 3, 4.5, 0, Math.PI * 1.3);
+      ctx.stroke();
+    }
+
+    // Wooden tripwire stake peg
+    ctx.fillStyle = armed ? '#c89654' : '#6e583e';
+    ctx.beginPath();
+    ctx.roundRect(-4.5, -4.5, 9, 9, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#241a12';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    if (armed) {
+      // Tiny brass eyelet glint for observant eyes
+      ctx.fillStyle = '#ffe088';
+      ctx.beginPath();
+      ctx.arc(1.5, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+};
+
 PAINTERS.biomeWell = biomeWell;
 PAINTERS.ritualPlinth = ritualPlinth;
 PAINTERS.ritualSigilRing = ritualSigilRing;
@@ -1982,3 +3114,17 @@ PAINTERS.chainedCage = chainedCage;
 PAINTERS.musterInstrument = musterInstrument;
 PAINTERS.musterChallengeRing = musterChallengeRing;
 PAINTERS.sinkingCoffer = sinkingCoffer;
+PAINTERS.volatileCask = volatileCask;
+PAINTERS.volatileCaskRing = volatileCaskRing;
+PAINTERS.leyCapacitor = leyCapacitor;
+PAINTERS.leyTurretRing = leyTurretRing;
+PAINTERS.deadfallCradle = deadfallCradle;
+PAINTERS.deadfallChock = deadfallChock;
+PAINTERS.deadfallGroove = deadfallGroove;
+PAINTERS.deadfallRider = deadfallRider;
+PAINTERS.fallenAdventurer = fallenAdventurer;
+PAINTERS.caravanWain = caravanWain;
+PAINTERS.ravenousMaw = ravenousMaw;
+PAINTERS.ravenousMawRing = ravenousMawRing;
+PAINTERS.smugglerStash = smugglerStash;
+PAINTERS.smugglerRigPeg = smugglerRigPeg;

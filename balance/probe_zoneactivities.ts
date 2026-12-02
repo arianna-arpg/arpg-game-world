@@ -22,11 +22,13 @@
 import { bootSimEngine, makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
 import { vec } from '../src/core/math';
+import { SHRINES } from '../src/data/shrines';
 import { DOODAD_VISUALS } from '../src/data/doodadVisuals';
 import { PAINTERS } from '../src/render/vis/painters';
 import { doodadRuleOf, hasDoodadRule } from '../src/engine/levelgen';
 import { lightReach } from '../src/engine/lightwells';
 import { procCueRows } from '../src/engine/procCues';
+import { wornBuffRow } from '../src/engine/buffPresentation';
 import { SKILLS } from '../src/data/skills';
 import { makeSkillInstance, instanceChargeCost } from '../src/engine/skills';
 import {
@@ -37,20 +39,39 @@ import {
   wellFamiliesFor,
 } from '../src/data/wells';
 import { actorNeedsWell, WELL_CFG } from '../src/engine/wells';
+import { worldMoment } from '../src/data/worldMoments';
 import { Rng } from '../src/core/rng';
 import {
   ALCHEMIST_BREWS,
   alchemistBrewForBiome,
+  CORNERED_CARAVAN_DEFS,
+  corneredCaravanForBiome,
+  DEADFALL_DEFS,
+  deadfallForBiome,
+  FALLEN_ADVENTURER_DEFS,
+  fallenAdventurerForBiome,
   FIELD_CURIO_DOODAD_VISUALS,
+  LEY_TURRET_RADIUS,
+  leyCapacitorEligibleForBiome,
   MUSTER_INSTRUMENTS,
   musterInstrumentForBiome,
+  RAVENOUS_MAW_DEFS,
+  RAVENOUS_MAW_RADIUS,
+  ravenousMawForBiome,
   SINKING_COFFER_THEMES,
+  VOLATILE_CASK_BLAST_RADIUS,
+  VOLATILE_CASK_DEFS,
+  volatileCaskForBiome,
   WAYFARER_WARM_RADIUS,
   WAYSTONE_SEALS,
   waystoneSealForBiome,
   WEAPON_RACKS,
   weaponRackForBiome,
 } from '../src/data/fieldCurios';
+import { ITEM_BASES } from '../src/data/itembases';
+import { LEDGER_SOULS_SHELTERED } from '../src/meta/account';
+import { trackRider } from '../src/engine/tracks';
+import { mod } from '../src/engine/stats';
 import {
   CURIO_CFG,
   CURIO_MEMO_STATE,
@@ -119,6 +140,7 @@ const setZoneSeed = (w: World, seed: number): void => {
 // Helper to create a hostile test zone context on a sim world
 function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef {
   setZoneSeed(w, seed);
+  w.walk = null;
   w.zone = {
     ...w.zone,
     id: `probe_zone_${biome}`,
@@ -171,12 +193,15 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
   // while emitting a subtle water-surface sparkle!
   w.player.pos = vec(well.pos.x + 24, well.pos.y);
   w.player.vel = vec(0, 0);
-  step(w, 1.0);
+  step(w, 0.05);
+  const surfaceGlinted = w.flashes.some(f => f.fx === worldMoment('wellSurface'));
+  step(w, 0.95);
   check(
     'wells thirst guard: full life, mana, and flask banks never waste a charge (with tactile surface sparkle)',
     !actorNeedsWell(w.player)
       && well.charges === 2
       && well.doodad.kind === well.def.kindFull
+      && surfaceGlinted
       && well.lastFullShimmerAt !== undefined,
   );
 
@@ -191,6 +216,7 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
     'wells draught #1: heals life/mana, replenishes flask charges, and morphs to 1/2 half-drawn face',
     well.charges === 1
       && well.doodad.kind === well.def.kindHalf
+      && w.flashes.some(f => f.fx === worldMoment('wellDraw'))
       && w.player.life > lifeBefore
       && chargesAfter1 >= 1,
     `charges=${well.charges}, flask=${chargesAfter1}/${flaskCap}, doodad=${well.doodad.kind}`,
@@ -256,7 +282,8 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
       step(w, 0.05);
     }
     check('ritual altar uncover: breaking obscuring pots unveils ritual_plinth_ready',
-      altar.memoState === CURIO_MEMO_STATE.UNCOVERED && altar.doodad.kind === 'ritual_plinth_ready');
+      altar.memoState === CURIO_MEMO_STATE.UNCOVERED && altar.doodad.kind === 'ritual_plinth_ready'
+        && w.flashes.some(f => f.fx === worldMoment('plinthUncovered')));
 
     // Dwell at the uncovered plinth to trigger the Cursed Dreadspawn Trial
     w.player.pos = vec(altar.pos.x + 26, altar.pos.y);
@@ -268,6 +295,7 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
       rit.trialActive
         && rit.waveIndex === 1
         && altar.doodad.kind === 'ritual_plinth_cursed'
+        && w.flashes.some(f => f.fx === worldMoment('ritualWave'))
         && rit.braziers.length === 3
         && rit.braziers.every(b => b.kind === 'ritual_brazier_cold')
         && w.actors.some(a => !a.dead && a.tag === rit.bornTag),
@@ -280,6 +308,7 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
       'cursed trial wave 2: clearing wave 1 ignites brazier #1 + ley-spoke #1 and pours wave 2',
       rit.waveIndex === 2
         && rit.braziers[0].kind === 'ritual_brazier_lit'
+        && w.flashes.some(f => f.fx === worldMoment('brazierKindled'))
         && rit.braziers[1].kind === 'ritual_brazier_cold'
         && rit.sigilRing?.kind === 'ritual_sigil_ring_1',
     );
@@ -305,12 +334,40 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
       !rit.trialActive
         && altar.memoState === CURIO_MEMO_STATE.SPENT
         && altar.doodad.kind === 'ritual_plinth_spent'
+        && w.flashes.some(f => f.fx === worldMoment('ritualCleared'))
         && rit.sigilRing?.kind === 'ritual_sigil_spent'
         && rit.braziers.every(b => b.kind === 'ritual_brazier_lit')
         && w.drops.length > dropsBefore,
       `drops ${dropsBefore} -> ${w.drops.length}`,
     );
   }
+}
+
+// A generated sanctified site takes the same uncover and dwell route.
+{
+  const w = makeSimWorld('warrior', 203);
+  const z = configureHostileZone(w, 'grave', 203), host = getHost(w);
+  for (let seed = 5000; seed < 5300; seed++) {
+    setZoneSeed(w, seed);
+    w.doodads = [];
+    bootFieldCurios(host, z, [vec(550, 550), vec(750, 550), vec(550, 750), vec(750, 750)]);
+    if (w.fieldCurios.some(site => site.ritual?.outcome === 'sanctified')) break;
+  }
+  const site = w.fieldCurios.find(row => row.ritual?.outcome === 'sanctified');
+  if (site) {
+    for (const pot of [...site.auxDoodads]) {
+      if (pot.gone) continue;
+      w.player.pos = {...pot.pos};
+      step(w, .05);
+    }
+    w.player.pos = vec(site.pos.x + 26, site.pos.y);
+    w.player.vel = vec(0, 0);
+    step(w, CURIO_CFG.ritual.dwellSec + .15);
+  }
+  check('sanctified altar emits its sun mark when the uncovered site grants its reward',
+    site?.doodad.kind === 'ritual_plinth_sanctified' && site.memoState === CURIO_MEMO_STATE.SPENT
+      && w.flashes.some(f => f.fx === worldMoment('plinthSanctified'))
+      && !w.flashes.some(f => f.fx === worldMoment('ritualWave')));
 }
 
 // --- 4. Category I Curios: Casket, Waystone, Shallow Grave & Glitter Hoard ---
@@ -491,7 +548,7 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
   }
 
   w.doodads = [];
-  w.shrines = [{ id: 'shrine_test', pos: vec(600, 600), radius: 22, used: false } as unknown as World['shrines'][number]];
+  w.shrines = [{ def: SHRINES[0], pos: vec(600, 600), used: false }];
   bootSpringWells(host, z, [vec(600, 600), vec(850, 600)]);
   bootFieldCurios(host, z, [vec(600, 600), vec(850, 600), vec(600, 850)]);
   const allInteractivePts = [
@@ -945,36 +1002,38 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
 
   // 7e. Sinking Spoil-Coffer: wakes on sight, progresses depth stages, rescues Rare+ loot early, and submerges on timeout!
   if (cofferSite) {
+    const wCoffer = makeSimWorld('warrior', 709);
+    configureHostileZone(wCoffer, 'flesh', 63636);
     cofferSite.pos = vec(500, 500);
     cofferSite.doodad.pos = vec(500, 500);
-    w.fieldCurios = [cofferSite];
-    w.doodads = [cofferSite.doodad];
-    w.markDoodadsChanged();
+    wCoffer.fieldCurios = [cofferSite];
+    wCoffer.doodads = [cofferSite.doodad];
+    wCoffer.markDoodadsChanged();
 
     // Approach within 210px wakeRadius -> begins sinking!
-    w.player.pos = vec(650, 500);
-    w.player.vel = vec(0, 0);
-    step(w, 0.1);
+    wCoffer.player.pos = vec(650, 500);
+    wCoffer.player.vel = vec(0, 0);
+    step(wCoffer, 0.1);
     const startedSinking = cofferSite.coffer!.state === 'sinking';
 
     // Advance 3.5s while staying back -> visibly sinks into stage 1!
-    step(w, 3.5);
+    step(wCoffer, 3.5);
     const progressedDepth = cofferSite.doodad.kind === cofferSite.coffer!.theme.stageKinds[1];
 
     // Rush in and dwell 0.65s before 55% mark -> rescued openedKind + Rare+ loot!
-    const dropsBeforeRescue = w.drops.length;
-    w.player.pos = vec(522, 500);
-    w.player.vel = vec(0, 0);
-    step(w, CURIO_CFG.coffer.dwellSec + 0.15);
+    const dropsBeforeRescue = wCoffer.drops.length;
+    wCoffer.player.pos = vec(522, 500);
+    wCoffer.player.vel = vec(0, 0);
+    step(wCoffer, CURIO_CFG.coffer.dwellSec + 0.15);
     const rescuedCleanly = cofferSite.coffer!.state === 'opened'
       && cofferSite.doodad.kind === cofferSite.coffer!.theme.openedKind
-      && w.drops.length > dropsBeforeRescue;
+      && wCoffer.drops.length > dropsBeforeRescue;
 
     // Also verify timeout submersion on a second coffer left unattended!
     cofferSite.coffer!.state = 'sinking';
     cofferSite.coffer!.sunkElapsed = 0;
-    w.player.pos = vec(900, 900); // far away so no dwell
-    step(w, CURIO_CFG.coffer.sinkDurationSec + 0.25);
+    wCoffer.player.pos = vec(900, 900); // far away so no dwell
+    step(wCoffer, CURIO_CFG.coffer.sinkDurationSec + 0.25);
     const finalState: string = cofferSite.coffer!.state;
     const submergedOnTimeout = finalState === 'submerged'
       && cofferSite.doodad.kind === cofferSite.coffer!.theme.submergedKind
@@ -1003,13 +1062,15 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
     }
     const wellSite = saveHost.springWells[0]!;
     const curioSite = saveHost.fieldCurios.find(c => c.kind === 'blood_chalice' || c.kind === 'alchemist_still' || c.kind === 'weapon_rack')!;
-    wellSite.dwell = 0.25; // 50% fill progress (0.25 / 0.50)
+    wellSite.dwell = WELL_CFG.dwellSec * 0.5;
     const curioDur = curioSite.kind === 'blood_chalice' ? 0.7 : curioSite.kind === 'alchemist_still' ? 0.75 : 0.55;
     curioSite.dwell = curioDur * 0.4; // 40% fill progress
     const coOpGuest = makeSimWorld('warrior', 809);
     applyZone(coOpGuest, serializeZone(saveHost));
     applySnapshot(coOpGuest, serializeSnapshot(saveHost, 1));
     coOpGuest.player.pos = vec(wellSite.pos.x + 22, wellSite.pos.y);
+    const fullWellHidden = !coOpGuest.dwellTargetsView().some(d => d.kind.startsWith('well:'));
+    coOpGuest.player.life = coOpGuest.player.maxLife() * 0.75;
     const guestWellDwells = coOpGuest.dwellTargetsView();
     const sawWellDwell = guestWellDwells.some(d => d.kind.startsWith('well:') && Math.abs(d.frac - 0.5) < 0.05);
     coOpGuest.player.pos = vec(curioSite.pos.x + 22, curioSite.pos.y);
@@ -1017,8 +1078,1226 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
     const sawCurioDwell = guestCurioDwells.some(d => d.kind === `curio:${curioSite.kind}` && Math.abs(d.frac - 0.4) < 0.05);
     check(
       'co-op dwell rings: guest receives live dwell invitation & fill progress for Wells and Curios',
-      sawWellDwell && sawCurioDwell,
+      fullWellHidden && sawWellDwell && sawCurioDwell,
       `wellRing=${sawWellDwell}, curioRing=${sawCurioDwell} (${curioSite.kind})`,
+    );
+  }
+}
+
+// --- 8. Category IV: Kinetic & Environmental Combat Toys ---------------------
+{
+  // 8a. Registries, TrackRider surface==painter agreement, and Ley-Capacitor biome gating
+  let marshRolledCapacitor = false;
+  const gateRng = new Rng(0x99aa11);
+  for (let i = 0; i < 400; i++) {
+    if (pickFieldCurioKind(gateRng, 'marsh') === 'ley_capacitor') marshRolledCapacitor = true;
+    if (pickFieldCurioKind(gateRng, 'flesh') === 'ley_capacitor') marshRolledCapacitor = true;
+  }
+  const ridersValid = DEADFALL_DEFS.every(df => {
+    const r = trackRider(df.riderId);
+    if (!r) return false;
+    const vis = DOODAD_VISUALS[r.kind];
+    if (!vis) return false;
+    if (r.surface.kind === 'rect') {
+      const bp = vis.params as { beamHw?: number; beamHh?: number } | undefined;
+      return bp?.beamHw === r.surface.hw && bp?.beamHh === r.surface.hh;
+    }
+    return true;
+  });
+  check(
+    'category IV registries & biome gating: 5 Volatile Casks, 4 Deadfalls + TrackRiders, and Ley-Capacitor biome gating hold',
+    VOLATILE_CASK_DEFS.length === 5
+      && volatileCaskForBiome('marsh').id === 'spore_bladder'
+      && volatileCaskForBiome('volcanic').id === 'magma_pod'
+      && volatileCaskForBiome('crystal').id === 'arc_cell'
+      && volatileCaskForBiome('flesh').id === 'bile_cyst'
+      && deadfallForBiome('grave').id === 'bone_chandelier'
+      && deadfallForBiome('volcanic').id === 'slag_ladle'
+      && leyCapacitorEligibleForBiome('ruin')
+      && !leyCapacitorEligibleForBiome('marsh')
+      && leyCapacitorEligibleForBiome('marsh', true)
+      && !marshRolledCapacitor
+      && ridersValid,
+  );
+
+  // 8b. Biome Volatile Casks: Bowl-and-Detonate, Co-op Position Sync, Chain-Detonation & Self-Graze Cap
+  {
+    const w = makeSimWorld('warrior', 901);
+    const z = configureHostileZone(w, 'ruin', 91000);
+    const host = getHost(w);
+    for (let s = 1; s < 250; s++) {
+      setZoneSeed(w, 91000 + s);
+      w.doodads = [];
+      bootFieldCurios(host, z, [vec(500, 500)]);
+      if (w.fieldCurios.some(c => c.kind === 'volatile_cask')) break;
+    }
+    const caskSite = w.fieldCurios.find(c => c.kind === 'volatile_cask')!;
+    const unit0 = caskSite.cask!.units[0]!;
+    const unit1 = caskSite.cask!.units[1]!;
+
+    // Isolate caskSite on an open lane and position unit0 at (500, 500), unit1 at (660, 500); place an enemy pack at (620, 500)
+    w.fieldCurios = [caskSite];
+    w.doodads = caskSite.cask!.units.map(u => u.doodad);
+    unit0.doodad.pos = vec(500, 500);
+    unit1.doodad.pos = vec(660, 500);
+    w.markDoodadsChanged();
+    const packVictim = w.createMonster('zombie', 4, 'enemy');
+    packVictim.pos = vec(620, 500);
+    packVictim.life = 45;
+    w.actors.push(packVictim);
+
+    const coOpGuest = makeSimWorld('warrior', 902);
+    applyZone(coOpGuest, serializeZone(w));
+    applySnapshot(coOpGuest, serializeSnapshot(w, 1));
+
+    // Bowl unit0 east (+X) from hero at (465, 500) with a heavy strike!
+    w.player.pos = vec(465, 500);
+    w.player.life = w.player.maxLife();
+    const xpBefore = w.meta.xp;
+    onCurioDoodadStruck(host, unit0.doodad, w.player, 'physical', true, w.player.pos);
+    const primedHonestRing = unit0.state === 'primed'
+      && unit0.ringDoodad?.radius === VOLATILE_CASK_BLAST_RADIUS;
+
+    // Step 0.12s -> unit0 rolls eastward, co-op guest sees updated x coordinate!
+    step(w, 0.12);
+    const rolledEast = unit0.doodad.pos.x > 535;
+    applySnapshot(coOpGuest, serializeSnapshot(w, 2));
+    const guestCask0 = coOpGuest.doodads.find(d => d.curioNetId === unit0.doodad.curioNetId);
+    const guestSyncedRoll = !!guestCask0 && Math.abs(guestCask0.pos.x - unit0.doodad.pos.x) <= 2;
+
+    // Step through impact with packVictim (at x=620) -> detonates unit0, kills packVictim with hero XP credit,
+    // AND sympathetically chain-primes & detonates unit1 at (660, 500)!
+    let sawBlast = false;
+    for (let frame=0;frame<39;frame++) {
+      w.update(1/60);
+      sawBlast ||= w.flashes.some(f=>f.fx===worldMoment(caskSite.cask!.caskDef.burstMoment)
+        && f.radius===VOLATILE_CASK_BLAST_RADIUS && f.recoveryCueTier===caskSite.tier);
+    }
+    const partialOrSpent = unit0.state === 'spent' && unit1.state === 'spent';
+    const creditedKill = packVictim.dead && w.meta.xp > xpBefore;
+
+    check(
+      'volatile cask: bowls down lane, syncs rolling pos to co-op guest, impact-detonates on pack with XP credit, and chain-detonates sibling cask',
+      primedHonestRing && rolledEast && guestSyncedRoll && partialOrSpent && creditedKill && sawBlast,
+      `rolledX=${Math.round(unit0.doodad.pos.x)}, guestSync=${guestSyncedRoll}, killed=${packVictim.dead}, bothSpent=${partialOrSpent}`,
+    );
+  }
+
+  // 8c. Dormant Ley-Capacitors: Elemental Attunement, effectDuration Scaling, Waystone Shatter Synergy & Allied Arc Kills
+  {
+    const w = makeSimWorld('warrior', 903);
+    const z = configureHostileZone(w, 'tundra', 93000); // tundra Waystone is weakTo 'fire'!
+    const host = getHost(w);
+    for (let s = 1; s < 400; s++) {
+      setZoneSeed(w, 93000 + s);
+      w.doodads = [];
+      bootFieldCurios(host, z, [vec(500, 500), vec(640, 500), vec(500, 650)]);
+      if (
+        w.fieldCurios.some(c => c.kind === 'ley_capacitor')
+        && w.fieldCurios.some(c => c.kind === 'sealed_waystone')
+      ) {
+        break;
+      }
+    }
+    const capSite = w.fieldCurios.find(c => c.kind === 'ley_capacitor')!;
+    const wsSite = w.fieldCurios.find(c => c.kind === 'sealed_waystone')!;
+    // Place Waystone within Ley-Capacitor's 235px perimeter so inaugural Fire pulse shatters its Rime seal!
+    wsSite.pos.x = capSite.pos.x + 120;
+    wsSite.pos.y = capSite.pos.y;
+    wsSite.doodad.pos.x = wsSite.pos.x;
+    wsSite.doodad.pos.y = wsSite.pos.y;
+
+    // Grant hero +40% effectDuration -> 12s * 1.4 = 16.8s turret duration!
+    w.player.sheet.setSource('test_ley_dur', [mod('effectDuration', 'increased', 0.4)]);
+
+    const foe = w.createMonster('zombie', 3, 'enemy');
+    foe.pos = vec(capSite.pos.x + 95, capSite.pos.y + 20);
+    foe.life = 36;
+    w.actors.push(foe);
+    const xpBefore = w.meta.xp;
+
+    // Strike 3 times with Fire damage (respecting 0.18s hit ICD)
+    onCurioDoodadStruck(host, capSite.doodad, w.player, 'fire', false);
+    const stage1Ok = capSite.capacitor!.charge === 1 && capSite.doodad.kind === 'ley_cap_charge_1_fire';
+    step(w, 0.22);
+    onCurioDoodadStruck(host, capSite.doodad, w.player, 'fire', false);
+    const stage2Ok = capSite.capacitor!.charge === 2 && capSite.doodad.kind === 'ley_cap_charge_2_fire';
+    step(w, 0.22);
+    onCurioDoodadStruck(host, capSite.doodad, w.player, 'fire', false);
+
+    const activeSpan = capSite.capacitor!.expiresAt - w.time;
+    const activatedCleanly = capSite.capacitor!.active
+      && capSite.capacitor!.tone === 'fire'
+      && capSite.capacitor!.turretRing?.radius === LEY_TURRET_RADIUS
+      && Math.abs(activeSpan - 16.8) < 0.25;
+    const shatteredWaystone = wsSite.memoState === CURIO_MEMO_STATE.SPENT;
+
+    // Step 1.0s so turret pulses finish off foe and credit hero XP!
+    step(w, 1.0);
+    const turretKilledFoe = foe.dead && w.meta.xp > xpBefore;
+
+    // Step past expiry -> fuses shut and drops spoils!
+    const dropsBeforeFuse = w.drops.length;
+    step(w, 16.5);
+    const fusedCleanly = capSite.capacitor!.fused
+      && capSite.doodad.kind === 'ley_cap_fused'
+      && !capSite.capacitor!.turretRing
+      && w.drops.length > dropsBeforeFuse;
+
+    check(
+      'ley-capacitor: charges 0->1->2->3, attunes element, scales 12s->16.8s with effectDuration, shatters countered Waystone, kills foes with XP credit, and fuses shut',
+      stage1Ok && stage2Ok && activatedCleanly && shatteredWaystone && turretKilledFoe && fusedCleanly,
+      `span=${activeSpan.toFixed(1)}s, waystoneShattered=${shatteredWaystone}, foeDead=${foe.dead}, fused=${fusedCleanly}`,
+    );
+  }
+
+  // 8d. Chocked Deadfalls: Brittle Chock Release, TrackRider Crush Credit, Casket Runway Smash & Co-op laneOnce Sync
+  {
+    const w = makeSimWorld('warrior', 905);
+    const z = configureHostileZone(w, 'grave', 95000); // -> 'bone_chandelier'
+    const host = getHost(w);
+    for (let s = 1; s < 400; s++) {
+      setZoneSeed(w, 95000 + s);
+      w.doodads = [];
+      bootFieldCurios(host, z, [vec(500, 500), vec(720, 500), vec(500, 720)]);
+      if (
+        w.fieldCurios.some(c => c.kind === 'chocked_deadfall')
+        && w.fieldCurios.some(c => c.kind === 'ossuary_casket')
+      ) {
+        break;
+      }
+    }
+    const dfSite = w.fieldCurios.find(c => c.kind === 'chocked_deadfall')!;
+    const casketSite = w.fieldCurios.find(c => c.kind === 'ossuary_casket')!;
+    const df = dfSite.deadfall!;
+    w.fieldCurios = [dfSite, casketSite];
+    w.doodads = [dfSite.doodad, ...dfSite.auxDoodads, casketSite.doodad];
+    w.markDoodadsChanged();
+    const midRunway = vec((df.from.x + df.to.x) * 0.5, (df.from.y + df.to.y) * 0.5);
+
+    // Place an Ossuary Casket and a skeleton directly in the deadfall's crush corridor!
+    casketSite.pos.x = midRunway.x;
+    casketSite.pos.y = midRunway.y;
+    casketSite.doodad.pos.x = midRunway.x;
+    casketSite.doodad.pos.y = midRunway.y;
+
+    const laneVictim = w.createMonster('zombie', 2, 'enemy');
+    laneVictim.pos = vec(midRunway.x, midRunway.y);
+    laneVictim.life = 18;
+    w.actors.push(laneVictim);
+    const xpBefore = w.meta.xp;
+
+    const coOpGuest = makeSimWorld('warrior', 906);
+    applyZone(coOpGuest, serializeZone(w));
+
+    // Strike the brittle chock pin with hero credit!
+    const chock = df.chockDoodad!;
+    onCurioDoodadStruck(host, chock, w.player, 'physical', false);
+
+    // Sync snapshot immediately while once-lane is live -> co-op guest receives laneOnce!
+    applySnapshot(coOpGuest, serializeSnapshot(w, 1));
+    const guestSawOnceTrack = coOpGuest.tracks.some(t => t.spec.tag === dfSite.id);
+
+    // Advance clock through 0.32s rumble + 1.1s roll down the runway!
+    step(w, 1.5);
+    const crushedWithCredit = laneVictim.dead && w.meta.xp > xpBefore;
+    const smashedRunwayCasket = casketSite.casket!.straps === 0 && casketSite.doodad.kind === 'casket_open';
+
+    check(
+      'chocked deadfall: snapping chock launches TrackRider, syncs laneOnce to co-op guest, smashes runway casket, and crushes foes with XP credit',
+      df.sprung
+        && dfSite.doodad.kind === df.dfDef.spentKind
+        && guestSawOnceTrack
+        && smashedRunwayCasket
+        && crushedWithCredit,
+      `style=${df.dfDef.id}, guestTrack=${guestSawOnceTrack}, casket=${casketSite.doodad.kind}, victimDead=${laneVictim.dead}`,
+    );
+  }
+}
+
+// --- 9. Deep-Integration & Cross-System Sovereignty --------------------------
+{
+  // 9a. Multi-Story Tier Sovereignty (tier = 1 vs tier = 0):
+  //     An upper-terrace Chocked Deadfall (tier = 1) crushes a tier = 1 enemy
+  //     while sparing a tier = 0 ground enemy standing directly underneath (same x, y),
+  //     and replicates TrackSpec.tier === 1 across laneOnce to a co-op guest!
+  {
+    const w = makeSimWorld('warrior', 921);
+    const z = configureHostileZone(w, 'alpine', 96000);
+    const host = getHost(w);
+    for (let s = 1; s < 300; s++) {
+      setZoneSeed(w, 96000 + s);
+      w.doodads = [];
+      bootFieldCurios(host, z, [vec(520, 520)]);
+      if (w.fieldCurios.some(c => c.kind === 'chocked_deadfall')) break;
+    }
+    const dfSite = w.fieldCurios.find(c => c.kind === 'chocked_deadfall')!;
+    dfSite.tier = 1;
+    dfSite.doodad.tier = 1;
+    for (const ad of dfSite.auxDoodads) ad.tier = 1;
+    const df = dfSite.deadfall!;
+    const mid = vec((df.from.x + df.to.x) * 0.5, (df.from.y + df.to.y) * 0.5);
+
+    const upperFoe = w.createMonster('zombie', 2, 'enemy');
+    upperFoe.pos = vec(mid.x, mid.y);
+    upperFoe.tier = 1;
+    upperFoe.life = 26;
+    w.actors.push(upperFoe);
+
+    const groundFoe = w.createMonster('zombie', 2, 'enemy');
+    groundFoe.pos = vec(mid.x, mid.y);
+    groundFoe.tier = 0;
+    groundFoe.life = 26;
+    w.actors.push(groundFoe);
+
+    const coOpGuest = makeSimWorld('warrior', 922);
+    applyZone(coOpGuest, serializeZone(w));
+
+    onCurioDoodadStruck(host, df.chockDoodad!, w.player, 'physical', false);
+    applySnapshot(coOpGuest, serializeSnapshot(w, 1));
+    const guestTrack = coOpGuest.tracks.find(t => t.spec.tag === dfSite.id);
+    const guestTrackTierOk = guestTrack?.tier === 1 && guestTrack.spec.tier === 1;
+
+    step(w, 1.5);
+    check(
+      'multi-story tier sovereignty: tier=1 deadfall crushes tier=1 foe, spares tier=0 foe directly underneath, and syncs tier=1 over laneOnce',
+      upperFoe.dead && !groundFoe.dead && groundFoe.life >= 26 && guestTrackTierOk,
+      `upperDead=${upperFoe.dead}, groundLife=${groundFoe.life.toFixed(1)}, guestTier=${guestTrack?.tier}`,
+    );
+  }
+
+  // 9b. Minion / Summon Strike Credit (resolveCreditOwner):
+  //     A temporary minion strikes a Volatile Cask & Ley-Capacitor and despawns mid-fuse;
+  //     kill XP credit and effectDuration scaling still bind to the hero!
+  {
+    const w = makeSimWorld('warrior', 923);
+    const z = configureHostileZone(w, 'ruin', 97000);
+    const host = getHost(w);
+    for (let s = 1; s < 400; s++) {
+      setZoneSeed(w, 97000 + s);
+      w.doodads = [];
+      bootFieldCurios(host, z, [vec(500, 500), vec(750, 500)]);
+      if (
+        w.fieldCurios.some(c => c.kind === 'volatile_cask')
+        && w.fieldCurios.some(c => c.kind === 'ley_capacitor')
+      ) {
+        break;
+      }
+    }
+    const caskSite = w.fieldCurios.find(c => c.kind === 'volatile_cask')!;
+    const capSite = w.fieldCurios.find(c => c.kind === 'ley_capacitor')!;
+    w.player.sheet.setSource('minion_ley_dur', [mod('effectDuration', 'increased', 0.5)]); // 12s -> 18s
+
+    const tempMinion = w.createMonster('plains_wolf', 3, 'player', w.player);
+    tempMinion.pos = vec(caskSite.cask!.units[0]!.doodad.pos.x - 24, caskSite.cask!.units[0]!.doodad.pos.y);
+    w.actors.push(tempMinion);
+
+    // Minion activates Ley-Capacitor (heavy + normal) and primes Volatile Cask, then despawns immediately!
+    onCurioDoodadStruck(host, capSite.doodad, tempMinion, 'lightning', true);
+    step(w, 0.22);
+    onCurioDoodadStruck(host, capSite.doodad, tempMinion, 'lightning', false);
+    const inheritedHeroDur = Math.abs((capSite.capacitor!.expiresAt - w.time) - 18.0) < 0.3
+      && capSite.capacitor!.ownerId === w.player.id;
+
+    const unit0 = caskSite.cask!.units[0]!;
+    const victim = w.createMonster('zombie', 2, 'enemy');
+    victim.pos = vec(unit0.doodad.pos.x + 36, unit0.doodad.pos.y);
+    victim.life = 28;
+    victim.aiAwakened = false;
+    w.actors.push(victim);
+
+    const earshotPack = w.createMonster('zombie', 2, 'enemy');
+    earshotPack.pos = vec(unit0.doodad.pos.x + 190, unit0.doodad.pos.y); // outside 122px blast, inside 240px acoustic alert!
+    earshotPack.aiAwakened = false;
+    w.actors.push(earshotPack);
+
+    const xpBefore = w.meta.xp;
+    onCurioDoodadStruck(host, unit0.doodad, tempMinion, 'fire', false);
+    // Despawn minion BEFORE the 1.1s barrel fuse completes!
+    tempMinion.dead = true;
+    w.actors.splice(w.actors.indexOf(tempMinion), 1);
+
+    step(w, 1.25);
+    const heroGotKillCredit = victim.dead && w.meta.xp > xpBefore;
+    const acousticAlertWokePack = earshotPack.aiAwakened && earshotPack.alertTier === 0;
+
+    check(
+      'minion strike ownership & acoustic blast alert: despawned minion strikes still credit hero XP + effectDuration, and blasts alert earshot packs',
+      inheritedHeroDur && heroGotKillCredit && acousticAlertWokePack,
+      `heroDur=${inheritedHeroDur}, heroXP=${heroGotKillCredit}, packAlerted=${acousticAlertWokePack}`,
+    );
+  }
+
+  // 9c. Lossless 0..63 ZoneMemory & Disk Save/Reload (serializeWorldState -> adoptWorldState):
+  //     Preserves exact attuned DamageType on partial Ley-Capacitors (code 39 = charge 2 lightning)
+  //     AND exact per-unit spent bitmask + mid-fuse primed exit on Volatile Casks!
+  {
+    const w = makeSimWorld('warrior', 925);
+    const graphZoneId = Object.keys(w.zoneMap).find(
+      id => !w.zoneMap[id]!.special && w.zoneMap[id]!.objective.kind !== 'safe' && w.zoneMap[id]!.spoils !== 'none',
+    )!;
+    w.loadZone(graphZoneId);
+    w.walk = null;
+    w.shrines = [];
+    w.altars = [];
+    w.chests = [];
+    w.fonts = [];
+    (w as unknown as { harvestNodes: unknown[] }).harvestNodes = [];
+    w.springWells = [];
+    const z = w.zone;
+    z.biome = 'crystal'; // crystal supports ley_capacitor!
+    const host = getHost(w);
+    const makeAnchors = () => [vec(480, 480), vec(740, 480), vec(480, 740)];
+    for (let s = 1; s < 800; s++) {
+      setZoneSeed(w, 98000 + s);
+      w.doodads = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      if (
+        w.fieldCurios.some(c => c.kind === 'volatile_cask' && c.cask!.units.length >= 3)
+        && w.fieldCurios.some(c => c.kind === 'ley_capacitor')
+      ) {
+        break;
+      }
+    }
+    const chosenSeed = host.currentZoneSeed;
+    const caskSite = w.fieldCurios.find(c => c.kind === 'volatile_cask')!;
+    const capSite = w.fieldCurios.find(c => c.kind === 'ley_capacitor')!;
+
+    // Charge Ley-Capacitor to 2/3 with Lightning!
+    onCurioDoodadStruck(host, capSite.doodad, w.player, 'lightning', false);
+    step(w, 0.22);
+    onCurioDoodadStruck(host, capSite.doodad, w.player, 'lightning', false);
+
+    // Spend ONLY barrel #1 (middle index) and leave barrel #2 mid-fuse ('primed'), while barrel #0 stays 'intact'!
+    caskSite.cask!.units[1]!.state = 'spent';
+    onCurioDoodadStruck(host, caskSite.cask!.units[2]!.doodad, w.player, 'lightning', false);
+
+    const capCode = persistedCurioMemoState(capSite);   // 31 + 5 + 3 = 39
+    const caskCode = persistedCurioMemoState(caskSite); // 40 + (0b010 | 0b100) = 46
+
+    // Round-trip through full WorldStateSave JSON serializer & adoptWorldState scrubber!
+    const rawWs = JSON.parse(JSON.stringify(w.serializeWorldState()));
+    const wReloaded = makeSimWorld('warrior', 926);
+    const adoptedOk = wReloaded.adoptWorldState(rawWs);
+    const memRow = rawWs.memory.find((m: { zoneId: string }) => m.zoneId === graphZoneId);
+    const scrubbedStates: number[] = memRow?.fieldCurioStates ?? [];
+
+    configureHostileZone(wReloaded, 'crystal', chosenSeed);
+    wReloaded.arena = { ...w.arena };
+    wReloaded.walk = null;
+    wReloaded.shrines = [];
+    wReloaded.altars = [];
+    wReloaded.chests = [];
+    wReloaded.fonts = [];
+    (wReloaded as unknown as { harvestNodes: unknown[] }).harvestNodes = [];
+    wReloaded.springWells = [];
+    wReloaded.doodads = [];
+    wReloaded.markDoodadsChanged();
+    bootFieldCurios(getHost(wReloaded), z, makeAnchors(), scrubbedStates);
+    const rCask = wReloaded.fieldCurios[caskSite.index]!;
+    const rCap = wReloaded.fieldCurios[capSite.index]!;
+
+    const exactCaskRestored = rCask.cask!.units[0]!.state === 'intact'
+      && rCask.cask!.units[1]!.state === 'spent'
+      && rCask.cask!.units[2]!.state === 'spent';
+    const exactCapRestored = rCap.capacitor!.charge === 2
+      && rCap.capacitor!.tone === 'lightning'
+      && rCap.doodad.kind === 'ley_cap_charge_2_lightning';
+
+    check(
+      'lossless 0..63 ZoneMemory & WorldState JSON save/reload: preserves partial Ley-Capacitor tone (2/3 lightning) and exact Cask unit bitmask + primed exit',
+      adoptedOk && capCode === 39 && caskCode === 46 && exactCaskRestored && exactCapRestored,
+      `capCode=${capCode} (${rCap.doodad.kind}), caskCode=${caskCode} (states=${rCask.cask!.units.map(u => u.state).join(',')})`,
+    );
+  }
+
+  // 9d. 20 Hz Co-op Rolling Cask O(1) Sync, Fire Capacitor -> Hearth Kindling & First-Class BuffLook HUD Rows
+  {
+    const w = makeSimWorld('warrior', 927);
+    const z = configureHostileZone(w, 'ruin', 99000);
+    const host = getHost(w);
+    for (let s = 1; s < 500; s++) {
+      setZoneSeed(w, 99000 + s);
+      w.doodads = [];
+      bootFieldCurios(host, z, [vec(500, 500), vec(640, 500), vec(500, 720)]);
+      if (
+        w.fieldCurios.some(c => c.kind === 'volatile_cask')
+        && w.fieldCurios.some(c => c.kind === 'ley_capacitor')
+        && w.fieldCurios.some(c => c.kind === 'wayfarer_hearth')
+      ) {
+        break;
+      }
+    }
+    const caskSite = w.fieldCurios.find(c => c.kind === 'volatile_cask')!;
+    const capSite = w.fieldCurios.find(c => c.kind === 'ley_capacitor')!;
+    const hearthSite = w.fieldCurios.find(c => c.kind === 'wayfarer_hearth')!;
+
+    // Place unlit Wayfarer Hearth within Ley-Capacitor's 235px perimeter -> Fire activation kindles it!
+    hearthSite.pos = vec(capSite.pos.x + 110, capSite.pos.y);
+    hearthSite.doodad.pos = vec(hearthSite.pos.x, hearthSite.pos.y);
+    onCurioDoodadStruck(host, capSite.doodad, w.player, 'fire', true);
+    step(w, 0.22);
+    onCurioDoodadStruck(host, capSite.doodad, w.player, 'fire', false);
+    const fireCapKindledHearth = hearthSite.hearth!.lit && hearthSite.doodad.kind === 'wayfarer_fire_lit';
+
+    // Bowl cask on host in an open lane and count rebuildClientTerrain calls on co-op guest during pure position roll!
+    const unit0 = caskSite.cask!.units[0]!;
+    unit0.doodad.pos = vec(200, 900);
+    onCurioDoodadStruck(host, unit0.doodad, w.player, 'physical', true, vec(160, 900));
+
+    const coOpGuest = makeSimWorld('warrior', 928);
+    applyZone(coOpGuest, serializeZone(w));
+    applySnapshot(coOpGuest, serializeSnapshot(w, 1)); // initial mint of primed cask + ring
+
+    let terrainRebuildsOnRoll = 0;
+    const origRebuild = coOpGuest.rebuildClientTerrain.bind(coOpGuest);
+    coOpGuest.rebuildClientTerrain = () => {
+      terrainRebuildsOnRoll++;
+      origRebuild();
+    };
+    step(w, 0.08); // barrel rolls purely in X/Y without changing kind or radius
+    applySnapshot(coOpGuest, serializeSnapshot(w, 2));
+
+    // Verify bespoke BuffLook silhouettes & effectFace on Flesh Nerve-Tympanum!
+    const zFlesh = configureHostileZone(w, 'flesh', 99500);
+    for (let s = 1; s < 300; s++) {
+      setZoneSeed(w, 99500 + s);
+      w.doodads = [];
+      bootFieldCurios(host, zFlesh, [vec(500, 500)]);
+      if (w.fieldCurios.some(c => c.kind === 'muster_instrument')) break;
+    }
+    const fleshInst = w.fieldCurios.find(c => c.kind === 'muster_instrument')!;
+    w.player.pos = vec(fleshInst.pos.x + 18, fleshInst.pos.y);
+    onCurioDoodadStruck(host, fleshInst.doodad, w.player, 'physical', false);
+    const musterBuff = w.player.buffs.get('curio_muster_challenge')!;
+    const row = wornBuffRow('curio_muster_challenge', musterBuff);
+    const buffLookOk = row.look.subject === 'nerve' && row.effectFace === true;
+
+    check(
+      'cross-system polish: rolling cask sync skips O(N) terrain rebuilds on guest, Fire Ley-Capacitor kindles Wayfarer Hearth, and wornBuffRow renders bespoke BuffLook art',
+      terrainRebuildsOnRoll === 0 && fireCapKindledHearth && buffLookOk,
+      `rollRebuilds=${terrainRebuildsOnRoll}, hearthLit=${fireCapKindledHearth}, buffSubject=${row.look.subject}`,
+    );
+  }
+}
+
+// --- 10. Category V: Living Vignettes & Emergent Micro-Encounters ------------
+{
+  // 10a. Registries & Biome Mapping across Fallen Adventurers, Caravans & Ravenous Maws
+  check(
+    'category V registries & biome mapping: 4 Fallen Adventurers, 3 Cornered Caravans & 3 Ravenous Maws map cleanly',
+    FALLEN_ADVENTURER_DEFS.length === 4
+      && fallenAdventurerForBiome('crystal', 0).id === 'arcanist'
+      && fallenAdventurerForBiome('grave', 0).id === 'zealot'
+      && CORNERED_CARAVAN_DEFS.length === 3
+      && corneredCaravanForBiome('tundra').id === 'sled_elk'
+      && corneredCaravanForBiome('ruin').id === 'pilgrim_steward'
+      && RAVENOUS_MAW_DEFS.length === 3
+      && ravenousMawForBiome('forest').id === 'root_maw'
+      && ravenousMawForBiome('grave').id === 'carrion_idol'
+      && ravenousMawForBiome('volcanic').id === 'slag_gullet',
+  );
+
+  // 10b. Fallen Adventurer Micro-Scenes: Archetype-Targeted Gear + Guaranteed Memory Gem + Restless Echo!
+  {
+    const w = makeSimWorld('warrior', 941);
+    const z = configureHostileZone(w, 'crystal', 101000); // -> 'arcanist' (helmet/chest/gloves + guaranteed gem)
+    const host = getHost(w);
+    for (let s = 1; s < 350; s++) {
+      setZoneSeed(w, 101000 + s);
+      w.doodads = [];
+      bootFieldCurios(host, z, [vec(500, 500)]);
+      if (w.fieldCurios.some(c => c.kind === 'fallen_adventurer')) break;
+    }
+    const faSite = w.fieldCurios.find(c => c.kind === 'fallen_adventurer')!;
+    faSite.fallen!.rousesEcho = true;
+    faSite.pos = vec(500, 500);
+    faSite.doodad.pos = vec(500, 500);
+    w.fieldCurios = [faSite];
+    w.doodads = [faSite.doodad];
+    w.drops = [];
+    w.actors = [w.player];
+    w.markDoodadsChanged();
+
+    w.player.pos = vec(548, 500);
+    w.player.vel = vec(0, 0);
+    step(w, CURIO_CFG.fallen.dwellSec + 0.15);
+
+    const gearDrops = w.drops.filter(
+      (d): d is typeof w.drops[number] & { item: { kind: 'gear'; item: { baseId: string } } } =>
+        d.item.kind === 'gear' && ITEM_BASES[d.item.item.baseId]?.category !== 'gem',
+    );
+    const allTargetedSlots = gearDrops.length > 0 && gearDrops.every(d => {
+      const base = ITEM_BASES[d.item.item.baseId];
+      return !!base && faSite.fallen!.faDef.targetCategories.includes(base.category);
+    });
+    const droppedGem = w.drops.some(
+      d => d.item.kind === 'skill'
+        || d.item.kind === 'support'
+        || (d.item.kind === 'gear' && ITEM_BASES[d.item.item.baseId]?.category === 'gem'),
+    );
+    const rousedEcho = w.actors.some(a => !a.dead && a.team === 'enemy' && a.rarity === 'magic');
+
+    check(
+      'fallen adventurer (arcanist): dwelling searches kit, drops archetype-targeted slots + guaranteed Memory gem, and rouses Magic Restless Echo',
+      faSite.doodad.kind === 'fallen_arcanist_spent'
+        && allTargetedSlots
+        && droppedGem
+        && rousedEcho,
+      `targetedGear=${gearDrops.length}, gem=${droppedGem}, echo=${rousedEcho}`,
+    );
+  }
+
+  // 10c. Active Turf-Clashes & Cornered Mules: Wake-on-Sight Fairness, Live Rescue -> LEDGER_SOULS_SHELTERED, & Wrecked Failure Branch!
+  {
+    const w = makeSimWorld('warrior', 943);
+    const z = configureHostileZone(w, 'ruin', 102000); // -> 'pilgrim_steward' (sheltersSoul: true!)
+    const host = getHost(w);
+    for (let s = 1; s < 350; s++) {
+      setZoneSeed(w, 102000 + s);
+      w.doodads = [];
+      bootFieldCurios(host, z, [vec(520, 520)]);
+      if (w.fieldCurios.some(c => c.kind === 'cornered_caravan')) break;
+    }
+    const cvSite = w.fieldCurios.find(c => c.kind === 'cornered_caravan')!;
+    cvSite.pos = vec(520, 520);
+    cvSite.doodad.pos = vec(520, 520);
+    w.fieldCurios = [cvSite];
+    w.doodads = [cvSite.doodad];
+    w.actors = [w.player];
+    w.markDoodadsChanged();
+
+    // Stand far away (900, 900) -> dormant fairness law: 0 raiders or defender spawned off-screen!
+    w.player.pos = vec(900, 900);
+    step(w, 1.0);
+    const dormantOffscreen = cvSite.caravan!.state === 'dormant' && w.actors.length === 1;
+
+    // Step within 275px wakeRadius -> spawns sturdy defender + raiders targeting defender!
+    const soulsBefore = w.account.ledger[LEDGER_SOULS_SHELTERED] ?? 0;
+    const dropsBefore = w.drops.length;
+    w.player.pos = vec(680, 520);
+    step(w, 0.1);
+    const wokeCleanly = cvSite.caravan!.state === 'active';
+    const defender = w.actors.find(a => a.tag === cvSite.caravan!.allyTag)!;
+    const raiders = w.actors.filter(a => a.tag === cvSite.caravan!.raiderTag);
+
+    // Rescue branch: slay all raiders while defender lives!
+    for (const r of raiders) {
+      w.kill(r, false, w.player);
+    }
+    const soulsAfter = w.account.ledger[LEDGER_SOULS_SHELTERED] ?? 0;
+    const savedCleanly = cvSite.caravan!.state === 'saved'
+      && cvSite.doodad.kind === 'caravan_envoy_saved'
+      && !defender.dead
+      && soulsAfter === soulsBefore + 1
+      && w.drops.length > dropsBefore;
+
+    // Also verify failure branch on a second caravan when defender falls before raiders clear!
+    const wFail = makeSimWorld('warrior', 944);
+    const zFail = configureHostileZone(wFail, 'field', 102500);
+    const hostFail = getHost(wFail);
+    for (let s = 1; s < 350; s++) {
+      setZoneSeed(wFail, 102500 + s);
+      wFail.doodads = [];
+      bootFieldCurios(hostFail, zFail, [vec(520, 520)]);
+      if (wFail.fieldCurios.some(c => c.kind === 'cornered_caravan')) break;
+    }
+    const failSite = wFail.fieldCurios.find(c => c.kind === 'cornered_caravan')!;
+    wFail.player.pos = vec(failSite.pos.x + 120, failSite.pos.y);
+    step(wFail, 0.1);
+    const ox = wFail.actors.find(a => a.tag === failSite.caravan!.allyTag)!;
+    const fRaiders = wFail.actors.filter(a => a.tag === failSite.caravan!.raiderTag);
+    wFail.kill(ox, false, fRaiders[0]);
+    const wreckedCleanly = failSite.caravan!.state === 'wrecked'
+      && failSite.doodad.kind === 'caravan_wain_wrecked'
+      && persistedCurioMemoState(failSite) === 5
+      && fRaiders.some(r => r.buffs.has('enraged'));
+
+    check(
+      'cornered caravan: stays dormant off-screen, wakes on sight, rescuing defender increments LEDGER_SOULS_SHELTERED + pays Rare+ bundle, and losing defender wrecks wain & frenzies raiders',
+      dormantOffscreen && wokeCleanly && raiders.length >= 3 && savedCleanly && wreckedCleanly,
+      `dormant=${dormantOffscreen}, saved=${savedCleanly}, souls=${soulsBefore}->${soulsAfter}, wrecked=${wreckedCleanly}`,
+    );
+  }
+
+  // 10d. Ravenous Root-Maws & Carrion Totems: 175px Feeding Ring, Siphon Stages 0->3->Bloom, Partial-Kill ZoneMemory & Rare+ Regurgitation!
+  {
+    const w = makeSimWorld('warrior', 945);
+    const z = configureHostileZone(w, 'forest', 103000);
+    const host = getHost(w);
+    let chosenSeed = 103001;
+    for (let s = 1; s < 350; s++) {
+      chosenSeed = 103000 + s;
+      setZoneSeed(w, chosenSeed);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, [vec(520, 520)]);
+      if (w.fieldCurios.some(c => c.kind === 'ravenous_maw')) break;
+    }
+    const mawSite = w.fieldCurios.find(c => c.kind === 'ravenous_maw')!;
+    const ringHonest = mawSite.maw!.feedRing?.radius === RAVENOUS_MAW_RADIUS;
+
+    // Kill 1 outside ring (220px away) -> must NOT feed!
+    const farFoe = w.createMonster('zombie', 2, 'enemy');
+    farFoe.pos = vec(mawSite.pos.x + 220, mawSite.pos.y);
+    w.actors.push(farFoe);
+    w.kill(farFoe, false, w.player);
+    const ignoredOutside = mawSite.maw!.kills === 0;
+
+    // Kill 3 inside ring -> swells to stage 2 (maw_plant_2) and encodes persisted code 17 (14 + 3)!
+    for (let k = 0; k < 3; k++) {
+      const foe = w.createMonster('zombie', 2, 'enemy');
+      foe.pos = vec(mawSite.pos.x + 65, mawSite.pos.y - 20);
+      w.actors.push(foe);
+      w.kill(foe, false, w.player);
+    }
+    const midCode = persistedCurioMemoState(mawSite);
+    const swelledMid = mawSite.maw!.kills === 3 && mawSite.doodad.kind === 'maw_plant_2' && midCode === 17;
+
+    // Verify partial-kill ZoneMemory restore (re-booting from code 17 resumes at 3/6 kills)!
+    const savedArr = w.fieldCurios.map(c => c === mawSite ? midCode : 0);
+    setZoneSeed(w, chosenSeed);
+    w.doodads = [];
+    w.fieldCurios = [];
+    w.markDoodadsChanged();
+    bootFieldCurios(host, z, [vec(520, 520)], savedArr);
+    const restoredMaw = w.fieldCurios[mawSite.index]!;
+    const restoredMidOk = restoredMaw.maw!.kills === 3 && restoredMaw.doodad.kind === 'maw_plant_2';
+
+    // Feed remaining 3 kills (3 -> 6) -> blooms wide open, retires ring, and regurgitates Rare+ + Gem + Glimmering Essence!
+    const dropsBeforeBloom = w.drops.length;
+    for (let k = 0; k < 3; k++) {
+      const foe = w.createMonster('zombie', 2, 'enemy');
+      foe.pos = vec(restoredMaw.pos.x + 40, restoredMaw.pos.y + 30);
+      w.actors.push(foe);
+      w.kill(foe, false, w.player);
+    }
+    const bloomedCleanly = restoredMaw.maw!.bloomed
+      && restoredMaw.doodad.kind === 'maw_plant_bloom'
+      && !restoredMaw.maw!.feedRing
+      && w.drops.length >= dropsBeforeBloom + 3;
+
+    check(
+      'ravenous root-maw: enforces 175px drawn==tested ring, swells 0->3->6 kills with siphon arcs, persists partial kills in ZoneMemory, and blooms Rare+ hoard',
+      ringHonest && ignoredOutside && swelledMid && restoredMidOk && bloomedCleanly,
+      `midCode=${midCode}, restoredKills=3, bloomKind=${restoredMaw.doodad.kind}, dropsDelta=${w.drops.length - dropsBeforeBloom}`,
+    );
+  }
+
+  // 10e. Booby-Trapped Smuggler Camps: Clipping Tripwire Peg Disarms Cleanly vs. Stepping on Wire Springs Snare & Cutthroat Ambush!
+  {
+    const w = makeSimWorld('warrior', 947);
+    const z = configureHostileZone(w, 'forest', 104000);
+    const host = getHost(w);
+    let chosenSeed = 104001;
+    for (let s = 1; s < 400; s++) {
+      chosenSeed = 104000 + s;
+      setZoneSeed(w, chosenSeed);
+      w.doodads = [];
+      bootFieldCurios(host, z, [vec(520, 520)]);
+      if (w.fieldCurios.some(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)) break;
+    }
+    const disarmSite = w.fieldCurios.find(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)!;
+    w.actors = [w.player];
+    w.drops = [];
+
+    // Branch A (Observant Play): Strike the brittle tripwire peg first -> disarms to smuggler_rig_cut, then dwell loots Rare+ contraband cleanly with 0 ambushers!
+    onCurioDoodadStruck(host, disarmSite.smuggler!.pegDoodad!, w.player, 'physical', false);
+    const disarmedCleanly = disarmSite.smuggler!.state === 'disarmed'
+      && disarmSite.smuggler!.pegDoodad?.kind === 'smuggler_rig_cut'
+      && persistedCurioMemoState(disarmSite) === CURIO_MEMO_STATE.UNCOVERED;
+
+    w.player.pos = vec(disarmSite.pos.x - Math.cos(disarmSite.smuggler!.wireDir) * 24, disarmSite.pos.y - Math.sin(disarmSite.smuggler!.wireDir) * 24);
+    w.player.vel = vec(0, 0);
+    step(w, CURIO_CFG.smuggler.dwellSec + 0.15);
+    const lootedSafely = disarmSite.smuggler!.state === 'looted'
+      && disarmSite.doodad.kind === 'smuggler_stash_looted'
+      && w.actors.filter(a => a.team === 'enemy' && !a.dead).length === 0
+      && w.drops.length >= 2;
+
+    // Branch B (Blind Rush): Re-mint rigged camp and walk straight across the armed tripwire -> roots hero & spawns Cutthroat Ambushers!
+    setZoneSeed(w, chosenSeed);
+    w.doodads = [];
+    w.fieldCurios = [];
+    w.markDoodadsChanged();
+    w.actors = [w.player];
+    bootFieldCurios(host, z, [vec(520, 520)]);
+    const trapSite = w.fieldCurios.find(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)!;
+    const midWire = vec(
+      (trapSite.pos.x + trapSite.smuggler!.pegPos.x) * 0.5,
+      (trapSite.pos.y + trapSite.smuggler!.pegPos.y) * 0.5,
+    );
+    w.player.life = w.player.maxLife();
+    w.player.pos = midWire;
+    step(w, 0.05);
+    const ambushers = w.actors.filter(a => a.team === 'enemy' && !a.dead);
+    const sprungTrap = trapSite.smuggler!.state === 'sprung'
+      && trapSite.doodad.kind === 'smuggler_stash_sprung'
+      && persistedCurioMemoState(trapSite) === 6
+      && w.player.statuses.some(s => s.id === 'rooted')
+      && ambushers.length >= 3;
+
+    check(
+      'booby-trapped smuggler camp: clipping peg disarms wire for safe Rare+ looting, while crossing armed wire springs snare root + cutthroat ambush',
+      disarmedCleanly && lootedSafely && sprungTrap,
+      `disarmed=${disarmedCleanly}, safeLoot=${lootedSafely}, sprungAmbushers=${ambushers.length}`,
+    );
+  }
+}
+
+// --- 11. Category V Deep-Integration & Cross-System Polish -------------------
+{
+  // 11a. Ravenous Maw 6-Bud Show-Don't-Tell Perimeter Ring Progression & Co-op Sync
+  {
+    const w = makeSimWorld('warrior', 951);
+    const z = configureHostileZone(w, 'grave', 105000); // -> 'carrion_idol'
+    const host = getHost(w);
+    let chosenSeed = 105001;
+    for (let s = 1; s < 350; s++) {
+      chosenSeed = 105000 + s;
+      setZoneSeed(w, chosenSeed);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, [vec(520, 520)]);
+      if (w.fieldCurios.some(c => c.kind === 'ravenous_maw')) break;
+    }
+    const mawSite = w.fieldCurios.find(c => c.kind === 'ravenous_maw')!;
+    const initRing = mawSite.maw!.feedRing?.kind === 'maw_ring_idol';
+
+    // Feed 4 kills -> ring steps cleanly through maw_ring_idol_1..4 and syncs to co-op guest!
+    const seenRings: string[] = [];
+    for (let k = 0; k < 4; k++) {
+      const foe = w.createMonster('zombie', 2, 'enemy');
+      foe.pos = vec(mawSite.pos.x + 50, mawSite.pos.y);
+      w.actors.push(foe);
+      w.kill(foe, false, w.player);
+      seenRings.push(mawSite.maw!.feedRing?.kind ?? '');
+    }
+    const coOpGuest = makeSimWorld('warrior', 952);
+    applyZone(coOpGuest, serializeZone(w));
+    applySnapshot(coOpGuest, serializeSnapshot(w, 1));
+    const guestSawRing4 = coOpGuest.doodads.some(d => d.kind === 'maw_ring_idol_4');
+
+    // Reboot from ZoneMemory code 18 (4/6 kills) -> ring immediately wears maw_ring_idol_4!
+    const saved = w.fieldCurios.map(c => c === mawSite ? persistedCurioMemoState(mawSite) : 0);
+    setZoneSeed(w, chosenSeed);
+    w.doodads = [];
+    w.fieldCurios = [];
+    w.markDoodadsChanged();
+    bootFieldCurios(host, z, [vec(520, 520)], saved);
+    const restoredRing4 = w.fieldCurios[mawSite.index]?.maw?.feedRing?.kind === 'maw_ring_idol_4';
+
+    check(
+      'ravenous maw 6-bud ring: steps maw_ring_idol_1..4 per kill, syncs lit buds to co-op guest, and restores ring state from ZoneMemory',
+      initRing
+        && seenRings.join(',') === 'maw_ring_idol_1,maw_ring_idol_2,maw_ring_idol_3,maw_ring_idol_4'
+        && guestSawRing4
+        && restoredRing4,
+      `rings=${seenRings.join('->')}, guest=${guestSawRing4}, restored=${restoredRing4}`,
+    );
+  }
+
+  // 11b. Anti-Exploit on Abandoned Active Caravans (code 7) & Abandoned Woken Coffers (code 8 / code 4)
+  {
+    const w = makeSimWorld('warrior', 953);
+    const z = configureHostileZone(w, 'ruin', 106000);
+    const host = getHost(w);
+    let chosenSeed = 106001;
+    for (let s = 1; s < 500; s++) {
+      chosenSeed = 106000 + s;
+      setZoneSeed(w, chosenSeed);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, [vec(450, 500), vec(760, 500), vec(500, 760)]);
+      if (
+        w.fieldCurios.some(c => c.kind === 'cornered_caravan')
+        && w.fieldCurios.some(c => c.kind === 'sinking_coffer')
+      ) {
+        break;
+      }
+    }
+    const cvSite = w.fieldCurios.find(c => c.kind === 'cornered_caravan')!;
+    const cfSite = w.fieldCurios.find(c => c.kind === 'sinking_coffer')!;
+
+    // Wake both caravan and coffer (outside 82px rescue dwell reach, inside 210px wake reach!), advance coffer to ~26% depth (< 75%), then leave zone!
+    w.player.pos = vec(cvSite.pos.x + 120, cvSite.pos.y);
+    step(w, 0.1);
+    w.player.pos = vec(cfSite.pos.x + 135, cfSite.pos.y);
+    step(w, 3.0); // ~26% sunk
+
+    const cvCode = persistedCurioMemoState(cvSite); // 7 = CARAVAN_RETRIED
+    const cfCode = persistedCurioMemoState(cfSite); // 8 = COFFER_RETRIED
+
+    // Also verify coffer >= 75% depth encodes 4 (submerged)!
+    cfSite.coffer!.sunkElapsed = CURIO_CFG.coffer.sinkDurationSec * 0.82;
+    const cfLateCode = persistedCurioMemoState(cfSite);
+
+    // Re-boot from [CARAVAN_RETRIED, COFFER_RETRIED] -> re-waking spawns noBounty raiders & guards, and coffer resumes at 50% depth!
+    const saved = w.fieldCurios.map(c =>
+      c === cvSite ? cvCode : c === cfSite ? cfCode : 0,
+    );
+    setZoneSeed(w, chosenSeed);
+    w.doodads = [];
+    w.fieldCurios = [];
+    w.actors = [w.player];
+    w.markDoodadsChanged();
+    bootFieldCurios(host, z, [vec(450, 500), vec(760, 500), vec(500, 760)], saved);
+
+    const rCv = w.fieldCurios[cvSite.index]!;
+    const rCf = w.fieldCurios[cfSite.index]!;
+    const resumedHalfDepth = Math.abs(rCf.coffer!.sunkElapsed - CURIO_CFG.coffer.sinkDurationSec * 0.5) < 0.05;
+
+    w.player.pos = vec(rCv.pos.x + 80, rCv.pos.y);
+    step(w, 0.08);
+    const retriedRaiders = w.actors.filter(a => a.tag === rCv.caravan!.raiderTag);
+    const raidersNoBounty = retriedRaiders.length >= 3 && retriedRaiders.every(r => r.noBounty === true);
+
+    w.player.pos = vec(rCf.pos.x + 135, rCf.pos.y);
+    step(w, 0.08);
+    const retriedGuards = w.actors.filter(a => a.team === 'enemy' && a.tag !== rCv.caravan!.raiderTag);
+    const guardsNoBounty = retriedGuards.length >= 2 && retriedGuards.every(g => g.noBounty === true);
+
+    check(
+      'anti-exploit caravan & coffer persistence: mid-fight exit encodes CARAVAN_RETRIED(7)/COFFER_RETRIED(8), stamps noBounty on retries, and resumes coffer depth',
+      cvCode === CURIO_MEMO_STATE.CARAVAN_RETRIED
+        && cfCode === CURIO_MEMO_STATE.COFFER_RETRIED
+        && cfLateCode === 4
+        && resumedHalfDepth
+        && raidersNoBounty
+        && guardsNoBounty,
+      `cvCode=${cvCode}, cfCode=${cfCode}, lateCode=${cfLateCode}, raidersNoBounty=${raidersNoBounty}, guardsNoBounty=${guardsNoBounty}`,
+    );
+  }
+
+  // 11c. Cross-Category Kinetic Disarm (Volatile Cask -> Smuggler Peg + Non-Lethal Caravan Graze) & Shoved-Enemy Snare Counterplay!
+  {
+    const w = makeSimWorld('warrior', 955);
+    const z = configureHostileZone(w, 'field', 107000);
+    const host = getHost(w);
+    let chosenSeed = 107001;
+    for (let s = 1; s < 600; s++) {
+      chosenSeed = 107000 + s;
+      setZoneSeed(w, chosenSeed);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, [vec(450, 500), vec(680, 500), vec(500, 720)]);
+      if (
+        w.fieldCurios.some(c => c.kind === 'volatile_cask')
+        && w.fieldCurios.some(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)
+        && w.fieldCurios.some(c => c.kind === 'cornered_caravan')
+      ) {
+        break;
+      }
+    }
+    const caskSite = w.fieldCurios.find(c => c.kind === 'volatile_cask')!;
+    const smSite = w.fieldCurios.find(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)!;
+    const cvSite = w.fieldCurios.find(c => c.kind === 'cornered_caravan')!;
+
+    // Wake caravan and set defender to 2 HP right next to Volatile Cask + Smuggler Peg -> blast disarms peg AND never kills Pack-Ox!
+    w.player.pos = vec(cvSite.pos.x + 80, cvSite.pos.y);
+    step(w, 0.08);
+    const packOx = w.actors.find(a => a.tag === cvSite.caravan!.allyTag)!;
+    packOx.life = 2;
+
+    const unit0 = caskSite.cask!.units[0]!;
+    unit0.doodad.pos = vec(smSite.smuggler!.pegPos.x + 30, smSite.smuggler!.pegPos.y);
+    packOx.pos = vec(unit0.doodad.pos.x + 25, unit0.doodad.pos.y);
+    w.player.pos = vec(900, 900);
+
+    onCurioDoodadStruck(host, unit0.doodad, w.player, 'fire', false);
+    step(w, CURIO_CFG.cask.fuseSec + 0.15);
+    const caskDisarmedPeg = smSite.smuggler!.state === 'disarmed'
+      && smSite.smuggler!.pegDoodad?.kind === 'smuggler_rig_cut';
+    const oxSurvivedBlast = !packOx.dead && packOx.life >= 1;
+
+    // Now test tactical Enemy-Shove Snare Counterplay on a fresh rigged Smuggler Camp!
+    setZoneSeed(w, chosenSeed);
+    w.doodads = [];
+    w.fieldCurios = [];
+    w.actors = [w.player];
+    w.markDoodadsChanged();
+    bootFieldCurios(host, z, [vec(450, 500), vec(680, 500), vec(500, 720)]);
+    const shoveSm = w.fieldCurios.find(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)!;
+    // Isolate shoveSm so neighbor solid curios don't block the shove trajectory
+    w.fieldCurios = [shoveSm];
+    w.doodads = [shoveSm.doodad, ...shoveSm.auxDoodads];
+    w.markDoodadsChanged();
+    const wirePt = vec(
+      shoveSm.pos.x + (shoveSm.smuggler!.pegPos.x - shoveSm.pos.x) * 0.62,
+      shoveSm.pos.y + (shoveSm.smuggler!.pegPos.y - shoveSm.pos.y) * 0.62,
+    );
+    const perpAng = shoveSm.smuggler!.wireDir + Math.PI * 0.5;
+    const pawn = w.createMonster('zombie', 4, 'enemy');
+    pawn.aiAwakened = true;
+    pawn.pos = vec(wirePt.x - Math.cos(perpAng) * 18, wirePt.y - Math.sin(perpAng) * 18);
+    w.actors.push(pawn);
+    w.player.pos = vec(900, 900); // hero safe at range!
+    w.pushActor(pawn, perpAng, 140, w.player);
+    step(w, 0.2);
+
+    const shovedEnemySnared = shoveSm.smuggler!.state === 'sprung'
+      && pawn.statuses.some(s => s.id === 'rooted')
+      && !w.player.statuses.some(s => s.id === 'rooted');
+
+    check(
+      'cross-category kinetic synergies: volatile cask blast disarms smuggler peg & spares 2-HP Pack-Ox, and shoving an enemy across wire snares the enemy',
+      caskDisarmedPeg && oxSurvivedBlast && shovedEnemySnared,
+      `caskDisarmed=${caskDisarmedPeg}, oxAlive=${oxSurvivedBlast} (hp=${packOx.life.toFixed(1)}), enemySnared=${shovedEnemySnared} (sm=${shoveSm.smuggler!.state}, dead=${pawn.dead}, st=${pawn.statuses.map(s => s.id).join('/')})`,
+    );
+  }
+
+  // 11d. Post-Rescue Caravan Sanctuary & Co-op Guest Dwell Parity on Fallen Adventurers & Smuggler Camps
+  {
+    const w = makeSimWorld('warrior', 957);
+    const z = configureHostileZone(w, 'forest', 108000);
+    const host = getHost(w);
+    for (let s = 1; s < 600; s++) {
+      setZoneSeed(w, 108000 + s);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, [vec(450, 500), vec(680, 500), vec(500, 720)]);
+      if (
+        w.fieldCurios.some(c => c.kind === 'cornered_caravan')
+        && w.fieldCurios.some(c => c.kind === 'fallen_adventurer')
+        && w.fieldCurios.some(c => c.kind === 'smuggler_camp')
+      ) {
+        break;
+      }
+    }
+    const cvSite = w.fieldCurios.find(c => c.kind === 'cornered_caravan')!;
+    const faSite = w.fieldCurios.find(c => c.kind === 'fallen_adventurer')!;
+    const smSite = w.fieldCurios.find(c => c.kind === 'smuggler_camp')!;
+
+    // Wake and rescue caravan -> defender becomes invulnerable, untargetable & passive!
+    w.player.pos = vec(cvSite.pos.x + 80, cvSite.pos.y);
+    step(w, 0.08);
+    const defender = w.actors.find(a => a.tag === cvSite.caravan!.allyTag)!;
+    for (const r of w.actors.filter(a => a.tag === cvSite.caravan!.raiderTag)) {
+      w.kill(r, false, w.player);
+    }
+    const sanctuaryOk = defender.invulnerable && defender.untargetable && defender.passive;
+
+    // Set partial dwell on Fallen Adventurer (50%) and Smuggler Camp (20%) -> verify co-op guest dwell rings!
+    faSite.dwell = CURIO_CFG.fallen.dwellSec * 0.5;
+    smSite.dwell = CURIO_CFG.smuggler.dwellSec * 0.2;
+    const coOpGuest = makeSimWorld('warrior', 958);
+    applyZone(coOpGuest, serializeZone(w));
+    applySnapshot(coOpGuest, serializeSnapshot(w, 1));
+
+    coOpGuest.player.pos = vec(faSite.pos.x + 22, faSite.pos.y);
+    const guestSawFallenRing = coOpGuest.dwellTargetsView().some(
+      d => d.kind === 'curio:fallen_adventurer' && Math.abs(d.frac - 0.5) < 0.05,
+    );
+    coOpGuest.player.pos = vec(smSite.pos.x + 22, smSite.pos.y);
+    const guestSawSmugglerRing = coOpGuest.dwellTargetsView().some(
+      d => d.kind === 'curio:smuggler_camp' && Math.abs(d.frac - 0.2) < 0.05,
+    );
+
+    check(
+      'post-rescue caravan sanctuary & category V co-op dwell rings: rescued defender gains sanctuary immunity, and guests see Fallen/Smuggler dwell fills',
+      sanctuaryOk && guestSawFallenRing && guestSawSmugglerRing,
+      `sanctuary=${sanctuaryOk}, fallenRing=${guestSawFallenRing}, smugglerRing=${guestSawSmugglerRing}`,
+    );
+  }
+}
+
+// --- 12. Wide QA Sweep: Blast Surface Breaching, Tame/Dominate Parity, Single-Maw Attribution & Bowling Chock-Snap ---
+{
+  // 12a. Volatile Cask blast shatters brittle scenery + Ritual Altar cover pots, emits damageText receipt & staggers enemy Poise!
+  {
+    const w = makeSimWorld('warrior', 961);
+    const z = configureHostileZone(w, 'crypt', 109000);
+    const host = getHost(w);
+    for (let s = 1; s < 500; s++) {
+      setZoneSeed(w, 109000 + s);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, [vec(450, 500), vec(680, 500), vec(500, 720)]);
+      if (
+        w.fieldCurios.some(c => c.kind === 'volatile_cask')
+        && w.fieldCurios.some(c => c.kind === 'ritual_altar')
+      ) {
+        break;
+      }
+    }
+    const caskSite = w.fieldCurios.find(c => c.kind === 'volatile_cask')!;
+    const ritSite = w.fieldCurios.find(c => c.kind === 'ritual_altar')!;
+    const unit0 = caskSite.cask!.units[0]!;
+    unit0.doodad.pos = vec(ritSite.pos.x + 28, ritSite.pos.y);
+
+    const foe = w.createMonster('skeleton_warrior', 6, 'enemy');
+    foe.aiAwakened = true;
+    foe.pos = vec(unit0.doodad.pos.x + 30, unit0.doodad.pos.y);
+    const initialPoise = foe.poise;
+    w.actors.push(foe);
+    w.texts = [];
+    w.player.pos = vec(920, 920);
+
+    onCurioDoodadStruck(host, unit0.doodad, w.player, 'fire', false);
+    step(w, CURIO_CFG.cask.fuseSec + 0.15);
+
+    const blastUnveiledRitual = ritSite.memoState === CURIO_MEMO_STATE.UNCOVERED
+      && ritSite.doodad.kind === 'ritual_plinth_ready';
+    const emittedDamageReceipt = w.texts.some(t => !!t.damage || /\d/.test(t.text));
+    const staggeredPoise = foe.dead || foe.poise < initialPoise;
+
+    check(
+      'volatile cask blast environment & combat feedback: shatters obscuring ritual pots, emits damage receipt, and staggers enemy poise',
+      blastUnveiledRitual && emittedDamageReceipt && staggeredPoise,
+      `unveiled=${blastUnveiledRitual}, dmgText=${emittedDamageReceipt}, poiseJolted=${staggeredPoise}`,
+    );
+  }
+
+  // 12b. Taming/Dominating the last Caravan Raider wins rescue cleanly, defender wears adult aiPost, and spoils-seal guards ledger!
+  {
+    const w = makeSimWorld('warrior', 963);
+    const z = configureHostileZone(w, 'tundra', 110000);
+    const host = getHost(w);
+    for (let s = 1; s < 500; s++) {
+      setZoneSeed(w, 110000 + s);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, [vec(450, 500), vec(680, 500), vec(500, 720)]);
+      if (w.fieldCurios.some(c => c.kind === 'cornered_caravan')) break;
+    }
+    const cvSite = w.fieldCurios.find(c => c.kind === 'cornered_caravan')!;
+    cvSite.caravan!.sheltersBonusSoul = true;
+    w.player.pos = vec(cvSite.pos.x + 80, cvSite.pos.y);
+    step(w, 0.08);
+
+    const defender = w.actors.find(a => a.tag === cvSite.caravan!.allyTag)!;
+    const adultTethered = !defender.juvenile && !!defender.aiPost;
+
+    const raiders = w.actors.filter(a => a.tag === cvSite.caravan!.raiderTag);
+    for (let i = 0; i < raiders.length - 1; i++) {
+      w.kill(raiders[i]!, false, w.player);
+    }
+    // Dominate / tame the final raider onto team 'player' instead of killing it!
+    const tamedRaider = raiders[raiders.length - 1]!;
+    tamedRaider.team = 'player';
+    // Seal spoils via tutorial-like zone spoils='none' check before ticking rescue -> verify ledger stays sealed!
+    const soulsBefore = w.account.ledger[LEDGER_SOULS_SHELTERED] ?? 0;
+    const origSpoils = w.zone.spoils;
+    w.zone.spoils = 'none';
+    step(w, 0.08);
+    const savedViaTame = cvSite.caravan!.state === 'saved';
+    const ledgerSealedWhenSpoilsNone = (w.account.ledger[LEDGER_SOULS_SHELTERED] ?? 0) === soulsBefore;
+    w.zone.spoils = origSpoils;
+
+    check(
+      'caravan tame-win, adult defender tether & spoils-seal isolation: taming last raider saves wain, elk stays adult/posted, and spoils-seal blocks ledger leak',
+      adultTethered && savedViaTame && ledgerSealedWhenSpoilsNone,
+      `adultTethered=${adultTethered}, savedViaTame=${savedViaTame}, ledgerSealed=${ledgerSealedWhenSpoilsNone}`,
+    );
+  }
+
+  // 12c. Overlapping Ravenous Root-Maws attribute 1 corpse to 1 nearest Maw & ignore summoned enemy minions!
+  {
+    const w = makeSimWorld('warrior', 965);
+    const z = configureHostileZone(w, 'swamp', 111000);
+    const host = getHost(w);
+    let mawA: (typeof w.fieldCurios)[number] | undefined;
+    let mawB: (typeof w.fieldCurios)[number] | undefined;
+    for (let s = 1; s < 500; s++) {
+      setZoneSeed(w, 111000 + s);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, [vec(500, 500), vec(680, 500), vec(500, 720)]);
+      const maws = w.fieldCurios.filter(c => c.kind === 'ravenous_maw');
+      if (maws.length >= 1) {
+        mawA = maws[0]!;
+        // Seat a second maw 140px away so their 175px feeding rings overlap!
+        const prev = [...w.fieldCurios];
+        setZoneSeed(w, 111000 + s + 1);
+        bootFieldCurios(host, z, [vec(640, 500), vec(820, 500), vec(640, 720)]);
+        mawB = w.fieldCurios.find(c => c.kind === 'ravenous_maw');
+        if (mawB) {
+          mawB.pos.x = mawA.pos.x + 140;
+          mawB.pos.y = mawA.pos.y;
+          mawB.doodad.pos.x = mawB.pos.x;
+          mawB.doodad.pos.y = mawB.pos.y;
+          w.fieldCurios = [mawA, mawB, ...prev.filter(x => x !== mawA)];
+          break;
+        }
+      }
+    }
+    // 1. Kill a summoned enemy minion right on mawA -> must NOT feed!
+    const summoner = w.createMonster('zombie', 3, 'enemy');
+    const summonedImp = w.createMonster('zombie', 3, 'enemy');
+    summonedImp.owner = summoner;
+    summonedImp.pos = vec(mawA!.pos.x + 18, mawA!.pos.y);
+    w.actors.push(summonedImp);
+    w.kill(summonedImp, false, w.player);
+    const summonedIgnored = mawA!.maw!.kills === 0 && mawB!.maw!.kills === 0;
+
+    // 2. Kill a real enemy inside BOTH rings, closer to mawA (+40px vs +100px) -> feeds ONLY mawA!
+    const realFoe = w.createMonster('zombie', 3, 'enemy');
+    realFoe.pos = vec(mawA!.pos.x + 40, mawA!.pos.y);
+    w.actors.push(realFoe);
+    w.kill(realFoe, false, w.player);
+    const singleAttributed = mawA!.maw!.kills === 1 && mawB!.maw!.kills === 0;
+
+    check(
+      'ravenous maw attribution & summon guard: summoned minions never feed, and overlapping maws claim at most 1 gullet per corpse',
+      summonedIgnored && singleAttributed,
+      `summonIgnored=${summonedIgnored}, mawAKills=${mawA!.maw!.kills}, mawBKills=${mawB!.maw!.kills}`,
+    );
+  }
+
+  // 12d. Deadfall groove drawn==tested runway radius & rolling Volatile Cask bowling into Deadfall Chock!
+  {
+    const w = makeSimWorld('warrior', 967);
+    const z = configureHostileZone(w, 'forest', 112000);
+    const host = getHost(w);
+    for (let s = 1; s < 600; s++) {
+      setZoneSeed(w, 112000 + s);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, [vec(450, 500), vec(680, 500), vec(500, 720)]);
+      if (
+        w.fieldCurios.some(c => c.kind === 'chocked_deadfall')
+        && w.fieldCurios.some(c => c.kind === 'volatile_cask')
+      ) {
+        break;
+      }
+    }
+    const dfSite = w.fieldCurios.find(c => c.kind === 'chocked_deadfall')!;
+    const caskSite = w.fieldCurios.find(c => c.kind === 'volatile_cask')!;
+    const expectedRun = Math.max(48, Math.round(Math.hypot(
+      dfSite.deadfall!.to.x - dfSite.deadfall!.from.x,
+      dfSite.deadfall!.to.y - dfSite.deadfall!.from.y,
+    )));
+    const grooveExact = dfSite.deadfall!.grooveDoodad!.radius === expectedRun;
+
+    // Place Volatile Cask 36px outward from deadfall chock along runway and bowl it inward into the chock!
+    const chock = dfSite.deadfall!.chockDoodad!;
+    const runDir = dfSite.deadfall!.dir;
+    const unit0 = caskSite.cask!.units[0]!;
+    unit0.doodad.pos = vec(chock.pos.x + Math.cos(runDir) * 36, chock.pos.y + Math.sin(runDir) * 36);
+    w.fieldCurios = [dfSite, caskSite];
+    w.doodads = [dfSite.doodad, ...dfSite.auxDoodads, unit0.doodad];
+    w.markDoodadsChanged();
+
+    const strikeFrom = vec(unit0.doodad.pos.x + Math.cos(runDir) * 24, unit0.doodad.pos.y + Math.sin(runDir) * 24);
+    onCurioDoodadStruck(host, unit0.doodad, w.player, 'fire', true, strikeFrom);
+    step(w, 0.2);
+
+    const bowledChockSprungDeadfall = dfSite.deadfall!.sprung && w.tracks.some(t => t.spec.tag === dfSite.id);
+
+    check(
+      'deadfall drawn==tested groove & bowling chock-snap: groove radius matches exact runway, and bowling a cask into chock launches deadfall',
+      grooveExact && bowledChockSprungDeadfall,
+      `grooveRadius=${dfSite.deadfall!.grooveDoodad!.radius} (expected=${expectedRun}), bowledSprung=${bowledChockSprungDeadfall}`,
     );
   }
 }

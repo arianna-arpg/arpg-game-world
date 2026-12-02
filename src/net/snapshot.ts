@@ -31,6 +31,8 @@ import { cloneMovementTrail, type MovementTrail } from '../engine/skillMovementV
 import type { CosmeticLoadout, CosmeticMotif } from '../engine/cosmetics';
 const EMPTY_COSMETIC_LOADOUT: CosmeticLoadout = { slots: {}, skills: {} };
 import { flaskChargeBanks, restoreFlaskChargeBanks } from '../engine/flaskState';
+import { WELL_CFG } from '../engine/wells';
+import { CURIO_CFG } from '../engine/fieldCurios';
 // ---------------------------------------------------------------------------
 // SNAPSHOT — the host→client render-state wire format + (de)serialization.
 //
@@ -1164,24 +1166,28 @@ function curioNetDwellOf(world: World): Map<Doodad, [number, string]> | undefine
   };
   for (const sw of world.springWells) {
     if (sw.charges > 0 && world.time >= sw.cooldownUntil) {
-      set(sw.doodad, sw.dwell / 0.5, `well:${sw.def.id}`);
+      set(sw.doodad, sw.dwell / WELL_CFG.dwellSec, `well:${sw.def.id}`);
     }
   }
   for (const fc of world.fieldCurios) {
     if (fc.kind === 'ritual_altar' && fc.ritual && fc.memoState === 1 && !fc.ritual.trialActive) {
-      set(fc.doodad, fc.dwell / 0.85, 'curio:ritual_altar');
+      set(fc.doodad, fc.dwell / CURIO_CFG.ritual.dwellSec, 'curio:ritual_altar');
     } else if (fc.kind === 'shallow_grave' && fc.grave?.crowsFlushed && fc.memoState < 2) {
-      set(fc.doodad, fc.dwell / 1.05, 'curio:shallow_grave');
+      set(fc.doodad, fc.dwell / CURIO_CFG.grave.dwellSec, 'curio:shallow_grave');
     } else if (fc.kind === 'alchemist_still' && fc.still && fc.memoState < 2) {
-      set(fc.doodad, fc.dwell / 0.75, 'curio:alchemist_still');
+      set(fc.doodad, fc.dwell / CURIO_CFG.still.dwellSec, 'curio:alchemist_still');
     } else if (fc.kind === 'weapon_rack' && fc.rack && fc.memoState < 2) {
-      set(fc.doodad, fc.dwell / 0.55, 'curio:weapon_rack');
+      set(fc.doodad, fc.dwell / CURIO_CFG.rack.dwellSec, 'curio:weapon_rack');
     } else if (fc.kind === 'wayfarer_hearth' && fc.hearth && !fc.hearth.lit) {
-      set(fc.doodad, fc.dwell / 0.65, 'curio:wayfarer_hearth');
-    } else if (fc.kind === 'blood_chalice' && fc.chalice && fc.chalice.taps < 3 && world.time >= fc.chalice.cooldownUntil) {
-      set(fc.doodad, fc.dwell / 0.7, 'curio:blood_chalice');
+      set(fc.doodad, fc.dwell / CURIO_CFG.hearth.dwellSec, 'curio:wayfarer_hearth');
+    } else if (fc.kind === 'blood_chalice' && fc.chalice && fc.chalice.taps < CURIO_CFG.chalice.maxTaps && world.time >= fc.chalice.cooldownUntil) {
+      set(fc.doodad, fc.dwell / CURIO_CFG.chalice.dwellSec, 'curio:blood_chalice');
     } else if (fc.kind === 'sinking_coffer' && fc.coffer?.state === 'sinking') {
-      set(fc.doodad, fc.dwell / 0.65, 'curio:sinking_coffer');
+      set(fc.doodad, fc.dwell / CURIO_CFG.coffer.dwellSec, 'curio:sinking_coffer');
+    } else if (fc.kind === 'fallen_adventurer' && fc.fallen && fc.memoState < 2) {
+      set(fc.doodad, fc.dwell / CURIO_CFG.fallen.dwellSec, 'curio:fallen_adventurer');
+    } else if (fc.kind === 'smuggler_camp' && fc.smuggler && (fc.smuggler.state === 'ready' || fc.smuggler.state === 'disarmed')) {
+      set(fc.doodad, fc.dwell / CURIO_CFG.smuggler.dwellSec, 'curio:smuggler_camp');
     }
   }
   return map;
@@ -1371,7 +1377,7 @@ function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | u
     CURIO_NET_LEDGER.set(world, led);
   }
   const listed = new Set<string>();
-  let changed = false;
+  let terrainChanged = false;
   for (const row of rows ?? []) {
     listed.add(row.i);
     let d = led.byId.get(row.i);
@@ -1387,12 +1393,19 @@ function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | u
       };
       world.doodads.push(d);
       led.byId.set(row.i, d);
-      changed = true;
+      terrainChanged = true;
     } else {
-      if (d.kind !== row.k || d.radius !== row.r) {
+      const shapeMoved = d.kind !== row.k || d.radius !== row.r;
+      const posMoved = d.pos.x !== row.x || d.pos.y !== row.y;
+      const rotMoved = d.rot !== row.rot;
+      d.rot = row.rot;
+      if (shapeMoved || posMoved || rotMoved) {
         d.kind = row.k as Doodad['kind'];
         d.radius = row.r;
-        changed = true;
+        d.pos.x = row.x;
+        d.pos.y = row.y;
+        if (shapeMoved) terrainChanged = true;
+        else world.markDoodadsChanged(d);
       }
       d.curioNetDwell = row.dw ? { frac: row.dw[0], kind: row.dw[1] } : undefined;
     }
@@ -1403,10 +1416,10 @@ function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | u
     const di = world.doodads.indexOf(d);
     if (di !== -1) {
       world.doodads.splice(di, 1);
-      changed = true;
+      terrainChanged = true;
     }
   }
-  if (changed) {
+  if (terrainChanged) {
     world.markDoodadsChanged();
     world.rebuildClientTerrain();
   }

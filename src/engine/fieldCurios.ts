@@ -16,14 +16,23 @@ import { registerLightwell } from './lightwells';
 import type { DamageType } from './stats';
 import {
   ABYSSAL_RITUAL_ROSTER,
+  LEY_TURRET_RADIUS,
+  leyCapacitorEligibleForBiome,
   MUSTER_LURE_RADIUS,
   MUSTER_RING_RADIUS,
   musterInstrumentForBiome,
+  RAVENOUS_MAW_RADIUS,
+  VOLATILE_CASK_BLAST_RADIUS,
   WAYFARER_WARM_RADIUS,
   type AlchemistBrewDef,
+  type CorneredCaravanDef,
+  type DeadfallDef,
+  type FallenAdventurerDef,
   type MusterInstrumentDef,
+  type RavenousMawDef,
   type RitualWaveRosterSpec,
   type SinkingCofferTheme,
+  type VolatileCaskDef,
   type WaystoneSealDef,
   type WeaponRackDef,
 } from '../data/fieldCurios';
@@ -44,7 +53,14 @@ export type FieldCurioKind =
   | 'blood_chalice'
   | 'iron_cage'
   | 'muster_instrument'
-  | 'sinking_coffer';
+  | 'sinking_coffer'
+  | 'volatile_cask'
+  | 'ley_capacitor'
+  | 'chocked_deadfall'
+  | 'fallen_adventurer'
+  | 'cornered_caravan'
+  | 'ravenous_maw'
+  | 'smuggler_camp';
 
 export const CURIO_CFG = {
   /** Salted placement stream at zone load (never shifts layout/spawn RNG). */
@@ -53,20 +69,27 @@ export const CURIO_CFG = {
   chance: 0.92,
   count: [4, 6] as [number, number],
   portalClear: 130,
-  /** Weighted selection across Ritual Altars + Category I, II & III curio families. */
+  /** Weighted selection across Ritual Altars + Categories I–V curio families. */
   weights: {
     ritual_altar: 1.35,
-    ossuary_casket: 0.85,
-    sealed_waystone: 0.85,
-    shallow_grave: 0.85,
-    glitter_hoard: 0.95,
-    alchemist_still: 0.85,
-    weapon_rack: 0.85,
-    wayfarer_hearth: 0.85,
-    blood_chalice: 0.85,
-    iron_cage: 0.9,
-    muster_instrument: 0.85,
-    sinking_coffer: 0.85,
+    ossuary_casket: 0.8,
+    sealed_waystone: 0.8,
+    shallow_grave: 0.8,
+    glitter_hoard: 0.9,
+    alchemist_still: 0.8,
+    weapon_rack: 0.8,
+    wayfarer_hearth: 0.8,
+    blood_chalice: 0.8,
+    iron_cage: 0.85,
+    muster_instrument: 0.8,
+    sinking_coffer: 0.8,
+    volatile_cask: 0.9,
+    ley_capacitor: 0.85,
+    chocked_deadfall: 0.85,
+    fallen_adventurer: 0.85,
+    cornered_caravan: 0.8,
+    ravenous_maw: 0.85,
+    smuggler_camp: 0.85,
   } as Record<FieldCurioKind, number>,
 
   ritual: {
@@ -202,6 +225,70 @@ export const CURIO_CFG = {
     dwellRadius: 68,
     guardCount: [2, 3] as [number, number],
   },
+
+  cask: {
+    radius: 14,
+    clusterCount: [2, 3] as [number, number],
+    clusterRing: [36, 54] as [number, number],
+    fuseSec: 1.1,
+    chainFuseSec: 0.22,
+    impactFuseSec: 0.14,
+    bowlSpeed: 460,
+    bowlDrag: 2.35,
+    blastRadius: VOLATILE_CASK_BLAST_RADIUS,
+    /** Hero self-graze cap inside danger ring (12% maxLife pre-mitigation). */
+    heroSelfFrac: 0.12,
+  },
+
+  capacitor: {
+    radius: 16,
+    maxCharge: 3,
+    hitIcdSec: 0.18,
+    turretBaseDurationSec: 12.0,
+    turretRadius: LEY_TURRET_RADIUS,
+    fireIntervalSec: 0.85,
+    targetsPerPulse: 2,
+  },
+
+  deadfall: {
+    radius: 17,
+  },
+
+  fallen: {
+    radius: 16,
+    dwellSec: 0.7,
+    dwellRadius: 66,
+    /** 32% chance searching a fallen adventurer rouses their Restless Echo! */
+    echoChance: 0.32,
+  },
+
+  caravan: {
+    radius: 18,
+    /** Dormant & invulnerable until a player enters sight range (fairness law)! */
+    wakeRadius: 275,
+    raiderCount: [3, 4] as [number, number],
+    /** Extra chance non-pilgrim supply wains also carry a grateful stowaway soul. */
+    bonusSoulChance: 0.35,
+  },
+
+  maw: {
+    radius: 17,
+    feedRadius: RAVENOUS_MAW_RADIUS,
+    requiredKills: 6,
+  },
+
+  smuggler: {
+    radius: 16,
+    dwellSec: 0.65,
+    dwellRadius: 64,
+    /** 50/50 split: genuine windfall vs. tripwire-rigged cutthroat ambush! */
+    riggedChance: 0.5,
+    pegOffset: 34,
+    wireTouchWidth: 16,
+    ambushCount: [3, 4] as [number, number],
+    snareDurationSec: 1.6,
+    heroShrapnelFrac: 0.1,
+  },
 } as const;
 
 export const CURIO_MEMO_STATE = {
@@ -212,6 +299,12 @@ export const CURIO_MEMO_STATE = {
    *  resets cleanly so the player can still win the altar chest, while wave spawns
    *  wear `noBounty` to prevent infinite zone-hop XP farming. */
   TRIAL_RETRIED: 3,
+  /** Active cornered caravan abandoned mid-siege: resets cleanly so the player can
+   *  still rescue the wain & shelter the soul, while re-spawned raiders wear `noBounty`. */
+  CARAVAN_RETRIED: 7,
+  /** Woken sinking spoil-coffer abandoned before 75% depth: resumes at half-depth
+   *  and marks re-spawned coffer guards `noBounty` to prevent guard XP farming. */
+  COFFER_RETRIED: 8,
 } as const;
 
 export interface FieldCurioSite {
@@ -295,9 +388,70 @@ export interface FieldCurioSite {
   coffer?: {
     theme: SinkingCofferTheme;
     woken: boolean;
+    retried?: boolean;
     sunkElapsed: number;
     state: 'dormant' | 'sinking' | 'opened' | 'submerged';
   };
+  cask?: {
+    caskDef: VolatileCaskDef;
+    units: VolatileCaskUnit[];
+  };
+  capacitor?: {
+    charge: number; // 0..3
+    tone: DamageType;
+    active: boolean;
+    fused: boolean;
+    expiresAt: number;
+    nextShotAt: number;
+    ownerId?: number;
+    turretRing?: Doodad;
+  };
+  deadfall?: {
+    dfDef: DeadfallDef;
+    sprung: boolean;
+    dir: number;
+    from: Vec2;
+    to: Vec2;
+    chockDoodad?: Doodad;
+    grooveDoodad?: Doodad;
+  };
+  fallen?: {
+    faDef: FallenAdventurerDef;
+    rousesEcho: boolean;
+  };
+  caravan?: {
+    cvDef: CorneredCaravanDef;
+    state: 'dormant' | 'active' | 'saved' | 'wrecked';
+    retried?: boolean;
+    allyTag: string;
+    raiderTag: string;
+    sheltersBonusSoul: boolean;
+    allyActorId?: number;
+  };
+  maw?: {
+    mawDef: RavenousMawDef;
+    kills: number;
+    bloomed: boolean;
+    feedRing?: Doodad;
+  };
+  smuggler?: {
+    rigged: boolean;
+    state: 'ready' | 'disarmed' | 'looted' | 'sprung';
+    wireDir: number;
+    wireLen?: number;
+    pegPos: Vec2;
+    pegDoodad?: Doodad;
+  };
+}
+
+export interface VolatileCaskUnit {
+  index: number;
+  doodad: Doodad;
+  ringDoodad?: Doodad;
+  state: 'intact' | 'primed' | 'spent';
+  fuseRemaining: number;
+  vel: Vec2;
+  igniterId?: number;
 }
 
 /** Tracked fleeing treasure critters with a finite burrow-away fuse. */
@@ -312,14 +466,17 @@ const CURIO_KINDS = Object.keys(CURIO_CFG.weights) as FieldCurioKind[];
 
 export function pickFieldCurioKind(rng: Rng, biome?: string): FieldCurioKind {
   const canMuster = musterInstrumentForBiome(biome) !== null;
+  const canCapacitor = leyCapacitorEligibleForBiome(biome);
   let total = 0;
   for (const k of CURIO_KINDS) {
     if (k === 'muster_instrument' && !canMuster) continue;
+    if (k === 'ley_capacitor' && !canCapacitor) continue;
     total += CURIO_CFG.weights[k];
   }
   let roll = rng.next() * total;
   for (const k of CURIO_KINDS) {
     if (k === 'muster_instrument' && !canMuster) continue;
+    if (k === 'ley_capacitor' && !canCapacitor) continue;
     roll -= CURIO_CFG.weights[k];
     if (roll <= 0) return k;
   }

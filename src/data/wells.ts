@@ -65,7 +65,7 @@ export const WELL_FAMILIES: readonly WellFamilyDef[] = [
     id: 'fieldstone',
     name: 'Fieldstone Crank-Well',
     style: 'crank',
-    biomes: ['field', 'downs', 'farmland', 'manor', 'borough'],
+    biomes: ['field', 'downs', 'farmland', 'manor', 'borough', 'metropolis', 'courtland'],
     accent: '#74c8f0',
     rim: '#6e685c',
     inner: '#0c141c',
@@ -91,7 +91,7 @@ export const WELL_FAMILIES: readonly WellFamilyDef[] = [
     id: 'pitcher',
     name: 'Luminous Pitcher-Cup',
     style: 'pitcher',
-    biomes: ['gloamwood', 'mycelia', 'marsh', 'caul'],
+    biomes: ['gloamwood', 'mycelia', 'marsh', 'caul', 'eldritch'],
     accent: '#8ef0dc',
     rim: '#3f5a5e',
     inner: '#101c1e',
@@ -117,7 +117,7 @@ export const WELL_FAMILIES: readonly WellFamilyDef[] = [
     id: 'thermal',
     name: 'Geothermal Melt-Bowl',
     style: 'thermal',
-    biomes: ['tundra', 'highland'],
+    biomes: ['tundra', 'highland', 'scald'],
     accent: '#a8ecff',
     rim: '#56606b',
     inner: '#101a24',
@@ -143,7 +143,7 @@ export const WELL_FAMILIES: readonly WellFamilyDef[] = [
     id: 'laver',
     name: 'Sanctified Tear-Laver',
     style: 'laver',
-    biomes: ['grave', 'ossuary', 'sepulcher', 'ruin', 'flesh'],
+    biomes: ['grave', 'ossuary', 'sepulcher', 'ruin', 'flesh', 'soulway'],
     accent: '#dce8f8',
     rim: '#8a8680',
     inner: '#18181c',
@@ -184,7 +184,7 @@ export const WELL_FAMILIES: readonly WellFamilyDef[] = [
     style: 'chalice',
     biomes: [
       'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
-      'aether_vesper', 'aether_bastion', 'aether_civitas',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
     ],
     accent: '#fff0a8',
     rim: '#dfd8ca',
@@ -228,7 +228,7 @@ for (const fam of ALL_REGISTERED_WELLS) {
     shadow: 0.52,
     longShadow: 0.75,
     params: { ...baseParams, fillState: 'full' },
-    light: { radius: -2.1, color: fam.accent, intensity: 0.2, flicker: 0.8 },
+    light: { radius: -2.4, color: fam.accent, intensity: 0.3, flicker: 0.8 },
   };
   WELL_DOODAD_VISUALS[fam.kindHalf] = {
     painter: 'biomeWell',
@@ -236,7 +236,7 @@ for (const fam of ALL_REGISTERED_WELLS) {
     shadow: 0.52,
     longShadow: 0.75,
     params: { ...baseParams, fillState: 'half' },
-    light: { radius: -1.6, color: fam.accent, intensity: 0.1, flicker: 0.5 },
+    light: { radius: -1.8, color: fam.accent, intensity: 0.2, flicker: 0.5 },
   };
   WELL_DOODAD_VISUALS[fam.kindDry] = {
     painter: 'biomeWell',
