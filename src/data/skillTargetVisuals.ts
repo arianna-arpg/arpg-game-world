@@ -51,6 +51,7 @@ export const SKILL_TARGETS: Readonly<Record<string, SkillTargetProfile>> = {
   single_out: p('horn', 'chimes', 'open', 3),
   bone_offering: p('bones', 'shields', 'rise', 6),
   boil_over: p('chalice', 'steam', 'open', 7, 'flame'),
+  stalkers_quarry: p('eye', 'blades', 'close', 4, 'blood'),
 };
 
 /** The offering follow-through: consumed fuel, caster payment and recipients.
@@ -90,6 +91,9 @@ export const SKILL_TETHERS: Readonly<Record<string, SkillTetherProfile>> = {
   tempest_gathering: t('braid', 'spiral', 'sparks', 7),
   embed: t('ladder', 'crown', 'blades', 5),
   pack: t('chain', 'fangs', 'sparks', 5),
+  catenary_iron: t('barbs', 'knot', 'blades', 6),
+  catenary_silk: t('braid', 'crown', 'ice', 5, -1),
+  catenary_galvanic: t('lightning', 'star', 'sparks', 8),
   fallback: t('barbs', 'knot', 'runes', 4),
 };
 export const TARGET_VISUAL_STYLE = { life: 0.4, maxMarks: 8, ink: 0.92, outline: '#171923', tetherSegments: 48, tetherMarks: 12, tetherMarkSpacing: 34, tetherMarkRate: .8 };

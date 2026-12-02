@@ -25,6 +25,11 @@ import { PACT_SKILLS } from './pactSkills';
 import { DEVOTED_STARTER_TREES } from './devotedStarterTrees';
 import { FRONTIER_STARTER_TREES } from './frontierStarterTrees';
 import { STARTER_SKILL_TREES } from './starterSkillTrees';
+import { WRIT_TREES } from './writTrees';
+import { OPTIC_TREES } from './opticTrees';
+import { ARMATURE_TREES } from './armatureTrees';
+import { TELLURIC_TREES } from './telluricTrees';
+import { CAPARISON_TREES } from './caparisonTrees';
 import { NECROMANCER_SACRAMENTS } from './necromancerSacraments';
 import { NECROMANCER_RITES } from './necromancerRites';
 // ---------------------------------------------------------------------------
@@ -15010,6 +15015,1257 @@ export const SKILLS: Record<string, SkillDef> = {
     leveling: { perLevel: [mod('effectDuration', 'increased', 0.06), mod('aoeRadius', 'increased', 0.04)] },
   },
 
+  // --- Wave 1: Elemental Hexes, Hunter Marks, Elemental Martial & Saboteur Kits ---
+
+  pyre_hex: {
+    id: 'pyre_hex', name: 'Pyre Hex',
+    description: "Curses enemies in the target area, inflicting Sunscorched to erode their fire resistance and Scorched to burn them over time.",
+    tags: ['spell', 'curse', 'aoe', 'fire', 'duration'], color: '#f0743a',
+    manaCost: 10, cooldown: 4, useTime: 0.55,
+    baseDamage: { fire: [6, 10] },
+    delivery: { type: 'ground', radius: 72, castRange: 440 },
+    effects: [
+      { type: 'status', status: 'sunscorched', chance: 1 },
+      { type: 'status', status: 'scorch', chance: 1 },
+    ],
+    requirements: { intelligence: 14, wisdom: 10 },
+    minDropLevel: 5,
+    ai: { range: 400, weight: 2, keepDistance: 280 },
+    leveling: { perLevel: [mod('effectDuration', 'increased', 0.07), mod('aoeRadius', 'increased', 0.03)] },
+  },
+
+  rimechill_hex: {
+    id: 'rimechill_hex', name: 'Rimechill Hex',
+    description: "Curses enemies in the target area, inflicting Chill and Brittle to slow their movement and increase the damage they take.",
+    tags: ['spell', 'curse', 'aoe', 'cold', 'duration'], color: '#78c8f0',
+    manaCost: 10, cooldown: 4, useTime: 0.55,
+    baseDamage: { cold: [6, 10] },
+    delivery: { type: 'ground', radius: 72, castRange: 440 },
+    effects: [
+      { type: 'status', status: 'chill', chance: 1 },
+      { type: 'status', status: 'brittle', chance: 1 },
+    ],
+    requirements: { intelligence: 14, wisdom: 10 },
+    minDropLevel: 5,
+    ai: { range: 400, weight: 2, keepDistance: 280 },
+    leveling: { perLevel: [mod('effectDuration', 'increased', 0.07), mod('aoeRadius', 'increased', 0.03)] },
+  },
+
+  fulgur_hex: {
+    id: 'fulgur_hex', name: 'Fulgur Hex',
+    description: "Curses enemies in the target area, inflicting Shock and Critical Vulnerability so subsequent hits strike harder and crit more often.",
+    tags: ['spell', 'curse', 'aoe', 'lightning', 'duration'], color: '#f4e05a',
+    manaCost: 10, cooldown: 4, useTime: 0.55,
+    baseDamage: { lightning: [6, 10] },
+    delivery: { type: 'ground', radius: 72, castRange: 440 },
+    effects: [
+      { type: 'status', status: 'shock', chance: 1 },
+      { type: 'status', status: 'crit_vulnerability', chance: 1 },
+    ],
+    requirements: { intelligence: 14, wisdom: 10 },
+    minDropLevel: 5,
+    ai: { range: 400, weight: 2, keepDistance: 280 },
+    leveling: { perLevel: [mod('effectDuration', 'increased', 0.07), mod('aoeRadius', 'increased', 0.03)] },
+  },
+
+  stalkers_quarry: {
+    id: 'stalkers_quarry', name: "Stalker's Quarry",
+    description: "Instantly singles out one enemy as quarry, shredding their armor and inflicting Prey-Marked and Critical Vulnerability.",
+    tags: ['spell', 'curse', 'targeted', 'physical', 'duration', 'instant'], color: '#d8b472',
+    manaCost: 8, cooldown: 5, useTime: 0,
+    baseDamage: { physical: [4, 7] },
+    targeting: { target: 'enemy', castRange: 460 },
+    delivery: { type: 'target' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'prey_marked', chance: 1 },
+      { type: 'status', status: 'armor_shred', chance: 1 },
+      { type: 'status', status: 'crit_vulnerability', chance: 1 },
+    ],
+    requirements: { dexterity: 14, finesse: 10 },
+    minDropLevel: 5,
+    ai: { range: 420, weight: 2, keepDistance: 280 },
+    leveling: { perLevel: [mod('effectDuration', 'increased', 0.08)] },
+  },
+
+  glacial_cleave: {
+    id: 'glacial_cleave', name: 'Glacial Cleave',
+    description: "Sweep a wide arc of biting frost in front of you, dealing cold damage with a 45% chance to chill and a 25% chance to inflict Brittle.",
+    tags: ['attack', 'melee', 'cold', 'aoe'], color: '#8ad8f8',
+    manaCost: 5, cooldown: 0, useTime: 0.65,
+    baseDamage: { cold: [9, 14] },
+    delivery: { type: 'melee', range: 44, arcDeg: 90 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'chill', chance: 0.45 },
+      { type: 'status', status: 'brittle', chance: 0.25 },
+    ],
+    requirements: { strength: 12, prowess: 10 },
+    minDropLevel: 4,
+    ai: { range: 46, weight: 3 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedCold', 'flat', 1.2)] },
+  },
+
+  tempest_thrust: {
+    id: 'tempest_thrust', name: 'Tempest Thrust',
+    description: "Lunge forward in a crack of lightning, slashing enemies along your path for lightning damage with a 40% chance to shock.",
+    tags: ['attack', 'melee', 'lightning', 'movement'], color: '#ffe458',
+    manaCost: 7, cooldown: 2.5, useTime: 0,
+    baseDamage: { lightning: [11, 17] },
+    delivery: { type: 'dash', distance: 210, speed: 980, width: 42 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'shock', chance: 0.4 },
+    ],
+    requirements: { dexterity: 14, prowess: 10 },
+    minDropLevel: 5,
+    ai: { range: 210, weight: 2 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedLightning', 'flat', 1.3)] },
+  },
+
+  fang_puncture: {
+    id: 'fang_puncture', name: 'Fang Puncture',
+    description: "Deliver a rapid envenomed melee thrust for chaos damage with a 75% chance to inflict potent Poison.",
+    tags: ['attack', 'melee', 'chaos'], color: '#7ad060',
+    manaCost: 4, cooldown: 0, useTime: 0.45,
+    baseDamage: { chaos: [7, 11] },
+    delivery: { type: 'melee', range: 32, arcDeg: 48 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'poison', chance: 0.75, magnitude: 0.45 },
+    ],
+    requirements: { dexterity: 12, finesse: 10 },
+    minDropLevel: 3,
+    ai: { range: 34, weight: 3 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedChaos', 'flat', 1.0)] },
+  },
+
+  blightshaft: {
+    id: 'blightshaft', name: 'Blightshaft',
+    description: "Loose a rot-steeped arrow that pierces 1 enemy and bursts on impact for 70% splash chaos damage, poisoning enemies caught in the blast.",
+    tags: ['attack', 'projectile', 'chaos', 'aoe'], color: '#78c858',
+    manaCost: 7, cooldown: 0, useTime: 0.6,
+    baseDamage: { chaos: [9, 14] },
+    delivery: {
+      type: 'projectile', speed: 520, radius: 7, range: 500, pierce: 1,
+      explode: { radius: 50, damageScale: 0.7 },
+    },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'poison', chance: 0.55, magnitude: 0.4 },
+    ],
+    requirements: { dexterity: 14, finesse: 10 },
+    minDropLevel: 4,
+    ai: { range: 460, weight: 2, keepDistance: 280 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedChaos', 'flat', 1.1)] },
+  },
+
+  voltaic_snare: {
+    id: 'voltaic_snare', name: 'Voltaic Snare',
+    description: "Place a lightning trap lasting up to 25 seconds (up to 3 active at once) that triggers a Thunderclap when an enemy steps near it.",
+    tags: ['spell', 'trap', 'lightning', 'aoe', 'duration', 'totem'], color: '#ffe458',
+    manaCost: 10, cooldown: 2.5, useTime: 0.55,
+    baseDamage: { lightning: [9, 16] },
+    delivery: {
+      type: 'construct', kind: 'trap', look: 'device_voltaic_snare', castSkillId: 'thunderclap',
+      range: 50, duration: 25, maxActive: 3, placeRange: 380,
+    },
+    effects: [{ type: 'damage' }],
+    requirements: { dexterity: 12, intelligence: 12 },
+    minDropLevel: 6,
+    ai: { range: 340, weight: 1, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
+  },
+
+  blight_snare: {
+    id: 'blight_snare', name: 'Blight Snare',
+    description: "Place a venomous trap lasting up to 25 seconds (up to 3 active at once) that erupts into a Spore Bloom when an enemy steps near it.",
+    tags: ['spell', 'trap', 'chaos', 'aoe', 'duration', 'totem'], color: '#88c858',
+    manaCost: 10, cooldown: 2.5, useTime: 0.55,
+    baseDamage: { chaos: [8, 13] },
+    delivery: {
+      type: 'construct', kind: 'trap', look: 'device_blight_snare', castSkillId: 'spore_bloom',
+      range: 50, duration: 25, maxActive: 3, placeRange: 380,
+    },
+    effects: [{ type: 'damage' }],
+    requirements: { dexterity: 12, intelligence: 12 },
+    minDropLevel: 6,
+    ai: { range: 340, weight: 1, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
+  },
+
+  rime_mine: {
+    id: 'rime_mine', name: 'Rime Mine',
+    description: "Place a dormant frost mine lasting up to 30 seconds (up to 5 active at once). Detonate your placed mines to trigger a Frost Nova at each mine.",
+    tags: ['spell', 'mine', 'cold', 'aoe', 'duration', 'totem'], color: '#8cd8f4',
+    manaCost: 8, cooldown: 0.8, useTime: 0.5,
+    baseDamage: { cold: [10, 16] },
+    delivery: {
+      type: 'construct', kind: 'mine', look: 'device_rime_mine', castSkillId: 'frost_nova',
+      range: 0, duration: 30, maxActive: 5, placeRange: 340,
+    },
+    meta: { skillId: 'detonate_mines', label: 'Detonate' },
+    effects: [{ type: 'damage' }],
+    requirements: { intelligence: 16 },
+    minDropLevel: 8,
+    ai: { range: 300, weight: 1, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
+  },
+
+  storm_mine: {
+    id: 'storm_mine', name: 'Storm Mine',
+    description: "Place a dormant lightning mine lasting up to 30 seconds (up to 5 active at once). Detonate your placed mines to trigger a Static Discharge at each mine.",
+    tags: ['spell', 'mine', 'lightning', 'aoe', 'duration', 'totem'], color: '#f6e058',
+    manaCost: 8, cooldown: 0.8, useTime: 0.5,
+    baseDamage: { lightning: [10, 16] },
+    delivery: {
+      type: 'construct', kind: 'mine', look: 'device_storm_mine', castSkillId: 'static_discharge',
+      range: 0, duration: 30, maxActive: 5, placeRange: 340,
+    },
+    meta: { skillId: 'detonate_mines', label: 'Detonate' },
+    effects: [{ type: 'damage' }],
+    requirements: { intelligence: 16 },
+    minDropLevel: 8,
+    ai: { range: 300, weight: 1, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.12)] },
+  },
+
+  // --- Wave 2: Shapeshifter Forms, Gunslinger Arsenal, Grappler, Native Tethers, Storm Summon & Chrono ---
+
+  form_of_the_boar: {
+    id: 'form_of_the_boar', name: 'Form of the Iron Boar',
+    description: "Shapeshifts into an Iron Boar scaled to your level, replacing your arts with heavy tusks and trampling charges while protecting your true body inside the form. Press again to revert early.",
+    tags: ['spell', 'possession'], color: '#c89b6e',
+    manaCost: 25, cooldown: 8, useTime: 0.5,
+    delivery: { type: 'self' },
+    effects: [{ type: 'shapeshift', shift: { form: 'sounder_boar' } }],
+    convert: { when: 'seatAway', skillId: 'return_to_flesh' },
+    requirements: { strength: 12, willpower: 12 },
+    minDropLevel: 9, dropWeight: 30,
+    leveling: { perLevel: [mod('possessPower', 'flat', 0.02)] },
+  },
+
+  form_of_the_hawk: {
+    id: 'form_of_the_hawk', name: 'Form of the Gore Hawk',
+    description: "Shapeshifts into a Gore Hawk scaled to your level, replacing your arts with swift stooping dives and talon rakes while protecting your true body inside the form. Press again to revert early.",
+    tags: ['spell', 'possession'], color: '#d87a6a',
+    manaCost: 25, cooldown: 8, useTime: 0.5,
+    delivery: { type: 'self' },
+    effects: [{ type: 'shapeshift', shift: { form: 'gore_hawk' } }],
+    convert: { when: 'seatAway', skillId: 'return_to_flesh' },
+    requirements: { dexterity: 12, willpower: 12 },
+    minDropLevel: 10, dropWeight: 30,
+    leveling: { perLevel: [mod('possessPower', 'flat', 0.02)] },
+  },
+
+  form_of_the_serpent: {
+    id: 'form_of_the_serpent', name: 'Form of the Bone Serpent',
+    description: "Shapeshifts into a Bone Serpent scaled to your level, replacing your arts with venomous strikes and sinuous lunges while protecting your true body inside the form. Press again to revert early.",
+    tags: ['spell', 'possession'], color: '#a8d488',
+    manaCost: 25, cooldown: 8, useTime: 0.5,
+    delivery: { type: 'self' },
+    effects: [{ type: 'shapeshift', shift: { form: 'bone_serpent' } }],
+    convert: { when: 'seatAway', skillId: 'return_to_flesh' },
+    requirements: { intelligence: 12, willpower: 12 },
+    minDropLevel: 11, dropWeight: 30,
+    leveling: { perLevel: [mod('possessPower', 'flat', 0.02)] },
+  },
+
+  six_shooter: {
+    id: 'six_shooter', name: 'Six-Shooter',
+    description: "Fires high-crit physical rounds from a 6-round cylinder as fast as you press. Firing the final round starts the reload timer, refilling the entire cylinder when complete.",
+    tags: ['attack', 'projectile', 'physical', 'munition'], color: '#e0c078',
+    manaCost: 0, cooldown: 3.2, useTime: 0.28,
+    useCharges: { max: 6, magazine: true },
+    baseDamage: { physical: [8, 12] },
+    innateMods: [mod('critChance', 'flat', 0.14), mod('critMulti', 'flat', 0.25)],
+    delivery: { type: 'projectile', speed: 680, radius: 5, range: 460 },
+    effects: [{ type: 'damage' }],
+    requirements: { dexterity: 14, finesse: 10 },
+    minDropLevel: 5,
+    ai: { range: 420, weight: 2, keepDistance: 260 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1)] },
+  },
+
+  incendiary_carbine: {
+    id: 'incendiary_carbine', name: 'Incendiary Carbine',
+    description: "Fires explosive fire rounds from a 4-round magazine that burst on impact for 65% splash fire damage with a 40% chance to ignite. Emptying the magazine triggers an automatic reload.",
+    tags: ['attack', 'projectile', 'fire', 'aoe', 'munition'], color: '#f07838',
+    manaCost: 0, cooldown: 3.6, useTime: 0.42,
+    useCharges: { max: 4, magazine: true },
+    baseDamage: { fire: [11, 17] },
+    delivery: {
+      type: 'projectile', speed: 600, radius: 6, range: 480,
+      explode: { radius: 48, damageScale: 0.65 },
+    },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'burn', chance: 0.4, magnitude: 0.35 },
+    ],
+    requirements: { dexterity: 14, finesse: 10 },
+    minDropLevel: 7,
+    ai: { range: 440, weight: 2, keepDistance: 280 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedFire', 'flat', 1.1)] },
+  },
+
+  frost_blunderbuss: {
+    id: 'frost_blunderbuss', name: 'Frost-Salt Blunderbuss',
+    description: "Fire a short-range spread of 6 cold salt pellets from a 3-shell magazine, chilling enemies hit. When empty, channeling reloads shells one by one.",
+    tags: ['attack', 'projectile', 'cold', 'aoe', 'munition'], color: '#8ad8f4',
+    manaCost: 0, cooldown: 0, useTime: 0.5,
+    useCharges: { max: 3 },
+    convert: { when: 'chargesEmpty', skillId: 'reload_shells' },
+    meta: { skillId: 'reload_shells', label: 'Reload' },
+    baseDamage: { cold: [4, 7] },
+    delivery: {
+      type: 'projectile', speed: 520, radius: 5, range: 250,
+      count: 6, spreadDeg: 42,
+    },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'chill', chance: 0.35 },
+    ],
+    requirements: { dexterity: 14, finesse: 10 },
+    minDropLevel: 7,
+    ai: { range: 220, weight: 2, keepDistance: 150 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedCold', 'flat', 0.6)] },
+  },
+
+  voltaic_carbine: {
+    id: 'voltaic_carbine', name: 'Voltaic Carbine',
+    description: "Fires a high-velocity lightning slug from a 2-round breech that pierces up to 3 enemies with a 50% chance to shock. Emptying the breech triggers a reload.",
+    tags: ['attack', 'projectile', 'lightning', 'munition'], color: '#f8e65a',
+    manaCost: 0, cooldown: 3.4, useTime: 0.52,
+    useCharges: { max: 2, magazine: true },
+    baseDamage: { lightning: [16, 25] },
+    delivery: { type: 'projectile', speed: 820, radius: 6, range: 560, pierce: 3 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'shock', chance: 0.5 },
+    ],
+    requirements: { dexterity: 16, prowess: 10 },
+    minDropLevel: 9,
+    ai: { range: 500, weight: 2, keepDistance: 300 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedLightning', 'flat', 1.4)] },
+  },
+
+  barbed_grapple: {
+    id: 'barbed_grapple', name: 'Barbed Grapple',
+    description: "Hurl a barbed iron hook that snags the first enemy struck and drags them behind you until they break free or are thrown.",
+    tags: ['attack', 'projectile', 'physical', 'grab'], color: '#c49664',
+    manaCost: 0, cooldown: 5.5, useTime: 0.4,
+    baseDamage: { physical: [7, 11] },
+    delivery: { type: 'projectile', speed: 560, radius: 9, range: 360 },
+    effects: [
+      { type: 'damage' },
+      { type: 'grabSeize', grab: { verb: 'drag' } },
+      { type: 'status', status: 'bleed', chance: 0.35, magnitude: 0.3 },
+    ],
+    requirements: { strength: 14, dexterity: 10 },
+    minDropLevel: 6,
+    ai: { range: 320, weight: 2 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('gripPower', 'flat', 0.04)] },
+  },
+
+  iron_clinch: {
+    id: 'iron_clinch', name: 'Iron Clinch',
+    description: "Seize a nearby enemy in a crushing melee pin, holding them immobile and shredding their armor while you batter or throw them.",
+    tags: ['attack', 'melee', 'physical', 'grab'], color: '#d09458',
+    manaCost: 0, cooldown: 5, useTime: 0.4,
+    baseDamage: { physical: [8, 13] },
+    delivery: { type: 'melee', range: 42, arcDeg: 54 },
+    effects: [
+      { type: 'damage' },
+      { type: 'grabSeize', grab: { verb: 'pin' } },
+      { type: 'status', status: 'armor_shred', chance: 1 },
+    ],
+    requirements: { strength: 14, fortitude: 10 },
+    minDropLevel: 6,
+    ai: { range: 42, weight: 3 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('gripPower', 'flat', 0.04)] },
+  },
+
+  crushing_throw: {
+    id: 'crushing_throw', name: 'Crushing Throw',
+    description: "Hurl a grabbed enemy at tremendous velocity toward your cursor, smashing them through foes and dealing massive impact damage against walls or pits.",
+    tags: ['attack', 'melee', 'physical', 'throw'], color: '#e8a458',
+    manaCost: 0, cooldown: 3, useTime: 0.45,
+    baseDamage: { physical: [14, 22] },
+    delivery: { type: 'self' },
+    gate: { holding: true, note: 'nothing held' },
+    effects: [{ type: 'grabThrow', impulse: 700, damageMult: 1.6 }],
+    requirements: { strength: 16 },
+    minDropLevel: 8,
+    ai: { range: 90, weight: 5 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('shoveAuthority', 'flat', 0.05)] },
+  },
+
+  arc_conduit: {
+    id: 'arc_conduit', name: 'Arc Conduit',
+    description: "Plant a conductive pylon for 12 seconds (up to 2 active) tethered back to you by a live lightning wire that shocks and burns enemies crossing the beam.",
+    tags: ['spell', 'lightning', 'tether', 'totem', 'duration'], color: '#7ad8ff',
+    manaCost: 14, cooldown: 3, useTime: 0.5,
+    baseDamage: { lightning: [10, 16] },
+    delivery: {
+      type: 'construct', kind: 'totem', look: 'device_arc_conduit', aims: false,
+      range: 0, duration: 12, maxActive: 2, life: 85, placeRange: 360,
+    },
+    tether: {
+      link: 'caster', visual: 'charged_span', damageType: 'lightning',
+      dps: 14, width: 12, color: '#7ad8ff',
+    },
+    effects: [{ type: 'damage' }],
+    requirements: { intelligence: 16, wisdom: 10 },
+    minDropLevel: 7,
+    ai: { range: 320, weight: 1.5, keepDistance: 220 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.12), mod('effectDuration', 'increased', 0.04)] },
+  },
+
+  leyline_web: {
+    id: 'leyline_web', name: 'Leyline Web',
+    description: "Plant an arcane node for 14 seconds (up to 3 active) that weaves damaging chaos tethers to every sibling node within range.",
+    tags: ['spell', 'chaos', 'tether', 'totem', 'duration'], color: '#c478f0',
+    manaCost: 12, cooldown: 2, useTime: 0.45,
+    baseDamage: { chaos: [9, 14] },
+    delivery: {
+      type: 'construct', kind: 'totem', look: 'device_leyline_web', aims: false,
+      range: 0, duration: 14, maxActive: 3, life: 80, placeRange: 380,
+    },
+    tether: {
+      link: 'network', visual: 'witchfire_leash', damageType: 'chaos',
+      dps: 13, width: 11, radius: 340, color: '#c478f0',
+    },
+    effects: [{ type: 'damage' }],
+    requirements: { intelligence: 16, wisdom: 10 },
+    minDropLevel: 8,
+    ai: { range: 340, weight: 1.5, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.12), mod('effectDuration', 'increased', 0.04)] },
+  },
+
+  summon_storm_acolyte: {
+    id: 'summon_storm_acolyte', name: 'Call Storm Acolyte',
+    description: "Summon a Storm Acolyte for 35 seconds (up to 2 active) that unleashes lightning bolts and shocks enemies from range.",
+    tags: ['spell', 'summon', 'minion', 'lightning', 'duration'], color: '#d8e65a',
+    manaCost: 22, cooldown: 4, useTime: 0.75,
+    delivery: {
+      type: 'summon', monsterId: 'storm_acolyte', count: 1, maxActive: 2, duration: 35,
+    },
+    effects: [],
+    requirements: { wisdom: 14, intelligence: 12 },
+    minDropLevel: 7,
+    ai: { range: 400, weight: 1.5, keepDistance: 280 },
+    leveling: { perLevel: [mod('minionDamage', 'increased', 0.14), mod('minionLife', 'increased', 0.12)] },
+  },
+
+  temporal_collapse: {
+    id: 'temporal_collapse', name: 'Temporal Collapse',
+    description: "Collapse a pocket of time at the target location, dealing chaos damage while inflicting Temporal Drag and Time Rot on enemies caught inside.",
+    tags: ['spell', 'chrono', 'chaos', 'aoe', 'duration'], color: '#b894f8',
+    manaCost: 14, cooldown: 5, useTime: 0.6,
+    baseDamage: { chaos: [13, 20] },
+    delivery: { type: 'ground', radius: 64, castRange: 440 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'temporal_drag', chance: 1 },
+      { type: 'status', status: 'time_rot', chance: 1 },
+    ],
+    requirements: { intelligence: 14, willpower: 14 },
+    minDropLevel: 8,
+    ai: { range: 400, weight: 2, keepDistance: 260 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('effectDuration', 'increased', 0.06)] },
+  },
+
+  // --- Track A Pillar #1: Binding & Passing Living Writs + Revoke Writ ---
+
+  fulgur_writ: {
+    tree: WRIT_TREES.fulgur_writ,
+    id: 'fulgur_writ', name: 'Writ of Fulgur',
+    description: "Inscribes an autonomous storm-writ that binds onto a nearby enemy, tolling at your cast speed to shock its bearer and arc bolts to 2 nearby foes. Passes sentence onto a fresh host when its bearer dies.",
+    tags: ['spell', 'writ', 'lightning', 'aoe', 'duration'], color: '#ffe252',
+    manaCost: 11, cooldown: 0, useTime: 0.45,
+    baseDamage: { lightning: [6, 13] },
+    delivery: { type: 'ground', radius: 58, castRange: 460 },
+    writ: {
+      interval: 0.45, boundDuration: 5.5, unboundDuration: 6,
+      bindRadius: 102, passRadius: 185,
+      mode: { kind: 'arc', chainRange: 140, targets: 2, hostMult: 1.25 },
+    },
+    meta: { skillId: 'revoke_writ', label: 'Revoke' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'shock', chance: 0.35 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Forking Clause', mods: [mod('chainCount', 'flat', 1)] },
+      { level: 21, label: 'High Bailiff', mods: [mod('writMaxCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 12, wisdom: 10 },
+    minDropLevel: 4,
+    ai: { range: 420, weight: 2.5, keepDistance: 260 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedLightning', 'flat', 0.9)] },
+  },
+
+  cinder_writ: {
+    tree: WRIT_TREES.cinder_writ,
+    id: 'cinder_writ', name: 'Writ of Cinders',
+    description: "Inscribes a searing furnace-writ that binds onto an enemy and repeatedly calls down molten meteors onto its bearer's position, igniting foes caught in the impact. Passes onto fresh prey on kill.",
+    tags: ['spell', 'writ', 'fire', 'aoe', 'duration'], color: '#ff7d3b',
+    manaCost: 13, cooldown: 0, useTime: 0.5,
+    baseDamage: { fire: [13, 21] },
+    delivery: { type: 'ground', radius: 60, castRange: 460 },
+    writ: {
+      interval: 0.75, boundDuration: 5.5, unboundDuration: 6,
+      bindRadius: 98, passRadius: 175,
+      mode: { kind: 'meteor', radius: 60, delay: 0.38, hostMult: 1.3 },
+    },
+    meta: { skillId: 'revoke_writ', label: 'Revoke' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'burn', chance: 0.45, magnitude: 0.35 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Caldera Seal', mods: [mod('aoeRadius', 'increased', 0.25)] },
+      { level: 21, label: 'Furnace Docket', mods: [mod('writMaxCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 14, wisdom: 10 },
+    minDropLevel: 6,
+    ai: { range: 420, weight: 2.5, keepDistance: 260 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedFire', 'flat', 1.3)] },
+  },
+
+  arraignment_writ: {
+    tree: WRIT_TREES.arraignment_writ,
+    id: 'arraignment_writ', name: 'Writ of Arraignment',
+    description: "Inscribes a condemning writ that accrues storm-charged indictment stages on its bearer with every toll, detonating in a thunderous physical and lightning verdict at 5 stages, on kill, or when revoked.",
+    tags: ['spell', 'writ', 'physical', 'lightning', 'aoe', 'duration'], color: '#f5e898',
+    manaCost: 14, cooldown: 0, useTime: 0.5,
+    baseDamage: { physical: [6, 10], lightning: [6, 11] },
+    delivery: { type: 'ground', radius: 74, castRange: 460 },
+    writ: {
+      interval: 0.4, boundDuration: 5.0, unboundDuration: 6,
+      bindRadius: 98, passRadius: 175,
+      mode: { kind: 'ramp', radius: 74, maxStages: 5, stageBonus: 0.35, burstScale: 1.45, hostMult: 1.25 },
+    },
+    meta: { skillId: 'revoke_writ', label: 'Revoke' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'shock', chance: 0.3 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Expedited Hearing', mods: [mod('writTickRate', 'increased', 0.2)] },
+      { level: 21, label: 'Supreme Indictment', mods: [mod('writMaxCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 14, willpower: 12 },
+    minDropLevel: 8,
+    ai: { range: 420, weight: 2.5, keepDistance: 260 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('castSpeed', 'increased', 0.03)] },
+  },
+
+  hoarfrost_writ: {
+    tree: WRIT_TREES.hoarfrost_writ,
+    id: 'hoarfrost_writ', name: 'Writ of Hoarfrost',
+    description: "Inscribes a crystalline rime-writ that binds onto an enemy and tolls waves of biting cold around its bearer, chilling and inflicting Brittle before passing across packs on kill.",
+    tags: ['spell', 'writ', 'cold', 'aoe', 'duration'], color: '#82d6fa',
+    manaCost: 11, cooldown: 0, useTime: 0.45,
+    baseDamage: { cold: [8, 14] },
+    delivery: { type: 'ground', radius: 60, castRange: 460 },
+    writ: {
+      interval: 0.5, boundDuration: 6.0, unboundDuration: 6,
+      bindRadius: 98, passRadius: 178,
+      mode: { kind: 'pulse', radius: 60, hostMult: 1.25 },
+    },
+    meta: { skillId: 'revoke_writ', label: 'Revoke' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'chill', chance: 0.6 },
+      { type: 'status', status: 'brittle', chance: 0.25 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Crystalline Clause', mods: [mod('statusChance', 'flat', 0.2)] },
+      { level: 21, label: 'Glacial Docket', mods: [mod('writMaxCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 12, wisdom: 10 },
+    minDropLevel: 5,
+    ai: { range: 420, weight: 2.5, keepDistance: 260 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedCold', 'flat', 1.0)] },
+  },
+
+  rot_writ: {
+    tree: WRIT_TREES.rot_writ,
+    id: 'rot_writ', name: 'Writ of Putrefaction',
+    description: "Inscribes a parasitic chaos-writ that binds onto living flesh, tolling venomous miasma that poisons and weakens nearby foes before passing from corpse to fresh host.",
+    tags: ['spell', 'writ', 'chaos', 'aoe', 'duration'], color: '#b968e8',
+    manaCost: 12, cooldown: 0, useTime: 0.45,
+    baseDamage: { chaos: [8, 13] },
+    delivery: { type: 'ground', radius: 64, castRange: 460 },
+    writ: {
+      interval: 0.55, boundDuration: 6.5, unboundDuration: 6,
+      bindRadius: 98, passRadius: 180,
+      mode: { kind: 'pulse', radius: 64, hostMult: 1.2 },
+    },
+    meta: { skillId: 'revoke_writ', label: 'Revoke' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'poison', chance: 0.6, magnitude: 0.4 },
+      { type: 'status', status: 'weaken', chance: 0.3 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Virulent Clause', mods: [mod('writBindRange', 'increased', 0.25)] },
+      { level: 21, label: 'Plague Docket', mods: [mod('writMaxCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 12, finesse: 10 },
+    minDropLevel: 6,
+    ai: { range: 420, weight: 2.5, keepDistance: 260 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedChaos', 'flat', 0.95)] },
+  },
+
+  revoke_writ: {
+    tree: WRIT_TREES.revoke_writ,
+    id: 'revoke_writ', name: 'Revoke Writ',
+    description: "Strikes a Chancery Gavel shockwave around you while instantly revoking all of your active Writs back into a ring, unbinding them, restoring 35% of their duration, and triggering an immediate toll pulse.",
+    tags: ['spell', 'writ', 'physical', 'aoe', 'instant'], color: '#e2c4ff',
+    manaCost: 6, cooldown: 3.0, useTime: 0, reflex: true,
+    baseDamage: { physical: [11, 18] },
+    delivery: { type: 'self' },
+    effects: [
+      { type: 'damage' },
+      { type: 'writRevoke', refreshFraction: 0.35, triggerPulse: 1.0 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Standing Order', mods: [mod('cooldownRecovery', 'increased', 0.3)] },
+    ],
+    requirements: { intelligence: 10 },
+    minDropLevel: 4,
+    ai: { range: 160, weight: 1.2, autonomousMeta: true },
+    leveling: { perLevel: [mod('cooldownRecovery', 'increased', 0.08), mod('aoeRadius', 'increased', 0.04)] },
+  },
+
+  // --- Track A Pillar #2: Glassworks of the Speculum (Catoptric & Dioptric Optics) ---
+
+  silvered_speculum: {
+    tree: OPTIC_TREES.silvered_speculum,
+    id: 'silvered_speculum', name: 'Silvered Speculum',
+    description: "Deploys a quicksilver-polished catoptric mirror that bends your rays and projectiles around corners onto enemies in line of sight at 1.22x magnification, and periodically pulses an arcing glint.",
+    tags: ['spell', 'optic', 'totem', 'lightning', 'duration'], color: '#9ee8ff',
+    manaCost: 14, cooldown: 0, useTime: 0.44,
+    baseDamage: { lightning: [10, 17] },
+    delivery: {
+      type: 'construct', kind: 'pylon', look: 'device_silvered_speculum', aims: true,
+      range: 440, duration: 14, maxActive: 2, life: 55, placeRange: 380, interval: 1.4,
+    },
+    optic: { kind: 'speculum', gain: 1.22, aimRadius: 440, splitCount: 1, rangeMult: 1.1 },
+    meta: { skillId: 'focal_convergence', label: 'Converge' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'shock', chance: 0.35 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Quicksilver Amalgam', mods: [mod('opticGain', 'increased', 0.18)] },
+      { level: 21, label: 'Twin Speculums', mods: [mod('constructMaxCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 12, finesse: 8 },
+    minDropLevel: 4,
+    ai: { range: 380, weight: 2.2, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('opticGain', 'increased', 0.02)] },
+  },
+
+  achromatic_prism: {
+    tree: OPTIC_TREES.achromatic_prism,
+    id: 'achromatic_prism', name: 'Achromatic Prism',
+    description: "Deploys a faceted crown-flint prism that disperses incoming rays and projectiles into 3 spectral beams at 0.78x magnification each, and periodically fans chilling-voltaic glints.",
+    tags: ['spell', 'optic', 'totem', 'cold', 'lightning', 'duration'], color: '#d8b4ff',
+    manaCost: 15, cooldown: 0, useTime: 0.45,
+    baseDamage: { cold: [6, 10], lightning: [6, 10] },
+    delivery: {
+      type: 'construct', kind: 'pylon', look: 'device_achromatic_prism', aims: true,
+      range: 420, duration: 14, maxActive: 2, life: 55, placeRange: 360, interval: 1.5,
+    },
+    optic: { kind: 'prism', gain: 0.78, aimRadius: 420, splitCount: 3, spreadRad: 0.34, rangeMult: 0.95 },
+    meta: { skillId: 'focal_convergence', label: 'Converge' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'chill', chance: 0.3 },
+      { type: 'status', status: 'shock', chance: 0.25 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Crown Flint', mods: [mod('opticRange', 'increased', 0.25)] },
+      { level: 21, label: 'Spectral Dispersion', mods: [mod('opticSplitCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 14 },
+    minDropLevel: 5,
+    ai: { range: 360, weight: 2.2, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedCold', 'flat', 0.6), mod('addedLightning', 'flat', 0.6)] },
+  },
+
+  dioptric_lens: {
+    tree: OPTIC_TREES.dioptric_lens,
+    id: 'dioptric_lens', name: 'Burning Condenser',
+    description: "Deploys a brass-mounted dioptric burning-glass that concentrates rays and projectiles passing through it to 1.35x magnification and 1.35x reach while igniting a Solar Flare around the lens.",
+    tags: ['spell', 'optic', 'totem', 'fire', 'aoe', 'duration'], color: '#ffbe64',
+    manaCost: 15, cooldown: 0, useTime: 0.46,
+    baseDamage: { fire: [12, 19] },
+    delivery: {
+      type: 'construct', kind: 'pylon', look: 'device_dioptric_lens', aims: true,
+      range: 460, duration: 14, maxActive: 2, life: 60, placeRange: 340, interval: 1.55,
+    },
+    optic: { kind: 'lens', gain: 1.35, aimRadius: 460, splitCount: 1, rangeMult: 1.35, flareScale: 0.55, flareRadius: 62 },
+    meta: { skillId: 'focal_convergence', label: 'Converge' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'burn', chance: 0.45, magnitude: 0.4 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Ground Crown-Glass', mods: [mod('opticFlareDamage', 'flat', 0.3)] },
+      { level: 21, label: 'Solar Magnifier', mods: [mod('opticGain', 'increased', 0.22)] },
+    ],
+    requirements: { intelligence: 12, wisdom: 10 },
+    minDropLevel: 6,
+    ai: { range: 340, weight: 2.2, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedFire', 'flat', 1.1)] },
+  },
+
+  heliostat_ray: {
+    tree: OPTIC_TREES.heliostat_ray,
+    id: 'heliostat_ray', name: 'Heliostat Ray',
+    description: "Projects a collimated solar-voltaic beam that sears enemies in a razor line and innately chains through +1 additional Optical Apparatus.",
+    tags: ['spell', 'optic', 'fire', 'lightning', 'aoe'], color: '#ffe07a',
+    manaCost: 11, cooldown: 0, useTime: 0.42,
+    baseDamage: { fire: [12, 18], lightning: [10, 17] },
+    delivery: { type: 'cone', range: 360, arcDeg: 7, beamFx: true },
+    innateMods: [mod('opticBounceCount', 'flat', 1)],
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'burn', chance: 0.35, magnitude: 0.35 },
+      { type: 'status', status: 'shock', chance: 0.3 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Collimated Aperture', mods: [mod('opticGain', 'increased', 0.2)] },
+      { level: 21, label: 'Solar Relay', mods: [mod('opticBounceCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 12, wisdom: 8 },
+    minDropLevel: 4,
+    ai: { range: 335, weight: 2.5, keepDistance: 220 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedFire', 'flat', 0.7), mod('addedLightning', 'flat', 0.7)] },
+  },
+
+  noctilucent_lance: {
+    tree: OPTIC_TREES.noctilucent_lance,
+    id: 'noctilucent_lance', name: 'Noctilucent Lance',
+    description: "Fires a piercing shard of cold astral glass that bores through targets and gains +20% more damage per terrain ricochet or Optical Apparatus refraction.",
+    tags: ['spell', 'optic', 'projectile', 'cold', 'chaos'], color: '#8cf0ff',
+    manaCost: 12, cooldown: 0, useTime: 0.46,
+    baseDamage: { cold: [13, 20], chaos: [9, 15] },
+    delivery: { type: 'projectile', speed: 680, range: 520, radius: 7, count: 1, pierce: 2, shape: 'line' },
+    innateMods: [mod('bounceDamageScale', 'flat', 0.2)],
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'chill', chance: 0.45 },
+      { type: 'status', status: 'weaken', chance: 0.25 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Starlight Facet', mods: [mod('bounceDamageScale', 'flat', 0.15)] },
+      { level: 21, label: 'Twin Astral Shards', mods: [mod('projectileCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 12, finesse: 10 },
+    minDropLevel: 5,
+    ai: { range: 460, weight: 2.5, keepDistance: 270 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedCold', 'flat', 0.8), mod('addedChaos', 'flat', 0.65)] },
+  },
+
+  focal_convergence: {
+    tree: OPTIC_TREES.focal_convergence,
+    id: 'focal_convergence', name: 'Focal Convergence',
+    description: "Snaps a blinding focal flash onto the target area while commanding every active Optical Apparatus in range to pivot and fire amplified convergent rays through the focal point.",
+    tags: ['spell', 'optic', 'fire', 'lightning', 'aoe', 'instant'], color: '#fff0a8',
+    manaCost: 8, cooldown: 3.5, useTime: 0, reflex: true,
+    baseDamage: { fire: [9, 14], lightning: [9, 14] },
+    delivery: { type: 'ground', radius: 60, castRange: 520 },
+    effects: [
+      { type: 'damage' },
+      { type: 'opticConvergence', range: 620, damageScale: 1.05, focusRadius: 60 },
+      { type: 'status', status: 'exposed', chance: 0.45 },
+    ],
+    thresholds: [
+      { level: 12, label: "Surveyor's Triangulation", mods: [mod('cooldownRecovery', 'increased', 0.25)] },
+      { level: 21, label: 'Wide Focal Plane', mods: [mod('opticRange', 'increased', 0.25)] },
+    ],
+    requirements: { intelligence: 10 },
+    minDropLevel: 5,
+    ai: { range: 460, weight: 1.6, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.08), mod('cooldownRecovery', 'increased', 0.05)] },
+  },
+
+  // --- Track A Pillar #3: Strings of the Bone Armature (Proxy-Casting Figures) ---
+
+  iron_guignol: {
+    tree: ARMATURE_TREES.iron_guignol,
+    id: 'iron_guignol', name: 'Iron Guignol',
+    description: "Deploys an articulated iron-and-oak stage automaton on razor catenary wire that slams on arrival, shears foes crossing its wire, and projects your direct attacks and spells at 0.44x power. Press again to glide-sweep the Guignol across the stage.",
+    tags: ['attack', 'armature', 'totem', 'physical', 'melee', 'aoe', 'duration'], color: '#d6b28a',
+    manaCost: 13, cooldown: 0, useTime: 0.4,
+    baseDamage: { physical: [14, 22] },
+    delivery: {
+      type: 'construct', kind: 'relic', look: 'device_iron_guignol', aims: true, invulnerable: true,
+      range: 440, duration: 16, maxActive: 1, placeRange: 420, life: 65,
+    },
+    armature: {
+      kind: 'guignol', relayGain: 0.44, relayInterval: 0.36,
+      arrivalRadius: 60, arrivalScale: 1.1, sweepRadius: 26, sweepScale: 0.9,
+      catenaryScale: 0.38, catenaryInterval: 0.65, catenaryWidth: 11,
+    },
+    meta: { skillId: 'reel_the_strings', label: 'Reel Strings' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'bleed', chance: 0.4, magnitude: 0.4 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Counterweighted Pulleys', mods: [mod('armatureGain', 'increased', 0.2)] },
+      { level: 21, label: 'Double Guignol', mods: [mod('armatureMaxCount', 'flat', 1)] },
+    ],
+    requirements: { strength: 10, finesse: 10 },
+    minDropLevel: 4,
+    ai: { range: 380, weight: 2.3, keepDistance: 200 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('armatureGain', 'increased', 0.02)] },
+  },
+
+  porcelain_manikin: {
+    tree: ARMATURE_TREES.porcelain_manikin,
+    id: 'porcelain_manikin', name: 'Porcelain Manikin',
+    description: "Suspends a hollow porcelain-and-wax liturgical figure on silver threads that pulses chilling Stage-Rime, shears foes on its silk wire, and relays your direct spells and attacks at 0.46x power. Press again to glide-sweep the Manikin.",
+    tags: ['spell', 'armature', 'totem', 'cold', 'chaos', 'aoe', 'duration'], color: '#d8e8f8',
+    manaCost: 14, cooldown: 0, useTime: 0.42,
+    baseDamage: { cold: [8, 13], chaos: [6, 10] },
+    delivery: {
+      type: 'construct', kind: 'relic', look: 'device_porcelain_manikin', aims: true, invulnerable: true,
+      range: 460, duration: 16, maxActive: 1, placeRange: 440, life: 55,
+    },
+    armature: {
+      kind: 'manikin', relayGain: 0.46, relayInterval: 0.36,
+      arrivalRadius: 62, arrivalScale: 1.0, sweepRadius: 24, sweepScale: 0.85,
+      catenaryScale: 0.32, catenaryInterval: 0.7, catenaryWidth: 11,
+      pulseRadius: 66, pulseScale: 0.42, pulseInterval: 1.25,
+    },
+    meta: { skillId: 'reel_the_strings', label: 'Reel Strings' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'chill', chance: 0.45 },
+      { type: 'status', status: 'weaken', chance: 0.25 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Vitreous Enamel', mods: [mod('armatureRange', 'increased', 0.25)] },
+      { level: 21, label: 'Porcelain Duet', mods: [mod('armatureMaxCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 12, charisma: 8 },
+    minDropLevel: 5,
+    ai: { range: 400, weight: 2.3, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedCold', 'flat', 0.65), mod('addedChaos', 'flat', 0.5)] },
+  },
+
+  voltaic_caryatid: {
+    tree: ARMATURE_TREES.voltaic_caryatid,
+    id: 'voltaic_caryatid', name: 'Voltaic Caryatid',
+    description: "Hangs a gilt-brass filament figure from your crux-bar that strings a high-voltage Galvanic Catenary wire back to you, shocking foes across the line while relaying your direct casts at 0.45x power. Press again to arc-glide the Caryatid.",
+    tags: ['spell', 'armature', 'totem', 'lightning', 'aoe', 'duration'], color: '#ffd966',
+    manaCost: 14, cooldown: 0, useTime: 0.42,
+    baseDamage: { lightning: [11, 20] },
+    delivery: {
+      type: 'construct', kind: 'relic', look: 'device_voltaic_caryatid', aims: true, invulnerable: true,
+      range: 460, duration: 16, maxActive: 1, placeRange: 440, life: 60,
+    },
+    armature: {
+      kind: 'caryatid', relayGain: 0.45, relayInterval: 0.35,
+      arrivalRadius: 60, arrivalScale: 1.05, sweepRadius: 26, sweepScale: 0.9,
+      catenaryScale: 0.5, catenaryInterval: 0.52, catenaryWidth: 12,
+    },
+    meta: { skillId: 'reel_the_strings', label: 'Reel Strings' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'shock', chance: 0.4 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Induction Braid', mods: [mod('catenaryDamage', 'increased', 0.3)] },
+      { level: 21, label: 'Twin Caryatids', mods: [mod('armatureMaxCount', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 12, finesse: 10 },
+    minDropLevel: 6,
+    ai: { range: 400, weight: 2.3, keepDistance: 240 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedLightning', 'flat', 1.1)] },
+  },
+
+  reel_the_strings: {
+    tree: ARMATURE_TREES.reel_the_strings,
+    id: 'reel_the_strings', name: 'Reel the Strings',
+    description: "Yanks the crux-bar taut, dragging all active Armatures rapidly onto the target mark while pulling enemies caught in their paths into a Cross-Wire Scissor burst.",
+    tags: ['spell', 'armature', 'physical', 'aoe'], color: '#e6c8a8',
+    manaCost: 10, cooldown: 3.2, useTime: 0.28,
+    baseDamage: { physical: [15, 24] },
+    delivery: { type: 'self' },
+    effects: [
+      { type: 'damage' },
+      { type: 'armatureCommand', mode: 'reel', range: 540, damageScale: 1.25, burstRadius: 66, pullDistance: 80 },
+      { type: 'status', status: 'bleed', chance: 0.4, magnitude: 0.4 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Taut Winch', mods: [mod('cooldownRecovery', 'increased', 0.25)] },
+      { level: 21, label: 'Razor Intersection', mods: [mod('armatureGain', 'increased', 0.22)] },
+    ],
+    requirements: { finesse: 10, intelligence: 8 },
+    minDropLevel: 5,
+    ai: { range: 420, weight: 1.8, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedPhysical', 'flat', 1.2)] },
+  },
+
+  crux_pirouette: {
+    tree: ARMATURE_TREES.crux_pirouette,
+    id: 'crux_pirouette', name: 'Crux Pirouette',
+    description: "Twirls your crux-bar overhead so both you and every active Armature simultaneously erupt in a whirling razor-wire tempest while overcharging Catenary Wires to shear twice as fast for 4 seconds.",
+    tags: ['attack', 'spell', 'armature', 'physical', 'lightning', 'aoe'], color: '#f2d080',
+    manaCost: 12, cooldown: 0, useTime: 0.42,
+    baseDamage: { physical: [10, 16], lightning: [8, 14] },
+    delivery: { type: 'nova', radius: 68 },
+    effects: [
+      { type: 'damage' },
+      { type: 'armatureCommand', mode: 'pirouette', range: 650, damageScale: 1.2, burstRadius: 72, overchargeSec: 4 },
+      { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.35 },
+      { type: 'status', status: 'shock', chance: 0.3 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Whirling Spool', mods: [mod('aoeRadius', 'increased', 0.2)] },
+      { level: 21, label: 'Grand Finale', mods: [mod('armatureGain', 'increased', 0.22)] },
+    ],
+    requirements: { prowess: 10, intelligence: 10 },
+    minDropLevel: 6,
+    ai: { range: 62, weight: 2.0 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedPhysical', 'flat', 0.7), mod('addedLightning', 'flat', 0.7)] },
+  },
+
+  curtain_transposition: {
+    tree: ARMATURE_TREES.curtain_transposition,
+    id: 'curtain_transposition', name: 'Curtain Transposition',
+    description: "Snaps the master wire to instantly exchange positions with your active Armature closest to the cursor, detonating a Stage-Trap Shatter at both endpoints and granting 28 Ward.",
+    tags: ['spell', 'armature', 'movement', 'chaos', 'aoe', 'instant'], color: '#c89cf8',
+    manaCost: 9, cooldown: 4.5, useTime: 0, reflex: true,
+    baseDamage: { chaos: [13, 21] },
+    delivery: { type: 'self' },
+    effects: [
+      { type: 'damage' },
+      { type: 'armatureCommand', mode: 'transpose', range: 580, damageScale: 1.3, burstRadius: 68 },
+      { type: 'ward', amount: 28 },
+      { type: 'status', status: 'weaken', chance: 0.4 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Swift Trapdoor', mods: [mod('cooldownRecovery', 'increased', 0.25)] },
+      { level: 21, label: 'Velvet Escape', mods: [mod('wardGain', 'increased', 0.25)] },
+    ],
+    requirements: { finesse: 10, intelligence: 10 },
+    minDropLevel: 6,
+    ai: { range: 380, weight: 1.5 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.09), mod('cooldownRecovery', 'increased', 0.05)] },
+  },
+
+  // --- Track A Pillar #4: Irons of the Telluric Compass (Magnetism & Polarity Physics) ---
+
+  siderite_lance: {
+    tree: TELLURIC_TREES.siderite_lance,
+    id: 'siderite_lance', name: 'Siderite Lance',
+    description: "Hurls a meteoric nickel-iron needle magnetized to Boreal Pole (+). Curves in flight toward Austral-stamped foes, rail-accelerates through Lodestar Terrella fields, and detonates a Flux Collapse when striking Austral prey.",
+    tags: ['attack', 'spell', 'telluric', 'projectile', 'physical', 'cold'], color: '#7ab8ff',
+    manaCost: 11, cooldown: 0, useTime: 0.42,
+    baseDamage: { physical: [11, 18], cold: [9, 15] },
+    delivery: { type: 'projectile', speed: 560, range: 600, radius: 7, count: 1, pierce: 2, shape: 'line' },
+    telluric: { kind: 'lance', pole: 'boreal_pole', lorentzTurnRate: 4.2 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'boreal_pole', chance: 1 },
+      { type: 'status', status: 'chill', chance: 0.35 },
+    ],
+    thresholds: [
+      { level: 12, label: 'True-North Shaft', mods: [mod('telluricGain', 'increased', 0.2)] },
+      { level: 21, label: 'Twin Compass Needles', mods: [mod('projectileCount', 'flat', 1)] },
+    ],
+    requirements: { finesse: 10, intelligence: 10 },
+    minDropLevel: 3,
+    ai: { range: 520, weight: 2.5, keepDistance: 260 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedPhysical', 'flat', 0.75), mod('addedCold', 'flat', 0.65)] },
+  },
+
+  amber_discharge: {
+    tree: TELLURIC_TREES.amber_discharge,
+    id: 'amber_discharge', name: 'Amber Arc-Lash',
+    description: "Snaps a triboelectric amber-resin corona beam forward, stamping struck enemies with Austral Pole (−) and detonating a crackling Flux Collapse on any Boreal-stamped targets.",
+    tags: ['spell', 'telluric', 'lightning', 'physical', 'aoe'], color: '#ffaa58',
+    manaCost: 11, cooldown: 0, useTime: 0.4,
+    baseDamage: { lightning: [12, 20], physical: [7, 12] },
+    delivery: { type: 'cone', range: 285, arcDeg: 22, beamFx: true },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'austral_pole', chance: 1 },
+      { type: 'status', status: 'shock', chance: 0.35 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Static Spark-Gap', mods: [mod('fluxDischarge', 'increased', 0.25)] },
+      { level: 21, label: 'Dielectric Reach', mods: [mod('aoeRadius', 'increased', 0.22)] },
+    ],
+    requirements: { intelligence: 12, wisdom: 8 },
+    minDropLevel: 3,
+    ai: { range: 260, weight: 2.5, keepDistance: 145 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedLightning', 'flat', 0.9), mod('addedPhysical', 'flat', 0.45)] },
+  },
+
+  iron_terrella: {
+    tree: TELLURIC_TREES.iron_terrella,
+    id: 'iron_terrella', name: 'Lodestar Terrella',
+    description: "Anchors a magnetized lodestone sphere in brass meridian gimbals that pulses Boreal polarity, drags opposite-pole foes inward, repels like-pole foes into walls, and rail-accelerates friendly projectiles passing through its field. Two active Terrellas automatically alternate Boreal and Austral poles to form a Bipolar Pinch Gate!",
+    tags: ['spell', 'telluric', 'totem', 'physical', 'lightning', 'aoe', 'duration'], color: '#8ac4ff',
+    manaCost: 14, cooldown: 0, useTime: 0.42,
+    baseDamage: { physical: [10, 17], lightning: [8, 14] },
+    delivery: {
+      type: 'construct', kind: 'relic', look: 'device_iron_terrella', aims: false, invulnerable: true,
+      range: 340, duration: 16, maxActive: 1, placeRange: 420, life: 70,
+    },
+    telluric: { kind: 'terrella', pole: 'boreal_pole', fieldRadius: 105, pulseInterval: 1.15, pulseScale: 0.52 },
+    meta: { skillId: 'declination_reversal', label: 'Declination' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'boreal_pole', chance: 1 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Wound Brass Gimbal', mods: [mod('telluricRange', 'increased', 0.25)] },
+      { level: 21, label: 'Bipolar Orrery', mods: [mod('telluricMaxPoles', 'flat', 1)] },
+    ],
+    requirements: { intelligence: 12, strength: 8 },
+    minDropLevel: 4,
+    ai: { range: 380, weight: 2.3, keepDistance: 210 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('telluricGain', 'increased', 0.02)] },
+  },
+
+  ferric_annulus: {
+    tree: TELLURIC_TREES.ferric_annulus,
+    id: 'ferric_annulus', name: 'Ferric Annulus',
+    description: "Unleashes an initial burst of razor iron filings and suspends a swirling magnetized shrapnel halo around you for 5.5s that stamps alternating Boreal and Austral poles while firing rail-splinters into nearby Flux Collapses and Bipolar Clashes.",
+    tags: ['attack', 'spell', 'telluric', 'physical', 'lightning', 'aoe', 'duration'], color: '#bcd6f2',
+    manaCost: 14, cooldown: 3.5, useTime: 0.36,
+    baseDamage: { physical: [11, 18], lightning: [7, 12] },
+    delivery: { type: 'nova', radius: 78 },
+    telluric: { kind: 'halo', pole: 'alternate', haloDuration: 5.5, haloInterval: 0.65, haloRadius: 76, haloScale: 0.45 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'bleed', chance: 0.35, magnitude: 0.35 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Sustained Gyre', mods: [mod('effectDuration', 'increased', 0.25)] },
+      { level: 21, label: 'Dense Iron Cloud', mods: [mod('telluricGain', 'increased', 0.22)] },
+    ],
+    requirements: { strength: 10, intelligence: 10 },
+    minDropLevel: 5,
+    ai: { range: 72, weight: 2.1 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedPhysical', 'flat', 0.75), mod('addedLightning', 'flat', 0.55)] },
+  },
+
+  compass_hammer: {
+    tree: TELLURIC_TREES.compass_hammer,
+    id: 'compass_hammer', name: 'Compass Maul',
+    description: "Swings a magnetized siderite forge-maul in a wide arc. Pulls Boreal-stamped foes inward into a crushing Flux Collapse while violently hurling Austral-stamped foes outward into dungeon walls.",
+    tags: ['attack', 'telluric', 'melee', 'physical', 'lightning', 'aoe'], color: '#ffb870',
+    manaCost: 10, cooldown: 0, useTime: 0.48,
+    baseDamage: { physical: [16, 26], lightning: [8, 14] },
+    delivery: { type: 'melee', range: 62, arcDeg: 90 },
+    telluric: { kind: 'maul', pole: 'austral_pole', impulseScale: 1.15 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'austral_pole', chance: 1 },
+      { type: 'status', status: 'stun', chance: 0.25 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Heavy Siderite Head', mods: [mod('telluricForce', 'increased', 0.25)] },
+      { level: 21, label: 'Wall-Crushing Blows', mods: [mod('impactDamage', 'increased', 0.28)] },
+    ],
+    requirements: { strength: 12, prowess: 8 },
+    minDropLevel: 4,
+    ai: { range: 60, weight: 2.5 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('addedPhysical', 'flat', 1.0), mod('addedLightning', 'flat', 0.55)] },
+  },
+
+  declination_reversal: {
+    tree: TELLURIC_TREES.declination_reversal,
+    id: 'declination_reversal', name: 'Great Declination',
+    description: "Strikes the target meridian with a geomagnetic shockwave while inverting the magnetic polarity of every pole-stamped enemy and Lodestar Terrella in range, detonating simultaneous Flux Collapses and flipping repulsion into sudden attraction.",
+    tags: ['spell', 'telluric', 'lightning', 'physical', 'aoe', 'instant'], color: '#ffe49e',
+    manaCost: 11, cooldown: 3.5, useTime: 0, reflex: true,
+    baseDamage: { lightning: [11, 18], physical: [9, 15] },
+    delivery: { type: 'ground', castRange: 460, radius: 92 },
+    effects: [
+      { type: 'damage' },
+      { type: 'telluricCommand', mode: 'invert', range: 460, damageScale: 1.35, burstRadius: 92, impulse: 270 },
+      { type: 'status', status: 'shock', chance: 0.4 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Rapid Declination', mods: [mod('cooldownRecovery', 'increased', 0.25)] },
+      { level: 21, label: 'Planetary Reversal', mods: [mod('telluricRange', 'increased', 0.25)] },
+    ],
+    requirements: { intelligence: 12 },
+    minDropLevel: 6,
+    ai: { range: 420, weight: 1.8, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.09), mod('cooldownRecovery', 'increased', 0.05)] },
+  },
+
+  // --- REINS OF THE CAPARISON (Player Cavalry & Howdah-Golem Mastery) --------
+
+  bridled_destrier: {
+    tree: CAPARISON_TREES.bridled_destrier,
+    id: 'bridled_destrier', name: 'Caparisoned Courser',
+    description: "Calls forth a persistent ironshod war-destrier and seats you directly in its saddle. While mounted, your movement steers the courser at +22% bonus Saddle Stride, its barding intercepts 30% of life wounds dealt to you, galloping tramples foes in your path, and its forehooves lash nearby enemies.",
+    tags: ['summon', 'minion', 'caparison', 'physical'], color: '#e0b062',
+    manaCost: 22, cooldown: 5, useTime: 0.45,
+    baseDamage: { physical: [12, 19] },
+    delivery: {
+      type: 'summon', monsterId: 'caparison_destrier', count: 1, maxActive: 1,
+    },
+    caparison: {
+      kind: 'steed', bardingShare: 0.30, saddleStrideBonus: 0.22,
+      trampleRadius: 32, trampleScale: 0.58,
+      jawMode: 'bite', jawInterval: 1.15, jawScale: 0.88, jawRadius: 165,
+    },
+    meta: { skillId: 'cantle_vault', label: 'Cantle Vault' },
+    effects: [{ type: 'damage' }],
+    thresholds: [
+      { level: 12, label: 'Riveted Peytral', mods: [mod('bardingIntercept', 'flat', 0.08), mod('minionLife', 'increased', 0.2)] },
+      { level: 22, label: 'Cataphract Courser', mods: [mod('caparisonGain', 'increased', 0.24), mod('saddleStride', 'increased', 0.14)] },
+      { level: 26, label: 'Grand Marshal Steed', mods: [mod('trampleForce', 'increased', 0.3), mod('stirrupPoise', 'flat', 0.25)] },
+    ],
+    requirements: { strength: 10, charisma: 8 },
+    minDropLevel: 2,
+    ai: { range: 160, weight: 2.5 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('minionLife', 'increased', 0.08), mod('minionDamage', 'increased', 0.08)] },
+  },
+
+  brass_howdah: {
+    tree: CAPARISON_TREES.brass_howdah,
+    id: 'brass_howdah', name: 'Pyre-Forge Howdah',
+    description: "Raises an armored bronze slag-furnace colossus and seats you atop its dorsal howdah rig. Its heavy barding intercepts 42% of life wounds dealt to you, its iron treads crush and trample foes underfoot, and its belly furnace periodically vents searing cinder novas across nearby ranks.",
+    tags: ['summon', 'minion', 'caparison', 'fire', 'physical'], color: '#d87a3c',
+    manaCost: 26, cooldown: 6, useTime: 0.55,
+    baseDamage: { fire: [10, 16], physical: [7, 11] },
+    delivery: {
+      type: 'summon', monsterId: 'cinder_howdah', count: 1, maxActive: 1,
+    },
+    caparison: {
+      kind: 'steed', bardingShare: 0.42, saddleStrideBonus: 0.06,
+      trampleRadius: 38, trampleScale: 0.72,
+      jawMode: 'furnace', jawInterval: 1.38, jawScale: 0.94, jawRadius: 168,
+    },
+    meta: { skillId: 'cantle_vault', label: 'Cantle Vault' },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'burn', chance: 0.35, magnitude: 0.4 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Thickened Bulkheads', mods: [mod('bardingIntercept', 'flat', 0.1), mod('minionLife', 'increased', 0.25)] },
+      { level: 22, label: 'Stoked Slag-Belly', mods: [mod('caparisonGain', 'increased', 0.25), mod('aoeRadius', 'increased', 0.2)] },
+      { level: 26, label: 'Siege Howdah Bastion', mods: [mod('trampleForce', 'increased', 0.32), mod('saddleCastMobility', 'flat', 0.3)] },
+    ],
+    requirements: { strength: 12, fortitude: 10 },
+    minDropLevel: 4,
+    ai: { range: 165, weight: 2.5 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('minionLife', 'increased', 0.09), mod('minionDamage', 'increased', 0.08)] },
+  },
+
+  couched_lancetilt: {
+    tree: CAPARISON_TREES.couched_lancetilt,
+    id: 'couched_lancetilt', name: 'Couched Tilt',
+    description: "Drop a heavy tourney lance into its rest and charge down the tilt corridor, skewering, shoving, and inflicting Hoof-Trampled on every enemy in path. When cast in the saddle (or beside your Caparison steed), drives your steed directly down a wider, faster cavalry charge without dismounting.",
+    tags: ['attack', 'melee', 'movement', 'physical', 'caparison'], color: '#e6c27a',
+    manaCost: 13, cooldown: 3.5, useTime: 0.25,
+    baseDamage: { physical: [19, 30] },
+    delivery: { type: 'dash', distance: 210, speed: 620, width: 32, corridorScale: 1.0 },
+    caparison: { kind: 'charge', impulseScale: 1.25 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'bleed', chance: 0.3, magnitude: 0.35 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Tempered Vamplate', mods: [mod('trampleForce', 'increased', 0.25)] },
+      { level: 22, label: 'Champion of the Lists', mods: [mod('caparisonGain', 'increased', 0.24), mod('cooldownRecovery', 'increased', 0.2)] },
+      { level: 26, label: 'Unbreakable Tilt', mods: [mod('damage', 'more', 0.16, ['vs:trampled'])] },
+    ],
+    requirements: { strength: 10, prowess: 10 },
+    minDropLevel: 2,
+    ai: { range: 200, weight: 2.3 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('addedPhysical', 'flat', 1.15)] },
+  },
+
+  parthian_salvo: {
+    tree: CAPARISON_TREES.parthian_salvo,
+    id: 'parthian_salvo', name: 'Parthian Salvo',
+    description: "Loose a fan of 3 composite saddle-arrows at full gallop without slowing your stride. Deals bonus momentum damage scaled by your live movement or steed gallop speed.",
+    tags: ['attack', 'projectile', 'physical', 'caparison'], color: '#d8ba78',
+    manaCost: 10, cooldown: 0, useTime: 0.42, castMove: 1,
+    baseDamage: { physical: [10, 16] },
+    delivery: { type: 'projectile', speed: 650, radius: 5, range: 430, count: 3, spreadDeg: 20 },
+    caparison: { kind: 'volley', impulseScale: 0.75 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'hoof_trampled', chance: 0.35 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Horn-Backed Recurve', mods: [mod('projectileSpeed', 'increased', 0.25)] },
+      { level: 22, label: 'Outrider Quiver', mods: [mod('projectileCount', 'flat', 1), mod('caparisonGain', 'increased', 0.18)] },
+      { level: 26, label: 'Steppe Mastery', mods: [mod('saddleStride', 'increased', 0.16), mod('critChance', 'flat', 0.05)] },
+    ],
+    requirements: { dexterity: 12, finesse: 8 },
+    minDropLevel: 3,
+    ai: { range: 390, weight: 2.5, keepDistance: 230 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedPhysical', 'flat', 0.8)] },
+  },
+
+  peytral_cleave: {
+    tree: CAPARISON_TREES.peytral_cleave,
+    id: 'peytral_cleave', name: 'Stirrup Cleave',
+    description: "Stand in the stirrups to sweep a wide cavalry poleaxe across your flank while commanding every living Caparison steed you own to unleash a synchronized hoof-and-tread shockwave that inflicts Hoof-Trampled.",
+    tags: ['attack', 'melee', 'aoe', 'physical', 'caparison'], color: '#cca05e',
+    manaCost: 11, cooldown: 0, useTime: 0.48, castMove: 0.7,
+    baseDamage: { physical: [16, 26] },
+    delivery: { type: 'melee', range: 64, arcDeg: 105 },
+    caparison: { kind: 'sweep', steedSyncRadius: 64, steedSyncScale: 0.62, impulseScale: 1.0 },
+    effects: [
+      { type: 'damage' },
+      { type: 'status', status: 'hoof_trampled', chance: 0.5 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Weighted Stirrup-Irons', mods: [mod('aoeRadius', 'increased', 0.2)] },
+      { level: 22, label: 'Synchronized Trample', mods: [mod('caparisonGain', 'increased', 0.24), mod('trampleForce', 'increased', 0.22)] },
+      { level: 26, label: 'Cataphract Broadside', mods: [mod('damage', 'more', 0.15, ['vs:trampled'])] },
+    ],
+    requirements: { strength: 12, prowess: 8 },
+    minDropLevel: 3,
+    ai: { range: 62, weight: 2.6 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('addedPhysical', 'flat', 1.1)] },
+  },
+
+  cantle_vault: {
+    tree: CAPARISON_TREES.cantle_vault,
+    id: 'cantle_vault', name: 'Cantle Vault',
+    description: "Dynamic cavalry acrobatics: when mounted, backflips clear of the saddle while sending your steed crashing forward in a Stampede Slam; when dismounted near a living Caparison steed, whistle-vaults straight back into its saddle with Cavalcade Rush; when alone, vaults forward in an ironshod shockwave.",
+    tags: ['attack', 'movement', 'aoe', 'physical', 'caparison'], color: '#f0ce86',
+    manaCost: 13, cooldown: 4.0, useTime: 0.26,
+    baseDamage: { physical: [17, 27] },
+    delivery: { type: 'self' },
+    effects: [
+      { type: 'damage' },
+      { type: 'caparisonCommand', mode: 'vault', range: 230, damageScale: 1.25, burstRadius: 64, impulse: 155 },
+    ],
+    thresholds: [
+      { level: 12, label: 'Supple Cinch-Leather', mods: [mod('cooldownRecovery', 'increased', 0.25)] },
+      { level: 22, label: 'Spring-Steel Cantle', mods: [mod('stirrupPoise', 'flat', 0.3), mod('caparisonGain', 'increased', 0.22)] },
+      { level: 26, label: 'Thundering Remount', mods: [mod('aoeRadius', 'increased', 0.24), mod('trampleForce', 'increased', 0.25)] },
+    ],
+    requirements: { dexterity: 10, charisma: 8 },
+    minDropLevel: 4,
+    ai: { range: 210, weight: 1.9, autonomousMeta: true },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('cooldownRecovery', 'increased', 0.04)] },
+  },
+
+
   // THE ULTIMATE ARTS (data/ultimates.ts → engine/ultimates.ts): super
   // skills on super cooldowns wearing THE EYECATCH. Absorbed inside the
   // record so every catalog consumer and the capability folds below treat
@@ -15049,6 +16305,44 @@ for (const def of Object.values(SKILLS)) {
 // honestly, never socketing into a skill with no roster to grow.
 for (const def of Object.values(SKILLS)) {
   if (def.throng && !def.tags.includes('throng')) def.tags.push('throng');
+}
+
+// THE LIVING WRIT CAPABILITY FOLD: every skill carrying a WritSpec IS 'writ'-capable
+// by construction so writ-scoped inscriptions, affixes, and passives gate cleanly.
+for (const def of Object.values(SKILLS)) {
+  if (def.writ && !def.tags.includes('writ')) def.tags.push('writ');
+}
+
+// THE CATOPTRIC OPTIC CAPABILITY FOLD: every skill carrying an OpticSpec IS 'optic'-capable
+// by construction so optic-scoped inscriptions, affixes, and passives gate cleanly.
+for (const def of Object.values(SKILLS)) {
+  if (def.optic && !def.tags.includes('optic')) def.tags.push('optic');
+}
+
+// THE BONE ARMATURE CAPABILITY FOLD: every skill carrying an ArmatureSpec IS 'armature'- and
+// 'tether'-capable by construction so armature- and tether-scoped inscriptions, affixes, and
+// passives gate cleanly onto its live Catenary Wire.
+for (const def of Object.values(SKILLS)) {
+  if (def.armature) {
+    if (!def.tags.includes('armature')) def.tags.push('armature');
+    if (!def.tags.includes('tether')) def.tags.push('tether');
+  }
+}
+
+// THE TELLURIC COMPASS CAPABILITY FOLD: every skill carrying a TelluricSpec or telluricCommand
+// effect IS 'telluric'-capable by construction so telluric-scoped inscriptions, affixes, and
+// passives gate cleanly.
+for (const def of Object.values(SKILLS)) {
+  const isTelluric = !!def.telluric || def.effects.some(fx => fx.type === 'telluricCommand');
+  if (isTelluric && !def.tags.includes('telluric')) def.tags.push('telluric');
+}
+
+// THE CAPARISON SADDLE CAPABILITY FOLD: every skill carrying a CaparisonSpec or caparisonCommand
+// effect IS 'caparison'-capable by construction so caparison-scoped inscriptions, affixes, and
+// passives gate cleanly.
+for (const def of Object.values(SKILLS)) {
+  const isCaparison = !!def.caparison || def.effects.some(fx => fx.type === 'caparisonCommand');
+  if (isCaparison && !def.tags.includes('caparison')) def.tags.push('caparison');
 }
 
 for (const def of Object.values(SKILLS)) {

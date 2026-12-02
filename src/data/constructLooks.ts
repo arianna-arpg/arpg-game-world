@@ -181,4 +181,82 @@ export const CONSTRUCT_BODY_LOOKS: Record<string, LookDef> = {
     part('totemPost', { role: 'bone', scale: .87, params: { rings: 4 } }),
     part('laurelCrown', { x: .32, scale: .73 }),
   ]),
+  device_voltaic_snare: body([
+    ...TRAP_FRAME, part('deviceFork', { scale: .56, rot: Math.PI / 2 }), part('boltCrest', { scale: .48 }),
+  ], .45),
+  device_blight_snare: body([
+    ...TRAP_FRAME, part('maw', { scale: .48 }), part('petalRuff', { x: -.18, scale: .42 }),
+  ], .45),
+  device_rime_mine: body([
+    ...MINE_FRAME, part('frostFan', { x: .18, scale: .42, params: { n: 4 } }),
+  ], .55),
+  device_storm_mine: body([
+    ...MINE_FRAME, part('boltCrest', { x: .2, scale: .52 }),
+  ], .55),
+  device_arc_conduit: body([
+    plinth(), part('totemPost', { scale: .75, params: { rings: 2 } }), part('boltCrest', { x: .18, scale: .62 }),
+  ], .7),
+  device_leyline_web: body([
+    part('deviceArch', { scale: .76 }), gem(.62), part('silkAnchors', { scale: .74 }),
+  ], .7),
+  device_silvered_speculum: body([
+    plinth(), part('deviceArch', { scale: .84 }), part('shield', { scale: .68 }), part('gem', { x: .16, scale: .32 }),
+  ], .68),
+  device_achromatic_prism: body([
+    part('devicePlinth', { scale: .86 }), part('deviceFork', { scale: .82 }), gem(.82), part('frostFan', { scale: .38, params: { n: 3 } }),
+  ], .72),
+  device_dioptric_lens: body([
+    plinth(), part('deviceFork', { scale: .92, rot: Math.PI }), part('orb', { x: .14, scale: .64 }), part('laurelCrown', { x: .14, scale: .56 }),
+  ], .7),
+  device_iron_guignol: body([
+    part('deviceArch', { scale: .92 }), part('totemPost', { scale: .78, params: { rings: 3 } }),
+    part('barbs', { x: .16, scale: .82 }), part('silkAnchors', { scale: .76 }),
+  ], .72),
+  device_porcelain_manikin: body([
+    part('deviceCoffer', { scale: .76 }), part('votiveWing', { scale: .68, mirror: true }),
+    part('orb', { x: .24, scale: .54 }), part('silkAnchors', { scale: .82 }),
+  ], .7),
+  device_voltaic_caryatid: body([
+    part('deviceFork', { scale: .88 }), part('totemPost', { scale: .74, params: { rings: 2 } }),
+    part('boltCrest', { x: .22, scale: .66 }), part('silkAnchors', { scale: .78 }),
+  ], .72),
+  device_iron_terrella: body([
+    plinth(), part('deviceArch', { scale: .9, rot: Math.PI / 2 }),
+    part('orb', { x: .08, scale: .74 }), part('boltCrest', { x: .24, scale: .46 }),
+  ], .72),
+  device_citadel_of_raised_stone: body([
+    part('quarriedBlock', { scale: .94 }), part('deviceButtress', { scale: .82 }),
+    part('shield', { x: .2, scale: .56 }),
+  ], .84),
+  device_banner_of_the_iron_hundred: body([
+    plinth(), part('totemPost', { scale: .88, params: { rings: 3 } }),
+    part('votiveWing', { x: .18, scale: .72, mirror: true }), part('laurelCrown', { x: .26, scale: .58 }),
+  ], .78),
+  device_bastion_of_quills: body([
+    plinth(), part('totemPost', { scale: .82, params: { rings: 2 } }),
+    part('barbs', { scale: .92 }), part('stakeRow', { scale: .74, params: { n: 5, span: 1.7 } }),
+  ], .78),
+  device_grand_battery_overdrive: body([
+    part('crateBox', { x: -.28, scale: .78 }), part('bow', { scale: 1.24 }),
+    part('deviceRail', { scale: .92 }), part('boltCrest', { x: .24, scale: .56 }),
+  ], .88),
+  device_black_flag_powder_keg: body([
+    part('crateBox', { scale: .82 }), part('deviceCanister', { x: .18, scale: .74 }),
+    part('deviceFuseLight', { x: .52, y: -.32, scale: .32 }),
+  ], .72),
+  device_glacial_sarcophagus: body([
+    part('deviceButtress', { color: '#a8dcfa', scale: .92 }),
+    part('crystalGrowths', { scale: .84, params: { n: 4 } }),
+    part('frostFan', { x: .2, scale: .52, params: { n: 3 } }),
+  ], .8),
+  device_cathedral_of_still_hours: body([
+    plinth(), part('deviceArch', { scale: .98 }),
+    part('deviceHourglass', { scale: .84 }),
+    part('laurelCrown', { x: .28, scale: .58 }),
+  ], .76),
+  device_carillon_of_spheres: body([
+    plinth(), part('deviceArch', { scale: 1.04, rot: Math.PI }),
+    part('bell', { scale: 1.02, params: { swing: 0 } }),
+    part('orb', { x: .26, scale: .48 }),
+  ], .84),
 };

@@ -17,8 +17,8 @@ let checks = 0;
 const check = (label: string, value: unknown) => { assert.ok(value, label); checks++; console.log('PASS ' + label); };
 const census = Object.values(SKILLS).filter(s => ['dash', 'leap', 'blink', 'carom'].includes(s.delivery.type));
 assert.deepEqual(Object.keys(SKILL_MOVEMENTS).sort(), census.map(s => s.id).sort());
-check('48 movement skills have authored identities', census.length === 48);
-check('all movement compositions differ; unknown keys retain fallback', new Set(Object.values(SKILL_MOVEMENTS).map(p => JSON.stringify(p))).size === 48 && !skillMovementVoice('constructor', 'arrive'));
+check(`${census.length} movement skills have authored identities`, census.length === 61);
+check('all movement compositions differ; unknown keys retain fallback', new Set(Object.values(SKILL_MOVEMENTS).map(p => JSON.stringify(p))).size === census.length && !skillMovementVoice('constructor', 'arrive'));
 function trace(draw: (ctx: CanvasRenderingContext2D) => void) {
   let depth = 0; const calls: unknown[] = [];
   const ctx = new Proxy({ globalAlpha: 1, lineWidth: 1 } as Record<string, unknown>, {
@@ -74,10 +74,15 @@ function run(id: string, control = false, shape = 0) {
     frames.push({ pos: { ...p.pos }, leap: p.leap ? 1 - p.leap.timer / p.leap.total : null, flashes });
   };
   record();
-  for (let i = 0; i < Math.ceil(seconds * 60); i++) {
+  // An Ultimate spends part of its cut-in in slow motion. The movement
+  // resolves on simulation time, while the recording samples display frames.
+  const endTime = w.time + seconds;
+  const maxFrames = Math.ceil((seconds + (w.eyecatch?.paneSec ?? 0) + 2) * 60);
+  for (let i = 0; w.time < endTime && i < maxFrames; i++) {
     w.update(1 / 60); path.push([p.pos.x, p.pos.y, p.untargetable ? 1 : 0]);
     if (i % 2 === 0) record();
   }
+  assert(w.time >= endTime, id + ': movement clock did not finish');
   const nextRandom = Math.random(); restore();
   if (control) profiles[id] = profile;
   const facts = { path, victims: targets.map(a => [a.life, a.statuses.map(s => [s.id, s.stacks, s.dps, s.remaining])]), mana: p.mana, nextRandom };

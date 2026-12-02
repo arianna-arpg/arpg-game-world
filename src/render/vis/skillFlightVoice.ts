@@ -457,6 +457,71 @@ export function drawSkillBeam(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash
     ctx.beginPath(); ctx.moveTo(0, 0);
     for (let i = 1; i <= 16; i++) { const x = len * i / 16;
       ctx.lineTo(x, Math.sin(i * 7.7) * width(x) * .8); } ctx.stroke();
+  } else if (kind === 'heliostat') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(0, sign * 1.4); ctx.lineTo(len, sign * 2.2); ctx.stroke();
+    }
+    for (let i = 1; i <= 6; i++) {
+      const x = len * i / 7, w = Math.max(1.8, width(x) * .72);
+      ctx.beginPath();
+      ctx.moveTo(x - 4, -w); ctx.lineTo(x + 4, 0); ctx.lineTo(x - 4, w);
+      ctx.stroke();
+    }
+  } else if (kind === 'zenith') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const x = len * i / 24, y = Math.cos(i / 24 * TAU * 2 - age * 9) * width(x) * .78 * sign;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (let i = 1; i <= 4; i++) {
+      const x = len * i / 5, w = Math.max(2, width(x) * .85);
+      ctx.beginPath(); ctx.ellipse(x, 0, 3.2, w, 0, 0, TAU); ctx.stroke();
+    }
+  } else if (kind === 'amber') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      for (let i = 0; i <= 20; i++) {
+        const x = len * i / 20, y = ((i % 2 === 0 ? 1 : -0.45) * sign) * width(x) * .82;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (let i = 1; i <= 5; i++) {
+      const x = len * i / 6, w = Math.max(2.2, width(x) * .75);
+      ctx.beginPath();
+      ctx.moveTo(x, -w); ctx.lineTo(x + 3.5, 0); ctx.lineTo(x, w); ctx.lineTo(x - 3.5, 0); ctx.closePath();
+      ctx.stroke();
+    }
+  } else if (kind === 'cataclysm') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const x = len * i / 24, y = Math.sin(i / 24 * TAU * 4 - age * 11) * width(x) * .85 * sign;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (let i = 1; i <= 6; i++) {
+      const x = len * i / 7, w = Math.max(2, width(x) * .9);
+      ctx.beginPath();
+      ctx.moveTo(x, -w); ctx.lineTo(x + 5, 0); ctx.lineTo(x, w); ctx.lineTo(x - 5, 0); ctx.closePath();
+      ctx.stroke();
+    }
+  } else if (kind === 'prominence') {
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.lineTo(len * .85, -width(len * .85) * .5);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(len * .85, width(len * .85) * .5);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let i = 1; i <= 5; i++) {
+      const x = len * i / 6, w = Math.max(2.4, width(x) * .95);
+      ctx.beginPath();
+      ctx.ellipse(x, 0, 4.5, w, 0, 0, TAU);
+      ctx.stroke();
+    }
   } else {
     const count = kind === 'eye' ? 5 : kind === 'prism' ? 7 : 11;
     for (let i = 0; i < count; i++) {

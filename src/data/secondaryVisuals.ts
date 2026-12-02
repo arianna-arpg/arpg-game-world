@@ -39,4 +39,10 @@ export const SECONDARY_BODY_LOOKS: Record<string, LookDef> = {
   object_channel_vessel: body([part('ritualTripod'), part('gem', { scale: .3 })], .5),
   object_goad_effigy: body([part('effigyFork'), part('deviceFractures', { x: .5, scale: .35 })], .6),
   object_burrowing_pursuer: { parts: [part('burrowRidge')], shadowScale: .15, binding: [], untargetableAlpha: .9 },
+  device_sky_lattice_anchor: body([
+    ...CONDUCTIVE_ARROW, part('gem', { x: .12, scale: .32, role: 'glow' }),
+  ], .34),
+  device_iron_crux_lance: body([
+    ...BARBED_LANCE, part('boltCrest', { x: .18, scale: .42 }),
+  ], .36),
 };

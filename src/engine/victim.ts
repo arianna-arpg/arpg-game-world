@@ -182,6 +182,18 @@ registerVictimCondition('casting', {
   label: 'against enemies mid-cast',
   test: v => !!v.casting,
 });
+registerVictimCondition('writBound', {
+  label: 'against writ-bound enemies',
+  test: v => v.writCount > 0,
+});
+registerVictimCondition('poleStamped', {
+  label: 'against pole-stamped enemies',
+  test: v => v.statuses.some(s => s.stacks > 0 && (s.id === 'boreal_pole' || s.id === 'austral_pole')),
+});
+registerVictimCondition('trampled', {
+  label: 'against hoof-trampled enemies',
+  test: v => v.statuses.some(s => s.stacks > 0 && s.id === 'hoof_trampled'),
+});
 registerVictimCondition('behind', {
   label: 'when striking from behind',
   // The backstab geometry the skill-side backstabMult already uses.

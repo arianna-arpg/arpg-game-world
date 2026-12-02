@@ -683,6 +683,9 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
   }
   // DRIVEN actors (the caravan cart) are wheeled by an event tick, not a brain.
   if (actor.defId && MONSTERS[actor.defId]?.driven) return;
+  // BRIDLED CAPARISON STEEDS (engine/caparisons.ts): while their owner sits in the
+  // saddle, WASD/stick reins steer the steed directly; autonomous AI resumes afoot.
+  if (actor.caparisonSteed && actor.owner && actor.riderIds?.includes(actor.owner.id)) return;
   // NEUTRAL-until-roused (Conclave cultists chanting in place, Migration herds ambling
   // through — wheeled by World.updateMigrants — and the Holdfast toll-wardens holding
   // the gate): dormant until a wounding hit sets aiAwakened (World.resolveHit). Per-

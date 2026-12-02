@@ -36,6 +36,13 @@ import type { ConjureGrant } from './flux';
 import type { ChronoSpec } from './timeflow';
 import type { UltimateSpec } from './ultimates';
 import type { ThrongSourceRow, ThrongSpec } from './throng';
+import type { WritSpec } from './writs';
+import type { OpticSpec } from './optics';
+import type { ArmatureSpec } from './armatures';
+import type { TelluricCommandEffect, TelluricSpec } from './telluric';
+export type { TelluricCommandEffect } from './telluric';
+import type { CaparisonCommandEffect, CaparisonSpec } from './caparisons';
+export type { CaparisonCommandEffect } from './caparisons';
 import type { GrabHandoffSpec, GrabSpec } from './grab';
 import type { PossessSpec, ShiftSpec } from './possess';
 import type { GaugeSpec } from './gauge'; // THE GAUGE FABRIC — SkillDef.gauge
@@ -43,6 +50,25 @@ import type { BirthEffect } from './clutch';
 import { veinMechanisms, veinMods, type SupportRollBase, type SupportRolled } from './supportbase';
 import { treeGraph, treeLimbOfNode, treePrereqMissing, treeSealName, treeSealedSet, treeSpentCount } from './skilltree'; // THE SKILL-TREE GRAPH — the one resolver behind the tree reads below
 import type { PartSpec } from '../render/vis/parts';
+
+
+/** Sheds collectible Elemental Remnant orbs around the cast/impact origin. */
+export interface ShedRemnantsEffect {
+  type: 'shedRemnants';
+  elements: ('fire' | 'cold' | 'lightning')[];
+  count: number;
+}
+
+
+
+/** Inscribes runes directly into the caster's Invocation rune bank, optionally
+ *  triggering an immediate free Invocation release while retaining half the weave. */
+export interface WeaveRunesEffect {
+  type: 'weaveRunes';
+  runes: ('ember' | 'arc' | 'rime' | 'glyph')[];
+  autoInvoke?: boolean;
+}
+
 
 // --- Deliveries: how the skill reaches its targets -------------------------
 
@@ -394,6 +420,9 @@ export const CONSTRUCT_FORWARD_CFG = {
 export function crewBoardingOpen(inst: SkillInstance, faction?: string): boolean {
   if (CREW_CFG.boarding === 'free') return true;
   if (inst.nativeCrewFactions?.length && (faction === undefined || inst.nativeCrewFactions.includes(faction))) return true;
+  if (inst.def.caparison?.kind === 'steed'
+    && ((instanceCaparison(inst)?.extraSeats ?? 0) > 0
+      || hostSockets(inst).some(s => (s.def.caparisonOutrider?.extraSeats ?? 0) > 0))) return true;
   return hostSockets(inst).some(s => !!s.def.resonance);
 }
 
@@ -439,7 +468,21 @@ function computeInstanceDelivery(inst: SkillInstance): SkillDef['delivery'] {
   if (challenge) return challenge;
   const d = inst.def.delivery;
   const over = instanceTreeOver(inst);
-  if (d.type === 'summon' && (over?.summon || d.selectPool?.length)) {
+  const capSteed = d.type === 'summon' && inst.def.caparison?.kind === 'steed' ? inst.def.caparison : undefined;
+  let outriderSeats = capSteed ? (over?.caparison?.extraSeats ?? capSteed.extraSeats ?? 0) : 0;
+  let supOutriderId: string | undefined;
+  if (capSteed) {
+    for (const s of socketsWithGrafts(inst)) {
+      if (s?.def.caparisonOutrider) {
+        outriderSeats += s.def.caparisonOutrider.extraSeats;
+        supOutriderId ??= s.def.caparisonOutrider.outriderId;
+      }
+    }
+  }
+  const activeOutriderId = outriderSeats > 0
+    ? (over?.caparison?.outriderId ?? capSteed?.outriderId ?? supOutriderId)
+    : undefined;
+  if (d.type === 'summon' && (over?.summon || d.selectPool?.length || activeOutriderId)) {
     const summonOver = over?.summon ?? {};
     const resolved = { ...d, ...summonOver };
     resolved.frame = d.frame || summonOver.frame ? { ...d.frame, ...summonOver.frame } : undefined;
@@ -452,6 +495,7 @@ function computeInstanceDelivery(inst: SkillInstance): SkillDef['delivery'] {
     resolved.crewInherit = [...(d.crewInherit ?? []), ...(summonOver.crewInherit ?? [])];
     resolved.crewOnDeath = [...(d.crewOnDeath ?? []), ...(summonOver.crewOnDeath ?? [])];
     resolved.crewMods = [...(d.crewMods ?? []), ...(summonOver.crewMods ?? [])];
+    if (activeOutriderId) resolved.outriders = union(d.outriders, [activeOutriderId]);
     if (summonOver.pool) delete resolved.monsterId;
     if (summonOver.monsterId) delete resolved.pool;
     if (resolved.selectPool?.length && resolved.pool) {
@@ -463,14 +507,41 @@ function computeInstanceDelivery(inst: SkillInstance): SkillDef['delivery'] {
     }
     return resolved;
   }
+  if (d.type === 'cone' && over?.cone) {
+    return { ...d, ...over.cone, ...(over.arcDeg !== undefined ? { arcDeg: over.arcDeg } : {}) };
+  }
   if (over?.arcDeg !== undefined && (d.type === 'cone' || d.type === 'melee')) {
     return { ...d, arcDeg: over.arcDeg };
   }
   if (d.type === 'ground' && over?.ground) return { ...d, ...over.ground,
     ...(over.ground.domain ? { domain: mergeTreeDomain(d.domain, over.ground.domain) } : {}) };
-  if (d.type === 'construct' && (over?.construct || (over?.aura && d.aura))) return { ...d, ...over?.construct,
-    ...(over?.aura && d.aura ? { aura: { ...d.aura, ...mergeTreeAura(d.aura, over.aura) } } : {}) };
-  if (d.type === 'aura' && over?.aura) return { ...d, aura: { ...d.aura, ...mergeTreeAura(d.aura, over.aura) } };
+  if (d.type === 'storm' && over?.storm) return { ...d, ...over.storm };
+  if (d.type === 'carom' && over?.carom) return { ...d, ...over.carom };
+  if (d.type === 'dash' && over?.dash) return { ...d, ...over.dash };
+  if (d.type === 'blink' && over?.blink) return { ...d, ...over.blink };
+  if (d.type === 'projectile' && over?.projectile) {
+    const pOver = over.projectile;
+    return {
+      ...d,
+      ...pOver,
+      ring: pOver.ring === null ? undefined : (pOver.ring ?? d.ring),
+      plantOnLand: pOver.plantOnLand === null ? undefined : (pOver.plantOnLand ?? d.plantOnLand),
+      returns: pOver.returns === null ? undefined : (pOver.returns ?? d.returns),
+    };
+  }
+  if (d.type === 'construct' && (over?.construct || (over?.aura && d.aura))) {
+    const cOver = over?.construct;
+    return {
+      ...d,
+      ...cOver,
+      breakable: cOver?.breakable === null ? undefined : (cOver?.breakable ?? d.breakable),
+      deathBurst: cOver?.deathBurst === null ? undefined : (cOver?.deathBurst ?? d.deathBurst),
+      taunt: cOver?.taunt === null ? undefined : (cOver?.taunt ?? d.taunt),
+      ...(over?.aura && d.aura ? { aura: { ...d.aura, ...mergeTreeAura(d.aura, over.aura) } } : {}),
+    };
+  }
+  if (d.type === 'aura' && (over?.aura || over?.auraDelivery)) return { ...d, ...over?.auraDelivery,
+    ...(over?.aura ? { aura: { ...d.aura, ...mergeTreeAura(d.aura, over.aura) } } : {}) };
   return d;
 }
 
@@ -580,7 +651,10 @@ export function instanceCurseField(inst: SkillInstance): NonNullable<SupportDef[
  *  the skill's own (one per use — stages don't stack across gems). */
 export function instanceOvercharge(inst: SkillInstance): OverchargeSpec | undefined {
   for (const s of hostSockets(inst)) if (s.def.overcharge) return s.def.overcharge;
-  return inst.def.overcharge;
+  const base = inst.def.overcharge;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.overcharge;
+  return over ? { ...base, ...over } : base;
 }
 
 /** The FIRST socketed graft of a given SupportDef field — the generic
@@ -603,8 +677,30 @@ export function socketSpec<K extends keyof SupportDef>(
  *  is what makes the graft gem dual-use by construction: on a bash-less
  *  guard its spec is the whole answer, on an innate one only its stat
  *  mods land — one gem, no duplicate. */
+export function instanceGuard(inst: SkillInstance): GuardSpec | undefined {
+  const base = inst.def.guard;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.guard;
+  if (!over) return base;
+  return {
+    ...base, ...over,
+    ...(over.bash ? { bash: { ...base.bash, ...over.bash } as GuardBashSpec } : {}),
+    ...(over.parry ? { parry: { ...base.parry, ...over.parry } as NonNullable<GuardSpec['parry']> } : {}),
+  };
+}
+
+export function instanceComboChain(inst: SkillInstance): SkillDef['comboChain'] | undefined {
+  const over = instanceTreeOver(inst)?.comboChain;
+  return over === undefined ? inst.def.comboChain : (over ?? undefined);
+}
+
+export function instanceShatterStatus(inst: SkillInstance): SkillDef['shatterStatus'] | undefined {
+  return instanceTreeOver(inst)?.shatterStatus ?? inst.def.shatterStatus
+    ?? (inst.followUpHost ? instanceTreeOver(inst.followUpHost)?.shatterStatus : undefined);
+}
+
 export function guardBashSpec(inst: SkillInstance): GuardBashSpec | undefined {
-  return inst.def.guard?.bash ?? socketSpec(inst, 'guardBash');
+  return instanceGuard(inst)?.bash ?? socketSpec(inst, 'guardBash');
 }
 
 /** THE READIED READ — one fold for the release check, the HUD's arm meter
@@ -863,7 +959,8 @@ export interface ProjTrailSpec {
  *  skill's own (one trail per projectile — they don't stack). */
 export function instanceTrail(inst: SkillInstance): ProjTrailSpec | undefined {
   for (const s of hostSockets(inst)) if (s.def.trail) return s.def.trail;
-  return inst.def.delivery.type === 'projectile' ? inst.def.delivery.trail : undefined;
+  const d = instanceDelivery(inst);
+  return d.type === 'projectile' ? d.trail : undefined;
 }
 
 /** The size envelope a ground placement breathes: a socketed support's
@@ -922,15 +1019,17 @@ export interface SequelSpec {
  *  the delivery's own (the trail rule). */
 export function instanceSequel(inst: SkillInstance): SequelSpec | undefined {
   for (const s of hostSockets(inst)) if (s.def.sequel) return s.def.sequel;
-  return inst.def.delivery.type === 'projectile' ? inst.def.delivery.sequel : undefined;
+  const d = instanceDelivery(inst);
+  return d.type === 'projectile' ? d.sequel : undefined;
 }
 
 /** All sequels riding an instance (socketed sequel supports stack additively
  *  with each other and with an innate projectile sequel). */
 export function instanceSequels(inst: SkillInstance): SequelSpec[] {
   const out: SequelSpec[] = [];
-  if (inst.def.delivery.type === 'projectile' && inst.def.delivery.sequel) {
-    out.push(inst.def.delivery.sequel);
+  const d = instanceDelivery(inst);
+  if (d.type === 'projectile' && d.sequel) {
+    out.push(d.sequel);
   }
   for (const s of hostSockets(inst)) if (s.def.sequel) out.push(s.def.sequel);
   return out;
@@ -971,10 +1070,19 @@ export interface ContagionSpec {
 }
 
 /** The contagion riding an instance: a socketed support's graft wins over
- *  the skill's own (the trail rule). */
+ *  the skill's own (the trail rule); tree `over.contagion` replaces or suppresses (`null`). */
 export function instanceContagion(inst: SkillInstance): ContagionSpec | undefined {
   for (const s of hostSockets(inst)) if (s.def.contagion) return s.def.contagion;
-  return inst.def.contagion;
+  const over = instanceTreeOver(inst)?.contagion;
+  if (over === null) return undefined;
+  return over ?? inst.def.contagion;
+}
+
+/** The static discharge riding an instance: tree `over.discharge` folds onto or suppresses (`null`) the skill's own. */
+export function instanceDischarge(inst: SkillInstance): DischargeSpec | undefined {
+  const over = instanceTreeOver(inst)?.discharge;
+  if (over === null) return undefined;
+  return over ? (inst.def.discharge ? { ...inst.def.discharge, ...over } : (over as DischargeSpec)) : inst.def.discharge;
 }
 
 /**
@@ -1127,13 +1235,18 @@ export interface FollowUpSpec {
   delay?: number;
   /** Flask-tree payload damage scales with the charges actually paid. */
   perCharge?: boolean;
+  /** Multiply payload damage by this use's resolved power (chargeUp, gauge overflow, brim release). */
+  scaleWithUse?: boolean;
 }
 
 /** Every follow-up riding an instance: the skill's own plus socketed gems'. */
 export function instanceFollowUps(inst: SkillInstance): FollowUpSpec[] {
   const out: FollowUpSpec[] = [];
   for (const id of inst.treeNodes ?? []) out.push(...(treeNodeOf(inst.def, id)?.followUps ?? []));
-  if (inst.def.followUp) out.push(inst.def.followUp);
+  if (inst.def.followUps) out.push(...inst.def.followUps);
+  const overFu = instanceTreeOver(inst)?.followUp;
+  const ownFu = overFu === undefined ? inst.def.followUp : overFu;
+  if (ownFu) out.push(ownFu);
   for (const s of hostSockets(inst)) if (s.def.followUp) out.push(s.def.followUp);
   return out;
 }
@@ -1649,6 +1762,8 @@ export interface FuseSpec {
  *  own (one clock per use — they don't stack). */
 export function instanceFuse(inst: SkillInstance): FuseSpec | undefined {
   for (const s of hostSockets(inst)) if (s.def.fuse) return s.def.fuse;
+  const over = instanceTreeOver(inst)?.fuse;
+  if (over) return inst.def.fuse ? { ...inst.def.fuse, ...over } : over;
   return inst.def.fuse;
 }
 
@@ -1699,7 +1814,8 @@ export interface MeleeFissureSpec {
  *  over the skill's own (one crack per flight — they don't stack). */
 export function instanceFissureTrail(inst: SkillInstance): FissureTrailSpec | undefined {
   for (const s of hostSockets(inst)) if (s.def.fissureTrail) return s.def.fissureTrail;
-  return inst.def.delivery.type === 'projectile' ? inst.def.delivery.fissureTrail : undefined;
+  const d = instanceDelivery(inst);
+  return d.type === 'projectile' ? d.fissureTrail : undefined;
 }
 
 export interface MeleeDelivery {
@@ -1923,8 +2039,9 @@ export interface GroundDelivery {
    *  they stand inside (ground-anchored auras — Rune of Power's circle,
    *  Toxic Domain's oppression). Applied per-actor as a sheet source,
    *  stripped on exit, death, or the zone's end. `minionMods` dress the
-   *  caster's MINIONS on top of any allyMods (Oblation of Flesh's ring). */
-  domain?: { allyMods?: Modifier[]; enemyMods?: Modifier[]; minionMods?: Modifier[]; stackGroup?: string };
+   *  caster's minions on top of any allyMods (Oblation of Flesh's ring).
+   *  `law` optionally rewrites local Crucible physics inside the boundary. */
+  domain?: { allyMods?: Modifier[]; enemyMods?: Modifier[]; minionMods?: Modifier[]; stackGroup?: string; };
   /** On impact, leave real TERRAIN behind for a while (Icy Comet's ice
    *  patch — it is actual ice: slippery, with all terrain rules). */
   leaveTerrain?: { kind: 'ice' | 'mud' | 'bog' | 'swamp' | 'water'; radius: number; duration: number };
@@ -2037,6 +2154,8 @@ export interface SummonDelivery {
   pool?: { id: string; weight: number; tags?: SkillTag[] }[];
   /** Selections union across tree nodes; restrict the pool to these kinds. */
   selectPool?: string[];
+  /** Secondary dorsal outrider crew monster ids (Caparison pulpits) included in socket crew fit. */
+  outriders?: string[];
   /** Additional native kit. Unioned across nodes, installed before support fit. */
   crewSkills?: string[];
   /** Aura skill ids activated freely at birth, on the crew's own instance. */
@@ -2181,7 +2300,7 @@ export interface StormDelivery {
    *  and spares anyone under a ROOF (spareRoofed) — a shell on the thatch
    *  is the thatch's problem. The fireStrikeAt posture, opted in as skill
    *  data (a trebuchet's rain, a monster-cast levinfall). */
-  sky?: true;
+  sky?: boolean;
   /** LOBBED SHOT (render-only, drawn == tested unchanged): each strike
    *  draws an arcing comet from the CASTER to its landing ring across the
    *  telegraph countdown — you see the shot coming in from the engine that
@@ -2207,6 +2326,11 @@ export interface StormDelivery {
    *  else. Absent = the ordinary disc. Data for any ground that should
    *  turn lethal on a clock (a blood tide, a riptide). */
   onGround?: string[];
+
+  /** Round-robin cycle across enemies in the disc when strikes exceed enemy count,
+   *  so lone bosses or small packs absorb every strike instead of random ground scatter. */
+  cycleEnemies?: boolean;
+
 }
 
 export interface DashDelivery {
@@ -2507,7 +2631,7 @@ export const ECHO_STRIKE_LIFE_MAX = 2.0;
  *  duplicate gems dedupe, degrading the second copy into its +1 count). */
 export function instanceEchoes(inst: SkillInstance): { spec: EchoRiderSpec; key: string }[] {
   const out: { spec: EchoRiderSpec; key: string }[] = [];
-  const d = inst.def.delivery;
+  const d = instanceDelivery(inst);
   if (d.type === 'construct' && d.kind === 'echo' && d.echo) {
     out.push({ spec: d.echo, key: inst.def.id + ':self' });
   }
@@ -3422,7 +3546,9 @@ export interface GateSpec {
 /** Every gate a use must clear: the skill's own plus each socketed levy's. */
 export function instanceGates(inst: SkillInstance): GateSpec[] {
   const out: GateSpec[] = [];
-  if (inst.def.gate) out.push(inst.def.gate);
+  const overGate = instanceTreeOver(inst)?.gate;
+  const ownGate = overGate === undefined ? inst.def.gate : overGate;
+  if (ownGate) out.push(ownGate);
   for (const s of hostSockets(inst)) if (s.def.gate) out.push(s.def.gate);
   return out;
 }
@@ -3433,7 +3559,8 @@ export function instanceGates(inst: SkillInstance): GateSpec[] {
  *  a hard gate. A host that demands its own bank keeps demanding it, and the
  *  feast rides beside it (instanceSideFeast). */
 export function instanceChargeCost(inst: SkillInstance): SkillDef['chargeCost'] {
-  const own = instanceTreeOver(inst)?.chargeCost ?? inst.def.chargeCost;
+  const overCc = instanceTreeOver(inst)?.chargeCost;
+  const own = overCc === null ? undefined : (overCc ?? inst.def.chargeCost);
   const socketed = hostSockets(inst).find(s => s.def.chargeCost)?.def.chargeCost;
   if (!socketed) return own;
   return socketed.optional && own && !own.optional ? own : socketed;
@@ -3452,6 +3579,13 @@ export function instanceSideFeast(inst: SkillInstance): SkillDef['chargeCost'] {
  *  (supports socketed into the pool skill widen ITS bank through the
  *  poolCap query), so a HUD face drawn from this read cannot drift from
  *  the engine's own arithmetic. Null for pool-less instances. */
+export function instancePool(inst: SkillInstance): DamagePoolSpec | undefined {
+  const base = inst.def.pool;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.pool;
+  return over ? { ...base, ...over } : base;
+}
+
 export function poolReadOf(
   caster: {
     sheet: { get(stat: string, tags?: ReadonlySet<SkillTag>, extra?: readonly Modifier[]): number };
@@ -3461,7 +3595,7 @@ export function poolReadOf(
   },
   inst: SkillInstance,
 ): { spec: DamagePoolSpec; banked: number; min: number; cap: number; venting: boolean } | null {
-  const pl = inst.def.pool;
+  const pl = instancePool(inst);
   if (!pl) return null;
   // poolCues is a host-derived mirror, including cap/minimum/socket scaling.
   if (caster.poolCues) {
@@ -3490,7 +3624,7 @@ const SINGLE_POOL_DAMAGE_TAG: Record<DamageType, SkillTag[]> = {
 /** poolVentRead owns the existing damage-context fold for BOTH the tick and
  * its footprint. Do not use the bank-cap tag query for damage/radius. */
 export function poolVentRead(caster: Pick<import('./actor').Actor, 'sheet'>, inst: SkillInstance): { rate: number; radius: number } | null {
-  const pl = inst.def.pool;
+  const pl = instancePool(inst);
   if (!pl || pl.release.mode !== 'vent') return null;
   const tags = skillContextTags(inst.def, SINGLE_POOL_DAMAGE_TAG[pl.damageType]), extra = instanceMods(inst);
   return { rate: pl.release.dps * caster.sheet.get('damage', tags, extra),
@@ -4448,6 +4582,49 @@ export interface PossessEndEffect { type: 'possessEnd'; }
  *  the form's death ejects you staggered. Seat casters only. */
 export interface ShapeshiftEffect { type: 'shapeshift'; shift: ShiftSpec; }
 
+/** REVOKE WRIT (engine/writs.ts): pulls all active Writs owned by the caster
+ *  into a ring at the caster's position, unbinds them, restores a fraction of
+ *  their duration, cashes out accrued stages, and fires an immediate toll. */
+export interface WritRevokeEffect {
+  type: 'writRevoke';
+  /** Fraction of max bound/unbound duration restored (default WRIT_CFG.revokeRefresh). */
+  refreshFraction?: number;
+  /** Immediate toll damage multiplier at arrival (default 1). */
+  triggerPulse?: number;
+}
+
+/** FOCAL CONVERGENCE (engine/optics.ts): commands all friendly Optical
+ *  Apparatuses within range to pivot and fire amplified convergent rays onto
+ *  the targeted focal point, culminating in a magnified crossfire burst. */
+export interface OpticConvergenceEffect {
+  type: 'opticConvergence';
+  /** Maximum distance from the focal point (or caster) within which apparatuses respond. */
+  range: number;
+  /** Per-apparatus convergent ray damage multiplier relative to this skill's roll. */
+  damageScale: number;
+  /** Radius of the magnified intersection burst at the focal point. */
+  focusRadius: number;
+}
+
+/** STRINGS OF THE BONE ARMATURE (engine/armatures.ts): choreography commands
+ *  that yank all active Armatures onto a cross-wire scissor focal point ('reel'),
+ *  spin every active Armature in a whirling razor-tempest ('pirouette'), or swap
+ *  positions with an active Armature in a dual-origin shatter ('transpose'). */
+export interface ArmatureCommandEffect {
+  type: 'armatureCommand';
+  mode: 'reel' | 'pirouette' | 'transpose';
+  /** Maximum reach for command destination or transpose target selection. */
+  range: number;
+  /** Burst damage multiplier unleashed around each Armature / focal intersection. */
+  damageScale: number;
+  /** Burst radius around each Armature / focal intersection. */
+  burstRadius: number;
+  /** Optional enemy pull distance toward the focal mark during 'reel'. */
+  pullDistance?: number;
+  /** Optional seconds of doubled Catenary Wire-Shear cadence granted during 'pirouette'. */
+  overchargeSec?: number;
+}
+
 export type SkillEffect =
   | DamageEffect | StatusEffect | BuffEffect | KnockbackEffect
   | PullEffect | SpawnZoneEffect | GainChargeEffect | AbsorbEffect
@@ -4462,7 +4639,9 @@ export type SkillEffect =
   | RestoreSkillChargesEffect | ConjureEffect | KindleEffect | TownPortalEffect | ThrongDirectEffect
   | GrabSeizeEffect | GrabThrowEffect | MimicSelectEffect
   | PossessEffect | PossessEndEffect | ShapeshiftEffect | LitePourEffect
-  | LureEffect | VentEffect | RuptureEffect | BirthEffect;
+  | LureEffect | VentEffect | RuptureEffect | BirthEffect | WritRevokeEffect
+  | OpticConvergenceEffect | ArmatureCommandEffect | TelluricCommandEffect
+  | CaparisonCommandEffect | WeaveRunesEffect | ShedRemnantsEffect;
 
 // --- The skill definition ---------------------------------------------------
 
@@ -4833,6 +5012,7 @@ export interface SkillDef {
    *  free a beat after every completed real use (see FollowUpSpec;
    *  supports graft the same via SupportDef.followUp, and the specs merge). */
   followUp?: FollowUpSpec;
+  followUps?: FollowUpSpec[];
 
   /** COMBO CHAIN: consecutive presses of THIS key within `window` seconds
    *  WALK the chain — the second press casts skills[0], the third skills[1],
@@ -4988,6 +5168,25 @@ export interface SkillDef {
    *  Structural refusals (mimic slots, invocation banks, throng anchors)
    *  hold even against an explicit allow. Unset = the defaults decide. */
   mimicable?: boolean;
+  /** THE LIVING WRIT SPEC (engine/writs.ts): inscribes an autonomous spell-writ
+   *  at the ground target that binds onto enemies, tolls at castSpeed, passes
+   *  sentence onto a fresh host on kill, and snaps home on Revoke Writ. */
+  writ?: WritSpec;
+  /** GLASSWORKS OF THE SPECULUM (engine/optics.ts): marks a construct as a
+   *  catoptric/dioptric Optical Apparatus that reflects, disperses, or
+   *  condenses beams and projectiles and answers Focal Convergence. */
+  optic?: OpticSpec;
+  /** STRINGS OF THE BONE ARMATURE (engine/armatures.ts): marks a construct as an
+   *  articulated crux-wired Armature that glides on re-press, shears foes along
+   *  its Catenary Wire, relays direct casts, and answers choreography commands. */
+  armature?: ArmatureSpec;
+  /** IRONS OF THE TELLURIC COMPASS (engine/telluric.ts): dipolar magnetic working
+   *  (Lodestar Terrella construct, Ferric Annulus halo, Siderite Lance homing,
+   *  or Compass Maul push/pull split). */
+  telluric?: TelluricSpec;
+  /** REINS OF THE CAPARISON (engine/caparisons.ts): player cavalry steed/howdah
+   *  summon, couched lance tilt, stirrup cleave, or mobile saddle volley. */
+  caparison?: CaparisonSpec;
 }
 
 export interface SkillThreshold {
@@ -5163,12 +5362,13 @@ export function treeAuraOverrideErrors(def: SkillDef, node: SkillTreeNode): stri
   return errors;
 }
 
-export const CONSTRUCT_TREE_KEYS = ['castSkillId', 'range', 'duration', 'maxActive', 'life', 'placeRange', 'domeRadius', 'domeSlow'] as const;
-export const GROUND_TREE_KEYS = ['follow', 'domain', 'pulse'] as const;
+export const CONSTRUCT_TREE_KEYS = ['castSkillId', 'range', 'duration', 'maxActive', 'life', 'placeRange', 'domeRadius', 'domeSlow', 'domeMode', 'interval', 'follows', 'ring', 'wallSegments', 'breakable', 'deathBurst', 'fx', 'echo', 'taunt'] as const;
+export const GROUND_TREE_KEYS = ['follow', 'domain', 'pulse', 'radius', 'lingerDuration', 'tickInterval', 'pull', 'pullRadius'] as const;
+export const PROJECTILE_TREE_KEYS = ['speed', 'radius', 'range', 'pierce', 'count', 'spreadDeg', 'fire', 'salvoInterval', 'volleySpacing', 'ring', 'duration', 'forks', 'returns', 'rehit', 'explode', 'plantOnLand', 'zap', 'endZone', 'sequel', 'trajectory'] as const;
 /** Shared boot/probe validation for native pulse and extraction identities. */
 export function impactTreeOverrideErrors(def: SkillDef, node: SkillTreeNode): string[] {
   const errors: string[] = [], pulse = node.over?.ground?.pulse, recallImpales = node.over?.recallImpales;
-  if (pulse && (def.delivery.type !== 'ground' || !def.delivery.pulse
+  if (pulse && (def.delivery.type !== 'ground'
     || !Number.isFinite(pulse.delay) || pulse.delay <= 0
     || Object.entries(pulse).some(([k, v]) => !['delay', 'count', 'interval', 'intervalStep', 'dmgMult', 'dmgStep', 'radiusMult', 'radiusStep'].includes(k) || !Number.isFinite(v) || v <= 0)
     || (pulse.count !== undefined && !Number.isInteger(pulse.count)))) errors.push('invalid native pulse override');
@@ -5181,7 +5381,10 @@ export function impactTreeOverrideErrors(def: SkillDef, node: SkillTreeNode): st
 function mergeTreeDomain(a: GroundDelivery['domain'], b: GroundDelivery['domain']): GroundDelivery['domain'] {
   if (!a) return b;
   if (!b) return a;
-  return { stackGroup: b.stackGroup ?? a.stackGroup, ...Object.fromEntries((['allyMods', 'enemyMods', 'minionMods'] as const).map(k => [k, [...(a[k] ?? []), ...(b[k] ?? [])]])) };
+  return {
+    stackGroup: b.stackGroup ?? a.stackGroup,
+    ...Object.fromEntries((['allyMods', 'enemyMods', 'minionMods'] as const).map(k => [k, [...(a[k] ?? []), ...(b[k] ?? [])]])),
+  };
 }
 
 export interface SkillTreeNode {
@@ -5254,15 +5457,92 @@ export interface SkillTreeNode {
     /** Completed-use cycle identity. World's single cycle grant reads
      * instanceCastCycle; repeated echoes do not advance the counter. */
     castCycle?: NonNullable<SkillDef['castCycle']>;
-    /** One complete tree spender contract, below socket spender precedence.
+    /** One complete tree spender contract (or null to suppress native spend), below socket spender precedence.
      * Gate, payment, damage, repeats, projectile counts and UI use instanceChargeCost. */
-    chargeCost?: NonNullable<SkillDef['chargeCost']>;
+    chargeCost?: NonNullable<SkillDef['chargeCost']> | null;
     /** Ground minting reads instanceDelivery; follow tracks the caster's center
      * after activation, retaining the original ring geometry and lifetime. */
-    ground?: { follow?: true; domain?: GroundDelivery['domain']; pulse?: GroundPulseSpec };
+    ground?: { follow?: true; domain?: GroundDelivery['domain']; pulse?: GroundPulseSpec;
+      radius?: number; lingerDuration?: number; tickInterval?: number; pull?: number; pullRadius?: number };
+    /** Storm delivery overrides (single-target cycling, target tracking, sky safety, cadence, geometry). */
+    storm?: Partial<Pick<StormDelivery, typeof STORM_TREE_KEYS[number]>>;
+    /** Carom motor overrides (pinball escalation, duration, speed, magnetism, splash). */
+    carom?: Partial<Pick<CaromDelivery, typeof CAROM_TREE_KEYS[number]>>;
+    /** Replaces or suppresses (null) the host's native followUp payload. */
+    followUp?: FollowUpSpec | null;
+    /** Replaces or suppresses (null) the host's native prerequisite gate. */
+    gate?: GateSpec | null;
+    /** Replaces or adds dynamic resource cost scaling (e.g. life sacrifice). */
+    costScaling?: NonNullable<SkillDef['costScaling']>;
+    /** Chronomancy field replacements or grant. */
+    chrono?: Partial<ChronoSpec>;
+    /** Fuse field replacements or grant (delayed detonation). */
+    fuse?: FuseSpec;
+    /** Crowd-empowerment replacements or grant. */
+    empower?: NonNullable<SkillDef['empower']>;
+    /** Damage-pool replacements (e.g. burst vs vent mode conversion). */
+    pool?: Partial<DamagePoolSpec>;
+    /** Overcharge stage/timing replacements. */
+    overcharge?: Partial<OverchargeSpec>;
+    /** Amalgam fusion replacements (vessel monsterId, cap, per-minion scaling). */
+    amalgam?: Partial<NonNullable<SkillDef['amalgam']>>;
+    /** Shapeshift vessel replacements (form monsterId, powerFactor, duration). */
+    shapeshift?: Partial<ShiftSpec>;
+    /** Iron Ward pain-bank replacements. */
+    ironWard?: Partial<Omit<IronWardEffect, 'type'>>;
+    /** Lite-swarm pour replacements (monsterId, count, scatter, owned). */
+    litePour?: Partial<Omit<LitePourEffect, 'type'>>;
+    /** Ailment rupture replacements (status, fraction, mul). */
+    rupture?: Partial<Omit<RuptureEffect, 'type'>>;
+    /** Exhume corpse-mound overrides (monsterId, count). */
+    spawnCorpse?: Partial<Omit<SpawnCorpseEffect, 'type'>>;
+    /** Minion detonation override or suppression (null spares your minions). */
+    detonateMinions?: Partial<Omit<DetonateMinionsEffect, 'type'>> | null;
+    /** Conjured cloud overrides or grant (radius, duration, grants, follow, line, look). */
+    conjure?: Partial<Omit<ConjureEffect, 'type'>>;
+    /** Planted fog/steam bank overrides, grant, or suppression (null). */
+    vent?: Partial<Omit<VentEffect, 'type'>> | null;
+    /** Grab-throw overrides (impulse, damageMult, handoff). */
+    grabThrow?: Partial<Omit<GrabThrowEffect, 'type'>>;
+    /** Poise-reap multiplier replacement or grant. */
+    poiseReap?: { mult: number };
+    /** Dash delivery overrides (distance, speed, width, decoyDuration, trailZone, onContact). */
+    dash?: Partial<Pick<DashDelivery, typeof DASH_TREE_KEYS[number]>>;
+    /** Projectile delivery overrides (volley/salvo/ring patterns, trajectory, returns, plantOnLand, explode, etc.). */
+    projectile?: Omit<Partial<Pick<ProjectileDelivery, typeof PROJECTILE_TREE_KEYS[number]>>, 'ring' | 'plantOnLand' | 'returns'> & {
+      ring?: ProjectileDelivery['ring'] | null;
+      plantOnLand?: ProjectileDelivery['plantOnLand'] | null;
+      returns?: ProjectileDelivery['returns'] | null;
+    };
+    /** Blink delivery overrides (range, delay, behindTarget). */
+    blink?: Partial<Pick<BlinkDelivery, typeof BLINK_TREE_KEYS[number]>>;
+    /** Cone / beam delivery overrides (range, arcDeg, beamFx). */
+    cone?: Partial<Pick<ConeDelivery, typeof CONE_TREE_KEYS[number]>>;
+    /** Charge-up cast envelope overrides (maxTime, minScale, maxScale, aoeScaleMax, arcTaper, speedAtFull). */
+    chargeUp?: Partial<ChargeSpec>;
+    /** Rune-weaving effect overrides (runes, autoInvoke). */
+    weaveRunes?: Partial<Omit<WeaveRunesEffect, 'type'>>;
+    /** Elemental-remnant shedding overrides (elements, count). */
+    shedRemnants?: Partial<Omit<ShedRemnantsEffect, 'type'>>;
+    /** Contagion spread replacement, grant, or suppression (null). */
+    contagion?: ContagionSpec | null;
+    /** Static discharge replacement, grant, or suppression (null). */
+    discharge?: Partial<DischargeSpec> | null;
+    /** Guard stance overrides (arcDeg, shieldLife, moveFactor, parry, bash, pulse). */
+    guard?: Partial<GuardSpec>;
+    /** Combo-chain replacement or suppression (null condenses into a single-press strike). */
+    comboChain?: NonNullable<SkillDef['comboChain']> | null;
+    /** Aura delivery envelope overrides (duration, shellGuard, seal, onDeactivate). */
+    auraDelivery?: Partial<Pick<AuraDelivery, 'duration' | 'shellGuard' | 'seal' | 'onDeactivate'>>;
+    /** Status-shatter payoff replacement or grant. */
+    shatterStatus?: NonNullable<SkillDef['shatterStatus']>;
     /** Construct minting and payload selection use the resolved delivery.
      * Kind, invulnerability and ownership remain the native contract. */
-    construct?: Partial<Pick<ConstructDelivery, typeof CONSTRUCT_TREE_KEYS[number]>>;
+    construct?: Omit<Partial<Pick<ConstructDelivery, typeof CONSTRUCT_TREE_KEYS[number]>>, 'breakable' | 'deathBurst' | 'taunt'> & {
+      breakable?: ConstructDelivery['breakable'] | null;
+      deathBurst?: ConstructDelivery['deathBurst'] | null;
+      taunt?: ConstructDelivery['taunt'] | null;
+    };
     /** Summon-tree adoption: execute/spawn, pending summons, previews and
      *  replenishment and crew fit read instanceDelivery. Kits and selections union.
      *  duration: 0 explicitly removes the birth's expiry clock. */
@@ -5279,7 +5559,32 @@ export interface SkillTreeNode {
      *  fields, audited through instanceChannel). A channel override on a
      *  channel-less skill is an authoring error (boot validation warns);
      *  it resolves inert, never conjures a channel. */
-    channel?: { ramp?: RampSpec; rampMove?: RampSpec };
+    channel?: {
+      ramp?: RampSpec; rampAoe?: RampSpec; rampMove?: RampSpec; move?: ChannelSpec['move']; moveFactor?: number;
+      turnRate?: number; interval?: number; maxHold?: number; persist?: ChannelSpec['persist']; release?: ChannelSpec['release'];
+      brim?: Partial<BrimSpec>;
+    };
+    /** WritSpec field replacements (mode, interval, boundDuration, etc.),
+     *  folded onto the def's own writ through instanceWrit. */
+    writ?: Partial<WritSpec>;
+    /** Full revocation payload replacement for skills carrying a writRevoke effect. */
+    writRevoke?: Required<Omit<WritRevokeEffect, 'type'>>;
+    /** OpticSpec field replacements folded onto the def's own optic through instanceOptic. */
+    optic?: Partial<OpticSpec>;
+    /** Full convergence payload replacement for skills carrying an opticConvergence effect. */
+    opticConvergence?: Required<Omit<OpticConvergenceEffect, 'type'>>;
+    /** ArmatureSpec field replacements folded onto the def's own armature through instanceArmature. */
+    armature?: Partial<ArmatureSpec>;
+    /** Choreography payload replacement for skills carrying an armatureCommand effect. */
+    armatureCommand?: Omit<ArmatureCommandEffect, 'type'>;
+    /** TelluricSpec field replacements folded onto the def's own telluric through instanceTelluric. */
+    telluric?: Partial<TelluricSpec>;
+    /** Field-command payload replacement for skills carrying a telluricCommand effect. */
+    telluricCommand?: Omit<TelluricCommandEffect, 'type'>;
+    /** CaparisonSpec field replacements folded onto the def's own caparison through instanceCaparison. */
+    caparison?: Partial<CaparisonSpec>;
+    /** Vault/spur payload replacement for skills carrying a caparisonCommand effect. */
+    caparisonCommand?: Omit<CaparisonCommandEffect, 'type'>;
   };
   /** Skill-local modifiers granted while this node is spent — folded in
    *  instanceInnateMods, so every stat read (damage, costs, speeds,
@@ -5453,8 +5758,49 @@ export function instanceTreeOver(inst: SkillInstance): SkillTreeNode['over'] | u
         ...(out.ground || over.ground ? { ground: { ...out.ground, ...over.ground,
           ...(out.ground?.domain || over.ground?.domain
             ? { domain: mergeTreeDomain(out.ground?.domain, over.ground?.domain) } : {}) } } : {}),
+        ...(out.storm || over.storm ? { storm: { ...out.storm, ...over.storm } } : {}),
+        ...(out.carom || over.carom ? { carom: { ...out.carom, ...over.carom } } : {}),
+        ...(out.dash || over.dash ? { dash: { ...out.dash, ...over.dash } } : {}),
+        ...(out.projectile || over.projectile ? { projectile: { ...out.projectile, ...over.projectile } } : {}),
+        ...(out.blink || over.blink ? { blink: { ...out.blink, ...over.blink } } : {}),
+        ...(out.cone || over.cone ? { cone: { ...out.cone, ...over.cone } } : {}),
+        ...(out.chargeUp || over.chargeUp ? { chargeUp: { ...out.chargeUp, ...over.chargeUp } } : {}),
+        ...(out.weaveRunes || over.weaveRunes ? { weaveRunes: { ...out.weaveRunes, ...over.weaveRunes } } : {}),
+        ...(out.shedRemnants || over.shedRemnants ? { shedRemnants: { ...out.shedRemnants, ...over.shedRemnants } } : {}),
+        ...(over.discharge === null ? { discharge: null } : (out.discharge || over.discharge ? { discharge: { ...(out.discharge ?? {}), ...(over.discharge ?? {}) } } : {})),
+        ...(out.guard || over.guard ? { guard: { ...out.guard, ...over.guard,
+          ...(out.guard?.bash || over.guard?.bash ? { bash: { ...out.guard?.bash, ...over.guard?.bash } as GuardBashSpec } : {}),
+          ...(out.guard?.parry || over.guard?.parry ? { parry: { ...out.guard?.parry, ...over.guard?.parry } as NonNullable<GuardSpec['parry']> } : {}) } } : {}),
+        ...(out.auraDelivery || over.auraDelivery ? { auraDelivery: { ...out.auraDelivery, ...over.auraDelivery } } : {}),
+        ...(out.chrono || over.chrono ? { chrono: { ...out.chrono, ...over.chrono } } : {}),
+        ...(out.fuse || over.fuse ? { fuse: { ...(out.fuse ?? {}), ...(over.fuse ?? {}) } as FuseSpec } : {}),
+        ...(out.pool || over.pool ? { pool: { ...out.pool, ...over.pool } } : {}),
+        ...(out.overcharge || over.overcharge ? { overcharge: { ...out.overcharge, ...over.overcharge } } : {}),
+        ...(out.amalgam || over.amalgam ? { amalgam: { ...out.amalgam, ...over.amalgam,
+          ...(out.amalgam?.perMinion || over.amalgam?.perMinion
+            ? { perMinion: { ...out.amalgam?.perMinion, ...over.amalgam?.perMinion } as NonNullable<SkillDef['amalgam']>['perMinion'] } : {}) } } : {}),
+        ...(out.shapeshift || over.shapeshift ? { shapeshift: { ...out.shapeshift, ...over.shapeshift } } : {}),
+        ...(out.ironWard || over.ironWard ? { ironWard: { ...out.ironWard, ...over.ironWard } } : {}),
+        ...(out.litePour || over.litePour ? { litePour: { ...out.litePour, ...over.litePour } } : {}),
+        ...(out.rupture || over.rupture ? { rupture: { ...out.rupture, ...over.rupture } } : {}),
+        ...(out.spawnCorpse || over.spawnCorpse ? { spawnCorpse: { ...out.spawnCorpse, ...over.spawnCorpse } } : {}),
+        ...(over.detonateMinions === null ? { detonateMinions: null } : (out.detonateMinions || over.detonateMinions ? { detonateMinions: { ...(out.detonateMinions ?? {}), ...(over.detonateMinions ?? {}) } } : {})),
+        ...(out.conjure || over.conjure ? { conjure: { ...out.conjure, ...over.conjure } } : {}),
+        ...(over.vent === null ? { vent: null } : (out.vent || over.vent ? { vent: { ...(out.vent ?? {}), ...(over.vent ?? {}) } } : {})),
+        ...(out.grabThrow || over.grabThrow ? { grabThrow: { ...out.grabThrow, ...over.grabThrow } } : {}),
         ...(out.channel || over.channel
-          ? { channel: { ...out.channel, ...over.channel } } : {}),
+          ? { channel: { ...out.channel, ...over.channel,
+            ...(out.channel?.brim || over.channel?.brim ? { brim: { ...out.channel?.brim, ...over.channel?.brim } } : {}) } } : {}),
+        ...(out.writ || over.writ
+          ? { writ: { ...out.writ, ...over.writ } } : {}),
+        ...(out.optic || over.optic
+          ? { optic: { ...out.optic, ...over.optic } } : {}),
+        ...(out.armature || over.armature
+          ? { armature: { ...out.armature, ...over.armature } } : {}),
+        ...(out.telluric || over.telluric
+          ? { telluric: { ...out.telluric, ...over.telluric } } : {}),
+        ...(out.caparison || over.caparison
+          ? { caparison: { ...out.caparison, ...over.caparison } } : {}),
         ...(out.summon || over.summon
           ? { summon: { ...out.summon, ...over.summon,
             ...(over.summon?.pool ? { monsterId: undefined } : over.summon?.monsterId ? { pool: undefined } : {}),
@@ -5483,12 +5829,70 @@ export function instanceTreeOver(inst: SkillInstance): SkillTreeNode['over'] | u
  * their matching buff. No authored definition or modifier array is mutated. */
 export function instanceEffects(inst: SkillInstance): SkillEffect[] {
   if (challengeDelivery(inst)) return [];
-  if (!inst.treeNodes?.length) return inst.def.effects;
+  if (!inst.treeNodes?.length) {
+    const hostOver = inst.followUpHost ? instanceTreeOver(inst.followUpHost) : undefined;
+    if (hostOver) {
+      let fOut = inst.def.effects;
+      if (hostOver.grabThrow && fOut.some(fx => fx.type === 'grabThrow')) {
+        fOut = fOut.map(fx => fx.type === 'grabThrow' ? { ...fx, ...hostOver.grabThrow } : fx);
+      }
+      return fOut;
+    }
+    return inst.def.effects;
+  }
   let out: SkillEffect[] | undefined;
   const reduceCooldowns = instanceTreeOver(inst)?.reduceCooldowns;
   if (reduceCooldowns) out = inst.def.effects.map(fx => fx.type === 'reduceCooldowns' ? { ...fx, ...reduceCooldowns } : fx);
   const recallImpales = instanceTreeOver(inst)?.recallImpales;
   if (recallImpales) out = (out ?? inst.def.effects).map(fx => fx.type === 'recallImpales' ? { ...fx, ...recallImpales } : fx);
+  const writRevoke = instanceTreeOver(inst)?.writRevoke;
+  if (writRevoke) out = (out ?? inst.def.effects).map(fx => fx.type === 'writRevoke' ? { ...fx, ...writRevoke } : fx);
+  const opticConvergence = instanceTreeOver(inst)?.opticConvergence;
+  if (opticConvergence) out = (out ?? inst.def.effects).map(fx => fx.type === 'opticConvergence' ? { ...fx, ...opticConvergence } : fx);
+  const armatureCommand = instanceTreeOver(inst)?.armatureCommand;
+  if (armatureCommand) out = (out ?? inst.def.effects).map(fx => fx.type === 'armatureCommand' ? { ...fx, ...armatureCommand } : fx);
+  const telluricCommand = instanceTreeOver(inst)?.telluricCommand;
+  if (telluricCommand) out = (out ?? inst.def.effects).map(fx => fx.type === 'telluricCommand' ? { ...fx, ...telluricCommand } : fx);
+  const caparisonCommand = instanceTreeOver(inst)?.caparisonCommand;
+  if (caparisonCommand) out = (out ?? inst.def.effects).map(fx => fx.type === 'caparisonCommand' ? { ...fx, ...caparisonCommand } : fx);
+  const shapeshift = instanceTreeOver(inst)?.shapeshift;
+  if (shapeshift) out = (out ?? inst.def.effects).map(fx => fx.type === 'shapeshift' ? { ...fx, shift: { ...fx.shift, ...shapeshift } } : fx);
+  const ironWard = instanceTreeOver(inst)?.ironWard;
+  if (ironWard) out = (out ?? inst.def.effects).map(fx => fx.type === 'ironWard' ? { ...fx, ...ironWard } : fx);
+  const litePour = instanceTreeOver(inst)?.litePour;
+  if (litePour) out = (out ?? inst.def.effects).map(fx => fx.type === 'litePour' ? { ...fx, ...litePour } : fx);
+  const rupture = instanceTreeOver(inst)?.rupture;
+  if (rupture) out = (out ?? inst.def.effects).map(fx => fx.type === 'rupture' ? { ...fx, ...rupture } : fx);
+  const weaveRunes = instanceTreeOver(inst)?.weaveRunes;
+  if (weaveRunes) out = (out ?? inst.def.effects).map(fx => fx.type === 'weaveRunes' ? { ...fx, ...weaveRunes } : fx);
+  const shedRemnants = instanceTreeOver(inst)?.shedRemnants;
+  if (shedRemnants) out = (out ?? inst.def.effects).map(fx => fx.type === 'shedRemnants' ? { ...fx, ...shedRemnants } : fx);
+  const spawnCorpse = instanceTreeOver(inst)?.spawnCorpse;
+  if (spawnCorpse) out = (out ?? inst.def.effects).map(fx => fx.type === 'spawnCorpse' ? { ...fx, ...spawnCorpse } : fx);
+  const detonateMinions = instanceTreeOver(inst)?.detonateMinions;
+  if (detonateMinions === null) out = (out ?? inst.def.effects).filter(fx => fx.type !== 'detonateMinions');
+  else if (detonateMinions) out = (out ?? inst.def.effects).map(fx => fx.type === 'detonateMinions' ? { ...fx, ...detonateMinions } : fx);
+  const conjure = instanceTreeOver(inst)?.conjure;
+  if (conjure) {
+    const src = out ?? inst.def.effects;
+    if (src.some(fx => fx.type === 'conjure')) {
+      out = src.map(fx => fx.type === 'conjure' ? { ...fx, ...conjure } : fx);
+    } else if (conjure.radius !== undefined && conjure.duration !== undefined) {
+      out = [...src, { type: 'conjure', radius: conjure.radius, duration: conjure.duration, ...conjure }];
+    }
+  }
+  const vent = instanceTreeOver(inst)?.vent;
+  if (vent === null) out = (out ?? inst.def.effects).filter(fx => fx.type !== 'vent');
+  else if (vent) {
+    const src = out ?? inst.def.effects;
+    if (src.some(fx => fx.type === 'vent')) {
+      out = src.map(fx => fx.type === 'vent' ? { ...fx, ...vent } : fx);
+    } else if (vent.bank && vent.radius !== undefined && vent.duration !== undefined) {
+      out = [...src, { type: 'vent', bank: vent.bank, radius: vent.radius, duration: vent.duration }];
+    }
+  }
+  const grabThrow = instanceTreeOver(inst)?.grabThrow;
+  if (grabThrow) out = (out ?? inst.def.effects).map(fx => fx.type === 'grabThrow' ? { ...fx, ...grabThrow } : fx);
   for (const id of inst.treeNodes) {
     const node = treeNodeOf(inst.def, id);
     if (!node) continue;
@@ -5549,7 +5953,93 @@ export function instanceChannel(inst: SkillInstance): ChannelSpec | undefined {
   const base = delivery.type === 'summon' ? delivery.channelFormation?.channel ?? inst.def.channel : inst.def.channel;
   if (!base) return base;
   const over = instanceTreeOver(inst)?.channel;
+  if (!over) return base;
+  return {
+    ...base,
+    ...over,
+    brim: over.brim && base.brim ? { ...base.brim, ...over.brim } : base.brim,
+  };
+}
+
+export function instanceChargeUp(inst: SkillInstance): ChargeSpec | undefined {
+  const base = inst.def.chargeUp;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.chargeUp;
   return over ? { ...base, ...over } : base;
+}
+
+/** THE RESOLVED WRIT (engine/writs.ts): folds any spent Art Tree node's
+ *  `over.writ` onto a copy of the def's own WritSpec; unpicked or writ-less
+ *  instances return the def's object untouched. */
+export function instanceWrit(inst: SkillInstance): WritSpec | undefined {
+  const base = inst.def.writ;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.writ;
+  return over ? { ...base, ...over, mode: over.mode ? { ...over.mode } : base.mode } : base;
+}
+
+export function instanceOptic(inst: SkillInstance): OpticSpec | undefined {
+  const base = inst.def.optic;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.optic;
+  return over ? { ...base, ...over } : base;
+}
+
+export function instanceArmature(inst: SkillInstance): ArmatureSpec | undefined {
+  const base = inst.def.armature;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.armature;
+  return over ? { ...base, ...over } : base;
+}
+
+export function instanceTelluric(inst: SkillInstance): TelluricSpec | undefined {
+  const base = inst.def.telluric;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.telluric;
+  return over ? { ...base, ...over } : base;
+}
+
+export function instanceCaparison(inst: SkillInstance): CaparisonSpec | undefined {
+  const base = inst.def.caparison;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.caparison;
+  return over ? { ...base, ...over } : base;
+}
+
+export function instanceChrono(inst: SkillInstance): ChronoSpec | undefined {
+  const base = inst.def.chrono;
+  const over = instanceTreeOver(inst)?.chrono;
+  if (!base && !over) return undefined;
+  if (base && over) return { ...base, ...over };
+  if (over && over.scale !== undefined && over.duration !== undefined) return over as ChronoSpec;
+  return base;
+}
+
+export function instanceGauge(inst: SkillInstance): GaugeSpec | undefined {
+  return inst.def.gauge;
+}
+
+export function instanceEmpower(inst: SkillInstance): SkillDef['empower'] {
+  return instanceTreeOver(inst)?.empower ?? inst.def.empower
+    ?? (inst.followUpHost ? instanceEmpower(inst.followUpHost) : undefined);
+}
+
+export function instanceAmalgam(inst: SkillInstance): SkillDef['amalgam'] {
+  const base = inst.def.amalgam;
+  if (!base) return undefined;
+  const over = instanceTreeOver(inst)?.amalgam;
+  return over ? { ...base, ...over, perMinion: { ...base.perMinion, ...over.perMinion } } : base;
+}
+
+export function instanceCostScaling(inst: SkillInstance): SkillDef['costScaling'] {
+  return instanceTreeOver(inst)?.costScaling ?? inst.def.costScaling;
+}
+
+export function instancePoiseReap(inst: SkillInstance): SkillDef['poiseReap'] {
+  const hostReap = inst.followUpHost ? instanceTreeOver(inst.followUpHost)?.poiseReap : undefined;
+  const ownReap = instanceTreeOver(inst)?.poiseReap ?? inst.def.poiseReap;
+  if (hostReap && ownReap) return { mult: Math.max(hostReap.mult, ownReap.mult) };
+  return ownReap ?? hostReap;
 }
 
 /** Is the pick row OPEN for this instance (the level milestone)? */
@@ -5990,6 +6480,9 @@ export interface SupportDef {
    *  real MINION instead (Vessel of Shadow) — exclusive by construction,
    *  so no echo behavior survives the conversion. */
   summon?: SummonDelivery;
+  /** Twin-Seat Howdah graft: equips summoned Caparison steeds/howdahs with an
+   *  extra dorsal turret seat staffed by an autonomous Clockwork Outrider. */
+  caparisonOutrider?: { extraSeats: number; outriderId: string };
   /** Tags this support GRANTS the skill while socketed — Dive Bomb makes a
    *  dash 'aoe', which is what lets No Man's Land socket in beside it.
    *  Granted tags count for OTHER supports' gates and for stat contexts. */
@@ -6362,6 +6855,9 @@ const MINION_SEAT_BOUND_FIELD_LIST = [
   // throng body would be dead weight, and throng bodies take no forwarded
   // gems anyway (the no-crew-forwarding law).
   'throngSource',
+  // Dorsal outrider crew is minted once by the keeper at steed summon time.
+  'caparisonOutrider',
+  // Ultimate-scoped gauge conversion belongs to the seat's Ultimate bar.
 ] as const satisfies readonly (keyof SupportDef)[];
 export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
   new Set(MINION_SEAT_BOUND_FIELD_LIST);
@@ -6463,6 +6959,7 @@ export function grantedTags(inst: SkillInstance): SkillTag[] {
  *  set — extending the defensive axis is one entry, never a new lane. */
 export const GLOBAL_SUPPORT_STATS: ReadonlySet<string> = new Set([
   'armor', 'evasion', 'life', 'lifeRegen', 'lifeRegenPct', 'energyShield',
+  'bardingIntercept', 'saddleStride', 'stirrupPoise',
 ]);
 
 /** A socketed gem's GLOBAL-lane modifiers (level-scaled), for the equip
@@ -6518,7 +7015,7 @@ export function standingSurface(inst: SkillInstance): boolean {
   const socks = hostSockets(inst);
   const mods = instanceMods(inst);
   const modded = (stat: string): boolean => mods.some(m => m.stat === stat && m.value > 0);
-  if (d.type === 'ground') {
+  if (d.type === 'ground' && !inst.def.writ && !inst.def.effects.some(fx => fx.type === 'telluricCommand')) {
     if ((d.lingerDuration ?? 0) > 0) return true;
     if (d.fissure) {
       if (socks.some(s => s.def.fissureVolatile || s.def.fissureAftershock || s.def.fissureRoulette)) return true;
@@ -6544,7 +7041,12 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
    * Single-use traps, event-driven relics and passive domes cannot benefit. */
   periodicConstruct: inst => {
     const d = instanceDelivery(inst);
-    return d.type === 'construct' && ['totem', 'sentry'].includes(d.kind) && !!d.castSkillId;
+    return d.type === 'construct' && (
+      (['totem', 'sentry', 'pylon'].includes(d.kind) && !!d.castSkillId)
+      || !!instanceArmature(inst)
+      || !!instanceOptic(inst)
+      || instanceTelluric(inst)?.kind === 'terrella'
+    );
   },
   /** A COOLDOWN from any source: the def's own clock, a socketed levy
    *  (addedCooldown mods — Austerity / Apotheosis / Measured Blows), or a
@@ -6552,11 +7054,12 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
    *  same clock). Recharge-lane banks pace by skillChargeRate instead and
    *  deliberately do NOT count — cooldown investment has nothing to serve
    *  there. */
-  cooldown: inst =>
-    inst.def.cooldown > 0
-    || instanceInnateMods(inst).some(m => m.stat === 'addedCooldown' && m.value > 0)
-    || hostSockets(inst).some(s =>
-      [...s.def.mods, ...(s.def.perLevel ?? [])].some(m => m.stat === 'addedCooldown' && m.value > 0)),
+  cooldown: inst => {
+    return inst.def.cooldown > 0
+      || instanceInnateMods(inst).some(m => m.stat === 'addedCooldown' && m.value > 0)
+      || hostSockets(inst).some(s =>
+        [...s.def.mods, ...(s.def.perLevel ?? [])].some(m => m.stat === 'addedCooldown' && m.value > 0));
+  },
   /** A STANDING ENGAGEMENT: the host holds a presence — an aura's toggle
    *  burns, a summon's contract stands, a guard stance is held. The gate
    *  for gems whose worth is WORN rather than cast (the equip-global
@@ -6732,11 +7235,55 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
       }
       return instanceMods(inst).some(m => m.stat === 'aoeShape' && m.value > 0);
     }
-    return inst.def.delivery.type === 'ground'
+    return (inst.def.delivery.type === 'ground' && !inst.def.writ && !inst.def.effects.some(fx => fx.type === 'telluricCommand'))
       || hostSockets(inst).some(s => s.def.healField !== undefined
         || [...s.def.mods, ...(s.def.perLevel ?? [])]
           .some(m => SURFACE_GRANTING_STATS.includes(m.stat) && m.value > 0));
   },
+  /** Autonomous binding/passing Living Writ spells (SkillDef.writ). Refuses
+   *  Revoke Writ and non-writ spells so writ-scroll inscriptions never no-op. */
+  writ: inst => !!inst.def.writ,
+  /** Catoptric/dioptric Optical Apparatus constructs (SkillDef.optic). */
+  optic: inst => !!inst.def.optic,
+  /** Articulated crux-wired Armature constructs (SkillDef.armature). */
+  armature: inst => !!inst.def.armature,
+  /** Magnetized Lodestar Terrella sphere constructs (SkillDef.telluric.kind === 'terrella'). */
+  telluricConstruct: inst => inst.def.telluric?.kind === 'terrella',
+  /** Player-bridled Caparison war-steed or howdah-colossus summons (SkillDef.caparison.kind === 'steed'). */
+  caparisonSteed: inst => inst.def.caparison?.kind === 'steed',
+  /** Direct spatial offensive arts that can originate from an active Armature via Ventriloquist's Rig. */
+  armatureProjectable: inst => {
+    const d = instanceDelivery(inst);
+    return ['projectile', 'melee', 'nova', 'cone', 'ground', 'storm'].includes(d.type)
+      && !inst.def.tags.includes('armature')
+      && !instancePool(inst)
+      && !inst.def.invokes
+      && !instanceTargeting(inst);
+  },
+  /** Narrow spell cones, converging rays (`rampArc`), and razor beams (`beamFx`). */
+  beam: inst => {
+    const d = instanceDelivery(inst);
+    return d.type === 'cone'
+      && (!!d.beamFx || !!instanceChannel(inst)?.rampArc || (inst.def.tags.includes('spell') && d.arcDeg <= 38));
+  },
+  /** Arts that string damaging catenary, tripwire, or lodged-arrow tethers (native or grafted). */
+  tether: (inst, _param, asking) => {
+    const d = instanceDelivery(inst);
+    return !!instanceArmature(inst)
+      || !!inst.def.tether
+      || (d.type === 'projectile' && !!d.plantOnLand?.embed?.beam)
+      || hostSockets(inst).some(s => s.def !== asking && s.def.tether !== undefined);
+  },
+  /** Arts that shove, yank, hurl, or magnetically displace enemies (native or self-lifted via knockback/Dipolar Imprint). */
+  shove: (inst, _param, asking) =>
+    !!instanceTelluric(inst)
+    || inst.def.tags.includes('telluric')
+    || inst.def.tags.includes('throw')
+    || instanceEffects(inst).some(e => e.type === 'knockback' || e.type === 'pull' || e.type === 'grabThrow' || e.type === 'telluricCommand')
+    || hostSockets(inst).some(s => s.def !== asking
+      && (s.def.grantsTags?.includes('telluric')
+        || [...s.def.mods, ...(s.def.perLevel ?? [])].some(m =>
+          (m.stat === 'knockback' && m.value > 0) || (m.stat === 'displaceForce' && m.value !== 0)))),
   /** Directional aim-bearing strikes where AimSpec grafts (Wild Abandon,
    *  Alternating Strikes) rotate a real swing, cone, flight, lunge, or ground
    *  bearing; refuses radial/self/aura/construct/summon/target-locked skills. */
@@ -6794,7 +7341,8 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     };
     return attackSequenceStatuses(inst).some(qualifies) || [...inst.def.effects, ...(inst.def.castSequence?.effects ?? [])].some(e => e.type === 'status' && qualifies(e.status))
       || hostSockets(inst).some(s => [...s.def.mods, ...(s.def.perLevel ?? [])]
-        .some(m => m.stat.startsWith('apply_') && qualifies(m.stat.slice(6))));
+        .some(m => (m.stat.startsWith('apply_') && qualifies(m.stat.slice(6)))
+          || (m.stat === 'dipolarOnHit' && m.value > 0 && (qualifies('boreal_pole') || qualifies('austral_pole')))));
   },
   /** A POUR host (2026-08-08, the flask redesign's lane grammar): the
    *  instance restores over time. PARAMETERIZED ('pour:surge' /
@@ -6872,7 +7420,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     const mode = instanceCastMode(inst);
     const d = instanceDelivery(inst);
     return (mode === 'cast' || mode === 'perfect' || mode === 'timed')
-      && !inst.def.concentration && !inst.def.pool && !inst.def.invokes
+      && !inst.def.concentration && !instancePool(inst) && !inst.def.invokes
       && !(d.type === 'ground' && d.strobe) && !(d.type === 'summon' && d.replenish)
       && inst.def.useTime >= 0.3
       && !hostSockets(inst).some(s => s.def !== asking
@@ -6885,7 +7433,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     const mode = instanceCastMode(inst);
     const d = instanceDelivery(inst);
     if (mode !== 'cast' && mode !== 'perfect' && mode !== 'timed' && mode !== 'overcharge') return false;
-    if (inst.def.concentration || inst.def.pool || inst.def.invokes) return false;
+    if (inst.def.concentration || instancePool(inst) || inst.def.invokes) return false;
     if ((d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
     const others = hostSockets(inst).filter(s => s.def !== asking);
     if (others.some(s => s.def.trigger !== undefined || !!s.def.guardCast)) return false;
@@ -6905,7 +7453,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   guardCastable: (inst, _param, asking) => {
     const mode = instanceCastMode(inst);
     const d = instanceDelivery(inst);
-    if (mode !== 'cast' || inst.def.concentration || inst.def.pool || inst.def.invokes) return false;
+    if (mode !== 'cast' || inst.def.concentration || instancePool(inst) || inst.def.invokes) return false;
     if ((d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
     return !hostSockets(inst).some(s => s.def !== asking
       && (s.def.gather !== undefined || s.def.overcharge !== undefined
@@ -6932,7 +7480,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
       || mode === 'charge' || !!inst.def.concentration
       || d.type === 'aura' || d.type === 'dash' || d.type === 'blink'
       || d.type === 'leap' || d.type === 'carom'
-      || inst.def.pool || inst.def.invokes || inst.def.comboChain
+      || instancePool(inst) || inst.def.invokes || instanceComboChain(inst)
       || (d.type === 'ground' && d.strobe) || (d.type === 'summon' && d.replenish)) return false;
     return !hostSockets(inst).some(s => s.def !== asking
       && (s.def.gather !== undefined || s.def.overcharge !== undefined
@@ -6969,8 +7517,8 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
         || s.def.birth !== undefined
         || s.def.mods.some(m => m.stat === 'castAsTotem' && m.value > 0)));
   },
-  /** Delayed fuse payload (innate SkillDef.fuse or socketed Time Fuse). */
-  fuse: inst => !!inst.def.fuse || hostSockets(inst).some(s => s.def.fuse !== undefined),
+  /** Delayed fuse payload (innate SkillDef.fuse, tree fuse, or socketed Time Fuse). */
+  fuse: inst => !!instanceFuse(inst),
   /** Protection dome constructs (Sanctuary, Torpor Field) that read domeDeflects. */
   dome: inst => {
     const d = instanceDelivery(inst);
@@ -7162,7 +7710,7 @@ export function summonCrewOf(
 ): SummonCrew {
   if (!d) return null;
   if (d.fromCorpse && !d.monsterId) return 'unknowable';
-  const ids = d.monsterId ? [d.monsterId] : (d.pool ?? []).map(p => p.id);
+  const ids = [...(d.monsterId ? [d.monsterId] : (d.pool ?? []).map(p => p.id)), ...(d.outriders ?? [])];
   const out: SkillDef[] = [];
   const seen = new Set<string>();
   const add = (skillId: string | undefined, mid?: string): void => {
@@ -7908,7 +8456,7 @@ export function castScopeTag(skill: SkillDef | SkillInstance): SkillTag {
   const mode = inst ? instanceCastMode(inst) : def.castMode ?? 'cast';
   const deliv = inst ? instanceDelivery(inst) : def.delivery;
   if (mode === 'channel' || (inst && (mode === 'cast' || mode === 'perfect' || mode === 'timed')
-    && !def.concentration && !def.pool && !def.invokes
+    && !def.concentration && !instancePool(inst) && !def.invokes
     && !(deliv.type === 'ground' && deliv.strobe) && !(deliv.type === 'summon' && deliv.replenish)
     && def.useTime >= .3 && socketSpec(inst, 'gather'))) return 'cast:channel';
   if (def.concentration || mode === 'guard' || mode === 'charge' || mode === 'overcharge'
@@ -7964,3 +8512,18 @@ export function instanceCastMode(inst: SkillInstance): CastMode {
   if (d.type === 'summon' && d.channelFormation) return 'channel';
   return guardArtsOf(inst)?.absorb ? 'cast' : inst.def.castMode ?? 'cast';
 }
+
+
+export const STORM_TREE_KEYS = ['count', 'interval', 'areaRadius', 'hitRadius', 'atEnemies', 'cycleEnemies', 'scatter', 'sky', 'telegraph'] as const;
+
+
+export const CAROM_TREE_KEYS = ['speed', 'duration', 'rehit', 'contactScale', 'status', 'bounceSpeedPct', 'bounceDamagePct', 'maxBounceStacks', 'blastRadius', 'magnetArcRad'] as const;
+
+
+export const DASH_TREE_KEYS = ['distance', 'speed', 'width', 'corridorScale', 'decoyDuration', 'phase', 'trailZone', 'onContact'] as const;
+
+
+export const BLINK_TREE_KEYS = ['range', 'delay', 'behindTarget'] as const;
+
+
+export const CONE_TREE_KEYS = ['range', 'arcDeg', 'beamFx'] as const;

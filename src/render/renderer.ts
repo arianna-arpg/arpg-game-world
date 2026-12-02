@@ -75,7 +75,7 @@ import { replenishmentActive } from '../engine/replenishment';
 import { clamp, dist, mixHex, type Vec2 } from '../core/math';
 import { RENDER_SCALE_CFG } from './renderScale';
 import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
-import { instanceChargeCost, instanceDelivery, instanceMeta, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
+import { grantedTags, instanceChargeCost, instanceDelivery, instanceMeta, instanceMods, instanceTelluric, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
 import { ITEM_RARITIES } from '../engine/items';
 import { drawGroundItem } from './groundItems';
 import { TOWN_PORTAL_CFG } from '../data/townportals';
@@ -7072,16 +7072,17 @@ export class Renderer {
     }
 
     // Protection domes: the bubble around the construct.
-    if (a.construct?.kind === 'dome' && a.construct.domeRadius) {
+    if (a.construct?.domeRadius) {
       const t2 = world.time;
-      ctx.globalAlpha = 0.1 + 0.04 * Math.sin(t2 * 2.5);
+      const wardScale = a.construct.kind === 'dome' ? 1 : 0.65;
+      ctx.globalAlpha = (0.1 + 0.04 * Math.sin(t2 * 2.5)) * wardScale;
       ctx.fillStyle = a.color;
       ctx.beginPath();
       ctx.arc(0, 0, a.construct.domeRadius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = 0.5 * wardScale;
       ctx.strokeStyle = a.color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = a.construct.kind === 'dome' ? 2 : 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, a.construct.domeRadius, 0, Math.PI * 2);
       ctx.stroke();
@@ -7458,6 +7459,84 @@ export class Renderer {
         drawSkillField(ctx, { skillId: aura.inst.def.id, layoutSeed: aura.layoutSeed ?? a.id, pos: a.pos, radius: aura.radius,
           color, shape: aura.shape, facing: aura.shape === AOE_SHAPE.circle ? 0 : a.facing, delay: 0, exploded: true,
           linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
+      }
+      if (a.construct?.terrellaPole && a.summonInst && a.owner) {
+        const tSpec = instanceTelluric(a.summonInst);
+        if (tSpec?.kind === 'terrella') {
+          const tTags = skillContextTags(a.summonInst.def, grantedTags(a.summonInst));
+          const tExtra = instanceMods(a.summonInst);
+          const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', tTags, tExtra));
+          const rangeStat = Math.max(0.25, a.owner.sheet.get('telluricRange', tTags, tExtra));
+          const shape = a.owner.sheet.get('aoeShape', tTags, tExtra);
+          const r = (tSpec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
+          const color = a.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
+          const pulse = 0.06 + 0.02 * Math.sin(t * 3.4);
+          ctx.globalAlpha = pulse;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          this.traceAoe(a.pos.x, a.pos.y, r, shape, a.facing);
+          ctx.fill();
+          ctx.globalAlpha = 0.36;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          drawSkillField(ctx, { skillId: a.summonInst.def.id, pos: a.pos, radius: r,
+            color, shape, facing: a.facing, delay: 0, exploded: true,
+            linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
+        }
+      }
+      if (a.ferricHalo && a.ferricHalo.until > t) {
+        const hInst = a.ferricHalo.inst;
+        const hTags = skillContextTags(hInst.def, grantedTags(hInst));
+        const hExtra = instanceMods(hInst);
+        const aoeScale = Math.max(0.25, a.sheet.get('aoeRadius', hTags, hExtra));
+        const r = a.ferricHalo.radius * aoeScale;
+        const color = cosmeticSkillPaint(world, a, hInst.def.id).color ?? hInst.def.color;
+        const pulse = 0.05 + 0.02 * Math.sin(t * 4.2);
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        this.traceAoe(a.pos.x, a.pos.y, r, 0, a.facing);
+        ctx.fill();
+        ctx.globalAlpha = 0.34;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        drawSkillField(ctx, { skillId: hInst.def.id, pos: a.pos, radius: r,
+          color, shape: 0, facing: a.facing, delay: 0, exploded: true,
+          linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
+      }
+      if (a.construct && (a.construct.armatureOverchargeUntil ?? 0) > t) {
+        const ocRem = (a.construct.armatureOverchargeUntil ?? 0) - t;
+        const r = a.radius + 10 + 2 * Math.sin(t * 9);
+        ctx.save();
+        ctx.strokeStyle = '#ffe078';
+        ctx.lineWidth = 2.2;
+        ctx.globalAlpha = Math.min(1, ocRem * 3) * (0.65 + 0.25 * Math.sin(t * 11));
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(a.pos.x, a.pos.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      if (a.caparisonSteed && a.owner && !a.owner.dead && a.riderIds?.length) {
+        const cInst = a.caparisonSteed.inst;
+        const color = cosmeticSkillPaint(world, a.owner, cInst.def.id).color ?? cInst.def.color;
+        const barding = Math.min(0.8, a.caparisonSteed.bardingShare + Math.max(0, a.owner.sheet.get('bardingIntercept')));
+        const r = a.radius * 1.42;
+        ctx.globalAlpha = 0.05 + barding * 0.07 + 0.015 * Math.sin(t * 3.2);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(a.pos.x, a.pos.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.22 + barding * 0.24;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
     }
   }
@@ -8126,8 +8205,8 @@ export class Renderer {
       const reach = Math.max(bodyReach, p.auraRadius ?? 0) + edgePad;
       if (p.pos.x + reach < x0 || p.pos.x - reach > x1
         || p.pos.y + reach < y0 || p.pos.y - reach > y1) continue;
-      if (reflectedCue) drawReflectedCue(ctx, p);
       if (p.auraRadius) drawFlightAura(ctx, p, p.auraRadius);
+      if (reflectedCue) drawReflectedCue(ctx, p);
       if (p.orbPaint && !p.cosmeticProjectile) {
         drawOrbMote(ctx, p.pos.x, p.pos.y, p.radius, p.color, p.orbPaint, p.age);
         continue;

@@ -8,6 +8,9 @@ const p = (form: SelfForm, motif: BurstMotif, count: number, motion: SelfProfile
  * Rites retain their existing consumption/recipient release; these profiles
  * give them the matching preparation vocabulary without a second receipt. */
 export const SKILL_SELFS: Readonly<Record<string, SelfProfile>> = {
+  ascension_of_the_ashen_seraph: p('wing','flame',8,'rise'),
+  carapace_of_the_chitin_queen: p('plate','teeth',7,'snap'),
+  awakening_of_the_astral_behemoth: p('crystal','cracks',8,'open'),
   doctrine_breach_call: p('horn','cracks',7,'open'),
   doctrine_pack_signal: p('horn','teeth',7,'snap'),
   doctrine_swarm_order: p('crown','spores',7,'twist'),
@@ -130,6 +133,21 @@ export const SKILL_SELFS: Readonly<Record<string, SelfProfile>> = {
   last_rites: p('book', 'chimes', 4, 'snap'),
   hush_of_the_wake: p('veil', 'souls', 5, 'rise'),
   red_hour: p('gear', 'blood', 6, 'twist'),
+  form_of_the_boar: p('claw', 'cracks', 4, 'snap'),
+  form_of_the_hawk: p('wing', 'blood', 4, 'rise'),
+  form_of_the_serpent: p('coil', 'teeth', 4, 'twist'),
+  crushing_throw: p('claw', 'cracks', 5, 'snap'),
+  revoke_writ: p('gate', 'runes', 6, 'snap'),
+  reel_the_strings: p('claw', 'blades', 5, 'snap'),
+  curtain_transposition: p('veil', 'souls', 5, 'twist'),
+  glass_cathedral_seal: p('crystal', 'rays', 6, 'snap'),
+  crimson_deluge: p('vial', 'blood', 7, 'open'),
+  forest_of_iron_reap: p('claw', 'blades', 7, 'twist'),
+  ossuary_apotheosis: p('gate', 'teeth', 7, 'twist'),
+  martyrs_ledger: p('plate', 'chimes', 7, 'snap'),
+  supreme_indictment_foreclose: p('book', 'rays', 7, 'snap'),
+  aegis_of_the_last_bastion: p('plate', 'shields', 8, 'open'),
+  cantle_vault: p('horn', 'arcs', 5, 'snap'),
 };
 export function selfProfile(id: string): SelfProfile | undefined { return Object.hasOwn(SKILL_SELFS, id) ? SKILL_SELFS[id] : undefined; }
 export function skillSelfVoice(id: string, phase: SelfPhase = 'release'): string | undefined { return selfProfile(id) ? `skillSelf:${phase}:${id}` : undefined; }

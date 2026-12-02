@@ -39,10 +39,16 @@ const beamFields = {
   eye: { motif: 'runes', layout: 'rings', motion: 'breathe', count: 4 },
   fault: { motif: 'cracks', layout: 'roots', motion: 'out', count: 6 },
   prism: { motif: 'rays', layout: 'lattice', motion: 'rise', count: 7 },
+  heliostat: { motif: 'rays', layout: 'spokes', motion: 'out', count: 6, echo: 'facets' },
+  zenith: { motif: 'rays', layout: 'rings', motion: 'orbit', count: 5 },
+  amber: { motif: 'ice', layout: 'lattice', motion: 'breathe', count: 5 },
+  cataclysm: { motif: 'sparks', layout: 'spiral', motion: 'orbit', count: 6 },
+  prominence: { motif: 'flame', layout: 'spokes', motion: 'out', count: 5 },
   scales: { motif: 'shields', layout: 'scatter', motion: 'in', count: 6 },
 } satisfies Record<typeof SKILL_BEAMS[keyof typeof SKILL_BEAMS], SkillFieldProfile>;
 for (const [id, form] of Object.entries(SKILL_BEAMS)) fields[id] = beamFields[form];
 Object.assign(fields, SKILL_FIELDS, PROJECTILE_ART_FIELDS);
+fields.iron_terrella = { motif: 'sparks', layout: 'rings', motion: 'orbit', count: 7, echo: 'shields' };
 
 export const SKILL_AREA_PROFILES: Readonly<Record<string, SkillFieldProfile>> = fields;
 export function fieldProfile(id: string): SkillFieldProfile | undefined { return fields[id]; }

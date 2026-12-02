@@ -15,6 +15,7 @@ import { SYLVAN_LOOKS } from './sylvanLooks';
 import type { LookDef } from '../render/vis/parts';
 import { CLASSES } from './classes';
 import { playerBodyLook } from './playerBody';
+import { ultimateFormLooks } from './ultimateFormLooks';
 import { CASTER_LOOKS } from './casterLooks';
 import { DEMON_LOOKS } from './demonLooks';
 import { COURT_LOOKS } from './courtLooks';
@@ -9778,7 +9779,51 @@ export const LOOKS: Record<string, LookDef> = {
     ],
     shadowScale: 0.6,
   },
+  // --- Track A Pillar #5: Reins of the Caparison (steeds, howdahs & outriders) ---
+  caparison_destrier: {
+    parts: [
+      { kind: 'disc', scale: 0.96, color: '#7a5a3a' },
+      { kind: 'armorPlates', scale: 0.98, color: '#d8b464', params: { n: 3 } },
+      { kind: 'saddlebags', x: -0.18, scale: 0.85, color: '#8a4a2a' },
+      { kind: 'harness', scale: 0.95, color: '#e8c878' },
+      { kind: 'mane', x: 0.12, scale: 0.9, color: '#3e2b1a' },
+      { kind: 'snout', x: 0.36, scale: 0.88, color: '#c8a458' },
+      { kind: 'tail', x: -0.52, scale: 0.82, color: '#3a2818' },
+      { kind: 'eyes', color: '#fff2b8', params: { spread: 0.36, dist: 0.68, size: 0.08 } },
+    ],
+    live: [{ kind: 'breathPuff', x: 0.55, scale: 0.85 }],
+    shadowScale: 1.05,
+  },
+  cinder_howdah: {
+    parts: [
+      { kind: 'carapace', scale: 1.04, color: '#6e523a' },
+      { kind: 'lavaCracks', scale: 0.92, color: '#ff8a3a' },
+      { kind: 'armorPlates', scale: 1.02, color: '#c48a48', params: { n: 4 } },
+      { kind: 'howdahRig', x: -0.12, scale: 0.92, color: '#9c6e3c' },
+      { kind: 'pauldrons', x: 0.18, scale: 0.95, color: '#d49a52' },
+      { kind: 'ramHorns', x: 0.34, scale: 0.9, color: '#e2b46a' },
+      { kind: 'eyes', color: '#ffb85c', params: { spread: 0.42, dist: 0.66, size: 0.09 } },
+    ],
+    live: [
+      { kind: 'emberSparks', color: '#ffb258', params: { n: 4 } },
+      { kind: 'steamTrail', x: -0.45, color: '#f0dfd0', params: { n: 2, len: 0.65 } },
+    ],
+    shadowScale: 1.15,
+  },
+  caparison_arbalist: {
+    parts: [
+      { kind: 'torso', scale: 0.82, color: '#8a7054' },
+      { kind: 'pauldrons', scale: 0.84, color: '#d4b068' },
+      { kind: 'helm', x: 0.12, scale: 0.78, color: '#c8a45c' },
+      { kind: 'quiver', x: -0.24, scale: 0.78, color: '#7a4a2a' },
+      { kind: 'bow', x: 0.22, scale: 0.95, color: '#e0bc72' },
+      { kind: 'eyes', color: '#9ee8ff', params: { spread: 0.3, dist: 0.62, size: 0.08 } },
+    ],
+    shadowScale: 0.75,
+  },
 };
+
+Object.assign(LOOKS, ultimateFormLooks(LOOKS));
 
 // Class registry membership, not a hand-picked class list, grants player anatomy.
 for (const cls of CLASSES) if (cls.look && LOOKS[cls.look]) {

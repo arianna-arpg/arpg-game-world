@@ -1,3 +1,6 @@
+import type { Account } from "../meta/account";
+import { isAffixUnlockedForAccount } from "./pillarUnlocks";
+import { isUniqueUnlockedForAccount } from "./pillarUnlocks";
 import { relicUniqueValue } from './relicPower';
 import { uniqueContainerLimit } from './itemLimits';
 // ---------------------------------------------------------------------------
@@ -37,6 +40,7 @@ import {
 } from './items';
 import { STAT_DEFS, isAttributeId, type Modifier } from './stats';
 import { rollUniqueChoices, resolveUniqueChoices, rolledUniqueLines, uniqueDefinitionLines } from './itemchoices';
+
 
 type RngFn = () => number;
 
@@ -97,24 +101,29 @@ export function pickThemedBase(theme: string, ilvl: number, rng: () => number = 
 
 const affixPoolCache = new Map<string, { prefix: AffixDef[]; suffix: AffixDef[] }>();
 
-/** The prefix/suffix families this base can roll (tag-gated), cached. */
-export function affixPoolsFor(base: ItemBaseDef): { prefix: AffixDef[]; suffix: AffixDef[] } {
+/** The prefix/suffix families this base can roll (tag-gated, plus optional account-unlock filter), cached. */
+export function affixPoolsFor(base: ItemBaseDef, account?: Account): { prefix: AffixDef[]; suffix: AffixDef[] } {
   let pools = affixPoolCache.get(base.id);
-  if (pools) return pools;
-  const baseTags = new Set([...base.tags, base.category]);
-  // THE POOL LAW (ItemBaseDef.affixPool): an UNTAGGED family is a catch-all
-  // that rolls everywhere on an 'open' base; an 'explicit' base admits only
-  // families that NAME one of its tags — its own register and nothing else.
-  const openPool = base.affixPool !== 'explicit';
-  const fits = (a: AffixDef): boolean =>
-    (a.tags ? a.tags.some(t => baseTags.has(t)) : openPool) &&
-    (!a.excludeTags || !a.excludeTags.some(t => baseTags.has(t)));
-  pools = {
-    prefix: ITEM_AFFIX_LIST.filter(a => a.kind === 'prefix' && fits(a)),
-    suffix: ITEM_AFFIX_LIST.filter(a => a.kind === 'suffix' && fits(a)),
+  if (!pools) {
+    const baseTags = new Set([...base.tags, base.category]);
+    // THE POOL LAW (ItemBaseDef.affixPool): an UNTAGGED family is a catch-all
+    // that rolls everywhere on an 'open' base; an 'explicit' base admits only
+    // families that NAME one of its tags — its own register and nothing else.
+    const openPool = base.affixPool !== 'explicit';
+    const fits = (a: AffixDef): boolean =>
+      (a.tags ? a.tags.some(t => baseTags.has(t)) : openPool) &&
+      (!a.excludeTags || !a.excludeTags.some(t => baseTags.has(t)));
+    pools = {
+      prefix: ITEM_AFFIX_LIST.filter(a => a.kind === 'prefix' && fits(a)),
+      suffix: ITEM_AFFIX_LIST.filter(a => a.kind === 'suffix' && fits(a)),
+    };
+    affixPoolCache.set(base.id, pools);
+  }
+  if (!account) return pools;
+  return {
+    prefix: pools.prefix.filter(a => isAffixUnlockedForAccount(a, account)),
+    suffix: pools.suffix.filter(a => isAffixUnlockedForAccount(a, account)),
   };
-  affixPoolCache.set(base.id, pools);
-  return pools;
 }
 
 // -------------------------------------------------------- tier selection ---
@@ -268,7 +277,7 @@ export function affixCapsFor(base: ItemBaseDef, rarity: ItemRarity): { prefixes:
   };
 }
 
-function rollAffixSet(base: ItemBaseDef, ilvl: number, rarity: ItemRarity, rng: RngFn, potency = 0): AffixRollState[] {
+function rollAffixSet(base: ItemBaseDef, ilvl: number, rarity: ItemRarity, rng: RngFn, potency = 0, account?: Account): AffixRollState[] {
   const caps = affixCapsFor(base, rarity);
   if (caps.prefixes + caps.suffixes === 0) return [];
   const p = potency > 0 && Number.isFinite(potency) ? potency : 0;
@@ -301,7 +310,7 @@ function rollAffixSet(base: ItemBaseDef, ilvl: number, rarity: ItemRarity, rng: 
       else nSuf++;
     }
   }
-  const pools = affixPoolsFor(base);
+  const pools = affixPoolsFor(base, account);
   const used = new Set<string>();
   const out: AffixRollState[] = [];
   for (let i = 0; i < nPre; i++) {
@@ -441,6 +450,7 @@ function mintName(
 // ---------------------------------------------------------------- roller ---
 
 export interface RollItemOpts {
+  account?: Account;
   ilvl: number;
   rng?: RngFn;
   /** Force a rarity (loot-table entries); otherwise weighted by config. */
@@ -497,13 +507,14 @@ function rollRarity(opts: RollItemOpts, rng: RngFn): ItemRarity {
   return pickWeighted(table, rng)?.id ?? 'common';
 }
 
-function candidateUniques(ilvl: number, category?: ItemCategory, baseId?: string): UniqueDef[] {
+function candidateUniques(ilvl: number, category?: ItemCategory, baseId?: string, account?: Account): UniqueDef[] {
   return UNIQUE_LIST.filter(u => {
     if (u.minIlvl !== undefined && ilvl < u.minIlvl) return false;
     const base = ITEM_BASES[u.baseId];
     if (!base) return false;
     if (category !== undefined && base.category !== category) return false;
     if (baseId !== undefined && u.baseId !== baseId) return false;
+    if (!isUniqueUnlockedForAccount(u, account)) return false;
     return true;
   });
 }
@@ -525,7 +536,7 @@ export function rollItem(opts: RollItemOpts): ItemInstance | null {
   if (ITEM_RARITY_IDS.indexOf(rarity) > ceiling) return null;
 
   if (rarity === 'unique' && !unique) {
-    const pool = candidateUniques(ilvl, opts.category, opts.baseId);
+    const pool = candidateUniques(ilvl, opts.category, opts.baseId, opts.account);
     unique = pickWeighted(pool, rng) ?? undefined;
     if (!unique) rarity = 'rare'; // no legend fits — degrade gracefully
   }
@@ -571,7 +582,7 @@ export function rollItem(opts: RollItemOpts): ItemInstance | null {
     : ITEM_CFG.superior.chance;
   const superior = rarity === 'common' && rng() < supChance;
   const affixes = rarity === 'magic' || rarity === 'rare'
-    ? rollAffixSet(base, ilvl, rarity, rng, p)
+    ? rollAffixSet(base, ilvl, rarity, rng, p, opts.account)
     : [];
   if (opts.withFamily && !unique && (rarity === 'magic' || rarity === 'rare')) {
     forceFamilyAffix(base, affixes, opts.withFamily, ilvl, rarity, rng, p);

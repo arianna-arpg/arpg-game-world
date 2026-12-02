@@ -34,7 +34,7 @@ export function checkSecondaryVisuals(): void {
   };
   try {
     const nativePlants = Object.values(SKILLS).filter(s => s.delivery.type === 'projectile' && s.delivery.plantOnLand);
-    assert.deepEqual(nativePlants.map(s => s.id).sort(), ['arclight_rain', 'impale_lance', 'pinning_spear']);
+    assert.deepEqual(nativePlants.map(s => s.id).sort(), ['arclight_rain', 'impale_lance', 'iron_crux_cage', 'pinning_spear', 'sky_lattice_barrage']);
     for (const def of nativePlants) {
       assert(def.delivery.type === 'projectile');
       const spec = def.delivery.plantOnLand!;

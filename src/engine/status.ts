@@ -1313,6 +1313,15 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     beneficial: true,
     frameLock: true,
   },
+  caroming_free: {
+    label: 'Unbound Comet', color: '#ffae5a', duration: 3,
+    beneficial: true,
+  },
+  sealed_horizon: {
+    label: 'Sealed Horizon', color: '#a8e8ff', duration: 5,
+    beneficial: true,
+    frameLock: true,
+  },
   // WINDSWEPT — the geyser's uplift clinging to your heels (the sky-launch
   // traversal's landing gift): a few strides of lightness on the clouds.
   windswept: {
@@ -1920,6 +1929,39 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
       mod('attackSpeed', 'increased', -0.02),
       mod('castSpeed', 'increased', -0.02),
       mod('damageTaken', 'increased', 0.02, ['chaos']),
+    ],
+  },
+
+  // --- Track A Pillar #4: Irons of the Telluric Compass (Dipolar Magnetism) ---
+  boreal_pole: {
+    label: 'Boreal Pole', color: '#7ab8ff', duration: 6,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'cold',
+    description: 'Stamped with a North-seeking telluric charge. Repels other Boreal bodies, attracts Austral bodies into Bipolar Clashes, and collapses when struck by an Austral pole.',
+    mods: [
+      mod('moveSpeed', 'increased', -0.05),
+      mod('coldRes', 'flat', -0.04),
+    ],
+  },
+  austral_pole: {
+    label: 'Austral Pole', color: '#ffaa58', duration: 6,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'lightning',
+    description: 'Stamped with a South-seeking telluric charge. Repels other Austral bodies, attracts Boreal bodies into Bipolar Clashes, and collapses when struck by a Boreal pole.',
+    mods: [
+      mod('armor', 'increased', -0.06),
+      mod('lightningRes', 'flat', -0.04),
+    ],
+  },
+  hoof_trampled: {
+    label: 'Hoof-Trampled', color: '#d8a45c', duration: 4.5,
+    stacking: true, maxStacks: 2, modsPerStack: true,
+    element: 'physical',
+    description: 'Battered underfoot by ironshod hooves or howdah treads. Slowed, armor-dented, and exposed to heavier blows.',
+    mods: [
+      mod('moveSpeed', 'increased', -0.12),
+      mod('armor', 'increased', -0.08),
+      mod('damageTaken', 'increased', 0.06),
     ],
   },
 };

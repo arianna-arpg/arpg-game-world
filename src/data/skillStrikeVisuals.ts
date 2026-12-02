@@ -5,6 +5,7 @@ export interface SkillStrikeProfile { form: StrikeForm; motif: BurstMotif; count
 const p = (form: StrikeForm, motif: BurstMotif, count: number, motion: SkillStrikeProfile['motion'] = 'out', echo?: BurstMotif): SkillStrikeProfile => ({ form, motif, count, motion, echo });
 /** Explicit action silhouettes. Related attacks share a material, not a whole composition. */
 export const SKILL_STRIKES: Readonly<Record<string, SkillStrikeProfile>> = {
+  earthshaker_sky_suplex: p('grasp','cracks',8,'in','shields'),
   doctrine_rupture: p('fan','cracks',7,'out','shields'),
   frame_bonebreaker: p('crush','teeth',6,'out','cracks'),
   frame_crush: p('crush','teeth',9,'out','souls'),
@@ -146,6 +147,15 @@ export const SKILL_STRIKES: Readonly<Record<string, SkillStrikeProfile>> = {
   soul_toll: p('waves','souls',2,'in','runes'),
   trumpet_peal: p('waves','sparks',5,'out','chimes'),
   gale_lash: p('fan','arcs',4,'sweep','steam'),
+  glacial_cleave: p('cut','ice',4,'sweep','cracks'),
+  fang_puncture: p('thrust','spores',3,'in','blood'),
+  iron_clinch: p('grasp','shields',4,'in','cracks'),
+  compass_hammer: p('crush','sparks',4,'recoil','shields'),
+  eight_gate_barrage: p('fan','shields',7,'out','cracks'),
+  peytral_cleave: p('cut','shields',5,'sweep','cracks'),
+  gloaming_shadow_cut: p('cross','souls',5,'in','blades'),
+  black_flag_riposte_lunge: p('thrust','sparks',4,'out','blades'),
+  hundred_palm_nirvana: p('fan','chimes',7,'out','rays'),
 };
 export const STRIKE_VISUAL_STYLE = { maxMarks: 7, maxStrokes: 7, outline: '#18202a', wash: .065, boundary: .24 };
 export function skillStrikeProfile(id: string): SkillStrikeProfile | undefined {

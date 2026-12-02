@@ -728,6 +728,27 @@ export const UNLOCK_CATALOG: Unlockable[] = [
       'hundred_partings', 'hollow_star', 'woken_hollow',
       'grave_tide', 'doom_bell', 'last_rites', 'stormcrown', 'hush_of_the_wake',
       'red_hour', 'long_cold', 'rain_of_knives', 'litany_of_dawn',
+      'zenith_cataclysm', 'glass_cathedral', 'sovereign_meteor', 'crimson_deluge',
+      'court_of_ashes', 'forest_of_iron', 'tectonic_verdict', 'ossuary_apotheosis',
+      'brood_eclipse', 'martyrs_ledger', 'supreme_indictment', 'grand_orrery',
+      'citadel_of_raised_stone', 'spearhead_phalanx', 'worldbreaker_anvil',
+      'banner_of_the_iron_hundred', 'moon_severing_draw', 'corrida_of_crimson_sand',
+      'eight_gate_breaker', 'crimson_maelstrom', 'aegis_of_the_last_bastion',
+      'colossus_unbound', 'bastion_of_quills', 'sanguine_covenant',
+      'sky_lattice_barrage', 'iron_crux_cage', 'grand_battery_overdrive',
+      'stoop_of_the_sky_sovereign', 'prismatic_mirage_waltz', 'gloaming_nocturne',
+      'broadside_of_the_black_flag', 'kiss_of_the_nightshade', 'dead_mans_hand',
+      'imperial_death_warrant', 'ragnarok_refrain', 'masquerade_of_mirrors',
+      'pandemonium_riot_act',
+      'trinity_maelstrom', 'cataclysm_prism_ray', 'coronal_prominence',
+      'glacial_sarcophagus', 'lexicon_of_the_first_word', 'cathedral_of_still_hours',
+      'apotheosis_of_dawn', 'hundred_palm_nirvana', 'carillon_of_shattered_spheres',
+      'panacea_and_pestilence', 'abyssal_anathema', 'astral_conjunction',
+      'mausoleum_of_hungry_earth', 'covenant_of_the_dying_choir', 'conclave_of_the_void_familiar',
+      'great_hunt_stampede', 'eclipse_of_the_broodmother', 'ascension_of_the_ashen_seraph',
+      'carapace_of_the_chitin_queen', 'awakening_of_the_astral_behemoth', 'cataphract_of_the_sun_throne',
+      'thundering_hussar_charge', 'tempest_of_the_living_sky', 'caldera_of_the_great_geyser',
+      'earthshaker_sky_suplex', 'apotheosis_of_the_stolen_crown',
     ] } },
   // THE GAUGE FABRIC's ordinary debut (engine/gauge.ts ,  an art priced in
   // kills, no super mark): the kill-speed build-around.
@@ -1110,7 +1131,6 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   //     construction. -------------------------------------------------------
   ...CONTAINER_DEFS.flatMap(c => c.ladder.flatMap((rung, i): Unlockable[] => rung.rewardOnly ? [] : [{
     id: `feat_${rung.feature}`, kind: 'feature', cost: rung.cost, reqLevel: 0,
-    ...(c.id === 'reliquary' ? { section: 'reliquary' as const } : {}),
     ...(i === 0
       ? (c.foundLedger ? { reqLedger: c.foundLedger } : {})
       : { requiresFeature: c.ladder[i - 1].feature }),

@@ -6644,7 +6644,7 @@ export class UI {
         if (slotsLeft <= 0) {
           affixRows = '<div style="color:#8a8678;font-size:11px">This piece holds no more craft.</div>';
         } else {
-          const options = craftableAffixesFor(target, acc.craftLore);
+          const options = craftableAffixesFor(target, acc.craftLore, acc);
           affixRows = options.map(o => {
             const cost = CRAFT_CFG.cost(o.rank);
             const afford = world.canAffordEssence(seat, cost);

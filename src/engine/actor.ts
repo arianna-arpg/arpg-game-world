@@ -26,17 +26,10 @@ import {
 import { RECENT_CFG, RECENT_CONDITIONS, RECENT_KINDS, RECENT_NEVER, recentIndex, recentWindow, type RecentKind } from './recency'; // THE RECENCY LEDGER
 import { DEFENSE_CFG } from './defense';
 import { SIM_TAP } from './tap';
-import {
-  hostSockets, instanceMods, skillContextTags, instanceGates, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceCastMode,
-  instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods,
-  CONDUIT_CFG, REFLEX_CFG, FERMENT_CFG, skillCanFerment, skillCooldownSeconds,
-  type SkillInstance, type BuffEffect, type CastMode, type ConstructKind, type AuraSpec,
-  type EchoRiderSpec, type LedgerSpec, type ChannelSpec, type BrimSpec, type ConduitSpec,
-  type ConduitPool, type GateSpec,
-} from './skills';
+import { hostSockets, instanceMods, skillContextTags, instanceGates, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceCastMode, instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods, instanceCostScaling, instancePool, CONDUIT_CFG, REFLEX_CFG, FERMENT_CFG, skillCanFerment, skillCooldownSeconds, type SkillInstance, type BuffEffect, type CastMode, type ConstructKind, type AuraSpec, type EchoRiderSpec, type LedgerSpec, type ChannelSpec, type BrimSpec, type ConduitSpec, type ConduitPool, type GateSpec } from './skills';
 import { evalCurve, type CurveKind } from './curves';
 import { CHARGE_DEFS } from './charges';
-import { gaugeEffOf, gaugeNote, gaugeReady, gaugeTick, type GaugeEff } from './gauge'; // THE GAUGE FABRIC
+import { gaugeEffOf, gaugeNote, gaugeReady, gaugeTick, type GaugeEff, type GaugeSpec } from './gauge'; // THE GAUGE FABRIC
 import type { TuneSpec } from './tuning';
 import { replenishingDelivery } from './replenishment';
 import { instanceDelivery, type SummonShellSpec } from './skills'; // summon-tree reservation preview
@@ -425,6 +418,29 @@ export interface ConstructState {
    *  however it ends — fired once through the kill artery. */
   deathBurst?: { radius: number; damageScale?: number; fraction?: number; damageType?: DamageType; impactFx?: string };
   burstFired?: boolean;
+  // STRINGS OF THE BONE ARMATURE (engine/armatures.ts):
+  armatureGlide?: {
+    fromX: number; fromY: number;
+    toX: number; toY: number;
+    elapsed: number; duration: number;
+    sweptIds: Set<number>;
+    arrivalBurst: boolean;
+    dmgMult: number;
+    flatBonus?: Partial<Record<DamageType, number>>;
+  };
+  armatureRelayReadyAt?: number;
+  armatureCatenaryAt?: number;
+  armaturePulseAt?: number;
+  armatureOverchargeUntil?: number;
+  // IRONS OF THE TELLURIC COMPASS (engine/telluric.ts):
+  terrellaPole?: import('./telluric').TelluricPole;
+  terrellaPulseAt?: number;
+
+  constructUseMult?: number;
+
+  constructFlatBonus?: Partial<Record<DamageType, number>>;
+
+
 }
 
 /** A running aura on its bearer. */
@@ -1351,6 +1367,7 @@ export class Actor {
   rarity?: MonsterRarity;
   /** Original magic cohort identity; never copied to summons or new allies. */
   magicPack?: import('./magicPacks').MagicPackState;
+  /** Categorized visual-first EliteAffix ids rolled at promotion (persisted across ZoneMemory, Nemesis, Companion, Snapshot). */
   eliteAffixes?: string[];
   eliteState?: import('./eliteAffixes').EliteRuntimeState;
   eliteGroup?: { id: number; leader?: 1; slot: number };
@@ -1543,6 +1560,7 @@ export class Actor {
   restoreStreams: { resource: 'life' | 'mana' | 'es'; perSec: number; remaining: number;
     overheal?: number;
     onHeal?: (amount:number)=>void;
+    sourceInst?: import('./skills').SkillInstance;
     feedingCue?: import('../data/feedingCues').FeedingCueSpec | false }[] = [];
   /** THE PRIMED POUR (pourPrime): full-pool sips BANKED at press — every
    *  cost paid, the self-payload deferred — released whole by the first
@@ -1613,6 +1631,7 @@ export class Actor {
   chordLastType: DamageType | '' = '';
   chordDecay = 0;
   triadBurstPos?: Vec2;
+  caparisonLinkAt = -99;
   /** Tidal Mana Pendulum: High-Tide (+1, >=75%) <-> Low-Tide (-1, <=35%) oscillation state. */
   manaTidePole: -1 | 0 | 1 = 0;
   tidalSwings = 0;
@@ -2242,6 +2261,36 @@ export class Actor {
   /** RIVEN FRACTURES (rivenChance / rivenPower): stacking armor & resistance shred on victims (0..12, 5s decay). */
   rivenStacks = 0;
   rivenDecay = 0;
+  /** WRIT-BOUND STATE (engine/writs.ts): live count and longest remaining duration of Writs bound to this actor. */
+  writCount = 0;
+  writRemain = 0;
+  writStages = 0;
+  writColor = '';
+  /** TELLURIC POLARITY STATE (engine/telluric.ts): applier skill provenance, root owner, clash ICD, alternation flip, and Ferric Halo. */
+  telluricInst?: SkillInstance;
+  telluricOwner?: Actor;
+  telluricClashUntil = 0;
+  ferricHalo?: {
+    until: number;
+    tickAt: number;
+    radius: number;
+    scale: number;
+    flatBonus?: Partial<Record<DamageType, number>>;
+    alternatePoles?: boolean;
+    splinterReadyAt?: number;
+    inst: SkillInstance;
+  };
+  /** CAPARISON STEED STATE (engine/caparisons.ts): stamped on player-bridled war-steeds & howdah-colossi. */
+  caparisonSteed?: {
+    inst: SkillInstance;
+    bardingShare: number;
+    jawAt: number;
+    trampleHits: Map<number, number>;
+    extraSeats: number;
+    outriderId?: string;
+    summonUseMult?: number;
+    summonFlatBonus?: Partial<Record<DamageType, number>>;
+  };
   addRivenStack(n = 1): void {
     if (n <= 0 || this.dead) return;
     this.rivenStacks = Math.min(12, this.rivenStacks + n);
@@ -3732,6 +3781,7 @@ export class Actor {
     if (maxPoise > 0 && (this.poiseBroken || this.poise <= maxPoise * 0.35)) mask |= COND_BIT.lowPoise;
     if (this.casting?.mode === 'guard') mask |= COND_BIT.guarding;
     if (this.casting?.mode === 'channel') mask |= COND_BIT.channeling;
+    if (this.mountId !== undefined) mask |= COND_BIT.mounted;
     if (this.ward > 0.5) mask |= COND_BIT.hasWard;
     if (this.endurance > 0.5) mask |= COND_BIT.hasEndurance;
     // The break-bar stands: "while poised" mods hold (lapse on the break).
@@ -4259,9 +4309,6 @@ export class Actor {
         if (buff.expiries.length === 0) {
           this.buffs.delete(id);
           this.syncBuffSource(id);
-          if (!/^(golem_|skel_|swarm_symbiosis_veil|totem_grounded_ward|beast_stance_boon|radiant_standard|desperate_clarity|juggernaut_momentum|oppressive_presence|cornered_frenzy)/.test(id)) {
-            this.buffExpiredSince = true;
-          }
         } else if (moved) {
           buff.stacks = buff.expiries.length;
           buff.remaining = Math.max(...buff.expiries);
@@ -4275,9 +4322,6 @@ export class Actor {
       if (buff.remaining <= 0) {
         this.buffs.delete(id);
         this.syncBuffSource(id);
-        if (!/^(golem_|skel_|swarm_symbiosis_veil|totem_grounded_ward|beast_stance_boon|radiant_standard|desperate_clarity|juggernaut_momentum|oppressive_presence|cornered_frenzy)/.test(id)) {
-          this.buffExpiredSince = true;
-        }
       }
     }
 
@@ -4301,7 +4345,7 @@ export class Actor {
       } else s.remaining -= statusDt;
       if (s.dps > 0) {
         const sdef = STATUS_DEFS[s.id];
-        const key = sdef?.dotType ?? (s.rupture ? sdef?.armedTickType : undefined) ?? 'untyped';
+        const key = sdef?.dotType ?? 'untyped';
         // DPS CURVES (Curse-of-Agony ramps, dying tapers): the tick scales
         // 0→2 or 2→0 across the status's span — same flat total either way.
         let curve = 1;
@@ -4586,18 +4630,12 @@ export class Actor {
         }
       }
       const rawToEs = Math.max(0, this.sheet.get('lifeRegenToEs'));
-      const rawToWard = Math.max(0, this.sheet.get('lifeRegenToWard'));
       const divToEs = Math.min(1, rawToEs);
-      const divToWard = Math.min(Math.max(0, 1 - divToEs), rawToWard);
       // Life fills only to the CEILING (overdrive debt borrows from the
       // top) — and regeneration is HEALING: seared wounds slow it too.
       // Beyond 100% lifeRegenToEs (e.g., Soul Battery + Covenant of Recovery),
       // life stops receiving regen while ES scales above 100% cleanly!
-      this.healBy(regen * (1 - divToEs - divToWard) * dt, true);
-      if (rawToWard > 0 && regen > 0) {
-        const wGain = regen * rawToWard * dt;
-        if (wGain > 0 && this.ward < maxLife) this.gainWard(Math.min(wGain, maxLife - this.ward));
-      }
+      this.healBy(regen * (1 - divToEs) * dt, true);
       this.mana = Math.min(maxMana, this.mana + manaRegen * dt);
 
       // OVERDRIVE repayment: each lane melts its debt once the breather
@@ -4832,7 +4870,7 @@ export class Actor {
     // Flat adders (Mana Feeder's teeth on cheap skills) and pool-scaled
     // costs (Archmage: ceil(pct × max)) join the BASE, so the multiplier
     // and lane conversion below apply to everything uniformly.
-    const cs = inst.def.costScaling;
+    const cs = instanceCostScaling(inst);
     // THE POOL-PRICING LEVER (costScaling.pricedFrom — 2026-08-10, the
     // user's call): the pct-MAX lanes bill the RAW maxima BY DEFAULT, and
     // the asymmetry with lifePctCur's current-life read below is chosen,
@@ -5028,15 +5066,21 @@ export class Actor {
     return this.unmetGate(inst) === null;
   }
 
+  /** Resolved GaugeSpec for `inst` (native `SkillDef.gauge` or socketed
+   *  `SupportDef.ultimateGauge`, expanded by `ultGaugeOverflow` when present). */
+  gaugeSpecOf(inst: SkillInstance): GaugeSpec | undefined {
+    return inst.def.gauge;
+  }
+
   /** THE GAUGE FABRIC's effective terms for one instance — the three
    *  investment stats (gaugeNeed / gaugeGain / gaugeLockout) folded with the
    *  skill's own tag context, so "less Ultimate gauge required" is one
    *  ordinary tag-scoped modifier. Null for skills wearing no gauge. */
   gaugeEff(inst: SkillInstance): GaugeEff | null {
-    const spec = inst.def.gauge;
-    if (!spec) return null;
     const tags = skillContextTags(inst);
     const extra = instanceMods(inst);
+    const spec = inst.def.gauge;
+    if (!spec) return null;
     return gaugeEffOf(spec,
       this.sheet.get('gaugeNeed', tags, extra),
       this.sheet.get('gaugeGain', tags, extra),
@@ -5247,7 +5291,7 @@ export class Actor {
     }
     // Pool skills gate on their bank (toggling a live vent OFF is always
     // allowed — you can stop leaking whenever).
-    const pl = inst.def.pool;
+    const pl = instancePool(inst);
     if (pl && !this.venting.has(pl.id) && (this.pools.get(pl.id) ?? 0) < (pl.min ?? 1)) {
       return false;
     }
@@ -5282,6 +5326,12 @@ export class Actor {
     }
     return true;
   }
+
+  dipolarFlip = false;
+
+  chordResolved = false;
+
+
 }
 
 /** The cast modes whose `held` means a STANCE is genuinely up. Plain,

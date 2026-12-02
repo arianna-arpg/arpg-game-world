@@ -26,10 +26,17 @@
 import { mod } from '../engine/stats';
 import type { SkillDef } from '../engine/skills';
 import type { MonsterDef } from './monsters';
+import { ULTIMATE_TREES } from './ultimateTrees';
+import { ULTIMATE_PASS1_FORMS, ULTIMATE_PASS1_SKILLS } from './ultimatesPass1';
+import { ULTIMATE_PASS2_SKILLS } from './ultimatesPass2';
+import { ULTIMATE_PASS3_FORMS, ULTIMATE_PASS3_SKILLS } from './ultimatesPass3';
+import { ULTIMATE_PASS4_SKILLS } from './ultimatesPass4';
+import { ULTIMATE_PASS5_FORMS, ULTIMATE_PASS5_SKILLS } from './ultimatesPass5';
 
 export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
 
   hundred_partings: {
+    tree: ULTIMATE_TREES.hundred_partings,
     id: 'hundred_partings', name: 'the Hundred Partings',
     description: 'Stop time for 1.5 seconds for everything except yourself while unleashing a'
       + ' storm of 14 dimensional cuts across enemies near your target area, dealing physical'
@@ -61,6 +68,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
   },
 
   hollow_star: {
+    tree: ULTIMATE_TREES.hollow_star,
     id: 'hollow_star', name: 'Hollow Star',
     description: 'Conjure a collapsing star at the target point for 3 seconds that pulls nearby'
       + ' enemies toward its center while dealing chaos damage over time, then detonates in a'
@@ -104,6 +112,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
   },
 
   woken_hollow: {
+    tree: ULTIMATE_TREES.woken_hollow,
     id: 'woken_hollow', name: 'the Woken Hollow',
     description: 'Transform into the Woken Hollow for 14 seconds, gaining increased damage, cast'
       + ' speed, damage reduction, and the ability to cross pits and chasms. Activate again to'
@@ -204,6 +213,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
   },
 
   doom_bell: {
+    tree: ULTIMATE_TREES.doom_bell,
     id: 'doom_bell', name: 'Doom Bell',
     description: 'Unleash a wide physical shockwave around you that stuns and knocks back all'
       + ' enemies hit, dealing more damage for each enemy within range.',
@@ -225,6 +235,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
   },
 
   last_rites: {
+    tree: ULTIMATE_TREES.last_rites,
     id: 'last_rites', name: 'Last Rites',
     description: 'Usable only while below 50% life. Instantly heal for 40% of your maximum'
       + ' life, deal 35% more damage for 6 seconds, and trigger a physical shockwave after a'
@@ -259,6 +270,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
   },
 
   stormcrown: {
+    tree: ULTIMATE_TREES.stormcrown,
     id: 'stormcrown', name: 'Stormcrown',
     description: 'Call down 24 lightning bolts across the target area over 4 seconds, dealing'
       + ' lightning damage with a 60% chance to shock. Strikes hit all creatures in the area'
@@ -279,6 +291,7 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
   },
 
   hush_of_the_wake: {
+    tree: ULTIMATE_TREES.hush_of_the_wake,
     id: 'hush_of_the_wake', name: 'Hush of the Wake',
     description: 'Spend 5 Wisps (passively generated every 4 seconds while equipped) to heal'
       + ' for 20% of your maximum life, gain a 240-point absorb shield for 5 seconds, and gain'
@@ -585,6 +598,11 @@ export const ULTIMATE_SKILLS: Record<string, SkillDef> = {
     effects: [{ type: 'heal', pctMax: 0.33 }],
   },
 
+  ...ULTIMATE_PASS1_SKILLS,
+  ...ULTIMATE_PASS2_SKILLS,
+  ...ULTIMATE_PASS3_SKILLS,
+  ...ULTIMATE_PASS4_SKILLS,
+  ...ULTIMATE_PASS5_SKILLS,
 };
 
 // THE FORM BODIES — the Woken Hollow itself: a gold revenant minted at the
@@ -613,4 +631,7 @@ export const ULTIMATE_FORMS: Record<string, MonsterDef> = {
     levitates: true, // above the ground's opinion — pits and chasms concede
     noBestiary: true, noNemesis: true,
   },
+  ...ULTIMATE_PASS1_FORMS,
+  ...ULTIMATE_PASS3_FORMS,
+  ...ULTIMATE_PASS5_FORMS,
 };

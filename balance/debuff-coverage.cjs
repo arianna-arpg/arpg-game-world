@@ -2,6 +2,7 @@
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const reports = path.join(__dirname, 'reports');
 const inspections = {
+  '--identity': { module:'visual-identity-inspection', report:'visual-identity' },
   '--rush': { module:'rush-encounter-inspection', report:'stampeding-encounter' },
   '--sites': { module:'field-encounter-inspection', report:'field-encounters' },
   '--vitals': { module:'vital-hud-inspection', report:'vital-hud' },

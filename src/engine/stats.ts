@@ -118,6 +118,22 @@ export type SkillTag =
   // tag-filtered investment find every anchor and never socket into a
   // skill with no roster to grow.
   | 'throng'
+  // 'writ' marks autonomous binding/passing liturgical spell-writs (SkillDef.writ —
+  // engine/writs.ts) and Revoke Writ — folded on at registry load for every
+  // SkillDef.writ bearer so writ-scoped inscriptions, affixes, and passives gate cleanly.
+  | 'writ'
+  // 'optic' marks catoptric/dioptric Optical Apparatuses (SkillDef.optic — engine/optics.ts),
+  // signature optical rays/lances, and Focal Convergence.
+  | 'optic'
+  // 'armature' marks articulated crux-wired Armature figures (SkillDef.armature — engine/armatures.ts)
+  // and choreography commands (Reel the Strings, Crux Pirouette, Curtain Transposition).
+  | 'armature'
+  // 'telluric' marks dipolar magnetism & mass-collision arts (SkillDef.telluric — engine/telluric.ts),
+  // Lodestar Terrellas, Ferric Annulus haloes, and Great Declination field commands.
+  | 'telluric'
+  // 'caparison' marks player cavalry steeds, howdah-colossi, couched lance tilts,
+  // stirrup cleaves, mobile horse-archery volleys, and cantle vaults (engine/caparisons.ts).
+  | 'caparison'
   | 'physical' | 'fire' | 'cold' | 'lightning' | 'chaos'
   // THE VICTIM SCOPE (engine/victim.ts — the talent fabric, docs in
   // docs/engine/talents.md): 'vs:<condition>' tags describe WHO a hit is
@@ -272,7 +288,10 @@ export type ConditionId =
   // A landed damaging blow while it holds SPENDS the stride at the end of
   // its frame — "after walking N units, your next blow…" as a condition
   // ordinary modifiers read with `when`.
-  | 'strided';
+  | 'strided'
+  // REINS OF THE CAPARISON (engine/caparisons.ts): true while this actor rides
+  // any steed or howdah saddle (Actor.mountId !== undefined).
+  | 'mounted';
 
 /** EVERY ConditionId, in the actor's BIT ORDER (Actor.refreshConditions
  *  folds bit i ⇔ CONDITION_IDS[i]). One list, declared beside the union,
@@ -289,7 +308,7 @@ export const CONDITION_IDS: readonly ConditionId[] = [
   'recentlyHurt', 'notHurtRecently',
   'recentlyBlocked', 'recentlyEvaded',
   'recentlyMoved', 'recentlyHealed',
-  'strided',
+  'strided', 'mounted',
 ];
 
 /** Bit i ⇔ CONDITION_IDS[i] (shared by Actor.refreshConditions and StatSheet). */
@@ -1528,6 +1547,52 @@ export const STAT_DEFS: Record<string, StatDef> = {
   pulseCount:     { label: 'Additional Pulses', base: 0 },
   /** Extra strikes for storm skills (applies to min and max of the range). */
   stormCount:     { label: 'Additional Storm Strikes', base: 0 },
+  /** Additional active Writs a caster may maintain simultaneously. */
+  writMaxCount:   { label: 'Additional Active Writs', base: 0 },
+  /** Additional Writs from the same caster that may bind onto a single enemy. */
+  writPerTarget:  { label: 'Additional Writs per Enemy', base: 0, min: 0 },
+  /** Multiplier on Writ ground-binding and host-death passage search radii. */
+  writBindRange:  { label: 'Writ Binding Range', base: 1, min: 0.25 },
+  /** Multiplier on Writ toll frequency alongside castSpeed. */
+  writTickRate:   { label: 'Writ Toll Frequency', base: 1, min: 0.2 },
+  /** Bonus damage dealt by a Writ directly to the host it is bound onto. */
+  writHostDamage: { label: 'Damage to Writ-Bound Host', base: 0, percent: true },
+  /** Damage fraction unleashed in an AoE burst whenever a Writ passes hosts or is revoked. */
+  writSurgeDamage:{ label: 'Writ Passage & Revocation Burst', base: 0, min: 0, percent: true },
+  /** Ground drift speed (units/s) at which unbound Writs creep toward nearby enemies. */
+  writSeekSpeed:  { label: 'Unbound Writ Drift Speed', base: 0, min: 0 },
+  /** Multiplier on beams, projectiles, and glints reflected, split, or focused by Optical Apparatuses. */
+  opticGain:        { label: 'Optical Amplification', base: 1, min: 0.2, percent: true },
+  /** Additional distinct Optical Apparatuses a single beam or projectile can bounce across. */
+  opticBounceCount: { label: 'Additional Optical Bounces', base: 0, min: 0, max: 6 },
+  /** Additional dispersed rays or bolts emitted whenever an Optical Apparatus refracts light. */
+  opticSplitCount:  { label: 'Additional Refracted Rays', base: 0, min: 0, max: 4 },
+  /** Multiplier on placement reach, capture aperture, auto-aim reach, and outgoing optical beam/flight range. */
+  opticRange:       { label: 'Optical Reach & Capture', base: 1, min: 0.25, percent: true },
+  /** AoE flare damage fraction unleashed around an Optical Apparatus whenever it reflects, splits, or focuses. */
+  opticFlareDamage: { label: 'Optical Aperture Flare Damage', base: 0, min: 0, percent: true },
+  /** Multiplier on Armature arrivals, glide-sweeps, choreography bursts, and direct casts relayed from an Armature. */
+  armatureGain:     { label: 'Armature Projection', base: 1, min: 0.2, percent: true },
+  /** Additional active Armatures a crux-caster can sustain simultaneously on the strings. */
+  armatureMaxCount: { label: 'Additional Active Armatures', base: 0, min: 0, max: 4 },
+  /** Multiplier on Armature placement reach, glide-sweep range, and maximum tether leash span. */
+  armatureRange:    { label: 'Catenary Span', base: 1, min: 0.25, percent: true },
+  /** Multiplier on razor/galvanic Catenary Wire-Shear damage along the wire linking caster and Armature. */
+  catenaryDamage:   { label: 'Catenary Wire Tension', base: 1, min: 0, percent: true },
+  /** > 0: socketed offensive arts originate directly from your active Armature's position instead of your hands. */
+  armatureOrigin:   { label: 'Ventriloquist Projection', base: 0, min: 0 },
+  /** Multiplier on Flux Collapses, Bipolar Clashes, Declination Shockwaves, Terrella pulses, and Ferric Annulus splinters. */
+  telluricGain:     { label: 'Telluric Field Magnitude', base: 1, min: 0.2, percent: true },
+  /** Multiplier on Boreal/Austral attraction & repulsion push impulses, Terrella wells, and Telluric command launches. */
+  telluricForce:    { label: 'Magnetic Impulse', base: 1, min: 0.2, percent: true },
+  /** Multiplier on Boreal/Austral interaction span, Terrella field radius, and Telluric command reach. */
+  telluricRange:    { label: 'Telluric Field Span', base: 1, min: 0.25, percent: true },
+  /** Multiplier on arc-discharge damage when opposite poles slam into a Bipolar Clash or flip in a Flux Collapse. */
+  fluxDischarge:    { label: 'Bipolar Flux Discharge', base: 1, min: 0, percent: true },
+  /** Additional active Lodestar Terrella spheres a telluric weaver can sustain simultaneously. */
+  telluricMaxPoles: { label: 'Additional Active Terrellas', base: 0, min: 0, max: 4 },
+  /** Chance (0..1) on landed hit to stamp alternating Boreal (+) and Austral (−) Telluric Poles onto struck enemies. */
+  dipolarOnHit:     { label: 'Dipolar Imprint Chance', base: 0, min: 0, max: 1, percent: true },
   /** FRACTION of a storm's strikes released at once, up front; the rest
    *  keep the cadence (1 = the whole storm lands immediately — the old
    *  flag; 0.5 = an opening crash, then the drumming). */
@@ -2192,6 +2257,20 @@ export const STAT_DEFS: Record<string, StatDef> = {
   vitalOverboil:        { label: 'Vital Overboil Steam Pulse', base: 0, min: 0, max: 2.50, percent: true },
   /** Retinue Command-Surge: cooldown casts (>=2.5s CD, 3s ICD) rally minions, warp stragglers to your side, and grant +20% haste & 15% Ward. */
   retinueCommandSurge:  { label: 'Retinue Command Rally', base: 0, min: 0, max: 2.50, percent: true },
+
+  // --- Track A Pillar #5: Reins of the Caparison (engine/caparisons.ts) ---
+  /** Multiplicative potency scalar for Caparison steed jaws/furnaces, gallop tramples, synchronized hoof slams, and Cantle Vault impacts. */
+  caparisonGain:        { label: 'Caparison Magnitude', base: 1, min: 0.2, percent: true },
+  /** Bonus fraction of incoming rider Life wounds intercepted by an active Caparison steed's barding. */
+  bardingIntercept:     { label: 'Barding Guard Share', base: 0, min: 0, max: 0.55, percent: true },
+  /** Knockback and trample impulse scalar for cavalry charges, gallop tramples, and vault shockwaves. */
+  trampleForce:         { label: 'Trample & Tilt Impulse', base: 1, min: 0.2, percent: true },
+  /** Movement speed multiplier applied to player-bridled Caparison steeds while their owner holds the saddle. */
+  saddleStride:         { label: 'Bridled Gallop Speed', base: 1, min: 0.4, percent: true },
+  /** Reduction to Unhorsed daze duration and bail-out Ward scaling when dismounting or having a steed slain underneath you. */
+  stirrupPoise:         { label: 'Stirrup Seat-Fastness', base: 0, min: 0, max: 0.85, percent: true },
+  /** Minimum movement-speed floor preserved while casting skills from a Caparison saddle. */
+  saddleCastMobility:   { label: 'Saddleborne Poise', base: 0, min: 0, max: 1, percent: true },
 };
 
 // Source-typed extra damage: gainAs_<from>_<to> = fraction of pre-conversion
@@ -2301,7 +2380,7 @@ for (const coreTag of [
   'mirage', 'clone', 'sweep', 'overdrive', 'overcharge', 'heal',
   'persistent', 'javelin', 'chrono', 'ultimate', 'fissure', 'pulse',
   'flask', 'munition', 'reload', 'song', 'companion', 'grab', 'throw',
-  'mimic',
+  'mimic', 'writ', 'optic', 'armature', 'telluric', 'caparison',
 ] as const) {
   TAG_SLOTS[coreTag] = nextTagSlot++;
 }

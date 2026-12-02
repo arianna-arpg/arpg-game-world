@@ -117,6 +117,8 @@ export const PASSIVE_STAT_SYMBOLS: Readonly<Record<string,PassiveSymbol>> = Obje
   ...rows('wind','guile','windburnPower'),
   ...rows('shroud','guile','phaseStasisPower smokeVeilPower'),
   ...rows('prism','arcana','prismSinglePenalty constructRefract elemDestabPower omniElemCascade'),
+  ...rows('prism','devices','opticGain opticBounceCount opticSplitCount opticRange opticFlareDamage'),
+  ...rows('scoreScroll','arcana','writMaxCount writPerTarget writBindRange writTickRate writHostDamage writSurgeDamage writSeekSpeed'),
   ...rows('portal','arcana','residualImprint'),
   // Passes 20-23 & Bespoke Specialization symbols
   ...rows('blood','life','lifeCostToPhys dropLifeRegenBurst'),
@@ -198,6 +200,19 @@ export const PASSIVE_STAT_SYMBOLS: Readonly<Record<string,PassiveSymbol>> = Obje
   ...rows('ghost','host','chargeCap_soul'), ...rows('spiral','arcana','chargeCap_gyre'),
   ...rows('capacitor','lightning','chargeCap_static'), ...rows('roundFlask','life','chargeCap_flask_life'),
   ...rows('wingFlask','life','pourPower_surge'), ...rows('longFlask','life','pourPower_settle'),
+  ...rows('figure','devices','armatureGain armatureMaxCount'),
+  ...rows('web','devices','armatureRange catenaryDamage'),
+  ...rows('masks','arcana','armatureOrigin'),
+  ...rows('orb','devices','telluricGain telluricMaxPoles telluricRange'),
+  ...rows('capacitor','lightning','fluxDischarge dipolarOnHit'),
+  ...rows('maul','impact','telluricForce'),
+  ...rows('snowflake','cold','apply_boreal_pole'),
+  ...rows('lightning','lightning','apply_austral_pole'),
+  ...rows('horse','chorus','caparisonGain'),
+  ...rows('plate','bastion','bardingIntercept'),
+  ...rows('buckler','bastion','stirrupPoise'),
+  ...rows('boot','guile','saddleStride saddleCastMobility'),
+  ...rows('horns','impact','trampleForce apply_hoof_trampled'),
 ]);
 export const PASSIVE_TAG_SYMBOLS: Readonly<Record<string,PassiveSymbol>> = {
   fire:{icon:'flame',theme:'fire'},cold:{icon:'snowflake',theme:'cold'},lightning:{icon:'lightning',theme:'lightning'},chaos:{icon:'void',theme:'entropy'},
@@ -206,6 +221,9 @@ export const PASSIVE_TAG_SYMBOLS: Readonly<Record<string,PassiveSymbol>> = {
   totem:{icon:'totem',theme:'devices'},trap:{icon:'trap',theme:'devices'},mine:{icon:'bomb',theme:'devices'},storm:{icon:'cloud',theme:'lightning'},conjure:{icon:'orb',theme:'arcana'},
   fissure:{icon:'fault',theme:'impact'},pulse:{icon:'echo',theme:'arcana'},javelin:{icon:'spear',theme:'ranged'},aura:{icon:'halo',theme:'chorus'},buff:{icon:'note',theme:'chorus'},
   corpse:{icon:'coffin',theme:'host'},throw:{icon:'dart',theme:'ranged'},channel:{icon:'spiral',theme:'arcana'},
+  writ:{icon:'scoreScroll',theme:'arcana'},'vs:writBound':{icon:'gavel',theme:'arcana'},optic:{icon:'prism',theme:'devices'},armature:{icon:'figure',theme:'devices'},
+  telluric:{icon:'capacitor',theme:'devices'},'vs:poleStamped':{icon:'capacitor',theme:'lightning'},'vs:boreal_pole':{icon:'snowflake',theme:'cold'},'vs:austral_pole':{icon:'lightning',theme:'lightning'},
+  caparison:{icon:'horse',theme:'chorus'},'vs:trampled':{icon:'horns',theme:'impact'},'vs:hoof_trampled':{icon:'horns',theme:'impact'},
   'vs:poiseBroken':{icon:'brokenShield',theme:'impact'},'vs:lowLife':{icon:'guillotine',theme:'impact'},
   'vs:bleed':{icon:'wound',theme:'entropy'},'vs:poison':{icon:'venom',theme:'entropy'},'vs:chill':{icon:'icicle',theme:'cold'},
   'vs:behind':{icon:'dagger',theme:'guile'},'vs:unaware':{icon:'hood',theme:'guile'},
@@ -263,6 +281,7 @@ const conditionIcons: Readonly<Record<string,IconSubject>> = {
   lowLife:'wound',recentlyHurt:'wound',recentlyHealed:'heart',notHurtRecently:'dome',
   comboVaried:'tuningFork',comboRepeated:'echo',poised:'pillar',poiseBroken:'brokenShield',
   fullEs:'crystal',lowEs:'crystal',hasEs:'crystal',esRecharging:'shoreWard',hasWard:'shield',hasEndurance:'shell',lowMana:'chalice',
+  mounted:'horse',
 };
 /** The engine's gauge names describe what powers an otherwise generic damage grant. */
 export const PASSIVE_GAUGE_SYMBOLS: Readonly<Record<string, PassiveSymbol>> = {

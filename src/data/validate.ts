@@ -36,7 +36,7 @@ import { kitKeepChoice } from '../engine/intent'; // who wears the stance tells
 import { SUPPORTS } from './supports';
 import { spawnVeinOf } from '../engine/supportbase';
 import {
-  TRIGGER_CFG, CREW_CFG, DEFAULT_RELOAD_SKILL, crewSkillsServed, makeSkillInstance, summonCrewOf, instanceDelivery, impactTreeOverrideErrors, treeAuraOverrideErrors, CONSTRUCT_TREE_KEYS, GROUND_TREE_KEYS,
+  TRIGGER_CFG, CREW_CFG, DEFAULT_RELOAD_SKILL, crewSkillsServed, makeSkillInstance, summonCrewOf, instanceDelivery, impactTreeOverrideErrors, treeAuraOverrideErrors, CONSTRUCT_TREE_KEYS, GROUND_TREE_KEYS, STORM_TREE_KEYS, CAROM_TREE_KEYS, DASH_TREE_KEYS, PROJECTILE_TREE_KEYS, BLINK_TREE_KEYS, CONE_TREE_KEYS,
   supportFits, supportFitsInst, treeNodeOf, validTreeNodes, bandPointsAt, MAX_SKILL_LEVEL,
   type Delivery, type SkillDef, type SkillInstance, type SupportDef, type ConduitSpec, AOE_SHAPE, BASH_CFG } from '../engine/skills';
 import { treeGraph, TREE_LAYOUT_CFG } from '../engine/skilltree'; // THE SKILL-TREE GRAPH — the fold the tree laws read
@@ -2665,6 +2665,11 @@ export function validateContent(): void {
       if (!Number.isInteger(c.every) || c.every < 2 || ![c.power, c.size].every(v => Number.isFinite(v) && v > 0)) warn('skill ' + s.id + ': invalid castSequence');
       for (const e of c.effects) if (e.type === 'status' && !STATUS_DEFS[e.status]) warn('skill ' + s.id + ': unknown castSequence status');
     }
+    for (const fu of [s.followUp, ...(s.followUps ?? [])]) {
+      if (fu && (!SKILLS[fu.skillId] || (fu.delay !== undefined && (!Number.isFinite(fu.delay) || fu.delay < 0)))) {
+        warn(`skill ${s.id}: invalid followUp '${fu.skillId}'`);
+      }
+    }
     for (const cid of s.comboChain?.skills ?? []) {
       if (!SKILLS[cid]) warn(`skill ${s.id}: combo step '${cid}' is not a catalog skill`);
     }
@@ -3417,9 +3422,9 @@ export function validateContent(): void {
   // validatePassiveChoices warn-degrade idiom). Monster tree PINS resolve
   // against the kit's own defs.
   {
-    const OVER_KEYS = new Set(['arcDeg', 'spreadDeg', 'channel', 'summon', 'tags', 'chargeCost', 'ground', 'castCycle', 'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation']);
+    const OVER_KEYS = new Set(['arcDeg', 'spreadDeg', 'channel', 'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand', 'telluric', 'telluricCommand', 'caparison', 'caparisonCommand', 'summon', 'tags', 'chargeCost', 'ground', 'storm', 'carom', 'dash', 'projectile', 'blink', 'cone', 'chargeUp', 'weaveRunes', 'shedRemnants', 'contagion', 'discharge', 'guard', 'comboChain', 'auraDelivery', 'shatterStatus', 'followUp', 'gate', 'costScaling', 'chrono', 'fuse', 'empower', 'pool', 'overcharge', 'amalgam', 'shapeshift', 'ironWard', 'litePour', 'rupture', 'spawnCorpse', 'detonateMinions', 'conjure', 'vent', 'grabThrow', 'poiseReap', 'castCycle', 'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation']);
     const SUMMON_KEYS = new Set(['frame', 'arts', 'cohort', 'count', 'maxActive', 'capacityMultiple', 'duration', 'replenish', 'monsterId', 'pool', 'selectPool', 'crewSkills', 'crewAuras', 'crewMods', 'escort', 'shell', 'crewRules', 'crewInherit', 'crewOnDeath', 'devour', 'placeAt', 'strikeRelease', 'channelFormation', 'channelFormationRelease']);
-    const OVER_CHANNEL_KEYS = new Set(['ramp', 'rampMove']);
+    const OVER_CHANNEL_KEYS = new Set(['ramp', 'rampAoe', 'rampMove', 'move', 'moveFactor', 'turnRate', 'interval', 'maxHold', 'persist', 'brim', 'release']);
     const KINDS = new Set(['minor', 'major', 'keystone']);
     const budget = bandPointsAt(MAX_SKILL_LEVEL);
     for (const def of Object.values(SKILLS)) {
@@ -3525,12 +3530,70 @@ export function validateContent(): void {
           if (def.delivery.type !== 'ground') warn(`${at}/${n.id}: ground override requires ground delivery`);
           for (const k of Object.keys(n.over.ground)) if (!(GROUND_TREE_KEYS as readonly string[]).includes(k)) warn(`${at}/${n.id}: unknown ground.${k}`);
           if (n.over.ground.follow !== undefined && n.over.ground.follow !== true) warn(`${at}/${n.id}: ground.follow must be true`);
+          for (const gk of ['radius', 'lingerDuration', 'tickInterval', 'pull', 'pullRadius'] as const) {
+            const gv = n.over.ground[gk];
+            if (gv !== undefined && (!Number.isFinite(gv) || gv < 0)) warn(`${at}/${n.id}: invalid ground.${gk}`);
+          }
           for (const [key, mods] of Object.entries(n.over.ground.domain ?? {})) {
             if (key === 'stackGroup' && typeof mods === 'string' && mods.length) continue;
+            if (key === 'law' && mods && typeof mods === 'object' && !Array.isArray(mods)) continue;
             if (!Array.isArray(mods)) { warn(at + '/' + n.id + ': invalid ground.domain.' + key); continue; }
             if (!['allyMods', 'enemyMods', 'minionMods'].includes(key)) warn(`${at}/${n.id}: unknown ground.domain.${key}`);
             for (const m of mods) if (!STAT_DEFS[m.stat] || !Number.isFinite(m.value)) warn(`${at}/${n.id}: invalid ground.domain modifier`);
           }
+        }
+        if (n.over?.storm) {
+          if (def.delivery.type !== 'storm') warn(`${at}/${n.id}: storm override requires storm delivery`);
+          for (const k of Object.keys(n.over.storm)) if (!(STORM_TREE_KEYS as readonly string[]).includes(k)) warn(`${at}/${n.id}: unknown storm.${k}`);
+        }
+        if (n.over?.carom) {
+          if (def.delivery.type !== 'carom') warn(`${at}/${n.id}: carom override requires carom delivery`);
+          for (const k of Object.keys(n.over.carom)) if (!(CAROM_TREE_KEYS as readonly string[]).includes(k)) warn(`${at}/${n.id}: unknown carom.${k}`);
+          if (n.over.carom.status && !STATUS_DEFS[n.over.carom.status]) warn(`${at}/${n.id}: carom.status names unknown status '${n.over.carom.status}'`);
+        }
+        if (n.over?.dash) {
+          if (def.delivery.type !== 'dash') warn(`${at}/${n.id}: dash override requires dash delivery`);
+          for (const k of Object.keys(n.over.dash)) if (!(DASH_TREE_KEYS as readonly string[]).includes(k)) warn(`${at}/${n.id}: unknown dash.${k}`);
+        }
+        if (n.over?.guard) {
+          if (!def.guard) warn(`${at}/${n.id}: guard override requires native guard spec`);
+          if (n.over.guard.pulse && !SKILLS[n.over.guard.pulse.skillId]) warn(`${at}/${n.id}: guard.pulse names unknown skill`);
+        }
+        if (n.over?.comboChain) {
+          if (!n.over.comboChain.skills.length || n.over.comboChain.skills.some(sid => !SKILLS[sid])) warn(`${at}/${n.id}: comboChain names unknown skill`);
+        }
+        if (n.over?.auraDelivery) {
+          if (def.delivery.type !== 'aura') warn(`${at}/${n.id}: auraDelivery override requires aura delivery`);
+          if (n.over.auraDelivery.onDeactivate && !SKILLS[n.over.auraDelivery.onDeactivate.skillId]) warn(`${at}/${n.id}: auraDelivery.onDeactivate names unknown skill`);
+        }
+        if (n.over?.shatterStatus) {
+          if (!n.over.shatterStatus.statuses.length || n.over.shatterStatus.statuses.some(st => !STATUS_DEFS[st])) warn(`${at}/${n.id}: shatterStatus names unknown status`);
+        }
+        if (n.over?.followUp && (!SKILLS[n.over.followUp.skillId] || (n.over.followUp.delay !== undefined && (!Number.isFinite(n.over.followUp.delay) || n.over.followUp.delay < 0)))) {
+          warn(`${at}/${n.id}: invalid over.followUp`);
+        }
+        if (n.over?.shapeshift?.form && !MONSTERS[n.over.shapeshift.form]) {
+          warn(`${at}/${n.id}: over.shapeshift names unknown monster '${n.over.shapeshift.form}'`);
+        }
+        if (n.over?.amalgam?.monsterId && !MONSTERS[n.over.amalgam.monsterId]) {
+          warn(`${at}/${n.id}: over.amalgam names unknown monster '${n.over.amalgam.monsterId}'`);
+        }
+        if (n.over?.litePour?.monsterId && !MONSTERS[n.over.litePour.monsterId]?.lite) {
+          warn(`${at}/${n.id}: over.litePour names non-lite monster '${n.over.litePour.monsterId}'`);
+        }
+        if (n.over?.spawnCorpse?.monsterId && !MONSTERS[n.over.spawnCorpse.monsterId]) {
+          warn(`${at}/${n.id}: over.spawnCorpse names unknown monster '${n.over.spawnCorpse.monsterId}'`);
+        }
+        if (n.over?.vent && n.over.vent.bank && !FOG_BANKS[n.over.vent.bank]) {
+          warn(`${at}/${n.id}: over.vent names unknown fog bank '${n.over.vent.bank}'`);
+        }
+        if (n.over?.detonateMinions && n.over.detonateMinions.fraction !== undefined
+          && (!Number.isFinite(n.over.detonateMinions.fraction) || n.over.detonateMinions.fraction <= 0)) {
+          warn(`${at}/${n.id}: invalid over.detonateMinions.fraction`);
+        }
+        if (n.over?.grabThrow && n.over.grabThrow.impulse !== undefined
+          && (!Number.isFinite(n.over.grabThrow.impulse) || n.over.grabThrow.impulse <= 0)) {
+          warn(`${at}/${n.id}: invalid over.grabThrow.impulse`);
         }
         for (const error of impactTreeOverrideErrors(def, n)) warn(`${at}/${n.id}: ${error}`);
         for (const error of treeAuraOverrideErrors(def, n)) warn(`${at}/${n.id}: ${error}`);
@@ -3557,11 +3620,67 @@ export function validateContent(): void {
         const constructOver = n.over?.construct;
         if (constructOver) {
           if (def.delivery.type !== 'construct') warn(`${at}/${n.id}: construct override requires construct delivery`);
+          const numericConstructKeys = new Set(['range', 'duration', 'maxActive', 'life', 'placeRange', 'domeRadius', 'domeSlow', 'interval', 'wallSegments']);
           for (const [key, value] of Object.entries(constructOver)) {
             if (!(CONSTRUCT_TREE_KEYS as readonly string[]).includes(key)) warn(`${at}/${n.id}: unknown construct.${key}`);
-            if (key === 'castSkillId' ? !SKILLS[String(value)] : !Number.isFinite(value) || Number(value) <= 0) warn(`${at}/${n.id}: invalid construct.${key}`);
+            else if (key === 'castSkillId' && !SKILLS[String(value)]) warn(`${at}/${n.id}: invalid construct.${key}`);
+            else if (numericConstructKeys.has(key) && (!Number.isFinite(value) || Number(value) <= 0)) warn(`${at}/${n.id}: invalid construct.${key}`);
+            else if (key === 'domeMode' && !['dissolve', 'deflect', 'slow'].includes(String(value))) warn(`${at}/${n.id}: invalid construct.domeMode`);
+            else if (key === 'follows' && typeof value !== 'boolean') warn(`${at}/${n.id}: invalid construct.follows`);
+            else if (key === 'taunt' && value !== null && typeof value !== 'boolean') warn(`${at}/${n.id}: invalid construct.taunt`);
+            else if (key === 'echo') {
+              const ec = value as { mode?: string; duration?: number };
+              if (!ec || !['hover', 'mimic', 'strike'].includes(String(ec.mode)) || !Number.isFinite(ec.duration) || Number(ec.duration) <= 0) {
+                warn(`${at}/${n.id}: invalid construct.echo`);
+              }
+            }
           }
           if (constructOver.domeSlow !== undefined && constructOver.domeSlow > 1) warn(`${at}/${n.id}: domeSlow cannot exceed 1`);
+        }
+        if (n.over?.projectile) {
+          if (def.delivery.type !== 'projectile') warn(`${at}/${n.id}: projectile override requires projectile delivery`);
+          for (const key of Object.keys(n.over.projectile)) {
+            if (!(PROJECTILE_TREE_KEYS as readonly string[]).includes(key)) warn(`${at}/${n.id}: unknown projectile.${key}`);
+          }
+          const pOver = n.over.projectile;
+          if (pOver.sequel && !SKILLS[pOver.sequel.skillId]) warn(`${at}/${n.id}: invalid projectile.sequel.skillId`);
+          if (pOver.plantOnLand && pOver.plantOnLand.embed?.detonateSkillId && !SKILLS[pOver.plantOnLand.embed.detonateSkillId]) {
+            warn(`${at}/${n.id}: invalid projectile.plantOnLand.embed.detonateSkillId`);
+          }
+        }
+        if (n.over?.blink) {
+          if (def.delivery.type !== 'blink') warn(`${at}/${n.id}: blink override requires blink delivery`);
+          for (const key of Object.keys(n.over.blink)) {
+            if (!(BLINK_TREE_KEYS as readonly string[]).includes(key)) warn(`${at}/${n.id}: unknown blink.${key}`);
+          }
+        }
+        if (n.over?.cone) {
+          if (def.delivery.type !== 'cone') warn(`${at}/${n.id}: cone override requires cone delivery`);
+          for (const key of Object.keys(n.over.cone)) {
+            if (!(CONE_TREE_KEYS as readonly string[]).includes(key)) warn(`${at}/${n.id}: unknown cone.${key}`);
+          }
+        }
+        if (n.over?.chargeUp && !def.chargeUp) {
+          warn(`${at}/${n.id}: chargeUp override requires native chargeUp`);
+        }
+        if (n.over?.weaveRunes && !def.effects.some(fx => fx.type === 'weaveRunes')) {
+          warn(`${at}/${n.id}: weaveRunes override requires native weaveRunes effect`);
+        }
+        if (n.over?.shedRemnants && !def.effects.some(fx => fx.type === 'shedRemnants')) {
+          warn(`${at}/${n.id}: shedRemnants override requires native shedRemnants effect`);
+        }
+        if (n.over?.contagion) {
+          const ct = n.over.contagion;
+          if (!Number.isFinite(ct.chance) || ct.chance <= 0 || (ct.skillId && !SKILLS[ct.skillId])) {
+            warn(`${at}/${n.id}: invalid over.contagion`);
+          }
+        }
+        if (n.over?.discharge) {
+          const ds = n.over.discharge;
+          if ((ds.interval !== undefined && (!Number.isFinite(ds.interval) || ds.interval <= 0))
+            || (ds.range !== undefined && (!Number.isFinite(ds.range) || ds.range <= 0))) {
+            warn(`${at}/${n.id}: invalid over.discharge`);
+          }
         }
         if (n.over?.tags?.add?.some(t => n.over?.tags?.remove?.includes(t))) warn(`${at}/${n.id}: the same host tag is both added and removed`);
         const summonTree = n.over?.summon;
@@ -3597,6 +3716,66 @@ export function validateContent(): void {
         }
         if (n.over?.channel && !def.channel) {
           warn(`${at}/${n.id}: channel overrides on a channel-less skill — resolve inert`);
+        }
+        if (n.over?.writ && !def.writ) {
+          warn(`${at}/${n.id}: writ overrides on a writ-less skill — resolve inert`);
+        }
+        if (n.over?.writRevoke) {
+          if (!def.effects.some(fx => fx.type === 'writRevoke')) {
+            warn(`${at}/${n.id}: writRevoke override on a skill without writRevoke — resolves inert`);
+          }
+          const wr = n.over.writRevoke;
+          if (!Number.isFinite(wr.refreshFraction) || wr.refreshFraction < 0 || !Number.isFinite(wr.triggerPulse) || wr.triggerPulse < 0) {
+            warn(`${at}/${n.id}: invalid writRevoke override values`);
+          }
+        }
+        if (n.over?.optic && !def.optic) {
+          warn(`${at}/${n.id}: optic overrides on an optic-less skill — resolve inert`);
+        }
+        if (n.over?.opticConvergence) {
+          if (!def.effects.some(fx => fx.type === 'opticConvergence')) {
+            warn(`${at}/${n.id}: opticConvergence override on a skill without opticConvergence — resolves inert`);
+          }
+          const oc = n.over.opticConvergence;
+          if (!Number.isFinite(oc.range) || oc.range <= 0 || !Number.isFinite(oc.damageScale) || oc.damageScale <= 0 || !Number.isFinite(oc.focusRadius) || oc.focusRadius <= 0) {
+            warn(`${at}/${n.id}: invalid opticConvergence override values`);
+          }
+        }
+        if (n.over?.armature && !def.armature) {
+          warn(`${at}/${n.id}: armature overrides on an armature-less skill — resolve inert`);
+        }
+        if (n.over?.armatureCommand) {
+          if (!def.effects.some(fx => fx.type === 'armatureCommand')) {
+            warn(`${at}/${n.id}: armatureCommand override on a skill without armatureCommand — resolves inert`);
+          }
+          const ac = n.over.armatureCommand;
+          if (!Number.isFinite(ac.range) || ac.range <= 0 || !Number.isFinite(ac.damageScale) || ac.damageScale <= 0 || !Number.isFinite(ac.burstRadius) || ac.burstRadius <= 0) {
+            warn(`${at}/${n.id}: invalid armatureCommand override values`);
+          }
+        }
+        if (n.over?.telluric && !def.telluric) {
+          warn(`${at}/${n.id}: telluric overrides on a telluric-less skill — resolve inert`);
+        }
+        if (n.over?.telluricCommand) {
+          if (!def.effects.some(fx => fx.type === 'telluricCommand')) {
+            warn(`${at}/${n.id}: telluricCommand override on a skill without telluricCommand — resolves inert`);
+          }
+          const tc = n.over.telluricCommand;
+          if (!Number.isFinite(tc.range) || tc.range <= 0 || !Number.isFinite(tc.damageScale) || tc.damageScale <= 0 || !Number.isFinite(tc.burstRadius) || tc.burstRadius <= 0) {
+            warn(`${at}/${n.id}: invalid telluricCommand override values`);
+          }
+        }
+        if (n.over?.caparison && !def.caparison) {
+          warn(`${at}/${n.id}: caparison overrides on a caparison-less skill — resolve inert`);
+        }
+        if (n.over?.caparisonCommand) {
+          if (!def.effects.some(fx => fx.type === 'caparisonCommand')) {
+            warn(`${at}/${n.id}: caparisonCommand override on a skill without caparisonCommand — resolves inert`);
+          }
+          const cc = n.over.caparisonCommand;
+          if (!Number.isFinite(cc.range) || cc.range <= 0 || !Number.isFinite(cc.damageScale) || cc.damageScale <= 0 || !Number.isFinite(cc.burstRadius) || cc.burstRadius <= 0) {
+            warn(`${at}/${n.id}: invalid caparisonCommand override values`);
+          }
         }
         for (const m of n.mods ?? []) {
           if (!STAT_DEFS[m.stat]) warn(`${at}/${n.id}: mod references unknown stat '${m.stat}'`);

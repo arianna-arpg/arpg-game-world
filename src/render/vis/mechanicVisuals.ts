@@ -1,3 +1,5 @@
+import { fieldProfile } from "../../data/skillAreaVisuals";
+import { traceAoePath } from "./aoeTrace";
 import type { Vec2 } from '../../core/math';
 import { MECHANIC_BURSTS, MECHANIC_FIELDS, MECHANIC_LINKS, mechanicBurst, type MechanicBurst,
   type MechanicField, type MechanicLinkKind } from '../../data/mechanicVisuals';
@@ -5,6 +7,7 @@ import { registerEffectVoice } from './effectVoice';
 import { drawSkillBurst, drawSkillMark } from './skillBurstVoice';
 import { drawBuffMark } from './buffMantle';
 import {MECHANIC_MARKS, type MechanicMark} from '../../engine/mechanicMarks';
+import { drawPillarLink } from './pillarLinks';
 import { withAlpha } from './color';
 
 for (const key of Object.keys(MECHANIC_BURSTS) as MechanicBurst[]) {
@@ -76,6 +79,10 @@ export function drawMechanicLink(ctx: CanvasRenderingContext2D, kind: MechanicLi
   ctx.save(); ctx.translate(from.x, from.y); ctx.rotate(Math.atan2(dy, dx));
   ctx.globalAlpha *= Math.min(1, remaining * 4);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if ('form' in style) {
+    drawPillarLink(ctx, style.form, length, t, color);
+    ctx.restore(); return;
+  }
   ctx.beginPath(); ctx.moveTo(0,0);
   if (style.motion === 'bolt') {
     for (let i=1; i<=10; i++) ctx.lineTo(length*i/10, i===10 ? 0 : Math.sin(i*8.7+t*9)*amp);
@@ -120,18 +127,23 @@ export function drawMechanicField(ctx: CanvasRenderingContext2D, field: Mechanic
   if (!art || field.remain <= 0) return;
   const {x,y} = field.pos, offset = (field.layoutSeed ?? 0) % (Math.PI * 2);
   const phase = time * 2.8 + offset, beat = Math.sin(phase);
+  const color = field.color ?? art.color;
   ctx.save(); ctx.globalAlpha *= Math.min(1, field.remain * 4);
   if ('ground' in art && field.radius) {
     // Petals, cracks, notes and forks break up the footprint even between pulses.
-    ctx.fillStyle = withAlpha(art.color,.055); ctx.strokeStyle = withAlpha(art.color,.28);
-    ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x,y,field.radius,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    const material = (field.skillId && fieldProfile(field.skillId)?.motif) || art.ground;
+    ctx.save();
+    ctx.fillStyle = withAlpha(color,.055); ctx.strokeStyle = withAlpha(color,.28);
+    ctx.lineWidth = 1.5; ctx.beginPath(); traceAoePath(ctx,x,y,field.radius,field.shape,field.facing); ctx.fill(); ctx.stroke();
+    ctx.clip();
     for (let i=0;i<7;i++) {
       const angle = (i + .15*Math.sin(offset))*Math.PI*2/7;
       const distance = field.radius * (.65 + .11*Math.sin(phase+i));
       ctx.save(); ctx.translate(x+Math.cos(angle)*distance,y+Math.sin(angle)*distance); ctx.rotate(angle);
-      ctx.fillStyle = withAlpha(art.color,.32); drawSkillMark(ctx,art.ground,Math.min(10,field.radius*.1),.5); ctx.restore();
+      ctx.fillStyle = withAlpha(color,.32); drawSkillMark(ctx,material,Math.min(10,field.radius*.1),.5); ctx.restore();
     }
+    ctx.restore();
   }
-  drawBuffMark(ctx,{subject:art.subject,pose:'native',color:art.color},x,y-4-beat*2,art.size);
+  drawBuffMark(ctx,{subject:art.subject,pose:'native',color},x,y-4-beat*2,art.size);
   ctx.restore();
 }

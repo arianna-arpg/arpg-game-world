@@ -206,6 +206,101 @@ export const COMBO_RULES: Record<string, ComboRuleDef> = {
     effect: { type: 'cast', cast: { skillId: 'crab_snap', count: [1, 1], at: 'self' } },
   },
 
+  // CHANCERY CADENCE — the Bailiff's two-step: serving a Writ then calling
+  // Revoke Writ (or weaving two distinct Living Writs in succession) stamps
+  // the docket closed, accelerating toll cadence and swelling Writ damage.
+  chancery_cadence: {
+    id: 'chancery_cadence', name: 'Chancery Cadence', color: '#ffd966',
+    blurb: 'Using two different Writ arts in succession grants 20% increased Writ toll frequency and 25% increased Writ damage for 5 seconds, stacking up to 2 times.',
+    detail: 'Trigger: Use two different Writ arts within 6s (0.25s cooldown). Effect: Gain 20% increased Writ Toll Frequency and 25% increased Writ Damage for 5s, up to 2 stacks.',
+    vary: { n: 2, by: 'skill' },
+    gate: { anyTags: ['writ'] },
+    within: 6,
+    effect: {
+      type: 'buff', buff: {
+        type: 'buff', id: 'docket_closed', duration: 5, maxStacks: 2,
+        mods: [mod('writTickRate', 'increased', 0.2), mod('damage', 'increased', 0.25, ['writ'])],
+      },
+    },
+  },
+
+  catoptric_hall: {
+    id: 'catoptric_hall', name: 'Catoptric Hall', color: '#9ee8ff',
+    blurb: 'Two distinct Optic arts align your lenses — +18% Optical Magnification and +20% Optical Reach for 5s.',
+    detail: 'Trigger: Use two different Optic arts within 6s (0.25s cooldown). Effect: Gain 18% increased Optical Magnification, 20% increased Optical Reach, and 20% increased Optic Damage for 5s, up to 2 stacks.',
+    vary: { n: 2, by: 'skill' },
+    gate: { anyTags: ['optic'] },
+    within: 6,
+    effect: {
+      type: 'buff', buff: {
+        type: 'buff', id: 'speculum_alignment', duration: 5, maxStacks: 2,
+        mods: [
+          mod('opticGain', 'increased', 0.18),
+          mod('opticRange', 'increased', 0.2),
+          mod('damage', 'increased', 0.2, ['optic']),
+        ],
+      },
+    },
+  },
+
+  pas_de_deux: {
+    id: 'pas_de_deux', name: 'Pas de Deux', color: '#e6c89e',
+    blurb: 'Two distinct Armature arts pull the crux-wires taut — +18% Armature Projection and +20% Catenary Wire Tension for 5s.',
+    detail: 'Trigger: Use two different Armature arts within 6s (0.25s cooldown). Effect: Gain 18% increased Armature Projection, 20% increased Catenary Wire Tension, and 12% increased Cast & Attack Speed for 5s, up to 2 stacks.',
+    vary: { n: 2, by: 'skill' },
+    gate: { anyTags: ['armature'] },
+    within: 6,
+    effect: {
+      type: 'buff', buff: {
+        type: 'buff', id: 'taut_strings', duration: 5, maxStacks: 2,
+        mods: [
+          mod('armatureGain', 'increased', 0.18),
+          mod('catenaryDamage', 'increased', 0.2),
+          mod('castSpeed', 'increased', 0.12),
+          mod('attackSpeed', 'increased', 0.12),
+        ],
+      },
+    },
+  },
+
+  magnetic_reversal: {
+    id: 'magnetic_reversal', name: 'Magnetic Reversal', color: '#8ac4ff',
+    blurb: 'Two distinct Telluric arts close the spark-gap — +18% Telluric Field Magnitude and +22% Bipolar Flux Discharge for 5s.',
+    detail: 'Trigger: Use two different Telluric arts within 6s (0.25s cooldown). Effect: Gain 18% increased Telluric Field Magnitude, 22% increased Bipolar Flux Discharge, and 20% increased Magnetic Impulse for 5s, up to 2 stacks.',
+    vary: { n: 2, by: 'skill' },
+    gate: { anyTags: ['telluric'] },
+    within: 6,
+    effect: {
+      type: 'buff', buff: {
+        type: 'buff', id: 'meridian_surge', duration: 5, maxStacks: 2,
+        mods: [
+          mod('telluricGain', 'increased', 0.18),
+          mod('fluxDischarge', 'increased', 0.22),
+          mod('telluricForce', 'increased', 0.2),
+        ],
+      },
+    },
+  },
+
+  thundering_cavalcade: {
+    id: 'thundering_cavalcade', name: 'Thundering Cavalcade', color: '#e6b868',
+    blurb: 'Two distinct Caparison arts spur the charge — +18% Caparison Mastery, +20% Trample Force, and +14% Saddle Stride for 5s.',
+    detail: 'Trigger: Use two different Caparison arts within 6s (0.25s cooldown). Effect: Gain 18% increased Caparison Mastery, 20% increased Trample Force, and 14% increased Saddle Stride for 5s, up to 2 stacks.',
+    vary: { n: 2, by: 'skill' },
+    gate: { anyTags: ['caparison'] },
+    within: 6,
+    effect: {
+      type: 'buff', buff: {
+        type: 'buff', id: 'cavalcade_crest', duration: 5, maxStacks: 2,
+        mods: [
+          mod('caparisonGain', 'increased', 0.18),
+          mod('trampleForce', 'increased', 0.2),
+          mod('saddleStride', 'increased', 0.14),
+        ],
+      },
+    },
+  },
+
 };
 
 export const COMBO_LIST: ComboRuleDef[] = Object.values(COMBO_RULES);

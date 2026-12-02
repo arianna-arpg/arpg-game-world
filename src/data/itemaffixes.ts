@@ -391,7 +391,7 @@ const ADDED_AFFIXES: AffixDef[] = DAMAGE_TYPES.map(t => fam({
 const LANE_THEME: Record<string, string[]> = {
   melee: [MARTIAL], spell: [CASTER], projectile: [RANGER], minion: [SUMMONER],
   physical: [MARTIAL], fire: [CASTER], cold: [CASTER], lightning: [CASTER], chaos: [CASTER],
-  channel: [CASTER], construct: [SUMMONER], conjure: [CASTER], javelin: [MARTIAL, RANGER],
+  channel: [CASTER], construct: [SUMMONER], conjure: [CASTER], javelin: [MARTIAL, RANGER], writ: [CASTER], optic: [CASTER, RANGER], armature: [CASTER, MARTIAL, SUMMONER], telluric: [CASTER, MARTIAL], caparison: [MARTIAL, RANGER, SUMMONER],
 };
 const DAMAGE_LANES: { key: string; tag: SkillTag; name: string; weight?: number }[] = [
   { key: 'melee', tag: 'melee', name: 'Brutal' },
@@ -406,11 +406,16 @@ const DAMAGE_LANES: { key: string; tag: SkillTag; name: string; weight?: number 
   { key: 'chaos', tag: 'chaos', name: 'Baleful' },
   // The ARCHETYPE lanes — narrower tags, slightly leaner weights: every
   // registered delivery archetype gets a build-lane amplifier of its own
-  // (channelers, construct engineers, storm-callers, javelineers).
+  // (channelers, construct engineers, storm-callers, javelineers, scriveners).
   { key: 'channel', tag: 'channel', name: 'Torrential', weight: 55 },
   { key: 'construct', tag: 'construct', name: 'Artificed', weight: 55 },
   { key: 'conjure', tag: 'conjure', name: 'Stormcalling', weight: 55 },
   { key: 'javelin', tag: 'javelin', name: 'Impaling', weight: 55 },
+  { key: 'writ', tag: 'writ', name: 'Liturgical', weight: 55 },
+  { key: 'optic', tag: 'optic', name: 'Catoptric', weight: 55 },
+  { key: 'armature', tag: 'armature', name: 'Articulated', weight: 55 },
+  { key: 'telluric', tag: 'telluric', name: 'Sideritic', weight: 55 },
+  { key: 'caparison', tag: 'caparison', name: 'Caparisoned', weight: 55 },
 ];
 const DAMAGE_AFFIXES: AffixDef[] = DAMAGE_LANES.map(l => fam({
   id: `dmg_${l.key}`, kind: 'prefix', themes: LANE_THEME[l.key],
@@ -714,6 +719,31 @@ export const RELIC_SUFFIXES: AffixDef[] = [
     stat: 'attackSpeed', modKind: 'increased', when: 'recentlyMoved',
     top: 0.12, baseTags: RELIC_TAGS, weight: 35,
   }),
+  fam({
+    id: 'relic_writ_cadence', kind: 'suffix', names: ['of the Bailiff', 'of Due Process'], themes: [CASTER],
+    lines: [{ stat: 'writTickRate', kind: 'increased' }, { stat: 'writHostDamage', kind: 'increased', sharedRoll: true }],
+    top: [0.09, 0.12], baseTags: RELIC_TAGS, weight: 28,
+  }),
+  fam({
+    id: 'relic_optic_glare', kind: 'suffix', names: ['of the Speculum', 'of Collimation'], themes: [CASTER, RANGER],
+    lines: [{ stat: 'opticGain', kind: 'increased' }, { stat: 'opticRange', kind: 'increased', sharedRoll: true }],
+    top: [0.1, 0.14], baseTags: RELIC_TAGS, weight: 28,
+  }),
+  fam({
+    id: 'relic_armature_wire', kind: 'suffix', names: ['of the Marionette', 'of Taut Wire'], themes: [CASTER, MARTIAL, SUMMONER],
+    lines: [{ stat: 'armatureGain', kind: 'increased' }, { stat: 'catenaryDamage', kind: 'increased', sharedRoll: true }],
+    top: [0.1, 0.16], baseTags: RELIC_TAGS, weight: 28,
+  }),
+  fam({
+    id: 'relic_telluric_flux', kind: 'suffix', names: ['of the Lodestar', 'of Coercion'], themes: [CASTER, MARTIAL],
+    lines: [{ stat: 'telluricGain', kind: 'increased' }, { stat: 'fluxDischarge', kind: 'increased', sharedRoll: true }],
+    top: [0.1, 0.15], baseTags: RELIC_TAGS, weight: 28,
+  }),
+  fam({
+    id: 'relic_caparison_barding', kind: 'suffix', names: ['of the Peytral', 'of the Outrider'], themes: [MARTIAL, RANGER, SUMMONER],
+    lines: [{ stat: 'caparisonGain', kind: 'increased' }, { stat: 'bardingIntercept', kind: 'flat', sharedRoll: true }],
+    top: [0.1, 0.08], baseTags: RELIC_TAGS, weight: 28,
+  }),
   ...AFFIX_EXPANSION.relicSuffixes,
   ...AFFIX_PASS2.relicSuffixes,
 ];
@@ -843,6 +873,54 @@ const PREFIXES: AffixDef[] = [
     names: ['of the Charnel Wagon', 'of the Second Body'],
     stat: 'corpseBatch', top: 1, floor: 1, count: 1, exquisite: false,
     baseTags: ['helmet', 'amulet', 'gloves'], weight: 25,
+  }),
+  // LIVING WRITS — toll cadence, binding reach, and executioner's bonus vs
+  // condemned bearers.
+  fam({
+    id: 'writ_cadence', kind: 'suffix', themes: [CASTER],
+    names: ['of Due Process', 'of the Bailiff', 'of the Docket'],
+    lines: [{ stat: 'writTickRate', kind: 'increased' }, { stat: 'writBindRange', kind: 'increased' }],
+    top: [0.16, 0.22], floor: 0.25, count: 3,
+    baseTags: ['amulet', 'ring', 'gloves'], weight: 36,
+  }),
+  fam({
+    id: 'writ_inquisition', kind: 'suffix', themes: [CASTER, MARTIAL],
+    names: ['of Summary Judgment', 'of Foreclosure'],
+    stat: 'damage', modKind: 'increased', tags: ['vs:writBound'],
+    top: 0.32, floor: 0.28, count: 3,
+    baseTags: ['amulet', 'ring', 'gloves', 'helmet'], weight: 30,
+  }),
+  // CATOPTRIC & DIOPTRIC OPTICS — lens/mirror magnification, aperture reach,
+  // Solar Flare discharge, and ambient glint tempo.
+  fam({
+    id: 'optic_collimation', kind: 'suffix', themes: [CASTER, RANGER],
+    names: ['of the Speculum', 'of Collimation', 'of Quicksilver'],
+    lines: [{ stat: 'opticGain', kind: 'increased' }, { stat: 'opticRange', kind: 'increased' }],
+    top: [0.18, 0.24], floor: 0.25, count: 3,
+    baseTags: ['amulet', 'ring', 'gloves', 'helmet'], weight: 34,
+  }),
+  fam({
+    id: 'optic_dispersion', kind: 'suffix', themes: [CASTER, SUMMONER],
+    names: ['of Crown-Flint', 'of the Observatory', 'of Solar Glare'],
+    lines: [{ stat: 'opticFlareDamage', kind: 'flat' }, { stat: 'constructCastRate', kind: 'increased' }],
+    top: [0.36, 0.16], floor: 0.28, count: 3,
+    baseTags: ['amulet', 'ring', 'gloves', 'helmet'], weight: 30,
+  }),
+  // STRINGS OF THE BONE ARMATURE — crux-wire projection, catenary span, and
+  // barbed wire-shear tension.
+  fam({
+    id: 'armature_rigging', kind: 'suffix', themes: [CASTER, MARTIAL],
+    names: ['of the Crux', 'of Silver Strings', 'of the Grand Guignol'],
+    lines: [{ stat: 'armatureGain', kind: 'increased' }, { stat: 'armatureRange', kind: 'increased' }],
+    top: [0.18, 0.24], floor: 0.25, count: 3,
+    baseTags: ['amulet', 'ring', 'gloves', 'helmet'], weight: 34,
+  }),
+  fam({
+    id: 'armature_catenary', kind: 'suffix', themes: [MARTIAL, SUMMONER],
+    names: ['of Taut Wire', 'of Piano-Wire', 'of the Marionette'],
+    lines: [{ stat: 'catenaryDamage', kind: 'increased' }, { stat: 'constructCastRate', kind: 'increased' }],
+    top: [0.32, 0.16], floor: 0.28, count: 3,
+    baseTags: ['amulet', 'ring', 'gloves', 'helmet'], weight: 30,
   }),
   // MONSTER-INFREQUENT lines — roll ONLY on mi_<theme> bases (the same tag
   // gate as everything else; see data/infrequents.ts). Each theme gets one
@@ -1564,6 +1642,48 @@ const SUFFIXES: AffixDef[] = [
     stat: 'critChance', tags: ['vs:behind'],
     top: 0.2, floor: 0.3, count: 3,
     baseTags: ['gloves', 'ring', 'boots'], weight: 30,
+  }),
+  fam({
+    id: 'vs_polestamped', kind: 'suffix', themes: [CASTER, MARTIAL],
+    names: ['of Polar Inquisition', 'of the Compass Needle'],
+    stat: 'damage', modKind: 'more', tags: ['vs:poleStamped'],
+    top: 0.2, floor: 0.3, count: 3,
+    baseTags: ['weapon', 'ring', 'amulet', 'gloves'], weight: 32,
+  }),
+  fam({
+    id: 'telluric_compass', kind: 'suffix', themes: [CASTER, MARTIAL],
+    names: ['of the Lodestar', 'of the Meridian'],
+    lines: [{ stat: 'telluricGain', kind: 'increased' }, { stat: 'telluricRange', kind: 'increased' }],
+    top: [0.28, 0.24], floor: 0.28, count: 4,
+    baseTags: ['amulet', 'ring', 'helmet', 'gloves'], weight: 36,
+  }),
+  fam({
+    id: 'telluric_coercion', kind: 'suffix', themes: [MARTIAL, CASTER],
+    names: ['of Coercion', 'of the Spark-Gap'],
+    lines: [{ stat: 'telluricForce', kind: 'increased' }, { stat: 'fluxDischarge', kind: 'increased' }],
+    top: [0.34, 0.32], floor: 0.28, count: 4,
+    baseTags: ['weapon', 'gloves', 'belt', 'amulet'], weight: 36,
+  }),
+  fam({
+    id: 'vs_trampled', kind: 'suffix', themes: [MARTIAL, SUMMONER],
+    names: ['of Ironshod Hooves', 'of the Trampled Line'],
+    stat: 'damage', modKind: 'more', tags: ['vs:trampled'],
+    top: 0.2, floor: 0.3, count: 3,
+    baseTags: ['weapon', 'boots', 'gloves', 'ring'], weight: 32,
+  }),
+  fam({
+    id: 'caparison_barding', kind: 'suffix', themes: [DEFENSE, SUMMONER],
+    names: ['of the Peytral', 'of Lamellar Barding'],
+    lines: [{ stat: 'bardingIntercept', kind: 'flat' }, { stat: 'stirrupPoise', kind: 'flat' }],
+    top: [0.18, 0.35], floor: 0.3, count: 4,
+    baseTags: ['chest', 'belt', 'helmet', 'boots'], weight: 36,
+  }),
+  fam({
+    id: 'caparison_spurs', kind: 'suffix', themes: [MARTIAL, RANGER, SUMMONER],
+    names: ['of the Outrider', 'of Gilded Spurs'],
+    lines: [{ stat: 'caparisonGain', kind: 'increased' }, { stat: 'saddleStride', kind: 'increased' }],
+    top: [0.26, 0.2], floor: 0.28, count: 4,
+    baseTags: ['boots', 'belt', 'amulet', 'ring'], weight: 36,
   }),
   // THE RECENCY LEDGER on gear: an ordinary `when`.
   fam({

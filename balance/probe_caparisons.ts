@@ -1,0 +1,842 @@
+// ---------------------------------------------------------------------------
+// probe_caparisons.ts
+// Comprehensive end-to-end QA & cross-game integration probe for Track A
+// Pillar #5 (Reins of the Caparison — Player Cavalry & Howdah-Golem Mastery):
+//   - 6 Arts: bridled_destrier, brass_howdah, couched_lancetilt,
+//             parthian_salvo, peytral_cleave, cantle_vault
+//   - 6 Inscriptions: scale_peytral, spurred_cantle, gilded_stirrups,
+//                     ironshod_trample, outrider_reins, howdah_pulpit
+//   - 6 Full 15-node Art Specialization Trees (CAPARISON_TREES, 90 nodes, 48 leaf routes)
+//   - Sovereign Saddle Seating, 'mounted' condition, & WASD Reins Steering
+//   - Horseback Cast Mobility (saddleCastMobility), Barding Interception (bardingIntercept),
+//     and Stirrup Poise Unhorsed Mitigation + Bail-Out Ward (stirrupPoise)
+//   - Passive Gallop Trample, Forehoof Shockwaves, Slag-Furnace Novas, & vs:trampled
+//   - Twin-Seat Howdah Clockwork Outrider Crew + Lifeline Cleanup + Outrider Pair-Hitch
+//   - Couched Tilt Mounted Charge & Vault-Into-Saddle, Parthian Salvo Gallop Momentum,
+//     Stirrup Cleave Synchronized Steed Quake, & Cantle Vault 3-Way Acrobatics
+//   - Outrider's Bridle Cross-Pillar Horseback Casting (Telluric & Optic from Saddle)
+//   - Global caparisonGain Exact 1.500x Non-Double-Dip Law across all 6 Arts
+//   - Co-op Snapshot Mount Parity (ActorW.mt), Census Hygiene, & 6/6 'effective' probePair
+// ---------------------------------------------------------------------------
+
+import assert from 'node:assert/strict';
+import { SKILLS } from '../src/data/skills';
+import { SUPPORTS } from '../src/data/supports';
+import { CAPARISON_TREES } from '../src/data/caparisonTrees';
+import { MEMORY_BANNERS } from '../src/data/memoryBanners';
+import { ITEM_AFFIXES } from '../src/data/itemaffixes';
+import { COMBO_RULES } from '../src/data/combos';
+import { UNIQUES } from '../src/data/uniques';
+import { DEBUFF_LOOKS } from '../src/data/debuffLooks';
+import { statBlurbOf } from '../src/data/sheet';
+import { validateContent } from '../src/data/validate';
+import { mechanicTopic } from '../src/meta/mechanics';
+import { makeSimWorld } from '../src/sim/arena';
+import { seedGlobalRandom } from '../src/sim/rng';
+import { updateAI } from '../src/engine/ai';
+import { compatCensus, makeProbeSession, probePair } from '../src/sim/compat';
+import {
+  instanceCaparison, instanceEffects, makeSkillInstance,
+} from '../src/engine/skills';
+import { previewSkill } from '../src/engine/skillPreview';
+import { compileItemMods, forgeItem } from '../src/engine/itemgen';
+import { mod, STAT_DEFS } from '../src/engine/stats';
+import { STATUS_DEFS } from '../src/engine/status';
+import { landLifeDamage } from '../src/engine/damage';
+import { vec } from '../src/core/math';
+import { rebuildSkill, serializeCharacter } from '../src/meta/character';
+import { applySeatMeta, applySnapshot, serializeSeatMeta, serializeSnapshot } from '../src/net/snapshot';
+import { PASSIVE_STAT_SYMBOLS, PASSIVE_TAG_SYMBOLS } from '../src/data/passiveNodeSymbols';
+import { ESSENCES } from '../src/data/essences';
+import { SHOWCASE_SETUPS } from '../src/data/skillShowcase';
+import { greenProbes } from './proberoster';
+
+const CAPARISON_ARTS = [
+  'bridled_destrier', 'brass_howdah', 'couched_lancetilt',
+  'parthian_salvo', 'peytral_cleave', 'cantle_vault',
+] as const;
+
+const CAPARISON_SUPPORTS = [
+  'scale_peytral', 'spurred_cantle', 'gilded_stirrups',
+  'ironshod_trample', 'outrider_reins', 'howdah_pulpit',
+] as const;
+
+const CAPARISON_STATS = [
+  'caparisonGain', 'bardingIntercept', 'trampleForce',
+  'saddleStride', 'stirrupPoise', 'saddleCastMobility',
+] as const;
+
+let passed = 0;
+function check(label: string, cond: unknown, detail = '') {
+  assert.ok(cond, `${label}${detail ? ` — ${detail}` : ''}`);
+  passed++;
+  console.log(`PASS  ${label}${detail ? ` — ${detail}` : ''}`);
+}
+
+const canonical = (x: unknown): string =>
+  JSON.stringify(x, (_k, v) => Array.isArray(v) ? [...v].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))) : v);
+
+function makeArena(seed = 20261201) {
+  seedGlobalRandom(seed);
+  const w = makeSimWorld('warrior', seed);
+  w.devIgnoreSkillAttributes = true;
+  w.walk = null;
+  w.doodads = [];
+  w.markDoodadsChanged();
+  w.player.sheet.setSource('qa_boost', [
+    mod('mana', 'flat', 2000),
+    mod('manaRegen', 'flat', 300),
+    mod('life', 'flat', 2000),
+    mod('accuracy', 'flat', 50000),
+    mod('critChance', 'override', 0),
+  ]);
+  w.player.mana = w.player.maxMana();
+  w.player.life = w.player.maxLife();
+  return w;
+}
+
+function step(w: ReturnType<typeof makeSimWorld>, seconds: number, dt = 0.05, ai = false) {
+  const ticks = Math.ceil(seconds / dt);
+  for (let i = 0; i < ticks; i++) {
+    if (ai) for (const a of w.actors) if (a !== w.player) updateAI(a, w, dt);
+    w.update(dt);
+  }
+}
+
+function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp = 50000) {
+  const d = w.createMonster('zombie', 10, 'enemy');
+  d.pos = vec(x, y);
+  d.brain = undefined;
+  d.skills = [];
+  d.sheet.setSource('qa_hp', [
+    mod('life', 'override', hp),
+    mod('lifeRegen', 'override', 0),
+    mod('armor', 'override', 0),
+    mod('evasion', 'override', 0),
+    mod('blockChance', 'override', 0),
+  ]);
+  d.life = d.maxLife();
+  w.actors.push(d);
+  return d;
+}
+
+// ===========================================================================
+// 1. BOOT VALIDATION & CATALOG REGISTRATION
+// ===========================================================================
+{
+  const warnings: string[] = [];
+  const origWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')); };
+  try { validateContent(); } finally { console.warn = origWarn; }
+  const capWarnings = warnings.filter(msg =>
+    CAPARISON_ARTS.some(id => msg.includes(id))
+    || CAPARISON_SUPPORTS.some(id => msg.includes(id))
+    || CAPARISON_STATS.some(id => msg.includes(id))
+    || msg.includes('hoof_trampled') || msg.includes('caparison'));
+  check('Boot validateContent() reports zero Caparison warnings', capWarnings.length === 0, capWarnings.join('; '));
+
+  for (const id of CAPARISON_ARTS) {
+    const def = SKILLS[id];
+    check(`Art '${id}' registered with 'caparison' tag & 15-node tree`,
+      Boolean(def && def.tags.includes('caparison') && CAPARISON_TREES[id]?.nodes?.length === 15));
+  }
+  for (const id of CAPARISON_SUPPORTS) {
+    check(`Inscription '${id}' registered`, Boolean(SUPPORTS[id]));
+  }
+  for (const st of CAPARISON_STATS) {
+    check(`Stat '${st}' registered with Sheet blurb & Passive symbol`, Boolean(statBlurbOf(st) && STAT_DEFS[st]?.desc && PASSIVE_STAT_SYMBOLS[st]));
+  }
+  check(`Status 'hoof_trampled' & ironHorseshoe debuff look registered`,
+    Boolean(STATUS_DEFS.hoof_trampled && DEBUFF_LOOKS.hoof_trampled));
+  check(`Passive tag symbols registered for caparison & vs:trampled`,
+    Boolean(PASSIVE_TAG_SYMBOLS.caparison && PASSIVE_TAG_SYMBOLS['vs:trampled']));
+  check(`Codex rule 'rule/caparisonMounts' resolves`, Boolean(mechanicTopic('rule/caparisonMounts')?.description));
+  check(`Combo 'thundering_cavalcade' registered`, Boolean(COMBO_RULES.thundering_cavalcade));
+
+  const u1 = forgeItem({ uniqueId: 'peytral_of_the_gilded_chamfron', ilvl: 20 });
+  const u2 = forgeItem({ uniqueId: 'spurs_of_the_iron_cataphract', ilvl: 20 });
+  check(`Uniques 'peytral_of_the_gilded_chamfron' & 'spurs_of_the_iron_cataphract' forge cleanly`,
+    Boolean(UNIQUES.peytral_of_the_gilded_chamfron && UNIQUES.spurs_of_the_iron_cataphract
+      && u1 && compileItemMods(u1).length >= 5
+      && u2 && compileItemMods(u2).length >= 5));
+  check(`Gear & Reliquary affixes registered`,
+    Boolean(ITEM_AFFIXES.dmg_caparison && ITEM_AFFIXES.relic_dmg_caparison
+      && ITEM_AFFIXES.vs_trampled && ITEM_AFFIXES.caparison_barding && ITEM_AFFIXES.caparison_spurs));
+  check(`Memory Banner 'reins_of_the_caparison' registered`,
+    MEMORY_BANNERS.some(b => b.id === 'reins_of_the_caparison'));
+}
+
+// ===========================================================================
+// 2. 90 SPECIALIZATION TREE NODES (6 x 15), 48 LEAF ROUTES & SAVE/WIRE PARITY
+// ===========================================================================
+{
+  let totalNodes = 0;
+  let leafRoutes = 0;
+  for (const id of CAPARISON_ARTS) {
+    const def = SKILLS[id];
+    const nodes = def.tree!.nodes!;
+    totalNodes += nodes.length;
+    const roots = nodes.filter(n => !n.links?.length && nodes.some(c => c.links?.includes(n.id)));
+    for (const root of roots) {
+      const mids = nodes.filter(n => n.links?.includes(root.id));
+      for (const mid of mids) {
+        const leaves = nodes.filter(n => n.links?.includes(mid.id));
+        for (const leaf of leaves) {
+          leafRoutes++;
+          const w = makeArena(9100 + leafRoutes);
+          const inst = makeSkillInstance(def, 20, 2);
+          w.meta.knownSkills.set(id, inst);
+          w.player.skills[0] = inst;
+          for (const nid of [root.id, mid.id, leaf.id]) {
+            w.pickTreeNode(id, nid);
+            assert.ok(inst.treeNodes?.includes(nid), `pick ${id}:${nid}`);
+          }
+          const saved = rebuildSkill(serializeCharacter(w).knownSkills.find(k => k.skillId === id)!)!;
+          assert.equal(canonical(instanceCaparison(saved)), canonical(instanceCaparison(inst)));
+          assert.equal(canonical(instanceEffects(saved)), canonical(instanceEffects(inst)));
+          const other = makeArena(9200 + leafRoutes);
+          applySeatMeta(other, other.localSeat, serializeSeatMeta(w.localSeat));
+          const wired = other.meta.knownSkills.get(id)!;
+          assert.equal(canonical(instanceCaparison(wired)), canonical(instanceCaparison(inst)));
+          assert.equal(canonical(instanceEffects(wired)), canonical(instanceEffects(inst)));
+        }
+      }
+    }
+  }
+  check(`All 90 Caparison tree nodes & ${leafRoutes} leaf routes survive w.pickTreeNode, save & co-op wire roundtrips`,
+    totalNodes === 90 && leafRoutes === 48);
+}
+
+// ===========================================================================
+// 3. SKILL PREVIEWS ACROSS ALL 6 CAPARISON ARTS
+// ===========================================================================
+{
+  const w = makeArena(9105);
+  for (const id of CAPARISON_ARTS) {
+    const inst = makeSkillInstance(SKILLS[id], 15, 2);
+    if (id === 'bridled_destrier') inst.sockets[0] = { def: SUPPORTS.howdah_pulpit, level: 3 };
+    const prev = previewSkill(w.player, inst);
+    check(`SkillPreview resolves live Caparison rows for '${id}'`,
+      prev.rows.some(r => r.key.startsWith('caparison')),
+      prev.rows.filter(r => r.key.startsWith('caparison')).map(r => `${r.label}=${r.value}`).join(', '));
+  }
+}
+
+// ===========================================================================
+// 4. SADDLE SEATING, 'mounted' CONDITION, WASD REINS STEERING & MOUNT SWAP
+// ===========================================================================
+{
+  const w = makeArena(9201);
+  w.player.pos = vec(0, 0);
+  const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+  w.player.skills[0] = courserInst;
+  w.player.refreshConditions();
+  assert.equal(w.player.sheet.hasCondition('mounted'), false);
+
+  w.useSkill(w.player, courserInst, vec(100, 0));
+  step(w, 0.6);
+
+  const courser = w.actors.find(a => !a.dead && a.caparisonSteed && a.owner === w.player)!;
+  check('Caparisoned Courser spawns & seats hero directly in saddle with mounted condition',
+    Boolean(courser && w.player.mountId === courser.id && w.player.sheet.hasCondition('mounted')));
+
+  w.player.sheet.setSource('stride_test', [mod('strideReach', 'flat', 400), mod('saddleStride', 'increased', 0.25)]);
+  const startX = courser.pos.x;
+  for (let i = 0; i < 10; i++) {
+    w.moveActor(w.player, 1, 0, 0.05);
+    w.update(0.05);
+  }
+  check('WASD moveActor steers Caparison steed without unseating rider & accrues stride odometer',
+    w.player.mountId === courser.id && courser.pos.x - startX > 85 && w.player.strideDist > 85,
+    `dx=${(courser.pos.x - startX).toFixed(1)}, strideDist=${w.player.strideDist.toFixed(1)}`);
+
+  // Swap to Pyre-Forge Howdah — Courser is cleanly dismissed and Howdah seats player
+  const howdahInst = makeSkillInstance(SKILLS.brass_howdah, 12, 2);
+  w.player.skills[1] = howdahInst;
+  w.useSkill(w.player, howdahInst, vec(100, 0));
+  step(w, 0.7);
+  const howdah = w.actors.find(a => !a.dead && a.defId === 'cinder_howdah' && a.owner === w.player)!;
+  check('Summoning Pyre-Forge Howdah cleanly swaps steed & seats rider on dorsal howdah',
+    Boolean(howdah && courser.dead && w.player.mountId === howdah.id && w.player.sheet.hasCondition('mounted')));
+}
+
+// ===========================================================================
+// 5. HORSEBACK CAST MOBILITY (saddleCastMobility)
+// ===========================================================================
+{
+  const w = makeArena(9210);
+  w.player.pos = vec(0, 0);
+  const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+  const fb = makeSkillInstance(SKILLS.fireball, 12, 2);
+  fb.sockets[0] = { def: SUPPORTS.outrider_reins, level: 3 };
+  w.player.skills = [courserInst, fb];
+  w.useSkill(w.player, courserInst, vec(80, 0));
+  step(w, 0.6);
+  const steed = w.steeredCaparisonSteed(w.player)!;
+  assert.ok(steed);
+
+  // Start casting Fireball (normally castMove 0 = rooted on foot!) and steer mid-cast!
+  w.useSkill(w.player, fb, vec(300, 0));
+  assert.ok(w.player.casting, 'Fireball cast bar should be active');
+  const castStartX = steed.pos.x;
+  w.moveActor(w.player, 1, 0, 0.05);
+  check('Mounted rider steers steed mid-cast via saddleCastMobility without rooting',
+    steed.pos.x > castStartX + 4 && w.player.mountId === steed.id,
+    `moved ${(steed.pos.x - castStartX).toFixed(2)} px during cast bar`);
+}
+
+// ===========================================================================
+// 6. BARDING INTERCEPTION & STIRRUP POISE UNHORSED MITIGATION + BAIL-OUT WARD
+// ===========================================================================
+{
+  const w = makeArena(9220);
+  w.player.pos = vec(0, 0);
+  const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+  courserInst.sockets[0] = { def: SUPPORTS.scale_peytral, level: 1 }; // +22% bardingIntercept -> 30% + 22% = 52%
+  courserInst.sockets[1] = { def: SUPPORTS.gilded_stirrups, level: 1 }; // +40% stirrupPoise
+  w.player.skills = [courserInst];
+  w.update(0.01);
+  w.useSkill(w.player, courserInst, vec(60, 0));
+  step(w, 0.6);
+
+  const steed = w.steeredCaparisonSteed(w.player)!;
+  const foe = spawnDummy(w, 120, 0);
+  const riderBefore = w.player.life;
+  const steedBefore = steed.life;
+  landLifeDamage(w.player, 100, {
+    attacker: foe,
+    intercepted: 0,
+    packet: { amounts: { physical: 100 }, crit: false, tags: new Set(['attack']), sourceName: 'Test Blow' },
+  });
+  const riderLost = riderBefore - w.player.life;
+  const steedLost = steedBefore - steed.life;
+  check('Scale Peytral barding intercepts 52% of incoming rider life wound onto steed',
+    Math.abs(steedLost - 52) < 0.5 && Math.abs(riderLost - 48) < 0.5,
+    `steedLost=${steedLost.toFixed(1)}, riderLost=${riderLost.toFixed(1)}`);
+
+  // Voluntary resourceHit bypasses barding interception
+  const steedBeforeCost = steed.life;
+  landLifeDamage(w.player, 50, {
+    attacker: w.player,
+    intercepted: 0,
+    packet: { amounts: { physical: 50 }, crit: false, resourceHit: true, tags: new Set(), sourceName: 'Blood Cost' },
+  });
+  check('Voluntary resourceHit life cost bypasses barding interception',
+    Math.abs(steed.life - steedBeforeCost) < 0.01);
+
+  // Kill steed -> triggers mountUnhorse with +40% stirrupPoise mitigation & Bail-Out Ward
+  w.kill(steed);
+  step(w, 0.05);
+  const unhorsed = w.player.statuses.find(s => s.id === 'unhorsed');
+  check('Unhorsed daze shortened by Stirrup Poise & grants Bail-Out Ward while clearing mounted condition',
+    !w.player.sheet.hasCondition('mounted')
+    && w.player.ward > 12
+    && Boolean(unhorsed && unhorsed.remaining < STATUS_DEFS.unhorsed.duration * 0.7),
+    `ward=${w.player.ward.toFixed(1)}, unhorsedRem=${unhorsed?.remaining.toFixed(2)}s`);
+}
+
+// ===========================================================================
+// 7. GALLOP TRAMPLE, FOREHOOF SHOCKWAVE, SLAG-FURNACE NOVA & vs:trampled
+// ===========================================================================
+{
+  const w = makeArena(9230);
+  w.player.pos = vec(0, 0);
+  const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+  w.player.skills = [courserInst];
+  w.useSkill(w.player, courserInst, vec(50, 0));
+  step(w, 0.6);
+  const steed = w.steeredCaparisonSteed(w.player)!;
+  const foe = spawnDummy(w, steed.pos.x + 35, steed.pos.y);
+  const hp0 = foe.life;
+  for (let i = 0; i < 6; i++) {
+    w.moveActor(w.player, 1, 0, 0.05);
+    w.update(0.05);
+  }
+  const trampled = foe.statuses.find(s => s.id === 'hoof_trampled');
+  check('Galloping through foe deals passive Trample hit & applies Hoof-Trampled debuff',
+    foe.life < hp0 && Boolean(trampled), `lost=${(hp0 - foe.life).toFixed(1)}`);
+
+  // Pyre-Forge Howdah autonomous Slag-Furnace Nova at kiting standoff (145 px)
+  const w2 = makeArena(9235);
+  w2.player.pos = vec(0, 0);
+  const howdahInst = makeSkillInstance(SKILLS.brass_howdah, 12, 2);
+  w2.player.skills = [howdahInst];
+  w2.useSkill(w2.player, howdahInst, vec(80, 0));
+  const farFoe = spawnDummy(w2, 145, 0);
+  const farHp0 = farFoe.life;
+  step(w2, 2.0);
+  check('Pyre-Forge Howdah vents autonomous Slag-Furnace Nova out to 168px applying Burn & Hoof-Trampled',
+    farFoe.life < farHp0 && farFoe.statuses.some(s => s.id === 'burn') && farFoe.statuses.some(s => s.id === 'hoof_trampled'),
+    `lost=${(farHp0 - farFoe.life).toFixed(1)}`);
+}
+
+// ===========================================================================
+// 8. TWIN-SEAT HOWDAH OUTRIDER CREW + LIFELINE CLEANUP + OUTRIDER PAIR-HITCH
+// ===========================================================================
+{
+  const w = makeArena(9240);
+  w.player.pos = vec(400, 400);
+  const howdahInst = makeSkillInstance(SKILLS.brass_howdah, 12, 2);
+  howdahInst.sockets[0] = { def: SUPPORTS.howdah_pulpit, level: 1 };
+  w.player.skills = [howdahInst];
+  w.update(0.01);
+  w.useSkill(w.player, howdahInst, vec(480, 400));
+  step(w, 0.7);
+
+  const howdah = w.steeredCaparisonSteed(w.player)!;
+  const outrider = w.actors.find(a => !a.dead && a.defId === 'caparison_arbalist' && a.owner === w.player)!;
+  check('Twin-Seat Howdah mounts Clockwork Outrider in Seat 1 alongside player in Seat 0',
+    Boolean(howdah && outrider && outrider.mountId === howdah.id && (howdah.riderIds?.length ?? 0) === 2
+      && outrider.lifelineId === howdah.id));
+
+  const target = spawnDummy(w, 620, 400);
+  const tHp0 = target.life;
+  step(w, 2.2, 0.05, true);
+  check('Dorsal Clockwork Outrider fires repeating arbalest bolts from Seat 1', target.life < tHp0);
+
+  // Killing the steed unmakes the outrider automatically via lifelineId
+  w.kill(howdah, true);
+  step(w, 0.2);
+  check('Killing steed automatically unmakes dorsal Clockwork Outrider via lifeline', outrider.dead);
+
+  // Outrider Pair-Hitch (maxActive: 2 on Caparisoned Courser)
+  const wPair = makeArena(9245);
+  const pairInst = makeSkillInstance(SKILLS.bridled_destrier, 15, 2);
+  pairInst.treeNodes = ['outrider_pair_hitch'];
+  wPair.player.skills = [pairInst];
+  wPair.useSkill(wPair.player, pairInst, vec(60, 0));
+  step(wPair, 0.6);
+  wPair.player.cooldowns.clear();
+  wPair.useSkill(wPair.player, pairInst, vec(60, 40));
+  step(wPair, 0.6);
+  const coursers = wPair.actors.filter(a => !a.dead && a.defId === 'caparison_destrier' && a.owner === wPair.player);
+  check('Outrider Pair-Hitch fields 2 simultaneous Caparisoned Coursers (1 ridden + 1 flanking)',
+    coursers.length === 2 && wPair.player.mountId === coursers[0].id);
+}
+
+// ===========================================================================
+// 9. COUCHED TILT (MOUNTED CHARGE + VAULT-INTO-SADDLE + CINDER-PENNON WAKE)
+// ===========================================================================
+{
+  const w = makeArena(9250);
+  w.player.pos = vec(0, 0);
+  const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+  const tilt = makeSkillInstance(SKILLS.couched_lancetilt, 12, 2);
+  tilt.treeNodes = ['cinder_pennon_charge'];
+  w.player.skills = [courserInst, tilt];
+  w.useSkill(w.player, courserInst, vec(60, 0));
+  step(w, 0.6);
+
+  const steed = w.steeredCaparisonSteed(w.player)!;
+  const foe = spawnDummy(w, 120, 0);
+  const hp0 = foe.life;
+  const foeX0 = foe.pos.x;
+
+  w.useSkill(w.player, tilt, vec(300, 0));
+  step(w, 0.6);
+
+  check('Couched Tilt drives steed down corridor without dismounting, skewers/shoves foe & sows burning wake',
+    w.player.mountId === steed.id
+    && steed.pos.x > 180
+    && foe.life < hp0
+    && foe.pos.x > foeX0 + 10
+    && foe.statuses.some(s => s.id === 'hoof_trampled')
+    && w.zones.length > 0);
+
+  // Dismount near steed, then Couched Tilt vaults right back into saddle and charges!
+  w.mountUnlink(w.player);
+  w.player.pos = vec(steed.pos.x - 45, steed.pos.y);
+  w.player.cooldowns.clear();
+  w.useSkill(w.player, tilt, vec(steed.pos.x + 300, steed.pos.y));
+  step(w, 0.5);
+  check('Casting Couched Tilt beside an unmounted Caparison steed vaults into saddle mid-charge',
+    w.player.mountId === steed.id);
+}
+
+// ===========================================================================
+// 10. PARTHIAN SALVO GALLOP MOMENTUM & STIRRUP CLEAVE SYNCHRONIZED HOOF-QUAKE
+// ===========================================================================
+{
+  // Parthian Salvo: stationary vs galloping steed momentum
+  const runSalvo = (gallop: boolean) => {
+    const w = makeArena(9260);
+    w.player.pos = vec(500, 500);
+    const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+    const salvo = makeSkillInstance(SKILLS.parthian_salvo, 12, 2);
+    w.player.skills = [courserInst, salvo];
+    w.executeSkill(w.player, courserInst, vec(500, 500));
+    const st = w.steeredCaparisonSteed(w.player)!;
+    st.caparisonSteed!.jawAt = w.time + 99;
+    st.pos = vec(500, 500);
+    w.update(0.01);
+    st.vel = gallop ? vec(300, 0) : vec(0, 0);
+    const foe = spawnDummy(w, 680, w.player.pos.y);
+    const hp0 = foe.life;
+    seedGlobalRandom(9261);
+    w.executeSkill(w.player, salvo, vec(680, w.player.pos.y));
+    for (let i = 0; i < 12; i++) {
+      st.vel = vec(0, 0);
+      w.update(0.03);
+    }
+    return hp0 - foe.life;
+  };
+  const salvoStill = runSalvo(false);
+  const salvoGallop = runSalvo(true);
+  check('Parthian Salvo deals higher hit damage at gallop speed via gallopMomentumMult',
+    salvoStill > 0 && salvoGallop > salvoStill * 1.25,
+    `still=${salvoStill.toFixed(1)}, gallop=${salvoGallop.toFixed(1)}`);
+
+  // Stirrup Cleave synchronized steed hoof-quake
+  const wCleave = makeArena(9265);
+  wCleave.player.pos = vec(500, 500);
+  const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+  const cleave = makeSkillInstance(SKILLS.peytral_cleave, 12, 2);
+  wCleave.player.skills = [courserInst, cleave];
+  wCleave.useSkill(wCleave.player, courserInst, vec(540, 500));
+  step(wCleave, 0.6);
+  // Unlink player to stand 220px away from steed; place foe next to steed (outside player's swing!)
+  const steed = wCleave.steeredCaparisonSteed(wCleave.player)!;
+  steed.caparisonSteed!.jawAt = wCleave.time + 99;
+  wCleave.mountUnlink(wCleave.player);
+  wCleave.player.pos = vec(360, 500);
+  steed.pos = vec(580, 500);
+  const steedFoe = spawnDummy(wCleave, 625, 500);
+  const sfHp0 = steedFoe.life;
+  wCleave.executeSkill(wCleave.player, cleave, vec(280, 500));
+  check('Stirrup Cleave commands owned Caparison steed to unleash synchronized Hoof-Quake',
+    steedFoe.life < sfHp0 && steedFoe.statuses.some(s => s.id === 'hoof_trampled'),
+    `syncQuakeDmg=${(sfHp0 - steedFoe.life).toFixed(1)}`);
+}
+
+// ===========================================================================
+// 11. CANTLE VAULT 3-WAY ACROBATICS & CLARION SPUR-CALL BRANCH
+// ===========================================================================
+{
+  const w = makeArena(9270);
+  w.player.pos = vec(500, 500);
+  const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+  const vault = makeSkillInstance(SKILLS.cantle_vault, 12, 2);
+  w.player.skills = [courserInst, vault];
+  w.useSkill(w.player, courserInst, vec(540, 500));
+  step(w, 0.6);
+
+  const steed = w.steeredCaparisonSteed(w.player)!;
+  steed.caparisonSteed!.jawAt = w.time + 99;
+  const startSteedX = steed.pos.x;
+  const foe = spawnDummy(w, startSteedX + 45, 500);
+  const hp0 = foe.life;
+
+  // 1) Mounted press -> dismount backflip + steed stampede charge!
+  w.executeSkill(w.player, vault, vec(startSteedX + 140, 500));
+  step(w, 0.45);
+  check('Cantle Vault while mounted backflips rider off & sends steed forward in Stampede Slam',
+    w.player.mountId === undefined && steed.pos.x > startSteedX + 25 && w.player.pos.x < startSteedX && foe.life < hp0);
+
+  // 2) Dismounted press within remountRange -> whistle-vaults straight back into saddle!
+  w.player.cooldowns.clear();
+  w.executeSkill(w.player, vault, vec(steed.pos.x, steed.pos.y));
+  check('Cantle Vault while dismounted whistle-vaults rider straight back into steed saddle',
+    w.player.mountId === steed.id && w.player.buffs.has('cavalcade_rush'));
+
+  // 3) Clarion Spur-Call branch -> keeps rider mounted & grants Cavalcade Rush
+  vault.treeNodes = ['clarion_spur_call'];
+  w.player.cooldowns.clear();
+  w.executeSkill(w.player, vault, vec(steed.pos.x + 80, steed.pos.y));
+  check('Clarion Spur-Call branch keeps rider mounted, grants Cavalcade Rush & blasts nearby foes',
+    w.player.mountId === steed.id && w.player.buffs.has('cavalcade_rush'));
+}
+
+// ===========================================================================
+// 12. CROSS-PILLAR SYNERGY: TELLURIC & OPTIC SPELLS CAST FROM HORSEBACK
+// ===========================================================================
+{
+  const w = makeArena(9280);
+  w.player.pos = vec(500, 500);
+  const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+  const lance = makeSkillInstance(SKILLS.siderite_lance, 12, 2);
+  lance.sockets[0] = { def: SUPPORTS.outrider_reins, level: 3 };
+  const spec = makeSkillInstance(SKILLS.silvered_speculum, 12, 2);
+  w.player.skills = [courserInst, lance, spec];
+
+  w.useSkill(w.player, courserInst, vec(500, 500));
+  step(w, 0.6);
+  const py = w.player.pos.y;
+  w.executeSkill(w.player, spec, vec(620, py));
+  const foe = spawnDummy(w, 730, py);
+  const hp0 = foe.life;
+  w.executeSkill(w.player, lance, vec(620, py));
+  step(w, 0.5);
+  check("Cross-Pillar: Outrider's Bridle lets Siderite Lance fire from horseback through Silvered Speculum",
+    w.player.sheet.hasCondition('mounted') && foe.life < hp0 && foe.statuses.some(s => s.id === 'boreal_pole'));
+}
+
+// ===========================================================================
+// 13. EXACT 1.500x caparisonGain NON-DOUBLE-DIP LAW ACROSS ALL 6 ARTS
+// ===========================================================================
+{
+  const measureArtDamage = (artId: typeof CAPARISON_ARTS[number], gainBonus: number) => {
+    const w = makeArena(9300);
+    const def = SKILLS[artId];
+    w.player.pos = vec(500, 500);
+    if (gainBonus > 0) {
+      w.player.sheet.setSource('gain_probe', [mod('caparisonGain', 'increased', gainBonus)]);
+    }
+    const inst = makeSkillInstance(def, 10, 2);
+    w.player.skills = [inst];
+
+    if (artId === 'bridled_destrier' || artId === 'brass_howdah') {
+      w.executeSkill(w.player, inst, vec(540, 500));
+      const foe = spawnDummy(w, 600, 500);
+      const hp0 = foe.life;
+      const steed = w.steeredCaparisonSteed(w.player)!;
+      steed.caparisonSteed!.jawAt = w.time;
+      seedGlobalRandom(77777);
+      w.update(0.05);
+      return hp0 - foe.life;
+    }
+
+    if (artId === 'peytral_cleave') {
+      const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 10, 2);
+      w.player.skills = [inst, courserInst];
+      w.executeSkill(w.player, courserInst, vec(520, 500));
+      const steed = w.steeredCaparisonSteed(w.player)!;
+      steed.caparisonSteed!.jawAt = w.time + 999;
+      w.update(0.01);
+    }
+
+    const py = w.player.pos.y;
+    const foe = spawnDummy(w, w.player.pos.x + 65, py);
+    const hp0 = foe.life;
+    seedGlobalRandom(88888);
+    w.executeSkill(w.player, inst, vec(w.player.pos.x + 65, py));
+    for (let i = 0; i < 10; i++) {
+      foe.statuses = foe.statuses.filter(s => !STATUS_DEFS[s.id]?.dotType);
+      w.update(0.04);
+    }
+    return hp0 - foe.life;
+  };
+
+  for (const id of CAPARISON_ARTS) {
+    const d1 = measureArtDamage(id, 0);
+    const d15 = measureArtDamage(id, 0.5);
+    const ratio = d15 / Math.max(0.001, d1);
+    check(`caparisonGain +50% scales '${id}' at exact 1.500x (no 2.25x double-dip)`,
+      d1 > 0 && Math.abs(ratio - 1.5) < 0.02,
+      `base=${d1.toFixed(2)}, +50%=${d15.toFixed(2)}, ratio=${ratio.toFixed(3)}x`);
+  }
+}
+
+// ===========================================================================
+// 14. CO-OP SNAPSHOT PARITY (ActorW.mt)
+// ===========================================================================
+{
+  const wHost = makeArena(9400);
+  const wClient = makeArena(9401);
+  const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+  wHost.player.skills = [courserInst];
+  wHost.executeSkill(wHost.player, courserInst, vec(40, 0));
+  const hostSteed = wHost.steeredCaparisonSteed(wHost.player)!;
+  assert.equal(wHost.player.mountId, hostSteed.id);
+
+  const snap = serializeSnapshot(wHost, 1);
+  applySnapshot(wClient, snap);
+  const clientRider = wClient.actors.find(a => a.kind === 'player')!;
+  const clientSteed = wClient.actors.find(a => a.defId === 'caparison_destrier')!;
+  check('Co-op snapshot serializes & restores mounted rider -> steed link (ActorW.mt)',
+    Boolean(clientRider && clientSteed
+      && clientRider.mountId === clientSteed.id
+      && clientSteed.riderIds?.includes(clientRider.id)
+      && clientRider.sheet.hasCondition('mounted')));
+}
+
+// ===========================================================================
+// 15. CENSUS HYGIENE & LIVE probePair VERDICTS FOR ALL 6 INSCRIPTIONS
+// ===========================================================================
+{
+  const census = compatCensus();
+  const capSuspects = census.rows.filter(r =>
+    r.suspect?.length && (CAPARISON_ARTS.some(id => r.skillId === id || r.skillId.startsWith(id + '@'))
+      || CAPARISON_SUPPORTS.includes(r.supportId as typeof CAPARISON_SUPPORTS[number])));
+  const capUnread = census.rows.filter(r =>
+    r.fit === 'host' && !r.skillId.includes('@') && r.unread?.length
+    && CAPARISON_SUPPORTS.includes(r.supportId as typeof CAPARISON_SUPPORTS[number]));
+  check('Compat census reports 0 tag-hygiene suspects on Caparison arts & 0 unread Caparison support rows',
+    capSuspects.length === 0 && capUnread.length === 0,
+    `suspects=${capSuspects.length}, unread=${capUnread.map(r => `${r.skillId}|${r.supportId}`).join(',')}`);
+
+  const session = makeProbeSession({ seeds: 2 });
+  const pairs: [string, string][] = [
+    ['bridled_destrier', 'scale_peytral'],
+    ['parthian_salvo', 'spurred_cantle'],
+    ['peytral_cleave', 'gilded_stirrups'],
+    ['couched_lancetilt', 'ironshod_trample'],
+    ['fireball', 'outrider_reins'],
+    ['brass_howdah', 'howdah_pulpit'],
+  ];
+  for (const [skillId, supportId] of pairs) {
+    const row = census.rows.find(r => r.skillId === skillId && r.supportId === supportId);
+    assert.ok(row && row.fit === 'host', `Expected ${skillId}|${supportId} to fit as host`);
+    const res = probePair(session, row).result;
+    check(`Live probePair('${skillId}', '${supportId}') === 'effective'`,
+      res.verdict === 'effective',
+      `verdict=${res.verdict}, dOut=${(res.dOutputRel * 100).toFixed(1)}%, moved=${res.moved.slice(0, 3).map(m => m.key).join(',')}`);
+  }
+}
+
+// ===========================================================================
+// 16. DEEP POLISH: LIFECYCLE, SADDLE-TREE STATS, MULTI-TIER, FOOTPRINT & SHOWCASE
+// ===========================================================================
+{
+  // (a) Showcase setups & official green probe roster registration
+  for (const id of ['couched_lancetilt', 'parthian_salvo', 'peytral_cleave', 'cantle_vault'] as const) {
+    check(`SkillShowcase stages '${id}' from horseback via bridled_destrier prep`,
+      SHOWCASE_SETUPS[id]?.prep?.skill === 'bridled_destrier');
+  }
+  check('probe_caparisons.ts registered in greenProbes() official roster',
+    greenProbes().some(p => p.probe === 'probe_caparisons.ts'));
+
+  // (b) Saddle-tree modifiers (riveted_peytral + lancers_stirrup_brace) & violent death Bail-Out Ward
+  {
+    const w = makeArena(9500);
+    w.player.pos = vec(500, 500);
+    const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+    courserInst.treeNodes = ['cataphract_barding', 'riveted_peytral', 'lancers_stirrup_brace'];
+    w.player.skills = [courserInst];
+    // Preview while unmounted reflects riveted_peytral (+16% on top of 46% cataphract = 62%):
+    const unmountedPrev = previewSkill(w.player, courserInst);
+    check('Unmounted previewSkill reflects Cataphract + Riveted Peytral barding share (62%)',
+      unmountedPrev.rows.some(r => r.key === 'caparisonBarding' && r.value === '62%'));
+
+    w.executeSkill(w.player, courserInst, vec(500, 500));
+    w.update(0.02);
+    const steed = w.steeredCaparisonSteed(w.player)!;
+    assert.ok(Math.abs(w.player.sheet.get('bardingIntercept') - 0.16) < 1e-6);
+    assert.ok(Math.abs(w.player.sheet.get('stirrupPoise') - 0.35) < 1e-6);
+
+    const riderLife0 = w.player.life;
+    const steedLife0 = steed.life;
+    landLifeDamage(w.player, 100);
+    check('Mounted saddle-tree Riveted Peytral raises live barding interception to 62%',
+      Math.abs((steedLife0 - steed.life) - 62) < 0.5 && Math.abs((riderLife0 - w.player.life) - 38) < 0.5,
+      `steedLost=${(steedLife0 - steed.life).toFixed(1)}, riderLost=${(riderLife0 - w.player.life).toFixed(1)}`);
+
+    // Violent steed death reads tree-node stirrupPoise BEFORE mountUnlink strips caparison_saddle:
+    w.player.ward = 0;
+    w.kill(steed, false);
+    w.update(0.05);
+    check("Violent steed death grants Bail-Out Ward from steed-tree Lancer's Stirrup-Brace & clears saddle source",
+      w.player.ward > 15 && w.player.sheet.get('bardingIntercept') === 0 && w.player.sheet.get('stirrupPoise') === 0,
+      `ward=${w.player.ward.toFixed(1)}`);
+  }
+
+  // (c) Steed-socketed Gyroscopic Stirrups steadies unmodified Fireball casts while mounted
+  {
+    const w = makeArena(9510);
+    w.player.pos = vec(500, 500);
+    const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
+    courserInst.sockets[0] = { def: SUPPORTS.gilded_stirrups, level: 3 };
+    const fb = makeSkillInstance(SKILLS.fireball, 10, 2);
+    w.player.skills = [courserInst, fb];
+    w.executeSkill(w.player, courserInst, vec(500, 500));
+    w.update(0.02);
+    const steed = w.steeredCaparisonSteed(w.player)!;
+    const x0 = steed.pos.x;
+    w.useSkill(w.player, fb, vec(800, 500));
+    assert.ok(w.player.casting, 'Fireball cast bar active');
+    w.moveActor(w.player, 1, 0, 0.1);
+    check('Gyroscopic Stirrups socketed on steed steadies unmodified Fireball cast mobility',
+      steed.pos.x > x0 + 18, `dx=${(steed.pos.x - x0).toFixed(1)}`);
+  }
+
+  // (d) Silent unlearn / bar-swap never triggers violent mountUnhorse daze
+  {
+    const w = makeArena(9520);
+    w.player.pos = vec(500, 500);
+    const howdahInst = makeSkillInstance(SKILLS.brass_howdah, 12, 2);
+    howdahInst.sockets[0] = { def: SUPPORTS.howdah_pulpit, level: 3 };
+    w.player.skills = [howdahInst];
+    w.executeSkill(w.player, howdahInst, vec(500, 500));
+    w.update(0.02);
+    assert.ok(w.player.mountId !== undefined);
+    // Unequip brass_howdah from skill bar -> updateMinionMeta silently unmakes steed + dorsal outrider!
+    w.player.skills = [];
+    step(w, 0.5);
+    check('Unequipping steed skill from hotbar silently dismounts rider & unmakes dorsal outrider without unhorsed daze',
+      w.player.mountId === undefined
+      && !w.player.statuses.some(s => s.id === 'unhorsed')
+      && !w.actors.some(a => !a.dead && (a.defId === 'cinder_howdah' || a.defId === 'caparison_arbalist')));
+  }
+
+  // (e) landPartyAt + Multi-Tier Story Sovereignty (tier 1 vs tier 0) + Cryo-Boiler Condenser
+  {
+    const w = makeArena(9530);
+    w.player.pos = vec(500, 500);
+    const howdahInst = makeSkillInstance(SKILLS.brass_howdah, 12, 2);
+    howdahInst.treeNodes = ['cryo_boiler_condenser'];
+    howdahInst.sockets[0] = { def: SUPPORTS.howdah_pulpit, level: 2 };
+    w.player.skills = [howdahInst];
+
+    const prev = previewSkill(w.player, howdahInst);
+    check('Cryo-Boiler Condenser updates previewSkill row to Cryo-condenser nova',
+      prev.rows.some(r => r.key === 'caparisonJaw' && r.label === 'Cryo-condenser nova'));
+
+    w.executeSkill(w.player, howdahInst, vec(500, 500));
+    w.update(0.02);
+    w.landPartyAt(vec(640, 620), { tier: 1 });
+    const howdah = w.steeredCaparisonSteed(w.player)!;
+    const outrider = w.actors.find(a => !a.dead && a.defId === 'caparison_arbalist')!;
+    check('landPartyAt keeps ridden steed un-scattered at party landing & syncs tier=1 across steed, rider & outrider',
+      Math.hypot(howdah.pos.x - 640, howdah.pos.y - 620) < 1
+      && howdah.tier === 1 && w.player.tier === 1 && outrider.tier === 1);
+
+    const groundFoe = spawnDummy(w, 690, 620);
+    groundFoe.tier = 0; // different story!
+    const upperFoe = spawnDummy(w, 690, 620);
+    upperFoe.tier = 1;  // same story!
+    const gHp0 = groundFoe.life;
+    const uHp0 = upperFoe.life;
+    howdah.caparisonSteed!.jawAt = w.time;
+    w.update(0.05);
+    check('Cryo-Boiler Nova enforces sameStory(tier) & inflicts Chill instead of Burn with frost flash',
+      groundFoe.life === gHp0
+      && upperFoe.life < uHp0
+      && upperFoe.statuses.some(s => s.id === 'chill')
+      && !upperFoe.statuses.some(s => s.id === 'burn')
+      && w.flashes.some(f => f.color === '#7ed4ff'));
+  }
+
+  // (f) Outrider's Bridle preview rows & Howdah southern door/currency ground-footprint reach
+  {
+    const w = makeArena(9540);
+    w.player.pos = vec(500, 500);
+    const fb = makeSkillInstance(SKILLS.fireball, 10, 2);
+    fb.sockets[0] = { def: SUPPORTS.outrider_reins, level: 3 };
+    const fbPrev = previewSkill(w.player, fb);
+    check("Outrider's Bridle surfaces Gallop momentum & Saddle cast mobility on non-Caparison spell preview",
+      fbPrev.rows.some(r => r.key === 'caparisonMomentum') && fbPrev.rows.some(r => r.key === 'caparisonSaddleMob'));
+
+    const howdahInst = makeSkillInstance(SKILLS.brass_howdah, 12, 2);
+    w.player.skills = [howdahInst];
+    w.executeSkill(w.player, howdahInst, vec(500, 500));
+    w.update(0.02);
+    const howdah = w.steeredCaparisonSteed(w.player)!;
+    howdah.pos = vec(500, 500);
+    w.update(0.02);
+    // Rider is at y = 482 (lifted -18px), while a southern dwell door stands at y = 548 (touching Howdah's r=28 hull!)
+    w.doodads.push({
+      pos: vec(500, 548), radius: 20, kind: 'wooden_door',
+      door: { id: 'south_gate', open: false, broken: false, mode: 'dwell', dwell: 0.15 },
+    });
+    // Also drop essence under the Howdah's southern tread at y = 526 (44px from lifted rider, 26px from Howdah center):
+    const essId = Object.keys(ESSENCES)[0] as keyof typeof ESSENCES;
+    const ess0 = w.localSeat.meta.essences[essId] ?? 0;
+    w.drops.push({ pos: vec(500, 526), item: { kind: 'essence', essence: essId, count: 3 }, bob: 0, tier: 0 });
+    step(w, 0.25);
+    const doorOpen = w.doodads.find(d => d.door?.id === 'south_gate')?.door?.open === true;
+    const essAfter = w.localSeat.meta.essences[essId] ?? 0;
+    check('Howdah ground footprint opens southern dwell doors & vacuums currency under treads despite -18px saddle lift',
+      doorOpen && essAfter === ess0 + 3, `doorOpen=${doorOpen}, ess=${ess0}->${essAfter}`);
+  }
+}
+
+console.log(`\nALL ${passed}/${passed} CAPARISON PROBE CHECKS PASSED!`);
