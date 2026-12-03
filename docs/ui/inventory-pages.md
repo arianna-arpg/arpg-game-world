@@ -18,8 +18,9 @@ resolve in order. Page shortcuts and services use the same opening. Closing earl
 ends the sequence; later openings, including a new run within the same client,
 show the pack immediately. Character fades in when brought forward. The first time Arts is
 selected after boot, a wrapped runic scroll slides out of a socket beside its Inventory
-ribbon. The spindle descends as the live page unfurls, then the finials and border
-tooling fade into the Wardrobe frame. Opening Inventory alone leaves that entrance available. Closing
+ribbon and begins unwinding during the pull. The spindle uncovers the live Wardrobe
+frame, lettering and cards along one moving edge. The finials fade as the last row
+comes into view. Opening Inventory alone leaves that entrance available. Closing
 or shelving Arts mid-reveal spends it. Later visits in the same client are immediate.
 The entrance uses the registered page root, the ribbon that names it through
 `aria-controls`, and the pane’s current dimensions. Arts owns the content inside that

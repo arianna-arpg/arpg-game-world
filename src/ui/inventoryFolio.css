@@ -49,7 +49,7 @@
       color-mix(in srgb,var(--inv-light) 22%,transparent) var(--pick),transparent calc(var(--pick) + 2%));
     opacity:var(--pack-glint);
   }
-  :is(#inventory[data-pack-opening],[data-arts-opening]) .inv-heading-line.main {
+  #inventory[data-pack-opening] .inv-heading-line.main {
     transform-origin:left;transform:scaleX(calc(.18 + .82 * var(--folio-reveal)));
   }
 }
