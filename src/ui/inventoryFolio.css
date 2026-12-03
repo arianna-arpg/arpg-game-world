@@ -123,6 +123,16 @@
   content:''; width:12px; height:6px; margin-inline-start:-4px; border-top:1px solid var(--rim);
   border-radius:50%; transform:rotate(-15deg);
 }
+[data-interface-preview] .bag-footer { container:disposal-preview / inline-size; }
+@container disposal-preview (max-width:120px) {
+  [data-interface-preview] .bag-destroy {
+    display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; width:100%;
+    gap:2px; padding:3px 1px; text-align:center;
+  }
+  [data-interface-preview] .bag-destroy::after { display:none; }
+  [data-interface-preview] .disposal-mark { max-width:100%; }
+  [data-interface-preview] .disposal-legend { white-space:normal; overflow-wrap:anywhere; }
+}
 .bag-footer .bag-destroy.dnd-can {
   --rim:color-mix(in srgb,var(--warning) 66%,var(--inv-edge));
   outline:1px dashed var(--rim); outline-offset:-1px;
