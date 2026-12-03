@@ -1,6 +1,7 @@
 import { INVENTORY_HOTBAR } from '../data/cosmeticStyles';
 import { DEFAULT_RUNE_ACTIVITY, normalizeRuneActivity } from '../render/runeField';
 import { encipher } from '../data/runescript';
+import { DISPOSAL_FITTINGS } from './disposalFittings';
 
 /** One monochrome printing plate. CSS supplies the ink from the active palette. */
 function wardSeal(): string {
@@ -42,13 +43,14 @@ export interface InterfaceStyle {
   palette: string;
   finish: string;
   marks: string;
+  disposal: string;
   engraving: string;
   tooltipFrame: string;
   tooltipRuling: string;
   typeface: string;
   runeActivity: number;
 }
-type InterfaceAppearance = Omit<InterfaceStyle, 'runeActivity' | 'typeface' | 'engraving' | 'tooltipFrame' | 'tooltipRuling'>;
+type InterfaceAppearance = Omit<InterfaceStyle, 'runeActivity' | 'typeface' | 'engraving' | 'tooltipFrame' | 'tooltipRuling' | 'disposal'>;
 export interface InterfaceStyleChoice {
   id: string;
   name: string;
@@ -129,6 +131,7 @@ export const INTERFACE_STYLE_CATEGORIES: readonly InterfaceStyleCategory[] = [
     { id:'struck', name:'Struck metal', author, motif:'struck', description:'A bright solid shape with dark inset cuts.',
       tokens:{ '--inv-stamp-fill':'.86', '--inv-stamp-cut-ink':'var(--inv-surface)', '--inv-stamp-width':'1.7' } },
   ] },
+  { key:'disposal', label:'Item destruction fitting', choices:DISPOSAL_FITTINGS },
   { key:'engraving', label:'Arts engraving', choices:[
     { id:'seal', name:'Deep Seal', author, motif:'seal', description:'A runic seal behind the inscription wells and a diamond halo around newly opened nodes.' },
     { id:'silver', name:'Silverpoint', author, motif:'silver', description:'Fine engraved rules and a simple ring of light.' },
@@ -152,7 +155,7 @@ export const INTERFACE_STYLE_CATEGORIES: readonly InterfaceStyleCategory[] = [
 ];
 const originalAppearance: InterfaceAppearance = { frame:'aether', divider:'silver', ribbon:'pennants', palette:'frame', finish:'frame', marks:'engraved' };
 export const DEFAULT_INTERFACE_STYLE: Readonly<InterfaceStyle> = {
-  ...originalAppearance, typeface:'classic', engraving:'seal', tooltipFrame:'folio', tooltipRuling:'bands', runeActivity: DEFAULT_RUNE_ACTIVITY,
+  ...originalAppearance, disposal:'seal', typeface:'classic', engraving:'seal', tooltipFrame:'folio', tooltipRuling:'bands', runeActivity: DEFAULT_RUNE_ACTIVITY,
 };
 interface InterfaceTemplate {
   id: string;

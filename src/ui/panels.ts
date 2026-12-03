@@ -35,6 +35,7 @@ import { emptyStash, personalStashEntries, planStashMove } from '../engine/stash
 import { STASH_DEFS } from '../data/stashes';
 import { renderWardrobe } from './wardrobe';
 import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
+import { disposalFittingHtml } from './disposalFittings';
 import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
 import { InventoryEntrance, openPackFilm } from './inventoryEntrance';
@@ -2439,6 +2440,15 @@ export class UI {
       accepts: (p) => p.kind === 'gearItem' && !this.payloadGear(p)?.locked,
       drop: (p) => {
         world().requestMeta({ t: 'dropItem', uid: Number(p.arg) });
+        gearRefresh();
+      },
+    });
+    registerDropTarget({
+      kind: 'destroyItem',
+      accepts: p => p.kind === 'gearItem' && this.payloadOrigin(p) === 'bag'
+        && world().canDestroyBagItem(this.panelSeat(this.inventory), Number(p.arg)),
+      drop: p => {
+        world().requestMeta({ t: 'destroyItem', uid: Number(p.arg) });
         gearRefresh();
       },
     });
@@ -5634,15 +5644,16 @@ export class UI {
             ${sortStrip}
           </div>
           <div data-bag-grid="1" style="position:relative;width:${W * CELL}px;height:${H * CELL}px">${cells}${tiles}</div>
-          <div style="margin-top:8px;color:#8a8678;font-size:10px">
-            ${salv === 'break'
+        </div>
+      </div>`;
+    const bagFooter = `<footer class="bag-footer">
+        ${disposalFittingHtml()}
+        <div class="bag-footer-hint">${salv === 'break'
               ? `⚒ <b style="color:#e8c87a">BREAKING</b>: click a piece to break it for essence · ${this.salvageCancelHint()}`
               : salv === 'sell'
               ? `⚙ <b style="color:#e8c87a">SELLING</b>: click a piece to sell it · ${this.salvageCancelHint()}`
-              : this.lockHintHtml()}
-          </div>
-        </div>
-      </div>`;
+              : this.lockHintHtml()}</div>
+      </footer>`;
 
     // THE ONE BAG (skill-items M1): the gem tabs retired — gear tiles and
     // gem wrappers share the one grid, and the pane is the single gear face.
@@ -5673,7 +5684,9 @@ export class UI {
     const containersChanged = this.containerPane.renderAll(live);
     const inventoryChanged = this.setPanelHtml(this.inventory, `${drawerHandle}${this.closeGlyphHtml()}<h2 class="inventory-header">
       <span>${iconSvg('bag','folio-heading-icon')} Inventory</span><span class="inventory-wallet">${essenceChips}${vestigeSatchel}</span></h2>
-      <div class="inv-scroll" style="min-height:min(${frameMin}px, calc(100vh - 240px));max-height:calc(100vh - 240px);overflow-y:auto;overflow-x:hidden">${body}</div>`);
+      <div class="bag-frame" style="--bag-frame-min:${frameMin}px">
+        <div class="inv-scroll">${body}</div>${bagFooter}
+      </div>`);
     const scrollEl = this.inventory.querySelector<HTMLElement>('.inv-scroll');
     if (scrollEl) scrollEl.scrollTop = prevScroll;
     const buildEl = this.buildPanel.querySelector<HTMLElement>('.build-scroll');

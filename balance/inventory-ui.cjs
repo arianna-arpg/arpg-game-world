@@ -57,6 +57,8 @@ app.whenReady().then(async () => {
           target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, ...at }));
         const preview = tone => !!root.querySelector('.bag-landing.' + tone);
         const scroll = root.querySelector('.inv-scroll');
+        const frame = scroll.closest('.bag-frame');
+        frame.style.maxHeight = 'none';
         scroll.style.maxHeight = scroll.scrollHeight + 'px'; // just fits before the lift
         check('the resting inventory fits without a scrollbar', scroll.scrollHeight === scroll.clientHeight);
         const extent = () => [scroll.scrollWidth, scroll.scrollHeight, scroll.clientWidth, scroll.clientHeight, scroll.scrollTop].join(',');
@@ -100,6 +102,43 @@ app.whenReady().then(async () => {
         check('press-drag release moves the item to its preview', chest.x === 2 && chest.y === lastY - 2);
         m.items.length = 0;
         ui.refreshInventory();
+      }
+      // A full bag must be able to make room without creating anything the vacuum can reclaim.
+      {
+        const trash = () => root.querySelector('[data-drop="destroyItem"]');
+        const gridCells = [...root.querySelectorAll('[data-bag-grid] [data-cell]')];
+        const full = gridCells.map(cell => {
+          const [x, y] = cell.dataset.cell.split(':').map(Number);
+          return Object.assign(item(), { x, y });
+        });
+        m.items.push(...full); ui.refreshInventory();
+        const at = el => {
+          const r = el.getBoundingClientRect();
+          return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+        };
+        const send = (type, el) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, ...at(el) }));
+        const dest = at(trash());
+        const scroll = root.querySelector('.inv-scroll');
+        scroll.scrollTop = scroll.scrollHeight;
+        check('Destroy stays in the lower left and reachable while the full bag scrolls',
+          dest.clientX < root.getBoundingClientRect().left + root.clientWidth / 2
+          && dest.clientY >= scroll.getBoundingClientRect().bottom
+          && trash().contains(document.elementFromPoint(dest.clientX, dest.clientY)));
+        const last = full[full.length - 1], before = w.drops.length;
+        send('pointerdown', tile(last.uid)); send('pointermove', trash());
+        check('a bag item lights the destruction target', trash().classList.contains('dnd-over'));
+        send('pointerup', trash());
+        check('dragging destroys only that item without ground loot', !m.items.includes(last)
+          && m.items.length === full.length - 1 && !tile(last.uid) && w.drops.length === before);
+        const next = full[full.length - 2];
+        send('pointerdown', tile(next.uid)); send('pointerup', tile(next.uid)); send('click', tile(next.uid));
+        send('click', trash());
+        check('click-lift also destroys exactly one bag item', !m.items.includes(next)
+          && m.items.length === full.length - 2 && w.drops.length === before);
+        const pickup = item(); drop(pickup); await beat();
+        check('vacuum collects the desired loot into the freed space', m.items.includes(pickup)
+          && !m.items.includes(last) && !m.items.includes(next));
+        m.items.length = 0; ui.refreshInventory();
       }
       const first = item(); drop(first);
       await beat();
@@ -208,6 +247,14 @@ app.whenReady().then(async () => {
       ui.toggleInventory(guest.id); await beat();
       check('guest inventory reads its own satchel', root.textContent.includes('7654')
         && !root.textContent.includes('100000'));
+      const guestRing = { ...item(), uid: first.uid, x: 0, y: 0 };
+      guest.meta.items = [guestRing]; ui.refreshInventory();
+      tile(guestRing.uid).click();
+      const guestTrash = root.querySelector('[data-drop="destroyItem"]');
+      const box = guestTrash.getBoundingClientRect();
+      guestTrash.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true,
+        clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
+      check('a guest destroys only the item in their own bag', !guest.meta.items.includes(guestRing) && m.items.includes(first));
       guest.meta.essences[essence] = 7655; await beat();
       check('guest wallet updates while its panel stays open', root.textContent.includes('7655'));
       ui.toggleInventory(guest.id);

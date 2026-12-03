@@ -2159,7 +2159,7 @@ function isValidMetaAction(a: MetaAction): boolean {
       && ((a.x === undefined && a.y === undefined) || (isIdx(a.x) && isIdx(a.y)));
     case 'moveItem': return isIdx(a.uid) && isIdx(a.x) && isIdx(a.y);
     case 'sortBag': return isStr(a.mode) && !!bagSortMode(a.mode) && (a.dir === undefined || a.dir === 'asc' || a.dir === 'desc');
-    case 'dropItem': return isIdx(a.uid);
+    case 'dropItem': case 'destroyItem': return isIdx(a.uid);
     case 'salvageItem': return isIdx(a.uid) && isLane(a.lane);
     case 'oracleAttune': return true;
     case 'oracleRelic': return isIdx(a.uid) && ['store', 'equip', 'unseat', 'release', 'withdraw'].includes(a.operation as string);
@@ -32347,6 +32347,12 @@ export class World {
       case 'moveItem': this.moveBagItem(seat, action.uid, action.x, action.y); break;
       case 'sortBag': this.sortBag(seat, action.mode, action.dir); break;
       case 'dropItem': this.dropGearFromBag(seat, action.uid); break;
+      case 'destroyItem':
+        if (this.canDestroyBagItem(seat, action.uid)) {
+          removeFromBag(seat.meta.items, action.uid);
+          this.markMetaDirty(seat);
+        }
+        break;
       case 'oracleRelic': this.oracleRelic(seat, action.uid, action.operation); break;
       case 'reliquaryToggle': this.reliquaryToggle(seat, action.enabled); break;
       case 'withdrawRelic': this.withdrawRelic(seat, action.uid, action.x, action.y); break;
@@ -56688,6 +56694,13 @@ export class World {
     }
     item.x = from.x; item.y = from.y;
     other.x = otherFrom.x; other.y = otherFrom.y;
+  }
+
+  /** Both the discard target and the receiving host resolve the current bag owner and lock. */
+  canDestroyBagItem(seat: Seat, uid: number): boolean {
+    const item = this.bagItem(seat, uid);
+    return !!item && !item.locked && !item.questId && !item.relicKey
+      && !(seat === this.localSeat && this.isBankedRelicEcho(item));
   }
 
   /** Discard gear to the ground — from the bag OR straight off the body

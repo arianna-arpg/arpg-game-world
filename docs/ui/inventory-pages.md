@@ -6,6 +6,12 @@ workspace, with Inventory's ribbons and the folio's tabs selecting the page.
 
 ## Interaction contract
 
+The **Delete** fitting in the lower-left footer permanently removes the loose bag item dropped onto it, including
+its sockets or stack. It stays accessible while the bag scrolls. Both drag and click-lift use
+the same seat-owned action. Locked pieces, quest cargo, and account-bound relics are protected.
+Wardrobe → Interface → Item destruction fitting previews the seal, gate and shears in the selected palette.
+The choice changes the engraving and its response to an accepted drag. Interface templates preserve it.
+
 On the first successful Inventory opening after the client boots, the pack lining
 fades in, its frame stitching catches the light, and equipment and bag contents
 resolve in order. Page shortcuts and services use the same opening. Closing early

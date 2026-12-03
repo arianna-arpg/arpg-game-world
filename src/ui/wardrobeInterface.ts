@@ -7,6 +7,7 @@ import { DEFAULT_INTERFACE_STYLE, INTERFACE_STYLE_CATEGORIES, INTERFACE_TEMPLATE
 import { mountRuneFields } from './runeField';
 import { decorateArts } from './artsEngraving';
 import { iconSvg } from './icons';
+import { disposalFittingHtml } from './disposalFittings';
 import { equipmentFaceHtml } from '../render/itemIcons';
 import type { SkillDef } from '../engine/skills';
 
@@ -72,6 +73,7 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
           <div data-preview-pane="Inventory"><h3 class="folio-section-title">Equipped</h3>
             <div class="equipment-figure wd-gear-board">${['helmet','chest','gloves'].map(id => `<span>${equipmentFaceHtml(id)}</span>`).join('')}</div>
             <h3 class="folio-section-title">Bag</h3><div class="wd-interface-slots" aria-hidden="true">${['weapon','ring','boots','','','','',''].map(id => `<span>${id ? equipmentFaceHtml(id) : ''}</span>`).join('')}</div>
+            <footer class="bag-footer">${disposalFittingHtml(true)}</footer>
           </div>
           <div data-preview-pane="Skills" hidden><h3 class="folio-section-title">Learned arts</h3>
             ${sampleSkills.map(skill => `<div class="skill-entry arts-card wd-engraved-art" data-skill-id="${esc(skill.id)}" style="--art-col:${esc(skill.color)}"><div><b class="name">${esc(skill.name)}</b><div class="tags">${esc(skill.tags.join(' · '))}</div></div><div class="arts-col-ins" aria-hidden="true"><span class="arts-ins-header"></span></div></div>`).join('')}
