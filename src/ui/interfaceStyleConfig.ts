@@ -26,6 +26,13 @@ const cornerDetail = (size: number, width = 1): string => [
   `linear-gradient(var(--inv-edge),var(--inv-edge)) calc(100% - 4px) calc(100% - 4px) / ${width}px ${size}px no-repeat`,
 ].join(',');
 const silverRule = 'linear-gradient(90deg,var(--inv-light),var(--inv-edge) 25%,transparent) left center / 100% 1px no-repeat';
+const tooltipPlate = (view: string, marks: string) => `url("data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}">${marks}</svg>`)}")`;
+const tooltipSpine = tooltipPlate('0 0 10 90', '<path d="M0 1h10m-8 0 3 3 3-3M1 85h8m-6 0 2 3 2-3" fill="none" stroke="black"/>' +
+  [...encipher('memoryward')].slice(0,7).map((g,i)=>`<text x="5" y="${11+i*11}" font-size="8" font-family="Segoe UI Symbol,serif" text-anchor="middle">${g}</text>`).join(''));
+const tooltipCrest = tooltipPlate('0 0 165 22', `<g fill="none" stroke="black"><path d="M1 11h25l5-3h23m57 0h23l5 3h25M34 13h19m59 0h19M82 1v3m0 14v3"/>
+  <circle cx="82" cy="11" r="7.5"/><ellipse cx="82" cy="11" rx="11" ry="4" transform="rotate(-29 82 11)"/></g><path d="m83.8 5-1 7-3 5 1-7z"/>
+  <g font-family="Segoe UI Symbol,serif" font-size="7" text-anchor="middle"><text x="63" y="13">${encipher('ward')}</text><text x="101" y="13">${encipher('bind')}</text></g>`);
 const jewel = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M12 4l4-4 4 4-4 4zM0 4l2-2 2 2-2 2zm28 0l2-2 2 2-2 2z' fill='%23c5d9cf'/%3E%3C/svg%3E")`;
 const pennantDetail = 'linear-gradient(135deg,var(--inv-light) 0 2px,transparent 2px) left top / 8px 8px no-repeat,linear-gradient(225deg,var(--inv-light) 0 2px,transparent 2px) right top / 8px 8px no-repeat,linear-gradient(90deg,transparent,var(--inv-light),transparent) center 3px / calc(100% - 14px) 1px no-repeat';
 export interface InterfaceStyle {
@@ -36,10 +43,12 @@ export interface InterfaceStyle {
   finish: string;
   marks: string;
   engraving: string;
+  tooltipFrame: string;
+  tooltipRuling: string;
   typeface: string;
   runeActivity: number;
 }
-type InterfaceAppearance = Omit<InterfaceStyle, 'runeActivity' | 'typeface' | 'engraving'>;
+type InterfaceAppearance = Omit<InterfaceStyle, 'runeActivity' | 'typeface' | 'engraving' | 'tooltipFrame' | 'tooltipRuling'>;
 export interface InterfaceStyleChoice {
   id: string;
   name: string;
@@ -124,6 +133,15 @@ export const INTERFACE_STYLE_CATEGORIES: readonly InterfaceStyleCategory[] = [
     { id:'seal', name:'Deep Seal', author, motif:'seal', description:'A runic seal behind the inscription wells and a diamond halo around newly opened nodes.' },
     { id:'silver', name:'Silverpoint', author, motif:'silver', description:'Fine engraved rules and a simple ring of light.' },
   ] },
+  { key:'tooltipFrame', label:'Tooltip frame', choices:[
+    { id:'folio', name:'Astronomer’s Folio', author, motif:'folio', description:'An orbital crest and a scribed binding.' },
+    { id:'classic', name:'Classic', author, motif:'classic', description:'The original compact frame.' },
+  ] },
+  { key:'tooltipRuling', label:'Tooltip stat ruling', choices:[
+    { id:'bands', name:'Ruled bands', author, motif:'bands', description:'Alternate shaded rows with fine dividing lines.' },
+    { id:'lines', name:'Hairlines', author, motif:'lines', description:'A fine line beneath each modifier or statistic.' },
+    { id:'off', name:'Off', author, motif:'off', description:'Use the original row spacing.' },
+  ] },
   { key:'typeface', label:'Inventory lettering', choices:[
     { id:'classic', name:'Classic', author, motif:'classic', description:'Serif headings with the original sans-serif text.' },
     { id:'clear', name:'Clear print', author, motif:'clear', description:'Wide, open sans-serif letters for headings, names and numbers.',
@@ -134,7 +152,7 @@ export const INTERFACE_STYLE_CATEGORIES: readonly InterfaceStyleCategory[] = [
 ];
 const originalAppearance: InterfaceAppearance = { frame:'aether', divider:'silver', ribbon:'pennants', palette:'frame', finish:'frame', marks:'engraved' };
 export const DEFAULT_INTERFACE_STYLE: Readonly<InterfaceStyle> = {
-  ...originalAppearance, typeface:'classic', engraving:'seal', runeActivity: DEFAULT_RUNE_ACTIVITY,
+  ...originalAppearance, typeface:'classic', engraving:'seal', tooltipFrame:'folio', tooltipRuling:'bands', runeActivity: DEFAULT_RUNE_ACTIVITY,
 };
 interface InterfaceTemplate {
   id: string;
@@ -151,9 +169,11 @@ export const INTERFACE_TEMPLATES: readonly InterfaceTemplate[] = [
   { id:'field-kit', name:'Field Kit', author, description:'Plain sage stock and outline marks.', appearance:{ frame:'simple', divider:'simple', ribbon:'simple', palette:'lichen', finish:'plain', marks:'outline' } },
 ];
 export function matchingInterfaceTemplate(style: InterfaceStyle): InterfaceTemplate | undefined {
-  return INTERFACE_TEMPLATES.find(t => INTERFACE_STYLE_CATEGORIES.every(c => c.key === 'typeface' || c.key === 'engraving' || t.appearance[c.key] === style[c.key]));
+  return INTERFACE_TEMPLATES.find(t => (Object.keys(t.appearance) as (keyof InterfaceAppearance)[])
+    .every(key => t.appearance[key] === style[key]));
 }
 export const INTERFACE_STYLE_TOKENS: Readonly<Record<`--inv-${string}`, string>> = {
+  '--inv-tooltip-spine':tooltipSpine, '--inv-tooltip-crest':tooltipCrest,
   '--inv-reading-font':"'Segoe UI', Verdana, sans-serif", '--inv-heading-font':"Georgia, 'Times New Roman', serif",
   '--inv-surface': INVENTORY_HOTBAR.rail, '--inv-raised': INVENTORY_HOTBAR.fill, '--inv-line': '#35494b',
   '--inv-text': '#e7e5d9', '--inv-muted': '#a9b5b1', '--inv-title': '#e8e3d2',

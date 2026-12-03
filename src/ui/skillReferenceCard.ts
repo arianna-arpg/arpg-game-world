@@ -8,7 +8,7 @@ import type { Seat, World } from '../engine/world';
 import { previewMechanics, skillMechanics, skillReferenceKey } from '../meta/mechanics';
 import { skillIconSvg } from '../render/skillIcons';
 import { esc } from './dom';
-import { inspectionLink } from './inspectableTooltips';
+import { artName, inspectionLink } from './inspectableTooltips';
 import { mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, skillGrowthHtml } from './mechanicReference';
 import type { TooltipContent } from './tooltip';
 
@@ -16,7 +16,7 @@ import type { TooltipContent } from './tooltip';
 export function skillReferenceCard(id: string, parent: string | undefined, world?: World, seat?: Seat): TooltipContent | undefined {
   const def = SKILLS[id];
   if (!def) return;
-  const titleFor = (name: string) => '<span class="skill-reference-title"><span aria-hidden="true">'+skillIconSvg(def,24)+'</span>'+esc(name)+'</span>';
+  const titleFor = (name: string) => '<span class="skill-reference-title"><span aria-hidden="true">'+skillIconSvg(def,24)+'</span>'+artName(id,name)+'</span>';
   if (!world || !seat) {
     const base = mechanicTooltip(skillReferenceKey(id))!;
     return {...base,title:titleFor(def.name),description:'<small class="skill-reference-source">Art reference · Lv 1</small>'+base.description};

@@ -1,12 +1,20 @@
 import { esc } from './dom';
+import { SKILLS } from '../data/skills';
 import { inspectionEnabled, syncInspectHost } from './inspectionMode';
 import { retopPadPointers } from './padpointer';
 import { enableTooltipMove, type TooltipPosition } from './tooltipMove';
 import { hideTooltip, holdInteractiveTooltip, TIP_CFG, tooltipHtml, tooltipSource, type TooltipContent } from './tooltip';
 
+export function artName(id: string, label: string): string {
+  const ink = SKILLS[id]?.color;
+  return ink ? `<span class="tt-art-name" style="--tt-art-ink:${esc(ink)}">${esc(label)}</span>` : esc(label);
+}
+
 export function inspectionLink(key: string, label: string): string {
   const name = esc(label);
-  return `<span class="inspect-term"><span class="inspect-label">${name}</span><button type="button" class="inspect-link" data-inspect-topic="${esc(key)}" aria-haspopup="dialog">${name}</button></span>`;
+  const ink = key.startsWith('skill/') ? SKILLS[key.slice(6)]?.color : undefined;
+  const term = ink ? `class="inspect-term tt-art-name" style="--tt-art-ink:${esc(ink)}"` : 'class="inspect-term"';
+  return `<span ${term}><span class="inspect-label">${name}</span><button type="button" class="inspect-link" data-inspect-topic="${esc(key)}" aria-haspopup="dialog">${name}</button></span>`;
 }
 
 let active: InspectableTooltips | undefined;

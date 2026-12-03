@@ -31,7 +31,7 @@ import { UNIQUES, UNIQUE_LIST } from '../data/uniques';
 import { epitaphFor, VESTIGES, type VestigeLine } from '../data/vestiges';
 import {
   DEFENSE_KINDS, DEFENSE_LABEL_BY_STAT, ITEM_CFG, ITEM_RARITIES, ITEM_RARITY_IDS,
-  baseBonusFor, defenseBudget, formatModLine, formatStatValue, isForbiddenGearLootStat, lerpRange,
+  baseBonusFor, defenseBudget, formatModLine, formatRollWindow, formatStatValue, isForbiddenGearLootStat, lerpRange,
   isCarriableCategory, levelReqForTier, roundStatValue, socketCap, speakLineText, statLabel,
   tierForIlvl, tieredBaseName,
   type AffixDef, type AffixKind, type AffixRollState, type AffixTierDef,
@@ -820,11 +820,11 @@ function defenseMods(base: ItemBaseDef, item: ItemInstance): Modifier[] {
   return out;
 }
 
-export function affixLineValue(a: AffixRollState, tierDef: AffixTierDef, line: ModLineDef, i: number): number {
+export function affixLineValue(a: AffixRollState, tierDef: AffixTierDef, line: ModLineDef, i: number,
+  roll = a.rolls[line.sharedRoll ? 0 : i] ?? 0.5): number {
   const range = tierDef.ranges[i];
-  const roll = line.sharedRoll ? a.rolls[0] : a.rolls[i];
   const mult = a.exalted && range[0] !== range[1] ? 1 + ITEM_CFG.exalted.rangeLift : 1;
-  return roundStatValue(lerpRange(range, roll ?? 0.5, mult));
+  return roundStatValue(lerpRange(range, roll, mult));
 }
 
 /** Visit every rolled line on the instance with its derived value —
@@ -997,7 +997,7 @@ export function itemContentStamp(item: ItemInstance): string {
   let affixSig = '';
   for (let i = 0; i < item.affixes.length; i++) {
     const a = item.affixes[i];
-    affixSig += `${a.id}:${a.tier}:${a.crafted ? 1 : 0}:${a.locked ? 1 : 0}:${a.rolls.join(',')};`;
+    affixSig += `${a.id}:${a.tier}:${+!!a.exalted}:${+!!a.sealed}:${+!!a.crafted}:${+!!a.locked}:${a.rolls.join(',')};`;
   }
   let choiceSig = '';
   if (item.uniqueChoices) {
@@ -1034,13 +1034,13 @@ export function itemContentStamp(item: ItemInstance): string {
 }
 
 /** Present each modifier while its source is known, including local stats and the selected Unique rolls. */
-type PresentItemLine = (text: string, line?: Pick<ModLineDef, 'stat' | 'fromStat'>) => string;
+type PresentItemLine = (text: string, line?: Pick<ModLineDef, 'stat' | 'fromStat'>, range?: string) => string;
 const IDENTITY_PRESENT_LINE: PresentItemLine = text => text;
 const describeCacheByFn = new WeakMap<PresentItemLine, Map<string, ItemDescription>>();
 
-export function describeItem(item: ItemInstance, presentLine: PresentItemLine = IDENTITY_PRESENT_LINE): ItemDescription {
+export function describeItem(item: ItemInstance, presentLine: PresentItemLine = IDENTITY_PRESENT_LINE, showRolls = false): ItemDescription {
   let cache = describeCacheByFn.get(presentLine);
-  const stamp = itemContentStamp(item);
+  const stamp = itemContentStamp(item) + (showRolls ? '|ranges' : '');
   if (cache !== undefined) {
     const cached = cache.get(stamp);
     if (cached !== undefined) {
@@ -1051,7 +1051,7 @@ export function describeItem(item: ItemInstance, presentLine: PresentItemLine = 
       return cached;
     }
   }
-  const computed = computeDescribeItem(item, presentLine);
+  const computed = computeDescribeItem(item, presentLine, showRolls);
   if (cache === undefined) {
     cache = new Map();
     describeCacheByFn.set(presentLine, cache);
@@ -1062,7 +1062,7 @@ export function describeItem(item: ItemInstance, presentLine: PresentItemLine = 
   return computed;
 }
 
-function computeDescribeItem(item: ItemInstance, presentLine: PresentItemLine): ItemDescription {
+function computeDescribeItem(item: ItemInstance, presentLine: PresentItemLine, showRolls: boolean): ItemDescription {
   const base = ITEM_BASES[item.baseId];
   const rarity = ITEM_RARITIES[item.rarity];
   const d: ItemDescription = {
@@ -1087,7 +1087,9 @@ function computeDescribeItem(item: ItemInstance, presentLine: PresentItemLine): 
   }
   (base.implicits ?? []).forEach((line, i) => {
     const v = rangedLineValue(line, item.implicitRolls[i] ?? 0.5, item.tier, ITEM_CFG.implicitTierScale);
-    d.implicit.push(presentLine(line.text ? line.text.replace('{v}', String(v)) : formatModLine(line, v), line));
+    const bounds = showRolls && line.range[0] !== line.range[1] ? formatRollWindow(line,
+      rangedLineValue(line, 0, item.tier, ITEM_CFG.implicitTierScale), rangedLineValue(line, 1, item.tier, ITEM_CFG.implicitTierScale)) : undefined;
+    d.implicit.push(presentLine(line.text ? speakLineText(line.text, line.stat, line.kind, v) : formatModLine(line, v), line, bounds));
   });
   for (const a of item.affixes) {
     const def = ITEM_AFFIXES[a.id];
@@ -1097,17 +1099,22 @@ function computeDescribeItem(item: ItemInstance, presentLine: PresentItemLine): 
       const v = affixLineValue(a, tierDef, line, i);
       const baseTag = a.sealed ? 'SEALED' : a.exalted ? 'EXALT' : a.crafted ? 'CRAFT' : tierTag(def, a.tier);
       const tag = baseTag + (a.locked ? ' 🔒' : '');
-      d.affix.push({ text: presentLine(formatModLine(line, v), line), tag });
+      const bounds = showRolls ? formatRollWindow(line, affixLineValue(a, tierDef, line, i, 0), affixLineValue(a, tierDef, line, i, 1)) : undefined;
+      d.affix.push({ text: presentLine(formatModLine(line, v), line, bounds), tag });
     });
   }
   if (item.uniqueId) {
     const u = UNIQUES[item.uniqueId];
     if (u) rolledUniqueLines(item, u).forEach(({ line, roll }) => {
-      const raw = rangedLineValue(line, roll, base.category === 'relic' ? 1 : item.tier, ITEM_CFG.uniqueTierScale);
-      const v = base.category === 'relic' ? relicUniqueValue({ ...line, value: raw }) : raw;
+      const valueAt = (fraction: number) => {
+        const raw = rangedLineValue(line, fraction, base.category === 'relic' ? 1 : item.tier, ITEM_CFG.uniqueTierScale);
+        return base.category === 'relic' ? relicUniqueValue({ ...line, value: raw }) : raw;
+      };
+      const v = valueAt(roll);
       const text = line.text && !(line.kind === 'flat' && STAT_DEFS[line.stat]?.grant)
         ? speakLineText(line.text, line.stat, line.kind, v) : formatModLine(line, v);
-      d.unique.push(presentLine(text, line));
+      const bounds = showRolls && line.range[0] !== line.range[1] ? formatRollWindow(line, valueAt(0), valueAt(1)) : undefined;
+      d.unique.push(presentLine(text, line, bounds));
     });
     d.flavor = u?.flavor;
     const limit = uniqueContainerLimit(item);

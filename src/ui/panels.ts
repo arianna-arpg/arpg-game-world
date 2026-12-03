@@ -100,9 +100,9 @@ import { ItemHoldController, type ItemHoldTarget } from './itemhold';
 import { VESTIGES, VESTIGE_LIST } from '../data/vestiges';
 import { affixLineValue, compareItemMods, describeItem, itemGridSize, itemLevelReq, type ModCompareRow } from '../engine/itemgen';
 import { modTriggerReferences } from '../engine/procReference';
-import { clearInspection, inspectionLink, InspectableTooltips, type InspectionReader } from './inspectableTooltips';
+import { artName, clearInspection, inspectionLink, InspectableTooltips, type InspectionReader } from './inspectableTooltips';
 import { skillReferenceCard } from './skillReferenceCard';
-import { itemModifierText, linkedDescription, mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml } from './mechanicReference';
+import { inspectedItemModifier, itemModifierText, linkedDescription, mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml } from './mechanicReference';
 import { configureInspection, inspectionEnabled, inspectionGestureHeld, syncInspectHost } from './inspectionMode';
 import { OPTIONS_TABS, labelOptionControls, optionsNavigation, type OptionsTab } from './optionsNavigation';
 import { mechanicTopic, modifierTopics, previewMechanics, skillMechanics, skillReferenceKey, statRuleTopics } from '../meta/mechanics';
@@ -3109,7 +3109,7 @@ export class UI {
     const openSlotsNote = !linked.hasRows && inst.sockets.length > 0
       ? ` · 0/${inst.sockets.length} inscription${inst.sockets.length === 1 ? '' : 's'}` : '';
     return {
-      title: `${inspectable ? inspectionLink(skillReferenceKey(d.id),skillInstanceName(inst)) : esc(skillInstanceName(inst))} — Lv ${inst.level}${branch ? ` · ${esc(branch.name)}` : ''}`,
+      title: `${inspectable ? inspectionLink(skillReferenceKey(d.id),skillInstanceName(inst)) : artName(d.id,skillInstanceName(inst))} — Lv ${inst.level}${branch ? ` · ${esc(branch.name)}` : ''}`,
       description: (inspectable ? mechanicProse(d.description, skillMechanics(d,inst)) : esc(d.description))
         + this.previewRowsHtml(preview.rows, extended, inspectable),
       meta: instanceBaseTags(inst).map(esc).join(' · ') + (charge ? ` · ${esc(charge)}` : '') + granted
@@ -4994,7 +4994,8 @@ export class UI {
     if (item.gem) return this.gemItemTooltip(item, seat, salv);
     // THE STONE (M2): the pouch's card speaks the composition.
     if (item.mem) return this.memTooltip(item, salv);
-    const d = describeItem(item, itemModifierText);
+    const showRolls = !!extended || inspectionEnabled();
+    const d = describeItem(item, showRolls ? inspectedItemModifier : itemModifierText, showRolls);
     const lines: string[] = [`<div style="color:#9a94a8;font-size:10px">${esc(d.baseLine)}</div>`];
     // THE CONTAINER FABRIC: a piece some side board takes says where it
     // stands and whether it speaks (seated = live; in the pack = silent).
@@ -5018,8 +5019,8 @@ export class UI {
     }
     // Item-own defenses; locally-augmented values tint affix-blue (the same
     // "modified" language PoE speaks — base-white vs touched-blue).
-    for (const s of d.defense) lines.push(`<div style="color:${s.augmented ? '#8fa3e8' : '#e0d8c8'}">${s.text}</div>`);
-    for (const s of d.implicit) lines.push(`<div style="color:#b8a8e0">${s}</div>`);
+    for (const s of d.defense) lines.push(`<div class="tt-mod-row" style="color:${s.augmented ? '#8fa3e8' : '#e0d8c8'}">${s.text}</div>`);
+    for (const s of d.implicit) lines.push(`<div class="tt-mod-row" style="color:#b8a8e0">${s}</div>`);
     for (const a of d.affix) {
       const isExalt = a.tag.startsWith('EXALT');
       const isSealed = a.tag.startsWith('SEALED');
@@ -5032,10 +5033,10 @@ export class UI {
         : isExq ? 'rule/exquisiteAffix'
         : isCraft ? 'rule/craftedAffix' : '';
       const tagHtml = tagRule ? inspectionLink(tagRule, a.tag) : esc(a.tag);
-      lines.push(`<div style="color:${lineCol}">${a.text}
+      lines.push(`<div class="tt-mod-row" style="color:${lineCol}">${a.text}
         <span style="color:${tagCol};font-size:9px;font-weight:bold">${tagHtml}</span></div>`);
     }
-    for (const s of d.unique) lines.push(`<div style="color:#e8a878">${s}</div>`);
+    for (const s of d.unique) lines.push(`<div class="tt-mod-row" style="color:#e8a878">${s}</div>`);
     if (d.sockets) {
       for (const s of d.sockets) {
         lines.push(`<div><span style="color:${esc(s.color)}">${esc(s.glyph)}</span>

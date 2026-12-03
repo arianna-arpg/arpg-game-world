@@ -147,7 +147,18 @@ app.whenReady().then(async () => {
     assert.equal(scrollState.scrollbarWidth, 'none', 'no visible scrollbar on hotbar tooltip');
     assert.ok(scrollState.overflowX <= 1, `text wraps without horizontal overflow (${scrollState.overflowX})`);
     assert.equal(scrollState.overflowFlag, 'true', 'overflowing body sets overflow state');
-    assert.ok(scrollState.distance >= 20 && scrollState.animCount === 1 && scrollState.playState === 'running', 'auto-scroll animation runs on overflowing content');
+    assert.ok(scrollState.distance >= 20 && scrollState.animCount === 1 && scrollState.playState === 'paused', 'long card opens immediately with its text at rest');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const state = () => js("testCard.querySelector('.tt-scroll-text').getAnimations()[0]?.playState");
+    const awaitReading = async () => {
+      for (let i=0; i<40 && await state()!=='running'; i++) await wait(75);
+      assert.equal(await state(), 'running', 'reading resumes: '+await js(`JSON.stringify({hidden:document.hidden,card:testCard.className,body:testCard.querySelector('.tt-scroll-body').outerHTML.slice(0,120)})`));
+    };
+    await wait(1800);
+    await move({ x:second.x+1, y:second.y });
+    await wait(1600);
+    assert.equal(await state(), 'paused', 'motion on the same icon restarts the quiet interval');
+    await awaitReading();
     assert.equal(scrollState.titlePinned, true, 'skill title stays pinned above scrolling body');
     const scrolledDown = await js(`(() => {
       const body = testCard.querySelector('.tt-scroll-body');
@@ -208,6 +219,17 @@ app.whenReady().then(async () => {
     assert.equal(manualState.manual, 'true', 'wheel over slot hands off to manual scroll');
     assert.equal(manualState.anims, 0, 'manual wheel cancels automatic scroll animation');
     assert.ok(manualState.top > 0, 'manual scroll preserves reading offset');
+    await wait(1800);
+    await send({ type:'mouseWheel',x:second.x,y:second.y,deltaX:0,deltaY:10,canScroll:true },'wheel');
+    const manualTop = () => js("testCard.querySelector('.tt-scroll-body').scrollTop");
+    const offset = await manualTop();
+    await wait(1600);
+    assert.equal(await manualTop(), offset, 'the second wheel gesture restarts the wait without losing position');
+    assert.equal(await state(), undefined);
+    await awaitReading();
+    const resumed = await js(`(() => { const b=testCard.querySelector('.tt-scroll-body'),t=b.firstElementChild;
+      return (b.getBoundingClientRect().top-t.getBoundingClientRect().top) * b.offsetHeight / b.getBoundingClientRect().height; })()`);
+    assert.ok(resumed >= offset-1 && resumed <= offset+22, 'reading continues from the manual position');
 
     await move(await center(5)); await step(51);
     assert.equal(await visible(), false, 'empty slots stay quiet');

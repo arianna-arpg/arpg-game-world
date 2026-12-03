@@ -8,6 +8,10 @@ placement, scrolling, folio selection, close policies and player ownership.
 The same choices now cover the upper folio tabs, nested category tabs, NPC
 dialogue, station windows, menus, tooltips and smaller decision dialogs.
 
+Wardrobe stores the tooltip frame and statistic ruling independently. The defaults are Astronomer’s Folio and Ruled bands. Named Art references draw their ink from the Art definition. Advanced item inspection shows the current tier’s roll window beside its modifier, including the item’s Exalted or Relic scaling where applicable.
+
+An overflowing hover card waits for three seconds of stillness before it starts reading down. Pointer movement pauses it, and the wheel scrolls it from the hovered source. Automatic reading resumes at the current line. Reduced motion keeps scrolling manual.
+
 Navigation uses the same bone text, frame accent, neutral card material and
 hover/focus glow in Pause, Codex, Wardrobe, Options and Mu's vessel chooser.
 Shared control rules own ink, borders, corners and shadows as well as fills;
