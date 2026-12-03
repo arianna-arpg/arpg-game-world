@@ -35,10 +35,11 @@ export interface InterfaceStyle {
   palette: string;
   finish: string;
   marks: string;
+  engraving: string;
   typeface: string;
   runeActivity: number;
 }
-type InterfaceAppearance = Omit<InterfaceStyle, 'runeActivity' | 'typeface'>;
+type InterfaceAppearance = Omit<InterfaceStyle, 'runeActivity' | 'typeface' | 'engraving'>;
 export interface InterfaceStyleChoice {
   id: string;
   name: string;
@@ -119,6 +120,10 @@ export const INTERFACE_STYLE_CATEGORIES: readonly InterfaceStyleCategory[] = [
     { id:'struck', name:'Struck metal', author, motif:'struck', description:'A bright solid shape with dark inset cuts.',
       tokens:{ '--inv-stamp-fill':'.86', '--inv-stamp-cut-ink':'var(--inv-surface)', '--inv-stamp-width':'1.7' } },
   ] },
+  { key:'engraving', label:'Arts engraving', choices:[
+    { id:'seal', name:'Deep Seal', author, motif:'seal', description:'A runic seal behind the inscription wells and a diamond halo around newly opened nodes.' },
+    { id:'silver', name:'Silverpoint', author, motif:'silver', description:'Fine engraved rules and a simple ring of light.' },
+  ] },
   { key:'typeface', label:'Inventory lettering', choices:[
     { id:'classic', name:'Classic', author, motif:'classic', description:'Serif headings with the original sans-serif text.' },
     { id:'clear', name:'Clear print', author, motif:'clear', description:'Wide, open sans-serif letters for headings, names and numbers.',
@@ -129,7 +134,7 @@ export const INTERFACE_STYLE_CATEGORIES: readonly InterfaceStyleCategory[] = [
 ];
 const originalAppearance: InterfaceAppearance = { frame:'aether', divider:'silver', ribbon:'pennants', palette:'frame', finish:'frame', marks:'engraved' };
 export const DEFAULT_INTERFACE_STYLE: Readonly<InterfaceStyle> = {
-  ...originalAppearance, typeface:'classic', runeActivity: DEFAULT_RUNE_ACTIVITY,
+  ...originalAppearance, typeface:'classic', engraving:'seal', runeActivity: DEFAULT_RUNE_ACTIVITY,
 };
 interface InterfaceTemplate {
   id: string;
@@ -146,7 +151,7 @@ export const INTERFACE_TEMPLATES: readonly InterfaceTemplate[] = [
   { id:'field-kit', name:'Field Kit', author, description:'Plain sage stock and outline marks.', appearance:{ frame:'simple', divider:'simple', ribbon:'simple', palette:'lichen', finish:'plain', marks:'outline' } },
 ];
 export function matchingInterfaceTemplate(style: InterfaceStyle): InterfaceTemplate | undefined {
-  return INTERFACE_TEMPLATES.find(t => INTERFACE_STYLE_CATEGORIES.every(c => c.key === 'typeface' || t.appearance[c.key] === style[c.key]));
+  return INTERFACE_TEMPLATES.find(t => INTERFACE_STYLE_CATEGORIES.every(c => c.key === 'typeface' || c.key === 'engraving' || t.appearance[c.key] === style[c.key]));
 }
 export const INTERFACE_STYLE_TOKENS: Readonly<Record<`--inv-${string}`, string>> = {
   '--inv-reading-font':"'Segoe UI', Verdana, sans-serif", '--inv-heading-font':"Georgia, 'Times New Roman', serif",

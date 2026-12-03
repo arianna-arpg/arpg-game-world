@@ -5,6 +5,7 @@ import { renderInterfacePage } from './interfacePage';
 import { decorateInventoryPanel, styleInventorySurface } from './interfaceStyle';
 import { DEFAULT_INTERFACE_STYLE, INTERFACE_STYLE_CATEGORIES, INTERFACE_TEMPLATES, matchingInterfaceTemplate, normalizeInterfaceStyle, type InterfaceStyle } from './interfaceStyleConfig';
 import { mountRuneFields } from './runeField';
+import { decorateArts } from './artsEngraving';
 import { iconSvg } from './icons';
 import { equipmentFaceHtml } from '../render/itemIcons';
 import type { SkillDef } from '../engine/skills';
@@ -73,7 +74,7 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
             <h3 class="folio-section-title">Bag</h3><div class="wd-interface-slots" aria-hidden="true">${['weapon','ring','boots','','','','',''].map(id => `<span>${id ? equipmentFaceHtml(id) : ''}</span>`).join('')}</div>
           </div>
           <div data-preview-pane="Skills" hidden><h3 class="folio-section-title">Learned arts</h3>
-            ${sampleSkills.map(skill => `<div class="skill-entry" style="position:relative;padding-left:13px"><span style="position:absolute;left:2px;top:0;bottom:0;width:5px;box-sizing:border-box;border-left:1px solid var(--folio-rule);border-right:1px solid var(--folio-rule);background:${esc(skill.color)}"></span><b class="name">${esc(skill.name)}</b><div class="tags">${esc(skill.tags.join(' · '))}</div></div>`).join('')}
+            ${sampleSkills.map(skill => `<div class="skill-entry arts-card wd-engraved-art" data-skill-id="${esc(skill.id)}" style="--art-col:${esc(skill.color)}"><div><b class="name">${esc(skill.name)}</b><div class="tags">${esc(skill.tags.join(' · '))}</div></div><div class="arts-col-ins" aria-hidden="true"><span class="arts-ins-header"></span></div></div>`).join('')}
           </div>
         </div>
       </div>
@@ -93,6 +94,7 @@ export function renderWardrobeInterface(root: HTMLElement, options: WardrobeInte
     </div></div>`, footer:'<button class="wd-primary" data-interface-save>Save interface style</button><button data-interface-back data-front-back>Back to Wardrobe</button>' });
   const preview = root.querySelector<HTMLElement>('[data-interface-preview]')!;
   decorateInventoryPanel(preview);
+  decorateArts(preview, new Map(sampleSkills.map(skill => [skill.id, skill.name])));
   const note = root.querySelector<HTMLElement>('[data-interface-note]')!;
   const slider = root.querySelector<HTMLInputElement>('[data-rune-activity]')!;
   const readout = root.querySelector<HTMLOutputElement>('.wd-rune-label output')!;

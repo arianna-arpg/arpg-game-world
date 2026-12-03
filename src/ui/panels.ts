@@ -37,6 +37,7 @@ import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
 import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
 import { InventoryEntrance, openPackFilm } from './inventoryEntrance';
+import { ArtsEngraving } from './artsEngraving';
 import { openArtsFilm } from './artsEntrance';
 import { openCharacterFilm } from './characterEntrance';
 import { openPassiveFilm } from './passiveEntrance';
@@ -548,7 +549,7 @@ export class UI {
   private buildPanel = document.getElementById('skills-panel')!;
   private artsStateByMeta = new WeakMap<Seat['meta'], { expanded: Set<string>; seen: Set<string> }>();
   private artsFlashSkillId: string | null = null;
-  private artsBloomKey: string | null = null;
+  private readonly artsEngraving = new ArtsEngraving(this.buildPanel);
   private hoveredBagSupportUid: number | null = null;
   private passiveTree = document.getElementById('passive-tree')!;
   private worldMap = document.getElementById('world-map')!;
@@ -1622,7 +1623,10 @@ export class UI {
       kind: 'modal', arrive: 'front', refresh: fronted(() => this.refreshVocationMenu()) }));
     this.inventoryPages.register({ id: 'skills', el: this.buildPanel, title: () => 'Arts',
       width: BUILD_PANEL_CFG.skillsWidth, leave: () => this.closeMemorySellPrompt(),
-      presented: visible => this.artsEntrance.present(this.buildPanel, visible),
+      presented: visible => {
+        if (!visible) this.artsEngraving.hideArts();
+        this.artsEntrance.present(this.buildPanel, visible);
+      },
       refresh: () => this.refreshInventory() });
     this.inventoryPages.register({ id: 'character', el: this.charSheet, title: () => 'Character',
       width: BUILD_PANEL_CFG.characterWidth,
@@ -1632,7 +1636,10 @@ export class UI {
     this.inventoryPages.register({ id: 'passives', el: this.passiveTree, title: () => 'Passives',
       width: BUILD_PANEL_CFG.passivesWidth,
       available: () => !w().panelSealed('passives'),
-      presented: visible => this.passiveEntrance.present(this.passiveTree, visible && !DEV.passiveTreeEditor),
+      presented: visible => {
+        if (!visible) this.artsEngraving.hidePassives();
+        this.passiveEntrance.present(this.passiveTree, visible && !DEV.passiveTreeEditor);
+      },
       enter: (_owner, fresh) => { if (fresh) this.centerTreeOnStart(); },
       leave: () => {
         if (this.passiveTree.contains(document.activeElement)) {
@@ -2583,7 +2590,6 @@ export class UI {
       }
       const slot = wholeArtTargetSocket(skillId);
       if (slot < 0) return;
-      this.artsBloomKey = `${skillId}:${slot}`;
       if (pl.kind === 'gearItem') {
         this.getWorld().requestMeta({ t: 'socket', uid: Number(pl.arg), skillId, socket: slot });
       } else if (pl.kind === 'sockGem') {
@@ -2684,7 +2690,6 @@ export class UI {
           this.liftedGraftKey = null;
           this.getWorld().requestMeta({ t: 'bindGraft', key: pl.arg, skillId: target.skillId });
         } else {
-          this.artsBloomKey = `${target.skillId}:${target.socket}`;
           if (pl.kind === 'gearItem') {
             this.getWorld().requestMeta({ t: 'socket', uid: Number(pl.arg), skillId: target.skillId, socket: target.socket });
           } else if (pl.kind === 'sockGem') {
@@ -5678,6 +5683,7 @@ export class UI {
       this.wireInventory();
     }
     this.syncInventoryPages();
+    if (skillsDrawn) this.artsEngraving.drawArts(invSeat, buildChanged);
     if (buildChanged && this.skillsOpen) {
       this.wireLearnedList(this.buildPanel, () => this.refreshInventory());
       this.syncArtsMarquees(this.buildPanel);
@@ -8295,8 +8301,6 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     const wielded = [...m.knownSkills.values(), ...(seat.grantedInsts?.values() ?? [])]
       .sort((a, b) => (barOrder.get(a.def.id) ?? bar.length) - (barOrder.get(b.def.id) ?? bar.length));
     const expandedSet = this.artsExpandedForSeat(seat, wielded, bar);
-    const bloomKey = this.artsBloomKey;
-    this.artsBloomKey = null;
     const flashId = this.artsFlashSkillId;
     const chevronDown = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
     const chevronUp = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
@@ -8361,15 +8365,15 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       }
 
       const sockets = inst.sockets.map((s, i) => s ? `
-        <span class="gem-chip arts-sup-capsule${bloomKey === `${def.id}:${i}` ? ' is-bloom' : ''}" style="--sup-col:${esc(s.def.color)};border-color:${esc(s.def.color)}"
+        <span class="gem-chip arts-sup-capsule" style="--sup-col:${esc(s.def.color)};border-color:${esc(s.def.color)}"
           data-drag="sockGem:${def.id}:${i}" data-drop="gemSlot:${def.id}:${i}"
           data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /, ''))}">
           <span class="arts-sup-icon">${skillIconSvg(supportIconFace(s.def), 21)}</span>
           <span class="arts-sup-label">${esc(s.def.name)}${crewMark(s)} <b>L${s.level}</b></span>
-          <button data-gemlvl="${def.id}:${i}"
+          <span class="arts-sup-actions"><button data-gemlvl="${def.id}:${i}"
             ${!this.getWorld().canAffordAbilityEssence(seat, supportLevelAbilityCost(s.level + 1)) || s.level >= supportMaxLevel(s.def) ? 'disabled' : ''}
             title="Level up for ${supportLevelAbilityCost(s.level + 1).count}× ${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).label}">+${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).glyph}</button>
-          <button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${esc(unsocketWhy)}"` : `title="Remove ${esc(s.def.name)} to bag"`}>✕</button>
+          <button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${esc(unsocketWhy)}"` : `title="Remove ${esc(s.def.name)} to bag"`}>✕</button></span>
         </span>` : `<span class="gem-chip empty support-slot arts-sup-empty" data-drop="gemSlot:${def.id}:${i}" aria-label="Empty inscription slot"
           title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
@@ -9635,6 +9639,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       if (revealFrom) cache.astrolabe?.reveal(revealFrom, syncedBox);
       cache.astrolabe?.sync(ringRot);
       if (astrolabeOpen && !astrolabeWhy) cache.astrolabe?.ink.warm();
+      if (!prewarm) this.artsEngraving.drawPassives(seat);
       return;
     }
 
@@ -9918,6 +9923,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     // ignore '.tree-node' targets, node-drags start only on them.
     this.wireTreeControls();
     if (prewarm) void this.passiveTree.offsetWidth;
+    else if (!DEV.passiveTreeEditor) this.artsEngraving.drawPassives(seat);
     // Let the DEV passive-tree editor re-attach its handlers to the new SVG.
     this.onTreeRender?.();
   }
@@ -10755,6 +10761,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       available: owner => !!this.couchSeatFor(owner).meta.knownSkills.get(skillId)?.def.tree
         && !this.getWorld().memorySecondaryRefusal(skillId),
       enter: (_owner, fresh) => { if (fresh) { pane.zoom = 1; pane.pan = { x: 0, y: 0 }; } },
+      presented: visible => { if (!visible) this.artsEngraving.hideTree(el); },
       refresh: () => { hideTooltip(); this.refreshSkillTree(skillId); } });
     return pane;
   }
@@ -10957,7 +10964,9 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         ${discipline ? esc(discipline) : open ? 'click a lit node to spend a point · scroll to zoom, drag to pan' : `no points yet — the tree opens at level ${tree.level}`}
       </div>`;
 
-    if (!this.setPanelHtml(pane.el, html)) return;
+    const rebuilt = this.setPanelHtml(pane.el, html);
+    if (this.folioDrawn(pane.el)) this.artsEngraving.drawTree(pane.el, seat, inst);
+    if (!rebuilt) return;
     // Clicks: a lit node spends through the ordinary intent; the drawer
     // (when open) re-renders and cascades back into every open pane.
     const stCircles = pane.el.querySelectorAll<SVGCircleElement>('.st-node');

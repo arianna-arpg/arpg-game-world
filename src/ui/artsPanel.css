@@ -655,17 +655,6 @@
   box-shadow: 0 0 10px rgba(255, 255, 255, 0.16);
 }
 
-#skills-panel .gem-chip.arts-sup-capsule.is-bloom {
-  animation: arts-capsule-bloom 0.34s cubic-bezier(0.2, 0.9, 0.25, 1);
-  transform-origin: center center;
-}
-
-@keyframes arts-capsule-bloom {
-  0%   { transform: scaleX(0.28) scaleY(0.84); opacity: 0.45; }
-  68%  { transform: scaleX(1.02) scaleY(1.01); opacity: 1; }
-  100% { transform: scaleX(1) scaleY(1); opacity: 1; }
-}
-
 /* --- Silent Bag-Carry & Hover Masking (Show, Don't Tell) --- */
 
 #skills-panel[data-sup-mask] .arts-rack-empty,
@@ -707,8 +696,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   #skills-panel .arts-name-glider,
-  #skills-panel .skill-entry.arts-card.is-flash,
-  #skills-panel .gem-chip.arts-sup-capsule.is-bloom {
+  #skills-panel .skill-entry.arts-card.is-flash {
     animation: none !important;
   }
   #skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-ellipsis {
