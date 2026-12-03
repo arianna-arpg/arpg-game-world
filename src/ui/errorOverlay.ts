@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // THE CRASH OVERLAY — the DOM face of the crash trap. src/main.ts owns the
 // handlers (window.onerror / onunhandledrejection / the rAF-loop catch) and
-// calls showErrorOverlay on the FIRST fatal; this file only draws and copies.
+// records the FIRST fatal before drawing it. Recent reports are local to this browser.
 // It deliberately imports nothing from the engine — a crashed frame must not
 // be asked to help describe itself.
 //
@@ -14,48 +14,16 @@
 //    one action offered is the honest one: reload (the same restart
 //    resetAccount already trusts). The quit-flush save that reload fires is
 //    itself refused by the latch — the broken frame cannot ride out the door.
-//  - COPY DETAILS reads the LIVE ring (window.__bootErrors — the early trap
-//    in index.html and the game trap in main.ts share it), so errors that
-//    landed after the overlay rose still make the report. The desktop build's
-//    version rides the Electron user-agent string in the identity block.
+//  - The screen and the archive use the same report assembled by the early recorder.
 // ---------------------------------------------------------------------------
 
-import { GAME_TITLE } from '../config';
-import { Z_LADDER } from './zorder'; // dependency-free constants — safe for a crashed frame
-
-/** One captured error — the shape both traps push into window.__bootErrors. */
-export interface CrashEntry {
-  t: number;
-  kind: string;
-  msg: string;
-  stack?: string;
-}
+import type { CrashEntry } from '../diagnostics/crashCapture';
+import { Z_LADDER } from './zorder';
 
 let shown = false;
 
 /** Is the overlay up? (The negative control reads this through __game.) */
 export function errorOverlayShown(): boolean { return shown; }
-
-function detailsText(fatal: CrashEntry, ring: readonly CrashEntry[]): string {
-  const lines = [
-    `${GAME_TITLE} — crash report`,
-    `when:  ${new Date().toISOString()}`,
-    `url:   ${location.href}`,
-    // In the desktop build the Electron UA carries the app name/version —
-    // the launcher injects nothing into the page, so this IS the build id.
-    `agent: ${navigator.userAgent}`,
-    '',
-    `FATAL ${fatal.kind}: ${fatal.msg}`,
-    fatal.stack || '(no stack)',
-    '',
-    `--- captured errors (oldest first, cap 20) ---`,
-  ];
-  for (const e of ring) {
-    lines.push(`[${new Date(e.t).toISOString()}] ${e.kind}: ${e.msg}`);
-    if (e.stack) lines.push(e.stack);
-  }
-  return lines.join('\n');
-}
 
 /** Copy via the async clipboard, falling back to a select+execCommand
  *  textarea; if even that refuses, the textarea stays visible and selected
@@ -83,10 +51,23 @@ function copyDetails(text: string, host: HTMLElement, done: (ok: boolean) => voi
   }
 }
 
-/** Raise the crash overlay (idempotent — the first fatal owns the screen; the
- *  ring keeps collecting behind it either way). `ring` is held by reference so
- *  Copy Details always reports the current state. */
-export function showErrorOverlay(fatal: CrashEntry, ring: readonly CrashEntry[]): void {
+/** Export exactly what Copy details and Recent crashes show, without a clipboard permission. */
+function downloadButton(report: () => string, time: number): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Save report';
+  button.onclick = () => {
+    const href = URL.createObjectURL(new Blob([report()], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = 'hollow-wake-crash-' + new Date(time).toISOString().replace(/[:.]/g, '-') + '.txt';
+    try { link.click(); } finally { window.setTimeout(() => URL.revokeObjectURL(href), 1000); }
+  };
+  return button;
+}
+
+/** Raise the overlay once. The report getter includes related errors received after drawing. */
+export function showErrorOverlay(fatal: CrashEntry, report: () => string, retained: boolean): void {
   if (shown) return;
   shown = true;
 
@@ -106,11 +87,11 @@ export function showErrorOverlay(fatal: CrashEntry, ring: readonly CrashEntry[])
       background:#0c0c12;border:1px solid var(--panel-border);border-radius:4px;
       padding:8px;font-size:11px;line-height:1.45;color:#a8a498;white-space:pre-wrap;"></pre>
     <p style="margin:10px 0 0;font-size:12px;color:var(--text-dim);">
-      Saving stood down the moment this happened, so the error cannot overwrite your
-      last good save. Restart the game to pick the run back up from it — Copy Details
-      first if you want to report what broke.
+      Restart to return to your last good save.
+      ${retained ? 'Find this report under Options → Save data → Recent crashes.'
+        : 'This browser could not keep the report. Copy Details before restarting.'}
     </p>
-    <div style="display:flex;gap:10px;justify-content:center;margin-top:12px;">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:12px;">
       <button id="crash-copy"></button>
       <button id="crash-restart"></button>
     </div>
@@ -132,16 +113,40 @@ export function showErrorOverlay(fatal: CrashEntry, ring: readonly CrashEntry[])
   const copyBtn = panel.querySelector('#crash-copy') as HTMLButtonElement;
   copyBtn.textContent = 'Copy Details';
   copyBtn.addEventListener('click', () => {
-    copyDetails(detailsText(fatal, ring), panel, (ok) => {
+    copyDetails(report(), panel, (ok) => {
       copyBtn.textContent = ok ? 'Copied ✓' : 'Copy failed — select above';
       window.setTimeout(() => { copyBtn.textContent = 'Copy Details'; }, 2000);
     });
   });
 
   const restartBtn = panel.querySelector('#crash-restart') as HTMLButtonElement;
+  restartBtn.before(downloadButton(report, fatal.t));
   restartBtn.textContent = 'Restart Game';
   restartBtn.addEventListener('click', () => location.reload());
 
   wrap.appendChild(panel);
   (document.body ?? document.documentElement).appendChild(wrap);
+}
+
+export function showCrashHistory(host: HTMLElement): void {
+  const reports = window.__hwCrash.history();
+  if (!reports.length) {
+    host.textContent = 'No game crashes recorded in this browser.';
+    return;
+  }
+  for (const report of reports) {
+    const row = document.createElement('details');
+    const title = document.createElement('summary');
+    title.textContent = `${new Date(report.t).toLocaleString()} · ${report.summary}`;
+    const body = document.createElement('pre');
+    body.textContent = report.text;
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy details';
+    copy.onclick = () => copyDetails(report.text, row, ok => {
+      copy.textContent = ok ? 'Copied' : 'Select and copy below';
+    });
+    row.append(title, body, copy, downloadButton(() => report.text, report.t));
+    host.append(row);
+  }
 }

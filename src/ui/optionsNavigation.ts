@@ -393,7 +393,8 @@ Fixed %: pins the buffer at that share of the window">${s.renderScale === 'auto'
   saves: {
     label: 'Save data',
     render: ({pending,note}: OptionsContext) => `
-      <section class="options-section"><h2>Transfer saves</h2>${saveRows(pending,note)}</section>`,
+      <section class="options-section"><h2>Transfer saves</h2>${saveRows(pending,note)}</section>
+      <section class="options-section"><h2>Recent crashes</h2><div data-crash-history></div></section>`,
   },
 };
 export type OptionsTab = keyof typeof OPTIONS_TABS;

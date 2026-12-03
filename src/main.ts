@@ -93,7 +93,9 @@ import { Renderer } from './render/renderer';
 import { RENDER_SCALE_CFG, nextNotch } from './render/renderScale';
 import { UI } from './ui/panels';
 import { installSkillShowcases } from './showcase/host';
-import { errorOverlayShown, showErrorOverlay, type CrashEntry } from './ui/errorOverlay';
+import { errorOverlayShown, showErrorOverlay } from './ui/errorOverlay';
+import type { CrashEntry } from './diagnostics/crashCapture';
+import { EncounterTrail, section } from './diagnostics/encounter';
 import { LiveRefreshGuard } from './ui/liveRefreshGuard';
 import { LocalTransport } from './net/local';
 import { ScriptedInput, LocalCoopInput } from './net/scripted';
@@ -168,33 +170,55 @@ const loadingScreen = new LoadingScreen(() => { input.clearForLoading(); barPres
 //  2. raises THE CRASH OVERLAY (ui/errorOverlay.ts — no auto-dismiss), and
 //  3. ends the rAF pump (frame() stops re-arming — a crashed sim is not
 //     ticked onward beneath the overlay; only a restart resumes).
-// DOCTRINE (start simple): EVERYTHING uncaught is fatal. If real noise ever
-// surfaces — say a transport's benign rejection — the refinement is to route
-// it to crashPush (ring-only, no latch) here, not to grow a taxonomy.
+// Subsequent exceptions attach to the same archived incident. Its original
+// scene, build, frame phase and stack stay available after Restart.
 // ---------------------------------------------------------------------------
 const crashRing: CrashEntry[] = (window.__bootErrors ??= []);
 let crashFatal: CrashEntry | null = null;
-function crashPush(kind: string, msg: string, stack?: string): CrashEntry {
-  const entry: CrashEntry = { t: Date.now(), kind, msg, stack };
-  if (crashRing.length >= 20) crashRing.shift();
-  crashRing.push(entry);
-  return entry;
-}
-function reportFatal(err: unknown, kind: string): void {
-  const e = err instanceof Error ? err : null;
-  const entry = crashPush(kind, e?.message ?? String(err ?? 'unknown error'), e?.stack);
-  if (crashFatal) return;   // the first fatal owns the screen; later ones just ring
+const trail = new EncounterTrail();
+let frozenScene = '';
+let frozenDevice = '';
+let followingErrors = 0;
+const currentReport = () => window.__hwCrash.format(crashFatal!, crashRing, frozenScene, frozenDevice);
+function reportFatal(err: unknown, kind: string, source?: string): void {
+  const recorder = window.__hwCrash;
+  const entry = recorder.entry(kind, err, source);
+  if (crashFatal) {
+    // Bound archive writes during an error storm and keep the original scene.
+    if (++followingErrors <= 8) {
+      recorder.append(crashRing, entry);
+      recorder.retain(crashFatal, currentReport());
+    }
+    return;
+  }
+  recorder.append(crashRing, entry);
   crashFatal = entry;
-  loadingScreen.close();
-  console.error('[crash] fatal —', err);
   suppressSaves(`fatal ${kind}: ${entry.msg}`);
-  try { showErrorOverlay(entry, crashRing); }
-  catch (overlayErr) { console.error('[crash] the overlay itself failed to raise', overlayErr); }
+  console.error('[crash] fatal —', err);
+  frozenDevice = section('environment', recorder.environment);
+  let encounter: string;
+  try { encounter = trail.describe(window.__game?.world()); }
+  catch { encounter = trail.describe(undefined); }
+  frozenScene = [
+    section('session', () => `${running ? 'in run' : 'menu'}; ${net.isHost ? 'host' : 'client'}; seats ${world.seats.length}; loading=${loadingScreen.active}; input=${aimSource}`),
+    section('interface', () => `canvas ${canvas.width}×${canvas.height}; scale=${settings.uiScale}; inventory=${ui.inventoryOpen}; arts=${ui.skillsPaneOpen}; character=${ui.charSheetOpen}; passives=${ui.treeOpen}; vendor=${ui.vendorOpen}; dialogue=${dialogue.open}; pause=${ui.escapeMenuOpen}`),
+    encounter,
+  ].join('\n');
+  const retained = recorder.retain(entry, currentReport());
+  try { loadingScreen.close(); }
+  catch (error) { reportFatal(error, 'closing loading screen'); }
+  try { showErrorOverlay(entry, currentReport, retained); }
+  catch (error) { reportFatal(error, 'displaying crash report'); }
 }
-window.__gameBooted = true;   // the early trap's boot-failure fallback stands down
+window.__gameBooted = true;
 if (window.__bootTrapTimer !== undefined) clearTimeout(window.__bootTrapTimer);
-window.onerror = (msg, _src, _line, _col, err): void => { reportFatal(err ?? msg, 'uncaught error'); };
+window.onerror = (msg, src, line, col, err): void => { reportFatal(err ?? msg, 'uncaught error', src && `${src}:${line}:${col}`); };
 window.onunhandledrejection = (ev): void => { reportFatal(ev.reason, 'unhandled rejection'); };
+document.addEventListener('click', ev => {
+  const button = ev.target instanceof Element && ev.target.closest('button[id]');
+  if (button && /^[a-z][a-z0-9_-]{1,60}$/i.test(button.id)) trail.note('button ' + button.id);
+}, true);
+document.addEventListener('visibilitychange', () => trail.note(document.visibilityState));
 
 // The ACCOUNT and the keybind SETTINGS are loaded ONCE here and live in module
 // scope — they outlive every character death and World recreation. World, UI,
@@ -453,6 +477,7 @@ function coopActive(): boolean {
 function adoptWorld(w: World): World {
   // (Couch guests count as live players too — a shared screen is never one
   // player's to stop, so a seated guest waives the menu hold like a peer.)
+  trail.observe(w);
   w.timeflow.allowHold = () => net.isHost && !coopActive() && !w.couchActive();
   return w;
 }
@@ -697,7 +722,7 @@ async function withLoadingScreen(work: (loading: LoadingLease) => void | Promise
       settings.skillArtwork ? preparePlayerAbilityArtwork(prepared, current) : Promise.resolve(),
     ]);
     return rendered && current();
-  } catch (error) { if (loading.current) reportFatal(error, 'world loading'); return false; }
+  } catch (error) { if (loading.current) { trail.note('loading: ' + label); reportFatal(error, 'world loading'); } return false; }
   finally { loading.finish(); }
 }
 
@@ -2008,10 +2033,14 @@ let director: Director | null = null;
  *  crashed sim is not ticked onward beneath the overlay. */
 function frame(now: number): void {
   if (crashFatal) return;
-  try { if (!directorHold) tick(now); } catch (e) { reportFatal(e, 'game loop'); }
+  try { if (!directorHold) tick(now); trail.phase = 'between frames'; } catch (e) { reportFatal(e, 'game loop'); }
   if (!crashFatal) requestAnimationFrame(frame);
 }
 function tick(now: number): void {
+  trail.frame++;
+  trail.phase = 'frame input and interface';
+  trail.gap = now - last;
+  if (running) trail.sample(now, world);
   // ?crashtest — the negative control's deliberate throw, from INSIDE the
   // live loop (see the const by COOP_PARAMS; Infinity while the param is off).
   if (now >= crashTestAt) {
@@ -2130,6 +2159,7 @@ function tick(now: number): void {
         // 2. Gather this frame's per-seat intent into the transport. The local seat
         //    reads the OS; other LOCAL seats (the scripted ally) poll their source.
         //    A REMOTE seat's intent arrives through the transport's own pump.
+        trail.phase = 'player inputs';
         const li = localPilot && world.player ? localPilot.poll(world.player, world, dt) : readLocalInput(dt);
         if (li) net.sendInput(net.self, li);
         for (const seat of world.seats) {
@@ -2152,6 +2182,7 @@ function tick(now: number): void {
 
         // The deathPresentation keeps ambience alive, but the settled run must
         // never gain a late AI kill, cast, or reward behind its epilogue.
+        trail.phase = 'actor AI';
         if (!world.gameOver) for (const a of world.actors) updateAI(a, world, dt);
         if (slabOn) {
           perfSlabsAddSim(SIM_SLAB_IDX.ai, performance.now() - slabAiT0);
@@ -2159,6 +2190,7 @@ function tick(now: number): void {
         // Mirror the gear-pickup feel preference onto the sim (Settings is a
         // UI concern the World can't import; a boolean crosses the seam).
         world.gearVacuum = settings.gearPickup !== 'key';
+        trail.phase = 'world simulation';
         world.update(dt);
         if (slabOn) {
           perfSlabsCommitSim(performance.now() - perfSimT0);
@@ -2170,6 +2202,7 @@ function tick(now: number): void {
         // The Caravanner dwell (in TOWN) asks to open the band-travel menu.
         pollCaravanMenu();
         // The salvage-bench dwell asks to open the break/craft menu.
+        trail.phase = 'world interface';
         if (world.salvageDwellRequested && !ui.escapeMenuOpen) {
           world.salvageDwellRequested = false;
           if (!ui.salvageOpen) ui.showSalvage(world.salvageDwellSeatId);
@@ -2273,7 +2306,9 @@ function tick(now: number): void {
         feedRendererAim();
         frameDialogueAvail = computeDialogueAvailable();
         const perfRenT0 = performance.now();
+        trail.phase = 'render';
         renderer.render(world);
+        trail.phase = 'network broadcast';
         const perfRenderMs = performance.now() - perfRenT0;
         perfPush(frameGapMs, perfRenT0 - perfSimT0, perfRenderMs);
         const perfTailT0 = performance.now(); // PHASE LEDGER: the tail starts here
@@ -2305,6 +2340,7 @@ function tick(now: number): void {
           }
         }
 
+        trail.phase = 'post-frame updates';
         hostTail(dt);
         phasePendTail = performance.now() - perfTailT0; // flushes at the NEXT tick's fold
         if(visibilityDiagnosticsEnabled) visibilityFrameTiming(frameGapMs,perfSimT0-tickT0,
@@ -2322,10 +2358,12 @@ function tick(now: number): void {
           if (predictHistory.length > PREDICT_BUFFER) predictHistory.shift();
           net.sendInput(net.self, li);
         }
+        trail.phase = 'client snapshot and prediction';
         clientApplyAndRender(dt);
       }
     }
 
+    trail.phase = 'tooltips and input cleanup';
     hotbarTooltip.update(now);
     input.endFrame();
     pad.endFrame();
@@ -2591,6 +2629,7 @@ function clientApplyAndRender(dt: number): void {
   pollCaravanMenu();
   pollCaravanReturn();
   feedRendererAim();
+  trail.phase = 'client render';
   renderer.render(world);
 }
 

@@ -8,6 +8,7 @@ import type { SceneCardSpec } from '../data/scenes';
 import { renderSideScreen, sideScreenContext, captureSideScreenFocus } from './sideScreen';
 import { SIDE_SCREENS } from './sideScreenConfig';
 import { frontScreenHtml, bindFrontScreen, setFrontEntrance } from './frontScreen';
+import { showCrashHistory } from './errorOverlay';
 import { newCodexState, renderCodex } from './codex';
 import { configureSkillArtwork, skillIconSvg, supportIconFace } from '../render/skillIcons';
 import { passiveTreeArtAnchor, passiveTreeArtSvg } from './passiveTreeArt';
@@ -14420,6 +14421,8 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     // the note line, nothing written) then holds for the overwrite confirm —
     // apply stands the ordinary savers down, awaits every disk write, and
     // restarts into the imported state.
+    const crashHistory = root.querySelector<HTMLElement>('[data-crash-history]');
+    if (crashHistory) showCrashHistory(crashHistory);
     root.querySelector<HTMLElement>('#opt-exportsave')?.addEventListener('click', () => {
       void buildSaveEnvelope().then(env => {
         const name = saveEnvelopeName(env);
