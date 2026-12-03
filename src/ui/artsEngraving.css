@@ -1,0 +1,126 @@
+.wd-engraved-art { position:relative; overflow:hidden; display:grid; grid-template-columns:minmax(0,1fr) 25%; padding:8px 12px; }
+.wd-engraved-art .arts-col-ins { display:grid; align-content:center; }
+/* Art names and sockets are editorial surfaces. All metalwork is a non-interactive overlay. */
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-card {
+  --metal: color-mix(in srgb, var(--inv-light, #adc1ae) 70%, var(--art-col));
+  --enamel: color-mix(in srgb, var(--art-col) 64%, var(--inv-light, #adc1ae));
+  isolation: isolate;
+  background: linear-gradient(109deg, color-mix(in srgb, var(--art-col) 7%, transparent), transparent 44%), var(--folio-plate, var(--inv-surface));
+  border-color: color-mix(in srgb, var(--metal) 28%, var(--inv-edge, #3d4c51));
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-spine-inlay {
+  width: 3px; left: 2px; top: 5px; bottom: 5px;
+  background: linear-gradient(var(--inv-edge), var(--art-col) 28%, var(--art-col) 72%, var(--inv-edge));
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-expanded-grid,
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-collapsed-row { position: relative; z-index: 1; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-card .engraved-border {
+  position: absolute; inset: 0; width: 100%; height: 100%; color: var(--metal); overflow: hidden;
+}
+.engraved-border,.engraved-plate,.engraved-rail,.arts-cue { pointer-events: none !important; user-select: none; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-col-ins { position: relative; isolation: isolate; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-ins-header { display:flex; align-items:center; gap:7px; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .engraved-rail { min-width:0; flex:1; height:8px; color:var(--metal); opacity:.75; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .engraved-plate {
+  position:absolute; z-index:-1; width:122px; height:122px; right:50%; margin-right:-66px; bottom:-33px;
+  color:var(--metal); opacity:.26;
+  mask-image:linear-gradient(to top,black 10%,#000a 64%,transparent 97%);
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving="silver"] .engraved-plate { display:none; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving="seal"] .arts-card {
+  background: radial-gradient(ellipse at 88% 90%,color-mix(in srgb,var(--art-col) 9%,transparent),transparent 56%),
+    linear-gradient(112deg,color-mix(in srgb,var(--metal) 9%,transparent),transparent 42%),var(--folio-plate, var(--inv-surface));
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-art-icon {
+  outline:1px solid color-mix(in srgb,var(--metal) 63%,transparent); outline-offset:1px;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--enamel) 13%,transparent);
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-ins-header,
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-expanded-name { color:var(--inv-title); }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .gem-chip.arts-sup-capsule {
+  background:linear-gradient(105deg,color-mix(in srgb,var(--sup-col) 13%,var(--inv-surface,#15191c)),var(--inv-surface,#15191c) 70%);
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] :is(.arts-sup-empty,.arts-mini-empty) {
+  outline:1px solid color-mix(in srgb,var(--metal) 32%,transparent); outline-offset:2px;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-power-bar,
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-card .tree-summary { border-radius:2px; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-line {
+  width:3px; border-inline:1px solid color-mix(in srgb,var(--metal) 55%,transparent); box-sizing:border-box; background:none;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-sup-label { white-space:normal; overflow-wrap:anywhere; line-height:12px; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .engraved-title {
+  flex:1 1 0; min-width:0; height:14px; color:var(--inv-light); opacity:.65; pointer-events:none;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-rack-icon { width:21px; height:21px; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-rack-seat {
+  background:linear-gradient(145deg,color-mix(in srgb,var(--art-col) 10%,transparent),transparent 65%),var(--inv-cell-fill);
+}
+.arts-cue { position:absolute; z-index:3; display:block; overflow:visible; inset:0; }
+.arts-cue > svg { display:block; width:100%; height:100%; overflow:visible; }
+.arts-cue .cue-etch { stroke:currentColor; fill:none; }
+.arts-cue .cue-lamp { filter: drop-shadow(0 0 2px currentColor); }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] [data-drop^="gemSlot:"] { position:relative; }
+@media (prefers-reduced-motion: reduce) { .arts-cue { display:none !important; } }
+
+/* Each row reserves the same well, icon centre and two-line label area in both states. */
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-wrap {
+  --well-icon:21px; --well-rule:color-mix(in srgb,var(--metal) 65%,transparent);
+  flex:1; gap:8px; padding:4px 4px 6px; box-sizing:border-box; justify-content:space-evenly;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-line {
+  left:50%;
+  top:16px; bottom:18px; width:1px; opacity:.46;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-wrap > :is(.gem-chip.arts-sup-capsule,.gem-chip.empty.support-slot.arts-sup-empty) {
+  flex:0 0 32px; min-height:32px; height:32px; width:100%; min-width:0; margin:0;
+  display:grid; grid-template-columns:minmax(0,1fr) var(--well-icon) minmax(0,1fr);
+  align-items:center; padding:2px 5px; gap:6px; box-sizing:border-box; transform:none;
+  border-radius:16px; outline:none; overflow:visible;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-wrap > .gem-chip.empty.support-slot.arts-sup-empty {
+  border:1px solid transparent; background:none; box-shadow:none;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-wrap > .arts-sup-empty::before {
+  content:""; position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); width:29px; height:29px; border:1px dashed var(--metal);
+  border-radius:50%; box-sizing:border-box; opacity:.63; pointer-events:none;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-wrap > .arts-sup-empty::after {
+  content:""; position:absolute; inset:50% 6px auto; height:1px; pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--well-rule) calc(50% - 19px),transparent calc(50% - 19px),
+    transparent calc(50% + 19px),var(--well-rule) calc(50% + 19px),transparent);
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-sup-empty > svg {
+  width:var(--well-icon); height:var(--well-icon); padding:4px; box-sizing:border-box; flex:none;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-wrap :is(.arts-sup-icon,.arts-sup-empty > svg) {
+  grid-area:1 / 2; justify-self:center;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-wrap .arts-sup-label {
+  grid-area:1 / 1; text-align:end;
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-sup-actions { grid-area:1 / 3; display:flex; justify-content:flex-end; gap:3px; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-sup-icon { position:relative; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-sup-capsule::before {
+  content:""; position:absolute; inset:50% calc(50% - 16px) auto; height:1px; pointer-events:none;
+  background:linear-gradient(90deg,var(--well-rule) 4px,transparent 4px calc(100% - 4px),var(--well-rule) calc(100% - 4px));
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-wrap > .arts-sup-empty.dnd-over::before,
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-wrap > .arts-sup-empty:hover::before { opacity:1; border-style:solid; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-sup-label { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-collapsed-sockets { gap:7px; position:relative; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-collapsed-sockets > [data-drop] { flex:0 0 22px; width:22px; height:22px; transform:none; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-col-ins.is-inscribed {
+  background:linear-gradient(95deg,transparent,color-mix(in srgb,var(--enamel) 5%,transparent));
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .is-inscribed .engraved-plate { opacity:.37; }
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .is-inscribed .engraved-rail { color:var(--enamel); }
+.arts-conduit-light {
+  position:absolute; inset:0 -3px; z-index:0; pointer-events:none; border-radius:4px; opacity:0;
+  background:radial-gradient(ellipse at 65% 85%,color-mix(in srgb,currentColor 30%,transparent),transparent 80%),
+    linear-gradient(105deg,transparent,color-mix(in srgb,currentColor 15%,transparent) 64%,transparent);
+  box-shadow:inset 0 0 15px color-mix(in srgb,currentColor 30%,transparent),inset 0 0 0 1px color-mix(in srgb,currentColor 63%,transparent);
+}
+:is(#skills-panel,[data-interface-preview])[data-ui-engraving] .arts-conduit-light .engraved-plate { opacity:.85; color:inherit; }
+
+@media (prefers-reduced-motion: reduce) { .arts-conduit-light { display:none !important; } }
