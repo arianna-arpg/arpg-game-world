@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { makeSimWorld } from '../src/sim/arena';
 import type { Chest } from '../src/engine/world';
 import { chestInReach, CHEST_INTERACTION_CFG } from '../src/engine/chestInteraction';
+import { SURFACE_RHYTHMS } from '../src/render/vis/surfaceMotion';
 import { chestReadout, drawChestReadout } from '../src/render/vis/chestReadout';
 
 const w=makeSimWorld('warrior',195),p=w.player;w.actors=[p];
@@ -36,10 +37,30 @@ assert.equal(w.lineOfSight(p.pos,c.pos,p.tier),false);
 assert.equal(chestReadout(w,c.pos),null,'hover cannot identify a chest through native solid scenery');
 w.doodads=[];w.markDoodadsChanged();
 assert.equal(chestReadout(w,c.pos)?.chest,c);
-const arcs:number[][]=[]; const ctx={save(){},restore(){},translate(){},beginPath(){},stroke(){},fill(){},
- arc(...args:number[]){arcs.push(args);}} as unknown as CanvasRenderingContext2D;
-const pure=state();const cue=chestReadout(w,c.pos)!;drawChestReadout(ctx,cue,c.pos,1);
-assert.equal(state(),pure);assert.ok(arcs.length>0,'approach is a visible latch glint');
+const arcs: number[][] = [];
+const alphaStack: number[] = [];
+let glintRadius = 0;
+const paint = {
+  globalAlpha: 1,
+  save() { alphaStack.push(this.globalAlpha); },
+  restore() { this.globalAlpha = alphaStack.pop()!; },
+  translate() {}, rotate() {}, beginPath() {}, moveTo() {}, quadraticCurveTo() {}, stroke() {}, fill() {},
+  arc(...args: number[]) { arcs.push(args); },
+  ellipse(_x: number, _y: number, rx: number) { glintRadius = rx * this.globalAlpha; },
+};
+const ctx = paint as unknown as CanvasRenderingContext2D;
+const pure = state(), cue = chestReadout(w,c.pos)!;
+const glintFrames: number[] = [];
+for (let frame = 0; frame < 3 * SURFACE_RHYTHMS.treasure.period * 60; frame++) {
+  glintRadius = 0;
+  drawChestReadout(ctx, cue, c.pos, frame / 60);
+  glintFrames.push(glintRadius);
+}
+const lit = glintFrames.filter(radius => radius > 0);
+assert.equal(state(), pure);
+assert.ok(lit.length > 0 && lit.length < glintFrames.length / 2, 'approach glints briefly between quiet frames');
+assert.ok(Math.max(...lit) > Math.min(...lit), 'the latch reflection grows and fades');
+assert.equal(arcs.length, 0, 'a fresh cache shows its search arc only after interaction');
 p.pos={...c.pos};c.lockTime=2;arcs.length=0;
 const searching=chestReadout(w,c.pos)!;assert.equal(searching.progress,.5);
 drawChestReadout(ctx,searching,c.pos,1);

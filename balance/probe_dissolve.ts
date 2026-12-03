@@ -211,17 +211,21 @@ type Priv = {
 }
 
 // ------------------------------------------------- the world
-const w = makeSimWorld('warrior', 0xd155017e);
+function dissolveRig(seed: number) {
+  const w = makeSimWorld('warrior', seed);
+  const hero = w.player;
+  const place = (kind: string, x: number, y: number, radius: number, extra: Partial<Doodad> = {}): Doodad => {
+    const d: Doodad = { pos: vec(x, y), radius, kind: kind as DoodadKind, rot: 0, ...extra };
+    normalizeDoodadBound(d);
+    w.doodads.push(d);
+    w.markDoodadsChanged();
+    return d;
+  };
+  const settle = (n = 1): void => { for (let i = 0; i < n; i++) w.update(DT); };
+  return { w, hero, place, settle };
+}
+const { w, hero, place, settle } = dissolveRig(0xd155017e);
 const priv = w as unknown as Priv;
-const hero = w.player;
-const place = (kind: string, x: number, y: number, radius: number, extra: Partial<Doodad> = {}): Doodad => {
-  const d: Doodad = { pos: vec(x, y), radius, kind: kind as DoodadKind, rot: 0, ...extra };
-  normalizeDoodadBound(d);
-  w.doodads.push(d);
-  w.markDoodadsChanged();
-  return d;
-};
-const settle = (n = 1): void => { for (let i = 0; i < n; i++) w.update(DT); };
 
 // ------------------------------------------------- C. drawn == tested at the instant
 {
@@ -405,16 +409,18 @@ const settle = (n = 1): void => { for (let i = 0; i < n; i++) w.update(DT); };
 
 // ------------------------------------------------- I. the pre-crack (real dwell sweep)
 {
-  w.dissolves.length = 0;
+  // Earlier urns can release actors that shove the hero during the press.
+  const { w, hero, place, settle } = dissolveRig(0xd155017f);
+  const firstPress = {...hero.pos};
   // Park the hero and stand a secret wall inside its 'near' reach (36 + r).
-  const at = vec(hero.pos.x, hero.pos.y + 30);
+  const at = vec(hero.pos.x, hero.pos.y + 44);
   const wall = place('secret_wall', at.x, at.y, 26);
   const doodadsBefore = w.doodads.length;
   settle(2);
   let view = w.dissolveCrackView();
   check('I1 the first press opens the ledger: one crack row at the pressed face, growing from the stand point',
     view.length === 1 && view[0].d === wall && view[0].frac > 0 && view[0].frac < 1
-    && Math.abs(view[0].from.x - hero.pos.x) < 1e-6 && Math.abs(view[0].from.y - hero.pos.y) < 1e-6,
+    && Math.abs(view[0].from.x - firstPress.x) < 1e-6 && Math.abs(view[0].from.y - firstPress.y) < 1e-6,
     `rows ${view.length} frac ${view[0]?.frac.toFixed(3)}`);
   const seed0 = view[0]?.seed ?? 0;
   const fromU = dissolveStrikeUnit(wall.pos.x, wall.pos.y, wall.radius, hero.pos.x, hero.pos.y);
@@ -427,6 +433,7 @@ const settle = (n = 1): void => { for (let i = 0; i < n; i++) w.update(DT); };
     lenOf(late) > lenOf(early) && JSON.stringify(early) === JSON.stringify(dissolveCrackLines(seed0, 0.2, fromU))
     && late.every(l => l.every(p => Math.hypot(p.x, p.y) <= 1.03)));
   const fracA = view[0].frac;
+  hero.pos.x += 4; // Stay in reach while testing that the original contact is retained.
   settle(6);
   view = w.dissolveCrackView();
   check('I3 the view\'s fraction rises across the press (the creak made visible)', view.length === 1 && view[0].frac > fracA);
@@ -441,7 +448,7 @@ const settle = (n = 1): void => { for (let i = 0; i < n; i++) w.update(DT); };
     && w.doodads.length === doodadsBefore, // the face left, the remains arrived: net zero
     rec ? `debris ${rec.debris?.kind}` : 'no record');
   check('I6 the strike point of a dwell-pop is the pressed seat (the crack\'s own origin)',
-    !!rec && Math.abs(rec.strike.x - hero.pos.x) < 1e-6 && Math.abs(rec.strike.y - hero.pos.y) < 1e-6);
+    !!rec && Math.abs(rec.strike.x - firstPress.x) < 1e-6 && Math.abs(rec.strike.y - firstPress.y) < 1e-6);
 }
 
 // ------------------------------------------------- J. the pieces
