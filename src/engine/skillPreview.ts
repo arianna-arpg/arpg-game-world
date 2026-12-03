@@ -186,7 +186,14 @@ function buildSkillPreviewStamp(caster: Actor, inst: SkillInstance): string {
   if (caster.summonToggles.size > 0 && instanceDelivery(inst).type === 'summon') {
     for (const [k, v] of caster.summonToggles) summonSig += `${k}=${v.slots},`;
   }
-  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.level}:${caster.skyfallCastCount}:${caster.meleeStanceToggle ? 1 : 0}:${fermSnap}:${bloodSnap}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${manaSnap}:${lifeSnap}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${summonSig}|${barCdr}#${instStamp}`;
+  let pillarCapSig = '';
+  if (instanceCultivar(inst) || instanceLeyden(inst)) {
+    for (let i = 0; i < caster.skills.length; i++) {
+      const sk = caster.skills[i];
+      if (sk) pillarCapSig += `${sk.def.id}:${sk.treeNodes?.length ? sk.treeNodes.join(',') : ''}:${previewObjId(instanceMods(sk))};`;
+    }
+  }
+  return `${caster.sheet.revision}:${STAT_TRADES.length}|${caster.level}:${caster.skyfallCastCount}:${caster.meleeStanceToggle ? 1 : 0}:${fermSnap}:${bloodSnap}|${caster.runes.length ? caster.runes.join(',') : ''}|${caster.construct ? 1 : 0}|${guardSig}|${manaSnap}:${lifeSnap}:${Math.round(caster.reservedMana * 100)}:${Math.round(caster.reservedLife * 100)}:${Math.round(caster.maxLife() * 10)}:${Math.round(caster.availableMaxMana() * 10)}|${summonSig}|${barCdr}|${pillarCapSig}#${instStamp}`;
 }
 
 function cloneSkillPreview(p: SkillPreview): SkillPreview {
@@ -1105,10 +1112,25 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const growthMult = Math.max(0.25, get('cultivarGrowth'));
     const scionPot = Math.max(0.2, get('scionPotency'));
     const canopyRad = Math.max(0.35, get('canopyRadius'));
+    const totalCulCap = (() => {
+      const globalCap = Math.max(0, Math.round(caster.sheet.get('cultivarCap')));
+      let localSum = 0;
+      const seen = new Set<SkillInstance>();
+      const consider = (sk: SkillInstance | null | undefined) => {
+        if (!sk || seen.has(sk)) return;
+        seen.add(sk);
+        const sTags = skillContextTags(sk);
+        const withSk = Math.max(0, Math.round(caster.sheet.get('cultivarCap', sTags, instanceMods(sk))));
+        localSum += Math.max(0, withSk - globalCap);
+      };
+      for (const sk of caster.skills) consider(sk);
+      consider(inst);
+      return globalCap + localSum;
+    })();
     const isFlora = cultivar.kind === 'bulb' || cultivar.kind === 'espalier' || cultivar.kind === 'censer';
     if (isFlora) {
       const baseMax = cultivar.maxCultivars ?? (d.type === 'construct' ? (d.maxActive ?? CULTIVAR_CFG.defaultMaxCultivars) : CULTIVAR_CFG.defaultMaxCultivars);
-      const cap = cultivarCapacity(baseMax, get('cultivarCap'), get('constructMaxCount'));
+      const cap = cultivarCapacity(baseMax, totalCulCap, get('constructMaxCount'));
       push('cultivarCapRow', ['stat/cultivarCap', 'stat/constructMaxCount', 'rule/cultivarAlchemy'], 'Active cultivars', String(cap), 'headline',
         `lasts ${secs((d.type === 'construct' ? d.duration : 15) * durScale)}`);
       const pInt = Math.max(0.25, (cultivar.pulseInterval ?? 1.1) / Math.max(0.4, get('constructCastRate')));
@@ -1131,7 +1153,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
           pct(vScale), 'detail', `links sibling Cultivars within ${Math.round(CULTIVAR_CFG.espalierVineSpan * canopyRad)}`);
       }
     } else if (cultivar.kind === 'seedshot' && (cultivar.sproutDuration ?? 0) > 0) {
-      const cap = cultivarCapacity(cultivar.maxCultivars ?? 2, get('cultivarCap'), get('constructMaxCount'));
+      const cap = cultivarCapacity(cultivar.maxCultivars ?? 2, totalCulCap, get('constructMaxCount'));
       push('cultivarSeedSprout', ['stat/cultivarGain', 'stat/cultivarCap', 'stat/effectDuration', 'rule/cultivarAlchemy'], 'Wild radicle sprout',
         `Up to ${cap} · ${secs((cultivar.sproutDuration ?? 6.5) * durScale)}`, 'headline', 'germinates at primary impact & grafts Scions');
     } else if (cultivar.kind === 'lash') {
@@ -1626,7 +1648,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         `${cRad} radius · rewinds non-Ultimate cooldowns by ${BESPOKE_ULT_CFG.curtainCallRewindSec}s`);
     }
     const echoRep = get('ultEchoReplay');
-    if (echoRep > 0 && d.type !== 'aura' && !effects.some(e => e.type === 'shapeshift')) {
+    if (echoRep > 0 && d.type !== 'aura' && d.type !== 'construct' && d.type !== 'summon' && !effects.some(e => e.type === 'shapeshift')) {
       push('mirageTwinReplay', ['stat/ultEchoReplay'],
         'Mirage twin replay', `${pct(echoRep)} replay after ${secs(BESPOKE_ULT_CFG.echoReplayDelay)}`, 'detail',
         'phantom twin repeats the Ultimate from launch origin');

@@ -6202,7 +6202,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: "Grants the Syzygy tag to inscribed non-Syzygy elemental and chaos striking arts, coupling them into your Syzygy Pendulum (Fire/Lightning drive +Solar; Cold/Chaos drive −Lunar) while granting +18% Counterweight Rebound Bonus, 16% increased Syzygy Magnitude, and 14% more damage against penumbra-marked enemies, at 14% more mana cost.",
     color: '#f2b866', requiresTags: ['fire', 'cold', 'lightning', 'chaos'],
     excludeTags: ['syzygy', 'aura', 'summon', 'minion', 'construct'],
-    requiresMechanisms: ['strikes'],
+    requiresMechanisms: ['strikes', 'activeStrike'],
     grantsTags: ['syzygy'],
     mods: [
       mod('escapementBridge', 'flat', 1),
@@ -6320,7 +6320,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
     description: "Grants the Cultivar tag and links inscribed elemental and chaos striking arts to your living garden: each cast projects a remote Foliar Scion Wave into your nearest Cultivar within 460 range (grafting its Elemental Scion and surging +0.68 growth), while granting 24% increased Alchemical Scion Potency and 14% more damage against spore-pollinated enemies, at 15% more mana cost.",
     color: '#a8f08e', requiresTags: ['fire', 'cold', 'lightning', 'chaos'],
     excludeTags: ['aura', 'summon', 'minion', 'construct'],
-    requiresMechanisms: ['strikes'],
+    requiresMechanisms: ['strikes', 'activeStrike'],
     grantsTags: ['cultivar'],
     mods: [
       mod('verdantGraft', 'flat', 2),

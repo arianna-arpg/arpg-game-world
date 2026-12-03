@@ -49,6 +49,7 @@ for (const f of ODYSSEY_FACTIONS) {
     id: f.leader,
     name: f.leaderName,
     faction: f.id,
+    boss: true,
     base: {
       ...base.base,
       mana: Math.max(base.base.mana ?? 0, 160),

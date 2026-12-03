@@ -497,7 +497,7 @@ export const ULTIMATE_PASS7_SKILLS: Record<string, SkillDef> = {
     requirements: { dexterity: 22, finesse: 18 },
     minDropLevel: 12, dropWeight: 8,
     ai: { range: 500, weight: 4, keepDistance: 240 },
-    leveling: { perLevel: [mod('damage', 'increased', 0.12), mod('reloadSpeed', 'increased', 0.04)] },
+    leveling: { perLevel: [mod('damage', 'increased', 0.12), mod('attackSpeed', 'increased', 0.04)] },
   },
 
   // =========================================================================
@@ -535,7 +535,7 @@ export const ULTIMATE_PASS7_SKILLS: Record<string, SkillDef> = {
       {
         type: 'buff', id: 'sss_high_pontiff', affects: 'allies', radius: 250, duration: 9,
         mods: [
-          mod('damage', 'increased', 0.28, ['vs:weakened']),
+          mod('damage', 'increased', 0.28, ['vs:weaken']),
           mod('castSpeed', 'increased', 0.20),
           mod('lifeRegen', 'flat', 24),
         ],

@@ -165,7 +165,7 @@ export const ULTIMATE_SUPPORTS: Record<string, SupportDef> = {
     description: 'Conjures a Chronal Mirage Twin that replays the inscribed Ultimate from its cast origin 1.8 seconds later at 58% damage, at 20% more mana cost.',
     color: '#a8b8ff',
     requiresTags: ['ultimate'],
-    excludeTags: ['aura', 'channel', 'guard'],
+    excludeTags: ['aura', 'channel', 'guard', 'construct', 'summon', 'minion', 'totem'],
     requiresMechanisms: ['strikes'],
     mods: [
       mod('ultEchoReplay', 'flat', 0.58),

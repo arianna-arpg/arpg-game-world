@@ -253,8 +253,11 @@ export function stepLeydenIdleDecay(
   decayTimer: number;
   storedPotency: number;
 } {
-  if (charges <= 0 || dt <= 0) {
+  if (charges <= 0) {
     return { charges: 0, holdLeft: 0, decayTimer: 0, storedPotency: 0 };
+  }
+  if (!(dt > 0)) {
+    return { charges, holdLeft, decayTimer, storedPotency };
   }
   if (holdLeft > 0) {
     const nh = Math.max(0, holdLeft - dt);

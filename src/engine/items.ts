@@ -57,6 +57,7 @@ import { ATTRIBUTES, STAT_DEFS, type AttributeId, type ConditionId, type ModKind
 import { RECENT_CONDITION_LABELS } from './recency';
 import { DERIVED_GAUGES } from './gauges';
 import { STATUS_DEFS } from './status';
+import { victimConditionLabel } from './victim';
 
 // ------------------------------------------------------------- rarities ----
 
@@ -854,7 +855,17 @@ export function formatModLine(line: ModLineDef, v: number): string {
         core = grant.ppm ? `${grant.name} · ${Number((v * grant.ppm).toFixed(2))} base triggers per minute`
           : `${formatStatValue(line.stat,'flat',v)} chance to trigger ${grant.name}`;
       } else if (grant?.kind === 'combo' && v > 0) core = `Grants ${grant.name}`;
-      else core = `${v >= 0 ? '+' : '−'}${formatStatValue(line.stat, 'flat', Math.abs(v))} ${label}`;
+      else if (line.stat === 'escapementBridge' && v > 0) {
+        core = v >= 1.5 ? 'Grants Bimetallic Alternating Escapement' : 'Grants Horologe Elemental Pendulum';
+      } else if (line.stat === 'verdantGraft' && v > 0) {
+        const mask = Math.round(v) & 3;
+        core = mask === 3 ? 'Grants Epiphyte Seed-Coat & Symbiotic Foliar Feed'
+          : mask === 2 ? 'Grants Symbiotic Foliar Feed' : 'Grants Epiphyte Seed-Coat';
+      } else if (line.stat === 'leydenBridge' && v > 0) {
+        const mask = Math.round(v) & 3;
+        core = mask === 3 ? 'Grants Vortex Guard-Rim & Galvanic Re-Firer'
+          : mask === 2 ? 'Grants Galvanic Re-Firer' : 'Grants Vortex Guard-Rim';
+      } else core = `${v >= 0 ? '+' : '−'}${formatStatValue(line.stat, 'flat', Math.abs(v))} ${label}`;
       break;
     case 'increased':
       core = `${formatStatValue(line.stat, 'increased', Math.abs(v))} ${v >= 0 ? 'increased' : 'reduced'} ${label}`;
@@ -871,7 +882,12 @@ export function formatModLine(line: ModLineDef, v: number): string {
       core = `${label}: ${formatStatValue(line.stat, 'flat', v)}`;
       break;
   }
-  if (line.tags && line.tags.length) core += ` with ${line.tags.join(' ')} arts`;
+  if (line.tags && line.tags.length) {
+    const skillTags = line.tags.filter(t => !t.startsWith('vs:'));
+    const vsTags = line.tags.filter(t => t.startsWith('vs:'));
+    if (skillTags.length) core += ` with ${skillTags.join(' ')} arts`;
+    if (vsTags.length) core += ` ${vsTags.map(t => victimConditionLabel(t.slice(3))).join(' and ')}`;
+  }
   if (line.when) core += ` ${CONDITION_LABELS[line.when]}`;
   if (line.unless) core += ` unless ${CONDITION_LABELS[line.unless]}`;
   if (line.gauge) {

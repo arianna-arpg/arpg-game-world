@@ -5419,7 +5419,7 @@ export function treeAuraOverrideErrors(def: SkillDef, node: SkillTreeNode): stri
   return errors;
 }
 
-export const TREE_OVER_KEYS: ReadonlySet<string> = new Set(['arcDeg', 'spreadDeg', 'channel', 'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand', 'telluric', 'telluricCommand', 'caparison', 'caparisonCommand', 'syzygy', 'syzygyCommand', 'cultivar', 'cultivarCommand', 'leyden', 'leydenCommand', 'glassCage', 'temporalAnchor', 'crucibleLaw', 'gestaltConduct', 'summon', 'tags', 'chargeCost', 'ground', 'storm', 'carom', 'dash', 'projectile', 'blink', 'cone', 'chargeUp', 'weaveRunes', 'shedRemnants', 'contagion', 'discharge', 'guard', 'comboChain', 'auraDelivery', 'shatterStatus', 'followUp', 'gate', 'costScaling', 'chrono', 'fuse', 'empower', 'pool', 'overcharge', 'amalgam', 'shapeshift', 'ironWard', 'litePour', 'rupture', 'spawnCorpse', 'detonateMinions', 'conjure', 'vent', 'grabThrow', 'poiseReap', 'castCycle', 'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation']);
+export const TREE_OVER_KEYS: ReadonlySet<string> = new Set(['arcDeg', 'spreadDeg', 'channel', 'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand', 'telluric', 'telluricCommand', 'caparison', 'caparisonCommand', 'syzygy', 'syzygyCommand', 'cultivar', 'cultivarCommand', 'leyden', 'leydenCommand', 'glassCage', 'temporalAnchor', 'gestaltConduct', 'summon', 'tags', 'chargeCost', 'ground', 'storm', 'carom', 'dash', 'projectile', 'blink', 'cone', 'chargeUp', 'weaveRunes', 'shedRemnants', 'contagion', 'discharge', 'guard', 'comboChain', 'auraDelivery', 'shatterStatus', 'followUp', 'gate', 'costScaling', 'chrono', 'fuse', 'empower', 'pool', 'overcharge', 'amalgam', 'shapeshift', 'ironWard', 'litePour', 'rupture', 'spawnCorpse', 'detonateMinions', 'conjure', 'vent', 'grabThrow', 'poiseReap', 'castCycle', 'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation']);
 export const TREE_OVER_CHANNEL_KEYS: ReadonlySet<string> = new Set(['ramp', 'rampAoe', 'rampMove', 'move', 'moveFactor', 'turnRate', 'interval', 'maxHold', 'persist', 'brim', 'release']);
 export const TREE_SUMMON_KEYS: ReadonlySet<string> = new Set(['frame', 'arts', 'cohort', 'count', 'maxActive', 'capacityMultiple', 'duration', 'replenish', 'monsterId', 'pool', 'selectPool', 'crewSkills', 'crewAuras', 'crewMods', 'escort', 'shell', 'crewRules', 'crewInherit', 'crewOnDeath', 'devour', 'placeAt', 'strikeRelease', 'channelFormation', 'channelFormationRelease']);
 export const CONSTRUCT_TREE_KEYS = ['castSkillId', 'range', 'duration', 'maxActive', 'life', 'placeRange', 'domeRadius', 'domeSlow', 'domeMode', 'interval', 'follows', 'ring', 'wallSegments', 'breakable', 'deathBurst', 'fx', 'echo', 'taunt'] as const;
@@ -6981,6 +6981,7 @@ export function supportMaxLevel(def: SupportDef): number {
 }
 
 function allowsSupport(skill: SkillDef, sup: SupportDef): boolean {
+  if (sup.requiresTags?.length === 1 && sup.requiresTags[0] === 'ultimate' && !skill.ultimate) return false;
   const policy = skill.castPolicy?.supports;
   return policy !== false && !policy?.exclude.includes(sup.id);
 }
@@ -7137,8 +7138,32 @@ export function grantedTags(inst: SkillInstance): SkillTag[] {
  *  set — extending the defensive axis is one entry, never a new lane. */
 export const GLOBAL_SUPPORT_STATS: ReadonlySet<string> = new Set([
   'armor', 'evasion', 'life', 'lifeRegen', 'lifeRegenPct', 'energyShield',
-  'bardingIntercept', 'saddleStride', 'stirrupPoise',
+  'bardingIntercept', 'saddleStride', 'stirrupPoise', 'poise', 'wardGain',
 ]);
+
+/** Untag-scoped actor stats that fold from worn hotbar Awakening tree nodes
+ *  (and unlocked skill thresholds) onto the bearer's `'equipped'` sheet source
+ *  because Actor movement, poise, and ward gates query the sheet without skill
+ *  context. */
+export const WORN_SKILL_GLOBAL_STATS: ReadonlySet<string> = new Set([
+  'poise', 'wardGain', 'moveSpeed',
+]);
+
+export function wornSkillGlobalMods(inst: SkillInstance): Modifier[] {
+  let out: Modifier[] | undefined;
+  const pushIf = (m: Modifier) => {
+    if (!m.tags?.length && WORN_SKILL_GLOBAL_STATS.has(m.stat)) (out ??= []).push(m);
+  };
+  const treeMods = instanceTreeMods(inst);
+  if (treeMods) for (let i = 0; i < treeMods.length; i++) pushIf(treeMods[i]);
+  if (inst.def.thresholds) {
+    const eff = effectiveSkillLevel(inst);
+    for (const t of inst.def.thresholds) {
+      if (eff >= t.level) for (let i = 0; i < t.mods.length; i++) pushIf(t.mods[i]);
+    }
+  }
+  return out ?? EMPTY_MODIFIERS;
+}
 
 /** A socketed gem's GLOBAL-lane modifiers (level-scaled), for the equip
  *  fold. Empty for every gem without global-stat mods — the common case
@@ -7241,11 +7266,14 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
    *  there. */
   cooldown: (inst, _param, asking) => {
     const otherPureGauge = hostSockets(inst).some(s => s.def !== asking && s.def.ultimateGauge !== undefined && !s.def.ultimateGauge.cooldownPer);
-    return (inst.def.cooldown > 0 && !otherPureGauge)
+    if (otherPureGauge) return false;
+    return inst.def.cooldown > 0
       || instanceInnateMods(inst).some(m => m.stat === 'addedCooldown' && m.value > 0)
       || hostSockets(inst).some(s =>
         [...s.def.mods, ...(s.def.perLevel ?? [])].some(m => m.stat === 'addedCooldown' && m.value > 0));
   },
+  /** Requires the host to be a true Attack or Spell art (excludes passive item-granted satellites/auroras). */
+  activeStrike: inst => inst.def.tags.includes('attack') || inst.def.tags.includes('spell'),
   /** A GAUGE-PRICED OR GAUGE-GRAFTED SKILL (native SkillDef.gauge or socketed
    *  SupportDef.ultimateGauge — self-lifts when Soul-Priced Pact is socketed). */
   ultimateGauge: inst => !!instanceGauge(inst),
@@ -7831,7 +7859,9 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
       case 'aim':
         return !others.some(s => s.def.aim !== undefined);
       case 'ultimateGauge':
-        return !inst.def.gauge && !others.some(s => s.def.ultimateGauge !== undefined);
+        return !inst.def.gauge
+          && !others.some(s => s.def.ultimateGauge !== undefined)
+          && (!!asking?.ultimateGauge?.cooldownPer || !others.some(s => s.def.requiresMechanisms?.includes('cooldown')));
       default:
         return true;
     }
@@ -8726,6 +8756,8 @@ export function skillCanFerment(
   inst: SkillInstance | null | undefined,
 ): boolean {
   if (!inst) return false;
+  const ug = !inst.def.gauge ? socketSpec(inst, 'ultimateGauge') : undefined;
+  if (ug && !ug.cooldownPer) return false;
   const tags = skillContextTags(inst);
   const extra = instanceMods(inst);
   const cdBase = (guardArtsOf(inst)?.absorb?.cooldown ?? inst.def.cooldown ?? 0)
@@ -8738,10 +8770,10 @@ export function skillCooldownSeconds(
   inst: SkillInstance, base = inst.def.cooldown,
 ): number {
   const ug = !inst.def.gauge ? socketSpec(inst, 'ultimateGauge') : undefined;
-  const effectiveBase = ug && !ug.cooldownPer ? 0 : base;
+  if (ug && !ug.cooldownPer) return 0;
   const tags = skillContextTags(inst);
   const extra = instanceMods(inst);
-  const cdBase = (guardArtsOf(inst)?.absorb?.cooldown ?? effectiveBase) + caster.sheet.get('addedCooldown', tags, extra);
+  const cdBase = (guardArtsOf(inst)?.absorb?.cooldown ?? base) + caster.sheet.get('addedCooldown', tags, extra);
   if (cdBase <= 0) return 0;
   return cdBase / Math.max(0.1,
     caster.sheet.get('cooldownRecovery', tags, extra) / caster.sheet.get('cooldownRecovery'));

@@ -51,7 +51,7 @@ export const LEYDEN_TREES: Record<string, SkillTreeSpec> = {
       'Expands your Leyden Catch-Bell roster to 3 active bells pulsing every 0.85s to blanket wide firing lanes, at 14% less pulse damage.',
       [mod('damage', 'more', -0.14)],
       {
-        construct: { maxActive: 3 },
+        construct: { maxActive: 3, interval: 0.85 },
         leyden: {
           kind: 'bell', catchBaseRadius: 132, pulseInterval: 0.85, pulseScale: 0.72,
           maxBells: 3, selfInductCharges: 1, chargesPerCatch: 1,
@@ -74,7 +74,7 @@ export const LEYDEN_TREES: Record<string, SkillTreeSpec> = {
       'Concentrates your field into a single towering Leyden Sanctuary Bell with 178 base catch radius, 108% pulse scaling, and 2 charges banked per intercepted projectile, at 20% increased mana cost.',
       [mod('catchRadius', 'increased', 0.22), mod('manaCost', 'increased', 0.2)],
       {
-        construct: { maxActive: 1, placeRange: 320 },
+        construct: { maxActive: 1, placeRange: 320, interval: 1.05 },
         leyden: {
           kind: 'bell', catchBaseRadius: 178, pulseInterval: 1.05, pulseScale: 1.08,
           maxBells: 1, selfInductCharges: 2, chargesPerCatch: 2,
@@ -90,8 +90,8 @@ export const LEYDEN_TREES: Record<string, SkillTreeSpec> = {
       [mod('castSpeed', 'increased', 0.22), mod('cooldownRecovery', 'increased', 0.25)]),
       n('fulgur_bell_tolls', 'Fulgur Bell-Tolls', '+35% chance to Shock and +1 maximum ailment stack.',
         [mod('apply_shock', 'flat', 0.35), mod('ailmentStacks', 'flat', 1)]),
-      n('sanctuary_grounding', 'Sanctuary Grounding', '+7% Spell-Sponge Hit Absorption and 30% increased minion life.',
-        [mod('spongeMitigation', 'flat', 0.07), mod('minionLife', 'increased', 0.3)])],
+      n('sanctuary_grounding', 'Sanctuary Grounding', '+7% Spell-Sponge Hit Absorption and 28% increased effect duration.',
+        [mod('spongeMitigation', 'flat', 0.07), mod('effectDuration', 'increased', 0.28)])],
   ], n('leyden_bell_practice', 'Foil Insulation', '12% increased Leyden Crucible Magnitude and 14% increased Projectile Catch Radius.',
     [mod('leydenGain', 'increased', 0.12), mod('catchRadius', 'increased', 0.14)])),
 

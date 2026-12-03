@@ -46,7 +46,7 @@ export const FIELD_ROLES = {
   targeting:['cast'], turret:['companion'], cascade:['field','sequence'], pulse:['field','sequence'],
   followUp:['sequence'], zoneFollow:['field'], exposure:['target'], zoneGrow:['field'], zoneSizeOver:['field'],
   cadence:['timing'], variance:['cast'], sequel:['sequence'], contagion:['target'], pendulum:['cast'],
-  echo:['sequence','companion'], summon:['companion'], caparisonOutrider:['companion'], ultimateGauge:['gauge'], grantsTags:['cast'],
+  echo:['sequence','companion'], summon:['companion'], caparisonOutrider:['companion'], ultimateGauge:['resource'], grantsTags:['cast'],
 } as const satisfies Record<Exclude<keyof SupportDef,Metadata>,readonly SupportRole[]>;
 
 /** The proc trigger is one fact. Its recipient and payload are separate facts. */
@@ -96,7 +96,7 @@ register('sequence','escapementBridge verdantGraft leydenBridge');
 register('flight','opticBounceCount opticSplitCount bounceDamageScale');
 register('cast','opticRange armatureRange armatureOrigin telluricRange saddleStride saddleCastMobility');
 register('companion','armatureMaxCount telluricMaxPoles cultivarCap');
-register('capacity','leydenCap');
+register('capacity','leydenCap ultGaugeOverflow');
 register('field','catenaryDamage telluricForce fluxDischarge');
 register('recovery','bardingIntercept stirrupPoise spongeMitigation');
 register('hit','trampleForce');
@@ -105,7 +105,6 @@ register('target','dipolarOnHit');
 register('field','ultOverture');
 register('sequence','ultCurtainCall ultEchoReplay');
 register('recovery','ultSanctuary');
-register('gauge','ultGaugeOverflow');
 export function visualRoleForStat(stat:string):SupportRole|undefined {
   if (Object.hasOwn(STAT_ROLES,stat)) return STAT_ROLES[stat];
   if (/^(added(Min_|Max_|[A-Z])|convert_|extraAs_|gainAs_|damageVs_|costDamage_)/.test(stat)) return 'mod';

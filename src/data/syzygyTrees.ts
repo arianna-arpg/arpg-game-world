@@ -131,6 +131,7 @@ export const SYZYGY_TREES: Record<string, SkillTreeSpec> = {
       'Raises maximum active Armillary Escapements to 3 and boosts Synchronized Meridian Beam scaling to 92% when you cross 0 or enter Totality, at 12% less construct pulse damage.',
       [mod('damage', 'more', -0.12)],
       {
+        construct: { maxActive: 3, interval: 1.05 },
         syzygy: {
           kind: 'orrery', aspect: 'alternate', swing: 22,
           orreryInterval: 1.05, orreryScale: 0.52, orreryRadius: 145, orreryFeed: 8,
@@ -143,8 +144,8 @@ export const SYZYGY_TREES: Record<string, SkillTreeSpec> = {
         [mod('equinoxBurst', 'increased', 0.36), mod('aoeRadius', 'increased', 0.24)]),
       n('voltaic_moon_rings', 'Voltaic Moon-Rings', 'Penetrates 12% lightning and cold resistance.',
         [mod('lightningPen', 'flat', 0.12), mod('coldPen', 'flat', 0.12)])],
-    [n('gilded_brass_gimbals', 'Gilded Brass Gimbals', '35% increased effect duration and 35% increased minion life.',
-      [mod('effectDuration', 'increased', 0.35), mod('minionLife', 'increased', 0.35)]),
+    [n('gilded_brass_gimbals', 'Gilded Brass Gimbals', '35% increased effect duration and 20% increased construct cast rate.',
+      [mod('effectDuration', 'increased', 0.35), mod('constructCastRate', 'increased', 0.2)]),
       n('penumbral_triangulation', 'Penumbral Triangulation', '28% increased damage against penumbra-marked enemies and +35% chance to inflict Penumbra Marked.',
         [mod('damage', 'increased', 0.28, ['vs:penumbraMarked']), mod('apply_penumbra_marked', 'flat', 0.35)]),
       n('rapid_deployment_crank', 'Rapid Deployment Crank', '24% increased cast speed and 18% reduced mana cost.',
@@ -154,6 +155,7 @@ export const SYZYGY_TREES: Record<string, SkillTreeSpec> = {
       'Consolidates your work into 1 grand Master Chronometer with 195 radius, faster 0.78s ticks, 88% pulse scaling, and ±14 counterweight feed per beat.',
       [mod('syzygyGain', 'increased', 0.18)],
       {
+        construct: { maxActive: 1, interval: 0.78 },
         syzygy: {
           kind: 'orrery', aspect: 'alternate', swing: 26,
           orreryInterval: 0.78, orreryScale: 0.88, orreryRadius: 195, orreryFeed: 14,

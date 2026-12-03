@@ -41,7 +41,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Vec2 } from '../core/math';
-import { STAT_DEFS, type DamageType } from './stats';
+import type { DamageType } from './stats';
 import type { LitePourEffect, SkillInstance } from './skills';
 
 // ---------------------------------------------------------------------------
@@ -121,6 +121,10 @@ export interface ActiveTemporalAnchor {
   snapLife: number;
   snapMana: number;
   snapEs: number;
+  snapBodyId?: number;
+  snapLifeFrac?: number;
+  snapManaFrac?: number;
+  snapEsFrac?: number;
   recorded: RecordedAnchorAction[];
   /** Optional wire-replicated cast count for remote co-op rendering. */
   recordedCount?: number;
@@ -244,25 +248,3 @@ export function pointSegDistSq(p: Vec2, a: Vec2, b: Vec2): number {
   const dy = p.y - (a.y + t * vy);
   return dx * dx + dy * dy;
 }
-
-// Register Ultimate-Scoped Inscription stats into STAT_DEFS:
-STAT_DEFS.ultOverture = {
-  label: 'Ultimate Overture Pulse', base: 0, min: 0,
-  desc: 'Unleashes an opening shockwave when your Ultimate commits, inflicting Exposed and Sundered on nearby enemies before the primary blow lands.',
-};
-STAT_DEFS.ultCurtainCall = {
-  label: 'Ultimate Curtain-Call Scale', base: 0, min: 0,
-  desc: 'Detonates a delayed resonant Curtain-Call nova after casting an Ultimate for this fraction of its damage while shaving non-Ultimate cooldowns.',
-};
-STAT_DEFS.ultSanctuary = {
-  label: 'Ultimate Sanctuary Ward', base: 0, min: 0,
-  desc: 'Wraps you and nearby allies in an absorb barrier and Sovereign Mantle damage reduction when casting an Ultimate.',
-};
-STAT_DEFS.ultGaugeOverflow = {
-  label: 'Ultimate Gauge Overflow Ceiling', base: 0, min: 0,
-  desc: 'Allows Gauge-priced Ultimates to over-bank past 100% readiness by this additional multiple, scaling release power.',
-};
-STAT_DEFS.ultEchoReplay = {
-  label: 'Ultimate Mirage-Twin Replay Scale', base: 0, min: 0,
-  desc: 'Conjures a Chronal Mirage Twin that replays your Ultimate from its origin after a brief beat at this damage multiplier.',
-};

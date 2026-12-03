@@ -172,14 +172,16 @@ export const ultlabTab: DevTabDef = {
       if (!w) { lines.push('start a run to read the bar'); readout.textContent = lines.join('\n'); return; }
       const p = w.localSeat.actor;
       for (const inst of p.skills) {
-        if (!inst?.def.ultimate && !inst?.def.gauge) continue;
+        if (!inst) continue;
+        const gs = p.gaugeSpecOf(inst);
+        if (!inst.def.ultimate && !gs) continue;
         const d = inst.def;
         const cd = p.cooldowns.get(d.id);
         let s = ` ${d.name.padEnd(22)}`;
-        if (d.gauge) {
+        if (gs) {
           const eff = p.gaugeEff(inst)!;
           const lock = gaugeLockLeft(inst);
-          s += ` gauge ${gaugeFill(inst).toFixed(0)}/${eff.need} ${d.gauge.unit ?? ''}${lock > 0 ? ` (spent ${lock.toFixed(1)}s)` : ''}`;
+          s += ` gauge ${gaugeFill(inst).toFixed(0)}/${eff.need} ${gs.unit ?? ''}${lock > 0 ? ` (spent ${lock.toFixed(1)}s)` : ''}`;
         }
         if (cd !== undefined && cd > 0) s += `  cooldown ${cd.toFixed(1)}s`;
         lines.push(s);

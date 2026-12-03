@@ -3716,7 +3716,7 @@ const sharedKernelCtx: KernelCtx = {
     // bar begins for real, drops at the beat, and the next real decision
     // follows fast. Instants can't bluff — there's no bar to fake.
     const f = beh?.feint;
-    if (f && actor.skillUseTime(inst) > BEHAVIOR_CFG.feintMinBar
+    if (f && !inst.def.ultimate && actor.skillUseTime(inst) > BEHAVIOR_CFG.feintMinBar
       && Math.random() < f.chance) {
       if (world.useSkill(actor, inst, aimPointFor(actor, inst, target, beh))) {
         const hw = f.hold ?? BEHAVIOR_CFG.feintHold;

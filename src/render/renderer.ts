@@ -5378,8 +5378,94 @@ export class Renderer {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
+    for (const anc of world.temporalAnchors ?? []) {
+      if (!this.companionCuePointVisible(anc.pos, anc.tier ?? 0, world)) continue;
+      const ar = 30;
+      if (canCull && (anc.pos.x + ar < vx0 || anc.pos.x - ar > vx1 || anc.pos.y + ar < vy0 || anc.pos.y - ar > vy1)) continue;
+      const remFrac = Math.max(0, Math.min(1, anc.remaining / Math.max(0.05, anc.totalDuration)));
+      const recCount = anc.recordedCount ?? anc.recorded?.length ?? 0;
+      ctx.save();
+      if (anc.snapBack && anc.casterId >= 0 && typeof world.actorById === 'function') {
+        const host = world.actorById(anc.casterId);
+        const live = host ? (world.seats?.find(s => s.home === host)?.actor ?? host) : undefined;
+        if (live && !live.dead && !live.downed && (live.tier ?? 0) === (anc.tier ?? 0)) {
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = anc.color;
+          ctx.globalAlpha = 0.28;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(anc.pos.x, anc.pos.y);
+          ctx.lineTo(live.pos.x, live.pos.y);
+          ctx.stroke();
+          ctx.setLineDash(EMPTY_DASH);
+        }
+      }
+      ctx.globalAlpha = 0.14;
+      ctx.fillStyle = anc.color;
+      ctx.beginPath();
+      ctx.arc(anc.pos.x, anc.pos.y, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.42;
+      ctx.strokeStyle = anc.color;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.globalAlpha = 0.88;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(anc.pos.x, anc.pos.y, 20, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * remFrac);
+      ctx.stroke();
+      const pips = Math.max(1, Math.min(8, anc.maxCasts || 1));
+      for (let pi = 0; pi < pips; pi++) {
+        const pang = -Math.PI * 0.5 + (pi / pips) * Math.PI * 2;
+        const px = anc.pos.x + Math.cos(pang) * 25;
+        const py = anc.pos.y + Math.sin(pang) * 25;
+        ctx.beginPath();
+        ctx.arc(px, py, 2.3, 0, Math.PI * 2);
+        if (pi < recCount) {
+          ctx.globalAlpha = 0.92;
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        } else {
+          ctx.globalAlpha = 0.4;
+          ctx.strokeStyle = anc.color;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
     const remote = world.remoteSkillFields;
-    const rawZones = world.zones;
+    const rawZones = world.zones ?? [];
+    const crucibleRims = world.remoteCrucibleRims ?? (!remote
+      ? rawZones
+        .filter(z => !!z.domain?.law && z.exploded && z.linger > 0 && z.delay <= 0)
+        .map(z => ({ pos: z.pos, radius: z.radius, color: z.color, tier: z.tier ?? z.caster?.tier ?? 0, kind: z.domain!.law!.kind }))
+      : []);
+    for (const rim of crucibleRims) {
+      if (!this.companionCuePointVisible(rim.pos, rim.tier, world)) continue;
+      if (canCull && (rim.pos.x + rim.radius < vx0 || rim.pos.x - rim.radius > vx1 || rim.pos.y + rim.radius < vy0 || rim.pos.y - rim.radius > vy1)) continue;
+      const innerR = Math.max(8, rim.radius - 2.5);
+      ctx.save();
+      ctx.strokeStyle = rim.color;
+      ctx.globalAlpha = 0.52;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(rim.pos.x, rim.pos.y, innerR, 0, Math.PI * 2);
+      ctx.stroke();
+      const posts = rim.kind === 'ricochet_cage' ? 12 : rim.kind === 'overdrive_floor' ? 16 : rim.kind === 'gravity_well' ? 8 : 6;
+      const rot = rim.kind === 'overdrive_floor' ? (world.time ?? 0) * 0.45 : 0;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = rim.kind === 'gravity_well' ? 2.6 : 1.6;
+      for (let pi = 0; pi < posts; pi++) {
+        const a0 = rot + (pi / posts) * Math.PI * 2;
+        const rIn = Math.max(4, innerR - (rim.kind === 'gravity_well' ? 9 : 6));
+        ctx.beginPath();
+        ctx.moveTo(rim.pos.x + Math.cos(a0) * innerR, rim.pos.y + Math.sin(a0) * innerR);
+        ctx.lineTo(rim.pos.x + Math.cos(a0) * rIn, rim.pos.y + Math.sin(a0) * rIn);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     const total = remote ? remote.length : rawZones.length;
     if (!total) return;
     const scratch: SkillFieldVisual = (this.zoneVisualScratch ??= {
@@ -7453,25 +7539,26 @@ export class Renderer {
           ctx.globalAlpha = 1;
         }
       }
-      if (a.activeAuras.size === 0) continue;
-      for (const aura of a.activeAuras.values()) {
-        const ar = aura.radius + 32;
-        if (canCull && (a.pos.x + ar < x0 || a.pos.x - ar > x1 || a.pos.y + ar < y0 || a.pos.y - ar > y1)) continue;
-        const color = cosmeticSkillPaint(world, a, aura.inst.def.id).color ?? aura.inst.def.color;
-        const pulse = 0.06 + 0.02 * Math.sin(t * 3);
-        ctx.globalAlpha = pulse;
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        this.traceAoe(a.pos.x, a.pos.y, aura.radius, aura.shape, a.facing);
-        ctx.fill();
-        ctx.globalAlpha = 0.35;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        drawSkillField(ctx, { skillId: aura.inst.def.id, layoutSeed: aura.layoutSeed ?? a.id, pos: a.pos, radius: aura.radius,
-          color, shape: aura.shape, facing: aura.shape === AOE_SHAPE.circle ? 0 : a.facing, delay: 0, exploded: true,
-          linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
+      if (a.activeAuras?.size) {
+        for (const aura of a.activeAuras.values()) {
+          const ar = aura.radius + 32;
+          if (canCull && (a.pos.x + ar < x0 || a.pos.x - ar > x1 || a.pos.y + ar < y0 || a.pos.y - ar > y1)) continue;
+          const color = cosmeticSkillPaint(world, a, aura.inst.def.id).color ?? aura.inst.def.color;
+          const pulse = 0.06 + 0.02 * Math.sin(t * 3);
+          ctx.globalAlpha = pulse;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          this.traceAoe(a.pos.x, a.pos.y, aura.radius, aura.shape, a.facing);
+          ctx.fill();
+          ctx.globalAlpha = 0.35;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          drawSkillField(ctx, { skillId: aura.inst.def.id, layoutSeed: aura.layoutSeed ?? a.id, pos: a.pos, radius: aura.radius,
+            color, shape: aura.shape, facing: aura.shape === AOE_SHAPE.circle ? 0 : a.facing, delay: 0, exploded: true,
+            linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
+        }
       }
       if (a.construct?.terrellaPole && a.summonInst && a.owner) {
         const tSpec = instanceTelluric(a.summonInst);
@@ -7550,8 +7637,9 @@ export class Renderer {
           }
         }
         ctx.save();
+        const actorR = a.radius ?? 14;
         for (let ring = 1; ring <= stageCode; ring++) {
-          const rr = a.radius + 4 + ring * 4.5;
+          const rr = actorR + 4 + ring * 4.5;
           ctx.globalAlpha = 0.28 + ring * 0.12;
           ctx.strokeStyle = strainCol;
           ctx.lineWidth = ring === stageCode ? 1.8 : 1.1;
@@ -7561,7 +7649,7 @@ export class Renderer {
         }
         if (strain !== 'untamed' || stageCode >= 3) {
           const petals = stageCode >= 3 ? 6 : 4;
-          const crownR = a.radius + 5 + stageCode * 4.5;
+          const crownR = actorR + 5 + stageCode * 4.5;
           ctx.fillStyle = strainCol;
           ctx.globalAlpha = 0.72;
           for (let pi = 0; pi < petals; pi++) {
@@ -7590,7 +7678,7 @@ export class Renderer {
         ctx.stroke();
         // Collector rim beads around the Catch-Bell plinth:
         const beads = 4;
-        const beadR = a.radius + 7;
+        const beadR = (a.radius ?? 14) + 7;
         ctx.globalAlpha = 0.78;
         for (let bi = 0; bi < beads; bi++) {
           const bang = -t * 1.4 + (bi / beads) * Math.PI * 2;
@@ -7617,7 +7705,7 @@ export class Renderer {
         }
         if (a.leydenCharges > 0) {
           const n = Math.min(10, a.leydenCharges);
-          const orbitR = a.radius + 11;
+          const orbitR = (a.radius ?? 14) + 11;
           ctx.globalAlpha = 0.24;
           ctx.strokeStyle = elemCol;
           ctx.lineWidth = 1.1;
@@ -7694,11 +7782,12 @@ export class Renderer {
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      const hasLiveTotality = a.syzygyTotalityUntil > t || a.buffs.has('syzygy_totality');
-      if (!a.dead && (a.syzygyNeedle !== 0 || hasLiveTotality)) {
-        const frac = Math.max(-1, Math.min(1, a.syzygyNeedle / 100));
+      const syzNeedle = a.syzygyNeedle ?? 0;
+      const hasLiveTotality = (a.syzygyTotalityUntil ?? 0) > t || !!a.buffs?.has('syzygy_totality');
+      if (!a.dead && (syzNeedle !== 0 || hasLiveTotality)) {
+        const frac = Math.max(-1, Math.min(1, syzNeedle / 100));
         const inTot = hasLiveTotality;
-        const dialR = a.radius + 11;
+        const dialR = (a.radius ?? 14) + 11;
         const meridianAng = Math.PI * 0.5;
         const halfSpan = Math.PI * 0.42;
         // Subtle brass horological arc beneath the actor's feet:
@@ -7737,7 +7826,7 @@ export class Renderer {
         // Syzygy Totality Corona / Umbra eclipse halo:
         if (inTot) {
           const totCol = a.syzygyTotalityPole === 'lunar' ? '#9eb8ff' : '#ffd26a';
-          const haloR = a.radius + 15 + 1.5 * Math.sin(t * 7);
+          const haloR = (a.radius ?? 14) + 15 + 1.5 * Math.sin(t * 7);
           ctx.globalAlpha = 0.34 + 0.1 * Math.sin(t * 7);
           ctx.strokeStyle = totCol;
           ctx.lineWidth = 1.8;
@@ -7745,6 +7834,31 @@ export class Renderer {
           ctx.arc(a.pos.x, a.pos.y, haloR, 0, Math.PI * 2);
           ctx.stroke();
         }
+        ctx.restore();
+      }
+      if (!a.dead && a.glassCage && a.glassCage.hp > 0) {
+        const gc = a.glassCage;
+        const frac = Math.max(0.05, Math.min(1, gc.hp / Math.max(1, gc.maxHp)));
+        const cageR = (a.radius ?? 14) + 6;
+        ctx.save();
+        ctx.strokeStyle = gc.color || '#a8f0ff';
+        ctx.globalAlpha = 0.35 + 0.35 * frac;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let hi = 0; hi < 6; hi++) {
+          const hang = (hi / 6) * Math.PI * 2 - Math.PI * 0.5;
+          const hx = a.pos.x + Math.cos(hang) * cageR;
+          const hy = a.pos.y + Math.sin(hang) * cageR;
+          if (hi === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(a.pos.x, a.pos.y, cageR + 2.5, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * frac);
+        ctx.stroke();
         ctx.restore();
       }
     }
@@ -8465,14 +8579,14 @@ export class Renderer {
   /** Authored strands within the actual band, with shared host/peer paint. */
   private drawTethers(world: World): void {
     const { ctx } = this;
-    const rows = world.remoteSkillTethers ?? world.tethers.map(skillTetherVisual);
+    const rows = world.remoteSkillTethers ?? (world.tethers ?? []).map(skillTetherVisual);
     for (const sampled of rows) {
       const row = world.remoteSkillTethers ? predictedTetherPose(sampled, world) : sampled;
       if (row.fromTier !== undefined && row.toTier !== undefined && !this.feedingTransferVisible(
         { x: row.ax, y: row.ay }, { fromTier: row.fromTier, toTier: row.toTier, to: { x: row.bx, y: row.by } }, world)) continue;
       drawSkillTether(ctx, row, world.time);
     }
-    for (const gb of world.gestaltBeams) {
+    for (const gb of world.gestaltBeams ?? []) {
       if (!this.companionCuePointVisible(gb.a, gb.tier, world) && !this.companionCuePointVisible(gb.b, gb.tier, world)) continue;
       const alpha = Math.max(0, Math.min(1, gb.life / Math.max(0.05, gb.maxLife)));
       ctx.save();
@@ -8495,7 +8609,7 @@ export class Renderer {
   private drawProjectiles(world: World): void {
     const { ctx } = this;
     this.drawTethers(world);
-    if (!world.projectiles.length) return;
+    if (!world.projectiles?.length) return;
     const x0 = this.cam.x, y0 = this.cam.y;
     const x1 = x0 + this.canvas.width / this.zoom;
     const y1 = y0 + this.canvas.height / this.zoom;
@@ -9228,12 +9342,13 @@ export class Renderer {
         // ether meter — a full gauge wears a bright rim, a locked one reads
         // dark (spent; gathering nothing) — the Vaal-soul purse at the
         // button that spends it.
-        if (def.gauge && face === def) {
+        const gs = p.gaugeSpecOf(inst);
+        if (gs && face === def) {
           const geff = p.gaugeEff(inst)!;
           const gh = (slot - 8) * gaugeFrac(inst, geff);
           ctx.fillStyle = gaugeLocked(inst) ? 'rgba(120,40,40,0.55)' : 'rgba(143,168,216,0.5)';
           ctx.fillRect(x + 4, by + slot - 4 - gh, slot - 8, gh);
-          if (gaugeReady(inst, geff, def.gauge)) {
+          if (gaugeReady(inst, geff, gs)) {
             ctx.strokeStyle = '#f4f6ff';
             ctx.lineWidth = 1.5;
             ctx.strokeRect(x + 3, by + 3, slot - 6, slot - 6);

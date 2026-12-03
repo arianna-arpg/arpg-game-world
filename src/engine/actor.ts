@@ -28,7 +28,7 @@ import { DEFENSE_CFG } from './defense';
 import { SIM_TAP } from './tap';
 import {
   hostSockets, instanceMods, skillContextTags, instanceGates, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceCastMode,
-  instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods, instanceCostScaling, instancePool, instanceGauge,
+  instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods, wornSkillGlobalMods, instanceCostScaling, instancePool, instanceGauge,
   CONDUIT_CFG, REFLEX_CFG, FERMENT_CFG, skillCanFerment, skillCooldownSeconds,
   type SkillInstance, type BuffEffect, type CastMode, type ConstructKind, type AuraSpec,
   type EchoRiderSpec, type LedgerSpec, type ChannelSpec, type BrimSpec, type ConduitSpec,
@@ -3428,6 +3428,7 @@ export class Actor {
     for (const inst of this.skills) {
       const gs = inst ? this.gaugeSpecOf(inst) : undefined;
       if (!gs || (!gs.regen && !(inst!.state?.gaugeLock))) continue;
+      if (gs.cooldownPer && (this.cooldowns.get(inst!.def.id) ?? 0) > 0 && !(inst!.state?.gaugeLock)) continue;
       gaugeTick(inst!, gs, this.gaugeEff(inst!)!, dt);
     }
     // Per-second / per-distance / per-channel-second taps on equipped
@@ -4652,6 +4653,7 @@ export class Actor {
       for (const inst of this.skills) {
         if (!inst) continue;
         if (inst.def.equipMods) key += inst.def.id + ':' + inst.level + ';';
+        if (wornSkillGlobalMods(inst).length) key += '~' + inst.def.id + ':' + inst.level + ':' + (inst.bonusLevels ?? 0) + ':' + (inst.treeNodes?.join(',') ?? '') + ';';
         for (const s of hostSockets(inst)) {
           if (supportGlobalMods(s).length) key += '+' + s.def.id + ':' + s.level + ';';
         }
@@ -4665,6 +4667,7 @@ export class Actor {
           for (const inst of this.skills) {
             if (!inst) continue;
             if (inst.def.equipMods) merged.push(...inst.def.equipMods);
+            merged.push(...wornSkillGlobalMods(inst));
             for (const s of hostSockets(inst)) merged.push(...supportGlobalMods(s));
           }
           this.sheet.setSource('equipped', merged);

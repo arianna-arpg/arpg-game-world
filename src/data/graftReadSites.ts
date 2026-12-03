@@ -358,6 +358,13 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   { kind: 'stat', key: 'spongeMitigation', deliveries: [], defReads: def => !!def.leyden || def.tags.includes('leyden') || def.effects.some(e => e.type === 'leydenCommand') || def.tags.includes('attack') || def.tags.includes('spell') || def.tags.includes('guard'), site: 'World.syncWornLeydenStats / mitigateTyped (incoming hit-sponge absorption into Leyden Charges)' },
   { kind: 'stat', key: 'leydenCap', deliveries: [], defReads: def => !!def.leyden || def.tags.includes('leyden') || def.effects.some(e => e.type === 'leydenCommand') || def.tags.includes('attack') || def.tags.includes('spell') || def.tags.includes('guard'), site: 'World.maxLeydenChargesOf / deployLeydenBell (orbiting Leyden Charge & Catch-Bell capacity)' },
   { kind: 'stat', key: 'leydenBridge', deliveries: [], defReads: def => !!def.leyden || def.tags.includes('attack') || def.tags.includes('spell') || def.tags.includes('guard'), site: 'World.executeSkill / resolveHit (Vortex Guard-Rim projectile catching & Galvanic Re-Firer supercharged discharge)' },
+  // ULTIMATE INSCRIPTIONS (engine/bespokeUltimates.ts): Ultimate-scoped grafts & stats read on real Ultimate Arts (def.ultimate !== undefined).
+  { kind: 'graft', key: 'ultimateGauge', deliveries: [], defReads: def => !!def.ultimate && !def.gauge, site: 'Actor.gaugeSpecOf / World.useSkill / feedUltimateGauges (Soul-Priced & Hour of Blood Ultimate gauge conversion)' },
+  { kind: 'stat', key: 'ultOverture', deliveries: [], defReads: def => !!def.ultimate, site: 'World.executeSkill (Overture of Ruin pre-hit Exposed + Sundered shockwave)' },
+  { kind: 'stat', key: 'ultCurtainCall', deliveries: [], defReads: def => !!def.ultimate, site: 'World.executeSkill / updateBespokeUltimates (Curtain Call delayed finale nova & cooldown rewind)' },
+  { kind: 'stat', key: 'ultSanctuary', deliveries: [], defReads: def => !!def.ultimate, site: 'World.executeSkill (Sovereign Presence allied Sanctuary barrier & Sovereign Mantle)' },
+  { kind: 'stat', key: 'ultGaugeOverflow', deliveries: [], defReads: def => !!def.gauge || (!!def.ultimate && def.cooldown > 0), site: 'Actor.gaugeMax / gaugeOverflowMult (Overflowing Vessel over-banked Ultimate gauge ceiling)' },
+  { kind: 'stat', key: 'ultEchoReplay', deliveries: [], defReads: def => !!def.ultimate && def.delivery.type !== 'aura' && def.delivery.type !== 'construct' && def.delivery.type !== 'summon' && !def.effects.some(e => e.type === 'shapeshift'), site: 'World.executeSkill / executePhantomReplay (Chorus of Two Horizons Chronal Mirage Twin replay)' },
 ];
 
 // exposure / zoneGrow / zoneSizeOver are ROWED as of 2026-07-28 (above) —

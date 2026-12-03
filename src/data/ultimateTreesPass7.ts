@@ -104,7 +104,7 @@ export const ULTIMATE_TREES_PASS7: Record<string, SkillTreeSpec> = {
       'Raises maximum active Horologium towers to 2 over a 16-second span with 1.55x Synchronized Meridian Beam scaling whenever your needle crosses 0 or enters Totality, at 16% less individual pulse damage.',
       [mod('damage', 'more', -0.16)],
       {
-        construct: { maxActive: 2, duration: 16 },
+        construct: { maxActive: 2, duration: 16, interval: 0.90 },
         syzygy: {
           kind: 'orrery', aspect: 'alternate', swing: 44,
           orreryInterval: 0.90, orreryScale: 0.76, orreryRadius: 190,
@@ -134,7 +134,7 @@ export const ULTIMATE_TREES_PASS7: Record<string, SkillTreeSpec> = {
       'Supercharges the lone Horologium to beat every 0.62 seconds across a 245 radius at 1.25x pulse scale (+26 needle feed per beat) while snapping a 230% Grand Culmination across the Meridian.',
       [mod('syzygyGain', 'increased', 0.20)],
       {
-        construct: { interval: 0.62, range: 360 },
+        construct: { maxActive: 1, interval: 0.62, range: 360 },
         syzygy: {
           kind: 'orrery', aspect: 'equinox', swing: 76,
           orreryInterval: 0.62, orreryScale: 1.25, orreryRadius: 245,
@@ -173,6 +173,7 @@ export const ULTIMATE_TREES_PASS7: Record<string, SkillTreeSpec> = {
       'Grafts the World-Bough into a ravenous Carrion-Pitcher Canopy (1.28x pulse scale, mutable Scion grafting) and re-keys Sovereign Harvest to consume all Spore-Pollinated stacks within 540 range for 235% compounding burst damage.',
       [mod(conversionStat('cold', 'chaos'), 'flat', 0.5), mod('apply_poison', 'flat', 0.45)],
       {
+        construct: { maxActive: 1, interval: 0.90 },
         cultivar: {
           kind: 'censer', initialStrain: 'blight_pitcher', initialGrowth: 2.0,
           pulseInterval: 0.90, pulseScale: 1.28, canopyBaseRadius: 215,
@@ -203,7 +204,7 @@ export const ULTIMATE_TREES_PASS7: Record<string, SkillTreeSpec> = {
       'Raises maximum active World-Boughs to 2 over 18 seconds, pre-grafted with soothing Rime-Calyx dew (42 base mend per pulse across a 235 canopy radius) while retaining mutable Scion alchemy.',
       [mod('healPower', 'increased', 0.28), mod('damage', 'more', -0.14)],
       {
-        construct: { maxActive: 2, duration: 18 },
+        construct: { maxActive: 2, duration: 18, interval: 0.92 },
         cultivar: {
           kind: 'censer', initialStrain: 'rime_calyx', initialGrowth: 2.0,
           pulseInterval: 0.92, pulseScale: 0.80, canopyBaseRadius: 235,
@@ -352,9 +353,12 @@ export const ULTIMATE_TREES_PASS7: Record<string, SkillTreeSpec> = {
       n('lrc_cryo_quench', 'Cryomagnetic Quench',
         'Convert 50% of physical damage to cold damage and +35% chance to freeze.',
         [mod(conversionStat('physical', 'cold'), 'flat', 0.5), mod('apply_frozen', 'flat', 0.35)]),
-      n('lrc_inductive_leech', 'Inductive Grounding',
-        'Leech 6% of hit damage as life and gain +1 maximum Telluric Terrella pole.',
-        [mod('lifeLeech', 'flat', 0.06), mod('telluricMaxPoles', 'flat', 1)])],
+      buff(n('lrc_inductive_leech', 'Inductive Grounding',
+        'Leech 6% of hit damage as life, and Magnetar Overdrive grants +1 maximum Telluric Terrella pole.',
+        [mod('lifeLeech', 'flat', 0.06)]),
+        'lrc_magnetar_overdrive', {
+          mods: [mod('telluricMaxPoles', 'flat', 1)],
+        })],
   ], n('lrc_rail_windings', 'Copper Rail-Windings', '16% increased Telluric, physical, and lightning damage.',
     [mod('damage', 'increased', 0.16), mod('telluricGain', 'increased', 0.12)])),
 
@@ -591,9 +595,12 @@ export const ULTIMATE_TREES_PASS7: Record<string, SkillTreeSpec> = {
       n('hnd_ricochet_lead', 'Saloon Ricochets',
         '+2 terrain ricochets and +20% more damage per bounce.',
         [mod('projBounce', 'flat', 2), mod('bounceDamageScale', 'flat', 0.20)]),
-      n('hnd_speed_loader', 'Oiled Speed-Loader',
-        '38% increased reload speed and 25% increased attack speed.',
-        [mod('reloadSpeed', 'increased', 0.38), mod('attackSpeed', 'increased', 0.25)])],
+      buff(n('hnd_speed_loader', 'Oiled Speed-Loader',
+        '25% increased attack speed, and Deadeye Zenith grants 38% increased reload speed.',
+        [mod('attackSpeed', 'increased', 0.25)]),
+        'hnd_deadeye_zenith', {
+          mods: [mod('reloadSpeed', 'increased', 0.38)],
+        })],
     [buff(n('hnd_dust_cloak', 'Gunsmoke Evasion',
       'Deadeye Zenith also grants +28% movement speed and +28% evasion.'),
       'hnd_deadeye_zenith', {
@@ -634,8 +641,8 @@ export const ULTIMATE_TREES_PASS7: Record<string, SkillTreeSpec> = {
       n('hnd_grit_ward', 'Iron Gunbelt',
         'Gain +100 flat Poise and 3.5 ward per mana spent.',
         [mod('poise', 'flat', 100), mod('costWard_mana', 'flat', 3.5)])],
-  ], n('hnd_hand_loads', 'Measured Powder-Charges', '16% increased projectile damage and 15% increased reload speed.',
-    [mod('damage', 'increased', 0.16, ['projectile']), mod('reloadSpeed', 'increased', 0.15)])),
+  ], n('hnd_hand_loads', 'Measured Powder-Charges', '16% increased projectile damage and 15% increased projectile speed.',
+    [mod('damage', 'increased', 0.16, ['projectile']), mod('projectileSpeed', 'increased', 0.15)])),
 
   // =========================================================================
   // 10. SANCTUS OF THE SEVEN SEALS — Hierophant / Devoted Capstone
@@ -658,7 +665,7 @@ export const ULTIMATE_TREES_PASS7: Record<string, SkillTreeSpec> = {
       }),
     [n('sss_cautery_fire', 'Sanctal Cautery',
       'Penetrate 18% fire resistance and deal 30% increased damage against weakened enemies.',
-      [mod('firePen', 'flat', 0.18), mod('damage', 'increased', 0.30, ['vs:weakened'])]),
+      [mod('firePen', 'flat', 0.18), mod('damage', 'increased', 0.30, ['vs:weaken'])]),
       n('sss_seraph_choir', 'Gilded Sentinel Host',
         '34% increased minion damage and 32% increased minion maximum life.',
         [mod('minionDamage', 'increased', 0.34), mod('minionLife', 'increased', 0.32)]),

@@ -2322,6 +2322,18 @@ export const STAT_DEFS: Record<string, StatDef> = {
   leydenCap:            { label: 'Additional Leyden Charge Capacity', base: 0, min: 0, max: 5 },
   /** Modular Leyden Bridge bitmask: 1 = melee/nova/dash/guard skills catch hostile projectiles; 2 = strikes spend 1 Charge for a captured-element bolt; 3 = both active. */
   leydenBridge:         { label: 'Leyden Conduit Bridge', base: 0, min: 0, max: 3 },
+
+  // --- Pass 6: Ultimate-Scoped Inscriptions (engine/bespokeUltimates.ts) ---
+  /** Unleashes an opening shockwave when an Ultimate commits, inflicting Exposed and Sundered before the primary blow lands. */
+  ultOverture:          { label: 'Ultimate Overture Pulse', base: 0, min: 0, desc: 'Unleashes an opening shockwave when the inscribed Ultimate commits, inflicting Exposed and Sundered on nearby enemies before the primary blow lands.' },
+  /** Detonates a delayed resonant Curtain-Call nova around you after casting an Ultimate while shaving non-Ultimate cooldowns. */
+  ultCurtainCall:       { label: 'Ultimate Curtain-Call Scale', base: 0, min: 0, percent: true, desc: 'Detonates a resonant Curtain-Call nova around you 2.4s after casting an Ultimate for this share of its hit damage while shaving 2s off non-Ultimate cooldowns.' },
+  /** Wraps you and nearby allies in an absorb barrier and Sovereign Mantle damage reduction when casting an Ultimate. */
+  ultSanctuary:         { label: 'Ultimate Sanctuary Ward', base: 0, min: 0, desc: 'Wraps you and nearby allies in an absorb barrier and Sovereign Mantle damage reduction for 6s when casting an Ultimate.' },
+  /** Allows Gauge-priced Ultimates to over-bank past 100% readiness by this additional multiple, scaling release power. */
+  ultGaugeOverflow:     { label: 'Ultimate Gauge Overflow Ceiling', base: 0, min: 0, percent: true, desc: 'Allows Gauge-priced Ultimates (native or Soul-Priced) to over-bank past 100% readiness by this additional multiple, scaling release power.' },
+  /** Conjures a Chronal Mirage Twin that replays the inscribed Ultimate from its cast origin after a brief beat. */
+  ultEchoReplay:        { label: 'Ultimate Mirage-Twin Replay Scale', base: 0, min: 0, percent: true, desc: 'Conjures a Chronal Mirage Twin that replays the inscribed Ultimate from its cast origin 1.8s later at this damage multiplier.' },
 };
 
 // Source-typed extra damage: gainAs_<from>_<to> = fraction of pre-conversion

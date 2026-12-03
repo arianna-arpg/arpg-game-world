@@ -9,7 +9,7 @@ import { instanceDelivery, instanceChannel, instanceMods } from './skills';
 import { chargeLabel } from './charges';
 import { resolveVein, spawnVeinOf, supportBaseActive, veinMods } from './supportbase';
 import { gateOpen } from './buffPresentation';
-import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, instanceCultivar, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
+import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, instanceCultivar, instanceGauge, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
   instanceTrigger, instanceTriggerArmed, useChargeSupport, instanceUseCharges, socketsWithGrafts, skillContextTags, grantedTags, type SkillInstance, type SupportInstance, type SupportDef } from './skills';
 import { WRIT_CFG } from './writs';
 import { terrellaCapacity } from './telluric';
@@ -230,7 +230,7 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
     s += ']';
     const st = inst.state;
     if (st) {
-      s += `${st.triggerOff ? 1 : 0}:${Math.round((st.trigAccum ?? 0) * 100)}:${st.throngGauge ?? 0}:${st.stackN ?? 0}:`;
+      s += `${st.triggerOff ? 1 : 0}:${Math.round((st.trigAccum ?? 0) * 100)}:${st.throngGauge ?? 0}:${st.stackN ?? 0}:${Math.floor(st.gauge ?? 0)}:${Math.ceil((st.gaugeLock ?? 0) * 10)}:`;
       if (st.supportFiredAt) {
         for (const fid in st.supportFiredAt) {
           const last = st.supportFiredAt[fid];
@@ -477,6 +477,13 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
     }
     if (d.throngSource?.kind==='gauge' && inst.def.throng) {
       reading({count:inst.state?.throngGauge ?? 0,cap:THRONG_CFG.gaugeCapacity},'Husk gauge on this art');
+    }
+    if (facts && d.ultimateGauge && instanceGauge(inst)===d.ultimateGauge) {
+      const ge=actor.gaugeEff(inst);
+      if (ge && ge.need>0) {
+        const unitLabel=d.ultimateGauge.unit==='blood' ? 'Martyrdom gauge' : 'Soul gauge';
+        facts.push(`${unitLabel} ${Math.floor(inst.state?.gauge ?? 0)} / ${Math.round(ge.need)}`);
+      }
     }
     const channel=view.spool && instanceChannel(inst);
     if (channel && instanceDelivery(inst).type==='projectile' && channel.release?.pulses!==false) {

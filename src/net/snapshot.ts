@@ -1,8 +1,8 @@
 import { SHRINES } from "../data/shrines";
 import { ALTARS } from "../data/shrines";
-import { grantedTags, instanceCultivar, instanceDelivery, instanceLeyden, instanceMods, instanceSyzygy, instanceTelluric, skillContextTags } from '../engine/skills';
+import { grantedTags, instanceCultivar, instanceDelivery, instanceMods, instanceSyzygy, instanceTelluric, skillContextTags } from '../engine/skills';
 import { cultivarCodeToStage, cultivarCodeToStrain, cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor, cultivarStrainToCode } from '../engine/cultivars';
-import { leydenCodeToElement, leydenElementColor, leydenElementToCode } from '../engine/leyden';
+import { leydenCodeToElement, leydenElementToCode } from '../engine/leyden';
 import { SURVIVAL_DISTRESS_TAIL } from '../world/regions';
 import { SKILL_REFUSAL_SEC, SKILL_SCRAMBLE_SEC, type SkillRefusalStamp, type SlotScrambleStamp } from '../render/vis/skillRefusal';
 import { strikeTimingsOf } from '../engine/strikeTiming';
@@ -370,6 +370,8 @@ export interface SeatW {
    *  client rebuilds its own hero's Actor.survival map from this so the
    *  registry-driven survival bars draw exactly as on the host. */
   survival?: Record<string, number>;
+  /** Per-bar-slot Ultimate or socketed gauge state ([fill, lockLeft]), keyed by skillId when non-zero. */
+  gauges?: Record<string, [number, number]>;
 }
 
 // --- per-seat META wire (Layer 2: the build/progression the client UI reads) ---
@@ -1052,17 +1054,6 @@ function actorToW(a: Actor, world: World): ActorW {
         auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
       }
     }
-    if (a.construct?.leydenCatchRadius !== undefined && a.summonInst && a.owner) {
-      const lSpec = instanceLeyden(a.summonInst);
-      if (lSpec?.kind === 'bell') {
-        const lTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
-        const lExtra = instanceMods(a.summonInst);
-        const shape = a.owner.sheet.get('aoeShape', lTags, lExtra);
-        const r = a.construct.leydenCatchRadius;
-        const c = a.owner.leydenCharges > 0 ? leydenElementColor(a.owner.leydenElement, a.color) : a.color;
-        auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
-      }
-    }
     if (a.ferricHalo && a.ferricHalo.until > world.time) {
       const hInst = a.ferricHalo.inst;
       const hTags = skillContextTags(hInst.def, grantedTags(hInst));
@@ -1486,6 +1477,13 @@ function seatW(s: Seat, world: World): SeatW {
   const a = s.actor;
   const seq = world.lastInputSeq.get(s.id);
   const surv = survivalOf(a);
+  let gauges: Record<string, [number, number]> | undefined;
+  for (const inst of a.skills) {
+    if (!inst || !a.gaugeSpecOf(inst)) continue;
+    const fill = Math.round((inst.state?.gauge ?? 0) * 100) / 100;
+    const lock = Math.round(Math.max(0, inst.state?.gaugeLock ?? 0) * 100) / 100;
+    if (fill > 0 || lock > 0) (gauges ??= {})[inst.def.id] = [fill, lock];
+  }
   return {
     astrolabe: s.merc ? undefined : world.starAstrolabeUnlocked(s) && (world.starAstrolabeRefusal(s) ?? true),
     pos: v2(a.pos),
@@ -1502,6 +1500,7 @@ function seatW(s: Seat, world: World): SeatW {
     ...(world.movementLocked(a) ? { rooted: true } : {}),
     ...(a.sheet.get('traction') < 0.999 ? { slippery: true } : {}),
     ...(surv ? { survival: surv } : {}),
+    ...(gauges ? { gauges } : {}),
   };
 }
 
@@ -2121,17 +2120,21 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     t0: world.timeflow.age - snap.ec.el, paneSec: snap.ec.ps,
     avatarDefId: snap.ec.av,
   } : null;
-  world.temporalAnchors = (snap.temporalAnchors ?? []).map(a => ({
-    casterId: -1, pos: { x: a.p[0], y: a.p[1] }, tier: a.tr, color: a.c,
-    remaining: a.rem, totalDuration: a.tot, maxCasts: a.max, replayScale: 1,
-    snapBack: false, rewindResources: false, snapLife: 0, snapMana: 0, snapEs: 0,
-    recorded: [], recordedCount: a.rec,
-  })) as unknown as World['temporalAnchors'];
-  world.gestaltBeams = (snap.gestaltBeams ?? []).map(b => ({
-    a: { x: b.a[0], y: b.a[1] }, b: { x: b.b[0], y: b.b[1] },
-    width: b.w, color: b.c, tier: b.tr, life: b.l, maxLife: b.ml, mode: b.m,
-  }));
-  world.remoteCrucibleRims = snap.crucibleRims
+  world.temporalAnchors = currentRoom
+    ? (snap.temporalAnchors ?? []).map(a => ({
+      casterId: -1, pos: { x: a.p[0], y: a.p[1] }, tier: a.tr, color: a.c,
+      remaining: a.rem, totalDuration: a.tot, maxCasts: a.max, replayScale: 1,
+      snapBack: false, rewindResources: false, snapLife: 0, snapMana: 0, snapEs: 0,
+      recorded: [], recordedCount: a.rec,
+    })) as unknown as World['temporalAnchors']
+    : [];
+  world.gestaltBeams = currentRoom
+    ? (snap.gestaltBeams ?? []).map(b => ({
+      a: { x: b.a[0], y: b.a[1] }, b: { x: b.b[0], y: b.b[1] },
+      width: b.w, color: b.c, tier: b.tr, life: b.l, maxLife: b.ml, mode: b.m,
+    }))
+    : [];
+  world.remoteCrucibleRims = currentRoom && snap.crucibleRims
     ? snap.crucibleRims.map(r => ({
       pos: { x: r.p[0], y: r.p[1] }, radius: r.r, color: r.c, tier: r.tr, kind: r.k,
     }))
@@ -2212,6 +2215,13 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       p.lifeSealAt = pools.lifeSealAt; p.esRecharging = pools.esRecharging ?? false;
     }
     p.dead = me.dead; p.downed = me.downed;
+    for (const inst of p.skills) {
+      if (!inst || !p.gaugeSpecOf(inst)) continue;
+      const row = me.gauges?.[inst.def.id];
+      const st = (inst.state ??= {});
+      st.gauge = row ? row[0] : 0;
+      st.gaugeLock = row && row[1] > 0 ? row[1] : undefined;
+    }
     // Environmental-survival meters: rebuild the own hero's map from the wire
     // so the registry-driven HUD bars (breath, light) draw exactly as on the
     // host. Absent on the wire = every meter full = no map (bars hidden).
@@ -2370,6 +2380,9 @@ export function applyZone(world: World, msg: ZoneMsg): void {
   }
   world.remoteSkillTethers = [];
   world.remoteSkillFields = []; // discard the previous room's telegraphs immediately
+  world.temporalAnchors = [];
+  world.gestaltBeams = [];
+  world.remoteCrucibleRims = undefined;
   world.arena.w = msg.arena.w; world.arena.h = msg.arena.h; world.arena.shape = msg.arena.shape;
   // THE COMPOSITE BOUND: adopt the host's pieces whole (fresh objects), then
   // let the hull + revealed set follow — the client's predicted clampPos and

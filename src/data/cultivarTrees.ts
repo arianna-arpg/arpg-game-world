@@ -8,6 +8,7 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
       'Allows Rootstock Bulbs to continuously re-graft their Elemental Scion whenever brushed by a new element, raises base Bulb capacity to 4, and plants Bulbs with 0.55 starting growth, at 12% less pulse damage.',
       [mod('damage', 'more', -0.12)],
       {
+        construct: { maxActive: 4, interval: 1.05 },
         cultivar: {
           kind: 'bulb', pulseInterval: 1.05, pulseScale: 0.62,
           canopyBaseRadius: 138, maxCultivars: 4, initialGrowth: 0.55, mutableScion: true,
@@ -30,6 +31,7 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
       'Concentrates your glasshouse into up to 2 towering Banyan Rootstocks planted directly as Stage 2 Saplings with 25% increased Canopy Spread and 92% pulse scaling, at 20% increased mana cost.',
       [mod('canopyRadius', 'increased', 0.25), mod('manaCost', 'increased', 0.2)],
       {
+        construct: { maxActive: 2, interval: 1.05 },
         cultivar: {
           kind: 'bulb', pulseInterval: 1.05, pulseScale: 0.92,
           canopyBaseRadius: 162, maxCultivars: 2, initialGrowth: 1.0,
@@ -45,8 +47,8 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
       [mod('cultivarGrowth', 'increased', 0.32), mod('castSpeed', 'increased', 0.2)]),
       n('overgrown_arbor', 'Overgrown Arbor', '28% increased Canopy Spread and 25% increased damage against spore-pollinated enemies.',
         [mod('canopyRadius', 'increased', 0.28), mod('damage', 'increased', 0.25, ['vs:pollinated'])]),
-      n('banyan_bastion', 'Banyan Bastion', '35% increased minion life and 20% increased cooldown recovery.',
-        [mod('minionLife', 'increased', 0.35), mod('cooldownRecovery', 'increased', 0.2)])],
+      n('banyan_bastion', 'Banyan Bastion', '30% increased effect duration and 20% increased cooldown recovery.',
+        [mod('effectDuration', 'increased', 0.3), mod('cooldownRecovery', 'increased', 0.2)])],
   ], n('rootstock_bulb_practice', 'Potting Bench', '12% increased Cultivar Magnitude and 14% increased Arboreal Growth Rate.',
     [mod('cultivarGain', 'increased', 0.12), mod('cultivarGrowth', 'increased', 0.14)])),
 
@@ -55,6 +57,7 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
       'Raises maximum active Espalier Briars to 3 and boosts razor-vine tether damage by 30% to weave triangular hedgerow kill-zones, at 14% less pulse damage.',
       [mod('tetherDamage', 'increased', 0.3), mod('damage', 'more', -0.14)],
       {
+        construct: { maxActive: 3, interval: 1.15 },
         cultivar: {
           kind: 'espalier', initialStrain: 'pyre_thorn', pulseInterval: 1.15,
           pulseScale: 0.56, canopyBaseRadius: 132, maxCultivars: 3, vineScale: 0.88,

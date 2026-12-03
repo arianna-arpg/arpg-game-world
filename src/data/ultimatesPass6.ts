@@ -491,7 +491,7 @@ export const ULTIMATE_PASS6_SKILLS: Record<string, SkillDef> = {
       domain: {
         allyMods: [
           mod('lifeLeech', 'flat', 0.12),
-          mod('damage', 'more', 0.20, ['vs:bleeding']),
+          mod('damage', 'more', 0.20, ['vs:bleed']),
         ],
         enemyMods: [mod('damageTaken', 'more', 0.12)],
         stackGroup: 'sanguine_amphitheatre',
@@ -686,7 +686,7 @@ export const ULTIMATE_PASS6_SKILLS: Record<string, SkillDef> = {
     requirements: { willpower: 26 },
     minDropLevel: 12, dropWeight: 8,
     ai: { range: 260, weight: 4 },
-    leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('minionDamage', 'increased', 0.09)] },
+    leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('healPower', 'increased', 0.06)] },
   },
 
   // =========================================================================
