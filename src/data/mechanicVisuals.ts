@@ -180,6 +180,7 @@ export const MECHANIC_BURSTS = {
   cultivarRime: burst('petals','out',7,'ice'),
   cultivarFulgur: burst('petals','out',7,'arcs'),
   cultivarBlight: burst('spores','in',7,'teeth'),
+  bullionCharterSeal: burst('facets','in',4,'runes'),
   cultivarHarvest: burst('petals','orbit',8,'blades'),
   leydenCatchSweep: { ...burst('shields','in',6,'arcs'), focus:'source' },
   leydenBellPulse: burst('chimes','out',6,'arcs'),
@@ -242,7 +243,7 @@ export const MECHANIC_LINKS = {
   caparisonReinsLink: { color: '#e6c274', accent: '#fff4c8', form: 'reins', duration: .24 },
   syzygyMeridianLink: { color: '#ffd98a', accent: '#9ed8ff', form: 'meridian', duration: .24 },
   cultivarFoliarLink: { color: '#8ee674', accent: '#e6ffbc', form: 'vine', duration: .26 },
-  cultivarSnapLink: { color: '#b4e86a', accent: '#fff4b8', form: 'vine', duration: .22 },
+  cultivarSnapLink: { color: '#b4e86a', accent: '#fff4b8', form: 'snapVine', duration: .22 },
   leydenSiphonLink: { color: '#78ecff', accent: '#ffffff', form: 'capacitor', duration: .24 },
   domainSharedLink: { color: '#e04f68', accent: '#ffc2cc', motion: 'blood', duration: .24 },
 } as const;

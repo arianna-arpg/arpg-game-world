@@ -21,6 +21,7 @@ import { registerPresenceBand, type PresenceSpec } from '../engine/presence';
 import { ULTIMATE_FORMS } from './ultimates';
 import { NECROMANCER_MINIONS } from './necromancerMinions';
 import { RUBBLEKIN_MONSTERS } from './rubblekin';
+import { BREAKABLE_CLUTTER_MONSTERS } from './breakableLooks';
 import { CASTER_MONSTERS } from './casterMonsters';
 import { COURT_MONSTERS } from './courtMonsters';
 import { ABYSS_MONSTERS } from './abyssMonsters';
@@ -2187,6 +2188,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   ...HIVECALL_MONSTERS,
   ...NECROMANCER_MINIONS,
   ...RUBBLEKIN_MONSTERS,
+  ...BREAKABLE_CLUTTER_MONSTERS,
   ...CASTER_MONSTERS,
   ...COURT_MONSTERS,
   ...ABYSS_MONSTERS,
@@ -6343,8 +6345,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 20, moveSpeed: 0, armor: 0, evasion: 0, mana: 0 },
     skills: [],
     xp: 0,
+    drops: 0,
+    loot: 'breakable_mundane',
     passive: true,
-    orbDrops: 0.35,
   },
 
   crate: {
@@ -6353,8 +6356,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 25, moveSpeed: 0, armor: 0, evasion: 0, mana: 0 },
     skills: [],
     xp: 0,
+    drops: 0,
+    loot: 'breakable_mundane',
     passive: true,
-    orbDrops: 0.25,
   },
 
   // A BREAKABLE structure door's guard-body (the barrel pattern): killing it

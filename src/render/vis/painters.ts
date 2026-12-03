@@ -1,4 +1,11 @@
 import { drawIronBrazier } from './ironBrazier';
+import { surfaceBeat, surfaceGlint, surfaceSeat, type SurfaceMotion } from './surfaceMotion';
+import { drawEarthwork, type EarthForm } from './earthworks';
+import { drawArchedMarker, drawBoneHeap, drawBoundSheaf, drawVolcanicGlass, drawWeatheredStele } from './sceneryBodies';
+import { plankTop } from './joinery';
+import { fallenTimber, fallenRoll, fieldStone, knuckledBone, rootedStump } from './terrainProps';
+import { tornGround } from './worldTears';
+import { drawCrystalFace, drawCutStone, drawFaultSeam, drawSlabCourse, propSurface } from './propSurface';
 import { paintRockFaceEntrance } from './rockFaceEntrance';
 import { paintWaterSurface } from './waterSurface';
 // ---------------------------------------------------------------------------
@@ -26,7 +33,7 @@ import { BIOMES } from '../../world/biomes';
 import { hash01, mix, shade, withAlpha } from './color';
 import { materialOf, rampOf, type Ramp } from './materials';
 import { LightSightCache, polygonPath } from './sight';
-import { baked, drawGroupShadows } from './sprites';
+import { baked, drawGlow, drawGroupShadows } from './sprites';
 import { VIS_CFG } from './visConfig';
 
 export interface PaintEnv {
@@ -226,6 +233,8 @@ export interface LightSpec {
 
 export interface DoodadVisualDef {
   painter: string;
+  /** Live, local attachments drawn over the finished body, outside its sprite cache. */
+  surfaceMotion?: SurfaceMotion;
   /** Ascending paint order. Liquids/grounds 6–38, chasm 40, bridge 44,
    *  standing objects 46–56, interactives/ritual 57–59. */
   order: number;
@@ -1123,6 +1132,10 @@ const liquid: GroupPainter = (env, group, def) => {
 // --- STANDING OBJECTS --------------------------------------------------------
 
 export interface MoundParams {
+  earth?: EarthForm;
+  surface?: ColorSpec;
+  /** Displaced masonry or fieldstone on an opened earthwork. */
+  rubble?: ColorSpec;
   color: ColorSpec;
   edge?: ColorSpec;
   material?: string;
@@ -1140,32 +1153,37 @@ const mound: GroupPainter = (env, group, def) => {
   const { ctx, theme } = env;
   for (const o of group) {
     const base = resolveColor(p.color, theme);
-    const ramp = rampOf(base, materialOf(p.material ?? 'stone'));
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     if (o.rot !== undefined) ctx.rotate(o.rot);
-    ctx.fillStyle = ramp.base;
-    ctx.strokeStyle = p.edge ? resolveColor(p.edge, theme) : withAlpha(ramp.outline, 0.8);
-    ctx.lineWidth = 2;
+    if (p.earth) {
+      const stone = p.rubble ? resolveColor(p.rubble, theme) : undefined;
+      drawEarthwork(ctx, o.radius, Math.floor(hash01(o.pos.x,o.pos.y)*65536), p.earth,
+        base, resolveColor(p.surface, theme, base), theme.floor, stone);
+      ctx.restore();
+      continue;
+    }
+    const ramp = rampOf(base, materialOf(p.material ?? 'stone'));
+    const seed = Math.floor(hash01(o.pos.x,o.pos.y)*65536);
+    const r = o.radius;
     ctx.beginPath();
-    ctx.arc(0, 0, o.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(0, 0, o.radius, 0, Math.PI * 2);
-    ctx.clip();
-    // Volume: lit up-left, occluded down-right.
-    const lg = ctx.createRadialGradient(-o.radius * 0.4, -o.radius * 0.4, o.radius * 0.1, -o.radius * 0.4, -o.radius * 0.4, o.radius * 1.5);
-    lg.addColorStop(0, withAlpha(ramp.light, 0.5));
-    lg.addColorStop(1, withAlpha(ramp.light, 0));
-    ctx.fillStyle = lg;
-    ctx.fillRect(-o.radius, -o.radius, o.radius * 2, o.radius * 2);
-    const sg = ctx.createRadialGradient(o.radius * 0.5, o.radius * 0.5, o.radius * 0.1, o.radius * 0.5, o.radius * 0.5, o.radius * 1.5);
-    sg.addColorStop(0, withAlpha(ramp.shadow, 0.55));
-    sg.addColorStop(1, withAlpha(ramp.shadow, 0));
-    ctx.fillStyle = sg;
-    ctx.fillRect(-o.radius, -o.radius, o.radius * 2, o.radius * 2);
+    for (let i=0;i<15;i++) {
+      const a=i*Math.PI*2/15, extent=r*(.83+.17*hash01(seed,i));
+      const x=Math.cos(a)*extent, y=Math.sin(a)*extent*.87;
+      if (i) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+    }
+    ctx.closePath();
+    ctx.fillStyle=propSurface(ctx,base,p.material ?? 'stone',r); ctx.fill();
+    ctx.strokeStyle=p.edge ? resolveColor(p.edge,theme) : ramp.outline;
+    ctx.lineWidth=Math.max(.65,r*.042); ctx.stroke();
+    ctx.save(); ctx.clip();
+    for(let i=0;i<5;i++) {
+      const y=r*(-.69+i*.30);
+      ctx.beginPath(); ctx.moveTo(-r,y+r*.16);
+      ctx.bezierCurveTo(-r*.53,y-r*.24,r*.18,y+r*.29,r,y-r*.15);
+      ctx.strokeStyle=withAlpha(i%2 ? ramp.light : ramp.shadow,.68);
+      ctx.lineWidth=r*(i%2 ? .085 : .135); ctx.stroke();
+    }
     if (p.hatch) {
       ctx.globalAlpha = 0.15;
       ctx.strokeStyle = '#000000';
@@ -1582,7 +1600,7 @@ const boulder: GroupPainter = (env, group, def) => {
  *  a waymark on moors, passes and pilgrim roads. */
 const cairnHalf = (o: Doodad): number => Math.ceil(o.radius * 1.15) + 4;
 const cairnPainter: GroupPainter = (env, group, def) => {
-  const p = (def.params ?? {}) as { color?: ColorSpec; edge?: ColorSpec };
+  const p = (def.params ?? {}) as { color?: ColorSpec; edge?: ColorSpec; form?: 'shot'|'bone' };
   const { theme } = env;
   const base = resolveColor(p.color, theme, theme.obstacle);
   const ramp = rampOf(base, materialOf('stone'));
@@ -1604,21 +1622,18 @@ const cairnPainter: GroupPainter = (env, group, def) => {
         const a = (i / c.n) * Math.PI * 2 + ci * 0.6 + hash01(i, seed + ci) * 0.3;
         const x = Math.cos(a) * c.ring, y = Math.sin(a) * c.ring;
         const rr = c.r * (0.85 + hash01(i * 3 + ci, seed) * 0.3);
-        ctx.fillStyle = shade(c.tone, (hash01(i, seed + ci * 7) - 0.5) * 0.1);
-        ctx.beginPath();
-        ctx.ellipse(x, y, rr, rr * 0.84, a, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = withAlpha(edge, 0.7);
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+        if(p.form==='shot'){
+          const g=ctx.createRadialGradient(x-rr*.32,y-rr*.44,0,x,y,rr);
+          g.addColorStop(0,shade(c.tone,.54));g.addColorStop(.34,c.tone);g.addColorStop(1,edge);
+          ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,rr,0,Math.PI*2);ctx.fill();
+        }else if(p.form==='bone'){
+          ctx.save();ctx.translate(x,y-ci*rr*.4);ctx.rotate(a*.91);
+          knuckledBone(ctx,rr*2.35,c.tone);ctx.restore();
+        }else{
+          fieldStone(ctx,x,y-ci*o.radius*.15,rr*1.16,rr*.84,mix(c.tone,edge,.14),seed+i+ci*4);
+        }
       }
     }
-    // The capstone's sun-catch: this pile was BALANCED, and it shows.
-    ctx.strokeStyle = withAlpha(ramp.highlight, 0.6);
-    ctx.lineWidth = Math.max(1.2, o.radius * 0.08);
-    ctx.beginPath();
-    ctx.arc(0, 0, o.radius * 0.26, VIS_CFG.lightAngle - 0.9, VIS_CFG.lightAngle + 0.7);
-    ctx.stroke();
     ctx.restore();
   });
 };
@@ -1630,11 +1645,7 @@ const scree: GroupPainter = (env, group, def) => {
   const p = (def.params ?? {}) as { color?: ColorSpec };
   const { ctx, theme } = env;
   const base = resolveColor(p.color, theme, theme.obstacle);
-  ctx.globalAlpha = 0.14;
-  ctx.fillStyle = shade(base, -0.25);
-  blobPath(ctx, group, 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
+  // The gaps between angular stones expose the actual ground.
   for (const d of group) {
     const seed = ((d.pos.x * 29 + d.pos.y * 11) | 0) >>> 0;
     const n = Math.min(22, Math.max(6, Math.round(d.radius * 0.38)));
@@ -1643,19 +1654,8 @@ const scree: GroupPainter = (env, group, def) => {
       const dd = Math.sqrt(hash01(i, seed + 5)) * d.radius * 0.9;
       const x = d.pos.x + Math.cos(a) * dd, y = d.pos.y + Math.sin(a) * dd;
       const pr = 1.6 + hash01(i, seed + 9) * 2.6;
-      ctx.globalAlpha = 0.8;
-      ctx.fillStyle = shade(base, hash01(i, seed + 13) * 0.36 - 0.14);
-      ctx.beginPath();
-      ctx.ellipse(x, y, pr, pr * 0.8, a, 0, Math.PI * 2);
-      ctx.fill();
-      if (pr > 2.6) {
-        ctx.globalAlpha = 0.5;
-        ctx.strokeStyle = shade(base, 0.3);
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.arc(x, y, pr * 0.6, VIS_CFG.lightAngle - 0.8, VIS_CFG.lightAngle + 0.6);
-        ctx.stroke();
-      }
+      ctx.globalAlpha = .92;
+      fieldStone(ctx,x,y,pr*1.32,pr*.87,base,seed+i*53);
     }
     // Fine grit between the stones.
     ctx.globalAlpha = 0.35;
@@ -1673,6 +1673,8 @@ export interface ShardParams {
   points: number;
   color: ColorSpec;
   material?: string;
+  /** A chipped volcanic glass outcrop. */
+  glass?: ColorSpec;
   /** Pulsing lit core (crystal). */
   coreGlow?: { color: ColorSpec };
   /** Accent-stroked facet edge (obsidian). */
@@ -1697,19 +1699,24 @@ const shard: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
-    ctx.fillStyle = ramp.base;
-    jaggedPoly(ctx, points, o.radius, 0.3, (o.pos.x * 7 + o.pos.y) | 0);
-    ctx.fill();
-    // Facet shading: one lit wedge, one shadowed.
-    ctx.save();
-    jaggedPoly(ctx, points, o.radius, 0.3, (o.pos.x * 7 + o.pos.y) | 0);
-    ctx.clip();
-    ctx.globalAlpha = 0.4;
-    ctx.fillStyle = ramp.light;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-o.radius * 1.4, -o.radius * 1.2); ctx.lineTo(o.radius * 0.4, -o.radius * 1.4); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = ramp.shadow;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(o.radius * 1.4, o.radius * 1.2); ctx.lineTo(-o.radius * 0.4, o.radius * 1.4); ctx.closePath(); ctx.fill();
-    ctx.restore();
+    const ridgeX = -o.radius * 0.18, ridgeY = -o.radius * 0.28;
+    if (p.glass) {
+      drawVolcanicGlass(ctx, o.radius, Math.floor(hash01(o.pos.x, o.pos.y) * 65536), base, resolveColor(p.glass, theme));
+    } else {
+      // Each plane terminates at an actual vertex of the seeded silhouette.
+      const seed = (o.pos.x * 7 + o.pos.y) | 0;
+      const step = Math.PI * 2 / points;
+      let x = o.radius * (0.7 + 0.6 * hash01(0, seed)), y = 0;
+      for (let i = 1; i <= points; i++) {
+        const a = i * step, rad = o.radius * (0.7 + 0.6 * hash01(i % points, seed));
+        const nextX = Math.cos(a) * rad, nextY = Math.sin(a) * rad;
+        const light = Math.cos(a - step * 0.5 - VIS_CFG.lightAngle);
+        ctx.fillStyle = light > 0.45 ? ramp.light : light < -0.45 ? ramp.shadow : ramp.base;
+        ctx.beginPath(); ctx.moveTo(ridgeX, ridgeY); ctx.lineTo(x, y); ctx.lineTo(nextX, nextY);
+        ctx.closePath(); ctx.fill();
+        x = nextX; y = nextY;
+      }
+    }
     if (p.edgeGlow) {
       ctx.globalAlpha = p.edgeGlow.alpha;
       ctx.strokeStyle = resolveColor(p.edgeGlow.color, theme);
@@ -1723,11 +1730,10 @@ const shard: GroupPainter = (env, group, def) => {
       // light layer, at parity with every other emissive). This keeps the
       // body time-free, so moteless shard kinds may bakeWhole; motes below
       // are the one live element left, and mote-bearing kinds stay live.
-      ctx.globalAlpha = 0.75;
-      ctx.fillStyle = resolveColor(p.coreGlow.color, theme);
-      ctx.beginPath();
-      ctx.arc(0, 0, o.radius * 0.4, 0, Math.PI * 2);
-      ctx.fill();
+      const core = resolveColor(p.coreGlow.color, theme);
+      ctx.globalAlpha = 1;
+      drawGlow(ctx, ridgeX, ridgeY, o.radius * 0.65, core, 0.46);
+      drawCrystalFace(ctx, ridgeX, ridgeY, o.radius * 0.14, o.radius * 0.29, core, p.material);
     }
     if (p.motes) {
       // Motes drift up off the facets, brightest mid-rise, reborn each cycle.
@@ -1851,6 +1857,7 @@ const vent: GroupPainter = (env, group, def) => {
 };
 
 export interface PodParams {
+  form?: 'sac' | 'bloom' | 'resin' | 'wisp' | 'hive';
   body: ColorSpec; glow: ColorSpec;
   aspectY: number; glowY: number; glowR: number; pulseRate: number;
   /** Horizontal band seams (a woven hive says 3); disables mottle. */
@@ -1887,6 +1894,60 @@ const pod: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
+    if (p.form === 'wisp') {
+      const y=ry*(p.glowY ?? 0);
+      const extent=r*(p.glowR ?? .5);
+      drawGlow(ctx,0,y,r*1.18,glowCol,.28+.14*pulse);
+      ctx.fillStyle=withAlpha(glowCol,.48+.22*pulse);
+      ctx.beginPath(); ctx.moveTo(-extent*.42,y);
+      ctx.bezierCurveTo(-extent*.77,y-ry*.39,extent*.39,y-ry*.43,extent*.28,y-ry*.92);
+      ctx.quadraticCurveTo(extent*.95,y-ry*.25,extent*.36,y+ry*.08);
+      ctx.quadraticCurveTo(0,y+ry*.27,-extent*.42,y); ctx.fill();
+      drawGlow(ctx,0,y,extent*.6,glowCol,.94);
+      ctx.restore(); continue;
+    }
+    if (p.form === 'bloom') {
+      // Open in overlapping whorls; the mature flower carries its light in the stamens.
+      for(let tier=0;tier<2;tier++) for(let k=0;k<7-tier;k++) {
+        ctx.save(); ctx.rotate(k*Math.PI*2/(7-tier)+tier*.43+seed%5);
+        const tip=ry*(tier?.58:1.00)*(.95+.05*pulse), w=r*(tier?.17:.28);
+        ctx.beginPath(); ctx.moveTo(0,r*.10); ctx.quadraticCurveTo(-w*1.7,-tip*.5,-w*.35,-tip);
+        ctx.bezierCurveTo(w*.52,-tip*.94,w*1.55,-tip*.39,0,r*.10);
+        ctx.fillStyle=tier ? mix(body,glowCol,.28) : body; ctx.fill();
+        ctx.fillStyle=withAlpha(shade(body,-.48),.72);
+        ctx.beginPath(); ctx.moveTo(0,r*.09); ctx.quadraticCurveTo(-w*.56,-tip*.48,-w*.35,-tip);
+        ctx.quadraticCurveTo(w*.9,-tip*.38,0,r*.09); ctx.fill(); ctx.restore();
+      }
+      ctx.fillStyle=shade(body,-.52); ctx.beginPath(); ctx.ellipse(0,0,r*.24,r*.19,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=glowCol;
+      for(let i=0;i<6;i++) {
+        const a=i*2.4, d=r*Math.sqrt(i)*.067;
+        ctx.beginPath(); ctx.arc(d*Math.cos(a),d*Math.sin(a),r*.049,0,Math.PI*2); ctx.fill();
+      }
+      drawGlow(ctx,0,ry*(p.glowY ?? 0)*.35,r*(p.glowR ?? .5),glowCol,.18+.2*pulse);
+      ctx.restore(); continue;
+    }
+    if (p.form === 'resin') {
+      // Bark cradles translucent amber lobes; the warm seam is the breathing part.
+      for(let i=0;i<3;i++) {
+        ctx.save(); ctx.translate((i-1)*r*.50,Math.abs(i-1)*ry*.20); ctx.rotate((i-1)*.32);
+        ctx.fillStyle=propSurface(ctx,mix(body,'#433227',.69),'wood',r);
+        ctx.beginPath(); ctx.moveTo(-r*.32,ry*.60); ctx.lineTo(-r*.43,-ry*.34);
+        ctx.lineTo(-r*.19,-ry*.78); ctx.lineTo(r*.08,-ry*.45); ctx.lineTo(r*.29,-ry*.61);
+        ctx.lineTo(r*.38,ry*.59); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle=withAlpha(shade(body,.35),.73); ctx.lineWidth=Math.max(.6,r*.038);
+        ctx.beginPath(); ctx.moveTo(-r*.29,ry*.48); ctx.lineTo(-r*.32,-ry*.30); ctx.lineTo(-r*.17,-ry*.61); ctx.stroke();
+        const resin=ctx.createRadialGradient(-r*.13,ry*.21,r*.025,0,ry*.23,r*.48);
+        resin.addColorStop(0,mix(glowCol,'#fff4c9',.28)); resin.addColorStop(.45,mix(body,glowCol,.40)); resin.addColorStop(1,shade(body,-.23));
+        ctx.fillStyle=resin;
+        ctx.beginPath(); ctx.moveTo(0,-ry*.45); ctx.bezierCurveTo(-r*.05,-ry*.12,-r*.42,ry*.28,-r*.28,ry*.43);
+        ctx.bezierCurveTo(0,ry*.82,r*.49,ry*.46,r*.25,ry*.09); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle=withAlpha(glowCol,.51+.30*pulse); ctx.lineWidth=Math.max(.6,r*.061);
+        ctx.beginPath(); ctx.moveTo(-r*.03,-ry*.28); ctx.lineTo(-r*.19,ry*.14); ctx.lineTo(-r*.13,ry*.23); ctx.stroke(); ctx.restore();
+      }
+      drawGlow(ctx,0,ry*(p.glowY ?? 0),r*(p.glowR ?? .5),glowCol,.17+.13*pulse);
+      ctx.restore(); continue;
+    }
     // Basal collar: the pod is rooted, not resting.
     ctx.globalAlpha = 0.5;
     ctx.fillStyle = shade(body, -0.45);
@@ -1915,7 +1976,14 @@ const pod: GroupPainter = (env, group, def) => {
       px, py, 0, 0, 0, Math.max(rq, ryq),
       () => [[0, shade(body, 0.2)], [0.62, body], [1, shade(body, -0.3)]]);
     ctx.fillStyle = mg;
-    ctx.beginPath(); ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2); ctx.fill();
+    const skin = () => {
+      ctx.beginPath(); ctx.moveTo(-r*.12,-ry);
+      ctx.bezierCurveTo(-r*.29,-ry*.72,-r*.95,-ry*.72,-r*.91,ry*.16);
+      ctx.bezierCurveTo(-r*.89,ry*.77,-r*.35,ry*.91,-r*.10,ry*.95);
+      ctx.bezierCurveTo(r*.39,ry*1.01,r*.93,ry*.67,r*.90,-ry*.03);
+      ctx.quadraticCurveTo(r*.87,-ry*.60,r*.36,-ry*.74); ctx.lineTo(r*.07,-ry*.95); ctx.closePath();
+    };
+    skin(); ctx.fill(); ctx.save(); ctx.clip();
     // Mottle blotches — unless the skin is woven in bands.
     if (!p.bands) {
       ctx.globalAlpha = 0.28;
@@ -1975,15 +2043,19 @@ const pod: GroupPainter = (env, group, def) => {
     ctx.globalAlpha = 0.588 + 0.412 * pulse;
     ctx.beginPath(); ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
-    // Wet sheen on the sun side, and the rim holding it all in.
-    ctx.strokeStyle = withAlpha('#ffffff', 0.25);
-    ctx.lineWidth = Math.max(1, r * 0.06);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.8, ry * 0.8, 0, L - 0.7, L + 0.4);
-    ctx.stroke();
-    ctx.strokeStyle = withAlpha(shade(body, -0.5), 0.8);
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2); ctx.stroke();
+    if (p.form === 'hive') {
+      ctx.fillStyle=shade(body,-.70); ctx.beginPath(); ctx.ellipse(r*.15,ry*.35,r*.23,ry*.13,-.21,0,Math.PI*2); ctx.fill();
+    } else {
+      for (const s of [-1,1]) {
+        ctx.beginPath(); ctx.moveTo(-r*.08,-ry*.93);
+        ctx.bezierCurveTo(s*r*.52,-ry*.54,s*r*.67,ry*.23,s*r*.15,ry*.86);
+        ctx.strokeStyle=withAlpha(shade(body,-.49),.69); ctx.lineWidth=Math.max(.7,r*.062); ctx.stroke();
+        ctx.strokeStyle=withAlpha(glowCol,.33+.20*pulse); ctx.lineWidth=Math.max(.45,r*.028);
+        ctx.beginPath(); ctx.moveTo(s*r*.43,-ry*.30); ctx.quadraticCurveTo(s*r*.58,ry*.05,s*r*.39,ry*.38); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    skin(); ctx.strokeStyle=withAlpha(shade(body,-.52),.84); ctx.lineWidth=Math.max(.65,r*.05); ctx.stroke();
     ctx.restore();
   }
 };
@@ -2275,7 +2347,8 @@ const bones: GroupPainter = (env, group, def) => {
 };
 
 export interface SlabParams {
-  shape: 'arch' | 'monolith';
+  material?: string;
+  shape: 'arch' | 'monolith' | 'stele';
   fill: ColorSpec; edge: ColorSpec;
   /** Carved cross lines (tombstones). */
   engraving?: ColorSpec;
@@ -2314,33 +2387,14 @@ const slab: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     if (o.rot !== undefined) ctx.rotate(o.rot);
-    ctx.fillStyle = fill;
+    ctx.fillStyle = propSurface(ctx, fill, p.material ?? 'stone', r);
     ctx.strokeStyle = edge;
     ctx.lineWidth = 2;
-    if (p.shape === 'arch') {
-      const w = r * 1.3, h = r * 1.9;
-      ctx.beginPath();
-      ctx.moveTo(-w / 2, h / 2);
-      ctx.lineTo(-w / 2, -h / 4);
-      ctx.arc(0, -h / 4, w / 2, Math.PI, 0);
-      ctx.lineTo(w / 2, h / 2);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      // Weathered top-light.
-      ctx.globalAlpha = prevAlpha * 0.25;
-      ctx.fillStyle = shade(fill, 0.35);
-      ctx.beginPath();
-      ctx.arc(0, -h / 4, w / 2 - 2, Math.PI, 0);
-      ctx.fill();
-      ctx.globalAlpha = prevAlpha;
-      if (eng) {
-        ctx.strokeStyle = eng;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.53); ctx.lineTo(0, r * 0.19);
-        ctx.moveTo(-r * 0.29, -r * 0.23); ctx.lineTo(r * 0.29, -r * 0.23);
-        ctx.stroke();
-      }
+    if (p.shape === 'stele') {
+      drawWeatheredStele(ctx,r,Math.floor(hash01(o.pos.x,o.pos.y)*65536),fill,edge);
+    } else if (p.shape === 'arch') {
+      drawArchedMarker(ctx, r, Math.floor(hash01(o.pos.x,o.pos.y)*65536), fill, edge,
+        eng, p.material);
     } else {
       ctx.beginPath();
       ctx.moveTo(0, -r * 1.4); ctx.lineTo(r * 0.7, -r * 0.2); ctx.lineTo(r * 0.45, r);
@@ -2359,41 +2413,33 @@ const slab: GroupPainter = (env, group, def) => {
   }, paintGem);
 };
 
-/** Pulsing star-flakes + hopping spark ticks (static blooms). The GLOW is
+/** Charged mineral flakes bridged by short discharges. The GLOW is
  *  the light layer's job (LightSpec, flicker at parity with every emissive)
  *  — the old painted halo disc doubled it as a flat geometric circle. */
 const sparkle: GroupPainter = (env, group, def) => {
   const p = (def.params ?? {}) as { fill?: ColorSpec; edge?: ColorSpec };
   const { ctx, theme, time } = env;
   for (const o of group) {
-    const r = o.radius, pulse = 0.55 + 0.45 * Math.sin(time * 3 + o.pos.x * 0.05);
-    const seed = ((o.pos.x * 13 + o.pos.y * 7) | 0) >>> 0;
-    ctx.save();
-    ctx.globalAlpha = 0.6 + 0.35 * pulse;
-    ctx.fillStyle = resolveColor(p.fill, theme, '#fff2c0');
-    ctx.strokeStyle = resolveColor(p.edge, theme, '#ffd060');
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + (o.rot ?? 0);
-      ctx.beginPath();
-      ctx.moveTo(o.pos.x + Math.cos(a) * r, o.pos.y + Math.sin(a) * r);
-      ctx.lineTo(o.pos.x + Math.cos(a + 0.5) * r * 0.4, o.pos.y + Math.sin(a + 0.5) * r * 0.4);
-      ctx.lineTo(o.pos.x, o.pos.y);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+    const r = o.radius, seed = Math.floor(hash01(o.pos.x, o.pos.y, 3)*65536);
+    const edge = resolveColor(p.edge, theme, '#ffd060'), fill = resolveColor(p.fill, theme, '#fff2c0');
+    ctx.save(); ctx.translate(o.pos.x,o.pos.y); ctx.rotate(o.rot ?? 0);
+    for (let i=0;i<4;i++) {
+      const a = i*Math.PI*.5 + hash01(i,seed)*.6;
+      ctx.save(); ctx.rotate(a); ctx.translate(r*.44,0);
+      ctx.fillStyle = shade(edge,-.38); ctx.beginPath();
+      ctx.moveTo(-r*.30,r*.06); ctx.lineTo(r*.36,-r*.18); ctx.lineTo(r*.18,r*.13);
+      ctx.lineTo(-r*.10,r*.17); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = edge; ctx.lineWidth = .9;
+      ctx.beginPath(); ctx.moveTo(-r*.21,r*.06); ctx.lineTo(r*.28,-r*.11); ctx.stroke(); ctx.restore();
     }
-    // Spark ticks hopping around the flakes, each on its own clock.
-    for (let i = 0; i < 3; i++) {
-      const ph = time * (1.3 + hash01(i, seed) * 1.4) + i * 2.1;
-      const a = hash01(i, seed + 5) * Math.PI * 2 + ph * 0.7;
-      const dd = r * (0.75 + 0.45 * Math.sin(ph));
-      const x = o.pos.x + Math.cos(a) * dd, y = o.pos.y + Math.sin(a) * dd;
-      ctx.globalAlpha = 0.35 + 0.35 * Math.sin(ph * 2.3);
-      ctx.beginPath();
-      ctx.moveTo(x - 2, y); ctx.lineTo(x + 2, y);
-      ctx.moveTo(x, y - 2); ctx.lineTo(x, y + 2);
-      ctx.stroke();
+    const age = surfaceBeat(time,seed,'static');
+    if (age >= 0) {
+      ctx.rotate(surfaceSeat(time,seed,'static',4)*Math.PI*.5);
+      ctx.strokeStyle = withAlpha(fill,Math.sin(age*Math.PI)); ctx.lineWidth = Math.max(.85,r*.08);
+      ctx.beginPath(); ctx.moveTo(r*.50,0); ctx.lineTo(r*.26,-r*.21);
+      ctx.lineTo(r*.14,-r*.12); ctx.lineTo(0,-r*.55); ctx.stroke();
+      surfaceGlint(ctx,r*.50,0,r*.21,fill,age);
     }
-    ctx.globalAlpha = 1;
     ctx.restore();
   }
 };
@@ -2679,20 +2725,23 @@ const sapling: GroupPainter = (env, group, def) => {
   for (const d of group) {
     const vigor = 1 - Math.min(1, Math.max(0, d.wilt ?? 0));
     const r = d.radius * (0.45 + 0.55 * vigor);
-    ctx.globalAlpha = 0.25 + 0.65 * vigor;
-    ctx.strokeStyle = stem;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(d.pos.x, d.pos.y + r * 0.9);
-    ctx.lineTo(d.pos.x, d.pos.y - r * 0.4);
-    ctx.stroke();
-    ctx.fillStyle = crown;
-    ctx.beginPath();
-    ctx.arc(d.pos.x, d.pos.y - r * 0.55, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    const seed = Math.floor(hash01(d.pos.x,d.pos.y)*65536);
+    ctx.save(); ctx.translate(d.pos.x,d.pos.y);
+    ctx.globalAlpha = .25+.65*vigor;
+    ctx.lineCap = 'round'; ctx.strokeStyle = stem; ctx.lineWidth = Math.max(1,r*.11);
+    ctx.beginPath(); ctx.moveTo(0,r*.90); ctx.quadraticCurveTo(-r*.12,0,r*.08,-r*1.23); ctx.stroke();
+    for (let i=0;i<7;i++) {
+      const s=i%2 ? 1 : -1, y=r*(.38-i*.17), x=s*r*(.85-i*.06);
+      ctx.strokeStyle=stem; ctx.lineWidth=Math.max(.6,r*.054);
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.quadraticCurveTo(x*.64,y-r*.14,x,y-r*.43); ctx.stroke();
+      for (let k=3;k>=1;k--) {
+        const f=k/3, ly=y-r*(.44*f), lx=x*f;
+        ctx.fillStyle=shade(crown,hash01(seed,5*i+k)*.40-.10);
+        ctx.beginPath(); ctx.moveTo(lx,ly); ctx.quadraticCurveTo(lx-r*.22,ly-r*.13,lx+s*r*.13,ly-r*.44);
+        ctx.quadraticCurveTo(lx+r*.19,ly-r*.16,lx,ly); ctx.fill();
+      }
+    }
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
 };
@@ -2708,13 +2757,10 @@ const plank: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(b.pos.x, b.pos.y);
     ctx.rotate(b.dir ?? 0);
-    ctx.fillStyle = p.rot ? shade(fill, (hash01(seed, 3) - 0.6) * 0.16) : fill;
-    ctx.fillRect(-b.radius, -b.radius * 0.82, b.radius * 2, b.radius * 1.64);
-    // Worn mid-track.
-    ctx.globalAlpha = 0.25;
-    ctx.fillStyle = shade(fill, 0.2);
-    ctx.fillRect(-b.radius, -b.radius * 0.3, b.radius * 2, b.radius * 0.6);
-    ctx.globalAlpha = 1;
+    // Board ends run across the direction of travel, including on rotten spans.
+    ctx.save(); ctx.rotate(Math.PI/2);
+    plankTop(ctx,-b.radius*.82,-b.radius,b.radius*1.64,b.radius*2,fill,seed,5);
+    ctx.restore();
     // ROT: boards missing over the dark, split seams, moss creeping the rail.
     if (p.rot) {
       const gaps = 1 + (seed % 2);
@@ -2757,27 +2803,26 @@ const plank: GroupPainter = (env, group, def) => {
 };
 
 /** The harbor dock: planks + posts + lantern + the Sail prompt. */
-const dock: GroupPainter = (env, group) => {
-  const { ctx, time, world } = env;
+const dock: GroupPainter = (env, group, def) => {
+  const { ctx, time, world, theme } = env;
+  const p = (def.params ?? {}) as { wood?: ColorSpec; light?: ColorSpec };
+  const wood=resolveColor(p.wood,theme,'#685139'), light=resolveColor(p.light,theme,'#ffd898');
   for (const o of group) {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    ctx.fillStyle = '#5a4426';
-    ctx.fillRect(-o.radius, -o.radius * 0.5, o.radius * 2, o.radius);
-    ctx.strokeStyle = '#2c2013';
-    ctx.lineWidth = 1.5;
-    for (let x = -o.radius + 8; x < o.radius; x += 10) {
-      ctx.beginPath(); ctx.moveTo(x, -o.radius * 0.5); ctx.lineTo(x, o.radius * 0.5); ctx.stroke();
+    ctx.save(); ctx.rotate(Math.PI/2);
+    plankTop(ctx,-o.radius*.5,-o.radius,o.radius,o.radius*2,wood,o.pos.x+o.pos.y,6);
+    ctx.restore();
+    for(const side of [-1,1]) {
+      ctx.save(); ctx.translate(side*o.radius,0);
+      plankTop(ctx,-4,-6,8,12,wood,side+8,2,true); ctx.restore();
     }
-    ctx.fillStyle = '#3a2c18';
-    ctx.fillRect(-o.radius - 4, -6, 8, 12);
-    ctx.fillRect(o.radius - 4, -6, 8, 12);
     const glow = 0.5 + 0.4 * Math.sin(time * 2.2);
     ctx.globalAlpha = 0.25 * glow;
-    ctx.fillStyle = '#ffd898';
+    ctx.fillStyle = light;
     ctx.beginPath(); ctx.arc(0, -o.radius * 0.9, 16, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#ffd898';
+    ctx.fillStyle = light;
     ctx.beginPath(); ctx.arc(0, -o.radius * 0.9, 4, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     const sp = world.sailPrompt();
@@ -2808,11 +2853,16 @@ const palisade: GroupPainter = (env, group, def) => {
     const seed = ((o.pos.x * 13 + o.pos.y * 7) | 0) >>> 0;
     const r = o.radius;
     const x0 = o.pos.x - r * PALISADE_FACE.hw, y0 = o.pos.y - r * PALISADE_FACE.hh, s = r * PALISADE_FACE.hw * 2;
-    // Weathered base tone: no two segments quite match.
-    ctx.fillStyle = shade(ramp.base, (hash01(seed, 3) - 0.5) * 0.12);
-    ctx.fillRect(x0, y0, s, s);
+    ctx.save(); ctx.translate(x0+s/2,y0+s/2);
+    if(mat==='wood') {
+      ctx.rotate(Math.PI/2);
+      plankTop(ctx,-s/2,-s/2,s,s,fill,seed,4);
+    } else {
+      drawSlabCourse(ctx,-s/2,-s/2,s,s,s*.19,fill,mat);
+    }
+    ctx.restore();
     // Sun-lit cap along the top, settled shadow along the foot.
-    ctx.fillStyle = withAlpha(ramp.light, 0.75);
+    ctx.fillStyle = withAlpha(ramp.light, 0.30);
     ctx.fillRect(x0, y0, s, s * 0.24);
     ctx.fillStyle = withAlpha(ramp.shadow, 0.55);
     ctx.fillRect(x0, y0 + s * 0.8, s, s * 0.2);
@@ -2855,6 +2905,7 @@ const palisade: GroupPainter = (env, group, def) => {
 };
 
 export interface ChasmParams {
+  seam?: { width: number; color: ColorSpec; rocky?: boolean; span?: number; sealed?: boolean };
   /** Lip stone ringing the drop. */
   rim?: { color?: ColorSpec; alpha?: number; grow?: number };
   /** The dark itself. */
@@ -2875,6 +2926,26 @@ export interface ChasmParams {
 // tone (rim, bands) mixes toward it.
 registerPainterParams('chasmPit', { core: 'object' });
 
+/** A walkable hairline in the floor. Keep the floor visible between the
+ * branches; a solid pit silhouette would advertise an obstacle. */
+const groundFissure: GroupPainter = ({ctx,theme,time},group,def) => {
+  const tone = resolveColor(def.params?.vein as ColorSpec,theme,'#ab79c8');
+  for (const o of group) {
+    const seed = Math.floor(o.pos.x * 13 + o.pos.y * 7), r = o.radius;
+    const kink = (hash01(1,seed) - .5) * .42;
+    ctx.save();ctx.translate(o.pos.x,o.pos.y);
+    ctx.rotate(o.rot ?? hash01(2,seed)*Math.PI);ctx.scale(r,r);
+    ctx.beginPath();ctx.moveTo(-1,.15);
+    ctx.lineTo(-.60,-.05);ctx.lineTo(-.31,.12+kink);ctx.lineTo(.09,-.14);
+    ctx.lineTo(.37,-.04);ctx.lineTo(.63,-.22);ctx.lineTo(1,-.16);
+    ctx.moveTo(-.31,.12+kink);ctx.lineTo(-.32,.40);ctx.lineTo(-.56,.58);
+    ctx.moveTo(.37,-.04);ctx.lineTo(.42,.22);ctx.lineTo(.72,.39);
+    ctx.lineJoin='bevel';ctx.strokeStyle='#201922';ctx.lineWidth=.19;ctx.stroke();
+    ctx.strokeStyle=withAlpha(tone,.58+.16*Math.sin(time*2+seed));ctx.lineWidth=.065;ctx.stroke();
+    ctx.restore();
+  }
+};
+
 /** CHASMS — a real drop instead of a flat disc: lip stone, a descending shelf
  *  terrace, per-well depth gradients pulling the eye down, fracture cracks
  *  radiating into the ground, chance-rolled overhang slabs, and a slow mist
@@ -2886,6 +2957,24 @@ const chasmPit: GroupPainter = (env, group, def) => {
   const coreCol = resolveColor(p.core?.color, theme, '#0a0a0c'); // THE MERCY: a dark, not a throw
   const rimCol = resolveColor(p.rim?.color, theme, shade(coreCol, 0.4));
   const rimGrow = p.rim?.grow ?? 6;
+  if(p.seam?.rocky){
+    const vein=resolveColor(p.seam.color,theme);
+    const rock=mix(theme.obstacleEdge,rimCol,.26);
+    for(const d of group){
+      const seed=Math.floor(d.pos.x*13+d.pos.y*7), angle=(d.rot ?? 0)-.38;
+      tornGround(ctx,d.pos,d.radius*(p.seam.span ?? 1.30),d.radius*p.seam.width,angle,rock,vein,seed,p.seam.sealed);
+      if(!p.seam.sealed){
+        ctx.save();ctx.translate(d.pos.x,d.pos.y);ctx.rotate(angle);
+        for(let i=0;i<3;i++){
+          const rise=(time*.42+i/3+hash01(i,seed))%1;
+          ctx.globalAlpha=Math.sin(rise*Math.PI)*.72;
+          drawCrystalFace(ctx,(i-1)*d.radius*.42,-d.radius*(.06+rise*.56),1.3,2.5,vein);
+        }
+        ctx.restore();
+      }
+    }
+    return;
+  }
   // The lip: weathered stone ringing the whole merged silhouette.
   if (p.rim) {
     ctx.globalAlpha = p.rim.alpha ?? 0.5;
@@ -2978,16 +3067,8 @@ const chasmPit: GroupPainter = (env, group, def) => {
         ctx.beginPath(); ctx.arc(mx, my, r * 0.42, 0, Math.PI * 2); ctx.fill();
       }
     }
-    // The unnatural pits glow, faintly, from below.
-    if (p.glow) {
-      const gc = resolveColor(p.glow.color, theme);
-      const pulse = 0.6 + 0.4 * Math.sin(time * 1.1 + seed * 0.1);
-      const gg = ctx.createRadialGradient(d.pos.x, d.pos.y, 0, d.pos.x, d.pos.y, r * 0.6);
-      gg.addColorStop(0, withAlpha(gc, (p.glow.alpha ?? 0.12) * pulse));
-      gg.addColorStop(1, withAlpha(gc, 0));
-      ctx.fillStyle = gg;
-      ctx.beginPath(); ctx.arc(d.pos.x, d.pos.y, r * 0.6, 0, Math.PI * 2); ctx.fill();
-    }
+    if (p.seam) drawFaultSeam(ctx,d.pos.x,d.pos.y,r*.95,r*p.seam.width,
+      (d.rot ?? 0)-.38,resolveColor(p.seam.color,theme),seed);
   }
 };
 
@@ -3282,23 +3363,32 @@ const caveMouth: GroupPainter = (env, group, def) => {
       ctx.restore();
       continue;
     }
-    // THE THROAT: underground black swallowing a rim-lifted edge — the hole
-    // reads round because its rim remembers the daylight.
     const mouthSeal = env.world?.sidezoneMouthSeal?.(o.kind) ?? null;
-    const tg = ctx.createRadialGradient(0, r * 0.1, r * 0.12, 0, 0, r);
-    tg.addColorStop(0, throatCol);
-    tg.addColorStop(0.7, throatCol);
-    tg.addColorStop(1, shade(throatCol, 0.3));
-    ctx.fillStyle = tg;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    // Torchlight from somewhere below, licking up the near throat wall.
-    ctx.globalAlpha = (0.22 + 0.12 * flick) * (mouthSeal ? 0.28 : 1);
-    const gg = ctx.createRadialGradient(0, r * 0.3, 0, 0, r * 0.3, r * 0.85);
-    gg.addColorStop(0, glowCol);
-    gg.addColorStop(1, withAlpha(glowCol, 0));
-    ctx.fillStyle = gg;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
+    // A broken lip and exposed inner wall give the shaft depth. The near slope
+    // stays open so it can also read as a descending passage.
+    const mouth = () => {
+      ctx.beginPath();
+      ctx.moveTo(-r*.94,-r*.16);
+      ctx.bezierCurveTo(-r,-r*.69,-r*.56,-r*.94,-r*.14,-r*.90);
+      ctx.lineTo(r*.41,-r*.87); ctx.lineTo(r*.78,-r*.58);
+      ctx.quadraticCurveTo(r*1.08,-r*.05,r*.81,r*.38);
+      ctx.lineTo(r*.54,r*.71); ctx.quadraticCurveTo(-r*.04,r*.88,-r*.54,r*.62); ctx.closePath();
+    };
+    mouth(); ctx.fillStyle=throatCol; ctx.fill(); ctx.save(); ctx.clip();
+    const slope=ctx.createLinearGradient(0,-r*.20,0,r*.77);
+    slope.addColorStop(0,throatCol); slope.addColorStop(.53,mix(throatCol,base,.25)); slope.addColorStop(1,base);
+    ctx.fillStyle=slope; ctx.fillRect(-r,-r,r*2,r*2);
+    for(let i=0;i<4;i++) {
+      const t=i/3, y=r*(.21+t*.60), w=r*(.24+.53*t);
+      ctx.beginPath(); ctx.moveTo(-w,y); ctx.lineTo(-w*.23,y-r*.053);
+      ctx.lineTo(w*.41,y+r*.03); ctx.lineTo(w,y-r*.025);
+      ctx.strokeStyle=withAlpha(mix(base,glowCol,.22),.30+.34*t);
+      ctx.lineWidth=Math.max(.64,r*(.026+.022*t)); ctx.stroke();
+    }
+    const lamp=ctx.createRadialGradient(r*.15,-r*.18,0,r*.15,-r*.18,r*.72);
+    lamp.addColorStop(0,withAlpha(glowCol,.24*flick*(mouthSeal ? .28 : 1))); lamp.addColorStop(1,withAlpha(glowCol,0));
+    ctx.fillStyle=lamp; ctx.fillRect(-r,-r,r*2,r*2); ctx.restore();
+    ctx.lineWidth=Math.max(.6,r*.056); mouth(); ctx.strokeStyle=withAlpha(ramp.shadow,.74); ctx.stroke();
     if (mouthSeal === 'hour') {
       // Shuttered slab across a time-gated mouth (e.g. barrow by day), bearing a crescent mark.
       ctx.fillStyle = ramp.shadow;
@@ -3337,10 +3427,6 @@ const caveMouth: GroupPainter = (env, group, def) => {
       ctx.closePath();
       ctx.fill();
     }
-    // The overhang's bite: a deep shadow arc under the top rim.
-    ctx.strokeStyle = withAlpha('#000000', 0.5);
-    ctx.lineWidth = r * 0.3;
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.82, Math.PI * 1.06, Math.PI * 1.94); ctx.stroke();
     // Stalactite fangs hanging into the opening.
     if (p.teeth && hash01(seed, 141) < 0.55) {
       const tc = p.teeth.color ? resolveColor(p.teeth.color, theme) : shade(base, -0.22);
@@ -3386,7 +3472,15 @@ const caveMouth: GroupPainter = (env, group, def) => {
       bodies.push({ cx: -r * 0.92, cy: -r * 0.18, r: r * 0.4, seed: seed + 13, squash });
       bodies.push({ cx: r * 0.92, cy: -r * 0.18, r: r * 0.38, seed: seed + 29, squash });
     }
-    for (const b of bodies) drawRockBody(ctx, b, ramp, edgeCol, 1, false);
+    // A continuous brow carries the separate outcrops; behind it the rock drops into shadow.
+    ctx.beginPath(); ctx.moveTo(-r*1.20,r*.25); ctx.lineTo(-r*1.21,-r*.50);
+    ctx.lineTo(-r*.78,-r*.98); ctx.lineTo(-r*.24,-r*1.17); ctx.lineTo(r*.40,-r*1.12);
+    ctx.lineTo(r*1.03,-r*.79); ctx.lineTo(r*1.24,-r*.26); ctx.lineTo(r*1.08,r*.25);
+    ctx.lineTo(r*.83,r*.06); ctx.lineTo(r*.67,-r*.60); ctx.lineTo(r*.19,-r*.82);
+    ctx.lineTo(-r*.40,-r*.70); ctx.lineTo(-r*.83,-r*.36); ctx.lineTo(-r*.88,r*.10); ctx.closePath();
+    ctx.fillStyle=propSurface(ctx,base,p.material ?? 'stone',r); ctx.fill();
+    const lipColor = p.edge ? mix(base,resolveColor(p.edge,theme),.55) : ramp.outline;
+    for (const b of bodies) drawRockBody(ctx, b, ramp, withAlpha(lipColor,.78), 1.22, false);
     // Threshold rubble: what the mountain shed onto the doorstep.
     if (p.rubble && hash01(seed, 171) < 0.6) {
       const rc = p.rubble.color ? resolveColor(p.rubble.color, theme) : base;
@@ -4297,7 +4391,7 @@ const hungBell: GroupPainter = (env, group, def) => {
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate((hash01(1, seed) - 0.5) * 0.24);
     // The post, up from the ground anchor, curling into the crook.
-    ctx.strokeStyle = wood;
+    ctx.strokeStyle = propSurface(ctx, wood, 'wood', R * 1.8);
     ctx.lineWidth = Math.max(2, R * 0.18);
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -4307,7 +4401,7 @@ const hungBell: GroupPainter = (env, group, def) => {
     ctx.stroke();
     // The bell at the crook's tip.
     const bx = R * 0.55, by = -R * 1.55;
-    ctx.fillStyle = metal;
+    ctx.fillStyle = propSurface(ctx, metal, 'metal', R);
     ctx.beginPath();
     ctx.moveTo(bx - R * 0.16, by - R * 0.16);
     ctx.quadraticCurveTo(bx - R * 0.24, by + R * 0.18, bx - R * 0.34, by + R * 0.28);
@@ -4323,6 +4417,8 @@ const hungBell: GroupPainter = (env, group, def) => {
     ctx.moveTo(bx - R * 0.26, by + R * 0.22);
     ctx.lineTo(bx + R * 0.26, by + R * 0.22);
     ctx.stroke();
+    ctx.fillStyle = shade(metal, -0.4);
+    ctx.beginPath(); ctx.ellipse(bx, by + R * 0.27, R * 0.30, R * 0.08, 0, 0, Math.PI * 2); ctx.fill();
     // The clapper peeking under the mouth.
     ctx.fillStyle = shade(metal, -0.55);
     ctx.beginPath();
@@ -6067,7 +6163,7 @@ const deadTree: GroupPainter = (env, group, def) => {
 
 /** A CUT STUMP: growth rings and a split — feet stop, arrows don't. */
 const stump: GroupPainter = (env, group, def) => {
-  const p = (def.params ?? {}) as { color?: ColorSpec };
+  const p = (def.params ?? {}) as { color?: ColorSpec; wax?: boolean };
   const { ctx, theme, world } = env;
   const wood = resolveColor(p.color, theme, '#8a6e48');
   const canBake = !!world && typeof document !== 'undefined' && VIS_CFG.ground.bakeDoodads;
@@ -6117,34 +6213,20 @@ const stump: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
-    ctx.fillStyle = shade(wood, -0.35);
-    ctx.beginPath();
-    ctx.arc(0, 0, o.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = wood;
-    ctx.beginPath();
-    ctx.arc(0, 0, o.radius * 0.82, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = withAlpha(shade(wood, -0.4), 0.7);
-    ctx.lineWidth = 1;
-    for (const f of [0.62, 0.42, 0.22]) {
-      ctx.beginPath();
-      ctx.arc(0, 0, o.radius * f, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = withAlpha(shade(wood, -0.5), 0.85);
-    ctx.lineWidth = Math.max(1.4, o.radius * 0.09);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(o.radius * 0.8, o.radius * 0.25);
-    ctx.stroke();
+    if(p.wax){
+      const r=o.radius;
+      ctx.fillStyle=propSurface(ctx,wood,'slime',r);ctx.beginPath();ctx.ellipse(0,0,r*.78,r*.86,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=shade(wood,.22);ctx.beginPath();ctx.ellipse(0,-r*.27,r*.70,r*.48,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#40372b';ctx.fillRect(-r*.045,-r*.50,r*.10,r*.27);
+      ctx.fillStyle='#ffcf78';ctx.beginPath();ctx.ellipse(0,-r*.56,r*.09,r*.20,.14,0,Math.PI*2);ctx.fill();
+    }else rootedStump(ctx,o.radius,wood,Math.floor(o.pos.x+o.pos.y*11));
     ctx.restore();
   }
 };
 
 /** A FALLEN LOG: an elongated mossy trunk lying across the ground. */
 const log: GroupPainter = (env, group, def) => {
-  const p = (def.params ?? {}) as { color?: ColorSpec; moss?: ColorSpec };
+  const p = (def.params ?? {}) as { color?: ColorSpec; moss?: ColorSpec; form?: 'roll'|'column'; hollow?: boolean; material?: string };
   const { ctx, theme, world } = env;
   const bark = resolveColor(p.color, theme, '#5e4a32');
   const moss = resolveColor(p.moss, theme, theme.tree ?? '#3c5c2e');
@@ -6201,40 +6283,11 @@ const log: GroupPainter = (env, group, def) => {
       }
       continue;
     }
-    const prevAlpha = ctx.globalAlpha;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
-    const L = o.radius * 1.7, W = o.radius * 0.62;
-    ctx.fillStyle = bark;
-    ctx.beginPath();
-    ctx.roundRect(-L, -W, L * 2, W * 2, W);
-    ctx.fill();
-    ctx.strokeStyle = withAlpha(shade(bark, -0.45), 0.8);
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.strokeStyle = withAlpha(shade(bark, -0.3), 0.6);
-    ctx.lineWidth = 1;
-    for (const f of [-0.4, 0, 0.4]) {
-      ctx.beginPath();
-      ctx.moveTo(-L * 0.85, W * f);
-      ctx.lineTo(L * 0.85, W * f);
-      ctx.stroke();
-    }
-    ctx.fillStyle = shade(bark, 0.22);
-    ctx.beginPath();
-    ctx.ellipse(L, 0, W * 0.42, W, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = withAlpha(shade(bark, -0.35), 0.7);
-    ctx.beginPath();
-    ctx.ellipse(L, 0, W * 0.24, W * 0.55, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = prevAlpha * 0.6;
-    ctx.fillStyle = moss;
-    ctx.beginPath();
-    ctx.ellipse(-L * 0.3, -W * 0.3, L * 0.42, W * 0.5, 0.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = prevAlpha;
+    if(p.form) fallenRoll(ctx,o.radius,bark,moss,p.form==='roll');
+    else fallenTimber(ctx,o.radius*1.7,o.radius*.62,bark,Math.floor(o.pos.x+o.pos.y*13),moss,p.hollow,p.material);
     ctx.restore();
   }
 };
@@ -6532,69 +6585,29 @@ const leyLine: GroupPainter = (env, group, def) => {
   ctx.globalAlpha = 1;
 };
 
-/** BONE PILE / MOUND — the ossuary's heaped dead: irregular strata mounding
- *  toward a pale crown, skulls half-sunk in the drift, stray ribs arcing off
- *  the slope. One painter serves drift-piles and true dunes alike (the radius
- *  scales the detail counts). Params: bone (base), dark (hollows), skulls. */
+/** Interleaved long bones, vertebrae and ribs. Depth controls the number
+ * of bones under the rib cage; skull density scales with the footprint. */
 const bonePileHalf = (o: Doodad): number => Math.ceil(o.radius * 1.35) + 4;
 const bonePile: GroupPainter = (env, group, def) => {
-  const p = (def.params ?? {}) as { bone?: string; dark?: string; skulls?: number };
+  const p = (def.params ?? {}) as {
+    bone?: ColorSpec;
+    dark?: ColorSpec;
+    skulls?: number;
+    depth?: number;
+  };
   const { theme } = env;
-  const bone = resolveColor(p.bone, theme, '#cfc4a8');
-  const dark = resolveColor(p.dark, theme, '#6a604e');
+  const bone = resolveColor(p.bone, theme, '#cfc4a8'), dark = resolveColor(p.dark, theme, '#655a49');
+  const ramp = rampOf(bone, materialOf('bone'));
   paintCachedDoodadGroup(env, group, def, bonePileHalf, (ctx, o) => {
-    const seed = ((o.pos.x * 11 + o.pos.y * 29) | 0) >>> 0;
-    const R = o.radius;
-    const prevAlpha = ctx.globalAlpha;
+    const seed = Math.floor(hash01(o.pos.x, o.pos.y) * 65536), r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    // Strata: three irregular lobes climbing to the crown, lighter as they rise.
-    for (let s = 0; s < 3; s++) {
-      const f = 1 - s * 0.3;
-      const verts = 9 + (seed + s) % 3;
-      ctx.beginPath();
-      for (let i = 0; i <= verts; i++) {
-        const a = (i / verts) * Math.PI * 2;
-        const rr = R * f * (0.86 + hash01(i + s * 31, seed) * 0.26);
-        const x = Math.cos(a) * rr, y = Math.sin(a) * rr * 0.82 - s * R * 0.1;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.fillStyle = shade(bone, -0.34 + s * 0.17);
-      ctx.fill();
-      ctx.strokeStyle = shade(dark, s * 0.1);
-      ctx.globalAlpha = prevAlpha * 0.5;
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.globalAlpha = prevAlpha;
-    }
-    // Skulls half-buried in the drift (eye sockets toward the viewer).
-    const skulls = Math.max(1, Math.round((p.skulls ?? 3) * (R / 36)));
-    for (let i = 0; i < skulls; i++) {
-      const a = hash01(i, seed + 7) * Math.PI * 2;
-      const d = R * (0.25 + hash01(i, seed + 13) * 0.5);
-      const sx = Math.cos(a) * d, sy = Math.sin(a) * d * 0.8 - R * 0.08;
-      const sr = R * (0.1 + hash01(i, seed + 17) * 0.05);
-      ctx.fillStyle = shade(bone, 0.22);
-      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = shade(dark, -0.25);
-      ctx.beginPath();
-      ctx.arc(sx - sr * 0.34, sy - sr * 0.08, sr * 0.22, 0, Math.PI * 2);
-      ctx.arc(sx + sr * 0.34, sy - sr * 0.08, sr * 0.22, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Stray ribs arcing off the slope.
-    ctx.strokeStyle = shade(bone, 0.12);
-    ctx.lineWidth = 1.6;
-    ctx.lineCap = 'round';
-    const ribs = 2 + (seed % 3);
-    for (let i = 0; i < ribs; i++) {
-      const a = hash01(i, seed + 23) * Math.PI * 2;
-      const d = R * (0.6 + hash01(i, seed + 29) * 0.3);
-      const x = Math.cos(a) * d, y = Math.sin(a) * d * 0.82;
-      ctx.beginPath();
-      ctx.arc(x, y, R * 0.2, a - 0.4, a + 1.3);
-      ctx.stroke();
+    ctx.rotate(o.rot ?? 0);
+    drawBoneHeap(ctx, r, seed, bone, dark, p.depth ?? 2);
+    const count = Math.max(0, Math.round((p.skulls ?? 2) * r / 36));
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.4 + .32, size = r * (.19 + hash01(i, seed) * .07);
+      drawSkull(ctx, ramp, seed + i, Math.cos(a) * r * .76, Math.sin(a) * r * .48, size, a + .42);
     }
     ctx.restore();
   });
@@ -6959,19 +6972,40 @@ const landmass: GroupPainter = (env, group) => {
   for (const o of group) {
     const bi = o.land ? BIOMES[o.land.biome] : undefined;
     const fill = o.land?.bridge ? '#b8a06a' : (bi?.mapColor ?? '#7a9a5a');
-    ctx.save();
-    ctx.translate(o.pos.x, o.pos.y);
-    ctx.globalAlpha = 0.5;
-    ctx.fillStyle = '#cfe8f2';
-    ctx.beginPath(); ctx.arc(0, 0, o.radius * 1.06, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = fill;
-    ctx.beginPath(); ctx.arc(0, 0, o.radius, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 0.25;
-    ctx.fillStyle = '#1c2416';
-    ctx.beginPath(); ctx.arc(0, 0, o.radius * 0.72, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.restore();
+    const variant=Math.floor(hash01(o.pos.x,o.pos.y)*8), bridge=!!o.land?.bridge;
+    const radius=Math.max(20,Math.min(144,Math.round(o.radius/8)*8)), half=Math.ceil(radius*1.09);
+    const sprite=baked(`coast|${fill}|${bridge}|${variant}|${radius}`,half*2,half*2,c=>{
+      const seed=variant*137+29, r=radius;
+      // The surf stays within a few pixels of the sampled blocking edge.
+      const coast=(scale:number) => {
+        c.beginPath();
+        for(let i=0;i<25;i++) {
+          const a=i*Math.PI*2/25,d=r*(.96+.04*hash01(seed,i))*scale;
+          if(i) c.lineTo(Math.cos(a)*d,Math.sin(a)*d); else c.moveTo(Math.cos(a)*d,Math.sin(a)*d);
+        }
+        c.closePath();
+      };
+      coast(1.04); c.fillStyle=withAlpha('#b7d3c6',.58); c.fill();
+      coast(1); c.fillStyle=propSurface(c,fill,bridge?'wood':'earth',r); c.fill(); c.save(); c.clip();
+      if(bridge) plankTop(c,-r,-r*.52,2*r,r*1.04,fill,seed,5);
+      else {
+        for(let i=0;i<14;i++) {
+          const band=i%2, a=(band*Math.PI+.42+hash01(seed,i+44)*1.32);
+          const d=r*(.60+.40*hash01(seed,i+72)), size=r*(.12+.18*hash01(seed,i+98));
+          fieldStone(c,Math.cos(a)*d,Math.sin(a)*d,size,size*.65,mix(fill,'#827d6e',.44),seed+i);
+        }
+        for(let i=0;i<9;i++) {
+          const a=hash01(seed,60+i)*Math.PI*2,d=r*.79*Math.sqrt(hash01(seed,81+i));
+          const x=d*Math.cos(a),y=d*Math.sin(a);
+          c.fillStyle=withAlpha(shade(fill,-.38),.57);
+          c.beginPath(); c.moveTo(x-r*.17,y); c.quadraticCurveTo(x-r*.09,y-r*.15,x,y-r*.10);
+          c.quadraticCurveTo(x+r*.04,y-r*.20,x+r*.13,y-r*.08); c.lineTo(x+r*.20,y); c.fill();
+        }
+      }
+      c.restore();
+    });
+    const reach=half*o.radius/radius;
+    ctx.drawImage(sprite,o.pos.x-reach,o.pos.y-reach,reach*2,reach*2);
   }
 };
 
@@ -6983,15 +7017,14 @@ const beacon: GroupPainter = (env, group) => {
     const col = o.adorn ?? '#7fd0ff';
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    ctx.globalAlpha = 0.16 + 0.14 * pulse;
-    ctx.fillStyle = col;
-    ctx.beginPath(); ctx.arc(0, 0, 46 + pulse * 10, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = '#2c2013';
+    drawGlow(ctx, 0, 0, 46 + pulse * 10, col, 0.22 + 0.1 * pulse);
+    drawCutStone(ctx, 9, 0.60, 2.5, '#635c4e');
+    ctx.fillStyle = propSurface(ctx, '#6a5036', 'wood', 18);
     ctx.fillRect(-2.5, -34, 5, 34);
-    ctx.fillStyle = col;
-    ctx.beginPath(); ctx.arc(0, -38, 5 + pulse * 2.5, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#514939';
+    ctx.fillRect(-6, -33, 12, 2.6);
+    drawGlow(ctx, 0, -38, 16 + pulse * 3, col, 0.55);
+    drawCrystalFace(ctx, 0, -38, 4.8, 6 + pulse, col);
     if (o.label) {
       ctx.textAlign = 'center';
       ctx.font = 'bold 12px Verdana';
@@ -7023,23 +7056,17 @@ const surveySpire: GroupPainter = (env, group, def) => {
       : 0.35 + 0.25 * Math.sin(time * 1.1 + o.pos.x * 0.013);
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    // Lit ground halo under everything (the banked light spilling out).
+    // Diffuse spill on the stone and a small, brighter source at the crown.
     if (p.lit) {
-      ctx.globalAlpha = 0.10 + 0.10 * pulse;
-      ctx.fillStyle = gem;
-      ctx.beginPath(); ctx.arc(0, 0, r * (2.4 + pulse * 0.8), 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 1;
+      drawGlow(ctx, 0, 0, r * 2.8, gem, .23 + pulse * .11);
     }
-    // Stepped plinth: two weathered discs.
-    ctx.fillStyle = shade(stone, -0.25);
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = stone;
-    ctx.beginPath(); ctx.arc(0, -r * 0.12, r * 0.66, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    drawCutStone(ctx,r,.66,r*.26,stone);
+    ctx.save(); ctx.translate(0,-r*.20);
+    drawCutStone(ctx,r*.72,.68,r*.18,shade(stone,.12)); ctx.restore();
     // The needle: a tall taper up-screen, lit on its left face.
     const h = r * 2.9;
-    ctx.fillStyle = shade(stone, 0.08);
+    ctx.fillStyle = propSurface(ctx, stone, 'stone', r*2);
+    ctx.strokeStyle = shade(stone,-.56); ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, -h); ctx.lineTo(r * 0.30, -r * 0.2); ctx.lineTo(-r * 0.30, -r * 0.2);
     ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -7060,11 +7087,10 @@ const surveySpire: GroupPainter = (env, group, def) => {
     // The scrying gem at the tip.
     const gr = r * (p.lit ? 0.34 : 0.26) + pulse * r * 0.08;
     if (p.lit) {
-      ctx.globalAlpha = 0.30 + 0.25 * pulse;
-      ctx.fillStyle = gem;
-      ctx.beginPath(); ctx.arc(0, -h, gr * 2.6, 0, Math.PI * 2); ctx.fill();
+      drawGlow(ctx,0,-h,gr*3.2,gem,.4+.25*pulse);
       // Spark motes ringing the tip.
       ctx.globalAlpha = 0.75;
+      ctx.fillStyle = gem;
       for (let k = 0; k < 3; k++) {
         const a = time * 1.7 + k * (Math.PI * 2 / 3) + o.pos.y * 0.01;
         ctx.beginPath();
@@ -7073,8 +7099,7 @@ const surveySpire: GroupPainter = (env, group, def) => {
       }
     }
     ctx.globalAlpha = p.lit ? 0.95 : 0.5 + 0.3 * pulse;
-    ctx.fillStyle = gem;
-    ctx.beginPath(); ctx.arc(0, -h, gr, 0, Math.PI * 2); ctx.fill();
+    drawCrystalFace(ctx,0,-h,gr,gr*1.4,gem);
     ctx.globalAlpha = 1;
     ctx.restore();
   }
@@ -7170,13 +7195,13 @@ const signpost: GroupPainter = (env, group, def) => {
     for (const [ang, len, tone] of [[0.35, 1.35, 0.12], [2.6, 1.1, -0.05]] as const) {
       ctx.save();
       ctx.rotate(ang);
-      ctx.fillStyle = shade(wood, tone);
+      ctx.fillStyle = propSurface(ctx, shade(wood, tone), 'wood', r);
       ctx.fillRect(0, -r * 0.16, r * len, r * 0.32);
       ctx.strokeStyle = withAlpha(shade(wood, -0.4), 0.8);
       ctx.lineWidth = 1.2;
       ctx.strokeRect(0, -r * 0.16, r * len, r * 0.32);
       // The pointed tip.
-      ctx.fillStyle = shade(wood, tone);
+      ctx.fillStyle = propSurface(ctx, shade(wood, tone), 'wood', r);
       ctx.beginPath();
       ctx.moveTo(r * len, -r * 0.16);
       ctx.lineTo(r * (len + 0.22), 0);
@@ -7195,7 +7220,36 @@ const signpost: GroupPainter = (env, group, def) => {
   }
 };
 
-/** Stacked FIREWOOD: split logs laid in a row, ends facing you. */
+/** Cut billets rest across the two short sleepers that keep them off the mud. */
+const splitWoodStack: GroupPainter = ({ ctx, theme }, group, def) => {
+  const p = (def.params ?? {}) as {
+    wood?: ColorSpec;
+  };
+  const wood = resolveColor(p.wood, theme, '#725239');
+  for (const o of group) {
+    const r = o.radius, seed = Math.floor(hash01(o.pos.x, o.pos.y) * 65536);
+    ctx.save();
+    ctx.translate(o.pos.x, o.pos.y);
+    ctx.rotate(o.rot ?? 0);
+    for (const x of [-.63, .62]) {
+      ctx.save();
+      ctx.translate(x * r, r * .12);
+      ctx.rotate(1.48);
+      fallenTimber(ctx, r * .65, r * .12, shade(wood, -.24), seed);
+      ctx.restore();
+    }
+    for (const [i, y] of [-.51, -.12, .34, .04].entries()) {
+      ctx.save();
+      ctx.translate(r * (hash01(seed, i) - .5) * .21, r * y);
+      ctx.rotate((hash01(i, seed + 6) - .5) * .18);
+      fallenTimber(ctx, r * (1.04 - .06 * i), r * (i === 3 ? .17 : .21), shade(wood, (i - 1) * .054), seed + i);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+};
+
+/** Bundled charges with the round ends facing out. */
 const firewoodPile: GroupPainter = (env, group, def) => {
   const p = (def.params ?? {}) as { wood?: ColorSpec };
   const { ctx, theme } = env;
@@ -7245,16 +7299,18 @@ const fountain: GroupPainter = (env, group) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     // Outer rim → walk ledge → water.
-    ctx.fillStyle = '#5c564a';
+    drawCutStone(ctx, r * 1.10, 0.96, r * 0.14, '#5c564a');
+    ctx.fillStyle = propSurface(ctx, '#5c564a', 'stone', r);
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#2e2a22';
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = '#6c6656';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1d4254';
+    ctx.fillStyle = propSurface(ctx, '#28536a', 'ice', r);
     ctx.beginPath(); ctx.arc(0, 0, r * 0.66, 0, Math.PI * 2); ctx.fill();
     // Center plinth + upwelling shimmer rings.
+    drawGlow(ctx, 0, 0, r * 0.42, '#9dccdd', 0.28);
     ctx.fillStyle = '#565044';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = withAlpha('#bfe8f4', 0.5);
@@ -7264,17 +7320,13 @@ const fountain: GroupPainter = (env, group) => {
       ctx.globalAlpha = 0.5 * (1 - (rr - r * 0.18) / (r * 0.48));
       ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.stroke();
     }
-    // Sparkle glints hopping around the water.
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#e8f6ff';
-    for (let i = 0; i < 3; i++) {
-      const a = time * 0.8 + i * 2.1;
-      ctx.globalAlpha = 0.4 + 0.3 * Math.sin(time * 5 + i * 2);
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * r * 0.42, Math.sin(a) * r * 0.42, 1.6, 0, Math.PI * 2);
-      ctx.fill();
+    const seed = Math.floor(hash01(o.pos.x, o.pos.y, 81) * 65536);
+    const beat = surfaceBeat(time, seed, 'water');
+    if (beat >= 0) {
+      const a = surfaceSeat(time, seed, 'water', 7) * 2.4;
+      surfaceGlint(ctx, Math.cos(a)*r*.43, Math.sin(a)*r*.37, r*.18, '#dff8ff', beat);
     }
-    ctx.globalAlpha = 1;
     ctx.restore();
   }
 };
@@ -7287,11 +7339,8 @@ const well: GroupPainter = (env, group) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
-    ctx.fillStyle = '#5a544a';
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#2c2822';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.scale(1, 0.9);
+    drawCutStone(ctx, r * 1.06, 0.98, r * 0.18, '#726b5e');
     // Stone segmenting.
     ctx.strokeStyle = withAlpha('#2c2822', 0.6);
     ctx.lineWidth = 1.2;
@@ -7305,7 +7354,9 @@ const well: GroupPainter = (env, group) => {
     ctx.fillStyle = '#060a10';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill();
     // Crossbar + the rope into the dark.
-    ctx.strokeStyle = '#4a3826';
+    drawSlabCourse(ctx, -r * 0.9, -r * 0.26, r * 0.24, r * 0.55, r * 0.08, '#604c35', 'wood');
+    drawSlabCourse(ctx, r * 0.66, -r * 0.26, r * 0.24, r * 0.55, r * 0.08, '#604c35', 'wood');
+    ctx.strokeStyle = propSurface(ctx, '#7a5e3e', 'wood', r);
     ctx.lineWidth = Math.max(2, r * 0.14);
     ctx.beginPath(); ctx.moveTo(-r * 1.05, 0); ctx.lineTo(r * 1.05, 0); ctx.stroke();
     ctx.strokeStyle = '#8a7a5c';
@@ -7344,22 +7395,20 @@ const lanternPost: GroupPainter = (env, group) => {
 };
 
 /** A BENCH: two worn planks on stone feet. */
-const bench: GroupPainter = (env, group) => {
-  const { ctx } = env;
+const bench: GroupPainter = (env, group, def) => {
+  const { ctx, theme } = env;
+  const p=(def.params ?? {}) as { wood?:ColorSpec };
+  const wood=resolveColor(p.wood,theme,'#786246');
   for (const o of group) {
     const r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
-    ctx.fillStyle = '#4a4038';
+    ctx.fillStyle = shade(wood,-.36);
     ctx.fillRect(-r * 0.95, -r * 0.42, r * 0.24, r * 0.84);
     ctx.fillRect(r * 0.71, -r * 0.42, r * 0.24, r * 0.84);
     for (const off of [-0.18, 0.14]) {
-      ctx.fillStyle = off < 0 ? '#6a5a40' : '#75644a';
-      ctx.fillRect(-r, r * off, r * 2, r * 0.26);
-      ctx.strokeStyle = withAlpha('#2c2418', 0.8);
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-r, r * off, r * 2, r * 0.26);
+      plankTop(ctx,-r,r*off,r*2,r*.27,wood,o.pos.x+off,1);
     }
     ctx.restore();
   }
@@ -7513,37 +7562,26 @@ const shallowGrave: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
-    // The mound — turned earth, darker than the ground it interrupts.
-    ctx.fillStyle = soil;
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.05, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = withAlpha('#241c10', 0.5);
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    // Spade furrows — someone dug in a hurry.
-    ctx.strokeStyle = withAlpha('#2e2618', 0.6);
-    ctx.lineWidth = Math.max(1, r * 0.06);
-    for (const t of [-0.35, 0, 0.35]) {
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.7, t * r * 0.5);
-      ctx.quadraticCurveTo(0, t * r * 0.5 + r * 0.1, r * 0.7, t * r * 0.5);
-      ctx.stroke();
-    }
-    // The marker plank, already leaning.
-    ctx.fillStyle = plank;
+    const seed=Math.floor(hash01(o.pos.x,o.pos.y)*65536);
+    drawEarthwork(ctx, r, seed, 'turned', soil, mix(soil, plank, .55), theme.floor);
+    // Split, hand-nailed offcuts form a leaning marker at the head.
     ctx.save();
-    ctx.translate(-r * 0.75, -r * 0.25);
-    ctx.rotate(-0.25);
-    ctx.fillRect(-r * 0.08, -r * 0.5, r * 0.16, r * 0.55);
-    ctx.fillRect(-r * 0.22, -r * 0.42, r * 0.44, r * 0.12);
+    ctx.translate(-r * .91, -r * .06);
+    ctx.rotate(-.17);
+    ctx.scale(r, r);
+    ctx.fillStyle = propSurface(ctx, plank, 'wood', 1);
+    ctx.beginPath(); ctx.moveTo(-.085,.09); ctx.lineTo(-.12,-.88);
+    ctx.lineTo(-.04,-.84); ctx.lineTo(.013,-.96); ctx.lineTo(.105,-.91);
+    ctx.lineTo(.076,.04); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = shade(plank,.29); ctx.lineWidth = .032;
+    ctx.beginPath(); ctx.moveTo(-.079,-.79); ctx.lineTo(-.044,-.21); ctx.stroke();
+    ctx.fillStyle = shade(plank,.13);
+    ctx.beginPath(); ctx.moveTo(-.34,-.62); ctx.lineTo(.33,-.71); ctx.lineTo(.30,-.56);
+    ctx.lineTo(-.31,-.48); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = shade(plank,-.60); ctx.fillRect(-.021,-.62,.062,.055);
     ctx.restore();
     // One bone the soil failed to keep.
-    ctx.strokeStyle = bone;
-    ctx.lineWidth = Math.max(1.5, r * 0.09);
-    ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(r * 0.25, -r * 0.12); ctx.lineTo(r * 0.55, r * 0.08); ctx.stroke();
-    ctx.lineCap = 'butt';
-    ctx.fillStyle = bone;
-    ctx.beginPath(); ctx.arc(r * 0.25, -r * 0.14, Math.max(1.2, r * 0.07), 0, Math.PI * 2); ctx.fill();
+    ctx.translate(r*.43,r*.05);ctx.rotate(.39);knuckledBone(ctx,r*.52,bone);
     ctx.restore();
   });
 };
@@ -7593,33 +7631,18 @@ const scarecrow: GroupPainter = (env, group, def) => {
   }
 };
 
-/** A rolled HAY BALE with binding straps. */
-const hayBale: GroupPainter = (env, group) => {
-  const { ctx } = env;
+/** Cut hay gathered into a bound sheaf. */
+const hayBale: GroupPainter = ({ ctx, theme }, group, def) => {
+  const p = (def.params ?? {}) as {
+    straw?: ColorSpec;
+    cord?: ColorSpec;
+  };
+  const straw = resolveColor(p.straw, theme, '#ba995a'), cord = resolveColor(p.cord, theme, '#886c42');
   for (const o of group) {
-    const r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
-    const trace = (): void => { ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.75, 0, 0, Math.PI * 2); };
-    trace();
-    ctx.fillStyle = '#b89a4e';
-    ctx.fill();
-    ctx.strokeStyle = '#6c5626';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    // The roll: concentric swirl.
-    ctx.strokeStyle = withAlpha('#8a6c2e', 0.7);
-    ctx.lineWidth = 1.2;
-    for (const f of [0.66, 0.36]) {
-      ctx.beginPath(); ctx.ellipse(0, 0, r * f, r * f * 0.75, 0, 0, Math.PI * 2); ctx.stroke();
-    }
-    // Straps.
-    ctx.strokeStyle = withAlpha('#4c3a1a', 0.85);
-    ctx.lineWidth = Math.max(1.5, r * 0.09);
-    for (const x of [-r * 0.4, r * 0.4]) {
-      ctx.beginPath(); ctx.moveTo(x, -r * 0.72); ctx.lineTo(x, r * 0.72); ctx.stroke();
-    }
+    drawBoundSheaf(ctx, o.radius, Math.floor(hash01(o.pos.x, o.pos.y) * 65536), straw, cord);
     ctx.restore();
   }
 };
@@ -7627,7 +7650,9 @@ const hayBale: GroupPainter = (env, group) => {
 /** Clay POTS huddled together (markets, crypts, kitchens of the dead). */
 const potClusterHalf = (o: Doodad): number => Math.ceil(o.radius * 1.25) + 4;
 const potCluster: GroupPainter = (env, group, def) => {
-  const p = (def.params ?? {}) as { clay?: ColorSpec; lid?: ColorSpec };
+  const p = (def.params ?? {}) as {
+    clay?: ColorSpec; material?: string; lid?: ColorSpec; strap?: ColorSpec; shell?: boolean;
+  };
   const { theme } = env;
   const clay = resolveColor(p.clay, theme, '#9a6a44');
   const lid = p.lid ? resolveColor(p.lid, theme) : undefined;
@@ -7642,29 +7667,41 @@ const potCluster: GroupPainter = (env, group, def) => {
       const d = i === 0 ? 0 : r * 0.5;
       const pr = r * (0.4 + hash01(i, seed + 3) * 0.18);
       const x = Math.cos(a) * d, y = Math.sin(a) * d;
-      ctx.fillStyle = shade(clay, hash01(i, seed + 7) * 0.2 - 0.06);
-      ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(x, y);
+      if (p.shell) ctx.scale(0.85, 1.12);
+      ctx.fillStyle = propSurface(ctx, clay, p.material ?? 'ceramic', pr);
+      ctx.beginPath(); ctx.arc(0, 0, pr, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = withAlpha(shade(clay, -0.45), 0.85);
       ctx.lineWidth = 1.3;
       ctx.stroke();
-      if (lid) {
+      if (p.strap) {
+        const strap = resolveColor(p.strap, theme);
+        ctx.strokeStyle = shade(strap, -0.26); ctx.lineWidth = Math.max(1.4, pr * 0.24);
+        ctx.beginPath(); ctx.moveTo(-pr * 0.82, pr * 0.40);
+        ctx.quadraticCurveTo(pr * 0.08, pr * 0.18, pr * 0.87, -pr * 0.36); ctx.stroke();
+        ctx.fillStyle = shade(strap, 0.22);
+        ctx.fillRect(-pr * 0.16, -pr * 0.04, pr * 0.32, pr * 0.23);
+      } else if (lid) {
         // SEALED: a lid disc with a knob — grave clay keeps its own counsel.
         ctx.fillStyle = shade(lid, hash01(i, seed + 9) * 0.14 - 0.04);
-        ctx.beginPath(); ctx.arc(x, y, pr * 0.66, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, -pr * 0.12, pr * 0.66, pr * 0.52, 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = withAlpha(shade(lid, -0.4), 0.8);
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.fillStyle = shade(lid, 0.18);
-        ctx.beginPath(); ctx.arc(x, y, pr * 0.16, 0, Math.PI * 2); ctx.fill();
-      } else {
-        // The mouth ring.
-        ctx.strokeStyle = withAlpha(shade(clay, -0.3), 0.7);
-        ctx.beginPath(); ctx.arc(x, y, pr * 0.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, -pr * 0.16, pr * 0.16, 0, Math.PI * 2); ctx.fill();
+      } else if (!p.shell) {
+        // The rolled lip stands proud of the dark interior.
+        ctx.fillStyle = shade(clay, -0.55);
+        ctx.beginPath(); ctx.ellipse(0, -pr * 0.15, pr * 0.50, pr * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = shade(clay, 0.22);
+        ctx.lineWidth = Math.max(0.8, pr * 0.13); ctx.stroke();
       }
       // A lip highlight either way.
       ctx.strokeStyle = withAlpha(shade(clay, 0.3), 0.6);
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(x - pr * 0.2, y - pr * 0.2, pr * 0.62, -2.4, -1.1); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-pr * 0.2, -pr * 0.2, pr * 0.62, -2.4, -1.1); ctx.stroke();
+      ctx.restore();
     }
     ctx.restore();
   });
@@ -7766,7 +7803,7 @@ const hatch: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     // The frame: the dark rebate the leaves sit into.
-    ctx.fillStyle = frame;
+    ctx.fillStyle = propSurface(ctx, frame, 'metal', r);
     ctx.fillRect(-r, -r * 0.82, r * 2, r * 1.64);
     // Plank leaves, each its own weathered tone.
     const n = 4;
@@ -7813,8 +7850,8 @@ const wayshrine: GroupPainter = (env, group, def) => {
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
     // Stone body + the niche's shadowed mouth.
-    ctx.fillStyle = shade(stone, -0.12);
-    ctx.fillRect(-r * 0.62, -r * 0.7, r * 1.24, r * 1.4);
+    drawSlabCourse(ctx, -r * 0.72, r * 0.46, r * 1.44, r * 0.34, r * 0.13, stone);
+    drawSlabCourse(ctx, -r * 0.62, -r * 0.70, r * 1.24, r * 1.40, r * 0.16, stone);
     ctx.fillStyle = withAlpha('#141210', 0.75);
     ctx.fillRect(-r * 0.3, -r * 0.16, r * 0.6, r * 0.62);
     // The pitched cap: two shaded slopes meeting on a ridge.
@@ -7827,6 +7864,7 @@ const wayshrine: GroupPainter = (env, group, def) => {
     ctx.strokeRect(-r * 0.78, -r * 0.86, r * 1.56, r * 0.38);
     // The candle: a breathing pinpoint in the niche.
     const breathe = 0.75 + Math.sin(time * 5.1 + o.pos.x) * 0.25;
+    drawGlow(ctx, 0, r * 0.12, r * 0.43, flame, 0.55 * breathe);
     ctx.fillStyle = withAlpha(flame, 0.9 * breathe);
     ctx.beginPath();
     ctx.arc(0, r * 0.12, r * 0.1 * (0.8 + breathe * 0.3), 0, Math.PI * 2);
@@ -8880,7 +8918,7 @@ const shearDisc: GroupPainter = (env, group, def) => {
  *  beam IS the tested rect. */
 const rimeFlail: GroupPainter = (env, group, def) => {
   const { ctx, theme } = env;
-  const p = (def.params ?? {}) as { beamHw?: number; beamHh?: number; body?: ColorSpec; edge?: ColorSpec };
+  const p = (def.params ?? {}) as { beamHw?: number; beamHh?: number; body?: ColorSpec; edge?: ColorSpec; material?: string };
   const body = resolveColor(p.body, theme, '#a8d4e8');
   const edge = resolveColor(p.edge, theme, '#f0fafe');
   for (const d of group) {
@@ -8893,25 +8931,26 @@ const rimeFlail: GroupPainter = (env, group, def) => {
     ctx.ellipse(0, 2, hw, Math.max(hh * 1.4, hw * 0.2), d.rot ?? 0, 0, Math.PI * 2);
     ctx.fill();
     if (d.rot !== undefined) ctx.rotate(d.rot);
-    // The beam: chained ice blocks, slightly staggered — a flail, not a plank.
-    const blocks = Math.max(3, Math.round(hw / (hh * 1.6)));
-    for (let i = 0; i < blocks; i++) {
-      const f = blocks === 1 ? 0 : i / (blocks - 1);
-      const bx = -hw + f * hw * 2;
-      const bw = (hw * 2) / blocks * 0.56;
-      const stag = ((i * 41) % 5 - 2) * hh * 0.14;
-      ctx.fillStyle = i === blocks - 1 ? edge : shade(body, -0.08 + (i % 2) * 0.12);
-      ctx.beginPath();
-      ctx.roundRect(bx - bw / 2, -hh + stag, bw, hh * 2, hh * 0.4);
-      ctx.fill();
+    const pitch = Math.max(hh*1.8,hw*2/12);
+    const blocks = Math.max(3,Math.round(hw*2/pitch));
+    const step = hw*2/blocks;
+    const metal = p.material ?? 'crystal';
+    // A continuous spine connects the plates across the entire contact surface.
+    ctx.fillStyle=shade(body,-.45);
+    ctx.fillRect(-hw,-hh*.31,hw*2,hh*.62);
+    for(let i=0;i<blocks;i++) {
+      const x=-hw+i*step, right=x+step*.95;
+      ctx.beginPath(); ctx.moveTo(x,-hh*.58); ctx.lineTo(x+step*.24,-hh);
+      ctx.lineTo(right,-hh*.83); ctx.lineTo(right,hh*.57);
+      ctx.lineTo(right-step*.22,hh); ctx.lineTo(x,hh*.72); ctx.closePath();
+      ctx.fillStyle=propSurface(ctx,body,metal,hh*2); ctx.fill();
+      ctx.fillStyle=withAlpha(edge,.78); ctx.beginPath();
+      ctx.moveTo(x,-hh*.58); ctx.lineTo(x+step*.24,-hh); ctx.lineTo(right,-hh*.83);
+      ctx.lineTo(x+step*.33,-hh*.52); ctx.fill();
+      ctx.strokeStyle=shade(body,-.51); ctx.lineWidth=Math.max(.7,hh*.10);
+      ctx.beginPath(); ctx.moveTo(x+step*.28,-hh*.51); ctx.lineTo(right-step*.18,hh*.61); ctx.stroke();
+      ctx.fillStyle=shade(body,-.39); ctx.beginPath(); ctx.arc(x+step*.52,0,hh*.16,0,Math.PI*2); ctx.fill();
     }
-    // Leading edge: a bright shear line down the whole length.
-    ctx.strokeStyle = withAlpha(edge, 0.95);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-hw, -hh * 0.6);
-    ctx.lineTo(hw, -hh * 0.6);
-    ctx.stroke();
     // Hub boss at the pivot end.
     ctx.fillStyle = shade(body, -0.4);
     ctx.beginPath();
@@ -8939,19 +8978,17 @@ const bumperDome: GroupPainter = (env, group, def) => {
     ctx.beginPath();
     ctx.ellipse(0, r * 0.14, r * 1.04, r * 0.9, 0, 0, Math.PI * 2);
     ctx.fill();
-    // The dome: base disc, glaze highlight off-centre.
-    ctx.fillStyle = shade(body, -0.22);
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.08, r * 0.82, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = withAlpha(core, 0.85);
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.24, -r * 0.34, r * 0.34, r * 0.22, -0.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle=shade(body,-.48); ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill();
+    const dome = ctx.createRadialGradient(-r*.31,-r*.41,r*.03,0,0,r*.92);
+    dome.addColorStop(0,core); dome.addColorStop(.38,body); dome.addColorStop(.87,shade(body,-.38)); dome.addColorStop(1,shade(body,-.55));
+    ctx.fillStyle=dome; ctx.beginPath(); ctx.arc(0,-r*.035,r*.86,0,Math.PI*2); ctx.fill();
+    for(let k=0;k<5;k++) {
+      const a=k*Math.PI*2/5;
+      ctx.save(); ctx.rotate(a); ctx.fillStyle=shade(body,-.46);
+      ctx.beginPath(); ctx.moveTo(r*.61,-r*.10); ctx.lineTo(r*.92,-r*.13); ctx.lineTo(r*.94,r*.12); ctx.lineTo(r*.65,r*.08); ctx.fill();
+      ctx.strokeStyle=withAlpha(rim,.74); ctx.lineWidth=Math.max(.65,r*.041);
+      ctx.beginPath(); ctx.moveTo(r*.66,-r*.09); ctx.lineTo(r*.89,-r*.11); ctx.stroke(); ctx.restore();
+    }
     // The LIVE rim — the "this thing answers back" ring.
     ctx.strokeStyle = withAlpha(rim, pulse);
     ctx.lineWidth = Math.max(2.2, r * 0.12);
@@ -8994,15 +9031,9 @@ const rollingStone: GroupPainter = (env, group, def) => {
     ctx.ellipse(0, r * 0.16, r * 1.04, r * 0.86, 0, 0, Math.PI * 2);
     ctx.fill();
     if (d.rot !== undefined) ctx.rotate(d.rot);
-    // The mass: dark base disc, lit crown offset opposite travel.
-    ctx.fillStyle = shade(body, -0.24);
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.arc(-r * 0.08, -r * 0.1, r * 0.84, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle=shade(body,-.36);
+    ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill();
+    fieldStone(ctx,0,0,r*1.02,r*.97,body,73);
     // Crack seams + chip scars, all in rotating space — the roll's read.
     ctx.strokeStyle = withAlpha(scar, 0.9);
     ctx.lineWidth = Math.max(1.6, r * 0.07);
@@ -9019,14 +9050,12 @@ const rollingStone: GroupPainter = (env, group, def) => {
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 2.1;
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.58, r * 0.11, 0, Math.PI * 2);
+      const x=Math.cos(a)*r*.58, y=Math.sin(a)*r*.58;
+      ctx.moveTo(x-r*.12,y); ctx.lineTo(x+r*.08,y-r*.07); ctx.lineTo(x+r*.04,y+r*.05);
       ctx.fill();
     }
-    ctx.strokeStyle = withAlpha(edge, 0.8);
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.97, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.strokeStyle=withAlpha(edge,.66); ctx.lineWidth=Math.max(.7,r*.045);
+    ctx.beginPath(); ctx.arc(0,0,r*.96,-2.53,-1.27); ctx.stroke();
     ctx.restore();
   }
 };
@@ -9055,10 +9084,9 @@ const floorPlate: GroupPainter = (env, group, def) => {
     ctx.beginPath();
     ctx.rect(-r * 0.92, -r * 0.92, r * 1.84, r * 1.84);
     ctx.stroke();
-    ctx.fillStyle = withAlpha(body, 0.9);
-    ctx.fillRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
+    drawSlabCourse(ctx, -r * 0.8, -r * 0.8, r * 1.6, r * 1.6, r * 0.13, body, 'metal');
     // Worn boss + corner pins — the "this square answers" grammar.
-    ctx.fillStyle = withAlpha(boss, 0.8);
+    ctx.fillStyle = propSurface(ctx, boss, 'metal', r * 0.3);
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
     ctx.fill();
@@ -9088,27 +9116,21 @@ const dartBolt: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(d.pos.x, d.pos.y);
     if (d.rot !== undefined) ctx.rotate(d.rot);
-    ctx.strokeStyle = body;
-    ctx.lineWidth = Math.max(2, r * 0.5);
-    ctx.beginPath();
-    ctx.moveTo(-len * 0.5, 0);
-    ctx.lineTo(len * 0.34, 0);
-    ctx.stroke();
-    ctx.fillStyle = head;
-    ctx.beginPath();
-    ctx.moveTo(len * 0.56, 0);
-    ctx.lineTo(len * 0.24, -r * 0.55);
-    ctx.lineTo(len * 0.24, r * 0.55);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = fletch;
-    for (const s of [-1, 1] as const) {
-      ctx.beginPath();
-      ctx.moveTo(-len * 0.5, 0);
-      ctx.lineTo(-len * 0.3, s * r * 0.6);
-      ctx.lineTo(-len * 0.24, 0);
-      ctx.closePath();
-      ctx.fill();
+    ctx.lineCap='round'; ctx.strokeStyle=shade(body,-.42); ctx.lineWidth=Math.max(1.6,r*.28);
+    ctx.beginPath(); ctx.moveTo(-len*.5,0); ctx.lineTo(len*.35,0); ctx.stroke();
+    ctx.strokeStyle=shade(body,.23); ctx.lineWidth=Math.max(.6,r*.09); ctx.stroke();
+    for(const side of [-1,1]) {
+      ctx.fillStyle=side<0 ? head : shade(head,-.34);
+      ctx.beginPath(); ctx.moveTo(len*.56,0); ctx.lineTo(len*.21,side*r*.40);
+      ctx.lineTo(len*.27,0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle=shade(fletch,side<0?.25:-.13);
+      ctx.beginPath(); ctx.moveTo(-len*.49,side*r*.06); ctx.lineTo(-len*.56,side*r*.47);
+      ctx.lineTo(-len*.43,side*r*.43); ctx.lineTo(-len*.29,side*r*.24); ctx.lineTo(-len*.23,0); ctx.fill();
+      ctx.strokeStyle=withAlpha(head,.58); ctx.lineWidth=Math.max(.46,r*.037);
+      for(let i=0;i<3;i++) {
+        const x=(-.44+i*.045)*len;
+        ctx.beginPath(); ctx.moveTo(x,side*r*.075); ctx.lineTo(x-len*.05,side*r*(.36-i*.04)); ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -9236,29 +9258,35 @@ const chimneyStack: GroupPainter = (env, group) => {
 
 /** THE SKINNER'S RACK: two posts and the hide stretched between them, laced
  *  taut — the trade read from across the yard. Oriented by rot. */
-const hideRack: GroupPainter = (env, group) => {
-  const { ctx } = env;
+const hideRack: GroupPainter = (env, group, def) => {
+  const { ctx, theme } = env;
+  const p = (def.params ?? {}) as { wood?: ColorSpec; hide?: ColorSpec; lacing?: ColorSpec };
+  const wood = resolveColor(p.wood,theme,'#513b28'), hide = resolveColor(p.hide,theme,'#ad865d');
+  const lacing = resolveColor(p.lacing,theme,'#d4b78b');
   for (const o of group) {
     const r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     ctx.rotate(o.rot ?? 0);
-    ctx.fillStyle = '#3a2c1c';
-    ctx.beginPath(); ctx.arc(-r * 0.95, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(r * 0.95, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#3a2c1c';
-    ctx.lineWidth = Math.max(1.5, r * 0.1);
-    ctx.strokeRect(-r * 0.9, -r * 0.5, r * 1.8, r);
-    ctx.fillStyle = '#b08a5c';
-    const inset = r * 0.16;
-    ctx.fillRect(-r * 0.9 + inset, -r * 0.5 + inset, r * 1.8 - inset * 2, r - inset * 2);
-    ctx.strokeStyle = withAlpha('#3a2c1c', 0.7);
-    ctx.lineWidth = 1;
-    for (let k = 0; k < 5; k++) {
-      const x = -r * 0.9 + inset + (k / 4) * (r * 1.8 - inset * 2);
-      ctx.beginPath(); ctx.moveTo(x, -r * 0.5); ctx.lineTo(x, -r * 0.5 + inset); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x, r * 0.5 - inset); ctx.lineTo(x, r * 0.5); ctx.stroke();
+    ctx.lineWidth = Math.max(1.6,r*.145); ctx.strokeStyle=wood;
+    ctx.strokeRect(-r*.9,-r*.53,r*1.8,r*1.06);
+    ctx.strokeStyle=shade(wood,.30); ctx.lineWidth=Math.max(.6,r*.045);
+    ctx.strokeRect(-r*.92,-r*.56,r*1.8,r*1.06);
+    ctx.beginPath(); ctx.moveTo(-r*.78,-r*.41);
+    ctx.bezierCurveTo(-r*.35,-r*.23,-r*.22,-r*.60,0,-r*.34);
+    ctx.quadraticCurveTo(r*.40,-r*.17,r*.76,-r*.42);
+    ctx.quadraticCurveTo(r*.54,-r*.04,r*.78,r*.38);
+    ctx.bezierCurveTo(r*.37,r*.16,r*.20,r*.54,-r*.04,r*.36);
+    ctx.quadraticCurveTo(-r*.48,r*.19,-r*.75,r*.41);
+    ctx.quadraticCurveTo(-r*.47,0,-r*.78,-r*.41); ctx.closePath();
+    ctx.fillStyle=propSurface(ctx,hide,'fur',r); ctx.fill();
+    ctx.strokeStyle=shade(hide,-.36); ctx.lineWidth=Math.max(.6,r*.045); ctx.stroke();
+    ctx.strokeStyle=lacing; ctx.lineWidth=Math.max(.5,r*.036);
+    for(const s of [-1,1]) for(const x of [-.71,-.27,.20,.72]) {
+      ctx.beginPath(); ctx.moveTo(x*r,s*r*.30); ctx.lineTo((x+.09)*r,s*r*.54); ctx.stroke();
     }
+    ctx.strokeStyle=withAlpha(shade(hide,.40),.72);
+    ctx.beginPath(); ctx.moveTo(-r*.61,r*.07); ctx.bezierCurveTo(-r*.10,-r*.17,r*.20,r*.11,r*.55,-r*.03); ctx.stroke();
     ctx.restore();
   }
 };
@@ -9333,6 +9361,14 @@ const lightShaft: GroupPainter = (env, group) => {
     ctx.fillRect(o.pos.x - r * 1.5, o.pos.y - r * 1.5, r * 3, r * 3);
     ctx.fillStyle = withAlpha('#e8f4f8', 0.2);
     ctx.beginPath(); ctx.ellipse(o.pos.x, o.pos.y, r * 0.5, r * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+    // Specks cross the illuminated patch and disappear at its edges.
+    for (let i=0;i<3;i++) {
+      const seat = hash01(o.pos.x,o.pos.y,54+i);
+      const u = (env.time*(.19+seat*.08)+seat+i/3)%1;
+      ctx.fillStyle = withAlpha('#f1e9c9',.59*Math.sin(Math.PI*u));
+      ctx.beginPath(); ctx.arc(o.pos.x+(u-.5)*r*1.05, o.pos.y+(seat-.5)*r*.79-r*u*.36,
+        Math.max(.65,r*.04),0,Math.PI*2); ctx.fill();
+    }
   }
 };
 
@@ -9612,7 +9648,7 @@ export const PAINTERS: Record<string, GroupPainter> = {
   creatureTerrain,
   wheatStalk, windmillTower, chimneyStack, hideRack, targetButt, sewerGrate, lightShaft, culvertStair,
   trackGroove, shearDisc, rimeFlail, bumperDome, rollingStone, floorPlate, dartBolt,
-  liquid, chasmPit, cliffMass, mound, boulder, cairn: cairnPainter, scree,
+  liquid, chasmPit, groundFissure, cliffMass, mound, boulder, cairn: cairnPainter, scree,
   shard, vent, pod, dome, bones, slab, sparkle, platformRing, marrowWell,
   kelp, coral, sapling, plank, dock, palisade, windowSlit, caveMouth, hatch,
   campfire, groundShadow, trunk, brush, fern, vineMat, gravelPath, tilledEarth, shimmer, fogFloor,
@@ -9622,7 +9658,7 @@ export const PAINTERS: Record<string, GroupPainter> = {
   watcherStone, hungBell, spiralStone,
   chitinFin, umbilic, mawPit,
   finBlade, impaler, groundChain, stairFlight,
-  cactus, duneCrest, saltPillar, boneArch, awningPoles, mirageGhost, web, deadTree, stump, log, snowman, signpost, serviceSign, firewoodPile,
+  cactus, duneCrest, saltPillar, boneArch, awningPoles, mirageGhost, web, deadTree, stump, log, snowman, signpost, serviceSign, firewoodPile, splitWoodStack,
   fountain, well, lanternPost, bench, marketStall, brokenCart,
   plagueCart, shallowGrave,
   scarecrow, hayBale, potCluster, rubble, bannerPost,
@@ -10342,31 +10378,50 @@ const lianaCurtain: CanopyPainter = (env, o, alpha, params) => {
  *  a crop sea is DENSE, and CANOPY_STATIC bakes it like any forest roof.
  *  Params: head, tassel, tall. */
 const wheatTops: CanopyPainter = (env, o, alpha, params) => {
-  const p = params as { head?: ColorSpec; tassel?: ColorSpec; tall?: number };
+  const p = params as { head?: ColorSpec; tassel?: ColorSpec; tall?: number; form?: 'ear' | 'blade' | 'tassel' | 'bloom' };
   const { ctx, theme } = env;
   const head = resolveColor(p.head, theme, '#c8a84a');
   const tassel = resolveColor(p.tassel, theme, '#e0cc7a');
   const r = o.radius * (1 + 0.22 * ((p.tall ?? 1) - 1));
-  const h = settledHash(o.pos.x, o.pos.y);
-  ctx.globalAlpha = alpha * 0.92;
-  ctx.fillStyle = head;
-  ctx.beginPath(); ctx.arc(o.pos.x, o.pos.y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = tassel;
-  ctx.lineWidth = Math.max(1, r * 0.05);
-  const n = 9 + Math.floor(h * 5);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + h * 6.28;
-    const t = 0.55 + settledHash(o.pos.x, o.pos.y, i + 11) * 0.4;
-    const tx = o.pos.x + Math.cos(a) * r * t, ty = o.pos.y + Math.sin(a) * r * t;
-    ctx.beginPath();
-    ctx.moveTo(o.pos.x + Math.cos(a) * r * 0.25, o.pos.y + Math.sin(a) * r * 0.25);
-    ctx.lineTo(tx, ty);
-    ctx.stroke();
-    ctx.fillStyle = tassel;
-    ctx.beginPath(); ctx.arc(tx, ty, r * 0.06, 0, Math.PI * 2); ctx.fill();
+  const seed = Math.floor(settledHash(o.pos.x,o.pos.y)*65536);
+  const form = p.form ?? 'ear';
+  ctx.save(); ctx.translate(o.pos.x,o.pos.y); ctx.globalAlpha = alpha;
+  const dark = shade(head,-.46), light = shade(head,.26);
+  // Layer from the far row toward the viewer. Each stem has its own root and lean.
+  for (let i=0; i<21; i++) {
+    const angle = hash01(seed,i+23)*Math.PI*2;
+    const spread = Math.sqrt(hash01(seed,i+47));
+    const x = Math.cos(angle)*r*spread*.84, y = r*(-.16 + (i/20)*.95);
+    const tipX = x + r*(x/r*.26 + .22*(hash01(seed,i+75)-.4));
+    const tipY = y-r*(.55 + .47*hash01(seed,i+102));
+    ctx.strokeStyle = i%3 ? head : dark; ctx.lineWidth = Math.max(.55,r*.035);
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.quadraticCurveTo(x,tipY+r*.2,tipX,tipY); ctx.stroke();
+    const side = i%2 ? -1 : 1;
+    ctx.fillStyle = i%3 ? shade(head,-.18) : light;
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.quadraticCurveTo(x+side*r*.09,y-r*.38,x+side*r*.37,y-r*.56);
+    ctx.quadraticCurveTo(x+side*r*.18,y-r*.17,x,y); ctx.fill();
+    if (form === 'blade') continue;
+    ctx.save(); ctx.translate(tipX,tipY); ctx.rotate((tipX-x)/r + .15);
+    if (form === 'bloom') {
+      ctx.fillStyle = head;
+      for(let k=0;k<5;k++) {
+        ctx.rotate(Math.PI*2/5); ctx.beginPath(); ctx.ellipse(0,-r*.065,r*.057,r*.079,0,0,2*Math.PI); ctx.fill();
+      }
+      ctx.fillStyle = tassel; ctx.fillRect(-r*.035,-r*.035,r*.07,r*.07);
+    } else {
+      for (let k=0;k<3;k++) {
+        const yy=-r*k*.073;
+        for (const s of [-1,1]) {
+          ctx.fillStyle = s<0 ? tassel : head;
+          ctx.beginPath(); ctx.ellipse(s*r*.048,yy,r*.043,r*.094,s*.54,0,2*Math.PI); ctx.fill();
+          ctx.strokeStyle = tassel; ctx.lineWidth = Math.max(.42,r*.021);
+          ctx.beginPath(); ctx.moveTo(s*r*.07,yy-r*.04); ctx.lineTo(s*r*(form==='tassel'?.20:.115),yy-r*.19); ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
   }
-  ctx.globalAlpha = 1;
+  ctx.restore();
 };
 
 /** THE WINDMILL SAILS (LIVE — never baked): four lattice vanes wheeling on

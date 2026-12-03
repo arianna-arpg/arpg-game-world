@@ -1845,7 +1845,9 @@ const SUFFIXES: AffixDef[] = [
 
 export { GLOAMWOOD_AFFIX_FAMILIES, SINTER_AFFIX_FAMILIES, WEAVER_AFFIX_FAMILIES };
 
-export const ITEM_AFFIX_LIST: AffixDef[] = [...PREFIXES, ...SUFFIXES];
+import { BREAKABLE_MI_AFFIX_LIST } from './breakableLoot';
+
+export const ITEM_AFFIX_LIST: AffixDef[] = [...PREFIXES, ...SUFFIXES, ...BREAKABLE_MI_AFFIX_LIST];
 
 export const ITEM_AFFIXES: Record<string, AffixDef> =
   Object.fromEntries(ITEM_AFFIX_LIST.map(a => [a.id, a]));

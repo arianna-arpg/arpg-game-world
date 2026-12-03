@@ -22,19 +22,24 @@ import {
   MUSTER_RING_RADIUS,
   musterInstrumentForBiome,
   RAVENOUS_MAW_RADIUS,
+  scryingPoolEligibleForBiome,
   VOLATILE_CASK_BLAST_RADIUS,
   WAYFARER_WARM_RADIUS,
   type AlchemistBrewDef,
   type CorneredCaravanDef,
   type DeadfallDef,
   type FallenAdventurerDef,
+  type GeodeChimeDef,
+  type GlimmerGuideDef,
   type MusterInstrumentDef,
   type RavenousMawDef,
   type RitualWaveRosterSpec,
+  type ScryingPoolDef,
   type SinkingCofferTheme,
   type VolatileCaskDef,
   type WaystoneSealDef,
   type WeaponRackDef,
+  type WildFontShardDef,
 } from '../data/fieldCurios';
 
 // Register kindled Wayfarer Fire-Rings into the Lightwell survival fabric
@@ -60,7 +65,11 @@ export type FieldCurioKind =
   | 'fallen_adventurer'
   | 'cornered_caravan'
   | 'ravenous_maw'
-  | 'smuggler_camp';
+  | 'smuggler_camp'
+  | 'scrying_pool'
+  | 'glimmer_guide'
+  | 'wild_font_shard'
+  | 'geode_chime';
 
 export const CURIO_CFG = {
   /** Salted placement stream at zone load (never shifts layout/spawn RNG). */
@@ -69,7 +78,7 @@ export const CURIO_CFG = {
   chance: 0.92,
   count: [4, 6] as [number, number],
   portalClear: 130,
-  /** Weighted selection across Ritual Altars + Categories I–V curio families. */
+  /** Weighted selection across Ritual Altars + Categories I–VI curio families. */
   weights: {
     ritual_altar: 1.35,
     ossuary_casket: 0.8,
@@ -90,14 +99,18 @@ export const CURIO_CFG = {
     cornered_caravan: 0.8,
     ravenous_maw: 0.85,
     smuggler_camp: 0.85,
+    scrying_pool: 0.8,
+    glimmer_guide: 0.85,
+    wild_font_shard: 0.7,
+    geode_chime: 0.85,
   } as Record<FieldCurioKind, number>,
 
   ritual: {
     plinthRadius: 17,
     coverCount: [5, 7] as [number, number],
     coverRing: [4, 24] as [number, number],
-    /** Reveal threshold: once <= 1 peripheral pot remains, sweep it and unveil. */
-    unveilAtRemaining: 1,
+    /** Reveal threshold: 0 = every obscuring urn/cluster/crate genuinely breaks before unveiling! */
+    unveilAtRemaining: 0,
     dwellSec: 0.85,
     dwellRadius: 68,
     /** 66/33 split: 2/3 Sanctified immediate tribute, 1/3 Cursed Dreadspawn waves. */
@@ -289,6 +302,50 @@ export const CURIO_CFG = {
     snareDurationSec: 1.6,
     heroShrapnelFrac: 0.1,
   },
+
+  scrying: {
+    radius: 16,
+    dwellSec: 0.75,
+    dwellRadius: 66,
+    /** Radiance >= dayThreshold reflects bright solar corona; < dayThreshold reflects starlit night! */
+    dayThreshold: 0.5,
+    clarityDurationSec: 28,
+    clarityRadius: 165,
+    restoreLifeFrac: 0.25,
+    restoreManaFrac: 0.25,
+  },
+
+  guide: {
+    radius: 13,
+    approachRadius: 115,
+    hopSpeed: 295,
+    hopCount: 3,
+    hopStep: 140,
+    landmarkSearchMin: 185,
+    landmarkSearchMax: 780,
+    moteTrailInterval: 0.16,
+    graceDurationSec: 14,
+  },
+
+  fontShard: {
+    radius: 16,
+    dwellSec: 0.85,
+    dwellRadius: 66,
+    /** 28% chance unstable channeling shatters the shard into a Void-Touched Custodian! */
+    custodianChance: 0.28,
+  },
+
+  geodeChime: {
+    radius: 17,
+    prongRadius: 11,
+    prongRingDist: 50,
+    earshot: 340,
+    hitIcdSec: 0.14,
+    /** Slow (Largo), Medium (Moderato), Fast (Presto) periods in seconds! */
+    periods: [1.55, 0.95, 0.52] as readonly [number, number, number],
+    harmonyBuffSec: 22,
+    harmonyRadius: 165,
+  },
 } as const;
 
 export const CURIO_MEMO_STATE = {
@@ -305,6 +362,9 @@ export const CURIO_MEMO_STATE = {
   /** Woken sinking spoil-coffer abandoned before 75% depth: resumes at half-depth
    *  and marks re-spawned coffer guards `noBounty` to prevent guard XP farming. */
   COFFER_RETRIED: 8,
+  /** Dusk/Night Scrying Pool whose Mirror-Shade duel was abandoned mid-fight:
+   *  resets cleanly so the player can still win the jewelry hoard, with `noBounty` on retry. */
+  SCRYING_RETRIED: 9,
 } as const;
 
 export interface FieldCurioSite {
@@ -336,6 +396,7 @@ export interface FieldCurioSite {
     braziers: Doodad[];
     sigilRing?: Doodad;
     bornTag: string;
+    coverActorTag: string;
   };
   casket?: {
     straps: number;
@@ -442,6 +503,36 @@ export interface FieldCurioSite {
     pegPos: Vec2;
     pegDoodad?: Doodad;
   };
+  scrying?: {
+    poolDef: ScryingPoolDef;
+    state: 'ready' | 'active_shade' | 'spent';
+    retried?: boolean;
+    shadeTag: string;
+    lastDaylit?: boolean;
+  };
+  guide?: {
+    guideDef: GlimmerGuideDef;
+    state: 'perched' | 'hopping' | 'waiting' | 'spent';
+    hopIndex: number; // 0 = at stone, 1..N = hop index
+    waypoints: Vec2[];
+    targetKind?: 'hollow' | 'annex' | 'ritual_altar' | 'well' | 'curio' | 'puzzle' | 'chest' | 'harvest' | 'trove';
+    targetPos?: Vec2;
+    moteTimer: number;
+    stoneDoodad?: Doodad;
+  };
+  fontShard?: {
+    shardDef: WildFontShardDef;
+    shattersIntoCustodian: boolean;
+    shattered: boolean;
+  };
+  geodeChime?: {
+    chimeDef: GeodeChimeDef;
+    /** Permutation of prong indices [0, 1, 2]: order[rank] = prongIdx for rank 0(slow), 1(med), 2(fast). */
+    order: [number, number, number];
+    progress: number; // 0..3
+    pulseAt: [number, number, number];
+    prongs: [Doodad, Doodad, Doodad];
+  };
 }
 
 export interface VolatileCaskUnit {
@@ -464,19 +555,22 @@ export interface TreasureCritterRuntime {
 
 const CURIO_KINDS = Object.keys(CURIO_CFG.weights) as FieldCurioKind[];
 
-export function pickFieldCurioKind(rng: Rng, biome?: string): FieldCurioKind {
+export function pickFieldCurioKind(rng: Rng, biome?: string, skySheltered = false): FieldCurioKind {
   const canMuster = musterInstrumentForBiome(biome) !== null;
   const canCapacitor = leyCapacitorEligibleForBiome(biome);
+  const canScrying = scryingPoolEligibleForBiome(biome, skySheltered);
   let total = 0;
   for (const k of CURIO_KINDS) {
     if (k === 'muster_instrument' && !canMuster) continue;
     if (k === 'ley_capacitor' && !canCapacitor) continue;
+    if (k === 'scrying_pool' && !canScrying) continue;
     total += CURIO_CFG.weights[k];
   }
   let roll = rng.next() * total;
   for (const k of CURIO_KINDS) {
     if (k === 'muster_instrument' && !canMuster) continue;
     if (k === 'ley_capacitor' && !canCapacitor) continue;
+    if (k === 'scrying_pool' && !canScrying) continue;
     roll -= CURIO_CFG.weights[k];
     if (roll <= 0) return k;
   }

@@ -15,6 +15,7 @@ import { chance, clamp, dist, pointSegDist, vec, type Vec2 } from '../core/math'
 import { Rng } from '../core/rng';
 import { worldMoment } from '../data/worldMoments';
 import { wellDoodadKindForCharges, wellFamiliesFor } from '../data/wells';
+import { BIOME_BREAKABLE_FAMILIES } from '../data/breakables';
 import {
   alchemistBrewForBiome,
   ALCHEMIST_BREWS,
@@ -22,7 +23,10 @@ import {
   deadfallForBiome,
   FALLBACK_MUSTER_INSTRUMENT,
   fallenAdventurerForBiome,
-  glitterHoardKindForBiome,
+  geodeChimeForBiome,
+  geodeProngKind,
+  glimmerGuideForBiome,
+  rollGlitterCover,
   leyCapacitorDoodadKind,
   leyCapacitorRingKind,
   LEY_TONE_COLORS,
@@ -31,13 +35,16 @@ import {
   ravenousMawRingKind,
   ravenousMawStageForKills,
   ritualCoverForBiome,
+  scryingPoolForBiome,
   sinkingCofferForBiome,
   volatileCaskForBiome,
   waystoneSealForBiome,
   weaponRackForBiome,
   WEAPON_RACKS,
+  wildFontShardForBiome,
   type AlchemistBrewDef,
   type FallenAdventurerDef,
+  type RitualCoverEntry,
   type RitualWaveRosterSpec,
   type WeaponRackDef,
 } from '../data/fieldCurios';
@@ -48,8 +55,9 @@ import type { ZoneDef } from '../data/zones';
 import { transitRadius, type DwellReach } from '../data/transit';
 import type { Actor } from './actor';
 import { landLifeDamage, mitigateTyped } from './damage';
-import type { Doodad } from './levelgen';
+import { doodadRuleOf, type Doodad } from './levelgen';
 import { sameStory } from './tiers';
+import { localCoverKinds, rollActivityCover } from '../data/activityDisguises';
 import { trackRider, type TrackSpec } from './tracks';
 import { feedingCueFlash, restorationCueFlash } from './feedingCues';
 import { attunedStatus, toneTint } from './tuning';
@@ -98,7 +106,7 @@ export interface ZoneActivitiesHost {
   interactSpot(pois: Vec2[], rng: Rng, fallbackSpread: number, portalClear: number): Vec2 | null;
   clampPos(p: Vec2, radius: number, tier?: number): Vec2;
   spoilStoryAt(p: Vec2): number;
-  markDoodadsChanged(d?: Doodad): void;
+  markDoodadsChanged(d?: Doodad | readonly Doodad[]): void;
   touchers(): Actor[];
   dwellReachable(from: Vec2, to: Vec2, reach: DwellReach, story: { from: number; to: number }): boolean;
 
@@ -161,6 +169,41 @@ export interface ZoneActivitiesHost {
   ): void;
   strikeBlastEnvironment(striker: Actor | null, at: Vec2, reach: number, tier: number): void;
   popCurioBrittle(doodad: Doodad, striker: Actor | null, strikeAt: Vec2): void;
+  isSceneActive(): boolean;
+  isVoidPlane(def?: ZoneDef): boolean;
+  spawnCurioBreakable(defId: string, level: number, pos: Vec2, tier: number, tag: string): Actor | null;
+  emitCurioSurfaceBreak(
+    doodad: Doodad,
+    material: 'wood' | 'stone' | 'iron' | 'crystal' | 'ice' | 'ceramic' | 'bone' | 'glass' | 'verdure' | 'pod',
+    striker: Actor | null,
+    strikeAt?: Vec2 | null,
+    withDebris?: boolean,
+  ): void;
+  emitCurioResonance(doodad: Doodad, radius: number, color: string, voice?: string): void;
+  relieveActorSurvival(
+    actor: Actor,
+    opts: { scorchDrop?: number; lightGain?: number; breathRefill?: boolean; soulRefill?: boolean; douseBurn?: boolean },
+  ): void;
+  spillCurioCorpses(pos: Vec2, tier: number, monsterId: string, count: number, rng: Rng): void;
+  findUnopenedWorldSecrets(
+    from: Vec2,
+    minDist: number,
+    maxDist: number,
+    tier: number,
+  ): { pos: Vec2; kind: 'hollow' | 'annex' | 'puzzle' | 'chest' | 'harvest'; score: number }[];
+  isWorldSecretIntact(
+    kind: 'hollow' | 'annex' | 'puzzle' | 'chest' | 'harvest',
+    targetPos: Vec2,
+    tier: number,
+  ): boolean;
+  radiance(): number;
+  isSkySheltered(def?: ZoneDef): boolean;
+  transmuteActorMemory(
+    actor: Actor,
+    rng: Rng,
+    pos: Vec2,
+    tier: number,
+  ): 'upgraded_to_preformed' | 'upgraded_in_place' | 'minted_ground';
 }
 
 function resolveCreditOwner(striker: Actor | null): Actor | null {
@@ -241,6 +284,31 @@ function sweptActorTouchesWire(
 // 1. BIOME-MORPHING WELLS
 // ===========================================================================
 
+/** Shared plane-sovereignty gate: Wells and Field Curios NEVER spawn in Mu,
+ *  active scripted scenes, rewardless stages, cast-sealed planes, sanctuaries,
+ *  wave arenas, or any plane devoid of matter (biome-less empty layout) — while
+ *  remaining welcome on curated-cohort overworld zones (e.g. outskirts) and
+ *  taskless exploration side-grounds (`objective.kind === 'none'`). */
+export function zoneAllowsFieldActivities(host: ZoneActivitiesHost, def: ZoneDef): boolean {
+  if (host.isSceneActive() || host.isVoidPlane(def)) return false;
+  if (def.id.startsWith('scene_') || def.special || def.spoils === 'none') return false;
+  if (def.castSeal && (!def.castSeal.mode || def.castSeal.mode === 'shut')) return false;
+  const ok = def.objective.kind;
+  if (ok === 'safe' || ok === 'waves') return false;
+  return true;
+}
+
+function pickRitualCoverEntry(entries: readonly RitualCoverEntry[], rng: Rng): RitualCoverEntry {
+  let total = 0;
+  for (const e of entries) total += e.weight;
+  let roll = rng.next() * total;
+  for (const e of entries) {
+    roll -= e.weight;
+    if (roll <= 0) return e;
+  }
+  return entries[entries.length - 1]!;
+}
+
 export function bootSpringWells(
   host: ZoneActivitiesHost,
   def: ZoneDef,
@@ -248,7 +316,7 @@ export function bootSpringWells(
   savedCharges?: readonly number[],
 ): void {
   host.springWells = [];
-  if (def.special || def.objective.kind === 'safe' || def.objective.kind === 'waves') return;
+  if (!zoneAllowsFieldActivities(host, def)) return;
 
   const rng = new Rng((host.currentZoneSeed ^ WELL_CFG.salt) >>> 0);
   const stands = rng.next() < WELL_CFG.chance;
@@ -357,6 +425,13 @@ export function updateSpringWells(host: ZoneActivitiesHost, dt: number): void {
       { tags: ['flask'] },
     );
     const gainedFlasks = replenishActorFlaskBanks(drinker);
+    host.relieveActorSurvival(drinker, {
+      douseBurn: true,
+      scorchDrop: 4.5,
+      breathRefill: true,
+      soulRefill: true,
+      lightGain: 35,
+    });
 
     if (healedLife > 0 || healedMana > 0 || gainedFlasks > 0) {
       const arc = restorationCueFlash(
@@ -405,12 +480,11 @@ export function bootFieldCurios(
   def: ZoneDef,
   pois: Vec2[],
   savedStates?: readonly number[],
+  scenery?: ReadonlySet<string>,
 ): void {
   host.fieldCurios = [];
   host.treasureCritters = [];
-  if (def.special || def.objective.kind === 'safe' || def.objective.kind === 'waves' || def.spoils === 'none') {
-    return;
-  }
+  if (!zoneAllowsFieldActivities(host, def)) return;
 
   const rng = new Rng((host.currentZoneSeed ^ CURIO_CFG.salt) >>> 0);
   const stands = rng.next() < CURIO_CFG.chance;
@@ -418,10 +492,12 @@ export function bootFieldCurios(
   if (!stands) return;
 
   const chosenKinds = new Set<FieldCurioKind>();
+  const local = scenery ?? localCoverKinds(host.doodads);
+  const skySheltered = host.isSkySheltered(def);
   for (let i = 0; i < count; i++) {
-    let kind = pickFieldCurioKind(rng, def.biome);
+    let kind = pickFieldCurioKind(rng, def.biome, skySheltered);
     if (chosenKinds.has(kind)) {
-      const retry = pickFieldCurioKind(rng, def.biome);
+      const retry = pickFieldCurioKind(rng, def.biome, skySheltered);
       if (!chosenKinds.has(retry)) kind = retry;
     } else {
       rng.next();
@@ -441,9 +517,61 @@ export function bootFieldCurios(
       : CURIO_MEMO_STATE.UNTOUCHED;
 
     const site = createCurioSite(host, def, slotIdx, kind, pos, tier, siteSeed, memoState);
+    if (site.memoState === CURIO_MEMO_STATE.UNTOUCHED) {
+      site.doodad.kind = rollActivityCover(site.doodad.kind,local,deriveCurioOutcomeRng(siteSeed,0x5b8d21));
+    }
     host.fieldCurios.push(site);
   }
   if (host.fieldCurios.length > 0) host.markDoodadsChanged();
+}
+
+/** Seeds 2–4 natural biome-matched breakable pockets (rubble mounds, bone-stacks,
+ *  resin nodules, brine amphorae, rime ewers, gloam gourds, calcite/porcelain
+ *  domino clusters) on its own salted RNG stream — zero layout/curio stream drift,
+ *  zero spawns in Mu/scenes/towns, and seamless visual camouflage for Altars. */
+export function bootBiomeBreakablePockets(
+  host: ZoneActivitiesHost,
+  def: ZoneDef,
+  pois: Vec2[],
+): void {
+  if (!zoneAllowsFieldActivities(host, def)) return;
+  const fam = BIOME_BREAKABLE_FAMILIES.find(f => f.biomes.includes(def.biome ?? ''))
+    ?? BIOME_BREAKABLE_FAMILIES[0];
+  if (!fam || fam.doodads.length === 0) return;
+
+  const rng = new Rng((host.currentZoneSeed ^ 0x7b4c91e3) >>> 0);
+  const pocketCount = rng.int(2, 4);
+  let placedAny = false;
+
+  for (let p = 0; p < pocketCount; p++) {
+    const center = host.interactSpot(pois, rng, 340, 80);
+    if (!center) continue;
+    const tier = host.spoilStoryAt(center);
+    const pieceCount = rng.int(2, 4);
+    for (let k = 0; k < pieceCount; k++) {
+      const kind = fam.doodads[rng.int(0, fam.doodads.length - 1)]!;
+      const a = (k / pieceCount) * Math.PI * 2 + rng.range(-0.35, 0.35);
+      const distR = k === 0 ? rng.range(0, 10) : rng.range(18, 36);
+      const radius = rng.range(11.5, 14.5);
+      const cand = host.clampPos(
+        vec(center.x + Math.cos(a) * distR, center.y + Math.sin(a) * distR),
+        radius,
+        tier,
+      );
+      const probeDoodad: Doodad = { pos: cand, radius, tier, kind };
+      if (!host.isBowlingStepClear(cand, radius + 3, probeDoodad)) continue;
+      host.doodads.push({
+        pos: cand,
+        radius,
+        tier,
+        kind,
+        rot: rng.range(0, Math.PI * 2),
+        curioNetId: `brk_pkt_${p}_${k}`,
+      });
+      placedAny = true;
+    }
+  }
+  if (placedAny) host.markDoodadsChanged();
 }
 
 function createCurioSite(
@@ -476,24 +604,42 @@ function createCurioSite(
     };
     host.doodads.push(doodad);
 
+    const coverActorTag = `curio_ritual_cover:${id}`;
     if (effectiveMemo === CURIO_MEMO_STATE.UNTOUCHED) {
       const coverTheme = ritualCoverForBiome(zoneDef.biome);
       const potCount = outRng.int(CURIO_CFG.ritual.coverCount[0], CURIO_CFG.ritual.coverCount[1]);
+      const lvl = Math.max(1, zoneDef.level);
       for (let p = 0; p < potCount; p++) {
+        const entry = pickRitualCoverEntry(coverTheme.entries, outRng);
         const a = (p / potCount) * Math.PI * 2 + outRng.range(-0.22, 0.22);
-        const d = p === 0 ? outRng.range(0, 5) : outRng.range(CURIO_CFG.ritual.coverRing[0], CURIO_CFG.ritual.coverRing[1] * 0.85);
-        const potPos = host.clampPos(vec(pos.x + Math.cos(a) * d, pos.y + Math.sin(a) * d), 13, tier);
-        const pot: Doodad = {
-          pos: potPos,
-          radius: outRng.range(10.5, 13.5),
-          tier,
-          kind: coverTheme.potKind,
-          rot: outRng.range(0, Math.PI * 2),
-          curioCoverId: id,
-          curioNetId: `${id}_pot_${p}`,
-        };
-        host.doodads.push(pot);
-        auxDoodads.push(pot);
+        if (entry.kind === 'actor' && MONSTERS[entry.id]) {
+          const d = outRng.range(Math.max(14, CURIO_CFG.ritual.coverRing[0]), CURIO_CFG.ritual.coverRing[1] + 6);
+          const bPos = host.clampPos(vec(pos.x + Math.cos(a) * d, pos.y + Math.sin(a) * d), 13, tier);
+          host.spawnCurioBreakable(entry.id, lvl, bPos, tier, coverActorTag);
+        } else {
+          const kindId = (entry.kind === 'doodad' ? entry.id : 'clay_pots') as Doodad['kind'];
+          const blocks = !!doodadRuleOf(kindId).blocksMove;
+          const d = p === 0 && !blocks
+            ? outRng.range(0, 5)
+            : outRng.range(
+              blocks ? 11 : CURIO_CFG.ritual.coverRing[0],
+              CURIO_CFG.ritual.coverRing[1] * (blocks ? 1.0 : 0.85),
+            );
+          const radBand = entry.radius ?? [10.5, 13.5];
+          const rad = outRng.range(radBand[0], radBand[1]);
+          const potPos = host.clampPos(vec(pos.x + Math.cos(a) * d, pos.y + Math.sin(a) * d), rad, tier);
+          const pot: Doodad = {
+            pos: potPos,
+            radius: rad,
+            tier,
+            kind: kindId,
+            rot: outRng.range(0, Math.PI * 2),
+            curioCoverId: id,
+            curioNetId: `${id}_pot_${p}`,
+          };
+          host.doodads.push(pot);
+          auxDoodads.push(pot);
+        }
       }
     }
 
@@ -509,6 +655,7 @@ function createCurioSite(
         waveStartedAt: 0,
         braziers: [],
         bornTag: `curio_ritual:${id}`,
+        coverActorTag,
       },
     };
   }
@@ -1148,18 +1295,182 @@ function createCurioSite(
     };
   }
 
+  if (kind === 'scrying_pool') {
+    const poolDef = scryingPoolForBiome(zoneDef.biome);
+    const retried = memoState === CURIO_MEMO_STATE.SCRYING_RETRIED;
+    const spent = memoState === CURIO_MEMO_STATE.SPENT;
+    const daylit = host.radiance() >= CURIO_CFG.scrying.dayThreshold;
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: CURIO_CFG.scrying.radius,
+      tier,
+      rot: outRng.range(0, Math.PI * 2),
+      kind: spent ? poolDef.kindSpent : (daylit ? poolDef.kindDay : poolDef.kindNight),
+      curioNetId: `${id}_scrying`,
+    };
+    host.doodads.push(doodad);
+    return {
+      id, index, kind, pos: doodad.pos, tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: spent ? CURIO_MEMO_STATE.SPENT : CURIO_MEMO_STATE.UNTOUCHED,
+      dwell: 0, lastStruckAt: -Infinity,
+      scrying: {
+        poolDef,
+        state: spent ? 'spent' : 'ready',
+        retried,
+        shadeTag: `curio_mirror_shade:${id}`,
+        lastDaylit: daylit,
+      },
+    };
+  }
+
+  if (kind === 'glimmer_guide') {
+    const guideDef = glimmerGuideForBiome(zoneDef.biome);
+    const spent = memoState === CURIO_MEMO_STATE.SPENT;
+    const stoneDoodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: 13,
+      tier,
+      rot: outRng.range(0, Math.PI * 2),
+      kind: 'guide_wayside_stone',
+      curioNetId: `${id}_guide_stone`,
+    };
+    host.doodads.push(stoneDoodad);
+    auxDoodads.push(stoneDoodad);
+
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: spent ? 20 : CURIO_CFG.guide.radius,
+      tier,
+      rot: outRng.range(-Math.PI, Math.PI),
+      kind: spent ? 'guide_mote_ring' : guideDef.kindPerched,
+      curioNetId: `${id}_guide`,
+    };
+    host.doodads.push(doodad);
+    return {
+      id, index, kind, pos: doodad.pos, tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: spent ? CURIO_MEMO_STATE.SPENT : CURIO_MEMO_STATE.UNTOUCHED,
+      dwell: 0, lastStruckAt: -Infinity,
+      guide: {
+        guideDef,
+        state: spent ? 'spent' : 'perched',
+        hopIndex: 0,
+        waypoints: [],
+        moteTimer: 0,
+        stoneDoodad,
+      },
+    };
+  }
+
+  if (kind === 'wild_font_shard') {
+    const shardDef = wildFontShardForBiome(zoneDef.biome);
+    const shattersIntoCustodian = outRng.next() < CURIO_CFG.fontShard.custodianChance;
+    const shattered = memoState === 50;
+    const spent = shattered || memoState === CURIO_MEMO_STATE.SPENT;
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: CURIO_CFG.fontShard.radius,
+      tier,
+      rot: outRng.range(0, Math.PI * 2),
+      kind: shattered ? shardDef.kindShattered : spent ? shardDef.kindSpent : shardDef.kindReady,
+      curioNetId: `${id}_font_shard`,
+    };
+    host.doodads.push(doodad);
+    return {
+      id, index, kind, pos: doodad.pos, tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: spent ? CURIO_MEMO_STATE.SPENT : CURIO_MEMO_STATE.UNTOUCHED,
+      dwell: 0, lastStruckAt: -Infinity,
+      fontShard: {
+        shardDef,
+        shattersIntoCustodian,
+        shattered,
+      },
+    };
+  }
+
+  if (kind === 'geode_chime') {
+    const chimeDef = geodeChimeForBiome(zoneDef.biome);
+    const order: [number, number, number] = [0, 1, 2];
+    for (let k = 2; k > 0; k--) {
+      const j = outRng.int(0, k);
+      const tmp = order[k]!;
+      order[k] = order[j]!;
+      order[j] = tmp;
+    }
+    const baseAngle = outRng.range(0, Math.PI * 2);
+    const progress = memoState === CURIO_MEMO_STATE.SPENT
+      ? 3
+      : memoState === 49
+        ? 2
+        : memoState === 48
+          ? 1
+          : 0;
+    const spent = progress >= 3;
+    const doodad: Doodad = {
+      pos: vec(pos.x, pos.y),
+      radius: CURIO_CFG.geodeChime.radius,
+      tier,
+      rot: baseAngle,
+      kind: spent ? chimeDef.heartOpenKind : chimeDef.heartSealedKind,
+      curioNetId: `${id}_geode_heart`,
+    };
+    host.doodads.push(doodad);
+
+    const prongsList: Doodad[] = [];
+    for (let p = 0; p < 3; p++) {
+      const rank = order.indexOf(p);
+      const lit = rank < progress;
+      const ang = baseAngle + (p / 3) * Math.PI * 2;
+      const pPos = host.clampPos(
+        vec(
+          pos.x + Math.cos(ang) * CURIO_CFG.geodeChime.prongRingDist,
+          pos.y + Math.sin(ang) * CURIO_CFG.geodeChime.prongRingDist,
+        ),
+        CURIO_CFG.geodeChime.prongRadius,
+        tier,
+      );
+      const prong: Doodad = {
+        pos: pPos,
+        radius: CURIO_CFG.geodeChime.prongRadius,
+        tier,
+        rot: ang,
+        kind: geodeProngKind(chimeDef, rank, lit),
+        curioNetId: `${id}_prong_${p}`,
+        ...(spent ? {} : { curioStrikeId: id }),
+      };
+      host.doodads.push(prong);
+      auxDoodads.push(prong);
+      prongsList.push(prong);
+    }
+    const syncStart = host.time + 0.45;
+    return {
+      id, index, kind, pos: doodad.pos, tier, seed: siteSeed,
+      doodad, auxDoodads,
+      memoState: spent ? CURIO_MEMO_STATE.SPENT : progress === 2 ? 49 : progress === 1 ? 48 : CURIO_MEMO_STATE.UNTOUCHED,
+      dwell: 0, lastStruckAt: -Infinity,
+      geodeChime: {
+        chimeDef,
+        order,
+        progress,
+        pulseAt: [syncStart, syncStart, syncStart],
+        prongs: prongsList as [Doodad, Doodad, Doodad],
+      },
+    };
+  }
+
   // 'glitter_hoard'
   const outcome = outRng.next() < CURIO_CFG.glitter.scuttlerChance ? 'scuttler' : 'beetles';
-  const hoardKind = glitterHoardKindForBiome(zoneDef.biome);
+  // Independent appearance stream preserves outcome, orientation and revisit rolls.
+  const cover = rollGlitterCover(zoneDef.biome, deriveCurioOutcomeRng(siteSeed, 0x9d731b));
   const spent = memoState === CURIO_MEMO_STATE.SPENT;
   const doodad: Doodad = {
     pos: vec(pos.x, pos.y),
     radius: CURIO_CFG.glitter.radius,
     tier,
     rot: outRng.range(0, Math.PI * 2),
-    kind: spent
-      ? (hoardKind === 'glitter_hoard_log' ? 'debris_splinters' : 'debris_rubble')
-      : hoardKind,
+    kind: spent ? cover.remains : cover.kind,
     curioNetId: `${id}_glitter`,
     ...(spent ? {} : { curioCoverId: id }),
   };
@@ -1293,6 +1604,24 @@ export function persistedCurioMemoState(site: FieldCurioSite): number {
     if (site.smuggler.rigged && site.smuggler.state === 'disarmed') return CURIO_MEMO_STATE.UNCOVERED;
     return CURIO_MEMO_STATE.UNTOUCHED;
   }
+  if (site.kind === 'scrying_pool' && site.scrying) {
+    if (site.scrying.state === 'spent') return CURIO_MEMO_STATE.SPENT;
+    if (site.scrying.state === 'active_shade' || site.scrying.retried) return CURIO_MEMO_STATE.SCRYING_RETRIED;
+    return CURIO_MEMO_STATE.UNTOUCHED;
+  }
+  if (site.kind === 'glimmer_guide' && site.guide) {
+    return site.guide.state === 'spent' ? CURIO_MEMO_STATE.SPENT : CURIO_MEMO_STATE.UNTOUCHED;
+  }
+  if (site.kind === 'wild_font_shard' && site.fontShard) {
+    if (site.fontShard.shattered) return 50;
+    return site.memoState === CURIO_MEMO_STATE.SPENT ? CURIO_MEMO_STATE.SPENT : CURIO_MEMO_STATE.UNTOUCHED;
+  }
+  if (site.kind === 'geode_chime' && site.geodeChime) {
+    if (site.geodeChime.progress >= 3) return CURIO_MEMO_STATE.SPENT;
+    if (site.geodeChime.progress === 2) return 49;
+    if (site.geodeChime.progress === 1) return 48;
+    return CURIO_MEMO_STATE.UNTOUCHED;
+  }
   return site.memoState;
 }
 
@@ -1362,27 +1691,28 @@ export function onCurioBrittlePopped(host: ZoneActivitiesHost, popped: Doodad, s
   }
 
   if (site.kind === 'ritual_altar' && site.memoState === CURIO_MEMO_STATE.UNTOUCHED) {
-    const remaining = site.auxDoodads.filter(d => !d.gone && host.doodads.includes(d));
-    if (remaining.length <= CURIO_CFG.ritual.unveilAtRemaining) {
-      for (const rem of remaining) {
-        rem.gone = true;
-        const idx = host.doodads.indexOf(rem);
-        if (idx >= 0) host.doodads.splice(idx, 1);
-      }
-      site.auxDoodads = [];
-      site.memoState = CURIO_MEMO_STATE.UNCOVERED;
-      site.doodad.kind = 'ritual_plinth_ready';
-      host.markDoodadsChanged();
-      pushFlash(host, {
-        fx: worldMoment('plinthUncovered'),
-        pos: vec(site.pos.x, site.pos.y),
-        radius: 48,
-        color: '#e88a4e',
-        life: 0.42,
-        maxLife: 0.42,
-        recoveryCueTier: site.tier,
-      });
-    }
+    evaluateRitualAltarCover(host, site);
+  }
+}
+
+function evaluateRitualAltarCover(host: ZoneActivitiesHost, site: FieldCurioSite, justKilled?: Actor): void {
+  if (site.kind !== 'ritual_altar' || !site.ritual || site.memoState !== CURIO_MEMO_STATE.UNTOUCHED) return;
+  const remDoodads = site.auxDoodads.filter(d => !d.gone && host.doodads.includes(d));
+  const remActors = host.actors.filter(a => a !== justKilled && !a.dead && a.tag === site.ritual!.coverActorTag);
+  if (remDoodads.length + remActors.length <= CURIO_CFG.ritual.unveilAtRemaining) {
+    site.auxDoodads = [];
+    site.memoState = CURIO_MEMO_STATE.UNCOVERED;
+    site.doodad.kind = 'ritual_plinth_ready';
+    host.markDoodadsChanged(site.doodad);
+    pushFlash(host, {
+      fx: worldMoment('plinthUncovered'),
+      pos: vec(site.pos.x, site.pos.y),
+      radius: 48,
+      color: '#e88a4e',
+      life: 0.42,
+      maxLife: 0.42,
+      recoveryCueTier: site.tier,
+    });
   }
 }
 
@@ -1399,6 +1729,18 @@ export function onCurioDoodadStruck(
   if (!sid || d.gone) return;
   const site = host.fieldCurios.find(s => s.id === sid);
   if (!site || site.memoState === CURIO_MEMO_STATE.SPENT) return;
+
+  // Player-sovereignty gate: stray hostile strikes/arrows may trigger physical hazards
+  // (Volatile Casks & Chocked Deadfalls), never player riddles, chargers, or wagers!
+  const strikeOwner = resolveCreditOwner(striker);
+  if (
+    striker != null
+    && strikeOwner?.team !== 'player'
+    && site.kind !== 'volatile_cask'
+    && site.kind !== 'chocked_deadfall'
+  ) {
+    return;
+  }
 
   if (site.kind === 'ossuary_casket' && site.casket) {
     const heavy = forceHeavy || (striker ? isHeavyCasketSmash(striker.effectiveWeight(), false) : false);
@@ -1422,12 +1764,14 @@ export function onCurioDoodadStruck(
       return;
     }
 
+    host.emitCurioSurfaceBreak(site.doodad, 'iron', striker, originPos ?? striker?.pos);
     site.doodad.kind = 'casket_open';
     site.doodad.curioStrikeId = undefined;
     site.memoState = CURIO_MEMO_STATE.SPENT;
     host.markDoodadsChanged(site.doodad);
 
     const rng = deriveCurioOutcomeRng(site.seed, 0x55c21d);
+    host.spillCurioCorpses(site.pos, site.tier, 'skeleton_warrior', 1, rng);
     if (site.casket.outcome === 'hoard') {
       dropCurioSpoils(host, site.pos, site.tier, site.seed, {
         potencyBonus: 0.55,
@@ -1475,13 +1819,14 @@ export function onCurioDoodadStruck(
       ? CURIO_CFG.waystone.maxHits
       : Math.min(CURIO_CFG.waystone.maxHits, site.waystone.wear + 1);
 
+    const broken = site.waystone.wear >= CURIO_CFG.waystone.maxHits;
     pushFlash(host, {
-      fx: worldMoment(site.waystone.wear >= CURIO_CFG.waystone.maxHits ? 'waystoneShatters' : 'waystoneChip'),
+      fx: worldMoment(broken ? (sealDef.breakCues?.release ?? 'waystoneShatters') : (sealDef.breakCues?.chip ?? 'waystoneChip')),
       pos: vec(site.pos.x, site.pos.y),
-      radius: site.waystone.wear >= CURIO_CFG.waystone.maxHits ? 64 : 28,
-      color: countered ? sealDef.coreColor : sealDef.shellColor,
-      life: site.waystone.wear >= CURIO_CFG.waystone.maxHits ? 0.45 : 0.24,
-      maxLife: site.waystone.wear >= CURIO_CFG.waystone.maxHits ? 0.45 : 0.24,
+      radius: broken ? 64 : 28,
+      color: broken ? (sealDef.breakCues?.releaseColor ?? sealDef.shellColor) : sealDef.shellColor,
+      life: broken ? 0.45 : 0.24,
+      maxLife: broken ? 0.45 : 0.24,
       recoveryCueTier: site.tier,
     });
 
@@ -1491,6 +1836,12 @@ export function onCurioDoodadStruck(
       return;
     }
 
+    const sealMat = sealDef.seal === 'briar' ? 'verdure'
+      : sealDef.seal === 'rime' ? 'ice'
+        : sealDef.seal === 'bonewax' ? 'bone'
+          : sealDef.seal === 'lattice' ? 'crystal'
+            : 'stone';
+    host.emitCurioSurfaceBreak(site.doodad, sealMat, striker, originPos ?? striker?.pos);
     site.doodad.kind = sealDef.unsealedKind;
     site.doodad.curioStrikeId = undefined;
     site.memoState = CURIO_MEMO_STATE.SPENT;
@@ -1570,6 +1921,7 @@ export function onCurioDoodadStruck(
       return;
     }
 
+    host.emitCurioSurfaceBreak(site.doodad, 'iron', striker, originPos ?? striker?.pos);
     site.doodad.kind = 'iron_cage_open';
     site.doodad.curioStrikeId = undefined;
     site.memoState = CURIO_MEMO_STATE.SPENT;
@@ -1822,6 +2174,12 @@ export function onCurioDoodadStruck(
     }
     return;
   }
+
+  // Category VI #22: 3-Spire Geode Chimes (whack slow -> medium -> fast on the stride!)
+  if (site.kind === 'geode_chime' && site.geodeChime && site.geodeChime.progress < 3) {
+    strikeGeodeChimeProng(host, site, d, striker, originPos);
+    return;
+  }
 }
 
 export function actorNeedsBrew(actor: Actor, brewDef: AlchemistBrewDef): boolean {
@@ -1973,10 +2331,13 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
     if (site.kind === 'shallow_grave' && site.grave && site.memoState < CURIO_MEMO_STATE.SPENT) {
       if (!site.grave.crowsFlushed) {
         const approached = hands.some(
-          h => sameStory(h, site.doodad) && dist(h.pos, site.pos) <= CURIO_CFG.grave.crowFlushRadius,
+          h => sameStory(h, site.doodad)
+            && dist(h.pos, site.pos) <= CURIO_CFG.grave.crowFlushRadius
+            && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
         );
         if (approached) {
           site.grave.crowsFlushed = true;
+          site.doodad.kind = 'scavenger_grave';
           site.memoState = CURIO_MEMO_STATE.UNCOVERED;
           for (const crow of site.auxDoodads) {
             crow.gone = true;
@@ -2018,6 +2379,8 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
               gemChance: 0.25,
               orbs: 1,
             });
+            const gRng = deriveCurioOutcomeRng(site.seed, 0x77b21a);
+            host.spillCurioCorpses(site.pos, site.tier, 'zombie', gRng.int(1, 2), gRng);
             if (site.grave.ambush) {
               const undeadId = host.zone.level >= 6 ? 'skeleton_warrior' : 'zombie';
               host.spawnCurioMonster(undeadId, Math.max(1, host.zone.level), site.pos, site.tier, 'groundRising');
@@ -2344,6 +2707,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
           if (dist(a.pos, site.pos) > CURIO_CFG.hearth.warmRadius + a.radius) continue;
 
           a.applyStatus('hearthglow', 0, 1.5, 'Wayfarer Hearth');
+          host.relieveActorSurvival(a, { lightGain: 18 * dt });
           for (let si = a.statuses.length - 1; si >= 0; si--) {
             const st = a.statuses[si];
             if (st.id === 'chill' || st.id === 'frozen' || st.id === 'poison' || st.id === 'bleed') {
@@ -2534,11 +2898,17 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
       const cf = site.coffer;
       if (cf.state === 'dormant') {
         const spotted = hands.some(
-          h => sameStory(h, site.doodad) && dist(h.pos, site.pos) <= CURIO_CFG.coffer.wakeRadius,
+          h => sameStory(h, site.doodad)
+            && dist(h.pos, site.pos) <= CURIO_CFG.coffer.wakeRadius
+            && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
         );
         if (spotted) {
           cf.woken = true;
           cf.state = 'sinking';
+          if(site.doodad.kind !== cf.theme.stageKinds[0] && !cf.retried){
+            site.doodad.kind = cf.theme.stageKinds[0];
+            host.markDoodadsChanged(site.doodad);
+          }
           const gRng = deriveCurioOutcomeRng(site.seed, 0x71cc42);
           const guards = gRng.int(CURIO_CFG.coffer.guardCount[0], CURIO_CFG.coffer.guardCount[1]);
           const lvl = Math.max(1, host.zone.level);
@@ -2643,6 +3013,7 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
             ? (host.actors.find(a => a.id === unit.igniterId) ?? null)
             : null;
           for (const otherSite of host.fieldCurios) {
+            if (otherSite.kind === 'geode_chime') continue;
             const cands = otherSite.kind === 'volatile_cask' && otherSite.cask
               ? otherSite.cask.units.map(u => u.doodad)
               : [otherSite.doodad, ...otherSite.auxDoodads];
@@ -2802,6 +3173,9 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
               maxLife: 0.42,
               recoveryCueTier: site.tier,
             });
+          } else {
+            const corpseId = faDef.echoPool.find(id => !!MONSTERS[id]) ?? 'skeleton_warrior';
+            host.spillCurioCorpses(site.pos, site.tier, corpseId, 1, fRng);
           }
         }
       } else {
@@ -2814,7 +3188,9 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
       const cv = site.caravan;
       if (cv.state === 'dormant') {
         const spotted = hands.some(
-          h => sameStory(h, site.doodad) && dist(h.pos, site.pos) <= CURIO_CFG.caravan.wakeRadius,
+          h => sameStory(h, site.doodad)
+            && dist(h.pos, site.pos) <= CURIO_CFG.caravan.wakeRadius
+            && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
         );
         if (spotted) {
           cv.state = 'active';
@@ -2955,6 +3331,375 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
         }
       } else {
         site.dwell = Math.max(0, site.dwell - dt * 1.5);
+      }
+    }
+
+    // 8g. Category VI #19: Sky-Reflecting Scrying Pools (Day vs. Night Radiance Dualism!)
+    if (site.kind === 'scrying_pool' && site.scrying && site.scrying.state !== 'spent') {
+      const sc = site.scrying;
+      if (sc.state === 'ready') {
+        const daylit = host.radiance() >= CURIO_CFG.scrying.dayThreshold;
+        if (sc.lastDaylit !== daylit) {
+          sc.lastDaylit = daylit;
+          site.dwell = 0;
+          site.doodad.kind = daylit ? sc.poolDef.kindDay : sc.poolDef.kindNight;
+          host.markDoodadsChanged(site.doodad);
+        }
+
+        const seer = hands.find(
+          h => isActorIdleForDwell(h)
+            && sameStory(h, site.doodad)
+            && dist(h.pos, site.pos) <= CURIO_CFG.scrying.dwellRadius + h.radius
+            && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+        );
+        if (seer) {
+          site.dwell += dt;
+          if (site.dwell >= CURIO_CFG.scrying.dwellSec) {
+            site.dwell = 0;
+            if (daylit) {
+              // Daylight: Radiant Clarity blessing + Life/Mana wash across nearby allies!
+              sc.state = 'spent';
+              site.memoState = CURIO_MEMO_STATE.SPENT;
+              site.doodad.kind = sc.poolDef.kindSpent;
+              host.markDoodadsChanged(site.doodad);
+
+              for (const a of host.actors) {
+                if (a.dead || a.downed || a.team !== 'player' || !sameStory(a, site.doodad)) continue;
+                if (dist(a.pos, site.pos) > CURIO_CFG.scrying.clarityRadius + a.radius) continue;
+                const durScale = clamp(a.sheet.get('effectDuration'), 0.5, 2.5);
+                host.applyRestore(a, { resource: 'life', amount: a.maxLife() * CURIO_CFG.scrying.restoreLifeFrac });
+                host.applyRestore(a, { resource: 'mana', amount: a.availableMaxMana() * CURIO_CFG.scrying.restoreManaFrac });
+                host.relieveActorSurvival(a, {
+                  douseBurn: true,
+                  scorchDrop: 3.0,
+                  lightGain: 100,
+                  soulRefill: true,
+                });
+                a.addBuff({
+                  type: 'buff',
+                  id: 'curio_scrying_clarity',
+                  label: 'Radiant Clarity',
+                  duration: CURIO_CFG.scrying.clarityDurationSec * durScale,
+                  mods: [
+                    mod('critChance', 'flat', 0.06),
+                    mod('castSpeed', 'increased', 0.18),
+                    mod('attackSpeed', 'increased', 0.18),
+                    mod('survivalEase_light', 'flat', 0.25),
+                    mod('insight', 'increased', 0.25),
+                  ],
+                  buffLook: { subject: 'sun', pose: 'crown', color: sc.poolDef.dayColor },
+                });
+                const arc = restorationCueFlash(
+                  site.pos,
+                  a,
+                  { profile: 'restoration', color: sc.poolDef.dayColor },
+                  site.tier,
+                );
+                if (arc) pushFlash(host, arc as unknown as Record<string, unknown>);
+              }
+              pushFlash(host, {
+                fx: worldMoment('shrineBlessing'),
+                pos: vec(site.pos.x, site.pos.y),
+                radius: 74,
+                color: sc.poolDef.dayColor,
+                life: 0.45,
+                maxLife: 0.45,
+                recoveryCueTier: site.tier,
+              });
+              host.withSpoilStory(site.tier, () => {
+                host.shedOrb('life', site.pos, { scatter: 18, tier: site.tier });
+                host.shedOrb('mana', site.pos, { scatter: 18, tier: site.tier });
+              });
+            } else {
+              // Dusk / Night / Dark Storm: Starlight ripples shatter & pull a Mirror-Shade from the basin!
+              sc.state = 'active_shade';
+              site.doodad.kind = sc.poolDef.kindRippled;
+              host.markDoodadsChanged(site.doodad);
+
+              const lvl = Math.max(1, host.zone.level);
+              const shadeId = MONSTERS.quicksilver_shade ? 'quicksilver_shade'
+                : MONSTERS.mirrorkin_reflection ? 'mirrorkin_reflection'
+                : 'blade_wraith';
+              const shadePos = host.clampPos(vec(site.pos.x + 18, site.pos.y - 12), 13, site.tier);
+              const shade = host.spawnCurioMonster(
+                shadeId,
+                lvl,
+                shadePos,
+                site.tier,
+                'groundRising',
+                'rare',
+                sc.shadeTag,
+                !!sc.retried,
+              );
+              if (shade) {
+                shade.name = 'Mirror-Shade';
+                shade.aiAwakened = true;
+              }
+              const echoId = MONSTERS.mirrorkin_reflection ? 'mirrorkin_reflection' : 'lumen_wisp';
+              if (lvl >= 3 && MONSTERS[echoId]) {
+                const ePos = host.clampPos(vec(site.pos.x - 22, site.pos.y + 16), 12, site.tier);
+                const echo = host.spawnCurioMonster(
+                  echoId,
+                  lvl,
+                  ePos,
+                  site.tier,
+                  'groundRising',
+                  undefined,
+                  sc.shadeTag,
+                  !!sc.retried,
+                );
+                if (echo) echo.aiAwakened = true;
+              }
+
+              pushFlash(host, {
+                fx: worldMoment('abyssBreach'),
+                pos: vec(site.pos.x, site.pos.y),
+                radius: 72,
+                color: sc.poolDef.nightColor,
+                life: 0.46,
+                maxLife: 0.46,
+                recoveryCueTier: site.tier,
+              });
+              host.alertEnemiesNear(site.pos, 220, site.tier);
+            }
+          }
+        } else {
+          site.dwell = Math.max(0, site.dwell - dt * 1.5);
+        }
+      } else if (sc.state === 'active_shade') {
+        evaluateScryingPool(host, site);
+      }
+    }
+
+    // 8h. Category VI #20: Glimmer-Foxes, Lantern-Moths & Starlight Owlets ("Follow Me" Guides!)
+    if (site.kind === 'glimmer_guide' && site.guide && site.guide.state !== 'spent') {
+      const gg = site.guide;
+      if (gg.state === 'perched' || gg.state === 'waiting') {
+        const follower = hands.find(
+          h => sameStory(h, site.doodad)
+            && dist(h.pos, site.doodad.pos) <= CURIO_CFG.guide.approachRadius + h.radius
+            && host.dwellReachable(h.pos, site.doodad.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+        );
+        if (follower) {
+          if (gg.waypoints.length === 0) {
+            resolveGlimmerGuideWaypoints(host, site);
+          }
+          if (gg.hopIndex >= gg.waypoints.length) {
+            completeGlimmerGuide(host, site);
+          } else {
+            gg.hopIndex++;
+            gg.state = 'hopping';
+            gg.moteTimer = 0;
+            const dest = gg.waypoints[gg.hopIndex - 1]!;
+            site.doodad.rot = Math.atan2(dest.y - site.doodad.pos.y, dest.x - site.doodad.pos.x);
+            site.doodad.kind = gg.guideDef.kindBound;
+            host.markDoodadsChanged(site.doodad);
+            pushFlash(host, {
+              fx: worldMoment('puzzleBeat'),
+              pos: vec(site.doodad.pos.x, site.doodad.pos.y),
+              radius: 28,
+              color: gg.guideDef.glowColor,
+              life: 0.28,
+              maxLife: 0.28,
+              recoveryCueTier: site.tier,
+            });
+          }
+        }
+      } else if (gg.state === 'hopping') {
+        const dest = gg.waypoints[gg.hopIndex - 1];
+        if (!dest) {
+          completeGlimmerGuide(host, site);
+        } else {
+          const dx = dest.x - site.doodad.pos.x;
+          const dy = dest.y - site.doodad.pos.y;
+          const rem = Math.hypot(dx, dy);
+          const step = CURIO_CFG.guide.hopSpeed * dt;
+          gg.moteTimer += dt;
+          if (gg.moteTimer >= CURIO_CFG.guide.moteTrailInterval) {
+            gg.moteTimer = 0;
+            pushFlash(host, {
+              fx: worldMoment('wellSurface'),
+              pos: vec(site.doodad.pos.x, site.doodad.pos.y),
+              radius: 14,
+              color: gg.guideDef.glowColor,
+              life: 0.24,
+              maxLife: 0.24,
+              recoveryCueTier: site.tier,
+            });
+          }
+
+          if (rem <= step + 2) {
+            site.doodad.pos.x = dest.x;
+            site.doodad.pos.y = dest.y;
+            site.pos = site.doodad.pos;
+            if (gg.hopIndex >= gg.waypoints.length) {
+              // At final destination: if a follower is already right alongside, bow & gift immediately;
+              // otherwise glance back and wait for them to catch up!
+              const rightHere = hands.some(
+                h => sameStory(h, site.doodad)
+                  && dist(h.pos, site.doodad.pos) <= 92 + h.radius
+                  && host.dwellReachable(h.pos, site.doodad.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+              );
+              if (rightHere) {
+                completeGlimmerGuide(host, site);
+              } else {
+                gg.state = 'waiting';
+                const nearestHero = hands.find(h => sameStory(h, site.doodad)) ?? hands[0];
+                if (nearestHero) {
+                  site.doodad.rot = Math.atan2(
+                    nearestHero.pos.y - site.doodad.pos.y,
+                    nearestHero.pos.x - site.doodad.pos.x,
+                  );
+                }
+                site.doodad.kind = gg.guideDef.kindWait;
+                host.markDoodadsChanged(site.doodad);
+              }
+            } else {
+              // Glance back toward the player with a beckoning chime!
+              gg.state = 'waiting';
+              const nearestHero = hands.find(h => sameStory(h, site.doodad)) ?? hands[0];
+              if (nearestHero) {
+                site.doodad.rot = Math.atan2(
+                  nearestHero.pos.y - site.doodad.pos.y,
+                  nearestHero.pos.x - site.doodad.pos.x,
+                );
+              }
+              site.doodad.kind = gg.guideDef.kindWait;
+              host.markDoodadsChanged(site.doodad);
+              pushFlash(host, {
+                fx: worldMoment('puzzleListen'),
+                pos: vec(site.doodad.pos.x, site.doodad.pos.y),
+                radius: 24,
+                color: gg.guideDef.glowColor,
+                life: 0.26,
+                maxLife: 0.26,
+                recoveryCueTier: site.tier,
+              });
+            }
+          } else {
+            site.doodad.pos.x += (dx / rem) * step;
+            site.doodad.pos.y += (dy / rem) * step;
+            site.doodad.rot = Math.atan2(dy, dx);
+            site.pos = site.doodad.pos;
+          }
+        }
+      }
+    }
+
+    // 8i. Category VI #21: Wild Font Shards (Field Memory Transmuter!)
+    if (site.kind === 'wild_font_shard' && site.fontShard && site.memoState < CURIO_MEMO_STATE.SPENT) {
+      const fs = site.fontShard;
+      const channeler = hands.find(
+        h => isActorIdleForDwell(h)
+          && sameStory(h, site.doodad)
+          && dist(h.pos, site.pos) <= CURIO_CFG.fontShard.dwellRadius + h.radius
+          && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+      );
+      if (channeler) {
+        site.dwell += dt;
+        if (site.dwell >= CURIO_CFG.fontShard.dwellSec) {
+          site.dwell = 0;
+          site.memoState = CURIO_MEMO_STATE.SPENT;
+          const fRng = deriveCurioOutcomeRng(site.seed, 0x59e1c4);
+          host.transmuteActorMemory(channeler, fRng, site.pos, site.tier);
+
+          const arc = restorationCueFlash(
+            site.pos,
+            channeler,
+            { profile: 'restoration', color: fs.shardDef.coreColor },
+            site.tier,
+          );
+          if (arc) pushFlash(host, arc as unknown as Record<string, unknown>);
+
+          host.withSpoilStory(site.tier, () => {
+            if (!host.spoilsSealed()) {
+              host.dropEssenceAt(site.pos, 'glimmering', 1);
+            }
+            host.shedOrb('mana', site.pos, { scatter: 18, tier: site.tier });
+            host.shedOrb('life', site.pos, { scatter: 18, tier: site.tier });
+          });
+
+          if (fs.shattersIntoCustodian) {
+            fs.shattered = true;
+            host.emitCurioSurfaceBreak(site.doodad, 'crystal', channeler, channeler.pos);
+            site.doodad.kind = fs.shardDef.kindShattered;
+            host.markDoodadsChanged(site.doodad);
+
+            const lvl = Math.max(1, host.zone.level);
+            const custId = MONSTERS.awakened_custodian ? 'awakened_custodian'
+              : MONSTERS.abyssal_seer ? 'abyssal_seer'
+              : 'stone_golem';
+            const cPos = host.clampPos(vec(site.pos.x + 24, site.pos.y - 16), 14, site.tier);
+            const custodian = host.spawnCurioMonster(
+              custId,
+              lvl,
+              cPos,
+              site.tier,
+              'groundRising',
+              lvl >= 6 ? 'rare' : 'magic',
+            );
+            if (custodian) {
+              custodian.name = 'Void-Touched Custodian';
+              custodian.aiAwakened = true;
+            }
+            pushFlash(host, {
+              fx: worldMoment('seamShattered'),
+              pos: vec(site.pos.x, site.pos.y),
+              radius: 78,
+              color: fs.shardDef.crystalColor,
+              life: 0.48,
+              maxLife: 0.48,
+              recoveryCueTier: site.tier,
+            });
+            host.alertEnemiesNear(site.pos, 220, site.tier);
+          } else {
+            site.doodad.kind = fs.shardDef.kindSpent;
+            host.markDoodadsChanged(site.doodad);
+            pushFlash(host, {
+              fx: worldMoment('seamDrained'),
+              pos: vec(site.pos.x, site.pos.y),
+              radius: 64,
+              color: fs.shardDef.coreColor,
+              life: 0.42,
+              maxLife: 0.42,
+              recoveryCueTier: site.tier,
+            });
+          }
+        }
+      } else {
+        site.dwell = Math.max(0, site.dwell - dt * 1.5);
+      }
+    }
+
+    // 8j. Category VI #22: 3-Spire Geode Chimes (Synchronized Slow / Med / Fast Tempo Pulses!)
+    if (site.kind === 'geode_chime' && site.geodeChime && site.geodeChime.progress < 3) {
+      const gc = site.geodeChime;
+      const inEarshot = hands.some(
+        h => sameStory(h, site.doodad) && dist(h.pos, site.pos) <= CURIO_CFG.geodeChime.earshot,
+      );
+      if (!inEarshot) {
+        // Hold phase alignment while out of earshot (the puzzles.ts tempo law!)
+        gc.pulseAt[0] += dt;
+        gc.pulseAt[1] += dt;
+        gc.pulseAt[2] += dt;
+      } else {
+        for (let p = 0; p < 3; p++) {
+          if (host.time < gc.pulseAt[p]!) continue;
+          const rank = gc.order.indexOf(p);
+          const period = CURIO_CFG.geodeChime.periods[rank] ?? 1.0;
+          gc.pulseAt[p] = host.time + period;
+          if (rank < gc.progress) continue; // settled spires hold steady crystal glow
+          const prong = gc.prongs[p]!;
+          pushFlash(host, {
+            fx: worldMoment('tempoBeat'),
+            pos: vec(prong.pos.x, prong.pos.y),
+            radius: prong.radius + 14 + (2 - rank) * 3,
+            color: gc.chimeDef.glowColor,
+            life: 0.22,
+            maxLife: 0.22,
+            recoveryCueTier: site.tier,
+          });
+        }
       }
     }
   }
@@ -3152,6 +3897,32 @@ export function curioDwellTargets(host: ZoneActivitiesHost): { pos: Vec2; frac: 
           kind: 'curio:smuggler_camp',
         });
       }
+    } else if (site.kind === 'scrying_pool' && site.scrying && site.scrying.state === 'ready') {
+      const inRange = hands.some(
+        h => sameStory(h, site.doodad)
+          && dist(h.pos, site.pos) <= CURIO_CFG.scrying.dwellRadius + h.radius
+          && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+      );
+      if (inRange) {
+        out.push({
+          pos: site.pos,
+          frac: clamp(site.dwell / CURIO_CFG.scrying.dwellSec, 0, 1),
+          kind: 'curio:scrying_pool',
+        });
+      }
+    } else if (site.kind === 'wild_font_shard' && site.fontShard && site.memoState < CURIO_MEMO_STATE.SPENT) {
+      const inRange = hands.some(
+        h => sameStory(h, site.doodad)
+          && dist(h.pos, site.pos) <= CURIO_CFG.fontShard.dwellRadius + h.radius
+          && host.dwellReachable(h.pos, site.pos, 'sight', { from: h.tier ?? 0, to: site.tier }),
+      );
+      if (inRange) {
+        out.push({
+          pos: site.pos,
+          frac: clamp(site.dwell / CURIO_CFG.fontShard.dwellSec, 0, 1),
+          kind: 'curio:wild_font_shard',
+        });
+      }
     }
   }
   return out;
@@ -3308,11 +4079,20 @@ export function onTreasureCritterKilled(host: ZoneActivitiesHost, victim: Actor)
     for (const site of host.fieldCurios) {
       if (site.kind === 'cornered_caravan' && site.caravan?.state === 'active' && victim.tag === site.caravan.raiderTag) {
         evaluateCorneredCaravan(host, site, false, victim);
+      } else if (site.kind === 'scrying_pool' && site.scrying?.state === 'active_shade' && victim.tag === site.scrying.shadeTag) {
+        evaluateScryingPool(host, site, victim);
+      } else if (
+        site.kind === 'ritual_altar'
+        && site.memoState === CURIO_MEMO_STATE.UNTOUCHED
+        && site.ritual
+        && victim.tag === site.ritual.coverActorTag
+      ) {
+        evaluateRitualAltarCover(host, site, victim);
       }
     }
   }
 
-  if (victim.team === 'enemy' && !victim.noBounty && !victim.isMinion()) {
+  if (victim.team === 'enemy' && !victim.passive && !victim.noBounty && !victim.isMinion()) {
     let nearestMaw: FieldCurioSite | null = null;
     let nearestMawDist = Infinity;
     for (const site of host.fieldCurios) {
@@ -3383,6 +4163,18 @@ function detonateVolatileCaskUnit(
   const center = vec(unit.doodad.pos.x, unit.doodad.pos.y);
   const blastR = CURIO_CFG.cask.blastRadius;
 
+  const igniter = unit.igniterId !== undefined
+    ? (host.actors.find(a => a.id === unit.igniterId) ?? null)
+    : null;
+  const caskMat = caskDef.id === 'arc_cell'
+    ? 'crystal'
+    : caskDef.id === 'magma_pod'
+      ? 'stone'
+      : caskDef.id === 'spore_bladder' || caskDef.id === 'bile_cyst'
+        ? 'pod'
+        : 'wood';
+  host.emitCurioSurfaceBreak(unit.doodad, caskMat, igniter, center);
+
   unit.state = 'spent';
   unit.vel = vec(0, 0);
   unit.doodad.kind = caskDef.kindSpent;
@@ -3394,10 +4186,6 @@ function detonateVolatileCaskUnit(
     unit.ringDoodad = undefined;
   }
   host.markDoodadsChanged();
-
-  const igniter = unit.igniterId !== undefined
-    ? (host.actors.find(a => a.id === unit.igniterId) ?? null)
-    : null;
   const lvl = Math.max(1, host.zone.level);
   const baseBlast = 36 + lvl * 10.5;
   const statusDps = baselineStatusDps(caskDef.statusId as 'burn', lvl) * 1.65;
@@ -3493,7 +4281,7 @@ function detonateVolatileCaskUnit(
           primeVolatileCaskUnit(host, other, sibling, CURIO_CFG.cask.chainFuseSec);
         }
       }
-    } else if (other.memoState !== CURIO_MEMO_STATE.SPENT) {
+    } else if (other.memoState !== CURIO_MEMO_STATE.SPENT && other.kind !== 'geode_chime') {
       const strikeables = [other.doodad, ...other.auxDoodads];
       for (const sd of strikeables) {
         if (sd.gone || !sd.curioStrikeId) continue;
@@ -3592,6 +4380,7 @@ function springChockedDeadfall(
   site.doodad.kind = df.dfDef.spentKind;
   site.doodad.curioStrikeId = undefined;
 
+  const releaseAt = df.chockDoodad?.pos ?? df.from;
   if (df.chockDoodad && !df.chockDoodad.gone) {
     df.chockDoodad.gone = true;
     const cIdx = host.doodads.indexOf(df.chockDoodad);
@@ -3601,8 +4390,8 @@ function springChockedDeadfall(
   host.markDoodadsChanged();
 
   pushFlash(host, {
-    fx: worldMoment('deadfallLoosed'),
-    pos: vec(df.from.x, df.from.y),
+    fx: worldMoment(df.dfDef.releaseCue),
+    pos: vec(releaseAt.x, releaseAt.y),
     radius: 48,
     color: df.dfDef.accentColor,
     life: 0.36,
@@ -3633,7 +4422,7 @@ function springChockedDeadfall(
     : 26;
   const hitElem: DamageType = df.dfDef.id === 'slag_ladle' ? 'fire' : 'physical';
   for (const other of host.fieldCurios) {
-    if (other === site || !sameStory(other.doodad, site.doodad)) continue;
+    if (other === site || other.kind === 'geode_chime' || !sameStory(other.doodad, site.doodad)) continue;
     const targets = other.kind === 'volatile_cask' && other.cask
       ? other.cask.units.map(u => u.doodad)
       : [other.doodad, ...other.auxDoodads];
@@ -3880,6 +4669,7 @@ function disarmSmugglerCamp(host: ZoneActivitiesHost, site: FieldCurioSite): voi
   const sm = site.smuggler;
   if (!sm || sm.state !== 'ready') return;
   sm.state = 'disarmed';
+  site.doodad.kind = 'smuggler_stash_ready';
   site.memoState = CURIO_MEMO_STATE.UNCOVERED;
   if (sm.pegDoodad) {
     sm.pegDoodad.gone = false;
@@ -3963,5 +4753,510 @@ function springSmugglerCamp(host: ZoneActivitiesHost, site: FieldCurioSite, vict
   dropCurioSpoils(host, site.pos, site.tier, site.seed ^ 0x33e2, {
     potencyBonus: 0.2,
     orbs: 1,
+  });
+}
+
+// ===========================================================================
+// 5. CATEGORY VI HELPERS: SCRYING POOLS, GLIMMER GUIDES & GEODE CHIMES
+// ===========================================================================
+
+function rollScryingJewelry(
+  ilvl: number,
+  potency: number,
+  rng: Rng,
+  guaranteedRarity: ItemRarity,
+  account?: Account,
+): ItemInstance | null {
+  const candidates = Object.values(ITEM_BASES).filter(
+    b => b.dropWeight > 0
+      && isCarriableCategory(b.category)
+      && (b.category === 'ring' || b.category === 'amulet')
+      && (b.minIlvl === undefined || ilvl >= b.minIlvl),
+  );
+  let chosenBaseId: string | undefined;
+  if (candidates.length > 0) {
+    let total = 0;
+    for (const b of candidates) total += b.dropWeight;
+    let pick = rng.next() * total;
+    for (const b of candidates) {
+      pick -= b.dropWeight;
+      if (pick <= 0) {
+        chosenBaseId = b.id;
+        break;
+      }
+    }
+    chosenBaseId ??= candidates[candidates.length - 1]?.id;
+  }
+  return rollItem({
+    ilvl,
+    ...(chosenBaseId ? { baseId: chosenBaseId } : {}),
+    rarityWeights: guaranteedRarity === 'rare'
+      ? { rare: 0.94, unique: 0.06 }
+      : { magic: 0.55, rare: 0.43, unique: 0.02 },
+    ...(potency > 0 ? { potency } : {}),
+    ...(account ? { account } : {}),
+    rng: () => rng.next(),
+  });
+}
+
+function evaluateScryingPool(
+  host: ZoneActivitiesHost,
+  site: FieldCurioSite,
+  dyingShade?: Actor,
+): void {
+  const sc = site.scrying;
+  if (!sc || sc.state !== 'active_shade') return;
+
+  let liveShades = 0;
+  for (const a of host.actors) {
+    if (a.dead || a === dyingShade || a.life <= 0 || a.team !== 'enemy') continue;
+    if (a.tag === sc.shadeTag) liveShades++;
+  }
+  if (liveShades > 0) return;
+
+  sc.state = 'spent';
+  site.memoState = CURIO_MEMO_STATE.SPENT;
+  site.doodad.kind = sc.poolDef.kindSpent;
+  host.markDoodadsChanged(site.doodad);
+
+  pushFlash(host, {
+    fx: worldMoment('shrineBlessing'),
+    pos: vec(site.pos.x, site.pos.y),
+    radius: 82,
+    color: sc.poolDef.nightColor,
+    life: 0.5,
+    maxLife: 0.5,
+    recoveryCueTier: site.tier,
+  });
+
+  const jRng = deriveCurioOutcomeRng(site.seed, 0x91a7e2);
+  const ilvl = Math.max(1, host.zone.level);
+  host.withSpoilStory(site.tier, () => {
+    const potency = host.contentPotencyAt(site.pos) + 0.9;
+    if (!host.spoilsSealed()) {
+      const rareJewel = rollScryingJewelry(ilvl, potency, jRng, 'rare', host.account);
+      if (rareJewel) host.dropGearAt(vec(site.pos.x - 8, site.pos.y + 6), rareJewel);
+      const secondJewel = rollScryingJewelry(ilvl, potency, jRng, 'magic', host.account);
+      if (secondJewel) host.dropGearAt(vec(site.pos.x + 8, site.pos.y + 6), secondJewel);
+      host.dropGemAt(vec(site.pos.x, site.pos.y - 6));
+      host.dropEssenceAt(site.pos, 'glimmering', 1);
+    }
+    host.shedOrb('life', site.pos, { scatter: 20, tier: site.tier });
+    host.shedOrb('mana', site.pos, { scatter: 20, tier: site.tier });
+    host.shedOrb('mana', site.pos, { scatter: 20, tier: site.tier });
+  });
+}
+
+function resolveGlimmerGuideWaypoints(host: ZoneActivitiesHost, site: FieldCurioSite): void {
+  const gg = site.guide;
+  if (!gg) return;
+  const start = vec(site.doodad.pos.x, site.doodad.pos.y);
+  const minD = CURIO_CFG.guide.landmarkSearchMin;
+  const maxD = CURIO_CFG.guide.landmarkSearchMax;
+
+  let bestTarget: Vec2 | null = null;
+  let bestKind: 'hollow' | 'annex' | 'ritual_altar' | 'well' | 'curio' | 'puzzle' | 'chest' | 'harvest' | 'trove' = 'trove';
+  let bestScore = Infinity;
+
+  const worldSecrets = host.findUnopenedWorldSecrets(start, minD, maxD, site.tier);
+
+  // Priority 1: Unrevealed Secret Hollow wall seam or hidden Annex wall on the same story!
+  for (const s of worldSecrets) {
+    if (s.kind !== 'hollow' && s.kind !== 'annex') continue;
+    if (s.score < bestScore) {
+      bestScore = s.score;
+      bestTarget = vec(s.pos.x, s.pos.y);
+      bestKind = s.kind;
+    }
+  }
+
+  // Priority 2: Obscured Ritual Altar, high-value untouched Curio, or unsolved Puzzle on the same story!
+  if (!bestTarget) {
+    for (const other of host.fieldCurios) {
+      if (other === site || other.memoState !== CURIO_MEMO_STATE.UNTOUCHED) continue;
+      if (!sameStory(other.doodad, site.doodad)) continue;
+      const isAltar = other.kind === 'ritual_altar';
+      const isRich = isAltar
+        || other.kind === 'scrying_pool'
+        || other.kind === 'wild_font_shard'
+        || other.kind === 'sinking_coffer'
+        || other.kind === 'fallen_adventurer'
+        || (other.kind === 'geode_chime' && other.geodeChime?.progress === 0)
+        || (other.kind === 'iron_cage' && other.cage?.chains === CURIO_CFG.cage.maxChains);
+      if (!isRich) continue;
+      const dd = dist(start, other.pos);
+      if (dd < minD * 0.75 || dd > maxD) continue;
+      const score = isAltar ? dd * 0.75 : dd;
+      if (score < bestScore) {
+        bestScore = score;
+        bestTarget = vec(other.pos.x, other.pos.y);
+        bestKind = isAltar ? 'ritual_altar' : 'curio';
+      }
+    }
+    for (const s of worldSecrets) {
+      if (s.kind !== 'puzzle') continue;
+      if (s.score < bestScore) {
+        bestScore = s.score;
+        bestTarget = vec(s.pos.x, s.pos.y);
+        bestKind = 'puzzle';
+      }
+    }
+  }
+
+  // Priority 3: Brimming Biome Well, unopened Chest, or rich Harvest Node on the same story!
+  if (!bestTarget) {
+    for (const w of host.springWells) {
+      if (w.charges <= 0 || !sameStory(w.doodad, site.doodad)) continue;
+      const dd = dist(start, w.pos);
+      if (dd < minD * 0.75 || dd > maxD) continue;
+      if (dd < bestScore) {
+        bestScore = dd;
+        bestTarget = vec(w.pos.x, w.pos.y);
+        bestKind = 'well';
+      }
+    }
+    for (const s of worldSecrets) {
+      if (s.kind !== 'chest' && s.kind !== 'harvest') continue;
+      if (s.score < bestScore) {
+        bestScore = s.score;
+        bestTarget = vec(s.pos.x, s.pos.y);
+        bestKind = s.kind;
+      }
+    }
+  }
+
+  const gRng = deriveCurioOutcomeRng(site.seed, 0x3b6c94);
+  const waypoints: Vec2[] = [];
+
+  if (bestTarget) {
+    // Stop ~36px in front of the landmark so the guide points straight into it without sitting inside solid stone!
+    const totalDx = bestTarget.x - start.x;
+    const totalDy = bestTarget.y - start.y;
+    const totalLen = Math.max(1, Math.hypot(totalDx, totalDy));
+    const standDist = Math.max(48, totalLen - 36);
+    const finalStop = host.clampPos(
+      vec(start.x + (totalDx / totalLen) * standDist, start.y + (totalDy / totalLen) * standDist),
+      site.doodad.radius,
+      site.tier,
+    );
+    const hops = clamp(Math.round(standDist / CURIO_CFG.guide.hopStep), 2, 4);
+    const perpX = -totalDy / totalLen;
+    const perpY = totalDx / totalLen;
+    for (let h = 1; h <= hops; h++) {
+      const t = h / hops;
+      if (h === hops) {
+        waypoints.push(finalStop);
+      } else {
+        const baseX = start.x + (finalStop.x - start.x) * t;
+        const baseY = start.y + (finalStop.y - start.y) * t;
+        const sway = (h % 2 === 1 ? 1 : -1) * gRng.range(16, 30);
+        let chosen = host.clampPos(
+          vec(baseX + perpX * sway, baseY + perpY * sway),
+          site.doodad.radius,
+          site.tier,
+        );
+        if (!host.isBowlingStepClear(chosen, site.doodad.radius, site.doodad)) {
+          for (const lat of [28, -28, 52, -52, 76, -76]) {
+            const alt = host.clampPos(
+              vec(baseX + perpX * lat, baseY + perpY * lat),
+              site.doodad.radius,
+              site.tier,
+            );
+            if (host.isBowlingStepClear(alt, site.doodad.radius, site.doodad)) {
+              chosen = alt;
+              break;
+            }
+          }
+        }
+        waypoints.push(chosen);
+      }
+    }
+    gg.targetKind = bestKind;
+    gg.targetPos = bestTarget;
+    gg.waypoints = waypoints;
+    return;
+  }
+
+  // Priority 4 (Fallback): Plot a playful 3-hop walkable trail to a tucked-away Glimmer-Trove!
+  let cur = vec(start.x, start.y);
+  let heading = gRng.range(0, Math.PI * 2);
+  for (let h = 0; h < CURIO_CFG.guide.hopCount; h++) {
+    let chosen = host.clampPos(
+      vec(cur.x + Math.cos(heading) * CURIO_CFG.guide.hopStep, cur.y + Math.sin(heading) * CURIO_CFG.guide.hopStep),
+      site.doodad.radius,
+      site.tier,
+    );
+    for (let k = 0; k < 8; k++) {
+      const candAng = heading + (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 4);
+      const rawCand = vec(
+        cur.x + Math.cos(candAng) * CURIO_CFG.guide.hopStep,
+        cur.y + Math.sin(candAng) * CURIO_CFG.guide.hopStep,
+      );
+      if (host.isBowlingStepClear(rawCand, site.doodad.radius, site.doodad)) {
+        chosen = host.clampPos(rawCand, site.doodad.radius, site.tier);
+        heading = candAng + gRng.range(-0.35, 0.35);
+        break;
+      }
+    }
+    waypoints.push(chosen);
+    cur = chosen;
+  }
+  gg.targetKind = 'trove';
+  gg.targetPos = waypoints[waypoints.length - 1] ?? start;
+  gg.waypoints = waypoints;
+}
+
+function completeGlimmerGuide(host: ZoneActivitiesHost, site: FieldCurioSite): void {
+  const gg = site.guide;
+  if (!gg || gg.state === 'spent') return;
+  gg.state = 'spent';
+  site.memoState = CURIO_MEMO_STATE.SPENT;
+  const endPos = vec(site.doodad.pos.x, site.doodad.pos.y);
+
+  // Co-op / mid-chase landmark validation: if a partner already cracked the hollow/annex,
+  // solved the puzzle, opened the chest, unveiled the curio, or drained the well mid-chase,
+  // seamlessly promote arrival into a full Glimmer-Trove bloom so the follower is never shorted!
+  if (gg.targetKind && gg.targetKind !== 'trove' && gg.targetPos) {
+    let landmarkStillIntact = false;
+    if (gg.targetKind === 'ritual_altar' || gg.targetKind === 'curio') {
+      landmarkStillIntact = host.fieldCurios.some(
+        c => c !== site
+          && c.memoState === CURIO_MEMO_STATE.UNTOUCHED
+          && sameStory(c.doodad, site.doodad)
+          && dist(c.pos, gg.targetPos!) <= 24,
+      );
+    } else if (gg.targetKind === 'well') {
+      landmarkStillIntact = host.springWells.some(
+        w => w.charges > 0 && sameStory(w.doodad, site.doodad) && dist(w.pos, gg.targetPos!) <= 24,
+      );
+    } else {
+      landmarkStillIntact = host.isWorldSecretIntact(gg.targetKind, gg.targetPos, site.tier);
+    }
+    if (!landmarkStillIntact) {
+      gg.targetKind = 'trove';
+    }
+  }
+
+  if (gg.targetPos && (gg.targetPos.x !== endPos.x || gg.targetPos.y !== endPos.y)) {
+    site.doodad.rot = Math.atan2(gg.targetPos.y - endPos.y, gg.targetPos.x - endPos.x);
+  }
+  site.doodad.radius = 20;
+  site.doodad.kind = gg.targetKind === 'trove' ? 'glimmer_trove_bloom' : 'guide_mote_ring';
+  host.markDoodadsChanged(site.doodad);
+
+  // Gift of motes: mend nearby followers & grant Glimmer's Tailwind!
+  const graceSubject = gg.guideDef.id === 'glimmer_fox'
+    ? 'paw'
+    : gg.guideDef.id === 'lantern_moth'
+      ? 'wings'
+      : 'feather';
+  for (const a of host.actors) {
+    if (a.dead || a.downed || a.team !== 'player' || !sameStory(a, site.doodad)) continue;
+    if (dist(a.pos, endPos) > 190 + a.radius) continue;
+    const durScale = clamp(a.sheet.get('effectDuration'), 0.5, 2.5);
+    host.applyRestore(a, { resource: 'life', amount: a.maxLife() * 0.20 });
+    host.applyRestore(a, { resource: 'mana', amount: a.availableMaxMana() * 0.20 });
+    a.addBuff({
+      type: 'buff',
+      id: 'curio_glimmer_grace',
+      label: gg.guideDef.name,
+      duration: CURIO_CFG.guide.graceDurationSec * durScale,
+      mods: [
+        mod('moveSpeed', 'increased', 0.22),
+        mod('evasion', 'increased', 0.18),
+      ],
+      buffLook: { subject: graceSubject, pose: 'trail', color: gg.guideDef.glowColor },
+    });
+    const arc = restorationCueFlash(
+      endPos,
+      a,
+      { profile: 'restoration', color: gg.guideDef.glowColor },
+      site.tier,
+    );
+    if (arc) pushFlash(host, arc as unknown as Record<string, unknown>);
+  }
+
+  pushFlash(host, {
+    fx: worldMoment(gg.targetKind === 'hollow' || gg.targetKind === 'annex' ? 'hollowRevealed' : 'altarGems'),
+    pos: endPos,
+    radius: 62,
+    color: gg.guideDef.glowColor,
+    life: 0.45,
+    maxLife: 0.45,
+    recoveryCueTier: site.tier,
+  });
+  if (gg.targetKind && gg.targetKind !== 'trove' && gg.targetPos) {
+    pushFlash(host, {
+      fx: worldMoment('puzzleBeat'),
+      pos: vec(gg.targetPos.x, gg.targetPos.y),
+      radius: 30,
+      color: gg.guideDef.glowColor,
+      life: 0.42,
+      maxLife: 0.42,
+      recoveryCueTier: site.tier,
+    });
+  }
+
+  if (gg.targetKind === 'trove') {
+    dropCurioSpoils(host, endPos, site.tier, site.seed ^ 0x42c9, {
+      potencyBonus: 0.65,
+      guaranteedRarity: 'rare',
+      gemChance: 0.85,
+      orbs: 2,
+    });
+  } else {
+    const giftRng = deriveCurioOutcomeRng(site.seed, 0x62f1a8);
+    host.withSpoilStory(site.tier, () => {
+      if (!host.spoilsSealed()) {
+        host.dropEssenceAt(endPos, giftRng.next() < 0.35 ? 'glimmering' : 'coarse', 1);
+        if (giftRng.next() < 0.55) {
+          host.dropGemAt(vec(endPos.x + 6, endPos.y - 4));
+        }
+      }
+      host.shedOrb('life', endPos, { scatter: 16, tier: site.tier });
+      host.shedOrb('mana', endPos, { scatter: 16, tier: site.tier });
+    });
+  }
+}
+
+function strikeGeodeChimeProng(
+  host: ZoneActivitiesHost,
+  site: FieldCurioSite,
+  struckDoodad: Doodad,
+  striker: Actor | null,
+  originPos?: Vec2,
+): void {
+  const gc = site.geodeChime;
+  if (!gc || gc.progress >= 3) return;
+  if (host.time - site.lastStruckAt < CURIO_CFG.geodeChime.hitIcdSec) return;
+
+  let pIdx = gc.prongs.indexOf(struckDoodad);
+  if (pIdx < 0) return;
+  let rank = gc.order.indexOf(pIdx);
+  // Already-settled spires ignore stray AoE overlap without consuming ICD!
+  if (rank < gc.progress) return;
+
+  // Wide-cleave ergonomics: if a melee swing clipped multiple unlit prongs simultaneously,
+  // answer with whichever unlit prong sits closest to the strike origin!
+  const strikeSrc = originPos ?? striker?.pos;
+  if (strikeSrc) {
+    let bestDist = dist(strikeSrc, struckDoodad.pos);
+    for (let k = 0; k < 3; k++) {
+      const candRank = gc.order.indexOf(k);
+      if (candRank < gc.progress) continue;
+      const candDoodad = gc.prongs[k]!;
+      const cd = dist(strikeSrc, candDoodad.pos);
+      if (cd <= 72 && cd + 6 < bestDist) {
+        bestDist = cd;
+        pIdx = k;
+        rank = candRank;
+      }
+    }
+  }
+
+  site.lastStruckAt = host.time;
+  const targetProng = gc.prongs[pIdx]!;
+
+  if (rank === gc.progress) {
+    gc.progress++;
+    targetProng.kind = geodeProngKind(gc.chimeDef, rank, true);
+    site.memoState = gc.progress >= 3
+      ? CURIO_MEMO_STATE.SPENT
+      : gc.progress === 2
+        ? 49
+        : 48;
+
+    host.emitCurioResonance(targetProng, 220, gc.chimeDef.glowColor, 'toll');
+    pushFlash(host, {
+      fx: worldMoment('tempoAnswer'),
+      pos: vec(targetProng.pos.x, targetProng.pos.y),
+      radius: targetProng.radius + 20,
+      color: gc.chimeDef.glowColor,
+      life: 0.28,
+      maxLife: 0.28,
+      recoveryCueTier: site.tier,
+    });
+
+    if (gc.progress < 3) {
+      host.markDoodadsChanged(targetProng);
+      return;
+    }
+
+    // All 3 spires answered in tempo order (1 -> 2 -> 3) -> Crack the Geode Heart open on the stride!
+    host.emitCurioSurfaceBreak(site.doodad, 'crystal', striker, strikeSrc ?? site.pos);
+    site.doodad.kind = gc.chimeDef.heartOpenKind;
+    for (const pr of gc.prongs) pr.curioStrikeId = undefined;
+    host.markDoodadsChanged([site.doodad, ...gc.prongs]);
+
+    pushFlash(host, {
+      fx: worldMoment('puzzleAnswer'),
+      pos: vec(site.pos.x, site.pos.y),
+      radius: 76,
+      color: gc.chimeDef.glowColor,
+      life: 0.48,
+      maxLife: 0.48,
+      recoveryCueTier: site.tier,
+    });
+    pushFlash(host, {
+      fx: worldMoment('geodeHarvest'),
+      pos: vec(site.pos.x, site.pos.y),
+      radius: 52,
+      color: gc.chimeDef.crystalColor,
+      life: 0.38,
+      maxLife: 0.38,
+      recoveryCueTier: site.tier,
+    });
+
+    for (const a of host.actors) {
+      if (a.dead || a.downed || a.team !== 'player' || !sameStory(a, site.doodad)) continue;
+      if (dist(a.pos, site.pos) > CURIO_CFG.geodeChime.harmonyRadius + a.radius) continue;
+      const durScale = clamp(a.sheet.get('effectDuration'), 0.5, 2.5);
+      a.addBuff({
+        type: 'buff',
+        id: 'curio_geode_harmony',
+        label: gc.chimeDef.name,
+        duration: CURIO_CFG.geodeChime.harmonyBuffSec * durScale,
+        mods: [
+          mod('attackSpeed', 'increased', 0.15),
+          mod('castSpeed', 'increased', 0.15),
+          mod('manaRegen', 'increased', 0.18),
+        ],
+        buffLook: { subject: 'tuningFork', pose: 'crown', color: gc.chimeDef.glowColor },
+      });
+    }
+
+    dropCurioSpoils(host, site.pos, site.tier, site.seed ^ 0x5d19, {
+      potencyBonus: 0.7,
+      guaranteedRarity: 'rare',
+      gemChance: 1.0,
+      orbs: 3,
+    });
+    host.withSpoilStory(site.tier, () => {
+      if (!host.spoilsSealed()) {
+        host.dropEssenceAt(site.pos, 'glimmering', 1);
+      }
+    });
+    return;
+  }
+
+  // Out-of-order strike: discordant shudder resets the spires & re-syncs the pulse bar!
+  gc.progress = 0;
+  site.memoState = CURIO_MEMO_STATE.UNTOUCHED;
+  const resetAt = host.time + 0.55;
+  gc.pulseAt = [resetAt, resetAt, resetAt];
+  for (let k = 0; k < 3; k++) {
+    const r = gc.order.indexOf(k);
+    gc.prongs[k]!.kind = geodeProngKind(gc.chimeDef, r, false);
+  }
+  host.markDoodadsChanged(gc.prongs);
+
+  pushFlash(host, {
+    fx: worldMoment('tempoBreak'),
+    pos: vec(targetProng.pos.x, targetProng.pos.y),
+    radius: targetProng.radius + 26,
+    color: '#ff8e72',
+    life: 0.34,
+    maxLife: 0.34,
+    recoveryCueTier: site.tier,
   });
 }

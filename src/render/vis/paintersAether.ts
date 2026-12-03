@@ -11,7 +11,39 @@
 // ---------------------------------------------------------------------------
 
 import { PAINTERS, resolveColor, type ColorSpec, type GroupPainter } from './painters';
+import { drawCutStone, drawSlabCourse, propSurface } from './propSurface';
+import { plankTop } from './joinery';
 import { hash01, shade, withAlpha } from './color';
+import { mineralTrace, surfaceBeat, surfaceSeat } from './surfaceMotion';
+
+/** The shared marble footing of the sky realm. The taller lantern and the low
+ * vane socket fit the same walkable footprint. The cap is the live attachment. */
+function spireFooting(c: CanvasRenderingContext2D, r: number, stone: string, gold: string, height: number): void {
+  c.save();
+  c.translate(0,r*.18);
+  drawCutStone(c,r,.70,r*.16,shade(stone,-.20));
+  for (const side of [-1,1]) {
+    c.fillStyle = shade(stone,side<0 ? .08 : -.30);
+    c.beginPath(); c.moveTo(side*r*.88,r*.17); c.lineTo(side*r*.49,-r*.34);
+    c.lineTo(side*r*.29,-height*.79); c.lineTo(side*r*.34,r*.28); c.closePath(); c.fill();
+    c.strokeStyle=shade(gold,-.13); c.lineWidth=Math.max(.6,r*.05);
+    c.beginPath(); c.moveTo(side*r*.78,r*.20); c.lineTo(side*r*.35,-height*.62); c.stroke();
+  }
+  c.beginPath(); c.moveTo(-r*.42,r*.23); c.lineTo(-r*.28,-height);
+  c.lineTo(r*.22,-height); c.lineTo(r*.45,r*.21); c.lineTo(r*.04,r*.39); c.closePath();
+  c.fillStyle=propSurface(c,stone,'stone',r); c.fill();
+  c.fillStyle=shade(stone,-.27); c.beginPath(); c.moveTo(r*.02,r*.35); c.lineTo(0,-height);
+  c.lineTo(r*.22,-height); c.lineTo(r*.45,r*.21); c.fill();
+  // Cut channels descend the near faces, capped by small gold imposts.
+  for(const side of [-1,1]) {
+    c.strokeStyle=shade(stone,-.44); c.lineWidth=Math.max(.65,r*.056);
+    c.beginPath(); c.moveTo(side*r*.12,-height*.77); c.lineTo(side*r*.19,r*.17); c.stroke();
+    c.strokeStyle=shade(gold,.22); c.lineWidth=Math.max(.50,r*.029);
+    c.beginPath(); c.moveTo(side*r*.17,-height*.73); c.lineTo(side*r*.23,r*.13); c.stroke();
+  }
+  c.translate(0,-height); drawCutStone(c,r*.40,.57,r*.095,gold);
+  c.restore();
+}
 
 /** A CLOUD BILLOW — a heaped, sunlit mound of cloud-stuff: overlapping soft
  *  lobes, shadowed on the underside, crowned bright. The shelf's boulder. */
@@ -37,7 +69,9 @@ const cloudBillow: GroupPainter = (env, group, def) => {
       const a = hash01(seed, 3 + i) * Math.PI * 2;
       const d = (0.16 + hash01(seed, 9 + i) * 0.38) * r;
       const lr = r * (0.4 + hash01(seed, 15 + i) * 0.3);
-      const lx = Math.cos(a) * d, ly = Math.sin(a) * d * 0.7 - r * 0.08;
+      const curl = env.time*.68 + a + seed*.02;
+      const lx = Math.cos(a)*d + r*.075*Math.sin(curl);
+      const ly = Math.sin(a)*d*.7 - r*.08 + r*.065*Math.cos(curl);
       ctx.fillStyle = shade(body, -0.05 + hash01(seed, 21 + i) * 0.1);
       ctx.beginPath();
       ctx.ellipse(lx, ly, lr, lr * 0.8, 0, 0, Math.PI * 2);
@@ -65,6 +99,8 @@ const aetherCrystal: GroupPainter = (env, group, def) => {
     const r = o.radius;
     const seed = ((o.pos.x * 23 + o.pos.y * 7) | 0) >>> 0;
     const shards = 3 + Math.floor(hash01(seed, 1) * 3);
+    const facet = surfaceSeat(env.time, seed, 'mineral', shards);
+    const beat = surfaceBeat(env.time, seed, 'mineral');
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     // A soft mist skirt where the shards meet the cloud.
@@ -100,6 +136,8 @@ const aetherCrystal: GroupPainter = (env, group, def) => {
       ctx.moveTo(-bx * 0.3, -by * 0.3);
       ctx.lineTo(tx * 0.92, ty * 0.92);
       ctx.stroke();
+      if (facet === i) mineralTrace(ctx, tx*.16, ty*.16, tx*.75, ty*.75,
+        Math.max(1, r*.11), gleam, beat);
     }
     ctx.restore();
   }
@@ -172,41 +210,22 @@ const harpPillar: GroupPainter = (env, group, def) => {
     const seed = ((o.pos.x * 31 + o.pos.y * 19) | 0) >>> 0;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    // Base disc + fluting: a column seen from above, ribs radiating.
-    ctx.fillStyle = shade(marble, -0.18);
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = marble;
-    ctx.beginPath();
-    ctx.arc(-r * 0.08, -r * 0.08, r * 0.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = withAlpha(shade(marble, -0.3), 0.7);
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3);
-      ctx.lineTo(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
-      ctx.stroke();
+    ctx.save(); ctx.translate(0,r*.58); drawCutStone(ctx,r*.82,.43,r*.15,marble); ctx.restore();
+    // The open soundboard makes the moving strings visible against the ground.
+    ctx.lineJoin='round'; ctx.beginPath(); ctx.moveTo(-r*.59,r*.55);
+    ctx.quadraticCurveTo(-r*.74,r*.10,-r*.51,-r*.94);
+    ctx.bezierCurveTo(-r*.14,-r*.67,r*.29,-r*.95,r*.63,-r*.33);
+    ctx.lineTo(-r*.29,r*.55);
+    ctx.strokeStyle=shade(marble,-.38); ctx.lineWidth=r*.22; ctx.stroke();
+    ctx.strokeStyle=propSurface(ctx,marble,'stone',r); ctx.lineWidth=r*.14; ctx.stroke();
+    ctx.strokeStyle=gold; ctx.lineWidth=Math.max(.55,r*.045); ctx.stroke();
+    const shimmer=.64+.29*Math.sin(time*2.2+seed);
+    for(let i=0;i<6;i++) {
+      const f=i/5, x=r*(-.40+.84*f);
+      ctx.strokeStyle=withAlpha(string,shimmer); ctx.lineWidth=Math.max(.6,r*.039);
+      ctx.beginPath(); ctx.moveTo(x,-r*(.81-.31*f*f)); ctx.lineTo(x+r*.028,r*(.53-.82*f)); ctx.stroke();
+      ctx.fillStyle=gold; ctx.fillRect(x-r*.046,-r*(.81-.31*f*f)-r*.035,r*.087,r*.074);
     }
-    // The strings: a chord of taut lines across one face, shimmering.
-    const shimmer = 0.5 + Math.sin(time * 2.2 + seed) * 0.25;
-    ctx.strokeStyle = withAlpha(string, shimmer);
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 4; i++) {
-      const off = -r * 0.45 + i * r * 0.3;
-      ctx.beginPath();
-      ctx.moveTo(off, -r * 0.95);
-      ctx.lineTo(off * 0.6, r * 0.95);
-      ctx.stroke();
-    }
-    // A gold capital ring.
-    ctx.strokeStyle = withAlpha(gold, 0.8);
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(-r * 0.08, -r * 0.08, r * 0.5, 0, Math.PI * 2);
-    ctx.stroke();
     ctx.restore();
   }
 };
@@ -371,33 +390,10 @@ const spireOfDawn: GroupPainter = (env, group, def) => {
     const seed = ((o.pos.x * 43 + o.pos.y * 29) | 0) >>> 0;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    // The stepped tiers: each ring lit on its sun side, seamed in gold.
-    for (let i = 4; i >= 1; i--) {
-      const tr = r * (0.24 + i * 0.19);
-      ctx.fillStyle = shade(marble, 0.02 * (4 - i) - 0.08);
-      ctx.beginPath();
-      ctx.arc(0, 0, tr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = withAlpha(shade(marble, 0.14), 0.75);
-      ctx.beginPath();
-      ctx.arc(-tr * 0.18, -tr * 0.18, tr * 0.82, Math.PI * 0.85, Math.PI * 1.85);
-      ctx.arc(0, 0, tr, Math.PI * 1.85, Math.PI * 0.85, true);
-      ctx.fill();
-      ctx.strokeStyle = withAlpha(gold, 0.6);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, tr, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    // Buttress fins between the outer tiers.
-    ctx.fillStyle = shade(marble, -0.16);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2 + hash01(seed, 2) * 0.5;
-      ctx.save();
-      ctx.rotate(a);
-      ctx.fillRect(r * 0.62, -r * 0.05, r * 0.34, r * 0.1);
-      ctx.restore();
-    }
+    spireFooting(ctx,r,marble,gold,r*.85);
+    ctx.translate(0,-r*.68);
+    ctx.beginPath(); ctx.moveTo(-r*.21,0); ctx.lineTo(0,-r*.53); ctx.lineTo(r*.18,0); ctx.lineTo(0,r*.14);
+    ctx.closePath(); ctx.fillStyle=gold; ctx.fill();
     // The needle heart + the standing lance (a breathing flare).
     const breathe = 0.7 + Math.sin(time * 1.3 + seed) * 0.3;
     for (let i = 3; i >= 1; i--) {
@@ -679,24 +675,8 @@ const spireOfGales: GroupPainter = (env, group, def) => {
     const wind = hash01(seed, 1) * Math.PI * 2;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    // Tiers: three stacked discs, lit-side split like the dawn spire.
-    for (let k = 0; k < 3; k++) {
-      const tr = r * (1 - k * 0.28);
-      ctx.fillStyle = shade(marble, -0.14 + k * 0.05);
-      ctx.beginPath();
-      ctx.arc(0, 0, tr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = withAlpha(shade(marble, 0.12), 0.75);
-      ctx.beginPath();
-      ctx.arc(-tr * 0.16, -tr * 0.16, tr * 0.84, Math.PI * 0.85, Math.PI * 1.85);
-      ctx.arc(0, 0, tr, Math.PI * 1.85, Math.PI * 0.85, true);
-      ctx.fill();
-      ctx.strokeStyle = withAlpha(gold, 0.55);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, tr, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    spireFooting(ctx,r,marble,gold,r*.56);
+    ctx.translate(0,-r*.37);
     // The crown vane: a gold arrow riding the wind's set.
     ctx.save();
     ctx.rotate(wind + Math.sin(time * 0.8 + seed) * 0.06);
@@ -838,8 +818,7 @@ const pipeOrgan: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     // The wind-chest: a stout case with a gold keyline.
-    ctx.fillStyle = chest;
-    ctx.fillRect(-r, -r * 0.1, r * 2, r * 0.62);
+    plankTop(ctx,-r,-r*.1,r*2,r*.62,chest,seed,2);
     ctx.strokeStyle = withAlpha(gold, 0.7);
     ctx.lineWidth = Math.max(1.2, r * 0.05);
     ctx.strokeRect(-r * 0.94, -r * 0.04, r * 1.88, r * 0.5);
@@ -850,10 +829,21 @@ const pipeOrgan: GroupPainter = (env, group, def) => {
       const cxp = -r * 0.86 + t * r * 1.72;
       const hgt = r * (0.7 + Math.sin(Math.PI * t) * 0.85 + hash01(seed, 4 + i) * 0.08);
       const w = r * 0.16;
-      ctx.fillStyle = shade(pipes, -0.06 + Math.sin(Math.PI * t) * 0.1);
-      ctx.fillRect(cxp - w / 2, -r * 0.1 - hgt, w, hgt);
-      ctx.fillStyle = withAlpha(gold, 0.85);
-      ctx.fillRect(cxp - w / 2, -r * 0.1 - hgt, w, r * 0.06);
+      const top = -r*.1-hgt;
+      ctx.fillStyle=shade(pipes,-.38);
+      ctx.fillRect(cxp-w*.55,top,w*1.1,hgt);
+      ctx.fillStyle=propSurface(ctx,pipes,'metal',r);
+      ctx.fillRect(cxp-w*.44,top,w*.72,hgt);
+      ctx.fillStyle=shade(pipes,.42); ctx.fillRect(cxp-w*.31,top,w*.16,hgt);
+      ctx.beginPath(); ctx.ellipse(cxp,top,w*.55,w*.27,0,0,Math.PI*2);
+      ctx.fillStyle=gold; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cxp,top,w*.37,w*.14,0,0,Math.PI*2);
+      ctx.fillStyle=shade(chest,-.60); ctx.fill();
+      ctx.fillRect(cxp-w*.29,-r*.30,w*.56,r*.083);
+    }
+    for(let i=0;i<11;i++) {
+      const x=-r*.79+i*r*.147;
+      drawSlabCourse(ctx,x,r*.13,r*.119,r*.19,r*.046,i%3===1?chest:pipes,'bone');
     }
     ctx.restore();
   }

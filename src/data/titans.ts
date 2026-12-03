@@ -50,7 +50,8 @@ export const TITAN_DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     params: { look: plated, color: '#9c5335', material: 'stone' } },
   titan_rime_body: { painter: 'creatureTerrain', order: 58, shadow: 0.45,
     params: { look: 'wyrm_sail', color: '#a2d8e3', material: 'crystal' } },
-  titan_rift: { painter: 'chasmPit', order: 39, params: {
+  titan_rift: { painter: 'chasmPit', order: 39,
+    surfaceMotion:{kind:'scree',rhythm:'settling',color:'#a69982',size:.065,anchors:[[-.81,.18],[.61,-.43],[.43,.71]]}, params: {
     rim: { color: '#766348', alpha: 0.9, grow: 10 }, core: { color: '#06070a' },
     cracks: { color: '#342d2b' }, ledges: { color: '#5c5147' }, mist: { color: '#b6a483', alpha: 0.13 },
   } },

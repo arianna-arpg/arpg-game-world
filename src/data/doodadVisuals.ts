@@ -16,7 +16,9 @@ import type { DoodadVisualDef } from '../render/vis/painters';
 import { ARENA_BOSS_DOORS } from './arenaBossTilesets';
 import { TITAN_DOODAD_VISUALS } from './titans';
 import { WELL_DOODAD_VISUALS } from './wells';
-import { FIELD_CURIO_DOODAD_VISUALS } from './fieldCurios';
+import { FIELD_CURIO_DOODAD_VISUALS, GLITTER_HOARD_FORMS } from './fieldCurios';
+import { ACTIVITY_COVER_POOLS, activityCoverKind } from './activityDisguises';
+import { BREAKABLE_DOODAD_VISUALS } from './breakables';
 
 // THE WATER LOOK — one shared params object (the reskin doctrine: hovel/
 // goblin_hut for plans, this for liquids). The mirage oasis draws with these
@@ -32,6 +34,10 @@ const WATER_LOOK = {
   waterMotion: true,
 };
 
+// The seed-independent ridge on the shared shard body is at (-.18,-.28)R.
+const mineralGlint = {kind:'glint', rhythm:'mineral', anchors:[[-.18,-.38]], size:.23, color:'#fff5e7'} as const;
+const capSpores = {kind:'spores', rhythm:'stir', anchors:[[0,-.20],[.12,-.10]], size:.07, color:'#dbcfa7'} as const;
+
 export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   altar_plinth: { painter: 'altarBody', order: 58 }, // the native altar pass paints its physical slab
   service_sign_oracle: { painter: 'serviceSign', order: 59, params: { name: 'Oracle’s House', glyph: '◉', color: '#c7adeb' } },
@@ -42,6 +48,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   ...ARENA_BOSS_DOORS,
   ...WELL_DOODAD_VISUALS,
   ...FIELD_CURIO_DOODAD_VISUALS,
+  ...BREAKABLE_DOODAD_VISUALS,
   ashen_kennel_gate: {
     painter:'caveMouth',order:55,
     params:{color:'#594239',edge:'#ad7954',material:'stone',glow:'#e18e4d',throat:'#1b1010'},
@@ -168,24 +175,24 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // (validation-pinned) — the drawn arm IS the tested rect.
   ruin_fanblade: {
     painter: 'rimeFlail', order: 50,
-    params: { beamHw: 62, beamHh: 10, body: '#8a7a52', edge: '#d8c890' },
+    params: { material: 'metal', beamHw: 62, beamHh: 10, body: '#8a7a52', edge: '#d8c890' },
   },
   // The ONE great arm — heavier metal, brighter edge (the longest warn arc
   // in the kit deserves the most readable blade).
   ruin_greatblade: {
     painter: 'rimeFlail', order: 50,
-    params: { beamHw: 96, beamHh: 14, body: '#7a6a46', edge: '#e0d0a0' },
+    params: { material: 'metal', beamHw: 96, beamHh: 14, body: '#7a6a46', edge: '#e0d0a0' },
   },
   // The blunt sweeper bar — deliberately EDGELESS bronze (its payload is the
   // carry, not the cut; the look must not promise a wound it doesn't deal).
   ruin_sweeparm: {
     painter: 'rimeFlail', order: 50,
-    params: { beamHw: 70, beamHh: 9, body: '#8a7a52', edge: '#b8a878' },
+    params: { material: 'metal', beamHw: 70, beamHh: 9, body: '#8a7a52', edge: '#b8a878' },
   },
   // The lattice's short arm.
   ruin_scythe: {
     painter: 'rimeFlail', order: 50,
-    params: { beamHw: 28, beamHh: 8, body: '#8a7a52', edge: '#d0c084' },
+    params: { material: 'metal', beamHw: 28, beamHh: 8, body: '#8a7a52', edge: '#d0c084' },
   },
   ruin_boulder: {
     painter: 'rollingStone', order: 51,
@@ -485,6 +492,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // Lightning-fused pan glass: the fulgurite's shard painter in sea-glass
   // tones, a cold gleam in all that heat (brittle — it sings apart).
   glass_shard: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 51, bakeWhole: 'static', shadow: 0.4,
     params: { points: 4, color: '#bcd8d4', material: 'crystal', coreGlow: { color: '#e8fff8' } },
   },
@@ -499,13 +507,13 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   },
   resin_node: {
     painter: 'pod', order: 52, shadow: 0.45,
-    params: { body: '#8a5e2a', glow: '#e8a84a', aspectY: 1.12, glowY: -0.18, glowR: 0.5, pulseRate: 0.8 },
+    params: { form: 'resin', body: '#8a5e2a', glow: '#e8a84a', aspectY: 1.12, glowY: -0.18, glowR: 0.5, pulseRate: 0.8 },
     light: { radius: -1.7, color: '#e8a84a', intensity: 0.12, flicker: 0.8 },
   },
   // A resin-set clutch: the pot-cluster painter reading as waxed eggs.
   egg_clutch: {
     painter: 'potCluster', order: 51, shadow: 0.35,
-    params: { clay: '#d8c9a2', lid: '#c2ae7e' },
+    params: { clay: '#d8c9a2', material: 'chitin', shell: true },
   },
   brood_husk: { painter: 'bones', order: 51, params: { color: '#c9b088' } },
   // A roost mast (THE MURMURATION): a resin-lacquered pole flying a molted
@@ -617,11 +625,11 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     params: { color: '#26211e' },
   },
   stump: {
-    painter: 'stump', order: 52, shadow: 0.5,
+    painter: 'stump', bakeWhole: 'static', order: 52, shadow: 0.5,
     params: { color: '#8a6e48' },
   },
   log: {
-    painter: 'log', order: 52, shadow: 0.55,
+    painter: 'log', bakeWhole: 'static', bakeScope: 1.95, order: 52, shadow: 0.55,
     params: { color: '#5e4a32', moss: 'theme:tree|#3c5c2e' },
   },
   geyser: {
@@ -648,15 +656,16 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'shellPock', order: 24,
     params: { char: '#31413e', rim: 'theme:obstacle|#8f8a76', ember: '#7fd8dc' },
   },
-  bone_pile: { painter: 'bones', order: 51, params: { color: '#d8cdb8' } },
+  bone_pile: { painter: 'bonePile', bakeWhole: 'static', order: 51,
+    params: { bone: '#c3b59b', dark: '#685a49', depth: 0, skulls: 1 } },
   brazier: {
     painter: 'campfire', order: 53, shadow: 0.5, longShadow: 0.6,
     params: { bowl: true }, // an iron fire-bowl, not a ring of stones
     light: { radius: -5.5, color: '#ffb45e', intensity: 0.55, flicker: 5 },
   },
   standing_stone: {
-    painter: 'slab', order: 54, shadow: 0.65, longShadow: 1.2,
-    params: { shape: 'monolith', fill: 'theme:obstacle', edge: 'theme:obstacleEdge' },
+    painter: 'slab', bakeWhole: 'static', order: 54, shadow: 0.65, longShadow: 1.2,
+    params: { shape: 'stele', fill: 'theme:obstacle', edge: 'theme:obstacleEdge' },
   },
   // The wayfarer kit — roadside & village-story furniture.
   weathered_statue: {
@@ -866,7 +875,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // The gloom lights its own: a swollen luminous bud on the jungle floor.
   jungle_bloom: {
     painter: 'pod', order: 50,
-    params: { body: '#1e3318', glow: '#8ff0b8', aspectY: 0.9, glowY: -0.2, glowR: 0.55, pulseRate: 0.5 },
+    params: { form: 'bloom', body: '#1e3318', glow: '#8ff0b8', aspectY: 0.9, glowY: -0.2, glowR: 0.55, pulseRate: 0.5 },
     light: { radius: -3.6, color: '#8ff0b8', intensity: 0.32, flicker: 1.1 },
   },
   // --- THE SUNKEN-RUIN KIT (what the jungle swallowed) -----------------------
@@ -942,8 +951,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // A downed stone bole: the log painter in limestone, lichen for moss —
   // low cover you shoot over (blocksShot false rides the rule, not the art).
   petrified_trunk: {
-    painter: 'log', order: 52, shadow: 0.5, longShadow: 0.7,
-    params: { color: '#7d7868', moss: '#6a7a5a' },
+    painter: 'log', bakeWhole: 'static', bakeScope: 1.95, order: 52, shadow: 0.5, longShadow: 0.7,
+    params: { color: '#7d7868', moss: '#6a7a5a', material: 'stone' },
   },
   // The basilisk-carved gaze stone: a standing slab whose single eye TRACKS
   // the hero and LIDS shut inside closeReach (the render half of the gaze
@@ -972,6 +981,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -2.2, color: '#5ecec0', intensity: 0.2, flicker: 0.8 },
   },
   maddercap: {
+    surfaceMotion: capSpores,
     painter: 'toadstools', order: 47,
     params: { cap: '#3f9a8e', speck: '#c8ece4' },
   },
@@ -1038,6 +1048,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   },
   candelabra: {
     painter: 'candelabra', order: 54, shadow: 0.35, bakeWhole: 'static',
+    surfaceMotion: {kind:'wick', anchors:[[0,-.55],[.476,.275],[-.476,.275]], size:.34, color:'#ffc860'},
     params: { metal: '#6a5a30', wax: '#d8d0b8', flame: '#ffc860' },
     light: { radius: -4.2, color: '#ffc860', intensity: 0.34, flicker: 3 },
   },
@@ -1204,14 +1215,14 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     },
   },
   cairn: {
-    painter: 'cairn', order: 54, shadow: 0.55, longShadow: 1.0,
+    painter: 'cairn', bakeWhole: 'static', order: 54, shadow: 0.55, longShadow: 1.0,
     params: { color: 'theme:obstacle', edge: 'theme:obstacleEdge' },
   },
   // The Stonewrought's raised waymark (data/attunements.ts terraform) — the
   // cairn painter in transient dress; wilt fade rides the shared pipeline.
   // (Was the repo's LAST warned generic-disc fallback, with gibbet below.)
   stone_cairn: {
-    painter: 'cairn', order: 54, shadow: 0.5,
+    painter: 'cairn', bakeWhole: 'static', order: 54, shadow: 0.5,
     params: { color: '#8a8272', edge: '#a89e8a' },
   },
   scree: {
@@ -1233,6 +1244,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     },
   },
   crystal: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.8,
     painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.55,
     params: { points: 5, color: '#3a6a9a', material: 'crystal', coreGlow: { color: '#9fd8ff' } },
@@ -1244,18 +1256,21 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // Evaporates when the collapsing rim reclaims it. Walkable dressing — the
   // extraction ring-scatter discipline (small kinds never wall a path).
   riftshard: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.35,
     params: { points: 4, color: '#5a2a8a', material: 'void', coreGlow: { color: '#d9a3ff' } },
     light: { radius: -3.0, color: '#b04ae8', intensity: 0.4, flicker: 2.2 },
   },
   ice_spike: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.5, longShadow: 1.3,
     params: { points: 4, color: '#a8ccdf', material: 'ice', coreGlow: { color: '#e8f6ff' } },
     light: { radius: -2, color: '#bfe0f0', intensity: 0.14, flicker: 1.3 },
   },
   snowman: { painter: 'snowman', order: 54, shadow: 0.55, longShadow: 1.1 },
   signpost: { painter: 'signpost', order: 55, shadow: 0.4, longShadow: 1.4 },
-  firewood_pile: { painter: 'firewoodPile', order: 53, shadow: 0.55 },
+  firewood_pile: { painter: 'splitWoodStack', bakeWhole: 'static', order: 53, shadow: 0.55,
+    params: { wood: '#805c3b' } },
 
   // --- Settlement + wayside clutter ----------------------------------------
   fountain: {
@@ -1276,7 +1291,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'wheatStalk', order: 47, bakeWhole: 'static',
     blend: { strength: 0.3, feather: 18, color: '#5a6a30' },
     params: { stalk: '#5a6a30' },
-    canopy: { painter: 'wheatTops', params: { head: '#7a8a3a', tassel: '#d8c87a', tall: 1.35 } },
+    canopy: { painter: 'wheatTops', params: { form: 'tassel', head: '#7a8a3a', tassel: '#d8c87a', tall: 1.35 } },
   },
   // Barley: wheat's contract in a paler, whiter gold — the patchwork's
   // second band (params-only reskin; the parcel pass alternates them).
@@ -1292,7 +1307,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'wheatStalk', order: 46, bakeWhole: 'static',
     blend: { strength: 0.26, feather: 16, color: '#54684c' },
     params: { stalk: '#5a7a52' },
-    canopy: { painter: 'wheatTops', params: { head: '#7f97c8', tassel: '#a8bce0', tall: 0.72 } },
+    canopy: { painter: 'wheatTops', params: { form: 'bloom', head: '#7f97c8', tassel: '#a8bce0', tall: 0.72 } },
   },
   // Tilled earth: the parcel pass's furrowed wash (engine/settled.ts) — a
   // soil strip whose plow grain runs along `rot`; overlapping strips merge
@@ -1340,7 +1355,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // The smugglers' stash (drains-only loot — the potCluster bundle re-tinted).
   smuggler_cache: {
     painter: 'potCluster', order: 52, shadow: 0.35,
-    params: { clay: '#3a4a3e', strap: '#8ac8a0' },
+    params: { clay: '#3a4a3e', material: 'cloth', strap: '#8ac8a0' },
   },
   light_shaft: {
     painter: 'lightShaft', order: 58,
@@ -1354,13 +1369,14 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // A mercenary's camp roll: reads as a low log-shaped pad in muted wool
   // tones (spotted as a warned disc-fallback during the settlement QA pass).
   merc_bedroll: {
-    painter: 'log', order: 52, shadow: 0.4,
-    params: { color: '#6a5a44', moss: '#8a7658' },
+    painter: 'log', bakeWhole: 'static', bakeScope: 1.95, order: 52, shadow: 0.4,
+    params: { color: '#6a5a44', moss: '#8a7658', form: 'roll' },
   },
   market_stall: { painter: 'marketStall', order: 55, shadow: 0.55, longShadow: 0.9 },
   broken_cart: { painter: 'brokenCart', order: 53, shadow: 0.5, longShadow: 0.9 },
   scarecrow: { painter: 'scarecrow', order: 55, shadow: 0.35, longShadow: 1.6 },
-  hay_bale: { painter: 'hayBale', order: 53, shadow: 0.55, longShadow: 0.8 },
+  hay_bale: { painter: 'hayBale', bakeWhole: 'static', order: 53, shadow: 0.55, longShadow: 0.8,
+    params: { straw: '#b29755', cord: '#897454' } },
   pot_cluster: { painter: 'potCluster', order: 53, shadow: 0.5 },
   // --- Home furnishings (vis/paintersHome.ts): the hearth-and-bed kit -------
   // Where a run wakes: timber frame, straw mattress, someone's wool blanket.
@@ -1418,10 +1434,10 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'linenChest', order: 53, shadow: 0.45, bakeWhole: 'static',
     params: { wood: '#5a4028', band: '#3a3632', hasp: '#caa85e' },
   },
-  // The candle IS the room's small lamp: a warm punch on the light layer,
-  // the painter's flame a static tell (one per corner, so no live cost).
+  // The furniture bakes. The wick burns locally above it.
   candle_stand: {
     painter: 'candleStand', order: 54, shadow: 0.3, bakeWhole: 'static',
+    surfaceMotion: {kind:'wick', anchors:[[0,0]], size:.52, color:'#ffd090'},
     params: { iron: '#3a3632', wax: '#e8dcc0', flame: '#ffd090' },
     light: { radius: -4.5, color: '#ffd090', intensity: 0.28, flicker: 3.2 },
   },
@@ -1441,6 +1457,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // face and the lantern hung from it — warm porch light, no post underfoot.
   wall_lantern: {
     painter: 'wallLantern', order: 56, shadow: 0.2, bakeWhole: 'static',
+    surfaceMotion: {kind:'wick', anchors:[[0,.20]], size:.48, color:'#ffb050'},
     params: { iron: '#3a3632', glass: '#ffd898', flame: '#ffb050' },
     light: { radius: 78, color: '#ffd898', intensity: 0.5, flicker: 4 },
   },
@@ -1541,16 +1558,17 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   },
   war_drum: {
     painter: 'potCluster', order: 53, shadow: 0.5,
-    params: { clay: '#7a5638', lid: '#c8a878' },
+    params: { clay: '#7a5638', material: 'wood', lid: '#c8a878' },
   },
   // --- The parity-pass wayside kit (existing painters, new clothes) ---------
   chronolith: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 55, bakeWhole: 'static', shadow: 0.6, longShadow: 1.5,
     params: { points: 4, color: '#3a5a5e', material: 'stone', coreGlow: { color: '#8ae0e0' } },
     light: { radius: -2.4, color: '#8ae0e0', intensity: 0.24, flicker: 9 },
   },
   meditation_cairn: {
-    painter: 'cairn', order: 54, shadow: 0.5, longShadow: 0.9,
+    painter: 'cairn', bakeWhole: 'static', order: 54, shadow: 0.5, longShadow: 0.9,
     params: { color: '#b8b4a8', edge: '#e8e0c8' },
     light: { radius: -1.6, color: '#e8e0c8', intensity: 0.12 },
   },
@@ -1593,8 +1611,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     params: { color: '#95907f', edge: '#4a463c', material: 'stone', cracks: 0.7, grain: true },
   },
   broken_column: {
-    painter: 'log', order: 52, shadow: 0.5, longShadow: 0.6,
-    params: { color: '#8f8a7a', moss: '#5a6e42' },
+    painter: 'log', bakeWhole: 'static', bakeScope: 1.95, order: 52, shadow: 0.5, longShadow: 0.6,
+    params: { color: '#8f8a7a', moss: '#5a6e42', form: 'column' },
   },
   ruin_plinth: {
     painter: 'slab', order: 53, shadow: 0.55, longShadow: 0.9,
@@ -1674,6 +1692,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -1.8, color: '#b08ad8', intensity: 0.12, flicker: 1.6 },
   },
   puffcap_cluster: {
+    surfaceMotion: capSpores,
     painter: 'toadstools', order: 47,
     params: { cap: '#b7a15c', speck: '#e8dcc0' },
   },
@@ -1692,7 +1711,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // Kegs: dark staved wood under iron lids (the potCluster reskin rule).
   powder_keg: {
     painter: 'potCluster', order: 53, shadow: 0.45,
-    params: { clay: '#6a4a2e', lid: '#3e4048' },
+    params: { clay: '#6a4a2e', material: 'wood', lid: '#3e4048' },
   },
   // Bundled charges: stacked round ends, leather-dark (firewoodPile reskin).
   munition_cache: {
@@ -1701,14 +1720,15 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   },
   // Pyramided iron shot: the cairn courses read as racked cannonballs.
   shot_stack: {
-    painter: 'cairn', order: 54, shadow: 0.55, longShadow: 0.8,
-    params: { color: '#41434c', edge: '#16181e' },
+    painter: 'cairn', bakeWhole: 'static', order: 54, shadow: 0.55, longShadow: 0.8,
+    params: { color: '#41434c', edge: '#16181e', form: 'shot' },
   },
   // --- The energist cache (the spell-chamber kit; rules in formations.ts) --
   // Live cells: squat teal vessels with a lit heart — struck, they spill
   // their keeping (brittle orb tradition). The light breathes at parity
   // with every other small emissive.
   charge_cell: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 52, bakeWhole: 'static', shadow: 0.4,
     params: { points: 4, color: '#2e6a62', material: 'crystal', coreGlow: { color: '#8fe8d8' } },
     light: { radius: -2, color: '#7fd8c8', intensity: 0.22, flicker: 1.2 },
@@ -1726,6 +1746,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     params: { points: 4, color: '#2c3236', material: 'crystal' },
   },
   crystal_cluster: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.6, painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.5,
     params: { points: 7, color: '#4a7aa8', material: 'crystal', coreGlow: { color: '#9fd8ff' } },
     light: { radius: -2.2, color: '#7fc0f0', intensity: 0.22, flicker: 1.3 },
@@ -1736,6 +1757,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // reading as treasure — dense facets, edge-lit, motes drifting out of
   // the crack.
   crystal_spire: {
+    surfaceMotion: mineralGlint,
     longShadow: 1.25,
     painter: 'shard', order: 53, bakeWhole: 'static', shadow: 0.55,
     params: { points: 3, color: '#456a9e', material: 'crystal',
@@ -1743,6 +1765,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -3.2, color: '#8fd0ff', intensity: 0.38, flicker: 1.6 },
   },
   geode_shell: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.55,
     painter: 'shard', order: 51, bakeWhole: 'static', shadow: 0.5,
     params: { points: 8, color: '#3f5a86', material: 'crystal',
@@ -1751,10 +1774,12 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   },
   // The storm-scar kit: lightning's leavings, all inert.
   fulgurite: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.6, painter: 'shard', order: 51, bakeWhole: 'static', shadow: 0.45,
     params: { points: 3, color: '#c8b088', material: 'crystal', coreGlow: { color: '#f0e4c0' } },
   },
   charged_crystal: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.55, painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.5,
     params: { points: 6, color: '#5a7ab0', material: 'crystal', coreGlow: { color: '#9fd8ff' } },
     light: { radius: -3, color: '#8fd0ff', intensity: 0.35, flicker: 6 },
@@ -1775,6 +1800,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     },
   },
   icicle_cluster: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.45, longShadow: 0.9,
     params: { points: 5, color: '#b6d4e6', material: 'ice', coreGlow: { color: '#eef8ff' } },
     light: { radius: -1.6, color: '#cfe8f4', intensity: 0.1, flicker: 1.3 },
@@ -1824,6 +1850,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -3, color: '#8fe8c8', intensity: 0.3, flicker: 1.2 },
   },
   crystal_vein: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 40, bakeWhole: 'static', shadow: 0.2,
     params: { points: 3, color: '#31527a', material: 'crystal', coreGlow: { color: '#9fd8ff' } },
     light: { radius: -1.4, color: '#7fc0f0', intensity: 0.12, flicker: 1.3 },
@@ -1832,7 +1859,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'mound', order: 49, shadow: 0.3,
     params: { color: '#b8b09a', edge: '#8f8872' },
   },
-  spelunker_pack: { painter: 'potCluster', order: 52, shadow: 0.35 },
+  spelunker_pack: { painter: 'potCluster', order: 52, shadow: 0.35,
+    params: { clay: '#806449', material: 'cloth', strap: '#bfaa85' } },
   // The HOLLOWS fabric: the seam wears the WALL's own tones (a crack in the
   // face, not a boulder in the room) — the tell is texture, not color; the
   // crevice reuses the cave-mouth painter (the pit_entrance precedent).
@@ -1857,19 +1885,19 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // --- The bog set: mire dressing + the contracting-fume hazard -------------
   // A waterlogged trunk gone half to moss — the log painter saying 'drowned'.
   sunken_log: {
-    painter: 'log', order: 51, shadow: 0.4,
+    painter: 'log', bakeWhole: 'static', bakeScope: 1.95, order: 51, shadow: 0.4,
     params: { color: '#413828', moss: '#2f5230' },
   },
   // The will-o-the-mire: barely a body at all — the light IS the doodad.
   marsh_wisp: {
     painter: 'pod', order: 49,
-    params: { body: '#1f2e22', glow: '#b8f0a0', aspectY: 0.82, glowY: -0.3, glowR: 0.62, pulseRate: 0.7 },
+    params: { form: 'wisp', body: '#1f2e22', glow: '#b8f0a0', aspectY: 0.82, glowY: -0.3, glowR: 0.62, pulseRate: 0.7 },
     light: { radius: -3.4, color: '#a8e890', intensity: 0.34, flicker: 3.4 },
   },
   // Cut peat stacked into a hummock: soft dark cover, tar on the nose.
   peat_mound: {
-    painter: 'mound', order: 50, shadow: 0.5,
-    params: { color: '#3a3226', edge: '#57492f' },
+    painter: 'mound', bakeWhole: 'static', order: 50, shadow: 0.22,
+    params: { earth: 'peat', color: '#403127', surface: '#796044' },
   },
   // --- The scavenger-web dressing: graveland + mire texture -----------------
   // The quag gels' own ground: a quivering ooze shallows, poured contiguous
@@ -1894,36 +1922,37 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // A basalt needle over old graves; the cold violet at its heart is the
   // light layer's, at parity with every other emissive.
   black_obelisk: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 54, bakeWhole: 'static', shadow: 0.6, longShadow: 1.6,
     params: { points: 4, color: '#20242e', material: 'stone', coreGlow: { color: '#6a5a9a' } },
     light: { radius: -2.2, color: '#8a74c8', intensity: 0.16, flicker: 1.2 },
   },
   // A stump drowned in decades of candle wax — someone still lights them.
   tallow_stump: {
-    painter: 'stump', order: 52, shadow: 0.5,
-    params: { color: '#c9bfa4' },
+    painter: 'stump', bakeWhole: 'static', order: 52, shadow: 0.5,
+    params: { color: '#c9bfa4', wax: true },
     light: { radius: -3.4, color: '#ffd890', intensity: 0.32, flicker: 3.4 },
   },
   // A turfed burial dome — the dead beneath the grass, the grass unbothered.
   barrow_mound: {
-    painter: 'mound', order: 50, shadow: 0.55, longShadow: 0.8,
-    params: { color: '#3c4432', edge: '#5a6644' },
+    painter: 'mound', bakeWhole: 'static', order: 50, shadow: 0.25, longShadow: 0.22,
+    params: { earth: 'turf', color: '#534337', surface: '#6f7950' },
   },
   // A rotted trunk big enough to bar the way — cover that used to be a tree.
   hollow_log: {
-    painter: 'log', order: 52, shadow: 0.5,
-    params: { color: '#4a3c2c', moss: '#41603a' },
+    painter: 'log', bakeWhole: 'static', bakeScope: 1.95, order: 52, shadow: 0.5,
+    params: { color: '#4a3c2c', moss: '#41603a', hollow: true },
   },
   // Stacked bones as a marker: someone counted these dead, and stopped.
   bone_cairn: {
-    painter: 'cairn', order: 53, shadow: 0.5, longShadow: 0.9,
-    params: { color: '#cfc4ac', edge: '#8a8070' },
+    painter: 'cairn', bakeWhole: 'static', order: 53, shadow: 0.5, longShadow: 0.9,
+    params: { color: '#cfc4ac', edge: '#8a8070', form: 'bone' },
   },
   // The mire-flower swollen with venom — its pop mints venom_seep, so the
   // fume CONTRACTS away on the skill's own envelope.
   venom_bloom: {
     painter: 'pod', order: 52, shadow: 0.45,
-    params: { body: '#4a5e2c', glow: '#c8e86a', aspectY: 1.05, glowY: -0.12, glowR: 0.5, pulseRate: 1.6 },
+    params: { form: 'bloom', body: '#4a5e2c', glow: '#c8e86a', aspectY: 1.05, glowY: -0.12, glowR: 0.5, pulseRate: 1.6 },
     light: { radius: -1.7, color: '#c8e86a', intensity: 0.12, flicker: 1.2 },
   },
   rubble: { painter: 'rubble', order: 36 },
@@ -1947,12 +1976,12 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   },
   beehive: {
     painter: 'pod', order: 53, shadow: 0.5,
-    params: { body: '#c8a24a', glow: '#e8cf7a', aspectY: 1.15, glowY: -0.2, glowR: 0.34, pulseRate: 1.4, bands: 3 },
+    params: { form: 'hive', body: '#c8a24a', glow: '#e8cf7a', aspectY: 1.15, glowY: -0.2, glowR: 0.34, pulseRate: 1.4, bands: 3 },
   },
   obsidian: {
     longShadow: 0.7,
     painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.55,
-    params: { points: 6, color: '#171015', material: 'stone', edgeGlow: { color: 'theme:accent|#ff7a2a', alpha: 0.5 } },
+    params: { points: 6, color: '#211e2a', material: 'stone', glass: 'theme:accent|#ff7a2a' },
   },
   lava_vent: {
     painter: 'vent', order: 50,
@@ -2159,14 +2188,14 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // reliquary rows (their candle-glow is the row's own light, a clarity
   // anchor); the overflow pits open pale-rimmed and dark-hearted.
   bone_mound: {
-    painter: 'bonePile', order: 53, shadow: 0.55, longShadow: 0.9,
+    painter: 'bonePile', bakeWhole: 'static', order: 53, shadow: 0.55, longShadow: 0.9,
     params: { bone: '#cfc4a8', dark: '#6a604e', skulls: 3 },
   },
   // THE CARRION MIDDEN (the accumulator family's larder — formations.ts
   // arms it brittle: striking it spills raisable meat): the bone-pile
   // painter in fleshier, fresher grave tones — a heap someone keeps FED.
   carrion_midden: {
-    painter: 'bonePile', order: 53, shadow: 0.5, longShadow: 0.85,
+    painter: 'bonePile', bakeWhole: 'static', order: 53, shadow: 0.5, longShadow: 0.85,
     params: { bone: '#c8b090', dark: '#5a4636', skulls: 2 },
   },
   ossuary_niche: {
@@ -2193,7 +2222,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     params: { wood: '#54422c', cloth: '#6e6650', flesh: '#9a8a72' },
   },
   shallow_grave: {
-    painter: 'shallowGrave', order: 22,
+    painter: 'shallowGrave', bakeWhole: 'static', order: 22,
     params: { soil: '#4c4030', plank: '#6a5638', bone: '#cfc4a8' },
   },
   // THE EXTRACTION WELL (the seam's ground fixture — the node BODY stands on
@@ -2220,6 +2249,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -2.2, color: 'theme:accent|#60d0ff', intensity: 0.14 },
   },
   ley_font: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.6, painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.5,
     params: { points: 6, color: 'theme:obstacle|#1a3a4a', material: 'crystal', coreGlow: { color: 'theme:accent|#9fd8ff' } },
     light: { radius: -2.4, color: 'theme:accent|#7fc0f0', intensity: 0.24, flicker: 1.4 },
@@ -2227,21 +2257,25 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // The resonance nodes: one shard body each, tinted to its element (fixed
   // colors — the node IS its element even on a sibling face), pulsing light.
   pyre_node: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.7, painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.55,
     params: { points: 5, color: '#3a1408', material: 'crystal', coreGlow: { color: '#ff8a3a' } },
     light: { radius: -3, color: '#ff8a3a', intensity: 0.34, flicker: 2.6 },
   },
   gale_node: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.7, painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.55,
     params: { points: 5, color: '#12303a', material: 'crystal', coreGlow: { color: '#8fd8ff' } },
     light: { radius: -3, color: '#8fd8ff', intensity: 0.34, flicker: 3.2 },
   },
   rime_node: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.7, painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.55,
     params: { points: 5, color: '#16283a', material: 'crystal', coreGlow: { color: '#b8e8ff' } },
     light: { radius: -3, color: '#b8e8ff', intensity: 0.3, flicker: 1.6 },
   },
   stone_node: {
+    surfaceMotion: mineralGlint,
     longShadow: 0.7, painter: 'shard', order: 50, bakeWhole: 'static', shadow: 0.55,
     params: { points: 5, color: '#2e2418', material: 'stone', coreGlow: { color: '#d8b06a' } },
     light: { radius: -2.4, color: '#d8b06a', intensity: 0.22, flicker: 1.2 },
@@ -2249,14 +2283,8 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // THE ABYSS KIT ('abyssal_rift', PoE-style): glowing fissures underfoot,
   // riven spikes reefing into jagged cover — all in the faction's violet.
   abyss_crack: {
-    painter: 'chasmPit', order: 38,
-    params: {
-      rim: { color: '#2a1440', alpha: 0.5, grow: 4 },
-      core: { color: '#060210' },
-      bands: 0,
-      cracks: { chance: 0.9, color: 'theme:accent|#b060e8' },
-      glow: { color: 'theme:accent|#b060e8', alpha: 0.22 },
-    },
+    painter: 'groundFissure', order: 38,
+    params: { vein: 'theme:accent|#b060e8' },
     light: { radius: -2.4, color: 'theme:accent|#b060e8', intensity: 0.26, flicker: 1.8 },
   },
   abyss_spine: {
@@ -2387,7 +2415,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   bone: { painter: 'bones', order: 52, params: { color: '#d8cdb8' } },
   tombstone: {
     longShadow: 0.9,
-    painter: 'slab', order: 55, shadow: 0.6,
+    painter: 'slab', bakeWhole: 'static', order: 55, shadow: 0.6,
     params: { shape: 'arch', fill: '#8a8a94', edge: '#4a4a54', engraving: '#5a5a64' },
   },
   ruin_obelisk: {
@@ -2693,7 +2721,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // contract, validation-pinned — the drawn body IS the tested rect).
   chain_harrow: {
     painter: 'rimeFlail', order: 46,
-    params: { beamHw: 30, beamHh: 12, body: '#4a3428', edge: '#ff8a3a' },
+    params: { material: 'metal', beamHw: 30, beamHh: 12, body: '#4a3428', edge: '#ff8a3a' },
   },
 
   // --- Ritual + event set-pieces -------------------------------------------
@@ -2783,6 +2811,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'chasmPit', order: 38,
     params: {
       rim: { color: '#241430', alpha: 0.5, grow: 4 },
+      seam: { rocky: true, width: 0.48, color: 'theme:accent|#c86aff' },
       core: { color: '#0a0512' },
       bands: 0,
       cracks: { chance: 0.9, color: 'theme:accent|#c86aff' },
@@ -2794,6 +2823,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'chasmPit', order: 38,
     params: {
       rim: { color: '#1c1822', alpha: 0.4, grow: 3 },
+      seam: { rocky: true, width: 0.055, color: '#5c5268', sealed: true },
       core: { color: '#14101a' },
       bands: 0,
       cracks: { chance: 0.35, color: '#3a3444' },
@@ -2809,11 +2839,12 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -6, color: '#ffc878', intensity: 0.6, flicker: 3.5 },
   },
   burial_mound: {
-    painter: 'cairn', order: 54, shadow: 0.55, longShadow: 0.9,
+    painter: 'cairn', bakeWhole: 'static', order: 54, shadow: 0.55, longShadow: 0.9,
     params: { color: 'theme:obstacle|#7a6e58', edge: 'theme:obstacleEdge|#98886c' },
   },
   burial_mound_dug: {
-    painter: 'scree', order: 37, params: { color: '#7a6e58' },
+    painter: 'mound', bakeWhole: 'static', order: 37,
+    params: { earth: 'dug', color: '#574435', surface: '#827157', rubble: 'theme:obstacle|#7a6e58' },
   },
 
   // --- THE RESOURCE HARVEST (data/harvest.ts) — gatherable nodes, one look
@@ -2821,28 +2852,33 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // harvest_husk is the shared shattered face every node breaks into.
   harvest_amberbole: {
     painter: 'pod', order: 52, shadow: 0.45,
-    params: { body: '#8a6224', glow: '#ffd062', aspectY: 1.15, glowY: -0.15, glowR: 0.45, pulseRate: 0.5 },
+    params: { form: 'resin', body: '#8a6224', glow: '#ffd062', aspectY: 1.15, glowY: -0.15, glowR: 0.45, pulseRate: 0.5 },
     light: { radius: -1.7, color: '#ffc862', intensity: 0.11, flicker: 0.5 },
   },
   harvest_gloomcap: {
+    surfaceMotion: capSpores,
     painter: 'toadstools', order: 47,
     params: { cap: '#4e7a86', speck: '#a8e8d8' },
   },
   harvest_geode: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 51, bakeWhole: 'static', shadow: 0.45,
     params: { points: 5, color: '#6a4aa8', material: 'crystal', coreGlow: { color: '#d8c8ff' } },
     light: { radius: -2.2, color: '#b89aff', intensity: 0.2, flicker: 1.1 },
   },
   harvest_sunstone: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 51, bakeWhole: 'static', shadow: 0.45,
     params: { points: 4, color: '#c89040', material: 'crystal', coreGlow: { color: '#ffe8a8' } },
   },
   harvest_frostvein: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 51, bakeWhole: 'static', shadow: 0.45,
     params: { points: 4, color: '#8ab4d0', material: 'ice', coreGlow: { color: '#e8f6ff' } },
   },
   harvest_marrowheap: {
-    painter: 'bones', order: 51, params: { color: '#ded2b8' },
+    painter: 'bonePile', bakeWhole: 'static', order: 51,
+    params: { bone: '#dbccb2', dark: '#79644e', depth: 1, skulls: 2 },
   },
   harvest_cinderbloom: {
     painter: 'vent', order: 51, shadow: 0.35,
@@ -2850,6 +2886,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -2.4, color: '#ff9a50', intensity: 0.26, flicker: 2.4 },
   },
   harvest_tideglass: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 51, bakeWhole: 'static', shadow: 0.4,
     params: { points: 4, color: '#7ab8b0', material: 'crystal', coreGlow: { color: '#e8fff8' } },
   },
@@ -2859,7 +2896,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   },
   harvest_aetherbloom: {
     painter: 'pod', order: 52, shadow: 0.35,
-    params: { body: '#c8b878', glow: '#fff0b8', aspectY: 1.2, glowY: -0.18, glowR: 0.5, pulseRate: 0.7 },
+    params: { form: 'bloom', body: '#c8b878', glow: '#fff0b8', aspectY: 1.2, glowY: -0.18, glowR: 0.5, pulseRate: 0.7 },
     light: { radius: -2.0, color: '#fff0b8', intensity: 0.18, flicker: 0.7 },
   },
   // THE DEBRIS FACE (the dissolution grammar D1): the husk paints through the
@@ -3213,7 +3250,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // The banks' funerary furniture — proven painters in river dress: cairns
   // raised for the unnamed, statues the water took back, rushes gone pale.
   drowned_cairn: {
-    painter: 'cairn', order: 54, shadow: 0.5, longShadow: 0.9,
+    painter: 'cairn', bakeWhole: 'static', order: 54, shadow: 0.5, longShadow: 0.9,
     params: { color: '#5e6a74', edge: '#8a99a4' },
   },
   sunken_statue: {
@@ -3281,7 +3318,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'wheatStalk', order: 47, bakeWhole: 'static',
     blend: { strength: 0.3, feather: 18, color: '#4a6a2c' },
     params: { stalk: '#5a8a3c' },
-    canopy: { painter: 'wheatTops', params: { head: '#6aa04a', tassel: '#9ac86a', tall: 1.2 } },
+    canopy: { painter: 'wheatTops', params: { form: 'blade', head: '#6aa04a', tassel: '#9ac86a', tall: 1.2 } },
   },
   petal_drift: {
     painter: 'liquid', order: 45,
@@ -3338,6 +3375,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   },
   formic_vent: {
     painter: 'moundSpire', order: 50, shadow: 0.35, bakeWhole: 'static',
+    surfaceMotion:{kind:'dust',rhythm:'settling',color:'#deb986',size:.12,anchors:[[0,0]]},
     params: { earth: '#7a5e40' },
   },
   // The gate spire's doorway-dark arch (params.mouth) is the door's whole
@@ -3371,7 +3409,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // free). Drawn pulse and light flicker breathe at cousin rates.
   lantern_bloom: {
     painter: 'pod', order: 53, shadow: 0.4,
-    params: { body: '#4a6a3a', glow: '#d8f078', aspectY: 1.15, glowY: -0.1, glowR: 0.42, pulseRate: 0.7, bands: 3 },
+    params: { form: 'bloom', body: '#4a6a3a', glow: '#d8f078', aspectY: 1.15, glowY: -0.1, glowR: 0.42, pulseRate: 0.7, bands: 3 },
     light: { radius: 95, color: '#d8f078', intensity: 0.55, flicker: 1.1, radiance: { at0: 1, at1: 0.05 } },
   },
   // The hollow bole's mouth-gleam dims by day but never fully sleeps: the
@@ -3412,7 +3450,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // The two-minded hulk's larder: cracked, sucked marrow-bones where the
   // heads argued over the kill — the bone-pile brush in gnawed-fresh tones.
   gnaw_midden: {
-    painter: 'bonePile', order: 53, shadow: 0.5, longShadow: 0.85,
+    painter: 'bonePile', bakeWhole: 'static', order: 53, shadow: 0.5, longShadow: 0.85,
     params: { bone: '#c2b294', dark: '#4e4232', skulls: 1 },
   },
   // A farrow already whelped: the sow's spent caul, deflated and drained
@@ -3443,7 +3481,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     // idiom, gilt — pod params are the painter's FULL contract: glowY/
     // glowR/pulseRate omitted is the NaN-gradient throwing sink).
     painter: 'pod', order: 49,
-    params: { body: '#2e2a1c', glow: '#f0d88a', aspectY: 0.8, glowY: -0.28, glowR: 0.6, pulseRate: 1.1 },
+    params: { form: 'wisp', body: '#2e2a1c', glow: '#f0d88a', aspectY: 0.8, glowY: -0.28, glowR: 0.6, pulseRate: 1.1 },
     light: { radius: -3.2, color: '#f0d88a', intensity: 0.3, flicker: 2.6 },
   },
   risen_bloom: {
@@ -3564,7 +3602,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // a moon-fed bud lighting the shore from its own skin.
   mere_bloom: {
     painter: 'pod', order: 50,
-    params: { body: '#16302a', glow: '#9fe8dc', aspectY: 0.9, glowY: -0.2, glowR: 0.55, pulseRate: 0.4 },
+    params: { form: 'bloom', body: '#16302a', glow: '#9fe8dc', aspectY: 0.9, glowY: -0.2, glowR: 0.55, pulseRate: 0.4 },
   },
   giant_dandelion: {
     painter: 'trunk', order: 52, shadow: 0.5, longShadow: 1.2, bakeWhole: 'static',
@@ -3580,7 +3618,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'wheatStalk', order: 47, bakeWhole: 'static',
     blend: { strength: 0.3, feather: 18, color: '#5c6650' },
     params: { stalk: '#8c9a74' },
-    canopy: { painter: 'wheatTops', params: { head: '#a8b48c', tassel: '#c8d0ac', tall: 1.2 } },
+    canopy: { painter: 'wheatTops', params: { form: 'blade', head: '#a8b48c', tassel: '#c8d0ac', tall: 1.2 } },
   },
 
   // === THE ROOT LATTICE KIT (batch 21.5 — the undergrowth deepening) ========
@@ -3617,6 +3655,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // (lightReach reads THIS row). Burns steady day and night on purpose (no
   // radiance lerp): an ember set in stone does not care what the sky does.
   hearth_crystal: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 53, bakeWhole: 'static', shadow: 0.5, longShadow: 0.7,
     params: { points: 5, color: '#8a4a2c', material: 'crystal', coreGlow: { color: '#ffc06a' } },
     light: { radius: 120, color: '#ffb45e', intensity: 0.6, flicker: 3 },
@@ -3669,6 +3708,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -2, color: '#e8c060', intensity: 0.24, flicker: 1.8 },
   },
   smolderstone: {
+    surfaceMotion: mineralGlint,
     painter: 'shard', order: 53, bakeWhole: 'static', shadow: 0.5, longShadow: 0.7,
     params: { points: 4, color: '#6a3020', material: 'crystal', coreGlow: { color: '#ff9a4a' } },
     light: { radius: 110, color: '#ff9a4a', intensity: 0.55, flicker: 3 },
@@ -3727,7 +3767,7 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     painter: 'wheatStalk', order: 47, bakeWhole: 'static',
     blend: { strength: 0.3, feather: 18, color: '#6a5c30' },
     params: { stalk: '#a08c50' },
-    canopy: { painter: 'wheatTops', params: { head: '#c8ac5c', tassel: '#e4d08c', tall: 1.15 } },
+    canopy: { painter: 'wheatTops', params: { form: 'blade', head: '#c8ac5c', tassel: '#e4d08c', tall: 1.15 } },
   },
   camelthorn: {
     longShadow: 1.0,
@@ -3804,3 +3844,17 @@ export const DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     light: { radius: -1.6, color: '#f0c060', intensity: 0.14, flicker: 1.2 },
   },
 };
+
+// Resolve disguises after the scenery catalog so body, shadow and palette
+// follow the normal prop, including later edits to its artwork.
+function dressActivity(kind:string, scenery:string, tell:NonNullable<DoodadVisualDef['surfaceMotion']>): void {
+  DOODAD_VISUALS[kind] = {...DOODAD_VISUALS[scenery], surfaceMotion:tell};
+}
+for(const pool of ACTIVITY_COVER_POOLS) for(const ready of pool.ready){
+  for(const {scenery,tell} of pool.covers) dressActivity(activityCoverKind(ready,scenery),scenery,tell);
+}
+for (const form of Object.values(GLITTER_HOARD_FORMS)) {
+  for (const {kind, disguise} of form.covers) {
+    if (disguise) dressActivity(kind,disguise.scenery,disguise.glint);
+  }
+}

@@ -15,6 +15,7 @@ import {
   type CanopyPainter, type ColorSpec, type GroupPainter,
 } from './painters';
 import { hash01, shade, withAlpha } from './color';
+import { surfaceBeat, surfaceGlint } from './surfaceMotion';
 
 /** THE BLOOM CROWN — a giant flower head seen from above: one ring of fat
  *  petals (two on the grand stalks) around a seeded heart disc. At bug
@@ -291,6 +292,8 @@ const dewBead: GroupPainter = (env, group, def) => {
     ctx.beginPath();
     ctx.ellipse(-r * 0.3, -r * 0.34, r * 0.16, r * 0.1, -0.6, 0, Math.PI * 2);
     ctx.fill();
+    const reflection = surfaceBeat(env.time, Math.floor(hash01(o.pos.x,o.pos.y)*65536), 'water');
+    surfaceGlint(ctx,-r*.44,-r*.57,r*.24,'#f3fcff',reflection);
     ctx.restore();
   }
 };

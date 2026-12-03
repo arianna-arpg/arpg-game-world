@@ -54,6 +54,7 @@ export type LootEntry =
   | { weight: number; kind: 'memory'; memoryKind?: MemoryKind; sourceId?: string; count?: number | [number, number] }
   | { weight: number; kind: 'memoryEssence'; count: number | [number, number] }
   | { weight: number; kind: 'essence'; mul?: number }
+  | { weight: number; kind: 'orb'; orb?: 'life' | 'mana' }
   | { weight: number; kind: 'table'; table: string };
 
 export interface LootRoll {
@@ -74,7 +75,8 @@ export type LootResult =
   | { kind: 'gem' }
   | { kind: 'vestige'; id: string; count: number }
   | { kind: 'memoryEssence'; tier: number; count: number }
-  | { kind: 'essence'; gain: EssenceCost };
+  | { kind: 'essence'; gain: EssenceCost }
+  | { kind: 'orb'; orb: 'life' | 'mana' };
 
 export interface LootCtx {
   ilvl: number;
@@ -296,6 +298,9 @@ function resolveEntry(entry: LootEntry, ctx: LootCtx, depth: number, out: LootRe
     }
     case 'essence':
       out.push({ kind: 'essence', gain: rollSpillPacket(ctx.ilvl, { mul: entry.mul }, rng) });
+      return;
+    case 'orb':
+      out.push({ kind: 'orb', orb: entry.orb ?? (rng() < 0.5 ? 'life' : 'mana') });
       return;
     case 'item': {
       // An UNCONSTRAINED pull from a themed kill may become an infrequent —

@@ -1,5 +1,6 @@
 import { materialOf, rampOf } from './materials';
-import { shade, withAlpha } from './color';
+import { hash01, shade, withAlpha } from './color';
+import { surfaceBeat, surfaceGlint } from './surfaceMotion';
 
 /** Shared material palette and size dials for container silhouettes. */
 export const CONTAINER_ART = { wood: '#715137', metal: '#af9567', stone: '#4f5963', memory: '#89b5cf' };
@@ -14,7 +15,7 @@ function face(ctx: CanvasRenderingContext2D, points: number[][], color: string):
 
 /** A timber coffer with a bevelled lid, brass bindings and an actual dark cavity. */
 export function drawTreasureChest(ctx: CanvasRenderingContext2D, x: number, y: number,
-  opened: boolean, opening: number, locked: boolean, time: number, accent = '#e8c87a'): void {
+  opened: boolean, opening: number, locked: boolean, time: number, accent: string | null = '#e8c87a'): void {
   ctx.save(); ctx.translate(x, y);
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(1, 10, 21, 7, 0, 0, Math.PI * 2); ctx.fill();
   face(ctx, [[-16,-5],[15,-5],[17,9],[-15,11]], wood.shadow);
@@ -48,9 +49,9 @@ export function drawTreasureChest(ctx: CanvasRenderingContext2D, x: number, y: n
       ctx.strokeStyle='#555b65';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-17,-9);ctx.lineTo(16,8);ctx.moveTo(-16,8);ctx.lineTo(17,-9);ctx.stroke();
       ctx.strokeStyle='#a0a5ae';ctx.lineWidth=1;ctx.stroke();
       for(let i=-12;i<=12;i+=6){ctx.fillStyle='#c4c6c9';ctx.fillRect(i,i*.5-1,2,2);}
-    }else{
-      ctx.strokeStyle=withAlpha(accent,0.4+0.15*Math.sin(time*2));ctx.lineWidth=1.4;
-      ctx.beginPath();ctx.moveTo(-13,-3);ctx.lineTo(-4,-3);ctx.moveTo(4,-3);ctx.lineTo(14,-3);ctx.stroke();
+    }else if(accent){
+      const seed = Math.floor(hash01(x,y,73)*65536);
+      surfaceGlint(ctx,-1,-3,4.2,accent,surfaceBeat(time,seed,'treasure'));
     }
   }
   ctx.restore();

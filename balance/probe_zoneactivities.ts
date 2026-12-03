@@ -51,6 +51,11 @@ import {
   FALLEN_ADVENTURER_DEFS,
   fallenAdventurerForBiome,
   FIELD_CURIO_DOODAD_VISUALS,
+  GEODE_CHIME_DEFS,
+  geodeChimeForBiome,
+  geodeProngKind,
+  GLIMMER_GUIDE_DEFS,
+  glimmerGuideForBiome,
   LEY_TURRET_RADIUS,
   leyCapacitorEligibleForBiome,
   MUSTER_INSTRUMENTS,
@@ -58,6 +63,11 @@ import {
   RAVENOUS_MAW_DEFS,
   RAVENOUS_MAW_RADIUS,
   ravenousMawForBiome,
+  RITUAL_COVER_THEMES,
+  ritualCoverForBiome,
+  SCRYING_POOL_DEFS,
+  scryingPoolEligibleForBiome,
+  scryingPoolForBiome,
   SINKING_COFFER_THEMES,
   VOLATILE_CASK_BLAST_RADIUS,
   VOLATILE_CASK_DEFS,
@@ -67,8 +77,14 @@ import {
   waystoneSealForBiome,
   WEAPON_RACKS,
   weaponRackForBiome,
+  WILD_FONT_SHARD_DEFS,
+  wildFontShardForBiome,
 } from '../src/data/fieldCurios';
+import { MONSTERS } from '../src/data/monsters';
+import { sceneBegin } from '../src/engine/scenes';
 import { ITEM_BASES } from '../src/data/itembases';
+import { autoPlace } from '../src/engine/inventory';
+import { findMemoryItem, makeMemoryItem, makeRoughMemoryItem } from '../src/engine/memories';
 import { LEDGER_SOULS_SHELTERED } from '../src/meta/account';
 import { trackRider } from '../src/engine/tracks';
 import { mod } from '../src/engine/stats';
@@ -83,6 +99,7 @@ import {
   bootSpringWells,
   onCurioDoodadStruck,
   persistedCurioMemoState,
+  zoneAllowsFieldActivities,
   type ZoneActivitiesHost,
 } from '../src/engine/zoneActivitiesRuntime';
 import { applySnapshot, applyZone, serializeSnapshot, serializeZone } from '../src/net/snapshot';
@@ -136,6 +153,11 @@ const getHost = (w: World): ZoneActivitiesHost =>
 const setZoneSeed = (w: World, seed: number): void => {
   (w as unknown as { currentZoneSeed: number }).currentZoneSeed = seed;
 };
+
+const makeAnchors = () => [
+  vec(340, 380), vec(600, 380), vec(860, 380),
+  vec(340, 680), vec(600, 680), vec(860, 680),
+];
 
 // Helper to create a hostile test zone context on a sim world
 function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef {
@@ -1448,7 +1470,10 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
     const z = w.zone;
     z.biome = 'crystal'; // crystal supports ley_capacitor!
     const host = getHost(w);
-    const makeAnchors = () => [vec(480, 480), vec(740, 480), vec(480, 740)];
+    const makeAnchors = () => [
+      vec(340, 380), vec(600, 380), vec(860, 380),
+      vec(340, 680), vec(600, 680), vec(860, 680),
+    ];
     for (let s = 1; s < 800; s++) {
       setZoneSeed(w, 98000 + s);
       w.doodads = [];
@@ -1486,6 +1511,7 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
 
     configureHostileZone(wReloaded, 'crystal', chosenSeed);
     wReloaded.arena = { ...w.arena };
+    wReloaded.player.pos = vec(w.player.pos.x, w.player.pos.y);
     wReloaded.walk = null;
     wReloaded.shrines = [];
     wReloaded.altars = [];
@@ -1797,10 +1823,14 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
       chosenSeed = 104000 + s;
       setZoneSeed(w, chosenSeed);
       w.doodads = [];
-      bootFieldCurios(host, z, [vec(520, 520)]);
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
       if (w.fieldCurios.some(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)) break;
     }
     const disarmSite = w.fieldCurios.find(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)!;
+    // Other rolled encounters can spawn their own enemies during the dwell.
+    // Only this camp participates in the disarm/ambush comparison.
+    w.fieldCurios = [disarmSite];
     w.actors = [w.player];
     w.drops = [];
 
@@ -1825,8 +1855,9 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
     w.fieldCurios = [];
     w.markDoodadsChanged();
     w.actors = [w.player];
-    bootFieldCurios(host, z, [vec(520, 520)]);
+    bootFieldCurios(host, z, makeAnchors());
     const trapSite = w.fieldCurios.find(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)!;
+    w.fieldCurios = [trapSite];
     const midWire = vec(
       (trapSite.pos.x + trapSite.smuggler!.pegPos.x) * 0.5,
       (trapSite.pos.y + trapSite.smuggler!.pegPos.y) * 0.5,
@@ -1914,7 +1945,7 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
       w.doodads = [];
       w.fieldCurios = [];
       w.markDoodadsChanged();
-      bootFieldCurios(host, z, [vec(450, 500), vec(760, 500), vec(500, 760)]);
+      bootFieldCurios(host, z, makeAnchors());
       if (
         w.fieldCurios.some(c => c.kind === 'cornered_caravan')
         && w.fieldCurios.some(c => c.kind === 'sinking_coffer')
@@ -1947,7 +1978,7 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
     w.fieldCurios = [];
     w.actors = [w.player];
     w.markDoodadsChanged();
-    bootFieldCurios(host, z, [vec(450, 500), vec(760, 500), vec(500, 760)], saved);
+    bootFieldCurios(host, z, makeAnchors(), saved);
 
     const rCv = w.fieldCurios[cvSite.index]!;
     const rCf = w.fieldCurios[cfSite.index]!;
@@ -1987,7 +2018,7 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
       w.doodads = [];
       w.fieldCurios = [];
       w.markDoodadsChanged();
-      bootFieldCurios(host, z, [vec(450, 500), vec(680, 500), vec(500, 720)]);
+      bootFieldCurios(host, z, makeAnchors());
       if (
         w.fieldCurios.some(c => c.kind === 'volatile_cask')
         && w.fieldCurios.some(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)
@@ -2023,7 +2054,7 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
     w.fieldCurios = [];
     w.actors = [w.player];
     w.markDoodadsChanged();
-    bootFieldCurios(host, z, [vec(450, 500), vec(680, 500), vec(500, 720)]);
+    bootFieldCurios(host, z, makeAnchors());
     const shoveSm = w.fieldCurios.find(c => c.kind === 'smuggler_camp' && c.smuggler?.rigged)!;
     // Isolate shoveSm so neighbor solid curios don't block the shove trajectory
     w.fieldCurios = [shoveSm];
@@ -2300,6 +2331,1070 @@ function configureHostileZone(w: World, biome = 'forest', seed = 4242): ZoneDef 
       'deadfall drawn==tested groove & bowling chock-snap: groove radius matches exact runway, and bowling a cask into chock launches deadfall',
       grooveExact && bowledChockSprungDeadfall,
       `grooveRadius=${dfSite.deadfall!.grooveDoodad!.radius} (expected=${expectedRun}), bowledSprung=${bowledChockSprungDeadfall}`,
+    );
+  }
+}
+
+// ===========================================================================
+// 13. CATEGORY VI: MYSTICAL ODDITIES, GUIDES & MICRO-RIDDLES
+// ===========================================================================
+{
+  // 13a. Registries, painters & open-sky gating for Scrying Pools, Guides, Shards & Geode Chimes
+  const cat6Kinds: string[] = [
+    'guide_wayside_stone',
+    'guide_mote_ring',
+    'glimmer_trove_bloom',
+  ];
+  for (const sp of SCRYING_POOL_DEFS) {
+    cat6Kinds.push(sp.kindDay, sp.kindNight, sp.kindRippled, sp.kindSpent);
+  }
+  for (const gg of GLIMMER_GUIDE_DEFS) {
+    cat6Kinds.push(gg.kindPerched, gg.kindBound, gg.kindWait);
+  }
+  for (const fs of WILD_FONT_SHARD_DEFS) {
+    cat6Kinds.push(fs.kindReady, fs.kindSpent, fs.kindShattered);
+  }
+  for (const gc of GEODE_CHIME_DEFS) {
+    cat6Kinds.push(gc.heartSealedKind, gc.heartOpenKind);
+    for (let r = 0; r < 3; r++) {
+      cat6Kinds.push(geodeProngKind(gc, r, false), geodeProngKind(gc, r, true));
+    }
+  }
+  const allRegistered = cat6Kinds.every(k => {
+    const vis = DOODAD_VISUALS[k];
+    return hasDoodadRule(k) && !!vis && typeof PAINTERS[vis.painter] === 'function';
+  });
+  const skyGated = scryingPoolEligibleForBiome('forest', false)
+    && scryingPoolEligibleForBiome('tundra', false)
+    && !scryingPoolEligibleForBiome('cavern', false)
+    && !scryingPoolEligibleForBiome('sepulcher', false)
+    && !scryingPoolEligibleForBiome('forest', true);
+  let caveRolledScrying = false;
+  const testRng = new Rng(0x71c4a9);
+  for (let i = 0; i < 400; i++) {
+    if (pickFieldCurioKind(testRng, 'cavern', true) === 'scrying_pool') caveRolledScrying = true;
+  }
+  check(
+    'category VI registries & open-sky gating: Scrying Pools, Glimmer Guides, Font Shards & Geode Chimes all carry rules/painters, and caves exclude Scrying Pools',
+    allRegistered && skyGated && !caveRolledScrying
+      && scryingPoolForBiome('forest').id === 'sylvan_bowl'
+      && glimmerGuideForBiome('gloamwood').id === 'lantern_moth'
+      && wildFontShardForBiome('rift').id === 'void_splinter'
+      && geodeChimeForBiome('tundra').id === 'prism_rime',
+    `kinds=${cat6Kinds.length}, allReg=${allRegistered}, skyGated=${skyGated}, caveScrying=${caveRolledScrying}`,
+  );
+
+  // 13b. Sky-Reflecting Scrying Pools: Day vs. Night radiance dualism + Mirror-Shade jewelry hoard + retry guard!
+  {
+    const w = makeSimWorld('magician', 971);
+    const z = configureHostileZone(w, 'forest', 120000);
+    w.time = 48; // High noon (radiance == 1.0)
+    const host = getHost(w);
+    let scSeed = 120000;
+    for (let s = 1; s < 500; s++) {
+      scSeed = 120000 + s;
+      setZoneSeed(w, scSeed);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      if (w.fieldCurios.some(c => c.kind === 'scrying_pool')) break;
+    }
+    const dayPool = w.fieldCurios.find(c => c.kind === 'scrying_pool')!;
+    const startedAsDay = dayPool.doodad.kind === dayPool.scrying!.poolDef.kindDay;
+
+    // Advance clock to midnight (w.time = 168 -> radiance == 0.0) while player is far away: pool mirrors starlight!
+    w.player.pos = vec(dayPool.pos.x + 300, dayPool.pos.y);
+    w.time = 168;
+    step(w, 0.1);
+    const morphedToNight = dayPool.doodad.kind === dayPool.scrying!.poolDef.kindNight;
+
+    // Return clock to high noon (w.time = 48), grant +40% effectDuration, injure hero, and drink Daylight Clarity!
+    w.time = 48;
+    w.player.sheet.setSource('test_scrying_dur', [mod('effectDuration', 'increased', 0.4)]);
+    w.player.life = w.player.maxLife() * 0.5;
+    w.player.pos = vec(dayPool.pos.x + 18, dayPool.pos.y);
+    w.player.vel = vec(0, 0);
+    step(w, 1.0);
+    const clarityBuff = w.player.buffs.get('curio_scrying_clarity');
+    const dayClarityOk = dayPool.scrying!.state === 'spent'
+      && !!clarityBuff
+      && clarityBuff.remaining > CURIO_CFG.scrying.clarityDurationSec * 1.25
+      && w.player.life > w.player.maxLife() * 0.65;
+
+    // Now test Midnight Mirror-Shade duel, mid-fight SCRYING_RETRIED(9) persistence, and high-potency Ring/Amulet payout!
+    const wNight = makeSimWorld('magician', 972);
+    const zNight = configureHostileZone(wNight, 'forest', scSeed);
+    wNight.time = 168; // Midnight!
+    setZoneSeed(wNight, scSeed);
+    bootFieldCurios(getHost(wNight), zNight, makeAnchors());
+    const nightPool = wNight.fieldCurios.find(c => c.kind === 'scrying_pool')!;
+    wNight.player.pos = vec(nightPool.pos.x + 18, nightPool.pos.y);
+    wNight.player.vel = vec(0, 0);
+    step(wNight, 1.0);
+
+    const shadeSpawned = nightPool.scrying!.state === 'active_shade'
+      && wNight.actors.some(a => a.tag === nightPool.scrying!.shadeTag && a.name === 'Mirror-Shade');
+    const midCode = persistedCurioMemoState(nightPool);
+
+    // Reload from mid-fight SCRYING_RETRIED(9): pool resets cleanly and re-woken Mirror-Shade carries noBounty!
+    const savedStates = wNight.fieldCurios.map(persistedCurioMemoState);
+    const wRetry = makeSimWorld('magician', 973);
+    const zRetry = configureHostileZone(wRetry, 'forest', scSeed);
+    wRetry.time = 168;
+    setZoneSeed(wRetry, scSeed);
+    bootFieldCurios(getHost(wRetry), zRetry, makeAnchors(), savedStates);
+    const retryPool = wRetry.fieldCurios.find(c => c.kind === 'scrying_pool')!;
+    wRetry.player.pos = vec(retryPool.pos.x + 18, retryPool.pos.y);
+    wRetry.player.vel = vec(0, 0);
+    step(wRetry, 1.0);
+    const retryShades = wRetry.actors.filter(a => a.tag === retryPool.scrying!.shadeTag);
+    const retryNoBounty = retryShades.length > 0 && retryShades.every(s => s.noBounty === true);
+
+    const dropsBefore = wRetry.drops.length;
+    for (const s of [...retryShades]) {
+      wRetry.kill(s, false, wRetry.player);
+    }
+    const jewelryDrops = wRetry.drops.slice(dropsBefore).filter(d => {
+      if (d.item.kind !== 'gear') return false;
+      const cat = ITEM_BASES[d.item.item.baseId]?.category;
+      return cat === 'ring' || cat === 'amulet';
+    });
+
+    check(
+      'scrying pool (day vs. night): mirrors live radiance, grants scaled Radiant Clarity by day, and wakes Mirror-Shade by night for Rare+ jewelry with retry guard',
+      startedAsDay && morphedToNight && dayClarityOk && shadeSpawned && midCode === CURIO_MEMO_STATE.SCRYING_RETRIED
+        && retryNoBounty && retryPool.scrying!.state === 'spent' && jewelryDrops.length >= 2,
+      `day->night=${startedAsDay}->${morphedToNight}, clarity=${dayClarityOk}, midCode=${midCode}, retryNoBounty=${retryNoBounty}, jewels=${jewelryDrops.length}`,
+    );
+  }
+
+  // 13c. Glimmer-Foxes & Lantern-Moths: leads across playful hops to Secret Hollow seam (or fallback Glimmer-Trove)!
+  {
+    const w = makeSimWorld('ranger', 974);
+    const z = configureHostileZone(w, 'forest', 121000);
+    const host = getHost(w);
+    let foxSeed = 121000;
+    for (let s = 1; s < 500; s++) {
+      foxSeed = 121000 + s;
+      setZoneSeed(w, foxSeed);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      if (w.fieldCurios.some(c => c.kind === 'glimmer_guide')) break;
+    }
+    const foxSite = w.fieldCurios.find(c => c.kind === 'glimmer_guide')!;
+    w.fieldCurios = [foxSite];
+    // Plant a genuine Secret Hollow wall seam 320px east of the Glimmer-Fox!
+    const hollowPos = w.clampPos(vec(foxSite.pos.x + 320, foxSite.pos.y + 20), 22);
+    const secretWall = {
+      pos: hollowPos,
+      radius: 22,
+      tier: foxSite.tier,
+      kind: 'secret_wall',
+      hollow: 'cache_hollow',
+    };
+    w.doodads = [foxSite.doodad, ...foxSite.auxDoodads, secretWall];
+    w.markDoodadsChanged();
+
+    // Follow the Glimmer-Fox across its hops until it bows beside the Secret Hollow!
+    for (let hopGuard = 0; hopGuard < 6 && foxSite.guide!.state !== 'spent'; hopGuard++) {
+      w.player.pos = vec(foxSite.doodad.pos.x - 18, foxSite.doodad.pos.y);
+      w.player.vel = vec(0, 0);
+      step(w, 0.9);
+    }
+    const ledToHollow = foxSite.guide!.state === 'spent'
+      && foxSite.guide!.targetKind === 'hollow'
+      && foxSite.doodad.kind === 'guide_mote_ring'
+      && Math.hypot(foxSite.doodad.pos.x - hollowPos.x, foxSite.doodad.pos.y - hollowPos.y) <= 68
+      && w.player.buffs.has('curio_glimmer_grace');
+
+    // Also verify fallback Glimmer-Trove when no landmarks sit in range!
+    const wTrove = makeSimWorld('ranger', 975);
+    const zTrove = configureHostileZone(wTrove, 'gloamwood', 121500);
+    for (let s = 1; s < 500; s++) {
+      setZoneSeed(wTrove, 121500 + s);
+      wTrove.doodads = [];
+      wTrove.fieldCurios = [];
+      wTrove.markDoodadsChanged();
+      bootFieldCurios(getHost(wTrove), zTrove, makeAnchors());
+      if (wTrove.fieldCurios.some(c => c.kind === 'glimmer_guide')) break;
+    }
+    const mothSite = wTrove.fieldCurios.find(c => c.kind === 'glimmer_guide')!;
+    wTrove.fieldCurios = [mothSite];
+    wTrove.springWells = [];
+    wTrove.doodads = [mothSite.doodad, ...mothSite.auxDoodads];
+    wTrove.markDoodadsChanged();
+
+    const troveDropsBefore = wTrove.drops.length;
+    const bagBefore = wTrove.localSeat.meta.items.length;
+    for (let hopGuard = 0; hopGuard < 8 && mothSite.guide!.state !== 'spent'; hopGuard++) {
+      wTrove.player.pos = vec(mothSite.doodad.pos.x - 16, mothSite.doodad.pos.y);
+      wTrove.player.vel = vec(0, 0);
+      step(wTrove, 0.9);
+    }
+    const unearthedTrove = mothSite.guide!.state === 'spent'
+      && mothSite.guide!.targetKind === 'trove'
+      && mothSite.doodad.kind === 'glimmer_trove_bloom'
+      && (wTrove.drops.length > troveDropsBefore || wTrove.localSeat.meta.items.length > bagBefore);
+
+    check(
+      'glimmer-fox & lantern-moth guides: bounds across hops to point out hidden Secret Hollow, and unearths Rare+ Glimmer-Trove when alone',
+      ledToHollow && unearthedTrove,
+      `ledToHollow=${ledToHollow} (kind=${foxSite.doodad.kind}), unearthedTrove=${unearthedTrove} (mothKind=${mothSite.doodad.kind})`,
+    );
+  }
+
+  // 13d. Wild Font Shards: transmutes Rough Memory -> Crowned biome-attuned Preformed Memory + empty-bag fallback + Custodian backlash!
+  {
+    const w = makeSimWorld('magician', 976);
+    const z = configureHostileZone(w, 'rift', 122000);
+    const host = getHost(w);
+    let safeShardSeed = 122000;
+    let custShardSeed = 122000;
+    let foundSafe = false;
+    let foundCust = false;
+    for (let s = 1; s < 800 && (!foundSafe || !foundCust); s++) {
+      const cand = 122000 + s;
+      setZoneSeed(w, cand);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      const fs = w.fieldCurios.find(c => c.kind === 'wild_font_shard');
+      if (!fs?.fontShard) continue;
+      if (!fs.fontShard.shattersIntoCustodian && !foundSafe) {
+        safeShardSeed = cand;
+        foundSafe = true;
+      } else if (fs.fontShard.shattersIntoCustodian && !foundCust) {
+        custShardSeed = cand;
+        foundCust = true;
+      }
+    }
+
+    // Case 1: Hero carries a Rough Memory (with q=11 and a vendor ceiling): shard promotes it to Crowned Preformed Memory!
+    setZoneSeed(w, safeShardSeed);
+    w.doodads = [];
+    w.fieldCurios = [];
+    w.markDoodadsChanged();
+    bootFieldCurios(host, z, makeAnchors());
+    const shardSite = w.fieldCurios.find(c => c.kind === 'wild_font_shard')!;
+    const bag = w.localSeat.meta.items;
+    bag.length = 0;
+    const roughTile = makeRoughMemoryItem([{ d: 'zombie', s: 0xabc123, ceiling: 'magic', q: 11 }]);
+    autoPlace(bag, roughTile);
+
+    w.player.pos = vec(shardSite.pos.x + 18, shardSite.pos.y);
+    w.player.vel = vec(0, 0);
+    step(w, 1.1);
+
+    const roughGone = !findMemoryItem(bag, 'rough');
+    const preformedTile = findMemoryItem(bag, 'preformed');
+    const upgradedUnit = preformedTile?.mem?.[0];
+    const transmutedOk = roughGone
+      && !!upgradedUnit
+      && upgradedUnit.e === 'crowned'
+      && upgradedUnit.ceiling === undefined
+      && upgradedUnit.q === 11
+      && upgradedUnit.t === w.zone.tileset;
+
+    // Case 2: Empty-bag hero channels Custodian-rolling shard -> mints Preformed Memory on ground + wakes Void-Touched Custodian!
+    const wCust = makeSimWorld('magician', 977);
+    const zCust = configureHostileZone(wCust, 'rift', custShardSeed);
+    setZoneSeed(wCust, custShardSeed);
+    bootFieldCurios(getHost(wCust), zCust, makeAnchors());
+    const custShard = wCust.fieldCurios.find(c => c.kind === 'wild_font_shard')!;
+    wCust.localSeat.meta.items.length = 0;
+    const dropsBefore = wCust.drops.length;
+    wCust.player.pos = vec(custShard.pos.x + 18, custShard.pos.y);
+    wCust.player.vel = vec(0, 0);
+    step(wCust, 1.1);
+
+    const groundPreformed = findMemoryItem(wCust.localSeat.meta.items, 'preformed')?.mem?.[0]?.e === 'champion'
+      || wCust.drops.slice(dropsBefore).some(
+        d => d.item.kind === 'gear' && d.item.item.baseId === 'preformed_memory' && d.item.item.mem?.[0]?.e === 'champion',
+      );
+    const custodianWoke = custShard.fontShard!.shattered
+      && persistedCurioMemoState(custShard) === 50
+      && wCust.actors.some(a => !a.dead && a.name === 'Void-Touched Custodian');
+
+    check(
+      'wild font shard: promotes Rough Memory to Crowned biome-attuned Preformed Memory (preserving q), mints ground fallback when empty, and wakes Custodian on overload',
+      transmutedOk && groundPreformed && custodianWoke,
+      `transmuted=${transmutedOk} (e=${upgradedUnit?.e}, q=${upgradedUnit?.q}), groundFallback=${groundPreformed}, custodian=${custodianWoke}`,
+    );
+  }
+
+  // 13e. 3-Spire Geode Chimes (tempo 1->2->3, wrong-note reset, partial ZoneMemory persistence) & Category VI co-op dwell rings!
+  {
+    const w = makeSimWorld('warrior', 978);
+    const z = configureHostileZone(w, 'tundra', 123000);
+    const host = getHost(w);
+    let chimeSeed = 123000;
+    for (let s = 1; s < 500; s++) {
+      chimeSeed = 123000 + s;
+      setZoneSeed(w, chimeSeed);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      if (w.fieldCurios.some(c => c.kind === 'geode_chime')) break;
+    }
+    const chimeSite = w.fieldCurios.find(c => c.kind === 'geode_chime')!;
+    const gc = chimeSite.geodeChime!;
+    const prongSlow = gc.prongs[gc.order[0]!]!;
+    const prongMed = gc.prongs[gc.order[1]!]!;
+    const prongFast = gc.prongs[gc.order[2]!]!;
+
+    // Strike 1 (slow) -> progress 1, then strike 3 (fast, wrong!) -> resets progress cleanly to 0!
+    w.time += 0.3;
+    onCurioDoodadStruck(host, prongSlow, w.player, 'physical', false, prongSlow.pos);
+    const hitOne = gc.progress === 1;
+    w.time += 0.3;
+    onCurioDoodadStruck(host, prongFast, w.player, 'physical', false, prongFast.pos);
+    const resetOnWrong = gc.progress === 0 && chimeSite.memoState === CURIO_MEMO_STATE.UNTOUCHED;
+
+    // Now strike 1 (slow) -> 2 (med), verify stray cleave on already-lit 1 is ignored, and persist 2/3 (code 49) across ZoneMemory!
+    w.time += 0.3;
+    onCurioDoodadStruck(host, prongSlow, w.player, 'physical', false, prongSlow.pos);
+    w.time += 0.3;
+    onCurioDoodadStruck(host, prongMed, w.player, 'physical', false, prongMed.pos);
+    w.time += 0.3;
+    onCurioDoodadStruck(host, prongSlow, w.player, 'physical', false, prongSlow.pos); // already lit -> ignored!
+    const partialCode = persistedCurioMemoState(chimeSite);
+
+    const savedStates = w.fieldCurios.map(persistedCurioMemoState);
+    const wReload = makeSimWorld('warrior', 979);
+    const zReload = configureHostileZone(wReload, 'tundra', chimeSeed);
+    setZoneSeed(wReload, chimeSeed);
+    bootFieldCurios(getHost(wReload), zReload, makeAnchors(), savedStates);
+    const chimeReload = wReload.fieldCurios.find(c => c.kind === 'geode_chime')!;
+    const gcReload = chimeReload.geodeChime!;
+    const restoredTwo = gcReload.progress === 2;
+
+    // Strike 3 (fast) on the reloaded world -> pops Geode Heart open, grants Harmony buff, and drops Rare+ & Memory!
+    const dropsBefore = wReload.drops.length;
+    wReload.time += 0.3;
+    const reloadProngFast = gcReload.prongs[gcReload.order[2]!]!;
+    wReload.player.pos = vec(chimeReload.pos.x + 20, chimeReload.pos.y);
+    onCurioDoodadStruck(getHost(wReload), reloadProngFast, wReload.player, 'physical', false, reloadProngFast.pos);
+    const poppedOpen = gcReload.progress === 3
+      && chimeReload.doodad.kind === gcReload.chimeDef.heartOpenKind
+      && wReload.player.buffs.has('curio_geode_harmony')
+      && wReload.drops.length >= dropsBefore + 2;
+
+    // Also verify co-op snapshot dwell ring sync for Scrying Pool & Wild Font Shard!
+    const wCoopHost = makeSimWorld('magician', 980);
+    const zCoop = configureHostileZone(wCoopHost, 'forest', 124000);
+    wCoopHost.time = 48;
+    for (let s = 1; s < 800; s++) {
+      setZoneSeed(wCoopHost, 124000 + s);
+      wCoopHost.doodads = [];
+      wCoopHost.fieldCurios = [];
+      wCoopHost.markDoodadsChanged();
+      bootFieldCurios(getHost(wCoopHost), zCoop, [
+        vec(360, 480), vec(620, 480), vec(480, 680), vec(720, 680), vec(360, 720), vec(760, 460),
+      ]);
+      if (
+        wCoopHost.fieldCurios.some(c => c.kind === 'scrying_pool')
+        && wCoopHost.fieldCurios.some(c => c.kind === 'wild_font_shard')
+      ) {
+        break;
+      }
+    }
+    const scSite = wCoopHost.fieldCurios.find(c => c.kind === 'scrying_pool')!;
+    const fsSite = wCoopHost.fieldCurios.find(c => c.kind === 'wild_font_shard')!;
+    scSite.dwell = 0.35;
+    fsSite.dwell = 0.42;
+
+    const wCoopGuest = makeSimWorld('magician', 981);
+    applyZone(wCoopGuest, serializeZone(wCoopHost));
+    applySnapshot(wCoopGuest, serializeSnapshot(wCoopHost, 1));
+    wCoopGuest.player.pos = vec(scSite.pos.x + 16, scSite.pos.y);
+    const scGuestRing = wCoopGuest.dwellTargetsView().some(r => r.kind === 'curio:scrying_pool' && r.frac > 0.3);
+    wCoopGuest.player.pos = vec(fsSite.pos.x + 16, fsSite.pos.y);
+    const fsGuestRing = wCoopGuest.dwellTargetsView().some(r => r.kind === 'curio:wild_font_shard' && r.frac > 0.3);
+
+    check(
+      '3-spire geode chimes & category VI co-op rings: enforces 1->2->3 tempo, resets on wrong note, persists 2/3 in ZoneMemory, cracks open on 3rd chime, and syncs Scrying/Shard dwell rings',
+      hitOne && resetOnWrong && partialCode === 49 && restoredTwo && poppedOpen && scGuestRing && fsGuestRing,
+      `hitOne=${hitOne}, reset=${resetOnWrong}, code=${partialCode}, restored=${restoredTwo}, open=${poppedOpen}, guestRings=${scGuestRing}/${fsGuestRing}`,
+    );
+  }
+}
+
+// ===========================================================================
+// 14. EXHAUSTIVE CATEGORY VI & CROSS-SYSTEM QA SWEEP
+// ===========================================================================
+{
+  // 14a. Enemy Strike Sovereignty & Exact Ranged Impact originPos:
+  // Hostile enemy swings/projectiles NEVER falter Geode Chimes or charge Ley-Capacitors,
+  // while ranged hero impacts resolve closest unlit prong from exact impact originPos!
+  {
+    const w = makeSimWorld('magician', 982);
+    const z = configureHostileZone(w, 'tundra', 125000);
+    const host = getHost(w);
+    for (let s = 1; s < 800; s++) {
+      setZoneSeed(w, 125000 + s);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      if (
+        w.fieldCurios.some(c => c.kind === 'geode_chime')
+        && w.fieldCurios.some(c => c.kind === 'ley_capacitor')
+      ) {
+        break;
+      }
+    }
+    const chimeSite = w.fieldCurios.find(c => c.kind === 'geode_chime')!;
+    const capSite = w.fieldCurios.find(c => c.kind === 'ley_capacitor')!;
+    const gc = chimeSite.geodeChime!;
+    const prongSlow = gc.prongs[gc.order[0]!]!;
+    const prongMed = gc.prongs[gc.order[1]!]!;
+    const prongFast = gc.prongs[gc.order[2]!]!;
+
+    // Player strikes 1 (slow) -> progress == 1!
+    w.time += 0.3;
+    onCurioDoodadStruck(host, prongSlow, w.player, 'physical', false, prongSlow.pos);
+    const playerAdvancedOne = gc.progress === 1;
+
+    // Hostile skeleton attacks wrong prong (fast) AND attacks Ley-Capacitor with lightning:
+    // neither curio may react to enemy-team strikes!
+    const foe = w.createMonster('skeleton_warrior', 5, 'enemy');
+    w.actors.push(foe);
+    w.time += 0.3;
+    onCurioDoodadStruck(host, prongFast, foe, 'physical', false, prongFast.pos);
+    w.time += 0.3;
+    onCurioDoodadStruck(host, capSite.doodad, foe, 'lightning', false, capSite.pos);
+    const enemyIgnored = gc.progress === 1 && capSite.capacitor!.charge === 0;
+
+    // Stand hero 260px closer to prongFast's side, but land a ranged spell blast squarely on prongMed.pos
+    // (clipping prongFast first in iteration): exact impact originPos resolves prongMed (rank 1 -> progress 2), NOT prongFast!
+    w.player.pos = vec(prongFast.pos.x + (prongFast.pos.x - prongMed.pos.x) * 3, prongFast.pos.y + (prongFast.pos.y - prongMed.pos.y) * 3);
+    w.time += 0.3;
+    onCurioDoodadStruck(host, prongFast, w.player, 'lightning', false, prongMed.pos);
+    const exactOriginResolvedMed = gc.progress === 2;
+
+    check(
+      'enemy strike sovereignty & exact ranged originPos: hostile strikes never falter Geode Chimes or charge Ley-Capacitors, and ranged impacts resolve closest unlit prong from impact point',
+      playerAdvancedOne && enemyIgnored && exactOriginResolvedMed,
+      `player1=${playerAdvancedOne}, enemyIgnored=${enemyIgnored}, exactOriginMed=${exactOriginResolvedMed}`,
+    );
+  }
+
+  // 14b. Scrying Pool Mid-Dwell Dusk-Flip Reset & Bespoke Category VI wornBuffRow Silhouettes!
+  {
+    const w = makeSimWorld('magician', 983);
+    const z = configureHostileZone(w, 'forest', 126000);
+    w.time = 48; // Daylight!
+    const host = getHost(w);
+    for (let s = 1; s < 800; s++) {
+      setZoneSeed(w, 126000 + s);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      if (
+        w.fieldCurios.some(c => c.kind === 'scrying_pool')
+        && w.fieldCurios.some(c => c.kind === 'geode_chime')
+        && w.fieldCurios.some(c => c.kind === 'glimmer_guide')
+      ) {
+        break;
+      }
+    }
+    const poolSite = w.fieldCurios.find(c => c.kind === 'scrying_pool')!;
+    const chimeSite = w.fieldCurios.find(c => c.kind === 'geode_chime')!;
+    const foxSite = w.fieldCurios.find(c => c.kind === 'glimmer_guide')!;
+
+    // Dwell 0.60s in daylight (>60% of 0.95s dwellSec), then flip clock to midnight (168) and dwell 0.45s:
+    // dusk-flip must reset site.dwell to 0 so hero is NOT surprise-ambushed by a Mirror-Shade at 1.05s!
+    w.player.pos = vec(poolSite.pos.x + 16, poolSite.pos.y);
+    w.player.vel = vec(0, 0);
+    step(w, 0.60);
+    const builtDayDwell = poolSite.dwell > 0.5;
+    w.time = 168; // Sunset / midnight radiance flip!
+    step(w, 0.45);
+    const duskResetPreventedAmbush = poolSite.scrying!.state === 'ready'
+      && poolSite.dwell < CURIO_CFG.scrying.dwellSec;
+
+    // Return to noon & finish sipping -> check Radiant Clarity ('sun'), Geode Harmony ('tuningFork'), and GlimmerFox ('paw') BuffLook art!
+    w.time = 48;
+    step(w, 1.05);
+    const clarityBuff = w.player.buffs.get('curio_scrying_clarity')!;
+    const clarityRow = wornBuffRow('curio_scrying_clarity', clarityBuff);
+
+    const gc = chimeSite.geodeChime!;
+    w.player.pos = vec(chimeSite.pos.x + 18, chimeSite.pos.y);
+    for (let r = 0; r < 3; r++) {
+      w.time += 0.35;
+      const pr = gc.prongs[gc.order[r]!]!;
+      onCurioDoodadStruck(host, pr, w.player, 'physical', false, pr.pos);
+    }
+    const harmonyBuff = w.player.buffs.get('curio_geode_harmony')!;
+    const harmonyRow = wornBuffRow('curio_geode_harmony', harmonyBuff);
+
+    w.fieldCurios = [foxSite];
+    w.springWells = [];
+    w.doodads = [foxSite.doodad, ...foxSite.auxDoodads];
+    w.markDoodadsChanged();
+    for (let h = 0; h < 8 && foxSite.guide!.state !== 'spent'; h++) {
+      w.player.pos = vec(foxSite.doodad.pos.x - 14, foxSite.doodad.pos.y);
+      w.player.vel = vec(0, 0);
+      step(w, 0.9);
+    }
+    const graceBuff = w.player.buffs.get('curio_glimmer_grace')!;
+    const graceRow = wornBuffRow('curio_glimmer_grace', graceBuff);
+
+    const iconsDistinct = clarityRow.look.subject === 'sun'
+      && harmonyRow.look.subject === 'tuningFork'
+      && graceRow.look.subject === 'paw'
+      && Boolean(clarityRow.effectFace && harmonyRow.effectFace && graceRow.effectFace);
+
+    check(
+      'scrying dusk-flip dwell reset & bespoke Category VI buff silhouettes: sunset mid-sip resets dwell cleanly, and Clarity/Harmony/Grace wear distinct sun/tuningFork/paw icons',
+      builtDayDwell && duskResetPreventedAmbush && iconsDistinct,
+      `dayDwell=${builtDayDwell}, duskSafe=${duskResetPreventedAmbush}, icons=${clarityRow.look.subject}/${harmonyRow.look.subject}/${graceRow.look.subject}`,
+    );
+  }
+
+  // 14c. Glimmer-Guide Sight Occlusion, Obstacle Skirting & Co-op Landmark Invalidation!
+  {
+    const w = makeSimWorld('ranger', 984);
+    const z = configureHostileZone(w, 'forest', 127000);
+    const host = getHost(w);
+    for (let s = 1; s < 800; s++) {
+      setZoneSeed(w, 127000 + s);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      if (
+        w.fieldCurios.some(c => c.kind === 'glimmer_guide')
+        && w.fieldCurios.some(c => c.kind === 'cornered_caravan')
+      ) {
+        break;
+      }
+    }
+    const foxSite = w.fieldCurios.find(c => c.kind === 'glimmer_guide')!;
+    const cvSite = w.fieldCurios.find(c => c.kind === 'cornered_caravan')!;
+    foxSite.pos = vec(400, 500);
+    foxSite.doodad.pos = vec(400, 500);
+    cvSite.pos = vec(400, 880);
+    cvSite.doodad.pos = vec(400, 880);
+
+    // 1. Sight-blocking stone wall ('rock', radius 30) between hero and Glimmer-Fox / Cornered Caravan:
+    // hero within radius behind opaque rock must NOT wake either encounter prematurely!
+    const rockFox = { pos: vec(434, 500), radius: 26, kind: 'rock' as const, tier: 0 };
+    const rockCv = { pos: vec(450, 880), radius: 28, kind: 'rock' as const, tier: 0 };
+    w.fieldCurios = [foxSite, cvSite];
+    w.doodads = [foxSite.doodad, cvSite.doodad, rockFox, rockCv];
+    w.markDoodadsChanged();
+
+    w.player.pos = vec(468, 500);
+    w.player.vel = vec(0, 0);
+    step(w, 0.15);
+    const foxStayedPerchedBehindWall = foxSite.guide!.state === 'perched';
+
+    w.player.pos = vec(500, 880);
+    step(w, 0.15);
+    const caravanStayedDormantBehindWall = cvSite.caravan!.state === 'dormant';
+
+    // 2. Clear sight wall, place a Secret Hollow 330px east AND a boulder across the mid-chord sway point:
+    // Fox plots obstacle-skirting intermediate hops, and when a co-op partner cracks the Hollow mid-chase,
+    // completeGlimmerGuide seamlessly promotes arrival to 'trove' (glimmer_trove_bloom + Rare+ spoils)!
+    const hollowPos = vec(730, 500);
+    const secretWall: (typeof w.doodads)[number] = {
+      pos: hollowPos,
+      radius: 22,
+      tier: 0,
+      kind: 'secret_wall',
+      hollow: 'cache_hollow',
+    };
+    const midBoulder = { pos: vec(550, 522), radius: 26, kind: 'rock' as const, tier: 0 };
+    w.fieldCurios = [foxSite];
+    w.springWells = [];
+    w.doodads = [foxSite.doodad, secretWall, midBoulder];
+    w.markDoodadsChanged();
+
+    w.player.pos = vec(382, 500);
+    step(w, 0.1);
+    const targetedHollowInitially = foxSite.guide!.targetKind === 'hollow' && foxSite.guide!.waypoints.length >= 2;
+    const allHopsClearOfBoulder = foxSite.guide!.waypoints.every(
+      wp => host.isBowlingStepClear(wp, foxSite.doodad.radius, foxSite.doodad),
+    );
+
+    // Co-op partner cracks the Secret Hollow BEFORE the Fox finishes its final hop!
+    secretWall.gone = true;
+    secretWall.hollow = undefined;
+    const dropsBefore = w.drops.length;
+    const bagBefore = w.localSeat.meta.items.length;
+    for (let h = 0; h < 8 && foxSite.guide!.state !== 'spent'; h++) {
+      w.player.pos = vec(foxSite.doodad.pos.x - 16, foxSite.doodad.pos.y);
+      w.player.vel = vec(0, 0);
+      step(w, 0.9);
+    }
+    const promotedToTrove = foxSite.guide!.state === 'spent'
+      && foxSite.guide!.targetKind === 'trove'
+      && foxSite.doodad.kind === 'glimmer_trove_bloom'
+      && (w.drops.length >= dropsBefore + 2 || w.localSeat.meta.items.length > bagBefore);
+
+    check(
+      'sight occlusion, obstacle skirting & co-op landmark fallback: walls block premature wake, Fox skirts mid-path boulders, and mid-chase consumed Hollows promote to Glimmer-Trove',
+      foxStayedPerchedBehindWall && caravanStayedDormantBehindWall && targetedHollowInitially && allHopsClearOfBoulder && promotedToTrove,
+      `wallFox=${foxStayedPerchedBehindWall}, wallCv=${caravanStayedDormantBehindWall}, clearHops=${allHopsClearOfBoulder}, troveFallback=${promotedToTrove}`,
+    );
+  }
+
+  // 14d. Wild Font Shard GEM_FLOORS Provenance Preservation, Pinned-Promise Protection & Zero-Churn Co-op Morph Sync!
+  {
+    const w = makeSimWorld('magician', 985);
+    const z = configureHostileZone(w, 'forest', 128000); // 'forest' has no GemFloor -> preserves existing u.t!
+    const host = getHost(w);
+    let shardSeedA = 128000;
+    let shardSeedB = 128000;
+    for (let s = 1; s < 900; s++) {
+      const cand = 128000 + s;
+      setZoneSeed(w, cand);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      const fs = w.fieldCurios.find(c => c.kind === 'wild_font_shard');
+      if (fs?.fontShard && !fs.fontShard.shattersIntoCustodian) {
+        if (shardSeedA === 128000) shardSeedA = cand;
+        else { shardSeedB = cand; break; }
+      }
+    }
+
+    // 1. Provenance preservation: Rough Memory carrying rare country floor t='scald' transmuted in 'forest' keeps t==='scald'!
+    setZoneSeed(w, shardSeedA);
+    w.doodads = [];
+    w.fieldCurios = [];
+    w.markDoodadsChanged();
+    bootFieldCurios(host, z, makeAnchors());
+    const shardA = w.fieldCurios.find(c => c.kind === 'wild_font_shard')!;
+    const bag = w.localSeat.meta.items;
+    bag.length = 0;
+    autoPlace(bag, makeRoughMemoryItem([{ d: 'cinder_hound', s: 0x5ca1d, t: 'scald', q: 9 }]));
+    w.player.pos = vec(shardA.pos.x + 16, shardA.pos.y);
+    w.player.vel = vec(0, 0);
+    step(w, 1.1);
+    const scaldUnit = findMemoryItem(bag, 'preformed')?.mem?.[0];
+    const preservedScaldFloor = scaldUnit?.e === 'crowned' && scaldUnit.t === 'scald' && scaldUnit.q === 9;
+
+    // 2. Pinned-promise protection: carrying BOTH a pinned boss Rough Memory (g='fireball') AND an un-crowned Preformed Memory
+    // upgrades the Preformed Memory to Crowned without touching the boss promise!
+    setZoneSeed(w, shardSeedB);
+    w.doodads = [];
+    w.fieldCurios = [];
+    w.markDoodadsChanged();
+    bootFieldCurios(host, z, makeAnchors());
+    const shardB = w.fieldCurios.find(c => c.kind === 'wild_font_shard')!;
+    bag.length = 0;
+    autoPlace(bag, makeRoughMemoryItem([{ d: 'boss_warden', s: 0x999111, g: { k: 'skill', id: 'fireball' } }]));
+    autoPlace(bag, makeMemoryItem('preformed', [{ d: 'skeleton_mage', s: 0x222333, q: 7 }]));
+    w.player.pos = vec(shardB.pos.x + 16, shardB.pos.y);
+    w.player.vel = vec(0, 0);
+    step(w, 1.1);
+    const roughStillPinned = findMemoryItem(bag, 'rough')?.mem?.[0]?.g?.id === 'fireball';
+    const preformedCrowned = findMemoryItem(bag, 'preformed')?.mem?.[0]?.e === 'crowned';
+
+    // 3. Zero-churn co-op client sync: Glimmer-Guide hopping/blooming + Scrying Pool day<->night + Geode Prong lighting
+    // trigger 0 O(N) rebuildClientTerrain() calls on a connected co-op guest!
+    const wHost = makeSimWorld('magician', 986);
+    const zCoop = configureHostileZone(wHost, 'forest', 129000);
+    wHost.time = 48;
+    for (let s = 1; s < 900; s++) {
+      setZoneSeed(wHost, 129000 + s);
+      wHost.doodads = [];
+      wHost.fieldCurios = [];
+      wHost.markDoodadsChanged();
+      bootFieldCurios(getHost(wHost), zCoop, makeAnchors());
+      if (
+        wHost.fieldCurios.some(c => c.kind === 'glimmer_guide')
+        && wHost.fieldCurios.some(c => c.kind === 'scrying_pool')
+        && wHost.fieldCurios.some(c => c.kind === 'geode_chime')
+      ) {
+        break;
+      }
+    }
+    const wGuest = makeSimWorld('magician', 987);
+    applyZone(wGuest, serializeZone(wHost));
+    applySnapshot(wGuest, serializeSnapshot(wHost, 1));
+    let guestTerrainRebuilds = 0;
+    const origGuestRebuild = wGuest.rebuildClientTerrain.bind(wGuest);
+    wGuest.rebuildClientTerrain = () => {
+      guestTerrainRebuilds++;
+      origGuestRebuild();
+    };
+
+    // Flip Scrying Pool to night, light 1st Geode Prong, and complete Glimmer-Guide (radius 14 -> 20, non-blocking)!
+    wHost.time = 168;
+    const gChime = wHost.fieldCurios.find(c => c.kind === 'geode_chime')!;
+    onCurioDoodadStruck(getHost(wHost), gChime.geodeChime!.prongs[gChime.geodeChime!.order[0]!]!, wHost.player, 'physical', false);
+    const gFox = wHost.fieldCurios.find(c => c.kind === 'glimmer_guide')!;
+    for (let h = 0; h < 8 && gFox.guide!.state !== 'spent'; h++) {
+      wHost.player.pos = vec(gFox.doodad.pos.x - 14, gFox.doodad.pos.y);
+      wHost.player.vel = vec(0, 0);
+      step(wHost, 0.9);
+      applySnapshot(wGuest, serializeSnapshot(wHost, 2 + h));
+    }
+    const zeroChurnOnMorphs = guestTerrainRebuilds === 0
+      && wGuest.doodads.some(d => d.kind === 'glimmer_trove_bloom' || d.kind === 'guide_mote_ring');
+
+    check(
+      'font shard provenance/pin guards & zero-churn co-op morphs: preserves Scald GemFloor, spares pinned boss Rough Memories, and morphs Category VI curios with 0 guest terrain rebuilds',
+      preservedScaldFloor && roughStillPinned && preformedCrowned && zeroChurnOnMorphs,
+      `scaldPreserved=${preservedScaldFloor}, pinSpared=${roughStillPinned && preformedCrowned}, guestRebuilds=${guestTerrainRebuilds}`,
+    );
+  }
+}
+
+// ===========================================================================
+// 15. MU & VOID-PLANE EXCLUSION + DEEP NATIVE FEATURE INTEGRATION
+// ===========================================================================
+{
+  // 15a. Mu, Scripted Scenes & Barren Void Plane Sovereignty Gate:
+  // Zero Biome Wells and zero Field Curios may ever spawn inside Mu, active scenes,
+  // rewardless stages, authored/cast-sealed stages, or biome-less empty planes!
+  {
+    const wMu = makeSimWorld('warrior', 988);
+    const enteredMu = sceneBegin(wMu, 'mu');
+    step(wMu, 0.25);
+    const muCompletelyClean = enteredMu
+      && wMu.springWells.length === 0
+      && wMu.fieldCurios.length === 0
+      && !wMu.doodads.some(d => !!d.well || !!d.curioNetId)
+      && !zoneAllowsFieldActivities(getHost(wMu), wMu.zone);
+
+    const wPro = makeSimWorld('warrior', 989);
+    const enteredPro = sceneBegin(wPro, 'prologue');
+    step(wPro, 0.2);
+    const prologueClean = enteredPro
+      && wPro.springWells.length === 0
+      && wPro.fieldCurios.length === 0;
+
+    const wGate = makeSimWorld('warrior', 990);
+    const zWild = configureHostileZone(wGate, 'forest', 130000);
+    const gateHost = getHost(wGate);
+    const wildTasklessAllowed = zoneAllowsFieldActivities(gateHost, zWild); // objective.kind === 'none' adventure side-grounds allowed!
+    const curatedCohortAllowed = zoneAllowsFieldActivities(gateHost, { ...zWild, cohort: 'authored' }); // ZONES.outskirts allowed!
+    const muTilesetBlocked = !zoneAllowsFieldActivities(gateHost, { ...zWild, tileset: 'mu', biome: undefined });
+    const scenePrefixBlocked = !zoneAllowsFieldActivities(gateHost, { ...zWild, id: 'scene_mu' });
+    const spoilsNoneBlocked = !zoneAllowsFieldActivities(gateHost, { ...zWild, spoils: 'none' });
+    const castShutBlocked = !zoneAllowsFieldActivities(gateHost, { ...zWild, castSeal: {} })
+      && !zoneAllowsFieldActivities(gateHost, { ...zWild, castSeal: { mode: 'shut' } });
+    const safeAndWavesBlocked = !zoneAllowsFieldActivities(gateHost, { ...zWild, objective: { kind: 'safe' } })
+      && !zoneAllowsFieldActivities(gateHost, { ...zWild, objective: { kind: 'waves', waves: 3 } });
+
+    // Even if someone calls bootSpringWells / bootFieldCurios directly on Mu's zone, both no-op cleanly!
+    bootSpringWells(getHost(wMu), wMu.zone, makeAnchors());
+    bootFieldCurios(getHost(wMu), wMu.zone, makeAnchors());
+    const directBootBlockedInMu = wMu.springWells.length === 0 && wMu.fieldCurios.length === 0;
+
+    check(
+      'plane sovereignty gate: zero Wells or Field Curios spawn in Mu, prologue scenes, spoils:none, cast-sealed, safe/waves, or void planes (while preserving outskirts & taskless side-grounds)',
+      muCompletelyClean
+        && prologueClean
+        && wildTasklessAllowed
+        && curatedCohortAllowed
+        && muTilesetBlocked
+        && scenePrefixBlocked
+        && spoilsNoneBlocked
+        && castShutBlocked
+        && safeAndWavesBlocked
+        && directBootBlockedInMu,
+      `muClean=${muCompletelyClean}, prologueClean=${prologueClean}, gates=${wildTasklessAllowed}/${curatedCohortAllowed}/${muTilesetBlocked}/${scenePrefixBlocked}/${spoilsNoneBlocked}/${castShutBlocked}/${safeAndWavesBlocked}`,
+    );
+  }
+
+  // 15b. Genuine Native Biome Breakables on Ritual Altars (Doodads + Passive Clutter Actors),
+  // unveilAtRemaining === 0 (zero vanishing cover), & Passive Clutter vs. Ravenous Root-Maw!
+  {
+    const retiredFakePots = [
+      'ritual_pots_clay',
+      'ritual_pots_ossuary',
+      'ritual_pots_moss',
+      'ritual_pots_rime',
+      'ritual_pots_slag',
+    ];
+    const noFakePotsExist = retiredFakePots.every(k => !hasDoodadRule(k) && !DOODAD_VISUALS[k]);
+    const allCoverThemesGenuine = RITUAL_COVER_THEMES.length >= 8
+      && RITUAL_COVER_THEMES.every(
+        t => t.entries.length > 0 && t.entries.every(
+          e => e.kind === 'doodad'
+            ? (hasDoodadRule(e.id) && !!doodadRuleOf(e.id).brittle)
+            : !!MONSTERS[e.id]?.passive,
+        ),
+      )
+      && ritualCoverForBiome('flesh').id === 'flesh_caul'
+      && ritualCoverForBiome('tundra').id === 'rime'
+      && ritualCoverForBiome('manor').id === 'settlement_worked';
+
+    const wManor = makeSimWorld('warrior', 991);
+    const zManor = configureHostileZone(wManor, 'manor', 131000);
+    const hostManor = getHost(wManor);
+    for (let s = 1; s < 900; s++) {
+      setZoneSeed(wManor, 131000 + s);
+      wManor.doodads = [];
+      wManor.fieldCurios = [];
+      wManor.actors = [wManor.player];
+      wManor.markDoodadsChanged();
+      bootFieldCurios(hostManor, zManor, makeAnchors());
+      const rit = wManor.fieldCurios.find(c => c.kind === 'ritual_altar');
+      const maw = wManor.fieldCurios.find(c => c.kind === 'ravenous_maw');
+      if (
+        rit?.ritual
+        && maw?.maw
+        && rit.auxDoodads.length >= 1
+        && wManor.actors.some(a => !a.dead && a.tag === rit.ritual!.coverActorTag)
+      ) {
+        break;
+      }
+    }
+    const ritSite = wManor.fieldCurios.find(c => c.kind === 'ritual_altar')!;
+    const mawSite = wManor.fieldCurios.find(c => c.kind === 'ravenous_maw')!;
+    const coverTag = ritSite.ritual!.coverActorTag;
+
+    // Pop ALL brittle cover doodads and kill all cover actors EXCEPT the final barrel/crate!
+    for (const d of [...ritSite.auxDoodads]) {
+      if (!d.gone) hostManor.popCurioBrittle(d, wManor.player, d.pos);
+    }
+    const coverActors = wManor.actors.filter(a => !a.dead && a.tag === coverTag);
+    for (let i = 0; i < coverActors.length - 1; i++) {
+      wManor.kill(coverActors[i]!, false, wManor.player);
+    }
+    const lastBarrel = coverActors[coverActors.length - 1]!;
+
+    // With 1 passive barrel/crate still standing, unveilAtRemaining === 0 keeps the altar obscured
+    // and never silently deletes the last barrel!
+    const heldUntilFinalPiece = ritSite.memoState === CURIO_MEMO_STATE.UNTOUCHED
+      && ritSite.doodad.kind === 'ritual_plinth_buried'
+      && !lastBarrel.dead;
+
+    // Seat the Ravenous Root-Maw right beside the passive barrel/crate and smash the barrel:
+    // the altar unveils cleanly, while !victim.passive prevents passive clutter from feeding the Maw!
+    mawSite.pos = vec(lastBarrel.pos.x, lastBarrel.pos.y);
+    mawSite.doodad.pos = vec(lastBarrel.pos.x, lastBarrel.pos.y);
+    wManor.kill(lastBarrel, false, wManor.player);
+
+    const finalActorUnveiledAltar = ritSite.memoState === CURIO_MEMO_STATE.UNCOVERED
+      && ritSite.doodad.kind === 'ritual_plinth_ready';
+    const passiveIgnoredByMaw = mawSite.maw!.kills === 0;
+
+    check(
+      'genuine biome ritual cover & passive clutter guard: retires fake ritual_pots_*, mixes native brittle doodads + passive barrels/crates, requires 100% break to unveil, and never feeds Root-Maws from barrels',
+      noFakePotsExist && allCoverThemesGenuine && heldUntilFinalPiece && finalActorUnveiledAltar && passiveIgnoredByMaw,
+      `noFake=${noFakePotsExist}, themesOk=${allCoverThemesGenuine}, heldLast=${heldUntilFinalPiece}, unveiled=${finalActorUnveiledAltar}, mawKills=${mawSite.maw!.kills}`,
+    );
+  }
+
+  // 15c. Dissolution Grammar (pre-swap DissolveBreak), Corpse Economy (Necromancer/Gravebinder fuel),
+  // & Survival Meter Relief (scorch, ignite, light, breath, soul)!
+  {
+    const wCrypt = makeSimWorld('warrior', 992);
+    const zCrypt = configureHostileZone(wCrypt, 'crypt', 132000);
+    const hostCrypt = getHost(wCrypt);
+    for (let s = 1; s < 900; s++) {
+      setZoneSeed(wCrypt, 132000 + s);
+      wCrypt.doodads = [];
+      wCrypt.fieldCurios = [];
+      wCrypt.markDoodadsChanged();
+      bootFieldCurios(hostCrypt, zCrypt, makeAnchors());
+      if (
+        wCrypt.fieldCurios.some(c => c.kind === 'ossuary_casket')
+        && wCrypt.fieldCurios.some(c => c.kind === 'shallow_grave')
+        && wCrypt.fieldCurios.some(c => c.kind === 'fallen_adventurer')
+      ) {
+        break;
+      }
+    }
+    const casket = wCrypt.fieldCurios.find(c => c.kind === 'ossuary_casket')!;
+    const grave = wCrypt.fieldCurios.find(c => c.kind === 'shallow_grave')!;
+    const fallen = wCrypt.fieldCurios.find(c => c.kind === 'fallen_adventurer')!;
+    fallen.fallen!.rousesEcho = false;
+
+    wCrypt.dissolves = [];
+    wCrypt.corpses = [];
+    onCurioDoodadStruck(hostCrypt, casket.doodad, wCrypt.player, 'physical', true, wCrypt.player.pos);
+    const casketDissolvedPreSwap = wCrypt.dissolves.some(
+      dv => dv.kind.startsWith('casket_strapped_') && dv.spec.material === 'iron',
+    );
+    const casketSpilledCorpse = wCrypt.corpses.length === 1 && wCrypt.corpses[0]!.from !== undefined;
+
+    wCrypt.player.pos = vec(grave.pos.x + 14, grave.pos.y);
+    wCrypt.player.vel = vec(0, 0);
+    step(wCrypt, CURIO_CFG.grave.dwellSec + 0.2);
+    const graveSpilledCorpse = wCrypt.corpses.length >= 2;
+
+    wCrypt.player.pos = vec(fallen.pos.x + 14, fallen.pos.y);
+    wCrypt.player.vel = vec(0, 0);
+    step(wCrypt, CURIO_CFG.fallen.dwellSec + 0.2);
+    const fallenSpilledCorpse = wCrypt.corpses.length >= 3;
+
+    // Survival Meter Relief: full-HP/full-Mana scorched & ignited hero drinks from a Biome Well!
+    const wSurv = makeSimWorld('warrior', 993);
+    const zSurv = configureHostileZone(wSurv, 'desert', 132500);
+    const hostSurv = getHost(wSurv);
+    for (let s = 1; s < 400; s++) {
+      setZoneSeed(wSurv, 132500 + s);
+      wSurv.doodads = [];
+      wSurv.springWells = [];
+      wSurv.fieldCurios = [];
+      wSurv.markDoodadsChanged();
+      bootSpringWells(hostSurv, zSurv, [vec(450, 500)]);
+      bootFieldCurios(hostSurv, zSurv, [vec(680, 500), vec(500, 720)]);
+      if (wSurv.springWells.length > 0 && wSurv.fieldCurios.some(c => c.kind === 'wayfarer_hearth')) break;
+    }
+    const well = wSurv.springWells[0]!;
+    const hearth = wSurv.fieldCurios.find(c => c.kind === 'wayfarer_hearth')!;
+    const hero = wSurv.player;
+    hero.life = hero.maxLife();
+    hero.mana = hero.availableMaxMana();
+    hero.survival = new Map([
+      ['scorch', 6.5],
+      ['light', 35],
+      ['breath', 4],
+      ['soul', 3],
+    ]);
+    hero.applyStatus('ignite', 10, 4, 'test_pyre');
+    const thirstRecognizedSurvivalNeed = actorNeedsWell(hero);
+
+    hero.pos = vec(well.pos.x + 18, well.pos.y);
+    hero.vel = vec(0, 0);
+    step(wSurv, WELL_CFG.dwellSec + 0.15);
+    const wellRelievedSurvival = well.charges === 1
+      && !hero.statuses.some(s => s.id === 'ignite')
+      && (hero.survival.get('scorch') ?? 99) <= 2.1
+      && (hero.survival.get('light') ?? 0) >= 70
+      && (hero.survival.get('breath') ?? 0) >= 12
+      && (hero.survival.get('soul') ?? 0) >= 10;
+
+    // Lit Wayfarer Hearth refills Gloaming light meter steadily while resting in its warmth!
+    hero.survival.set('light', 40);
+    onCurioDoodadStruck(hostSurv, hearth.doodad, hero, 'fire', false);
+    hero.pos = vec(hearth.pos.x + 24, hearth.pos.y);
+    step(wSurv, 1.0);
+    const hearthRestoredLight = hearth.hearth!.lit && (hero.survival.get('light') ?? 0) >= 50;
+
+    check(
+      'dissolve, corpse economy & survival meters: pre-swap DissolveBreak fires on shatter, Casket/Grave/Fallen spill raisable corpses, and Wells/Hearths relieve scorch, ignite, light, breath, and soul',
+      casketDissolvedPreSwap
+        && casketSpilledCorpse
+        && graveSpilledCorpse
+        && fallenSpilledCorpse
+        && thirstRecognizedSurvivalNeed
+        && wellRelievedSurvival
+        && hearthRestoredLight,
+      `dissolve=${casketDissolvedPreSwap}, corpses=${wCrypt.corpses.length}, thirstSurv=${thirstRecognizedSurvivalNeed}, wellRelief=${wellRelievedSurvival}, hearthLight=${hero.survival.get('light')?.toFixed(1)}`,
+    );
+  }
+
+  // 15d. Glimmer-Guide Cross-Fabric Annex & Timed Chest Discovery + Geode Chime Resonance & Crystal Shatter!
+  {
+    const w = makeSimWorld('ranger', 994);
+    const z = configureHostileZone(w, 'cavern', 133000);
+    const host = getHost(w);
+    for (let s = 1; s < 900; s++) {
+      setZoneSeed(w, 133000 + s);
+      w.doodads = [];
+      w.fieldCurios = [];
+      w.markDoodadsChanged();
+      bootFieldCurios(host, z, makeAnchors());
+      if (
+        w.fieldCurios.filter(c => c.kind === 'glimmer_guide').length >= 1
+        && w.fieldCurios.some(c => c.kind === 'geode_chime')
+      ) {
+        break;
+      }
+    }
+    const foxSite = w.fieldCurios.find(c => c.kind === 'glimmer_guide')!;
+    const chimeSite = w.fieldCurios.find(c => c.kind === 'geode_chime')!;
+    foxSite.pos = vec(400, 500);
+    foxSite.doodad.pos = vec(400, 500);
+
+    // 1. Sealed Annex fake wall ('cracked_face' with annex id) 280px east -> Fox targets 'annex'!
+    const annexWall: (typeof w.doodads)[number] = {
+      pos: vec(680, 500),
+      radius: 20,
+      tier: 0,
+      kind: 'cracked_face',
+      annex: 'secret_annex_alpha',
+    };
+    w.fieldCurios = [foxSite];
+    w.springWells = [];
+    w.doodads = [foxSite.doodad, annexWall];
+    w.markDoodadsChanged();
+
+    w.player.pos = vec(384, 500);
+    w.player.vel = vec(0, 0);
+    step(w, 0.1);
+    const targetedAnnex = foxSite.guide!.targetKind === 'annex';
+
+    // Reveal the Annex mid-chase -> completeGlimmerGuide promotes arrival cleanly to 'trove'!
+    annexWall.gone = true;
+    annexWall.annex = undefined;
+    for (let h = 0; h < 8 && foxSite.guide!.state !== 'spent'; h++) {
+      w.player.pos = vec(foxSite.doodad.pos.x - 16, foxSite.doodad.pos.y);
+      w.player.vel = vec(0, 0);
+      step(w, 0.9);
+    }
+    const promotedAnnexToTrove = foxSite.guide!.state === 'spent'
+      && foxSite.guide!.targetKind === 'trove'
+      && foxSite.doodad.kind === 'glimmer_trove_bloom';
+
+    // 2. Unopened timed Chest 280px east of a fresh Glimmer-Guide -> targets 'chest'!
+    const wChest = makeSimWorld('ranger', 995);
+    const zChest = configureHostileZone(wChest, 'forest', 133500);
+    for (let s = 1; s < 600; s++) {
+      setZoneSeed(wChest, 133500 + s);
+      wChest.doodads = [];
+      wChest.fieldCurios = [];
+      wChest.markDoodadsChanged();
+      bootFieldCurios(getHost(wChest), zChest, makeAnchors());
+      if (wChest.fieldCurios.some(c => c.kind === 'glimmer_guide')) break;
+    }
+    const foxChest = wChest.fieldCurios.find(c => c.kind === 'glimmer_guide')!;
+    foxChest.pos = vec(400, 500);
+    foxChest.doodad.pos = vec(400, 500);
+    wChest.fieldCurios = [foxChest];
+    wChest.springWells = [];
+    wChest.doodads = [foxChest.doodad];
+    wChest.chests = [{
+      pos: vec(680, 500),
+      kind: 'timed',
+      mimic: false,
+      opened: false,
+      lockTime: 1.5,
+      maxLock: 1.5,
+      tier: 0,
+    }];
+    wChest.markDoodadsChanged();
+    wChest.player.pos = vec(384, 500);
+    step(wChest, 0.1);
+    const targetedChest = foxChest.guide!.targetKind === 'chest';
+
+    // 3. Geode Chime 3-spire completion emits crystal DissolveBreak capturing closed heart!
+    w.fieldCurios = [chimeSite];
+    w.doodads = [chimeSite.doodad, ...chimeSite.auxDoodads];
+    w.dissolves = [];
+    w.markDoodadsChanged();
+    const gc = chimeSite.geodeChime!;
+    for (let r = 0; r < 3; r++) {
+      w.time += 0.35;
+      const pr = gc.prongs[gc.order[r]!]!;
+      onCurioDoodadStruck(host, pr, w.player, 'physical', false, pr.pos);
+    }
+    const geodeEmittedCrystalDissolve = w.dissolves.some(
+      dv => dv.kind === gc.chimeDef.heartSealedKind && dv.spec.material === 'crystal',
+    );
+
+    check(
+      'cross-fabric world secrets & geode crystal dissolve: Glimmer-Guides discover Annexes and timed Chests (promoting mid-chase reveals to Troves), and Geode Hearts shatter via crystal DissolveBreak',
+      targetedAnnex && promotedAnnexToTrove && targetedChest && geodeEmittedCrystalDissolve,
+      `annex=${targetedAnnex}, annexFallback=${promotedAnnexToTrove}, chest=${targetedChest}, geodeDissolve=${geodeEmittedCrystalDissolve}`,
     );
   }
 }

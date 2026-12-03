@@ -1,7 +1,7 @@
 import { shade } from './color';
 import { drawSkillMark } from './skillBurstVoice';
 
-export type PillarLink = 'script' | 'recallScript' | 'refraction' | 'marionette' | 'flux' | 'filings' | 'pinch' | 'splinter' | 'reins' | 'meridian' | 'vine' | 'capacitor';
+export type PillarLink = 'script' | 'recallScript' | 'refraction' | 'marionette' | 'flux' | 'filings' | 'pinch' | 'splinter' | 'reins' | 'meridian' | 'vine' | 'snapVine' | 'capacitor';
 
 /** Coordinates run from sender to recipient. Keep the ends pinned, even for a short link. */
 export function drawPillarLink(ctx: CanvasRenderingContext2D, form: PillarLink, length: number,
@@ -9,6 +9,22 @@ export function drawPillarLink(ctx: CanvasRenderingContext2D, form: PillarLink, 
   const span = Math.min(length * .07, 7);
   const ink = shade(color, -.65), glint = shade(color, .62);
   ctx.lineJoin = 'round';
+  if (form === 'snapVine') {
+    // The jaw follows the lash and closes on the recipient as the stem goes taut.
+    const jaw = Math.min(length * .19, 13), hinge = length - jaw;
+    const curl = (1-age)*span*2.3, gape = jaw*(1-age)*.94;
+    ctx.beginPath(); ctx.moveTo(0,0);
+    ctx.bezierCurveTo(length*.30,-curl,length*.51,curl*1.6,hinge,0);
+    ctx.lineWidth=2.3; ctx.strokeStyle=color; ctx.stroke();
+    for (const side of [-1,1]) {
+      ctx.beginPath(); ctx.moveTo(hinge,0);
+      ctx.quadraticCurveTo(hinge+jaw*.44,side*gape*1.6,length,side*gape);
+      ctx.lineTo(hinge+jaw*.77,side*gape*.65); ctx.lineTo(hinge+jaw*.66,side*gape*.28);
+      ctx.lineTo(hinge+jaw*.54,side*gape*.62); ctx.closePath();
+      ctx.fillStyle=color; ctx.fill(); ctx.strokeStyle=glint; ctx.lineWidth=.75; ctx.stroke();
+    }
+    return;
+  }
   if (form === 'pinch') {
     // Lobes tether both poles to one waist. The collar squeezes as they meet.
     const mid = length / 2, bow = span * (2.6 - age);

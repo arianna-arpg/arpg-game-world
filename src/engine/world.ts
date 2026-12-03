@@ -385,8 +385,10 @@ import { Rng, rollSeed, withSeededRandom } from '../core/rng';
 import { ALTARS, INTERACT_PLACE_CFG, SHRINES, type AltarDef, type ShrineDef } from '../data/shrines';
 import { addedDamageStat, conversionStat } from './stats';
 import type { SpringWellSite } from './wells';
+import { localCoverKinds, rollActivityCover } from '../data/activityDisguises';
 import type { FieldCurioSite, TreasureCritterRuntime } from './fieldCurios';
 import {
+  bootBiomeBreakablePockets,
   bootFieldCurios,
   bootSpringWells,
   curioDwellTargets,
@@ -402,6 +404,11 @@ import {
   wellDwellTargets,
   type ZoneActivitiesHost,
 } from './zoneActivitiesRuntime';
+import {
+  isBreakableClutterActorId,
+  isHeavyClutterActorId,
+  resolveBiomeClutterId,
+} from '../data/breakables';
 import { WorldSim } from '../world/sim';
 import { patronFaction, biomesForFaction, biomeEventDensity, biomeSpacing, BIOMES, BIOME_FIELD, OCEAN_BIOME } from '../world/biomes';
 import { boundaryGateOf } from '../data/boundaryGates';
@@ -6883,6 +6890,7 @@ export class World {
     const worksPlacement = layout.fixturePlacements?.find(f => f.fixtureIndex === (def.fixtures?.length ?? 0));
     if (crusadeWorks && worksPlacement?.reseated) this.crusadeWorksAt = vec(worksPlacement.center.x, worksPlacement.center.y);
     this.doodads = layout.doodads;
+    const localActivityScenery = localCoverKinds(layout.doodads);
     // RULE-EFFECT ATTACH: a kind whose DOODAD_RULES row declares a standing
     // `effect` (lava's heat wash, a leyline node's element surge) gets it
     // here — on the FRESH doodad list, with a randomized first cooldown —
@@ -7284,7 +7292,9 @@ export class World {
 
     // The blueprint's furniture: destructible clutter and friendly folk.
     for (const b of layout.breakables) {
-      const c = this.createMonster(b.id, Math.max(1, def.level), 'enemy');
+      const clutterSeed = (Math.imul(Math.round(b.pos.x), 73856093) ^ Math.imul(Math.round(b.pos.y), 19349663) ^ this.currentZoneSeed) >>> 0;
+      const clutterId = resolveBiomeClutterId(b.id, def.biome, def.objective.kind === 'safe', clutterSeed);
+      const c = this.createMonster(MONSTERS[clutterId] ? clutterId : b.id, Math.max(1, def.level), 'enemy');
       c.fromZoneGen = true; // furniture is part of the persistent population
       c.pos = this.clampPos(vec(b.pos.x, b.pos.y), c.radius);
       this.actors.push(c);
@@ -7688,7 +7698,7 @@ export class World {
     // THE RESOURCE HARVEST (engine/harvest.ts): the biome's gatherable
     // nodes stand up on their own salted stream — the same boot discipline,
     // placed LAST so every prior lane's pool draws stay byte-frozen.
-    this.bootHarvest(def, pois, memory);
+    this.bootHarvest(def, pois, memory, localActivityScenery);
     // A trace never crosses a boundary either — the writ endures.
     this.traceAbortAll();
     // THE GEYSER FABRIC (engine/geysers.ts): timed vents + their current
@@ -8035,7 +8045,7 @@ export class World {
       // You know the way home: the town's waypoint starts attuned.
       if (def.id === START_ZONE) this.discoveredWaypoints.add(def.id);
     }
-    this.bootZoneActivities(def, [...pois], memory);
+    this.bootZoneActivities(def, [...pois], memory, localActivityScenery);
     // The normal arrival and developer unlock share one idempotent range mint.
     syncTrainingYard(this);
     // THE TRACKER: the Bestiary's keeper camps at the west edge once his
@@ -15475,10 +15485,7 @@ export class World {
     // yet is findable, not a silent fail. The ORIGIN fracture sits dormant,
     // waiting to be run over.
     if (info.longerTimer) {
-      this.beginFissure(this.fractureRun, 'The fracture surfaces here — run it down!');
-      // The surface announce above draws at the fissure (likely off-screen);
-      // tell the PLAYER where to run, in their own field of view.
-      this.notice(`Fracture · ${this.bearingOf(this.player.pos, at)}`, info.color, 15, 'events');
+      this.beginFissure(this.fractureRun);
     }
   }
 
@@ -15487,13 +15494,13 @@ export class World {
     const run = this.fractureRun;
     if (!run || run.phase !== 'dormant') return;
     bumpLedger(this.ledger, 'fractures_seen'); // discovery — gates the Vault unlock
-    this.beginFissure(run, 'The earth splits — chase the fissure!');
+    this.beginFissure(run);
   }
 
   /** Begin a crawling-fissure leg: head at the origin, a fresh endpoint, the timer
    *  armed (base, or the longer diverted timer). Shared by the run-over trigger
    *  and a diverted arrival (which lands already live, no second run-over). */
-  private beginFissure(run: FractureRun, announce: string): void {
+  private beginFissure(run: FractureRun): void {
     const ff = this.sim.fractureField;
     if (!ff) return;
     const surge = ff.surge();
@@ -15511,7 +15518,6 @@ export class World {
     run.chasmsSealed = 0;
     ff.touch();
     this.flashes.push({ fx: worldMoment('fissureBegins'), pos: vec(run.origin.x, run.origin.y), radius: 90, color: run.color, life: 0.6, maxLife: 0.6 });
-    this.text(vec(run.origin.x, run.origin.y - 30), announce, run.color, 16);
   }
 
   /** Per-frame Fracture runtime: crawl the fissure (proximity-gated, timer paused
@@ -15629,7 +15635,6 @@ export class World {
       run.trickle = 0;
       run.stuck = 0;
       run.chasm = null;
-      this.text(vec(at.x, at.y - 30), 'The fissure splits onward!', run.color, 15);
     } else {
       this.divertOrEndFracture(at);
     }
@@ -15653,8 +15658,6 @@ export class World {
         this.grantXp(Math.round((surge.chasmRewardXp + this.zone.level * surge.chasmXpPerLevel) * surge.divertRewardMul));
         this.dropGemAt(at);
         this.flashes.push({ fx: worldMoment('fractureDiverts'), pos: vec(at.x, at.y), radius: 130, color: run.color, life: 0.7, maxLife: 0.7 });
-        this.text(vec(at.x, at.y - 30),
-          `The fracture tears toward ${this.zoneMap[dest]?.name ?? dest}! (M)`, run.color, 16);
         run.phase = 'done';
         this.clearFractureRun(false);
         return;
@@ -15697,7 +15700,6 @@ export class World {
     this.placeFractureRiftContent(this.zone);
     bumpLedger(this.ledger, 'fracture_rifts_opened');
     this.flashes.push({ fx: worldMoment('fractureRift'), pos: vec(p.x, p.y), radius: 150, color: run.color, life: 1.1, maxLife: 1.1 });
-    this.text(vec(p.x, p.y - 46), `${run.variant} Rift`, run.color, 18);
   }
 
   /** Materialize the pending rift's portal in this zone — on open AND on every
@@ -46082,7 +46084,11 @@ export class World {
       if (o.curioStrikeId) {
         const ctxInst = striker && this.lastStrikeContext?.time === this.time && this.lastStrikeContext.actor === striker
           ? this.lastStrikeContext.inst : undefined;
-        this.strikeCurioDoodad(o, striker, ctxInst);
+        this.strikeCurioDoodad(o, striker, ctxInst, undefined, at);
+      }
+      if (o.kind === 'tar_slick_puddle' && !o.gone && this.isStrikeFire(striker)) {
+        this.igniteTarSlick(o);
+        continue;
       }
       const br = rule.brittle;
       if (!br || !br.on.includes('hit')) continue;
@@ -46268,7 +46274,7 @@ export class World {
    *  law and the commission's own lean (a node whose drop would seal is a
    *  trap, not a reward); countries with no data/harvest.ts row stay bare
    *  by authorship. */
-  private bootHarvest(def: ZoneDef, pois: Vec2[], memory?: ZoneMemory | null): void {
+  private bootHarvest(def: ZoneDef, pois: Vec2[], memory?: ZoneMemory | null, scenery?: ReadonlySet<string>): void {
     // A rite never crosses a boundary: the node was committed at arm and
     // the leaving capture kept it spent — the entry itself dies unpaid.
     if (this.harvestSessions.some(s => s.held)) this.timeflow.release('harvest');
@@ -46292,14 +46298,18 @@ export class World {
     const n = base + (bounty ? rng.int(bounty.bonus[0], bounty.bonus[1]) : 0);
     if (!stands) return;
     const spent = memory?.harvestSpent;
+    const local = scenery ?? localCoverKinds(this.doodads);
     for (let i = 0; i < n; i++) {
       const row = this.harvestRowPick(rows, rng);
       const at = this.interactSpot(pois, rng, 620, HARVEST_CFG.portalClear);
       const pos = this.clampPos(vec(at.x, at.y), HARVEST_CFG.nodeRadius);
       const isSpent = (spent?.[i] ?? 0) > 0;
+      const cover = rollActivityCover(row.kind,local,
+        new Rng(this.currentZoneSeed ^ Math.imul(i+1,0x9e3779b1) ^ 0x69a74f));
       const d: Doodad = {
         pos, radius: HARVEST_CFG.nodeRadius, tier: this.spoilStoryAt(pos),
-        kind: isSpent ? HARVEST_HUSK_KIND : row.kind,
+        kind: isSpent ? HARVEST_HUSK_KIND : cover,
+        ...(cover !== row.kind ? { curioNetId:`harvest_cover_${i}` } : {}),
         // THE DEBRIS FACE (the dissolution grammar D1): a re-placed spent
         // node wears its family's husk look, as the live crumble stamped it.
         ...(isSpent && row.husk ? { litterLook: row.husk } : {}),
@@ -46363,7 +46373,7 @@ export class World {
         }
         return null;
       },
-      clampPos: (p, r) => self.clampPos(p, r),
+      clampPos: (p, r, curioTier) => self.clampPos(p, r, undefined, curioTier ? { tier: curioTier } : undefined),
       spoilStoryAt: p => self.spoilStoryAt(p),
       markDoodadsChanged: d => self.markDoodadsChanged(d),
       touchers: () => self.touchers(),
@@ -46523,6 +46533,280 @@ export class World {
         if (doodad.gone) return;
         self.popBrittle(doodad, striker, strikeAt);
       },
+      isSceneActive: () => self.scene !== null,
+      isVoidPlane: def => {
+        const z = def ?? self.zone;
+        if (z.tileset === 'mu' || z.biome === 'mu') return true;
+        const ts = z.tileset ? TILESETS[z.tileset] : undefined;
+        return !z.biome && !!ts && ts.layout.length === 0;
+      },
+      spawnCurioBreakable: (defId, level, pos, tier, tag) => {
+        if (!MONSTERS[defId]) return null;
+        const b = self.createMonster(defId, Math.max(1, level), 'enemy');
+        b.tier = tier;
+        b.tag = tag;
+        b.noBounty = true;
+        b.pos = self.clampPos(vec(pos.x, pos.y), b.radius, undefined, tier ? { tier } : undefined);
+        self.actors.push(b);
+        return b;
+      },
+      emitCurioSurfaceBreak: (doodad, material, striker, strikeAt, withDebris = true) => {
+        if (striker && !striker.dead) self.rollSurfaceProcs(striker);
+        if (self.occs.length) self.occDisturbs.push(vec(doodad.pos.x, doodad.pos.y));
+        const spec = resolveDissolve({
+          material,
+          motion: 'shatter',
+          ...(withDebris ? {} : { debris: false }),
+        });
+        if (spec) self.dissolveBreak(doodad, spec, strikeAt ?? null, null);
+      },
+      emitCurioResonance: (doodad, radius, color, voice = 'toll') => {
+        self.resonate(doodad, { radius, color, voice });
+      },
+      relieveActorSurvival: (actor, opts) => {
+        if (actor.dead || actor.downed) return;
+        if (opts.douseBurn) {
+          actor.endStatus('burn');
+          actor.endStatus('ignite');
+          actor.endStatus('burning');
+        }
+        if (!actor.survival) return;
+        if (opts.scorchDrop && actor.survival.has('scorch')) {
+          const nextScorch = Math.max(0, (actor.survival.get('scorch') ?? 0) - opts.scorchDrop);
+          actor.survival.set('scorch', nextScorch);
+          if (nextScorch < 8) actor.endStatus('heatstroke');
+          if (nextScorch < 1) actor.endStatus('sunscorched');
+        }
+        if (opts.lightGain && actor.survival.has('light')) {
+          const def = survivalResource('light');
+          const maxL = def?.max ?? 100;
+          const nextL = Math.min(maxL, (actor.survival.get('light') ?? maxL) + opts.lightGain);
+          actor.survival.set('light', nextL);
+          if (nextL > 0 && actor.underflowSince) delete actor.underflowSince.light;
+        }
+        if (opts.breathRefill && actor.survival.has('breath')) {
+          const def = survivalResource('breath');
+          actor.survival.set('breath', def?.max ?? 12);
+          if (actor.underflowSince) delete actor.underflowSince.breath;
+        }
+        if (opts.soulRefill && actor.survival.has('soul')) {
+          const def = survivalResource('soul');
+          actor.survival.set('soul', def?.max ?? 10);
+          if (actor.underflowSince) delete actor.underflowSince.soul;
+        }
+      },
+      spillCurioCorpses: (pos, tier, monsterId, count, rng) => {
+        if (self.spoilsSealed()) return;
+        const chosenId = MONSTERS[monsterId] ? monsterId : 'skeleton_warrior';
+        if (!MONSTERS[chosenId] || count <= 0) return;
+        const lvl = Math.max(1, self.zone.level);
+        for (let i = 0; i < count; i++) {
+          if (self.corpses.length >= CORPSE_CFG.max) self.corpses.shift();
+          const a = rng.range(0, Math.PI * 2);
+          const d = rng.range(8, 20);
+          self.corpses.push({
+            pos: self.clampPos(
+              vec(pos.x + Math.cos(a) * d, pos.y + Math.sin(a) * d),
+              8,
+              undefined,
+              tier ? { tier } : undefined,
+            ),
+            defId: chosenId,
+            level: lvl,
+            maxLife: CORPSE_CFG.mint.life + lvl * CORPSE_CFG.mint.lifePerLevel,
+            remaining: CORPSE_CFG.duration,
+            laidAt: self.time,
+            from: vec(pos.x, pos.y),
+            tier,
+          });
+        }
+      },
+      findUnopenedWorldSecrets: (from, minDist, maxDist, tier) => {
+        const out: { pos: Vec2; kind: 'hollow' | 'annex' | 'puzzle' | 'chest' | 'harvest'; score: number }[] = [];
+        for (const d of self.doodads) {
+          if (d.gone || !sameStory(d, { tier })) continue;
+          if (!d.hollow && !d.annex) continue;
+          const dd = dist(from, d.pos);
+          if (dd < minDist || dd > maxDist) continue;
+          out.push({ pos: vec(d.pos.x, d.pos.y), kind: d.hollow ? 'hollow' : 'annex', score: dd * 0.65 });
+        }
+        for (const p of self.puzzles) {
+          if (p.done) continue;
+          const pTier = p.nodes[0]?.tier ?? 0;
+          if (pTier !== tier) continue;
+          const dd = dist(from, p.at);
+          if (dd < minDist * 0.75 || dd > maxDist) continue;
+          out.push({ pos: vec(p.at.x, p.at.y), kind: 'puzzle', score: dd * 0.85 });
+        }
+        for (const c of self.chests) {
+          if (c.opened || c.kind === 'objective' || !sameStory(c, { tier })) continue;
+          const dd = dist(from, c.pos);
+          if (dd < minDist * 0.75 || dd > maxDist) continue;
+          out.push({ pos: vec(c.pos.x, c.pos.y), kind: 'chest', score: dd * 0.95 });
+        }
+        for (const h of self.harvestNodes) {
+          if (h.spent || !sameStory(h.doodad, { tier })) continue;
+          const dd = dist(from, h.pos);
+          if (dd < minDist * 0.75 || dd > maxDist) continue;
+          out.push({ pos: vec(h.pos.x, h.pos.y), kind: 'harvest', score: dd * 1.05 });
+        }
+        return out;
+      },
+      isWorldSecretIntact: (kind, targetPos, tier) => {
+        if (kind === 'hollow') {
+          return self.doodads.some(d => !d.gone && !!d.hollow && sameStory(d, { tier }) && dist(d.pos, targetPos) <= 24);
+        }
+        if (kind === 'annex') {
+          return self.doodads.some(d => !d.gone && !!d.annex && sameStory(d, { tier }) && dist(d.pos, targetPos) <= 24);
+        }
+        if (kind === 'puzzle') {
+          return self.puzzles.some(p => !p.done && (p.nodes[0]?.tier ?? 0) === tier && dist(p.at, targetPos) <= 28);
+        }
+        if (kind === 'chest') {
+          return self.chests.some(c => !c.opened && sameStory(c, { tier }) && dist(c.pos, targetPos) <= 24);
+        }
+        if (kind === 'harvest') {
+          return self.harvestNodes.some(h => !h.spent && sameStory(h.doodad, { tier }) && dist(h.pos, targetPos) <= 24);
+        }
+        return false;
+      },
+      radiance: () => self.radiance(),
+      isSkySheltered: def => skyOf(def ?? self.zone) === 'sheltered',
+      transmuteActorMemory: (actor, rng, pos, tier) => {
+        const matchedSeat = self.seats.find(s => s.actor === actor && !s.merc && !('keeper' in s && s.keeper));
+        const seat = matchedSeat ?? self.localSeat;
+        const tileset = self.zone.tileset;
+        const zFloor = self.zoneGemFloor();
+        const hasZoneFloor = !!zFloor && (zFloor.skills.size > 0 || zFloor.supports.size > 0);
+        const resolveTileFloor = (prevT?: string): string | undefined =>
+          hasZoneFloor ? tileset : (prevT ?? tileset);
+        const items = seat?.meta.items;
+        if (seat && items) {
+          const roughPouch = findMemoryItem(items, 'rough');
+          const preformedPouch = findMemoryItem(items, 'preformed');
+          if (roughPouch?.mem && roughPouch.mem.length > 0) {
+            const wildIndices: number[] = [];
+            for (let i = 0; i < roughPouch.mem.length; i++) {
+              if (!roughPouch.mem[i]!.g) wildIndices.push(i);
+            }
+            if (wildIndices.length > 0) {
+              const pickIdx = wildIndices[rng.int(0, wildIndices.length - 1)]!;
+              const src = roughPouch.mem[pickIdx]!;
+              const nextT = resolveTileFloor(src.t);
+              const upgraded: RoughMemoryUnit = {
+                d: src.d,
+                s: src.s,
+                e: 'crowned',
+                ...(nextT ? { t: nextT } : {}),
+                ...(src.q !== undefined ? { q: src.q } : {}),
+              };
+              const remaining = roughPouch.mem.filter((_, idx) => idx !== pickIdx);
+              if (remaining.length === 0) {
+                const pIdx = items.indexOf(roughPouch);
+                if (pIdx >= 0) items.splice(pIdx, 1);
+              } else {
+                roughPouch.mem = remaining;
+              }
+              if (preformedPouch) {
+                mergeMemory(preformedPouch, [upgraded]);
+                notePickup(
+                  self.pickupFeed,
+                  seat.id,
+                  MEMORY_KINDS.preformed.name,
+                  MEMORY_KINDS.preformed.color,
+                  self.time,
+                );
+                self.markMetaDirty(seat);
+                return 'upgraded_to_preformed';
+              }
+              const freshPreformed = makeMemoryItem('preformed', [upgraded]);
+              self.stampAcquiredMemory(freshPreformed);
+              if (autoPlace(items, freshPreformed)) {
+                notePickup(
+                  self.pickupFeed,
+                  seat.id,
+                  MEMORY_KINDS.preformed.name,
+                  MEMORY_KINDS.preformed.color,
+                  self.time,
+                );
+                self.markMetaDirty(seat);
+                return 'upgraded_to_preformed';
+              }
+              // Bag cells full and roughPouch had >=2 units: drop the newly forged Preformed Memory at their feet!
+              self.markMetaDirty(seat);
+              const prevStory = self.spoilStory;
+              self.spoilStory = tier;
+              try {
+                self.dropGearAt(pos, freshPreformed);
+              } finally {
+                self.spoilStory = prevStory;
+              }
+              return 'upgraded_to_preformed';
+            }
+          }
+
+          // Upgrade an un-crowned Preformed Memory before touching any pinned boss Rough Memory!
+          if (preformedPouch?.mem && preformedPouch.mem.length > 0) {
+            let targetIdx = preformedPouch.mem.findIndex(
+              u => u.e !== 'crowned' || u.ceiling !== undefined || (hasZoneFloor && u.t !== tileset),
+            );
+            if (targetIdx < 0) targetIdx = rng.int(0, preformedPouch.mem.length - 1);
+            const src = preformedPouch.mem[targetIdx]!;
+            const nextT = resolveTileFloor(src.t);
+            const elevated: RoughMemoryUnit = {
+              d: src.d,
+              s: src.s,
+              e: 'crowned',
+              ...(nextT ? { t: nextT } : {}),
+              ...(src.q !== undefined ? { q: src.q } : {}),
+            };
+            preformedPouch.mem = preformedPouch.mem.map((u, idx) => (idx === targetIdx ? elevated : u));
+            self.markMetaDirty(seat);
+            return 'upgraded_in_place';
+          }
+
+          // Fallback when the bag holds ONLY pinned promises in rough_memory: elevate in-place preserving `g`!
+          if (roughPouch?.mem && roughPouch.mem.length > 0) {
+            const pIdx = rng.int(0, roughPouch.mem.length - 1);
+            const src = roughPouch.mem[pIdx]!;
+            const nextT = resolveTileFloor(src.t);
+            const elevated: RoughMemoryUnit = {
+              d: src.d,
+              s: src.s,
+              e: 'crowned',
+              ...(nextT ? { t: nextT } : {}),
+              ...(src.g ? { g: { ...src.g } } : {}),
+              ...(src.q !== undefined ? { q: src.q } : {}),
+            };
+            roughPouch.mem = roughPouch.mem.map((u, idx) => (idx === pIdx ? elevated : u));
+            self.markMetaDirty(seat);
+            return 'upgraded_in_place';
+          }
+        }
+
+        // Empty-pouch fallback: fracture a fresh Champion-lean biome-attuned Preformed Memory onto the ground!
+        if (!self.spoilsSealed()) {
+          const prevStory = self.spoilStory;
+          self.spoilStory = tier;
+          try {
+            const bobF = rng.next();
+            const seed = ((bobF * 4294967296) >>> 0) || 1;
+            self.dropMemoryUnit(
+              self.clampPos(vec(pos.x + 8, pos.y + 6), 10, undefined, self.spoilClamp()),
+              pos,
+              { d: MEMORY_CFG.foundProvenance, e: 'champion' },
+              seed,
+              'preformed',
+              bobF,
+              undefined,
+              tileset,
+            );
+          } finally {
+            self.spoilStory = prevStory;
+          }
+        }
+        return 'minted_ground';
+      },
     };
     return this.zoneActivitiesHostCache;
   }
@@ -46558,14 +46842,21 @@ export class World {
     return true;
   }
 
-  private bootZoneActivities(def: ZoneDef, pois: Vec2[], memory?: ZoneMemory | null): void {
+  private bootZoneActivities(def: ZoneDef, pois: Vec2[], memory?: ZoneMemory | null, scenery?: ReadonlySet<string>): void {
     this.zoneActivitiesHostCache = null;
     const host = this.zoneActivitiesHost();
     bootSpringWells(host, def, pois, memory?.springWellCharges);
-    bootFieldCurios(host, def, pois, memory?.fieldCurioStates);
+    bootFieldCurios(host, def, pois, memory?.fieldCurioStates, scenery);
+    bootBiomeBreakablePockets(host, def, [...pois]);
   }
 
-  private strikeCurioDoodad(o: Doodad, striker: Actor | null, inst?: SkillInstance, explicitElem?: DamageType): void {
+  private strikeCurioDoodad(
+    o: Doodad,
+    striker: Actor | null,
+    inst?: SkillInstance,
+    explicitElem?: DamageType,
+    originPos?: Vec2,
+  ): void {
     let dom: DamageType | null | undefined = explicitElem;
     let forceHeavy = !!striker?.buffs.has('curio_rack_anvil');
     if (inst) {
@@ -46597,7 +46888,7 @@ export class World {
     } else if (!dom) {
       dom = 'physical';
     }
-    onCurioDoodadStruck(this.zoneActivitiesHost(), o, striker, dom, forceHeavy, striker?.pos);
+    onCurioDoodadStruck(this.zoneActivitiesHost(), o, striker, dom, forceHeavy, originPos);
   }
 
   private bootScenery(def: ZoneDef, pois: Vec2[]): void {
@@ -47482,13 +47773,18 @@ export class World {
     if (this.time < a.slamIcdUntil) return;
     const frac = impactFrac(speed, a.effectiveWeight()) * (caster ? impactScale(caster, p.inst) : 1);
     if (frac <= 0) return;
-    // Shoving or bowling a body into a solid Ossuary Casket, Volatile Cask, Iron Cage, or Waystone
-    // smashes or bowls it with heavy impact! (Non-solid pegs/chocks cannot wall-arrest a body.)
-    for (const d of this.doodadsNear(a.pos.x, a.pos.y, a.radius + 24)) {
-      if (!d.curioStrikeId || d.gone || !sameStory(a, d)) continue;
-      if (!doodadRuleOf(d.kind).blocksMove) continue;
+    // Shoving or bowling a body into a solid Ossuary Casket, Volatile Cask, Iron Cage, Waystone,
+    // or solid brittle rubble/crystal mound smashes it with heavy impact!
+    for (const d of [...this.doodadsNear(a.pos.x, a.pos.y, a.radius + 24)]) {
+      if (d.gone || !sameStory(a, d)) continue;
+      const dRule = doodadRuleOf(d.kind);
+      if (!dRule.blocksMove) continue;
       if (dist(a.pos, d.pos) <= a.radius + d.radius + 14) {
-        onCurioDoodadStruck(this.zoneActivitiesHost(), d, caster ?? a, 'physical', true, a.pos);
+        if (d.curioStrikeId) {
+          onCurioDoodadStruck(this.zoneActivitiesHost(), d, caster ?? a, 'physical', true, a.pos);
+        } else if (dRule.brittle?.on.includes('hit')) {
+          this.popBrittle(d, caster ?? a, a.pos);
+        }
       }
     }
     a.slamIcdUntil = this.time + MASS_CFG.impact.icdSec;
@@ -47540,6 +47836,21 @@ export class World {
       if (!sameStory(a, b)) continue; // the sovereignty gate: no slam across a story
       if (a.sheet.get('phasing') > 0 || b.sheet.get('phasing') > 0) continue;
       if (dist(a.pos, b.pos) > a.radius + b.radius) continue;
+      if (b.passive && isBreakableClutterActorId(b.defId)) {
+        b.plies = 0;
+        this.kill(b, false, casterLive);
+        if (!a.dead && (casterLive ? this.hostileTo(casterLive, a) : MASS_CFG.impact.casterless)) {
+          a.damagePoise(a.maxPoise() * 0.35, casterLive);
+          const splinter = mitigateTyped(a, { physical: 8 + Math.max(1, this.zone.level) * 2.5 });
+          a.life -= splinter;
+          if (a.life <= 0 && !a.dead) { this.kill(a, false, casterLive); return; }
+        }
+        p.vx *= MASS_CFG.slam.plowDamping;
+        p.vy *= MASS_CFG.slam.plowDamping;
+        speed *= MASS_CFG.slam.plowDamping;
+        if (speed < MASS_CFG.slam.minSpeed) return;
+        continue;
+      }
       const arrested = b.effectiveWeight() >= moverW * MASS_CFG.slam.arrestRatio;
       // The ICD gates the WOUND and the momentum hand-off (a lingering
       // overlap must not re-shove every frame into a slingshot) — but
@@ -49650,6 +49961,20 @@ export class World {
       const deedHidden = caster === this.player && (caster.sheet.get('invisible') > 0 || concealmentActive(caster, this.time) || caster.sheet.get('detectability') < 1);
       const deedPanicked = caster === this.player && target.isPanicked();
       this.assaults.packet(caster, packet, depth);
+      if (target.passive && isHeavyClutterActorId(target.defId)) {
+        const cTags = skillContextTags(inst, grantedTags(inst));
+        const heavySmash = caster.buffs.has('curio_rack_anvil')
+          || def.delivery.type === 'leap'
+          || def.delivery.type === 'dash'
+          || def.tags.includes('slam' as SkillTag)
+          || def.effects.some(fx => fx.type === 'knockback')
+          || caster.sheet.get('knockback', cTags, extra) > 0
+          || caster.effectiveWeight() >= 1.65;
+        if (heavySmash) {
+          target.plies = 0;
+          packet.amounts.physical = (packet.amounts.physical ?? 0) + target.maxLife() * 2 + 50;
+        }
+      }
       const result = applyHit(caster, target, packet);
       if (caster.chordResolved) {
         caster.chordResolved = false;
@@ -57601,6 +57926,7 @@ export class World {
       case 'vestige': this.dropVestigeAt(at, result.id, result.count); break;
       case 'essence': this.dropEssenceAt(at, result.gain); break;
       case 'memoryEssence': this.dropAbilityEssenceAt(at, result.tier, result.count); break;
+      case 'orb': this.shedOrb(result.orb, at, { tier: this.spoilStory ?? undefined }); break;
     }
   }
 
@@ -57620,6 +57946,17 @@ export class World {
         this.mintLootResult(actor.pos, result, false, this.provenanceOf(actor));
       }
       return; // the declared container recipe replaces all ordinary kill trickles
+    }
+    if (actor.passive && def?.loot) {
+      const { potency } = this.contentLootProfile(undefined, actor.pos);
+      const breakableMiTheme = def.infrequentTheme ?? (actor.defId ? MONSTER_THEMES[actor.defId] : undefined);
+      for (const result of resolveLootTable(def.loot, {
+        ilvl: Math.max(1, this.zone.level), sourceId: actor.defId, miTheme: breakableMiTheme,
+        ...(potency > 0 ? { potency } : {}),
+      })) {
+        this.mintLootResult(actor.pos, result, false, this.provenanceOf(actor));
+      }
+      return; // passive breakables follow their unified leveled breakable table exclusively
     }
     // RICH GROUND & CONTENT POTENCY: exclusively content-driven drop volume
     // (`bounty`) and roll quality (`potency`) — folding zone bounty/potency,
@@ -70020,7 +70357,13 @@ export class World {
           // secret wall stops the arrow THAT opened it).
           const br = doodadRuleOf(o.kind).brittle;
           if (o.curioStrikeId && !o.gone && this.projTouches(p, o.pos.x, o.pos.y, o.radius)) {
-            this.strikeCurioDoodad(o, p.caster ?? null, p.inst, p.conductElem);
+            this.strikeCurioDoodad(o, p.caster ?? null, p.inst, p.conductElem, p.pos);
+          }
+          if (o.kind === 'tar_slick_puddle' && !o.gone && this.projTouches(p, o.pos.x, o.pos.y, o.radius)) {
+            const projFire = p.conductElem === 'fire'
+              || p.inst.def.tags.includes('fire')
+              || (p.inst.def.baseDamage?.fire?.[1] ?? 0) > 0;
+            if (projFire) { this.igniteTarSlick(o); continue; }
           }
           if (br && !o.gone && br.on.includes('hit')
             && this.projTouches(p, o.pos.x, o.pos.y, o.radius)) {
@@ -72013,6 +72356,10 @@ export class World {
     const node = this.harvestNodes[ix];
     if (!node || node.spent) return;
     node.spent = true;
+    if(node.doodad.kind !== node.def.kind){
+      node.doodad.kind = node.def.kind;
+      this.markDoodadsChanged(node.doodad);
+    }
     const seq = harvestSeqFor(this.manifest.seed, this.zone.id, node.pos, this.zone.level);
     const window = harvestWindowFor(seq.length);
     const held = this.timeflow.allowHold({ id: 'harvest', scale: 0, kind: 'harvest' })
@@ -72301,6 +72648,8 @@ export class World {
       remainsDoodad = {
         pos: vec(d.pos.x, d.pos.y), radius: Math.max(10, d.radius * 0.85),
         kind: br.remains, rot: rand(0, Math.PI * 2),
+        ...(d.tier !== undefined ? { tier: d.tier } : {}),
+        ...(d.curioNetId ? { curioNetId: `${d.curioNetId}_rem` } : {}),
       };
       this.doodads.push(remainsDoodad);
       this.markDoodadsChanged();
@@ -72394,6 +72743,275 @@ export class World {
     // after-image): hand the body to the fragment engine. A row's REMAINS
     // is the debris lane's input (adopted, never a second pile).
     if (dissolveRow) this.dissolveBreak(d, dissolveRow, strikeAt ?? null, remainsDoodad);
+    this.runBreakablePopHooks(d, br, striker ?? null);
+  }
+
+  private sympatheticPopDepth = 0;
+
+  private isStrikeFire(striker?: Actor | null): boolean {
+    if (!striker || striker.dead) return false;
+    if (striker.buffs.has('curio_brew_cinder') || striker.statuses.some(s => s.id === 'attuned_fire')) return true;
+    if (this.lastStrikeContext?.time === this.time && this.lastStrikeContext.actor === striker) {
+      const inst = this.lastStrikeContext.inst;
+      if (inst.def.tags.includes('fire') || (inst.def.baseDamage?.fire?.[1] ?? 0) > 0) return true;
+      if (striker.sheet.get('addedFireDamage', skillContextTags(inst), instanceMods(inst)) > 0) return true;
+    }
+    return false;
+  }
+
+  private igniteTarSlick(d: Doodad): void {
+    if (d.gone) return;
+    d.gone = true;
+    const di = this.doodads.indexOf(d);
+    if (di >= 0) this.doodads.splice(di, 1);
+    const ei = this.evaporating.indexOf(d);
+    if (ei >= 0) this.evaporating.splice(ei, 1);
+    this.markDoodadsChanged();
+    const lvl = Math.max(1, this.zone.level);
+    const burnDps = baselineStatusDps('burn', lvl);
+    for (const foe of this.actors) {
+      if (foe.dead || foe.passive || foe.team !== 'enemy' || !sameStory(foe, d)) continue;
+      if (dist(foe.pos, d.pos) > 58 + foe.radius) continue;
+      foe.applyStatus('burn', burnDps, 1, 'tar_fire');
+    }
+    if (!this.hazardCaster) {
+      const c = new Actor('Spore', 'player', vec(0, 0));
+      c.untargetable = true; c.invulnerable = true;
+      this.hazardCaster = c;
+    }
+    this.hazardCaster.tier = d.tier ?? 0;
+    this.mintHazardCloud(vec(d.pos.x, d.pos.y), {
+      skillId: 'rain_of_ash', radius: 56, linger: 3.4, dmgMult: 0.85, delay: 0.05, color: '#ff6e2c', fx: 'blast',
+    });
+  }
+
+  private runBreakablePopHooks(d: Doodad, br: BrittleSpec, striker: Actor | null): void {
+    const dTier = d.tier ?? 0;
+    const lvl = Math.max(1, this.zone.level);
+
+    if (br.loot && !this.spoilsSealed()) {
+      const { potency } = this.contentLootProfile(undefined, d.pos);
+      const prevStory = this.spoilStory;
+      this.spoilStory = dTier;
+      try {
+        for (const res of resolveLootTable(br.loot.table, {
+          ilvl: lvl,
+          sourceId: d.kind,
+          miTheme: br.loot.miTheme,
+          ...(potency > 0 ? { potency } : {}),
+        })) {
+          this.mintLootResult(d.pos, res, false, { d: d.kind });
+        }
+      } finally {
+        this.spoilStory = prevStory;
+      }
+    }
+
+    if (br.splash === 'tar') {
+      if (this.isStrikeFire(striker)) {
+        const burnDps = baselineStatusDps('burn', lvl);
+        for (const foe of this.actors) {
+          if (foe.dead || foe.passive || foe.team !== 'enemy' || !sameStory(foe, d)) continue;
+          if (dist(foe.pos, d.pos) > 58 + foe.radius) continue;
+          foe.applyStatus('burn', burnDps, 1, 'tar_fire');
+        }
+        if (!this.hazardCaster) {
+          const c = new Actor('Spore', 'player', vec(0, 0));
+          c.untargetable = true; c.invulnerable = true;
+          this.hazardCaster = c;
+        }
+        this.hazardCaster.tier = dTier;
+        this.mintHazardCloud(vec(d.pos.x, d.pos.y), {
+          skillId: 'rain_of_ash', radius: 56, linger: 3.4, dmgMult: 0.85, delay: 0.05, color: '#ff6e2c', fx: 'blast',
+        });
+      } else {
+        const slick: Doodad = {
+          pos: vec(d.pos.x, d.pos.y),
+          radius: 44,
+          tier: d.tier,
+          kind: 'tar_slick_puddle',
+          evap: { t: 4.5, rate: 14 },
+        };
+        this.doodads.push(slick);
+        this.evaporating.push(slick);
+        this.markDoodadsChanged();
+        for (const foe of this.actors) {
+          if (foe.dead || foe.passive || foe.team !== 'enemy' || !sameStory(foe, d)) continue;
+          if (dist(foe.pos, d.pos) > 56 + foe.radius) continue;
+          foe.addBuff({
+            type: 'buff',
+            id: 'breakable_tar_slick',
+            label: 'Tarred',
+            duration: 3.5,
+            mods: [mod('moveSpeed', 'more', -0.32), mod('fireRes', 'flat', -0.15)],
+          });
+        }
+      }
+    } else if (br.splash === 'brine') {
+      const host = this.zoneActivitiesHost();
+      for (const a of this.actors) {
+        if (a.dead || a.downed || a.passive || !sameStory(a, d)) continue;
+        if (dist(a.pos, d.pos) > 62 + a.radius) continue;
+        if (a.team === 'player') {
+          host.relieveActorSurvival(a, { douseBurn: true, scorchDrop: 3.5 });
+        } else if (a.team === 'enemy') {
+          a.applyStatus('soaked', 0, 1, 'brine_jar');
+        }
+      }
+    } else if (br.splash === 'frost') {
+      for (const foe of this.actors) {
+        if (foe.dead || foe.passive || foe.team !== 'enemy' || !sameStory(foe, d)) continue;
+        if (dist(foe.pos, d.pos) > 56 + foe.radius) continue;
+        foe.applyStatus('chill', 0, 1, 'rime_ewer');
+      }
+    } else if (br.splash === 'gloam_light') {
+      const host = this.zoneActivitiesHost();
+      for (const a of this.actors) {
+        if (a.dead || a.downed || a.passive || !sameStory(a, d)) continue;
+        const dd = dist(a.pos, d.pos);
+        if (a.team === 'player' && dd <= 96 + a.radius) {
+          host.relieveActorSurvival(a, { lightGain: 22 });
+        } else if (a.team === 'enemy' && dd <= 110 + a.radius) {
+          a.concealmentExposedUntil = Math.max(a.concealmentExposedUntil, this.time + 6.0);
+        }
+      }
+      const patch: Doodad = {
+        pos: vec(d.pos.x, d.pos.y),
+        radius: 46,
+        tier: d.tier,
+        kind: 'gloam_pollen_patch',
+        evap: { t: 4.5, rate: 14 },
+      };
+      this.doodads.push(patch);
+      this.evaporating.push(patch);
+      this.markDoodadsChanged();
+    } else if (br.splash === 'sap') {
+      for (const foe of this.actors) {
+        if (foe.dead || foe.passive || foe.team !== 'enemy' || !sameStory(foe, d)) continue;
+        if (dist(foe.pos, d.pos) > 54 + foe.radius) continue;
+        foe.applyStatus('rooted', 0, 0.9, 'amber_sap');
+      }
+    } else if (br.splash === 'static_arc') {
+      let bestFoe: Actor | null = null;
+      let bestDist = Infinity;
+      for (const foe of this.actors) {
+        if (foe.dead || foe.passive || foe.invulnerable || foe.team !== 'enemy' || !sameStory(foe, d)) continue;
+        const dd = dist(foe.pos, d.pos);
+        if (dd <= 74 + foe.radius && dd < bestDist) {
+          bestDist = dd;
+          bestFoe = foe;
+        }
+      }
+      if (bestFoe) {
+        const arcDmg = mitigateTyped(bestFoe, { lightning: 14 + lvl * 4.5 });
+        bestFoe.life -= arcDmg;
+        bestFoe.hitFlash = 0.14;
+        bestFoe.hitFlashType = 'lightning';
+        bestFoe.applyStatus('shock', 0, 1, 'fulgurite_arc');
+        if (arcDmg >= 1) {
+          this.damageText(bestFoe, arcDmg, DAMAGE_COLOR.lightning, 13, 'Static Arc');
+        }
+        this.flashes.push({
+          fx: worldMoment('waystoneShatters'),
+          recoveryCueTier: d.tier,
+          pos: vec(bestFoe.pos.x, bestFoe.pos.y),
+          radius: bestFoe.radius + 14,
+          color: '#78e8ff',
+          life: 0.22,
+          maxLife: 0.22,
+        });
+        if (bestFoe.life <= 0 && !bestFoe.dead) this.kill(bestFoe, false, striker ?? undefined);
+      }
+    } else if (br.splash === 'life_bias') {
+      this.shedOrb('life', d.pos, { scatter: 12, tier: d.tier });
+    }
+
+    if (br.squishBurst) {
+      const [lo, hi] = br.squishBurst.count;
+      const n = lo + Math.floor(rand(0, hi - lo + 1));
+      for (let i = 0; i < n; i++) {
+        const ang = (i / Math.max(1, n)) * Math.PI * 2 + rand(-0.25, 0.25);
+        const rad = rand(12, 26);
+        const m = this.createMonster('jewel_beetle', lvl, 'enemy');
+        m.tier = dTier;
+        m.noBounty = true;
+        m.pos = this.clampPos(
+          vec(d.pos.x + Math.cos(ang) * rad, d.pos.y + Math.sin(ang) * rad),
+          m.radius,
+          undefined,
+          dTier ? { tier: dTier } : undefined,
+        );
+        this.actors.push(m);
+        this.treasureCritters.push({
+          actorId: m.id,
+          kind: 'beetle',
+          despawnAt: this.time + 6.5,
+          lastHitDropAt: -Infinity,
+        });
+      }
+    }
+
+    if (br.surpriseChance && !d.curioCoverId) {
+      const sHash = (Math.imul(Math.round(d.pos.x * 2), 374761393)
+        ^ Math.imul(Math.round(d.pos.y * 2), 668265263)
+        ^ this.currentZoneSeed) >>> 0;
+      if ((sHash % 1000) / 1000 < br.surpriseChance) {
+        if (((sHash >>> 10) % 100) < 65) {
+          if (!this.spoilsSealed()) {
+            const prev = this.spoilStory;
+            this.spoilStory = dTier;
+            try {
+              const { potency } = this.contentLootProfile(undefined, d.pos);
+              for (const res of resolveLootTable('breakable_rubble_glint', {
+                ilvl: lvl,
+                sourceId: d.kind,
+                ...(potency > 0 ? { potency } : {}),
+              })) {
+                this.mintLootResult(d.pos, res, false, { d: d.kind });
+              }
+            } finally {
+              this.spoilStory = prev;
+            }
+          }
+          this.flashes.push({
+            fx: worldMoment('altarGems'),
+            recoveryCueTier: d.tier,
+            pos: vec(d.pos.x, d.pos.y),
+            radius: 26,
+            color: '#ffd878',
+            life: 0.34,
+            maxLife: 0.34,
+          });
+        } else {
+          const snare: Doodad = {
+            pos: vec(d.pos.x, d.pos.y),
+            radius: 13,
+            tier: d.tier,
+            kind: 'rusted_snare',
+            curioNetId: `rubble_snare_${Math.round(d.pos.x)}_${Math.round(d.pos.y)}`,
+          };
+          this.doodads.push(snare);
+          this.markDoodadsChanged();
+        }
+      }
+    }
+
+    if (br.sympatheticRadius && this.sympatheticPopDepth < 8) {
+      this.sympatheticPopDepth++;
+      try {
+        const reach = br.sympatheticRadius;
+        for (const sib of [...this.doodadsNear(d.pos.x, d.pos.y, reach)]) {
+          if (sib === d || sib.gone || !sameStory(sib, d)) continue;
+          const sibBr = doodadRuleOf(sib.kind).brittle;
+          if (!sibBr?.sympatheticRadius) continue;
+          if (dist(d.pos, sib.pos) <= reach) {
+            this.popBrittle(sib, striker, d.pos);
+          }
+        }
+      } finally {
+        this.sympatheticPopDepth--;
+      }
+    }
   }
 
   // ------------------------------------------------ THE EMERGENCE GRAMMAR

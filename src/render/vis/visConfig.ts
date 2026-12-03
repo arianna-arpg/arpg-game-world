@@ -166,6 +166,7 @@ export const VIS_CFG = {
      *  attuned band's spin, and the besieged band's slow COUNTER-spin (the
      *  drain runs backward; the broken arcs + tether stay the loud tell). */
     wpBand: 27,
+    wpCarvings: 6,
     wpSpin: 0.12,
     wpGutterSpin: -0.34,
   },
@@ -833,6 +834,14 @@ export const VIS_CFG = {
    *  from the DEF + the rolled court lord ('@event' doctrine); these are the
    *  global shape/budget dials. */
   encounterField: {
+    crownDigits: 5,
+    crownSize: 18,
+    // One localized contraction moves the lips, tendons and reflected light.
+    pulse: {
+      dormant: {period:4.7, flex:.09, glow:.15},
+      open: {period:2.35, flex:.23, glow:.32},
+      collapsing: {period:1.52, flex:.31, glow:.24},
+    },
     /** How far past the rim veiled knots shimmer (px) — the parallel shore
      *  glimpsed, never mapped. */
     previewBand: 150,

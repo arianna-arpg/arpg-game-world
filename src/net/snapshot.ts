@@ -3,7 +3,7 @@ import { ALTARS } from "../data/shrines";
 import { grantedTags, instanceCultivar, instanceDelivery, instanceMods, instanceSyzygy, instanceTelluric, skillContextTags } from '../engine/skills';
 import { cultivarCodeToStage, cultivarCodeToStrain, cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor, cultivarStrainToCode } from '../engine/cultivars';
 import { leydenCodeToElement, leydenElementToCode } from '../engine/leyden';
-import { SURVIVAL_DISTRESS_TAIL } from '../world/regions';
+import { isDoodadGround, SURVIVAL_DISTRESS_TAIL } from '../world/regions';
 import { SKILL_REFUSAL_SEC, SKILL_SCRAMBLE_SEC, type SkillRefusalStamp, type SlotScrambleStamp } from '../render/vis/skillRefusal';
 import { strikeTimingsOf } from '../engine/strikeTiming';
 import { bodyActionPoseOf } from '../engine/bodyAction';
@@ -62,7 +62,7 @@ import { replenishingDelivery } from '../engine/replenishment';
 import { Actor, type ActorAdorn, type ActorShape, type Team,
   type CastingState, type ActiveAura, type ConstructState, type LeapState, type WormBody } from '../engine/actor';
 import type { CourseJourney } from '../world/courseStages';
-import type { AnnexSpec, Doodad, DoodadDoor, HollowSpec, PlacedStructure } from '../engine/levelgen';
+import { doodadRuleOf, type AnnexSpec, type Doodad, type DoodadDoor, type HollowSpec, type PlacedStructure } from '../engine/levelgen';
 import { bagBoard } from '../engine/inventory';
 import { containerBoard, containerList, packContainerBoard, type ContainerBoardW } from '../engine/containers';
 import type { HitShape } from '../engine/shapes';
@@ -1312,6 +1312,7 @@ export interface CurioNetDoodadW {
   t?: number;
   /** Active dwell invitation & progress [frac, transitKind] for co-op guests. */
   dw?: [number, string];
+  litter?: Doodad['litterLook'];
 }
 
 function curioNetDwellOf(world: World): Map<Doodad, [number, string]> | undefined {
@@ -1344,6 +1345,10 @@ function curioNetDwellOf(world: World): Map<Doodad, [number, string]> | undefine
       set(fc.doodad, fc.dwell / CURIO_CFG.fallen.dwellSec, 'curio:fallen_adventurer');
     } else if (fc.kind === 'smuggler_camp' && fc.smuggler && (fc.smuggler.state === 'ready' || fc.smuggler.state === 'disarmed')) {
       set(fc.doodad, fc.dwell / CURIO_CFG.smuggler.dwellSec, 'curio:smuggler_camp');
+    } else if (fc.kind === 'scrying_pool' && fc.scrying?.state === 'ready') {
+      set(fc.doodad, fc.dwell / CURIO_CFG.scrying.dwellSec, 'curio:scrying_pool');
+    } else if (fc.kind === 'wild_font_shard' && fc.fontShard && fc.memoState < 2) {
+      set(fc.doodad, fc.dwell / CURIO_CFG.fontShard.dwellSec, 'curio:wild_font_shard');
     }
   }
   return map;
@@ -1361,6 +1366,7 @@ function curioNetOf(world: World): CurioNetDoodadW[] | undefined {
       y: Math.round(d.pos.y),
       r: Math.round(d.radius * 10) / 10,
       k: d.kind,
+      ...(d.litterLook ? {litter:d.litterLook} : {}),
       ...(d.rot !== undefined ? { rot: Math.round(d.rot * 100) / 100 } : {}),
       ...(d.tier ? { t: d.tier } : {}),
       ...(dw ? { dw } : {}),
@@ -1551,25 +1557,39 @@ function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | u
         radius: row.r,
         kind: row.k as Doodad['kind'],
         curioNetId: row.i,
+        litterLook: row.litter,
         ...(row.rot !== undefined ? { rot: row.rot } : {}),
         ...(row.t !== undefined ? { tier: row.t } : {}),
         ...(row.dw ? { curioNetDwell: { frac: row.dw[0], kind: row.dw[1] } } : {}),
       };
       world.doodads.push(d);
       led.byId.set(row.i, d);
-      terrainChanged = true;
+      const addedRule = doodadRuleOf(d.kind);
+      if (isDoodadGround(d.kind) || addedRule.spans) terrainChanged = true;
+      else world.markDoodadsChanged(d);
     } else {
       const shapeMoved = d.kind !== row.k || d.radius !== row.r;
+      const surfaceChanged = d.litterLook?.color !== row.litter?.color
+        || d.litterLook?.shape !== row.litter?.shape || (d.tier ?? 0) !== (row.t ?? 0);
+      d.litterLook = row.litter;
+      d.tier = row.t;
       const posMoved = d.pos.x !== row.x || d.pos.y !== row.y;
       const rotMoved = d.rot !== row.rot;
       d.rot = row.rot;
-      if (shapeMoved || posMoved || rotMoved) {
+      if (shapeMoved || posMoved || rotMoved || surfaceChanged) {
+        const oldKind = d.kind;
+        if (oldKind !== row.k) world.markDoodadsChanged(d);
         d.kind = row.k as Doodad['kind'];
         d.radius = row.r;
         d.pos.x = row.x;
         d.pos.y = row.y;
-        if (shapeMoved) terrainChanged = true;
-        else world.markDoodadsChanged(d);
+        // Client terrain caches hold references. Only a change in list membership needs a rebuild.
+        if (oldKind !== d.kind && (isDoodadGround(oldKind) !== isDoodadGround(d.kind)
+          || !!doodadRuleOf(oldKind).spans !== !!doodadRuleOf(d.kind).spans)) {
+          terrainChanged = true;
+        } else {
+          world.markDoodadsChanged(d);
+        }
       }
       d.curioNetDwell = row.dw ? { frac: row.dw[0], kind: row.dw[1] } : undefined;
     }
@@ -1580,7 +1600,9 @@ function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | u
     const di = world.doodads.indexOf(d);
     if (di !== -1) {
       world.doodads.splice(di, 1);
-      terrainChanged = true;
+      const removedRule = doodadRuleOf(d.kind);
+      if (isDoodadGround(d.kind) || removedRule.spans) terrainChanged = true;
+      else world.markDoodadsChanged(d);
     }
   }
   if (terrainChanged) {

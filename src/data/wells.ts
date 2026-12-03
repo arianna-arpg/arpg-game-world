@@ -18,6 +18,7 @@ export interface WellFamilySpec {
   id: string;
   name: string;
   style: WellVisualStyle;
+  material?: string;
   biomes: string[];
   tilesets?: string[];
   weight?: number;
@@ -78,6 +79,7 @@ export const WELL_FAMILIES: readonly WellFamilyDef[] = [
     id: 'heartwood',
     name: 'Heartwood Dew-Basin',
     style: 'root',
+    material: 'wood',
     biomes: ['grove', 'forest', 'jungle', 'taiga', 'garden'],
     accent: '#7ee8b8',
     rim: '#5c432b',
@@ -91,6 +93,7 @@ export const WELL_FAMILIES: readonly WellFamilyDef[] = [
     id: 'pitcher',
     name: 'Luminous Pitcher-Cup',
     style: 'pitcher',
+    material: 'verdant',
     biomes: ['gloamwood', 'mycelia', 'marsh', 'caul', 'eldritch'],
     accent: '#8ef0dc',
     rim: '#3f5a5e',
@@ -104,6 +107,7 @@ export const WELL_FAMILIES: readonly WellFamilyDef[] = [
     id: 'cistern',
     name: 'Shaded Oasis Seep-Jar',
     style: 'cistern',
+    material: 'ceramic',
     biomes: ['desert', 'steppes', 'butteland', 'beach'],
     accent: '#5ed4e6',
     rim: '#9c6846',
@@ -156,6 +160,7 @@ export const WELL_FAMILIES: readonly WellFamilyDef[] = [
     id: 'condenser',
     name: 'Slag-Vapor Condenser',
     style: 'condenser',
+    material: 'metal',
     biomes: ['volcanic', 'flame', 'warfront'],
     accent: '#ffb86c',
     rim: '#3e3836',
@@ -216,6 +221,7 @@ export const WELL_DOODAD_VISUALS: Record<string, DoodadVisualDef> = {};
 for (const fam of ALL_REGISTERED_WELLS) {
   const baseParams = {
     style: fam.style,
+    material: fam.material ?? 'stone',
     rim: fam.rim,
     inner: fam.inner,
     water: fam.water,

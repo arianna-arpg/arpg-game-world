@@ -3,7 +3,7 @@ import type { BurstMotif, SkillBurstProfile } from './skillVisuals';
 
 type Motion = SkillBurstProfile['motion'];
 export type SurfaceMotion = 'embers' | 'vapor' | 'scatter' | 'draw' | 'ripple' | 'drain' | 'inlay' | 'unshackle';
-export type SurfaceMaterial = BurstMotif | 'chains';
+export type SurfaceMaterial = BurstMotif | 'chains' | 'splinters' | 'boneChips' | 'thorns';
 export type WorldMomentProfile =
   | { kind: 'surface'; movement: SurfaceMotion; material: SurfaceMaterial; reach: number; count: number; lift?: number }
   | { kind: 'sign'; subject: IconSubject; material: BurstMotif; motion: Motion }
@@ -73,6 +73,14 @@ export const WORLD_MOMENTS = {
   casketOpens: surface('scatter','teeth',21,5),
   waystoneChip: surface('scatter','facets',12,4),
   waystoneShatters: surface('scatter','facets',25,8),
+  rimeChips: surface('scatter','ice',12,3),
+  rimeSplinters: surface('scatter','ice',23,7),
+  briarSnaps: surface('scatter','thorns',13,4),
+  briarSheds: surface('scatter','thorns',24,7),
+  bonewaxChips: surface('scatter','boneChips',14,4),
+  bonewaxSplits: surface('scatter','boneChips',23,6),
+  slagChips: surface('scatter','stoneChips',12,3),
+  slagVents: surface('embers','sparks',24,8),
   waystoneGift: surface('inlay','runes',16,4),
   hearthCold: surface('vapor','steam',10,3),
   hearthGift: surface('embers','facets',16,4),
@@ -105,6 +113,9 @@ export const WORLD_MOMENTS = {
   capacitorCracks: surface('scatter','facets',20,6),
   capacitorTuned: surface('inlay','arcs',16,4),
   leyBoltStrikes: surface('scatter','arcs',12,3),
+  timberWedgeSplits: surface('scatter','splinters',21,6),
+  boneShackleParts: surface('scatter','chains',20,5),
+  slagLadleTips: surface('embers','sparks',21,7),
   deadfallLoosed: surface('scatter','cracks',21,6),
   relicRecovered: surface('inlay','rays',13,4),
   echoRises: surface('vapor','souls',21,5),

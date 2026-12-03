@@ -239,7 +239,7 @@ export function auditLoot(opts: { tableId?: string; ilvls?: number[]; n?: number
           memoryEssence += r.count;
         } else if (r.kind === 'essence') {
           essence += r.gain.count;
-        } else {
+        } else if (r.kind === 'vestige') {
           vestiges += r.count;
           vestigeIds[r.id] = (vestigeIds[r.id] ?? 0) + r.count;
         }

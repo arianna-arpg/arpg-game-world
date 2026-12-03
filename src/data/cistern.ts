@@ -111,7 +111,7 @@ DOODAD_VISUALS['cistern_font'] = {
 registerDoodadRule('cistern_bloom', { overlap: 'inert', spacing: 24 });
 DOODAD_VISUALS['cistern_bloom'] = {
   painter: 'pod', order: 50,
-  params: { body: '#1c2e2a', glow: '#d8e870', aspectY: 0.9, glowY: -0.2, glowR: 0.5, pulseRate: 0.35 },
+  params: { form: 'bloom', body: '#1c2e2a', glow: '#d8e870', aspectY: 0.9, glowY: -0.2, glowR: 0.5, pulseRate: 0.35 },
 };
 
 // --- THE CISTERN LANE (the grotto form, seat 'offered') ----------------------------

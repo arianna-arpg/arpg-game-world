@@ -194,6 +194,8 @@ import { EYECATCH_STYLES } from './vis/eyecatch';
 import { eyecatchElapsed, ULT_CFG, type EyecatchState } from '../engine/ultimates';
 import { gaugeFrac, gaugeLocked, gaugeReady } from '../engine/gauge'; // THE GAUGE's slot meter
 import { baked, drawGlow, drawGroupLongShadows, drawShadow, releaseCanvas, sunCast } from './vis/sprites';
+import { drawCutStone, drawSlabCourse, propSurface } from './vis/propSurface';
+import { breachCrown, breachMembrane, drawCleftGate, faultGrains, faultTrail, faultReach, tornGround } from './vis/worldTears';
 import { drawRuneRing } from './vis/runeRing';
 import { registerVisCache, trimVisCaches } from './vis/caches';
 import { resolveSpeech, revealedChars, wrapSpeech, resolveNameTokens, dodgeSpeechBox, layoutSpeechSeats, speechTailBase, type SpeechStyle, type SpeechRect, type SpeechSeatMemory } from './vis/speech';
@@ -215,6 +217,7 @@ import { corpseTumblePose } from './vis/worldVoices'; // THE WORLD'S OWN VOICES 
 import './vis/cryVoices'; // THE CRY VOICES (clash / glint / blur / ward register) — the combat cries' drawn twins (M-CRY)
 import { hitTintOf } from '../engine/bodyVoices'; // THE HIT TINT — the body flash in the blow's own color
 import { DOODAD_VISUALS } from '../data/doodadVisuals';
+import { paintSurfaceMotion } from './vis/surfaceMotion';
 import { LightLayer } from './vis/lights';
 import { drawSkyField, drawWeatherFx, skyGeoOf, skyRawIntensity, WEATHER_FX, type SkyFieldView, type SkyGeo } from './vis/weatherFx';
 import { drawFogLayer } from './vis/fogLayer';
@@ -268,6 +271,7 @@ import './vis/paintersGarden'; // side-effect: the Garden kit's painters registe
 import './vis/paintersGrove'; // side-effect: the Grove kit's painters register
 import './vis/paintersWarfront'; // side-effect: the Warfront kit's painters register
 import './vis/paintersFieldCurios'; // side-effect: Biome Wells & Field Curios painters register
+import './vis/paintersBreakables'; // side-effect: Biome Breakables & Tactical Wreckage painters register
 import { drawAmbientFx } from './vis/ambientFx';
 import { WEATHER_DEFS, type WeatherKind } from '../world/weather';
 import { foldZoneWash } from '../world/zoneWash';
@@ -1941,18 +1945,15 @@ export class Renderer {
       const lord = e.lordId ? courtLord(e.lordId) : undefined;
       const col = lord?.color ?? e.def.trigger.color;
       if (e.phase === 'dormant') {
-        const pulse = 1 + 0.15 * Math.sin(t * 4);
-        const s = 13 * pulse;
-        ctx.beginPath();
-        ctx.arc(e.pos.x, e.pos.y, e.def.trigger.activateRadius, 0, Math.PI * 2);
-        ctx.strokeStyle = col; ctx.globalAlpha = 0.3; ctx.lineWidth = 1.5; ctx.stroke();
-        ctx.globalAlpha = 1;
         ctx.save();
-        ctx.translate(e.pos.x, e.pos.y); ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = e.def.trigger.color; ctx.globalAlpha = 0.9; ctx.fillRect(-s / 2, -s / 2, s, s);
-        ctx.globalAlpha = 1; ctx.strokeStyle = '#f0d8ff'; ctx.lineWidth = 1.5;
-        ctx.strokeRect(-s / 2, -s / 2, s, s);
+        // Hairline filaments sketch the brush radius around the closed claw.
+        ctx.strokeStyle = col; ctx.globalAlpha = 0.30; ctx.lineWidth = 1;
+        for(let i=0;i<5;i++){
+          const a=i*Math.PI*.4+.18;
+          ctx.beginPath();ctx.arc(e.pos.x,e.pos.y,e.def.trigger.activateRadius,a,a+.59);ctx.stroke();
+        }
         ctx.restore();
+        breachCrown(ctx,e.pos,EF.crownSize,col,t,0,e.def.veil ? e.phase : undefined);
       } else if (e.phase === 'open' || e.phase === 'collapsing') {
         const collapsing = e.phase === 'collapsing';
         const from = e.veil?.collapseFrom ?? e.scale.maxRadius;
@@ -1964,14 +1965,8 @@ export class Renderer {
         ctx.fillStyle = col;
         ctx.globalAlpha = 0.10 + (collapsing ? EF.collapseWashAlpha * closed : 0);
         ctx.fill();
-        // The rim: a soft glow stroke under a crisp edge (white-hot on the
-        // way home).
-        ctx.globalAlpha = EF.glowAlpha; ctx.strokeStyle = col; ctx.lineWidth = EF.glowWidth;
-        ctx.stroke();
-        ctx.globalAlpha = collapsing ? 0.95 : 0.85;
-        ctx.strokeStyle = collapsing ? '#f2e8ff' : col;
-        ctx.lineWidth = 3;
-        ctx.stroke();
+        ctx.globalAlpha = 1;
+        breachMembrane(ctx,e.pos,e.radius,col,t,collapsing);
         // The promised extent (open only) — a dashed ghost of the full tear.
         if (!collapsing) {
           ctx.globalAlpha = 0.12; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([6, 8]);
@@ -1979,23 +1974,9 @@ export class Renderer {
           ctx.arc(e.pos.x, e.pos.y, e.scale.maxRadius, 0, Math.PI * 2); ctx.stroke();
           ctx.setLineDash([]);
         }
-        // RIM CRACKLE — short radial ticks flickering along the edge, the
-        // reality seam arguing with itself. Deterministic per-index hash;
-        // zero allocation.
+        // A few motes run along the living membrane.
         if (e.radius > 24) {
           const circ = Math.PI * 2 * e.radius;
-          const nTick = Math.min(EF.crackleMax, Math.max(4, Math.round(circ / EF.crackleSpacing)));
-          ctx.strokeStyle = collapsing ? '#f2e8ff' : col; ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          for (let k = 0; k < nTick; k++) {
-            const a = k * 2.399963 + t * 0.15; // golden-angle spread, slow drift
-            const flick = 0.5 + 0.5 * Math.sin(t * 7 + k * 2.3);
-            if (flick < 0.35) continue;
-            const r0 = e.radius - EF.crackleLen * 0.5, r1 = e.radius + EF.crackleLen * (0.5 + 0.5 * flick);
-            ctx.moveTo(e.pos.x + Math.cos(a) * r0, e.pos.y + Math.sin(a) * r0);
-            ctx.lineTo(e.pos.x + Math.cos(a) * r1, e.pos.y + Math.sin(a) * r1);
-          }
-          ctx.globalAlpha = 0.55; ctx.stroke();
           // EDGE MOTES — embers of the far shore riding the rim (they run
           // for the center when the collapse turns).
           const nMote = Math.min(EF.edgeMoteMax, Math.max(6, Math.round(circ / EF.edgeMoteSpacing)));
@@ -2031,11 +2012,7 @@ export class Renderer {
           }
         }
         ctx.globalAlpha = 1;
-        // The diamond keeps standing at the heart of the field.
-        ctx.save();
-        ctx.translate(e.pos.x, e.pos.y); ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = e.def.trigger.color; ctx.fillRect(-7, -7, 14, 14);
-        ctx.restore();
+        breachCrown(ctx,e.pos,EF.crownSize,col,t,collapsing?1-closed:1,e.def.veil ? e.phase : undefined);
       }
     }
     // REALM GATES — the demon rift, crusade sanctum, necropolis way, fracture
@@ -2056,41 +2033,45 @@ export class Renderer {
     const { ctx } = this;
     const pulse = 1 + look.pulseAmp * Math.sin(time * look.pulseHz);
     const r = look.radius * pulse;
-    ctx.save();
-    ctx.translate(g.pos.x, g.pos.y);
-    // The halo: a soft breathing glow pooled under the mouth.
-    if (look.halo) {
-      const grad = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, look.halo.radius);
-      grad.addColorStop(0, col(look.rim));
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = look.halo.alpha * (0.8 + 0.2 * pulse);
-      ctx.fillStyle = grad;
-      ctx.beginPath(); ctx.arc(0, 0, look.halo.radius, 0, Math.PI * 2); ctx.fill();
-    }
-    if (look.spin) ctx.rotate(time * look.spin);
-    // The mouth: dark core + twin rims (the inner counter-pulses — a breathing throat).
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = look.core; ctx.globalAlpha = 0.66; ctx.fill();
-    ctx.globalAlpha = 0.92; ctx.lineWidth = 3; ctx.strokeStyle = col(look.rim); ctx.stroke();
-    ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5;
-    ctx.setLineDash([7, 9]); ctx.lineDashOffset = -time * 26; // the slow churn orbit
-    ctx.beginPath(); ctx.arc(0, 0, r + 7, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]); ctx.lineDashOffset = 0;
-    ctx.beginPath(); ctx.arc(0, 0, look.radius * 0.58 * (2 - pulse), 0, Math.PI * 2);
-    ctx.strokeStyle = col(look.inner); ctx.lineWidth = 2; ctx.globalAlpha = 0.85; ctx.stroke();
-    // Tear rays: jagged spokes — a wound in the world, not a doorway.
-    if (look.rays) {
-      ctx.globalAlpha = 0.85; ctx.lineWidth = 2; ctx.strokeStyle = col(look.inner);
-      ctx.beginPath();
-      for (let k = 0; k < look.rays.count; k++) {
-        const a = (k / look.rays.count) * Math.PI * 2;
-        const rr = (look.rays.r1 + (k % 2) * look.rays.alt) * pulse;
-        ctx.moveTo(Math.cos(a) * look.rays.r0, Math.sin(a) * look.rays.r0);
-        ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    if(look.cleft){
+      drawCleftGate(ctx,g.pos,r,look.core,col(look.rim),time);
+    } else {
+      ctx.save();
+      ctx.translate(g.pos.x, g.pos.y);
+      // The halo: a soft breathing glow pooled under the mouth.
+      if (look.halo) {
+        const grad = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, look.halo.radius);
+        grad.addColorStop(0, col(look.rim));
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = look.halo.alpha * (0.8 + 0.2 * pulse);
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(0, 0, look.halo.radius, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.stroke();
+      if (look.spin) ctx.rotate(time * look.spin);
+      // The mouth: dark core + twin rims (the inner counter-pulses — a breathing throat).
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = look.core; ctx.globalAlpha = 0.66; ctx.fill();
+      ctx.globalAlpha = 0.92; ctx.lineWidth = 3; ctx.strokeStyle = col(look.rim); ctx.stroke();
+      ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 9]); ctx.lineDashOffset = -time * 26; // the slow churn orbit
+      ctx.beginPath(); ctx.arc(0, 0, r + 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
+      ctx.beginPath(); ctx.arc(0, 0, look.radius * 0.58 * (2 - pulse), 0, Math.PI * 2);
+      ctx.strokeStyle = col(look.inner); ctx.lineWidth = 2; ctx.globalAlpha = 0.85; ctx.stroke();
+      // Tear rays: jagged spokes — a wound in the world, not a doorway.
+      if (look.rays) {
+        ctx.globalAlpha = 0.85; ctx.lineWidth = 2; ctx.strokeStyle = col(look.inner);
+        ctx.beginPath();
+        for (let k = 0; k < look.rays.count; k++) {
+          const a = (k / look.rays.count) * Math.PI * 2;
+          const rr = (look.rays.r1 + (k % 2) * look.rays.alt) * pulse;
+          ctx.moveTo(Math.cos(a) * look.rays.r0, Math.sin(a) * look.rays.r0);
+          ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
     // Motes orbit UPRIGHT (outside the spin), embers circling the threshold.
     if (look.motes) {
       ctx.fillStyle = col(look.inner);
@@ -2446,78 +2427,22 @@ export class Renderer {
     const run = world.fractureView();
     if (!run || run.phase === 'done') return;
     const { ctx } = this;
-    const col = run.color;
-    const t = world.time;
-
+    const rock = world.zone.theme.obstacleEdge;
+    const seed = Math.floor(run.origin.x*13+run.origin.y*7);
     if (run.phase === 'dormant') {
-      const pulse = 1 + 0.18 * Math.sin(t * 5);
-      ctx.save();
-      ctx.translate(run.origin.x, run.origin.y);
-      ctx.globalAlpha = 0.28 + 0.12 * Math.sin(t * 5);
-      ctx.strokeStyle = col; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = 0.9; ctx.lineWidth = 2.5; ctx.strokeStyle = col;
-      ctx.beginPath();
-      for (let k = 0; k < 7; k++) {
-        const a = (k / 7) * Math.PI * 2;
-        const r2 = (10 + (k % 2) * 5) * pulse;
-        ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
-        ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
-      }
-      ctx.stroke();
-      ctx.globalAlpha = 0.85; ctx.fillStyle = '#140a22';
-      ctx.beginPath(); ctx.arc(0, 0, 5 * pulse, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-      ctx.globalAlpha = 0.85; ctx.fillStyle = col; ctx.font = '11px Verdana'; ctx.textAlign = 'center';
-      ctx.fillText('Fracture', run.origin.x, run.origin.y - 32);
-      ctx.globalAlpha = 1;
+      tornGround(ctx,run.origin,23,4,-.34,rock,run.color,seed);
+      faultGrains(ctx,run.origin,23,4,-.34,rock,world.time,seed,'settling',false);
       return;
     }
-
-    // The laid crack trail (fissure + chasm phases): glow underlay, bright core, dark seam.
-    if (run.crack.length >= 2) {
-      const trace = (): void => {
-        ctx.beginPath();
-        ctx.moveTo(run.crack[0].x, run.crack[0].y);
-        for (let k = 1; k < run.crack.length; k++) ctx.lineTo(run.crack[k].x, run.crack[k].y);
-      };
-      ctx.save();
-      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.22; ctx.strokeStyle = col; ctx.lineWidth = 9; trace(); ctx.stroke();
-      ctx.globalAlpha = 0.9; ctx.lineWidth = 3; ctx.strokeStyle = col; trace(); ctx.stroke();
-      ctx.globalAlpha = 0.55; ctx.lineWidth = 1.2; ctx.strokeStyle = '#140a22'; trace(); ctx.stroke();
-      ctx.restore();
-      ctx.globalAlpha = 1;
-    }
-
-    if (run.phase === 'fissure') {
-      const pulse = 0.6 + 0.4 * Math.sin(t * 6);
-      const chase = world.sim.fractureField?.surge().chaseRadius ?? 150;
-      ctx.save();
-      ctx.globalAlpha = 0.12; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(run.head.x, run.head.y, chase, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = 0.4 + 0.3 * pulse; ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(run.head.x, run.head.y, 9 + 3 * pulse, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.95; ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(run.head.x, run.head.y, 3, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.85; ctx.fillStyle = col; ctx.font = '11px Verdana'; ctx.textAlign = 'center';
-      ctx.fillText('Fissure', run.head.x, run.head.y - 18);
-      ctx.restore();
-      ctx.globalAlpha = 1;
-    } else if (run.phase === 'chasm' && run.chasm) {
-      const fieldR = world.sim.fractureField?.surge().chasm.radius ?? 130;
-      const pulse = 1 + 0.1 * Math.sin(t * 4);
-      ctx.save();
-      ctx.globalAlpha = 0.08; ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(run.chasm.x, run.chasm.y, fieldR, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.45; ctx.strokeStyle = col; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(run.chasm.x, run.chasm.y, fieldR, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = 0.9; ctx.lineWidth = 4; ctx.strokeStyle = col;
-      ctx.beginPath(); ctx.arc(run.chasm.x, run.chasm.y, 34 * pulse, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = 0.8; ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(run.chasm.x, run.chasm.y, 22 * pulse, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-      ctx.globalAlpha = 1;
+    const bearing=faultTrail(ctx,run.crack,run.head,rock,run.color);
+    if(run.phase==='fissure'){
+      faultReach(ctx,run.head,world.sim.fractureField?.surge().chaseRadius ?? 150,rock,seed);
+      tornGround(ctx,run.head,16,3.8+.45*Math.sin(world.time*3.6),bearing,rock,run.color,seed);
+      faultGrains(ctx,run.head,16,4,bearing,rock,world.time,seed,'shearing',false);
+    }else if(run.phase==='chasm' && run.chasm){
+      faultReach(ctx,run.chasm,world.sim.fractureField?.surge().chasm.radius ?? 130,rock,seed);
+      tornGround(ctx,run.chasm,42,26,bearing,rock,run.color,seed);
+      faultGrains(ctx,run.chasm,42,26,bearing,rock,world.time,seed,'shearing',true);
     }
   }
 
@@ -2536,14 +2461,11 @@ export class Renderer {
     // Freshly surfaced after a divert: the arrival grace holds the clock while
     // the player crosses the zone — the bar reads "held", not "you're losing".
     const surfaced = run.phase === 'fissure' && !chasing && run.grace > 0;
-    const label = run.phase === 'chasm'
-      ? `Chasm ${run.chasmsSealed + 1}/${run.chasmsTarget}`
-      : chasing ? 'Fissure'
-        : surfaced ? 'Fracture' : 'Fissure · Closing';
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 13px Verdana';
-    ctx.fillStyle = run.color;
-    ctx.fillText(label, w / 2, by - 6);
+    // The running clock and cleared-chasm count are the actionable HUD cues.
+    if(run.phase==='chasm'){
+      ctx.textAlign='center';ctx.font='bold 13px Verdana';ctx.fillStyle=run.color;
+      ctx.fillText(`${run.chasmsSealed + 1} / ${run.chasmsTarget}`,w/2,by-6);
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(bx, by, bw, bh);
     // Held (chasing / surfaced grace) = steady faction violet; draining = warm → red.
@@ -3979,9 +3901,11 @@ export class Renderer {
     // crossing's cells (the stairway) shows to both floors.
     const stacked = this.stacked.length > 0;
     const needFilter = covered || stacked;
+    const fractureBody = world.fractureView()?.chasmDoodad;
     let gCount = 0;
     for (const [kind, list] of this.culled) {
-      const filtered = !needFilter ? list : list.filter(d => this.companionCuePointVisible(d.pos, d.tier ?? 0, world));
+      const filtered = !needFilter && fractureBody?.kind !== kind ? list : list.filter(d =>
+        d !== fractureBody && (!needFilter || this.companionCuePointVisible(d.pos, d.tier ?? 0, world)));
       let entry = pool[gCount];
       if (!entry) {
         entry = { kind, list: filtered, def: DOODAD_VISUALS[kind] };
@@ -4060,6 +3984,7 @@ export class Renderer {
       // their own painter's bake — the understory half of the forest fix.
       if (g.def.bakeWhole && VIS_CFG.ground.bakeDoodads) paintBakedWhole(env, list, g.def);
       else (PAINTERS[g.def.painter] ?? PAINTERS.fallback)(env, list, g.def);
+      if (g.def.surfaceMotion) for (const d of list) paintSurfaceMotion(ctx, env.time, d, g.def.surfaceMotion);
       // Layered mutations retain their existing complete composition below
       // the veil; an opaque repaint must not bury their separate adornment.
       if (g.def.raisedSurface) for (let i = 0; i < list.length; i++) {
@@ -4937,7 +4862,7 @@ export class Renderer {
       ctx.rotate((hash01(seed, 3) - 0.5) * 0.3);
       if (menhir) {
         // A standing stone, tapered, lit along the sun edge.
-        ctx.fillStyle = base;
+        ctx.fillStyle = propSurface(ctx, base, 'stone', 15);
         ctx.beginPath();
         ctx.moveTo(-9, 10); ctx.lineTo(-7, -12); ctx.lineTo(-1, -16); ctx.lineTo(7, -11); ctx.lineTo(9, 10);
         ctx.closePath();
@@ -4950,16 +4875,8 @@ export class Renderer {
         ctx.beginPath(); ctx.moveTo(-6, -10); ctx.lineTo(-8, 8); ctx.stroke();
       } else {
         // A two-course table plinth with a chisel-lit top.
-        ctx.fillStyle = shade(base, -0.12);
-        ctx.fillRect(-13, -2, 26, 13);
-        ctx.fillStyle = base;
-        ctx.fillRect(-10, -9, 20, 12);
-        ctx.strokeStyle = withAlpha(ramp.outline, 0.9);
-        ctx.lineWidth = 1.3;
-        ctx.strokeRect(-13, -2, 26, 13);
-        ctx.strokeRect(-10, -9, 20, 12);
-        ctx.fillStyle = withAlpha(ramp.light, s.used ? 0.15 : 0.4);
-        ctx.fillRect(-10, -9, 20, 3);
+        drawSlabCourse(ctx, -13, -2, 26, 13, 3, shade(base, -0.12));
+        drawSlabCourse(ctx, -10, -9, 20, 12, 2.5, base);
       }
       // Carved runes wearing the buff's color — dim ash once drunk.
       ctx.globalAlpha = s.used ? 0.25 : 0.6 + 0.25 * Math.sin(t * 2.1 + seed);
@@ -5054,21 +4971,14 @@ export class Renderer {
       }
       // The altar itself: foot course, slab, chisel light.
       drawShadow(ctx, x, y + 3, 15, 0.5);
-      ctx.fillStyle = shade(ramp.base, -0.14);
-      ctx.fillRect(x - ALTAR_BODY.halfWidth, y + ALTAR_BODY.offsetY - ALTAR_BODY.halfHeight,
-        ALTAR_BODY.halfWidth * 2, ALTAR_BODY.halfHeight * 2);
-      ctx.fillStyle = ramp.base;
-      ctx.fillRect(x - 12, y - 11, 24, 14);
-      ctx.strokeStyle = withAlpha(ramp.outline, 0.9);
-      ctx.lineWidth = 1.3;
-      ctx.strokeRect(x - ALTAR_BODY.halfWidth, y + ALTAR_BODY.offsetY - ALTAR_BODY.halfHeight,
-        ALTAR_BODY.halfWidth * 2, ALTAR_BODY.halfHeight * 2);
-      ctx.strokeRect(x - 12, y - 11, 24, 14);
-      ctx.fillStyle = withAlpha(ramp.light, 0.4);
-      ctx.fillRect(x - 12, y - 11, 24, 3);
+      drawSlabCourse(ctx, x - ALTAR_BODY.halfWidth, y + ALTAR_BODY.offsetY - ALTAR_BODY.halfHeight,
+        ALTAR_BODY.halfWidth * 2, ALTAR_BODY.halfHeight * 2, 3, shade(ramp.base, -0.14));
+      drawSlabCourse(ctx, x - 12, y - 11, 24, 14, 2.6, ramp.base);
       // The runner: the god's color laid across the stone.
       ctx.fillStyle = withAlpha(shade(color, -0.25), 0.9);
-      ctx.fillRect(x - 4, y - 13, 8, 18);
+      ctx.beginPath(); ctx.moveTo(x - 4, y - 12); ctx.lineTo(x + 4, y - 12);
+      ctx.lineTo(x + 4.5, y + 7); ctx.lineTo(x + 0.5, y + 5);
+      ctx.lineTo(x - 3.5, y + 8); ctx.closePath(); ctx.fill();
       ctx.fillStyle = withAlpha(shade(color, 0.15), 0.8);
       ctx.fillRect(x - 4, y - 13, 8, 2);
       // The sigil burning over the runner.
@@ -6784,7 +6694,8 @@ export class Renderer {
     // Animated look parts (wisps, flames) ride in the same facing space.
     if (look.separateActionParts && lookDef) drawActionParts(ctx, look, lookDef, actionPose,
       baseAlpha * flashA, hitTintOf(a.hitFlashType));
-    if (lookDef?.live) drawLiveParts(ctx, look, lookDef, world.time);
+    if (lookDef?.live) drawLiveParts(ctx, look, lookDef,
+      world.time + (lookDef.staggerLive ? hash01(a.id, 47) * 13 : 0));
     if (rot !== 0) ctx.rotate(-rot);
     // THE WORN GAUGES (tell dress parts): live meters in facing space —
     // the adorn law (a gauge tracks the snout on every body, look or
@@ -8268,14 +8179,9 @@ export class Renderer {
       const x = f.pos.x, y = f.pos.y;
       drawShadow(ctx, x, y + 2, 17, 0.5);
       // The basin: stone rim over a bowl falling to violet dark.
-      ctx.fillStyle = ramp.base;
-      ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = withAlpha(ramp.outline, 0.9);
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.strokeStyle = withAlpha(ramp.light, 0.5);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(x, y, 14.4, Math.PI * 1.05, Math.PI * 1.7); ctx.stroke();
+      ctx.save(); ctx.translate(x, y - 1);
+      drawCutStone(ctx, 17.4, 0.92, 3.2, ramp.base);
+      ctx.restore();
       const bg = ctx.createRadialGradient(x, y, 1, x, y, 11.5);
       bg.addColorStop(0, '#2a1a3a');
       bg.addColorStop(0.7, '#17101f');
@@ -8361,6 +8267,9 @@ export class Renderer {
       ctx.restore();
     }
     const color = besieged ? '#8a5aa8' : attuned ? '#5ad8d8' : '#3a6a72';
+    ctx.save(); ctx.translate(wp.x, wp.y);
+    drawCutStone(ctx, 20, 0.94, 2.4, besieged ? '#514457' : '#535d60');
+    ctx.restore();
     const RG = VIS_CFG.rings;
     // THE KINDLE (ringKindle, VIS_CFG.rings): the stone warms to the
     // player's approach or a resting aim point (reveal-gated like the
@@ -8414,12 +8323,26 @@ export class Renderer {
       ctx.arc(wp.x, wp.y, 20, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.globalAlpha = besieged ? 0.12 + 0.08 * Math.sin(t * 9) : attuned ? 0.5 + 0.2 * Math.sin(t * 3) : 0.25;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(wp.x, wp.y, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    const strength = besieged ? 0.20 + 0.1 * Math.sin(t * 9) : attuned ? 0.55 + 0.16 * Math.sin(t * 3) : 0.20;
+    drawGlow(ctx, wp.x, wp.y, 14, color, strength);
+    // Recessed travel marks are fixed in the stone; only their inlay kindles.
+    ctx.save();ctx.translate(wp.x,wp.y);
+    const cut = new Path2D();
+    for(let i=0;i<RG.wpCarvings;i++){
+      const a=i*Math.PI*2/RG.wpCarvings, cs=Math.cos(a),sn=Math.sin(a);
+      const bearing=(rad:number,side:number)=>[cs*rad-sn*side,sn*rad+cs*side] as const;
+      cut.moveTo(...bearing(8,0));cut.lineTo(...bearing(15,0));cut.lineTo(...bearing(12,3.0));
+      if(i%2===0){cut.moveTo(...bearing(11,0));cut.lineTo(...bearing(13,-3.1));}
+    }
+    cut.moveTo(0,-7);cut.lineTo(4.7,0);cut.lineTo(0,7);cut.lineTo(-4.7,0);cut.closePath();
+    ctx.lineJoin='bevel';ctx.strokeStyle='#232625';ctx.lineWidth=3.5;ctx.stroke(cut);
+    ctx.strokeStyle=besieged?'#bc8dca':attuned?'#a4eeeb':'#a8a38b';
+    ctx.lineWidth=attuned?1.65:1.22;ctx.stroke(cut);
+    if(besieged){
+      ctx.strokeStyle='#302b32';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-15,8);
+      ctx.lineTo(-6,3);ctx.lineTo(-7,-1);ctx.lineTo(-2,-3);ctx.stroke();
+    }
+    ctx.restore();
     // The waypoint's lit ring, broken arcs and siphon tether carry its state.
   }
 

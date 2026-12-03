@@ -11,6 +11,9 @@
 // ---------------------------------------------------------------------------
 
 import { PAINTERS, resolveColor, type ColorSpec, type GroupPainter } from './painters';
+import { foldedCloth, plankTop } from './joinery';
+import { drawSlabCourse } from './propSurface';
+import { fieldStone } from './terrainProps';
 import { hash01, shade, withAlpha } from './color';
 
 /** A BED — timber frame, straw mattress, wool blanket pulled to the foot,
@@ -31,16 +34,11 @@ const bed: GroupPainter = (env, group, def) => {
     const hw = r * 0.72, hh = r * 1.05;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    // The frame: a plank slab a shade deeper than the floor it stands on,
-    // headboard thickened across the top edge.
-    ctx.fillStyle = frame;
-    ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
-    ctx.fillStyle = shade(frame, -0.22);
-    ctx.fillRect(-hw, -hh, hw * 2, r * 0.22);
+    plankTop(ctx,-hw,-hh,hw*2,hh*2,frame,seed,5);
+    drawSlabCourse(ctx,-hw,-hh,hw*2,r*.26,r*.065,frame,'wood');
     // The mattress inset, straw-toned, with a few pressed seams.
     const mx = hw * 0.82, mTop = -hh + r * 0.26, mBot = hh - r * 0.12;
-    ctx.fillStyle = straw;
-    ctx.fillRect(-mx, mTop, mx * 2, mBot - mTop);
+    foldedCloth(ctx,-mx,mTop,mx*2,mBot-mTop,straw);
     ctx.strokeStyle = withAlpha(shade(straw, -0.3), 0.5);
     ctx.lineWidth = 1;
     for (let i = 0; i < 3; i++) {
@@ -53,19 +51,9 @@ const bed: GroupPainter = (env, group, def) => {
     // The blanket: wool pulled up from the foot, its hem a lighter fold —
     // someone slept here and left it thrown back (the waking, drawn).
     const hemY = mTop + (mBot - mTop) * (0.42 + hash01(seed, 9) * 0.08);
-    ctx.fillStyle = wool;
-    ctx.fillRect(-mx, hemY, mx * 2, mBot - hemY);
-    ctx.fillStyle = shade(wool, 0.18);
-    ctx.fillRect(-mx, hemY, mx * 2, r * 0.1);
-    // The pillow, dented off-center toward where the sleeper rolled out.
-    ctx.fillStyle = pillow;
-    ctx.beginPath();
-    ctx.ellipse(-hw * 0.1 + hash01(seed, 5) * hw * 0.2, mTop + r * 0.24,
-      hw * 0.52, r * 0.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = withAlpha(shade(pillow, -0.35), 0.6);
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    foldedCloth(ctx,-mx,hemY,mx*2,mBot-hemY,wool);
+    const pillowX = (hash01(seed,5)-.5)*hw*.22;
+    foldedCloth(ctx,pillowX-hw*.62,mTop+r*.04,hw*1.24,r*.40,pillow);
     ctx.restore();
   }
 };
@@ -119,10 +107,7 @@ const hearth: GroupPainter = (env, group, def) => {
       const sr = r * (0.2 + hash01(seed, 10 + i) * 0.08);
       const sx = Math.cos(a) * r * 0.62;
       const sy = Math.sin(a) * r * 0.5 + r * 0.02;
-      ctx.fillStyle = shade(stone, -0.12 + hash01(seed, 20 + i) * 0.24);
-      ctx.beginPath();
-      ctx.ellipse(sx, sy, sr, sr * 0.82, hash01(seed, 30 + i) * 0.8, 0, Math.PI * 2);
-      ctx.fill();
+      fieldStone(ctx,sx,sy,sr,sr*.84,stone,seed+10*i);
     }
     ctx.restore();
   }
@@ -147,20 +132,7 @@ const stool: GroupPainter = (env, group, def) => {
       ctx.arc(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72, r * 0.18, 0, Math.PI * 2);
       ctx.fill();
     }
-    // The seat: a hand-smoothed disc, one grain ring, a lighter sat-shine.
-    ctx.fillStyle = wood;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = withAlpha(shade(wood, -0.3), 0.6);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = withAlpha(shade(wood, 0.16), 0.5);
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.14, -r * 0.14, r * 0.3, r * 0.22, -0.6, 0, Math.PI * 2);
-    ctx.fill();
+    plankTop(ctx,-r*.79,-r*.79,r*1.58,r*1.57,wood,seed,3,true);
     ctx.restore();
   }
 };
@@ -180,8 +152,7 @@ const shelf: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     // The board and its bracket shadows.
-    ctx.fillStyle = wood;
-    ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
+    plankTop(ctx,-hw,-hh,hw*2,hh*2,wood,seed,2);
     ctx.fillStyle = shade(wood, -0.28);
     ctx.fillRect(-hw * 0.72, hh * 0.35, hw * 0.16, hh * 0.6);
     ctx.fillRect(hw * 0.56, hh * 0.35, hw * 0.16, hh * 0.6);
