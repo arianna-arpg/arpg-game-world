@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
     const page = win.webContents;
     const js = expr => page.executeJavaScript(expr);
     const send = async (event, delivered) => {
-      await js(`window.delivered = new Promise(r => window.addEventListener('${delivered}', () => r(true), { once: true })); void 0`);
+      await js(`window.delivered = new Promise(r => window.addEventListener('${delivered}', () => r(true), { once: true, capture: true })); void 0`);
       page.sendInputEvent(event);
       await js('window.delivered');
     };
@@ -324,6 +324,51 @@ app.whenReady().then(async () => {
     assert.equal(await visible(), false, 'the open bottom has no hover card');
     await move(life); await step(51);
     assert.equal(await js("statValue('Life').textContent"), '173 / 200');
+    // Drop a real bag item with an Ultimate on the mouse. Gameplay samples both
+    // the held button and the press edge, possibly on opposite sides of the drop.
+    await js(`window.dropRing = { uid: 820054, baseId: 'ring_mi_gnoll', name: 'Drop test ring',
+      ilvl: 1, tier: 1, rarity: 'common', baseRoll: 0, implicitRolls: [], affixes: [], x: 0, y: 0, locked: true };
+      window.quickRing = { ...dropRing, uid: dropRing.uid + 1, x: 1, locked: false };
+      __game.world().meta.items = [dropRing, quickRing];
+      __game.devGrantSkill('spearhead_phalanx', 1, 0);
+      __game.ui.toggleInventory();`);
+    const liftRing = async uid => {
+      await js(`document.querySelector('#inventory [data-drag="gearItem:${uid}"]').click()`);
+      assert.ok(await js("!!document.querySelector('.dnd-ghost')"), 'the bag item is on the cursor');
+    };
+    const ground = await js(`(() => {
+      for (let y = 60; y < innerHeight / 2; y += 40)
+        for (let x = 40; x < innerWidth; x += 40)
+          if (document.elementFromPoint(x,y)?.id === 'game') return { x,y };
+      throw Error('No world surface beside the inventory');
+    })()`);
+    const press = (button, at = ground) => send({ type: 'mouseDown', button, ...at, clickCount: 1 }, 'pointerdown');
+    const release = (button, at = ground) => send({ type: 'mouseUp', button, ...at, clickCount: 1 }, 'pointerup');
+    const noArt = () => js('!lastIntent.held.some(Boolean) && !lastIntent.edge.some(Boolean) && !lastIntent.metaEdge?.some(Boolean)');
+    await liftRing(await js('dropRing.uid'));
+    await press('left'); await step();
+    assert.ok(await noArt(), 'attempting to drop a locked item does not press an Art');
+    await release('left');
+    assert.ok(await js("!!document.querySelector('.dnd-ghost')"), 'a refused drop keeps the item on the cursor');
+    await press('right'); await step(); await release('right');
+    assert.ok(await noArt() && await js("!document.querySelector('.dnd-ghost')"), 'right-click cancels without casting');
+    await js('dropRing.locked = false; __game.ui.refreshInventory(true)');
+    await liftRing(await js('dropRing.uid'));
+    await press('left'); await step(4);
+    assert.ok(await noArt(), 'holding a drop press cannot repeat-cast the mouse Art');
+    await release('left'); await step();
+    assert.equal(await js('__game.world().drops.filter(d => d.item.item?.uid === dropRing.uid).length'), 1);
+    assert.ok(await noArt() && await js("!hero.cooldowns.get('spearhead_phalanx')"), 'dropping leaves the Ultimate ready');
+    await liftRing(await js('quickRing.uid'));
+    const slot = await center(4);
+    assert.equal(await js(`document.elementFromPoint(${slot.x},${slot.y})?.id`), 'game', 'the hotbar is exposed beside the inventory');
+    await press('left', slot); await release('left', slot); await step();
+    assert.ok(await noArt(), 'a complete drop between frames cannot leave a queued hotbar press');
+    assert.equal(await js('__game.world().drops.filter(d => d.item.item?.uid === quickRing.uid).length'), 1);
+    await press('left'); await step();
+    assert.ok(await js('lastIntent.edge[0] && lastIntent.held[0]'), 'the next deliberate press reaches the mouse Art with inventory still open');
+    await release('left'); await step();
+    console.log('PASS inventory ground drop, refused drop, right-click cancel, quick drop over the hotbar and the next deliberate Art press');
     await js("__game.ui.onSaveExit('main-menu')");
     await step(55);
     assert.equal(await visible(), false, 'returning to the title dismisses the old hero’s card');

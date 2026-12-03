@@ -73,6 +73,9 @@ element belongs to that element.**
 - THE PRESSABLE BAR (`main.ts`): a mouse press on a HUD slot lands as that
   slot's held/edge — the same shape a key delivers — so every law above
   holds for it verbatim.
+- While the drag-and-drop system carries an item, it owns new presses on the
+  canvas, including the hotbar. Dropping, attempting a refused drop, or
+  cancelling the carry leaves the next physical press available for gameplay.
 - THE PRESSABLE META (`main.ts hudMetaSlotAt`, `renderer.hudMetaRects`): a
   plain click on a slot's META mini-button lands as that slot's `metaEdge`
   — the modifier lane's exact shape, no modifier held, the primary withheld

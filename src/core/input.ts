@@ -56,7 +56,7 @@ export class Input {
   lmbPressed = false;
   rmbPressed = false;
 
-  constructor(target: HTMLElement) {
+  constructor(target: HTMLElement, allowGameplayMousePress = () => true) {
     window.addEventListener('keydown', e => {
       const k = e.key.toLowerCase();
       // THE TYPING GUARD: the field owns the press (Esc and its kin pass).
@@ -89,7 +89,8 @@ export class Input {
       window.addEventListener(type, sampleMouse, true);
     }
     target.addEventListener('mousedown', e => {
-      if (isMenuMouseEvent(e)) return;
+      // Decide at press time. A UI gesture can finish before gameplay reads the next frame.
+      if (isMenuMouseEvent(e) || !allowGameplayMousePress()) return;
       if (e.button === 0) {
         this.lmb = true; this.lmbPressed = true;
         this.lmbPressClient.x = e.clientX; this.lmbPressClient.y = e.clientY;

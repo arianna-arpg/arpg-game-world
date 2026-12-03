@@ -92,6 +92,7 @@ import { registerAllPackageFactions } from './packages/factionGen';
 import { Renderer } from './render/renderer';
 import { RENDER_SCALE_CFG, nextNotch } from './render/renderScale';
 import { UI } from './ui/panels';
+import { dndCarried } from './ui/dnd';
 import { installSkillShowcases } from './showcase/host';
 import { errorOverlayShown, showErrorOverlay } from './ui/errorOverlay';
 import type { CrashEntry } from './diagnostics/crashCapture';
@@ -155,7 +156,7 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !running) handleFrontMenuBack(event);
 });
-const input = new Input(canvas);
+const input = new Input(canvas, () => dndCarried() === null);
 const loadingScreen = new LoadingScreen(() => { input.clearForLoading(); barPress = null; });
 
 // ---------------------------------------------------------------------------
