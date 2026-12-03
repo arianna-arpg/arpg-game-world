@@ -22,29 +22,30 @@
        main.ts replaces these handlers with the full crash trap the moment it
        boots and clears the fallback timer (__bootTrapTimer). -->
   <script>
+    /* inline crash capture */
     (function () {
       var ring = window.__bootErrors = [];
-      function push(kind, msg, stack) {
-        if (ring.length >= 20) ring.shift();
-        ring.push({
-          t: Date.now(), kind: kind,
-          msg: String(msg == null ? 'unknown error' : msg),
-          stack: stack ? String(stack) : '',
-        });
+      var capture = window.__hwCrash;
+      var first;
+      var shown = false;
+      function push(kind, reason, source) {
+        var row = capture.entry(kind, reason, source);
+        if (!first || (first.kind === 'load' && kind !== 'load')) first = row;
+        capture.append(ring, row);
       }
       window.onerror = function (msg, src, line, col, err) {
-        push('error', (err && err.message) || msg, err && err.stack);
+        push('startup error', err || msg, src && src + ':' + line + ':' + col);
       };
       window.onunhandledrejection = function (ev) {
-        var r = ev ? ev.reason : null;
-        push('rejection', r && r.message ? r.message : r, r && r.stack);
+        push('startup rejection', ev.reason);
       };
       // Resource failures (the 404'd bundle case) fire on the ELEMENT, never
       // window.onerror — a capture-phase listener is the only net that holds.
       window.addEventListener('error', function (ev) {
         var t = ev ? ev.target : null;
         if (t && t !== window && (t.src || t.href)) {
-          push('load', 'failed to load ' + (t.src || t.href), '');
+          var gameCode = t.tagName === 'SCRIPT' || t.rel === 'modulepreload';
+          push(gameCode ? 'module load' : 'load', 'failed to load ' + t.tagName, t.src || t.href);
         }
       }, true);
       // The fallback: only ever speaks when boot FAILED with evidence — a slow
@@ -58,11 +59,9 @@
         // cannot import, so the two literals are kept in sync by hand.
         box.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#0a0a0e;'
           + 'color:#d8d4c8;font:14px/1.5 Verdana,sans-serif;padding:40px;overflow:auto;';
-        var text = '';
-        for (var i = 0; i < ring.length; i++) {
-          text += ring[i].kind + ': ' + ring[i].msg + '\n'
-            + (ring[i].stack ? ring[i].stack + '\n' : '') + '\n';
-        }
+        var text = capture.format(first, ring, 'phase: startup (game module did not boot)');
+        var retained = capture.retain(first, text);
+        shown = retained;
         box.innerHTML = '<h1 style="color:#c03030;font-size:20px;letter-spacing:2px;">'
           + 'HOLLOW WAKE FAILED TO START</h1>'
           + '<p>The game did not boot. The captured error is below — restarting the '
@@ -70,8 +69,15 @@
           + '<pre style="white-space:pre-wrap;user-select:text;-webkit-user-select:text;'
           + 'color:#8a8678;font-size:12px;"></pre>';
         box.querySelector('pre').textContent = text;
+        var hint = document.createElement('p');
+        hint.textContent = retained ? 'Find this report after restarting under Options → Save data → Recent crashes.' : 'Copy this report before restarting.';
+        box.appendChild(hint);
         host.appendChild(box);
       }
+      // A quick Reload may beat the fallback timer on a failed module.
+      window.addEventListener('pagehide', function () {
+        if (first && !shown && !window.__gameBooted) capture.retain(first, capture.format(first, ring, 'phase: startup (left before boot)'));
+      });
       window.__bootTrapTimer = setTimeout(fallback, 8000);
     })();
   </script>
@@ -1630,6 +1636,10 @@
     .options-section .rebind-row > :last-child { margin-inline-start:auto;max-width:100%; }
     .options-section .rebind-row .pad-opt { white-space:normal; }
     .options-section input[type=range] { max-width:100%; }
+    [data-crash-history] { color:var(--inv-muted);font-size:12px;overflow-wrap:anywhere; }
+    [data-crash-history] details { padding:6px 4px;border-bottom:1px solid var(--inv-line); }
+    [data-crash-history] summary { cursor:var(--cursor-point,pointer);color:var(--text); }
+    [data-crash-history] pre { white-space:pre-wrap;user-select:text;max-height:16em;overflow:auto; }
     .options-note { margin:4px 4px 10px;color:var(--inv-muted);font-size:12px;line-height:1.5; }
     .options-footer [data-options-wardrobe] { margin-inline-end:auto; }
     .options-footer { padding-top:10px; border-top:1px solid var(--panel-border); }

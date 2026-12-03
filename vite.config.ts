@@ -18,7 +18,7 @@ import { releaseIdentityPlugin } from './scripts/release-identity-plugin.mjs';
 // client's serialized save, stored verbatim.
 // ---------------------------------------------------------------------------
 
-import { defineConfig } from 'vite';
+import { defineConfig, transformWithEsbuild, type Plugin } from 'vite';
 import { createSaveWriteOrder } from './launcher/saveWriteOrder.cjs';
 import type { Connect, HmrContext, ViteDevServer, PreviewServer } from 'vite';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -138,8 +138,22 @@ function reloadTreesPlugin() {
   };
 }
 
+// Keep the startup reporter inside the document, including when every game chunk fails to load.
+function crashCapturePlugin(): Plugin {
+  const marker = '/* inline crash capture */';
+  const file = fileURLToPath(new URL('./src/diagnostics/crashCapture.ts', import.meta.url));
+  return {
+    name: 'early-crash-capture',
+    async transformIndexHtml(html) {
+      if (!html.includes(marker)) return html;
+      const { code } = await transformWithEsbuild(readFileSync(file, 'utf8'), file, { format: 'iife', target: 'es2020' });
+      return html.replace(marker, () => code);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [diskSavePlugin(), reloadTreesPlugin(), loadingFramePlugin(), releaseIdentityPlugin(), abilityArtworkPlugin()],
+  plugins: [crashCapturePlugin(), diskSavePlugin(), reloadTreesPlugin(), loadingFramePlugin(), releaseIdentityPlugin(), abilityArtworkPlugin()],
   // Two pages: the game, and THE SKILL SHOWCASE ENGINE (showcase.html — the
   // sandboxed stage the game's showcases and the clip recorder play through;
   // docs/engine/skill-showcases.md). They share chunks, so the engine adds

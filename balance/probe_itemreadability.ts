@@ -3,6 +3,9 @@ import { makeSimWorld } from '../src/sim/arena';
 import { CLASSES, PROGRESSION } from '../src/data/classes';
 import { classStartNode } from '../src/data/passives';
 import { ITEM_BASES } from '../src/data/itembases';
+import { ITEM_AFFIXES } from '../src/data/itemaffixes';
+import { describeItem } from '../src/engine/itemgen';
+import { formatRollWindow, ITEM_CFG, roundStatValue } from '../src/engine/items';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { VESTIGES } from '../src/data/vestiges';
@@ -47,6 +50,24 @@ check('mercenary level-one and level-two budgets match earned player points',
   MERC_CFG.scale.passiveBudget(1) === 0 && MERC_CFG.scale.passiveBudget(2) === 1);
 
 const host = makeSimWorld('warrior', 0x1c0);
+// Roll windows must follow the actual stored affix tier, even when the same
+// instance gains an Exalted crown without changing its normalized rolls.
+const family = Object.values(ITEM_AFFIXES).find(f => f.tiers.some(t => t.ranges[0][0] !== t.ranges[0][1]))!;
+const tierIndex = family.tiers.findIndex(t => t.ranges[0][0] !== t.ranges[0][1]);
+const rangeItem: ItemInstance = {uid:7700, name:'Test ring', baseId:'ring_mi_gnoll', rarity:'rare', ilvl:30, tier:3,
+  baseRoll:0.5, implicitRolls:[], affixes:[{id:family.id,tier:tierIndex,rolls:[0.5]}]};
+const rangeOnly = (_:string, _line?:unknown, range?:string) => range ?? '';
+for (const exalted of [false,true]) {
+  rangeItem.affixes[0].exalted = exalted;
+  const [lo,hi] = family.tiers[tierIndex].ranges[0];
+  const lift = exalted ? 1+ITEM_CFG.exalted.rangeLift : 1;
+  const expected = formatRollWindow(family.lines[0],roundStatValue(lo*lift),roundStatValue(hi*lift));
+  check('advanced affix window at stored tier, exalted='+exalted, describeItem(rangeItem,rangeOnly,true).affix[0].text===expected);
+  check('compact description excludes the window', describeItem(rangeItem,rangeOnly).affix[0].text==='');
+}
+check('descending penalties and fixed affix endpoints keep their units',
+  formatRollWindow({stat:'life',kind:'increased'},-0.05,-0.15)==='-15%–-5%'
+  && formatRollWindow({stat:'life',kind:'flat'},4,4)==='Fixed at 4');
 let uid = 0;
 for (const category of ['helmet', 'legs', 'chest', 'boots', 'ring']) {
   const base = Object.values(ITEM_BASES).find(b => b.category === category)!;

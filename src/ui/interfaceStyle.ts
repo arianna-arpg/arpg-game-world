@@ -49,6 +49,8 @@ export function applyInterfaceStyle(value: InterfaceStyle): void {
   // Separate attribute names keep the Inventory sample's local motifs isolated.
   const root = document.documentElement;
   if (!root.hasAttribute('data-interface-theme')) root.setAttribute('data-interface-theme', 'true');
+  root.dataset.tooltipFrame = activeStyle.tooltipFrame;
+  root.dataset.tooltipRuling = activeStyle.tooltipRuling;
   styleInventorySurface(root, activeStyle);
   document.querySelectorAll<HTMLElement>('.inventory-surface:not([data-interface-preview])')
     .forEach(surface => styleInventorySurface(surface, activeStyle));

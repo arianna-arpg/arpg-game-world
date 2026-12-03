@@ -3221,6 +3221,8 @@ function procIndex(): ProcTriggerIndex {
 export interface NpcSpeechLine { a: Actor; text: string; color: string; seatId: string; delivery?: 'callout' }
 
 export class World {
+  /** Optional browser crash trail. Observes committed actions without retaining engine objects. */
+  traceEncounter?: (action: string, actor: Actor | null, skill: string | undefined, at: Vec2, target?: string | number) => void;
   actors: Actor[] = [];
   /** THE TIMEFLOW FABRIC (engine/timeflow.ts): every bend on the sim's
    *  clock — the pause menu's hard hold, Ultimatum-style choice freezes,
@@ -3916,6 +3918,7 @@ export class World {
   private forgetMemoryOnLeave = false;
   private adoptedZonePending = false;
   private currentZoneSeed = 0;
+  get zoneLayoutSeed(): number { return this.currentZoneSeed; }
   private zoneGenTagging = false;
   /** Ordinal of seeded farPoint fallbacks taken this load (World.seededDraw's
    *  sub-stream index, so two fallbacks in one load never land on the same
@@ -6529,6 +6532,7 @@ export class World {
    * visit (constructs, drops, and corpses stay behind).
    */
   loadZone(zoneId: string, from?: string): void {
+    if (this.player) this.traceEncounter?.('enter zone', this.player, undefined, this.player.pos, zoneId);
     this.townLayoutChangedOnLoad = false;
     // Legacy rescue evidence must arrive before the town layout is generated.
     this.questRescues.reconcile();
@@ -13452,10 +13456,12 @@ export class World {
           if (def) this.resolveHit(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), victim, dmgMult, 1);
         },
         fireProjectile: (caster, skillId, angle, dmgMult = 1) => {
+          this.traceEncounter?.('elite projectile', caster, skillId, caster.pos);
           const def = SKILLS[skillId];
           if (def) this.spawnProjectile(caster, makeSkillInstance(def, monsterSkillLevelOf(caster.level)), vec(caster.pos.x, caster.pos.y), angle, { tier: caster.tier, mult: dmgMult, depth: 1 });
         },
         placeZone: (caster, skillId, at, dmgMult = 1) => {
+          this.traceEncounter?.('elite ground effect', caster, skillId, at);
           const def = SKILLS[skillId];
           if (!def || def.delivery.type !== 'ground') return;
           const inst = makeSkillInstance(def, monsterSkillLevelOf(caster.level));
@@ -38244,6 +38250,7 @@ export class World {
     inst = this.carriedFields.prepare(caster, inst, !opts.noRepeat && !opts.noCooldown && !opts.fromFuse);
     const def = inst.def;
     this.lastStrikeContext = { actor: caster, inst, time: this.time };
+    if (caster === this.player || caster.eliteAffixes?.length) this.traceEncounter?.('cast', caster, def.id, aim);
     const cosmeticPaint = cosmeticSkillPaint(this, caster, def.id);
     const cosmeticColor = cosmeticPaint.color ?? def.color;
     const extra = instanceMods(inst);
@@ -46857,6 +46864,7 @@ export class World {
     explicitElem?: DamageType,
     originPos?: Vec2,
   ): void {
+    this.traceEncounter?.('object strike', striker, inst?.def?.id, o.pos, o.curioStrikeId ?? o.kind);
     let dom: DamageType | null | undefined = explicitElem;
     let forceHeavy = !!striker?.buffs.has('curio_rack_anvil');
     if (inst) {
@@ -49652,6 +49660,9 @@ export class World {
     fuseStealthed = false,
   ): void {
     if (PERF_SLABS.active) PERF_SLABS.hitsResolved++;
+    if (this.traceEncounter && (caster.eliteAffixes?.length || target.eliteAffixes?.length)) {
+      this.traceEncounter('elite impact', caster, inst.def?.id, target.pos, target.id);
+    }
     depth = Math.max(depth, inst.procChainDepth ?? 0);
     const def = inst.def;
     // THE FUSE (FuseSpec — innate or a socketed Time Fuse): the wound

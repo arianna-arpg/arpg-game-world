@@ -153,11 +153,12 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
     select.dispatchEvent(new Event('change',{bubbles:true}));
   });
   const guard='stat/guardStrength';
-  await click('#char-sheet .sheet-skill-metric '+topic(guard)); await count(1);
-  assert.match(await run(()=>document.querySelector('.inspection-tooltip:popover-open').innerText),/Block Value/);
-  await key('Escape');await count(0);
+  await click('#char-sheet .sheet-skill-metric '+topic('rule/guardStance')); await count(1);
+  await click('.inspection-tooltip '+topic(guard)); await count(2);
+  assert.match(await run(()=>document.querySelector('.inspection-tooltip:last-of-type').innerText),/Block Value/);
+  await key('Escape');await key('Escape');await count(0);
   await click('#char-sheet .sheet-skill-face '+topic('skill/shield_up'));await count(1);
-  await click('.skill-reference-values dd '+topic(guard));await count(2);
+  await click('.inspection-tooltip '+topic(guard));await count(2);
   await key('Escape');await key('Escape');await count(0);
   await run(()=>{const ui=__game.ui;ui.openSkillTree('shield_up');ui.folioSync();});
   move(await point('#skill-tree-shield_up .st-node[data-node="shield_drill"]'));await wait(130);
@@ -174,6 +175,7 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   await alt(false);
   const tilePoint=await point(tile);move(tilePoint);await wait(150);
   const effect='#tooltip '+topic(proc);
+  assert.equal(await run(()=>document.querySelectorAll('#tooltip .tt-roll-range').length),0,'compact items hide roll windows');
   const ordinary=await run(effect=>{
     const card=document.querySelector('#tooltip'),names=card.querySelectorAll(effect);
     return {sticky:card.classList.contains('tt-interactive'),count:names.length,line:names[0]?.closest('div')?.innerText,
@@ -192,7 +194,10 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   await dragTitle('#tooltip .tt-title');
   await click(effect);await count(1);
   const title=await run(()=>document.querySelector('.inspection-tooltip .tt-title').textContent);
+  assert.ok(await run(()=>[...document.querySelectorAll('#tooltip .tt-roll-range')].some(el=>el.textContent.includes('–'))),'inspected item displays tier-specific endpoints');
+  assert.ok(await run(()=>!!document.querySelector('.inspection-tooltip .tt-art-name [data-inspect-topic="skill/firebolt"]')),'the proc references the colored Art by identity');
   await click('.inspection-tooltip '+topic('skill/firebolt'));await count(2);
+  assert.ok(await run(()=>!!document.querySelector('.skill-reference-title .tt-art-name')),'reference title carries the Art color');
   assert.match(await run(()=>document.querySelector('.skill-reference-source').innerText),/Art reference · Lv 1/);
   assert.match(await run(()=>document.querySelector('.skill-reference-metric').innerText),/Average direct hit/);
   await click('.inspection-tooltip:last-of-type '+topic('status/burn'));await count(3);
@@ -289,5 +294,5 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   await run(()=>window.dispatchEvent(new Event('blur')));
   assert.equal(await run(()=>document.documentElement.hasAttribute('data-inspecting')),false,'switching windows releases Alt');
   await alt(false);
-  console.log('PASS Character layout, ordinary hover, Alt inspection, movable details, learned and triggered skills, Shield Up and Shield Drill to Guard Strength and Block Value, item links, opt-in F2, rebinding, hovered item entry, clearing, Codex and narrow viewport.');
+  console.log('PASS Character layout, ordinary hover, advanced roll ranges, Art colors, movable details, Shield Up and Shield Drill inspection, keyboard entry and rebinding, Codex and narrow viewport.');
 };

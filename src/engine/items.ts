@@ -912,3 +912,17 @@ export function speakLineText(text: string, stat: string, kind: ModKind, v: numb
     .replace(/\{vf\}/g, String(Math.floor(v)))
     .replace(/\{v\}/g, formatStatValue(stat, kind, v));
 }
+
+/** Display endpoints in the unit the player reads on this modifier. */
+export function formatRollWindow(line: ModLineDef & { text?: string }, a: number, b: number): string {
+  const grant = STAT_DEFS[line.stat]?.grant;
+  const token = line.text?.match(/\{v(?:%|0|f)?\}/)?.[0];
+  const display = (v: number): string => {
+    if (line.kind === 'flat' && grant?.kind === 'proc' && grant.ppm) return Number((v * grant.ppm).toFixed(2)) + '/min';
+    if (line.kind === 'flat' && line.stat.startsWith(SKILLGRANT_PREFIX)) return String(Math.max(1, Math.floor(v)));
+    if (token) return speakLineText(token, line.stat, line.kind, v);
+    return formatStatValue(line.stat, line.kind === 'link' ? 'more' : line.kind, v);
+  };
+  const lo = display(Math.min(a, b)), hi = display(Math.max(a, b));
+  return lo === hi ? 'Fixed at ' + lo : lo + '–' + hi;
+}

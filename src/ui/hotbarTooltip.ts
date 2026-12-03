@@ -5,6 +5,7 @@ import type { World } from '../engine/world';
 import { OrbReadout, type GuardDial, type HudOrb, type OrbReadoutKey } from './orbReadout';
 import { inspectionGestureHeld, onInspectionChange } from './inspectionMode';
 import { TIP_CFG, type TooltipContent } from './tooltip';
+import { TooltipReadingIdle } from './tooltipReading';
 
 interface HudRect { x: number; y: number; w: number; h: number; tooltipY?: number }
 export type HotbarHoverTarget = HudRect & ({ slot: number } | { orb: HudOrb; guard?: GuardDial });
@@ -46,6 +47,7 @@ export class HotbarTooltip {
   private manualScroll = false;
   private hasScrollOffset = false;
   private cachedLineHeight = 0;
+  private readonly reading = new TooltipReadingIdle(() => this.resumeReading(), () => this.scrollAnim?.pause());
 
   constructor(canvas: HTMLCanvasElement,
     private inspectAt: (x: number, y: number, trustedCanvasHit: boolean) => { world: World; target: HotbarHoverTarget } | null,
@@ -71,6 +73,7 @@ export class HotbarTooltip {
       if (!e.isTrusted) return; // A controller's synthetic menu pointer cannot inspect the play surface.
       if (e.pointerType !== 'mouse') { leave(); return; }
       this.mouseDown = e.buttons !== 0;
+      if (e.clientX !== this.pointerX || e.clientY !== this.pointerY || e.type === 'pointerdown') this.reading.activity();
       this.hasPointer = true;
       this.pointerX = e.clientX;
       this.pointerY = e.clientY;
@@ -88,7 +91,9 @@ export class HotbarTooltip {
     canvas.addEventListener('pointercancel', leave);
     window.addEventListener('blur', leave);
     onInspectionChange(() => { this.refreshAt = 0; });
-    document.addEventListener('visibilitychange', () => this.syncPlayState());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) leave();
+    });
     this.reducedMotion.addEventListener('change', () => {
       this.scrollKey = '';
       if (this.isPlaced && this.scrollBody.parentElement === this.card) {
@@ -99,6 +104,7 @@ export class HotbarTooltip {
       if (!this.isPlaced || this.scrollBody.parentElement !== this.card) return;
       const distance = this.scrollText.offsetHeight - this.scrollBody.clientHeight;
       if (distance < 2) return;
+      this.reading.activity();
       if (!this.manualScroll) {
         const bodyRect = this.scrollBody.getBoundingClientRect();
         const textRect = this.scrollText.getBoundingClientRect();
@@ -130,6 +136,7 @@ export class HotbarTooltip {
   }
 
   private stopScroll(): void {
+    this.reading.stop();
     if (this.scrollAnim) {
       this.scrollAnim.cancel();
       this.scrollAnim = null;
@@ -151,12 +158,20 @@ export class HotbarTooltip {
   private syncPlayState(): void {
     if (!this.scrollAnim) return;
     const shouldPlay = this.isPlaced && !this.card.classList.contains('hidden')
-      && !document.hidden && !this.reducedMotion.matches && !this.manualScroll;
+      && !document.hidden && !this.reducedMotion.matches && !this.manualScroll && this.reading.settled;
     if (shouldPlay) {
       if (this.scrollAnim.playState !== 'running') this.scrollAnim.play();
     } else if (this.scrollAnim.playState !== 'paused') {
       this.scrollAnim.pause();
     }
+  }
+
+  private resumeReading(): void {
+    if (!this.isPlaced || document.hidden || this.reducedMotion.matches) return;
+    if (!this.manualScroll) { this.syncPlayState(); return; }
+    const offset = this.scrollBody.scrollTop;
+    this.manualScroll = false;
+    this.applyScroll(this.scrollBody.clientWidth, this.scrollBody.clientHeight, this.scrollText.offsetHeight, false, 0, offset);
   }
 
   private applyScroll(bodyW: number, bodyH: number, textH: number, opening: boolean, prevCycleRatio: number, prevTop: number): void {
@@ -167,6 +182,8 @@ export class HotbarTooltip {
       return;
     }
     if (this.scrollBody.dataset.overflow !== 'true') this.scrollBody.dataset.overflow = 'true';
+    if (this.reducedMotion.matches) this.reading.stop();
+    else this.reading.start();
     if (this.manualScroll && !opening) {
       if (this.scrollBody.dataset.manual !== 'true') this.scrollBody.dataset.manual = 'true';
       const clamped = Math.min(rawDistance, prevTop);
@@ -209,7 +226,8 @@ export class HotbarTooltip {
       { transform: 'translateY(0)', opacity: 1, offset: 1 },
     ], { duration, iterations: Infinity, easing: 'linear' });
     this.scrollAnim.pause();
-    this.scrollAnim.currentTime = opening ? 0 : prevCycleRatio * duration;
+    this.scrollAnim.currentTime = !opening && prevCycleRatio > 0 ? prevCycleRatio * duration
+      : top + Math.min(rawDistance, prevTop) / travelDistance * travel;
     this.syncPlayState();
   }
 
@@ -264,6 +282,7 @@ export class HotbarTooltip {
     // An orb remains readable even while a mouse-bound skill is held.
     if (skill && this.mouseDown) {
       if (this.isPlaced) {
+        this.reading.stop();
         this.scrollAnim?.pause();
         this.card.classList.add('hidden');
         this.isPlaced = false;
@@ -348,7 +367,9 @@ export class HotbarTooltip {
       this.card.style.left = leftCss;
     }
     if (typeof key === 'number') {
-      this.applyScroll(bodyW, bodyH, textH, pendingScroll?.opening ?? false, pendingScroll?.prevCycleRatio ?? 0, pendingScroll?.prevTop ?? 0);
+      const ratio = this.scrollDuration ? Number(this.scrollAnim?.currentTime ?? 0) % this.scrollDuration / this.scrollDuration : 0;
+      this.applyScroll(bodyW, bodyH, textH, pendingScroll?.opening ?? false, pendingScroll?.prevCycleRatio ?? ratio,
+        pendingScroll?.prevTop ?? (this.manualScroll ? this.scrollBody.scrollTop : 0));
     }
   }
 }
