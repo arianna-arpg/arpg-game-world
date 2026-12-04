@@ -1,0 +1,2920 @@
+{
+ "night": "2026-12-04",
+ "sha": "c2cd686b2fd6d6ac30a854e6fee716f448e0c1d3",
+ "coverage": {
+  "baselines": {
+   "label": "baseline check, every committed suite baseline",
+   "planned": 1,
+   "ok": 0,
+   "regression": 1,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 0,
+   "coreSec": 40,
+   "okSec": 0,
+   "okEstEpisodes": 0,
+   "missing": []
+  },
+  "audits": {
+   "label": "audit monsters, textures, affixes, drops, bounties",
+   "planned": 4,
+   "ok": 4,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 0,
+   "coreSec": 19,
+   "okSec": 19,
+   "okEstEpisodes": 0,
+   "missing": []
+  },
+  "expression": {
+   "label": "host expression census (which skills the probes can read)",
+   "planned": 1,
+   "ok": 1,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 1536,
+   "coreSec": 650,
+   "okSec": 0,
+   "okEstEpisodes": 0,
+   "missing": []
+  },
+  "census": {
+   "label": "skill × support socket census",
+   "planned": 1,
+   "ok": 1,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 0,
+   "coreSec": 84,
+   "okSec": 84,
+   "okEstEpisodes": 0,
+   "missing": []
+  },
+  "suites": {
+   "label": "every registered scenario (suite all)",
+   "planned": 1,
+   "ok": 1,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 610,
+   "coreSec": 619,
+   "okSec": 619,
+   "okEstEpisodes": 910,
+   "missing": []
+  },
+  "progression": {
+   "label": "power curve, whole roster, all tiers and lanes",
+   "planned": 39,
+   "ok": 39,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 12480,
+   "coreSec": 14094,
+   "okSec": 11129,
+   "okEstEpisodes": 10240,
+   "missing": []
+  },
+  "skills": {
+   "label": "sweep skills vs dummy at every level band",
+   "planned": 10,
+   "ok": 10,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 11145,
+   "coreSec": 5051,
+   "okSec": 3818,
+   "okEstEpisodes": 8796,
+   "missing": []
+  },
+  "skills_vs": {
+   "label": "sweep skills --vs panel:textures_l8",
+   "planned": 24,
+   "ok": 24,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 30046,
+   "coreSec": 18323,
+   "okSec": 15508,
+   "okEstEpisodes": 26937.75,
+   "missing": []
+  },
+  "matchups": {
+   "label": "sweep matchups: reference builds × enemy panels",
+   "planned": 21,
+   "ok": 21,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 13734,
+   "coreSec": 15905,
+   "okSec": 13078,
+   "okEstEpisodes": 11497.5,
+   "missing": []
+  },
+  "bestiary": {
+   "label": "every combat-capable monster duelled by the measuring sticks",
+   "planned": 60,
+   "ok": 60,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 79384,
+   "coreSec": 46809,
+   "okSec": 46809,
+   "okEstEpisodes": 80640,
+   "missing": []
+  },
+  "attributes": {
+   "label": "value of +10 of each attribute, per class",
+   "planned": 39,
+   "ok": 39,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 4914,
+   "coreSec": 13832,
+   "okSec": 10783,
+   "okEstEpisodes": 4032,
+   "missing": []
+  },
+  "affixes": {
+   "label": "what each affix family is worth on the measuring sticks",
+   "planned": 78,
+   "ok": 78,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 6640,
+   "coreSec": 63485,
+   "okSec": 63485,
+   "okEstEpisodes": 13696.000000000007,
+   "missing": []
+  },
+  "assists": {
+   "label": "what buffs, hexes, heals and wards add beside a strike and on the survival clock",
+   "planned": 13,
+   "ok": 13,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 3981,
+   "coreSec": 10490,
+   "okSec": 10490,
+   "okEstEpisodes": 4992,
+   "missing": []
+  },
+  "socket_play": {
+   "label": "gems that need a bank, a guard or a crowd before their socket reads anything",
+   "planned": 1,
+   "ok": 1,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 1200,
+   "coreSec": 899,
+   "okSec": 0,
+   "okEstEpisodes": 0,
+   "missing": []
+  },
+  "globals": {
+   "label": "which standing config numbers move the headline rigs",
+   "planned": 4,
+   "ok": 4,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 1704,
+   "coreSec": 1237,
+   "okSec": 101,
+   "okEstEpisodes": 1920,
+   "missing": []
+  },
+  "matrix": {
+   "label": "full skill × support no-op matrix, gated on the ledger",
+   "planned": 325,
+   "ok": 325,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 399898,
+   "coreSec": 262361,
+   "okSec": 262361,
+   "okEstEpisodes": 208068.99999999878,
+   "missing": []
+  },
+  "matrix_deep": {
+   "label": "deep lane: payload-unit ablation over a rotating slice of pairs",
+   "planned": 140,
+   "ok": 140,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 206515,
+   "coreSec": 115187,
+   "okSec": 115187,
+   "okEstEpisodes": 69356.33333333321,
+   "missing": []
+  },
+  "search": {
+   "label": "build-space search: covering rows, MAP-Elites, successive halving",
+   "planned": 40,
+   "ok": 32,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 8,
+   "episodes": 89776,
+   "coreSec": 50667,
+   "okSec": 50667,
+   "okEstEpisodes": 0,
+   "missing": [
+    "search_17of40",
+    "search_18of40",
+    "search_19of40",
+    "search_20of40",
+    "search_25of40",
+    "search_26of40",
+    "search_27of40",
+    "search_28of40"
+   ]
+  },
+  "archive_confirm": {
+   "label": "high-seed re-measure of the archive on this commit",
+   "planned": 38,
+   "ok": 38,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 22784,
+   "coreSec": 24266,
+   "okSec": 24266,
+   "okEstEpisodes": 22783.999999999996,
+   "missing": []
+  },
+  "proposals": {
+   "label": "confirm outliers on fresh dice, solve for a number, verify",
+   "planned": 48,
+   "ok": 48,
+   "regression": 0,
+   "failed": 0,
+   "killed": 0,
+   "notRun": 0,
+   "episodes": 14884,
+   "coreSec": 12874,
+   "okSec": 12874,
+   "okEstEpisodes": 28800,
+   "missing": []
+  }
+ },
+ "gates": {
+  "baselines": [
+   {
+    "suite": "smoke",
+    "baselineAt": "2026-10-31T05:17:58.412Z",
+    "breaches": 3,
+    "deviations": [
+     {
+      "scenarioId": "ttk_parity_warrior_l5",
+      "metric": "dps_in",
+      "a": 5.57,
+      "b": 8.77,
+      "rel": 0.5745062836624774,
+      "tol": 0.45,
+      "via": "ttk_parity_ · dps_in"
+     },
+     {
+      "scenarioId": "ttk_parity_warrior_l5",
+      "metric": "life_floor_pct",
+      "a": 64.69,
+      "b": 39.77,
+      "rel": 0.38522182717576126,
+      "tol": 0.3,
+      "via": "ttk_parity_ · life_floor_pct"
+     },
+     {
+      "scenarioId": "ttk_parity_magician_l5",
+      "metric": "life_floor_pct",
+      "a": 25.7,
+      "b": 40.7,
+      "rel": 0.5836575875486383,
+      "tol": 0.3,
+      "via": "ttk_parity_ · life_floor_pct"
+     }
+    ]
+   }
+  ],
+  "failed": [],
+  "regressions": [
+   "baseline_smoke"
+  ]
+ },
+ "matrix": {
+  "eligible": 208069,
+  "probed": 208069,
+  "conflicts": 0,
+  "coveragePct": 100,
+  "verdicts": {
+   "blind": 40196,
+   "inert": 20732,
+   "effective": 141161,
+   "negligible": 3373,
+   "cost_only": 2607
+  },
+  "deepPairs": 44231,
+  "ledger": {
+   "rows": 8481,
+   "newAgainstLedger": 24195,
+   "resolvedAgainstLedger": 3753,
+   "drifted": 36,
+   "unverified": 0,
+   "newSuspects": 0,
+   "sample": [
+    "inert bile_spray + malpractice",
+    "inert bile_spray + widening",
+    "cost_only flame_imbuement + brimstone_tithe",
+    "inert moon_severing_draw + answered_dodge",
+    "inert moon_severing_draw + battering_ram",
+    "inert moon_severing_draw + crushing_impact",
+    "cost_only moon_severing_draw + reapers_encore",
+    "inert moon_severing_draw + suppuration",
+    "inert stasis_lock + detonating_passage",
+    "inert stasis_lock + seeker",
+    "inert stasis_lock + broodclutch",
+    "inert moon_severing_draw + bristling_riposte",
+    "inert moon_severing_draw + dominating_blow",
+    "inert moon_severing_draw + armor_piercing",
+    "inert moon_severing_draw + potency",
+    "inert moon_severing_draw + aftershocks",
+    "cost_only moon_severing_draw + buried_charge",
+    "inert moon_severing_draw + seismic_march",
+    "inert moon_severing_draw + spell_cascade",
+    "inert moon_severing_draw + square_sigil"
+   ]
+  },
+  "newSinceYesterday": 0,
+  "newSinceYesterdaySample": [],
+  "newPartial": 4448,
+  "healedSinceYesterday": 4677,
+  "socketPlay": [
+   {
+    "support": "alternating_strikes",
+    "play": "in the middle of a crowd",
+    "n": 9,
+    "medianDelta": 0.8
+   },
+   {
+    "support": "embargo",
+    "play": "with a charge a second fed into its bank",
+    "n": 10,
+    "medianDelta": 0.47
+   },
+   {
+    "support": "guarded_casting",
+    "play": "with a guard raised",
+    "n": 10,
+    "medianDelta": 0.18
+   },
+   {
+    "support": "refraction",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 9,
+    "medianDelta": 0.06
+   },
+   {
+    "support": "ravening",
+    "play": "with a charge a second fed into its bank",
+    "n": 10,
+    "medianDelta": 0.06
+   },
+   {
+    "support": "unstable_flight",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0.04
+   },
+   {
+    "support": "tethered_orbit",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0
+   },
+   {
+    "support": "gyre",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0
+   },
+   {
+    "support": "vortex",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0
+   },
+   {
+    "support": "trueflight",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": 0
+   },
+   {
+    "support": "flameforged",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 7,
+    "medianDelta": 0
+   },
+   {
+    "support": "rarefy",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 7,
+    "medianDelta": 0
+   },
+   {
+    "support": "stormforged",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 7,
+    "medianDelta": 0
+   },
+   {
+    "support": "blightforged",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 7,
+    "medianDelta": 0
+   },
+   {
+    "support": "thermic_inversion",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 9,
+    "medianDelta": 0
+   },
+   {
+    "support": "cryo_conduction",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 9,
+    "medianDelta": 0
+   },
+   {
+    "support": "ashen_corruption",
+    "play": "against a plain dummy instead of a resistant one",
+    "n": 8,
+    "medianDelta": 0
+   },
+   {
+    "support": "sidewinder",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": -0.02
+   },
+   {
+    "support": "crosswind",
+    "play": "in the middle of a crowd",
+    "n": 10,
+    "medianDelta": -0.04
+   },
+   {
+    "support": "wild_abandon",
+    "play": "in the middle of a crowd",
+    "n": 9,
+    "medianDelta": -0.04
+   }
+  ],
+  "socketUnread": [],
+  "chargeOverrides": [],
+  "supportPowerBand": {
+   "medianDelta": 0.07,
+   "inBand": 42,
+   "above": 82,
+   "below": 164,
+   "noDamage": 126
+  },
+  "supportPowerTop": [
+   {
+    "support": "fire_walker",
+    "n": 103,
+    "medianDelta": 3.68
+   },
+   {
+    "support": "sundering_flight",
+    "n": 235,
+    "medianDelta": 2.08
+   },
+   {
+    "support": "epiphyte_spores",
+    "n": 732,
+    "medianDelta": 0.84
+   },
+   {
+    "support": "alternating_strikes",
+    "n": 9,
+    "medianDelta": 0.8
+   },
+   {
+    "support": "elemental_conduction",
+    "n": 207,
+    "medianDelta": 0.78
+   },
+   {
+    "support": "galvanic_refirer",
+    "n": 732,
+    "medianDelta": 0.76
+   },
+   {
+    "support": "sloughing_wake",
+    "n": 231,
+    "medianDelta": 0.69
+   },
+   {
+    "support": "resounding_echo",
+    "n": 660,
+    "medianDelta": 0.68
+   },
+   {
+    "support": "mana_feeder",
+    "n": 775,
+    "medianDelta": 0.65
+   },
+   {
+    "support": "envenomed_tips",
+    "n": 230,
+    "medianDelta": 0.65
+   },
+   {
+    "support": "wound_worrier",
+    "n": 508,
+    "medianDelta": 0.63
+   },
+   {
+    "support": "cascade_of_knives",
+    "n": 154,
+    "medianDelta": 0.62
+   },
+   {
+    "support": "serrated_edge",
+    "n": 244,
+    "medianDelta": 0.61
+   },
+   {
+    "support": "eruption_cycle",
+    "n": 44,
+    "medianDelta": 0.61
+   },
+   {
+    "support": "channeled_tempest",
+    "n": 47,
+    "medianDelta": 0.59
+   }
+  ],
+  "supportPowerBottom": [
+   {
+    "support": "orbital_sweep",
+    "n": 31,
+    "medianDelta": -0.82
+   },
+   {
+    "support": "austerity",
+    "n": 752,
+    "medianDelta": -0.51
+   },
+   {
+    "support": "septic_bargain",
+    "n": 182,
+    "medianDelta": -0.46
+   },
+   {
+    "support": "soul_priced",
+    "n": 278,
+    "medianDelta": -0.4
+   },
+   {
+    "support": "rattling_salvo",
+    "n": 234,
+    "medianDelta": -0.35
+   },
+   {
+    "support": "pyre_legion",
+    "n": 87,
+    "medianDelta": -0.26
+   },
+   {
+    "support": "spirit_totem",
+    "n": 671,
+    "medianDelta": -0.26
+   },
+   {
+    "support": "wraith_passage",
+    "n": 951,
+    "medianDelta": -0.25
+   },
+   {
+    "support": "sweeping_blow",
+    "n": 147,
+    "medianDelta": -0.2
+   },
+   {
+    "support": "nova_release",
+    "n": 240,
+    "medianDelta": -0.2
+   },
+   {
+    "support": "violent_arrival",
+    "n": 89,
+    "medianDelta": -0.17
+   },
+   {
+    "support": "voltaic_reflex",
+    "n": 995,
+    "medianDelta": -0.16
+   },
+   {
+    "support": "shattering_reflex",
+    "n": 995,
+    "medianDelta": -0.16
+   },
+   {
+    "support": "culmination",
+    "n": 995,
+    "medianDelta": -0.16
+   },
+   {
+    "support": "concussive_reflex",
+    "n": 995,
+    "medianDelta": -0.16
+   }
+  ],
+  "ledgerIds": 1911,
+  "crashes": []
+ },
+ "totalEpisodes": 901231,
+ "coreHours": 182.47,
+ "wallMinutes": 334,
+ "findings": [
+  {
+   "id": "support:orbital_sweep:output_multiplier:supports|effective hosts:low",
+   "kind": "support",
+   "subject": "orbital_sweep",
+   "metric": "output_multiplier",
+   "value": 0.18,
+   "direction": "low",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 0.17,
+   "z": -30.88,
+   "ref": "socketed:hundred_palm_nirvana:orbital_sweep:20",
+   "target": 1.1,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:hundred_palm_nirvana:orbital_sweep:20:bare",
+    "ratio": 1.1
+   }
+  },
+  {
+   "id": "support:fire_walker:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "fire_walker",
+   "metric": "output_multiplier",
+   "value": 4.68,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 4.54,
+   "z": 26.8,
+   "ref": "socketed:riftstorm:fire_walker:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:riftstorm:fire_walker:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "support:sundering_flight:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "sundering_flight",
+   "metric": "output_multiplier",
+   "value": 3.08,
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 2.99,
+   "z": 19.39,
+   "ref": "socketed:ice_spear:sundering_flight:20",
+   "target": 1.15,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:ice_spear:sundering_flight:20:bare",
+    "ratio": 1.15
+   }
+  },
+  {
+   "id": "affix:apply_poison:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "apply_poison",
+   "metric": "dps_out",
+   "value": 248.19,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 11.62,
+   "z": 14.05,
+   "ref": "affix:warrior:20:helmet:apply_poison:10397677:spar",
+   "target": 172.09,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "support:austerity:output_multiplier:supports|effective hosts:low",
+   "kind": "support",
+   "subject": "austerity",
+   "metric": "output_multiplier",
+   "value": 0.49,
+   "direction": "low",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 0.48,
+   "z": -13.15,
+   "ref": "socketed:starfall_shard:austerity:20",
+   "target": 1.1,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:starfall_shard:austerity:20:bare",
+    "ratio": 1.1
+   }
+  },
+  {
+   "id": "monster_threat:brood_matron:threat_pct_life:L25|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "brood_matron",
+   "metric": "dps_in",
+   "value": 0.01,
+   "direction": "low",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 16.96,
+   "ratio": 0,
+   "z": -12.69,
+   "ref": "threat:starter_magician_l25:brood_matron:25",
+   "target": 7.32,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "monster_threat:altar_taper:threat_pct_life:L25|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "altar_taper",
+   "metric": "dps_in",
+   "value": 0.02,
+   "direction": "low",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 16.96,
+   "ratio": 0,
+   "z": -11.98,
+   "ref": "threat:starter_magician_l25:altar_taper:25",
+   "target": 7.32,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "affix:area_avoidance:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "area_avoidance",
+   "metric": "dps_out",
+   "value": 145.07,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:area_avoidance:10397677:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:gauge_chord_cast_speed:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "gauge_chord_cast_speed",
+   "metric": "dps_out",
+   "value": 69.27,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 73.44,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:gloves:gauge_chord_cast_speed:5352222:spar",
+   "target": 69.36,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:sinter_slag:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "sinter_slag",
+   "metric": "dps_out",
+   "value": 76.85,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 83.81,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:sinter_slag:5352222:spar",
+   "target": 79.15,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:armor_flat:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "armor_flat",
+   "metric": "dps_out",
+   "value": 145.1,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:armor_flat:5352222:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:attr_dexterity:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "attr_dexterity",
+   "metric": "dps_out",
+   "value": 78.02,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 83.81,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:attr_dexterity:10397677:spar",
+   "target": 79.15,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:gloam_shroud:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "gloam_shroud",
+   "metric": "dps_out",
+   "value": 145.74,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:gloam_shroud:5352222:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:hybrid_armor_life:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "hybrid_armor_life",
+   "metric": "dps_out",
+   "value": 76.96,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 83.81,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:hybrid_armor_life:5352222:spar",
+   "target": 79.15,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:ailment_magnitude:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "ailment_magnitude",
+   "metric": "dps_out",
+   "value": 69.6,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 75.17,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:amulet:ailment_magnitude:10397677:spar",
+   "target": 70.99,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:hybrid_armor_poise:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "hybrid_armor_poise",
+   "metric": "dps_out",
+   "value": 145.07,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:hybrid_armor_poise:5352222:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:hybrid_armor_dot:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "hybrid_armor_dot",
+   "metric": "dps_out",
+   "value": 146.31,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:hybrid_armor_dot:10397677:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:proc_vaporize:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "proc_vaporize",
+   "metric": "dps_out",
+   "value": 178.35,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 193.53,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:gloves:proc_vaporize:10397677:spar",
+   "target": 182.77,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:proc_shatterplate:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "proc_shatterplate",
+   "metric": "dps_out",
+   "value": 145.07,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:proc_shatterplate:5352222:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:armor_pct:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "armor_pct",
+   "metric": "dps_out",
+   "value": 145.07,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.13,
+   "z": -11.91,
+   "ref": "affix:warrior:20:helmet:armor_pct:10397677:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "support:septic_bargain:output_multiplier:supports|effective hosts:low",
+   "kind": "support",
+   "subject": "septic_bargain",
+   "metric": "output_multiplier",
+   "value": 0.54,
+   "direction": "low",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 1.03,
+   "ratio": 0.52,
+   "z": -11.43,
+   "ref": "socketed:pyroclast_bolt:septic_bargain:20",
+   "target": 1.1,
+   "note": "Median output multiplier across the hosts this gem is effective on. Stationary-dummy inflation applies to ground and trail payloads: confirm against the live column first.",
+   "probe": {
+    "metric": "dps_dummy",
+    "baselineRef": "socketed:pyroclast_bolt:septic_bargain:20:bare",
+    "ratio": 1.1
+   }
+  },
+  {
+   "id": "affix:apply_bleed:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "apply_bleed",
+   "metric": "dps_out",
+   "value": 209.66,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 6.37,
+   "z": 10.61,
+   "ref": "affix:warrior:20:helmet:apply_bleed:10397677:spar",
+   "target": 172.09,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L40|geared|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.01,
+   "direction": "low",
+   "cohort": "L40|geared|pressure|kill_rate",
+   "cohortMedian": 0.46,
+   "ratio": 0.02,
+   "z": -10.38,
+   "ref": "pressure:chronomancer:40:geared",
+   "target": 0.17
+  },
+  {
+   "id": "monster_threat:seatless_usher:threat_pct_life:L25|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "seatless_usher",
+   "metric": "dps_in",
+   "value": 0.05,
+   "direction": "low",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 16.96,
+   "ratio": 0,
+   "z": -10.05,
+   "ref": "threat:starter_magician_l25:seatless_usher:25",
+   "target": 7.32,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L5|geared|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.01,
+   "direction": "low",
+   "cohort": "L5|geared|pressure|kill_rate",
+   "cohortMedian": 0.44,
+   "ratio": 0.02,
+   "z": -9.9,
+   "ref": "pressure:chronomancer:5:geared",
+   "target": 0.25
+  },
+  {
+   "id": "monster_threat:hadal_lantern:threat_pct_life:L12|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "hadal_lantern",
+   "metric": "dps_in",
+   "value": 0.06,
+   "direction": "low",
+   "cohort": "L12|magician|body",
+   "cohortMedian": 15.1,
+   "ratio": 0,
+   "z": -9.71,
+   "ref": "threat:starter_magician_l12:hadal_lantern:12",
+   "target": 6.12,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "affix:max_lightning:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "max_lightning",
+   "metric": "dps_out",
+   "value": 172.9,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 148.65,
+   "ratio": 5.25,
+   "z": 9.5,
+   "ref": "affix:warrior:20:amulet:max_lightning:5352222:spar",
+   "target": 166.54,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "monster_threat:formic_gluewright:threat_pct_life:L25|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "formic_gluewright",
+   "metric": "dps_in",
+   "value": 0.09,
+   "direction": "low",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 16.96,
+   "ratio": 0.01,
+   "z": -9.16,
+   "ref": "threat:starter_magician_l25:formic_gluewright:25",
+   "target": 7.32,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "class:chronomancer:kill_rate:L40|kitted|pressure|kill_rate:low",
+   "kind": "class",
+   "subject": "chronomancer",
+   "metric": "kill_rate",
+   "value": 0.01,
+   "direction": "low",
+   "cohort": "L40|kitted|pressure|kill_rate",
+   "cohortMedian": 0.47,
+   "ratio": 0.02,
+   "z": -8.81,
+   "ref": "pressure:chronomancer:40:kitted",
+   "target": 0.23
+  },
+  {
+   "id": "affix:proc_forgebound:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "proc_forgebound",
+   "metric": "dps_out",
+   "value": 172.51,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 148.65,
+   "ratio": 4.62,
+   "z": 8.77,
+   "ref": "affix:warrior:20:amulet:proc_forgebound:10397677:spar",
+   "target": 166.54,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "monster_threat:banshee:threat_pct_life:L12|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "banshee",
+   "metric": "dps_in",
+   "value": 0.11,
+   "direction": "low",
+   "cohort": "L12|magician|body",
+   "cohortMedian": 15.1,
+   "ratio": 0.01,
+   "z": -8.75,
+   "ref": "threat:starter_magician_l12:banshee:12",
+   "target": 6.12,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "monster_threat:dream_tick:threat_pct_life:L12|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "dream_tick",
+   "metric": "dps_in",
+   "value": 0.12,
+   "direction": "low",
+   "cohort": "L12|magician|body",
+   "cohortMedian": 15.1,
+   "ratio": 0.01,
+   "z": -8.61,
+   "ref": "threat:starter_magician_l12:dream_tick:12",
+   "target": 6.12,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "affix:quenched_edge:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "quenched_edge",
+   "metric": "dps_out",
+   "value": 160.75,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 148.65,
+   "ratio": 4.5,
+   "z": 8.61,
+   "ref": "affix:warrior:20:amulet:quenched_edge:10397677:spar",
+   "target": 166.54,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:hadal_cold:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "hadal_cold",
+   "metric": "dps_out",
+   "value": 209.75,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 193.53,
+   "ratio": 4.25,
+   "z": 8.29,
+   "ref": "affix:warrior:20:gloves:hadal_cold:10397677:spar",
+   "target": 216.82,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "monster_threat:gloam:threat_pct_life:L25|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "gloam",
+   "metric": "dps_in",
+   "value": 0.16,
+   "direction": "low",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 16.96,
+   "ratio": 0.01,
+   "z": -8.13,
+   "ref": "threat:starter_magician_l25:gloam:25",
+   "target": 7.32,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "monster_threat:brood_matron:threat_pct_life:L12|magician|body:low",
+   "kind": "monster_threat",
+   "subject": "brood_matron",
+   "metric": "dps_in",
+   "value": 0.16,
+   "direction": "low",
+   "cohort": "L12|magician|body",
+   "cohortMedian": 15.1,
+   "ratio": 0.01,
+   "z": -8.04,
+   "ref": "threat:starter_magician_l12:brood_matron:12",
+   "target": 6.12,
+   "note": "Percent of the idle stick hero's life bar per second, beside same-band bodies."
+  },
+  {
+   "id": "affix:evasion_flat:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "evasion_flat",
+   "metric": "dps_out",
+   "value": 78.02,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 83.81,
+   "ratio": 0.25,
+   "z": -7.94,
+   "ref": "affix:warrior:20:helmet:evasion_flat:10397677:spar",
+   "target": 79.15,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:hybrid_armor_evasion:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "hybrid_armor_evasion",
+   "metric": "dps_out",
+   "value": 77.48,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 83.81,
+   "ratio": 0.25,
+   "z": -7.94,
+   "ref": "affix:warrior:20:helmet:hybrid_armor_evasion:10397677:spar",
+   "target": 79.15,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:attr_finesse:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "attr_finesse",
+   "metric": "dps_out",
+   "value": 76.69,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 83.81,
+   "ratio": 0.25,
+   "z": -7.94,
+   "ref": "affix:warrior:20:helmet:attr_finesse:5352222:spar",
+   "target": 79.15,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:min_cold:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "min_cold",
+   "metric": "dps_out",
+   "value": 162.92,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 148.65,
+   "ratio": 4,
+   "z": 7.94,
+   "ref": "affix:warrior:20:amulet:min_cold:10397677:spar",
+   "target": 166.54,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:dmg_channel:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "dmg_channel",
+   "metric": "dps_out",
+   "value": 79.72,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 83.81,
+   "ratio": 0.25,
+   "z": -7.94,
+   "ref": "affix:warrior:20:helmet:dmg_channel:10397677:spar",
+   "target": 79.15,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:attr_charisma:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "attr_charisma",
+   "metric": "dps_out",
+   "value": 147.42,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.25,
+   "z": -7.94,
+   "ref": "affix:warrior:20:helmet:attr_charisma:10397677:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:hybrid_ferment_cdr:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "hybrid_ferment_cdr",
+   "metric": "dps_out",
+   "value": 147.25,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.25,
+   "z": -7.94,
+   "ref": "affix:warrior:20:helmet:hybrid_ferment_cdr:10397677:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:attr_cha_wil:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "attr_cha_wil",
+   "metric": "dps_out",
+   "value": 148.73,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.25,
+   "z": -7.94,
+   "ref": "affix:warrior:20:helmet:attr_cha_wil:10397677:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:apply_chill:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "apply_chill",
+   "metric": "dps_out",
+   "value": 145.23,
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 153.6,
+   "ratio": 0.25,
+   "z": -7.94,
+   "ref": "affix:warrior:20:helmet:apply_chill:10397677:spar",
+   "target": 145.06,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:max_fire:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "max_fire",
+   "metric": "dps_out",
+   "value": 101.63,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 75.17,
+   "ratio": 3.87,
+   "z": 7.76,
+   "ref": "affix:warrior:20:amulet:max_fire:10397677:spar",
+   "target": 84.22,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:added_cold:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "added_cold",
+   "metric": "dps_out",
+   "value": 160.02,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 148.65,
+   "ratio": 3.87,
+   "z": 7.76,
+   "ref": "affix:warrior:20:amulet:added_cold:10397677:spar",
+   "target": 166.54,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:added_chaos:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "added_chaos",
+   "metric": "dps_out",
+   "value": 97.5,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 75.17,
+   "ratio": 3.62,
+   "z": 7.38,
+   "ref": "affix:warrior:20:amulet:added_chaos:5352222:spar",
+   "target": 84.22,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "skill:surgical_strike:dps_dummy:L1|melee|cd0:low",
+   "kind": "skill",
+   "subject": "surgical_strike",
+   "metric": "dps_dummy",
+   "value": 2.4,
+   "direction": "low",
+   "cohort": "L1|melee|cd0",
+   "cohortMedian": 59.14,
+   "ratio": 0.04,
+   "z": -7.22,
+   "ref": "skill:surgical_strike:1",
+   "target": 32.74
+  },
+  {
+   "id": "skill:infernal_bombardment:dps_dummy:L40|court|cd8:high",
+   "kind": "skill",
+   "subject": "infernal_bombardment",
+   "metric": "dps_dummy",
+   "value": 15907.33,
+   "direction": "high",
+   "cohort": "L40|court|cd8",
+   "cohortMedian": 204.76,
+   "ratio": 77.69,
+   "z": 7.2,
+   "ref": "skill:infernal_bombardment:40",
+   "target": 5079.98
+  },
+  {
+   "id": "affix:added_lightning:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "added_lightning",
+   "metric": "dps_out",
+   "value": 160.13,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 148.65,
+   "ratio": 3.5,
+   "z": 7.17,
+   "ref": "affix:warrior:20:amulet:added_lightning:10397677:spar",
+   "target": 166.54,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:added_fire:output_gain:L20|warrior|affix output:high",
+   "kind": "affix",
+   "subject": "added_fire",
+   "metric": "dps_out",
+   "value": 158.6,
+   "direction": "high",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 148.65,
+   "ratio": 3.5,
+   "z": 7.17,
+   "ref": "affix:warrior:20:amulet:added_fire:10397677:spar",
+   "target": 166.54,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:ailment_magnitude:output_gain:L20|magician|affix output:low",
+   "kind": "affix",
+   "subject": "ailment_magnitude",
+   "metric": "dps_out",
+   "value": 61.41,
+   "direction": "low",
+   "cohort": "L20|magician|affix output",
+   "cohortMedian": 61.23,
+   "ratio": 0.07,
+   "z": -7.08,
+   "ref": "affix:magician:20:amulet:ailment_magnitude:5352222:spar",
+   "target": 54.78,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:exp_legs_enduring_stride:output_gain:L20|magician|affix output:low",
+   "kind": "affix",
+   "subject": "exp_legs_enduring_stride",
+   "metric": "dps_out",
+   "value": 113.87,
+   "direction": "low",
+   "cohort": "L20|magician|affix output",
+   "cohortMedian": 129.81,
+   "ratio": 0.07,
+   "z": -7.08,
+   "ref": "affix:magician:20:legs:exp_legs_enduring_stride:10397677:spar",
+   "target": 116.15,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:traction:output_gain:L20|magician|affix output:low",
+   "kind": "affix",
+   "subject": "traction",
+   "metric": "dps_out",
+   "value": 98.43,
+   "direction": "low",
+   "cohort": "L20|magician|affix output",
+   "cohortMedian": 112.21,
+   "ratio": 0.07,
+   "z": -7.08,
+   "ref": "affix:magician:20:boots:traction:5352222:spar",
+   "target": 100.4,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:lantern_ward:output_gain:L20|magician|affix output:low",
+   "kind": "affix",
+   "subject": "lantern_ward",
+   "metric": "dps_out",
+   "value": 66.82,
+   "direction": "low",
+   "cohort": "L20|magician|affix output",
+   "cohortMedian": 75.86,
+   "ratio": 0.07,
+   "z": -7.08,
+   "ref": "affix:magician:20:helmet:lantern_ward:5352222:spar",
+   "target": 67.87,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:attr_finesse:output_gain:L20|magician|affix output:low",
+   "kind": "affix",
+   "subject": "attr_finesse",
+   "metric": "dps_out",
+   "value": 169.21,
+   "direction": "low",
+   "cohort": "L20|magician|affix output",
+   "cohortMedian": 197.09,
+   "ratio": 0.07,
+   "z": -7.08,
+   "ref": "affix:magician:20:helmet:attr_finesse:10397677:spar",
+   "target": 176.35,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:dmg_aoe:output_gain:L20|magician|affix output:low",
+   "kind": "affix",
+   "subject": "dmg_aoe",
+   "metric": "dps_out",
+   "value": 175.19,
+   "direction": "low",
+   "cohort": "L20|magician|affix output",
+   "cohortMedian": 197.09,
+   "ratio": 0.07,
+   "z": -7.08,
+   "ref": "affix:magician:20:helmet:dmg_aoe:10397677:spar",
+   "target": 176.35,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "affix:trample_mass:output_gain:L20|magician|affix output:low",
+   "kind": "affix",
+   "subject": "trample_mass",
+   "metric": "dps_out",
+   "value": 98.43,
+   "direction": "low",
+   "cohort": "L20|magician|affix output",
+   "cohortMedian": 112.21,
+   "ratio": 0.07,
+   "z": -7.08,
+   "ref": "affix:magician:20:boots:trample_mass:10397677:spar",
+   "target": 100.4,
+   "note": "Share of output one magic piece carrying this family adds, beside the other families on the same stick."
+  },
+  {
+   "id": "skill:surgical_strike:dps_dummy:L5|melee|cd0:low",
+   "kind": "skill",
+   "subject": "surgical_strike",
+   "metric": "dps_dummy",
+   "value": 2.56,
+   "direction": "low",
+   "cohort": "L5|melee|cd0",
+   "cohortMedian": 63.73,
+   "ratio": 0.04,
+   "z": -7.01,
+   "ref": "skill:surgical_strike:5",
+   "target": 34.9
+  }
+ ],
+ "proposals": [
+  {
+   "findingId": "interaction:ehktka1rxmoxg",
+   "kind": "interaction",
+   "subject": "class:cleric + support:dive_bomb + support:meat_shield + support:bleed_chance",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.28,
+   "target": 0.28,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 3.2149999999999994,
+    "sd": 1.786502555080833,
+    "lo": 2.6159999999999997,
+    "hi": 3.9159999999999995,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJjbGVyaWMiLCJsdmwiOjUsInNraWxscyI6W3siaWQiOiJib25lX3ByaXNvbiIsInJhcml0eSI6Im1hZ2ljIn0seyJpZCI6IndhcnAiLCJyYXJpdHkiOiJtYWdpYyIsIm92ZXIiOjEsInN1cHBvcnRzIjpbImVuZHVyaW5nX3NuYXJlcyIsImRpdmVfYm9tYiJdLCJsaW1iIjowfSx7ImlkIjoibG9vc2VfbWFycm93Z3J1YnMiLCJyYXJpdHkiOiJtYWdpYyIsInN1cHBvcnRzIjpbIm1lYXRfc2hpZWxkIiwic2VsZl9kZXN0cnVjdCJdfSx7ImlkIjoianVkZ2VtZW50IiwicmFyaXR5IjoibWFnaWMiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJibGVlZF9jaGFuY2UiXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJub25lIiwiZ2VhciI6Im1hZ2ljIiwiZ3MiOjIxMTg5MzY3MDUsInVuaXF1ZXMiOnsicmluZzEiOiJtaXNlcnNfbG9vcCJ9fQ:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:pl62ogcece9k",
+   "kind": "interaction",
+   "subject": "class:berserker + unique:cinderstep + support:thoughtburn + support:seismic_march",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 66803.31,
+   "target": 66803.31,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 4848851.666666667,
+    "sd": 8111404.649638524,
+    "lo": 2435383.1206666674,
+    "hi": 8144276.961666668,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJiZXJzZXJrZXIiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoib3JiaXRhbF9ibGFkZXMiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJmbGVldGZvb3QiLCJyaW5naW5nX3JlcG9ydCIsImNhc3Rfb25fb3ZlcmNoYXJnZSJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJzdW1tb25fcGhhbnRhc20iLCJ0aG91Z2h0YnVybiJdfSx7ImlkIjoicmVwdWxzb3JfYmVhY29uIiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJmbGVldGZvb3QiLCJwb2x5cGhvbnkiXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJ3YXJkIiwiZ2VhciI6InJhcmUiLCJncyI6ODY5Nzg4NTE3LCJ1bmlxdWVzIjp7ImJvb3RzIjoiY2luZGVyc3RlcCIsImdsb3ZlcyI6ImdhbGV3cmlnaHRzIn19:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:wqm7bw1cwky1k",
+   "kind": "interaction",
+   "subject": "class:warrior + support:measured_blows + support:bulwark_shards + support:polyphony",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 100.88,
+   "target": 100.88,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 9963.810666666666,
+    "sd": 587.9916069945999,
+    "lo": 9759.583333333332,
+    "hi": 10169.218,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJ3YXJyaW9yIiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6ImNvdmVuYW50X29mX3RoZV9keWluZ19jaG9pciIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImRlZXBfcmVzZXJ2ZXMiLCJwb2x5cGhvbnkiXSwibGltYiI6MH0seyJpZCI6Im1hcmsiLCJyYXJpdHkiOiJtYWdpYyIsInN1cHBvcnRzIjpbImRlZXBfcmVzZXJ2ZXMiLCJtZWFzdXJlZF9ibG93cyJdfSx7ImlkIjoiZ2xhcmVfaWNlIiwicmFyaXR5IjoibWFnaWMiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJidWx3YXJrX3NoYXJkcyJdfV0sIm9mZiI6ImNyaXQiLCJkZWYiOiJ3YXJkIiwiZ2VhciI6InJhcmUiLCJncyI6ODA2NjcxODYyLCJ1bmlxdWVzIjp7ImJvb3RzIjoicmltZXdha2UiLCJoZWxtZXQiOiJoYWxvX25pbnRoX2Nob2lyIn19:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:dlweup1g6m34l",
+   "kind": "interaction",
+   "subject": "class:runeweaver + support:weathervane + support:cast_on_crit + support:no_mans_land",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 1.25,
+   "target": 1.25,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 42.65233333333333,
+    "sd": 7.224835845090582,
+    "lo": 40.03666666666666,
+    "hi": 45.22100000000001,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJydW5ld2VhdmVyIiwibHZsIjo1LCJza2lsbHMiOlt7ImlkIjoiaWduaXRlIiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJzbG93X2JyZXciLCJjYXN0X29uX2NyaXQiXSwibGltYiI6MX0seyJpZCI6ImJlY2tvbl9wYWxld2lzcHMiLCJyYXJpdHkiOiJtYWdpYyIsInN1cHBvcnRzIjpbIndlYXRoZXJ2YW5lIl19LHsiaWQiOiJhbGFybV9yZWVrIiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJub19tYW5zX2xhbmQiLCJ3cmFpdGhfcGFzc2FnZSJdfSx7ImlkIjoiZnVsbWluYXRlIiwicmFyaXR5IjoibWFnaWMifV0sIm9mZiI6InNwZWVkIiwiZGVmIjoibm9uZSIsImdlYXIiOiJtYWdpYyIsImdzIjoxOTQ5NDgwMTM5LCJ1bmlxdWVzIjp7ImNoZXN0IjoiYWVnaXNfb2ZfdGhlX2Ryb3duZWQifX0:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:1yjykxfcvyb3",
+   "kind": "interaction",
+   "subject": "class:resonator + support:vital_bond + support:sainted_ash + support:pallid_touch",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.96,
+   "target": 0.96,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 31.423333333333332,
+    "sd": 5.610001741553194,
+    "lo": 29.643000000000004,
+    "hi": 33.57633333333333,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJyZXNvbmF0b3IiLCJsdmwiOjUsInNraWxscyI6W3siaWQiOiJkYXJrX3BhY3QiLCJyYXJpdHkiOiJtYWdpYyIsIm92ZXIiOjEsInN1cHBvcnRzIjpbInNhaW50ZWRfYXNoIiwidml0YWxfYm9uZCJdfSx7ImlkIjoiZG9vbWJyYW5kIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6Miwic3VwcG9ydHMiOlsiY2FzdF9vbl9wb2lzb24iLCJzcGlyaXRfdG90ZW0iLCJwYWxsaWRfdG91Y2giLCJmZXZlcmVkX2hhbmRzIl19LHsiaWQiOiJ3YXJfY2hhbnQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJjcmVlcGluZ19mdW1lcyIsImNhc3Rfb25fcG9pc29uIiwibWVhc3VyZWRfYmxvd3MiXSwibGltYiI6MX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJub25lIiwiZ2VhciI6InJhcmUiLCJncyI6MTM1ODY1MDg0OCwidW5pcXVlcyI6eyJib290cyI6ImZsZWV0ZmVhdGhlciJ9fQ:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:1fin7ch1avwgyt",
+   "kind": "interaction",
+   "subject": "class:vanguard + support:seismic_march + primary:mark + support:unleash",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 33826.99,
+   "target": 33826.99,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 217059631.37300003,
+    "sd": 98685845.7779953,
+    "lo": 182404822.0876667,
+    "hi": 252698059.83933327,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJ2YW5ndWFyZCIsImx2bCI6NDAsInNraWxscyI6W3siaWQiOiJtYXJrIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsiYmxvb2RfcHJpY2UiLCJzcGVudGJhbmUiXX0seyJpZCI6Imlnbml0ZSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbInBsdXNfZmlyZSJdLCJsaW1iIjowfSx7ImlkIjoidmVub21fYm9sdCIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImV4dGVybWluYXRvciIsImV4cG9zdXJlIl19LHsiaWQiOiJjb21idXN0aW9uX3N0cmlrZSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInNlaXNtaWNfbWFyY2giLCJjcm93ZF9mYXZvciIsInVubGVhc2giLCJibG9vZF9wcmljZSJdfV0sIm9mZiI6ImRhbWFnZSIsImRlZiI6ImFybW9yIiwiZ2VhciI6InJhcmUiLCJncyI6MTIwMTA4MjY2NiwidW5pcXVlcyI6eyJhbXVsZXQiOiJyb3VuZGVsYXkifX0:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:17usl3x8v73n5",
+   "kind": "interaction",
+   "subject": "class:pyromancer + support:seismic_march + primary:mark + support:unleash",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 9256.71,
+   "target": 9256.71,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 7304824.469333333,
+    "sd": 1284161.7875505784,
+    "lo": 6883298.7366666645,
+    "hi": 7787113.3319999995,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJweXJvbWFuY2VyIiwibHZsIjo0MCwic2tpbGxzIjpbeyJpZCI6Im1hcmsiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJibG9vZF9wcmljZSIsInNwZW50YmFuZSJdfSx7ImlkIjoiaWduaXRlIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsicGx1c19maXJlIl0sImxpbWIiOjB9LHsiaWQiOiJ3b3JkX29mX2Rvb20iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJ2ZXNwZXJfcGVuZHVsdW0iLCJjYXN0X29uX2RhbWFnZV90YWtlbiJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiY3Jvd2RfZmF2b3IiLCJ1bmxlYXNoIiwiYXVzdGVyaXR5Il19XSwib2ZmIjoiZGFtYWdlIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjoxMjAxMDgyNjY2LCJ1bmlxdWVzIjp7ImFtdWxldCI6InJvdW5kZWxheSJ9fQ:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:jjwt6915bgyxl",
+   "kind": "interaction",
+   "subject": "class:runeweaver + unique:misers_loop + support:no_mans_land + support:colossus_stance",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.19,
+   "target": 0.19,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 6.654333333333332,
+    "sd": 3.5854088242181823,
+    "lo": 5.453666666666665,
+    "hi": 8.011666666666665,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJydW5ld2VhdmVyIiwibHZsIjo1LCJza2lsbHMiOlt7ImlkIjoiZmxhbWVfYmxhc3QiLCJyYXJpdHkiOiJtYWdpYyJ9LHsiaWQiOiJiZWNrb25fcGFsZXdpc3BzIiwicmFyaXR5IjoibWFnaWMiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJvdmVybWF0Y2giLCJzcGVudGJhbmUiXX0seyJpZCI6ImFsYXJtX3JlZWsiLCJyYXJpdHkiOiJtYWdpYyIsIm92ZXIiOjIsInN1cHBvcnRzIjpbIm5vX21hbnNfbGFuZCIsImNvbG9zc3VzX3N0YW5jZSJdfV0sIm9mZiI6ImNyaXQiLCJkZWYiOiJub25lIiwiZ2VhciI6InJhcmUiLCJncyI6MTY1NDEwMzQ5MywidW5pcXVlcyI6eyJjaGVzdCI6ImFlZ2lzX29mX3RoZV9kcm93bmVkIiwicmluZzEiOiJtaXNlcnNfbG9vcCJ9fQ:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:1k7w1ve5csdd6",
+   "kind": "interaction",
+   "subject": "class:pyromancer + support:unblinking + support:shock_chance + support:bodyguard_doctrine",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 0.17,
+   "target": 0.17,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 2.7423333333333337,
+    "sd": 0.501932014446615,
+    "lo": 2.576666666666667,
+    "hi": 2.927333333333333,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJweXJvbWFuY2VyIiwibHZsIjo1LCJza2lsbHMiOlt7ImlkIjoibWFyayIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiZGVlcF9yZXNlcnZlcyIsIm1lYXN1cmVkX2Jsb3dzIl19LHsiaWQiOiJnZXlzZXJfc3RlcCIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiZGVsaWJlcmF0ZV9ydWluIiwiYmxvb2RfdG9sbCJdfSx7ImlkIjoibG9vc2VfbWFycm93Z3J1YnMiLCJyYXJpdHkiOiJtYWdpYyIsInN1cHBvcnRzIjpbImRvbWluaW9uX3RpdGhlIiwiYm9keWd1YXJkX2RvY3RyaW5lIl19LHsiaWQiOiJnbGFyZV9pY2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJzcGlyaXRfdG90ZW0iLCJ1bmJsaW5raW5nIiwid3JhaXRoX3Bhc3NhZ2UiLCJzaG9ja19jaGFuY2UiXX1dLCJvZmYiOiJzcGVlZCIsImRlZiI6Im5vbmUiLCJnZWFyIjoicmFyZSIsImdzIjoxNTg5MTY4MTgxLCJ1bmlxdWVzIjp7ImJvb3RzIjoiZmxlZXRmZWF0aGVyIiwiY2hlc3QiOiJhZWdpc19vZl90aGVfZHJvd25lZCJ9fQ:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:k27sp1i7vda5",
+   "kind": "interaction",
+   "subject": "class:resonator + support:seismic_march + support:unleash + primary:grit_stance",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 9988.23,
+   "target": 9988.23,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 1038674841.2166667,
+    "sd": 1329745151.6246958,
+    "lo": 604954837.0090001,
+    "hi": 1550471773.1469996,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJyZXNvbmF0b3IiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoiZ3JpdF9zdGFuY2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJzdGVhZHlfbmVydmUiLCJvdmVybWF0Y2giLCJvc3RpbmF0byJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6InJlcHVsc29yX2JlYWNvbiIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiZmxlZXRmb290Il19XSwib2ZmIjoiZGFtYWdlIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjo4Njk3ODg1MTcsInVuaXF1ZXMiOnsiYmVsdCI6InBhbGVfYmFyZ2FpbiIsInJpbmcxIjoiY29hbF9yZW1lbWJlcmVkIn19:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "monster_threat:grave_shambler:threat_pct_life:L25|magician|body:high",
+   "kind": "monster_threat",
+   "subject": "grave_shambler",
+   "metric": "dps_in",
+   "direction": "high",
+   "cohort": "L25|magician|body",
+   "cohortMedian": 16.96,
+   "target": 43.76,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 390.06,
+    "sd": 0,
+    "lo": 390.06,
+    "hi": 390.06,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs threat:starter_magician_l25:grave_shambler:25 --seeds 30 --base-seed 1833225461",
+   "episodes": 46,
+   "knob": "monsterDamage.grave_shambler.all",
+   "factor": 1,
+   "closure": 0,
+   "elasticity": 0,
+   "priority": 2.08,
+   "flag": "The numbers an author would reach for barely move this: monsterDamage.grave_shambler.all ×1 closes 0%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "interaction:1sceder17og5zj",
+   "kind": "interaction",
+   "subject": "class:resonator + support:accelerando + support:seismic_march + support:unleash",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 40960.73,
+   "target": 40960.73,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 13174615.968666665,
+    "sd": 17972139.980858162,
+    "lo": 7331247.2283333335,
+    "hi": 19857769.469666664,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJyZXNvbmF0b3IiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoiZ3JpdF9zdGFuY2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJzdGVhZHlfbmVydmUiLCJvdmVybWF0Y2giLCJvc3RpbmF0byJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJhY2NlbGVyYW5kbyIsInBhdGllbnRfZnVyeSJdfSx7ImlkIjoicmVwdWxzb3JfYmVhY29uIiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJmbGVldGZvb3QiXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJhcm1vciIsImdlYXIiOiJyYXJlIiwiZ3MiOjg2OTc4ODUxNywidW5pcXVlcyI6eyJiZWx0IjoicGFsZV9iYXJnYWluIiwicmluZzEiOiJjb2FsX3JlbWVtYmVyZWQifX0:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:q8cgrw4bkgme",
+   "kind": "interaction",
+   "subject": "class:berserker + unique:cinderstep + support:accelerando + support:seismic_march",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 43520.04,
+   "target": 43520.04,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 16294220965.054996,
+    "sd": 32499418738.525143,
+    "lo": 7328286692.324666,
+    "hi": 29309858113.545,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJiZXJzZXJrZXIiLCJsdmwiOjQwLCJza2lsbHMiOlt7ImlkIjoiZGV2b3VyaW5nX3N3YXJtIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6MSwic3VwcG9ydHMiOlsic2xvd19tYXRjaCJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiY2hhbWJlcmVkX2Nhc3RpbmciLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJhY2NlbGVyYW5kbyIsImVmZmljaWVuY3kiXX0seyJpZCI6InJlcHVsc29yX2JlYWNvbiIsInJhcml0eSI6Im1hZ2ljIiwic3VwcG9ydHMiOlsiY2FzdF9vbl9ibGVlZCJdfV0sIm9mZiI6ImRhbWFnZSIsImRlZiI6ImxpZmUiLCJnZWFyIjoicmFyZSIsImdzIjo4Njk3ODg1MTcsInVuaXF1ZXMiOnsiYm9vdHMiOiJjaW5kZXJzdGVwIiwiZ2xvdmVzIjoiZ2FsZXdyaWdodHMifX0:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:1k8jz30b3gnu8",
+   "kind": "interaction",
+   "subject": "class:runeweaver + support:seismic_march + primary:mark + support:unleash",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 37449.95,
+   "target": 37449.95,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 7799306.992999999,
+    "sd": 1675894.3356078286,
+    "lo": 7216457.945333332,
+    "hi": 8410549.457666669,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJydW5ld2VhdmVyIiwibHZsIjo0MCwic2tpbGxzIjpbeyJpZCI6Im1hcmsiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJibG9vZF9wcmljZSIsImV4dGVybWluYXRvciJdfSx7ImlkIjoiaWduaXRlIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsicGx1c19maXJlIl0sImxpbWIiOjB9LHsiaWQiOiJ2ZW5vbV9ib2x0IiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsiZXh0ZXJtaW5hdG9yIl19LHsiaWQiOiJjb21idXN0aW9uX3N0cmlrZSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbInNlaXNtaWNfbWFyY2giLCJjcm93ZF9mYXZvciIsInVubGVhc2giLCJhdXN0ZXJpdHkiXX1dLCJvZmYiOiJkYW1hZ2UiLCJkZWYiOiJhcm1vciIsImdlYXIiOiJyYXJlIiwiZ3MiOjEyMDEwODI2NjYsInVuaXF1ZXMiOnsiYW11bGV0Ijoicm91bmRlbGF5In19:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:nyg8351qe6k0p",
+   "kind": "interaction",
+   "subject": "class:guardian + support:splintered_earth + support:blood_toll + support:accelerando",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L40 main effects",
+   "cohortMedian": 673776.55,
+   "target": 673776.55,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 594549650.1276667,
+    "sd": 169396209.90522352,
+    "lo": 534186840.7963334,
+    "hi": 659702557.8063333,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJndWFyZGlhbiIsImx2bCI6NDAsInNraWxscyI6W3siaWQiOiJmbGFtZV9jb3JlIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsiY2FzdF9vbl9wb2lzb24iLCJlbWJhcmdvIiwibWFycm93Ym91bmRfdmlnb3IiLCJzZWFyaW5nX2hlYXQiXX0seyJpZCI6ImNvbWJ1c3Rpb25fc3RyaWtlIiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwib3ZlciI6MSwic3VwcG9ydHMiOlsiY3Jvd2RfZmF2b3IiLCJzaG9ja19jaGFuY2UiLCJjYXNjYWRlIl19LHsiaWQiOiJzdW1tb25fYm9uZV9nb2xlbSIsInJhcml0eSI6InJhcmUiLCJzdXBwb3J0cyI6WyJ1bnRvdWNoZWRfbWlnaHQiLCJ0aXRhbmljIiwicG9seXBob255Il0sImxpbWIiOjB9LHsiaWQiOiJncmFzcGluZ19jaGFzbSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsIm92ZXIiOjIsInN1cHBvcnRzIjpbImJsb29kX3RvbGwiLCJzcGxpbnRlcmVkX2VhcnRoIiwiYWNjZWxlcmFuZG8iLCJlbnRyb3BpY19ibG9vbSJdfV0sIm9mZiI6ImRhbWFnZSIsImRlZiI6ImV2YXNpb24iLCJnZWFyIjoicmFyZSIsImdzIjoxOTMxODM0MDkwfQ:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "gear_value:assassin:geared_over_bare:L5|geared|gear_value:high",
+   "kind": "gear_value",
+   "subject": "assassin",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L5|geared|gear_value",
+   "cohortMedian": 115.24751999999998,
+   "target": 115.24751999999998,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 2018.6926666666666,
+    "sd": 6703.095805413955,
+    "lo": 234.73866666666663,
+    "hi": 4782.859333333335,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.001830831197363603
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs spar:assassin:5:geared --seeds 30 --base-seed 1833225461",
+   "episodes": 60,
+   "flag": "No registered number moves this kind of subject (gear_value). Extend TUNING_RULES, or decide it by hand."
+  },
+  {
+   "findingId": "interaction:123h4821fcofk2",
+   "kind": "interaction",
+   "subject": "class:beguiler + primary:world_tree_overbloom + support:accelerated + support:freeze_chance",
+   "metric": "dps_out",
+   "direction": "low",
+   "cohort": "L20 main effects",
+   "cohortMedian": 933.68,
+   "target": 933.68,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 7.401333333333334,
+    "sd": 2.3936276513554344,
+    "lo": 6.543333333333334,
+    "hi": 8.270000000000001,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJiZWd1aWxlciIsImx2bCI6MjAsInNraWxscyI6W3siaWQiOiJ3b3JsZF90cmVlX292ZXJibG9vbSIsInJhcml0eSI6ImxlZ2VuZGFyeSIsInN1cHBvcnRzIjpbImNhc3Rfb25fb3ZlcmNoYXJnZSIsImZyZWV6ZV9jaGFuY2UiLCJhY2NlbGVyYXRlZCJdLCJsaW1iIjowfSx7ImlkIjoidG94aWNfZG9tYWluIiwicmFyaXR5IjoibGVnZW5kYXJ5In1dLCJvZmYiOiJjcml0IiwiZGVmIjoibm9uZSIsImdlYXIiOiJyYXJlIiwiZ3MiOjEzNDY0MDM1OTF9:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:18i3c3g1lfnzq6",
+   "kind": "interaction",
+   "subject": "class:spellblade + primary:beckon_palewisps + support:tempest_range + support:creeping_fumes",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 2.43,
+   "target": 2.43,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 233.02233333333334,
+    "sd": 9.890049225264802,
+    "lo": 229.34966666666668,
+    "hi": 236.44666666666666,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJzcGVsbGJsYWRlIiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6ImJlY2tvbl9wYWxld2lzcHMiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJtZWFzdXJlZF9ibG93cyIsIndhbGtpbmdfbWVkaXRhdGlvbiIsImRlZXBfcmVzZXJ2ZXMiLCJkb21pbmlvbl90aXRoZSJdfSx7ImlkIjoicnVuZV9vZl9wb3dlciIsInJhcml0eSI6InJhcmUiLCJzdXBwb3J0cyI6WyJidWlsZGluZ19yaHl0aG0iLCJ0cmlhbmdsZV9zaWdpbCJdLCJsaW1iIjowfSx7ImlkIjoid2FyX2NoYW50IiwicmFyaXR5IjoibGVnZW5kYXJ5Iiwic3VwcG9ydHMiOlsiY3JlZXBpbmdfZnVtZXMiLCJtYWRkZW5pbmdfbWlhc21hIiwicml0YXJkYW5kbyIsImF1c3Rlcml0eSJdLCJsaW1iIjoxfSx7ImlkIjoidGVtcGVzdF9nYXRoZXJpbmciLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJhc3Nhc3NpbnNfYW5nbGUiLCJ0ZW1wZXN0X3JhbmdlIiwibGFtYmVudF9oYXJ2ZXN0IiwiZWZmaWNpZW5jeSJdfV0sIm9mZiI6ImNyaXQiLCJkZWYiOiJsaWZlIiwiZ2VhciI6InJhcmUiLCJncyI6ODQzNzEzNDN9:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:1fbzhhrvc90gz",
+   "kind": "interaction",
+   "subject": "class:apothecary + unique:cindervigil + support:corpsefire + support:mana_feeder",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L20 main effects",
+   "cohortMedian": 3225.99,
+   "target": 3225.99,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 658946.5863333334,
+    "sd": 759191.8549969792,
+    "lo": 400822.805,
+    "hi": 946974.953333333,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJhcG90aGVjYXJ5IiwibHZsIjoyMCwic2tpbGxzIjpbeyJpZCI6Im1hcmsiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJzcGVudGJhbmUiLCJzdG9yZWRfdmVyZGljdCIsIm1lYXN1cmVkX2JsYWRlIiwic2xvd19icmV3Il19LHsiaWQiOiJkZXZvdXJpbmdfc3dhcm0iLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJtYW5hX2ZlZWRlciJdfSx7ImlkIjoiY29tYnVzdGlvbl9zdHJpa2UiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJzZWlzbWljX21hcmNoIiwiYWNjZWxlcmF0ZWQiLCJ1bmxlYXNoIiwic2NhdHRlcmVkX2Nhc2NhZGUiXX0seyJpZCI6ImZsYW1lX2JsYXN0IiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJxdWlldF9oYW5kIiwiY29ycHNlZmlyZSJdfV0sIm9mZiI6InNwZWVkIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjo3NTUzMzMxNzcsInVuaXF1ZXMiOnsiaGVsbWV0IjoiY2luZGVydmlnaWwiLCJyaW5nMSI6InNoYXJlZF9jdXAifX0:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "interaction:4upkz21b59rbi",
+   "kind": "interaction",
+   "subject": "class:cryomancer + support:metronome + support:time_fuse + support:alacrity",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L5 main effects",
+   "cohortMedian": 2.12,
+   "target": 2.12,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 49.23633333333334,
+    "sd": 4.74913529939441,
+    "lo": 47.51766666666667,
+    "hi": 50.921,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 2.08,
+   "repro": "npm run sim -- run --refs genome:eyJ2IjoxLCJjbHMiOiJjcnlvbWFuY2VyIiwibHZsIjo1LCJza2lsbHMiOlt7ImlkIjoiZXhwb3NlX3dlYWtuZXNzIiwicmFyaXR5IjoibWFnaWMiLCJvdmVyIjoxLCJzdXBwb3J0cyI6WyJ0aW1lX2Z1c2UiLCJzcGlyaXRfdG90ZW0iXSwibGltYiI6MH0seyJpZCI6InNxdWFsbF9ydW5lIiwicmFyaXR5IjoibWFnaWMiLCJzdXBwb3J0cyI6WyJtZXRyb25vbWUiLCJ0ZW1wZXN0X3JhbmdlIl19LHsiaWQiOiJzdG9ybWJpbmQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJvdmVyIjoyLCJzdXBwb3J0cyI6WyJ0ZW1wZXN0X3JhbmdlIl19LHsiaWQiOiJlbWJlcmJpbmQiLCJyYXJpdHkiOiJsZWdlbmRhcnkiLCJzdXBwb3J0cyI6WyJmbGVldGluZ19kZXZvdGlvbiIsImFsYWNyaXR5IiwiYmxvb2RfdG9sbCJdfV0sIm9mZiI6InNwZWVkIiwiZGVmIjoiYXJtb3IiLCJnZWFyIjoicmFyZSIsImdzIjoyMzk3NzQyNjksInVuaXF1ZXMiOnsiY2hlc3QiOiJhZWdpc19vZl90aGVfZHJvd25lZCJ9fQ:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 30,
+   "flag": "A combination far from the sum of its parts, confirmed on fresh dice. Read which part carries it before tuning any one of them."
+  },
+  {
+   "findingId": "skill_assist:carapace_of_the_chitin_queen:output_gain:L20|assist|output:high",
+   "kind": "skill_assist",
+   "subject": "carapace_of_the_chitin_queen",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L20|assist|output",
+   "cohortMedian": 210.60640333333336,
+   "target": 210.60640333333336,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 1849.3063333333332,
+    "sd": 763.5697129092398,
+    "lo": 1564.7503333333334,
+    "hi": 2089.645666666667,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs assist:carapace_of_the_chitin_queen:out:20 --seeds 30 --base-seed 1833225461",
+   "episodes": 76,
+   "knob": "skills.carapace_of_the_chitin_queen.effects.2.amount & skills.carapace_of_the_chitin_queen.effects.3.mods",
+   "factor": 0.4,
+   "closure": 0.03726676773128196,
+   "elasticity": 0.03684503152350264,
+   "priority": 2.08,
+   "flag": "The numbers an author would reach for barely move this: skills.carapace_of_the_chitin_queen.effects.2.amount & skills.carapace_of_the_chitin_queen.effects.3.mods ×0.4 closes 4%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "support:orbital_sweep:output_multiplier:supports|effective hosts:low",
+   "kind": "support",
+   "subject": "orbital_sweep",
+   "metric": "dps_dummy",
+   "direction": "low",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 194.06603333333334,
+   "target": 194.06603333333334,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 52.20933333333333,
+    "sd": 3.526625752103886,
+    "lo": 50.99066666666668,
+    "hi": 53.49133333333331,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs socketed:hundred_palm_nirvana:orbital_sweep:20 --seeds 30 --base-seed 1833225461",
+   "episodes": 100,
+   "knob": "supports.orbital_sweep.mods[stat=damage].value",
+   "factor": 2.5,
+   "closure": 0.03769906354564473,
+   "elasticity": 0.10710906089180876,
+   "priority": 1.312937200759735,
+   "flag": "The numbers an author would reach for barely move this: supports.orbital_sweep.mods[stat=damage].value ×2.5 closes 4%; supports.orbital_sweep.mods ×1 closes 0%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "skill:shambler_horde:dps_dummy:L40|court|cd3:high",
+   "kind": "skill",
+   "subject": "shambler_horde",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L40|court|cd3",
+   "cohortMedian": 352.49,
+   "target": 653.1,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 19394.719999999987,
+    "sd": 1.480068393620918e-11,
+    "lo": 19394.719999999987,
+    "hi": 19394.719999999987,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "monsters.grave_shambler.explodeOnDeath",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "monsters.grave_shambler.explodeOnDeath",
+     "from": 2.2,
+     "to": 0.88
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 19394.719999999987,
+    "after": 7757.890000000006,
+    "delta": -11636.83000000001,
+    "relative": -0.5999998968791516,
+    "sdDiff": 9.250427460130736e-12,
+    "sdBefore": 1.480068393620918e-11,
+    "lo": -11636.83000000001,
+    "hi": -11636.83000000001,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "life_floor_pct": {
+     "n": 30,
+     "before": 97.62266666666666,
+     "after": 97.62266666666666,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0.41678517854822034,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 97.5,
+     "after": 97.5,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "casts_per_sec": {
+     "n": 30,
+     "before": 0.6999999999999996,
+     "after": 0.6999999999999996,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 3.387607712450221e-16,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 0.6209084380112279,
+   "elasticity": 0.9999997186459699,
+   "dials": [
+    {
+     "knob": "cooldown",
+     "elasticity": -0.7142858984300884,
+     "lo": -0.7142858984300884,
+     "hi": -0.7142858984300884,
+     "moved": true
+    },
+    {
+     "knob": "useTime",
+     "elasticity": -0.3571435937203527,
+     "lo": -0.3571435937203527,
+     "hi": -0.3571435937203527,
+     "moved": true
+    },
+    {
+     "knob": "manaCost",
+     "elasticity": 0,
+     "lo": 0,
+     "hi": 0,
+     "moved": false
+    }
+   ],
+   "neighbors": [
+    {
+     "ref": "skill:shambler_horde:5",
+     "before": 257.84999999999997,
+     "after": 103.14000000000001,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:shambler_horde:10",
+     "before": 768.4300000000001,
+     "after": 307.36999999999995,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:shambler_horde:20",
+     "before": 3055.89,
+     "after": 1222.3600000000001,
+     "verdict": "moved"
+    }
+   ],
+   "priority": 1.291489551063354,
+   "repro": "npm run sim -- whatif --knob 'monsters.grave_shambler.explodeOnDeath*0.4' --scenarios skill:shambler_horde:40 --seeds 30 --base-seed 1833225461",
+   "episodes": 222
+  },
+  {
+   "findingId": "gear_value:hivecaller:geared_over_bare:L30|kitted|gear_value:high",
+   "kind": "gear_value",
+   "subject": "hivecaller",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L30|kitted|gear_value",
+   "cohortMedian": 594.4490566666666,
+   "target": 594.4490566666666,
+   "status": "no_knob",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 1829.378,
+    "sd": 123.23427043503432,
+    "lo": 1784.8129999999996,
+    "hi": 1870.2049999999995,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "priority": 1.124096275946907,
+   "repro": "npm run sim -- run --refs spar:hivecaller:30:kitted --seeds 30 --base-seed 1833225461",
+   "episodes": 60,
+   "flag": "No registered number moves this kind of subject (gear_value). Extend TUNING_RULES, or decide it by hand."
+  },
+  {
+   "findingId": "support:fire_walker:output_multiplier:supports|effective hosts:high",
+   "kind": "support",
+   "subject": "fire_walker",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "supports|effective hosts",
+   "cohortMedian": 23.002299999999998,
+   "target": 23.002299999999998,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 106.18733333333333,
+    "sd": 1.6569621836846247,
+    "lo": 105.63066666666666,
+    "hi": 106.77933333333334,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "supports.fire_walker.mods",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "supports.fire_walker.mods.0.value",
+     "from": 0.5,
+     "to": 0.2
+    },
+    {
+     "path": "supports.fire_walker.mods.1.value",
+     "from": 6,
+     "to": 2.4
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 106.18733333333333,
+    "after": 48.939,
+    "delta": -57.248333333333335,
+    "relative": -0.5391258216610896,
+    "sdDiff": 0.7708351196002907,
+    "sdBefore": 1.6569621836846247,
+    "lo": -57.51466666666667,
+    "hi": -56.98233333333333,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 97.13000000000007,
+     "after": 97.13000000000007,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 7.226896453227138e-14,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 0.6882047291359703,
+   "elasticity": 0.8431671303716365,
+   "priority": 1.052685261698484,
+   "repro": "npm run sim -- whatif --knob 'supports.fire_walker.mods*0.4' --scenarios socketed:riftstorm:fire_walker:20 --seeds 30 --base-seed 1833225461",
+   "episodes": 136
+  },
+  {
+   "findingId": "class:necromancer:dps_out:L30|starter|spar|dps_out:high",
+   "kind": "class",
+   "subject": "necromancer",
+   "metric": "dps_out",
+   "direction": "high",
+   "cohort": "L30|starter|spar|dps_out",
+   "cohortMedian": 59.57,
+   "target": 161.09,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 449.13033333333334,
+    "sd": 88.33387289078327,
+    "lo": 417.3179999999999,
+    "hi": 479.78400000000005,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs spar:necromancer:30 --seeds 30 --base-seed 1833225461",
+   "episodes": 78,
+   "knob": "skills.poison_nova.baseDamage",
+   "factor": 0.4,
+   "closure": 0.07998585634587328,
+   "elasticity": 0.057345723837621286,
+   "priority": 1.025349905295319,
+   "flag": "The numbers an author would reach for barely move this: skills.poison_nova.baseDamage ×0.4 closes 8%; skills.despair.baseDamage ×1 closes 0%; skills.poison_nova.baseDamage & skills.despair.baseDamage ×0.4 closes 8%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "skill:infernal_bombardment:dps_dummy:L40|court|cd8:high",
+   "kind": "skill",
+   "subject": "infernal_bombardment",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L40|court|cd8",
+   "cohortMedian": 204.76,
+   "target": 5079.98,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 15899.365666666668,
+    "sd": 121.80263299581271,
+    "lo": 15851.368,
+    "hi": 15926.305,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "monsters.bombard_demon.explodeOnDeath",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "monsters.bombard_demon.explodeOnDeath",
+     "from": 1.6,
+     "to": 0.64
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 15899.365666666668,
+    "after": 6381.174666666668,
+    "delta": -9518.190999999995,
+    "relative": -0.5986522481179906,
+    "sdDiff": 72.50732335664318,
+    "sdBefore": 121.80263299581271,
+    "lo": -9531.429666666663,
+    "hi": -9491.71433333333,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "life_floor_pct": {
+     "n": 30,
+     "before": 97.769,
+     "after": 97.769,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0.23097021751583102,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 68.06999999999995,
+     "after": 68.06999999999995,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 4.336137871936283e-14,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "casts_per_sec": {
+     "n": 30,
+     "before": 0.15,
+     "after": 0.15,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 0.8797348845160863,
+   "elasticity": 0.9963314492915166,
+   "dials": [
+    {
+     "knob": "cooldown",
+     "elasticity": -0.8197416772099599,
+     "lo": -0.8599087787588524,
+     "hi": -0.7803832328465555,
+     "moved": true
+    },
+    {
+     "knob": "useTime",
+     "elasticity": 0.0012624473342381006,
+     "lo": -0.00029735816408124643,
+     "hi": 0.0028585638954980344,
+     "moved": false
+    },
+    {
+     "knob": "manaCost",
+     "elasticity": 0,
+     "lo": 0,
+     "hi": 0,
+     "moved": false
+    }
+   ],
+   "neighbors": [
+    {
+     "ref": "skill:infernal_bombardment:5",
+     "before": 239.526,
+     "after": 98.062,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:infernal_bombardment:10",
+     "before": 685.5550000000001,
+     "after": 277.918,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:infernal_bombardment:20",
+     "before": 2626.1400000000003,
+     "after": 1058.691,
+     "verdict": "moved"
+    }
+   ],
+   "priority": 1.0037527727217035,
+   "repro": "npm run sim -- whatif --knob 'monsters.bombard_demon.explodeOnDeath*0.4' --scenarios skill:infernal_bombardment:40 --seeds 30 --base-seed 1833225461",
+   "episodes": 222
+  },
+  {
+   "findingId": "skill:arclight_rain:dps_dummy:L1|projectile|cd3:high",
+   "kind": "skill",
+   "subject": "arclight_rain",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L1|projectile|cd3",
+   "cohortMedian": 10.9,
+   "target": 44.21,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 136.16666666666666,
+    "sd": 1.547982743674053,
+    "lo": 135.57799999999997,
+    "hi": 136.67500000000004,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "skills.arclight_rain.baseDamage",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "skills.arclight_rain.baseDamage.physical.0",
+     "from": 5,
+     "to": 2
+    },
+    {
+     "path": "skills.arclight_rain.baseDamage.physical.1",
+     "from": 8,
+     "to": 3.2
+    },
+    {
+     "path": "skills.arclight_rain.baseDamage.lightning.0",
+     "from": 5,
+     "to": 2
+    },
+    {
+     "path": "skills.arclight_rain.baseDamage.lightning.1",
+     "from": 9,
+     "to": 3.6
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 136.16666666666666,
+    "after": 54.467666666666666,
+    "delta": -81.69900000000001,
+    "relative": -0.5999926560587516,
+    "sdDiff": 0.9285819741727835,
+    "sdBefore": 1.547982743674053,
+    "lo": -82.015,
+    "hi": -81.35399999999998,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "life_floor_pct": {
+     "n": 30,
+     "before": 100,
+     "after": 100,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 95.32000000000001,
+     "after": 95.32000000000001,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 1.4453792906454277e-14,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "casts_per_sec": {
+     "n": 30,
+     "before": 0.5,
+     "after": 0.5,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 0.8884510820313916,
+   "elasticity": 0.9999601596499847,
+   "dials": [
+    {
+     "knob": "baseDamage",
+     "elasticity": 1.0000136897536753,
+     "lo": 0.9959752124193442,
+     "hi": 1.0036186582216096,
+     "moved": true
+    },
+    {
+     "knob": "cooldown",
+     "elasticity": -0.22273229230362046,
+     "lo": -0.24208047749860817,
+     "hi": -0.2027452519371001,
+     "moved": true
+    },
+    {
+     "knob": "useTime",
+     "elasticity": 0.14896733624772976,
+     "lo": 0.12920845844247109,
+     "hi": 0.16801891011307732,
+     "moved": true
+    },
+    {
+     "knob": "manaCost",
+     "elasticity": 0,
+     "lo": 0,
+     "hi": 0,
+     "moved": false
+    }
+   ],
+   "neighbors": [
+    {
+     "ref": "skill:arclight_rain:5",
+     "before": 153.23899999999998,
+     "after": 61.29600000000001,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:arclight_rain:10",
+     "before": 185.877,
+     "after": 74.35100000000001,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:arclight_rain:20",
+     "before": 234.83199999999997,
+     "after": 93.93199999999999,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:arclight_rain:40",
+     "before": 349.061,
+     "after": 139.62499999999997,
+     "verdict": "moved"
+    }
+   ],
+   "priority": 0.9994440476869756,
+   "repro": "npm run sim -- whatif --knob 'skills.arclight_rain.baseDamage*0.4' --scenarios skill:arclight_rain:1 --seeds 30 --base-seed 1833225461",
+   "episodes": 258
+  },
+  {
+   "findingId": "affix:proc_vaporize:output_gain:L20|warrior|affix output:low",
+   "kind": "affix",
+   "subject": "proc_vaporize",
+   "metric": "dps_out",
+   "direction": "low",
+   "cohort": "L20|warrior|affix output",
+   "cohortMedian": 193.53,
+   "target": 182.77,
+   "status": "mechanic_flag",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 69.838,
+    "sd": 1.135555158167746,
+    "lo": 69.46433333333334,
+    "hi": 70.24533333333332,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "repro": "npm run sim -- run --refs affix:warrior:20:gloves:proc_vaporize:10397677:spar --seeds 30 --base-seed 1833225461",
+   "episodes": 54,
+   "knob": "affixes.proc_vaporize.tiers.*.ranges",
+   "factor": 1,
+   "closure": 0,
+   "elasticity": -0.00048809314151474983,
+   "priority": 0.9620502575293546,
+   "flag": "The numbers an author would reach for barely move this: affixes.proc_vaporize.tiers.*.ranges ×1 closes 0%. The cause may not be numeric, so this needs your decision rather than a tuning pass."
+  },
+  {
+   "findingId": "skill:voltaic_orb:dps_dummy:L5|projectile|cd8:high",
+   "kind": "skill",
+   "subject": "voltaic_orb",
+   "metric": "dps_dummy",
+   "direction": "high",
+   "cohort": "L5|projectile|cd8",
+   "cohortMedian": 3.69,
+   "target": 15.88,
+   "status": "proposed",
+   "confirmation": {
+    "seeds": 30,
+    "baseSeed": 1833225461,
+    "mean": 45.38700000000001,
+    "sd": 1.404601182812623,
+    "lo": 44.90533333333333,
+    "hi": 45.86466666666666,
+    "warned": false,
+    "confirmed": true,
+    "p": 0.00012205541315757354
+   },
+   "knob": "skills.voltaic_orb.baseDamage",
+   "factor": 0.4,
+   "edits": [
+    {
+     "path": "skills.voltaic_orb.baseDamage.fire.0",
+     "from": 7,
+     "to": 2.8
+    },
+    {
+     "path": "skills.voltaic_orb.baseDamage.fire.1",
+     "from": 11,
+     "to": 4.4
+    },
+    {
+     "path": "skills.voltaic_orb.baseDamage.lightning.0",
+     "from": 4,
+     "to": 1.6
+    },
+    {
+     "path": "skills.voltaic_orb.baseDamage.lightning.1",
+     "from": 8,
+     "to": 3.2
+    }
+   ],
+   "headline": {
+    "n": 30,
+    "before": 45.38700000000001,
+    "after": 18.434333333333328,
+    "delta": -26.952666666666662,
+    "relative": -0.593841114562907,
+    "sdDiff": 1.1255801058621473,
+    "sdBefore": 1.404601182812623,
+    "lo": -27.354000000000003,
+    "hi": -26.538666666666664,
+    "p": 0.00012205541315757354,
+    "verdict": "moved"
+   },
+   "guards": {
+    "life_floor_pct": {
+     "n": 30,
+     "before": 100,
+     "after": 100,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "mana_floor_pct": {
+     "n": 30,
+     "before": 94.94000000000004,
+     "after": 94.94000000000004,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 4.336137871936283e-14,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    },
+    "casts_per_sec": {
+     "n": 30,
+     "before": 0.25,
+     "after": 0.25,
+     "delta": 0,
+     "relative": 0,
+     "sdDiff": 0,
+     "sdBefore": 0,
+     "lo": 0,
+     "hi": 0,
+     "p": 1,
+     "verdict": "identical"
+    }
+   },
+   "closure": 0.9134329707075161,
+   "elasticity": 0.9771450068862736,
+   "dials": [
+    {
+     "knob": "baseDamage",
+     "elasticity": 0.9960345872115438,
+     "lo": 0.9678774026546235,
+     "hi": 1.020198821391199,
+     "moved": true
+    },
+    {
+     "knob": "cooldown",
+     "elasticity": -0.860549650272622,
+     "lo": -0.9037836647023187,
+     "hi": -0.8101558627526574,
+     "moved": true
+    },
+    {
+     "knob": "useTime",
+     "elasticity": 0.012460758935947587,
+     "lo": -0.039103376108387995,
+     "hi": 0.0634052982320868,
+     "moved": false
+    },
+    {
+     "knob": "manaCost",
+     "elasticity": 0,
+     "lo": 0,
+     "hi": 0,
+     "moved": false
+    }
+   ],
+   "neighbors": [
+    {
+     "ref": "skill:voltaic_orb:10",
+     "before": 50.675999999999995,
+     "after": 20.520000000000003,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:voltaic_orb:20",
+     "before": 58.79,
+     "after": 23.607999999999997,
+     "verdict": "moved"
+    },
+    {
+     "ref": "skill:voltaic_orb:40",
+     "before": 77.73299999999999,
+     "after": 31.172999999999995,
+     "verdict": "moved"
+    }
+   ],
+   "priority": 0.9592555773882177,
+   "repro": "npm run sim -- whatif --knob 'skills.voltaic_orb.baseDamage*0.4' --scenarios skill:voltaic_orb:5 --seeds 30 --base-seed 1833225461",
+   "episodes": 238
+  }
+ ],
+ "runUrl": "https://github.com/arianna-arpg/arpg-game-world/actions/runs/47273173506"
+}
