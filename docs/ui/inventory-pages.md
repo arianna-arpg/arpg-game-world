@@ -6,8 +6,10 @@ workspace, with Inventory's ribbons and the folio's tabs selecting the page.
 
 ## Interaction contract
 
-The **Delete** fitting in the lower-left footer permanently removes the loose bag item dropped onto it, including
-its sockets or stack. It stays accessible while the bag scrolls. Both drag and click-lift use
+The **Delete** fitting in the lower-left footer permanently removes the loose bag item or stack dropped onto it, including fitted Vestiges.
+Socketed Inscriptions from a loose Art or an Art granted by the deleted item return to the owner's bag, with overflow at their feet.
+Their levels, rolls, and locks survive. If an Inscription definition is unavailable, the item stays intact.
+The fitting stays accessible while the bag scrolls. Both drag and click-lift use
 the same seat-owned action. Locked pieces, quest cargo, and account-bound relics are protected.
 Wardrobe → Interface → Item destruction fitting previews the seal, gate and shears in the selected palette.
 The choice changes the engraving and its response to an accepted drag. Interface templates preserve it.

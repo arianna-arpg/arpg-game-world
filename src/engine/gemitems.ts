@@ -99,6 +99,13 @@ const packSocketRow = (s: SupportInstance | null): GemSocketRow | null => s
   }
   : null;
 
+export function unpackSocketRow(row: GemSocketRow | null | undefined): SupportInstance | null {
+  if (!row || !Object.prototype.hasOwnProperty.call(SUPPORTS, row.supportId)) return null;
+  return { def: SUPPORTS[row.supportId], level: row.level,
+    ...(row.locked ? { locked: true } : {}),
+    ...(row.rolled ? { rolled: { ...row.rolled } } : {}) };
+}
+
 export function packSkillGemPayload(inst: SkillInstance): SkillGemPayload {
   return {
     kind: 'skill',
@@ -139,17 +146,7 @@ export function packGrantState(inst: SkillInstance): GrantedSkillState {
  *  orphaned pick drops; the instance's own socket count bounds the rows). */
 export function restoreGrantState(inst: SkillInstance, state: GrantedSkillState): void {
   const rows = state.sockets ?? [];
-  inst.sockets = inst.sockets.map((_, i) => {
-    const row = rows[i];
-    const sd = row ? SUPPORTS[row.supportId] : undefined;
-    return row && sd
-      ? ({
-        def: sd, level: row.level,
-        ...(row.locked ? { locked: true } : {}),
-        ...(row.rolled ? { rolled: { ...row.rolled } } : {}),
-      } as SupportInstance)
-      : null;
-  });
+  inst.sockets = inst.sockets.map((_, i) => unpackSocketRow(rows[i]));
   if (state.treeNodes?.length) inst.treeNodes = validTreeNodes(inst.def, state.treeNodes, inst.level);
 }
 
@@ -203,17 +200,7 @@ export function skillOfGemItem(item: ItemInstance): SkillInstance | null {
   if (p.attunedForm && MONSTERS[p.attunedForm]) inst.attunedForm = p.attunedForm;
   if (p.treeNodes?.length) inst.treeNodes = validTreeNodes(def, p.treeNodes, p.level, inst);
   if (item.locked) inst.locked = true;
-  inst.sockets = p.sockets.map(row => {
-    if (!row) return null;
-    const sd = SUPPORTS[row.supportId];
-    return sd
-      ? ({
-        def: sd, level: row.level,
-        ...(row.locked ? { locked: true } : {}),
-        ...(row.rolled ? { rolled: { ...row.rolled } } : {}),
-      } as SupportInstance)
-      : null;
-  });
+  inst.sockets = p.sockets.map(unpackSocketRow);
   return inst;
 }
 
@@ -221,11 +208,7 @@ export function skillOfGemItem(item: ItemInstance): SkillInstance | null {
  * Removing a socket must preserve every unrelated byte of its cargo. */
 export function bagSkillSupport(item: ItemInstance, index: number): SupportInstance | null {
   if (!Number.isSafeInteger(index) || index < 0) return null;
-  const row = skillGemPayloadOf(item)?.sockets[index];
-  if (!row || !Object.prototype.hasOwnProperty.call(SUPPORTS, row.supportId)) return null;
-  return { def: SUPPORTS[row.supportId], level: row.level,
-    ...(row.locked ? { locked: true } : {}),
-    ...(row.rolled ? { rolled: { ...row.rolled } } : {}) };
+  return unpackSocketRow(skillGemPayloadOf(item)?.sockets[index]);
 }
 
 /** Rebuild the live support instance from a wrapper item (tolerant). */

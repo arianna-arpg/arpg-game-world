@@ -28,7 +28,7 @@ export const DISPOSAL_FITTINGS = [
 
 /** The Wardrobe sample uses the same fitting without enrolling in the drop system. */
 export function disposalFittingHtml(preview = false): string {
-  return `<div class="bag-destroy"${preview ? '' : ' data-drop="destroyItem" title="Drop an item here to permanently delete it, including socketed contents or the entire stack."'}>
+  return `<div class="bag-destroy"${preview ? '' : ' data-drop="destroyItem" title="Permanently delete an item or stack, including fitted Vestiges. Socketed Inscriptions return to your bag. Any that don’t fit fall at your feet."'}>
     <span class="disposal-mark" aria-hidden="true"><i></i><i></i></span>
     <span class="disposal-legend">Delete</span></div>`;
 }

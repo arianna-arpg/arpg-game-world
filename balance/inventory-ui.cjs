@@ -247,14 +247,20 @@ app.whenReady().then(async () => {
       ui.toggleInventory(guest.id); await beat();
       check('guest inventory reads its own satchel', root.textContent.includes('7654')
         && !root.textContent.includes('100000'));
-      const guestRing = { ...item(), uid: first.uid, x: 0, y: 0 };
-      guest.meta.items = [guestRing]; ui.refreshInventory();
-      tile(guestRing.uid).click();
+      const guestArt = { ...item(), uid: first.uid, baseId: 'skill_gem', name: 'Firebolt', x: 0, y: 0,
+        gem: { kind: 'skill', skillId: 'firebolt', rarity: 'rare', level: 3, sockets: [
+          { supportId: 'arcing', level: 2 }, null, { supportId: 'splitting', level: 3, locked: true, rolled: { shape: 'etched' } },
+        ] } };
+      guest.meta.items = [guestArt]; ui.refreshInventory();
+      tile(guestArt.uid).click();
       const guestTrash = root.querySelector('[data-drop="destroyItem"]');
       const box = guestTrash.getBoundingClientRect();
       guestTrash.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true,
         clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
-      check('a guest destroys only the item in their own bag', !guest.meta.items.includes(guestRing) && m.items.includes(first));
+      check('a guest deletes their Art and sees both recovered Inscriptions in their own bag', m.items.includes(first)
+        && !tile(guestArt.uid) && guest.meta.items.length === 2 && guest.meta.items.every(i => !!tile(i.uid))
+        && guest.meta.items.some(i => i.gem?.supportId === 'arcing' && i.gem.level === 2)
+        && guest.meta.items.some(i => i.gem?.supportId === 'splitting' && i.gem.level === 3 && i.locked && i.gem.rolled?.shape === 'etched'));
       guest.meta.essences[essence] = 7655; await beat();
       check('guest wallet updates while its panel stays open', root.textContent.includes('7655'));
       ui.toggleInventory(guest.id);

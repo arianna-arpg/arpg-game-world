@@ -201,7 +201,7 @@ import {
   bagGemItems, findBagGem, freeCellCount, makeSkillGemItem, makeSupportGemItem,
   packGrantState, restoreGrantState,
   rebuildAnyItem, skillGemPayloadOf, skillOfGemItem, supportGemPayloadOf,
-  supportOfGemItem, writeBackSupportGem,
+  supportOfGemItem, unpackSocketRow, writeBackSupportGem,
 } from './gemitems';
 import {
   memoryProvenanceLabel, MEMORY_CFG, MEMORY_KIND_IDS, MEMORY_KINDS, MEMORY_TRADED_PROVENANCE,
@@ -24684,7 +24684,7 @@ export class World {
     }
     for (const item of plan.taken) removeFromBag(m.items, item.uid);
     this.grantSkillGemItem(seat, plan.result, true);
-    for (const support of pried) this.grantSupportGemItem(seat, support, true);
+    this.returnArtInscriptions(seat, pried);
     if (plan.result.rarity === 'legendary' && this.metaProgressionActive()) {
       const wasSealed = this.memorySecondaryRefusal(skillId) !== null;
       if (awakenMemoryFromFontMerge(this.account, skillId, plan.result.rarity)) {
@@ -32374,12 +32374,7 @@ export class World {
       case 'moveItem': this.moveBagItem(seat, action.uid, action.x, action.y); break;
       case 'sortBag': this.sortBag(seat, action.mode, action.dir); break;
       case 'dropItem': this.dropGearFromBag(seat, action.uid); break;
-      case 'destroyItem':
-        if (this.canDestroyBagItem(seat, action.uid)) {
-          removeFromBag(seat.meta.items, action.uid);
-          this.markMetaDirty(seat);
-        }
-        break;
+      case 'destroyItem': this.deleteBagItem(seat, action.uid); break;
       case 'oracleRelic': this.oracleRelic(seat, action.uid, action.operation); break;
       case 'reliquaryToggle': this.reliquaryToggle(seat, action.enabled); break;
       case 'withdrawRelic': this.withdrawRelic(seat, action.uid, action.x, action.y); break;
@@ -56723,11 +56718,39 @@ export class World {
     other.x = otherFrom.x; other.y = otherFrom.y;
   }
 
-  /** Both the discard target and the receiving host resolve the current bag owner and lock. */
   canDestroyBagItem(seat: Seat, uid: number): boolean {
+    return this.inscriptionsToReturnOnDelete(seat, uid) !== null;
+  }
+
+  /** Resolve every fitted stone before accepting the drop or consuming the owner's bag item. */
+  private inscriptionsToReturnOnDelete(seat: Seat, uid: number): SupportInstance[] | null {
     const item = this.bagItem(seat, uid);
-    return !!item && !item.locked && !item.questId && !item.relicKey
-      && !(seat === this.localSeat && this.isBankedRelicEcho(item));
+    if (!item || item.locked || item.questId || item.relicKey
+      || (seat === this.localSeat && this.isBankedRelicEcho(item))) return null;
+    const art = skillGemPayloadOf(item);
+    const storedArts = art ? [art] : Object.values(item.grantState ?? {});
+    const supports: SupportInstance[] = [];
+    for (const stored of storedArts) {
+      for (const row of stored.sockets ?? []) {
+        if (!row) continue;
+        const support = unpackSocketRow(row);
+        if (!support) return null;
+        supports.push(support);
+      }
+    }
+    return supports;
+  }
+
+  private deleteBagItem(seat: Seat, uid: number): void {
+    const supports = this.inscriptionsToReturnOnDelete(seat, uid);
+    if (!supports || !removeFromBag(seat.meta.items, uid)) return;
+    this.returnArtInscriptions(seat, supports);
+    this.markMetaDirty(seat);
+  }
+
+  /** A consumed Art frees its cells first. Fitted Inscriptions use bag space, then ground loot. */
+  private returnArtInscriptions(seat: Seat, sockets: readonly (SupportInstance | null)[]): void {
+    for (const support of sockets) if (support) this.grantSupportGemItem(seat, support, true);
   }
 
   /** Discard gear to the ground — from the bag OR straight off the body
@@ -57000,7 +57023,7 @@ export class World {
       const inst = skillOfGemItem(item);
       removeFromBag(m.items, item.uid);
       if (!inst) return;
-      for (const s of inst.sockets) if (s) this.grantSupportGemItem(seat, s, true);
+      this.returnArtInscriptions(seat, inst.sockets);
       const yieldd = mode === 'break' ? salvageSkillYield(inst) : sellSkillYield(inst);
       if (yieldd) this.grantEssence(seat, yieldd);
       else this.text(seat.actor.pos, 'the granted spark breaks into nothing', '#8a8678', 12);
