@@ -243,6 +243,7 @@ export function stepMagicPackEvents(group: Actor[], spec: MagicPackEventSpec, st
         color: c.skillOverride === spec.burst?.paritySplit?.altSkill ? '#9ab8ff' : color,
         ax: center.x, ay: center.y, bx: b?.x ?? center.x, by: b?.y ?? center.y, tier: a.tier, width: 2,
         ...(c.center && !c.echo ? { sourceX: a.x, sourceY: a.y } : {}),
+        ...(kind !== 'mend' ? { fx: c.skillOverride ?? (kind === 'burst' ? spec.burst!.skill : spec.ritual!.skill) } : {}),
         warning: !c.fired, progress: c.fired ? 1 - c.left / rule.flash : 1 - c.left / warnTotal,
         radius: kind === 'burst' ? (c.radiusOverride ?? spec.burst!.radius) : undefined,
         innerRadius: kind === 'burst' ? (c.innerOverride ?? spec.burst!.innerRadius) : undefined,

@@ -97,11 +97,14 @@ purpose; they are not misrepresented as independently castable skills.
 - Clicking anywhere in the animation, **Skip reveal**, or Escape advances directly to the saved result. A second Escape
   returns to the Vault. The controller's ordinary confirm/cancel pointer works
   through the same controls. Held keys and double-clicks cannot skip and then dismiss or purchase again at once.
-- **Reveal another memory** / **Awaken another skill** on a new result buys one
-  more from the same pool without returning to the shelf. The button quotes the
-  current remaining cost, including prior investment; insufficient funds or an
-  unavailable pool disable it with a reason. Every activation rechecks the ordinary
-  Vault purchase authority and requests a save before showing the new receipt.
+- **Reveal another memory** / **Invest toward next memory** on a new result continues
+  directly from the reveal modal without backing out to the Vault shelf. When your
+  remaining Mortal Essence covers the next unlock, it buys one more immediately; when
+  leftover Essence falls short of a full unlock, clicking pours all remaining Essence
+  (and holding pours incrementally with a live progress bar) straight into the next
+  Memory's saved investment; when `0` Essence remains or the pool is exhausted, the
+  button disables with an explicit reason. Every activation uses the ordinary Vault
+  investment authority, updates the underlying Vault in place, and saves.
   Tier-specific action copy lives in `MEMORY_REVEAL_CFG`.
 - **Instant** unlocks immediately with the existing notification. Choose it on
   the Memory shelf, in the reveal's “Use Instant next time” checkbox, or under

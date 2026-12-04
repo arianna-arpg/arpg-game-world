@@ -141,7 +141,9 @@ app.whenReady().then(async () => {
       const count=document.querySelector('#count').textContent;document.querySelector('#pause').click();document.querySelector('#mono').click();document.querySelector('#labels').click();
       return {count,paused:document.querySelector('#pause').textContent,mode:document.querySelector('#mono').textContent,names:document.querySelector('.label').style.visibility};
     });
-    assert.deepEqual(ui,{count:'6 skills',paused:'Play',mode:'Skill colors',names:'hidden'});
+    const beams = catalogue.filter(row => row.family === 'beam');
+    assert(beams.length > 0);
+    assert.deepEqual(ui,{count:beams.length+' skills',paused:'Play',mode:'Skill colors',names:'hidden'});
     console.log('PASS '+rows.length+' new identities; '+pixels.checked+' pixel checks; 4 live casts; catalogue controls; '+catalogue.length+'-skill study ('+(Buffer.byteLength(html)/1048576).toFixed(1)+' MB)');
   } finally {clearTimeout(timeout);win.destroy();server.server.close();app.quit();}
 }).catch(e=>{console.error(e);app.exit(1)});

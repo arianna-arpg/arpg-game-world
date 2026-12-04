@@ -2,6 +2,23 @@
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const reports = path.join(__dirname, 'reports');
 const inspections = {
+  '--visual-sweep-before': {module:'zone-art-inspection'},
+  '--visual-sweep': {module:'zone-art-inspection'},
+  '--art-habitats': {module:'art-habitats-inspection',report:'art-habitats'},
+  '--grave-style-before': {module:'activity-cover-inspection'},
+  '--grave-style': {module:'activity-cover-inspection'},
+  '--activity-covers-before': {module:'activity-cover-inspection'},
+  '--activity-covers': {module:'activity-cover-inspection'},
+  '--world-resonance-before': { module:'world-resonance-inspection' },
+  '--world-resonance': { module:'world-resonance-inspection' },
+  '--object-motion': { module:'object-motion-inspection' },
+  '--world-refinements': { module:'world-refinement-inspection', report:'world-refinements' },
+  '--zone-art': { module:'zone-art-inspection' },
+  '--zone-scenes': { module:'zone-scene-inspection', report:'zone-scenes' },
+  '--activity-art': { module:'activity-art-inspection', report:'activity-art' },
+  '--identity': { module:'visual-identity-inspection', report:'visual-identity' },
+  '--rush': { module:'rush-encounter-inspection', report:'stampeding-encounter' },
+  '--sites': { module:'field-encounter-inspection', report:'field-encounters' },
   '--vitals': { module:'vital-hud-inspection', report:'vital-hud' },
   '--world': { module:'world-moment-inspection', report:'world-moments' },
   '--interplay': { module:'effect-interplay-inspection', report:'effect-interplay' },
@@ -159,6 +176,10 @@ async function inspect() {
   const timeout=setTimeout(()=>app.exit(1),120000);
   try {
     await win.loadURL(process.env.DEBUFF_INSPECTION_URL);
+    if (inspection?.inspectBatches) {
+      await inspection.inspectBatches(win,reports,()=>timeout.refresh());
+      return;
+    }
     const result = await win.webContents.executeJavaScript('(()=>{try{return ('+(inspection?.inspect ?? inspectActors)+')()}catch(e){return {error:e.stack}}})()');
     if (result.error) throw new Error(result.error);
     assert.equal(result.fatal,null);

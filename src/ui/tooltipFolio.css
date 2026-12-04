@@ -1,0 +1,44 @@
+/* Bind titled reading cards. Hints and the three resource dials keep their compact geometry. */
+[data-tooltip-frame="folio"] :is(#tooltip,#hotbar-tooltip,.inspection-tooltip):has(.tt-title:not([hidden])) {
+  --tt-rule:color-mix(in srgb,var(--inv-light) 50%,var(--inv-surface));
+  --tt-etch:color-mix(in srgb,var(--inv-light) 25%,transparent);
+  --tt-dark:color-mix(in srgb,var(--inv-surface) 85%,black);
+  isolation:isolate; padding:10px 12px 10px 28px; border:1px solid var(--tt-rule);border-radius:7px 2px 3px 7px;
+  background:linear-gradient(90deg,var(--tt-dark) 0 5px,var(--tt-rule) 5px 6px,var(--inv-raised) 6px 19px,var(--tt-etch) 19px 20px,transparent 20px),
+    linear-gradient(106deg,var(--inv-raised),var(--inv-surface) 47%,var(--tt-dark));
+  box-shadow:inset 0 1px var(--tt-etch),inset -3px 0 var(--tt-etch),0 6px 16px #0009;
+  color:var(--inv-text);font:12px/1.44 var(--inv-reading-font);
+}
+[data-tooltip-frame="folio"] :is(#tooltip,#hotbar-tooltip,.inspection-tooltip):has(.tt-title:not([hidden]))::before {
+  content:"";position:absolute;left:8px;top:8px;bottom:8px;width:9px;pointer-events:none;background:var(--inv-light);
+  mask:var(--inv-tooltip-spine) center top/9px 90px repeat-y;opacity:.83;
+}
+[data-tooltip-frame="folio"] :is(#tooltip,#hotbar-tooltip,.inspection-tooltip) .tt-title {
+  position:relative;text-align:center;padding-block:20px 8px;margin:0 0 6px;color:var(--inv-title);
+  font:600 17px/1.2 var(--inv-heading-font);overflow-wrap:anywhere;
+  background:linear-gradient(90deg,transparent,var(--tt-rule) 25% 75%,transparent) center bottom/100% 1px no-repeat;
+}
+[data-tooltip-frame="folio"] :is(#tooltip,#hotbar-tooltip,.inspection-tooltip) .tt-title::after {
+  content:"";position:absolute;inset:0 0 auto;height:17px;pointer-events:none;background:var(--inv-light);
+  mask:var(--inv-tooltip-crest) center/auto 17px no-repeat;
+}
+:is(#tooltip,#hotbar-tooltip,.inspection-tooltip) .tt-art-name {
+  color:color-mix(in srgb,var(--tt-art-ink) 78%,var(--inv-title));
+}
+:is(#tooltip,.inspection-tooltip) .tt-roll-range {color:var(--inv-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+#tooltip:not([data-show-rolls]) .tt-roll-range {display:none}
+.inspection-tooltip [data-inspect-close] {position:relative;z-index:1}
+:is([data-tooltip-ruling="bands"],[data-tooltip-ruling="lines"]) :is(#tooltip,#hotbar-tooltip,.inspection-tooltip)
+  :is(.tt-mod-row,.tt-preview-row,.inspect-values>div,.skill-reference-values>div,.tt-passive-rows>div) {
+  font-variant-numeric:tabular-nums;padding:3px 5px;box-shadow:inset 0 -1px color-mix(in srgb,var(--inv-light) 21%,transparent);
+}
+[data-tooltip-ruling="bands"] :is(#tooltip,#hotbar-tooltip,.inspection-tooltip)
+  :is(.tt-mod-row,.tt-preview-row,.inspect-values>div,.skill-reference-values>div,.tt-passive-rows>div):nth-child(odd of :is(.tt-mod-row,.tt-preview-row,dl>div)) {
+  background-color:color-mix(in srgb,var(--inv-light) 9%,transparent);
+}
+@media(forced-colors:active) {
+  [data-tooltip-frame="folio"] :is(#tooltip,#hotbar-tooltip,.inspection-tooltip)::before,
+  [data-tooltip-frame="folio"] :is(#tooltip,#hotbar-tooltip,.inspection-tooltip) .tt-title::after {display:none}
+  [data-tooltip-ruling]:not([data-tooltip-ruling="off"]) :is(#tooltip,#hotbar-tooltip,.inspection-tooltip)
+    :is(.tt-mod-row,.tt-preview-row,.inspect-values>div,.skill-reference-values>div,.tt-passive-rows>div) {border-bottom:1px solid CanvasText}
+}

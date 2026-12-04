@@ -78,13 +78,26 @@ export function actorHasMissingFlaskCharges(actor: Actor): boolean {
 }
 
 /** THE THIRST GUARD: prevents accidentally burning a well charge when the
- *  hero is already at full life, full available mana, and capped on all
- *  equipped flask charge banks. */
+ *  hero is already at full life, full available mana, capped on all equipped
+ *  flask charge banks, and free of burning/survival distress. */
 export function actorNeedsWell(actor: Actor): boolean {
   if (actor.dead || actor.downed) return false;
   if (actor.life < actor.maxLife() - 0.5) return true;
   if (actor.mana < actor.availableMaxMana() - 0.5) return true;
-  return actorHasMissingFlaskCharges(actor);
+  if (actorHasMissingFlaskCharges(actor)) return true;
+  if (actor.statuses.some(s => s.id === 'burn' || s.id === 'ignite' || s.id === 'burning' || s.id === 'sunscorched' || s.id === 'heatstroke')) {
+    return true;
+  }
+  if (actor.survival) {
+    if ((actor.survival.get('scorch') ?? 0) >= 1.0) return true;
+    const breath = actor.survival.get('breath');
+    if (breath !== undefined && breath < 10.5) return true;
+    const soul = actor.survival.get('soul');
+    if (soul !== undefined && soul < 8.5) return true;
+    const light = actor.survival.get('light');
+    if (light !== undefined && light < 85) return true;
+  }
+  return false;
 }
 
 /** Replenish slotted flask charge banks by `ceil(cap * flaskCapFrac)` (min 1).

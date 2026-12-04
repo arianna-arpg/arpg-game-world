@@ -1,5 +1,9 @@
-import { instanceDelivery } from '../engine/skills';
-import { SURVIVAL_DISTRESS_TAIL } from '../world/regions';
+import { SHRINES } from "../data/shrines";
+import { ALTARS } from "../data/shrines";
+import { grantedTags, instanceCultivar, instanceDelivery, instanceMods, instanceSyzygy, instanceTelluric, skillContextTags } from '../engine/skills';
+import { cultivarCodeToStage, cultivarCodeToStrain, cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor, cultivarStrainToCode } from '../engine/cultivars';
+import { leydenCodeToElement, leydenElementToCode } from '../engine/leyden';
+import { isDoodadGround, SURVIVAL_DISTRESS_TAIL } from '../world/regions';
 import { SKILL_REFUSAL_SEC, SKILL_SCRAMBLE_SEC, type SkillRefusalStamp, type SlotScrambleStamp } from '../render/vis/skillRefusal';
 import { strikeTimingsOf } from '../engine/strikeTiming';
 import { bodyActionPoseOf } from '../engine/bodyAction';
@@ -26,7 +30,7 @@ import { cosmeticStyle, COSMETIC_PROJECTILES } from '../data/cosmeticStyles';
 import { cosmeticLoadoutFor, cosmeticSummonSkill, cosmeticSkillPaint, sanitizeCosmeticLoadout } from '../meta/cosmetics';
 import { visualMotionId } from '../engine/visualMotion';
 import { angLerp, castPose, corpsePose, deathBurstPose, dropPose, encounterPose, feedingPose, feedingWire, flashPose, flightMotionId, flightPose, orbPose, remnantPose, sampleSurvivors, tetherPose, type FeedingW } from './combatPlayback';
-import { skillFieldVisual, sampleSkillFields, copyFieldImpact, type FieldImpactDetail, type SkillFieldVisual } from '../engine/skillFieldVisual';
+import { skillFieldVisual, copyFieldImpact, type FieldImpactDetail, type SkillFieldVisual, sampleSkillFields } from '../engine/skillFieldVisual';
 import { skillTetherVisual } from '../engine/skillTetherVisual';
 import { cloneLightningTrace, type LightningTrace } from '../engine/lightningVisual';
 import { cloneMovementTrail, type MovementTrail } from '../engine/skillMovementVisual';
@@ -58,7 +62,7 @@ import { replenishingDelivery } from '../engine/replenishment';
 import { Actor, type ActorAdorn, type ActorShape, type Team,
   type CastingState, type ActiveAura, type ConstructState, type LeapState, type WormBody } from '../engine/actor';
 import type { CourseJourney } from '../world/courseStages';
-import type { AnnexSpec, Doodad, DoodadDoor, HollowSpec, PlacedStructure } from '../engine/levelgen';
+import { doodadRuleOf, type AnnexSpec, type Doodad, type DoodadDoor, type HollowSpec, type PlacedStructure } from '../engine/levelgen';
 import { bagBoard } from '../engine/inventory';
 import { containerBoard, containerList, packContainerBoard, type ContainerBoardW } from '../engine/containers';
 import type { HitShape } from '../engine/shapes';
@@ -172,6 +176,8 @@ export interface ActorW {
    *  re-points it at its own pooled shell, then derives the same link list
    *  the host draws — over live positions, so lines track moving bodies. */
   bl?: number;
+  /** THE MOUNT LINK (engine/mounts.ts): host Actor.id of the steed this rider sits on. */
+  mt?: number;
   /** THE WATCH FABRIC's drawn read (engine/watch.ts), host-stamped —
    *  [reach base, arc half-angle (rad, 3dp), rear fraction (3dp),
    *  alerted 0|1, ladder value (3dp)]. DERIVED scalars in the tell wire's
@@ -196,6 +202,10 @@ export interface ActorW {
    *  worn over the body; the client bakes them identically. */
   ep?: PartSpec[];
   rarity?: string;
+  syz?: [number, number];
+  ley?: [number, number, number];
+  /** BESPOKE GLASS CAGE (engine/bespokeUltimates.ts): [hp, maxHp, color] when encased. */
+  gc?: [number, number, string];
   magicPack?: import('../engine/magicPacks').MagicPackState;
   eliteAffixes?: string[];
   eliteGroup?: Actor['eliteGroup'];
@@ -237,7 +247,7 @@ export interface ActorW {
   st?: StatusW[];              // active statuses (pips + screen ailment FX)
   cast?: CastW;                // cast bar + guard arc
   auras?: AuraW[];             // emanating aura fields
-  con?: { kind: string; domeRadius?: number; timer?: number; armingDuration?: number; detonationLeft?: number };
+  con?: { kind: string; domeRadius?: number; timer?: number; armingDuration?: number; detonationLeft?: number; overcharged?: number; cul?: [number, number]; ley?: number };
   fuse?: number;               // armed bomber fuse
   leap?: { timer: number; total: number; vent?: number };  // airborne leap (body swell; `vent` = the vent-ride's column radius — the steam jet draws)
   /** Snake/worm trailing segments. SEGMENT-FABRIC extras ride only when
@@ -246,6 +256,13 @@ export interface ActorW {
    *  `sf` = per-segment flash countdowns. Kit-part looks are NOT shipped —
    *  the client re-resolves them from MONSTERS[defId].worm.looks. */
   worm?: { seg: Vec2W[]; taper: number; ht?: 1; wd?: number; sf?: number[] };
+
+  tone?: import('../engine/stats').DamageType;
+
+  cap?: [string, number];
+
+
+
 }
 
 /** `bk` = THE BANK READ (StatusDef.bank — ActiveStatus.bankFrac, 0..1 at
@@ -289,7 +306,7 @@ export interface ProjW { motionId?: number; auraRadius?: number; tier?: number; 
 /** A tether band, RENDER-ONLY on the client (the host owns the damage ticks). */
 export interface TetherW { motionId?: number; fromSeat?: string; toSeat?: string; ax: number; ay: number; bx: number; by: number; c: string; w: number;
   voice?: string; skillId?: string; age?: number; fade?: number; fromTier?: number; toTier?: number; }
-export interface DropW { motionId?: number; uid?: number; tier?: number; p: Vec2W; bob: number; kind: 'skill' | 'support' | 'gear' | 'vestige' | 'essence' | 'abilityEssence'; color: string; rarity?: string; name?: string; baseId?: string; vid?: string; eid?: string; tid?: number; cnt?: number; }
+export interface DropW { motionId?: number; uid?: number; tier?: number; p: Vec2W; bob: number; born?: number; kind: 'skill' | 'support' | 'gear' | 'vestige' | 'essence' | 'abilityEssence'; color: string; rarity?: string; name?: string; baseId?: string; vid?: string; eid?: string; tid?: number; cnt?: number; }
 /** kind is an ORB_DEFS registry id — the client renders from the registry. */
 export interface OrbW { motionId?: number; p: Vec2W; bob: number; life: number; kind: string; tier?: number; flowTo?: Vec2W; flowTier?: number; flowFromTier?: number; }
 export interface RemnantW { motionId?: number; p: Vec2W; element?: import('../engine/world').RemnantElement; kind?: string; tier: number; bob: number; life: number; }
@@ -353,6 +370,8 @@ export interface SeatW {
    *  client rebuilds its own hero's Actor.survival map from this so the
    *  registry-driven survival bars draw exactly as on the host. */
   survival?: Record<string, number>;
+  /** Per-bar-slot Ultimate or socketed gauge state ([fill, lockLeft]), keyed by skillId when non-zero. */
+  gauges?: Record<string, [number, number]>;
 }
 
 // --- per-seat META wire (Layer 2: the build/progression the client UI reads) ---
@@ -665,6 +684,10 @@ export interface StateSnapshot {
     ci: number; sk: string; st: string; ti: string; sb?: string;
     tn: string; sd: 'ally' | 'enemy'; el: number; ps: number; av?: string;
   };
+  /** BESPOKE ULTIMATE FABRICS (engine/bespokeUltimates.ts) replicated for co-op peers. */
+  temporalAnchors?: { p: Vec2W; tr: number; c: string; rem: number; tot: number; max: number; rec: number }[];
+  gestaltBeams?: { a: Vec2W; b: Vec2W; w: number; c: string; tr: number; l: number; ml: number; m: import('../engine/bespokeUltimates').GestaltConductMode }[];
+  crucibleRims?: { p: Vec2W; r: number; c: string; tr: number; k: import('../engine/bespokeUltimates').DomainLawKind }[];
   deathBursts: DeathBurstW[];
   /** Structure-door states (id → open/broken), present only when any door has
    *  flipped — rides the 20 Hz snapshot so a dropped packet SELF-HEALS on the
@@ -748,6 +771,16 @@ export interface StateSnapshot {
    *  minting ordinary water (transience by construction). Absent while no
    *  front holds — the common case ships zero bytes. */
   dwf?: 1;
+
+  /** Replicated Shrines, Altars, and contested Hold Fixtures for co-op guests. */
+  shrines?: { id: string; p: Vec2W; u?: 1; t?: number }[];
+
+  altars?: { id: string; p: Vec2W; mt?: number; af?: number[]; of?: number; ob?: 1; t?: number }[];
+
+  hf?: { x: number; y: number; k: string; f?: number; tk?: string; st?: 1 | 2 | 3 }[];
+
+
+
 }
 
 /** One drying doodad on the wire: position key, current radius (the derived
@@ -815,6 +848,7 @@ function actorToW(a: Actor, world: World): ActorW {
   // smoothly between moving bodies instead of snapping at 20 Hz, and host
   // and client cannot draw different structures.
   if (a.bondHeld && a.bondFrom && !a.bondFrom.dead) w.bl = a.bondFrom.id;
+  if (a.mountId !== undefined) w.mt = a.mountId;
   // THE WATCH FABRIC (engine/watch.ts): the stamped sense + the ladder,
   // quantized to the wire grid — the client draws the same fan from the
   // same numbers (never the suspicion sources).
@@ -838,6 +872,17 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.look) w.lk = a.look;
   if (a.extraParts?.length) w.ep = a.extraParts;
   if (a.rarity) w.rarity = a.rarity;
+  if (a.tone) w.tone = a.tone;
+  if (a.caparisonSteed) w.cap = [a.caparisonSteed.inst.def.id, Math.round(a.caparisonSteed.bardingShare * 100) / 100];
+  if (a.syzygyNeedle !== 0 || a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality')) {
+    const inTot = a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality');
+    const totCode = inTot ? (a.syzygyTotalityPole === 'lunar' ? -1 : 1) : 0;
+    w.syz = [Math.round(a.syzygyNeedle), totCode];
+  }
+  if (a.leydenCharges > 0 || (a.leydenWardCatchRadius > 0 && a.buffs.has('spell_sponge_ward'))) {
+    const wardR = a.buffs.has('spell_sponge_ward') ? Math.round(a.leydenWardCatchRadius) : 0;
+    w.ley = [a.leydenCharges, leydenElementToCode(a.leydenElement), wardR];
+  }
   if (a.magicPack) w.magicPack = { ...a.magicPack, runtime: undefined };
   if (a.eliteAffixes?.length) w.eliteAffixes = [...a.eliteAffixes];
   if (a.eliteGroup) w.eliteGroup = { ...a.eliteGroup };
@@ -851,6 +896,9 @@ function actorToW(a: Actor, world: World): ActorW {
   }
   if (a.slotScramble && world.time - a.slotScramble.at < SKILL_SCRAMBLE_SEC) {
     w.slotScramble = { ...a.slotScramble };
+  }
+  if (a.lastGaspAt) for (const [resource, at] of Object.entries(a.lastGaspAt)) {
+    if (world.time - at < SURVIVAL_DISTRESS_TAIL) (w.lastGaspAt ??= {})[resource] = at;
   }
   const armedCues = armedStatusCues(a);
   if (armedCues.length) w.armedCues = armedCues.map(cue => ({ ...cue }));
@@ -920,6 +968,9 @@ function actorToW(a: Actor, world: World): ActorW {
     }
   }
   if (a.absorbTotal > 0) w.ab = Math.round(a.absorbTotal);
+  if (a.glassCage && a.glassCage.hp > 0) {
+    w.gc = [Math.round(a.glassCage.hp), Math.round(a.glassCage.maxHp), a.glassCage.color];
+  }
   if (a.statuses.length) {
     w.st = a.statuses.map(s => ({
       rem: s.remaining, ruptureFuse: s.ruptureFuse, statusDuration: s.statusDuration ?? s.total, id: s.id, stacks: s.stacks, visual: s.visual,
@@ -953,6 +1004,7 @@ function actorToW(a: Actor, world: World): ActorW {
     cw.guardReleaseCue = guardReleaseCue(a, world.time);
     if (a.isChanneling()) cw.poiseCap = a.maxPoise();
     cw.castingCompletion = castingCompletion(a);
+    if (a.isChanneling()) cw.poiseCap = a.maxPoise();
     cw.castingCue = castingCueOf(a);
     cw.focusBroken = cs.focusBroken;
     if (cs.mode === 'guard' && cs.inst.def.guard) cw.guardArc = guardArcRadians(a) * 180 / Math.PI;
@@ -961,15 +1013,75 @@ function actorToW(a: Actor, world: World): ActorW {
     if (cs.bashArmAt !== undefined) cw.bashArmAt = cs.bashArmAt;
     w.cast = cw;
   }
-  if (a.activeAuras.size) {
-    w.auras = [...a.activeAuras.values()].map(au => ({ skillId: au.inst.def.id,
+  if (a.activeAuras.size || (a.construct?.terrellaPole && a.summonInst) || (a.construct?.armillaryPole && a.summonInst) || (a.construct?.cultivarStage !== undefined && a.summonInst) || (a.construct?.leydenCatchRadius !== undefined && a.summonInst) || (a.ferricHalo && a.ferricHalo.until > world.time)) {
+    const auraRows: AuraW[] = [...a.activeAuras.values()].map(au => ({ skillId: au.inst.def.id,
       c: cosmeticSkillPaint(world, a, au.inst.def.id).color ?? au.inst.def.color, r: au.radius, sh: au.shape }));
+    if (a.construct?.terrellaPole && a.summonInst && a.owner) {
+      const tSpec = instanceTelluric(a.summonInst);
+      if (tSpec?.kind === 'terrella') {
+        const tTags = skillContextTags(a.summonInst.def, grantedTags(a.summonInst));
+        const tExtra = instanceMods(a.summonInst);
+        const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', tTags, tExtra));
+        const rangeStat = Math.max(0.25, a.owner.sheet.get('telluricRange', tTags, tExtra));
+        const shape = a.owner.sheet.get('aoeShape', tTags, tExtra);
+        const r = (tSpec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
+        const c = a.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
+        auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
+      }
+    }
+    if (a.construct?.armillaryPole && a.summonInst && a.owner) {
+      const oSpec = instanceSyzygy(a.summonInst);
+      if (oSpec?.kind === 'orrery') {
+        const oTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
+        const oExtra = instanceMods(a.summonInst);
+        const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', oTags, oExtra));
+        const shape = a.owner.sheet.get('aoeShape', oTags, oExtra);
+        const r = (oSpec.orreryRadius ?? 140) * aoeScale;
+        const c = a.construct.armillaryPole === 'solar' ? '#ffd278' : '#9ec8ff';
+        auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
+      }
+    }
+    if (a.construct?.cultivarStage !== undefined && a.summonInst && a.owner) {
+      const cSpec = instanceCultivar(a.summonInst);
+      if (cSpec) {
+        const cTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
+        const cExtra = instanceMods(a.summonInst);
+        const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', cTags, cExtra));
+        const canopyRad = Math.max(0.35, a.owner.sheet.get('canopyRadius', cTags, cExtra));
+        const shape = a.owner.sheet.get('aoeShape', cTags, cExtra);
+        const r = (cSpec.canopyBaseRadius ?? 136) * cultivarRadiusMult(a.construct.cultivarStage, canopyRad) * aoeScale;
+        const c = cultivarStrainColor(a.construct.cultivarStrain ?? 'untamed', a.color);
+        auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
+      }
+    }
+    if (a.ferricHalo && a.ferricHalo.until > world.time) {
+      const hInst = a.ferricHalo.inst;
+      const hTags = skillContextTags(hInst.def, grantedTags(hInst));
+      const hExtra = instanceMods(hInst);
+      const aoeScale = Math.max(0.25, a.sheet.get('aoeRadius', hTags, hExtra));
+      const r = a.ferricHalo.radius * aoeScale;
+      const c = cosmeticSkillPaint(world, a, hInst.def.id).color ?? hInst.def.color;
+      auraRows.push({ skillId: hInst.def.id, c, r, sh: 0 });
+    }
+    if (auraRows.length) w.auras = auraRows;
   }
   if (a.construct) {
     w.con = { kind: a.construct.kind, domeRadius: a.construct.domeRadius };
     if (a.construct.kind === 'trap' || a.construct.kind === 'mine') {
       w.con.timer = a.construct.timer; w.con.armingDuration = a.construct.armingDuration;
       w.con.detonationLeft = a.construct.detonationLeft;
+    }
+    if ((a.construct.armatureOverchargeUntil ?? 0) > world.time) {
+      w.con.overcharged = Math.round((a.construct.armatureOverchargeUntil! - world.time) * 100) / 100;
+    }
+    if (a.construct.cultivarStage !== undefined) {
+      w.con.cul = [
+        cultivarStageToCode(a.construct.cultivarStage),
+        cultivarStrainToCode(a.construct.cultivarStrain ?? 'untamed'),
+      ];
+    }
+    if (a.construct.leydenCatchRadius !== undefined) {
+      w.con.ley = Math.round(a.construct.leydenCatchRadius);
     }
   }
   if (a.fuse !== undefined) w.fuse = a.fuse;
@@ -1070,7 +1182,9 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     }),
     townPortalViews: world.townPortalViews(),
     drops: world.drops.map(d => ({ motionId: visualMotionId(d), uid: d.item.kind === 'gear' ? d.item.item.uid : undefined, tier: d.tier ?? world.spoilStoryAt(d.pos),
-      p: v2(d.pos), bob: d.bob, kind: d.item.kind,
+      p: v2(d.pos), bob: d.bob,
+      born: d.bornAt !== undefined ? (Number.isFinite(d.bornAt) ? Math.round(d.bornAt * 100) / 100 : -1e9) : undefined,
+      kind: d.item.kind,
       color: d.item.kind === 'support' ? d.item.gem.def.color
         : d.item.kind === 'gear' ? ITEM_RARITIES[d.item.item.rarity].color
         : d.item.kind === 'vestige' ? (VESTIGES[d.item.id]?.color ?? '#b06bd4')
@@ -1086,7 +1200,9 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
       vid: d.item.kind === 'vestige' ? d.item.id : undefined,
       eid: d.item.kind === 'essence' ? d.item.essence : undefined,
       tid: d.item.kind === 'abilityEssence' ? d.item.tier : undefined,
-      cnt: d.item.kind === 'essence' || d.item.kind === 'abilityEssence' ? d.item.count : undefined,
+      cnt: d.item.kind === 'essence' || d.item.kind === 'abilityEssence' || d.item.kind === 'vestige'
+        ? (d.item.count > 1 ? d.item.count : undefined)
+        : d.item.kind === 'gear' && (d.item.item.mem?.length ?? 0) > 1 ? d.item.item.mem!.length : undefined,
     })),
     orbs: world.orbs.map(o => ({ motionId: visualMotionId(o), p: v2(o.pos), bob: o.bob, life: o.life, kind: o.kind, tier: o.tier ?? world.spoilStoryAt(o.pos),
       flowFromTier: o.flowFromTier,
@@ -1124,6 +1240,25 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
         ps: world.eyecatch.paneSec, av: world.eyecatch.avatarDefId,
       }
       : undefined,
+    temporalAnchors: world.temporalAnchors.length
+      ? world.temporalAnchors.map(a => ({
+        p: v2(a.pos), tr: a.tier, c: a.color,
+        rem: Math.round(a.remaining * 100) / 100, tot: Math.round(a.totalDuration * 100) / 100,
+        max: a.maxCasts, rec: a.recordedCount ?? a.recorded.length,
+      }))
+      : undefined,
+    gestaltBeams: world.gestaltBeams.length
+      ? world.gestaltBeams.map(b => ({
+        a: v2(b.a), b: v2(b.b), w: Math.round(b.width * 10) / 10, c: b.color, tr: b.tier,
+        l: Math.round(b.life * 100) / 100, ml: Math.round(b.maxLife * 100) / 100, m: b.mode,
+      }))
+      : undefined,
+    crucibleRims: (() => {
+      const rims = world.zones
+        .filter(z => !!z.domain?.law && z.exploded && z.linger > 0 && z.delay <= 0)
+        .map(z => ({ p: v2(z.pos), r: Math.round(z.radius), c: z.color, tr: z.tier ?? z.caster.tier, k: z.domain!.law!.kind }));
+      return rims.length ? rims : undefined;
+    })(),
     deathBursts: world.deathBurstsView().map(b => ({
       p: v2(b.pos), ph: (b.phase === 'gather' ? 0 : 1) as 0 | 1, r: b.radius, c: b.color,
       motionId: visualMotionId(b), stuck: b.stuck || undefined,
@@ -1157,6 +1292,23 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     fell: fellOf(world),
     ev: evapOf(world),
     cn: curioNetOf(world),
+    shrines: world.shrines.length
+      ? world.shrines.map(s => ({ id: s.def.id, p: v2(s.pos), ...(s.used ? { u: 1 as const } : {}), ...(s.tier ? { t: s.tier } : {}) }))
+      : undefined,
+    altars: world.altars.length
+      ? world.altars.map(al => {
+        const of = world.offeringFracOf(al);
+        return {
+          id: al.def.id, p: v2(al.pos),
+          ...(al.mendTimer !== undefined ? { mt: Math.round(al.mendTimer * 100) / 100 } : {}),
+          ...(al.affected.size ? { af: [...al.affected] } : {}),
+          ...(of !== undefined ? { of: Math.round(of * 1000) / 1000 } : {}),
+          ...(al.objective ? { ob: 1 as const } : {}),
+          ...(al.tier ? { t: al.tier } : {}),
+        };
+      })
+      : undefined,
+    hf: world.holdFixturesNetView(),
     dwf: world.frostHeld() ? 1 : undefined,
   };
 }
@@ -1171,6 +1323,7 @@ export interface CurioNetDoodadW {
   t?: number;
   /** Active dwell invitation & progress [frac, transitKind] for co-op guests. */
   dw?: [number, string];
+  litter?: Doodad['litterLook'];
 }
 
 function curioNetDwellOf(world: World): Map<Doodad, [number, string]> | undefined {
@@ -1203,6 +1356,10 @@ function curioNetDwellOf(world: World): Map<Doodad, [number, string]> | undefine
       set(fc.doodad, fc.dwell / CURIO_CFG.fallen.dwellSec, 'curio:fallen_adventurer');
     } else if (fc.kind === 'smuggler_camp' && fc.smuggler && (fc.smuggler.state === 'ready' || fc.smuggler.state === 'disarmed')) {
       set(fc.doodad, fc.dwell / CURIO_CFG.smuggler.dwellSec, 'curio:smuggler_camp');
+    } else if (fc.kind === 'scrying_pool' && fc.scrying?.state === 'ready') {
+      set(fc.doodad, fc.dwell / CURIO_CFG.scrying.dwellSec, 'curio:scrying_pool');
+    } else if (fc.kind === 'wild_font_shard' && fc.fontShard && fc.memoState < 2) {
+      set(fc.doodad, fc.dwell / CURIO_CFG.fontShard.dwellSec, 'curio:wild_font_shard');
     }
   }
   return map;
@@ -1220,6 +1377,7 @@ function curioNetOf(world: World): CurioNetDoodadW[] | undefined {
       y: Math.round(d.pos.y),
       r: Math.round(d.radius * 10) / 10,
       k: d.kind,
+      ...(d.litterLook ? {litter:d.litterLook} : {}),
       ...(d.rot !== undefined ? { rot: Math.round(d.rot * 100) / 100 } : {}),
       ...(d.tier ? { t: d.tier } : {}),
       ...(dw ? { dw } : {}),
@@ -1336,6 +1494,13 @@ function seatW(s: Seat, world: World): SeatW {
   const a = s.actor;
   const seq = world.lastInputSeq.get(s.id);
   const surv = survivalOf(a);
+  let gauges: Record<string, [number, number]> | undefined;
+  for (const inst of a.skills) {
+    if (!inst || !a.gaugeSpecOf(inst)) continue;
+    const fill = Math.round((inst.state?.gauge ?? 0) * 100) / 100;
+    const lock = Math.round(Math.max(0, inst.state?.gaugeLock ?? 0) * 100) / 100;
+    if (fill > 0 || lock > 0) (gauges ??= {})[inst.def.id] = [fill, lock];
+  }
   return {
     astrolabe: s.merc ? undefined : world.starAstrolabeUnlocked(s) && (world.starAstrolabeRefusal(s) ?? true),
     pos: v2(a.pos),
@@ -1352,6 +1517,7 @@ function seatW(s: Seat, world: World): SeatW {
     ...(world.movementLocked(a) ? { rooted: true } : {}),
     ...(a.sheet.get('traction') < 0.999 ? { slippery: true } : {}),
     ...(surv ? { survival: surv } : {}),
+    ...(gauges ? { gauges } : {}),
   };
 }
 
@@ -1397,30 +1563,48 @@ function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | u
     listed.add(row.i);
     let d = led.byId.get(row.i);
     if (!d) {
+      const colonIdx = row.i.indexOf(':');
+      const regionPrefix = colonIdx > 0 ? row.i.slice(0, colonIdx) : undefined;
+      const regionDef = regionPrefix ? world.zoneMap[regionPrefix] : undefined;
       d = {
         pos: { x: row.x, y: row.y },
         radius: row.r,
         kind: row.k as Doodad['kind'],
         curioNetId: row.i,
+        litterLook: row.litter,
+        ...(regionDef ? { regionId: regionDef.id, regionTheme: regionDef.theme } : {}),
         ...(row.rot !== undefined ? { rot: row.rot } : {}),
         ...(row.t !== undefined ? { tier: row.t } : {}),
         ...(row.dw ? { curioNetDwell: { frac: row.dw[0], kind: row.dw[1] } } : {}),
       };
       world.doodads.push(d);
       led.byId.set(row.i, d);
-      terrainChanged = true;
+      const addedRule = doodadRuleOf(d.kind);
+      if (isDoodadGround(d.kind) || addedRule.spans) terrainChanged = true;
+      else world.markDoodadsChanged(d);
     } else {
       const shapeMoved = d.kind !== row.k || d.radius !== row.r;
+      const surfaceChanged = d.litterLook?.color !== row.litter?.color
+        || d.litterLook?.shape !== row.litter?.shape || (d.tier ?? 0) !== (row.t ?? 0);
+      d.litterLook = row.litter;
+      d.tier = row.t;
       const posMoved = d.pos.x !== row.x || d.pos.y !== row.y;
       const rotMoved = d.rot !== row.rot;
       d.rot = row.rot;
-      if (shapeMoved || posMoved || rotMoved) {
+      if (shapeMoved || posMoved || rotMoved || surfaceChanged) {
+        const oldKind = d.kind;
+        if (oldKind !== row.k) world.markDoodadsChanged(d);
         d.kind = row.k as Doodad['kind'];
         d.radius = row.r;
         d.pos.x = row.x;
         d.pos.y = row.y;
-        if (shapeMoved) terrainChanged = true;
-        else world.markDoodadsChanged(d);
+        // Client terrain caches hold references. Only a change in list membership needs a rebuild.
+        if (oldKind !== d.kind && (isDoodadGround(oldKind) !== isDoodadGround(d.kind)
+          || !!doodadRuleOf(oldKind).spans !== !!doodadRuleOf(d.kind).spans)) {
+          terrainChanged = true;
+        } else {
+          world.markDoodadsChanged(d);
+        }
       }
       d.curioNetDwell = row.dw ? { frac: row.dw[0], kind: row.dw[1] } : undefined;
     }
@@ -1431,7 +1615,9 @@ function applyNetCurioDoodads(world: World, rows: readonly CurioNetDoodadW[] | u
     const di = world.doodads.indexOf(d);
     if (di !== -1) {
       world.doodads.splice(di, 1);
-      terrainChanged = true;
+      const removedRule = doodadRuleOf(d.kind);
+      if (isDoodadGround(d.kind) || removedRule.spans) terrainChanged = true;
+      else world.markDoodadsChanged(d);
     }
   }
   if (terrainChanged) {
@@ -1566,6 +1752,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     // pieces shrink and retire exactly where (and as fast as) the host's do.
     applyNetEvap(world, snap.ev);
     applyNetCurioDoodads(world, snap.cn);
+    world.applyNetHoldFixtures(snap.hf);
     // THE ENTRY FREEZE's mid-visit wire — same guard: while the host's front
     // holds this zone (dwf), run the SAME registry swap the host ran over our
     // own replicated doodads, so a guest standing in a zone the marching
@@ -1683,6 +1870,27 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       }
     }
     a.rarity = aw.rarity as Actor['rarity'];
+    a.tone = aw.tone;
+    a.caparisonSteed = aw.cap && SKILLS[aw.cap[0]]
+      ? { inst: makeSkillInstance(SKILLS[aw.cap[0]], 1), bardingShare: aw.cap[1], jawAt: -999, trampleHits: new Map(), extraSeats: 0 }
+      : undefined;
+    if (aw.syz) {
+      a.syzygyNeedle = aw.syz[0];
+      a.syzygyTotalityUntil = aw.syz[1] !== 0 ? world.time + 1.0 : 0;
+      a.syzygyTotalityPole = aw.syz[1] < 0 ? 'lunar' : aw.syz[1] > 0 ? 'solar' : undefined;
+    } else {
+      a.syzygyNeedle = 0;
+      a.syzygyTotalityUntil = 0;
+      a.syzygyTotalityPole = undefined;
+    }
+    if (aw.ley) {
+      a.leydenCharges = aw.ley[0];
+      a.leydenElement = leydenCodeToElement(aw.ley[1]);
+      a.leydenWardCatchRadius = aw.ley[2];
+    } else {
+      a.leydenCharges = 0;
+      a.leydenWardCatchRadius = 0;
+    }
     a.magicPack = aw.magicPack ? { ...aw.magicPack } : undefined;
     a.eliteAffixes = aw.eliteAffixes ? [...aw.eliteAffixes] : undefined;
     a.eliteGroup = aw.eliteGroup ? { ...aw.eliteGroup } : undefined;
@@ -1693,6 +1901,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.lastGaspAt = aw.lastGaspAt ? { ...aw.lastGaspAt } : undefined;
     a.skillRefusal = aw.skillRefusal ? { ...aw.skillRefusal } : undefined;
     a.slotScramble = aw.slotScramble ? { ...aw.slotScramble } : undefined;
+    a.lastGaspAt = aw.lastGaspAt ? { ...aw.lastGaspAt } : undefined;
     a.armedCues = aw.armedCues?.map(cue => ({ ...cue }));
     a.reactiveCue = aw.reactiveCue ? { ...aw.reactiveCue, volatile: aw.reactiveCue.volatile ? { ...aw.reactiveCue.volatile } : undefined } : undefined;
     a.poolCues = aw.poolCues?.map(row => ({ ...row })) ?? [];
@@ -1764,7 +1973,18 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     if (aw.auras) aw.auras.forEach((au, i) => a!.activeAuras.set('a' + i, ({ inst: { def: { id: au.skillId ?? '', color: au.c } }, layoutSeed: aw.id, radius: au.r, shape: au.sh } as unknown as ActiveAura)));
     a.construct = aw.con ? ({ kind: aw.con.kind, domeRadius: aw.con.domeRadius,
       timer: aw.con.timer ?? 0, armingDuration: aw.con.armingDuration,
-      detonationLeft: aw.con.detonationLeft } as unknown as ConstructState) : undefined;
+      detonationLeft: aw.con.detonationLeft,
+      armatureOverchargeUntil: aw.con.overcharged ? world.time + aw.con.overcharged : undefined,
+      cultivarStage: aw.con.cul ? cultivarCodeToStage(aw.con.cul[0]) : undefined,
+      cultivarStrain: aw.con.cul ? cultivarCodeToStrain(aw.con.cul[1]) : undefined,
+      leydenCatchRadius: aw.con.ley } as unknown as ConstructState) : undefined;
+    a.glassCage = aw.gc
+      ? {
+        hp: aw.gc[0], maxHp: aw.gc[1], color: aw.gc[2],
+        remaining: 1, duration: 1, burstMult: 0, radius: 0,
+        damageType: 'cold', applierId: -1,
+      }
+      : undefined;
     a.fuse = aw.fuse;
     a.leap = aw.leap
       ? ({ timer: aw.leap.timer, total: aw.leap.total,
@@ -1807,18 +2027,49 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
   // flickers. Resolution goes through the same POOL the snapshot keys on, so
   // the client's own Actor.id (pooled and local) never enters it. Absent
   // `bl` CLEARS the pair: a pooled shell must never wear a stale court.
+  for (let i = 0; i < actors.length; i++) actors[i].riderIds = undefined;
   for (let i = 0; i < snap.actors.length; i++) {
     const aw = snap.actors[i];
     const a = actors[i];
     const held = aw.bl !== undefined;
     a.bondHeld = held;
     a.bondFrom = held ? POOL.get(aw.bl!) : undefined;
+    const steed = aw.mt !== undefined ? POOL.get(aw.mt) : undefined;
+    const prevMount = a.mountId;
+    a.mountId = steed?.id;
+    if (steed) (steed.riderIds ??= []).push(a.id);
+    if (a.mountId !== prevMount) a.refreshConditions();
     a.magicPackFrom = aw.magicPackFrom !== undefined ? POOL.get(aw.magicPackFrom) : undefined;
     a.wardCueSources = aw.wardCue?.sources.map(id => POOL.get(id)).filter((x): x is Actor => !!x);
     // companionCue endpoints follow the client's interpolated actors, not host IDs.
     if (a.companionCues) for (const link of a.companionCues.links) link.to.id = POOL.get(link.to.id)?.id ?? -1;
   }
   world.actors = actors;
+  if (!world.appliedZoneId || snap.zoneId === world.appliedZoneId) {
+    world.shrines = (snap.shrines ?? []).flatMap(sw => {
+      const def = SHRINES.find(s => s.id === sw.id);
+      return def ? [{ pos: { x: sw.p[0], y: sw.p[1] }, def, used: sw.u === 1, tier: sw.t }] : [];
+    });
+    world.altars = (snap.altars ?? []).flatMap(alw => {
+      const def = ALTARS.find(x => x.id === alw.id);
+      if (!def) return [];
+      const affected = new Set<number>();
+      for (const hid of alw.af ?? []) {
+        const mapped = POOL.get(hid);
+        if (mapped) affected.add(mapped.id);
+      }
+      return [{
+        pos: { x: alw.p[0], y: alw.p[1] },
+        def,
+        affected,
+        mendTimer: alw.mt,
+        offeringFrac: alw.of,
+        objective: alw.ob === 1 ? true : undefined,
+        tier: alw.t,
+        netClient: true,
+      }];
+    });
+  }
   world.emergences = (snap.recoveryCues ?? []).flatMap(row => {
     const actor = POOL.get(row.actorId);
     return actor && actors.includes(actor) ? [{ ...cloneRecoveryCue(row), actorId: actor.id, held: false }] : [];
@@ -1864,15 +2115,16 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       arming: b.arm === 1, t: b.t, coalesce: b.co, trail: b.trail.map(tp => ({ x: tp[0], y: tp[1] })),
       team: b.tm, impactFx: b.impactFx, tier: b.tier, stuck: !!b.stuck,
     })) as unknown as World['deathBursts'];
-    world.drops = sampleSurvivors(snap.drops, previous?.drops, alpha, dropPose).map(d => ({ tier: d.tier ?? 0,
-      pos: { x: d.p[0], y: d.p[1] }, bob: d.bob,
+    world.drops = sampleSurvivors(snap.drops, previous?.drops, alpha, dropPose).map(d => ({ id: d.motionId, tier: d.tier ?? 0,
+      pos: { x: d.p[0], y: d.p[1] }, bob: d.bob, bornAt: d.born,
       item: d.kind === 'support'
         ? { kind: 'support', gem: { def: { color: d.color, name: d.name ?? '?' }, level: 1 } }
         : d.kind === 'gear'
           // Render-shell gear: base identity resolves the shared inventory glyph.
-          ? { kind: 'gear', item: { uid: d.uid, name: d.name ?? '?', rarity: (d.rarity ?? 'common'), baseId: d.baseId ?? '' } }
+          ? { kind: 'gear', item: { uid: d.uid, name: d.name ?? '?', rarity: (d.rarity ?? 'common'), baseId: d.baseId ?? '',
+            ...(d.cnt && d.cnt > 1 ? { mem: { length: Math.min(9999, d.cnt) } } : {}) } }
           : d.kind === 'vestige'
-            ? { kind: 'vestige', id: d.vid ?? '', count: 1 }
+            ? { kind: 'vestige', id: d.vid ?? '', count: d.cnt ?? 1 }
             : d.kind === 'essence'
               ? { kind: 'essence', essence: d.eid ?? 'coarse', count: d.cnt ?? 1 }
               : d.kind === 'abilityEssence'
@@ -1904,6 +2156,34 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     t0: world.timeflow.age - snap.ec.el, paneSec: snap.ec.ps,
     avatarDefId: snap.ec.av,
   } : null;
+  world.temporalAnchors = currentRoom
+    ? (snap.temporalAnchors ?? []).map(a => ({
+      casterId: -1, pos: { x: a.p[0], y: a.p[1] }, tier: a.tr, color: a.c,
+      remaining: a.rem, totalDuration: a.tot, maxCasts: a.max, replayScale: 1,
+      snapBack: false, rewindResources: false, snapLife: 0, snapMana: 0, snapEs: 0,
+      recorded: [], recordedCount: a.rec,
+    })) as unknown as World['temporalAnchors']
+    : [];
+  world.gestaltBeams = currentRoom
+    ? (snap.gestaltBeams ?? []).map(b => ({
+      a: { x: b.a[0], y: b.a[1] }, b: { x: b.b[0], y: b.b[1] },
+      width: b.w, color: b.c, tier: b.tr, life: b.l, maxLife: b.ml, mode: b.m,
+    }))
+    : [];
+  world.remoteCrucibleRims = currentRoom && snap.crucibleRims
+    ? snap.crucibleRims.map(r => ({
+      pos: { x: r.p[0], y: r.p[1] }, radius: r.r, color: r.c, tier: r.tr, kind: r.k,
+    }))
+    : undefined;
+  // Render-only telegraph: the client draws these but never advances them (no updateDeathBursts
+  // runs client-side). Only the fields drawDeathBursts touches are carried; sim fields are inert.
+  // `team` rides tm (THE SPARED RING's read): absent on an old host's wire it stays undefined,
+  // which compares unequal to every hero team — the full-strength fallback by construction.
+  world.deathBursts = (snap.deathBursts ?? []).map(b => ({
+    pos: { x: b.p[0], y: b.p[1] }, phase: b.ph === 0 ? 'gather' : 'orb', radius: b.r, color: b.c,
+    arming: b.arm === 1, t: b.t, coalesce: b.co, trail: b.trail.map(tp => ({ x: tp[0], y: tp[1] })),
+    team: b.tm, impactFx: b.impactFx, tier: b.tier,
+  })) as unknown as World['deathBursts'];
   // Mirror the host's authoritative vendor stock so the smith panel renders the
   // real wares and a buyVendor index resolves against the SAME list host-side.
   if (snap.vendor) {
@@ -1971,6 +2251,13 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       p.lifeSealAt = pools.lifeSealAt; p.esRecharging = pools.esRecharging ?? false;
     }
     p.dead = me.dead; p.downed = me.downed;
+    for (const inst of p.skills) {
+      if (!inst || !p.gaugeSpecOf(inst)) continue;
+      const row = me.gauges?.[inst.def.id];
+      const st = (inst.state ??= {});
+      st.gauge = row ? row[0] : 0;
+      st.gaugeLock = row && row[1] > 0 ? row[1] : undefined;
+    }
     // Environmental-survival meters: rebuild the own hero's map from the wire
     // so the registry-driven HUD bars (breath, light) draw exactly as on the
     // host. Absent on the wire = every meter full = no map (bars hidden).
@@ -2149,6 +2436,9 @@ export function applyZone(world: World, msg: ZoneMsg): void {
   if (!sameSeamlessSurface) {
     world.remoteSkillTethers = [];
     world.remoteSkillFields = []; // discard the previous room's telegraphs immediately
+    world.temporalAnchors = [];
+    world.gestaltBeams = [];
+    world.remoteCrucibleRims = undefined;
   }
   world.syncClientSurfaceEpoch(msg.arena.boundless ? msg.surfaceEpoch : undefined);
   world.arena.w = msg.arena.w; world.arena.h = msg.arena.h; world.arena.shape = msg.arena.shape;

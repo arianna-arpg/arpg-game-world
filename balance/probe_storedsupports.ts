@@ -77,4 +77,48 @@ try {
  assert.ok(w.unsocketBagSkill(item.uid,2));assert.equal(p.sockets[2],null);
  assert.equal(storedSupportsHtml(m.items,null),'','empty stored skills add no clutter');
  console.log('PASS full-bag atomic refusal, shared hot/near-foe gates and calm retry');
+
+ // The released bag cell fits the first stone. A second stone must land by the owning hero.
+ const art = makeSkillGem(SKILLS.firebolt, 4, 'rare');
+ art.sockets[0] = { def: SUPPORTS.splitting, level: 2 };
+ art.sockets[2] = { def: SUPPORTS.arcing, level: 3, locked: true, rolled: { shape: 'etched' } };
+ const wrapped = w.grantSkillGemItem(peer, art)!;
+ while (freeCellCount(peer.meta.items) > 0) {
+   assert.ok(w.grantSupportGemItem(peer, { def: SUPPORTS.splitting, level: 1 }));
+ }
+ const cell = [wrapped.x, wrapped.y], drops = w.drops.length;
+ const hostBag = canonical(m.items), wallet = canonical(peer.meta.essences);
+ const discard = { t: 'destroyItem', uid: wrapped.uid } as const;
+ w.applyAction(seat, discard);
+ wrapped.locked = true;
+ w.applyAction(peer, discard);
+ assert.ok(peer.meta.items.includes(wrapped));
+ assert.equal(w.drops.length, drops);
+ delete wrapped.locked;
+ const savedSocket = skillGemPayloadOf(wrapped)!.sockets[2]!;
+ savedSocket.supportId = 'retired-inscription';
+ assert.equal(w.canDestroyBagItem(peer, wrapped.uid), false);
+ const beforeRefusal = canonical(peer.meta.items);
+ w.applyAction(peer, discard);
+ assert.equal(canonical(peer.meta.items), beforeRefusal);
+ assert.equal(w.drops.length, drops);
+ savedSocket.supportId = 'arcing';
+ w.applyAction(peer, discard);
+ w.applyAction(peer, discard);
+ assert.ok(!peer.meta.items.includes(wrapped));
+ assert.equal(canonical(m.items), hostBag);
+ assert.equal(canonical(peer.meta.essences), wallet);
+ const returned = peer.meta.items.filter(i => i.gem?.kind === 'support' && i.gem.level === 2 && i.gem.supportId === 'splitting');
+ assert.equal(returned.length, 1);
+ assert.deepEqual([returned[0].x, returned[0].y], cell);
+ assert.equal(w.drops.length, drops + 1);
+ const overflow = w.drops[drops];
+ assert.equal(overflow.tier, peer.actor.tier);
+ assert.ok(Math.hypot(overflow.pos.x - peer.actor.pos.x, overflow.pos.y - peer.actor.pos.y) < 24);
+ assert.ok(overflow.item.kind === 'support');
+ assert.equal(overflow.item.gem.def.id, 'arcing');
+ assert.equal(overflow.item.gem.level, 3);
+ assert.ok(overflow.item.gem.locked);
+ assert.deepEqual(overflow.item.gem.rolled, { shape: 'etched' });
+ console.log('PASS deleting a stored Art refunds each Inscription once to the owner, including locked and rolled overflow');
 } finally {restore();}

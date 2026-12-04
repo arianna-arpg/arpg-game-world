@@ -344,17 +344,17 @@ const dustSheet: GroupPainter = (env, group, def) => {
 };
 
 /** A CANDELABRA — a branched stand, three stems, wax run down the arms.
- *  The flame itself is the light layer's; the paint keeps the warm tips. */
+ *  The baked wicks seat the live flame attachments. */
 const candelabra: GroupPainter = (env, group, def) => {
   const p = (def.params ?? {}) as { metal?: ColorSpec; wax?: ColorSpec; flame?: ColorSpec };
   const { ctx, theme } = env;
   const metal = resolveColor(p.metal, theme, '#6a5a30');
   const wax = resolveColor(p.wax, theme, '#d8d0b8');
-  const flame = resolveColor(p.flame, theme, '#ffc860');
   for (const o of group) {
     const r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
+    ctx.rotate(o.rot ?? 0);
     // Base foot.
     ctx.fillStyle = shade(metal, -0.2);
     ctx.beginPath();
@@ -375,10 +375,12 @@ const candelabra: GroupPainter = (env, group, def) => {
       ctx.beginPath();
       ctx.arc(x, y, r * 0.14, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = withAlpha(flame, 0.95);
-      ctx.beginPath();
-      ctx.arc(x, y, r * 0.06, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = metal;
+      ctx.fillRect(x-r*.024, y-r*.06, r*.048, r*.07);
+      if (!def.surfaceMotion) {
+        ctx.fillStyle = resolveColor(p.flame, theme, '#ffc860');
+        ctx.beginPath(); ctx.arc(x,y,r*.06,0,Math.PI*2); ctx.fill();
+      }
     }
     ctx.restore();
   }

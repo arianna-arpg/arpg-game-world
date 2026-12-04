@@ -1,6 +1,6 @@
 import { formatModLine, type ModLineDef } from '../engine/items';
 import type { SkillDef, SupportDef } from '../engine/skills';
-import { resolveVein, type SupportRolled } from '../engine/supportbase';
+import { resolveVein, supportBaseActive, type SupportRolled } from '../engine/supportbase';
 import type { Modifier } from '../engine/stats';
 import { SEATED_CAT_BY_STAT } from '../data/sheet';
 import { mechanicAliases, mechanicTitle, mechanicTopic, modifierLineTopic, modifierSubjectName, modifierTopics, skillGrowth } from '../meta/mechanics';
@@ -281,6 +281,11 @@ function lineAuxTopics(line: Pick<ModLineDef, 'gauge' | 'when' | 'unless'>): str
   return out;
 }
 
+export function inspectedItemModifier(value: string, line?: Pick<ModLineDef,'stat' | 'fromStat'>, range?: string): string {
+  const text = itemModifierText(value, line);
+  return range ? text + '<small class="tt-roll-range"> (' + esc(range) + ')</small>' : text;
+}
+
 /** Keep authored wording inspectable even when it paraphrases the stat's display name. */
 export function itemModifierText(value: string, line?: Pick<ModLineDef,'stat' | 'fromStat' | 'gauge' | 'when' | 'unless'>): string {
   if (!line) return esc(value);
@@ -350,7 +355,7 @@ export function supportDescription(def: SupportDef): string {
 }
 
 export function supportRollHtml(def: SupportDef, rolled?: SupportRolled): string {
-  if (!def.rollBase) return '';
+  if (!supportBaseActive(def.rollBase)) return '';
   return Object.values(resolveVein(def.rollBase,rolled)).map(row =>
     '<div style="color:#c8b06a">◈ '+linkedDescription(row.line,modifierTopics(row.mods ?? []))+'</div>').join('');
 }

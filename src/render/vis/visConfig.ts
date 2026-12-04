@@ -8,6 +8,9 @@
 import { DAMAGE_COLOR } from '../../engine/stats';
 
 export const VIS_CFG = {
+  /** Alternating footfalls inside the rare's host-provided rush footprint. */
+  rushTracks: { minStride:18, strideRadius:.85, sizeRadius:.28, maxSize:7.5, offsetRadius:.26,
+    previewAlpha:.58, pressedAlpha:.94 },
   /** Shoulder seals fill the flanks in body-radius units. */
   statusSeals: { rowsPerSide:3, top:-1.06, shoulder:.64, flank:1.08, rowGap:.76, columnGap:.88 },
   /** Compact Life-adjacent debuffs; one detailed readout only while hovered. */
@@ -54,7 +57,7 @@ export const VIS_CFG = {
   combatFocus: {
     player: { enabled: true, pad: 7, corner: 6, nose: 7, width: 1.5, outline: 1.25,
       color: '#edf9e9', edge: '#18201f', crowdAlpha: .95, restAlpha: .4, crowdReach: 130 },
-    numbers: { enabled: false, kinds: ['dmg','gains','xp','drop','pickup','progression'] as readonly string[],
+    numbers: { enabled: false, kinds: ['dmg','gains','xp','pickup','progression'] as readonly string[],
       bodyPad: 12, barRise: 34, gap: 3, step: 16, rings: 12 },
     threats: { enabled: true, radius: 280, minWidth: 22 },
     bodies: { enabled: true, radius: 280, fade: 60, halfAngle: Math.PI / 3, angleFade: Math.PI / 18, width: 1.15, color: '#ddd5b8', alpha: .62 },
@@ -164,6 +167,7 @@ export const VIS_CFG = {
      *  attuned band's spin, and the besieged band's slow COUNTER-spin (the
      *  drain runs backward; the broken arcs + tether stay the loud tell). */
     wpBand: 27,
+    wpCarvings: 6,
     wpSpin: 0.12,
     wpGutterSpin: -0.34,
   },
@@ -431,11 +435,15 @@ export const VIS_CFG = {
     glowUnique: 14,
     /** Bob amplitude (px) of the idle float. */
     bobAmp: 2.5,
-    /** The floating gear label: font px, pill pad/height, lift above the item. */
+    /** The floating ground-drop label: font px, pill pad/height, lift above the item,
+     *  and temporary legibility + fade clocks (Inspect hold pins at 1 and resets on release). */
     labelFont: 10,
     labelPadX: 4,
     labelPillH: 14,
     labelLift: 30,
+    labelHoldSec: 3.5,
+    labelResetHoldSec: 1.6,
+    labelFadeSec: 0.75,
     /** Keep reward names clear of hostile bodies and their immediate action.
      * Zero restores unconditional labels. Item glyphs and the pickup feed stay. */
     rewardClearance: 52,
@@ -829,6 +837,14 @@ export const VIS_CFG = {
    *  from the DEF + the rolled court lord ('@event' doctrine); these are the
    *  global shape/budget dials. */
   encounterField: {
+    crownDigits: 5,
+    crownSize: 18,
+    // One localized contraction moves the lips, tendons and reflected light.
+    pulse: {
+      dormant: {period:4.7, flex:.09, glow:.15},
+      open: {period:2.35, flex:.23, glow:.32},
+      collapsing: {period:1.52, flex:.31, glow:.24},
+    },
     /** How far past the rim veiled knots shimmer (px) — the parallel shore
      *  glimpsed, never mapped. */
     previewBand: 150,

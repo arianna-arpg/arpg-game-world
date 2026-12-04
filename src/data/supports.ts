@@ -13,6 +13,7 @@ import { conversionStat, gaugeGateMod, gaugeMod, mod, STAT_DEFS } from '../engin
 import { AOE_SHAPE, PROJ_RETURN, GUARD_CAST_CFG, BAR_SLOTS, MAX_SUPPORT_LEVEL, slotGraftStat } from '../engine/skills';
 import type { SupportDef } from '../engine/skills';
 import { ORB_HIT_CADENCE_TEXT } from './orbs';
+import { ULTIMATE_SUPPORTS } from './ultimateSupports';
 
 export const SUPPORTS: Record<string, SupportDef> = {
 
@@ -375,7 +376,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   packed_workshop: {
     id: 'packed_workshop', name: 'Packed Workshop',
     description: 'Grants the Reposition command (Shift + art key), moving the nearest active totem or sentry from the inscribed art within 600 units to a new location while preserving its health and remaining duration. Reposition costs 6 mana and has a 4-second cooldown. Inscribed constructs have 15% less duration.',
-    color: '#c6ad80', requiresMechanisms: ['periodicConstruct'],
+    color: '#c6ad80', requiresMechanisms: ['movableWorkshop'],
     dropTags: ['totem'],
     meta: { skillId: 'relocate_workshop', label: 'Reposition' },
     mods: [mod('effectDuration', 'more', -0.15)],
@@ -1540,7 +1541,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   teeming_vein: {
     presentation: { counter: 'clutch', populationCounter: 'hive' },
     id: 'teeming_vein', name: 'Teeming Vein',
-    description: 'Hits from inscribed arts spawn temporary minions based on the modifiers rolled on this inscription.',
+    description: 'Hits from inscribed arts spawn a skittering broodling that fights for you temporarily, up to 3 active at once.',
     color: '#b8a86a', requiresTags: ['attack', 'spell'],
     grantsTags: ['minion'],
     rollBase: {
@@ -3727,7 +3728,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   // strike, leaden) keeps a drop from ever being "complete" by default.
   multistrike: {
     id: 'multistrike', name: 'Rapid Reprise',
-    description: 'Inscribed melee arts repeat additional times in rapid succession, re-aiming at the nearest enemy on each repeat and locking you in place until the sequence finishes. Inscribed arts deal 25% less damage.',
+    description: 'Inscribed melee arts repeat twice in rapid succession, re-aiming at the nearest enemy on each repeat and locking you in place until the sequence finishes. Inscribed arts deal 25% less damage.',
     color: '#e09858', requiresTags: ['melee'], excludeTags: ['channel'],
     rollBase: {
       axes: [
@@ -5411,6 +5412,1031 @@ export const SUPPORTS: Record<string, SupportDef> = {
     perLevel: [mod('proc_desperate_reserves', 'flat', 0.08)],
     weight: 6, minDropLevel: 3,
   },
+
+  // --- Wave 1: Conversion, Penetration, Ailment Triggers & Thin-Fabric Backbone ---
+
+  stormforged: {
+    id: 'stormforged', name: 'Stormforged',
+    requiresMechanisms: ['strikes'],
+    description: "Converts 50% of inscribed arts' physical damage to lightning damage, scaling up to 100% at maximum inscription level.",
+    color: '#ffe066', requiresTags: ['physical'],
+    mods: [mod('convert_physical_lightning', 'flat', 0.5)],
+    perLevel: [mod('convert_physical_lightning', 'flat', 0.125)],
+    weight: 7, minDropLevel: 6,
+  },
+  blightforged: {
+    id: 'blightforged', name: 'Blightforged',
+    requiresMechanisms: ['strikes'],
+    description: "Converts 50% of inscribed arts' physical damage to chaos damage, scaling up to 100% at maximum inscription level.",
+    color: '#9b6ad6', requiresTags: ['physical'],
+    mods: [mod('convert_physical_chaos', 'flat', 0.5)],
+    perLevel: [mod('convert_physical_chaos', 'flat', 0.125)],
+    weight: 7, minDropLevel: 8,
+  },
+  thermic_inversion: {
+    id: 'thermic_inversion', name: 'Thermic Inversion',
+    requiresMechanisms: ['strikes'],
+    description: "Converts 50% of inscribed arts' cold damage to fire damage, scaling up to 100% at maximum inscription level.",
+    color: '#f08a58', requiresTags: ['cold'],
+    mods: [mod('convert_cold_fire', 'flat', 0.5)],
+    perLevel: [mod('convert_cold_fire', 'flat', 0.125)],
+    weight: 6, minDropLevel: 10,
+  },
+  cryo_conduction: {
+    id: 'cryo_conduction', name: 'Cryo-Conduction',
+    requiresMechanisms: ['strikes'],
+    description: "Converts 50% of inscribed arts' lightning damage to cold damage, scaling up to 100% at maximum inscription level.",
+    color: '#8ad8f4', requiresTags: ['lightning'],
+    mods: [mod('convert_lightning_cold', 'flat', 0.5)],
+    perLevel: [mod('convert_lightning_cold', 'flat', 0.125)],
+    weight: 6, minDropLevel: 10,
+  },
+  ashen_corruption: {
+    id: 'ashen_corruption', name: 'Ashen Corruption',
+    requiresMechanisms: ['strikes'],
+    description: "Converts 50% of inscribed arts' fire damage to chaos damage, scaling up to 100% at maximum inscription level.",
+    color: '#b85a8a', requiresTags: ['fire'],
+    mods: [mod('convert_fire_chaos', 'flat', 0.5)],
+    perLevel: [mod('convert_fire_chaos', 'flat', 0.125)],
+    weight: 6, minDropLevel: 11,
+  },
+
+  shattering_reflex: {
+    presentation: { counter: 'rime' },
+    id: 'shattering_reflex', name: 'Shattering Reflex',
+    description: "Inscribed arts cannot be cast manually and are instead toggled on or off. While active, freezing an enemy triggers the inscribed art, with a 0.25-second cooldown. Inscribes arts with a cast time of 0.5 seconds or less.",
+    color: '#9ad8f8', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
+    trigger: { on: 'statusApply', status: 'frozen', power: 1, chance: 1, icd: 0.25 },
+    mods: [],
+    perLevel: [mod('triggerChance', 'flat', 0.05)],
+    weight: 4, minDropLevel: 10,
+  },
+  voltaic_reflex: {
+    presentation: { counter: 'jolts' },
+    id: 'voltaic_reflex', name: 'Voltaic Reflex',
+    description: "Inscribed arts cannot be cast manually and are instead toggled on or off. While active, every third Shock you inflict triggers the inscribed art, with a 0.2-second cooldown. Inscribes arts with a cast time of 0.5 seconds or less.",
+    color: '#ffe668', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
+    trigger: { on: 'statusApply', status: 'shock', power: 3, chance: 1, icd: 0.2 },
+    mods: [],
+    perLevel: [mod('triggerPower', 'flat', -0.25)],
+    weight: 4, minDropLevel: 10,
+  },
+  concussive_reflex: {
+    presentation: { counter: 'gavels' },
+    id: 'concussive_reflex', name: 'Concussive Reflex',
+    description: "Inscribed arts cannot be cast manually and are instead toggled on or off. While active, every second Stun you inflict triggers the inscribed art, with a 0.25-second cooldown. Inscribes arts with a cast time of 0.5 seconds or less.",
+    color: '#d8b468', excludeTags: ['channel', 'guard', 'aura', 'movement', 'flask'],
+    requiresMechanisms: ['triggerable', 'exclusive:trigger'],
+    trigger: { on: 'statusApply', status: 'stun', power: 2, chance: 1, icd: 0.25 },
+    mods: [],
+    perLevel: [mod('triggerPower', 'flat', -0.2)],
+    weight: 4, minDropLevel: 10,
+  },
+
+  cinder_penetration: {
+    id: 'cinder_penetration', name: 'Cinder Penetration',
+    requiresMechanisms: ['strikes'],
+    description: "Hits from inscribed fire arts penetrate 16% of enemies' fire resistance.",
+    color: '#f06a38', requiresTags: ['fire'],
+    mods: [mod('firePen', 'flat', 0.16)],
+    perLevel: [mod('firePen', 'flat', 0.025)],
+    weight: 6, minDropLevel: 6,
+  },
+  glacial_penetration: {
+    id: 'glacial_penetration', name: 'Glacial Penetration',
+    requiresMechanisms: ['strikes'],
+    description: "Hits from inscribed cold arts penetrate 16% of enemies' cold resistance.",
+    color: '#7ac8f0', requiresTags: ['cold'],
+    mods: [mod('coldPen', 'flat', 0.16)],
+    perLevel: [mod('coldPen', 'flat', 0.025)],
+    weight: 6, minDropLevel: 6,
+  },
+  tempest_penetration: {
+    id: 'tempest_penetration', name: 'Tempest Penetration',
+    requiresMechanisms: ['strikes'],
+    description: "Hits from inscribed lightning arts penetrate 16% of enemies' lightning resistance.",
+    color: '#f4dc58', requiresTags: ['lightning'],
+    mods: [mod('lightningPen', 'flat', 0.16)],
+    perLevel: [mod('lightningPen', 'flat', 0.025)],
+    weight: 6, minDropLevel: 6,
+  },
+  umbral_penetration: {
+    id: 'umbral_penetration', name: 'Umbral Penetration',
+    requiresMechanisms: ['strikes'],
+    description: "Hits from inscribed chaos arts penetrate 16% of enemies' chaos resistance.",
+    color: '#a864d8', requiresTags: ['chaos'],
+    mods: [mod('chaosPen', 'flat', 0.16)],
+    perLevel: [mod('chaosPen', 'flat', 0.025)],
+    weight: 6, minDropLevel: 8,
+  },
+  armor_piercing: {
+    id: 'armor_piercing', name: 'Armor-Piercing',
+    requiresMechanisms: ['strikes'],
+    description: "Hits from inscribed physical arts ignore 22% of enemies' armor.",
+    color: '#d4c4a8', requiresTags: ['physical'],
+    mods: [mod('armorPen', 'flat', 0.22)],
+    perLevel: [mod('armorPen', 'flat', 0.03)],
+    weight: 6, minDropLevel: 5,
+  },
+
+  sequenced_fuse: {
+    id: 'sequenced_fuse', name: 'Sequenced Fuse',
+    description: "Inscribed mine arts can have +1 active mine at a time, gain 20% increased area of effect, and deal 10% more damage.",
+    color: '#f09448', requiresTags: ['mine'],
+    dropTags: ['mine'],
+    mods: [mod('constructMaxCount', 'flat', 1), mod('aoeRadius', 'increased', 0.2), mod('damage', 'more', 0.1)],
+    perLevel: [mod('aoeRadius', 'increased', 0.04)],
+    weight: 5, minDropLevel: 7,
+  },
+  exerting_bellow: {
+    id: 'exerting_bellow', name: 'Exerting Bellow',
+    description: "Inscribed warcry arts have 25% increased cooldown recovery speed, 20% increased effect duration, and 20% increased area of effect.",
+    color: '#e8b85a', requiresTags: ['warcry'],
+    mods: [mod('cooldownRecovery', 'increased', 0.25), mod('effectDuration', 'increased', 0.2), mod('aoeRadius', 'increased', 0.2)],
+    perLevel: [mod('cooldownRecovery', 'increased', 0.04)],
+    weight: 5, minDropLevel: 5,
+  },
+  overpressure_load: {
+    id: 'overpressure_load', name: 'Overpressure Load',
+    requiresMechanisms: ['flight:mints'],
+    description: "Inscribed magazine arts deal 16% more damage, gain 20% increased projectile speed, and pierce 1 additional target, but have 20% reduced reload speed.",
+    color: '#d87a48', requiresTags: ['munition'],
+    mods: [
+      mod('damage', 'more', 0.16),
+      mod('projectileSpeed', 'increased', 0.2),
+      mod('pierceCount', 'flat', 1),
+      mod('reloadSpeed', 'increased', -0.2),
+    ],
+    perLevel: [mod('damage', 'more', 0.02)],
+    weight: 5, minDropLevel: 6,
+  },
+
+  // --- Wave 2: Shapeshifter, Gunslinger, Grappler, Tether, Chrono, Song & Elemental Minions ---
+
+  feral_momentum: {
+    id: 'feral_momentum', name: 'Feral Momentum',
+    description: "Inscribed possession and shapeshift arts gain +15% possessed might and 20% increased cooldown recovery speed.",
+    color: '#c8a068', requiresTags: ['possession'],
+    mods: [mod('possessPower', 'flat', 0.15), mod('cooldownRecovery', 'increased', 0.2)],
+    perLevel: [mod('possessPower', 'flat', 0.025)],
+    weight: 5, minDropLevel: 8,
+  },
+  wild_resilience: {
+    id: 'wild_resilience', name: 'Wild Resilience',
+    description: "Inscribed possession and shapeshift arts cost 20% less mana, grant +8% possessed might, have 25% increased possession duration, and reduce damage taken by your vacated body by 20%.",
+    color: '#96c878', requiresTags: ['possession'],
+    mods: [
+      mod('possessPower', 'flat', 0.08),
+      mod('huskGuard', 'flat', 0.2),
+      mod('possessDuration', 'increased', 0.25),
+      mod('manaCost', 'more', -0.2),
+    ],
+    perLevel: [mod('possessDuration', 'increased', 0.05)],
+    weight: 5, minDropLevel: 8,
+  },
+
+  quick_draw: {
+    id: 'quick_draw', name: 'Quick-Draw Cylinder',
+    description: "Inscribed magazine arts have 30% increased reload speed, 12% increased attack speed, and +10% critical strike chance.",
+    color: '#e8c472', requiresTags: ['munition'],
+    mods: [
+      mod('reloadSpeed', 'increased', 0.3),
+      mod('attackSpeed', 'increased', 0.12),
+      mod('critChance', 'flat', 0.1),
+    ],
+    perLevel: [mod('reloadSpeed', 'increased', 0.05)],
+    weight: 5, minDropLevel: 6,
+  },
+  ricochet_rounds: {
+    id: 'ricochet_rounds', name: 'Ricochet Rounds',
+    requiresMechanisms: ['flight:mints'],
+    description: "Projectiles from inscribed magazine arts ricochet off terrain 2 additional times, travel 15% faster, and deal 8% increased damage.",
+    color: '#d8b888', requiresTags: ['munition'],
+    mods: [
+      mod('projBounce', 'flat', 2),
+      mod('projectileSpeed', 'increased', 0.15),
+      mod('damage', 'increased', 0.08),
+    ],
+    perLevel: [mod('projBounce', 'flat', 1)],
+    weight: 5, minDropLevel: 7,
+  },
+
+  crushing_hold: {
+    id: 'crushing_hold', name: 'Crushing Hold',
+    requiresMechanisms: ['strikes'],
+    description: "Inscribed grab arts gain +25% grip power, deal 20% increased damage, and have a 25% chance to inflict Bleed.",
+    color: '#c86858', requiresTags: ['grab'],
+    mods: [
+      mod('gripPower', 'flat', 0.25),
+      mod('damage', 'increased', 0.2),
+      mod('apply_bleed', 'flat', 0.25),
+    ],
+    perLevel: [mod('gripPower', 'flat', 0.04)],
+    weight: 5, minDropLevel: 6,
+  },
+  living_missile: {
+    id: 'living_missile', name: 'Living Missile',
+    description: "Inscribed throw arts gain +30% shove force, deal +35% impact damage on collisions, and have 15% increased cooldown recovery speed.",
+    color: '#e09858', requiresTags: ['throw'],
+    mods: [
+      mod('shoveAuthority', 'flat', 0.3),
+      mod('impactDamage', 'flat', 0.35),
+      mod('cooldownRecovery', 'increased', 0.15),
+    ],
+    perLevel: [mod('impactDamage', 'flat', 0.05)],
+    weight: 5, minDropLevel: 7,
+  },
+
+  conductive_wire: {
+    id: 'conductive_wire', name: 'Conductive Wire',
+    description: "Tethers from inscribed arts pass freely through walls and terrain, deal 35% increased tether damage, and have 15% increased effect duration.",
+    color: '#88d8ff', requiresTags: ['tether'],
+    mods: [
+      mod('tetherDamage', 'increased', 0.35),
+      mod('phasing', 'flat', 1),
+      mod('effectDuration', 'increased', 0.15),
+    ],
+    perLevel: [mod('tetherDamage', 'increased', 0.08)],
+    weight: 5, minDropLevel: 7,
+  },
+  siphoning_strand: {
+    id: 'siphoning_strand', name: 'Siphoning Strand',
+    description: "Tethers from inscribed arts are 45% wider, deal 20% increased tether damage, and have 20% increased cooldown recovery speed.",
+    color: '#c46898', requiresTags: ['tether'],
+    mods: [
+      mod('tetherWidth', 'increased', 0.45),
+      mod('tetherDamage', 'increased', 0.2),
+      mod('cooldownRecovery', 'increased', 0.2),
+    ],
+    perLevel: [mod('tetherWidth', 'increased', 0.08)],
+    weight: 5, minDropLevel: 8,
+  },
+
+  accelerated_decay: {
+    id: 'accelerated_decay', name: 'Hastened Unwinding',
+    description: "Inscribed chrono arts deal 18% increased damage, have 25% increased effect duration, and recover cooldowns 20% faster.",
+    color: '#b894f8', requiresTags: ['chrono'],
+    mods: [
+      mod('damage', 'increased', 0.18),
+      mod('effectDuration', 'increased', 0.25),
+      mod('cooldownRecovery', 'increased', 0.2),
+    ],
+    perLevel: [mod('damage', 'increased', 0.04)],
+    weight: 5, minDropLevel: 8,
+  },
+  resounding_coda: {
+    id: 'resounding_coda', name: 'Resounding Coda',
+    description: "Inscribed song arts deal 15% more damage and have 20% increased area of effect and 15% increased cast speed, but cost 15% more mana.",
+    color: '#e896b8', requiresTags: ['song'],
+    mods: [
+      mod('damage', 'more', 0.15),
+      mod('aoeRadius', 'increased', 0.2),
+      mod('castSpeed', 'increased', 0.15),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('damage', 'more', 0.02)],
+    weight: 5, minDropLevel: 7,
+  },
+
+  stormbound_legion: {
+    id: 'stormbound_legion', name: 'Stormbound Legion',
+    description: "Minions from inscribed arts deal 12% increased damage and have a 25% chance to Shock enemies on hit.",
+    color: '#e8dc5a', requiresTags: ['minion'],
+    mods: [mod('minionDamage', 'increased', 0.12), mod('minionApply_shock', 'flat', 0.25)],
+    perLevel: [mod('minionApply_shock', 'flat', 0.04)],
+    weight: 6, minDropLevel: 6,
+  },
+  rimebound_legion: {
+    id: 'rimebound_legion', name: 'Rimebound Legion',
+    description: "Minions from inscribed arts have 15% increased maximum life, deal 10% increased damage, and have a 25% chance to Chill enemies on hit.",
+    color: '#8cd8f4', requiresTags: ['minion'],
+    mods: [
+      mod('minionLife', 'increased', 0.15),
+      mod('minionDamage', 'increased', 0.1),
+      mod('minionApply_chill', 'flat', 0.25),
+    ],
+    perLevel: [mod('minionApply_chill', 'flat', 0.04)],
+    weight: 6, minDropLevel: 6,
+  },
+
+  // --- Track A Pillar #1: Binding & Passing Living Writ Inscriptions ---
+
+  fevered_clause: {
+    id: 'fevered_clause', name: 'Fevered Clause',
+    description: "Inscribed Writ arts have 40% increased toll frequency, but 30% less art effect duration.",
+    color: '#ffe468', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
+    mods: [
+      mod('writTickRate', 'increased', 0.4),
+      mod('effectDuration', 'more', -0.3),
+    ],
+    perLevel: [mod('writTickRate', 'increased', 0.04)],
+    weight: 5, minDropLevel: 5,
+  },
+  double_indictment: {
+    id: 'double_indictment', name: 'Double Indictment',
+    presentation: {counter:'indictments'},
+    description: "Inscribed Writ arts can bind +1 additional Writ onto the same enemy and deal 18% increased damage to their bound host, at -1 maximum active Writs.",
+    color: '#f5b858', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
+    mods: [
+      mod('writPerTarget', 'flat', 1),
+      mod('writHostDamage', 'flat', 0.18),
+      mod('writMaxCount', 'flat', -1),
+    ],
+    perLevel: [mod('writHostDamage', 'flat', 0.03)],
+    weight: 4, minDropLevel: 8,
+  },
+  codicil_array: {
+    id: 'codicil_array', name: 'Open Codicil',
+    presentation: {counter:'codices'},
+    description: "Inscribed Writ arts gain +1 maximum active Writ, 25% increased art effect duration, and 20% increased binding range, but deal 8% less damage.",
+    color: '#d8b4f8', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
+    mods: [
+      mod('writMaxCount', 'flat', 1),
+      mod('effectDuration', 'increased', 0.25),
+      mod('writBindRange', 'increased', 0.2),
+      mod('damage', 'more', -0.08),
+    ],
+    perLevel: [mod('effectDuration', 'increased', 0.04)],
+    weight: 5, minDropLevel: 6,
+  },
+  severance_toll: {
+    id: 'severance_toll', name: 'Severance Toll',
+    description: "Whenever an inscribed Writ passes to a new host on kill or is pulled home by Revoke Writ, it unleashes an AoE burst for 55% of hit damage. 15% increased binding range.",
+    color: '#ff9658', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
+    mods: [
+      mod('writSurgeDamage', 'flat', 0.55),
+      mod('writBindRange', 'increased', 0.15),
+    ],
+    perLevel: [mod('writSurgeDamage', 'flat', 0.08)],
+    weight: 5, minDropLevel: 7,
+  },
+  bailiffs_hand: {
+    id: 'bailiffs_hand', name: "Bailiff's Hand",
+    description: "Unbound Writs from inscribed arts drift toward nearby enemies at 150 units/sec and have 45% increased binding and passage range and 10% increased damage.",
+    color: '#7ce4f8', requiresTags: ['writ'], excludeTags: ['minion'], requiresMechanisms: ['writ'],
+    mods: [
+      mod('writSeekSpeed', 'flat', 150),
+      mod('writBindRange', 'increased', 0.45),
+      mod('damage', 'increased', 0.1),
+    ],
+    perLevel: [mod('writSeekSpeed', 'flat', 20), mod('damage', 'increased', 0.02)],
+    weight: 5, minDropLevel: 5,
+  },
+  summary_judgment: {
+    id: 'summary_judgment', name: 'Summary Judgment',
+    description: "Inscribed striking arts gain +3% critical strike chance and deal 18% more damage against Writ-bound enemies.",
+    color: '#ffe89a', requiresMechanisms: ['strikes'],
+    mods: [
+      mod('critChance', 'flat', 0.03, ['vs:writBound']),
+      mod('damage', 'more', 0.18, ['vs:writBound']),
+    ],
+    perLevel: [mod('damage', 'more', 0.02, ['vs:writBound'])],
+    weight: 5, minDropLevel: 7,
+  },
+
+  // --- Track A Pillar #2: Glassworks of the Speculum (Catoptric & Dioptric Optics) Inscriptions ---
+
+  polished_quicksilver: {
+    id: 'polished_quicksilver', name: 'Polished Quicksilver',
+    description: "Inscribed Optical Apparatus arts gain 24% increased Optical magnification, +1 maximum Optical Apparatus bounce, and 25% increased Optical placement and aim reach.",
+    color: '#a8f0ff', requiresTags: ['optic'], excludeTags: ['minion'], requiresMechanisms: ['optic'],
+    mods: [
+      mod('opticGain', 'increased', 0.24),
+      mod('opticBounceCount', 'flat', 1),
+      mod('opticRange', 'increased', 0.25),
+    ],
+    perLevel: [mod('opticGain', 'increased', 0.04)],
+    weight: 5, minDropLevel: 5,
+  },
+  birefringent_cut: {
+    id: 'birefringent_cut', name: 'Birefringent Cut',
+    description: "Inscribed Optical Apparatus arts split reflected and refracted rays, projectiles, and ambient glints into +1 additional beam and gain 15% increased Optical reach, at 10% less damage.",
+    color: '#dcb8ff', requiresTags: ['optic'], excludeTags: ['minion'], requiresMechanisms: ['optic'],
+    mods: [
+      mod('opticSplitCount', 'flat', 1),
+      mod('opticRange', 'increased', 0.15),
+      mod('damage', 'more', -0.1),
+    ],
+    perLevel: [mod('opticGain', 'increased', 0.03)],
+    weight: 4, minDropLevel: 7,
+  },
+  observatory_array: {
+    id: 'observatory_array', name: 'Observatory Array',
+    description: "Inscribed autonomous construct arts gain +1 maximum active construct, 20% increased construct pulse and cast frequency, and 25% increased art effect duration, at 8% less damage.",
+    color: '#9ad8ff', excludeTags: ['minion'], requiresMechanisms: ['periodicConstruct'],
+    mods: [
+      mod('constructMaxCount', 'flat', 1),
+      mod('constructCastRate', 'increased', 0.2),
+      mod('effectDuration', 'increased', 0.25),
+      mod('damage', 'more', -0.08),
+    ],
+    perLevel: [mod('constructCastRate', 'increased', 0.03)],
+    weight: 5, minDropLevel: 6,
+  },
+  collimated_beam: {
+    id: 'collimated_beam', name: 'Collimated Aperture',
+    description: "Inscribed beam arts deal 18% more damage, have 22% increased beam reach, and chain through +1 additional Optical Apparatus, at 15% more mana cost.",
+    color: '#ffe484', requiresMechanisms: ['beam'],
+    mods: [
+      mod('damage', 'more', 0.18),
+      mod('aoeRadius', 'increased', 0.22),
+      mod('opticBounceCount', 'flat', 1),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('damage', 'more', 0.02)],
+    weight: 5, minDropLevel: 6,
+  },
+  catoptric_volley: {
+    id: 'catoptric_volley', name: 'Catoptric Ricochet',
+    description: "Inscribed striking projectile arts gain +2 terrain ricochets, +1 Optical Apparatus bounce, +20% more damage per bounce, and 12% increased damage.",
+    color: '#94f2ff', requiresTags: ['projectile'], requiresMechanisms: ['strikes', 'flight:mints'],
+    mods: [
+      mod('projBounce', 'flat', 2),
+      mod('opticBounceCount', 'flat', 1),
+      mod('bounceDamageScale', 'flat', 0.2),
+      mod('damage', 'increased', 0.12),
+    ],
+    perLevel: [mod('bounceDamageScale', 'flat', 0.03)],
+    weight: 5, minDropLevel: 7,
+  },
+  solar_aperture: {
+    id: 'solar_aperture', name: 'Solar Aperture',
+    description: "Inscribed Optical arts unleash or amplify a Focal Flare around triggered Optical Apparatuses for +45% of hit damage whenever they refract, converge, or pulse, and gain 20% increased area radius.",
+    color: '#ffc66d', requiresTags: ['optic'], excludeTags: ['minion'],
+    mods: [
+      mod('opticFlareDamage', 'flat', 0.45),
+      mod('aoeRadius', 'increased', 0.2),
+    ],
+    perLevel: [mod('opticFlareDamage', 'flat', 0.06)],
+    weight: 5, minDropLevel: 6,
+  },
+
+  // --- Track A Pillar #3: Strings of the Bone Armature (Proxy-Casting Figures) ---
+
+  gilded_crux: {
+    id: 'gilded_crux', name: 'Gilded Crux-Wire',
+    description: "Inscribed Armature arts gain 20% more Armature Projection and deal 10% more damage, at 12% more mana cost.",
+    color: '#e8c478', requiresTags: ['armature'],
+    mods: [
+      mod('armatureGain', 'more', 0.2),
+      mod('damage', 'more', 0.1),
+      mod('manaCost', 'more', 0.12),
+    ],
+    perLevel: [mod('armatureGain', 'more', 0.02)],
+    weight: 5, minDropLevel: 5,
+  },
+  twin_strings: {
+    id: 'twin_strings', name: 'Twin-Crux Rigging',
+    presentation: {counter:'riggings'},
+    description: "Inscribed Armature figure arts gain +1 maximum active Armature, 18% increased construct wire-shear and relay frequency, and 20% increased art effect duration, at 12% less damage.",
+    color: '#d8b494', requiresTags: ['armature'], excludeTags: ['minion'], requiresMechanisms: ['armature'],
+    mods: [
+      mod('armatureMaxCount', 'flat', 1),
+      mod('constructCastRate', 'increased', 0.18),
+      mod('effectDuration', 'increased', 0.2),
+      mod('damage', 'more', -0.12),
+    ],
+    perLevel: [mod('armatureGain', 'increased', 0.03)],
+    weight: 4, minDropLevel: 7,
+  },
+  razor_catenary: {
+    id: 'razor_catenary', name: 'Barbed Catenary',
+    description: "Inscribed Armature and tether arts gain 45% more Catenary and tether wire damage, 25% chance to inflict Bleed, and 15% increased Catenary and tether span.",
+    color: '#e47a6a', excludeTags: ['minion'], requiresMechanisms: ['tether'],
+    mods: [
+      mod('catenaryDamage', 'more', 0.45),
+      mod('apply_bleed', 'flat', 0.25),
+      mod('armatureRange', 'increased', 0.15),
+    ],
+    perLevel: [mod('catenaryDamage', 'more', 0.04)],
+    weight: 5, minDropLevel: 6,
+  },
+  long_skein: {
+    id: 'long_skein', name: 'Long-Skein Spool',
+    description: "Inscribed Armature and tether arts gain 35% increased Catenary and tether span, 22% increased area radius, and 12% increased cast and attack speed.",
+    color: '#c8d8f0', requiresTags: ['armature', 'tether'],
+    mods: [
+      mod('armatureRange', 'increased', 0.35),
+      mod('aoeRadius', 'increased', 0.22),
+      mod('castSpeed', 'increased', 0.12),
+      mod('attackSpeed', 'increased', 0.12),
+    ],
+    perLevel: [mod('armatureRange', 'increased', 0.04)],
+    weight: 5, minDropLevel: 5,
+  },
+  ventriloquist_rig: {
+    id: 'ventriloquist_rig', name: "Ventriloquist's Rig",
+    description: "Grants the Armature tag to inscribed offensive arts, projecting them directly from your active Armature or Echo proxy instead of your hands while granting 14% more damage and 15% increased area radius, at 12% more mana cost.",
+    color: '#d4a8f8', requiresTags: ['spell', 'attack'],
+    excludeTags: ['armature', 'movement', 'aura', 'summon', 'construct', 'minion'],
+    requiresMechanisms: ['armatureProjectable'],
+    grantsTags: ['armature'],
+    mods: [
+      mod('armatureOrigin', 'flat', 1),
+      mod('damage', 'more', 0.14),
+      mod('aoeRadius', 'increased', 0.15),
+      mod('manaCost', 'more', 0.12),
+    ],
+    perLevel: [mod('damage', 'more', 0.015)],
+    weight: 4, minDropLevel: 7,
+  },
+  quicksilver_joints: {
+    id: 'quicksilver_joints', name: 'Quicksilver Joints',
+    description: "Inscribed Armature arts gain 24% increased cooldown recovery, 16% increased cast and attack speed, and 10% more Armature Projection.",
+    color: '#b8e8f0', requiresTags: ['armature'],
+    mods: [
+      mod('cooldownRecovery', 'increased', 0.24),
+      mod('castSpeed', 'increased', 0.16),
+      mod('attackSpeed', 'increased', 0.16),
+      mod('armatureGain', 'more', 0.1),
+    ],
+    perLevel: [mod('cooldownRecovery', 'increased', 0.03)],
+    weight: 5, minDropLevel: 6,
+  },
+
+  // --- Track A Pillar #4: Irons of the Telluric Compass Inscriptions ---
+
+  lodestar_coil: {
+    id: 'lodestar_coil', name: 'Lodestar Winding',
+    description: "Inscribed Telluric arts gain 24% more Telluric Field Magnitude, deal 12% more damage against pole-stamped enemies, and gain 20% increased Bipolar Flux Discharge, at 14% more mana cost.",
+    color: '#88c4ff', requiresTags: ['telluric'],
+    mods: [
+      mod('telluricGain', 'more', 0.24),
+      mod('damage', 'more', 0.12, ['vs:poleStamped']),
+      mod('fluxDischarge', 'increased', 0.2),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('telluricGain', 'more', 0.025)],
+    weight: 5, minDropLevel: 4,
+  },
+  coercive_flux: {
+    id: 'coercive_flux', name: 'Coercive Induction',
+    description: "Inscribed Telluric, knockback, pull, and throw arts gain 42% more Magnetic and shove impulse, 35% more collision impact damage when foes slam into walls, and +30% shove authority.",
+    color: '#ffaa58', excludeTags: ['minion'], requiresMechanisms: ['shove'],
+    mods: [
+      mod('telluricForce', 'more', 0.42),
+      mod('impactDamage', 'more', 0.35),
+      mod('shoveAuthority', 'flat', 0.3),
+    ],
+    perLevel: [mod('telluricForce', 'more', 0.04)],
+    weight: 5, minDropLevel: 5,
+  },
+  voltaic_arc_gap: {
+    id: 'voltaic_arc_gap', name: 'Spark-Gap Condenser',
+    description: "Inscribed Telluric arts gain 42% more Bipolar Flux Discharge, gain 12% of damage as extra lightning damage, penetrate 10% lightning resistance, and gain +25% chance to Shock.",
+    color: '#ffe07a', requiresTags: ['telluric'],
+    mods: [
+      mod('fluxDischarge', 'more', 0.42),
+      mod('extraAs_lightning', 'flat', 0.12),
+      mod('lightningPen', 'flat', 0.1),
+      mod('apply_shock', 'flat', 0.25),
+    ],
+    perLevel: [mod('fluxDischarge', 'more', 0.04)],
+    weight: 5, minDropLevel: 5,
+  },
+  wide_meridian: {
+    id: 'wide_meridian', name: 'Wide Meridian',
+    description: "Inscribed Telluric arts gain 38% increased Telluric Field Span, 20% increased area radius, and 12% increased attack and cast speed.",
+    color: '#a6d8ff', requiresTags: ['telluric'],
+    mods: [
+      mod('telluricRange', 'increased', 0.38),
+      mod('aoeRadius', 'increased', 0.2),
+      mod('attackSpeed', 'increased', 0.12),
+      mod('castSpeed', 'increased', 0.12),
+    ],
+    perLevel: [mod('telluricRange', 'increased', 0.04)],
+    weight: 5, minDropLevel: 5,
+  },
+  bipolar_imprint: {
+    id: 'bipolar_imprint', name: 'Dipolar Imprint',
+    description: "Grants the Telluric tag to inscribed non-Telluric attacks and spells. Hits alternate stamping Boreal Pole (+) and Austral Pole (−) onto struck enemies, deal 14% more damage against pole-stamped foes, and gain 20% increased Bipolar Flux Discharge, at 12% more mana cost.",
+    color: '#d8b4ff', requiresTags: ['attack', 'spell'],
+    excludeTags: ['telluric', 'aura', 'summon'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['telluric'],
+    mods: [
+      mod('dipolarOnHit', 'flat', 1),
+      mod('damage', 'more', 0.14, ['vs:poleStamped']),
+      mod('fluxDischarge', 'increased', 0.2),
+      mod('manaCost', 'more', 0.12),
+    ],
+    perLevel: [mod('damage', 'more', 0.015, ['vs:poleStamped'])],
+    weight: 4, minDropLevel: 6,
+  },
+  twin_terrellas: {
+    id: 'twin_terrellas', name: 'Twin-Sphere Gimbal',
+    presentation: {counter:'gimbals'},
+    description: "Inscribed Terrella arts gain +1 maximum active Lodestar Terrella (automatically alternating Boreal and Austral poles to form a Bipolar Pinch Gate) and 22% increased inductive pulse rate, at 14% less Telluric Field Magnitude and 16% more mana cost.",
+    color: '#90d0ff', requiresTags: ['telluric'], excludeTags: ['minion'],
+    requiresMechanisms: ['telluricConstruct'],
+    mods: [
+      mod('telluricMaxPoles', 'flat', 1),
+      mod('constructCastRate', 'increased', 0.22),
+      mod('telluricGain', 'more', -0.14),
+      mod('manaCost', 'more', 0.16),
+    ],
+    perLevel: [mod('telluricGain', 'increased', 0.03)],
+    weight: 4, minDropLevel: 7,
+  },
+
+  // --- Reins of the Caparison (Cavalry & Howdah-Golem Inscriptions) ----------
+
+  scale_peytral: {
+    id: 'scale_peytral', name: 'Scale Peytral',
+    description: "Inscribed Caparison steed arts plate your mount in overlapping lamellar barding, granting +22% Saddle Barding Interception, 28% increased minion life, 18% increased Caparison Mastery, and 12% more damage, at 14% more mana cost.",
+    color: '#d8a85c', requiresTags: ['caparison'],
+    requiresMechanisms: ['caparisonSteed'],
+    mods: [
+      mod('bardingIntercept', 'flat', 0.22),
+      mod('minionLife', 'increased', 0.28),
+      mod('caparisonGain', 'increased', 0.18),
+      mod('damage', 'more', 0.12),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('bardingIntercept', 'flat', 0.02), mod('minionLife', 'increased', 0.04)],
+    weight: 5, minDropLevel: 3,
+  },
+
+  spurred_cantle: {
+    id: 'spurred_cantle', name: 'Rowel Spurs',
+    description: "Inscribed Caparison arts grant 18% increased Saddle Stride, 20% increased Caparison Mastery, and 14% increased attack and cast speed while in the saddle, at 12% more mana cost.",
+    color: '#e8bc6a', requiresTags: ['caparison'],
+    mods: [
+      mod('saddleStride', 'increased', 0.18),
+      mod('caparisonGain', 'increased', 0.2),
+      mod('attackSpeed', 'increased', 0.14, undefined, 'mounted'),
+      mod('castSpeed', 'increased', 0.14, undefined, 'mounted'),
+      mod('manaCost', 'more', 0.12),
+    ],
+    perLevel: [mod('caparisonGain', 'increased', 0.03), mod('saddleStride', 'increased', 0.02)],
+    weight: 6, minDropLevel: 2,
+  },
+
+  gilded_stirrups: {
+    id: 'gilded_stirrups', name: 'Gyroscopic Stirrups',
+    description: "Inscribed Caparison arts grant +40% Stirrup Poise, +55% Saddle Cast Mobility, 14% increased Caparison Mastery, and 14% more damage while in the saddle, at 8% reduced cooldown recovery.",
+    color: '#f0d488', requiresTags: ['caparison'],
+    mods: [
+      mod('stirrupPoise', 'flat', 0.4),
+      mod('saddleCastMobility', 'flat', 0.55),
+      mod('caparisonGain', 'increased', 0.14),
+      mod('damage', 'more', 0.14, undefined, 'mounted'),
+      mod('cooldownRecovery', 'increased', -0.08),
+    ],
+    perLevel: [mod('stirrupPoise', 'flat', 0.03), mod('caparisonGain', 'increased', 0.025)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  ironshod_trample: {
+    id: 'ironshod_trample', name: 'Caltrop Horseshoes',
+    description: "Inscribed striking Caparison and movement arts gain +35% chance to inflict Hoof-Trampled, 28% increased Trample Force, and deal 20% more damage against hoof-trampled enemies, at 12% more mana cost.",
+    color: '#c88c4e', requiresTags: ['caparison', 'movement'], excludeTags: ['minion'],
+    requiresMechanisms: ['strikes'],
+    mods: [
+      mod('apply_hoof_trampled', 'flat', 0.35),
+      mod('trampleForce', 'increased', 0.28),
+      mod('damage', 'more', 0.2, ['vs:trampled']),
+      mod('manaCost', 'more', 0.12),
+    ],
+    perLevel: [mod('damage', 'more', 0.015, ['vs:trampled']), mod('trampleForce', 'increased', 0.03)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  outrider_reins: {
+    id: 'outrider_reins', name: "Outrider's Bridle",
+    description: "Grants the Caparison tag to inscribed non-Caparison attacks and spells, allowing full horseback cast mobility (+45% Saddle Cast Mobility), gallop-momentum scaling, 16% increased Caparison Mastery, and 14% more damage while in the saddle, at 14% more mana cost.",
+    color: '#e0c07c', requiresTags: ['attack', 'spell'],
+    excludeTags: ['caparison', 'movement', 'aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['caparison'],
+    mods: [
+      mod('saddleCastMobility', 'flat', 0.45),
+      mod('caparisonGain', 'increased', 0.16),
+      mod('damage', 'more', 0.14, undefined, 'mounted'),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('caparisonGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 6,
+  },
+
+  howdah_pulpit: {
+    id: 'howdah_pulpit', name: 'Twin-Seat Howdah',
+    presentation: {counter:'howdahs'},
+    description: "Mounts an autonomous Clockwork Outrider into a secondary dorsal pulpit atop your summoned Caparison steed to fire repeating arbalest bolts as you ride, and grants 20% increased minion damage and 16% increased Caparison Mastery, at 10% reduced Saddle Stride and 16% more mana cost.",
+    color: '#d27c44', requiresTags: ['caparison'],
+    requiresMechanisms: ['caparisonSteed'],
+    caparisonOutrider: { extraSeats: 1, outriderId: 'caparison_arbalist' },
+    mods: [
+      mod('minionDamage', 'increased', 0.2),
+      mod('caparisonGain', 'increased', 0.16),
+      mod('saddleStride', 'increased', -0.1),
+      mod('manaCost', 'more', 0.16),
+    ],
+    perLevel: [mod('minionDamage', 'increased', 0.03), mod('caparisonGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 7,
+  },
+
+  // --- Scales of the Syzygy (Horological Duality & Eclipse Inscriptions) ------
+
+  lead_pendulum: {
+    id: 'lead_pendulum', name: 'Weighted Bob',
+    description: "Loads inscribed Syzygy arts with a heavy plumb bob, granting 32% increased Pendulum Swing Amplitude to reach ±100 Syzygy Totality in fewer casts, 20% increased Syzygy Magnitude, and 12% more damage, at 14% more mana cost.",
+    color: '#ffd06b', requiresTags: ['syzygy'], excludeTags: ['minion'],
+    mods: [
+      mod('syzygySwing', 'increased', 0.32),
+      mod('syzygyGain', 'increased', 0.2),
+      mod('damage', 'more', 0.12),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('syzygySwing', 'increased', 0.03), mod('syzygyGain', 'increased', 0.025)],
+    weight: 6, minDropLevel: 2,
+  },
+
+  verge_escapement: {
+    id: 'verge_escapement', name: 'Verge Escapement',
+    description: "Fits inscribed Syzygy attacks and spells with a short-arc verge pallet, granting +34% Counterweight Rebound Bonus and 14% increased attack and cast speed while narrowing Pendulum Swing Amplitude by 20% for rapid Meridian weaving.",
+    color: '#e8c488', requiresTags: ['syzygy'], excludeTags: ['minion', 'construct'],
+    mods: [
+      mod('counterweightBonus', 'flat', 0.34),
+      mod('attackSpeed', 'increased', 0.14),
+      mod('castSpeed', 'increased', 0.14),
+      mod('syzygySwing', 'increased', -0.2),
+    ],
+    perLevel: [mod('counterweightBonus', 'flat', 0.03), mod('syzygyGain', 'increased', 0.02)],
+    weight: 5, minDropLevel: 3,
+  },
+
+  diamond_ring_corona: {
+    id: 'diamond_ring_corona', name: "Baily's Corona",
+    description: "Inscribed striking Syzygy arts gain 38% increased Equinox Transit Potency, +35% chance to inflict Penumbra Marked on hit, and deal 18% more damage against penumbra-marked enemies, at 14% more mana cost.",
+    color: '#ffe89c', requiresTags: ['syzygy'], excludeTags: ['minion'],
+    requiresMechanisms: ['strikes'],
+    mods: [
+      mod('equinoxBurst', 'increased', 0.38),
+      mod('apply_penumbra_marked', 'flat', 0.35),
+      mod('damage', 'more', 0.18, ['vs:penumbraMarked']),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('equinoxBurst', 'increased', 0.04), mod('damage', 'more', 0.015, ['vs:penumbraMarked'])],
+    weight: 5, minDropLevel: 4,
+  },
+
+  prolonged_totality: {
+    id: 'prolonged_totality', name: 'Sustained Totality',
+    description: "Inscribed Syzygy arts gain 40% increased Syzygy Totality Duration, 18% increased Syzygy Magnitude, and 16% increased area of effect, at 12% more mana cost.",
+    color: '#9ec4ff', requiresTags: ['syzygy'], excludeTags: ['minion'],
+    mods: [
+      mod('totalityDuration', 'increased', 0.4),
+      mod('syzygyGain', 'increased', 0.18),
+      mod('aoeRadius', 'increased', 0.16),
+      mod('manaCost', 'more', 0.12),
+    ],
+    perLevel: [mod('totalityDuration', 'increased', 0.04), mod('syzygyGain', 'increased', 0.025)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  vesper_pendulum: {
+    id: 'vesper_pendulum', name: 'Horologe Escapement',
+    description: "Grants the Syzygy tag to inscribed non-Syzygy elemental and chaos striking arts, coupling them into your Syzygy Pendulum (Fire/Lightning drive +Solar; Cold/Chaos drive −Lunar) while granting +18% Counterweight Rebound Bonus, 16% increased Syzygy Magnitude, and 14% more damage against penumbra-marked enemies, at 14% more mana cost.",
+    color: '#f2b866', requiresTags: ['fire', 'cold', 'lightning', 'chaos'],
+    excludeTags: ['syzygy', 'aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes', 'activeStrike'],
+    grantsTags: ['syzygy'],
+    mods: [
+      mod('escapementBridge', 'flat', 1),
+      mod('counterweightBonus', 'flat', 0.18),
+      mod('syzygyGain', 'increased', 0.16),
+      mod('damage', 'more', 0.14, ['vs:penumbraMarked']),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('syzygyGain', 'increased', 0.025), mod('counterweightBonus', 'flat', 0.02)],
+    weight: 4, minDropLevel: 5,
+  },
+
+  bimetallic_coil: {
+    id: 'bimetallic_coil', name: 'Bimetallic Escapement',
+    description: "Grants the Syzygy tag and fits inscribed striking attacks and spells with a bimetallic balance spring that alternates +Solar and −Lunar swings on consecutive casts, crossing 0 every second cast to self-trigger Equinox Transits, while granting 24% increased Equinox Transit Potency and 15% increased Syzygy Magnitude, at 15% more mana cost.",
+    color: '#b8d6ff', requiresTags: ['attack', 'spell'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['syzygy'],
+    mods: [
+      mod('escapementBridge', 'flat', 2),
+      mod('equinoxBurst', 'increased', 0.24),
+      mod('syzygyGain', 'increased', 0.15),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('equinoxBurst', 'increased', 0.03), mod('syzygyGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 6,
+  },
+
+  // --- Track A Pillar #7: Glasshouses of the Cultivar (Alchemical Arboriculture) ---
+
+  forcing_bell: {
+    id: 'forcing_bell', name: 'Glasshouse Cloche',
+    description: "Shelters inscribed Cultivar workings beneath warmed Wardian glass, granting 42% increased Arboreal Growth Rate, 18% increased Cultivar Magnitude, and 16% increased effect duration so planted rootstocks rapidly ascend to full Canopy, at 14% more mana cost.",
+    color: '#9ee27a', requiresTags: ['cultivar'],
+    requiresMechanisms: ['cultivar'],
+    mods: [
+      mod('cultivarGrowth', 'increased', 0.42),
+      mod('cultivarGain', 'increased', 0.18),
+      mod('effectDuration', 'increased', 0.16),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('cultivarGrowth', 'increased', 0.06), mod('cultivarGain', 'increased', 0.03)],
+    weight: 6, minDropLevel: 2,
+  },
+
+  scion_wax: {
+    id: 'scion_wax', name: 'Grafting Wax',
+    description: "Seals alchemical cambium cuts on inscribed Cultivar workings, granting 34% increased Alchemical Scion Potency, 18% increased damage against spore-pollinated enemies, and +15% status chance, at 14% more mana cost.",
+    color: '#ffd06e', requiresTags: ['cultivar'],
+    requiresMechanisms: ['cultivar'],
+    mods: [
+      mod('scionPotency', 'increased', 0.34),
+      mod('damage', 'increased', 0.18, ['vs:pollinated']),
+      mod('statusChance', 'flat', 0.15),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('scionPotency', 'increased', 0.05), mod('damage', 'increased', 0.03, ['vs:pollinated'])],
+    weight: 6, minDropLevel: 3,
+  },
+
+  runner_rhizome: {
+    id: 'runner_rhizome', name: 'Creeping Stolon',
+    presentation: { counter: 'sprouts' },
+    description: "Propagates horizontal root-runners from inscribed Cultivar flora and periodic constructs, granting +1 maximum active Cultivar, +1 maximum Construct, and 22% increased Canopy Spread, at 10% less hit damage and 16% more mana cost.",
+    color: '#7cd488', requiresTags: ['cultivar', 'construct'],
+    excludeTags: ['summon', 'minion'],
+    requiresMechanisms: ['periodicConstruct'],
+    mods: [
+      mod('cultivarCap', 'flat', 1),
+      mod('constructMaxCount', 'flat', 1),
+      mod('canopyRadius', 'increased', 0.22),
+      mod('aoeRadius', 'increased', 0.12),
+      mod('damage', 'more', -0.10),
+      mod('manaCost', 'more', 0.16),
+    ],
+    perLevel: [mod('canopyRadius', 'increased', 0.04), mod('cultivarGain', 'increased', 0.03)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  thorned_bark: {
+    id: 'thorned_bark', name: 'Heartwood Bark',
+    description: "Hardens inscribed Cultivar workings with dense resinous heartwood, granting 26% increased Canopy Spread, 20% increased Cultivar Magnitude, and +1 maximum ailment stack, at 14% more mana cost.",
+    color: '#b8d868', requiresTags: ['cultivar'],
+    requiresMechanisms: ['cultivar'],
+    mods: [
+      mod('canopyRadius', 'increased', 0.26),
+      mod('cultivarGain', 'increased', 0.20),
+      mod('ailmentStacks', 'flat', 1),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('cultivarGain', 'increased', 0.03), mod('canopyRadius', 'increased', 0.035)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  epiphyte_spores: {
+    id: 'epiphyte_spores', name: 'Epiphyte Seed-Coat',
+    description: "Grants the Cultivar tag to inscribed striking attacks and spells, dusting struck foes with Spore-Pollinated and germinating volatile Epiphyte Spore-Pods on hit (0.95s cooldown) that burst in your skill's element while nourishing nearby Cultivars, plus 15% increased Cultivar Magnitude, at 14% more mana cost.",
+    color: '#8ee674', requiresTags: ['attack', 'spell'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['cultivar'],
+    mods: [
+      mod('verdantGraft', 'flat', 1),
+      mod('cultivarGain', 'increased', 0.15),
+      mod('apply_spore_pollinated', 'flat', 0.35),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('cultivarGain', 'increased', 0.025), mod('scionPotency', 'increased', 0.03)],
+    weight: 4, minDropLevel: 5,
+  },
+
+  alchemical_mulch: {
+    id: 'alchemical_mulch', name: 'Symbiotic Foliar Feed',
+    description: "Grants the Cultivar tag and links inscribed elemental and chaos striking arts to your living garden: each cast projects a remote Foliar Scion Wave into your nearest Cultivar within 460 range (grafting its Elemental Scion and surging +0.68 growth), while granting 24% increased Alchemical Scion Potency and 14% more damage against spore-pollinated enemies, at 15% more mana cost.",
+    color: '#a8f08e', requiresTags: ['fire', 'cold', 'lightning', 'chaos'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes', 'activeStrike'],
+    grantsTags: ['cultivar'],
+    mods: [
+      mod('verdantGraft', 'flat', 2),
+      mod('scionPotency', 'increased', 0.24),
+      mod('cultivarGain', 'increased', 0.14),
+      mod('damage', 'more', 0.14, ['vs:pollinated']),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('scionPotency', 'increased', 0.035), mod('cultivarGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 6,
+  },
+
+  // --- Track A Pillar #8: Vessels of the Leyden-Aegis (Catch & Re-Fire) ------
+
+  vacuum_aperture: {
+    id: 'vacuum_aperture', name: 'Vacuum Aperture',
+    description: "Widens the kinetic intake of inscribed Leyden-Aegis workings, granting 40% increased Projectile Catch Radius, 18% increased Leyden Crucible Magnitude, and 16% increased area of effect, at 14% more mana cost.",
+    color: '#76e8ff', requiresTags: ['leyden'],
+    excludeTags: ['minion'],
+    requiresMechanisms: ['leyden'],
+    mods: [
+      mod('catchRadius', 'increased', 0.40),
+      mod('leydenGain', 'increased', 0.18),
+      mod('aoeRadius', 'increased', 0.16),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('catchRadius', 'increased', 0.05), mod('leydenGain', 'increased', 0.025)],
+    weight: 6, minDropLevel: 2,
+  },
+
+  overcharged_filament: {
+    id: 'overcharged_filament', name: 'Overcharged Filament',
+    description: "Superheats the discharge coils of inscribed striking Leyden-Aegis workings, granting 36% increased Supercharged Re-Fire Potency, +35% chance to inflict Aegis-Sheared on hit, and 18% more damage against aegis-sheared enemies, at 14% more mana cost.",
+    color: '#ffe678', requiresTags: ['leyden'],
+    excludeTags: ['minion'],
+    requiresMechanisms: ['leyden', 'strikes'],
+    mods: [
+      mod('reboundPotency', 'increased', 0.36),
+      mod('apply_aegis_sheared', 'flat', 0.35),
+      mod('damage', 'more', 0.18, ['vs:aegisSheared']),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('reboundPotency', 'increased', 0.045), mod('damage', 'more', 0.015, ['vs:aegisSheared'])],
+    weight: 6, minDropLevel: 3,
+  },
+
+  auxiliary_jar_rack: {
+    id: 'auxiliary_jar_rack', name: 'Auxiliary Jar-Rack',
+    presentation: { counter: 'leyden_jars' },
+    description: "Straps an auxiliary bank of foil-lined Leyden jars onto inscribed Leyden-Aegis workings, granting +2 Additional Leyden Charge Capacity (and +1 active Leyden Catch-Bell), 20% increased Supercharged Re-Fire Potency, and 16% increased Leyden Crucible Magnitude, at 15% more mana cost.",
+    color: '#8cf4ff', requiresTags: ['leyden'],
+    excludeTags: ['minion'],
+    requiresMechanisms: ['leyden'],
+    mods: [
+      mod('leydenCap', 'flat', 2),
+      mod('reboundPotency', 'increased', 0.20),
+      mod('leydenGain', 'increased', 0.16),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('reboundPotency', 'increased', 0.03), mod('leydenGain', 'increased', 0.025)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  dielectric_lining: {
+    id: 'dielectric_lining', name: 'Dielectric Lining',
+    description: "Insulates inscribed Leyden-Aegis workings with layered mica-foil, granting +8% Spell-Sponge Hit Absorption while worn on your bar, 22% increased Leyden Crucible Magnitude, and +1 maximum ailment stack, at 12% more mana cost.",
+    color: '#7ad4f8', requiresTags: ['leyden'],
+    excludeTags: ['minion'],
+    requiresMechanisms: ['leyden'],
+    mods: [
+      mod('spongeMitigation', 'flat', 0.08),
+      mod('leydenGain', 'increased', 0.22),
+      mod('ailmentStacks', 'flat', 1),
+      mod('manaCost', 'more', 0.12),
+    ],
+    perLevel: [mod('leydenGain', 'increased', 0.03), mod('spongeMitigation', 'flat', 0.01)],
+    weight: 5, minDropLevel: 4,
+  },
+
+  vortex_guard_rim: {
+    id: 'vortex_guard_rim', name: 'Vortex Guard-Rim',
+    description: "Grants the Leyden tag to inscribed melee, nova, cone, dash, leap, and guard workings, spinning a Vortex Catch-Rim that intercepts and dissolves hostile projectiles in reach into orbiting Leyden Charges (plus +1 Charge inducted on hit), while granting 24% increased Projectile Catch Radius and 15% increased Leyden Crucible Magnitude, at 14% more mana cost.",
+    color: '#6ce4ff', requiresTags: ['attack', 'spell', 'guard'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['leydenCatchHost'],
+    grantsTags: ['leyden'],
+    mods: [
+      mod('leydenBridge', 'flat', 1),
+      mod('catchRadius', 'increased', 0.24),
+      mod('leydenGain', 'increased', 0.15),
+      mod('apply_aegis_sheared', 'flat', 0.30),
+      mod('manaCost', 'more', 0.14),
+    ],
+    perLevel: [mod('catchRadius', 'increased', 0.035), mod('leydenGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 5,
+  },
+
+  galvanic_refirer: {
+    id: 'galvanic_refirer', name: 'Galvanic Re-Firer',
+    description: "Grants the Leyden tag and links inscribed striking attacks and spells to your orbiting Leyden Battery: hits spend 1 banked Leyden Charge (0.42s cooldown; or induct +1 Charge when your battery is empty) to fire a supercharged Captured-Element Re-Fire Burst, while granting 24% increased Supercharged Re-Fire Potency and 14% more damage against aegis-sheared enemies, at 15% more mana cost.",
+    color: '#aaf6ff', requiresTags: ['attack', 'spell'],
+    excludeTags: ['aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes'],
+    grantsTags: ['leyden'],
+    mods: [
+      mod('leydenBridge', 'flat', 2),
+      mod('reboundPotency', 'increased', 0.24),
+      mod('leydenGain', 'increased', 0.14),
+      mod('apply_aegis_sheared', 'flat', 0.30),
+      mod('damage', 'more', 0.14, ['vs:aegisSheared']),
+      mod('manaCost', 'more', 0.15),
+    ],
+    perLevel: [mod('reboundPotency', 'increased', 0.035), mod('leydenGain', 'increased', 0.025)],
+    weight: 4, minDropLevel: 6,
+  },
+  ...ULTIMATE_SUPPORTS,
 };
 
 for (const def of Object.values(SUPPORTS)) {

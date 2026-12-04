@@ -83,7 +83,27 @@ Call `supportIconFace(def)` when presenting a support so its ID and namespace
 survive into the shared renderer. Unknown future definitions always receive
 an emblem without needing a catalogue entry.
 
+Small engraved sockets use the full drawing when a support's recipe pairs an
+object with a second symbol. Quick-Draw Cylinder's gun and drum therefore remain
+distinct from the single drum on Chambered Casting even in monochrome.
+
 ## Verification
+
+Run `node --import tsx scripts/audit-ability-icons.ts --strict` after importing
+paintings. It compares both live registries, including commander Arts registered
+at startup, to the selected website and game WebPs. It checks each stable ID,
+display name, file and content hash. A missing or shared painting fails the check.
+Use `--json` to list the affected IDs and their fallback drawing recipes.
+
+For an art sweep, add `--library "<asset library root>"` to compare local
+selections. The December sweep included 57 Arts and 28 Inscriptions ahead of
+their gameplay release. Their verified IDs are in `scripts/fixtures/ability-artwork-2026-12-02.json`.
+The audit checks their files and reports them as `pendingRegistration` until
+the live registry supplies the ID. An unexpected extra selection or a missing
+prepared painting fails strict verification. The game and site resolve each
+painting automatically when its definition lands. Supply `--baseline "<previous inventory.json or inventory.json.gz>"`
+to identify new abilities, renamed entries and changed definition fields.
+The list includes enemy and internal Arts as well as player-facing entries.
 
 - `npm run check`
 - `node --test scripts/test-site-icons.mjs`

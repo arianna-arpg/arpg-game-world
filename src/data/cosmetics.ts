@@ -49,7 +49,7 @@ for (const c of CLASSES) if (c.look) add(`model_${c.id}`, c.name, 'playerModel',
 for (const m of COSMETIC_MODELS) add(`model_${m.id}`, m.name, 'playerModel', { look: `cosmetic_${m.id}`, color: m.color },
   m.description, { kind: 'starter' }, 'Wanderers of the Wake');
 for (const m of COSMETIC_WISPS) add(`wisp_${m.id}`, m.name, 'wispSkin', { look: `cosmetic_wisp_${m.id}`, color: m.color },
-  m.description, { kind: 'starter' }, 'Souls of Mu');
+  m.description, { kind: 'starter' }, 'Drifting Souls');
 
 add('portal_astral', 'Astral Iris', 'portalSkin', { portal: 'astral_iris' }, 'Counter-turning rings and five stars frame your passage.');
 add('portal_runic', 'Runic Gate', 'portalSkin', { portal: 'runic_gate' }, 'Rotating hexagonal seals hold a doorway between places.');

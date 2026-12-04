@@ -107,7 +107,11 @@ export function planStage(def: SkillDef, setupRow?: ShowcaseSetup): StagePlan {
     // the swing or the beam reaches forward: frame its far end, not a circle
     const length = num(d.range) || num(d.length) || reach || 60;
     const r = clamp(length * 0.8, 38, 150);
-    spots = trio(r + 12, 44);
+    const seqSteps = (def.aim as { sequence?: { steps?: number[] } } | undefined)?.sequence?.steps;
+    const flankOnly = !!seqSteps?.length && seqSteps.every(deg => Math.abs(deg) > 40);
+    spots = flankOnly
+      ? [{ x: r * 0.45, y: -r * 0.72 }, { x: r * 0.45, y: r * 0.72 }, { x: r * 0.85, y: 0 }]
+      : trio(r + 12, 44);
     areas.push({ x: Math.min(length, 420), y: 0, r: 24 });
   } else if (aroundHero) {
     // only a real radius widens the frame; with none, a self cast keeps its
@@ -132,11 +136,18 @@ export function planStage(def: SkillDef, setupRow?: ShowcaseSetup): StagePlan {
     const dist = clamp(reach || 220, 160, 260);
     spots = trio(dist, 60);
     // A trap or a mine waits under the dummies (they never walk into one);
-    // a totem or a sentry stands between.
-    const lies = d.kind === 'trap' || d.kind === 'mine';
+    // a totem or a sentry stands between; Bone Armatures deploy past the line
+    // and glide back and forth so their Catenary Silk wire & sweeps slice the trio;
+    // Lodestar Terrellas anchor in the cluster so their magnetic pulses strike all three.
+    const lies = d.kind === 'trap' || d.kind === 'mine' || !!def.telluric;
     aimMode = lies ? 'cluster' : 'point';
-    aim = { x: dist * 0.55, y: 0 };
-    areas.push({ x: lies ? dist : dist * 0.55, y: 0, r: Math.min(num(d.range) || 80, 110) });
+    aim = def.armature ? { x: dist + 28, y: 0 } : { x: dist * 0.55, y: 0 };
+    if (def.armature) {
+      kind = 'travel'; everySec = 1.35; holdSec = 0.08;
+    } else if (def.telluric || def.optic) {
+      kind = 'pulse'; everySec = 1.8; holdSec = 0.08;
+    }
+    areas.push({ x: def.armature ? dist + 28 : lies ? dist : dist * 0.55, y: 0, r: Math.min(num(d.range) || 80, 110) });
   } else {
     // projectile, ground, storm, target, mark, detonate…: a firing line,
     // inside the targeting's own cast range when it names one

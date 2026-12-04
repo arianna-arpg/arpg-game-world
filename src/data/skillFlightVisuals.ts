@@ -35,7 +35,7 @@ export interface SkillFieldProfile {
   /** Authored concentric bands retained when a nova becomes a placed impact. */
   rings?: number;
   /** Windblown crystals and landing splinters, shared by fields and their impacts. */
-  blizzard?: { streaks: number; shards: number; wind: number };
+  blizzard?: { streaks: number; shards: number; wind: number; formation?: 'ranks' };
   /** A vertical flame column above an honest circular ground footprint. */
   column?: true;
   motif: BurstMotif;
@@ -53,6 +53,7 @@ const withWeapon = (profile: SkillFlightProfile, art: keyof typeof WEAPON_FLIGHT
   ({ ...profile, ...WEAPON_FLIGHT_ART[art] });
 
 export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
+  sun_throne_broadside: withWeapon(p('flame','quills','steady',6,'rays'), 'bodkin'),
   frame_barrage: withWeapon(p('teeth','quills','steady',6,'shields'), 'bone'),
   frame_nova: withWeapon(p('teeth','saw','tumble',4,'cracks'), 'bone'),
   frame_splinters: withWeapon(p('teeth','fork','pulse',4,'shields'), 'splinter'),
@@ -241,11 +242,53 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   skyhook: withWeapon(p('arcs','links','steady',2,'teeth'), 'spectralHook'),
   squall_dart: p('arcs','quills','weave',3),
   galewright_twister: { ...p('arcs','helix','tumble',3,'steam'), front: 'gale' },
+  blightshaft: p('spores','quills','steady',4,'blood'),
+  six_shooter: p('sparks','beads','steady',3,'blades'),
+  incendiary_carbine: p('flame','beads','pulse',4,'sparks'),
+  frost_blunderbuss: p('ice','beads','tumble',5,'cracks'),
+  voltaic_carbine: p('sparks','fork','steady',5,'rays'),
+  barbed_grapple: p('teeth','links','steady',4,'blades'),
+  noctilucent_lance: withWeapon(p('ice','helix','steady',3,'rays'), 'glass'),
+  glass_cathedral: { ...p('ice','links','weave',5,'rays'), body: 'star' },
+  siderite_lance: withWeapon(p('ice','rings','steady',4,'sparks'), 'lance'),
+  iron_hundred_volley: withWeapon(p('blades','quills','steady',5,'shields'), 'lance'),
+  corrida_banderilla_fan: withWeapon(p('blood','ribbon','weave',5,'blades'), 'thorn'),
+  bastion_of_quills_nova: withWeapon(p('teeth','quills','pulse',6,'shields'), 'splinter'),
+  parthian_salvo: withWeapon(p('blades','quills','steady',3,'arcs'), 'arrow'),
+  sky_lattice_barrage: withWeapon(p('sparks','links','steady',5,'arcs'), 'spectralArrow'),
+  iron_crux_cage: withWeapon(p('sparks','quills','steady',5,'shields'), 'voltLance'),
+  grand_battery_broadside: withWeapon(p('sparks','saw','steady',5,'shields'), 'arrow'),
+  grand_battery_minelayer: withWeapon(p('flame','rings','tumble',4,'sparks'), 'grenade'),
+  prismatic_mirage_wave: withWeapon(p('rays','helix','weave',5,'sparks'), 'glass'),
+  broadside_of_the_black_flag: withWeapon(p('flame','fork','pulse',5,'sparks'), 'shell'),
+  dead_mans_hand: withWeapon(p('sparks','helix','tumble',5,'flame'), 'card'),
+  masquerade_glass_dagger: withWeapon(p('souls','quills','weave',4,'chimes'), 'knife'),
+  trinity_arc_chain: p('sparks','links','weave',5,'runes'),
+  glacial_lance_volley: { ...p('ice','quills','steady',5,'blades'), core: { form: 'crystal', prongs: 2, width: 0.78, bound: true } },
+  heliacal_vesper: p('rays','beads','steady',4,'flame'),
+  umbral_crescent: p('souls','ribbon','tumble',4,'ice'),
+  seed_volley: withWeapon(p('petals','quills','steady',3,'spores'), 'thorn'),
+  capacitor_rebound: { ...p('sparks','helix','pulse',4,'shields'), core: { form: 'strand', weave: 'current' }, front: 'capacitor' },
+  deja_vu_fusillade: { ...withWeapon(p('chimes','rings','pulse',5,'sparks'), 'slug'), body: 'star', front: 'capacitor' },
+  infinite_angles_prism_volley: withWeapon(p('rays','saw','steady',5,'ice'), 'glass'),
+  eden_canopy_seedburst: withWeapon(p('petals','helix','tumble',4,'spores'), 'seed'),
+  lodestar_rail_cataclysm: withWeapon(p('sparks','rings','steady',6,'blades'), 'voltLance'),
+  high_noon_deadeye_reckoning: withWeapon(p('flame','quills','steady',6,'cracks'), 'shell'),
 };
 
 /** Long-lived patterns: architecture, material and movement are independent.
  * Related arts share materials, never an entire composition. */
 export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
+  amber_sarcophagus: f('spores','lattice','in',8,'shields'),
+  crucible_of_no_exit: f('cracks','rings','in',9,'shields'),
+  chamber_of_infinite_angles: f('rays','lattice','orbit',9,'ice'),
+  sanguine_amphitheatre: f('blood','rings','orbit',9,'souls'),
+  furnace_of_unwritten_hours: f('flame','spokes','orbit',9,'sparks'),
+  mausoleum_of_hungry_earth: f('teeth','roots','in',9,'flame'),
+  broodmother_royal_nursery: f('spores','rings','breathe',7,'petals'),
+  hussar_stampede_slam: f('cracks','lattice','out',8,'sparks'),
+  caldera_of_the_great_geyser: f('steam','rings','rise',9,'flame'),
+  earthshaker_fault_fissure: f('cracks','roots','out',9,'shields'),
   doctrine_stoneburst: f('cracks','lattice','out',7,'shields'),
   doctrine_rootburst: f('petals','roots','out',7,'spores'),
   frame_fault: f('cracks','spokes','out',9,'teeth'),
@@ -339,7 +382,7 @@ export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
   primeval_venom_well: f('spores','spiral','in',8,'teeth'),
   primeval_upheaval: f('cracks','spokes','rise',10,'teeth'),
   titan_caldera: f('flame','rings','rise',10,'cracks'),
-  titan_whiteout: { ...f('ice','spiral','orbit',10,'arcs'), blizzard: { streaks: 9, shards: 8, wind: .85 } },
+  titan_whiteout: { ...f('ice','spiral','orbit',10,'arcs'), blizzard: { streaks: 9, shards: 8, wind: .85, formation: 'ranks' } },
   sovereign_rimeheart: f('ice','lattice','in',8,'shields'),
   sovereign_stormcrown: f('sparks','rings','orbit',8,'shields'),
   flask_volatile_bomb: f('sparks','scatter','out',5,'flame'),
@@ -510,11 +553,55 @@ export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
   reclamation: f('petals','roots','in',5,'souls'),
   votive_ward: f('rays','rings','rise',5,'shields'),
   tailwind: f('arcs','spiral','out',4,'petals'),
+  pyre_hex: f('flame','lattice','in',5,'runes'),
+  rimechill_hex: f('ice','rings','in',5,'runes'),
+  fulgur_hex: f('sparks','spokes','orbit',5,'runes'),
+  temporal_collapse: f('chimes','spiral','in',6,'runes'),
+  fulgur_writ: f('arcs','spokes','orbit',6,'runes'),
+  cinder_writ: f('flame','spokes','in',6,'runes'),
+  arraignment_writ: f('rays','rings','in',7,'runes'),
+  hoarfrost_writ: f('ice','spokes','orbit',6,'runes'),
+  rot_writ: f('spores','spiral','in',6,'runes'),
+  focal_convergence: f('rays','spokes','in',8,'sparks'),
+  court_of_ashes: f('flame','rings','in',9,'blades'),
+  forest_of_iron_thicket: f('blades','roots','rise',9,'teeth'),
+  tectonic_verdict: f('cracks','spokes','out',9,'shields'),
+  brood_eclipse: f('spores','roots','out',9,'teeth'),
+  supreme_indictment: f('runes','spokes','in',9,'rays'),
+  grand_orrery: f('rays','rings','orbit',9,'blades'),
+  declination_reversal: f('sparks','spokes','in',8,'shields'),
+  worldbreaker_declination: f('sparks','rings','in',9,'cracks'),
+  worldbreaker_expel: f('sparks','spokes','out',10,'shields'),
+  moon_severing_sheath: f('blades','lattice','in',9,'rays'),
+  corrida_estocada: f('blades','spokes','in',8,'blood'),
+  colossus_unbound: f('cracks','rings','orbit',9,'shields'),
+  sanguine_covenant: f('blood','lattice','in',9,'souls'),
+  grand_battery_mortar: f('flame','rings','out',9,'shields'),
+  stoop_of_the_sky_sovereign: f('arcs','spiral','in',9,'blades'),
+  gloaming_smoke_curtain: f('steam','spiral','orbit',8,'souls'),
+  ragnarok_refrain: f('chimes','rings','out',10,'sparks'),
+  pandemonium_pyre_ring: f('flame','rings','orbit',9,'spores'),
+  trinity_solar_meteor: f('flame','spokes','in',9,'rays'),
+  coronal_caldera_sea: f('flame','rings','breathe',9,'rays'),
+  lexicon_of_the_first_word: f('runes','lattice','orbit',9,'rays'),
+  apotheosis_of_dawn: f('rays','lattice','breathe',9,'petals'),
+  pestilence_blight_mire: f('spores','roots','breathe',9,'runes'),
+  abyssal_anathema: f('runes','spiral','in',9,'souls'),
+  astral_syzygy_implosion: f('rays','spiral','in',9,'runes'),
+  equinox_vespers: f('rays','rings','breathe',8,'ice'),
+  gilded_indictment: f('flame','lattice','in',10,'shields'),
+  helios_panopticon_array: f('rays','spokes','in',10,'flame'),
+  primordial_eden_canopy: f('petals','lattice','breathe',10,'spores'),
+  domesday_chancery: f('runes','rings','in',10,'sparks'),
+  sanctus_of_the_seven_seals: f('rays','rings','breathe',10,'shields'),
 };
 
 export const SKILL_BEAMS = {
   sunpiercer: 'lance', umbral_lance: 'braid', gaze_beam: 'eye',
   stone_gaze: 'fault', prismatic_ray: 'prism', petrifying_gaze: 'scales',
+  heliostat_ray: 'heliostat', zenith_cataclysm: 'zenith', amber_discharge: 'amber',
+  cataclysm_prism_ray: 'cataclysm', coronal_prominence: 'prominence',
+  archimedes_solar_sweep: 'archimedes',
 } as const;
 export function skillBeamVoice(id: string): string | undefined {
   return Object.hasOwn(SKILL_BEAMS, id) ? `skillBeam:${id}` : undefined;

@@ -146,7 +146,9 @@ app.whenReady().then(async () => {
       const scrub = document.querySelector('#scrub'); scrub.value = 28; scrub.dispatchEvent(new Event('input')); paint();
       return { count: document.querySelector('#count').textContent, beat: document.querySelector('#beat').textContent, hidden: document.body.classList.contains('hide-names') };
     });
-    assert.deepEqual(controls, { count: '45 skills', beat: 'Expiration', hidden: true });
+    const constructs = data.rows.filter(row => row.family === 'construct');
+    assert(constructs.length > 0);
+    assert.deepEqual(controls, { count: constructs.length + ' skills', beat: 'Expiration', hidden: true });
     const monochrome = await shot('presence-monochrome.png'); assert(!overview.equals(monochrome), 'offscreen study controls must repaint');
     console.log(studyOnly ? 'PASS study controls and visible offscreen repaints'
       : `PASS ${pixelChecks} pixel checks, 8 live lifecycles, co-op and ${data.rows.length} animated identities`);

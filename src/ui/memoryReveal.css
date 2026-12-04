@@ -30,8 +30,11 @@
 .memory-reveal button:disabled { opacity:.5; cursor:default; border-color:#687b7c; background:linear-gradient(#2a3d44,#17272e); }
 .memory-result-actions { display:flex; align-items:flex-start; justify-content:flex-end; gap:12px; flex-wrap:wrap; min-width:0; }
 .memory-next { flex:1; min-width:0; max-width:320px; }
-.memory-next button { width:100%; }
-.memory-next .memory-note { margin:6px 0 0; }
+.memory-next button { width:100%; font-variant-numeric:tabular-nums; }
+.memory-next-bar { height:4px; margin-top:6px; border-radius:2px; background:#152229; border:1px solid #2d3f48; overflow:hidden; opacity:.45; transition:opacity .15s,border-color .15s; }
+.memory-next-bar.has-progress { opacity:1; border-color:color-mix(in srgb,var(--memory-accent) 55%,#2d3f48); }
+.memory-next-bar i { display:block; height:100%; width:0%; background:linear-gradient(90deg,color-mix(in srgb,var(--memory-accent),#fff 18%),var(--memory-accent)); box-shadow:0 0 8px var(--memory-accent); transition:width .12s ease-out; }
+.memory-next .memory-note { margin:6px 0 0; font-variant-numeric:tabular-nums; }
 .memory-next .memory-note:empty { display:none; }
 .memory-result-actions > button { flex-shrink:0; }
 .memory-reveal :focus-visible { outline:2px solid var(--memory-accent); outline-offset:4px; }

@@ -105,8 +105,11 @@ function acquire(world: World, rec: DissolveBreak): { bmp: HTMLCanvasElement; ha
     ...(rec.dir !== undefined ? { dir: rec.dir } : {}),
     ...(rec.tier !== undefined ? { tier: rec.tier } : {}),
   } as Doodad;
+  const recTheme = world.seamlessSurfaceActive
+    ? (world.seamlessThemeAt(rec.pos.x, rec.pos.y, true)?.primary ?? world.zone.theme)
+    : world.zone.theme;
   if (def.bakeWhole && VIS_CFG.ground.bakeDoodads) {
-    const spr = wholeKindSprite(def, world.zone.theme, rec.radius, wholeVariantOf(fake));
+    const spr = wholeKindSprite(def, recTheme, rec.radius, wholeVariantOf(fake));
     const rq = Math.max(6, Math.round(rec.radius / 4) * 4);
     const scale = rec.radius / rq;
     return {
@@ -126,7 +129,7 @@ function acquire(world: World, rec: DissolveBreak): { bmp: HTMLCanvasElement; ha
   if (!ctx) return null;
   ctx.scale(res, res);
   ctx.translate(size / 2 - rec.pos.x, size / 2 - rec.pos.y);
-  const env: PaintEnv = { ctx, theme: world.zone.theme, time: rec.at, world };
+  const env: PaintEnv = { ctx, theme: recTheme, time: rec.at, world };
   const painter = PAINTERS[def.painter] ?? PAINTERS.fallback;
   try {
     painter(env, [fake], def);

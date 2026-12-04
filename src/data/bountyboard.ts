@@ -1,3 +1,5 @@
+import { isUniqueUnlockedForAccount } from "../engine/pillarUnlocks";
+import type { Account } from "../meta/account";
 // ---------------------------------------------------------------------------
 // THE BOUNTY BOARD — generated, player-selected quest POSTINGS on a beat
 // (docs/design/bounty-board.md, M0 "the board stands").
@@ -810,8 +812,10 @@ function eligibleBountyUniques(level: number) {
 }
 
 /** Named and mystery prizes share the same weighted pool at the target level. */
-export function bountyUniquePool(level: number): { id: string; name: string; weight: number }[] {
-  return eligibleBountyUniques(level).map(u => ({ id: u.id, name: u.name, weight: u.weight ?? 100 }));
+export function bountyUniquePool(level: number, account?: Account): { id: string; name: string; weight: number }[] {
+  return eligibleBountyUniques(level)
+    .filter(u => isUniqueUnlockedForAccount(u, account))
+    .map(u => ({ id: u.id, name: u.name, weight: u.weight ?? 100 }));
 }
 
 /** Category-face pool at a target level — only categories that actually

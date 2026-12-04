@@ -52,6 +52,7 @@ export const MENU_ICONS: Record<string, string> = {
   tower: `<g ${S}><path d="M7 20V8h10v12"/><path d="M7 8V5h2v2h2V5h2v2h2V5h2v3"/><path d="M11 20v-4h2v4"/></g>`,
   /** Crossed swords (the mercenaries). */
   swords: `<g ${S}><path d="M5 5l11 11M19 5 8 16"/><path d="M14 18l2 2M8 18l-2 2M4 16l4 4M20 16l-4 4"/></g>`,
+  shield: `<g ${S}><path d="M12 3c2.5 2 5.5 3 8 3v5c0 5-3 8-8 11-5-3-8-6-8-11V6c2.5 0 5.5-1 8-3Z"/><path d="M12 7v10"/></g>`,
   /** A gear (the pause menu / options). */
   gear: `<g ${S}><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></g>`,
 };

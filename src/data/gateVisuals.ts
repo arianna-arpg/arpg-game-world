@@ -21,6 +21,8 @@
 export const EVENT_COLOR = '@event';
 
 export interface GateLook {
+  /** A vertical split with an exposed mineral wall and an open threshold. */
+  cleft?: boolean;
   /** Outer disc radius (px). */
   radius: number;
   /** Dark core fill. */
@@ -108,10 +110,7 @@ registerGateLook('necropolis', {
 // all rays and spin, no glyph — a wound, not a doorway.
 registerGateLook('fracture', {
   radius: 36, core: '#0a0410', rim: EVENT_COLOR, inner: EVENT_COLOR,
-  pulseHz: 5, pulseAmp: 0.2, spin: 0.6,
-  rays: { count: 8, r0: 5, r1: 20, alt: 8 },
-  halo: { radius: 82, alpha: 0.2 },
-  prompt: 'a rift yawns: step in', promptColor: EVENT_COLOR,
+  pulseHz: 2, pulseAmp: 0.065, cleft: true,
 });
 
 // COURT DOOR — the fed breach that FAILED to seal, condensed into a standing

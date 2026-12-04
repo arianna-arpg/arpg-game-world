@@ -14,6 +14,9 @@
 // ---------------------------------------------------------------------------
 
 import { PAINTERS, resolveColor, type ColorSpec, type GroupPainter } from './painters';
+import { foldedCloth, plankTop } from './joinery';
+import { drawGlow } from './sprites';
+import { drawSlabCourse, propSurface } from './propSurface';
 import { hash01, shade, withAlpha } from './color';
 
 /** A TAVERN TABLE — a round plank top, the grain running one way, the
@@ -31,22 +34,7 @@ const tavernTable: GroupPainter = (env, group, def) => {
     const seed = ((o.pos.x * 23 + o.pos.y * 13) | 0) >>> 0;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    // The top: a hand-planed disc, a shade lighter than the boards below it.
-    ctx.fillStyle = wood;
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = withAlpha(shade(wood, -0.35), 0.9);
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    // Plank grain: three chords across, clipped to the disc.
-    ctx.save();
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2); ctx.clip();
-    ctx.strokeStyle = withAlpha(shade(wood, -0.2), 0.55);
-    ctx.lineWidth = 1;
-    for (let i = -1; i <= 1; i++) {
-      const y = i * r * 0.42 + (hash01(seed, 2 + i) - 0.5) * r * 0.08;
-      ctx.beginPath(); ctx.moveTo(-r, y); ctx.lineTo(r, y); ctx.stroke();
-    }
-    ctx.restore();
+    plankTop(ctx,-r*.95,-r*.96,r*1.90,r*1.86,wood,seed,5,true);
     // What the evening left: one or two mugs (pewter rim, ale within), a plate.
     const n = 1 + ((hash01(seed, 7) * 2) | 0);
     for (let i = 0; i < n; i++) {
@@ -82,15 +70,8 @@ const chair: GroupPainter = (env, group, def) => {
     const seed = ((o.pos.x * 7 + o.pos.y * 29) | 0) >>> 0;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    // The seat: a square-ish pad, a cushion worn where somebody sat.
-    ctx.fillStyle = wood;
-    ctx.fillRect(-r * 0.7, -r * 0.55, r * 1.4, r * 1.25);
-    ctx.fillStyle = withAlpha(cushion, 0.75);
-    ctx.fillRect(-r * 0.5, -r * 0.3, r, r * 0.85);
-    ctx.fillStyle = withAlpha(shade(cushion, 0.18), 0.4);
-    ctx.beginPath();
-    ctx.ellipse((hash01(seed, 1) - 0.5) * r * 0.2, r * 0.1, r * 0.3, r * 0.26, 0, 0, Math.PI * 2);
-    ctx.fill();
+    plankTop(ctx,-r*.71,-r*.57,r*1.42,r*1.29,wood,seed,3);
+    foldedCloth(ctx,-r*.54,-r*.39,r*1.07,r*.93,cushion);
     // The back rail: a thicker bar across the north edge, two upright nubs.
     ctx.fillStyle = shade(wood, -0.28);
     ctx.fillRect(-r * 0.75, -r * 0.72, r * 1.5, r * 0.26);
@@ -118,13 +99,8 @@ const barCounter: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     // The apron (the whole slab), then the top face inset from the south lip.
-    ctx.fillStyle = wood;
-    ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
-    ctx.fillStyle = top;
-    ctx.fillRect(-hw, -hh, hw * 2, hh * 1.4);
-    ctx.strokeStyle = withAlpha(shade(top, -0.3), 0.5);
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(-hw, -hh * 0.2); ctx.lineTo(hw, -hh * 0.2); ctx.stroke();
+    drawSlabCourse(ctx,-hw,-hh,hw*2,hh*2,hh*.42,wood,'wood');
+    plankTop(ctx,-hw,-hh,hw*2,hh*1.52,top,seed,3);
     // Along the bar: a mug here, a folded rag there — seeded so no two runs match.
     if (hash01(seed, 3) > 0.45) {
       const mx = (hash01(seed, 4) - 0.5) * hw * 1.2;
@@ -133,8 +109,7 @@ const barCounter: GroupPainter = (env, group, def) => {
     }
     if (hash01(seed, 5) > 0.6) {
       const cx = (hash01(seed, 6) - 0.5) * hw * 1.1;
-      ctx.fillStyle = withAlpha(cloth, 0.9);
-      ctx.fillRect(cx - r * 0.2, -hh * 0.7, r * 0.4, r * 0.24);
+      foldedCloth(ctx,cx-r*.2,-hh*.7,r*.4,r*.24,cloth);
     }
     ctx.restore();
   }
@@ -155,7 +130,7 @@ const keg: GroupPainter = (env, group, def) => {
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
     // The belly: a rounded slab, bulged at the middle.
-    ctx.fillStyle = wood;
+    ctx.fillStyle = propSurface(ctx,wood,'wood',hw);
     ctx.beginPath();
     ctx.moveTo(-hw, -hh * 0.8);
     ctx.quadraticCurveTo(0, -hh * 1.15, hw, -hh * 0.8);
@@ -170,7 +145,7 @@ const keg: GroupPainter = (env, group, def) => {
       ctx.beginPath(); ctx.moveTo(-hw * 0.95, i * hh * 0.5); ctx.lineTo(hw * 0.95, i * hh * 0.5); ctx.stroke();
     }
     // Hoops: two dark bands across.
-    ctx.fillStyle = hoop;
+    ctx.fillStyle = propSurface(ctx,hoop,'metal',hw);
     ctx.fillRect(-hw * 0.5 - r * 0.07, -hh * 1.05, r * 0.14, hh * 2.1);
     ctx.fillRect(hw * 0.5 - r * 0.07, -hh * 1.05, r * 0.14, hh * 2.1);
     // The head + its tap.
@@ -196,10 +171,7 @@ const dresser: GroupPainter = (env, group, def) => {
     const hw = r * 0.95, hh = r * 0.4;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    ctx.fillStyle = wood;
-    ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
-    ctx.fillStyle = shade(wood, 0.1);
-    ctx.fillRect(-hw, -hh, hw * 2, hh * 0.5);
+    plankTop(ctx,-hw,-hh,hw*2,hh*2,wood,seed,2);
     // Three drawers' worth of seams along the front, knobs at each.
     ctx.strokeStyle = withAlpha(shade(wood, -0.4), 0.8);
     ctx.lineWidth = 1;
@@ -215,10 +187,7 @@ const dresser: GroupPainter = (env, group, def) => {
     // Somebody's folded shirt, or a towel, left on top.
     if (hash01(seed, 2) > 0.3) {
       const cx = (hash01(seed, 3) - 0.5) * hw * 0.9;
-      ctx.fillStyle = withAlpha(cloth, 0.9);
-      ctx.fillRect(cx - r * 0.24, -hh * 0.95, r * 0.48, hh * 0.7);
-      ctx.strokeStyle = withAlpha(shade(cloth, -0.3), 0.6);
-      ctx.beginPath(); ctx.moveTo(cx - r * 0.24, -hh * 0.6); ctx.lineTo(cx + r * 0.24, -hh * 0.6); ctx.stroke();
+      foldedCloth(ctx,cx-r*.24,-hh*.95,r*.48,hh*.7,cloth);
     }
     ctx.restore();
   }
@@ -236,16 +205,9 @@ const linenChest: GroupPainter = (env, group, def) => {
     const hw = r * 0.8, hh = r * 0.55;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
-    // The lid: two planks meeting at a ridge seam.
-    ctx.fillStyle = wood;
-    ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
-    ctx.fillStyle = shade(wood, 0.12);
-    ctx.fillRect(-hw, -hh, hw * 2, hh);
-    ctx.strokeStyle = withAlpha(shade(wood, -0.4), 0.7);
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(-hw, 0); ctx.lineTo(hw, 0); ctx.stroke();
+    plankTop(ctx,-hw,-hh,hw*2,hh*2,wood,o.pos.x+o.pos.y,3);
     // Iron bands over the lid, the hasp at the front.
-    ctx.fillStyle = band;
+    ctx.fillStyle = propSurface(ctx,band,'metal',hw);
     ctx.fillRect(-hw * 0.55 - r * 0.06, -hh, r * 0.12, hh * 2);
     ctx.fillRect(hw * 0.55 - r * 0.06, -hh, r * 0.12, hh * 2);
     ctx.fillStyle = hasp;
@@ -267,6 +229,7 @@ const candleStand: GroupPainter = (env, group, def) => {
     const r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
+    ctx.rotate(o.rot ?? 0);
     // The halo on the boards.
     ctx.fillStyle = withAlpha(flame, 0.14);
     ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2); ctx.fill();
@@ -280,12 +243,11 @@ const candleStand: GroupPainter = (env, group, def) => {
     // The candle and its flame.
     ctx.fillStyle = wax;
     ctx.beginPath(); ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = withAlpha(flame, 0.95);
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.42);
-    ctx.quadraticCurveTo(r * 0.14, -r * 0.14, 0, r * 0.02);
-    ctx.quadraticCurveTo(-r * 0.14, -r * 0.14, 0, -r * 0.42);
-    ctx.fill();
+    ctx.fillStyle = iron; ctx.fillRect(-r*.026,-r*.07,r*.052,r*.08);
+    if (!def.surfaceMotion) {
+      ctx.fillStyle = flame;
+      ctx.beginPath(); ctx.ellipse(0,-r*.18,r*.10,r*.24,-.08,0,Math.PI*2); ctx.fill();
+    }
     ctx.restore();
   }
 };
@@ -419,8 +381,7 @@ const noticeBoard: GroupPainter = (env, group, def) => {
     ctx.beginPath(); ctx.arc(-hw * 0.92, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(hw * 0.92, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
     // The face: planks, a grain line, the cap along the north edge.
-    ctx.fillStyle = wood;
-    ctx.fillRect(-hw, -hh, hw * 2, hh * 2);
+    drawSlabCourse(ctx, -hw, -hh, hw * 2, hh * 2, r * 0.09, wood, 'wood');
     ctx.strokeStyle = withAlpha(shade(wood, -0.3), 0.6);
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(-hw * 0.95, 0); ctx.lineTo(hw * 0.95, 0); ctx.stroke();
@@ -460,16 +421,15 @@ const wallLantern: GroupPainter = (env, group, def) => {
   const { ctx, theme } = env;
   const iron = resolveColor(p.iron, theme, '#3a3632');
   const glass = resolveColor(p.glass, theme, '#ffd898');
-  const flame = resolveColor(p.flame, theme, '#ffb050');
   for (const o of group) {
     const r = o.radius;
     ctx.save();
     ctx.translate(o.pos.x, o.pos.y);
+    ctx.rotate(o.rot ?? 0);
     // The pool of light on the step.
-    ctx.fillStyle = withAlpha(glass, 0.16);
-    ctx.beginPath(); ctx.arc(0, r * 0.3, r * 1.6, 0, Math.PI * 2); ctx.fill();
+    drawGlow(ctx, 0, r * 0.3, r * 1.6, glass, 0.28);
     // The bracket: an iron arm from the wall (north) with a small scroll.
-    ctx.strokeStyle = iron;
+    ctx.strokeStyle = propSurface(ctx, iron, 'metal', r);
     ctx.lineWidth = Math.max(1.5, r * 0.22);
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.7);
@@ -481,13 +441,15 @@ const wallLantern: GroupPainter = (env, group, def) => {
     // The cage: a squared iron frame, the glass warm inside, the flame.
     ctx.fillStyle = withAlpha(glass, 0.85);
     ctx.fillRect(-r * 0.5, -r * 0.45, r, r * 0.9);
-    ctx.strokeStyle = iron;
+    ctx.strokeStyle = propSurface(ctx, iron, 'metal', r);
     ctx.lineWidth = 1.2;
     ctx.strokeRect(-r * 0.5, -r * 0.45, r, r * 0.9);
     ctx.beginPath(); ctx.moveTo(0, -r * 0.45); ctx.lineTo(0, r * 0.45); ctx.stroke();
-    ctx.fillStyle = flame;
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.16, r * 0.26, 0, 0, Math.PI * 2); ctx.fill();
     // The cap.
+    if (!def.surfaceMotion) {
+      ctx.fillStyle = resolveColor(p.flame,theme,'#ffb050');
+      ctx.beginPath(); ctx.ellipse(0,0,r*.16,r*.26,0,0,Math.PI*2); ctx.fill();
+    }
     ctx.fillStyle = iron;
     ctx.beginPath();
     ctx.moveTo(-r * 0.6, -r * 0.45); ctx.lineTo(0, -r * 0.72); ctx.lineTo(r * 0.6, -r * 0.45);

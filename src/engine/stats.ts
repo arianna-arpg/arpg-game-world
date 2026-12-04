@@ -118,6 +118,31 @@ export type SkillTag =
   // tag-filtered investment find every anchor and never socket into a
   // skill with no roster to grow.
   | 'throng'
+  // 'writ' marks autonomous binding/passing liturgical spell-writs (SkillDef.writ —
+  // engine/writs.ts) and Revoke Writ — folded on at registry load for every
+  // SkillDef.writ bearer so writ-scoped inscriptions, affixes, and passives gate cleanly.
+  | 'writ'
+  // 'optic' marks catoptric/dioptric Optical Apparatuses (SkillDef.optic — engine/optics.ts),
+  // signature optical rays/lances, and Focal Convergence.
+  | 'optic'
+  // 'armature' marks articulated crux-wired Armature figures (SkillDef.armature — engine/armatures.ts)
+  // and choreography commands (Reel the Strings, Crux Pirouette, Curtain Transposition).
+  | 'armature'
+  // 'telluric' marks dipolar magnetism & mass-collision arts (SkillDef.telluric — engine/telluric.ts),
+  // Lodestar Terrellas, Ferric Annulus haloes, and Great Declination field commands.
+  | 'telluric'
+  // 'caparison' marks player cavalry steeds, howdah-colossi, couched lance tilts,
+  // stirrup cleaves, mobile horse-archery volleys, and cantle vaults (engine/caparisons.ts).
+  | 'caparison'
+  // 'syzygy' marks Solar/Lunar horological pendulum arts, Equinox Vespers,
+  // Armillary Escapements, Perihelion Cleaves, and Grand Culminations (engine/syzygy.ts).
+  | 'syzygy'
+  // 'cultivar' marks multi-stage battlefield flora, cross-elemental Scion rootstocks,
+  // Espalier briars, Dew-Bell censers, Seed-Volleys, Cambium Lashes, and Sovereign Harvests (engine/cultivars.ts).
+  | 'cultivar'
+  // 'leyden' marks projectile-catching & kinetic-absorbing Leyden-Aegis arts (engine/leyden.ts),
+  // Vortex Palms, Leyden Catch-Bells, Spell-Sponge Mantles, Capacitor Rebounds, and Sovereign Discharges.
+  | 'leyden'
   | 'physical' | 'fire' | 'cold' | 'lightning' | 'chaos'
   // THE VICTIM SCOPE (engine/victim.ts — the talent fabric, docs in
   // docs/engine/talents.md): 'vs:<condition>' tags describe WHO a hit is
@@ -272,7 +297,10 @@ export type ConditionId =
   // A landed damaging blow while it holds SPENDS the stride at the end of
   // its frame — "after walking N units, your next blow…" as a condition
   // ordinary modifiers read with `when`.
-  | 'strided';
+  | 'strided'
+  // REINS OF THE CAPARISON (engine/caparisons.ts): true while this actor rides
+  // any steed or howdah saddle (Actor.mountId !== undefined).
+  | 'mounted';
 
 /** EVERY ConditionId, in the actor's BIT ORDER (Actor.refreshConditions
  *  folds bit i ⇔ CONDITION_IDS[i]). One list, declared beside the union,
@@ -289,7 +317,7 @@ export const CONDITION_IDS: readonly ConditionId[] = [
   'recentlyHurt', 'notHurtRecently',
   'recentlyBlocked', 'recentlyEvaded',
   'recentlyMoved', 'recentlyHealed',
-  'strided',
+  'strided', 'mounted',
 ];
 
 /** Bit i ⇔ CONDITION_IDS[i] (shared by Actor.refreshConditions and StatSheet). */
@@ -1528,6 +1556,52 @@ export const STAT_DEFS: Record<string, StatDef> = {
   pulseCount:     { label: 'Additional Pulses', base: 0 },
   /** Extra strikes for storm skills (applies to min and max of the range). */
   stormCount:     { label: 'Additional Storm Strikes', base: 0 },
+  /** Additional active Writs a caster may maintain simultaneously. */
+  writMaxCount:   { label: 'Additional Active Writs', base: 0 },
+  /** Additional Writs from the same caster that may bind onto a single enemy. */
+  writPerTarget:  { label: 'Additional Writs per Enemy', base: 0, min: 0 },
+  /** Multiplier on Writ ground-binding and host-death passage search radii. */
+  writBindRange:  { label: 'Writ Binding Range', base: 1, min: 0.25 },
+  /** Multiplier on Writ toll frequency alongside castSpeed. */
+  writTickRate:   { label: 'Writ Toll Frequency', base: 1, min: 0.2 },
+  /** Bonus damage dealt by a Writ directly to the host it is bound onto. */
+  writHostDamage: { label: 'Damage to Writ-Bound Host', base: 0, percent: true },
+  /** Damage fraction unleashed in an AoE burst whenever a Writ passes hosts or is revoked. */
+  writSurgeDamage:{ label: 'Writ Passage & Revocation Burst', base: 0, min: 0, percent: true },
+  /** Ground drift speed (units/s) at which unbound Writs creep toward nearby enemies. */
+  writSeekSpeed:  { label: 'Unbound Writ Drift Speed', base: 0, min: 0 },
+  /** Multiplier on beams, projectiles, and glints reflected, split, or focused by Optical Apparatuses. */
+  opticGain:        { label: 'Optical Amplification', base: 1, min: 0.2, percent: true },
+  /** Additional distinct Optical Apparatuses a single beam or projectile can bounce across. */
+  opticBounceCount: { label: 'Additional Optical Bounces', base: 0, min: 0, max: 6 },
+  /** Additional dispersed rays or bolts emitted whenever an Optical Apparatus refracts light. */
+  opticSplitCount:  { label: 'Additional Refracted Rays', base: 0, min: 0, max: 4 },
+  /** Multiplier on placement reach, capture aperture, auto-aim reach, and outgoing optical beam/flight range. */
+  opticRange:       { label: 'Optical Reach & Capture', base: 1, min: 0.25, percent: true },
+  /** AoE flare damage fraction unleashed around an Optical Apparatus whenever it reflects, splits, or focuses. */
+  opticFlareDamage: { label: 'Optical Aperture Flare Damage', base: 0, min: 0, percent: true },
+  /** Multiplier on Armature arrivals, glide-sweeps, choreography bursts, and direct casts relayed from an Armature. */
+  armatureGain:     { label: 'Armature Projection', base: 1, min: 0.2, percent: true },
+  /** Additional active Armatures a crux-caster can sustain simultaneously on the strings. */
+  armatureMaxCount: { label: 'Additional Active Armatures', base: 0, min: 0, max: 4 },
+  /** Multiplier on Armature placement reach, glide-sweep range, and maximum tether leash span. */
+  armatureRange:    { label: 'Catenary Span', base: 1, min: 0.25, percent: true },
+  /** Multiplier on razor/galvanic Catenary Wire-Shear damage along the wire linking caster and Armature. */
+  catenaryDamage:   { label: 'Catenary Wire Tension', base: 1, min: 0, percent: true },
+  /** > 0: socketed offensive arts originate directly from your active Armature's position instead of your hands. */
+  armatureOrigin:   { label: 'Ventriloquist Projection', base: 0, min: 0 },
+  /** Multiplier on Flux Collapses, Bipolar Clashes, Declination Shockwaves, Terrella pulses, and Ferric Annulus splinters. */
+  telluricGain:     { label: 'Telluric Field Magnitude', base: 1, min: 0.2, percent: true },
+  /** Multiplier on Boreal/Austral attraction & repulsion push impulses, Terrella wells, and Telluric command launches. */
+  telluricForce:    { label: 'Magnetic Impulse', base: 1, min: 0.2, percent: true },
+  /** Multiplier on Boreal/Austral interaction span, Terrella field radius, and Telluric command reach. */
+  telluricRange:    { label: 'Telluric Field Span', base: 1, min: 0.25, percent: true },
+  /** Multiplier on arc-discharge damage when opposite poles slam into a Bipolar Clash or flip in a Flux Collapse. */
+  fluxDischarge:    { label: 'Bipolar Flux Discharge', base: 1, min: 0, percent: true },
+  /** Additional active Lodestar Terrella spheres a telluric weaver can sustain simultaneously. */
+  telluricMaxPoles: { label: 'Additional Active Terrellas', base: 0, min: 0, max: 4 },
+  /** Chance (0..1) on landed hit to stamp alternating Boreal (+) and Austral (−) Telluric Poles onto struck enemies. */
+  dipolarOnHit:     { label: 'Dipolar Imprint Chance', base: 0, min: 0, max: 1, percent: true },
   /** FRACTION of a storm's strikes released at once, up front; the rest
    *  keep the cadence (1 = the whole storm lands immediately — the old
    *  flag; 0.5 = an opening crash, then the drumming). */
@@ -2192,6 +2266,74 @@ export const STAT_DEFS: Record<string, StatDef> = {
   vitalOverboil:        { label: 'Vital Overboil Steam Pulse', base: 0, min: 0, max: 2.50, percent: true },
   /** Retinue Command-Surge: cooldown casts (>=2.5s CD, 3s ICD) rally minions, warp stragglers to your side, and grant +20% haste & 15% Ward. */
   retinueCommandSurge:  { label: 'Retinue Command Rally', base: 0, min: 0, max: 2.50, percent: true },
+
+  // --- Track A Pillar #5: Reins of the Caparison (engine/caparisons.ts) ---
+  /** Multiplicative potency scalar for Caparison steed jaws/furnaces, gallop tramples, synchronized hoof slams, and Cantle Vault impacts. */
+  caparisonGain:        { label: 'Caparison Magnitude', base: 1, min: 0.2, percent: true },
+  /** Bonus fraction of incoming rider Life wounds intercepted by an active Caparison steed's barding. */
+  bardingIntercept:     { label: 'Barding Guard Share', base: 0, min: 0, max: 0.55, percent: true },
+  /** Knockback and trample impulse scalar for cavalry charges, gallop tramples, and vault shockwaves. */
+  trampleForce:         { label: 'Trample & Tilt Impulse', base: 1, min: 0.2, percent: true },
+  /** Movement speed multiplier applied to player-bridled Caparison steeds while their owner holds the saddle. */
+  saddleStride:         { label: 'Bridled Gallop Speed', base: 1, min: 0.4, percent: true },
+  /** Reduction to Unhorsed daze duration and bail-out Ward scaling when dismounting or having a steed slain underneath you. */
+  stirrupPoise:         { label: 'Stirrup Seat-Fastness', base: 0, min: 0, max: 0.85, percent: true },
+  /** Minimum movement-speed floor preserved while casting skills from a Caparison saddle. */
+  saddleCastMobility:   { label: 'Saddleborne Poise', base: 0, min: 0, max: 1, percent: true },
+
+  // --- Track A Pillar #6: Scales of the Syzygy (engine/syzygy.ts) ---
+  /** Multiplicative potency scalar for Syzygy arts, Equinox Transit shockwaves, Corona/Umbra Totality eruptions, Armillary pulses, and Culmination snaps. */
+  syzygyGain:           { label: 'Syzygy Magnitude', base: 1, min: 0.2, percent: true },
+  /** Multiplier on how far each Solar (+) or Lunar (−) cast swings the Syzygy pendulum needle. */
+  syzygySwing:          { label: 'Pendulum Swing Amplitude', base: 1, min: 0.25, percent: true },
+  /** Multiplier on Equinox Transit (0-crossing) shockwave damage, ward, mana restore, and synchronized Armillary beams. */
+  equinoxBurst:         { label: 'Equinox Transit Potency', base: 1, min: 0, percent: true },
+  /** Additional Counterweight Rebound damage bonus at full opposing excursion when casting across the Meridian. */
+  counterweightBonus:   { label: 'Counterweight Rebound Bonus', base: 0, min: 0, max: 2, percent: true },
+  /** Multiplier on the duration and haste of Syzygy Totality (±100 Corona/Umbra overdrive). */
+  totalityDuration:     { label: 'Syzygy Totality Duration', base: 1, min: 0.4, percent: true },
+  /** Modular Escapement Bridge: 1 = bridges non-Syzygy elemental/physical strikes into Solar/Lunar swings; 2 = alternates +Solar and −Lunar per cast. */
+  escapementBridge:     { label: 'Horologe Elemental Pendulum', base: 0, min: 0, max: 2 },
+
+  // --- Track A Pillar #7: Glasshouses of the Cultivar (engine/cultivars.ts) ---
+  /** Multiplicative potency scalar for Cultivar flora pulses, Seed-Volleys, Cambium Lashes, Sovereign Harvests, and Epiphyte Spore-Pods. */
+  cultivarGain:         { label: 'Cultivar Magnitude', base: 1, min: 0.2, percent: true },
+  /** Multiplier on passive arboreal maturation speed (`radicle -> sapling -> canopy`) and friendly skill nourishment surges. */
+  cultivarGrowth:       { label: 'Arboreal Growth Rate', base: 1, min: 0.25, percent: true },
+  /** Multiplier on cross-elemental Scion transfiguration damage bonus, Canopy overdrive potency, and Scion status riders. */
+  scionPotency:         { label: 'Alchemical Scion Potency', base: 1, min: 0.2, percent: true },
+  /** Multiplier on Cultivar canopy pulse radius, pollination cloud spread, Espalier vine reach, and Sovereign Harvest blast area. */
+  canopyRadius:         { label: 'Canopy Spread', base: 1, min: 0.35, percent: true },
+  /** Additional simultaneous Cultivar flora specimens that may stand at once. */
+  cultivarCap:          { label: 'Additional Active Cultivars', base: 0, min: 0 },
+  /** Modular Rhizome Bridge bitmask: 1 = strikes germinate Epiphyte Spore-Pods; 2 = casts project remote Foliar Scion Waves; 3 = both active. */
+  verdantGraft:         { label: 'Rhizome Seed-Graft', base: 0, min: 0, max: 3 },
+
+  // --- Track A Pillar #8: Vessels of the Leyden-Aegis (engine/leyden.ts) ---
+  /** Multiplicative potency scalar for Leyden-Aegis strikes, Catch-Bell pulses, Capacitor Rebounds, Recoil Slams, and Sovereign Discharges. */
+  leydenGain:           { label: 'Leyden Crucible Magnitude', base: 1, min: 0.2, percent: true },
+  /** Multiplier on projectile-interception reach for Vortex Palms, Leyden Catch-Bells, Spell-Sponge Mantles, and Vortex Guard-Rims. */
+  catchRadius:          { label: 'Projectile Catch Radius', base: 1, min: 0.35, percent: true },
+  /** Multiplier on per-charge supercharge bonus damage and captured-element infusion when spending banked Leyden Charges. */
+  reboundPotency:       { label: 'Supercharged Re-Fire Potency', base: 1, min: 0.2, percent: true },
+  /** Fraction of incoming enemy hit damage absorbed before pool soak and channeled into orbiting Leyden Charges. */
+  spongeMitigation:     { label: 'Spell-Sponge Hit Absorption', base: 0, min: 0, max: 0.45, percent: true },
+  /** Additional maximum orbiting Leyden Charges in your vessel (`+1` active Catch-Bell per 2 capacity). */
+  leydenCap:            { label: 'Additional Leyden Charge Capacity', base: 0, min: 0, max: 5 },
+  /** Modular Leyden Bridge bitmask: 1 = melee/nova/dash/guard skills catch hostile projectiles; 2 = strikes spend 1 Charge for a captured-element bolt; 3 = both active. */
+  leydenBridge:         { label: 'Leyden Conduit Bridge', base: 0, min: 0, max: 3 },
+
+  // --- Pass 6: Ultimate-Scoped Inscriptions (engine/bespokeUltimates.ts) ---
+  /** Unleashes an opening shockwave when an Ultimate commits, inflicting Exposed and Sundered before the primary blow lands. */
+  ultOverture:          { label: 'Ultimate Overture Pulse', base: 0, min: 0, desc: 'Unleashes an opening shockwave when the inscribed Ultimate commits, inflicting Exposed and Sundered on nearby enemies before the primary blow lands.' },
+  /** Detonates a delayed resonant Curtain-Call nova around you after casting an Ultimate while shaving non-Ultimate cooldowns. */
+  ultCurtainCall:       { label: 'Ultimate Curtain-Call Scale', base: 0, min: 0, percent: true, desc: 'Detonates a resonant Curtain-Call nova around you 2.4s after casting an Ultimate for this share of its hit damage while shaving 2s off non-Ultimate cooldowns.' },
+  /** Wraps you and nearby allies in an absorb barrier and Sovereign Mantle damage reduction when casting an Ultimate. */
+  ultSanctuary:         { label: 'Ultimate Sanctuary Ward', base: 0, min: 0, desc: 'Wraps you and nearby allies in an absorb barrier and Sovereign Mantle damage reduction for 6s when casting an Ultimate.' },
+  /** Allows Gauge-priced Ultimates to over-bank past 100% readiness by this additional multiple, scaling release power. */
+  ultGaugeOverflow:     { label: 'Ultimate Gauge Overflow Ceiling', base: 0, min: 0, percent: true, desc: 'Allows Gauge-priced Ultimates (native or Soul-Priced) to over-bank past 100% readiness by this additional multiple, scaling release power.' },
+  /** Conjures a Chronal Mirage Twin that replays the inscribed Ultimate from its cast origin after a brief beat. */
+  ultEchoReplay:        { label: 'Ultimate Mirage-Twin Replay Scale', base: 0, min: 0, percent: true, desc: 'Conjures a Chronal Mirage Twin that replays the inscribed Ultimate from its cast origin 1.8s later at this damage multiplier.' },
 };
 
 // Source-typed extra damage: gainAs_<from>_<to> = fraction of pre-conversion
@@ -2301,7 +2443,7 @@ for (const coreTag of [
   'mirage', 'clone', 'sweep', 'overdrive', 'overcharge', 'heal',
   'persistent', 'javelin', 'chrono', 'ultimate', 'fissure', 'pulse',
   'flask', 'munition', 'reload', 'song', 'companion', 'grab', 'throw',
-  'mimic',
+  'mimic', 'writ', 'optic', 'armature', 'telluric', 'caparison', 'syzygy', 'cultivar', 'leyden',
 ] as const) {
   TAG_SLOTS[coreTag] = nextTagSlot++;
 }

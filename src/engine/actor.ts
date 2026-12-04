@@ -1,4 +1,5 @@
 import type { FrameState, FrameView, FrameBodyView } from './frameSpec';
+import { debitLife, type WoundHistory } from './deathRecap';
 import type { CohortState, CohortMark } from './cohortSpec';
 import type { SummonArtContract, SummonArtState, SummonArtView } from './summonArtsSpec';
 import { summonReservationUnit } from './companionGrants';
@@ -28,7 +29,7 @@ import { DEFENSE_CFG } from './defense';
 import { SIM_TAP } from './tap';
 import {
   hostSockets, instanceMods, skillContextTags, instanceGates, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceCastMode,
-  instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods,
+  instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods, wornSkillGlobalMods, instanceCostScaling, instancePool, instanceGauge,
   CONDUIT_CFG, REFLEX_CFG, FERMENT_CFG, skillCanFerment, skillCooldownSeconds,
   type SkillInstance, type BuffEffect, type CastMode, type ConstructKind, type AuraSpec,
   type EchoRiderSpec, type LedgerSpec, type ChannelSpec, type BrimSpec, type ConduitSpec,
@@ -36,7 +37,8 @@ import {
 } from './skills';
 import { evalCurve, type CurveKind } from './curves';
 import { CHARGE_DEFS } from './charges';
-import { gaugeEffOf, gaugeNote, gaugeReady, gaugeTick, type GaugeEff } from './gauge'; // THE GAUGE FABRIC
+import { gaugeEffOf, gaugeNote, gaugeReady, gaugeTick, type GaugeEff, type GaugeSpec } from './gauge'; // THE GAUGE FABRIC
+import type { ActiveGlassCage } from './bespokeUltimates';
 import type { TuneSpec } from './tuning';
 import { replenishingDelivery } from './replenishment';
 import { instanceDelivery, type SummonShellSpec } from './skills'; // summon-tree reservation preview
@@ -425,6 +427,42 @@ export interface ConstructState {
    *  however it ends — fired once through the kill artery. */
   deathBurst?: { radius: number; damageScale?: number; fraction?: number; damageType?: DamageType; impactFx?: string };
   burstFired?: boolean;
+  // STRINGS OF THE BONE ARMATURE (engine/armatures.ts):
+  armatureGlide?: {
+    fromX: number; fromY: number;
+    toX: number; toY: number;
+    elapsed: number; duration: number;
+    sweptIds: Set<number>;
+    arrivalBurst: boolean;
+    dmgMult: number;
+    flatBonus?: Partial<Record<DamageType, number>>;
+  };
+  armatureRelayReadyAt?: number;
+  armatureCatenaryAt?: number;
+  armaturePulseAt?: number;
+  armatureOverchargeUntil?: number;
+  // IRONS OF THE TELLURIC COMPASS (engine/telluric.ts):
+  terrellaPole?: import('./telluric').TelluricPole;
+  terrellaPulseAt?: number;
+
+  constructUseMult?: number;
+
+  constructFlatBonus?: Partial<Record<DamageType, number>>;
+
+  // SCALES OF THE SYZYGY (engine/syzygy.ts):
+  armillaryPole?: import('./syzygy').SyzygyPole;
+  armillaryPulseAt?: number;
+  // GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts):
+  cultivarGrowth?: number;
+  cultivarStage?: import('./cultivars').CultivarStage;
+  cultivarStrain?: import('./cultivars').CultivarStrain;
+  cultivarPulseAt?: number;
+  cultivarNourishReadyAt?: number;
+  cultivarVineAt?: number;
+  // VESSELS OF THE LEYDEN-AEGIS (engine/leyden.ts):
+  leydenCatchRadius?: number;
+  leydenPulseAt?: number;
+  leydenCaughtCount?: number;
 }
 
 /** A running aura on its bearer. */
@@ -1363,6 +1401,7 @@ export class Actor {
   rarity?: MonsterRarity;
   /** Original magic cohort identity; never copied to summons or new allies. */
   magicPack?: import('./magicPacks').MagicPackState;
+  /** Categorized visual-first EliteAffix ids rolled at promotion (persisted across ZoneMemory, Nemesis, Companion, Snapshot). */
   eliteAffixes?: string[];
   eliteState?: import('./eliteAffixes').EliteRuntimeState;
   eliteGroup?: { id: number; leader?: 1; slot: number };
@@ -1458,6 +1497,7 @@ export class Actor {
   faction?: string;
 
   life: number;
+  woundHistory?: WoundHistory;
   mana: number;
 
   /** Energy shield: soaked before mana shield and life. Recharges fast,
@@ -1542,6 +1582,11 @@ export class Actor {
   /** Paid emergency recovery survives respec, unequipping and zone changes. */
   guardIntervention: Record<string, number> = {};
   absorbTimer = 0;
+  /** GLASS CAGE (engine/bespokeUltimates.ts): crystalline encasement chipped
+   *  before all shields/life. Breaking it early sets `glassCageJustShattered`;
+   *  unbroken expiry melts harmlessly. */
+  glassCage?: ActiveGlassCage;
+  glassCageJustShattered?: ActiveGlassCage;
   /** WARD: the DECAYING shield — soaked before even absorb, uncapped, and
    *  held down only by its own decay (wardDecay/wardGain stats). Balance
    *  accumulation against depletion; gain through gainWard ONLY. */
@@ -1555,6 +1600,7 @@ export class Actor {
   restoreStreams: { resource: 'life' | 'mana' | 'es'; perSec: number; remaining: number;
     overheal?: number;
     onHeal?: (amount:number)=>void;
+    sourceInst?: import('./skills').SkillInstance;
     feedingCue?: import('../data/feedingCues').FeedingCueSpec | false }[] = [];
   /** THE PRIMED POUR (pourPrime): full-pool sips BANKED at press — every
    *  cost paid, the self-payload deferred — released whole by the first
@@ -1625,6 +1671,7 @@ export class Actor {
   chordLastType: DamageType | '' = '';
   chordDecay = 0;
   triadBurstPos?: Vec2;
+  caparisonLinkAt = -99;
   /** Tidal Mana Pendulum: High-Tide (+1, >=75%) <-> Low-Tide (-1, <=35%) oscillation state. */
   manaTidePole: -1 | 0 | 1 = 0;
   tidalSwings = 0;
@@ -2254,6 +2301,72 @@ export class Actor {
   /** RIVEN FRACTURES (rivenChance / rivenPower): stacking armor & resistance shred on victims (0..12, 5s decay). */
   rivenStacks = 0;
   rivenDecay = 0;
+  /** WRIT-BOUND STATE (engine/writs.ts): live count and longest remaining duration of Writs bound to this actor. */
+  writCount = 0;
+  writRemain = 0;
+  writStages = 0;
+  writColor = '';
+  /** TELLURIC POLARITY STATE (engine/telluric.ts): applier skill provenance, root owner, clash ICD, alternation flip, and Ferric Halo. */
+  telluricInst?: SkillInstance;
+  telluricOwner?: Actor;
+  telluricClashUntil = 0;
+  ferricHalo?: {
+    until: number;
+    tickAt: number;
+    radius: number;
+    scale: number;
+    flatBonus?: Partial<Record<DamageType, number>>;
+    alternatePoles?: boolean;
+    splinterReadyAt?: number;
+    inst: SkillInstance;
+  };
+  /** CAPARISON STEED STATE (engine/caparisons.ts): stamped on player-bridled war-steeds & howdah-colossi. */
+  caparisonSteed?: {
+    inst: SkillInstance;
+    bardingShare: number;
+    jawAt: number;
+    trampleHits: Map<number, number>;
+    extraSeats: number;
+    outriderId?: string;
+    summonUseMult?: number;
+    summonFlatBonus?: Partial<Record<DamageType, number>>;
+  };
+  /** SCALES OF THE SYZYGY (engine/syzygy.ts): live Solar/Lunar pendulum needle in [-100, +100] (0 = Meridian). */
+  syzygyNeedle = 0;
+  /** Seconds elapsed since this actor last drove the Syzygy pendulum. */
+  syzygyIdleFor = 0;
+  /** World-time deadline until which Corona/Umbra Syzygy Totality remains active. */
+  syzygyTotalityUntil = 0;
+  /** Which pole ('solar' | 'lunar') ignited the current or most recent Syzygy Totality. */
+  syzygyTotalityPole?: 'solar' | 'lunar';
+  /** Alternation toggle for 'alternate' Syzygy arts and Bimetallic Escapement (`escapementBridge >= 2`). */
+  syzygyEscapementFlip = false;
+  /** Armillary Escapement construct alternation state (`construct` actor field). */
+  armillaryFlip = false;
+  /** Last Syzygy SkillInstance driven by this actor (used for passive decay/Armillary attribution). */
+  syzygyLastInst?: SkillInstance;
+  /** Pole ('solar' | 'lunar') driven by this actor's most recent Syzygy cast. */
+  syzygyLastPole?: 'solar' | 'lunar';
+  /** GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts): world-time ICD for Epiphyte Seed-Coat spore-pod germination. */
+  cultivarPodReadyAt = 0;
+  /** VESSELS OF THE LEYDEN-AEGIS (engine/leyden.ts): orbiting Leyden Battery charges (`0 .. maxLeydenCharges`). */
+  leydenCharges = 0;
+  /** Dominant element harvested into the orbiting Leyden Battery (`'physical' | 'fire' | 'cold' | 'lightning' | 'chaos'`). */
+  leydenElement: import('./leyden').LeydenElement = 'lightning';
+  /** Extra potency bonus accrued from catching hostile projectiles or sponging enemy hits (`0 .. LEYDEN_CFG.caughtPotencyCap`). */
+  leydenStoredPotency = 0;
+  /** Seconds remaining before idle out-of-combat Leyden Charge bleed begins. */
+  leydenHoldLeft = 0;
+  /** Countdown timer between `-1` idle Leyden Charge bleed steps. */
+  leydenDecayTimer = 0;
+  /** World-time ICD for incoming hit-sponge Leyden Charge conversion. */
+  leydenSpongeReadyAt = 0;
+  /** World-time ICD for Galvanic Re-Firer (`leydenBridge & 2`) bonus bolt spend. */
+  leydenRefireReadyAt = 0;
+  /** Active Spell-Sponge Mantle projectile-catch halo radius while `spell_sponge_ward` holds (`0` when inactive). */
+  leydenWardCatchRadius = 0;
+  /** SkillInstance attribution for active `spell_sponge_ward` / Leyden battery. */
+  leydenLastInst?: SkillInstance;
   addRivenStack(n = 1): void {
     if (n <= 0 || this.dead) return;
     this.rivenStacks = Math.min(12, this.rivenStacks + n);
@@ -2407,6 +2520,7 @@ export class Actor {
   blockChargeDecay = 0;
   blockIntegrateReadyAt = 0;
   blockReflectPending?: { attacker: Actor; damage: number };
+  leydenSpongePending?: { sponged: number; element: import('./leyden').LeydenElement; attacker?: Actor };
   /** CRITICAL DETONATOR ('critCharge' gauge, 0..3): crit charge counter + decay + 0.25s ICD. */
   critChargeCount = 0;
   critChargeDecay = 0;
@@ -3326,8 +3440,9 @@ export class Actor {
     // caster's silence stands frozen. Skills with neither a regen clock
     // nor a standing lockout cost nothing here.
     for (const inst of this.skills) {
-      const gs = inst?.def.gauge;
+      const gs = inst ? this.gaugeSpecOf(inst) : undefined;
       if (!gs || (!gs.regen && !(inst!.state?.gaugeLock))) continue;
+      if (gs.cooldownPer && (this.cooldowns.get(inst!.def.id) ?? 0) > 0 && !(inst!.state?.gaugeLock)) continue;
       gaugeTick(inst!, gs, this.gaugeEff(inst!)!, dt);
     }
     // Per-second / per-distance / per-channel-second taps on equipped
@@ -3491,6 +3606,8 @@ export class Actor {
        *  ActiveStatus.power): multiplies the def's mods as they fold onto
        *  this sheet. Callers pass their statusMagnitude read; omitted = 1. */
       power?: number;
+      /** True when this application critically afflicted (`dotCrit`). */
+      crit?: boolean;
     },
   ): boolean {
     const def = STATUS_DEFS[id];
@@ -3556,6 +3673,7 @@ export class Actor {
       existing.remaining = Math.max(existing.remaining, duration);
       existing.total = Math.max(existing.total ?? 0, existing.remaining);
       existing.bankFrac = bankFracOf(existing, def);
+      if (opts?.crit) existing.crit = true;
     } else if (existing && def.stacking) {
       if (def.independentStacks) {
         existing.stackTimes ??= Array(existing.stacks).fill(existing.remaining);
@@ -3566,6 +3684,7 @@ export class Actor {
         if (existing.stacks < cap) existing.stacks++;
         if (!fixedFuse) existing.remaining = duration;
       }
+      if (opts?.crit || dps > existing.dps) existing.crit = opts?.crit || existing.crit;
       existing.dps = Math.max(existing.dps, dps);
       // (Per-stack mods — Vulnerable — refold at the tail, power-aware.)
       // BUILDUP (chill → frozen): at peak intensity the stacks are consumed
@@ -3583,6 +3702,7 @@ export class Actor {
       // burns. (Armed kegs fall through to the fixed-fuse path instead.)
       if (dps > existing.dps) {
         existing.dps = dps;
+        existing.crit = opts?.crit || undefined;
         existing.remaining = duration;
         existing.visual = undefined; // a stronger ordinary application replaces its former appearance
       }
@@ -3595,14 +3715,17 @@ export class Actor {
       const frac = def.pop.fraction * (1 + Math.max(0, opts?.popBonus ?? 0));
       if (owed > 0 && frac > 0) existing.popAcc = (existing.popAcc ?? 0) + owed * frac;
       existing.dps = dps;
+      existing.crit = opts?.crit || undefined;
       existing.remaining = duration;
       existing.total = duration;
     } else if (existing) {
       if (!fixedFuse) existing.remaining = Math.max(existing.remaining, duration);
+      if (opts?.crit) existing.crit = true;
+      else if (dps > existing.dps) existing.crit = undefined;
       existing.dps = Math.max(existing.dps, dps);
     } else {
       this.statuses.push({
-        id, remaining: duration, stacks: 1, dps, sourceName, challengeField: opts?.challengeField,
+        id, remaining: duration, stacks: 1, dps, crit: opts?.crit || undefined, sourceName, challengeField: opts?.challengeField,
         visualBasis: def.visualResponse?.source === 'applicationDamageShare' ? { life: this.life, duration } : undefined,
         stackTimes: def.independentStacks ? [duration] : undefined,
         sourceKey: opts?.sourceKey, holdDischarge: opts?.holdDischarge,
@@ -3702,7 +3825,7 @@ export class Actor {
    *  This runs per actor per frame; the old form allocated two arrays and a
    *  string per gauge every frame just to let the sheet discover that
    *  nothing changed. */
-  private condMask = -1;
+  private condMask: number | undefined;
   private gaugeHashA = -1;
   private gaugeHashB = -1;
   private condSheet: StatSheet | null = null;
@@ -3719,7 +3842,7 @@ export class Actor {
    *  engine seams that consume a condition (the stride's spend) — the same
    *  bits the sheet's `when` modifiers test, so a seam and a roll agree. */
   conditionHolds(id: ConditionId): boolean {
-    return this.condMask !== -1 && (this.condMask & COND_BIT[id]) !== 0;
+    return this.condMask !== undefined && (this.condMask & COND_BIT[id]) !== 0;
   }
 
   /** Recompute the actor-state conditions conditional modifiers test. */
@@ -3744,6 +3867,7 @@ export class Actor {
     if (maxPoise > 0 && (this.poiseBroken || this.poise <= maxPoise * 0.35)) mask |= COND_BIT.lowPoise;
     if (this.casting?.mode === 'guard') mask |= COND_BIT.guarding;
     if (this.casting?.mode === 'channel') mask |= COND_BIT.channeling;
+    if (this.mountId !== undefined) mask |= COND_BIT.mounted;
     if (this.ward > 0.5) mask |= COND_BIT.hasWard;
     if (this.endurance > 0.5) mask |= COND_BIT.hasEndurance;
     // The break-bar stands: "while poised" mods hold (lapse on the break).
@@ -3790,9 +3914,9 @@ export class Actor {
     if (mask !== this.condMask || sheetChanged) {
       // THE EDGE IS AN EVENT: every bit that just flipped ON is queued for
       // the world's 'condition' proc sweep (a real state change, depth 0).
-      // The first fold (condMask -1) raises nothing — a body is born into
+      // The first fold (no previous mask) raises nothing — a body is born into
       // its state, it does not "enter" it.
-      const rose = this.condMask === -1 ? 0 : (mask & ~this.condMask);
+      const rose = this.condMask === undefined ? 0 : (mask & ~this.condMask);
       this.condMask = mask;
       if (rose !== 0) {
         for (let i = 0; i < CONDITION_IDS.length && this.condRose.length < 16; i++) {
@@ -4382,6 +4506,14 @@ export class Actor {
       this.absorbTimer -= dt;
       if (this.absorbTimer <= 0) this.absorb = 0;
     }
+    // Glass Cage expiry (unbroken cages melt harmlessly with zero shatter burst)
+    if (this.glassCage) {
+      this.glassCage.remaining -= dt;
+      if (this.glassCage.remaining <= 0) {
+        this.glassCage = undefined;
+        this.endStatus('glassbound');
+      }
+    }
 
     // PASSIVE WARD GENERATION & THRESHOLD DECAY (wardPerSec / missingLifeToWardRate / wardThreshold):
     // passive Ward trickles in silently each frame; Ward only decays on the excess
@@ -4412,7 +4544,7 @@ export class Actor {
     if (this.stagger && this.stagger.amount > 0 && !this.dead) {
       const drain = Math.min(this.stagger.amount, this.stagger.perSec * dt);
       this.stagger.amount -= drain;
-      this.life -= drain;
+      debitLife(this, drain, 'Staggered damage', undefined, undefined, true);
       if (this.stagger.amount <= 0.1) this.stagger = undefined;
     }
 
@@ -4535,6 +4667,7 @@ export class Actor {
       for (const inst of this.skills) {
         if (!inst) continue;
         if (inst.def.equipMods) key += inst.def.id + ':' + inst.level + ';';
+        if (wornSkillGlobalMods(inst).length) key += '~' + inst.def.id + ':' + inst.level + ':' + (inst.bonusLevels ?? 0) + ':' + (inst.treeNodes?.join(',') ?? '') + ';';
         for (const s of hostSockets(inst)) {
           if (supportGlobalMods(s).length) key += '+' + s.def.id + ':' + s.level + ';';
         }
@@ -4548,6 +4681,7 @@ export class Actor {
           for (const inst of this.skills) {
             if (!inst) continue;
             if (inst.def.equipMods) merged.push(...inst.def.equipMods);
+            merged.push(...wornSkillGlobalMods(inst));
             for (const s of hostSockets(inst)) merged.push(...supportGlobalMods(s));
           }
           this.sheet.setSource('equipped', merged);
@@ -4844,7 +4978,7 @@ export class Actor {
     // Flat adders (Mana Feeder's teeth on cheap skills) and pool-scaled
     // costs (Archmage: ceil(pct × max)) join the BASE, so the multiplier
     // and lane conversion below apply to everything uniformly.
-    const cs = inst.def.costScaling;
+    const cs = instanceCostScaling(inst);
     // THE POOL-PRICING LEVER (costScaling.pricedFrom — 2026-08-10, the
     // user's call): the pct-MAX lanes bill the RAW maxima BY DEFAULT, and
     // the asymmetry with lifePctCur's current-life read below is chosen,
@@ -4986,9 +5120,10 @@ export class Actor {
     // THE GAUGE (engine/gauge.ts): an unfilled bank is "not ready" exactly
     // like a charge floor — the same predicate, so HUD, AI and press agree;
     // the note reads the fill ("12/30 souls") or the silence ("spent").
-    if (inst.def.gauge) {
+    const gs = this.gaugeSpecOf(inst);
+    if (gs) {
       const eff = this.gaugeEff(inst)!;
-      if (!gaugeReady(inst, eff, inst.def.gauge)) return { note: gaugeNote(inst, inst.def.gauge, eff) };
+      if (!gaugeReady(inst, eff, gs)) return { note: gaugeNote(inst, gs, eff) };
     }
     for (const g of instanceGates(inst)) {
       if (g.charge && (this.charges.get(g.charge.id) ?? 0) < g.charge.amount) return g;
@@ -5040,15 +5175,24 @@ export class Actor {
     return this.unmetGate(inst) === null;
   }
 
+  /** Resolved GaugeSpec for `inst` (native `SkillDef.gauge` or socketed
+   *  `SupportDef.ultimateGauge`, expanded by `ultGaugeOverflow` when present). */
+  gaugeSpecOf(inst: SkillInstance): GaugeSpec | undefined {
+    if (!inst.def.gauge && !socketSpec(inst, 'ultimateGauge')) return undefined;
+    const tags = skillContextTags(inst);
+    const extra = instanceMods(inst);
+    return instanceGauge(inst, this.sheet.get('ultGaugeOverflow', tags, extra));
+  }
+
   /** THE GAUGE FABRIC's effective terms for one instance — the three
    *  investment stats (gaugeNeed / gaugeGain / gaugeLockout) folded with the
    *  skill's own tag context, so "less Ultimate gauge required" is one
    *  ordinary tag-scoped modifier. Null for skills wearing no gauge. */
   gaugeEff(inst: SkillInstance): GaugeEff | null {
-    const spec = inst.def.gauge;
-    if (!spec) return null;
     const tags = skillContextTags(inst);
     const extra = instanceMods(inst);
+    const spec = instanceGauge(inst, this.sheet.get('ultGaugeOverflow', tags, extra));
+    if (!spec) return null;
     return gaugeEffOf(spec,
       this.sheet.get('gaugeNeed', tags, extra),
       this.sheet.get('gaugeGain', tags, extra),
@@ -5259,7 +5403,7 @@ export class Actor {
     }
     // Pool skills gate on their bank (toggling a live vent OFF is always
     // allowed — you can stop leaking whenever).
-    const pl = inst.def.pool;
+    const pl = instancePool(inst);
     if (pl && !this.venting.has(pl.id) && (this.pools.get(pl.id) ?? 0) < (pl.min ?? 1)) {
       return false;
     }
@@ -5294,6 +5438,12 @@ export class Actor {
     }
     return true;
   }
+
+  dipolarFlip = false;
+
+  chordResolved = false;
+
+
 }
 
 /** The cast modes whose `held` means a STANCE is genuinely up. Plain,

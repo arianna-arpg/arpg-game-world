@@ -3,7 +3,7 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const { startGameServer } = require('../launcher/server.cjs');
 const { makeTempDir } = require('../scripts/temp-dir.cjs');
-const dir = path.join(__dirname, 'reports');
+const dir = process.env.HOLLOW_WAKE_QA_REPORTS || path.join(__dirname, 'reports');
 fs.mkdirSync(dir, { recursive: true });
 const scratch = makeTempDir('hollow-interface-style-');
 app.setPath('userData', path.join(scratch, 'profile'));
@@ -25,7 +25,7 @@ app.whenReady().then(async () => {
     await win.loadURL(server.url); await wait(1400);
     await js(`Object.defineProperty(navigator,'getGamepads',{value:()=>[]});__game.account().ledger.prologue_lived=1;__game.devStartRun('warrior');const w=__game.world();w.update=()=>{};w.account.features.add('reliquary');w.account.ledger.odyssey_stage_2=1;__game.ui.hideAll();__game.ui.toggleInventory();void 0`);
     const base = await js(`JSON.stringify(__game.settings().interfaceStyle)`);
-    const defaults = { frame:'aether', divider:'silver', ribbon:'pennants', palette:'frame', finish:'frame', marks:'engraved', typeface:'classic', runeActivity:50 };
+    const defaults = { frame:'aether', divider:'silver', ribbon:'pennants', palette:'frame', finish:'frame', marks:'engraved', disposal:'seal', engraving:'seal', typeface:'classic', tooltipFrame:'folio', tooltipRuling:'bands', runeActivity:50 };
     assert.deepEqual(JSON.parse(base), defaults); checks.push('Approved defaults apply at boot');
     for (const [selector,id] of [['[data-buildflap]','skills-panel'],['[data-passiveflap]','passive-tree'],['[data-characterflap]','char-sheet'],['[data-containerflap="reliquary"]','container-reliquary']]) {
       await click(selector); await wait(100);
@@ -75,6 +75,17 @@ app.whenReady().then(async () => {
       return fill(preview)==='0.86' && fill(inventory)==='0.17'
         && getComputedStyle(preview.querySelector('.equipment-figure')).backgroundImage.includes('repeating-linear-gradient');
     })()`));
+    const fittings = await js(`(()=>{
+      const select=document.querySelector('[data-interface-choice="disposal"]');
+      const preview=document.querySelector('[data-interface-preview] .bag-destroy');
+      return [...select.options].map(option=>{
+        select.value=option.value; select.dispatchEvent(new Event('change',{bubbles:true}));
+        return getComputedStyle(preview.querySelector('.disposal-mark'),'::before').maskImage;
+      });
+    })()`);
+    check('Each fitting previews distinct artwork without adding a real drop target',
+      fittings.length>=3 && new Set(fittings).size===fittings.length && !fittings.includes('none')
+      && await js(`!document.querySelector('[data-interface-preview] [data-drop="destroyItem"]') && document.querySelector('#inventory').dataset.uiDisposal==='seal'`));
     await click('[data-interface-tab="Skills"]');
     check('Preview tabs show the learned skill cards',await js(`!document.querySelector('[data-preview-pane="Skills"]').hidden && document.querySelector('[data-preview-pane="Inventory"]').hidden`));
     await js(`for(const [key,value] of Object.entries({frame:'relic',divider:'runic',ribbon:'silver'})){const s=document.querySelector('[data-interface-choice="'+key+'"]');s.value=value;s.dispatchEvent(new Event('change',{bubbles:true}));}void 0`);
@@ -82,10 +93,10 @@ app.whenReady().then(async () => {
     check('Mixing choices clears the matching template',await js(`document.querySelector('[data-template-name]').textContent==='Custom mix' && !document.querySelector('[data-interface-template][aria-pressed=true]')`));
     await click('[data-interface-back]'); await click('[data-wd-interface]');
     check('Leaving discards unsaved preview', await js(`document.querySelector('[data-interface-choice="frame"]').value==='aether'`));
-    await js(`for(const [key,value] of Object.entries({frame:'astral',divider:'crest',ribbon:'runic',typeface:'clear'})){const s=document.querySelector('[data-interface-choice="'+key+'"]');s.value=value;s.dispatchEvent(new Event('change',{bubbles:true}));}void 0`);
+    await js(`for(const [key,value] of Object.entries({frame:'astral',divider:'crest',ribbon:'runic',engraving:'silver',typeface:'clear',disposal:'shears'})){const s=document.querySelector('[data-interface-choice="'+key+'"]');s.value=value;s.dispatchEvent(new Event('change',{bubbles:true}));}void 0`);
     await js(`const slider=document.querySelector('[data-rune-activity]');slider.value='0';slider.dispatchEvent(new Event('input'));void 0`);
     await click('[data-interface-save]');
-    check('Saving applies every existing page without rebuilding controls', await js(`[...document.querySelectorAll('.inventory-surface:not([data-interface-preview])')].every(p=>p.dataset.uiFrame==='astral'&&p.dataset.uiDivider==='crest'&&p.dataset.uiRibbon==='runic')`));
+    check('Saving applies every existing page without rebuilding controls', await js(`[...document.querySelectorAll('.inventory-surface:not([data-interface-preview])')].every(p=>p.dataset.uiFrame==='astral'&&p.dataset.uiDivider==='crest'&&p.dataset.uiRibbon==='runic'&&p.dataset.uiEngraving==='silver')`));
     await shot('wardrobe-astral');
     for (const width of [1000,640]) {
       win.setContentSize(width,900); await wait(150);
@@ -93,7 +104,7 @@ app.whenReady().then(async () => {
     }
     win.setContentSize(1600,1000);
     await wait(250); await win.reload(); await wait(1400);
-    assert.deepEqual(await js('__game.settings().interfaceStyle'),{...defaults,frame:'astral',divider:'crest',ribbon:'runic',typeface:'clear',runeActivity:0});checks.push('Saved lettering, style and disabled backdrop survive reload');
+    assert.deepEqual(await js('__game.settings().interfaceStyle'),{...defaults,frame:'astral',divider:'crest',ribbon:'runic',engraving:'silver',typeface:'clear',disposal:'shears',runeActivity:0});checks.push('Saved fitting, lettering, style and disabled backdrop survive reload');
     await js(`__game.account().ledger.account_deaths=1;__game.ui.showAccountScreen();void 0`);await click('#acct-wardrobe');await click('[data-wd-interface]');
     await click('[data-interface-default]');
     check('Default restore also waits for Save', await js(`__game.settings().interfaceStyle.frame==='astral'`));

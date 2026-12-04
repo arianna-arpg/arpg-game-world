@@ -17,8 +17,10 @@
 import '../render/vis/paintersFieldCurios';
 import type { WorldMoment } from './worldMoments';
 import type { DoodadVisualDef } from '../render/vis/painters';
+import type { Rng } from '../core/rng';
 import type { ItemCategory } from '../engine/items';
 import { registerDoodadRule } from '../engine/levelgen';
+import { registerActivityCoverRules } from './activityDisguises';
 import { DAMAGE_TYPES, mod, type DamageType, type Modifier } from '../engine/stats';
 import { registerTrackRider } from '../engine/tracks';
 import type { OccKinRow } from '../engine/occurrences';
@@ -50,54 +52,147 @@ export const ABYSSAL_RITUAL_ROSTER: RitualWaveRosterSpec = {
   blendBiomeShare: 0,
 };
 
+export interface RitualCoverEntry {
+  /** Genuine native breakable: either a brittle DoodadKind ('burial_urn', 'clay_pots',
+   *  'kiln_urn', 'icicle_cluster', 'crystal_cluster', etc.) or a passive clutter
+   *  MonsterDef ('barrel', 'crate', or future breakables). */
+  kind: 'doodad' | 'actor';
+  id: string;
+  weight: number;
+  radius?: [number, number];
+}
+
 export interface RitualCoverTheme {
   id: string;
-  potKind: string;
   biomes: string[];
-  clay: string;
-  lid: string;
+  entries: readonly RitualCoverEntry[];
 }
 
 export const DEFAULT_RITUAL_COVER: RitualCoverTheme = {
-  id: 'clay',
-  potKind: 'ritual_pots_clay',
-  biomes: ['field', 'downs', 'farmland', 'manor', 'borough', 'metropolis', 'courtland', 'desert', 'steppes', 'butteland', 'beach'],
-  clay: '#b88858',
-  lid: '#7a5638',
+  id: 'settlement_worked',
+  biomes: ['field', 'downs', 'farmland', 'manor', 'borough', 'metropolis', 'courtland'],
+  entries: [
+    { kind: 'doodad', id: 'cobble_heap', weight: 3, radius: [12, 15] },
+    { kind: 'doodad', id: 'wicker_grain_hamper', weight: 3, radius: [11, 13.5] },
+    { kind: 'doodad', id: 'tallow_pitch_jar', weight: 1.5, radius: [10.5, 13] },
+    { kind: 'doodad', id: 'clay_pots', weight: 2, radius: [10.5, 13.5] },
+    { kind: 'actor', id: 'barrel', weight: 1.2 },
+    { kind: 'actor', id: 'provision_trunk', weight: 1.3 },
+  ],
 };
 
 export const RITUAL_COVER_THEMES: readonly RitualCoverTheme[] = [
   DEFAULT_RITUAL_COVER,
   {
-    id: 'ossuary',
-    potKind: 'ritual_pots_ossuary',
-    biomes: ['grave', 'ossuary', 'sepulcher', 'ruin', 'flesh', 'soulway', 'eldritch'],
-    clay: '#867e72',
-    lid: '#544e46',
+    id: 'drylands_arid',
+    biomes: ['desert', 'steppes', 'butteland', 'beach'],
+    entries: [
+      { kind: 'doodad', id: 'mudbrick_tumble', weight: 3.5, radius: [12, 15] },
+      { kind: 'doodad', id: 'brood_chitin_clutch', weight: 2, radius: [11, 13.5] },
+      { kind: 'doodad', id: 'charged_fulgurite_reed', weight: 1.5, radius: [11, 14] },
+      { kind: 'actor', id: 'caravan_bale', weight: 1.2 },
+    ],
   },
   {
-    id: 'moss',
-    potKind: 'ritual_pots_moss',
-    biomes: ['grove', 'forest', 'jungle', 'taiga', 'garden', 'gloamwood', 'mycelia', 'marsh', 'caul', 'isle', 'littoral', 'river'],
-    clay: '#6e7850',
-    lid: '#465434',
+    id: 'grave_yard',
+    biomes: ['grave', 'soulway'],
+    entries: [
+      { kind: 'doodad', id: 'ossuary_bone_stack', weight: 3.5, radius: [11.5, 14.5] },
+      { kind: 'doodad', id: 'embalmer_canopic_jar', weight: 2, radius: [10.5, 13.5] },
+      { kind: 'doodad', id: 'burial_urn', weight: 3, radius: [11, 14.5] },
+    ],
+  },
+  {
+    id: 'ossuary',
+    biomes: ['crypt', 'ossuary', 'sepulcher', 'ruin'],
+    entries: [
+      { kind: 'doodad', id: 'masonry_heap', weight: 3, radius: [12, 15] },
+      { kind: 'doodad', id: 'ossuary_bone_stack', weight: 3, radius: [11.5, 14.5] },
+      { kind: 'doodad', id: 'embalmer_canopic_jar', weight: 2, radius: [10.5, 13.5] },
+      { kind: 'doodad', id: 'burial_urn', weight: 2, radius: [11, 14.5] },
+    ],
+  },
+  {
+    id: 'verdant',
+    biomes: ['grove', 'forest', 'jungle', 'taiga', 'garden'],
+    entries: [
+      { kind: 'doodad', id: 'hollowed_rot_stump', weight: 3, radius: [12, 15] },
+      { kind: 'doodad', id: 'amber_resin_nodule', weight: 2.5, radius: [11.5, 14] },
+      { kind: 'doodad', id: 'silken_web_cocoon', weight: 2, radius: [11.5, 14.5] },
+      { kind: 'doodad', id: 'jungle_brush', weight: 2, radius: [12.5, 15.5] },
+      { kind: 'actor', id: 'reed_hamper', weight: 1 },
+    ],
+  },
+  {
+    id: 'haunted_marsh',
+    biomes: ['gloamwood', 'mycelia', 'marsh'],
+    entries: [
+      { kind: 'doodad', id: 'bog_wicker_effigy', weight: 3, radius: [12, 14.5] },
+      { kind: 'doodad', id: 'peat_grub_mound', weight: 2.5, radius: [11.5, 14] },
+      { kind: 'doodad', id: 'gloam_lantern_gourd', weight: 2.5, radius: [11, 13.5] },
+      { kind: 'actor', id: 'mire_tar_cask', weight: 1 },
+    ],
+  },
+  {
+    id: 'wet_margins',
+    biomes: ['isle', 'littoral', 'river', 'deepsea'],
+    entries: [
+      { kind: 'doodad', id: 'driftwood_wrack', weight: 3.5, radius: [12.5, 15.5] },
+      { kind: 'doodad', id: 'barnacle_amphora', weight: 3, radius: [11, 14] },
+      { kind: 'actor', id: 'waterlogged_cargo', weight: 1.2 },
+    ],
   },
   {
     id: 'rime',
-    potKind: 'ritual_pots_rime',
     biomes: ['tundra', 'highland'],
-    clay: '#8aa4b8',
-    lid: '#5c7286',
+    entries: [
+      { kind: 'doodad', id: 'cairn_tumble', weight: 3, radius: [12, 15] },
+      { kind: 'doodad', id: 'rime_glazed_ewer', weight: 2.5, radius: [11, 13.5] },
+      { kind: 'doodad', id: 'icicle_cluster', weight: 2.5, radius: [11.5, 14.5] },
+      { kind: 'actor', id: 'frost_supply_sled', weight: 1 },
+    ],
   },
   {
-    id: 'slag',
-    potKind: 'ritual_pots_slag',
-    biomes: [
-      'volcanic', 'flame', 'warfront', 'scald', 'crystal', 'cavern', 'karst', 'rift', 'durance',
-      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift', 'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
+    id: 'slag_forge',
+    biomes: ['volcanic', 'flame', 'warfront', 'scald', 'durance'],
+    entries: [
+      { kind: 'doodad', id: 'siege_gabion', weight: 3, radius: [12, 15] },
+      { kind: 'doodad', id: 'cracked_slag_crucible', weight: 2.5, radius: [11.5, 14] },
+      { kind: 'doodad', id: 'kiln_urn', weight: 2, radius: [11.5, 14.5] },
+      { kind: 'actor', id: 'munition_strongbox', weight: 1 },
     ],
-    clay: '#6e4c42',
-    lid: '#3c2a28',
+  },
+  {
+    id: 'subterranean_crystal',
+    biomes: ['crystal', 'cavern', 'karst', 'rift'],
+    entries: [
+      { kind: 'doodad', id: 'collapsed_shoring', weight: 3, radius: [12, 15] },
+      { kind: 'doodad', id: 'singing_calcite_cluster', weight: 3, radius: [11.5, 14] },
+      { kind: 'doodad', id: 'crystal_cluster', weight: 2, radius: [11.5, 14.5] },
+      { kind: 'doodad', id: 'spelunker_pack', weight: 1.2, radius: [11, 13.5] },
+    ],
+  },
+  {
+    id: 'flesh_caul',
+    biomes: ['caul', 'flesh', 'eldritch'],
+    entries: [
+      { kind: 'doodad', id: 'sanguine_blister', weight: 3.5, radius: [11.5, 14.5] },
+      { kind: 'doodad', id: 'caul_sac', weight: 2.5, radius: [11.5, 14.5] },
+      { kind: 'doodad', id: 'ocular_knot', weight: 2, radius: [11.5, 14] },
+    ],
+  },
+  {
+    id: 'aether',
+    biomes: [
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
+    ],
+    entries: [
+      { kind: 'doodad', id: 'alabaster_plinth_wreck', weight: 3, radius: [12, 15] },
+      { kind: 'doodad', id: 'chime_porcelain_vessel', weight: 3, radius: [11, 14] },
+      { kind: 'doodad', id: 'skyglass_spur', weight: 2, radius: [11.5, 14.5] },
+      { kind: 'actor', id: 'gilded_sky_coffer', weight: 1 },
+    ],
   },
 ];
 
@@ -117,6 +212,7 @@ export interface WaystoneSealDef {
   weakTo: DamageType;
   coreColor: string;
   shellColor: string;
+  breakCues?: { chip: WorldMoment; release: WorldMoment; releaseColor?: string };
   buffMods: Modifier[];
   /** Wear doodad kinds [wear0, wear1, wear2, wear3] + unsealed kind. */
   wearKinds: [string, string, string, string];
@@ -160,6 +256,7 @@ export const WAYSTONE_SEALS: readonly WaystoneSealDef[] = [
     id: 'briar',
     name: 'Briar-Choked Waystone',
     seal: 'briar',
+    breakCues: {chip:'briarSnaps',release:'briarSheds'},
     biomes: ['grove', 'forest', 'jungle', 'taiga', 'garden', 'field', 'downs', 'farmland', 'manor', 'borough', 'metropolis', 'courtland'],
     weakTo: 'fire',
     coreColor: '#ff9642',
@@ -173,6 +270,7 @@ export const WAYSTONE_SEALS: readonly WaystoneSealDef[] = [
     id: 'rime',
     name: 'Rime-Bound Waystone',
     seal: 'rime',
+    breakCues: {chip:'rimeChips',release:'rimeSplinters'},
     biomes: ['tundra', 'highland', 'isle', 'littoral', 'deepsea', 'river'],
     weakTo: 'fire',
     coreColor: '#ffa84c',
@@ -186,6 +284,7 @@ export const WAYSTONE_SEALS: readonly WaystoneSealDef[] = [
     id: 'slag',
     name: 'Slag-Crusted Waystone',
     seal: 'slag',
+    breakCues: {chip:'slagChips',release:'slagVents',releaseColor:'#ff994d'},
     biomes: ['volcanic', 'flame', 'warfront', 'scald', 'desert', 'steppes', 'butteland', 'beach'],
     weakTo: 'cold',
     coreColor: '#84e4ff',
@@ -199,6 +298,7 @@ export const WAYSTONE_SEALS: readonly WaystoneSealDef[] = [
     id: 'bonewax',
     name: 'Bonewax-Sealed Waystone',
     seal: 'bonewax',
+    breakCues: {chip:'bonewaxChips',release:'bonewaxSplits'},
     biomes: ['grave', 'ossuary', 'sepulcher', 'ruin', 'flesh', 'gloamwood', 'mycelia', 'marsh', 'caul', 'soulway', 'eldritch'],
     weakTo: 'physical',
     coreColor: '#e6dcc8',
@@ -225,6 +325,42 @@ const LOG_GLITTER_BIOMES = new Set([
 
 export function glitterHoardKindForBiome(biome?: string): 'glitter_hoard_log' | 'glitter_hoard_stone' {
   return biome && LOG_GLITTER_BIOMES.has(biome) ? 'glitter_hoard_log' : 'glitter_hoard_stone';
+}
+
+interface HoardCover {
+  kind: string;
+  weight: number;
+  /** A registered scenery body and its reflection attachment points. */
+  disguise?: { scenery: string; glint: NonNullable<DoodadVisualDef['surfaceMotion']> };
+}
+interface HoardForm {
+  material: 'wood' | 'stone';
+  remains: string;
+  debrisColor: string;
+  covers: HoardCover[];
+}
+export const GLITTER_HOARD_FORMS: Record<ReturnType<typeof glitterHoardKindForBiome>, HoardForm> = {
+  glitter_hoard_log: {
+    material:'wood', remains:'debris_splinters', debrisColor:'#5ef2b8',
+    covers:[
+      {kind:'glitter_hoard_log', weight:1},
+      {kind:'glitter_fallen_log', weight:1, disguise:{scenery:'log',
+        glint:{kind:'glint', color:'#ffdf8a', size:.37, anchors:[[-1.22,-.07],[.28,-.30],[1.14,.12]]}}},
+    ],
+  },
+  glitter_hoard_stone: {
+    material:'stone', remains:'debris_rubble', debrisColor:'#ffe066',
+    covers:[
+      {kind:'glitter_hoard_stone', weight:1},
+      {kind:'glitter_field_rock', weight:1, disguise:{scenery:'rock',
+        glint:{kind:'glint', color:'#ffe18a', size:.34, anchors:[[-.24,-.29],[.12,.11],[.36,-.06]]}}},
+    ],
+  },
+};
+
+export function rollGlitterCover(biome: string | undefined, appearanceRng: Rng) {
+  const form = GLITTER_HOARD_FORMS[glitterHoardKindForBiome(biome)];
+  return { kind:appearanceRng.weighted(form.covers).kind, remains:form.remains };
 }
 
 // --- 4. Category II #5: Wild Alchemist's Stills & Witch-Pots -----------------
@@ -746,6 +882,7 @@ export type DeadfallStyle = 'timber_stack' | 'ridge_boulder' | 'bone_chandelier'
 
 export interface DeadfallDef {
   id: DeadfallStyle;
+  releaseCue: WorldMoment;
   name: string;
   biomes: string[];
   riderId: string;
@@ -771,6 +908,7 @@ function defineDeadfall(
   chockOffset: number,
   accentColor: string,
   chockColor: string,
+  releaseCue: WorldMoment = 'deadfallLoosed',
 ): DeadfallDef {
   return {
     id,
@@ -780,6 +918,7 @@ function defineDeadfall(
     laneLength,
     speed,
     delaySec: 0.32,
+    releaseCue,
     chockOffset,
     accentColor,
     chockColor,
@@ -803,6 +942,7 @@ export const FALLBACK_DEADFALL: DeadfallDef = defineDeadfall(
   -22,
   '#c89456',
   '#e0aa5e',
+  'timberWedgeSplits',
 );
 
 export const DEADFALL_DEFS: readonly DeadfallDef[] = [
@@ -833,6 +973,7 @@ export const DEADFALL_DEFS: readonly DeadfallDef[] = [
     -26,
     '#d8ceb8',
     '#9aa8b8',
+    'boneShackleParts',
   ),
   defineDeadfall(
     'slag_ladle',
@@ -844,6 +985,7 @@ export const DEADFALL_DEFS: readonly DeadfallDef[] = [
     -22,
     '#ff6e2c',
     '#c87844',
+    'slagLadleTips',
   ),
 ];
 
@@ -1092,6 +1234,295 @@ export function ravenousMawRingKind(mawDef: RavenousMawDef, kills: number): stri
   return clamped <= 0 ? mawDef.ringKind : `${mawDef.ringKind}_${clamped}`;
 }
 
+// --- 14. Category VI #19: Sky-Reflecting Scrying Pools -----------------------
+
+export type ScryingPoolStyle = 'sun_mirror' | 'sylvan_bowl' | 'astral_font';
+
+export interface ScryingPoolDef {
+  id: ScryingPoolStyle;
+  name: string;
+  biomes: readonly string[];
+  rimColor: string;
+  dayColor: string;
+  nightColor: string;
+  kindDay: string;
+  kindNight: string;
+  kindRippled: string;
+  kindSpent: string;
+}
+
+const SHELTERED_SCRYING_BIOMES = new Set<string>([
+  'cavern', 'karst', 'crystal', 'ossuary', 'sepulcher', 'durance',
+]);
+
+export function scryingPoolEligibleForBiome(biome?: string, skySheltered = false): boolean {
+  if (skySheltered) return false;
+  if (biome && SHELTERED_SCRYING_BIOMES.has(biome)) return false;
+  return true;
+}
+
+export const FALLBACK_SCRYING_POOL: ScryingPoolDef = {
+  id: 'sun_mirror',
+  name: 'Astrolabe Scrying Basin',
+  biomes: [
+    'field', 'downs', 'farmland', 'manor', 'borough', 'metropolis', 'courtland',
+    'desert', 'steppes', 'butteland', 'beach', 'highland', 'volcanic', 'flame', 'warfront', 'scald',
+  ],
+  rimColor: '#c8a668',
+  dayColor: '#ffe68c',
+  nightColor: '#9c86ff',
+  kindDay: 'scrying_sun_day',
+  kindNight: 'scrying_sun_night',
+  kindRippled: 'scrying_sun_rippled',
+  kindSpent: 'scrying_sun_spent',
+};
+
+export const SCRYING_POOL_DEFS: readonly ScryingPoolDef[] = [
+  FALLBACK_SCRYING_POOL,
+  {
+    id: 'sylvan_bowl',
+    name: 'Moonstone Root-Mirror',
+    biomes: [
+      'forest', 'grove', 'jungle', 'taiga', 'garden', 'gloamwood', 'mycelia',
+      'marsh', 'river', 'isle', 'littoral', 'deepsea', 'caul', 'flesh',
+    ],
+    rimColor: '#8aa498',
+    dayColor: '#8ef6ff',
+    nightColor: '#b08aff',
+    kindDay: 'scrying_sylvan_day',
+    kindNight: 'scrying_sylvan_night',
+    kindRippled: 'scrying_sylvan_rippled',
+    kindSpent: 'scrying_sylvan_spent',
+  },
+  {
+    id: 'astral_font',
+    name: 'Celestial Orrery Laver',
+    biomes: [
+      'tundra', 'ruin', 'grave', 'soulway', 'rift', 'eldritch',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
+    ],
+    rimColor: '#d4dce8',
+    dayColor: '#fff0a8',
+    nightColor: '#84b2ff',
+    kindDay: 'scrying_astral_day',
+    kindNight: 'scrying_astral_night',
+    kindRippled: 'scrying_astral_rippled',
+    kindSpent: 'scrying_astral_spent',
+  },
+];
+
+export function scryingPoolForBiome(biome?: string): ScryingPoolDef {
+  if (!biome) return FALLBACK_SCRYING_POOL;
+  return SCRYING_POOL_DEFS.find(p => p.biomes.includes(biome)) ?? FALLBACK_SCRYING_POOL;
+}
+
+// --- 15. Category VI #20: Glimmer-Foxes, Lantern-Moths & Starlight Owlets ----
+
+export type GlimmerGuideStyle = 'glimmer_fox' | 'lantern_moth' | 'astral_owlet';
+
+export interface GlimmerGuideDef {
+  id: GlimmerGuideStyle;
+  name: string;
+  biomes: readonly string[];
+  bodyColor: string;
+  glowColor: string;
+  kindPerched: string;
+  kindBound: string;
+  kindWait: string;
+}
+
+export const FALLBACK_GLIMMER_GUIDE: GlimmerGuideDef = {
+  id: 'glimmer_fox',
+  name: 'Wayside Glimmer-Fox',
+  biomes: [
+    'forest', 'grove', 'taiga', 'garden', 'field', 'downs', 'farmland',
+    'manor', 'borough', 'metropolis', 'courtland', 'highland', 'tundra', 'ruin', 'warfront',
+  ],
+  bodyColor: '#ffcf86',
+  glowColor: '#8cf4ff',
+  kindPerched: 'guide_fox_perched',
+  kindBound: 'guide_fox_bound',
+  kindWait: 'guide_fox_wait',
+};
+
+export const GLIMMER_GUIDE_DEFS: readonly GlimmerGuideDef[] = [
+  FALLBACK_GLIMMER_GUIDE,
+  {
+    id: 'lantern_moth',
+    name: 'Phosphor Lantern-Moth',
+    biomes: [
+      'gloamwood', 'mycelia', 'marsh', 'jungle', 'cavern', 'karst', 'crystal',
+      'caul', 'flesh', 'ossuary', 'durance', 'volcanic', 'flame', 'scald',
+    ],
+    bodyColor: '#b8f6d4',
+    glowColor: '#d89eff',
+    kindPerched: 'guide_moth_perched',
+    kindBound: 'guide_moth_bound',
+    kindWait: 'guide_moth_wait',
+  },
+  {
+    id: 'astral_owlet',
+    name: 'Starlight Way-Owlet',
+    biomes: [
+      'desert', 'steppes', 'butteland', 'beach', 'isle', 'littoral', 'deepsea', 'river',
+      'grave', 'sepulcher', 'soulway', 'rift', 'eldritch',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
+    ],
+    bodyColor: '#e8eefc',
+    glowColor: '#ffe28a',
+    kindPerched: 'guide_owlet_perched',
+    kindBound: 'guide_owlet_bound',
+    kindWait: 'guide_owlet_wait',
+  },
+];
+
+export function glimmerGuideForBiome(biome?: string): GlimmerGuideDef {
+  if (!biome) return FALLBACK_GLIMMER_GUIDE;
+  return GLIMMER_GUIDE_DEFS.find(g => g.biomes.includes(biome)) ?? FALLBACK_GLIMMER_GUIDE;
+}
+
+// --- 16. Category VI #21: Wild Font Shards (Field Memory Transmuter) ---------
+
+export type WildFontShardStyle = 'ley_splinter' | 'void_splinter' | 'aether_splinter';
+
+export interface WildFontShardDef {
+  id: WildFontShardStyle;
+  name: string;
+  biomes: readonly string[];
+  crystalColor: string;
+  coreColor: string;
+  kindReady: string;
+  kindSpent: string;
+  kindShattered: string;
+}
+
+export const FALLBACK_WILD_FONT_SHARD: WildFontShardDef = {
+  id: 'ley_splinter',
+  name: 'Wild Font Splinter',
+  biomes: [
+    'forest', 'grove', 'jungle', 'taiga', 'garden', 'field', 'downs', 'farmland',
+    'manor', 'borough', 'metropolis', 'courtland', 'river', 'isle', 'littoral', 'highland',
+  ],
+  crystalColor: '#b894f6',
+  coreColor: '#ffe082',
+  kindReady: 'font_shard_ley_ready',
+  kindSpent: 'font_shard_ley_spent',
+  kindShattered: 'font_shard_ley_shattered',
+};
+
+export const WILD_FONT_SHARD_DEFS: readonly WildFontShardDef[] = [
+  FALLBACK_WILD_FONT_SHARD,
+  {
+    id: 'void_splinter',
+    name: 'Rift-Scarred Font Shard',
+    biomes: [
+      'gloamwood', 'mycelia', 'marsh', 'grave', 'ossuary', 'sepulcher', 'ruin',
+      'caul', 'flesh', 'rift', 'eldritch', 'durance', 'volcanic', 'flame', 'warfront', 'scald',
+    ],
+    crystalColor: '#d068ff',
+    coreColor: '#ff7ca8',
+    kindReady: 'font_shard_void_ready',
+    kindSpent: 'font_shard_void_spent',
+    kindShattered: 'font_shard_void_shattered',
+  },
+  {
+    id: 'aether_splinter',
+    name: 'Astral Font Monolith',
+    biomes: [
+      'tundra', 'desert', 'steppes', 'butteland', 'beach', 'cavern', 'karst', 'crystal', 'deepsea', 'soulway',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
+    ],
+    crystalColor: '#7ce4ff',
+    coreColor: '#ffe898',
+    kindReady: 'font_shard_aether_ready',
+    kindSpent: 'font_shard_aether_spent',
+    kindShattered: 'font_shard_aether_shattered',
+  },
+];
+
+export function wildFontShardForBiome(biome?: string): WildFontShardDef {
+  if (!biome) return FALLBACK_WILD_FONT_SHARD;
+  return WILD_FONT_SHARD_DEFS.find(s => s.biomes.includes(biome)) ?? FALLBACK_WILD_FONT_SHARD;
+}
+
+// --- 17. Category VI #22: 3-Spire Geode Chimes (5-Second Passing Riddle) -----
+
+export type GeodeChimeStyle = 'amethyst' | 'prism_rime' | 'sun_topaz';
+
+export interface GeodeChimeDef {
+  id: GeodeChimeStyle;
+  prefix: 'amethyst' | 'rime' | 'topaz';
+  name: string;
+  biomes: readonly string[];
+  shellColor: string;
+  crystalColor: string;
+  glowColor: string;
+  heartSealedKind: string;
+  heartOpenKind: string;
+}
+
+export const FALLBACK_GEODE_CHIME: GeodeChimeDef = {
+  id: 'amethyst',
+  prefix: 'amethyst',
+  name: 'Resonant Amethyst Geode',
+  biomes: [
+    'cavern', 'karst', 'crystal', 'rift', 'gloamwood', 'mycelia', 'marsh',
+    'grave', 'ossuary', 'sepulcher', 'ruin', 'caul', 'flesh', 'durance', 'eldritch',
+  ],
+  shellColor: '#564c64',
+  crystalColor: '#c482ff',
+  glowColor: '#f2c6ff',
+  heartSealedKind: 'geode_heart_amethyst_sealed',
+  heartOpenKind: 'geode_heart_amethyst_open',
+};
+
+export const GEODE_CHIME_DEFS: readonly GeodeChimeDef[] = [
+  FALLBACK_GEODE_CHIME,
+  {
+    id: 'prism_rime',
+    prefix: 'rime',
+    name: 'Singing Frost-Prism Geode',
+    biomes: [
+      'tundra', 'highland', 'taiga', 'isle', 'littoral', 'deepsea', 'river', 'soulway',
+      'aether', 'aether_sanctum', 'aether_spires', 'aether_drift',
+      'aether_vesper', 'aether_bastion', 'aether_civitas', 'aether_stream',
+    ],
+    shellColor: '#4e5e70',
+    crystalColor: '#6ce2ff',
+    glowColor: '#d8fbff',
+    heartSealedKind: 'geode_heart_rime_sealed',
+    heartOpenKind: 'geode_heart_rime_open',
+  },
+  {
+    id: 'sun_topaz',
+    prefix: 'topaz',
+    name: 'Solar Topaz Chime-Geode',
+    biomes: [
+      'desert', 'steppes', 'butteland', 'beach', 'volcanic', 'flame', 'warfront', 'scald',
+      'forest', 'grove', 'jungle', 'garden', 'field', 'downs', 'farmland',
+      'manor', 'borough', 'metropolis', 'courtland',
+    ],
+    shellColor: '#665444',
+    crystalColor: '#ffbe4e',
+    glowColor: '#fff0a6',
+    heartSealedKind: 'geode_heart_topaz_sealed',
+    heartOpenKind: 'geode_heart_topaz_open',
+  },
+];
+
+export function geodeChimeForBiome(biome?: string): GeodeChimeDef {
+  if (!biome) return FALLBACK_GEODE_CHIME;
+  return GEODE_CHIME_DEFS.find(g => g.biomes.includes(biome)) ?? FALLBACK_GEODE_CHIME;
+}
+
+export function geodeProngKind(def: GeodeChimeDef, rankZeroBased: number, lit: boolean): string {
+  const rank = Math.max(1, Math.min(3, rankZeroBased + 1));
+  return `geode_prong_${def.prefix}_${rank}_${lit ? 'lit' : 'unlit'}`;
+}
+
 // --- 4. Doodad Rules, Visuals & Transit Registrations ------------------------
 
 export const FIELD_CURIO_DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
@@ -1184,12 +1615,14 @@ export const FIELD_CURIO_DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
   // Category I #3: Scavenger-Circled Shallow Graves + Perched Crows
   scavenger_grave: {
     painter: 'scavengerGrave',
+    bakeWhole: 'static',
     order: 51,
     shadow: 0.4,
     params: { dug: false },
   },
   scavenger_grave_dug: {
     painter: 'scavengerGrave',
+    bakeWhole: 'static',
     order: 44,
     params: { dug: true },
   },
@@ -1204,14 +1637,14 @@ export const FIELD_CURIO_DOODAD_VISUALS: Record<string, DoodadVisualDef> = {
     order: 52,
     shadow: 0.45,
     params: { form: 'stone' },
-    light: { radius: -1.3, color: '#ffe066', intensity: 0.09, flicker: 2.0 },
+    surfaceMotion: { kind:'glint', color:'#ffe18a', size:.37, anchors:[[.88,.23],[.60,.70],[.17,.88]] },
   },
   glitter_hoard_log: {
     painter: 'glitterHoard',
     order: 52,
     shadow: 0.45,
     params: { form: 'log' },
-    light: { radius: -1.3, color: '#5ef2b8', intensity: 0.09, flicker: 2.0 },
+    surfaceMotion: { kind:'glint', color:'#ffdf8a', size:.37, anchors:[[.76,-.18],[.94,.03],[.80,.20]] },
   },
 };
 
@@ -1231,26 +1664,12 @@ registerDoodadRule('ritual_plinth_spent', {
   forbidOn: ['water', 'lava', 'chasm', 'bog', 'swamp'],
 });
 for (const kind of ['ritual_brazier_cold', 'ritual_brazier_lit']) {
-  registerDoodadRule(kind, { overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 0 });
+  registerDoodadRule(kind, {
+    overlap: 'solid', blocksMove: true, blocksShot: false, bodyScale: 0.75, spacing: 0,
+  });
 }
 for (const kind of ['ritual_sigil_ring_0', 'ritual_sigil_ring_1', 'ritual_sigil_ring_2', 'ritual_sigil_ring_3', 'ritual_sigil_spent']) {
   registerDoodadRule(kind, { overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 0 });
-}
-
-// Register biome-matched obscuring pots (pop on walk-over 'touch' or 'hit')
-for (const theme of RITUAL_COVER_THEMES) {
-  FIELD_CURIO_DOODAD_VISUALS[theme.potKind] = {
-    painter: 'potCluster',
-    order: 52,
-    shadow: 0.4,
-    params: { clay: theme.clay, lid: theme.lid },
-  };
-  registerDoodadRule(theme.potKind, {
-    overlap: 'inert',
-    spacing: 8,
-    brittle: { on: ['hit', 'touch'], orbChance: 0.18, color: theme.clay },
-    dissolve: { material: 'ceramic' },
-  });
 }
 
 // Register Ossuary Caskets
@@ -1310,20 +1729,14 @@ registerDoodadRule('grave_perched_crow', {
 });
 
 // Register Glitter-Hoard Rocks & Logs (pop on walk-over 'touch' or 'hit')
-registerDoodadRule('glitter_hoard_stone', {
-  overlap: 'inert',
-  spacing: 180,
-  brittle: { on: ['hit', 'touch'], remains: 'debris_rubble', color: '#ffe066' },
-  dissolve: { material: 'stone' },
-  forbidOn: ['water', 'lava', 'chasm', 'bog', 'swamp'],
-});
-registerDoodadRule('glitter_hoard_log', {
-  overlap: 'inert',
-  spacing: 180,
-  brittle: { on: ['hit', 'touch'], remains: 'debris_splinters', color: '#5ef2b8' },
-  dissolve: { material: 'wood' },
-  forbidOn: ['water', 'lava', 'chasm', 'bog', 'swamp'],
-});
+for (const form of Object.values(GLITTER_HOARD_FORMS)) {
+  for (const cover of form.covers) registerDoodadRule(cover.kind, {
+    overlap:'inert', spacing:180,
+    brittle:{on:['hit','touch'], remains:form.remains, color:form.debrisColor},
+    dissolve:{material:form.material},
+    forbidOn:['water','lava','chasm','bog','swamp'],
+  });
+}
 
 // Register Category II #5: Wild Alchemist's Stills & Witch-Pots
 for (const brew of ALCHEMIST_BREWS) {
@@ -1892,7 +2305,8 @@ for (const fa of FALLEN_ADVENTURER_DEFS) {
     order: 52,
     shadow: 0.45,
     params: { style: fa.id, state: 'ready', primary: fa.primaryColor, accent: fa.accentColor },
-    light: { radius: -2.0, color: fa.accentColor, intensity: 0.24, flicker: 1.4 },
+    surfaceMotion: { kind:'glint', color:fa.accentColor, size:.29,
+      anchors:fa.id === 'arcanist' ? [[.67,-.40]] : fa.id === 'outrider' ? [[.44,-.08]] : [[0,-.05]] },
   };
   FIELD_CURIO_DOODAD_VISUALS[fa.kindSpent] = {
     painter: 'fallenAdventurer',
@@ -2035,3 +2449,207 @@ registerDoodadRule('smuggler_rig_cut', {
   overlap: 'inert', blocksMove: false, blocksShot: false,
   forbidOn: ['water', 'lava', 'chasm'],
 });
+
+// Category VI dwell transit rings
+registerTransit({
+  kind: 'curio:scrying_pool',
+  dwell: 0.75,
+  radius: 66,
+  ring: { radius: 26, width: 3.3, color: '#9ed8ff' },
+});
+registerTransit({
+  kind: 'curio:wild_font_shard',
+  dwell: 0.85,
+  radius: 66,
+  ring: { radius: 26, width: 3.4, color: '#d28eff' },
+});
+
+// Category VI #19: Sky-Reflecting Scrying Pools (Day vs. Night Dualism)
+for (const sp of SCRYING_POOL_DEFS) {
+  FIELD_CURIO_DOODAD_VISUALS[sp.kindDay] = {
+    painter: 'scryingPool',
+    order: 53,
+    shadow: 0.5,
+    params: { style: sp.id, state: 'day', rim: sp.rimColor, day: sp.dayColor, night: sp.nightColor },
+    light: { radius: -2.8, color: sp.dayColor, intensity: 0.36, flicker: 0.9 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[sp.kindNight] = {
+    painter: 'scryingPool',
+    order: 53,
+    shadow: 0.52,
+    params: { style: sp.id, state: 'night', rim: sp.rimColor, day: sp.dayColor, night: sp.nightColor },
+    light: { radius: -3.1, color: sp.nightColor, intensity: 0.42, flicker: 2.1 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[sp.kindRippled] = {
+    painter: 'scryingPool',
+    order: 53,
+    shadow: 0.52,
+    params: { style: sp.id, state: 'rippled', rim: sp.rimColor, day: sp.dayColor, night: sp.nightColor },
+    light: { radius: -2.6, color: sp.nightColor, intensity: 0.34, flicker: 3.6 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[sp.kindSpent] = {
+    painter: 'scryingPool',
+    order: 50,
+    shadow: 0.42,
+    params: { style: sp.id, state: 'spent', rim: sp.rimColor, day: sp.dayColor, night: sp.nightColor },
+  };
+  for (const sk of [sp.kindDay, sp.kindNight, sp.kindRippled]) {
+    registerDoodadRule(sk, {
+      overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
+      forbidOn: ['water', 'lava', 'chasm'],
+    });
+  }
+  registerDoodadRule(sp.kindSpent, {
+    overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 220,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+}
+
+// Category VI #20: Glimmer-Foxes, Lantern-Moths & Starlight Owlets ("Follow Me" Guides)
+for (const gg of GLIMMER_GUIDE_DEFS) {
+  FIELD_CURIO_DOODAD_VISUALS[gg.kindPerched] = {
+    painter: 'glimmerGuide',
+    order: 55,
+    shadow: 0.34,
+    params: { style: gg.id, state: 'perched', body: gg.bodyColor, glow: gg.glowColor },
+    light: { radius: -3.2, color: gg.glowColor, intensity: 0.44, flicker: 1.5 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[gg.kindBound] = {
+    painter: 'glimmerGuide',
+    order: 56,
+    shadow: 0.24,
+    params: { style: gg.id, state: 'bound', body: gg.bodyColor, glow: gg.glowColor },
+    light: { radius: -3.6, color: gg.glowColor, intensity: 0.5, flicker: 2.4 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[gg.kindWait] = {
+    painter: 'glimmerGuide',
+    order: 55,
+    shadow: 0.3,
+    params: { style: gg.id, state: 'wait', body: gg.bodyColor, glow: gg.glowColor },
+    light: { radius: -3.4, color: gg.glowColor, intensity: 0.46, flicker: 1.8 },
+  };
+  for (const gk of [gg.kindPerched, gg.kindBound, gg.kindWait]) {
+    registerDoodadRule(gk, {
+      overlap: 'inert', blocksMove: false, blocksShot: false,
+      forbidOn: ['water', 'lava', 'chasm'],
+    });
+  }
+}
+
+FIELD_CURIO_DOODAD_VISUALS.guide_wayside_stone = {
+  painter: 'guideWaysideStone',
+  surfaceMotion: {kind:'glint', anchors:[[0,0]], size:.26, color:'#caefff', rhythm:'mineral'},
+  order: 50,
+  shadow: 0.38,
+};
+FIELD_CURIO_DOODAD_VISUALS.guide_mote_ring = {
+  painter: 'guideMoteRing',
+  order: 28,
+  light: { radius: -2.6, color: '#9ef4ff', intensity: 0.3, flicker: 1.2 },
+};
+FIELD_CURIO_DOODAD_VISUALS.glimmer_trove_bloom = {
+  painter: 'guideMoteRing',
+  order: 49,
+  shadow: 0.28,
+  params: { trove: true },
+  light: { radius: -2.4, color: '#ffe48a', intensity: 0.28, flicker: 1.0 },
+};
+for (const ak of ['guide_wayside_stone', 'guide_mote_ring', 'glimmer_trove_bloom']) {
+  registerDoodadRule(ak, {
+    overlap: 'inert', blocksMove: false, blocksShot: false,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+}
+
+// Category VI #21: Wild Font Shards (Field Memory Transmuter)
+for (const fs of WILD_FONT_SHARD_DEFS) {
+  FIELD_CURIO_DOODAD_VISUALS[fs.kindReady] = {
+    painter: 'wildFontShard',
+    order: 54,
+    shadow: 0.55,
+    longShadow: 0.85,
+    params: { style: fs.id, state: 'ready', crystal: fs.crystalColor, core: fs.coreColor },
+    light: { radius: -3.3, color: fs.crystalColor, intensity: 0.46, flicker: 2.2 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[fs.kindSpent] = {
+    painter: 'wildFontShard',
+    order: 50,
+    shadow: 0.42,
+    longShadow: 0.65,
+    params: { style: fs.id, state: 'spent', crystal: fs.crystalColor, core: fs.coreColor },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[fs.kindShattered] = {
+    painter: 'wildFontShard',
+    order: 48,
+    shadow: 0.3,
+    params: { style: fs.id, state: 'shattered', crystal: fs.crystalColor, core: fs.coreColor },
+  };
+  registerDoodadRule(fs.kindReady, {
+    overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+  for (const fk of [fs.kindSpent, fs.kindShattered]) {
+    registerDoodadRule(fk, {
+      overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 220,
+      forbidOn: ['water', 'lava', 'chasm'],
+    });
+  }
+}
+
+// Category VI #22: 3-Spire Geode Chimes (5-Second Passing Riddle)
+for (const gc of GEODE_CHIME_DEFS) {
+  FIELD_CURIO_DOODAD_VISUALS[gc.heartSealedKind] = {
+    painter: 'geodeHeart',
+    order: 54,
+    shadow: 0.56,
+    longShadow: 0.68,
+    params: { style: gc.id, state: 'sealed', shell: gc.shellColor, crystal: gc.crystalColor, glow: gc.glowColor },
+    light: { radius: -2.2, color: gc.crystalColor, intensity: 0.26, flicker: 1.2 },
+  };
+  FIELD_CURIO_DOODAD_VISUALS[gc.heartOpenKind] = {
+    painter: 'geodeHeart',
+    order: 50,
+    shadow: 0.42,
+    params: { style: gc.id, state: 'open', shell: gc.shellColor, crystal: gc.crystalColor, glow: gc.glowColor },
+    light: { radius: -2.5, color: gc.glowColor, intensity: 0.3, flicker: 0.8 },
+  };
+  registerDoodadRule(gc.heartSealedKind, {
+    overlap: 'solid', blocksMove: true, blocksShot: false, spacing: 220,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+  registerDoodadRule(gc.heartOpenKind, {
+    overlap: 'inert', blocksMove: false, blocksShot: false, spacing: 220,
+    forbidOn: ['water', 'lava', 'chasm'],
+  });
+
+  for (let rank = 0; rank < 3; rank++) {
+    const unlitKind = geodeProngKind(gc, rank, false);
+    const litKind = geodeProngKind(gc, rank, true);
+    FIELD_CURIO_DOODAD_VISUALS[unlitKind] = {
+      painter: 'geodeProng',
+      order: 53,
+      shadow: 0.36,
+      longShadow: 0.5 + rank * 0.1,
+      params: { style: gc.id, rank: rank + 1, lit: false, shell: gc.shellColor, crystal: gc.crystalColor, glow: gc.glowColor },
+      light: { radius: -1.6, color: gc.crystalColor, intensity: 0.18, flicker: 1.0 + rank * 0.8 },
+    };
+    FIELD_CURIO_DOODAD_VISUALS[litKind] = {
+      painter: 'geodeProng',
+      order: 54,
+      shadow: 0.4,
+      longShadow: 0.5 + rank * 0.1,
+      params: { style: gc.id, rank: rank + 1, lit: true, shell: gc.shellColor, crystal: gc.crystalColor, glow: gc.glowColor },
+      light: { radius: -2.6, color: gc.glowColor, intensity: 0.42, flicker: 0.8 },
+    };
+    for (const pk of [unlitKind, litKind]) {
+      registerDoodadRule(pk, {
+        overlap: 'solid', blocksMove: false, blocksShot: false,
+        forbidOn: ['water', 'lava', 'chasm'],
+      });
+    }
+  }
+}
+
+// The alias travels on the existing curio snapshot. Reach, obstruction and
+// strike behavior belong to the activity even when it wears another body.
+for(const kind of Object.keys(FIELD_CURIO_DOODAD_VISUALS)) registerActivityCoverRules(kind);

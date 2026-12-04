@@ -157,13 +157,17 @@ const holdRelease = (inst: SkillInstance, holdSec: number, victim: Actor, frac?:
   rearm(v);
   world.useSkill(p, ice, { x: v.pos.x, y: v.pos.y });
   step(0.2);
+  // Earlier bashes can still push the wolf during the hold. Put its claw in
+  // contact for the breaking hit, independently of knockback and evasion.
+  v.pos = vec(p.pos.x + p.radius + v.radius, p.pos.y);
+  v.sheet.setSource('probe-breaking-hit', [mod('cannotMiss', 'override', 1)]);
   const before2 = v.life;
   p.casting!.shield = 1; // one point from breaking
   world.executeSkill(v, makeSkillInstance({ ...SKILLS.claw,
     baseDamage: { physical: [1000, 1000] } } as SkillDef, 1), vec(p.pos.x, p.pos.y));
   step(0.1);
   check('B16 a BREAK is not a release: the ice shell broken at 0.2s still bursts (bashOnBreak)',
-    !p.casting && v.life < before2, `landed=${(before2 - v.life).toFixed(1)}`);
+    !p.casting && v.life < before2, `landed=${(before2 - v.life).toFixed(1)} shield=${p.casting?.shield ?? 0}`);
   v.dead = true;
 }
 

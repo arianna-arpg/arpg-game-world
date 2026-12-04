@@ -663,5 +663,9 @@ const TABLE_LIST: LootTableDef[] = [
   },
 ];
 
-export const LOOT_TABLES: Record<string, LootTableDef> =
-  Object.fromEntries(TABLE_LIST.map(t => [t.id, t]));
+import { BREAKABLE_LOOT_TABLES } from './breakableLoot';
+
+export const LOOT_TABLES: Record<string, LootTableDef> = {
+  ...Object.fromEntries(TABLE_LIST.map(t => [t.id, t])),
+  ...BREAKABLE_LOOT_TABLES,
+};

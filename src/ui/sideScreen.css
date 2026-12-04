@@ -54,6 +54,32 @@
 }
 #start-menu .side-screen .options-heading.side-head { flex:none; max-height:none; overflow:visible; }
 #start-menu .side-screen .options-body.side-scroll { flex:1 1 0; }
+.side-screen[data-screen="vault"] .vault-header-bar.side-head {
+  flex: none; max-height: none; overflow: visible;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; flex-wrap: nowrap;
+  padding: 16px 28px 6px; text-align: left;
+}
+.side-screen[data-screen="vault"] .vault-header-bar > h1 {
+  margin: 0; font-size: clamp(20px, 3cqw, 26px); line-height: 1.15;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.side-screen[data-screen="vault"] .vault-header-bar > h1::after { display: none; }
+.side-screen .vault-essence {
+  display: inline-flex; align-items: baseline; gap: 6px; flex-shrink: 0;
+  padding: 5px 12px; border: 1px solid var(--side-line); border-radius: 2px;
+  background: #0c171ab8; color: var(--side-muted);
+  font: 12px/1.3 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums;
+  white-space: nowrap; cursor: var(--cursor-default, default);
+  transition: border-color .18s, color .18s, background .18s;
+}
+.side-screen .vault-essence-gem { color: var(--side-accent); font-size: 11px; }
+.side-screen .vault-essence b { color: var(--side-text); font: 600 13.5px/1.2 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
+.side-screen .vault-essence-note { color: #8ad6a6; font-size: 11px; }
+.side-screen .vault-essence.is-live {
+  border-color: #cfaf7766; background: linear-gradient(90deg, #cfaf7714, #0c171ad8); color: #d8ccb2;
+}
+.side-screen .vault-essence.is-live b { color: #f5d89b; }
+.side-screen .vault-essence.is-live .vault-essence-note { color: #e8b06a; }
 :is(#start-menu, #account-screen, #escape-menu) .side-screen .acct-head {
   font-size: 12px; line-height: 1.7; color: var(--side-muted); margin-bottom: 16px;
 }
@@ -113,7 +139,10 @@
 .side-screen .unlock-grid { grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 12px; }
 .side-screen .unlock-card { padding: 14px; border-color: var(--side-line); border-radius: 2px; background: #ffffff03; }
 .side-screen .unlock-card .uname { color: var(--side-text); font: normal 15px/1.4 Georgia, serif; margin-bottom: 15px; overflow-wrap: anywhere; }
-.side-screen .unlock-card button { background: #18292b; border-color: #cfaf7760; border-radius: 2px; padding: 7px 9px; }
+.side-screen .unlock-card button {
+  background: #18292b; border-color: #cfaf7760; border-radius: 2px; padding: 7px 9px;
+  font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .side-screen .vault-sub { margin-top: 24px; letter-spacing: 1.5px; }
 .side-screen .vault-empty { text-align: center; padding: 65px 24px; font: italic 17px/1.7 Georgia, serif; color: var(--side-muted); }
 .side-screen .chron-row {
@@ -165,6 +194,11 @@
 }
 @container side-pane (max-width: 480px) {
   :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-head { padding: 16px 16px 0; }
+  .side-screen[data-screen="vault"] .vault-header-bar.side-head { padding: 10px 16px 4px; gap: 8px; }
+  .side-screen[data-screen="vault"] .vault-header-bar > h1 { font-size: 20px; }
+  .side-screen .vault-essence { padding: 4px 8px; font-size: 11px; }
+  .side-screen .vault-essence b { font-size: 12px; }
+  .side-screen .vault-essence-note { display: none; }
   :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-nav { padding: 6px 16px 10px; }
   :is(#start-menu, #account-screen, #escape-menu) .side-screen h1 { font-size: 25px; }
   :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-scroll { padding: 16px; }
@@ -184,6 +218,12 @@
   #start-menu .side-screen .options-heading.side-head { padding: 4px 8px 0; }
   #start-menu .side-screen .options-heading h1 { margin-bottom: 4px; font-size: 22px; }
   #start-menu .side-screen .options-heading h1::after { display: none; }
+  .side-screen[data-screen="vault"] .vault-header-bar.side-head { padding: 3px 8px 1px; gap: 4px; }
+  .side-screen[data-screen="vault"] .vault-header-bar > h1 { font-size: 14px; }
+  .side-screen .vault-essence { padding: 1px 5px; gap: 3px; font-size: 10px; }
+  .side-screen .vault-essence b { font-size: 10.5px; }
+  .side-screen .vault-essence-label, .side-screen .vault-essence-note { display: none; }
+  .side-screen .unlock-card button { padding: 5px 6px; font-size: 11px; }
   :is(#start-menu, #account-screen, #escape-menu) .side-screen .side-nav {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px;
   }

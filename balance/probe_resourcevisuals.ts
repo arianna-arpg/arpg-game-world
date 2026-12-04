@@ -69,8 +69,16 @@ for (const def of orbSkills) {
 }
 for (const def of auraSkills) {
   const { w, p, e, api, skill } = rig(); p.life = 400; const inst = skill(def.id); p.skills = [inst];
-  assert(w.useSkill(p, inst, p.pos)); api.updateAuras(0.1);
-  check(def.id + ': real aura tick pulls from its damaged victim', p.life > 400 && p.resourceFlows.some(f => f.source === e.id));
+  assert(w.useSkill(p, inst, p.pos));
+  const paidLife = p.life, victimLife = e.life;
+  api.updateAuras(0.1);
+  assert(e.life < victimLife, def.id + ': aura tick reached its victim');
+  if (def.delivery.type === 'aura' && def.delivery.seal) {
+    check(def.id + ': sealed life cannot receive recovery or its return trace',
+      p.life === paidLife && !p.resourceFlows.some(f => f.source === e.id));
+  } else {
+    check(def.id + ': real aura tick pulls from its damaged victim', p.life > paidLife && p.resourceFlows.some(f => f.source === e.id));
+  }
 }
 {
   const { w, p, e } = rig(); p.life = 400;

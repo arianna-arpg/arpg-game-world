@@ -126,7 +126,9 @@ app.whenReady().then(async () => {
       document.querySelector('#mono').click(); document.querySelector('#names').click(); document.querySelector('#bright').click(); document.querySelector('#speed').click();
       return { count: document.querySelector('#count').textContent, speed: document.querySelector('#speed').textContent, hidden: document.body.classList.contains('hide-names') };
     });
-    assert.deepEqual(controls, { count: '9 movement skills', speed: 'Normal speed', hidden: true });
+    const blinks = data.rows.filter(row => row.family === 'blink');
+    assert(blinks.length > 0);
+    assert.deepEqual(controls, { count: blinks.length + ' movement skills', speed: 'Normal speed', hidden: true });
     await new Promise(r => setTimeout(r, 650)); await run(() => document.querySelector('#pause').click());
     fs.writeFileSync(path.join(dir, 'movement-monochrome.png'), (await win.webContents.capturePage()).toPNG());
     assert.equal(await run(() => document.querySelector('#pause').textContent), 'Play');

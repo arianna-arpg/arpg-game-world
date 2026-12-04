@@ -11,7 +11,16 @@ const scratch = makeTempDir('hollow-flight-end-');
 app.setPath('userData', path.join(scratch, 'profile'));
 app.disableHardwareAcceleration();
 
-async function renderSamples(lodge, explosiveIds) {
+function finishFlight(world, shot) {
+  shot.range = 0;
+  world.updateProjectiles(1 / 60);
+  for (let frame = 0; frame < 120 && shot.returnPhase && world.projectiles.includes(shot); frame++) {
+    world.updateProjectiles(1 / 60);
+  }
+  if (world.projectiles.includes(shot)) throw Error(shot.inst.def.id + ' did not finish its flight');
+}
+
+async function renderSamples(lodge, explosiveIds, finishFlight) {
   await __game.hydrated();
   __game.hold(true); __game.account().ledger.prologue_lived = 1;
   __game.devStartRun('magician'); __game.ui.hideAll(); __game.step(2);
@@ -136,7 +145,7 @@ async function renderSamples(lodge, explosiveIds) {
   for (const id of explosiveIds) {
     __game.devGrantSkill(id, 1, 2); w.flashes = []; w.projectiles = [];
     w.spawnProjectile(hero, hero.skills[2], { ...hero.pos }, 0);
-    w.projectiles[0].range = 0; w.updateProjectiles(.016);
+    finishFlight(w, w.projectiles[0]);
     const impactFx = hero.skills[2].def.delivery.explode.impactFx;
     const blast = w.flashes.find(f => f.fx === (impactFx ?? 'projectileBurst:' + id));
     if (!blast) throw Error(id + ' missing area feedback');
@@ -164,10 +173,10 @@ app.whenReady().then(async () => {
     await win.loadURL(server.url);
     const explosiveIds = Object.values(SKILLS).filter(s => s.delivery.type === 'projectile' && s.delivery.explode).map(s => s.id);
     const { rows, preview } = await win.webContents.executeJavaScript('(' + renderSamples.toString() + ')(...' +
-      JSON.stringify([PROJECTILE_ENDINGS.lodge, explosiveIds]) + ')');
+      JSON.stringify([PROJECTILE_ENDINGS.lodge, explosiveIds]) + ',' + finishFlight.toString() + ')');
     const flights = Object.values(SKILLS).filter(s => s.delivery.type === 'projectile').map(s => s.id);
     const course = require('./projectileFlightPixels.cjs');
-    const sweep = await win.webContents.executeJavaScript('(' + course.toString() + ')(' + JSON.stringify(flights) + ')');
+    const sweep = await win.webContents.executeJavaScript('(' + course.toString() + ')(' + JSON.stringify(flights) + ',' + finishFlight.toString() + ')');
     console.log('Flight sweep', sweep.count, 'flights,', sweep.blasts, 'explosions. Similar pairs:', JSON.stringify(sweep.pairs));
     if (process.env.FLIGHT_SWEEP_PREVIEW) {
       const file = path.parse(process.env.FLIGHT_SWEEP_PREVIEW);

@@ -69,7 +69,7 @@ CONTAINER_DEFS.forEach((c, i) => registerMenuEntry({
   ...sealed('inventory'),
 }));
 registerMenuEntry({
-  id: 'skills', label: 'Arts', icon: 'tree', group: 'hero', verb: 'skills', bind: 'panelSkills', order: 0.5,
+  id: 'skills', label: 'Arts', icon: 'tree', group: 'hero', verb: 'skills', order: 0.5,
   blurb: 'Your learned arts and Memory Essences.',
   ...sealed('inventory'),
 });
@@ -102,7 +102,7 @@ registerMenuEntry({
 
 registerMenuEntry({
   id: 'wardrobe', label: 'Wardrobe', icon: 'sheet', group: 'hero', verb: 'wardrobe', order: 6,
-  blurb: 'Your account’s models, Mu wisps, portals, hotbars, art skins, colors and companions.',
+  blurb: 'Your account’s models, soul wisps, portals, hotbars, art skins, colors and companions.',
   // Wardrobe stays available in Mu and while character panels are sealed.
 });
 

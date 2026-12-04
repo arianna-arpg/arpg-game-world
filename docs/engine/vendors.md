@@ -211,10 +211,10 @@ VENDOR_CFG.tabs.default`, a `VendorTabSpec[]`):
   cell; the buyer's `autoPlace` writes the real one). Tiles wear the bag's
   own dress (footprints, rarity borders, category glyph, the full item
   tooltip), click-to-buy when affordable, and a passive corner lock indicator.
-  Hold right-click on the whole ware to reserve or release it, using the same
+  Hold right-click on mouse or hold A (`PAD_CFG.pointer.confirm`) in controller
+  pointer mode on the whole ware to reserve or release it, using the same
   `ItemHoldController` and `ITEM_HOLD_CFG` timer/slop as inventory locks.
-  The configurable `itemLock` action defaults to L on keyboard and hold A in
-  controller pointer mode. Short mouse taps do not reserve; moving or closing
+  Short mouse taps do not reserve; moving or closing
   the surface cancels; a completed controller hold consumes the purchase click.
   Reservation capacity and proximity still validate through `vendorLock`.
   Shelf identity is checked across the hold, including network rehydration, so

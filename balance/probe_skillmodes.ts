@@ -1,3 +1,4 @@
+import { TREE_OVER_KEYS, TREE_OVER_CHANNEL_KEYS, TREE_SUMMON_KEYS, CONSTRUCT_TREE_KEYS, GROUND_TREE_KEYS } from '../src/engine/skills';
 // ---------------------------------------------------------------------------
 // ONE-OFF PROBE — THE SKILL-MODE TREES, M1 (docs/design/skill-modes.md §3/§8:
 // the tree fabric). Pins, in order:
@@ -133,15 +134,6 @@ check('A: deepening routes inherit their complete identity from the exclusive tr
 // takes every wearer, ids unique, every node root-reachable, THE COVER LAW
 // (each limb's terminal walk + the lock-free ground absorbs the cap
 // budget), and the payload whitelist on every graph node.
-const OVER_KEYS = new Set([
-  'arcDeg', 'spreadDeg', 'channel', 'summon', 'tags', 'chargeCost', 'ground', 'castCycle',
-  'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation', 'dash',
-  'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand',
-  'telluric', 'telluricCommand', 'caparison', 'caparisonCommand',
-  'syzygy', 'syzygyCommand',
-]);
-const SUMMON_KEYS = new Set(['frame', 'arts', 'cohort', 'count', 'maxActive', 'capacityMultiple', 'duration', 'replenish', 'monsterId', 'pool', 'selectPool', 'crewSkills', 'crewAuras', 'crewMods', 'escort', 'shell', 'crewRules', 'crewInherit', 'crewOnDeath', 'devour', 'placeAt', 'strikeRelease', 'channelFormation', 'channelFormationRelease']);
-const OVER_CHANNEL_KEYS = new Set(['ramp', 'rampMove']);
 let censusBad = '';
 let treeWearers = 0;
 for (const def of Object.values(SKILLS)) {
@@ -167,20 +159,20 @@ for (const def of Object.values(SKILLS)) {
   for (const id of g.order) {
     const n = g.nodes.get(id)!.node;
     for (const k of Object.keys(n.over ?? {})) {
-      if (!OVER_KEYS.has(k)) censusBad += ` ${def.id}/${n.id}:over.${k}-off-whitelist`;
+      if (!TREE_OVER_KEYS.has(k)) censusBad += ` ${def.id}/${n.id}:over.${k}-off-whitelist`;
     }
     for (const k of Object.keys(n.over?.channel ?? {})) {
-      if (!OVER_CHANNEL_KEYS.has(k)) censusBad += ` ${def.id}/${n.id}:over.channel.${k}-off-whitelist`;
+      if (!TREE_OVER_CHANNEL_KEYS.has(k)) censusBad += ` ${def.id}/${n.id}:over.channel.${k}-off-whitelist`;
     }
     if (n.over?.ground && (def.delivery.type !== 'ground' || (n.over.ground.follow !== undefined && n.over.ground.follow !== true)
-      || Object.keys(n.over.ground).some(k => !['follow', 'domain', 'pulse'].includes(k)))) censusBad += ` ${def.id}/${n.id}:over.ground-invalid`;
+      || Object.keys(n.over.ground).some(k => !(GROUND_TREE_KEYS as readonly string[]).includes(k)))) censusBad += ` ${def.id}/${n.id}:over.ground-invalid`;
     for (const error of impactTreeOverrideErrors(def, n)) censusBad += ` ${def.id}/${n.id}:${error}`;
     for (const error of treeAuraOverrideErrors(def, n)) censusBad += ` ${def.id}/${n.id}:${error}`;
     for (const error of invocationTreeErrors(def, n)) censusBad += ` ${def.id}/${n.id}:${error}`;
     const constructOver = n.over?.construct;
     if (constructOver && (def.delivery.type !== 'construct'
-      || Object.entries(constructOver).some(([k, v]) => !['castSkillId', 'range', 'duration', 'maxActive', 'life', 'placeRange', 'domeRadius', 'domeSlow'].includes(k)
-        || (k === 'castSkillId' ? !SKILLS[String(v)] : !Number.isFinite(v) || Number(v) <= 0)))) censusBad += ` ${def.id}/${n.id}:over.construct-invalid`;
+      || Object.entries(constructOver).some(([k, v]) => !(CONSTRUCT_TREE_KEYS as readonly string[]).includes(k)
+        || (k === 'castSkillId' ? !SKILLS[String(v)] : typeof v === 'number' && (!Number.isFinite(v) || v <= 0))))) censusBad += ` ${def.id}/${n.id}:over.construct-invalid`;
     const treeChargeCost = n.over?.chargeCost;
     const reduceCooldowns = n.over?.reduceCooldowns;
     if (reduceCooldowns && (!def.effects.some(fx => fx.type === 'reduceCooldowns')
@@ -200,7 +192,7 @@ for (const def of Object.values(SKILLS)) {
       if (!STAT_DEFS[m.stat]) censusBad += ` ${def.id}/${n.id}:mod-stat-${m.stat}-unknown`;
     }
     for (const k of Object.keys(n.over?.summon ?? {})) {
-      if (!SUMMON_KEYS.has(k)) censusBad += ` ${def.id}/${n.id}:over.summon.${k}-off-whitelist`;
+      if (!TREE_SUMMON_KEYS.has(k)) censusBad += ` ${def.id}/${n.id}:over.summon.${k}-off-whitelist`;
     }
     if (n.graft && !SUPPORTS[n.graft.support]) censusBad += ` ${def.id}/${n.id}:graft-${n.graft.support}-unknown`;
   }

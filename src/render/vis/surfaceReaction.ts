@@ -1,9 +1,26 @@
-import type { WorldMomentProfile } from '../../data/worldMoments';
+import type { SurfaceMaterial, WorldMomentProfile } from '../../data/worldMoments';
 import { hash01, shade } from './color';
 import { drawSkillMark } from './skillBurstVoice';
+import { knuckledBone } from './terrainProps';
 
 type Surface = Extract<WorldMomentProfile,{kind:'surface'}>;
 const turn = Math.PI*2;
+
+function surfaceFragment(ctx: CanvasRenderingContext2D, material: Exclude<SurfaceMaterial,'chains'>,
+  size: number, age: number, color: string): void {
+  if (material === 'boneChips') {
+    knuckledBone(ctx, Math.max(5,size*3.7), shade(color,.22));
+  } else if (material === 'splinters' || material === 'thorns') {
+    ctx.fillStyle=color; ctx.beginPath(); ctx.moveTo(-size*1.6,size*.40);
+    if(material==='thorns')ctx.quadraticCurveTo(0,size*.68,size*1.1,-size*1.3);
+    else ctx.lineTo(size*1.8,-size*.63);
+    ctx.lineTo(size*.43,size*.47); ctx.lineTo(-size*.72,size*.74);
+    ctx.closePath(); ctx.fill(); ctx.strokeStyle=shade(color,.40); ctx.lineWidth=.85;
+    ctx.beginPath(); ctx.moveTo(-size*1.3,size*.38); ctx.lineTo(size*.62,-size*.21); ctx.stroke();
+  } else {
+    drawSkillMark(ctx,material,size,age);
+  }
+}
 
 /** Local material responding at the issuer's position. reach is the maximum
  * art extent in world units, including on sites whose gameplay radius is large. */
@@ -36,7 +53,38 @@ export function drawSurfaceReaction(ctx: CanvasRenderingContext2D, art: Surface,
     }
     return;
   }
-  const lift = art.movement==='vapor';
+  if (art.movement === 'ripple' || art.movement === 'drain') {
+    ctx.lineWidth = 1.25; ctx.strokeStyle = color;
+    for(let i=0;i<art.count;i++) {
+      const wave = (age*.74 + i/art.count)%1;
+      const width = r*(.14+.78*(art.movement==='drain' ? 1-wave : wave));
+      ctx.beginPath();ctx.ellipse(0,0,width,width*.66,0,.18,turn-.2);
+      ctx.stroke();
+    }
+    ctx.fillStyle=light;ctx.beginPath();ctx.ellipse(-r*.22,-r*.21,2,.78,-.32,0,turn);ctx.fill();
+    if (art.material!=='chimes' && art.material!=='chains') {
+      ctx.translate(r*.20,-r*.18);ctx.rotate(-1.2);
+      surfaceFragment(ctx,art.material,r*.17,age,color);
+    }
+    return;
+  }
+  if (art.movement === 'inlay') {
+    // Light runs along fixed channels cut into the stone, in its own plane.
+    ctx.lineWidth=1.6;
+    for(let i=0;i<art.count;i++) {
+      const a=turn*i/art.count-Math.PI/2;
+      ctx.save();ctx.rotate(a);
+      ctx.strokeStyle=color;ctx.beginPath();
+      const front=r*(.61+age*.29), offset=art.material==='rays'?0:-r*.10;
+      ctx.moveTo(r*.19,0);ctx.lineTo(r*.43,0);
+      if (art.material==='arcs') ctx.lineTo(r*.37,-r*.15);
+      ctx.lineTo(r*.56,offset);ctx.lineTo(front,offset);
+      ctx.stroke();ctx.fillStyle=light;ctx.fillRect(front-1,offset-1,2,2);
+      ctx.restore();
+    }
+    return;
+  }
+  const lift = art.movement==='embers'||art.movement==='vapor';
   for(let i=0;i<art.count;i++){
     const jitter=hash01(i,seed+17), a=turn*(i+jitter*.55)/art.count;
     const u=art.movement==='draw'?1-age:age;
@@ -51,7 +99,7 @@ export function drawSurfaceReaction(ctx: CanvasRenderingContext2D, art: Surface,
     }else if(art.material==='sparks'){
       ctx.fillRect(-size,0,size*1.9,1.2);
     }else{
-      drawSkillMark(ctx,art.material,size,age);
+      surfaceFragment(ctx,art.material,size,age,i%3?color:light);
     }
     ctx.restore();
   }

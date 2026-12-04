@@ -12,17 +12,20 @@ export const MECHANIC_MARKS = {
   hangover: {label:'Feral Hangover', subject:'wound', color:'#bb8980', detail:'Attack and cast speed reduced'},
   attrition: {label:'Abyssal Adaptation', subject:'fangs', color:'#ac9fdd', detail:'Deepest current attacker mark'},
   corrosion: {label:'Corrosive Dissolution', subject:'venom', color:'#bbdc79', detail:'Poison is melting defenses'},
+  writBound: {label:'Writ-Bound', subject:'scoreScroll', color:'#ffd966', detail:'Bound by a tolling arcane Writ'},
 } satisfies Record<string,{label:string;subject:IconSubject;color:string;detail:string}>;
 export type MechanicMarkId = keyof typeof MECHANIC_MARKS;
-export interface MechanicMark {id:MechanicMarkId; stacks:number; remaining?:number}
+export interface MechanicMark {id:MechanicMarkId; stacks:number; remaining?:number; color?:string}
 const empty: readonly MechanicMark[] = [];
 export const HARMFUL_BUFF_MARKS: Readonly<Record<string, MechanicMarkId>> = {phase_dilation:'dilation', feral_hangover:'hangover'};
 export function mechanicMarks(a: Actor, now:number): readonly MechanicMark[] {
   if (a.dead || a.downed) return empty;
   if (a.mirroredMechanicMarks) return a.mirroredMechanicMarks;
   let rows: MechanicMark[] | undefined;
-  function add(id:MechanicMarkId, stacks:number, remaining?:number) {
-    if (stacks > 0 && (remaining === undefined || remaining > 0)) (rows ??= []).push({id,stacks,remaining});
+  function add(id:MechanicMarkId, stacks:number, remaining?:number, color?:string) {
+    if (stacks > 0 && (remaining === undefined || remaining > 0)) {
+      (rows ??= []).push(color ? {id,stacks,remaining,color} : {id,stacks,remaining});
+    }
   }
   if (a.echoDebt) add('debt',1,a.echoDebt.until-now);
   if (a.ruptureSeed) add('seed',1,a.ruptureSeed.until-now);
@@ -39,17 +42,12 @@ export function mechanicMarks(a: Actor, now:number): readonly MechanicMark[] {
     for (const mark of a.attritionByCaster.values()) if (!best || mark.stacks > best.stacks || (mark.stacks === best.stacks && mark.decay > best.decay)) best=mark;
     if (best) add('attrition',best.stacks,best.decay);
   }
-  if (a.poisonMeltPerStack > 0 && a.statuses.length > 0) {
-    let poisonStacks = 0;
-    let maxPoisonRem = 0;
-    for (let i = 0; i < a.statuses.length; i++) {
-      const s = a.statuses[i];
-      if (s.id === 'poison' && s.remaining > 0) {
-        poisonStacks += s.stacks;
-        if (s.remaining > maxPoisonRem) maxPoisonRem = s.remaining;
-      }
-    }
-    if (poisonStacks > 0) add('corrosion', poisonStacks, maxPoisonRem);
+  if (a.poisonMeltPerStack > 0) {
+    const poison = a.statuses.filter(s => s.id === 'poison' && s.remaining > 0);
+    if (poison.length) add('corrosion',poison.reduce((sum,s)=>sum+s.stacks,0), Math.max(...poison.map(s=>s.remaining)));
+  }
+  if (a.writCount > 0 && a.writRemain > 0) {
+    add('writBound', Math.max(a.writCount, a.writStages), a.writRemain, a.writColor || undefined);
   }
   return rows ?? empty;
 }

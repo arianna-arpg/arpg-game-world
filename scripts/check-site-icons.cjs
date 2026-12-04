@@ -21,35 +21,53 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>{console.err
  try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
   win=new BrowserWindow({show:true,x:-4200,y:40,width:1440,height:1000,useContentSize:true,skipTaskbar:true,focusable:false,webPreferences:{backgroundThrottling:false}});
+  // Drive Chromium's real hit testing without relying on OS focus for this offscreen window.
+  win.webContents.debugger.attach();
+  const movePointer=(x,y)=>win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
   const js=code=>win.webContents.executeJavaScript(code),until=async code=>{for(let i=0;i<140;i++){if(await js('!!('+code+')'))return;await wait(50);}throw new Error('Timed out: '+code);};
   await win.loadURL(base);await until('window.HWIcons&&document.querySelector(".hero-scenery.memory-ready")');
+  const selected=JSON.parse(fs.readFileSync(path.join(root,'assets/art/icons/manifest.json'))).entries;
+  await js('window.iconTestPaths='+JSON.stringify(Object.fromEntries(selected.map(e=>[e.key,'/'+e.src])))+';true');
+  const rackIds='[...document.querySelectorAll(".hwsc-chip")].map(b=>b.dataset.id).join(",")';
+  const paintedChip='document.querySelector(".hwsc-chip:has(.hw-icon.is-ready)")';
+  async function waitForRack(kind,previous) {
+    // A tab or shuffle can leave the old, fully decoded rack visible during its transition.
+    await until(`(()=>{const buttons=[...document.querySelectorAll('.hwsc-chip')];
+      return buttons.length===18 && buttons.every(b=>b.dataset.type===${JSON.stringify(kind)}) &&
+        (${rackIds})!==${JSON.stringify(previous ?? '')} && buttons.every(b=>{
+          const expected=iconTestPaths[b.dataset.type+':'+b.dataset.id];
+          return expected ? b.querySelector('.hw-icon.is-ready img')?.src.endsWith(expected)
+            : !b.querySelector('img') && !!b.querySelector('svg');
+        });
+    })()`);
+  }
   check('initial page requests no item images or provenance catalogue',!requests.some(p=>p.includes('/art/icons/')));
   await js('document.querySelector(".collection").scrollIntoView({behavior:"instant",block:"center"});true');
   await until('document.querySelectorAll(".hwsc-rack .hw-icon.is-ready").length===18');
   for(const [kind,key]of[['skill','skills'],['support','supports'],['unique','uniques']]){
-   await js(`document.querySelector('.hwsc-tab[data-key="${key}"]').click();true`);await until('document.querySelectorAll(".hwsc-rack .hw-icon.is-ready").length===18');
-   check(kind+' keeps 18 distinct exact-ID pictures and accessible names',await js(`(()=>{const buttons=[...document.querySelectorAll('.hwsc-chip')];return buttons.length===18&&new Set(buttons.map(b=>b.querySelector('img').src)).size===18&&buttons.every(b=>b.querySelector('img').src.includes('/${kind}/'+b.dataset.id+'.')&&b.getAttribute('aria-label')===b.querySelector('.hwsc-item-name').textContent)})()`));
-   await js('document.querySelector(".hwsc-chip").scrollIntoView({behavior:"instant",block:"center"});true');
-   await wait(100);win.webContents.sendInputEvent({type:'mouseMove',x:5,y:5});
-   const points=await js('(()=>{const chip=document.querySelector(".hwsc-chip");return [".hw-icon",".hwsc-item-name","small"].map(s=>{const r=chip.querySelector(s).getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})})()');
-   win.webContents.sendInputEvent({type:'mouseMove',...points[0]});await until('document.querySelector(".hwsc-tip.on .hw-icon.is-ready")');await wait(80);
+   await js(`document.querySelector('.hwsc-tab[data-key="${key}"]').click();true`);await waitForRack(kind);
+   check(kind+' keeps 18 distinct identities with their selected art or fallback and accessible names',await js(`(()=>{const buttons=[...document.querySelectorAll('.hwsc-chip')];return new Set(buttons.map(b=>b.dataset.id)).size===18&&buttons.every(b=>b.getAttribute('aria-label')===b.querySelector('.hwsc-item-name').textContent)})()`));
+   await js(paintedChip+'.scrollIntoView({behavior:"instant",block:"center"});true');
+   await wait(100);await movePointer(5,5);
+   const points=await js(`(()=>{const chip=${paintedChip};return [".hw-icon",".hwsc-item-name","small"].map(s=>{const r=chip.querySelector(s).getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})})()`);
+   await movePointer(points[0].x,points[0].y);await until('document.querySelector(".hwsc-tip.on .hw-icon.is-ready")');await wait(80);
    await js(`(()=>{const tip=document.querySelector('.hwsc-tip');window.hoverProof={image:tip.querySelector('img'),head:tip.querySelector('.hwsc-thead'),rebuilds:0,sourceWrites:0};hoverProof.observer=new MutationObserver(records=>hoverProof.rebuilds+=records.filter(r=>r.target===tip).length);hoverProof.observer.observe(tip,{childList:true});hoverProof.descriptor=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');Object.defineProperty(HTMLImageElement.prototype,'src',{...hoverProof.descriptor,set(value){if(this.closest('.hwsc-tip'))hoverProof.sourceWrites++;hoverProof.descriptor.set.call(this,value)}});return true})()`);
    const resourceStart=requests.filter(p=>p.includes('/art/icons/')).length;
-   for(let move=0;move<60;move++){win.webContents.sendInputEvent({type:'mouseMove',...points[move%points.length]});await wait(10);}
+   for(let move=0;move<60;move++){const p=points[move%points.length];await movePointer(p.x,p.y);await wait(10);}
    await wait(80);
    const hover=await js(`(()=>{const tip=document.querySelector('.hwsc-tip'),r={rebuilds:hoverProof.rebuilds,sourceWrites:hoverProof.sourceWrites,sameImage:tip.querySelector('img')===hoverProof.image,sameText:tip.querySelector('.hwsc-thead')===hoverProof.head,ready:!!tip.querySelector('.hw-icon.is-ready')};hoverProof.observer.disconnect();Object.defineProperty(HTMLImageElement.prototype,'src',hoverProof.descriptor);return r})()`);
    hover.imageRequests=requests.filter(p=>p.includes('/art/icons/')).length-resourceStart;
    console.log('HOVER '+kind+' '+JSON.stringify(hover));
    check(kind+' pointer movement retains tooltip content and artwork without repeat image work',hover.rebuilds===0&&hover.sourceWrites===0&&hover.sameImage&&hover.sameText&&hover.ready&&hover.imageRequests===0);
-   win.webContents.sendInputEvent({type:'mouseMove',x:5,y:5});await until('!document.querySelector(".hwsc-tip.on")');
-   win.webContents.sendInputEvent({type:'mouseMove',...points[0]});await until('document.querySelector(".hwsc-tip.on .hw-icon.is-ready")');
+   await movePointer(5,5);await until('!document.querySelector(".hwsc-tip.on")');
+   await movePointer(points[0].x,points[0].y);await until('document.querySelector(".hwsc-tip.on .hw-icon.is-ready")');
    check(kind+' re-entry reuses the last inspected image',await js('document.querySelector(".hwsc-tip img")===hoverProof.image'));
   }
   // The offscreen test window cannot take OS focus; deliver the same delegated event.
-  await js('document.querySelector(".hwsc-chip").focus();document.querySelector(".hwsc-chip").dispatchEvent(new FocusEvent("focusin",{bubbles:true}));true');await until('document.querySelector(".hwsc-tip .hw-icon.is-ready")');
-  check('focused tooltip retains item details and selected artwork',await js('document.querySelector(".hwsc-tip").textContent.includes(document.querySelector(".hwsc-chip").getAttribute("aria-label"))&&document.querySelector(".hwsc-tip img").src===document.querySelector(".hwsc-chip img").src'));
-  const before=await js('[...document.querySelectorAll(".hwsc-chip")].map(b=>b.dataset.id).join(",")');await js('document.querySelector(".hwsc-shuffle").click();true');await until('document.querySelectorAll(".hwsc-rack .hw-icon.is-ready").length===18');
-  check('shuffle keeps matching images on a new spread',before!==await js('[...document.querySelectorAll(".hwsc-chip")].map(b=>b.dataset.id).join(",")'));
+  await js(`${paintedChip}.focus();${paintedChip}.dispatchEvent(new FocusEvent("focusin",{bubbles:true}));true`);await until('document.querySelector(".hwsc-tip .hw-icon.is-ready")');
+  check('focused tooltip retains item details and selected artwork',await js(`document.querySelector(".hwsc-tip").textContent.includes(${paintedChip}.getAttribute("aria-label"))&&document.querySelector(".hwsc-tip img").src===${paintedChip}.querySelector("img").src`));
+  const before=await js(rackIds);await js('document.querySelector(".hwsc-shuffle").click();true');await waitForRack('unique',before);
+  check('shuffle keeps matching images on a new spread',before!==await js(rackIds));
   check('unknown identities keep a semantic fallback without guessing an image',await js('!HWIcons.html({id:"new_future_skill"},"skill").includes("<img")&&HWIcons.url({id:"../escape",icon:"123456789abc"},"skill")===null'));
   for(const width of [320,390,760,1440]){win.setContentSize(width,900);await wait(100);check('collection labels and icons fit '+width,await js('document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll(".hwsc-chip")].every(b=>b.scrollWidth<=b.clientWidth&&b.querySelector(".hwsc-item-name").scrollWidth<=b.querySelector(".hwsc-item-name").clientWidth)'));}
   failImages=true;await js('document.querySelector(".hwsc-tab[data-key=skills]").click();document.querySelector(".hwsc-shuffle").click();true');await wait(500);
@@ -59,8 +77,7 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>{console.err
   check('nested database paths resolve to the site asset root',await js('[...document.querySelectorAll(".card img[src]")].every(img=>new URL(img.src).pathname.startsWith("/assets/art/icons/skill/"))'));
   await win.loadURL(base+'/database/?type=skill&id=shield_up');await until('document.querySelector("#drawer .hw-icon.is-ready")');
   check('deep-linked skill detail shows its selected icon and canonical description',await js('document.querySelector("#drawer-title").textContent==="Shield Up"&&document.querySelector("#drawer img").src.includes("/skill/shield_up.")&&document.querySelector("#drawer .desc").textContent.length>20'));
-  const selected=JSON.parse(fs.readFileSync(path.join(root,'assets/art/icons/manifest.json'))).entries;
-  for(const [kind,id]of[['skill','skeletal_rite_rupture'],['skill','court_reprisal'],['skill','gravefathers_lament'],['skill','arclight_rain'],['skill','impale_lance'],['skill','summon_skeleton_mage'],['support','spirit_totem'],['support','ritual_ground'],['skill','skeletal_rattling_arrow']]){
+  for(const [kind,id]of[['skill','elite_mirror_shard'],['support','quick_draw'],['skill','skeletal_rite_rupture'],['skill','court_reprisal'],['skill','gravefathers_lament'],['skill','arclight_rain'],['skill','impale_lance'],['skill','summon_skeleton_mage'],['support','spirit_totem'],['support','ritual_ground'],['skill','skeletal_rattling_arrow']]){
    await win.loadURL(base+'/database/?type='+kind+'&id='+id);await until('document.querySelector("#drawer .hw-icon.is-ready")');
    const entry=selected.find(e=>e.key===kind+':'+id);
    check('current selected painting and label render for '+entry.name,await js(`document.querySelector('#drawer img').src.endsWith(${JSON.stringify('/'+entry.src)})&&document.querySelector('#drawer-title').textContent===${JSON.stringify(entry.name)}`));

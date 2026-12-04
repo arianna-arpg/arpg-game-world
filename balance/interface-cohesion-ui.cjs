@@ -68,6 +68,23 @@ app.whenReady().then(async () => {
       check('Save is reachable at '+[width,height,scale],await js(`(()=>{const b=document.querySelector('[data-interface-save]'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()`));
       const overflow = await js(`(()=>{const p=document.querySelector('.interface-page-body'),r=p.getBoundingClientRect();return {width:p.clientWidth,scroll:p.scrollWidth,offenders:[...p.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>r.right+1).map(e=>({tag:e.tagName,cls:e.className,w:e.getBoundingClientRect().width,text:e.textContent.slice(0,40)})).slice(0,12)}})()`);
       check('Wardrobe content has no horizontal overflow at '+[width,height,scale]+' '+JSON.stringify(overflow), overflow.scroll<=overflow.width+1);
+      if(width===390 && scale===2) {
+        check('Each delete fitting and typeface fits its narrow Wardrobe sample',await js(`(()=>{
+          const fitting=document.querySelector('[data-interface-choice="disposal"]'),face=document.querySelector('[data-interface-choice="typeface"]');
+          const original=[fitting.value,face.value],select=(control,value)=>{control.value=value;control.dispatchEvent(new Event('change',{bubbles:true}));};
+          const sample=document.querySelector('[data-interface-preview] .bag-footer');
+          try {
+            for(const option of fitting.options) {
+              select(fitting,option.value);
+              for(const type of face.options) {
+                select(face,type.value);
+                if(sample.scrollWidth>sample.clientWidth+1 || sample.querySelector('.disposal-legend').getBoundingClientRect().width===0) return false;
+              }
+            }
+            return true;
+          } finally {select(fitting,original[0]);select(face,original[1]);}
+        })()`));
+      }
     }
     win.setContentSize(1600,1000); await js(`document.documentElement.style.setProperty('--ui-scale','1');const s=document.querySelector('[data-interface-choice="frame"]');s.value='astral';s.dispatchEvent(new Event('change',{bubbles:true}));void 0`);
     await leave(); check('A preview does not recolor the surrounding menu', (await paint('[data-interface-back]'))[1]===idle[1]);

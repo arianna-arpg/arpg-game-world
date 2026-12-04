@@ -54,7 +54,9 @@ const payloadSurface = {
   companionStance:'stance',restoreSkillCharges:'skill slot',conjure:'body',kindle:'field',townPortal:'portal',
   throngDirect:'swarm',grabSeize:'body motion',grabThrow:'body motion',mimicSelect:'skill slot',
   possess:'body',possessEnd:'body',shapeshift:'body',litePour:'swarm',lure:'body',vent:'field',
-  rupture:'bank payout',birth:'body',
+  rupture:'bank payout',birth:'body',writRevoke:'field',opticConvergence:'field',armatureCommand:'construct',telluricCommand:'field',caparisonCommand:'body motion',
+  syzygyCommand:'field',cultivarCommand:'field',leydenCommand:'field',weaveRunes:'skill slot',shedRemnants:'pickup',
+  glassCage:'body',gestaltConduct:'field',
 } satisfies Record<SkillEffect['type'],string>;
 const payloads=new Set<string>();
 let treeNodes=0, patches=0, followUps=0, grafts=0, passiveProcRefs=0, passiveStatusRefs=0;

@@ -107,8 +107,20 @@ export function drawSkillMark(ctx: CanvasRenderingContext2D, motif: BurstMotif, 
       ctx.moveTo(-s,0);ctx.lineTo(-s*.2,-s*.76);ctx.lineTo(s,0);
       ctx.lineTo(s*.05,s*.67);ctx.closePath();ctx.fill();ctx.stroke();
       ctx.moveTo(-s*.2,-s*.76);ctx.lineTo(s*.16,0);ctx.lineTo(s*.05,s*.67);ctx.stroke();break;
+    case 'rigging':
+      ctx.moveTo(-s,-s*.72);ctx.lineTo(s*.85,-s*.62);
+      ctx.moveTo(-s*.75,-s*.65);ctx.lineTo(-s*.21,s*.26);
+      ctx.lineTo(s*.68,-s*.62);ctx.moveTo(-s*.21,s*.26);ctx.lineTo(s*.22,s*.86);ctx.stroke();
+      ctx.beginPath();ctx.arc(-s*.21,s*.26,s*.22,0,TAU);ctx.fill();break;
+    case 'filings':
+      for(let i=-1;i<=1;i++){ctx.moveTo(-s*.84,s*i*.42);
+        ctx.quadraticCurveTo(-s*.10,s*i*.61,s*(.67+.18*(1-Math.abs(i))),s*i*.19);}
+      ctx.stroke();break;
     case 'tracks':
       drawBeastPrint(ctx,0,0,0,s);break;
+    case 'crescent':
+      ctx.moveTo(s*.62,-s*.72);ctx.bezierCurveTo(-s*.98,-s*.94,-s*1.2,s*.61,s*.47,s*.84);
+      ctx.quadraticCurveTo(-s*.49,s*.12,s*.62,-s*.72);ctx.fill();ctx.stroke();break;
     case 'stoneChips':
       ctx.moveTo(-s,-s*.19);ctx.lineTo(-s*.37,-s*.63);ctx.lineTo(s*.62,-s*.37);
       ctx.lineTo(s,s*.14);ctx.lineTo(s*.33,s*.61);ctx.lineTo(-s*.74,s*.48);ctx.closePath();ctx.fill();

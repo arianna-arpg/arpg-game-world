@@ -24,7 +24,7 @@ import { seedGlobalRandom } from '../src/sim/rng';
 import { dist, vec, type Vec2 } from '../src/core/math';
 import { CLASSES } from '../src/data/classes';
 import { BOUNTY_BOARD_CFG, type BountyPosting } from '../src/data/bountyboard';
-import { harvestRowsFor } from '../src/data/harvest';
+import { HARVEST_NODES, harvestRowsFor } from '../src/data/harvest';
 import { FIXTURE_IDS, MONSTERS } from '../src/data/monsters';
 import { SKILLS } from '../src/data/skills';
 import { TRAINING_YARD } from '../src/data/trainingYard';
@@ -58,6 +58,7 @@ import { CURIO_MEMO_STATE, type FieldCurioSite } from '../src/engine/fieldCurios
 import type { SpringWellSite } from '../src/engine/wells';
 import { restoreMagicPackRuntime } from '../src/engine/magicPackMechanics';
 import { applySavedCharacter, serializeCharacter } from '../src/meta/character';
+import { EncounterTrail } from '../src/diagnostics/encounter';
 import { makeCameraLockRelease, stepCameraLockRelease } from '../src/render/camera';
 
 bootSimEngine();
@@ -1943,6 +1944,211 @@ try {
         check('R16.6 Categories IV-V Field Curios preserve world-space deadfall vectors and settle active Cornered Caravans to CARAVAN_RETRIED on unmount',
           deadfallWorldOk && caravanRetriedSaved && defenderCleaned,
           `deadfall=${deadfallWorldOk} retried=${caravanRetriedSaved} allyCleaned=${defenderCleaned}`);
+
+        // ---------------------------------------------------------------------------
+        // R17. Ultimates Waves 1-7, Pillars 6-8, Biome Breakables, Category VI Curios,
+        //      Disguised Activities, Secret-Wall Cracks & Crash/Death Attribution
+        // ---------------------------------------------------------------------------
+        const w17 = makeSeamlessWorld(91919);
+        const sc17 = w17.seamless!;
+        sc17.travelOnSurfaceTo(HUB_ZONE);
+        const hubDefs17 = w17.zoneMap[HUB_ZONE].exits
+          .map(e => e.to)
+          .filter(id => id !== '?' && id !== START_ZONE && !!w17.zoneMap[id] && isSeamlessSurfaceZone(w17.zoneMap[id]));
+        const nbA17 = hubDefs17[0]!;
+        const nbB17 = hubDefs17[1] ?? Object.keys(w17.zoneMap).find(id => id !== START_ZONE && id !== HUB_ZONE && id !== nbA17 && isSeamlessSurfaceZone(w17.zoneMap[id]))!;
+        sc17.ensureMounted(nbA17, HUB_ZONE);
+        const rtA17 = sc17.runtimeOf(nbA17)!;
+
+        // 17.1 Biome breakable pockets (`${zoneId}:brk_pkt_`), Category VI curio non-aliasing, & `dissolveCracks` unmount pruning
+        const brkPocketsA = w17.doodads.filter(d => d.curioNetId?.startsWith(`${nbA17}:brk_pkt_`));
+        const brkTaggedOk = brkPocketsA.length > 0 && brkPocketsA.every(d => d.regionId === nbA17 && d.regionTheme === rtA17.def.theme);
+        const curiosNonAliased = w17.fieldCurios.every(fc => !!fc.regionId && fc.pos !== fc.doodad.pos);
+        const secretWall17: Doodad = {
+          pos: vec(rtA17.seat.originPx.x + 480, rtA17.seat.originPx.y + 480),
+          radius: 18,
+          kind: 'secret_wall',
+          regionId: nbA17,
+          regionTheme: rtA17.def.theme,
+        };
+        w17.doodads.push(secretWall17);
+        const internal17 = w17 as unknown as {
+          dissolveCracks: Map<Doodad, Vec2>;
+          brittleDwell: WeakMap<Doodad, number>;
+          harvestNodes: unknown[];
+          zoneActivitiesHost(): {
+            findUnopenedWorldSecrets(from: Vec2, minD: number, maxD: number, tier: number): { pos: Vec2; kind: string }[];
+            isWorldSecretIntact(kind: 'hollow' | 'annex' | 'puzzle' | 'chest' | 'harvest', pos: Vec2, tier: number): boolean;
+          };
+          harvestArm(seat: World['localSeat'], ix: number): void;
+          zoneVictims(z: unknown): World['actors'];
+        };
+        internal17.dissolveCracks.set(secretWall17, vec(secretWall17.pos.x - 8, secretWall17.pos.y));
+        internal17.brittleDwell.set(secretWall17, 0.25);
+        const crackVisibleWhileMounted = w17.dissolveCrackView().some(v => v.d === secretWall17);
+        (sc17 as unknown as { unmountRegion(id: string, skip?: boolean): void }).unmountRegion(nbA17, false);
+        const crackPrunedOnUnmount = !w17.dissolveCrackView().some(v => v.d === secretWall17) && Boolean(secretWall17.gone);
+        check('R17.1 Biome breakable pockets stamp regionId/curioNetId, all FieldCurioSites stay non-aliased, and secret-wall dissolveCracks prune on unmount',
+          brkTaggedOk && curiosNonAliased && crackVisibleWhileMounted && crackPrunedOnUnmount,
+          `brk=${brkPocketsA.length}/${brkTaggedOk} nonAliased=${curiosNonAliased} crack=${crackVisibleWhileMounted}->${crackPrunedOnUnmount}`);
+
+        // 17.2 Disguised harvest node unveil (`harvestArm`) & cross-border `findUnopenedWorldSecrets` across mounted neighbors
+        sc17.ensureMounted(nbA17, HUB_ZONE);
+        const remountedRtA = sc17.runtimeOf(nbA17)!;
+        const hRow17 = harvestRowsFor(remountedRtA.def.biome, remountedRtA.def.tileset)[0] ?? HARVEST_NODES[0]!;
+        const disgHarvestPos = vec(remountedRtA.seat.originPx.x + 540, remountedRtA.seat.originPx.y + 540);
+        const disgDoodad: Doodad = {
+          pos: vec(disgHarvestPos.x, disgHarvestPos.y),
+          radius: HARVEST_CFG.nodeRadius,
+          tier: 0,
+          kind: 'boulder',
+          regionId: nbA17,
+          regionTheme: remountedRtA.def.theme,
+          curioNetId: `${nbA17}:harvest_cover_probe`,
+        };
+        w17.doodads.push(disgDoodad);
+        const disgNode = { pos: vec(disgHarvestPos.x, disgHarvestPos.y), def: hRow17, doodad: disgDoodad, spent: false };
+        remountedRtA.harvestNodes.push(disgNode);
+        const zaHost17 = internal17.zoneActivitiesHost();
+        const foundCrossBorderHarvest = zaHost17.findUnopenedWorldSecrets(
+          vec(disgHarvestPos.x - 160, disgHarvestPos.y), 60, 400, 0,
+        ).some(s => s.kind === 'harvest' && dist(s.pos, disgHarvestPos) < 5);
+        const intactBeforeArm = zaHost17.isWorldSecretIntact('harvest', disgHarvestPos, 0);
+        // Switch active harvest list or step into `nbA17` and arm the disguised harvest node:
+        sc17.travelOnSurfaceTo(nbA17);
+        const hIdx17 = internal17.harvestNodes.indexOf(disgNode);
+        internal17.harvestArm(w17.localSeat, hIdx17);
+        const unveiledHarvestKind = disgDoodad.kind === hRow17.kind;
+        const localHPos17 = sc17.toLocal(nbA17, disgNode.pos);
+        const expectedSeq17 = harvestSeqFor(w17.manifest.seed, remountedRtA.def.id, localHPos17, remountedRtA.def.level);
+        const activeSession17 = (w17 as unknown as { harvestSessions: { seq: number[] }[] }).harvestSessions[0];
+        const seqMatchesLocalRegion = !!activeSession17 && activeSession17.seq.join(',') === expectedSeq17.join(',');
+        while ((w17 as unknown as { harvestSessions: unknown[] }).harvestSessions.length) {
+          (w17 as unknown as { harvestSettle(s: unknown, r: string): void }).harvestSettle(
+            (w17 as unknown as { harvestSessions: unknown[] }).harvestSessions[0], 'interrupted',
+          );
+        }
+        check('R17.2 Disguised harvest nodes unveil on arm with region-local sequence seed, and Glimmer-Guide secret search spans mounted neighbors',
+          foundCrossBorderHarvest && intactBeforeArm && unveiledHarvestKind && seqMatchesLocalRegion,
+          `secretFound=${foundCrossBorderHarvest}/${intactBeforeArm} unveiled=${unveiledHarvestKind} seqOk=${seqMatchesLocalRegion}`);
+
+        // 17.3 Ultimates & Pillars (`temporalAnchors`, `unboundWrits`, `gestaltBeams`) survive background staging,
+        //      silently retire unmounted region writs, re-mount on `snapBack`, and honor Sanctuary on `zoneVictims`
+        sc17.travelOnSurfaceTo(HUB_ZONE);
+        sc17.ensureMounted(nbA17, HUB_ZONE);
+        if (sc17.isMounted(nbB17)) {
+          (sc17 as unknown as { unmountRegion(id: string, skip?: boolean): void }).unmountRegion(nbB17, true);
+        }
+        const rtANow = sc17.runtimeOf(nbA17)!;
+        const anchorSpotA = sc17.walk.snapToWalkable(vec(rtANow.seat.originPx.x + rtANow.seat.w * 0.5, rtANow.seat.originPx.y + rtANow.seat.h * 0.5));
+        const anySkillInst = makeSkillGem(Object.values(SKILLS)[0]!, 1, 'common');
+        w17.temporalAnchors.push({
+          casterId: w17.player.id,
+          hostInst: anySkillInst,
+          pos: vec(anchorSpotA.x, anchorSpotA.y),
+          tier: 0,
+          color: '#88ddff',
+          remaining: 0.2,
+          totalDuration: 3.0,
+          maxCasts: 3,
+          replayScale: 0.7,
+          snapBack: true,
+          rewindResources: false,
+          snapLife: w17.player.life,
+          snapMana: w17.player.mana,
+          snapEs: w17.player.es,
+          recorded: [],
+        });
+        const writHostA = w17.createMonster('zombie', 3, 'enemy');
+        writHostA.homeRegionId = nbA17;
+        writHostA.pos = vec(anchorSpotA.x + 40, anchorSpotA.y);
+        w17.actors.push(writHostA);
+        w17.unboundWrits.push({
+          pos: vec(writHostA.pos.x, writHostA.pos.y),
+          tier: 0,
+          remain: 4.0,
+          caster: w17.player,
+          inst: anySkillInst,
+          spec: { interval: 0.8, boundDuration: 4, unboundDuration: 3, maxActive: 3, maxPerTarget: 2, bindRadius: 90, passRadius: 180, mode: { kind: 'ramp', radius: 80, maxStages: 4, stageBonus: 0.25, burstScale: 2.0 } },
+          color: '#ffd080',
+          host: writHostA,
+          boundRemain: 4.0,
+          unboundRemain: 3.0,
+          maxBound: 4.0,
+          maxUnbound: 3.0,
+          bindRadius: 90,
+          passRadius: 180,
+          tickTimer: 0.8,
+          stages: 3,
+          cadenceScale: 1,
+        });
+        w17.gestaltBeams.push({
+          a: vec(w17.player.pos.x, w17.player.pos.y),
+          b: vec(w17.player.pos.x + 120, w17.player.pos.y),
+          width: 14,
+          color: '#78e8ff',
+          tier: 0,
+          life: 0.5,
+          maxLife: 0.5,
+          mode: 'lattice',
+          skillId: anySkillInst.def.id,
+        });
+        // Background-mount `nbB17` — MUST NOT clobber `temporalAnchors`, `unboundWrits`, or `gestaltBeams`!
+        sc17.ensureMounted(nbB17, HUB_ZONE);
+        const survivedBgStaging = w17.temporalAnchors.length === 1
+          && w17.unboundWrits.length === 1
+          && w17.gestaltBeams.length === 1;
+        // Unmount `nbA17`: `unboundWrits` bound to `writHostA` must retire silently, while `snapBack` `temporalAnchor` survives!
+        (sc17 as unknown as { unmountRegion(id: string, skip?: boolean): void }).unmountRegion(nbA17, false);
+        const writRetiredSilently = w17.unboundWrits.length === 0 && w17.temporalAnchors.length === 1;
+        // Step 0.3s so `temporalAnchor` expires while `nbA17` is unmounted -> must auto-remount `nbA17` & snap player back!
+        stepWorld(w17, 0.3);
+        const remountedAndSnapped = sc17.isMounted(nbA17) && dist(w17.player.pos, anchorSpotA) < 48;
+
+        // Sanctuary gate protection on `zoneVictims` for hostile Boss Supers / ground zones:
+        sc17.ensureMounted(START_ZONE);
+        const townSeat17 = sc17.seatOf(START_ZONE)!;
+        const townSafePt = sc17.walk.snapToWalkable(vec(townSeat17.originPx.x + townSeat17.w * 0.5, townSeat17.originPx.y + townSeat17.h * 0.5));
+        const prevHeroPos17 = vec(w17.player.pos.x, w17.player.pos.y);
+        w17.player.pos = vec(townSafePt.x, townSafePt.y);
+        (w17 as unknown as { actorGridRev: number }).actorGridRev++;
+        const gateEnemy = w17.createMonster('zombie', 3, 'enemy');
+        gateEnemy.homeRegionId = HUB_ZONE;
+        gateEnemy.pos = vec(townSeat17.plot.x1 + 120, townSafePt.y);
+        const enemySuperZone = {
+          pos: vec(townSafePt.x, townSafePt.y),
+          radius: 260,
+          caster: gateEnemy,
+          inst: anySkillInst,
+          color: '#ff4422',
+          tier: 0,
+          delay: 0,
+          exploded: true,
+          linger: 2.0,
+          tickInterval: 0.5,
+          tickTimer: 0,
+          shape: 0,
+          facing: 0,
+          dmgMult: 1,
+          depth: 0,
+        };
+        const hitAllSuperZone = { ...enemySuperZone, hitAll: true };
+        const sanctuaryProtected = !internal17.zoneVictims(enemySuperZone).includes(w17.player)
+          && !internal17.zoneVictims(hitAllSuperZone).includes(w17.player);
+        w17.player.pos = prevHeroPos17;
+        check('R17.3 Ultimates & Writs survive background staging, silently retire unmounted Writ hosts, auto-remount on Temporal Anchor snapBack, and respect Sanctuary on zoneVictims',
+          survivedBgStaging && writRetiredSilently && remountedAndSnapped && sanctuaryProtected,
+          `bgStage=${survivedBgStaging} writRetire=${writRetiredSilently} snapRemount=${remountedAndSnapped} sanctuary=${sanctuaryProtected}`);
+
+        // 17.4 Crash-evidence `EncounterTrail` & `regionDefAt` attribution in transitional corridors
+        const trail17 = new EncounterTrail();
+        trail17.observe(wCorrReload);
+        wCorrReload.player.pos = vec(corrSpotA.x, corrSpotA.y);
+        const crashDesc = trail17.describe(wCorrReload);
+        const corridorDescribed = crashDesc.includes('local (') && crashDesc.includes('layout seed');
+        check('R17.4 Crash-evidence EncounterTrail reports seamless region/corridor identity, local coords, and region layout seed',
+          corridorDescribed,
+          crashDesc.split('\n').slice(0, 3).join(' | '));
       }
     }
   }

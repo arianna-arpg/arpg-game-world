@@ -221,7 +221,7 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
     } else if (acting) {
       if (plan.kind === 'hold') {
         held[slot] = true;
-        if (presses === 0) { edge[slot] = true; presses++; }
+        if (presses === 0 || (world.slotFaceOf(p, inst) !== inst.def && idle())) { edge[slot] = true; presses++; }
         if (plan.mash && p.casting && Math.round(t * 30) % 4 === 0) edge[slot] = true;
       } else if (plan.kind === 'toggle') {
         if (presses === 0) { held[slot] = true; edge[slot] = true; presses++; }

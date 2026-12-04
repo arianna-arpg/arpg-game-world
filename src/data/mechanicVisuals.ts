@@ -150,6 +150,53 @@ export const MECHANIC_BURSTS = {
   sonicSlipstream: burst('arcs','out',7,'cracks'), unwoundSnapback: burst('chimes','in',6,'sparks'),
   aegisCounterBash: burst('shields','out',6,'cracks'), manaSurgeCascade: burst('sparks','out',6,'arcs'),
   vitalOverboil: burst('flame','out',6,'steam'), retinueCommandSurge: burst('runes','out',5,'rays'),
+  writPulse: burst('runes','out',4,'chimes'),
+  writMeteor: burst('flame','in',6,'runes'),
+  writStage: { ...burst('sparks','in',3,'runes'), focus:'source' },
+  writVerdictBurst: burst('arcs','out',8,'runes'),
+  writRevokeBurst: burst('runes','in',6,'chimes'),
+  writSurgeBurst: burst('rays','out',6,'runes'),
+  opticReflect: burst('rays','out',4,'sparks'),
+  opticFlare: burst('facets','out',3,'rays'),
+  opticConverge: burst('rays','in',8,'arcs'),
+  armatureSlam: burst('rigging','out',4,'cracks'),
+  armatureSweep: burst('blades','in',5,'sparks'),
+  armatureScissor: burst('blades','in',8,'teeth'),
+  armaturePirouette: burst('blades','orbit',8,'arcs'),
+  armatureTranspose: burst('souls','out',6,'chimes'),
+  telluricClash: burst('arcs','in',8,'cracks'),
+  telluricCollapse: burst('filings','in',7,'arcs'),
+  telluricRepel: burst('rays','out',5,'shields'),
+  telluricDeclination: burst('arcs','orbit',8,'runes'),
+  telluricHaloPulse: burst('blades','orbit',6,'sparks'),
+  caparisonVault: burst('shields','out',7,'sparks'),
+  caparisonTrample: burst('tracks','out',4,'stoneChips'),
+  caparisonFurnace: burst('flame','out',7,'cracks'),
+  syzygyEquinox: burst('crescent','orbit',4,'rays'),
+  syzygyCorona: burst('rays','out',9,'flame'),
+  syzygyUmbra: burst('arcs','in',8,'souls'),
+  cultivarBloom: burst('petals','out',6,'spores'),
+  cultivarPyre: burst('petals','out',7,'flame'),
+  cultivarRime: burst('petals','out',7,'ice'),
+  cultivarFulgur: burst('petals','out',7,'arcs'),
+  cultivarBlight: burst('spores','in',7,'teeth'),
+  bullionCharterSeal: burst('facets','in',4,'runes'),
+  cultivarHarvest: burst('petals','orbit',8,'blades'),
+  leydenCatchSweep: { ...burst('shields','in',6,'arcs'), focus:'source' },
+  leydenBellPulse: burst('chimes','out',6,'arcs'),
+  leydenReboundRelease: burst('rays','out',7,'arcs'),
+  leydenSlamBlast: burst('cracks','out',8,'arcs'),
+  leydenSovereignDischarge: burst('chimes','orbit',8,'rays'),
+  glassCageForm: { ...burst('facets','in',6,'ice'), focus:'source' },
+  glassCageShatter: burst('facets','out',9,'blades'),
+  temporalAnchorSet: { ...burst('runes','in',5,'chimes'), focus:'source' },
+  temporalAnchorRewind: burst('chimes','out',7,'souls'),
+  domainRicochet: { ...burst('facets','out',4,'rays'), focus:'source' },
+  domainWallSlam: burst('cracks','in',6,'shields'),
+  gestaltPulse: burst('rays','out',6,'arcs'),
+  ultOverturePulse: burst('cracks','out',7,'runes'),
+  ultCurtainCallNova: burst('chimes','out',8,'rays'),
+  ultSanctuaryWard: { ...burst('shields','out',6,'rays'), focus:'source' },
 } satisfies Record<string, SkillBurstProfile>;
 export type MechanicBurst = keyof typeof MECHANIC_BURSTS;
 export const mechanicBurst = (key: MechanicBurst): string => 'mechanic:' + key;
@@ -184,6 +231,21 @@ export const MECHANIC_LINKS = {
   deadeyeSplinterLink: {color:'#e2d5b5',accent:'#ffffff',motion:'shard',duration:.22},
   fulgurArc: { color: '#e8e05a', accent: '#fff9be', motion: 'bolt', duration: .15 },
   procArc: { color: '#b1d5ff', accent: '#fff9c5', motion: 'bolt', duration: .2 },
+  writPass: { color: '#ffe074', accent: '#ffffff', form: 'script', duration: .28 },
+  writArc: { color: '#8ceaff', accent: '#fff6a8', motion: 'bolt', duration: .2 },
+  writRevokeLink: { color: '#d8b8ff', accent: '#fff4c8', form: 'recallScript', duration: .26 },
+  opticGlintLink: { color: '#fff3b8', accent: '#9ee8ff', form: 'refraction', duration: .22 },
+  armatureSnapLink: { color: '#e6d8ff', accent: '#ffffff', form: 'marionette', duration: .22 },
+  telluricAttractLink: { color: '#9ee8ff', accent: '#ffba6a', form: 'flux', duration: .22 },
+  telluricRepelLink: { color: '#ffba6a', accent: '#9ee8ff', form: 'filings', duration: .2 },
+  telluricPinchLink: { color: '#7ab8ff', accent: '#ffaa58', form: 'pinch', duration: .32 },
+  telluricSplinterLink: { color: '#d8dee8', accent: '#ffe078', form: 'splinter', duration: .2 },
+  caparisonReinsLink: { color: '#e6c274', accent: '#fff4c8', form: 'reins', duration: .24 },
+  syzygyMeridianLink: { color: '#ffd98a', accent: '#9ed8ff', form: 'meridian', duration: .24 },
+  cultivarFoliarLink: { color: '#8ee674', accent: '#e6ffbc', form: 'vine', duration: .26 },
+  cultivarSnapLink: { color: '#b4e86a', accent: '#fff4b8', form: 'snapVine', duration: .22 },
+  leydenSiphonLink: { color: '#78ecff', accent: '#ffffff', form: 'capacitor', duration: .24 },
+  domainSharedLink: { color: '#e04f68', accent: '#ffc2cc', motion: 'blood', duration: .24 },
 } as const;
 export type MechanicLinkKind = keyof typeof MECHANIC_LINKS;
 export interface MechanicLink { kind: MechanicLinkKind; from: number; to: number }
@@ -195,6 +257,8 @@ export function mechanicLink(kind: MechanicLinkKind, from: {id:number; pos:Vec2}
 
 interface FieldArt { subject:IconSubject; color:string; size:number; ground?:BurstMotif }
 export const MECHANIC_FIELDS = {
+  unboundWrits: {subject:'scoreScroll',color:'#ffd966',size:22,ground:'runes'},
+
   wickerDecoys: {subject:'scarecrow',color:'#ceac72',size:30},
   volatileEffigies: {subject:'totem',color:'#d792ff',size:25},
   squallClouds: {subject:'cloud',color:'#96dcff',size:33,ground:'sparks'},
@@ -208,4 +272,13 @@ export const MECHANIC_FIELDS = {
 } satisfies Record<string,FieldArt>;
 export type MechanicFieldKind = keyof typeof MECHANIC_FIELDS;
 export const MECHANIC_FIELD_KINDS = Object.keys(MECHANIC_FIELDS) as MechanicFieldKind[];
-export interface MechanicField {kind:MechanicFieldKind; pos:Vec2; layoutSeed?:number; tier:number; radius?:number; remain:number}
+export interface MechanicField {kind:MechanicFieldKind; pos:Vec2; layoutSeed?:number; tier:number; radius?:number; remain:number
+
+  skillId?: string;
+ color?: string;
+ shape?: number;
+ facing?: number;
+
+
+
+}

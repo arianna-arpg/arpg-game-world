@@ -12,9 +12,11 @@
 // ---------------------------------------------------------------------------
 
 import { SYLVAN_LOOKS } from './sylvanLooks';
+import { BREAKABLE_CLUTTER_LOOKS } from './breakableLooks';
 import type { LookDef } from '../render/vis/parts';
 import { CLASSES } from './classes';
 import { playerBodyLook } from './playerBody';
+import { ultimateFormLooks } from './ultimateFormLooks';
 import { CASTER_LOOKS } from './casterLooks';
 import { DEMON_LOOKS } from './demonLooks';
 import { COURT_LOOKS } from './courtLooks';
@@ -42,6 +44,7 @@ import { RUBBLEKIN_LOOKS } from './rubblekin';
 
 export const LOOKS: Record<string, LookDef> = {
   ...SYLVAN_LOOKS,
+  ...BREAKABLE_CLUTTER_LOOKS,
   ...GOLEM_LOOKS,
   ...SUMMON_LOOKS,
   ...CONSTRUCT_BODY_LOOKS,
@@ -1973,6 +1976,8 @@ export const LOOKS: Record<string, LookDef> = {
   },
   /** Rift hearts (ember/rime/flame cores): a raw element held in a ring. */
   elemental_rift: {
+    staggerLive:true,
+    live:[{kind:'runeCurrent',params:{period:2.8,seats:4}}],
     parts: [
       { kind: 'orb' },
       { kind: 'runes', params: { n: 4 } },
@@ -2181,6 +2186,8 @@ export const LOOKS: Record<string, LookDef> = {
   // waits inside — the event-box lineage (strongboxes to come) starts here.
   memory_cache: {
     parts: [{ kind: 'memoryCache', color: '#89b5cf' }],
+    staggerLive: true,
+    live: [{kind:'facetReflection', y:-.16, color:'#def5ff', params:{height:1.30}}],
     shadowScale: 1.1,
   },
   gem_cache: {
@@ -4676,42 +4683,58 @@ export const LOOKS: Record<string, LookDef> = {
   /** A freestanding resonant crystal: a shard rosette around a bright core. */
   resonant_crystal: {
     parts: [
+      { kind: 'stoneCourse', y: 0.23, scale: 0.95, color: '#605b60' },
       { kind: 'crystalGrowths', scale: 1.1, params: { n: 6 } },
-      { kind: 'disc', scale: 0.5 },
-      { kind: 'orb', scale: 0.42, role: 'glow' },
+      { kind: 'cutPrism', y: -0.16, role: 'base' },
     ],
     live: [{ kind: 'wisps', role: 'glow', alpha: 0.5, params: { n: 2 } }],
     shadowScale: 0.7,
   },
-  /** The chord's heart: a crowned monolith — visibly the SENIOR stone. */
+  /** An intergrown geode crown with an open seam of small crystals down its face. */
   heart_crystal: {
     parts: [
-      { kind: 'stalactites', scale: 1.1, params: { n: 7 } },
-      { kind: 'disc', scale: 0.6 },
-      { kind: 'orb', scale: 0.5, role: 'glow' },
-      { kind: 'runes', scale: 0.95, params: { n: 5 } },
-      { kind: 'halo', scale: 1.08, alpha: 0.5 },
+      { kind: 'cutPrism', x:-.59, y:.10, rot:-.86, scale:.74, color:'#859cbb' },
+      { kind: 'cutPrism', x:.59, y:.06, rot:.75, scale:.89, color:'#a7c3dc' },
+      { kind: 'cutPrism', x:-.37, y:-.17, rot:-.39, scale:.95, color:'#bad2ea' },
+      { kind: 'cutPrism', x:.29, y:-.25, rot:.30, scale:1.13, color:'#8fb1cc', params:{striated:true} },
+      { kind: 'cutPrism', x:-.09, y:-.30, rot:-.12, scale:1.18, color:'#badcf0', params:{width:.34,striated:true} },
+      { kind: 'cutPrism', x:-.42, y:.38, rot:-.64, scale:.52, color:'#778fab' },
+      { kind: 'cutPrism', x:.12, y:.29, rot:.34, scale:.60, color:'#9bb4cb' },
+      { kind: 'cutPrism', x:-.12, y:.45, scale:.34, role:'glow' },
+      { kind: 'cutPrism', x:-.38, y:.53, rot:-.70, scale:.28, color:'#adc9e1' },
+      { kind: 'cutPrism', x:.38, y:.47, rot:.90, scale:.37, color:'#7da4c1' },
     ],
-    live: [{ kind: 'crystalGrowths', role: 'accent', scale: 0.9, params: { n: 5 } }],
+    staggerLive: true,
+    live: [
+      {kind:'facetReflection', x:-.09, y:-.30, rot:-.12, scale:1.18, color:'#f2fcff'},
+      {kind:'facetReflection', x:.29, y:-.25, rot:.30, scale:1.13, color:'#d8eeff', params:{seed:59}},
+    ],
     shadowScale: 0.75,
   },
   /** A chime crystal: a slender shard cluster that sings — small, bright. */
   chime_crystal: {
     parts: [
-      { kind: 'crystalGrowths', scale: 0.95, params: { n: 3 } },
-      { kind: 'orb', scale: 0.4, role: 'glow' },
+      { kind: 'stoneCourse', y: 0.24, scale: 0.82, color: '#665e57' },
+      { kind: 'cutPrism', x: -0.38, scale: 0.60, rot: -0.34 },
+      { kind: 'cutPrism', x: 0.35, scale: 0.68, rot: 0.28 },
+      { kind: 'cutPrism', y: -0.25, role: 'base', params: { width: 0.32, height: 0.98 } },
       { kind: 'runes', scale: 0.8, params: { n: 3 } },
     ],
+    staggerLive: true,
+    live: [{kind:'facetReflection', y:-.25, params:{height:.98}}],
     shadowScale: 0.6,
   },
   /** A lattice cell: a squat faceted stud — the board's tile, not a jewel. */
   lattice_crystal: {
     toneTint: 1,
     parts: [
-      { kind: 'disc', scale: 0.85 },
-      { kind: 'crystalGrowths', scale: 0.8, params: { n: 4 } },
-      { kind: 'gem', scale: 0.5, role: 'glow' },
+      { kind:'cutPrism', x:-.37, y:.13, rot:-.67, scale:.66, role:'base' },
+      { kind:'cutPrism', x:.34, y:.04, rot:.47, scale:.80, role:'base' },
+      { kind:'cutPrism', x:-.08, y:-.10, params:{width:.43,height:.98}, role:'base' },
+      { kind:'cutPrism', x:.04, y:.37, rot:.65, scale:.40, role:'accent' },
     ],
+    staggerLive: true,
+    live: [{kind:'facetReflection', x:-.08, y:-.10, params:{height:.98}}],
     shadowScale: 0.6,
   },
 
@@ -4723,7 +4746,8 @@ export const LOOKS: Record<string, LookDef> = {
    *  beside the riddle crystals (a skull emblem where their gem would glow). */
   unquiet_grave: {
     parts: [
-      { kind: 'disc', scale: 0.9 },
+      { kind: 'stoneCourse', y: 0.32 },
+      { kind: 'stoneCourse', y: -0.14, params: { width: 1.18, height: 1.55 } },
       { kind: 'runes', scale: 0.75, params: { n: 3 } },
       { kind: 'skull', scale: 0.42, y: -0.25 },
     ],
@@ -9778,7 +9802,51 @@ export const LOOKS: Record<string, LookDef> = {
     ],
     shadowScale: 0.6,
   },
+  // --- Track A Pillar #5: Reins of the Caparison (steeds, howdahs & outriders) ---
+  caparison_destrier: {
+    parts: [
+      { kind: 'disc', scale: 0.96, color: '#7a5a3a' },
+      { kind: 'armorPlates', scale: 0.98, color: '#d8b464', params: { n: 3 } },
+      { kind: 'saddlebags', x: -0.18, scale: 0.85, color: '#8a4a2a' },
+      { kind: 'harness', scale: 0.95, color: '#e8c878' },
+      { kind: 'mane', x: 0.12, scale: 0.9, color: '#3e2b1a' },
+      { kind: 'snout', x: 0.36, scale: 0.88, color: '#c8a458' },
+      { kind: 'tail', x: -0.52, scale: 0.82, color: '#3a2818' },
+      { kind: 'eyes', color: '#fff2b8', params: { spread: 0.36, dist: 0.68, size: 0.08 } },
+    ],
+    live: [{ kind: 'breathPuff', x: 0.55, scale: 0.85 }],
+    shadowScale: 1.05,
+  },
+  cinder_howdah: {
+    parts: [
+      { kind: 'carapace', scale: 1.04, color: '#6e523a' },
+      { kind: 'lavaCracks', scale: 0.92, color: '#ff8a3a' },
+      { kind: 'armorPlates', scale: 1.02, color: '#c48a48', params: { n: 4 } },
+      { kind: 'howdahRig', x: -0.12, scale: 0.92, color: '#9c6e3c' },
+      { kind: 'pauldrons', x: 0.18, scale: 0.95, color: '#d49a52' },
+      { kind: 'ramHorns', x: 0.34, scale: 0.9, color: '#e2b46a' },
+      { kind: 'eyes', color: '#ffb85c', params: { spread: 0.42, dist: 0.66, size: 0.09 } },
+    ],
+    live: [
+      { kind: 'emberSparks', color: '#ffb258', params: { n: 4 } },
+      { kind: 'steamTrail', x: -0.45, color: '#f0dfd0', params: { n: 2, len: 0.65 } },
+    ],
+    shadowScale: 1.15,
+  },
+  caparison_arbalist: {
+    parts: [
+      { kind: 'torso', scale: 0.82, color: '#8a7054' },
+      { kind: 'pauldrons', scale: 0.84, color: '#d4b068' },
+      { kind: 'helm', x: 0.12, scale: 0.78, color: '#c8a45c' },
+      { kind: 'quiver', x: -0.24, scale: 0.78, color: '#7a4a2a' },
+      { kind: 'bow', x: 0.22, scale: 0.95, color: '#e0bc72' },
+      { kind: 'eyes', color: '#9ee8ff', params: { spread: 0.3, dist: 0.62, size: 0.08 } },
+    ],
+    shadowScale: 0.75,
+  },
 };
+
+Object.assign(LOOKS, ultimateFormLooks(LOOKS));
 
 // Class registry membership, not a hand-picked class list, grants player anatomy.
 for (const cls of CLASSES) if (cls.look && LOOKS[cls.look]) {

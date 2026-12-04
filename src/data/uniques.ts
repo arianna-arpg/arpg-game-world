@@ -602,6 +602,254 @@ export const UNIQUE_LIST: UniqueDef[] = [
       { stat: 'manaRegen', kind: 'increased', range: [0.25, 0.25], tierScale: 0 },
     ],
   },
+  // THE BAILIFF'S DOCKET — jewelry that teaches Chancery Cadence (serving a
+  // Writ into Revoke Writ or pairing two distinct Writs) while expanding your
+  // active Writ cap by +1 and quickening every toll.
+  {
+    id: 'bailiffs_docket', name: "The Bailiff's Docket", baseId: 'amulet_opal', weight: 60,
+    minIlvl: 8,
+    flavor: 'Bound in oiled goat-hide and stamped in lead, its margins still twitch where old debtors signed in blood.',
+    lines: [
+      { stat: comboStat('chancery_cadence'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'writMaxCount', kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'writTickRate', kind: 'increased', range: [0.12, 0.2] },
+      { stat: 'writBindRange', kind: 'increased', range: [0.2, 0.3] },
+      { stat: 'manaRegen', kind: 'increased', range: [0.2, 0.3] },
+    ],
+  },
+  // THE SCRIVENER'S MITRE — a complete Living Writ kit on one crown: grants
+  // Writ of Arraignment and Revoke Writ, allows +1 extra Writ per condemned
+  // bearer, and detonates a violent severance burst whenever a Writ passes or
+  // is revoked.
+  {
+    id: 'scriveners_mitre', name: "The Scrivener's Mitre", baseId: 'helmet_armor_es', weight: 55,
+    minIlvl: 10,
+    flavor: "A high iron-ribbed crown lined with vellum strips; every blow struck against a condemned debtor rings inside the wearer's skull like a gavel.",
+    lines: [
+      { stat: skillGrantStat('arraignment_writ'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: skillGrantStat('revoke_writ'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'writPerTarget', kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'writSurgeDamage', kind: 'flat', range: [0.45, 0.7] },
+      { stat: 'damage', kind: 'increased', range: [0.2, 0.32], tags: ['vs:writBound'] },
+      { stat: 'energyShield', kind: 'increased', range: [0.35, 0.5], local: true },
+    ],
+  },
+  // THE ASTROLABE OF GLASS — jewelry that teaches Catoptric Hall (weaving an
+  // Optical Apparatus with a ray, lance, or Focal Convergence) while adding +1
+  // apparatus bounce and sharpening every reflection.
+  {
+    id: 'astrolabe_of_glass', name: 'The Astrolabe of Glass', baseId: 'amulet_jade', weight: 60,
+    minIlvl: 8,
+    flavor: 'Ground from drowned lighthouse flint and set in brass rings that click of their own accord toward the brightest wound in the room.',
+    lines: [
+      { stat: comboStat('catoptric_hall'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'opticBounceCount', kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'opticGain', kind: 'increased', range: [0.16, 0.26] },
+      { stat: 'opticRange', kind: 'increased', range: [0.2, 0.32] },
+      { stat: 'castSpeed', kind: 'increased', range: [0.1, 0.16] },
+    ],
+  },
+  // QUICKSILVER SPECULUM-CROWN — a complete Observatory kit on one circlet:
+  // grants Silvered Speculum and Focal Convergence, splits every refracted ray
+  // or projectile into an extra beam, and ignites a Solar Flare at every lens.
+  {
+    id: 'quicksilver_speculum_crown', name: 'Quicksilver Speculum-Crown', baseId: 'helmet_es', weight: 55,
+    minIlvl: 10,
+    flavor: 'Six tilted vanity-mirrors ring the brow; stare into one and you see the back of your own skull.',
+    lines: [
+      { stat: skillGrantStat('silvered_speculum'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: skillGrantStat('focal_convergence'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'opticSplitCount', kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'opticFlareDamage', kind: 'flat', range: [0.35, 0.55] },
+      { stat: 'damage', kind: 'increased', range: [0.18, 0.28], tags: ['optic'] },
+      { stat: 'energyShield', kind: 'increased', range: [0.38, 0.55], local: true },
+    ],
+  },
+  // THE DRAMATURGE'S CRUX-GRIPS — carved walnut crux-bars strapped to the
+  // wrists that teach Pas de Deux, suspend +1 additional active Armature, and
+  // pull every Catenary Wire razor-taut.
+  {
+    id: 'dramaturges_crux_grips', name: "The Dramaturge's Crux-Grips", baseId: 'gloves_armor_evasion', weight: 60,
+    minIlvl: 8,
+    flavor: 'Walnut cross-bars lashed to the forearms with piano-wire; twitch a knuckle and a wooden soldier ten paces away slits a throat.',
+    lines: [
+      { stat: comboStat('pas_de_deux'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'armatureMaxCount', kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'armatureGain', kind: 'increased', range: [0.16, 0.26] },
+      { stat: 'catenaryDamage', kind: 'increased', range: [0.25, 0.4] },
+      { stat: 'attackSpeed', kind: 'increased', range: [0.08, 0.14] },
+      { stat: 'castSpeed', kind: 'increased', range: [0.08, 0.14], sharedRoll: true },
+    ],
+  },
+  // VISAGE OF THE PORCELAIN TROUPE — a cracked liturgical theatre mask that
+  // grants Porcelain Manikin and Curtain Transposition while stretching
+  // Catenary Span across the whole room.
+  {
+    id: 'visage_of_the_porcelain_troupe', name: 'Visage of the Porcelain Troupe', baseId: 'helmet_armor_es', weight: 55,
+    minIlvl: 10,
+    flavor: 'Kiln-fired bone china painted with a fixed half-smile; put it on and you are never quite sure whether you or the doll is holding the strings.',
+    lines: [
+      { stat: skillGrantStat('porcelain_manikin'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: skillGrantStat('curtain_transposition'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'armatureRange', kind: 'increased', range: [0.24, 0.36] },
+      { stat: 'damage', kind: 'increased', range: [0.2, 0.3], tags: ['armature'] },
+      { stat: 'wardGain', kind: 'increased', range: [0.2, 0.3] },
+      { stat: 'energyShield', kind: 'increased', range: [0.35, 0.52], local: true },
+    ],
+  },
+  // GILBERT'S BRASS ARMILLA — an early-modern navigational armillary amulet
+  // set with amber and black magnetite that teaches Magnetic Reversal, anchors
+  // +1 additional Lodestar Terrella, and widens every Telluric meridian.
+  {
+    id: 'gilberts_brass_armilla', name: "Gilbert's Brass Armilla", baseId: 'amulet_amber', weight: 60,
+    minIlvl: 8,
+    flavor: 'Three concentric brass meridian rings cradle a bead of Baltic amber and a filings-furred pebble of Colchester lodestone; spin one ring and every nail in the hall points home.',
+    lines: [
+      { stat: comboStat('magnetic_reversal'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'telluricMaxPoles', kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'telluricGain', kind: 'increased', range: [0.16, 0.26] },
+      { stat: 'telluricRange', kind: 'increased', range: [0.22, 0.34] },
+      { stat: 'castSpeed', kind: 'increased', range: [0.08, 0.14] },
+    ],
+  },
+  // GAUNTLETS OF THE IRON MERIDIAN — riveted siderite forge-vambraces that
+  // grant Compass Maul and Great Declination while stamping Dipolar Imprints
+  // onto every strike and crushing foes into dungeon masonry.
+  {
+    id: 'gauntlets_of_the_iron_meridian', name: 'Gauntlets of the Iron Meridian', baseId: 'gloves_armor_poise', weight: 55,
+    minIlvl: 10,
+    flavor: 'Forged from a fallen star that split an anvil in two; unclench the left fist to draw a man off his feet, clench the right to drive him through the wall.',
+    lines: [
+      { stat: skillGrantStat('compass_hammer'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: skillGrantStat('declination_reversal'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'dipolarOnHit', kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'telluricForce', kind: 'increased', range: [0.25, 0.38] },
+      { stat: 'impactDamage', kind: 'increased', range: [0.24, 0.36] },
+      { stat: 'armor', kind: 'increased', range: [0.35, 0.52], local: true },
+    ],
+  },
+  // PEYTRAL OF THE GILDED CHAMFRON — heavy lamellar cavalry chest-barding that
+  // teaches Thundering Cavalcade, calls forth a Caparisoned Courser, and turns
+  // your mount's chestplate into an iron bulwark for your own life pool.
+  {
+    id: 'peytral_of_the_gilded_chamfron', name: 'Peytral of the Gilded Chamfron', baseId: 'chest_armor', weight: 55,
+    minIlvl: 8,
+    flavor: 'Fluted bronze breast-plates buckled to a horseman’s cuirass with three-inch iron rings; strike the rider and the stallion’s armor answers for both.',
+    lines: [
+      { stat: comboStat('thundering_cavalcade'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: skillGrantStat('bridled_destrier'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: 'bardingIntercept', kind: 'flat', range: [0.16, 0.24] },
+      { stat: 'caparisonGain', kind: 'increased', range: [0.18, 0.28] },
+      { stat: 'minionLife', kind: 'increased', range: [0.22, 0.34] },
+      { stat: 'armor', kind: 'increased', range: [0.4, 0.58], local: true },
+    ],
+  },
+  // SPURS OF THE IRON CATAPHRACT — rowel-wheeled cavalry riding boots that
+  // grant Couched Tilt and Cantle Vault while steadying your stirrups and
+  // driving your steed through massed enemy lines.
+  {
+    id: 'spurs_of_the_iron_cataphract', name: 'Spurs of the Iron Cataphract', baseId: 'boots_armor_evasion', weight: 55,
+    minIlvl: 10,
+    flavor: 'Eight-pointed star rowels forged from broken tourney lances; touch heel to flank and stone flags crack beneath the gallop.',
+    lines: [
+      { stat: skillGrantStat('couched_lancetilt'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: skillGrantStat('cantle_vault'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'saddleStride', kind: 'increased', range: [0.16, 0.24] },
+      { stat: 'stirrupPoise', kind: 'flat', range: [0.3, 0.45] },
+      { stat: 'trampleForce', kind: 'increased', range: [0.24, 0.36] },
+      { stat: 'evasion', kind: 'increased', range: [0.28, 0.42], local: true },
+    ],
+  },
+  // HOROLOGE OF BAILY & UMBRA — pocket-orrery opal talisman that teaches
+  // Equinox Cadence, grants Equinox Vespers, and amplifies every Meridian
+  // crossing and Totality alignment.
+  {
+    id: 'horologe_of_baily_and_umbra', name: 'Horologe of Baily & Umbra', baseId: 'amulet_opal', weight: 55,
+    minIlvl: 8,
+    flavor: 'Two counter-wound escapement wheels — one hammered from noon-gold, one cut from cold siderite — ticking loudest at the instant they eclipse.',
+    lines: [
+      { stat: comboStat('equinox_cadence'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: skillGrantStat('equinox_vespers'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: 'syzygyGain', kind: 'increased', range: [0.18, 0.28] },
+      { stat: 'equinoxBurst', kind: 'increased', range: [0.24, 0.36] },
+      { stat: 'totalityDuration', kind: 'increased', range: [0.2, 0.3] },
+    ],
+  },
+  // CROWN OF THE TWIN APSE — pure-modifier Syzygy diadem (gated by pillarUnlocks
+  // until at least one Syzygy art is unlocked) that rewards deep Solar ↔ Lunar
+  // counterweight swings and etches Penumbra Marked onto struck prey.
+  {
+    id: 'crown_of_the_twin_apse', name: 'Crown of the Twin Apse', baseId: 'helmet_armor_es', weight: 52,
+    minIlvl: 10,
+    flavor: 'Observatory-wardens wore the split brass circlet to sight both horizons at once; those who lingered at rest saw nothing at all.',
+    lines: [
+      { stat: 'counterweightBonus', kind: 'flat', range: [0.24, 0.36] },
+      { stat: 'syzygyGain', kind: 'increased', range: [0.2, 0.3] },
+      { stat: 'syzygySwing', kind: 'increased', range: [0.18, 0.26] },
+      { stat: 'apply_penumbra_marked', kind: 'flat', range: [0.25, 0.35] },
+      { stat: 'energyShield', kind: 'increased', range: [0.32, 0.48], local: true },
+    ],
+  },
+  // WARDIAN BELL-JAR — leaded crystal glasshouse talisman (always drop-eligible
+  // because it grants Rootstock Bulb) that teaches Vernal Graft Cadence and
+  // accelerates every planted Cultivar to towering Canopy maturity.
+  {
+    id: 'bell_jar_of_wardian', name: 'Wardian Bell-Jar', baseId: 'amulet_amber', weight: 55,
+    minIlvl: 8,
+    flavor: 'Six panes of leaded conservatory glass sealed over warm black peat; carry it into ash or blizzard and an orchard still wakes at your heels.',
+    lines: [
+      { stat: comboStat('vernal_graft'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: skillGrantStat('rootstock_bulb'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: 'cultivarGain', kind: 'increased', range: [0.18, 0.28] },
+      { stat: 'cultivarGrowth', kind: 'increased', range: [0.24, 0.36] },
+      { stat: 'canopyRadius', kind: 'increased', range: [0.16, 0.24] },
+    ],
+  },
+  // SECATEURS OF THE GRAFTED BOUGH — pure-modifier Cultivar arborist gauntlets
+  // (gated by pillarUnlocks until at least one Cultivar art is unlocked) that
+  // add +1 active Cultivar capacity and supercharge cross-elemental Scion grafts.
+  {
+    id: 'secateurs_of_the_grafted_bough', name: 'Secateurs of the Grafted Bough', baseId: 'gloves_armor_poise', weight: 52,
+    minIlvl: 10,
+    flavor: 'Brass-riveted pruning gauntlets stained with four alchemical saps; pare back one wild shoot and four strange blossoms answer the cut.',
+    lines: [
+      { stat: 'cultivarCap', kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: 'scionPotency', kind: 'increased', range: [0.26, 0.38] },
+      { stat: 'cultivarGain', kind: 'increased', range: [0.18, 0.28] },
+      { stat: 'apply_spore_pollinated', kind: 'flat', range: [0.25, 0.35] },
+      { stat: 'armor', kind: 'increased', range: [0.32, 0.48], local: true },
+    ],
+  },
+  // MUSSCHENBROEK'S CONDENSER — foil-lined crown-glass Leyden talisman (always
+  // drop-eligible because it grants Leyden Catch-Bell) that teaches Galvanic
+  // Rebound Cadence and widens projectile-catching fields.
+  {
+    id: 'musschenbroeks_condenser', name: "Musschenbroek's Condenser", baseId: 'amulet_amber', weight: 55,
+    minIlvl: 8,
+    flavor: 'A stoppered phial of Leiden glass lined inside and out with beaten tin; bottle the enemy’s thunder by noon and pour it back by dusk.',
+    lines: [
+      { stat: comboStat('galvanic_rebound'), kind: 'flat', range: [1, 1], tierScale: 0 },
+      { stat: skillGrantStat('leyden_bell'), kind: 'flat', range: [1, 2], tierScale: 0.25 },
+      { stat: 'leydenGain', kind: 'increased', range: [0.18, 0.28] },
+      { stat: 'catchRadius', kind: 'increased', range: [0.24, 0.36] },
+      { stat: 'reboundPotency', kind: 'increased', range: [0.18, 0.28] },
+    ],
+  },
+  // GAUNTLETS OF THE VORTEX AEGIS — pure-modifier Leyden absorber gauntlets
+  // (gated by pillarUnlocks until at least one Leyden art is unlocked) that
+  // expand maximum orbiting Leyden Charges by +2 and supercharge re-fires.
+  {
+    id: 'gauntlets_of_the_vortex_aegis', name: 'Gauntlets of the Vortex Aegis', baseId: 'gloves_armor_poise', weight: 52,
+    minIlvl: 10,
+    flavor: 'Open-palmed cuffs wound with braided copper busbars; every arrow and bolt snatched out of the wind spins tame around your wrists.',
+    lines: [
+      { stat: 'leydenCap', kind: 'flat', range: [2, 2], tierScale: 0 },
+      { stat: 'reboundPotency', kind: 'increased', range: [0.26, 0.38] },
+      { stat: 'spongeMitigation', kind: 'flat', range: [0.08, 0.12] },
+      { stat: 'apply_aegis_sheared', kind: 'flat', range: [0.25, 0.35] },
+      { stat: 'armor', kind: 'increased', range: [0.32, 0.48], local: true },
+    ],
+  },
 ];
 
 UNIQUE_LIST.push(...ACCORD_UNIQUES);

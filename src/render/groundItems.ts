@@ -1,5 +1,5 @@
 import { ITEM_BASES } from '../data/itembases';
-import { MEMORY_KINDS } from '../engine/memories';
+import { memoryKindDefByBase } from '../engine/memories';
 
 type Point = readonly [number, number];
 interface GroundSymbol {
@@ -29,7 +29,7 @@ export const GROUND_ITEM_SYMBOLS: Record<string, GroundSymbol> = {
 /** Symbol only: rarity tints the silhouette; no inventory tile or badge. */
 export function drawGroundItem(ctx: CanvasRenderingContext2D, baseId: string, radius: number,
   color: string, edgeColor: string, edgeWidth: number): void {
-  const memory = Object.values(MEMORY_KINDS).find(k => k.base === baseId);
+  const memory = memoryKindDefByBase(baseId);
   ctx.fillStyle = color;
   if (memory) {
     ctx.font = `bold ${radius * 2}px Verdana`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -38,13 +38,53 @@ export function drawGroundItem(ctx: CanvasRenderingContext2D, baseId: string, ra
   }
   const symbol = GROUND_ITEM_SYMBOLS[ITEM_BASES[baseId]?.category ?? ''] ?? GROUND_ITEM_SYMBOLS.gem;
   ctx.strokeStyle = edgeColor; ctx.lineWidth = edgeWidth; ctx.lineJoin = 'round';
-  for (const points of symbol.polygons ?? []) {
-    ctx.beginPath();
-    points.forEach(([x,y], i) => i ? ctx.lineTo(x * radius, y * radius) : ctx.moveTo(x * radius, y * radius));
-    ctx.closePath(); ctx.stroke(); ctx.fill();
+  if (symbol.polygons) {
+    for (let p = 0; p < symbol.polygons.length; p++) {
+      const points = symbol.polygons[p];
+      ctx.beginPath();
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        if (i === 0) ctx.moveTo(pt[0] * radius, pt[1] * radius);
+        else ctx.lineTo(pt[0] * radius, pt[1] * radius);
+      }
+      ctx.closePath(); ctx.stroke(); ctx.fill();
+    }
   }
-  ctx.strokeStyle = color;
-  for (const [x,y,r] of symbol.rings ?? []) {
-    ctx.beginPath(); ctx.arc(x * radius, y * radius, r * radius, 0, Math.PI * 2); ctx.stroke();
+  if (symbol.rings) {
+    ctx.strokeStyle = color;
+    for (let i = 0; i < symbol.rings.length; i++) {
+      const ring = symbol.rings[i];
+      ctx.beginPath(); ctx.arc(ring[0] * radius, ring[1] * radius, ring[2] * radius, 0, Math.PI * 2); ctx.stroke();
+    }
   }
+}
+
+/** Alpha (0..1) for a ground item's pill label:
+ *  - Holding the Inspect bind pins every ground label at 1.
+ *  - Otherwise, primary drops (`showOnDrop`) hold for `holdSec` from `bornAt`
+ *    then fade smoothly over `fadeSec`, while releasing Inspect resets a shared
+ *    `resetHoldSec` + `fadeSec` review window across drops that were already
+ *    present at or before `resetAt`. */
+export function groundDropLabelAlpha(
+  now: number,
+  bornAt: number | undefined,
+  resetAt: number,
+  holdingInspect: boolean,
+  showOnDrop: boolean,
+  holdSec: number,
+  resetHoldSec: number,
+  fadeSec: number,
+): number {
+  if (holdingInspect) return 1;
+  const fade = (since: number, hold: number): number => {
+    if (!Number.isFinite(since)) return 0;
+    const age = Math.max(0, now - since);
+    if (age <= hold) return 1;
+    if (fadeSec <= 0 || age >= hold + fadeSec) return 0;
+    return 1 - (age - hold) / fadeSec;
+  };
+  const fromDrop = showOnDrop ? fade(bornAt ?? now, holdSec) : 0;
+  const eligibleForReset = bornAt === undefined || bornAt <= resetAt;
+  const fromReset = eligibleForReset ? fade(resetAt, resetHoldSec) : 0;
+  return Math.max(fromDrop, fromReset);
 }

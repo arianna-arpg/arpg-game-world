@@ -319,22 +319,32 @@ app.whenReady().then(async () => {
         return { width:roll.width, exposed:Math.min(r.right,roll.right)-Math.max(r.left,roll.left),
           height:roll.height, centerY:roll.y+roll.height/2, edge:roll.bottom-r.top, socket:[socket.x,socket.y],
           hardware:Number(getComputedStyle(page.querySelector('.arts-scroll-ornament')).opacity),
-          content:Number(getComputedStyle(page.querySelector('.build-scroll')).opacity), fill:getComputedStyle(page).backgroundImage,
+          opacity:Number(getComputedStyle(page).opacity), ink:Number(getComputedStyle(page.querySelector('.build-scroll')).opacity),
+          fill:getComputedStyle(page).backgroundImage,
           script:getComputedStyle(page.querySelector('.arts-wound-script')).transform, side:page.dataset.artsOpening,
-          mask:getComputedStyle(page).maskImage, panelWidth:r.width,panelHeight:r.height,top:r.top,
+          clip:getComputedStyle(page).clipPath, panelWidth:r.width,panelHeight:r.height,
           bounds:[r.x,r.y,r.width,r.height,rect.x,rect.y,page.querySelector('.build-rack').getBoundingClientRect().top],
           hit:entry.contains(document.elementFromPoint(rect.x+12,rect.y+12)) };
       };
       const seam = pack.querySelector('[data-buildflap]').getBoundingClientRect();
-      const start = sample(0), pulling = sample(.07), bar = sample(.29), mid = sample(.57), bottom = sample(.82), end = sample(.99);
-      if (start.mask==='none' || start.side!=='right' || start.exposed>17 || start.exposed<=0 ||
+      const start = sample(0), pulling = sample(.07), overlap = sample(.24), opened = sample(.31);
+      const mid = sample(.55), tail = sample(.84), bottom = sample(.93), end = sample(.99);
+      if (start.clip==='none' || start.side!=='right' || start.exposed>17 || start.exposed<=0 ||
           Math.abs(start.centerY - (seam.top+seam.height/2))>3 || pulling.exposed<=start.exposed ||
-          pulling.width!==start.width || String(pulling.socket)!==String(start.socket) ||
-          bar.fill!=='none' || mid.fill==='none' || bar.content!==0 || mid.content!==1 ||
-          bar.exposed<.98*bar.panelWidth || bar.edge>bar.height+3 || mid.edge<=bar.edge || mid.edge>=bottom.edge ||
-          mid.height>=bar.height || mid.script===bar.script || bottom.edge<.98*bottom.panelHeight ||
-          bottom.hardware<.99 || end.hardware>.12 || Math.abs(end.edge-bottom.edge)>1)
-        throw Error('Wrapped scroll, release and fade: '+JSON.stringify({start,pulling,bar,mid,bottom,end}));
+          Math.abs(pulling.width-start.width)>.1 || String(pulling.socket)!==String(start.socket) ||
+          start.opacity!==0 || pulling.opacity<=0 || pulling.opacity>=1 || pulling.ink!==0 || opened.ink!==1 ||
+          overlap.exposed>=opened.exposed || overlap.height>=start.height || opened.exposed<.98*opened.panelWidth ||
+          start.fill==='none' || start.fill!==mid.fill || mid.fill!==end.fill ||
+          mid.height>=opened.height || mid.script===opened.script || tail.hardware>=mid.hardware ||
+          bottom.edge<.98*bottom.panelHeight || end.hardware>.12 || Math.abs(end.edge-bottom.edge)>1)
+        throw Error('Wrapped scroll, continuous release and fade: '+JSON.stringify({start,pulling,overlap,opened,mid,tail,bottom,end}));
+      let previousEdge=opened.edge;
+      for(let t=.34;t<=.88;t+=.03) {
+        const {edge}=sample(t),r=page.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+edge;
+        if(edge<=previousEdge || !page.contains(document.elementFromPoint(x,y-5)) || page.contains(document.elementFromPoint(x,y+5)))
+          throw Error('Arts page and hit area must follow the descending spindle at '+t);
+        previousEdge=edge;
+      }
       if (String(start.bounds)!==String(end.bounds) || !end.hit) throw Error('Arts controls moved or obscured');
       const oldList = page.querySelector('.build-scroll'), ornament = page.querySelector('.arts-scroll-ornament');
       __game.devGrantSkill('firebolt',10,3); ui.refreshInventory();
@@ -342,7 +352,7 @@ app.whenReady().then(async () => {
       if (oldList.isConnected || leaf(page.id)!==clock || page.querySelector('.arts-scroll-ornament')!==ornament)
         throw Error('Skill update interrupted the opening or lost its decoration');
       clock.play(); await new Promise(resolve => clock.addEventListener('finish',resolve,{once:true}));
-      if (getComputedStyle(page).maskImage!=='none' || page.hasAttribute('data-arts-opening') || ornament.isConnected)
+      if (getComputedStyle(page).clipPath!=='none' || page.hasAttribute('data-arts-opening') || ornament.isConnected)
         throw Error('Settled scroll still covering Arts');
       ui.toggleInventory(); ui.toggleInventory(); ui.folioSync(); await Promise.resolve();
       if (!ui.skillsPaneOpen || leaf(page.id)) throw Error('Restoring Arts replayed the entrance');

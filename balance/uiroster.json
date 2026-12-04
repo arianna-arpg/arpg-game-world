@@ -1,5 +1,8 @@
 {
  "rows": [
+  {"harness":"death-recap-ui.cjs","status":"green"},
+  {"harness":"crash-recovery-ui.cjs","status":"green"},
+  {"harness":"arts-engraving-ui.cjs","status":"green"},
   {"harness":"harvest-flow-ui.cjs","status":"green"},
   {"harness":"reliquary-presentation-ui.cjs","status":"green","timeoutSec":540},
   {"harness":"ability-artwork-ui.cjs","status":"green"},

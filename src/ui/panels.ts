@@ -8,6 +8,7 @@ import type { SceneCardSpec } from '../data/scenes';
 import { renderSideScreen, sideScreenContext, captureSideScreenFocus } from './sideScreen';
 import { SIDE_SCREENS } from './sideScreenConfig';
 import { frontScreenHtml, bindFrontScreen, setFrontEntrance } from './frontScreen';
+import { showCrashHistory } from './errorOverlay';
 import { newCodexState, renderCodex } from './codex';
 import { configureSkillArtwork, skillIconSvg, supportIconFace } from '../render/skillIcons';
 import { passiveTreeArtAnchor, passiveTreeArtSvg } from './passiveTreeArt';
@@ -34,9 +35,11 @@ import { emptyStash, personalStashEntries, planStashMove } from '../engine/stash
 import { STASH_DEFS } from '../data/stashes';
 import { renderWardrobe } from './wardrobe';
 import { applyInterfaceStyle, decorateInventoryPanel } from './interfaceStyle';
+import { disposalFittingHtml } from './disposalFittings';
 import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
 import { InventoryEntrance, openPackFilm } from './inventoryEntrance';
+import { ArtsEngraving } from './artsEngraving';
 import { openArtsFilm } from './artsEntrance';
 import { openCharacterFilm } from './characterEntrance';
 import { openPassiveFilm } from './passiveEntrance';
@@ -69,11 +72,12 @@ import { resistValue } from '../engine/damage';
 import { chargeLabel } from '../engine/charges';
 import {
   crewBoardingOpen, crewSkillsServed, effectiveSkillLevel, essenceTierForLevel, instanceChargeCost, SKILL_LEVEL_BANDS, SKILL_RARITIES, skillMaxLevel,
-  supportFitsInstOrCrew, supportMaxLevel, treeNodeRefusal, treeSpentBranch,
+  socketsWithGrafts, supportMaxLevel, treeNodeRefusal, treeSpentBranch,
   type SkillDef, type SkillInstance, type SkillRarity, type SkillTreeNode, type SupportInstance,
 } from '../engine/skills';
+import { resolveVein, supportBaseActive, type SupportRolled } from '../engine/supportbase';
 import { EQUIP_SLOTS, ITEM_RARITIES, SLOT_BY_ID, slotsForCategory, socketCap, type EquipSlotDef, type ItemInstance } from '../engine/items';
-import { findBagGem, packSkillGemPayload, packSupportGemPayload, skillGemPayloadOf, skillOfGemItem, supportGemPayloadOf, supportOfGemItem } from '../engine/gemitems';
+import { bagSkillSupport, findBagGem, packSkillGemPayload, packSupportGemPayload, SKILL_GEM_BASE, skillGemPayloadOf, skillOfGemItem, SUPPORT_GEM_BASE, supportGemPayloadOf, supportOfGemItem } from '../engine/gemitems';
 import {
   memoryProvenanceLabel, MEMORY_CFG, MEMORY_KINDS, memoryFacets,
   memoryGroups, memoryKindOf, type MemoryKind, type MemoryRecallResult,
@@ -98,9 +102,9 @@ import { ItemHoldController, type ItemHoldTarget } from './itemhold';
 import { VESTIGES, VESTIGE_LIST } from '../data/vestiges';
 import { affixLineValue, compareItemMods, describeItem, itemGridSize, itemLevelReq, type ModCompareRow } from '../engine/itemgen';
 import { modTriggerReferences } from '../engine/procReference';
-import { clearInspection, inspectionLink, InspectableTooltips, type InspectionReader } from './inspectableTooltips';
+import { artName, clearInspection, inspectionLink, InspectableTooltips, type InspectionReader } from './inspectableTooltips';
 import { skillReferenceCard } from './skillReferenceCard';
-import { itemModifierText, linkedDescription, mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml } from './mechanicReference';
+import { inspectedItemModifier, itemModifierText, linkedDescription, mechanicLinks, mechanicProse, mechanicText, mechanicTooltip, modifierHtml, supportDescription, supportRollHtml } from './mechanicReference';
 import { configureInspection, inspectionEnabled, inspectionGestureHeld, syncInspectHost } from './inspectionMode';
 import { OPTIONS_TABS, labelOptionControls, optionsNavigation, type OptionsTab } from './optionsNavigation';
 import { mechanicTopic, modifierTopics, previewMechanics, skillMechanics, skillReferenceKey, statRuleTopics } from '../meta/mechanics';
@@ -140,7 +144,7 @@ import { FACTIONS, MONSTERS, defDensity, type MonsterDef } from '../data/monster
 import { heftTierOf } from '../engine/mass';
 import { DEFENSE_CFG } from '../engine/defense';
 import type { Actor } from '../engine/actor';
-import { previewSkill, type PreviewRow } from '../engine/skillPreview';
+import { formatPreviewMetric, previewSkill, type PreviewRow } from '../engine/skillPreview';
 import { SheetSkillInspector } from './sheetSkillDrawer';
 import { installUiPressGuard, uiPressHeld } from './uiPressGuard';
 import {
@@ -165,6 +169,7 @@ import { BIOMES, biomeOf } from '../world/biomes';
 import {
   floatKindOn, noticeChannelOn, NOTICE_ANCHORS,
 } from '../world/bulletins';
+import { DAMAGE_NUMBER_SCOPES } from '../world/damageText';
 import { boundaryGateOf } from '../data/boundaryGates';
 import { dimensionDef } from '../world/dimensions';
 import { collectMarkers } from '../world/mapMarkers';
@@ -198,7 +203,7 @@ import '../data/menu';
 // in the vestiges' runes; THE OPENING CHOOSER (meta/classkit.ts): the class
 // card's mastery alternates.
 import { encipher } from '../data/runescript';
-import { MU_CFG, MU_ZONE } from '../data/mu'; // MU_CFG.offer = the offered contract's card words (muOffer)
+import { MU_CFG } from '../data/mu'; // MU_CFG.offer = the offered contract's card words (muOffer)
 import { STATUS_DEFS } from '../engine/status'; // the muOffer marker's own ink lights the card header
 import { kitChoicesFor, kitRungOf } from '../meta/classkit';
 import { MERC_CFG } from '../meta/mercs';
@@ -224,6 +229,8 @@ import { objectiveRead, objectiveSeals, type ZoneDef } from '../data/zones';
 import { underSpanPolicyOf } from '../data/underspans';
 import { zoneKindOf } from '../data/zoneKinds';
 import { esc } from './dom';
+import { fatalEventTitle, mountDeathEpilogue } from './deathRecap';
+import type { DeathRecap } from '../engine/deathRecap';
 import { panelCloseHtml } from './panelClose';
 import { bindTooltips, configureTooltipDetail, installTooltipHints, hideTooltip, tooltipSweep, TIP_ANCHOR_CLASS, TIP_CFG, type TooltipContent } from './tooltip';
 import { skillShowcaseMarkup } from '../showcase/host';
@@ -544,6 +551,10 @@ export class UI {
   private charSheet = document.getElementById('char-sheet')!;
   private inventory = document.getElementById('inventory')!;
   private buildPanel = document.getElementById('skills-panel')!;
+  private artsStateByMeta = new WeakMap<Seat['meta'], { expanded: Set<string>; seen: Set<string> }>();
+  private artsFlashSkillId: string | null = null;
+  private readonly artsEngraving = new ArtsEngraving(this.buildPanel);
+  private hoveredBagSupportUid: number | null = null;
   private passiveTree = document.getElementById('passive-tree')!;
   private worldMap = document.getElementById('world-map')!;
   private caravanMenu = document.getElementById('caravan-menu')!;
@@ -746,8 +757,7 @@ export class UI {
     bindItemTooltips: (el) => bindTooltips(el, (t, ext) =>
       t.dataset.tip === 'item' ? this.itemTooltip(Number(t.dataset.itemUid), ext, this.panelSeat(this.inventory), null) : null,
     { extend: true }),
-    padLock: (ev) => ev.button === 0 && ev.pointerId === PAD_POINTER_ID
-      && this.getSettings().padBinds.itemLock === PAD_CFG.pointer.confirm,
+    padLock: (ev) => ev.button === 0 && ev.pointerId === PAD_POINTER_ID,
     beginLockHold: (ev, uid, pad) => this.beginLockHold(ev, uid, this.panelSeatIds.get(this.inventory), pad),
   });
   private get skillsOpen(): boolean { return this.inventoryPages.isOpen('skills'); }
@@ -968,8 +978,6 @@ export class UI {
     if (this.salvageOpen) this.refreshSalvage();
     if (this.vendorOpen) this.refreshVendor();
   });
-  private itemHoldKeyDown = false;
-  private itemHoldPointer = { x: 0, y: 0 };
   /** THE BAG SORT's last press: the lit glyph and its direction — pressing
    *  the lit mode again flips it. Panel state, never saved (the bag's cells
    *  are the truth; this only says what the NEXT press will do). */
@@ -1078,7 +1086,6 @@ export class UI {
     });
     this.portalButton = new PortalButton(this.getWorld, this.getSettings,
       () => this.menuBar.buttonRect(), () => this.menuBar.controls);
-    window.addEventListener('pointermove', ev => { this.itemHoldPointer = { x: ev.clientX, y: ev.clientY }; });
     // Tooltips: bound ONCE on the stable panel containers (delegation survives
     // their innerHTML re-renders); content is read from live data each hover.
     bindTooltips(this.charSheet, (el, ext) =>
@@ -1090,9 +1097,10 @@ export class UI {
     // Items offer on-swap comparisons; skills offer a full stat breakdown.
     for (const root of [this.inventory, this.buildPanel]) bindTooltips(root, (el, ext) =>
       el.dataset.tip === 'item' ? this.itemTooltip(Number(el.dataset.itemUid), ext, this.panelSeat(this.inventory), this.salvageLaneFor(this.inventory))
-        : el.dataset.tip === 'skill' ? this.skillTooltip(el.dataset.skillId!, ext)
+        : el.dataset.tip === 'skill' ? this.skillTooltip(el.dataset.skillId!, ext, this.panelSeat(root))
         : el.dataset.tip === 'skill-threshold' ? this.skillThresholdTooltip(el.dataset.skillId!, Number(el.dataset.threshold))
         : el.dataset.tip === 'socketed-support' ? this.socketedSupportTooltip(el, this.panelSeat(root))
+        : el.dataset.tip === 'bag-socketed-support' ? this.bagSocketedSupportTooltip(el, this.panelSeat(root))
         : el.dataset.tip === 'tree-point' ? this.skillTreePointTooltip(el.dataset.skillId!, Number(el.dataset.point), this.panelSeat(root), ext)
         : el.dataset.tip === 'vestige' ? this.vestigeTooltip(el.dataset.vestigeId!) : null,
     { extend: true });
@@ -1619,7 +1627,10 @@ export class UI {
       kind: 'modal', arrive: 'front', refresh: fronted(() => this.refreshVocationMenu()) }));
     this.inventoryPages.register({ id: 'skills', el: this.buildPanel, title: () => 'Arts',
       width: BUILD_PANEL_CFG.skillsWidth, leave: () => this.closeMemorySellPrompt(),
-      presented: visible => this.artsEntrance.present(this.buildPanel, visible),
+      presented: visible => {
+        if (!visible) this.artsEngraving.hideArts();
+        this.artsEntrance.present(this.buildPanel, visible);
+      },
       refresh: () => this.refreshInventory() });
     this.inventoryPages.register({ id: 'character', el: this.charSheet, title: () => 'Character',
       width: BUILD_PANEL_CFG.characterWidth,
@@ -1629,7 +1640,10 @@ export class UI {
     this.inventoryPages.register({ id: 'passives', el: this.passiveTree, title: () => 'Passives',
       width: BUILD_PANEL_CFG.passivesWidth,
       available: () => !w().panelSealed('passives'),
-      presented: visible => this.passiveEntrance.present(this.passiveTree, visible && !DEV.passiveTreeEditor),
+      presented: visible => {
+        if (!visible) this.artsEngraving.hidePassives();
+        this.passiveEntrance.present(this.passiveTree, visible && !DEV.passiveTreeEditor);
+      },
       enter: (_owner, fresh) => { if (fresh) this.centerTreeOnStart(); },
       leave: () => {
         if (this.passiveTree.contains(document.activeElement)) {
@@ -2000,8 +2014,9 @@ export class UI {
     if (this.inventoryPages.isIndependent('passives', seatId)) this.closeTree();
     const owned = (el: HTMLElement): boolean =>
       (this.panelSeatIds.get(el) ?? this.getWorld().localSeat.id) === seatId;
-    if (this.charSheetOpen && owned(this.charSheet)) this.toggleCharSheet(seatId);
+    // Hide the parent before closing enrolled pages so every development page keeps its session membership.
     if (this.inventoryOpen && owned(this.inventory)) this.toggleInventory(seatId);
+    if (this.charSheetOpen && owned(this.charSheet)) this.toggleCharSheet(seatId);
     if (this.mapOpen && owned(this.worldMap)) this.toggleMap();
     if (this.vendorOpen && owned(this.vendorMenu)) this.closeVendor();
     if (this.salvageOpen && owned(this.salvageMenu)) this.closeSalvage();
@@ -2317,6 +2332,39 @@ export class UI {
           }
           return;
         }
+        if (p.kind === 'bagSockGem') {
+          const [uid, bagSocket] = p.arg.split(':').map(Number);
+          if (l.verdict === 'unequip') {
+            world().requestMeta({ t: 'unsocketBagSkill', uid, socket: bagSocket, x: l.x, y: l.y });
+          }
+          gearRefresh();
+          return;
+        }
+        if (p.kind === 'sockGem') {
+          const idx = p.arg.lastIndexOf(':');
+          const skillId = idx > 0 ? p.arg.slice(0, idx) : '';
+          const socket = idx > 0 ? Number(p.arg.slice(idx + 1)) : -1;
+          if (l.verdict === 'unequip') {
+            world().requestMeta({ t: 'unsocket', skillId, socket, x: l.x, y: l.y });
+          } else if (l.verdict === 'swap' && l.with) {
+            world().requestMeta({ t: 'socket', uid: l.with.uid, skillId, socket });
+          }
+          gearRefresh();
+          return;
+        }
+        if (p.kind === 'rackSeat') {
+          const slot = Number(p.arg);
+          const inst = world().seatHero(this.panelSeat(this.inventory)).skills[slot];
+          if (inst) {
+            if (l.verdict === 'unequip') {
+              world().requestMeta({ t: 'unlearn', skillId: inst.def.id, x: l.x, y: l.y });
+            } else if (l.verdict === 'swap' && l.with) {
+              world().requestMeta({ t: 'learn', uid: l.with.uid, slot });
+            }
+          }
+          gearRefresh();
+          return;
+        }
         if (l.verdict === 'place' || l.verdict === 'swap') {
           world().requestMeta({ t: 'moveItem', uid, x: l.x, y: l.y });
           this.refreshInventory();
@@ -2397,6 +2445,15 @@ export class UI {
         gearRefresh();
       },
     });
+    registerDropTarget({
+      kind: 'destroyItem',
+      accepts: p => p.kind === 'gearItem' && this.payloadOrigin(p) === 'bag'
+        && world().canDestroyBagItem(this.panelSeat(this.inventory), Number(p.arg)),
+      drop: p => {
+        world().requestMeta({ t: 'destroyItem', uid: Number(p.arg) });
+        gearRefresh();
+      },
+    });
     // THE BOROUGH ARMING PANEL: drop a bag piece onto the open panel to gift
     // it to the villager under parley (the same intent the panel's buttons
     // route — one authority, two gestures).
@@ -2419,7 +2476,7 @@ export class UI {
     // glide dispatches the same pointermove, so its ring paints the same.
     document.addEventListener('dndhover', (e) => {
       const p = dndCarried();
-      if (!p || p.kind !== 'gearItem') return;
+      if (!p || (p.kind !== 'gearItem' && p.kind !== 'sockGem' && p.kind !== 'bagSockGem' && p.kind !== 'rackSeat')) return;
       const cell = (e as CustomEvent<HTMLElement | null>).detail;
       const grid = cell?.hasAttribute('data-cell') && cell.closest<HTMLElement>('[data-bag-grid]');
       if (!cell || !grid) { this.clearBagLanding(); return; }
@@ -2449,16 +2506,18 @@ export class UI {
   private installRackDnd(): void {
     const heroOf = () => this.getWorld().seatHero(this.panelSeat(this.inventory));
     const refresh = (): void => this.refreshInventory();
-    // A SEATED skill lifts from its seat — press-drag or click-lift alike
-    // (the unseat ✕ inside is an inner control: its clicks never lift).
+    // A SEATED skill lifts from its seat via press-and-drag; plain left-click
+    // navigates to & expands that Art's card below (the unseat ✕ inside is an
+    // inner control: its clicks never lift).
     registerDragSource({
       kind: 'rackSeat',
-      clickLift: true,
+      clickLift: false,
       payload: (arg) => {
         const inst = heroOf().skills[Number(arg)];
         if (!inst) return null;
         return {
-          kind: 'rackSeat', arg, label: inst.def.name, data: { defId: inst.def.id },
+          kind: 'rackSeat', arg, label: inst.def.name,
+          data: { defId: inst.def.id, grab: { x: 0, y: 0 } },
           ghostHtml: `<span style="color:${inst.def.color}">◆ ${skillInstanceName(inst)}</span>`,
         };
       },
@@ -2498,59 +2557,239 @@ export class UI {
         };
       },
     });
+    const parseSockArg = (arg: string): { skillId: string; socket: number } | null => {
+      const idx = arg.lastIndexOf(':');
+      if (idx <= 0) return null;
+      const socket = Number(arg.slice(idx + 1));
+      return Number.isInteger(socket) && socket >= 0 ? { skillId: arg.slice(0, idx), socket } : null;
+    };
+    const wholeArtTargetSocket = (skillId: string): number => {
+      const seat = this.panelSeat(this.inventory);
+      const inst = seat.meta.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
+      if (!inst || !inst.sockets.length) return -1;
+      const free = inst.sockets.indexOf(null);
+      return free >= 0 ? free : inst.sockets.length === 1 ? 0 : -1;
+    };
+    const canBindGraftOnArt = (pl: { kind: string; arg: string }, skillId: string): boolean => {
+      if (pl.kind !== 'graftChip') return false;
+      const m = this.panelSeat(this.inventory).meta;
+      return m.knownSkills.has(skillId) && m.grafts[pl.arg] !== skillId;
+    };
+    const canDropSupportOnArt = (pl: { kind: string; arg: string }, skillId: string): boolean => {
+      if (canBindGraftOnArt(pl, skillId)) return true;
+      const slot = wholeArtTargetSocket(skillId);
+      if (slot < 0) return false;
+      const w = this.getWorld(), seat = this.panelSeat(this.inventory);
+      if (pl.kind === 'gearItem') {
+        const item = seat.meta.items.find(i => i.uid === Number(pl.arg));
+        return item?.gem?.kind === 'support' && w.canSocketSupportAt(item.uid, skillId, slot, seat);
+      }
+      if (pl.kind === 'sockGem') {
+        const src = parseSockArg(pl.arg);
+        return !!src && src.skillId !== skillId
+          && w.canMoveSocketSupport(src.skillId, src.socket, skillId, slot, seat);
+      }
+      if (pl.kind === 'bagSockGem') {
+        const [uid, bagSocket] = pl.arg.split(':').map(Number);
+        return w.canTransferBagSupport(uid, bagSocket, skillId, slot, seat);
+      }
+      return false;
+    };
+    const dropSupportOnArt = (pl: { kind: string; arg: string }, skillId: string): void => {
+      if (pl.kind === 'graftChip') {
+        this.liftedGraftKey = null;
+        this.getWorld().requestMeta({ t: 'bindGraft', key: pl.arg, skillId });
+        return;
+      }
+      const slot = wholeArtTargetSocket(skillId);
+      if (slot < 0) return;
+      if (pl.kind === 'gearItem') {
+        this.getWorld().requestMeta({ t: 'socket', uid: Number(pl.arg), skillId, socket: slot });
+      } else if (pl.kind === 'sockGem') {
+        const src = parseSockArg(pl.arg);
+        if (src && src.skillId !== skillId) {
+          this.getWorld().requestMeta({
+            t: 'moveSocket', fromSkillId: src.skillId, fromSocket: src.socket, toSkillId: skillId, toSocket: slot,
+          });
+        }
+      } else if (pl.kind === 'bagSockGem') {
+        const [uid, bagSocket] = pl.arg.split(':').map(Number);
+        this.getWorld().requestMeta({ t: 'transferBagSupport', uid, bagSocket, skillId, socket: slot });
+      }
+    };
+    // Passive graft chips support BOTH single-click (liftedGraftKey -> ⊕ graft here)
+    // AND direct press-and-drag onto any learned Art card, rack seat, or unbind strip.
+    registerDragSource({
+      kind: 'graftChip',
+      clickLift: false,
+      payload: (arg) => {
+        const m = this.panelSeat(this.inventory).meta;
+        const src = graftSourcesOf(m.allocated, m.choices, PASSIVE_NODES).find(s => s.key === arg);
+        const sup = src ? SUPPORTS[src.graft.support] : undefined;
+        if (!src || !sup) return null;
+        this.liftedGraftKey = null;
+        return {
+          kind: 'graftChip', arg, label: sup.name,
+          ghostHtml: `<span style="color:${esc(sup.color ?? '#b8a2e8')}">✦ ${esc(sup.name)}</span>`,
+        };
+      },
+    });
+    // Stored-art inscription buttons retain single-click "Remove -> bag", while
+    // press-and-drag lifts them directly onto seated Arts, socket chips, or bag cells.
+    registerDragSource({
+      kind: 'bagSockGem',
+      clickLift: false,
+      payload: (arg) => {
+        const [uid, bagSocket] = arg.split(':').map(Number);
+        const w = this.getWorld(), seat = this.panelSeat(this.inventory);
+        const item = seat.meta.items.find(i => i.uid === uid);
+        const payload = item && skillGemPayloadOf(item);
+        const gem = item && bagSkillSupport(item, bagSocket);
+        if (!payload || !gem || w.swapRefusal(seat, 'unsocket', payload.skillId)) return null;
+        return {
+          kind: 'bagSockGem', arg, label: gem.def.name,
+          data: { uid, bagSocket, grab: { x: 0, y: 0 } },
+          ghostHtml: `${skillIconSvg(supportIconFace(gem.def), 18)}<span style="color:${esc(gem.def.color)}">${esc(gem.def.name)} <b>L${gem.level}</b></span>`,
+        };
+      },
+    });
+    // Socketed inscription chips lift directly (inner +◈ and ✕ buttons remain
+    // ordinary click controls) so players can drag inscriptions between arts,
+    // reorder slots, swap onto occupied chips, or pull back into the bag.
+    registerDragSource({
+      kind: 'sockGem',
+      clickLift: true,
+      payload: (arg) => {
+        const parsed = parseSockArg(arg);
+        if (!parsed) return null;
+        const w = this.getWorld(), seat = this.panelSeat(this.inventory);
+        const inst = seat.meta.knownSkills.get(parsed.skillId) ?? seat.grantedInsts?.get(parsed.skillId);
+        const gem = inst?.sockets[parsed.socket];
+        if (!inst || !gem) return null;
+        if (w.swapRefusal(seat, 'unsocket', parsed.skillId)) return null;
+        return {
+          kind: 'sockGem', arg, label: gem.def.name,
+          data: { skillId: parsed.skillId, socket: parsed.socket, grab: { x: 0, y: 0 } },
+          ghostHtml: `${skillIconSvg(supportIconFace(gem.def), 18)}<span style="color:${esc(gem.def.color)}">${esc(gem.def.name)} <b>L${gem.level}</b></span>`,
+        };
+      },
+    });
+    registerDropTarget({
+      kind: 'gemSlot',
+      accepts: (pl, arg) => {
+        const target = parseSockArg(arg);
+        if (!target) return false;
+        if (canBindGraftOnArt(pl, target.skillId)) return true;
+        const w = this.getWorld(), seat = this.panelSeat(this.inventory);
+        if (pl.kind === 'gearItem') {
+          const item = seat.meta.items.find(i => i.uid === Number(pl.arg));
+          return item?.gem?.kind === 'support'
+            && w.canSocketSupportAt(item.uid, target.skillId, target.socket, seat);
+        }
+        if (pl.kind === 'sockGem') {
+          const src = parseSockArg(pl.arg);
+          return !!src && w.canMoveSocketSupport(src.skillId, src.socket, target.skillId, target.socket, seat);
+        }
+        if (pl.kind === 'bagSockGem') {
+          const [uid, bagSocket] = pl.arg.split(':').map(Number);
+          return w.canTransferBagSupport(uid, bagSocket, target.skillId, target.socket, seat);
+        }
+        return false;
+      },
+      drop: (pl, arg) => {
+        const target = parseSockArg(arg);
+        if (!target) return;
+        if (pl.kind === 'graftChip') {
+          this.liftedGraftKey = null;
+          this.getWorld().requestMeta({ t: 'bindGraft', key: pl.arg, skillId: target.skillId });
+        } else {
+          if (pl.kind === 'gearItem') {
+            this.getWorld().requestMeta({ t: 'socket', uid: Number(pl.arg), skillId: target.skillId, socket: target.socket });
+          } else if (pl.kind === 'sockGem') {
+            const src = parseSockArg(pl.arg);
+            if (src) {
+              this.getWorld().requestMeta({
+                t: 'moveSocket', fromSkillId: src.skillId, fromSocket: src.socket,
+                toSkillId: target.skillId, toSocket: target.socket,
+              });
+            }
+          } else if (pl.kind === 'bagSockGem') {
+            const [uid, bagSocket] = pl.arg.split(':').map(Number);
+            this.getWorld().requestMeta({ t: 'transferBagSupport', uid, bagSocket, skillId: target.skillId, socket: target.socket });
+          }
+        }
+        refresh();
+      },
+    });
     registerDropTarget({
       kind: 'rackSeat',
       accepts: (pl, arg) => {
         if (pl.kind === 'rackSeat') return pl.arg !== arg;
         if (pl.kind === 'rackGrant') return !heroOf().skills[Number(arg)];
-        return !!payloadSkillGem(pl); // any bag SKILL tile — the engine gates the rest (knownCopy swaps)
+        if (payloadSkillGem(pl)) return true; // any bag SKILL tile — the engine gates the rest (knownCopy swaps)
+        const seated = heroOf().skills[Number(arg)];
+        return !!seated && canDropSupportOnArt(pl, seated.def.id);
       },
       drop: (pl, arg) => {
         if (pl.kind === 'rackSeat') {
           this.getWorld().requestMeta({ t: 'swapSkillSlots', a: Number(pl.arg), b: Number(arg) });
         } else if (pl.kind === 'rackGrant') {
           this.getWorld().requestMeta({ t: 'bindSkill', slot: Number(arg), skillId: pl.arg });
-        } else {
+        } else if (payloadSkillGem(pl)) {
           this.getWorld().requestMeta({ t: 'learn', uid: Number(pl.arg), slot: Number(arg) });
+        } else {
+          const seated = heroOf().skills[Number(arg)];
+          if (seated) dropSupportOnArt(pl, seated.def.id);
         }
         refresh();
       },
     });
-    // The strip under the rack: a seat dropped here UNLEARNS — the skill
-    // returns to the pack as its item (learned = seated has no shelf
-    // between; the engine refuses on a full bag with its own note).
+    // The strip under the rack: a seat dropped here UNLEARNS — and a socketed
+    // inscription dropped here unsockets cleanly into the bag.
     registerDropTarget({
       kind: 'rackFree',
-      accepts: (pl) => pl.kind === 'rackSeat',
+      accepts: (pl) => {
+        if (pl.kind === 'rackSeat') return true;
+        if (pl.kind === 'graftChip') {
+          return !!this.panelSeat(this.inventory).meta.grafts[pl.arg];
+        }
+        if (pl.kind === 'sockGem') {
+          const src = parseSockArg(pl.arg);
+          const seat = this.panelSeat(this.inventory);
+          return !!src && !this.getWorld().swapRefusal(seat, 'unsocket', src.skillId);
+        }
+        return false;
+      },
       drop: (pl) => {
+        if (pl.kind === 'graftChip') {
+          this.liftedGraftKey = null;
+          this.getWorld().requestMeta({ t: 'bindGraft', key: pl.arg, skillId: null });
+          refresh();
+          return;
+        }
+        if (pl.kind === 'sockGem') {
+          const src = parseSockArg(pl.arg);
+          if (src) this.getWorld().requestMeta({ t: 'unsocket', skillId: src.skillId, socket: src.socket });
+          refresh();
+          return;
+        }
         const inst = heroOf().skills[Number(pl.arg)];
         if (inst) this.getWorld().requestMeta({ t: 'unlearn', skillId: inst.def.id });
         refresh();
       },
     });
-    // THE SOCKET GESTURE (charter §1): a bag SUPPORT tile dropped onto a
-    // skill row in the Build drawer sockets into its first free socket —
-    // the engine's crew-aware gate + field discipline speak all refusals.
+    // THE SOCKET GESTURE (charter §1): a bag SUPPORT tile or lifted socketed
+    // inscription dropped onto a skill row sockets into its first free socket
+    // (or swaps directly on a single-socket art).
     registerDropTarget({
       kind: 'gemSock',
-      accepts: (pl, skillId) => {
-        if (pl.kind !== 'gearItem') return false;
-        const seat = this.panelSeat(this.inventory);
-        const item = seat.meta.items.find(i => i.uid === Number(pl.arg));
-        if (item?.gem?.kind !== 'support') return false;
-        const sup = SUPPORTS[item.gem.supportId];
-        // A GRANTED skill sockets like a learned one (THE LEGEND FABRIC).
-        const inst = seat.meta.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
-        if (!sup || !inst || !inst.sockets.includes(null)) return false;
-        // THE GATE READS THE CUT (the support base): this copy's own roll
-        // decides the fit — a workable cut sockets, a hitless host refuses.
-        return supportFitsInstOrCrew(sup, inst, this.getWorld().summonCrewSkills(inst), item.gem.rolled);
-      },
+      accepts: (pl, skillId) => canDropSupportOnArt(pl, skillId),
       drop: (pl, skillId) => {
-        this.getWorld().requestMeta({ t: 'socket', uid: Number(pl.arg), skillId });
+        dropSupportOnArt(pl, skillId);
         refresh();
       },
     });
+    this.installArtsMaskListeners();
   }
 
   /** The local seat's GRIMOIRE-capable skill instances (delivery.grimoire),
@@ -2715,11 +2954,13 @@ export class UI {
     return s;
   }
 
-  private skillTooltip(id: string, extended = false): TooltipContent | null {
-    const seat = this.panelSeat(this.inventory);
-    // Learned or GRANTED (THE LEGEND FABRIC): the granted lane speaks its source.
+  private skillTooltip(id: string, extended = false, seat = this.panelSeat(this.inventory)): TooltipContent | null {
+    // Learned or GRANTED (THE LEGEND FABRIC): read through seatHero so couch
+    // seats and possession inspect the owning hero's live Art + Inscriptions.
     const inst = seat.meta.knownSkills.get(id) ?? seat.grantedInsts?.get(id);
-    return inst ? this.equippedSkillTooltip(seat.actor, inst, extended) : null;
+    if (!inst) return null;
+    const hero = this.getWorld().seatHero(seat);
+    return this.equippedSkillTooltip(hero, inst, extended, true, seat);
   }
 
   private skillThresholdTooltip(id: string, level: number): TooltipContent | null {
@@ -2735,45 +2976,141 @@ export class UI {
       description:supportDescription(gem.def)+supportRollHtml(gem.def,gem.rolled),meta:esc(el.dataset.crew ?? '')} : null;
   }
 
+  private bagSocketedSupportTooltip(el: HTMLElement, seat: Seat): TooltipContent | null {
+    const uid = Number(el.dataset.itemUid), socket = Number(el.dataset.socket);
+    const item = seat.meta.items.find(i => i.uid === uid);
+    const gem = item ? bagSkillSupport(item, socket) : null;
+    return gem ? {
+      title: esc(gem.def.name) + ' · Lv ' + gem.level,
+      description: supportDescription(gem.def) + supportRollHtml(gem.def, gem.rolled),
+      meta: item ? `Inscribed in ${esc(item.name)} · click to return to bag` : 'Inscribed in stored art',
+    } : null;
+  }
+
   /** The bar may seat a granted or borrowed skill outside the inventory's learned book. */
   hotbarSkillTooltip(actor: Actor, inst: SkillInstance): TooltipContent {
-    const extended = this.getSettings().tooltipDetail === 'full';
-    const card = this.equippedSkillTooltip(actor, inst, extended, false);
-    const world = this.getWorld(), marks = supportMarks(world, actor, inst);
-    if (marks.length) {
-      const isSummon = inst.def.delivery.type === 'summon';
-      const crew = isSummon ? world.summonCrewSkills(inst) : undefined;
-      const boardingOpen = crew ? crewBoardingOpen(inst) : false;
-      let linesHtml = '';
-      for (let i = 0; i < marks.length; i++) {
-        const mark = marks[i];
-        const def = SUPPORTS[mark.id];
-        const description = extended && def?.description;
-        const served = def && crew && crewSkillsServed(def, inst, crew);
-        const crewDetail = served && (boardingOpen
-          ? 'Rides companion arts · ' + (served === 'unknowable' ? 'Depends on the raised creature' : served.map(skill => skill.name).join(', '))
-          : 'Companion link dormant · Requires Resonance');
-        const cap = supportCaption(mark), sep = cap.indexOf(' · ');
-        const detail = sep >= 0 ? cap.slice(sep + 3) : '';
-        const chamber = mark.useBank && mark.counter === 'chamber' ? chamberGroupHint(actor.skillChargeCap(inst)) : '';
-        let text = mark.serving || !crewDetail ? detail : '';
-        if (chamber) text = text ? `${text} · ${chamber}` : chamber;
-        if (crewDetail) text = text ? `${text} · ${crewDetail}` : crewDetail;
-        const emblem = supportEmblemUrl(mark);
-        linesHtml += '<div class="hotbar-support-detail"><span class="hotbar-grant-art">' + skillIconSvg(supportIconFace(mark), 26)
-          + (emblem ? '<img alt="" width="15" height="15" src="' + emblem + '">' : '') + '</span>'
-          + '<span><b>' + esc(mark.name) + '</b>' + (mark.graft ? ' · Graft' : '') + '<br>' + esc(text)
-          + (description ? '<br>' + esc(description) : '') + '</span></div>';
-      }
-      card.meta += '<div>Linked inscriptions' + linesHtml + '</div>';
-      card.wide = true;
-    } else if (extended || card.description.length > 260) {
-      card.wide = true;
-    }
+    const extended = this.getSettings().tooltipDetail === 'full' || inspectionGestureHeld();
+    const world = this.getWorld();
+    const seat = world.seats.find(s => world.seatHero(s) === actor || s.actor === actor);
+    const card = this.equippedSkillTooltip(actor, inst, extended, false, seat);
+    if (!card.wide && (extended || card.description.length > 260)) card.wide = true;
     return card;
   }
 
-  private equippedSkillTooltip(actor: Actor, inst: SkillInstance, extended: boolean, inspectable = true): TooltipContent {
+  private inscriptionCapacityLabel(filledSockets: number, totalSockets: number, graftCount = 0): string {
+    const parts: string[] = [];
+    if (totalSockets > 0) parts.push(`${filledSockets}/${totalSockets} slot${totalSockets === 1 ? '' : 's'}`);
+    if (graftCount > 0) parts.push(`${totalSockets > 0 ? '+' : ''}${graftCount} graft${graftCount === 1 ? '' : 's'}`);
+    return parts.join(' · ');
+  }
+
+  /** Consolidated Linked Inscriptions block shared across the Hotbar, Arts
+   *  rack seats, and Arts rows so hovering an Art compiles all supporting
+   *  inscriptions, levels, rolled cuts, live counters, and effects in one spot. */
+  private linkedInscriptionsHtml(actor: Actor, inst: SkillInstance, inspectable: boolean, seat?: Seat): { html: string; hasRows: boolean } {
+    const world = this.getWorld();
+    const marks = supportMarks(world, actor, inst);
+    const dormantWorn = (seat?.wornGrafts ?? []).filter(r => r.skillId === inst.def.id && r.state !== 'live');
+    const filledSockets = inst.sockets.reduce((n, s) => n + (s ? 1 : 0), 0);
+    const totalSockets = inst.sockets.length;
+    if (!marks.length && !dormantWorn.length) {
+      return { html: '', hasRows: false };
+    }
+    const gems = socketsWithGrafts(inst).filter((g): g is SupportInstance => !!g);
+    const isSummon = inst.def.delivery.type === 'summon';
+    const crew = isSummon ? world.summonCrewSkills(inst) : undefined;
+    const boardingOpen = crew ? crewBoardingOpen(inst) : false;
+    let graftCount = 0;
+    let linesHtml = '';
+    for (let i = 0; i < marks.length; i++) {
+      const mark = marks[i];
+      if (mark.graft) graftCount++;
+      const gem = gems[i]?.def.id === mark.id ? gems[i] : gems.find(g => g.def.id === mark.id);
+      const def = SUPPORTS[mark.id] ?? gem?.def;
+      const level = gem?.level;
+      const served = def && crew && crewSkillsServed(def, inst, crew);
+      const crewDetail = served && (boardingOpen
+        ? 'Rides companion arts · ' + (served === 'unknowable' ? 'Depends on the raised creature' : served.map(skill => skill.name).join(', '))
+        : 'Companion link dormant · Requires Resonance');
+      const cap = supportCaption(mark), sep = cap.indexOf(' · ');
+      const detail = sep >= 0 ? cap.slice(sep + 3) : '';
+      const chamber = mark.useBank && mark.counter === 'chamber' ? chamberGroupHint(actor.skillChargeCap(inst)) : '';
+      let text = mark.serving || !crewDetail ? detail : '';
+      if (!mark.serving && supportBaseActive(def?.rollBase)) {
+        const veinText = Object.values(resolveVein(def.rollBase, gem?.rolled)).map(r => r.line).join(' · ');
+        if (veinText) text = text ? `${text} · ${veinText}` : veinText;
+      }
+      if (chamber) text = text ? `${text} · ${chamber}` : chamber;
+      if (crewDetail) text = text ? `${text} · ${crewDetail}` : crewDetail;
+      const descHtml = def
+        ? (inspectable ? supportDescription(def) : esc(def.description))
+        : '';
+      const emblem = supportEmblemUrl(mark);
+      linesHtml += '<div class="hotbar-support-detail" style="--ins-col:' + esc(mark.color) + '">'
+        + '<span class="hotbar-grant-art">' + skillIconSvg(supportIconFace(mark), 26)
+        + (emblem ? '<img alt="" width="15" height="15" src="' + emblem + '">' : '') + '</span>'
+        + '<span><span class="tt-ins-head"><b>' + esc(mark.name) + '</b>'
+        + (level !== undefined ? '<span class="tt-ins-lv">Lv ' + level + '</span>' : '')
+        + (mark.graft ? '<span class="tt-ins-tag">Graft</span>' : '') + '</span>'
+        + (descHtml ? '<span class="tt-ins-desc">' + descHtml + '</span>' : '')
+        + (text ? '<span class="tt-ins-meta">' + esc(text) + '</span>' : '')
+        + '</span></div>';
+    }
+    for (const r of dormantWorn) {
+      const reason = r.state === 'duplicate'
+        ? 'Dormant · already inscribed on this art'
+        : 'Dormant · does not fit this art yet';
+      const descHtml = inspectable ? supportDescription(r.def) : esc(r.def.description);
+      linesHtml += '<div class="hotbar-support-detail is-dormant" style="--ins-col:#564d68">'
+        + '<span class="hotbar-grant-art">' + skillIconSvg(supportIconFace(r.def), 26) + '</span>'
+        + '<span><span class="tt-ins-head"><b>' + esc(r.def.name) + '</b>'
+        + '<span class="tt-ins-lv">Lv ' + r.level + '</span>'
+        + '<span class="tt-ins-tag">Worn · dormant</span></span>'
+        + '<span class="tt-ins-desc">' + descHtml + '</span>'
+        + '<span class="tt-ins-meta">' + esc(reason) + '</span>'
+        + '</span></div>';
+    }
+    const capLabel = this.inscriptionCapacityLabel(filledSockets, totalSockets, graftCount);
+    return {
+      html: '<div class="tt-inscriptions"><div class="tt-inscriptions-head"><span>Linked inscriptions</span>'
+        + (capLabel ? '<span class="tt-inscriptions-cap">' + esc(capLabel) + '</span>' : '')
+        + '</div>' + linesHtml + '</div>',
+      hasRows: true,
+    };
+  }
+
+  /** Matching consolidated Linked Inscriptions block for unequipped Art Memories
+   *  in the bag or vendor shelf when they carry socketed inscriptions. */
+  private staticInscriptionsHtml(
+    sockets: readonly ({ def?: SupportInstance['def']; supportId?: string; level: number; rolled?: SupportRolled } | null)[],
+    inspectable = true,
+  ): string {
+    const filled = sockets.filter((s): s is NonNullable<typeof s> => !!s);
+    if (!filled.length) return '';
+    let linesHtml = '';
+    for (const s of filled) {
+      const def = s.def ?? (s.supportId ? SUPPORTS[s.supportId] : undefined);
+      const name = def?.name ?? s.supportId ?? 'Inscription';
+      const col = def?.color ?? '#b8a2e8';
+      const face = supportIconFace(def ?? { id: s.supportId ?? 'support', name });
+      const descHtml = def
+        ? (inspectable ? supportDescription(def) + supportRollHtml(def, s.rolled) : esc(def.description))
+        : '';
+      linesHtml += '<div class="hotbar-support-detail" style="--ins-col:' + esc(col) + '">'
+        + '<span class="hotbar-grant-art">' + skillIconSvg(face, 26) + '</span>'
+        + '<span><span class="tt-ins-head"><b>' + esc(name) + '</b>'
+        + '<span class="tt-ins-lv">Lv ' + s.level + '</span></span>'
+        + (descHtml ? '<span class="tt-ins-desc">' + descHtml + '</span>' : '')
+        + '</span></div>';
+    }
+    const capLabel = this.inscriptionCapacityLabel(filled.length, sockets.length, 0);
+    return '<div class="tt-inscriptions" style="margin-top:6px;padding-top:5px;border-top:1px solid #3a3448">'
+      + '<div class="tt-inscriptions-head"><span>Linked inscriptions</span>'
+      + (capLabel ? '<span class="tt-inscriptions-cap">' + esc(capLabel) + '</span>' : '')
+      + '</div>' + linesHtml + '</div>';
+  }
+
+  private equippedSkillTooltip(actor: Actor, inst: SkillInstance, extended: boolean, inspectable = true, seat?: Seat): TooltipContent {
     const d = inst.def;
     const preview = previewSkill(actor, inst);
     const charge = this.chargeCostText(inst);
@@ -2781,13 +3118,17 @@ export class UI {
     // §7 — at-a-glance identity beside the bar pip).
     const branch = treeSpentBranch(inst);
     const granted = inst.grantedBy ? ` · granted by ${esc(inst.grantedBy)}` : '';
+    const linked = this.linkedInscriptionsHtml(actor, inst, inspectable, seat);
+    const openSlotsNote = !linked.hasRows && inst.sockets.length > 0
+      ? ` · 0/${inst.sockets.length} inscription${inst.sockets.length === 1 ? '' : 's'}` : '';
     return {
-      title: `${inspectable ? inspectionLink(skillReferenceKey(d.id),skillInstanceName(inst)) : esc(skillInstanceName(inst))} — Lv ${inst.level}${branch ? ` · ${esc(branch.name)}` : ''}`,
+      title: `${inspectable ? inspectionLink(skillReferenceKey(d.id),skillInstanceName(inst)) : artName(d.id,skillInstanceName(inst))} — Lv ${inst.level}${branch ? ` · ${esc(branch.name)}` : ''}`,
       description: (inspectable ? mechanicProse(d.description, skillMechanics(d,inst)) : esc(d.description))
         + this.previewRowsHtml(preview.rows, extended, inspectable),
       meta: instanceBaseTags(inst).map(esc).join(' · ') + (charge ? ` · ${esc(charge)}` : '') + granted
-        + (empowermentRank(inst) ? ` · ${empowermentPoints(inst)} empowerment passive-only points` : ''),
-      wide: extended && preview.hasDetail,
+        + (empowermentRank(inst) ? ` · ${empowermentPoints(inst)} empowerment passive-only points` : '')
+        + openSlotsNote + linked.html,
+      wide: linked.hasRows || (extended && preview.hasDetail),
     };
   }
 
@@ -3566,9 +3907,25 @@ export class UI {
       const detail = `: ${stockN} available${c.pending.length ? `; ${c.pending.length} ready to unlock` : ''}${canBuy ? `, ${canBuy} affordable now` : ''}${sealedN ? `; ${sealedN} sealed` : ''}${rumorN ? `; ${rumorN} shrouded` : ''}`;
       return { title: t.blurb + detail, shown, urgent };
     };
-    const acctHeadHtml = (): string => acc.credits > 0
-      ? `<span style="color:#e8b06a"><b id="vault-cred">${acc.credits}</b> ${META_CURRENCY_LABEL} will be lost to ${esc(MU_ZONE.name)}</span>`
-      : '';
+    const reckoning = creditsAtOpen > 0;
+    const vaultEssenceHint = (): string => acc.credits > 0
+      ? `Unspent ${META_CURRENCY_LABEL} fades when you depart — invest it before sealing.`
+      : reckoning
+        ? `All ${META_CURRENCY_LABEL} from this reckoning has been assigned.`
+        : `Earn ${META_CURRENCY_LABEL} during runs to invest in permanent unlocks.`;
+    const syncVaultEssence = (): void => {
+      const cred = document.getElementById('vault-cred');
+      if (cred) cred.textContent = String(acc.credits);
+      const pill = document.getElementById('vault-essence');
+      if (pill) {
+        pill.classList.toggle('is-live', acc.credits > 0);
+        const hint = vaultEssenceHint();
+        if (pill.hasAttribute('data-ui-hint')) pill.setAttribute('data-ui-hint', hint);
+        else pill.setAttribute('title', hint);
+        const note = pill.querySelector<HTMLElement>('.vault-essence-note');
+        if (note) note.textContent = acc.credits > 0 ? '· unspent fades' : '· all assigned';
+      }
+    };
     let cachedCensus: ReturnType<typeof vaultShelfCensus> | null = null;
     let cachedAvailById = new Map<string, Unlockable>();
     let cachedAllById: Map<string, Unlockable> | null = null;
@@ -3578,8 +3935,7 @@ export class UI {
     // releasing a held button or emptying the essence pool never replaces the
     // card, drops hover tooltips, or disturbs smooth bar transitions.
     const syncLiveInvestment = (): void => {
-      const headSummary = this.accountScreen.querySelector<HTMLElement>('.vault-head .acct-head');
-      if (headSummary) headSummary.innerHTML = acctHeadHtml();
+      syncVaultEssence();
       const freshCensus = cachedCensus ?? (cachedCensus = vaultShelfCensus(acc));
       for (const c of freshCensus) {
         if (c.tab.owned || !c.visible) continue;
@@ -3807,16 +4163,20 @@ export class UI {
         }
       }
 
-      const reckoning = creditsAtOpen > 0;
       const hasMemoryShelf = visible.some(c => c.tab.id === vaultSeatOf('memory').id);
-      const vaultHeading = `<div class="vault-head">
-        <h1>${reckoning ? 'The Reckoning: Assign Your Essence' : 'The Vault: Account Unlocks'}</h1>
-        <div class="acct-head">${acctHeadHtml()}</div>
-      </div>`;
+      const vaultHeading = `<header class="vault-head vault-header-bar">
+        <h1>${reckoning ? 'The Reckoning' : 'The Vault'}</h1>
+        <div class="vault-essence${acc.credits > 0 ? ' is-live' : ''}" id="vault-essence" title="${esc(vaultEssenceHint())}">
+          <span class="vault-essence-gem" aria-hidden="true">◆</span>
+          <b id="vault-cred">${acc.credits}</b>
+          <span class="vault-essence-label">${META_CURRENCY_LABEL}</span>
+          ${reckoning ? `<span class="vault-essence-note">${acc.credits > 0 ? '· unspent fades' : '· all assigned'}</span>` : ''}
+        </div>
+      </header>`;
       const markup = `
-        ${tabStrip || vaultHeading}
+        ${vaultHeading}
+        ${tabStrip}
         <div class="vault-body">
-          ${strip ? vaultHeading : ''}
           ${boardLessonTalk && !featureEnabled(acc, FEATURE.BOUNTY_BOARD) ? `<div class="vault-lesson">Every run ends here: what you carried home became ${META_CURRENCY_LABEL}, and ${META_CURRENCY_LABEL} buys the town's standing services, which persist run after run.<br>The <b>Bounty Board</b> asks nothing. Claim it free, and Lastlight raises a posting board whose work pays the very essence this Vault spends.</div>` : ''}
           ${body}
         </div>
@@ -3905,12 +4265,7 @@ export class UI {
           btn.textContent = investButtonLabel(u);
           const bar = btn.parentElement?.querySelector<HTMLElement>('.uinvest i');
           if (bar && u.cost > 0) bar.style.width = `${Math.min(100, Math.round((investedToward(acc, u) / u.cost) * 100))}%`;
-          const cred = document.getElementById('vault-cred');
-          if (cred && acc.credits > 0) cred.textContent = String(acc.credits);
-          else {
-            const headSummary = this.accountScreen.querySelector<HTMLElement>('.vault-head .acct-head');
-            if (headSummary) headSummary.innerHTML = acctHeadHtml();
-          }
+          syncVaultEssence();
         };
         const doneToast = (u: Unlockable): string => u.kind === 'memory'
           ? (() => {
@@ -3932,8 +4287,17 @@ export class UI {
             offer: () => {
               const next = availableUnlocks(acc).find(x => x.id === u.id);
               const cost = remainingCost(acc, next ?? u);
-              return { cost, currency: META_CURRENCY_LABEL, unavailable: !next ? 'No eligible Memories available.'
-                : acc.credits < cost ? `${cost - acc.credits} more ${META_CURRENCY_LABEL} needed.` : undefined };
+              const totalCost = (next ?? u).cost;
+              const invested = next ? investedToward(acc, next) : 0;
+              return {
+                cost,
+                totalCost,
+                invested,
+                available: Math.max(0, Math.floor(acc.credits)),
+                currency: META_CURRENCY_LABEL,
+                eligible: !!next,
+                unavailable: !next ? 'No eligible Memories available.' : undefined,
+              };
             },
             purchase: () => {
               // Re-resolve eligibility and price for every deliberate repeat.
@@ -3946,6 +4310,29 @@ export class UI {
               if (!applyUnlock(acc, next)) return undefined;
               logPour(next, cost); saveShelfScroll(); this.saveAccount(); render();
               return { receipt: { ...acc.memoryReceipts[next.id]! }, pool };
+            },
+            invest: (amount: number, syncSave: boolean) => {
+              const next = availableUnlocks(acc).find(x => x.id === u.id);
+              if (!next || next.kind !== 'memory') {
+                if (syncSave) this.saveAccount();
+                return { poured: 0 };
+              }
+              const def = memoryUnlockDef(next.payload.memoryUnlockId);
+              const prevSeq = acc.memoryReceipts[next.id]?.sequence ?? 0;
+              const willComplete = amount > 0 && investedToward(acc, next) + amount >= next.cost;
+              const pool = def && willComplete ? memoryUnlockCandidates(acc, def) : [];
+              const poured = amount > 0 ? investUnlock(acc, next, amount) : 0;
+              if (poured > 0) logPour(next, poured);
+              if ((acc.memoryReceipts[next.id]?.sequence ?? 0) !== prevSeq) {
+                saveShelfScroll(); this.saveAccount(); render();
+                return { poured, awarded: { receipt: { ...acc.memoryReceipts[next.id]! }, pool } };
+              }
+              if (poured > 0) {
+                cachedCensus = null;
+                syncLiveInvestment();
+              }
+              if (syncSave) this.saveAccount();
+              return { poured };
             },
           }, acc)) return;
           this.vaultToast(doneToast(u));
@@ -4027,7 +4414,7 @@ export class UI {
               poured += put;
               logPour(u, put);
               if (completed(u)) { settle(poured > 0, u); return true; }
-              if (put < whole) { settle(poured > 0); return true; } // pool ran dry
+              if (put < whole || acc.credits <= 0) { settle(poured > 0); return true; } // pool ran dry
               updateFaces(u);
               return false;
             };
@@ -4111,7 +4498,7 @@ export class UI {
             ${spentHtml}
             ${loose > 0
               ? `<div class="seal-warn"><b>${loose}</b> ${META_CURRENCY_LABEL} remains unassigned
-                 and will be lost to ${esc(MU_ZONE.name)}. Invest it now, or let it pass.</div>`
+                 and will fade when you depart. Invest it now, or let it pass.</div>`
               : `<div class="seal-ok">Every point assigned. The next run starts clean.</div>`}
             <div class="acct-btns">
               <button id="seal-back" data-front-back>Keep Assigning</button>
@@ -4236,6 +4623,7 @@ export class UI {
   private charSheetStructKey = '';
   private readSkillMechanic: InspectionReader = (key,source,parent) => {
     if (!key.startsWith('skill/')) return mechanicTooltip(key);
+    if (source.closest('#death-screen')) return skillReferenceCard(key.slice(6), parent);
     const world = this.getWorld();
     const seat = world.seats.length ? this.panelSeat(source.closest<HTMLElement>('.panel') ?? source) : undefined;
     return skillReferenceCard(key.slice(6),parent,world,seat);
@@ -4620,7 +5008,7 @@ export class UI {
     if (item.gem) return this.gemItemTooltip(item, seat, salv);
     // THE STONE (M2): the pouch's card speaks the composition.
     if (item.mem) return this.memTooltip(item, salv);
-    const d = describeItem(item, itemModifierText);
+    const d = describeItem(item, inspectedItemModifier, true);
     const lines: string[] = [`<div style="color:#9a94a8;font-size:10px">${esc(d.baseLine)}</div>`];
     // THE CONTAINER FABRIC: a piece some side board takes says where it
     // stands and whether it speaks (seated = live; in the pack = silent).
@@ -4644,8 +5032,8 @@ export class UI {
     }
     // Item-own defenses; locally-augmented values tint affix-blue (the same
     // "modified" language PoE speaks — base-white vs touched-blue).
-    for (const s of d.defense) lines.push(`<div style="color:${s.augmented ? '#8fa3e8' : '#e0d8c8'}">${s.text}</div>`);
-    for (const s of d.implicit) lines.push(`<div style="color:#b8a8e0">${s}</div>`);
+    for (const s of d.defense) lines.push(`<div class="tt-mod-row" style="color:${s.augmented ? '#8fa3e8' : '#e0d8c8'}">${s.text}</div>`);
+    for (const s of d.implicit) lines.push(`<div class="tt-mod-row" style="color:#b8a8e0">${s}</div>`);
     for (const a of d.affix) {
       const isExalt = a.tag.startsWith('EXALT');
       const isSealed = a.tag.startsWith('SEALED');
@@ -4658,10 +5046,10 @@ export class UI {
         : isExq ? 'rule/exquisiteAffix'
         : isCraft ? 'rule/craftedAffix' : '';
       const tagHtml = tagRule ? inspectionLink(tagRule, a.tag) : esc(a.tag);
-      lines.push(`<div style="color:${lineCol}">${a.text}
+      lines.push(`<div class="tt-mod-row" style="color:${lineCol}">${a.text}
         <span style="color:${tagCol};font-size:9px;font-weight:bold">${tagHtml}</span></div>`);
     }
-    for (const s of d.unique) lines.push(`<div style="color:#e8a878">${s}</div>`);
+    for (const s of d.unique) lines.push(`<div class="tt-mod-row" style="color:#e8a878">${s}</div>`);
     if (d.sockets) {
       for (const s of d.sockets) {
         lines.push(`<div><span style="color:${esc(s.color)}">${esc(s.glyph)}</span>
@@ -4817,9 +5205,9 @@ export class UI {
       lines.push(overview.description);
       const preview = previewSkill(buyer.actor, e.inst);
       lines.push(this.previewRowsHtml(preview.rows, extended));
-      wide = extended && preview.hasDetail;
-      const socketed = e.inst.sockets.filter(s => s !== null);
-      if (socketed.length) lines.push(`<div style="color:#b8a2e8;font-size:10px">Inscribed: ${socketed.map(s => `${esc(s.def.name)} L${s.level}`).join(' · ')}</div>`);
+      const socketedHtml = this.staticInscriptionsHtml(e.inst.sockets, true);
+      if (socketedHtml) lines.push(socketedHtml);
+      wide = !!socketedHtml || (extended && preview.hasDetail);
       // THE BUYER'S READ (2026-09-11, her ask): the attribute gates the
       // counter glass kept quiet — judged against the seat AT the counter
       // (the couch lens), in the bag card's own colours, with the engine's
@@ -4909,11 +5297,8 @@ export class UI {
       lines.push(`<div style="color:#8a8678;font-size:10px">${def.tags.map(esc).join(' · ')}</div>`);
       lines.push(`<div>${mechanicProse(def.description,skillMechanics(def))}</div>`);
       if (empowermentRank(sp)) lines.push(`<div style="color:#e8b878">${empowermentPoints(sp)} passive-only point${empowermentPoints(sp) === 1 ? '' : 's'} from empowerment${hasEmpowermentPassive(def) ? '' : ' · banked until this art has a passive slot'}</div>`);
-      const socketed = sp.sockets.filter((s): s is NonNullable<typeof s> => !!s);
-      if (socketed.length) {
-        lines.push(`<div style="color:#b8a2e8;font-size:10px">Inscribed: ${socketed
-          .map(s => `${esc(SUPPORTS[s.supportId]?.name ?? s.supportId)} L${s.level}`).join(' · ')}</div>`);
-      }
+      const socketedHtml = this.staticInscriptionsHtml(sp.sockets, true);
+      if (socketedHtml) lines.push(socketedHtml);
       lines.push(this.requirementsLine(def, seat));
       if (inBag && !salv) {
         // THE ONE-COPY LAW: a copy of a known skill reads the same gesture
@@ -4925,6 +5310,7 @@ export class UI {
         title: `<span style="color:${esc(r.color)}">${inspectionLink(skillReferenceKey(def.id),skillInstanceName({ def, ...sp }))}</span> <span style="color:#ffd700;font-size:11px">Lv ${sp.level}</span>`,
         description: lines.join(''),
         meta: `Art Memory · ${esc(r.label)}`,
+        wide: !!socketedHtml,
       };
     }
     const gp = supportGemPayloadOf(item);
@@ -4943,7 +5329,7 @@ export class UI {
     // THE CUT (the support base): the chase item must READ in the bag —
     // the rolled block is the gem's whole identity, shown before any
     // socket choice is made. Blob-less copies read the canonical cut.
-    if (def.rollBase) {
+    if (supportBaseActive(def.rollBase)) {
       lines.push(supportRollHtml(def,gp.rolled));
       lines.push('<div style="color:#9a94a8;font-size:10px">Cut once at the vein — fixed forever. Read it before you choose its art.</div>');
     }
@@ -5222,8 +5608,9 @@ export class UI {
       </div>`;
     const skillsDrawn = this.skillsOpen && this.folioDrawn(this.buildPanel);
     const drawer = skillsDrawn ? `
-        ${this.closeGlyphHtml()}<h2>📖 Arts</h2>
-        <div class="build-wallet-header">${walletChips}</div>
+        ${this.closeGlyphHtml()}<h2 class="inventory-header arts-header">
+          <span>${iconSvg('book', 'folio-heading-icon')} Arts</span><span class="inventory-wallet build-wallet-header">${walletChips}</span>
+        </h2>
         ${this.learnedListHtml()}` : '';
     // THE BAG SORT (her ask 2026-09-05): a strip of GLYPH buttons on the
     // bag's own header line — one per registered mode (engine/bagsort.ts
@@ -5259,15 +5646,16 @@ export class UI {
             ${sortStrip}
           </div>
           <div data-bag-grid="1" style="position:relative;width:${W * CELL}px;height:${H * CELL}px">${cells}${tiles}</div>
-          <div style="margin-top:8px;color:#8a8678;font-size:10px">
-            ${salv === 'break'
+        </div>
+      </div>`;
+    const bagFooter = `<footer class="bag-footer">
+        ${disposalFittingHtml()}
+        <div class="bag-footer-hint">${salv === 'break'
               ? `⚒ <b style="color:#e8c87a">BREAKING</b>: click a piece to break it for essence · ${this.salvageCancelHint()}`
               : salv === 'sell'
               ? `⚙ <b style="color:#e8c87a">SELLING</b>: click a piece to sell it · ${this.salvageCancelHint()}`
-              : this.lockHintHtml()}
-          </div>
-        </div>
-      </div>`;
+              : this.lockHintHtml()}</div>
+      </footer>`;
 
     // THE ONE BAG (skill-items M1): the gem tabs retired — gear tiles and
     // gem wrappers share the one grid, and the pane is the single gear face.
@@ -5298,7 +5686,9 @@ export class UI {
     const containersChanged = this.containerPane.renderAll(live);
     const inventoryChanged = this.setPanelHtml(this.inventory, `${drawerHandle}${this.closeGlyphHtml()}<h2 class="inventory-header">
       <span>${iconSvg('bag','folio-heading-icon')} Inventory</span><span class="inventory-wallet">${essenceChips}${vestigeSatchel}</span></h2>
-      <div class="inv-scroll" style="min-height:min(${frameMin}px, calc(100vh - 240px));max-height:calc(100vh - 240px);overflow-y:auto;overflow-x:hidden">${body}</div>`);
+      <div class="bag-frame" style="--bag-frame-min:${frameMin}px">
+        <div class="inv-scroll">${body}</div>${bagFooter}
+      </div>`);
     const scrollEl = this.inventory.querySelector<HTMLElement>('.inv-scroll');
     if (scrollEl) scrollEl.scrollTop = prevScroll;
     const buildEl = this.buildPanel.querySelector<HTMLElement>('.build-scroll');
@@ -5310,7 +5700,12 @@ export class UI {
       this.wireInventory();
     }
     this.syncInventoryPages();
-    if (buildChanged && this.skillsOpen) this.wireLearnedList(this.buildPanel, () => this.refreshInventory());
+    if (skillsDrawn) this.artsEngraving.drawArts(invSeat, buildChanged);
+    if (buildChanged && this.skillsOpen) {
+      this.wireLearnedList(this.buildPanel, () => this.refreshInventory());
+      this.syncArtsMarquees(this.buildPanel);
+    }
+    if (this.skillsOpen) this.syncArtsSupportMask();
     this.paintLockHold(); // a re-render mid-hold resumes the ring where the clock stands
     if (buildChanged) this.paintPortraitsIn(this.buildPanel); // the build flap's Spectre chip
     this.applyBreakChrome();
@@ -5375,8 +5770,7 @@ export class UI {
     // never double as a lift. (The pad has no second button here, so a
     // pouch's Recall still has no pad door — named, not solved.)
     q<HTMLElement>('[data-lock-uid]').forEach(el => el.addEventListener('pointerdown', ev => {
-      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID
-        && this.getSettings().padBinds.itemLock === PAD_CFG.pointer.confirm;
+      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID;
       if ((ev.button !== 2 && !pad) || dndCarried()) return;
       const uid = Number(el.dataset.lockUid);
       const it = findCarried(seatMeta(), uid)?.item; // bag, doll, or a side board
@@ -5553,37 +5947,17 @@ export class UI {
 
   /** THE LOCK GESTURE, spoken once (2026-09-11, her ask: the bag, the
    *  bench, the counter and every tooltip name it the same way, and never
-   *  stale). The held right-click is the mouse's fixed gesture (button 2 in
-   *  the hold's own wiring); the keyboard bind (itemLock, rebindable) and —
-   *  with a pad connected — its pad bind read LIVE off Settings, so a
-   *  rebinding rewrites every line that names it. Plain text; lockHintHtml
-   *  is the bag's bolded form. */
+   *  stale). Mouse uses held right-click; controller pointer uses held Ⓐ. */
   lockGestureText(): string {
-    const s = this.getSettings();
     const alts: string[] = [];
-    if (s.keybinds.itemLock) alts.push(keyDisplay(s.keybinds.itemLock));
-    if (connectedPadIndices().length > 0 && s.padBinds.itemLock) alts.push(padDisplay(s.padBinds.itemLock));
+    if (connectedPadIndices().length > 0) alts.push(`hold ${padDisplay(PAD_CFG.pointer.confirm)}`);
     return `hold right-click${alts.length ? ` / ${alts.join(' / ')}` : ''}`;
   }
 
-  /** "hold right-click / L: lock 🔒" — the bag's wording, worn by the bench
+  /** "hold right-click: lock 🔒" — the bag's wording, worn by the bench
    *  and the counter too (a reserve IS a lock on the shelf's slot). */
   lockHintHtml(): string {
     return `<b>${esc(this.lockGestureText())}</b>: lock 🔒`;
-  }
-
-  /** Bindable held key/button, sharing the right-click timer. CSS pixels. */
-  itemLockInput(down: boolean, point = this.itemHoldPointer): void {
-    if (down === this.itemHoldKeyDown) return;
-    this.itemHoldKeyDown = down;
-    if (!down) { this.itemHold.end(); return; }
-    if (dndCarried() || this.escapeMenuOpen || this.armedRebind || !this.uiBlocking()) return;
-    if (document.activeElement?.matches('input,textarea,[contenteditable="true"]')) return;
-    const el = document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>('[data-lock-uid],[data-vhold]');
-    if (!el) return;
-    const target = el.dataset.vhold ? this.vendorHoldTarget(el)
-      : this.lockTarget(Number(el.dataset.lockUid), this.panelSeatIds.get(this.inventory));
-    if (target) this.itemHold.begin(target, point.x, point.y, false, true);
   }
 
   // --- THE LANDING LAW + THE FOOTPRINT GHOST (installGearDnd) ---------------
@@ -5636,6 +6010,61 @@ export class UI {
         verdict: r && w.nearBountyBoard(seat, r.boardId) && canPlaceAt(seat.meta.items, r.item, x, y) ? 'unequip' : 'blocked',
         x, y, ...size, from: 'bountyBoard',
       };
+    }
+    if (p.kind === 'bagSockGem') {
+      const [uid, bagSocket] = p.arg.split(':').map(Number);
+      const w = this.getWorld(), seat = this.panelSeat(this.inventory), bag = seat.meta.items;
+      const item = bag.find(i => i.uid === uid);
+      const payload = item && skillGemPayloadOf(item);
+      const gem = item && bagSkillSupport(item, bagSocket);
+      if (!payload || !gem || w.swapRefusal(seat, 'unsocket', payload.skillId)) {
+        return { verdict: 'blocked', x, y, w: 1, h: 1, from: 'bagSockGem' };
+      }
+      const probe = { uid: -1, baseId: SUPPORT_GEM_BASE, ilvl: 1, tier: 1, rarity: 'common', name: '', baseRoll: 0, implicitRolls: [], affixes: [] } as ItemInstance;
+      return { verdict: canPlaceAt(bag, probe, x, y) ? 'unequip' : 'blocked', x, y, w: 1, h: 1, from: 'bagSockGem' };
+    }
+    if (p.kind === 'sockGem') {
+      const idx = p.arg.lastIndexOf(':');
+      const skillId = idx > 0 ? p.arg.slice(0, idx) : '';
+      const socket = idx > 0 ? Number(p.arg.slice(idx + 1)) : -1;
+      const w = this.getWorld(), seat = this.panelSeat(this.inventory), bag = seat.meta.items;
+      const inst = seat.meta.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
+      const gem = inst?.sockets[socket];
+      if (!gem || w.swapRefusal(seat, 'unsocket', skillId)) {
+        return { verdict: 'blocked', x, y, w: 1, h: 1, from: 'sockGem' };
+      }
+      const probe = { uid: -1, baseId: SUPPORT_GEM_BASE, ilvl: 1, tier: 1, rarity: 'common', name: '', baseRoll: 0, implicitRolls: [], affixes: [] } as ItemInstance;
+      if (canPlaceAt(bag, probe, x, y)) {
+        return { verdict: 'unequip', x, y, w: 1, h: 1, from: 'sockGem' };
+      }
+      const board = bagBoard();
+      if (x >= 0 && y >= 0 && x + 1 <= board.w && y + 1 <= board.h) {
+        const over = overlappingItems(bag, probe, x, y);
+        if (over.length === 1 && over[0].gem?.kind === 'support' && w.canSocketSupportAt(over[0].uid, skillId, socket, seat)) {
+          return { verdict: 'swap', x, y, w: 1, h: 1, from: 'sockGem', with: over[0] };
+        }
+      }
+      return { verdict: 'blocked', x, y, w: 1, h: 1, from: 'sockGem' };
+    }
+    if (p.kind === 'rackSeat') {
+      const slot = Number(p.arg);
+      const w = this.getWorld(), seat = this.panelSeat(this.inventory), bag = seat.meta.items;
+      const inst = w.seatHero(seat).skills[slot];
+      if (!inst || inst.grantedBy || w.unlearnRefusal(inst, seat)) {
+        return { verdict: 'blocked', x, y, w: 1, h: 1, from: 'rackSeat' };
+      }
+      const probe = { uid: -1, baseId: SKILL_GEM_BASE, ilvl: 1, tier: 1, rarity: 'common', name: '', baseRoll: 0, implicitRolls: [], affixes: [] } as ItemInstance;
+      if (canPlaceAt(bag, probe, x, y)) {
+        return { verdict: 'unequip', x, y, w: 1, h: 1, from: 'rackSeat' };
+      }
+      const board = bagBoard();
+      if (x >= 0 && y >= 0 && x + 1 <= board.w && y + 1 <= board.h) {
+        const over = overlappingItems(bag, probe, x, y);
+        if (over.length === 1 && over[0].gem?.kind === 'skill') {
+          return { verdict: 'swap', x, y, w: 1, h: 1, from: 'rackSeat', with: over[0] };
+        }
+      }
+      return { verdict: 'blocked', x, y, w: 1, h: 1, from: 'rackSeat' };
     }
     const item = p.kind === 'gearItem' ? this.payloadGear(p) : undefined;
     if (!item) return { verdict: 'blocked', x, y, w: 1, h: 1, from };
@@ -6598,7 +7027,7 @@ export class UI {
         if (slotsLeft <= 0) {
           affixRows = '<div style="color:#8a8678;font-size:11px">This piece holds no more craft.</div>';
         } else {
-          const options = craftableAffixesFor(target, acc.craftLore);
+          const options = craftableAffixesFor(target, acc.craftLore, acc);
           affixRows = options.map(o => {
             const cost = CRAFT_CFG.cost(o.rank);
             const afford = world.canAffordEssence(seat, cost);
@@ -7693,8 +8122,7 @@ export class UI {
     // in co-op; the client's optimistic repaint self-heals off the snapshot).
     // The shared hold consumes controller clicks after firing.
     q<HTMLElement>('[data-vhold]').forEach(el => el.addEventListener('pointerdown', ev => {
-      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID
-        && this.getSettings().padBinds.itemLock === PAD_CFG.pointer.confirm;
+      const pad = ev.button === 0 && ev.pointerId === PAD_POINTER_ID;
       if ((ev.button !== 2 && !pad) || dndCarried()) return;
       const target = this.vendorHoldTarget(el); if (!target) return;
       if (!pad) { ev.preventDefault(); ev.stopPropagation(); }
@@ -7772,9 +8200,9 @@ export class UI {
       const boundTo = m.grafts[s.key];
       const carrier = boundTo ? m.knownSkills.get(boundTo)?.def : undefined;
       const lifted = this.liftedGraftKey === s.key;
-      return `<span class="gem-chip graft-chip ${lifted ? 'lifted' : ''}" data-graft-lift="${s.key}"
+      return `<span class="gem-chip graft-chip ${lifted ? 'lifted' : ''}" data-graft-lift="${s.key}" data-drag="graftChip:${s.key}"
         style="border-color:${sup.color ?? '#b8a2e8'}" title="${s.name}: ${sup.name} — ${sup.description}
-${carrier ? `Bound to ${carrier.name}. Click to lift and rebind.` : 'Unbound. Click, then click an art to graft it on; no inscription slot spent.'}">
+${carrier ? `Bound to ${carrier.name}. Drag onto another art or click to rebind.` : 'Unbound. Drag onto an art (or click, then click an art) to graft it on; no inscription slot spent.'}">
         ✦ ${sup.name}${carrier ? ` → ${carrier.name}` : ' — unbound'}
         ${boundTo ? `<button data-graft-unbind="${s.key}">✕</button>` : ''}
       </span>`;
@@ -7830,40 +8258,36 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
     // quiets the instant it lands, and a lived lesson never re-lights
     // here over a later unseat.
     const lessonSkills = world.mireilleGiftLesson() !== null ? world.mireilleLessonSkills() : [];
-    // THE RACK OF EIGHT (skill-items charter M0 — docs/design/skill-items.md
-    // §2, uncommitted): the drawer's headline surface. The bar's own array
-    // drawn WHOLE — all BAR_SLOTS seats, empty ones as empty sockets, so
-    // the cap of eight reads at a glance. Geometry 2×4 (seats 0–3 top,
-    // 4–7 bottom — card 5's standing ruling; the canvas HUD stays 1×8,
-    // THE HUD-FOLLOWS LAW is the charter's recorded debt). Reads the HERO
-    // body's bar (seatHero — the array bindSkill/swapSkillSlots actually
-    // edit), so drawn == mutated even while possessed. Seats are
-    // drag-fabric citizens (installRackDnd): drag a seated skill between
-    // seats to reorder — occupied SWAPS, empty moves — and drag a
-    // holding-strip chip onto a seat to bind it there.
+    // THE RACK OF EIGHT (2×4): each seated tile retains LMB top-left, explicit
+    // 24×24 ✕ unlearn top-right, painted Art icon + Art name on line 1, and
+    // Lv + colored inscription diamonds beneath. Left-clicking a seat navigates
+    // to & expands its Art card; right-clicking unlearns; dragging reorders or
+    // unlearns onto the bag grid.
     const bar = world.seatHero(seat).skills;
     const labels = this.slotLabels();
     const seatTiles = labels.map((label, slot) => {
       const seated = bar[slot] ?? null;
       if (!seated) {
         const teachSeat = lessonSkills.length > 0;
-        return `<div data-drop="rackSeat:${slot}" class="${teachSeat ? 'tut-glow' : ''}"
-          title="Empty seat ${label} — drag an art here to bind it"
-          style="height:${BUILD_PANEL_CFG.rackSeatHeight}px;border:1px dashed var(--inv-empty-edge,#4a4458);border-radius:5px;background:var(--inv-cell-fill,#1c1626);
-            display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px">
+        return `<div data-drop="rackSeat:${slot}" class="arts-rack-empty ${teachSeat ? 'tut-glow' : ''}"
+          title="Empty seat ${label} — drag an art here to bind it">
           <span style="font-size:9px;color:#8a8678">${label}</span>
           <span style="font-size:12px;color:#3f3950;line-height:1">◇</span>
         </div>`;
       }
       const sd = seated.def;
-      // THE ICON LAW (M1): the seat wears the skill's hotbar face — the
-      // shared visual icon the canvas bar prints, at seat scale.
-      return `<div data-drag="rackSeat:${slot}" data-drop="rackSeat:${slot}"
-        data-tip="skill" data-skill-id="${sd.id}"
-        style="--unlearn-size:${BUILD_PANEL_CFG.unlearnSize}px;position:relative;height:${BUILD_PANEL_CFG.rackSeatHeight}px;border:1px solid ${sd.color};border-radius:5px;
-          background:var(--inv-item-fill,#241d2e);padding:3px 5px;overflow:hidden;cursor:var(--cursor-point, pointer)">
-        <div style="display:flex;justify-content:space-between;align-items:baseline">
-          <span style="font-size:8px;color:var(--gold)">${label}</span>
+      const socketPips = seated.sockets.map(s => s
+        ? `<i class="rack-pip is-filled" style="--pip-col:${esc(s.def.color)}"></i>`
+        : '<i class="rack-pip"></i>').join('');
+      const graftPips = (seated.grafts ?? []).map(g =>
+        `<i class="rack-pip is-graft" style="--pip-col:${esc(g.def.color ?? '#b8a2e8')}"></i>`).join('');
+      const rackPips = (socketPips || graftPips)
+        ? `<span class="rack-pips" aria-hidden="true">${socketPips}${graftPips}</span>` : '';
+      return `<div data-drag="rackSeat:${slot}" data-drop="rackSeat:${slot}" data-rack-jump="${sd.id}"
+        data-tip="skill" data-skill-id="${sd.id}" class="arts-rack-seat"
+        style="--unlearn-size:${BUILD_PANEL_CFG.unlearnSize}px;--art-col:${esc(sd.color)}">
+        <div class="arts-rack-top">
+          <span class="arts-rack-key">${label}</span>
           ${seated.grantedBy
             ? `<span title="Granted by ${esc(seated.grantedBy)} — take the piece off to unseat it; there is no Memory to unlearn"
                 style="font-size:9px;color:#e8a860;padding:0 1px;line-height:1">◆</span>`
@@ -7871,35 +8295,18 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
               title="Unlearn ${esc(skillInstanceName(seated))}"
               style="--unlearn-size:${BUILD_PANEL_CFG.unlearnSize}px">✕</button>`}
         </div>
-        <div style="display:flex;align-items:center;gap:4px">
-          <span class="ability-icon-holder" style="flex:0 0 auto;display:flex;align-items:center;justify-content:center;
-            width:15px;height:15px;border-radius:2px;background:${sd.color};opacity:0.9;
-            color:#0a0a0e;font-weight:bold;font-size:7px;font-family:Verdana">${skillIconSvg(sd,15)}</span>
-          <span style="min-width:0">
-            ${this.skillTreeLinkHtml(seated, esc(skillInstanceName(seated)), 'rack-skill-name')}
-            <span style="display:block;font-size:8px;color:#8a8678">Lv ${seated.level}</span>
+        <div class="arts-rack-body">
+          <span class="ability-icon-holder arts-rack-icon">${skillIconSvg(sd, 18)}</span>
+          <span style="min-width:0;flex:1 1 auto">
+            <span class="rack-skill-name">${esc(skillInstanceName(seated))}</span>
+            <span class="rack-skill-sub"><span>Lv ${seated.level}</span>${rackPips}</span>
           </span>
         </div>
       </div>`;
     });
-    // LEARNED = SEATED (M1): the holding strip's chips retired — the strip
-    // itself survives as the UNLEARN drop (a seated skill dropped here
-    // returns to the pack as its Memory item; the engine refuses a full bag).
-    const rackHtml = `
-      <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:5px">${seatTiles.join('')}</div>
-      <div data-drop="rackFree" style="margin:5px 0 8px;padding:3px 5px;border:1px dashed #35304a;
-        border-radius:5px;font-size:10px;color:#8a8678;min-height:36px;display:flex;align-items:center;justify-content:center;text-align:center">
-        ${m.knownSkills.size
-          ? `<span>Drag seats to reorder · drop here or press ✕ to unlearn</span>`
-          : `<span style="color:#5a5668">the eight seats above are your whole hand — drag an Art Memory from your pack onto one to learn it</span>`}
-      </div>`;
-    // THE FIELD DISCIPLINE, spoken at the button (the engine gate's words):
-    // unsocket shares one verdict; unlearn adds its per-skill clock below.
+    const rackHtml = `<div class="arts-rack-grid">${seatTiles.join('')}</div>`;
     const unsocketWhy = world.swapRefusal(seat, 'unsocket');
     const socketWhy = world.swapRefusal(seat, 'socket');
-    // The book lists what the seat WIELDS: the learned residence plus the
-    // GRANTED lane (THE LEGEND FABRIC) — a granted row sockets and picks
-    // its tree like any other, but carries no level-up and no unlearn.
     const barOrder = new Map(bar.flatMap((inst, slot) => inst ? [[inst.def.id, slot] as const] : []));
     const wornBySkill = new Map<string, typeof wornRows>();
     for (const r of wornRows) {
@@ -7908,17 +8315,16 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       if (!arr) { arr = []; wornBySkill.set(r.skillId, arr); }
       arr.push(r);
     }
-    const rows = [...m.knownSkills.values(), ...(seat.grantedInsts?.values() ?? [])]
-      .sort((a, b) => (barOrder.get(a.def.id) ?? bar.length) - (barOrder.get(b.def.id) ?? bar.length))
-      .map(inst => {
+    const wielded = [...m.knownSkills.values(), ...(seat.grantedInsts?.values() ?? [])]
+      .sort((a, b) => (barOrder.get(a.def.id) ?? bar.length) - (barOrder.get(b.def.id) ?? bar.length));
+    const expandedSet = this.artsExpandedForSeat(seat, wielded, bar);
+    const flashId = this.artsFlashSkillId;
+    const chevronDown = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+    const chevronUp = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+    const rows = wielded.map(inst => {
       const def = inst.def;
       const maxLv = skillMaxLevel(def);
-      // Mark gems that BOARD THE CREW (forwarded into the minions' own
-      // skills) so the lane is legible — independent of whether the gem
-      // also serves the summon lane. crewSkillsServed composes granted
-      // tags, so Tectonic Echoes riding Faultfinder is marked truthfully.
-      // With the crew door CLOSED (CREW_CFG 'gated', no Resonance riding)
-      // a would-board gem shows DORMANT: socketed, but no effect, no cost.
+      const isExpanded = expandedSet.has(def.id);
       let crew: ReturnType<typeof world.summonCrewSkills> | undefined;
       const getCrew = () => crew ??= world.summonCrewSkills(inst);
       const doorOpen = crewBoardingOpen(inst);
@@ -7930,29 +8336,69 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         : doorOpen
           ? ' — boards the crew: forwarded to the minions’ own arts; its costs bill your cast.'
           : ' — DORMANT: would board the crew, but the door is closed. Inscribe Resonance to open it (no effect, no cost until then).';
+      const seatIdx = barOrder.get(def.id) ?? -1;
+      const keyPill = seatIdx >= 0
+        ? `<span class="arts-key-pill" data-drag="rackSeat:${seatIdx}"
+            title="Seated on ${labels[seatIdx]} — drag onto a rack seat above to reorder">${labels[seatIdx]}</span>`
+        : `<span class="arts-key-pill is-unseated"
+            title="Learned but not on the bar — drag onto a rack seat above">—</span>`;
+      const dispName = esc(skillInstanceName(inst));
+      const eff = effectiveSkillLevel(inst);
+      const toggleBtn = `<button type="button" class="arts-chevron-btn" data-arts-toggle="${def.id}"
+        aria-expanded="${isExpanded}" title="${isExpanded ? 'Collapse' : 'Expand'} ${dispName}">${isExpanded ? chevronUp : chevronDown}</button>`;
+      const flashCls = flashId === def.id ? ' is-flash' : '';
+
+      if (!isExpanded) {
+        const miniSockets = inst.sockets.map((s, i) => s
+          ? `<span class="gem-chip arts-mini-sup" style="--sup-col:${esc(s.def.color)};border-color:${esc(s.def.color)}"
+              data-drag="sockGem:${def.id}:${i}" data-drop="gemSlot:${def.id}:${i}"
+              data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /, ''))}">
+              ${skillIconSvg(supportIconFace(s.def), 20)}</span>`
+          : `<span class="gem-chip empty support-slot arts-mini-empty" data-drop="gemSlot:${def.id}:${i}" aria-label="Empty inscription slot"
+              title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
+              <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`
+        ).join('');
+        return `
+          <div class="skill-entry arts-card is-collapsed${flashCls}" data-tip="skill" data-skill-id="${def.id}" data-drop="gemSock:${def.id}" style="--art-col:${esc(def.color)}">
+            <span class="arts-spine-inlay" aria-hidden="true"></span>
+            ${toggleBtn}
+            <div class="arts-collapsed-row" data-arts-row-expand="${def.id}">
+              ${keyPill}
+              <span class="ability-icon-holder arts-art-icon" style="width:26px;height:26px">${skillIconSvg(def, 26)}</span>
+              <div class="arts-collapsed-mid">
+                <div class="arts-collapsed-line1">
+                  <div class="name arts-collapsed-name">
+                    <span class="arts-name-ellipsis">${this.skillTreeLinkHtml(inst, dispName)}</span>
+                    <span class="arts-name-glider" aria-hidden="true">${dispName}</span>
+                  </div>
+                  <span class="arts-lv-inline">Lv ${inst.level}${eff > inst.level ? ` <span style="color:#8ad0ff">(+${eff - inst.level})</span>` : ''}</span>
+                  ${this.rarityTagHtml(inst)}
+                </div>
+                <div class="tags">${instanceBaseTags(inst).join(' · ')}</div>
+              </div>
+              <div class="sockets arts-collapsed-sockets">${miniSockets}</div>
+            </div>
+          </div>`;
+      }
+
       const sockets = inst.sockets.map((s, i) => s ? `
-        <span class="gem-chip" style="border-color:${s.def.color}"
-          data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /,''))}">
-          ${skillIconSvg(supportIconFace(s.def),22)} ${s.def.name}${crewMark(s)} <b>L${s.level}</b>
-          <button data-gemlvl="${def.id}:${i}"
+        <span class="gem-chip arts-sup-capsule" style="--sup-col:${esc(s.def.color)};border-color:${esc(s.def.color)}"
+          data-drag="sockGem:${def.id}:${i}" data-drop="gemSlot:${def.id}:${i}"
+          data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /, ''))}">
+          <span class="arts-sup-icon">${skillIconSvg(supportIconFace(s.def), 21)}</span>
+          <span class="arts-sup-label">${esc(s.def.name)}${crewMark(s)} <b>L${s.level}</b></span>
+          <span class="arts-sup-actions"><button data-gemlvl="${def.id}:${i}"
             ${!this.getWorld().canAffordAbilityEssence(seat, supportLevelAbilityCost(s.level + 1)) || s.level >= supportMaxLevel(s.def) ? 'disabled' : ''}
             title="Level up for ${supportLevelAbilityCost(s.level + 1).count}× ${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).label}">+${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).glyph}</button>
-          <button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${unsocketWhy}"` : ''}>✕</button>
-        </span>` : `<span class="gem-chip empty support-slot" aria-label="Empty inscription slot"
+          <button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${esc(unsocketWhy)}"` : `title="Remove ${esc(s.def.name)} to bag"`}>✕</button></span>
+        </span>` : `<span class="gem-chip empty support-slot arts-sup-empty" data-drop="gemSlot:${def.id}:${i}" aria-label="Empty inscription slot"
           title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2 22 12 12 22 2 12Z M12 6 18 12 12 18 6 12Z M12 2V6 M22 12H18 M12 22V18 M2 12H6"
-              fill="none" stroke="currentColor" stroke-width="1"/>
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2 22 12 12 22 2 12Z M12 6.5 17.5 12 12 17.5 6.5 12Z"
+              fill="none" stroke="currentColor" stroke-width="1.35"/>
           </svg></span>`).join('');
-      const eff = effectiveSkillLevel(inst);
       const nextThresh = def.thresholds?.find(t => eff < t.level);
       const reached = def.thresholds?.filter(t => eff >= t.level) ?? [];
-      // THE GRIMOIRE (delivery.grimoire): the attuned-form chip — READ-ONLY
-      // here. Binding lives at the Tracker's OPEN BOOK now (drag a mastered
-      // page onto this skill's slot in the grimoire strip): the field
-      // commits you to the form you carried out, and the walk back to town
-      // is the price of a swap. The chip keeps the build pane honest about
-      // what this copy summons; the engine gate is World.attuneSpectre's.
       let grimoire = '';
       if (def.delivery.type === 'summon' && def.delivery.grimoire) {
         const form = inst.attunedForm ? MONSTERS[inst.attunedForm] : undefined;
@@ -7960,15 +8406,10 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
           ? `<span class="gem-chip" style="border-color:#a8d8a0" title="This copy summons ${form.name} outright, no corpse read. Rebind or release at the Tracker's book.">
               ${this.monsterPortraitHtml(form, false, VIS_CFG.portrait.seats.spectreChip)} ${form.name}</span>`
           : `<span style="color:#8a8678">unattuned: reads corpses</span>`;
-        grimoire = `<div style="margin-top:3px;font-size:10px">
+        grimoire = `<div style="margin-top:2px;font-size:10px">
           <span style="color:#a8d8a0">Grimoire:</span> ${chip}
           <span style="color:#6a6478">— binds at the Tracker's book</span></div>`;
       }
-      // THE MIMIC REPERTOIRE (SkillDef.mimic — engine/mimic.ts): every
-      // captured art as a chip wearing its SOURCE monster's face (the
-      // grimoire-chip idiom); click takes that form (host-authoritative
-      // via the mimicSelect intent). An empty row is the fabric working —
-      // the bank is combat-transient and fills through the capture gates.
       let mimicRow = '';
       if (def.mimic) {
         const sel = p.mimicSel;
@@ -7980,15 +8421,13 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
             title="${art.name}, learned from the ${src.name}. Click to take this form (shift-press the slot cycles).">
             ${this.monsterPortraitHtml(src, false, VIS_CFG.portrait.seats.spectreChip)} ${art.name}${e.sid === sel ? ' ◈' : ''}</button>`;
         }).join('');
-        mimicRow = `<div style="margin-top:3px;font-size:10px">
+        mimicRow = `<div style="margin-top:2px;font-size:10px">
           <span style="color:#c8a0e8">Repertoire:</span>
           ${chips || `<span style="color:#8a8678">no arts captured: take a studied kind's blow</span>`}
         </div>`;
       }
-      // Tree surfaces share one navigation verb; the whole summary is the
-      // handle, while its level-band ticks retain their individual tooltips.
       let modeRow = empowermentRank(inst) && !hasEmpowermentPassive(def)
-        ? this.empowermentBudgetHtml(inst) + '<span style="color:#8a8678"> · banked until this art has a passive slot</span>' : '';
+        ? `<div style="font-size:10px">${this.empowermentBudgetHtml(inst)}<span style="color:#8a8678"> · banked until this art has a passive slot</span></div>` : '';
       if (def.tree && !world.memorySecondaryRefusal(def.id)) {
         const tree = def.tree;
         const open = inst.level >= tree.level;
@@ -8003,22 +8442,18 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         modeRow = this.skillTreeLinkHtml(inst, `
             <span>Tree:</span>
             ${committed ? `<span style="color:${def.color}">${committed.name}</span>` : open ? '<span style="color:#8a8678">unchosen</span>' : ''}
-            ${this.treeLevelBarHtml(inst)}<span style="color:#8a8678">${spent.length}/${budget} pt${budget === 1 ? '' : 's'}</span> ${pip}${this.empowermentBudgetHtml(inst)}
+            <span style="margin-left:auto;color:#8a8678">${spent.length}/${budget} pt${budget === 1 ? '' : 's'} ${pip}</span>
+            ${this.treeLevelBarHtml(inst)}${this.empowermentBudgetHtml(inst)}
           `, `tree-summary${free > 0 ? ' tree-summary-ready' : ''}${firstOpenGlow ? ' tut-glow' : ''}`);
       }
-      // Grafts riding THIS skill (chips mirror sockets; ✕ unbinds) + the
-      // landing button while a lifted graft is looking for its carrier.
-      // WORN grafts join the row: live ones name their gear seat in the
-      // tooltip (no ✕ — the bar and the wardrobe are the unbind); dormant
-      // ones render greyed WITH THEIR REASON, in the injection's own words.
       const wornHere = wornBySkill.get(def.id) ?? [];
       const graftRow = (inst.grafts?.length || wornHere.some(r => r.state !== 'live') || this.liftedGraftKey) ? `
         <div class="grafts" style="margin-top:2px">
           ${(inst.grafts ?? []).map(g => {
             const src = graftSources.find(s => m.grafts[s.key] === def.id && SUPPORTS[s.graft.support] === g.def);
             const worn = src ? undefined : wornHere.find(r => r.state === 'live' && r.def === g.def);
-            return `<span class="gem-chip graft-chip" style="border-color:${g.def.color ?? '#b8a2e8'}"
-              title="${g.def.description} — grafted by ${src ? src.name : worn ? `your worn gear (Art Slot ${worn.slot + 1})` : 'a passive power'}; no inscription slot spent.">
+            return `<span class="gem-chip graft-chip ${src && this.liftedGraftKey === src.key ? 'lifted' : ''}"${src ? ` data-graft-lift="${src.key}" data-drag="graftChip:${src.key}"` : ''} style="border-color:${g.def.color ?? '#b8a2e8'}"
+              title="${g.def.description} — grafted by ${src ? `${src.name} (drag onto another art or click to rebind)` : worn ? `your worn gear (Art Slot ${worn.slot + 1})` : 'a passive power'}; no inscription slot spent.">
               ✦ ${g.def.name} <b>L${g.level}</b>${src ? `<button data-graft-unbind="${src.key}">✕</button>` : ''}</span>`;
           }).join('')}
           ${wornHere.filter(r => r.state !== 'live').map(r => `<span class="gem-chip graft-chip" style="border-color:#4a4458;opacity:0.62"
@@ -8029,63 +8464,317 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
             ✦ ${r.def.name} <b>L${r.level}</b> — dormant</span>`).join('')}
           ${this.liftedGraftKey ? `<button class="graft-land" data-graft-bind="${def.id}">⊕ graft here</button>` : ''}
         </div>` : '';
-      // The seat tag: WHERE this skill sits on the bar (its live bind
-      // label), or its unseated state — the association the retired
-      // per-row slot-key strip carried (the rack above is the binder now).
-      const seatIdx = barOrder.get(def.id) ?? -1;
-      const rackSeatTag = seatIdx >= 0
-        ? `<span style="font-size:9px;padding:1px 6px;border-radius:7px;background:#4a3c14;color:var(--gold);margin-left:4px"
-            title="Seated on the bar — press ${labels[seatIdx]}">⌖ ${labels[seatIdx]}</span>`
-        : `<span style="font-size:9px;color:#6a6478;margin-left:4px"
-            title="Learned but not on the bar — drag it from the strip onto a rack seat above">unseated</span>`;
+
       return `
-        <div class="skill-entry" data-tip="skill" data-skill-id="${def.id}" data-drop="gemSock:${def.id}" style="border-left:3px solid ${def.color}">
-          <div class="name">${this.skillTreeLinkHtml(inst, esc(skillInstanceName(inst)))} <span style="color:#ffd700">Lv ${inst.level}${eff > inst.level ? ` <span style="color:#8ad0ff">(+${eff - inst.level} → ${eff})</span>` : inst.level >= maxLv ? ' (max)' : ''}</span>
-            ${reached.map(t => `<span style="font-size:9px;padding:1px 6px;border-radius:7px;background:#2a2438;color:#c8a8ff;margin-left:4px"
-              data-tip="skill-threshold" data-skill-id="${def.id}" data-threshold="${t.level}">${esc(t.label)}</span>`).join('')}
-            ${nextThresh ? `<span style="font-size:9px;color:#8a8498;margin-left:4px"
-              data-tip="skill-threshold" data-skill-id="${def.id}" data-threshold="${nextThresh.level}">Next at Lv ${nextThresh.level}: ${esc(nextThresh.label)}</span>` : ''}
-            ${this.rarityTagHtml(inst)}${rackSeatTag}
-            ${replenishingDelivery(inst) ? `<span style="color:#8a8678;font-weight:normal;font-size:10px">${replenishingDelivery(inst)?.replenish?.toggle ? (inst.replenishmentPaused ? 'Toggle · paused' : 'Toggle · replenishing') : 'Passive · replenishes while seated'}</span>` : ''}
+        <div class="skill-entry arts-card is-expanded${flashCls}" data-tip="skill" data-skill-id="${def.id}" data-drop="gemSock:${def.id}" style="--art-col:${esc(def.color)}">
+          <span class="arts-spine-inlay" aria-hidden="true"></span>
+          ${toggleBtn}
+          <div class="arts-expanded-grid">
+            <div class="arts-col-main">
+              <div class="arts-expanded-head">
+                ${keyPill}
+                <span class="ability-icon-holder arts-art-icon" style="width:36px;height:36px">${skillIconSvg(def, 36)}</span>
+                <div class="arts-expanded-meta">
+                  <div class="name arts-expanded-name">${this.skillTreeLinkHtml(inst, dispName)}</div>
+                  <div class="arts-expanded-sub">
+                    <span style="color:#ffd700;font-weight:600">Lv ${inst.level}${eff > inst.level ? ` <span style="color:#8ad0ff">(+${eff - inst.level} → ${eff})</span>` : inst.level >= maxLv ? ' (max)' : ''}</span>
+                    ${this.rarityTagHtml(inst)}
+                    ${reached.map(t => `<span style="font-size:9px;padding:1px 5px;border-radius:7px;background:#2a2438;color:#c8a8ff"
+                      data-tip="skill-threshold" data-skill-id="${def.id}" data-threshold="${t.level}">${esc(t.label)}</span>`).join('')}
+                    ${nextThresh ? `<span style="font-size:9px;color:#8a8498"
+                      data-tip="skill-threshold" data-skill-id="${def.id}" data-threshold="${nextThresh.level}">Next Lv ${nextThresh.level}: ${esc(nextThresh.label)}</span>` : ''}
+                    ${replenishingDelivery(inst) ? `<span style="color:#8a8678;font-size:10px">${replenishingDelivery(inst)?.replenish?.toggle ? (inst.replenishmentPaused ? 'Toggle · paused' : 'Toggle · replenishing') : 'Passive · replenishes while seated'}</span>` : ''}
+                  </div>
+                  <div class="tags">${instanceBaseTags(inst).join(' · ')}</div>
+                </div>
+              </div>
+              <div class="arts-power-bar">
+                <span class="arts-metric">${this.artHeadlineMetricHtml(p, inst)}</span>
+                <div class="bind-btns">
+                  ${inst.grantedBy
+                    ? `<span style="font-size:10px;color:#e8a860" title="Its level is the gear's to give; there is no Memory to unlearn — take the piece off instead.">◆ granted by ${esc(inst.grantedBy)}</span>`
+                    : this.abilityLevelBtn(`data-levelup="${def.id}"`, inst.level, inst.level >= maxLv)}
+                </div>
+              </div>
+              ${modeRow}
+              ${graftRow}
+              ${grimoire}
+              ${mimicRow}
+            </div>
+            <div class="arts-col-ins">
+              <div class="arts-ins-header">Inscriptions</div>
+              <div class="sockets arts-conduit-wrap">
+                ${inst.sockets.length > 1 ? '<span class="arts-conduit-line" aria-hidden="true"></span>' : ''}
+                ${sockets}
+              </div>
+            </div>
           </div>
-          <div class="tags">${instanceBaseTags(inst).join(' · ')}</div>
-          <div class="bind-btns">
-            ${inst.grantedBy
-              ? `<span style="font-size:10px;color:#e8a860" title="Its level is the gear's to give; there is no Memory to unlearn — take the piece off instead.">◆ granted by ${esc(inst.grantedBy)}</span>`
-              : this.abilityLevelBtn(`data-levelup="${def.id}"`, inst.level, inst.level >= maxLv)}
-          </div>
-          <div class="sockets">${sockets}</div>
-          ${graftRow}
-          ${grimoire}
-          ${mimicRow}
-          ${modeRow}
         </div>`;
     }).join('');
+    const storedHtml = storedSupportsHtml(m.items, unsocketWhy);
     return `<div class="build-rack">${rackHtml}</div><div class="build-scroll">${socketWhy
-      ? `<div data-socket-readiness data-socket-refusal role="status" style="color:#e4b58b;font-size:11px;line-height:1.5;padding:8px">Inscription changes unavailable: ${esc(socketWhy)}.</div>` : `<div data-socket-readiness role="status" ${this.getSettings().supportReadyHint ? '' : 'hidden'} style="color:#a9bc9d;font-size:11px;line-height:1.5;padding:8px">${esc(swapReadinessText({ reason: null }, !world.clientActionHook, this.getSettings().supportReadyHint))}</div>`}${graftBank}${storedSupportsHtml(m.items, unsocketWhy)}${rows
-      || '<div style="color:#8a8678;font-size:11px">Nothing seated. Art Memories drop from monsters — press one from your pack into an empty seat above.</div>'}</div>`;
+      ? `<div data-socket-readiness data-socket-refusal role="status" style="color:#e4b58b;font-size:11px;line-height:1.5;padding:8px">Inscription changes unavailable: ${esc(socketWhy)}.</div>` : `<div data-socket-readiness role="status" ${this.getSettings().supportReadyHint ? '' : 'hidden'} style="color:#a9bc9d;font-size:11px;line-height:1.5;padding:8px">${esc(swapReadinessText({ reason: null }, !world.clientActionHook, this.getSettings().supportReadyHint))}</div>`}${graftBank}${storedHtml}${rows
+      || '<div style="color:#8a8678;font-size:11px;padding:6px 2px">Nothing seated. Drag an Art Memory from your pack onto one of the eight seats above to learn it.</div>'}</div>`;
+  }
+
+  private artsExpandedForSeat(seat: Seat, wielded: readonly SkillInstance[], bar: readonly (SkillInstance | null)[]): Set<string> {
+    const m = seat.meta;
+    let st = this.artsStateByMeta.get(m);
+    const ids = wielded.map(i => i.def.id);
+    const idSet = new Set(ids);
+    const seedDefaults = (expanded: Set<string>): void => {
+      if (ids.length <= 3) {
+        for (const id of ids) expanded.add(id);
+      } else {
+        for (const slot of [0, 1]) {
+          const s = bar[slot];
+          if (s) expanded.add(s.def.id);
+        }
+        for (const id of ids) {
+          if (expanded.size >= 2) break;
+          expanded.add(id);
+        }
+      }
+    };
+    if (!st) {
+      const expanded = new Set<string>();
+      seedDefaults(expanded);
+      st = { expanded, seen: new Set(ids) };
+      this.artsStateByMeta.set(m, st);
+      return st.expanded;
+    }
+    const prevSeenCount = st.seen.size;
+    for (const id of [...st.expanded]) if (!idSet.has(id)) st.expanded.delete(id);
+    for (const id of [...st.seen]) if (!idSet.has(id)) st.seen.delete(id);
+    const newlyAdded = ids.filter(id => !st!.seen.has(id));
+    for (const id of newlyAdded) st.seen.add(id);
+    if (newlyAdded.length === 1 && prevSeenCount > 0) {
+      st.expanded.add(newlyAdded[0]);
+    } else if (newlyAdded.length > 1 && st.expanded.size === 0) {
+      seedDefaults(st.expanded);
+    }
+    return st.expanded;
+  }
+
+  private artHeadlineMetricHtml(hero: Actor, inst: SkillInstance): string {
+    const preview = previewSkill(hero, inst);
+    if (preview.estimatedHitDps !== undefined) {
+      return `Est. hit DPS <strong>≈ ${esc(formatPreviewMetric(preview.estimatedHitDps))}</strong>`;
+    }
+    const rows = preview.rows;
+    const priority = ['minionCap', 'guardArtAbsorb', 'guardArtCapacity', 'guardSurge_protection', 'absorb', 'invocation_release', 'replenish', 'trigger'];
+    const feature = priority.map(k => rows.find(r => r.key === k)).find(Boolean)
+      ?? rows.find(r => r.key.startsWith('buff_'))
+      ?? rows.find(r => r.key === 'damage');
+    if (feature && !/\d+\s*mana\b|\d+(?:\.\d+)?s\s*cd\b/i.test(feature.value)) {
+      return `${esc(feature.label)} <strong>${esc(feature.value)}</strong>`;
+    }
+    return `Effective level <strong>Lv ${effectiveSkillLevel(inst)}</strong>`;
+  }
+
+  private toggleArtCard(skillId: string): void {
+    const seat = this.panelSeat(this.inventory);
+    const m = seat.meta;
+    const st = this.artsStateByMeta.get(m);
+    if (!st) return;
+    const scrollEl = this.buildPanel.querySelector<HTMLElement>('.build-scroll');
+    const cardBefore = this.buildPanel.querySelector<HTMLElement>(`.arts-card[data-skill-id="${CSS.escape(skillId)}"]`);
+    const offsetBefore = scrollEl && cardBefore
+      ? cardBefore.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top
+      : null;
+    if (st.expanded.has(skillId)) st.expanded.delete(skillId);
+    else st.expanded.add(skillId);
+    this.refreshInventory();
+    if (offsetBefore !== null) {
+      const nextScroll = this.buildPanel.querySelector<HTMLElement>('.build-scroll');
+      const cardAfter = this.buildPanel.querySelector<HTMLElement>(`.arts-card[data-skill-id="${CSS.escape(skillId)}"]`);
+      if (nextScroll && cardAfter) {
+        const offsetAfter = cardAfter.getBoundingClientRect().top - nextScroll.getBoundingClientRect().top;
+        nextScroll.scrollTop += (offsetAfter - offsetBefore);
+      }
+    }
+  }
+
+  private syncArtsMarquees(container: HTMLElement): void {
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const slot of container.querySelectorAll<HTMLElement>('.arts-collapsed-name')) {
+      const glider = slot.querySelector<HTMLElement>('.arts-name-glider');
+      if (!glider || reduced) {
+        slot.classList.remove('is-gliding');
+        continue;
+      }
+      const over = glider.scrollWidth - slot.clientWidth;
+      if (over > 2) {
+        const shift = Math.ceil(over + 8);
+        const dur = Math.max(4.5, shift / 24 + 2.4).toFixed(2);
+        slot.style.setProperty('--marquee-shift', `-${shift}px`);
+        slot.style.setProperty('--marquee-dur', `${dur}s`);
+        slot.classList.add('is-gliding');
+      } else {
+        slot.classList.remove('is-gliding');
+        slot.style.removeProperty('--marquee-shift');
+        slot.style.removeProperty('--marquee-dur');
+      }
+    }
+  }
+
+  private syncArtsSupportMask(): void {
+    const panel = this.buildPanel;
+    if (!this.skillsOpen || panel.classList.contains('hidden')) {
+      panel.removeAttribute('data-sup-mask');
+      return;
+    }
+    const w = this.getWorld();
+    const seat = this.panelSeat(this.inventory);
+    const m = seat.meta;
+    const carried = dndCarried();
+    let testFit: ((inst: SkillInstance) => boolean) | null = null;
+    let maskColor = '';
+
+    if (carried) {
+      if (carried.kind === 'gearItem') {
+        const item = m.items.find(i => i.uid === Number(carried.arg));
+        const sup = item?.gem?.kind === 'support' ? SUPPORTS[item.gem.supportId] : undefined;
+        if (item && sup) {
+          maskColor = sup.color;
+          testFit = inst => inst.sockets.some((_, idx) => w.canSocketSupportAt(item.uid, inst.def.id, idx, seat));
+        }
+      } else if (carried.kind === 'sockGem') {
+        const idx = carried.arg.lastIndexOf(':');
+        const fromSkill = idx > 0 ? carried.arg.slice(0, idx) : '';
+        const fromSock = idx > 0 ? Number(carried.arg.slice(idx + 1)) : -1;
+        const srcInst = m.knownSkills.get(fromSkill) ?? seat.grantedInsts?.get(fromSkill);
+        const gem = srcInst?.sockets[fromSock];
+        if (gem) {
+          maskColor = gem.def.color;
+          testFit = inst => fromSkill === inst.def.id
+            || inst.sockets.some((_, sIdx) => w.canMoveSocketSupport(fromSkill, fromSock, inst.def.id, sIdx, seat));
+        }
+      } else if (carried.kind === 'bagSockGem') {
+        const [uid, bagSock] = carried.arg.split(':').map(Number);
+        const item = m.items.find(i => i.uid === uid);
+        const gem = item && bagSkillSupport(item, bagSock);
+        if (gem) {
+          maskColor = gem.def.color;
+          testFit = inst => inst.sockets.some((_, sIdx) => w.canTransferBagSupport(uid, bagSock, inst.def.id, sIdx, seat));
+        }
+      } else if (carried.kind === 'graftChip') {
+        const src = graftSourcesOf(m.allocated, m.choices, PASSIVE_NODES).find(s => s.key === carried.arg);
+        const sup = src ? SUPPORTS[src.graft.support] : undefined;
+        if (sup) {
+          maskColor = sup.color ?? '#b8a2e8';
+          testFit = inst => m.knownSkills.has(inst.def.id) && m.grafts[carried.arg] !== inst.def.id;
+        }
+      }
+    } else if (this.hoveredBagSupportUid !== null) {
+      const item = m.items.find(i => i.uid === this.hoveredBagSupportUid);
+      const sup = item?.gem?.kind === 'support' ? SUPPORTS[item.gem.supportId] : undefined;
+      if (item && sup) {
+        maskColor = sup.color;
+        testFit = inst => inst.sockets.some((_, idx) => w.canSocketSupportAt(item.uid, inst.def.id, idx, seat));
+      }
+    }
+
+    if (!testFit) {
+      panel.removeAttribute('data-sup-mask');
+      panel.style.removeProperty('--sup-mask-col');
+      for (const el of panel.querySelectorAll('.is-sup-masked, .is-sup-fit')) {
+        el.classList.remove('is-sup-masked', 'is-sup-fit');
+      }
+      return;
+    }
+
+    panel.setAttribute('data-sup-mask', '1');
+    panel.style.setProperty('--sup-mask-col', maskColor);
+    const fitsById = new Map<string, boolean>();
+    for (const inst of [...m.knownSkills.values(), ...(seat.grantedInsts?.values() ?? [])]) {
+      fitsById.set(inst.def.id, testFit(inst));
+    }
+    for (const el of panel.querySelectorAll<HTMLElement>('.arts-rack-seat[data-skill-id], .arts-card[data-skill-id]')) {
+      const fits = !!fitsById.get(el.dataset.skillId!);
+      el.classList.toggle('is-sup-fit', fits);
+      el.classList.toggle('is-sup-masked', !fits);
+    }
+  }
+
+  private installArtsMaskListeners(): void {
+    document.addEventListener('dndstart', () => this.syncArtsSupportMask());
+    document.addEventListener('dndend', () => this.syncArtsSupportMask());
+    this.inventory.addEventListener('mouseover', (e) => {
+      if (dndCarried()) return;
+      const tile = (e.target as Element | null)?.closest<HTMLElement>('.bag-item-tile[data-item-uid]');
+      const uid = tile ? Number(tile.dataset.itemUid) : null;
+      const m = this.panelSeat(this.inventory).meta;
+      const item = uid !== null ? m.items.find(i => i.uid === uid) : undefined;
+      const next = item?.gem?.kind === 'support' ? item.uid : null;
+      if (next !== this.hoveredBagSupportUid) {
+        this.hoveredBagSupportUid = next;
+        this.syncArtsSupportMask();
+      }
+    });
+    this.inventory.addEventListener('mouseleave', () => {
+      if (this.hoveredBagSupportUid !== null) {
+        this.hoveredBagSupportUid = null;
+        this.syncArtsSupportMask();
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (this.skillsOpen) this.syncArtsMarquees(this.buildPanel);
+    });
   }
 
   /** Wire the learned-list buttons in whichever container rendered it. */
   private wireLearnedList(container: HTMLElement, refresh: () => void): void {
     const world = this.getWorld();
     const q = <T extends HTMLElement>(sel: string): T[] => [...container.querySelectorAll<T>(sel)];
-    // Every button routes the mutation through world.requestMeta — on the host /
-    // single-player it applies immediately to the local seat; on a render-shell
-    // CLIENT it ships the intent to the host (which mutates OUR seat + replicates
-    // back). The UI reconciles on the next snapshot either way.
-    // THE RACK's unseat ✕ (seat → holding strip; the learned state keeps).
-    // Binding and reorder belong to the drag fabric (installRackDnd) —
-    // this is the one click verb a seat carries, UNGATED like every seat
-    // choice; the fabric's inner-control courtesy keeps its press from
-    // ever reading as a lift.
-    // LEARNED = SEATED (M1): the seat's ✕ UNLEARNS — the skill returns to
-    // the pack as its Memory item (the engine refuses a full bag honestly).
-    q<HTMLButtonElement>('button[data-rackunbind]').forEach(btn => btn.addEventListener('click', () => {
+    // Top-rack explicit ✕ unlearn button:
+    q<HTMLButtonElement>('button[data-rackunbind]').forEach(btn => btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const hero = this.getWorld().seatHero(this.panelSeat(this.inventory));
       const inst = hero.skills[Number(btn.dataset.rackunbind)];
       if (inst) world.requestMeta({ t: 'unlearn', skillId: inst.def.id });
       refresh();
+    }));
+    // Top-rack left-click -> navigate to & expand that Art card; right-click -> unlearn!
+    q<HTMLElement>('.arts-rack-seat[data-rack-jump]').forEach(seatEl => {
+      seatEl.addEventListener('click', (e) => {
+        if (dndCarried() || (e.target as Element | null)?.closest('button')) return;
+        const skillId = seatEl.dataset.rackJump!;
+        const seat = this.panelSeat(this.inventory);
+        const st = this.artsStateByMeta.get(seat.meta);
+        if (st) st.expanded.add(skillId);
+        this.artsFlashSkillId = skillId;
+        refresh();
+        const card = container.querySelector<HTMLElement>(`.arts-card[data-skill-id="${CSS.escape(skillId)}"]`);
+        card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        setTimeout(() => {
+          if (this.artsFlashSkillId === skillId) {
+            this.artsFlashSkillId = null;
+            container.querySelector(`.arts-card[data-skill-id="${CSS.escape(skillId)}"]`)?.classList.remove('is-flash');
+          }
+        }, 680);
+      });
+      seatEl.addEventListener('contextmenu', (e) => {
+        if (dndCarried()) return;
+        const skillId = seatEl.dataset.rackJump!;
+        const seat = this.panelSeat(this.inventory);
+        if (!seat.meta.knownSkills.has(skillId)) return;
+        e.preventDefault();
+        hideTooltip();
+        world.requestMeta({ t: 'unlearn', skillId });
+        refresh();
+      });
+    });
+    // Pinned card collapse/expand chevron [⌄]/[⌃] (preserves exact viewing position):
+    q<HTMLButtonElement>('button[data-arts-toggle]').forEach(btn => btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleArtCard(btn.dataset.artsToggle!);
+    }));
+    // Clicking a collapsed card row (outside inner buttons/links/sockets) expands it cleanly:
+    q<HTMLElement>('[data-arts-row-expand]').forEach(row => row.addEventListener('click', (e) => {
+      if (dndCarried()) return;
+      if ((e.target as Element | null)?.closest('button, [data-drag], [data-tip="socketed-support"], .support-slot')) return;
+      this.toggleArtCard(row.dataset.artsRowExpand!);
     }));
     // Mimic repertoire chips: pick the form this press wears.
     q<HTMLButtonElement>('button[data-mimicsel]').forEach(btn => btn.addEventListener('click', () => {
@@ -8099,8 +8788,6 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       world.requestMeta({ t: 'pickTreeNode', skillId, nodeId });
       refresh();
     }));
-    // (Grimoire attunement wires nowhere here anymore — binding is the
-    // Tracker's book's drag gesture; the chip above is display-only.)
     q<HTMLButtonElement>('button[data-levelup]').forEach(btn => btn.addEventListener('click', () => {
       world.requestMeta({ t: 'levelSkill', skillId: btn.dataset.levelup! }); refresh();
     }));
@@ -8124,10 +8811,8 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       world.requestMeta({ t: 'unsocketBagSkill', uid, socket });
       refresh();
     }));
-    // GRAFTS: lift a bank chip → land it on a skill (click-lift twins, the
-    // drag fabric's gesture family). Unbind is one ✕ through the same intent.
     q<HTMLElement>('[data-graft-lift]').forEach(chip => chip.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('[data-graft-unbind]')) return; // the ✕ wins
+      if ((e.target as HTMLElement).closest('[data-graft-unbind]')) return;
       const key = chip.dataset.graftLift!;
       this.liftedGraftKey = this.liftedGraftKey === key ? null : key;
       refresh();
@@ -8971,6 +9656,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       if (revealFrom) cache.astrolabe?.reveal(revealFrom, syncedBox);
       cache.astrolabe?.sync(ringRot);
       if (astrolabeOpen && !astrolabeWhy) cache.astrolabe?.ink.warm();
+      if (!prewarm) this.artsEngraving.drawPassives(seat);
       return;
     }
 
@@ -9254,6 +9940,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     // ignore '.tree-node' targets, node-drags start only on them.
     this.wireTreeControls();
     if (prewarm) void this.passiveTree.offsetWidth;
+    else if (!DEV.passiveTreeEditor) this.artsEngraving.drawPassives(seat);
     // Let the DEV passive-tree editor re-attach its handlers to the new SVG.
     this.onTreeRender?.();
   }
@@ -10091,6 +10778,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       available: owner => !!this.couchSeatFor(owner).meta.knownSkills.get(skillId)?.def.tree
         && !this.getWorld().memorySecondaryRefusal(skillId),
       enter: (_owner, fresh) => { if (fresh) { pane.zoom = 1; pane.pan = { x: 0, y: 0 }; } },
+      presented: visible => { if (!visible) this.artsEngraving.hideTree(el); },
       refresh: () => { hideTooltip(); this.refreshSkillTree(skillId); } });
     return pane;
   }
@@ -10293,7 +10981,9 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         ${discipline ? esc(discipline) : open ? 'click a lit node to spend a point · scroll to zoom, drag to pan' : `no points yet — the tree opens at level ${tree.level}`}
       </div>`;
 
-    if (!this.setPanelHtml(pane.el, html)) return;
+    const rebuilt = this.setPanelHtml(pane.el, html);
+    if (this.folioDrawn(pane.el)) this.artsEngraving.drawTree(pane.el, seat, inst);
+    if (!rebuilt) return;
     // Clicks: a lit node spends through the ordinary intent; the drawer
     // (when open) re-renders and cascades back into every open pane.
     const stCircles = pane.el.querySelectorAll<SVGCircleElement>('.st-node');
@@ -13109,11 +13799,15 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   // (null = a sealed stage's conclusion, off the board).
   // Exported as a type so the host flow and this screen can never drift.
 
-  /** The run's epitaph + THE APPRAISAL: what the run still carried, read
-   *  tier by tier through the strict mortal exchange, and where it stands
-   *  in the chronicle. One road out — the Reckoning (the Vault as the
-   *  run's closing prompt); its seal is what finally lands on `onDone`
-   *  (the main menu). */
+  /** Remote players resume their existing class pick after inspecting their own fall. */
+  showGuestDeath(recap: DeathRecap, onContinue: () => void): void {
+    this.hideAll();
+    const next = mountDeathEpilogue(this.deathScreen, 'YOU HAVE DIED', fatalEventTitle(recap), 'Choose next character', [{ recap }]);
+    this.deathScreen.classList.remove('hidden');
+    next.onclick = onContinue;
+  }
+
+  /** The party's appraisal leads to the Reckoning and then to onDone. */
   showDeath(reck: RunReckoning, onDone: () => void, revealSec = 0): void {
     this.hideAll();
     const world = this.getWorld();
@@ -13128,10 +13822,16 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       ? acc.roster.find(r => r.charId === world.meta.charId)?.fallen?.fee ?? null
       : null;
     const title = retired ? 'RETIRED FROM THE WAKE' : fell ? 'THE VESSEL FALLS' : 'YOU HAVE DIED';
+    const hereName = world.regionDefAt(world.player.pos).name;
     const deed = retired
-      ? `hangs up the blade at ${world.zone.name}, and joins the mercenary roster (${acc.mercRoster.length} retired)`
-      : `fell in ${reck.zoneName ?? world.zone.name}`;
+      ? `hangs up the blade at ${hereName}, and joins the mercenary roster (${acc.mercRoster.length} retired)`
+      : `fell in ${reck.zoneName ?? hereName}`;
     const who = world.meta.name !== world.meta.classDef.name ? `${esc(world.meta.name)} — ` : '';
+    const heroes = world.seats.filter(s => s === world.localSeat || s.couch);
+    const recaps = world.runEndReason === 'death' || fell ? heroes.flatMap(s => {
+      const recap = s.actor.woundHistory?.recap;
+      return recap ? [{ recap, hero: heroes.length > 1 ? s.meta.name : undefined }] : [];
+    }) : [];
     const rowHtml = (r: { id: EssenceId; count: number; worth: number; value: number }): string => {
       const e = ESSENCES[r.id];
       return `<div class="reck-row"><span style="color:${e.color}">${e.glyph} ${r.count} ${e.label}</span>
@@ -13151,12 +13851,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         : st.of > 1
           ? `<div class="reck-standing">Harvest #${st.byEssence} · Renown #${st.byRenown} — of ${st.of} remembered runs.</div>`
           : `<div class="reck-standing">The chronicle opens: this run is its first entry.</div>`;
-    this.deathScreen.innerHTML = `
-      <h1>${title}</h1>
+    const next = mountDeathEpilogue(this.deathScreen, title, `
       <div>${who}Level ${world.player.level} ${world.meta.classDef.name}
         &nbsp;·&nbsp; ${deed} &nbsp;·&nbsp;
-        ${world.visited.size} zones explored &nbsp;·&nbsp; ${world.kills} kills
-        &nbsp;·&nbsp; Renown ${reck.renown}</div>
+        ${world.visited.size} ${world.visited.size === 1 ? 'zone' : 'zones'} explored &nbsp;·&nbsp; ${world.kills} ${world.kills === 1 ? 'kill' : 'kills'}
+        &nbsp;·&nbsp; Renown&nbsp;${reck.renown}</div>
       ${retired ? `<div style="margin-top:6px;color:#b8a0e0">Some future run will find them at an outpost, sword-arm for hire.</div>` : ''}
       ${fell ? `<div style="margin-top:6px;color:#b8a0e0">The covenant holds what death cannot keep: the vessel waits in Lastlight, fallen${
         fallFee !== null ? `, and <b>${fallFee} ${META_CURRENCY_LABEL}</b> resurrects it` : ''}.
@@ -13169,24 +13868,25 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       </div>
       ${standingLine}
       <div style="margin-top:6px;color:var(--text-dim);font-size:12px">
-        What you assign at the Reckoning is kept forever; what you leave does not cross to the next run.</div>
-      <button id="reckon-btn">${reck.minted > 0 ? `The Reckoning — assign your ${META_CURRENCY_LABEL}` : retired || fell ? 'Onward' : 'Rise Again'}</button>`;
+        What you assign at the Reckoning is kept forever; what you leave does not cross to the next run.</div>`,
+      reck.minted > 0 ? `The Reckoning — assign your ${META_CURRENCY_LABEL}` : retired || fell ? 'Onward' : 'Rise Again', recaps);
     this.deathScreen.classList.remove('hidden');
     // The deathPresentation's epilogue fades in over the dispersing body.
     // Lock the action through the reveal so a held attack cannot skip it.
     this.deathScreen.getAnimations().forEach(a => a.cancel());
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (revealSec > 0) {
-      const button = this.deathScreen.querySelector('button')!;
-      button.disabled = true;
-      const reveal = this.deathScreen.animate([{ opacity: 0 }, { opacity: 1 }],
+      const actions = this.deathScreen.querySelectorAll<HTMLButtonElement>('.death-epilogue .death-actions button');
+      actions.forEach(button => { button.disabled = true; });
+      const reveal = this.deathScreen.animate(reducedMotion.matches ? [] : [{ opacity: 0 }, { opacity: 1 }],
         { duration: revealSec * 1000, easing: 'ease-in-out' });
-      void reveal.finished.then(() => { if (button.isConnected) button.disabled = false; }, () => {});
+      void reveal.finished.then(() => actions.forEach(button => { button.disabled = false; }), () => {});
     }
 
     // A short count-up on the minted total — the appraisal landing. The
     // interval self-heals: it dies the moment its span leaves the DOM.
     const mintEl = document.getElementById('death-mint');
-    if (mintEl && reck.minted > 0) {
+    if (mintEl && reck.minted > 0 && !reducedMotion.matches) {
       const dur = 900;
       const start = performance.now();
       const timer = window.setInterval(() => {
@@ -13205,7 +13905,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       }, 40);
     }
 
-    document.getElementById('reckon-btn')!.addEventListener('click', () => {
+    next.addEventListener('click', () => {
       this.deathScreen.classList.add('hidden');
       // Minted nothing → usually straight home — EXCEPT THE DEATH LESSON
       // (docs/design/bounty-first-writ.md §2, her word 2026-08-31): the
@@ -13622,6 +14322,19 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.saveSettings();
       this.renderOptions(root, onBack);
     });
+    root.querySelector<HTMLElement>('#opt-damagenumbers')?.addEventListener('click', () => {
+      const settings = this.getSettings();
+      settings.floatKinds.dmg = !floatKindOn(settings.floatKinds, 'dmg');
+      this.saveSettings();
+      this.renderOptions(root, onBack);
+    });
+    root.querySelector<HTMLElement>('#opt-damagescope')?.addEventListener('click', () => {
+      const settings = this.getSettings();
+      const idx = DAMAGE_NUMBER_SCOPES.findIndex(m => m.id === settings.damageNumberScope);
+      settings.damageNumberScope = DAMAGE_NUMBER_SCOPES[(idx + 1) % DAMAGE_NUMBER_SCOPES.length].id;
+      this.saveSettings();
+      this.renderOptions(root, onBack);
+    });
     for (const [id, key] of [['opt-damagesum', 'summedDamageText'], ['opt-damagelabels', 'damageEffectLabels'], ['opt-supportready', 'supportReadyHint'], ['opt-castslot', 'castSlotHint'], ['opt-floatavoid', 'floatingTextAvoidance'], ['opt-rewardavoid', 'rewardLabelAvoidance'], ['opt-crowdedmeters', 'crowdedMeters'], ['opt-castname', 'castNameHint'], ['opt-castmovement', 'castMovementHint']] as const) {
       root.querySelector<HTMLElement>('#' + id)?.addEventListener('click', () => {
         const settings = this.getSettings(); settings[key] = !settings[key];
@@ -13750,6 +14463,8 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     // the note line, nothing written) then holds for the overwrite confirm —
     // apply stands the ordinary savers down, awaits every disk write, and
     // restarts into the imported state.
+    const crashHistory = root.querySelector<HTMLElement>('[data-crash-history]');
+    if (crashHistory) showCrashHistory(crashHistory);
     root.querySelector<HTMLElement>('#opt-exportsave')?.addEventListener('click', () => {
       void buildSaveEnvelope().then(env => {
         const name = saveEnvelopeName(env);
@@ -14030,10 +14745,14 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         };
         this.armPadCapture?.(capture);
         const onKey = (e: KeyboardEvent): void => {
-          if (e.key !== 'Escape') return;
+          if (e.key !== 'Escape' && e.key !== 'Delete' && e.key !== 'Backspace') return;
           e.preventDefault();
           e.stopImmediatePropagation();
           this.disarmRebind();
+          if (e.key === 'Delete' || e.key === 'Backspace') {
+            this.getSettings().padBinds[action] = '';
+            this.saveSettings();
+          }
           this.renderOptions(root, onBack);
         };
         this.armedRebind = onKey;
@@ -14051,7 +14770,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
           if (e.key !== 'Escape') {
             const binds = this.getSettings().keybinds;
             const action = btn.dataset.rebind as ActionId;
-            const nk = action === 'focusItemTooltip' && e.key === 'Delete' ? '' : e.key.toLowerCase();
+            const nk = action === 'inspectTooltips' && (e.key === 'Delete' || e.key === 'Backspace') ? '' : e.key.toLowerCase();
             // SWAP-ON-CONFLICT: one key must drive ONE action. justPressed()
             // is consumed by the first checker each frame, so a silent
             // duplicate leaves the second action unreachable (bind the char

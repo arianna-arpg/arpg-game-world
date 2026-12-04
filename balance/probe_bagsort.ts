@@ -346,6 +346,23 @@ for (const mode of BAG_SORT_MODES) for (const dir of ['asc', 'desc'] as const) {
   const sorted = layout(m.items);
   w.sortBag(w.localSeat, 'no_such_mode');
   check('intent: an unknown mode leaves the bag exactly as it was', layout(m.items) === sorted);
+
+  const [ordinary, locked, quest, bound] = m.items;
+  locked.locked = true; quest.questId = 'delivery'; bound.relicKey = 'reserved';
+  const discard = (item: ItemInstance) => w.applyAction(w.localSeat, { t: 'destroyItem', uid: item.uid });
+  const drops = w.drops.length, essence = JSON.stringify(m.essences);
+  discard(ordinary); discard(ordinary);
+  check('destroy removes one bag uid, grants no essence and creates no ground loot',
+    !m.items.includes(ordinary) && m.items.length === n - 1 && drops === w.drops.length && essence === JSON.stringify(m.essences));
+  for (const protectedItem of [locked, quest, bound]) {
+    discard(protectedItem);
+    check('destroy preserves a protected bag item ' + protectedItem.uid,
+      !w.canDestroyBagItem(w.localSeat, protectedItem.uid) && m.items.includes(protectedItem));
+  }
+  const worn = mk(small);
+  m.equipped.test = worn;
+  discard(worn);
+  check('a stale destroy cannot consume equipment', m.equipped.test === worn);
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

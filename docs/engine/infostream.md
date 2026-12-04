@@ -27,14 +27,17 @@ the player in Options → Interface → **Information Stream**.
   the player has hidden (`Settings.floatKinds` over the `registerFloatKind`
   registry). Unkinded text always draws — story beats and teaching lines
   never need enrollment. Debut kinds: `dmg` (hit/tick numbers), `combat`
-  (SHATTER!/AMBUSH!/evade/block/volatile cries), `gains` (orb/essence/charge
-  trickle), `xp` (+N xp at the kill), `drop` (fallen loot naming itself —
-  stands `FLOAT_CFG.dropNameSec` = 3s instead of the 1s tick), `pickup`
+  (SHATTER!/AMBUSH!/evade/block/volatile cries), `gains` (orb and charge
+  trickle), `xp` (+N xp at the kill), `pickup`
   (the overhead entered-your-bags line — **ships OFF**: the pickup feed
-  keeps that ledger without covering the fight).
+  keeps that ledger without covering the fight). Ground loot identity lives on
+  temporary fading ground-item pill labels (`VIS_CFG.drops`) rather than rising
+  `'drop'` floaters, and essence pickups bank solely into the coalesced pickup
+  feed without a duplicate overhead `'gains'` line.
 - **The pickup feed** (the right-flank ledger). Every pickup chokepoint
-  (`updateDrops`, `pickupNearestGear`, `grantEssence`, `grantVestige`)
-  writes a row — "Warcry (Common) x1" — via `notePickup`: repeats inside
+  (`updateDrops`, `pickupNearestGear`, `grantEssence`, `grantAbilityEssence`,
+  `grantVestige`)
+  writes a row — "Warcry (Common) x1", "Rough Memory x2" — via `notePickup`: repeats inside
   `PICKUP_FEED_CFG.coalesceSec` coalesce into the standing row (x2, x3…)
   and refresh its clock; rows cap per seat; each client lists only its OWN
   seat's rows. Anchored down the right side where the inventory opens —
@@ -71,8 +74,7 @@ drain or their say-helper — one line each.
 - Player: `noticeSec`, `noticeAnchor`, `noticeChannels{}`, `floatKinds{}`,
   `pickupFeed`, `pickupFeedSec` (meta/settings.ts — additive, clamped).
 - Fabric: `NOTICE_CFG` (keep/maxKeepSec/rails/holdFrac/anchor default),
-  `PICKUP_FEED_CFG` (keep/coalesceSec/rails/holdFrac),
-  `FLOAT_CFG.dropNameSec`.
+  `PICKUP_FEED_CFG` (keep/coalesceSec/rails/holdFrac).
 - Pixels: `VIS_CFG.infoFeeds` (pads, row heights, fonts, max rows).
 
 ## QA

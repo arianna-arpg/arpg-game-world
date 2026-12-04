@@ -1870,6 +1870,7 @@ export class SeamlessCoordinator {
     compactInPlace(this.world.doodads, d => {
       if (d.regionId !== zoneId || !this.borderDoodads.has(d)) return true;
       if (onlySide && BORDER_DOODAD_SIDE.get(d) !== onlySide) return true;
+      d.gone = true;
       return false;
     });
   }
@@ -1956,7 +1957,11 @@ export class SeamlessCoordinator {
     });
     compactInPlace(this.world.springWells, sw => sw.regionId !== zoneId);
     compactInPlace(this.world.fieldCurios, fc => fc.regionId !== zoneId);
-    compactInPlace(this.world.doodads, d => d.regionId !== zoneId);
+    compactInPlace(this.world.doodads, d => {
+      if (d.regionId !== zoneId) return true;
+      d.gone = true;
+      return false;
+    });
     compactInPlace(this.world.structures, s => s.regionId !== zoneId);
     compactInPlace(this.world.actors, a => {
       if (seatActors.has(a)) return true;
@@ -2020,6 +2025,7 @@ export class SeamlessCoordinator {
     dropOwned(this.world.tracks);
     dropOwned(this.world.trapworks);
     this.world.dropSeamlessPrivateFixtures(obj => this.itemRegion.get(obj) === zoneId);
+    this.world.unmountSeamlessRegionCombatFields(zoneId);
     this.world.unmountSeamlessRegionLite(zoneId);
 
     // Rescue any downed mercenary or player companion still lying in `zoneId` BEFORE its
@@ -2087,6 +2093,7 @@ export class SeamlessCoordinator {
       }
       if (d.hollow && !d.hollow.startsWith(pfx)) d.hollow = pfx + d.hollow;
       if (d.annex && !d.annex.startsWith(pfx)) d.annex = pfx + d.annex;
+      if (d.curioNetId && !d.curioNetId.startsWith(pfx)) d.curioNetId = pfx + d.curioNetId;
     }
 
     for (const st of slice.structures) {
@@ -2187,6 +2194,10 @@ export class SeamlessCoordinator {
       if (fc.smuggler) {
         fc.smuggler.pegPos.x += ox;
         fc.smuggler.pegPos.y += oy;
+      }
+      if (fc.guide) {
+        for (const wp of fc.guide.waypoints) { wp.x += ox; wp.y += oy; }
+        if (fc.guide.targetPos) { fc.guide.targetPos.x += ox; fc.guide.targetPos.y += oy; }
       }
     }
     for (const pc of slice.playerCorpses) { pc.pos.x += ox; pc.pos.y += oy; }

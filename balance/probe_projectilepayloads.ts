@@ -50,6 +50,13 @@ withSeededRandom(4721, () => {
     step();
     checked++;
     const fx = d.explode?.impactFx ?? projectileBurstVoice(def.id) ?? mechanicBurst(`burst_${skillBaseTypeOf(def.baseDamage) ?? 'physical'}`);
+    const returningPayload = !!d.explode && p.returnPhase && w.projectiles.includes(p);
+    if (returningPayload) {
+      assert.equal(w.flashes.filter(f => f.fx === fx).length, 0, def.id + ' must keep its payload at the turnaround');
+      assert.equal(ends().length, 0, def.id + ' is still in flight');
+      for (let frame = 0; frame < 120 && w.projectiles.includes(p); frame++) step();
+      assert(!w.projectiles.includes(p), def.id + ' should reach the hand');
+    }
     const bursts = w.flashes.filter(f => f.fx === fx);
     if (d.explode) {
       explosive++;
@@ -65,6 +72,8 @@ withSeededRandom(4721, () => {
     if (w.projectiles.includes(p)) {
       assert.ok(p.returnPhase, def.id + ' unexpectedly survived expiry');
       assert.equal(ends().length, 0, def.id + ' falsely showed a spent shot');
+    } else if (returningPayload) {
+      assert.equal(ends().length, 0, def.id + ' a caught projectile is not a spent remnant');
     } else if (d.plantOnLand) {
       assert.ok(w.actors.some(a => a.construct), def.id);
       assert.equal(ends().length, 0, def.id);

@@ -111,7 +111,7 @@ try {
   check('The Command gem fits a companion bond', supportFitsTags(SUPPORTS.command_gem, SKILLS.tame_beast.tags));
   check('The mimic refuses the stance shift', MIMIC_CFG.denyEffects.includes('companionStance'));
   check('The stance action is bindable on keyboard and labelled', DEFAULT_KEYBINDS.companionStance === 'x' && ACTION_IDS.includes('companionStance') && !!ACTION_LABELS.companionStance);
-  check('The stance action is a combat control (may share a menu key)', bindingContextsOverlap('companionStance', 'itemLock') === false);
+  check('The stance action swaps cleanly with overlapping bindings', bindingContextsOverlap('companionStance', 'pickup') === true);
   check('sanitizeCompanionStances keeps known ids only', JSON.stringify(sanitizeCompanionStances({ a: 'passive', b: 'zzz', c: 3 })) === JSON.stringify({ a: 'passive' }) && Object.keys(sanitizeCompanionStances(null)).length === 0);
   check('stanceOfOrder reads only stance orders', stanceOfOrder(standingOrderFor('defensive')) === 'defensive' && stanceOfOrder({ kind: 'assault', pos: { x: 0, y: 0 }, until: 1 }) === undefined && stanceOfOrder(undefined) === undefined);
   check('companionLevelOf: keeper-tracked, wild floor kept', companionLevelOf(12, 1) === 12 && companionLevelOf(5, 15) === 15 && companionLevelOf(20, 15) === 20);

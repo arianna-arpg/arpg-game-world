@@ -68,4 +68,7 @@ export const MONSTER_THEMES: Record<string, string> = {
   gnoll_impaler: 'gnoll',
   abyssal_horologist: 'abyssal',
   rift_ascetic: 'abyssal',
+  ...BREAKABLE_MI_MONSTER_THEMES,
 };
+
+import { BREAKABLE_MI_MONSTER_THEMES } from './breakableLoot';

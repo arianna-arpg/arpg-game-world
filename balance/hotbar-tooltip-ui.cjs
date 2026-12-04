@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
     const page = win.webContents;
     const js = expr => page.executeJavaScript(expr);
     const send = async (event, delivered) => {
-      await js(`window.delivered = new Promise(r => window.addEventListener('${delivered}', () => r(true), { once: true })); void 0`);
+      await js(`window.delivered = new Promise(r => window.addEventListener('${delivered}', () => r(true), { once: true, capture: true })); void 0`);
       page.sendInputEvent(event);
       await js('window.delivered');
     };
@@ -64,9 +64,12 @@ app.whenReady().then(async () => {
     assert.match(await js('testCard.innerText'), /Frostbolt.*Lv 2/i);
     assert.ok(await js('testCard.innerText.includes(__game.world().player.skills[4].def.description)'));
     assert.match(await js('testCard.innerText'), /damage/i);
-    assert.ok(await js('testCard.innerText.includes(testSupport.name) && !testCard.innerText.includes(testSupport.description)'));
+    assert.ok(await js('testCard.innerText.includes(testSupport.name) && testCard.innerText.includes("Lv 1") && testCard.innerText.includes(testSupport.description)'),
+      'compact Art hover compiles the linked inscription name, level, and effect in one spot');
+    const compactRows = await js('testCard.querySelectorAll(".tt-preview-row").length');
     await js("__game.settings().tooltipDetail = 'full'"); await step(26);
-    assert.ok(await js('testCard.innerText.includes(testSupport.description)'), 'full detail names the linked effect');
+    assert.ok(await js('testCard.innerText.includes(testSupport.description) && testCard.querySelectorAll(".tt-preview-row").length > ' + compactRows),
+      'full detail retains linked effects and expands secondary stat breakdown rows');
     assert.ok(await js(`(() => {
       const b = testCard.getBoundingClientRect();
       return b.x >= 0 && b.right <= innerWidth && b.y >= 0 && b.bottom < ${second.y} &&
@@ -144,7 +147,18 @@ app.whenReady().then(async () => {
     assert.equal(scrollState.scrollbarWidth, 'none', 'no visible scrollbar on hotbar tooltip');
     assert.ok(scrollState.overflowX <= 1, `text wraps without horizontal overflow (${scrollState.overflowX})`);
     assert.equal(scrollState.overflowFlag, 'true', 'overflowing body sets overflow state');
-    assert.ok(scrollState.distance >= 20 && scrollState.animCount === 1 && scrollState.playState === 'running', 'auto-scroll animation runs on overflowing content');
+    assert.ok(scrollState.distance >= 20 && scrollState.animCount === 1 && scrollState.playState === 'paused', 'long card opens immediately with its text at rest');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const state = () => js("testCard.querySelector('.tt-scroll-text').getAnimations()[0]?.playState");
+    const awaitReading = async () => {
+      for (let i=0; i<40 && await state()!=='running'; i++) await wait(75);
+      assert.equal(await state(), 'running', 'reading resumes: '+await js(`JSON.stringify({hidden:document.hidden,card:testCard.className,body:testCard.querySelector('.tt-scroll-body').outerHTML.slice(0,120)})`));
+    };
+    await wait(1800);
+    await move({ x:second.x+1, y:second.y });
+    await wait(1600);
+    assert.equal(await state(), 'paused', 'motion on the same icon restarts the quiet interval');
+    await awaitReading();
     assert.equal(scrollState.titlePinned, true, 'skill title stays pinned above scrolling body');
     const scrolledDown = await js(`(() => {
       const body = testCard.querySelector('.tt-scroll-body');
@@ -159,7 +173,7 @@ app.whenReady().then(async () => {
       anim.currentTime = duration - 1200;
       const bottomClearance = body.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom;
       // Advance into loop 3 so a height-changing live refresh proves multi-loop phase continuity.
-      anim.currentTime = duration * 2 + 4200;
+      anim.currentTime = duration * 2.35;
       return {
         movedDown: midDelta > 12,
         titleSteady: Math.abs(title.getBoundingClientRect().top - titleTopBefore) < 0.5,
@@ -205,6 +219,17 @@ app.whenReady().then(async () => {
     assert.equal(manualState.manual, 'true', 'wheel over slot hands off to manual scroll');
     assert.equal(manualState.anims, 0, 'manual wheel cancels automatic scroll animation');
     assert.ok(manualState.top > 0, 'manual scroll preserves reading offset');
+    await wait(1800);
+    await send({ type:'mouseWheel',x:second.x,y:second.y,deltaX:0,deltaY:10,canScroll:true },'wheel');
+    const manualTop = () => js("testCard.querySelector('.tt-scroll-body').scrollTop");
+    const offset = await manualTop();
+    await wait(1600);
+    assert.equal(await manualTop(), offset, 'the second wheel gesture restarts the wait without losing position');
+    assert.equal(await state(), undefined);
+    await awaitReading();
+    const resumed = await js(`(() => { const b=testCard.querySelector('.tt-scroll-body'),t=b.firstElementChild;
+      return (b.getBoundingClientRect().top-t.getBoundingClientRect().top) * b.offsetHeight / b.getBoundingClientRect().height; })()`);
+    assert.ok(resumed >= offset-1 && resumed <= offset+22, 'reading continues from the manual position');
 
     await move(await center(5)); await step(51);
     assert.equal(await visible(), false, 'empty slots stay quiet');
@@ -299,6 +324,51 @@ app.whenReady().then(async () => {
     assert.equal(await visible(), false, 'the open bottom has no hover card');
     await move(life); await step(51);
     assert.equal(await js("statValue('Life').textContent"), '173 / 200');
+    // Drop a real bag item with an Ultimate on the mouse. Gameplay samples both
+    // the held button and the press edge, possibly on opposite sides of the drop.
+    await js(`window.dropRing = { uid: 820054, baseId: 'ring_mi_gnoll', name: 'Drop test ring',
+      ilvl: 1, tier: 1, rarity: 'common', baseRoll: 0, implicitRolls: [], affixes: [], x: 0, y: 0, locked: true };
+      window.quickRing = { ...dropRing, uid: dropRing.uid + 1, x: 1, locked: false };
+      __game.world().meta.items = [dropRing, quickRing];
+      __game.devGrantSkill('spearhead_phalanx', 1, 0);
+      __game.ui.toggleInventory();`);
+    const liftRing = async uid => {
+      await js(`document.querySelector('#inventory [data-drag="gearItem:${uid}"]').click()`);
+      assert.ok(await js("!!document.querySelector('.dnd-ghost')"), 'the bag item is on the cursor');
+    };
+    const ground = await js(`(() => {
+      for (let y = 60; y < innerHeight / 2; y += 40)
+        for (let x = 40; x < innerWidth; x += 40)
+          if (document.elementFromPoint(x,y)?.id === 'game') return { x,y };
+      throw Error('No world surface beside the inventory');
+    })()`);
+    const press = (button, at = ground) => send({ type: 'mouseDown', button, ...at, clickCount: 1 }, 'pointerdown');
+    const release = (button, at = ground) => send({ type: 'mouseUp', button, ...at, clickCount: 1 }, 'pointerup');
+    const noArt = () => js('!lastIntent.held.some(Boolean) && !lastIntent.edge.some(Boolean) && !lastIntent.metaEdge?.some(Boolean)');
+    await liftRing(await js('dropRing.uid'));
+    await press('left'); await step();
+    assert.ok(await noArt(), 'attempting to drop a locked item does not press an Art');
+    await release('left');
+    assert.ok(await js("!!document.querySelector('.dnd-ghost')"), 'a refused drop keeps the item on the cursor');
+    await press('right'); await step(); await release('right');
+    assert.ok(await noArt() && await js("!document.querySelector('.dnd-ghost')"), 'right-click cancels without casting');
+    await js('dropRing.locked = false; __game.ui.refreshInventory(true)');
+    await liftRing(await js('dropRing.uid'));
+    await press('left'); await step(4);
+    assert.ok(await noArt(), 'holding a drop press cannot repeat-cast the mouse Art');
+    await release('left'); await step();
+    assert.equal(await js('__game.world().drops.filter(d => d.item.item?.uid === dropRing.uid).length'), 1);
+    assert.ok(await noArt() && await js("!hero.cooldowns.get('spearhead_phalanx')"), 'dropping leaves the Ultimate ready');
+    await liftRing(await js('quickRing.uid'));
+    const slot = await center(4);
+    assert.equal(await js(`document.elementFromPoint(${slot.x},${slot.y})?.id`), 'game', 'the hotbar is exposed beside the inventory');
+    await press('left', slot); await release('left', slot); await step();
+    assert.ok(await noArt(), 'a complete drop between frames cannot leave a queued hotbar press');
+    assert.equal(await js('__game.world().drops.filter(d => d.item.item?.uid === quickRing.uid).length'), 1);
+    await press('left'); await step();
+    assert.ok(await js('lastIntent.edge[0] && lastIntent.held[0]'), 'the next deliberate press reaches the mouse Art with inventory still open');
+    await release('left'); await step();
+    console.log('PASS inventory ground drop, refused drop, right-click cancel, quick drop over the hotbar and the next deliberate Art press');
     await js("__game.ui.onSaveExit('main-menu')");
     await step(55);
     assert.equal(await visible(), false, 'returning to the title dismisses the old hero’s card');

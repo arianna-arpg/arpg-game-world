@@ -1313,6 +1313,15 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     beneficial: true,
     frameLock: true,
   },
+  caroming_free: {
+    label: 'Unbound Comet', color: '#ffae5a', duration: 3,
+    beneficial: true,
+  },
+  sealed_horizon: {
+    label: 'Sealed Horizon', color: '#a8e8ff', duration: 5,
+    beneficial: true,
+    frameLock: true,
+  },
   // WINDSWEPT — the geyser's uplift clinging to your heels (the sky-launch
   // traversal's landing gift): a few strides of lightness on the clouds.
   windswept: {
@@ -1582,6 +1591,15 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     conceals: true,
     mods: [mod('insightSap', 'flat', 1)],
   },
+  glassbound: {
+    label: 'Glassbound', color: '#9ee8ff', duration: 5,
+    description: 'Encased in a brittle crystalline cage. Shattering the cage before it melts triggers a violent AoE rupture.',
+    mods: [
+      mod('moveSpeed', 'more', -0.35),
+      mod('attackSpeed', 'more', -0.2),
+      mod('castSpeed', 'more', -0.2),
+    ],
+  },
   // THE BURROW MARKER (engine/cling.ts): worn by a rider sunk INSIDE the
   // body it rides — pure legibility (the ghost read + a pip + the co-op
   // status wire); the gameplay truth is the ride state and the one-
@@ -1619,7 +1637,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // rank kin; scene-only, discarded with the provisional world. Every
   // color and alpha here is a dial.
   mu_sworn: {
-    description: 'Marks the vessel offering a covenant in Mu.',
+    description: 'Marks a vessel offering a covenant between lives.',
     label: 'Sworn', color: '#c83a3a', duration: 3600,
     beneficial: true, powerInert: true,
     bodyFx: { glow: '#c83a3a', glowScale: 2.3, glowAlpha: 0.34, rim: '#e04848', rimWidth: 1.5, rimAlpha: 0.6 },
@@ -1922,6 +1940,79 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
       mod('damageTaken', 'increased', 0.02, ['chaos']),
     ],
   },
+
+  // --- Track A Pillar #4: Irons of the Telluric Compass (Dipolar Magnetism) ---
+  boreal_pole: {
+    label: 'Boreal Pole', color: '#7ab8ff', duration: 6,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'cold',
+    description: 'Stamped with a North-seeking telluric charge. Repels other Boreal bodies, attracts Austral bodies into Bipolar Clashes, and collapses when struck by an Austral pole.',
+    mods: [
+      mod('moveSpeed', 'increased', -0.05),
+      mod('coldRes', 'flat', -0.04),
+    ],
+  },
+  austral_pole: {
+    label: 'Austral Pole', color: '#ffaa58', duration: 6,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'lightning',
+    description: 'Stamped with a South-seeking telluric charge. Repels other Austral bodies, attracts Boreal bodies into Bipolar Clashes, and collapses when struck by a Boreal pole.',
+    mods: [
+      mod('armor', 'increased', -0.06),
+      mod('lightningRes', 'flat', -0.04),
+    ],
+  },
+  hoof_trampled: {
+    label: 'Hoof-Trampled', color: '#d8a45c', duration: 4.5,
+    stacking: true, maxStacks: 2, modsPerStack: true,
+    element: 'physical',
+    description: 'Battered underfoot by ironshod hooves or howdah treads. Slowed, armor-dented, and exposed to heavier blows.',
+    mods: [
+      mod('moveSpeed', 'increased', -0.12),
+      mod('armor', 'increased', -0.08),
+      mod('damageTaken', 'increased', 0.06),
+    ],
+  },
+
+  // --- Track A Pillar #6: Scales of the Syzygy (Eclipse Equilibrium) ---
+  penumbra_marked: {
+    label: 'Penumbra Marked', color: '#e6b86a', duration: 5.5,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'chaos',
+    description: 'Etched by a Lunar Crescent or Equinox Transit shadow. Elemental and Chaos resistances are pared away, leaving the victim exposed to Syzygy rebounds.',
+    mods: [
+      mod('fireRes', 'flat', -0.05),
+      mod('coldRes', 'flat', -0.05),
+      mod('lightningRes', 'flat', -0.05),
+      mod('chaosRes', 'flat', -0.05),
+      mod('damageTaken', 'increased', 0.05),
+    ],
+  },
+
+  // --- Track A Pillar #7: Glasshouses of the Cultivar (Alchemical Arboriculture) ---
+  spore_pollinated: {
+    label: 'Spore-Pollinated', color: '#9be06a', duration: 6.0,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'chaos',
+    description: 'Dusted in living alchemical spores from a Cultivar bloom or grafted seed-coat. Movement speed is weighed down and all incoming wounds bite deeper per stack.',
+    mods: [
+      mod('damageTaken', 'increased', 0.06),
+      mod('moveSpeed', 'increased', -0.06),
+    ],
+  },
+
+  // --- Track A Pillar #8: Vessels of the Leyden-Aegis (Kinetic Catch & Re-Fire) ---
+  aegis_sheared: {
+    label: 'Aegis-Sheared', color: '#6ce6ff', duration: 5.0,
+    stacking: true, maxStacks: 3, modsPerStack: true,
+    element: 'lightning',
+    description: 'Kinetic momentum has been siphoned from this target by a Leyden-Aegis working. Attack and cast speed falter while all incoming damage bites deeper per stack.',
+    mods: [
+      mod('damageTaken', 'increased', 0.05),
+      mod('attackSpeed', 'increased', -0.04),
+      mod('castSpeed', 'increased', -0.04),
+    ],
+  },
 };
 
 export type { DamageType };
@@ -2020,6 +2111,8 @@ export interface ActiveStatus {
   stackTimes?: number[];
   /** DoT damage per second per stack (locked in at application time). */
   dps: number;
+  /** True when this damaging ailment critically afflicted at application (`dotCrit`). */
+  crit?: boolean;
   /** THE POWER LANE (2026-07-21, "scale ALL ailments"): the applier's ailment
    *  potency (statusMagnitude) for NON-damaging statuses — multiplies the
    *  StatusDef.mods values as they fold onto the victim's sheet (a 30%-

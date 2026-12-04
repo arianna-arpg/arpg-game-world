@@ -8,6 +8,10 @@ placement, scrolling, folio selection, close policies and player ownership.
 The same choices now cover the upper folio tabs, nested category tabs, NPC
 dialogue, station windows, menus, tooltips and smaller decision dialogs.
 
+Wardrobe stores the tooltip frame and statistic ruling independently. The defaults are Astronomer’s Folio and Ruled bands. Named Art references draw their ink from the Art definition. Holding Inspect shows each variable modifier’s minimum and maximum for this item, including Exalted or Relic scaling where applicable. Releasing Inspect hides those ranges even on Full tooltips and while a linked detail is pinned.
+
+An overflowing hover card waits for three seconds of stillness before it starts reading down. Pointer movement pauses it, and the wheel scrolls it from the hovered source. Automatic reading resumes at the current line. Reduced motion keeps scrolling manual.
+
 Navigation uses the same bone text, frame accent, neutral card material and
 hover/focus glow in Pause, Codex, Wardrobe, Options and Mu's vessel chooser.
 Shared control rules own ink, borders, corners and shadows as well as fills;
@@ -55,8 +59,8 @@ Choose Aether, Brass Ledger, Midnight Atlas or Field Kit, then adjust the
 frame, divider, ribbons, palette, page finish and equipment marks individually.
 Aether reproduces the default inventory. The template name follows the six
 current selections and reads **Custom mix** when they depart from a template.
-**Inventory lettering** offers Classic, Clear print and Book hand for Inventory
-and Character. Changing templates preserves the lettering preference.
+**Inventory lettering** offers Classic, Clear print and Book hand for Inventory,
+Arts and Character. Changing templates preserves the lettering preference.
 **Warded vellum** prints a palette-colored seal behind the equipment and bag.
 The Inventory and Skills preview tabs use the game's equipment stamps, ability
 artwork and shared materials. Previewing,
@@ -189,13 +193,12 @@ Its name, rules and related entries then come from the same source in the pane
 and in **Codex → Mechanics → All mechanics**. The learned-skill ribbon can add
 actor-specific readings alongside those shared rules. Hover for the ordinary
 card. Hold the inspection binding (initially Alt) to reveal links and keep
-item cards beside their source. Options → Interface → Tooltips offers the
-binding and **Advanced tooltips by default**. Keyboard uses the same binding,
-and Controller offers a separate button. **Focus item tooltip** is an optional
-keyboard shortcut available only in the Tooltips section. It starts unbound.
-With an item hovered or keyboard-focused, the assigned key moves focus to its
-first linked stat or effect. Tab selects another link, Enter opens it, and
-Escape steps back. Delete during assignment clears the shortcut.
+item cards beside their source. Options → Interface → Tooltips offers
+**Advanced tooltips by default** to keep links available. Rebind Inspect in
+Keyboard or Controller. On a keyboard-focused item, press Inspect to reach its
+first linked stat or effect. On a hovered item, hold the inspection modifier and
+press Tab, or press a rebound letter directly. Tab selects another link, Enter
+opens it, and Escape steps back. Delete during assignment clears the shortcut.
 Click a term to pin its
 detail. Releasing Alt leaves pinned details open. Drag a detail by its title,
 or use Shift and the arrow keys while it has focus. Escape returns one level.

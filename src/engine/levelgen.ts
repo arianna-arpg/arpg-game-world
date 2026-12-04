@@ -1417,6 +1417,26 @@ export interface BrittleSpec {
    *  holds are spared by the physics itself, not by a special case. */
   collapse?: { to?: 'edge' | 'lastNode';
     damage?: { amount?: number; pctMaxLife?: number; type?: string; canKill?: boolean } };
+  /** SYMPATHETIC DOMINO SHATTER: breaking this fragile cluster propagates an
+   *  instant acoustic fracture to sibling `sympatheticRadius` brittles within
+   *  this radius on the same story (bounded cascade). */
+  sympatheticRadius?: number;
+  /** MICRO-SURFACE / ELEMENTAL SPLASH: instant arena interaction on break
+   *  ('tar' slick / fire-ignitable, 'brine' scorch/burn douse + enemy soak,
+   *  'frost' chill ring, 'gloam_light' Gloaming light refill + stealth reveal,
+   *  'sap' sticky root, 'static_arc' nearest-foe shock snap, 'life_bias' life orb). */
+  splash?: 'tar' | 'brine' | 'frost' | 'gloam_light' | 'sap' | 'static_arc' | 'life_bias';
+  /** SQUISHABLE BROOD BURST: scatters harmless underfoot-squishable critters. */
+  squishBurst?: { count: [number, number] };
+  /** UNDER-RUBBLE SURPRISE: small chance on mundane natural mounds (!curioCoverId)
+   *  to uncover a loose vault-glint or an armed rusted_snare beneath. */
+  surpriseChance?: number;
+  /** UNIFIED BREAKABLE LOOT LIST: leveled `LOOT_TABLES` id resolved on pop
+   *  (handling `nothing`, single `orb` / flask-charge sustain, low-quantity
+   *  `ilvl`-scaled `essence`, standard `item` gear, and rare `rough` Memory
+   *  units). `miTheme` is set ONLY on curios/wreckage whose theme emanates
+   *  monster faction or elemental/eldritch power. */
+  loot?: { table: string; miTheme?: string };
 }
 
 /** A struck-stone RING (DoodadRule.resonance): how far the toll carries and
@@ -1960,7 +1980,7 @@ const DOODAD_RULES: Record<KnownDoodadKind, DoodadRule> = {
   // THE DISSOLUTION GRAMMAR (D0 — her urn ruling): the pots SHATTER as
   // themselves; the line retired — the shatter IS the sentence.
   clay_pots: { overlap: 'inert', spacing: 8,
-    brittle: { on: ['hit', 'touch'], orbChance: 0.4, color: '#c8a06a' },
+    brittle: { on: ['hit', 'touch'], loot: { table: 'breakable_mundane' }, color: '#c8a06a' },
     dissolve: { material: 'ceramic' } },
   // THE QUIET RECLASS (Secrets Movement III): the classic secret faces shed
   // their announcements — the crumble SHOWS and the rubble REMAINS (the
@@ -2044,14 +2064,14 @@ const DOODAD_RULES: Record<KnownDoodadKind, DoodadRule> = {
   // caption retired the moment the motion landed. The wake's own spawn line
   // is the ambush's announce, not the break's (D1's tail).
   burial_urn: { overlap: 'inert', spacing: 22,
-    brittle: { on: ['hit', 'touch'], orbChance: 0.55, gemChance: 0.12, color: '#b8a890',
+    brittle: { on: ['hit', 'touch'], loot: { table: 'breakable_curio', miTheme: 'undead' }, color: '#b8a890',
       spawn: { monster: 'skeleton_warrior', count: [1, 2], chance: 0.22 } },
     dissolve: { material: 'ceramic' } },
   // The kilnhoard's treasury vessel (the colossal wyrm's floor): pays a
   // little better than grave clay and its tenants are LIVE COALS — smash
   // greedily and the spill fights back, right beside the sleeping coils.
   kiln_urn: { overlap: 'inert', spacing: 22,
-    brittle: { on: ['hit', 'touch'], orbChance: 0.5, gemChance: 0.14, color: '#d88a4a',
+    brittle: { on: ['hit', 'touch'], loot: { table: 'breakable_curio', miTheme: 'cinder' }, color: '#d88a4a',
       spawn: { monster: 'ashling', count: [1, 2], chance: 0.15 } },
     dissolve: { material: 'ceramic' } },
   crystal_cluster: { overlap: 'solid', blocksMove: true, spacing: 34, forbidOn: ['water', 'lava', 'chasm', 'bog', 'swamp'],

@@ -3,7 +3,7 @@
  * profiles change neither the delivery's geometry nor its timing. */
 export type BurstMotif = 'ice' | 'flame' | 'cracks' | 'blades' | 'arcs' | 'runes'
   | 'petals' | 'spores' | 'blood' | 'souls' | 'rays' | 'shields' | 'teeth' | 'chimes'
-  | 'sparks' | 'steam' | 'facets' | 'tracks' | 'stoneChips';
+  | 'sparks' | 'steam' | 'facets' | 'rigging' | 'filings' | 'tracks' | 'crescent' | 'stoneChips';
 export interface SkillBurstProfile {
   motif: BurstMotif;
   motion: 'out' | 'in' | 'orbit';
@@ -30,6 +30,23 @@ const p = (motif: BurstMotif, motion: SkillBurstProfile['motion'], count: number
  * Related skills share materials but vary silhouette, motion and counter-shape.
  * Other deliveries retain their existing art until their own authored pass. */
 export const SKILL_BURSTS: Readonly<Record<string, SkillBurstProfile>> = {
+  mausoleum_charnel_cremation: p('flame','in',8,'teeth',2),
+  covenant_of_the_dying_choir: p('chimes','in',7,'souls',2),
+  dying_choir_deathrattle: p('teeth','out',7,'chimes',2),
+  dying_choir_undying_benediction: p('souls','orbit',6,'shields',1),
+  great_hunt_pounce: p('teeth','in',4,'blood',1),
+  great_hunt_pack_mend: p('petals','in',5,'teeth',2),
+  broodmother_spore_pop: p('spores','out',9,'teeth',1),
+  ashen_seraph_arrival: p('rays','out',8,'flame',2),
+  chitin_queen_acid_burst: p('blood','out',8,'spores',2),
+  chitin_queen_second_clutch: p('spores','out',6,'shields',2),
+  astral_behemoth_quake: p('cracks','out',8,'ice',2),
+  sun_throne_spur_nova: p('chimes','out',8,'rays',2),
+  hussar_banner_crash: p('shields','out',6,'sparks',1),
+  tempest_of_the_living_sky: p('sparks','orbit',9,'steam',2),
+  living_sky_silver_rain: p('steam','in',8,'petals',1),
+  earthshaker_meteor_slam: p('cracks','out',9,'blades',2),
+  apotheosis_of_the_stolen_crown: p('runes','orbit',7,'rays',2),
   frame_trample: p('cracks','out',4,'teeth',2),
   frame_warcall: p('teeth','out',7,'rays',1),
   frame_rush: p('shields','out',8,'cracks',2),
@@ -154,6 +171,52 @@ export const SKILL_BURSTS: Readonly<Record<string, SkillBurstProfile>> = {
   cinderstep_trace: p('flame', 'out', 3),
   rimeglass_trace: p('ice', 'out', 3),
   lattice_discharge: p('runes', 'out', 4, 'sparks'),
+  crux_pirouette: p('blades', 'orbit', 8, 'sparks', 2),
+  doom_bell_sanctuary: p('chimes', 'in', 10, 'petals', 3),
+  last_rites_sanctuary: p('chimes', 'out', 9, 'petals', 2),
+  martyrs_ledger_taunt: p('shields', 'out', 11, 'chimes', 2),
+  ferric_annulus: p('blades', 'orbit', 7, 'sparks', 1),
+  spearhead_phalanx_crash: p('shields', 'out', 10, 'blades', 2),
+  eight_gate_breaker: p('cracks', 'in', 9, 'flame', 2),
+  crimson_maelstrom: p('blades', 'orbit', 11, 'blood', 2),
+  last_bastion_sanctuary: p('shields', 'out', 9, 'petals', 3),
+  colossus_quakestop: p('cracks', 'out', 11, 'shields', 3),
+  sanguine_covenant_jubilee: p('blood', 'out', 12, 'souls', 3),
+  sky_lattice_snap: p('sparks', 'in', 10, 'arcs', 2),
+  iron_crux_wrench: p('blades', 'in', 10, 'sparks', 2),
+  sky_sovereign_mend: p('arcs', 'in', 9, 'petals', 2),
+  prismatic_mirage_cross: p('rays', 'out', 10, 'sparks', 2),
+  black_flag_keg_blast: p('flame', 'out', 11, 'cracks', 3),
+  nightshade_bloom: p('spores', 'out', 11, 'blood', 3),
+  imperial_death_warrant: p('shields', 'out', 12, 'rays', 3),
+  imperial_rally_mend: p('shields', 'in', 9, 'rays', 2),
+  ragnarok_valkyrie_mend: p('chimes', 'in', 11, 'rays', 3),
+  masquerade_curtain_call: p('souls', 'out', 10, 'chimes', 2),
+  pandemonium_riot_act: p('flame', 'orbit', 11, 'spores', 3),
+  pandemonium_echo_peal: p('flame', 'out', 8, 'chimes', 2),
+  trinity_maelstrom: p('runes', 'orbit', 12, 'sparks', 3),
+  trinity_frost_ring: p('ice', 'out', 10, 'runes', 2),
+  glacial_absolute_shatter: p('ice', 'out', 11, 'cracks', 3),
+  cathedral_twelfth_stroke: p('chimes', 'out', 11, 'sparks', 3),
+  apotheosis_dawn_benediction: p('rays', 'out', 11, 'petals', 3),
+  nirvana_lotus_wave: p('petals', 'out', 10, 'chimes', 2),
+  carillon_harmonic_peal: p('chimes', 'orbit', 9, 'rays', 2),
+  carillon_grand_shatterchord: p('chimes', 'out', 12, 'ice', 3),
+  panacea_and_pestilence: p('spores', 'orbit', 11, 'petals', 3),
+  panacea_elixir_wave: p('petals', 'in', 11, 'rays', 2),
+  pestilence_spore_burst: p('spores', 'out', 10, 'teeth', 2),
+  anathema_soul_collapse: p('souls', 'in', 11, 'runes', 3),
+  cathedral_of_living_glass: p('ice', 'out', 12, 'rays', 3),
+  second_hand_of_the_unmade: p('runes', 'orbit', 11, 'sparks', 3),
+  second_hand_chronal_collapse: p('chimes', 'in', 11, 'arcs', 3),
+  phantom_troupe_bow: p('blades', 'orbit', 10, 'souls', 2),
+  echo_of_the_first_mantra: p('sparks', 'out', 11, 'chimes', 3),
+  first_mantra_zenith_palm: p('rays', 'out', 11, 'cracks', 3),
+  guignol_razor_pulse: p('blades', 'out', 8, 'sparks', 2),
+  red_strings_curtain_slash: p('blades', 'orbit', 11, 'blood', 3),
+  ossuary_pact_quake: p('cracks', 'out', 11, 'teeth', 3),
+  eternal_bough_briar_surge: p('petals', 'out', 11, 'ice', 3),
+  spell_sponge_mantle: p('shields', 'in', 9, 'arcs', 2),
 };
 
 /** Existing fx transport is enough: no new save or network identity field. */

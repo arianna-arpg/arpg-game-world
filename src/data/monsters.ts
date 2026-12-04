@@ -21,6 +21,7 @@ import { registerPresenceBand, type PresenceSpec } from '../engine/presence';
 import { ULTIMATE_FORMS } from './ultimates';
 import { NECROMANCER_MINIONS } from './necromancerMinions';
 import { RUBBLEKIN_MONSTERS } from './rubblekin';
+import { BREAKABLE_CLUTTER_MONSTERS } from './breakableLooks';
 import { CASTER_MONSTERS } from './casterMonsters';
 import { COURT_MONSTERS } from './courtMonsters';
 import { ABYSS_MONSTERS } from './abyssMonsters';
@@ -2187,6 +2188,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   ...HIVECALL_MONSTERS,
   ...NECROMANCER_MINIONS,
   ...RUBBLEKIN_MONSTERS,
+  ...BREAKABLE_CLUTTER_MONSTERS,
   ...CASTER_MONSTERS,
   ...COURT_MONSTERS,
   ...ABYSS_MONSTERS,
@@ -3378,7 +3380,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     color: '#2c5a6a', shape: 'star', radius: 21, material: 'cloth', look: 'tidebound_regent',
     base: { life: 400, moveSpeed: 104, accuracy: 118, armor: 28, poise: 60, mana: 170, manaRegen: 10 },
     mods: [mod('coldRes', 'flat', 0.75), mod('lightningRes', 'flat', -0.2), mod('damageTaken', 'more', -0.1)],
-    skills: ['tideward_swell', 'tide_lash', 'drowning_grasp', 'frost_nova'],
+    skills: ['tideward_swell', 'tide_lash', 'drowning_grasp', 'frost_nova', 'caldera_of_the_great_geyser'],
     brain: {
       type: 'commander',
       rules: [{
@@ -6343,8 +6345,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 20, moveSpeed: 0, armor: 0, evasion: 0, mana: 0 },
     skills: [],
     xp: 0,
+    drops: 0,
+    loot: 'breakable_mundane',
     passive: true,
-    orbDrops: 0.35,
   },
 
   crate: {
@@ -6353,8 +6356,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     base: { life: 25, moveSpeed: 0, armor: 0, evasion: 0, mana: 0 },
     skills: [],
     xp: 0,
+    drops: 0,
+    loot: 'breakable_mundane',
     passive: true,
-    orbDrops: 0.25,
   },
 
   // A BREAKABLE structure door's guard-body (the barrel pattern): killing it
@@ -6473,6 +6477,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     xp: 0,
     passive: true, immortal: true, noObjective: true, aims: false,
     tune: {},
+    light: { radius: 68, color: '#9fd8ff', intensity: 0.28, flicker: 1.1 },
   },
 
   // The chord's LOCKED voice: rolls a starting tone at spawn and HOLDS it —
@@ -6490,6 +6495,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // The pool is the three ELEMENTS by def — a heart is answerable by any
     // caster's kit (chaos/physical goals belong to authored spec.tones).
     tune: { roll: true, locked: true, pulse: false, tones: ['fire', 'cold', 'lightning'] },
+    light: { radius: 108, color: '#cfe8ff', intensity: 0.36, flicker: 1.0 },
   },
 
   // The chord's OPEN voices: fully tunable ring crystals — their pulses
@@ -6504,6 +6510,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     xp: 0,
     passive: true, immortal: true, noObjective: true, aims: false,
     tune: {},
+    light: { radius: 68, color: '#9fd8ff', intensity: 0.28, flicker: 1.2 },
   },
 
   // The refrain's chimes: puzzle-owned (no tune — the SONG decides what
@@ -6516,6 +6523,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: [],
     xp: 0,
     passive: true, immortal: true, noObjective: true, aims: false,
+    light: { radius: 62, color: '#ffe9a8', intensity: 0.27, flicker: 1.4 },
   },
 
   // The lattice's cells: puzzle-owned toggles (lit rides the lightning
@@ -6528,6 +6536,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: [],
     xp: 0,
     passive: true, immortal: true, noObjective: true, aims: false,
+    light: { radius: 62, color: '#ffe27a', intensity: 0.27, flicker: 1.1 },
   },
 
   // The tempo's voices: puzzle-owned metronomes — each keeps its own time
@@ -6540,6 +6549,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: [],
     xp: 0,
     passive: true, immortal: true, noObjective: true, aims: false,
+    light: { radius: 62, color: '#d8b8ff', intensity: 0.27, flicker: 1.8 },
   },
 
   // The accord's twin voices: puzzle-owned pairs — the worn tone NAMES the
@@ -6553,6 +6563,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: [],
     xp: 0,
     passive: true, immortal: true, noObjective: true, aims: false,
+    light: { radius: 64, color: '#c8e8d8', intensity: 0.27, flicker: 1.2 },
   },
 
   // The ember ring's coals: puzzle-owned embers — struck alight for the
@@ -6565,6 +6576,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: [],
     xp: 0,
     passive: true, immortal: true, noObjective: true, aims: false,
+    light: { radius: 64, color: '#ff9a5e', intensity: 0.3, flicker: 2.2 },
   },
 
   // The exhumation's gravestones (the lone crypt kit, data/lonecrypt.ts):
@@ -6580,6 +6592,16 @@ export const MONSTERS: Record<string, MonsterDef> = {
     skills: [],
     xp: 0,
     passive: true, immortal: true, noObjective: true, aims: false,
+  },
+
+  chalice_blood_avatar: {
+    id: 'chalice_blood_avatar', name: 'Blood-Fed Avatar',
+    color: '#c4243e', shape: 'circle', radius: 18, material: 'flesh', look: 'golem_blood_assembled',
+    base: { life: 165, moveSpeed: 128, accuracy: 105, armor: 28, mana: 40, manaRegen: 5 },
+    mods: [mod('lifeLeech', 'flat', 0.06), mod('chaosRes', 'flat', 0.35)],
+    skills: ['claw', 'heavy_strike'],
+    xp: 28,
+    tags: ['construct'],
   },
 
   // Friendly scenery folk: they stand at their posts and cannot be harmed.
@@ -13015,7 +13037,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // knockback build may hurl the King into his own deep: the pitfall
     // fabric credits the shover and the winter honestly breaks.
     skills: ['shield_up', 'avalanche', 'frost_nova', 'heavy_strike',
-      'winters_sweep', 'call_of_the_deep', 'glare_ice'],
+      'winters_sweep', 'call_of_the_deep', 'glare_ice', 'cathedral_of_living_glass'],
     xp: 90,
     faction: 'rimebound',
     // The crown answers insult with the whole court.
@@ -15670,9 +15692,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
   sand_regent: {
     id: 'sand_regent', name: 'Sand Regent',
     color: '#e8c060', shape: 'hexagon', radius: 26, material: 'stone', look: 'sand_regent',
-    base: { life: 640, moveSpeed: 95, accuracy: 112, armor: 55, poise: 150, evasion: 0, mana: 90, manaRegen: 8 },
+    base: { life: 640, moveSpeed: 95, accuracy: 112, armor: 55, poise: 150, evasion: 0, mana: 160, manaRegen: 10 },
     mods: [mod('ailmentResist', 'flat', 0.75, ['chaos']), mod('chaosRes', 'flat', 0.4), mod('fireRes', 'flat', -0.25)],
-    skills: ['entombing_lash', 'ground_slam', 'doom_chant'], xp: 420,
+    skills: ['entombing_lash', 'ground_slam', 'doom_chant', 'citadel_of_raised_stone'], xp: 420,
     faction: 'sarcophate',
     tags: ['undead'],
     boss: true,
@@ -18183,7 +18205,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     color: '#f4e2b0', shape: 'star', radius: 24, material: 'ethereal', look: 'dawn_tribunal',
     base: { life: 780, moveSpeed: 105, accuracy: 130, armor: 30, energyShield: 200, mana: 280, manaRegen: 16 },
     mods: [mod('fireRes', 'flat', 0.4), mod('lightningRes', 'flat', 0.4)],
-    skills: ['versicle', 'antiphon', 'solar_brand'],
+    skills: ['versicle', 'antiphon', 'solar_brand', 'gilded_indictment'],
     xp: 300, boss: true, faction: 'seraphic', noNemesis: true,
     levitates: true,
     scaling: { life: { incPerLevel: 0.14 } },
@@ -18236,7 +18258,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     id: 'elemental_concordance', name: 'the Elemental Concordance',
     color: '#b8d0e0', shape: 'star', radius: 25, material: 'crystal', look: 'elemental_concordance',
     base: { life: 760, moveSpeed: 100, accuracy: 128, energyShield: 240, mana: 300, manaRegen: 18 },
-    skills: ['shatterchord', 'tempest', 'blizzard_coil', 'sirocco_ring'],
+    skills: ['shatterchord', 'tempest', 'blizzard_coil', 'sirocco_ring', 'grand_syzygy_eclipse'],
     xp: 310, boss: true, faction: 'elemental', tags: ['elemental'], noNemesis: true,
     levitates: true,
     tune: {},
@@ -18339,7 +18361,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     color: '#b8a8d8', shape: 'star', radius: 30, material: 'bone', look: 'morthessa_unburied',
     base: { life: 1100, moveSpeed: 100, accuracy: 140, armor: 45, energyShield: 180, poise: 100, mana: 320, manaRegen: 18 },
     mods: [mod('chaosRes', 'flat', 0.5), mod('coldRes', 'flat', 0.3), mod('damage', 'increased', 0.45)],
-    skills: ['soulflay', 'despair', 'rising_knell', 'shambler_horde'],
+    skills: ['soulflay', 'despair', 'rising_knell', 'shambler_horde', 'sanguine_amphitheatre'],
     xp: 400, boss: true, faction: 'undead', noNemesis: true,
     levitates: true, possessable: false,
     light: { radius: -2.6, color: '#b8a8e8', intensity: 0.4, flicker: 1.6 },
@@ -22996,6 +23018,50 @@ export const MONSTERS: Record<string, MonsterDef> = {
       // long, then stands her ground in the pool (the shaman's law).
       tempo: { kite: 2.2, windedFor: [1.2, 1.8] },
     },
+  },
+
+  // --- Track A Pillar #5: Reins of the Caparison (summoned steeds, howdahs & outriders) ---
+  caparison_destrier: {
+    id: 'caparison_destrier', name: 'Caparisoned Destrier',
+    color: '#d8b464', shape: 'circle', radius: 15, material: 'metal', look: 'caparison_destrier',
+    turnSpeed: 5.8,
+    base: { life: 165, moveSpeed: 215, armor: 38, accuracy: 115, poise: 45, mana: 35, manaRegen: 5 },
+    skills: [],
+    xp: 0,
+    noNemesis: true,
+    mountSlot: {
+      kinds: ['player', 'caparison_arbalist'],
+      seats: [{ dx: -0.15, lift: 0.95 }, { dx: -0.46, lift: 0.85 }],
+    },
+    brain: { type: 'flanker' },
+  },
+  cinder_howdah: {
+    id: 'cinder_howdah', name: 'Pyre-Forge Howdah',
+    color: '#e88a42', shape: 'octagon', radius: 19, material: 'metal', look: 'cinder_howdah',
+    breathes: false,
+    turnSpeed: 4.2,
+    base: { life: 250, moveSpeed: 158, armor: 72, accuracy: 115, poise: 80, weight: 1.5, mana: 50, manaRegen: 6 },
+    mods: [mod('fireRes', 'flat', 0.5)],
+    skills: [],
+    xp: 0,
+    noNemesis: true,
+    rampage: true,
+    mountSlot: {
+      kinds: ['player', 'caparison_arbalist'],
+      seats: [{ dx: -0.10, lift: 1.05 }, { dx: -0.44, lift: 0.92 }],
+    },
+    brain: { type: 'juggernaut' },
+  },
+  caparison_arbalist: {
+    id: 'caparison_arbalist', name: 'Clockwork Outrider',
+    color: '#d4b068', shape: 'diamond', radius: 9, material: 'metal', look: 'caparison_arbalist',
+    breathes: false,
+    noRecall: true,
+    noNemesis: true,
+    base: { life: 75, moveSpeed: 150, armor: 22, accuracy: 130, mana: 50, manaRegen: 8 },
+    skills: ['piercing_arrow'],
+    xp: 0,
+    brain: { move: { style: 'hold' } },
   },
 };
 

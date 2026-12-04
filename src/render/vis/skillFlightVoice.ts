@@ -118,42 +118,88 @@ export function drawSkillFlightWake(ctx: CanvasRenderingContext2D, p: SkillFligh
   ctx.restore(); return true;
 }
 
+function clipFramedShape(ctx: CanvasRenderingContext2D, p: SkillFlightVisual): void {
+  const r = p.radius;
+  ctx.beginPath();
+  if (p.shape === 'line') {
+    const g = PROJ_FORM_GEO.line;
+    ctx.rect(-g.hAlong * r, -g.hAcross * r, 2 * g.hAlong * r, 2 * g.hAcross * r);
+  } else if (p.shape === 'square') {
+    const g = PROJ_FORM_GEO.square;
+    ctx.rotate(p.age * g.tumbleRate);
+    ctx.rect(-g.half * r, -g.half * r, 2 * g.half * r, 2 * g.half * r);
+  } else if (p.shape === 'triangle') {
+    ctx.moveTo(r, 0); ctx.lineTo(-r, r * PROJ_FORM_GEO.triangle.base);
+    ctx.lineTo(-r, -r * PROJ_FORM_GEO.triangle.base); ctx.closePath();
+  } else {
+    ctx.rotate(p.age * PROJ_FORM_GEO.octagon.spinRate - p.dir);
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8;
+      if (!i) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+  }
+  ctx.clip();
+}
+
+function drawFlightFrontAccent(
+  ctx: CanvasRenderingContext2D,
+  front: NonNullable<ReturnType<typeof flightProfile>>['front'],
+  r: number,
+  color: string,
+  phase: number,
+): void {
+  if (!front) return;
+  ctx.save();
+  ctx.strokeStyle = shade(color, .68);
+  ctx.fillStyle = shade(color, .45);
+  ctx.lineWidth = Math.max(.7, r * .13);
+  if (front === 'capacitor') {
+    ctx.beginPath();
+    for (let i = 0; i <= 4; i++) {
+      const a = -0.75 + (i / 4) * 1.5;
+      const rr = r * (0.78 + (i % 2 ? 0.1 : -0.06));
+      if (!i) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.stroke();
+  } else if (front === 'flameRibbon' || front === 'cinderWall') {
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.86, -0.9, 0.9);
+    ctx.stroke();
+  } else if (front === 'rime') {
+    ctx.beginPath();
+    ctx.moveTo(r * 0.58, -r * 0.48);
+    ctx.lineTo(r * 0.92, 0);
+    ctx.lineTo(r * 0.58, r * 0.48);
+    ctx.stroke();
+  } else if (front === 'gale') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.84, sign * 0.18 + Math.sin(phase) * 0.08, sign * 0.85);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 /** Local coordinates, called only after a wardrobe body declined the draw. */
 export function drawSkillFlightHead(ctx: CanvasRenderingContext2D, p: SkillFlightVisual): boolean {
   if (drawLightningHead(ctx, p)) return true;
   const v = flightProfile(p);
   if (!v || p.radius <= 0 || !Number.isFinite(p.radius + p.dir + p.age)) return false;
   if (v.core && drawSpellFlightCore(ctx, p, v.core)) return true;
-  const framedWeapon = !!v.weapon && ['line', 'square', 'triangle', 'octagon'].includes(p.shape);
-  if (p.shape !== 'circle' && !framedWeapon) return false;
+  const framedShape = ['line', 'square', 'triangle', 'octagon'].includes(p.shape);
+  if (p.shape !== 'circle' && !framedShape) return false;
   const r = p.radius, phase = p.age * 6;
   if (v.weapon) {
     ctx.save(); ctx.rotate(p.dir);
-    if (framedWeapon) {
+    if (framedShape) {
       // Inlay anatomy inside the native form, retaining its entire boundary.
       // Wide lines use the collision registry; compact forms retain their
       // existing outline and simulation-age rotation. Art never changes hits.
-      ctx.beginPath();
-      if (p.shape === 'line') {
-        const g = PROJ_FORM_GEO.line;
-        ctx.rect(-g.hAlong * r, -g.hAcross * r, 2 * g.hAlong * r, 2 * g.hAcross * r);
-      } else if (p.shape === 'square') {
-        const g = PROJ_FORM_GEO.square;
-        ctx.rotate(p.age * g.tumbleRate);
-        ctx.rect(-g.half * r, -g.half * r, 2 * g.half * r, 2 * g.half * r);
-      } else if (p.shape === 'triangle') {
-        ctx.moveTo(r, 0); ctx.lineTo(-r, r * PROJ_FORM_GEO.triangle.base);
-        ctx.lineTo(-r, -r * PROJ_FORM_GEO.triangle.base); ctx.closePath();
-      } else {
-        ctx.rotate(p.age * PROJ_FORM_GEO.octagon.spinRate - p.dir);
-        for (let i = 0; i < 8; i++) {
-          const a = i * TAU / 8;
-          if (!i) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        }
-        ctx.closePath();
-      }
-      ctx.clip();
+      clipFramedShape(ctx, p);
       ctx.fillStyle = withAlpha(p.color, .15); ctx.fill();
       ctx.strokeStyle = withAlpha(p.color, .65); ctx.lineWidth = Math.max(.65, r * .07); ctx.stroke();
       if (p.shape === 'line') ctx.scale(PROJ_FORM_GEO.line.hAlong / 1.8, PROJ_FORM_GEO.line.hAcross / 1.05);
@@ -164,15 +210,28 @@ export function drawSkillFlightHead(ctx: CanvasRenderingContext2D, p: SkillFligh
       ctx.beginPath(); ctx.rect(-4.5 * r, -r, 5.5 * r, 2 * r); ctx.clip();
     }
     const pose = v.weaponPose;
-    const x = Number.isFinite(pose?.x) ? Math.max(-1, Math.min(0, pose!.x!)) : framedWeapon ? 0 : -.6;
+    const x = Number.isFinite(pose?.x) ? Math.max(-1, Math.min(0, pose!.x!)) : framedShape ? 0 : -.6;
     const scale = Number.isFinite(pose?.scale) ? Math.max(.1, Math.min(1.5, pose!.scale!)) : 1;
     const spin = Number.isFinite(pose?.spin) ? Math.max(-20, Math.min(20, pose!.spin!)) : 0;
+    if (v.front) drawFlightFrontAccent(ctx, v.front, r, p.color, phase);
     ctx.translate(x * r, 0); if (spin) ctx.rotate(p.age * spin);
     paintLook(ctx, r * scale, { parts: v.weapon }, lookPalette(p.color));
     ctx.restore(); return true;
   }
-  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.clip();
-  ctx.rotate(p.dir + (v.motion === 'tumble' ? phase : v.motion === 'weave' ? Math.sin(phase) * .18 : 0));
+  ctx.save();
+  if (framedShape) {
+    ctx.rotate(p.dir);
+    clipFramedShape(ctx, p);
+    ctx.fillStyle = withAlpha(p.color, .2); ctx.fill();
+    ctx.strokeStyle = withAlpha(p.color, .72); ctx.lineWidth = Math.max(.7, r * .08); ctx.stroke();
+    if (v.front) drawFlightFrontAccent(ctx, v.front, r, p.color, phase);
+    ctx.rotate(v.motion === 'tumble' ? phase : v.motion === 'weave' ? Math.sin(phase) * .18 : 0);
+  } else {
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.clip();
+    ctx.rotate(p.dir);
+    if (v.front) drawFlightFrontAccent(ctx, v.front, r, p.color, phase);
+    ctx.rotate(v.motion === 'tumble' ? phase : v.motion === 'weave' ? Math.sin(phase) * .18 : 0);
+  }
   const breath = v.motion === 'pulse' ? .85 + .15 * Math.sin(phase * 1.5) : 1;
   ctx.lineWidth = Math.max(.75, r * .17); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.strokeStyle = shade(p.color, .6); ctx.fillStyle = p.color;
@@ -398,6 +457,81 @@ export function drawSkillBeam(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash
     ctx.beginPath(); ctx.moveTo(0, 0);
     for (let i = 1; i <= 16; i++) { const x = len * i / 16;
       ctx.lineTo(x, Math.sin(i * 7.7) * width(x) * .8); } ctx.stroke();
+  } else if (kind === 'heliostat') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(0, sign * 1.4); ctx.lineTo(len, sign * 2.2); ctx.stroke();
+    }
+    for (let i = 1; i <= 6; i++) {
+      const x = len * i / 7, w = Math.max(1.8, width(x) * .72);
+      ctx.beginPath();
+      ctx.moveTo(x - 4, -w); ctx.lineTo(x + 4, 0); ctx.lineTo(x - 4, w);
+      ctx.stroke();
+    }
+  } else if (kind === 'zenith') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const x = len * i / 24, y = Math.cos(i / 24 * TAU * 2 - age * 9) * width(x) * .78 * sign;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (let i = 1; i <= 4; i++) {
+      const x = len * i / 5, w = Math.max(2, width(x) * .85);
+      ctx.beginPath(); ctx.ellipse(x, 0, 3.2, w, 0, 0, TAU); ctx.stroke();
+    }
+  } else if (kind === 'amber') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      for (let i = 0; i <= 20; i++) {
+        const x = len * i / 20, y = ((i % 2 === 0 ? 1 : -0.45) * sign) * width(x) * .82;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (let i = 1; i <= 5; i++) {
+      const x = len * i / 6, w = Math.max(2.2, width(x) * .75);
+      ctx.beginPath();
+      ctx.moveTo(x, -w); ctx.lineTo(x + 3.5, 0); ctx.lineTo(x, w); ctx.lineTo(x - 3.5, 0); ctx.closePath();
+      ctx.stroke();
+    }
+  } else if (kind === 'cataclysm') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const x = len * i / 24, y = Math.sin(i / 24 * TAU * 4 - age * 11) * width(x) * .85 * sign;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+    for (let i = 1; i <= 6; i++) {
+      const x = len * i / 7, w = Math.max(2, width(x) * .9);
+      ctx.beginPath();
+      ctx.moveTo(x, -w); ctx.lineTo(x + 5, 0); ctx.lineTo(x, w); ctx.lineTo(x - 5, 0); ctx.closePath();
+      ctx.stroke();
+    }
+  } else if (kind === 'prominence') {
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.lineTo(len * .85, -width(len * .85) * .5);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(len * .85, width(len * .85) * .5);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let i = 1; i <= 5; i++) {
+      const x = len * i / 6, w = Math.max(2.4, width(x) * .95);
+      ctx.beginPath();
+      ctx.ellipse(x, 0, 4.5, w, 0, 0, TAU);
+      ctx.stroke();
+    }
+  } else if (kind === 'archimedes') {
+    for (const sign of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(0, sign * 2.1); ctx.lineTo(len, sign * 1.1); ctx.stroke();
+    }
+    for (let i = 1; i <= 8; i++) {
+      const x = len * i / 9, w = Math.max(2.0, width(x) * .88);
+      ctx.beginPath();
+      ctx.arc(x, 0, w, -0.75, 0.75);
+      ctx.stroke();
+    }
   } else {
     const count = kind === 'eye' ? 5 : kind === 'prism' ? 7 : 11;
     for (let i = 0; i < count; i++) {

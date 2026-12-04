@@ -4,8 +4,8 @@ import { DialogueSession, DialogueVisits, type DialogueOffer } from '../engine/d
 import type { DialogueActions } from '../engine/dialogueActions';
 import type { NpcSpeechLine, World } from '../engine/world';
 import { isTypingTarget } from '../core/input';
-import { keyDisplay, type Settings } from '../meta/settings';
-import { padDisplay } from '../core/gamepad';
+import type { Settings } from '../meta/settings';
+import { PAD_CFG, padDisplay } from '../core/gamepad';
 import { liveActorPortrait } from '../render/actorPortrait';
 import { drawPortraitInto } from '../render/vis/portrait';
 import { resolveSpeech, revealedChars } from '../render/vis/speech';
@@ -211,7 +211,7 @@ export class DialogueUI {
       if (!this.heldKeys.has(code) && event.target instanceof Element
         && event.target.closest('button,a,select,[role="button"]')
         && !event.target.closest('.dialogue-next')) return;
-      if (!this.heldKeys.has(code) && (!this.open || event.key.toLowerCase() !== this.host.settings().keybinds.dialogueAdvance)) return;
+      if (!this.heldKeys.has(code) && (!this.open || (event.key !== 'Enter' && event.key !== ' '))) return;
       event.preventDefault(); event.stopImmediatePropagation();
       if (!event.repeat && !this.heldKeys.has(code)) {
         this.heldKeys.add(code);
@@ -390,8 +390,7 @@ export class DialogueUI {
   private renderControls(): void {
     const reading = this.session.reading, node = this.session.node;
     if (!reading || !node || !this.world) return;
-    const settings = this.host.settings();
-    const bind = this.host.padActive() ? padDisplay(settings.padBinds.dialogueAdvance) : keyDisplay(settings.keybinds.dialogueAdvance);
+    const bind = this.host.padActive() ? padDisplay(PAD_CFG.pointer.confirm) : 'ENTER';
     const choosing = this.revealed && this.session.awaitingChoice;
     const activity = !!this.workspace?.active;
     const finishing = activity || this.revealed && !choosing && !this.session.hasNext();

@@ -22,29 +22,30 @@
        main.ts replaces these handlers with the full crash trap the moment it
        boots and clears the fallback timer (__bootTrapTimer). -->
   <script>
+    /* inline crash capture */
     (function () {
       var ring = window.__bootErrors = [];
-      function push(kind, msg, stack) {
-        if (ring.length >= 20) ring.shift();
-        ring.push({
-          t: Date.now(), kind: kind,
-          msg: String(msg == null ? 'unknown error' : msg),
-          stack: stack ? String(stack) : '',
-        });
+      var capture = window.__hwCrash;
+      var first;
+      var shown = false;
+      function push(kind, reason, source) {
+        var row = capture.entry(kind, reason, source);
+        if (!first || (first.kind === 'load' && kind !== 'load')) first = row;
+        capture.append(ring, row);
       }
       window.onerror = function (msg, src, line, col, err) {
-        push('error', (err && err.message) || msg, err && err.stack);
+        push('startup error', err || msg, src && src + ':' + line + ':' + col);
       };
       window.onunhandledrejection = function (ev) {
-        var r = ev ? ev.reason : null;
-        push('rejection', r && r.message ? r.message : r, r && r.stack);
+        push('startup rejection', ev.reason);
       };
       // Resource failures (the 404'd bundle case) fire on the ELEMENT, never
       // window.onerror — a capture-phase listener is the only net that holds.
       window.addEventListener('error', function (ev) {
         var t = ev ? ev.target : null;
         if (t && t !== window && (t.src || t.href)) {
-          push('load', 'failed to load ' + (t.src || t.href), '');
+          var gameCode = t.tagName === 'SCRIPT' || t.rel === 'modulepreload';
+          push(gameCode ? 'module load' : 'load', 'failed to load ' + t.tagName, t.src || t.href);
         }
       }, true);
       // The fallback: only ever speaks when boot FAILED with evidence — a slow
@@ -58,11 +59,9 @@
         // cannot import, so the two literals are kept in sync by hand.
         box.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#0a0a0e;'
           + 'color:#d8d4c8;font:14px/1.5 Verdana,sans-serif;padding:40px;overflow:auto;';
-        var text = '';
-        for (var i = 0; i < ring.length; i++) {
-          text += ring[i].kind + ': ' + ring[i].msg + '\n'
-            + (ring[i].stack ? ring[i].stack + '\n' : '') + '\n';
-        }
+        var text = capture.format(first, ring, 'phase: startup (game module did not boot)');
+        var retained = capture.retain(first, text);
+        shown = retained;
         box.innerHTML = '<h1 style="color:#c03030;font-size:20px;letter-spacing:2px;">'
           + 'HOLLOW WAKE FAILED TO START</h1>'
           + '<p>The game did not boot. The captured error is below — restarting the '
@@ -70,8 +69,15 @@
           + '<pre style="white-space:pre-wrap;user-select:text;-webkit-user-select:text;'
           + 'color:#8a8678;font-size:12px;"></pre>';
         box.querySelector('pre').textContent = text;
+        var hint = document.createElement('p');
+        hint.textContent = retained ? 'Find this report after restarting under Options → Save data → Recent crashes.' : 'Copy this report before restarting.';
+        box.appendChild(hint);
         host.appendChild(box);
       }
+      // A quick Reload may beat the fallback timer on a failed module.
+      window.addEventListener('pagehide', function () {
+        if (first && !shown && !window.__gameBooted) capture.retain(first, capture.format(first, ring, 'phase: startup (left before boot)'));
+      });
       window.__bootTrapTimer = setTimeout(fallback, 8000);
     })();
   </script>
@@ -248,11 +254,35 @@
       background:rgba(20,16,28,.8); color:#b9aec9; font-size:11px; cursor:var(--cursor-point, pointer); }
     .rack-unlearn:hover, .rack-unlearn:focus-visible { background:#493047; color:#fff; outline:1px solid var(--gold); outline-offset:-1px; }
     [data-drag^="rackSeat:"] > div:first-child { padding-right:var(--unlearn-size); min-height:20px; }
+    [data-drag^="rackSeat:"] { transition: background 0.12s ease, box-shadow 0.12s ease; }
+    [data-drag^="rackSeat:"]:hover, [data-drag^="rackSeat:"].tt-anchor {
+      background: #2c2338 !important; box-shadow: inset 0 0 0 1px rgba(255, 232, 176, 0.24);
+    }
+    .rack-skill-sub { display:flex; align-items:center; gap:5px; font-size:8px; color:#8a8678; line-height:1.15; }
+    .rack-pips { display:inline-flex; align-items:center; gap:3px; flex-shrink:0; }
+    .rack-pip {
+      display:inline-block; width:5px; height:5px; border:1px solid #564d68;
+      background:rgba(16, 12, 22, 0.72); transform:rotate(45deg);
+    }
+    .rack-pip.is-filled {
+      background:var(--pip-col, #c8a8ff); border-color:rgba(255, 255, 255, 0.55);
+      box-shadow:0 0 4px var(--pip-col, #c8a8ff);
+    }
+    .rack-pip.is-graft {
+      border-radius:50%; transform:none;
+      background:var(--pip-col, #b8a2e8); border-color:#ebdfff;
+      box-shadow:0 0 4px var(--pip-col, #b8a2e8);
+    }
     .build-tree-tools { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:6px;
       color:#8a8678; font-size:11px; font-weight:normal; letter-spacing:normal; text-transform:none; }
     .skill-entry {
       border: 1px solid var(--panel-border); border-radius: 4px;
       padding: 8px; margin-bottom: 6px; cursor: var(--cursor-default, default);
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .skill-entry:hover, .skill-entry.tt-anchor {
+      border-top-color: #5a527a; border-right-color: #5a527a; border-bottom-color: #5a527a;
+      background: rgba(255, 255, 255, 0.022);
     }
     .skill-entry .name { font-weight: bold; color: #fff; }
     .skill-entry .tags { color: var(--text-dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
@@ -1153,6 +1183,18 @@
       padding: 1px 8px; font-size: 10px; background: rgba(255,255,255,0.04);
     }
     .gem-chip.empty { color: #555; border-style: dashed; }
+    .gem-chip[data-tip="socketed-support"] {
+      cursor: var(--cursor-grab, grab); transition: background 0.12s ease, box-shadow 0.12s ease;
+    }
+    .gem-chip[data-tip="socketed-support"]:hover, .gem-chip[data-tip="socketed-support"].tt-anchor {
+      background: rgba(255, 255, 255, 0.09); box-shadow: 0 0 8px rgba(200, 168, 255, 0.18);
+    }
+    .gem-chip:not(.empty)[data-drop^="gemSlot:"].dnd-can {
+      outline: 1px dashed rgba(224, 160, 80, 0.65); outline-offset: 1px;
+    }
+    .gem-chip:not(.empty)[data-drop^="gemSlot:"].dnd-over {
+      outline: 2px solid #e0a050; outline-offset: 1px; background: rgba(224, 160, 80, 0.2);
+    }
     .gem-chip.support-slot { width:30px; height:30px; padding:0; justify-content:center;
       border-radius:5px; color:#8a789f; background:radial-gradient(circle, #30243d, #19151f); }
     .support-slot:hover, .support-slot.tt-anchor { color:#d4b8f0; border-color:#b89ad6; }
@@ -1442,7 +1484,9 @@
     body.dnd-kind-relicTile .bag-item-tile { pointer-events: none; }
     body.dnd-kind-personalStashTile .stash-item-tile, body.dnd-kind-personalStashTile .bag-item-tile { pointer-events: none; }
     body.dnd-kind-bountyReward .bag-item-tile { pointer-events: none; }
-    body.dnd-kind-gearItem [data-cell].dnd-over, body.dnd-kind-bountyReward [data-cell].dnd-over { outline: none; background: #16131d; }
+    body.dnd-kind-sockGem .bag-item-tile, body.dnd-kind-bagSockGem .bag-item-tile, body.dnd-kind-rackSeat .bag-item-tile { pointer-events: none; }
+    body.dnd-kind-gearItem [data-cell].dnd-over, body.dnd-kind-bountyReward [data-cell].dnd-over,
+    body.dnd-kind-sockGem [data-cell].dnd-over, body.dnd-kind-bagSockGem [data-cell].dnd-over, body.dnd-kind-rackSeat [data-cell].dnd-over { outline: none; background: #16131d; }
     /* An overhanging preview ends at the board edge. The inventory frame owns scrolling. */
     [data-bag-grid]:has(> .bag-landing:not([hidden])) { overflow: clip; }
     .bag-landing { position: absolute; pointer-events: none; box-sizing: border-box; border-radius: 3px; z-index: 2; }
@@ -1538,9 +1582,6 @@
     }
     /* An empty shelf speaks one line, never a wall. */
     #account-screen .vault-empty { color: var(--text-dim); padding: 26px 14px; font-size: 12px; }
-    /* The death screen's two buttons (#unlocks-btn, #restart-btn) both ride the
-       shared #death-screen button base + the cohesive gradient rule below. */
-    #death-screen button { margin: 12px 6px 0 6px; }
     .class-card.locked { cursor: var(--cursor-point, pointer); }
     .class-card .class-lock { margin-top: 6px; font-size: 11px; font-weight: bold; color: var(--gold); }
 
@@ -1592,6 +1633,10 @@
     .options-section .rebind-row > :last-child { margin-inline-start:auto;max-width:100%; }
     .options-section .rebind-row .pad-opt { white-space:normal; }
     .options-section input[type=range] { max-width:100%; }
+    [data-crash-history] { color:var(--inv-muted);font-size:12px;overflow-wrap:anywhere; }
+    [data-crash-history] details { padding:6px 4px;border-bottom:1px solid var(--inv-line); }
+    [data-crash-history] summary { cursor:var(--cursor-point,pointer);color:var(--text); }
+    [data-crash-history] pre { white-space:pre-wrap;user-select:text;max-height:16em;overflow:auto; }
     .options-note { margin:4px 4px 10px;color:var(--inv-muted);font-size:12px;line-height:1.5; }
     .options-footer [data-options-wardrobe] { margin-inline-end:auto; }
     .options-footer { padding-top:10px; border-top:1px solid var(--panel-border); }
@@ -1646,6 +1691,15 @@
       padding: 9px 11px; font-size: 11px; line-height: 1.4; box-shadow: 0 4px 16px rgba(0,0,0,0.8);
     }
     .tooltip.hidden { display: none; }
+    .tooltip:not(#hotbar-tooltip):not(.tt-interactive):not(.tt-beside-picker) {
+      max-height: calc((100dvh - 12px) / var(--ui-scale, 1));
+      overflow-x: hidden; overflow-y: auto; scrollbar-width: none;
+    }
+    .tooltip:not(#hotbar-tooltip):not(.tt-interactive):not(.tt-beside-picker)::-webkit-scrollbar { display: none; }
+    .tooltip[data-auto-overflow="true"]:not(#hotbar-tooltip):not(.tt-interactive):not(.tt-beside-picker) {
+      mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 12px), transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 12px), transparent 100%);
+    }
     .tooltip.tt-beside-picker { max-height: calc(var(--tt-space, 100vh) / var(--ui-scale)); overflow-y: auto; scrollbar-width: thin; }
     /* WIDE content (TooltipContent.wide — the Vault's unlock stories and dense
        skill breakdowns): walls of text get a balanced measure instead of a 280px ribbon. */
@@ -1687,11 +1741,32 @@
     .tt-preview-val { color: #e8dfc8; font-weight: 600; margin-left: auto; text-align: right; min-width: 0; max-width: 100%; overflow-wrap: break-word; }
     .tt-preview-note { color: #6a6478; font-size: 10px; min-width: 0; max-width: 100%; overflow-wrap: break-word; }
     .tt-preview-foot { color: #6a6478; font-size: 10px; margin-top: 3px; }
-    .hotbar-support-detail { display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:start;margin-top:6px;line-height:1.4; }
-    .hotbar-support-detail > span:last-child { min-width:0;overflow-wrap:break-word; }
-    .hotbar-grant-art{position:relative;display:inline-flex;margin-top:1px}
-    .hotbar-grant-art>img{position:absolute;bottom:-3px;right:-4px;background:#10161c;border-radius:2px}
-    .hotbar-support-detail b { color:var(--text);font-size:11px; }
+    .tt-inscriptions { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(90, 82, 118, 0.38); }
+    .tt-inscriptions-head {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      color: #c2b2e2; font-size: 10px; font-weight: 600; letter-spacing: 0.03em; margin-bottom: 4px;
+    }
+    .tt-inscriptions-cap { color: var(--text-dim); font-weight: normal; font-size: 9.5px; font-variant-numeric: tabular-nums; }
+    .hotbar-support-detail {
+      display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; align-items: start;
+      margin-top: 5px; padding: 4px 6px; border-radius: 4px;
+      background: rgba(255, 255, 255, 0.025); border-left: 2px solid var(--ins-col, #6a5a8c);
+      line-height: 1.38;
+    }
+    .hotbar-support-detail.is-dormant { opacity: 0.66; border-left-style: dashed; }
+    .hotbar-support-detail > span:last-child { min-width: 0; overflow-wrap: break-word; }
+    .hotbar-grant-art { position: relative; display: inline-flex; margin-top: 1px; }
+    .hotbar-grant-art > img { position: absolute; bottom: -3px; right: -4px; background: #10161c; border-radius: 2px; }
+    .tt-ins-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 5px; }
+    .hotbar-support-detail b { color: #f0ece0; font-size: 11px; }
+    .tt-ins-lv { color: #ffd700; font-size: 10px; font-weight: 600; }
+    .tt-ins-tag {
+      display: inline-block; padding: 0 5px; border-radius: 6px;
+      font-size: 9px; line-height: 14px; color: #dacaff; background: rgba(168, 132, 232, 0.16);
+      border: 1px solid rgba(168, 132, 232, 0.32);
+    }
+    .tt-ins-desc { display: block; color: var(--text); font-size: 10.5px; margin-top: 2px; }
+    .tt-ins-meta { display: block; color: #9a94a8; font-size: 9.5px; margin-top: 2px; }
     .tt-meta { color: var(--text-dim); font-size: 10px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--panel-border); min-width: 0; overflow-wrap: break-word; }
     .unlock-card.uowned { opacity: 0.5; }
     .vault-sub { color: var(--text-dim); font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
@@ -1907,18 +1982,18 @@
       text-align: center; padding: 30px 50px;
     }
     #death-screen h1 { color: #c03030; letter-spacing: 4px; }
-    #death-screen button {
+    #death-screen .death-actions button {
       background: #2a2a3e; color: var(--gold); border: 1px solid var(--gold);
-      border-radius: 4px; padding: 8px 24px; font-size: 14px; cursor: var(--cursor-point, pointer); margin-top: 12px;
+      border-radius: 4px; padding: 8px 24px; font-size: 14px; cursor: var(--cursor-point, pointer);
     }
-    #death-screen button:hover { background: #3a3a55; }
+    #death-screen .death-actions button:hover { background: #3a3a55; }
 
     /* ---- COHESIVE BUTTON GRAPHIC across every menu/panel. Equal specificity to
        the per-panel rules above, declared LATER so it wins; per-panel width /
        padding / margin are left untouched, so only the graphic is unified. ---- */
     #start-menu .esc-btns button, #escape-menu .esc-btns button,
     #account-screen .acct-btns button, #expedition-setup .acct-btns button,
-    #class-select .acct-btns button, #death-screen button, #story-card button,
+    #class-select .acct-btns button, #death-screen .death-actions button, #story-card button,
     #mu-card .esc-btns button, #mu-card :where(#mu-name-clear), .panel-foot button {
       background: var(--inv-control-fill, linear-gradient(180deg, #30304a, #232338));
       color: var(--inv-text, var(--gold)); border: 1px solid var(--inv-edge, var(--gold)); border-radius: var(--inv-control-radius, 5px);
@@ -1928,7 +2003,7 @@
     }
     #start-menu .esc-btns button:hover:not(:disabled), #escape-menu .esc-btns button:hover:not(:disabled),
     #account-screen .acct-btns button:hover:not(:disabled), #expedition-setup .acct-btns button:hover:not(:disabled),
-    #class-select .acct-btns button:hover:not(:disabled), #death-screen button:hover:not(:disabled),
+    #class-select .acct-btns button:hover:not(:disabled), #death-screen .death-actions button:hover:not(:disabled),
     #story-card button:hover:not(:disabled), #mu-card .esc-btns button:hover:not(:disabled),
     .panel-foot button:hover:not(:disabled) {
       background: var(--inv-control-hover, linear-gradient(180deg, #3d3d5c, #2b2b46));
@@ -1936,7 +2011,7 @@
     }
     #start-menu .esc-btns button:active:not(:disabled), #escape-menu .esc-btns button:active:not(:disabled),
     #account-screen .acct-btns button:active:not(:disabled), #expedition-setup .acct-btns button:active:not(:disabled),
-    #class-select .acct-btns button:active:not(:disabled), #death-screen button:active:not(:disabled),
+    #class-select .acct-btns button:active:not(:disabled), #death-screen .death-actions button:active:not(:disabled),
     #story-card button:active:not(:disabled), .panel-foot button:active:not(:disabled) {
       transform: translateY(1px);
     }

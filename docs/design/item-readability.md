@@ -16,9 +16,18 @@ in `src/render/groundItems.ts`, without inventory tiles. Skills and supports
 use small framed diamonds; supports have a hollow core. Neither has initials
 or corner badges on the ground. Bare essence glyphs and counts stay distinct
 from the framed gemstone shapes; memories and vestiges retain registry sigils.
-World-drop sizes, edges, glow and bobbing are tunable in `VIS_CFG.drops`.
-Gear keeps its rarity-colored name label. Co-op snapshots carry the base and
-rarity needed to draw the same ground symbols.
+World-drop sizes, edges, glow, bobbing, and temporary pill-label fade clocks
+(`labelHoldSec`, `labelResetHoldSec`, `labelFadeSec`) are tunable in `VIS_CFG.drops`.
+Equipment, Memories (tinted by `MEMORY_KINDS`), and bare skill/support gems display
+a temporary pill label on drop that smoothly fades out, leaving only the floor
+symbol; revisited zone-memory drops restore quietly faded. Currencies (essences and
+vestiges) stay glyph-only on drop. Holding the unified `inspectTooltips` bind
+(`Alt` by default on keyboard, unbound by default on controller; live in both
+menus and gameplay) expands compact UI tooltips to full detail, reveals all ground
+item labels (currencies included) at full legibility, and resets their linger-and-fade
+review window on release. Rising `'drop'` floating-text proclamations are retired.
+Co-op snapshots carry the base, rarity, count, and `born` timestamp needed to draw
+the same ground symbols and fade states.
 
 All bag sort modes retain their primary ordering. Ties group by content id,
 rarity and level, then the complete saved content. Content identity excludes

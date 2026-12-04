@@ -6,14 +6,23 @@ workspace, with Inventory's ribbons and the folio's tabs selecting the page.
 
 ## Interaction contract
 
+The **Delete** fitting in the lower-left footer permanently removes the loose bag item or stack dropped onto it, including fitted Vestiges.
+Socketed Inscriptions from a loose Art or an Art granted by the deleted item return to the owner's bag, with overflow at their feet.
+Their levels, rolls, and locks survive. If an Inscription definition is unavailable, the item stays intact.
+The fitting stays accessible while the bag scrolls. Both drag and click-lift use
+the same seat-owned action. Locked pieces, quest cargo, and account-bound relics are protected.
+Wardrobe → Interface → Item destruction fitting previews the seal, gate and shears in the selected palette.
+The choice changes the engraving and its response to an accepted drag. Interface templates preserve it.
+
 On the first successful Inventory opening after the client boots, the pack lining
 fades in, its frame stitching catches the light, and equipment and bag contents
 resolve in order. Page shortcuts and services use the same opening. Closing early
 ends the sequence; later openings, including a new run within the same client,
 show the pack immediately. Character fades in when brought forward. The first time Arts is
 selected after boot, a wrapped runic scroll slides out of a socket beside its Inventory
-ribbon. The spindle descends as the live page unfurls, then the finials and border
-tooling fade into the Wardrobe frame. Opening Inventory alone leaves that entrance available. Closing
+ribbon and begins unwinding during the pull. The spindle uncovers the live Wardrobe
+frame, lettering and cards along one moving edge. The finials fade as the last row
+comes into view. Opening Inventory alone leaves that entrance available. Closing
 or shelving Arts mid-reveal spends it. Later visits in the same client are immediate.
 The entrance uses the registered page root, the ribbon that names it through
 `aria-controls`, and the pane’s current dimensions. Arts owns the content inside that
@@ -54,11 +63,18 @@ does not displace an active station; explicitly requesting a page does.
 
 Tree surfaces use the shared `skillTreeLinkHtml` presenter: the full tree summary
 (label, branch or unchosen state, ticks and point counts) and skill names in the
-rack and learned list open the same page. Native buttons retain keyboard activation
+learned Arts cards open the same page. Native buttons retain keyboard activation
 and focus cues without a separate Tree chip. Each tick keeps its own tooltip;
 opening the page never spends a point. Existing tree-level and Memory unlock gates
-apply to every surface. Rack icons and seat backgrounds keep their drag gestures;
-unlearn, level-up and support controls keep their independent actions.
+apply to every surface. In the `2×4` top rack, left-clicking a seated Art expands
+and scrolls to its card below, right-clicking or pressing `✕` or dragging onto a
+bag grid cell unlearns it, and dragging between seats swaps or moves keybinds.
+Arts cards (`ui/artsPanel.css`) pair a double-rail color-coded left spine and a
+pinned `[⌄]`/`[⌃]` toggle button with a collapsible two-column layout: collapsed
+rows show a zero-reflow marquee title and mini socket medallions, while expanded
+cards show the full static title, live output preview, level-up and tree controls,
+and a top-anchored centered Inscription conduit. Carrying or hovering an
+Inscription silently masks incompatible Arts across the rack and card list.
 
 | Concern | Authority |
 | --- | --- |

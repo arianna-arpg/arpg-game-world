@@ -10,6 +10,13 @@ const burst = (release: ProjectileBurstProfile['release'], motif: BurstMotif,
   ({ release, motif, motion, count, echo, rings });
 
 export const PROJECTILE_BURSTS: Readonly<Record<string, ProjectileBurstProfile>> = {
+  incendiary_carbine: burst('pyre','flame','out',5,'sparks'),
+  sky_lattice_barrage: burst('splinters','rays','out',8,'blades'),
+  grand_battery_broadside: burst('splinters','blades','out',6,'steam',1),
+  grand_battery_minelayer: burst('pyre','cracks','out',5,'teeth',1),
+  broadside_of_the_black_flag: burst('splinters','teeth','out',7,'flame'),
+  dead_mans_hand: burst('vortex','runes','orbit',5,'blades'),
+  blightshaft: burst('droplets','petals','out',6,'teeth'),
   beast_amphibian_art: burst('droplets','arcs','out',7,'ice',1),
   skeletal_lich_fireball: burst('pyre','teeth','out',6,'flame'),
   rubble_burst: burst('splinters','cracks','out',7,'teeth'),
@@ -32,6 +39,11 @@ export const PROJECTILE_BURSTS: Readonly<Record<string, ProjectileBurstProfile>>
   invoke_lance: burst('arcing','rays','out',4,'runes'),
   gravewisp: burst('vortex','souls','orbit',5,'teeth'),
   magma_lob: burst('droplets','flame','orbit',4,'blood'),
+  heliacal_vesper: burst('pyre','rays','out',6,'sparks',1),
+  seed_volley: burst('splinters','petals','out',5,'teeth'),
+  capacitor_rebound: burst('arcing','sparks','out',6,'rays',1),
+  eden_canopy_seedburst: burst('splinters','petals','out',7,'runes',1),
+  high_noon_deadeye_reckoning: burst('pyre','blades','out',7,'sparks',1),
 };
 
 export function projectileBurstVoice(id: string): string | undefined {

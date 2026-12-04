@@ -5,6 +5,10 @@ import { ICON_SUBJECTS, type IconSubject } from '../render/skillIconArt';
 // The same original 24-unit linework can be worn on a body or read on the HUD.
 // Anatomy, terrain residue and posture still use the ordinary body-part kit.
 const marks = {
+  borealCompass: 'M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9ZM12 7V17M7 12H17',
+  australPole: 'M5 4V13Q5 20 12 20Q19 20 19 13V4M5 8H9M15 8H19M8 12H16',
+  ironHorseshoe: 'M7 20L5 12Q4 4 12 4Q20 4 19 12L17 20L14 19L15.5 12Q16 7.5 12 7.5Q8 7.5 8.5 12L10 19ZM6 17H8M16 17H18',
+  penumbraEclipse: 'M12 3A9 9 0 1 0 12 21A7 7 0 1 1 12 3ZM12 7V17M7 12H17',
   sealedRune: 'M12 2L20 11L12 20L4 11ZM3 10H21M3 14H21',
   snappedBlade: 'M3 22L8 17M4 14L11 21M7 17L10 10L14 12L12 16ZM13 8L18 2L22 1L20 7L16 10Z',
   shutEye: 'M2 9Q12 20 22 9M5 12L3 16M10 14L9 18M15 14L16 18M20 12L22 16',
@@ -198,6 +202,13 @@ export const DEBUFF_LOOKS: Partial<Record<string, DebuffLook>> = {
     coating: { color: '#7a5aa6', alpha: .18 }, parts: [ink('splitHourglass','#cfa8ff',0,-.12,1.08)],
     stackStage: { at: 6, cue: { coating: { color: '#6b449c', alpha: .34 }, parts: [ink('splitHourglass','#e4ccff',0,-.12,1.24), { kind: 'puffMotes', color: '#cfa8ff', params: { n: 3 } }] } },
   }),
+  boreal_pole: seal('borealCompass','North-seeking silver-cobalt compass star overhead','#7ab8ff'),
+  austral_pole: seal('australPole','South-seeking copper-amber magnet arch overhead','#ffaa58'),
+  hoof_trampled: seal('ironHorseshoe','Iron horseshoe print stamped overhead','#d8a45c',.18),
+  penumbra_marked: seal('penumbraEclipse','Eclipsed penumbral crescent ring overhead','#e6b86a'),
+  spore_pollinated: seal('flower','Alchemical golden pollen blossom drifting overhead','#d8ec72'),
+  aegis_sheared: seal('capacitor','Sheared galvanic capacitor arc flickering overhead','#6ce6ff'),
+  glassbound: skin('prism','Crystalline prism shell encasing the body','#a8f0ff',.32,ink('prism','#e2fbff',0,-.06,1.08)),
   ...Object.fromEntries(['impaled','impaled_physical','impaled_fire','impaled_cold','impaled_lightning','impaled_chaos']
     .map(id => [id,native('spear','Lodged metal spikes')])),
 };

@@ -39,7 +39,7 @@ import type { Actor } from '../src/engine/actor';
 import { applyDot, rollSkillDamage } from '../src/engine/damage';
 import { makeSkillInstance, supportFitsInst } from '../src/engine/skills';
 import {
-  CONDITION_IDS, STAT_DEFS, gaugeGateMod, gaugeMod, mod, type SkillTag,
+  COND_BIT, CONDITION_IDS, STAT_DEFS, StatSheet, gaugeGateMod, gaugeMod, mod, type SkillTag,
 } from '../src/engine/stats';
 import { RECENT_CFG, RECENT_CONDITIONS, RECENT_KINDS } from '../src/engine/recency';
 import { VICTIM_CONDITIONS, victimScopeArmed, victimTags } from '../src/engine/victim';
@@ -99,10 +99,17 @@ const swing = (w: World, p: Actor, at: { x: number; y: number }, secs = 1.2): bo
 
 // === A. registry hygiene =====================================================
 {
-  check('A1 every recency condition sits in CONDITION_IDS, no duplicates, under the 31-bit lid',
+  check('A1 every recency condition sits in CONDITION_IDS, no duplicates, with a distinct bit in the full 32-bit mask',
     RECENT_CONDITIONS.every(rc => CONDITION_IDS.includes(rc.id))
-    && new Set(CONDITION_IDS).size === CONDITION_IDS.length && CONDITION_IDS.length <= 31,
+    && new Set(CONDITION_IDS).size === CONDITION_IDS.length && CONDITION_IDS.length <= 32
+    && new Set(Object.values(COND_BIT)).size === CONDITION_IDS.length,
     `${CONDITION_IDS.length} ids`);
+  const sheet = new StatSheet();
+  for (const condition of CONDITION_IDS) {
+    sheet.setConditions([condition]);
+    check('only the selected condition is active: ' + condition,
+      CONDITION_IDS.every(id => sheet.hasCondition(id) === (id === condition)));
+  }
   check('A2 every recency row names a ledger kind', RECENT_CONDITIONS.every(rc => RECENT_KINDS.includes(rc.kind)));
   check('A3 the last-gasp stats are registered with blurbs',
     ['lastGasp', 'lastGaspLife', 'lastGaspCooldown'].every(id => !!STAT_DEFS[id] && !!statBlurbOf(id)));

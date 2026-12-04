@@ -11,6 +11,7 @@ const p = (family: MovementProfile['family'], form: MovementForm, motif: BurstMo
   motion: MovementProfile['motion'] = 'drive'): MovementProfile => ({ family, form, motif, count, motion });
 /** Source identity is independent of tint and movement distance. */
 export const SKILL_MOVEMENTS: Readonly<Record<string, MovementProfile>> = {
+  thundering_hussar_charge: { ...p('dash','ram','sparks',7,'split'), groundWake: true },
   doctrine_advance: { ...p('dash', 'ram', 'cracks', 7, 'split'), groundWake: true },
   dash: p('dash', 'stride', 'arcs', 2),
   charge: { ...p('dash', 'ram', 'cracks', 3), groundWake: true },
@@ -59,6 +60,20 @@ export const SKILL_MOVEMENTS: Readonly<Record<string, MovementProfile>> = {
   flickerstep: p('blink', 'fold', 'blades', 3, 'scatter'),
   riftstorm: p('blink', 'orbit', 'blades', 5, 'coil'),
   caged_comet: p('carom', 'orbit', 'sparks', 3, 'coil'),
+  sovereign_meteor: { ...p('carom', 'crater', 'flame', 6, 'coil'), groundWake: true },
+  tempest_thrust: p('dash', 'bolt', 'sparks', 4, 'split'),
+  citadel_breach_charge: { ...p('dash', 'ram', 'shields', 5, 'drive'), groundWake: true },
+  spearhead_phalanx: { ...p('dash', 'ram', 'blades', 6, 'split'), groundWake: true },
+  worldbreaker_anvil: p('leap', 'crater', 'sparks', 5, 'split'),
+  moon_severing_draw: p('dash', 'blade', 'rays', 5, 'split'),
+  corrida_of_crimson_sand: p('dash', 'ribbon', 'blood', 5, 'coil'),
+  eight_gate_cataclysm: p('leap', 'crater', 'flame', 6, 'drive'),
+  couched_lancetilt: { ...p('dash', 'ram', 'blades', 4, 'drive'), groundWake: true },
+  prismatic_mirage_waltz: p('blink', 'shatter', 'rays', 5, 'split'),
+  gloaming_nocturne: p('blink', 'slit', 'blood', 5, 'coil'),
+  kiss_of_the_nightshade: p('dash', 'blade', 'spores', 5, 'coil'),
+  phantom_troupe_curtain: p('dash', 'ribbon', 'souls', 5, 'split'),
+  recoil_piledriver: { ...p('dash', 'ram', 'sparks', 5, 'drive'), groundWake: true },
 };
 export const CHARGE_WAKE_STYLE = { railOffset: .58, dustOffset: .84, alpha: .55, width: 1.7, dustWidth: 1.1 };
 export const MOVEMENT_VISUAL_STYLE = { maxTraces: 40, maxPoints: 16, tailSeconds: .22, fadeSeconds: .2, maxMarks: 6, outline: '#17232b' };

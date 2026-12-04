@@ -608,8 +608,8 @@ export const UNLOCK_CATALOG: Unlockable[] = [
     description: 'Temper of Elements / Flame / Frost / Storm and Iron Resolve may drop.',
     payload: { skillIds: ['purity_of_elements', 'purity_of_fire', 'purity_of_cold', 'purity_of_lightning', 'determination'] } },
   { id: 'gem_skills_arsenal', kind: 'skill', cost: 220, reqLevel: 1, label: 'Art Pool: Arsenal',
-    description: 'Powderkeg Arrow, Orbital Blades, Pinning Spear, Groundswell, Mower\'s Arc, Summon Blade Wraith, Rolling Cannonade, Time Dilation may drop.',
-    payload: { skillIds: ['powderkeg_arrow', 'orbital_blades', 'pinning_spear', 'groundswell', 'scythe_sweep', 'summon_blade_wraith', 'rolling_cannonade', 'time_dilation'] } },
+    description: 'Powderkeg Arrow, Orbital Blades, Pinning Spear, Groundswell, Mower\'s Arc, Summon Blade Wraith, Rolling Cannonade, Time Dilation, Hailcrown may drop.',
+    payload: { skillIds: ['powderkeg_arrow', 'orbital_blades', 'pinning_spear', 'groundswell', 'scythe_sweep', 'summon_blade_wraith', 'rolling_cannonade', 'time_dilation', 'hailcrown'] } },
   // THE WILDCRAFT ,  the jungle's arts, surfaced by walking INTO a sunken
   // ruin (the ruin_entered ledger the ruin_gate sidezone bumps: discovery
   // unlocks the discipline ,  the cellar→Pit pattern for skills).
@@ -728,6 +728,46 @@ export const UNLOCK_CATALOG: Unlockable[] = [
       'hundred_partings', 'hollow_star', 'woken_hollow',
       'grave_tide', 'doom_bell', 'last_rites', 'stormcrown', 'hush_of_the_wake',
       'red_hour', 'long_cold', 'rain_of_knives', 'litany_of_dawn',
+      'zenith_cataclysm', 'glass_cathedral', 'sovereign_meteor', 'crimson_deluge',
+      'court_of_ashes', 'forest_of_iron', 'tectonic_verdict', 'ossuary_apotheosis',
+      'brood_eclipse', 'martyrs_ledger', 'supreme_indictment', 'grand_orrery',
+      'citadel_of_raised_stone', 'spearhead_phalanx', 'worldbreaker_anvil',
+      'banner_of_the_iron_hundred', 'moon_severing_draw', 'corrida_of_crimson_sand',
+      'eight_gate_breaker', 'crimson_maelstrom', 'aegis_of_the_last_bastion',
+      'colossus_unbound', 'bastion_of_quills', 'sanguine_covenant',
+      'sky_lattice_barrage', 'iron_crux_cage', 'grand_battery_overdrive',
+      'stoop_of_the_sky_sovereign', 'prismatic_mirage_waltz', 'gloaming_nocturne',
+      'broadside_of_the_black_flag', 'kiss_of_the_nightshade', 'dead_mans_hand',
+      'imperial_death_warrant', 'ragnarok_refrain', 'masquerade_of_mirrors',
+      'pandemonium_riot_act',
+      'trinity_maelstrom', 'cataclysm_prism_ray', 'coronal_prominence',
+      'glacial_sarcophagus', 'lexicon_of_the_first_word', 'cathedral_of_still_hours',
+      'apotheosis_of_dawn', 'hundred_palm_nirvana', 'carillon_of_shattered_spheres',
+      'panacea_and_pestilence', 'abyssal_anathema', 'astral_conjunction',
+      'mausoleum_of_hungry_earth', 'covenant_of_the_dying_choir', 'conclave_of_the_void_familiar',
+      'great_hunt_stampede', 'eclipse_of_the_broodmother', 'ascension_of_the_ashen_seraph',
+      'carapace_of_the_chitin_queen', 'awakening_of_the_astral_behemoth', 'cataphract_of_the_sun_throne',
+      'thundering_hussar_charge', 'tempest_of_the_living_sky', 'caldera_of_the_great_geyser',
+      'earthshaker_sky_suplex', 'apotheosis_of_the_stolen_crown',
+      'cathedral_of_living_glass', 'amber_sarcophagus', 'gilded_indictment',
+      'second_hand_of_the_unmade', 'phantom_troupe_curtain', 'deja_vu_fusillade',
+      'echo_of_the_first_mantra', 'crucible_of_no_exit', 'chamber_of_infinite_angles',
+      'sanguine_amphitheatre', 'furnace_of_unwritten_hours', 'grand_guignol_catenary',
+      'constellation_of_driven_iron', 'choir_of_the_linked_soul', 'helios_panopticon_array',
+      'grand_syzygy_eclipse', 'horologium_of_the_last_meridian',
+      'world_tree_overbloom', 'primordial_eden_canopy',
+      'lodestar_rail_cataclysm', 'domesday_chancery',
+      'archimedes_burning_heavens', 'theatre_of_the_red_strings',
+      'high_noon_deadeye_reckoning', 'sanctus_of_the_seven_seals',
+      'monolith_of_the_ossuary_pact', 'wildhunt_of_the_eternal_bough',
+    ] } },
+  { id: 'sup_ultimates', kind: 'support', cost: 280, reqLevel: 12, label: 'Inscription Pool: Sovereign Zeniths',
+    description: 'Soul-Priced Pact, Hour of the Martyr, Overture of Ruin, Curtain Call, Sovereign Presence,'
+      + ' Hair-Trigger Cataclysm, World-Ending Stakes, Overflowing Vessel, Chorus of Two Horizons, and'
+      + ' Unending Reign may drop.',
+    payload: { supportIds: [
+      'soul_priced', 'blood_hour', 'overture_of_ruin', 'curtain_call', 'sovereign_presence',
+      'hair_trigger_apocalypse', 'cataclysmic_stakes', 'overflowing_chalice', 'twinned_zenith', 'eternal_reign',
     ] } },
   // THE GAUGE FABRIC's ordinary debut (engine/gauge.ts ,  an art priced in
   // kills, no super mark): the kill-speed build-around.
@@ -1110,7 +1150,7 @@ export const UNLOCK_CATALOG: Unlockable[] = [
   //     construction. -------------------------------------------------------
   ...CONTAINER_DEFS.flatMap(c => c.ladder.flatMap((rung, i): Unlockable[] => rung.rewardOnly ? [] : [{
     id: `feat_${rung.feature}`, kind: 'feature', cost: rung.cost, reqLevel: 0,
-    ...(c.id === 'reliquary' ? { section: 'reliquary' as const } : {}),
+      ...(c.id === 'reliquary' ? { section: 'reliquary' as const } : {}),
     ...(i === 0
       ? (c.foundLedger ? { reqLedger: c.foundLedger } : {})
       : { requiresFeature: c.ladder[i - 1].feature }),

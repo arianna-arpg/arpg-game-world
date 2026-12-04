@@ -206,6 +206,14 @@ check('B13 bindSkill seats a granted id by name', hero.skills[seatBefore]?.def.i
     && row2?.inst.sockets.some(s => s?.def.id === 'splitting') === true
     && w2.localSeat.actor.skills[seatBefore] === row2?.inst,
     `${row2?.slot}@L${row2?.level}`);
+  const loadedSeat = w2.localSeat;
+  const fittedHelm = loadedSeat.meta.equipped.helmet!;
+  const stones = () => loadedSeat.meta.items.filter(i => i.gem?.kind === 'support' && i.gem.supportId === 'splitting').length;
+  const before = stones();
+  w2.applyAction(loadedSeat, { t: 'unequipItem', slot: 'helmet' });
+  w2.applyAction(loadedSeat, { t: 'destroyItem', uid: fittedHelm.uid });
+  check('deleting the unequipped helm returns the Inscription from its granted Firebolt',
+    !loadedSeat.meta.items.includes(fittedHelm) && stones() === before + 1);
 }
 {
   const ember = rollItem({ ilvl: 20, uniqueId: 'emberbrand' })!;

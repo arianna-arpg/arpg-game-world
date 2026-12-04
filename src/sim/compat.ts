@@ -167,6 +167,21 @@ export const MECHANIC_EVIDENCE: { tag: SkillTag; has: (def: SkillDef) => boolean
     has: d => (d.delivery.type === 'ground' && (d.delivery.lingerDuration ?? 0) > 0),
     evidence: 'ground delivery lingers',
   },
+  {
+    tag: 'armature',
+    has: d => !!d.armature || d.effects.some(e => e.type === 'armatureCommand'),
+    evidence: 'carries an Armature spec or choreography command',
+  },
+  {
+    tag: 'telluric',
+    has: d => !!d.telluric || d.effects.some(e => e.type === 'telluricCommand'),
+    evidence: 'carries a Telluric spec or field command',
+  },
+  {
+    tag: 'caparison',
+    has: d => !!d.caparison || d.effects.some(e => e.type === 'caparisonCommand'),
+    evidence: 'carries a Caparison spec or saddle command',
+  },
 ];
 
 export interface CensusRow {
@@ -423,7 +438,7 @@ export function soloPilotFor(def: SkillDef): { kind: 'caster' } | { kind: 'brawl
 export const LIVE_PROBE_SUPPORT_FIELDS: (keyof SupportDef)[] = [
   'dominate', 'corpseSpawn', 'brood', 'devour', 'sacrifice', 'minionAura',
   'minionAuraPool', 'spawnBuff', 'summon', 'turret', 'spreadOnHit',
-  'contagion', 'healField', 'resonance',
+  'contagion', 'healField', 'resonance', 'caparisonOutrider',
 ];
 
 /** THE HELD LANE (2026-09-30, docs/engine/madden.md): DWELL payloads bank
@@ -457,6 +472,8 @@ export const LIVE_PROBE_SUPPORT_STATS: ReadonlySet<string> = new Set([
   'wardGain', 'wardDecay', 'wardLeech',
   // the poise read: damage reduction + stagger continuity
   'poise', 'poiseDR', 'poiseRegenPct', 'poiseCcAvoid',
+  // saddle barding & stirrup poise express under incoming wounds / unhorsing
+  'bardingIntercept', 'stirrupPoise',
   // sustain: refills need something missing; thorns answers the attacker
   'lifeLeech', 'manaLeech', 'lifeOnHit', 'thorns',
   // resists (see the physical-leaning-pack blindness rule)
@@ -546,6 +563,40 @@ export const LIVE_PROBE_SUPPORT_RULES: {
     why: 'proximity gauge (foes:near) counts LIVING non-passive hostiles — the sampler skips the passive dummy',
     when: sup => [...sup.mods, ...(sup.perLevel ?? [])].some(m =>
       m.gauge !== undefined && LIVE_GAUGES.includes(m.gauge)),
+  },
+  {
+    why: 'writ fleet/passage/seek payloads need multiple mortal bodies to express host-death passage, binding reach, and fleet caps',
+    pack: 'fodder',
+    when: sup => [...sup.mods, ...(sup.perLevel ?? [])].some(m =>
+      m.stat === 'writMaxCount' || m.stat === 'writBindRange'
+      || m.stat === 'writSeekSpeed' || m.stat === 'writSurgeDamage'),
+  },
+  {
+    why: 'optical dispersion and aperture reach express across multiple mortal bodies',
+    pack: 'fodder',
+    when: sup => [...sup.mods, ...(sup.perLevel ?? [])].some(m =>
+      m.stat === 'opticSplitCount' || m.stat === 'opticRange'),
+  },
+  {
+    why: 'armature capacity and catenary span express across multiple mortal bodies',
+    pack: 'fodder',
+    when: sup => [...sup.mods, ...(sup.perLevel ?? [])].some(m =>
+      m.stat === 'armatureMaxCount' || m.stat === 'armatureRange'),
+  },
+  {
+    why: 'telluric magnetic forces, bipolar clashes, field span, and multi-terrella gates express across multiple movable bodies',
+    pack: 'fodder',
+    when: sup => [...sup.mods, ...(sup.perLevel ?? [])].some(m =>
+      m.stat === 'telluricForce' || m.stat === 'telluricRange'
+      || m.stat === 'telluricMaxPoles' || m.stat === 'fluxDischarge'
+      || m.stat === 'dipolarOnHit'),
+  },
+  {
+    why: 'caparison gallop stride, trample force, and saddle cast mobility express across live moving engagements',
+    pack: 'fodder',
+    when: sup => [...sup.mods, ...(sup.perLevel ?? [])].some(m =>
+      m.stat === 'saddleStride' || m.stat === 'trampleForce'
+      || m.stat === 'saddleCastMobility'),
   },
 ];
 
@@ -1138,7 +1189,7 @@ export function pilotRefusalOf(def: SkillDef): string | null {
     ?? (typeof def.targeting?.requiresStatus === 'string'
       ? [def.targeting.requiresStatus] : def.targeting?.requiresStatus);
   if (reqs?.length) return 'gated-touch';
-  if (def.meta !== undefined && def.delivery.type === 'construct') return 'meta-detonate';
+  if (def.meta !== undefined && def.delivery.type === 'construct' && !def.optic && !def.armature && !def.telluric) return 'meta-detonate';
   return null;
 }
 
@@ -1160,7 +1211,7 @@ export function hasFoldableRadiusSurface(def: SkillDef): boolean {
     }
     return false;
   };
-  return walk({ delivery: def.delivery, effects: def.effects });
+  return walk({ delivery: def.delivery, effects: def.effects, optic: def.optic, armature: def.armature, telluric: def.telluric });
 }
 
 export const BLINDNESS_RULES: { note: string; when: (def: SkillDef, sup: SupportDef) => boolean }[] = [
@@ -1185,7 +1236,7 @@ export const BLINDNESS_RULES: { note: string; when: (def: SkillDef, sup: Support
   },
   {
     note: 'companion gem: tether-rider stats need a TETHER on the host — none present in a single-gem probe',
-    when: (def, sup) => supModsStat(sup, ['tetherDamage', 'tetherWidth', 'tetherRadius']) && !def.tether && sup.tether === undefined,
+    when: (def, sup) => supModsStat(sup, ['tetherDamage', 'tetherWidth', 'tetherRadius']) && !def.tether && !def.armature && sup.tether === undefined,
   },
   {
     note: 'death-dependent payload (dotPropagates) — the immortal dummy never dies, so propagation never fires',
@@ -1396,6 +1447,14 @@ export const BLINDNESS_RULES: { note: string; when: (def: SkillDef, sup: Support
       if (!scope) return false;
       const reach = rigStatusReach(def, sup);
       return ![...scope].some(s => reach.has(s));
+    },
+  },
+  {
+    note: 'victim writ scope (vs:writBound) — a solo probe on a non-writ host fields no writ applier; writ hosts measure directly',
+    when: (def, sup) => {
+      if (def.writ) return false;
+      const units = [...sup.mods, ...(sup.perLevel ?? [])].filter(m => !COST_FUNCTION_STATS.has(m.stat));
+      return units.length > 0 && units.every(m => (m.tags ?? []).includes('vs:writBound')) && !supHasGraftField(sup);
     },
   },
   {
@@ -1710,6 +1769,8 @@ export const VICTIM_STATUS_SCOPES: Record<string, (statusId: string) => boolean>
   afflicted: id => !!STATUS_DEFS[id]?.dotType,
   fleeing: id => !!STATUS_DEFS[id]?.panic,
   wet: id => WET_STAND_STATUSES.includes(id),
+  poleStamped: id => id === 'boreal_pole' || id === 'austral_pole',
+  trampled: id => id === 'hoof_trampled',
 };
 
 /** The statuses that arm one victim scope, or null for a scope no status
@@ -1760,8 +1821,16 @@ export function statusReachOf(root: unknown): Set<string> {
     if (r.type === 'status' && typeof r.status === 'string') out.add(r.status);
     if (r.type === 'pull' && typeof r.stun === 'number' && r.stun > 0) out.add('stun');
     if (typeof r.stunChance === 'number' && r.stunChance > 0) out.add('stun');
+    if (r.pole === 'boreal_pole' || r.pole === 'austral_pole') out.add(r.pole);
+    else if (r.pole === 'alternate') { out.add('boreal_pole'); out.add('austral_pole'); }
+    if (r.type === 'caparisonCommand') out.add('hoof_trampled');
+    if (r.kind === 'steed' || r.kind === 'charge' || r.kind === 'sweep') {
+      out.add('hoof_trampled');
+      if (r.jawMode === 'furnace') out.add('burn');
+    }
     if (typeof r.stat === 'string') {
-      if (r.stat.startsWith('apply_')) out.add(r.stat.slice('apply_'.length));
+      if (r.stat === 'dipolarOnHit' && typeof r.value === 'number' && r.value > 0) { out.add('boreal_pole'); out.add('austral_pole'); }
+      else if (r.stat.startsWith('apply_')) out.add(r.stat.slice('apply_'.length));
       else if (r.stat.startsWith('proc_')) walk(PROCS[r.stat.slice('proc_'.length)]?.effect);
     }
     for (const v of Object.values(r)) walk(v);

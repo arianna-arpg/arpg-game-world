@@ -1,4 +1,6 @@
 import './ui/memoryReveal.css';
+import './ui/deathRecap.css';
+import type { DeathRecap } from './engine/deathRecap';
 import './ui/memoryBanners.css';
 import './ui/passiveTreeArt.css';
 import './ui/brand.css';
@@ -7,6 +9,8 @@ import { handleFrontMenuBack } from './ui/frontScreen';
 import './ui/sideScreen.css';
 import './ui/codexShell.css';
 import './ui/interfaceStyle.css';
+import './ui/artsPanel.css';
+import './ui/artsEngraving.css';
 import './ui/passiveNodeArt.css';
 import { applyInterfaceStyle } from './ui/interfaceStyle';
 import { sanitizeCosmeticLoadout } from './meta/cosmetics';
@@ -90,8 +94,11 @@ import { registerAllPackageFactions } from './packages/factionGen';
 import { Renderer } from './render/renderer';
 import { RENDER_SCALE_CFG, nextNotch } from './render/renderScale';
 import { UI } from './ui/panels';
+import { dndCarried } from './ui/dnd';
 import { installSkillShowcases } from './showcase/host';
-import { errorOverlayShown, showErrorOverlay, type CrashEntry } from './ui/errorOverlay';
+import { errorOverlayShown, showErrorOverlay } from './ui/errorOverlay';
+import type { CrashEntry } from './diagnostics/crashCapture';
+import { EncounterTrail, section } from './diagnostics/encounter';
 import { LiveRefreshGuard } from './ui/liveRefreshGuard';
 import { LocalTransport } from './net/local';
 import { ScriptedInput, LocalCoopInput } from './net/scripted';
@@ -151,7 +158,7 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !running) handleFrontMenuBack(event);
 });
-const input = new Input(canvas);
+const input = new Input(canvas, () => dndCarried() === null);
 const loadingScreen = new LoadingScreen(() => { input.clearForLoading(); barPress = null; });
 
 // ---------------------------------------------------------------------------
@@ -166,33 +173,55 @@ const loadingScreen = new LoadingScreen(() => { input.clearForLoading(); barPres
 //  2. raises THE CRASH OVERLAY (ui/errorOverlay.ts — no auto-dismiss), and
 //  3. ends the rAF pump (frame() stops re-arming — a crashed sim is not
 //     ticked onward beneath the overlay; only a restart resumes).
-// DOCTRINE (start simple): EVERYTHING uncaught is fatal. If real noise ever
-// surfaces — say a transport's benign rejection — the refinement is to route
-// it to crashPush (ring-only, no latch) here, not to grow a taxonomy.
+// Subsequent exceptions attach to the same archived incident. Its original
+// scene, build, frame phase and stack stay available after Restart.
 // ---------------------------------------------------------------------------
 const crashRing: CrashEntry[] = (window.__bootErrors ??= []);
 let crashFatal: CrashEntry | null = null;
-function crashPush(kind: string, msg: string, stack?: string): CrashEntry {
-  const entry: CrashEntry = { t: Date.now(), kind, msg, stack };
-  if (crashRing.length >= 20) crashRing.shift();
-  crashRing.push(entry);
-  return entry;
-}
-function reportFatal(err: unknown, kind: string): void {
-  const e = err instanceof Error ? err : null;
-  const entry = crashPush(kind, e?.message ?? String(err ?? 'unknown error'), e?.stack);
-  if (crashFatal) return;   // the first fatal owns the screen; later ones just ring
+const trail = new EncounterTrail();
+let frozenScene = '';
+let frozenDevice = '';
+let followingErrors = 0;
+const currentReport = () => window.__hwCrash.format(crashFatal!, crashRing, frozenScene, frozenDevice);
+function reportFatal(err: unknown, kind: string, source?: string): void {
+  const recorder = window.__hwCrash;
+  const entry = recorder.entry(kind, err, source);
+  if (crashFatal) {
+    // Bound archive writes during an error storm and keep the original scene.
+    if (++followingErrors <= 8) {
+      recorder.append(crashRing, entry);
+      recorder.retain(crashFatal, currentReport());
+    }
+    return;
+  }
+  recorder.append(crashRing, entry);
   crashFatal = entry;
-  loadingScreen.close();
-  console.error('[crash] fatal —', err);
   suppressSaves(`fatal ${kind}: ${entry.msg}`);
-  try { showErrorOverlay(entry, crashRing); }
-  catch (overlayErr) { console.error('[crash] the overlay itself failed to raise', overlayErr); }
+  console.error('[crash] fatal —', err);
+  frozenDevice = section('environment', recorder.environment);
+  let encounter: string;
+  try { encounter = trail.describe(window.__game?.world()); }
+  catch { encounter = trail.describe(undefined); }
+  frozenScene = [
+    section('session', () => `${running ? 'in run' : 'menu'}; ${net.isHost ? 'host' : 'client'}; seats ${world.seats.length}; loading=${loadingScreen.active}; input=${aimSource}`),
+    section('interface', () => `canvas ${canvas.width}×${canvas.height}; scale=${settings.uiScale}; inventory=${ui.inventoryOpen}; arts=${ui.skillsPaneOpen}; character=${ui.charSheetOpen}; passives=${ui.treeOpen}; vendor=${ui.vendorOpen}; dialogue=${dialogue.open}; pause=${ui.escapeMenuOpen}`),
+    encounter,
+  ].join('\n');
+  const retained = recorder.retain(entry, currentReport());
+  try { loadingScreen.close(); }
+  catch (error) { reportFatal(error, 'closing loading screen'); }
+  try { showErrorOverlay(entry, currentReport, retained); }
+  catch (error) { reportFatal(error, 'displaying crash report'); }
 }
-window.__gameBooted = true;   // the early trap's boot-failure fallback stands down
+window.__gameBooted = true;
 if (window.__bootTrapTimer !== undefined) clearTimeout(window.__bootTrapTimer);
-window.onerror = (msg, _src, _line, _col, err): void => { reportFatal(err ?? msg, 'uncaught error'); };
+window.onerror = (msg, src, line, col, err): void => { reportFatal(err ?? msg, 'uncaught error', src && `${src}:${line}:${col}`); };
 window.onunhandledrejection = (ev): void => { reportFatal(ev.reason, 'unhandled rejection'); };
+document.addEventListener('click', ev => {
+  const button = ev.target instanceof Element && ev.target.closest('button[id]');
+  if (button && /^[a-z][a-z0-9_-]{1,60}$/i.test(button.id)) trail.note('button ' + button.id);
+}, true);
+document.addEventListener('visibilitychange', () => trail.note(document.visibilityState));
 
 // The ACCOUNT and the keybind SETTINGS are loaded ONCE here and live in module
 // scope — they outlive every character death and World recreation. World, UI,
@@ -451,6 +480,7 @@ function coopActive(): boolean {
 function adoptWorld(w: World): World {
   // (Couch guests count as live players too — a shared screen is never one
   // player's to stop, so a seated guest waives the menu hold like a peer.)
+  trail.observe(w);
   w.timeflow.allowHold = () => net.isHost && !coopActive() && !w.couchActive();
   return w;
 }
@@ -696,7 +726,7 @@ async function withLoadingScreen(work: (loading: LoadingLease) => void | Promise
       settings.skillArtwork ? preparePlayerAbilityArtwork(prepared, current) : Promise.resolve(),
     ]);
     return rendered && current();
-  } catch (error) { if (loading.current) reportFatal(error, 'world loading'); return false; }
+  } catch (error) { if (loading.current) { trail.note('loading: ' + label); reportFatal(error, 'world loading'); } return false; }
   finally { loading.finish(); }
 }
 
@@ -744,7 +774,7 @@ function beginPressed(): void {
     startPicked(CLASSES.find(c => c.id === MU_CFG.provisionalClass) ?? CLASSES[0]);
     return;
   }
-  void withLoadingScreen(() => startMu(), 'Entering Mu');
+  void withLoadingScreen(() => startMu(), 'Beyond the veil');
 }
 ui.onBeginRun = beginPressed;
 ui.onSaveExit = async destination => {
@@ -1379,8 +1409,8 @@ function handleLocalPanels(): void {
   if (world.player.dead || world.player.downed) return;
   const kb = settings.keybinds;
   if (dialogue.open && !padPointer.active) {
-    const next = settings.padBinds.dialogueAdvance, back = PAD_CFG.pointer.cancel;
-    const cancel = next !== back && pad.justPressed(back);
+    const next = PAD_CFG.pointer.confirm, back = PAD_CFG.pointer.cancel;
+    const cancel = pad.justPressed(back);
     const advance = pad.justPressed(next);
     if (cancel) dialoguePadHeld.add(back);
     if (advance) dialoguePadHeld.add(next);
@@ -1473,7 +1503,6 @@ function handleLocalPanels(): void {
   const pb = settings.padBinds;
   if (input.justPressed(kb.panelChar) || pad.justPressed(pb.panelChar)) ui.toggleCharSheet();
   if (input.justPressed(kb.panelTree) || pad.justPressed(pb.panelTree)) ui.toggleTree();
-  if (input.justPressed(kb.panelSkills) || pad.justPressed(pb.panelSkills)) ui.toggleBuildPanel();
   if (input.justPressed(kb.panelMap) || pad.justPressed(pb.panelMap)) ui.toggleMap();
   if (input.justPressed(kb.panelInv) || pad.justPressed(pb.panelInv)) ui.toggleInventory();
   // THE MENU BAR's tray (ui/menubar.ts): the bind fans the pages. Its
@@ -1830,7 +1859,6 @@ function handleCouchPanels(): void {
     if (!g.pointer.active && g.gpad.justPressed(pb.companionStance)) world.applyAction(seat, { t: 'companionStance' });
     if (g.gpad.justPressed(pb.panelChar)) ui.toggleCharSheet(g.seatId);
     if (g.gpad.justPressed(pb.panelTree)) ui.toggleTree(g.seatId);
-    if (g.gpad.justPressed(pb.panelSkills)) ui.toggleBuildPanel(g.seatId);
     if (g.gpad.justPressed(pb.panelMap)) ui.toggleMap(g.seatId);
     if (g.gpad.justPressed(pb.panelInv)) ui.toggleInventory(g.seatId);
     if (g.gpad.justPressed(pb.pickup)) {
@@ -2011,10 +2039,14 @@ let director: Director | null = null;
  *  crashed sim is not ticked onward beneath the overlay. */
 function frame(now: number): void {
   if (crashFatal) return;
-  try { if (!directorHold) tick(now); } catch (e) { reportFatal(e, 'game loop'); }
+  try { if (!directorHold) tick(now); trail.phase = 'between frames'; } catch (e) { reportFatal(e, 'game loop'); }
   if (!crashFatal) requestAnimationFrame(frame);
 }
 function tick(now: number): void {
+  trail.frame++;
+  trail.phase = 'frame input and interface';
+  trail.gap = now - last;
+  if (running) trail.sample(now, world);
   // ?crashtest — the negative control's deliberate throw, from INSIDE the
   // live loop (see the const by COOP_PARAMS; Infinity while the param is off).
   if (now >= crashTestAt) {
@@ -2112,22 +2144,13 @@ function tick(now: number): void {
     padPointer.update(dt, menuMode, nowSec);
     couchTick(dt, nowSec);
     const inspectPad = settings.padBinds.inspectTooltips;
-    let guestInspectHeld = false;
-    let lockPad: { pointer: typeof padPointer } | undefined;
-    if (couchGuests.size > 0) {
-      const lockBind = settings.padBinds.itemLock;
+    let inspectPadDown = !!inspectPad && pad.isDown(inspectPad);
+    if (!inspectPadDown && inspectPad && couchGuests.size > 0) {
       for (const g of couchGuests.values()) {
-        if (!g.pointer.active) continue;
-        if (inspectPad && g.gpad.isDown(inspectPad)) guestInspectHeld = true;
-        if (!lockPad && g.gpad.isDown(lockBind)) lockPad = g;
+        if (g.gpad.isDown(inspectPad)) { inspectPadDown = true; break; }
       }
     }
-    setInspectionPadHeld(!!inspectPad && document.hasFocus()
-      && ((padPointer.active && pad.isDown(inspectPad)) || guestInspectHeld));
-    const boundLockPad = settings.padBinds.itemLock !== PAD_CFG.pointer.confirm;
-    ui.itemLockInput(running && (input.keys.has(settings.keybinds.itemLock)
-      || (boundLockPad && (padPointer.active && pad.isDown(settings.padBinds.itemLock) || !!lockPad))),
-      lockPad?.pointer.position() ?? (padPointer.active ? padPointer.position() : undefined));
+    setInspectionPadHeld(inspectPadDown && document.hasFocus() && !loadingScreen.active && !loadingScreen.padQuarantined);
     if (pad.justPressed(PAD_CFG.escapeButton)) synthEscape();
 
     if (running) {
@@ -2142,6 +2165,7 @@ function tick(now: number): void {
         // 2. Gather this frame's per-seat intent into the transport. The local seat
         //    reads the OS; other LOCAL seats (the scripted ally) poll their source.
         //    A REMOTE seat's intent arrives through the transport's own pump.
+        trail.phase = 'player inputs';
         const li = localPilot && world.player ? localPilot.poll(world.player, world, dt) : readLocalInput(dt);
         if (li) net.sendInput(net.self, li);
         for (const seat of world.seats) {
@@ -2169,6 +2193,7 @@ function tick(now: number): void {
         let perfRenT0 = 0;
         let perfRenderMs = 0;
         try {
+          trail.phase = 'actor AI';
           if (!world.gameOver) for (const a of world.actors) updateAI(a, world, dt);
           if (slabOn) {
             perfSlabsAddSim(SIM_SLAB_IDX.ai, performance.now() - slabAiT0);
@@ -2176,6 +2201,7 @@ function tick(now: number): void {
           // Mirror the gear-pickup feel preference onto the sim (Settings is a
           // UI concern the World can't import; a boolean crosses the seam).
           world.gearVacuum = settings.gearPickup !== 'key';
+          trail.phase = 'world simulation';
           world.update(dt);
           if (slabOn) {
             perfSlabsCommitSim(performance.now() - perfSimT0);
@@ -2187,6 +2213,7 @@ function tick(now: number): void {
           // The Caravanner dwell (in TOWN) asks to open the band-travel menu.
           pollCaravanMenu();
           // The salvage-bench dwell asks to open the break/craft menu.
+          trail.phase = 'world interface';
           if (world.salvageDwellRequested && !ui.escapeMenuOpen) {
             world.salvageDwellRequested = false;
             if (!ui.salvageOpen) ui.showSalvage(world.salvageDwellSeatId);
@@ -2290,7 +2317,9 @@ function tick(now: number): void {
           feedRendererAim();
           frameDialogueAvail = computeDialogueAvailable();
           perfRenT0 = performance.now();
+          trail.phase = 'render';
           renderer.render(world);
+          trail.phase = 'network broadcast';
           perfRenderMs = performance.now() - perfRenT0;
         } finally {
           tickWorld.endFrameTick();
@@ -2328,6 +2357,7 @@ function tick(now: number): void {
           }
         }
 
+        trail.phase = 'post-frame updates';
         hostTail(dt);
         phasePendTail = performance.now() - perfTailT0; // flushes at the NEXT tick's fold
         if(visibilityDiagnosticsEnabled) visibilityFrameTiming(frameGapMs,perfSimT0-tickT0,
@@ -2345,10 +2375,12 @@ function tick(now: number): void {
           if (predictHistory.length > PREDICT_BUFFER) predictHistory.shift();
           net.sendInput(net.self, li);
         }
+        trail.phase = 'client snapshot and prediction';
         clientApplyAndRender(dt);
       }
     }
 
+    trail.phase = 'tooltips and input cleanup';
     hotbarTooltip.update(now);
     input.endFrame();
     pad.endFrame();
@@ -2462,7 +2494,14 @@ function hostTail(dt: number): void {
     deathShown = true;
     // CO-OP: tell connected clients the run ended so they leave their (now-frozen)
     // render shell and offer a fresh class pick — no reload, the session lives on.
-    if (coopActive()) net.sendSession({ t: 'runEnd' });
+    const died = world.runEndReason === 'death' || world.runEndReason === 'fall';
+    if (coopActive()) {
+      for (const peer of net.peers()) {
+        if (peer.id === world.localSeat.id) continue;
+        const seat = world.seats.find(s => s.id === peer.id);
+        net.sendSession({ t: 'runEnd', recap: died ? seat?.actor.woundHistory?.recap : undefined }, peer.id);
+      }
+    }
     // COUCH: guest vessels ride home before the world is torn down (mortal-
     // lane guests carry nothing); the session machinery drops with the run.
     persistCouchGuests();
@@ -2614,6 +2653,7 @@ function clientApplyAndRender(dt: number): void {
   pollCaravanMenu();
   pollCaravanReturn();
   feedRendererAim();
+  trail.phase = 'client render';
   renderer.render(world);
 }
 
@@ -2742,7 +2782,7 @@ function onSessionMsg(msg: SessionMsg, from: string): void {
   } else if (msg.t === 'summonInspection') {
     if (from === 'p0') receiveSkillInspection(world,msg);
   } else if (msg.t === 'runEnd') {
-    onClientRunEnd();
+    if (from === 'p0') onClientRunEnd(msg.recap);
   } else if (msg.t === 'newRun') {
     onClientNewRun(msg.seat, msg.seed);
   } else if (msg.t === 'hostLeft') {
@@ -2792,16 +2832,18 @@ function flushRejoins(): void {
 
 /** CLIENT: the host's run ended — leave the (now-stale) render shell and offer a
  *  fresh class pick; choosing one asks the host to re-seat us in its next run. */
-function onClientRunEnd(): void {
+function onClientRunEnd(recap?: DeathRecap): void {
   running = false;          // stop rendering the dead run
   unsubscribeFromHost();    // drop the dead run's snapshot/zone subs + stale interp state
   pendingRejoinClass = null;
   ui.resetClassRoster();    // deal a fresh class hand for the rejoin pick
-  ui.showClassSelect(cls => {
+  const rejoin = (): void => ui.showClassSelect(cls => {
     pendingRejoinClass = cls;
     net.sendSession({ t: 'rejoin', classId: cls.id });
     ui.hideAll();           // the class pick is sent; wait for the host's newRun
   });
+  if (recap) ui.showGuestDeath(recap, rejoin);
+  else rejoin();
 }
 
 /** CLIENT: the host re-seated us in its new run — rebuild our render shell and
@@ -2821,7 +2863,7 @@ function onDeathDismiss(): void {
     // THE LOOP CLOSES IN MU (data/mu.ts): a solo run's end drifts the player
     // back into the hub between lives — the next vessel is a walk, not a
     // menu. The main menu stays one Esc away from inside Mu.
-    void withLoadingScreen(() => startMu(), 'Entering Mu');
+    void withLoadingScreen(() => startMu(), 'Beyond the veil');
   }
 }
 

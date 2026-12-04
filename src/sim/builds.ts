@@ -223,6 +223,7 @@ export function applyBuild(world: World, spec: BuildSpec, fallbackGearSeed: numb
     // A worn piece is the slot's own kind of item. Without the category the open
     // lottery could seat a ring base on the chest, so its armor never showed.
     const item = rollItem({
+      account: world.account,
       ilvl: g.ilvl ?? spec.level,
       rng: gearRng,
       rarity: g.rarity,

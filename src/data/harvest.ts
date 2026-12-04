@@ -17,6 +17,7 @@
 // ---------------------------------------------------------------------------
 
 import { worldMoment } from './worldMoments';
+import { registerActivityCoverRules } from './activityDisguises';
 import { registerDoodadRule } from '../engine/levelgen';
 import type { DebrisLook } from '../engine/dissolve'; // THE DEBRIS FACE — the per-family husk look
 
@@ -133,6 +134,7 @@ for (const row of HARVEST_NODES) {
     forbidOn: ['water', 'lava', 'chasm', 'bog', 'swamp'],
     dissolve: { motion: 'crumble', material: 'stone', debris: false, fade: { after: [150, 240], rate: 6 }, debrisLook: row.husk },
   });
+  registerActivityCoverRules(row.kind);
 }
 registerDoodadRule(HARVEST_HUSK_KIND, {
   overlap: 'solid', blocksMove: false, blocksShot: false, spacing: 260,

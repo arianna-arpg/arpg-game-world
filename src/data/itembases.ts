@@ -337,5 +337,9 @@ function relic(
   };
 }
 
-export const ITEM_BASES: Record<string, ItemBaseDef> =
-  Object.fromEntries(BASE_LIST.map(b => [b.id, b]));
+import { BREAKABLE_MI_BASES } from './breakableLoot';
+
+export const ITEM_BASES: Record<string, ItemBaseDef> = {
+  ...Object.fromEntries(BASE_LIST.map(b => [b.id, b])),
+  ...BREAKABLE_MI_BASES,
+};

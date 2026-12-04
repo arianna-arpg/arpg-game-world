@@ -16,6 +16,8 @@ import { drawMemoryCache } from './containers';
 import { drawMetalSpike, metalSpikePalette } from './metalSpikes';
 import { statusInkPath } from './statusInk';
 import { adjust, hash01, mix, shade, withAlpha } from './color';
+import { drawCrystalFace, drawSlabCourse } from './propSurface';
+import { mineralTrace, surfaceBeat, surfaceGlint } from './surfaceMotion';
 import { materialOf, rampOf, type MaterialDef, type Ramp } from './materials';
 
 export interface PartSpec {
@@ -75,6 +77,8 @@ export interface LookDef {
   parts: PartSpec[];
   /** Animated overlay parts, drawn per frame in facing space. */
   live?: PartSpec[];
+  /** Desynchronize stationary mineral reflections across instances of one look. */
+  staggerLive?: boolean;
   /** Contact-shadow width multiplier (long bodies want more). */
   shadowScale?: number;
   /** The color drift — a body whose base color slowly morphs through a
@@ -265,16 +269,27 @@ const carapace: PartPainter = (ctx, r, spec, pal) => {
   const ramp = rampFor(spec, pal, 'base');
   const segs = Math.round(P(spec, 'segs', 3));
   place(ctx, r, spec, (c, R) => {
-    const trace = (): void => { c.beginPath(); c.ellipse(0, 0, R * 1.08, R * 0.85, 0, 0, Math.PI * 2); };
-    trace(); c.fillStyle = ramp.base; c.fill();
-    volume(c, R, ramp, trace);
+    const trace = (): void => {
+      c.beginPath(); c.moveTo(R*1.06,0);
+      c.bezierCurveTo(R*.99,-R*.83,R*.32,-R*.94,-R*.32,-R*.78);
+      c.bezierCurveTo(-R*.80,-R*.66,-R*1.09,-R*.28,-R*1.08,0);
+      c.bezierCurveTo(-R*.95,R*.62,-R*.29,R*.88,R*.21,R*.82);
+      c.bezierCurveTo(R*.79,R*.79,R*1.04,R*.43,R*1.06,0); c.closePath();
+    };
+    trace(); c.fillStyle=ramp.base; c.fill(); volume(c,R,ramp,trace);
     c.save(); trace(); c.clip();
-    c.strokeStyle = withAlpha(ramp.shadow, 0.6);
-    c.lineWidth = Math.max(1.2, R * 0.09);
-    for (let i = 1; i <= segs; i++) {
-      const x = R * 1.08 * (1 - (i / (segs + 0.5)) * 2) + R * 0.3;
-      c.beginPath(); c.ellipse(x - R * 0.3, 0, R * 0.32, R * 0.85, 0, -Math.PI / 2, Math.PI / 2); c.stroke();
+    const pitch=2.08*R/(segs+1);
+    for(let i=0;i<=segs;i++) {
+      const x=R-i*pitch;
+      c.beginPath(); c.moveTo(x-R*.37,-R*.93); c.quadraticCurveTo(x+R*.15,-R*.35,x,0);
+      c.quadraticCurveTo(x+R*.11,R*.35,x-R*.41,R*.93);
+      c.lineTo(x+pitch*.35,R*.92); c.quadraticCurveTo(x+pitch*.40,0,x+pitch*.34,-R*.92); c.closePath();
+      c.fillStyle=withAlpha(ramp.shadow,.49); c.fill();
+      c.strokeStyle=withAlpha(ramp.light,.78); c.lineWidth=Math.max(.55,R*.047);
+      c.beginPath(); c.moveTo(x-R*.29,-R*.75); c.quadraticCurveTo(x-R*.01,-R*.48,x+R*.005,-R*.14); c.stroke();
     }
+    c.strokeStyle=withAlpha(ramp.outline,.63); c.lineWidth=Math.max(.55,R*.055);
+    c.beginPath(); c.moveTo(-R*.98,0); c.quadraticCurveTo(-R*.06,-R*.08,R*.95,0); c.stroke();
     c.restore();
     trace(); outlined(c, ramp, 1.6);
   });
@@ -288,11 +303,22 @@ const torso: PartPainter = (ctx, r, spec, pal) => {
     // Shoulders: a wide capsule perpendicular to facing, just behind center.
     const trace = (): void => {
       c.beginPath();
-      c.ellipse(-R * 0.12, 0, R * 0.52, R * 0.95, 0, 0, Math.PI * 2);
+      c.moveTo(-R*.50,-R*.53); c.quadraticCurveTo(-R*.57,-R*.86,-R*.28,-R*.94);
+      c.quadraticCurveTo(R*.08,-R*.97,R*.29,-R*.63); c.lineTo(R*.40,-R*.23);
+      c.lineTo(R*.40,R*.27); c.quadraticCurveTo(R*.22,R*.83,-R*.10,R*.94);
+      c.quadraticCurveTo(-R*.54,R*.98,-R*.57,R*.53); c.lineTo(-R*.43,R*.29);
+      c.lineTo(-R*.54,-R*.22); c.closePath();
     };
     trace(); c.fillStyle = ramp.base; c.fill();
     volume(c, R, ramp, trace);
     trace(); outlined(c, ramp, 1.5);
+    // Shoulder caps and the two folds running down the back remain legible under equipment.
+    for(const s of [-1,1]) {
+      c.fillStyle=withAlpha(ramp.shadow,.61); c.beginPath(); c.moveTo(-R*.42,s*R*.58);
+      c.quadraticCurveTo(-R*.05,s*R*.81,R*.22,s*R*.54); c.lineTo(R*.08,s*R*.33); c.fill();
+      c.strokeStyle=withAlpha(ramp.light,.71); c.lineWidth=Math.max(.55,R*.067);
+      c.beginPath(); c.moveTo(-R*.41,s*R*.71); c.quadraticCurveTo(-R*.14,s*R*.88,R*.08,s*R*.72); c.stroke();
+    }
     // Head disc forward of the shoulder line.
     const hr = R * head;
     const htrace = (): void => { c.beginPath(); c.arc(R * 0.38, 0, hr, 0, Math.PI * 2); };
@@ -376,16 +402,26 @@ const skull: PartPainter = (ctx, r, spec, pal) => {
     // Jaw tip peeking past the front rim.
     if (PB(spec, 'jaw', true)) {
       c.fillStyle = shade(ramp.base, -0.12);
-      c.beginPath();
-      c.ellipse(S * 0.95, 0, S * 0.42, S * 0.5, 0, 0, Math.PI * 2);
+      c.beginPath(); c.moveTo(S*.52,-S*.41); c.lineTo(S*.97,-S*.46);
+      c.lineTo(S*1.29,-S*.28); c.lineTo(S*1.32,S*.24); c.lineTo(S*.95,S*.44); c.lineTo(S*.52,S*.32); c.closePath();
       c.fill();
       outlined(c, ramp, 1.1);
     }
     // Cranium dome.
-    const trace = (): void => { c.beginPath(); c.ellipse(0, 0, S, S * 0.92, 0, 0, Math.PI * 2); };
+    const trace = (): void => {
+      c.beginPath(); c.moveTo(-S,-S*.02);
+      c.bezierCurveTo(-S*1.03,-S*.59,-S*.67,-S*.90,-S*.21,-S*.91);
+      c.quadraticCurveTo(S*.22,-S*.94,S*.48,-S*.68); c.lineTo(S*.73,-S*.73);
+      c.lineTo(S*.90,-S*.57); c.lineTo(S*.71,-S*.34); c.lineTo(S*.95,-S*.18);
+      c.lineTo(S*.97,S*.18); c.lineTo(S*.72,S*.34); c.lineTo(S*.87,S*.54); c.lineTo(S*.64,S*.73);
+      c.lineTo(S*.42,S*.66); c.quadraticCurveTo(0,S*1.02,-S*.58,S*.78);
+      c.quadraticCurveTo(-S,S*.56,-S,-S*.02); c.closePath();
+    };
     trace(); c.fillStyle = ramp.base; c.fill();
     volume(c, S, ramp, trace);
     trace(); outlined(c, ramp, 1.3);
+    c.strokeStyle=withAlpha(ramp.shadow,.64); c.lineWidth=Math.max(.48,S*.085);
+    c.beginPath(); c.moveTo(-S*.76,-S*.23); c.lineTo(-S*.43,-S*.10); c.lineTo(-S*.36,-S*.20); c.lineTo(-S*.14,-S*.04); c.stroke();
     // Brow ridge — a shading arc where dome meets face.
     c.strokeStyle = withAlpha(ramp.shadow, 0.7);
     c.lineWidth = Math.max(1.2, S * 0.13);
@@ -394,7 +430,8 @@ const skull: PartPainter = (ctx, r, spec, pal) => {
     for (const side of [-1, 1]) {
       const ex = S * 0.58, ey = side * S * 0.34;
       c.fillStyle = pal.dark;
-      c.beginPath(); c.ellipse(ex, ey, S * 0.24, S * 0.2, side * 0.35, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.moveTo(ex-S*.25,ey-side*S*.09); c.quadraticCurveTo(ex-S*.14,ey+side*S*.22,ex+S*.16,ey+side*S*.18);
+      c.lineTo(ex+S*.22,ey-side*S*.03); c.quadraticCurveTo(ex+S*.05,ey-side*S*.18,ex-S*.25,ey-side*S*.09); c.fill();
       if (glowCol) {
         c.fillStyle = glowCol;
         c.beginPath(); c.arc(ex + S * 0.03, ey, S * 0.09, 0, Math.PI * 2); c.fill();
@@ -434,13 +471,16 @@ const ribs: PartPainter = (ctx, r, spec, pal) => {
     for (let i = 0; i < pairs; i++) {
       const x = R * 0.3 - (i / Math.max(1, pairs - 1)) * R * 1.05;
       const len = R * span * (0.72 + 0.28 * Math.sin((i + 0.5) / pairs * Math.PI));
-      c.lineWidth = Math.max(1.6, R * 0.12);
-      for (const side of [-1, 1]) {
-        c.strokeStyle = i % 2 ? ramp.base : shade(ramp.base, 0.08);
-        c.beginPath();
-        c.moveTo(x, side * R * 0.06);
-        c.quadraticCurveTo(x - len * 0.25, side * len * 0.75, x - len * 0.55, side * len);
-        c.stroke();
+      for(const side of [-1,1]) {
+        c.beginPath(); c.moveTo(x+R*.08,side*R*.02);
+        c.bezierCurveTo(x+R*.13,side*len*.35,x-R*.10,side*len*.79,x-len*.48,side*len*.96);
+        c.quadraticCurveTo(x-len*.59,side*len*1.03,x-len*.55,side*len*.91);
+        c.bezierCurveTo(x-len*.27,side*len*.73,x+R*.012,side*len*.37,x-R*.07,side*R*.045); c.closePath();
+        c.fillStyle=ramp.base; c.fill();
+        c.lineWidth=Math.max(.50,R*.043); c.strokeStyle=withAlpha(ramp.shadow,.83); c.stroke();
+        c.strokeStyle=withAlpha(ramp.highlight,.84);
+        c.beginPath(); c.moveTo(x+R*.063,side*len*.14);
+        c.quadraticCurveTo(x+R*.03,side*len*.46,x-len*.21,side*len*.72); c.stroke();
       }
     }
     // Sternum highlight.
@@ -496,10 +536,18 @@ const crown: PartPainter = (ctx, r, spec, pal) => {
 const hood: PartPainter = (ctx, r, spec, pal) => {
   const ramp = rampFor(spec, pal, 'cloth');
   place(ctx, r, spec, (c, R) => {
-    const trace = (): void => { c.beginPath(); c.ellipse(0, 0, R * 0.62, R * 0.55, 0, 0, Math.PI * 2); };
+    const trace = (): void => {
+      c.beginPath(); c.moveTo(-R*.73,-R*.15); c.quadraticCurveTo(-R*.38,-R*.64,R*.16,-R*.53);
+      c.quadraticCurveTo(R*.64,-R*.40,R*.60,R*.10); c.quadraticCurveTo(R*.53,R*.64,-R*.06,R*.53);
+      c.lineTo(-R*.42,R*.46); c.lineTo(-R*.35,R*.21); c.closePath();
+    };
     trace(); c.fillStyle = ramp.base; c.fill();
     volume(c, R * 0.6, ramp, trace);
     trace(); outlined(c, ramp, 1.4);
+    c.fillStyle=withAlpha(ramp.shadow,.7); c.beginPath(); c.moveTo(-R*.61,-R*.14);
+    c.lineTo(-R*.23,-R*.36); c.lineTo(R*.07,-R*.41); c.lineTo(-R*.18,-R*.17); c.fill();
+    c.strokeStyle=withAlpha(ramp.light,.74); c.lineWidth=Math.max(.5,R*.057);
+    c.beginPath(); c.moveTo(-R*.48,-R*.15); c.lineTo(-R*.17,-R*.33); c.stroke();
     // The opening: a deep-shadow crescent facing forward.
     c.fillStyle = pal.dark;
     c.beginPath();
@@ -2185,6 +2233,68 @@ const book: PartPainter = (ctx, r, spec, pal) => {
       c.beginPath(); c.moveTo(R * 0.05, off * R); c.lineTo(R * 0.2, off * R); c.stroke();
     }
     c.restore();
+  });
+};
+
+/** Mineral fixtures share the same cut faces as world crystals. */
+const cutPrism: PartPainter = (ctx, r, spec, pal) => {
+  const color = rampFor(spec, pal, 'accent').base;
+  place(ctx, r, spec, (c, size) => {
+    const width = size * P(spec, 'width', 0.40), height = size * P(spec, 'height', 0.90);
+    drawCrystalFace(c, 0, 0, width, height, color);
+    if(PB(spec,'striated',false)){
+      // Repeated growth fronts are clipped by the taper of the parent crystal.
+      for(let i=0;i<4;i++){
+        const f=.38+i*.15,y=height*(f-1);
+        c.beginPath();c.moveTo(-width*f*.91,y);c.lineTo(-width*.10,y+height*.13);
+        c.lineTo(width*f*.82,y-height*.02);
+        c.strokeStyle=withAlpha(i%2 ? '#eff6fa' : '#456278',.55);
+        c.lineWidth=Math.max(.45,size*.027);c.stroke();
+      }
+    }
+  });
+};
+
+/** Element flowing from the engraved seats into a living core. */
+const runeCurrent: PartPainter = (ctx,r,spec,pal,t) => {
+  if (t === undefined) return;
+  const period = Math.max(.1,P(spec,'period',2.8));
+  const seats = Math.max(1,Math.round(P(spec,'seats',4)));
+  const color = spec.color ?? pal.glow;
+  place(ctx,r,spec,(c,size) => {
+    for (let i=0;i<seats;i++) {
+      const u = (t/period+i/seats)%1;
+      if (u < 0 || u > .72) continue;
+      const age = u/.72;
+      const a = i/seats*Math.PI*2+hash01(i,5)*.8;
+      c.save(); c.rotate(a);
+      c.strokeStyle = withAlpha(color,.76*Math.sin(Math.PI*age));
+      c.lineWidth = Math.max(.8,size*.065);
+      const reach = size*(.92-.62*age);
+      c.beginPath(); c.moveTo(reach,0);
+      c.quadraticCurveTo(reach+size*.07,size*.12,reach+size*.18,size*.05); c.stroke();
+      c.restore();
+    }
+  });
+};
+
+const facetReflection: PartPainter = (ctx, r, spec, pal, t) => {
+  if (t === undefined) return;
+  const age = surfaceBeat(t, P(spec, 'seed', 17), 'mineral');
+  if (age < 0) return;
+  place(ctx, r, spec, (c, size) => {
+    const h = size * P(spec, 'height', .9);
+    const color = spec.color ?? pal.glow;
+    mineralTrace(c, -size * .065, h * .1, size * .065, -h, Math.max(.95, size * .12), color, age);
+    if (age > .5) surfaceGlint(c, 0, -h * .9, size * .20, color, (age - .5) * 2);
+  });
+};
+
+const stoneCourse: PartPainter = (ctx, r, spec, pal) => {
+  const color = rampFor(spec, pal, 'base').base;
+  place(ctx, r, spec, (c, size) => {
+    const w = size * P(spec, 'width', 1.65), h = size * P(spec, 'height', 0.94);
+    drawSlabCourse(c, -w / 2, -h / 2, w, h, h * 0.27, color);
   });
 };
 
@@ -5834,7 +5944,7 @@ export const PART_PAINTERS: Record<string, PartPainter> = {
   mawRing, lure, sporeVents, mossPatch, veinweb, polyps, slimeTrail,
   sailfin, warhorn, drape,
   stakeRow, totemPost,
-  crystalGrowths, roots, stitchSeams, bell, beatPips, chest, memoryCache,
+  crystalGrowths, cutPrism, facetReflection, runeCurrent, stoneCourse, roots, stitchSeams, bell, beatPips, chest, memoryCache,
   collar, harness, saddlebags, muzzle,
   floatingShards,
   shroudWrap, carrionFlies,

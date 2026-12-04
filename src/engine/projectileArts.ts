@@ -28,7 +28,7 @@ export class ProjectileArts {
   private states = new Set<ArtState>();
   private serial = 0;
   constructor(private w: World, private hit: Hit,
-    private payBank: (source: Actor, target: Actor, amount: number, type: import('./stats').DamageType | undefined) => void) {}
+    private payBank: (source: Actor, target: Actor, amount: number, type: import('./stats').DamageType | undefined, effect: string) => void) {}
 
   private state(owner: Actor, host: SkillInstance): ArtState {
     let state = [...this.states].find(s => s.owner === owner && s.host === host);
@@ -254,7 +254,7 @@ export class ProjectileArts {
           if (dist(target.pos, enemy.pos) - enemy.radius > radius || !this.w.lineOfFire(target.pos, enemy.pos, target.tier)) continue;
           // The bank is already mitigated at application. Paying it through
           // the DoT path avoids taking fire resistance a second time.
-          this.payBank(caster, enemy, paid, type);
+          this.payBank(caster, enemy, paid, type, inst.def.name);
           if (enemy.life <= 0 && !enemy.dead && enemy !== target) this.w.kill(enemy, false, caster);
         }
       }

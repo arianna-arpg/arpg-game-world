@@ -1,3 +1,4 @@
+import type { Account } from "../meta/account";
 // ---------------------------------------------------------------------------
 // CRAFTING — salvage pricing, affix EXPERTISE, and crafting onto items.
 //
@@ -271,11 +272,11 @@ function bestUnlockedTier(def: AffixDef, rank: number): number {
  *  lore: tag-gated like natural rolls, rank ≥ 1, and no family duplicate on
  *  the item (natural, implicit-independent, or already crafted). */
 export function craftableAffixesFor(
-  item: ItemInstance, lore: CraftLore,
+  item: ItemInstance, lore: CraftLore, account?: Account,
 ): { def: AffixDef; rank: number }[] {
   const base: ItemBaseDef | undefined = ITEM_BASES[item.baseId];
   if (!base) return [];
-  const pools = affixPoolsFor(base);
+  const pools = affixPoolsFor(base, account);
   const used = new Set(item.affixes.map(a => ITEM_AFFIXES[a.id]?.family).filter(Boolean));
   if (item.uniqueId && !UNIQUES[item.uniqueId]) return [];
   const out: { def: AffixDef; rank: number }[] = [];

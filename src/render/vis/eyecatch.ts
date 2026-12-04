@@ -415,6 +415,228 @@ const flank: EyecatchPainter = (ctx, v) => {
   ctx.restore();
 };
 
+/** 'shatter' — fractured crystal-prism panes radiating outward from an angled
+ *  facet frame, with refractive hairline rays and sharp crystalline title bars. */
+const shatter: EyecatchPainter = (ctx, v) => {
+  const { w, h } = v;
+  const { env, tin, tout } = eyecatchEnv(v.t);
+  if (env <= 0) return;
+  const fromLeft = v.side === 'ally';
+  const edge = fromLeft ? EYECATCH_VIS.allyEdge : EYECATCH_VIS.enemyEdge;
+  const cx = fromLeft ? w * 0.24 : w * 0.76;
+  const cy = h * 0.48;
+  const pop = backOut(tin) * tout;
+
+  ctx.save();
+  ctx.fillStyle = `rgba(6,10,18,${(0.32 * env).toFixed(3)})`;
+  ctx.fillRect(0, 0, w, h);
+  if (v.side === 'enemy') { ctx.fillStyle = EYECATCH_VIS.enemyWash; ctx.fillRect(0, 0, w, h); }
+
+  // Faceted hexagonal shard backdrop + radiating fracture lines
+  const rMain = h * 0.34 * pop;
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 10; i++) {
+    const ang = (i / 10) * Math.PI * 2 + (h01(i + 3) - 0.5) * 0.25;
+    const len = rMain * (1.25 + h01(i + 19) * 0.75);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(ang - 0.14) * rMain * 0.28, Math.sin(ang - 0.14) * rMain * 0.28);
+    ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
+    ctx.lineTo(Math.cos(ang + 0.12) * rMain * 0.52, Math.sin(ang + 0.12) * rMain * 0.52);
+    ctx.closePath();
+    ctx.fillStyle = i % 2 === 0 ? hexA(v.tint, 0.22 * env) : `rgba(12,16,28,${(0.84 * env).toFixed(3)})`;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.2, h * 0.0026);
+    ctx.strokeStyle = i % 3 === 0 ? edge : hexA(v.tint, 0.75 * env);
+    ctx.stroke();
+  }
+  // Central crystal hexagon frame + clipped avatar
+  ctx.beginPath();
+  for (let s = 0; s < 6; s++) {
+    const a = (s / 6) * Math.PI * 2 - Math.PI / 6;
+    const px = Math.cos(a) * rMain * 0.88;
+    const py = Math.sin(a) * rMain * 0.88;
+    if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = `rgba(8,12,22,${(0.92 * env).toFixed(3)})`;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  if (v.avatar) {
+    const av = rMain * 1.55 * (1 + v.t * 0.06);
+    ctx.globalAlpha = env;
+    ctx.drawImage(v.avatar, -av / 2, -av / 2, av, av);
+  }
+  ctx.restore();
+  ctx.lineWidth = Math.max(2, h * 0.005);
+  ctx.strokeStyle = hexA(v.tint, 0.9 * env);
+  ctx.stroke();
+  ctx.restore();
+
+  // Sharp crystal title banner extending from the facet
+  const tx = fromLeft ? w * 0.36 : w * 0.64;
+  const ty = h * 0.78;
+  const px = fitTitlePx(ctx, v.title, h * 0.086, w * 0.54);
+  ctx.font = EYECATCH_VIS.font(px);
+  ctx.textAlign = fromLeft ? 'left' : 'right';
+  ctx.textBaseline = 'alphabetic';
+  ctx.globalAlpha = env;
+  ctx.fillStyle = hexA(v.tint, 0.88);
+  ctx.fillText(v.title, tx + px * 0.05, ty + px * 0.05);
+  ctx.fillStyle = '#f6f8ff';
+  ctx.fillText(v.title, tx, ty);
+  if (v.sub) {
+    ctx.font = EYECATCH_VIS.font(h * EYECATCH_VIS.subFrac, 600, false);
+    ctx.fillStyle = 'rgba(226,234,252,0.88)';
+    ctx.fillText(v.sub, tx, ty + h * 0.048);
+  }
+  ctx.restore();
+};
+
+/** 'verdict' — vertical cathedral edict pillar dropping from the top edge with
+ *  double-ruled seal borders, avatar medallion, and solemn proclamation type. */
+const verdict: EyecatchPainter = (ctx, v) => {
+  const { w, h } = v;
+  const { env, tin, tout } = eyecatchEnv(v.t);
+  if (env <= 0) return;
+  const fromLeft = v.side === 'ally';
+  const edge = fromLeft ? EYECATCH_VIS.allyEdge : EYECATCH_VIS.enemyEdge;
+  const pw = w * 0.25;
+  const px0 = fromLeft ? w * 0.055 : w - w * 0.055 - pw;
+  const dropY = (1 - backOut(tin)) * -h + (1 - tout) * h * 0.45;
+
+  ctx.save();
+  ctx.fillStyle = `rgba(8,8,14,${(0.26 * env).toFixed(3)})`;
+  ctx.fillRect(0, 0, w, h);
+  if (v.side === 'enemy') { ctx.fillStyle = EYECATCH_VIS.enemyWash; ctx.fillRect(0, 0, w, h); }
+
+  ctx.translate(0, dropY);
+  // Vertical scroll / monolith body
+  ctx.fillStyle = `rgba(10,11,18,${(0.94 * env).toFixed(3)})`;
+  ctx.fillRect(px0, -12, pw, h + 24);
+  ctx.strokeStyle = hexA(v.tint, 0.85 * env);
+  ctx.lineWidth = Math.max(2, h * 0.005);
+  ctx.strokeRect(px0 + h * 0.012, -12, pw - h * 0.024, h + 24);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = Math.max(1, h * 0.0022);
+  ctx.strokeRect(px0, -12, pw, h + 24);
+
+  // Medallion avatar at upper third
+  const mCx = px0 + pw * 0.5;
+  const mCy = h * 0.31;
+  const mR = Math.min(pw * 0.38, h * 0.19);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(mCx, mCy, mR, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = hexA(v.tint, 0.22 * env);
+  ctx.fillRect(mCx - mR, mCy - mR, mR * 2, mR * 2);
+  if (v.avatar) {
+    const av = mR * 2.15 * (1 + v.t * 0.05);
+    ctx.globalAlpha = env;
+    ctx.drawImage(v.avatar, mCx - av / 2, mCy - av / 2, av, av);
+  }
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(mCx, mCy, mR, 0, Math.PI * 2);
+  ctx.lineWidth = Math.max(2, h * 0.0045);
+  ctx.strokeStyle = hexA(v.tint, 0.9 * env);
+  ctx.stroke();
+
+  // Horizontal seal bar & title across the lower half
+  const barY = h * 0.62;
+  ctx.fillStyle = hexA(v.tint, 0.24 * env);
+  ctx.fillRect(px0 - w * 0.02, barY - h * 0.065, pw + w * 0.34, h * 0.13);
+  const titlePx = fitTitlePx(ctx, v.title, h * 0.078, pw + w * 0.30);
+  ctx.font = EYECATCH_VIS.font(titlePx, 900, false);
+  ctx.textAlign = fromLeft ? 'left' : 'right';
+  ctx.textBaseline = 'middle';
+  const tx = fromLeft ? px0 + h * 0.026 : px0 + pw - h * 0.026;
+  ctx.globalAlpha = env;
+  ctx.fillStyle = hexA(v.tint, 0.9);
+  ctx.fillText(v.title, tx + 2, barY + 2);
+  ctx.fillStyle = '#f8f6f0';
+  ctx.fillText(v.title, tx, barY);
+  if (v.sub) {
+    ctx.font = EYECATCH_VIS.font(h * EYECATCH_VIS.subFrac, 600, true);
+    ctx.fillStyle = 'rgba(232,228,218,0.88)';
+    ctx.fillText(v.sub, tx, barY + h * 0.082);
+  }
+  ctx.restore();
+};
+
+/** 'horizon' — cinematic widescreen letterbox bars snapping onto top & bottom
+ *  with a luminous equatorial horizon flare, keeping the battlefield framed
+ *  center-stage while avatar and title ride the lower cinema band. */
+const horizon: EyecatchPainter = (ctx, v) => {
+  const { w, h } = v;
+  const { env, tin, tout } = eyecatchEnv(v.t);
+  if (env <= 0) return;
+  const fromLeft = v.side === 'ally';
+  const edge = fromLeft ? EYECATCH_VIS.allyEdge : EYECATCH_VIS.enemyEdge;
+  const barH = h * 0.175 * Math.min(1.08, backOut(tin)) * tout;
+
+  ctx.save();
+  ctx.fillStyle = `rgba(6,8,14,${(0.18 * env).toFixed(3)})`;
+  ctx.fillRect(0, 0, w, h);
+  if (v.side === 'enemy') { ctx.fillStyle = EYECATCH_VIS.enemyWash; ctx.fillRect(0, 0, w, h); }
+
+  // Top & bottom cinema letterbox bars
+  ctx.fillStyle = `rgba(8,10,16,${(0.95 * env).toFixed(3)})`;
+  ctx.fillRect(0, 0, w, barH);
+  ctx.fillRect(0, h - barH, w, barH);
+
+  // Glowing horizon lip lines
+  ctx.fillStyle = hexA(v.tint, 0.85 * env);
+  ctx.fillRect(0, barH - h * 0.005, w, h * 0.005);
+  ctx.fillRect(0, h - barH, w, h * 0.005);
+  ctx.fillStyle = edge;
+  ctx.globalAlpha = env * 0.85;
+  ctx.fillRect(0, barH, w, Math.max(1, h * 0.002));
+  ctx.fillRect(0, h - barH - Math.max(1, h * 0.002), w, Math.max(1, h * 0.002));
+
+  // Avatar medallion straddling the lower horizon seam
+  const avSize = h * 0.28;
+  const avX = fromLeft ? w * 0.13 : w * 0.87;
+  const avY = h - barH * 0.72;
+  if (v.avatar) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avX, avY, avSize * 0.48, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = `rgba(10,14,24,${(0.92 * env).toFixed(3)})`;
+    ctx.fillRect(avX - avSize / 2, avY - avSize / 2, avSize, avSize);
+    ctx.globalAlpha = env;
+    ctx.drawImage(v.avatar, avX - avSize / 2, avY - avSize / 2, avSize, avSize);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(avX, avY, avSize * 0.48, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(2, h * 0.0045);
+    ctx.strokeStyle = hexA(v.tint, 0.9 * env);
+    ctx.stroke();
+  }
+
+  // Title & sub inside the lower cinema band
+  const tx = fromLeft ? w * 0.23 : w * 0.77;
+  const ty = h - barH * 0.56;
+  const titlePx = fitTitlePx(ctx, v.title, h * 0.076, w * 0.68);
+  ctx.font = EYECATCH_VIS.font(titlePx);
+  ctx.textAlign = fromLeft ? 'left' : 'right';
+  ctx.textBaseline = 'alphabetic';
+  ctx.globalAlpha = env;
+  ctx.fillStyle = hexA(v.tint, 0.88);
+  ctx.fillText(v.title, tx + 2, ty + 2);
+  ctx.fillStyle = '#f4f7ff';
+  ctx.fillText(v.title, tx, ty);
+  if (v.sub) {
+    ctx.font = EYECATCH_VIS.font(h * EYECATCH_VIS.subFrac, 600, false);
+    ctx.fillStyle = 'rgba(220,228,246,0.86)';
+    ctx.fillText(v.sub, tx, ty + h * 0.044);
+  }
+  ctx.restore();
+};
+
 /** Accent hex → rgba at alpha (tolerates #rgb/#rrggbb; else passes through). */
 function hexA(hex: string, alpha: number): string {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
@@ -431,6 +653,9 @@ export const EYECATCH_STYLES: Record<string, EyecatchPainter> = {
   flank,
   sunder,
   eclipse,
+  shatter,
+  verdict,
+  horizon,
 };
 
 /** Register (or replace) a pane style — packages and mods welcome. */

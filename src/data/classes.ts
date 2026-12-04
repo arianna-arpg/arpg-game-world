@@ -152,6 +152,12 @@ export const CLASSES: ClassDef[] = [
     },
     bar: ['heavy_strike', 'whirlwind', 'dash', null, null, null, null, null],
     startNode: 'prw_start', // fury as execution → the Prowess point
+    kit: [
+      { tier: 'novice', replaces: 'heavy_strike', skill: 'zealots_cadence' },
+      { tier: 'adept', replaces: 'whirlwind', skill: 'devouring_maw' },
+      { tier: 'expert', replaces: 'dash', skill: 'couched_lancetilt' },
+      { tier: 'master', skill: 'crimson_maelstrom' },
+    ],
   },
   {
     id: 'sorcerer', name: 'Sorcerer',
@@ -166,6 +172,12 @@ export const CLASSES: ClassDef[] = [
     },
     bar: ['infernal_ray', 'storm_call', 'ice_shield', null, null, null, null, null],
     startNode: 'int_start',
+    kit: [
+      { tier: 'novice', replaces: 'infernal_ray', skill: 'prismatic_ray' },
+      { tier: 'adept', replaces: 'storm_call', skill: 'levinfall' },
+      { tier: 'expert', replaces: 'ice_shield', skill: 'mana_shield' },
+      { tier: 'master', skill: 'trinity_maelstrom' },
+    ],
   },
   {
     id: 'ranger', name: 'Ranger',
@@ -180,6 +192,12 @@ export const CLASSES: ClassDef[] = [
     },
     bar: ['piercing_arrow', 'fan_of_blades', 'quickstep', null, null, null, null, null],
     startNode: 'dex_start',
+    kit: [
+      { tier: 'novice', replaces: 'piercing_arrow', skill: 'feather_volley' },
+      { tier: 'adept', replaces: 'fan_of_blades', skill: 'caroms' },
+      { tier: 'expert', replaces: 'quickstep', skill: 'mirage_archer' },
+      { tier: 'master', skill: 'sky_lattice_barrage' },
+    ],
   },
   {
     id: 'guardian', name: 'Guardian',
@@ -194,6 +212,12 @@ export const CLASSES: ClassDef[] = [
     },
     bar: ['hammer_of_judgment', 'aegis_ward', 'rallying_howl', null, null, null, null, null],
     startNode: 'for_start', // the unmoved wall → the Fortitude point
+    kit: [
+      { tier: 'novice', replaces: 'hammer_of_judgment', skill: 'verdict_release' },
+      { tier: 'adept', replaces: 'aegis_ward', skill: 'stoneskin_flask' },
+      { tier: 'expert', replaces: 'rallying_howl', skill: 'recoil_piledriver' },
+      { tier: 'master', skill: 'aegis_of_the_last_bastion' },
+    ],
   },
   {
     // THE ARCANIST (her retheme 2026-09-05): the dead belong to the
@@ -236,6 +260,12 @@ export const CLASSES: ClassDef[] = [
     },
     bar: ['buckler_strike', 'wild_strike', 'dash_strike', null, null, null, null, null],
     startNode: 'fin_start',
+    kit: [
+      { tier: 'novice', replaces: 'buckler_strike', skill: 'six_shooter' },
+      { tier: 'adept', replaces: 'wild_strike', skill: 'frost_blunderbuss' },
+      { tier: 'expert', replaces: 'dash_strike', skill: 'parthian_salvo' },
+      { tier: 'master', skill: 'broadside_of_the_black_flag' },
+    ],
   },
   {
     id: 'juggernaut', name: 'Juggernaut',
@@ -252,6 +282,12 @@ export const CLASSES: ClassDef[] = [
     // court Frenzy once fed, at the tempo the slab actually swings.
     bar: ['piledriver', 'reckoning', 'stone_skin', null, null, null, null, null],
     startNode: 'for_start', // does not stop → the Fortitude point
+    kit: [
+      { tier: 'novice', replaces: 'piledriver', skill: 'iron_clinch' },
+      { tier: 'adept', replaces: 'reckoning', skill: 'crushing_throw' },
+      { tier: 'expert', replaces: 'stone_skin', skill: 'cindershell' },
+      { tier: 'master', skill: 'colossus_unbound' },
+    ],
   },
   {
     id: 'pyromancer', name: 'Pyromancer',
@@ -266,6 +302,12 @@ export const CLASSES: ClassDef[] = [
     },
     bar: ['flame_arrow', 'ignite', 'pillar_of_flame', null, null, null, null, null],
     startNode: 'int_start', // fire caster → the Intelligence point
+    kit: [
+      { tier: 'novice', replaces: 'flame_arrow', skill: 'cinderwisp' },
+      { tier: 'adept', replaces: 'ignite', skill: 'emberbind' },
+      { tier: 'expert', replaces: 'pillar_of_flame', skill: 'flame_blast' },
+      { tier: 'master', skill: 'coronal_prominence' },
+    ],
   },
   {
     id: 'assassin', name: 'Assassin',
@@ -280,6 +322,12 @@ export const CLASSES: ClassDef[] = [
     },
     bar: ['rend', 'eviscerate', 'invisibility', null, null, null, null, null],
     startNode: 'fin_start', // ailments from the dark → the Finesse point
+    kit: [
+      { tier: 'novice', replaces: 'rend', skill: 'fang_puncture' },
+      { tier: 'adept', replaces: 'eviscerate', skill: 'blightshaft' },
+      { tier: 'expert', replaces: 'invisibility', skill: 'quicksilver_flask' },
+      { tier: 'master', skill: 'kiss_of_the_nightshade' },
+    ],
   },
   {
     id: 'necromancer', name: 'Necromancer',
@@ -317,6 +365,12 @@ export const CLASSES: ClassDef[] = [
     },
     bar: ['sanctified_strike', 'mend', 'consecration', null, null, null, null, null],
     startNode: 'wil_start', // the devout ward → the Willpower point
+    kit: [
+      { tier: 'novice', replaces: 'sanctified_strike', skill: 'nectar_censer' },
+      { tier: 'adept', replaces: 'mend', skill: 'spirit_mender' },
+      { tier: 'expert', replaces: 'consecration', skill: 'preservation' },
+      { tier: 'master', skill: 'sanctus_of_the_seven_seals' },
+    ],
   },
   {
     id: 'tamer', name: 'Tamer',
@@ -336,6 +390,12 @@ export const CLASSES: ClassDef[] = [
     // claim needs privacy, or pulls the fight when it slips.
     bar: ['goad', 'tame_beast', 'stalk', null, null, null, null, null],
     startNode: 'wis_start', // the beast-bond is Wisdom's craft
+    kit: [
+      { tier: 'novice', replaces: 'goad', skill: 'tongue_reel' },
+      { tier: 'adept', replaces: 'tame_beast', skill: 'plague_benediction' },
+      { tier: 'expert', replaces: 'stalk', skill: 'cantle_vault' },
+      { tier: 'master', skill: 'great_hunt_stampede' },
+    ],
   },
 
   // --- The PARITY twelve ------------------------------------------------------
@@ -359,6 +419,12 @@ export const CLASSES: ClassDef[] = [
     // (Earthquake), sentence (The Verdict ,  poiseReap on the broken).
     bar: ['sunder_maul', 'earthquake', 'verdict', null, null, null, null, null],
     startNode: 'str_start',
+    kit: [
+      { tier: 'novice', replaces: 'sunder_maul', skill: 'faultbreak' },
+      { tier: 'adept', replaces: 'earthquake', skill: 'upheaval' },
+      { tier: 'expert', replaces: 'verdict', skill: 'tolling_ruin' },
+      { tier: 'master', skill: 'tectonic_verdict' },
+    ],
   },
   {
     id: 'vanguard', name: 'Vanguard',
@@ -376,6 +442,12 @@ export const CLASSES: ClassDef[] = [
     // Marching Bulwark walks the ground you took.
     bar: ['charge', 'shockfront', 'marching_bulwark', null, null, null, null, null],
     startNode: 'str_start',
+    kit: [
+      { tier: 'novice', replaces: 'charge', skill: 'dune_surge' },
+      { tier: 'adept', replaces: 'shockfront', skill: 'impale_lance' },
+      { tier: 'expert', replaces: 'marching_bulwark', skill: 'scattergun' },
+      { tier: 'master', skill: 'spearhead_phalanx' },
+    ],
   },
   {
     id: 'blademaster', name: 'Blademaster',
@@ -393,6 +465,12 @@ export const CLASSES: ClassDef[] = [
     // waiting unbound in the catalog for a class to carry them.
     bar: ['iai_strike', 'zanshin_cut', 'riposte', null, null, null, null, null],
     startNode: 'prw_start',
+    kit: [
+      { tier: 'novice', replaces: 'iai_strike', skill: 'sheathed_moon' },
+      { tier: 'adept', replaces: 'zanshin_cut', skill: 'thousand_cuts' },
+      { tier: 'expert', replaces: 'riposte', skill: 'tempest_thrust' },
+      { tier: 'master', skill: 'moon_severing_draw' },
+    ],
   },
   {
     id: 'brawler', name: 'Brawler',
@@ -410,6 +488,12 @@ export const CLASSES: ClassDef[] = [
     // the Juggernaut, entirely different verdict.
     bar: ['one_two', 'chain_pull', 'haymaker', null, null, null, null, null],
     startNode: 'prw_start',
+    kit: [
+      { tier: 'novice', replaces: 'one_two', skill: 'meridian_sunder' },
+      { tier: 'adept', replaces: 'chain_pull', skill: 'cambium_lash' },
+      { tier: 'expert', replaces: 'haymaker', skill: 'glacial_cleave' },
+      { tier: 'master', skill: 'eight_gate_breaker' },
+    ],
   },
   {
     id: 'sentinel', name: 'Sentinel',
@@ -427,6 +511,12 @@ export const CLASSES: ClassDef[] = [
     // hit within three heartbeats). The Guardian holds; the Sentinel bills.
     bar: ['spiked_bulwark', 'bristleback', 'reprisal', null, null, null, null, null],
     startNode: 'for_start',
+    kit: [
+      { tier: 'novice', replaces: 'spiked_bulwark', skill: 'brass_howdah' },
+      { tier: 'adept', replaces: 'bristleback', skill: 'caul_lash' },
+      { tier: 'expert', replaces: 'reprisal', skill: 'bloodlet' },
+      { tier: 'master', skill: 'bastion_of_quills' },
+    ],
   },
   {
     id: 'lancer', name: 'Lancer',
@@ -443,6 +533,12 @@ export const CLASSES: ClassDef[] = [
     // the field, Extraction pops every ledger and calls the steel home.
     bar: ['skewer', 'pinning_spear', 'spear_recall', null, null, null, null, null],
     startNode: 'dex_start',
+    kit: [
+      { tier: 'novice', replaces: 'skewer', skill: 'radiant_lance' },
+      { tier: 'adept', replaces: 'pinning_spear', skill: 'severing_lash' },
+      { tier: 'expert', replaces: 'spear_recall', skill: 'surgical_strike' },
+      { tier: 'master', skill: 'forest_of_iron' },
+    ],
   },
   {
     id: 'trapper', name: 'Trapper',
@@ -459,6 +555,12 @@ export const CLASSES: ClassDef[] = [
     // Snare punishes the crossing, Ballista Sentry holds the lane.
     bar: ['caltrops', 'aftershock_snare', 'ballista_sentry', null, null, null, null, null],
     startNode: 'dex_start',
+    kit: [
+      { tier: 'novice', replaces: 'caltrops', skill: 'seed_volley' },
+      { tier: 'adept', replaces: 'aftershock_snare', skill: 'stalkers_quarry' },
+      { tier: 'expert', replaces: 'ballista_sentry', skill: 'bolt_repeater' },
+      { tier: 'master', skill: 'grand_battery_overdrive' },
+    ],
   },
   {
     id: 'warlord', name: 'Warlord',
@@ -476,6 +578,12 @@ export const CLASSES: ClassDef[] = [
     // the whole room's argument onto you ,  insight pays for the attention.
     bar: ['battle_standard', 'single_out', 'challenging_shout', null, null, null, null, null],
     startNode: 'cha_start',
+    kit: [
+      { tier: 'novice', replaces: 'battle_standard', skill: 'bridled_destrier' },
+      { tier: 'adept', replaces: 'single_out', skill: 'compass_hammer' },
+      { tier: 'expert', replaces: 'challenging_shout', skill: 'peytral_cleave' },
+      { tier: 'master', skill: 'banner_of_the_iron_hundred' },
+    ],
   },
   {
     id: 'skald', name: 'Skald',
@@ -492,6 +600,12 @@ export const CLASSES: ClassDef[] = [
     // singing), Dissonance grinds (and banks), Coda spends the whole meter.
     bar: ['war_chant', 'dissonance', 'coda', null, null, null, null, null],
     startNode: 'cha_start',
+    kit: [
+      { tier: 'novice', replaces: 'war_chant', skill: 'call_of_the_deep' },
+      { tier: 'adept', replaces: 'dissonance', skill: 'glare_ice' },
+      { tier: 'expert', replaces: 'coda', skill: 'winters_sweep' },
+      { tier: 'master', skill: 'ragnarok_refrain' },
+    ],
   },
   {
     id: 'beguiler', name: 'Beguiler',
@@ -508,6 +622,12 @@ export const CLASSES: ClassDef[] = [
     // fire from where you were, Beguile turns one mind on its own pack.
     bar: ['decoy', 'shadow_clone', 'beguile', null, null, null, null, null],
     startNode: 'cha_start',
+    kit: [
+      { tier: 'novice', replaces: 'decoy', skill: 'mimicry' },
+      { tier: 'adept', replaces: 'shadow_clone', skill: 'mirage_knife' },
+      { tier: 'expert', replaces: 'beguile', skill: 'reel_the_strings' },
+      { tier: 'master', skill: 'masquerade_of_mirrors' },
+    ],
   },
   {
     id: 'chronomancer', name: 'Chronomancer',
@@ -524,6 +644,12 @@ export const CLASSES: ClassDef[] = [
     // Torpor Field (the thickened bubble), Time Dilation (the rewound bar).
     bar: ['stasis_lock', 'torpor_field', 'time_dilation', null, null, null, null, null],
     startNode: 'wil_start',
+    kit: [
+      { tier: 'novice', replaces: 'stasis_lock', skill: 'temporal_collapse' },
+      { tier: 'adept', replaces: 'torpor_field', skill: 'indecision' },
+      { tier: 'expert', replaces: 'time_dilation', skill: 'cirrus_veil' },
+      { tier: 'master', skill: 'cathedral_of_still_hours' },
+    ],
   },
   {
     id: 'ascetic', name: 'Ascetic',
@@ -541,6 +667,12 @@ export const CLASSES: ClassDef[] = [
     // released as a wall of air.
     bar: ['mantra_strike', 'wellspring_stance', 'long_exhale', null, null, null, null, null],
     startNode: 'wil_start',
+    kit: [
+      { tier: 'novice', replaces: 'mantra_strike', skill: 'scalding_lash' },
+      { tier: 'adept', replaces: 'wellspring_stance', skill: 'purity_of_lightning' },
+      { tier: 'expert', replaces: 'long_exhale', skill: 'gust_burst' },
+      { tier: 'master', skill: 'hundred_palm_nirvana' },
+    ],
   },
 
   // --- Beyond the parity twelve -----------------------------------------------
@@ -570,6 +702,12 @@ export const CLASSES: ClassDef[] = [
     // cheap, and everywhere.
     bar: ['summon_swarmlings', 'raise_gnatveil', 'command_assault', null, null, null, null, null],
     startNode: 'wis_start', // the shepherd's craft ,  wisdom's fourth door
+    kit: [
+      { tier: 'novice', replaces: 'summon_swarmlings', skill: 'lay_brood_egg' },
+      { tier: 'adept', replaces: 'raise_gnatveil', skill: 'devouring_swarm' },
+      { tier: 'expert', replaces: 'command_assault', skill: 'marshals_rift' },
+      { tier: 'master', skill: 'eclipse_of_the_broodmother' },
+    ],
   },
 
   // --- THE PARITY EIGHT (class pass round two) --------------------------------
@@ -595,6 +733,12 @@ export const CLASSES: ClassDef[] = [
     // Charge): the mason's full argument, in order.
     bar: ['stone_rampart', 'toppling_stroke', 'shield_charge', null, null, null, null, null],
     startNode: 'str_start',
+    kit: [
+      { tier: 'novice', replaces: 'stone_rampart', skill: 'iron_terrella' },
+      { tier: 'adept', replaces: 'toppling_stroke', skill: 'earthrender' },
+      { tier: 'expert', replaces: 'shield_charge', skill: 'volcanic_fissure' },
+      { tier: 'master', skill: 'citadel_of_raised_stone' },
+    ],
   },
   {
     id: 'matador', name: 'Matador',
@@ -611,6 +755,12 @@ export const CLASSES: ClassDef[] = [
     // Strike) ,  the corrida's grammar over the mass fabric's own physics.
     bar: ['planted_banderilla', 'cape_feint', 'perfect_strike', null, null, null, null, null],
     startNode: 'prw_start',
+    kit: [
+      { tier: 'novice', replaces: 'planted_banderilla', skill: 'barbed_grapple' },
+      { tier: 'adept', replaces: 'cape_feint', skill: 'gale_lash' },
+      { tier: 'expert', replaces: 'perfect_strike', skill: 'trisect' },
+      { tier: 'master', skill: 'corrida_of_crimson_sand' },
+    ],
   },
   {
     id: 'flagellant', name: 'Flagellant',
@@ -627,6 +777,12 @@ export const CLASSES: ClassDef[] = [
     // structured (Blood Mortgage): three covenants, one ledger.
     bar: ['ashen_vow', 'transgression', 'blood_mortgage', null, null, null, null, null],
     startNode: 'for_start',
+    kit: [
+      { tier: 'novice', replaces: 'ashen_vow', skill: 'righteous_fire' },
+      { tier: 'adept', replaces: 'transgression', skill: 'siphon_strike' },
+      { tier: 'expert', replaces: 'blood_mortgage', skill: 'reap' },
+      { tier: 'master', skill: 'sanguine_covenant' },
+    ],
   },
   {
     id: 'falconer', name: 'Falconer',
@@ -643,6 +799,12 @@ export const CLASSES: ClassDef[] = [
     // (Cloudstep): the hunt conducted, never chased.
     bar: ['cast_falcon', 'expose_weakness', 'cloudstep', null, null, null, null, null],
     startNode: 'dex_start',
+    kit: [
+      { tier: 'novice', replaces: 'cast_falcon', skill: 'galewisp' },
+      { tier: 'adept', replaces: 'expose_weakness', skill: 'silvered_speculum' },
+      { tier: 'expert', replaces: 'cloudstep', skill: 'updraft_burst' },
+      { tier: 'master', skill: 'stoop_of_the_sky_sovereign' },
+    ],
   },
   {
     id: 'sharper', name: 'Sharper',
@@ -659,6 +821,12 @@ export const CLASSES: ClassDef[] = [
     // fortune fabric's first player-facing kit.
     bar: ['thrown_ace', 'stack_the_deck', 'quiet_step', null, null, null, null, null],
     startNode: 'fin_start',
+    kit: [
+      { tier: 'novice', replaces: 'thrown_ace', skill: 'splayshot' },
+      { tier: 'adept', replaces: 'stack_the_deck', skill: 'catalyst_flask' },
+      { tier: 'expert', replaces: 'quiet_step', skill: 'zephyr_step' },
+      { tier: 'master', skill: 'dead_mans_hand' },
+    ],
   },
   {
     id: 'firebrand', name: 'Firebrand',
@@ -675,6 +843,12 @@ export const CLASSES: ClassDef[] = [
     // (Harrowing Wail): the confusion family as a public-speaking career.
     bar: ['incite', 'trumpet_peal', 'harrowing_wail', null, null, null, null, null],
     startNode: 'cha_start',
+    kit: [
+      { tier: 'novice', replaces: 'incite', skill: 'solar_litany' },
+      { tier: 'adept', replaces: 'trumpet_peal', skill: 'antiphon' },
+      { tier: 'expert', replaces: 'harrowing_wail', skill: 'halo_of_light' },
+      { tier: 'master', skill: 'pandemonium_riot_act' },
+    ],
   },
   {
     id: 'runeweaver', name: 'Runeweaver',
@@ -691,6 +865,12 @@ export const CLASSES: ClassDef[] = [
     // (Warp): the scribe's craft at combat tempo.
     bar: ['invocation', 'rune_of_power', 'warp', null, null, null, null, null],
     startNode: 'int_start',
+    kit: [
+      { tier: 'novice', replaces: 'invocation', skill: 'fulgur_writ' },
+      { tier: 'adept', replaces: 'rune_of_power', skill: 'squall_rune' },
+      { tier: 'expert', replaces: 'warp', skill: 'gate_shift' },
+      { tier: 'master', skill: 'lexicon_of_the_first_word' },
+    ],
   },
   {
     id: 'resonator', name: 'Resonator',
@@ -707,6 +887,12 @@ export const CLASSES: ClassDef[] = [
     // the wards (Purity of Elements): the bell-founder's liturgy.
     bar: ['tuning_strike', 'shatterchord', 'purity_of_elements', null, null, null, null, null],
     startNode: 'wil_start',
+    kit: [
+      { tier: 'novice', replaces: 'tuning_strike', skill: 'versicle' },
+      { tier: 'adept', replaces: 'shatterchord', skill: 'witching_bell' },
+      { tier: 'expert', replaces: 'purity_of_elements', skill: 'votive_ward' },
+      { tier: 'master', skill: 'carillon_of_shattered_spheres' },
+    ],
   },
   {
     id: 'spellblade', name: 'Spellblade', look: 'class_spellblade',
@@ -741,7 +927,7 @@ export const CLASSES: ClassDef[] = [
       { tier: 'novice', replaces: 'frost_pulse', skill: 'ice_spear' },
       { tier: 'adept', replaces: 'flash_freeze', skill: 'cold_snap' },
       { tier: 'expert', replaces: 'shatterstep', skill: 'frostguard' },
-      { tier: 'master', skill: 'hailcrown' },
+      { tier: 'master', skill: 'glacial_sarcophagus' },
     ],
   },
   {
@@ -759,7 +945,7 @@ export const CLASSES: ClassDef[] = [
       { tier: 'novice', replaces: 'venom_bolt', skill: 'contagion' },
       { tier: 'adept', replaces: 'spore_bloom', skill: 'expunge' },
       { tier: 'expert', replaces: 'cleansing_light', skill: 'benediction' },
-      { tier: 'master', skill: 'reapers_toll' },
+      { tier: 'master', skill: 'panacea_and_pestilence' },
     ],
   },
 ];

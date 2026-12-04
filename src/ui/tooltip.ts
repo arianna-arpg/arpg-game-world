@@ -17,8 +17,10 @@
 // ---------------------------------------------------------------------------
 
 import { nearestTreeTarget } from './treeProximity';
+import { TooltipReadingIdle } from './tooltipReading';
+import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { clearTooltipInspection } from './inspectableTooltips';
-import { inspectionEnabled, matchesItemInspectionKey, keyboardInspection, onInspectionChange, syncInspectHost } from './inspectionMode';
+import { holdInspectionKey, inspectionEnabled, inspectionGestureHeld, matchesItemInspectionKey, keyboardInspection, onInspectionChange, syncInspectHost } from './inspectionMode';
 import { enableTooltipMove, type TooltipPosition } from './tooltipMove';
 
 const TIP_TARGET = '[data-tip], [data-ui-hint]';
@@ -74,8 +76,61 @@ let invalidateTipCache: (() => void) | undefined;
 let movedCard: TooltipPosition | undefined;
 let lastTipLeft = NaN, lastTipTop = NaN;
 let lastTipHtml = '';
-let tipScrolled = false;
+let tipAutoScrollRaf = 0;
+let tipAutoScrollDist = 0;
+let lastAutoTop = NaN;
+let scrollingTip: HTMLElement | undefined;
 const scrollObservedTips = new WeakSet<HTMLElement>();
+function pauseDomScroll(): void {
+  cancelAnimationFrame(tipAutoScrollRaf);
+  tipAutoScrollRaf = 0;
+}
+
+const reading = new TooltipReadingIdle(() => {
+  const tip = scrollingTip;
+  if (!tip || document.hidden) return;
+  const dist = tipAutoScrollDist;
+  const travel = Math.max(TIP_CFG.hudScrollMinTravelMs, dist / TIP_CFG.hudScrollPxPerSec * 1000);
+  const bottom = TIP_CFG.hudScrollBottomMs;
+  const rewind = TIP_CFG.hudScrollFadeMs;
+  const top = TIP_CFG.hudScrollTopMs;
+  const cycle = travel + bottom + rewind + top;
+  const start = performance.now() - Math.min(1, tip.scrollTop / dist) * travel;
+  const tick = (now: number): void => {
+    const t = (now - start) % cycle;
+    lastAutoTop = t <= travel ? dist * t / travel : t <= travel + bottom ? dist
+      : t < travel + bottom + rewind ? dist * (1 - (t - travel - bottom) / rewind) : 0;
+    tip.scrollTop = lastAutoTop;
+    tipAutoScrollRaf = requestAnimationFrame(tick);
+  };
+  tipAutoScrollRaf = requestAnimationFrame(tick);
+}, pauseDomScroll);
+
+function stopTipAutoScroll(tip: HTMLElement | null, resetTop = true): void {
+  reading.stop();
+  pauseDomScroll();
+  scrollingTip = undefined;
+  lastAutoTop = NaN;
+  tipAutoScrollDist = 0;
+  tip?.removeAttribute('data-auto-overflow');
+  if (resetTop && tip) tip.scrollTop = 0;
+}
+
+function syncTipAutoScroll(tip: HTMLElement): void {
+  if (document.hidden || heldCard || tip.contains(document.activeElement) || tip.matches('.hidden,.tt-beside-picker,[data-inspect-drag]') ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    stopTipAutoScroll(tip, false);
+    return;
+  }
+  const dist = tip.scrollHeight - tip.clientHeight;
+  if (dist < 2) { stopTipAutoScroll(tip); return; }
+  if (scrollingTip === tip && tipAutoScrollDist === dist) return;
+  reading.activity();
+  scrollingTip = tip;
+  tipAutoScrollDist = dist;
+  tip.dataset.autoOverflow = 'true';
+  reading.start();
+}
 onInspectionChange(() => updateActiveMode?.());
 let heldCard = false;
 let leaveTimer = 0;
@@ -94,11 +149,12 @@ function leaveCard(tip: HTMLElement): void {
 export function holdInteractiveTooltip(): () => void {
   cancelLeave();
   heldCard = true;
+  stopTipAutoScroll(document.getElementById('tooltip'), false);
   return () => {
     heldCard = false;
     const tip = document.getElementById('tooltip');
     updateActiveMode?.();
-    if (tip && !tip.classList.contains('hidden')) leaveCard(tip);
+    if (tip && !tip.classList.contains('hidden')) { syncTipAutoScroll(tip); leaveCard(tip); }
   };
 }
 
@@ -111,7 +167,12 @@ function enableCardInteraction(tip: HTMLElement): void {
   window.addEventListener('resize',() => { if (movedCard) { invalidateTipCache?.(); updateActiveMode?.(); } });
   tip.addEventListener('pointerenter',cancelLeave);
   tip.addEventListener('pointerleave',() => leaveCard(tip));
-  tip.addEventListener('focusout',() => leaveCard(tip));
+  tip.addEventListener('wheel', () => reading.activity(), { passive:true });
+  tip.addEventListener('focusin',() => stopTipAutoScroll(tip, false));
+  tip.addEventListener('focusout',() => {
+    queueMicrotask(() => { if (activeAnchor) syncTipAutoScroll(tip); });
+    leaveCard(tip);
+  });
   tip.addEventListener('keydown',event => {
     if (event.key === 'Tab') {
       event.stopPropagation();
@@ -140,11 +201,12 @@ function enableCardInteraction(tip: HTMLElement): void {
   });
 }
 function focusItemDetails(event: KeyboardEvent): void {
-  const first = document.querySelector<HTMLButtonElement>('#tooltip:not(.hidden) [data-inspect-topic]');
-  if (!first) return;
+  const selector = '#tooltip:not(.hidden) [data-inspect-topic]';
+  if (!document.querySelector(selector)) return;
+  holdInspectionKey(event);
   event.preventDefault(); event.stopPropagation();
   keyboardInspection(true);
-  first.focus({preventScroll:true});
+  document.querySelector<HTMLButtonElement>(selector)?.focus({preventScroll:true});
 }
 let tooltipDetail: () => 'compact' | 'full' = () => 'compact';
 
@@ -235,8 +297,14 @@ export function installTooltipHints(root: HTMLElement = document.body): void {
   observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
   bindTooltips(root, () => null);
   root.addEventListener('keydown',event => {
-    if (heldCard || !matchesItemInspectionKey(event) || activeAnchor?.dataset.tip !== 'item' || !activeAnchor.matches(':hover')) return;
+    if (heldCard || !activeAnchor?.matches(':hover')) return;
     if ((event.target as Element).closest('input,select,textarea,#tooltip,.inspection-tooltip,[data-tip="item"]')) return;
+    const isTabInspect = event.key === 'Tab' && !event.shiftKey && inspectionEnabled();
+    // A held modifier expands a mouse hover until release. Tab enters its links;
+    // an explicit letter binding or a keyboard-focused tile can enter directly.
+    const isItemInspect = activeAnchor.dataset.tip === 'item' && matchesItemInspectionKey(event)
+      && !['Alt','Shift','Control','Meta'].includes(event.key);
+    if (!isTabInspect && !isItemInspect) return;
     focusItemDetails(event);
   });
 }
@@ -386,7 +454,19 @@ export function bindTooltips(
   const tip = document.getElementById('tooltip')!;
   if (!scrollObservedTips.has(tip)) {
     scrollObservedTips.add(tip);
-    tip.addEventListener('scroll', () => { tipScrolled = tip.scrollTop > 0; }, { passive: true });
+    let px = NaN, py = NaN;
+    tip.addEventListener('scroll', () => {
+      if (scrollingTip === tip && !(Math.abs(tip.scrollTop - lastAutoTop) <= 1)) reading.activity();
+    }, {passive:true});
+    document.addEventListener('pointermove', e => {
+      if (e.clientX === px && e.clientY === py) return;
+      px = e.clientX; py = e.clientY;
+      reading.activity();
+    }, { passive: true, capture: true });
+    const sync = () => { if (activeAnchor) syncTipAutoScroll(tip); };
+    document.addEventListener('visibilitychange', sync);
+    new ResizeObserver(sync).observe(tip);
+    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', sync);
   }
   const owner = {};
   tooltipRoots.add(container);
@@ -518,8 +598,11 @@ export function bindTooltips(
     lastTipTop = NaN;
     if (html !== lastTipHtml || !tip.firstChild) {
       lastTipHtml = html;
-      tip.innerHTML = html;
+      if (html.includes('data-ability-key=')) replaceAbilityPanelHtml(tip, html);
+      else tip.innerHTML = html;
     }
+    const hasRolls = !!tip.querySelector('.tt-roll-range');
+    tip.toggleAttribute('data-show-rolls', hasRolls && inspectionGestureHeld());
     syncInspectHost(tip);
     tip.classList.toggle('tt-linked-source', linkedSource);
     tip.classList.toggle('tt-interactive', interactive);
@@ -533,10 +616,7 @@ export function bindTooltips(
     if (besidePicker) tip.style.setProperty('--tt-space', `${window.innerHeight - 2 * TIP_CFG.edge}px`);
     else tip.style.removeProperty('--tt-space');
     tip.classList.remove('hidden');
-    if (tipScrolled) {
-      tip.scrollTop = 0;
-      tipScrolled = false;
-    }
+    syncTipAutoScroll(tip);
     activeTooltipOwner = owner;
     invalidateTipCache = () => {
       cachedTipW = 0; cachedTipH = 0;
@@ -550,12 +630,19 @@ export function bindTooltips(
     };
     updateActiveMode = () => {
       syncInspectHost(tip);
-      if (!heldCard && el.isConnected && !el.dataset.uiHint) {
+      // Roll windows follow the held input even while a reader keeps these links mounted.
+      const showRolls = hasRolls && inspectionGestureHeld();
+      const rollsChanged = tip.hasAttribute('data-show-rolls') !== showRolls;
+      if (rollsChanged) {
+        tip.toggleAttribute('data-show-rolls', showRolls);
+        invalidateTipCache?.();
+      }
+      if (!heldCard && !tip.contains(document.activeElement) && el.isConnected && !el.dataset.uiHint) {
         if (!inspectionEnabled() && !pointerOnAnchor && !el.matches(':hover,:focus-visible')) {
           hide();
           return;
         }
-        const extended = !!opts?.extend && tooltipDetail() === 'full';
+        const extended = !!opts?.extend && (tooltipDetail() === 'full' || inspectionGestureHeld());
         const nextContent = getContent(el, extended);
         if (!nextContent) {
           hide();
@@ -581,7 +668,8 @@ export function bindTooltips(
       tip.classList.toggle('tt-interactive', nextInteractive);
       cancelLeave();
       if (!nextInteractive && (!el.isConnected || (!pointerOnAnchor && !el.matches(':hover,:focus-visible')))) { hide(); return; }
-      if (nextInteractive === wasInteractive && !movedCard) return;
+      if (nextInteractive === wasInteractive && !movedCard && !rollsChanged) return;
+      syncTipAutoScroll(tip);
       placedAnchor = null;
       placedInteractive = false;
       const knownW = nextInteractive ? interactiveTipW : normalTipW;
@@ -618,6 +706,7 @@ export function bindTooltips(
     placedInteractive = false;
     opts?.onAnchor?.(null);
     if (activeTooltipOwner === owner) {
+      stopTipAutoScroll(tip);
       tip.classList.add('hidden');
       activeTooltipOwner = null;
       updateActiveMode = undefined;
@@ -635,7 +724,7 @@ export function bindTooltips(
     if (heldCard && (activeTooltipOwner !== owner || cur !== el)) return;
     if (isOpenSelectHint(el)) { hide(); return; }
     if (el !== cur || activeTooltipOwner !== owner) {
-      const extended = !!opts?.extend && tooltipDetail() === 'full';
+      const extended = !!opts?.extend && (tooltipDetail() === 'full' || inspectionGestureHeld());
       const hint = el.dataset.uiHint;
       const c = el.dataset.tip ? getContent(el, extended)
         : hint ? { description: hintEscape(hint).replace(/\n/g, '<br>') } : getContent(el, extended);
@@ -647,6 +736,7 @@ export function bindTooltips(
         el.classList.add(TIP_ANCHOR_CLASS);
         opts?.onAnchor?.(el);
       }
+      stopTipAutoScroll(tip);
       setActiveAnchor(el, hide);
       render(el, c);
     }
@@ -695,6 +785,18 @@ export function bindTooltips(
     if (!cur || !ownsEvent(e)) return;
     if (cur.dataset.uiHint !== undefined && cur.contains(e.target as Node)) hide();
   });
+
+  container.addEventListener('wheel', e => {
+    if (!e.deltaY || e.ctrlKey || e.metaKey || e.defaultPrevented || !cur || activeTooltipOwner !== owner
+      || !ownsEvent(e) || (!cur.contains(e.target as Node) && !opts?.proximity)) return;
+    if (tip.scrollHeight - tip.clientHeight < 2 || e.target instanceof Element && e.target.closest('.inspection-tooltip')) return;
+    reading.activity();
+    const step = e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? tip.clientHeight
+      : e.deltaMode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(tip).lineHeight) || 16 : 1;
+    tip.scrollTop += e.deltaY * step;
+    e.preventDefault();
+    e.stopPropagation();
+  }, { passive: false, capture: true });
 
   // ---- PROXIMITY MODE: pointermove owns every show/hide decision ----------
   const prox = opts?.proximity;
@@ -786,16 +888,6 @@ export function bindTooltips(
     if (tip.classList.contains('tt-interactive')) leaveCard(tip);
     else hide();
   });
-  if (opts?.placement === 'besidePicker') {
-    container.addEventListener('wheel', e => {
-      if (activeTooltipOwner !== owner || !cur?.contains(e.target as Node) || tip.scrollHeight <= tip.clientHeight) return;
-      const step = e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? tip.clientHeight
-        : e.deltaMode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(tip).lineHeight) : 1;
-      e.preventDefault();
-      tip.scrollTop += e.deltaY * step;
-      tipScrolled = tip.scrollTop > 0;
-    }, { passive: false });
-  }
   container.addEventListener('mouseover', (e) => {
     if (!ownsEvent(e)) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>(TIP_TARGET);

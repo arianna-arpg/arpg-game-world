@@ -601,7 +601,8 @@ function ascentReaches(grid: GridWalkField, from: { x: number; y: number }, top:
   {
     // The laying skill's own word still overrides the lane default.
     const walled = seat('enemy', far);
-    const t = band({ inst: { def: { id: 'probe_free', delivery: { type: 'target', occlusion: 'free' } } } as never });
+    const t = band({ inst: makeSkillInstance({ ...SKILLS.word_of_doom, id: 'probe_free',
+      delivery: { type: 'target', occlusion: 'free' } }) });
     const l0 = walled.life;
     drive(0.5);
     check('I9 the skill\'s own `occlusion: free` overrides the lane',
@@ -2213,7 +2214,7 @@ function ascentReaches(grid: GridWalkField, from: { x: number; y: number }, top:
   // the day it is written: gated, marked, or named here as gateless.
   const ITER = /this\.actorsNear\(|for \(const \w+ of this\.actors\)|this\.actors\.(?:some|filter|find|forEach)\(|for \(const \w+ of (?:bodies|actors|cand|near|alive|pool)\)|for \(const \w+ of this\.seats\)|this\.seats\.(?:some|find|filter)\(|for \(const \w+ of this\.enemiesOf\(|pool\.forEach(?:In|Along)\(|i < pool\.used|for \(const \w+ of this\.localHumanSeats\(\)\)/;
   const GEO = /\bdist\(|inAoe(?:Body)?\(|shapeContains\(|Math\.hypot\(|zoneHas\(|bankCovers|sourceCover|\.reachable\(|projTouches|trapTriggerHit\(|contains\(|dx \* dx \+ dy \* dy/;
-  const GATE = /sameStory\(|storyPair\(|hostileTo\(|\.tier !== |\.tier === |tier \?\? 0\) !== |tier \?\? 0\) === |!== a\.tier|pool\.story\[|strikeTier|sourceTier|z\.tier \?\?= |tier >= 1 &&|from: \w+(?:\.actor)?\.tier|windAt\(\w+\.pos, \w+\.tier\)|drop\.tier|orb\.tier|, \w+\.tier\)/;
+  const GATE = /sameStory\(|storyPair\(|hostileTo\(|\.tier !== |\.tier === |tier \?\? 0\) !== |tier \?\? 0\) === |!== a\.tier|pool\.story\[|strikeTier|sourceTier|z\.tier \?\?= |tier >= 1 &&|from: \w+(?:\.actor)?\.tier|windAt\(\w+\.pos, \w+\.tier\)|drop\.tier|orb\.tier|, \w+\.tier\)|this\.enemiesOf\(\w+, tier\)/;
   const REASONS = new Set(['sky', 'sound', 'scent', 'sight', 'targeting', 'census', 'seat', 'self']);
   const MARK = /\/\/ SOVEREIGNTY: (\w+)/;
   const lines = src.split('\n');

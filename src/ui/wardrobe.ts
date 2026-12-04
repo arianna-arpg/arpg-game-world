@@ -224,7 +224,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
     const { def, previewBodies, previewSummon, bound, owned, charges, preview } = state;
     const captionEl = root.querySelector<HTMLElement>('[data-wd-preview-caption]');
     if (captionEl) {
-      captionEl.innerHTML = `Preview · ${previewSummon ? esc(previewSummon.name) : slot === 'wispSkin' ? 'your Mu vessel' : slot === 'portalSkin' || slot === 'portalRecolor' ? 'your Town Portal' : slot === 'hotbarSkin' ? 'your art bar' : 'character, companion &amp; art effects'}`;
+      captionEl.innerHTML = `Preview · ${previewSummon ? esc(previewSummon.name) : slot === 'wispSkin' ? 'your soul wisp' : slot === 'portalSkin' || slot === 'portalRecolor' ? 'your Town Portal' : slot === 'hotbarSkin' ? 'your art bar' : 'character, companion &amp; art effects'}`;
     }
     const bodyWrap = root.querySelector<HTMLElement>('[data-wd-body-wrap]');
     if (bodyWrap) {
@@ -449,7 +449,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
         <div data-wd-body-wrap></div>
         <div class="wd-outfit"></div>
         <p>Owned choices stay with your account through every run. Wear them freely, in any combination.</p>
-        <p class="wd-muted">Models change your silhouette; skins layer color and texture over it. Mu wisps have their own silhouettes. Your class, arts and attributes remain your own.</p>
+        <p class="wd-muted">Models change your silhouette; skins layer color and texture over it. Soul wisps have their own silhouettes. Your class, arts and attributes remain your own.</p>
         <p><button data-wd-casting aria-pressed="true"></button></p>
         <small>Extra preparation shapes for your casts. Cast bars and readiness cues stay visible.</small>
         <p><b data-wd-credits>${account.credits}</b> Mortal Essence available</p>

@@ -15,7 +15,8 @@ export function expectedReadings(d:SupportDef,level:number,rolled?:SupportRolled
     d.munition || d.useChargeGraft, d.selfStack, d.chargeCost, d.overcharge,
     d.trigger && ['damageTaken','statusApply'].includes(d.trigger.on), d.throngSource?.kind==='gauge',
     d.meta && SKILLS[d.meta.skillId]?.chargeCost, d.gather, d.shellGraft, d.corpseSpawn, d.dominate, d.brood,
-    d.birth, d.summon, d.echo, d.turret, d.curseField?.mode==='ground', vein?.hits, vein,
+    d.birth, d.summon, d.echo, d.turret, d.caparisonOutrider, d.curseField?.mode==='ground', vein?.hits, vein,
+    ...['writMaxCount','armatureMaxCount','telluricMaxPoles','cultivarCap','leydenCap'].map(stat=>mods.some(m=>m.stat===stat)),
     ...['unleashMax','channelSpool','channelHitSpool','castAsTotem'].map(stat=>mods.some(m=>m.stat===stat && m.value>0)),
     ...[...procs].map(id=>id && ['summon','birth'].includes(PROCS[id].effect.type)),
   ].filter(Boolean).length;

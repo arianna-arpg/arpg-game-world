@@ -216,17 +216,10 @@ export function floatKindOn(prefs: Record<string, boolean> | undefined, id: stri
   return prefs?.[id] ?? FLOAT_KINDS[id]?.defaultOn ?? true;
 }
 
-/** Float-fabric dials that are MINT-side (not per-player). */
-export const FLOAT_CFG = {
-  /** How long a drop-name announcement stands where the item fell (the
-   *  ground names its gift, then hushes — the pickup feed keeps the ledger). */
-  dropNameSec: 3,
-} as const;
-
 // The debut kinds — every row is a mint site that already tags its text.
 registerFloatKind({
   id: 'dmg', label: 'Damage Numbers',
-  blurb: 'Hit and tick numbers on struck bodies — crits land large and gold.',
+  blurb: 'Skill-tinted hit and DoT numbers on struck bodies — DoTs lean italic, crits land larger with !',
   defaultOn: true,
 });
 registerFloatKind({
@@ -236,17 +229,12 @@ registerFloatKind({
 });
 registerFloatKind({
   id: 'gains', label: 'Resource Gains',
-  blurb: 'Orb scoops, essence and charge pickups — the +N trickle.',
+  blurb: 'Orb scoops and charge pickups — the +N trickle.',
   defaultOn: true,
 });
 registerFloatKind({
   id: 'xp', label: 'Experience Gains',
   blurb: 'The +N xp note over each paying kill (level-ups always announce).',
-  defaultOn: true,
-});
-registerFloatKind({
-  id: 'drop', label: 'Drop Names',
-  blurb: 'Fallen loot names itself where it lands, standing a few readable seconds.',
   defaultOn: true,
 });
 registerFloatKind({

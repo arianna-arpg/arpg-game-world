@@ -7,10 +7,13 @@ import { triggerBankThreshold, overchargeStageCap, channelSpoolBank, gatheredCas
 import { THRONG_CFG } from './throng';
 import { instanceDelivery, instanceChannel, instanceMods } from './skills';
 import { chargeLabel } from './charges';
-import { resolveVein, spawnVeinOf, veinMods } from './supportbase';
+import { resolveVein, spawnVeinOf, supportBaseActive, veinMods } from './supportbase';
 import { gateOpen } from './buffPresentation';
-import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
-  instanceTrigger, instanceTriggerArmed, useChargeSupport, instanceUseCharges, socketsWithGrafts, skillContextTags, type SkillInstance, type SupportInstance, type SupportDef } from './skills';
+import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, instanceCultivar, instanceGauge, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
+  instanceTrigger, instanceTriggerArmed, useChargeSupport, instanceUseCharges, socketsWithGrafts, skillContextTags, grantedTags, type SkillInstance, type SupportInstance, type SupportDef } from './skills';
+import { WRIT_CFG } from './writs';
+import { terrellaCapacity } from './telluric';
+import { CULTIVAR_CFG, cultivarCapacity } from './cultivars';
 import type { Modifier, SkillTag } from './stats';
 import type { Actor } from './actor';
 import type { World } from './world';
@@ -88,9 +91,10 @@ function fittedView(gem:SupportInstance) {
   const spool=mods.find(m=>m.stat==='channelSpool' || m.stat==='channelHitSpool')?.stat;
   const vein=def.rollBase && spawnVeinOf(def.rollBase,rolled), totem=mods.some(m=>m.stat==='castAsTotem');
   const hasPopulation=!!(vein || populations.size || def.corpseSpawn || def.dominate || def.brood || def.birth ||
-    def.summon || def.echo || totem || def.turret || def.curseField?.mode==='ground');
+    def.summon || def.echo || totem || def.turret || def.curseField?.mode==='ground' || def.caparisonOutrider ||
+    mods.some(m=>m.stat==='writMaxCount' || m.stat==='armatureMaxCount' || m.stat==='telluricMaxPoles' || m.stat==='cultivarCap' || m.stat==='leydenCap'));
   return {def,rolled,level,mods,banks,populations,vein,spool,totem,hasPopulation,roles:classify(def,mods),gates:mods.filter(m=>m.when || m.unless || (m.gauge && m.gauge!=='level')),
-    lines:def.rollBase ? Object.values(resolveVein(def.rollBase,rolled)).map(row=>row.line) : []};
+    lines:supportBaseActive(def.rollBase) ? Object.values(resolveVein(def.rollBase,rolled)).map(row=>row.line) : []};
 }
 function viewOf(gem:SupportInstance) {
   const cached=fittedViews.get(gem);
@@ -167,7 +171,7 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
   }
   let needsBodyCensus = false;
   let needsZoneCensus = false;
-  let s = `${includeReadout ? 1 : 0}|${actor.sheet.revision}:${actor.construct ? 1 : 0}:${actor.dead ? 1 : 0}|`;
+  let s = `${includeReadout ? 1 : 0}|${actor.sheet.revision}:${actor.construct ? 1 : 0}:${actor.dead ? 1 : 0}:${actor.leydenCharges}|`;
   if (actor.charges.size > 0) {
     for (const [id, c] of actor.charges) s += `${id}=${c},`;
   }
@@ -226,7 +230,7 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
     s += ']';
     const st = inst.state;
     if (st) {
-      s += `${st.triggerOff ? 1 : 0}:${Math.round((st.trigAccum ?? 0) * 100)}:${st.throngGauge ?? 0}:${st.stackN ?? 0}:`;
+      s += `${st.triggerOff ? 1 : 0}:${Math.round((st.trigAccum ?? 0) * 100)}:${st.throngGauge ?? 0}:${st.stackN ?? 0}:${Math.floor(st.gauge ?? 0)}:${Math.ceil((st.gaugeLock ?? 0) * 10)}:`;
       if (st.supportFiredAt) {
         for (const fid in st.supportFiredAt) {
           const last = st.supportFiredAt[fid];
@@ -302,7 +306,7 @@ export function skillBarSupportMarks(world:World, actor:Actor, includeReadout = 
   else entry.bare = { stamp, rows };
   return rows;
 }
-function addPopulationReadings(mark:SupportMark,view:ReturnType<typeof fittedView>,actor:Actor,inst:SkillInstance,census:ReturnType<typeof supportCensus>,includeReadout:boolean) {
+function addPopulationReadings(world:World,mark:SupportMark,view:ReturnType<typeof fittedView>,actor:Actor,inst:SkillInstance,census:ReturnType<typeof supportCensus>,includeReadout:boolean) {
   const d=view.def, host=inst.def.id;
   const population=(count:number,cap:number,readout:string,counter=d.presentation?.counter)=>{
     if (cap>0) addReading(mark,{counter,readout:includeReadout ? readout : '',meter:{count,cap}});
@@ -319,7 +323,7 @@ function addPopulationReadings(mark:SupportMark,view:ReturnType<typeof fittedVie
   for (const proc of view.populations) {
     const fx=PROCS[proc].effect;
     if (fx.type==='summon' || fx.type==='birth') population(census('family',actor.owner ?? actor,supportFamily.proc(proc)),
-      fx.type==='summon' ? fx.max : fx.birth.cap ?? CLUTCH_CFG.minionCap,includeReadout ? 'Living '+PROCS[proc].name+' summons' : '');
+      fx.type==='summon' ? fx.max : fx.birth.cap ?? CLUTCH_CFG.minionCap,'Living '+PROCS[proc].name+' summons');
   }
   const birth=d.birth && instanceBirth(inst)===d.birth ? d.birth : undefined;
   const summon=d.summon && instanceDelivery(inst).type==='construct' && instanceSummon(inst)===d.summon ? d.summon : undefined;
@@ -346,6 +350,53 @@ function addPopulationReadings(mark:SupportMark,view:ReturnType<typeof fittedVie
   }
   if (d.curseField?.mode==='ground' && instanceCurseField(inst)===d.curseField)
     population(census('patch',actor,host),1,'Active cursed ground');
+  const tags=skillContextTags(inst.def,grantedTags(inst)), extra=instanceMods(inst);
+  if (view.mods.some(m=>m.stat==='writMaxCount')) {
+    const wSpec=instanceWrit(inst);
+    if (wSpec) {
+      const cap=Math.max(1,(wSpec.maxActive ?? WRIT_CFG.maxActive)+Math.round(actor.sheet.get('writMaxCount',tags,extra)));
+      const count=world.unboundWrits.reduce((n,b)=>n+(b.caster===actor && b.inst?.def.id===host ? 1 : 0),0);
+      population(count,cap,'Active Writs from this art');
+    }
+  }
+  if (view.mods.some(m=>m.stat==='armatureMaxCount')) {
+    const del=instanceDelivery(inst);
+    if (del.type==='construct' && instanceArmature(inst)) {
+      const cap=Math.max(1,(del.maxActive ?? 1)+Math.round(actor.sheet.get('armatureMaxCount',tags,extra))+Math.round(actor.sheet.get('constructMaxCount',tags,extra)));
+      population(census('construct',actor,host),cap,'Active Armatures in this art’s roster');
+    }
+  }
+  if (view.mods.some(m=>m.stat==='telluricMaxPoles')) {
+    const del=instanceDelivery(inst);
+    if (del.type==='construct' && instanceTelluric(inst)?.kind==='terrella') {
+      const cap=terrellaCapacity(del.maxActive ?? 1,Math.max(0,Math.round(actor.sheet.get('telluricMaxPoles',tags,extra))),Math.max(0,Math.round(actor.sheet.get('constructMaxCount',tags,extra))));
+      population(census('construct',actor,host),cap,'Active Terrellas in this art’s roster');
+    }
+  }
+  if (d.caparisonOutrider) {
+    const cSpec=instanceCaparison(inst);
+    if (cSpec?.kind==='steed') {
+      const cap=(cSpec.extraSeats ?? 0)+hostSockets(inst).reduce((n,s)=>n+(s.def.caparisonOutrider?.extraSeats ?? 0),0);
+      const count=world.actors.reduce((n,a)=>n+(!a.dead && a.owner===actor && a.mountId!==undefined && a.defId===d.caparisonOutrider!.outriderId ? 1 : 0),0);
+      population(count,cap,'Mounted outriders');
+    }
+  }
+  if (view.mods.some(m=>m.stat==='cultivarCap')) {
+    const del=instanceDelivery(inst);
+    const cul=instanceCultivar(inst);
+    if (cul && (cul.kind==='bulb' || cul.kind==='espalier' || cul.kind==='censer' || cul.kind==='seedshot')) {
+      const baseMax=cul.maxCultivars ?? (del.type==='construct' ? (del.maxActive ?? CULTIVAR_CFG.defaultMaxCultivars) : 2);
+      const cap=cultivarCapacity(baseMax,Math.max(0,Math.round(actor.sheet.get('cultivarCap',tags,extra))),Math.max(0,Math.round(actor.sheet.get('constructMaxCount',tags,extra))));
+      population(census('construct',actor,host),cap,'Active Cultivars in this art’s roster');
+    } else if (del.type==='construct') {
+      const cap=constructCapacity(actor,inst,del.maxActive ?? 1);
+      population(census('construct',actor,host),cap,'Active Constructs in this art’s roster');
+    }
+  }
+  if (view.mods.some(m=>m.stat==='leydenCap')) {
+    const cap=world.maxLeydenChargesOf(actor,inst);
+    population(actor.leydenCharges,cap,'Banked Leyden Charges in your orbiting vessel');
+  }
 }
 
 const isClockModifier=(m:SupportDef['mods'][number])=>m.stat==='addedCooldown' || m.stat==='cooldownRecovery';
@@ -427,6 +478,13 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
     if (d.throngSource?.kind==='gauge' && inst.def.throng) {
       reading({count:inst.state?.throngGauge ?? 0,cap:THRONG_CFG.gaugeCapacity},'Husk gauge on this art');
     }
+    if (facts && d.ultimateGauge && instanceGauge(inst)===d.ultimateGauge) {
+      const ge=actor.gaugeEff(inst);
+      if (ge && ge.need>0) {
+        const unitLabel=d.ultimateGauge.unit==='blood' ? 'Martyrdom gauge' : 'Soul gauge';
+        facts.push(`${unitLabel} ${Math.floor(inst.state?.gauge ?? 0)} / ${Math.round(ge.need)}`);
+      }
+    }
     const channel=view.spool && instanceChannel(inst);
     if (channel && instanceDelivery(inst).type==='projectile' && channel.release?.pulses!==false) {
       const cast=actor.casting?.inst===inst && actor.casting.mode==='channel' ? actor.casting : undefined;
@@ -440,7 +498,7 @@ export function supportMarks(world:World, actor:Actor, inst:SkillInstance, censu
       mark.lit=census('wornField',actor,host)>0;
       if (facts) facts.push(mark.lit?'Curse field sustained':'Curse field off');
     }
-    if (view.hasPopulation) addPopulationReadings(mark,view,actor,inst,census,includeReadout);
+    if (view.hasPopulation) addPopulationReadings(world,mark,view,actor,inst,census,includeReadout);
     if (d.gather && gatheredCast(inst)===d.gather) {
       addReading(mark,{counter:d.presentation?.counter,meter:{count:(actor.brims?.get(host)?.fill ?? 0)*100,cap:100},
         threshold:(d.gather.minRelease ?? .15)*100,readout:includeReadout ? 'Stored cast (%)' : ''});

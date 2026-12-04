@@ -3,12 +3,12 @@ import type { Settings } from '../meta/settings';
 
 let always = false;
 let holdKey = '';
-let itemKey = '';
 const heldCodes = new Set<string>();
 let padHeld = false;
 let keyboard = false;
 let installed = false;
 let enabled = false;
+let gestureHeld = false;
 const listeners = new Set<(on: boolean) => void>();
 const inspectHosts = new Set<HTMLElement>();
 const observedHosts = new WeakSet<HTMLElement>();
@@ -94,21 +94,40 @@ function shouldSuppressAltMenu(): boolean {
   return false;
 }
 
+function matchesHoldKey(event: KeyboardEvent): boolean {
+  return !!holdKey && event.key.toLowerCase() === holdKey && !event.defaultPrevented
+    && !event.isComposing && !event.getModifierState('AltGraph') && !isTypingTarget(event.target)
+    && (!event.ctrlKey || holdKey === 'control') && (!event.metaKey || holdKey === 'meta');
+}
+
+/** Item keyboard navigation also calls this before it consumes the keydown. */
+export function holdInspectionKey(event: KeyboardEvent): void {
+  if ((event.repeat && gestureHeld) || !matchesHoldKey(event)) return;
+  heldCodes.add(event.code || holdKey);
+  if (shouldSuppressAltMenu()) event.preventDefault();
+  syncInspection();
+}
+
 function syncInspection(): void {
-  const next = always || heldCodes.size > 0 || padHeld || keyboard;
-  if (next === enabled) return;
-  enabled = next;
-  document.documentElement.toggleAttribute('data-inspecting', next);
-  syncAllInspectHosts();
-  for (const update of listeners) update(next);
+  const nextGesture = heldCodes.size > 0 || padHeld;
+  const nextEnabled = always || nextGesture || keyboard;
+  const enabledChanged = nextEnabled !== enabled;
+  const gestureChanged = nextGesture !== gestureHeld;
+  if (!enabledChanged && !gestureChanged) return;
+  enabled = nextEnabled;
+  gestureHeld = nextGesture;
+  if (enabledChanged) {
+    if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-inspecting', nextEnabled);
+    syncAllInspectHosts();
+  }
+  for (const update of listeners) update(nextEnabled);
 }
 
 export function configureInspection(settings: Pick<Settings,'inspectionAlways' | 'keybinds'>): void {
   always = settings.inspectionAlways;
   if (holdKey !== settings.keybinds.inspectTooltips) heldCodes.clear();
   holdKey = settings.keybinds.inspectTooltips;
-  itemKey = settings.keybinds.focusItemTooltip;
-  if (!installed) {
+  if (!installed && typeof window !== 'undefined' && typeof document !== 'undefined') {
     installed = true;
     discoverAllInspectHosts();
     syncAllInspectHosts();
@@ -124,14 +143,7 @@ export function configureInspection(settings: Pick<Settings,'inspectionAlways' |
       }).observe(document.body, { childList: true });
     }
     const release = () => { heldCodes.clear(); padHeld = false; keyboard = false; syncInspection(); };
-    window.addEventListener('keydown',event => {
-      if (event.repeat && enabled) return;
-      if (event.defaultPrevented || isTypingTarget(event.target) || event.isComposing || event.getModifierState('AltGraph')) return;
-      if (!holdKey || event.key.toLowerCase() !== holdKey || (event.ctrlKey && holdKey !== 'control') || (event.metaKey && holdKey !== 'meta')) return;
-      heldCodes.add(event.code || holdKey);
-      if (shouldSuppressAltMenu()) event.preventDefault();
-      syncInspection();
-    });
+    window.addEventListener('keydown',holdInspectionKey);
     window.addEventListener('keyup',event => {
       if (heldCodes.delete(event.code || event.key.toLowerCase())) syncInspection();
     },true);
@@ -144,11 +156,9 @@ export function configureInspection(settings: Pick<Settings,'inspectionAlways' |
   syncInspection();
 }
 export const inspectionEnabled = (): boolean => enabled;
-export const inspectionGestureHeld = (): boolean => heldCodes.size > 0 || padHeld;
+export const inspectionGestureHeld = (): boolean => gestureHeld;
 export function matchesItemInspectionKey(event: KeyboardEvent): boolean {
-  return !!itemKey && event.key.toLowerCase() === itemKey && !event.defaultPrevented && !event.repeat
-    && !event.isComposing && !event.getModifierState('AltGraph') && !isTypingTarget(event.target)
-    && (!event.ctrlKey || itemKey === 'control') && (!event.metaKey || itemKey === 'meta');
+  return !event.repeat && matchesHoldKey(event);
 }
 export function setInspectionPadHeld(held: boolean): void {
   if (held !== padHeld) { padHeld = held; syncInspection(); }

@@ -138,6 +138,16 @@ export const MEMORY_KINDS: Record<MemoryKind, MemoryKindDef> = {
 
 export const MEMORY_KIND_IDS = Object.keys(MEMORY_KINDS) as MemoryKind[];
 
+const MEMORY_KIND_BY_BASE: Readonly<Record<string, MemoryKind>> = Object.fromEntries(
+  MEMORY_KIND_IDS.map(k => [MEMORY_KINDS[k].base, k]),
+);
+
+/** O(1) lookup of a Memory kind definition by item base id (zero allocation for hot render/pickup paths). */
+export function memoryKindDefByBase(baseId: string): MemoryKindDef | undefined {
+  const k = MEMORY_KIND_BY_BASE[baseId];
+  return k !== undefined ? MEMORY_KINDS[k] : undefined;
+}
+
 /** Kept exported for the M2 seams (probe + prose): the rough base id. */
 export const ROUGH_MEMORY_BASE = MEMORY_KINDS.rough.base;
 
@@ -245,9 +255,7 @@ export const MEMORY_CFG = {
 
 /** The pouch KIND a bag item is, or null (base id + units present). */
 export function memoryKindOf(i: ItemInstance): MemoryKind | null {
-  if (i.mem === undefined) return null;
-  for (const k of MEMORY_KIND_IDS) if (MEMORY_KINDS[k].base === i.baseId) return k;
-  return null;
+  return i.mem !== undefined ? (MEMORY_KIND_BY_BASE[i.baseId] ?? null) : null;
 }
 
 export function isMemoryItem(i: ItemInstance): boolean {

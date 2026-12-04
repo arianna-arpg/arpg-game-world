@@ -38,7 +38,7 @@ allocates no particle actors. Fragment count is bounded to 3–64. Portrait
 storage follows the transient sequence through a WeakMap; two scratch
 canvases are reused for the masked crack lines.
 
-The epilogue's DOM fade uses opacity only and disables its action through
+The epilogue's DOM fade uses opacity only and disables its footer actions through
 the reveal. It opens once; the rendered world reaches full dark before the
 loop stops. New runs clear the pending epilogue and use a fresh World.
 
@@ -46,6 +46,71 @@ Existing alternative death contracts retain their own behavior: revivable
 co-op downs, scripted prologue falls, Descent resurface, survived mode
 respawns, and fallen-vessel sanctuary transitions. Network run-end routing
 and deliberate forfeits retain their immediate epilogues.
+
+### Death Recap
+
+Each hero keeps a bounded history on the simulation clock. The down freezes
+that hero's last eight seconds before any party wipe or sanctuary transition.
+A revive starts a new history. The host sends each remote player their own
+summary with the run-end message. Death Recap opens from the lower-left
+epilogue button into a dedicated reader. Back or Escape restores the appraisal
+and keyboard focus. An open inspection gets the first Escape. Shared-screen
+players choose a character inside the reader. Voluntary departures skip the recap.
+
+Use the damage packet's source name for hits. The status tick collector carries
+the contributing afflictions into each element's pooled wound. For other effects,
+pass the effect and source to `landLifeDamage` when the normal life defenses
+apply, or use `debitLife` when the combat rule has already priced a direct debit.
+The recap reports observed life and shield changes. Overkill is separate from
+life lost. A credited killer can still be shown when the final effect is unknown.
+History limits and the number of visible rows live in `engine/deathRecap.ts`.
+
+The reader opens on the final event and a line of actual life and shield lost
+in each time interval. Overkill stays with the fatal event. Selecting a point
+opens a source pie for that interval; the whole-window control uses all
+retained events, including those beyond the visible log. A slice and its
+labeled row open the same effects and defense readings within that selection.
+Fully guarded events remain inspectable even when there is no pie area.
+Partial intervals are marked and unobserved intervals have no plotted value.
+The fatal effect supplies the header's runic seal and its recorded damage
+type supplies the accent shared with the fatal diamond. Catalogued Arts open
+their reference from the header using the normal inspection control.
+The number beside a point is that interval's combined life and shield loss.
+
+The pie can group loss by attacker or damage type. Small sources share one
+remainder row. Mixed hits allocate shared pool costs by their measured type
+proportions, with unresolved costs in Unattributed. Mana spent, blocks and
+deferred wounds appear in the details. The combat log and defenses at death
+open independently of the charts.
+Hovering a source or focusing its legend row lights the matching slice.
+Activation opens the detail and preserves the selection as the pointer moves.
+
+The opening death screen fits the appraisal and its actions. Selecting Death Recap
+opens a larger reader at the same screen center. Back or Escape restores the
+appraisal's size and scroll position. Both views keep their navigation footer
+visible when the body needs to scroll. Chart details unfold beneath the selected
+point and keep the source controls mounted. Native disclosures use the same
+Wardrobe timing as the page transition. Reduced motion shows the final state
+immediately.
+
+Journaled hits measure each received type after conversion, before and after
+armor and resistance. The fatal line and expandable combat-log rows use those
+observations. Later hit modifiers, block, resource spending and overkill have
+separate meanings. Periodic ticks measure the protection applied to that tick;
+an affliction can already have been priced at application. Group percentages
+use summed incoming and remaining damage, and identify partial coverage.
+Direct life debits and earlier reports can show the outcome without a measured rate.
+An Art link uses its recorded skill ID and opens the catalog reference, including
+when the inspecting player has a different build or has never learned that Art.
+
+Run `npm run probe -- deathrecap` to check attribution and lifecycle, and
+`electron balance/death-recap-ui.cjs` against a built game to check navigation,
+keyboard access, narrow layouts and continuation.
+
+For a hands-on look, `electron balance/death-recap-scene.cjs` opens the
+current game at the same two-attacker encounter and prints its local browser
+URL. Reloading that URL stages another encounter. Closing the desktop
+preview ends the session and cleans up its temporary build, profile and saves.
 
 Verification: `npm run check`, `npm run probe -- playerdeath`, the existing
 corpse/couch/scenes/resurrection probes, `npm run sim -- run --suite smoke`,
