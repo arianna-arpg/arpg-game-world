@@ -1,4 +1,6 @@
 import './ui/memoryReveal.css';
+import './ui/deathRecap.css';
+import type { DeathRecap } from './engine/deathRecap';
 import './ui/memoryBanners.css';
 import './ui/passiveTreeArt.css';
 import './ui/brand.css';
@@ -2478,7 +2480,14 @@ function hostTail(dt: number): void {
     deathShown = true;
     // CO-OP: tell connected clients the run ended so they leave their (now-frozen)
     // render shell and offer a fresh class pick — no reload, the session lives on.
-    if (coopActive()) net.sendSession({ t: 'runEnd' });
+    const died = world.runEndReason === 'death' || world.runEndReason === 'fall';
+    if (coopActive()) {
+      for (const peer of net.peers()) {
+        if (peer.id === world.localSeat.id) continue;
+        const seat = world.seats.find(s => s.id === peer.id);
+        net.sendSession({ t: 'runEnd', recap: died ? seat?.actor.woundHistory?.recap : undefined }, peer.id);
+      }
+    }
     // COUCH: guest vessels ride home before the world is torn down (mortal-
     // lane guests carry nothing); the session machinery drops with the run.
     persistCouchGuests();
@@ -2752,7 +2761,7 @@ function onSessionMsg(msg: SessionMsg, from: string): void {
   } else if (msg.t === 'summonInspection') {
     if (from === 'p0') receiveSkillInspection(world,msg);
   } else if (msg.t === 'runEnd') {
-    onClientRunEnd();
+    if (from === 'p0') onClientRunEnd(msg.recap);
   } else if (msg.t === 'newRun') {
     onClientNewRun(msg.seat, msg.seed);
   } else if (msg.t === 'hostLeft') {
@@ -2802,16 +2811,18 @@ function flushRejoins(): void {
 
 /** CLIENT: the host's run ended — leave the (now-stale) render shell and offer a
  *  fresh class pick; choosing one asks the host to re-seat us in its next run. */
-function onClientRunEnd(): void {
+function onClientRunEnd(recap?: DeathRecap): void {
   running = false;          // stop rendering the dead run
   unsubscribeFromHost();    // drop the dead run's snapshot/zone subs + stale interp state
   pendingRejoinClass = null;
   ui.resetClassRoster();    // deal a fresh class hand for the rejoin pick
-  ui.showClassSelect(cls => {
+  const rejoin = (): void => ui.showClassSelect(cls => {
     pendingRejoinClass = cls;
     net.sendSession({ t: 'rejoin', classId: cls.id });
     ui.hideAll();           // the class pick is sent; wait for the host's newRun
   });
+  if (recap) ui.showGuestDeath(recap, rejoin);
+  else rejoin();
 }
 
 /** CLIENT: the host re-seated us in its new run — rebuild our render shell and

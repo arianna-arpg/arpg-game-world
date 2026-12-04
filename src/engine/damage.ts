@@ -1,5 +1,6 @@
 import { throngTravelProtected } from './throngEvolution';
 import { spendAbsorbLayers } from './absorb';
+import type { DefenseReading, WoundCause } from './deathRecap';
 import { noteResourceFlow } from './feedingCues';
 import { isEliteTarget } from './victim';
 import { weakPointBonus } from './weakpoints';
@@ -152,6 +153,7 @@ export interface DamagePacket {
   rollT?: number;
   tags: Set<SkillTag>;
   sourceName: string;
+  skillId?: string;
   /** The rolling instance's SKILL-LOCAL mods, carried so attacker-side
    *  hit reactions (leech, ward-leech) see gems and skill levels — not
    *  just global sources. */
@@ -705,7 +707,7 @@ export function rollSkillDamage(
     }
   }
   return {
-    amounts, crit, tags: baseTags, sourceName: def.name, extra,
+    amounts, crit, tags: baseTags, sourceName: def.name, skillId: def.id, extra,
     rollT: rollWeight > 0 ? rollAcc / rollWeight : undefined,
   };
 }
@@ -783,13 +785,22 @@ export function skillDamageBands(
   };
 }
 
-export interface HitResult {
+export interface WoundPools {
+  /** Present only for journaled heroes when the defense step could be observed. */
+  readings?: DefenseReading[];
+  /** Wound after the remaining hit modifiers, before block and the shared pools. */
+  beforePools?: number;
+  /** Actual shield pool points stripped (Glass Cage + Ward + Absorb + Energy Shield). */
+  shieldDealt?: number;
+  manaPaid?: number;
+  deferred?: number;
+}
+
+export interface HitResult extends WoundPools {
   /** Incoming composition after defender conversion, before resistances/pools. */
   receivedAmounts?: Partial<Record<DamageType, number>>;
   /** Post-armor/post-resistance per-type wound proportions for damage-number coloring. */
   mitigatedAmounts?: Partial<Record<DamageType, number>>;
-  /** Actual shield pool points stripped (Glass Cage + Ward + Absorb + Energy Shield). */
-  shieldDealt?: number;
   evaded: boolean;
   immune: boolean;
   /** Met by the passive blockChance stat — the guard ate the wound up to
@@ -883,8 +894,7 @@ export interface MitigateOpts {
     gaugeStruck?: boolean;
     receivedAmounts?: Partial<Record<DamageType, number>>;
     mitigatedAmounts?: Partial<Record<DamageType, number>>;
-    shieldDealt?: number;
-  };
+  } & WoundPools;
 }
 
 /**
@@ -909,6 +919,17 @@ export function mitigateTyped(
   // that do not enter applyHit; no defense pool is spent during shelter.
   if (target.frameCharging || target.sheet.get('damageImmunity') > 0) return 0;
   return mitigatePools(target, mitigateWound(target, amounts, opts), opts);
+}
+
+/** A typed hazard paying normal life defenses, with the same receipt as a rolled hit. */
+export function landTypedDamage(target: Actor, amounts: Partial<Record<DamageType, number>>,
+  opts: MitigateOpts | undefined, cause: WoundCause | undefined): number {
+  const before = target.life;
+  const out: WoundPools | undefined = target.woundHistory ? {} : undefined;
+  const landed = mitigateTyped(target, amounts, out ? { ...opts, out } : opts);
+  if (landed > 0) landLifeDamage(target, landed, undefined, null);
+  target.woundHistory?.record(before, target.life, cause ?? { effect: 'Indirect damage' }, out);
+  return landed;
 }
 
 /** Pure ailment basis: calculate the landed wound with one resistance treated
@@ -938,10 +959,12 @@ function mitigateWound(
   }
   let total = 0;
   const typedWound: Partial<Record<DamageType, number>> | undefined = opts?.out ? {} : undefined;
+  const readings: DefenseReading[] | undefined = opts?.out && target.woundHistory ? [] : undefined;
   for (const k in amounts) {
     const type = k as DamageType;
     let dmg = amounts[type];
     if (dmg === undefined || dmg <= 0) continue;
+    const incoming = dmg;
     if (type === 'physical') {
       // PoE-shaped armor: hyperbolic, UNCAPPED — small hits bounce off high
       // armor, huge hits punch through proportionally. Self-limiting (< 100%),
@@ -977,6 +1000,7 @@ function mitigateWound(
         dmg *= DEFENSE_CFG.armor.k * dmg / (Math.max(0, armor) + DEFENSE_CFG.armor.k * dmg);
       }
     }
+    const through = Math.max(0, dmg);
     if (taggedTaken) {
       let takenTags: ReadonlySet<SkillTag>;
       if (!opts?.tags) {
@@ -990,6 +1014,7 @@ function mitigateWound(
       }
       dmg *= target.sheet.get('damageTaken', takenTags);
     }
+    readings?.push({ type, incoming, through, weight: Math.max(0, dmg) });
     if (typedWound && dmg > 0) typedWound[type] = dmg;
     total += dmg;
   }
@@ -1081,6 +1106,10 @@ function mitigateWound(
   // DEFENSIVE PHALANX (squadMode): coordinated squad cohesion cuts hit damage by 3% per nearby squadmate (up to 4).
   if (total > 0 && target.squadMode && target.squadAllies > 0) {
     total *= Math.max(0.7, 1 - 0.03 * target.squadAllies);
+  }
+  if (readings?.length && opts?.out) {
+    opts.out.readings = readings;
+    opts.out.beforePools = total;
   }
   if (typedWound && opts?.out && preGlobalTotal > 0 && total > 0) {
     const scale = total / preGlobalTotal;
@@ -1309,7 +1338,7 @@ function plyEats(attacker: Actor, target: Actor, total: number, packet: DamagePa
  * costs, sacrifices and scripted falls never do — those are not wounds.
  * Returns the life actually removed.
  */
-export function landLifeDamage(target: Actor, total: number, event?: LifeWoundEvent): number {
+export function landLifeDamage(target: Actor, total: number, event?: LifeWoundEvent, cause?: WoundCause | null): number {
   if (target.frameCharging || target.sheet.get('damageImmunity') > 0) return 0;
   if (target.lifeDamageInterceptors !== undefined && target.lifeDamageInterceptors.size > 0) {
     for (const intercept of target.lifeDamageInterceptors.values()) {
@@ -1341,6 +1370,7 @@ export function landLifeDamage(target: Actor, total: number, event?: LifeWoundEv
     if (gasp > 0 && chance(gasp)) {
       const stood = Math.max(1, target.maxLife() * target.sheet.get('lastGaspLife'));
       const removed = Math.max(0, target.life - stood);
+      if (!event && cause !== null) target.woundHistory?.record(target.life, stood, cause ?? { effect: 'Indirect damage' });
       target.life = stood;
       target.lastGaspCd = target.sheet.get('lastGaspCooldown');
       target.lastGaspSpan = target.lastGaspCd;
@@ -1349,14 +1379,29 @@ export function landLifeDamage(target: Actor, total: number, event?: LifeWoundEv
       return removed;
     }
   }
+  const before = target.life;
   target.life -= total;
+  if (!event && cause !== null) target.woundHistory?.record(before, target.life, cause ?? { effect: 'Indirect damage' });
   target.addWoundStack(1);
   return total;
 }
 
 /** Apply a rolled packet to a defender. Returns what actually landed. */
 export function applyHit(attacker: Actor, target: Actor, packet: DamagePacket): HitResult {
-  const result = applyHitCore(attacker, target, packet);
+  const before = target.life;
+  const receipt: (NonNullable<MitigateOpts['out']> & { blockedAmount?: number }) | undefined = target.woundHistory ? {} : undefined;
+  const result = applyHitCore(attacker, target, packet, receipt);
+  if (receipt && target.woundHistory && (before > target.life || receipt.readings?.length || result.blockedAmount || receipt.shieldDealt || receipt.manaPaid || receipt.deferred)) {
+    receipt.blockedAmount = result.blockedAmount;
+    const amounts = receipt.mitigatedAmounts ?? receipt.receivedAmounts ?? packet.amounts;
+    const type = dominantTypeOf(amounts);
+    const others = DAMAGE_TYPES.filter(t => t !== type && (amounts[t] ?? 0) > 0);
+    target.woundHistory.record(before, target.life, {
+      effect: packet.sourceName, skillId: packet.skillId, source: attacker.name, type,
+      mixed: others.length > 0, otherTypes: others.length ? others : undefined,
+      crit: result.crit, culled: result.culled,
+    }, receipt);
+  }
   if (target.hitObservers !== undefined && target.hitObservers.size > 0) {
     for (const observer of target.hitObservers.values()) observer(attacker, packet, result);
   }
@@ -1366,7 +1411,7 @@ export function applyHit(attacker: Actor, target: Actor, packet: DamagePacket): 
 
 /** The actual hit pipeline. applyHit is its thin observed wrapper, so the sim
  *  tap sees EVERY exit — evade, immunity, block, and the landed wound alike. */
-function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket): HitResult {
+function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, receipt?: NonNullable<MitigateOpts['out']>): HitResult {
   if (packet.resourceHit) {
     const amount = Math.min(Math.max(0, target.life), sumAmounts(packet.amounts));
     target.life -= amount;
@@ -1442,8 +1487,8 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket): Hit
   // chance/value live on the guard instance, never on the sheet.
   const bsc = target.stanceRead();
   if (chance(target.sheet.get('blockChance', bsc?.tags as Set<SkillTag> | undefined, bsc?.extra))) {
-    const bmoOut: NonNullable<MitigateOpts['out']> = {};
-    const mo: MitigateOpts = { attacker, tags: packet.tags, extra: packet.extra, crit: packet.crit, out: bmoOut };
+    const out: NonNullable<MitigateOpts['out']> = receipt ?? {};
+    const mo: MitigateOpts = { attacker, tags: packet.tags, extra: packet.extra, crit: packet.crit, out };
     const wound = mitigateWound(target, packet.amounts, mo);
     const guard = (DEFENSE_CFG.block.guardBase
       + DEFENSE_CFG.block.guardPerLevel * target.level
@@ -1453,11 +1498,6 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket): Hit
       wound * target.sheet.get('blockPower', bsc?.tags, bsc?.extra), guard);
     let leaked = Math.max(0, wound - stopped);
     if (leaked > 0) {
-      const out: NonNullable<MitigateOpts['out']> = {
-        receivedAmounts: bmoOut.receivedAmounts,
-        mitigatedAmounts: bmoOut.mitigatedAmounts,
-      };
-      mo.out = out;
       leaked = mitigatePools(target, leaked, mo);
       // The seep is a landing wound like any other: a plied body's ply
       // eats it whole — no life moves (the ply law holds through the
@@ -1480,7 +1520,8 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket): Hit
       }
       return { evaded: false, immune: false, blocked: true, blockedAmount: stopped, total: leaked,
         crit: false, poiseBroke: out.poiseBroke, clamped: out.clamped,
-        receivedAmounts: out.receivedAmounts, mitigatedAmounts: out.mitigatedAmounts, shieldDealt: out.shieldDealt };
+        receivedAmounts: out.receivedAmounts, mitigatedAmounts: out.mitigatedAmounts,
+        shieldDealt: out.shieldDealt, manaPaid: out.manaPaid, deferred: out.deferred };
     }
     return { evaded: false, immune: false, blocked: true, blockedAmount: stopped, total: 0, crit: false };
   }
@@ -1678,7 +1719,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket): Hit
     scaleAmounts(packet.amounts, vsMult);
   }
 
-  const out: NonNullable<MitigateOpts['out']> = {};
+  const out: NonNullable<MitigateOpts['out']> = receipt ?? {};
   let total = mitigateTyped(target, packet.amounts,
     { attacker, tags: packet.tags, extra: packet.extra, crit: packet.crit, out });
   // THE PLY GATE (plyEats above): runs AFTER mitigation so poise still
@@ -1833,9 +1874,8 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket): Hit
     evaded: false, immune: false, blocked: false, total, crit: packet.crit,
     poiseBroke: out.poiseBroke, culled, clamped: out.clamped,
     gaugeStruck: out.gaugeStruck,
-    receivedAmounts: out.receivedAmounts,
-    mitigatedAmounts: out.mitigatedAmounts,
-    shieldDealt: out.shieldDealt,
+    receivedAmounts: out.receivedAmounts, mitigatedAmounts: out.mitigatedAmounts,
+    shieldDealt: out.shieldDealt, manaPaid: out.manaPaid, deferred: out.deferred,
   };
 }
 
@@ -1875,7 +1915,7 @@ function soakDamage(
     /** Attacker context for the shred levers (HITS only — the DoT path
      *  deliberately passes none: afflictions seep, they don't shred). */
     pen?: { attacker: Actor; tags?: ReadonlySet<SkillTag>; extra?: readonly Modifier[] };
-    out?: { shieldDealt?: number };
+    out?: WoundPools;
   },
 ): number {
   if (total <= 0) return total;
@@ -1958,6 +1998,7 @@ function soakDamage(
     if (frac > 0 && target.mana > 0) {
       const m = Math.min(target.mana, total * frac);
       target.mana -= m;
+      if (target.woundHistory && opts?.out) opts.out.manaPaid = m;
       total -= m;
     }
   }
@@ -1967,12 +2008,14 @@ function soakDamage(
     if (sf > 0) {
       const spread = total * sf;
       target.staggerDamage(spread);
+      if (target.woundHistory && opts?.out) opts.out.deferred = spread;
       total -= spread;
     }
     const dd = target.sheet.get('direDeferral');
     if (dd > 0 && total > 0) {
       const spread = total * dd;
       target.staggerDamage(spread * 1.12);
+      if (target.woundHistory && opts?.out) opts.out.deferred = (opts.out.deferred ?? 0) + spread;
       total -= spread;
     }
   }
@@ -1994,14 +2037,17 @@ function soakDamage(
  *    modifier, on an attacker's curse or a defender's keystone alike.
  *
  *  Insight and poise sit this out: they read attacks, not afflictions. */
-export function applyDot(target: Actor, amount: number, type?: DamageType, out?: { shieldDealt?: number }): number {
-  const landed = applyDotCore(target, amount, type, out);
+export function applyDot(target: Actor, amount: number, type?: DamageType, out?: WoundPools, cause?: WoundCause): number {
+  const before = target.life;
+  const pools = out ?? (target.woundHistory ? {} : undefined);
+  const landed = applyDotCore(target, amount, type, pools);
+  target.woundHistory?.record(before, target.life, { effect: 'Damage over time', periodic: true, ...cause, type }, pools);
   SIM_TAP.current?.onDot?.(target, landed, type);
   return landed;
 }
 
 /** The actual DoT pipeline (applyDot is its thin observed wrapper). */
-function applyDotCore(target: Actor, amount: number, type?: DamageType, out?: { shieldDealt?: number }): number {
+function applyDotCore(target: Actor, amount: number, type?: DamageType, out?: WoundPools): number {
   if (target.frameCharging || target.invulnerable || target.recentInvulnLeft > 0 || throngTravelProtected(target)) return 0;
   const tags = type ? SINGLE_DAMAGE_TAG_SET[type] : undefined;
   let total = amount * target.sheet.get('damageTaken', tags) * (1 + weakPointBonus(target));
@@ -2018,6 +2064,7 @@ function applyDotCore(target: Actor, amount: number, type?: DamageType, out?: { 
     if (stacks > 0) total *= 1 + target.occultDotBonus * Math.min(20, stacks);
   }
   if (total <= 0) return 0;
+  const incoming = total;
   // ARMOR APPLIES TO DAMAGE OVER TIME (armorAppliesToDot — Experimental Gloves
   // & Epoch Bastion): frame-rate-invariant hyperbolic mitigation referenced to
   // 20% of target max life per second.
@@ -2035,10 +2082,14 @@ function applyDotCore(target: Actor, amount: number, type?: DamageType, out?: { 
     const resist = target.sheet.get('esDotResist', tags);
     if (resist > 0) total *= 1 - resist;
   }
+  if (type && out && target.woundHistory) {
+    out.readings = [{ type, incoming, through: Math.max(0, total), weight: Math.max(0, total) }];
+    out.beforePools = Math.max(0, total);
+  }
   total = soakDamage(target, total, {
     esBypass: target.sheet.get('esDotBypass', tags),
     delayOnDrainOnly: true,
     out,
   });
-  return landLifeDamage(target, total);
+  return landLifeDamage(target, total, undefined, null); // applyDot records the resolved pools together
 }

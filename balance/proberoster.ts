@@ -367,6 +367,7 @@ export const PROBE_ROSTER: readonly ProbeRow[] = [
   { probe: 'probe_gnatveil.ts', status: 'green', tier: 'fast', why: 'Native Gnatveil accumulation, hatch gauge, eggs, overflow, cluster durability, conduct and armor floor' },
   { probe: 'probe_throngcombat.ts', status: 'green', tier: 'fast', why: 'Seeded army encounter ablations, bounded area protection, target priority, pooled command promotion and moving-keeper recall' },
   { probe: 'probe_portal_contract.ts', status: 'green', tier: 'fast', why: 'THE PORTAL-CLEAR CONTRACT — levelgen\'s carve and genqa\'s invariant exempt the SAME set (keep-tagged waivers, doors, plan rects) and nothing else' },
+  { probe: 'probe_deathrecap.ts', status: 'green', tier: 'fast', why: 'Final wound, shield and life attribution, per-seat death history, and bounded recap timeline' },
   { probe: 'probe_playerdeath.ts', status: 'green', tier: 'fast', why: 'Cinematic death concludes once, preserves corpse/rewards, blocks input, and completes its configurable timeline' },
   { probe: 'probe_possession.ts', status: 'green', tier: 'fast', why: 'THE POSSESSION SEAM — the pure policy lanes (structural refusals, allow/deny, the rarity ladder) and the swap through a real seat' },
   { probe: 'probe_flasktrees.ts', status: 'green', tier: 'slow', why: 'Six flask trees: every node, terminal route, charge restart, conservation, save, network, ownership and veteran kits' },

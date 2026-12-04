@@ -54,7 +54,7 @@ import { selectContainerLoot } from '../data/containerloot';
 import type { ZoneDef } from '../data/zones';
 import { transitRadius, type DwellReach } from '../data/transit';
 import type { Actor } from './actor';
-import { landLifeDamage, mitigateTyped } from './damage';
+import { landTypedDamage, mitigateTyped } from './damage';
 import { doodadRuleOf, type Doodad } from './levelgen';
 import { sameStory } from './tiers';
 import { localCoverKinds, rollActivityCover } from '../data/activityDisguises';
@@ -3942,9 +3942,9 @@ export function onCurioFlaskSipped(host: ZoneActivitiesHost, caster: Actor): voi
       if (!sameStory(caster, target) || !host.hostileTo(caster, target)) continue;
       const d = dist(caster.pos, target.pos);
       if (d > r + target.radius) continue;
-      const landed = mitigateTyped(target, { fire: baseFire }, { attacker: caster, tags: new Set<SkillTag>(['fire']) });
+      const landed = landTypedDamage(target, { fire: baseFire }, { attacker: caster, tags: new Set<SkillTag>(['fire']) },
+        target.woundHistory && { effect: 'Cinder-Brew', source: caster.name, type: 'fire' });
       if (landed > 0) {
-        landLifeDamage(target, landed);
         target.hitFlash = 0.14;
         target.hitFlashType = 'fire';
         host.recordCurioHitFeedback(target, landed, 'fire', 'Cinder-Brew', caster, 0.18);
@@ -4218,14 +4218,11 @@ function detonateVolatileCaskUnit(
       ? { [caskDef.primaryType]: rawTotal * 0.65, [caskDef.secondaryType]: rawTotal * 0.35 }
       : { [caskDef.primaryType]: rawTotal };
 
-    const landed = mitigateTyped(
-      target,
-      packet,
-      !isFriendly && igniter ? { attacker: igniter } : undefined,
-    );
+    const opts = !isFriendly && igniter ? { attacker: igniter } : undefined;
+    const landed = isCaravanAlly ? mitigateTyped(target, packet, opts) : landTypedDamage(target, packet, opts,
+      target.woundHistory && { effect: caskDef.name, type: caskDef.primaryType, mixed: !!caskDef.secondaryType, source: igniter?.name });
     if (landed > 0) {
       if (isCaravanAlly) target.life = Math.max(1, target.life - landed);
-      else landLifeDamage(target, landed);
       target.hitFlash = 0.16;
       target.hitFlashType = caskDef.primaryType;
       host.recordCurioHitFeedback(
@@ -4324,13 +4321,13 @@ function fireLeyCapacitorPulse(host: ZoneActivitiesHost, site: FieldCurioSite): 
 
   let fired = 0;
   for (const foe of candidates) {
-    const landed = mitigateTyped(
+    const landed = landTypedDamage(
       foe,
       { [tone]: rawArc },
       owner ? { attacker: owner, tags: new Set<SkillTag>([tone as SkillTag]) } : undefined,
+      foe.woundHistory && { effect: 'Ley-Capacitor', source: owner?.name, type: tone },
     );
     if (landed > 0) {
-      landLifeDamage(foe, landed);
       foe.hitFlash = 0.14;
       foe.hitFlashType = tone;
       host.recordCurioHitFeedback(foe, landed, tone, 'Ley-Capacitor', owner, 0.14);

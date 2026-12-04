@@ -1,0 +1,290 @@
+#death-screen.panel {
+  width: min(43rem, calc(96vw / var(--ui-scale, 1)));
+  max-height: calc(94dvh / var(--ui-scale, 1));
+  box-sizing: border-box;
+  padding: clamp(12px, 3vh, 28px) clamp(14px, 3vw, 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#death-screen.panel.hidden { display: none; }
+#death-screen.panel:not(.hidden):has(> #death-recap-reader) {
+  display: grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  height: min(38rem, calc(94dvh / var(--ui-scale,1)));
+}
+#death-screen > .recap-view { grid-area: 1 / 1; min-width: 0; }
+#death-screen > .recap-view[hidden] { display: none; }
+#death-screen:has(> #death-recap-reader) :is(.death-content,.recap-pages) {
+  flex: 1 1 auto;
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+}
+#death-screen > section:not([hidden]) { display: flex; flex-direction: column; min-height: 0; }
+#death-screen section > h1 { flex: none; margin: 0 0 14px; }
+#death-recap-title { text-transform: uppercase; }
+#death-recap-title:focus { outline: none; }
+#death-screen :is(.death-content,.recap-pages) { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+#death-screen .death-actions {
+  display: flex; flex: none; align-items: center; justify-content: space-between;
+  gap: 8px; padding-top: 12px; margin-top: 14px; border-top: 1px solid var(--panel-border);
+}
+#death-screen .death-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; margin: 0; }
+#death-screen .death-actions :is(.recap-entry,[data-front-back]) { padding-inline: 12px; }
+#death-screen .death-actions .recap-entry { flex: none; }
+#death-screen .death-actions svg { width: 17px; height: 17px; color: var(--inv-light,var(--gold)); }
+#death-screen .death-actions [data-front-back] span { font: 22px/0.8 Georgia,serif; }
+#death-screen #reckon-btn { margin-inline-start: auto; min-width: 0; overflow-wrap: anywhere; }
+#death-screen :is(.death-actions,.recap-heroes) button:focus-visible { outline: 2px solid var(--inv-light,var(--gold)); outline-offset: -3px; }
+.recap-heroes { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px; }
+.recap-heroes button { font: inherit; overflow-wrap: anywhere; }
+#death-screen .recap-heroes [aria-pressed=true] { box-shadow: inset 0 -2px var(--inv-light,var(--gold)); }
+#death-screen .reck-table { width: 100%; min-width: 0; box-sizing: border-box; }
+
+.recap-view, .death-recap { --recap-duration: var(--inv-enter-ms,240ms); --recap-fast: var(--inv-control-ms,150ms); }
+.death-recap {
+  --recap-life: color-mix(in srgb, #e18865 76%, var(--gold));
+  --recap-shield: color-mix(in srgb, #73bac5 76%, var(--text));
+  --recap-rule: color-mix(in srgb, var(--text-dim) 30%, transparent);
+  --recap-metal: var(--inv-light,var(--gold));
+  --recap-fatal-ink: color-mix(in srgb, var(--recap-ink) 70%, var(--recap-metal));
+  --recap-seam: color-mix(in srgb, var(--recap-metal) 36%, transparent);
+  margin: 0;
+  background: linear-gradient(115deg, color-mix(in srgb,var(--inv-surface,var(--panel-bg)) 55%,transparent), transparent);
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  container: death-report / inline-size;
+}
+.death-recap summary { display: flex; align-items: center; gap: 10px; cursor: var(--cursor-point, pointer); list-style: none; }
+.death-recap summary::-webkit-details-marker { display: none; }
+.recap-fatal {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 16px; min-height: 66px; box-sizing: border-box;
+  border-inline-start: 2px solid var(--recap-ink);
+  background: radial-gradient(ellipse at 5% 55%, color-mix(in srgb, var(--recap-ink) 11%, transparent), transparent 62%),
+    linear-gradient(108deg, color-mix(in srgb, var(--recap-metal) 4%, transparent), transparent 70%);
+}
+.recap-fatal { position: relative; isolation: isolate; }
+.recap-fatal::before {
+  content: ''; pointer-events: none; position: absolute; inset: 3px; z-index: -1;
+  background: linear-gradient(90deg,var(--recap-seam),transparent) top left / 36% 1px,
+    linear-gradient(270deg,var(--recap-seam),transparent) bottom right / 25% 1px,
+    repeating-linear-gradient(120deg,transparent 0 4px,var(--recap-seam) 4px 5px,transparent 5px 8px) top right / 34px 4px;
+  background-repeat: no-repeat;
+}
+.recap-seal {
+  position: relative; order: 1; align-self: stretch; flex: 0 1 20%; max-width: 130px; min-width: 0;
+  margin-block: -14px; overflow: hidden;
+  color: var(--recap-fatal-ink); pointer-events: none;
+  mask-image: linear-gradient(90deg,transparent,black 26%,black 80%,transparent);
+}
+.recap-seal .engraved-plate { position: absolute; top: 50%; left: 50%; width: 116px; height: 116px; transform: translate(-50%,-50%); opacity: .32; }
+.recap-art {
+  position: relative;
+  display: grid; place-items: center; width: 42px; height: 42px; flex: none;
+  border: 1px solid color-mix(in srgb, var(--recap-ink) 48%, var(--panel-border));
+  background: var(--inv-surface, var(--panel-bg)); border-radius: 2px;
+}
+.recap-heading { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.recap-art::before, .recap-art::after { content: ''; position: absolute; pointer-events: none; }
+.recap-art::before {
+  inset: -4px; color: var(--recap-fatal-ink);
+  background: linear-gradient(currentColor,currentColor) top left / 9px 1px,
+    linear-gradient(currentColor,currentColor) top left / 1px 9px,
+    linear-gradient(currentColor,currentColor) bottom right / 9px 1px,
+    linear-gradient(currentColor,currentColor) bottom right / 1px 9px;
+  background-repeat: no-repeat;
+}
+.recap-art::after { inset: -2px; border: 1px solid var(--recap-fatal-ink); opacity: 0; }
+.recap-heading strong {
+  font: 600 10px/1.3 var(--inv-reading-font, sans-serif);
+  text-transform: uppercase; letter-spacing: .12em;
+}
+.recap-heading strong { color: var(--gold); }
+.death-recap .recap-heading h2 { margin: 0; border: 0; padding: 0; font: 600 19px/1.2 var(--inv-reading-font, serif); text-transform: none; letter-spacing: normal; color: var(--text); }
+.recap-fatal-type { order: 2; color: var(--text-dim); font-size: 12px; text-align: end; max-width: 32%; overflow-wrap: anywhere; }
+.death-recap summary::after {
+  content: ''; flex: none; width: 6px; height: 6px;
+  border: solid var(--gold); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.recap-records details[open] > summary::after { transform: rotate(225deg); }
+.death-recap :is(summary, button):focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.recap-body { border-top: 1px solid var(--recap-rule); padding: 12px 15px 4px; font-size: 13px; }
+.recap-body h3, .recap-body h4 { color: var(--text); margin: 0; font: 600 14px/1.3 var(--inv-reading-font, sans-serif); }
+.recap-body small, .recap-scale, .recap-axis, .recap-time, .recap-note, .recap-fatal-cost { color: var(--text-dim); font-size: 11px; }
+.recap-fatal-cost { margin-top: 2px; }
+.recap-chart { padding: 2px 0 12px; }
+.recap-chart-head, .recap-scope-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.recap-chart-head { margin-bottom: 12px; }
+.death-recap button:is(.recap-bin,.recap-source,[data-recap-close],[data-scope-close],.recap-whole) {
+  appearance: none; min-width: 0; margin: 0; padding: 0; color: var(--text); background: transparent;
+  border: 0; border-radius: 0; box-shadow: none; font: inherit; cursor: var(--cursor-point, pointer);
+  text-transform: none; letter-spacing: normal;
+}
+.death-recap button.recap-whole { flex: none; padding: 5px 9px; border: 1px solid var(--panel-border); font-size: 12px; }
+.recap-plot { display: grid; grid-template-columns: 3.4ch minmax(0,1fr); gap: 8px; height: clamp(86px,18cqi,112px); }
+.recap-scale { display: flex; flex-direction: column; align-items: end; justify-content: space-between; }
+.recap-lines { position: relative; background: linear-gradient(to bottom, transparent calc(6% - .5px),var(--recap-rule) 6%,transparent calc(6% + .5px),transparent calc(50% - .5px),var(--recap-rule) 50%,transparent calc(50% + .5px),transparent calc(94% - .5px),var(--recap-rule) 94%,transparent calc(94% + .5px)); }
+.recap-lines > svg, .recap-targets { position: absolute; inset: 0; width: 100%; height: 100%; }
+.recap-trace { fill: none; stroke: var(--recap-life); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.recap-wash { fill: color-mix(in srgb, var(--recap-life) 13%, transparent); pointer-events: none; }
+.recap-targets { display: flex; }
+.recap-bin { flex: 1; position: relative; }
+.recap-dot { position: absolute; pointer-events: none; left: 50%; top: var(--y); width: 7px; height: 7px; transform: translate(-50%,-50%); border-radius: 50%; background: var(--recap-life); }
+.recap-bin.is-fatal::before {
+  content: ''; position: absolute; pointer-events: none;
+  left: 50%; top: var(--y); bottom: 6%; width: 1px;
+  background: linear-gradient(var(--recap-fatal-ink),transparent); opacity: .48;
+}
+.recap-bin.is-fatal .recap-dot { background: var(--recap-fatal-ink); border-radius: 0; transform: translate(-50%,-50%) rotate(45deg); }
+.recap-bin.is-fatal .recap-dot::after {
+  content: ''; position: absolute; inset: -4px; border: 1px solid var(--recap-fatal-ink); opacity: .66;
+}
+.recap-reading {
+  position: absolute; top: var(--y); left: 50%; transform: translate(-50%, calc(-100% - 10px));
+  color: var(--text); font: 600 11px/1 var(--inv-reading-font,sans-serif); opacity: 0; pointer-events: none;
+  padding: 1px 3px; border-radius: 2px; background: var(--inv-surface,var(--panel-bg));
+}
+.recap-reading.below { transform: translate(-50%,10px); }
+.recap-bin:hover .recap-reading,
+.recap-targets:not(:has(.recap-bin:hover)) .recap-bin:focus-visible .recap-reading,
+.recap-targets:not(:has(.recap-bin:is(:hover,:focus-visible))) [aria-pressed=true] .recap-reading,
+.recap-targets:not(:has(.recap-bin:is(:hover,:focus-visible,[aria-pressed=true]))) .is-fatal .recap-reading { opacity: 1; }
+.recap-bin.is-incomplete { background: repeating-linear-gradient(-45deg, transparent 0 4px, var(--recap-rule) 4px 5px); }
+.death-recap :is([data-chart-mark],.recap-whole):is(:hover,[aria-pressed=true]) { background-color: color-mix(in srgb, var(--gold) 9%, transparent); }
+.death-recap :is([data-chart-mark],.recap-whole)[aria-pressed=true] { box-shadow: inset 0 -2px var(--gold); }
+.recap-axis { display: flex; justify-content: space-between; margin-left: calc(3.4ch + 8px); }
+.recap-axis b { color: var(--gold); font-weight: 500; }
+.recap-chart-hint { display: block; margin-top: 8px; }
+.recap-chart-hint[hidden], .recap-sources[hidden] { display: none; }
+.recap-sources { padding: 10px 0; border-top: 1px solid var(--recap-rule); }
+.recap-scope-head { margin-bottom: 6px; }
+.death-recap button[data-scope-close] { width: 32px; height: 30px; font-size: 20px; color: var(--text-dim); }
+.recap-pie-layout { display: grid; grid-template-columns: clamp(68px,22%,112px) minmax(0,1fr); gap: 14px; align-items: center; margin-top: 8px; }
+.recap-pie { width: 100%; height: auto; padding: 3px; border-radius: 50%; outline: 1px solid var(--recap-seam); outline-offset: -2px; }
+.recap-pie [data-pie-part] { cursor: var(--cursor-point, pointer); }
+.recap-dial-scale { fill: none; stroke: var(--recap-metal); opacity: .58; stroke-width: 2; stroke-dasharray: .32 1.68; pointer-events: none; }
+.recap-pie .recap-dim, .recap-pie:has(.recap-match) [data-pie-part]:not(.recap-match) { opacity: .42; }
+.recap-pie [data-pie-part].recap-match { opacity: 1; }
+.death-recap button.recap-source.recap-match { background-color: color-mix(in srgb,var(--recap-metal) 10%,transparent); }
+.recap-ranking:only-child { grid-column: 1/-1; }
+.death-recap button.recap-source { display: grid; grid-template-columns: 9px minmax(0,1fr) auto; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 6px; font-size: 12px; }
+.recap-source + .recap-source { border-top: 1px solid var(--recap-rule); }
+.recap-source i { background: var(--swatch); width: 8px; height: 8px; border-radius: 50%; }
+.recap-source span { overflow-wrap: anywhere; }
+.recap-source small { display: block; }
+.recap-source b { font-weight: 600; }
+.recap-modes { display: inline-flex; max-width: 100%; gap: 3px; }
+.recap-modes button { min-height: 26px; padding: 3px 8px; font: 600 12px/1.35 var(--inv-reading-font, sans-serif); color: var(--text); border: 1px solid var(--panel-border); cursor: var(--cursor-point, pointer); }
+.death-recap .recap-modes button[aria-pressed=true] { border-color: var(--inv-light,var(--gold)); box-shadow: inset 0 -2px var(--inv-light,var(--gold)); }
+.recap-body > .recap-impact { margin: -3px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--recap-rule); }
+.recap-impact > summary { justify-content: flex-start; color: var(--text); padding: 4px 0; }
+.recap-stage-label { color: var(--text-dim); font-size: 11px; }
+.recap-body > .recap-impact > summary { flex-wrap: wrap; gap: 4px 9px; }
+.recap-body > .recap-impact > summary b { font-weight: 500; }
+.recap-impact[open] > summary::after { transform: rotate(225deg); }
+.recap-impact > div { padding: 4px 9px; border-inline-start: 2px solid var(--recap-ink); }
+.recap-impact p, .recap-impact dl { margin: 3px 0; font-size: 12px; }
+.recap-impact dl div { display: flex; justify-content: space-between; gap: 8px; }
+.recap-impact dt { text-transform: capitalize; }
+.recap-impact dd { margin: 0; }
+.recap-impact p { color: var(--text-dim); }
+.recap-impact p b { color: var(--text); margin-inline-end: 4px; }
+.recap-detail:not(:empty) {
+  margin: 4px 0 8px; padding: 7px 10px 9px; border-inline-start: 2px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 6%, transparent); overflow-wrap: anywhere;
+}
+.recap-detail-head { display: flex; align-items: center; gap: 8px; }
+.recap-detail-head button { margin-inline-start: auto !important; flex: none; }
+.death-recap button[data-recap-close] { font-size: 18px; width: 28px; height: 26px; color: var(--text-dim); }
+.recap-detail p { color: var(--text-dim); font-size: 12px; margin: 1px 0 7px; }
+.recap-detail ul, .recap-log ol { list-style: none; margin: 0; padding: 0; }
+.recap-detail li { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; border-top: 1px solid var(--recap-rule); padding: 4px 0; }
+.recap-detail li small { margin-left: 4px; }
+.recap-detail li b { text-align: right; font-weight: 500; }
+.recap-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-top: 5px; border-top: 1px solid var(--recap-rule); }
+.recap-context dl { display: flex; flex-wrap: wrap; gap: 3px 12px; margin: 0; font-size: 12px; }
+.recap-context dl div { display: flex; gap: 5px; }
+.recap-context dd { margin: 0; }
+.recap-records { border-top: 1px solid var(--recap-rule); }
+.recap-records details + details { border-top: 1px solid var(--recap-rule); }
+.recap-records summary { padding: 7px 2px; color: var(--gold); font-size: 12px; font-weight: 600; }
+.recap-records summary::after { margin-left: auto; }
+.recap-records summary small { font-weight: 400; }
+.recap-log li { border-top: 1px solid var(--recap-rule); }
+.recap-log .recap-impact summary { display: grid; grid-template-columns: 4em minmax(0,1fr) auto 7px; gap: 8px; align-items: baseline; padding: 6px 2px; font-size: 12px; font-weight: 400; color: var(--text); }
+.recap-log .recap-impact summary > span:nth-child(3) { text-align: right; }
+.recap-log .recap-impact[open] > div { margin: 0 0 8px 4em; }
+.recap-log .recap-impact summary::after { margin-left: 0; }
+.recap-event { min-width: 0; overflow-wrap: anywhere; }
+.recap-event b { font-weight: 500; }
+.recap-event small { display: block; }
+.recap-type { text-transform: capitalize; color: color-mix(in srgb, var(--ink) 65%, var(--text)); }
+.recap-lethal .recap-time { color: var(--gold); }
+.recap-defenses dl { display: grid; gap: 3px 18px; grid-template-columns: repeat(auto-fit, minmax(12em, 1fr)); margin: 0 0 8px; }
+.recap-defenses dl div { display: flex; justify-content: space-between; }
+.recap-defenses dd { margin: 0; }
+@container death-report (max-width: 450px) {
+  .recap-modes button { min-height: 32px; }
+  .recap-source { min-height: 30px; }
+  .death-recap .recap-heading h2 { font-size: 16px; }
+  .recap-fatal { flex-wrap: wrap; gap: 4px 8px; }
+  .recap-fatal-type { max-width: 100%; }
+  .recap-seal { display: none; }
+  .recap-body > .recap-impact > summary { display: grid; grid-template-columns: minmax(0,1fr) 12px; gap: 2px 8px; }
+  .recap-body > .recap-impact > summary > :is(span,b) { grid-column: 1; }
+  .recap-body > .recap-impact > summary::after { grid-column: 2; grid-row: 1 / span 2; justify-self: end; }
+  .recap-log .recap-impact summary { grid-template-columns: 4em minmax(0,1fr) 7px; gap: 1px 5px; }
+  .recap-log .recap-impact summary > span:nth-child(3) { grid-column: 2; text-align: left; }
+  .recap-log .recap-impact summary::after { grid-column: 3; grid-row: 1; }
+}
+/* A full-scale printed page. Its frame and controls stay anchored while the ink changes. */
+.recap-view[hidden] { opacity: 0; pointer-events: none; }
+.recap-fold { display: flow-root; }
+.recap-dial-echo { pointer-events: none; }
+.recap-bin[aria-pressed=true] .recap-dot { outline: 1px solid var(--recap-metal); outline-offset: 3px; }
+.recap-fold[data-folding] { overflow: clip; }
+.recap-records > details > summary { min-height: 34px; }
+.recap-record-icon { width: 16px; height: 16px; flex: none; color: var(--recap-metal); }
+.recap-records > details > summary:is(:hover,:focus-visible), .recap-records > details[open] > summary {
+  background: linear-gradient(90deg,color-mix(in srgb,var(--recap-metal) 7%,transparent),transparent 75%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Discrete display keeps outgoing pages paintable during the crossfade; inert switches immediately. */
+  .recap-view { transition: opacity var(--recap-fast) ease-out, display var(--recap-fast) allow-discrete; }
+  @starting-style { .recap-view:not([hidden]) { opacity: 0; } }
+  .recap-fold[data-folding] > [hidden] { display: block; }
+  .recap-bin, .recap-source, .recap-whole { transition: background-color var(--recap-fast), box-shadow var(--recap-fast); }
+  .recap-pie [data-pie-part] { transition: opacity var(--recap-fast); }
+  .death-recap summary::after { transition: transform var(--recap-fast); }
+  .recap-dial-echo { animation: recap-dial-fade var(--recap-fast) ease-out both; }
+  @keyframes recap-dial-fade { to { opacity: 0; } }
+  .recap-fatal::before { animation: recap-etch var(--recap-duration) ease-out; }
+  .recap-art::after { animation: recap-strike calc(var(--recap-duration) * 2) ease-out both; }
+  .recap-bin.is-fatal .recap-dot::after {
+    animation: recap-echo calc(var(--recap-duration) * 2) ease-out calc(var(--recap-duration) * 1.4) backwards;
+  }
+  @keyframes recap-strike {
+    0% { opacity: 0; clip-path: inset(0 100% 0 0); }
+    45% { opacity: .8; clip-path: inset(0); }
+    100% { opacity: 0; }
+  }
+  @keyframes recap-echo {
+    0% { opacity: .26; }
+    45% { opacity: 1; box-shadow: 0 0 6px var(--recap-fatal-ink); }
+    100% { opacity: .66; }
+  }
+  .recap-lines > svg { animation: recap-etch calc(var(--recap-duration) * 1.5) ease-out; }
+  @keyframes recap-etch { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    .death-recap details { interpolate-size: allow-keywords; }
+    .death-recap details::details-content {
+      block-size: 0; opacity: 0; overflow: clip;
+      transition: block-size var(--recap-duration) cubic-bezier(.22,.68,.22,1), opacity var(--recap-fast) ease-out,
+        content-visibility var(--recap-duration) allow-discrete;
+    }
+    .death-recap details[open]::details-content { block-size: auto; opacity: 1; }
+  }
+}

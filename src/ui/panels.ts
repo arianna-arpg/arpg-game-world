@@ -229,6 +229,8 @@ import { objectiveRead, objectiveSeals, type ZoneDef } from '../data/zones';
 import { underSpanPolicyOf } from '../data/underspans';
 import { zoneKindOf } from '../data/zoneKinds';
 import { esc } from './dom';
+import { fatalEventTitle, mountDeathEpilogue } from './deathRecap';
+import type { DeathRecap } from '../engine/deathRecap';
 import { panelCloseHtml } from './panelClose';
 import { bindTooltips, configureTooltipDetail, installTooltipHints, hideTooltip, tooltipSweep, TIP_ANCHOR_CLASS, TIP_CFG, type TooltipContent } from './tooltip';
 import { skillShowcaseMarkup } from '../showcase/host';
@@ -4621,6 +4623,7 @@ export class UI {
   private charSheetStructKey = '';
   private readSkillMechanic: InspectionReader = (key,source,parent) => {
     if (!key.startsWith('skill/')) return mechanicTooltip(key);
+    if (source.closest('#death-screen')) return skillReferenceCard(key.slice(6), parent);
     const world = this.getWorld();
     const seat = world.seats.length ? this.panelSeat(source.closest<HTMLElement>('.panel') ?? source) : undefined;
     return skillReferenceCard(key.slice(6),parent,world,seat);
@@ -13780,11 +13783,15 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   // (null = a sealed stage's conclusion, off the board).
   // Exported as a type so the host flow and this screen can never drift.
 
-  /** The run's epitaph + THE APPRAISAL: what the run still carried, read
-   *  tier by tier through the strict mortal exchange, and where it stands
-   *  in the chronicle. One road out — the Reckoning (the Vault as the
-   *  run's closing prompt); its seal is what finally lands on `onDone`
-   *  (the main menu). */
+  /** Remote players resume their existing class pick after inspecting their own fall. */
+  showGuestDeath(recap: DeathRecap, onContinue: () => void): void {
+    this.hideAll();
+    const next = mountDeathEpilogue(this.deathScreen, 'YOU HAVE DIED', fatalEventTitle(recap), 'Choose next character', [{ recap }]);
+    this.deathScreen.classList.remove('hidden');
+    next.onclick = onContinue;
+  }
+
+  /** The party's appraisal leads to the Reckoning and then to onDone. */
   showDeath(reck: RunReckoning, onDone: () => void, revealSec = 0): void {
     this.hideAll();
     const world = this.getWorld();
@@ -13803,6 +13810,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       ? `hangs up the blade at ${world.zone.name}, and joins the mercenary roster (${acc.mercRoster.length} retired)`
       : `fell in ${reck.zoneName ?? world.zone.name}`;
     const who = world.meta.name !== world.meta.classDef.name ? `${esc(world.meta.name)} — ` : '';
+    const heroes = world.seats.filter(s => s === world.localSeat || s.couch);
+    const recaps = world.runEndReason === 'death' || fell ? heroes.flatMap(s => {
+      const recap = s.actor.woundHistory?.recap;
+      return recap ? [{ recap, hero: heroes.length > 1 ? s.meta.name : undefined }] : [];
+    }) : [];
     const rowHtml = (r: { id: EssenceId; count: number; worth: number; value: number }): string => {
       const e = ESSENCES[r.id];
       return `<div class="reck-row"><span style="color:${e.color}">${e.glyph} ${r.count} ${e.label}</span>
@@ -13822,12 +13834,11 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
         : st.of > 1
           ? `<div class="reck-standing">Harvest #${st.byEssence} · Renown #${st.byRenown} — of ${st.of} remembered runs.</div>`
           : `<div class="reck-standing">The chronicle opens: this run is its first entry.</div>`;
-    this.deathScreen.innerHTML = `
-      <h1>${title}</h1>
+    const next = mountDeathEpilogue(this.deathScreen, title, `
       <div>${who}Level ${world.player.level} ${world.meta.classDef.name}
         &nbsp;·&nbsp; ${deed} &nbsp;·&nbsp;
-        ${world.visited.size} zones explored &nbsp;·&nbsp; ${world.kills} kills
-        &nbsp;·&nbsp; Renown ${reck.renown}</div>
+        ${world.visited.size} ${world.visited.size === 1 ? 'zone' : 'zones'} explored &nbsp;·&nbsp; ${world.kills} ${world.kills === 1 ? 'kill' : 'kills'}
+        &nbsp;·&nbsp; Renown&nbsp;${reck.renown}</div>
       ${retired ? `<div style="margin-top:6px;color:#b8a0e0">Some future run will find them at an outpost, sword-arm for hire.</div>` : ''}
       ${fell ? `<div style="margin-top:6px;color:#b8a0e0">The covenant holds what death cannot keep: the vessel waits in Lastlight, fallen${
         fallFee !== null ? `, and <b>${fallFee} ${META_CURRENCY_LABEL}</b> resurrects it` : ''}.
@@ -13840,24 +13851,25 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       </div>
       ${standingLine}
       <div style="margin-top:6px;color:var(--text-dim);font-size:12px">
-        What you assign at the Reckoning is kept forever; what you leave does not cross to the next run.</div>
-      <button id="reckon-btn">${reck.minted > 0 ? `The Reckoning — assign your ${META_CURRENCY_LABEL}` : retired || fell ? 'Onward' : 'Rise Again'}</button>`;
+        What you assign at the Reckoning is kept forever; what you leave does not cross to the next run.</div>`,
+      reck.minted > 0 ? `The Reckoning — assign your ${META_CURRENCY_LABEL}` : retired || fell ? 'Onward' : 'Rise Again', recaps);
     this.deathScreen.classList.remove('hidden');
     // The deathPresentation's epilogue fades in over the dispersing body.
     // Lock the action through the reveal so a held attack cannot skip it.
     this.deathScreen.getAnimations().forEach(a => a.cancel());
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (revealSec > 0) {
-      const button = this.deathScreen.querySelector('button')!;
-      button.disabled = true;
-      const reveal = this.deathScreen.animate([{ opacity: 0 }, { opacity: 1 }],
+      const actions = this.deathScreen.querySelectorAll<HTMLButtonElement>('.death-epilogue .death-actions button');
+      actions.forEach(button => { button.disabled = true; });
+      const reveal = this.deathScreen.animate(reducedMotion.matches ? [] : [{ opacity: 0 }, { opacity: 1 }],
         { duration: revealSec * 1000, easing: 'ease-in-out' });
-      void reveal.finished.then(() => { if (button.isConnected) button.disabled = false; }, () => {});
+      void reveal.finished.then(() => actions.forEach(button => { button.disabled = false; }), () => {});
     }
 
     // A short count-up on the minted total — the appraisal landing. The
     // interval self-heals: it dies the moment its span leaves the DOM.
     const mintEl = document.getElementById('death-mint');
-    if (mintEl && reck.minted > 0) {
+    if (mintEl && reck.minted > 0 && !reducedMotion.matches) {
       const dur = 900;
       const start = performance.now();
       const timer = window.setInterval(() => {
@@ -13876,7 +13888,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       }, 40);
     }
 
-    document.getElementById('reckon-btn')!.addEventListener('click', () => {
+    next.addEventListener('click', () => {
       this.deathScreen.classList.add('hidden');
       // Minted nothing → usually straight home — EXCEPT THE DEATH LESSON
       // (docs/design/bounty-first-writ.md §2, her word 2026-08-31): the

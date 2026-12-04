@@ -1,4 +1,5 @@
 import type { FrameState, FrameView, FrameBodyView } from './frameSpec';
+import { debitLife, type WoundHistory } from './deathRecap';
 import type { CohortState, CohortMark } from './cohortSpec';
 import type { SummonArtContract, SummonArtState, SummonArtView } from './summonArtsSpec';
 import { summonReservationUnit } from './companionGrants';
@@ -1484,6 +1485,7 @@ export class Actor {
   faction?: string;
 
   life: number;
+  woundHistory?: WoundHistory;
   mana: number;
 
   /** Energy shield: soaked before mana shield and life. Recharges fast,
@@ -4530,7 +4532,7 @@ export class Actor {
     if (this.stagger && this.stagger.amount > 0 && !this.dead) {
       const drain = Math.min(this.stagger.amount, this.stagger.perSec * dt);
       this.stagger.amount -= drain;
-      this.life -= drain;
+      debitLife(this, drain, 'Staggered damage', undefined, undefined, true);
       if (this.stagger.amount <= 0.1) this.stagger = undefined;
     }
 

@@ -1,5 +1,6 @@
 {
  "rows": [
+  {"harness":"death-recap-ui.cjs","status":"green"},
   {"harness":"crash-recovery-ui.cjs","status":"green"},
   {"harness":"arts-engraving-ui.cjs","status":"green"},
   {"harness":"harvest-flow-ui.cjs","status":"green"},
