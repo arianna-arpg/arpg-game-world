@@ -35,11 +35,16 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
     await wait(60);
   };
   const topic = key => '[data-inspect-topic="'+key+'"]';
-  const alt = async down => {
-    win.webContents.sendInputEvent({type:down?'keyDown':'keyUp',keyCode:'Alt'});
+  const hold = async (keyCode,down) => {
+    win.webContents.sendInputEvent({type:down?'keyDown':'keyUp',keyCode});
     await wait(45);
+  };
+  const alt = async down => {
+    await hold('Alt',down);
     assert.equal(await run(()=>document.documentElement.hasAttribute('data-inspecting')),down);
   };
+  const rollWindows = () => run(()=>[...document.querySelectorAll('#tooltip:not(.hidden) .tt-roll-range')]
+    .filter(el=>el.getClientRects().length).map(el=>el.textContent.trim()));
   await run(() => { const ui=__game.ui;ui.inventoryPages.request('character',__game.world().localSeat.id,'show');ui.folioSync(); });
   await run(function characterFrameExtent() {
     const sheet = document.querySelector('#char-sheet');
@@ -175,7 +180,7 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   await alt(false);
   const tilePoint=await point(tile);move(tilePoint);await wait(150);
   const effect='#tooltip '+topic(proc);
-  assert.equal(await run(()=>document.querySelectorAll('#tooltip .tt-roll-range').length),0,'compact items hide roll windows');
+  assert.deepEqual(await rollWindows(),[],'compact items hide roll windows');
   const ordinary=await run(effect=>{
     const card=document.querySelector('#tooltip'),names=card.querySelectorAll(effect);
     return {sticky:card.classList.contains('tt-interactive'),count:names.length,line:names[0]?.closest('div')?.innerText,
@@ -186,7 +191,10 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   assert.ok(ordinary.linkedStats>0,'the same card exposes ordinary item modifiers for inspection');
   assert.match(ordinary.line,/\d+(?:\.\d+)?% chance to trigger The Rekindling/);
   await alt(true);assert.ok(await run(()=>document.querySelector('#tooltip').classList.contains('tt-interactive')));
+  const expectedRanges = await rollWindows();
+  assert.ok(expectedRanges.some(range=>range.includes('–')),'holding Inspect reveals tier endpoints');
   await alt(false);assert.ok(await run(()=>!document.querySelector('#tooltip').classList.contains('tt-interactive')));
+  assert.deepEqual(await rollWindows(),[],'releasing Inspect hides tier endpoints');
   await alt(true);
   const linkPoint=await point(effect);
   for(let i=1;i<=8;i++) { move({x:Math.round(tilePoint.x+(linkPoint.x-tilePoint.x)*i/8),y:Math.round(tilePoint.y+(linkPoint.y-tilePoint.y)*i/8)}); await wait(35); }
@@ -194,7 +202,10 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   await dragTitle('#tooltip .tt-title');
   await click(effect);await count(1);
   const title=await run(()=>document.querySelector('.inspection-tooltip .tt-title').textContent);
-  assert.ok(await run(()=>[...document.querySelectorAll('#tooltip .tt-roll-range')].some(el=>el.textContent.includes('–'))),'inspected item displays tier-specific endpoints');
+  await alt(false);await count(1);
+  assert.deepEqual(await rollWindows(),[],'a pinned proc keeps its source open without keeping roll windows visible');
+  await alt(true);
+  assert.deepEqual(await rollWindows(),expectedRanges,'holding Inspect again restores the same rolls on the pinned source');
   assert.ok(await run(()=>!!document.querySelector('.inspection-tooltip .tt-art-name [data-inspect-topic="skill/firebolt"]')),'the proc references the colored Art by identity');
   await click('.inspection-tooltip '+topic('skill/firebolt'));await count(2);
   assert.ok(await run(()=>!!document.querySelector('.skill-reference-title .tt-art-name')),'reference title carries the Art color');
@@ -213,7 +224,10 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
     document.querySelector('#escape-menu [data-opttab="controls"]').click();
   });
   for (const dwell of [0,500]) {
-    await key('Alt');
+    await hold('Alt',true);
+    assert.deepEqual(await rollWindows(),expectedRanges,'holding Inspect on a keyboard-focused item reveals its rolls');
+    await hold('Alt',false);
+    assert.deepEqual(await rollWindows(),[],'releasing Inspect hides rolls while keyboard navigation continues');
     assert.ok(await run(()=>document.activeElement.matches('#tooltip [data-inspect-topic]')),'keyboard focus enters item details via unified Inspect bind');
     await key('Enter');await count(1);await key('Escape');await count(0);
     await wait(dwell);
@@ -230,7 +244,10 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
   assert.equal(await run(()=>__game.settings().keybinds.inspectTooltips),'y');
   await run(()=>{__game.ui.hideEscapeMenu();document.activeElement.blur();});
   move({x:1,y:1});await wait(70);move(await point(tile));await wait(130);
-  await key('Y');assert.equal(await focusIsInItem(),true,'new binding enters a pointer-hovered item');
+  await hold('Y',true);
+  assert.deepEqual(await rollWindows(),expectedRanges,'the rebound Inspect key reveals rolls on a hovered item');
+  await hold('Y',false);assert.equal(await focusIsInItem(),true,'new binding enters a pointer-hovered item');
+  assert.deepEqual(await rollWindows(),[],'releasing the rebound key hides rolls');
   await key('Tab');assert.equal(await focusIsInItem(),true,'Tab moves between item links');
   await key('Escape');
   await keyOptions();await click(bind);await key('Backspace');
@@ -269,7 +286,20 @@ module.exports = async function mechanicsInspection({win,run,wait,item,lattice})
     if (!__game.settings().inspectionAlways || !document.documentElement.hasAttribute('data-inspecting')) throw Error('Always-on inspection not applied');
     ui.hideEscapeMenu();
   });
-  await run(()=>{__game.ui.hideAll();__game.ui.showCodex('reference');});
+  await run(item=>{
+    const ui=__game.ui;ui.hideAll();__game.settings().tooltipDetail='full';
+    __game.world().localSeat.meta.items=[{...item,uid:88888,x:0,y:0}];ui.toggleInventory();ui.folioSync();
+  },item);
+  move({x:1,y:1});await wait(60);move(await point(tile));await wait(150);
+  assert.ok(await run(()=>document.querySelector('#tooltip:not(.hidden)').classList.contains('tt-interactive')));
+  assert.deepEqual(await rollWindows(),[],'full cards with always-on links start without roll windows');
+  await hold('Alt',true);assert.deepEqual(await rollWindows(),expectedRanges);
+  await hold('Alt',false);assert.deepEqual(await rollWindows(),[],'always-on links do not latch the roll windows');
+  await hold('Alt',true);
+  await run(()=>window.dispatchEvent(new Event('blur')));
+  assert.deepEqual(await rollWindows(),[],'losing window focus clears a held Inspect key');
+  await hold('Alt',false);
+  await run(()=>{__game.settings().tooltipDetail='compact';__game.ui.hideAll();__game.ui.showCodex('reference');});
   await run(title=>{
     const input=document.querySelector('[data-cx-search]');input.value=title;input.dispatchEvent(new Event('input'));
   },title);

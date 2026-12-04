@@ -1,30 +1,32 @@
 #death-screen.panel {
-  width: min(43rem, calc(96vw / var(--ui-scale, 1)));
+  width: max-content;
+  max-width: min(43rem, calc(96vw / var(--ui-scale, 1)));
   max-height: calc(94dvh / var(--ui-scale, 1));
   box-sizing: border-box;
   padding: clamp(12px, 3vh, 28px) clamp(14px, 3vw, 32px);
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   overflow: hidden;
 }
 #death-screen.panel.hidden { display: none; }
-#death-screen.panel:not(.hidden):has(> #death-recap-reader) {
-  display: grid;
-  grid-template: minmax(0,1fr) / minmax(0,1fr);
-  height: min(38rem, calc(94dvh / var(--ui-scale,1)));
+#death-screen.panel:has(> #death-recap-reader:not([hidden])) {
+  width: 100%;
+  height: 38rem;
 }
-#death-screen > .recap-view { grid-area: 1 / 1; min-width: 0; }
-#death-screen > .recap-view[hidden] { display: none; }
-#death-screen:has(> #death-recap-reader) :is(.death-content,.recap-pages) {
-  flex: 1 1 auto;
-  scrollbar-gutter: stable;
-  overflow-anchor: none;
+#death-screen > .recap-view {
+  grid-area: 1 / 1 / 2 / 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
-#death-screen > section:not([hidden]) { display: flex; flex-direction: column; min-height: 0; }
+/* The outgoing page can finish fading without contributing to the new page's size. */
+#death-screen > .recap-view[hidden] { display: none; position: absolute; inset: 0; }
 #death-screen section > h1 { flex: none; margin: 0 0 14px; }
 #death-recap-title { text-transform: uppercase; }
 #death-recap-title:focus { outline: none; }
-#death-screen :is(.death-content,.recap-pages) { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+#death-screen :is(.death-content,.recap-pages) { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; }
+#death-recap-reader .recap-pages { scrollbar-gutter: stable; }
 #death-screen .death-actions {
   display: flex; flex: none; align-items: center; justify-content: space-between;
   gap: 8px; padding-top: 12px; margin-top: 14px; border-top: 1px solid var(--panel-border);

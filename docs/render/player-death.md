@@ -85,10 +85,13 @@ open independently of the charts.
 Hovering a source or focusing its legend row lights the matching slice.
 Activation opens the detail and preserves the selection as the pointer moves.
 
-The appraisal and reader share an anchored frame with a scrolling body and a fixed
-navigation footer. Chart details unfold beneath the selected point and keep the
-source controls mounted. Native disclosures use the same Wardrobe timing as the
-page transition. Reduced motion shows the final state immediately.
+The opening death screen fits the appraisal and its actions. Selecting Death Recap
+opens a larger reader at the same screen center. Back or Escape restores the
+appraisal's size and scroll position. Both views keep their navigation footer
+visible when the body needs to scroll. Chart details unfold beneath the selected
+point and keep the source controls mounted. Native disclosures use the same
+Wardrobe timing as the page transition. Reduced motion shows the final state
+immediately.
 
 Journaled hits measure each received type after conversion, before and after
 armor and resistance. The fatal line and expandable combat-log rows use those

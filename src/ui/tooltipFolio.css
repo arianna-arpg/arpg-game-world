@@ -26,6 +26,7 @@
   color:color-mix(in srgb,var(--tt-art-ink) 78%,var(--inv-title));
 }
 :is(#tooltip,.inspection-tooltip) .tt-roll-range {color:var(--inv-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+#tooltip:not([data-show-rolls]) .tt-roll-range {display:none}
 .inspection-tooltip [data-inspect-close] {position:relative;z-index:1}
 :is([data-tooltip-ruling="bands"],[data-tooltip-ruling="lines"]) :is(#tooltip,#hotbar-tooltip,.inspection-tooltip)
   :is(.tt-mod-row,.tt-preview-row,.inspect-values>div,.skill-reference-values>div,.tt-passive-rows>div) {

@@ -20,7 +20,7 @@ import { nearestTreeTarget } from './treeProximity';
 import { TooltipReadingIdle } from './tooltipReading';
 import { replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { clearTooltipInspection } from './inspectableTooltips';
-import { inspectionEnabled, inspectionGestureHeld, matchesItemInspectionKey, keyboardInspection, onInspectionChange, syncInspectHost } from './inspectionMode';
+import { holdInspectionKey, inspectionEnabled, inspectionGestureHeld, matchesItemInspectionKey, keyboardInspection, onInspectionChange, syncInspectHost } from './inspectionMode';
 import { enableTooltipMove, type TooltipPosition } from './tooltipMove';
 
 const TIP_TARGET = '[data-tip], [data-ui-hint]';
@@ -203,9 +203,9 @@ function enableCardInteraction(tip: HTMLElement): void {
 function focusItemDetails(event: KeyboardEvent): void {
   const selector = '#tooltip:not(.hidden) [data-inspect-topic]';
   if (!document.querySelector(selector)) return;
+  holdInspectionKey(event);
   event.preventDefault(); event.stopPropagation();
   keyboardInspection(true);
-  // Expanding an item can replace its modifier rows with the detailed roll windows.
   document.querySelector<HTMLButtonElement>(selector)?.focus({preventScroll:true});
 }
 let tooltipDetail: () => 'compact' | 'full' = () => 'compact';
@@ -601,6 +601,8 @@ export function bindTooltips(
       if (html.includes('data-ability-key=')) replaceAbilityPanelHtml(tip, html);
       else tip.innerHTML = html;
     }
+    const hasRolls = !!tip.querySelector('.tt-roll-range');
+    tip.toggleAttribute('data-show-rolls', hasRolls && inspectionGestureHeld());
     syncInspectHost(tip);
     tip.classList.toggle('tt-linked-source', linkedSource);
     tip.classList.toggle('tt-interactive', interactive);
@@ -628,7 +630,14 @@ export function bindTooltips(
     };
     updateActiveMode = () => {
       syncInspectHost(tip);
-      if (!heldCard && el.isConnected && !el.dataset.uiHint) {
+      // Roll windows follow the held input even while a reader keeps these links mounted.
+      const showRolls = hasRolls && inspectionGestureHeld();
+      const rollsChanged = tip.hasAttribute('data-show-rolls') !== showRolls;
+      if (rollsChanged) {
+        tip.toggleAttribute('data-show-rolls', showRolls);
+        invalidateTipCache?.();
+      }
+      if (!heldCard && !tip.contains(document.activeElement) && el.isConnected && !el.dataset.uiHint) {
         if (!inspectionEnabled() && !pointerOnAnchor && !el.matches(':hover,:focus-visible')) {
           hide();
           return;
@@ -659,7 +668,7 @@ export function bindTooltips(
       tip.classList.toggle('tt-interactive', nextInteractive);
       cancelLeave();
       if (!nextInteractive && (!el.isConnected || (!pointerOnAnchor && !el.matches(':hover,:focus-visible')))) { hide(); return; }
-      if (nextInteractive === wasInteractive && !movedCard) return;
+      if (nextInteractive === wasInteractive && !movedCard && !rollsChanged) return;
       syncTipAutoScroll(tip);
       placedAnchor = null;
       placedInteractive = false;

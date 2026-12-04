@@ -22,6 +22,7 @@ app.whenReady().then(async () => {
       webPreferences: { offscreen: true, backgroundThrottling: false } });
     const wc = win.webContents;
     const run = fn => wc.executeJavaScript('(' + fn.toString() + ')()');
+    const frame = () => run(() => document.getElementById('death-screen').getBoundingClientRect().toJSON());
     const settleRecap = () => run(async () => {
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
       const active = document.querySelector('.death-recap:not([hidden])');
@@ -40,7 +41,12 @@ app.whenReady().then(async () => {
     }), true, 'the report has a separate lower-left action');
     assert.match(await run(() => document.querySelector('#reckon-btn').innerText), /The Reckoning/);
     await capture(process.env.HOLLOW_WAKE_APPRAISAL_IMAGE);
-    const shellBounds = await run(() => document.querySelector('#death-screen').getBoundingClientRect().toJSON());
+    const appraisalBounds = await frame();
+    const unusedHeight = await run(() => {
+      const body = document.querySelector('.death-content');
+      return body.getBoundingClientRect().bottom - body.lastElementChild.getBoundingClientRect().bottom;
+    });
+    assert(Math.abs(unusedHeight) <= 1, 'the unopened recap fits the appraisal (' + Math.round(unusedHeight) + 'px below its content)');
     await run(() => document.querySelector('.recap-entry').focus());
     wc.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
     wc.sendInputEvent({ type: 'char', keyCode: '\r' });
@@ -50,8 +56,15 @@ app.whenReady().then(async () => {
     assert.match(await run(() => document.querySelector('.death-recap').innerText), /Pyre Acolyte.*Firebolt/i);
     assert.equal(await run(() => document.querySelectorAll('.recap-lethal').length), 1);
     assert.equal(await run(() => !!document.querySelector('.recap-trace') && document.querySelector('.recap-sources').hidden), true);
-    const readerBounds = await run(() => document.querySelector('#death-screen').getBoundingClientRect().toJSON());
-    assert.deepEqual(readerBounds, shellBounds, 'the appraisal and reader share the same anchored frame');
+    const readerBounds = await frame();
+    assert(readerBounds.height > appraisalBounds.height, 'selecting the recap opens the taller reading area');
+    assert(Math.abs((readerBounds.top + readerBounds.bottom) - (appraisalBounds.top + appraisalBounds.bottom)) <= 1
+      && Math.abs((readerBounds.left + readerBounds.right) - (appraisalBounds.left + appraisalBounds.right)) <= 1,
+      'the two views share their screen center');
+    await run(() => document.querySelector('#death-recap-reader [data-front-back]').click());
+    assert.deepEqual(await frame(), appraisalBounds, 'Back immediately restores the original appraisal bounds');
+    await run(() => document.querySelector('.recap-entry').click());
+    assert.deepEqual(await frame(), readerBounds, 'reopening during the fade restores the reader bounds');
     assert.equal(await run(() => {
       const report = document.querySelector('.death-recap');
       const seal = report.querySelector('.recap-seal .engraved-plate');
@@ -252,19 +265,29 @@ app.whenReady().then(async () => {
     await run(() => document.querySelector('#reckon-btn').click());
     assert.equal(await run(() => document.querySelector('#death-screen').classList.contains('hidden')), true);
     assert.equal(await run(() => !document.querySelector('#account-screen').classList.contains('hidden')), true, 'the primary action enters the funded Reckoning');
+    win.setContentSize(1040, 850);
+    await run(() => document.documentElement.style.setProperty('--ui-scale', '1.5'));
     await wc.executeJavaScript(`__game.ui.showGuestDeath(JSON.parse(${JSON.stringify(guestReport)}), () => __game.ui.hideAll())`);
     assert.equal(await run(() => document.querySelector('#death-recap-reader').hidden), true);
+    const guestBounds = await frame();
     await run(() => {
       document.querySelector('.recap-entry').click();
       document.querySelector('.recap-bin.is-fatal').click();
       [...document.querySelectorAll('.recap-source')].find(b => b.textContent.includes('Pyre Acolyte')).click();
     });
     assert.match(await run(() => document.querySelector('.recap-detail').innerText), /Firebolt/);
+    const guestReader = await frame();
+    assert(guestBounds.width < guestReader.width && guestBounds.height < guestReader.height,
+      'a short guest epilogue fits its own content in both dimensions');
+    assert(guestReader.left >= 0 && guestReader.top >= 0 && guestReader.right <= 1040 && guestReader.bottom <= 850,
+      'the reading frame stays on screen at 150% interface scale');
     await run(() => document.querySelector('#death-recap-reader [data-front-back]').click());
+    assert.deepEqual(await frame(), guestBounds);
     assert.match(await run(() => document.querySelector('#reckon-btn').innerText), /Choose next character/);
     await run(() => document.querySelector('#reckon-btn').click());
     assert.equal(await run(() => document.querySelector('#death-screen').classList.contains('hidden')), true);
     await run(() => {
+      document.documentElement.style.setProperty('--ui-scale', String(__game.settings().uiScale));
       __game.devStartRun('warrior');
       const w = __game.world();
       w.localSeat.meta.name = 'Aster';

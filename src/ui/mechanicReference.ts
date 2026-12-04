@@ -283,7 +283,7 @@ function lineAuxTopics(line: Pick<ModLineDef, 'gauge' | 'when' | 'unless'>): str
 
 export function inspectedItemModifier(value: string, line?: Pick<ModLineDef,'stat' | 'fromStat'>, range?: string): string {
   const text = itemModifierText(value, line);
-  return range ? text + ' <small class="tt-roll-range">(' + esc(range) + ')</small>' : text;
+  return range ? text + '<small class="tt-roll-range"> (' + esc(range) + ')</small>' : text;
 }
 
 /** Keep authored wording inspectable even when it paraphrases the stat's display name. */

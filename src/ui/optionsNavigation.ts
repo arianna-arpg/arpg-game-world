@@ -167,9 +167,9 @@ Towns keep their card in every mode, and cards never block a waypoint's click.">
       </div>
       <p class="options-note">${s.inspectionAlways
         ? 'Links stay visible and item tooltips stay open for inspection.'
-          + (inspectLabel ? ' Hold ' + esc(inspectLabel) + ' to expand compact tooltips and reveal ground item labels.' : '')
+          + (inspectLabel ? ' Hold ' + esc(inspectLabel) + ' for item roll ranges, full details, and ground item labels.' : '')
         : inspectLabel
-          ? 'Hold ' + esc(inspectLabel) + ' (rebindable in Keyboard / Controller) to show full tooltip details, inspect mechanic links, and reveal ground item labels.'
+          ? 'Hold ' + esc(inspectLabel) + ' for item roll ranges, full details, mechanic links, and ground item labels. Rebind in Keyboard or Controller.'
           : 'Assign Inspect Tooltips / Show Loot in Keyboard or Controller to inspect links and reveal ground item labels on demand.'}</p>
       </section>
       <section class="options-section"><h2>Windows & scale</h2>

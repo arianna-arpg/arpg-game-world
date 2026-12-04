@@ -5008,8 +5008,7 @@ export class UI {
     if (item.gem) return this.gemItemTooltip(item, seat, salv);
     // THE STONE (M2): the pouch's card speaks the composition.
     if (item.mem) return this.memTooltip(item, salv);
-    const showRolls = !!extended || inspectionEnabled();
-    const d = describeItem(item, showRolls ? inspectedItemModifier : itemModifierText, showRolls);
+    const d = describeItem(item, inspectedItemModifier, true);
     const lines: string[] = [`<div style="color:#9a94a8;font-size:10px">${esc(d.baseLine)}</div>`];
     // THE CONTAINER FABRIC: a piece some side board takes says where it
     // stands and whether it speaks (seated = live; in the pack = silent).

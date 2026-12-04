@@ -100,6 +100,14 @@ function matchesHoldKey(event: KeyboardEvent): boolean {
     && (!event.ctrlKey || holdKey === 'control') && (!event.metaKey || holdKey === 'meta');
 }
 
+/** Item keyboard navigation also calls this before it consumes the keydown. */
+export function holdInspectionKey(event: KeyboardEvent): void {
+  if ((event.repeat && gestureHeld) || !matchesHoldKey(event)) return;
+  heldCodes.add(event.code || holdKey);
+  if (shouldSuppressAltMenu()) event.preventDefault();
+  syncInspection();
+}
+
 function syncInspection(): void {
   const nextGesture = heldCodes.size > 0 || padHeld;
   const nextEnabled = always || nextGesture || keyboard;
@@ -135,13 +143,7 @@ export function configureInspection(settings: Pick<Settings,'inspectionAlways' |
       }).observe(document.body, { childList: true });
     }
     const release = () => { heldCodes.clear(); padHeld = false; keyboard = false; syncInspection(); };
-    window.addEventListener('keydown',event => {
-      if (event.repeat && gestureHeld) return;
-      if (!matchesHoldKey(event)) return;
-      heldCodes.add(event.code || holdKey);
-      if (shouldSuppressAltMenu()) event.preventDefault();
-      syncInspection();
-    });
+    window.addEventListener('keydown',holdInspectionKey);
     window.addEventListener('keyup',event => {
       if (heldCodes.delete(event.code || event.key.toLowerCase())) syncInspection();
     },true);
