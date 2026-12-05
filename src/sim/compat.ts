@@ -36,11 +36,11 @@
 
 import { MONSTERS } from '../data/monsters';
 import { SKILLS } from '../data/skills';
-import { MAX_SKILL_LEVEL, validTreeNodes, instanceDelivery, treeNodeOf } from '../engine/skills';
+import { MAX_SKILL_LEVEL, validTreeNodes, instanceDelivery, instanceOvercharge, instanceWrit, treeNodeOf } from '../engine/skills';
 import { treeLimbs, treeNodeRanks, treeRootChildren } from '../engine/skilltree'; // THE SKILL-TREE GRAPH — the limb axis
 import { SUPPORTS } from '../data/supports';
 import { PROCS } from '../data/procs';
-import { unreadPayloadRows } from '../data/graftReadSites';
+import { rowUnreadBy, unreadPayloadRows } from '../data/graftReadSites';
 import {
   SUPPORT_PAYLOAD_FIELDS, crewSkillsServed, effectiveSkillLevel, hostSockets, mechanismHolds,
   makeSkillInstance, minionSeatBoundFields, summonCrewOf, supportFitsInst,
@@ -319,6 +319,16 @@ export function suspectEvidence(def: SkillDef, sup: SupportDef): { tag: string; 
   return suspect.length && !excluded ? suspect : undefined;
 }
 
+function unreadOnInstance(sup: SupportDef, inst: SkillInstance, crew: ReturnType<typeof crewSkillsServed>) {
+  // A captured monster's kit is unknowable until play. A known crew reads forwarded stats on its own Arts.
+  if (crew === 'unknowable') return [];
+  const def = inst.def;
+  const resolved = inst.treeNodes?.length ? { ...def, delivery: instanceDelivery(inst), writ: instanceWrit(inst),
+    overcharge: instanceOvercharge(inst) } : def;
+  const unread = unreadPayloadRows(sup, resolved, skillLookup);
+  return crew ? unread.filter(row => !crew.some(skill => !rowUnreadBy(row, skill, skillLookup))) : unread;
+}
+
 /** The whole catalog through the real gate. `skillFilter`/`supportFilter`
  *  narrow by substring (the CLI's --filter/--support). */
 export function compatCensus(skillFilter = '', supportFilter = ''): CensusResult {
@@ -348,7 +358,8 @@ export function compatCensus(skillFilter = '', supportFilter = ''): CensusResult
       const crew = summonCrewOf(resolved.type === 'summon' ? resolved : undefined,
         id => MONSTERS[id], id => SKILLS[id]);
       const host = supportFitsInst(sup, inst);
-      const viaCrew = !host && crewSkillsServed(sup, inst, crew) !== null;
+      const served = host ? null : crewSkillsServed(sup, inst, crew);
+      const viaCrew = served !== null;
       const row: CensusRow = { skillId, supportId, fit: host ? 'host' : viaCrew ? 'crew' : 'refused' };
       if (row.fit === 'refused') {
         counts.refused++;
@@ -356,7 +367,7 @@ export function compatCensus(skillFilter = '', supportFilter = ''): CensusResult
         if (suspect) { row.suspect = suspect; counts.suspects++; }
       } else {
         counts[row.fit]++;
-        const unread = unreadPayloadRows(sup, def, skillLookup)
+        const unread = unreadOnInstance(sup, inst, served)
           .map(r => ({ key: String(r.key), site: r.site }));
         if (unread.length) { row.unread = unread; counts.unreadPairs++; }
       }
@@ -695,7 +706,7 @@ export function rangeRigFor(sup: SupportDef | undefined): { aimWall: boolean; gr
  *  escort whose reference is a FIELD-LAYING ground skill on the metronome
  *  (the corpse-feeder stance: supply the fuel, measure the verb) while
  *  the flight host fills from the caster band. */
-export const FIELD_ESCORT_STATS = ['suffusion', 'conduction'];
+export const FIELD_ESCORT_STATS = ['suffusion', 'conduction', 'foliarExchange'];
 
 export function fieldEscortFor(sup: SupportDef | undefined): boolean {
   return !!sup && supModsStat(sup, FIELD_ESCORT_STATS);
@@ -1107,6 +1118,7 @@ export const CHANNEL_LANES: Record<string, 'output' | 'defense' | 'cost'> = {
   enemy_status_samples: 'output', hero_status_samples: 'output',
   minion_samples: 'output', minion_peak: 'output',
   projectile_samples: 'output', zone_samples: 'output', corpse_samples: 'output',
+  stage_progress_samples: 'output', imprinted_field_samples: 'output', runner_samples: 'output',
   // The type ledger (2026-07-22): outgoing damage split by rolled type —
   // a conversion's whole function is moving amounts BETWEEN these keys.
   dmg_out_physical: 'output', dmg_out_fire: 'output', dmg_out_cold: 'output',
@@ -2265,7 +2277,7 @@ export const shapeCacheKey = (s: PairShape): string => [
 /** Sustain stats that need HEADROOM to express — their pairs run the bled
  *  rig (BuildSpec.bled, half vitals both runs). ES/ward leeches stay out:
  *  those pools ship EMPTY by doctrine and gate on their own bases. */
-export const BLED_RIG_STATS = ['lifeLeech', 'lifeOnHit', 'manaLeech'];
+export const BLED_RIG_STATS = ['lifeLeech', 'lifeOnHit', 'manaLeech', 'heartwoodHeal'];
 /** Derived gauges that read a MISSING share of a pool (engine/gauges.ts) —
  *  at full vitals they read zero, so their pairs run the bled rig too
  *  (2026-10-01: Death's Door read inert on every full-vitals host,
@@ -3012,7 +3024,11 @@ export function explainPair(
   if (!sup) throw new Error(`compat: unknown support '${supportId}'`);
 
   const fit = explainFit(def, sup, hostTreeNodes(skillId));
-  const unread = unreadPayloadRows(sup, def, skillLookup).map(r => ({ key: String(r.key), site: r.site }));
+  const inst = pinHostTree(makeSkillInstance(def, 1, 3), hostTreeNodes(skillId));
+  const delivery = instanceDelivery(inst);
+  const crew = fit.fit === 'crew' ? crewSkillsServed(sup, inst, summonCrewOf(delivery.type === 'summon' ? delivery : undefined,
+    id => MONSTERS[id], id => SKILLS[id])) : null;
+  const unread = unreadOnInstance(sup, inst, crew).map(r => ({ key: String(r.key), site: r.site }));
   const blindRules = BLINDNESS_RULES.filter(r => r.when(def, sup)).map(r => r.note);
   const x: PairExplain = { skillId, supportId, fit, unread, blindRules, prescriptions: [] };
   const suspect = fit.fit === 'refused' ? suspectEvidence(def, sup) : undefined;

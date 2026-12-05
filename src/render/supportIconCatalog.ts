@@ -66,6 +66,8 @@ export const ENGRAVED_SUPPORT_FACES: Readonly<Record<string, IconRecipe>> = {
   prolonged_totality: ['hourglass', 'grow', 'sun'],
   vesper_pendulum: ['clockworkMetronome', 'bridge', 'flame'],
   bimetallic_coil: ['gear', 'sequence', 'snowflake'],
+  dehiscent_husk: ['seed', 'burst', 'flower'],
+  taproot_prowler: ['roots', 'seek', 'thorns'],
   forcing_bell: ['dome', 'grow', 'seed'],
   scion_wax: ['candle', 'imbue', 'leaf'],
   runner_rhizome: ['roots', 'twin', 'vine'],

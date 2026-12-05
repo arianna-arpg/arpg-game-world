@@ -90,7 +90,11 @@ register('field','suffusion writMaxCount writPerTarget writBindRange writSurgeDa
 register('timing','writTickRate');
 register('target','writHostDamage');
 register('mod','opticGain armatureGain telluricGain caparisonGain syzygyGain counterweightBonus cultivarGain scionPotency leydenGain reboundPotency');
-register('timing','syzygySwing totalityDuration cultivarGrowth');
+register('field','stolonDamage taprootDamage huskGrowth');
+register('recovery','heartwoodHeal');
+register('flight','foliarExchange');
+register('mod','stageEffect');
+register('timing','stageProgressRate syzygySwing totalityDuration cultivarGrowth');
 register('field','equinoxBurst canopyRadius catchRadius');
 register('sequence','escapementBridge verdantGraft leydenBridge');
 register('flight','opticBounceCount opticSplitCount bounceDamageScale');

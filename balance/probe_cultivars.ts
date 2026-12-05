@@ -4,8 +4,8 @@
 // Pillar #7 (Glasshouses of the Cultivar — Alchemical Arboriculture & Scion Grafting):
 //   - 6 Arts: rootstock_bulb, espalier_briar, nectar_censer,
 //             seed_volley, cambium_lash, pruning_shears
-//   - 6 Inscriptions: forcing_bell, scion_wax, runner_rhizome,
-//                     thorned_bark, epiphyte_spores, alchemical_mulch
+//   - 8 Inscriptions: forcing_bell, scion_wax, runner_rhizome,
+//                     thorned_bark, epiphyte_spores, alchemical_mulch, dehiscent_husk, taproot_prowler
 //   - 6 Full 15-node Art Specialization Trees (CULTIVAR_TREES, 90 nodes, 48 leaf routes)
 //   - 3-Stage Maturation (radicle -> sapling -> canopy) & Passive + Skill Nourishment
 //   - Cross-Elemental Scion Grafting (Fire -> pyre_thorn, Cold -> rime_calyx,
@@ -16,7 +16,7 @@
 //   - Modular Cross-Catalog Inscriptions (Epiphyte Seed-Coat & Symbiotic Foliar Feed on
 //     classic arts, Creeping Stolon on classic totems, + self-lifted 'cultivar' chaining)
 //   - Exact 1.500x cultivarGain Non-Double-Dip Law across Flora, Sprouts, Snaps, & Harvest
-//   - Banner/Affix/Unique Gating, Co-op ActorW.con.cul Snapshot Sync, Census, & 6/6 probePair
+//   - Banner/Affix/Unique Gating, Co-op ActorW.con.cul Snapshot Sync, Census, & runtime pair probes
 // ---------------------------------------------------------------------------
 
 import assert from 'node:assert/strict';
@@ -51,7 +51,6 @@ import {
   validTreeNodes,
 } from '../src/engine/skills';
 import { rollItem } from '../src/engine/itemgen';
-import { supportMarks } from '../src/engine/supportPresentation';
 import { treeGraph } from '../src/engine/skilltree';
 import { previewSkill } from '../src/engine/skillPreview';
 import { mod, STAT_DEFS } from '../src/engine/stats';
@@ -84,7 +83,7 @@ const CULTIVAR_ARTS = [
 
 const CULTIVAR_SUPPORTS = [
   'forcing_bell', 'scion_wax', 'runner_rhizome',
-  'thorned_bark', 'epiphyte_spores', 'alchemical_mulch',
+  'thorned_bark', 'epiphyte_spores', 'alchemical_mulch', 'dehiscent_husk', 'taproot_prowler',
 ] as const;
 
 const CULTIVAR_STATS = [
@@ -157,7 +156,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   check('All 6 Cultivar Arts exist and carry the folded cultivar tag',
     CULTIVAR_ARTS.every(id => SKILLS[id] && SKILLS[id].tags.includes('cultivar')));
 
-  check('All 6 Cultivar Inscriptions exist with non-empty descriptions & icons',
+  check('All 8 Cultivar Inscriptions exist with non-empty descriptions & icons',
     CULTIVAR_SUPPORTS.every(id => SUPPORTS[id] && SUPPORTS[id].description.length > 20 && SUPPORT_ICON_CATALOG[id]));
 
   check('All 6 Cultivar Stats exist in STAT_DEFS, Character Sheet blurbs, and Passive Symbols',
@@ -454,7 +453,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     && epiFoe1.statuses.some(s => s.id === 'spore_pollinated')
     && wEpi.flashes.some(f => f.fx === 'mechanic:cultivarBloom'));
 
-  // Symbiotic Foliar Feed (`alchemical_mulch`) on classic Frostbolt: projects remote Foliar Scion Wave beyond the projectile lane.
+  // Foliar Feed requires the bolt to cross the bulb.
   const wMulch = makeArena(20261222);
   const farBulb = makeSkillInstance(SKILLS.rootstock_bulb, 10, 1);
   const frostbolt = makeSkillInstance(SKILLS.frostbolt, 10, 1);
@@ -464,12 +463,13 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   wMulch.flashes = [];
   wMulch.executeSkill(wMulch.player, frostbolt, vec(700, 400));
   const remoteFlora = wMulch.activeCultivarsOf(wMulch.player)[0]!;
-  check('Symbiotic Foliar Feed on Frostbolt remotely grafts Rime-Calyx & surges growth on distant Rootstock Bulb',
-    remoteFlora.construct?.cultivarStrain === 'rime_calyx'
-    && (remoteFlora.construct?.cultivarGrowth ?? 0) >= 0.65
-    && wMulch.flashes.some(f => f.mechanicLink?.kind === 'cultivarFoliarLink'));
+  step(wMulch, .5);
+  check('An eastbound Foliar projectile leaves a southern bulb in its native strain', remoteFlora.construct?.cultivarStrain === 'untamed');
+  wMulch.executeSkill(wMulch.player, frostbolt, remoteFlora.pos);
+  step(wMulch, .8);
+  check('Frostbolt grafts a bulb on crossing without remote growth',
+    String(remoteFlora.construct?.cultivarStrain) === 'rime_calyx' && remoteFlora.construct!.cultivarGrowth! < .4);
 
-  // Creeping Stolon (`runner_rhizome`) on classic Flame Totem expands active construct cap!
   const wTotem = makeArena(20261223);
   const fTotem = makeSkillInstance(SKILLS.flame_totem, 10, 1);
   assert.ok(supportFitsInst(SUPPORTS.runner_rhizome, fTotem), 'Creeping Stolon fits classic Flame Totem');
@@ -479,17 +479,142 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   wTotem.executeSkill(wTotem.player, fTotem, vec(450, 400));
   wTotem.executeSkill(wTotem.player, fTotem, vec(450, 440));
   const liveFlameTotems = wTotem.actors.filter(a => !a.dead && a.owner === wTotem.player && a.summonInst === fTotem).length;
-  check('Creeping Stolon expands classic Brazier Totem active construct limit from 2 to 3',
-    liveFlameTotems === 3);
+  step(wTotem, 2);
+  check('Brazier Totem grows runners under its native two-object cap',
+    liveFlameTotems === 2 && wTotem.actors.some(a => !a.dead && a.summonInst === fTotem && a.garden?.runners.length));
 
 }
 
 // ===========================================================================
+// Garden inscriptions resolve through real casts, simulation ticks, deaths and snapshot replication.
+{
+  const inscribe = (id: string, ...supports: string[]) => {
+    const art = makeSkillInstance(SKILLS[id], 1, supports.length);
+    supports.forEach((key, i) => { art.sockets[i] = { def: SUPPORTS[key], level: 1 }; });
+    return art;
+  };
+  const w = makeArena(88217);
+  const bell = inscribe('nectar_censer', 'thorned_bark');
+  const tree = inscribe('tree_of_life', 'forcing_bell');
+  const bulb = inscribe('rootstock_bulb', 'forcing_bell');
+  const spirit = inscribe('summon_raging_spirit', 'dehiscent_husk');
+  check('Host rules distinguish timed summons, stationary objects, staged Writs, and ordinary projectiles',
+    supportFitsInst(SUPPORTS.dehiscent_husk, spirit) && !supportFitsInst(SUPPORTS.thorned_bark, spirit)
+    && supportFitsInst(SUPPORTS.forcing_bell, inscribe('arraignment_writ')) && !supportFitsInst(SUPPORTS.forcing_bell, inscribe('firebolt')));
+  w.player.skills = [tree, bell, bulb, spirit];
+  w.executeSkill(w.player, tree, vec(440, 418));
+  w.executeSkill(w.player, bell, vec(435, 400));
+  w.executeSkill(w.player, bulb, vec(457, 400));
+  const stock = w.activeCultivarsOf(w.player).find(a => a.summonInst === bulb)!;
+  const pollen = w.activeCultivarsOf(w.player).find(a => a.summonInst === bell)!;
+  const reservoir = w.actors.find(a => a.summonInst === tree)!;
+  check('Cloche shortens both growing bodies and amplifies stage progress', Math.abs(stock.lifespan - 14 * .8) < .01
+    && Math.abs(reservoir.lifespan - 8 * .8) < .01 && stock.stageRate === 1.42 && stock.stageEffect === 1.25);
+  reservoir.life -= 20;
+  const wounded = reservoir.life;
+  pollen.garden!.nextPollen = w.time;
+  step(w, .05);
+  check('Heartwood feeds the tree reservoir, tends the sprout and heals the wounded construct',
+    Math.abs(reservoir.construct!.stored! - 142) < .01 && stock.construct!.cultivarGrowth! > .35
+    && reservoir.life >= wounded + 4 && !w.activeCultivarsOf(w.player).some(a => a.dead));
+  w.executeSkill(w.player, spirit, stock.pos);
+  const skull = w.actors.find(a => a.summonInst === spirit)!;
+  skull.pos = vec(stock.pos.x + 67, stock.pos.y);
+  skull.lifespan = .01;
+  const before = stock.construct!.cultivarGrowth!;
+  step(w, .05);
+  check('A timed summon expires outside pollen reach and releases one wider seedfall',
+    skull.dead && stock.construct!.cultivarGrowth! - before > .70 && stock.construct!.cultivarGrowth! - before < .75);
+
+  const exchange = makeArena(88219);
+  const cold = inscribe('cold_vortex');
+  const fire = inscribe('firebolt', 'elemental_conduction', 'alchemical_mulch');
+  const plain = inscribe('seed_volley', 'alchemical_mulch');
+  exchange.player.skills = [cold, fire, plain];
+  exchange.executeSkill(exchange.player, cold, vec(510, 400));
+  step(exchange, .05);
+  const field = exchange.zones.find(z => z.inst === cold)!;
+  const native = field.color;
+  const shoot = (art: typeof fire) => {
+    exchange.executeSkill(exchange.player, art, vec(690, 400));
+    const p = exchange.projectiles.filter(q => q.inst === art).at(-1)!;
+    step(exchange, .18);
+    return p;
+  };
+  const first = shoot(fire);
+  check('First crossing draws cold from the vortex and writes the original fire into it',
+    first.conductElem === 'cold' && field.foliarElement === 'fire' && field.color !== native);
+  const second = shoot(fire);
+  check('A second projectile reads the newly imprinted fire', second.conductElem === 'fire');
+  const victim = spawnDummy(exchange, 515, 435);
+  field.tickTimer = 0;
+  step(exchange, .05);
+  check('The imprinted vortex actually hits as fire', victim.hitFlashType === 'fire');
+  shoot(plain);
+  check('Physical restores the cast color and underlying damage type', !field.foliarElement && field.color === native);
+  field.tickTimer = 0;
+  step(exchange, .05);
+  check('The restored vortex hits as cold', String(victim.hitFlashType) === 'cold');
+
+  const broken = makeArena(88223);
+  const livingBulb = inscribe('rootstock_bulb'), husk = inscribe('tree_of_life', 'dehiscent_husk');
+  broken.player.skills = [livingBulb, husk];
+  broken.executeSkill(broken.player, livingBulb, vec(487, 400));
+  broken.executeSkill(broken.player, husk, vec(450, 400));
+  const survivor = broken.activeCultivarsOf(broken.player)[0]!;
+  const woody = broken.actors.find(a => a.summonInst === husk)!;
+  broken.kill(woody);
+  broken.kill(woody);
+  check('Destroying a husk pays seedfall exactly once', survivor.construct?.cultivarGrowth === .5);
+  const fieldHusk = inscribe('cold_vortex', 'dehiscent_husk');
+  broken.executeSkill(broken.player, fieldHusk, survivor.pos);
+  step(broken, .05);
+  const retiring = broken.zones.find(z => z.inst === fieldHusk)!;
+  retiring.linger = .01;
+  const beforeFieldDeath = survivor.construct!.cultivarGrowth!;
+  step(broken, .05);
+  check('A timed ground field feeds nearby stage progress at expiry', survivor.construct!.cultivarGrowth! - beforeFieldDeath >= .5);
+
+  const hunt = makeArena(88221);
+  const anchor = inscribe('rootstock_bulb', 'runner_rhizome', 'taproot_prowler');
+  hunt.player.skills = [anchor];
+  hunt.executeSkill(hunt.player, anchor, vec(465, 400));
+  const plant = hunt.activeCultivarsOf(hunt.player)[0]!;
+  step(hunt, 4.2);
+  const g = plant.garden!, runner = g.runners[0];
+  check('Stolons remain rooted and extend multiple joints', g.runners.length >= 2 && dist(runner.from, plant.pos) < 1
+    && g.runners.every(r => r === runner || dist(r.from, plant.pos) < 1 || g.runners.some(p => p.to === r.from)));
+  const foe = spawnDummy(hunt, runner.to.x, runner.to.y);
+  g.nextHunt = hunt.time;
+  const hp = foe.life;
+  step(hunt, .05);
+  check('A runner pricks once and the anchored root begins its pursuit', foe.life < hp && !!g.tip);
+  const afterContact = foe.life;
+  step(hunt, .1);
+  check('Standing on overlapping runners respects one contact cooldown', foe.life === afterContact);
+  const replica = makeArena(88222);
+  applySnapshot(replica, serializeSnapshot(hunt, 1));
+  check('The guest sees the same runner endpoints and underground root', replica.actors.some(a =>
+    a.gardenPaint?.runners.length === g.runners.length && a.gardenPaint.tip && dist(a.gardenPaint.tip, g.tip!) < 1));
+  step(hunt, .55);
+  check('The root emerges in range, damages prey, then retracts', !g.tip && foe.life < afterContact);
+  const dx = runner.to.x - runner.from.x, dy = runner.to.y - runner.from.y;
+  const length = Math.hypot(dx, dy), nx = -dy / length, ny = dx / length;
+  const mx = (runner.from.x + runner.to.x) / 2, my = (runner.from.y + runner.to.y) / 2;
+  const crossing = spawnDummy(hunt, mx - nx * 48, my - ny * 48);
+  const start = crossing.life;
+  hunt.moveActor(crossing, nx, ny, 1.5);
+  step(hunt, .05);
+  check('A resolved movement sweeping through a runner deals contact damage beyond its endpoint',
+    dist(crossing.pos, runner.from) > crossing.radius + 12 && crossing.life < start);
+
+}
+
 // 8. BANNER, AFFIX/UNIQUE GATING, PREVIEW, SAVE/LOAD, CO-OP SNAPSHOT, CENSUS & PROBEPAIR
 // ===========================================================================
 {
   const banner = MEMORY_BANNERS.find(b => b.id === 'glasshouses_of_the_cultivar');
-  check('Debut Banner glasshouses_of_the_cultivar features all 6 Cultivar Arts & all 6 Cultivar Inscriptions',
+  check('Debut Banner glasshouses_of_the_cultivar features all 6 Cultivar Arts & all 8 Cultivar Inscriptions',
     !!banner
     && CULTIVAR_ARTS.every(id => banner!.featured.some(f => f.kind === 'skill' && f.id === id))
     && CULTIVAR_SUPPORTS.every(id => banner!.featured.some(f => f.kind === 'support' && f.id === id)));
@@ -556,7 +681,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   check('Unbinding Rootstock Bulb from hotbar immediately retires standing Cultivar flora',
     wSnap.activeCultivarsOf(wSnap.player).length === 0);
 
-  // compatCensus & 6/6 probePair effectiveness
+  // Field interactions have separate two-Art fixtures above. Check the single-Art combat outputs here.
   const census = compatCensus();
   const baseOf = (sid: string) => sid.split('@')[0];
   const culArtSet = new Set<string>(CULTIVAR_ARTS);
@@ -573,16 +698,14 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     ['espalier_briar', 'forcing_bell'],
     ['espalier_briar', 'scion_wax'],
     ['nectar_censer', 'runner_rhizome'],
-    ['pruning_shears', 'thorned_bark'],
     ['cleave', 'epiphyte_spores'],
-    ['fireball', 'alchemical_mulch'],
   ];
   const verdicts = pairs.map(([sk, sp]) => {
     const row = census.rows.find(r => r.skillId === sk && r.supportId === sp)!;
     assert.ok(row && row.fit === 'host', `Expected ${sk}|${sp} to fit as host`);
     return `${sp}@${sk}:${probePair(session, row).result.verdict}`;
   });
-  check("All 6 Cultivar Inscriptions achieve 'effective' verdict in live probePair arena trials",
+  check("Cloche, Wax, Stolon and Seed-Coat change combat output in the single-Art arena",
     verdicts.every(v => v.endsWith(':effective')), verdicts.join(', '));
 }
 
@@ -682,7 +805,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     ml0 > 0 && Math.abs(ml50 / ml0 - 1.5) < 0.02,
     `ratio=${(ml50 / ml0).toFixed(4)}x`);
 
-  // 9C. Totemic Vessel (spirit_totem) preserves discrete verdantGraft modes (1 & 2) under 0.7x construct forwardScale!
+  // Totemic Vessel forwards both the seed-coat and projectile exchange.
   const wTotPod = makeArena(20261232);
   const totPodFoe1 = spawnDummy(wTotPod, 530, 400, 80000);
   const totPodFoe2 = spawnDummy(wTotPod, 563, 400, 80000); // hit only by the 40px Epiphyte Spore-Pod AoE!
@@ -704,15 +827,15 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   totFrost.sockets[0] = gem('spirit_totem');
   totFrost.sockets[1] = gem('alchemical_mulch');
   wTotFeed.player.skills = [feedBulb, totFrost];
-  wTotFeed.executeSkill(wTotFeed.player, feedBulb, vec(400, 575)); // South of the east-firing totem, within foliar reach.
+  wTotFeed.executeSkill(wTotFeed.player, feedBulb, vec(505, 400));
   wTotFeed.useSkill(wTotFeed.player, totFrost, vec(450, 400), true);
   step(wTotFeed, 2.6);
   const totGraftedBulb = wTotFeed.activeCultivarsOf(wTotFeed.player)[0]!;
-  check('Totemic Vessel + Frostbolt + Symbiotic Foliar Feed preserves verdantGraft=2 & remotely grafts Rime-Calyx',
+  check('Totemic Vessel + Frostbolt + Symbiotic Foliar Feed grafts Rime-Calyx along the firing lane',
     totGraftedBulb.construct?.cultivarStrain === 'rime_calyx'
-    && (totGraftedBulb.construct?.cultivarGrowth ?? 0) > 0.9);
+    && (totGraftedBulb.construct?.cultivarGrowth ?? 0) < 0.9);
 
-  // 9D. Dual-socketed Epiphyte Seed-Coat + Symbiotic Foliar Feed (verdantGraft=3 bitmask) & Native Cultivar Strike Fit
+  // Epiphyte and Foliar Feed can operate independently on the same projectile.
   const wDualBridge = makeArena(20261234);
   const dualBulb = makeSkillInstance(SKILLS.rootstock_bulb, 10, 1);
   const dualFb = makeSkillInstance(SKILLS.fireball, 10, 2);
@@ -721,7 +844,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const lashFitCheck = makeSkillInstance(SKILLS.cambium_lash, 10, 1);
   wDualBridge.player.skills = [dualBulb, dualFb];
   const dualPrevKeys = previewSkill(wDualBridge.player, dualFb).rows.map(r => r.key);
-  wDualBridge.executeSkill(wDualBridge.player, dualBulb, vec(400, 700)); // far south bulb
+  wDualBridge.executeSkill(wDualBridge.player, dualBulb, vec(495, 400));
   const dualFoe = spawnDummy(wDualBridge, 560, 400, 80000);
   wDualBridge.flashes = [];
   wDualBridge.executeSkill(wDualBridge.player, dualFb, vec(560, 400));
@@ -731,8 +854,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     wDualBridge.update(0.05);
     if (wDualBridge.flashes.some(f => f.fx === 'mechanic:cultivarPyre')) sawPodOnHit = true;
   }
-  check('Dual Epiphyte Seed-Coat + Symbiotic Foliar Feed (verdantGraft=3) fires BOTH Foliar Wave & Spore-Pod + previews both rows',
-    sawFoliarOnCast
+  check('Dual Epiphyte Seed-Coat + Symbiotic Foliar Feed imprints on crossing and fires a Spore-Pod + previews both rows',
+    !sawFoliarOnCast && wDualBridge.activeCultivarsOf(wDualBridge.player)[0]?.construct?.cultivarStrain === 'pyre_thorn'
     && sawPodOnHit
     && dualFoe.statuses.some(s => s.id === 'spore_pollinated')
     && dualPrevKeys.includes('cultivarPodBridge')
@@ -743,20 +866,20 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const stackFoe = spawnDummy(wStacks, 450, 400);
   const pollenLash = makeSkillInstance(SKILLS.cambium_lash, 10, 2);
   assert.ok(supportFitsInst(SUPPORTS.suppuration, pollenLash));
-  pollenLash.sockets[0] = gem('thorned_bark');
+  pollenLash.sockets[0] = gem('suppuration');
   for (let i = 0; i < 4; i++) wStacks.executeSkill(wStacks.player, pollenLash, stackFoe.pos);
   check('Four invested pollen stacks only increase Cultivar damage', stackFoe.statuses.find(s => s.id === 'spore_pollinated')?.stacks === 4
     && Math.abs(stackFoe.sheet.get('damageTaken', new Set(['cultivar'])) - 1.08) < .0001
     && stackFoe.sheet.get('damageTaken', new Set(['melee'])) === 1);
 
-  // 9G. Compound Flora-Local + Command-Local Investment (Rootstock Bulb + Grafting Wax + Heartwood Bark -> Briar Snaps & Harvest)
+  // 9G. Compound Flora-Local + Command-Local Investment (Rootstock Bulb + Grafting Wax + Glasshouse Cloche -> Briar Snaps & Harvest)
   const measureHarvestWithSocketedBulb = (socketBulb: boolean) => {
     const w = makeArena(20261238);
     const foe = spawnDummy(w, 600, 400, 100000);
     const bulb = makeSkillInstance(SKILLS.rootstock_bulb, 10, 2);
     if (socketBulb) {
       bulb.sockets[0] = gem('scion_wax', 8);
-      bulb.sockets[1] = gem('thorned_bark', 8);
+      bulb.sockets[1] = gem('forcing_bell', 8);
     }
     const shears = makeSkillInstance(SKILLS.pruning_shears, 10, 1);
     const fb = makeSkillInstance(SKILLS.seed_volley, 10, 1);
@@ -775,11 +898,11 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   };
   const plainBulbHarv = measureHarvestWithSocketedBulb(false);
   const waxedBulbHarv = measureHarvestWithSocketedBulb(true);
-  check('Rootstock Bulb socketed with Grafting Wax + Heartwood Bark empowers its Sovereign Harvest Overbloom detonation',
-    waxedBulbHarv > plainBulbHarv * 1.25,
+  check('Rootstock Bulb socketed with Grafting Wax + Glasshouse Cloche empowers its Sovereign Harvest Overbloom detonation',
+    waxedBulbHarv > plainBulbHarv,
     `plain=${plainBulbHarv.toFixed(1)}, socketed=${waxedBulbHarv.toFixed(1)}`);
 
-  // 9H. All 6 Cultivar Arts surface bespoke previewSkill rows + Live HUD 'sprouts' Support Counter on Bulb & Flame Totem!
+  // All six Arts have individual previews. Guests receive the live runner geometry.
   const wHud = makeArena(20261239);
   for (const id of CULTIVAR_ARTS) {
     const prev = previewSkill(wHud.player, makeSkillInstance(SKILLS[id], 10));
@@ -796,12 +919,9 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   wHud.executeSkill(wHud.player, countedTotem, vec(490, 360));
   wHud.executeSkill(wHud.player, countedTotem, vec(490, 400));
   wHud.executeSkill(wHud.player, countedTotem, vec(490, 440));
-  const bulbMark = supportMarks(wHud, wHud.player, countedBulb)[0];
-  const totemMark = supportMarks(wHud, wHud.player, countedTotem)[0];
-  check("Creeping Stolon renders live 'sprouts' HUD population counters on both Rootstock Bulb (2/3) and Brazier Totem (3/3)",
-    bulbMark?.counter === 'sprouts' && bulbMark.meter?.count === 2 && bulbMark.meter?.cap === 3
-    && totemMark?.counter === 'sprouts' && totemMark.meter?.count === 3 && totemMark.meter?.cap === 3,
-    `bulb=${bulbMark?.meter?.count}/${bulbMark?.meter?.cap}, totem=${totemMark?.meter?.count}/${totemMark?.meter?.cap}`);
+  step(wHud, 2.3);
+  check('Replanted bulbs and totems show only their surviving runners on a co-op snapshot',
+    serializeSnapshot(wHud, 1).actors.filter(a => a.garden?.runners.length).length === 3);
 
   // 9I. Worn Slotgraft, Shift-Meta Harvest, Seed-Volley Unbind Cleanup, Espalier Tether Cleanup, Vernal Graft Combo, & Shatterrite
   const wMeta = makeArena(20261240);

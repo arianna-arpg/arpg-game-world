@@ -108,6 +108,7 @@ export type Vec2W = [number, number];
 
 /** One renderer-visible actor on the wire. Short keys keep the JSON small. */
 export interface ActorW {
+  garden?: import('../engine/gardenInscriptions').GardenPaint;
   spectralVeil?: Actor['spectralVeil'];
   frames?: Record<string, import('../engine/frameSpec').FrameView>;
   frameBody?: import('../engine/frameSpec').FrameBodyView;
@@ -1106,6 +1107,10 @@ function actorToW(a: Actor, world: World): ActorW {
       w.worm.sf = a.worm.flash.map(f => Math.round(f * 100) / 100);
     }
   }
+  const g = a.garden;
+  if (g && (g.runners.length || g.tip)) w.garden = {
+    runners: g.runners.map(r => ({ born: r.born, from: { ...r.from }, to: { ...r.to } })), tip: g.tip && { ...g.tip },
+  };
   return w;
 }
 
@@ -1821,6 +1826,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.aims = aw.aims !== false; // absent = aims (older hosts, ordinary bodies)
     a.wane = aw.wn ?? 0;
     a.owner = aw.mn ? MINION_OWNER : undefined;
+    a.gardenPaint = aw.garden;
     a.lifespan = aw.con?.cul?.[2] ?? 0;
     a.lifespanTotal = aw.con?.cul?.[3] ?? 0;
     a.remoteFrameBody=aw.frameBody ? { ...aw.frameBody, from: aw.frameBody.from ? { ...aw.frameBody.from } : undefined } : undefined;

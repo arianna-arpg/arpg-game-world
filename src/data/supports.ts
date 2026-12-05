@@ -6236,16 +6236,11 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   forcing_bell: {
     id: 'forcing_bell', name: 'Glasshouse Cloche',
-    description: "Shelters inscribed Cultivar workings beneath warmed Wardian glass, granting 42% increased Arboreal Growth Rate, 18% increased Cultivar Magnitude, and 16% increased effect duration so planted rootstocks rapidly ascend to full Canopy, at 14% more mana cost.",
-    color: '#9ee27a', requiresTags: ['cultivar'],
-    requiresMechanisms: ['cultivar'],
-    mods: [
-      mod('cultivarGrowth', 'increased', 0.42),
-      mod('cultivarGain', 'increased', 0.18),
-      mod('effectDuration', 'increased', 0.16),
-      mod('manaCost', 'more', 0.14),
-    ],
-    perLevel: [mod('cultivarGrowth', 'increased', 0.06), mod('cultivarGain', 'increased', 0.03)],
+    description: 'Inscribed Arts gain stage progress 42% faster. Their growth effects are 25% stronger, but they last 20% less time.',
+    color: '#9ee27a', requiresTags: [],
+    requiresMechanisms: ['stagedObject'],
+    mods: [mod('stageProgressRate', 'increased', 0.42), mod('stageEffect', 'increased', 0.25), mod('effectDuration', 'more', -0.20)],
+    perLevel: [mod('stageProgressRate', 'increased', 0.04), mod('stageEffect', 'increased', 0.02)],
     weight: 6, minDropLevel: 2,
   },
 
@@ -6266,35 +6261,21 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   runner_rhizome: {
     id: 'runner_rhizome', name: 'Creeping Stolon',
-    presentation: { counter: 'sprouts' },
-    description: "Propagates horizontal root-runners from inscribed Cultivar flora and periodic constructs, granting +1 maximum active Cultivar, +1 maximum Construct, and 22% increased Canopy Spread, at 10% less hit damage and 16% more mana cost.",
-    color: '#7cd488', requiresTags: ['cultivar', 'construct'],
-    excludeTags: ['summon', 'minion'],
-    requiresMechanisms: ['periodicConstruct'],
-    mods: [
-      mod('cultivarCap', 'flat', 1),
-      mod('constructMaxCount', 'flat', 1),
-      mod('canopyRadius', 'increased', 0.22),
-      mod('aoeRadius', 'increased', 0.12),
-      mod('damage', 'more', -0.10),
-      mod('manaCost', 'more', 0.16),
-    ],
-    perLevel: [mod('canopyRadius', 'increased', 0.04), mod('cultivarGain', 'increased', 0.03)],
+    description: 'Stationary objects grow branching ground runners that prick enemies crossing them. Older growth stages send out runners more often.',
+    color: '#7cd488', requiresTags: [],
+    requiresMechanisms: ['stationaryObject'],
+    mods: [mod('stolonDamage', 'flat', 6), mod('manaCost', 'more', 0.12)],
+    perLevel: [mod('stolonDamage', 'flat', 1)],
     weight: 5, minDropLevel: 4,
   },
 
   thorned_bark: {
     id: 'thorned_bark', name: 'Heartwood Bark',
-    description: "Hardens inscribed Cultivar workings with dense resinous heartwood, granting 26% increased Canopy Spread, 20% increased Cultivar Magnitude, and +1 maximum ailment stack, at 14% more mana cost.",
-    color: '#b8d868', requiresTags: ['cultivar'],
-    requiresMechanisms: ['cultivar'],
-    mods: [
-      mod('canopyRadius', 'increased', 0.26),
-      mod('cultivarGain', 'increased', 0.20),
-      mod('ailmentStacks', 'flat', 1),
-      mod('manaCost', 'more', 0.14),
-    ],
-    perLevel: [mod('cultivarGain', 'increased', 0.03), mod('canopyRadius', 'increased', 0.035)],
+    description: 'Every 3–5 seconds, the object sheds pollen. Nearby allied objects gain a quarter stage and nearby allies and constructs recover a small amount of life.',
+    color: '#b8d868', requiresTags: [],
+    requiresMechanisms: ['stationaryObject'],
+    mods: [mod('heartwoodHeal', 'flat', 4), mod('manaCost', 'more', 0.12)],
+    perLevel: [mod('heartwoodHeal', 'flat', 1)],
     weight: 5, minDropLevel: 4,
   },
 
@@ -6317,19 +6298,31 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   alchemical_mulch: {
     id: 'alchemical_mulch', name: 'Symbiotic Foliar Feed',
-    description: "Grants the Cultivar tag and links inscribed elemental and chaos striking arts to your living garden: each cast projects a remote Foliar Scion Wave into your nearest Cultivar within 240 range (grafting its Elemental Scion and surging +0.68 growth), while granting 24% increased Alchemical Scion Potency and 14% more damage against spore-pollinated enemies, at 15% more mana cost.",
-    color: '#a8f08e', requiresTags: ['fire', 'cold', 'lightning', 'chaos'],
-    excludeTags: ['aura', 'summon', 'minion', 'construct'],
-    requiresMechanisms: ['strikes', 'activeStrike'],
-    grantsTags: ['cultivar'],
-    mods: [
-      mod('verdantGraft', 'flat', 2),
-      mod('scionPotency', 'increased', 0.24),
-      mod('cultivarGain', 'increased', 0.14),
-      mod('damage', 'more', 0.14, ['vs:pollinated']),
-      mod('manaCost', 'more', 0.15),
-    ],
-    perLevel: [mod('scionPotency', 'increased', 0.035), mod('cultivarGain', 'increased', 0.025)],
+    description: 'Passing projectiles imprint their strongest damage type on allied lingering fields and Cultivars. Physical restores the original working. Elemental Conduction draws the old element before the exchange.',
+    color: '#a8f08e', requiresTags: ['projectile'],
+    requiresMechanisms: ['projectileFlight'],
+    mods: [mod('foliarExchange', 'flat', 1), mod('manaCost', 'more', 0.10)],
+    perLevel: [mod('manaCost', 'increased', -0.005)],
+    weight: 4, minDropLevel: 6,
+  },
+
+  dehiscent_husk: {
+    id: 'dehiscent_husk', name: 'Dehiscent Husk',
+    description: 'When the inscribed entity dies or expires, its husk splits. Allied objects within the seedfall gain half a stage.',
+    color: '#dbbf6a', requiresTags: [],
+    requiresMechanisms: ['timedObject'],
+    mods: [mod('huskGrowth', 'flat', 0.5), mod('manaCost', 'more', 0.12)],
+    perLevel: [mod('huskGrowth', 'flat', 0.015)],
+    weight: 5, minDropLevel: 5,
+  },
+
+  taproot_prowler: {
+    id: 'taproot_prowler', name: 'Prowling Taproot',
+    description: 'A stationary object anchors a hunting root. It briefly follows nearby prey underground, then erupts in a small burst of physical damage.',
+    color: '#a17751', requiresTags: [],
+    requiresMechanisms: ['stationaryObject'],
+    mods: [mod('taprootDamage', 'flat', 12), mod('manaCost', 'more', 0.12)],
+    perLevel: [mod('taprootDamage', 'flat', 2)],
     weight: 4, minDropLevel: 6,
   },
 

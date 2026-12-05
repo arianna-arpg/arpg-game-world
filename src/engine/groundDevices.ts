@@ -67,5 +67,10 @@ export class DeviceContacts {
       && (linkEnd ? segSegDist(s.from.x, s.from.y, s.to.x, s.to.y, device.pos.x, device.pos.y, linkEnd.pos.x, linkEnd.pos.y)
         : pointSegDist(device.pos.x, device.pos.y, s.from.x, s.from.y, s.to.x, s.to.y)) <= radius) ?? false;
   }
+  crossesRunner(device: Actor, prey: Actor, a: Vec2, b: Vec2, width: number): boolean {
+    const placed = this.placedAfter.get(device) ?? 0;
+    return this.paths.get(prey)?.some(s => s.sequence >= placed && s.tier === device.tier && !s.airborne
+      && segSegDist(s.from.x, s.from.y, s.to.x, s.to.y, a.x, a.y, b.x, b.y) <= width + prey.radius) ?? false;
+  }
   finish(active: boolean): void { this.paths.clear(); this.watching = active; }
 }

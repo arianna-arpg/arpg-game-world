@@ -77,6 +77,7 @@ import { clamp, dist, mixHex, type Vec2 } from '../core/math';
 import { RENDER_SCALE_CFG } from './renderScale';
 import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
 import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, instanceTelluric, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
+import { runnerTip } from '../engine/gardenInscriptions';
 import { cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
 import { leydenElementColor } from '../engine/leyden';
 import { skillInstanceName } from '../engine/skillEmpowerment';
@@ -9001,6 +9002,21 @@ export class Renderer {
   /** Authored strands within the actual band, with shared host/peer paint. */
   private drawTethers(world: World): void {
     const { ctx } = this;
+    for (const body of world.actors) {
+      const garden = body.gardenPaint ?? body.garden;
+      if (!garden || body.dead || !this.companionCuePointVisible(body.pos, body.tier, world)) continue;
+      for (const runner of garden.runners) {
+        const { from } = runner, to = runnerTip(runner, world.time);
+        drawSkillTether(ctx, { ax: from.x, ay: from.y, bx: to.x, by: to.y, width: 3, color: '#83ad5b',
+          skillId: 'runner_rhizome', voice: 'creeping_stolon', age: 1, fade: 1 }, world.time);
+      }
+      if (garden.tip) {
+        const { x, y } = garden.tip;
+        ctx.save(); ctx.strokeStyle = '#bb9c67'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(x, y, 6 + Math.sin(world.time * 17), 3, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    }
     const rows = world.remoteSkillTethers ?? (world.tethers ?? []).map(skillTetherVisual);
     for (const sampled of rows) {
       const row = world.remoteSkillTethers ? predictedTetherPose(sampled, world) : sampled;

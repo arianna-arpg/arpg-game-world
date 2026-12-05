@@ -408,11 +408,11 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       Math.abs(speed - 1) > 0.005 ? `base ${secs(baseUseTime)}` : undefined);
   }
   if (oc) {
-    const stageSec = Math.max(0.2, Math.max(oc.time, def.useTime) / caster.speedFactor(inst));
+    const stageSec = Math.max(0.2, Math.max(oc.time, def.useTime) / (caster.speedFactor(inst) * get('stageProgressRate')));
     const maxSt = overchargeStageCap(caster, oc, tags, extra);
     push('overchargeStages', ['stat/overchargeStages', speedTopic], 'Overcharge stages',
       `Up to ${maxSt} (${secs(stageSec)} each)`, 'headline',
-      `+${pct(oc.perStage)} more damage${oc.aoePerStage ? `, +${pct(oc.aoePerStage)} area` : ''} per stage`);
+      `+${pct(oc.perStage * get('stageEffect'))} more damage${oc.aoePerStage ? `, +${pct(oc.aoePerStage * get('stageEffect'))} area` : ''} per stage`);
   }
   const cu = !triggered && instanceCastMode(inst) === 'charge' ? instanceChargeUp(inst) : undefined;
   if (cu) {
@@ -1109,7 +1109,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   const cultivar = instanceCultivar(inst);
   if (cultivar) {
     const culGain = Math.max(0.2, get('cultivarGain'));
-    const growthMult = Math.max(0.25, get('cultivarGrowth'));
+    const growthMult = Math.max(0.25, get('cultivarGrowth')) * get('stageProgressRate');
     const scionPot = Math.max(0.2, get('scionPotency'));
     const canopyRad = Math.max(0.35, get('canopyRadius'));
     const totalCulCap = (() => {
@@ -1137,7 +1137,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const canopyRadius = Math.round((cultivar.canopyBaseRadius ?? 56) * cultivarRadiusMult('canopy', canopyRad) * get('aoeRadius'));
       if (cultivar.kind === 'bulb') {
         push('cultivarPulseRow', ['stat/cultivarGain', 'stat/constructCastRate'], 'Thorn shockwave',
-          pct((cultivar.pulseScale ?? 0.58) * culGain), 'headline',
+          pct((cultivar.pulseScale ?? 0.58) * culGain * get('stageEffect')), 'headline',
           `growth releases thorns; mature resting pulses every ${secs(pInt)} at ${pct(CULTIVAR_CFG.rootstockRestScale)} strength`);
       } else if (cultivar.kind === 'espalier') {
         push('cultivarVineRow', ['stat/tetherDamage', 'stat/tetherWidth'], 'Briar contacts', '1 / 2 / 3 links', 'headline',
@@ -1169,11 +1169,15 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       push('cultivarPodBridge', ['stat/verdantGraft', 'stat/cultivarGain', 'status/spore_pollinated'], 'Epiphyte spore-pod',
         pct(podVal), 'headline', `bursts on hit (${secs(CULTIVAR_CFG.epiphytePodIcdSec)} cd) & nourishes Cultivars`);
     }
-    if ((vMask & 2) !== 0) {
-      push('cultivarFoliarBridge', ['stat/verdantGraft', 'stat/scionPotency', 'rule/cultivarAlchemy'], 'Symbiotic foliar feed',
-        `Range ${CULTIVAR_CFG.foliarFeedRange}`, 'headline', 'grafts Elemental Scion & surges nearest Cultivar');
-    }
   }
+  if (get('foliarExchange') > 0 || (Math.round(get('verdantGraft')) & 2)) {
+    push('cultivarFoliarBridge', ['stat/foliarExchange'], 'Foliar exchange', 'On crossing', 'detail',
+      'imprints the strongest projectile damage type; physical restores the original field or plant');
+  }
+  if (get('stolonDamage') > 0) push('runnerContact', ['stat/stolonDamage'], 'Creeping runners', String(get('stolonDamage')), 'detail', 'physical contact damage, once per enemy every 0.9 seconds');
+  if (get('heartwoodHeal') > 0) push('heartwoodPollen', ['stat/heartwoodHeal'], 'Heartwood pollen', String(get('heartwoodHeal')), 'detail', 'life restored every 3–5 seconds; grants nearby objects a quarter stage');
+  if (get('huskGrowth') > 0) push('seedfallGrowth', ['stat/huskGrowth'], 'Seedfall', pct(get('huskGrowth')), 'detail', 'stage progress on expiry or death');
+  if (get('taprootDamage') > 0) push('huntingRoot', ['stat/taprootDamage'], 'Hunting root', String(get('taprootDamage')), 'detail', 'physical damage when the pursuing root erupts');
   const leyden = instanceLeyden(inst);
   if (leyden) {
     const leyGain = Math.max(0.2, get('leydenGain'));
