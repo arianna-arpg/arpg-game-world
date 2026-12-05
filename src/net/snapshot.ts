@@ -247,7 +247,8 @@ export interface ActorW {
   st?: StatusW[];              // active statuses (pips + screen ailment FX)
   cast?: CastW;                // cast bar + guard arc
   auras?: AuraW[];             // emanating aura fields
-  con?: { kind: string; domeRadius?: number; timer?: number; armingDuration?: number; detonationLeft?: number; overcharged?: number; cul?: [number, number]; ley?: number };
+  con?: { kind: string; domeRadius?: number; timer?: number; armingDuration?: number; detonationLeft?: number; overcharged?: number;
+    cul?: [stage: number, strain: number, remaining?: number, total?: number]; ley?: number };
   fuse?: number;               // armed bomber fuse
   leap?: { timer: number; total: number; vent?: number };  // airborne leap (body swell; `vent` = the vent-ride's column radius — the steam jet draws)
   /** Snake/worm trailing segments. SEGMENT-FABRIC extras ride only when
@@ -1078,6 +1079,8 @@ function actorToW(a: Actor, world: World): ActorW {
       w.con.cul = [
         cultivarStageToCode(a.construct.cultivarStage),
         cultivarStrainToCode(a.construct.cultivarStrain ?? 'untamed'),
+        Math.round(a.remainingLifespan(world.time) * 100) / 100,
+        Math.round(a.lifespanTotal * 100) / 100,
       ];
     }
     if (a.construct.leydenCatchRadius !== undefined) {
@@ -1818,6 +1821,8 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.aims = aw.aims !== false; // absent = aims (older hosts, ordinary bodies)
     a.wane = aw.wn ?? 0;
     a.owner = aw.mn ? MINION_OWNER : undefined;
+    a.lifespan = aw.con?.cul?.[2] ?? 0;
+    a.lifespanTotal = aw.con?.cul?.[3] ?? 0;
     a.remoteFrameBody=aw.frameBody ? { ...aw.frameBody, from: aw.frameBody.from ? { ...aw.frameBody.from } : undefined } : undefined;
     a.remoteFrames=aw.frames ? Object.fromEntries(Object.entries(aw.frames).map(([id,row])=>[id,{...row}])):undefined;
     a.remoteSummonArts = aw.summonArts ? Object.fromEntries(Object.entries(aw.summonArts).map(([id, row]) => [id, { ...row }])) : undefined;

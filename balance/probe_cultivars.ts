@@ -367,10 +367,15 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   cycle.executeSkill(cycle.player, bell, vec(490, 400));
   const [replaced, marked] = cycle.activeCultivarsOf(cycle.player);
   cycle.executeSkill(cycle.player, harvest, cycle.player.pos);
+  const harvestTime = marked.construct!.cultivarHarvestAt! - cycle.time;
+  check('Harvest clocks show the remaining time to collection',
+    harvestTime < marked.lifespan && marked.remainingLifespan(cycle.time) === harvestTime);
   check('Harvest commits live plants and grants a growth-only buff', marked.construct?.cultivarStage === 'radicle'
     && cycle.player.buffs.get('verdant_canopy')?.def.mods.every(m => m.stat === 'cultivarGrowth'));
   step(cycle, .5);
   cycle.executeSkill(cycle.player, bulb, vec(400, 530));
+  check('Replanting starts a full lifetime clock even when reusing the same pod',
+    replaced.lifespanTotal > 0 && replaced.remainingLifespan(cycle.time) === replaced.lifespanTotal);
   cycle.executeSkill(cycle.player, briar, vec(450, 530));
   const late = cycle.activeCultivarsOf(cycle.player).find(f => f.summonInst === briar)!;
   step(cycle, 3.95);
@@ -541,6 +546,10 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     guestFlora?.construct?.cultivarStage === 'canopy'
     && guestFlora.construct.cultivarStrain === 'fulgur_bough'
     && guestFlora.look === 'device_rootstock_bulb_canopy' && guestFlora.radius === hostFlora.radius);
+  check('Co-op plant clocks carry the host’s remaining and total lifetime',
+    !!guestFlora && guestFlora.lifespanTotal > 0
+    && Math.abs(guestFlora.remainingLifespan(guest.time) - hostFlora.remainingLifespan(wSnap.time)) <= .006
+    && Math.abs(guestFlora.lifespanTotal - hostFlora.lifespanTotal) <= .006);
 
   // Hotbar unbind cleanup (`bindSkill(0, null)`) immediately retires standing Cultivar flora!
   wSnap.bindSkill(0, null);

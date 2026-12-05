@@ -85964,6 +85964,7 @@ export class World {
       spawned.pos = vec(dest.x, dest.y);
       spawned.facing = p.dir;
       spawned.color = cultivarStrainColor(seedStrain, p.color);
+      spawned.lifespanTotal = spawned.lifespan;
       spawned.construct.cultivarGrowth = initGrowth;
       spawned.construct.cultivarStage = resolveCultivarStage(initGrowth);
       spawned.construct.cultivarStrain = seedStrain;
@@ -86091,6 +86092,7 @@ export class World {
       spawned.pos = vec(dest.x, dest.y);
       spawned.facing = ang;
       spawned.color = cosmeticColor ?? cultivarStrainColor(initStrain, inst.def.color);
+      spawned.lifespanTotal = spawned.lifespan;
       spawned.construct.cultivarGrowth = initGrowth;
       spawned.construct.cultivarStage = initStage;
       spawned.construct.cultivarStrain = initStrain;
