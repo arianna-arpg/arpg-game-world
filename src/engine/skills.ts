@@ -7599,7 +7599,6 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
       return true;
     };
     return attackSequenceStatuses(inst).some(qualifies) || [...inst.def.effects, ...(inst.def.castSequence?.effects ?? [])].some(e => e.type === 'status' && qualifies(e.status))
-      || ((!!instanceCultivar(inst) || instanceEffects(inst).some(e => e.type === 'cultivarCommand' && e.mode !== 'consume_pollination')) && qualifies('spore_pollinated'))
       || ((!!instanceLeyden(inst) || instanceEffects(inst).some(e => e.type === 'leydenCommand' && e.mode !== 'implode_battery')) && qualifies('aegis_sheared'))
       || hostSockets(inst).some(s => [...s.def.mods, ...(s.def.perLevel ?? [])]
         .some(m => (m.stat.startsWith('apply_') && qualifies(m.stat.slice(6)))

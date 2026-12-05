@@ -1990,15 +1990,15 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   },
 
   // --- Track A Pillar #7: Glasshouses of the Cultivar (Alchemical Arboriculture) ---
+  cultivar_seeded: {
+    label: 'Seeded', color: '#b6cf69', duration: 6,
+    description: 'Carries a seed. Crossing a Cultivar tends its growth.',
+  },
   spore_pollinated: {
-    label: 'Spore-Pollinated', color: '#9be06a', duration: 6.0,
-    stacking: true, maxStacks: 3, modsPerStack: true,
-    element: 'chaos',
-    description: 'Dusted in living alchemical spores from a Cultivar bloom or grafted seed-coat. Movement speed is weighed down and all incoming wounds bite deeper per stack.',
-    mods: [
-      mod('damageTaken', 'increased', 0.06),
-      mod('moveSpeed', 'increased', -0.06),
-    ],
+    label: 'Spore-Pollinated', color: '#9be06a', duration: 5,
+    stacking: true, maxStacks: 3, modsPerStack: true, element: 'chaos',
+    description: 'Each stack increases damage taken from Cultivar Arts by 2%.',
+    mods: [mod('damageTaken', 'increased', 0.02, ['cultivar'])],
   },
 
   // --- Track A Pillar #8: Vessels of the Leyden-Aegis (Kinetic Catch & Re-Fire) ---

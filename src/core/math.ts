@@ -36,6 +36,28 @@ export function pointSegDist(px: number, py: number, ax: number, ay: number, bx:
   return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
 }
 
+/** Exact 2D segment-to-segment distance so fast shoves or dashes cannot tunnel over an armed tripwire. */
+export function segSegDist(
+  x0: number, y0: number, x1: number, y1: number,
+  ax: number, ay: number, bx: number, by: number,
+): number {
+  const ccw = (px: number, py: number, qx: number, qy: number, rx: number, ry: number): number =>
+    (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const d1 = ccw(x0, y0, x1, y1, ax, ay);
+  const d2 = ccw(x0, y0, x1, y1, bx, by);
+  const d3 = ccw(ax, ay, bx, by, x0, y0);
+  const d4 = ccw(ax, ay, bx, by, x1, y1);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    return 0;
+  }
+  return Math.min(
+    pointSegDist(x0, y0, ax, ay, bx, by),
+    pointSegDist(x1, y1, ax, ay, bx, by),
+    pointSegDist(ax, ay, x0, y0, x1, y1),
+    pointSegDist(bx, by, x0, y0, x1, y1),
+  );
+}
+
 /** Lerp two #rrggbb colours (overlay glows dulling toward their faint edge). */
 export function mixHex(a: string, b: string, t: number): string {
   const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16));

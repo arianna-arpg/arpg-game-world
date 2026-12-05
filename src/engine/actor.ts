@@ -456,9 +456,15 @@ export interface ConstructState {
   cultivarGrowth?: number;
   cultivarStage?: import('./cultivars').CultivarStage;
   cultivarStrain?: import('./cultivars').CultivarStrain;
+  cultivarElementOverride?: DamageType;
   cultivarPulseAt?: number;
   cultivarNourishReadyAt?: number;
-  cultivarVineAt?: number;
+  cultivarStageSeconds?: number;
+  cultivarWalkers?: Set<number>;
+  cultivarStepReadyAt?: number;
+  cultivarHarvestAt?: number;
+  cultivarRipenRate?: number;
+  cultivarContactAt?: Map<number, number>;
   // VESSELS OF THE LEYDEN-AEGIS (engine/leyden.ts):
   leydenCatchRadius?: number;
   leydenPulseAt?: number;

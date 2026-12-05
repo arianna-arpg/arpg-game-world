@@ -532,7 +532,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation', 'dash',
     'writ', 'writRevoke', 'optic', 'opticConvergence', 'armature', 'armatureCommand',
     'telluric', 'telluricCommand', 'caparison', 'caparisonCommand',
-    'syzygy', 'syzygyCommand', 'cultivar', 'cultivarCommand',
+    'syzygy', 'syzygyCommand', 'cultivar', 'cultivarCommand', 'projectile',
     'leyden', 'leydenCommand',
   ]);
   const treeErrors: string[] = [];
@@ -597,6 +597,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const speculum = makeSkillInstance(SKILLS.silvered_speculum, 12, 2);
     const bulb = makeSkillInstance(SKILLS.rootstock_bulb, 12, 2);
     const ray = makeSkillInstance(SKILLS.heliacal_vesper, 12, 2);
+    ray.sockets[0] = { def: SUPPORTS.alchemical_mulch, level: 1 };
     wGarden.player.skills = [speculum, bulb, ray];
     const foe = spawnDummy(wGarden, 700, 500);
     wGarden.executeSkill(wGarden.player, speculum, vec(550, 500));
@@ -604,11 +605,11 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     wGarden.executeSkill(wGarden.player, ray, vec(550, 500));
     step(wGarden, 1.3);
     const flora = wGarden.activeCultivarsOf(wGarden.player)[0]!;
-    check('Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Ray refracts through Speculum, grafts Rootstock Bulb to Pyre-Briar, & drives Syzygy needle',
+    check('Cross-Pillar (Cultivar × Syzygy × Optics): Foliar-inscribed Heliacal Ray refracts through Speculum, grafts Rootstock Bulb to Pyre-Briar, & drives Syzygy needle',
       wGarden.player.syzygyNeedle === 38
       && flora.construct?.cultivarStrain === 'pyre_thorn'
-      && foe.life < foe.maxLife()
-      && foe.statuses.some(s => s.id === 'burn'));
+      && (flora.construct.cultivarGrowth ?? 0) > .68
+      && foe.life < foe.maxLife());
   }
 
   // (33) Cross-Pillar (Leyden × Optics × Cultivar): Vortex Palm catches enemy Fireball -> Capacitor Rebound splits 6 fire-infused bolts through Achromatic Prism & grafts Rootstock Bulb to Pyre-Briar!
@@ -628,9 +629,9 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     wLey.executeSkill(wLey.player, rebound, vec(530, 500));
     step(wLey, 0.8);
     const flora = wLey.activeCultivarsOf(wLey.player)[0]!;
-    check('Cross-Pillar (Leyden × Optics × Cultivar): Vortex Palm catches Fireball, Capacitor Rebound splits through Achromatic Prism, & brushes Cultivar!',
+    check('Cross-Pillar (Leyden × Optics × Cultivar): Vortex Palm catches Fireball, Capacitor Rebound splits through Achromatic Prism, without grafting a neighboring Cultivar',
       wLey.player.leydenElement === 'fire'
-      && (flora.construct?.cultivarGrowth ?? 0) > 0.5
+      && flora.construct?.cultivarStrain === 'untamed' && (flora.construct.cultivarGrowth ?? 0) < 0.3
       && enemyMage.life < enemyMage.maxLife());
   }
 }

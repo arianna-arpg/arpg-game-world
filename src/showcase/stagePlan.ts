@@ -142,6 +142,11 @@ export function planStage(def: SkillDef, setupRow?: ShowcaseSetup): StagePlan {
     const lies = d.kind === 'trap' || d.kind === 'mine' || !!def.telluric;
     aimMode = lies ? 'cluster' : 'point';
     aim = def.armature ? { x: dist + 28, y: 0 } : { x: dist * 0.55, y: 0 };
+    if (def.cultivar && !def.ultimate) {
+      spots = [{ x: 93, y: 0 }, { x: 118, y: 32 }];
+      aim = { x: 80, y: 0 };
+      aimMode = 'point';
+    }
     if (def.armature) {
       kind = 'travel'; everySec = 1.35; holdSec = 0.08;
     } else if (def.telluric || def.optic) {

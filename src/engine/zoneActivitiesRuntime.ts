@@ -11,7 +11,7 @@
 // crows, and measured restoration arcs.
 // ---------------------------------------------------------------------------
 
-import { chance, clamp, dist, pointSegDist, vec, type Vec2 } from '../core/math';
+import { chance, clamp, dist, pointSegDist, segSegDist, vec, type Vec2 } from '../core/math';
 import { Rng } from '../core/rng';
 import { worldMoment } from '../data/worldMoments';
 import { wellDoodadKindForCharges, wellFamiliesFor } from '../data/wells';
@@ -264,28 +264,6 @@ function swapDoodadKind(host: ZoneActivitiesHost, d: Doodad, nextKind: Doodad['k
 
 function isActorIdleForDwell(a: Actor): boolean {
   return !a.casting && (a.vel.x * a.vel.x + a.vel.y * a.vel.y) <= 4;
-}
-
-/** Exact 2D segment-to-segment distance so fast shoves or dashes cannot tunnel over an armed tripwire. */
-function segSegDist(
-  x0: number, y0: number, x1: number, y1: number,
-  ax: number, ay: number, bx: number, by: number,
-): number {
-  const ccw = (px: number, py: number, qx: number, qy: number, rx: number, ry: number): number =>
-    (qx - px) * (ry - py) - (qy - py) * (rx - px);
-  const d1 = ccw(x0, y0, x1, y1, ax, ay);
-  const d2 = ccw(x0, y0, x1, y1, bx, by);
-  const d3 = ccw(ax, ay, bx, by, x0, y0);
-  const d4 = ccw(ax, ay, bx, by, x1, y1);
-  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
-    return 0;
-  }
-  return Math.min(
-    pointSegDist(x0, y0, ax, ay, bx, by),
-    pointSegDist(x1, y1, ax, ay, bx, by),
-    pointSegDist(ax, ay, x0, y0, x1, y1),
-    pointSegDist(bx, by, x0, y0, x1, y1),
-  );
 }
 
 function sweptActorTouchesWire(

@@ -206,6 +206,7 @@ export const DEBUFF_LOOKS: Partial<Record<string, DebuffLook>> = {
   austral_pole: seal('australPole','South-seeking copper-amber magnet arch overhead','#ffaa58'),
   hoof_trampled: seal('ironHorseshoe','Iron horseshoe print stamped overhead','#d8a45c',.18),
   penumbra_marked: seal('penumbraEclipse','Eclipsed penumbral crescent ring overhead','#e6b86a'),
+  cultivar_seeded: seal('flower','Barbed seed husk','#abc964'),
   spore_pollinated: seal('flower','Alchemical golden pollen blossom drifting overhead','#d8ec72'),
   aegis_sheared: seal('capacitor','Sheared galvanic capacitor arc flickering overhead','#6ce6ff'),
   glassbound: skin('prism','Crystalline prism shell encasing the body','#a8f0ff',.32,ink('prism','#e2fbff',0,-.06,1.08)),

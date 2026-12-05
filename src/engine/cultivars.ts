@@ -1,29 +1,3 @@
-// ---------------------------------------------------------------------------
-// GLASSHOUSES OF THE CULTIVAR — Alchemical Arboriculture & Scion Grafting (engine/cultivars.ts)
-//
-// Governs multi-stage battlefield flora (`ConstructState.cultivarGrowth`,
-// `cultivarStage`, `cultivarStrain`) and cross-elemental Scion alchemy:
-//   1. Three-Stage Maturation (`radicle` -> `sapling` -> `canopy`):
-//      - Planted rootstocks mature continuously (`growthPerSec * cultivarGrowth`)
-//        and surge ahead whenever brushed by a friendly cast, flight, or zone!
-//      - Each higher stage expands canopy radius (`0.85x -> 1.00x -> 1.18x`) and
-//        multiplies pulse & bloom potency (`1.00x -> 1.28x -> 1.60x`).
-//   2. Cross-Elemental Scion Grafting (`CultivarStrain`):
-//      - Touching a Cultivar with a friendly elemental/chaos working transfigures
-//        an `'untamed'` (or `mutableScion`) stock into a specialized Scion:
-//          * `fire`      -> `'pyre_thorn'`     (Cinder-Briar: Fire + Burn)
-//          * `cold`      -> `'rime_calyx'`     (Rime-Calyx: Cold + Chill)
-//          * `lightning` -> `'fulgur_bough'`   (Fulgur-Bough: Lightning + Chain Arc + Shock)
-//          * `chaos`     -> `'blight_pitcher'` (Carrion-Pitcher: Chaos + Pull + Poison)
-//      - Pure `physical` / `mend` workings feed an extra surge of Verdant Vigor
-//        growth without overwriting an existing elemental Scion.
-//   3. Modular Rhizome Bridges (`verdantGraft`):
-//      - `1` (Epiphyte Seed-Coat): non-Cultivar striking arts dust `spore_pollinated`,
-//        nourish nearby Cultivars, and germinate volatile Epiphyte Spore-Pods on hit!
-//      - `2` (Symbiotic Foliar Feed): casting any elemental/chaos striking art
-//        projects a remote Foliar Scion Wave into your nearest Cultivar within 460px!
-// ---------------------------------------------------------------------------
-
 export const CULTIVAR_CFG = {
   /** Growth points required to ascend from Stage 1 ('radicle') to Stage 2 ('sapling'). */
   saplingThreshold: 1.0,
@@ -31,8 +5,14 @@ export const CULTIVAR_CFG = {
   canopyThreshold: 2.0,
   /** Maximum stored growth points on a sovereign Canopy specimen. */
   maxGrowth: 3.0,
-  /** Base passive growth accrued per second (`× cultivarGrowth`). */
-  passiveGrowthPerSec: 0.28,
+  /** Independent stage duration rolled once for each planting. */
+  meanStageSeconds: 8.5,
+  minStageSeconds: 6.8,
+  maxStageSeconds: 10.2,
+  stepGrowth: 0.34,
+  stepRearmSeconds: 0.45,
+  rootstockRestScale: 0.38,
+  rootstockRestRadius: 0.72,
   /** Growth surge granted when brushed by a friendly elemental cast/flight/zone (`× cultivarGrowth`). */
   elementalNourishGrowth: 0.68,
   /** Extra Verdant Vigor growth surge granted when nourished by a pure physical or mend working. */
@@ -40,12 +20,12 @@ export const CULTIVAR_CFG = {
   /** Per-cultivar internal cooldown (seconds) between friendly skill nourishment surges. */
   nourishIcdSec: 0.22,
   /** Base damage bonus multiplier granted once transfigured into an Elemental Scion (`× scionPotency`). */
-  scionBaseBonus: 0.24,
-  /** Stage damage multipliers: radicle (1.00x), sapling (1.28x), canopy (1.60x, boosted further by scionPotency). */
+  scionBaseBonus: 0.10,
+  /** Stage damage multipliers: radicle (1.00x), sapling (1.12x), canopy (1.26x, boosted further by scionPotency). */
   stageDamageMult: {
     radicle: 1.0,
-    sapling: 1.28,
-    canopy: 1.60,
+    sapling: 1.12,
+    canopy: 1.26,
   },
   /** Stage canopy radius multipliers: radicle (0.85x), sapling (1.00x), canopy (1.18x). */
   stageRadiusMult: {
@@ -56,15 +36,15 @@ export const CULTIVAR_CFG = {
   /** Default active Cultivar construct cap when not specified on the skill. */
   defaultMaxCultivars: 3,
   /** Maximum span between Espalier Briar stocks for weaving living razor-vine tethers. */
-  espalierVineSpan: 310,
+  espalierVineSpan: 150,
   /** Reach of Symbiotic Foliar Feed (`verdantGraft >= 2`) remote Scion nourishment. */
-  foliarFeedRange: 460,
+  foliarFeedRange: 240,
   /** Per-caster internal cooldown (seconds) for Epiphyte Seed-Coat (`verdantGraft >= 1`) spore-pod bursts. */
   epiphytePodIcdSec: 0.95,
   /** Base skill-damage scale of an Epiphyte Spore-Pod burst. */
   epiphytePodScale: 0.54,
   /** Base radius of an Epiphyte Spore-Pod burst. */
-  epiphytePodRadius: 68,
+  epiphytePodRadius: 40,
   /** Base duration of the `verdant_canopy` buff granted on Sovereign Harvest overbloom. */
   overbloomBuffDuration: 5.0,
 } as const;
@@ -81,8 +61,8 @@ export type CultivarStrain =
 export type CultivarKind =
   | 'bulb'      // Rootstock Bulb (pure adaptable flora construct)
   | 'espalier'  // Espalier Briar-Hedgerow (vine-tethered flora construct)
-  | 'censer'    // Dew-Bell Censer (sanctuary mist mend + damage flora construct)
-  | 'seedshot'  // Dehiscent Seed-Volley (ranged seed-fan + impact radicle sprout)
+  | 'censer'    // Dew-Bell Censer (chilling ward-mist flora construct)
+  | 'seedshot'  // Dehiscent Seed-Volley (elemental seed grafts and seeded carriers)
   | 'lash';     // Cambium Lash (melee whip + synchronized mature Cultivar snap)
 
 export interface CultivarSpec {
@@ -91,11 +71,11 @@ export interface CultivarSpec {
   initialStrain?: CultivarStrain;
   /** Starting growth points when planted (default `0`). */
   initialGrowth?: number;
-  /** Autonomous pulse interval in seconds for flora constructs (`bulb` / `espalier` / `censer`). */
+  /** Autonomous pulse interval in seconds for pulsing flora. */
   pulseInterval?: number;
   /** Autonomous pulse damage scale (`× cultivarGain × stageMult × scionMult`). */
   pulseScale?: number;
-  /** Base canopy pulse & pollination radius (`× aoeRadius × canopyRadius × stageRadiusMult`). */
+  /** Base plant effect radius (`× aoeRadius × canopyRadius × stageRadiusMult`). */
   canopyBaseRadius?: number;
   /** Base maximum active flora constructs for this skill before `cultivarCap` & `constructMaxCount`. */
   maxCultivars?: number;
@@ -103,25 +83,26 @@ export interface CultivarSpec {
   mutableScion?: boolean;
   /** 'censer': base ally heal per pulse (`× healPower × cultivarGain`) + ward pulse. */
   mendAmount?: number;
+  wardAmount?: number;
   /** 'espalier': living vine tether DPS scale between sibling Cultivars. */
   vineScale?: number;
   /** 'seedshot': duration of Wild Radicle sprouts germinated on primary impact (0 disables). */
   sproutDuration?: number;
-  /** 'lash': radius around caster within which friendly Cultivars are nourished & commanded to snap. */
-  lashCommandRange?: number;
   /** 'lash': damage multiplier of each mature Cultivar's Synchronized Briar Snap. */
   syncSnapScale?: number;
 }
 
 export interface CultivarCommandEffect {
   type: 'cultivarCommand';
-  /** 'harvest': detonates Harvest Overbloom blasts around all active Cultivars (scaled by stage + Scion) & ascends them to Canopy!
+  /** 'harvest': releases a stage-scaled burst at each affected plant.
    *  'consume_pollination': collapses `spore_pollinated` stacks on enemies in range for compounding burst damage!
    *  'reseed': bursts active Canopy Cultivars in cataclysmic Twin-Scion shattering blooms & immediately replants fresh Saplings! */
   mode: 'harvest' | 'consume_pollination' | 'reseed';
   range: number;
   damageScale: number;
   burstRadius: number;
+  /** Ripen the group present at cast time, then harvest it. */
+  ripen?: boolean;
 }
 
 /** Resolve the discrete botanical stage for a continuous `growth` value (`>= 0`). */

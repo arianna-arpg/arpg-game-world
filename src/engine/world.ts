@@ -4720,7 +4720,7 @@ export class World {
     due: number; caster: Actor; inst: SkillInstance;
   } & (
     | { kind: 'hit'; targetId: number; mult: number; depth: number;
-        flat?: Partial<Record<DamageType, number>>; force: boolean; hitEffects?: SkillEffect[]; hitOrigin?: Vec2; hitTier?: number; wasStealthed?: boolean }
+        flat?: Partial<Record<DamageType, number>>; force: boolean; hitEffects?: SkillEffect[]; hitOrigin?: Vec2; hitTier?: number; wasStealthed?: boolean; cultivarElement?: DamageType }
     | { kind: 'buff'; fx: BuffEffect; durScale: number; mult: number; recipientId?: number }
   ))[] = [];
 
@@ -48551,8 +48551,20 @@ export class World {
     }
     // VIOLENT GENESIS (ConstructFxSpec.burst): the arrival is an event —
     // the segment erupts as it plants (the inverse-Martyrdom beat).
-    const burst = c.construct.fx?.burst;
+    this.constructArrivalBurst(c, caster, sourceInst);
+    if (!this.presenceArrival(c, caster, sourceInst))
+      this.flashes.push({
+        fx: worldMoment('constructPlaced'), recoveryCueTier: c.tier,
+        pos: vec(c.pos.x, c.pos.y), radius: 22,
+        color: c.color, life: 0.3, maxLife: 0.3,
+      });
+    return c;
+  }
+
+  private constructArrivalBurst(c: Actor, caster: Actor, sourceInst: SkillInstance): void {
+    const burst = c.construct?.fx?.burst;
     if (burst) {
+      const tags = skillContextTags(sourceInst, grantedTags(sourceInst)), extra = instanceMods(sourceInst);
       const radius = burst.radius * caster.sheet.get('aoeRadius', tags, extra);
       for (const e of this.enemiesOf(c)) {
         if (dist(c.pos, e.pos) - e.radius > radius) continue;
@@ -48564,13 +48576,6 @@ export class World {
         color: c.color, life: 0.25, maxLife: 0.25,
       });
     }
-    if (!this.presenceArrival(c, caster, sourceInst))
-      this.flashes.push({
-        fx: worldMoment('constructPlaced'), recoveryCueTier: c.tier,
-        pos: vec(c.pos.x, c.pos.y), radius: 22,
-        color: c.color, life: 0.3, maxLife: 0.3,
-      });
-    return c;
   }
 
   // ----------------------------------------------------------------- auras --
@@ -52603,7 +52608,7 @@ export class World {
     fromFuse = false,
     hitEffects?: SkillEffect[],
     hitOrigin?: Vec2, hitTier?: number,
-    fuseStealthed = false,
+    fuseStealthed = false, cultivarElement?: DamageType,
   ): void {
     if (PERF_SLABS.active) PERF_SLABS.hitsResolved++;
     if (this.traceEncounter && (caster.eliteAffixes?.length || target.eliteAffixes?.length)) {
@@ -52628,7 +52633,7 @@ export class World {
           caster, inst, targetId: target.id,
           mult: dmgMult, depth, flat: flatBonus, force: forceDamage, hitEffects,
           hitOrigin: { ...(hitOrigin ?? caster.pos) }, hitTier: hitTier ?? caster.tier,
-          wasStealthed,
+          wasStealthed, cultivarElement,
         });
         void rand(-10, 10);
         this.flashes.push({
@@ -52769,6 +52774,10 @@ export class World {
       ? victimTags(target, caster, { time: this.time }) : undefined;
     dmgMult *= this.cohortArts.power(caster, inst, target);
     const packet: DamagePacket = rollSkillDamage(caster, inst, flatBonus, vs);
+    if (cultivarElement) {
+      packet.amounts = { [cultivarElement]: Object.values(packet.amounts).reduce((sum, n) => sum + n, 0) };
+      packet.tags = new Set([...packet.tags, cultivarElement]);
+    }
     // Matching typed hits benefit before ordinary hit effects add new stacks.
     for (const status of target.statuses) {
       const v = STATUS_DEFS[status.id]?.hitVulnerability;
@@ -66747,7 +66756,7 @@ export class World {
         }
       }
     }
-    this.deviceContacts.finish(this.actors.some(c => !c.dead && c.construct?.kind === 'trap'));
+    this.deviceContacts.finish(this.actors.some(c => !c.dead && (c.construct?.kind === 'trap' || c.construct?.cultivarStage !== undefined)));
   }
 
   /** THE STROBE STANCES (GroundDelivery.strobe — Restless Earth): toggled
@@ -71630,7 +71639,7 @@ export class World {
           color: pf.inst.def.color, life: 0.3, maxLife: 0.3,
         });
         this.resolveHit(pf.caster, pf.inst, target,
-          pf.mult * fPow, pf.depth, pf.flat, pf.force, true, pf.hitEffects, pf.hitOrigin, pf.hitTier, pf.wasStealthed);
+          pf.mult * fPow, pf.depth, pf.flat, pf.force, true, pf.hitEffects, pf.hitOrigin, pf.hitTier, pf.wasStealthed, pf.cultivarElement);
       } else {
         this.flashes.push({
           fx: worldMoment('delayedCast'), recoveryCueTier: pf.caster.tier,
@@ -74278,7 +74287,7 @@ export class World {
       // reflect, disperse, or magnify projectiles (from the owner, minions, totems, or clones)!
       if (!dead) this.refractProjectileOnOptics(p);
       if (!dead) this.steerProjectileInTelluricField(p, dt);
-      if (!dead) this.brushCultivarsFromProjectile(p);
+      if (!dead) this.brushCultivarsFromProjectile(p, prev);
       if (!dead) {
         const pTier = p.tier ?? 0;
         const hitPool = this.projectileHitPool(p);
@@ -74313,10 +74322,8 @@ export class World {
             p.hits.set(enemy.id, p.rehit ? p.age + p.rehit : Infinity);
             p.lastHitId = enemy.id;
             // Conduction payload: the inherited element rides the hit in.
-            let condFlat: Partial<Record<DamageType, number>> | undefined;
             if (p.conductElem) {
               const amt = 5 + p.inst.level * 2;
-              condFlat = { [p.conductElem]: amt };
               if (chance(0.35)) {
                 const STATUS_OF = { fire: 'burn', cold: 'chill', lightning: 'shock', chaos: 'poison' } as const;
                 enemy.applyStatus(STATUS_OF[p.conductElem],
@@ -74326,15 +74333,7 @@ export class World {
             }
             // Launch-baked flat (paid-cost bonus) + conduction payload ride
             // the impact together.
-            let hitFlat = condFlat;
-            if (p.flat) {
-              hitFlat = { ...p.flat };
-              if (condFlat) {
-                for (const [k, v] of Object.entries(condFlat)) {
-                  hitFlat[k as DamageType] = (hitFlat[k as DamageType] ?? 0) + (v ?? 0);
-                }
-              }
-            }
+            const hitFlat = this.projectileHitFlat(p);
             noteBodyHit(enemy, bodyTouch.seg);
             this.attackSequences.beforeContact(p);
             let hitMult = p.mult;
@@ -77196,7 +77195,7 @@ export class World {
 
   private static isFlatBody(a: Actor): boolean {
     return !!a.summonReform || !!a.summonShell || (!!a.construct
-      && (a.construct.kind === 'pad' || a.construct.kind === 'gate'
+      && (a.construct.cultivarStage !== undefined || a.construct.kind === 'pad' || a.construct.kind === 'gate'
         || a.construct.kind === 'trap' || a.construct.kind === 'mine'
         || (a.construct.kind === 'echo' && a.construct.echo?.mode !== 'mimic')));
   }
@@ -82237,11 +82236,6 @@ export class World {
         noteBodyHit(enemy, nb.seg);
         this.resolveHit(caster, rayInst, enemy, nextMult, depth + 1, flatBonus, undefined, undefined, undefined, undefined, tier);
       }
-      for (const flora of this.activeCultivarsOf(appOwner, tier)) {
-        if (pointSegDist(flora.pos.x, flora.pos.y, apparatus.pos.x, apparatus.pos.y, segEnd.x, segEnd.y) <= flora.radius + beamHalfWidth + 12) {
-          this.nourishCultivarFromSkill(appOwner, rayInst, flora);
-        }
-      }
       this.flashes.push({
         recoveryCueTier: tier,
         pos: vec(apparatus.pos.x, apparatus.pos.y), radius: segLen, color,
@@ -85602,6 +85596,12 @@ export class World {
     }
   }
 
+  private graftedCultivarElement(flora: Actor, strain: CultivarStrain): DamageType | undefined {
+    if (flora.construct?.cultivarElementOverride) return flora.construct.cultivarElementOverride;
+    const native = flora.summonInst && instanceCultivar(flora.summonInst)?.initialStrain;
+    return strain === (native ?? 'untamed') ? undefined : this.cultivarScionElem(strain) ?? undefined;
+  }
+
   private cultivarScionFlat(
     inst: SkillInstance, strain: CultivarStrain, scionPot: number,
     flatBonus?: Partial<Record<DamageType, number>>,
@@ -85635,9 +85635,6 @@ export class World {
     if (baseStacksBonus > 0) noteSupportStat(owner, inst, 'ailmentStacks', this.time, tags);
     const power = Math.max(0.2, owner.sheet.get('statusMagnitude', tags, extra));
     if (power !== 1) noteSupportStat(owner, inst, 'statusMagnitude', this.time, tags);
-    foe.applyStatus('spore_pollinated', 0, durScale, owner.name, {
-      casterId: owner.id, stacksBonus: baseStacksBonus, power,
-    });
     if (strain === 'pyre_thorn') {
       const fireTags = skillContextTags(inst, [...grantedTags(inst), 'fire']);
       const fireStacks = Math.round(owner.sheet.get('ailmentStacks', fireTags, extra))
@@ -85710,6 +85707,7 @@ export class World {
     // Prevent a Cultivar skill's own innate element from overwriting an already-grafted sibling unless mutableScion
     let transfigured = false;
     if (incomingScion && (curStrain === 'untamed' || fSpec.mutableScion) && curStrain !== incomingScion) {
+      st.cultivarElementOverride = undefined;
       st.cultivarStrain = incomingScion;
       flora.color = cultivarStrainColor(incomingScion, fInst.def.color);
       transfigured = true;
@@ -85726,10 +85724,7 @@ export class World {
       if (nGrowthStat !== 1) noteSupportStat(owner, inst, 'cultivarGrowth', this.time, nTags);
 
       const rawFeed = incomingScion ? CULTIVAR_CFG.elementalNourishGrowth : CULTIVAR_CFG.verdantNourishGrowth;
-      const stepped = stepCultivarGrowth(st.cultivarGrowth ?? 0, rawFeed, growthStat);
-      st.cultivarGrowth = stepped.nextGrowth;
-      st.cultivarStage = stepped.nextStage;
-      ascended = stepped.ascended;
+      ascended = this.advanceCultivar(flora, rawFeed * growthStat);
     }
 
     if (transfigured || ascended) {
@@ -85747,25 +85742,36 @@ export class World {
     return transfigured || ready;
   }
 
-  private brushCultivarsFromProjectile(p: Projectile): void {
-    const owner = (p.caster.construct && p.caster.owner && !p.caster.owner.dead) ? p.caster.owner : p.caster;
-    const pTier = p.tier ?? 0;
-    const cultivars = this.activeCultivarsOf(owner, pTier);
-    if (!cultivars.length) return;
-    for (const flora of cultivars) {
-      if (this.projTouches(p, flora.pos.x, flora.pos.y, flora.radius + 22)) {
-        // Honour conductive element picked up mid-flight too!
-        if (p.conductElem && (flora.construct?.cultivarStrain === 'untamed' || (flora.summonInst && instanceCultivar(flora.summonInst)?.mutableScion))) {
-          const condStrain: CultivarStrain = p.conductElem === 'fire' ? 'pyre_thorn'
-            : p.conductElem === 'cold' ? 'rime_calyx'
-              : p.conductElem === 'lightning' ? 'fulgur_bough' : 'blight_pitcher';
-          if (flora.construct && flora.construct.cultivarStrain !== condStrain) {
-            flora.construct.cultivarStrain = condStrain;
-            flora.color = cultivarStrainColor(condStrain, flora.color);
-          }
+  private projectileHitFlat(p: Projectile): Partial<Record<DamageType, number>> | undefined {
+    if (!p.conductElem) return p.flat;
+    return { ...p.flat, [p.conductElem]: (p.flat?.[p.conductElem] ?? 0) + 5 + p.inst.level * 2 };
+  }
+
+  private brushCultivarsFromProjectile(p: Projectile, from: Vec2): void {
+    if (instanceCultivar(p.inst)?.kind !== 'seedshot') return;
+    const owner = p.caster.construct && p.caster.owner ? p.caster.owner : p.caster;
+    let bands: ReturnType<typeof skillDamageBands>['bands'] | undefined;
+    for (const flora of this.activeCultivarsOf(owner, p.tier ?? 0)) {
+      const st = flora.construct!;
+      if (!flora.summonInst || pointSegDist(flora.pos.x, flora.pos.y, from.x, from.y, p.pos.x, p.pos.y) > flora.radius + p.radius) continue;
+      bands ??= skillDamageBands(p.caster, p.inst, this.projectileHitFlat(p)).bands;
+      let override: DamageType | undefined;
+      let strongest = 0;
+      let strain = instanceCultivar(flora.summonInst)?.initialStrain ?? 'untamed';
+      for (const element of ['fire', 'cold', 'lightning', 'chaos'] as const) {
+        const band = bands[element];
+        const strength = band ? band.lo + band.hi : 0;
+        if (strength > strongest) {
+          strongest = strength;
+          override = element;
+          strain = resolveScionFromTags(new Set([element]))!;
         }
-        this.nourishCultivarFromSkill(owner, p.inst, flora);
       }
+      if (st.cultivarStrain === strain && st.cultivarElementOverride === override) continue;
+      st.cultivarElementOverride = override;
+      st.cultivarStrain = strain;
+      flora.color = cultivarStrainColor(strain, flora.summonInst.def.color);
+      this.presenceMoment(flora, 'pulse');
     }
   }
 
@@ -85783,60 +85789,10 @@ export class World {
     const d = instanceDelivery(inst);
     const cSpec = instanceCultivar(inst);
 
-    // 1. Spatial cast brushing for non-projectile deliveries (novas, ground, melee, cones/beams, dashes/leaps, storms):
-    if (d.type !== 'projectile') {
-      if (d.type === 'cone') {
-        const coneRange = d.range * Math.max(0.4, aoeScale);
-        const coneArcRad = Math.min(Math.PI * 2, (d.arcDeg * Math.PI / 180) * Math.max(0.25, arcScale));
-        const coneEnd = vec(castPos.x + Math.cos(castFacing) * coneRange, castPos.y + Math.sin(castFacing) * coneRange);
-        for (const flora of cultivars) {
-          const dd = dist(castPos, flora.pos);
-          const inSector = dd <= coneRange + flora.radius + 16
-            && (dd <= flora.radius + 22 || Math.abs(angleDiff(castFacing, angleTo(castPos, flora.pos))) <= coneArcRad * 0.5 + 0.14);
-          const onBeamLine = pointSegDist(flora.pos.x, flora.pos.y, castPos.x, castPos.y, coneEnd.x, coneEnd.y) <= flora.radius + 24;
-          if (inSector || onBeamLine) {
-            this.nourishCultivarFromSkill(owner, inst, flora);
-          }
-        }
-      } else if (d.type === 'melee') {
-        const reachMult = Math.max(0.4, caster.sheet.get('meleeReach', tags, extra));
-        const swingR = d.range * reachMult * Math.max(0.4, aoeScale);
-        for (const flora of cultivars) {
-          if (dist(castPos, flora.pos) <= swingR + flora.radius + 18) {
-            this.nourishCultivarFromSkill(owner, inst, flora);
-          }
-        }
-      } else if (d.type === 'nova') {
-        const novaR = d.radius * Math.max(0.4, aoeScale);
-        for (const flora of cultivars) {
-          if (dist(castPos, flora.pos) <= novaR + flora.radius + 18) {
-            this.nourishCultivarFromSkill(owner, inst, flora);
-          }
-        }
-      } else if (d.type === 'dash' || d.type === 'leap' || d.type === 'blink' || d.type === 'carom') {
-        const baseR = d.type === 'leap' ? d.radius : 64;
-        const touchR = Math.max(52, baseR * Math.max(0.4, aoeScale));
-        for (const flora of cultivars) {
-          if (pointSegDist(flora.pos.x, flora.pos.y, castPos.x, castPos.y, focalPt.x, focalPt.y) <= touchR + flora.radius + 16) {
-            this.nourishCultivarFromSkill(owner, inst, flora);
-          }
-        }
-      } else {
-        const baseR = d.type === 'ground' ? d.radius : d.type === 'storm' ? d.areaRadius : 85;
-        const touchR = Math.max(55, baseR * Math.max(0.4, aoeScale));
-        for (const flora of cultivars) {
-          if (dist(focalPt, flora.pos) <= touchR + flora.radius + 18 || dist(castPos, flora.pos) <= Math.min(touchR, 95) + flora.radius) {
-            this.nourishCultivarFromSkill(owner, inst, flora);
-          }
-        }
-      }
-    }
-
-    if (fromArmature) return;
-
-    // 2. Cambium Lash: nourishes all friendly Cultivars within lashCommandRange & triggers Synchronized Briar Snaps!
-    if (cSpec?.kind === 'lash') {
-      const cmdRange = (cSpec.lashCommandRange ?? 280) * Math.max(0.5, aoeScale);
+    // Only plants in the actual whip swing answer, including a projected swing.
+    if (cSpec?.kind === 'lash' && d.type === 'melee') {
+      const reach = (caster.radius + d.range) * caster.sheet.get('meleeReach', tags, extra);
+      const halfArc = d.arcDeg * Math.PI / 360 * Math.sqrt(aoeScale) * arcScale;
       const lGain = Math.max(0.2, owner.sheet.get('cultivarGain', tags, extra));
       if (lGain !== 1) noteSupportStat(owner, inst, 'cultivarGain', this.time, tags);
       const lScion = Math.max(0.2, owner.sheet.get('scionPotency', tags, extra));
@@ -85849,10 +85805,17 @@ export class World {
       const durScale = owner.sheet.get('effectDuration', tags, extra);
 
       for (const flora of cultivars) {
-        if (dist(castPos, flora.pos) > cmdRange) continue;
-        this.nourishCultivarFromSkill(owner, inst, flora);
+        const distance = dist(castPos, flora.pos);
+        if (distance > reach + flora.radius || !this.lineOfFire(castPos, flora.pos, tier)) continue;
+        const shape = caster.sheet.get('aoeShape', tags, extra, AOE_SHAPE[d.shape ?? 'circle']);
+        if (shape === AOE_SHAPE.square || shape === AOE_SHAPE.triangle) {
+          if (!inAoe(castPos, reach, shape, castFacing, flora.pos, flora.radius)) continue;
+        } else if (distance > flora.radius && Math.abs(angleDiff(castFacing, angleTo(castPos, flora.pos))) > halfArc) continue;
         const stage = flora.construct?.cultivarStage ?? 'radicle';
-        if (cultivarStageToCode(stage) < 2) continue; // Sapling (Stage 2) or Canopy (Stage 3) required to snap!
+        if (stage === 'radicle') {
+          this.advanceCultivar(flora, CULTIVAR_CFG.stepGrowth * owner.sheet.get('cultivarGrowth', tags, extra));
+          continue;
+        }
 
         const strain = flora.construct?.cultivarStrain ?? 'untamed';
         const fInst = flora.summonInst;
@@ -85879,7 +85842,7 @@ export class World {
         for (const foe of this.enemiesOf(owner, tier)) {
           if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
           const dd = dist(flora.pos, foe.pos);
-          if (dd > snapReach) continue;
+          if (dd > snapReach || !this.lineOfFire(flora.pos, foe.pos, tier)) continue;
           const pollinated = foe.statuses.some(s => s.id === 'spore_pollinated' && s.stacks > 0);
           const score = pollinated ? dd * 0.5 : dd;
           if (score < bestScore) { bestScore = score; bestFoe = foe; }
@@ -85893,9 +85856,9 @@ export class World {
         this.presenceMoment(flora, 'pulse');
         this.flashes.push(mechanicLink('cultivarSnapLink', flora, bestFoe, cosmeticColor ?? cultivarStrainColor(strain, flora.color)));
         const lifeBefore = bestFoe.life;
-        this.resolveHit(owner, inst, bestFoe, snapMult, 0, snapFlat, undefined, undefined, undefined, undefined, tier);
+        this.resolveHit(owner, inst, bestFoe, snapMult, 0, snapFlat, false, false, instanceEffects(inst).filter(e => e.type !== 'status' || e.status !== 'spore_pollinated'), flora.pos, tier, false, this.graftedCultivarElement(flora, strain));
         const dealtRef = Math.max(8, lifeBefore - bestFoe.life);
-        this.applyCultivarScionRiders(owner, inst, flora.pos, bestFoe, strain, dealtRef, durScale, tier, true);
+        if (inst.def.ultimate) this.applyCultivarScionRiders(owner, inst, flora.pos, bestFoe, strain, dealtRef, durScale, tier, true);
       }
     }
 
@@ -85904,7 +85867,7 @@ export class World {
       caster.sheet.get('verdantGraft', tags, extra),
       owner !== caster ? owner.sheet.get('verdantGraft', tags, extra) : 0,
     ));
-    if ((vMask & 2) !== 0 && !isSubCast) {
+    if ((vMask & 2) !== 0 && !isSubCast && !fromArmature) {
       noteSupportStat(owner, inst, 'verdantGraft', this.time, tags);
       let nearest: Actor | null = null;
       let bestD: number = CULTIVAR_CFG.foliarFeedRange;
@@ -85949,6 +85912,7 @@ export class World {
       if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
       if (dist(at, foe.pos) - foe.radius > podRadius) continue;
       const lifeBefore = foe.life;
+      foe.applyStatus('spore_pollinated', 0, durScale, owner.name, { casterId: owner.id });
       this.resolveHit(owner, inst, foe, podMult, 2, podFlat, undefined, undefined, undefined, undefined, tier);
       const dealtRef = Math.max(6, lifeBefore - foe.life);
       this.applyCultivarScionRiders(owner, inst, at, foe, podStrain, dealtRef, durScale, tier, false);
@@ -86038,7 +86002,7 @@ export class World {
     caster: Actor, inst: SkillInstance, d: ConstructDelivery, spec: CultivarSpec,
     aim: Vec2, useMult: number, aoeScale: number, tier: number, cosmeticColor: string | undefined,
     flatBonus?: Partial<Record<DamageType, number>>,
-    originPos: Vec2 = caster.pos, originFacing: number = caster.facing,
+    originPos: Vec2 = caster.pos, originFacing: number = caster.facing, inheritedElement?: DamageType,
   ): Vec2 {
     const owner = (caster.construct && caster.owner && !caster.owner.dead) ? caster.owner : caster;
     const tags = skillContextTags(inst, grantedTags(inst));
@@ -86130,89 +86094,29 @@ export class World {
       spawned.construct.cultivarGrowth = initGrowth;
       spawned.construct.cultivarStage = initStage;
       spawned.construct.cultivarStrain = initStrain;
+      spawned.construct.cultivarElementOverride = inheritedElement;
+      spawned.construct.cultivarStageSeconds = rand(CULTIVAR_CFG.minStageSeconds, CULTIVAR_CFG.maxStageSeconds);
+      spawned.construct.cultivarHarvestAt = undefined;
+      spawned.construct.cultivarRipenRate = undefined;
+      spawned.construct.cultivarContactAt = undefined;
+      spawned.construct.cultivarWalkers = new Set();
+      spawned.construct.cultivarStepReadyAt = this.time;
+      this.setCultivarAppearance(spawned, spec, initStage);
+      this.deviceContacts.watch(spawned);
+      for (const actor of this.actors) {
+        if (this.canTendCultivar(actor, spawned, owner) && dist(actor.pos, spawned.pos) <= actor.radius + spawned.radius)
+          spawned.construct.cultivarWalkers.add(actor.id);
+      }
       spawned.construct.cultivarNourishReadyAt = this.time + 0.15;
       spawned.construct.constructUseMult = useMult;
       spawned.construct.constructFlatBonus = flatBonus;
       if (reused) {
         this.tethers = this.tethers.filter(t => t.a !== reused && t.b !== reused);
         this.attachObjectTethers(spawned, inst, owner);
+        this.constructArrivalBurst(spawned, owner, inst);
       }
-      if (spec.kind === 'espalier') this.syncEspalierVines(spawned, owner, inst, spec);
+      if (spec.kind === 'espalier') this.syncEspalierVines(spawned, owner, inst);
 
-      const culGain = Math.max(0.2, owner.sheet.get('cultivarGain', tags, extra));
-      if (culGain !== 1) noteSupportStat(owner, inst, 'cultivarGain', this.time, tags);
-      const scionPot = Math.max(0.2, owner.sheet.get('scionPotency', tags, extra));
-      if (scionPot !== 1) noteSupportStat(owner, inst, 'scionPotency', this.time, tags);
-      const canopyRad = Math.max(0.35, owner.sheet.get('canopyRadius', tags, extra));
-      if (canopyRad !== 1) noteSupportStat(owner, inst, 'canopyRadius', this.time, tags);
-
-      const stageScionMult = cultivarStageAndScionMult(initStage, initStrain, scionPot);
-      const arrRadius = (spec.canopyBaseRadius ?? 138) * 0.72 * cultivarRadiusMult(initStage, canopyRad) * Math.max(0.25, aoeScale);
-      const arrMult = useMult * culGain * stageScionMult;
-      const arrFlat = this.cultivarScionFlat(inst, initStrain, scionPot, flatBonus);
-      const shape = owner.sheet.get('aoeShape', tags, extra);
-
-      this.flashes.push({
-        fx: mechanicBurst(this.cultivarBurstVoice(initStrain)),
-        recoveryCueTier: tier,
-        pos: vec(spawned.pos.x, spawned.pos.y), radius: arrRadius,
-        color: spawned.color, life: 0.28, maxLife: 0.28, shape, facing: ang,
-      });
-      for (const foe of this.enemiesOf(owner, tier)) {
-        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-        const nb = inAoeBody(spawned.pos, arrRadius, shape, ang, foe, undefined,
-          (bp) => this.lineOfFire(spawned!.pos, bp, tier));
-        if (!nb) continue;
-        noteBodyHit(foe, nb.seg);
-        const lifeBefore = foe.life;
-        this.resolveHit(owner, inst, foe, arrMult, 0, arrFlat, undefined, undefined, undefined, undefined, tier);
-        const dealtRef = Math.max(8, lifeBefore - foe.life);
-        this.applyCultivarScionRiders(owner, inst, spawned.pos, foe, initStrain, dealtRef, durScale, tier, false);
-      }
-      if (spec.kind === 'censer' && (spec.mendAmount ?? 0) > 0) {
-        this.pulseCultivarSanctuaryMend(owner, inst, spawned.pos, arrRadius * 1.15, spec.mendAmount ?? 14, initStage, culGain, tier);
-      }
-      if (reused) {
-        const vgBurst = spawned.construct.fx?.burst;
-        if (vgBurst) {
-          const vgRad = vgBurst.radius * Math.max(0.25, aoeScale);
-          for (const foe of this.enemiesOf(spawned, tier)) {
-            if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-            if (dist(spawned.pos, foe.pos) - foe.radius > vgRad) continue;
-            this.resolveHit(spawned, inst, foe, vgBurst.damageScale ?? 0.5, 1, undefined, undefined, undefined, undefined, undefined, tier);
-          }
-          this.flashes.push({
-            fx: mechanicBurst('summonImpact'), recoveryCueTier: tier,
-            pos: vec(spawned.pos.x, spawned.pos.y), radius: vgRad,
-            color: spawned.color, life: 0.25, maxLife: 0.25,
-          });
-        }
-      }
-      this.spawnAftershocks(owner, inst, spawned.pos, arrRadius, shape, undefined, tier);
-      this.strikeSurfaces(owner, spawned.pos, arrRadius, undefined, undefined, tier);
-      this.armPillarPulseZone(owner, inst, spawned.pos, arrRadius, shape, ang, arrMult, tier, spawned.color);
-      this.eachPillarCascadePoint(owner, inst, spawned.pos, arrRadius * 1.25, 'axis', ang, tier, (clamped, stepMult) => {
-        const cascMult = arrMult * stepMult;
-        this.flashes.push({
-          fx: mechanicBurst(this.cultivarBurstVoice(initStrain)),
-          recoveryCueTier: tier,
-          pos: vec(clamped.x, clamped.y), radius: arrRadius,
-          color: spawned!.color, life: 0.24, maxLife: 0.24, shape, facing: ang,
-        });
-        for (const foe of this.enemiesOf(owner, tier)) {
-          if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-          const nb = inAoeBody(clamped, arrRadius, shape, ang, foe, undefined,
-            (bp) => this.lineOfFire(clamped, bp, tier));
-          if (!nb) continue;
-          noteBodyHit(foe, nb.seg);
-          const lifeBefore = foe.life;
-          this.resolveHit(owner, inst, foe, cascMult, 0, arrFlat, undefined, undefined, undefined, undefined, tier);
-          const dealtRef = Math.max(8, lifeBefore - foe.life);
-          this.applyCultivarScionRiders(owner, inst, clamped, foe, initStrain, dealtRef, durScale, tier, false);
-        }
-        this.spawnAftershocks(owner, inst, clamped, arrRadius, shape, undefined, tier);
-        this.armPillarPulseZone(owner, inst, clamped, arrRadius, shape, ang, cascMult, tier, spawned!.color);
-      });
       return vec(spawned.pos.x, spawned.pos.y);
     }
     return dest;
@@ -86220,7 +86124,7 @@ export class World {
 
   private pulseCultivarSanctuaryMend(
     owner: Actor, inst: SkillInstance, pos: Vec2, radius: number,
-    baseMend: number, stage: CultivarStage, culGain: number, tier: number,
+    baseMend: number, stage: CultivarStage, culGain: number, tier: number, ward = 6,
   ): void {
     const tags = skillContextTags(inst, grantedTags(inst));
     const extra = instanceMods(inst);
@@ -86228,7 +86132,7 @@ export class World {
     const ownerWardGain = Math.max(0.2, owner.sheet.get('wardGain'));
     const stageMult = CULTIVAR_CFG.stageDamageMult[stage];
     const mendTotal = baseMend * healPow * culGain * stageMult;
-    const baseWard = Math.max(2, 6 * stageMult);
+    const baseWard = ward * stageMult;
     for (const ally of this.actors) {
       if (ally.dead || ally.construct || ally.untargetable || ally.team !== owner.team || ally.tier !== tier) continue;
       if (dist(pos, ally.pos) - ally.radius > radius) continue;
@@ -86239,8 +86143,39 @@ export class World {
     }
   }
 
+  private setCultivarAppearance(flora: Actor, spec: CultivarSpec, stage: CultivarStage): void {
+    const delivery = flora.summonInst && instanceDelivery(flora.summonInst);
+    if (delivery?.type !== 'construct' || !delivery.look) return;
+    if (!['device_rootstock_bulb', 'device_espalier_briar', 'device_nectar_censer'].includes(delivery.look)) return;
+    flora.look = stage === 'radicle' ? delivery.look : delivery.look + '_' + stage;
+    const rank = cultivarStageToCode(stage);
+    flora.radius = spec.kind === 'espalier' ? 11 + 4 * rank : 9 + 2 * rank;
+  }
+
+  private canTendCultivar(actor: Actor, flora: Actor, owner: Actor): boolean {
+    if (actor.dead || actor.downed || actor.construct || actor.flying || actor.leap || this.levitating(actor) || !sameStory(actor, flora)) return false;
+    if (actor.team === owner.team) return this.seats.some(seat => seat.actor === actor);
+    return this.isEnemyOf(owner, actor, flora.tier) && actor.statuses.some(s => s.id === 'cultivar_seeded');
+  }
+
+  private advanceCultivar(flora: Actor, amount: number, tended = true): boolean {
+    const st = flora.construct;
+    const spec = flora.summonInst && instanceCultivar(flora.summonInst);
+    if (!st || !spec || !flora.owner || amount <= 0) return false;
+    if (st.cultivarStage === 'canopy' && !tended) return false;
+    const step = stepCultivarGrowth(st.cultivarGrowth ?? 0, amount);
+    const flush = step.nextGrowth >= CULTIVAR_CFG.maxGrowth;
+    st.cultivarGrowth = flush ? CULTIVAR_CFG.canopyThreshold : step.nextGrowth;
+    st.cultivarStage = step.nextStage;
+    if (!step.ascended && !flush) return false;
+    this.setCultivarAppearance(flora, spec, step.nextStage);
+    this.presenceMoment(flora, 'pulse');
+    if (spec.kind === 'bulb') this.pulseCultivar(flora, spec, true);
+    return true;
+  }
+
   /** Maintain living razor-vine tethers between Espalier Briar stocks and sibling Cultivars! */
-  private syncEspalierVines(flora: Actor, owner: Actor, inst: SkillInstance, _spec: CultivarSpec): void {
+  private syncEspalierVines(flora: Actor, owner: Actor, inst: SkillInstance): void {
     const tags = skillContextTags(inst, grantedTags(inst));
     const extra = instanceMods(inst);
     const canopyRad = Math.max(0.35, owner.sheet.get('canopyRadius', tags, extra));
@@ -86248,19 +86183,29 @@ export class World {
     const tetherWid = Math.max(0.5, owner.sheet.get('tetherWidth', tags, extra));
     if (tetherWid > 1) noteSupportStat(owner, inst, 'tetherWidth', this.time, tags);
     const maxSpan = CULTIVAR_CFG.espalierVineSpan * canopyRad * aoeScale;
-    const width = 11 * aoeScale * tetherWid;
+    const width = 5 * aoeScale * tetherWid;
     const vineKey = inst.def.id + ':espalier';
 
-    const siblings = this.activeCultivarsOf(owner, flora.tier);
+    const limit = cultivarStageToCode(flora.construct!.cultivarStage!);
+    const siblings = this.activeCultivarsOf(owner, flora.tier)
+      .filter(sib => sib !== flora && dist(flora.pos, sib.pos) <= maxSpan && this.lineOfFire(flora.pos, sib.pos, flora.tier))
+      .sort((a, b) => dist(flora.pos, a.pos) - dist(flora.pos, b.pos) || a.id - b.id);
+    const attached = this.tethers.filter(t => t.skillId === vineKey && (t.a === flora || t.b === flora));
+    for (const tether of attached) {
+      const peer = tether.a === flora ? tether.b : tether.a;
+      if (!peer || !siblings.includes(peer)) this.tethers.splice(this.tethers.indexOf(tether), 1);
+    }
+    let used = this.tethers.filter(t => t.visual === 'espalier_briar' && (t.a === flora || t.b === flora)).length;
     for (const sib of siblings) {
-      if (sib === flora || sib.dead) continue;
-      const inSpan = dist(flora.pos, sib.pos) <= maxSpan;
-      const existingIdx = this.tethers.findIndex(t =>
-        t.skillId === vineKey
+      const existingIdx = this.tethers.findIndex(t => t.visual === 'espalier_briar'
         && ((t.a === flora && t.b === sib) || (t.a === sib && t.b === flora)));
-      if (!inSpan) {
-        if (existingIdx >= 0) this.tethers.splice(existingIdx, 1);
-        continue;
+      if (existingIdx < 0) {
+        if (used >= limit) break;
+        if (sib.summonInst && instanceCultivar(sib.summonInst)?.kind === 'espalier') {
+          const peerLinks = this.tethers.filter(t => t.visual === 'espalier_briar' && (t.a === sib || t.b === sib));
+          if (peerLinks.length >= cultivarStageToCode(sib.construct!.cultivarStage!)) continue;
+        }
+        used++;
       }
       if (existingIdx >= 0) {
         const ex = this.tethers[existingIdx];
@@ -86296,26 +86241,68 @@ export class World {
     const growthStat = Math.max(0.25, owner.sheet.get('cultivarGrowth', tags, extra));
     if (growthStat !== 1) noteSupportStat(owner, inst, 'cultivarGrowth', this.time, tags);
 
-    // 1. Advance continuous botanical maturation (radicle -> sapling -> canopy):
-    if ((st.cultivarGrowth ?? 0) < CULTIVAR_CFG.maxGrowth) {
-      const stepped = stepCultivarGrowth(st.cultivarGrowth ?? 0, dt * CULTIVAR_CFG.passiveGrowthPerSec, growthStat);
-      st.cultivarGrowth = stepped.nextGrowth;
-      st.cultivarStage = stepped.nextStage;
-      if (stepped.ascended) {
-        const strain = st.cultivarStrain ?? 'untamed';
-        this.presenceMoment(flora, 'pulse');
-        this.flashes.push({
-          fx: mechanicBurst(this.cultivarBurstVoice(strain)),
-          recoveryCueTier: flora.tier,
-          pos: vec(flora.pos.x, flora.pos.y), radius: flora.radius + 28,
-          color: cultivarStrainColor(strain, flora.color),
-          life: 0.25, maxLife: 0.25,
-        });
-      }
+    if (st.cultivarHarvestAt !== undefined && this.time >= st.cultivarHarvestAt) {
+      this.kill(flora, true);
+      return;
     }
-
+    const naturalRate = growthStat / (st.cultivarStageSeconds ?? CULTIVAR_CFG.meanStageSeconds);
+    this.advanceCultivar(flora, dt * Math.max(naturalRate, st.cultivarRipenRate ?? 0), false);
+    const walkers = st.cultivarWalkers ??= new Set();
+    let entered = false;
+    for (const body of this.actors) {
+      if (!this.canTendCultivar(body, flora, owner)) {
+        walkers.delete(body.id);
+        continue;
+      }
+      const inside = dist(body.pos, flora.pos) <= body.radius + flora.radius;
+      if (!walkers.has(body.id) && (inside || this.deviceContacts.crosses(flora, body, flora.radius))) entered = true;
+      if (inside) walkers.add(body.id);
+      else walkers.delete(body.id);
+    }
+    if (entered && this.time >= (st.cultivarStepReadyAt ?? 0)) {
+      st.cultivarStepReadyAt = this.time + CULTIVAR_CFG.stepRearmSeconds;
+      this.advanceCultivar(flora, CULTIVAR_CFG.stepGrowth * growthStat);
+      this.presenceMoment(flora, 'pulse');
+    }
     const rateStat = Math.max(0.4, owner.sheet.get('constructCastRate', tags, extra));
-    if (rateStat > 1) noteSupportStat(owner, inst, 'constructCastRate', this.time, tags);
+    if (spec.kind === 'espalier') {
+      this.syncEspalierVines(flora, owner, inst);
+      const links = this.tethers.filter(t => t.a === flora && t.visual === 'espalier_briar' && t.b && !t.b.dead);
+      const ready = st.cultivarContactAt ??= new Map();
+      const strain = st.cultivarStrain ?? 'untamed';
+      for (const foe of this.enemiesOf(owner, flora.tier)) {
+        if (foe.invulnerable || this.time < (ready.get(foe.id) ?? 0)
+          || !deviceContactEligible(flora, foe, foe.flying || !!foe.leap || this.levitating(foe))) continue;
+        const body = nearestBody(foe, flora.pos);
+        const touches = dist(flora.pos, body.pos) <= flora.radius + body.r || this.deviceContacts.crosses(flora, foe, flora.radius) || links.some(t =>
+          pointSegDist(body.pos.x, body.pos.y, flora.pos.x, flora.pos.y, t.b!.pos.x, t.b!.pos.y) <= body.r + t.width
+          || this.deviceContacts.crosses(flora, foe, t.width, t.b!));
+        if (!touches || !this.lineOfFire(flora.pos, body.pos, flora.tier)) continue;
+        ready.set(foe.id, this.time + 0.8 / rateStat);
+        noteBodyHit(foe, body.seg);
+        const power = (st.constructUseMult ?? 1) * (spec.vineScale ?? 0.5) * owner.sheet.get('tetherDamage', tags, extra)
+          * owner.sheet.get('cultivarGain', tags, extra) * cultivarStageAndScionMult(st.cultivarStage!, strain, owner.sheet.get('scionPotency', tags, extra));
+        this.resolveHit(owner, inst, foe, power, 0, st.constructFlatBonus, false, false, undefined, flora.pos, flora.tier,
+          false, this.graftedCultivarElement(flora, strain));
+      }
+      return;
+    }
+    const stage = st.cultivarStage;
+    if (stage === 'radicle' || (spec.kind === 'bulb' && stage !== 'canopy')) {
+      st.cultivarPulseAt = undefined;
+      return;
+    }
+    const interval = (spec.pulseInterval ?? 2.5) / rateStat;
+    st.cultivarPulseAt ??= this.time + interval;
+    if (this.time >= st.cultivarPulseAt) {
+      st.cultivarPulseAt = this.time + interval;
+      this.pulseCultivar(flora, spec, false);
+    }
+  }
+
+  private pulseCultivar(flora: Actor, spec: CultivarSpec, growthBurst: boolean): void {
+    const owner = flora.owner!, inst = flora.summonInst!, st = flora.construct!;
+    const tags = skillContextTags(inst, grantedTags(inst)), extra = instanceMods(inst);
     const aoeScale = Math.max(0.25, owner.sheet.get('aoeRadius', tags, extra));
     const culGain = Math.max(0.2, owner.sheet.get('cultivarGain', tags, extra));
     if (culGain !== 1) noteSupportStat(owner, inst, 'cultivarGain', this.time, tags);
@@ -86331,49 +86318,10 @@ export class World {
     const cFlat = this.cultivarScionFlat(inst, strain, scionPot, st.constructFlatBonus);
     const durScale = owner.sheet.get('effectDuration', tags, extra);
 
-    // 2. Espalier Briar razor-vine network sync & line-shear ticks:
-    if (spec.kind === 'espalier') {
-      this.syncEspalierVines(flora, owner, inst, spec);
-      const vineInt = Math.max(0.22, 0.65 / rateStat);
-      st.cultivarVineAt ??= this.time + vineInt;
-      if (this.time >= st.cultivarVineAt) {
-        st.cultivarVineAt = this.time + vineInt;
-        const tetherDmg = Math.max(0, owner.sheet.get('tetherDamage', tags, extra));
-        if (tetherDmg > 1) noteSupportStat(owner, inst, 'tetherDamage', this.time, tags);
-        const tetherWid = Math.max(0.5, owner.sheet.get('tetherWidth', tags, extra));
-        if (tetherWid > 1) noteSupportStat(owner, inst, 'tetherWidth', this.time, tags);
-        const maxSpan = CULTIVAR_CFG.espalierVineSpan * canopyRad * Math.max(0.4, aoeScale);
-        const vineWidth = 11 * Math.max(0.4, aoeScale) * tetherWid;
-        const vineMult = (spec.vineScale ?? 0.68) * 0.45 * tetherDmg * stageScionMult * culGain * cUseMult;
-        const phase = this.skillOcclusion(owner, inst) === 'free';
-        if (vineMult > 0) {
-          for (const sib of this.activeCultivarsOf(owner, flora.tier)) {
-            if (sib === flora || sib.dead || sib.id < flora.id) continue;
-            if (dist(flora.pos, sib.pos) > maxSpan) continue;
-            for (const foe of this.enemiesOf(owner, flora.tier)) {
-              if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-              const nb = nearestBody(foe, flora.pos);
-              if (pointSegDist(nb.pos.x, nb.pos.y, flora.pos.x, flora.pos.y, sib.pos.x, sib.pos.y) > vineWidth + nb.r) continue;
-              if (!phase && !this.lineOfFire(flora.pos, nb.pos, flora.tier) && !this.lineOfFire(sib.pos, nb.pos, flora.tier)) continue;
-              noteBodyHit(foe, nb.seg);
-              const lifeBefore = foe.life;
-              this.resolveHit(owner, inst, foe, vineMult, 0, cFlat, undefined, undefined, undefined, undefined, flora.tier);
-              const dealtRef = Math.max(6, lifeBefore - foe.life);
-              this.applyCultivarScionRiders(owner, inst, flora.pos, foe, strain, dealtRef, durScale, flora.tier, false);
-            }
-          }
-        }
-      }
-    }
-
-    // 3. Autonomous Canopy / Calyx / Bulb pulses:
-    const pInterval = Math.max(0.25, (spec.pulseInterval ?? 1.1) / rateStat);
-    st.cultivarPulseAt ??= this.time + pInterval;
-    if (this.time < st.cultivarPulseAt) return;
-    st.cultivarPulseAt = this.time + pInterval;
-
-    const pulseRadius = (spec.canopyBaseRadius ?? 136) * cultivarRadiusMult(stage, canopyRad) * aoeScale;
-    const pulseMult = (spec.pulseScale ?? 0.58) * stageScionMult * culGain * cUseMult;
+    const resting = spec.kind === 'bulb' && !growthBurst;
+    const pulseRadius = (spec.canopyBaseRadius ?? 56) * cultivarRadiusMult(stage, canopyRad) * aoeScale
+      * (resting ? CULTIVAR_CFG.rootstockRestRadius : 1);
+    const pulseMult = (spec.pulseScale ?? 0.58) * stageScionMult * culGain * cUseMult * (resting ? CULTIVAR_CFG.rootstockRestScale : 1);
     const shape = owner.sheet.get('aoeShape', tags, extra);
     const phase = this.skillOcclusion(owner, inst) === 'free';
 
@@ -86393,13 +86341,29 @@ export class World {
       if (!nb) continue;
       noteBodyHit(foe, nb.seg);
       const lifeBefore = foe.life;
-      this.resolveHit(owner, inst, foe, pulseMult, 0, cFlat, undefined, undefined, undefined, undefined, flora.tier);
+      this.resolveHit(owner, inst, foe, pulseMult, 0, cFlat, false, false, undefined, flora.pos, flora.tier, false, this.graftedCultivarElement(flora, strain));
       const dealtRef = Math.max(8, lifeBefore - foe.life);
-      this.applyCultivarScionRiders(owner, inst, flora.pos, foe, strain, dealtRef, durScale, flora.tier, true);
+      if (inst.def.ultimate) this.applyCultivarScionRiders(owner, inst, flora.pos, foe, strain, dealtRef, durScale, flora.tier, true);
     }
 
-    if (spec.kind === 'censer' && (spec.mendAmount ?? 0) > 0) {
-      this.pulseCultivarSanctuaryMend(owner, inst, flora.pos, pulseRadius * 1.08, spec.mendAmount ?? 14, stage, culGain, flora.tier);
+    if (growthBurst) {
+      this.spawnAftershocks(owner, inst, flora.pos, pulseRadius, shape, undefined, flora.tier);
+      this.armPillarPulseZone(owner, inst, flora.pos, pulseRadius, shape, flora.facing, pulseMult, flora.tier, flora.color);
+      this.eachPillarCascadePoint(owner, inst, flora.pos, pulseRadius, 'axis', flora.facing, flora.tier, (pos, scale) => {
+        this.flashes.push({ fx: mechanicBurst(this.cultivarBurstVoice(strain)), recoveryCueTier: flora.tier,
+          pos, radius: pulseRadius, shape, facing: flora.facing, color: flora.color, life: 0.25, maxLife: 0.25 });
+        for (const foe of this.enemiesOf(owner, flora.tier)) {
+          if (foe.dead || foe.invulnerable) continue;
+          const body = inAoeBody(pos, pulseRadius, shape, flora.facing, foe, undefined, p => phase || this.lineOfFire(pos, p, flora.tier));
+          if (!body) continue;
+          noteBodyHit(foe, body.seg);
+          this.resolveHit(owner, inst, foe, pulseMult * scale, 1, cFlat, false, false, undefined, pos, flora.tier,
+            false, this.graftedCultivarElement(flora, strain));
+        }
+      });
+    }
+    if (spec.kind === 'censer') {
+      this.pulseCultivarSanctuaryMend(owner, inst, flora.pos, pulseRadius, spec.mendAmount ?? 0, stage, culGain, flora.tier, spec.wardAmount);
     }
   }
 
@@ -86455,7 +86419,7 @@ export class World {
 
     const resolveBurstAt = (
       pt: Vec2, stepScale: number, strain: CultivarStrain, burstRadius: number,
-      effGain = culGain, effScion = scionPot,
+      effGain = culGain, effScion = scionPot, element?: DamageType,
     ) => {
       const totalMult = useMult * fx.damageScale * effGain * pollenBonusMult * stepScale;
       const hitFlat = this.cultivarScionFlat(inst, strain, effScion, flatBonus);
@@ -86466,9 +86430,9 @@ export class World {
         if (!nb) continue;
         noteBodyHit(foe, nb.seg);
         const lifeBefore = foe.life;
-        this.resolveHit(owner, inst, foe, totalMult, 0, hitFlat, undefined, undefined, undefined, undefined, tier);
+        this.resolveHit(owner, inst, foe, totalMult, 0, hitFlat, false, false, undefined, pt, tier, false, element);
         const dealtRef = Math.max(10, lifeBefore - foe.life);
-        if (!foe.dead && fx.mode !== 'consume_pollination') {
+        if (inst.def.ultimate && !foe.dead && fx.mode !== 'consume_pollination') {
           this.applyCultivarScionRiders(owner, inst, pt, foe, strain, dealtRef, durScale, tier, false);
         }
       }
@@ -86519,9 +86483,15 @@ export class World {
       const fRadius = fx.burstRadius * effCanopy * Math.max(0.35, aoeScale) * CULTIVAR_CFG.stageRadiusMult[prevStage];
 
       this.flashes.push(mechanicLink('cultivarFoliarLink', caster, flora, cultivarStrainColor(strain, col)));
-      resolveBurstAt(flora.pos, stageScionMult, strain, fRadius, effGain, effScion);
+      resolveBurstAt(flora.pos, stageScionMult, strain, fRadius, effGain, effScion, this.graftedCultivarElement(flora, strain));
 
-      if (fx.mode === 'reseed' && prevStage === 'canopy') {
+      if (fx.ripen) {
+        const duration = Math.max(0.1, CULTIVAR_CFG.overbloomBuffDuration * durScale);
+        flora.construct.cultivarHarvestAt ??= this.time + duration;
+        const remaining = Math.max(0.01, flora.construct.cultivarHarvestAt - this.time);
+        flora.construct.cultivarRipenRate = Math.max(0, (2 - (flora.construct.cultivarGrowth ?? 0)) / (remaining * 0.85));
+        flora.lifespan = Math.max(flora.lifespan, remaining + 0.1);
+      } else if (fx.mode === 'reseed' && prevStage === 'canopy') {
         // Coppice Regrowth: shatter the Canopy specimen for an extra seed-burst & immediately replant a Stage 2 Sapling!
         const parentInst = flora.summonInst;
         const parentPos = vec(flora.pos.x, flora.pos.y);
@@ -86536,19 +86506,22 @@ export class World {
           const pDeliv = instanceDelivery(parentInst);
           const pSpec = instanceCultivar(parentInst);
           if (pDeliv.type === 'construct' && pSpec) {
-            const replanted = this.deployCultivarFlora(
+            this.deployCultivarFlora(
               owner, parentInst, pDeliv,
               { ...pSpec, initialStrain: strain, initialGrowth: CULTIVAR_CFG.saplingThreshold },
               parentPos, parentUseMult, aoeScale, tier, cultivarStrainColor(strain, parentInst.def.color),
-              parentFlat, parentPos, parentFacing,
+              parentFlat, parentPos, parentFacing, flora.construct.cultivarElementOverride,
             );
-            void replanted;
           }
         }
       } else {
         // Ascend standing Cultivar immediately to full Stage 3 Canopy!
         flora.construct.cultivarGrowth = Math.max(flora.construct.cultivarGrowth ?? 0, CULTIVAR_CFG.canopyThreshold);
         flora.construct.cultivarStage = 'canopy';
+        if (flora.summonInst) {
+          const spec = instanceCultivar(flora.summonInst);
+          if (spec) this.setCultivarAppearance(flora, spec, 'canopy');
+        }
         this.presenceMoment(flora, 'pulse');
       }
     }
@@ -86565,10 +86538,7 @@ export class World {
       id: 'verdant_canopy',
       duration: CULTIVAR_CFG.overbloomBuffDuration,
       mods: [
-        mod('castSpeed', 'increased', 0.15),
-        mod('attackSpeed', 'increased', 0.15),
-        mod('moveSpeed', 'increased', 0.12),
-        mod('cultivarGrowth', 'increased', 0.25),
+        mod('cultivarGrowth', 'increased', 1.5),
       ],
     }, inst), durScale, 0, [...tags]);
 

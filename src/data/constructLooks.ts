@@ -9,6 +9,10 @@ const body = (parts: PartSpec[], shadowScale = .8, live?: PartSpec[]): LookDef =
 const plinth = () => part('devicePlinth', { scale: .8 });
 const gem = (scale = .55) => part('gem', { scale });
 const ribs = (n: number) => part('stakeRow', { role: 'bone', params: { n, span: 1.8 } });
+const fronds = (count: number, scale: number) => Array.from({ length: count }, (_, i) =>
+  part('rootstockFrond', { rot: i * Math.PI * 2 / count, scale }));
+const cane = (rot: number, scale = 1) => part('espalierCane', { rot, scale });
+const flower = (x: number, y: number, scale: number, rot = 0) => part('dewBellFlower', { x, y, scale, rot });
 const egg = (x: number, y: number, scale: number) => part('egg', { x, y, scale });
 
 /** Native construct compositions. Deliveries select these through their normal
@@ -265,24 +269,9 @@ export const CONSTRUCT_BODY_LOOKS: Record<string, LookDef> = {
     part('orb', { x: .12, scale: .62 }),
     part('deviceHourglass', { scale: .48 }),
   ], .74),
-  device_rootstock_bulb: body([
-    part('nestTwigs', { scale: .84, params: { n: 8 } }),
-    egg(0, 0, .64),
-    part('petalRuff', { x: .12, scale: .62 }),
-    part('laurelCrown', { x: .24, scale: .56 }),
-  ], .7),
-  device_espalier_briar: body([
-    part('totemPost', { scale: .78, role: 'wood', params: { rings: 3 } }),
-    part('deviceArch', { scale: .86 }),
-    part('barbs', { x: .14, scale: .88 }),
-    part('petalRuff', { x: -.16, scale: .46 }),
-  ], .74),
-  device_nectar_censer: body([
-    plinth(),
-    part('deviceArch', { scale: .96, rot: Math.PI }),
-    part('bell', { scale: .94, params: { swing: 0 } }),
-    part('petalRuff', { x: .22, scale: .58 }),
-  ], .76),
+  device_rootstock_bulb: body([part('rootstockBud')], .46),
+  device_espalier_briar: body([cane(.62), part('briarHip', { scale: .88 })], .7),
+  device_nectar_censer: body([flower(0, 0, 1.18)], .48),
   device_grand_guignol_catenary: body([
     plinth(),
     part('deviceFork', { scale: .96 }),
@@ -319,5 +308,28 @@ export const CONSTRUCT_BODY_LOOKS: Record<string, LookDef> = {
     part('deviceArch', { scale: .94 }),
     part('bell', { scale: .92, params: { swing: 0 } }),
     part('boltCrest', { x: .24, scale: .58 }),
+  ], .78),
+};
+
+/** Mature forms use the same palette and ownership mark as their planted body. */
+export const CULTIVAR_STAGE_LOOKS: Record<string, LookDef> = {
+  device_rootstock_bulb_sapling: body([
+    ...fronds(3, .97), part('rootstockBud', { scale: .8 }),
+  ], .65),
+  device_rootstock_bulb_canopy: body([
+    ...fronds(7, 1.2), part('rootstockBud', { scale: .74 }),
+  ], .85),
+  device_espalier_briar_sapling: body([
+    cane(.75, 1.12), cane(-.75, 1.12), part('briarHip'),
+  ], .82),
+  device_espalier_briar_canopy: body([
+    cane(.35, 1.26), cane(-.65, 1.24), cane(1.42, 1.22), part('briarHip', { scale: 1.08 }),
+  ], .96),
+  device_nectar_censer_sapling: body([
+    part('laurelCrown', { scale: .72 }), flower(.28, -.42, .98, -.35), flower(-.12, .45, 1.05, .32),
+  ], .67),
+  device_nectar_censer_canopy: body([
+    part('petalRuff', { scale: .83 }), flower(.3, -.66, 1.05, -.58),
+    flower(.3, .66, 1.05, .58), flower(-.45, 0, 1.18),
   ], .78),
 };

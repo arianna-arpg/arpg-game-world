@@ -1,7 +1,7 @@
 import type { Actor, ConstructState } from './actor';
 import type { SkillInstance } from './skills';
 import type { Vec2 } from '../core/math';
-import { pointSegDist } from '../core/math';
+import { pointSegDist, segSegDist } from '../core/math';
 
 /** Shared by skill constructs and authored monster devices. No actor/skill IDs. */
 export interface DeviceTriggerSpec {
@@ -59,11 +59,13 @@ export class DeviceContacts {
     if (!path) this.paths.set(actor, path = []);
     path.push({ from: { ...from }, to: { ...to }, tier, airborne, sequence: this.nextSegment++ });
   }
-  crosses(device: Actor, prey: Actor): boolean {
-    const radius = Math.max(0, device.construct?.range ?? 0) + prey.radius;
-    return this.paths.get(prey)?.some(s => s.sequence >= (this.placedAfter.get(device) ?? 0) && s.tier === device.tier
+  crosses(device: Actor, prey: Actor, reach = device.construct?.range ?? 0, linkEnd?: Actor): boolean {
+    const radius = Math.max(0, reach) + prey.radius;
+    const placed = Math.max(this.placedAfter.get(device) ?? 0, linkEnd ? this.placedAfter.get(linkEnd) ?? 0 : 0);
+    return this.paths.get(prey)?.some(s => s.sequence >= placed && s.tier === device.tier
       && (!(device.construct?.deviceTrigger?.groundOnly ?? true) || !s.airborne)
-      && pointSegDist(device.pos.x, device.pos.y, s.from.x, s.from.y, s.to.x, s.to.y) <= radius) ?? false;
+      && (linkEnd ? segSegDist(s.from.x, s.from.y, s.to.x, s.to.y, device.pos.x, device.pos.y, linkEnd.pos.x, linkEnd.pos.y)
+        : pointSegDist(device.pos.x, device.pos.y, s.from.x, s.from.y, s.to.x, s.to.y)) <= radius) ?? false;
   }
   finish(active: boolean): void { this.paths.clear(); this.watching = active; }
 }

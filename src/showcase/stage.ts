@@ -201,7 +201,24 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
     let aim = plan.aimMode === 'foe' ? aimOf() : pressAim ?? aimOf();
     const press = (k: number, a: StagePoint): void => { held[k] = true; edge[k] = true; pressAim = a; aim = a; };
     const acting = t >= plan.start && t < plan.stop;
-    if (acting && plan.prep && prepSlot >= 0) {
+    if (acting && inst.def.delivery.type === 'construct' && inst.def.cultivar && !inst.def.ultimate && !plan.prep) {
+      if (presses === 0) {
+        press(slot, at(plan.aim));
+        presses++;
+      } else if (idle() && t > plan.start + .45) {
+        // Walk across the actual planted pod. Cross its centre on alternating sides
+        // of the lane, leaving the centre free of the demonstration targets.
+        const plant = world.activeCultivarsOf(p)[0];
+        if (plant) {
+          const turn = 44;
+          const dy = plant.pos.y + (flip ? -turn : turn) - p.pos.y;
+          const dx = plant.pos.x - p.pos.x;
+          const distance = Math.hypot(dx, dy);
+          if (distance < 7) flip = !flip;
+          else return { dx: dx / distance, dy: dy / distance, aim, held, edge };
+        }
+      }
+    } else if (acting && plan.prep && prepSlot >= 0) {
       // prep × presses → `then` after the last one leaves the hand → the
       // skill → wait for the body → again
       if (phase === 'prep' && idle() && prepDone < plan.prep.presses) {

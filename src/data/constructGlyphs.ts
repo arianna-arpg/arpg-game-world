@@ -4,6 +4,32 @@ import type { GlyphDef } from '../render/vis/parts';
  * bake once; source color lives in inlays rather than drowning the silhouette.
  * Original Hollow Wake vector work; no external assets or simulation state. */
 export const CONSTRUCT_GLYPHS: Record<string, GlyphDef> = {
+  rootstockBud: { ops: [
+    { kind: 'poly', pts: [[-.8,0],[-.48,-.54],[.15,-.57],[.53,-.18],[.74,0],[.53,.18],[.15,.57],[-.48,.54]], smooth: true, role: 'base', outline: true },
+    { kind: 'path', pts: [[-.56,-.02],[-.27,-.22],[.2,-.25],[.55,-.04]], smooth: true, role: 'glow', wR: .09 },
+    { kind: 'poly', pts: [[.29,0],[.45,-.42],[1,-.74],[.82,-.23],[.48,.04]], smooth: true, color: '#76ad52', outline: true, mirror: true },
+  ] },
+  rootstockFrond: { ops: [
+    { kind: 'poly', pts: [[0,0],[.22,-.27],[.48,-.24],[.52,-.37],[.85,-.14],[1.18,0],[.8,.2],[.54,.31],[.42,.17],[.17,.24]], role: 'base', outline: true },
+    { kind: 'path', pts: [[.08,0],[.55,-.03],[.99,0]], role: 'glow', wR: .08 },
+    { kind: 'poly', pts: [[.4,-.18],[.37,-.52],[.57,-.24]], color: '#e1be89' },
+  ] },
+  espalierCane: { ops: [
+    { kind: 'path', pts: [[-.76,-.06],[-.41,.08],[.02,-.12],[.55,.09],[.95,-.05]], role: 'wood', wR: .21 },
+    { kind: 'poly', pts: [[-.43,.07],[-.36,-.49],[-.15,.03]], role: 'base', outline: true },
+    { kind: 'poly', pts: [[-.04,-.1],[.13,.42],[.27,0]], role: 'base', outline: true },
+    { kind: 'poly', pts: [[.46,.06],[.54,-.4],[.7,.01]], role: 'base', outline: true },
+  ] },
+  briarHip: { ops: [
+    { kind: 'poly', pts: [[-.67,0],[-.36,-.49],[.32,-.46],[.65,0],[.32,.46],[-.36,.49]], smooth: true, role: 'base', outline: true },
+    { kind: 'path', pts: [[-.44,.02],[.04,-.17],[.46,0]], smooth: true, role: 'glow', wR: .12 },
+  ] },
+  dewBellFlower: { ops: [
+    { kind: 'path', pts: [[.87,-.53],[.89,-.18],[.55,.04],[.35,0]], smooth: true, color: '#8ca76b', wR: .13 },
+    { kind: 'disc', x: -.62, rx: .15, ry: .10, role: 'glow' },
+    { kind: 'poly', pts: [[.46,0],[.32,-.33],[-.08,-.36],[-.47,-.6],[-.39,-.19],[-.55,0],[-.39,.19],[-.47,.6],[-.08,.36],[.32,.33]], smooth: true, role: 'base', outline: true },
+    { kind: 'path', pts: [[.27,-.11],[-.1,-.23],[-.36,-.33]], role: 'glow', wR: .09 },
+  ] },
   devicePressurePlate: { ops: [
     { kind: 'poly', pts: [[-.7,-.5],[.7,-.5],[.85,0],[.7,.5],[-.7,.5],[-.85,0]], role: 'metal', shade: -.1, outline: true },
     { kind: 'poly', pts: [[-.38,-.26],[.38,-.26],[.38,.26],[-.38,.26]], role: 'glow' },
