@@ -7243,19 +7243,19 @@ export class Renderer {
         }
       }
     }
-    // LIFESPAN sliver (the Amalgam's clock): SIZABLE owned minions with a
-    // finite hire show how much of it remains — swarms stay clean. A clock,
-    // not a health readout: it ticks whether or not the life bar shows.
-    if (a !== world.player && !this.directorClean && a.owner && a.lifespan > 0 && a.radius >= 14 && a.lifespanTotal > 0 && getReveal() > .05) {
-      const bw = a.radius * 2.2;
+    // Cultivars keep the same clock width as their bodies grow.
+    const isCultivar = a.construct?.cultivarStage !== undefined;
+    if (a !== world.player && !this.directorClean && a.owner && a.lifespan > 0 && (isCultivar || a.radius >= 14) && a.lifespanTotal > 0 && getReveal() > .05) {
+      const bw = isCultivar ? 30 : a.radius * 2.2;
+      const fill = bw * clamp(a.remainingLifespan(world.time) / a.lifespanTotal, 0, 1);
       if (useMeterLayout) {
         this.combatMeters.add(a, { x: x - bw / 2, y: y - a.radius - 5.5, w: bw, h: 2.5 }, () => {
           ctx.fillStyle = '#b8a0e0';
-          ctx.fillRect(x - bw / 2, y - a.radius - 5.5, bw * clamp(a.lifespan / a.lifespanTotal, 0, 1), 2.5);
+          ctx.fillRect(x - bw / 2, y - a.radius - 5.5, fill, 2.5);
         });
       } else {
         ctx.fillStyle = '#b8a0e0';
-        ctx.fillRect(x - bw / 2, y - a.radius - 5.5, bw * clamp(a.lifespan / a.lifespanTotal, 0, 1), 2.5);
+        ctx.fillRect(x - bw / 2, y - a.radius - 5.5, fill, 2.5);
       }
     }
 

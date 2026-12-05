@@ -2112,6 +2112,11 @@ export class Actor {
    *  (the Amalgam's deterioration sliver). Self-maintained in updateTimers
    *  so no lifespan assignment site needs to remember it. */
   lifespanTotal = 0;
+
+  remainingLifespan(now: number): number {
+    const harvestAt = this.construct?.cultivarHarvestAt;
+    return harvestAt === undefined ? this.lifespan : Math.max(0, Math.min(this.lifespan, harvestAt - now));
+  }
   /** COMMANDED (the order fabric): the standing order this actor is under.
    *  COMMAND_KINDS[kind] (ai.ts, open registry) drives it each AI tick until
    *  fulfilled or expired. Set via ai.ts issueCommand — never by hand, so
