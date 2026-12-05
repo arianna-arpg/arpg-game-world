@@ -310,7 +310,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   check('Leyden Catch-Bell pulses captured-element shockwaves & stamps Aegis-Sheared',
     bellFoe.life < foeHpBeforePulse);
 
-  // Roster cap: base 2, +Auxiliary Jar-Rack (+2 leydenCap -> +1 bell) + Creeping Stolon (+1 constructMaxCount) = 4!
+  // Roster cap: base 2, +Auxiliary Jar-Rack (+2 leydenCap -> +1 bell) = 3.
   const bellRack = makeSkillInstance(SKILLS.leyden_bell, 12, 3);
   bellRack.sockets[0] = { def: SUPPORTS.auxiliary_jar_rack, level: 3 };
   bellRack.sockets[1] = { def: SUPPORTS.runner_rhizome, level: 3 };
@@ -319,8 +319,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   for (let i = 0; i < 5; i++) {
     w.executeSkill(w.player, bellRack, vec(480 + i * 24, 430));
   }
-  check('Leyden Catch-Bell honors Auxiliary Jar-Rack + Creeping Stolon capacity (2 -> 4 active bells)',
-    w.activeLeydenBellsOf(w.player, 0, 'leyden_bell').length === 4);
+  check('Leyden Catch-Bell honors Auxiliary Jar-Rack + Creeping Stolon runners (3 active bells)',
+    w.activeLeydenBellsOf(w.player, 0, 'leyden_bell').length === 3);
   // Unbind via bindSkill clears active bells immediately:
   w.localSeat.actor.skills = [bellRack];
   w.bindSkill(0, null);

@@ -6773,6 +6773,8 @@ export function skillRarityFloor(weights: Partial<Record<SkillRarity, number>>):
 
 /** A skill as OWNED by an actor: definition + level + socketed supports. */
 export interface SkillInstance {
+  /** Element imprinted on this cast of a field's emitted payload. */
+  fieldElement?: DamageType;
   summonSchools?: string[];
   summonArtCast?: SummonArtCast;
   frameCast?: FrameCast;
@@ -7239,12 +7241,31 @@ export const CHILD_GRANTING_FLIGHT_STATS: readonly string[] = [
   'forkCount', 'projReShatter', 'returnShrapnel', 'projShrapnel',
 ];
 
+function placedVessel(inst: SkillInstance): boolean {
+  return hostSockets(inst).some(s => s.def.mods.some(m => m.stat === 'castAsTotem' && m.value > 0));
+}
+
 export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: string, asking?: SupportDef) => boolean> = {
   /** Autonomous aimed casters whose action clocks inherit constructCastRate.
    * Single-use traps, event-driven relics and passive domes cannot benefit. */
   movableWorkshop: inst => {
     const d = instanceDelivery(inst);
     return d.type === 'construct' && ['totem', 'sentry'].includes(d.kind) && !!d.castSkillId;
+  },
+  projectileFlight: inst => instanceDelivery(inst).type === 'projectile',
+  stationaryObject: inst => {
+    const d = instanceDelivery(inst);
+    return (d.type === 'construct' && !d.follows && d.kind !== 'echo' && !instanceArmature(inst)) || placedVessel(inst);
+  },
+  timedObject: inst => {
+    const d = instanceDelivery(inst);
+    return ((d.type === 'construct' || d.type === 'summon') && (d.duration ?? 0) > 0)
+      || (d.type === 'ground' && (d.lingerDuration ?? 0) > 0) || !!instanceWrit(inst) || placedVessel(inst);
+  },
+  stagedObject: inst => {
+    const d = instanceDelivery(inst);
+    return !!instanceOvercharge(inst) || instanceWrit(inst)?.mode.kind === 'ramp' || (d.type === 'construct' &&
+      (!!d.healBurst || ['bulb', 'espalier', 'censer'].includes(instanceCultivar(inst)?.kind ?? '')));
   },
   periodicConstruct: inst => {
     const d = instanceDelivery(inst);

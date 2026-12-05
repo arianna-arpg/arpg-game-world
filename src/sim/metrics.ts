@@ -69,6 +69,9 @@ export class Collector implements SimTap {
   heroStatusSamples = 0;    // Σ per sample: active statuses on the hero
   minionSamples = 0;        // Σ per sample: living player-team non-hero actors
   projectileSamples = 0;    // Σ per sample: projectiles in flight
+  stageProgressSamples = 0;
+  imprintedFieldSamples = 0;
+  runnerSamples = 0;
   zoneSamples = 0;          // Σ per sample: live zones
   corpseSamples = 0;        // Σ per sample: corpses on the floor
   minionPeak = 0;           // max living player-team non-hero actors seen
@@ -220,12 +223,19 @@ export class Collector implements SimTap {
         this.enemyStatusSamples += a.statuses.length;
         if (!a.passive) this.sampleBody(a, p);
       } else if (a === p) this.heroStatusSamples += a.statuses.length;
-      else if (a.team === p.team) minions++;
+      else if (a.team === p.team) {
+        minions++;
+        this.stageProgressSamples += a.construct?.cultivarGrowth ?? 0;
+        this.runnerSamples += a.garden?.runners.length ?? 0;
+      }
     }
     this.minionSamples += minions;
     this.minionPeak = Math.max(this.minionPeak, minions);
     this.projectileSamples += this.world.projectiles.length;
     this.zoneSamples += this.world.zones.length;
+    for (const z of this.world.zones) {
+      if (z.foliarElement && z.foliarElement !== z.nativeElement && z.caster.team === p.team) this.imprintedFieldSamples++;
+    }
     this.corpseSamples += this.world.corpses.length;
     this.samples++;
     return true;
@@ -282,6 +292,9 @@ export class Collector implements SimTap {
       minion_peak: this.minionPeak,
       projectile_samples: this.projectileSamples,
       zone_samples: this.zoneSamples,
+      stage_progress_samples: this.stageProgressSamples,
+      imprinted_field_samples: this.imprintedFieldSamples,
+      runner_samples: this.runnerSamples,
       corpse_samples: this.corpseSamples,
       // The type ledger — fixed DAMAGE_TYPES order keeps the key sequence
       // canonical for hash equality.

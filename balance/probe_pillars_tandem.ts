@@ -35,7 +35,7 @@ import {
 } from '../src/engine/pillarUnlocks';
 import { affixPoolsFor, compileItemMods, forgeItem, rollItem } from '../src/engine/itemgen';
 import { craftableAffixesFor, type CraftLore } from '../src/engine/crafting';
-import { bandPointsAt, makeSkillInstance, MAX_SKILL_LEVEL, validTreeNodes } from '../src/engine/skills';
+import { bandPointsAt, makeSkillInstance, MAX_SKILL_LEVEL, supportFitsInst, validTreeNodes } from '../src/engine/skills';
 import { treeGraph } from '../src/engine/skilltree';
 import { mod, STAT_DEFS } from '../src/engine/stats';
 import { dist, vec } from '../src/core/math';
@@ -601,14 +601,15 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     wGarden.player.skills = [speculum, bulb, ray];
     const foe = spawnDummy(wGarden, 700, 500);
     wGarden.executeSkill(wGarden.player, speculum, vec(550, 500));
-    wGarden.executeSkill(wGarden.player, bulb, vec(640, 500));
+    wGarden.executeSkill(wGarden.player, bulb, vec(500, 500));
     wGarden.executeSkill(wGarden.player, ray, vec(550, 500));
     step(wGarden, 1.3);
     const flora = wGarden.activeCultivarsOf(wGarden.player)[0]!;
-    check('Cross-Pillar (Cultivar × Syzygy × Optics): Foliar-inscribed Heliacal Ray refracts through Speculum, grafts Rootstock Bulb to Pyre-Briar, & drives Syzygy needle',
+    check('Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Ray imprints fire along its flight and drives the Syzygy needle',
       wGarden.player.syzygyNeedle === 38
+      && supportFitsInst(SUPPORTS.alchemical_mulch, ray)
       && flora.construct?.cultivarStrain === 'pyre_thorn'
-      && (flora.construct.cultivarGrowth ?? 0) > .68
+      && (flora.construct.cultivarGrowth ?? 0) < .68
       && foe.life < foe.maxLife());
   }
 

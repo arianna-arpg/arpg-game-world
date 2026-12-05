@@ -2299,6 +2299,13 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** Multiplicative potency scalar for Cultivar flora pulses, Seed-Volleys, Cambium Lashes, Sovereign Harvests, and Epiphyte Spore-Pods. */
   cultivarGain:         { label: 'Cultivar Magnitude', base: 1, min: 0.2, percent: true },
   /** Multiplier on passive arboreal maturation speed (`radicle -> sapling -> canopy`) and friendly skill nourishment surges. */
+  stageProgressRate: { label: 'Stage Progress Rate', base: 1, percent: true },
+  stageEffect: { label: 'Stage Growth Effect', base: 1, percent: true },
+  stolonDamage: { label: 'Stolon Contact Damage', base: 0 },
+  heartwoodHeal: { label: 'Heartwood Healing', base: 0 },
+  foliarExchange: { label: 'Foliar Element Exchange', base: 0 },
+  huskGrowth: { label: 'Seedfall Stage Progress', base: 0 },
+  taprootDamage: { label: 'Taproot Eruption Damage', base: 0 },
   cultivarGrowth:       { label: 'Arboreal Growth Rate', base: 1, min: 0.25, percent: true },
   /** Multiplier on cross-elemental Scion transfiguration damage bonus, Canopy overdrive potency, and Scion status riders. */
   scionPotency:         { label: 'Alchemical Scion Potency', base: 1, min: 0.2, percent: true },
@@ -2306,7 +2313,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   canopyRadius:         { label: 'Canopy Spread', base: 1, min: 0.35, percent: true },
   /** Additional simultaneous Cultivar flora specimens that may stand at once. */
   cultivarCap:          { label: 'Additional Active Cultivars', base: 0, min: 0 },
-  /** Modular Rhizome Bridge bitmask: 1 = strikes germinate Epiphyte Spore-Pods; 2 = casts project remote Foliar Scion Waves; 3 = both active. */
+  /** Modular Rhizome Bridge bitmask: 1 = strikes germinate Epiphyte Spore-Pods; 2 = projectiles imprint fields and plants; 3 = both active. */
   verdantGraft:         { label: 'Rhizome Seed-Graft', base: 0, min: 0, max: 3 },
 
   // --- Track A Pillar #8: Vessels of the Leyden-Aegis (engine/leyden.ts) ---

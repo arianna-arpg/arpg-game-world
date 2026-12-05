@@ -1051,7 +1051,7 @@ export const MEMORY_BANNERS: readonly MemoryBannerDef[] = [
       art('sporefall'), art('lash_roots'), art('panacea_and_pestilence'),
       art('world_tree_overbloom', true), art('primordial_eden_canopy', true), art('wildhunt_of_the_eternal_bough'),
       insc('forcing_bell', true), insc('scion_wax', true), insc('runner_rhizome'),
-      insc('thorned_bark'), insc('epiphyte_spores', true), insc('alchemical_mulch', true),
+      insc('dehiscent_husk'), insc('taproot_prowler'), insc('thorned_bark'), insc('epiphyte_spores', true), insc('alchemical_mulch', true),
       insc('final_bloom'), insc('abundant_harvest'), insc('smothering_spores'), insc('observatory_array'), insc('tripwire_web'),
     ],
   },

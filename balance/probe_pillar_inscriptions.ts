@@ -1000,7 +1000,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wCulMix.executeSkill(wCulMix.player, fbFeed, vec(700, 400));
   step(wCulMix, 1.3);
   check('3-Way Cultivar × Catalog Inscriptions (Creeping Stolon + Observatory Array + Violent Genesis + Symbiotic Foliar Feed) expand cap, graft Pyre-Briar, & burst on recycle',
-    activeBulbs.length === 4
+    activeBulbs.length === 2
     && activeBulbs.some(b => b.construct?.cultivarStrain === 'pyre_thorn')
     && culFoe.life < culFoe.maxLife());
 

@@ -457,6 +457,7 @@ export interface ConstructState {
   cultivarStage?: import('./cultivars').CultivarStage;
   cultivarStrain?: import('./cultivars').CultivarStrain;
   cultivarElementOverride?: DamageType;
+  cultivarNative?: { strain: import('./cultivars').CultivarStrain; color: string; element?: DamageType };
   cultivarPulseAt?: number;
   cultivarNourishReadyAt?: number;
   cultivarStageSeconds?: number;
@@ -2068,6 +2069,10 @@ export class Actor {
   /** Which skill summoned this minion (caps are per-skill, not per-monster). */
   sourceSkillId?: string;
   /** The summoning instance, kept for persistent respawns. */
+  garden?: import('./gardenInscriptions').ObjectGarden;
+  gardenPaint?: import('./gardenInscriptions').GardenPaint;
+  stageRate = 1;
+  stageEffect = 1;
   summonInst?: SkillInstance;
   summonArtState?: SummonArtState;
   remoteSummonArts?: Record<string, SummonArtView>;

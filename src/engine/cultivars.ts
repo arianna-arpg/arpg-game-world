@@ -37,8 +37,6 @@ export const CULTIVAR_CFG = {
   defaultMaxCultivars: 3,
   /** Maximum span between Espalier Briar stocks for weaving living razor-vine tethers. */
   espalierVineSpan: 150,
-  /** Reach of Symbiotic Foliar Feed (`verdantGraft >= 2`) remote Scion nourishment. */
-  foliarFeedRange: 240,
   /** Per-caster internal cooldown (seconds) for Epiphyte Seed-Coat (`verdantGraft >= 1`) spore-pod bursts. */
   epiphytePodIcdSec: 0.95,
   /** Base skill-damage scale of an Epiphyte Spore-Pod burst. */
@@ -159,6 +157,7 @@ export function cultivarStageAndScionMult(
   stage: CultivarStage,
   strain: CultivarStrain,
   scionPotencyStat = 1,
+  stageEffect = 1,
 ): number {
   const pot = Math.max(0.2, scionPotencyStat);
   const baseStage = CULTIVAR_CFG.stageDamageMult[stage];
@@ -169,7 +168,7 @@ export function cultivarStageAndScionMult(
   const scionMult = strain !== 'untamed'
     ? 1 + CULTIVAR_CFG.scionBaseBonus * pot
     : 1;
-  return stageMult * scionMult;
+  return (1 + (stageMult - 1) * stageEffect) * scionMult;
 }
 
 /** Compute the live canopy radius multiplier for `stage` and `canopyRadius` stat. */
