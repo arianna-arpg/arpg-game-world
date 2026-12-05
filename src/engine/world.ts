@@ -48566,7 +48566,7 @@ export class World {
     if (burst) {
       const tags = skillContextTags(sourceInst, grantedTags(sourceInst)), extra = instanceMods(sourceInst);
       const radius = burst.radius * caster.sheet.get('aoeRadius', tags, extra);
-      for (const e of this.enemiesOf(c)) {
+      for (const e of this.enemiesOf(c, c.tier)) {
         if (dist(c.pos, e.pos) - e.radius > radius) continue;
         this.resolveHit(c, sourceInst, e, burst.damageScale ?? 0.5, 1);
       }
@@ -86104,7 +86104,7 @@ export class World {
       this.setCultivarAppearance(spawned, spec, initStage);
       this.deviceContacts.watch(spawned);
       for (const actor of this.actors) {
-        if (this.canTendCultivar(actor, spawned, owner) && dist(actor.pos, spawned.pos) <= actor.radius + spawned.radius)
+        if (this.canTendCultivar(actor, owner, spawned.tier) && dist(actor.pos, spawned.pos) <= actor.radius + spawned.radius)
           spawned.construct.cultivarWalkers.add(actor.id);
       }
       spawned.construct.cultivarNourishReadyAt = this.time + 0.15;
@@ -86152,10 +86152,10 @@ export class World {
     flora.radius = spec.kind === 'espalier' ? 11 + 4 * rank : 9 + 2 * rank;
   }
 
-  private canTendCultivar(actor: Actor, flora: Actor, owner: Actor): boolean {
-    if (actor.dead || actor.downed || actor.construct || actor.flying || actor.leap || this.levitating(actor) || !sameStory(actor, flora)) return false;
+  private canTendCultivar(actor: Actor, owner: Actor, plantTier: number): boolean {
+    if (actor.tier !== plantTier || actor.dead || actor.downed || actor.construct || actor.flying || actor.leap || this.levitating(actor)) return false;
     if (actor.team === owner.team) return this.seats.some(seat => seat.actor === actor);
-    return this.isEnemyOf(owner, actor, flora.tier) && actor.statuses.some(s => s.id === 'cultivar_seeded');
+    return this.isEnemyOf(owner, actor, plantTier) && actor.statuses.some(s => s.id === 'cultivar_seeded');
   }
 
   private advanceCultivar(flora: Actor, amount: number, tended = true): boolean {
@@ -86250,7 +86250,7 @@ export class World {
     const walkers = st.cultivarWalkers ??= new Set();
     let entered = false;
     for (const body of this.actors) {
-      if (!this.canTendCultivar(body, flora, owner)) {
+      if (!this.canTendCultivar(body, owner, flora.tier)) {
         walkers.delete(body.id);
         continue;
       }
