@@ -78,7 +78,7 @@ export function mountDevPanel(getWorld: () => World): void {
   const panel = document.createElement('div');
   css(panel, {
     position: 'fixed', left: '8px', bottom: '44px', zIndex: String(Z_LADDER.devBar),
-    width: '460px', maxHeight: '70vh', display: 'none', flexDirection: 'column',
+    width: '460px', maxWidth: 'calc(100vw - 16px)', maxHeight: '70vh', display: 'none', flexDirection: 'column',
     background: DEV_UI.bg, color: DEV_UI.text, border: `1px solid ${DEV_UI.border}`,
     borderRadius: '6px', padding: '8px', font: DEV_UI.font, boxShadow: '0 6px 24px rgba(0,0,0,0.6)',
   });
