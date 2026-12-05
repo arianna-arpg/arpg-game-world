@@ -5,13 +5,13 @@ import { n, tree } from './skillTreeBuilder';
 export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
   rootstock_bulb: tree([
     n('chimerical_cambium', 'Chimerical Cambium',
-      'Allows Rootstock Bulbs to continuously re-graft their Elemental Scion whenever brushed by a new element, raises base Bulb capacity to 4, and plants Bulbs with 0.55 starting growth, at 12% less pulse damage.',
+      'Raises base Bulb capacity to 2 and plants Bulbs with 0.55 starting growth, at 12% less pulse damage.',
       [mod('damage', 'more', -0.12)],
       {
-        construct: { maxActive: 4, interval: 1.05 },
+        construct: { maxActive: 2, interval: 2.5 },
         cultivar: {
-          kind: 'bulb', pulseInterval: 1.05, pulseScale: 0.62,
-          canopyBaseRadius: 138, maxCultivars: 4, initialGrowth: 0.55, mutableScion: true,
+          kind: 'bulb', pulseInterval: 2.5, pulseScale: 0.62,
+          canopyBaseRadius: 56, maxCultivars: 2, initialGrowth: 0.55, mutableScion: true,
         },
       }),
     [n('forced_hotbed', 'Forced Hotbed', '36% increased Arboreal Growth Rate and 20% increased Cultivar Magnitude.',
@@ -31,10 +31,10 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
       'Concentrates your glasshouse into up to 2 towering Banyan Rootstocks planted directly as Stage 2 Saplings with 25% increased Canopy Spread and 92% pulse scaling, at 20% increased mana cost.',
       [mod('canopyRadius', 'increased', 0.25), mod('manaCost', 'increased', 0.2)],
       {
-        construct: { maxActive: 2, interval: 1.05 },
+        construct: { maxActive: 2, interval: 2.5 },
         cultivar: {
-          kind: 'bulb', pulseInterval: 1.05, pulseScale: 0.92,
-          canopyBaseRadius: 162, maxCultivars: 2, initialGrowth: 1.0,
+          kind: 'bulb', pulseInterval: 2.5, pulseScale: 0.92,
+          canopyBaseRadius: 68, maxCultivars: 2, initialGrowth: 1.0,
         },
       }),
     [n('heartwood_cambium', 'Heartwood Cambium', '28% increased Cultivar Magnitude and 24% increased area of effect.',
@@ -54,13 +54,13 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
 
   espalier_briar: tree([
     n('trellised_labyrinth', 'Trellised Labyrinth',
-      'Raises maximum active Espalier Briars to 3 and boosts razor-vine tether damage by 30% to weave triangular hedgerow kill-zones, at 14% less pulse damage.',
+      'Raises maximum active Espalier Briars to 3 and boosts razor-vine tether damage by 30% to weave triangular hedgerow kill-zones, at 14% less hit damage.',
       [mod('tetherDamage', 'increased', 0.3), mod('damage', 'more', -0.14)],
       {
         construct: { maxActive: 3, interval: 1.15 },
         cultivar: {
-          kind: 'espalier', initialStrain: 'pyre_thorn', pulseInterval: 1.15,
-          pulseScale: 0.56, canopyBaseRadius: 132, maxCultivars: 3, vineScale: 0.88,
+          kind: 'espalier', initialStrain: 'pyre_thorn', pulseInterval: 2.5,
+          pulseScale: 0.56, canopyBaseRadius: 42, maxCultivars: 3, vineScale: 0.62,
         },
       }),
     [n('barbed_trellis_wire', 'Barbed Trellis-Wire', '35% increased tether damage and 24% increased tether width.',
@@ -77,12 +77,12 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
         [mod('apply_burn', 'flat', 0.3), mod('cultivarGain', 'increased', 0.24)])],
   ], [
     n('ironwood_cordons', 'Ironwood Cordons',
-      'Thickens Espalier Briars with 35% wider vines, 74% pulse scaling, mutable Scion grafting, and +35% chance to Bleed, at 16% increased mana cost.',
+      'Thickens Espalier Briars with 35% wider vines, stronger contact damage, and +35% chance to Bleed, at 16% increased mana cost.',
       [mod('tetherWidth', 'increased', 0.35), mod('apply_bleed', 'flat', 0.35), mod('manaCost', 'increased', 0.16)],
       {
         cultivar: {
-          kind: 'espalier', initialStrain: 'pyre_thorn', pulseInterval: 1.15,
-          pulseScale: 0.74, canopyBaseRadius: 142, maxCultivars: 2, vineScale: 0.78, mutableScion: true,
+          kind: 'espalier', initialStrain: 'pyre_thorn', pulseInterval: 2.5,
+          pulseScale: 0.74, canopyBaseRadius: 46, maxCultivars: 2, vineScale: 0.58, mutableScion: true,
         },
       }),
     [n('serrated_rose_cane', 'Serrated Rose-Cane', '28% increased Cultivar Magnitude and 25% increased ailment magnitude.',
@@ -106,8 +106,8 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
       [mod('healPower', 'increased', 0.25), mod('damage', 'more', -0.14)],
       {
         cultivar: {
-          kind: 'censer', initialStrain: 'rime_calyx', pulseInterval: 1.15,
-          pulseScale: 0.52, canopyBaseRadius: 168, maxCultivars: 2, mendAmount: 22,
+          kind: 'censer', initialStrain: 'rime_calyx', pulseInterval: 2.5,
+          pulseScale: 0.52, canopyBaseRadius: 70, maxCultivars: 2, mendAmount: 22,
         },
       }),
     [n('distilled_honeydew', 'Distilled Honeydew', '30% increased heal power and 22% increased ward gain.',
@@ -128,8 +128,8 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
       [mod(conversionStat('cold', 'chaos'), 'flat', 0.5), mod('apply_poison', 'flat', 0.35)],
       {
         cultivar: {
-          kind: 'censer', initialStrain: 'blight_pitcher', pulseInterval: 1.15,
-          pulseScale: 0.72, canopyBaseRadius: 150, maxCultivars: 2, mendAmount: 8, mutableScion: true,
+          kind: 'censer', initialStrain: 'blight_pitcher', pulseInterval: 2.5,
+          pulseScale: 0.72, canopyBaseRadius: 64, maxCultivars: 2, mendAmount: 8, mutableScion: true,
         },
       }),
     [n('belladonna_fumes', 'Belladonna Fumes', '28% increased Cultivar Magnitude and penetrates 12% chaos resistance.',
@@ -149,11 +149,8 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
 
   seed_volley: tree([
     n('windborne_pappus', 'Windborne Pappus',
-      'Looses +2 additional dehiscent seed-husks with +1 pierce count and extends germinated Wild Radicle lifespan to 8.5s, at 18% less damage per husk.',
-      [mod('projectileCount', 'flat', 2), mod('spreadAngle', 'increased', 0.25), mod('pierceCount', 'flat', 1), mod('damage', 'more', -0.18)],
-      {
-        cultivar: { kind: 'seedshot', sproutDuration: 8.5 },
-      }),
+      'Looses +2 additional dehiscent seed-husks with +1 pierce count, at 18% less damage per husk.',
+      [mod('projectileCount', 'flat', 2), mod('spreadAngle', 'increased', 0.25), mod('pierceCount', 'flat', 1), mod('damage', 'more', -0.18)]),
     [n('rifled_pod_husks', 'Rifled Pod-Husks', '26% increased projectile speed and 24% increased Cultivar Magnitude.',
       [mod('projectileSpeed', 'increased', 0.26), mod('cultivarGain', 'increased', 0.24)]),
       n('fertile_fallout', 'Fertile Fallout', '34% increased Arboreal Growth Rate and 22% increased Canopy Spread.',
@@ -168,10 +165,10 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
         [mod('critChance', 'flat', 0.08), mod('critMulti', 'flat', 0.3)])],
   ], [
     n('iron_bur_capsule', 'Iron-Bur Capsule',
-      'Packs Dehiscent Seed-Volley into heavy shrapnel burs with 24% increased blast area, 30% increased Scion Potency, and +35% chance to Bleed, at 12% reduced attack speed.',
+      'Packs Dehiscent Seed-Volley into heavy shrapnel burs with 24% increased impact area, 30% increased Scion Potency, and +35% chance to Bleed, at 12% reduced attack speed.',
       [mod('aoeRadius', 'increased', 0.24), mod('scionPotency', 'increased', 0.3), mod('apply_bleed', 'flat', 0.35), mod('attackSpeed', 'increased', -0.12)],
       {
-        cultivar: { kind: 'seedshot', sproutDuration: 9.0 },
+        projectile: { explode: { radius: 27, damageScale: 0.32 } },
       }),
     [n('explosive_dehiscence', 'Explosive Dehiscence', '28% increased Cultivar Magnitude and 24% increased area of effect.',
       [mod('cultivarGain', 'increased', 0.28), mod('aoeRadius', 'increased', 0.24)]),
@@ -190,10 +187,10 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
 
   cambium_lash: tree([
     n('mycelial_whipcord', 'Mycelial Whipcord',
-      'Extends Cambium Lash reach by 22%, widens Cultivar command range to 380, and boosts mature Cultivar Synchronized Briar Snap damage to 88%, at 12% less direct whip damage.',
+      'Extends Cambium Lash reach by 22%, and boosts mature Cultivar Synchronized Briar Snap damage to 58%, at 12% less direct whip damage.',
       [mod('meleeReach', 'increased', 0.22), mod('damage', 'more', -0.12)],
       {
-        cultivar: { kind: 'lash', lashCommandRange: 380, syncSnapScale: 0.88 },
+        cultivar: { kind: 'lash', syncSnapScale: 0.58 },
       }),
     [n('resonant_root_network', 'Resonant Root-Network', '34% increased Arboreal Growth Rate and 26% increased Cultivar Magnitude.',
       [mod('cultivarGrowth', 'increased', 0.34), mod('cultivarGain', 'increased', 0.26)]),
@@ -213,7 +210,7 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
       [mod('cultivarGain', 'increased', 0.25), mod('apply_spore_pollinated', 'flat', 0.35), mod('manaCost', 'increased', 0.15)],
       {
         arcDeg: 185,
-        cultivar: { kind: 'lash', lashCommandRange: 300, syncSnapScale: 0.74 },
+        cultivar: { kind: 'lash', syncSnapScale: 0.52 },
       }),
     [n('hooked_catbrier', 'Hooked Catbrier', '+35% chance to Bleed and 26% increased ailment magnitude.',
       [mod('apply_bleed', 'flat', 0.35), mod('statusMagnitude', 'increased', 0.26)]),
@@ -235,7 +232,7 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
       'Re-keys Sovereign Harvest to consume all Spore-Pollinated stacks on enemies in range, multiplying Harvest burst damage by +28% per consumed stack and igniting Verdant Canopy.',
       [],
       {
-        cultivarCommand: { mode: 'consume_pollination', range: 420, damageScale: 1.52, burstRadius: 128 },
+        cultivarCommand: { mode: 'consume_pollination', range: 245, damageScale: 0.82, burstRadius: 62 },
       }),
     [n('concentrated_essential_oil', 'Concentrated Essential Oil', '32% increased Cultivar Magnitude and 30% increased Alchemical Scion Potency.',
       [mod('cultivarGain', 'increased', 0.32), mod('scionPotency', 'increased', 0.3)]),
@@ -251,10 +248,10 @@ export const CULTIVAR_TREES: Record<string, SkillTreeSpec> = {
         [mod('lifeLeech', 'flat', 0.06), mod('wardGain', 'increased', 0.24)])],
   ], [
     n('coppice_regrowth', 'Coppice Regrowth',
-      'Detonates active Canopy Cultivars in cataclysmic 1.68× seed-shatter explosions while immediately coppice-replanting fresh Stage 2 Saplings carrying their parent Elemental Scion!',
+      'Detonates active Canopy Cultivars in cataclysmic 0.9× seed-shatter explosions while immediately coppice-replanting fresh Stage 2 Saplings carrying their parent Elemental Scion!',
       [mod('cultivarGrowth', 'increased', 0.25)],
       {
-        cultivarCommand: { mode: 'reseed', range: 420, damageScale: 1.68, burstRadius: 134 },
+        cultivarCommand: { mode: 'reseed', ripen: false, range: 245, damageScale: 0.9, burstRadius: 66 },
       }),
     [n('explosive_seed_shatter', 'Explosive Seed-Shatter', '30% increased Cultivar Magnitude and 26% increased area of effect.',
       [mod('cultivarGain', 'increased', 0.3), mod('aoeRadius', 'increased', 0.26)]),

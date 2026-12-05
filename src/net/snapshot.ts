@@ -1043,7 +1043,7 @@ function actorToW(a: Actor, world: World): ActorW {
     }
     if (a.construct?.cultivarStage !== undefined && a.summonInst && a.owner) {
       const cSpec = instanceCultivar(a.summonInst);
-      if (cSpec) {
+      if (cSpec?.kind === 'censer' && a.construct.cultivarStage !== 'radicle') {
         const cTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
         const cExtra = instanceMods(a.summonInst);
         const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', cTags, cExtra));

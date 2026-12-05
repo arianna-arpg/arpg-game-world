@@ -1039,7 +1039,7 @@ export const MEMORY_BANNERS: readonly MemoryBannerDef[] = [
     cadence: 'special',
     title: 'Glasshouses of the Cultivar',
     subtitle: 'Three-Stage Arboriculture, Elemental Scion Grafting, Briar Trellises & Sovereign Harvests',
-    blurb: 'Cultivate living alchemical rootstocks, razor-vine espaliers, and sanctuary dew-bells that mature from Sprout to towering Canopy; brush your garden with Fire, Cold, Lightning, or Chaos workings to graft specialized Elemental Scions, then reap Sovereign Overblooms across the field.',
+    blurb: 'Grow thorn bulbs, living trellises and warding dew-bells underfoot. Graft plants with Seed-Volley, lead seeded prey through the garden and choose when to harvest.',
     tag: 'Debut Banner',
     motif: 'canopy',
     palette: { accent: '#8ce26e', secondary: '#f0c86a', glow: '#76d85a3d', surface: '#142216' },

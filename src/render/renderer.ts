@@ -7528,7 +7528,7 @@ export class Renderer {
         const strainCol = cultivarStrainColor(strain, a.color);
         if (a.summonInst && a.owner) {
           const cSpec = instanceCultivar(a.summonInst);
-          if (cSpec) {
+          if (cSpec?.kind === 'censer' && stage !== 'radicle') {
             const cTags = skillContextTags(a.summonInst, grantedTags(a.summonInst));
             const cExtra = instanceMods(a.summonInst);
             const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', cTags, cExtra));
@@ -7547,30 +7547,6 @@ export class Renderer {
             ctx.globalAlpha = 1;
           }
         }
-        ctx.save();
-        const actorR = a.radius ?? 14;
-        for (let ring = 1; ring <= stageCode; ring++) {
-          const rr = actorR + 4 + ring * 4.5;
-          ctx.globalAlpha = 0.28 + ring * 0.12;
-          ctx.strokeStyle = strainCol;
-          ctx.lineWidth = ring === stageCode ? 1.8 : 1.1;
-          ctx.beginPath();
-          ctx.arc(a.pos.x, a.pos.y, rr, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        if (strain !== 'untamed' || stageCode >= 3) {
-          const petals = stageCode >= 3 ? 6 : 4;
-          const crownR = actorR + 5 + stageCode * 4.5;
-          ctx.fillStyle = strainCol;
-          ctx.globalAlpha = 0.72;
-          for (let pi = 0; pi < petals; pi++) {
-            const pang = t * 0.9 + (pi / petals) * Math.PI * 2;
-            ctx.beginPath();
-            ctx.arc(a.pos.x + Math.cos(pang) * crownR, a.pos.y + Math.sin(pang) * crownR, 2.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-        ctx.restore();
       }
       if (a.construct?.leydenCatchRadius !== undefined) {
         const catchR = a.construct.leydenCatchRadius;

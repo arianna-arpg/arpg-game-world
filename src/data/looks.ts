@@ -30,7 +30,7 @@ import { COSMETIC_LOOKS } from './cosmeticModels';
 import { COSMETIC_WISP_LOOKS } from './cosmeticExpansionModels';
 import { GOLEM_LOOKS } from './golemLooks';
 import { SUMMON_LOOKS } from './summonLooks';
-import { CONSTRUCT_BODY_LOOKS } from './constructLooks';
+import { CONSTRUCT_BODY_LOOKS, CULTIVAR_STAGE_LOOKS } from './constructLooks';
 import { SECONDARY_BODY_LOOKS, PLANTED_SPEAR } from './secondaryVisuals';
 import { FIELD_ACTOR_LOOKS } from './fieldActorLooks';
 import { DEVICE_OBJECT_LOOKS, TRAP_FRAME, MINE_FRAME } from './deviceVisuals';
@@ -48,6 +48,7 @@ export const LOOKS: Record<string, LookDef> = {
   ...GOLEM_LOOKS,
   ...SUMMON_LOOKS,
   ...CONSTRUCT_BODY_LOOKS,
+  ...CULTIVAR_STAGE_LOOKS,
   ...SECONDARY_BODY_LOOKS,
   ...FIELD_ACTOR_LOOKS,
   ...DEVICE_OBJECT_LOOKS,

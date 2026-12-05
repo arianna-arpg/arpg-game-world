@@ -1000,7 +1000,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wCulMix.executeSkill(wCulMix.player, fbFeed, vec(700, 400));
   step(wCulMix, 1.3);
   check('3-Way Cultivar × Catalog Inscriptions (Creeping Stolon + Observatory Array + Violent Genesis + Symbiotic Foliar Feed) expand cap, graft Pyre-Briar, & burst on recycle',
-    activeBulbs.length === 6
+    activeBulbs.length === 4
     && activeBulbs.some(b => b.construct?.cultivarStrain === 'pyre_thorn')
     && culFoe.life < culFoe.maxLife());
 
@@ -1009,7 +1009,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wCatToCul.player.pos = vec(400, 400);
   wCatToCul.player.facing = 0;
   const culNearPrey = spawnFoe(wCatToCul, 495, 400, 50000);
-  const culFarPrey = spawnFoe(wCatToCul, 665, 400, 50000);
+  const culFarPrey = spawnFoe(wCatToCul, 585, 400, 50000);
   const bulbCasc = makeSkillInstance(SKILLS.rootstock_bulb, 10, 3);
   bulbCasc.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
   bulbCasc.sockets[1] = makeSupportInstance(SUPPORTS.square_sigil, 5);
@@ -1044,13 +1044,13 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   lash4.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
   lash4.sockets[1] = makeSupportInstance(SUPPORTS.vesper_pendulum, 5); // Horologe Escapement on Cambium Lash!
   wFourWay.player.skills = [guig4, bulb4, lash4];
-  wFourWay.executeSkill(wFourWay.player, guig4, vec(640, 400)); // Armature 290px east!
-  wFourWay.executeSkill(wFourWay.player, bulb4, vec(700, 400)); // Bulb 350px east (outside player's 280 Lash range, inside Guignol's 280 Lash range!)
+  wFourWay.executeSkill(wFourWay.player, guig4, vec(515, 400)); // Armature 290px east!
+  wFourWay.executeSkill(wFourWay.player, bulb4, vec(570, 400)); // Bulb 350px east (outside player's 280 Lash range, inside Guignol's 280 Lash range!)
   const remBulb = wFourWay.activeCultivarsOf(wFourWay.player)[0]!;
   remBulb.construct!.cultivarGrowth = 1.4;
   remBulb.construct!.cultivarStage = 'sapling';
   remBulb.construct!.cultivarPulseAt = wFourWay.time + 99;
-  const snapPrey = spawnFoe(wFourWay, 775, 400, 40000); // Hit ONLY by the remote Bulb's Synchronized Briar Snap!
+  const snapPrey = spawnFoe(wFourWay, 625, 400, 40000); // Hit ONLY by the remote Bulb's Synchronized Briar Snap!
   wFourWay.executeSkill(wFourWay.player, lash4, vec(700, 400));
   check("Cross-Pillar 4-Way: Ventriloquist's Rig projects Cambium Lash (+Horologe Escapement) from Iron Guignol, stepping Syzygy needle & commanding distant Briar Snap",
     Math.abs(wFourWay.player.syzygyNeedle) >= 30

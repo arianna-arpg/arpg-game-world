@@ -1134,33 +1134,30 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       push('cultivarCapRow', ['stat/cultivarCap', 'stat/constructMaxCount', 'rule/cultivarAlchemy'], 'Active cultivars', String(cap), 'headline',
         `lasts ${secs((d.type === 'construct' ? d.duration : 15) * durScale)}`);
       const pInt = Math.max(0.25, (cultivar.pulseInterval ?? 1.1) / Math.max(0.4, get('constructCastRate')));
-      const sproutPulse = (cultivar.pulseScale ?? 0.58) * culGain;
-      const canopyScionPulse = (cultivar.pulseScale ?? 0.58) * culGain * cultivarStageAndScionMult('canopy', 'pyre_thorn', scionPot);
-      push('cultivarPulseRow', ['stat/cultivarGain', 'stat/scionPotency', 'stat/constructCastRate', 'rule/cultivarAlchemy'],
-        'Sprout → Canopy pulse', `${pct(sproutPulse)} → ${pct(canopyScionPulse)} / ${secs(pInt)}`, 'headline',
-        `canopy radius ${Math.round((cultivar.canopyBaseRadius ?? 138) * cultivarRadiusMult('canopy', canopyRad) * Math.max(0.25, get('aoeRadius')))}`);
-      const secToCanopy = Math.max(0, CULTIVAR_CFG.canopyThreshold - (cultivar.initialGrowth ?? 0)) / (CULTIVAR_CFG.passiveGrowthPerSec * growthMult);
-      push('cultivarGrowthRow', ['stat/cultivarGrowth', 'rule/cultivarAlchemy'], 'Natural canopy maturity',
-        secToCanopy <= 0.05 ? 'Immediate' : secs(secToCanopy), 'detail', 'accelerated by friendly casts & flights');
-      if (cultivar.kind === 'censer' && (cultivar.mendAmount ?? 0) > 0) {
-        const mend = (cultivar.mendAmount ?? 14) * Math.max(0.2, get('healPower')) * culGain;
-        push('cultivarMendRow', ['stat/healPower', 'stat/cultivarGain', 'stat/wardGain'], 'Sanctuary mend',
-          `${Math.round(mend)} life / pulse`, 'headline', 'also grants ward to allies under canopy');
+      const canopyRadius = Math.round((cultivar.canopyBaseRadius ?? 56) * cultivarRadiusMult('canopy', canopyRad) * get('aoeRadius'));
+      if (cultivar.kind === 'bulb') {
+        push('cultivarPulseRow', ['stat/cultivarGain', 'stat/constructCastRate'], 'Thorn shockwave',
+          pct((cultivar.pulseScale ?? 0.58) * culGain), 'headline',
+          `growth releases thorns; mature resting pulses every ${secs(pInt)} at ${pct(CULTIVAR_CFG.rootstockRestScale)} strength`);
+      } else if (cultivar.kind === 'espalier') {
+        push('cultivarVineRow', ['stat/tetherDamage', 'stat/tetherWidth'], 'Briar contacts', '1 / 2 / 3 links', 'headline',
+          `pod and vines deal damage on contact; maximum span ${Math.round(CULTIVAR_CFG.espalierVineSpan * canopyRad * get('aoeRadius'))}`);
+      } else {
+        push('cultivarMendRow', ['stat/wardGain'], 'Dew-bell mist', `Every ${secs(pInt)}`, 'headline',
+          `starts at Sapling; grants Ward and chills within ${canopyRadius} at Canopy`);
       }
-      if (cultivar.kind === 'espalier' && (cultivar.vineScale ?? 0) > 0) {
-        const vScale = (cultivar.vineScale ?? 0.68) * 0.45 * Math.max(0, get('tetherDamage')) * culGain;
-        push('cultivarVineRow', ['stat/tetherDamage', 'stat/tetherWidth', 'stat/canopyRadius'], 'Espalier razor-vine',
-          pct(vScale), 'detail', `links sibling Cultivars within ${Math.round(CULTIVAR_CFG.espalierVineSpan * canopyRad)}`);
-      }
-    } else if (cultivar.kind === 'seedshot' && (cultivar.sproutDuration ?? 0) > 0) {
-      const cap = cultivarCapacity(cultivar.maxCultivars ?? 2, totalCulCap, get('constructMaxCount'));
-      push('cultivarSeedSprout', ['stat/cultivarGain', 'stat/cultivarCap', 'stat/effectDuration', 'rule/cultivarAlchemy'], 'Wild radicle sprout',
-        `Up to ${cap} · ${secs((cultivar.sproutDuration ?? 6.5) * durScale)}`, 'headline', 'germinates at primary impact & grafts Scions');
+      const stages = Math.max(0, CULTIVAR_CFG.canopyThreshold - (cultivar.initialGrowth ?? 0));
+      push('cultivarGrowthRow', ['stat/cultivarGrowth'], 'Untended time to Canopy',
+        stages ? `${secs(CULTIVAR_CFG.minStageSeconds * stages / growthMult)}–${secs(CULTIVAR_CFG.maxStageSeconds * stages / growthMult)}` : 'Immediate',
+        'detail', 'walk through the plant or lead a seeded enemy across it to hasten growth');
+    } else if (cultivar.kind === 'seedshot') {
+      push('cultivarSeedRow', ['rule/cultivarAlchemy'], 'Seed graft', 'On contact', 'headline',
+        cultivar.sproutDuration ? 'plants a temporary stock at impact' : 'changes a plant’s strain and lets struck enemies tend plants');
     } else if (cultivar.kind === 'lash') {
       const snapVal = (cultivar.syncSnapScale ?? 0.66) * culGain * cultivarStageAndScionMult('canopy', 'pyre_thorn', scionPot);
       push('cultivarLashSnap', ['stat/cultivarGain', 'stat/scionPotency', 'rule/cultivarAlchemy'], 'Synchronized briar snap',
         `up to ${pct(snapVal)}`, 'headline',
-        `commands Sapling & Canopy Cultivars within ${Math.round((cultivar.lashCommandRange ?? 280) * Math.max(0.5, get('aoeRadius')))}`);
+        'commands saplings and canopies struck by the whip');
     }
   }
   if (!instanceEffects(inst).some(fx => fx.type === 'cultivarCommand') && get('verdantGraft') > 0) {
@@ -1442,7 +1439,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         : 'Sovereign overbloom';
       push('cultivarCmdBurst', ['rule/cultivarAlchemy', 'stat/cultivarGain', 'stat/scionPotency', 'status/spore_pollinated'], modeLabel,
         pct(fx.damageScale * cmdGain * soloScionMult), 'headline',
-        fx.mode === 'consume_pollination' ? 'consumes Spore-Pollinated stacks (+28% per stack) & ascends Cultivars'
+        fx.ripen ? 'ripens the plants that pulse, then harvests them when Verdant Canopy ends'
+          : fx.mode === 'consume_pollination' ? 'consumes Spore-Pollinated stacks (+28% per stack) & ascends Cultivars'
           : fx.mode === 'reseed' ? 'shatters Canopy Cultivars & replants Stage 2 Saplings'
           : 'detonates around all Cultivars, ascends to Canopy & grants Verdant Canopy');
       push('cultivarCmdRange', ['rule/cultivarAlchemy', 'stat/canopyRadius', 'stat/aoeRadius'], 'Harvest reach / blast',
