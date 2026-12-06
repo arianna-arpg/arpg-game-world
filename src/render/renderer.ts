@@ -8479,7 +8479,7 @@ export class Renderer {
   /** Authored strands within the actual band, with shared host/peer paint. */
   private drawTethers(world: World): void {
     const { ctx } = this;
-    for (const body of world.actors) {
+    for (const body of world.actors ?? []) {
       const garden = body.gardenPaint ?? body.garden;
       if (!garden || body.dead || !this.companionCuePointVisible(body.pos, body.tier, world)) continue;
       for (const runner of garden.runners) {
