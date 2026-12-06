@@ -457,13 +457,16 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   // 8b. Cross-Pillar: Amber Arc-Lash refracts off Silvered Speculum around a corner!
   const wOpt = makeArena(4113);
   const ox = wOpt.player.pos.x, oy = wOpt.player.pos.y;
-  const cornerFoe = spawnFoe(wOpt, 180, 170, 8000);
+  const cornerFoe = spawnFoe(wOpt, 140, 96, 8000);
   const specInst = makeSkillInstance(SKILLS.silvered_speculum, 10);
   const lashOpt = makeSkillInstance(SKILLS.amber_discharge, 10);
   wOpt.player.skills[0] = specInst;
   wOpt.player.skills[1] = lashOpt;
-  wOpt.executeSkill(wOpt.player, specInst, vec(ox + 180, oy));
-  wOpt.executeSkill(wOpt.player, lashOpt, vec(ox + 180, oy));
+  const corner = vec(ox + 140, oy);
+  wOpt.player.pos = vec(ox + 90, oy + 50);
+  wOpt.executeSkill(wOpt.player, specInst, corner);
+  wOpt.player.pos = vec(ox, oy);
+  wOpt.executeSkill(wOpt.player, lashOpt, corner);
   check('Cross-Pillar: Amber Arc-Lash refracts off Silvered Speculum to stamp Austral Pole (−) around a 90-degree corner',
     cornerFoe.life < 8000 && cornerFoe.statuses.some(s => s.id === 'austral_pole'));
 

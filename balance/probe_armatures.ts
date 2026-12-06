@@ -290,16 +290,22 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   w.player.skills[1] = specInst;
   w.player.skills[2] = rayInst;
 
-  // Deploy Caryatid at (0, -180), Speculum at (220, -180), solid stone rocks blocking player->Speculum and Caryatid->hiddenFoe!
-  w.executeSkill(w.player, caryatidInst, vec(px, py - 180));
-  w.executeSkill(w.player, specInst, vec(px + 220, py - 180));
+  // Plant from the northwest so the pane banks the proxy's eastbound ray north.
+  // The two legs spend 130 + 86 of the ray's 264 reach.
+  w.executeSkill(w.player, caryatidInst, vec(px, py - 100));
+  w.player.pos = vec(px + 80, py - 150);
+  const pane = vec(px + 130, py - 100);
+  w.executeSkill(w.player, specInst, pane);
+  w.player.pos = vec(px, py);
   w.doodads.push(
-    { pos: vec(px + 110, py - 290), radius: 52, kind: 'rock' },
-    { pos: vec(px + 110, py - 90), radius: 48, kind: 'rock' },
+    { pos: vec(px + 65, py - 143), radius: 24, kind: 'rock' },
+    { pos: vec(px + 65, py - 50), radius: 24, kind: 'rock' },
   );
-  const hiddenFoe = spawnFoe(w, 220, -340);
-  w.executeSkill(w.player, rayInst, vec(px + 220, py - 180));
-  check('Cross-Pillar: Heliostat Ray relayed from Voltaic Caryatid refracts off Silvered Speculum around wall',
+  w.markDoodadsChanged();
+  const hiddenFoe = spawnFoe(w, 130, -186);
+  assert.ok(!w.lineOfFire(w.player.pos, pane) && !w.lineOfFire(vec(px, py - 100), hiddenFoe.pos));
+  w.executeSkill(w.player, rayInst, pane);
+  check('Cross-Pillar: a Caryatid relays Surveyor’s Ray into an angled Silvered Speculum around cover',
     hiddenFoe.life < hiddenFoe.maxLife(), `hiddenFoe hp=${hiddenFoe.life.toFixed(1)}`);
 }
 
