@@ -863,8 +863,8 @@ export function formatModLine(line: ModLineDef, v: number): string {
           : mask === 2 ? 'Grants Symbiotic Foliar Feed' : 'Grants Epiphyte Seed-Coat';
       } else if (line.stat === 'leydenBridge' && v > 0) {
         const mask = Math.round(v) & 3;
-        core = mask === 3 ? 'Grants Vortex Guard-Rim & Galvanic Re-Firer'
-          : mask === 2 ? 'Grants Galvanic Re-Firer' : 'Grants Vortex Guard-Rim';
+        core = mask === 3 ? 'Grants Leyden projectile capture and charged bursts'
+          : mask === 2 ? 'Grants Leyden charged bursts' : 'Grants Leyden projectile capture';
       } else core = `${v >= 0 ? '+' : '−'}${formatStatValue(line.stat, 'flat', Math.abs(v))} ${label}`;
       break;
     case 'increased':

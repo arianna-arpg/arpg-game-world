@@ -48,7 +48,7 @@ import { TELLURIC_CFG, telluricFieldSpan, terrellaCapacity } from './telluric';
 import { CAPARISON_CFG, resolveBardingShare } from './caparisons';
 import { SYZYGY_CFG, armillaryCapacity } from './syzygy';
 import { CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult } from './cultivars';
-import { LEYDEN_CFG, computeLeydenSpendBonus, leydenBellCapacity, leydenCatchRadius, leydenChargeCapacity } from './leyden';
+import { LEYDEN_CFG, kataRoute, computeLeydenSpendBonus, leydenBellCapacity, leydenCatchRadius, leydenChargeCapacity } from './leyden';
 import { BESPOKE_ULT_CFG } from './bespokeUltimates';
 import { canPlantSkillTotem, constructCapacity, echoCapacity, gatheredCast, overchargeStageCap } from './supportBanks';
 import { costWard } from './costward';
@@ -1178,6 +1178,15 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   if (get('heartwoodHeal') > 0) push('heartwoodPollen', ['stat/heartwoodHeal'], 'Heartwood pollen', String(get('heartwoodHeal')), 'detail', 'life restored every 3–5 seconds; grants nearby objects a quarter stage');
   if (get('huskGrowth') > 0) push('seedfallGrowth', ['stat/huskGrowth'], 'Seedfall', pct(get('huskGrowth')), 'detail', 'stage progress on expiry or death');
   if (get('taprootDamage') > 0) push('huntingRoot', ['stat/taprootDamage'], 'Hunting root', String(get('taprootDamage')), 'detail', 'physical damage when the pursuing root erupts');
+  if (socketSpec(inst, 'martialChain')) {
+    const route = kataRoute(inst.def.id).map(slot => slot - 1).join(' → ');
+    push('martialKata', ['rule/leydenCrucible'], 'Kata hotbar sequence', route, 'headline',
+      'Numbered hotbar slots use your current binds. A native combo takes its own inputs first. Only the casting slot can also score Wandering Mark.');
+  }
+  if (socketSpec(inst, 'chargeFloor')) push('reserveVessel', ['rule/leydenCrucible'], 'Minimum effective spend', '1 charge', 'detail',
+    'The virtual charge affects the payoff. Mana discounts count the real charges present at cast start.');
+  if (socketSpec(inst, 'inverseStages')) push('inverseGrowth', ['stat/stageProgressRate'], 'Stage progression', 'Maximum → zero', 'detail',
+    'Stage progress runs backward at triple speed. Held Overcharge retains its top stage for the first 0.12 seconds.');
   const leyden = instanceLeyden(inst);
   if (leyden) {
     const leyGain = Math.max(0.2, get('leydenGain'));
@@ -1240,12 +1249,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const reboundPot = Math.max(0.2, get('reboundPotency'));
     if ((lMask & 1) !== 0 && !leyden) {
       const rimR = leydenCatchRadius(LEYDEN_CFG.guardRimCatchRadius, Math.max(0.35, get('catchRadius')), Math.max(0.4, get('aoeRadius')));
-      push('leydenGuardRimBridge', ['stat/leydenBridge', 'stat/catchRadius', 'rule/leydenCrucible'], 'Vortex guard-rim',
+      push('leydenGuardRimBridge', ['stat/leydenBridge', 'stat/catchRadius', 'rule/leydenCrucible'], 'Leyden projectile capture',
         `Catch radius ${Math.round(rimR)}`, 'headline', 'intercepts hostile projectiles into orbiting Leyden Charges');
     }
     if ((lMask & 2) !== 0) {
       const refireVal = LEYDEN_CFG.galvanicRefireScale * leyGain * reboundPot;
-      push('leydenRefireBridge', ['stat/leydenBridge', 'stat/reboundPotency', 'rule/leydenCrucible'], 'Galvanic re-firer',
+      push('leydenRefireBridge', ['stat/leydenBridge', 'stat/reboundPotency', 'rule/leydenCrucible'], 'Leyden charged burst',
         pct(refireVal), 'headline', `spends 1 Leyden Charge on hit (${secs(LEYDEN_CFG.galvanicRefireIcdSec)} cd) for captured-element burst`);
     }
   }

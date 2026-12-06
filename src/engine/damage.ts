@@ -1,3 +1,4 @@
+import { socketSpec } from './skills';
 import { throngTravelProtected } from './throngEvolution';
 import { spendAbsorbLayers } from './absorb';
 import type { DefenseReading, WoundCause } from './deathRecap';
@@ -380,7 +381,7 @@ function foldSkillDamage(
 export function rollSkillDamage(
   caster: Actor, inst: SkillInstance,
   flatBonus?: Partial<Record<DamageType, number>>,
-  vsTags?: readonly SkillTag[],
+  vsTags?: readonly SkillTag[], damageElement = inst.fieldElement,
 ): DamagePacket {
   const def = inst.def;
   const ctx = damageContext(caster, inst, vsTags);
@@ -707,8 +708,9 @@ export function rollSkillDamage(
       }
     }
   }
+  finalizeHitElements(inst, amounts, damageElement);
   return {
-    amounts, crit, tags: baseTags, sourceName: def.name, skillId: def.id, extra,
+    amounts, crit, tags: damageElement ? new Set([...baseTags, damageElement]) : baseTags, sourceName: def.name, skillId: def.id, extra,
     rollT: rollWeight > 0 ? rollAcc / rollWeight : undefined,
   };
 }
@@ -762,6 +764,16 @@ export function skillCostFlatBonus(
   return out;
 }
 
+/** Apply a field's elemental override before taxing the final lightning portion. */
+function finalizeHitElements(inst: SkillInstance, amounts: Partial<Record<DamageType, number>>, element = inst.fieldElement): void {
+  if (element) {
+    const total = sumAmounts(amounts);
+    for (const type of DAMAGE_TYPES) delete amounts[type];
+    amounts[element] = total;
+  }
+  if (amounts.lightning && socketSpec(inst, 'lightningWard')) amounts.lightning *= .65;
+}
+
 export function skillDamageBands(
   caster: Actor, inst: SkillInstance,
   flatBonus?: Partial<Record<DamageType, number>>,
@@ -769,6 +781,8 @@ export function skillDamageBands(
   const ctx = damageContext(caster, inst);
   const loAmounts = foldSkillDamage(caster, inst, ctx, (lo) => lo, flatBonus);
   const hiAmounts = foldSkillDamage(caster, inst, ctx, (_lo, hi) => hi, flatBonus);
+  finalizeHitElements(inst, loAmounts);
+  finalizeHitElements(inst, hiAmounts);
   const bands: Partial<Record<DamageType, DamageBand>> = {};
   const total: DamageBand = { lo: 0, hi: 0 };
   for (const type of DAMAGE_TYPES) {

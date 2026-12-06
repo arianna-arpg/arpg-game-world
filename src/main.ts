@@ -1394,6 +1394,13 @@ function readLocalInput(dt: number): PlayerInput | null {
     }
     return { dx, dy, breakawayAxis, aim, held, edge: [false, false, false, false, false, false, false, false], metaEdge };
   }
+  if (p.casting?.leydenSequence && input.keyPresses.length > 1 && !barPress) {
+    const binds = [kb.skillSlot2, kb.skillSlot3, kb.skillSlot4, kb.skillSlot5, kb.skillSlot6, kb.skillSlot7];
+    const ordered = input.keyPresses.map(key => binds.indexOf(key)).filter(index => index >= 0).map(index => index + 2);
+    if (ordered.length > 1 && edge.every((on, slot) => !on || ordered.includes(slot))) {
+      return { dx, dy, breakawayAxis, aim, held, edge, comboPresses: ordered };
+    }
+  }
   return { dx, dy, breakawayAxis, aim, held, edge };
 }
 

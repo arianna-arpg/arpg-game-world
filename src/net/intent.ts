@@ -28,6 +28,8 @@ export interface PlayerInput {
   held: boolean[];
   /** Per slot: the button was pressed THIS frame (edge — toggles, presses). */
   edge: boolean[];
+  /** Ordered fresh numbered keyboard edges when every combo press in this frame has an observed order. */
+  comboPresses?: number[];
   /** Per slot: the META button (shift+key) was pressed this frame — fires
    *  the slot skill's meta-action (Detonate / Enrage / Attack!). Optional
    *  for wire compatibility; absent = no meta presses. */

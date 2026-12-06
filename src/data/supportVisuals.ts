@@ -30,6 +30,8 @@ type Metadata = 'id'|'name'|'color'|'description'|'requiresTags'|'excludeTags'|'
   |'weight'|'dropTags'|'minDropLevel'|'maxLevel'|'mods'|'perLevel'|'presentation';
 /** New structural mechanics require a placement decision at compile time. Rolled axes are resolved separately. */
 export const FIELD_ROLES = {
+  inverseStages:['timing'], chargeFloor:['resource'], martialChain:['sequence'], vacuumAperture:['field'],
+  guardRim:['field'], lightningWard:['recovery'], chiPoint:['field'],
   constructLooks:['companion'], levelBonus:['mod'], levelBonusPer:['mod'], tether:['field'], aim:['cast'],
   overcharge:['timing'], constructFx:['companion','field'], meta:['meta'], munition:['ammo'], orbShedGraft:['field'],
   useChargeGraft:['ammo'], devour:['companion','buff','recovery'], throngSource:['companion'], fissureVolatile:['field'],

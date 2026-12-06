@@ -48,7 +48,7 @@ const PILLAR_SUPPORTS = [
   'scale_peytral', 'spurred_cantle', 'gilded_stirrups', 'ironshod_trample', 'outrider_reins', 'howdah_pulpit',
   'lead_pendulum', 'verge_escapement', 'diamond_ring_corona', 'prolonged_totality', 'vesper_pendulum', 'bimetallic_coil',
   'forcing_bell', 'scion_wax', 'runner_rhizome', 'thorned_bark', 'epiphyte_spores', 'alchemical_mulch',
-  'vacuum_aperture', 'overcharged_filament', 'auxiliary_jar_rack', 'dielectric_lining', 'vortex_guard_rim', 'galvanic_refirer',
+  'vacuum_aperture', 'overcharged_filament', 'auxiliary_jar_rack', 'dielectric_lining', 'vortex_guard_rim', 'galvanic_refirer', 'meridian_sight',
 ] as const;
 
 let passed = 0;
@@ -655,7 +655,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   // (28) Zero unread payload rows across all 30 Pillar Inscriptions catalog-wide
   const pSupSet = new Set<string>(PILLAR_SUPPORTS);
   const unreadPillarRows = compatCensus().rows.filter(r => pSupSet.has(r.supportId) && r.unread?.length);
-  check('Zero unread GRAFT_READ_SITES rows across all 36 Pillar Inscriptions catalog-wide (including crews & branches)',
+  check('Zero unread GRAFT_READ_SITES rows across all tested Pillar Inscriptions catalog-wide (including crews & branches)',
     unreadPillarRows.length === 0,
     `unreadCount=${unreadPillarRows.length}`);
 
@@ -1056,28 +1056,19 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     Math.abs(wFourWay.player.syzygyNeedle) >= 30
     && snapPrey.life < snapPrey.maxLife());
 
-  // A bridged Frost Nova catches and re-fires before a planted Briar grows its stolons.
-  const wLeyMix = makeArena(20261257);
-  wLeyMix.player.pos = vec(400, 400);
-  const leyFoe = spawnFoe(wLeyMix, 485, 400, 60000);
-  const briarCasc = makeSkillInstance(SKILLS.espalier_briar, 10, 3);
-  briarCasc.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
-  briarCasc.sockets[1] = makeSupportInstance(SUPPORTS.square_sigil, 5);
-  briarCasc.sockets[2] = makeSupportInstance(SUPPORTS.runner_rhizome, 5);
-  const fnBridge = makeSkillInstance(SKILLS.frost_nova, 10, 3);
-  fnBridge.sockets[0] = makeSupportInstance(SUPPORTS.vortex_guard_rim, 5);
-  fnBridge.sockets[1] = makeSupportInstance(SUPPORTS.galvanic_refirer, 5);
-  fnBridge.sockets[2] = makeSupportInstance(SUPPORTS.overcharged_filament, 5);
-  wLeyMix.player.skills = [briarCasc, fnBridge];
-  wLeyMix.recalcPlayer();
-  wLeyMix.spawnProjectile(leyFoe, makeSkillInstance(SKILLS.fireball, 10), vec(455, 400), Math.PI);
-  wLeyMix.executeSkill(wLeyMix.player, fnBridge, vec(485, 400));
-  wLeyMix.executeSkill(wLeyMix.player, briarCasc, vec(485, 400));
-  step(wLeyMix, 0.7);
-  check('3-Way Leyden × Catalog Inscriptions (Vortex Guard-Rim + Galvanic Re-Firer + Overcharged Filament on Frost Nova & Spell Cascade + Creeping Stolon on Espalier Briar) catch projectiles & amplify damage',
-    wLeyMix.projectiles.length === 0
-    && wLeyMix.player.leydenElement === 'fire'
-    && leyFoe.life < leyFoe.maxLife());
+  const station = makeArena(20261257);
+  station.player.pos = vec(400,400);
+  const briar = makeSkillInstance(SKILLS.espalier_briar,10,3);
+  briar.sockets[0] = makeSupportInstance(SUPPORTS.overcharged_filament,5);
+  briar.sockets[1] = makeSupportInstance(SUPPORTS.runner_rhizome,5);
+  const strike = makeSkillInstance(SKILLS.cleave,10,1);
+  strike.sockets[0] = makeSupportInstance(SUPPORTS.vortex_guard_rim,5);
+  station.player.skills = [briar,strike];
+  station.executeSkill(station.player,briar,vec(485,400));
+  station.executeSkill(station.player,strike,vec(448,400));
+  const plant = station.activeCultivarsOf(station.player)[0];
+  check('Reversing Filament matures a Creeping Stolon briar on placement while Cleave leaves a Guard-Rim',
+    plant.construct?.cultivarStage === 'canopy' && !!plant.garden && station.martial.marks().some(m => m.kind === 'rim'));
 }
 
 console.log(`\nALL ${passed} PILLAR INSCRIPTION × ART SYNERGY CHECKS PASSED!`);

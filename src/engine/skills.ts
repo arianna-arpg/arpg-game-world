@@ -6227,6 +6227,13 @@ export function treePickOpen(inst: SkillInstance): boolean {
 // ---------------------------------------------------------------------------
 
 export interface SupportDef {
+  inverseStages?: true;
+  chargeFloor?: true;
+  martialChain?: true;
+  vacuumAperture?: true;
+  guardRim?: true;
+  chiPoint?: true;
+  lightningWard?: number;
   /** Additional visual destinations for a mechanic whose scope is unique to this support. */
   presentation?: {
     roles?: readonly import('../data/supportVisuals').SupportRole[];
@@ -6775,6 +6782,7 @@ export function skillRarityFloor(weights: Partial<Record<SkillRarity, number>>):
 export interface SkillInstance {
   /** Charges committed to this cast copy by a successful manual tap sequence. */
   leydenPaid?: number;
+  guardRimReduction?: number;
   /** Element imprinted on this cast of a field's emitted payload. */
   fieldElement?: DamageType;
   summonSchools?: string[];
@@ -7011,7 +7019,7 @@ const SUPPORT_IDENTITY_FIELD_LIST = [
  *  of these never forwards to minions — whole-gem, no field surgery. It
  *  still sockets and works the summon skill itself by the ordinary rules. */
 const MINION_SEAT_BOUND_FIELD_LIST = [
-  'trigger', 'triggerPermit', 'overcharge', 'meta', 'strikeTiming',
+  'trigger', 'triggerPermit', 'overcharge', 'meta', 'strikeTiming', 'martialChain', 'chiPoint',
   'curseOnHit', 'curseField', 'auraDuration', 'reserveLife',
   'gate', 'chargeCost',
   // The granted shed is the KEEPER's orb economy (rollKillOrbs reads the
@@ -7064,7 +7072,7 @@ const MINION_RIDABLE_FIELD_LIST = [
   'trail', 'fissureTrail', 'targeting', 'turret', 'cascade', 'pulse',
   'followUp', 'zoneFollow', 'exposure', 'zoneGrow', 'zoneSizeOver',
   'cadence', 'pendulum', 'echo', 'summon', 'fuse', 'gather', 'shellGraft',
-  'variance', 'sequel', 'contagion',
+  'variance', 'sequel', 'contagion', 'inverseStages', 'chargeFloor', 'guardRim', 'vacuumAperture', 'lightningWard',
   // A minion spamming its one bolt ramps it honestly — the pile lives on
   // the minion's own instance and ticks in its own updateTimers.
   'selfStack',
@@ -7254,6 +7262,18 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     const d = instanceDelivery(inst);
     return d.type === 'construct' && ['totem', 'sentry'].includes(d.kind) && !!d.castSkillId;
   },
+  martialStrike: (inst, param) => {
+    const d = instanceDelivery(inst);
+    const form = inst.def.leyden?.kind;
+    const arc = d.type === 'melee' || d.type === 'cone' || (d.type === 'ground' && !!d.sweep);
+    if (param === 'chi') return arc || d.type === 'projectile';
+    if (param === 'chain') return arc && (form === 'knuckle' || form === 'heel' || form === 'needle'
+      || ((d.type === 'melee' || d.type === 'cone') && ['cast','perfect','timed','overcharge'].includes(instanceCastMode(inst))
+        && !inst.def.concentration && !inst.def.invokes && !instancePool(inst) && !inst.def.attackSequence));
+    return arc;
+  },
+  chargeConsumer: inst => [instanceChargeCost(inst), instanceSideFeast(inst)].some(cost => cost && cost.amount !== 0)
+    || ['needle','bolt'].includes(inst.def.leyden?.kind ?? ''),
   projectileFlight: inst => instanceDelivery(inst).type === 'projectile',
   stationaryObject: inst => {
     const d = instanceDelivery(inst);
@@ -7919,7 +7939,7 @@ export function supportMechanismsFit(sup: SupportDef, inst: SkillInstance): bool
  */
 export function supportFitsInst(sup: SupportDef, inst: SkillInstance, rolled?: SupportRolled): boolean {
   return supportFitsOwnInst(sup, inst, rolled)
-    || attackSequenceSweepInstances(inst).some(component => supportFitsOwnInst(sup, component, rolled));
+    || (!sup.martialChain && attackSequenceSweepInstances(inst).some(component => supportFitsOwnInst(sup, component, rolled)));
 }
 
 /** One delivery's gate. Component admission never widens the host's tags. */

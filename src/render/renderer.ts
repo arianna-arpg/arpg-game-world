@@ -1319,6 +1319,32 @@ export class Renderer {
       this.drawLite(world, vw, vh);
       for (const a of world.actors) if (!a.dead && a.worm) this.drawWormTail(a, world.time, world);
       for (const a of world.actors) if (!a.dead) this.drawActor(a, world);
+      for (const mark of world.martial.marks()) {
+        if (!this.companionCuePointVisible(mark, mark.tier, world)) continue;
+        if (mark.kind === 'point' && !world.localHumanSeats().some(seat => seat.actor.id === mark.ownerId)) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mark.x, mark.y, mark.radius, mark.facing - mark.arc / 2, mark.facing + mark.arc / 2);
+        if (mark.kind === 'point') {
+          ctx.fillStyle = '#593462';
+          ctx.fill();
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = '#fff3a8';
+          ctx.stroke();
+          ctx.fillStyle = '#fff3a8';
+          ctx.fillRect(mark.x - 1, mark.y - 1, 2, 2);
+        } else {
+          ctx.strokeStyle = mark.kind === 'rim' ? 'rgba(157,243,212,.28)' : 'rgba(116,201,204,.35)';
+          ctx.lineWidth = mark.kind === 'rim' ? 5 : 2;
+          ctx.stroke();
+          if (mark.kind === 'rim') {
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = '#a8eedc';
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
       this.combatMeters.paint(ctx);
       // A local cast is input feedback even when its body is inside cover,
       // swallowed, or wearing a replacement form. Other actors keep native

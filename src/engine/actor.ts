@@ -146,6 +146,8 @@ export interface GainEvent {
 
 /** A cast in progress (also drives the cast bar above the actor's head). */
 export interface CastingState {
+  /** Slot whose physical press opened this cast. */
+  inputSlot?: number;
   leydenSequence?: import('./leyden').LeydenSequence;
   /** Host-resolved damage tags on render-only co-op shells. */
   damageTags?: import('./stats').DamageType[];
@@ -2074,6 +2076,7 @@ export class Actor {
   garden?: import('./gardenInscriptions').ObjectGarden;
   gardenPaint?: import('./gardenInscriptions').GardenPaint;
   stageRate = 1;
+  reverseStages = false;
   stageEffect = 1;
   summonInst?: SkillInstance;
   summonArtState?: SummonArtState;
@@ -5424,7 +5427,7 @@ export class Actor {
       const need = cc.amount === 'all'
         ? (cc.minimum ?? 1)
         : Math.max(cc.amount, cc.minimum ?? 0);
-      if (have < need) return false;
+      if (Math.max(have, socketSpec(inst, 'chargeFloor') ? 1 : 0) < need) return false;
     }
     // Pool skills gate on their bank (toggling a live vent OFF is always
     // allowed — you can stop leaking whenever).

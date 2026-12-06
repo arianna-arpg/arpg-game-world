@@ -1070,7 +1070,7 @@ export const MEMORY_BANNERS: readonly MemoryBannerDef[] = [
       art('leyden_needle'), art('spell_sponge_mantle', true), art('recoil_piledriver'), art('sovereign_discharge', true),
       art('echo_of_the_first_mantra', true), art('aegis_of_the_last_bastion'), art('chamber_of_infinite_angles'), art('lodestar_rail_cataclysm'),
       insc('vacuum_aperture', true), insc('overcharged_filament', true), insc('auxiliary_jar_rack'),
-      insc('dielectric_lining'), insc('vortex_guard_rim', true), insc('galvanic_refirer', true),
+      insc('dielectric_lining'), insc('vortex_guard_rim', true), insc('galvanic_refirer', true), insc('meridian_sight'),
       insc('tempest_penetration'), insc('spell_cascade'), insc('sovereign_presence'),
     ],
   },

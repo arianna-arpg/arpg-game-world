@@ -74,6 +74,7 @@ export const ENGRAVED_SUPPORT_FACES: Readonly<Record<string, IconRecipe>> = {
   thorned_bark: ['tree', 'thorns', 'shield'],
   epiphyte_spores: ['pod', 'hatch', 'mushroom'],
   alchemical_mulch: ['roundFlask', 'bond', 'flower'],
+  meridian_sight: ['eye', 'mark', 'finger'],
   vacuum_aperture: ['dome', 'grow', 'capacitor'],
   overcharged_filament: ['capacitor', 'empower', 'lightning'],
   auxiliary_jar_rack: ['roundFlask', 'reservoir', 'capacitor'],

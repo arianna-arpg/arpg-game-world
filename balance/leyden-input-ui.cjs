@@ -12,7 +12,13 @@ async function play() {
   await __game.hydrated();
   __game.hold(true);
   __game.account().ledger.prologue_lived = 1;
-  __game.devStartRun('warrior');
+  const director = __game.director();
+  director.stage({ id:'leyden-precision', duration:1, warmup:0, hero:{
+    classId:'warrior', level:10, skills:[{id:'sovereign_discharge', supports:[{id:'wandering_mark'}]}],
+    bar:[null,null,null,'sovereign_discharge'],
+  }});
+  director.end();
+  __game.hold(true);
   __game.ui.hideAll();
   __game.step(120);
   const w = __game.world(), p = w.player, settings = __game.settings(), renderer = __game.renderer;
@@ -42,6 +48,35 @@ async function play() {
     try { renderer.render(w); } finally { renderer.ctx.fillText = saved; }
     return labels;
   }
+  settings.keybinds.skillSlot4 = 'l';
+  settings.keybinds.skillSlot5 = 'n';
+  const heel = p.skills[3];
+  if (!heel?.sockets.some(s => s?.def.id === 'wandering_mark')) throw Error('Wandering Mark fixture missing');
+  const precision = [];
+  for (const [slot, wrong] of [[3,false],[4,false],[3,true]]) {
+    p.skills[3] = p.skills[4] = null;
+    p.skills[slot] = heel;
+    p.useLock = 0;
+    p.cooldowns.clear();
+    p.leydenCharges = 0;
+    const bound = slot === 3 ? 'k' : 'l';
+    tap(bound);
+    const cast = p.casting;
+    if (!cast?.leydenSequence || cast.indicatorAt === undefined) throw Error('Missing precision cast');
+    if (slot === 4) tap('k');
+    cast.elapsed = cast.total * cast.indicatorAt;
+    tap(wrong ? 'l' : bound);
+    if (!wrong) {
+      // Real ordered taps may arrive between two rendering frames.
+      if (slot === 3) { key('keydown','l'); key('keyup','l'); }
+      key('keydown','n'); key('keyup','n'); frame();
+    }
+    precision.push(cast.leydenSequence.matched === (wrong ? 0 : 3)
+      && ((cast.empowered ?? 1) > 1) === !wrong);
+    __game.step(90);
+    if (p.leydenCharges !== (wrong ? 0 : 1)) throw Error('Unexpected Heel payoff');
+  }
+  p.skills[3] = p.skills[4] = null;
   equip('recoil_piledriver');
   tap('j');
   const opening = prompts().some(t => typeof t === 'string' && t.toUpperCase() === 'J  K  K');
@@ -75,7 +110,20 @@ async function play() {
   if (!padLabels) throw Error('Controller prompt contained ' + JSON.stringify(drawn));
   button(3); button(2); button(1);
   const padCombo = p.casting?.leydenSequence?.matched === 3;
-  return { opening, complete, earned, clicks, padLabels, padCombo, fatal: __game.crash().fatal };
+  __game.step(90);
+  p.useLock = 0;
+  p.cooldowns.clear();
+  p.fillResources();
+  p.skills[2] = null;
+  p.skills[4] = heel;
+  button(2); // X casts the Art bound to the second beat of the remapped route.
+  button(3);
+  const padCast = p.casting;
+  if (!padCast?.leydenSequence || padCast.indicatorAt === undefined) throw Error('Missing controller precision cast');
+  padCast.elapsed = padCast.total * padCast.indicatorAt;
+  button(2); button(1);
+  const padMark = padCast.leydenSequence.matched === 3 && (padCast.empowered ?? 1) > 1;
+  return { padMark, precision, opening, complete, earned, clicks, padLabels, padCombo, fatal: __game.crash().fatal };
 }
 app.whenReady().then(async () => {
   let server, win;
@@ -86,7 +134,7 @@ app.whenReady().then(async () => {
     await win.loadURL(server.url);
     const result = await win.webContents.executeJavaScript('(' + play.toString() + ')()');
     console.log(result);
-    assert.deepEqual(result, { opening:true,complete:true,earned:true,clicks:true,padLabels:true,padCombo:true,fatal:null });
+    assert.deepEqual(result, { padMark:true,precision:[true,true,true],opening:true,complete:true,earned:true,clicks:true,padLabels:true,padCombo:true,fatal:null });
   } finally {
     clearTimeout(timeout); win?.destroy(); server?.server.close();
   }

@@ -266,7 +266,10 @@ export function stepLeydenIdleDecay(
 
 /** Inputs index the eight real bar slots. Slots 0/1 default to the mouse. */
 export interface LeydenSequence {
-  kind: 'bolt' | 'needle' | 'knuckle' | 'heel';
+  kind: 'bolt' | 'needle' | 'knuckle' | 'heel' | 'kata';
+  /** Native beats precede the two optional Kata inputs. */
+  nativeLength: number;
+  kata: boolean;
   opening: number;
   element: LeydenElement;
   slots: number[];
@@ -274,17 +277,28 @@ export interface LeydenSequence {
   closed: boolean;
 }
 
-export function openLeydenSequence(kind: LeydenKind | undefined, charges: number, element: LeydenElement): LeydenSequence | undefined {
-  if (kind !== 'bolt' && kind !== 'needle' && kind !== 'knuckle' && kind !== 'heel') return;
-  const slots = kind === 'knuckle' ? [2, 3, 3] : kind === 'heel' ? [3, 4, 5] : Array<number>(charges).fill(0);
-  return { kind, opening: charges, element, slots, matched: 0, closed: false };
+export function openLeydenSequence(kind: LeydenKind | undefined, charges: number, element: LeydenElement, kataId?: string): LeydenSequence | undefined {
+  const native = kind === 'bolt' || kind === 'needle' || kind === 'knuckle' || kind === 'heel' ? kind : undefined;
+  if (!native && !kataId) return;
+  const slots = native === 'knuckle' ? [2, 3, 3] : native === 'heel' ? [3, 4, 5]
+    : native ? Array<number>(charges).fill(0) : [];
+  const nativeLength = slots.length;
+  if (kataId) slots.push(...kataRoute(kataId));
+  return { kind: native ?? 'kata', opening: charges, element, slots, nativeLength, kata: !!kataId, matched: 0, closed: false };
 }
 
-export function leydenSpender(kind?: LeydenKind): boolean { return kind === 'bolt' || kind === 'needle'; }
+/** Stable save IDs keep a learned route across renames and catalogue additions. */
+export function kataRoute(skillId: string): [number, number] {
+  let hash = 2166136261;
+  for (const ch of skillId) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return [2 + hash % 6, 2 + Math.floor(hash / 6) % 6];
+}
+
+export function leydenSpender(kind?: LeydenKind | 'kata'): boolean { return kind === 'bolt' || kind === 'needle'; }
 
 export function feedLeydenSequence(seq: LeydenSequence, slot: number, castingSlot: number): void {
   if (seq.closed || seq.matched >= seq.slots.length) return;
-  const correct = seq.slots[seq.matched] === slot || (leydenSpender(seq.kind) && slot === castingSlot);
+  const correct = seq.slots[seq.matched] === slot || (seq.matched < seq.nativeLength && leydenSpender(seq.kind) && slot === castingSlot);
   if (correct) seq.matched++;
   else seq.closed = true;
 }

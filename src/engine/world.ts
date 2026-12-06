@@ -1,3 +1,4 @@
+import { MartialInscriptions } from './martialInscriptions';
 import { projectileBurstVoice } from "../data/projectileBursts";
 import { noteSupportFired, noteSupportStat } from './supportPresentation';
 import { DOOR_MOTION_SECONDS, WARD_LINK_TRAVEL, worldMoment } from '../data/worldMoments';
@@ -171,7 +172,7 @@ import { aiKitInstance, runAIActions } from './aiActions';
 import {
   convertRuleHolds, crewBoardingOpen, effectiveSkillLevel, grantedTags, grimoireForm, guardBashSpec, guardBashReady, hostSockets, socketsWithGrafts, instanceAim, instanceBrood, instanceCascadePlan, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceConvert, instanceDelivery, instanceEchoes, instanceFollowUps, instanceFuse, instanceInnateMods, instanceMeta, instanceMetas, instanceMods, instanceOvercharge, instancePulsePlan, instanceSelfStack, instanceSizeOver, instanceStrikeTimings, instanceBirth, instanceSummon, instanceTameMod, instanceTargeting, instanceTethers, instanceThrongSources, instanceTrail, instanceTurret, instanceUseCharges, instanceVariance, instanceSequels, instanceContagion, instanceFissureTrail, instanceCurseField, instanceTrigger, instanceTriggerArmed, instanceTriggerLimit, instanceTriggerPermit, makeSkillGem, makeSkillInstance, rampValue, registerConvertRule, resolveSizeOver, rollCount, rollSkillRarity, rollSkillRarityWeighted, socketSpec, treeNodeOf, treeNodeRefusal, validTreeNodes, instanceChannel, bandPointsAt, BASH_CFG, CLASS_KIT_RARITY, CONSTRUCT_FORWARD_CFG, UNLEASH_CFG,
   CONCENTRATION_CFG, CONSTRUCT_KIND_AIMS, ECHO_STRIKE_LIFE_MAX, META_CHAIN_INTERVAL, TRIGGER_CFG, SEQUEL_CFG, CONTAGION_CFG, REFLEX_CFG, TAME_CFG, type TriggerKind, type EchoRiderSpec, AOE_SHAPE, AOE_BAND_DEPTH, bandSwingGeo,
-  skillContextTags, skillCooldownSeconds, skillMaxLevel, SKILL_RARITIES, essenceTierForLevel, summonCrewOf, supportFitsInst,
+  mechanismHolds, skillContextTags, skillCooldownSeconds, skillMaxLevel, SKILL_RARITIES, essenceTierForLevel, summonCrewOf, supportFitsInst,
   type SkillRarity,
   supportFitsInstOrCrew, supportMaxLevel, supportRidesMinions, type SummonCrew,
   BAR_SLOTS, MAX_SUPPORT_LEVEL, parseSlotGraftStat, SLOTGRAFT_PREFIX, SWAP_DISCIPLINE_CFG,
@@ -3231,6 +3232,7 @@ function procIndex(): ProcTriggerIndex {
 export interface NpcSpeechLine { a: Actor; text: string; color: string; seatId: string; delivery?: 'callout' }
 
 export class World {
+  readonly martial = new MartialInscriptions(this);
   /** Optional browser crash trail. Observes committed actions without retaining engine objects. */
   traceEncounter?: (action: string, actor: Actor | null, skill: string | undefined, at: Vec2, target?: string | number) => void;
   actors: Actor[] = [];
@@ -4678,6 +4680,8 @@ export class World {
     paidCost?: { mana: number; life: number };
     chargesSpent?: number;
     targetInfo?: ResolvedTarget;
+    /** Resume the original cast after its Kata lead-in with its normal cast riders. */
+    finisher?: { repeat?: number; ventRounds?: number };
   }[] = [];
   /** Running SALVOS (fire 'salvo' / the fireSalvo stat): the shots left in a
    *  Barrage-style burst, delivered one per beat AFTER the cast resolved —
@@ -5619,11 +5623,12 @@ export class World {
         // stamped, never a bar entry) is fed by ITS HOST'S button: holding
         // the empty scattergun holds its rack channel, releasing cuts the
         // reload short. Without this, off-bar holds die on the next frame.
-        let ci = a.skills.findIndex(s => s === a.casting!.inst);
+        let ci = a.casting.inputSlot ?? a.skills.findIndex(s => s === a.casting!.inst);
         if (ci < 0 && a.casting.inst.hostSkillId !== undefined) {
           ci = a.skills.findIndex(s => s?.def.id === a.casting!.inst.hostSkillId);
         }
-        a.casting.held = ci >= 0 ? !!held[ci] : false;
+        // A combo consumes follow-up edges, but its Overcharge still reads the physical hold.
+        a.casting.held = ci >= 0 && !!(a.casting.leydenSequence ? inp.held : held)[ci];
         const sequence = a.casting.leydenSequence;
         if (sequence) {
           // Timing grafts and the form can score the same fresh press.
@@ -5635,7 +5640,13 @@ export class World {
             pressed = pressed === -1 ? slot : -2;
             this.spendPress(seat, slot);
           }
-          if (pressed !== -1) feedLeydenSequence(sequence, pressed, ci);
+          const ordered = inp.comboPresses;
+          if (Array.isArray(ordered) && ordered.length > 1 && ordered.length <= 16
+            && ordered.every(slot => Number.isInteger(slot) && slot >= 2 && slot < 8 && inp.edge[slot])
+            && inp.edge.every((on, slot) => !on || ordered.includes(slot))) {
+            for (const slot of ordered) feedLeydenSequence(sequence, slot, ci);
+          } else if (pressed !== -1) feedLeydenSequence(sequence, pressed, ci);
+          if (a.casting?.mode === 'overcharge') a.casting.aim = aim;
           continue;
         }
         if (ci >= 0 && inp.edge[ci]) this.castPress(a);
@@ -5701,7 +5712,10 @@ export class World {
         } else if (toggle ? inp.edge[i] : held[i]) {
           // The drill's count (engine/scenes.ts): the local hero's own
           // seat-pressed casts, at the one artery they all flow through.
-          if (this.useSkill(a, inst, aim, true) && a === this.player) sceneNoteCast(this);
+          if (this.useSkill(a, inst, aim, true)) {
+            if (a.casting?.inst === inst || a.casting?.inst.hostSkillId === inst.def.id) a.casting.inputSlot = i;
+            if (a === this.player) sceneNoteCast(this);
+          }
         }
       }
       // Face the cursor/target while able, so swings read right.
@@ -6744,6 +6758,7 @@ export class World {
     this.pendingBlinks = [];
     this.pendingRepeats = [];
     this.pendingSteps = [];
+    this.martial.clear();
     this.pendingSalvos = [];
     this.pendingAmbushes = [];
     this.pendingMetas = [];
@@ -37271,7 +37286,8 @@ export class World {
       const have = caster.charges.get(cost.charge) ?? 0;
       const consumed = cost.amount === 'all' ? have : Math.min(have, cost.amount);
       caster.spendCharge(cost.charge, consumed);
-      return { mult: cost.damagePerCharge && consumed > 0 ? 1 + cost.damagePerCharge * consumed : 1, consumed };
+      const effective = cost.amount !== 0 && socketSpec(inst, 'chargeFloor') ? Math.max(1, consumed) : consumed;
+      return { mult: 1 + (cost.damagePerCharge ?? 0) * effective, consumed: effective };
     };
     const paid = pay(cc);
     // A soft spender beside a hard gate feasts on its own bank. Per-charge effects
@@ -37967,20 +37983,23 @@ export class World {
     const cc = this.consumeChargeCost(caster, inst);
     const baseMult = cc.mult * roundMult * gPower;
     this.attackSequences.opening(caster, inst, aim, baseMult);
-    const sequence = openLeydenSequence(def.leyden?.kind, caster.leydenCharges, caster.leydenElement);
+    const sequence = openLeydenSequence(def.leyden?.kind, caster.leydenCharges, caster.leydenElement,
+      socketSpec(inst, 'martialChain') && mechanismHolds('martialStrike:chain', inst) ? def.id : undefined);
     if (sequence) {
       if (leydenSpender(sequence.kind)) {
         caster.leydenCharges = 0;
         caster.leydenStoredPotency = 0;
       }
-      const timings = instanceStrikeTimings(inst);
-      caster.casting = {
-        inst, aim: { ...aim }, elapsed: 0, held: true, baseMult, paidCost: paid,
-        mode: timings[0]?.kind ?? 'cast', strikeTimings: timings, indicatorAt: rollStrikeMarker(timings),
-        total: Math.max(caster.skillUseTime(inst), .28 + sequence.slots.length * .145),
-        leydenSequence: sequence, targetInfo: targetInfo ?? undefined, chargesSpent: cc.consumed,
-      };
-      return true;
+      if (!instanceOvercharge(inst) || pierced || !['cast','perfect','timed','overcharge'].includes(mode)) {
+        const timings = instanceStrikeTimings(inst);
+        caster.casting = {
+          inst, aim: { ...aim }, elapsed: 0, held: true, baseMult, paidCost: paid,
+          mode: timings[0]?.kind ?? 'cast', strikeTimings: timings, indicatorAt: rollStrikeMarker(timings),
+          total: Math.max(caster.skillUseTime(inst), .28 + sequence.slots.length * .145),
+          leydenSequence: sequence, targetInfo: targetInfo ?? undefined, chargesSpent: cc.consumed, bankSteps, ventRounds,
+        };
+        return true;
+      }
     }
 
     // CONCENTRATION (the precision cast): the held bar fills only while the
@@ -38085,7 +38104,9 @@ export class World {
           bankSteps,
           targetInfo: targetInfo ?? undefined,
           paidCost: paid,
-          stage: 0, sinceStage: 999, channelTime: 0,
+          leydenSequence: sequence,
+          stage: socketSpec(inst, 'inverseStages') ? overchargeStageCap(caster, ocSpec, tags, extra) : 0,
+          sinceStage: 999, channelTime: 0,
           strikeTimings: timings,
           indicatorAt: rollStrikeMarker(timings),
           sparkWindow: caster.sheet.get('sparkWindow', tags, extra, ocSpec.window ?? 0),
@@ -38309,25 +38330,58 @@ export class World {
     const effectTier = opts.tier ?? caster.tier;
     const seq = opts.leydenSequence;
     if (seq) opts = { ...opts, leydenSequence: undefined };
-    if (seq && seq.kind === inst.def.leyden?.kind) {
-      const complete = seq.matched > 0 && seq.matched === seq.slots.length;
+    if (seq) {
+      const nativeMatched = Math.min(seq.matched, seq.nativeLength);
+      const complete = seq.nativeLength > 0 && nativeMatched === seq.nativeLength;
+      const extraBeats = Math.max(0, seq.matched - seq.nativeLength);
+      if (seq.kata && (extraBeats || seq.kind === 'kata')) {
+        const host = inst;
+        const bare = (kick: boolean): SkillInstance => makeSkillInstance({
+          id: kick ? 'kata_sweep' : 'kata_jab', name: kick ? 'Kata sweep' : 'Kata jab', description: 'Galvanic Kata follow-through.',
+          tags: ['attack','melee','physical'], manaCost: 0, cooldown: 0, useTime: 0,
+          color: host.def.color, baseDamage: { physical: kick ? [4, 7] : [3, 5] },
+          delivery: { type: 'melee', range: kick ? 48 : 40, arcDeg: kick ? 112 : 28, fx: kick ? undefined : 'crossjab' },
+          effects: [{ type: 'damage' }],
+        }, effectiveSkillLevel(host));
+        const queue = (part: SkillInstance, delay: number) => this.pendingSteps.push({
+          caster, inst: part, aim: { ...aim }, angle: angleTo(caster.pos, aim), timer: delay,
+          dmgMult: opts.dmgMult ?? 1, aoeMult: opts.aoeMult ?? 1,
+          ...(part === host ? {
+            chargesSpent: opts.chargesSpent, paidCost: opts.paidCost, targetInfo: opts.targetInfo,
+            finisher: { repeat: opts.repeat, ventRounds: opts.ventRounds },
+          } : {}),
+        });
+        if (seq.kind === 'kata') {
+          // The original Art owns its cooldown even when the input only earns a jab.
+          if (!opts.noCooldown && !opts.cooldownStamped && !instanceUseCharges(host)?.magazine && host.def.cooldownAt !== 'press')
+            this.stampSkillCooldown(caster, host, host.def.cooldown);
+          inst = bare(false);
+          if (extraBeats > 0) queue(bare(extraBeats === 2), .13);
+          if (extraBeats === 2) queue(host, .30);
+          opts = { ...opts, noCooldown: true, noRepeat: true, repeat: 1, ventRounds: undefined, paidCost: undefined, chargesSpent: undefined };
+        } else {
+          if (extraBeats >= 1) queue(bare(false), .40);
+          if (extraBeats >= 2) queue(bare(true), .55);
+        }
+      }
       if (leydenSpender(seq.kind)) {
+        const paidCharges = Math.max(complete ? seq.opening : 0, socketSpec(inst, 'chargeFloor') ? 1 : 0);
         if (seq.opening > 0 && caster.kind === 'player') {
-          this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 20), complete ? 'Charged' : 'Base strike',
+          this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 20), complete ? 'Charged' : paidCharges ? 'Reserve charge' : 'Base strike',
             complete ? leydenElementColor(seq.element) : '#dfb7a0', 13);
         }
-        if (complete) {
+        if (paidCharges > 0) {
           const potency = caster.sheet.get('reboundPotency', skillContextTags(inst), instanceMods(inst));
           if (potency !== 1) noteSupportStat(caster, inst, 'reboundPotency', this.time, skillContextTags(inst));
-          const bonus = Math.min(.95, seq.opening * .14 * potency);
+          const bonus = Math.min(.95, paidCharges * .14 * potency);
           opts = { ...opts, dmgMult: (opts.dmgMult ?? 1) * (1 + bonus) };
           const bolt = seq.kind === 'bolt' ? inst.def.baseDamage?.lightning : undefined;
-          inst = { ...inst, leydenPaid: seq.opening, def: { ...inst.def,
+          inst = { ...inst, leydenPaid: paidCharges, def: { ...inst.def,
             baseDamage: bolt ? { [seq.element]: bolt } : inst.def.baseDamage,
             color: leydenElementColor(seq.element),
           } };
         }
-      } else {
+      } else if (seq.kind === 'knuckle' || seq.kind === 'heel') {
         const base = inst;
         const d = instanceDelivery(base);
         const bearing = angleTo(caster.pos, aim);
@@ -38338,11 +38392,11 @@ export class World {
             dmgMult: (opts.dmgMult ?? 1) * scale, aoeMult: opts.aoeMult ?? 1 });
         };
         if (seq.kind === 'knuckle' && d.type === 'melee') {
-          if (seq.matched === 1 || complete) queued(d, .12, .65);
-          if (seq.matched >= 2) queued({ ...d, arcDeg: 42, fx: 'crossjab' }, complete ? .27 : .15, 1.05, true);
+          if (nativeMatched === 1 || complete) queued(d, .12, .65);
+          if (nativeMatched >= 2) queued({ ...d, arcDeg: 42, fx: 'crossjab' }, complete ? .27 : .15, 1.05, true);
         } else if (seq.kind === 'heel' && d.type === 'ground') {
-          if (seq.matched >= 2) queued({ ...d, radius: d.radius * 1.18, sweep: { arcDeg: -112 } }, .27, .82);
-          if (seq.matched === 1 || complete) inst = { ...base, def: { ...base.def, delivery: { ...d, radius: d.radius * 1.18, sweep: { arcDeg: 112 } } } };
+          if (nativeMatched >= 2) queued({ ...d, radius: d.radius * 1.18, sweep: { arcDeg: -112 } }, .27, .82);
+          if (nativeMatched === 1 || complete) inst = { ...base, def: { ...base.def, delivery: { ...d, radius: d.radius * 1.18, sweep: { arcDeg: 112 } } } };
         }
         if (complete && seq.opening === 0) this.bankActorLeydenCharges(caster, 1, 'lightning', 0, base);
       }
@@ -40436,6 +40490,11 @@ export class World {
           ? vec(castPos.x + Math.cos(castFacing) * bandGeo.standoff,
                 castPos.y + Math.sin(castFacing) * bandGeo.standoff)
           : castPos;
+        this.martial.strike(caster, inst, castPos, reach, castFacing, arcRad, effectTier, (p, r) => {
+          if (banded) return inAoe(bandC, bandGeo!.halfWidth, AOE_SHAPE.band, castFacing, p, r);
+          if (swingShape >= 1 && swingShape <= 2) return inAoe(castPos, reach, swingShape, castFacing, p, r);
+          return dist(castPos, p) - r <= reach && Math.abs(angleDiff(castFacing, angleTo(castPos, p))) <= arcRad / 2;
+        }, !sweeping);
         // ONE struck ledger for the whole cast: the swing's hits, the
         // reverb's picks and — sweeping — the wave's crossings all mark it.
         const struck = new Set<number>();
@@ -40857,6 +40916,12 @@ export class World {
                 castPos.y + Math.sin(castFacing) * range / 2);
         const sigilR = coneSigil === 2 ? range * (8 / 15) : range / 2;
         const sigilF = castFacing;
+        this.martial.strike(caster, inst, castPos, range, castFacing, arcRad, effectTier, (p, r) => {
+          if (sigiled) return inAoe(sigilC, sigilR, coneSigil, sigilF, p, r);
+          const distance = dist(castPos, p);
+          return distance - r <= range && !(d.edgeOnly && distance + r < range * d.edgeOnly)
+            && Math.abs(angleDiff(castFacing, angleTo(castPos, p))) <= arcRad / 2;
+        });
         // WALLS EAT RAYS (occlusion): victims without a firing line from the
         // origin are spared — the wedge licks around corners it can SEE past,
         // never through stone. A phasing use burns through everything.
@@ -40981,6 +41046,11 @@ export class World {
 
       case 'ground': {
         const at = this.clampGroundTarget(caster, aim, d, inst, castPos);
+        if (d.sweep) {
+          const arc = Math.min(2 * Math.PI, (Math.abs(d.sweep.arcDeg) + (d.arcDeg ?? 360)) * Math.PI / 180);
+          this.martial.strike(caster, inst, castPos, d.radius * aoeScale, castFacing, arc, effectTier,
+            p => Math.abs(angleDiff(castFacing, angleTo(castPos, p))) <= arc / 2, false);
+        }
         // CONJURED CLOUD lands at the GROUND TARGET (the generic effect
         // executor's origin is the caster — Shatterstep departure
         // semantics; a CALLED cloud goes where you point it).
@@ -45615,8 +45685,9 @@ export class World {
     // side's violence feeds it (resolveHit banks into `stored`).
     if (d.healBurst) {
       c.construct.healBurst = d.healBurst;
-      c.construct.stored = 0;
+      c.construct.stored = socketSpec(sourceInst, 'inverseStages') ? d.healBurst.cap : 0;
       c.construct.baseRadius = c.radius;
+      if (c.construct.stored) c.radius *= 1.6;
     }
     // EMBEDMENTS: stamp the behaviors; the effective run-over re-arm is
     // the embedIcd STAT seeded by the spec (a support converts consumed
@@ -47312,13 +47383,14 @@ export class World {
     // A lingering field parked ON a marching skin quenches or stokes it on
     // the zone's own strike cadence — the sustained-pressure verb.
     this.frontSplash(z.caster, z.inst, cAt, r, z.tier ?? z.caster.tier);
-    this.strikeSurfaces(z.caster, cAt, r, (p, pr) =>
+    const within = (p: Vec2, pr: number) =>
       (at !== undefined || radius !== undefined
         ? inAoe(cAt, r, z.shape, z.facing, p, pr, z.arcRad)
         : this.zoneHas(z, p, pr))
       && !zoneHoleSpares(z, p, pr)
-      && this.zoneSees(z, p),
-      useStruck ? z.struck : undefined, z.tier ?? z.caster.tier);
+      && this.zoneSees(z, p);
+    if (z.struck) this.martial.strikePoints(z.caster, z.inst, z.tier ?? z.caster.tier, within);
+    this.strikeSurfaces(z.caster, cAt, r, within, useStruck ? z.struck : undefined, z.tier ?? z.caster.tier);
   }
 
   /** Scatter an exploding area skill into smaller secondary explosions. */
@@ -49953,12 +50025,7 @@ export class World {
     const vs = victimScopeArmed(caster.sheet, extra)
       ? victimTags(target, caster, { time: this.time }) : undefined;
     dmgMult *= this.cohortArts.power(caster, inst, target);
-    const packet: DamagePacket = rollSkillDamage(caster, inst, flatBonus, vs);
-    damageElement ??= inst.fieldElement;
-    if (damageElement) {
-      packet.amounts = { [damageElement]: Object.values(packet.amounts).reduce((sum, n) => sum + n, 0) };
-      packet.tags = new Set([...packet.tags, damageElement]);
-    }
+    const packet: DamagePacket = rollSkillDamage(caster, inst, flatBonus, vs, damageElement);
     // Matching typed hits benefit before ordinary hit effects add new stacks.
     for (const status of target.statuses) {
       const v = STATUS_DEFS[status.id]?.hitVulnerability;
@@ -49999,6 +50066,11 @@ export class World {
     // conversions have spoken, the septic forgo below has not (the bargain
     // rebates MAGNITUDE, never color) — so a full-forgo carrier still
     // paints a tuned body the hue it truly carried.
+    if (inst.guardRimReduction) {
+      const total = Object.values(packet.amounts).reduce((sum, value) => sum + value, 0);
+      const fraction = total > 0 ? Math.max(0, 1 - inst.guardRimReduction / total) : 0;
+      for (const type of DAMAGE_TYPES) if (packet.amounts[type]) packet.amounts[type]! *= fraction;
+    }
     const struckTone = target.tune ? toneOfAmounts(packet.amounts) : null;
     // THE SEPTIC BARGAIN (hitToAffliction): a fraction of the hit's BITE
     // is FORGONE — carved off the packet before it lands — and returns
@@ -50127,6 +50199,13 @@ export class World {
         && raw > 0 && sameStory(target, caster) && dist(target.pos, caster.pos) <= target.radius + caster.radius + 54 * target.sheet.get('catchRadius', skillContextTags(riposte.inst), instanceMods(riposte.inst))
         && this.lineOfFire(target.pos, caster.pos, target.tier)) packet.leydenCounter = true;
       const result = applyHit(caster, target, packet);
+      const wardRate = socketSpec(inst, 'lightningWard');
+      if (wardRate && !caster.dead && (packet.amounts.lightning ?? 0) > 0) {
+        const typed = result.mitigatedAmounts ?? result.receivedAmounts ?? {};
+        const wound = Object.values(typed).reduce((sum, value) => sum + value, 0);
+        const paid = Math.min(result.total, Math.max(0, deedLifeBefore - Math.max(0, target.life))) + (result.shieldDealt ?? 0);
+        if (wound > 0 && paid > 0) caster.gainWard(paid * (typed.lightning ?? 0) / wound * wardRate);
+      }
       if (riposte && result.leydenCounter) {
         target.leydenRiposte = undefined;
         this.bankActorLeydenCharges(target, 1, resolveDominantLeydenElement(packet.amounts), 0, riposte.inst);
@@ -58265,6 +58344,7 @@ export class World {
     const slabOn = PERF_SLABS.active;
     let slabT = slabOn ? performance.now() : 0;
     this.time += dt;
+    this.martial.update(dt);
     this.codexSightings.update(this, dt);
     this.summonPacts.update(dt);
     this.battleDoctrines.update();
@@ -63162,6 +63242,7 @@ export class World {
     for (const c of this.actors) {
       if (c.dead || !c.construct) continue;
       const st = c.construct;
+      if (c.reverseStages && c.construct?.healBurst) this.advanceObjectStage(c, dt / Math.max(1, c.lifespanTotal ?? 9), false);
       if (c.garden) this.updateGardenObject(c, dt);
       // FOLLOWER constructs (Holy Relic): glide to the owner's shoulder —
       // a relic that keeps up, not furniture left at the last fight.
@@ -67992,7 +68073,12 @@ export class World {
         const extra = instanceMods(cs.inst);
         const maxStages = overchargeStageCap(a,spec,tags,extra);
         if (cs.held && !a.dead) {
-          if ((cs.stage ?? 0) < maxStages) {
+          if (socketSpec(cs.inst, 'inverseStages')) {
+            const interval = Math.max(.06, cs.total / 3);
+            const beyondGrace = Math.max(0, cs.channelTime - .12);
+            cs.stage = Math.max(0, maxStages - (beyondGrace > 0 ? 1 + Math.floor(beyondGrace / interval) : 0));
+            cs.elapsed = cs.stage === 0 ? 0 : cs.total * (1 - (beyondGrace % interval) / interval);
+          } else if ((cs.stage ?? 0) < maxStages) {
             cs.elapsed += dt;
             if (cs.elapsed >= cs.total) {
               // A completed bar BANKS a stage — if its surcharge is paid.
@@ -68050,6 +68136,7 @@ export class World {
         a.useLock = 0.15;
         if (!a.dead) {
           this.executeSkill(a, cs.inst, cs.aim, {
+            leydenSequence: cs.leydenSequence,
             dmgMult: (1 + spec.perStage * stages * a.sheet.get('stageEffect', tags, extra)) * strike.multiplier * sparkMult * cs.baseMult,
             aoeMult: 1 + (spec.aoePerStage ?? 0) * stages * a.sheet.get('stageEffect', tags, extra),
             targetInfo,
@@ -68216,8 +68303,9 @@ export class World {
       if (s.timer > 0) continue;
       this.pendingSteps.splice(i, 1);
       this.executeSkill(s.caster, s.inst, s.aim, {
-        strikeAngle: s.angle, dmgMult: s.dmgMult, aoeMult: s.aoeMult,
-        noCooldown: true, noRepeat: true, keepFacing: true,
+        strikeAngle: s.finisher ? undefined : s.angle, dmgMult: s.dmgMult, aoeMult: s.aoeMult,
+        noCooldown: !s.finisher, noRepeat: !s.finisher, keepFacing: !s.finisher,
+        cooldownStamped: !!s.finisher, repeat: s.finisher?.repeat, ventRounds: s.finisher?.ventRounds,
         paidCost: s.paidCost,
         chargesSpent: s.chargesSpent,
         targetInfo: s.targetInfo,
@@ -69813,7 +69901,7 @@ export class World {
     if (cc && !cc.optional) {
       const have = owner.charges.get(cc.charge) ?? 0;
       const need = cc.amount === 'all' ? (cc.minimum ?? 1) : Math.max(cc.amount, cc.minimum ?? 0);
-      if (have < need) return false;
+      if (have < need && !(need <= 1 && socketSpec(inst, 'chargeFloor'))) return false;
     }
     const uc = instanceUseCharges(inst);
     if (uc && uc.empower === undefined && !uc.ventAll && owner.skillChargeBank(inst).count <= 0) {
@@ -69908,7 +69996,7 @@ export class World {
       if (cc && !cc.optional) {
         const have = a.charges.get(cc.charge) ?? 0;
         const need = cc.amount === 'all' ? (cc.minimum ?? 1) : Math.max(cc.amount, cc.minimum ?? 0);
-        if (have < need) return false;
+        if (have < need && !(need <= 1 && socketSpec(inst, 'chargeFloor'))) return false;
       }
     }
     // Corpse targeting is excluded: its resolution has side effects
@@ -70712,6 +70800,17 @@ export class World {
         if (caught) { p.pos = caught; p.dissolved = true; dead = true; }
       }
 
+      if (!dead && !p.dissolved) {
+        const reduction = this.martial.crossRim(p, prev);
+        if (reduction > 0) {
+          p.inst = { ...p.inst, guardRimReduction: reduction };
+          p.color = '#9df3d4';
+          if (p.parryDamage) {
+            const raw = Object.values(parryCounter(p.parryDamage).amounts).reduce((sum, value) => sum + value, 0);
+            if (raw > 0) p.parryDamage = { ...p.parryDamage, power: p.parryDamage.power * Math.max(0, 1 - reduction / raw) };
+          }
+        }
+      }
       if (palms && !dead && !p.palmSoftened && !p.dissolved) {
         for (const zone of palms) {
           if (!zone.sweep || !zone.linger0
@@ -71097,6 +71196,7 @@ export class World {
                 if (pd > 0) hitMult *= Math.max(0.35, 1 - pd * pierced);
               }
             }
+            this.martial.projectileContact(p, enemy, prev);
             this.resolveHit(p.caster, this.projectileArts.contact(p), enemy, hitMult, 0, hitFlat, false, false, undefined, p.inst.projectileCast ? this.projectileArts.impact(p) : p.origin, p.tier);
             // THE HIT VOICE (engine/bodyVoices.ts): the impact speaks the blow's type — fire flares, cold crackles, lightning sparks, chaos spatters, a shaft flecks the body.
             this.flashes.push({ recoveryCueTier: p.tier, pos: vec(p.pos.x, p.pos.y), radius: 14, color: p.color, life: 0.18, maxLife: 0.18, fx: hitVoiceOf(enemy.hitFlashType ?? p.conductElem ?? skillBaseTypeOf(p.inst.def.baseDamage), 'body') });
@@ -77918,7 +78018,7 @@ export class World {
       bindRadius,
       passRadius,
       tickTimer: Math.min(WRIT_CFG.bindBeat, interval * 0.4),
-      stages: 0,
+      stages: spec.mode.kind === 'ramp' && socketSpec(inst, 'inverseStages') ? spec.mode.maxStages : 0,
       huskGrowth: writOwner.sheet.get('huskGrowth', tags, extra),
       cadenceScale: 1,
       useMult: effUseMult,
@@ -77933,8 +78033,9 @@ export class World {
 
   private advanceWritStages(b: World['unboundWrits'][number], progress: number, tags: Set<SkillTag>, extra: Modifier[]): void {
     if (b.spec.mode.kind !== 'ramp') return;
-    const total = (b.stageRemainder ?? 0) + progress * b.caster.sheet.get('stageProgressRate', tags, extra);
-    b.stages = Math.min(b.spec.mode.maxStages, b.stages + Math.floor(total));
+    const reverse = socketSpec(b.inst, 'inverseStages');
+    const total = (b.stageRemainder ?? 0) + progress * b.caster.sheet.get('stageProgressRate', tags, extra) * (reverse ? 3 : 1);
+    b.stages = clamp(b.stages + (reverse ? -1 : 1) * Math.floor(total), 0, b.spec.mode.maxStages);
     b.stageRemainder = total % 1;
   }
 
@@ -82026,10 +82127,20 @@ export class World {
   // GLASSHOUSES OF THE CULTIVAR — Alchemical Arboriculture & Scion Grafting (engine/cultivars.ts)
   // ---------------------------------------------------------------------------
 
+  ruptureChiPoint(target: Actor, owner: Actor, flat: number): void {
+    const before = target.life;
+    const damage = mitigateTyped(target, { physical: flat }, { attacker: owner });
+    landLifeDamage(target, damage);
+    this.recordIndirectDamage(target, owner, before);
+    this.damageText(target, damage, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Rupture', target.pos, undefined, { type: 'physical', attacker: owner });
+    if (target.life <= 0 && !target.dead) this.kill(target, false, owner);
+  }
+
   private plantObjectGarden(body: Actor, owner: Actor, inst: SkillInstance, origin = body.pos): void {
     const tags = skillContextTags(inst), mods = instanceMods(inst);
     const stat = (name: string) => owner.sheet.get(name, tags, mods);
     body.stageRate = stat('stageProgressRate');
+    body.reverseStages = !!socketSpec(inst, 'inverseStages');
     body.stageEffect = stat('stageEffect');
     const stolon = stat('stolonDamage'), healing = stat('heartwoodHeal');
     const taproot = stat('taprootDamage'), growth = stat('huskGrowth');
@@ -82547,7 +82658,7 @@ export class World {
           : p.conductElem === 'cold' ? 'rime_calyx'
             : p.conductElem === 'lightning' ? 'fulgur_bough' : 'blight_pitcher')
         : (resolveScionFromTags(tags) ?? spec.initialStrain ?? 'untamed');
-      const initGrowth = Math.max(0, spec.initialGrowth ?? 0);
+      const initGrowth = spawned.reverseStages ? CULTIVAR_CFG.maxGrowth : Math.max(0, spec.initialGrowth ?? 0);
       spawned.pos = vec(dest.x, dest.y);
       spawned.facing = p.dir;
       spawned.color = cultivarStrainColor(seedStrain, p.color);
@@ -82675,7 +82786,7 @@ export class World {
         ? resolveScionFromTags(tags)
         : null;
       const initStrain: CultivarStrain = graftedElemStrain ?? spec.initialStrain ?? 'untamed';
-      const initGrowth = Math.max(0, spec.initialGrowth ?? 0);
+      const initGrowth = spawned.reverseStages ? CULTIVAR_CFG.maxGrowth : Math.max(0, spec.initialGrowth ?? 0);
       const initStage = resolveCultivarStage(initGrowth);
 
       spawned.pos = vec(dest.x, dest.y);
@@ -82759,11 +82870,20 @@ export class World {
     amount *= flora.stageRate;
     if (st.healBurst) {
       const before = st.stored ?? 0;
-      st.stored = Math.min(st.healBurst.cap, before + amount * st.healBurst.cap);
+      st.stored = clamp(before + amount * st.healBurst.cap * (flora.reverseStages ? -3 : 1), 0, st.healBurst.cap);
       flora.radius = (st.baseRadius ?? flora.radius) * (1 + 0.6 * st.stored / st.healBurst.cap);
       return st.stored > before;
     }
     if (!spec || st.cultivarStage === undefined) return false;
+    if (flora.reverseStages) {
+      st.cultivarGrowth = Math.max(0, (st.cultivarGrowth ?? 0) - 3 * amount);
+      const stage = resolveCultivarStage(st.cultivarGrowth);
+      if (stage !== st.cultivarStage) {
+        st.cultivarStage = stage;
+        this.setCultivarAppearance(flora, spec, stage);
+      }
+      return false;
+    }
     if (st.cultivarStage === 'canopy' && !tended) return false;
     const step = stepCultivarGrowth(st.cultivarGrowth ?? 0, amount);
     const flush = step.nextGrowth >= CULTIVAR_CFG.maxGrowth;

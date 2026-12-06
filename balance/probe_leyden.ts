@@ -20,7 +20,7 @@ import {
 } from '../src/engine/pillarUnlocks';
 import { makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
-import { compatCensus, makeProbeSession, probePair } from '../src/sim/compat';
+import { compatCensus } from '../src/sim/compat';
 import {
   bandPointsAt,
   instanceLeyden,
@@ -29,9 +29,9 @@ import {
   supportFitsInst,
   validTreeNodes,
 } from '../src/engine/skills';
-import { supportMarks } from '../src/engine/supportPresentation';
 import { treeGraph } from '../src/engine/skilltree';
 import { previewSkill } from '../src/engine/skillPreview';
+import { skillDamageBands } from '../src/engine/damage';
 import { mod, STAT_DEFS } from '../src/engine/stats';
 import { STATUS_DEFS } from '../src/engine/status';
 import {
@@ -59,7 +59,7 @@ const LEYDEN_ARTS = [
 
 const LEYDEN_SUPPORTS = [
   'vacuum_aperture', 'overcharged_filament', 'auxiliary_jar_rack',
-  'dielectric_lining', 'vortex_guard_rim', 'galvanic_refirer',
+  'dielectric_lining', 'vortex_guard_rim', 'galvanic_refirer', 'meridian_sight',
 ] as const;
 
 const LEYDEN_STATS = [
@@ -125,7 +125,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')); };
   try { validateContent(); } finally { console.warn = origWarn; }
   const leyWarn = warnings.filter(w =>
-    /leyden|vortex_palm|capacitor_rebound|spell_sponge|recoil_piledriver|sovereign_discharge|aegis_sheared|vacuum_aperture|overcharged_filament|auxiliary_jar_rack|dielectric_lining|vortex_guard_rim|galvanic_refirer/i.test(w));
+    /leyden|vortex_palm|capacitor_rebound|spell_sponge|recoil_piledriver|sovereign_discharge|aegis_sheared|vacuum_aperture|overcharged_filament|auxiliary_jar_rack|dielectric_lining|vortex_guard_rim|galvanic_refirer|meridian_sight/i.test(w));
   check('Zero content validation warnings across all Leyden-Aegis registries & Banners',
     leyWarn.length === 0, leyWarn.join(' | '));
 
@@ -145,7 +145,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     assert.ok((statBlurbOf(st)?.length ?? 0) > 20, `statBlurbOf('${st}') populated`);
     assert.ok(PASSIVE_STAT_SYMBOLS[st], `PASSIVE_STAT_SYMBOLS.${st} registered`);
   }
-  check('All 7 Leyden Arts, 6 Inscriptions, 6 Stats, sheet blurbs, & icon catalogs registered',
+  check('All 7 Leyden Arts, 7 Inscriptions, 6 Stats, sheet blurbs, & icon catalogs registered',
     !!STATUS_DEFS.aegis_sheared
     && !!DEBUFF_LOOKS.aegis_sheared
     && !!GRANTED_BUFF_LOOKS.spell_sponge_ward
@@ -218,12 +218,13 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 
 // ===========================================================================
 // Deflections, ripostes and combat-form input use the same world paths as a player.
-function formStage(id: string, charges = 0, mark = false) {
+function formStage(id: string, charges = 0, mark = false, boundSlot = 2, extraSupport?: string) {
   const w = makeArena(711);
   const hero = w.player;
-  const inst = makeSkillInstance(SKILLS[id], 1, 1);
+  const inst = makeSkillInstance(SKILLS[id], 1, 2);
   if (mark) inst.sockets[0] = { def: SUPPORTS.wandering_mark, level: 1 };
-  hero.skills[2] = inst;
+  if (extraSupport) inst.sockets[1] = { def: SUPPORTS[extraSupport], level: 1 };
+  hero.skills[boundSlot] = inst;
   hero.leydenCharges = charges;
   hero.leydenHoldLeft = 8;
   const aim = vec(442, 400);
@@ -261,14 +262,14 @@ function formStage(id: string, charges = 0, mark = false) {
 {
   const w = makeArena();
   const bell = makeSkillInstance(SKILLS.leyden_bell, 4, 1);
-  bell.sockets[0] = { def: SUPPORTS.auxiliary_jar_rack, level: 1 };
+  assert.equal(supportFitsInst(SUPPORTS.auxiliary_jar_rack, bell), false);
   w.player.skills = [bell];
   w.player.leydenCharges = 5;
   w.player.leydenHoldLeft = 8;
   w.executeSkill(w.player, bell, w.player.pos);
   const attacker = spawnDummy(w, 435, 400);
   w['resolveHit'](attacker, makeSkillInstance(SKILLS.firebolt), w.player);
-  check('Auxiliary Jar-Rack on Bell-Hand Riposte can bank a sixth charge on a real counter', w.player.leydenCharges === 6);
+  check('Bell-Hand Riposte respects the battery cap and refuses the spender inscription', w.player.leydenCharges === 5);
 }
 for (const distance of [32, 220]) {
   const w = makeArena();
@@ -298,6 +299,30 @@ for (const distance of [32, 220]) {
   step(w, .95, .02);
   assert.equal(hero.leydenCharges, 1);
 }
+for (const [boundSlot, wrong, mistimed] of [[3,false,false], [4,false,false], [3,true,false], [3,false,true]] as const) {
+  const { w, hero, press } = formStage('sovereign_discharge', 0, true, boundSlot);
+  const cast = hero.casting!;
+  cast.indicatorAt = .5;
+  if (boundSlot === 4) {
+    press(3); // Numbered 2 is a combo edge only here.
+    assert.equal(cast.pressUsed, undefined);
+  }
+  cast.elapsed = cast.total * (mistimed ? .05 : .5);
+  press(wrong ? 4 : boundSlot);
+  if (!wrong) {
+    if (boundSlot === 3) press(4);
+    press(5);
+  }
+  assert.equal(cast.leydenSequence!.matched, wrong ? 0 : 3);
+  assert.equal((cast.empowered ?? 1) > 1, !wrong && !mistimed);
+  cast.elapsed = cast.total - .005;
+  w.update(.01);
+  const kick = w.zones.find(z => z.inst.def.id === 'sovereign_discharge')!;
+  assert.ok(kick && Math.abs(kick.radius - (wrong ? 49 : 49 * 1.18)) < .01);
+  assert.equal(w.pendingSteps.some(s => s.inst.def.id === 'sovereign_discharge'), !wrong);
+  assert.equal(hero.leydenCharges, wrong ? 0 : 1);
+}
+check('Turning Heel on 2 or 3 shares the bound edge with Wandering Mark, with independent timing and ordered failure', true);
 {
   const {w,hero,press} = formStage('sovereign_discharge');
   const chord = [false,false,false,true,true,true];
@@ -374,69 +399,186 @@ check('Both spenders commit and discount at press, then fire at the deadline eve
   check('Empty Step changes spacing and preserves the battery', w.player.pos.x > 460 && bystander.life === bystander.maxLife() && w.player.leydenCharges === 2 && !w.player.leydenWardCatchRadius, 'travel ' + (w.player.pos.x - 400).toFixed(1) + ', bystander damage ' + (bystander.maxLife()-bystander.life).toFixed(1));
 }
 
-// 9. CROSS-CATALOG BRIDGES, BITMASK 3, TOTEM FORWARDING & HUD COUNTER
-// ===========================================================================
-{
-  // (A) Vortex Guard-Rim (`leydenBridge = 1`) + Galvanic Re-Firer (`leydenBridge = 2`) co-socketed on Cleave (`leydenBridge === 3`) + self-lifted Auxiliary Jar-Rack!
-  const w = makeArena(20261230);
-  const archer = spawnDummy(w, 580, 400, 80000);
-  const meleeFoe = spawnDummy(w, 438, 400, 80000);
-  const cleave = makeSkillInstance(SKILLS.cleave, 12, 4);
-  assert.equal(supportFitsInst(SUPPORTS.vortex_guard_rim, cleave), true);
-  assert.equal(supportFitsInst(SUPPORTS.galvanic_refirer, cleave), true);
-  assert.equal(supportFitsInst(SUPPORTS.auxiliary_jar_rack, cleave), false, 'Refuses before Leyden bridge');
-  cleave.sockets[0] = { def: SUPPORTS.vortex_guard_rim, level: 4 };
-  cleave.sockets[1] = { def: SUPPORTS.galvanic_refirer, level: 4 };
-  assert.equal(supportFitsInst(SUPPORTS.auxiliary_jar_rack, cleave), true, 'Self-lifts once bridged into leyden!');
-  cleave.sockets[2] = { def: SUPPORTS.auxiliary_jar_rack, level: 4 };
-  w.player.skills = [cleave];
-  w.recalcPlayer();
-
-  // Spawn hostile Fireball in front of Cleave, swing Cleave to catch it, then step & swing again to trigger Galvanic Re-Firer burst!
-  w.spawnProjectile(archer, makeSkillInstance(SKILLS.fireball, 10), vec(455, 400), Math.PI);
-  w.executeSkill(w.player, cleave, vec(438, 400));
-  const caughtCharges = w.player.leydenCharges;
-  const caughtElem = w.player.leydenElement;
-  const marks = supportMarks(w, w.player, cleave);
-  const jarMark = marks.find(m => m.id === 'auxiliary_jar_rack');
-  step(w, 0.5);
-  const hpBeforeRefire = meleeFoe.life;
-  w.executeSkill(w.player, cleave, vec(438, 400));
-
-  check('Co-socketing Vortex Guard-Rim + Galvanic Re-Firer + Auxiliary Jar-Rack on Cleave catches Fireball, shows live leyden_jars HUD counter (cap 7), & fires Galvanic Re-Fire burst',
-    w.projectiles.length === 0
-    && caughtCharges >= 1
-    && caughtElem === 'fire'
-    && jarMark?.counter === 'leyden_jars'
-    && jarMark?.meter?.cap === 7
-    && meleeFoe.life < hpBeforeRefire,
-    `projs=${w.projectiles.length}, caught=${caughtCharges}, elem=${caughtElem}, counter=${jarMark?.counter}, cap=${jarMark?.meter?.cap}, dealt=${(hpBeforeRefire - meleeFoe.life).toFixed(1)}`);
-
-  // (B) Spirit Totem (`castAsTotem`, `forwardScale = 0.7`) preserves `leydenBridge` bitmask via IDENTITY_FORWARD_STATS!
-  const wTot = makeArena(20261231);
-  const totFoe = spawnDummy(wTot, 510, 400, 80000);
-  const fbTot = makeSkillInstance(SKILLS.firebolt, 12, 3);
-  fbTot.sockets[0] = { def: SUPPORTS.spirit_totem, level: 4 };
-  fbTot.sockets[1] = { def: SUPPORTS.galvanic_refirer, level: 4 };
-  wTot.player.skills = [fbTot];
-  wTot.recalcPlayer();
-  wTot.player.leydenCharges = 3;
-  wTot.player.leydenElement = 'cold';
-  wTot.useSkill(wTot.player, fbTot, vec(470, 400), true);
-  step(wTot, 2.6);
-  check('Totemic Vessel forwards leydenBridge intact via IDENTITY_FORWARD_STATS so totem strikes spend owner Leyden Charges for Galvanic Re-Fire bursts',
-    wTot.player.leydenCharges < 3 && totFoe.life < totFoe.maxLife());
+function inscribe(id: string, ...supportIds: string[]) {
+  const inst = makeSkillInstance(SKILLS[id], 1, supportIds.length);
+  for (const [i, support] of supportIds.entries()) {
+    assert.ok(supportFitsInst(SUPPORTS[support], inst), id + ' fits ' + support);
+    inst.sockets[i] = { def: SUPPORTS[support], level: 1 };
+  }
+  return inst;
 }
 
-// ===========================================================================
-// 10. BANNER, AFFIX/UNIQUE GATING, COMBO, CO-OP SNAPSHOT, PREVIEW, CENSUS & PROBEPAIR
-// ===========================================================================
+{
+  const w = makeArena(), hero = w.player;
+  const cut = inscribe('cleave','vacuum_aperture','vortex_guard_rim');
+  const front = spawnDummy(w,435,400), back = spawnDummy(w,365,400);
+  w.executeSkill(hero, cut, front.pos);
+  w.update(.016);
+  assert.equal(front.pos.x, 435);
+  assert.ok(back.pos.x > 365, 'Only the rear target is pulled');
+  const rim = w.martial.marks().find(r => r.kind === 'rim')!;
+  assert.ok(rim);
+  w.executeSkill(hero, cut, front.pos);
+  assert.equal(w.martial.marks().filter(r => r.kind === 'rim').length,1);
+  const start = { x: rim.x + Math.cos(rim.facing) * (rim.radius + 4), y: rim.y + Math.sin(rim.facing) * (rim.radius + 4) };
+  const shotInst = makeSkillInstance(SKILLS.firebolt);
+  w.spawnProjectile(back, shotInst, start, rim.facing + Math.PI);
+  const p = w.projectiles[w.projectiles.length - 1];
+  p.speed = 170;
+  step(w,.04,.01);
+  assert.equal(p.inst.guardRimReduction,6);
+  assert.equal(shotInst.guardRimReduction,undefined);
+  assert.equal(hero.leydenCharges,0);
+  step(w,.82,.025);
+  assert.equal(w.martial.marks().some(r => r.kind === 'rim'),false);
+  check('Vacuum Aperture moves the unstruck flank and a short-lived Guard-Rim weakens just the crossing shot', true);
+}
+{
+  const w = makeArena(), hero = w.player;
+  const art = inscribe('rootstock_bulb','overcharged_filament');
+  w.executeSkill(hero, art, vec(475,400));
+  const flora = w.activeCultivarsOf(hero)[0];
+  assert.equal(flora.construct!.cultivarStage,'canopy');
+  assert.ok((hero.cooldowns.get(art.def.id) ?? 0) >= 3);
+  w['advanceObjectStage'](flora,.4);
+  assert.equal(flora.construct!.cultivarStage,'sapling');
+  w['advanceObjectStage'](flora,.7);
+  assert.equal(flora.construct!.cultivarStage,'radicle');
+  const tree = inscribe('tree_of_life','overcharged_filament');
+  hero.skills = [art, tree];
+  w.executeSkill(hero, tree, vec(488,400));
+  const reservoir = w.actors.find(a => a.summonInst === tree && a.construct?.healBurst)!;
+  assert.equal(reservoir.construct!.stored, reservoir.construct!.healBurst!.cap);
+  step(w,.25);
+  assert.ok(reservoir.construct!.stored! < reservoir.construct!.healBurst!.cap);
+  const writArt = inscribe('arraignment_writ','overcharged_filament');
+  hero.skills.push(writArt);
+  const host = spawnDummy(w,560,400);
+  w.executeSkill(hero,writArt,host.pos);
+  const writ = w.unboundWrits.find(b => b.inst === writArt)!;
+  assert.equal(writ.stages,5);
+  step(w,1.1);
+  assert.ok(writ.stages < 5);
+  const over = inscribe('firebolt','overcharge','overcharged_filament');
+  hero.skills[2] = over;
+  assert.ok(w.useSkill(hero,over,vec(550,400),true));
+  const cast = hero.casting!;
+  assert.equal(cast.stage,3);
+  step(w,.10,.01);
+  assert.equal(cast.stage,3);
+  step(w,.05,.01);
+  assert.equal(cast.stage,2);
+  step(w,cast.total,.01);
+  assert.equal(cast.stage,0);
+  check('Reversing Filament pays its cooldown, regresses a canopy and unwinds held Overcharge after its release window',true);
+}
+{
+  for (const [opening, pressed] of [[0,0],[2,0],[2,2]]) {
+    const { w, hero, press, inst } = formStage('capacitor_rebound',opening,false,2,'auxiliary_jar_rack');
+    for (let i=0;i<pressed;i++) press(2);
+    const cast = hero.casting!;
+    cast.elapsed = cast.total - .005;
+    w.update(.01);
+    const shot = w.projectiles.find(p => p.inst.def.id === inst.def.id)!;
+    assert.equal(shot.inst.leydenPaid,pressed || 1);
+    assert.equal(hero.leydenCharges,0);
+    assert.equal(cast.leydenSequence!.nativeLength,opening);
+  }
+  const w = makeArena(), hero = w.player;
+  const ins = inscribe('cleave','slow_brew','auxiliary_jar_rack');
+  const paid = w['consumeChargeCost'](hero, ins);
+  assert.equal(paid.consumed,1);
+  assert.ok(paid.mult > 1);
+  check('Reserve Vessel grants the one-charge payoff on an empty or failed spend and preserves larger earned spends',true);
+}
+{
+  const w = makeArena(), hero = w.player, target = spawnDummy(w,458,400);
+  const art = inscribe('cleave','dielectric_lining');
+  const fixed = { ...art, def: { ...art.def, tags: ['lightning','attack','melee'] as typeof art.def.tags,
+    baseDamage: {physical:[100,100] as [number,number], lightning:[100,100] as [number,number]} } };
+  const plain = { ...fixed, sockets: [] };
+  const before = skillDamageBands(hero,plain), after = skillDamageBands(hero,fixed);
+  const retuned = skillDamageBands(hero, { ...fixed, fieldElement: 'lightning' });
+  assert.ok(Math.abs(retuned.total.lo - before.total.lo * .65) < .0001);
+  assert.equal(skillDamageBands(hero, { ...fixed, fieldElement: 'cold' }).total.lo, before.total.lo);
+  assert.equal(after.bands.physical!.lo,before.bands.physical!.lo);
+  assert.ok(Math.abs(after.bands.lightning!.lo / before.bands.lightning!.lo - .65) < .0001);
+  w['resolveHit'](hero,fixed,target);
+  assert.ok(hero.ward > 0 && hero.ward < (target.maxLife()-target.life)*.08);
+  hero.ward=0;
+  target.life=1;
+  w['resolveHit'](hero,fixed,target);
+  assert.ok(hero.ward > 0 && hero.ward <= .08);
+  check('Dielectric Lining preserves physical damage and pays Ward from actual lightning wounds, capped by overkill',true);
+}
+{
+  const w = makeArena(), hero = w.player, target = spawnDummy(w,444,400);
+  const art = inscribe('firebolt','meridian_sight');
+  hero.skills[2] = art;
+  step(w,1.2);
+  target.pos.x = 750;
+  w.update(.01);
+  target.pos.x = 444;
+  step(w,1.2);
+  assert.ok(!w.martial.marks().some(m => m.kind === 'point'));
+  step(w,.85);
+  const mark = w.martial.marks().find(m => m.kind === 'point')!;
+  assert.ok(mark);
+  const peer = makeArena(1002);
+  applySnapshot(peer,serializeSnapshot(w,1));
+  assert.ok(peer.martial.marks().some(m => m.x === mark.x && m.y === mark.y));
+  const v = {x: (mark.x-target.pos.x)/target.radius, y:(mark.y-target.pos.y)/target.radius};
+  const otherSide = {x:target.pos.x-v.x*target.radius, y:target.pos.y-v.y*target.radius};
+  const shoot = (skill: typeof art, at: typeof otherSide) => {
+    w.spawnProjectile(hero,skill,at,0);
+    const projectile = w.projectiles[w.projectiles.length-1];
+    projectile.speed=0;
+    projectile.radius=1;
+    step(w,.02,.01);
+  };
+  shoot(art,otherSide);
+  assert.ok(w.martial.marks().some(m => m.kind === 'point'),'A body hit missed the small mark');
+  shoot(makeSkillInstance(SKILLS.firebolt),mark);
+  assert.ok(w.martial.marks().some(m => m.kind === 'point'),'Wrong Art cannot rupture');
+  shoot(art,mark);
+  assert.ok(!w.martial.marks().some(m => m.kind === 'point'),'Marked hit ruptures');
+  step(w,1.8);
+  assert.ok(!w.martial.marks().some(m => m.kind === 'point'));
+  step(w,.25);
+  assert.equal(w.martial.marks().filter(m => m.kind === 'point').length,1);
+  check('Meridian Sight requires uninterrupted study and an inscribed hit on the separate point, then rearms',true);
+}
+
+// Inscription behavior exercised through the same combat and input paths as the player.
+for (const id of ['cleave', 'sovereign_discharge']) {
+  for (const extra of [0,1,2]) {
+    const { w, hero, press } = formStage(id, 0, true, 3, 'galvanic_refirer');
+    const cast = hero.casting!;
+    const seq = cast.leydenSequence!;
+    assert.equal(seq.slots.length, id === 'cleave' ? 2 : 5);
+    cast.elapsed = cast.total * cast.indicatorAt!;
+    seq.slots.slice(0, seq.nativeLength + extra).forEach(press);
+    if (id === 'sovereign_discharge') assert.ok((cast.empowered ?? 1) > 1);
+    cast.elapsed = cast.total - .005;
+    w.update(.01);
+    if (id === 'cleave') {
+      assert.equal(w.pendingSteps.some(step => step.inst.def.id === id), extra === 2);
+      assert.equal(w.pendingSteps.some(step => step.inst.def.name === 'Kata jab'), extra === 1);
+      assert.equal(w.pendingSteps.some(step => step.inst.def.name === 'Kata sweep'), extra === 2);
+    } else {
+      assert.equal(hero.leydenCharges, 1);
+      assert.equal(w.pendingSteps.some(step => step.inst.def.name === 'Kata sweep'), extra === 2);
+    }
+  }
+}
+check('Galvanic Kata adds a repeatable two-beat form to Cleave and two further beats to Turning Heel', true);
+
 {
   const banner = MEMORY_BANNERS.find(b => b.id === 'vessels_of_the_leyden_aegis');
   assert.ok(banner, 'vessels_of_the_leyden_aegis banner exists');
   for (const id of LEYDEN_ARTS) assert.ok(banner.featured.some(f => f.kind === 'skill' && f.id === id));
   for (const id of LEYDEN_SUPPORTS) assert.ok(banner.featured.some(f => f.kind === 'support' && f.id === id));
-  check('Debut Banner vessels_of_the_leyden_aegis features all 7 Arts & 6 Inscriptions', true);
+  check('Debut Banner vessels_of_the_leyden_aegis features all 7 Arts & 7 Inscriptions', true);
 
   // Account gating:
   const acc = makeAccount();
@@ -507,26 +649,16 @@ check('Both spenders commit and discount at press, then fire at the deadline eve
   const leydenSupSet = new Set<string>(LEYDEN_SUPPORTS);
   const suspects = census.rows.filter(r =>
     (leydenSet.has(r.skillId.split('@')[0]) || leydenSupSet.has(r.supportId)) && r.suspect?.length);
-  check('compatCensus reports 0 suspects across all 7 Leyden Arts & 6 Leyden Inscriptions',
+  check('compatCensus reports 0 suspects across all 7 Leyden Arts & 7 Leyden Inscriptions',
     suspects.length === 0, suspects.map(s => `${s.skillId}+${s.supportId}:${s.suspect?.join(',')}`).join(' | '));
 
-  const session = makeProbeSession({ seeds: 2 });
-  const pairs: [string, string][] = [
-    ['vortex_palm', 'vacuum_aperture'],
-    ['capacitor_rebound', 'overcharged_filament'],
-    ['recoil_piledriver', 'auxiliary_jar_rack'],
-    ['spell_sponge_mantle', 'dielectric_lining'],
-    ['cleave', 'vortex_guard_rim'],
-    ['firebolt', 'galvanic_refirer'],
-  ];
-  const pairVerdicts = pairs.map(([sk, sp]): [string, string, string] => {
-    const row = census.rows.find(r => r.skillId === sk && r.supportId === sp)!;
-    assert.ok(row && row.fit === 'host', `Expected ${sk}|${sp} to fit as host`);
-    return [sk, sp, probePair(session, row).result.verdict];
-  });
-  check('All 6 Leyden Inscriptions achieve 6/6 effective runtime verdict in probePair',
-    pairVerdicts.every(([, , v]) => v === 'effective'),
-    pairVerdicts.map(([s, g, v]) => `${s}+${g}=${v}`).join(', '));
+  for (const [art, support] of [
+    ['vortex_palm','vacuum_aperture'], ['rootstock_bulb','overcharged_filament'],
+    ['capacitor_rebound','auxiliary_jar_rack'], ['leyden_needle','auxiliary_jar_rack'],
+    ['firebolt','dielectric_lining'], ['cleave','vortex_guard_rim'], ['cleave','galvanic_refirer'],
+    ['firebolt','meridian_sight'],
+  ]) assert.ok(census.rows.some(r => r.skillId === art && r.supportId === support && r.fit === 'host'), art + ' / ' + support);
+
 }
 
 console.log(`\nALL ${passed}/${passed} LEYDEN-AEGIS PILLAR #8 CHECKS PASSED!`);
