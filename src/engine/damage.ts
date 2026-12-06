@@ -771,6 +771,9 @@ function finalizeHitElements(inst: SkillInstance, amounts: Partial<Record<Damage
     for (const type of DAMAGE_TYPES) delete amounts[type];
     amounts[element] = total;
   }
+  if (inst.prismComponent) for (const type of DAMAGE_TYPES) {
+    if (type !== inst.prismComponent) delete amounts[type];
+  }
   if (amounts.lightning && socketSpec(inst, 'lightningWard')) amounts.lightning *= .65;
 }
 

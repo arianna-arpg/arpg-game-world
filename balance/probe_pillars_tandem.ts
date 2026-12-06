@@ -359,17 +359,19 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const prism = makeSkillInstance(SKILLS.achromatic_prism, 12, 2);
     const terrella = makeSkillInstance(SKILLS.iron_terrella, 12, 2);
     terrella.sockets[0] = { def: SUPPORTS.twin_terrellas, level: 3 };
+    w.player.sheet.setSource('spectrum', [mod('addedCold', 'flat', 8), mod('addedFire', 'flat', 8)]);
     const lance = makeSkillInstance(SKILLS.siderite_lance, 12, 2);
     w.player.skills = [prism, terrella, lance];
     // Terrella #1 BEFORE Prism (initializes p.telluricVisits!), Prism in middle, Terrella #2 AFTER Prism!
     w.executeSkill(w.player, terrella, vec(450, 500));
     w.executeSkill(w.player, prism, vec(540, 500));
+    w.activeOpticsOf(w.player)[0].facing = Math.PI / 2 - .001;
     w.executeSkill(w.player, terrella, vec(630, 500));
     // Keep Terrellas from pulsing foes directly during flight check
     for (const c of w.actors) if (c.construct) c.construct.terrellaPulseAt = w.time + 99;
-    const fTop = spawnDummy(w, 680, 444);
+    const fTop = spawnDummy(w, 680, 473);
     const fMid = spawnDummy(w, 680, 500);
-    const fBot = spawnDummy(w, 680, 556);
+    const fBot = spawnDummy(w, 680, 527);
     w.executeSkill(w.player, lance, vec(540, 500));
     let multiBoosted = 0;
     for (let i = 0; i < 30; i++) {
@@ -533,11 +535,11 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       showcaseFailures.push(`${id}(casts=${rep.casts},dealt=${rep.dealt.toFixed(1)})`);
     }
   }
-  check('All 49 Pillar Arts demonstrate damage, movement or a timed counter in the Codex preview',
-    allPillarSkillIds.length === 49 && showcaseFailures.length === 0,
-    showcaseFailures.length ? showcaseFailures.join(', ') : '49/49 active');
+  check('All 50 Pillar Arts demonstrate damage, movement or a timed counter in the Codex preview',
+    allPillarSkillIds.length === 50 && showcaseFailures.length === 0,
+    showcaseFailures.length ? showcaseFailures.join(', ') : '50/50 active');
 
-  // (30) All 49 Pillar Specialization Trees (735 nodes) satisfy treeGraph, exact-cover budget, & SkillTreeOver laws
+  // (30) All 50 Pillar Specialization Trees (750 nodes) satisfy treeGraph, exact-cover budget, & SkillTreeOver laws
   const ALLOWED_PILLAR_OVER = new Set([
     'arcDeg', 'spreadDeg', 'channel', 'summon', 'tags', 'chargeCost', 'ground', 'castCycle',
     'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation', 'dash',
@@ -576,8 +578,8 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       if (n.graft && !SUPPORTS[n.graft.support]) treeErrors.push(`${id}/${nid}:graft.${n.graft.support}`);
     }
   }
-  check('All 49 Pillar Specialization Trees (735 nodes) satisfy treeGraph, exact-cover budget & SkillTreeOver laws',
-    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : '735/735 nodes clean');
+  check('All 50 Pillar Specialization Trees (750 nodes) satisfy treeGraph, exact-cover budget & SkillTreeOver laws',
+    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : '750/750 nodes clean');
 
   // (31) Cross-Pillar (Optics × Syzygy × Caparison): Mounted rider fires Heliacal Ray (+Outrider's Bridle) through Achromatic Prism -> splits into 3 solar rays while driving Syzygy Pendulum!
   {
@@ -590,8 +592,9 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     wCross.player.skills = [courser, prism, ray];
     wCross.executeSkill(wCross.player, courser, vec(450, 500));
     wCross.executeSkill(wCross.player, prism, vec(560, 500));
-    const foeCenter = spawnDummy(wCross, 690, 500);
-    const foeTop = spawnDummy(wCross, 680, 445);
+    wCross.activeOpticsOf(wCross.player)[0].facing = Math.PI / 2 - .001;
+    const foeCenter = spawnDummy(wCross, 690, 512);
+    const foeTop = spawnDummy(wCross, 680, 488);
     wCross.executeSkill(wCross.player, ray, vec(560, 500));
     step(wCross, 0.55);
     check("Cross-Pillar (Optics × Syzygy × Caparison): Mounted Heliacal Ray (+Outrider's Bridle) splits through Achromatic Prism & drives Syzygy needle",
@@ -610,7 +613,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const ray = makeSkillInstance(SKILLS.heliacal_vesper, 12, 2);
     ray.sockets[0] = { def: SUPPORTS.alchemical_mulch, level: 1 };
     wGarden.player.skills = [speculum, bulb, ray];
-    const foe = spawnDummy(wGarden, 700, 500);
+    const foe = spawnDummy(wGarden, 383, 500);
     wGarden.executeSkill(wGarden.player, speculum, vec(550, 500));
     wGarden.executeSkill(wGarden.player, bulb, vec(500, 500));
     wGarden.executeSkill(wGarden.player, ray, vec(550, 500));
@@ -647,6 +650,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     assert.ok(shot.palmSoftened && hero.leydenCharges === 1 && hero.leydenElement === 'fire');
     wLey.executeSkill(hero, prism, vec(530, 500));
     wLey.executeSkill(hero, bulb, vec(610, 500));
+    const behind = spawnDummy(wLey, 370, 500, 90000);
     assert.ok(wLey.useSkill(hero, rebound, aim, true));
     wLey.applyInputs(new Map([[wLey.localSeat.id, { dx: 0, dy: 0, aim, edge: [true], held: [true] }]]), .01);
     let peakBolts = 0;
@@ -655,9 +659,9 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       peakBolts = Math.max(peakBolts, wLey.projectiles.filter(p => p.inst.def.id === rebound.def.id && p.inst.leydenPaid === 1 && p.inst.def.baseDamage?.fire).length);
     }
     const flora = wLey.activeCultivarsOf(hero)[0]!;
-    check('A palm-softened Fireball powers a Rebound that splits at the Prism and leaves the Rootstock ungrafted',
-      peakBolts > 1 && flora.construct?.cultivarStrain === 'untamed' && (flora.construct.cultivarGrowth ?? 0) < 0.3
-      && enemyMage.life < enemyMage.maxLife());
+    check('A palm-softened Fireball powers a Rebound that reflects once at the Prism and leaves the Rootstock ungrafted',
+      peakBolts === 1 && flora.construct?.cultivarStrain === 'untamed' && (flora.construct.cultivarGrowth ?? 0) < 0.3
+      && behind.life < behind.maxLife());
   }
 }
 

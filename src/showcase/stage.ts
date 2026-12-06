@@ -124,6 +124,7 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
   // Only the stage's skills on the bar: the prep (if any) and the skill.
   for (let i = 0; i < p.skills.length; i++) p.skills[i] = null;
   const inst = seat(world, plan.skillId, level, 2, spec.supports);
+  const mirrorRay = inst.def.optic && !inst.def.ultimate ? seat(world, 'heliostat_ray', level, 0, []) : null;
   const prepInst = plan.prep && SKILLS[plan.prep.skill] ? seat(world, plan.prep.skill, level, 1, []) : null;
   const deep: Modifier[] = [
     { stat: 'accuracy', kind: 'flat', value: 100000 },
@@ -201,7 +202,14 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
     let aim = plan.aimMode === 'foe' ? aimOf() : pressAim ?? aimOf();
     const press = (k: number, a: StagePoint): void => { held[k] = true; edge[k] = true; pressAim = a; aim = a; };
     const acting = t >= plan.start && t < plan.stop;
-    if (acting && inst.def.delivery.type === 'construct' && inst.def.cultivar && !inst.def.ultimate && !plan.prep) {
+    if (acting && mirrorRay && primary) {
+      if (idle() && t - lastPress > .5) {
+        const pane = world.activeOpticsOf(p)[0];
+        if (pane) press(p.skills.indexOf(mirrorRay), { ...pane.pos });
+        else press(slot, { ...primary.pos });
+        lastPress = t;
+      }
+    } else if (acting && inst.def.delivery.type === 'construct' && inst.def.cultivar && !inst.def.ultimate && !plan.prep) {
       if (presses === 0) {
         press(slot, at(plan.aim));
         presses++;

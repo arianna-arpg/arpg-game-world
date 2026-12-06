@@ -304,6 +304,24 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   check('Canopy briar grows in body size and attaches three vines', vine.radius > small
     && vine.look?.endsWith('_canopy') && links().length === 3 && !vine2.dead, JSON.stringify({stage: vine.construct?.cultivarStage, links: links().length}));
 
+  const border = makeArena(5401);
+  const hedge = makeSkillInstance(SKILLS.bramble_hedge);
+  border.player.skills = [briar, hedge];
+  border.executeSkill(border.player, hedge, vec(510, 400));
+  border.executeSkill(border.player, briar, vec(470, 400));
+  const pod = border.activeCultivarsOf(border.player)[0];
+  const hedgeLinks = () => border.tethers.filter(t => t.visual === 'espalier_briar' && (t.a === pod || t.b === pod));
+  for (const count of [1, 2, 3]) {
+    if (count > 1) border['advanceObjectStage'](pod, 1);
+    step(border, .1);
+    assert.equal(hedgeLinks().length, count);
+    assert.ok(hedgeLinks().every(t => (t.a === pod ? t.b : t.a)?.sourceSkillId === hedge.def.id));
+  }
+  check('Sprout, sapling and canopy attach to one, two and three living hedgerow segments', true);
+  check('Dehiscent Husk excludes moving Vortex Palm sweeps and accepts lasting Cold Vortex fields',
+    !supportFitsInst(SUPPORTS.dehiscent_husk, makeSkillInstance(SKILLS.vortex_palm))
+      && supportFitsInst(SUPPORTS.dehiscent_husk, makeSkillInstance(SKILLS.cold_vortex)));
+
   const hall = makeArena(6245);
   hall.player.skills = [bulb, bell, seed, lash, harvest];
   hall.executeSkill(hall.player, bulb, vec(455, 400));

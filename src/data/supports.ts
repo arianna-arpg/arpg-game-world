@@ -6344,7 +6344,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   },
   auxiliary_jar_rack: {
     id: "auxiliary_jar_rack", name: "Reserve Vessel",
-    description: "Resolve charge consumption with a minimum of one effective charge. A one-charge requirement can be met from empty. The reserve grants no currency or mana discount.",
+    description: "Resolve charge consumption with a minimum of one effective charge. A one-charge requirement can be met from empty. Using the reserve from empty puts this Art on cooldown for at least 8 seconds.",
     color: "#b9e0c8", requiresMechanisms: ["chargeConsumer"],
     chargeFloor: true, mods: [],
     weight: 5, minDropLevel: 4,

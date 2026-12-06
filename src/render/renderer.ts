@@ -6246,7 +6246,66 @@ export class Renderer {
   private actorAdornLook?: BodyLook;
   private actorBodyCuesBuf?: StatusBodyCue[];
 
-  private drawActor(a: Actor, world: World): void {
+  private drawMirrorPane(a: Actor, world: World): void {
+    const m = a.mirror!, ctx = this.ctx, w = m.span, d = m.depth;
+    ctx.save();
+    ctx.translate(a.pos.x, a.pos.y);
+    ctx.rotate(a.facing);
+    ctx.fillStyle = '#16202a';
+    ctx.strokeStyle = a.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (m.kind === 'prism') {
+      ctx.moveTo(-d, -w); ctx.lineTo(d, 0); ctx.lineTo(-d, w); ctx.closePath();
+    } else if (m.kind === 'lens' || m.kind === 'witness') {
+      ctx.ellipse(0, 0, d, w, 0, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(-d, -w * .8); ctx.lineTo(-d * .55, -w); ctx.lineTo(d, -w);
+      ctx.lineTo(d, w * .8); ctx.lineTo(d * .55, w); ctx.lineTo(-d, w); ctx.closePath();
+    }
+    ctx.fill(); ctx.stroke(); ctx.clip();
+    ctx.globalAlpha *= .35;
+    ctx.fillStyle = a.color;
+    ctx.fillRect(-d, -w, d * .55, w * 2);
+    ctx.globalAlpha /= .35;
+    ctx.lineWidth = 1.3;
+    if (m.kind === 'prism') {
+      for (const [i, tint] of ['#ffb875', '#a9dce7', '#dcafff'].entries()) {
+        ctx.strokeStyle = tint; ctx.beginPath(); ctx.moveTo(-d, (i - 1) * w * .6); ctx.lineTo(d, 0); ctx.stroke();
+      }
+    } else if (m.kind === 'lens') {
+      for (const offset of [0, .5]) {
+        const t = (world.time * .7 + offset) % 1;
+        ctx.beginPath(); ctx.ellipse(0, 0, d * (.17 + .8*t), w * (.17 + .8*t), 0, 0, Math.PI*2); ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(d * .25, -w * .22); ctx.lineTo(d * .86, 0); ctx.lineTo(d * .25, w * .22); ctx.stroke();
+    } else if (m.kind === 'witness') {
+      ctx.beginPath(); ctx.ellipse(0, 0, d*.65, w*.3, 0, 0, Math.PI*2); ctx.stroke();
+      ctx.fillRect(d * .12, -3, 3, 6);
+    } else if (m.kind === 'focus') {
+      const charge = 1 - Math.min(1, Math.max(0, ((m.fireAt ?? world.time) - world.time) / .95));
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(d * .7, side * w * (.9 - charge * .5));
+        ctx.lineTo(-d * .65, 0);
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath(); ctx.moveTo(-d*.55, -w); ctx.lineTo(d*.65, w); ctx.stroke();
+    }
+    if (m.prisoner !== undefined) {
+      const occupant = world.actorById(m.prisoner);
+      if (occupant) {
+        ctx.rotate(-a.facing); ctx.scale(-.82, .82); ctx.translate(-occupant.pos.x, -occupant.pos.y);
+        this.drawActor(occupant, world, true);
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawActor(a: Actor, world: World, reflection = false): void {
+    if (a.mirrorHeldBy !== undefined && !reflection) return;
     // A BURROWED body is underground: the dust line and the swelling
     // emergence telegraph (world-pushed flashes) carry the whole visual.
     if (a.burrow && !a.summonReform && !a.summonShell) return;
@@ -6341,6 +6400,7 @@ export class Renderer {
     if (!this.companionCuePointVisible(a.pos, a.tier, world)) return;
     if (a.throngWild !== undefined && !this.throngSightOf(world).has(a.throngWild)) return;
 
+    if (a.mirror && !a.mirror.apparatus && !a.dead) { this.drawMirrorPane(a, world); return; }
     if (a.throngEgg) {
       if (canCull && !inViewChecked && !actorInView(a, world, this.cam.x, this.cam.y, vw, vh, shakePad)) return;
       ctx.save();

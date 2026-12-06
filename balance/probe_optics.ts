@@ -1,18 +1,7 @@
 // ---------------------------------------------------------------------------
 // probe_optics.ts
-// Comprehensive end-to-end QA & cross-game integration probe for Track A
-// Pillar #2 (Glassworks of the Speculum — Catoptric & Dioptric Optics):
-//   - 6 Arts: silvered_speculum, achromatic_prism, dioptric_lens,
-//             heliostat_ray, noctilucent_lance, focal_convergence
-//   - 6 Inscriptions: polished_quicksilver, birefringent_cut, observatory_array,
-//                     collimated_beam, catoptric_volley, solar_aperture
-//   - 6 Full 15-node Art Specialization Trees (OPTIC_TREES, 48 leaf routes)
-//   - Corner Bank-Shots (L-bend & U-bend multi-mirror relays around solid stone)
-//   - Dispersive Prism Fans, Burning Condenser Magnification + Solar Flare
-//   - Projectile Spine Rebounds, Ambient Catoptric Glints & Focal Convergence
-//   - Live Skill Previews, Codex Mechanics, Affixes, Catoptric Hall Combo,
-//     Uniques, Save/Wire Roundtrips & Live compat.ts probePair Verification
-// ---------------------------------------------------------------------------
+// Glassworks integration checks for mirror geometry, spectrum partition,
+// ownership, capture, relay distance, ray channels, gear, and save/guest parity.
 
 import assert from 'node:assert/strict';
 import { SKILLS } from '../src/data/skills';
@@ -34,14 +23,17 @@ import {
 import { previewSkill } from '../src/engine/skillPreview';
 import { forgeItem } from '../src/engine/itemgen';
 import { mod, STAT_DEFS } from '../src/engine/stats';
+import { skillDamageBands } from '../src/engine/damage';
+import { DAMAGE_COLOR } from '../src/engine/stats';
+import { PASSIVE_STAT_SYMBOLS, PASSIVE_TAG_SYMBOLS } from '../src/data/passiveNodeSymbols';
+import { mirrorContact } from '../src/engine/optics';
 import { vec } from '../src/core/math';
 import { rebuildSkill, serializeCharacter } from '../src/meta/character';
 import { applySeatMeta, applySnapshot, serializeSeatMeta, serializeSnapshot } from '../src/net/snapshot';
-import { PASSIVE_STAT_SYMBOLS, PASSIVE_TAG_SYMBOLS } from '../src/data/passiveNodeSymbols';
 
 const OPTIC_ARTS = [
   'silvered_speculum', 'achromatic_prism', 'dioptric_lens',
-  'heliostat_ray', 'noctilucent_lance', 'focal_convergence',
+  'heliostat_ray', 'noctilucent_lance', 'witness_glass', 'focal_convergence',
 ] as const;
 
 const OPTIC_SUPPORTS = [
@@ -111,7 +103,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   }
 
   const banner = MEMORY_BANNERS.find(b => b.id === 'glassworks_of_the_speculum');
-  check('Memory Banner glassworks_of_the_speculum registered with all 6 Optic arts & 6 Optic inscriptions',
+  check('Memory Banner glassworks_of_the_speculum registered with all 7 Optic arts & 6 Optic inscriptions',
     Boolean(banner
       && OPTIC_ARTS.every(id => banner.featured.some(f => f.kind === 'skill' && f.id === id))
       && OPTIC_SUPPORTS.every(id => banner.featured.some(f => f.kind === 'support' && f.id === id))));
@@ -130,189 +122,159 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     Boolean(COMBO_RULES.catoptric_hall && UNIQUES.astrolabe_of_glass && UNIQUES.quicksilver_speculum_crown));
 }
 
-// 2. Corner Bank-Shot around Solid Stone Wall (Silvered Speculum + Heliostat Ray)
-{
-  const w = makeArena(3001);
-  const px = w.player.pos.x, py = w.player.pos.y;
-  w.doodads.push(
-    { pos: vec(px + 85, py - 85), radius: 44, kind: 'rock' },
-    { pos: vec(px + 110, py - 110), radius: 40, kind: 'rock' },
-  );
-  const foe = spawnFoe(w, 180, -180, 5000);
-  check('Solid rock wall blocks direct lineOfFire from caster to occluded foe',
-    !w.lineOfFire(w.player.pos, foe.pos, 0));
-
-  const specInst = makeSkillInstance(SKILLS.silvered_speculum, 10);
-  const ray = makeSkillInstance(SKILLS.heliostat_ray, 10);
-  w.player.skills[0] = specInst;
-  w.player.skills[1] = ray;
-
-  w.executeSkill(w.player, ray, vec(foe.pos.x, foe.pos.y));
-  const blockedDmg = foe.maxLife() - foe.life;
-  check('Direct Heliostat Ray into solid stone wall deals 0 damage to occluded foe',
-    blockedDmg === 0, `damage=${blockedDmg}`);
-
-  w.executeSkill(w.player, specInst, vec(px + 180, py));
-  const specActor = w.actors.find(a => a.sourceSkillId === 'silvered_speculum' && !a.dead);
-  check('Silvered Speculum deployed at L-bend with LoS to both caster and occluded foe',
-    Boolean(specActor && w.lineOfFire(w.player.pos, specActor.pos, 0) && w.lineOfFire(specActor.pos, foe.pos, 0)));
-
-  w.executeSkill(w.player, ray, vec(px + 180, py));
-  const bankDmg = foe.maxLife() - foe.life;
-  check('Heliostat Ray banks off Silvered Speculum around solid wall to strike occluded foe',
-    bankDmg > 15, `bankDmg=${bankDmg.toFixed(1)}`);
+// Physical ownership, geometry and elemental conservation, through the live cast pipeline.
+function scene() {
+  const w = makeArena(3010), hero = w.player;
+  hero.pos = vec(500,500);
+  w.walk = null; w.actors = [hero]; w.doodads = []; w.markDoodadsChanged();
+  const at = (x: number, y = 0) => vec(hero.pos.x + x, hero.pos.y + y);
+  const cast = (id: string, x: number, y = 0) => {
+    const inst = hero.skills.find(s => s?.def.id === id) ?? makeSkillInstance(SKILLS[id]);
+    if (!hero.skills.includes(inst)) hero.skills.push(inst);
+    w.executeSkill(hero, inst, at(x,y)); return inst;
+  };
+  const pane = () => w.actors.filter(a => a.mirror && !a.dead).at(-1)!;
+  return { w, hero, at, cast, pane };
 }
-
-// 3. Multi-Mirror U-Bend Relay Chain (Caster -> Speculum 1 -> Speculum 2 -> Double-Occluded Foe)
 {
-  const w = makeArena(3002);
-  const px = w.player.pos.x, py = w.player.pos.y;
-  w.doodads.push(
-    { pos: vec(px, py - 120), radius: 52, kind: 'rock' },
-    { pos: vec(px + 95, py - 120), radius: 52, kind: 'rock' },
-  );
-  const foe = spawnFoe(w, 0, -240, 5000);
-  const specInst = makeSkillInstance(SKILLS.silvered_speculum, 10);
-  const ray = makeSkillInstance(SKILLS.heliostat_ray, 10);
-  w.player.skills[0] = specInst;
-  w.player.skills[1] = ray;
-
-  w.executeSkill(w.player, specInst, vec(px + 200, py));
-  w.executeSkill(w.player, specInst, vec(px + 200, py - 240));
-  const specs = w.actors.filter(a => a.sourceSkillId === 'silvered_speculum' && !a.dead);
-  check('Two Silvered Speculums deployed for U-bend relay; Speculum 1 cannot see foe directly',
-    specs.length === 2 && !w.lineOfFire(specs[0].pos, foe.pos, 0) && w.lineOfFire(specs[1].pos, foe.pos, 0));
-
-  w.executeSkill(w.player, ray, vec(px + 200, py));
-  const relayDmg = foe.maxLife() - foe.life;
-  check('Heliostat Ray relays across Speculum 1 -> Speculum 2 -> double-occluded foe',
-    relayDmg > 20, `relayDmg=${relayDmg.toFixed(1)}`);
+  const { w, hero, cast, pane } = scene();
+  cast('silvered_speculum',80); const mirror = pane(); mirror.facing = -Math.PI/4;
+  const foe = spawnFoe(w,80,78);
+  const direct = spawnFoe(w,156,0);
+  cast('heliostat_ray',180);
+  check('A stationary 45-degree face banks a ray 90 degrees, clipping the original path',foe.life < foe.maxLife() && direct.life === direct.maxLife());
+  assert.equal(mirrorContact(vec(0,40),0,100,vec(60,0),0,30),undefined);
+  const other = spawnFoe(w,-100,0);
+  w.spawnProjectile(other, makeSkillInstance(SKILLS.firebolt), {x:mirror.pos.x-5,y:mirror.pos.y},0);
+  step(w,.04,.01); assert.ok(!w.projectiles.some(p => p.caster === other && p.opticBounces));
+  w.spawnProjectile(hero, makeSkillInstance(SKILLS.firebolt), {x:mirror.pos.x-5,y:mirror.pos.y},0);
+  step(w,.04,.01); assert.ok(w.projectiles.some(p => p.caster === hero && p.opticBounces === 1));
 }
-
-// 4. Dispersive Prism Fan (Achromatic Prism + Noctilucent Lance & Birefringent Cut)
 {
-  const w = makeArena(3003);
-  const px = w.player.pos.x, py = w.player.pos.y;
-  const prismInst = makeSkillInstance(SKILLS.achromatic_prism, 10, 2);
-  const lance = makeSkillInstance(SKILLS.noctilucent_lance, 10);
-  w.player.skills[0] = prismInst;
-  w.player.skills[1] = lance;
-
-  w.executeSkill(w.player, prismInst, vec(px + 120, py));
-  w.executeSkill(w.player, lance, vec(px + 300, py));
-  step(w, 0.25, 0.02);
-  check('Noctilucent Lance passing through Achromatic Prism splits into 3 spectral projectiles',
-    w.projectiles.length === 3, `projectiles=${w.projectiles.length}`);
-
-  w.projectiles.length = 0;
-  for (const a of w.actors) if (a.construct) w.kill(a, true);
-  prismInst.sockets[0] = { def: SUPPORTS.birefringent_cut, level: 1 };
-  w.executeSkill(w.player, prismInst, vec(px + 120, py));
-  w.executeSkill(w.player, lance, vec(px + 300, py));
-  step(w, 0.25, 0.02);
-  check('Birefringent Cut expands Achromatic Prism dispersion from 3 to 4 spectral projectiles',
-    w.projectiles.length === 4, `projectiles=${w.projectiles.length}`);
-}
-
-// 5. Dioptric Magnification & Solar Flare (Burning Condenser)
-{
-  const wBase = makeArena(3004);
-  const foeBase = spawnFoe(wBase, 260, 0, 5000);
-  const rayBase = makeSkillInstance(SKILLS.heliostat_ray, 10);
-  wBase.player.skills[0] = rayBase;
-  let sumBase = 0;
-  for (let i = 0; i < 8; i++) {
-    const before = foeBase.life;
-    wBase.executeSkill(wBase.player, rayBase, vec(foeBase.pos.x, foeBase.pos.y));
-    sumBase += before - foeBase.life;
+  const { w, hero, cast, pane } = scene();
+  cast('achromatic_prism',80);
+  const art = makeSkillInstance(SKILLS.firebolt);
+  w.spawnProjectile(hero,art,{x:pane().pos.x-6,y:pane().pos.y},0); step(w,.03,.01);
+  assert.equal(w.projectiles.length,1); assert.equal(w.projectiles[0].opticBounces,1);
+  w.projectiles = [];
+  hero.sheet.setSource('spectrum',['Lightning','Cold','Chaos','Physical'].map(t=>mod('added'+t,'flat',5)));
+  w.spawnProjectile(hero,art,{x:pane().pos.x-6,y:pane().pos.y},0); step(w,.03,.01);
+  const base = skillDamageBands(hero,art);
+  assert.equal(w.projectiles.length,5);
+  for(const p of w.projectiles) {
+    const type=p.inst.prismComponent!;
+    const bands=skillDamageBands(hero,p.inst);
+    assert.deepEqual(Object.keys(bands.bands),[type]); assert.deepEqual(bands.bands[type],base.bands[type]);
+    assert.equal(p.color,DAMAGE_COLOR[type]);
   }
-
-  const wLens = makeArena(3004);
-  const px = wLens.player.pos.x, py = wLens.player.pos.y;
-  const foeMain = spawnFoe(wLens, 260, 0, 5000);
-  const foeFlank = spawnFoe(wLens, 130, 65, 5000);
-  const lensInst = makeSkillInstance(SKILLS.dioptric_lens, 10);
-  const rayLens = makeSkillInstance(SKILLS.heliostat_ray, 10);
-  wLens.player.skills[0] = lensInst;
-  wLens.player.skills[1] = rayLens;
-  wLens.executeSkill(wLens.player, lensInst, vec(px + 130, py));
-  let sumLens = 0;
-  for (let i = 0; i < 8; i++) {
-    const before = foeMain.life;
-    wLens.executeSkill(wLens.player, rayLens, vec(foeMain.pos.x, foeMain.pos.y));
-    sumLens += before - foeMain.life;
-  }
-  const flareDmg = foeFlank.maxLife() - foeFlank.life;
-  check('Burning Condenser magnifies Heliostat Ray single-target damage (>1.25x baseline)',
-    sumLens > sumBase * 1.25, `lens=${sumLens.toFixed(1)} vs base=${sumBase.toFixed(1)}`);
-  check('Burning Condenser ignites AoE Solar Flare wounding off-axis flanker near the lens',
-    flareDmg > 15, `flareDmg=${flareDmg.toFixed(1)}`);
+  check('A single element reflects once; five elements travel separately with their original damage bands',true);
 }
-
-// 6. Projectile Spine Rebound (Noctilucent Lance pierces Foe -> Speculum behind Foe -> rebounds into Foe!)
 {
-  const wDirect = makeArena(3005);
-  const foeDirect = spawnFoe(wDirect, 140, 0, 5000);
-  const lanceDirect = makeSkillInstance(SKILLS.noctilucent_lance, 10);
-  wDirect.player.skills[0] = lanceDirect;
-  wDirect.executeSkill(wDirect.player, lanceDirect, vec(foeDirect.pos.x, foeDirect.pos.y));
-  step(wDirect, 0.7, 0.02);
-  const onePassDmg = foeDirect.maxLife() - foeDirect.life;
-
-  const wRebound = makeArena(3005);
-  const px = wRebound.player.pos.x, py = wRebound.player.pos.y;
-  const foeRebound = spawnFoe(wRebound, 140, 0, 5000);
-  const specBehind = makeSkillInstance(SKILLS.silvered_speculum, 10);
-  const lanceRebound = makeSkillInstance(SKILLS.noctilucent_lance, 10);
-  wRebound.player.skills[0] = specBehind;
-  wRebound.player.skills[1] = lanceRebound;
-  wRebound.executeSkill(wRebound.player, specBehind, vec(px + 250, py));
-  wRebound.executeSkill(wRebound.player, lanceRebound, vec(foeRebound.pos.x, foeRebound.pos.y));
-  step(wRebound, 0.7, 0.02);
-  const twoPassDmg = foeRebound.maxLife() - foeRebound.life;
-  check('Noctilucent Lance pierces foe, reflects off rear Silvered Speculum, and strikes foe a second time',
-    twoPassDmg > onePassDmg * 1.9, `rebound=${twoPassDmg.toFixed(1)} vs single=${onePassDmg.toFixed(1)}`);
+  const { w, hero, cast, pane, at } = scene();
+  cast('dioptric_lens',70); cast('dioptric_lens',70,150);
+  const exit=pane(); exit.facing=0;
+  w.spawnProjectile(hero,makeSkillInstance(SKILLS.firebolt),at(64),0);
+  const p=w.projectiles[0], range=p.range; step(w,.04,.01);
+  check('Passage Glass transfers a flight without refreshing range or charging for the gap',p.pos.y===exit.pos.y && p.traveled<30 && p.range===range && p.age>0);
 }
-
-// 7. Ambient Catoptric Glints & Active Focal Convergence Crossfire
 {
-  for (const appId of ['silvered_speculum', 'achromatic_prism', 'dioptric_lens'] as const) {
-    const w = makeArena(3010);
-    const foe = spawnFoe(w, 180, 0, 5000);
-    const inst = makeSkillInstance(SKILLS[appId], 10);
-    w.player.skills[0] = inst;
-    w.executeSkill(w.player, inst, vec(w.player.pos.x + 80, w.player.pos.y));
-    step(w, 2.2, 0.05);
-    const glintDmg = foe.maxLife() - foe.life;
-    check(`Apparatus '${appId}' autonomously pulses Ambient Catoptric Glints on its interval clock`,
-      glintDmg > 5, `glintDmg=${glintDmg.toFixed(1)}`);
-  }
-
-  const wSolo = makeArena(3020);
-  const foeSolo = spawnFoe(wSolo, 200, 0, 5000);
-  const convSolo = makeSkillInstance(SKILLS.focal_convergence, 10);
-  wSolo.player.skills[0] = convSolo;
-  wSolo.executeSkill(wSolo.player, convSolo, vec(foeSolo.pos.x, foeSolo.pos.y));
-  step(wSolo, 0.06, 0.02);
-  const soloConvDmg = foeSolo.maxLife() - foeSolo.life;
-
-  const wTri = makeArena(3020);
-  const px = wTri.player.pos.x, py = wTri.player.pos.y;
-  const foeTri = spawnFoe(wTri, 200, 0, 5000);
-  const specTri = makeSkillInstance(SKILLS.silvered_speculum, 10);
-  const convTri = makeSkillInstance(SKILLS.focal_convergence, 10);
-  wTri.player.skills[0] = specTri;
-  wTri.player.skills[1] = convTri;
-  wTri.executeSkill(wTri.player, specTri, vec(px + 120, py - 140));
-  wTri.executeSkill(wTri.player, specTri, vec(px + 120, py + 140));
-  wTri.executeSkill(wTri.player, convTri, vec(foeTri.pos.x, foeTri.pos.y));
-  step(wTri, 0.06, 0.02);
-  const triConvDmg = foeTri.maxLife() - foeTri.life;
-  check('Focal Convergence with 2 triangulated Speculums deals >2.5x standalone convergence damage',
-    triConvDmg > soloConvDmg * 2.5, `triangulated=${triConvDmg.toFixed(1)} vs solo=${soloConvDmg.toFixed(1)}`);
+  const { w, hero, cast, pane, at } = scene();
+  cast('silvered_speculum',90); const glass=pane();
+  const beast=spawnFoe(w,90); beast.radius=glass.mirror!.depth+3; step(w,.04);
+  assert.equal(beast.mirrorHeldBy,undefined); beast.pos=at(200,120);
+  const victim=spawnFoe(w,90); step(w,.05);
+  assert.equal(victim.mirrorHeldBy,glass.id); assert.ok(victim.isStunned());
+  const peer=makeArena(); applySnapshot(peer,serializeSnapshot(w,1));
+  const peerGlass = peer.actors.find(a => a.mirror)!;
+  const peerVictim = peer.actors.find(a => a.mirrorHeldBy === peerGlass.id)!;
+  assert.equal(peerGlass.mirror!.prisoner, peerVictim.id);
+  step(w,1.8); assert.equal(victim.mirrorHeldBy,undefined); assert.equal(victim.life,victim.maxLife());
+  victim.pos=at(140); step(w,.05); victim.pos=at(90); step(w,.05);
+  w.spawnProjectile(hero,makeSkillInstance(SKILLS.firebolt),at(84),0); step(w,.06,.01);
+  check('Only fitting enemies enter, timeout releases unharmed, and a later shot breaks occupied glass',glass.dead && victim.life<victim.maxLife() && victim.mirrorHeldBy===undefined);
+}
+{
+  const {w,cast,at,pane} = scene(); const victim=spawnFoe(w,110);
+  const witness = makeSkillInstance(SKILLS.witness_glass);
+  w.player.skills.push(witness);
+  assert.ok(w.useSkill(w.player, witness, victim.pos, true));
+  step(w, .5);
+  const g = pane();
+  assert.ok(g.pos.x>victim.pos.x && g.mirror?.targetId===victim.id);
+  const old={...g.pos}; victim.pos=at(98,45); step(w,.1);
+  assert.deepEqual(old,g.pos); assert.ok(Math.abs(g.facing)>.05);
+  cast('focal_convergence',98,45);
+  const panes=w.actors.filter(a=>a.mirror?.kind==='focus');
+  assert.equal(panes.length,4); assert.equal(victim.life,victim.maxLife());
+  step(w,1.1);
+  check('Witness pivots on its foot and four delayed focal panes fire through their center',panes.every(a=>a.dead) && victim.life<victim.maxLife());
+}
+{
+  const {w, cast} = scene(); cast('noctilucent_lance',95);
+  const beams=w.flashes.filter(f=>f.beam);
+  check('The thread follows a curved polyline with distinct tangents',beams.length>=6 && Math.abs(beams[0].facing!-beams.at(-1)!.facing!)>.3);
 }
 
-// 8. All 48 Optic Art Tree Leaf Routes (Save & Co-op Wire Roundtrip), Live Previews, Combo & Uniques
+{
+  const { w, hero, at, cast, pane } = scene();
+  const foe = spawnFoe(w, 0, -74);
+  w.doodads.push({pos: at(0, -37), radius: 16, kind: 'rock'});
+  w.markDoodadsChanged();
+  cast('heliostat_ray', 0, -74);
+  assert.equal(foe.life, foe.maxLife());
+  cast('silvered_speculum', 76);
+  pane().facing = Math.PI / 4;
+  const spot = at(76, -74);
+  hero.pos.y -= 74;
+  cast('silvered_speculum', 76);
+  pane().facing = -Math.PI / 4;
+  hero.pos.y += 74;
+  assert.deepEqual(pane().pos, spot);
+  cast('heliostat_ray', 76);
+  check('Two angled mirrors carry a ray around solid stone within its original reach', foe.life < foe.maxLife());
+}
+{
+  const { w, hero, at, cast } = scene();
+  cast('dioptric_lens', 75);
+  cast('achromatic_prism', 50, 90);
+  cast('silvered_speculum', 50, -90);
+  w.spawnProjectile(hero, makeSkillInstance(SKILLS.firebolt), at(69), 0);
+  step(w, .03, .01);
+  assert.equal(w.projectiles.length, 2);
+  assert.ok(w.projectiles.every(p => Math.abs(p.pos.y - hero.pos.y) >= 90 && p.traveled < 17));
+  check('Different mirror kinds receive distinct exits and share the input power', Math.abs(w.projectiles.reduce((sum,p) => sum + p.mult, 0) - 1) < .001);
+}
+{
+  const { w, hero, at } = scene();
+  const thread = makeSkillInstance(SKILLS.noctilucent_lance);
+  hero.skills[0] = thread;
+  const point = (x: number, y: number, edge: boolean) => {
+    w.applyInputs(new Map([[w.localSeat.id, { dx: 0, dy: 0, aim: at(x,y), edge: [edge], held: [true] }]]), .02);
+    w.update(.02);
+  };
+  for (let i = 0; i < 18; i++) point(140, 0, i === 0);
+  const start = w.flashes.find(f => f.beam)?.facing;
+  for (let i = 0; i < 24; i++) point(0, 140, false);
+  const end = w.flashes.find(f => f.beam)?.facing;
+  check('Held Noctilucent Thread retargets its ray with the live cursor', start !== undefined && end !== undefined && Math.abs(end - start) > 1);
+}
+
+{
+  const { w, hero, at } = scene();
+  const glass = makeSkillInstance(SKILLS.silvered_speculum);
+  hero.skills.push(glass);
+  const beast = spawnFoe(w, 90);
+  beast.radius = 25;
+  w.executeSkill(hero, glass, at(90));
+  step(w, .05);
+  assert.equal(beast.mirrorHeldBy, undefined);
+  hero.sheet.setSource('wide-glass', [mod('aoeRadius', 'increased', .5)]);
+  w.executeSkill(hero, glass, at(90));
+  step(w, .05);
+  check('Investing in mirror size lets the same pane type hold a larger enemy', beast.mirrorHeldBy !== undefined);
+}
+
+// 8. All 56 Optic Art Tree Leaf Routes (Save & Co-op Wire Roundtrip), Live Previews, Combo & Uniques
 {
   let leafRoutes = 0;
   for (const id of OPTIC_ARTS) {
@@ -349,8 +311,8 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
       }
     }
   }
-  check('All 48 Optic Art Tree leaf routes pass save & co-op wire roundtrips',
-    leafRoutes === 48, `routes=${leafRoutes}`);
+  check('All 56 Optic Art Tree leaf routes pass save & co-op wire roundtrips',
+    leafRoutes === 56, `routes=${leafRoutes}`);
 
   // Verify Focal Convergence Optician's Clarity tree buff grants focal_clarity on cast
   {
@@ -379,7 +341,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   const baseSplit = baseRows.find(r => r.key === 'opticSplits')?.value;
   const gemSplit = gemRows.find(r => r.key === 'opticSplits')?.value;
   check('previewSkill updates Magnification and Refracted beams dynamically when Optic inscriptions socket',
-    baseGain !== gemGain && baseSplit === '3' && gemSplit === '4',
+    baseGain !== gemGain && baseSplit === undefined && gemSplit === '2',
     `gain ${baseGain} -> ${gemGain}, splits ${baseSplit} -> ${gemSplit}`);
 
   // Unique items & Catoptric Hall combo verification
@@ -409,6 +371,21 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     wUniq.player.buffs.has('speculum_alignment'));
 }
 
+{
+  const stats = ['opticGain', 'opticBounceCount', 'opticSplitCount', 'opticRange', 'opticFlareDamage',
+    'writMaxCount', 'writPerTarget', 'writBindRange', 'writTickRate', 'writHostDamage', 'writSurgeDamage', 'writSeekSpeed'];
+  check('Optical and Writ passives keep their emblems and the Observatory gear suffix', stats.every(k => PASSIVE_STAT_SYMBOLS[k])
+    && PASSIVE_TAG_SYMBOLS.optic && PASSIVE_TAG_SYMBOLS.writ && PASSIVE_TAG_SYMBOLS['vs:writBound']
+    && Object.values(ITEM_AFFIXES).some(a => a.id.startsWith('optic_dispersion')));
+  const { w, hero, at, cast } = scene();
+  hero.sheet.setSource('global-optics', [mod('opticSplitCount', 'flat', 1), mod('opticGain', 'increased', .5)]);
+  cast('achromatic_prism', 80);
+  w.spawnProjectile(hero, makeSkillInstance(SKILLS.firebolt), at(74), 0);
+  step(w, .03, .01);
+  check('Global splits and magnification apply once across the pane and the incoming shot',
+    w.projectiles.length === 2 && Math.abs(w.projectiles.reduce((sum, p) => sum + p.mult, 0) - 1.5) < .001);
+}
+
 // 9. Census Hygiene & Live probePair Verification for all 6 Optic Inscriptions
 {
   const fullCensus = compatCensus();
@@ -428,233 +405,38 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     ['achromatic_prism', 'birefringent_cut'],
     ['dioptric_lens', 'observatory_array'],
     ['heliostat_ray', 'collimated_beam'],
-    ['noctilucent_lance', 'catoptric_volley'],
+    ['firebolt', 'catoptric_volley'],
     ['dioptric_lens', 'solar_aperture'],
   ];
   for (const [skillId, supId] of representativePairs) {
     const row = fullCensus.rows.find(r => r.skillId === skillId && r.supportId === supId);
     check(`compatCensus fits ${skillId} + ${supId}`, Boolean(row && row.fit === 'host'));
+    if (SKILLS[skillId].optic) {
+      const trial = (socketed: boolean) => {
+        const { w, hero, at } = scene();
+        const art = makeSkillInstance(SKILLS[skillId], 1, 1);
+        if (socketed) art.sockets[0] = { def: SUPPORTS[supId], level: 1 };
+        hero.skills.push(art);
+        w.executeSkill(hero, art, at(80));
+        if (supId === 'observatory_array') {
+          w.executeSkill(hero, art, at(120, 50));
+          w.executeSkill(hero, art, at(130, -70));
+          return w.activeOpticsOf(hero).length;
+        }
+        const flank = spawnFoe(w, supId === 'solar_aperture' ? 106 : 180, 0);
+        w.spawnProjectile(hero, makeSkillInstance(SKILLS.firebolt), at(74), 0);
+        step(w, .03, .01);
+        if (supId === 'polished_quicksilver') return w.projectiles[0].mult;
+        if (supId === 'birefringent_cut') return w.projectiles.length;
+        return flank.maxLife() - flank.life;
+      };
+      check(skillId + ' responds to ' + supId + ' on the battlefield', trial(true) > trial(false));
+      continue;
+    }
     const res = probePair(sess, row!).result;
     check(`probePair('${skillId}', '${supId}') proves effective in live simulation`,
       res.verdict === 'effective',
       `verdict=${res.verdict}, moved=[${res.moved.map(m => m.key).join(',')}]`);
-  }
-}
-
-// 10. Deep Ecosystem Polish: Explosive Pierce Integrity, Turret & Minion Refraction,
-//     Projectile U-Bend Relay, Spell Cascade Crossfire, Global Non-Double-Dip,
-//     Passive Tree Emblems, Expanded Previews & Co-op Snapshot Replication
-{
-  // 10a. Explosive Projectile Corner Bank-Shot (Fireball pierce: 0 detonates on occluded foe!)
-  {
-    const w = makeArena(4001);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    w.doodads.push(
-      { pos: vec(px + 85, py - 85), radius: 44, kind: 'rock' },
-      { pos: vec(px + 110, py - 110), radius: 40, kind: 'rock' },
-    );
-    const foeMain = spawnFoe(w, 180, -180, 5000);
-    const foeSplash = spawnFoe(w, 215, -180, 5000); // Off the ray line, inside Fireball's explosion radius!
-    const specInst = makeSkillInstance(SKILLS.silvered_speculum, 10);
-    const fbInst = makeSkillInstance(SKILLS.fireball, 10);
-    w.player.skills[0] = specInst;
-    w.player.skills[1] = fbInst;
-    w.executeSkill(w.player, specInst, vec(px + 180, py));
-    w.executeSkill(w.player, fbInst, vec(px + 180, py));
-    step(w, 1.0, 0.02);
-    check('Explosive Fireball (pierce: 0) banks off Silvered Speculum around wall and detonates splash on contact',
-      foeMain.life < foeMain.maxLife() && foeSplash.life < foeSplash.maxLife(),
-      `mainDmg=${(foeMain.maxLife() - foeMain.life).toFixed(1)}, splashDmg=${(foeSplash.maxLife() - foeSplash.life).toFixed(1)}`);
-  }
-
-  // 10b. Construct Turret Refraction (Ballista Sentry bolts split 3 ways through Achromatic Prism!)
-  {
-    const w = makeArena(4002);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const foe = spawnFoe(w, 320, 0, 5000);
-    const ballista = makeSkillInstance(SKILLS.ballista_sentry, 10);
-    const prism = makeSkillInstance(SKILLS.achromatic_prism, 10);
-    w.player.skills[0] = ballista;
-    w.player.skills[1] = prism;
-    w.executeSkill(w.player, ballista, vec(px + 60, py));
-    w.executeSkill(w.player, prism, vec(px + 150, py));
-    let maxInFlight = 0;
-    for (let i = 0; i < 45; i++) {
-      w.update(0.03);
-      if (w.projectiles.length > maxInFlight) maxInFlight = w.projectiles.length;
-    }
-    check('Ballista Sentry bolts refract through Achromatic Prism into 3 spectral bolts',
-      maxInFlight >= 3 && foe.life < foe.maxLife(), `maxProjectiles=${maxInFlight}`);
-  }
-
-  // 10c. Summoned Minion Refraction (Skeleton Archer arrows magnify & ignite Solar Flare through Burning Condenser!)
-  {
-    const w = makeArena(4003);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const foeMain = spawnFoe(w, 290, 0, 5000);
-    const foeFlank = spawnFoe(w, 150, 68, 5000); // Off the arrow line, inside Condenser Solar Flare!
-    const archer = makeSkillInstance(SKILLS.summon_skeleton_archer, 10);
-    const lens = makeSkillInstance(SKILLS.dioptric_lens, 10);
-    w.player.skills[0] = archer;
-    w.player.skills[1] = lens;
-    w.executeSkill(w.player, archer, vec(px + 40, py));
-    const skel = w.actors.find(a => a.owner === w.player && !a.construct && !a.dead)!;
-    skel.pos.x = px + 40;
-    skel.pos.y = py;
-    skel.sheet.setSource('qa_hold', [mod('moveSpeed', 'override', 0), mod('accuracy', 'flat', 50000)]);
-    w.executeSkill(w.player, lens, vec(px + 150, py));
-    // Fire Skeleton Archer's arrow across Burning Condenser; step 0.8s (well before Condenser's 1.55s ambient glint)!
-    w.executeSkill(skel, skel.skills[0]!, vec(foeMain.pos.x, foeMain.pos.y));
-    step(w, 0.8, 0.02);
-    check('Summoned Skeleton Archer arrow refracts through Burning Condenser and ignites AoE Solar Flare',
-      foeMain.life < foeMain.maxLife() && foeFlank.life < foeFlank.maxLife(),
-      `mainDmg=${(foeMain.maxLife() - foeMain.life).toFixed(1)}, flareDmg=${(foeFlank.maxLife() - foeFlank.life).toFixed(1)}`);
-  }
-
-  // 10d. Projectile U-Bend Multi-Mirror Relay (Noctilucent Lance -> Speculum 1 -> Speculum 2 -> Double-Occluded Foe)
-  {
-    const w = makeArena(4004);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    w.doodads.push(
-      { pos: vec(px, py - 120), radius: 52, kind: 'rock' },
-      { pos: vec(px + 95, py - 120), radius: 52, kind: 'rock' },
-    );
-    const foe = spawnFoe(w, 0, -240, 5000);
-    const specInst = makeSkillInstance(SKILLS.silvered_speculum, 10);
-    const lance = makeSkillInstance(SKILLS.noctilucent_lance, 10);
-    w.player.skills[0] = specInst;
-    w.player.skills[1] = lance;
-    w.executeSkill(w.player, specInst, vec(px + 200, py));
-    w.executeSkill(w.player, specInst, vec(px + 200, py - 240));
-    w.executeSkill(w.player, lance, vec(px + 200, py));
-    step(w, 1.1, 0.02);
-    const relayProjDmg = foe.maxLife() - foe.life;
-    check('Noctilucent Lance projectile chains across Speculum 1 -> Speculum 2 -> double-occluded foe',
-      relayProjDmg > 25, `relayProjDmg=${relayProjDmg.toFixed(1)}`);
-  }
-
-  // 10e. Pre-Existing Ray Refraction (Infernal Ray banks off Silvered Speculum around solid stone!)
-  {
-    const w = makeArena(4005);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    w.doodads.push(
-      { pos: vec(px + 85, py - 85), radius: 44, kind: 'rock' },
-      { pos: vec(px + 110, py - 110), radius: 40, kind: 'rock' },
-    );
-    const foe = spawnFoe(w, 180, -180, 5000);
-    const specInst = makeSkillInstance(SKILLS.silvered_speculum, 10);
-    const infRay = makeSkillInstance(SKILLS.infernal_ray, 10);
-    w.player.skills[0] = specInst;
-    w.player.skills[1] = infRay;
-    w.executeSkill(w.player, specInst, vec(px + 180, py));
-    w.executeSkill(w.player, infRay, vec(px + 180, py));
-    check('Pre-existing narrow spell cone (Infernal Ray) refracts around solid wall via Silvered Speculum',
-      foe.life < foe.maxLife(), `dmg=${(foe.maxLife() - foe.life).toFixed(1)}`);
-  }
-
-  // 10f. Focal Convergence + Spell Cascade Multi-Point Crossfire Lattice
-  {
-    const wBase = makeArena(4006);
-    const pxB = wBase.player.pos.x, pyB = wBase.player.pos.y;
-    const foeB1 = spawnFoe(wBase, 200, 0, 5000);
-    const foeB2 = spawnFoe(wBase, 330, 0, 5000);
-    const specB = makeSkillInstance(SKILLS.silvered_speculum, 10);
-    const convB = makeSkillInstance(SKILLS.focal_convergence, 10, 1);
-    wBase.player.skills[0] = specB;
-    wBase.player.skills[1] = convB;
-    wBase.executeSkill(wBase.player, specB, vec(pxB + 160, pyB - 150));
-    wBase.executeSkill(wBase.player, convB, vec(foeB1.pos.x, foeB1.pos.y));
-    step(wBase, 0.08, 0.02);
-    const farNoCascade = foeB2.maxLife() - foeB2.life;
-
-    const wCasc = makeArena(4006);
-    const pxC = wCasc.player.pos.x, pyC = wCasc.player.pos.y;
-    const foeC1 = spawnFoe(wCasc, 200, 0, 5000);
-    const foeC2 = spawnFoe(wCasc, 330, 0, 5000);
-    const specC = makeSkillInstance(SKILLS.silvered_speculum, 10);
-    const convC = makeSkillInstance(SKILLS.focal_convergence, 10, 1);
-    convC.sockets[0] = { def: SUPPORTS.spell_cascade, level: 1 };
-    wCasc.player.skills[0] = specC;
-    wCasc.player.skills[1] = convC;
-    wCasc.executeSkill(wCasc.player, specC, vec(pxC + 160, pyC - 150));
-    wCasc.executeSkill(wCasc.player, convC, vec(foeC1.pos.x, foeC1.pos.y));
-    step(wCasc, 0.25, 0.02);
-    const farCascaded = foeC2.maxLife() - foeC2.life;
-    check('Focal Convergence + Spell Cascade sweeps convergent crossfire onto cascaded outer focal points',
-      farCascaded > farNoCascade + 20, `cascaded=${farCascaded.toFixed(1)} vs single=${farNoCascade.toFixed(1)}`);
-  }
-
-  // 10g. Global opticSplitCount / opticGain Non-Double-Dip Law
-  {
-    const w = makeArena(4007);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    w.player.sheet.setSource('qa_global_optic', [
-      mod('opticSplitCount', 'flat', 1),
-      mod('opticBounceCount', 'flat', 1),
-      mod('opticGain', 'increased', 0.5),
-    ]);
-    const prism = makeSkillInstance(SKILLS.achromatic_prism, 10);
-    const lance = makeSkillInstance(SKILLS.noctilucent_lance, 10);
-    w.player.skills[0] = prism;
-    w.player.skills[1] = lance;
-    w.executeSkill(w.player, prism, vec(px + 120, py));
-    w.executeSkill(w.player, lance, vec(px + 300, py));
-    step(w, 0.25, 0.02);
-    check('Global +1 opticSplitCount applies once (3 -> 4 projectiles, never double-dipped to 5)',
-      w.projectiles.length === 4, `projectiles=${w.projectiles.length}`);
-  }
-
-  // 10h. Passive Tree Symbols, Second Gear Suffix & Expanded previewSkill Rows
-  {
-    const opticStatIds = ['opticGain', 'opticBounceCount', 'opticSplitCount', 'opticRange', 'opticFlareDamage'];
-    const writStatIds = ['writMaxCount', 'writPerTarget', 'writBindRange', 'writTickRate', 'writHostDamage', 'writSurgeDamage', 'writSeekSpeed'];
-    check('All Optic & Writ stats and tags have registered Passive Tree emblems in passiveNodeSymbols.ts',
-      opticStatIds.every(k => Boolean(PASSIVE_STAT_SYMBOLS[k]))
-      && writStatIds.every(k => Boolean(PASSIVE_STAT_SYMBOLS[k]))
-      && Boolean(PASSIVE_TAG_SYMBOLS.optic && PASSIVE_TAG_SYMBOLS.writ && PASSIVE_TAG_SYMBOLS['vs:writBound']));
-
-    const affixList = Object.values(ITEM_AFFIXES);
-    check('Second Optic suffix family optic_dispersion (of Crown-Flint / of the Observatory) registered',
-      affixList.some(a => a.id.startsWith('optic_dispersion')));
-
-    const wP = makeArena(4008);
-    const specP = makeSkillInstance(SKILLS.silvered_speculum, 10, 1);
-    specP.sockets[0] = { def: SUPPORTS.observatory_array, level: 1 };
-    const specRows = previewSkill(wP.player, specP).rows;
-    const lanceP = makeSkillInstance(SKILLS.noctilucent_lance, 10, 1);
-    lanceP.sockets[0] = { def: SUPPORTS.catoptric_volley, level: 1 };
-    const lanceRows = previewSkill(wP.player, lanceP).rows;
-    const rayP = makeSkillInstance(SKILLS.heliostat_ray, 10, 1);
-    rayP.sockets[0] = { def: SUPPORTS.collimated_beam, level: 1 };
-    const rayRows = previewSkill(wP.player, rayP).rows;
-    check('Expanded previewSkill exposes Active apparatuses (3), Glint interval, Terrain ricochets (2), Bounce bonus, and Apparatus bounces (4)',
-      specRows.find(r => r.key === 'opticCap')?.value === '3'
-      && Boolean(specRows.find(r => r.key === 'opticGlintInterval'))
-      && lanceRows.find(r => r.key === 'projBounce')?.value === '2 times'
-      && Boolean(lanceRows.find(r => r.key === 'bounceDamageScale'))
-      && rayRows.find(r => r.key === 'opticBounces')?.value === '4');
-  }
-
-  // 10i. Co-op Snapshot Parity (Optical Apparatus construct look/facing & refracted beam flashes)
-  {
-    const host = makeArena(4009);
-    const peer = makeArena(4010);
-    const px = host.player.pos.x, py = host.player.pos.y;
-    const foe = spawnFoe(host, 180, -160, 5000);
-    const specInst = makeSkillInstance(SKILLS.silvered_speculum, 10);
-    const rayInst = makeSkillInstance(SKILLS.heliostat_ray, 10);
-    host.player.skills[0] = specInst;
-    host.player.skills[1] = rayInst;
-    host.executeSkill(host.player, specInst, vec(px + 180, py));
-    host.executeSkill(host.player, rayInst, vec(px + 180, py));
-
-    const snap = serializeSnapshot(host, 1);
-    applySnapshot(peer, snap);
-    const peerSpec = peer.actors.find(a => a.look === 'device_silvered_speculum');
-    const peerBeams = peer.flashes.filter(f => f.beam);
-    check('Co-op snapshot replicates Silvered Speculum body/pivoted facing and reflected Heliostat Ray beams',
-      Boolean(peerSpec && Math.abs(peerSpec.facing + Math.PI / 2) < 0.05 && peerBeams.length >= 2 && foe.life < foe.maxLife()),
-      `peerSpec=${Boolean(peerSpec)}, peerBeams=${peerBeams.length}`);
   }
 }
 

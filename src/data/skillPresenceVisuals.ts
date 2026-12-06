@@ -189,6 +189,7 @@ export const SKILL_PRESENCES: Readonly<Record<string, PresenceProfile>> = {
   arc_conduit: c('pylon', 'sparks', 5, 'coil'),
   leyline_web: c('portal', 'runes', 5, 'split'),
   summon_storm_acolyte: m('wisp', 'sparks', 4, 'coil'),
+  witness_glass: c('effigy', 'facets', 3, 'coil'),
   silvered_speculum: c('pylon', 'rays', 4, 'split'),
   achromatic_prism: c('orb', 'ice', 5, 'split'),
   dioptric_lens: c('orb', 'flame', 5, 'coil'),

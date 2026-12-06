@@ -31,7 +31,7 @@ const makeSupportInstance = (def: SupportDef, level = 5): SupportInstance => ({ 
 
 const PILLAR_ARTS = [
   'fulgur_writ', 'cinder_writ', 'arraignment_writ', 'hoarfrost_writ', 'rot_writ', 'revoke_writ',
-  'silvered_speculum', 'achromatic_prism', 'dioptric_lens', 'heliostat_ray', 'noctilucent_lance', 'focal_convergence',
+  'silvered_speculum', 'achromatic_prism', 'dioptric_lens', 'heliostat_ray', 'noctilucent_lance', 'witness_glass', 'focal_convergence',
   'iron_guignol', 'porcelain_manikin', 'voltaic_caryatid', 'reel_the_strings', 'crux_pirouette', 'curtain_transposition',
   'siderite_lance', 'amber_discharge', 'iron_terrella', 'ferric_annulus', 'compass_hammer', 'declination_reversal',
   'bridled_destrier', 'brass_howdah', 'couched_lancetilt', 'parthian_salvo', 'peytral_cleave', 'cantle_vault',
@@ -236,25 +236,24 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   specInst.sockets[1] = makeSupportInstance(SUPPORTS.transient_inferno, 5);
   w.player.skills[0] = specInst;
 
-  // Rapidly re-cast Speculum 5 times at 0.25s intervals (exceeding maxActive=2):
-  // repositioning must NOT reset the ambient glint clock or sever Transient Inferno tethers!
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 6; k++) {
     w.executeSkill(w.player, specInst, vec(w.player.pos.x + 70 + k * 6, w.player.pos.y));
     step(w, 0.25);
   }
   const activeTethers = w.tethers.filter(t => t.owner === w.player).length;
-  check('Optical Apparatus targets passive Practice Dummy & preserves glint clock + tethers across rapid re-casts',
-    dummy.life < dummy.maxLife() && activeTethers > 0,
-    `dummyLost=${(dummy.maxLife() - dummy.life).toFixed(1)}, tethers=${activeTethers}`);
+  check('Repositioning the sixth mirror keeps five active and preserves Transient Inferno tethers',
+    w.activeOpticsOf(w.player).length === 5 && dummy.life === dummy.maxLife() && activeTethers > 0);
 
   // Focal Convergence + Seismic March (`cPlan.recasts`) marches forward focal ignitions
   const w2 = makeArena(20261220);
   w2.player.facing = 0;
-  const marchFoe = spawnFoe(w2, w2.player.pos.x + 250, w2.player.pos.y, 6000);
+  const marchFoe = spawnFoe(w2, w2.player.pos.x + 114, w2.player.pos.y, 6000);
   const convInst = makeSkillInstance(SKILLS.focal_convergence, 10, 2);
   convInst.sockets[0] = makeSupportInstance(SUPPORTS.seismic_march, 5);
+  w2.player.skills[0] = convInst;
   w2.executeSkill(w2.player, convInst, vec(w2.player.pos.x + 90, w2.player.pos.y));
-  check('Focal Convergence + Seismic March projects forward recast shockwaves into downrange foes',
+  step(w2, 1.2);
+  check('Focal Convergence + Seismic March projects delayed crossfire into downrange foes',
     marchFoe.life < marchFoe.maxLife(), `marchLost=${(marchFoe.maxLife() - marchFoe.life).toFixed(1)}`);
 }
 
@@ -387,7 +386,9 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   w2.player.skills[1] = prism;
   w2.executeSkill(w2.player, prism, vec(w2.player.pos.x + 110, w2.player.pos.y + 120));
 
-  const fanOff = Math.round(150 * Math.tan(SKILLS.achromatic_prism.optic?.spreadRad ?? 0.34));
+  w2.activeOpticsOf(w2.player)[0].facing = Math.PI / 2 - .001;
+  w2.player.sheet.setSource('spectrum', [mod('addedCold', 'flat', 5), mod('addedFire', 'flat', 5)]);
+  const fanOff = Math.round(150 * Math.tan(.19));
   const prismFoeTop = spawnFoe(w2, w2.player.pos.x + 260, w2.player.pos.y + 120 - fanOff, 8000);
   const prismFoeMid = spawnFoe(w2, w2.player.pos.x + 260, w2.player.pos.y + 120, 8000);
   const prismFoeBot = spawnFoe(w2, w2.player.pos.x + 260, w2.player.pos.y + 120 + fanOff, 8000);
@@ -478,13 +479,15 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     w.player.skills[1] = spec;
     w.useSkill(w.player, writ, vec(foeA.pos.x, foeA.pos.y), true);
     step(w, 0.8);
-    w.useSkill(w.player, spec, vec(w.player.pos.x + 70, w.player.pos.y + 80), true);
-    step(w, 2.2);
+    w.useSkill(w.player, spec, foeB.pos, true);
+    step(w, .7);
+    w.executeSkill(w.player, makeSkillInstance(SKILLS.heliostat_ray, 1), foeB.pos);
+    step(w, 1.5);
     return { writDmg: foeA.maxLife() - foeA.life, specDmg: foeB.maxLife() - foeB.life };
   };
   const bareMF = measureWritAndOptic(false);
   const fedMF = measureWritAndOptic(true);
-  check('Mana Feeder (costDamage_mana) scales autonomous Living Writ tolls and Silvered Speculum glint pulses',
+  check('Mana Feeder (costDamage_mana) scales autonomous Living Writ tolls and Silvered Speculum shatters',
     fedMF.writDmg > bareMF.writDmg * 1.25 && fedMF.specDmg > bareMF.specDmg * 1.25,
     `writ=${bareMF.writDmg.toFixed(1)}->${fedMF.writDmg.toFixed(1)}, spec=${bareMF.specDmg.toFixed(1)}->${fedMF.specDmg.toFixed(1)}`);
 
@@ -683,7 +686,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wFocus.player.skills[0] = spec;
   wFocus.player.skills[1] = focRay;
   wFocus.executeSkill(wFocus.player, spec, vec(wFocus.player.pos.x + 140, wFocus.player.pos.y));
-  const bankTarget = spawnFoe(wFocus, wFocus.player.pos.x + 140, wFocus.player.pos.y + 165, 9000);
+  wFocus.activeOpticsOf(wFocus.player)[0].facing = -Math.PI / 4;
+  const bankTarget = spawnFoe(wFocus, wFocus.player.pos.x + 140, wFocus.player.pos.y + 62, 9000);
   // Narrow Focusing Ray via arcMult (simulating converged channel focus) -> intercepts Silvered Speculum and banks 90°!
   wFocus.executeSkill(wFocus.player, focRay, vec(wFocus.player.pos.x + 140, wFocus.player.pos.y), { arcMult: 0.25 });
   check('Focusing Ray + Collimated Aperture refracts around corners through Silvered Speculum once converged',

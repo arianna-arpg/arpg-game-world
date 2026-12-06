@@ -248,7 +248,6 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   frost_blunderbuss: p('ice','beads','tumble',5,'cracks'),
   voltaic_carbine: p('sparks','fork','steady',5,'rays'),
   barbed_grapple: p('teeth','links','steady',4,'blades'),
-  noctilucent_lance: withWeapon(p('ice','helix','steady',3,'rays'), 'glass'),
   glass_cathedral: { ...p('ice','links','weave',5,'rays'), body: 'star' },
   siderite_lance: withWeapon(p('ice','rings','steady',4,'sparks'), 'lance'),
   iron_hundred_volley: withWeapon(p('blades','quills','steady',5,'shields'), 'lance'),
@@ -601,7 +600,7 @@ export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
 export const SKILL_BEAMS = {
   sunpiercer: 'lance', umbral_lance: 'braid', gaze_beam: 'eye',
   stone_gaze: 'fault', prismatic_ray: 'prism', petrifying_gaze: 'scales',
-  heliostat_ray: 'heliostat', zenith_cataclysm: 'zenith', amber_discharge: 'amber',
+  noctilucent_lance: 'thread', heliostat_ray: 'heliostat', zenith_cataclysm: 'zenith', amber_discharge: 'amber',
   cataclysm_prism_ray: 'cataclysm', coronal_prominence: 'prominence',
   archimedes_solar_sweep: 'archimedes',
 } as const;

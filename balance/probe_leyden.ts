@@ -481,6 +481,7 @@ function inscribe(id: string, ...supportIds: string[]) {
     w.update(.01);
     const shot = w.projectiles.find(p => p.inst.def.id === inst.def.id)!;
     assert.equal(shot.inst.leydenPaid,pressed || 1);
+    assert.equal((hero.cooldowns.get(inst.def.id) ?? 0) > 7, opening === 0);
     assert.equal(hero.leydenCharges,0);
     assert.equal(cast.leydenSequence!.nativeLength,opening);
   }
@@ -489,6 +490,15 @@ function inscribe(id: string, ...supportIds: string[]) {
   const paid = w['consumeChargeCost'](hero, ins);
   assert.equal(paid.consumed,1);
   assert.ok(paid.mult > 1);
+  const flask = inscribe('life_flask','auxiliary_jar_rack');
+  hero.skills[1] = flask; hero.life = hero.maxLife() * .2;
+  hero.charges.set('flask_life',0);
+  assert.ok(w.useSkill(hero,flask,hero.pos,true));
+  assert.equal(hero.cooldowns.get('life_flask'),8);
+  assert.equal(w.useSkill(hero,flask,hero.pos,true),false);
+  step(w,8.1,.05); hero.life = hero.maxLife() * .2; hero.charges.set('flask_life',1);
+  assert.ok(w.useSkill(hero,flask,hero.pos,true));
+  assert.ok((hero.cooldowns.get('life_flask') ?? 0) < 8);
   check('Reserve Vessel grants the one-charge payoff on an empty or failed spend and preserves larger earned spends',true);
 }
 {

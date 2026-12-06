@@ -39,6 +39,7 @@ const beamFields = {
   eye: { motif: 'runes', layout: 'rings', motion: 'breathe', count: 4 },
   fault: { motif: 'cracks', layout: 'roots', motion: 'out', count: 6 },
   prism: { motif: 'rays', layout: 'lattice', motion: 'rise', count: 7 },
+  thread: { motif: 'ice', layout: 'spiral', motion: 'in', count: 3 },
   heliostat: { motif: 'rays', layout: 'spokes', motion: 'out', count: 6, echo: 'facets' },
   zenith: { motif: 'rays', layout: 'rings', motion: 'orbit', count: 5 },
   amber: { motif: 'ice', layout: 'lattice', motion: 'breathe', count: 5 },

@@ -109,6 +109,8 @@ export type Vec2W = [number, number];
 
 /** One renderer-visible actor on the wire. Short keys keep the JSON small. */
 export interface ActorW {
+  mirror?: import('../engine/optics').MirrorPane;
+  mirrorHeldBy?: number;
   garden?: import('../engine/gardenInscriptions').GardenPaint;
   spectralVeil?: Actor['spectralVeil'];
   frames?: Record<string, import('../engine/frameSpec').FrameView>;
@@ -909,6 +911,8 @@ function actorToW(a: Actor, world: World): ActorW {
   w.reactiveCue = reactiveCueOf(a, world.time);
   const selfBanks = selfBankCuesOf(a, world.time);
   if (a.spectralVeil) w.spectralVeil = { ...a.spectralVeil };
+  if (a.mirror) w.mirror = { ...a.mirror, focus: a.mirror.focus && { ...a.mirror.focus } };
+  if (a.mirrorHeldBy !== undefined) w.mirrorHeldBy = a.mirrorHeldBy;
   if (a.presenceBadge) w.presenceBadge = { ...a.presenceBadge };
   if (selfBanks.length) w.selfBankCues = selfBanks.map(row => ({ ...row }));
   const poolCues = poolCueRows(a);
@@ -1908,6 +1912,8 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.poolCues = aw.poolCues?.map(row => ({ ...row })) ?? [];
     a.selfBankCues = aw.selfBankCues?.map(row => ({ ...row })) ?? [];
     a.spectralVeil = aw.spectralVeil ? { ...aw.spectralVeil } : undefined;
+    a.mirror = aw.mirror && { ...aw.mirror, focus: aw.mirror.focus && { ...aw.mirror.focus } };
+    a.mirrorHeldBy = aw.mirrorHeldBy;
     a.presenceBadge = aw.presenceBadge ? { ...aw.presenceBadge } : undefined;
     a.payloadCues = aw.payloadCues?.map(row => ({ ...row, points: row.points?.map(p => ({ ...p })) })) ?? [];
     a.procCues = aw.procCues?.map(copyProcCueRow) ?? [];
@@ -2033,6 +2039,11 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
   for (let i = 0; i < snap.actors.length; i++) {
     const aw = snap.actors[i];
     const a = actors[i];
+    if (a.mirror) {
+      a.mirror.prisoner = a.mirror.prisoner === undefined ? undefined : POOL.get(a.mirror.prisoner)?.id;
+      a.mirror.targetId = a.mirror.targetId === undefined ? undefined : POOL.get(a.mirror.targetId)?.id;
+    }
+    a.mirrorHeldBy = aw.mirrorHeldBy === undefined ? undefined : POOL.get(aw.mirrorHeldBy)?.id;
     const held = aw.bl !== undefined;
     a.bondHeld = held;
     a.bondFrom = held ? POOL.get(aw.bl!) : undefined;

@@ -942,7 +942,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     if (splits > 1) {
       push('opticSplits', ['stat/opticSplitCount', 'rule/catoptricOptics'], 'Refracted beams', `${splits}`, 'headline');
     }
-    if (d.type === 'construct' && d.interval) {
+    if (d.type === 'construct' && !def.ultimate) {
+      push('mirrorSize', ['stat/aoeRadius'], 'Mirror footprint', Math.round(64 * get('aoeRadius')) + ' × ' + Math.round(38 * get('aoeRadius')), 'headline',
+        'A fitting enemy is held for 1.6 seconds. A shot into occupied glass shatters it.');
+      if (optic.kind === 'prism') push('opticSpectrum', ['rule/catoptricOptics'], 'Spectrum', 'One ray per damage type', 'detail');
+    }
+    if (d.type === 'construct' && d.interval && def.ultimate) {
       const glintSec = d.interval / Math.max(0.2, get('constructCastRate'));
       push('opticGlintInterval', ['stat/constructCastRate', 'rule/catoptricOptics'], 'Glint interval', secs(glintSec), 'detail',
         Math.abs(glintSec - d.interval) > 0.005 ? `base ${secs(d.interval)}` : undefined);
@@ -952,8 +957,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const reachMult = Math.max(0.25, get('opticRange'));
     const aimReach = Math.round((optic.aimRadius ?? OPTIC_CFG.aimRadius) * reachMult);
     const placeReach = d.type === 'construct' && d.placeRange ? Math.round(d.placeRange * reachMult) : undefined;
-    push('opticReach', ['stat/opticRange', 'rule/catoptricOptics'], 'Aperture reach', String(aimReach), 'detail',
-      placeReach !== undefined ? `places up to ${placeReach}` : undefined);
+    push('opticReach', ['stat/opticRange', 'rule/catoptricOptics'], 'Placement reach', String(placeReach ?? aimReach), 'detail');
     const flare = (optic.flareScale ?? 0) + get('opticFlareDamage');
     if (flare > 0) {
       push('opticFlare', ['stat/opticFlareDamage', 'stat/aoeRadius'], 'Focal flare', pct(flare), 'detail',
@@ -1184,7 +1188,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       'Numbered hotbar slots use your current binds. A native combo takes its own inputs first. Only the casting slot can also score Wandering Mark.');
   }
   if (socketSpec(inst, 'chargeFloor')) push('reserveVessel', ['rule/leydenCrucible'], 'Minimum effective spend', '1 charge', 'detail',
-    'The virtual charge affects the payoff. Mana discounts count the real charges present at cast start.');
+    'Casting from empty starts an 8-second cooldown. Mana discounts count only real charges.');
   if (socketSpec(inst, 'inverseStages')) push('inverseGrowth', ['stat/stageProgressRate'], 'Stage progression', 'Maximum → zero', 'detail',
     'Stage progress runs backward at triple speed. Held Overcharge retains its top stage for the first 0.12 seconds.');
   const leyden = instanceLeyden(inst);
@@ -1396,9 +1400,9 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     if (fx.type === 'opticConvergence') {
       const convGain = Math.max(0.1, get('opticGain'));
       push('opticConvRay', ['rule/catoptricOptics', 'stat/opticGain'], 'Convergent ray', pct(fx.damageScale * convGain), 'headline',
-        'per active Optical Apparatus');
-      push('opticConvRange', ['rule/catoptricOptics', 'stat/opticRange'], 'Command reach',
-        String(Math.round(fx.range * Math.max(0.25, get('opticRange')))), 'detail');
+        def.ultimate ? 'per active Optical Apparatus' : 'per surviving pane, after 0.95 seconds');
+      push('opticConvRange', ['rule/catoptricOptics', 'stat/opticRange'], def.ultimate ? 'Command reach' : 'Formation radius',
+        String(Math.round(fx.range * Math.max(0.25, get('opticRange')) * (def.ultimate ? 1 : get('aoeRadius')))), 'detail');
     }
     if (fx.type === 'armatureCommand') {
       const cmdGain = Math.max(0.2, get('armatureGain'));

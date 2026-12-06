@@ -67,7 +67,7 @@ import { TitanRuntime } from './titans';
 import { resolveMinionInheritance, applyMinionPlyBonus, minionAreaAvoidanceOf } from './minionInheritance';
 import { throngEvolution, throngTravelProtected, throngClusterPlies, THRONG_EVOLUTION } from './throngEvolution';
 import { WRIT_CFG, writTollInterval, type WritSpec } from './writs';
-import { OPTIC_CFG, opticFanAngles, type OpticSpec } from './optics';
+import { OPTIC_CFG, opticFanAngles, fitsMirror, mirrorContact, type OpticSpec } from './optics';
 import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptions';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, terrellaCapacity, type TelluricPole, type TelluricSpec } from './telluric';
@@ -33518,6 +33518,7 @@ export class World {
       }
     }
     if (cdSet <= 0) return;
+    if (socketSpec(inst, 'chargeFloor') && (caster.cooldowns.get(inst.def.id) ?? 0) > cdSet) return;
     caster.cooldowns.set(inst.def.id, cdSet);
     caster.cooldownTotals.set(inst.def.id, cdSet); // the HUD sweep's denominator
   }
@@ -37077,7 +37078,7 @@ export class World {
   }
 
   private isEnemyOf(actor: Actor, a: Actor, sourceTier = actor.tier ?? 0): boolean {
-    if (a.dead || a.untargetable || a.downed) return false;
+    if (a.dead || a.untargetable || a.downed || a.mirrorHeldBy !== undefined) return false;
     return this.hostileTo(actor, a, sourceTier)
       || (a.construct?.breakable !== undefined && a.owner === actor
         && ((a.tier ?? 0) === sourceTier || !!this.zone.tiers?.rimDuels));
@@ -37276,6 +37277,14 @@ export class World {
     mimicSelect(seat.actor, this.time, sid);
   }
 
+  /** An empty-bank use pays a per-Art cooldown. */
+  private useReserveVessel(caster: Actor, inst: SkillInstance): void {
+    const id = inst.def.id;
+    const seconds = Math.max(8, caster.cooldowns.get(id) ?? 0);
+    caster.cooldowns.set(id, seconds);
+    caster.cooldownTotals.set(id, seconds);
+  }
+
   /** Consume a skill's charge cost — the innate economy or a socketed
    *  SPENDER graft (Ravening / Embargo); returns the damage multiplier
    *  earned and the count consumed (perCharge effects scale with it). */
@@ -37285,6 +37294,7 @@ export class World {
     const pay = (cost: NonNullable<typeof cc>): { mult: number; consumed: number } => {
       const have = caster.charges.get(cost.charge) ?? 0;
       const consumed = cost.amount === 'all' ? have : Math.min(have, cost.amount);
+      if (cost.amount !== 0 && have === 0 && socketSpec(inst, 'chargeFloor')) this.useReserveVessel(caster, inst);
       caster.spendCharge(cost.charge, consumed);
       const effective = cost.amount !== 0 && socketSpec(inst, 'chargeFloor') ? Math.max(1, consumed) : consumed;
       return { mult: 1 + (cost.damagePerCharge ?? 0) * effective, consumed: effective };
@@ -37987,6 +37997,7 @@ export class World {
       socketSpec(inst, 'martialChain') && mechanismHolds('martialStrike:chain', inst) ? def.id : undefined);
     if (sequence) {
       if (leydenSpender(sequence.kind)) {
+        if (sequence.opening === 0 && socketSpec(inst, 'chargeFloor')) this.useReserveVessel(caster, inst);
         caster.leydenCharges = 0;
         caster.leydenStoredPotency = 0;
       }
@@ -40916,28 +40927,39 @@ export class World {
                 castPos.y + Math.sin(castFacing) * range / 2);
         const sigilR = coneSigil === 2 ? range * (8 / 15) : range / 2;
         const sigilF = castFacing;
-        this.martial.strike(caster, inst, castPos, range, castFacing, arcRad, effectTier, (p, r) => {
-          if (sigiled) return inAoe(sigilC, sigilR, coneSigil, sigilF, p, r);
-          const distance = dist(castPos, p);
-          return distance - r <= range && !(d.edgeOnly && distance + r < range * d.edgeOnly)
-            && Math.abs(angleDiff(castFacing, angleTo(castPos, p))) <= arcRad / 2;
-        });
         // WALLS EAT RAYS (occlusion): victims without a firing line from the
         // origin are spared — the wedge licks around corners it can SEE past,
         // never through stone. A phasing use burns through everything.
         const phase = this.skillOcclusion(caster, inst) === 'free';
         const isOpticRay = !sigiled
           && (!!d.beamFx || (tags.has('spell') && arcRad <= (38.5 * Math.PI) / 180));
-        const clippedRayLen = isOpticRay
-          ? (phase ? range : dist(castPos, this.clipShot(castPos,
-              vec(castPos.x + Math.cos(castFacing) * range,
-                  castPos.y + Math.sin(castFacing) * range), effectTier)))
-          : range;
-        const opticVisited = isOpticRay ? new Set<number>() : undefined;
-        const firstOptic = isOpticRay && opticVisited
-          ? this.findInterceptedOptic(caster, castPos, castFacing, clippedRayLen, effectTier, opticVisited)
-          : null;
-        const primaryReach = firstOptic ? dist(castPos, firstOptic.pos) : range;
+        const wallEnd = isOpticRay && !phase ? this.clipShot(castPos, vec(castPos.x + range * Math.cos(castFacing), castPos.y + range * Math.sin(castFacing)), effectTier) : undefined;
+        const clippedRayLen = wallEnd ? dist(castPos, wallEnd) : range;
+        const firstOptic = isOpticRay ? this.firstMirror(caster, castPos, castFacing, clippedRayLen, effectTier) : undefined;
+        const routedRay = isOpticRay && (!!firstOptic || !!d.rayPath);
+        this.martial.strike(caster, inst, castPos, range, castFacing, arcRad, effectTier, (p, r) => {
+          if (sigiled) return inAoe(sigilC, sigilR, coneSigil, sigilF, p, r);
+          const distance = dist(castPos, p);
+          return distance - r <= range && !(d.edgeOnly && distance + r < range * d.edgeOnly)
+            && Math.abs(angleDiff(castFacing, angleTo(castPos, p))) <= arcRad / 2;
+        }, !routedRay);
+        if (routedRay) {
+          const used = new Set<number>(), hit = new Set<number>();
+          if (d.rayPath === 'thread') {
+            const cursorFraction = Math.min(1, dist(castPos, aim) / range);
+            const bow = .95 * (1 - .8 * cursorFraction);
+            let from = castPos;
+            const step = range / 12;
+            for (let i = 0; i < 12; i++) {
+              const dir = castFacing + bow * (2 * (i + .5) / 12 - cursorFraction);
+              if (this.mirrorRay(caster, inst, from, dir, step, useMult, flatBonus, effectTier, cosmeticColor, used, hit, phase, (11 - i) * step)) break;
+              from = vec(from.x + step * Math.cos(dir), from.y + step * Math.sin(dir));
+            }
+          } else this.mirrorRay(caster, inst, castPos, castFacing, range, useMult, flatBonus, effectTier, cosmeticColor, used, hit, phase);
+          fieldAt = castPos;
+          break;
+        }
+        const primaryReach = range;
         for (const enemy of this.enemiesOf(caster, effectTier)) {
           // SEGMENT FABRIC: the wedge judges range, rim, angle and firing
           // line against the NEAREST hittable body (head for everything
@@ -40960,7 +40982,7 @@ export class World {
         // crystal-beam line instead of an invisible sliver of wedge. The
         // drawn ray CLIPS at the first wall (honest laser: the stone eats it).
         if (d.beamFx && !sigiled) {
-          const beamLen = firstOptic ? primaryReach : (phase ? range : dist(castPos, this.clipShot(castPos,
+          const beamLen = (phase ? range : dist(castPos, this.clipShot(castPos,
             vec(castPos.x + Math.cos(castFacing) * range,
                 castPos.y + Math.sin(castFacing) * range), effectTier)));
           this.flashes.push({ recoveryCueTier: effectTier,
@@ -40980,12 +41002,6 @@ export class World {
             life: 0.25, maxLife: 0.25, arc: { facing: castFacing, arcRad },
             edgeFrac: d.edgeOnly, fx: skillStrikeVoice(inst.def.id),
           });
-        }
-        if (firstOptic && opticVisited) {
-          this.propagateOpticBeam(
-            caster, inst, firstOptic, castFacing, range, arcRad, useMult, flatBonus,
-            phase, effectTier, cosmeticColor, opticVisited, 0,
-          );
         }
         // A cone's area is the wedge — the field settles on its centroid
         // (a sigiled figure settles on its own).
@@ -42359,7 +42375,7 @@ export class World {
         if (opticConstruct) {
           fieldAt = this.deployOpticApparatus(
             caster, inst, d, opticConstruct, aim, castInst, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
-            castPos, castFacing,
+            castPos, castFacing, targetInfo?.actor,
           );
           break;
         }
@@ -43114,11 +43130,11 @@ export class World {
       if (fx.type === 'opticConvergence') {
         const focalPt = fieldAt ?? origin;
         const convShape = caster.sheet.get('aoeShape', tags, extra);
-        this.convergeOptics(caster, inst, focalPt, fx, useMult, aoeScale, effectTier, cosmeticColor, flatBonus, castFacing);
+        this.convergeOptics(caster, inst, focalPt, fx, useMult, aoeScale, effectTier, cosmeticColor, flatBonus);
         if (d.type === 'ground') {
           this.armPillarPulseZone(caster, inst, focalPt, fx.focusRadius * Math.max(0.25, aoeScale), convShape, castFacing, useMult * fx.damageScale, effectTier, cosmeticColor);
           this.eachPillarCascadePoint(caster, inst, focalPt, d.radius * aoeScale * 1.4, 'axis', castFacing, effectTier, (pt, stepMult) => {
-            this.convergeOptics(caster, inst, pt, fx, useMult * stepMult, aoeScale, effectTier, cosmeticColor, flatBonus, castFacing);
+            this.convergeOptics(caster, inst, pt, fx, useMult * stepMult, aoeScale, effectTier, cosmeticColor, flatBonus);
             this.armPillarPulseZone(caster, inst, pt, fx.focusRadius * Math.max(0.25, aoeScale), convShape, castFacing, useMult * stepMult * fx.damageScale, effectTier, cosmeticColor);
           });
         }
@@ -55113,6 +55129,7 @@ export class World {
   ];
 
   kill(actor: Actor, silent = false, killer?: Actor, departure?: 'expire' | 'sacrifice', terminalEffect?: string): void {
+    if (actor.mirror) this.releaseMirror(actor);
     if (actor.dead) return;
     // A DOWNED co-op seat is already out of the fight — stray AoE/DoT must not
     // re-enter the death path (which would fire onPlayerDown twice).
@@ -63281,19 +63298,12 @@ export class World {
           }
         }
       }
-      // CATOPTRIC & DIOPTRIC APPARATUS (engine/optics.ts): standing Speculums,
-      // Prisms, and Condensers gather ambient light on their interval clock and
-      // emit focused Catoptric Glints toward nearby prey.
-      const opticSpec = c.summonInst ? instanceOptic(c.summonInst) : undefined;
-      if (opticSpec && c.summonInst) {
+      if (c.mirror) {
+        this.updateMirror(c);
+      }
+      if (c.summonInst?.def.ultimate && instanceOptic(c.summonInst)) {
         st.timer -= dt;
-        if (st.timer <= 0) {
-          if (this.pulseOpticApparatus(c, opticSpec)) {
-            st.timer = Math.max(0.25, st.castInterval ?? 1.5);
-          } else {
-            st.timer = 0.2;
-          }
-        }
+        if (st.timer <= 0) st.timer = this.pulseOpticApparatus(c, instanceOptic(c.summonInst)!) ? st.castInterval ?? 1.5 : .2;
       }
       // STRINGS OF THE BONE ARMATURE (engine/armatures.ts): advance glide-sweeps,
       // enforce leash snap-back, sustain live Catenary Wires, and tick Wire-Shear.
@@ -70639,6 +70649,9 @@ export class World {
         dead = true;
         endSurface = 'spent';
       }
+      // Resolve glass before terrain beyond it. The incoming firing-line check
+      // lets nearer walls win; after a portal the collision sweep starts at the exit.
+      if (!dead) dead = this.refractProjectileOnOptics(p, prev);
       // Terrain blocks flight: rocks and cliffs stop projectiles cold
       // (chasms don't — you can shoot across a gap you can't walk) — or
       // BOUNCE it (Galewisp): reflect off the obstacle's normal and fly on.
@@ -71120,9 +71133,6 @@ export class World {
           }
         }
       }
-      // CATOPTRIC & DIOPTRIC OPTICS (engine/optics.ts): friendly Optical Apparatuses
-      // reflect, disperse, or magnify projectiles (from the owner, minions, totems, or clones)!
-      if (!dead) this.refractProjectileOnOptics(p);
       if (!dead) this.steerProjectileInTelluricField(p, dt);
       if (!dead) this.exchangeFieldElements(p, prev);
       if (!dead) {
@@ -72296,7 +72306,7 @@ export class World {
         }
         if (z.linger <= 0) {
           const husk = z.caster.sheet.get('huskGrowth', skillContextTags(z.inst), instanceMods(z.inst));
-          if (husk > 0) this.gardenPulse(z.caster, z.pos, z.tier ?? z.caster.tier, GARDEN.seedfallRadius, husk, 0);
+          if (husk > 0 && !z.sweep && mechanismHolds('timedObject', z.inst)) this.gardenPulse(z.caster, z.pos, z.tier ?? z.caster.tier, GARDEN.seedfallRadius, husk, 0);
           // The dying breath (Squall Rune): one final burst as it goes.
           if (z.endBurst) {
             const radius = z.radius * (z.endBurst.radiusScale ?? 1);
@@ -78440,7 +78450,7 @@ export class World {
   // CATOPTRIC & DIOPTRIC OPTICS (engine/optics.ts)
   // -------------------------------------------------------------------------
 
-  private activeOpticsOf(owner: Actor, tier?: number, skillId?: string): Actor[] {
+  activeOpticsOf(owner: Actor, tier?: number, skillId?: string): Actor[] {
     const out: Actor[] = [];
     for (const c of this.actors) {
       if (c === owner || c.dead || !c.construct || c.owner !== owner || !c.summonInst) continue;
@@ -78466,6 +78476,7 @@ export class World {
     flatBonus?: Partial<Record<DamageType, number>>,
     originPos: Vec2 = caster.pos,
     originFacing: number = caster.facing,
+    target?: Actor,
   ): Vec2 {
     const tags = skillContextTags(inst.def, grantedTags(inst));
     const extra = instanceMods(inst);
@@ -78478,6 +78489,10 @@ export class World {
     const hasDeathPayload = isBreakable || !!d.deathBurst || !!d.healBurst
       || caster.sheet.get('minionExplodeDeath', tags, extra) > 0;
 
+    if (target && spec.kind === 'witness') {
+      const dir = angleTo(originPos, target.pos), gap = target.radius + 34;
+      aim = this.clipShot(target.pos, vec(target.pos.x + gap * Math.cos(dir), target.pos.y + gap * Math.sin(dir)), tier);
+    }
     const existing = this.activeOpticsOf(caster, tier, inst.def.id);
     let reused: Actor | null = null;
     if (existing.length >= maxActive) {
@@ -78539,7 +78554,11 @@ export class World {
 
     if (spawned && spawned.construct) {
       spawned.pos = vec(dest.x, dest.y);
+      this.releaseMirror(spawned);
+      this.mirrorReleases.delete(spawned);
       spawned.facing = ang;
+      spawned.mirror = { kind: spec.kind, span: 32 * aoeScale, depth: 19 * aoeScale, targetId: target?.id,
+        apparatus: inst.def.ultimate ? true : undefined };
       spawned.color = color;
       spawned.construct.constructUseMult = useMult;
       spawned.construct.constructFlatBonus = flatBonus;
@@ -78592,93 +78611,90 @@ export class World {
     return dest;
   }
 
-  private findInterceptedOptic(
-    caster: Actor, from: Vec2, dir: number, segLen: number, tier: number, visited: ReadonlySet<number>,
-  ): Actor | null {
-    if (segLen <= 8) return null;
-    const rootOwner = caster.owner ?? caster;
-    const end = vec(from.x + Math.cos(dir) * segLen, from.y + Math.sin(dir) * segLen);
-    const dx = Math.cos(dir), dy = Math.sin(dir);
-    let best: Actor | null = null;
-    let bestD = Infinity;
-    for (const c of this.actors) {
-      if (c === caster || c.dead || !c.construct || (c.owner ?? c) !== rootOwner || c.tier !== tier) continue;
-      if (visited.has(c.id) || !c.summonInst) continue;
-      const spec = instanceOptic(c.summonInst);
-      if (!spec) continue;
-      const fwd = (c.pos.x - from.x) * dx + (c.pos.y - from.y) * dy;
-      if (fwd <= 6) continue;
-      const dd = dist(from, c.pos);
-      if (dd - c.radius > segLen || dd >= bestD) continue;
-      const appOwner = c.owner ?? rootOwner;
-      const appTags = skillContextTags(c.summonInst.def, grantedTags(c.summonInst));
-      const appExtra = instanceMods(c.summonInst);
-      const appRange = Math.max(0.25, appOwner.sheet.get('opticRange', appTags, appExtra));
-      const pad = OPTIC_CFG.touchPad * Math.min(1.6, appRange);
-      if (pointSegDist(c.pos.x, c.pos.y, from.x, from.y, end.x, end.y) > c.radius + pad) continue;
-      best = c;
-      bestD = dd;
+  private firstMirror(caster: Actor, from: Vec2, direction: number, reach: number, tier: number, used?: ReadonlySet<number>, pad = 0) {
+    let closest: { pane: Actor; distance: number; point: Vec2 } | undefined;
+    this.syncProjActorScratches(false);
+    for (const pane of this.projRefractConstructsScratch) {
+      if (!pane.mirror || pane.dead || pane.owner !== caster || pane.tier !== tier || used?.has(pane.id)) continue;
+      const d = mirrorContact(from, direction, reach, pane.pos, pane.facing, pane.mirror.span, pad);
+      if (d === undefined || (closest && closest.distance <= d)) continue;
+      closest = { pane, distance: d, point: vec(from.x + d * Math.cos(direction), from.y + d * Math.sin(direction)) };
     }
-    return best;
+    return closest;
   }
 
-  private resolveOpticAim(
-    caster: Actor, apparatus: Actor, spec: OpticSpec, inDir: number, appRange: number,
-    tier: number, visited?: ReadonlySet<number>,
-  ): number {
-    const rootOwner = caster.owner ?? caster;
-    const aimCap = (spec.aimRadius ?? OPTIC_CFG.aimRadius) * appRange;
-    if (spec.kind === 'speculum') {
-      let bestFoe: Actor | null = null;
-      let bestFoeD = aimCap;
-      for (const foe of this.enemiesOf(caster, tier)) {
-        if (foe.dead || foe.invulnerable || foe.construct?.breakable || foe.passive) continue;
-        const dd = dist(apparatus.pos, foe.pos);
-        if (dd <= 2 || dd > bestFoeD) continue;
-        if (!this.lineOfFire(apparatus.pos, foe.pos, tier)) continue;
-        bestFoe = foe;
-        bestFoeD = dd;
-      }
-      if (bestFoe) return angleTo(apparatus.pos, bestFoe.pos);
-      // Relay chain: if no foe is directly visible, bounce toward an unvisited sibling
-      // Optical Apparatus in LoS (preferring one that can see a foe around the next corner).
-      let bestRelay: Actor | null = null;
-      let bestRelayScore = Infinity;
-      for (const sib of this.actors) {
-        if (sib === apparatus || sib === caster || sib.dead || !sib.construct || (sib.owner ?? sib) !== rootOwner || sib.tier !== tier) continue;
-        if (visited?.has(sib.id) || !sib.summonInst || !instanceOptic(sib.summonInst)) continue;
-        const dd = dist(apparatus.pos, sib.pos);
-        if (dd <= 8 || dd > aimCap) continue;
-        if (!this.lineOfFire(apparatus.pos, sib.pos, tier)) continue;
-        const seesPrey = this.enemiesOf(caster, tier).some(foe =>
-          !foe.dead && !foe.invulnerable && !foe.construct?.breakable && !foe.passive
-          && dist(sib.pos, foe.pos) <= aimCap && this.lineOfFire(sib.pos, foe.pos, tier));
-        const score = seesPrey ? dd * 0.25 : dd;
-        if (score < bestRelayScore) {
-          bestRelay = sib;
-          bestRelayScore = score;
-        }
-      }
-      if (bestRelay) return angleTo(apparatus.pos, bestRelay.pos);
-      return Math.abs(angleDiff(inDir, apparatus.facing)) > 0.15 ? apparatus.facing : inDir;
+  // A released enemy must leave the same pane before that pane can hold it again.
+  private mirrorReleases = new WeakMap<Actor, WeakSet<Actor>>();
+
+  private releaseMirror(pane: Actor): Actor | undefined {
+    const m = pane.mirror;
+    if (!m || m.prisoner === undefined) return;
+    const prisoner = this.actorById(m.prisoner);
+    m.prisoner = undefined;
+    m.releaseAt = undefined;
+    if (prisoner?.mirrorHeldBy === pane.id) {
+      prisoner.mirrorHeldBy = undefined;
+      let released = this.mirrorReleases.get(pane);
+      if (!released) this.mirrorReleases.set(pane, released = new WeakSet());
+      released.add(prisoner);
     }
-    const maxBend = spec.kind === 'prism' ? Math.PI * 0.55 : 0.88;
-    let bestFoe: Actor | null = null;
-    let bestFoeScore = Infinity;
-    for (const foe of this.enemiesOf(caster, tier)) {
-      if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-      const dd = dist(apparatus.pos, foe.pos);
-      if (dd <= 2 || dd > aimCap) continue;
-      const ang = angleTo(apparatus.pos, foe.pos);
-      if (Math.abs(angleDiff(inDir, ang)) > maxBend) continue;
-      if (!this.lineOfFire(apparatus.pos, foe.pos, tier)) continue;
-      const score = dd + (foe.passive ? 10000 : 0);
-      if (score < bestFoeScore) {
-        bestFoe = foe;
-        bestFoeScore = score;
-      }
+    return prisoner;
+  }
+
+  private updateMirror(pane: Actor): void {
+    const m = pane.mirror!, owner = pane.owner;
+    if (!owner || owner.dead) { this.kill(pane, true); return; }
+    const tracked = m.targetId === undefined ? undefined : this.actorById(m.targetId);
+    if (tracked && !tracked.dead && tracked.tier === pane.tier && m.kind === 'witness') {
+      pane.facing = (angleTo(owner.pos, pane.pos) + angleTo(pane.pos, tracked.pos) - Math.PI) / 2;
     }
-    return bestFoe ? angleTo(apparatus.pos, bestFoe.pos) : inDir;
+    if (m.focus && m.fireAt !== undefined && this.time >= m.fireAt) {
+      this.mirrorRay(owner, pane.summonInst!, pane.pos, angleTo(pane.pos, m.focus), dist(pane.pos, m.focus) + 6,
+        m.power ?? .6, pane.construct?.constructFlatBonus, pane.tier, pane.color, new Set([pane.id]), new Set(), false);
+      this.fireOpticFlare(owner, pane, pane.summonInst!, { kind: 'focus', gain: 1 }, pane.summonInst!, m.power ?? .6,
+        pane.tier, pane.color, pane.construct?.constructFlatBonus);
+      this.kill(pane, true);
+      return;
+    }
+    if (m.apparatus) return;
+    if (m.prisoner !== undefined) {
+      const victim = this.actorById(m.prisoner);
+      if (!victim || victim.dead || victim.tier !== pane.tier || this.time >= (m.releaseAt ?? 0)) this.releaseMirror(pane);
+      else { victim.pos.x = pane.pos.x; victim.pos.y = pane.pos.y; }
+      return;
+    }
+    if (this.lite.liveCount) this.litePromoteNearest(pane.pos, {
+      within: Math.min(m.span, m.depth), max: 1, opposing: owner.team, story: pane.tier,
+    });
+    for (const foe of this.enemiesOf(owner, pane.tier)) {
+      if (foe.tier !== pane.tier || foe.dead || foe.passive || foe.invulnerable || foe.construct || foe.mirrorHeldBy !== undefined) continue;
+      const dx = foe.pos.x - pane.pos.x, dy = foe.pos.y - pane.pos.y;
+      if (!fitsMirror(m, foe.radius)) continue;
+      if (foe.worm?.segments.some(part => dist(part, foe.pos) + foe.radius > Math.min(m.depth, m.span))) continue;
+      const front = dx * Math.cos(pane.facing) + dy * Math.sin(pane.facing);
+      const side = dy * Math.cos(pane.facing) - dx * Math.sin(pane.facing);
+      if (Math.abs(front) > m.depth || Math.abs(side) > m.span) {
+        this.mirrorReleases.get(pane)?.delete(foe);
+        continue;
+      }
+      if (this.mirrorReleases.get(pane)?.has(foe)) continue;
+      m.prisoner = foe.id;
+      m.releaseAt = this.time + 1.6;
+      foe.mirrorHeldBy = pane.id;
+      foe.casting = null;
+      foe.pos = { ...pane.pos };
+      break;
+    }
+  }
+
+  private shatterOccupied(pane: Actor): boolean {
+    const victim = this.releaseMirror(pane);
+    if (!victim || victim.dead) return false;
+    this.resolveHit(pane.owner!, pane.summonInst!, victim, .8 * (pane.construct?.constructUseMult ?? 1), 1, pane.construct?.constructFlatBonus, true);
+    this.flashes.push({ fx: mechanicBurst('opticFlare'), recoveryCueTier: pane.tier, pos: { ...pane.pos },
+      radius: pane.mirror!.span, color: pane.color, life: .21, maxLife: .21 });
+    this.kill(pane, true);
+    return true;
   }
 
   private fireOpticFlare(
@@ -78715,226 +78731,158 @@ export class World {
     return struck;
   }
 
-  private propagateOpticBeam(
-    caster: Actor, rayInst: SkillInstance, apparatus: Actor, inDir: number,
-    baseRange: number, arcRad: number, useMult: number,
-    flatBonus: Partial<Record<DamageType, number>> | undefined,
-    phase: boolean, tier: number, color: string, visited: Set<number>, depth: number,
-  ): void {
-    const appInst = apparatus.summonInst;
-    const spec = appInst ? instanceOptic(appInst) : undefined;
-    if (!appInst || !spec || caster.dead) return;
-    const appOwner = apparatus.owner ?? caster.owner ?? caster;
-    const rayTags = skillContextTags(rayInst.def, grantedTags(rayInst));
-    const rayExtra = instanceMods(rayInst);
-    const appTags = skillContextTags(appInst.def, grantedTags(appInst));
-    const appExtra = instanceMods(appInst);
-    const rayBounceBonus = Math.round(caster.sheet.get('opticBounceCount', rayTags, rayExtra));
-    const appBounceBonus = Math.round(appOwner.sheet.get('opticBounceCount', appTags, appExtra));
-    const globalBounceBonus = caster === appOwner ? Math.round(appOwner.sheet.get('opticBounceCount')) : 0;
-    const maxBounces = Math.max(1, OPTIC_CFG.defaultBounces + rayBounceBonus + appBounceBonus - globalBounceBonus);
-    if (depth >= maxBounces) return;
-    visited.add(apparatus.id);
-    if (depth + 1 > OPTIC_CFG.defaultBounces) {
-      if (rayBounceBonus > 0) noteSupportStat(caster, rayInst, 'opticBounceCount', this.time, rayTags);
-      if (appBounceBonus > 0) noteSupportStat(appOwner, appInst, 'opticBounceCount', this.time, appTags);
-    }
-
-    const appGainStat = Math.max(0.1, appOwner.sheet.get('opticGain', appTags, appExtra));
-    const rayGainStat = caster === appOwner ? 1 : Math.max(0.1, caster.sheet.get('opticGain', rayTags, rayExtra));
-    const selfRayGain = caster === appOwner ? Math.max(0.1, caster.sheet.get('opticGain', rayTags, rayExtra)) : rayGainStat;
-    if (appGainStat > 1) noteSupportStat(appOwner, appInst, 'opticGain', this.time, appTags);
-    if (selfRayGain > 1) noteSupportStat(caster, rayInst, 'opticGain', this.time, rayTags);
-    const bds = Math.max(0, caster.sheet.get('bounceDamageScale', rayTags, rayExtra));
-    // Combine apparatus-local opticGain with any extra ray-local opticGain without double-dipping global sheet opticGain!
-    const globalOpticGain = Math.max(0.1, appOwner.sheet.get('opticGain'));
-    const combinedGainStat = caster === appOwner
-      ? (appGainStat * selfRayGain) / globalOpticGain
-      : appGainStat * rayGainStat;
-    const nextMult = Math.min(8, useMult * spec.gain * combinedGainStat * (1 + bds));
-
-    const appRange = Math.max(0.25, appOwner.sheet.get('opticRange', appTags, appExtra));
-    if (appRange > 1) noteSupportStat(appOwner, appInst, 'opticRange', this.time, appTags);
-
-    const appSplitBonus = Math.round(appOwner.sheet.get('opticSplitCount', appTags, appExtra));
-    const raySplitBonus = Math.round(caster.sheet.get('opticSplitCount', rayTags, rayExtra));
-    const globalSplitBonus = caster === appOwner ? Math.round(appOwner.sheet.get('opticSplitCount')) : 0;
-    if (appSplitBonus > 0) noteSupportStat(appOwner, appInst, 'opticSplitCount', this.time, appTags);
-    if (raySplitBonus > 0) noteSupportStat(caster, rayInst, 'opticSplitCount', this.time, rayTags);
-    const splitCount = Math.max(1, (spec.splitCount ?? 1) + appSplitBonus + raySplitBonus - globalSplitBonus);
-
-    const aimDir = this.resolveOpticAim(caster, apparatus, spec, inDir, appRange, tier, visited);
-    apparatus.facing = aimDir;
-    this.presenceMoment(apparatus, 'pulse');
-    this.flashes.push({
-      fx: mechanicBurst('opticReflect'), recoveryCueTier: tier,
-      pos: vec(apparatus.pos.x, apparatus.pos.y), radius: apparatus.radius + 14,
-      color: apparatus.color, life: 0.2, maxLife: 0.2,
-    });
-    this.fireOpticFlare(caster, apparatus, appInst, spec, rayInst, useMult, tier, apparatus.color);
-
-    const outRange = Math.max(90, baseRange * (spec.rangeMult ?? 1) * appRange);
-    const angles = opticFanAngles(aimDir, splitCount, spec.spreadRad ?? OPTIC_CFG.spreadRad);
-    const beamHalfWidth = Math.max(14, Math.min(34, outRange * Math.sin(Math.min(0.35, arcRad / 2)) * 0.65));
-
-    for (const ang of angles) {
-      const branchVisited = new Set(visited);
-      const rawEnd = vec(apparatus.pos.x + Math.cos(ang) * outRange, apparatus.pos.y + Math.sin(ang) * outRange);
-      const wallEnd = phase ? rawEnd : this.clipShot(apparatus.pos, rawEnd, tier);
-      const wallLen = dist(apparatus.pos, wallEnd);
-      const nextOptic = depth + 1 < maxBounces
-        ? this.findInterceptedOptic(caster, apparatus.pos, ang, wallLen, tier, branchVisited)
-        : null;
-      const segLen = nextOptic ? dist(apparatus.pos, nextOptic.pos) : wallLen;
-      const segEnd = vec(apparatus.pos.x + Math.cos(ang) * segLen, apparatus.pos.y + Math.sin(ang) * segLen);
-      for (const enemy of this.enemiesOf(caster, tier)) {
-        const nb = nearestBody(enemy, apparatus.pos);
-        if (pointSegDist(nb.pos.x, nb.pos.y, apparatus.pos.x, apparatus.pos.y, segEnd.x, segEnd.y) > nb.r + beamHalfWidth) continue;
-        if (!phase && !this.lineOfFire(apparatus.pos, nb.pos, tier)) continue;
-        noteBodyHit(enemy, nb.seg);
-        this.resolveHit(caster, rayInst, enemy, nextMult, depth + 1, flatBonus, undefined, undefined, undefined, undefined, tier);
-      }
-      this.flashes.push({
-        recoveryCueTier: tier,
-        pos: vec(apparatus.pos.x, apparatus.pos.y), radius: segLen, color,
-        life: 0.22, maxLife: 0.22, beam: true, facing: ang,
-        fx: skillBeamVoice(rayInst.def.id) ?? skillBeamVoice('heliostat_ray'),
-        arc: { facing: ang, arcRad: Math.min(arcRad, 0.22) },
-      });
-      if (nextOptic) {
-        this.propagateOpticBeam(
-          caster, rayInst, nextOptic, ang, outRange, arcRad, nextMult, flatBonus,
-          phase, tier, color, branchVisited, depth + 1,
-        );
+  private mirrorOutputs(caster: Actor, inst: SkillInstance, pane: Actor, point: Vec2, incoming: number,
+    flat: Partial<Record<DamageType, number>> | undefined, visited: ReadonlySet<number>) {
+    const m = pane.mirror!, app = pane.summonInst!;
+    const extra = instanceMods(app), tags = skillContextTags(app, grantedTags(app));
+    const spec = instanceOptic(app);
+    const rayTags = skillContextTags(inst), rayMods = instanceMods(inst);
+    const appSplit = Math.round(caster.sheet.get('opticSplitCount', tags, extra));
+    const raySplit = Math.round(caster.sheet.get('opticSplitCount', rayTags, rayMods));
+    const bonusCuts = Math.max(0, appSplit + raySplit - Math.round(caster.sheet.get('opticSplitCount')));
+    for (const [source, context, mods] of [[app, tags, extra], [inst, rayTags, rayMods]] as const) {
+      for (const stat of ['opticGain','opticSplitCount','opticBounceCount'] as const) {
+        if (caster.sheet.get(stat, context, mods) > (stat === 'opticGain' ? 1 : 0)) noteSupportStat(caster, source, stat, this.time, context);
       }
     }
-  }
-
-  private refractProjectileOnOptics(p: World['projectiles'][number]): void {
-    if (p.caster.dead) return;
-    const rootOwner = p.caster.owner ?? p.caster;
-    if (rootOwner.dead) return;
-    const pTier = p.tier ?? 0;
-    const pTags = skillContextTags(p.inst, grantedTags(p.inst));
-    const pExtra = instanceMods(p.inst);
-    const pBounceBonus = Math.round(p.caster.sheet.get('opticBounceCount', pTags, pExtra));
-
-    for (const c of this.actors) {
-      if (c === p.caster || c.dead || !c.construct || (c.owner ?? c) !== rootOwner || c.tier !== pTier) continue;
-      if (p.opticVisits?.has(c.id) || !c.summonInst) continue;
-      const spec = instanceOptic(c.summonInst);
-      if (!spec) continue;
-      const appOwner = c.owner ?? rootOwner;
-      const appInst = c.summonInst;
-      const appTags = skillContextTags(appInst.def, grantedTags(appInst));
-      const appExtra = instanceMods(appInst);
-      const appRange = Math.max(0.25, appOwner.sheet.get('opticRange', appTags, appExtra));
-      const pad = OPTIC_CFG.touchPad * Math.min(1.6, appRange);
-      if (!this.projTouches(p, c.pos.x, c.pos.y, c.radius + pad)) continue;
-
-      const appBounceBonus = Math.round(appOwner.sheet.get('opticBounceCount', appTags, appExtra));
-      const globalBounceBonus = p.caster === appOwner ? Math.round(appOwner.sheet.get('opticBounceCount')) : 0;
-      const maxBounces = Math.max(1, OPTIC_CFG.defaultBounces + pBounceBonus + appBounceBonus - globalBounceBonus);
-      const curBounces = p.opticBounces ?? 0;
-      if (curBounces >= maxBounces) continue;
-
-      const visits = (p.opticVisits ??= new Set());
-      visits.add(c.id);
-      const nextBounces = curBounces + 1;
-      if (nextBounces > OPTIC_CFG.defaultBounces) {
-        if (pBounceBonus > 0) noteSupportStat(p.caster, p.inst, 'opticBounceCount', this.time, pTags);
-        if (appBounceBonus > 0) noteSupportStat(appOwner, appInst, 'opticBounceCount', this.time, appTags);
-      }
-
-      const appGainStat = Math.max(0.1, appOwner.sheet.get('opticGain', appTags, appExtra));
-      const pGainStat = Math.max(0.1, p.caster.sheet.get('opticGain', pTags, pExtra));
-      const globalOpticGain = Math.max(0.1, appOwner.sheet.get('opticGain'));
-      if (appGainStat > 1) noteSupportStat(appOwner, appInst, 'opticGain', this.time, appTags);
-      if (pGainStat > 1) noteSupportStat(p.caster, p.inst, 'opticGain', this.time, pTags);
-      const gain = p.caster === appOwner
-        ? spec.gain * (appGainStat * pGainStat) / globalOpticGain
-        : spec.gain * appGainStat * pGainStat;
-
-      if (appRange > 1) noteSupportStat(appOwner, appInst, 'opticRange', this.time, appTags);
-      const appSplitBonus = Math.round(appOwner.sheet.get('opticSplitCount', appTags, appExtra));
-      const pSplitBonus = Math.round(p.caster.sheet.get('opticSplitCount', pTags, pExtra));
-      const globalSplitBonus = p.caster === appOwner ? Math.round(appOwner.sheet.get('opticSplitCount')) : 0;
-      if (appSplitBonus > 0) noteSupportStat(appOwner, appInst, 'opticSplitCount', this.time, appTags);
-      if (pSplitBonus > 0) noteSupportStat(p.caster, p.inst, 'opticSplitCount', this.time, pTags);
-      const splitCount = Math.max(1, (spec.splitCount ?? 1) + appSplitBonus + pSplitBonus - globalSplitBonus);
-
-      const aimDir = this.resolveOpticAim(p.caster, c, spec, p.dir, appRange, pTier, visits);
-      c.facing = aimDir;
-      this.presenceMoment(c, 'pulse');
-      this.flashes.push({
-        fx: mechanicBurst(spec.kind === 'prism' ? 'flightPrism' : 'opticReflect'),
-        recoveryCueTier: pTier,
-        pos: vec(c.pos.x, c.pos.y), radius: c.radius + 14, color: c.color, life: 0.2, maxLife: 0.2,
+    const gain = (spec?.gain ?? 1) * caster.sheet.get('opticGain', tags, extra)
+      * caster.sheet.get('opticGain', skillContextTags(inst), instanceMods(inst)) / Math.max(.1, caster.sheet.get('opticGain'));
+    const reflected = 2 * pane.facing - incoming + Math.PI;
+    const target = m.targetId === undefined ? undefined : this.actorById(m.targetId);
+    const dir = target && !target.dead && target.tier === pane.tier ? angleTo(point, target.pos) : m.focus ? angleTo(point, m.focus) : reflected;
+    const branch = (out: number, pos = point, exit = pane.id, art = inst, scale = gain) => ({ dir: out, pos, exit, inst: art, scale });
+    if (m.kind === 'lens') {
+      const exits = this.actors.filter(other => other !== pane && !other.dead && other.owner === caster
+        && other.tier === pane.tier && other.mirror && !visited.has(other.id));
+      if (exits.length) return exits.map(exit => {
+        this.flashes.push({ fx: mechanicBurst('opticFlare'), recoveryCueTier: pane.tier, pos: { ...exit.pos },
+          radius: exit.mirror!.depth, color: pane.color, life: .16, maxLife: .16 });
+        return branch(exit.facing, exit.pos, exit.id, inst, gain / exits.length);
       });
-      this.fireOpticFlare(p.caster, c, appInst, spec, p.inst, p.mult, pTier, c.color);
-
-      const angles = opticFanAngles(aimDir, splitCount, spec.spreadRad ?? OPTIC_CFG.spreadRad);
-      const rangeScale = Math.max(0.35, (spec.rangeMult ?? 1) * appRange);
-      const newRange = Math.max(140, p.range * rangeScale);
-      const nextMult = Math.min(8, p.mult * gain);
-      // Preserve pierce: 0 on non-lens apparatuses so explosive projectiles (Fireball, Grenado)
-      // detonate on enemy contact around corners; Burning Condenser ('lens') adds +1 boring pierce!
-      const nextPierce = p.pierce + (spec.kind === 'lens' ? 1 : 0);
-      // Allow reflected projectiles to strike foes they previously pierced after a brief 80ms grace window.
-      const rearmedHits = new Map<number, number>();
-      for (const [hid] of p.hits) rearmedHits.set(hid, p.age + 0.08);
-
-      for (let ai = 1; ai < angles.length; ai++) {
-        const sibDir = angles[ai];
-        const rPhase = p.pulse ? rand(0, Math.PI * 2) : undefined;
-        const rScale = p.pulse ? rand(0.75, 1.0) : undefined;
-        this.projectiles.push({
-          ...p,
-          pos: vec(c.pos.x, c.pos.y),
-          dir: sibDir, guideDir: sibDir, angle: sibDir, exchanged: undefined,
-          hits: new Map(rearmedHits),
-          refractedIds: p.refractedIds ? new Set(p.refractedIds) : undefined,
-          opticVisits: new Set(visits),
-          telluricVisits: p.telluricVisits ? new Set(p.telluricVisits) : undefined,
-          opticBounces: nextBounces,
-          refractedPen: true,
-          caromCount: (p.caromCount ?? 0) + 1,
-          pierce: nextPierce,
-          depth: p.depth + 1,
-          mult: nextMult,
-          traveled: 0,
-          range: newRange,
-          pulsePhase: rPhase,
-          pulseRate: p.pulse ? (Math.PI * 2 / 0.7) * rand(0.72, 1.38) : undefined,
-          pulseScale: rScale,
-          radius: p.pulse && p.radius0 && rPhase !== undefined && rScale !== undefined
-            ? p.radius0 * (1 + p.pulse * rScale * Math.sin(rPhase)) : p.radius,
-          flightPhase: p.spin > 0 || p.weave > 0 ? rand(0, Math.PI * 2) : undefined,
-          flightSign: p.spin > 0 || p.weave > 0 ? (chance(0.5) ? 1 : -1) : undefined,
-          anchor: vec(c.pos.x, c.pos.y),
-          origin: vec(c.pos.x, c.pos.y),
-          emit: undefined, returnPhase: false,
+    }
+    if (m.kind === 'prism') {
+      const bands = skillDamageBands(caster, inst, flat).bands;
+      const types = DAMAGE_TYPES.filter(t => (bands[t]?.hi ?? 0) > 0);
+      if (types.length > 1) {
+        const count = types.length + Math.min(3, bonusCuts);
+        const angles = opticFanAngles(dir, count, spec?.spreadRad ?? .19);
+        return angles.map((angle, i) => {
+          const index = i % types.length, copies = Math.ceil((count - index) / types.length);
+          return branch(angle, point, pane.id, { ...inst, prismComponent: types[index] }, gain / copies);
         });
       }
+    }
+    const splits = Math.min(8, Math.max(1, (spec?.splitCount ?? 1) + bonusCuts));
+    return opticFanAngles(dir, splits, spec?.spreadRad ?? .18).map(angle => branch(angle, point, pane.id, inst, gain / splits));
+  }
 
-      const mainDir = angles[0];
-      p.pos.x = c.pos.x;
-      p.pos.y = c.pos.y;
-      p.dir = mainDir;
-      p.guideDir = mainDir;
-      p.angle = mainDir;
-      p.hits = rearmedHits;
-      p.opticBounces = nextBounces;
-      p.refractedPen = true;
-      p.caromCount = (p.caromCount ?? 0) + 1;
-      p.pierce = nextPierce;
-      p.mult = nextMult;
-      p.traveled = 0;
-      p.range = newRange;
-      p.anchor = vec(c.pos.x, c.pos.y);
-      p.origin = vec(c.pos.x, c.pos.y);
-      p.returnPhase = false;
-      break;
+  private mirrorRay(caster: Actor, inst: SkillInstance, from: Vec2, dir: number, reach: number, power: number,
+    flat: Partial<Record<DamageType, number>> | undefined, tier: number, color: string, used: Set<number>, hit: Set<number>,
+    phase: boolean, continuation = 0): boolean {
+    if (reach < .01) return true;
+    const end = vec(from.x + Math.cos(dir) * reach, from.y + Math.sin(dir) * reach);
+    const wall = phase ? end : this.clipShot(from, end, tier);
+    const wallReach = dist(from, wall);
+    const contact = this.firstMirror(caster, from, dir, wallReach, tier, used);
+    const to = contact?.point ?? wall;
+    const crosses = (p: Vec2, r: number) => pointSegDist(p.x, p.y, from.x, from.y, to.x, to.y) <= r + 2
+      && (phase || this.lineOfFire(from, p, tier));
+    this.martial.strikePoints(caster, inst, tier, crosses);
+    this.healAlliesInArea(caster, inst, a => crosses(a.pos, a.radius), power, false, hit, tier);
+    this.strikeSurfaces(caster, from, dist(from, to) + 2, crosses, hit, tier);
+    for (const foe of this.enemiesOf(caster, tier)) {
+      if (foe.mirrorHeldBy !== undefined || hit.has(foe.id)) continue;
+      const body = bodyWhere(foe, crosses);
+      if (!body) continue;
+      hit.add(foe.id);
+      noteBodyHit(foe, body.seg);
+      this.resolveHit(caster, inst, foe, power, 0, flat, inst.def.id === 'focal_convergence', undefined, undefined, from, tier);
+    }
+    this.flashes.push({ fx: skillBeamVoice(inst.def.id) ?? skillBeamVoice('heliostat_ray'), recoveryCueTier: tier,
+      pos: { ...from }, radius: dist(from, to), beam: true, facing: dir, arc: { facing: dir, arcRad: .07 },
+      life: .17, maxLife: .17, color });
+    if (!contact) return wallReach + .05 < reach;
+    const { pane, point } = contact;
+    if (this.shatterOccupied(pane)) return true;
+    const app = pane.summonInst!;
+    const budget = OPTIC_CFG.defaultBounces + caster.sheet.get('opticBounceCount', skillContextTags(inst), instanceMods(inst))
+      + caster.sheet.get('opticBounceCount', skillContextTags(app), instanceMods(app)) - caster.sheet.get('opticBounceCount');
+    if (used.size >= budget) return true;
+    used.add(pane.id);
+    this.fireOpticFlare(caster, pane, pane.summonInst!, instanceOptic(pane.summonInst!) ?? { kind: 'focus', gain: 1 }, inst, power, tier, color, flat);
+    for (const out of this.mirrorOutputs(caster, inst, pane, point, dir, flat, used)) {
+      const next = new Set(used).add(out.exit);
+      this.mirrorRay(caster, out.inst, out.pos, out.dir, reach - contact.distance + continuation, power * out.scale, flat, tier,
+        out.inst.prismComponent ? DAMAGE_COLOR[out.inst.prismComponent] : color, next, new Set(), phase);
+    }
+    return true;
+  }
+
+  private refractProjectileOnOptics(p: Projectile, prev: Vec2): boolean {
+    const reach = dist(prev, p.pos);
+    if (!reach || p.caster.dead || p.dissolved) return false;
+    const motion = angleTo(prev, p.pos);
+    const contact = this.firstMirror(p.caster, prev, motion, reach, p.tier ?? 0, p.opticVisits, p.radius * .5);
+    if (!contact || (!p.phase && !this.lineOfFire(prev, contact.point, p.tier ?? 0))) return false;
+    const { pane, point } = contact;
+    if (this.shatterOccupied(pane)) { p.pos = point; p.dissolved = true; return true; }
+    const inst = p.inst;
+    const app = pane.summonInst!;
+    const limit = OPTIC_CFG.defaultBounces + p.caster.sheet.get('opticBounceCount', skillContextTags(inst), instanceMods(inst))
+      + p.caster.sheet.get('opticBounceCount', skillContextTags(app), instanceMods(app)) - p.caster.sheet.get('opticBounceCount');
+    if ((p.opticBounces ?? 0) >= limit) { p.dissolved = true; return true; }
+    const used = new Set(p.opticVisits).add(pane.id);
+    const outputs = this.mirrorOutputs(p.caster, inst, pane, point, motion, this.projectileHitFlat(p), used);
+    this.fireOpticFlare(p.caster, pane, app, instanceOptic(app) ?? { kind: 'focus', gain: 1 }, inst, p.mult, p.tier ?? 0, p.color, p.flat);
+    const original = { ...p };
+    for (const [i, out] of outputs.entries()) {
+      const shot = i ? { ...original } : p;
+      const residual = reach - contact.distance;
+      shot.pos = vec(out.pos.x + Math.cos(out.dir) * residual, out.pos.y + Math.sin(out.dir) * residual);
+      shot.dir = shot.guideDir = shot.angle = out.dir;
+      shot.anchor = { ...out.pos };
+      shot.origin = { ...out.pos };
+      shot.inst = out.inst;
+      if (out.inst.prismComponent && original.auraAmounts) {
+        const type = out.inst.prismComponent;
+        shot.auraAmounts = { [type]: original.auraAmounts[type] ?? 0 };
+      }
+      shot.mult = original.mult * out.scale;
+      shot.hits = new Map([...original.hits.keys()].map(id => [id, p.age + .08]));
+      shot.opticVisits = new Set(used).add(out.exit);
+      if (original.telluricVisits) shot.telluricVisits = new Set(original.telluricVisits);
+      if (original.refractedIds) shot.refractedIds = new Set(original.refractedIds);
+      shot.opticBounces = (original.opticBounces ?? 0) + 1;
+      shot.caromCount = (original.caromCount ?? 0) + 1;
+      if (out.inst.prismComponent) shot.color = DAMAGE_COLOR[out.inst.prismComponent];
+      if (i) this.projectiles.push(shot);
+      else { prev.x = out.pos.x; prev.y = out.pos.y; }
+    }
+    return false;
+  }
+
+  private convergeOptics(caster: Actor, inst: SkillInstance, center: Vec2, fx: OpticConvergenceEffect,
+    power: number, aoe: number, tier: number, color: string, flat?: Partial<Record<DamageType, number>>): void {
+    if (inst.def.ultimate) {
+      this.commandOptics(caster, inst, center, fx, power, aoe, tier, color, flat);
+      return;
+    }
+    const target = this.enemiesOf(caster, tier).find(foe => dist(foe.pos, center) <= foe.radius);
+    for (let i = 0; i < 4; i++) {
+      const dir = (i + .5) * Math.PI / 2;
+      const radius = fx.range * aoe * caster.sheet.get('opticRange', skillContextTags(inst), instanceMods(inst));
+      const pos = this.clipShot(center, vec(center.x + Math.cos(dir) * radius, center.y + Math.sin(dir) * radius), tier);
+      if (dist(pos, center) < 10) continue;
+      const d: ConstructDelivery = { type: 'construct', kind: 'pylon', look: 'device_silvered_speculum', life: 1,
+        range: 0, duration: 1.5, maxActive: 32, invulnerable: true };
+      const pane = this.spawnConstruct(caster, inst, d, pos, inst, pos, power, tier);
+      if (!pane?.construct) continue;
+      pane.pos = pos;
+      pane.color = color;
+      pane.facing = dir;
+      pane.construct.constructFlatBonus = flat;
+      pane.mirror = { kind: 'focus', span: 19 * aoe, depth: 13 * aoe, targetId: target?.id, focus: { ...center },
+        fireAt: this.time + .95, power: power * fx.damageScale * caster.sheet.get('opticGain', skillContextTags(inst), instanceMods(inst)) };
     }
   }
 
@@ -79010,7 +78958,7 @@ export class World {
     return true;
   }
 
-  private convergeOptics(
+  private commandOptics(
     caster: Actor, inst: SkillInstance, origin: Vec2, fx: OpticConvergenceEffect,
     useMult: number, aoeScale: number, tier: number, color: string,
     flatBonus?: Partial<Record<DamageType, number>>, facing = caster.facing,
@@ -82909,9 +82857,16 @@ export class World {
     const vineKey = inst.def.id + ':espalier';
 
     const limit = cultivarStageToCode(flora.construct!.cultivarStage!);
-    const siblings = this.activeCultivarsOf(owner, flora.tier)
+    const hedges = this.actors.filter(candidate => {
+      if (candidate.dead || candidate.owner !== owner || candidate.tier !== flora.tier || !candidate.construct) return false;
+      const d = candidate.summonInst?.def.delivery;
+      return d?.type === 'construct' && d.cultivarAnchor;
+    });
+    // A stable shuffle per vine keeps a chosen segment attached across ticks.
+    const rank = (id: number) => Math.imul(Math.imul(id ^ flora.id * 7919, 2654435761), 1597334677) >>> 0;
+    const siblings = [...this.activeCultivarsOf(owner, flora.tier), ...hedges]
       .filter(sib => sib !== flora && dist(flora.pos, sib.pos) <= maxSpan && this.lineOfFire(flora.pos, sib.pos, flora.tier))
-      .sort((a, b) => dist(flora.pos, a.pos) - dist(flora.pos, b.pos) || a.id - b.id);
+      .sort((a, b) => rank(a.id) - rank(b.id) || a.id - b.id);
     const attached = this.tethers.filter(t => t.skillId === vineKey && (t.a === flora || t.b === flora));
     for (const tether of attached) {
       const peer = tether.a === flora ? tether.b : tether.a;

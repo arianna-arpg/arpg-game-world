@@ -2104,7 +2104,10 @@ export class Actor {
   /** Total max mana locked out by persistent minions and toggled auras. */
   reservedMana = 0;
 
-  /** Set on deployed constructs; they never move and act via the world. */
+  /** Optical face and current captive, shared with the renderer. */
+  mirror?: import('./optics').MirrorPane;
+  mirrorHeldBy?: number;
+  /** Set on deployed constructs; they act via the world. */
   construct?: ConstructState;
   /** Auras currently emanating from this actor. */
   activeAuras = new Map<string, ActiveAura>();
@@ -3027,7 +3030,7 @@ export class Actor {
   isPlayerKind(): boolean { return this.kind === 'player'; }
 
   isStunned(): boolean {
-    return this.statuses.some(s => STATUS_DEFS[s.id]?.hardCC);
+    return this.mirrorHeldBy !== undefined || this.statuses.some(s => STATUS_DEFS[s.id]?.hardCC);
   }
 
   /** Wearing any PANIC status (StatusDef.panic — the fear CC class)?

@@ -203,6 +203,7 @@ export const CONSTRUCT_BODY_LOOKS: Record<string, LookDef> = {
   device_leyline_web: body([
     part('deviceArch', { scale: .76 }), gem(.62), part('silkAnchors', { scale: .74 }),
   ], .7),
+  device_witness_glass: body([plinth(), part('deviceArch'), part('gem', { scale: .65 })], .69),
   device_silvered_speculum: body([
     plinth(), part('deviceArch', { scale: .84 }), part('shield', { scale: .68 }), part('gem', { x: .16, scale: .32 }),
   ], .68),

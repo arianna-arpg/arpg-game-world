@@ -1902,6 +1902,8 @@ export interface ConeDelivery {
    *  mechanically; this makes them read that way (Umbral Lance,
    *  Sunpiercer). Pure visuals; the hit test is unchanged. */
   beamFx?: true;
+  /** Trace a finite ray. A thread arcs through the cursor and exits on its local tangent. */
+  rayPath?: 'straight' | 'thread';
   /** Terrain occlusion: 'blocked' (default — a wall EATS the ray/breath:
    *  victims without a firing line are spared and the beamFx line clips at
    *  the stone) or 'free' (burns through). `phasing` stat frees from data. */
@@ -2676,6 +2678,8 @@ export function instanceBirth(inst: SkillInstance): BirthEffect | undefined {
 }
 
 export interface ConstructDelivery {
+  /** Each living segment can anchor an Espalier vine. */
+  cultivarAnchor?: boolean;
   /** Ground-device arming and contact policy, shared with authored monster traps. */
   deviceTrigger?: import('./groundDevices').DeviceTriggerSpec;
   type: 'construct';
@@ -6785,6 +6789,7 @@ export interface SkillInstance {
   guardRimReduction?: number;
   /** Element imprinted on this cast of a field's emitted payload. */
   fieldElement?: DamageType;
+  prismComponent?: DamageType;
   summonSchools?: string[];
   summonArtCast?: SummonArtCast;
   frameCast?: FrameCast;
@@ -7282,7 +7287,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   timedObject: inst => {
     const d = instanceDelivery(inst);
     return ((d.type === 'construct' || d.type === 'summon') && (d.duration ?? 0) > 0)
-      || (d.type === 'ground' && (d.lingerDuration ?? 0) > 0) || !!instanceWrit(inst) || placedVessel(inst);
+      || (d.type === 'ground' && !d.sweep && (d.lingerDuration ?? 0) > 0) || !!instanceWrit(inst) || placedVessel(inst);
   },
   stagedObject: inst => {
     const d = instanceDelivery(inst);
