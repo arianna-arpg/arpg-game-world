@@ -3386,24 +3386,31 @@ export class Renderer {
    *  frozenBaseline pins cover on forever. Cover moves slowly, so a bucket
    *  flip re-bakes a visible tile every few seconds at worst; steady state
    *  is a handful of drawImages. */
-  private snowChunks = new Map<string, { img: HTMLCanvasElement; cover: number }>();
+  private snowChunks = new Map<string, { img: HTMLCanvasElement | null; cover: number }>();
   private snowZoneRef: unknown = null;
 
   private clearSnowChunks(): void {
     if (!this.snowChunks.size) return;
-    for (const e of this.snowChunks.values()) releaseCanvas(e.img);
+    for (const e of this.snowChunks.values()) if (e.img) releaseCanvas(e.img);
     this.snowChunks.clear();
   }
 
   private drawSnowCover(world: World, vw: number, vh: number): void {
     if (VIS_ABLATE.has('snowwash')) return; // perf forensics (visConfig)
-    let cover = world.snowCover;
+    const cover = world.snowCover;
     let hasFrozenNeighbor = false;
     if (world.seamlessSurfaceActive && world.seamless) {
+      const snowPad = 420;
+      const vx0 = this.cam.x - snowPad, vy0 = this.cam.y - snowPad;
+      const vx1 = this.cam.x + vw + snowPad, vy1 = this.cam.y + vh + snowPad;
       for (const rt of world.seamless.mounted.values()) {
-        if ((rt.def.theme.heat ?? 0.5) <= 0.05) {
-          hasFrozenNeighbor = true;
-          break;
+        if ((rt.def.theme.heat ?? 0.5) <= 0.18) {
+          const s = rt.seat;
+          const ox = s.originPx.x, oy = s.originPx.y;
+          if (ox <= vx1 && ox + s.w >= vx0 && oy <= vy1 && oy + s.h >= vy0) {
+            hasFrozenNeighbor = true;
+            break;
+          }
         }
       }
     }
@@ -3428,21 +3435,21 @@ export class Renderer {
         const key = `${cx},${cy}`;
         let e = this.snowChunks.get(key);
         if (!e || (Math.abs(e.cover - effectiveCover) > 0.06 && rebakes < 4)) {
-          if (e) { rebakes++; releaseCanvas(e.img); }
+          if (e) { rebakes++; if (e.img) releaseCanvas(e.img); }
           e = { img: this.bakeSnowChunk(cx * C, cy * C, C, cover, world), cover: effectiveCover };
           this.snowChunks.set(key, e);
           while (this.snowChunks.size > SNOW_MAX_CHUNKS) {
             const oldest = this.snowChunks.keys().next().value;
             if (oldest === undefined) break;
             const old = this.snowChunks.get(oldest);
-            if (old) releaseCanvas(old.img);
+            if (old?.img) releaseCanvas(old.img);
             this.snowChunks.delete(oldest);
           }
         } else {
           this.snowChunks.delete(key); // LRU touch
           this.snowChunks.set(key, e);
         }
-        ctx.drawImage(e.img, cx * C, cy * C);
+        if (e.img) ctx.drawImage(e.img, cx * C, cy * C);
       }
     }
   }
@@ -3450,16 +3457,13 @@ export class Renderer {
   /** One snow-wash tile: the per-cell noise loop the old per-frame path ran,
    *  run ONCE per (tile, cover bucket). Cells snap to the GLOBAL wash grid
    *  (not the tile origin) so a cell straddling a tile seam paints the same
-   *  noise on both sides — no seam lines. */
-  private bakeSnowChunk(ox: number, oy: number, C: number, cover: number, world?: World): HTMLCanvasElement {
-    VIS_TELEMETRY.snowBakes++;
-    const c = document.createElement('canvas');
-    c.width = C; c.height = C;
-    const g = c.getContext('2d')!;
+   *  noise on both sides — no seam lines. Returns null when completely dry. */
+  private bakeSnowChunk(ox: number, oy: number, C: number, cover: number, world?: World): HTMLCanvasElement | null {
     const cell = SNOW_CFG.washCell;
-    g.fillStyle = '#eaf2f7';
     const seamless = !!(world && world.seamlessSurfaceActive);
     const gx0 = Math.floor(ox / cell) * cell, gy0 = Math.floor(oy / cell) * cell;
+    let c: HTMLCanvasElement | null = null;
+    let g: CanvasRenderingContext2D | null = null;
     for (let wy = gy0; wy < oy + C; wy += cell) {
       for (let wx = gx0; wx < ox + C; wx += cell) {
         let localCover = cover;
@@ -3482,6 +3486,13 @@ export class Renderer {
         // Snow settles into the low noise first; a full cover whites out all.
         const depth = clamp(localCover * 1.25 - n * 0.55, 0, 1);
         if (depth <= 0.03) continue;
+        if (!g) {
+          VIS_TELEMETRY.snowBakes++;
+          c = document.createElement('canvas');
+          c.width = C; c.height = C;
+          g = c.getContext('2d')!;
+          g.fillStyle = '#eaf2f7';
+        }
         g.globalAlpha = depth * SNOW_CFG.washAlpha;
         g.fillRect(wx - ox, wy - oy, cell + 0.5, cell + 0.5);
       }
@@ -8381,8 +8392,11 @@ export class Renderer {
   private drawMovementMarkers(world: World): void {
     const gates = this.gateScratch;
     gates.length = 0;
-    for (let i = 0; i < world.actors.length; i++) {
-      const a = world.actors[i];
+    const gateActors = (world.seamlessSurfaceActive && world.seamlessAwakeActors.length > 0)
+      ? world.seamlessAwakeActors
+      : world.actors;
+    for (let i = 0; i < gateActors.length; i++) {
+      const a = gateActors[i];
       if (!a.dead && a.construct?.kind === 'gate' && a.gateLink !== undefined) gates.push(a);
     }
     if (gates.length < 2) { gates.length = 0; return; }
@@ -9088,9 +9102,19 @@ export class Renderer {
   /** Authored strands within the actual band, with shared host/peer paint. */
   private drawTethers(world: World): void {
     const { ctx } = this;
-    for (const body of world.actors ?? []) {
+    const z = this.zoom;
+    const canCull = z > 0 && this.canvas.width > 0 && this.canvas.height > 0;
+    const gx0 = this.cam.x - 420, gy0 = this.cam.y - 420;
+    const gx1 = this.cam.x + (canCull ? this.canvas.width / z : 0) + 420;
+    const gy1 = this.cam.y + (canCull ? this.canvas.height / z : 0) + 420;
+    const gardenActors = (world.seamlessSurfaceActive && world.seamlessAwakeActors?.length)
+      ? world.seamlessAwakeActors
+      : (world.actors ?? []);
+    for (const body of gardenActors) {
       const garden = body.gardenPaint ?? body.garden;
-      if (!garden || body.dead || !this.companionCuePointVisible(body.pos, body.tier, world)) continue;
+      if (!garden || body.dead) continue;
+      if (canCull && (body.pos.x < gx0 || body.pos.x > gx1 || body.pos.y < gy0 || body.pos.y > gy1)) continue;
+      if (!this.companionCuePointVisible(body.pos, body.tier, world)) continue;
       for (const runner of garden.runners) {
         const { from } = runner, to = runnerTip(runner, world.time);
         drawSkillTether(ctx, { ax: from.x, ay: from.y, bx: to.x, by: to.y, width: 3, color: '#83ad5b',
@@ -9103,12 +9127,20 @@ export class Renderer {
         ctx.restore();
       }
     }
-    const rows = world.remoteSkillTethers ?? (world.tethers ?? []).map(skillTetherVisual);
-    for (const sampled of rows) {
-      const row = world.remoteSkillTethers ? predictedTetherPose(sampled, world) : sampled;
-      if (row.fromTier !== undefined && row.toTier !== undefined && !this.feedingTransferVisible(
-        { x: row.ax, y: row.ay }, { fromTier: row.fromTier, toTier: row.toTier, to: { x: row.bx, y: row.by } }, world)) continue;
-      drawSkillTether(ctx, row, world.time);
+    if (world.remoteSkillTethers) {
+      for (const sampled of world.remoteSkillTethers) {
+        const row = predictedTetherPose(sampled, world);
+        if (row.fromTier !== undefined && row.toTier !== undefined && !this.feedingTransferVisible(
+          { x: row.ax, y: row.ay }, { fromTier: row.fromTier, toTier: row.toTier, to: { x: row.bx, y: row.by } }, world)) continue;
+        drawSkillTether(ctx, row, world.time);
+      }
+    } else if (world.tethers?.length) {
+      for (let i = 0; i < world.tethers.length; i++) {
+        const row = skillTetherVisual(world.tethers[i]);
+        if (row.fromTier !== undefined && row.toTier !== undefined && !this.feedingTransferVisible(
+          { x: row.ax, y: row.ay }, { fromTier: row.fromTier, toTier: row.toTier, to: { x: row.bx, y: row.by } }, world)) continue;
+        drawSkillTether(ctx, row, world.time);
+      }
     }
     for (const gb of world.gestaltBeams ?? []) {
       if (!this.companionCuePointVisible(gb.a, gb.tier, world) && !this.companionCuePointVisible(gb.b, gb.tier, world)) continue;

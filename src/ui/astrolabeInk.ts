@@ -8,6 +8,9 @@ interface Sheet {
   x: number; y: number; w: number; h: number;
   scale: number;
   dirty: boolean;
+  paintCursor: number;
+  paintingScale: number;
+  paintingSearch: boolean;
 }
 
 const sharedPaths = new Map<string, Path2D>();
@@ -58,6 +61,7 @@ export class AstrolabeInk {
   private size?: { width: number; height: number };
   private observer?: ResizeObserver;
   private warmup?: number;
+  private activityDeferTimer = 0;
   private prepared = false;
   constructor(private readonly svg: SVGSVGElement) {}
 
@@ -103,10 +107,13 @@ export class AstrolabeInk {
 
   invalidate(changed?: Element): void {
     this.prepared = false;
-    if (!changed) { for (const sheet of this.sheets.values()) sheet.dirty = true; return; }
+    if (!changed) {
+      for (const sheet of this.sheets.values()) { sheet.dirty = true; sheet.paintCursor = 0; }
+      return;
+    }
     const group = changed.closest<SVGGElement>('[data-star-ink]');
     const sheet = group && this.sheets.get(group);
-    if (sheet) sheet.dirty = true;
+    if (sheet) { sheet.dirty = true; sheet.paintCursor = 0; }
   }
 
   private get inkGroups(): SVGGElement[] {
@@ -117,11 +124,11 @@ export class AstrolabeInk {
     return Math.min(.4, Math.max(.18, this.screenScale() * devicePixelRatio));
   }
 
-  private paintSheet(ink: SVGGElement, scale: number, searching: boolean, reuseCleanScale = false): void {
+  private ensureSheet(ink: SVGGElement): Sheet | undefined {
     let sheet = this.sheets.get(ink);
     if (!sheet) {
       const box = ink.getBBox(), pad = 12;
-      if (!box.width || !box.height) return;
+      if (!box.width || !box.height) return undefined;
       const x = box.x - pad, y = box.y - pad, w = box.width + 2*pad, h = box.height + 2*pad;
       const canvas = document.createElement('canvas');
       const surface = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
@@ -129,13 +136,27 @@ export class AstrolabeInk {
       surface.setAttribute('pointer-events', 'none');
       canvas.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none';
       surface.append(canvas);
-      sheet = { surface, canvas, x, y, w, h, scale: 0, dirty: true };
+      sheet = { surface, canvas, x, y, w, h, scale: 0, dirty: true, paintCursor: 0, paintingScale: 0, paintingSearch: false };
       this.sheets.set(ink, sheet);
     }
+    return sheet;
+  }
+
+  private paintSheetSlice(ink: SVGGElement, scale: number, searching: boolean, reuseCleanScale: boolean, budgetMs: number): boolean {
+    const sheet = this.ensureSheet(ink);
+    if (!sheet) return true;
     const needScaleUpgrade = !reuseCleanScale && scale > sheet.scale + .08;
-    if (sheet.dirty || !sheet.scale || needScaleUpgrade) {
-      const {canvas, w, h, x, y} = sheet;
-      const cw = Math.ceil(w * scale), ch = Math.ceil(h * scale);
+    if (!sheet.dirty && sheet.scale && !needScaleUpgrade) return true;
+    const { canvas, w, h, x, y } = sheet;
+    const cw = Math.ceil(w * scale), ch = Math.ceil(h * scale);
+    const children = ink.children;
+    const total = children.length;
+    const resumeSlice = sheet.paintCursor > 0 && sheet.paintCursor < total
+      && sheet.paintingScale === scale && sheet.paintingSearch === searching
+      && canvas.width === cw && canvas.height === ch;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return true;
+    if (!resumeSlice) {
       if (canvas.width !== cw || canvas.height !== ch) {
         canvas.width = cw; canvas.height = ch;
         // Size the embedded HTML surface in bitmap pixels. Its SVG transform
@@ -144,19 +165,42 @@ export class AstrolabeInk {
         sheet.surface.setAttribute('height', String(ch));
         sheet.surface.setAttribute('transform', `translate(${x} ${y}) scale(${w / cw} ${h / ch})`);
       }
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, cw, ch);
-      ctx.setTransform(cw/w, 0, 0, ch/h, -x*cw/w, -y*ch/h);
-      for (const child of ink.children) paint(ctx, child as SVGGraphicsElement, searching, 'black', 'none', 1);
+      sheet.paintCursor = 0;
+      sheet.paintingScale = scale;
+      sheet.paintingSearch = searching;
+    }
+    ctx.setTransform(cw / w, 0, 0, ch / h, -x * cw / w, -y * ch / h);
+    if (!Number.isFinite(budgetMs)) {
+      for (let i = sheet.paintCursor; i < total; i++) {
+        paint(ctx, children[i] as SVGGraphicsElement, searching, 'black', 'none', 1);
+      }
+      sheet.paintCursor = total;
       sheet.dirty = false;
       sheet.scale = scale;
+      return true;
     }
+    const deadline = performance.now() + budgetMs;
+    while (sheet.paintCursor < total) {
+      const chunkEnd = Math.min(total, sheet.paintCursor + 28);
+      for (let i = sheet.paintCursor; i < chunkEnd; i++) {
+        paint(ctx, children[i] as SVGGraphicsElement, searching, 'black', 'none', 1);
+      }
+      sheet.paintCursor = chunkEnd;
+      if (sheet.paintCursor < total && performance.now() >= deadline) return false;
+    }
+    sheet.dirty = false;
+    sheet.scale = scale;
+    return true;
   }
 
-  /** Use idle time between input events to prepare one band at a time so both
-   * astrolabe turns and pan/zoom gestures swap in <2ms on the first frame. */
+  private paintSheet(ink: SVGGElement, scale: number, searching: boolean, reuseCleanScale = false): void {
+    this.paintSheetSlice(ink, scale, searching, reuseCleanScale, Infinity);
+  }
+
+  /** Use sub-frame idle slices (<= 2.5ms) to prepare band surfaces between input
+   *  frames so pointer hovers never inherit a multi-frame main-thread overhang. */
   warm(): void {
     if (this.warmup !== undefined || this.shown || typeof requestIdleCallback !== 'function') return;
     this.ensureObserver();
@@ -165,7 +209,7 @@ export class AstrolabeInk {
       return;
     }
     let next = 0;
-    const drawNext = () => {
+    const drawNext = (deadline: IdleDeadline) => {
       this.warmup = undefined;
       if (this.shown || !this.svg.isConnected || this.svg.closest('.hidden, .folio-shelved') || (this.size ? !this.size.width : !this.svg.getClientRects().length)) return;
       const groups = this.inkGroups;
@@ -174,12 +218,37 @@ export class AstrolabeInk {
           [...this.sheets.values()].every(s => !s.dirty && this.scale() <= s.scale + .08)) {
         return;
       }
-      const group = groups[next++];
-      if (group) this.paintSheet(group, this.scale(), this.svg.classList.contains('tree-searching'));
+      const rem = typeof deadline?.timeRemaining === 'function' ? deadline.timeRemaining() : 2.5;
+      const budget = Math.max(1.2, Math.min(2.5, rem - 1));
+      const group = groups[next];
+      if (group) {
+        const done = this.paintSheetSlice(group, this.scale(), this.svg.classList.contains('tree-searching'), false, budget);
+        if (done) next++;
+      } else {
+        next++;
+      }
       if (next < groups.length) this.warmup = requestIdleCallback(drawNext);
       else this.prepared = true;
     };
     this.warmup = requestIdleCallback(drawNext);
+  }
+
+  /** Pause background band rasterization during active pointer movement so
+   *  60fps hover frames never contend with offscreen canvas path drawing. */
+  deferWarmOnActivity(): void {
+    if (this.shown || this.prepared) return;
+    if (this.warmup === undefined && !this.activityDeferTimer) return;
+    if (this.warmup !== undefined) {
+      cancelIdleCallback(this.warmup);
+      this.warmup = undefined;
+    }
+    if (this.activityDeferTimer) clearTimeout(this.activityDeferTimer);
+    this.activityDeferTimer = window.setTimeout(() => {
+      this.activityDeferTimer = 0;
+      if (!this.shown && !this.prepared && this.svg.isConnected && !this.svg.closest('.hidden, .folio-shelved')) {
+        this.warm();
+      }
+    }, 180);
   }
 
   pauseWarmup(): void {
@@ -189,6 +258,10 @@ export class AstrolabeInk {
   private stopWarmup(): void {
     if (this.warmup !== undefined) cancelIdleCallback(this.warmup);
     this.warmup = undefined;
+    if (this.activityDeferTimer) {
+      clearTimeout(this.activityDeferTimer);
+      this.activityDeferTimer = 0;
+    }
   }
 
   show(reuseCleanScale = false): void {
@@ -327,29 +400,39 @@ function paint(ctx: CanvasRenderingContext2D, el: SVGGraphicsElement,
   if (prevAlpha !== localAlpha) ctx.globalAlpha = localAlpha;
 
   if (fill !== 'none') {
-    ctx.fillStyle = fill;
-    ctx.fill(path);
+    const fillOp = el.getAttribute('fill-opacity');
+    const fillAlpha = fillOp !== null ? localAlpha * +fillOp : localAlpha;
+    if (fillAlpha > 0) {
+      if (ctx.globalAlpha !== fillAlpha) ctx.globalAlpha = fillAlpha;
+      ctx.fillStyle = fill;
+      ctx.fill(path);
+    }
   }
   if (stroke !== 'none') {
-    const width = el.getAttribute('stroke-width');
-    const dash = el.getAttribute('stroke-dasharray');
-    const cap = el.getAttribute('stroke-linecap') as CanvasLineCap | null;
-    const join = el.getAttribute('stroke-linejoin') as CanvasLineJoin | null;
-    const prevWidth = ctx.lineWidth;
-    const prevCap = ctx.lineCap;
-    const prevJoin = ctx.lineJoin;
-    if (width !== null) ctx.lineWidth = +width;
-    if (dash !== null) ctx.setLineDash(cachedDash(dash));
-    if (cap !== null) ctx.lineCap = cap;
-    if (join !== null) ctx.lineJoin = join;
-    ctx.strokeStyle = stroke;
-    ctx.stroke(path);
-    if (dash !== null) ctx.setLineDash(EMPTY_DASH);
-    if (width !== null) ctx.lineWidth = prevWidth;
-    if (cap !== null) ctx.lineCap = prevCap;
-    if (join !== null) ctx.lineJoin = prevJoin;
+    const strokeOp = el.getAttribute('stroke-opacity');
+    const strokeAlpha = strokeOp !== null ? localAlpha * +strokeOp : localAlpha;
+    if (strokeAlpha > 0) {
+      if (ctx.globalAlpha !== strokeAlpha) ctx.globalAlpha = strokeAlpha;
+      const width = el.getAttribute('stroke-width');
+      const dash = el.getAttribute('stroke-dasharray');
+      const cap = el.getAttribute('stroke-linecap') as CanvasLineCap | null;
+      const join = el.getAttribute('stroke-linejoin') as CanvasLineJoin | null;
+      const prevWidth = ctx.lineWidth;
+      const prevCap = ctx.lineCap;
+      const prevJoin = ctx.lineJoin;
+      if (width !== null) ctx.lineWidth = +width;
+      if (dash !== null) ctx.setLineDash(cachedDash(dash));
+      if (cap !== null) ctx.lineCap = cap;
+      if (join !== null) ctx.lineJoin = join;
+      ctx.strokeStyle = stroke;
+      ctx.stroke(path);
+      if (dash !== null) ctx.setLineDash(EMPTY_DASH);
+      if (width !== null) ctx.lineWidth = prevWidth;
+      if (cap !== null) ctx.lineCap = prevCap;
+      if (join !== null) ctx.lineJoin = prevJoin;
+    }
   }
 
-  if (prevAlpha !== localAlpha) ctx.globalAlpha = prevAlpha;
+  if (ctx.globalAlpha !== prevAlpha) ctx.globalAlpha = prevAlpha;
   if (rawXf !== null) ctx.restore();
 }

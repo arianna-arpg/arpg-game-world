@@ -262,9 +262,8 @@ export interface ActorW {
   tone?: import('../engine/stats').DamageType;
 
   cap?: [string, number];
-
-
-
+  /** Generic remaining & total lifespan for timed summons/constructs so co-op clients render lifetime bars. */
+  lf?: [number, number];
 }
 
 /** `bk` = THE BANK READ (StatusDef.bank — ActiveStatus.bankFrac, 0..1 at
@@ -1088,6 +1087,12 @@ function actorToW(a: Actor, world: World): ActorW {
       w.con.ley = Math.round(a.construct.leydenCatchRadius);
     }
   }
+  if (a.lifespan > 0 && a.lifespanTotal > 0 && a.construct?.cultivarStage === undefined) {
+    w.lf = [
+      Math.round(a.remainingLifespan(world.time) * 100) / 100,
+      Math.round(a.lifespanTotal * 100) / 100,
+    ];
+  }
   if (a.fuse !== undefined) w.fuse = a.fuse;
   if (a.leap) {
     w.leap = a.leap.vent
@@ -1827,8 +1832,8 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.wane = aw.wn ?? 0;
     a.owner = aw.mn ? MINION_OWNER : undefined;
     a.gardenPaint = aw.garden;
-    a.lifespan = aw.con?.cul?.[2] ?? 0;
-    a.lifespanTotal = aw.con?.cul?.[3] ?? 0;
+    a.lifespan = aw.con?.cul?.[2] ?? aw.lf?.[0] ?? 0;
+    a.lifespanTotal = aw.con?.cul?.[3] ?? aw.lf?.[1] ?? 0;
     a.remoteFrameBody=aw.frameBody ? { ...aw.frameBody, from: aw.frameBody.from ? { ...aw.frameBody.from } : undefined } : undefined;
     a.remoteFrames=aw.frames ? Object.fromEntries(Object.entries(aw.frames).map(([id,row])=>[id,{...row}])):undefined;
     a.remoteSummonArts = aw.summonArts ? Object.fromEntries(Object.entries(aw.summonArts).map(([id, row]) => [id, { ...row }])) : undefined;

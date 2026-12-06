@@ -22,34 +22,132 @@ function termPattern(names: readonly string[]): RegExp {
 }
 
 const HAS_LATIN_LETTER = /[A-Za-z\u00C0-\u024F]/;
+const UNICODE_WORD_RE = /[\p{L}\p{N}_]/u;
 const COMPILED_TERM_CAP = 2048;
 const PROSE_CACHE_CAP = 2048;
 const EMPTY_MATCHED: readonly string[] = [];
-const compiledTermsCache = new Map<string, { terms: Map<string, string>; matches: RegExp } | null>();
+
+interface CompiledTermMatcher {
+  readonly byFirstToken: Map<string, string[]>;
+  readonly allNames: readonly string[];
+  readonly hasNonWordLead: boolean;
+  lazyRegex?: RegExp;
+}
+
+const compiledTermsCache = new Map<string, { terms: Map<string, string>; matcher: CompiledTermMatcher } | null>();
 const lowerTitleCache = new Map<string, string>();
 const mechanicProseCache = new Map<string, { html: string; matchedKeys: readonly string[] }>();
 
+function isAsciiWordCode(c: number): boolean {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+}
+
 function isAsciiAlphaSpace(s: string): boolean {
-  if (!s.length) return false;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
-    if (c !== 32 && !(c >= 65 && c <= 90) && !(c >= 97 && c <= 122)) return false;
+    if (!((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 32)) return false;
   }
-  return true;
+  return s.length > 0;
 }
 
 function isAsciiOrCommonPunct(s: string): boolean {
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
-    if (c >= 128 && c !== 0x2212 && c !== 0x00b7 && c !== 0x2013 && c !== 0x2014 && c !== 0x2019 && c !== 0x00d7) {
-      return false;
-    }
+    if (c >= 128 && c !== 0x2013 && c !== 0x2014 && c !== 0x00d7) return false;
   }
   return true;
 }
 
-function isAsciiWordCode(c: number): boolean {
-  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+function isWordCodeAt(s: string, idx: number): boolean {
+  const c = s.charCodeAt(idx);
+  if (c < 128) return isAsciiWordCode(c);
+  return UNICODE_WORD_RE.test(String.fromCodePoint(s.codePointAt(idx)!));
+}
+
+function prevCharIsWord(s: string, idx: number): boolean {
+  if (idx <= 0) return false;
+  const c = s.charCodeAt(idx - 1);
+  if (c < 128) return isAsciiWordCode(c);
+  const start = c >= 0xdc00 && c <= 0xdfff && idx >= 2 ? idx - 2 : idx - 1;
+  return UNICODE_WORD_RE.test(String.fromCodePoint(s.codePointAt(start)!));
+}
+
+function compileTermMatcher(names: readonly string[]): CompiledTermMatcher {
+  const sorted = [...names].sort((a, b) => b.length - a.length);
+  const byFirstToken = new Map<string, string[]>();
+  let hasNonWordLead = false;
+  for (let i = 0; i < sorted.length; i++) {
+    const term = sorted[i];
+    if (!term.length) continue;
+    if (!isWordCodeAt(term, 0)) {
+      hasNonWordLead = true;
+      continue;
+    }
+    let wEnd = 0;
+    while (wEnd < term.length && isWordCodeAt(term, wEnd)) {
+      wEnd += term.codePointAt(wEnd)! > 0xffff ? 2 : 1;
+    }
+    const first = term.slice(0, wEnd);
+    let bucket = byFirstToken.get(first);
+    if (!bucket) byFirstToken.set(first, bucket = []);
+    bucket.push(term);
+  }
+  return { byFirstToken, allNames: sorted, hasNonWordLead };
+}
+
+function scanTermMatches(
+  value: string,
+  matcher: CompiledTermMatcher,
+  onMatch: (start: number, end: number, lowerTerm: string) => void,
+): void {
+  const low = value.toLowerCase();
+  if (matcher.hasNonWordLead || low.length !== value.length) {
+    const re = matcher.lazyRegex ??= termPattern(matcher.allNames);
+    for (const m of value.matchAll(re)) {
+      onMatch(m.index!, m.index! + m[0].length, m[0].toLowerCase());
+    }
+    return;
+  }
+  const len = low.length;
+  let i = 0;
+  while (i < len) {
+    if (!isWordCodeAt(low, i)) {
+      i += low.codePointAt(i)! > 0xffff ? 2 : 1;
+      continue;
+    }
+    if (prevCharIsWord(low, i)) {
+      while (i < len && isWordCodeAt(low, i)) i += low.codePointAt(i)! > 0xffff ? 2 : 1;
+      continue;
+    }
+    let wEnd = i;
+    while (wEnd < len && isWordCodeAt(low, wEnd)) {
+      wEnd += low.codePointAt(wEnd)! > 0xffff ? 2 : 1;
+    }
+    const tokLen = wEnd - i;
+    const bucket = matcher.byFirstToken.get(low.slice(i, wEnd));
+    let matchedTerm: string | undefined;
+    if (bucket) {
+      for (let b = 0; b < bucket.length; b++) {
+        const cand = bucket[b];
+        const cLen = cand.length;
+        if (cLen === tokLen) {
+          matchedTerm = cand;
+          break;
+        }
+        if (cLen > tokLen && i + cLen <= len && low.startsWith(cand, i) && (i + cLen === len || !isWordCodeAt(low, i + cLen))) {
+          matchedTerm = cand;
+          break;
+        }
+      }
+    }
+    if (matchedTerm !== undefined) {
+      const end = i + matchedTerm.length;
+      onMatch(i, end, matchedTerm);
+      i = end;
+    } else {
+      i = wEnd;
+    }
+  }
 }
 
 function getLowerTitle(title: string): string {
@@ -71,7 +169,7 @@ function wrapPlainSegmentWithTopic(raw: string, topicKey: string): string {
   return esc(raw.slice(0, lead)) + inspectionLink(topicKey, raw.slice(lead, end)) + esc(raw.slice(end));
 }
 
-function getCompiledTerms(keys: readonly string[], primary?: { key: string; alias?: string }): { terms: Map<string, string>; matches: RegExp } | null {
+function getCompiledTerms(keys: readonly string[], primary?: { key: string; alias?: string }): { terms: Map<string, string>; matcher: CompiledTermMatcher } | null {
   const keysPart = keys.length === 0 ? '' : keys.length === 1 ? keys[0] : keys.join('\x01');
   const cacheKey = `${primary?.key ?? ''}\0${primary?.alias ?? ''}\0${keysPart}`;
   if (compiledTermsCache.has(cacheKey)) {
@@ -96,7 +194,7 @@ function getCompiledTerms(keys: readonly string[], primary?: { key: string; alia
       }
     }
   }
-  const compiled = terms.size ? { terms, matches: termPattern([...terms.keys()]) } : null;
+  const compiled = terms.size ? { terms, matcher: compileTermMatcher([...terms.keys()]) } : null;
   if (compiledTermsCache.size >= COMPILED_TERM_CAP) {
     compiledTermsCache.delete(compiledTermsCache.keys().next().value!);
   }
@@ -108,23 +206,23 @@ function getCompiledTerms(keys: readonly string[], primary?: { key: string; alia
 export function mechanicTextRenderer(keys: readonly string[], primary?: { key: string; alias?: string }, matched?: Set<string>): (value: string) => string {
   const compiled = getCompiledTerms(keys, primary);
   if (!compiled) return esc;
-  const { terms, matches } = compiled;
+  const { terms, matcher } = compiled;
   return value => {
     if (!primary && !HAS_LATIN_LETTER.test(value)) return esc(value);
     const parts: string[] = [];
     let firstRawSeg = '';
     let start = 0;
     let linkedPrimary = false;
-    for (const match of value.matchAll(matches)) {
-      const key = terms.get(match[0].toLowerCase());
-      if (!key) continue;
+    scanTermMatches(value, matcher, (mStart, mEnd, lowTerm) => {
+      const key = terms.get(lowTerm);
+      if (!key) return;
       matched?.add(key);
       if (key === primary?.key) linkedPrimary = true;
-      const rawSeg = value.slice(start, match.index);
+      const rawSeg = value.slice(start, mStart);
       if (parts.length === 0) firstRawSeg = rawSeg;
-      parts.push(esc(rawSeg), inspectionLink(key, match[0]));
-      start = match.index! + match[0].length;
-    }
+      parts.push(esc(rawSeg), inspectionLink(key, value.slice(mStart, mEnd)));
+      start = mEnd;
+    });
     if (primary && !linkedPrimary) {
       matched?.add(primary.key);
       if (parts.length === 0) return inspectionLink(primary.key, value);
@@ -146,27 +244,8 @@ export function mechanicText(value: string, keys: readonly string[]): string {
 
 /** Descriptions can mention a stat without granting it (e.g. a shell that scales with Guard Strength).
  * Index unambiguous multi-word names once. Explicit payloads take precedence over incidental mentions. */
-let sheetNames: { pattern: RegExp; keys: Map<string, string>; byFirstWord: Map<string, string[]>; minLen: number } | undefined;
+let sheetNames: { matcher: CompiledTermMatcher; keys: Map<string, string>; minLen: number } | undefined;
 const proseSheetMatches = new Map<string, readonly string[]>();
-
-function hasCandidateSheetTerm(value: string, index: NonNullable<typeof sheetNames>): boolean {
-  const low = value.toLowerCase();
-  const len = low.length;
-  let i = 0;
-  while (i < len) {
-    while (i < len && !isAsciiWordCode(low.charCodeAt(i))) i++;
-    if (i >= len) break;
-    const start = i;
-    while (i < len && isAsciiWordCode(low.charCodeAt(i))) i++;
-    const candidates = index.byFirstWord.get(low.slice(start, i));
-    if (candidates) {
-      for (let j = 0; j < candidates.length; j++) {
-        if (low.includes(candidates[j], start)) return true;
-      }
-    }
-  }
-  return false;
-}
 
 export function mechanicProse(value: string, related: readonly string[], matched?: Set<string>): string {
   const proseKey = `${value}\0${related.length === 0 ? '' : related.length === 1 ? related[0] : related.join('\x01')}`;
@@ -188,21 +267,11 @@ export function mechanicProse(value: string, related: readonly string[], matched
       if (name?.includes(' ')) keys.set(name,keys.has(name) ? '' : key);
     }
     const names = [...keys].filter(([,key]) => key).map(([name]) => name);
-    const byFirstWord = new Map<string, string[]>();
     let minLen = Infinity;
     for (let i = 0; i < names.length; i++) {
-      const n = names[i];
-      if (n.length < minLen) minLen = n.length;
-      let wEnd = 0;
-      while (wEnd < n.length && isAsciiWordCode(n.charCodeAt(wEnd))) wEnd++;
-      const first = n.slice(0, wEnd);
-      if (first) {
-        let bucket = byFirstWord.get(first);
-        if (!bucket) byFirstWord.set(first, bucket = []);
-        bucket.push(n);
-      }
+      if (names[i].length < minLen) minLen = names[i].length;
     }
-    sheetNames = { keys, pattern: termPattern(names), byFirstWord, minLen: Number.isFinite(minLen) ? minLen : 0 };
+    sheetNames = { keys, matcher: compileTermMatcher(names), minLen: Number.isFinite(minLen) ? minLen : 0 };
   }
   const keys = new Set(related);
   if (value.length >= sheetNames.minLen && value.includes(' ')) {
@@ -212,19 +281,14 @@ export function mechanicProse(value: string, related: readonly string[], matched
         proseSheetMatches.delete(value);
         proseSheetMatches.set(value, extra);
       }
-    } else if (!isAsciiOrCommonPunct(value) || hasCandidateSheetTerm(value, sheetNames)) {
-      const found: string[] = [];
-      for (const word of value.matchAll(sheetNames.pattern)) {
-        const k = sheetNames.keys.get(word[0].toLowerCase());
-        if (k && !found.includes(k)) found.push(k);
-      }
-      extra = found.length ? found : EMPTY_MATCHED;
-      if (proseSheetMatches.size >= PROSE_CACHE_CAP) {
-        proseSheetMatches.delete(proseSheetMatches.keys().next().value!);
-      }
-      proseSheetMatches.set(value, extra);
     } else {
-      extra = EMPTY_MATCHED;
+      const found: string[] = [];
+      const sn = sheetNames;
+      scanTermMatches(value, sn.matcher, (_s, _e, lowTerm) => {
+        const k = sn.keys.get(lowTerm);
+        if (k && !found.includes(k)) found.push(k);
+      });
+      extra = found.length ? found : EMPTY_MATCHED;
       if (proseSheetMatches.size >= PROSE_CACHE_CAP) {
         proseSheetMatches.delete(proseSheetMatches.keys().next().value!);
       }

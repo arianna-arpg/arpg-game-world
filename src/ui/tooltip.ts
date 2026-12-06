@@ -75,6 +75,15 @@ let placeMovedCard: (() => void) | undefined;
 let invalidateTipCache: (() => void) | undefined;
 let movedCard: TooltipPosition | undefined;
 let lastTipLeft = NaN, lastTipTop = NaN;
+
+function setTipPosition(tip: HTMLElement, left: number, top: number): void {
+  const rx = Math.round(left);
+  const ry = Math.round(top);
+  if (rx === lastTipLeft && ry === lastTipTop) return;
+  lastTipLeft = rx;
+  lastTipTop = ry;
+  tip.style.transform = `translate3d(${rx}px, ${ry}px, 0) scale(var(--ui-scale, 1))`;
+}
 let lastTipHtml = '';
 let tipAutoScrollRaf = 0;
 let tipAutoScrollDist = 0;
@@ -441,8 +450,7 @@ function placeBesidePicker(tip: HTMLElement, row: DOMRect, picker: DOMRect): { w
   }
   const nextLeft = clamp(x, width - card.width);
   const nextTop = clamp(y, height - finalHeight);
-  if (nextLeft !== lastTipLeft) { lastTipLeft = nextLeft; tip.style.left = `${nextLeft}px`; }
-  if (nextTop !== lastTipTop) { lastTipTop = nextTop; tip.style.top = `${nextTop}px`; }
+  setTipPosition(tip, nextLeft, nextTop);
   return { width: card.width, height: finalHeight };
 }
 
@@ -523,8 +531,7 @@ export function bindTooltips(
       const edge = TIP_CFG.edge;
       const left = Math.round(Math.max(edge, Math.min(movedCard.x, innerWidth - edge - cachedTipW)));
       const top = Math.round(Math.max(edge, Math.min(movedCard.y, innerHeight - edge - cachedTipH)));
-      if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = left + 'px'; }
-      if (top !== lastTipTop) { lastTipTop = top; tip.style.top = top + 'px'; }
+      setTipPosition(tip, left, top);
       finishPlaceAutoScroll(dist);
       return;
     }
@@ -572,8 +579,7 @@ export function bindTooltips(
         left = Math.max(edge, Math.min(row.left - cachedTipW, maxLeft));
         top = Math.max(edge, Math.min(row.top, maxTop));
       }
-      if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = left + 'px'; }
-      if (top !== lastTipTop) { lastTipTop = top; tip.style.top = top + 'px'; }
+      setTipPosition(tip, left, top);
       finishPlaceAutoScroll(dist);
       return;
     }
@@ -590,8 +596,7 @@ export function bindTooltips(
     if (x + cachedTipW > vw) x = e.clientX - cachedTipW - pad;
     if (y + cachedTipH > vh) y = vh - cachedTipH - 6;
     const left = Math.max(4, x), top = Math.max(4, y);
-    if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = `${left}px`; }
-    if (top !== lastTipTop) { lastTipTop = top; tip.style.top = `${top}px`; }
+    setTipPosition(tip, left, top);
     finishPlaceAutoScroll(dist);
   };
 

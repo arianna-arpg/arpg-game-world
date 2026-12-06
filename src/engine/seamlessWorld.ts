@@ -2134,16 +2134,19 @@ export class SeamlessCoordinator {
       if (seatActors.has(a)) return true;
       if (a.owner && seatActors.has(a.owner)) {
         if (a.construct && !a.construct.follows && (a.homeRegionId === zoneId || this.regionIdAt(a.pos.x, a.pos.y) === zoneId)) {
+          this.world.stripActorAuras(a);
           a.dead = true;
           return false;
         }
         return true;
       }
       if (a.sourceSkillId?.startsWith('curio_caravan_ally:') && a.homeRegionId === zoneId) {
+        this.world.stripActorAuras(a);
         a.dead = true;
         return false;
       }
       if (unmountedCritterIds.has(a.id)) {
+        this.world.stripActorAuras(a);
         a.dead = true;
         return false;
       }
@@ -2153,6 +2156,7 @@ export class SeamlessCoordinator {
           return true;
         }
         if (a.homeRegionId === zoneId) {
+          this.world.stripActorAuras(a);
           a.dead = true;
           return false;
         }
@@ -2163,12 +2167,14 @@ export class SeamlessCoordinator {
           return true;
         }
         if (a.homeRegionId === zoneId) {
+          this.world.stripActorAuras(a);
           a.dead = true;
           return false;
         }
       }
       if (a.homeRegionId !== zoneId) return true;
       if (keptChasers.has(a)) return true;
+      this.world.stripActorAuras(a);
       a.dead = true;
       return false;
     });

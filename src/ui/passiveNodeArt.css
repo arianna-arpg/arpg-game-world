@@ -8,7 +8,7 @@
 #tree-svg .passive-node-visual > .tree-node.search-hit + .passive-node-art .passive-node-rim { stroke:#fff7e8; stroke-width:2.2; }
 
 /* Dedicated 5-element hover overlay layer: identical eased brightness lift &
-   ivory rim without invalidating #tree-svg's static PaintChunk. */
+   ivory rim isolated from #tree-svg's 55,000+ static elements. */
 #tree-hover-svg .tree-hover-route-face {
   filter:brightness(var(--passive-hover-brightness,1.22));
   transition:filter var(--passive-hover-duration,180ms) ease-out;
@@ -16,10 +16,6 @@
 #tree-hover-svg .passive-node-rim {
   stroke:#fff7e8;
   stroke-width:2.2;
-  transition:stroke var(--passive-hover-duration,180ms) ease-out,stroke-width var(--passive-hover-duration,180ms) ease-out;
-}
-@starting-style {
-  #tree-hover-svg .tree-hover-route-face { filter:brightness(1); }
 }
 @media (prefers-reduced-motion:reduce) {
   #tree-hover-svg .tree-hover-route-face, #tree-hover-svg .passive-node-rim { transition:none; }

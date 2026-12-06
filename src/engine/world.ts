@@ -3284,6 +3284,39 @@ export class World {
     }
     return rows;
   }
+
+  stripActorAuras(a: Actor): void {
+    if (!a.activeAuras.size) return;
+    for (const id of [...a.activeAuras.keys()]) {
+      this.deactivateAura(a, id, true);
+    }
+  }
+
+  private clearAllMechanicFields(): void {
+    for (const sl of this.avalancheSlides) {
+      for (const g of sl.golems) g.inAvalancheSlide = false;
+    }
+    for (const kind of MECHANIC_FIELD_KINDS) {
+      this[kind].length = 0;
+    }
+    for (const pb of this.pendingBlinks) {
+      if (pb.visual) pb.visual.life = 0;
+    }
+    this.pendingBlinks.length = 0;
+    if (this.conjured) this.conjured.puffs.length = 0;
+  }
+
+  private clipHostileOutsideSanctuary(team: Team, from: Vec2, to: Vec2): Vec2 {
+    if (!this.seamlessSurfaceActive || team !== 'enemy') return to;
+    if (this.seamlessIsSanctuaryAt(from.x, from.y) || !this.seamlessIsSanctuaryAt(to.x, to.y)) return to;
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 7; k++) {
+      const mid = (lo + hi) * 0.5;
+      if (this.seamlessIsSanctuaryAt(from.x + (to.x - from.x) * mid, from.y + (to.y - from.y) * mid)) hi = mid;
+      else lo = mid;
+    }
+    return vec(from.x + (to.x - from.x) * lo, from.y + (to.y - from.y) * lo);
+  }
   /** WICKER DECOYS (evadeDecoyBurst): taunting straw lures awaiting blade detonation. */
   private wickerDecoys: { pos: Vec2; caster: Actor; dmg: number; remain: number; radius: number; tier: number }[] = [];
   /** SQUALL CLOUDS (tempestMendPulse): drifting 4s storm clouds that zap foes & mend allies. */
@@ -6828,8 +6861,15 @@ export class World {
   clearWorldEntitiesForSeamlessTransition(): void {
     this.clearSeamlessRegionAltarEffects(() => true);
     const seatActors = new Set<Actor>(this.seats.map(s => s.actor));
-    this.actors = this.actors.filter(a =>
-      seatActors.has(a) || (!!a.owner && seatActors.has(a.owner) && !a.dead && !a.construct));
+    this.actors = this.actors.filter(a => {
+      const keep = seatActors.has(a) || (!!a.owner && seatActors.has(a.owner) && !a.dead && !a.construct);
+      if (!keep) this.stripActorAuras(a);
+      return keep;
+    });
+    this.clearAllMechanicFields();
+    this.ultFlashAt.clear();
+    this.throngLastKill.clear();
+    this.liteOrders.clear();
     this.seamlessAwakeActors.length = 0;
     this.seamlessHasSegmented = false;
     this.seamlessHasActiveMagicPack = false;
@@ -7050,9 +7090,11 @@ export class World {
     const seatActors = new Set<Actor>(this.seats.map(s => s.actor));
     for (const a of this.actors) {
       if (!a.dead && a.construct && !a.construct.follows && a.owner && seatActors.has(a.owner)) {
+        this.stripActorAuras(a);
         a.dead = true;
       }
     }
+    this.clearAllMechanicFields();
     this.magicPackEffects = [];
     this.eliteEffects = [];
     this.frameBankCues.length = 0;
@@ -7662,6 +7704,36 @@ export class World {
       const rep = this.temporalReplays[i];
       if (this.seamless.regionIdAt(rep.pos.x, rep.pos.y) === zoneId) {
         this.temporalReplays.splice(i, 1);
+      }
+    }
+    for (let i = this.gestaltBeams.length - 1; i >= 0; i--) {
+      const gb = this.gestaltBeams[i];
+      if (this.seamless.regionIdAt(gb.a.x, gb.a.y) === zoneId && this.seamless.regionIdAt(gb.b.x, gb.b.y) === zoneId) {
+        this.gestaltBeams.splice(i, 1);
+      }
+    }
+    for (const kind of MECHANIC_FIELD_KINDS) {
+      const arr = this[kind];
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const item = arr[i];
+        if (this.seamless.regionIdAt(item.pos.x, item.pos.y) === zoneId) {
+          if (kind === 'avalancheSlides') {
+            for (const g of (item as World['avalancheSlides'][number]).golems) g.inAvalancheSlide = false;
+          }
+          arr.splice(i, 1);
+        }
+      }
+    }
+    for (let i = this.orbs.length - 1; i >= 0; i--) {
+      if (this.seamless.regionIdAt(this.orbs[i].pos.x, this.orbs[i].pos.y) === zoneId) this.orbs.splice(i, 1);
+    }
+    for (let i = this.corpses.length - 1; i >= 0; i--) {
+      if (this.seamless.regionIdAt(this.corpses[i].pos.x, this.corpses[i].pos.y) === zoneId) this.corpses.splice(i, 1);
+    }
+    if (this.tethers.length > 0) {
+      for (let i = this.tethers.length - 1; i >= 0; i--) {
+        const t = this.tethers[i];
+        if ((t.a && t.a.dead) || (t.b && t.b.dead)) this.tethers.splice(i, 1);
       }
     }
   }
@@ -8507,6 +8579,7 @@ export class World {
         const hadDiscreteZone = !this.seamless.active
           && (this.inCave || !!this.caveMap[this.zone?.id] || this.visited.size > 0);
         if (hadDiscreteZone) {
+          this.clearAllMechanicFields();
           this.magicPackEffects = [];
           this.eliteEffects = [];
           for (const a of this.actors) {
@@ -8928,8 +9001,11 @@ export class World {
     // deferred — this milestone teleports the whole party on the local hero.)
     const p = this.player;
     const seatActors = new Set<Actor>(this.seats.map(s => s.actor));
-    this.actors = this.actors.filter(a =>
-      seatActors.has(a) || (!!a.owner && seatActors.has(a.owner) && !a.dead && !a.construct));
+    this.actors = this.actors.filter(a => {
+      const keep = seatActors.has(a) || (!!a.owner && seatActors.has(a.owner) && !a.dead && !a.construct);
+      if (!keep && !staging) this.stripActorAuras(a);
+      return keep;
+    });
     p.dash = null;
     p.casting = null;
     // Mark runes don't span discrete zones (preserve live runes during background slice staging).
@@ -14994,7 +15070,7 @@ export class World {
       const view = story >= 1 ? this.tierViews?.[story] : null;
       a.pos = view
         ? (view.isWalkable(to.x, to.y) ? vec(to.x, to.y) : view.snapToWalkable(to))
-        : (clamp ? this.clampPos(to, a.radius) : to);
+        : (clamp ? this.clampPos(to, a.radius, undefined, story >= 1 ? { tier: story } : undefined) : to);
       // THE TRAIL breaks on any party landing (zone arrival, teleport,
       // corpse-run): scent follows walked ground only — you didn't walk
       // here, so nothing leads here (engine/watch.ts).
@@ -15013,7 +15089,7 @@ export class World {
     for (const a of this.actors) {
       if (a === p) continue;
       const rides = seatActors.has(a)
-        || (!!a.owner && seatActors.has(a.owner) && !a.dead && !a.construct);
+        || (!!a.owner && seatActors.has(a.owner) && !a.dead && (!a.construct || !!a.construct.follows));
       if (!rides) continue;
       a.vel.x = 0; a.vel.y = 0;
       const seatRider = [...seatActors].find(sr => sr.mountId === a.id);
@@ -18631,8 +18707,26 @@ export class World {
    *  preserves the toll COMMITMENT: an accidental rouse + retreat re-dormants the gang
    *  (the parley re-opens), but the moment you KILL or keep one roused you've committed
    *  to the slaughter — you can't kite-reset the keeper and pay past dead/roused guards. */
-  private holdfastKeeper(): Actor | null {
-    const site = this.holdfastSite;
+  private resolveActiveHoldfastSite(nearPos?: Vec2): World['holdfastSite'] {
+    if (this.holdfastSite) return this.holdfastSite;
+    if (this.seamlessSurfaceActive && this.seamless) {
+      let best: World['holdfastSite'] = null;
+      let bestD = Infinity;
+      for (const rt of this.seamless.mounted.values()) {
+        const cand = rt.holdfastSite as World['holdfastSite'];
+        if (!cand) continue;
+        if (!nearPos) return cand;
+        const k = this.actorById(cand.keeperId);
+        const d = k ? dist(nearPos, k.pos) : Infinity;
+        if (d < bestD) { bestD = d; best = cand; }
+      }
+      return best;
+    }
+    return null;
+  }
+
+  private holdfastKeeper(nearPos?: Vec2): Actor | null {
+    const site = this.resolveActiveHoldfastSite(nearPos ?? this.player?.pos);
     const hf = this.sim.holdfastField;
     if (!site || !hf || !hf.isLocked(site.zoneId, site.lockId)) return null;
     const k = this.actorById(site.keeperId);
@@ -18647,7 +18741,7 @@ export class World {
 
   /** The live holdfast's guardian spec (rouse knobs), or null. */
   private holdfastGuardian(): GuardianSpec | null {
-    const site = this.holdfastSite;
+    const site = this.resolveActiveHoldfastSite(this.player?.pos);
     return site ? (this.sim.holdfastField?.def(site.defId)?.guardian ?? null) : null;
   }
 
@@ -18665,16 +18759,17 @@ export class World {
    *  Host-authoritative (a client routes via the payToll intent). `index`
    *  is legacy wire shape. */
   payHoldfastToll(_index: number, seat: Seat = this.localSeat): boolean {
-    const site = this.holdfastSite;
+    const site = this.resolveActiveHoldfastSite(seat.actor.pos);
     const hf = this.sim.holdfastField;
     if (!site || !hf || !hf.isLocked(site.zoneId, site.lockId)) return false;
     // The parley needs the WHOLE band calm (alive + neutral) — once you've drawn blood
     // or left one roused, the toll is off and only the slaughter remains (see holdfastKeeper).
-    const keeper = this.holdfastKeeper();
+    const keeper = this.holdfastKeeper(seat.actor.pos);
     if (!keeper) return false;
     if (dist(seat.actor.pos, keeper.pos) > transitRadius('holdfast', 78) + 50) return false;
     const gdef = hf.def(site.defId);
     if (!gdef) return false;
+    const siteLevel = this.zoneMap[site.zoneId]?.level ?? this.zone.level;
     const u = gdef.unlock;
     if (u.kind === 'pay-currency' && u.currency === 'mortal') {
       // THE MORTAL EXCHANGE: the toll drains the PAYING seat's carried
@@ -18682,8 +18777,8 @@ export class World {
       // is the carry, not the host's account. A TINTED gate (UnlockSpec.tint)
       // accepts ONE essence and no other, counted in that tint's own units;
       // the plain gate takes mixed wallet value at the strict rates.
-      const cost = holdfastTollCost(gdef, this.zone.level);
-      const ask = holdfastTollLabel(gdef, this.zone.level);
+      const cost = holdfastTollCost(gdef, siteLevel);
+      const ask = holdfastTollLabel(gdef, siteLevel);
       if (u.tint) {
         if ((seat.meta.essences[u.tint] ?? 0) < cost) {
           this.text(seat.actor.pos,
@@ -18702,7 +18797,7 @@ export class World {
         if (!this.spendMortalValue(seat, cost, 'holdfast:toll')) return false;
       }
       this.text(keeper.pos, `the wardens take ${ask}`, gdef.marker?.color ?? '#c8a04a', 14);
-      this.openHoldfastExit('the toll is paid — the gate opens!');
+      this.openHoldfastExit('the toll is paid — the gate opens!', site);
       return true;
     }
     if (u.kind === 'pay-gem') {
@@ -18718,7 +18813,7 @@ export class World {
       this.markMetaDirty(seat);
       if (seat === this.localSeat && !this.clientActionHook) saveCharacter(this);
       this.text(keeper.pos, `the wardens take your ${gem?.def.name ?? pick.name}`, gem?.def.color ?? '#c8a04a', 14);
-      this.openHoldfastExit('the toll is paid — the gate opens!');
+      this.openHoldfastExit('the toll is paid — the gate opens!', site);
       return true;
     }
     return false; // unimplemented unlock kinds never pay (pickDef keeps them from rolling)
@@ -18727,17 +18822,26 @@ export class World {
   /** Open the holdfast gate: unlock the overlay, splice the sealed BAR out of
    *  the mouth (the façade + road are terrain and remain — a paid toll leaves
    *  a kept waypost), and flash + toast the open path. */
-  private openHoldfastExit(_msg: string): void {
-    const site = this.holdfastSite;
+  private openHoldfastExit(_msg: string, explicitSite?: World['holdfastSite']): void {
+    const site = explicitSite ?? this.resolveActiveHoldfastSite(this.player?.pos);
     const hf = this.sim.holdfastField;
     if (!site || !hf) return;
     hf.unlock(site.zoneId);
     bumpLedger(this.ledger, 'holdfasts_opened');
-    if (site.gateDoodads.length) this.doodads = this.doodads.filter(d => !site.gateDoodads.includes(d));
-    const portal = this.exits.find(e => this.zone.exits[e.defIndex]?.lock === site.lockId);
+    if (site.gateDoodads.length) {
+      for (const gd of site.gateDoodads) gd.gone = true;
+      this.doodads = this.doodads.filter(d => !site.gateDoodads.includes(d));
+      this.markDoodadsChanged(site.gateDoodads);
+    }
+    const siteDef = this.zoneMap[site.zoneId] ?? this.zone;
+    const portal = this.exits.find(e => siteDef.exits[e.defIndex]?.lock === site.lockId);
     const at = portal ? portal.pos : this.player.pos;
     this.flashes.push({ fx: worldMoment('passageOpened'), pos: vec(at.x, at.y), radius: 90, color: '#9ad0e0', life: 0.8, maxLife: 0.8 });
-    this.holdfastSite = null;
+    if (this.holdfastSite === site) this.holdfastSite = null;
+    if (this.seamlessSurfaceActive && this.seamless) {
+      const rt = this.seamless.runtimeOf(site.zoneId);
+      if (rt && rt.holdfastSite === site) rt.holdfastSite = null;
+    }
   }
 
   /** Dwell-to-pay progress on the toll keeper (renderer ring), or null. Only the ACTIVE
@@ -20448,6 +20552,7 @@ export class World {
     doors: Doodad[];
     doorById: Map<string, Doodad>;
     sulphurPools: Doodad[];
+    bountyBoards: Doodad[];
   } | null = null;
 
   private doodadSubsets(): NonNullable<World['doodadSubMemo']> {
@@ -20457,6 +20562,7 @@ export class World {
       const doors: Doodad[] = [];
       const doorById = new Map<string, Doodad>();
       const sulphurPools: Doodad[] = [];
+      const bountyBoards: Doodad[] = [];
       for (let i = 0; i < this.doodads.length; i++) {
         const d = this.doodads[i];
         if (d.effect) effects.push(d);
@@ -20465,6 +20571,7 @@ export class World {
           doorById.set(d.door.id, d);
         }
         if (d.kind === 'sulphur_pool') sulphurPools.push(d);
+        if (d.kind === 'bounty_board') bountyBoards.push(d);
       }
       m = this.doodadSubMemo = {
         arr: this.doodads,
@@ -20474,6 +20581,7 @@ export class World {
         doors,
         doorById,
         sulphurPools,
+        bountyBoards,
       };
     }
     return m;
@@ -28611,7 +28719,8 @@ export class World {
       if (a) out.push({ id: BOUNTY_BOARD_CFG.boardId, pos: a.pos, tier: a.tier });
     }
     if ((this.zone.holdAnchor || this.zone.complex?.bountyPassageBoard) && this.bountyBoardRoster().some(b => b.id === this.zone.id)) {
-      const d = this.doodads.find(x => x.kind === 'bounty_board' && !x.gone && !x.felled
+      const boards = this.doodadSubsets().bountyBoards;
+      const d = boards.find(x => !x.gone && !x.felled
         && (!this.seamlessSurfaceActive || !x.regionId || x.regionId === this.zone.id));
       if (d) out.push({ id: this.zone.id, pos: vec(d.pos.x, d.pos.y), tier: d.tier ?? 0 });
     }
@@ -35875,6 +35984,8 @@ export class World {
     if (b.possession?.guiseFaction && !b.possession.guiseBroken
       && a.team === 'enemy' && a.faction === b.possession.guiseFaction) return false;
     if (b.clingTo?.id === a.id && clingBurrowed(b)) return false;
+    if (this.seamlessSurfaceActive && a.team === 'enemy' && a.defId !== 'training_dummy'
+      && this.seamlessIsSanctuaryAt(b.pos.x, b.pos.y)) return false;
     if (a === b) return false;
     return true;
   }
@@ -37706,7 +37817,10 @@ export class World {
     while (lord.owner) lord = lord.owner;
     if (lord.kind !== 'player') return;
     if (target.team === lord.team || target.passive || target.untargetable) return;
-    if (lethal) this.throngLastKill.set(lord.id, vec(target.pos.x, target.pos.y));
+    if (lethal) {
+      if (this.throngLastKill.size >= 256) this.throngLastKill.clear();
+      this.throngLastKill.set(lord.id, vec(target.pos.x, target.pos.y));
+    }
     for (const { inst, spec } of throngSpecsOn(lord.skills)) {
       const st = inst.state ??= {};
       const evo = throngEvolution(inst);
@@ -41023,6 +41137,7 @@ export class World {
     // the banner eagerly; shipped builds keep the rare-movie law).
     if (now - (this.ultFlashAt.get(caster.id) ?? -Infinity) < ultThrottleSec()) return;
     if (now - this.ultFlashLastAt < ultGlobalGapSec()) return;
+    if (this.ultFlashAt.size >= 256) this.ultFlashAt.clear();
     this.ultFlashAt.set(caster.id, now);
     this.ultFlashLastAt = now;
     const side: 'ally' | 'enemy' = caster.team === 'player' ? 'ally' : 'enemy';
@@ -48338,7 +48453,7 @@ export class World {
       }
     }
 
-    const c = new Actor(sourceInst.def.name, caster.team, vec(0, 0));
+    const c = new Actor(sourceInst.def.name, caster.team, vec(caster.pos.x, caster.pos.y));
     c.owner = caster;
     c.sourceSkillId = sourceInst.def.id;
     c.summonInst = sourceInst;
@@ -48500,7 +48615,7 @@ export class World {
     const reach = Math.min(dd, placeRange);
     c.pos = this.clampPos(at ? vec(at.x, at.y) : vec(
       caster.pos.x + Math.cos(ang) * reach,
-      caster.pos.y + Math.sin(ang) * reach), c.radius, undefined, { mover: c });
+      caster.pos.y + Math.sin(ang) * reach), c.radius, undefined, { mover: c, tier });
     c.facing = ang;
     // CLEARWAY: the rising object SHOVES overlapping actors out of its
     // footprint — a wall arriving under a goblin relocates the goblin.
@@ -52403,6 +52518,7 @@ export class World {
   private isBurstTarget(e: Actor, sourceTeam: Team, sourceTier = 0): boolean {
     // `sourceTier`: the blast's own story (the sovereignty gate) — a burst
     // on the deck scorches no valley body beneath it.
+    if (this.seamlessSurfaceActive && sourceTeam === 'enemy' && this.seamlessIsSanctuaryAt(e.pos.x, e.pos.y)) return false;
     return !e.dead && !e.downed && e.team !== sourceTeam && e.tier === sourceTier && !e.untargetable && !e.invulnerable;
   }
 
@@ -68553,7 +68669,8 @@ export class World {
   private bootEscapeChase(): void {
     if (this.zone.objective.kind !== 'escape' || !this.creep) return;
     const p = this.player;
-    const bearing = Math.atan2(this.arena.h / 2 - p.pos.y, this.arena.w / 2 - p.pos.x);
+    const box = this.activeRegionBox();
+    const bearing = Math.atan2(box.cy - p.pos.y, box.cx - p.pos.x);
     const back = CREEP_CFG.front.heelsBack;
     this.creep.fieldHeels(p.pos.x - Math.cos(bearing) * back, p.pos.y - Math.sin(bearing) * back, bearing);
   }
@@ -68967,7 +69084,14 @@ export class World {
         continue;
       }
       const t = tw.spec.trigger;
-      for (const a of this.actors) {
+      if (t.kind === 'lever') continue;
+      const anchor = trapAnchor(t);
+      const boundR = t.kind === 'plate'
+        ? (t.r ?? TRAPWORK_CFG.plateRadius) + 64
+        : (t.a && t.b ? Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y) * 0.5 + 80 : 120);
+      const near = this.actorsNear(anchor.x, anchor.y, boundR, this.projAuxScratch);
+      for (let ai = 0; ai < near.length; ai++) {
+        const a = near[ai];
         if (a.dead || a.downed || a.untargetable || a.invulnerable || a.passive) continue;
         if ((t.sparesDormant ?? true) && isDormant(a)) continue;
         if ((t.sparesAirborne ?? true) && (a.flying || a.leap)) continue;
@@ -69305,7 +69429,14 @@ export class World {
       const rule = doodadRuleOf(c.d.kind);
       if (!rule.contact) continue;
       const shape = hitSurfaceOf(c.d, 'move');
-      this.sweepHazardSurface(c.d.pos.x, c.d.pos.y, shape, c.d.rot ?? 0, rule.contact, c.gate, c.d.contactSource, this.actors, c.d.tier ?? 0);
+      const boundR = shape.kind === 'circle'
+        ? shape.r + 64
+        : shape.kind === 'rect'
+          ? Math.hypot(shape.hw, shape.hh) + 64
+          : c.d.radius * 2 + 80;
+      const near = this.actorsNear(c.d.pos.x, c.d.pos.y, boundR, this.projAuxScratch);
+      if (!near.length) continue;
+      this.sweepHazardSurface(c.d.pos.x, c.d.pos.y, shape, c.d.rot ?? 0, rule.contact, c.gate, c.d.contactSource, near, c.d.tier ?? 0);
     }
   }
 
@@ -73620,6 +73751,10 @@ export class World {
       this.projDomesScratch.length = 0;
       this.projBellsScratch.length = 0;
       this.projRefractConstructsScratch.length = 0;
+      this.projOpticsScratch.length = 0;
+      this.projTerrellasScratch.length = 0;
+      this.projCultivarsScratch.length = 0;
+      this.projLeydenActorsScratch.length = 0;
       this.projScannedActorsRef = actors;
     } else {
       if (actors.length === this.projScannedActorsLen) return;
@@ -73634,6 +73769,12 @@ export class World {
         if (c.kind === 'dome' || c.domeRadius !== undefined) this.projDomesScratch.push(ak);
         if (c.castOnStruck) this.projBellsScratch.push(ak);
         if (ak.owner) this.projRefractConstructsScratch.push(ak);
+        if (ak.summonInst && instanceOptic(ak.summonInst)) this.projOpticsScratch.push(ak);
+        if (c.terrellaPole) this.projTerrellasScratch.push(ak);
+        if (c.cultivarStage !== undefined) this.projCultivarsScratch.push(ak);
+        if (c.leydenCatchRadius !== undefined && c.leydenCatchRadius > 0) this.projLeydenActorsScratch.push(ak);
+      } else if (ak.leydenWardCatchRadius > 0 || ak.casting?.mode === 'guard') {
+        this.projLeydenActorsScratch.push(ak);
       }
     }
     this.projScannedActorsLen = actors.length;
@@ -76166,8 +76307,7 @@ export class World {
     // Bump the rev EXPLICITLY: a pop followed by a same-frame push can net the
     // SAME list length, and the spatial/veil indices key on (identity, length,
     // rev) — length alone would leave them stale for that window.
-    this.markDoodadsChanged();
-    // THE OCCURRENCE FABRIC's disturb stimulus: a breaking body is a noise
+    this.markDoodadsChanged(d);
     // in the ground — armed 'disturb' triggers hear it next sweep
     // (occurrences.ts; the ring drains there). Gated so quiet zones pay nothing.
     if (this.occs.length) this.occDisturbs.push(vec(d.pos.x, d.pos.y));
@@ -76220,7 +76360,7 @@ export class World {
         ...(d.curioNetId ? { curioNetId: `${d.curioNetId}_rem` } : {}),
       };
       this.doodads.push(remainsDoodad);
-      this.markDoodadsChanged();
+      this.markDoodadsChanged(remainsDoodad);
     }
     if (br.carve && isCellWalkField(this.walk)) {
       // A wall face beside it? Carve INTO it — that's where the passage goes.
@@ -76340,7 +76480,7 @@ export class World {
     if (di >= 0) this.doodads.splice(di, 1);
     const ei = this.evaporating.indexOf(d);
     if (ei >= 0) this.evaporating.splice(ei, 1);
-    this.markDoodadsChanged();
+    this.markDoodadsChanged(d);
     const lvl = Math.max(1, this.regionDefAt(d.pos, d.regionId).level);
     const burnDps = baselineStatusDps('burn', lvl);
     for (const foe of this.actors) {
@@ -76366,8 +76506,9 @@ export class World {
       : this.zone.id;
     const ownerDef = this.zoneMap[ownerId] ?? this.zone;
     const lvl = Math.max(1, ownerDef.level);
+    const revisitedRegion = this.seamlessSurfaceActive ? !!this.seamless?.runtimeOf(ownerId)?.hadMemory : false;
 
-    if (br.loot && !this.spoilsSealed(ownerDef)) {
+    if (br.loot && !revisitedRegion && !this.spoilsSealed(ownerDef)) {
       const { potency } = this.contentLootProfile(undefined, d.pos);
       const prevStory = this.spoilStory;
       this.spoilStory = dTier;
@@ -76413,7 +76554,7 @@ export class World {
         };
         this.doodads.push(slick);
         this.evaporating.push(slick);
-        this.markDoodadsChanged();
+        this.markDoodadsChanged(slick);
         for (const foe of this.actors) {
           if (foe.dead || foe.passive || foe.team !== 'enemy' || !sameStory(foe, d)) continue;
           if (dist(foe.pos, d.pos) > 56 + foe.radius) continue;
@@ -76464,7 +76605,7 @@ export class World {
       };
       this.doodads.push(patch);
       this.evaporating.push(patch);
-      this.markDoodadsChanged();
+      this.markDoodadsChanged(patch);
     } else if (br.splash === 'sap') {
       for (const foe of this.actors) {
         if (foe.dead || foe.passive || foe.team !== 'enemy' || !sameStory(foe, d)) continue;
@@ -76506,7 +76647,7 @@ export class World {
       this.shedOrb('life', d.pos, { scatter: 12, tier: d.tier });
     }
 
-    if (br.squishBurst) {
+    if (br.squishBurst && !revisitedRegion) {
       const [lo, hi] = br.squishBurst.count;
       const n = lo + Math.floor(rand(0, hi - lo + 1));
       for (let i = 0; i < n; i++) {
@@ -76543,7 +76684,7 @@ export class World {
         ^ rSeed) >>> 0;
       if ((sHash % 1000) / 1000 < br.surpriseChance) {
         if (((sHash >>> 10) % 100) < 65) {
-          if (!this.spoilsSealed(ownerDef)) {
+          if (!revisitedRegion && !this.spoilsSealed(ownerDef)) {
             const prev = this.spoilStory;
             this.spoilStory = dTier;
             try {
@@ -76578,7 +76719,7 @@ export class World {
             ...(this.seamlessSurfaceActive ? { regionId: ownerId, regionTheme: ownerDef.theme } : {}),
           };
           this.doodads.push(snare);
-          this.markDoodadsChanged();
+          this.markDoodadsChanged(snare);
         }
       }
     }
@@ -78652,6 +78793,12 @@ export class World {
   private projDomesScratch: Actor[] = [];
   private projBellsScratch: Actor[] = [];
   private projRefractConstructsScratch: Actor[] = [];
+  private projOpticsScratch: Actor[] = [];
+  private projTerrellasScratch: Actor[] = [];
+  private projCultivarsScratch: Actor[] = [];
+  private projLeydenActorsScratch: Actor[] = [];
+  private hadWritMarks = false;
+  private caparisonSaddleMemo = new WeakMap<Actor, string>();
   private projScannedActorsRef: Actor[] | null = null;
   private projScannedActorsLen = 0;
   private projBlastScratch: Actor[] = [];
@@ -81452,6 +81599,7 @@ export class World {
   }
 
   private syncWritMarks(): void {
+    if (!this.hadWritMarks && this.unboundWrits.length === 0) return;
     for (const a of this.actors) {
       if (a.writCount !== 0 || a.writRemain !== 0 || a.writStages !== 0 || a.writColor !== '') {
         a.writCount = 0;
@@ -81460,6 +81608,7 @@ export class World {
         a.writColor = '';
       }
     }
+    let anyMarked = false;
     for (const b of this.unboundWrits) {
       if (b.host && !b.host.dead && b.boundRemain > 0) {
         b.host.writCount++;
@@ -81468,8 +81617,10 @@ export class World {
           b.host.writRemain = b.boundRemain;
           b.host.writColor = b.color;
         }
+        anyMarked = true;
       }
     }
+    this.hadWritMarks = anyMarked;
   }
 
   private spawnWrit(
@@ -81512,15 +81663,16 @@ export class World {
     const bindRadius = (spec.bindRadius ?? WRIT_CFG.bindRadius) * aoeScale * rangeMult;
     const passRadius = (spec.passRadius ?? WRIT_CFG.passRadius) * aoeScale * rangeMult;
 
+    const safeAt = this.clipHostileOutsideSanctuary(writOwner.team, caster.pos, at);
     this.flashes.push({
       fx: mechanicBurst('writPulse'), recoveryCueTier: tier,
-      pos: vec(at.x, at.y), radius: 30, color, life: 0.22, maxLife: 0.22, shape, facing,
+      pos: vec(safeAt.x, safeAt.y), radius: 30, color, life: 0.22, maxLife: 0.22, shape, facing,
     });
 
-    const initialHost = this.findEligibleWritHost(writOwner, at, bindRadius, tier, maxPerTarget, null, shape, facing);
-    const pos = initialHost ? vec(initialHost.pos.x, initialHost.pos.y) : vec(at.x, at.y);
-    if (initialHost && dist(at, initialHost.pos) > 14) {
-      this.flashes.push(mechanicLink('writPass', { id: writOwner.id, pos: at }, initialHost, color));
+    const initialHost = this.findEligibleWritHost(writOwner, safeAt, bindRadius, tier, maxPerTarget, null, shape, facing);
+    const pos = initialHost ? vec(initialHost.pos.x, initialHost.pos.y) : vec(safeAt.x, safeAt.y);
+    if (initialHost && dist(safeAt, initialHost.pos) > 14) {
+      this.flashes.push(mechanicLink('writPass', { id: writOwner.id, pos: safeAt }, initialHost, color));
     }
 
     const interval = writTollInterval(
@@ -82030,7 +82182,7 @@ export class World {
     const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
       ? this.clipShot(originPos, wantDest, tier)
       : wantDest;
-    const dest = this.clampPos(clippedDest, 13, undefined, { tier });
+    const dest = this.clampPos(clippedDest, 13, undefined, { tier, mover: caster });
 
     const rateStat = Math.max(0.25, caster.sheet.get('constructCastRate', tags, extra));
     if (rateStat > 1) noteSupportStat(caster, inst, 'constructCastRate', this.time, tags);
@@ -82339,6 +82491,9 @@ export class World {
 
   private refractProjectileOnOptics(p: World['projectiles'][number]): void {
     if (p.caster.dead) return;
+    this.syncProjActorScratches(false);
+    const optics = this.projOpticsScratch;
+    if (optics.length === 0) return;
     const rootOwner = p.caster.owner ?? p.caster;
     if (rootOwner.dead) return;
     const pTier = p.tier ?? 0;
@@ -82346,7 +82501,8 @@ export class World {
     const pExtra = instanceMods(p.inst);
     const pBounceBonus = Math.round(p.caster.sheet.get('opticBounceCount', pTags, pExtra));
 
-    for (const c of this.actors) {
+    for (let oi = 0; oi < optics.length; oi++) {
+      const c = optics[oi];
       if (c === p.caster || c.dead || !c.construct || (c.owner ?? c) !== rootOwner || c.tier !== pTier) continue;
       if (p.opticVisits?.has(c.id) || !c.summonInst) continue;
       const spec = instanceOptic(c.summonInst);
@@ -82814,7 +82970,7 @@ export class World {
     const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
       ? this.clipShot(caster.pos, wantDest, tier)
       : wantDest;
-    const dest = this.clampPos(clippedDest, 13, undefined, { tier });
+    const dest = this.clampPos(clippedDest, 13, undefined, { tier, mover: caster });
 
     const isBreakable = !!socketSpec(inst, 'breakableGraft') || !!d.breakable;
     const isTaunt = !!d.taunt || caster.sheet.get('constructTaunt', tags, extra) > 0;
@@ -82960,17 +83116,18 @@ export class World {
     if (st.armatureGlide) {
       this.stepArmatureGlide(owner, armature, inst, spec, dt, aoeScale, armature.tier, color);
     } else {
-      // Leash Law: if owner walks beyond Catenary Span, snap-glide back to orbit shoulder
+      // Leash Law: if owner changed story or walked beyond Catenary Span, snap-glide back to orbit shoulder
       const rangeStat = Math.max(0.25, owner.sheet.get('armatureRange', tags, extra));
       const leashCap = armatureLeashSpan(spec, rangeStat);
-      if (dist(owner.pos, armature.pos) > leashCap) {
+      if (armature.tier !== owner.tier || dist(owner.pos, armature.pos) > leashCap) {
+        armature.tier = owner.tier;
         const siblings = this.activeArmaturesOf(owner, armature.tier);
         const idx = Math.max(0, siblings.indexOf(armature));
         const slotAng = owner.facing + Math.PI * 0.72 + idx * 0.85;
         const shoulder = this.clampPos(vec(
           owner.pos.x + Math.cos(slotAng) * ARMATURE_CFG.snapShoulderRadius,
           owner.pos.y + Math.sin(slotAng) * ARMATURE_CFG.snapShoulderRadius,
-        ), armature.radius, undefined, { tier: armature.tier });
+        ), armature.radius, undefined, { tier: armature.tier, mover: armature });
         this.flashes.push(mechanicLink('armatureSnapLink', armature, owner, color));
         armature.pos = shoulder;
         this.ensureArmatureTether(armature, owner, inst, spec, color);
@@ -83289,7 +83446,6 @@ export class World {
         mountedSteed.dash = null;
         mountedSteed.push = null;
       }
-      if (caster === this.player) this.walk = null;
 
       // Pick active Armature closest to `aim` within maxReach (measured from caster or aim)
       const mover = mountedSteed ?? caster;
@@ -83315,7 +83471,7 @@ export class World {
       if (picked) {
         if (picked.construct) picked.construct.armatureGlide = undefined;
         newCasterPos = this.clampPos(vec(picked.pos.x, picked.pos.y), mover.radius, undefined, { mover });
-        const newArmPos = this.clampPos(oldCasterPos, picked.radius, undefined, { tier });
+        const newArmPos = this.clampPos(oldCasterPos, picked.radius, undefined, { tier, mover: picked });
         mover.pos = newCasterPos;
         picked.pos = newArmPos;
         if (mountedSteed) {
@@ -83357,6 +83513,7 @@ export class World {
           }
         }
       }
+      this.actorGridRev++;
 
       this.moveBlast(caster, inst, newCasterPos);
       const mtTranspose = caster.sheet.get('moveTrail', tags, extra);
@@ -83607,7 +83764,7 @@ export class World {
     const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
       ? this.clipShot(originPos, wantDest, tier)
       : wantDest;
-    const dest = this.clampPos(clippedDest, 14, undefined, { tier });
+    const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: caster });
 
     const rateStat = Math.max(0.4, caster.sheet.get('constructCastRate', tags, extra));
     if (rateStat > 1) noteSupportStat(caster, inst, 'constructCastRate', this.time, tags);
@@ -83800,7 +83957,10 @@ export class World {
 
     // 1. Friendly Lodestar Terrella Rail-Boost: projectiles passing near an active Terrella
     //    accelerate (1.32x speed) and gain rail-induced damage once per Terrella!
-    for (const c of this.actors) {
+    this.syncProjActorScratches(false);
+    const terrellas = this.projTerrellasScratch;
+    for (let ti = 0; ti < terrellas.length; ti++) {
+      const c = terrellas[ti];
       if (c === p.caster || c.dead || !c.construct?.terrellaPole || c.owner !== rootOwner || c.tier !== pTier) continue;
       if (p.telluricVisits?.has(c.id) || !c.summonInst) continue;
       const tSpec = instanceTelluric(c.summonInst);
@@ -83855,7 +84015,10 @@ export class World {
 
   private updateFerricHalos(dt: number): void {
     void dt;
-    for (const a of this.actors) {
+    const pool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
+      ? this.seamlessAwakeActors
+      : this.actors;
+    for (const a of pool) {
       const halo = a.ferricHalo;
       if (!halo) continue;
       if (a.dead || this.time >= halo.until) {
@@ -83917,7 +84080,10 @@ export class World {
     // If an Echo Rider, Spirit Totem, Shadow Clone, or Minion stamped a 6s pole and expired
     // early, inherit ownership up to its living summoner so magnetic physics never drops!
     const bodies: { actor: Actor; pole: TelluricPole; stacks: number; applier: Actor; inst?: SkillInstance }[] = [];
-    for (const a of this.actors) {
+    const pool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
+      ? this.seamlessAwakeActors
+      : this.actors;
+    for (const a of pool) {
       if (a.dead || a.downed) continue;
       const pInfo = this.activePoleOf(a);
       if (!pInfo) continue;
@@ -84278,7 +84444,10 @@ export class World {
     const m = rider.mountId !== undefined ? this.actorById(rider.mountId) : undefined;
     if (!m || m.dead || m.team !== rider.team) {
       rider.lifeDamageInterceptors?.delete('caparison');
-      rider.sheet.removeSource('caparison_saddle');
+      if (this.caparisonSaddleMemo.get(rider) !== '') {
+        rider.sheet.removeSource('caparison_saddle');
+        this.caparisonSaddleMemo.set(rider, '');
+      }
       return;
     }
     // Fold worn saddle tree-node modifiers (bardingIntercept, saddleStride, stirrupPoise,
@@ -84302,8 +84471,14 @@ export class World {
         }
       }
     }
-    if (saddleTreeMods.length) rider.sheet.setSource('caparison_saddle', saddleTreeMods);
-    else rider.sheet.removeSource('caparison_saddle');
+    const saddleKey = saddleTreeMods.length
+      ? saddleTreeMods.map(tm => `${tm.stat}:${tm.kind}:${tm.value}`).join('|')
+      : '';
+    if (this.caparisonSaddleMemo.get(rider) !== saddleKey) {
+      this.caparisonSaddleMemo.set(rider, saddleKey);
+      if (saddleTreeMods.length) rider.sheet.setSource('caparison_saddle', saddleTreeMods);
+      else rider.sheet.removeSource('caparison_saddle');
+    }
 
     (rider.lifeDamageInterceptors ??= new Map()).set('caparison', (incoming: number, event?: { packet?: { resourceHit?: boolean; redirected?: boolean } }) => {
       if (incoming <= 0 || event?.packet?.resourceHit || event?.packet?.redirected) return incoming;
@@ -84594,7 +84769,10 @@ export class World {
 
   /** Tick Caparison steeds: barding sync, passive gallop trample, and autonomous jaw/furnace cadence. */
   private updateCaparisons(_dt: number): void {
-    for (const s of this.actors) {
+    const pool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
+      ? this.seamlessAwakeActors
+      : this.actors;
+    for (const s of pool) {
       if (s.dead || !s.caparisonSteed) continue;
       const owner = s.owner;
       if (!owner || owner.dead) continue;
@@ -85075,7 +85253,10 @@ export class World {
   /** Settle out-of-combat Syzygy needles smoothly toward the Meridian (0) after SYZYGY_CFG.decayDelaySec. */
   private updateSyzygyPendulums(dt: number): void {
     if (dt <= 0) return;
-    for (const a of this.actors) {
+    const pool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
+      ? this.seamlessAwakeActors
+      : this.actors;
+    for (const a of pool) {
       if (a.dead) {
         a.syzygyNeedle = 0;
         a.syzygyIdleFor = 0;
@@ -85345,7 +85526,7 @@ export class World {
     const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
       ? this.clipShot(originPos, wantDest, tier)
       : wantDest;
-    const dest = this.clampPos(clippedDest, 14, undefined, { tier });
+    const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: caster });
 
     const rateStat = Math.max(0.4, caster.sheet.get('constructCastRate', tags, extra));
     if (rateStat > 1) noteSupportStat(caster, inst, 'constructCastRate', this.time, tags);
@@ -85701,7 +85882,7 @@ export class World {
       const stage = body.construct?.cultivarStage;
       g.nextRunner = this.time + g.rng.range(1.6, 2.2) / (stage === 'canopy' ? 1.24 : stage === 'sapling' ? 1.12 : 1);
       noteSupportStat(owner, body.summonInst!, 'stolonDamage', this.time);
-      extendRunner(g, this.time, (a, b) => this.clipShot(a, b, body.tier));
+      extendRunner(g, this.time, (a, b) => this.clipHostileOutsideSanctuary(body.team, a, this.clipShot(a, b, body.tier)));
     }
     const hunt = g.taproot > 0 && !g.tip && this.time >= g.nextHunt;
     let target: Actor | undefined, nearest = Infinity;
@@ -85734,7 +85915,11 @@ export class World {
     const tracking = prey && this.isEnemyOf(owner, prey, body.tier) && dist(body.pos, prey.pos) <= GARDEN.huntRadius;
     if (tracking) {
       const distance = dist(g.tip, prey.pos), step = Math.min(1, dt * 78 / Math.max(.01, distance));
-      g.tip = this.clipShot(g.tip, vec(g.tip.x + (prey.pos.x - g.tip.x) * step, g.tip.y + (prey.pos.y - g.tip.y) * step), body.tier);
+      g.tip = this.clipHostileOutsideSanctuary(
+        body.team,
+        g.tip,
+        this.clipShot(g.tip, vec(g.tip.x + (prey.pos.x - g.tip.x) * step, g.tip.y + (prey.pos.y - g.tip.y) * step), body.tier),
+      );
     }
     if (!tracking || this.time >= g.until || (this.time > g.until - .85 && dist(g.tip, prey!.pos) <= 8)) {
       noteSupportStat(owner, body.summonInst!, 'taprootDamage', this.time);
@@ -85959,7 +86144,8 @@ export class World {
         && (!field.edge || dist(field.pos, pt) + p.radius >= field.edge * field.radius), field.radius + p.radius);
       if (at >= 0) contacts.push({ at, object: field });
     }
-    for (const plant of this.actors) {
+    this.syncProjActorScratches(false);
+    for (const plant of this.projCultivarsScratch) {
       if (plant.dead || !plant.owner || plant.construct?.cultivarStage === undefined || !plant.summonInst || plant.tier !== tier
         || plant.team !== owner.team || (seed && !p.foliarElement && !p.conductive && plant.owner !== owner)
         || p.exchanged?.has(plant)) continue;
@@ -86159,7 +86345,7 @@ export class World {
     }
 
     const durScale = owner.sheet.get('effectDuration', tags, extra);
-    const dest = this.clampPos(vec(p.pos.x, p.pos.y), 12, undefined, { tier });
+    const dest = this.clampPos(vec(p.pos.x, p.pos.y), 12, undefined, { tier, mover: owner });
     const spawnDef: ConstructDelivery = {
       type: 'construct', kind: 'relic', look: 'device_rootstock_bulb',
       aims: false, invulnerable: true, life: 95,
@@ -86261,7 +86447,7 @@ export class World {
     const clippedDest = this.skillOcclusion(owner, inst) === 'blocked'
       ? this.clipShot(originPos, wantDest, tier)
       : wantDest;
-    const dest = this.clampPos(clippedDest, 14, undefined, { tier });
+    const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: owner });
 
     const rateStat = Math.max(0.4, owner.sheet.get('constructCastRate', tags, extra));
     if (rateStat > 1) noteSupportStat(owner, inst, 'constructCastRate', this.time, tags);
@@ -86323,7 +86509,10 @@ export class World {
       spawned.construct.cultivarStepReadyAt = this.time;
       this.setCultivarAppearance(spawned, spec, initStage);
       this.deviceContacts.watch(spawned);
-      for (const actor of this.actors) {
+      const tendPool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
+        ? this.seamlessAwakeActors
+        : this.actors;
+      for (const actor of tendPool) {
         if (this.canTendCultivar(actor, owner, spawned.tier) && dist(actor.pos, spawned.pos) <= actor.radius + spawned.radius)
           spawned.construct.cultivarWalkers.add(actor.id);
       }
@@ -86479,7 +86668,10 @@ export class World {
     this.advanceObjectStage(flora, dt * Math.max(naturalRate, st.cultivarRipenRate ?? 0), false);
     const walkers = st.cultivarWalkers ??= new Set();
     let entered = false;
-    for (const body of this.actors) {
+    const tendPool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
+      ? this.seamlessAwakeActors
+      : this.actors;
+    for (const body of tendPool) {
       if (!this.canTendCultivar(body, owner, flora.tier)) {
         walkers.delete(body.id);
         continue;
@@ -86499,6 +86691,16 @@ export class World {
       this.syncEspalierVines(flora, owner, inst);
       const links = this.tethers.filter(t => t.a === flora && t.visual === 'espalier_briar' && t.b && !t.b.dead);
       const ready = st.cultivarContactAt ??= new Map();
+      if (ready.size >= 128) {
+        for (const [fid, exp] of ready) {
+          if (this.time >= exp) ready.delete(fid);
+        }
+        while (ready.size >= 128) {
+          const first = ready.keys().next().value;
+          if (first === undefined) break;
+          ready.delete(first);
+        }
+      }
       const strain = st.cultivarStrain ?? 'untamed';
       for (const foe of this.enemiesOf(owner, flora.tier)) {
         if (foe.invulnerable || this.time < (ready.get(foe.id) ?? 0)
@@ -86970,8 +87172,11 @@ export class World {
       'lightning',
     );
 
-    for (let i = 0; i < this.actors.length; i++) {
-      const a = this.actors[i];
+    this.syncProjActorScratches(false);
+    const leydens = this.projLeydenActorsScratch;
+    if (leydens.length === 0) return false;
+    for (let i = 0; i < leydens.length; i++) {
+      const a = leydens[i];
       if (a.dead || a.team === p.caster.team || a.tier !== pTier) continue;
 
       // 1. Deployed Leyden Catch-Bell construct field:
@@ -87109,6 +87314,9 @@ export class World {
       const liveHost = this.seats.find(s => s.home === owner)?.actor ?? owner;
       liveHost.leydenWardCatchRadius = wardR;
       liveHost.leydenLastInst = inst;
+      if (!this.projLeydenActorsScratch.includes(liveHost)) {
+        this.projLeydenActorsScratch.push(liveHost);
+      }
       liveHost.addBuff(buffWithSource({
         type: 'buff',
         id: 'spell_sponge_ward',
@@ -87263,8 +87471,11 @@ export class World {
   /** Advance active Spell-Sponge ward halos and gentle out-of-combat Leyden Charge bleed. */
   private updateLeydenVessels(dt: number): void {
     if (dt <= 0) return;
-    for (let i = 0; i < this.actors.length; i++) {
-      const a = this.actors[i];
+    const pool = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
+      ? this.seamlessAwakeActors
+      : this.actors;
+    for (let i = 0; i < pool.length; i++) {
+      const a = pool[i];
       if (a.dead) {
         a.leydenCharges = 0;
         a.leydenStoredPotency = 0;
@@ -87305,7 +87516,7 @@ export class World {
     const rawDest = rawDist > 2
       ? vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach)
       : vec(originPos.x + Math.cos(ang) * Math.min(84, maxRange), originPos.y + Math.sin(ang) * Math.min(84, maxRange));
-    const dest = this.clampPos(rawDest, 16, undefined, { tier });
+    const dest = this.clampPos(rawDest, 16, undefined, { tier, mover: owner });
 
     const totalCapBonus = this.totalLeydenCapBonusOf(owner, inst);
     const cMaxStat = Math.max(0, Math.round(owner.sheet.get('constructMaxCount', tags, extra)));

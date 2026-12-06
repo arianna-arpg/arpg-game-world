@@ -317,9 +317,12 @@ export class LightLayer {
     // kin that carry their own lamp join the persistent light field alongside
     // the hero's lantern. Dead bodies shed nothing; a concealed body
     // (StatusDef.conceals — the swallowed) keeps its light swallowed too.
-    for (const a of world.actors) {
+    const actorPool = (world.seamlessSurfaceActive && world.seamlessAwakeActors.length > 0)
+      ? world.seamlessAwakeActors
+      : world.actors;
+    for (const a of actorPool) {
       if (a.dead) continue;
-      if ((a.caromRun || a.statuses.some(s => s.id === 'caroming')) && 0.78 >= minIntensity) {
+      if (0.78 >= minIntensity && inView(a.pos.x, a.pos.y, 265) && (a.caromRun || a.statuses.some(s => s.id === 'caroming'))) {
         const cr = 175 + Math.min(5, a.caromRun?.bounces ?? 0) * 18;
         if (inView(a.pos.x, a.pos.y, cr) && storyPointVisible(world, a.pos, a.tier, stacks)) {
           push(a.pos.x, a.pos.y, cr, '#8ad0e8', 0.78, undefined, undefined, 'projectiles', a.tier);

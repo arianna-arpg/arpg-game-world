@@ -96,7 +96,7 @@ import { BAG_SORT_MODES, type BagSortDir } from '../engine/bagsort';
 import { equipmentFaceHtml, itemFaceHtml, supportBadgeHtml } from '../render/itemIcons';
 import { iconSvg } from './icons';
 import { ARTWORK_CATALOGUES, artworkUrl } from './artworkCatalogues';
-import { ABILITY_ICON_VIEW, replaceAbilityPanelHtml } from '../render/abilityArtwork';
+import { ABILITY_ICON_VIEW, prewarmAbilityIconStyle, replaceAbilityPanelHtml } from '../render/abilityArtwork';
 import { PortalButton } from './portalbutton';
 import { ItemHoldController, type ItemHoldTarget } from './itemhold';
 import { VESTIGES, VESTIGE_LIST } from '../data/vestiges';
@@ -1140,6 +1140,9 @@ export class UI {
       { proximity: { selector: '.tree-node', radiusPx: TREE_REACH_PX, hysteresis: 0.35,
         suspended: () => !!this.passiveTreeDomCache?.astrolabe?.moving }, extend: true,
         onAnchor: el => highlightPassiveRoutes(this.passiveTree,el?.dataset.node) });
+    this.passiveTree.addEventListener('pointermove', () => {
+      this.passiveTreeDomCache?.astrolabe?.ink.deferWarmOnActivity();
+    }, { passive: true });
     this.updateHintBar(); // replace the static index.html placeholder with live binds
 
     // THE GRIMOIRE BINDING GESTURE (ui/dnd.ts — the drag fabric's first
@@ -3631,6 +3634,7 @@ export class UI {
       pane.el.replaceChildren();
       this.panelHtml.delete(pane.el);
     }
+    prewarmAbilityIconStyle();
   }
 
   showClassSelect(onPick: (def: ClassDef, modeId?: string, name?: string, kitPicks?: Record<string, string>) => void, onBack?: () => void): void {
@@ -4887,7 +4891,7 @@ export class UI {
     }
     if (!deferSyncToCaller) {
       this.refreshInventory();
-      this.refreshTree();
+      if (this.treeOpen) this.refreshTree();
       this.folio.sync();
       this.folioStrip.update();
     }
@@ -9165,17 +9169,16 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     if (world.time !== this.passiveLastLiveWorldTime) {
       this.passiveLastLiveWorldTime = world.time;
       this.passiveLivePlayFrames++;
-    } else if (this.uiBlocking()) {
-      this.passiveLivePlayFrames++;
     }
-    if (this.passiveLivePlayFrames >= 45 && this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
+    if (this.uiBlocking()) return;
+    if (this.passiveLivePlayFrames >= 12 && this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
       this.passivePrewarmScheduled = true;
       const schedule = typeof requestIdleCallback === 'function'
         ? (cb: () => void) => requestIdleCallback(cb, { timeout: 600 })
         : (cb: () => void) => setTimeout(cb, 32);
       schedule(() => {
         this.passivePrewarmScheduled = false;
-        if (DEV.passiveTreeEditor || this.passiveTreeDomCache || this.treeOpen || !this.startMenu.classList.contains('hidden')) return;
+        if (DEV.passiveTreeEditor || this.passiveTreeDomCache || this.treeOpen || this.uiBlocking() || !this.startMenu.classList.contains('hidden')) return;
         if (!this.getWorld().seats.length) return;
         this.refreshTree(true);
       });

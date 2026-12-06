@@ -128,10 +128,19 @@ function isWorldEnemyOf(world: World, actor: Actor, e: Actor, sourceTier: number
       && ((e.tier ?? 0) === sourceTier || !!world.tiersAt(actor.pos)?.rimDuels || !!world.tiersAt(e.pos)?.rimDuels));
 }
 
-function findSquadLeader(actors: readonly Actor[], squadId: number): Actor | undefined {
+const squadLeaderCache = new WeakMap<Actor, Actor>();
+
+function findSquadLeader(actors: readonly Actor[], squadId: number, follower?: Actor): Actor | undefined {
+  if (follower) {
+    const cached = squadLeaderCache.get(follower);
+    if (cached && !cached.dead && cached.squadId === squadId && cached.squadLeader) return cached;
+  }
   for (let i = 0; i < actors.length; i++) {
     const x = actors[i];
-    if (!x.dead && x.squadId === squadId && x.squadLeader) return x;
+    if (!x.dead && x.squadId === squadId && x.squadLeader) {
+      if (follower) squadLeaderCache.set(follower, x);
+      return x;
+    }
   }
   return undefined;
 }
@@ -1319,7 +1328,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
   if (squad && target) {
     // Focus fire: the rank-and-file adopt the leader's prey.
     if (squad.focusLeader && !actor.squadLeader && actor.squadId !== undefined) {
-      const lead = findSquadLeader(world.actors, actor.squadId);
+      const lead = findSquadLeader(world.actors, actor.squadId, actor);
       const lt = lead?.aiTargetId !== undefined ? world.actorById(lead.aiTargetId) : undefined;
       if (lt && !lt.dead && !lt.passive && lt.team !== actor.team
         && minionPreyInReach(actor, lt)
@@ -1344,7 +1353,10 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
       const m = squad.muster;
       let engaged = 0;
       let kin = 0;
-      for (const a of world.actors) {
+      const musterPool = (world.seamlessSurfaceActive && world.seamlessAwakeActors.length > 0)
+        ? world.seamlessAwakeActors
+        : world.actors;
+      for (const a of musterPool) {
         if (a.dead || a.team !== actor.team) continue;
         if (actor.squadId !== undefined
           ? a.squadId !== actor.squadId
@@ -2215,7 +2227,7 @@ function acquireTarget(
   const aiScanScratch = world.seamlessAiScanScratch;
   const maxDetectBound = Number.isFinite(detect) ? Math.max(detect * 2.2, 650) : Infinity;
   const roster = (world.seamlessSurfaceActive && Number.isFinite(maxDetectBound) && maxDetectBound <= 1800
-    && !actor.isMinion() && !world.hasSegmentedActor())
+    && !world.hasSegmentedActor())
     ? world.actorsNear(actor.pos.x, actor.pos.y, maxDetectBound, aiScanScratch)
     : world.actors;
   const sourceTier = actor.tier ?? 0;

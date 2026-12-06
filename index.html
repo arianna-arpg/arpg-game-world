@@ -1235,13 +1235,13 @@
        ribbon now, never inside it — the ribbon stays one line, like Skills. */
     .tree-tools { margin: -4px 0 8px; }
     .tree-node.available { cursor: var(--cursor-point, pointer); }
-    .tree-node.available:hover { stroke: #ffd700; stroke-width: 3; }
+    .tree-node.available:not(.passive-node-hit):hover { stroke: #ffd700; stroke-width: 3; }
     /* THE ANCHOR MARK (ui/tooltip.ts TIP_ANCHOR_CLASS): the node the hover
        card names — and the one THE REACH allocates on a click nearby —
        rings up whether the pointer sits on it or beside it (the pad's
        synthetic hover included). An allocatable anchor rings gold. */
-    .tree-node.tt-anchor { stroke-width: 3; }
-    .tree-node.available.tt-anchor { stroke: #ffd700; stroke-width: 3.5; }
+    .tree-node:not(.passive-node-hit).tt-anchor { stroke-width: 3; }
+    .tree-node.available:not(.passive-node-hit).tt-anchor { stroke: #ffd700; stroke-width: 3.5; }
 
     /* THE SKILL-TREE PANES (skill-mode trees — one minted root per opened
        skill, each its tree drawn the passive tree's way; ui/panels.ts
@@ -1689,6 +1689,10 @@
       contain: layout style;
       background: rgba(12,12,18,0.97); border: 1px solid var(--gold); border-radius: 4px;
       padding: 9px 11px; font-size: 11px; line-height: 1.4; box-shadow: 0 4px 16px rgba(0,0,0,0.8);
+    }
+    #tooltip {
+      left: 0; top: 0; will-change: transform;
+      transform: translate3d(-9999px, -9999px, 0) scale(var(--ui-scale, 1));
     }
     .tooltip.hidden { display: none; }
     .tooltip:not(#hotbar-tooltip):not(.tt-interactive):not(.tt-beside-picker) {

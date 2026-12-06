@@ -1055,10 +1055,10 @@ export class TreeViewportStage {
     const haloX = +(haloCircle?.getAttribute('cx') ?? STAR_CENTER.x);
     const haloY = +(haloCircle?.getAttribute('cy') ?? STAR_CENTER.y);
     const haloR = +(haloCircle?.getAttribute('r') ?? 0);
-    const haloOpacity = +(haloCircle?.getAttribute('opacity') ?? 0);
+    const haloOpacity = +(haloCircle?.getAttribute('fill-opacity') ?? haloCircle?.getAttribute('opacity') ?? 0);
     const haloColor = haloStop?.getAttribute('stop-color') ?? '#c8a84b';
     const ringR = +(ringCircle?.getAttribute('r') ?? 0);
-    const ringOpacity = +(ringCircle?.getAttribute('opacity') ?? 0);
+    const ringOpacity = +(ringCircle?.getAttribute('stroke-opacity') ?? ringCircle?.getAttribute('opacity') ?? 0);
 
     return {
       href,

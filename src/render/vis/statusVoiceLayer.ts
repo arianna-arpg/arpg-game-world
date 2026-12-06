@@ -34,7 +34,9 @@ export function resetStatusVoices(): void { accents = []; }
 export function drawStatusVoices(ctx: CanvasRenderingContext2D, world: World, dt: number,
   camX: number, camY: number, vw: number, vh: number): void {
   const L = camX - 60, T = camY - 60, R = camX + vw + 60, B = camY + vh + 60;
-  const actors = world.actors;
+  const actors = (world.seamlessSurfaceActive && world.seamlessAwakeActors.length > 0)
+    ? world.seamlessAwakeActors
+    : world.actors;
   for (let ai = 0; ai < actors.length; ai++) {
     const a = actors[ai];
     if (a.dead) { seen.delete(a); continue; }

@@ -35,6 +35,7 @@ import type { Doodad } from '../../engine/levelgen';
 import type { ZoneTheme } from '../../data/zones';
 import { DOODAD_VISUALS } from '../../data/doodadVisuals';
 import { CANOPY_PAINTERS, CANOPY_STATIC, crownSprite, crownVariantOf } from './painters';
+import { registerVisCache } from './caches';
 import { releaseCanvas } from './sprites';
 import { VIS_CFG } from './visConfig';
 
@@ -82,6 +83,14 @@ export function trimWarmCrowns(keepThemes: number): void {
     for (const [k, s] of wt.sample) if (s.spr.width === 0) wt.sample.delete(k);
   }
 }
+
+registerVisCache({
+  id: 'canopyWarmCrowns',
+  count: () => warmCrowns.size,
+  onRegionSwap: () => trimWarmCrowns(4),
+  onZoneSwap: () => trimWarmCrowns(2),
+  onRunSwap: () => trimWarmCrowns(0),
+});
 function drawCrownCanvas(ctx: CanvasRenderingContext2D, spr: HTMLCanvasElement,
   o: Doodad, scale: number, alpha: number): void {
   const w = spr.width * scale;

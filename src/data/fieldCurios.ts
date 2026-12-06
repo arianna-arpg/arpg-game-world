@@ -2576,12 +2576,14 @@ for (const fs of WILD_FONT_SHARD_DEFS) {
     order: 50,
     shadow: 0.42,
     longShadow: 0.65,
+    bakeWhole: 'static',
     params: { style: fs.id, state: 'spent', crystal: fs.crystalColor, core: fs.coreColor },
   };
   FIELD_CURIO_DOODAD_VISUALS[fs.kindShattered] = {
     painter: 'wildFontShard',
     order: 48,
     shadow: 0.3,
+    bakeWhole: 'static',
     params: { style: fs.id, state: 'shattered', crystal: fs.crystalColor, core: fs.coreColor },
   };
   registerDoodadRule(fs.kindReady, {
@@ -2610,6 +2612,7 @@ for (const gc of GEODE_CHIME_DEFS) {
     painter: 'geodeHeart',
     order: 50,
     shadow: 0.42,
+    bakeWhole: 'static',
     params: { style: gc.id, state: 'open', shell: gc.shellColor, crystal: gc.crystalColor, glow: gc.glowColor },
     light: { radius: -2.5, color: gc.glowColor, intensity: 0.3, flicker: 0.8 },
   };
@@ -2638,6 +2641,8 @@ for (const gc of GEODE_CHIME_DEFS) {
       order: 54,
       shadow: 0.4,
       longShadow: 0.5 + rank * 0.1,
+      bakeWhole: 'static',
+      bakeScope: 2.0,
       params: { style: gc.id, rank: rank + 1, lit: true, shell: gc.shellColor, crystal: gc.crystalColor, glow: gc.glowColor },
       light: { radius: -2.6, color: gc.glowColor, intensity: 0.42, flicker: 0.8 },
     };

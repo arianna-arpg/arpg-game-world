@@ -54,10 +54,13 @@ const binding = inscription.map((rune,i) =>
 const ward = `<circle class="ce-filigree" r="44" stroke-dasharray="62 7"/>
   <circle class="ce-seal-line" r="27" pathLength="1"/>${binding}
   <path class="ce-bindrune" pathLength="1" d="M0,22V-24L13,-12 0,-3 -13,-15 M-11,4 0,14 11,4"/>`;
-const smoke = [[-25,6,-1,.8],[5,0,1,1.1],[-5,15,-1,.88],[23,12,1,.72]].map(([x,y,d,s]) =>
-  `<g transform="translate(${x} ${y}) scale(${s})"><g class="ce-smoke" style="--drift:${24*d}px">
-    <path fill="url(#ce-vapour)" d="M-33,11Q-42,-3 -26,-10Q-28,-26 -9,-25Q5,-43 17,-25Q36,-26 34,-9Q49,7 28,15Q-3,29 -33,11Z"/>
-    <path class="ce-curl" d="M-30,5Q-42,-9 -22,-11Q-27,-27 -10,-23 M8,-23Q24,-30 27,-17Q29,-8 20,-8Q14,-9 17,-14"/></g></g>`).join('');
+function makeSmoke(vapourId: string): string {
+  return [[-25,6,-1,.8],[5,0,1,1.1],[-5,15,-1,.88],[23,12,1,.72]].map(([x,y,d,s]) =>
+    `<g transform="translate(${x} ${y}) scale(${s})"><g class="ce-smoke" style="--drift:${24*d}px">
+      <path fill="url(#${vapourId})" d="M-33,11Q-42,-3 -26,-10Q-28,-26 -9,-25Q5,-43 17,-25Q36,-26 34,-9Q49,7 28,15Q-3,29 -33,11Z"/>
+      <path class="ce-curl" d="M-30,5Q-42,-9 -22,-11Q-27,-27 -10,-23 M8,-23Q24,-30 27,-17Q29,-8 20,-8Q14,-9 17,-14"/></g></g>`).join('');
+}
+const smoke = makeSmoke('__CE_VAPOUR__');
 const song = [[-34,13,-7,0],[-24,-20,-12,.08],[36,5,12,.04],[24,23,18,.095]].map(([x,y,dx,delay]) =>
   `<g transform="translate(${x} ${y})"><g class="ce-note" style="--lift-at:${.24+delay};--drift:${dx}px">
     <path d="M0,0V-13Q7,-12 7,-6Q5,-9 1,-9"/><ellipse cx="-3" cy="0" rx="3.5" ry="2.5" transform="rotate(-20)"/></g></g>`).join('');
@@ -92,24 +95,30 @@ const scenes: Record<AttributeId, Scene> = {
   vitality: { actors: pose(heart,0,6,-10,0,0,0,-5), impact:[0,1] },
 };
 
+let nextCeSeq = 0;
+
 function engraving(scene: Scene): string {
+  const uid = ++nextCeSeq;
+  const vapourId = `ce-vapour-${uid}`;
   const compass = Array.from({ length: 12 }, (_, i) =>
     `<path transform="rotate(${30*i})" d="${i%3 ? 'M0,-52v3' : 'M-2,-53 0,-58 2,-53 0,-50Z'}"/>`).join('');
   const sparks = [-165,-137,-101,-70,-44,-12,18,53,106,144].map((a,i) =>
     `<g transform="rotate(${a})"><path class="ce-spark" style="--reach:${16+i%3*9}px" d="M2,0l${6+i%4},-.8L${14+i%5},0l-7,1Z"/></g>`).join('');
   const impact = scene.impact ? `<g transform="translate(${scene.impact.join(' ')})">${scene.ritual ? rituals[scene.ritual] : ''}<circle class="ce-echo" r="21"/>${sparks}<g class="ce-flare">${star}</g></g>` : '';
+  const actors = scene.actors.replaceAll('__CE_VAPOUR__', vapourId);
   return `<svg class="ce-engraving" viewBox="-110 -80 220 160" aria-hidden="true">
     <defs><linearGradient id="ce-steel" x2="84%" y2="100%"><stop stop-color="var(--ce-silver)"/><stop offset=".49" stop-color="var(--inv-edge)"/><stop offset=".53" stop-color="var(--ce-silver)"/><stop offset="1" stop-color="var(--inv-raised)"/></linearGradient>
     <linearGradient id="ce-metal" x2="35%" y2="100%"><stop stop-color="var(--ce-ivory)"/><stop offset=".46" stop-color="var(--inv-edge)"/><stop offset="1" stop-color="var(--inv-light)"/></linearGradient>
-    <radialGradient id="ce-vapour"><stop stop-color="var(--ce-silver)" stop-opacity=".55"/><stop offset=".4" stop-color="var(--ce-edge)" stop-opacity=".72"/><stop offset=".77" stop-color="var(--inv-raised)" stop-opacity=".77"/><stop offset="1" stop-color="var(--inv-light)" stop-opacity="0"/></radialGradient></defs>
+    <radialGradient id="${vapourId}"><stop stop-color="var(--ce-silver)" stop-opacity=".55"/><stop offset=".4" stop-color="var(--ce-edge)" stop-opacity=".72"/><stop offset=".77" stop-color="var(--inv-raised)" stop-opacity=".77"/><stop offset="1" stop-color="var(--inv-light)" stop-opacity="0"/></radialGradient></defs>
     <g class="ce-dial"><circle r="52" stroke-dasharray="69 7 2 4"/><circle r="46" stroke-dasharray="34 4 1 5 1 26"/>${compass}</g>
     ${scene.trail ? `<path class="ce-trail" pathLength="1" d="${scene.trail}"/>` : ''}
-    ${scene.actors}${impact}</svg>`;
+    ${actors}${impact}</svg>`;
 }
 
 export function openCharacterFilm(panel: HTMLElement, start: Partial<Attributes> | undefined, signal: AbortSignal): Animation | undefined {
   const film = panel.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === 'character-first-open');
   if (!film) return;
+  const initHeight = panel.clientHeight;
   const affinity = ATTRIBUTE_IDS.filter(id => (start?.[id] ?? 0) > 0);
   const attribute = affinity.length === 1 ? affinity[0] : 'vitality';
   const layer = document.createElement('div');
@@ -119,7 +128,8 @@ export function openCharacterFilm(panel: HTMLElement, start: Partial<Attributes>
   layer.innerHTML = `<div class="ce-stage"><span class="ce-border"></span>${engraving(scenes[attribute])}</div>`;
   // The sheet scrolls and can change height while open. Keep the engraving
   // inside its visible aperture without contributing to the sheet's layout.
-  let lastHeight = -1;
+  let lastHeight = initHeight;
+  layer.style.setProperty('--ce-height', initHeight + 'px');
   const fit = () => {
     const h = panel.clientHeight;
     if (h === lastHeight) return;
@@ -127,7 +137,6 @@ export function openCharacterFilm(panel: HTMLElement, start: Partial<Attributes>
     layer.style.setProperty('--ce-height', h + 'px');
   };
   panel.prepend(layer);
-  fit();
   const observer = new ResizeObserver(fit);
   observer.observe(panel);
   const skip = () => film.finish();

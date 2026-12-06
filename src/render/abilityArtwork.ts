@@ -103,6 +103,12 @@ export function finishAbilityIcon(ctx: CanvasRenderingContext2D, kind: AbilityIc
 }
 
 let installed = false;
+export function prewarmAbilityIconStyle(): void {
+  if (installed || typeof window === 'undefined' || typeof document === 'undefined') return;
+  const run = (): void => { if (!installed) installAbilityIconStyle(); };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 250 });
+  else window.setTimeout(run, 24);
+}
 function installAbilityIconStyle(): void {
   if (installed || typeof document === 'undefined') return;
   installed = true;

@@ -55,6 +55,7 @@ import type { ZoneDef } from '../data/zones';
 import { transitRadius, type DwellReach } from '../data/transit';
 import type { Actor } from './actor';
 import { landTypedDamage, mitigateTyped } from './damage';
+import { debitLife } from './deathRecap';
 import { doodadRuleOf, type Doodad } from './levelgen';
 import { sameStory } from './tiers';
 import { localCoverKinds, rollActivityCover } from '../data/activityDisguises';
@@ -4720,7 +4721,8 @@ function springSmugglerCamp(host: ZoneActivitiesHost, site: FieldCurioSite, vict
   // Snare-net & shrapnel burst (non-lethal graze + brief root/reel)
   const shrapnel = mitigateTyped(victim, { physical: victim.maxLife() * CURIO_CFG.smuggler.heroShrapnelFrac });
   if (shrapnel > 0) {
-    victim.life = Math.max(1, victim.life - shrapnel);
+    const actual = Math.max(0, victim.life - Math.max(1, victim.life - shrapnel));
+    if (actual > 0) debitLife(victim, actual, 'Smuggler Snare', 'physical', 'Smuggler Snare');
     victim.hitFlash = 0.16;
     victim.hitFlashType = 'physical';
     host.recordCurioHitFeedback(victim, shrapnel, 'physical', 'Smuggler Snare', null, 0);
