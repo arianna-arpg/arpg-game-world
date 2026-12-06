@@ -1,0 +1,17 @@
+.dev-gem-row:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 5px;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  text-align: left;
+  cursor: var(--cursor-point, pointer);
+}
+.dev-gem-row:is(:hover, :focus-visible) { background: var(--dev-gem-hover); }
+.dev-gem-row:focus-visible { outline-offset: -2px; }
+.dev-gem-row small { color: var(--dev-gem-secondary); text-align: right; }
