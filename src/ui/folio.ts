@@ -790,12 +790,18 @@ export function installFolioStyles(cfg: FolioTuning = FOLIO_CFG): void {
 .${FOLIO_STRIP_CLASS} {
   position: fixed; z-index: ${Z_LADDER.folio}; display: flex; align-items: flex-end; gap: 3px;
   padding: 0 8px; box-sizing: border-box; pointer-events: auto; font-size: 12px;
+  container: folio-tabs / inline-size;
 }
 .${FOLIO_STRIP_CLASS} .folio-tab {
   position: relative; flex: 0 1 auto; min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: 4px 12px 5px; margin: 0; background: #16161f; color: var(--text-dim, #9a96b0);
   border: 1px solid var(--panel-border, #3a3a55); border-bottom: none; border-radius: 6px 6px 0 0;
   font: inherit; line-height: 1.2; cursor: var(--cursor-point, pointer);
+}
+@container folio-tabs (max-width: 380px) {
+  .${FOLIO_STRIP_CLASS} { padding: 0 4px; gap: 2px; }
+  .${FOLIO_STRIP_CLASS} .folio-tab { padding: 4px 6px 5px; font-size: 11px; }
+  .${FOLIO_STRIP_CLASS} .folio-x { padding: 3px 6px 4px; }
 }
 .${FOLIO_STRIP_CLASS} .folio-tab:hover { color: #fff; border-color: #6a6690; }
 .${FOLIO_STRIP_CLASS} .folio-tab.now {

@@ -116,13 +116,13 @@ function stopTipAutoScroll(tip: HTMLElement | null, resetTop = true): void {
   if (resetTop && tip) tip.scrollTop = 0;
 }
 
-function syncTipAutoScroll(tip: HTMLElement): void {
+function syncTipAutoScroll(tip: HTMLElement, premeasuredDist?: number): void {
   if (document.hidden || heldCard || tip.contains(document.activeElement) || tip.matches('.hidden,.tt-beside-picker,[data-inspect-drag]') ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     stopTipAutoScroll(tip, false);
     return;
   }
-  const dist = tip.scrollHeight - tip.clientHeight;
+  const dist = premeasuredDist ?? (tip.scrollHeight - tip.clientHeight);
   if (dist < 2) { stopTipAutoScroll(tip); return; }
   if (scrollingTip === tip && tipAutoScrollDist === dist) return;
   reading.activity();
@@ -601,7 +601,7 @@ export function bindTooltips(
       if (html.includes('data-ability-key=')) replaceAbilityPanelHtml(tip, html);
       else tip.innerHTML = html;
     }
-    const hasRolls = !!tip.querySelector('.tt-roll-range');
+    const hasRolls = html.includes('tt-roll-range') && !!tip.querySelector('.tt-roll-range');
     tip.toggleAttribute('data-show-rolls', hasRolls && inspectionGestureHeld());
     syncInspectHost(tip);
     tip.classList.toggle('tt-linked-source', linkedSource);
@@ -616,7 +616,15 @@ export function bindTooltips(
     if (besidePicker) tip.style.setProperty('--tt-space', `${window.innerHeight - 2 * TIP_CFG.edge}px`);
     else tip.style.removeProperty('--tt-space');
     tip.classList.remove('hidden');
-    syncTipAutoScroll(tip);
+    if (!besidePicker) {
+      // Single layout read pass for both placement bounds and overflow auto-scroll.
+      const r = tip.getBoundingClientRect();
+      const scrollDist = tip.scrollHeight - tip.clientHeight;
+      recordTipDims(r.width, r.height);
+      syncTipAutoScroll(tip, scrollDist);
+    } else {
+      syncTipAutoScroll(tip);
+    }
     activeTooltipOwner = owner;
     invalidateTipCache = () => {
       cachedTipW = 0; cachedTipH = 0;

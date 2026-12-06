@@ -215,7 +215,10 @@ function reportFatal(err: unknown, kind: string, source?: string): void {
 }
 window.__gameBooted = true;
 if (window.__bootTrapTimer !== undefined) clearTimeout(window.__bootTrapTimer);
-window.onerror = (msg, src, line, col, err): void => { reportFatal(err ?? msg, 'uncaught error', src && `${src}:${line}:${col}`); };
+window.onerror = (msg, src, line, col, err): void => {
+  if (!err && typeof msg === 'string' && /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/i.test(msg)) return;
+  reportFatal(err ?? msg, 'uncaught error', src && `${src}:${line}:${col}`);
+};
 window.onunhandledrejection = (ev): void => { reportFatal(ev.reason, 'unhandled rejection'); };
 document.addEventListener('click', ev => {
   const button = ev.target instanceof Element && ev.target.closest('button[id]');

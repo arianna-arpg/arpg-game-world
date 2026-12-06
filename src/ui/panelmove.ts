@@ -233,14 +233,25 @@ export function panelLayoutRefresh(roots: readonly HTMLElement[]): void {
 
 /** Roots seated since they were last shown (a hidden root forgets). */
 const seated = new WeakSet<HTMLElement>();
+let lastSyncVw = -1;
+let lastSyncVh = -1;
+let lastSyncScale = -1;
 
 /** THE SYNC (once per frame from the UI): a freshly-shown root takes its
  *  remembered seat (ON) or sheds a lingering manual seat (OFF); every shown
  *  root's chrome — the grab cursor, the lock glyph — follows the master
- *  toggle and its lock. Memoized per root so steady frames perform zero DOM
- *  queries or writes. */
+ *  toggle and its lock. When the viewport or UI scale changes, visible moved
+ *  panels re-seat / re-clamp so no panel strands off-screen. Memoized per root
+ *  so steady frames perform zero DOM queries or writes. */
 export function panelLayoutSync(roots: readonly HTMLElement[]): void {
   const movable = panelLayoutMovable();
+  const vw = window.innerWidth, vh = window.innerHeight, scale = uiScaleNow() || 1;
+  const metricsChanged = lastSyncVw > 0 && (vw !== lastSyncVw || vh !== lastSyncVh || scale !== lastSyncScale);
+  const scaleRatio = lastSyncScale > 0 ? scale / lastSyncScale : 1;
+  lastSyncVw = vw;
+  lastSyncVh = vh;
+  lastSyncScale = scale;
+
   for (const el of roots) {
     if (el.hidden || el.classList.contains('hidden')) {
       if (seated.delete(el)) bumpPanelMoveEpoch();
@@ -251,6 +262,20 @@ export function panelLayoutSync(roots: readonly HTMLElement[]): void {
       if (movable) seatPanel(el);
       else if (panelMoved(el)) panelMoveReset(el);
       bumpPanelMoveEpoch();
+    } else if (metricsChanged) {
+      if (movable) {
+        if (!seatPanel(el) && panelMoved(el)) {
+          const cur = panelSeatOf(el);
+          if (cur) {
+            const r = el.getBoundingClientRect();
+            const clampedLeft = Math.max(0, Math.min(cur.left / scaleRatio, Math.max(0, vw - r.width)));
+            const clampedTop = Math.max(0, Math.min(cur.top / scaleRatio, Math.max(0, vh - Math.min(r.height, vh))));
+            panelMoveTo(el, clampedLeft, clampedTop, r.width);
+          }
+        }
+      } else if (panelMoved(el)) {
+        panelMoveReset(el);
+      }
     }
     syncPanelChrome(el);
   }
