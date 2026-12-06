@@ -498,7 +498,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     beforeSocket === 0 && afterSocket === 1 && afterUnsocket === 0 && wLiveSeat.player.mountId !== undefined,
     `outriders: ${beforeSocket} -> ${afterSocket} -> ${afterUnsocket}`);
 
-  // (29) Live Skill Showcase (planStage + buildStage): all 30 Pillar Arts cast cleanly and deal > 0 stage damage
+  // (29) Live Skill Showcase (planStage + buildStage): each Pillar Art demonstrates its combat effect
   const allPillarSkillIds = [
     ...Object.keys(WRIT_TREES),
     ...Object.keys(OPTIC_TREES),
@@ -516,17 +516,28 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const plan = planStage(SKILLS[id]);
     const sw = makeSimWorld(plan.classId, SHOWCASE_CFG.seed);
     const stage = buildStage(sw, plan, { skillId: id });
-    for (let t = 0; t < totalSec; t += sDt) stage.tick(sDt);
+    const start = { ...sw.player.pos };
+    const opponent = sw.actors.find(a => a.team === 'enemy' && a.brain);
+    const openingLife = opponent?.life ?? 0;
+    let travel = 0;
+    for (let t = 0; t < totalSec; t += sDt) {
+      stage.tick(sDt);
+      travel = Math.max(travel, dist(start, sw.player.pos));
+    }
     const rep = stage.report();
-    if (rep.casts <= 0 || rep.dealt <= 0) {
+    const kind = SKILLS[id].leyden?.kind;
+    const demonstrated = kind === 'step' ? travel >= 50 && rep.dealt === 0
+      : kind === 'riposte' ? !!opponent && opponent.life < openingLife && sw.player.leydenCharges > 0
+      : rep.dealt > 0;
+    if (rep.casts <= 0 || !demonstrated) {
       showcaseFailures.push(`${id}(casts=${rep.casts},dealt=${rep.dealt.toFixed(1)})`);
     }
   }
-  check('All 48 Pillar Arts cast & deal live stage damage in Skill Showcase / Codex Preview (including Armatures, Terrellas, Armillaries, Cultivars & Leyden Catch-Bells)',
-    allPillarSkillIds.length === 48 && showcaseFailures.length === 0,
-    showcaseFailures.length ? showcaseFailures.join(', ') : '48/48 active');
+  check('All 49 Pillar Arts demonstrate damage, movement or a timed counter in the Codex preview',
+    allPillarSkillIds.length === 49 && showcaseFailures.length === 0,
+    showcaseFailures.length ? showcaseFailures.join(', ') : '49/49 active');
 
-  // (30) All 48 Pillar Specialization Trees (720 nodes) satisfy treeGraph, exact-cover budget, & SkillTreeOver laws
+  // (30) All 49 Pillar Specialization Trees (735 nodes) satisfy treeGraph, exact-cover budget, & SkillTreeOver laws
   const ALLOWED_PILLAR_OVER = new Set([
     'arcDeg', 'spreadDeg', 'channel', 'summon', 'tags', 'chargeCost', 'ground', 'castCycle',
     'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation', 'dash',
@@ -565,8 +576,8 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       if (n.graft && !SUPPORTS[n.graft.support]) treeErrors.push(`${id}/${nid}:graft.${n.graft.support}`);
     }
   }
-  check('All 48 Pillar Specialization Trees (720 nodes) satisfy treeGraph, exact-cover budget & SkillTreeOver laws',
-    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : '720/720 nodes clean');
+  check('All 49 Pillar Specialization Trees (735 nodes) satisfy treeGraph, exact-cover budget & SkillTreeOver laws',
+    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : '735/735 nodes clean');
 
   // (31) Cross-Pillar (Optics × Syzygy × Caparison): Mounted rider fires Heliacal Ray (+Outrider's Bridle) through Achromatic Prism -> splits into 3 solar rays while driving Syzygy Pendulum!
   {
@@ -613,26 +624,39 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       && foe.life < foe.maxLife());
   }
 
-  // (33) Cross-Pillar (Leyden × Optics × Cultivar): Vortex Palm catches enemy Fireball -> Capacitor Rebound splits 6 fire-infused bolts through Achromatic Prism & grafts Rootstock Bulb to Pyre-Briar!
+  // (33) Deflect a shot, then send a charged Rebound through a prism next to a cultivar.
   {
     const wLey = makeArena(9780);
-    wLey.player.pos = vec(420, 500);
+    const hero = wLey.player;
+    hero.pos = vec(420, 500);
     const palm = makeSkillInstance(SKILLS.vortex_palm, 12, 2);
     const prism = makeSkillInstance(SKILLS.achromatic_prism, 12, 2);
     const bulb = makeSkillInstance(SKILLS.rootstock_bulb, 12, 2);
     const rebound = makeSkillInstance(SKILLS.capacitor_rebound, 12, 2);
-    wLey.player.skills = [palm, prism, bulb, rebound];
-    const enemyMage = spawnDummy(wLey, 720, 500, 90000);
-    wLey.spawnProjectile(enemyMage, makeSkillInstance(SKILLS.fireball, 10), vec(480, 500), Math.PI);
-    wLey.executeSkill(wLey.player, palm, vec(500, 500));
-    wLey.executeSkill(wLey.player, prism, vec(530, 500));
-    wLey.executeSkill(wLey.player, bulb, vec(610, 500));
-    wLey.executeSkill(wLey.player, rebound, vec(530, 500));
-    step(wLey, 0.8);
-    const flora = wLey.activeCultivarsOf(wLey.player)[0]!;
-    check('Cross-Pillar (Leyden × Optics × Cultivar): Vortex Palm catches Fireball, Capacitor Rebound splits through Achromatic Prism, without grafting a neighboring Cultivar',
-      wLey.player.leydenElement === 'fire'
-      && flora.construct?.cultivarStrain === 'untamed' && (flora.construct.cultivarGrowth ?? 0) < 0.3
+    hero.skills = [palm, prism, bulb, rebound];
+    const aim = vec(690, 500);
+    const enemyMage = spawnDummy(wLey, aim.x, aim.y, 90000);
+    wLey.executeSkill(hero, palm, aim);
+    const sweep = wLey.zones.find(z => z.inst === palm)!.sweep!;
+    const bearing = sweep.base - sweep.arc / 2;
+    const shotPos = vec(hero.pos.x + Math.cos(bearing) * 42, hero.pos.y + Math.sin(bearing) * 42);
+    wLey.spawnProjectile(enemyMage, makeSkillInstance(SKILLS.fireball, 10), shotPos, bearing);
+    const shot = wLey.projectiles[wLey.projectiles.length - 1];
+    shot.speed = 0;
+    step(wLey, .12, .01);
+    assert.ok(shot.palmSoftened && hero.leydenCharges === 1 && hero.leydenElement === 'fire');
+    wLey.executeSkill(hero, prism, vec(530, 500));
+    wLey.executeSkill(hero, bulb, vec(610, 500));
+    assert.ok(wLey.useSkill(hero, rebound, aim, true));
+    wLey.applyInputs(new Map([[wLey.localSeat.id, { dx: 0, dy: 0, aim, edge: [true], held: [true] }]]), .01);
+    let peakBolts = 0;
+    for (let i = 0; i < 150; i++) {
+      wLey.update(.01);
+      peakBolts = Math.max(peakBolts, wLey.projectiles.filter(p => p.inst.def.id === rebound.def.id && p.inst.leydenPaid === 1 && p.inst.def.baseDamage?.fire).length);
+    }
+    const flora = wLey.activeCultivarsOf(hero)[0]!;
+    check('A palm-softened Fireball powers a Rebound that splits at the Prism and leaves the Rootstock ungrafted',
+      peakBolts > 1 && flora.construct?.cultivarStrain === 'untamed' && (flora.construct.cultivarGrowth ?? 0) < 0.3
       && enemyMage.life < enemyMage.maxLife());
   }
 }

@@ -303,12 +303,6 @@ export const CONSTRUCT_BODY_LOOKS: Record<string, LookDef> = {
     part('barbs', { x: .2, scale: .9 }),
     part('silkAnchors', { scale: .92 }),
   ], .76),
-  device_leyden_bell: body([
-    plinth(),
-    part('deviceArch', { scale: .94 }),
-    part('bell', { scale: .92, params: { swing: 0 } }),
-    part('boltCrest', { x: .24, scale: .58 }),
-  ], .78),
 };
 
 /** Mature forms use the same palette and ownership mark as their planted body. */

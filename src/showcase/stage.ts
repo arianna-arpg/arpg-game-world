@@ -15,7 +15,7 @@ import { SUPPORTS } from '../data/supports';
 import type { ZoneDef } from '../data/zones';
 import type { Actor } from '../engine/actor';
 import { updateAI } from '../engine/ai';
-import { makeSkillGem, type SkillInstance } from '../engine/skills';
+import { CAST_TIMING, makeSkillGem, type SkillInstance } from '../engine/skills';
 import type { Modifier } from '../engine/stats';
 import type { World } from '../engine/world';
 import type { PlayerInput } from '../net/intent';
@@ -217,6 +217,12 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
           if (distance < 7) flip = !flip;
           else return { dx: dx / distance, dy: dy / distance, aim, held, edge };
         }
+      }
+    } else if (acting && inst.def.leyden?.kind === 'riposte') {
+      const incoming = primary?.casting;
+      const windup = Math.max(CAST_TIMING.minBar, p.skillUseTime(inst));
+      if (incoming && idle() && incoming.total - incoming.elapsed <= windup + .15) {
+        press(slot, primary.pos);
       }
     } else if (acting && plan.prep && prepSlot >= 0) {
       // prep × presses → `then` after the last one leaves the hand → the

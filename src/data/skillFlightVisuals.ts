@@ -279,6 +279,8 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
 /** Long-lived patterns: architecture, material and movement are independent.
  * Related arts share materials, never an entire composition. */
 export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
+  vortex_palm: f('arcs','spiral','in',3,'sparks'),
+  sovereign_discharge: f('cracks','spokes','out',4,'arcs'),
   amber_sarcophagus: f('spores','lattice','in',8,'shields'),
   crucible_of_no_exit: f('cracks','rings','in',9,'shields'),
   chamber_of_infinite_angles: f('rays','lattice','orbit',9,'ice'),

@@ -160,7 +160,6 @@ export const SKILL_STRIKES: Readonly<Record<string, SkillStrikeProfile>> = {
   cambium_lash: p('cut','petals',5,'sweep','spores'),
   leyden_needle: p('thrust','rays',2,'in','arcs'),
   recoil_piledriver: p('thrust','shields',2,'recoil','arcs'),
-  vortex_palm: p('grasp','arcs',5,'in','shields'),
 };
 export const STRIKE_VISUAL_STYLE = { maxMarks: 7, maxStrokes: 7, outline: '#18202a', wash: .065, boundary: .24 };
 export function skillStrikeProfile(id: string): SkillStrikeProfile | undefined {
