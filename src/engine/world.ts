@@ -78,6 +78,7 @@ import {
   type CultivarSpec, type CultivarStage, type CultivarStrain,
 } from './cultivars';
 import {
+  openLeydenSequence, feedLeydenSequence, leydenSpender, type LeydenSequence,
   LEYDEN_CFG, bankLeydenCharges, computeLeydenSpendBonus, leydenBellCapacity, leydenCatchRadius,
   leydenChargeCapacity, leydenElementColor, resolveDominantLeydenElement, stepLeydenIdleDecay,
   type LeydenElement, type LeydenSpec,
@@ -181,7 +182,7 @@ import {
   type SyzygyCommandEffect, instanceSyzygy,
   type CultivarCommandEffect, instanceCultivar,
   type LeydenCommandEffect, instanceLeyden,
-  type ProjectileDelivery, type ProjectileShape, type SkillDef, type SkillEffect,
+  type Delivery, type ProjectileDelivery, type ProjectileShape, type SkillDef, type SkillEffect,
   type ProjTrailSpec, type FissureTrailSpec, type DropZoneSpec, type LedgerSpec, type SkillInstance, type SummonDelivery, type SupportDef, type SupportInstance,
   type TetherSpec, type ConduitSpec, type ImpactDressSpec,
 } from './skills';
@@ -1210,6 +1211,7 @@ const HAUNT_TAGS = new Set([
 ]);
 
 export interface Projectile {
+  palmSoftened?: boolean;
   projectileOrbit?: ProjectileOrbit;
   /** Replica identity only; live flights resolve their originating instance. */
   skillVisualId?: string;
@@ -5622,6 +5624,20 @@ export class World {
           ci = a.skills.findIndex(s => s?.def.id === a.casting!.inst.hostSkillId);
         }
         a.casting.held = ci >= 0 ? !!held[ci] : false;
+        const sequence = a.casting.leydenSequence;
+        if (sequence) {
+          // Timing grafts and the form can score the same fresh press.
+          let pressed = -1;
+          for (let slot = 0; slot < inp.edge.length; slot++) {
+            if (!inp.edge[slot]) continue;
+            if (slot === ci) this.castPress(a);
+            // A chord has no input order. Do not manufacture a combo by scanning slot indices.
+            pressed = pressed === -1 ? slot : -2;
+            this.spendPress(seat, slot);
+          }
+          if (pressed !== -1) feedLeydenSequence(sequence, pressed, ci);
+          continue;
+        }
         if (ci >= 0 && inp.edge[ci]) this.castPress(a);
         if (a.casting.mode === 'channel' || a.casting.mode === 'charge'
           || a.casting.mode === 'guard' || a.casting.mode === 'overcharge'
@@ -6702,7 +6718,7 @@ export class World {
       a.restoreGains.length = 0; a.resourceFlows.length = 0; a.feedingMeal = undefined;
       a.writCount = 0; a.writRemain = 0;
       a.syzygyNeedle = 0; a.syzygyIdleFor = 0; a.syzygyTotalityUntil = 0; a.syzygyTotalityPole = undefined;
-      a.leydenCharges = 0; a.leydenStoredPotency = 0; a.leydenHoldLeft = 0; a.leydenDecayTimer = 0; a.leydenWardCatchRadius = 0;
+      a.leydenRiposte = undefined; a.leydenCharges = 0; a.leydenStoredPotency = 0; a.leydenHoldLeft = 0; a.leydenDecayTimer = 0; a.leydenWardCatchRadius = 0;
       a.glassCage = undefined; a.glassCageJustShattered = undefined; a.endStatus('glassbound');
     }
     this.unboundWrits = [];
@@ -37951,6 +37967,21 @@ export class World {
     const cc = this.consumeChargeCost(caster, inst);
     const baseMult = cc.mult * roundMult * gPower;
     this.attackSequences.opening(caster, inst, aim, baseMult);
+    const sequence = openLeydenSequence(def.leyden?.kind, caster.leydenCharges, caster.leydenElement);
+    if (sequence) {
+      if (leydenSpender(sequence.kind)) {
+        caster.leydenCharges = 0;
+        caster.leydenStoredPotency = 0;
+      }
+      const timings = instanceStrikeTimings(inst);
+      caster.casting = {
+        inst, aim: { ...aim }, elapsed: 0, held: true, baseMult, paidCost: paid,
+        mode: timings[0]?.kind ?? 'cast', strikeTimings: timings, indicatorAt: rollStrikeMarker(timings),
+        total: Math.max(caster.skillUseTime(inst), .28 + sequence.slots.length * .145),
+        leydenSequence: sequence, targetInfo: targetInfo ?? undefined, chargesSpent: cc.consumed,
+      };
+      return true;
+    }
 
     // CONCENTRATION (the precision cast): the held bar fills only while the
     // cursor rides the QUARRY resolved at press — no quarry, no cast (the
@@ -38216,6 +38247,7 @@ export class World {
   executeSkill(
     caster: Actor, inst: SkillInstance, aim: Vec2,
     opts: {
+      leydenSequence?: LeydenSequence;
       tier?: number; targetInfo?: ResolvedTarget; dmgMult?: number; aoeMult?: number;
       repeat?: number; noCooldown?: boolean; keepFacing?: boolean;
       /** Set on scheduled repeats so they don't schedule more repeats. */
@@ -38275,6 +38307,46 @@ export class World {
     } = {},
   ): boolean {
     const effectTier = opts.tier ?? caster.tier;
+    const seq = opts.leydenSequence;
+    if (seq) opts = { ...opts, leydenSequence: undefined };
+    if (seq && seq.kind === inst.def.leyden?.kind) {
+      const complete = seq.matched > 0 && seq.matched === seq.slots.length;
+      if (leydenSpender(seq.kind)) {
+        if (seq.opening > 0 && caster.kind === 'player') {
+          this.text(vec(caster.pos.x, caster.pos.y - caster.radius - 20), complete ? 'Charged' : 'Base strike',
+            complete ? leydenElementColor(seq.element) : '#dfb7a0', 13);
+        }
+        if (complete) {
+          const potency = caster.sheet.get('reboundPotency', skillContextTags(inst), instanceMods(inst));
+          if (potency !== 1) noteSupportStat(caster, inst, 'reboundPotency', this.time, skillContextTags(inst));
+          const bonus = Math.min(.95, seq.opening * .14 * potency);
+          opts = { ...opts, dmgMult: (opts.dmgMult ?? 1) * (1 + bonus) };
+          const bolt = seq.kind === 'bolt' ? inst.def.baseDamage?.lightning : undefined;
+          inst = { ...inst, leydenPaid: seq.opening, def: { ...inst.def,
+            baseDamage: bolt ? { [seq.element]: bolt } : inst.def.baseDamage,
+            color: leydenElementColor(seq.element),
+          } };
+        }
+      } else {
+        const base = inst;
+        const d = instanceDelivery(base);
+        const bearing = angleTo(caster.pos, aim);
+        const queued = (delivery: Delivery, delay: number, scale: number, lift = false) => {
+          const effects = lift ? [...base.def.effects, { type: 'knockback' as const, strength: 65 }] : base.def.effects;
+          const step = { ...base, def: { ...base.def, delivery, effects } };
+          this.pendingSteps.push({ caster, inst: step, aim: { ...aim }, angle: bearing, timer: delay,
+            dmgMult: (opts.dmgMult ?? 1) * scale, aoeMult: opts.aoeMult ?? 1 });
+        };
+        if (seq.kind === 'knuckle' && d.type === 'melee') {
+          if (seq.matched === 1 || complete) queued(d, .12, .65);
+          if (seq.matched >= 2) queued({ ...d, arcDeg: 42, fx: 'crossjab' }, complete ? .27 : .15, 1.05, true);
+        } else if (seq.kind === 'heel' && d.type === 'ground') {
+          if (seq.matched >= 2) queued({ ...d, radius: d.radius * 1.18, sweep: { arcDeg: -112 } }, .27, .82);
+          if (seq.matched === 1 || complete) inst = { ...base, def: { ...base.def, delivery: { ...d, radius: d.radius * 1.18, sweep: { arcDeg: 112 } } } };
+        }
+        if (complete && seq.opening === 0) this.bankActorLeydenCharges(caster, 1, 'lightning', 0, base);
+      }
+    }
     // Replenishment is a birth clock, never an echo/trigger/proc cast.
     if (replenishingDelivery(inst)) return false;
     inst = this.challenges.prepare(caster, inst, !opts.noRepeat && !opts.noCooldown && !opts.fromFuse);
@@ -39647,6 +39719,7 @@ export class World {
     // construction. ONE binding covers every delivery read below.
     const d = instanceDelivery(inst);
     let aoeScale = caster.sheet.get('aoeRadius', tags, extra) * (opts.aoeMult ?? 1);
+    if (def.leyden?.kind === 'flow') aoeScale *= caster.sheet.get('catchRadius', tags, extra);
     // PER-CAST VARIANCE (VarianceSpec.aoe): the whole footprint rolls
     // ONCE per cast — impact, linger, envelope anchors and cascades all
     // breathe together — and channel beats pass through here per pulse,
@@ -39821,6 +39894,12 @@ export class World {
       const leyGain = Math.max(0.2, pillarOwner.sheet.get('leydenGain', tags, extra));
       if (leyGain !== 1) noteSupportStat(pillarOwner, inst, 'leydenGain', this.time, tags);
       useMult *= leyGain;
+    }
+    if (leyCastSpec?.kind === 'riposte' && !opts.noRepeat && !opts.triggered) {
+      const remaining = .28 * caster.sheet.get('effectDuration', tags, extra);
+      caster.leydenRiposte = { remaining, inst };
+      this.flashes.push({ fx: mechanicBurst('leydenCatchSweep'), pos: { ...caster.pos }, recoveryCueTier: effectTier,
+        radius: caster.radius + 10, life: remaining, maxLife: remaining, color: '#ffc273', facing: castFacing });
     }
     if (leyCastSpec?.kind === 'rebound') {
       const reboundPot = Math.max(0.2, pillarOwner.sheet.get('reboundPotency', tags, extra));
@@ -49772,6 +49851,12 @@ export class World {
         color: '#b8a8e8', life: 0.3, maxLife: 0.3,
       });
     }
+    if (inst.leydenPaid && def.leyden?.kind === 'needle') {
+      const special = target.kind === 'player' || (target.rarity && target.rarity !== 'normal')
+        || !!target.eliteAffixes?.length || !!(target.defId && MONSTERS[target.defId]?.boss);
+      const health = target.life / Math.max(1, target.maxLife());
+      dmgMult *= 1 + health * (special ? .12 : .50);
+    }
     inst = this.attackSequences.forTarget(caster, inst, target, depth);
     const extra = instanceMods(inst);
     // THE DIN (the watch fabric): a resolved blow RINGS — noiseOnHit is a
@@ -50037,7 +50122,24 @@ export class World {
           packet.amounts.physical = (packet.amounts.physical ?? 0) + target.maxLife() * 2 + 50;
         }
       }
+      const riposte = target.leydenRiposte;
+      if (riposte && depth === 0 && (def.delivery.type !== 'ground' || !def.delivery.lingerDuration || def.delivery.hitOnce) && caster.team !== target.team && !caster.dead && !caster.invulnerable
+        && raw > 0 && sameStory(target, caster) && dist(target.pos, caster.pos) <= target.radius + caster.radius + 54 * target.sheet.get('catchRadius', skillContextTags(riposte.inst), instanceMods(riposte.inst))
+        && this.lineOfFire(target.pos, caster.pos, target.tier)) packet.leydenCounter = true;
       const result = applyHit(caster, target, packet);
+      if (riposte && result.leydenCounter) {
+        target.leydenRiposte = undefined;
+        this.bankActorLeydenCharges(target, 1, resolveDominantLeydenElement(packet.amounts), 0, riposte.inst);
+        const thorns = target.sheet.get('thorns', skillContextTags(riposte.inst), instanceMods(riposte.inst));
+        const potency = target.sheet.get('leydenGain', skillContextTags(riposte.inst), instanceMods(riposte.inst));
+        const retaliation = mitigateTyped(caster, { physical: (6 + effectiveSkillLevel(riposte.inst) + thorns) * potency }, { attacker: target });
+        const before = caster.life;
+        landLifeDamage(caster, retaliation);
+        this.recordIndirectDamage(caster, target, before);
+        this.flashes.push(mechanicLink('leydenSiphonLink', target, caster, '#ffc273'));
+        this.damageText(caster, retaliation, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Riposte', caster.pos, undefined, { type: 'physical', attacker: target });
+        if (caster.life <= 0 && !caster.dead) this.kill(caster, false, target);
+      }
       if (caster.chordResolved) {
         caster.chordResolved = false;
         this.flashes.push({
@@ -68001,6 +68103,7 @@ export class World {
             break;
           }
           this.executeSkill(a, cs.inst, cs.aim, {
+            leydenSequence: cs.leydenSequence,
             dmgMult: (cs.empowered ?? 1) * cs.baseMult,
             repeat: cs.mode === 'multitude' ? Math.max(1, cs.presses ?? 1) : (cs.bankSteps ?? 1),
             targetInfo,
@@ -70299,6 +70402,8 @@ export class World {
     if (this.projectiles.length === 0) return;
     this.syncProjActorScratches(true);
     const guardianContext = this.guardians.active ? this.carriedEffectContext() : undefined;
+    let palms: Zone[] | undefined;
+    for (const zone of this.zones) if (zone.inst.def.leyden?.kind === 'flow') (palms ??= []).push(zone);
     const flowDt = dt; // the world-scaled frame; each flight bends it below
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
@@ -70605,6 +70710,32 @@ export class World {
       if (!dead && guardianContext) {
         const caught = this.guardians.intercept(p.caster, p.tier ?? 0, prev, p.pos, p.radius, guardianContext);
         if (caught) { p.pos = caught; p.dissolved = true; dead = true; }
+      }
+
+      if (palms && !dead && !p.palmSoftened && !p.dissolved) {
+        for (const zone of palms) {
+          if (!zone.sweep || !zone.linger0
+            || zone.caster.dead || zone.caster.team === p.caster.team || (zone.tier ?? zone.caster.tier) !== (p.tier ?? p.caster.tier)) continue;
+          const center = zone.follow ? zone.caster.pos : zone.pos;
+          const distance = dist(prev, p.pos);
+          if (dist(center, prev) > zone.radius + p.radius + distance) continue;
+          const bearing = zone.sweep.base - zone.sweep.arc / 2 + zone.sweep.arc * clamp(1 - zone.linger / zone.linger0, 0, 1);
+          const samples = Math.max(1, Math.ceil(distance / Math.max(3, p.radius)));
+          for (let k = 0; k <= samples; k++) {
+            const t = k / samples;
+            const at = vec(prev.x + (p.pos.x - prev.x) * t, prev.y + (p.pos.y - prev.y) * t);
+            if (!inAoe(center, zone.radius, zone.shape, bearing, at, p.radius, zone.arcRad)
+              || !this.lineOfFire(center, at, zone.tier ?? zone.caster.tier)) continue;
+            p.palmSoftened = true;
+            p.mult *= .35;
+            if (p.parryDamage) p.parryDamage = { ...p.parryDamage, power: p.parryDamage.power * .35 };
+            p.color = '#73dbcc';
+            this.bankActorLeydenCharges(zone.caster, 1, p.conductElem ?? skillBaseTypeOf(p.inst.def.baseDamage) ?? null, 0, zone.inst);
+            this.flashes.push(mechanicLink('leydenSiphonLink', { id: -1, pos: at }, zone.caster, '#73dbcc'));
+            break;
+          }
+          if (p.palmSoftened) break;
+        }
       }
 
       // A parry returns the captured wound. Geometry, terrain and rendering
@@ -83030,19 +83161,7 @@ export class World {
 
   /** Total `leydenCap` bonus combining global sheet sources and worn hotbar skill-local grants (never double-counting). */
   totalLeydenCapBonusOf(owner: Actor, extraInst?: SkillInstance): number {
-    const globalCap = Math.max(0, Math.round(owner.sheet.get('leydenCap')));
-    let localSum = 0;
-    const seen = new Set<SkillInstance>();
-    const consider = (sk: SkillInstance | null | undefined) => {
-      if (!sk || seen.has(sk)) return;
-      seen.add(sk);
-      const sTags = skillContextTags(sk, grantedTags(sk));
-      const withSk = Math.max(0, Math.round(owner.sheet.get('leydenCap', sTags, instanceMods(sk))));
-      localSum += Math.max(0, withSk - globalCap);
-    };
-    for (const sk of owner.skills) consider(sk);
-    if (extraInst) consider(extraInst);
-    return Math.min(5, globalCap + localSum);
+    return owner.leydenCapacityBonus(extraInst);
   }
 
   /** Maximum orbiting Leyden Charges for `owner` (`5 + totalLeydenCapBonus`, clamped `[1, 10]`). */
@@ -83507,6 +83626,7 @@ export class World {
     for (let i = 0; i < this.actors.length; i++) {
       const a = this.actors[i];
       if (a.dead) {
+        a.leydenRiposte = undefined;
         a.leydenCharges = 0;
         a.leydenStoredPotency = 0;
         a.leydenHoldLeft = 0;
@@ -83514,6 +83634,7 @@ export class World {
         a.leydenWardCatchRadius = 0;
         continue;
       }
+      if (a.leydenRiposte && (a.leydenRiposte.remaining -= dt) <= 0) a.leydenRiposte = undefined;
       if (a.leydenWardCatchRadius > 0 && !a.buffs.has('spell_sponge_ward')) {
         a.leydenWardCatchRadius = 0;
       }

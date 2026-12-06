@@ -150,7 +150,7 @@ export const SKILL_SELFS: Readonly<Record<string, SelfProfile>> = {
   cantle_vault: p('horn', 'arcs', 5, 'snap'),
   syzygy_culmination: p('gear', 'rays', 6, 'snap'),
   pruning_shears: p('claw', 'petals', 6, 'snap'),
-  sovereign_discharge: p('plate', 'sparks', 6, 'snap'),
+  leyden_bell: p('plate', 'chimes', 3, 'snap'),
   driven_iron_star_snap: p('claw', 'blades', 7, 'snap'),
   choir_of_the_linked_soul: p('book', 'flame', 7, 'open'),
 };

@@ -7576,6 +7576,20 @@ export class Renderer {
         }
         ctx.restore();
       }
+      const form = a.casting?.leydenSequence;
+      if (form?.slots.length && (a === world.player || world.seats.some(seat => seat.couch && seat.actor === a))) {
+        const keys = this.slotKeys(a !== world.player);
+        const sequence = form.slots.map((slot, i) => i < form.matched ? '✓' : keys[slot] || '—').join('  ');
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#192129';
+        ctx.fillStyle = form.closed ? '#e49986' : '#a8f4ef';
+        ctx.strokeText(sequence, a.pos.x, a.pos.y - a.radius - 29);
+        ctx.fillText(sequence, a.pos.x, a.pos.y - a.radius - 29);
+        ctx.restore();
+      }
       if (a.leydenWardCatchRadius > 0 || a.leydenCharges > 0) {
         const elemCol = leydenElementColor(a.leydenElement, '#78ecff');
         ctx.save();

@@ -1,23 +1,4 @@
-// ---------------------------------------------------------------------------
-// probe_leyden.ts
-// Comprehensive end-to-end QA & cross-game integration probe for Track A
-// Pillar #8 (Vessels of the Leyden-Aegis — Projectile Catching & Kinetic Re-Fire):
-//   - 6 Arts: vortex_palm, leyden_bell, capacitor_rebound,
-//             spell_sponge_mantle, recoil_piledriver, sovereign_discharge
-//   - 6 Inscriptions: vacuum_aperture, overcharged_filament, auxiliary_jar_rack,
-//                     dielectric_lining, vortex_guard_rim, galvanic_refirer
-//   - 6 Full 15-node Art Specialization Trees (LEYDEN_TREES, 90 nodes, 48 leaf routes)
-//   - Physical Projectile Interception & Dissolution (p.dissolved = true, zero enemy blast)
-//   - Adaptive Elemental Battery (Fire/Cold/Lightning/Chaos/Physical captured into orbit)
-//   - Incoming Hit-Sponge Absorption (spongeMitigation -> damage cut + Ward + Leyden Charge)
-//   - Manual Supercharged Re-Fire (Capacitor Rebound extra bolts, Recoil Piledriver afterblast,
-//     Sovereign Discharge volley_refire / implode_battery / overclock_coil)
-//   - 3-Way Modular Inscription Synergies (Vortex Guard-Rim + Galvanic Re-Firer bitmask 3,
-//     Auxiliary Jar-Rack live HUD 'leyden_jars' counter, Spirit Totem IDENTITY_FORWARD_STATS)
-//   - Exact 1.5000x leydenGain Non-Double-Dip Law across all 6 Arts & Bell+Command compounds
-//   - Banner/Affix/Unique Gating, Co-op ActorW.ley & con.ley Snapshot Sync, Census, & 6/6 probePair
-// ---------------------------------------------------------------------------
-
+// Leyden counterforms, their existing inscriptions and save compatibility.
 import assert from 'node:assert/strict';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
@@ -42,7 +23,6 @@ import { seedGlobalRandom } from '../src/sim/rng';
 import { compatCensus, makeProbeSession, probePair } from '../src/sim/compat';
 import {
   bandPointsAt,
-  instanceEffects,
   instanceLeyden,
   makeSkillInstance,
   MAX_SKILL_LEVEL,
@@ -55,7 +35,6 @@ import { previewSkill } from '../src/engine/skillPreview';
 import { mod, STAT_DEFS } from '../src/engine/stats';
 import { STATUS_DEFS } from '../src/engine/status';
 import {
-  LEYDEN_CFG,
   bankLeydenCharges,
   computeLeydenSpendBonus,
   leydenBellCapacity,
@@ -64,7 +43,7 @@ import {
   leydenElementToCode,
   stepLeydenIdleDecay,
 } from '../src/engine/leyden';
-import { dist, vec } from '../src/core/math';
+import { vec } from '../src/core/math';
 import { rebuildSkill, serializeCharacter } from '../src/meta/character';
 import { applySnapshot, serializeSnapshot } from '../src/net/snapshot';
 import { PASSIVE_STAT_SYMBOLS, PASSIVE_TAG_SYMBOLS } from '../src/data/passiveNodeSymbols';
@@ -75,7 +54,7 @@ import { greenProbes } from './proberoster';
 
 const LEYDEN_ARTS = [
   'vortex_palm', 'leyden_bell', 'capacitor_rebound',
-  'spell_sponge_mantle', 'recoil_piledriver', 'sovereign_discharge',
+  'spell_sponge_mantle', 'recoil_piledriver', 'sovereign_discharge', 'leyden_needle',
 ] as const;
 
 const LEYDEN_SUPPORTS = [
@@ -166,7 +145,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     assert.ok((statBlurbOf(st)?.length ?? 0) > 20, `statBlurbOf('${st}') populated`);
     assert.ok(PASSIVE_STAT_SYMBOLS[st], `PASSIVE_STAT_SYMBOLS.${st} registered`);
   }
-  check('All 6 Leyden Arts, 6 Inscriptions, 6 Stats, sheet blurbs, & icon catalogs registered',
+  check('All 7 Leyden Arts, 6 Inscriptions, 6 Stats, sheet blurbs, & icon catalogs registered',
     !!STATUS_DEFS.aegis_sheared
     && !!DEBUFF_LOOKS.aegis_sheared
     && !!GRANTED_BUFF_LOOKS.spell_sponge_ward
@@ -198,7 +177,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 }
 
 // ===========================================================================
-// 2. ALL 6 × 15-NODE SPECIALIZATION TREES (90 NODES, 48 ROUTES) & SAVE/LOAD
+// 2. Specialization topology and save compatibility
 // ===========================================================================
 {
   const capBudget = bandPointsAt(MAX_SKILL_LEVEL);
@@ -230,329 +209,171 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   wSave.player.skills[0] = vp;
   const savedChar = serializeCharacter(wSave);
   const rebuilt = rebuildSkill(savedChar.knownSkills.find(k => k.skillId === 'vortex_palm')!)!;
-  check('All 6 Leyden Specialization Trees (90 nodes) validate cleanly & round-trip through save/load',
-    totalNodes === 90
+  check('All 7 Leyden Specialization Trees (105 nodes) validate cleanly & round-trip through save/load',
+    totalNodes === 105
     && routeCount >= 24
     && rebuilt.treeNodes?.includes('cyclone_funnel')
-    && instanceLeyden(rebuilt)?.chargesPerCatch === 2);
+    && instanceLeyden(rebuilt)?.kind === 'flow');
 }
 
 // ===========================================================================
-// 3. VORTEX PALM: PHYSICAL PROJECTILE CATCHING, ELEMENT ADAPTATION & MELEE INDUCTION
-// ===========================================================================
-{
-  const w = makeArena(20261211);
-  const foeCaster = spawnDummy(w, 600, 400);
-  const meleePrey = spawnDummy(w, 470, 400);
-  const palm = makeSkillInstance(SKILLS.vortex_palm, 12, 2);
-  w.player.skills = [palm];
-
-  // Enemy launches 2 Fireballs + 1 Frostbolt directly into Vortex Palm's frontal arc:
-  const fbInst = makeSkillInstance(SKILLS.fireball, 10);
-  const frInst = makeSkillInstance(SKILLS.frostbolt, 10);
-  w.spawnProjectile(foeCaster, fbInst, vec(475, 390), Math.PI);
-  w.spawnProjectile(foeCaster, fbInst, vec(485, 410), Math.PI);
-  w.spawnProjectile(foeCaster, frInst, vec(465, 400), Math.PI);
-  assert.ok((w.projectiles.length as number) === 3);
-  const playerHpBefore = w.player.life;
-
-  w.executeSkill(w.player, palm, vec(520, 400));
-  step(w, 0.25);
-
-  check('Vortex Palm physically catches & dissolves all 3 hostile projectiles without explosion, banking 4 Charges & attuning element',
-    (w.projectiles.length as number) === 0
-    && w.player.life === playerHpBefore
-    && w.player.leydenCharges === 4 // 3 caught + 1 self-inducted!
-    && (w.player.leydenElement === 'fire' || w.player.leydenElement === 'cold')
-    && w.player.leydenStoredPotency > 0.2
-    && meleePrey.life < meleePrey.maxLife());
-
-  // Pure melee / dummy fight with 0 enemy projectiles: still inducts guaranteed charges!
-  const wDry = makeArena(20261212);
-  const dummy = spawnDummy(wDry, 470, 400);
-  const ironPalm = makeSkillInstance(SKILLS.vortex_palm, 12, 2);
-  ironPalm.treeNodes = ['iron_palm_counterstrike'];
-  wDry.player.skills = [ironPalm];
-  wDry.executeSkill(wDry.player, ironPalm, vec(480, 400));
-  check('Vortex Palm (Iron-Palm Counterstrike) inducts 2 guaranteed Leyden Charges & damages pure-melee foes with 0 projectiles',
-    wDry.player.leydenCharges === 2 && dummy.life < dummy.maxLife());
+// Deflections, ripostes and combat-form input use the same world paths as a player.
+function formStage(id: string, charges = 0, mark = false) {
+  const w = makeArena(711);
+  const hero = w.player;
+  const inst = makeSkillInstance(SKILLS[id], 1, 1);
+  if (mark) inst.sockets[0] = { def: SUPPORTS.wandering_mark, level: 1 };
+  hero.skills[2] = inst;
+  hero.leydenCharges = charges;
+  hero.leydenHoldLeft = 8;
+  const aim = vec(442, 400);
+  const cost = hero.skillCost(inst).mana;
+  assert.ok(w.useSkill(hero, inst, aim, true), id + ' opens');
+  function press(slot: number) {
+    const edge = Array<boolean>(6).fill(false);
+    edge[slot] = true;
+    w.applyInputs(new Map([[w.localSeat.id, { dx: 0, dy: 0, aim, edge, held: edge }]]), 1/60);
+    w.applyInputs(new Map([[w.localSeat.id, { dx: 0, dy: 0, aim, edge: [], held: [] }]]), 1/60);
+  }
+  return { w, hero, inst, press, cost };
 }
 
-// ===========================================================================
-// 4. LEYDEN CATCH-BELL: FIELD PROJECTILE INTERCEPTION, PULSES & ROSTER CAPS
-// ===========================================================================
 {
-  const w = makeArena(20261213);
-  const archer = spawnDummy(w, 720, 400);
-  const bellFoe = spawnDummy(w, 555, 400);
-  const bell = makeSkillInstance(SKILLS.leyden_bell, 12, 2);
+  const w = makeArena();
+  const shooter = spawnDummy(w, 550, 400);
+  const palm = makeSkillInstance(SKILLS.vortex_palm);
+  w.executeSkill(w.player, palm, vec(500, 400));
+  const zone = w.zones.find(z => z.inst.def.id === palm.def.id)!;
+  assert.ok(zone.sweep && zone.struck && zone.follow);
+  assert.equal(w.player.leydenCharges, 0);
+  const bearing = zone.sweep.base - zone.sweep.arc / 2;
+  const at = vec(400 + Math.cos(bearing)*42, 400 + Math.sin(bearing)*42);
+  w.spawnProjectile(shooter, makeSkillInstance(SKILLS.fireball), at, 0);
+  const shot = w.projectiles[w.projectiles.length - 1];
+  shot.speed = 0;
+  const before = shot.mult;
+  step(w, .12, .01);
+  check('The moving palm softens a shot exactly once and leaves it in flight', Number(w.player.leydenCharges) === 1
+    && shot.palmSoftened && !shot.dissolved && Math.abs(shot.mult / before - .35) < .001);
+  check('Palm has compressed, frontal coverage', zone.radius <= 65 && !!zone.sweep && zone.sweep.arc < Math.PI);
+}
+
+{
+  const w = makeArena();
+  const bell = makeSkillInstance(SKILLS.leyden_bell, 4, 1);
+  bell.sockets[0] = { def: SUPPORTS.auxiliary_jar_rack, level: 1 };
   w.player.skills = [bell];
-
-  // Plant Catch-Bell at (530, 400):
-  w.executeSkill(w.player, bell, vec(530, 400));
-  const activeBells = w.activeLeydenBellsOf(w.player);
-  assert.equal(activeBells.length, 1);
-  const chargesAfterPlant = w.player.leydenCharges; // 1 inducted on plant
-
-  // Archer shoots Chaos Bolt through the Catch-Bell's field toward the player:
-  const chaosInst = makeSkillInstance(SKILLS.chaos_bolt ?? SKILLS.shadow_bolt ?? SKILLS.fireball, 10);
-  w.spawnProjectile(archer, chaosInst, vec(640, 400), Math.PI);
-  assert.ok((w.projectiles.length as number) === 1);
-  step(w, 0.35);
-
-  check('Leyden Catch-Bell intercepts & dissolves hostile projectile in flight, siphoning Charge & element to owner',
-    (w.projectiles.length as number) === 0
-    && w.player.leydenCharges > chargesAfterPlant
-    && (activeBells[0].construct?.leydenCaughtCount ?? 0) >= 1);
-
-  const foeHpBeforePulse = bellFoe.life;
-  step(w, 1.15);
-  check('Leyden Catch-Bell pulses captured-element shockwaves & stamps Aegis-Sheared',
-    bellFoe.life < foeHpBeforePulse);
-
-  // Roster cap: base 2, +Auxiliary Jar-Rack (+2 leydenCap -> +1 bell) = 3.
-  const bellRack = makeSkillInstance(SKILLS.leyden_bell, 12, 3);
-  bellRack.sockets[0] = { def: SUPPORTS.auxiliary_jar_rack, level: 3 };
-  bellRack.sockets[1] = { def: SUPPORTS.runner_rhizome, level: 3 };
-  w.player.skills = [bellRack];
-  w.recalcPlayer();
-  for (let i = 0; i < 5; i++) {
-    w.executeSkill(w.player, bellRack, vec(480 + i * 24, 430));
-  }
-  check('Leyden Catch-Bell honors Auxiliary Jar-Rack + Creeping Stolon runners (3 active bells)',
-    w.activeLeydenBellsOf(w.player, 0, 'leyden_bell').length === 3);
-  // Unbind via bindSkill clears active bells immediately:
-  w.localSeat.actor.skills = [bellRack];
-  w.bindSkill(0, null);
-  check('Unbinding Leyden Catch-Bell from hotbar immediately retires standing Catch-Bell constructs',
-    w.activeLeydenBellsOf(w.player, 0, 'leyden_bell').length === 0);
+  w.player.leydenCharges = 5;
+  w.player.leydenHoldLeft = 8;
+  w.executeSkill(w.player, bell, w.player.pos);
+  const attacker = spawnDummy(w, 435, 400);
+  w['resolveHit'](attacker, makeSkillInstance(SKILLS.firebolt), w.player);
+  check('Auxiliary Jar-Rack on Bell-Hand Riposte can bank a sixth charge on a real counter', w.player.leydenCharges === 6);
 }
-
-// ===========================================================================
-// 5. CAPACITOR REBOUND: SUPERCHARGED VOLLEY SCALING, ELEMENT INFUSION & RETAIN
-// ===========================================================================
-{
-  const runRebound = (charges: number, elem: 'fire' | 'cold' | 'chaos', treeNodes: string[] = []) => {
-    const w = makeArena(20261215);
-    const target = spawnDummy(w, 520, 400, 90000);
-    // Wide dummy wall to catch all spread bolts:
-    const flankA = spawnDummy(w, 520, 378, 90000);
-    const flankB = spawnDummy(w, 520, 422, 90000);
-    const reb = makeSkillInstance(SKILLS.capacitor_rebound, 14, 2);
-    if (treeNodes.length) reb.treeNodes = treeNodes;
-    w.player.skills = [reb];
-    w.player.leydenCharges = charges;
-    w.player.leydenElement = elem;
-    w.player.leydenStoredPotency = charges > 0 ? 0.24 : 0;
-    w.player.leydenHoldLeft = 8.0;
-    const hpBefore = target.life + flankA.life + flankB.life;
-    w.executeSkill(w.player, reb, vec(520, 400));
-    const spawnedCount = w.projectiles.length;
-    step(w, 0.45);
-    const dealt = hpBefore - (target.life + flankA.life + flankB.life);
-    return { spawnedCount, dealt, remCharges: w.player.leydenCharges, target };
-  };
-
-  const dry = runRebound(0, 'fire');
-  const full5 = runRebound(5, 'fire');
-  const rail5 = runRebound(5, 'cold', ['focused_rail_lance']);
-
-  check('Capacitor Rebound spends 5 banked Charges to fire 6 bolts (1 + 5) dealing >3x total supercharged damage',
-    dry.spawnedCount === 1
-    && full5.spawnedCount === 6
-    && full5.remCharges === 0
-    && full5.dealt > dry.dealt * 3.0,
-    `dry=${dry.dealt.toFixed(1)} (${dry.spawnedCount} bolt), full5=${full5.dealt.toFixed(1)} (${full5.spawnedCount} bolts)`);
-
-  check('Focused Rail-Lance recycles 35% of spent Leyden Charges (5 spent -> 2 retained)',
-    rail5.remCharges === 2, `remCharges=${rail5.remCharges}`);
+for (const distance of [32, 220]) {
+  const w = makeArena();
+  const source = spawnDummy(w, 400 + distance, 400);
+  const bell = makeSkillInstance(SKILLS.leyden_bell, 2);
+  w.executeSkill(w.player, bell, w.player.pos);
+  w.player.sheet.setSource('qa_riposte', [mod('evasion','override',0),mod('blockChance','override',0),mod('thorns','flat',9)]);
+  w.player.life = 3;
+  const hit = makeSkillInstance({ ...SKILLS.firebolt, baseDamage: { fire: [500, 500] } });
+  w['resolveHit'](source, hit, w.player);
+  if (distance === 32) {
+    check('A lethal direct spell from inside the window leaves one life, retaliates and pays one charge',
+      w.player.life === 1 && source.life < source.maxLife() && !w.player.leydenRiposte && w.player.leydenCharges === 1);
+    w['resolveHit'](source, hit, w.player);
+    assert.ok(w.player.dead || w.player.life <= 0);
+  } else check('A distant spell bypasses the riposte', (w.player.dead || w.player.life <= 0) && w.player.leydenCharges === 0);
 }
-
-// ===========================================================================
-// 6. SPELL-SPONGE MANTLE: HIT ABSORPTION, PERSONAL CATCH HALO & WARD CUSHION
-// ===========================================================================
 {
-  const w = makeArena(20261217);
-  const foe = spawnDummy(w, 465, 400, 50000);
-  const mantle = makeSkillInstance(SKILLS.spell_sponge_mantle, 12, 2);
-  w.player.skills = [mantle];
-  w.recalcPlayer();
-
-  // Baseline incoming hit without Spell-Sponge Mantle:
-  const hitInst = makeSkillInstance(SKILLS.cleave, 12);
-  foe.pos = vec(445, 400);
-  const hp0 = w.player.life;
-  seedGlobalRandom(7701);
-  w.executeSkill(foe, hitInst, w.player.pos);
-  const baseTaken = hp0 - w.player.life;
-
-  // Activate Spell-Sponge Mantle:
-  w.player.life = w.player.maxLife();
-  w.player.ward = 0;
-  w.executeSkill(w.player, mantle, vec(445, 400));
-  assert.ok(w.player.buffs.has('spell_sponge_ward'));
-  assert.equal(w.player.leydenCharges, 2);
-
-  // Incoming melee hit while Spell-Sponge Ward holds:
-  w.player.ward = 0;
-  const hp1 = w.player.life;
-  seedGlobalRandom(7701);
-  w.executeSkill(foe, hitInst, w.player.pos);
-  const spongedTaken = hp1 - w.player.life;
-
-  // Incoming frostbolt into personal Faraday halo:
-  w.spawnProjectile(foe, makeSkillInstance(SKILLS.frostbolt, 10), vec(475, 400), Math.PI);
-  step(w, 0.2);
-
-  check('Spell-Sponge Mantle mitigates incoming enemy hit damage, banks Leyden Charge + attunes element, & catches halo projectiles',
-    baseTaken > 0
-    && spongedTaken < baseTaken * 0.84
-    && w.player.leydenCharges >= 4
-    && w.player.leydenElement === 'cold'
-    && w.projectiles.length === 0,
-    `baseTaken=${baseTaken.toFixed(1)}, spongedTaken=${spongedTaken.toFixed(1)}, charges=${w.player.leydenCharges}`);
+  const {w, hero, inst, press} = formStage('recoil_piledriver', 0, true);
+  assert.ok(supportFitsInst(SUPPORTS.wandering_mark, inst));
+  const cast = hero.casting!;
+  assert.ok(cast.leydenSequence && cast.indicatorAt !== undefined);
+  cast.elapsed = cast.total * cast.indicatorAt;
+  press(2);
+  check('One rebound press can score Wandering Mark and the first jab', cast.leydenSequence.matched === 1 && (cast.empowered ?? 1) > 1);
+  press(3); press(3);
+  step(w, .95, .02);
+  assert.equal(hero.leydenCharges, 1);
 }
-
-// ===========================================================================
-// 7. RECOIL PILEDRIVER & SOVEREIGN DISCHARGE (ALL 3 COMMAND MODES)
-// ===========================================================================
 {
-  const runSlam = (charges: number, treeNodes: string[] = []) => {
-    const w = makeArena(20261219);
-    const foe = spawnDummy(w, 580, 400, 80000);
-    const slam = makeSkillInstance(SKILLS.recoil_piledriver, 12, 2);
-    if (treeNodes.length) slam.treeNodes = treeNodes;
-    w.player.skills = [slam];
-    w.player.leydenCharges = charges;
-    w.player.leydenElement = 'fire';
-    w.player.leydenStoredPotency = charges > 0 ? 0.24 : 0;
-    const hp0 = foe.life;
-    w.executeSkill(w.player, slam, vec(600, 400));
-    step(w, 0.45);
-    return { dealt: hp0 - foe.life, remCharges: w.player.leydenCharges };
-  };
-
-  const slamDry = runSlam(0);
-  const slamCharged = runSlam(5);
-  const slamVault = runSlam(5, ['elastic_rebound_vault']);
-  check('Recoil Piledriver inducts +1 Charge when launched empty & cashes 5 Charges into a massive Afterblast (retaining 2 with Elastic Rebound-Vault)',
-    slamDry.dealt > 0
-    && slamDry.remCharges === 1
-    && slamCharged.dealt > slamDry.dealt * 2.1
-    && slamVault.remCharges === 2,
-    `dry=${slamDry.dealt.toFixed(1)}, charged=${slamCharged.dealt.toFixed(1)}, vaultRem=${slamVault.remCharges}`);
-
-  // Sovereign Discharge — Mode 1: volley_refire (with standing Catch-Bell)
-  {
-    const w = makeArena(20261220);
-    const foeA = spawnDummy(w, 460, 400, 80000);
-    const foeB = spawnDummy(w, 610, 400, 80000);
-    const bell = makeSkillInstance(SKILLS.leyden_bell, 12, 2);
-    const sdis = makeSkillInstance(SKILLS.sovereign_discharge, 12, 2);
-    w.player.skills = [bell, sdis];
-    w.executeSkill(w.player, bell, vec(580, 400));
-    w.activeLeydenBellsOf(w.player)[0]!.construct!.leydenPulseAt = w.time + 99;
-    w.player.leydenCharges = 3;
-    w.player.leydenElement = 'chaos';
-    const hpB0 = foeB.life;
-    w.executeSkill(w.player, sdis, vec(460, 400));
-    check('Sovereign Discharge (volley_refire) fires synchronized volleys & shockwaves across standing Catch-Bells & grants Leyden Overdrive',
-      foeA.life < foeA.maxLife()
-      && foeB.life < hpB0
-      && w.player.buffs.has('leyden_overdrive'));
-  }
-
-  // Sovereign Discharge — Mode 2: implode_battery (Singularity Vacuum)
-  {
-    const w = makeArena(20261221);
-    const foe = spawnDummy(w, 495, 400, 80000);
-    for (let i = 0; i < 3; i++) foe.applyStatus('aegis_sheared', 0, 1, 'test');
-    assert.equal(foe.statuses.find(s => s.id === 'aegis_sheared')?.stacks, 3);
-    const sdis = makeSkillInstance(SKILLS.sovereign_discharge, 12, 2);
-    sdis.treeNodes = ['singularity_vacuum'];
-    assert.equal(instanceEffects(sdis).find(e => e.type === 'leydenCommand')?.mode, 'implode_battery');
-    w.player.skills = [sdis];
-    const d0 = dist(w.player.pos, foe.pos);
-    w.executeSkill(w.player, sdis, vec(400, 400));
-    step(w, 0.15);
-    check('Sovereign Discharge (Singularity Vacuum / implode_battery) pulls foes inward & consumes Aegis-Sheared stacks for compounding burst',
-      !foe.statuses.some(s => s.id === 'aegis_sheared')
-      && dist(w.player.pos, foe.pos) < d0
-      && foe.life < foe.maxLife());
-  }
-
-  // Sovereign Discharge — Mode 3: overclock_coil (Perpetual Condenser)
-  {
-    const w = makeArena(20261222);
-    const foe = spawnDummy(w, 465, 400, 80000);
-    const sdis = makeSkillInstance(SKILLS.sovereign_discharge, 12, 2);
-    sdis.treeNodes = ['perpetual_condenser', 'high_tension_busbar']; // +2 leydenCap -> max 7!
-    w.player.skills = [sdis];
-    w.recalcPlayer();
-    w.player.leydenCharges = 0;
-    w.executeSkill(w.player, sdis, vec(465, 400));
-    check('Sovereign Discharge (Perpetual Condenser / overclock_coil) surges orbiting Leyden Battery to full maximum capacity (7/7)',
-      w.player.leydenCharges === 7
-      && w.player.leydenStoredPotency >= LEYDEN_CFG.caughtPotencyCap - 1e-6
-      && foe.life < foe.maxLife());
-  }
+  const {w,hero,press} = formStage('sovereign_discharge');
+  const chord = [false,false,false,true,true,true];
+  w.applyInputs(new Map([[w.localSeat.id, {dx:0,dy:0,aim:vec(440,400),edge:chord,held:chord}]]),1/60);
+  press(3); press(4); press(5);
+  assert.equal(hero.casting?.leydenSequence?.matched,0);
+  assert.equal(hero.casting?.leydenSequence?.closed,true);
 }
-
-// ===========================================================================
-// 8. EXACT 1.5000x leydenGain NON-DOUBLE-DIP LAW ACROSS ALL 6 LEYDEN ARTS
-// ===========================================================================
-{
-  const measureArt = (skillId: typeof LEYDEN_ARTS[number], gainInc: number) => {
-    const w = makeArena(20261225);
-    if (gainInc !== 0) {
-      w.player.sheet.setSource('gain_test', [mod('leydenGain', 'more', gainInc)]);
+for (const [id, route] of [['recoil_piledriver',[2,3,3]], ['sovereign_discharge',[3,4,5]]] as const) {
+  for (let prefix = 0; prefix <= 3; prefix++) {
+    const { w, hero, press } = formStage(id);
+    for (const slot of route.slice(0,prefix)) press(slot);
+    const cast = hero.casting!;
+    assert.equal(cast.leydenSequence!.matched, prefix);
+    const total = cast.total;
+    cast.elapsed = total - .005;
+    w.update(.01);
+    const steps = w.pendingSteps.filter(s => s.inst.def.id === id);
+    assert.equal(steps.length, id === 'recoil_piledriver' ? [0,1,1,2][prefix] : [0,0,1,1][prefix]);
+    if (id === 'recoil_piledriver') assert.equal(steps.some(s => s.inst.def.effects.some(e => e.type === 'knockback')), prefix >= 2);
+    assert.equal(hero.leydenCharges, prefix === 3 ? 1 : 0, id + ' battery on prefix ' + prefix);
+    if (id === 'sovereign_discharge') {
+      const kick = w.zones.find(z => z.inst.def.id === id);
+      assert.ok(kick && kick.sweep && kick.sweep.arc > 0);
+      assert.ok(Math.abs(kick.radius - (prefix === 1 || prefix === 3 ? 49*1.18 : 49)) < .01);
+      if (prefix >= 2) {
+        step(w, .3, .01);
+        const reverse = w.zones.find(z => z.inst.def.id === id && z.sweep && z.sweep.arc < 0);
+        assert.ok(reverse && Math.abs(reverse.radius - 49*1.18) < .01);
+      }
     }
-    const inst = makeSkillInstance(SKILLS[skillId], 12, 2);
-    w.player.skills = [inst];
-    w.recalcPlayer();
-    w.player.leydenCharges = 3;
-    w.player.leydenElement = 'lightning';
-    w.player.leydenStoredPotency = 0.18;
-    const foe = spawnDummy(w, 480, 400, 200000);
-    const hp0 = foe.life;
-    w.executeSkill(w.player, inst, vec(480, 400));
-    step(w, skillId === 'leyden_bell' ? 1.25 : 0.45);
-    return hp0 - foe.life;
-  };
-
-  for (const id of LEYDEN_ARTS) {
-    const d1 = measureArt(id, 0);
-    const d15 = measureArt(id, 0.5);
-    const ratio = d15 / d1;
-    check(`Exact 1.5000x leydenGain Non-Double-Dip Law holds on ${id}`,
-      d1 > 0 && Math.abs(ratio - 1.5) < 0.002,
-      `base=${d1.toFixed(2)}, +50%=${d15.toFixed(2)}, ratio=${ratio.toFixed(4)}x`);
   }
-
-  // Compound Bell + Sovereign Discharge non-double-dip check:
-  const measureBellCmd = (globalInc: number) => {
-    const w = makeArena(20261228);
-    if (globalInc > 0) w.player.sheet.setSource('gain_test', [mod('leydenGain', 'more', globalInc)]);
-    const bell = makeSkillInstance(SKILLS.leyden_bell, 12, 2);
-    const sdis = makeSkillInstance(SKILLS.sovereign_discharge, 12, 2);
-    w.player.skills = [bell, sdis];
-    w.executeSkill(w.player, bell, vec(560, 400));
-    const b = w.activeLeydenBellsOf(w.player)[0]!;
-    b.construct!.leydenPulseAt = w.time + 99;
-    const foe = spawnDummy(w, 575, 400, 200000);
-    const hp0 = foe.life;
-    w.player.leydenCharges = 3;
-    w.executeSkill(w.player, sdis, vec(400, 400));
-    return hp0 - foe.life;
-  };
-  const bc1 = measureBellCmd(0);
-  const bc15 = measureBellCmd(0.5);
-  check('Synchronized Leyden Catch-Bell + Sovereign Discharge obeys exact 1.5000x global leydenGain non-double-dip',
-    bc1 > 0 && Math.abs(bc15 / bc1 - 1.5) < 0.002,
-    `ratio=${(bc15 / bc1).toFixed(4)}x`);
+  const { w, hero, press } = formStage(id, 2);
+  route.forEach(press); step(w, 1.0);
+  assert.equal(hero.leydenCharges, 2);
+}
+check('All eight combo prefixes resolve and only a full empty-bank route earns a charge', true);
+for (const id of ['capacitor_rebound','leyden_needle']) {
+  function strike(charges: number, taps: number, rare = false, health = 1) {
+    const {w, hero, press, cost} = formStage(id, charges);
+    assert.equal(hero.leydenCharges, 0);
+    const victim = spawnDummy(w, 435, 400);
+    if (rare) victim.rarity = 'rare';
+    victim.life *= health;
+    const before = victim.life;
+    for (let i = 0; i < taps; i++) press(0);
+    // Balance comparisons use the same roll for each cast. Different bar lengths
+    // otherwise advance the world's random stream by different frame counts.
+    const random = Math.random;
+    Math.random = () => .5;
+    try { step(w, 1, .01); } finally { Math.random = random; }
+    return { damage: before - victim.life, cost };
+  }
+  const empty = strike(0,0);
+  const failed = strike(3,1);
+  const paid = strike(3,3);
+  assert.equal(failed.cost, paid.cost);
+  assert.ok(failed.cost < empty.cost);
+  assert.ok(empty.damage > 0 && Math.abs(failed.damage - empty.damage) < .01, id + ' baseline / missed ' + empty.damage + ' / ' + failed.damage);
+  assert.ok(paid.damage > failed.damage && paid.damage <= 2.2 * empty.damage, id + ' charged hit ' + paid.damage);
+  if (id === 'leyden_needle') {
+    assert.ok(strike(3,3,true).damage < paid.damage);
+    assert.ok(strike(3,3,false,.25).damage < paid.damage);
+  }
+}
+check('Both spenders commit and discount at press, then fire at the deadline even after missing taps', true);
+{
+  const w = makeArena();
+  w.player.leydenCharges = 2;
+  w.player.leydenHoldLeft = 8;
+  const bystander = spawnDummy(w,445,422);
+  w.executeSkill(w.player, makeSkillInstance(SKILLS.spell_sponge_mantle), vec(510,400));
+  step(w,.3,.01);
+  check('Empty Step changes spacing and preserves the battery', w.player.pos.x > 460 && bystander.life === bystander.maxLife() && w.player.leydenCharges === 2 && !w.player.leydenWardCatchRadius, 'travel ' + (w.player.pos.x - 400).toFixed(1) + ', bystander damage ' + (bystander.maxLife()-bystander.life).toFixed(1));
 }
 
-// ===========================================================================
 // 9. CROSS-CATALOG BRIDGES, BITMASK 3, TOTEM FORWARDING & HUD COUNTER
 // ===========================================================================
 {
@@ -615,7 +436,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   assert.ok(banner, 'vessels_of_the_leyden_aegis banner exists');
   for (const id of LEYDEN_ARTS) assert.ok(banner.featured.some(f => f.kind === 'skill' && f.id === id));
   for (const id of LEYDEN_SUPPORTS) assert.ok(banner.featured.some(f => f.kind === 'support' && f.id === id));
-  check('Debut Banner vessels_of_the_leyden_aegis features all 6 Arts & 6 Inscriptions', true);
+  check('Debut Banner vessels_of_the_leyden_aegis features all 7 Arts & 6 Inscriptions', true);
 
   // Account gating:
   const acc = makeAccount();
@@ -663,12 +484,11 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const wClient = makeSimWorld('warrior', 99);
   applySnapshot(wClient, snap);
   const clientHero = wClient.actors.find(a => a.kind === 'player')!;
-  const clientBell = wClient.actors.find(a => a.construct?.leydenCatchRadius !== undefined);
-  check('Co-op snapshot round-trips ActorW.ley (charges, captured element, ward halo) & ActorW.con.ley (Catch-Bell field)',
-    clientHero.leydenCharges === 4
-    && clientHero.leydenElement === 'chaos'
-    && clientHero.leydenWardCatchRadius > 100
-    && (clientBell?.construct?.leydenCatchRadius ?? 0) > 100);
+  check('Co-op snapshot carries four visible charges and the captured element', clientHero.leydenCharges === 4 && clientHero.leydenElement === 'chaos');
+  const active = formStage('recoil_piledriver');
+  active.press(2);
+  applySnapshot(wClient, serializeSnapshot(active.w, 2));
+  assert.equal(wClient.actors.find(a => a.kind === 'player')?.casting?.leydenSequence?.matched, 1);
 
   // Skill Preview & Codex mechanicTopic:
   const topic = mechanicTopic('rule/leydenCrucible');
@@ -678,9 +498,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     assert.ok(prev.rows.length > 0, `previewSkill(${id}) emits rows`);
   }
   check('Codex mechanicTopic(rule/leydenCrucible), previewSkill rows, Showcase setups, & proberoster enrollment verified',
-    !!SHOWCASE_SETUPS.capacitor_rebound
-    && !!SHOWCASE_SETUPS.recoil_piledriver
-    && !!SHOWCASE_SETUPS.sovereign_discharge
+    !!SHOWCASE_SETUPS.vortex_palm && !!SHOWCASE_SETUPS.leyden_bell
     && greenProbes().some(p => p.probe === 'probe_leyden.ts'));
 
   // compatCensus & 6/6 probePair:
@@ -689,14 +507,14 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const leydenSupSet = new Set<string>(LEYDEN_SUPPORTS);
   const suspects = census.rows.filter(r =>
     (leydenSet.has(r.skillId.split('@')[0]) || leydenSupSet.has(r.supportId)) && r.suspect?.length);
-  check('compatCensus reports 0 suspects across all 6 Leyden Arts & 6 Leyden Inscriptions',
+  check('compatCensus reports 0 suspects across all 7 Leyden Arts & 6 Leyden Inscriptions',
     suspects.length === 0, suspects.map(s => `${s.skillId}+${s.supportId}:${s.suspect?.join(',')}`).join(' | '));
 
   const session = makeProbeSession({ seeds: 2 });
   const pairs: [string, string][] = [
     ['vortex_palm', 'vacuum_aperture'],
     ['capacitor_rebound', 'overcharged_filament'],
-    ['leyden_bell', 'auxiliary_jar_rack'],
+    ['recoil_piledriver', 'auxiliary_jar_rack'],
     ['spell_sponge_mantle', 'dielectric_lining'],
     ['cleave', 'vortex_guard_rim'],
     ['firebolt', 'galvanic_refirer'],

@@ -6773,6 +6773,8 @@ export function skillRarityFloor(weights: Partial<Record<SkillRarity, number>>):
 
 /** A skill as OWNED by an actor: definition + level + socketed supports. */
 export interface SkillInstance {
+  /** Charges committed to this cast copy by a successful manual tap sequence. */
+  leydenPaid?: number;
   /** Element imprinted on this cast of a field's emitted payload. */
   fieldElement?: DamageType;
   summonSchools?: string[];

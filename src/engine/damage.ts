@@ -137,6 +137,7 @@ export const SLAYER_CFG = {
 
 export interface LifeWoundEvent { attacker: Actor; packet: DamagePacket; intercepted: number; }
 export interface DamagePacket {
+  leydenCounter?: boolean;
   /** Attributed voluntary life payments cannot be evaded, absorbed or waived by charge immunity. */
   resourceHit?: boolean;
   /** Transferred wounds never re-enter a cohort interception chain. */
@@ -808,6 +809,7 @@ export interface HitResult extends WoundPools {
   blocked: boolean;
   /** Actual mitigated wound stopped by the passive guard, excluding seep. */
   blockedAmount?: number;
+  leydenCounter?: boolean;
   total: number;
   crit: boolean;
   /** THE PLY FABRIC ate this hit whole — one ply tore, no life moved
@@ -1720,6 +1722,8 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
   }
 
   const out: NonNullable<MitigateOpts['out']> = receipt ?? {};
+  const countered = !!packet.leydenCounter && !packet.redirected && !packet.resourceHit;
+  if (countered) scaleAmounts(packet.amounts, .4);
   let total = mitigateTyped(target, packet.amounts,
     { attacker, tags: packet.tags, extra: packet.extra, crit: packet.crit, out });
   // THE PLY GATE (plyEats above): runs AFTER mitigation so poise still
@@ -1735,6 +1739,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
       receivedAmounts: out.receivedAmounts,
     };
   }
+  if (countered) total = Math.min(total, Math.max(0, target.life - 1));
   const wound: LifeWoundEvent = { attacker, packet, intercepted: 0 };
   landLifeDamage(target, total, wound);
   total = Math.max(0, total - wound.intercepted);
@@ -1769,7 +1774,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
   let culled = false;
   // FELLING STRIKE (D2 Crushing Blow lane): attack hits may shear a fraction
   // of the victim's remaining life (halved vs empowered/boss rarities).
-  if (total > 0 && target.life > 0 && !target.invulnerable && packet.tags.has('attack')) {
+  if (!countered && total > 0 && target.life > 0 && !target.invulnerable && packet.tags.has('attack')) {
     const felling = attacker.sheet.get('fellingChance', packet.tags, packet.extra);
     if (felling > 0 && chance(felling)) {
       const frac = target.rarity && SLAYER_CFG.regicideRarities.includes(target.rarity) ? 0.04 : 0.08;
@@ -1782,7 +1787,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
       }
     }
   }
-  if (total > 0 && target.life > 0 && !target.invulnerable) {
+  if (!countered && total > 0 && target.life > 0 && !target.invulnerable) {
     const cull = attacker.sheet.get('cullThreshold', packet.tags, packet.extra);
     if (cull > 0 && target.life <= target.maxLife() * cull) {
       target.life = 0;
@@ -1872,7 +1877,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
   }
   return {
     evaded: false, immune: false, blocked: false, total, crit: packet.crit,
-    poiseBroke: out.poiseBroke, culled, clamped: out.clamped,
+    leydenCounter: countered || undefined, poiseBroke: out.poiseBroke, culled, clamped: out.clamped,
     gaugeStruck: out.gaugeStruck,
     receivedAmounts: out.receivedAmounts, mitigatedAmounts: out.mitigatedAmounts,
     shieldDealt: out.shieldDealt, manaPaid: out.manaPaid, deferred: out.deferred,

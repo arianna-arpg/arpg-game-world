@@ -527,7 +527,7 @@ ui.disarmPadCapture = () => pad.disarmCapture();
 // all follow whichever device spoke last (the pad's recency window —
 // PAD_CFG.activeWindow). One arbiter, injected at the same altitude as the
 // settings getters: neither surface ever touches the device layer directly.
-const padActiveNow = (): boolean => pad.activeRecently(performance.now() / 1000);
+const padActiveNow = (): boolean => pad.activeAtLastPoll();
 renderer.getPadActive = padActiveNow;
 // A keyboard movement takes the prompt back until the controller speaks again.
 let padActivityAtKeyboardMove = -Infinity;
@@ -1359,7 +1359,7 @@ function readLocalInput(dt: number): PlayerInput | null {
   // local input-shaping, exactly like a keybind. Each co-op peer's setting
   // shapes only their own hands.
   if (world.harvestSymbolsActive(p)) return { dx, dy, breakawayAxis, aim, held, edge };
-  if (!settings.improvisedStrike) {
+  if (!settings.improvisedStrike && !p.casting?.leydenSequence) {
     for (let i = 0; i < held.length; i++) {
       if (!p.skills[i]) { held[i] = false; edge[i] = false; }
     }

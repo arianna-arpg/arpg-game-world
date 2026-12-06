@@ -273,7 +273,7 @@ export interface ActorW {
 export interface StatusW { visualStep?: number; ruptureFuse?: true; visual?: string; id: string; stacks: number; bk?: number; dot?: 1; rem?: number; statusDuration?: number; breakaway?: number; }
 export interface AuraW { c: string; r: number; sh: number; skillId?: string; }
 /** A cast in progress — the few fields the renderer's cast bar + guard arc read. */
-export interface CastW { poiseCap?: number; motionId?: number; parryCue?: number;
+export interface CastW { leydenSequence?: import('../engine/leyden').LeydenSequence; poiseCap?: number; motionId?: number; parryCue?: number;
   damageTags?: import('../engine/stats').DamageType[];
   fg?: ForesightW;
   meleeReach?: import('../engine/meleeReach').MeleeReachCue;
@@ -985,6 +985,7 @@ function actorToW(a: Actor, world: World): ActorW {
     const cs = a.casting;
     const cw: CastW = { motionId: visualMotionId(cs), c: cs.inst.def.color, mode: cs.mode, total: cs.total, elapsed: cs.elapsed, damageTags: castingDamageTags(cs) };
     if (a.kind === 'player') cw.sk = cs.inst.def.id;
+    if (cs.leydenSequence) cw.leydenSequence = { ...cs.leydenSequence, slots: cs.leydenSequence.slots.slice() };
     const fg = foresightRowOf(a, cs);
     if (fg) cw.fg = fg;
     cw.meleeReach = meleeReachCueOf(a);
@@ -1952,6 +1953,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
         delivery: cast.vent !== undefined ? { type: 'leap', vent: { columnR: cast.vent } } : undefined } },
       mode: cast.mode, total: cast.total, elapsed: cast.elapsed,
       damageTags: cast.damageTags?.slice() ?? [],
+      leydenSequence: cast.leydenSequence ? { ...cast.leydenSequence, slots: cast.leydenSequence.slots.slice() } : undefined,
       resolvedGuardArc: cast.guardArc === undefined ? undefined : cast.guardArc * Math.PI / 180,
       resolvedMeleeReach: cast.meleeReach ? { ...cast.meleeReach } : null,
       foresight: foresightOfRow(cast.fg, cast.c),

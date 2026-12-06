@@ -37,7 +37,7 @@ const PILLAR_ARTS = [
   'bridled_destrier', 'brass_howdah', 'couched_lancetilt', 'parthian_salvo', 'peytral_cleave', 'cantle_vault',
   'heliacal_vesper', 'umbral_crescent', 'equinox_vespers', 'armillary_escapement', 'meridian_sunder', 'syzygy_culmination',
   'rootstock_bulb', 'espalier_briar', 'nectar_censer', 'seed_volley', 'cambium_lash', 'pruning_shears',
-  'vortex_palm', 'leyden_bell', 'capacitor_rebound', 'spell_sponge_mantle', 'recoil_piledriver', 'sovereign_discharge',
+  'vortex_palm', 'leyden_bell', 'capacitor_rebound', 'spell_sponge_mantle', 'recoil_piledriver', 'sovereign_discharge', 'leyden_needle',
 ] as const;
 
 const PILLAR_SUPPORTS = [
@@ -109,7 +109,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const baseOf = (hostId: string) => hostId.split('@')[0];
   const artSuspects = census.rows.filter(r => pillarArtSet.has(baseOf(r.skillId)) && r.suspect?.length);
   const supSuspects = census.rows.filter(r => pillarSupSet.has(r.supportId) && r.suspect?.length);
-  check('Zero compatCensus suspects across all 36 Pillar Arts and 36 Pillar Inscriptions',
+  check('Zero compatCensus suspects across all Pillar Arts and Inscriptions',
     artSuspects.length === 0 && supSuspects.length === 0,
     `artSuspects=${artSuspects.length}, supSuspects=${supSuspects.length}`);
 
@@ -1056,25 +1056,25 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     Math.abs(wFourWay.player.syzygyNeedle) >= 30
     && snapPrey.life < snapPrey.maxLife());
 
-  // (42) 3-Way Leyden × Catalog Inscriptions: Spell Cascade + Square Sigil + Creeping Stolon on Leyden Catch-Bell, Multistrike + Vacuum Aperture on Vortex Palm, & Vortex Guard-Rim + Galvanic Re-Firer on Frost Nova!
+  // A bridged Frost Nova catches and re-fires before a planted Briar grows its stolons.
   const wLeyMix = makeArena(20261257);
   wLeyMix.player.pos = vec(400, 400);
   const leyFoe = spawnFoe(wLeyMix, 485, 400, 60000);
-  const bellCasc = makeSkillInstance(SKILLS.leyden_bell, 10, 3);
-  bellCasc.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
-  bellCasc.sockets[1] = makeSupportInstance(SUPPORTS.square_sigil, 5);
-  bellCasc.sockets[2] = makeSupportInstance(SUPPORTS.runner_rhizome, 5);
+  const briarCasc = makeSkillInstance(SKILLS.espalier_briar, 10, 3);
+  briarCasc.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
+  briarCasc.sockets[1] = makeSupportInstance(SUPPORTS.square_sigil, 5);
+  briarCasc.sockets[2] = makeSupportInstance(SUPPORTS.runner_rhizome, 5);
   const fnBridge = makeSkillInstance(SKILLS.frost_nova, 10, 3);
   fnBridge.sockets[0] = makeSupportInstance(SUPPORTS.vortex_guard_rim, 5);
   fnBridge.sockets[1] = makeSupportInstance(SUPPORTS.galvanic_refirer, 5);
   fnBridge.sockets[2] = makeSupportInstance(SUPPORTS.overcharged_filament, 5);
-  wLeyMix.player.skills = [bellCasc, fnBridge];
+  wLeyMix.player.skills = [briarCasc, fnBridge];
   wLeyMix.recalcPlayer();
   wLeyMix.spawnProjectile(leyFoe, makeSkillInstance(SKILLS.fireball, 10), vec(455, 400), Math.PI);
   wLeyMix.executeSkill(wLeyMix.player, fnBridge, vec(485, 400));
-  wLeyMix.executeSkill(wLeyMix.player, bellCasc, vec(485, 400));
+  wLeyMix.executeSkill(wLeyMix.player, briarCasc, vec(485, 400));
   step(wLeyMix, 0.7);
-  check('3-Way Leyden × Catalog Inscriptions (Vortex Guard-Rim + Galvanic Re-Firer + Overcharged Filament on Frost Nova & Spell Cascade + Creeping Stolon on Leyden Catch-Bell) catch projectiles & amplify damage',
+  check('3-Way Leyden × Catalog Inscriptions (Vortex Guard-Rim + Galvanic Re-Firer + Overcharged Filament on Frost Nova & Spell Cascade + Creeping Stolon on Espalier Briar) catch projectiles & amplify damage',
     wLeyMix.projectiles.length === 0
     && wLeyMix.player.leydenElement === 'fire'
     && leyFoe.life < leyFoe.maxLife());

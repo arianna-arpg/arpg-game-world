@@ -221,7 +221,6 @@ export const SKILL_PRESENCES: Readonly<Record<string, PresenceProfile>> = {
   rootstock_bulb: c('bough', 'petals', 7, 'rise'),
   espalier_briar: c('bough', 'flame', 6, 'split'),
   nectar_censer: c('bell', 'petals', 6, 'coil'),
-  leyden_bell: c('bell', 'sparks', 6, 'coil'),
   grand_guignol_catenary: c('pylon', 'blades', 7, 'coil'),
   constellation_of_driven_iron: s('shafts', 'blades', 8, 'fall'),
   grand_syzygy_eclipse: s('meteor', 'rays', 7, 'fall'),

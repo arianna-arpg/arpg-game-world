@@ -6363,7 +6363,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   auxiliary_jar_rack: {
     id: 'auxiliary_jar_rack', name: 'Auxiliary Jar-Rack',
     presentation: { counter: 'leyden_jars' },
-    description: "Straps an auxiliary bank of foil-lined Leyden jars onto inscribed Leyden-Aegis workings, granting +2 Additional Leyden Charge Capacity (and +1 active Leyden Catch-Bell), 20% increased Supercharged Re-Fire Potency, and 16% increased Leyden Crucible Magnitude, at 15% more mana cost.",
+    description: "Straps an auxiliary bank of foil-lined Leyden jars onto inscribed Leyden-Aegis workings, granting +2 Additional Leyden Charge Capacity, 20% increased Supercharged Re-Fire Potency, and 16% increased Leyden Crucible Magnitude, at 15% more mana cost.",
     color: '#8cf4ff', requiresTags: ['leyden'],
     excludeTags: ['minion'],
     requiresMechanisms: ['leyden'],

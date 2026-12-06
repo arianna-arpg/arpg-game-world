@@ -1,3 +1,4 @@
+import { leydenSpender } from './leyden';
 import type { FrameState, FrameView, FrameBodyView } from './frameSpec';
 import { debitLife, type WoundHistory } from './deathRecap';
 import type { CohortState, CohortMark } from './cohortSpec';
@@ -28,7 +29,7 @@ import { RECENT_CFG, RECENT_CONDITIONS, RECENT_KINDS, RECENT_NEVER, recentIndex,
 import { DEFENSE_CFG } from './defense';
 import { SIM_TAP } from './tap';
 import {
-  hostSockets, instanceMods, skillContextTags, instanceGates, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceCastMode,
+  grantedTags, hostSockets, instanceMods, skillContextTags, instanceGates, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceCastMode,
   instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods, wornSkillGlobalMods, instanceCostScaling, instancePool, instanceGauge,
   CONDUIT_CFG, REFLEX_CFG, FERMENT_CFG, skillCanFerment, skillCooldownSeconds,
   type SkillInstance, type BuffEffect, type CastMode, type ConstructKind, type AuraSpec,
@@ -145,6 +146,7 @@ export interface GainEvent {
 
 /** A cast in progress (also drives the cast bar above the actor's head). */
 export interface CastingState {
+  leydenSequence?: import('./leyden').LeydenSequence;
   /** Host-resolved damage tags on render-only co-op shells. */
   damageTags?: import('./stats').DamageType[];
   /** Replica casts have resolved presentation data and no executable skill instance. */
@@ -2355,6 +2357,7 @@ export class Actor {
   cultivarPodReadyAt = 0;
   /** VESSELS OF THE LEYDEN-AEGIS (engine/leyden.ts): orbiting Leyden Battery charges (`0 .. maxLeydenCharges`). */
   leydenCharges = 0;
+  leydenRiposte?: { remaining: number; inst: SkillInstance };
   /** Dominant element harvested into the orbiting Leyden Battery (`'physical' | 'fire' | 'cold' | 'lightning' | 'chaos'`). */
   leydenElement: import('./leyden').LeydenElement = 'lightning';
   /** Extra potency bonus accrued from catching hostile projectiles or sponging enemy hits (`0 .. LEYDEN_CFG.caughtPotencyCap`). */
@@ -4971,6 +4974,23 @@ export class Actor {
     return baseTime / this.speedFactor(inst);
   }
 
+  /** Bonus capacity from equipment and each distinct worn Art. */
+  leydenCapacityBonus(extraInst?: SkillInstance): number {
+    const globalCap = Math.max(0, Math.round(this.sheet.get('leydenCap')));
+    let localSum = 0;
+    const seen = new Set<SkillInstance>();
+    const consider = (sk: SkillInstance | null | undefined) => {
+      if (!sk || seen.has(sk)) return;
+      seen.add(sk);
+      const sTags = skillContextTags(sk, grantedTags(sk));
+      const withSk = Math.max(0, Math.round(this.sheet.get('leydenCap', sTags, instanceMods(sk))));
+      localSum += Math.max(0, withSk - globalCap);
+    };
+    for (const sk of this.skills) consider(sk);
+    if (extraInst) consider(extraInst);
+    return Math.min(5, globalCap + localSum);
+  }
+
   /**
    * Actual cost after supports, cost modifiers, and resource conversion.
    * costToLife moves the mana portion onto life; costToMana the reverse.
@@ -4992,7 +5012,8 @@ export class Actor {
     // opts a cost into the reservation-aware twins (availableMaxMana /
     // lifeCeiling) so its price follows the spendable band instead.
     const availPriced = cs?.pricedFrom === 'available';
-    const baseMana = inst.def.manaCost
+    const discount = leydenSpender(inst.def.leyden?.kind) ? Math.min(inst.def.manaCost, this.leydenCharges * 2) : 0;
+    const baseMana = inst.def.manaCost - discount
       + this.sheet.get('addedManaCost', tags, extra)
       + (cs?.manaPctMax
         ? (availPriced ? this.availableMaxMana() : this.maxMana()) * cs.manaPctMax : 0);

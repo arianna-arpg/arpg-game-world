@@ -265,6 +265,11 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
       if (cs.mode === 'perfect' && frac >= 0.78) edge[slot] = true;
       if (cs.mode === 'timed' && cs.indicatorAt !== undefined && frac >= cs.indicatorAt - 0.05) edge[slot] = true;
     }
+    const form = cs?.leydenSequence;
+    if (cs && form && !form.closed && form.matched < form.slots.length
+      && cs.elapsed / cs.total >= (form.matched + 1) / (form.slots.length + 1)) {
+      edge[form.slots[form.matched]] = true;
+    }
     return { dx: 0, dy: 0, aim: { x: aim.x, y: aim.y }, held, edge };
   };
 
@@ -295,6 +300,11 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
         if ((st.gauge ?? 0) < eff.need) { st.gauge = eff.need; filled = true; }
         if ((st.gaugeLock ?? 0) > SHOWCASE_CFG.cooldownCap) st.gaugeLock = SHOWCASE_CFG.cooldownCap;
       }
+    }
+    if ((d.leyden?.kind === 'bolt' || d.leyden?.kind === 'needle') && !p.casting && !p.leydenCharges) {
+      p.leydenCharges = 3;
+      p.leydenHoldLeft = 8;
+      filled = true;
     }
     const cc = d.chargeCost;
     if (cc?.charge) {

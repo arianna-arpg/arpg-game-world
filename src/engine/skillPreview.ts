@@ -186,7 +186,7 @@ function buildSkillPreviewStamp(caster: Actor, inst: SkillInstance): string {
   if (caster.summonToggles.size > 0 && instanceDelivery(inst).type === 'summon') {
     for (const [k, v] of caster.summonToggles) summonSig += `${k}=${v.slots},`;
   }
-  let pillarCapSig = '';
+  let pillarCapSig = instanceLeyden(inst) ? caster.leydenCharges + ':' + caster.leydenElement : '';
   if (instanceCultivar(inst) || instanceLeyden(inst)) {
     for (let i = 0; i < caster.skills.length; i++) {
       const sk = caster.skills[i];
@@ -1184,7 +1184,21 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const catchStat = Math.max(0.35, get('catchRadius'));
     const reboundPot = Math.max(0.2, get('reboundPotency'));
     const aoeMul = Math.max(0.25, get('aoeRadius'));
-    const maxBank = leydenChargeCapacity(get('leydenCap'));
+    const maxBank = leydenChargeCapacity(caster.leydenCapacityBonus(inst));
+    push('leydenBattery', ['stat/leydenCap', 'rule/leydenCrucible'], 'Leyden Battery',
+      caster.leydenCharges + ' / ' + maxBank + (caster.leydenCharges ? ' · ' + caster.leydenElement : ''), 'headline', 'After 8 seconds charges fade one per 2 seconds. Palm deflections, ripostes and complete empty-bank forms earn charges.');
+    if (leyden.kind === 'bolt' || leyden.kind === 'needle') {
+      push('leydenTaps', ['stat/reboundPotency', 'rule/leydenCrucible'], 'Committed taps', String(caster.leydenCharges),
+        'headline', 'Tap primary or the casting bind once per charge. Each saves 2 base mana. Completing the sequence grants 14% more hit damage per charge, up to 95%.');
+    }
+    if (leyden.kind === 'riposte') push('leydenCounter', ['stat/thorns'], 'Riposte', (.28 * get('effectDuration')).toFixed(2) + ' s · ' + Math.round(54 * catchStat) + ' reach', 'headline',
+      'The first qualifying direct hit deals 60% less and cannot kill. Return 6 + Art level + Thorns as physical damage.');
+    if (leyden.kind === 'flow' && d.type === 'ground') {
+      push('leydenFlow', ['stat/catchRadius', 'rule/leydenCrucible'], 'Deflecting sweep',
+        Math.round(d.radius * catchStat * aoeMul) + ' reach', 'headline', 'Each touched projectile deals 65% less damage for the rest of its flight and banks one charge.');
+    }
+    if (leyden.kind === 'needle') push('leydenMeridian', ['stat/reboundPotency'], 'Healthy target bonus',
+      'up to 50% · 12% against special foes', 'detail', 'A fully charged strike scales with the fraction of life the target has left.');
     if (leyden.kind === 'palm') {
       const catchR = leydenCatchRadius(leyden.catchBaseRadius ?? 142, catchStat, aoeMul);
       push('leydenPalmCatch', ['stat/catchRadius', 'stat/leydenCap', 'rule/leydenCrucible'], 'Projectile catch reach',
