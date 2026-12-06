@@ -41,6 +41,7 @@ export const ENGRAVED_SUPPORT_FACES: Readonly<Record<string, IconRecipe>> = {
   observatory_array: ['pylon', 'twin', 'prism'],
   collimated_beam: ['narrowBeam', 'focus', 'sun'],
   catoptric_volley: ['ricochet', 'bounce', 'prism'],
+  glint_transom: ['deflectPlate', 'focus', 'narrowBeam'],
   solar_aperture: ['innerReach', 'nova', 'flame'],
   gilded_crux: ['figure', 'empower', 'crown'],
   twin_strings: ['figure', 'twin', 'web'],

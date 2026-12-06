@@ -67,7 +67,7 @@ import { TitanRuntime } from './titans';
 import { resolveMinionInheritance, applyMinionPlyBonus, minionAreaAvoidanceOf } from './minionInheritance';
 import { throngEvolution, throngTravelProtected, throngClusterPlies, THRONG_EVOLUTION } from './throngEvolution';
 import { WRIT_CFG, writTollInterval, type WritSpec } from './writs';
-import { OPTIC_CFG, opticFanAngles, fitsMirror, mirrorContact, type OpticSpec } from './optics';
+import { OPTIC_CFG, GLASS, glassFace, reflectedBearing, beamFraction, beamHalfWidth, opticFanAngles, fitsMirror, mirrorContact, type OpticSpec } from './optics';
 import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptions';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, terrellaCapacity, type TelluricPole, type TelluricSpec } from './telluric';
@@ -1212,6 +1212,14 @@ const HAUNT_TAGS = new Set([
 ]);
 
 export interface Projectile {
+  opticalUse?: number;
+  solarLevel?: number;
+  boreLevel?: number;
+  parallelReady?: boolean;
+  parallelShaft?: boolean;
+  bankPierced?: Set<number>;
+  bankReturns?: Set<number>;
+  glassVisits?: Set<number>;
   palmSoftened?: boolean;
   projectileOrbit?: ProjectileOrbit;
   /** Replica identity only; live flights resolve their originating instance. */
@@ -1800,6 +1808,7 @@ function fieldImpactDetail(z: Zone, time: number, pulse = false): FieldImpactDet
 }
 
 interface Flash {
+  taper?: [number, number];
   /** Times the motion of this particular door or lever, including on a co-op client. */
   doorId?: string;
   fieldImpact?: FieldImpactDetail;
@@ -5617,6 +5626,9 @@ export class World {
       // LIVE aim for guided projectiles (guidePower) — refreshed every frame,
       // so a missile already in flight keeps chasing the moving cursor.
       a.aimPos = vec(aim.x, aim.y);
+      const aiming = a.casting?.inst ?? a.skills.find((s, i) => s && (inp.held[i] || inp.edge[i]));
+      const guided = aiming ? (socketSpec(aiming, 'bankGuide') && aiming) : a.skills.find(s => s && socketSpec(s, 'bankGuide'));
+      a.bankSight = guided ? this.sightTerrainBank(a, guided, aim) : undefined;
       // Keep a running cast fed (held state, aim tracking, mid-cast presses).
       if (a.casting) {
         // Identity first; a MINTED payload (convert/meta — hostSkillId
@@ -35725,7 +35737,14 @@ export class World {
         pool.free(i);
       }
       if (p.rehit || p.pierce > 0) {
-        if (!p.rehit) p.pierce--;
+        if (!p.rehit) {
+          p.pierce--;
+          if (p.parallelReady) {
+            p.pos = vec(bx, by);
+            this.separateParallelShafts(p);
+            return true;
+          }
+        }
         if (p.hitDetonate) this.explodeProjectile(p, undefined, i, vec(bx, by));
         return;
       }
@@ -40280,6 +40299,8 @@ export class World {
     });
     if (!curseFieldHandled) switch (d.type) {
       case 'projectile': {
+        // A volley shares its Solar primer. Keep the socketed Art's own resource clocks on its original instance.
+        const opticalShot = socketSpec(inst, 'focalEmber') ? { ...inst, opticalUse: ++this.glassUseSerial } : inst;
         let count = rollCount(d.count, Math.round(caster.sheet.get('projectileCount', tags, extra)))
           + (instanceFissureTrail(inst) ? Math.round(caster.sheet.get('fissureCount', tags, extra)) : 0)
           + this.projectileArts.count(caster, inst)
@@ -40302,7 +40323,7 @@ export class World {
         count = Math.max(1, count);
         if (inst.projectileSpec?.orbit) {
           const total = Math.min(this.projectileArts.limit(inst), count + Math.max(0, Math.round(caster.sheet.get('projNova', tags, extra))));
-          for (let n = 0; n < total; n++) this.spawnProjectile(caster, inst, castPos,
+          for (let n = 0; n < total; n++) this.spawnProjectile(caster, opticalShot, castPos,
             castFacing + n / total * Math.PI * 2, { tier: effectTier, mult: useMult, flat: flatBonus });
           break;
         }
@@ -40367,7 +40388,7 @@ export class World {
           const pts = st.anchors.map(a2 => vec(a2.x, a2.y));
           st.anchors = [];
           for (let i = 0; i < count; i++) {
-            this.spawnProjectile(caster, inst, vec(pts[0].x, pts[0].y),
+            this.spawnProjectile(caster, opticalShot, vec(pts[0].x, pts[0].y),
               angleTo(pts[0], pts[1 % pts.length]),
               { tier: effectTier, mult: useMult, flat: flatBonus, patrol: pts });
           }
@@ -40393,7 +40414,7 @@ export class World {
         if (nova > 0) {
           const total = count + nova;
           for (let i = 0; i < total; i++) {
-            this.spawnProjectile(caster, inst, origin,
+            this.spawnProjectile(caster, opticalShot, origin,
               castFacing + (i / total) * Math.PI * 2, { tier: effectTier, mult: useMult, flat: flatBonus });
           }
           break;
@@ -40409,7 +40430,7 @@ export class World {
           // nothing; a resolved one commits the whole burst.
           const interval = Math.max(0.03, (d.salvoInterval ?? 0.09) / caster.speedFactor(inst));
           const fixedOrigin = origin !== caster.pos ? vec(origin.x, origin.y) : null;
-          this.spawnProjectile(caster, inst, origin, castFacing, { tier: effectTier, mult: useMult, flat: flatBonus });
+          this.spawnProjectile(caster, opticalShot, origin, castFacing, { tier: effectTier, mult: useMult, flat: flatBonus });
           if (count > 1) {
             this.pendingSalvos.push({
               tier: fixedOrigin ? effectTier : undefined,
@@ -40430,7 +40451,7 @@ export class World {
             const at = this.clampPos(vec(
               origin.x + Math.cos(perp) * gap * rank,
               origin.y + Math.sin(perp) * gap * rank), d.radius, undefined, { tier: effectTier });
-            this.spawnProjectile(caster, inst, at, castFacing, { tier: effectTier, mult: useMult, flat: flatBonus });
+            this.spawnProjectile(caster, opticalShot, at, castFacing, { tier: effectTier, mult: useMult, flat: flatBonus });
           }
           break;
         }
@@ -40442,7 +40463,7 @@ export class World {
             ? 0 : rand(0, (Math.PI * 2) / Math.max(1, count));
           for (let i = 0; i < count; i++) {
             const ang = phase + (i / Math.max(1, count)) * Math.PI * 2;
-            this.spawnProjectile(caster, inst, origin, ang, { tier: effectTier, mult: useMult, flat: flatBonus });
+            this.spawnProjectile(caster, opticalShot, origin, ang, { tier: effectTier, mult: useMult, flat: flatBonus });
           }
           break;
         }
@@ -40457,7 +40478,7 @@ export class World {
           * caster.sheet.get('spreadAngle', tags, extra);
         for (let i = 0; i < count; i++) {
           const off = count === 1 ? 0 : (i / (count - 1) - 0.5) * spread;
-          this.spawnProjectile(caster, inst, origin, castFacing + off,
+          this.spawnProjectile(caster, opticalShot, origin, castFacing + off,
             { tier: effectTier, mult: useMult, flat: flatBonus, dest: vec(aim.x, aim.y) });
         }
         break;
@@ -40931,12 +40952,14 @@ export class World {
         // origin are spared — the wedge licks around corners it can SEE past,
         // never through stone. A phasing use burns through everything.
         const phase = this.skillOcclusion(caster, inst) === 'free';
+        const collimation = !!socketSpec(inst, 'collimation'), solar = this.glassLevel(inst, 'focalEmber');
         const isOpticRay = !sigiled
-          && (!!d.beamFx || (tags.has('spell') && arcRad <= (38.5 * Math.PI) / 180));
+          && (collimation || !!solar || !!d.beamFx || (tags.has('spell') && arcRad <= (38.5 * Math.PI) / 180));
         const wallEnd = isOpticRay && !phase ? this.clipShot(castPos, vec(castPos.x + range * Math.cos(castFacing), castPos.y + range * Math.sin(castFacing)), effectTier) : undefined;
         const clippedRayLen = wallEnd ? dist(castPos, wallEnd) : range;
         const firstOptic = isOpticRay ? this.firstMirror(caster, castPos, castFacing, clippedRayLen, effectTier) : undefined;
-        const routedRay = isOpticRay && (!!firstOptic || !!d.rayPath);
+        const routedRay = isOpticRay && (!!firstOptic || !!d.rayPath || collimation || !!solar
+          || this.projRefractConstructsScratch.some(c => c.owner === caster && c.glass?.ember && c.glass.ember.until > this.time));
         this.martial.strike(caster, inst, castPos, range, castFacing, arcRad, effectTier, (p, r) => {
           if (sigiled) return inAoe(sigilC, sigilR, coneSigil, sigilF, p, r);
           const distance = dist(castPos, p);
@@ -40945,6 +40968,7 @@ export class World {
         }, !routedRay);
         if (routedRay) {
           const used = new Set<number>(), hit = new Set<number>();
+          const path = { total: range, start: 0, collimation, solar, use: ++this.glassUseSerial, visits: new Set<number>() };
           if (d.rayPath === 'thread') {
             const cursorFraction = Math.min(1, dist(castPos, aim) / range);
             const bow = .95 * (1 - .8 * cursorFraction);
@@ -40952,10 +40976,10 @@ export class World {
             const step = range / 12;
             for (let i = 0; i < 12; i++) {
               const dir = castFacing + bow * (2 * (i + .5) / 12 - cursorFraction);
-              if (this.mirrorRay(caster, inst, from, dir, step, useMult, flatBonus, effectTier, cosmeticColor, used, hit, phase, (11 - i) * step)) break;
+              if (this.mirrorRay(caster, inst, from, dir, step, useMult, flatBonus, effectTier, cosmeticColor, used, hit, phase, (11 - i) * step, { ...path, start: i * step })) break;
               from = vec(from.x + step * Math.cos(dir), from.y + step * Math.sin(dir));
             }
-          } else this.mirrorRay(caster, inst, castPos, castFacing, range, useMult, flatBonus, effectTier, cosmeticColor, used, hit, phase);
+          } else this.mirrorRay(caster, inst, castPos, castFacing, range, useMult, flatBonus, effectTier, cosmeticColor, used, hit, phase, 0, path);
           fieldAt = castPos;
           break;
         }
@@ -43956,6 +43980,11 @@ export class World {
           * (tags.has('telluric') ? Math.max(0.25, caster.sheet.get('telluricRange', tags, extra)) : 1),
       age: 0,
       maxAge,
+      solarLevel: this.glassLevel(inst, 'focalEmber'),
+      opticalUse: inst.opticalUse ?? ++this.glassUseSerial,
+      boreLevel: this.glassLevel(inst, 'glintBore'),
+      parallelReady: !!socketSpec(inst, 'parallelCut') && !depth,
+      bankPierced: socketSpec(inst, 'bankGuide') ? new Set<number>() : undefined,
       pierce: (d.pierce ?? 0) + Math.round(caster.sheet.get('pierceCount', tags, extra)),
       chains: Math.round(caster.sheet.get('chainCount', tags, extra)),
       hits: new Map(),
@@ -63255,10 +63284,78 @@ export class World {
    *  trigger; pylons periodically cast. Mines wait for detonation. */
   private deviceContacts = new DeviceContacts();
 
+  private watchLines = new WeakMap<Actor, { other: Actor; previous: Map<Actor, Vec2>; ready: number }>();
+
+  private sightedTarget(pane: Actor): Actor | undefined {
+    const g = pane.glass;
+    if (!g || g.marked === undefined || (g.markUntil ?? 0) < this.time) return;
+    const target = this.actorById(g.marked);
+    if (target && !target.dead && target.tier === pane.tier && this.lineOfFire(pane.pos, target.pos, pane.tier)) {
+      g.marked = undefined;
+      return target;
+    }
+  }
+
+  private stationaryGlassHost(body: Actor): boolean {
+    const rig = body.construct;
+    return !!rig && !rig.follows && rig.kind !== 'echo' && rig.kind !== 'decoy'
+      && !(body.summonInst && instanceArmature(body.summonInst));
+  }
+
+  private watchConstructLine(pane: Actor): void {
+    const g = pane.glass!, owner = pane.owner!;
+    this.syncProjActorScratches(false);
+    let other: Actor | undefined, closest: number = GLASS.sightReach;
+    for (const c of this.projRefractConstructsScratch) {
+      if (c === pane || !c.aims || c.owner !== owner || c.tier !== pane.tier || c.dead || !this.stationaryGlassHost(c)) continue;
+      const distance = dist(pane.pos, c.pos);
+      if (distance < 12 || distance > closest || (distance === closest && other && c.id > other.id)) continue;
+      if (this.lineOfFire(pane.pos, c.pos, pane.tier)) { other = c; closest = distance; }
+    }
+    g.partner = other && { ...other.pos };
+    if (!other) { this.watchLines.delete(pane); return; }
+    const reverse = this.watchLines.get(other);
+    if (reverse?.other === pane && other.id < pane.id) { this.watchLines.delete(pane); g.partner = undefined; return; }
+    let line = this.watchLines.get(pane);
+    if (!line || line.other !== other) {
+      line = { other, previous: new Map(), ready: this.time };
+      this.watchLines.set(pane, line);
+    }
+    const ax = pane.pos.x, ay = pane.pos.y, bx = other.pos.x, by = other.pos.y;
+    const foes = this.enemiesOf(owner, pane.tier);
+    const side = (p: Vec2) => ((bx - ax) * (p.y - ay) - (by - ay) * (p.x - ax)) / closest;
+    for (const foe of line.previous.keys()) {
+      if (foe.dead || foe.tier !== pane.tier || !this.isEnemyOf(owner, foe, pane.tier)) line.previous.delete(foe);
+    }
+    for (const foe of foes) {
+      if (foe.dead || foe.invulnerable || foe.tier !== pane.tier || foe.owner === owner || foe.construct) continue;
+      const prior = line.previous.get(foe);
+      const p = foe.pos;
+      if (!prior) { line.previous.set(foe, { ...p }); continue; }
+      const oldX = prior.x, oldY = prior.y, before = side(prior), after = side(p);
+      prior.x = p.x; prior.y = p.y;
+      if (line.ready > this.time) continue;
+      const overlap = pointSegDist(p.x, p.y, ax, ay, bx, by) <= foe.radius;
+      const entered = overlap && pointSegDist(oldX, oldY, ax, ay, bx, by) > foe.radius;
+      const frac = before / (before - after);
+      const crossed = before * after < 0 && pointSegDist(oldX + (p.x - oldX) * frac, oldY + (p.y - oldY) * frac,
+        ax, ay, bx, by) < 1;
+      if (!(entered || crossed) || !this.lineOfFire(pane.pos, p, pane.tier)) continue;
+      line.ready = this.time + GLASS.sightRecharge;
+      for (const endpoint of [pane, other]) {
+        const endpointGlass = endpoint.glass ??= {};
+        endpointGlass.marked = foe.id; endpointGlass.markUntil = this.time + 1.25;
+      }
+      this.glassGlint(owner, pane, foe, 4 + 2 * g.arrayLevel!, '#96cfff');
+    }
+  }
+
   private updateConstructs(dt: number): void {
     for (const c of this.actors) {
       if (c.dead || !c.construct) continue;
       const st = c.construct;
+      if (c.glass?.arrayLevel && c.owner && !c.owner.dead) this.watchConstructLine(c);
+      if (c.glass?.ember && c.glass.ember.until <= this.time) c.glass.ember = undefined;
       if (c.reverseStages && c.construct?.healBurst) this.advanceObjectStage(c, dt / Math.max(1, c.lifespanTotal ?? 9), false);
       if (c.garden) this.updateGardenObject(c, dt);
       // FOLLOWER constructs (Holy Relic): glide to the owner's shoulder —
@@ -63359,6 +63456,8 @@ export class World {
             }
             break;
           }
+          const sighted = this.sightedTarget(c);
+          if (sighted && dist(c.pos, sighted.pos) <= st.range) { this.useSkill(c, st.castInst, sighted.pos); break; }
           let best: Actor | null = null, bestD = st.range;
           for (const e of this.enemiesOf(c)) {
             const d = dist(c.pos, e.pos);
@@ -63369,6 +63468,11 @@ export class World {
         }
         case 'sentry': {
           if (!st.castInst || !c.canUse(st.castInst)) break;
+          const sighted = this.sightedTarget(c);
+          if (sighted && dist(c.pos, sighted.pos) <= st.range) {
+            c.facing = angleTo(c.pos, sighted.pos);
+            this.useSkill(c, st.castInst, sighted.pos); break;
+          }
           // No rotation axis: fires only along its spawn facing.
           const inLane = this.enemiesOf(c).some(e =>
             dist(c.pos, e.pos) <= st.range
@@ -63675,7 +63779,8 @@ export class World {
                 ? Math.max(0.2, c.owner.sheet.get('constructCastRate', skillContextTags(c.summonInst), instanceMods(c.summonInst)))
                 : 1;
               st.timer = baseInt / cRate;
-              this.useSkill(c, st.castInst, pick(targets).pos);
+              const sighted = this.sightedTarget(c);
+              this.useSkill(c, st.castInst, (sighted && targets.includes(sighted) ? sighted : pick(targets)).pos);
             }
           }
           break;
@@ -70129,6 +70234,7 @@ export class World {
       }
       p.radius = p.radius0 * (1 + p.pulse * (p.pulseScale ?? 1) * Math.sin(nextPhase));
     }
+    if (p.parallelShaft) return vec(p.pos.x + Math.cos(p.dir) * step, p.pos.y + Math.sin(p.dir) * step);
     const orbitalPosition = this.projectileArts.move(p, dt);
     if (orbitalPosition) return orbitalPosition;
     // CATCH-SPOT flight (Whirlaxe): once armed, the axe flies STRAIGHT to
@@ -70371,6 +70477,7 @@ export class World {
       this.projDomesScratch.length = 0;
       this.projBellsScratch.length = 0;
       this.projRefractConstructsScratch.length = 0;
+      this.hasProjectileGlass = false;
       this.projScannedActorsRef = actors;
     } else {
       if (actors.length === this.projScannedActorsLen) return;
@@ -70384,7 +70491,10 @@ export class World {
       if (c) {
         if (c.kind === 'dome' || c.domeRadius !== undefined) this.projDomesScratch.push(ak);
         if (c.castOnStruck) this.projBellsScratch.push(ak);
-        if (ak.owner) this.projRefractConstructsScratch.push(ak);
+        if (ak.owner) {
+          this.projRefractConstructsScratch.push(ak);
+          if (ak.glass?.boreLevel || ak.glass?.ember) this.hasProjectileGlass = true;
+        }
       }
     }
     this.projScannedActorsLen = actors.length;
@@ -70690,6 +70800,7 @@ export class World {
             if (p.bounces && p.bounces > 0) {
               this.flashes.push({ recoveryCueTier: p.tier, pos: { ...p.pos }, radius: p.radius + 6, color: p.color, life: 0.18, maxLife: 0.18, fx: hitVoiceOf(p.conductElem ?? skillBaseTypeOf(p.inst.def.baseDamage), 'wall') });
               p.bounces--;
+              this.armBankReturn(p);
               p.caromCount = (p.caromCount ?? 0) + 1;
               if (surf.kind === 'circle') {
                 // Reflect the heading across the circle's outward normal —
@@ -70751,6 +70862,7 @@ export class World {
           if (p.bounces && p.bounces > 0) {
             this.flashes.push({ recoveryCueTier: p.tier, pos: vec(sx, sy), radius: p.radius + 6, color: p.color, life: 0.18, maxLife: 0.18, fx: hitVoiceOf(p.conductElem ?? skillBaseTypeOf(p.inst.def.baseDamage), 'wall') });
             p.bounces--;
+            this.armBankReturn(p);
             p.caromCount = (p.caromCount ?? 0) + 1;
             // Back off by at most half a cell, then test the two axes with
             // the same height-aware ray. A hanging partition can bank a shot
@@ -70758,13 +70870,7 @@ export class World {
             const step = this.walk.cellSize / 2;
             const safeT = Math.max(0, hitT - 1 / Math.max(1, Math.ceil(Math.hypot(sdx, sdy) / step)));
             const safe = vec(prev.x + sdx * safeT, prev.y + sdy * safeT);
-            const blockedX = castGridRay(this.walk, safe,
-              vec(safe.x + Math.sign(sdx) * step, safe.y), 'shot', elev) !== null;
-            const blockedY = castGridRay(this.walk, safe,
-              vec(safe.x, safe.y + Math.sign(sdy) * step), 'shot', elev) !== null;
-            const dx = Math.cos(p.guideDir), dy = Math.sin(p.guideDir);
-            p.guideDir = p.dir = Math.atan2(blockedY || !blockedX ? -dy : dy,
-              blockedX || !blockedY ? -dx : dx);
+            p.guideDir = p.dir = this.gridBankDirection(safe, p.guideDir, p.tier ?? 0);
             p.orbit = 0;
             p.spiral = 0;
             p.pos.x = safe.x; p.pos.y = safe.y;
@@ -71141,6 +71247,8 @@ export class World {
         for (let ci = 0; ci < hitPool.length; ci++) {
           const enemy = hitPool[ci];
           if (!this.isEnemyOf(p.caster, enemy, pTier)) continue;
+          if (enemy.owner === p.caster && (enemy.glass?.boreLevel || p.opticVisits?.has(enemy.id)
+            || (p.boreLevel && this.stationaryGlassHost(enemy)))) continue;
           const until = p.hits.get(enemy.id);
           if (until !== undefined && p.age < until) continue;
           // SELECTIVE PIERCE (Heartchaser): everything but the prey is
@@ -71183,7 +71291,7 @@ export class World {
             const hitFlat = this.projectileHitFlat(p);
             noteBodyHit(enemy, bodyTouch.seg);
             this.attackSequences.beforeContact(p);
-            let hitMult = p.mult;
+            let hitMult = p.mult * (p.bankReturns?.delete(enemy.id) ? GLASS.returnPower : 1);
             {
               const cTags = skillContextTags(p.inst, grantedTags(p.inst));
               const cExtra = instanceMods(p.inst);
@@ -71348,6 +71456,8 @@ export class World {
             }
             if (p.pierce > 0) {
               p.pierce--; // pierce takes precedence over chaining
+              p.bankPierced?.add(enemy.id);
+              this.separateParallelShafts(p);
               p.piercedCount = (p.piercedCount ?? 0) + 1;
             } else if (p.chains > 0) {
               // Chain: veer toward the nearest enemy not yet struck — one
@@ -71420,7 +71530,7 @@ export class World {
       }
       // Ball Lightning: periodic zaps to everything near the flight path.
       const zpDeliv = instanceDelivery(p.inst);
-      const zap = zpDeliv.type === 'projectile' ? zpDeliv.zap : undefined;
+      const zap = zpDeliv.type === 'projectile' && !p.parallelShaft ? zpDeliv.zap : undefined;
       if (!dead && zap) {
         p.zapTimer = (p.zapTimer ?? zap.interval) - dt;
         if (p.zapTimer <= 0) {
@@ -71517,7 +71627,7 @@ export class World {
         // suppresses authored landing effects (plants, pools, lures and births).
         if (p.dissolved) { this.projectiles.splice(i, 1); continue; }
         const delivery = instanceDelivery(p.inst);
-        const plants = delivery.type === 'projectile' && delivery.plantOnLand && !p.caster.dead;
+        const plants = !p.parallelShaft && delivery.type === 'projectile' && delivery.plantOnLand && !p.caster.dead;
         if (endSurface && !plants) this.flashes.push(projectileEndFlash(p, endSurface, endPoint));
         this.projectileArts.expire(p);
         this.explodeProjectile(p, contactId, stoppedOnLite);
@@ -75335,6 +75445,7 @@ export class World {
   private projDomesScratch: Actor[] = [];
   private projBellsScratch: Actor[] = [];
   private projRefractConstructsScratch: Actor[] = [];
+  private hasProjectileGlass = false;
   private projScannedActorsRef: Actor[] | null = null;
   private projScannedActorsLen = 0;
   private projBlastScratch: Actor[] = [];
@@ -78611,14 +78722,173 @@ export class World {
     return dest;
   }
 
-  private firstMirror(caster: Actor, from: Vec2, direction: number, reach: number, tier: number, used?: ReadonlySet<number>, pad = 0) {
-    let closest: { pane: Actor; distance: number; point: Vec2 } | undefined;
+  private gridBankDirection(safe: Vec2, dir: number, tier: number): number {
+    if (!(this.walk instanceof GridWalkField)) return dir + Math.PI;
+    const step = this.walk.cellSize / 2, elev = this.shotElev(safe, tier);
+    const dx = Math.cos(dir), dy = Math.sin(dir);
+    const blockedX = castGridRay(this.walk, safe, vec(safe.x + Math.sign(dx) * step, safe.y), 'shot', elev) !== null;
+    const blockedY = castGridRay(this.walk, safe, vec(safe.x, safe.y + Math.sign(dy) * step), 'shot', elev) !== null;
+    return Math.atan2(blockedY || !blockedX ? -dy : dy, blockedX || !blockedY ? -dx : dx);
+  }
+
+  private sightTerrainBank(actor: Actor, inst: SkillInstance, aim: Vec2): Actor['bankSight'] {
+    const d = instanceDelivery(inst);
+    if (d.type !== 'projectile' || this.skillOcclusion(actor, inst) === 'free') return;
+    const dir = angleTo(actor.pos, aim), dx = Math.cos(dir), dy = Math.sin(dir);
+    const mods = instanceMods(inst), tags = skillContextTags(inst);
+    const reach = d.duration === undefined ? d.range
+      * (tags.has('armature') ? Math.max(.25, actor.sheet.get('armatureRange', tags, mods)) : 1)
+      * (tags.has('telluric') ? Math.max(.25, actor.sheet.get('telluricRange', tags, mods)) : 1)
+      : d.speed * d.duration * actor.sheet.get('projectileSpeed', tags, mods) * actor.sheet.get('effectDuration', tags, mods);
+    const end = vec(actor.pos.x + dx * reach, actor.pos.y + dy * reach);
+    const hit = castRay(this, actor.pos, end, 'shot', this.shotElev(actor.pos, actor.tier));
+    if (!hit || hit.d < 1) return;
+    const safe = vec(hit.x - dx, hit.y - dy);
+    let out = this.gridBankDirection(safe, dir, actor.tier);
+    if (hit.surface) {
+      const o = hit.surface, shape = hitSurfaceOf(o, 'shot');
+      const push = pushOutOfShape(shape, o.pos.x, o.pos.y, hit.x, hit.y, 1);
+      if (!push) return;
+      out = reflectedBearing(dir, Math.atan2(push.ny, push.nx));
+    }
+    const remaining = Math.min(90, reach - hit.d);
+    return { hit: vec(hit.x, hit.y), exit: this.clipShot(safe,
+      vec(safe.x + remaining * Math.cos(out), safe.y + remaining * Math.sin(out)), actor.tier) };
+  }
+
+  private armBankReturn(p: Projectile): void {
+    if (!p.bankPierced?.size || p.bankReturns) return;
+    p.bankReturns = p.bankPierced;
+    p.bankPierced = undefined;
+    for (const id of p.bankReturns) p.hits.delete(id);
+  }
+
+  private separateParallelShafts(p: Projectile): void {
+    if (!p.parallelReady) return;
+    p.parallelReady = false;
+    p.parallelShaft = true;
+    p.mult *= GLASS.parallelPower;
+    p.guideDir = p.angle = p.dir;
+    p.patrol = undefined; p.landAt = undefined; p.destAt = undefined; p.suffuse = undefined;
+    p.orbit = 0; p.spiral = 0; p.returnMode = 0; p.recurveChance = 0;
+    // Each shaft carries the unspent impact budget. Payload generators belong
+    // to the original impact, so a pair cannot start two new shot trees.
+    p.forks = 0; p.chains = 0; p.shattered = true; p.reShatter = false;
+    p.emit = undefined; p.fisSpec = undefined; p.trailSpec = undefined;
+    p.auraAmounts = undefined;
+    p.depth = PROJ_CHILD_DEPTH_MAX;
+    const spacing = Math.max(5, p.radius + 2);
+    const sx = -Math.sin(p.dir) * spacing, sy = Math.cos(p.dir) * spacing;
+    const shift = (v: Vec2, sign: number) => vec(v.x + sign * sx, v.y + sign * sy);
+    const sibling: Projectile = { ...p, pos: shift(p.pos, -1), origin: shift(p.origin, -1), anchor: shift(p.anchor, -1),
+      hits: new Map(p.hits), opticVisits: new Set(p.opticVisits), glassVisits: new Set(p.glassVisits),
+      bankPierced: p.bankPierced && new Set(p.bankPierced), bankReturns: p.bankReturns && new Set(p.bankReturns) };
+    p.pos = shift(p.pos, 1); p.origin = shift(p.origin, 1); p.anchor = shift(p.anchor, 1);
+    this.projectiles.push(sibling);
+  }
+
+  private glassVisit(caster: Actor, tier: number, from: Vec2, to: Vec2, dir: number,
+    use: number, visited: Set<number>, solar?: number, bore?: number, stop?: Actor, projectile?: Projectile): void {
+    // Only the traveled segment can prime or ignite. In particular a portal's gap is never swept.
+    const dx = Math.cos(dir), dy = Math.sin(dir), length = dist(from, to);
+    const events: { distance: number; pane: Actor; ember: boolean }[] = [];
+    for (const pane of this.projRefractConstructsScratch) {
+      if (pane.dead || pane.owner !== caster || pane.tier !== tier || !this.stationaryGlassHost(pane)) continue;
+      const g = pane.glass, ember = g?.ember;
+      if (ember && ember.until > this.time && ember.use !== use && (!projectile?.depth || projectile.parallelShaft)) {
+        const along = (ember.pos.x - from.x) * dx + (ember.pos.y - from.y) * dy;
+        const across = Math.abs((ember.pos.x - from.x) * dy - (ember.pos.y - from.y) * dx);
+        if (across <= GLASS.emberCatch) {
+          const chord = Math.sqrt(GLASS.emberCatch ** 2 - across ** 2);
+          if (along + chord >= 0 && along - chord <= length)
+            events.push({ distance: Math.max(0, along - chord), pane, ember: true });
+        }
+      }
+      if ((!solar && !bore && !(projectile && g?.boreLevel)) || pane === stop || visited.has(pane.id)) continue;
+      const along = (pane.pos.x - from.x) * dx + (pane.pos.y - from.y) * dy;
+      const across = Math.abs((pane.pos.x - from.x) * dy - (pane.pos.y - from.y) * dx);
+      if (along >= 0 && along <= length && across <= pane.radius)
+        events.push({ distance: along, pane, ember: false });
+    }
+    events.sort((a,b) => a.distance - b.distance || Number(b.ember) - Number(a.ember));
+    for (const e of events) {
+      const g = e.pane.glass ??= {};
+      if (e.ember) {
+        const ember = g.ember;
+        if (!ember || ember.use === use) continue;
+        g.ember = undefined;
+        this.flashes.push({ pos: { ...ember.pos }, recoveryCueTier: tier, radius: GLASS.emberRadius, color: '#ffa54c',
+          fx: mechanicBurst('opticFlare'), life: .24, maxLife: .24 });
+        for (const foe of this.enemiesOf(caster, tier)) {
+          if (!foe.dead && !foe.invulnerable && foe.tier === tier && foe.owner !== caster
+            && dist(foe.pos, ember.pos) <= GLASS.emberRadius + foe.radius && this.lineOfFire(ember.pos, foe.pos, tier))
+            this.glassDamage(caster, foe, 'fire', 6 + 2 * ember.level);
+        }
+      } else {
+        visited.add(e.pane.id);
+        if (solar) this.plantFocalEmber(e.pane, from, e.distance, dir, use, solar);
+        const level = Math.max(bore ?? 0, projectile ? g.boreLevel ?? 0 : 0);
+        if (!level || (g.glintAt ?? 0) > this.time) continue;
+        let target: Actor | undefined, reach: number = GLASS.glintReach;
+        for (const foe of this.enemiesOf(caster, tier)) {
+          if (foe.dead || foe.invulnerable || foe.tier !== tier || foe.owner === caster) continue;
+          const d = dist(e.pane.pos, foe.pos);
+          if (d < reach && this.lineOfFire(e.pane.pos, foe.pos, tier)) { target = foe; reach = d; }
+        }
+        if (target) {
+          g.glintAt = this.time + GLASS.glintRecharge;
+          this.glassGlint(caster, e.pane, target, 5 + 2 * level, '#d8ffff');
+        }
+      }
+    }
+  }
+
+  private plantFocalEmber(pane: Actor, from: Vec2, along: number, dir: number, use: number, level: number): void {
+    const g = pane.glass ??= {};
+    if (g.ember && g.ember.until > this.time) return;
+    const exit = vec(from.x + along * Math.cos(dir), from.y + along * Math.sin(dir));
+    const gap = Math.max(14, pane.radius + 8);
+    const pos = vec(exit.x + gap * Math.cos(dir), exit.y + gap * Math.sin(dir));
+    if (this.lineOfFire(exit, pos, pane.tier)) {
+      g.ember = { pos, angle: dir, use, level, until: this.time + GLASS.emberLife };
+      this.hasProjectileGlass = true;
+    }
+  }
+
+  private glassDamage(owner: Actor, foe: Actor, type: DamageType, amount: number): void {
+    const before = foe.life;
+    const damage = mitigateTyped(foe, { [type]: amount }, { attacker: owner });
+    landLifeDamage(foe, damage);
+    this.recordIndirectDamage(foe, owner, before);
+    this.damageText(foe, damage, undefined, DAMAGE_TEXT_CFG.sizes.secondary, undefined, foe.pos, undefined, { type, attacker: owner });
+    if (foe.life <= 0 && !foe.dead) this.kill(foe, false, owner);
+  }
+
+  private glassGlint(owner: Actor, pane: Actor, foe: Actor, damage: number, color: string): void {
+    const facing = angleTo(pane.pos, foe.pos);
+    this.flashes.push({ pos: { ...pane.pos }, recoveryCueTier: pane.tier, radius: dist(pane.pos, foe.pos),
+      facing, beam: true, taper: [2.5, .8], color, life: .16, maxLife: .16 });
+    this.glassDamage(owner, foe, 'lightning', damage);
+  }
+
+  private firstMirror(caster: Actor, from: Vec2, direction: number, reach: number, tier: number, used?: ReadonlySet<number>, pad = 0, projectile?: Projectile) {
+    let closest: { pane: Actor; distance: number; point: Vec2; polished?: boolean } | undefined;
     this.syncProjActorScratches(false);
     for (const pane of this.projRefractConstructsScratch) {
-      if (!pane.mirror || pane.dead || pane.owner !== caster || pane.tier !== tier || used?.has(pane.id)) continue;
-      const d = mirrorContact(from, direction, reach, pane.pos, pane.facing, pane.mirror.span, pad);
-      if (d === undefined || (closest && closest.distance <= d)) continue;
-      closest = { pane, distance: d, point: vec(from.x + d * Math.cos(direction), from.y + d * Math.sin(direction)) };
+      if (pane.dead || pane.owner !== caster || pane.tier !== tier || used?.has(pane.id)) continue;
+      const g = pane.glass;
+      if (!pane.mirror && !(projectile && g?.face !== undefined)) continue;
+      const consider = (d: number | undefined, polished = false) => {
+        if (d !== undefined && (!closest || closest.distance > d))
+          closest = { pane, distance: d, point: vec(from.x + d * Math.cos(direction), from.y + d * Math.sin(direction)), polished };
+      };
+      if (projectile && g?.face !== undefined && (g.dullUntil ?? 0) <= this.time
+        && Math.cos(direction - g.face) < 0 && pane.mirror?.prisoner === undefined) {
+        const face = glassFace(pane.pos, pane.radius, g.face);
+        consider(mirrorContact(from, direction, reach, face.center, g.face, face.span, pad), true);
+      }
+      if (pane.mirror && (pane.mirror.prisoner !== undefined || !(projectile && (projectile.boreLevel || g?.boreLevel))))
+        consider(mirrorContact(from, direction, reach, pane.pos, pane.facing, pane.mirror.span, pad));
     }
     return closest;
   }
@@ -78649,7 +78919,8 @@ export class World {
       pane.facing = (angleTo(owner.pos, pane.pos) + angleTo(pane.pos, tracked.pos) - Math.PI) / 2;
     }
     if (m.focus && m.fireAt !== undefined && this.time >= m.fireAt) {
-      this.mirrorRay(owner, pane.summonInst!, pane.pos, angleTo(pane.pos, m.focus), dist(pane.pos, m.focus) + 6,
+      const focus = this.sightedTarget(pane)?.pos ?? m.focus;
+      this.mirrorRay(owner, pane.summonInst!, pane.pos, angleTo(pane.pos, focus), dist(pane.pos, focus) + 6,
         m.power ?? .6, pane.construct?.constructFlatBonus, pane.tier, pane.color, new Set([pane.id]), new Set(), false);
       this.fireOpticFlare(owner, pane, pane.summonInst!, { kind: 'focus', gain: 1 }, pane.summonInst!, m.power ?? .6,
         pane.tier, pane.color, pane.construct?.constructFlatBonus);
@@ -78747,8 +79018,8 @@ export class World {
     }
     const gain = (spec?.gain ?? 1) * caster.sheet.get('opticGain', tags, extra)
       * caster.sheet.get('opticGain', skillContextTags(inst), instanceMods(inst)) / Math.max(.1, caster.sheet.get('opticGain'));
-    const reflected = 2 * pane.facing - incoming + Math.PI;
-    const target = m.targetId === undefined ? undefined : this.actorById(m.targetId);
+    const reflected = reflectedBearing(incoming, pane.facing);
+    const target = this.sightedTarget(pane) ?? (m.targetId === undefined ? undefined : this.actorById(m.targetId));
     const dir = target && !target.dead && target.tier === pane.tier ? angleTo(point, target.pos) : m.focus ? angleTo(point, m.focus) : reflected;
     const branch = (out: number, pos = point, exit = pane.id, art = inst, scale = gain) => ({ dir: out, pos, exit, inst: art, scale });
     if (m.kind === 'lens') {
@@ -78778,14 +79049,18 @@ export class World {
 
   private mirrorRay(caster: Actor, inst: SkillInstance, from: Vec2, dir: number, reach: number, power: number,
     flat: Partial<Record<DamageType, number>> | undefined, tier: number, color: string, used: Set<number>, hit: Set<number>,
-    phase: boolean, continuation = 0): boolean {
+    phase: boolean, continuation = 0, path?: { total: number; start: number; collimation: boolean; solar?: number; use: number; visits: Set<number> }): boolean {
     if (reach < .01) return true;
     const end = vec(from.x + Math.cos(dir) * reach, from.y + Math.sin(dir) * reach);
     const wall = phase ? end : this.clipShot(from, end, tier);
     const wallReach = dist(from, wall);
     const contact = this.firstMirror(caster, from, dir, wallReach, tier, used);
     const to = contact?.point ?? wall;
-    const crosses = (p: Vec2, r: number) => pointSegDist(p.x, p.y, from.x, from.y, to.x, to.y) <= r + 2
+    const fraction = (p: Vec2) => path ? beamFraction(from, p, dir, path.start, path.total) : 0;
+    const width = (p: Vec2) => path?.collimation ? beamHalfWidth(fraction(p)) : 2;
+    if (path && this.projRefractConstructsScratch.length)
+      this.glassVisit(caster, tier, from, to, dir, path.use, path.visits, path.solar, undefined, contact?.pane);
+    const crosses = (p: Vec2, r: number) => pointSegDist(p.x, p.y, from.x, from.y, to.x, to.y) <= r + width(p)
       && (phase || this.lineOfFire(from, p, tier));
     this.martial.strikePoints(caster, inst, tier, crosses);
     this.healAlliesInArea(caster, inst, a => crosses(a.pos, a.radius), power, false, hit, tier);
@@ -78796,11 +79071,11 @@ export class World {
       if (!body) continue;
       hit.add(foe.id);
       noteBodyHit(foe, body.seg);
-      this.resolveHit(caster, inst, foe, power, 0, flat, inst.def.id === 'focal_convergence', undefined, undefined, from, tier);
+      this.resolveHit(caster, inst, foe, power * (path?.collimation ? .85 + .3 * fraction(foe.pos) : 1), 0, flat, inst.def.id === 'focal_convergence', undefined, undefined, from, tier);
     }
     this.flashes.push({ fx: skillBeamVoice(inst.def.id) ?? skillBeamVoice('heliostat_ray'), recoveryCueTier: tier,
       pos: { ...from }, radius: dist(from, to), beam: true, facing: dir, arc: { facing: dir, arcRad: .07 },
-      life: .17, maxLife: .17, color });
+      taper: path?.collimation ? [width(from), width(to)] : undefined, life: .17, maxLife: .17, color });
     if (!contact) return wallReach + .05 < reach;
     const { pane, point } = contact;
     if (this.shatterOccupied(pane)) return true;
@@ -78811,9 +79086,11 @@ export class World {
     used.add(pane.id);
     this.fireOpticFlare(caster, pane, pane.summonInst!, instanceOptic(pane.summonInst!) ?? { kind: 'focus', gain: 1 }, inst, power, tier, color, flat);
     for (const out of this.mirrorOutputs(caster, inst, pane, point, dir, flat, used)) {
+      const exitPane = out.exit === pane.id ? pane : this.actorById(out.exit);
+      if (path?.solar && exitPane) this.plantFocalEmber(exitPane, out.pos, 0, out.dir, path.use, path.solar);
       const next = new Set(used).add(out.exit);
       this.mirrorRay(caster, out.inst, out.pos, out.dir, reach - contact.distance + continuation, power * out.scale, flat, tier,
-        out.inst.prismComponent ? DAMAGE_COLOR[out.inst.prismComponent] : color, next, new Set(), phase);
+        out.inst.prismComponent ? DAMAGE_COLOR[out.inst.prismComponent] : color, next, new Set(), phase, 0, path && { ...path, start: path.start + contact.distance });
     }
     return true;
   }
@@ -78822,8 +79099,27 @@ export class World {
     const reach = dist(prev, p.pos);
     if (!reach || p.caster.dead || p.dissolved) return false;
     const motion = angleTo(prev, p.pos);
-    const contact = this.firstMirror(p.caster, prev, motion, reach, p.tier ?? 0, p.opticVisits, p.radius * .5);
-    if (!contact || (!p.phase && !this.lineOfFire(prev, contact.point, p.tier ?? 0))) return false;
+    const tier = p.tier ?? 0;
+    const contact = this.firstMirror(p.caster, prev, motion, reach, tier, p.opticVisits, p.radius * .5, p);
+    if ((p.solarLevel || p.boreLevel || this.hasProjectileGlass) && this.projRefractConstructsScratch.length) {
+      const end = contact?.point ?? p.pos;
+      this.glassVisit(p.caster, tier, prev, p.phase ? end : this.clipShot(prev, end, tier), motion,
+        p.opticalUse ??= ++this.glassUseSerial, p.glassVisits ??= new Set(), p.solarLevel, p.boreLevel, contact?.pane, p);
+    }
+    if (!contact || (!p.phase && !this.lineOfFire(prev, contact.point, tier))) return false;
+    if (contact.polished) {
+      const g = contact.pane.glass!;
+      g.dullUntil = this.time + GLASS.polishRecharge;
+      const out = reflectedBearing(motion, g.face!);
+      (p.opticVisits ??= new Set()).add(contact.pane.id);
+      p.dir = p.angle = p.guideDir = out;
+      p.anchor = { ...contact.point }; p.orbit = 0; p.spiral = 0;
+      p.pos = vec(contact.point.x + Math.cos(out) * (reach - contact.distance), contact.point.y + Math.sin(out) * (reach - contact.distance));
+      prev.x = contact.point.x; prev.y = contact.point.y;
+      this.flashes.push({ pos: { ...prev }, recoveryCueTier: tier, radius: 8, color: '#ddffff',
+        fx: mechanicBurst('flightPrism'), life: .14, maxLife: .14 });
+      return false;
+    }
     const { pane, point } = contact;
     if (this.shatterOccupied(pane)) { p.pos = point; p.dissolved = true; return true; }
     const inst = p.inst;
@@ -78840,6 +79136,8 @@ export class World {
       const residual = reach - contact.distance;
       shot.pos = vec(out.pos.x + Math.cos(out.dir) * residual, out.pos.y + Math.sin(out.dir) * residual);
       shot.dir = shot.guideDir = shot.angle = out.dir;
+      const exitPane = out.exit === pane.id ? pane : this.actorById(out.exit);
+      if (p.solarLevel && exitPane) this.plantFocalEmber(exitPane, out.pos, 0, out.dir, p.opticalUse!, p.solarLevel);
       shot.anchor = { ...out.pos };
       shot.origin = { ...out.pos };
       shot.inst = out.inst;
@@ -82084,9 +82382,19 @@ export class World {
     if (target.life <= 0 && !target.dead) this.kill(target, false, owner);
   }
 
+  private glassUseSerial = 0;
+  private glassLevel(inst: SkillInstance, key: 'sightlineArray' | 'glintBore' | 'focalEmber'): number | undefined {
+    return hostSockets(inst).find(s => s.def[key])?.level;
+  }
+
   private plantObjectGarden(body: Actor, owner: Actor, inst: SkillInstance, origin = body.pos): void {
     const tags = skillContextTags(inst), mods = instanceMods(inst);
     const stat = (name: string) => owner.sheet.get(name, tags, mods);
+    if (this.stationaryGlassHost(body)) {
+      const face = socketSpec(inst, 'polishedFace'), arrayLevel = this.glassLevel(inst, 'sightlineArray');
+      const boreLevel = this.glassLevel(inst, 'glintBore');
+      body.glass = face || arrayLevel || boreLevel ? { face: face ? rand(0, 2 * Math.PI) : undefined, arrayLevel, boreLevel } : undefined;
+    }
     body.stageRate = stat('stageProgressRate');
     body.reverseStages = !!socketSpec(inst, 'inverseStages');
     body.stageEffect = stat('stageEffect');

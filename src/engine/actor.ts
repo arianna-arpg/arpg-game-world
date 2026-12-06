@@ -2105,6 +2105,8 @@ export class Actor {
   reservedMana = 0;
 
   /** Optical face and current captive, shared with the renderer. */
+  glass?: import('./optics').GlassFixture;
+  bankSight?: { hit: Vec2; exit: Vec2 };
   mirror?: import('./optics').MirrorPane;
   mirrorHeldBy?: number;
   /** Set on deployed constructs; they act via the world. */

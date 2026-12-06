@@ -949,7 +949,7 @@ export const MEMORY_BANNERS: readonly MemoryBannerDef[] = [
       art('witness_glass'), art('heliostat_ray', true), art('noctilucent_lance'), art('focal_convergence', true),
       art('prismatic_ray'), art('sunpiercer'), art('solar_orb'), art('glass_lance'), art('grand_orrery'), art('glass_cathedral'), art('chamber_of_infinite_angles'), art('helios_panopticon_array'), art('archimedes_burning_heavens'),
       insc('polished_quicksilver', true), insc('birefringent_cut', true), insc('observatory_array'),
-      insc('collimated_beam'), insc('catoptric_volley'), insc('solar_aperture'),
+      insc('collimated_beam'), insc('catoptric_volley'), insc('solar_aperture'), insc('glint_transom'),
       insc('mirrored_bounds'), insc('ricochet'), insc('refraction'), insc('cinder_penetration'),
     ],
   },

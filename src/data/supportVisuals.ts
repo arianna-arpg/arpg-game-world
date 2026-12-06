@@ -32,6 +32,8 @@ type Metadata = 'id'|'name'|'color'|'description'|'requiresTags'|'excludeTags'|'
 export const FIELD_ROLES = {
   inverseStages:['timing'], chargeFloor:['resource'], martialChain:['sequence'], vacuumAperture:['field'],
   guardRim:['field'], lightningWard:['recovery'], chiPoint:['field'],
+  polishedFace:['field'], parallelCut:['flight'], sightlineArray:['field'], collimation:['field'],
+  bankGuide:['flight'], focalEmber:['field'], glintBore:['field'],
   constructLooks:['companion'], levelBonus:['mod'], levelBonusPer:['mod'], tether:['field'], aim:['cast'],
   overcharge:['timing'], constructFx:['companion','field'], meta:['meta'], munition:['ammo'], orbShedGraft:['field'],
   useChargeGraft:['ammo'], devour:['companion','buff','recovery'], throngSource:['companion'], fissureVolatile:['field'],

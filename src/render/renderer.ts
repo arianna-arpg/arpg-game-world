@@ -1,3 +1,4 @@
+import { glassFace } from '../engine/optics';
 import { drawBeastPrint } from './vis/beastTracks';
 import { drawDeviceState } from './vis/deviceState';
 import { PERF_SLABS, REN_SLAB_IDX, perfSlabsAddRen, perfSlabsCommitRen } from '../engine/perfSlabs';
@@ -1318,7 +1319,12 @@ export class Renderer {
       // one composited sprite per body, no per-body state churn.
       this.drawLite(world, vw, vh);
       for (const a of world.actors) if (!a.dead && a.worm) this.drawWormTail(a, world.time, world);
-      for (const a of world.actors) if (!a.dead) this.drawActor(a, world);
+      for (const a of world.actors) {
+        if (a.dead) continue;
+        this.drawActor(a, world);
+        if ((a.glass || a.bankSight) && a.mirrorHeldBy === undefined && this.companionCuePointVisible(a.pos, a.tier, world))
+          this.drawGlassFixture(a, world);
+      }
       for (const mark of world.martial.marks()) {
         if (!this.companionCuePointVisible(mark, mark.tier, world)) continue;
         if (mark.kind === 'point' && !world.localHumanSeats().some(seat => seat.actor.id === mark.ownerId)) continue;
@@ -5835,12 +5841,21 @@ export class Renderer {
     });
   }
 
-  private drawFlash(f: { movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; arcRad?: number; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; color: string; life: number; maxLife: number; arc?: { facing: number; arcRad: number }; shape?: number; facing?: number; edgeFrac?: number; bolt?: boolean; meteor?: boolean; beam?: boolean; haze?: number; fx?: string; cosmeticMotif?: import('../engine/cosmetics').CosmeticMotif }, alreadyCulled = false): void {
+  private drawFlash(f: { taper?: [number, number]; movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; arcRad?: number; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; color: string; life: number; maxLife: number; arc?: { facing: number; arcRad: number }; shape?: number; facing?: number; edgeFrac?: number; bolt?: boolean; meteor?: boolean; beam?: boolean; haze?: number; fx?: string; cosmeticMotif?: import('../engine/cosmetics').CosmeticMotif }, alreadyCulled = false): void {
     const { ctx } = this;
     if (!Number.isFinite(f.pos.x + f.pos.y + f.radius + f.life + f.maxLife)) return;
     const t = f.maxLife > 0 ? Math.max(0, Math.min(1, f.life / f.maxLife)) : 0;
     if (t <= 0 || f.radius <= 0) return;
     if (!alreadyCulled && !this.flashInView(f)) return;
+    if (f.taper) {
+      ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
+      ctx.globalAlpha *= t; ctx.fillStyle = f.color;
+      const [a, b] = f.taper;
+      ctx.beginPath(); ctx.moveTo(0, -a); ctx.lineTo(f.radius, -b);
+      ctx.lineTo(f.radius, b); ctx.lineTo(0, a); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#fffbed'; ctx.lineWidth = Math.max(.7, b * .5);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(f.radius, 0); ctx.stroke(); ctx.restore(); return;
+    }
     if (f.lightning) { drawLightningTrace(ctx, f.lightning, f.color, t); return; }
     if (f.movement) { drawMovementTrail(ctx, { ...f, movement: f.movement }, t); return; }
     if (f.companionCue) drawCompanionCueFlash(ctx, { ...f, companionCue: f.companionCue });
@@ -6246,6 +6261,40 @@ export class Renderer {
   private actorAdornLook?: BodyLook;
   private actorBodyCuesBuf?: StatusBodyCue[];
 
+  private drawGlassFixture(a: Actor, world: World): void {
+    const ctx = this.ctx, g = a.glass;
+    ctx.save();
+    if (a.bankSight) {
+      const {hit, exit} = a.bankSight;
+      ctx.strokeStyle = '#b7e4e7'; ctx.lineWidth = 1; ctx.setLineDash([4, 5]);
+      ctx.beginPath(); ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(hit.x, hit.y); ctx.lineTo(exit.x, exit.y); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = '#e7ffff'; ctx.fillRect(hit.x - 2, hit.y - 2, 4, 4);
+    }
+    if (g?.partner) {
+      ctx.strokeStyle = '#85a7d6'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
+      ctx.beginPath(); ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(g.partner.x, g.partner.y); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (g?.ember && g.ember.until > world.time) {
+      const e = g.ember, r = 4 + Math.sin(world.time * 10);
+      ctx.save(); ctx.translate(e.pos.x, e.pos.y); ctx.rotate(e.angle);
+      ctx.strokeStyle = '#f09438'; ctx.fillStyle = '#ffde82';
+      ctx.beginPath(); ctx.ellipse(0, 0, r, r + 3, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(0, -2); ctx.lineTo(r, 0); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    if (g?.face !== undefined) {
+      const { center, span } = glassFace(a.pos, a.radius, g.face);
+      const dull = world.time < (g.dullUntil ?? 0);
+      ctx.translate(center.x, center.y); ctx.rotate(g.face);
+      ctx.strokeStyle = dull ? '#545e65' : '#d5ffff'; ctx.lineWidth = dull ? 2 : 3;
+      ctx.beginPath(); ctx.moveTo(-2,-span); ctx.lineTo(0,-span * .8); ctx.lineTo(0,span * .8); ctx.lineTo(-2,span); ctx.stroke();
+      if (!dull) {
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0,-4); ctx.lineTo(4,0);
+        ctx.lineTo(0,4); ctx.lineTo(-2,0); ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   private drawMirrorPane(a: Actor, world: World): void {
     const m = a.mirror!, ctx = this.ctx, w = m.span, d = m.depth;
     ctx.save();
@@ -6400,7 +6449,10 @@ export class Renderer {
     if (!this.companionCuePointVisible(a.pos, a.tier, world)) return;
     if (a.throngWild !== undefined && !this.throngSightOf(world).has(a.throngWild)) return;
 
-    if (a.mirror && !a.mirror.apparatus && !a.dead) { this.drawMirrorPane(a, world); return; }
+    if (a.mirror && !a.mirror.apparatus && !a.dead) {
+      this.drawMirrorPane(a, world);
+      return;
+    }
     if (a.throngEgg) {
       if (canCull && !inViewChecked && !actorInView(a, world, this.cam.x, this.cam.y, vw, vh, shakePad)) return;
       ctx.save();

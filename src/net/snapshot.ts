@@ -109,6 +109,8 @@ export type Vec2W = [number, number];
 
 /** One renderer-visible actor on the wire. Short keys keep the JSON small. */
 export interface ActorW {
+  glass?: import('../engine/optics').GlassFixture;
+  bankSight?: import('../engine/actor').Actor['bankSight'];
   mirror?: import('../engine/optics').MirrorPane;
   mirrorHeldBy?: number;
   garden?: import('../engine/gardenInscriptions').GardenPaint;
@@ -334,7 +336,7 @@ export interface PickupW { s: string; l: string; c: string; n: number; born: num
  *  three absent (an old host, an unkeyed flash) = the classic ring, byte-
  *  identical to the pre-wire client. FlashW also carries shape, safe center,
  *  facing, arc and beam so skillBurstVoice and remote hit footprints agree. */
-export interface FlashW { motionId?: number; fieldImpact?: FieldImpactDetail; projectileEnd?: ProjectileEndCue; statusRelease?: import('../engine/statusRelease').StatusRelease; mechanicLink?: import('../data/mechanicVisuals').MechanicLink; combatCue?: import('../engine/combatCues').CombatCue; defenseCue?: import('../engine/defenseCues').DefenseCue; cosmeticMotif?: CosmeticMotif; p: Vec2W; radius: number; color: string; life: number; maxLife: number;
+export interface FlashW { taper?: [number, number]; motionId?: number; fieldImpact?: FieldImpactDetail; projectileEnd?: ProjectileEndCue; statusRelease?: import('../engine/statusRelease').StatusRelease; mechanicLink?: import('../data/mechanicVisuals').MechanicLink; combatCue?: import('../engine/combatCues').CombatCue; defenseCue?: import('../engine/defenseCues').DefenseCue; cosmeticMotif?: CosmeticMotif; p: Vec2W; radius: number; color: string; life: number; maxLife: number;
   summonPactCue?: SummonPactCue;
   doctrineCue?: import('../engine/battleDoctrineSpec').DoctrineCue;
   arcRad?: number; lightning?: LightningTrace;
@@ -911,6 +913,9 @@ function actorToW(a: Actor, world: World): ActorW {
   w.reactiveCue = reactiveCueOf(a, world.time);
   const selfBanks = selfBankCuesOf(a, world.time);
   if (a.spectralVeil) w.spectralVeil = { ...a.spectralVeil };
+  if (a.glass) w.glass = { ...a.glass, partner: a.glass.partner && { ...a.glass.partner },
+    ember: a.glass.ember && { ...a.glass.ember, pos: { ...a.glass.ember.pos } } };
+  if (a.bankSight) w.bankSight = { hit: { ...a.bankSight.hit }, exit: { ...a.bankSight.exit } };
   if (a.mirror) w.mirror = { ...a.mirror, focus: a.mirror.focus && { ...a.mirror.focus } };
   if (a.mirrorHeldBy !== undefined) w.mirrorHeldBy = a.mirrorHeldBy;
   if (a.presenceBadge) w.presenceBadge = { ...a.presenceBadge };
@@ -1241,7 +1246,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
     flashes: world.flashes.map(f => ({ motionId: visualMotionId(f), fieldImpact: copyFieldImpact(f.fieldImpact), statusRelease: f.statusRelease && { ...f.statusRelease }, mechanicLink:f.mechanicLink && {...f.mechanicLink}, combatCue: f.combatCue ? { ...f.combatCue } : undefined, p: v2(f.pos), radius: f.radius, color: f.color, life: f.life, maxLife: f.maxLife,
       summonPactCue: cloneSummonPactCue(f.summonPactCue),
       doctrineCue: f.doctrineCue && { ...f.doctrineCue },
-      shape: f.shape, facing: f.facing, arcRad: f.arcRad, lightning: cloneLightningTrace(f.lightning), movement: cloneMovementTrail(f.movement), edgeFrac: f.edgeFrac, arc: f.arc && { ...f.arc }, beam: f.beam,
+      shape: f.shape, facing: f.facing, arcRad: f.arcRad, lightning: cloneLightningTrace(f.lightning), movement: cloneMovementTrail(f.movement), edgeFrac: f.edgeFrac, arc: f.arc && { ...f.arc }, taper: f.taper, beam: f.beam,
       feedingCue: f.feedingCue ? { ...f.feedingCue, to: { ...f.feedingCue.to } } : undefined,
       companionCue: f.companionCue ? { ...f.companionCue, from: f.companionCue.from && { ...f.companionCue.from } } : undefined,
       projectileEnd: cloneProjectileEnd(f.projectileEnd), recoveryCueTier: f.recoveryCueTier, doorId: f.doorId,
@@ -1912,6 +1917,8 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.poolCues = aw.poolCues?.map(row => ({ ...row })) ?? [];
     a.selfBankCues = aw.selfBankCues?.map(row => ({ ...row })) ?? [];
     a.spectralVeil = aw.spectralVeil ? { ...aw.spectralVeil } : undefined;
+    a.glass = aw.glass;
+    a.bankSight = aw.bankSight;
     a.mirror = aw.mirror && { ...aw.mirror, focus: aw.mirror.focus && { ...aw.mirror.focus } };
     a.mirrorHeldBy = aw.mirrorHeldBy;
     a.presenceBadge = aw.presenceBadge ? { ...aw.presenceBadge } : undefined;
@@ -2122,7 +2129,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       projectileEnd: cloneProjectileEnd(f.projectileEnd), recoveryCueTier: f.recoveryCueTier, doorId: f.doorId,
       fieldImpact: copyFieldImpact(f.fieldImpact),
       defenseCue: f.defenseCue ? { ...f.defenseCue } : undefined, fx: f.fx, onGround: f.onGround?.slice(), cosmeticMotif: f.cosmeticMotif, departure: f.departure, bolt: f.bolt, meteor: f.meteor,
-      shape: f.shape, facing: f.facing, arcRad: f.arcRad, lightning: cloneLightningTrace(f.lightning), movement: cloneMovementTrail(f.movement), edgeFrac: f.edgeFrac, arc: f.arc && { ...f.arc }, beam: f.beam })) as unknown as World['flashes'];
+      shape: f.shape, facing: f.facing, arcRad: f.arcRad, lightning: cloneLightningTrace(f.lightning), movement: cloneMovementTrail(f.movement), edgeFrac: f.edgeFrac, arc: f.arc && { ...f.arc }, taper: f.taper, beam: f.beam })) as unknown as World['flashes'];
     // Guest warning motion is cosmetic. Only the host can stop an orb or resolve its damage.
     world.deathBursts = sampleSurvivors(snap.deathBursts ?? [], previous?.deathBursts, alpha, deathBurstPose).map(b => ({
       pos: { x: b.p[0], y: b.p[1] }, phase: b.ph === 0 ? 'gather' : 'orb', radius: b.r, color: b.c,

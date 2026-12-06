@@ -6232,6 +6232,13 @@ export function treePickOpen(inst: SkillInstance): boolean {
 
 export interface SupportDef {
   inverseStages?: true;
+  polishedFace?: true;
+  parallelCut?: true;
+  sightlineArray?: true;
+  collimation?: true;
+  bankGuide?: true;
+  focalEmber?: true;
+  glintBore?: true;
   chargeFloor?: true;
   martialChain?: true;
   vacuumAperture?: true;
@@ -6789,6 +6796,7 @@ export interface SkillInstance {
   guardRimReduction?: number;
   /** Element imprinted on this cast of a field's emitted payload. */
   fieldElement?: DamageType;
+  opticalUse?: number;
   prismComponent?: DamageType;
   summonSchools?: string[];
   summonArtCast?: SummonArtCast;
@@ -7067,6 +7075,7 @@ export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
  *  below is compile-checked: adding a SupportDef field without deciding
  *  its seat-bound-or-rides fate is a tsc error naming the field. */
 const MINION_RIDABLE_FIELD_LIST = [
+  'polishedFace', 'parallelCut', 'sightlineArray', 'collimation', 'bankGuide', 'focalEmber', 'glintBore',
   'mods', 'perLevel', 'levelBonus', 'levelBonusPer', 'grantsTags',
   'tether', 'aim', 'constructFx', 'devour',
   'fissureVolatile', 'fissureAftershock', 'fissureRoulette',
@@ -7280,6 +7289,18 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   chargeConsumer: inst => [instanceChargeCost(inst), instanceSideFeast(inst)].some(cost => cost && cost.amount !== 0)
     || ['needle','bolt'].includes(inst.def.leyden?.kind ?? ''),
   projectileFlight: inst => instanceDelivery(inst).type === 'projectile',
+  glasswork: (inst, mode) => {
+    const d = instanceDelivery(inst);
+    const flight = d.type === 'projectile';
+    if (mode === 'cut') return flight && !d.rehit && ((d.pierce ?? 0) > 0
+      || instanceMods(inst).some(mod => mod.stat === 'pierceCount' && mod.value > 0));
+    if (mode === 'solar') return flight || SUPPORT_MECHANISMS.beam(inst);
+    const fixture = (d.type === 'construct' && !d.follows && d.kind !== 'echo' && d.kind !== 'decoy' && !instanceArmature(inst))
+      || instanceEffects(inst).some(fx => fx.type === 'opticConvergence') || placedVessel(inst);
+    if (mode === 'array') return fixture && (d.type !== 'construct' || (d.aims ?? CONSTRUCT_KIND_AIMS[d.kind]));
+    if (mode === 'bore') return flight || fixture;
+    return fixture;
+  },
   stationaryObject: inst => {
     const d = instanceDelivery(inst);
     return (d.type === 'construct' && !d.follows && d.kind !== 'echo' && !instanceArmature(inst)) || placedVessel(inst);

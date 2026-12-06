@@ -671,10 +671,10 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wObs.executeSkill(wObs.player, flameTotem, vec(wObs.player.pos.x + 90, wObs.player.pos.y + 40));
   const activeTotems = wObs.actors.filter(a => !a.dead && a.owner === wObs.player && a.sourceSkillId === 'flame_totem');
   const baseCap = SKILLS.flame_totem.delivery.type === 'construct' ? SKILLS.flame_totem.delivery.maxActive : 1;
-  check('Observatory Array works modularly on existing Flame Totem & Repulsor Beacon (+1 construct cap & faster clock)',
+  check('Observatory Array works modularly on existing Flame Totem & Repulsor Beacon (sightline fixtures at the ordinary cap)',
     supportFitsInst(SUPPORTS.observatory_array, flameTotem)
       && supportFitsInst(SUPPORTS.observatory_array, makeSkillInstance(SKILLS.repulsor_beacon, 10, 2))
-      && activeTotems.length === Math.min(2, baseCap + 1),
+      && activeTotems.length === Math.min(2, baseCap) && activeTotems.every(t => t.glass?.arrayLevel === 5),
     `activeTotems=${activeTotems.length}`);
 
   // (30) Focusing Ray + Collimated Aperture refracting through Silvered Speculum once narrowed into a beam
@@ -984,13 +984,13 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   check("Catalog Supports (Spell Cascade, Buried Charge, No Man's Land, Aftershocks, Detonating Passage, Sundering Flight, Broodbearer) drive Grand Culmination & Nocturnal Crescent",
     syzNearPrey.life < syzNearPrey.maxLife() && syzFarPrey.life < syzFarPrey.maxLife() && lingerZ >= 2 && scatterZ >= 1 && broodCount >= 1);
 
-  // (39) 3-Way Cultivar Inscription × Art Sweep (Observatory Array + Creeping Stolon + Violent Genesis on Rootstock Bulb, Spell Echo + Symbiotic Foliar Feed on Fireball -> Cultivar Scion, & Epiphyte Seed-Coat on Whirlwind)
+  // (39) 3-Way Cultivar Inscription × Art Sweep (Polished Quicksilver + Creeping Stolon + Violent Genesis on Rootstock Bulb, Spell Echo + Symbiotic Foliar Feed on Fireball -> Cultivar Scion, & Epiphyte Seed-Coat on Whirlwind)
   const wCulMix = makeArena(20261254);
   wCulMix.player.pos = vec(400, 400);
   const culFoe = spawnFoe(wCulMix, 500, 400, 40000);
   const bulbMix = makeSkillInstance(SKILLS.rootstock_bulb, 10, 3);
   bulbMix.sockets[0] = makeSupportInstance(SUPPORTS.runner_rhizome, 5);
-  bulbMix.sockets[1] = makeSupportInstance(SUPPORTS.observatory_array, 5);
+  bulbMix.sockets[1] = makeSupportInstance(SUPPORTS.polished_quicksilver, 5);
   bulbMix.sockets[2] = makeSupportInstance(SUPPORTS.violent_genesis, 5);
   wCulMix.player.skills = [bulbMix];
   for (let i = 0; i < 7; i++) {
@@ -1003,8 +1003,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wCulMix.player.skills = [bulbMix, fbFeed];
   wCulMix.executeSkill(wCulMix.player, fbFeed, vec(700, 400));
   step(wCulMix, 1.3);
-  check('3-Way Cultivar × Catalog Inscriptions (Creeping Stolon + Observatory Array + Violent Genesis + Symbiotic Foliar Feed) expand cap, graft Pyre-Briar, & burst on recycle',
-    activeBulbs.length === 2
+  check('3-Way Cultivar × Catalog Inscriptions (Creeping Stolon + Polished Quicksilver + Violent Genesis + Symbiotic Foliar Feed) polish the surviving bulb, graft Pyre-Briar, & burst on recycle',
+    activeBulbs.length === 1 && activeBulbs.every(b => b.glass?.face !== undefined)
     && activeBulbs.some(b => b.construct?.cultivarStrain === 'pyre_thorn')
     && culFoe.life < culFoe.maxLife());
 

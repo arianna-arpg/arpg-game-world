@@ -15,10 +15,10 @@ import { validateContent } from '../src/data/validate';
 import { mechanicTopic } from '../src/meta/mechanics';
 import { makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
-import { compatCensus, makeProbeSession, probePair } from '../src/sim/compat';
+import { compatCensus } from '../src/sim/compat';
 import {
   instanceCastCycle, instanceChannel, instanceChargeCost, instanceDelivery,
-  instanceEffects, instanceOptic, makeSkillInstance,
+  instanceEffects, instanceOptic, makeSkillInstance, supportFitsInst,
 } from '../src/engine/skills';
 import { previewSkill } from '../src/engine/skillPreview';
 import { forgeItem } from '../src/engine/itemgen';
@@ -38,7 +38,7 @@ const OPTIC_ARTS = [
 
 const OPTIC_SUPPORTS = [
   'polished_quicksilver', 'birefringent_cut', 'observatory_array',
-  'collimated_beam', 'catoptric_volley', 'solar_aperture',
+  'collimated_beam', 'catoptric_volley', 'solar_aperture', 'glint_transom',
 ] as const;
 
 let passed = 0;
@@ -103,7 +103,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   }
 
   const banner = MEMORY_BANNERS.find(b => b.id === 'glassworks_of_the_speculum');
-  check('Memory Banner glassworks_of_the_speculum registered with all 7 Optic arts & 6 Optic inscriptions',
+  check('Memory Banner glassworks_of_the_speculum registered with all 7 Optic arts & 7 Optic inscriptions',
     Boolean(banner
       && OPTIC_ARTS.every(id => banner.featured.some(f => f.kind === 'skill' && f.id === id))
       && OPTIC_SUPPORTS.every(id => banner.featured.some(f => f.kind === 'support' && f.id === id))));
@@ -329,20 +329,11 @@ function scene() {
       w.player.buffs.has('focal_clarity'));
   }
 
-  // Live previewSkill verification
-  const wPrev = makeArena(3302);
-  const prismInst = makeSkillInstance(SKILLS.achromatic_prism, 10, 2);
-  const baseRows = previewSkill(wPrev.player, prismInst).rows;
-  prismInst.sockets[0] = { def: SUPPORTS.polished_quicksilver, level: 1 };
-  prismInst.sockets[1] = { def: SUPPORTS.birefringent_cut, level: 1 };
-  const gemRows = previewSkill(wPrev.player, prismInst).rows;
-  const baseGain = baseRows.find(r => r.key === 'opticGain')?.value;
-  const gemGain = gemRows.find(r => r.key === 'opticGain')?.value;
-  const baseSplit = baseRows.find(r => r.key === 'opticSplits')?.value;
-  const gemSplit = gemRows.find(r => r.key === 'opticSplits')?.value;
-  check('previewSkill updates Magnification and Refracted beams dynamically when Optic inscriptions socket',
-    baseGain !== gemGain && baseSplit === undefined && gemSplit === '2',
-    `gain ${baseGain} -> ${gemGain}, splits ${baseSplit} -> ${gemSplit}`);
+  const uncut = makeSkillInstance(SKILLS.achromatic_prism);
+  const base = previewSkill(makeArena(3302).player, uncut).rows.find(r => r.key === 'opticGain');
+  uncut.sockets[0] = { def: SUPPORTS.polished_quicksilver, level: 1 };
+  check('Polishing a pane leaves its native magnification intact',
+    previewSkill(makeArena(3302).player, uncut).rows.find(r => r.key === 'opticGain')?.value === base?.value);
 
   // Unique items & Catoptric Hall combo verification
   const wUniq = makeArena(3303);
@@ -386,7 +377,125 @@ function scene() {
     w.projectiles.length === 2 && Math.abs(w.projectiles.reduce((sum, p) => sum + p.mult, 0) - 1.5) < .001);
 }
 
-// 9. Census Hygiene & Live probePair Verification for all 6 Optic Inscriptions
+function inscribe(id: string, ...gems: string[]) {
+  const art = makeSkillInstance(SKILLS[id], 1, gems.length);
+  gems.forEach((gem,i) => art.sockets[i] = { def: SUPPORTS[gem], level: 3 });
+  return art;
+}
+
+{
+  const {w, hero, at} = scene();
+  const bulb = inscribe('rootstock_bulb', 'polished_quicksilver', 'glint_transom');
+  hero.skills.push(bulb); w.executeSkill(hero, bulb, at(80));
+  const body = w.actors.find(a => a.owner === hero && a.glass?.face !== undefined)!;
+  check('A planted bulb has one silvered face', Number.isFinite(body.glass?.face));
+  body.glass!.face = Math.PI;
+  const foe = spawnFoe(w,80,44);
+  const bolt = makeSkillInstance(SKILLS.firebolt);
+  w.spawnProjectile(hero, bolt, at(12), 0);
+  step(w,.2,.01);
+  check('The first shot reflects off the lit face and spends no glint',
+    w.projectiles.some(p => Math.cos(p.dir) < -.95) && body.glass!.dullUntil! > w.time && !body.glass!.glintAt);
+  const before = foe.life;
+  w.spawnProjectile(hero, bolt, at(40), 0);
+  step(w,.17,.01);
+  check('A second shot goes through the dull construct and fires a single glint',
+    foe.life < before && body.glass!.glintAt! > w.time && w.projectiles.some(p => p.pos.x > body.pos.x && Math.cos(p.dir) > .95));
+  const next = body.glass!.glintAt, after = foe.life;
+  w.spawnProjectile(hero, bolt, at(40), 0); step(w,.15,.01);
+  check('Additional shots share the receiving construct’s glint cooldown',body.glass!.glintAt === next && foe.life === after);
+  step(w,2.05,.05);
+  w.spawnProjectile(hero, bolt, at(40), 0); step(w,.15,.01);
+  check('The original face returns after the silver recharges',body.glass!.dullUntil! > w.time);
+}
+{
+  const {w,hero,at} = scene();
+  const front = spawnFoe(w,55), art = inscribe('piercing_arrow','birefringent_cut');
+  w.spawnProjectile(hero, art, at(15), 0);
+  step(w,.10,.005);
+  const shafts = w.projectiles.filter(p => p.inst === art);
+  check('First pierce replaces the shaft with two parallel, laterally separated 15% impacts',
+    front.life < front.maxLife() && shafts.length === 2 && shafts.every(p => p.mult === .15 && !p.parallelReady && p.hits.has(front.id))
+    && shafts[0].dir === shafts[1].dir && Math.abs(shafts[0].pos.y - shafts[1].pos.y) >= 10);
+}
+{
+  const {w,hero,at} = scene();
+  const focal = inscribe('focal_convergence','observatory_array'); hero.skills.push(focal);
+  w.executeSkill(hero, focal, at(120));
+  step(w,.02,.01);
+  const a = w.actors.find(p => p.glass?.partner)!;
+  const b = a.glass!.partner!, mid = vec((a.pos.x+b.x)/2, (a.pos.y+b.y)/2);
+  const angle = Math.atan2(b.y-a.pos.y,b.x-a.pos.x) + Math.PI/2;
+  const foe = spawnFoe(w, mid.x - hero.pos.x + 25 * Math.cos(angle), mid.y - hero.pos.y + 25 * Math.sin(angle));
+  step(w,.02,.01);
+  const before = foe.life;
+  foe.pos = vec(mid.x-25*Math.cos(angle),mid.y-25*Math.sin(angle)); step(w,.01,.01);
+  check('Crossing a Focal Convergence sightline draws fire before the four mirrors converge',
+    foe.life < before && w.actors.some(p => p.glass?.marked === foe.id) && w.actors.some(p => p.mirror?.kind === 'focus' && !p.dead));
+}
+{
+  const {w,hero,at} = scene();
+  const bulb = makeSkillInstance(SKILLS.rootstock_bulb); hero.skills.push(bulb);
+  w.executeSkill(hero, bulb, at(70));
+  const body = w.actors.find(a => a.owner === hero && a.construct)!;
+  const ray = inscribe('heliostat_ray','solar_aperture','collimated_beam');
+  const foe = spawnFoe(w,110,24);
+  w.executeSkill(hero,ray,at(200));
+  const ember = body.glass?.ember, beam = w.flashes.find(f => f.taper);
+  check('A single ray primes a visible ember and tapers from base to tip',ember && beam?.taper && beam.taper[0] > beam.taper[1]);
+  const peer = makeArena(); applySnapshot(peer, serializeSnapshot(w,1));
+  check('A remote player receives the same focal point and beam widths',peer.actors.some(a => a.glass?.ember?.pos.x === ember!.pos.x)
+    && peer.flashes.some(f => f.taper?.[0] === beam!.taper![0] && f.taper?.[1] === beam!.taper![1]));
+  const before = foe.life;
+  w.spawnProjectile(hero, makeSkillInstance(SKILLS.firebolt),at(45),0); step(w,.19,.01);
+  check('A separate ordinary projectile ignites the ember beside its line', !body.glass?.ember && foe.life < before);
+}
+{
+  const {w,hero,at} = scene();
+  w.doodads = [{ pos: at(135), radius: 25, kind: 'rock', rot: 0 } as typeof w.doodads[number]];
+  w.markDoodadsChanged();
+  const art = inscribe('piercing_arrow','catoptric_volley');
+  const sight = (w as unknown as { sightTerrainBank: (a: typeof hero, i: typeof art, p: typeof hero.pos) => typeof hero.bankSight }).sightTerrainBank(hero,art,at(220));
+  const foe = spawnFoe(w,65);
+  w.spawnProjectile(hero,art,at(10),0);
+  const p = w.projectiles.at(-1)!;
+  for (let i=0;i<80 && !p.bankReturns;i++) step(w,.005,.005);
+  const first = foe.maxLife()-foe.life;
+  check('An aimed wall bank predicts the returning leg and only rearms a pierced victim',
+    sight && sight.exit.x < sight.hit.x && Math.cos(p.dir) < -.9 && first > 0 && p.bankReturns?.has(foe.id));
+  step(w,.14,.005);
+  const second = foe.maxLife()-foe.life-first;
+  check('The aligned bank hits the pierced enemy again for reduced damage',second > 0 && second < first && !p.bankReturns?.has(foe.id));
+}
+{
+  const {w,hero,at} = scene();
+  const bulb = makeSkillInstance(SKILLS.rootstock_bulb); hero.skills.push(bulb);
+  w.executeSkill(hero,bulb,at(70));
+  const body = w.actors.find(a => a.owner === hero && a.construct)!;
+  const shot = inscribe('firebolt','solar_aperture','glint_transom');
+  hero.sheet.setSource('volley',[mod('projectileCount','flat',1)]);
+  const foe = spawnFoe(w,80,64);
+  w.executeSkill(hero,shot,at(160));
+  const siblings = w.projectiles.filter(p => p.caster === hero);
+  assert.ok(siblings.length > 1 && new Set(siblings.map(p => p.opticalUse)).size === 1);
+  for (const p of siblings) { p.dir = p.guideDir = 0; p.pos = at(35); }
+  step(w,.23,.01);
+  check('A multi-shot cast cannot ignite its own ember; a projectile-socketed Transom still glints once',
+    !!body.glass?.ember && !!body.glass.glintAt && foe.life < foe.maxLife());
+}
+
+{
+  const measure = (atRange: number) => {
+    const {w,hero,at} = scene();
+    const ray = inscribe('prismatic_ray','collimated_beam');
+    const target = spawnFoe(w,atRange);
+    w.executeSkill(hero,ray,at(250));
+    return target.maxLife() - target.life;
+  };
+  check('A non-Glassworks Prismatic Ray deals a stronger hit at its narrow tip than at the base',measure(236) > measure(24));
+}
+
+// Socket admission across the catalog, including non-Glassworks hosts.
 {
   const fullCensus = compatCensus();
   const opticRows = fullCensus.rows.filter(r =>
@@ -395,49 +504,26 @@ function scene() {
   const opticSupSet = new Set<string>(OPTIC_SUPPORTS);
   const opticUnread = fullCensus.rows.filter(r =>
     r.fit === 'host' && !r.skillId.includes('@') && opticSupSet.has(r.supportId) && r.unread?.length);
-  check('compatCensus reports 0 tag-hygiene suspects on Optic arts and 0 unread payloads on all 6 Optic inscriptions',
+  check('compatCensus reports 0 tag-hygiene suspects on Optic arts and 0 unread payloads on all 7 Optic inscriptions',
     opticSuspects.length === 0 && opticUnread.length === 0,
     `rows=${opticRows.length}, suspects=${opticSuspects.length}, opticSupportUnread=${opticUnread.length}`);
 
-  const sess = makeProbeSession({ seeds: 2 });
-  const representativePairs: [string, string][] = [
-    ['silvered_speculum', 'polished_quicksilver'],
-    ['achromatic_prism', 'birefringent_cut'],
-    ['dioptric_lens', 'observatory_array'],
-    ['heliostat_ray', 'collimated_beam'],
-    ['firebolt', 'catoptric_volley'],
-    ['dioptric_lens', 'solar_aperture'],
+  const pairs = [
+    ['flame_totem','polished_quicksilver'], ['piercing_arrow','birefringent_cut'],
+    ['focal_convergence','observatory_array'], ['heliostat_ray','collimated_beam'],
+    ['noctilucent_lance','collimated_beam'], ['focusing_ray','collimated_beam'],
+    ['firebolt','catoptric_volley'], ['firebolt','solar_aperture'],
+    ['heliostat_ray','solar_aperture'], ['rootstock_bulb','glint_transom'], ['firebolt','glint_transom'],
   ];
-  for (const [skillId, supId] of representativePairs) {
-    const row = fullCensus.rows.find(r => r.skillId === skillId && r.supportId === supId);
-    check(`compatCensus fits ${skillId} + ${supId}`, Boolean(row && row.fit === 'host'));
-    if (SKILLS[skillId].optic) {
-      const trial = (socketed: boolean) => {
-        const { w, hero, at } = scene();
-        const art = makeSkillInstance(SKILLS[skillId], 1, 1);
-        if (socketed) art.sockets[0] = { def: SUPPORTS[supId], level: 1 };
-        hero.skills.push(art);
-        w.executeSkill(hero, art, at(80));
-        if (supId === 'observatory_array') {
-          w.executeSkill(hero, art, at(120, 50));
-          w.executeSkill(hero, art, at(130, -70));
-          return w.activeOpticsOf(hero).length;
-        }
-        const flank = spawnFoe(w, supId === 'solar_aperture' ? 106 : 180, 0);
-        w.spawnProjectile(hero, makeSkillInstance(SKILLS.firebolt), at(74), 0);
-        step(w, .03, .01);
-        if (supId === 'polished_quicksilver') return w.projectiles[0].mult;
-        if (supId === 'birefringent_cut') return w.projectiles.length;
-        return flank.maxLife() - flank.life;
-      };
-      check(skillId + ' responds to ' + supId + ' on the battlefield', trial(true) > trial(false));
-      continue;
-    }
-    const res = probePair(sess, row!).result;
-    check(`probePair('${skillId}', '${supId}') proves effective in live simulation`,
-      res.verdict === 'effective',
-      `verdict=${res.verdict}, moved=[${res.moved.map(m => m.key).join(',')}]`);
-  }
+  for (const [art, gem] of pairs) check(art + ' accepts ' + gem, supportFitsInst(SUPPORTS[gem], makeSkillInstance(SKILLS[art])));
+  check('A pierce Inscription opens the Cut on Firebolt; Catoptric alone leaves the shot at zero pierce',
+    supportFitsInst(SUPPORTS.birefringent_cut, inscribe('firebolt','piercing'))
+      && !supportFitsInst(SUPPORTS.birefringent_cut, inscribe('firebolt','catoptric_volley')));
+  check('A Rootstock Bulb and a mobile echo refuse an Observatory sightline',
+    !supportFitsInst(SUPPORTS.observatory_array, makeSkillInstance(SKILLS.rootstock_bulb))
+      && !supportFitsInst(SUPPORTS.observatory_array, makeSkillInstance(SKILLS.shadow_clone)));
+  check('An unmodified Firebolt needs a source of pierce for Birefringent Cut',
+    !supportFitsInst(SUPPORTS.birefringent_cut, makeSkillInstance(SKILLS.firebolt)));
 }
 
 console.log(`\nALL ${passed} OPTIC PROBE CHECKS PASSED!`);
