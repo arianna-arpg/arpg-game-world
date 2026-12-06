@@ -1,6 +1,5 @@
 // ---------------------------------------------------------------------------
-// DEV TAB: GEMS — a filterable list of EVERY skill/support gem; click a row to
-// drop it (skills → Skills tab, supports → gem bag) at the chosen level, plus
+// DEV TAB: GEMS — grant any Art or Inscription to the pack at the chosen level, plus
 // character cheats (grant levels / skill / passive / vocation points) and the
 // vocation playtest row (instant grant + the live spending-gate toggle).
 // ---------------------------------------------------------------------------
@@ -11,7 +10,8 @@ import { SUPPORTS } from '../../data/supports';
 import { VOCATION_CFG, VOCATION_LIST } from '../../data/vocations';
 import { makeSkillGem, type SkillRarity } from '../../engine/skills';
 import type { DevTabDef } from '../panel';
-import { btn, hrow, listRow, numInput, section, selectEl, textInput, wireFilter } from '../ui';
+import { buildGemCatalog } from '../gemCatalog';
+import { btn, hrow, numInput, selectEl } from '../ui';
 
 /** Default rarity for spawned skill gems — 3 sockets, plenty for testing. */
 const SPAWN_RARITY: SkillRarity = 'rare';
@@ -23,11 +23,9 @@ export const gemsTab: DevTabDef = {
     const pane = document.createElement('div');
 
     const header = hrow('6px');
-    const filter = textInput('filter…');
-    const lvlLabel = document.createElement('span');
-    lvlLabel.textContent = 'lvl';
+    const lvlLabel = document.createElement('label');
     const lvl = numInput(1, 1, 40);
-    header.append(filter, lvlLabel, lvl);
+    lvlLabel.append('Level ', lvl);
 
     const levelOf = (): number => Math.max(1, Math.min(40, parseInt(lvl.value, 10) || 1));
 
@@ -138,10 +136,6 @@ export const gemsTab: DevTabDef = {
     });
     vocRow.append(vocSel, vocGrant, gateBtn, siteBtn);
 
-    const list = document.createElement('div');
-    list.style.overflowY = 'auto';
-    list.style.flex = '1';
-
     // THE RESIDENCE (skill-items M1): dev spawns mint the 1×1 wrapper items
     // through the same grant chokepoint every real path uses — a full bag
     // refuses honestly here too.
@@ -157,17 +151,9 @@ export const gemsTab: DevTabDef = {
       const ok = w.grantSupportGemItem(w.localSeat, { def: SUPPORTS[id], level: levelOf() });
       flash(ok ? `+ ${SUPPORTS[id].name} (lv ${levelOf()}) → pack` : 'bag full — make room first');
     };
-    list.append(section(`Skills (${Object.keys(SKILLS).length})`));
-    for (const [id, def] of Object.entries(SKILLS)) {
-      list.append(listRow(def.name, def.color ?? '#cccccc', (def.tags ?? []).join(' · ') || id, () => spawnSkill(id)));
-    }
-    list.append(section(`Supports (${Object.keys(SUPPORTS).length})`));
-    for (const [id, def] of Object.entries(SUPPORTS)) {
-      list.append(listRow(def.name, def.color ?? '#cccccc', id, () => spawnSupport(id)));
-    }
-    wireFilter(filter, list);
-
-    pane.append(header, cheats, attributeRow, vocRow, list);
-    return { el: pane, onShow: () => { syncAttributeBypass(); filter.focus(); } };
+    const catalog = buildGemCatalog(spawnSkill, spawnSupport);
+    header.append(catalog.search, catalog.kind, lvlLabel);
+    pane.append(header, cheats, attributeRow, vocRow, catalog.scroll);
+    return { el: pane, onShow: () => { syncAttributeBypass(); catalog.search.focus(); } };
   },
 };
