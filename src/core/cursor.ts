@@ -345,6 +345,8 @@ export function cursorCss(styleId: string, color: string): string {
   if (!ctx) return '';
   def.paint(ctx, def.size, color);
   const css = `url(${c.toDataURL('image/png')}) ${def.hotspot[0]} ${def.hotspot[1]}, auto`;
+  c.width = c.height = 0;
+  if (cssCache.size >= 256) cssCache.delete(cssCache.keys().next().value!);
   cssCache.set(key, css);
   return css;
 }
@@ -539,6 +541,7 @@ function roleArt(
       ctx.drawImage(lit, ROLE_PAD, ROLE_PAD);
       ctx.drawImage(lit, ROLE_PAD, ROLE_PAD); // second pass fills the halo
     }
+    lit.width = lit.height = 0;
     return { canvas: out, hotspot: [hx + ROLE_PAD, hy + ROLE_PAD] };
   }
   // Shared glyph roles ----------------------------------------------------
@@ -617,9 +620,11 @@ export function cursorRoleCss(styleId: string, color: string, role: CursorRole, 
     const [hx, hy] = art.hotspot;
     ctx.translate(hx + pad, hy + pad); ctx.rotate(angle); ctx.translate(-hx, -hy);
     ctx.drawImage(art.canvas, 0, 0);
+    art.canvas.width = art.canvas.height = 0;
     art = { canvas, hotspot: [hx + pad, hy + pad] };
   }
   const css = `url(${art.canvas.toDataURL('image/png')}) ${art.hotspot[0]} ${art.hotspot[1]}, ${ROLE_FALLBACK[role]}`;
+  art.canvas.width = art.canvas.height = 0;
   if (roleCssCache.size >= 512) roleCssCache.clear();
   roleCssCache.set(key, css);
   return css;

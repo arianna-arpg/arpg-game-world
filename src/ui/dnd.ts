@@ -244,8 +244,17 @@ function activeDndRoots(): HTMLElement[] {
   return roots;
 }
 
+let dndObserver: MutationObserver | null = null;
+const DND_OBSERVE_OPTS: MutationObserverInit = {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ['class', 'data-drop', 'data-drag'],
+};
+
 function lift(payload: DragPayload, m: 'drag' | 'lift', x: number, y: number): void {
   carried = payload;
+  if (dndObserver && document.body) dndObserver.observe(document.body, DND_OBSERVE_OPTS);
   acceptsMemo.clear();
   lastRawHit = undefined;
   domDirty = true;
@@ -335,6 +344,7 @@ function drop(hit: { def: DropTargetDef; arg: string; el: HTMLElement } | null):
   const p = carried;
   armed = null;
   carried = null;
+  dndObserver?.disconnect();
   if (scrollHoverRaf) { cancelAnimationFrame(scrollHoverRaf); scrollHoverRaf = 0; }
   acceptsMemo.clear();
   lastRawHit = undefined;
@@ -377,7 +387,7 @@ function install(): void {
         p.classList.contains('rune-field')
       );
     };
-    new MutationObserver((records) => {
+    dndObserver = new MutationObserver((records) => {
       if (!carried || domDirty) return;
       for (let i = 0; i < records.length; i++) {
         const r = records[i];
@@ -412,12 +422,8 @@ function install(): void {
         domDirty = true;
         return;
       }
-    }).observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class', 'data-drop', 'data-drag'],
     });
+    if (carried) dndObserver.observe(document.body, DND_OBSERVE_OPTS);
   }
 
   document.addEventListener('pointerdown', (e) => {

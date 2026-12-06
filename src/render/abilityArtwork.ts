@@ -64,7 +64,12 @@ function faceMasks(kind: AbilityIconKind, pixels: number): FaceMasks {
   }
   fc.putImageData(crisp, 0, 0); bc.putImageData(glow, 0, 0);
   const result = { face, bloom }; masks.set(key, result);
-  while (masks.size > 32) masks.delete(masks.keys().next().value!);
+  while (masks.size > 32) {
+    const oldestKey = masks.keys().next().value!;
+    const old = masks.get(oldestKey);
+    if (old) { old.face.width = old.face.height = 0; old.bloom.width = old.bloom.height = 0; }
+    masks.delete(oldestKey);
+  }
   return result;
 }
 
@@ -83,6 +88,7 @@ export function finishAbilityIcon(ctx: CanvasRenderingContext2D, kind: AbilityIc
     ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(mask.bloom, 0, 0);
     raw.globalCompositeOperation = 'destination-in'; raw.drawImage(mask.face, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(source, 0, 0);
+    source.width = source.height = 0;
   } else {
     ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(mask.face, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.scale(pixels / 24, pixels / 24);
@@ -232,6 +238,12 @@ export function replaceAbilityPanelHtml(root: Element, html: string): void {
   for (const icon of template.content.querySelectorAll<HTMLElement>('.ability-icon[data-ability-key]')) {
     const existing = retained.get(icon.dataset.abilityKey!)?.pop();
     if (existing) icon.replaceWith(existing);
+  }
+  for (const bucket of retained.values()) {
+    for (const unused of bucket) {
+      unobserveIcon(unused);
+      for (const c of unused.querySelectorAll('canvas')) { c.width = c.height = 0; }
+    }
   }
   for (const child of template.content.children) hydratedRoots.add(child);
   root.replaceChildren(template.content);

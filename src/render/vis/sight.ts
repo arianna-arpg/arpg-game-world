@@ -12,7 +12,7 @@ import { lightCornerQuery } from './lightCorners';
 // ---------------------------------------------------------------------------
 
 import type { World } from '../../engine/world';
-import { isCellWalkField, type CellWalkField } from '../../world/tiledWalk';
+import { cellWalkRectDirtySince, isCellWalkField, type CellWalkField } from '../../world/tiledWalk';
 import { castGridRay, LOS_CFG } from '../../engine/los';
 
 const RAYS = 48;
@@ -121,8 +121,13 @@ export class LightSightCache {
   read(world: Pick<World, 'walk'>, key: object, x: number, y: number, r: number, tier = 0): ReturnType<typeof litPolygon> {
     const grid = (isCellWalkField(world.walk) ? world.walk : null), version = grid?.version ?? 0;
     const old = this.entries.get(key);
-    if (old && old.grid === grid && old.version === version && old.x === x && old.y === y && old.r === r && old.tier === tier)
-      return old.poly;
+    if (old && old.grid === grid && old.x === x && old.y === y && old.r === r && old.tier === tier) {
+      if (old.version === version) return old.poly;
+      if (grid && !cellWalkRectDirtySince(grid, old.version, x - r, y - r, x + r, y + r)) {
+        old.version = version;
+        return old.poly;
+      }
+    }
     const poly = litPolygon(world, x, y, r, tier);
     this.entries.set(key, { grid, version, x, y, r, tier, poly });
     return poly;

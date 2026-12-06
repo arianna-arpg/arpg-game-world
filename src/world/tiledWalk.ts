@@ -43,6 +43,29 @@ export function isCellWalkField(w: unknown): w is CellWalkField {
   return !!(w && typeof w === 'object' && (w as { cellOcclusion?: boolean }).cellOcclusion === true);
 }
 
+/** True if any cell edit since `sinceVer` intersected `[x0, y0, x1, y1]` (padded
+ *  by 1 cell so wall-rim / corner / sight consumers catch adjacent cell changes). */
+export function cellWalkRectDirtySince(
+  wf: Pick<CellWalkField, 'version' | 'dirty' | 'dirtyFloodV' | 'cellSize'>,
+  sinceVer: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): boolean {
+  if (sinceVer === wf.version) return false;
+  if (sinceVer <= wf.dirtyFloodV) return true;
+  const pad = wf.cellSize;
+  const dirty = wf.dirty;
+  for (let i = 0; i < dirty.length; i++) {
+    const r = dirty[i];
+    if (r.v <= sinceVer) continue;
+    if (r.x1 < x0 - pad || r.x0 > x1 + pad || r.y1 < y0 - pad || r.y0 > y1 + pad) continue;
+    return true;
+  }
+  return false;
+}
+
 const CHUNK_SHIFT = 6; // 2^6 = 64 cells per chunk axis (1920px @ 30px/cell)
 const CHUNK_SIZE = 1 << CHUNK_SHIFT;
 const CHUNK_MASK = CHUNK_SIZE - 1;
@@ -127,6 +150,7 @@ export class TiledWalkField implements CellWalkField {
   /** 0 = unclaimed; >=1 = mounted regionId. */
   private regionList: string[] = [''];
   private regionIdx = new Map<string, number>([['', 0]]);
+  private ownerChunks = new Map<number, Set<number>>();
 
   private profTables = new Map<string, { t: Uint8Array; n: number; uniform: boolean }>();
   private profIdx = new Map<string, number>();
@@ -149,6 +173,7 @@ export class TiledWalkField implements CellWalkField {
   }
 
   get cellSize(): number { return this.cell; }
+  get chunkCount(): number { return this.chunks.size; }
 
   beginFrame(): void {
     this.tick++;
@@ -158,6 +183,7 @@ export class TiledWalkField implements CellWalkField {
 
   clear(): void {
     this.chunks.clear();
+    this.ownerChunks.clear();
     this.lastCk = -1;
     this.lastCh = undefined;
     for (const e of this.distCache.values()) {
@@ -309,12 +335,33 @@ export class TiledWalkField implements CellWalkField {
     return entry.tab;
   }
 
+  private noteOwnerChunk(owner: number, ck: number): void {
+    if (owner <= 0) return;
+    let set = this.ownerChunks.get(owner);
+    if (!set) {
+      set = new Set();
+      this.ownerChunks.set(owner, set);
+    }
+    set.add(ck);
+  }
+
+  private dropEmptyChunk(k: number): void {
+    this.chunks.delete(k);
+    for (const compMap of this.tierCompChunks.values()) {
+      compMap.delete(k);
+    }
+  }
+
   private setCellRaw(gx: number, gy: number, byte: number, walkable: number, ownerIdx?: number): void {
-    const ch = this.ensureChunk(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
+    const cx = gx >> CHUNK_SHIFT, cy = gy >> CHUNK_SHIFT;
+    const ch = this.ensureChunk(cx, cy);
     const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
     ch.kind[li] = byte;
     ch.mask[li] = walkable;
-    if (ownerIdx !== undefined) ch.owner[li] = ownerIdx;
+    if (ownerIdx !== undefined) {
+      ch.owner[li] = ownerIdx;
+      if (ownerIdx > 0) this.noteOwnerChunk(ownerIdx, chunkKey(cx, cy));
+    }
   }
 
   /** Set region owner explicitly on a world-space rectangle without altering terrain. */
@@ -325,11 +372,23 @@ export class TiledWalkField implements CellWalkField {
     const c = Math.floor(Math.min(y0, y1) / this.cell);
     const d = Math.floor(Math.max(y0, y1) / this.cell);
     for (let gy = c; gy <= d; gy++) {
+      const cy = gy >> CHUNK_SHIFT;
       for (let gx = a; gx <= b; gx++) {
-        const ch = this.ensureChunk(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
+        const cx = gx >> CHUNK_SHIFT;
+        const ch = this.ensureChunk(cx, cy);
         ch.owner[((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK)] = owner;
+        if (owner > 0) this.noteOwnerChunk(owner, chunkKey(cx, cy));
       }
     }
+  }
+
+  /** True when the cell at world `(x, y)` sits in unmounted void (`owner === 0 && kind === 0`). */
+  isUnmountedCell(x: number, y: number): boolean {
+    const gx = Math.floor(x / this.cell), gy = Math.floor(y / this.cell);
+    const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
+    if (!ch) return true;
+    const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
+    return ch.owner[li] === 0 && ch.kind[li] === 0;
   }
 
   /** Region ID owning the cell at world (x, y), or null for unclaimed apron/corridor. */
@@ -379,6 +438,7 @@ export class TiledWalkField implements CellWalkField {
         const gyEnd = Math.min(baseGy + rows, (cy + 1) << CHUNK_SHIFT);
         for (let cx = cx0; cx <= cx1; cx++) {
           const ch = this.ensureChunk(cx, cy);
+          if (owner > 0) this.noteOwnerChunk(owner, chunkKey(cx, cy));
           const gxStart = Math.max(baseGx, cx << CHUNK_SHIFT);
           const gxEnd = Math.min(baseGx + cols, (cx + 1) << CHUNK_SHIFT);
           for (let gy = gyStart; gy < gyEnd; gy++) {
@@ -434,37 +494,51 @@ export class TiledWalkField implements CellWalkField {
     const rows = Math.max(1, Math.ceil(h / this.cell));
     const cx0 = baseGx >> CHUNK_SHIFT, cx1 = (baseGx + cols - 1) >> CHUNK_SHIFT;
     const cy0 = baseGy >> CHUNK_SHIFT, cy1 = (baseGy + rows - 1) >> CHUNK_SHIFT;
+    const sweepKeys = new Set<number>();
+    const tracked = this.ownerChunks.get(owner);
+    if (tracked) {
+      for (const k of tracked) sweepKeys.add(k);
+      this.ownerChunks.delete(owner);
+    }
     for (let cy = cy0; cy <= cy1; cy++) {
-      const gyStart = Math.max(baseGy, cy << CHUNK_SHIFT);
-      const gyEnd = Math.min(baseGy + rows, (cy + 1) << CHUNK_SHIFT);
       for (let cx = cx0; cx <= cx1; cx++) {
-        const k = chunkKey(cx, cy);
-        const ch = this.chunks.get(k);
-        if (!ch) continue;
-        const gxStart = Math.max(baseGx, cx << CHUNK_SHIFT);
-        const gxEnd = Math.min(baseGx + cols, (cx + 1) << CHUNK_SHIFT);
-        for (let gy = gyStart; gy < gyEnd; gy++) {
-          const dstRow = (gy & CHUNK_MASK) << CHUNK_SHIFT;
-          for (let gx = gxStart; gx < gxEnd; gx++) {
-            const li = dstRow | (gx & CHUNK_MASK);
-            if (ch.owner[li] !== owner) continue;
-            ch.kind[li] = 0;
-            ch.mask[li] = 0;
-            ch.owner[li] = 0;
-            ch.navBlocked[li] = 0;
-            ch.navKind[li] = 0;
-          }
-        }
-        let any = false;
-        for (let i = 0; i < ch.kind.length; i++) {
-          if (ch.kind[i] !== 0 || ch.owner[i] !== 0) { any = true; break; }
-        }
-        if (!any) this.chunks.delete(k);
+        sweepKeys.add(chunkKey(cx, cy));
       }
+    }
+    let minDirtyX = ox, minDirtyY = oy;
+    let maxDirtyX = ox + cols * this.cell, maxDirtyY = oy + rows * this.cell;
+    for (const k of sweepKeys) {
+      const ch = this.chunks.get(k);
+      if (!ch) continue;
+      let clearedInChunk = false;
+      for (let i = 0; i < ch.owner.length; i++) {
+        if (ch.owner[i] !== owner) continue;
+        ch.kind[i] = 0;
+        ch.mask[i] = 0;
+        ch.owner[i] = 0;
+        ch.navBlocked[i] = 0;
+        ch.navKind[i] = 0;
+        clearedInChunk = true;
+      }
+      if (clearedInChunk) {
+        const chX0 = (ch.cx << CHUNK_SHIFT) * this.cell;
+        const chY0 = (ch.cy << CHUNK_SHIFT) * this.cell;
+        const chX1 = ((ch.cx + 1) << CHUNK_SHIFT) * this.cell;
+        const chY1 = ((ch.cy + 1) << CHUNK_SHIFT) * this.cell;
+        if (chX0 < minDirtyX) minDirtyX = chX0;
+        if (chY0 < minDirtyY) minDirtyY = chY0;
+        if (chX1 > maxDirtyX) maxDirtyX = chX1;
+        if (chY1 > maxDirtyY) maxDirtyY = chY1;
+      }
+      let any = false;
+      for (let i = 0; i < ch.kind.length; i++) {
+        if (ch.kind[i] !== 0 || ch.owner[i] !== 0) { any = true; break; }
+      }
+      if (!any) this.dropEmptyChunk(k);
     }
     this.lastCk = -1;
     this.lastCh = undefined;
-    this.pushDirty(ox, oy, ox + cols * this.cell, oy + rows * this.cell);
+    this.pushDirty(minDirtyX, minDirtyY, maxDirtyX, maxDirtyY);
   }
 
   // --- Authoring / runtime terrain edits -------------------------------------

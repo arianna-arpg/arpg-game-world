@@ -6860,6 +6860,7 @@ export class World {
     this.doodads = [];
     this.bridges = [];
     this.grounds = [];
+    this.navGroundRev++;
     this.structures = [];
     this.speakerRows.clear();
     this.chests = [];
@@ -6932,7 +6933,7 @@ export class World {
     this.tierViews = [];
     for (let t = 1; t <= MAX_TIER; t++) this.tierViews[t] = makeTierView(walk, t);
     this.tierNavs.clear();
-    this.tierSeats = null;
+    this.tierSeats.clear();
     this.collapse = null;
     this.flux = null;
     this.spans = null;
@@ -7023,6 +7024,10 @@ export class World {
 
   setZoneMemoryForSeamless(zoneId: string, memo: ZoneMemory): void {
     this.zoneMemory.set(zoneId, memo);
+  }
+
+  getZoneMemoryForSeamless(zoneId: string): ZoneMemory | undefined {
+    return this.zoneMemory.get(zoneId);
   }
 
   deleteZoneMemoryForSeamless(zoneId: string): void {
@@ -7499,8 +7504,17 @@ export class World {
     this.installCreepFront(field, { ox: seat.originPx.x, oy: seat.originPx.y, w: seat.w, h: seat.h, level: def.level, regionId: def.id });
   }
 
-  private readonly seamlessLiteMoteRegions = new Map<number, string>();
+  private readonly seamlessLiteRegionIds = new Map<string, number>();
   private readonly seamlessLitePocketRegions = new Map<LitePocket, string>();
+
+  private internSeamlessLiteRegion(zoneId: string): number {
+    let id = this.seamlessLiteRegionIds.get(zoneId);
+    if (id === undefined) {
+      id = this.seamlessLiteRegionIds.size + 1;
+      this.seamlessLiteRegionIds.set(zoneId, id);
+    }
+    return id;
+  }
 
   private clearUnownedSeamlessLite(): void {
     const pool = this.lite;
@@ -7508,7 +7522,7 @@ export class World {
       if (!pool.alive[i] || pool.owner[i]) continue;
       pool.free(i);
     }
-    this.seamlessLiteMoteRegions.clear();
+    this.seamlessLiteRegionIds.clear();
     this.seamlessLitePocketRegions.clear();
     this.litePockets = [];
     this.liteBurrows = [];
@@ -7525,6 +7539,7 @@ export class World {
     const spec = def.theme.lite;
     if (!spec?.swarms.length) return;
     const pool = this.lite;
+    const regTag = this.internSeamlessLiteRegion(zoneId);
     const prevZone = this.zone;
     this.zone = def;
     try {
@@ -7556,7 +7571,7 @@ export class World {
             const rowIdx = pool.spawn(kindIdx, open ? bx : heart.x, open ? by : heart.y, 0, 0,
               this.liteKinds[kindIdx].plies0, pk >= 0 ? pk : -1);
             if (rowIdx >= 0) {
-              this.seamlessLiteMoteRegions.set(rowIdx, zoneId);
+              pool.regionTag[rowIdx] = regTag;
               if (pk >= 0) {
                 this.litePockets[pk].poured = true;
                 this.litePockets[pk].live++;
@@ -7597,7 +7612,7 @@ export class World {
               const rowIdx = pool.spawn(kindIdx, open ? bx : heart.x, open ? by : heart.y, 0, 0,
                 this.liteKinds[kindIdx].plies0, pk >= 0 ? pk : -1);
               if (rowIdx >= 0) {
-                this.seamlessLiteMoteRegions.set(rowIdx, zoneId);
+                pool.regionTag[rowIdx] = regTag;
                 if (pk >= 0) {
                   this.litePockets[pk].poured = true;
                   this.litePockets[pk].live++;
@@ -7653,6 +7668,7 @@ export class World {
 
   unmountSeamlessRegionLite(zoneId: string): void {
     const pool = this.lite;
+    const regTag = this.seamlessLiteRegionIds.get(zoneId) ?? -1;
     const droppedPocketIdxs = new Set<number>();
     for (let pi = 0; pi < this.litePockets.length; pi++) {
       const pk = this.litePockets[pi];
@@ -7665,12 +7681,18 @@ export class World {
     }
     for (let i = 0; i < pool.used; i++) {
       if (!pool.alive[i] || pool.owner[i]) continue;
-      if (this.seamlessLiteMoteRegions.get(i) === zoneId || droppedPocketIdxs.has(pool.pocket[i])) {
+      if ((regTag > 0 && pool.regionTag[i] === regTag) || droppedPocketIdxs.has(pool.pocket[i])) {
         pool.free(i);
-        this.seamlessLiteMoteRegions.delete(i);
       }
     }
-    let removedBurrow = false;
+    if (this.liteColonySeen.size > 256) {
+      const liveIds = new Set<number>();
+      for (let i = 0; i < this.actors.length; i++) liveIds.add(this.actors[i].id);
+      for (const aid of this.liteColonySeen) {
+        if (!liveIds.has(aid)) this.liteColonySeen.delete(aid);
+      }
+    }
+    const removedBurrows: Doodad[] = [];
     for (const pi of droppedPocketIdxs) {
       const b = this.liteBurrows[pi];
       if (!b) continue;
@@ -7681,10 +7703,10 @@ export class World {
         if (idx >= 0) this.doodads.splice(idx, 1);
         const eIdx = this.evaporating.indexOf(b);
         if (eIdx >= 0) this.evaporating.splice(eIdx, 1);
-        removedBurrow = true;
+        removedBurrows.push(b);
       }
     }
-    if (removedBurrow) this.markDoodadsChanged();
+    if (removedBurrows.length > 0) this.markDoodadsChanged(removedBurrows);
   }
 
   setSpeakerRowForSeamless(actorId: number, row: unknown): void {
@@ -7698,6 +7720,7 @@ export class World {
   reattachSeamlessWells(): void {
     this.bridges = this.doodads.filter(d => doodadRuleOf(d.kind).spans);
     this.grounds = this.doodads.filter(d => GROUND_KINDS.includes(d.kind));
+    this.navGroundRev++;
     this.attachZoneWells();
   }
 
@@ -8309,6 +8332,7 @@ export class World {
       this.doodads = saved.doodads;
       this.bridges = saved.bridges;
       this.grounds = saved.grounds;
+      this.navGroundRev++;
       this.structures = saved.structures;
       this.actors = saved.actors;
       this.localSeat = saved.localSeat;
@@ -8964,6 +8988,7 @@ export class World {
     }
     this.bridges = layout.doodads.filter(d => doodadRuleOf(d.kind).spans);
     this.grounds = layout.doodads.filter(d => GROUND_KINDS.includes(d.kind));
+    this.navGroundRev++;
     this.installZoneWalk(layout.walk ?? null, def.tiers);
     this.airPockets = layout.airPockets ?? []; // underwater: circular bubbles for the renderer
     this.grantedPocketCache.clear();
@@ -19266,6 +19291,7 @@ export class World {
       const pool = { pos: vec(at.x + Math.cos(a) * 26, at.y + Math.sin(a) * 26), radius: rand(22, 32), kind: 'water' as const };
       this.doodads.push(pool);
       this.grounds.push(pool);
+      this.navGroundRev++;
     }
     this.caveEntrances.push({
       pos: this.clampPos(vec(at.x, at.y), 28),
@@ -21307,7 +21333,7 @@ export class World {
   /** Invoked by the utility skill's effect, after its ordinary cast completes. */
   private openTownPortal(seat: Seat, aim: Vec2): void {
     if (this.townPortalRefusal(seat)) return;
-    const origin = this.serializeWorldState().player;
+    const origin = this.serializePlayerSpot();
     if (!origin) return;
     delete origin.vitals; // travelling never rolls back healing, costs or damage
     const at = seat.actor.pos;
@@ -21501,6 +21527,7 @@ export class World {
   invalidateZonesSaveMemo(): void {
     this.zonesSaveMemo = null; this.zonesRowMemo = null;
     this.memorySaveMemo = null; this.memoryRowMemo = null;
+    this.seamless?.clearMemoDigests();
   }
 
   /** THE MEMORY SAVE MEMO — the zone-memory section under the zones lane's
@@ -21600,6 +21627,53 @@ export class World {
    *  bucket, so the section memo is exactly as sensitive as the row layer
    *  it sits over. Returns the pass's working set so serializeWorldState
    *  never re-walks membership. */
+  /** Fast O(1) derivation of the player's persisted spot + underground ladder
+   *  (shared by `serializeWorldState` and `openTownPortal`, avoiding a full 1.3 MB
+   *  world/zone-memory serialization when casting Town Portal mid-combat). */
+  private serializePlayerSpot(): WorldStateSave['player'] {
+    const hero = this.seatHero(this.localSeat);
+    const outermost = this.caveStack[0] ?? this.caveReturn;
+    const surfaceZoneId = this.zoneMap[this.zone.id]
+      ? (this.seamlessSurfaceActive ? (this.seamless!.regionIdAt(hero.pos.x, hero.pos.y) ?? this.zone.id) : this.zone.id)
+      : null;
+    const spotZone = surfaceZoneId
+      ?? (outermost && this.zoneMap[outermost.zoneId] ? outermost.zoneId : null);
+    const spotPos = surfaceZoneId
+      ? (this.seamlessSurfaceActive ? this.seamless!.toLocalOffset(surfaceZoneId, hero.pos) : hero.pos)
+      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.pos : null);
+    if (!spotZone || !spotPos) return undefined;
+    const spotEntryFrom = surfaceZoneId ? this.entryFrom : outermost?.entryFrom;
+    const ladderRungs = this.caveReturn ? [...this.caveStack, this.caveReturn] : [];
+    const laddered = !!this.caveMap[this.zone.id]
+      && ladderRungs.length > 0 && ladderRungs.length <= WORLDSTATE_CFG.caveRungCap
+      && ladderRungs.every(r => r.kind !== undefined && sidezoneOf(r.kind) !== undefined
+        && typeof r.seed === 'number' && Number.isFinite(r.seed));
+    const p = hero;
+    const vfrac = (cur: number, max: number): number => max > 0 ? clamp(cur / max, 0, 1) : 1;
+    return {
+      zoneId: spotZone, x: spotPos.x, y: spotPos.y,
+      ...(spotEntryFrom != null ? { entryFrom: spotEntryFrom } : {}),
+      ...(!laddered && p.tier ? { tier: p.tier } : {}),
+      vitals: {
+        life: vfrac(p.life, p.maxLife()),
+        mana: vfrac(p.mana, p.maxMana()),
+        es: vfrac(p.es, p.maxEs()),
+      },
+      ...(laddered ? {
+        cave: {
+          zoneId: this.zone.id, x: p.pos.x, y: p.pos.y,
+          rungs: ladderRungs.map(r => ({
+            zoneId: r.zoneId, x: r.pos.x, y: r.pos.y,
+            ...(r.entryFrom !== null ? { entryFrom: r.entryFrom } : {}),
+            kind: r.kind!, seed: r.seed!,
+            ...(r.underSpan ? { underSpan: r.underSpan } : {}),
+            ...(r.tier ? { tier: r.tier } : {}),
+          })),
+        },
+      } : {}),
+    };
+  }
+
   private zonesSaveFold(claimed: ReadonlySet<string>): {
     key: string; ageBucket: number;
     keptZones: ZoneDef[]; keptIds: Set<string>; rowKeys: string[];
@@ -21717,7 +21791,7 @@ export class World {
     // map REPLACES the old one, so rows whose memories lapsed or lost
     // their ground drop with membership.
     if (this.seamlessSurfaceActive && this.seamless) {
-      this.seamless.snapshotMountedRegionsToMemory(false);
+      this.seamless.snapshotMountedRegionsToMemory(false, true);
     }
     const memory: SavedZoneMemory[] = [];
     const memParts: string[] = [];
@@ -21725,7 +21799,7 @@ export class World {
       ? this.memoryRowMemo.rows : undefined;
     const memRows = new Map<string, { src: ZoneMemory; saved: SavedZoneMemory; json: string }>();
     for (const [zid, m] of this.zoneMemory) {
-      if (!this.seamlessSurfaceActive && zid === this.zone.id) continue; // superseded by the live capture below in discrete mode
+      if (zid === this.zone.id) continue; // superseded by the live capture below
       if (!kept.has(zid) && !zid.startsWith('cave_')) continue;
       if (this.time - m.savedAt >= ZONE_MEMORY_CFG.ttl) continue;
       let row = prevMemRows?.get(zid);
@@ -21738,7 +21812,9 @@ export class World {
       memory.push(row.saved);
       memParts.push(row.json);
     }
-    const live = this.seamlessSurfaceActive ? null : this.zoneMemorySnapshot();
+    const live = this.seamlessSurfaceActive
+      ? (this.seamless?.snapshotActiveRegionLive() ?? null)
+      : this.zoneMemorySnapshot();
     if (live) {
       const saved = memoRowOf(this.zone.id, live);
       memory.push(saved);
@@ -21749,37 +21825,7 @@ export class World {
     // for plain JSON data — the zones lane's proven law; RIG H pins the
     // spliced bytes against a memo-less stringify through every event class.
     this.memorySaveMemo = { arr: memory, json: '[' + memParts.join(',') + ']' };
-    // The player's SPOT: the on-graph zone underfoot, or — underground — the
-    // ladder's surface anchor at the mouth we'd climb out to. Off-graph
-    // pockets with no return (a realm, mid-voyage) resolve to no spot at all:
-    // the resume degrades to the town wake, never a dangling id.
-    const hero = this.seatHero(this.localSeat);
-    const outermost = this.caveStack[0] ?? this.caveReturn;
-    const surfaceZoneId = this.zoneMap[this.zone.id]
-      ? (this.seamlessSurfaceActive ? (this.seamless!.regionIdAt(hero.pos.x, hero.pos.y) ?? this.zone.id) : this.zone.id)
-      : null;
-    const spotZone = surfaceZoneId
-      ?? (outermost && this.zoneMap[outermost.zoneId] ? outermost.zoneId : null);
-    const spotPos = surfaceZoneId
-      ? (this.seamlessSurfaceActive ? this.seamless!.toLocalOffset(surfaceZoneId, hero.pos) : hero.pos)
-      : (outermost && this.zoneMap[outermost.zoneId] ? outermost.pos : null);
-    const spotEntryFrom = surfaceZoneId ? this.entryFrom : outermost?.entryFrom;
-    // THE UNDERGROUND LADDER (resume policy 'exact'): when the save catches
-    // us inside a caveMap pocket whose WHOLE descent is re-mintable — every
-    // rung a registered sidezone mouth carrying its mint seed (pitfalls, the
-    // Descent, realm arenas and the Wraithsail's decks are not, and never
-    // persist) — the ladder rides beside the surface anchor. The anchor
-    // STAYS the written zoneId/x/y, so an old reader, the 'town' policy, or
-    // any wake that can't stand the ladder up degrades to today's mouth
-    // wake; with the ladder absent the player block is byte-identical to
-    // what it always was.
-    const ladderRungs = this.caveReturn ? [...this.caveStack, this.caveReturn] : [];
-    const laddered = spotZone !== null && !!this.caveMap[this.zone.id]
-      && ladderRungs.length > 0 && ladderRungs.length <= WORLDSTATE_CFG.caveRungCap
-      && ladderRungs.every(r => r.kind !== undefined && sidezoneOf(r.kind) !== undefined
-        && typeof r.seed === 'number' && Number.isFinite(r.seed));
-    const p = hero;
-    const vfrac = (cur: number, max: number): number => max > 0 ? clamp(cur / max, 0, 1) : 1;
+    const playerSpot = this.serializePlayerSpot();
     return {
       schemaVersion: WORLD_SCHEMA_VERSION,
       odyssey: this.odyssey.snapshot(),
@@ -21797,31 +21843,7 @@ export class World {
         completed: [...this.completedQuests],
       },
       questImbues: structuredClone(this.questImbues),
-      ...(spotZone && spotPos ? {
-        player: {
-          zoneId: spotZone, x: spotPos.x, y: spotPos.y,
-          ...(spotEntryFrom != null ? { entryFrom: spotEntryFrom } : {}),
-          ...(!laddered && p.tier ? { tier: p.tier } : {}),
-          vitals: {
-            life: vfrac(p.life, p.maxLife()),
-            mana: vfrac(p.mana, p.maxMana()),
-            es: vfrac(p.es, p.maxEs()),
-          },
-          ...(laddered ? {
-            cave: {
-              zoneId: this.zone.id, x: p.pos.x, y: p.pos.y,
-              rungs: ladderRungs.map(r => ({
-                zoneId: r.zoneId, x: r.pos.x, y: r.pos.y,
-                ...(r.entryFrom !== null ? { entryFrom: r.entryFrom } : {}),
-                kind: r.kind!, seed: r.seed!,
-                ...(r.underSpan ? { underSpan: r.underSpan } : {}),
-                // + the mouth's story (the arrivalStory law — absent = ground)
-                ...(r.tier ? { tier: r.tier } : {}),
-              })),
-            },
-          } : {}),
-        },
-      } : {}),
+      ...(playerSpot ? { player: playerSpot } : {}),
       overlays,
       // THE MUSTER-ROLL LAW: locked officer sheets ride the save verbatim —
       // EMPTY sheets included (sold out must stay sold out). A sheet whose
@@ -30979,6 +31001,7 @@ export class World {
       this.doodads.push(nd);
     }
     this.grounds = this.doodads.filter(d => GROUND_KINDS.includes(d.kind));
+    this.navGroundRev++;
     this.markDoodadsChanged();
     // THE CAMP WATCH (the sentry fabric): dormant besiegers planted at the
     // camp while besieged — texture that wakes (a wound rouses the camp;
@@ -38768,7 +38791,7 @@ export class World {
     if (!bk) return;
     const d: Doodad = { pos: vec(x, y), radius: 13, kind: bk as Doodad['kind'] };
     this.doodads.push(d);
-    this.markDoodadsChanged();
+    this.markDoodadsChanged(d);
     this.liteBurrows[pk] = d;
   }
 
@@ -38825,8 +38848,11 @@ export class World {
     const d = 4 + ((h >>> 16) / 0xffff) * p.scatter;
     const bx = p.x + Math.cos(ang) * d, by = p.y + Math.sin(ang) * d;
     const open = this.liteOpenAt(bx, by);
-    if (this.lite.spawn(p.kindIdx, open ? bx : p.x, open ? by : p.y, 0, 0,
-      this.liteKinds[p.kindIdx].plies0, pk) >= 0) {
+    const rowIdx = this.lite.spawn(p.kindIdx, open ? bx : p.x, open ? by : p.y, 0, 0,
+      this.liteKinds[p.kindIdx].plies0, pk);
+    if (rowIdx >= 0) {
+      const pReg = this.seamlessLitePocketRegions.get(p);
+      if (pReg) this.lite.regionTag[rowIdx] = this.internSeamlessLiteRegion(pReg);
       p.poured = true;
       p.live++;
     }
@@ -38840,7 +38866,7 @@ export class World {
     if (burrow && !burrow.gone && !burrow.evap) {
       burrow.evap = { t: 0.4, rate: 22 };
       this.evaporating.push(burrow);
-      this.markDoodadsChanged();
+      this.markDoodadsChanged(burrow);
     }
     this.liteBurrows[pk] = undefined;
   }
@@ -50894,6 +50920,12 @@ export class World {
    * the chunk baker paints it, the wayfaring fields price it); the old
    * literal six-kind union was the registry's stale shadow.
    */
+  private navGroundRev = 0;
+
+  private isNavPricedGround(kind: string): boolean {
+    return kind === 'water' || regionPathCost(kind) !== 1;
+  }
+
   addTempGround(pos: Vec2, kind: string, radius: number, duration: number,
     opts?: { tier?: number; shallow?: boolean; evaporate?: { rate?: number } }): void {
     const doodad: Doodad = {
@@ -50902,6 +50934,7 @@ export class World {
     };
     this.doodads.push(doodad);
     this.grounds.push(doodad);
+    if (this.isNavPricedGround(kind)) this.navGroundRev++;
     this.tempGrounds.push({
       doodad, remaining: duration,
       ...(opts?.evaporate
@@ -50926,7 +50959,10 @@ export class World {
       const di = this.doodads.indexOf(t.doodad);
       if (di !== -1) this.doodads.splice(di, 1);
       const gi = this.grounds.indexOf(t.doodad);
-      if (gi !== -1) this.grounds.splice(gi, 1);
+      if (gi !== -1) {
+        this.grounds.splice(gi, 1);
+        if (this.isNavPricedGround(t.doodad.kind)) this.navGroundRev++;
+      }
     }
   }
 
@@ -50966,6 +51002,9 @@ export class World {
         if (gi !== -1) this.grounds.splice(gi, 1);
       } else {
         ev.t += step / ev.rate;
+      }
+      if (GROUND_KINDS.includes(d.kind) && this.isNavPricedGround(d.kind)) {
+        this.navGroundRev++;
       }
       // Attributed: only this pool's OWN families re-derive (its bed bake,
       // its glow cluster) — a drying field no longer rebuilds the nav grid
@@ -69578,9 +69617,12 @@ export class World {
           laidAt: this.time, // the regrowth cycle's age read (updateCharRegrowth)
         };
         this.doodads.push(d);
-        if (GROUND_KINDS.includes(d.kind)) this.grounds.push(d);
+        if (GROUND_KINDS.includes(d.kind)) {
+          this.grounds.push(d);
+          if (this.isNavPricedGround(d.kind)) this.navGroundRev++;
+        }
         if (fade) this.evaporating.push(d);
-        this.markDoodadsChanged();
+        this.markDoodadsChanged(d);
       },
       drag: (a, dx, dy) => {
         // The undertow rides the wind fabric's exact spares: planted
@@ -78844,7 +78886,7 @@ export class World {
   /** THE LINK SEATS — one aim point per contiguous link-cell cluster (a
    *  ramp, a culvert well): the stair election's ballot. Same identity +
    *  version keys as the story fields; tier-less zones answer [] free. */
-  private tierSeats: { arr: Vec2[]; walk: CellWalkField; v: number; zoneId: string } | null = null;
+  private tierSeats = new Map<string, { arr: Vec2[]; walk: CellWalkField; v: number }>();
   private static readonly NO_SEATS: readonly Vec2[] = [];
 
   // --- TRAVEL PREFERENCE (the wayfaring fabric) -----------------------------
@@ -79020,8 +79062,9 @@ export class World {
     const def = this.seamlessSurfaceActive ? (this.zoneMap[zid] ?? this.zone) : this.zone;
     if (!def.tiers || !isCellWalkField(this.walk)) return World.NO_SEATS;
     const base = this.walk;
-    if (this.tierSeats && this.tierSeats.walk === base && this.tierSeats.v === base.version && this.tierSeats.zoneId === zid) {
-      return this.tierSeats.arr;
+    const cachedSeats = this.tierSeats.get(zid);
+    if (cachedSeats && cachedSeats.walk === base && cachedSeats.v === base.version) {
+      return cachedSeats.arr;
     }
     const seat = this.seamlessSurfaceActive ? this.seamless!.seatOf(zid) : undefined;
     const sb = seat
@@ -79069,7 +79112,16 @@ export class World {
         arr.push(vec(ox + (best % cols) * cs + cs / 2, oy + ((best / cols) | 0) * cs + cs / 2));
       }
     }
-    this.tierSeats = { arr, walk: base, v: base.version, zoneId: zid };
+    if (this.tierSeats.size >= 16) {
+      for (const [k, ent] of this.tierSeats) {
+        if (ent.walk !== base) this.tierSeats.delete(k);
+      }
+      if (this.tierSeats.size >= 16) {
+        const oldest = this.tierSeats.keys().next().value;
+        if (oldest !== undefined) this.tierSeats.delete(oldest);
+      }
+    }
+    this.tierSeats.set(zid, { arr, walk: base, v: base.version });
     return arr;
   }
 
@@ -79227,7 +79279,7 @@ export class World {
    *  + `doodadNavigation` across all mounted regions so AI flow fields route cleanly
    *  around chasms/solids and across wooden bridges without touching collision/render cells! */
   private syncTiledNav(wf: TiledWalkField): void {
-    wf.syncDoodadNav(this.doodadFamilyRev('nav-block'), this.grounds.length, (field) => {
+    wf.syncDoodadNav(this.doodadFamilyRev('nav-block'), this.navGroundRev, (field) => {
       const cell = field.cell;
       const pad = NAV_CFG.pad;
       if (this.grounds.length > 0) {
@@ -80143,6 +80195,7 @@ export class World {
   rebuildClientTerrain(): void {
     this.bridges = this.doodads.filter(d => doodadRuleOf(d.kind).spans);
     this.grounds = this.doodads.filter(d => GROUND_KINDS.includes(d.kind));
+    this.navGroundRev++;
   }
 
   /** Bind prediction and navigation to the same grid and stories as rendering.
@@ -80155,7 +80208,7 @@ export class World {
       for (let t = 1; t <= levels; t++) this.tierViews[t] = makeTierView(walk, t);
     }
     this.tierCrossings.length = 0;
-    this.tierNavs.clear(); this.tierSeats = null;
+    this.tierNavs.clear(); this.tierSeats.clear();
   }
 
   /** The HUD's one-line description of what this zone wants from you. */

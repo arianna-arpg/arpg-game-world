@@ -222,7 +222,9 @@ export function openPassiveFilm(panel: HTMLElement, signal: AbortSignal): Animat
   mount.observe(panel,{ childList:true });
   if (svg) mount.observe(svg,{ childList:true });
   signal.addEventListener('abort', () => {
-    cancelAnimationFrame(frame); size.disconnect(); mount.disconnect(); veil.remove();
+    cancelAnimationFrame(frame); size.disconnect(); mount.disconnect();
+    veil.width = 0; veil.height = 0;
+    veil.remove();
   }, { once:true });
   return film;
 }

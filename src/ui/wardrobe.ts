@@ -113,7 +113,7 @@ function installStyles(): void {
 }
 
 /** Reuses the pause/Vault surface, including its existing Esc, controller and timeflow policy. */
-export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
+export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): () => void {
   installStyles();
   const { account } = opts;
   if (settleCosmetics(account).length) opts.save();
@@ -124,6 +124,7 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
   let activePreview: CosmeticLoadout = account.cosmetics.loadout;
   let shellEl: HTMLElement | null = null;
   let lastCardIdsSig = '';
+  let disposed = false;
   const motionQuery = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const tileCanvasCache = new Map<string, HTMLCanvasElement>();
   const save = (): void => { opts.save(); };
@@ -514,5 +515,14 @@ export function renderWardrobe(root: HTMLElement, opts: WardrobeOptions): void {
 
     syncView(true);
   };
+  const dispose = (): void => {
+    if (disposed) return;
+    disposed = true;
+    stopAnimation(true);
+    for (const c of tileCanvasCache.values()) { c.width = 0; c.height = 0; }
+    tileCanvasCache.clear();
+    for (const c of root.querySelectorAll('canvas')) { c.width = 0; c.height = 0; }
+  };
   draw();
+  return dispose;
 }

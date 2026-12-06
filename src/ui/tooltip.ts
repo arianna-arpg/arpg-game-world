@@ -116,13 +116,13 @@ function stopTipAutoScroll(tip: HTMLElement | null, resetTop = true): void {
   if (resetTop && tip) tip.scrollTop = 0;
 }
 
-function syncTipAutoScroll(tip: HTMLElement): void {
+function syncTipAutoScroll(tip: HTMLElement, precomputedDist?: number): void {
   if (document.hidden || heldCard || tip.contains(document.activeElement) || tip.matches('.hidden,.tt-beside-picker,[data-inspect-drag]') ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     stopTipAutoScroll(tip, false);
     return;
   }
-  const dist = tip.scrollHeight - tip.clientHeight;
+  const dist = precomputedDist !== undefined ? precomputedDist : tip.scrollHeight - tip.clientHeight;
   if (dist < 2) { stopTipAutoScroll(tip); return; }
   if (scrollingTip === tip && tipAutoScrollDist === dist) return;
   reading.activity();
@@ -501,14 +501,23 @@ export function bindTooltips(
     }
   };
 
+  let autoScrollPending = false;
+  const finishPlaceAutoScroll = (dist?: number): void => {
+    if (!autoScrollPending) return;
+    autoScrollPending = false;
+    syncTipAutoScroll(tip, dist);
+  };
+
   const place = (e: { clientX: number; clientY: number }): void => {
     lastPt = { clientX: e.clientX, clientY: e.clientY };
     if (activeTooltipOwner !== owner) return;
     if (movedCard && tip.classList.contains('tt-interactive')) {
       placedAnchor = null;
       placedInteractive = false;
+      let dist: number | undefined;
       if (!cachedTipW || !cachedTipH) {
         const r = tip.getBoundingClientRect();
+        if (autoScrollPending) dist = tip.scrollHeight - tip.clientHeight;
         recordTipDims(r.width, r.height);
       }
       const edge = TIP_CFG.edge;
@@ -516,6 +525,7 @@ export function bindTooltips(
       const top = Math.round(Math.max(edge, Math.min(movedCard.y, innerHeight - edge - cachedTipH)));
       if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = left + 'px'; }
       if (top !== lastTipTop) { lastTipTop = top; tip.style.top = top + 'px'; }
+      finishPlaceAutoScroll(dist);
       return;
     }
     if (opts?.placement === 'besidePicker' && cur) {
@@ -528,15 +538,18 @@ export function bindTooltips(
         cachedTipW = dims.width;
         cachedTipH = dims.height;
       }
+      finishPlaceAutoScroll(0);
       return;
     }
     if (cur && tip.classList.contains('tt-interactive')) {
-      if (placedAnchor === cur && placedInteractive) return;
+      if (placedAnchor === cur && placedInteractive) { finishPlaceAutoScroll(); return; }
       placedAnchor = cur;
       placedInteractive = true;
       const row = cur.getBoundingClientRect();
+      let dist: number | undefined;
       if (!cachedTipW || !cachedTipH) {
         const r = tip.getBoundingClientRect();
+        if (autoScrollPending) dist = tip.scrollHeight - tip.clientHeight;
         recordTipDims(r.width, r.height);
       }
       const edge = TIP_CFG.edge;
@@ -561,13 +574,16 @@ export function bindTooltips(
       }
       if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = left + 'px'; }
       if (top !== lastTipTop) { lastTipTop = top; tip.style.top = top + 'px'; }
+      finishPlaceAutoScroll(dist);
       return;
     }
     placedAnchor = null;
     placedInteractive = false;
     const pad = TIP_CFG.pad, vw = window.innerWidth, vh = window.innerHeight;
+    let dist: number | undefined;
     if (!cachedTipW || !cachedTipH) {
       const r = tip.getBoundingClientRect();
+      if (autoScrollPending) dist = tip.scrollHeight - tip.clientHeight;
       recordTipDims(r.width, r.height);
     }
     let x = e.clientX + pad, y = e.clientY + pad;
@@ -576,6 +592,7 @@ export function bindTooltips(
     const left = Math.max(4, x), top = Math.max(4, y);
     if (left !== lastTipLeft) { lastTipLeft = left; tip.style.left = `${left}px`; }
     if (top !== lastTipTop) { lastTipTop = top; tip.style.top = `${top}px`; }
+    finishPlaceAutoScroll(dist);
   };
 
   const render = (el: HTMLElement, c: TooltipContent): void => {
@@ -616,7 +633,7 @@ export function bindTooltips(
     if (besidePicker) tip.style.setProperty('--tt-space', `${window.innerHeight - 2 * TIP_CFG.edge}px`);
     else tip.style.removeProperty('--tt-space');
     tip.classList.remove('hidden');
-    syncTipAutoScroll(tip);
+    autoScrollPending = true;
     activeTooltipOwner = owner;
     invalidateTipCache = () => {
       cachedTipW = 0; cachedTipH = 0;
@@ -708,6 +725,10 @@ export function bindTooltips(
     if (activeTooltipOwner === owner) {
       stopTipAutoScroll(tip);
       tip.classList.add('hidden');
+      if (tip.querySelector('.skill-showcase')) {
+        tip.replaceChildren();
+        lastTipHtml = '';
+      }
       activeTooltipOwner = null;
       updateActiveMode = undefined;
       placeMovedCard = undefined;

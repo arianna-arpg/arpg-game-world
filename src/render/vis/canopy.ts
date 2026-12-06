@@ -51,7 +51,7 @@ interface WarmThemeCrowns {
   exact: Map<string, HTMLCanvasElement>;
   sample: Map<string, { spr: HTMLCanvasElement; rq: number }>;
 }
-const warmCrowns = new WeakMap<ZoneTheme, WarmThemeCrowns>();
+const warmCrowns = new Map<ZoneTheme, WarmThemeCrowns>();
 const paramIds = new WeakMap<object, number>();
 let nextParamId = 1;
 function paramToken(params: Record<string, unknown>): number {
@@ -62,8 +62,25 @@ function paramToken(params: Record<string, unknown>): number {
 }
 function warmTable(theme: ZoneTheme): WarmThemeCrowns {
   let t = warmCrowns.get(theme);
-  if (!t) { t = { exact: new Map(), sample: new Map() }; warmCrowns.set(theme, t); }
+  if (t) {
+    if (warmCrowns.size > 4) { warmCrowns.delete(theme); warmCrowns.set(theme, t); }
+    return t;
+  }
+  t = { exact: new Map(), sample: new Map() };
+  if (warmCrowns.size >= 6) warmCrowns.delete(warmCrowns.keys().next().value!);
+  warmCrowns.set(theme, t);
   return t;
+}
+export function trimWarmCrowns(keepThemes: number): void {
+  while (warmCrowns.size > Math.max(0, keepThemes)) {
+    const oldest = warmCrowns.keys().next().value;
+    if (oldest === undefined) break;
+    warmCrowns.delete(oldest);
+  }
+  for (const wt of warmCrowns.values()) {
+    for (const [k, c] of wt.exact) if (c.width === 0) wt.exact.delete(k);
+    for (const [k, s] of wt.sample) if (s.spr.width === 0) wt.sample.delete(k);
+  }
 }
 function drawCrownCanvas(ctx: CanvasRenderingContext2D, spr: HTMLCanvasElement,
   o: Doodad, scale: number, alpha: number): void {
@@ -281,8 +298,50 @@ export class CanopySlices {
   }
 
   private recycle(c: HTMLCanvasElement): void {
-    if (this.pool.length < 32) this.pool.push(c);
+    if (this.pool.length < 12) this.pool.push(c);
     else releaseCanvas(c);
+  }
+
+  count(): number {
+    return this.lru.size;
+  }
+
+  bytes(): number {
+    const C = VIS_CFG.canopy.compositeChunk;
+    return (this.lru.size + this.pool.length) * C * C * 4;
+  }
+
+  pruneStale(): void {
+    for (const [tok, { g, ck }] of this.lru) {
+      if (this.frameNo - g.frame > 180) {
+        const c = g.slices.get(ck);
+        if (c) { g.slices.delete(ck); this.recycle(c); }
+        this.lru.delete(tok);
+      }
+    }
+    while (this.pool.length > 8) releaseCanvas(this.pool.pop()!);
+    trimWarmCrowns(4);
+  }
+
+  clear(releasePool = false): void {
+    for (const { g, ck } of this.lru.values()) {
+      const c = g.slices.get(ck);
+      if (c) {
+        g.slices.delete(ck);
+        if (releasePool) releaseCanvas(c);
+        else this.recycle(c);
+      }
+    }
+    this.lru.clear();
+    this.active.length = 0;
+    this.standInDrawn.clear();
+    if (releasePool) {
+      while (this.pool.length) releaseCanvas(this.pool.pop()!);
+      this.zoneRef = null;
+      trimWarmCrowns(0);
+    } else {
+      trimWarmCrowns(2);
+    }
   }
 
   /** Offer a static veil crown to the composite. Returns its drawn alpha

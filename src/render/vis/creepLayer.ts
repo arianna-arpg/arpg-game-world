@@ -24,7 +24,15 @@ import { heartbeat } from './painters';
 import { registerVisCache } from './caches';
 import { releaseCanvas } from './sprites';
 
-const BAKES = new Map<string, HTMLCanvasElement>();
+const BAKES = new Map<string, { canvas: HTMLCanvasElement; usedAt: number }>();
+let totalBakeBytes = 0;
+let creepFrame = 0;
+
+function releaseAllCreepBakes(): void {
+  for (const e of BAKES.values()) releaseCanvas(e.canvas);
+  BAKES.clear();
+  totalBakeBytes = 0;
+}
 
 /** Evict the oldest skin, RELEASING its store (membranes are the big bakes
  *  — a grown source's skin runs to whole-megabyte canvases; left to the GC
@@ -33,19 +41,28 @@ function evictOldestBake(): void {
   const oldest = BAKES.keys().next().value;
   if (oldest === undefined) return;
   const victim = BAKES.get(oldest);
-  if (victim) releaseCanvas(victim);
+  if (victim) {
+    totalBakeBytes = Math.max(0, totalBakeBytes - victim.canvas.width * victim.canvas.height * 4);
+    releaseCanvas(victim.canvas);
+  }
   BAKES.delete(oldest);
 }
 
 registerVisCache({
   id: 'creepSkins',
   count: () => BAKES.size,
-  bytes: () => { let b = 0; for (const c of BAKES.values()) b += c.width * c.height * 4; return b; },
-  // Skins key on source personalities — zone-local by construction, so a
-  // swap clears wholesale (a re-entered zone re-bakes the same skins
-  // deterministically from the same seeds).
-  onZoneSwap: () => { if (VIS_CFG.memory.creepClearOnSwap) { for (const c of BAKES.values()) releaseCanvas(c); BAKES.clear(); } },
-  onRunSwap: () => { for (const c of BAKES.values()) releaseCanvas(c); BAKES.clear(); },
+  bytes: () => totalBakeBytes,
+  onRegionSwap: () => {
+    for (const [k, e] of BAKES) {
+      if (creepFrame - e.usedAt > 180) {
+        totalBakeBytes = Math.max(0, totalBakeBytes - e.canvas.width * e.canvas.height * 4);
+        releaseCanvas(e.canvas);
+        BAKES.delete(k);
+      }
+    }
+  },
+  onZoneSwap: () => { if (VIS_CFG.memory.creepClearOnSwap) releaseAllCreepBakes(); },
+  onRunSwap: () => releaseAllCreepBakes(),
 });
 
 /** Tiny deterministic stream for bake-time rolls (never Math.random —
@@ -210,10 +227,30 @@ function frontSkinSprite(
 
 /** Bake one source's full-grown skin. Keyed on the personality, not the
  *  live front — growth just scales the blit. */
+function storeCreepBake(key: string, spr: HTMLCanvasElement): HTMLCanvasElement {
+  const cfg = VIS_CFG.creep;
+  const bytes = spr.width * spr.height * 4;
+  BAKES.set(key, { canvas: spr, usedAt: creepFrame });
+  totalBakeBytes += bytes;
+  while (BAKES.size > cfg.maxBakes || totalBakeBytes > cfg.maxBytes) {
+    if (BAKES.size <= 1) break;
+    evictOldestBake();
+  }
+  return spr;
+}
+
 function membraneSprite(src: CreepSource): HTMLCanvasElement {
   const key = `${src.def.id}:${src.seed}:${Math.round(src.maxReach)}`;
-  let spr = BAKES.get(key);
-  if (spr) return spr;
+  const hit = BAKES.get(key);
+  if (hit) {
+    hit.usedAt = creepFrame;
+    if (BAKES.size > ((VIS_CFG.creep.maxBakes * 3) >> 2)) {
+      BAKES.delete(key);
+      BAKES.set(key, hit);
+    }
+    return hit.canvas;
+  }
+  let spr: HTMLCanvasElement;
   const cfg = VIS_CFG.creep;
   const d = CREEP_CFG.def;
   const color = src.def.color ?? d.color;
@@ -240,9 +277,7 @@ function membraneSprite(src: CreepSource): HTMLCanvasElement {
   // is untouched, so every legacy row bakes byte-identically.
   if (src.def.skin === 'water' || src.def.skin === 'blaze') {
     frontSkinSprite(c, src, cx, cy, { color, rim, glow, alpha });
-    if (BAKES.size >= cfg.maxBakes) evictOldestBake();
-    BAKES.set(key, spr);
-    return spr;
+    return storeCreepBake(key, spr);
   }
 
   // The skin: full-strength body out to bodyFrac (the cover profile's
@@ -337,9 +372,7 @@ function membraneSprite(src: CreepSource): HTMLCanvasElement {
   c.lineWidth = 2.2;
   c.stroke();
 
-  if (BAKES.size >= cfg.maxBakes) evictOldestBake();
-  BAKES.set(key, spr);
-  return spr;
+  return storeCreepBake(key, spr);
 }
 
 /** Draw the living membrane. Runs inside the world transform, between the
@@ -353,6 +386,7 @@ export function drawCreepLayer(
   vw: number,
   vh: number,
 ): void {
+  creepFrame++;
   const cfg = VIS_CFG.creep;
   const d = CREEP_CFG.def;
   const pad = cfg.cullPad;

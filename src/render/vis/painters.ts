@@ -26,6 +26,8 @@ import { paintStatue } from './statue';
 import { paintNeedleCrown, type NeedleCrownSpec } from './needleCrown';
 import { paintBroadleafCrown, type BroadleafCrownSpec } from './broadleafCrown';
 import { doodadRuleOf, PALISADE_FACE, type Doodad } from '../../engine/levelgen';
+import { registerDoodadFamily } from '../../engine/doodadFamilies';
+import { isDoodadGround } from '../../world/regions';
 import { rockFormBodies, rockSeedOf } from '../../engine/rockForms';
 import type { World } from '../../engine/world';
 import type { ZoneTheme } from '../../data/zones';
@@ -502,15 +504,20 @@ function tuftSprite(base: string, lit: string, flower: string | null,
  *  group (culling can hide a neighbour and fake a coastline) and cached. */
 interface PadSpot { x: number; y: number; r: number; dark: boolean; notch: number }
 const padCache = new WeakMap<Doodad, PadSpot[]>();
-const fullGroupCache = new WeakMap<readonly Doodad[], Map<string, Doodad[]>>();
+const fullGroupCache = new WeakMap<readonly Doodad[], { rev: number; len: number; byKind: Map<string, Doodad[]> }>();
 
 function fullKindGroup(world: World, kind: string): Doodad[] {
+  const rev = world.doodadRev ?? 0;
+  const len = world.doodads.length;
   let m = fullGroupCache.get(world.doodads);
-  if (!m) { m = new Map(); fullGroupCache.set(world.doodads, m); }
-  let list = m.get(kind);
+  if (!m || m.rev !== rev || m.len !== len) {
+    m = { rev, len, byKind: new Map() };
+    fullGroupCache.set(world.doodads, m);
+  }
+  let list = m.byKind.get(kind);
   if (!list) {
-    list = world.doodads.filter(d => d.kind === kind);
-    m.set(kind, list);
+    list = world.doodads.filter(d => !d.gone && d.kind === kind);
+    m.byKind.set(kind, list);
   }
   return list;
 }
@@ -1441,11 +1448,29 @@ interface RockBakeEntry {
   mainR: number;
 }
 
-const MAX_ROCK_BAKES = 1400;
+const MAX_ROCK_BAKES = 450;
 const rockBakeMap = new WeakMap<Doodad, RockBakeEntry>();
 const rockBakeQueue: Doodad[] = [];
 
+function sweepGoneRockBakes(): void {
+  let write = 0;
+  for (let i = 0; i < rockBakeQueue.length; i++) {
+    const d = rockBakeQueue[i];
+    if (d.gone) {
+      const old = rockBakeMap.get(d);
+      if (old) {
+        releaseCanvas(old.canvas);
+        rockBakeMap.delete(d);
+      }
+    } else {
+      rockBakeQueue[write++] = d;
+    }
+  }
+  rockBakeQueue.length = write;
+}
+
 function trimRockBakes(keep: number): void {
+  sweepGoneRockBakes();
   const cap = Math.max(0, keep);
   while (rockBakeQueue.length > cap) {
     const d = rockBakeQueue.shift()!;
@@ -1468,7 +1493,8 @@ registerVisCache({
     }
     return b;
   },
-  onZoneSwap: () => trimRockBakes(350),
+  onRegionSwap: () => sweepGoneRockBakes(),
+  onZoneSwap: () => trimRockBakes(200),
   onRunSwap: () => trimRockBakes(0),
 });
 
@@ -1720,7 +1746,7 @@ const boulder: GroupPainter = (env, group, def) => {
   const snowStep = p.snowCap && rawSnow > 0.04 ? Math.round(Math.min(1, rawSnow) * 16) : 0;
   const qSnow = snowStep / 16;
   const canBake = typeof document !== 'undefined' && VIS_CFG.ground.bakeDoodads;
-  const os = Math.max(2, BAKE_SCALE.value);
+  const os = Math.max(1.25, BAKE_SCALE.value);
 
   for (const o of group) {
     const seed = rockSeedOf(o.pos.x, o.pos.y);
@@ -3168,7 +3194,8 @@ const groundFissure: GroupPainter = ({ctx,theme,time},group,def) => {
  *  breathing far below. Merged-blob silhouettes throughout, so a chasm CHAIN
  *  reads as one wound and never as stamped circles. */
 const CHASM_SLICE_PX = 512;
-const CHASM_SLICE_CAP = 192;
+const CHASM_SLICE_CAP = 72;
+const CHASM_POOL_CAP = 8;
 interface MassSliceEntry {
   canvas: HTMLCanvasElement;
   rev: number;
@@ -3180,7 +3207,7 @@ let chasmSliceZoneRef: unknown = null;
 
 function clearChasmSlices(releaseAll = false): void {
   for (const e of chasmSlices.values()) {
-    if (!releaseAll && chasmSlicePool.length < 24) chasmSlicePool.push(e.canvas);
+    if (!releaseAll && chasmSlicePool.length < CHASM_POOL_CAP) chasmSlicePool.push(e.canvas);
     else releaseCanvas(e.canvas);
   }
   chasmSlices.clear();
@@ -3189,17 +3216,33 @@ function clearChasmSlices(releaseAll = false): void {
   }
 }
 
+function trimChasmSlicesOnRegionSwap(): void {
+  while (chasmSlices.size > 48) {
+    const oldestKey = chasmSlices.keys().next().value;
+    if (oldestKey === undefined) break;
+    const old = chasmSlices.get(oldestKey)!;
+    chasmSlices.delete(oldestKey);
+    if (chasmSlicePool.length < 4) chasmSlicePool.push(old.canvas);
+    else releaseCanvas(old.canvas);
+  }
+  while (chasmSlicePool.length > 4) releaseCanvas(chasmSlicePool.pop()!);
+}
+
 registerVisCache({
   id: 'chasmSlices',
   count: () => chasmSlices.size,
   bytes: () => {
     let b = 0;
     for (const e of chasmSlices.values()) b += e.canvas.width * e.canvas.height * 4;
+    for (const p of chasmSlicePool) b += p.width * p.height * 4;
     return b;
   },
+  onRegionSwap: () => trimChasmSlicesOnRegionSwap(),
   onZoneSwap: () => clearChasmSlices(false),
   onRunSwap: () => clearChasmSlices(true),
 });
+
+registerDoodadFamily('static-slice', (k) => !isDoodadGround(k));
 
 function drawStaticMassSlices(
   env: PaintEnv,
@@ -3234,7 +3277,7 @@ function drawStaticMassSlices(
   const cy0 = Math.floor(vy0 / CHASM_SLICE_PX), cy1 = Math.floor(vy1 / CHASM_SLICE_PX);
   const tTok = themeTokenOf(theme);
   const pTok = paramsIdOf(def);
-  const rev = world.doodadRev;
+  const rev = world.doodadFamilyRev('static-slice') * 131071 + world.doodads.length;
   const qR = CHASM_SLICE_PX * Math.SQRT1_2 * 0.5 + 180;
   ctx.globalAlpha = 1;
   for (let cy = cy0; cy <= cy1; cy++) {
@@ -3285,7 +3328,7 @@ function drawStaticMassSlices(
         if (oldestKey === undefined) break;
         const old = chasmSlices.get(oldestKey)!;
         chasmSlices.delete(oldestKey);
-        if (chasmSlicePool.length < 24) chasmSlicePool.push(old.canvas);
+        if (chasmSlicePool.length < CHASM_POOL_CAP) chasmSlicePool.push(old.canvas);
         else releaseCanvas(old.canvas);
       }
       ctx.drawImage(slice, ox, oy);
@@ -11049,6 +11092,7 @@ interface CachedWholeBlit {
 const wholeBlitMemo = new WeakMap<Doodad, CachedWholeBlit>();
 const wholeBatchBuckets = new Map<HTMLCanvasElement, Doodad[]>();
 const wholeBatchActive: HTMLCanvasElement[] = [];
+const wholeBatchArrayPool: Doodad[][] = [];
 
 function resolveWholeBlit(o: Doodad, def: DoodadVisualDef, theme: ZoneTheme): CachedWholeBlit {
   const bs = BAKE_SCALE.value;
@@ -11075,17 +11119,17 @@ function paintStaticWholeUnrotated(ctx: CanvasRenderingContext2D, group: readonl
     }
     return;
   }
-  for (let i = 0; i < wholeBatchActive.length; i++) {
-    const prev = wholeBatchBuckets.get(wholeBatchActive[i]);
-    if (prev) prev.length = 0;
-  }
   wholeBatchActive.length = 0;
+  wholeBatchBuckets.clear();
   for (let i = 0; i < group.length; i++) {
     const o = group[i];
     const m = resolveWholeBlit(o, def, theme);
     let arr = wholeBatchBuckets.get(m.spr);
-    if (!arr) { arr = []; wholeBatchBuckets.set(m.spr, arr); }
-    if (arr.length === 0) wholeBatchActive.push(m.spr);
+    if (!arr) {
+      arr = wholeBatchArrayPool.pop() ?? [];
+      wholeBatchBuckets.set(m.spr, arr);
+      wholeBatchActive.push(m.spr);
+    }
     arr.push(o);
   }
   for (let bi = 0; bi < wholeBatchActive.length; bi++) {
@@ -11096,7 +11140,11 @@ function paintStaticWholeUnrotated(ctx: CanvasRenderingContext2D, group: readonl
       const m = wholeBlitMemo.get(o)!;
       ctx.drawImage(spr, o.pos.x - m.half, o.pos.y - m.half, m.w, m.h);
     }
+    arr.length = 0;
+    if (wholeBatchArrayPool.length < 64) wholeBatchArrayPool.push(arr);
   }
+  wholeBatchBuckets.clear();
+  wholeBatchActive.length = 0;
 }
 
 /** Blit a bakeWhole kind group: one image per doodad, sway (if declared) as

@@ -297,16 +297,20 @@
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  will-change: transform;
 }
 
 #skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-ellipsis {
   opacity: 0;
 }
 
-#skills-panel .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-glider {
+#skills-panel:not(.hidden):not(.folio-shelved) .arts-card.is-collapsed:not(:hover) .arts-collapsed-name.is-gliding .arts-name-glider {
   opacity: 1;
+  will-change: transform;
   animation: arts-name-glide var(--marquee-dur, 7s) ease-in-out infinite;
+}
+
+#skills-panel:is(.hidden, .folio-shelved) .arts-name-glider {
+  animation-play-state: paused;
 }
 
 @keyframes arts-name-glide {

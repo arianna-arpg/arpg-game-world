@@ -60,10 +60,10 @@ app.whenReady().then(async()=>{
   await wait(200);
   const hoveredStyles=await run(()=>[...document.querySelectorAll('.passive-route-face')].map(e=>({stroke:getComputedStyle(e).stroke,width:getComputedStyle(e).strokeWidth,opacity:getComputedStyle(e).opacity})));
   assert.deepEqual(hoveredStyles,routeStyles,'Hover keeps every route color, width and surrounding opacity steady');
-  const hover=await run(()=>{const on=document.querySelector('.route-neighbor .passive-route-face'),off=document.querySelector('.passive-tree-route:not(.route-neighbor) .passive-route-face');return{on:getComputedStyle(on).filter,off:getComputedStyle(off).filter,duration:getComputedStyle(on).transitionDuration};});
+  const hover=await run(()=>{const on=document.querySelector('#tree-hover-svg .tree-hover-route-face'),off=document.querySelector('.passive-tree-route:not(.route-neighbor) .passive-route-face');return{on:getComputedStyle(on).filter,off:getComputedStyle(off).filter,duration:getComputedStyle(on).transitionDuration};});
   assert.equal(hover.on,'brightness(1.22)');assert.equal(hover.off,'none');assert.equal(hover.duration,'0.18s');
   win.webContents.debugger.attach('1.3');
-  try{await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});assert.equal(await run(()=>getComputedStyle(document.querySelector('.passive-route-face')).transitionDuration),'0s');}
+  try{await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});assert.equal(await run(()=>getComputedStyle(document.querySelector('#tree-hover-svg .tree-hover-route-face')).transitionDuration),'0s');}
   finally{await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[]});win.webContents.debugger.detach();}
   report.checks.push('Subtle eased hover retains line colors, widths and surrounding opacity; reduced motion disables the transition');
   const oldState=await run(id=>document.querySelector('[data-node="'+id+'"]').parentElement.querySelector('.passive-node-art').dataset.passiveMaterial,target.id);assert.equal(oldState,'luminous');

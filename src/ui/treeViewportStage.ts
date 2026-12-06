@@ -202,13 +202,18 @@ const RING_DASH = [14, 14];
 const PORTRAIT_RING_DASH = [2, 9];
 const EMPTY_DASH: number[] = [];
 
+interface CachedPortraitEntry {
+  img: HTMLImageElement;
+  waiters: Set<() => void>;
+}
+
 const routePathMemo = new WeakMap<PassiveTreeRoute, Path2D>();
 const rotatedRoutePathCache = new Map<string, Path2D>();
 const silhouettePathCache = new Map<string, Path2D>();
 const inlayPathCache = new Map<string, Path2D>();
 const motifCache = new Map<string, CompiledMotif>();
 const glyphCache = new Map<string, CompiledGlyph>();
-const portraitImageCache = new Map<string, HTMLImageElement>();
+const portraitImageCache = new Map<string, CachedPortraitEntry>();
 
 let earnedCheckPath: Path2D | null = null;
 let availableCrownPath: Path2D | null = null;
@@ -302,6 +307,7 @@ function getCompiledGlyph(icon: IconSubject, symbolsMode: string): CompiledGlyph
     fillOutlineWidth: outline ? 1.9 : 0.85,
     strokes: [...strokeBuckets.values()],
   };
+  if (glyphCache.size >= 1024) glyphCache.delete(glyphCache.keys().next().value!);
   glyphCache.set(key, compiled);
   return compiled;
 }
@@ -436,7 +442,8 @@ function packColorWithAlpha(cssColor: string, alpha01: number): number {
   const d = colorParseCtx.getImageData(0, 0, 1, 1).data;
   const a = Math.max(0, Math.min(255, Math.round(alpha01 * 255)));
   const packed = ((a << 24) | (d[2] << 16) | (d[1] << 8) | d[0]) >>> 0;
-  if (packedColorCache.size < 256) packedColorCache.set(key, packed);
+  if (packedColorCache.size >= 512) packedColorCache.delete(packedColorCache.keys().next().value!);
+  packedColorCache.set(key, packed);
   return packed;
 }
 
@@ -526,6 +533,9 @@ export class TreeViewportStage {
   private settleRaf = 0;
   private holeCanvas: HTMLCanvasElement | null = null;
   private rimCanvas: HTMLCanvasElement | null = null;
+  private readonly hoverSvg: SVGSVGElement | null;
+  private readonly portraitUnsubscribers: (() => void)[] = [];
+  private destroyed = false;
 
   constructor(
     private readonly viewport: HTMLElement,
@@ -534,6 +544,38 @@ export class TreeViewportStage {
     initialViewBox: ViewBoxRect,
   ) {
     this.committed = { ...initialViewBox };
+    this.hoverSvg = viewport.querySelector<SVGSVGElement>(':scope > #tree-hover-svg');
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.cancelSettle();
+    for (const unsub of this.portraitUnsubscribers) unsub();
+    this.portraitUnsubscribers.length = 0;
+    this.preparedScene = null;
+    this.lastGeometry = null;
+    if (this.overviewCanvas) {
+      this.overviewCanvas.width = 0;
+      this.overviewCanvas.height = 0;
+      this.overviewCanvas = null;
+    }
+    if (this.holeCanvas) {
+      this.holeCanvas.width = 0;
+      this.holeCanvas.height = 0;
+      this.holeCanvas = null;
+    }
+    if (this.rimCanvas) {
+      this.rimCanvas.width = 0;
+      this.rimCanvas.height = 0;
+      this.rimCanvas = null;
+    }
+    if (this.backdrop) {
+      this.backdrop.style.opacity = '0';
+      this.backdrop.width = 0;
+      this.backdrop.height = 0;
+    }
+    this.backdropVisible = false;
   }
 
   captureViewportSize(): { width: number; height: number } {
@@ -575,9 +617,13 @@ export class TreeViewportStage {
   commitViewBox(box: ViewBoxRect, boxAttr: string): void {
     this.hideBackdropImmediate();
     if (this.svg.style.transform !== '') this.svg.style.transform = '';
+    if (this.hoverSvg && this.hoverSvg.style.transform !== '') this.hoverSvg.style.transform = '';
     this.committed = { x: box.x, y: box.y, w: box.w, h: box.h };
     if (this.svg.getAttribute('viewBox') !== boxAttr) {
       this.svg.setAttribute('viewBox', boxAttr);
+    }
+    if (this.hoverSvg && this.hoverSvg.getAttribute('viewBox') !== boxAttr) {
+      this.hoverSvg.setAttribute('viewBox', boxAttr);
     }
   }
 
@@ -589,9 +635,13 @@ export class TreeViewportStage {
   settleViewBox(box: ViewBoxRect, boxAttr: string): void {
     this.cancelSettle();
     if (this.svg.style.transform !== '') this.svg.style.transform = '';
+    if (this.hoverSvg && this.hoverSvg.style.transform !== '') this.hoverSvg.style.transform = '';
     this.committed = { x: box.x, y: box.y, w: box.w, h: box.h };
     if (this.svg.getAttribute('viewBox') !== boxAttr) {
       this.svg.setAttribute('viewBox', boxAttr);
+    }
+    if (this.hoverSvg && this.hoverSvg.getAttribute('viewBox') !== boxAttr) {
+      this.hoverSvg.setAttribute('viewBox', boxAttr);
     }
     const geom = this.lastGeometry;
     this.lastGeometry = null;
@@ -623,7 +673,9 @@ export class TreeViewportStage {
     const tx = ox1 - k * ox0;
     const ty = oy1 - k * oy0;
 
-    this.svg.style.transform = `translate3d(${tx.toFixed(2)}px,${ty.toFixed(2)}px,0) scale(${k.toFixed(5)})`;
+    const xf = `translate3d(${tx.toFixed(2)}px,${ty.toFixed(2)}px,0) scale(${k.toFixed(5)})`;
+    this.svg.style.transform = xf;
+    if (this.hoverSvg) this.hoverSvg.style.transform = xf;
 
     const leftExposed = tx > 0.5;
     const topExposed = ty > 0.5;
@@ -959,15 +1011,33 @@ export class TreeViewportStage {
     const href = imgEl?.getAttribute('href') ?? '';
     let htmlImg: HTMLImageElement | null = null;
     if (href && typeof Image !== 'undefined') {
-      htmlImg = portraitImageCache.get(href) ?? null;
-      if (!htmlImg) {
-        htmlImg = new Image();
-        htmlImg.decoding = 'async';
-        htmlImg.src = href;
-        htmlImg.onload = () => {
-          this.invalidateOverview();
+      let entry = portraitImageCache.get(href);
+      if (!entry) {
+        const img = new Image();
+        const waiters = new Set<() => void>();
+        img.decoding = 'async';
+        img.onload = () => {
+          img.onload = null;
+          img.onerror = null;
+          const list = [...waiters];
+          waiters.clear();
+          for (const fn of list) fn();
         };
-        portraitImageCache.set(href, htmlImg);
+        img.onerror = () => {
+          img.onload = null;
+          img.onerror = null;
+          waiters.clear();
+        };
+        img.src = href;
+        entry = { img, waiters };
+        if (portraitImageCache.size >= 64) portraitImageCache.delete(portraitImageCache.keys().next().value!);
+        portraitImageCache.set(href, entry);
+      }
+      htmlImg = entry.img;
+      if (!htmlImg.complete && !this.destroyed) {
+        const onReady = () => { if (!this.destroyed) this.invalidateOverview(); };
+        entry.waiters.add(onReady);
+        this.portraitUnsubscribers.push(() => entry!.waiters.delete(onReady));
       }
     }
 

@@ -39,7 +39,13 @@ function pump(): void {
       image.onload = image.onerror = null; image.removeAttribute('src');
       if (surface) {
         ready.set(url, surface);
-        while (ready.size > ABILITY_ARTWORK_CACHE.limit) { ready.delete(ready.keys().next().value!); evictions++; }
+        while (ready.size > ABILITY_ARTWORK_CACHE.limit) {
+          const oldestKey = ready.keys().next().value!;
+          const old = ready.get(oldestKey);
+          if (old) old.width = old.height = 0;
+          ready.delete(oldestKey);
+          evictions++;
+        }
       } else failed.add(url);
       pending.delete(url); active--; request.resolve(surface); pump();
     };

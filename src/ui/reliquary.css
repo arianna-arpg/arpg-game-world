@@ -35,6 +35,7 @@
   }
   #container-panel-reliquary:has([data-relic-active=false]) .relic-casket-inscription::after { color:var(--inv-negative); }
   [data-relic-active=true] .relic-state-label { animation:relic-state-glow 3.6s ease-in-out infinite; }
+  :is(#oracle-menu,#inventory,.container-panel):is(.hidden,.folio-shelved) .relic-state-label { animation-play-state:paused; }
   @keyframes relic-state-glow { 0%,100% { opacity:.88; } 50% { opacity:1; } }
 }
 .relic-state button { font-size:11px; padding:6px 9px; }

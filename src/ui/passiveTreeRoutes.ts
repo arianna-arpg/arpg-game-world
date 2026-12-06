@@ -466,6 +466,8 @@ export function seedPassiveRouteHighlights(
     for (const el of prev.activeRoutes) el.classList.remove('route-neighbor');
     prev.activeNode?.classList.remove('route-origin');
   }
+  const hoverSvg = svg.parentElement?.querySelector<SVGSVGElement>(':scope > #tree-hover-svg');
+  if (hoverSvg && hoverSvg.firstChild) hoverSvg.replaceChildren();
   const routesByNode = new Map<string, SVGElement[]>();
   const add = (k: string | undefined, el: SVGElement) => {
     if (!k) return;
@@ -480,6 +482,10 @@ export function seedPassiveRouteHighlights(
   highlightIndices.set(svg, { routesByNode, nodeById, activeRoutes: [] });
 }
 
+export function passiveRoutesForNode(svg: Element, nodeId: string): readonly SVGElement[] | undefined {
+  return highlightIndices.get(svg)?.routesByNode.get(nodeId);
+}
+
 /** A standing SVG can change seam endpoints when the Astrolabe turns. */
 export function invalidatePassiveRouteHighlights(svg: SVGSVGElement): void {
   const index = highlightIndices.get(svg);
@@ -488,6 +494,8 @@ export function invalidatePassiveRouteHighlights(svg: SVGSVGElement): void {
     index.activeNode?.classList.remove('route-origin');
     highlightIndices.delete(svg);
   }
+  const hoverSvg = svg.parentElement?.querySelector<SVGSVGElement>(':scope > #tree-hover-svg');
+  if (hoverSvg && hoverSvg.firstChild) hoverSvg.replaceChildren();
 }
 
 function getRouteHighlightIndex(svg: Element): RouteHighlightIndex {
@@ -514,10 +522,75 @@ function getRouteHighlightIndex(svg: Element): RouteHighlightIndex {
   return idx;
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function syncHoverOverlay(svg: Element, idx: RouteHighlightIndex): void {
+  const hoverSvg = svg.parentElement?.querySelector<SVGSVGElement>(':scope > #tree-hover-svg');
+  if (!hoverSvg) return;
+  if (!idx.activeId) {
+    if (hoverSvg.firstChild) hoverSvg.replaceChildren();
+    return;
+  }
+  const vb = svg.getAttribute('viewBox');
+  if (vb && hoverSvg.getAttribute('viewBox') !== vb) hoverSvg.setAttribute('viewBox', vb);
+  const frag = document.createDocumentFragment();
+  for (const routeEl of idx.activeRoutes) {
+    if (routeEl.style.opacity === '0.1') continue; // dimmed by search lens
+    const face = routeEl.querySelector<SVGElement>('.passive-route-face, line[data-a]');
+    if (!face) continue;
+    const clone = face.cloneNode(true) as SVGElement;
+    clone.setAttribute('class', 'tree-hover-route-face');
+    clone.setAttribute('fill', 'none');
+    clone.setAttribute('stroke-linecap', 'round');
+    clone.setAttribute('stroke-linejoin', 'round');
+    const band = routeEl.closest<SVGGElement>('[data-star-band]');
+    if (band?.style.transform) {
+      const wrap = document.createElementNS(SVG_NS, 'g');
+      wrap.style.transform = band.style.transform;
+      wrap.appendChild(clone);
+      frag.appendChild(wrap);
+    } else {
+      frag.appendChild(clone);
+    }
+  }
+  const activeCircle = idx.activeNode;
+  const visualGroup = activeCircle?.parentElement;
+  if (visualGroup?.classList.contains('passive-node-visual')) {
+    const art = visualGroup.querySelector<SVGElement>(':scope > .passive-node-art');
+    if (art) {
+      const artClone = art.cloneNode(true) as SVGElement;
+      const band = visualGroup.closest<SVGGElement>('[data-star-band]');
+      if (band?.style.transform) {
+        const wrap = document.createElementNS(SVG_NS, 'g');
+        wrap.style.transform = band.style.transform;
+        wrap.appendChild(artClone);
+        frag.appendChild(wrap);
+      } else {
+        frag.appendChild(artClone);
+      }
+    }
+  }
+  hoverSvg.replaceChildren(frag);
+}
+
+/** Re-sync the lightweight hover overlay after in-place allocation/refund patches. */
+export function refreshPassiveRouteHighlightOverlay(root: Element): void {
+  const svg = root.querySelector('#tree-svg');
+  if (!svg) return;
+  const idx = highlightIndices.get(svg);
+  if (idx?.activeId) syncHoverOverlay(svg, idx);
+}
+
 /** Tooltip ownership includes native pointer, proximity and controller hover. */
 export function highlightPassiveRoutes(root:Element,id?:string):void{
   const svg=root.querySelector('#tree-svg');if(!svg)return;
-  if ((!id && !highlightIndices.has(svg)) || svg.matches('.turning-middle,.turning-outer,[data-panzoom-gesture]')) return;
+  if ((!id && !highlightIndices.has(svg)) || svg.matches('.turning-middle,.turning-outer,[data-panzoom-gesture]')) {
+    if (!id) {
+      const hoverSvg = svg.parentElement?.querySelector<SVGSVGElement>(':scope > #tree-hover-svg');
+      if (hoverSvg && hoverSvg.firstChild) hoverSvg.replaceChildren();
+    }
+    return;
+  }
   const idx=getRouteHighlightIndex(svg);
   const next=id||undefined;
   if(idx.activeId===next)return;
@@ -528,4 +601,5 @@ export function highlightPassiveRoutes(root:Element,id?:string):void{
   idx.activeNode=next?idx.nodeById.get(next):undefined;
   for(const el of idx.activeRoutes)el.classList.add('route-neighbor');
   idx.activeNode?.classList.add('route-origin');
+  syncHoverOverlay(svg, idx);
 }

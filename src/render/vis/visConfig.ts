@@ -119,7 +119,9 @@ export const VIS_CFG = {
      *  forest's working set (≈300 crown variants × buckets + understory)
      *  plus multi-biome seamless neighbors must fit alongside the bestiary
      *  or the cache thrashes into per-frame rebakes + GPU uploads. */
-    maxEntries: 4096,
+    maxEntries: 1536,
+    /** Pixel-byte ceiling (~96 MB) so large crown/vignette surfaces stay bounded. */
+    maxBytes: 96 * 1024 * 1024,
     /** Canvas pad beyond the body radius (adorn reach: wings hit ~2.2r). */
     padFactor: 2.55,
   },
@@ -629,7 +631,7 @@ export const VIS_CFG = {
      *  the worst-case visible chunk count across mounted seamless woodland
      *  regions times the groups in view, or walking evicts and rebakes every
      *  frame. Bounds boundless/seamless walks near ~96 MB. */
-    maxSlices: 384,
+    maxSlices: 192,
     /** Patches with fewer composite-eligible crowns than this stay on the
      *  per-crown path: a lone tree is cheap to blit but costs a whole slice
      *  per chunk its crown touches — strangler court's 28 singleton patches
@@ -681,7 +683,7 @@ export const VIS_CFG = {
     gridStep: 96,
     /** LRU cap on live chunks (boundless/seamless zones stream across borders)
      *  — ~0.8 MB each at 448², sized so 4–6 mounted regions + prefetch ring stay warm. */
-    maxChunks: 112,
+    maxChunks: 64,
     /** Terrain-blend beds (DoodadVisualDef.blend) bake into the floor chunks
      *  instead of re-rasterizing the merged group silhouette 4× per frame
      *  (a kind opts back into the live pass via blend.live). */
@@ -989,7 +991,8 @@ export const VIS_CFG = {
   creep: {
     /** Baked membrane sprites kept before the oldest drops (one per source
      *  personality; a zone holds ≤ CREEP_CFG.maxSources). */
-    maxBakes: 96,
+    maxBakes: 32,
+    maxBytes: 48 * 1024 * 1024,
     /** Bake canvas pad past the rim ceiling (room for the lip glow). */
     bakePad: 10,
     /** View-cull pad beyond each source's live bound. */

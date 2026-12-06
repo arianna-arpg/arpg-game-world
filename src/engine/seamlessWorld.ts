@@ -180,6 +180,7 @@ export interface MountedRegionRuntime {
   townSignature: string;
   warlordFaction: string | null;
   enteredRuntimes: boolean;
+  lastMemoDigest?: number;
 }
 
 function exitSignatureOf(def: ZoneDef): string {
@@ -236,6 +237,11 @@ export class SeamlessCoordinator {
   private streamTick = 0;
   private mountedSeatList: RegionSeatRect[] = [];
   private mountedSanctuarySeats: RegionSeatRect[] = [];
+  private tagActorsLen = 0;
+  private tagActorsTail: Actor | undefined;
+  private tagDoodadsLen = 0;
+  private tagDoodadsTail: Doodad | undefined;
+  private readonly tagListWatermarks = new WeakMap<readonly unknown[], { len: number; tail: unknown }>();
 
   constructor(private readonly world: World) {
     this.atlas = new SeamlessAtlasLayout(world.manifest.seed);
@@ -244,6 +250,7 @@ export class SeamlessCoordinator {
   private rebuildMountedSeatList(): void {
     this.mountedSeatList.length = 0;
     this.mountedSanctuarySeats.length = 0;
+    this.resetTagWatermarks();
     for (const [id, rt] of this.mounted) {
       this.mountedSeatList.push(rt.seat);
       if (id === START_ZONE || rt.def.objective.kind === 'safe') {
@@ -258,6 +265,7 @@ export class SeamlessCoordinator {
     this.pendingMounts.clear();
     this.mountedSeatList.length = 0;
     this.mountedSanctuarySeats.length = 0;
+    this.resetTagWatermarks();
     this.walk.clear();
     this.atlas.reset(reseed ?? this.world.manifest.seed);
     this.skirmishCooldown.clear();
@@ -471,15 +479,30 @@ export class SeamlessCoordinator {
     return out;
   }
 
+  private resetTagWatermarks(): void {
+    this.tagActorsLen = 0;
+    this.tagActorsTail = undefined;
+    this.tagDoodadsLen = 0;
+    this.tagDoodadsTail = undefined;
+  }
+
+  clearMemoDigests(): void {
+    for (const rt of this.mounted.values()) rt.lastMemoDigest = undefined;
+  }
+
   /** Stamp ownership on any runtime-spawned actors, doodads, drops, tracks, trapworks,
    *  and fixtures so nothing ever leaks on region unmount or pollutes adjacent objectives. */
-  syncUntaggedEntities(): void {
+  syncUntaggedEntities(full = true): void {
     if (!this.active) return;
     const defZoneId = this.world.zone?.id ?? START_ZONE;
     const defTheme = this.world.zone?.theme;
 
     const actors = this.world.actors;
-    for (let i = 0; i < actors.length; i++) {
+    const startActor = !full
+      && actors.length >= this.tagActorsLen
+      && (this.tagActorsLen === 0 || actors[this.tagActorsLen - 1] === this.tagActorsTail)
+      ? this.tagActorsLen : 0;
+    for (let i = startActor; i < actors.length; i++) {
       const a = actors[i];
       if (a.homeRegionId || a.dead) continue;
       if (a.isPlayerKind() || a.team === 'player') {
@@ -488,9 +511,15 @@ export class SeamlessCoordinator {
       if (a.tag === 'titan_head' || a.tag === 'titan_part') continue;
       a.homeRegionId = this.regionIdAt(a.pos.x, a.pos.y) ?? defZoneId;
     }
+    this.tagActorsLen = actors.length;
+    this.tagActorsTail = actors.length > 0 ? actors[actors.length - 1] : undefined;
 
     const doodads = this.world.doodads;
-    for (let i = 0; i < doodads.length; i++) {
+    const startDoodad = !full
+      && doodads.length >= this.tagDoodadsLen
+      && (this.tagDoodadsLen === 0 || doodads[this.tagDoodadsLen - 1] === this.tagDoodadsTail)
+      ? this.tagDoodadsLen : 0;
+    for (let i = startDoodad; i < doodads.length; i++) {
       const d = doodads[i];
       if (d.regionId || d.gone) continue;
       if (this.world.isTitanOwnedDoodad(d)) continue;
@@ -498,14 +527,20 @@ export class SeamlessCoordinator {
       d.regionId = rid;
       d.regionTheme = this.world.zoneMap[rid]?.theme ?? defTheme;
     }
+    this.tagDoodadsLen = doodads.length;
+    this.tagDoodadsTail = doodads.length > 0 ? doodads[doodads.length - 1] : undefined;
 
     const tagPosList = <T extends { pos: Vec2 }>(arr: readonly T[]): void => {
-      for (let i = 0; i < arr.length; i++) {
+      const wm = this.tagListWatermarks.get(arr);
+      const start = !full && wm && arr.length >= wm.len && (wm.len === 0 || arr[wm.len - 1] === wm.tail)
+        ? wm.len : 0;
+      for (let i = start; i < arr.length; i++) {
         const it = arr[i];
         if (!this.itemRegion.has(it)) {
           this.itemRegion.set(it, this.regionIdAt(it.pos.x, it.pos.y) ?? defZoneId);
         }
       }
+      this.tagListWatermarks.set(arr, { len: arr.length, tail: arr.length > 0 ? arr[arr.length - 1] : undefined });
     };
     tagPosList(this.world.drops);
     tagPosList(this.world.chests);
@@ -514,28 +549,39 @@ export class SeamlessCoordinator {
     tagPosList(this.world.fonts);
     tagPosList(this.world.exits);
     tagPosList(this.world.encounters);
-    this.world.tagUntaggedSeamlessFixtures((obj, pos) => {
-      if (!this.itemRegion.has(obj)) {
-        this.itemRegion.set(obj, this.regionIdAt(pos.x, pos.y) ?? defZoneId);
-      }
-    });
+    if (full) {
+      this.world.tagUntaggedSeamlessFixtures((obj, pos) => {
+        if (!this.itemRegion.has(obj)) {
+          this.itemRegion.set(obj, this.regionIdAt(pos.x, pos.y) ?? defZoneId);
+        }
+      });
+    }
 
     const tracks = this.world.tracks;
-    for (let i = 0; i < tracks.length; i++) {
+    const trWm = this.tagListWatermarks.get(tracks);
+    const trStart = !full && trWm && tracks.length >= trWm.len && (trWm.len === 0 || tracks[trWm.len - 1] === trWm.tail)
+      ? trWm.len : 0;
+    for (let i = trStart; i < tracks.length; i++) {
       const tr = tracks[i];
       if (!this.itemRegion.has(tr)) {
         const p0 = tr.arc.pts[0];
         this.itemRegion.set(tr, (p0 ? this.regionIdAt(p0.x, p0.y) : null) ?? defZoneId);
       }
     }
+    this.tagListWatermarks.set(tracks, { len: tracks.length, tail: tracks.length > 0 ? tracks[tracks.length - 1] : undefined });
+
     const trapworks = this.world.trapworks;
-    for (let i = 0; i < trapworks.length; i++) {
+    const twWm = this.tagListWatermarks.get(trapworks);
+    const twStart = !full && twWm && trapworks.length >= twWm.len && (twWm.len === 0 || trapworks[twWm.len - 1] === twWm.tail)
+      ? twWm.len : 0;
+    for (let i = twStart; i < trapworks.length; i++) {
       const tw = trapworks[i];
       if (!this.itemRegion.has(tw)) {
         const at = trapAnchor(tw.spec.trigger);
         this.itemRegion.set(tw, this.regionIdAt(at.x, at.y) ?? defZoneId);
       }
     }
+    this.tagListWatermarks.set(trapworks, { len: trapworks.length, tail: trapworks.length > 0 ? trapworks[trapworks.length - 1] : undefined });
   }
 
   /** Convert a world-space point into `zoneId`'s local (0..w, 0..h) coordinates. */
@@ -808,6 +854,7 @@ export class SeamlessCoordinator {
     this.mounted.clear();
     this.mountedSeatList.length = 0;
     this.mountedSanctuarySeats.length = 0;
+    this.resetTagWatermarks();
     this.walk.clear();
     this.active = false;
     this.groundCacheToken = {};
@@ -824,8 +871,9 @@ export class SeamlessCoordinator {
     if (!this.active) return;
     this.streamTick++;
 
-    // 1. Tag any newly spawned runtime actors, doodads, drops, tracks, and fixtures.
-    this.syncUntaggedEntities();
+    // 1. Tag any newly spawned runtime actors, doodads, drops, tracks, and fixtures
+    //    (incremental O(delta) tail check 31/32 frames; full safety sweep at ~2Hz).
+    this.syncUntaggedEntities((this.streamTick & 31) === 0);
 
     // 2. Check if the local hero crossed into a different mounted region (with
     //    45px inward hysteresis so standing right on a border seam never chatters).
@@ -1062,20 +1110,139 @@ export class SeamlessCoordinator {
   }
 
   /** Snapshot all currently mounted regions into `world.zoneMemory` in standard
-   *  region-local (0..w, 0..h) coordinates (safe for autosave, Campfire, cave entry). */
-  snapshotMountedRegionsToMemory(runLeaveHooks = false): void {
+   *  region-local (0..w, 0..h) coordinates (safe for autosave, Campfire, cave entry).
+   *  When `skipActive` is true (`serializeWorldState`), the active region is captured
+   *  directly as `live` and non-active neighbors reuse their existing `ZoneMemory`
+   *  object whenever their state digest is unchanged (preserving `memoryRowMemo`!). */
+  snapshotMountedRegionsToMemory(runLeaveHooks = false, skipActive = false): void {
     if (!this.active) return;
-    this.syncUntaggedEntities();
+    this.syncUntaggedEntities(true);
     this.syncActiveRuntimeFromWorld();
+    const curId = this.world.zone?.id;
     for (const [zoneId, rt] of this.mounted) {
-      const memo = this.buildLocalZoneMemory(rt);
-      if (memo) {
-        this.world.setZoneMemoryForSeamless(zoneId, memo);
+      if (skipActive && !runLeaveHooks && zoneId === curId) continue;
+      const z = rt.def;
+      const memoEligible = !z.boundless
+        && !(z.objective.kind === 'safe' && !ZONE_MEMORY_CFG.rememberSafeZones)
+        && this.world.visited.has(zoneId);
+      if (memoEligible) {
+        const digest = this.computeRegionMemoDigest(rt);
+        const existing = !runLeaveHooks ? this.world.getZoneMemoryForSeamless(zoneId) : undefined;
+        if (existing
+          && rt.lastMemoDigest === digest
+          && this.world.time - existing.savedAt < ZONE_MEMORY_CFG.ttl * 0.5) {
+          // Neighbor region is completely unchanged since its last snapshot: keep
+          // `existing` object identity intact so `memoryRowMemo` hits in O(1)!
+        } else {
+          const memo = this.makeMemoObject(rt);
+          rt.lastMemoDigest = digest;
+          this.world.setZoneMemoryForSeamless(zoneId, memo);
+        }
       }
       if (runLeaveHooks) {
         this.world.runSeamlessRegionLeaveHooks(zoneId, rt.ritualSite);
       }
     }
+  }
+
+  /** Live capture of ONLY the active mounted surface region for `serializeWorldState`
+   *  (mirrors discrete `zoneMemorySnapshot()` so stored neighbor rows keep `memorySaveRowDerives === 0`). */
+  snapshotActiveRegionLive(): ReturnType<SeamlessCoordinator['makeMemoObject']> | null {
+    if (!this.active) return null;
+    const rt = this.mounted.get(this.world.zone?.id);
+    if (!rt) return null;
+    return this.buildLocalZoneMemory(rt);
+  }
+
+  private computeRegionMemoDigest(rt: MountedRegionRuntime): number {
+    const zid = rt.zoneId;
+    let h = 0x811c9dc5;
+    const mix = (v: number): void => {
+      h ^= v | 0;
+      h = Math.imul(h, 0x01000193);
+    };
+    mix(rt.seed);
+    mix(rt.objectiveDone ? 1 : 0);
+    mix(rt.objectiveLost ? 2 : 0);
+    mix(rt.wave);
+    mix(rt.waveActive ? 1 : 0);
+    mix(rt.openedHollows.size);
+    mix(rt.annexOpen.size);
+    mix(rt.offering?.offered ?? -1);
+    mix(rt.cull?.kills ?? -1);
+    mix(rt.cull?.need ?? -1);
+    mix(rt.charBorn !== undefined ? Math.round(rt.charBorn * 10) : -1);
+    if (rt.procession) {
+      mix(rt.procession.started ? 1 : 0);
+      const cart = rt.procession.cartId != null ? this.world.actorById(rt.procession.cartId) : null;
+      if (cart && !cart.dead) {
+        mix(Math.round(cart.pos.x));
+        mix(Math.round(cart.pos.y));
+        mix(Math.round(cart.life));
+      } else {
+        mix(-99);
+      }
+    }
+    for (let i = 0; i < rt.spires.length; i++) mix(Math.round(rt.spires[i].charge * 100));
+    for (let i = 0; i < rt.rifts.length; i++) mix(Math.round(rt.rifts[i].charge * 100));
+    for (let i = 0; i < rt.pyres.length; i++) mix(Math.round(rt.pyres[i].charge * 100));
+    for (let i = 0; i < rt.digs.length; i++) mix(Math.round(rt.digs[i].charge * 100));
+    for (let i = 0; i < rt.occs.length; i++) mix(rt.occs[i].state === 'sprung' ? 1 : 0);
+    for (let i = 0; i < rt.harvestNodes.length; i++) mix(rt.harvestNodes[i].spent ? 1 : 0);
+    for (let i = 0; i < rt.springWells.length; i++) mix(rt.springWells[i].charges);
+    for (let i = 0; i < rt.puzzles.length; i++) mix(rt.puzzles[i].done ? 1 : 0);
+    for (let i = 0; i < rt.fieldCurios.length; i++) {
+      mix(persistedCurioMemoState(rt.fieldCurios[i]));
+    }
+    const actors = this.world.actors;
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i];
+      if (a.dead || a.team !== 'enemy' || !a.fromZoneGen || !a.defId || a.doorId) continue;
+      if (a.homeRegionId !== zid) continue;
+      mix(a.id);
+      mix(Math.round(a.pos.x));
+      mix(Math.round(a.pos.y));
+      mix(Math.round(a.life));
+      mix(a.magicPack?.fallen ?? 0);
+      mix(a.aiAwakened ? 1 : 0);
+    }
+    const doodads = this.world.doodads;
+    for (let i = 0; i < doodads.length; i++) {
+      const d = doodads[i];
+      if (d.regionId !== zid || !d.door || (!d.door.open && !d.door.broken)) continue;
+      mix(d.door.broken ? 3 : d.door.swing === -1 ? 2 : 1);
+      mix(d.door.id.length);
+    }
+    const chests = this.world.chests;
+    for (let i = 0; i < chests.length; i++) {
+      const c = chests[i];
+      if (this.itemRegion.get(c) === zid) {
+        mix(c.opened ? 2 : 1);
+        mix(Math.round(c.lockTime * 10));
+      }
+    }
+    const shrines = this.world.shrines;
+    for (let i = 0; i < shrines.length; i++) {
+      const s = shrines[i];
+      if (this.itemRegion.get(s) === zid) mix(s.used ? 2 : 1);
+    }
+    const altars = this.world.altars;
+    for (let i = 0; i < altars.length; i++) {
+      const al = altars[i];
+      if (this.itemRegion.get(al) === zid) {
+        mix(Math.round(al.pos.x));
+        mix(Math.round(al.pos.y));
+      }
+    }
+    const drops = this.world.drops;
+    for (let i = 0; i < drops.length; i++) {
+      const dr = drops[i];
+      if (this.itemRegion.get(dr) === zid) {
+        mix(Math.round(dr.pos.x));
+        mix(Math.round(dr.pos.y));
+      }
+    }
+    return h >>> 0;
   }
 
   /** Reconcile dynamically appended or spliced mid-session exits across ALL
@@ -2361,9 +2528,18 @@ export class SeamlessCoordinator {
   }
 
   private activateRegion(zoneId: string, fromZoneId: string | undefined, silentBanner: boolean): void {
-    // Save outgoing active region's runtime pointers before switching.
+    // Save outgoing active region's runtime pointers + ZoneMemory snapshot before switching.
     if (this.world.zone && this.world.zone.id !== zoneId) {
+      const prevId = this.world.zone.id;
       this.syncActiveRuntimeFromWorld();
+      const prevRt = this.mounted.get(prevId);
+      if (prevRt) {
+        const memo = this.buildLocalZoneMemory(prevRt);
+        if (memo) {
+          prevRt.lastMemoDigest = this.computeRegionMemoDigest(prevRt);
+          this.world.setZoneMemoryForSeamless(prevId, memo);
+        }
+      }
     }
     if (zoneId === START_ZONE) {
       this.reconcileTownIfNeeded();

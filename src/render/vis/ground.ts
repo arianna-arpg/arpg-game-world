@@ -281,6 +281,32 @@ export class GroundRenderer {
    *  null entry = the zone is unblended (the common case, zero cost). */
   private blendMemo: { zoneId: string; info: { at: BlendSampler; theme: ZoneTheme } | null } | null = null;
 
+  count(): number {
+    return this.chunks.size;
+  }
+
+  bytes(): number {
+    const C = VIS_CFG.ground.chunk;
+    return (this.chunks.size + (this.scratch && this.scratch.width > 0 ? 1 : 0)) * C * C * 4;
+  }
+
+  clearAll(releaseScratch = false): void {
+    for (const e of this.chunks.values()) dropChunkImg(e.img);
+    this.chunks.clear();
+    this.zoneEpoch++;
+    this.snapAt = 0;
+    this.zoneRef = null;
+    this.staticArr = null; this.staticLen = -1; this.staticRev = -1;
+    this.prevBaked.clear();
+    this.bedsDirty.length = 0;
+    this.bedsPrimed = false;
+    this.blendMemo = null;
+    if (releaseScratch && this.scratch) {
+      releaseCanvas(this.scratch);
+      this.scratch = null;
+    }
+  }
+
   /** Resolve (and memoize) the current zone's blend for the bake passes. */
   private blendFor(world: World): { at: BlendSampler; theme: ZoneTheme } | null {
     const z = world.zone;

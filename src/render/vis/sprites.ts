@@ -16,6 +16,7 @@ import { registerVisCache } from './caches';
 // (bodies bake through vis/body.ts; this module owns the cache + primitives)
 
 const cache = new Map<string, HTMLCanvasElement>();
+let totalBytes = 0;
 
 /** THE BAKE SCALE (capture rigs only — render/vis/bakeScale.ts): bakes made
  *  while this exceeds 1 carry that many device pixels per world unit, so a
@@ -65,16 +66,21 @@ export function trimBakes(keep: number): void {
     const oldest = cache.keys().next().value;
     if (oldest === undefined) break;
     const victim = cache.get(oldest);
-    if (victim) releaseCanvas(victim);
+    if (victim) {
+      totalBytes = Math.max(0, totalBytes - victim.width * victim.height * 4);
+      releaseCanvas(victim);
+    }
     cache.delete(oldest);
   }
+  if (cache.size === 0) totalBytes = 0;
   if (!cache.has('shadow')) shadowCanvas = null;
 }
 
 registerVisCache({
   id: 'sprites',
   count: () => cache.size,
-  bytes: () => { let b = 0; for (const c of cache.values()) b += c.width * c.height * 4; return b; },
+  bytes: () => totalBytes,
+  onRegionSwap: () => trimBakes(Math.max(VIS_CFG.memory.spriteFloorOnSwap, 960)),
   onZoneSwap: () => trimBakes(VIS_CFG.memory.spriteFloorOnSwap),
   onRunSwap: () => trimBakes(0),
 });
@@ -107,19 +113,19 @@ export function baked(key: string, w: number, h: number,
   ctx.translate(c.width / 2, c.height / 2);
   paint(ctx, c.width, c.height);
   cache.set(key, c);
-  if (cache.size > VIS_CFG.sprite.maxEntries) {
-    // Evict the stalest entry (Map preserves insertion order) and release
-    // its backing store NOW: every hit LRU-touches, so a victim is ≥cap
-    // bakes stale — nothing still draws it. A crown-dense forest churns
-    // this cache by the hundreds; left to the GC, the evicted pixels were
-    // the last standing source of the position-4 collection spike.
+  totalBytes += c.width * c.height * 4;
+  while (cache.size > VIS_CFG.sprite.maxEntries || totalBytes > VIS_CFG.sprite.maxBytes) {
+    if (cache.size <= 1) break;
     const oldest = cache.keys().next().value;
-    if (oldest !== undefined) {
-      const victim = cache.get(oldest);
-      if (victim) releaseCanvas(victim);
-      cache.delete(oldest);
+    if (oldest === undefined) break;
+    const victim = cache.get(oldest);
+    if (victim) {
+      totalBytes = Math.max(0, totalBytes - victim.width * victim.height * 4);
+      releaseCanvas(victim);
     }
+    cache.delete(oldest);
   }
+  if (!cache.has('shadow')) shadowCanvas = null;
   return c;
 }
 
@@ -128,6 +134,7 @@ export function baked(key: string, w: number, h: number,
  *  across this flush must keep drawing, not throw on a zeroed canvas. */
 export function clearBakes(): void {
   cache.clear();
+  totalBytes = 0;
   shadowCanvas = null;
 }
 

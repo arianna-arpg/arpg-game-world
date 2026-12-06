@@ -1,18 +1,28 @@
-/* Hit circles retain the tree's native gestures, proximity and tooltips. */
-#tree-svg .tree-node.passive-node-hit { fill:transparent !important; stroke:none !important; filter:none !important; }
+/* Hit circles retain the tree's native gestures, proximity and tooltips.
+   Hover highlights render on the lightweight sibling #tree-hover-svg overlay so
+   #tree-svg's 55,000+ vector elements never split into compositor filter layers
+   or re-rasterize during pointer movement. */
+#tree-svg .tree-node.passive-node-hit { fill:transparent !important; stroke:none !important; stroke-width:0 !important; filter:none !important; }
 .passive-node-art { pointer-events:none; }
 #tree-svg.tree-searching .passive-node-visual > .tree-node:not(.search-hit) + .passive-node-art { opacity:.16; }
-#tree-svg .passive-node-visual > .tree-node:is(:hover,.tt-anchor,.search-hit) + .passive-node-art .passive-node-rim { stroke:#fff7e8; stroke-width:2.2; }
-/* Keep the surrounding map steady. A local, eased lift retains each route's
-   allocated/unallocated color and width instead of flashing the whole graph. */
-#tree-svg .passive-route-face, #tree-svg .vocation-tree-edge line[data-a] {
+#tree-svg .passive-node-visual > .tree-node.search-hit + .passive-node-art .passive-node-rim { stroke:#fff7e8; stroke-width:2.2; }
+
+/* Dedicated 5-element hover overlay layer: identical eased brightness lift &
+   ivory rim without invalidating #tree-svg's static PaintChunk. */
+#tree-hover-svg .tree-hover-route-face {
+  filter:brightness(var(--passive-hover-brightness,1.22));
   transition:filter var(--passive-hover-duration,180ms) ease-out;
 }
-#tree-svg .passive-tree-route.route-neighbor .passive-route-face,
-#tree-svg .vocation-tree-edge.route-neighbor line[data-a] { filter:brightness(var(--passive-hover-brightness,1.22)); }
-#tree-svg .passive-node-rim { transition:stroke var(--passive-hover-duration,180ms) ease-out,stroke-width var(--passive-hover-duration,180ms) ease-out; }
+#tree-hover-svg .passive-node-rim {
+  stroke:#fff7e8;
+  stroke-width:2.2;
+  transition:stroke var(--passive-hover-duration,180ms) ease-out,stroke-width var(--passive-hover-duration,180ms) ease-out;
+}
+@starting-style {
+  #tree-hover-svg .tree-hover-route-face { filter:brightness(1); }
+}
 @media (prefers-reduced-motion:reduce) {
-  #tree-svg .passive-route-face, #tree-svg .vocation-tree-edge line[data-a], #tree-svg .passive-node-rim { transition:none; }
+  #tree-hover-svg .tree-hover-route-face, #tree-hover-svg .passive-node-rim { transition:none; }
 }
 
 .tree-astrolabe, .tree-astrolabe-band { display:inline-flex; align-items:center; gap:3px; }

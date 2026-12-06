@@ -29,7 +29,10 @@ registerVisCache({
   id: 'vitalHud',
   count: () => Object.keys(faces).length,
   bytes: () => Object.keys(faces).length * 3 * CELL * CELL * 4,
-  onRunSwap: () => { delete faces.life; delete faces.mana; },
+  onRunSwap: () => {
+    if (faces.life) { faces.life.width = 0; faces.life.height = 0; delete faces.life; }
+    if (faces.mana) { faces.mana.width = 0; faces.mana.height = 0; delete faces.mana; }
+  },
 });
 
 function circle(c: Ink, x: number, y: number, r: number) {

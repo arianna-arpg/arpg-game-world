@@ -120,7 +120,7 @@ import {
   floatKindOn, noticeChannelOn, NOTICE_CFG, PICKUP_FEED_CFG, type NoticeEntry,
 } from '../world/bulletins';
 import { dayCycle, sceneSkyTime } from '../world/daynight';
-import { isCellWalkField, type CellWalkField } from '../world/tiledWalk';
+import { cellWalkRectDirtySince, isCellWalkField, type CellWalkField } from '../world/tiledWalk';
 import { regionKind, SURVIVAL_RESOURCES, visibleSurvivalMeter } from '../world/regions';
 import { storyPointVisible } from './vis/storyVisibility';
 import type { PlacedStructure } from '../engine/levelgen';
@@ -589,7 +589,49 @@ export class Renderer {
     registerVisCache({
       id: 'lite',
       count: () => this.liteSprites.size,
-      onZoneSwap: () => this.liteSprites.clear(),
+      bytes: () => {
+        let b = 0;
+        for (const s of this.liteSprites.values()) b += s.img.width * s.img.height * 4;
+        return b;
+      },
+      onRegionSwap: () => {
+        if (this.liteSprites.size > 24) {
+          for (const s of this.liteSprites.values()) releaseCanvas(s.img);
+          this.liteSprites.clear();
+        }
+      },
+      onZoneSwap: () => {
+        for (const s of this.liteSprites.values()) releaseCanvas(s.img);
+        this.liteSprites.clear();
+      },
+    });
+    registerVisCache({
+      id: 'groundChunks',
+      count: () => this.ground.count(),
+      bytes: () => this.ground.bytes(),
+      onRunSwap: () => this.ground.clearAll(true),
+    });
+    registerVisCache({
+      id: 'canopySlices',
+      count: () => this.canopySlices.count(),
+      bytes: () => this.canopySlices.bytes(),
+      onRegionSwap: () => this.canopySlices.pruneStale(),
+      onZoneSwap: () => this.canopySlices.clear(false),
+      onRunSwap: () => this.canopySlices.clear(true),
+    });
+    registerVisCache({
+      id: 'snowChunks',
+      count: () => this.snowChunks.size,
+      bytes: () => this.snowChunks.size * VIS_CFG.ground.chunk ** 2 * 4,
+      onZoneSwap: () => this.clearSnowChunks(),
+      onRunSwap: () => this.clearSnowChunks(),
+    });
+    registerVisCache({
+      id: 'tierVeilChunks',
+      count: () => this.tierVeilChunks?.size ?? 0,
+      bytes: () => (this.tierVeilChunks?.size ?? 0) * 480 * 480 * 4 + (this.tierVeilLamp ? 460 * 460 * 4 : 0),
+      onZoneSwap: () => this.clearTierVeilChunks(false),
+      onRunSwap: () => this.clearTierVeilChunks(true),
     });
     // THE SPEECH FABRIC's utterance clocks: a handful of live talkers at
     // most; dropped whole at every zone boundary (speakers are zone-local).
@@ -795,6 +837,7 @@ export class Renderer {
    *  and which zone the last frame drew — identity flips fan out the trims. */
   private stewardWorld: unknown = null;
   private stewardZone: unknown = null;
+  private stewardSeamlessRev = -1;
   private camLockRelease = makeCameraLockRelease();
   private camLockZone: unknown = null;
 
@@ -904,6 +947,11 @@ export class Renderer {
     this.speechFocusLines.clear(); this.dialogueVisibleSpeaker = null;
   }
 
+  /** True once `world` has completed at least one render pass (guards occluded-panel render skipping). */
+  hasRenderedWorld(world: World): boolean {
+    return this.stewardWorld === world;
+  }
+
   private *renderStages(world: World, cooperative: boolean): Generator<void, void, unknown> {
     this.inRenderPass = true;
     this.clearFrameActorMaps();
@@ -921,15 +969,21 @@ export class Renderer {
     // anything draws, so evictees re-bake on sight, never mid-use.
     let boundary = false;
     const zoneCacheKey: unknown = world.groundCacheToken ?? world.zone;
+    const seamlessRev = world.seamlessSurfaceActive && world.seamless ? world.seamless.mountedTopologyRev : -1;
     if (this.stewardWorld !== world) {
       if (this.stewardWorld !== null) trimVisCaches('run');
       this.stewardWorld = world;
       this.stewardZone = zoneCacheKey;
+      this.stewardSeamlessRev = seamlessRev;
       boundary = true;
     } else if (this.stewardZone !== zoneCacheKey) {
       this.stewardZone = zoneCacheKey;
+      this.stewardSeamlessRev = seamlessRev;
       trimVisCaches('zone');
       boundary = true;
+    } else if (seamlessRev !== this.stewardSeamlessRev) {
+      this.stewardSeamlessRev = seamlessRev;
+      trimVisCaches('region');
     }
 
     // THE FALTER (screenFx.ScreenFxDef.falter × VIS_CFG.statusFx.falter):
@@ -1094,7 +1148,7 @@ export class Renderer {
     const hL = this.cam.x - 520, hT = this.cam.y - 520;
     const hR = this.cam.x + vw + 520, hB = this.cam.y + vh + 520;
     for (const st of world.structures) {
-      if ((this.roofFade.get(st.id) ?? 1) <= VIS_CFG.sightVeil.hullGate) continue;
+      if ((this.roofFade.get(st) ?? 1) <= VIS_CFG.sightVeil.hullGate) continue;
       if (st.rect.x + st.rect.w < hL || st.rect.x > hR
         || st.rect.y + st.rect.h < hT || st.rect.y > hB) continue;
       for (const r of st.roofs) this.hullRects.push(r);
@@ -3335,6 +3389,12 @@ export class Renderer {
   private snowChunks = new Map<string, { img: HTMLCanvasElement; cover: number }>();
   private snowZoneRef: unknown = null;
 
+  private clearSnowChunks(): void {
+    if (!this.snowChunks.size) return;
+    for (const e of this.snowChunks.values()) releaseCanvas(e.img);
+    this.snowChunks.clear();
+  }
+
   private drawSnowCover(world: World, vw: number, vh: number): void {
     if (VIS_ABLATE.has('snowwash')) return; // perf forensics (visConfig)
     let cover = world.snowCover;
@@ -3347,13 +3407,16 @@ export class Renderer {
         }
       }
     }
-    if (cover <= 0.02 && !hasFrozenNeighbor) return;
+    if (cover <= 0.02 && !hasFrozenNeighbor) {
+      this.clearSnowChunks();
+      return;
+    }
     const token = world.groundCacheToken ?? world.zone;
     if (this.snowZoneRef !== token) {
       this.snowZoneRef = token;
-      for (const e of this.snowChunks.values()) releaseCanvas(e.img);
-      this.snowChunks.clear();
+      this.clearSnowChunks();
     }
+    const SNOW_MAX_CHUNKS = Math.min(48, VIS_CFG.ground.maxChunks);
     const effectiveCover = hasFrozenNeighbor ? Math.max(cover, SNOW_CFG.frozenBaseline) : cover;
     const { ctx } = this;
     const C = VIS_CFG.ground.chunk; // ride the floor-chunk grid
@@ -3368,7 +3431,7 @@ export class Renderer {
           if (e) { rebakes++; releaseCanvas(e.img); }
           e = { img: this.bakeSnowChunk(cx * C, cy * C, C, cover, world), cover: effectiveCover };
           this.snowChunks.set(key, e);
-          while (this.snowChunks.size > VIS_CFG.ground.maxChunks) {
+          while (this.snowChunks.size > SNOW_MAX_CHUNKS) {
             const oldest = this.snowChunks.keys().next().value;
             if (oldest === undefined) break;
             const old = this.snowChunks.get(oldest);
@@ -3437,10 +3500,17 @@ export class Renderer {
     let byWf = this.animRegionChunks.get(wf);
     if (!byWf) { byWf = new Map(); this.animRegionChunks.set(wf, byWf); }
     const ck = (chx + 4096) * 8192 + (chy + 4096);
-    const cur = byWf.get(ck);
-    if (cur && cur.v === wf.version) return cur.cells;
     const CHUNK = 16;
     const cell = wf.cell;
+    const span = CHUNK * cell;
+    const cur = byWf.get(ck);
+    if (cur) {
+      if (cur.v === wf.version) return cur.cells;
+      if (!cellWalkRectDirtySince(wf, cur.v, chx * span, chy * span, (chx + 1) * span, (chy + 1) * span)) {
+        cur.v = wf.version;
+        return cur.cells;
+      }
+    }
     const gx0 = wf.cols !== undefined ? Math.max(0, chx * CHUNK) : chx * CHUNK;
     const gy0 = wf.rows !== undefined ? Math.max(0, chy * CHUNK) : chy * CHUNK;
     const gx1 = wf.cols !== undefined ? Math.min(wf.cols, (chx + 1) * CHUNK) : (chx + 1) * CHUNK;
@@ -3455,6 +3525,7 @@ export class Renderer {
       }
     }
     byWf.set(ck, { v: wf.version, cells });
+    while (byWf.size > 128) byWf.delete(byWf.keys().next().value!);
     return cells;
   }
 
@@ -3738,6 +3809,7 @@ export class Renderer {
       if (f.age < f.max) this.liquidFx[live++] = f;
     }
     this.liquidFx.length = live;
+    if (this.lastFxSpawn.size > 512) this.lastFxSpawn.clear();
     for (const a of this.visActors) {
       if (a.construct) continue;
       // "Moving" = stepped within the last beat (lastMoveAt is stamped by
@@ -4525,10 +4597,23 @@ export class Renderer {
     }
   }
 
+  private clearTierVeilChunks(releaseLamp = false): void {
+    if (this.tierVeilChunks && this.tierVeilChunks.size > 0) {
+      for (const e of this.tierVeilChunks.values()) releaseCanvas(e.canvas);
+      this.tierVeilChunks.clear();
+    }
+    if (releaseLamp && this.tierVeilLamp) {
+      releaseCanvas(this.tierVeilLamp);
+      this.tierVeilLamp = undefined;
+    }
+  }
+
   private drawTierVeil(world: World, vw: number, vh: number): void {
     const tiers = world.player ? world.tiersAt(world.player.pos) : world.zone.tiers;
-    if (!tiers || tiers.exposure !== 'covered') return;
-    if ((world.player?.tier ?? 0) !== 1) return;
+    if (!tiers || tiers.exposure !== 'covered' || (world.player?.tier ?? 0) !== 1) {
+      this.clearTierVeilChunks(false);
+      return;
+    }
     const wf = world.walk;
     if (!wf?.regionAt) return;
     const ctx = this.ctx;
@@ -4541,9 +4626,10 @@ export class Renderer {
       const chunks = (this.tierVeilChunks ??= new Map());
       if (this.tierVeilZoneKey !== zKey) {
         this.tierVeilZoneKey = zKey;
-        chunks.clear();
+        this.clearTierVeilChunks(false);
       }
       const ver = (wf as { version?: number }).version ?? 0;
+      const cellWf = isCellWalkField(wf) ? wf : null;
       const C = 480; // 16×16 cells @ 30px = exact cell-boundary alignment!
       const cx0 = Math.floor(x0 / C), cy0 = Math.floor(y0 / C);
       const cx1 = Math.floor((x0 + vw) / C), cy1 = Math.floor((y0 + vh) / C);
@@ -4551,6 +4637,9 @@ export class Renderer {
         for (let cx = cx0; cx <= cx1; cx++) {
           const key = `${cx},${cy}`;
           let entry = chunks.get(key);
+          if (entry && entry.v !== ver && cellWf && !cellWalkRectDirtySince(cellWf, entry.v, cx * C, cy * C, (cx + 1) * C, (cy + 1) * C)) {
+            entry.v = ver;
+          }
           if (!entry || entry.v !== ver) {
             const cv = entry?.canvas ?? document.createElement('canvas');
             cv.width = C;
@@ -4566,6 +4655,8 @@ export class Renderer {
             while (chunks.size > 40) {
               const oldest = chunks.keys().next().value;
               if (oldest === undefined) break;
+              const old = chunks.get(oldest);
+              if (old) releaseCanvas(old.canvas);
               chunks.delete(oldest);
             }
           } else {
@@ -4638,7 +4729,7 @@ export class Renderer {
         if (px > r.x && px < r.x + r.w && py > r.y && py < r.y + r.h) { under = true; break; }
       }
       if (!under) continue;
-      const fade = this.roofFade.get(st.id) ?? roofStyle(st.roofStyle).alpha;
+      const fade = this.roofFade.get(st) ?? roofStyle(st.roofStyle).alpha;
       reveal = Math.min(reveal, clamp((L.hideAt - fade) / (L.hideAt - L.showAt), 0, 1));
       if (reveal <= 0) return 0;
     }
@@ -5119,18 +5210,12 @@ export class Renderer {
   // Step under one and the whole structure's roofing fades to a sliver — the
   // interior (and whoever waits inside) reveals only when YOU are inside,
   // detached from any vision/light radius. Per-structure smoothed fade.
-  private roofFade = new Map<string, number>();
-  private roofFadeStructs: World['structures'] | null = null;
+  private roofFade = new WeakMap<PlacedStructure, number>();
   /** THE HULL LAW's per-frame roof-rect list (standing roofs — fed to the
    *  sight veil so their coverage reads solid from outside). Reused. */
   private hullRects: { x: number; y: number; w: number; h: number }[] = [];
 
   private updateRoofFades(world: World): void {
-    // Reset the fades on ARRAY IDENTITY, not zone id: a co-op client's
-    // world.zone.id never changes on applyZone, and structure ids repeat
-    // across zones (grand_castle#0) — but both loadZone and applyZone replace
-    // the structures array itself.
-    if (this.roofFadeStructs !== world.structures) { this.roofFade.clear(); this.roofFadeStructs = world.structures; }
     const seats = world.localHumanSeats();
     const hero = world.player;
     const dt = this.frameDt;
@@ -5147,9 +5232,9 @@ export class Renderer {
             hero.pos.x > r.x - M && hero.pos.x < r.x + r.w + M
             && hero.pos.y > r.y - M && hero.pos.y < r.y + r.h + M);
       const target = inside ? 0.06 : style.alpha;
-      const cur = this.roofFade.get(st.id) ?? style.alpha;
+      const cur = this.roofFade.get(st) ?? style.alpha;
       const fade = cur + (target - cur) * Math.min(1, dt * 8);
-      this.roofFade.set(st.id, fade);
+      this.roofFade.set(st, fade);
     }
   }
 
@@ -5164,7 +5249,7 @@ export class Renderer {
       if (st.rect.x + st.rect.w < rL || st.rect.x > rR
         || st.rect.y + st.rect.h < rT || st.rect.y > rB) continue;
       const style = roofStyle(st.roofStyle);
-      const fade = this.roofFade.get(st.id) ?? style.alpha;
+      const fade = this.roofFade.get(st) ?? style.alpha;
       if (fade < 0.03) continue;
       ctx.globalAlpha = fade;
       const lit = shade(style.fill, 0.16), dark = shade(style.fill, -0.22);
@@ -5457,6 +5542,7 @@ export class Renderer {
     const hits = new Map<number, number>();
     if (!this.speechPointerEnabled || !SPEECH_ATTENTION_CFG.pointer.enabled) return hits;
     const cursor = this.toWorld(this.hudMouse);
+    if (this.lastFxSpawn.size > 512) this.lastFxSpawn.clear();
     for (const a of this.visActors) {
       if (a.dead || !a.defId || !MONSTERS[a.defId]?.npcRole) continue;
       const distance = Math.hypot(a.pos.x - cursor.x, a.pos.y - cursor.y);

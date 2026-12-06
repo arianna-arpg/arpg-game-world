@@ -414,12 +414,16 @@ function rectRelation(
 
 const MAP_TO_WORLD_SCALE = 34; // ~85 map units between linked nodes ≈ ~2,890px region span
 
+const EMPTY_SEAMS: SeamCrossing[] = [];
+
 /** Persistent layout planner mapping surface ZoneDefs to non-overlapping
  *  30px-aligned world boxes and resolving shared border seams. */
 export class SeamlessAtlasLayout {
   readonly seats = new Map<string, RegionSeatRect>();
   readonly seatList: RegionSeatRect[] = [];
   readonly seams = new Map<string, SeamCrossing>();
+  private seamsByZone = new Map<string, SeamCrossing[]>();
+  private corridorSeams: { seam: SeamCrossing; minX: number; minY: number; maxX: number; maxY: number }[] | null = null;
   private worldSeed: number;
   private surfaceSeed: number;
 
@@ -436,7 +440,65 @@ export class SeamlessAtlasLayout {
     this.seats.clear();
     this.seatList.length = 0;
     this.seams.clear();
+    this.seamsByZone.clear();
+    this.corridorSeams = null;
     this.zoneBlendMemo.clear();
+  }
+
+  private putSeam(pk: string, seam: SeamCrossing): void {
+    const prev = this.seams.get(pk);
+    if (prev && prev !== seam) this.removeSeamFromIndex(prev);
+    this.seams.set(pk, seam);
+    if (prev !== seam) {
+      let listA = this.seamsByZone.get(seam.aId);
+      if (!listA) { listA = []; this.seamsByZone.set(seam.aId, listA); }
+      listA.push(seam);
+      let listB = this.seamsByZone.get(seam.bId);
+      if (!listB) { listB = []; this.seamsByZone.set(seam.bId, listB); }
+      listB.push(seam);
+    }
+    this.corridorSeams = null;
+  }
+
+  private removeSeamFromIndex(seam: SeamCrossing): void {
+    const listA = this.seamsByZone.get(seam.aId);
+    if (listA) {
+      const idx = listA.indexOf(seam);
+      if (idx >= 0) listA.splice(idx, 1);
+    }
+    const listB = this.seamsByZone.get(seam.bId);
+    if (listB) {
+      const idx = listB.indexOf(seam);
+      if (idx >= 0) listB.splice(idx, 1);
+    }
+  }
+
+  private removeSeam(pk: string): void {
+    const prev = this.seams.get(pk);
+    if (!prev) return;
+    this.seams.delete(pk);
+    this.removeSeamFromIndex(prev);
+    this.corridorSeams = null;
+  }
+
+  private getCorridorSeams(): readonly { seam: SeamCrossing; minX: number; minY: number; maxX: number; maxY: number }[] {
+    if (this.corridorSeams) return this.corridorSeams;
+    const pad = SEAMLESS_CFG.passHalfW + 340;
+    const out: { seam: SeamCrossing; minX: number; minY: number; maxX: number; maxY: number }[] = [];
+    for (const sm of this.seams.values()) {
+      if (sm.flush || sm.corridorBlocked || sm.totalLength <= 60) continue;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let i = 0; i < sm.waypoints.length; i++) {
+        const wp = sm.waypoints[i];
+        if (wp.x < minX) minX = wp.x;
+        if (wp.y < minY) minY = wp.y;
+        if (wp.x > maxX) maxX = wp.x;
+        if (wp.y > maxY) maxY = wp.y;
+      }
+      out.push({ seam: sm, minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad });
+    }
+    this.corridorSeams = out;
+    return out;
   }
 
   registerSeat(id: string, rect: RegionSeatRect, newlyAdded?: RegionSeatRect[]): void {
@@ -625,7 +687,7 @@ export class SeamlessAtlasLayout {
             || bDef.exits.some((bx, bi) => bx.to === seatId && isLinkLocked?.(bDef, bx, bi)));
           const seam = this.buildSeam(aDef, seatRect, bDef, bSeat, ex.side, locked);
           if (!seam.flush) this.resolveSeamCorridorRoute(seam);
-          this.seams.set(pk, seam);
+          this.putSeam(pk, seam);
         }
       }
     }
@@ -665,7 +727,7 @@ export class SeamlessAtlasLayout {
           if (!seam.flush) {
             this.resolveSeamCorridorRoute(seam);
           }
-          this.seams.set(pk, seam);
+          this.putSeam(pk, seam);
         } else {
           existing.locked = locked;
           if (existing.style === 'sealed_gate' && !locked) {
@@ -691,7 +753,7 @@ export class SeamlessAtlasLayout {
     for (const [pk, seam] of [...this.seams.entries()]) {
       if (livePairs.has(pk)) continue;
       if (zoneMap[seam.aId] && zoneMap[seam.bId]) {
-        this.seams.delete(pk);
+        this.removeSeam(pk);
       }
     }
   }
@@ -743,6 +805,7 @@ export class SeamlessAtlasLayout {
    *  intervening regions. Marks `corridorBlocked = true` only when completely
    *  boxed in beyond 2-bend reach. */
   private resolveSeamCorridorRoute(seam: SeamCrossing): void {
+    this.corridorSeams = null;
     seam.elbow = undefined;
     seam.corridorBlocked = false;
     const ax = seam.mouthA.x, ay = seam.mouthA.y;
@@ -1446,13 +1509,9 @@ export class SeamlessAtlasLayout {
     return out;
   }
 
-  /** All seams incident to `zoneId`. */
+  /** All seams incident to `zoneId` (O(1) indexed lookup). */
   seamsFor(zoneId: string): SeamCrossing[] {
-    const out: SeamCrossing[] = [];
-    for (const s of this.seams.values()) {
-      if (s.aId === zoneId || s.bId === zoneId) out.push(s);
-    }
-    return out;
+    return this.seamsByZone.get(zoneId) ?? EMPTY_SEAMS;
   }
 
   /** Compose perimeter walls, open mouths, sanctuary watch-gates, and pass
@@ -2127,29 +2186,33 @@ export class SeamlessAtlasLayout {
     //     segment `A <-> B`, blend smoothly along polyline progress `u in [0, 1]`
     //     so third regions behind the pass wall NEVER hijack the pass's biome!
     if (rawBestDist > 0 && this.seams.size > 0) {
-      let bestSeam: SeamCrossing | null = null;
-      let bestCorridorDist = SEAMLESS_CFG.passHalfW + 340;
-      let bestU = 0.5;
-      for (const sm of this.seams.values()) {
-        if (sm.flush || sm.corridorBlocked || sm.totalLength <= 60) continue;
-        const pr = projectOntoPolyline(qx, qy, sm.waypoints);
-        if (pr.dist < bestCorridorDist) {
-          bestCorridorDist = pr.dist;
-          bestSeam = sm;
-          bestU = pr.u;
+      const cSeams = this.getCorridorSeams();
+      if (cSeams.length > 0) {
+        let bestSeam: SeamCrossing | null = null;
+        let bestCorridorDist = SEAMLESS_CFG.passHalfW + 340;
+        let bestU = 0.5;
+        for (let i = 0; i < cSeams.length; i++) {
+          const cs = cSeams[i];
+          if (qx < cs.minX || qx > cs.maxX || qy < cs.minY || qy > cs.maxY) continue;
+          const pr = projectOntoPolyline(qx, qy, cs.seam.waypoints);
+          if (pr.dist < bestCorridorDist) {
+            bestCorridorDist = pr.dist;
+            bestSeam = cs.seam;
+            bestU = pr.u;
+          }
         }
-      }
-      if (bestSeam) {
-        const sA = this.seats.get(bestSeam.aId);
-        const sB = this.seats.get(bestSeam.bId);
-        if (sA && sB) {
-          const s = bestU * bestU * (3 - 2 * bestU);
-          let cCount = 0;
-          cCount = this.pushSeatThemeWeight(target, cCount, sA, zoneMap, fallback, wx, wy, 1 - s);
-          cCount = this.pushSeatThemeWeight(target, cCount, sB, zoneMap, fallback, wx, wy, s);
-          if (cCount > 0) {
-            target.count = cCount;
-            return target;
+        if (bestSeam) {
+          const sA = this.seats.get(bestSeam.aId);
+          const sB = this.seats.get(bestSeam.bId);
+          if (sA && sB) {
+            const s = bestU * bestU * (3 - 2 * bestU);
+            let cCount = 0;
+            cCount = this.pushSeatThemeWeight(target, cCount, sA, zoneMap, fallback, wx, wy, 1 - s);
+            cCount = this.pushSeatThemeWeight(target, cCount, sB, zoneMap, fallback, wx, wy, s);
+            if (cCount > 0) {
+              target.count = cCount;
+              return target;
+            }
           }
         }
       }

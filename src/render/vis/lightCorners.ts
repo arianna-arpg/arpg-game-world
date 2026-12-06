@@ -1,11 +1,11 @@
-import type { CellWalkField } from '../../world/tiledWalk';
+import { cellWalkRectDirtySince, type CellWalkField } from '../../world/tiledWalk';
 import { regionKind } from '../../world/regions';
 import { tierElevOf } from '../../engine/tiers';
 import { LOS_CFG } from '../../engine/los';
 
-type Grid = Pick<CellWalkField, 'cellSize' | 'version' | 'regionAt'>;
+type Grid = Pick<CellWalkField, 'cellSize' | 'version' | 'regionAt'> & Partial<Pick<CellWalkField, 'dirty' | 'dirtyFloodV'>>;
 type Point = { x:number; y:number };
-interface CachedBlock { readonly points: readonly Point[]; readonly hasBlocker: boolean }
+interface CachedBlock { v: number; readonly points: readonly Point[]; readonly hasBlocker: boolean }
 export interface LightCornerQuery { readonly corners: readonly Point[]; readonly anyBlocker: boolean }
 
 const BLOCK = 16, CACHE_BLOCKS = 384, MAX_QUERY_BLOCKS = 64;
@@ -30,7 +30,7 @@ function regionSightOf(id: string): { b: boolean; deck: number | null; hf?: numb
   return v;
 }
 
-const caches = new WeakMap<Grid, { version:number; blocks:Map<string,CachedBlock> }>();
+const caches = new WeakMap<Grid, Map<string, CachedBlock>>();
 
 /** Query exposed terrain corners AND whether any sight-blocking cell exists in
  *  the queried blocks, allowing open-ground lights to exit in O(1). */
@@ -41,16 +41,24 @@ export function lightCornerQuery(grid:Grid,x:number,y:number,r:number,tier:numbe
   // Extremely fine grids / authoring-only giant lights retain the bounded
   // radial path. Never turn a light query into an unbounded terrain scan.
   if((Math.ceil(2*r/span)+1)**2>MAX_QUERY_BLOCKS)return FALLBACK_QUERY;
-  let cache=caches.get(grid);
-  if(!cache||cache.version!==grid.version){
-    cache={version:grid.version,blocks:new Map()};caches.set(grid,cache);
+  let blocks=caches.get(grid);
+  if(!blocks){
+    blocks=new Map();caches.set(grid,blocks);
   }
+  const hasDirtyRects = Array.isArray(grid.dirty) && typeof grid.dirtyFloodV === 'number';
   const cs=grid.cellSize,eye=tier+LOS_CFG.elev.eye,r2=r*r;
   let points:Point[]|null=null;
   let anyBlocker=false;
   for(let by=y0;by<=y1;by++)for(let bx=x0;bx<=x1;bx++){
     const key=bx+','+by+','+tier;
-    let block=cache.blocks.get(key);
+    let block=blocks.get(key);
+    if(block && block.v !== grid.version){
+      if(hasDirtyRects && !cellWalkRectDirtySince(grid as Pick<CellWalkField, 'version' | 'dirty' | 'dirtyFloodV' | 'cellSize'>, block.v, bx*span, by*span, (bx+1)*span, (by+1)*span)){
+        block.v = grid.version;
+      } else {
+        block = undefined;
+      }
+    }
     if(!block){
       let corners:Point[]|null=null;
       let hasBlocker=false;
@@ -69,11 +77,11 @@ export function lightCornerQuery(grid:Grid,x:number,y:number,r:number,tier:numbe
           (corners??=[]).push({x:(bx*BLOCK+i)*cs,y:(by*BLOCK+j)*cs});
         }
       }
-      block={points:corners??EMPTY_POINTS,hasBlocker};
-      cache.blocks.set(key,block);
-      while(cache.blocks.size>CACHE_BLOCKS)cache.blocks.delete(cache.blocks.keys().next().value!);
-    } else if(cache.blocks.size>LRU_TOUCH_THRESHOLD){
-      cache.blocks.delete(key);cache.blocks.set(key,block);
+      block={v:grid.version,points:corners??EMPTY_POINTS,hasBlocker};
+      blocks.set(key,block);
+      while(blocks.size>CACHE_BLOCKS)blocks.delete(blocks.keys().next().value!);
+    } else if(blocks.size>LRU_TOUCH_THRESHOLD){
+      blocks.delete(key);blocks.set(key,block);
     }
     if(block.hasBlocker){
       anyBlocker=true;

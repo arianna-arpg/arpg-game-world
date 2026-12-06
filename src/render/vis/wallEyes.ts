@@ -15,7 +15,7 @@
 // ---------------------------------------------------------------------------
 
 import type { World } from '../../engine/world';
-import { isCellWalkField, type CellWalkField } from '../../world/tiledWalk';
+import { cellWalkRectDirtySince, isCellWalkField, type CellWalkField } from '../../world/tiledWalk';
 import { regionKind } from '../../world/regions';
 import { withAlpha } from './color';
 import { VIS_CFG } from './visConfig';
@@ -61,9 +61,16 @@ export class WallEyes {
     let byWalk = this.chunks.get(walk);
     if (!byWalk) { byWalk = new Map(); this.chunks.set(walk, byWalk); }
     const ck = eyeChunkKey(cx, cy);
-    const cur = byWalk.get(ck);
-    if (cur && cur.v === walk.version) return cur.sockets;
     const cell = walk.cell;
+    const span = EYE_CHUNK_CELLS * cell;
+    const cur = byWalk.get(ck);
+    if (cur) {
+      if (cur.v === walk.version) return cur.sockets;
+      if (!cellWalkRectDirtySince(walk, cur.v, cx * span, cy * span, (cx + 1) * span, (cy + 1) * span)) {
+        cur.v = walk.version;
+        return cur.sockets;
+      }
+    }
     const gx0 = walk.cols !== undefined ? Math.max(0, cx * EYE_CHUNK_CELLS) : cx * EYE_CHUNK_CELLS;
     const gy0 = walk.rows !== undefined ? Math.max(0, cy * EYE_CHUNK_CELLS) : cy * EYE_CHUNK_CELLS;
     const gx1 = walk.cols !== undefined ? Math.min(walk.cols - 1, (cx + 1) * EYE_CHUNK_CELLS - 1) : (cx + 1) * EYE_CHUNK_CELLS - 1;
@@ -79,6 +86,7 @@ export class WallEyes {
       }
     }
     byWalk.set(ck, { v: walk.version, sockets });
+    while (byWalk.size > 128) byWalk.delete(byWalk.keys().next().value!);
     return sockets;
   }
 

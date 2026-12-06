@@ -2318,7 +2318,9 @@ function tick(now: number): void {
           frameDialogueAvail = computeDialogueAvailable();
           perfRenT0 = performance.now();
           trail.phase = 'render';
-          renderer.render(world);
+          if (directorHold || director || !ui.isWorldCanvasOccluded() || !renderer.hasRenderedWorld(world)) {
+            renderer.render(world);
+          }
           trail.phase = 'network broadcast';
           perfRenderMs = performance.now() - perfRenT0;
         } finally {
@@ -2654,7 +2656,9 @@ function clientApplyAndRender(dt: number): void {
   pollCaravanReturn();
   feedRendererAim();
   trail.phase = 'client render';
-  renderer.render(world);
+  if (directorHold || director || !ui.isWorldCanvasOccluded() || !renderer.hasRenderedWorld(world)) {
+    renderer.render(world);
+  }
 }
 
 /** CLIENT: position the OWN hero by PREDICTION instead of snapshot interpolation —

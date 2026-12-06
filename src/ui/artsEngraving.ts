@@ -1,4 +1,5 @@
 import { engravedPlate, hidden, svg, word } from './runicEngraving';
+import { passiveRoutesForNode } from './passiveTreeRoutes';
 import { encipher } from '../data/runescript';
 import type { SkillInstance } from '../engine/skills';
 import type { Seat } from '../engine/world';
@@ -89,14 +90,24 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
       const pixel = passive && ctm ? 1 / Math.max(.05, Math.hypot(ctm.a, ctm.b)) : 1;
       layer = hidden(svg('g', { 'pointer-events': 'none', class: 'arts-cue', color: e.color || 'var(--inv-light,#ead49a)' }));
       // Use the path and coordinate space of the revealed artwork, including panned maps.
-      const route = e.kind === 'passive' ? [...tree.querySelectorAll<SVGGElement>('.passive-tree-route[data-a="' + CSS.escape(e.node) + '"],.passive-tree-route[data-b="' + CSS.escape(e.node) + '"]')].find(g => e.from.has((g.dataset.a === e.node ? g.dataset.b : g.dataset.a) ?? '')) : undefined;
+      const candidates = e.kind === 'passive'
+        ? (passiveRoutesForNode(tree, e.node) ?? tree.querySelectorAll<SVGGElement>('.passive-tree-route[data-a="' + CSS.escape(e.node) + '"],.passive-tree-route[data-b="' + CSS.escape(e.node) + '"]'))
+        : undefined;
+      let route: SVGGElement | undefined;
+      if (e.kind === 'passive' && candidates) {
+        for (const cand of candidates) {
+          const g = cand as SVGGElement;
+          if (e.from.has((g.dataset.a === e.node ? g.dataset.b : g.dataset.a) ?? '')) { route = g; break; }
+        }
+      }
       const edge = passive ? route?.querySelector('.passive-route-face') : [...tree.querySelectorAll('.st-edge')].find(v => Number(v.getAttribute('x2')) === x && Number(v.getAttribute('y2')) === y && Number(v.getAttribute('stroke-width')) >= 3);
+      const edgeMatrix = edge ? (edge as SVGGraphicsElement).getScreenCTM() : null;
+      const parentMatrix = edge && node.parentElement instanceof SVGGraphicsElement ? node.parentElement.getScreenCTM() : null;
       node.parentElement?.append(layer);
       if (edge) {
         const trace = edge.cloneNode(false) as SVGElement;
         // A rotated Passive Tree ring can put the route and node in different groups.
-        const edgeMatrix = (edge as SVGGraphicsElement).getScreenCTM();
-        const layerMatrix = (layer as SVGGElement).getScreenCTM();
+        const layerMatrix = parentMatrix ?? (layer as SVGGElement).getScreenCTM();
         if (edgeMatrix && layerMatrix) {
           const m = layerMatrix.inverse().multiply(edgeMatrix);
           trace.setAttribute('transform', `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`);
@@ -141,6 +152,12 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
       const host = getHost();
       if (!host?.getClientRects().length)
         continue;
+      const w = host.clientWidth, h = host.clientHeight;
+      const rankIconRect = e.kind === 'rank' ? host.querySelector('.arts-art-icon')?.getBoundingClientRect() : undefined;
+      const emblem = e.kind !== 'awaken' && e.kind !== 'rank' ? host.querySelector(':scope > .arts-sup-icon,:scope > svg') : null;
+      const inkRect = emblem?.getBoundingClientRect();
+      const hostRect = e.kind !== 'awaken' ? host.getBoundingClientRect() : undefined;
+      const hostClientLeft = e.kind !== 'awaken' && e.kind !== 'rank' ? host.clientLeft : 0;
       layer = document.createElement('span');
       layer.className = 'arts-cue';
       hidden(layer);
@@ -151,7 +168,6 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
         if (next?.getClientRects().length)
           next.append(layer);
       } };
-      const w = host.clientWidth, h = host.clientHeight;
       const art = svg('svg', { viewBox: '0 0 ' + w + ' ' + h });
       layer.append(art);
       if (e.kind === 'awaken') {
@@ -163,7 +179,8 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
         motion(layer, [{ opacity: 0 }, { opacity: .9, offset: .32 }, { opacity: .58, offset: .62 }, { opacity: 0 }], 900, 0, 'ease-in-out');
       }
       else if (e.kind === 'rank') {
-        const b = host.querySelector('.arts-art-icon')!.getBoundingClientRect(), c = host.getBoundingClientRect();
+        const b = rankIconRect ?? host.querySelector('.arts-art-icon')!.getBoundingClientRect();
+        const c = hostRect ?? host.getBoundingClientRect();
         const x = b.x - c.x + b.width / 2, y = b.y - c.y + b.height / 2;
         const frame = svg('rect', { x: 2, y: 2, width: w - 4, height: h - 4, rx: 4, class: 'cue-etch cue-lamp', 'stroke-width': 1.4, pathLength: 1, 'stroke-dasharray': 1 });
         art.append(frame);
@@ -180,9 +197,8 @@ function light(pane: HTMLElement, events: Cue[], live: Set<CueEffect>) {
       }
       else {
         const on = e.kind === 'inscribe';
-        const emblem = host.querySelector(':scope > .arts-sup-icon,:scope > svg');
-        const ink = emblem?.getBoundingClientRect(), well = host.getBoundingClientRect();
-        const x = ink ? ink.left + ink.width / 2 - well.left - host.clientLeft : w / 2, y = h / 2;
+        const well = hostRect ?? host.getBoundingClientRect();
+        const x = inkRect ? inkRect.left + inkRect.width / 2 - well.left - hostClientLeft : w / 2, y = h / 2;
         const origin = svg('g', { transform: 'translate(' + x + ' ' + y + ')' });
         art.append(origin);
         const ring = svg('g', { class: 'cue-etch cue-lamp', 'stroke-width': 1.2 });
@@ -302,9 +318,13 @@ export class ArtsEngraving {
         events.push({ kind: 'node', id: inst.def.id, color: inst.def.color, node });
     }
     if (events.length)
-      light(this.pane, events, new Set());
+      light(this.pane, events, this.live);
   }
   hidePassives(): void { this.passive = undefined; }
+  reset(): void {
+    this.hideArts();
+    this.passive = undefined;
+  }
   drawPassives(seat: Seat): void {
     const prev = this.passive, points = seat.meta.allocated;
     const events: Cue[] = [];
@@ -317,6 +337,6 @@ export class ArtsEngraving {
     }
     this.passive = { owner: seat.meta, points: new Set(points) };
     if (events.length)
-      light(this.pane, events, new Set());
+      light(this.pane, events, this.live);
   }
 }

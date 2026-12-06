@@ -1152,8 +1152,12 @@ export class ConjuredGround {
     } else {
       const walk = this.walk, cell = walk.cell;
       const gx = c.gx, gy = c.gy;
-      walk.fillRegion(gx * cell + 1, gy * cell + 1, (gx + 1) * cell - 1, (gy + 1) * cell - 1,
-        c.prior, true);
+      const unmounted = (walk as { isUnmountedCell?: (x: number, y: number) => boolean })
+        .isUnmountedCell?.((gx + 0.5) * cell, (gy + 0.5) * cell);
+      if (!unmounted) {
+        walk.fillRegion(gx * cell + 1, gy * cell + 1, (gx + 1) * cell - 1, (gy + 1) * cell - 1,
+          c.prior, true);
+      }
       if (c.collapsePrior >= 0) this.peers.collapse?.releaseCell(i, c.collapsePrior);
     }
     this.gone.set(i, this.clock);

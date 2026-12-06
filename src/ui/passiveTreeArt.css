@@ -85,7 +85,7 @@
 #passive-tree .tree-panzoom-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   width: 100%;
   height: 100%;
   pointer-events: none;
@@ -94,14 +94,39 @@
 #passive-tree .tree-pan-shield {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 3;
   pointer-events: none;
   cursor: var(--cursor-grabbing, grabbing);
 }
-#passive-tree #tree-svg {
+#passive-tree #tree-svg,
+#passive-tree #tree-hover-svg {
   transform-origin: 0 0;
 }
-#passive-tree .tree-viewport > #tree-svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+#passive-tree .tree-viewport > #tree-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+#passive-tree .tree-viewport > #tree-hover-svg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* DisplayLock (#passive-tree closed or shelved once laid out): preserves LayoutSVG*
+   objects in memory (~13ms reopen) while completely shielding all 55,000+ SVG
+   elements from :root / body style recalcs, layout, paint, and layerization! */
+#passive-tree.tree-cv-lock:is(.hidden, .folio-shelved) > .tree-viewport {
+  content-visibility: hidden;
+}
 
 /* Keep a mounted passive SVG's LayoutSVG* tree and computed styles 100% live and
    clean when closed or shelved by moving the outer panel off-screen using ONLY

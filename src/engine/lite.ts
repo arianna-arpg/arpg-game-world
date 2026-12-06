@@ -463,6 +463,9 @@ export class LitePool {
    *  the street never nips the duct runner beneath it. */
   readonly story: Uint8Array;
   readonly alive: Uint8Array;
+  /** Seamless region ownership tag (`0` = untagged/owned; `>= 1` = interned region id).
+   *  Zeroed on `reset`, `spawn`, and `free` so recycled row slots never inherit stale region tags. */
+  readonly regionTag: Int32Array;
 
   used = 0;
   liveCount = 0;
@@ -497,6 +500,7 @@ export class LitePool {
     this.pocket = new Int16Array(cap);
     this.story = new Uint8Array(cap);
     this.alive = new Uint8Array(cap);
+    this.regionTag = new Int32Array(cap);
     this.freeList = new Int32Array(cap);
     this.nexts = new Int32Array(cap);
     this.inBucket = new Uint8Array(cap);
@@ -524,6 +528,7 @@ export class LitePool {
     this.inBucket.fill(0);
     this.unbucketed.length = 0;
     this.alive.fill(0);
+    this.regionTag.fill(0);
     this.used = 0;
     this.liveCount = 0;
     this.freeTop = 0;
@@ -552,6 +557,7 @@ export class LitePool {
     this.story[i] = story;
     this.phase[i] = ((this.seat[i] & 0xfff) / 0xfff) * Math.PI * 2;
     this.alive[i] = 1;
+    this.regionTag[i] = 0;
     this.inBucket[i] = 0;
     this.unbucketed.push(i);
     this.liveCount++;
@@ -563,6 +569,7 @@ export class LitePool {
   free(i: number): void {
     if (!this.alive[i]) return;
     this.alive[i] = 0;
+    this.regionTag[i] = 0;
     this.inBucket[i] = 0;
     this.liveCount--;
     this.freeList[this.freeTop++] = i;

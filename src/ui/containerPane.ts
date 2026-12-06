@@ -89,6 +89,14 @@ export class ContainerPane {
     this.landingMemo = null;
   }
 
+  reset(): void {
+    this.landingMemo = null;
+    this.inscription.reset();
+    this.stopAmbience?.();
+    this.stopAmbience = undefined;
+    this.reliquaryDom = undefined;
+  }
+
   // ------------------------------------------------------------- reads ----
 
   /** Every container that EXISTS for the run (rung 0 owned — the existence

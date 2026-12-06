@@ -93,7 +93,8 @@ import type { Doodad } from '../../engine/levelgen';
 import { doodadRuleOf, sightShadowFrac, hitSurfaceOf } from '../../engine/levelgen';
 import { castGridRay, LOS_CFG } from '../../engine/los';
 import { tierElevOf } from '../../engine/tiers';
-import { isCellWalkField, type CellWalkField } from '../../world/tiledWalk';
+import { registerDoodadFamily } from '../../engine/doodadFamilies';
+import { cellWalkRectDirtySince, isCellWalkField, type CellWalkField } from '../../world/tiledWalk';
 import { regionKind } from '../../world/regions';
 import { visibilityRaster, type VisibilityRasterView } from './visibilityRaster';
 import { VisibilityCandidates } from './visibilityCandidates';
@@ -110,7 +111,13 @@ export interface SightView {
   doodads: readonly Doodad[];
   doodadsNear(x: number, y: number, reach: number): readonly Doodad[];
   doodadRev: number;
+  doodadFamilyRev?(id: string): number;
 }
+
+registerDoodadFamily('sight-blocker', kind => {
+  const r = doodadRuleOf(kind);
+  return !!(r.veilPierce || (r.sightShadow !== false && r.blocksShot));
+});
 
 /** The path surface the shadow builders draw into. Path2D and canvas
  *  contexts both satisfy it structurally — the probe passes a collector and
@@ -474,11 +481,12 @@ export class SightVeil {
     // doodad list changes (identity/length/rev), or the reach outgrows the
     // last sweep. Between rebuilds this costs nothing per frame.
     const bx = Math.floor(p.x / GATHER_BUCKET), by = Math.floor(p.y / GATHER_BUCKET);
-    if (bx !== this.dooBx || by !== this.dooBy || view.doodadRev !== this.dooRev
+    const dooRev = view.doodadFamilyRev ? view.doodadFamilyRev('sight-blocker') : view.doodadRev;
+    if (bx !== this.dooBx || by !== this.dooBy || dooRev !== this.dooRev
       || view.doodads !== this.dooArr || view.doodads.length !== this.dooLen
       || this.radius > this.dooR || heroLifted) {
       if (this.gatherDoodads(view)) geometryChanged = true;
-      this.dooBx = bx; this.dooBy = by; this.dooRev = view.doodadRev;
+      this.dooBx = bx; this.dooBy = by; this.dooRev = dooRev;
       this.dooArr = view.doodads; this.dooLen = view.doodads.length;
       this.dooR = this.radius + GATHER_PAD;
     }
@@ -500,13 +508,18 @@ export class SightVeil {
     if (g) {
       const stepPx = g.cellSize * 4;
       const gbx = Math.floor(p.x / stepPx), gby = Math.floor(p.y / stepPx);
-      if (g !== this.gridRef || gbx !== this.gridBx || gby !== this.gridBy
-        || g.version !== this.gridV || this.radius > this.gridR || hullChanged
+      const gridSpan = this.radius + GATHER_PAD + stepPx;
+      const gridDirty = g !== this.gridRef || (g.version !== this.gridV
+        && cellWalkRectDirtySince(g, this.gridV, p.x - gridSpan, p.y - gridSpan, p.x + gridSpan, p.y + gridSpan));
+      if (gbx !== this.gridBx || gby !== this.gridBy
+        || gridDirty || this.radius > this.gridR || hullChanged
         || heroLifted) {
         this.extractEdges(g);
         geometryChanged = true;
         this.gridRef = g; this.gridBx = gbx; this.gridBy = gby;
         this.gridV = g.version; this.gridR = this.radius + GATHER_PAD;
+      } else if (this.gridV !== g.version) {
+        this.gridV = g.version;
       }
     } else if (this.gridRef) {
       this.gridRef = null;

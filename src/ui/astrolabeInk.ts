@@ -14,29 +14,40 @@ const sharedPaths = new Map<string, Path2D>();
 const EMPTY_DASH: number[] = [];
 const dashCache = new Map<string, number[]>();
 
-function cachedPath(d: string): Path2D {
-  let p = sharedPaths.get(d);
-  if (!p) { p = new Path2D(d); sharedPaths.set(d, p); }
+const MAX_SHARED_PATHS = 4096;
+const MAX_DASH_CACHE = 256;
+
+function putSharedPath(key: string, p: Path2D): Path2D {
+  if (sharedPaths.size >= MAX_SHARED_PATHS) sharedPaths.delete(sharedPaths.keys().next().value!);
+  sharedPaths.set(key, p);
   return p;
+}
+
+function cachedPath(d: string): Path2D {
+  return sharedPaths.get(d) ?? putSharedPath(d, new Path2D(d));
 }
 
 function cachedCirclePath(cx: number, cy: number, r: number): Path2D {
   const key = `@c:${cx},${cy},${r}`;
   let p = sharedPaths.get(key);
-  if (!p) { p = new Path2D(); p.arc(cx, cy, r, 0, 2 * Math.PI); sharedPaths.set(key, p); }
+  if (!p) { p = new Path2D(); p.arc(cx, cy, r, 0, 2 * Math.PI); putSharedPath(key, p); }
   return p;
 }
 
 function cachedLinePath(x1: number, y1: number, x2: number, y2: number): Path2D {
   const key = `@l:${x1},${y1},${x2},${y2}`;
   let p = sharedPaths.get(key);
-  if (!p) { p = new Path2D(); p.moveTo(x1, y1); p.lineTo(x2, y2); sharedPaths.set(key, p); }
+  if (!p) { p = new Path2D(); p.moveTo(x1, y1); p.lineTo(x2, y2); putSharedPath(key, p); }
   return p;
 }
 
 function cachedDash(raw: string): number[] {
   let d = dashCache.get(raw);
-  if (!d) { d = raw.trim().split(/[ ,]+/).map(Number); dashCache.set(raw, d); }
+  if (!d) {
+    d = raw.trim().split(/[ ,]+/).map(Number);
+    if (dashCache.size >= MAX_DASH_CACHE) dashCache.delete(dashCache.keys().next().value!);
+    dashCache.set(raw, d);
+  }
   return d;
 }
 

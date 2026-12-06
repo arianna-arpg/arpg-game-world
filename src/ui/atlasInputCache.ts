@@ -14,4 +14,8 @@ export class AtlasInputCache<T> {
     while (this.entries.size > this.capacity) this.entries.delete(this.entries.keys().next().value!);
     return value;
   }
+  clear(): void {
+    this.owner = null;
+    this.entries.clear();
+  }
 }

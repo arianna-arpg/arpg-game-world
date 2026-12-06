@@ -323,7 +323,12 @@ export function drawSkillIcon(
   if (cache.size >= (limit * 7) >> 3) {
     cache.delete(finalKey);
     cache.set(finalKey, image);
-    while (cache.size > limit) cache.delete(cache.keys().next().value!);
+    while (cache.size > limit) {
+      const oldestKey = cache.keys().next().value!;
+      const old = cache.get(oldestKey);
+      if (old) old.width = old.height = 0;
+      cache.delete(oldestKey);
+    }
   }
   ctx.drawImage(image, x, y, size, size);
   return true;

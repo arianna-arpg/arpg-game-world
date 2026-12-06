@@ -299,6 +299,7 @@ export function atlasChart(inp: AtlasChartInput, budgetMs: number = ATLAS_CFG.ra
         j.spentMs += performance.now() - t0;
         j.phase = 'encoding';
         encodeCanvasBlob(j.canvas, (href) => {
+          j.canvas.width = 0; j.canvas.height = 0;
           if (current !== j) {
             if (href.startsWith('blob:')) URL.revokeObjectURL(href);
             return;
@@ -330,7 +331,10 @@ export function atlasRaster(key: string): AtlasRaster | null { return cache.get(
 
 /** Drop queued or in-flight jobs nobody asks for any more. */
 export function atlasKeep(keys: readonly string[]): void {
-  if (current && !keys.includes(current.key)) current = null;
+  if (current && !keys.includes(current.key)) {
+    current.canvas.width = 0; current.canvas.height = 0;
+    current = null;
+  }
   for (let i = workerQueue.length - 1; i >= 0; i--) {
     if (!keys.includes(workerQueue[i].key)) workerQueue.splice(i, 1);
   }
@@ -345,7 +349,7 @@ export function atlasChartBusy(): boolean {
 export function atlasChartReset(): void {
   revision++;
   workerGeneration++;
-  current = null;
+  if (current) { current.canvas.width = 0; current.canvas.height = 0; current = null; }
   workerQueue.length = 0;
   for (const r of cache.values()) URL.revokeObjectURL(r.href);
   cache.clear();
