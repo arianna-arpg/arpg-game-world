@@ -1,7 +1,7 @@
 /** Compare the live registries, including startup abilities, with the shared website/game manifest. */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
@@ -18,9 +18,12 @@ type Snapshot = { key: string; name: string; definition: Record<string, unknown>
 const args = process.argv.slice(2);
 const library = option('--library');
 const baseline = option('--baseline') ?? (library && resolve(library, 'sources/icon-catalogue-v1/inventory.json'));
-const manifest = read<{ entries: Selection[] }>('site/assets/art/icons/manifest.json');
-const prepared = read<{ pendingRegistration: string[] }>('scripts/fixtures/ability-artwork-2026-12-02.json').pendingRegistration;
-const local = library ? read<{ entries: Selection[] }>(resolve(library, 'catalog/icon-art.json')).entries : [];
+const manifest = read<{ sourceCatalogue: string; entries: Selection[] }>('site/assets/art/icons/manifest.json');
+const prepared = read<{ pendingRegistration: string[] }>('scripts/fixtures/prepared-ability-artwork.json').pendingRegistration;
+const cataloguePath = manifest.sourceCatalogue.replace(/^Hollow Wake Assets\//, '');
+const localPath = library && resolve(library, cataloguePath);
+if (library && localPath && !localPath.startsWith(resolve(library) + sep)) throw new Error('Catalogue path leaves the asset library');
+const local = localPath ? read<{ entries: Selection[] }>(localPath).entries : [];
 const history = baseline ? read<{ entries: Snapshot[] }>(baseline).entries : [];
 const snapshots = new Map(history.map(entry => [entry.key, entry]));
 const localByKey = new Map(local.map(entry => [entry.key, entry]));
