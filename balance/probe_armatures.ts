@@ -414,6 +414,13 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   const foe = spawnFoe(w,hook.x-base.x,hook.y-base.y);
   step(w,.15);
   check('A fire-bond barb hooks a crossing foe', foe.statuses.some(s=>s.id==='barb_caught'));
+  const beforeReconnect = { age: band.visualAge, tick: band.tickTimer, a: band.a };
+  const rigApi = w as unknown as { addTether: (a: typeof p, b: typeof p, spec: NonNullable<typeof SUPPORTS.transient_inferno.tether>, inst: typeof totem, owner: typeof p) => void };
+  rigApi.addTether(band.b, band.a, SUPPORTS.transient_inferno.tether!, totem, p);
+  check('Reconnecting a rigged fire bond keeps its hook, orientation and damage cadence',
+    w.tethers.find(t => t.visual === 'transient_inferno') === band && band.a === beforeReconnect.a
+    && band.ax === band.a.pos.x && band.bx === band.b.pos.x
+    && band.visualAge === beforeReconnect.age && band.tickTimer === beforeReconnect.tick);
   foe.pos.y += 20; const heldLife=foe.life; step(w,.62);
   check('Caught enemies keep receiving fire bond damage off the original line',foe.life<heldLife);
   const hp=foe.life; foe.pos.y+=75; step(w,.035,.01);

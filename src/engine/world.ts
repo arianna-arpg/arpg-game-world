@@ -44199,9 +44199,11 @@ export class World {
   private addTether(a: Actor, b: Actor, spec: TetherSpec, inst: SkillInstance, owner: Actor): void {
     if (a === b || a.dead || b.dead) return;
     const affects = spec.affects ?? 'enemies';
-    const current = this.tethers.find(t => t.skillId === inst.def.id && t.link === spec.link
+    const previousIndex = this.tethers.findIndex(t => t.skillId === inst.def.id && t.link === spec.link
       && t.visual === spec.visual && t.affects === affects && ((t.a === a && t.b === b) || (t.a === b && t.b === a)));
-    if (this.hasCordInscription(inst)) this.rigOwners.set(owner, this.time + 3);
+    const current = this.tethers[previousIndex];
+    const rigged = this.hasCordInscription(inst);
+    if (rigged) this.rigOwners.set(owner, this.time + 3);
     const extra = instanceMods(inst);
     const type: DamageType = spec.damageType ?? 'physical';
     const tags = skillContextTags(inst, [type]);
@@ -44239,10 +44241,16 @@ export class World {
       color: spec.color ?? (domType ? DAMAGE_COLOR[domType] : '#7ec88a'),
       ax: a.pos.x, ay: a.pos.y, bx: b.pos.x, by: b.pos.y,
     };
-    if (current) {
-      // Reattaching the same cord keeps its material orientation, hooks, pin and tick clock.
-      Object.assign(current, band, { a: current.a, b: current.b, tickTimer: current.tickTimer, visualAge: current.visualAge });
-    } else this.tethers.push(band);
+    if (current && rigged && current.inst === inst) {
+      // Keep hooks and slack on their material end when a rig reconnects in reverse.
+      Object.assign(current, band, { a: current.a, b: current.b,
+        ax: current.a.pos.x, ay: current.a.pos.y, bx: current.b.pos.x, by: current.b.pos.y,
+        tickTimer: current.tickTimer, visualAge: current.visualAge });
+    } else if (current) {
+      this.tethers[previousIndex] = band;
+    } else {
+      this.tethers.push(band);
+    }
   }
 
   /** Attach a freshly-spawned object's tethers: caster-links back to its
