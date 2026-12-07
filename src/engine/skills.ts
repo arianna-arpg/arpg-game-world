@@ -4628,7 +4628,7 @@ export interface OpticConvergenceEffect {
  *  positions with an active Armature in a dual-origin shatter ('transpose'). */
 export interface ArmatureCommandEffect {
   type: 'armatureCommand';
-  mode: 'reel' | 'pirouette' | 'transpose';
+  mode: 'reel' | 'pirouette' | 'transpose' | 'volt' | 'dismiss';
   /** Maximum reach for command destination or transpose target selection. */
   range: number;
   /** Burst damage multiplier unleashed around each Armature / focal intersection. */
@@ -7319,7 +7319,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     const d = instanceDelivery(inst);
     return d.type === 'construct' && (
       (['totem', 'sentry', 'pylon'].includes(d.kind) && !!d.castSkillId)
-      || !!instanceArmature(inst)
+      || (!!instanceArmature(inst) && !instanceArmature(inst)?.puppet)
       || !!instanceOptic(inst)
       || instanceTelluric(inst)?.kind === 'terrella'
       || instanceSyzygy(inst)?.kind === 'orrery'
@@ -7597,7 +7597,8 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   /** Arts that string damaging catenary, tripwire, or lodged-arrow tethers (native or grafted). */
   tether: (inst, _param, asking) => {
     const d = instanceDelivery(inst);
-    return !!instanceArmature(inst)
+    return (!!instanceArmature(inst) && !instanceArmature(inst)?.puppet)
+      || inst.def.effects.some(e => e.type === 'armatureCommand' && (e.mode === 'volt' || e.mode === 'reel'))
       || !!inst.def.tether
       || (d.type === 'projectile' && !!d.plantOnLand?.embed?.beam)
       || hostSockets(inst).some(s => s.def !== asking && s.def.tether !== undefined);

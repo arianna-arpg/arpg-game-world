@@ -2106,9 +2106,10 @@ export class Actor {
 
   /** Optical face and current captive, shared with the renderer. */
   glass?: import('./optics').GlassFixture;
-  bankSight?: { hit: Vec2; exit: Vec2 };
+  bankSight?: { hit: Vec2; exit: Vec2; origin?: Vec2; approach: Vec2 }[];
   mirror?: import('./optics').MirrorPane;
   mirrorHeldBy?: number;
+  mirrorDepth?: number;
   /** Set on deployed constructs; they act via the world. */
   construct?: ConstructState;
   /** Auras currently emanating from this actor. */

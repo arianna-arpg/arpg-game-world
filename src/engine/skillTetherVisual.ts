@@ -3,11 +3,12 @@ import type { World } from './world';
 export interface SkillTetherVisual {
   ax: number; ay: number; bx: number; by: number; width: number; color: string;
   voice?: string; skillId?: string; age: number; fade: number;
+  bend?: { x: number; y: number };
   fromTier?: number; toTier?: number;
   fromSeat?: string; toSeat?: string;
 }
 export function skillTetherVisual(t: World['tethers'][number]): SkillTetherVisual {
-  return { ax: t.ax, ay: t.ay, bx: t.bx, by: t.by, width: t.width, color: t.color,
+  return { bend: t.bend, ax: t.ax, ay: t.ay, bx: t.bx, by: t.by, width: t.width, color: t.color,
     voice: t.visual ?? (t.link === 'pack' ? 'pack' : t.affects === 'allies' ? 'healing_chain' : undefined),
     skillId: t.inst?.def.id ?? t.skillId, age: t.visualAge ?? 1,
     fade: Number.isFinite(t.remaining) ? Math.min(1, Math.max(0, t.remaining / 0.12)) : 1,

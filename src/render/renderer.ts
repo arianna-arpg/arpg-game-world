@@ -1321,9 +1321,21 @@ export class Renderer {
       for (const a of world.actors) if (!a.dead && a.worm) this.drawWormTail(a, world.time, world);
       for (const a of world.actors) {
         if (a.dead) continue;
-        this.drawActor(a, world);
+        if (a.mirrorDepth === undefined && a.mirrorHeldBy === undefined) this.drawActor(a, world);
         if ((a.glass || a.bankSight) && a.mirrorHeldBy === undefined && this.companionCuePointVisible(a.pos, a.tier, world))
           this.drawGlassFixture(a, world);
+      }
+      // Draw captives above their pane regardless of actor insertion order. Use the same
+      // pose on either side of release, including the frame that destroys the pane.
+      for (const body of world.actors) if (!body.dead && (body.mirrorDepth !== undefined || body.mirrorHeldBy !== undefined)) {
+        const depth = body.mirrorDepth ?? 1;
+        ctx.save();
+        ctx.translate(body.pos.x, body.pos.y);
+        ctx.scale(1 - .21 * depth, 1 - .16 * depth);
+        ctx.translate(-body.pos.x, -body.pos.y);
+        ctx.globalAlpha *= 1 - .22 * depth;
+        this.drawActor(body, world, true);
+        ctx.restore();
       }
       for (const mark of world.martial.marks()) {
         if (!this.companionCuePointVisible(mark, mark.tier, world)) continue;
@@ -6265,10 +6277,12 @@ export class Renderer {
     const ctx = this.ctx, g = a.glass;
     ctx.save();
     if (a.bankSight) {
-      const {hit, exit} = a.bankSight;
-      ctx.strokeStyle = '#b7e4e7'; ctx.lineWidth = 1; ctx.setLineDash([4, 5]);
-      ctx.beginPath(); ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(hit.x, hit.y); ctx.lineTo(exit.x, exit.y); ctx.stroke();
-      ctx.setLineDash([]); ctx.fillStyle = '#e7ffff'; ctx.fillRect(hit.x - 2, hit.y - 2, 4, 4);
+      ctx.strokeStyle = '#b7e4e7'; ctx.lineWidth = 1.3; ctx.fillStyle = '#e7ffff';
+      for (const { approach, hit, origin, exit } of a.bankSight) {
+        ctx.beginPath(); ctx.moveTo(approach.x, approach.y); ctx.lineTo(hit.x, hit.y);
+        if (origin) ctx.moveTo(origin.x, origin.y);
+        ctx.lineTo(exit.x, exit.y); ctx.stroke(); ctx.fillRect(hit.x - 1.5, hit.y - 1.5, 3, 3);
+      }
     }
     if (g?.partner) {
       ctx.strokeStyle = '#85a7d6'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
@@ -6318,6 +6332,14 @@ export class Renderer {
     ctx.fillRect(-d, -w, d * .55, w * 2);
     ctx.globalAlpha /= .35;
     ctx.lineWidth = 1.3;
+    if (m.prisoner !== undefined) {
+      const depth = world.actorById(m.prisoner)?.mirrorDepth ?? 0;
+      ctx.save(); ctx.globalAlpha *= .16 + .42 * depth; ctx.strokeStyle = '#e6f6ff';
+      for (const sign of [-1,1]) {
+        ctx.beginPath(); ctx.ellipse(0,0,d*.8,w*.85,0,sign*Math.PI/2-.7,sign*Math.PI/2+.7); ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (m.kind === 'prism') {
       for (const [i, tint] of ['#ffb875', '#a9dce7', '#dcafff'].entries()) {
         ctx.strokeStyle = tint; ctx.beginPath(); ctx.moveTo(-d, (i - 1) * w * .6); ctx.lineTo(d, 0); ctx.stroke();
@@ -6342,13 +6364,6 @@ export class Renderer {
       }
     } else {
       ctx.beginPath(); ctx.moveTo(-d*.55, -w); ctx.lineTo(d*.65, w); ctx.stroke();
-    }
-    if (m.prisoner !== undefined) {
-      const occupant = world.actorById(m.prisoner);
-      if (occupant) {
-        ctx.rotate(-a.facing); ctx.scale(-.82, .82); ctx.translate(-occupant.pos.x, -occupant.pos.y);
-        this.drawActor(occupant, world, true);
-      }
     }
     ctx.restore();
   }
@@ -8637,7 +8652,7 @@ export class Renderer {
       for (const runner of garden.runners) {
         const { from } = runner, to = runnerTip(runner, world.time);
         drawSkillTether(ctx, { ax: from.x, ay: from.y, bx: to.x, by: to.y, width: 3, color: '#83ad5b',
-          skillId: 'runner_rhizome', voice: 'creeping_stolon', age: 1, fade: 1 }, world.time);
+          bend: runner.bend, skillId: 'runner_rhizome', voice: 'creeping_stolon', age: 1, fade: 1 }, world.time);
       }
       if (garden.tip) {
         const { x, y } = garden.tip;

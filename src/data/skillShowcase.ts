@@ -89,7 +89,7 @@ export const SHOWCASE_SETUPS: Record<string, ShowcaseSetup> = {
   detonate_mines: { prep: { skill: 'fire_mine', presses: 3, then: 0.5 } },
   revoke_writ: { prep: { skill: 'fulgur_writ', presses: 2, then: 0.4 } },
   reel_the_strings: { prep: { skill: 'iron_guignol', presses: 1, then: 0.35 } },
-  crux_pirouette: { prep: { skill: 'voltaic_caryatid', presses: 1, then: 0.35 } },
+  crux_pirouette: { prep: { skill: 'iron_guignol', presses: 1, then: 0.35 } },
   curtain_transposition: { prep: { skill: 'porcelain_manikin', presses: 1, then: 0.35 } },
   grand_orrery: { prep: { skill: 'silvered_speculum', presses: 2, then: 0.35 } },
   declination_reversal: { prep: { skill: 'siderite_lance', presses: 1, then: 0.35 } },

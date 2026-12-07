@@ -311,14 +311,12 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const foeA = spawnDummy(w, 530, 500);
     const foeB = spawnDummy(w, 720, 500);
     w.executeSkill(w.player, writ, vec(530, 500));
-    check('Cross-Pillar (Armature × Writ): Iron Guignol relays Fulgur Writ spawning 2 Writs with honest relay useMult',
-      w.unboundWrits.length === 2
-      && w.unboundWrits.some(b => Math.abs((b.useMult ?? 1) - 1) < 0.01)
-      && w.unboundWrits.some(b => (b.useMult ?? 1) > 0.5 && (b.useMult ?? 1) < 0.8),
+    check('Cross-Pillar (Armature × Writ): Iron Guignol leaves Fulgur Writ with its caster',
+      w.unboundWrits.length === 1 && Math.abs((w.unboundWrits[0].useMult ?? 1)-1)<.01,
       `writs=${w.unboundWrits.length}, mults=${w.unboundWrits.map(b => (b.useMult ?? 1).toFixed(2)).join(',')}`);
     step(w, 1.8);
-    check('Cross-Pillar (Armature × Writ): Both primary & Armature-relayed Writs bind and exact live tolls',
-      foeA.life < foeA.maxLife() && foeB.life < foeB.maxLife());
+    check('Cross-Pillar (Armature × Writ): The single player Writ binds its selected enemy',
+      foeA.life < foeA.maxLife() && foeB.life === foeB.maxLife());
   }
 
   // (B) Caparison × Writ: Outrider's Bridle Fulgur Writ scales Writ toll damage with gallop speed!
@@ -407,13 +405,13 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
 
     w.executeSkill(w.player, transposeInst, vec(720, 500));
     // Step several frames to prove updateMounts() keeps everyone at the transposed position (no snap-back!)
-    step(w, 0.2);
-    check('Cross-Pillar (Armature × Caparison): Mounted Curtain Transposition swaps Howdah + Rider + Outrider with Manikin without snap-back',
+    step(w, .3);
+    check('Curtain Call gathers the Manikin and leaves the mounted troupe seated',
       w.player.mountId === howdah.id
       && outrider.mountId === howdah.id
-      && dist(howdah.pos, vec(720, 500)) < 15
-      && dist(manikin.pos, vec(450, 500)) < 15
-      && foeAtManikin.life < hp0,
+      && dist(howdah.pos, vec(450, 500)) < 20
+      && dist(manikin.pos, howdah.pos) < 55
+      && foeAtManikin.life === hp0,
       `howdahX=${howdah.pos.x.toFixed(1)}, manikinX=${manikin.pos.x.toFixed(1)}`);
   }
 }

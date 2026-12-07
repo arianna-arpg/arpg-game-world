@@ -5828,7 +5828,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   },
   catoptric_volley: {
     id: 'catoptric_volley', name: 'Catoptric Ricochet',
-    description: "Sight the outgoing angle of a terrain bank while aiming. Gain one terrain bounce. After banking, the shot may strike a previously pierced enemy once at 40% impact strength.",
+    description: "During this cast, see the angles where the shot will bank off terrain or your mirrors. Gain one terrain bounce. After banking, the shot may strike a previously pierced enemy once at 40% impact strength.",
     color: '#94f2ff', requiresMechanisms: ['strikes', 'flight:mints'],
     bankGuide: true, mods: [mod('projBounce', 'flat', 1)],
     weight: 5, minDropLevel: 7,
@@ -5865,11 +5865,11 @@ export const SUPPORTS: Record<string, SupportDef> = {
   twin_strings: {
     id: 'twin_strings', name: 'Twin-Crux Rigging',
     presentation: {counter:'riggings'},
-    description: "Inscribed Armature figure arts gain +1 maximum active Armature, 18% increased construct wire-shear and relay frequency, and 20% increased art effect duration, at 12% less damage.",
+    description: "Inscribed Armature figure arts gain +1 maximum active Armature, 18% increased deployment cooldown recovery, and 20% increased art effect duration, at 12% less damage.",
     color: '#d8b494', requiresTags: ['armature'], excludeTags: ['minion'], requiresMechanisms: ['armature'],
     mods: [
       mod('armatureMaxCount', 'flat', 1),
-      mod('constructCastRate', 'increased', 0.18),
+      mod('cooldownRecovery', 'increased', 0.18),
       mod('effectDuration', 'increased', 0.2),
       mod('damage', 'more', -0.12),
     ],
@@ -6340,7 +6340,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   },
   galvanic_refirer: {
     id: "galvanic_refirer", name: "Galvanic Kata",
-    description: "Enter two numbered binds during the cast. No inputs give a jab, one gives two jabs, and both give a jab and sweeping kick into the original Art. Native forms append the two moves to their own sequence.",
+    description: "Enter two numbered binds during the cast. No inputs give a jab, one gives two jabs, and both give a jab and sweeping kick into the original Art. Native forms add two inputs and finish the full chain with their own strike.",
     color: "#ffb574", requiresMechanisms: ["martialStrike:chain"],
     martialChain: true, mods: [],
     weight: 4, minDropLevel: 5,

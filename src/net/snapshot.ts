@@ -113,6 +113,7 @@ export interface ActorW {
   bankSight?: import('../engine/actor').Actor['bankSight'];
   mirror?: import('../engine/optics').MirrorPane;
   mirrorHeldBy?: number;
+  mirrorDepth?: number;
   garden?: import('../engine/gardenInscriptions').GardenPaint;
   spectralVeil?: Actor['spectralVeil'];
   frames?: Record<string, import('../engine/frameSpec').FrameView>;
@@ -311,7 +312,7 @@ export interface CastW { leydenSequence?: import('../engine/leyden').LeydenSeque
  *  same curve the host's hit test sampled. */
 export interface ProjW { motionId?: number; auraRadius?: number; tier?: number; skillId?: string; reflectedCue?: true; orbPaint?: import('../engine/skills').OrbPaint; cosmeticProjectile?: string; cosmeticMotif?: CosmeticMotif; p: Vec2W; d: number; r: number; c: string; sh: string; a: number; }
 /** A tether band, RENDER-ONLY on the client (the host owns the damage ticks). */
-export interface TetherW { motionId?: number; fromSeat?: string; toSeat?: string; ax: number; ay: number; bx: number; by: number; c: string; w: number;
+export interface TetherW { bend?: {x:number;y:number}; motionId?: number; fromSeat?: string; toSeat?: string; ax: number; ay: number; bx: number; by: number; c: string; w: number;
   voice?: string; skillId?: string; age?: number; fade?: number; fromTier?: number; toTier?: number; }
 export interface DropW { motionId?: number; uid?: number; tier?: number; p: Vec2W; bob: number; born?: number; kind: 'skill' | 'support' | 'gear' | 'vestige' | 'essence' | 'abilityEssence'; color: string; rarity?: string; name?: string; baseId?: string; vid?: string; eid?: string; tid?: number; cnt?: number; }
 /** kind is an ORB_DEFS registry id — the client renders from the registry. */
@@ -915,8 +916,9 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.spectralVeil) w.spectralVeil = { ...a.spectralVeil };
   if (a.glass) w.glass = { ...a.glass, partner: a.glass.partner && { ...a.glass.partner },
     ember: a.glass.ember && { ...a.glass.ember, pos: { ...a.glass.ember.pos } } };
-  if (a.bankSight) w.bankSight = { hit: { ...a.bankSight.hit }, exit: { ...a.bankSight.exit } };
+  if (a.bankSight) w.bankSight = a.bankSight.map(mark => ({ ...mark }));
   if (a.mirror) w.mirror = { ...a.mirror, focus: a.mirror.focus && { ...a.mirror.focus } };
+  if (a.mirrorDepth !== undefined) w.mirrorDepth = a.mirrorDepth;
   if (a.mirrorHeldBy !== undefined) w.mirrorHeldBy = a.mirrorHeldBy;
   if (a.presenceBadge) w.presenceBadge = { ...a.presenceBadge };
   if (selfBanks.length) w.selfBankCues = selfBanks.map(row => ({ ...row }));
@@ -1121,7 +1123,7 @@ function actorToW(a: Actor, world: World): ActorW {
   }
   const g = a.garden;
   if (g && (g.runners.length || g.tip)) w.garden = {
-    runners: g.runners.map(r => ({ born: r.born, from: { ...r.from }, to: { ...r.to } })), tip: g.tip && { ...g.tip },
+    runners: g.runners.map(r => ({ bend: r.bend && { ...r.bend }, born: r.born, from: { ...r.from }, to: { ...r.to } })), tip: g.tip && { ...g.tip },
   };
   return w;
 }
@@ -1199,7 +1201,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
       const v = skillTetherVisual(t);
       return { motionId: visualMotionId(t), fromSeat: SEAT_OF(t.a), toSeat: SEAT_OF(t.b),
         ax: coordinate(v.ax), ay: coordinate(v.ay), bx: coordinate(v.bx), by: coordinate(v.by), c: v.color, w: v.width,
-        voice: v.voice, skillId: v.skillId, age: v.age, fade: v.fade, fromTier: v.fromTier, toTier: v.toTier };
+        bend: v.bend && { ...v.bend }, voice: v.voice, skillId: v.skillId, age: v.age, fade: v.fade, fromTier: v.fromTier, toTier: v.toTier };
     }),
     townPortalViews: world.townPortalViews(),
     drops: world.drops.map(d => ({ motionId: visualMotionId(d), uid: d.item.kind === 'gear' ? d.item.item.uid : undefined, tier: d.tier ?? world.spoilStoryAt(d.pos),
@@ -1920,6 +1922,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     a.glass = aw.glass;
     a.bankSight = aw.bankSight;
     a.mirror = aw.mirror && { ...aw.mirror, focus: aw.mirror.focus && { ...aw.mirror.focus } };
+    a.mirrorDepth = aw.mirrorDepth;
     a.mirrorHeldBy = aw.mirrorHeldBy;
     a.presenceBadge = aw.presenceBadge ? { ...aw.presenceBadge } : undefined;
     a.payloadCues = aw.payloadCues?.map(row => ({ ...row, points: row.points?.map(p => ({ ...p })) })) ?? [];
@@ -2118,7 +2121,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     world.tethers = []; // Replica links are paint, never reconstructed damage bands.
     world.remoteSkillTethers = sampleSurvivors(snap.tethers ?? [], previous?.tethers, alpha, tetherPose).map(t => ({
       ax: t.ax, ay: t.ay, bx: t.bx, by: t.by, color: t.c, width: t.w, fromSeat: t.fromSeat, toSeat: t.toSeat,
-      voice: t.voice, skillId: t.skillId, age: t.age ?? 1, fade: t.fade ?? 1, fromTier: t.fromTier, toTier: t.toTier,
+      bend: t.bend, voice: t.voice, skillId: t.skillId, age: t.age ?? 1, fade: t.fade ?? 1, fromTier: t.fromTier, toTier: t.toTier,
     }));
     world.flashes = sampleSurvivors(snap.flashes, previous?.flashes, alpha, flashPose).map(f => ({ mechanicLink:f.mechanicLink && {...f.mechanicLink,
       from:POOL.get(f.mechanicLink.from)?.id ?? -1, to:POOL.get(f.mechanicLink.to)?.id ?? -1}, statusRelease: f.statusRelease && { ...f.statusRelease }, combatCue: f.combatCue ? { ...f.combatCue } : undefined, pos: { x: f.p[0], y: f.p[1] }, radius: f.radius, color: f.color, life: f.life, maxLife: f.maxLife,

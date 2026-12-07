@@ -22,7 +22,7 @@ import {
 } from '../src/engine/skills';
 import { mod } from '../src/engine/stats';
 import { landLifeDamage } from '../src/engine/damage';
-import { vec } from '../src/core/math';
+import { dist, vec } from '../src/core/math';
 import { makeSimWorld } from '../src/sim/arena';
 import { compatCensus } from '../src/sim/compat';
 import { seedGlobalRandom } from '../src/sim/rng';
@@ -267,35 +267,22 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   w.player.skills[0] = guigInst;
   w.executeSkill(w.player, guigInst, vec(w.player.pos.x + 150, w.player.pos.y));
 
-  const swapDepartFoe = spawnFoe(w, w.player.pos.x + 10, w.player.pos.y, 6000);
-  const swapArriveFoe = spawnFoe(w, w.player.pos.x + 155, w.player.pos.y, 6000);
-  const transInst = makeSkillInstance(SKILLS.curtain_transposition, 10, 2);
-  transInst.sockets[0] = makeSupportInstance(SUPPORTS.fire_walker, 5);
-  transInst.sockets[1] = makeSupportInstance(SUPPORTS.long_skein, 5);
-  w.player.skills[1] = transInst;
-  w.executeSkill(w.player, transInst, vec(w.player.pos.x + 150, w.player.pos.y));
-  const trailZones = w.zones.filter(z => z.inst === transInst).length;
-  step(w, 0.5);
-  check('Curtain Transposition + Fire Walker + Long Skein plants burning wakes at both swap ends',
-    trailZones >= 2 && swapDepartFoe.life < swapDepartFoe.maxLife() && swapArriveFoe.life < swapArriveFoe.maxLife(),
-    `trailZones=${trailZones}`);
-
-  // Reel the Strings & Declination Reversal + Seismic March (`cPlan.recasts` forward waves)
-  const w2 = makeArena(20261222);
-  w2.player.facing = 0;
-  const farReelFoe = spawnFoe(w2, w2.player.pos.x + 275, w2.player.pos.y, 6000);
-  const reelInst = makeSkillInstance(SKILLS.reel_the_strings, 10, 2);
-  reelInst.sockets[0] = makeSupportInstance(SUPPORTS.seismic_march, 5);
-  w2.executeSkill(w2.player, reelInst, vec(w2.player.pos.x + 100, w2.player.pos.y));
-
+  const sweepFoe = spawnFoe(w,w.player.pos.x,w.player.pos.y-85,6000);
+  const transInst=makeSkillInstance(SKILLS.curtain_transposition,10,2);
+  transInst.sockets[0]=makeSupportInstance(SUPPORTS.long_skein,5);
+  w.player.skills[1]=transInst;
+  const start={...w.player.pos};
+  w.executeSkill(w.player,transInst,start); step(w,1.3);
+  check('Curtain Call with Long Skein sweeps the enemy while the caster stays put',sweepFoe.life<sweepFoe.maxLife() && dist(start,w.player.pos)<5);
+  const w2=makeArena(20261222);
   const farDeclFoe = spawnFoe(w2, w2.player.pos.x + 285, w2.player.pos.y + 80, 6000);
   w2.player.pos = vec(w2.player.pos.x, w2.player.pos.y + 80);
   w2.player.facing = 0;
   const declInst = makeSkillInstance(SKILLS.declination_reversal, 10, 2);
   declInst.sockets[0] = makeSupportInstance(SUPPORTS.seismic_march, 5);
   w2.executeSkill(w2.player, declInst, vec(w2.player.pos.x + 100, w2.player.pos.y));
-  check('Reel the Strings & Declination Reversal + Seismic March execute cross-direction forward cascades',
-    farReelFoe.life < farReelFoe.maxLife() && farDeclFoe.life < farDeclFoe.maxLife());
+  check('Declination Reversal + Seismic March execute cross-direction forward cascades',
+    farDeclFoe.life < farDeclFoe.maxLife());
 
   // Lodestar Terrella rapid re-casting preserves periodic magnetic pulse clock + Square Sigil Ferric Annulus
   const w3 = makeArena(20261223);
@@ -502,10 +489,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const deployedArm = wFlaw.actors.find(a => a.owner === wFlaw.player && a.sourceSkillId === 'iron_guignol')!;
   const wasBreakable = !deployedArm.invulnerable && !!deployedArm.construct?.breakable && !!deployedArm.construct?.deathBurst;
   const hpBeforeBreak = flawFoe.life;
-  // Over-cap recast detonates the first unstable Armature via deathBurst!
+  // The capped sweep preserves the figure. Its actual destruction still owns the burst.
   wFlaw.executeSkill(wFlaw.player, flawArm, vec(wFlaw.player.pos.x + 220, wFlaw.player.pos.y + 200));
+  assert.ok(!deployedArm.dead);
+  wFlaw.kill(deployedArm, true);
   const deathBurstDealt = hpBeforeBreak - flawFoe.life;
-  check('Load-Bearing Flaw (breakableGraft) makes Bone Armatures breakable and detonates deathBurst on eviction',
+  check('Load-Bearing Flaw (breakableGraft) makes Bone Armatures breakable and preserves them during a sweep and detonates on death',
     wasBreakable && deployedArm.dead && deathBurstDealt > 20,
     `wasBreakable=${wasBreakable}, dead=${deployedArm.dead}, deathBurstDealt=${deathBurstDealt.toFixed(1)}`);
 

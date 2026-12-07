@@ -5648,7 +5648,7 @@ export const TILESETS: Record<string, TilesetDef> = {
       // paints none of these kinds, so the row stands down free.
       spans: [{
         region: 'mere_water', when: { phases: ['dusk', 'night'] },
-        fadeRegion: 'mere_water_fading', voidRegion: 'mere_bed', fade: 6,
+        fadeRegion: 'mere_water_fading', bedRegion: 'mere_bed', fade: 6,
       }],
       floor: '#0e130c', grid: '#172013', border: '#3a5a2c',
       obstacle: '#2c4a22', obstacleEdge: '#477534', accent: '#9ed060',

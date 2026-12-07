@@ -68,6 +68,17 @@ export function drawSkillTarget(ctx: CanvasRenderingContext2D, f: EffectVoiceFla
 /** All moving detail is clipped to the real straight capsule. A coiled
  * pattern must never suggest that the actual damaging band bends with it. */
 export function drawSkillTether(ctx: CanvasRenderingContext2D, row: SkillTetherVisual, time: number): void {
+  if (row.bend) {
+    const joint = row.bend;
+    drawSkillTether(ctx, { ...row, bend: undefined, bx: joint.x, by: joint.y }, time);
+    drawSkillTether(ctx, { ...row, bend: undefined, ax: joint.x, ay: joint.y }, time);
+    return;
+  }
+  if (row.width < 2 && row.voice?.startsWith('catenary_')) {
+    ctx.save(); ctx.globalAlpha *= .34 * row.fade; ctx.strokeStyle = row.color; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(row.ax,row.ay); ctx.lineTo(row.bx,row.by); ctx.stroke(); ctx.restore();
+    return;
+  }
   const dx = row.bx - row.ax, dy = row.by - row.ay, length = Math.hypot(dx, dy), w = Math.max(0, row.width);
   if (!(length > .1 && w > 0 && row.fade > 0) || !Number.isFinite(length + w + time + row.age)) return;
   const p = skillTetherProfile(row.voice), phase = time * p.direction * 2;

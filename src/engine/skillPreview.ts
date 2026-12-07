@@ -985,7 +985,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       cap !== baseMax ? `base ${baseMax}` : undefined);
     const gainMult = Math.max(0.2, get('armatureGain'));
     const effRelay = armature.relayGain * gainMult;
-    push('armatureRelay', ['rule/boneArmature', 'stat/armatureGain'], 'Relay projection', pct(effRelay), 'headline',
+    if (armature.puppet) push('armatureRelay', ['rule/boneArmature'], 'Cast origin', armature.kind === 'manikin' ? 'Next spell' : 'Attacks', 'headline', 'from the puppet');
+    else push('armatureRelay', ['rule/boneArmature', 'stat/armatureGain'], 'Relay projection', pct(effRelay), 'headline',
       Math.abs(gainMult - 1) > 0.005 ? `base ${pct(armature.relayGain)}` : 'projects direct casts');
     const arrScale = (armature.arrivalScale ?? 1) * gainMult;
     const arrRad = Math.round((armature.arrivalRadius ?? ARMATURE_CFG.arrivalRadius) * get('aoeRadius'));
@@ -996,14 +997,15 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const catScale = (armature.catenaryScale ?? ARMATURE_CFG.catenaryScale) * catMult * gainMult;
     const catInt = Math.max(0.16, (armature.catenaryInterval ?? ARMATURE_CFG.catenaryInterval) / Math.max(0.4, get('constructCastRate')));
     const catWid = Math.round((armature.catenaryWidth ?? ARMATURE_CFG.catenaryWidth) * Math.max(0.5, get('aoeRadius')) * Math.max(0.5, get('tetherWidth')));
-    push('armatureCatenary', ['stat/catenaryDamage', 'stat/tetherDamage', 'stat/tetherWidth', 'stat/constructCastRate', 'rule/boneArmature'], 'Catenary wire', `${pct(catScale)} / ${secs(catInt)}`, 'detail',
+    if (!armature.puppet) push('armatureCatenary', ['stat/catenaryDamage', 'stat/tetherDamage', 'stat/tetherWidth', 'stat/constructCastRate', 'rule/boneArmature'], 'Catenary wire', `${pct(catScale)} / ${secs(catInt)}`, 'detail',
       `width ${catWid}`);
     const rangeMult = Math.max(0.25, get('armatureRange'));
     const leash = Math.round(armatureLeashSpan(armature, rangeMult));
     const placeReach = d.type === 'construct' && d.placeRange ? Math.round(d.placeRange * rangeMult) : undefined;
-    push('armatureSpan', ['stat/armatureRange', 'rule/boneArmature'], 'Tether span', String(leash), 'detail',
+    if (armature.puppet) push('armatureSpan', ['stat/armatureRange'], 'Placement range', String(placeReach), 'detail');
+    else push('armatureSpan', ['stat/armatureRange', 'rule/boneArmature'], 'Tether span', String(leash), 'detail',
       placeReach !== undefined ? `places up to ${placeReach}` : undefined);
-    if (armature.pulseInterval && (armature.pulseScale ?? 0) > 0) {
+    if (!armature.puppet && armature.pulseInterval && (armature.pulseScale ?? 0) > 0) {
       const pInt = Math.max(0.25, armature.pulseInterval / Math.max(0.4, get('constructCastRate')));
       push('armaturePulse', ['stat/armatureGain', 'stat/constructCastRate'], 'Stage pulse', `${pct((armature.pulseScale ?? 0.4) * gainMult)} / ${secs(pInt)}`, 'detail');
     }
@@ -1407,7 +1409,11 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     if (fx.type === 'armatureCommand') {
       const cmdGain = Math.max(0.2, get('armatureGain'));
       const cmdReach = Math.round(fx.range * Math.max(0.25, get('armatureRange')));
-      if (fx.mode === 'reel') {
+      if (!def.ultimate && fx.mode !== 'dismiss') {
+        const label = fx.mode === 'volt' ? 'Traveling spark' : fx.mode === 'reel' ? 'Whip contact' : fx.mode === 'transpose' ? 'Outward sweep' : 'Puppet spin';
+        push('armatureCmdBurst', ['rule/boneArmature','stat/armatureGain'], label, pct(fx.damageScale * cmdGain), 'headline');
+        if (fx.overchargeSec) push('armatureCmdOvercharge', ['stat/effectDuration'], 'Charged wire', secs(fx.overchargeSec * durScale), 'detail', 'only the section inside the spin');
+      } else if (fx.mode === 'reel') {
         push('armatureCmdBurst', ['rule/boneArmature', 'stat/armatureGain'], 'Scissor burst', pct(fx.damageScale * cmdGain), 'headline',
           `+${pct(ARMATURE_CFG.scissorBonusPerExtra)} per extra Armature`);
         if (fx.pullDistance) {

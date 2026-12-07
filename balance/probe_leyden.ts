@@ -560,28 +560,36 @@ function inscribe(id: string, ...supportIds: string[]) {
 }
 
 // Inscription behavior exercised through the same combat and input paths as the player.
-for (const id of ['cleave', 'sovereign_discharge']) {
+for (const id of ['cleave', 'one_two', 'sovereign_discharge']) {
   for (const extra of [0,1,2]) {
     const { w, hero, press } = formStage(id, 0, true, 3, 'galvanic_refirer');
     const cast = hero.casting!;
     const seq = cast.leydenSequence!;
-    assert.equal(seq.slots.length, id === 'cleave' ? 2 : 5);
+    const target = spawnDummy(w,423,400);
+    assert.equal(seq.slots.length, id === 'sovereign_discharge' ? 5 : 2);
     cast.elapsed = cast.total * cast.indicatorAt!;
     seq.slots.slice(0, seq.nativeLength + extra).forEach(press);
     if (id === 'sovereign_discharge') assert.ok((cast.empowered ?? 1) > 1);
     cast.elapsed = cast.total - .005;
     w.update(.01);
-    if (id === 'cleave') {
+    if (id !== 'sovereign_discharge') {
       assert.equal(w.pendingSteps.some(step => step.inst.def.id === id), extra === 2);
       assert.equal(w.pendingSteps.some(step => step.inst.def.name === 'Kata jab'), extra === 1);
       assert.equal(w.pendingSteps.some(step => step.inst.def.name === 'Kata sweep'), extra === 2);
+      if (id === 'one_two') {
+        const before = hero.charges.get('fury') ?? 0;
+        step(w,.36,.01);
+        assert.equal(hero.charges.get('fury') ?? 0, before + (extra === 2 ? 1 : 0));
+        assert.ok(target.life < target.maxLife());
+      }
     } else {
       assert.equal(hero.leydenCharges, 1);
       assert.equal(w.pendingSteps.some(step => step.inst.def.name === 'Kata sweep'), extra === 2);
+      if (extra === 2) assert.equal([...w.pendingSteps].sort((a,b) => b.timer-a.timer)[0].inst.def.id, id);
     }
   }
 }
-check('Galvanic Kata adds a repeatable two-beat form to Cleave and two further beats to Turning Heel', true);
+check('Galvanic Kata adds a repeatable two-beat form to Cleave and One-Two, including its Fury on hit, and two further beats to Turning Heel', true);
 
 {
   const banner = MEMORY_BANNERS.find(b => b.id === 'vessels_of_the_leyden_aegis');

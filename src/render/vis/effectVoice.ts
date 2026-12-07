@@ -452,6 +452,17 @@ registerEffectVoice('plunge', (ctx, f, t) => {
   }
 });
 
+// A low heel sweeps around the caster. The bright toe traces only the contact arc.
+registerEffectVoice('kataHeel', (ctx, f, t) => {
+  const arc = f.arc?.arcRad ?? Math.PI * .62, facing = f.arc?.facing ?? f.facing ?? 0;
+  const start = facing - arc/2, head = start + arc * (1-t*t), radius = f.radius*.83;
+  ctx.lineCap = 'round'; ctx.strokeStyle = f.color; ctx.lineWidth = 3;
+  ctx.globalAlpha = t;
+  ctx.beginPath(); ctx.arc(f.pos.x,f.pos.y,radius,Math.max(start,head-.64),head); ctx.stroke();
+  ctx.fillStyle = shade(f.color,.5);
+  ctx.beginPath(); ctx.ellipse(f.pos.x+radius*Math.cos(head),f.pos.y+radius*Math.sin(head),5,2.5,head+Math.PI/2,0,Math.PI*2); ctx.fill();
+});
+
 /** 'crossjab' — THE KNUCKLE STREAK (the Cross Jab's band, 2026-09-11): the
  *  strip the swing actually tested (traced from the flash's OWN figure, so
  *  a sigil-re-geometried cross still speaks the truth) under a bright
