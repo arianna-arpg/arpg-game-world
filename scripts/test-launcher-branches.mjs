@@ -128,5 +128,27 @@ test('packager rejects stale commit, mismatched branch, or dirty dist stamps', t
   writeStamp({ branch: 'detached', commit: second, version: '0.6.0', dirty: false });
   assert.ok(fs.existsSync(packBuild({ directory: input, output, branch, commit: second, version: '0.6.0' })));
 });
+test('bundle install survives transient Windows EPERM lock during directory rename', t => {
+  const tmp = home(t);
+  const origRename = fs.renameSync;
+  let transientLocks = 2;
+  fs.renameSync = (from, to) => {
+    if (transientLocks > 0) {
+      transientLocks--;
+      const err = new Error('EPERM: transient antivirus lock');
+      err.code = 'EPERM';
+      throw err;
+    }
+    return origRename(from, to);
+  };
+  try {
+    const installed = b.installBundle({ home: tmp, branch, commit: first, compressed: bundle() });
+    assert.equal(installed.commit, first);
+    assert.equal(transientLocks, 0);
+  } finally {
+    fs.renameSync = origRename;
+  }
+});
+
 
 

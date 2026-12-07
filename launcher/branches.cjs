@@ -144,6 +144,21 @@ function installed(home) {
   } catch { return null; }
 }
 
+/** Windows real-time AV/indexing can briefly lock a freshly populated staging folder during directory rename.
+ * @param {string} from @param {string} to */
+function renameAtomic(from, to) {
+  /** @type {Int32Array | undefined} */ let waitBuf;
+  for (let attempt = 0; ; attempt++) {
+    try { fs.renameSync(from, to); return; }
+    catch (e) {
+      const code = e && typeof e === 'object' ? /** @type {{code?: string}} */ (e).code : '';
+      if (attempt >= 12 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw e;
+      waitBuf ??= new Int32Array(new SharedArrayBuffer(4));
+      Atomics.wait(waitBuf, 0, 0, 40 * (attempt + 1));
+    }
+  }
+}
+
 /** Stage into a fresh directory and publish the pointer LAST. Interrupted installs
  * cannot damage the previous build or its saves. All removal targets are generated
  * descendants of the resolved cache home, never branch names or archive paths.
@@ -171,7 +186,7 @@ function installBundle(o) {
     }
     fs.writeFileSync(path.join(stage, 'build.json'), JSON.stringify(info));
     // Identical immutable commit builds are reusable. Never replace a running tree.
-    if (!fs.existsSync(final)) fs.renameSync(stage, final);
+    if (!fs.existsSync(final)) renameAtomic(stage, final);
     else {
       const previous = JSON.parse(fs.readFileSync(path.join(final, 'build.json'), 'utf8'));
       if (previous.branch !== o.branch || previous.commit !== o.commit || !fs.statSync(path.join(final, 'game', 'index.html')).isFile()) {
@@ -181,9 +196,9 @@ function installBundle(o) {
     const pointer = path.join(home, '.current-' + crypto.randomUUID() + '.json');
     try {
       fs.writeFileSync(pointer, JSON.stringify(info), { flag: 'wx' });
-      fs.renameSync(pointer, path.join(home, 'current.json'));
-    } finally { fs.rmSync(pointer, { force: true }); }
-  } finally { fs.rmSync(stage, { recursive: true, force: true }); }
+      renameAtomic(pointer, path.join(home, 'current.json'));
+    } finally { fs.rmSync(pointer, { force: true, maxRetries: 5, retryDelay: 40 }); }
+  } finally { fs.rmSync(stage, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 }); }
   const result = installed(home);
   if (!result || result.commit !== o.commit || result.branch !== o.branch) throw new Error('The installed branch failed validation.');
   return result;

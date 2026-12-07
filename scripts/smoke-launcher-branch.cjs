@@ -3,21 +3,33 @@
 'use strict';
 const { app, BrowserWindow, session } = require('electron');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const { makeTempDir } = require('./temp-dir.cjs');
 const { startGameServer } = require('../launcher/server.cjs');
 const branches = require('../launcher/branches.cjs');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hollow-branch-smoke-'));
+const tmp = makeTempDir('hollow-branch-smoke-');
 app.setPath('userData', path.join(tmp, 'profile'));
-let server, win;
+app.disableHardwareAcceleration();
+let server, win, installed;
 const deadline = setTimeout(() => { console.error('SMOKE branch: timeout'); app.exit(1); }, 120000);
+try {
+  const bundle = process.env.BRANCH_SMOKE_BUNDLE;
+  const branch = process.env.BUILD_BRANCH;
+  const commit = process.env.BUILD_COMMIT;
+  if (!bundle || !branch || !commit) throw new Error('Branch smoke needs a bundle and its identity.');
+  // Extract the synchronous 60MB+ archive before app.whenReady() spawns Chromium's NetworkService,
+  // so blocking the main thread during extraction never trips NetworkService's Mojo responsiveness watchdog.
+  installed = branches.installBundle({ home: path.join(tmp, 'cache'), branch, commit, compressed: fs.readFileSync(bundle) });
+} catch (e) {
+  console.error('SMOKE branch: FAILED', e);
+  clearTimeout(deadline);
+  app.exit(1);
+}
 app.whenReady().then(async () => {
   try {
-    const bundle = process.env.BRANCH_SMOKE_BUNDLE;
     const branch = process.env.BUILD_BRANCH;
     const commit = process.env.BUILD_COMMIT;
-    if (!bundle || !branch || !commit) throw new Error('Branch smoke needs a bundle and its identity.');
-    const installed = branches.installBundle({ home: path.join(tmp, 'cache'), branch, commit, compressed: fs.readFileSync(bundle) });
+    if (!installed || !branch || !commit) return;
     const started = await startGameServer({ root: installed.root, savesDir: path.join(tmp, 'saves') });
     server = started.server;
     win = new BrowserWindow({ show: false, webPreferences: { partition: 'persist:branch-smoke', sandbox: true, contextIsolation: true, nodeIntegration: false } });
