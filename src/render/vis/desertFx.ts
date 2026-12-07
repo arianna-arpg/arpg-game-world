@@ -44,7 +44,7 @@ export function drawDesertFx(ctx: CanvasRenderingContext2D, spec: DesertFx,
       tumbleweed(ctx, p, time, k, color);
     }
   } else {
-    const bx = view.bounds?.x ?? 0, by = view.bounds?.y ?? 0;
+    const bx = view.originX ?? view.bounds?.x ?? 0, by = view.originY ?? view.bounds?.y ?? 0;
     const patches: (AmbientParticle & { intensity?: number })[] = spec.patches?.map((p, i) =>
       ({ ...p, x: p.x + bx, y: p.y + by, id: `patch:${i}`, seed: i, phase: 0, fade: 1 }))
       ?? ambientField(view, time, AMBIENT_FIELDS.heat, spec.field);

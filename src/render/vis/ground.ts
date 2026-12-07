@@ -751,7 +751,7 @@ export class GroundRenderer {
     multi: ZoneTheme[] | null;
     nearSeats: readonly RegionSeatRect[] | undefined;
   } {
-    if (!world.seamlessSurfaceActive || !world.seamlessThemeWeightsAt) {
+    if ((!world.seamlessSurfaceActive && !world.hasClientSeamlessSurface) || !world.seamlessThemeWeightsAt) {
       return { theme: world.zone.theme, seed: this.seed, blend: this.blendFor(world), multi: null, nearSeats: undefined };
     }
     const halo = SEAMLESS_CFG.blendBandPx + 640;

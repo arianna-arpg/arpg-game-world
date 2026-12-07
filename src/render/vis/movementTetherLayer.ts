@@ -21,7 +21,8 @@ export function drawMovementTether(ctx: CanvasRenderingContext2D, a: Actor, worl
   if (t.anchorId === undefined) {
     const art = s.anchorDoodad && DOODAD_VISUALS[s.anchorDoodad];
     if (art) {
-      const env = { ctx, world, theme: world.zone.theme, time: world.time };
+      const localTheme = world.seamlessThemeAt(p.x, p.y, true)?.primary ?? world.regionDefAt(p).theme;
+      const env = { ctx, world, theme: localTheme, time: world.time };
       const group = [{ kind: s.anchorDoodad!, pos: p, radius: size }];
       ctx.save();
       if (art.bakeWhole) paintBakedWhole(env, group, art);

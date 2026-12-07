@@ -9,7 +9,8 @@ const backstops = new WeakMap<World, Doodad[]>();
 /** Raise only missing range bodies. Never reload town or disturb the live run. */
 export function syncTrainingYard(w: World): number {
   const def = TRAINING_YARD;
-  if (w.clientActionHook || w.zone.id !== START_ZONE || !w.account.features.has(def.feature)) return 0;
+  const townStanding = w.zone.id === START_ZONE || !!(w.seamlessSurfaceActive && w.seamless?.isMounted(START_ZONE));
+  if (w.clientActionHook || !townStanding || !w.account.features.has(def.feature)) return 0;
   let spawned = 0;
   for (const row of def.targets) {
     const tag = `${def.site}:${row.id}`;

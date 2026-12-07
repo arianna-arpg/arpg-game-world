@@ -273,7 +273,7 @@ import './vis/paintersGrove'; // side-effect: the Grove kit's painters register
 import './vis/paintersWarfront'; // side-effect: the Warfront kit's painters register
 import './vis/paintersFieldCurios'; // side-effect: Biome Wells & Field Curios painters register
 import './vis/paintersBreakables'; // side-effect: Biome Breakables & Tactical Wreckage painters register
-import { drawAmbientFx } from './vis/ambientFx';
+import { drawAmbientFx, type AmbientFxSpec } from './vis/ambientFx';
 import { WEATHER_DEFS, type WeatherKind } from '../world/weather';
 import { foldZoneWash } from '../world/zoneWash';
 import { drawGuardDial, drawVitalOrb, guardAt, guardLayout, type GuardSector } from './vis/vitalHud';
@@ -969,7 +969,9 @@ export class Renderer {
     // anything draws, so evictees re-bake on sight, never mid-use.
     let boundary = false;
     const zoneCacheKey: unknown = world.groundCacheToken ?? world.zone;
-    const seamlessRev = world.seamlessSurfaceActive && world.seamless ? world.seamless.mountedTopologyRev : -1;
+    const seamlessRev = world.seamlessSurfaceActive && world.seamless
+      ? world.seamless.mountedTopologyRev
+      : world.clientMountedTopologyRev;
     if (this.stewardWorld !== world) {
       if (this.stewardWorld !== null) trimVisCaches('run');
       this.stewardWorld = world;
@@ -3127,7 +3129,7 @@ export class Renderer {
         }
       }
       const normDenom = Math.max(1, weightSum);
-      let drewGlobal = false;
+      const screenWideAccum = new Map<string, { fx: AmbientFxSpec; weight: number; seed: number; bounds: { x: number; y: number; w: number; h: number }; originX: number; originY: number }>();
       for (const rt of world.seamless.mounted.values()) {
         const fxList = rt.def.theme.ambientFx;
         if (!fxList?.length) continue;
@@ -3142,22 +3144,32 @@ export class Renderer {
         for (const fx of fxList) {
           const isScreenWide = fx.kind === 'overclouds' || fx.kind === 'caustics' || fx.kind === 'bubbles';
           if (isScreenWide) {
-            if (rt.zoneId !== world.zone.id || drewGlobal) continue;
-            drewGlobal = true;
-            drawAmbientFx(ctx, fx, w, h, world.time,
-              this.cam.x - world.ambientCamShift.x, this.cam.y - world.ambientCamShift.y,
-              { x: vL, y: vT, w, h, zoom: this.zoom, seed: rt.seed, bounds, groundAt });
+            if (screenWeight <= 0.015) continue;
+            const gKey = `${fx.kind}|${fx.color ?? ''}`;
+            const cur = screenWideAccum.get(gKey);
+            if (cur) cur.weight += screenWeight * (fx.intensity ?? 1);
+            else screenWideAccum.set(gKey, {
+              fx, weight: screenWeight * (fx.intensity ?? 1),
+              seed: rt.seed, bounds, originX: s.originPx.x, originY: s.originPx.y,
+            });
             continue;
           }
-          const isWorldAnchored = fx.kind === 'sandDrift' || fx.kind === 'tumbleweeds' || fx.kind === 'heatHaze';
+          const isWorldAnchored = fx.kind === 'sandDrift'
+            || fx.kind === 'tumbleweeds'
+            || (fx.kind === 'heatHaze' && fx.anchor === 'world');
           if (!isWorldAnchored && screenWeight <= 0.015) continue;
           const effFx = isWorldAnchored
             ? fx
             : { ...fx, intensity: (fx.intensity ?? 1) * screenWeight };
           drawAmbientFx(ctx, effFx, w, h, world.time,
             this.cam.x - world.ambientCamShift.x, this.cam.y - world.ambientCamShift.y,
-            { x: vL, y: vT, w, h, zoom: this.zoom, seed: rt.seed, bounds, groundAt });
+            { x: vL, y: vT, w, h, zoom: this.zoom, seed: rt.seed, bounds, originX: s.originPx.x, originY: s.originPx.y, groundAt });
         }
+      }
+      for (const g of screenWideAccum.values()) {
+        drawAmbientFx(ctx, { ...g.fx, intensity: clamp(g.weight, 0, 1) }, w, h, world.time,
+          this.cam.x - world.ambientCamShift.x, this.cam.y - world.ambientCamShift.y,
+          { x: vL, y: vT, w, h, zoom: this.zoom, seed: g.seed, bounds: g.bounds, originX: g.originX, originY: g.originY, groundAt });
       }
     } else {
       for (const fx of world.zone.theme.ambientFx ?? []) {
@@ -3388,6 +3400,7 @@ export class Renderer {
    *  is a handful of drawImages. */
   private snowChunks = new Map<string, { img: HTMLCanvasElement | null; cover: number }>();
   private snowZoneRef: unknown = null;
+  private snowTopoRev = -1;
 
   private clearSnowChunks(): void {
     if (!this.snowChunks.size) return;
@@ -3399,12 +3412,13 @@ export class Renderer {
     if (VIS_ABLATE.has('snowwash')) return; // perf forensics (visConfig)
     const cover = world.snowCover;
     let hasFrozenNeighbor = false;
-    if (world.seamlessSurfaceActive && world.seamless) {
-      const snowPad = 420;
+    const seamlessSnow = world.seamlessSurfaceActive && !!world.seamless;
+    if (seamlessSnow && world.seamless) {
+      const snowPad = 620;
       const vx0 = this.cam.x - snowPad, vy0 = this.cam.y - snowPad;
       const vx1 = this.cam.x + vw + snowPad, vy1 = this.cam.y + vh + snowPad;
       for (const rt of world.seamless.mounted.values()) {
-        if ((rt.def.theme.heat ?? 0.5) <= 0.18) {
+        if ((rt.def.theme.heat ?? 0.5) <= 0.18 || rt.snowCover > 0.02 || !!world.sim.deepwinterField?.frostOn(rt.zoneId)) {
           const s = rt.seat;
           const ox = s.originPx.x, oy = s.originPx.y;
           if (ox <= vx1 && ox + s.w >= vx0 && oy <= vy1 && oy + s.h >= vy0) {
@@ -3414,17 +3428,19 @@ export class Renderer {
         }
       }
     }
-    if (cover <= 0.02 && !hasFrozenNeighbor) {
+    const token = world.groundCacheToken ?? world.zone;
+    const topoRev = seamlessSnow ? world.seamless!.mountedTopologyRev : -1;
+    if (this.snowZoneRef !== token || this.snowTopoRev !== topoRev) {
+      this.snowZoneRef = token;
+      this.snowTopoRev = topoRev;
       this.clearSnowChunks();
+    }
+    if (cover <= 0.02 && !hasFrozenNeighbor) {
+      if (!seamlessSnow) this.clearSnowChunks();
       return;
     }
-    const token = world.groundCacheToken ?? world.zone;
-    if (this.snowZoneRef !== token) {
-      this.snowZoneRef = token;
-      this.clearSnowChunks();
-    }
     const SNOW_MAX_CHUNKS = Math.min(48, VIS_CFG.ground.maxChunks);
-    const effectiveCover = hasFrozenNeighbor ? Math.max(cover, SNOW_CFG.frozenBaseline) : cover;
+    const baseEffectiveCover = hasFrozenNeighbor ? Math.max(cover, SNOW_CFG.frozenBaseline) : cover;
     const { ctx } = this;
     const C = VIS_CFG.ground.chunk; // ride the floor-chunk grid
     const x0 = Math.floor(this.cam.x / C), x1 = Math.floor((this.cam.x + vw) / C);
@@ -3433,10 +3449,13 @@ export class Renderer {
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         const key = `${cx},${cy}`;
+        const chunkCover = seamlessSnow
+          ? Math.max(baseEffectiveCover, world.seamlessSnowCoverAt(cx * C + C * 0.5, cy * C + C * 0.5))
+          : baseEffectiveCover;
         let e = this.snowChunks.get(key);
-        if (!e || (Math.abs(e.cover - effectiveCover) > 0.06 && rebakes < 4)) {
+        if (!e || (Math.abs(e.cover - chunkCover) > 0.06 && rebakes < 4)) {
           if (e) { rebakes++; if (e.img) releaseCanvas(e.img); }
-          e = { img: this.bakeSnowChunk(cx * C, cy * C, C, cover, world), cover: effectiveCover };
+          e = { img: this.bakeSnowChunk(cx * C, cy * C, C, cover, world), cover: chunkCover };
           this.snowChunks.set(key, e);
           while (this.snowChunks.size > SNOW_MAX_CHUNKS) {
             const oldest = this.snowChunks.keys().next().value;
@@ -3468,7 +3487,9 @@ export class Renderer {
       for (let wx = gx0; wx < ox + C; wx += cell) {
         let localCover = cover;
         if (seamless) {
-          const sample = world!.seamlessThemeAt(wx + cell * 0.5, wy + cell * 0.5, true);
+          const sx = wx + cell * 0.5, sy = wy + cell * 0.5;
+          const regionSnow = world!.seamlessSnowCoverAt(sx, sy);
+          const sample = world!.seamlessThemeAt(sx, sy, true);
           if (sample) {
             const h0 = sample.primary.heat ?? 0.5;
             const h1 = sample.secondary ? (sample.secondary.heat ?? 0.5) : h0;
@@ -3477,7 +3498,10 @@ export class Renderer {
               ? SNOW_CFG.frozenBaseline * clamp((0.18 - heat) / 0.13, 0, 1)
               : 0;
             const meltScale = heat > 0.35 ? clamp(1 - (heat - 0.35) * 2.2, 0, 1) : 1;
-            localCover = Math.max(frozenFloor, cover * meltScale);
+            localCover = Math.max(frozenFloor, regionSnow * meltScale);
+            if (localCover <= 0.02) continue;
+          } else {
+            localCover = regionSnow;
             if (localCover <= 0.02) continue;
           }
         }
@@ -3971,7 +3995,8 @@ export class Renderer {
         prev.x += (g.x - prev.x) * k;
         prev.y += (g.y - prev.y) * k;
         prev.r += (g.r - prev.r) * k;
-        prev.sx = g.sx; prev.sy = g.sy;
+        prev.sx += (g.sx - prev.sx) * k;
+        prev.sy += (g.sy - prev.sy) * k;
       }
     }
     return this.wx.kind && this.wx.intensity > 0.02
@@ -4533,6 +4558,7 @@ export class Renderer {
 
   private paintTierVeilRegion(
     ctx: CanvasRenderingContext2D,
+    world: World,
     wf: NonNullable<World['walk']>,
     cs: number,
     x0: number,
@@ -4545,8 +4571,14 @@ export class Renderer {
     const gx0 = Math.floor(x0 / cs) - 1, gy0 = Math.floor(y0 / cs) - 1;
     const gx1 = Math.ceil((x0 + rw) / cs) + 1, gy1 = Math.ceil((y0 + rh) / cs) + 1;
     const floorMemo = new Map<string, { rk: ReturnType<typeof regionKind>; link: boolean } | null>();
+    const samplePt = { x: 0, y: 0 };
     const floorAt = (gx: number, gy: number): { rk: ReturnType<typeof regionKind>; link: boolean } | null => {
-      const id = wf.regionAt!(gx * cs + cs / 2, gy * cs + cs / 2);
+      const wx = gx * cs + cs / 2, wy = gy * cs + cs / 2;
+      if (world.seamlessSurfaceActive) {
+        samplePt.x = wx; samplePt.y = wy;
+        if (world.tiersAt(samplePt)?.exposure !== 'covered') return null;
+      }
+      const id = wf.regionAt!(wx, wy);
       let hit = floorMemo.get(id);
       if (hit !== undefined) return hit;
       const rk = regionKind(id);
@@ -4658,7 +4690,7 @@ export class Renderer {
             const cctx = cv.getContext('2d')!;
             cctx.save();
             cctx.translate(-cx * C, -cy * C);
-            this.paintTierVeilRegion(cctx, wf, cs, cx * C, cy * C, C, C);
+            this.paintTierVeilRegion(cctx, world, wf, cs, cx * C, cy * C, C, C);
             cctx.restore();
             entry = { canvas: cv, v: ver };
             chunks.delete(key);
@@ -4694,7 +4726,7 @@ export class Renderer {
       return;
     }
 
-    this.paintTierVeilRegion(ctx, wf, cs, x0, y0, vw, vh);
+    this.paintTierVeilRegion(ctx, world, wf, cs, x0, y0, vw, vh);
     const pp = world.player!.pos;
     const lp = ctx.createRadialGradient(pp.x, pp.y, 0, pp.x, pp.y, 220);
     lp.addColorStop(0, 'rgba(232,220,180,0.14)');
@@ -5451,6 +5483,7 @@ export class Renderer {
     const wardenStroke = withAlpha(ramp.outline, 0.8);
     for (const al of world.altars) {
       if (!this.inViewWorld(al.pos.x, al.pos.y, al.def.radius + 96)) continue;
+      if (!this.companionCuePointVisible(al.pos, al.tier ?? world.spoilStoryAt(al.pos), world)) continue;
       const { color, radius, name } = al.def;
       const seed = ((al.pos.x * 13 + al.pos.y * 7) | 0) >>> 0;
       const x = al.pos.x, y = al.pos.y;
@@ -5603,7 +5636,7 @@ export class Renderer {
       const s = transitRing(d.kind);
       ctx.save();
       ctx.globalAlpha = 0.25 + 0.1 * pulse;
-      ctx.strokeStyle = s.color ?? world.zone.theme.accent;
+      ctx.strokeStyle = s.color ?? (world.seamlessThemeAt(d.pos.x, d.pos.y, true)?.primary.accent ?? world.zone.theme.accent);
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(d.pos.x, d.pos.y, s.radius + 2 * pulse, 0, Math.PI * 2);
@@ -5653,12 +5686,14 @@ export class Renderer {
     const aim = this.padAim ?? (this.hudMouse.x >= 0 ? this.toWorld(this.hudMouse) : null);
     for (const e of world.exits) {
       if (!this.inViewWorld(e.pos.x, e.pos.y, e.radius * 3 + 120)) continue;
+      if (!this.companionCuePointVisible(e.pos, 0, world)) continue;
       const locked = world.isExitLocked(e);
       // A BOUNDARY-GATE exit answers in its enclave's color (the gate row's
       // accent), not the zone's — the crossing reads as somewhere ELSE from
       // both sides of the wall. Data: data/boundaryGates.ts.
       const bg = !locked ? boundaryGateOf(e.boundary) : undefined;
-      const accent = locked ? '#6a6a72' : bg?.accent ?? world.zone.theme.accent;
+      const localAccent = world.seamlessThemeAt(e.pos.x, e.pos.y, true)?.primary.accent ?? world.zone.theme.accent;
+      const accent = locked ? '#6a6a72' : bg?.accent ?? localAccent;
       const pulse = locked ? 1 : 1 + 0.06 * Math.sin(t * 2.4);
       // THE KINDLE (ringKindle, VIS_CFG.rings): the portal warms as the
       // player nears or the aim point rests on its ring. The pointer half
@@ -5757,17 +5792,16 @@ export class Renderer {
           if (seam.corridorBlocked) continue;
           const isPassOrGate = !seam.flush || seam.locked
             || seam.style === 'sanctuary_gate' || seam.style === 'chokepoint_pass';
-          let fromId: string;
-          if (seam.aId === world.zone.id || seam.bId === world.zone.id) {
-            fromId = world.zone.id;
-          } else {
-            const dA = dist(world.player.pos, seam.mouthA);
-            const dB = dist(world.player.pos, seam.mouthB);
-            fromId = dA <= dB ? seam.aId : seam.bId;
-          }
-          const mouth = seam.aId === fromId ? seam.mouthA : seam.mouthB;
+          const dA = dist(world.player.pos, seam.mouthA);
+          const dB = dist(world.player.pos, seam.mouthB);
+          let otherId: string;
+          if (seam.aId === world.zone.id) otherId = seam.bId;
+          else if (seam.bId === world.zone.id) otherId = seam.aId;
+          else otherId = dA <= dB ? seam.bId : seam.aId;
+          const mouth = !seam.flush
+            ? (dA <= dB ? seam.mouthA : seam.mouthB)
+            : (seam.aId === otherId ? seam.mouthB : seam.mouthA);
           if (!this.inViewWorld(mouth.x, mouth.y, 180)) continue;
-          const otherId = seam.aId === fromId ? seam.bId : seam.aId;
           const otherDef = world.zoneMap[otherId];
           if (!otherDef) continue;
           // THE ENTRY LAW: destination name is earned by visit or survey (and !veiled).
@@ -5808,7 +5842,8 @@ export class Renderer {
     // pass; each ring's radius/width/color is its transit KIND's data row
     // (data/transit.ts), color falling back to the zone theme's accent.
     for (const ring of world.dwellRingsView()) {
-      this.drawProgressRing(ring.pos.x, ring.pos.y, ring.frac, ring.kind, world.zone.theme.accent);
+      const ringAccent = world.seamlessThemeAt(ring.pos.x, ring.pos.y, true)?.primary.accent ?? world.zone.theme.accent;
+      this.drawProgressRing(ring.pos.x, ring.pos.y, ring.frac, ring.kind, ringAccent);
     }
     // MAKE LANDFALL — the landing dwell at sea: the shared ring around the boat
     // plus a shore prompt (the Voyage's exit rule). A Voyage Island names itself.
@@ -7525,7 +7560,7 @@ export class Renderer {
     }
 
     if (VIS_CFG.altar.influence.enabled && world.altars.length > 0
-      && world.altars.some((al, i) => al.def.influenceCue !== false && al.def.mods.length > 0 && al.affected.has(a.id) && a.sheet.hasSource('altar:' + i))) {
+      && world.altars.some((al, i) => al.def.influenceCue !== false && al.def.mods.length > 0 && al.affected.has(a.id) && a.sheet.hasSource('altar:' + (al.uid ?? i)))) {
       const altarRows = altarInfluences(a, world.altars);
       if (altarRows.length) {
         ctx.save(); ctx.globalAlpha = baseAlpha;
@@ -8761,6 +8796,7 @@ export class Renderer {
     const { ctx } = this;
     const t = world.time;
     for (const f of world.fonts) {
+      if (!this.companionCuePointVisible(f.pos, 0, world)) continue;
       const seed = ((f.pos.x * 13 + f.pos.y * 7) | 0) >>> 0;
       const ramp = FONT_STONE_RAMP;
       const x = f.pos.x, y = f.pos.y;
@@ -8832,10 +8868,11 @@ export class Renderer {
   }
 
   private drawSingleWaypoint(world: World, wp: Vec2, zoneId: string): void {
+    if (!this.companionCuePointVisible(wp, 0, world)) return;
     const { ctx } = this;
     const t = world.time;
     const attuned = world.discoveredWaypoints.has(zoneId);
-    const ley = zoneId === world.zone.id ? world.leylineView() : null;
+    const ley = world.leylineViewFor(zoneId);
     const besieged = !!ley?.besieged;
     // THE TETHER (under the stone's own ring): a slightly wavering polyline
     // with marching dashes — cheap (one stroke per frame), long-range

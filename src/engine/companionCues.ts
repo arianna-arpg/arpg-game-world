@@ -60,7 +60,7 @@ export function companionCueState(a: Actor, w: Pick<World, 'actorById'>): Compan
       progress: Math.max(0, Math.min(1, cs.elapsed / Math.max(0.001, cs.total))), broken: cs.focusBroken || a.isStunned() });
   }
   for (const s of a.skills) if (s?.state?.markPos && s.def.companionCue !== false)
-    marks.push({ ...s.state.markPos, tier: a.tier ?? 0, color: s.def.companionCue?.color ?? s.def.color });
+    marks.push({ ...s.state.markPos, tier: s.state.markTier ?? a.tier ?? 0, color: s.def.companionCue?.color ?? s.def.color });
   const stanceId = stanceOfOrder(a.standingOrder);
   const stance = stanceId ? COMPANION_STANCES[stanceId] : undefined;
   return { links, marks, stance: !a.downed && !a.companionDormant && stance && stance.cue !== false

@@ -8,6 +8,9 @@ export interface AmbientWorldView {
   zoom: number;
   seed: number;
   bounds?: { x?: number; y?: number; w: number; h: number };
+  /** Unpadded region origin for authored world-space patch coordinates. */
+  originX?: number;
+  originY?: number;
   /** Ground decoration can reject blocked/roofed positions without simulation. */
   groundAt?: (x: number, y: number) => boolean;
 }

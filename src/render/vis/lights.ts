@@ -438,7 +438,7 @@ export class LightLayer {
         if (!spec) continue;
         const br = breathe(spec.radiance);
         if (br <= 0.02) continue;
-        const color = resolveColor(spec.color, world.zone.theme);
+        const defaultColor = resolveColor(spec.color, world.zone.theme);
         for (const d of list) {
           if (d.felled) continue;
           const r = spec.radius < 0 ? -spec.radius * d.radius : spec.radius;
@@ -447,6 +447,7 @@ export class LightLayer {
           const lr = r * flick * br;
           if (!inView(d.pos.x, d.pos.y, lr)) continue;
           if (!storyPointVisible(world, d.pos, d.tier ?? 0, stacks)) continue;
+          const color = d.regionTheme ? resolveColor(spec.color, d.regionTheme) : defaultColor;
           push(d.pos.x, d.pos.y, lr, color, spec.intensity * flick * br, d, r, undefined, d.tier ?? 0);
         }
       }

@@ -239,12 +239,14 @@ registerAttentionSource((world: World): AttentionPoint[] => {
 
 /** The zone-info row (map side panel) for the zone you stand in. */
 registerZoneInfoSource((world: World, zoneId: string): ZoneInfoEntry[] => {
-  if (zoneId !== world.zone.id) return [];
+  if (!world.seamlessSurfaceActive && zoneId !== world.zone.id) return [];
+  if (world.seamlessSurfaceActive && !world.seamless?.isMounted(zoneId)) return [];
   const out: ZoneInfoEntry[] = [];
+  const biome = world.zoneMap[zoneId]?.biome ?? world.zone.biome;
   for (const e of world.encountersView()) {
     if (world.seamlessSurfaceActive && world.seamless?.ownerOfObject(e, e.pos) !== zoneId) continue;
     if (!e.def.extract || e.phase === 'closing') continue;
-    const look = extractionLookFor(world.zone.biome);
+    const look = extractionLookFor(biome);
     out.push({
       kind: 'event', icon: e.def.trigger.glyph, color: look.accent,
       label: e.phase === 'open' ? `${look.title}: extraction underway` : `${look.title} wells up here`,

@@ -6894,6 +6894,7 @@ export interface SkillInstance {
   state?: {
     hivecall?: import('./hivecall').HivecallState;
     markPos?: { x: number; y: number } | null;
+    markTier?: number;
     lastUseAt?: number;
     supportFiredAt?: Record<string,number>;
     /** The PRESS moment of the current/last use (stamped in useSkill's

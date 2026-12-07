@@ -80,14 +80,14 @@ interface TileChunk {
   cy: number;
   /** 1 = walkable, 0 = blocked ('wall' default). */
   mask: Uint8Array;
-  /** Byte index into TiledWalkField.kindList (0 = 'wall'). */
-  kind: Uint8Array;
+  /** Uint16 index into TiledWalkField.kindList (0 = 'wall'). */
+  kind: Uint16Array;
   /** Interned region owner index (0 = unclaimed / corridor / outer apron). */
   owner: Uint16Array;
-  /** Advisory AI pathing block mask (1 = unbridged chasm / solid doodad; never affects collision/render). */
+  /** Per-tier advisory AI pathing block bitmask (`1 << tier` = unbridged chasm / solid doodad on `tier`; never affects collision/render). */
   navBlocked: Uint8Array;
-  /** Advisory AI pathing terrain kind override (0 = use `kind`; >0 = ground doodad kind byte like bog/deep_water). */
-  navKind: Uint8Array;
+  /** Advisory AI pathing terrain kind override (0 = use `kind`; >0 = ground doodad kind index like bog/deep_water). */
+  navKind: Uint16Array;
   /** Lazy version-cached 4-connected walkable component label (>0 = component id, 0 = blocked). */
   comp: Int32Array;
 }
@@ -113,6 +113,40 @@ interface WindowDistEntry {
   lru: number;
   p: PathProfile | null;
   tier: number;
+}
+
+export interface PackedTiledWalkChunk {
+  cx: number;
+  cy: number;
+  /** Base64 Uint16LE kind indices (`64*64 = 4096` cells -> `8192` bytes). */
+  kbits: string;
+  /** Base64 Uint16LE owner indices (`4096` cells -> `8192` bytes). */
+  obits: string;
+}
+
+export interface PackedTiledWalkField {
+  cell: number;
+  defaultKind: string;
+  kinds: string[];
+  regions: string[];
+  chunks: PackedTiledWalkChunk[];
+}
+
+function encodeU16Base64(arr: Uint16Array): string {
+  let s = '';
+  for (let i = 0; i < arr.length; i++) {
+    const v = arr[i];
+    s += String.fromCharCode(v & 0xff, (v >>> 8) & 0xff);
+  }
+  return btoa(s);
+}
+
+function decodeU16Base64(b64: string, out: Uint16Array): void {
+  const s = atob(b64);
+  const n = Math.min(out.length, s.length >> 1);
+  for (let i = 0; i < n; i++) {
+    out[i] = s.charCodeAt(i * 2) | (s.charCodeAt(i * 2 + 1) << 8);
+  }
 }
 
 export class TiledWalkField implements CellWalkField {
@@ -302,10 +336,10 @@ export class TiledWalkField implements CellWalkField {
         cx,
         cy,
         mask: new Uint8Array(len),
-        kind: new Uint8Array(len),
+        kind: new Uint16Array(len),
         owner: new Uint16Array(len),
         navBlocked: new Uint8Array(len),
-        navKind: new Uint8Array(len),
+        navKind: new Uint16Array(len),
         comp: new Int32Array(len),
       };
       this.chunks.set(k, ch);
@@ -362,6 +396,28 @@ export class TiledWalkField implements CellWalkField {
       ch.owner[li] = ownerIdx;
       if (ownerIdx > 0) this.noteOwnerChunk(ownerIdx, chunkKey(cx, cy));
     }
+  }
+
+  /** Write a cell while optionally preserving multi-story floor, link, and under-tunnel connectivity
+   *  when carving walkable border mouths/corridors (`walkable === 1`). */
+  private setCellCarve(gx: number, gy: number, byte: number, walkable: number, ownerIdx?: number, preserveTiers = false): void {
+    if (preserveTiers && walkable === 1) {
+      const curByte = this.kindByteAtCell(gx, gy);
+      const curId = this.kindList[curByte];
+      const rk = curId ? regionKind(curId) : undefined;
+      if (rk) {
+        if (rk.walkable && (rk.tier !== undefined || rk.tierLink !== undefined || rk.hangingFrom !== undefined)) {
+          this.setCellRaw(gx, gy, curByte, 1, ownerIdx);
+          return;
+        }
+        if (!rk.walkable && rk.tier === 1 && (curId === 'sewer_under_wall' || curId === 'tor_gallery')) {
+          const ductByte = this.kindByte('sewer_duct');
+          this.setCellRaw(gx, gy, ductByte, 1, ownerIdx);
+          return;
+        }
+      }
+    }
+    this.setCellRaw(gx, gy, byte, walkable, ownerIdx);
   }
 
   /** Set region owner explicitly on a world-space rectangle without altering terrain. */
@@ -426,7 +482,7 @@ export class TiledWalkField implements CellWalkField {
     if (isPlainRect && localWalk) {
       const kList = localWalk.kindList;
       const srcKind = localWalk.kind;
-      const lut = new Uint8Array(kList.length);
+      const lut = new Uint16Array(kList.length);
       for (let i = 0; i < kList.length; i++) {
         lut[i] = kList[i] === 'ground' ? groundByte : this.kindByte(kList[i]);
       }
@@ -543,7 +599,7 @@ export class TiledWalkField implements CellWalkField {
 
   // --- Authoring / runtime terrain edits -------------------------------------
 
-  fillRegion(x0: number, y0: number, x1: number, y1: number, id: string, quiet = false, ownerId?: string): void {
+  fillRegion(x0: number, y0: number, x1: number, y1: number, id: string, quiet = false, ownerId?: string, preserveTiers = false): void {
     const byte = this.kindByte(id);
     const walk = this.kindWalkable[byte];
     const owner = ownerId !== undefined ? this.internRegion(ownerId) : undefined;
@@ -553,7 +609,7 @@ export class TiledWalkField implements CellWalkField {
     const d = Math.floor(Math.max(y0, y1) / this.cell);
     for (let gy = c; gy <= d; gy++) {
       for (let gx = a; gx <= b; gx++) {
-        this.setCellRaw(gx, gy, byte, walk, owner);
+        this.setCellCarve(gx, gy, byte, walk, owner, preserveTiers);
       }
     }
     if (quiet) { this.version++; return; }
@@ -581,14 +637,14 @@ export class TiledWalkField implements CellWalkField {
     this.pushDirty(cx - r, cy - r, cx + r, cy + r);
   }
 
-  carveCorridor(ax: number, ay: number, bx: number, by: number, halfW: number, id = 'ground', ownerId?: string): void {
-    this.carveCapsule(ax, ay, bx, by, halfW, id, ownerId);
+  carveCorridor(ax: number, ay: number, bx: number, by: number, halfW: number, id = 'ground', ownerId?: string, preserveTiers = false): void {
+    this.carveCapsule(ax, ay, bx, by, halfW, id, ownerId, preserveTiers);
   }
 
   /** Smooth single-pass capsule carve (zero 30px stair-step square teeth on
    *  angled or gently curved transitional passes, and O(area) instead of
    *  O(steps * area) overlapping rect fills!). */
-  carveCapsule(ax: number, ay: number, bx: number, by: number, radius: number, id = 'ground', ownerId?: string): void {
+  carveCapsule(ax: number, ay: number, bx: number, by: number, radius: number, id = 'ground', ownerId?: string, preserveTiers = false): void {
     const byte = this.kindByte(id);
     const walk = this.kindWalkable[byte];
     const owner = ownerId !== undefined ? this.internRegion(ownerId) : undefined;
@@ -609,7 +665,7 @@ export class TiledWalkField implements CellWalkField {
         const dx = px - (ax + vx * t);
         const dy = py - (ay + vy * t);
         if (dx * dx + dy * dy > r2) continue;
-        this.setCellRaw(gx, gy, byte, walk, owner);
+        this.setCellCarve(gx, gy, byte, walk, owner, preserveTiers);
       }
     }
     this.pushDirty(minX, minY, maxX, maxY);
@@ -618,7 +674,7 @@ export class TiledWalkField implements CellWalkField {
   /** Carve a multi-waypoint transitional polyline smoothly in one pass,
    *  assigning cell ownership to `ownerA` for arc-length progress `u <= 0.5`
    *  and `ownerB` for `u > 0.5`. */
-  carvePolyline(pts: readonly Vec2[], radius: number, id: string, ownerA: string, ownerB: string): void {
+  carvePolyline(pts: readonly Vec2[], radius: number, id: string, ownerA: string, ownerB: string, preserveTiers = false): void {
     if (pts.length < 2) return;
     const byte = this.kindByte(id);
     const walk = this.kindWalkable[byte];
@@ -667,7 +723,7 @@ export class TiledWalkField implements CellWalkField {
           }
         }
         if (bestD2 > r2) continue;
-        this.setCellRaw(gx, gy, byte, walk, bestAlong <= halfTot ? idxA : idxB);
+        this.setCellCarve(gx, gy, byte, walk, bestAlong <= halfTot ? idxA : idxB, preserveTiers);
       }
     }
     this.pushDirty(minX, minY, maxX, maxY);
@@ -680,11 +736,13 @@ export class TiledWalkField implements CellWalkField {
     return ch ? ch.mask[((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK)] : 0;
   }
 
-  private navWalkableCell(gx: number, gy: number): boolean {
+  private navWalkableCell(gx: number, gy: number, tier = 0): boolean {
     const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
     if (!ch) return false;
     const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
-    return ch.mask[li] === 1 && ch.navBlocked[li] === 0;
+    if (tier <= 0) return ch.mask[li] === 1 && (ch.navBlocked[li] & 1) === 0;
+    const bit = 1 << Math.min(7, tier);
+    return this.tierTable(tier)[ch.kind[li]] === 1 && (ch.navBlocked[li] & bit) === 0;
   }
 
   /** Sync advisory doodad/chasm/bridge/ground navigation masks across mounted chunks
@@ -705,15 +763,21 @@ export class TiledWalkField implements CellWalkField {
     this.navSyncedGrounds = groundsLen;
   }
 
-  setNavCellBlocked(x: number, y: number, blocked: 0 | 1): void {
+  setNavCellBlocked(x: number, y: number, blocked: 0 | 1, tier = 0): void {
     const gx = Math.floor(x / this.cell), gy = Math.floor(y / this.cell);
     const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
     if (!ch) return;
     const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
-    if (ch.mask[li] === 1) ch.navBlocked[li] = blocked;
+    const floorOk = tier <= 0 ? ch.mask[li] === 1 : this.tierTable(tier)[ch.kind[li]] === 1;
+    if (!floorOk) return;
+    const bit = 1 << Math.max(0, Math.min(7, tier));
+    if (blocked) ch.navBlocked[li] |= bit;
+    else ch.navBlocked[li] &= ~bit;
   }
 
-  stampNavDiscBlocked(cx: number, cy: number, r: number, blocked: 0 | 1): void {
+  stampNavDiscBlocked(cx: number, cy: number, r: number, blocked: 0 | 1, tier = 0): void {
+    const bit = 1 << Math.max(0, Math.min(7, tier));
+    const tTab = tier > 0 ? this.tierTable(tier) : null;
     const a = Math.floor((cx - r) / this.cell), b = Math.floor((cx + r) / this.cell);
     const c = Math.floor((cy - r) / this.cell), d = Math.floor((cy + r) / this.cell);
     const r2 = r * r;
@@ -727,7 +791,10 @@ export class TiledWalkField implements CellWalkField {
         const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
         if (!ch) continue;
         const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
-        if (ch.mask[li] === 1) ch.navBlocked[li] = blocked;
+        const floorOk = !tTab ? ch.mask[li] === 1 : tTab[ch.kind[li]] === 1;
+        if (!floorOk) continue;
+        if (blocked) ch.navBlocked[li] |= bit;
+        else ch.navBlocked[li] &= ~bit;
       }
     }
   }
@@ -740,8 +807,10 @@ export class TiledWalkField implements CellWalkField {
     if (ch.mask[li] === 1) ch.navKind[li] = this.kindByte(kindId);
   }
 
-  clearNavDiscBridge(cx: number, cy: number, r: number): void {
+  clearNavDiscBridge(cx: number, cy: number, r: number, tier = 0): void {
     const groundByte = this.kindByte('ground');
+    const bit = 1 << Math.max(0, Math.min(7, tier));
+    const tTab = tier > 0 ? this.tierTable(tier) : null;
     const a = Math.floor((cx - r) / this.cell), b = Math.floor((cx + r) / this.cell);
     const c = Math.floor((cy - r) / this.cell), d = Math.floor((cy + r) / this.cell);
     const r2 = r * r;
@@ -755,21 +824,23 @@ export class TiledWalkField implements CellWalkField {
         const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
         if (!ch) continue;
         const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
-        if (ch.mask[li] === 1) {
-          ch.navBlocked[li] = 0;
-          ch.navKind[li] = groundByte;
+        const floorOk = !tTab ? ch.mask[li] === 1 : tTab[ch.kind[li]] === 1;
+        if (floorOk) {
+          ch.navBlocked[li] &= ~bit;
+          if (tier <= 0) ch.navKind[li] = groundByte;
         }
       }
     }
   }
 
-  private snapToNavWalkable(p: Vec2): Vec2 {
+  private snapToTierFloor(p: Vec2, tier: number): Vec2 {
+    const tTab = this.tierTable(tier);
     const sx = Math.floor(p.x / this.cell), sy = Math.floor(p.y / this.cell);
-    if (this.navWalkableCell(sx, sy)) return vec((sx + 0.5) * this.cell, (sy + 0.5) * this.cell);
+    if (tTab[this.kindByteAtCell(sx, sy)] === 1) return vec((sx + 0.5) * this.cell, (sy + 0.5) * this.cell);
     const maxR = 40;
     let bestX = 0, bestY = 0, found = false, bestD = Infinity;
     const test = (cx: number, cy: number): void => {
-      if (!this.navWalkableCell(cx, cy)) return;
+      if (tTab[this.kindByteAtCell(cx, cy)] !== 1) return;
       const wx = (cx + 0.5) * this.cell, wy = (cy + 0.5) * this.cell;
       const dx = wx - p.x, dy = wy - p.y;
       const d = dx * dx + dy * dy;
@@ -784,7 +855,31 @@ export class TiledWalkField implements CellWalkField {
       for (let dx = -r; dx <= r; dx++) test(sx + dx, sy + r);
       if (found) return vec(bestX, bestY);
     }
-    return this.snapToWalkable(p);
+    return vec(p.x, p.y);
+  }
+
+  private snapToNavWalkable(p: Vec2, tier = 0): Vec2 {
+    const sx = Math.floor(p.x / this.cell), sy = Math.floor(p.y / this.cell);
+    if (this.navWalkableCell(sx, sy, tier)) return vec((sx + 0.5) * this.cell, (sy + 0.5) * this.cell);
+    const maxR = 40;
+    let bestX = 0, bestY = 0, found = false, bestD = Infinity;
+    const test = (cx: number, cy: number): void => {
+      if (!this.navWalkableCell(cx, cy, tier)) return;
+      const wx = (cx + 0.5) * this.cell, wy = (cy + 0.5) * this.cell;
+      const dx = wx - p.x, dy = wy - p.y;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; bestX = wx; bestY = wy; found = true; }
+    };
+    for (let r = 1; r <= maxR; r++) {
+      for (let dx = -r; dx <= r; dx++) test(sx + dx, sy - r);
+      for (let dy = -r + 1; dy <= r - 1; dy++) {
+        test(sx - r, sy + dy);
+        test(sx + r, sy + dy);
+      }
+      for (let dx = -r; dx <= r; dx++) test(sx + dx, sy + r);
+      if (found) return vec(bestX, bestY);
+    }
+    return tier <= 0 ? this.snapToWalkable(p) : this.snapToTierFloor(p, tier);
   }
 
   private kindByteAtCell(gx: number, gy: number): number {
@@ -850,12 +945,8 @@ export class TiledWalkField implements CellWalkField {
     return vec(p.x, p.y);
   }
 
-  private isNavClearAt(x: number, y: number): boolean {
-    const gx = Math.floor(x / this.cell), gy = Math.floor(y / this.cell);
-    const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
-    if (!ch) return false;
-    const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
-    return ch.mask[li] === 1 && ch.navBlocked[li] === 0;
+  private isNavClearAt(x: number, y: number, tier = 0): boolean {
+    return this.navWalkableCell(Math.floor(x / this.cell), Math.floor(y / this.cell), tier);
   }
 
   lineWalkable(from: Vec2, to: Vec2): boolean {
@@ -900,7 +991,7 @@ export class TiledWalkField implements CellWalkField {
       const ch = this.chunkAt(gx >> CHUNK_SHIFT, gy >> CHUNK_SHIFT);
       if (!ch) return false;
       const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
-      if (ch.mask[li] !== 1 || ch.navBlocked[li] !== 0) return false;
+      if (ch.mask[li] !== 1 || (ch.navBlocked[li] & 1) !== 0) return false;
       if (e.uniform) return true;
       const kb = ch.navKind[li] || ch.kind[li];
       return (tab[kb] || PATH_SCALE) <= PATH_SCALE;
@@ -1062,14 +1153,11 @@ export class TiledWalkField implements CellWalkField {
     }
 
     const tTab = tier > 0 ? this.tierTable(tier) : null;
-    const walkAtCell = (gx: number, gy: number): boolean => {
-      if (!tTab) return this.navWalkableCell(gx, gy);
-      return tTab[this.kindByteAtCell(gx, gy)] === 1;
-    };
+    const walkAtCell = (gx: number, gy: number): boolean => this.navWalkableCell(gx, gy, tier);
 
     let tx = Math.floor(aim.x / this.cell), ty = Math.floor(aim.y / this.cell);
     if (!walkAtCell(tx, ty)) {
-      const snapped = tier <= 0 ? this.snapToNavWalkable(aim) : aim;
+      const snapped = this.snapToNavWalkable(aim, tier);
       tx = Math.floor(snapped.x / this.cell);
       ty = Math.floor(snapped.y / this.cell);
       if (!walkAtCell(tx, ty)) return null;
@@ -1086,7 +1174,8 @@ export class TiledWalkField implements CellWalkField {
     const fi = ly * NAV_SIDE + lx;
     const startWalk = walkAtCell(fx, fy);
     if (startWalk && entry.d[fi] < 0) return null;
-    if (!startWalk && (tier > 0 || this.maskCell(fx, fy) !== 1)) return null;
+    const startFloor = !tTab ? this.maskCell(fx, fy) === 1 : tTab[this.kindByteAtCell(fx, fy)] === 1;
+    if (!startWalk && !startFloor) return null;
 
     let bestX = fx, bestY = fy;
     let bestD = startWalk && entry.d[fi] >= 0 ? entry.d[fi] : 0x3fffffff;
@@ -1132,9 +1221,25 @@ export class TiledWalkField implements CellWalkField {
         const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy);
         const step = this.cell / 2;
         for (let s = step; s <= len; s += step) {
-          if (!isTierWalk(from.x + dx * (s / len), from.y + dy * (s / len))) return false;
+          if (!this.isNavClearAt(from.x + dx * (s / len), from.y + dy * (s / len), tier)) return false;
         }
-        return len <= 0 || isTierWalk(to.x, to.y);
+        return len <= 0 || this.isNavClearAt(to.x, to.y, tier);
+      },
+      linePreferred: (from, to, profile) => {
+        const e = this.profileEntry(profile);
+        const tab = e.t;
+        const ok = (x: number, y: number): boolean => {
+          if (!this.isNavClearAt(x, y, tier)) return false;
+          if (e.uniform) return true;
+          const kb = this.kindByteAtCell(Math.floor(x / this.cell), Math.floor(y / this.cell));
+          return (tab[kb] || PATH_SCALE) <= PATH_SCALE;
+        };
+        const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy);
+        const step = this.cell / 2;
+        for (let s = step; s <= len; s += step) {
+          if (!ok(from.x + dx * (s / len), from.y + dy * (s / len))) return false;
+        }
+        return len <= 0 || ok(to.x, to.y);
       },
     };
     this.tierFieldViews.set(tier, view);
@@ -1245,7 +1350,7 @@ export class TiledWalkField implements CellWalkField {
           const ch = winChunks[((gy >> CHUNK_SHIFT) - minCy) * cw + ((gx >> CHUNK_SHIFT) - minCx)];
           if (!ch) continue;
           const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
-          if (ch.mask[li] !== 1 || ch.navBlocked[li] !== 0) continue;
+          if (ch.mask[li] !== 1 || (ch.navBlocked[li] & 1) !== 0) continue;
           d[ni] = nd;
           q.push(ni);
         }
@@ -1255,12 +1360,13 @@ export class TiledWalkField implements CellWalkField {
     }
 
     const tTab = tier > 0 ? this.tierTable(tier) : null;
+    const tierBit = 1 << Math.max(0, Math.min(7, tier));
     const walkCell = (gx: number, gy: number): boolean => {
       const ch = winChunks[((gy >> CHUNK_SHIFT) - minCy) * cw + ((gx >> CHUNK_SHIFT) - minCx)];
       if (!ch) return false;
       const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
-      if (!tTab) return ch.mask[li] === 1 && ch.navBlocked[li] === 0;
-      return tTab[ch.kind[li]] === 1;
+      if (!tTab) return ch.mask[li] === 1 && (ch.navBlocked[li] & 1) === 0;
+      return tTab[ch.kind[li]] === 1 && (ch.navBlocked[li] & tierBit) === 0;
     };
 
     if (!prof) {
@@ -1308,7 +1414,7 @@ export class TiledWalkField implements CellWalkField {
           const ch = winChunks[((gy >> CHUNK_SHIFT) - minCy) * cw + ((gx >> CHUNK_SHIFT) - minCx)];
           if (!ch) continue;
           const li = ((gy & CHUNK_MASK) << CHUNK_SHIFT) | (gx & CHUNK_MASK);
-          if (!tTab ? (ch.mask[li] !== 1 || ch.navBlocked[li] !== 0) : tTab[ch.kind[li]] !== 1) continue;
+          if (!tTab ? (ch.mask[li] !== 1 || (ch.navBlocked[li] & 1) !== 0) : (tTab[ch.kind[li]] !== 1 || (ch.navBlocked[li] & tierBit) !== 0)) continue;
           const ni = ny * NAV_SIDE + nx;
           const kb = tier <= 0 ? (ch.navKind[li] || ch.kind[li]) : ch.kind[li];
           const nd = cur + (tab[kb] || PATH_SCALE);
@@ -1321,5 +1427,58 @@ export class TiledWalkField implements CellWalkField {
       b.length = 0;
       cur++;
     }
+  }
+
+  // --- serialization (online co-op snapshot sync) ----------------------------
+
+  pack(): PackedTiledWalkField {
+    const chunks: PackedTiledWalkChunk[] = [];
+    for (const ch of this.chunks.values()) {
+      let any = false;
+      for (let i = 0; i < ch.kind.length; i++) {
+        if (ch.kind[i] !== 0 || ch.owner[i] !== 0) { any = true; break; }
+      }
+      if (!any) continue;
+      chunks.push({
+        cx: ch.cx,
+        cy: ch.cy,
+        kbits: encodeU16Base64(ch.kind),
+        obits: encodeU16Base64(ch.owner),
+      });
+    }
+    return {
+      cell: this.cell,
+      defaultKind: this.defaultKind,
+      kinds: this.kindList.slice(),
+      regions: this.regionList.slice(),
+      chunks,
+    };
+  }
+
+  static unpack(p: PackedTiledWalkField): TiledWalkField {
+    const f = new TiledWalkField(p.cell, p.defaultKind);
+    f.kindList = p.kinds.length > 0 ? p.kinds.slice() : [p.defaultKind];
+    f.kindIdx = new Map(f.kindList.map((k, i) => [k, i]));
+    f.kindWalkable = new Uint8Array(f.kindList.length);
+    for (let i = 0; i < f.kindList.length; i++) {
+      f.kindWalkable[i] = regionKind(f.kindList[i])?.walkable ? 1 : 0;
+    }
+    f.regionList = p.regions.length > 0 ? p.regions.slice() : [''];
+    f.regionIdx = new Map(f.regionList.map((r, i) => [r, i]));
+    for (let ci = 0; ci < p.chunks.length; ci++) {
+      const pc = p.chunks[ci];
+      const ch = f.ensureChunk(pc.cx, pc.cy);
+      decodeU16Base64(pc.kbits, ch.kind);
+      decodeU16Base64(pc.obits, ch.owner);
+      const ck = chunkKey(pc.cx, pc.cy);
+      for (let i = 0; i < ch.kind.length; i++) {
+        ch.mask[i] = f.kindWalkable[ch.kind[i]] || 0;
+        const own = ch.owner[i];
+        if (own > 0) f.noteOwnerChunk(own, ck);
+      }
+    }
+    f.version = 1;
+    f.dirtyFloodV = 1;
+    return f;
   }
 }

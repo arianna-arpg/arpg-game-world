@@ -233,7 +233,8 @@ export class Director {
 
     // Ground.
     if (spec.at && spec.at !== 'entry') {
-      const want = spec.at === 'open' ? openSpot(w, p) : spec.at;
+      const box = w.activeRegionBox();
+      const want = spec.at === 'open' ? openSpot(w, p) : { x: box.ox + spec.at.x, y: box.oy + spec.at.y };
       const at = w.findFreeSpot(want, p.radius, p.tier);
       w.landPartyAt(at);
     }
@@ -606,13 +607,14 @@ function clearFoes(w: World, p: Actor, clear: number | 'all'): void {
 
 /** The most open walkable point near the arena centre (clear of solids). */
 function openSpot(w: World, p: Actor): Pt {
-  const cx = w.arena.w / 2, cy = w.arena.h / 2;
+  const box = w.activeRegionBox();
+  const cx = box.cx, cy = box.cy;
   const field = w.pathField(p.tier);
   let best: Pt = { x: cx, y: cy }, bestScore = -Infinity;
   for (let i = 0; i < OPEN.samples; i++) {
     const a = i * 2.39996, r = Math.sqrt(i / OPEN.samples) * OPEN.ring;
     const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-    if (x < 200 || y < 200 || x > w.arena.w - 200 || y > w.arena.h - 200) continue;
+    if (x < box.ox + 200 || y < box.oy + 200 || x > box.ox + box.w - 200 || y > box.oy + box.h - 200) continue;
     if (field && !field.isWalkable(x, y)) continue;
     let open = 0;
     for (let k = 0; k < 16; k++) {

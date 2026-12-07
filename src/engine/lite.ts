@@ -648,21 +648,23 @@ export class LitePool {
    *  integrated across a cell border after `rebuildBuckets()`. */
   gatherWithin(cx: number, cy: number, reach: number, cellSlop: number, out: number[]): number[] {
     out.length = 0;
-    if (this.cols <= 0 || this.rows <= 0 || this.liveCount <= 0) return out;
-    const g = LITE_CFG.grid;
-    const scan = reach + cellSlop;
-    let x0 = Math.floor((cx - scan - this.boxX) / g), x1 = Math.floor((cx + scan - this.boxX) / g);
-    let y0 = Math.floor((cy - scan - this.boxY) / g), y1 = Math.floor((cy + scan - this.boxY) / g);
-    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
-    if (x1 >= this.cols) x1 = this.cols - 1;
-    if (y1 >= this.rows) y1 = this.rows - 1;
+    if (this.liveCount <= 0) return out;
     const rr = reach * reach;
-    for (let by = y0; by <= y1; by++) {
-      for (let bx = x0; bx <= x1; bx++) {
-        for (let i = this.heads[by * this.cols + bx]; i >= 0; i = this.nexts[i]) {
-          if (!this.alive[i] || !this.inBucket[i]) continue;
-          const dx = this.x[i] - cx, dy = this.y[i] - cy;
-          if (dx * dx + dy * dy <= rr) out.push(i);
+    if (this.cols > 0 && this.rows > 0) {
+      const g = LITE_CFG.grid;
+      const scan = reach + cellSlop;
+      let x0 = Math.floor((cx - scan - this.boxX) / g), x1 = Math.floor((cx + scan - this.boxX) / g);
+      let y0 = Math.floor((cy - scan - this.boxY) / g), y1 = Math.floor((cy + scan - this.boxY) / g);
+      if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
+      if (x1 >= this.cols) x1 = this.cols - 1;
+      if (y1 >= this.rows) y1 = this.rows - 1;
+      for (let by = y0; by <= y1; by++) {
+        for (let bx = x0; bx <= x1; bx++) {
+          for (let i = this.heads[by * this.cols + bx]; i >= 0; i = this.nexts[i]) {
+            if (!this.alive[i] || !this.inBucket[i]) continue;
+            const dx = this.x[i] - cx, dy = this.y[i] - cy;
+            if (dx * dx + dy * dy <= rr) out.push(i);
+          }
         }
       }
     }
@@ -703,24 +705,32 @@ export class LitePool {
     x0: number, y0: number, x1: number, y1: number, pad: number,
     cb: (i: number) => boolean | void,
   ): void {
-    if (this.cols <= 0 || this.rows <= 0 || this.liveCount <= 0) return;
+    if (this.liveCount <= 0) return;
     const dx = x1 - x0, dy = y1 - y0;
     const len = dx * dx + dy * dy;
     const hits: number[] = this.scratchHits;
     hits.length = 0;
     const pp = pad * pad;
-    const g = LITE_CFG.grid;
-    let bx0 = Math.floor((Math.min(x0, x1) - pad - this.boxX) / g), bx1 = Math.floor((Math.max(x0, x1) + pad - this.boxX) / g);
-    let by0 = Math.floor((Math.min(y0, y1) - pad - this.boxY) / g), by1 = Math.floor((Math.max(y0, y1) + pad - this.boxY) / g);
-    if (bx0 < 0) bx0 = 0; if (by0 < 0) by0 = 0;
-    if (bx1 >= this.cols) bx1 = this.cols - 1;
-    if (by1 >= this.rows) by1 = this.rows - 1;
-    for (let by = by0; by <= by1; by++) {
-      for (let bx = bx0; bx <= bx1; bx++) {
-        for (let i = this.heads[by * this.cols + bx]; i >= 0; i = this.nexts[i]) {
-          if (!this.alive[i] || !this.inBucket[i]) continue;
-          if (segDistSq(this.x[i], this.y[i], x0, y0, x1, y1) <= pp) hits.push(i);
+    if (this.cols > 0 && this.rows > 0) {
+      const g = LITE_CFG.grid;
+      let bx0 = Math.floor((Math.min(x0, x1) - pad - this.boxX) / g), bx1 = Math.floor((Math.max(x0, x1) + pad - this.boxX) / g);
+      let by0 = Math.floor((Math.min(y0, y1) - pad - this.boxY) / g), by1 = Math.floor((Math.max(y0, y1) + pad - this.boxY) / g);
+      if (bx0 < 0) bx0 = 0; if (by0 < 0) by0 = 0;
+      if (bx1 >= this.cols) bx1 = this.cols - 1;
+      if (by1 >= this.rows) by1 = this.rows - 1;
+      for (let by = by0; by <= by1; by++) {
+        for (let bx = bx0; bx <= bx1; bx++) {
+          for (let i = this.heads[by * this.cols + bx]; i >= 0; i = this.nexts[i]) {
+            if (!this.alive[i] || !this.inBucket[i]) continue;
+            if (segDistSq(this.x[i], this.y[i], x0, y0, x1, y1) <= pp) hits.push(i);
+          }
         }
+      }
+    } else {
+      for (let u = 0; u < this.unbucketed.length; u++) {
+        const i = this.unbucketed[u];
+        if (!this.alive[i] || this.inBucket[i]) continue;
+        if (segDistSq(this.x[i], this.y[i], x0, y0, x1, y1) <= pp && !hits.includes(i)) hits.push(i);
       }
     }
     if (hits.length > 1 && len > 0) {

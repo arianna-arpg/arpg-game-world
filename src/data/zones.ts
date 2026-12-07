@@ -1011,6 +1011,8 @@ export interface ZoneDef {
   devMinted?: boolean;
   /** True once SeamlessAtlasLayout has seated this region in world space (locks map.x/y against late settleWeb drift). */
   seamlessSeated?: boolean;
+  /** Authoritative world-space seat box stamped by SeamlessAtlasLayout so save/reload after live town expansion has zero coordinate drift. */
+  seamlessSeat?: { x: number; y: number; w: number; h: number };
   id: string;
   name: string;
   /** Monster level for everything spawned here (waves may ramp beyond it). */

@@ -106,6 +106,9 @@ export interface ZoneActivitiesHost {
 
   interactSpot(pois: Vec2[], rng: Rng, fallbackSpread: number, portalClear: number): Vec2 | null;
   clampPos(p: Vec2, radius: number, tier?: number): Vec2;
+  isWalkReachable?(from: Vec2, to: Vec2, tier: number): boolean;
+  pathStep?(from: Vec2, to: Vec2, tier: number): Vec2 | null;
+  noteActorsMutated?(): void;
   spoilStoryAt(p: Vec2): number;
   markDoodadsChanged(d?: Doodad | readonly Doodad[]): void;
   touchers(): Actor[];
@@ -3730,7 +3733,10 @@ export function updateFieldCurios(host: ZoneActivitiesHost, dt: number): void {
     if (host.time >= tc.despawnAt) {
       actor.dead = true;
       const idx = host.actors.indexOf(actor);
-      if (idx >= 0) host.actors.splice(idx, 1);
+      if (idx >= 0) {
+        host.actors.splice(idx, 1);
+        host.noteActorsMutated?.();
+      }
       host.treasureCritters.splice(i, 1);
       pushFlash(host, {
         fx: worldMoment('burrowDust'),
@@ -4873,11 +4879,23 @@ function resolveGlimmerGuideWaypoints(host: ZoneActivitiesHost, site: FieldCurio
   let bestScore = Infinity;
 
   const worldSecrets = host.findUnopenedWorldSecrets(start, minD, maxD, site.tier);
+  const canGuideReach = (candPos: Vec2): boolean => {
+    if (!host.isWalkReachable) return true;
+    const dx = candPos.x - start.x, dy = candPos.y - start.y;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    const standD = Math.max(48, len - 36);
+    const stop = host.clampPos(
+      vec(start.x + (dx / len) * standD, start.y + (dy / len) * standD),
+      site.doodad.radius,
+      site.tier,
+    );
+    return host.isWalkReachable(start, stop, site.tier);
+  };
 
   // Priority 1: Unrevealed Secret Hollow wall seam or hidden Annex wall on the same story!
   for (const s of worldSecrets) {
     if (s.kind !== 'hollow' && s.kind !== 'annex') continue;
-    if (s.score < bestScore) {
+    if (s.score < bestScore && canGuideReach(s.pos)) {
       bestScore = s.score;
       bestTarget = vec(s.pos.x, s.pos.y);
       bestKind = s.kind;
@@ -4901,7 +4919,7 @@ function resolveGlimmerGuideWaypoints(host: ZoneActivitiesHost, site: FieldCurio
       const dd = dist(start, other.pos);
       if (dd < minD * 0.75 || dd > maxD) continue;
       const score = isAltar ? dd * 0.75 : dd;
-      if (score < bestScore) {
+      if (score < bestScore && canGuideReach(other.pos)) {
         bestScore = score;
         bestTarget = vec(other.pos.x, other.pos.y);
         bestKind = isAltar ? 'ritual_altar' : 'curio';
@@ -4909,7 +4927,7 @@ function resolveGlimmerGuideWaypoints(host: ZoneActivitiesHost, site: FieldCurio
     }
     for (const s of worldSecrets) {
       if (s.kind !== 'puzzle') continue;
-      if (s.score < bestScore) {
+      if (s.score < bestScore && canGuideReach(s.pos)) {
         bestScore = s.score;
         bestTarget = vec(s.pos.x, s.pos.y);
         bestKind = 'puzzle';
@@ -4923,7 +4941,7 @@ function resolveGlimmerGuideWaypoints(host: ZoneActivitiesHost, site: FieldCurio
       if (w.charges <= 0 || !sameStory(w.doodad, site.doodad)) continue;
       const dd = dist(start, w.pos);
       if (dd < minD * 0.75 || dd > maxD) continue;
-      if (dd < bestScore) {
+      if (dd < bestScore && canGuideReach(w.pos)) {
         bestScore = dd;
         bestTarget = vec(w.pos.x, w.pos.y);
         bestKind = 'well';
@@ -4931,7 +4949,7 @@ function resolveGlimmerGuideWaypoints(host: ZoneActivitiesHost, site: FieldCurio
     }
     for (const s of worldSecrets) {
       if (s.kind !== 'chest' && s.kind !== 'harvest') continue;
-      if (s.score < bestScore) {
+      if (s.score < bestScore && canGuideReach(s.pos)) {
         bestScore = s.score;
         bestTarget = vec(s.pos.x, s.pos.y);
         bestKind = s.kind;
@@ -4956,13 +4974,28 @@ function resolveGlimmerGuideWaypoints(host: ZoneActivitiesHost, site: FieldCurio
     const hops = clamp(Math.round(standDist / CURIO_CFG.guide.hopStep), 2, 4);
     const perpX = -totalDy / totalLen;
     const perpY = totalDx / totalLen;
+    let marchCursor = vec(start.x, start.y);
     for (let h = 1; h <= hops; h++) {
       const t = h / hops;
       if (h === hops) {
         waypoints.push(finalStop);
       } else {
-        const baseX = start.x + (finalStop.x - start.x) * t;
-        const baseY = start.y + (finalStop.y - start.y) * t;
+        let baseX = start.x + (finalStop.x - start.x) * t;
+        let baseY = start.y + (finalStop.y - start.y) * t;
+        if (host.pathStep) {
+          const hopGoalDist = Math.max(48, standDist / hops);
+          let traveled = 0;
+          for (let s = 0; s < 16 && traveled < hopGoalDist && dist(marchCursor, finalStop) > 36; s++) {
+            const nxt = host.pathStep(marchCursor, finalStop, site.tier);
+            if (!nxt) break;
+            const stepD = dist(marchCursor, nxt);
+            if (stepD < 1) break;
+            marchCursor = nxt;
+            traveled += stepD;
+          }
+          baseX = marchCursor.x;
+          baseY = marchCursor.y;
+        }
         const sway = (h % 2 === 1 ? 1 : -1) * gRng.range(16, 30);
         let chosen = host.clampPos(
           vec(baseX + perpX * sway, baseY + perpY * sway),

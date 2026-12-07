@@ -60,7 +60,7 @@ import {
   endNativeStructureRoll, nativeStructureAttempt, nativeStructureContext, nativeStructureReturned,
   type NativeStructureAttempt,
 } from './nativeStructureProof';
-export { beginNativeRequiredStructureReceipt } from './nativeStructureProof';
+export { beginNativeRequiredStructureReceipt, RequiredStructureSeatError } from './nativeStructureProof';
 
 export type KnownDoodadKind =
   | 'rock' | 'cliff' | 'chasm' | 'bridge' | 'wall'
@@ -6958,7 +6958,7 @@ function placeStructurePlan(ctx: GenCtx, def: StructureDef, at?: Vec2): PlacedSt
       // you see — not the old breach-spanning circle bulging into the yard.
       hitbox: doorSurfaceOf(cellsRect, n),
     });
-    placed.doors.push({ door, pos, normal: n });
+    placed.doors.push({ door, pos: vec(pos.x, pos.y), normal: n });
   }
 
   // CELL-RECT MERGER: rows of matching cells → runs → vertically stacked

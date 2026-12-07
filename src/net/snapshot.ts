@@ -73,6 +73,7 @@ import type { PartSpec } from '../render/vis/parts';
 import type { ZoneDef, ZoneTheme } from '../data/zones';
 import { hullOf, type ZoneShape } from '../world/shape';
 import { GridWalkField, type PackedWalk } from '../world/gridWalk';
+import { TiledWalkField, type PackedTiledWalkField } from '../world/tiledWalk';
 import { emptyAbilityEssences, emptyEssences } from '../engine/world';
 import type { World, Seat, VendorEntry } from '../engine/world';
 import { SKILLS } from '../data/skills';
@@ -2337,6 +2338,16 @@ export interface ZoneMsg {
   zoneId: string; name: string; level: number;
   /** Monotonic host seamless surface epoch — constant across seamless border crossings & neighbor mounts. */
   surfaceEpoch?: number;
+  /** Monotonic seamless topology revision (region mounts, unmounts, unlocked seams, dynamic portals). */
+  mountedTopologyRev?: number;
+  /** Packed chunked walkability + ownership field when the host is on the seamless surface. */
+  tiledWalk?: PackedTiledWalkField;
+  /** Mounted seamless regions' bounds, themes, and storey rules so co-op clients predict & render every region faithfully. */
+  seamlessRegions?: {
+    id: string; x: number; y: number; w: number; h: number;
+    theme: ZoneTheme; biome?: string;
+    tiers?: ZoneDef['tiers']; blend?: ZoneDef['blend']; seed?: number;
+  }[];
   tiers?: ZoneDef['tiers'];
   /** Baked regional identity for the current locale, optional on old peers. */
   journey?: CourseJourney;
@@ -2399,7 +2410,20 @@ export function serializeZone(world: World): ZoneMsg {
   const zoneAnnexSpecs = cs ? cs.zoneAnnexSpecs : world.zoneAnnexSpecs;
   return {
     zoneId: world.zone.id, name: world.zone.name, level: world.zone.level,
-    ...(world.seamlessSurfaceActive ? { surfaceEpoch: world.seamless!.surfaceEpoch } : {}),
+    ...(world.seamlessSurfaceActive ? {
+      surfaceEpoch: world.seamless!.surfaceEpoch,
+      mountedTopologyRev: world.seamless!.mountedTopologyRev,
+      seamlessRegions: [...world.seamless!.mounted.values()].map(rt => ({
+        id: rt.zoneId,
+        x: rt.seat.originPx.x, y: rt.seat.originPx.y,
+        w: rt.seat.w, h: rt.seat.h,
+        theme: rt.def.theme,
+        ...(rt.def.biome ? { biome: rt.def.biome } : {}),
+        ...(rt.def.tiers ? { tiers: structuredClone(rt.def.tiers) } : {}),
+        ...(rt.def.blend ? { blend: structuredClone(rt.def.blend) } : {}),
+        ...(rt.def.seed !== undefined ? { seed: rt.def.seed } : {}),
+      })),
+    } : {}),
     tiers: world.zone.tiers && structuredClone(world.zone.tiers),
     ...(world.zone.locale ? { locale: structuredClone(world.zone.locale) } : {}),
     ...(world.zone.complex ? { complex: structuredClone(world.zone.complex) } : {}),
@@ -2431,6 +2455,7 @@ export function serializeZone(world: World): ZoneMsg {
     exits: world.exits.map(e => ({ p: v2(e.pos), r: e.radius, to: e.to, label: e.label, b: e.boundary })),
     waypoint: world.waypointPos ? v2(world.waypointPos) : null,
     walk: world.walk instanceof GridWalkField ? world.walk.pack() : null,
+    ...(world.walk instanceof TiledWalkField ? { tiledWalk: world.walk.pack() } : {}),
     structures: world.structures.length ? world.structures : undefined,
     hollows: zoneHollows.length ? zoneHollows : undefined,
     annexSpecs: zoneAnnexSpecs.length ? zoneAnnexSpecs : undefined,
@@ -2457,6 +2482,7 @@ export function applyZone(world: World, msg: ZoneMsg): void {
     world.remoteCrucibleRims = undefined;
   }
   world.syncClientSurfaceEpoch(msg.arena.boundless ? msg.surfaceEpoch : undefined);
+  world.syncClientSeamlessRegions(msg.arena.boundless ? msg.seamlessRegions : undefined, msg.mountedTopologyRev);
   world.arena.w = msg.arena.w; world.arena.h = msg.arena.h; world.arena.shape = msg.arena.shape;
   world.arena.boundless = !!msg.arena.boundless;
   // THE COMPOSITE BOUND: adopt the host's pieces whole (fresh objects), then
@@ -2489,7 +2515,7 @@ export function applyZone(world: World, msg: ZoneMsg): void {
   world.zone.dimension = msg.dimension;
   world.doodads = msg.doodads.map(d => ({
     pos: { x: d.p[0], y: d.p[1] }, radius: d.r, kind: d.kind, tier: d.tier, dir: d.dir, shallow: d.shallow, rot: d.rot, adorn: d.adorn, door: d.door, hitbox: d.hitbox, hollow: d.hollow, annex: d.annex, wild: d.wild, fall: d.fall,
-    ...(d.regionId ? { regionId: d.regionId, regionTheme: world.zoneMap[d.regionId]?.theme } : {}),
+    ...(d.regionId ? { regionId: d.regionId, regionTheme: world.clientSeamlessZones[d.regionId]?.theme ?? world.zoneMap[d.regionId]?.theme } : {}),
   })) as Doodad[];
   world.structures = msg.structures ?? [];
   // SECRET HOLLOWS: adopt the host's specs fresh (the shipped walk grid is
@@ -2507,8 +2533,19 @@ export function applyZone(world: World, msg: ZoneMsg): void {
   // Rebuild the bridge/ground collision lists from the replicated doodads so the
   // client's PREDICTED movement matches the host across bridges (else rubber-band).
   world.rebuildClientTerrain();
-  // Non-convex walkability: rebuild from the shipped packed grid (or clear it).
-  world.installZoneWalk(msg.walk ? GridWalkField.unpack(msg.walk) : null, msg.tiers);
+  // Non-convex walkability: rebuild from the shipped packed grid or chunked seamless walk field.
+  const unpackedWalk = msg.tiledWalk
+    ? TiledWalkField.unpack(msg.tiledWalk)
+    : (msg.walk ? GridWalkField.unpack(msg.walk) : null);
+  let walkTiers = msg.tiers;
+  if (msg.seamlessRegions?.length) {
+    let maxLv = walkTiers ? Math.max(1, walkTiers.levels ?? 1) : 0;
+    for (const r of msg.seamlessRegions) {
+      const rLv = r.tiers ? Math.max(1, r.tiers.levels ?? 1) : 0;
+      if (rLv > maxLv) { maxLv = rLv; walkTiers = r.tiers; }
+    }
+  }
+  world.installZoneWalk(unpackedWalk, walkTiers);
   world.exits = msg.exits.map(e => ({
     pos: { x: e.p[0], y: e.p[1] }, radius: e.r, to: e.to, label: e.label, defIndex: 0,
     // Boundary-gate treatment crosses like the label (accent/glyph/ring on

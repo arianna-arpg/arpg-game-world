@@ -276,7 +276,8 @@ registerAttentionSource((world: World): AttentionPoint[] => {
  *  folds marker pins in as event rows, so a second explicit row would
  *  double-speak it.) */
 registerZoneInfoSource((world: World, zoneId: string): ZoneInfoEntry[] => {
-  if (zoneId !== world.zone.id) return [];
+  if (!world.seamlessSurfaceActive && zoneId !== world.zone.id) return [];
+  if (world.seamlessSurfaceActive && !world.seamless?.isMounted(zoneId)) return [];
   const out: ZoneInfoEntry[] = [];
   for (const e of world.encountersView()) {
     if (world.seamlessSurfaceActive && world.seamless?.ownerOfObject(e, e.pos) !== zoneId) continue;

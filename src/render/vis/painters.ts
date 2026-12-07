@@ -957,7 +957,7 @@ const liquid: GroupPainter = (env, group, def) => {
       ctx.globalAlpha = 1;
     }
   }
-  if (p.pads && p.pads.biomes.includes(env.world.zone.biome ?? '')) {
+  if (p.pads) {
     // Lily pads live on the COASTLINE: candidate rim spots that face open
     // ground (the point just outside is covered by NO other disc of this
     // body) grow a pad clump. The coastline derivation is static per pool,
@@ -967,6 +967,8 @@ const liquid: GroupPainter = (env, group, def) => {
     const padLit = shade(padCol, 0.14);
     for (const w of group) {
       if (w.shallow) continue;
+      const wBiome = env.world.regionDefAt(w.pos, w.regionId).biome ?? '';
+      if (!p.pads.biomes.includes(wBiome)) continue;
       for (const s of padsOf(env.world, w)) {
         ctx.globalAlpha = 0.8;
         ctx.fillStyle = s.dark ? padLit : padCol;
@@ -1742,13 +1744,15 @@ const boulder: GroupPainter = (env, group, def) => {
   const ramp = rampOf(base, materialOf(p.material ?? 'stone'));
   const edgeCol = p.edge ? resolveColor(p.edge, theme) : withAlpha(ramp.outline, 0.9);
   const contrast = p.contrast ?? 1;
-  const rawSnow = world ? world.snowCover : 0;
-  const snowStep = p.snowCap && rawSnow > 0.04 ? Math.round(Math.min(1, rawSnow) * 16) : 0;
-  const qSnow = snowStep / 16;
+  const baseSnow = world ? world.snowCover : 0;
+  const seamlessSnow = !!(world && world.seamlessSurfaceActive);
   const canBake = typeof document !== 'undefined' && VIS_CFG.ground.bakeDoodads;
   const os = Math.max(1.25, BAKE_SCALE.value);
 
   for (const o of group) {
+    const rawSnow = world ? (seamlessSnow ? world.seamlessSnowCoverAt(o.pos.x, o.pos.y) : baseSnow) : 0;
+    const snowStep = p.snowCap && rawSnow > 0.04 ? Math.round(Math.min(1, rawSnow) * 16) : 0;
+    const qSnow = snowStep / 16;
     const seed = rockSeedOf(o.pos.x, o.pos.y);
     const rot = o.rot ?? 0;
     if (canBake) {
@@ -3676,14 +3680,17 @@ const cliffMass: GroupPainter = (env, group, def) => {
     paintCliffStatics(ctx, group, theme, p);
   }
   // Snow settles on the plateau as the cover builds.
-  if (p.snowCap && world && world.snowCover > 0.04) {
-    const cover = world.snowCover;
+  const seamlessSnow = !!(world && world.seamlessSurfaceActive);
+  if (p.snowCap && world && (seamlessSnow || world.snowCover > 0.04)) {
     const inset = p.inset ?? 7;
     const L = VIS_CFG.lightAngle;
     const sc = resolveColor(p.snowCap.color, theme, '#edf5fb');
-    const snowSpr = alphaDiscSprite(sc, [[0, 0.85], [0.6, 0.5], [1, 0]], 'cliffSnow');
-    ctx.globalAlpha = cover;
+    let snowSpr: HTMLCanvasElement | null = null;
     for (const d of group) {
+      const cover = seamlessSnow ? world.seamlessSnowCoverAt(d.pos.x, d.pos.y) : world.snowCover;
+      if (cover <= 0.04) continue;
+      if (!snowSpr) snowSpr = alphaDiscSprite(sc, [[0, 0.85], [0.6, 0.5], [1, 0]], 'cliffSnow');
+      ctx.globalAlpha = cover;
       const r = Math.max(2, d.radius - inset);
       const sx = d.pos.x + Math.cos(L) * r * 0.15, sy = d.pos.y + Math.sin(L) * r * 0.15;
       ctx.drawImage(snowSpr, sx - r, sy - r, r * 2, r * 2);

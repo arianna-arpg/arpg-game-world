@@ -56,10 +56,11 @@ export class CosmeticTrails {
     if (!def || actor.cosmeticKind === 'wisp' || actor.owner || actor.dead || actor.downed || actor.flying || actor.leap || world.sailing) {
       this.trails.delete(actor); return;
     }
+    const zoneToken = world.groundCacheToken ?? world.zone;
     let tr = this.trails.get(actor);
     const distance = tr ? Math.hypot(actor.pos.x - tr.x, actor.pos.y - tr.y) : 0;
-    if (!tr || tr.zone !== world.zone || tr.id !== def.id || world.time < tr.at || distance > cfg.teleportDistance) {
-      this.trails.set(actor, { zone: world.zone, at: world.time, x: actor.pos.x, y: actor.pos.y, id: def.id, side: 1, steps: [] });
+    if (!tr || tr.zone !== zoneToken || tr.id !== def.id || world.time < tr.at || distance > cfg.teleportDistance) {
+      this.trails.set(actor, { zone: zoneToken, at: world.time, x: actor.pos.x, y: actor.pos.y, id: def.id, side: 1, steps: [] });
       return;
     }
     if (distance >= cfg.spacing && world.time > tr.at) {

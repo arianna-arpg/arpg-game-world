@@ -29,7 +29,8 @@ import { FIXTURE_IDS, MONSTERS } from '../src/data/monsters';
 import { SKILLS } from '../src/data/skills';
 import { TRAINING_YARD } from '../src/data/trainingYard';
 import { TOWN_PORTAL_CFG } from '../src/data/townportals';
-import { START_ZONE } from '../src/data/zones';
+import { START_ZONE, type ZoneDef } from '../src/data/zones';
+import { TILESETS } from '../src/data/tilesets';
 import { updateAI } from '../src/engine/ai';
 import { expeditionMaps } from '../src/engine/authoredMaps';
 import { HARVEST_CFG, harvestSeqFor } from '../src/engine/harvest';
@@ -60,6 +61,12 @@ import { restoreMagicPackRuntime } from '../src/engine/magicPackMechanics';
 import { applySavedCharacter, serializeCharacter } from '../src/meta/character';
 import { EncounterTrail } from '../src/diagnostics/encounter';
 import { makeCameraLockRelease, stepCameraLockRelease } from '../src/render/camera';
+import { altarInfluences } from '../src/engine/altarCues';
+import { mod } from '../src/engine/stats';
+import { tierFloorAt, tierFloorOf, tierLinkOf } from '../src/engine/tiers';
+import { TOWN_ADDITIONS, TOWN_TIERS } from '../src/data/townBuild';
+import { storyPointVisible } from '../src/render/vis/storyVisibility';
+import { serializeZone, applyZone } from '../src/net/snapshot';
 
 bootSimEngine();
 
@@ -2149,6 +2156,577 @@ try {
         check('R17.4 Crash-evidence EncounterTrail reports seamless region/corridor identity, local coords, and region layout seed',
           corridorDescribed,
           crashDesc.split('\n').slice(0, 3).join(' | '));
+
+        // =====================================================================
+        // R18. Multi-Tier Open-Frontier Integrity, Legacy Save Tier Self-Heal,
+        //      Cross-Story Rim/LoF/Visibility Sovereignty, Full Township Growth,
+        //      Save-Memo Lazy Tiers, Neighbor Geysermaw, Altar UID Cues, & Wake
+        // =====================================================================
+        {
+          const w18 = makeSeamlessWorld(515818);
+          const sc18 = w18.seamless!;
+          sc18.travelOnSurfaceTo(HUB_ZONE);
+
+          // 18.1 Configure two flush frontier neighbors of Crossroads as `needles` (`desert`,
+          //      `butte_top` + `tier_ramp` + `open_frontier` seam with `extraGaps`!) and
+          //      `metropolis` sewer-warrens (`under` / `covered` + `culvert_stair`):
+          //      verify border composition never bulldozes elevated plateaus, ramps, or ducts,
+          //      zero grounded actors sit on mismatched tiers, and legacy tier-1-on-ground
+          //      ZoneMemory rows self-heal on remount & take full melee skill damage!
+          const hubFlushIds18 = [...sc18.atlas.seamsFor(HUB_ZONE)]
+            .filter(s => s.flush && s.aId !== START_ZONE && s.bId !== START_ZONE)
+            .map(s => (s.aId === HUB_ZONE ? s.bId : s.aId));
+          const needlesId = hubFlushIds18[0]!;
+          const sewerId = hubFlushIds18[1]!;
+
+          w18.zoneMap[HUB_ZONE].biome = 'steppes';
+          const tsNeedles = TILESETS.needles;
+          w18.zoneMap[needlesId].tileset = 'needles';
+          w18.zoneMap[needlesId].biome = 'desert';
+          w18.zoneMap[needlesId].layoutType = 'needles';
+          w18.zoneMap[needlesId].layout = [...tsNeedles.layout];
+          w18.zoneMap[needlesId].layoutParams = { ...tsNeedles.layoutParams };
+          w18.zoneMap[needlesId].fixtures = [];
+          w18.zoneMap[needlesId].seed = 515001;
+
+          const tsMetro = TILESETS.metropolis;
+          const metroWarrens = tsMetro.variants?.find(v => v.name === 'the warrens');
+          w18.zoneMap[sewerId].tileset = 'metropolis';
+          w18.zoneMap[sewerId].biome = 'metropolis';
+          w18.zoneMap[sewerId].layoutType = 'district';
+          w18.zoneMap[sewerId].layout = [...(metroWarrens?.layout ?? tsMetro.layout)];
+          w18.zoneMap[sewerId].layoutParams = { ...tsMetro.layoutParams, ...metroWarrens?.layoutParams, sewerTier: 1 };
+          w18.zoneMap[sewerId].fixtures = [];
+          w18.zoneMap[sewerId].seed = 616001;
+
+          // Force seam styles to recompute with `desert` (`open_frontier` + `extraGaps`!)
+          sc18.atlas.seams.clear();
+          (sc18.atlas as unknown as {
+            syncAllSeams(zm: typeof w18.zoneMap, locked: () => boolean, force: boolean): void;
+          }).syncAllSeams(w18.zoneMap, () => false, true);
+
+          sc18.ensureMounted(HUB_ZONE);
+          sc18.ensureMounted(needlesId, HUB_ZONE);
+          sc18.ensureMounted(sewerId, HUB_ZONE);
+          sc18.remountRegionInPlace(HUB_ZONE, { forgetMemory: true });
+          sc18.remountRegionInPlace(needlesId, { forgetMemory: true });
+          sc18.remountRegionInPlace(sewerId, { forgetMemory: true });
+          w18.visited.add(needlesId);
+          w18.visited.add(sewerId);
+
+          const needlesSeat = sc18.seatOf(needlesId)!;
+          const needlesSeam = sc18.atlas.seamsFor(needlesId).find(s => s.aId === HUB_ZONE || s.bId === HUB_ZONE);
+          const cs18 = sc18.walk.cell;
+          let butteCells = 0, rampCells = 0, orphanButteCells = 0;
+          let dualRampPt: Vec2 | null = null;
+          let flatLocalX = 300, flatLocalY = 300, foundFlatGround = false;
+          const nCols = Math.round(needlesSeat.w / cs18), nRows = Math.round(needlesSeat.h / cs18);
+          const seenDeck = new Uint8Array(nCols * nRows);
+          const deckQ: number[] = [];
+          const nKindAt = (gx: number, gy: number): string =>
+            sc18.walk.regionAt(needlesSeat.originPx.x + gx * cs18 + cs18 * 0.5, needlesSeat.originPx.y + gy * cs18 + cs18 * 0.5);
+          for (let gy = 0; gy < nRows; gy++) {
+            for (let gx = 0; gx < nCols; gx++) {
+              const wx = needlesSeat.originPx.x + gx * cs18 + cs18 * 0.5;
+              const wy = needlesSeat.originPx.y + gy * cs18 + cs18 * 0.5;
+              const k = sc18.walk.regionAt(wx, wy);
+              if (tierFloorOf(k)) butteCells++;
+              if (tierLinkOf(k)) {
+                rampCells++;
+                if (!dualRampPt) dualRampPt = vec(wx, wy);
+                const idx = gy * nCols + gx;
+                seenDeck[idx] = 1;
+                deckQ.push(idx);
+              }
+              if (!foundFlatGround && gx > 6 && gx < nCols - 6 && gy > 6 && gy < nRows - 6
+                && k === 'ground' && sc18.walk.isWalkable(wx, wy)
+                && sc18.walk.isWalkable(wx - 32, wy)) {
+                flatLocalX = Math.round(wx - needlesSeat.originPx.x);
+                flatLocalY = Math.round(wy - needlesSeat.originPx.y);
+                foundFlatGround = true;
+              }
+            }
+          }
+          for (let qi = 0; qi < deckQ.length; qi++) {
+            const cur = deckQ[qi], gx = cur % nCols, gy = Math.floor(cur / nCols);
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+              const nx = gx + dx, ny = gy + dy;
+              if (nx < 0 || ny < 0 || nx >= nCols || ny >= nRows) continue;
+              const ni = ny * nCols + nx;
+              if (seenDeck[ni] || !tierFloorAt(nKindAt(nx, ny), 1)) continue;
+              seenDeck[ni] = 1;
+              deckQ.push(ni);
+            }
+          }
+          for (let gy = 0; gy < nRows; gy++) {
+            for (let gx = 0; gx < nCols; gx++) {
+              const k = nKindAt(gx, gy);
+              if (tierFloorAt(k, 1) && !tierLinkOf(k) && !seenDeck[gy * nCols + gx]) orphanButteCells++;
+            }
+          }
+          const badTierActors = w18.actors.filter(a =>
+            !a.dead && !a.flying && (a.homeRegionId === needlesId || a.homeRegionId === sewerId)
+            && !tierFloorAt(sc18.walk.regionAt(a.pos.x, a.pos.y), a.tier));
+          const culvertStairs = w18.doodads.filter(d => d.regionId === sewerId && d.kind === 'culvert_stair' && !d.gone);
+
+          // Corrupt a saved Gnoll in `needlesId` ZoneMemory (`tier: 1` on flat `'ground'`) ->
+          // remount from ZoneMemory -> assert it self-heals to `tier: 0` and takes full melee damage!
+          sc18.travelOnSurfaceTo(START_ZONE);
+          (sc18 as unknown as { unmountRegion(id: string): void }).unmountRegion(needlesId);
+          const needlesMem = (w18 as unknown as {
+            zoneMemory: Map<string, { enemies: Record<string, unknown>[] }>;
+          }).zoneMemory.get(needlesId);
+          if (needlesMem) {
+            needlesMem.enemies.push({
+              defId: 'gnoll_prowler',
+              level: 1,
+              x: flatLocalX,
+              y: flatLocalY,
+              life: 50,
+              tier: 1,
+            });
+          }
+          sc18.travelOnSurfaceTo(needlesId);
+          const healedGnoll = w18.actors.find(a =>
+            !a.dead && a.homeRegionId === needlesId && a.defId === 'gnoll_prowler'
+            && Math.hypot(a.pos.x - (needlesSeat.originPx.x + flatLocalX), a.pos.y - (needlesSeat.originPx.y + flatLocalY)) < 90);
+          let gnollHealedAndHit = false;
+          if (healedGnoll) {
+            const gKind = w18.walk!.regionAt!(healedGnoll.pos.x, healedGnoll.pos.y);
+            const floorValid = healedGnoll.tier === 0 && tierFloorAt(gKind, healedGnoll.tier);
+            const prevSlots0 = w18.player.skills[0];
+            w18.player.pos = vec(healedGnoll.pos.x - 28, healedGnoll.pos.y);
+            w18.player.tier = healedGnoll.tier;
+            w18.player.sheet.setSource('probe_r18_acc', [mod('accuracy', 'flat', 10000)]);
+            w18.refreshSeamlessAwakeActorsNow();
+            const strikeSkill = w18.player.skills.find((s): s is NonNullable<typeof s> => !!s)
+              ?? makeSkillGem(SKILLS.cleave ?? Object.values(SKILLS)[0], 1, 'common');
+            w18.player.cooldowns.clear();
+            w18.player.mana = w18.player.maxMana();
+            w18.player.useLock = 0;
+            const hpBefore = healedGnoll.life;
+            w18.useSkill(w18.player, strikeSkill, vec(healedGnoll.pos.x, healedGnoll.pos.y), true);
+            stepWorld(w18, 0.95);
+            gnollHealedAndHit = floorValid && w18.hostileTo(w18.player, healedGnoll) && (healedGnoll.dead || healedGnoll.life < hpBefore);
+            w18.player.sheet.removeSource('probe_r18_acc');
+            w18.player.skills[0] = prevSlots0;
+            healedGnoll.dead = true;
+          }
+          check('R18.1 Multi-tier needles & warrens borders preserve plateaus, ramps, & culvert stairs (0 orphan decks), and self-heal saved tier-mismatched Gnolls',
+            !!needlesSeam && (needlesSeam.style === 'open_frontier' || needlesSeam.style === 'broken_divide')
+            && needlesSeam.extraGaps.length > 0
+            && butteCells > 120 && rampCells > 0 && orphanButteCells === 0
+            && badTierActors.length === 0 && gnollHealedAndHit && culvertStairs.length > 0,
+            `seam=${needlesSeam?.style}(gaps=${needlesSeam?.extraGaps.length}) butte=${butteCells} ramps=${rampCells} orphans=${orphanButteCells} badActors=${badTierActors.length} healedHit=${gnollHealedAndHit} stairs=${culvertStairs.length}`);
+
+          // 18.2 Cross-region story sovereignty (`rimDuels` vs `covered` under-story),
+          //      flat->tiered `lineOfFire` (`shotElev`), per-tier `TiledWalkField` doodad nav,
+          //      and `storyPointVisible` hiding surface entities while underground!
+          sc18.travelOnSurfaceTo(HUB_ZONE);
+          sc18.ensureMounted(needlesId, HUB_ZONE);
+          sc18.ensureMounted(sewerId, HUB_ZONE);
+          const sewerSeat = sc18.seatOf(sewerId)!;
+          const hubSeat18 = sc18.seatOf(HUB_ZONE)!;
+          const mesaPt = vec(needlesSeat.originPx.x + needlesSeat.w * 0.5, needlesSeat.originPx.y + needlesSeat.h * 0.5);
+          const sewerPt = vec(sewerSeat.originPx.x + sewerSeat.w * 0.5, sewerSeat.originPx.y + sewerSeat.h * 0.5);
+          const flatHubPt = vec(hubSeat18.originPx.x + hubSeat18.w * 0.5, hubSeat18.originPx.y + hubSeat18.h * 0.5);
+
+          // Open mesa (`rimDuels: true`) allows cross-tier open-air duels to flat ground (`tier 0`),
+          // NEVER leaks into covered underground sewer (`tier 1`), and `tier 1` mesa != `tier 1` sewer!
+          const openRimAllowed = w18.canInteractAcrossStories(mesaPt, 1, flatHubPt, 0)
+            && w18.canInteractAcrossStories(mesaPt, 1, sewerPt, 0);
+          const sewerRimBlocked1 = !w18.canInteractAcrossStories(mesaPt, 1, sewerPt, 1)
+            && !w18.canInteractAcrossStories(flatHubPt, 0, sewerPt, 1)
+            && !w18.canInteractAcrossStories(sewerPt, 0, sewerPt, 1);
+
+          // Flat region (`HUB_ZONE`, `tiers: undefined`) firing at tier-0 across a `d.tier = 1` boulder in `needlesId`:
+          const rayA = vec(needlesSeat.originPx.x + 120, needlesSeat.originPx.y + 300);
+          const rayB = vec(needlesSeat.originPx.x + 300, needlesSeat.originPx.y + 300);
+          sc18.walk.fillRegion(rayA.x - 45, rayA.y - 45, rayB.x + 45, rayB.y + 45, 'ground', true, needlesId, true);
+          const highRock: Doodad = {
+            pos: vec(needlesSeat.originPx.x + 210, needlesSeat.originPx.y + 300),
+            radius: 48,
+            kind: 'rock',
+            tier: 1,
+            regionId: needlesId,
+          };
+          w18.doodads.push(highRock);
+          w18.markDoodadsChanged();
+          const flatToTieredLof = w18.lineOfFire(rayA, rayB, 0);
+          w18.doodads.pop();
+          w18.markDoodadsChanged();
+
+          // Per-tier `TiledWalkField` doodad nav bitmask (`1 << tier`): on a dual-walkable `tier_ramp` cell,
+          // a tier-1 solid doodad blocks tier 1 in `syncTiledNav` while keeping tier 0 completely clear!
+          const navTestPt = dualRampPt ?? vec(needlesSeat.originPx.x + 450, needlesSeat.originPx.y + 450);
+          const rampBlocker: Doodad = {
+            pos: vec(navTestPt.x, navTestPt.y),
+            radius: 22,
+            kind: 'rock',
+            tier: 1,
+            regionId: needlesId,
+          };
+          w18.doodads.push(rampBlocker);
+          w18.markDoodadsChanged();
+          const pf0 = w18.pathField(0)!;
+          const pf1 = w18.pathField(1)!;
+          const navStartPt = vec(navTestPt.x - 4, navTestPt.y);
+          const navEndPt = vec(navTestPt.x + 4, navTestPt.y);
+          const tier0ClearTier1Blocked = !!pf0.lineWalkable?.(navStartPt, navEndPt)
+            && !pf1.lineWalkable?.(navStartPt, navEndPt);
+          w18.doodads.pop();
+          w18.markDoodadsChanged();
+
+          // `storyPointVisible`: when viewer stands underground (`viewerTier = 1` in `sewerPt`),
+          // adjacent flat/open surface points (`flatHubPt`, `mesaPt`) are hidden!
+          const prevPlayerPos18 = vec(w18.player.pos.x, w18.player.pos.y);
+          const prevPlayerTier18 = w18.player.tier;
+          w18.player.pos = vec(sewerPt.x, sewerPt.y);
+          w18.player.tier = 1;
+          const surfaceHiddenFromSewer = !storyPointVisible(w18, flatHubPt, 0, [], 1)
+            && !storyPointVisible(w18, mesaPt, 1, [], 1)
+            && storyPointVisible(w18, sewerPt, 1, [], 1);
+          w18.player.pos = prevPlayerPos18;
+          w18.player.tier = prevPlayerTier18;
+          check('R18.2 Cross-region story sovereignty isolates covered under-tiers, honors shotElev from flat zones, separates per-tier nav bitmasks, and hides surface from sewers',
+            openRimAllowed && sewerRimBlocked1 && flatToTieredLof && tier0ClearTier1Blocked && surfaceHiddenFromSewer,
+            `openRim=${openRimAllowed} sewerBlk=${sewerRimBlocked1} lof=${flatToTieredLof} navMask=${tier0ClearTier1Blocked} vis=${surfaceHiddenFromSewer}`);
+
+          // 18.3 Live Lastlight full ladder expansion (`hamlet` -> `township`, `2600×1800` -> `2640×1800` seat):
+          //      unlock every `TOWN_ADDITIONS` station while `START_ZONE` & `HUB_ZONE` are mounted ->
+          //      `START_ZONE` grows without colliding with any neighbor, keeps Sanctuary gate walkable,
+          //      and keeps `stationAnchor` + `townSeat` + Recruiting Officer in world-space sync!
+          sc18.travelOnSurfaceTo(START_ZONE);
+          for (const add of TOWN_ADDITIONS) w18.account.features.add(add.feature);
+          sc18.reconcileTownIfNeeded();
+          const grownTownSeat = sc18.seatOf(START_ZONE)!;
+          const maxTownTier = TOWN_TIERS[TOWN_TIERS.length - 1];
+          let townNoOverlap = grownTownSeat.w >= maxTownTier.w && grownTownSeat.h >= maxTownTier.h;
+          for (const other of sc18.atlas.seats.values()) {
+            if (other.zoneId === START_ZONE) continue;
+            if (grownTownSeat.plot.x0 < other.plot.x1 && grownTownSeat.plot.x1 > other.plot.x0
+              && grownTownSeat.plot.y0 < other.plot.y1 && grownTownSeat.plot.y1 > other.plot.y0) {
+              townNoOverlap = false;
+            }
+          }
+          const inGrownTown = (p: Vec2 | null | undefined): boolean =>
+            !!p && p.x >= grownTownSeat.originPx.x && p.x <= grownTownSeat.originPx.x + grownTownSeat.w
+            && p.y >= grownTownSeat.originPx.y && p.y <= grownTownSeat.originPx.y + grownTownSeat.h;
+          const recruiterWorld = w18.townSite('recruiter');
+          const yardWorld = w18.townSite('training_yard');
+          const boardAnchor = w18.stationAnchor('bounty_board');
+          const salvageAnchor = w18.stationAnchor('salvage');
+          const campfireAnchor = w18.stationAnchor('campfire');
+          const officerActor = w18.actors.find(a => !a.dead && a.defId === FIXTURE_IDS.merc_captain && a.homeRegionId === START_ZONE);
+          const gateSeam18 = [...sc18.atlas.seamsFor(START_ZONE)][0];
+          const gateWalkable18 = !!gateSeam18 && !gateSeam18.corridorBlocked
+            && !!w18.walk!.reachable?.(w18.townSeat('waypoint'), w18.walk!.snapToWalkable(vec(hubSeat18.originPx.x + hubSeat18.w * 0.5, hubSeat18.originPx.y + hubSeat18.h * 0.5)));
+          check('R18.3 Lastlight live expansion to full Township (2600x1800) fits collision-free, keeps Sanctuary gate reachable, and aligns all world-space station anchors',
+            townNoOverlap && inGrownTown(recruiterWorld) && inGrownTown(yardWorld)
+            && !!boardAnchor && inGrownTown(boardAnchor.pos)
+            && !!salvageAnchor && inGrownTown(salvageAnchor.pos)
+            && !!campfireAnchor && inGrownTown(campfireAnchor.pos)
+            && !!officerActor && inGrownTown(officerActor.pos) && gateWalkable18,
+            `seat=${grownTownSeat.w}x${grownTownSeat.h}@(${grownTownSeat.originPx.x},${grownTownSeat.originPx.y}) overlapFree=${townNoOverlap} anchors=${!!boardAnchor}/${!!salvageAnchor}/${!!campfireAnchor} officer=${!!officerActor} gate=${gateWalkable18}`);
+
+          // 18.4 Save-memo lazy `ZoneDef.tiers` & `seamlessSeated` invalidation, non-active neighbor
+          //      `ventDweller` (`geysermaw`) vent binding, `altarInfluences` `uid`, & minion wake / DoT parity!
+          const lazyId = 'probe_lazy_tiers_18';
+          w18.zoneMap[lazyId] = {
+            ...w18.zoneMap[HUB_ZONE],
+            id: lazyId,
+            name: 'Lazy Butte',
+            tiers: undefined,
+            seamlessSeated: false,
+          };
+          const preStampSave = JSON.stringify(serializeCharacter(w18));
+          // Simulate lazy stamp during `loadZone` / `ensureSeats`:
+          w18.zoneMap[lazyId].tiers = { kind: 'over', exposure: 'open', levels: 1, rimDuels: true };
+          w18.zoneMap[lazyId].seamlessSeated = true;
+          const postStampSave = JSON.stringify(serializeCharacter(w18));
+          const parsedLazyRow = (JSON.parse(postStampSave) as { world?: { zones?: ZoneDef[] } })
+            .world?.zones?.find(z => z.id === lazyId);
+          const memoFoldedLazyTiers = preStampSave !== postStampSave
+            && parsedLazyRow?.tiers?.kind === 'over'
+            && parsedLazyRow?.seamlessSeated === true;
+          delete w18.zoneMap[lazyId];
+
+          // Mount a neighbor geyser basin while hero remains in `HUB_ZONE`, spawn `geysermaw` in the neighbor,
+          // step `w18.update`, and verify `ventDweller` binds to the neighbor's `GeyserField` without teleporting!
+          w18.zoneMap[needlesId].theme = {
+            ...w18.zoneMap[needlesId].theme,
+            geysers: { geyser: [5, 5], hiss: [2, 2], bands: [1, 1] },
+          };
+          sc18.remountRegionInPlace(needlesId, { forgetMemory: true });
+          sc18.travelOnSurfaceTo(HUB_ZONE);
+          sc18.ensureMounted(needlesId, HUB_ZONE);
+          const geyserRt = sc18.mounted.get(needlesId)!;
+          const gSeat = sc18.seatOf(needlesId)!;
+          const maw = w18.createMonster('geysermaw', 10, 'enemy');
+          maw.homeRegionId = needlesId;
+          const vent0 = geyserRt.geysers?.vents[0];
+          maw.pos = vent0 ? vec(vent0.pos.x + 20, vent0.pos.y) : vec(gSeat.originPx.x + 400, gSeat.originPx.y + 400);
+          w18.actors.push(maw);
+          w18.refreshSeamlessAwakeActorsNow();
+          stepWorld(w18, 0.25);
+          const mawStayedInNeighbor = w18.zone.id === HUB_ZONE
+            && !!vent0
+            && maw.anchored === true
+            && maw.pos.x >= gSeat.originPx.x && maw.pos.x <= gSeat.originPx.x + gSeat.w
+            && maw.pos.y >= gSeat.originPx.y && maw.pos.y <= gSeat.originPx.y + gSeat.h;
+          maw.dead = true;
+
+          // `altarInfluences` reads `altar:${al.uid}` rather than array index:
+          const cueAltarDef: AltarDef = ALTARS.find(d => d.mods.length > 0 && d.influenceCue !== false) ?? ALTARS[0];
+          const cueAltar = {
+            uid: 77718,
+            pos: vec(w18.player.pos.x + 20, w18.player.pos.y),
+            def: cueAltarDef,
+            strikeTimer: 99,
+            spawnTimer: 99,
+            affected: new Set<number>([w18.player.id]),
+          };
+          w18.player.sheet.setSource(`altar:${cueAltar.uid}`, cueAltarDef.mods);
+          const cues18 = altarInfluences(w18.player, [cueAltar]);
+          w18.player.sheet.removeSource(`altar:${cueAltar.uid}`);
+          const altarUidCueOk = cues18.length === 1 && cues18[0].source === `altar:${cueAltar.uid}`;
+
+          // Forward player summon wakes distant enemy (> `liveAiRadiusPx` from hero) AND DoT keeps distant enemy awake:
+          const farTarget = w18.createMonster('zombie', 8, 'enemy');
+          farTarget.homeRegionId = needlesId;
+          farTarget.pos = vec(w18.player.pos.x + SEAMLESS_CFG.liveAiRadiusPx + 500, w18.player.pos.y);
+          w18.actors.push(farTarget);
+          w18.refreshSeamlessAwakeActorsNow();
+          const sleptAlone = farTarget.seamlessSleep === true;
+          const forwardTotem = w18.createMonster('zombie', 8, 'player');
+          forwardTotem.owner = w18.player;
+          forwardTotem.pos = vec(farTarget.pos.x - 90, farTarget.pos.y);
+          w18.actors.push(forwardTotem);
+          w18.refreshSeamlessAwakeActorsNow();
+          const wokeNearMinion = farTarget.seamlessSleep === false && w18.enemiesOf(forwardTotem).includes(farTarget);
+          forwardTotem.dead = true;
+          farTarget.statuses.push({ id: 'ignite', remaining: 3, stacks: 1, dps: 10, sourceName: 'probe' });
+          w18.refreshSeamlessAwakeActorsNow();
+          const wokeWithStatus = farTarget.seamlessSleep === false;
+          farTarget.dead = true;
+
+          check('R18.4 Save-memo folds lazy ZoneDef.tiers, neighbor Geysermaw binds local vents without teleporting, altarInfluences honors uid, & forward summons/DoTs wake distant foes',
+            memoFoldedLazyTiers && mawStayedInNeighbor && altarUidCueOk && sleptAlone && wokeNearMinion && wokeWithStatus,
+            `lazyMemo=${memoFoldedLazyTiers} maw=${mawStayedInNeighbor} altarCue=${altarUidCueOk} sleep=${sleptAlone}->minionWake=${wokeNearMinion}/dotWake=${wokeWithStatus}`);
+
+          // -----------------------------------------------------------------
+          // R19. Wave 2 Comprehensive Sweep Invariants
+          // -----------------------------------------------------------------
+          // 19.1 Structure door Vec2 non-double-shift, live Township `seamlessSeat` save/reload
+          //      zero-drift, and unmount neighbor mouth healing!
+          let doorsAligned = true;
+          let doorCheckedCount = 0;
+          for (const st of w18.structures) {
+            for (const dr of st.doors) {
+              doorCheckedCount++;
+              const insideRect = dr.pos.x >= st.rect.x - 48 && dr.pos.x <= st.rect.x + st.rect.w + 48
+                && dr.pos.y >= st.rect.y - 48 && dr.pos.y <= st.rect.y + st.rect.h + 48;
+              const doorDoodad = w18.doodads.find(d => d.door?.id === dr.door.id);
+              const matchesDoodad = !doorDoodad || dist(doorDoodad.pos, dr.pos) < 2;
+              if (!insideRect || !matchesDoodad) doorsAligned = false;
+            }
+          }
+          const ws19 = JSON.parse(JSON.stringify(w18.serializeWorldState()));
+          const w19Reload = new World(w18.account, w18.manifest, { seamless: true });
+          const cls19 = CLASSES.find(c => c.id === 'warrior') ?? CLASSES[0];
+          w19Reload.createPlayer(cls19, { startingCompanions: false, startingFlasks: false });
+          const adopted19 = w19Reload.adoptWorldState(ws19);
+          w19Reload.resumeSpawn('exact', ws19.player);
+          const reloadedTownSeat = w19Reload.seamless!.seatOf(START_ZONE)!;
+          const zeroSeatDrift = adopted19
+            && reloadedTownSeat.originPx.x === grownTownSeat.originPx.x
+            && reloadedTownSeat.originPx.y === grownTownSeat.originPx.y
+            && reloadedTownSeat.w === grownTownSeat.w
+            && reloadedTownSeat.h === grownTownSeat.h;
+
+          // Unmount neighbor mouth healing: place an actor at `HUB_ZONE`'s mouth toward `needlesId`,
+          // unmount `needlesId`, and verify the actor stays on walkable ground!
+          const sc19 = w19Reload.seamless!;
+          sc19.travelOnSurfaceTo(HUB_ZONE);
+          sc19.ensureMounted(needlesId, HUB_ZONE);
+          const seamHN = sc19.atlas.seamsFor(HUB_ZONE).find(s => s.aId === needlesId || s.bId === needlesId);
+          const hubMouth = seamHN ? (seamHN.aId === HUB_ZONE ? seamHN.mouthA : seamHN.mouthB)
+            : vec(hubSeat18.originPx.x + hubSeat18.w * 0.5, hubSeat18.originPx.y + hubSeat18.h * 0.5);
+          const mouthGuard = w19Reload.createMonster('zombie', 4, 'enemy');
+          mouthGuard.homeRegionId = HUB_ZONE;
+          mouthGuard.pos = sc19.walk.snapToWalkable(vec(hubMouth.x, hubMouth.y));
+          w19Reload.actors.push(mouthGuard);
+          (sc19 as unknown as { unmountRegion(id: string, skip?: boolean): void }).unmountRegion(needlesId, true);
+          const mouthHealedOk = w19Reload.pointWalkable(mouthGuard.pos.x, mouthGuard.pos.y, 0)
+            && sc19.walk.regionAt(mouthGuard.pos.x, mouthGuard.pos.y) !== 'verge';
+          mouthGuard.dead = true;
+          check('R19.1 Structure doors never double-shift, Township seamlessSeat reloads with 0px drift, and unmounting a neighbor heals shared mouths',
+            doorsAligned && doorCheckedCount > 0 && zeroSeatDrift && mouthHealedOk,
+            `doors=${doorCheckedCount}/${doorsAligned} zeroDrift=${zeroSeatDrift} mouthHeal=${mouthHealedOk}`);
+
+          // 19.2 Discrete cave -> Seamless surface `travelToWaypoint` lands at `waypointPos` (not bedside/entry)
+          w19Reload.discoveredWaypoints.add(HUB_ZONE);
+          const hubWp = vec(sc19.mounted.get(HUB_ZONE)!.waypointPos!.x, sc19.mounted.get(HUB_ZONE)!.waypointPos!.y);
+          const tmpCaveId = 'cave_r19_probe';
+          w19Reload.zoneMap[tmpCaveId] = {
+            ...w19Reload.zoneMap[HUB_ZONE],
+            id: tmpCaveId,
+            name: 'Probe Grotto',
+            caveDepth: 1,
+            size: { w: 1200, h: 1200 },
+            exits: [],
+            waypoint: false,
+          };
+          sc19.suspendSurface();
+          w19Reload.loadZone(tmpCaveId);
+          const wasDiscreteCave = !w19Reload.seamlessSurfaceActive && w19Reload.zone.id === tmpCaveId;
+          w19Reload.travelToWaypoint(HUB_ZONE);
+          const landedAtHubWp = w19Reload.seamlessSurfaceActive
+            && w19Reload.zone.id === HUB_ZONE
+            && dist(w19Reload.player.pos, hubWp) < 95;
+          delete w19Reload.zoneMap[tmpCaveId];
+          check('R19.2 Discrete cave -> Seamless surface travelToWaypoint remounts surface and lands at the target waypoint stone',
+            wasDiscreteCave && landedAtHubWp,
+            `cave=${wasDiscreteCave} landedDist=${Math.round(dist(w19Reload.player.pos, hubWp))}`);
+
+          // 19.3 Cross-border Harvest session survives active-region flip & Sanctuary hysteresis preserves town services
+          sc19.travelOnSurfaceTo(START_ZONE);
+          sc19.ensureMounted(HUB_ZONE, START_ZONE);
+          const gateSeam19 = [...sc19.atlas.seamsFor(START_ZONE)][0]!;
+          const townMouth = gateSeam19.aId === START_ZONE ? gateSeam19.mouthA : gateSeam19.mouthB;
+          const hubMouthG = gateSeam19.aId === START_ZONE ? gateSeam19.mouthB : gateSeam19.mouthA;
+          const hDef = Object.values(HARVEST_NODES)[0]!;
+          const crossNodeDoodad: Doodad = { pos: vec(hubMouthG.x, hubMouthG.y), radius: 18, kind: hDef.kind as Doodad['kind'], regionId: HUB_ZONE };
+          w19Reload.doodads.push(crossNodeDoodad);
+          const crossNode = {
+            def: hDef,
+            pos: vec(hubMouthG.x, hubMouthG.y),
+            doodad: crossNodeDoodad,
+            spent: false,
+            seed: 4242,
+          };
+          sc19.mounted.get(HUB_ZONE)!.harvestNodes.push(crossNode);
+          sc19.tagObject(crossNode, HUB_ZONE);
+          w19Reload.player.pos = sc19.walk.snapToWalkable(vec(townMouth.x, townMouth.y));
+          // Arm cross-border node while active zone is START_ZONE, then flip active zone to HUB_ZONE:
+          (w19Reload as unknown as { harvestArm(s: World['localSeat'], n: typeof crossNode): void })
+            .harvestArm(w19Reload.localSeat, crossNode);
+          const armedBeforeFlip = (w19Reload.harvestView()?.rites.length ?? 0) === 1;
+          (w19Reload as unknown as { applySeamlessActiveRegion(r: unknown, from?: string): void })
+            .applySeamlessActiveRegion(sc19.mounted.get(HUB_ZONE)!, START_ZONE);
+          const survivedBorderFlip = armedBeforeFlip && (w19Reload.harvestView()?.rites.length ?? 0) === 1;
+          w19Reload.settleSeamlessHarvestForRegion(HUB_ZONE);
+          const settledCleanly = (w19Reload.harvestView()?.rites.length ?? 0) === 0 && crossNode.spent === true;
+
+          // Sanctuary hysteresis: active zone is `HUB_ZONE`, hero steps onto Lastlight ground (`seamlessIsSanctuaryAt === true`)
+          (w19Reload as unknown as { applySeamlessActiveRegion(r: unknown, from?: string): void })
+            .applySeamlessActiveRegion(sc19.mounted.get(HUB_ZONE)!, START_ZONE);
+          w19Reload.player.pos = w19Reload.townSeat('waypoint');
+          const hystSanctuaryOk = w19Reload.zone.id === HUB_ZONE
+            && w19Reload.seamlessIsSanctuaryAt(w19Reload.player.pos.x, w19Reload.player.pos.y)
+            && w19Reload.swapReadiness(w19Reload.localSeat, 'socket').reason === null
+            && w19Reload.hasSalvage()
+            && !!w19Reload.stationAnchor('salvage');
+          check('R19.3 Cross-border Harvest session survives active-region flip, settles on region unmount, and Sanctuary services hold across gate hysteresis',
+            survivedBorderFlip && settledCleanly && hystSanctuaryOk,
+            `harvestFlip=${survivedBorderFlip} settle=${settledCleanly} hystTown=${hystSanctuaryOk}`);
+
+          // 19.4 Unvisited neighbor cross-border `rt.dirty` persistence & neighbor portal `ZoneMemory` isolation
+          sc19.travelOnSurfaceTo(HUB_ZONE);
+          w19Reload.visited.delete(needlesId);
+          w19Reload.deleteZoneMemoryForSeamless(needlesId);
+          sc19.ensureMounted(needlesId, HUB_ZONE);
+          const needlesRt19 = sc19.mounted.get(needlesId)!;
+          const needlesSeat19 = needlesRt19.seat;
+          const unvisitedFoe = w19Reload.actors.find(a => !a.dead && a.team === 'enemy' && a.homeRegionId === needlesId && a.fromZoneGen);
+          if (unvisitedFoe) {
+            unvisitedFoe.life = Math.max(1, Math.floor(unvisitedFoe.maxLife() * 0.4));
+          }
+          const dropSpot19 = sc19.walk.snapToWalkable(vec(needlesSeat19.originPx.x + needlesSeat19.w * 0.5, needlesSeat19.originPx.y + needlesSeat19.h * 0.5));
+          w19Reload.dropGemAt(dropSpot19);
+          sc19.syncUntaggedEntities();
+          sc19.markRegionDirty(needlesId);
+          (sc19 as unknown as { unmountRegion(id: string, skip?: boolean): void }).unmountRegion(needlesId, false);
+          const dirtySavedUnvisited = !w19Reload.visited.has(needlesId) && !!w19Reload.getZoneMemoryForSeamless(needlesId);
+          sc19.ensureMounted(needlesId, HUB_ZONE);
+          const dirtyDropRestored = w19Reload.drops.some(d => dist(d.pos, dropSpot19) < 80);
+
+          const hubSeedBeforePortal = sc19.mounted.get(HUB_ZONE)!.seed;
+          const needlesSeedBeforePortal = sc19.mounted.get(needlesId)!.seed;
+          (w19Reload as unknown as {
+            enterRealmArena(spec: {
+              caveId: string; ownerZone?: ZoneDef; tileset: string;
+              arena: { w: number; h: number }; packs: null;
+              rosterTable: { id: string; weight: number }[]; returnPos: Vec2;
+              boss: { pool: string[]; faction: string; tag: string; far: number };
+            }): void;
+          }).enterRealmArena({
+            caveId: 'cave_r19_realm',
+            ownerZone: w19Reload.zoneMap[needlesId],
+            tileset: 'crypt',
+            arena: { w: 1200, h: 1200 },
+            packs: null,
+            rosterTable: [{ id: 'zombie', weight: 1 }],
+            returnPos: dropSpot19,
+            boss: { pool: ['zombie'], faction: 'undead', tag: 'r19_boss', far: 200 },
+          });
+          const enteredRealmOk = !w19Reload.seamlessSurfaceActive && w19Reload.zone.id === 'cave_r19_realm';
+          const hubMemoSeed = w19Reload.getZoneMemoryForSeamless(HUB_ZONE)?.seed;
+          const needlesMemoSeed = w19Reload.getZoneMemoryForSeamless(needlesId)?.seed;
+          const realmIsolatedMemos = enteredRealmOk
+            && hubMemoSeed === hubSeedBeforePortal
+            && needlesMemoSeed === needlesSeedBeforePortal;
+          // Return to seamless surface for 19.5:
+          w19Reload.loadZone(HUB_ZONE);
+          delete w19Reload.zoneMap['cave_r19_realm'];
+          check('R19.4 Unvisited neighbor dirty state survives unmount/remount, and entering a neighbor realm portal preserves distinct ZoneMemory seeds',
+            dirtySavedUnvisited && dirtyDropRestored && realmIsolatedMemos,
+            `dirtyMemo=${dirtySavedUnvisited} drop=${dirtyDropRestored} seeds=${hubMemoSeed}/${needlesMemoSeed}`);
+
+          // 19.5 Elevated (`tier = 1`) `teleportActor` + `Mark`/Recall + `TiledWalkField` co-op `serializeZone`/`applyZone`
+          const sc19b = w19Reload.seamless!;
+          sc19b.travelOnSurfaceTo(HUB_ZONE);
+          sc19b.ensureMounted(needlesId, HUB_ZONE);
+          const nSeat19 = sc19b.seatOf(needlesId)!;
+          const highPt1 = vec(nSeat19.originPx.x + 270, nSeat19.originPx.y + 270);
+          const highPt2 = vec(nSeat19.originPx.x + 330, nSeat19.originPx.y + 270);
+          sc19b.walk.fillRegion(nSeat19.originPx.x + 210, nSeat19.originPx.y + 210, nSeat19.originPx.x + 420, nSeat19.originPx.y + 360, 'butte_top', false, needlesId);
+          w19Reload.markDoodadsChanged();
+          w19Reload.player.pos = vec(highPt1.x, highPt1.y);
+          w19Reload.player.tier = 1;
+          w19Reload.teleportActor(w19Reload.player, vec(highPt2.x, highPt2.y));
+          const teleKeptTier1 = w19Reload.player.tier === 1;
+
+          const markInst = makeSkillGem(SKILLS.mark, 5, 'common');
+          w19Reload.player.skills[1] = markInst;
+          w19Reload.player.mana = w19Reload.player.maxMana();
+          w19Reload.player.cooldowns.clear();
+          w19Reload.player.useLock = 0;
+          w19Reload.useSkill(w19Reload.player, markInst, vec(highPt2.x, highPt2.y), true);
+          const plantedMarkTier1 = markInst.state?.markPos != null && markInst.state?.markTier === 1;
+          w19Reload.player.pos = sc19b.walk.snapToWalkable(vec(hubSeat18.originPx.x + hubSeat18.w * 0.5, hubSeat18.originPx.y + hubSeat18.h * 0.5));
+          w19Reload.player.tier = 0;
+          w19Reload.player.mana = w19Reload.player.maxMana();
+          w19Reload.player.cooldowns.clear();
+          w19Reload.player.useLock = 0;
+          w19Reload.useSkill(w19Reload.player, markInst, vec(w19Reload.player.pos.x, w19Reload.player.pos.y), true);
+          const recalledToTier1 = plantedMarkTier1 && w19Reload.player.tier === 1 && dist(w19Reload.player.pos, highPt2) < 60;
+
+          // Co-op ZoneMsg round-trip (`serializeZone` -> JSON -> `applyZone`):
+          const wireZoneMsg = JSON.parse(JSON.stringify(serializeZone(w19Reload)));
+          const guestAccount = makeAccount();
+          const guestWorld = new World(guestAccount, w19Reload.manifest, { seamless: false });
+          guestWorld.createPlayer(cls19, { startingCompanions: false, startingFlasks: false });
+          applyZone(guestWorld, wireZoneMsg);
+          const coopWalkOk = guestWorld.walk instanceof TiledWalkField
+            && guestWorld.walk.regionAt(highPt2.x, highPt2.y) === 'butte_top'
+            && !!guestWorld.tiersAt(highPt2)
+            && !!guestWorld.pathField(1)
+            && guestWorld.seamlessThemeAt(highPt2.x, highPt2.y) !== null;
+          check('R19.5 Elevated teleportActor & Mark/Recall preserve tier=1, and serializeZone/applyZone replicates TiledWalkField + multi-region tiers/themes to co-op clients',
+            teleKeptTier1 && recalledToTier1 && coopWalkOk,
+            `teleTier=${teleKeptTier1} markRecall=${recalledToTier1} coopWalk=${coopWalkOk}`);
+        }
       }
     }
   }

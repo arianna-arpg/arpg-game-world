@@ -275,7 +275,7 @@ import { COMBO_CFG, comboRepeatedNow, comboStat, comboVariedNow, matchComboRule,
 import { MIMIC_CFG, mimicCapture, mimicPowerMods, mimicRefreshWatch, mimicSelect, mimicSelected } from './mimic';
 import { COMBO_LIST, COMBO_RULES } from '../data/combos';
 import { ATTRIBUTE_IDS, ATTRIBUTES, DAMAGE_TYPES, ELEMENTAL_TYPES, STAT_DEFS, DAMAGE_COLOR, isAttributeId } from './stats';
-import { skyOf, START_ZONE, ZONES, objectiveEarnsChest, objectiveSeals, escapeExitAllowed, type ExitRoadSpec, type PackArchetype, type PackTableEntry, type ZoneDef, type ZoneExitDef, type ObjectiveSpec } from '../data/zones';
+import { skyOf, START_ZONE, ZONES, objectiveEarnsChest, objectiveSeals, escapeExitAllowed, type ExitRoadSpec, type PackArchetype, type PackTableEntry, type ZoneDef, type ZoneExitDef, type ZoneTheme, type ObjectiveSpec } from '../data/zones';
 import { SUITES, type SuiteDef, type SuiteStation } from '../data/suites';
 import { BEACON_CFG } from '../data/beacons';
 import { LEYLINE_CFG } from '../data/leyline';
@@ -293,7 +293,7 @@ import { ADOPT_CFG, CLEAR_CFG, CONTEST_CFG, OFFERING_CFG, STRAGGLER_CFG, maybeAd
 import { CATCH_SPOT_LOOK, CONSTRUCT_LOOKS } from '../data/looks';
 import {
   blocksMovement, blocksProjectiles, bodyRadiusOf, doodadRuleKinds, doodadRuleOf, generateLayout,
-  hitSurfaceOf, normalizeDoodadBound, pitRegionOf,
+  hitSurfaceOf, normalizeDoodadBound, pitRegionOf, RequiredStructureSeatError, ResolvedStructureSeatError,
   type BrittleSpec, type Doodad, type DoodadEffect, type DoodadKind, type PlacedStructure, type PlacedSlot,
   type ResonanceSpec,
 } from './levelgen';
@@ -431,7 +431,7 @@ import { factionAllowed } from '../world/zonePolicy';
 import type { WalkField, PathProfile } from '../world/walk';
 import { GridWalkField, WALK_CFG } from '../world/gridWalk';
 import { isCellWalkField, TiledWalkField, type CellWalkField } from '../world/tiledWalk';
-import { compactInPlace, isSeamlessSurfaceZone, SEAMLESS_CFG, type RegionSeatRect, type ThemeBlendSample } from '../world/seamlessRegions';
+import { compactInPlace, isSeamlessSurfaceZone, SEAMLESS_CFG, SeamlessAtlasLayout, type RegionSeatRect, type ThemeBlendSample } from '../world/seamlessRegions';
 import { SeamlessCoordinator, type MountedRegionRuntime, type StagedRegionSlice } from './seamlessWorld';
 import { regionKind, survivalResource, survivalEaseStat, survivalBandMeter, SURVIVAL_EASE_CAP, isDoodadGround, LIQUID_CFG, regionPathCost, DOUSE_CFG, type DouseSpec, type SurvivalResourceDef } from '../world/regions';
 import { continentAt, continentSeedFrom, type ContinentInfo } from '../world/continents';
@@ -3006,7 +3006,7 @@ interface HarvestNode { pos: Vec2; def: HarvestNodeDef; doodad: Doodad; spent: b
  *  the RAW-second window. `held` = the world froze for it (solo — the
  *  allowHold policy); `missT` is a render-only shake clock. */
 interface HarvestSession {
-  seatId: string; ix: number; seq: number[];
+  seatId: string; node: HarvestNode; ix: number; seq: number[];
   done: number; misses: number;
   left: number; window: number;
   held: boolean; missT: number;
@@ -4520,11 +4520,11 @@ export class World {
    *  RITES (one per seat at most), and the per-seat arming dwells. */
   private harvestNodes: HarvestNode[] = [];
   private harvestSessions: HarvestSession[] = [];
-  private harvestDwell = new Map<string, { ix: number; t: number; blocked?: boolean }>();
+  private harvestDwell = new Map<string, { node: HarvestNode; t: number; blocked?: boolean }>();
   private readonly harvestThreatScratch: Actor[] = [];
-  /** Standing consent OFFERS (seat id → node ix), rebuilt every sweep —
+  /** Standing consent OFFERS (seat id → node), rebuilt every sweep —
    *  the 'press' consent mode's transient truth (never saved, never wired). */
-  private harvestOffer = new Map<string, number>();
+  private harvestOffer = new Map<string, HarvestNode>();
   /** THE OCCURRENCE FABRIC (engine/occurrences.ts): this zone's live sites —
    *  armed spots invisible by construction, sprung spots wearing their
    *  wound/fixture. Zone-local; sprung flags ride Zone Memory (occSprung). */
@@ -4828,6 +4828,9 @@ export class World {
   private seamlessHasActiveEliteAffixes = false;
   clientSurfaceEpoch?: number;
   private clientSurfaceTokenObj: object | null = null;
+  clientSeamlessAtlas: SeamlessAtlasLayout | null = null;
+  clientSeamlessZones: Record<string, ZoneDef> = {};
+  clientMountedTopologyRev = -1;
   stagingSeamlessMount: { localExits: (Vec2 | undefined)[]; entryLocal: Vec2; seamClearPoints?: Vec2[] } | null = null;
   private stagedLiteHearts: Vec2[] = [];
 
@@ -4835,6 +4838,10 @@ export class World {
 
   get seamlessSurfaceActive(): boolean {
     return !!this.seamless?.active && !this.stagingSeamlessMount;
+  }
+
+  get hasClientSeamlessSurface(): boolean {
+    return !!(this.arena.boundless && this.clientSeamlessAtlas);
   }
 
   syncClientSurfaceEpoch(epoch: number | undefined): void {
@@ -4849,10 +4856,63 @@ export class World {
     }
   }
 
+  syncClientSeamlessRegions(
+    regions?: {
+      id: string; x: number; y: number; w: number; h: number;
+      theme: ZoneTheme; biome?: string;
+      tiers?: ZoneDef['tiers']; blend?: ZoneDef['blend']; seed?: number;
+    }[],
+    topologyRev?: number,
+  ): void {
+    if (!regions?.length) {
+      this.clientSeamlessAtlas = null;
+      this.clientSeamlessZones = {};
+      this.clientMountedTopologyRev = -1;
+      return;
+    }
+    const atlas = this.clientSeamlessAtlas ?? new SeamlessAtlasLayout(this.manifest.seed);
+    atlas.reset(this.manifest.seed);
+    const zmap: Record<string, ZoneDef> = {};
+    for (const r of regions) {
+      const base = this.zoneMap[r.id] ?? this.zone;
+      zmap[r.id] = {
+        ...base,
+        id: r.id,
+        theme: r.theme,
+        ...(r.biome !== undefined ? { biome: r.biome } : {}),
+        tiers: r.tiers && structuredClone(r.tiers),
+        blend: r.blend && structuredClone(r.blend),
+        ...(r.seed !== undefined ? { seed: r.seed } : {}),
+        size: { w: r.w, h: r.h },
+      };
+      atlas.registerSeat(r.id, {
+        zoneId: r.id,
+        originPx: { x: r.x, y: r.y },
+        w: r.w,
+        h: r.h,
+        plot: { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h },
+      });
+    }
+    this.clientSeamlessAtlas = atlas;
+    this.clientSeamlessZones = zmap;
+    this.clientMountedTopologyRev = topologyRev ?? 0;
+  }
+
   get groundCacheToken(): object | undefined {
     if (this.seamlessSurfaceActive) return this.seamless!.groundCacheToken;
     if (this.arena.boundless && this.clientSurfaceTokenObj) return this.clientSurfaceTokenObj;
     return undefined;
+  }
+
+  private clientRegionIdAt(wx: number, wy: number): string | null {
+    if (!this.clientSeamlessAtlas) return null;
+    for (const s of this.clientSeamlessAtlas.seats.values()) {
+      if (wx >= s.originPx.x && wx <= s.originPx.x + s.w && wy >= s.originPx.y && wy <= s.originPx.y + s.h) {
+        return s.zoneId;
+      }
+    }
+    const ownerAt = (this.walk as { ownerAt?: (x: number, y: number) => string | undefined } | null)?.ownerAt;
+    return ownerAt ? (ownerAt.call(this.walk, wx, wy) ?? null) : null;
   }
 
   regionDefAt(pos?: Vec2, fallbackRegionId?: string): ZoneDef {
@@ -4861,6 +4921,12 @@ export class World {
       if (pos) {
         const rid = this.seamless!.regionIdAt(pos.x, pos.y);
         if (rid && this.zoneMap[rid]) return this.zoneMap[rid];
+      }
+    } else if (this.hasClientSeamlessSurface && this.clientSeamlessAtlas) {
+      if (fallbackRegionId && this.clientSeamlessZones[fallbackRegionId]) return this.clientSeamlessZones[fallbackRegionId];
+      if (pos) {
+        const rid = this.clientRegionIdAt(pos.x, pos.y);
+        if (rid && this.clientSeamlessZones[rid]) return this.clientSeamlessZones[rid];
       }
     }
     return this.zone;
@@ -6711,7 +6777,11 @@ export class World {
   private lastLayoutSpawnAt: Vec2 | null = null;
 
   seamlessThemeAt(wx: number, wy: number, reuseScratch = false): ThemeBlendSample | null {
-    return this.seamlessSurfaceActive ? this.seamless!.themeAt(wx, wy, reuseScratch) : null;
+    if (this.seamlessSurfaceActive) return this.seamless!.themeAt(wx, wy, reuseScratch);
+    if (this.hasClientSeamlessSurface && this.clientSeamlessAtlas) {
+      return this.clientSeamlessAtlas.sampleThemeAt(wx, wy, this.clientSeamlessZones, this.zone.theme, undefined, reuseScratch);
+    }
+    return null;
   }
 
   seamlessThemeWeightsAt(
@@ -6720,11 +6790,19 @@ export class World {
     out?: import('../world/seamlessRegions').ThemeWeightSample,
     onlySeats?: readonly RegionSeatRect[],
   ): import('../world/seamlessRegions').ThemeWeightSample | null {
-    return this.seamlessSurfaceActive ? this.seamless!.themeWeightsAt(wx, wy, out, onlySeats) : null;
+    if (this.seamlessSurfaceActive) return this.seamless!.themeWeightsAt(wx, wy, out, onlySeats);
+    if (this.hasClientSeamlessSurface && this.clientSeamlessAtlas) {
+      return this.clientSeamlessAtlas.sampleThemeWeightsAt(wx, wy, this.clientSeamlessZones, this.zone.theme, onlySeats, out);
+    }
+    return null;
   }
 
   seamlessSeatsNearRect(x0: number, y0: number, x1: number, y1: number, pad: number, out: RegionSeatRect[]): RegionSeatRect[] | null {
-    return this.seamlessSurfaceActive ? this.seamless!.seatsNearRect(x0, y0, x1, y1, pad, out) : null;
+    if (this.seamlessSurfaceActive) return this.seamless!.seatsNearRect(x0, y0, x1, y1, pad, out);
+    if (this.hasClientSeamlessSurface && this.clientSeamlessAtlas) {
+      return this.clientSeamlessAtlas.seatsNearRect(x0, y0, x1, y1, pad, out);
+    }
+    return null;
   }
 
   private exitDwellExit: ZoneExit | null = null;
@@ -6751,17 +6829,79 @@ export class World {
 
   tiersForRegion(regionId?: string): ZoneDef['tiers'] {
     if (this.seamlessSurfaceActive && regionId) return this.zoneMap[regionId]?.tiers;
+    if (this.hasClientSeamlessSurface && regionId) return this.clientSeamlessZones[regionId]?.tiers;
     return this.zone.tiers;
   }
 
   tiersAt(pos: { x: number; y: number }): ZoneDef['tiers'] {
-    if (!this.seamlessSurfaceActive) return this.zone.tiers;
-    const rid = this.seamless!.regionIdAt(pos.x, pos.y);
-    return rid ? this.zoneMap[rid]?.tiers : this.zone.tiers;
+    if (this.seamlessSurfaceActive) {
+      const rid = this.seamless!.regionIdAt(pos.x, pos.y);
+      return rid ? this.zoneMap[rid]?.tiers : this.zone.tiers;
+    }
+    if (this.hasClientSeamlessSurface && this.clientSeamlessAtlas) {
+      const rid = this.clientRegionIdAt(pos.x, pos.y);
+      return rid ? this.clientSeamlessZones[rid]?.tiers : this.zone.tiers;
+    }
+    return this.zone.tiers;
   }
 
   hasMountedCoveredTiers(): boolean {
-    return this.seamlessSurfaceActive ? this.seamless!.hasMountedCoveredTiers() : this.zone.tiers?.exposure === 'covered';
+    if (this.seamlessSurfaceActive) return this.seamless!.hasMountedCoveredTiers();
+    if (this.hasClientSeamlessSurface) {
+      for (const id in this.clientSeamlessZones) {
+        if (this.clientSeamlessZones[id].tiers?.exposure === 'covered') return true;
+      }
+      return false;
+    }
+    return this.zone.tiers?.exposure === 'covered';
+  }
+
+  hasAnyMountedTiers(): boolean {
+    if (this.seamlessSurfaceActive) {
+      for (const rt of this.seamless!.mounted.values()) {
+        if (rt.def.tiers) return true;
+      }
+      return false;
+    }
+    if (this.hasClientSeamlessSurface) {
+      for (const id in this.clientSeamlessZones) {
+        if (this.clientSeamlessZones[id].tiers) return true;
+      }
+      return false;
+    }
+    return !!this.zone.tiers;
+  }
+
+  canInteractAcrossStories(aPos: { x: number; y: number }, aTier: number, bPos: { x: number; y: number }, bTier: number): boolean {
+    if (aTier === bTier) {
+      if (aTier > 0 && (this.seamlessSurfaceActive || this.hasClientSeamlessSurface)) {
+        const underA = this.tiersAt(aPos)?.kind === 'under';
+        const underB = this.tiersAt(bPos)?.kind === 'under';
+        if (underA !== underB) return false;
+      }
+      return true;
+    }
+    const tA = this.tiersAt(aPos);
+    const tB = this.tiersAt(bPos);
+    if (!tA?.rimDuels && !tB?.rimDuels) return false;
+    if (aTier > 0 && (!tA?.rimDuels || tierEnclosed(tA))) return false;
+    if (bTier > 0 && (!tB?.rimDuels || tierEnclosed(tB))) return false;
+    return true;
+  }
+
+  noteSeamlessActorsCompacted(): void {
+    this.projScannedActorsRef = null;
+    this.projScannedActorsLen = 0;
+    this.actorGridRev++;
+  }
+
+  wakeSeamlessActor(a: Actor): void {
+    if (!this.seamlessSurfaceActive || a.dead) return;
+    a.seamlessSleep = false;
+    if (!this.seamlessAwakeActors.includes(a)) {
+      this.seamlessAwakeActors.push(a);
+    }
+    this.actorGridRev++;
   }
 
   seamlessSnowCoverAt(wx: number, wy: number): number {
@@ -6773,6 +6913,8 @@ export class World {
     const dwFloor = this.sim.deepwinterField?.frostOn(def.id) ? this.sim.deepwinterField.surge().snow.floor : 0;
     const base = Math.max(heat <= 0.05 ? SNOW_CFG.frozenBaseline : 0, dwFloor);
     if (def.id === this.zone.id) return Math.max(base, this.snowCover);
+    const rt = rid ? this.seamless!.mounted.get(rid) : undefined;
+    if (rt) return Math.max(base, rt.snowCover);
     const sf = this.skyFront(def);
     return sf?.kind === 'snow' ? Math.max(base, sf.intensity) : base;
   }
@@ -7180,26 +7322,26 @@ export class World {
   reconcileSeamlessTownActors(rt: MountedRegionRuntime): void {
     this.withSeamlessRegionContext(rt, () => {
       const ox = rt.seat.originPx.x, oy = rt.seat.originPx.y;
+      let spawnedAny = false;
       syncTrainingYard(this);
       if (featureEnabled(this.account, FEATURE.TRACKER)
         && !this.actors.some(a => !a.dead && a.defId === FIXTURE_IDS.townsfolk_tracker && this.inRegion(a, START_ZONE))) {
         const t = this.createMonster(FIXTURE_IDS.townsfolk_tracker, 1, 'player');
-        const localAt = this.townSeat('tracker', 0, 34);
-        t.pos = this.clampPos(vec(localAt.x + ox, localAt.y + oy), t.radius);
+        t.pos = this.clampPos(this.townSeat('tracker', 0, 34), t.radius);
         t.homeRegionId = START_ZONE;
         this.actors.push(t);
+        spawnedAny = true;
       }
       if (featureEnabled(this.account, FEATURE.MERC_RECRUITER)
         && !this.actors.some(a => !a.dead && a.defId === FIXTURE_IDS.merc_captain && this.inRegion(a, START_ZONE))) {
         const officer = this.createMonster(FIXTURE_IDS.merc_captain, 1, 'player');
         officer.name = 'the Recruiting Officer';
-        const localAt = this.townSeat('recruiter', 24, -18);
-        officer.pos = this.clampPos(vec(localAt.x + ox, localAt.y + oy), officer.radius);
+        officer.pos = this.clampPos(this.townSeat('recruiter', 24, -18), officer.radius);
         officer.homeRegionId = START_ZONE;
         this.actors.push(officer);
-        const bannerLocal = this.townSeat('recruiter', -20, 14);
+        spawnedAny = true;
         this.doodads.push({
-          pos: this.clampPos(vec(bannerLocal.x + ox, bannerLocal.y + oy), 10),
+          pos: this.clampPos(this.townSeat('recruiter', -20, 14), 10),
           radius: 9, kind: 'merc_banner', rot: 0,
           regionId: START_ZONE, regionTheme: rt.def.theme,
         });
@@ -7217,10 +7359,15 @@ export class World {
         r.pos = this.clampPos(vec(at.x + ox, at.y + oy), r.radius);
         r.homeRegionId = START_ZONE;
         this.actors.push(r);
+        spawnedAny = true;
         this.speakerRows.set(r.id, makeSpeakerRow(r.id, row.line, 'resident', {
           key: `ward:${row.id}`, company: 'ward', name: row.name, roles: row.roles ?? ['resident'], own: [row.line],
         }));
         if (!rt.speakerIds.includes(r.id)) rt.speakerIds.push(r.id);
+      }
+      if (spawnedAny) {
+        this.actorGridRev++;
+        this.refreshSeamlessAwakeActorsNow();
       }
     });
   }
@@ -7524,6 +7671,16 @@ export class World {
       compactInPlace(this.fractureRifts, notOwned);
       compactInPlace(this.eventAnchors, pt => this.seamless!.ownerOfObject(pt, pt) !== zoneId);
     }
+    const wbPrefix = `${zoneId}->`;
+    for (const [k, list] of [...this.wbWalls]) {
+      if (!k.startsWith(wbPrefix)) continue;
+      for (const d of list) {
+        d.gone = true;
+        const idx = this.doodads.indexOf(d);
+        if (idx >= 0) this.doodads.splice(idx, 1);
+      }
+      this.wbWalls.delete(k);
+    }
   }
 
   tagUntaggedSeamlessFixtures(tag: (obj: object, pos: Vec2) => void): void {
@@ -7583,7 +7740,9 @@ export class World {
     const pool = this.lite;
     const regTag = this.internSeamlessLiteRegion(zoneId);
     const prevZone = this.zone;
+    const prevGeysers = this.geysers;
     this.zone = def;
+    this.geysers = geysers;
     try {
       const rng = new Rng((seed ^ LITE_CFG.salt) >>> 0);
       const ventRows: LiteSwarmRow[] = [];
@@ -7666,6 +7825,7 @@ export class World {
       }
     } finally {
       this.zone = prevZone;
+      this.geysers = prevGeysers;
     }
   }
 
@@ -7882,21 +8042,21 @@ export class World {
     this.objectiveDone = rt.objectiveDone || this.completedObjectives.has(def.id);
     this.objectiveLost = rt.objectiveLost;
     this.objectiveLatch = null;
-    this.packageAskEngaged = false;
+    this.packageAskEngaged = rt.packageAskEngaged;
     this.cull = rt.cull;
     this.offering = resolvedOffering;
     this.procession = rt.procession;
     this.wave = rt.wave;
     this.waveActive = rt.waveActive;
+    this.waveTimer = rt.waveTimer;
+    this.escapeTimer = rt.escapeTimer;
+    this.spireReinforceAt = rt.spireReinforceAt;
     this.spires = rt.spires as HoldFixture[];
     this.rifts = rt.rifts as HoldFixture[];
     this.pyres = rt.pyres as HoldFixture[];
     this.digs = rt.digs as HoldFixture[];
     this.occs = rt.occs;
     this.puzzles = rt.puzzles;
-    while (this.harvestSessions.length) this.harvestSettle(this.harvestSessions[0], 'interrupted');
-    this.harvestDwell.clear();
-    this.harvestOffer.clear();
     this.harvestNodes = rt.harvestNodes;
     this.waypointPos = rt.waypointPos ? vec(rt.waypointPos.x, rt.waypointPos.y) : null;
     this.zoneEntry = vec(rt.zoneEntry.x, rt.zoneEntry.y);
@@ -7930,6 +8090,7 @@ export class World {
     this.huntFootprint = rt.huntFootprint;
     this.huntBeast = rt.huntBeast;
     this.snowFloor = this.sim.deepwinterField?.frostOn(def.id) ? this.sim.deepwinterField.surge().snow.floor : 0;
+    this.snowCover = Math.max(this.snowFloor, rt.snowCover);
     this.stationArmed.clear();
 
     this.visited.add(def.id);
@@ -8040,6 +8201,10 @@ export class World {
       procession: this.procession,
       wave: this.wave,
       waveActive: this.waveActive,
+      waveTimer: this.waveTimer,
+      escapeTimer: this.escapeTimer,
+      spireReinforceAt: this.spireReinforceAt,
+      packageAskEngaged: this.packageAskEngaged,
       charBorn: this.charBorn,
       mercOutpost: this.mercOutpost,
       openedHollows: this.openedHollows,
@@ -8062,6 +8227,7 @@ export class World {
       wispScene: this.wispScene,
       huntFootprint: this.huntFootprint,
       huntBeast: this.huntBeast,
+      snowCover: this.snowCover,
     };
   }
 
@@ -8359,6 +8525,9 @@ export class World {
         procession: this.procession,
         wave: this.wave,
         waveActive: this.waveActive,
+        waveTimer: this.waveTimer,
+        escapeTimer: this.escapeTimer,
+        spireReinforceAt: this.spireReinforceAt,
         charBorn: this.charBorn,
         theaterSpots: this.theaterSpots,
         theaterVisit: this.theaterVisit,
@@ -8385,6 +8554,7 @@ export class World {
         } : null,
         crusadeWorksAt: this.crusadeWorksAt ? vec(this.crusadeWorksAt.x, this.crusadeWorksAt.y) : null,
         litePois: this.stagedLiteHearts,
+        snowCover: this.snowCover,
         hadMemory,
         memorySavedAt,
       };
@@ -9030,22 +9200,45 @@ export class World {
     // back — doesn't respawn a side area). The BOUNDLESS abyss is exempt: it's streamed,
     // not a fixed population, and is never re-entered (one descent per Delver).
     const memory = !def.boundless && this.zoneMemoryFresh(zoneId) ? this.zoneMemory.get(zoneId)! : null;
-    const layoutSeed = memory?.seed ?? def.seed ?? rollSeed();
+    let layoutSeed = memory?.seed ?? def.seed ?? rollSeed();
     this.currentZoneSeed = layoutSeed;
     // THE REGROWTH CYCLE's authored clock (updateCharRegrowth): remembered
     // ground keeps its age across the leaving; fresh ground is born now.
     this.charBorn = memory?.charBorn ?? this.time;
     this.charRegrowAcc = 0;
-    this.farPointDraws = 0; // the seeded-fallback lane replays from the top
-    const rng = new Rng(layoutSeed);
+    let rng = new Rng(layoutSeed);
+    let rawLayout: ReturnType<typeof generateLayout> | undefined;
+    let crusadeWorks = this.crusadeFixtureSpecs(def, entry);
     // CRUSADE WORKS ride the REAL structure pipeline: a held zone's tier
     // structures inject as per-load fixtures (plan walls carve the walk grid,
     // gates are true doors, tower slots man, breakables live, footprints
     // reserve + hold aprons) at seats deterministic per seed + tier — never
     // stamped over portals, never ghost-geometry.
-    const crusadeWorks = this.crusadeFixtureSpecs(def, entry);
-    this.crusadeWorksAt = crusadeWorks ? vec(crusadeWorks.center.x, crusadeWorks.center.y) : null;
-    const layout = generateLayout(def, this.arena, rng, entry, this.exits.map(e => e.pos), crusadeWorks?.fixtures);
+    const maxSeedAttempts = memory ? 1 : 8;
+    const exitPts = this.exits.map(e => e.pos);
+    for (let attempt = 0; attempt < maxSeedAttempts; attempt++) {
+      const trySeed = attempt === 0 ? layoutSeed : ((layoutSeed + Math.imul(attempt, 0x9e3779b9)) >>> 0);
+      this.currentZoneSeed = trySeed;
+      this.farPointDraws = 0; // the seeded-fallback lane replays from the top
+      if (attempt > 0) {
+        if (def.seed !== undefined) def.seed = trySeed;
+        crusadeWorks = this.crusadeFixtureSpecs(def, entry);
+      }
+      this.crusadeWorksAt = crusadeWorks ? vec(crusadeWorks.center.x, crusadeWorks.center.y) : null;
+      rng = new Rng(trySeed);
+      try {
+        rawLayout = generateLayout(def, this.arena, rng, entry, exitPts, crusadeWorks?.fixtures);
+        layoutSeed = trySeed;
+        break;
+      } catch (err) {
+        if (attempt + 1 < maxSeedAttempts
+          && (err instanceof RequiredStructureSeatError || err instanceof ResolvedStructureSeatError)) {
+          continue;
+        }
+        throw err;
+      }
+    }
+    const layout = rawLayout!;
     const worksPlacement = layout.fixturePlacements?.find(f => f.fixtureIndex === (def.fixtures?.length ?? 0));
     if (crusadeWorks && worksPlacement?.reseated) this.crusadeWorksAt = vec(worksPlacement.center.x, worksPlacement.center.y);
     this.doodads = layout.doodads;
@@ -11001,9 +11194,11 @@ export class World {
       let dx = at.x - this.player.pos.x, dy = at.y - this.player.pos.y;
       if (Math.hypot(dx, dy) < 1) { dx = box.cx - at.x; dy = box.cy - at.y; }
       const len = Math.hypot(dx, dy) || 1;
-      at = this.clampPos(vec(at.x + (dx / len) * STANDOFF, at.y + (dy / len) * STANDOFF), 16);
+      const pushed = vec(at.x + (dx / len) * STANDOFF, at.y + (dy / len) * STANDOFF);
+      at = this.findFreeSpot(this.walk ? this.walk.snapToWalkable(pushed) : pushed, 16, 0);
     }
-    const lvl = Math.max(1, this.zone.level);
+    const targetDef = this.zoneMap[host.targetZoneId] ?? this.zone;
+    const lvl = Math.max(1, targetDef.level);
     // Gate the Crowned leader on the package governing THIS host's faction
     // (demon hosts → demon_invasion, mortal/beast → warbands), not a hardcoded id.
     const crowned = this.sim.factionInvasionActive(host.faction, this.player.level);
@@ -11022,7 +11217,8 @@ export class World {
         }
         leader = m;
       }
-      m.pos = this.clampPos(vec(at.x + rand(-70, 70), at.y + rand(-70, 70)), m.radius);
+      const rawSpawn = vec(at.x + rand(-70, 70), at.y + rand(-70, 70));
+      m.pos = this.findFreeSpot(this.walk ? this.walk.snapToWalkable(rawSpawn) : rawSpawn, m.radius, 0);
       m.homeRegionId = host.targetZoneId;
       m.roamsCrossRegion = true;
       this.actors.push(m);
@@ -11067,12 +11263,16 @@ export class World {
         return vec(mouth.x, mouth.y);
       }
     }
-    const onward = this.exits.filter(e => e.to !== host.fromZoneId);
+    const onward = this.exits.filter(e => e.to !== host.fromZoneId
+      && (!this.seamlessSurfaceActive || this.seamless!.ownerOfObject(e, e.pos) === host.targetZoneId));
     if (onward.length) {
       const e = onward[randInt(0, onward.length - 1)];
       return vec(e.pos.x, e.pos.y);
     }
-    const sb = this.activeSampleBounds();
+    const targetSeat = this.seamlessSurfaceActive ? this.seamless?.seatOf(host.targetZoneId) : undefined;
+    const sb = targetSeat
+      ? { origin: vec(targetSeat.originPx.x, targetSeat.originPx.y), bounds: { w: targetSeat.w, h: targetSeat.h } }
+      : this.activeSampleBounds();
     const cx = sb.origin.x + sb.bounds.w / 2, cy = sb.origin.y + sb.bounds.h / 2;
     let dx = cx - entry.x, dy = cy - entry.y;
     if (Math.hypot(dx, dy) < 1) { dx = 0; dy = 1; }
@@ -11109,21 +11309,29 @@ export class World {
         .find(s => (s.aId === host.targetZoneId ? s.bId : s.aId) === host.fromZoneId);
       if (seam) {
         const m = seam.aId === host.targetZoneId ? seam.mouthA : seam.mouthB;
-        return this.clampPos(vec(m.x, m.y), 16);
+        return this.findFreeSpot(this.walk ? this.walk.snapToWalkable(vec(m.x, m.y)) : vec(m.x, m.y), 16, 0);
       }
     }
-    const exit = this.exits.find(e => e.to === host.fromZoneId);
+    const exit = this.exits.find(e => e.to === host.fromZoneId
+      && (!this.seamlessSurfaceActive || this.seamless!.ownerOfObject(e, e.pos) === host.targetZoneId));
     if (exit) return vec(exit.pos.x, exit.pos.y);
     const from = this.zoneMap[host.fromZoneId];
-    const sb = this.activeSampleBounds();
+    const targetDef = this.zoneMap[host.targetZoneId] ?? this.zone;
+    const targetSeat = this.seamlessSurfaceActive ? this.seamless?.seatOf(host.targetZoneId) : undefined;
+    const sb = targetSeat
+      ? { origin: vec(targetSeat.originPx.x, targetSeat.originPx.y), bounds: { w: targetSeat.w, h: targetSeat.h } }
+      : this.activeSampleBounds();
     const cx = sb.origin.x + sb.bounds.w / 2, cy = sb.origin.y + sb.bounds.h / 2;
+    const edgeMargin = this.seamlessSurfaceActive ? 160 : 80;
     if (from) {
-      let dx = from.map.x - this.zone.map.x, dy = from.map.y - this.zone.map.y;
+      const dx = from.map.x - targetDef.map.x, dy = from.map.y - targetDef.map.y;
       const len = Math.hypot(dx, dy) || 1;
-      const reach = Math.min(sb.bounds.w, sb.bounds.h) / 2 - 80;
-      return this.clampPos(vec(cx + (dx / len) * reach, cy + (dy / len) * reach), 16);
+      const reach = Math.max(80, Math.min(sb.bounds.w, sb.bounds.h) / 2 - edgeMargin);
+      const raw = vec(cx + (dx / len) * reach, cy + (dy / len) * reach);
+      return this.findFreeSpot(this.walk ? this.walk.snapToWalkable(raw) : raw, 16, 0);
     }
-    return this.clampPos(vec(cx, sb.origin.y + 90), 16);
+    const fallback = vec(cx, sb.origin.y + (this.seamlessSurfaceActive ? 160 : 90));
+    return this.findFreeSpot(this.walk ? this.walk.snapToWalkable(fallback) : fallback, 16, 0);
   }
 
   /** Compass label for the direction of `to` as seen from `from` (screen N = top) —
@@ -11398,11 +11606,15 @@ export class World {
       }
       const m = this.createMonster(type, this.zone.level, 'enemy');
       m.faction = facId;
+      if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) {
+        m.homeRegionId = this.seamless!.ownerOfObject(e, e.pos);
+      }
       const ang = this.encRng.range(0, Math.PI * 2);
       const rr = this.encRng.range(0, 26); // a tight knot, not a scatter
       m.pos = this.clampPos(vec(k.pos.x + Math.cos(ang) * rr, k.pos.y + Math.sin(ang) * rr), m.radius);
       e.spawned.add(m.id);
       this.actors.push(m);
+      this.wakeSeamlessActor(m);
     }
     this.flashes.push({
       fx: worldMoment('veilKnot'),
@@ -11412,7 +11624,13 @@ export class World {
     if (v.shard && this.encRng.chance(v.shard.chance)) {
       const spot = this.findFreeSpot(vec(k.pos.x, k.pos.y), 12);
       if (spot) {
-        const d = { pos: spot, radius: this.encRng.range(7, 11), kind: v.shard.kind };
+        const ownerId = this.seamlessSurfaceActive && !this.stagingSeamlessMount ? this.seamless!.ownerOfObject(e, e.pos) : undefined;
+        const d: Doodad = {
+          pos: spot,
+          radius: this.encRng.range(7, 11),
+          kind: v.shard.kind,
+          ...(ownerId ? { regionId: ownerId, regionTheme: this.zoneMap[ownerId]?.theme ?? this.zone.theme } : {}),
+        };
         this.doodads.push(d);
         e.veil!.shards.push(d);
         this.markDoodadsChanged();
@@ -12570,12 +12788,19 @@ export class World {
   realmGatesView(): { pos: Vec2; kind: string; color?: string; prompt?: string }[] {
     const out: { pos: Vec2; kind: string; color?: string; prompt?: string }[] = [];
     if (this.demonPortals.length) {
-      const c = this.sim.demonFieldFor(this.zone.dimension)?.invasionOn(this.zone.id)?.color;
-      for (const dp of this.demonPortals) out.push({ pos: dp.pos, kind: 'demon', ...(c ? { color: c } : {}) });
+      for (const dp of this.demonPortals) {
+        const dpZone = this.seamlessSurfaceActive ? (this.seamless!.ownerOfObject(dp, dp.pos) ?? this.zone.id) : this.zone.id;
+        const dpDef = this.zoneMap[dpZone] ?? this.zone;
+        const c = this.sim.demonFieldFor(dpDef.dimension)?.invasionOn(dpDef.id)?.color;
+        out.push({ pos: dp.pos, kind: 'demon', ...(c ? { color: c } : {}) });
+      }
     }
     if (this.crusadePortals.length) {
-      const c = this.sim.crusadeField?.crusadeOn(this.zone.id)?.color;
-      for (const cp of this.crusadePortals) out.push({ pos: cp.pos, kind: 'crusade', ...(c ? { color: c } : {}) });
+      for (const cp of this.crusadePortals) {
+        const cpZone = this.seamlessSurfaceActive ? (this.seamless!.ownerOfObject(cp, cp.pos) ?? this.zone.id) : this.zone.id;
+        const c = this.sim.crusadeField?.crusadeOn(cpZone)?.color;
+        out.push({ pos: cp.pos, kind: 'crusade', ...(c ? { color: c } : {}) });
+      }
     }
     for (const np of this.necropolisPortals) out.push({ pos: np.pos, kind: 'necropolis' });
     for (const fr of this.fractureRifts) out.push({ pos: fr.pos, kind: 'fracture', color: fr.color });
@@ -15067,10 +15292,11 @@ export class World {
       // onto the ramp foot, measured). Ground landings keep the classic
       // clamp byte-identical; on-floor targets move in neither form.
       const story = opts?.tier ?? 0;
-      const view = story >= 1 ? this.tierViews?.[story] : null;
+      const hasTiersAtDest = story >= 1 && ((this.seamlessSurfaceActive || this.hasClientSeamlessSurface) ? !!this.tiersAt(to) : !!this.zone.tiers);
+      const view = hasTiersAtDest ? this.tierViews?.[story] : null;
       a.pos = view
         ? (view.isWalkable(to.x, to.y) ? vec(to.x, to.y) : view.snapToWalkable(to))
-        : (clamp ? this.clampPos(to, a.radius, undefined, story >= 1 ? { tier: story } : undefined) : to);
+        : (clamp ? this.clampPos(to, a.radius, undefined, hasTiersAtDest ? { tier: story } : undefined) : to);
       // THE TRAIL breaks on any party landing (zone arrival, teleport,
       // corpse-run): scent follows walked ground only — you didn't walk
       // here, so nothing leads here (engine/watch.ts).
@@ -16120,17 +16346,24 @@ export class World {
     // object is the stable ref, so the read rolls once per telegraph). The
     // dodge horizon clips the ~2s broil to its last stretch — the locals
     // step off "one breath before", exactly the charter's tell.
-    if (this.geysers) {
-      for (const v of this.geysers.vents) {
+    const checkGeyserField = (gf: GeyserField): void => {
+      for (const v of gf.vents) {
         const r = GEYSER_CFG.classes[v.cls].columnR + pad;
         if (dist(actor.pos, v.pos) > r) continue;
-        const read = ventReadAt(this.geysers, v, this.time, this.geyserMode);
+        const read = ventReadAt(gf, v, this.time, this.geyserMode);
         const eta = read.phase === 'erupt' ? 0.05 : read.toBurst;
         if (eta > BEHAVIOR_CFG.dodgeHorizon) continue;
         if (!best || eta < best.eta) {
           best = { ref: v, pos: vec(v.pos.x, v.pos.y), radius: r, eta };
         }
       }
+    };
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        if (rt.geysers) checkGeyserField(rt.geysers);
+      }
+    } else if (this.geysers) {
+      checkGeyserField(this.geysers);
     }
     const threatActors = (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
       ? this.seamlessAwakeActors
@@ -16350,6 +16583,14 @@ export class World {
    *  claim test both read, so the membrane a player sees under a body's
    *  feet is the membrane that tells and the membrane that buffs. */
   creepCoverAt(kind: string | undefined, x: number, y: number): number {
+    if (this.seamlessSurfaceActive && this.seamless) {
+      let best = 0;
+      for (const f of this.seamless.mountedCreeps()) {
+        const v = kind === undefined ? f.coverAt(x, y) : f.coverOf(kind, x, y);
+        if (v > best) best = v;
+      }
+      return best;
+    }
     const f = this.creep;
     if (!f) return 0;
     return kind === undefined ? f.coverAt(x, y) : f.coverOf(kind, x, y);
@@ -17583,7 +17824,10 @@ export class World {
   /** The exit nearest a point (the ZoneExit, so callers can read its destination). */
   nearestExit(from: Vec2): ZoneExit | null {
     let best: ZoneExit | null = null, bd = Infinity;
-    for (const e of this.activeExitAnchors()) {
+    const anchors = this.seamlessSurfaceActive && this.seamless
+      ? this.seamless.exitAnchorsFor(this.seamless.regionIdAt(from.x, from.y) ?? this.zone.id)
+      : this.activeExitAnchors();
+    for (const e of anchors) {
       const d = dist(from, e.pos);
       if (d < bd) { bd = d; best = { pos: vec(e.pos.x, e.pos.y), radius: e.radius, to: e.to, defIndex: e.defIndex, label: e.label }; }
     }
@@ -17603,13 +17847,22 @@ export class World {
       return !!z && z.caveDepth == null && !z.floating && !z.eventOwned && !z.pocket
         && z.objective.kind !== 'safe';
     };
-    const cands = this.activeExitAnchors().filter(e => e.to !== this.zone.id)
+    const ownerId = this.seamlessSurfaceActive && this.seamless
+      ? (this.seamless.regionIdAt(from.x, from.y) ?? this.zone.id)
+      : this.zone.id;
+    const ownerDef = this.zoneMap[ownerId] ?? this.zone;
+    const anchors = this.seamlessSurfaceActive && this.seamless
+      ? this.seamless.exitAnchorsFor(ownerId)
+      : this.activeExitAnchors();
+    const cands = anchors.filter(e => e.to !== ownerDef.id)
       .sort((a, b) => dist(from, a.pos) - dist(from, b.pos));
     for (const e of cands) {
       if (e.to === '?') {
-        const def = this.zone.exits[e.defIndex];
-        const gen = this.chartFrontier(this.zone, def);
+        const def = ownerDef.exits[e.defIndex];
+        if (!def) continue;
+        const gen = this.chartFrontier(ownerDef, def);
         def.to = gen.id;
+        if (this.seamlessSurfaceActive) this.syncZoneExits();
         return gen.id; // a fresh frontier is always a non-safe, valid host
       }
       if (ok(e.to)) return e.to;
@@ -17708,6 +17961,9 @@ export class World {
     // to bolt (only a sanctuary / dead end), it's CORNERED: it turns to fight here
     // rather than rampaging through Lastlight. Return true either way so the generic
     // flee-arrival (a plain despawn) never deletes the beast.
+    const beastOriginId = this.seamlessSurfaceActive && this.seamless
+      ? (actor.homeRegionId ?? this.seamless.regionIdAt(actor.pos.x, actor.pos.y) ?? this.zone.id)
+      : this.zone.id;
     const dest = this.pickRovingDest(actor.pos);
     if (!dest) {
       // It makes its stand HERE — but SHED the flee-phase mods first (the big move-speed
@@ -17721,7 +17977,7 @@ export class World {
       // or leave-and-return re-spawns at the stale phase and the same flee
       // threshold fires again — an extra migration beyond the authored count.
       hf.setLife(actor.life / Math.max(1, actor.maxLife()));
-      hf.migrate(this.zone.id, actor.aiPhaseIdx);
+      hf.migrate(beastOriginId, actor.aiPhaseIdx);
       this.text(vec(actor.pos.x, actor.pos.y - 30),
         `${actor.name} is cornered — it turns to fight!`, '#d8a83a', 15);
       return true;
@@ -17729,9 +17985,9 @@ export class World {
     hf.setLife(actor.life / Math.max(1, actor.maxLife())); // last sync before it leaves
     hf.migrate(dest, actor.aiPhaseIdx);
     if (this.seamlessSurfaceActive && this.seamless) {
-      const destSeat = this.seamless.ensureMounted(dest, this.zone.id);
+      const destSeat = this.seamless.ensureMounted(dest, beastOriginId);
       if (destSeat) {
-        const prevRt = this.seamless.mounted.get(this.zone.id);
+        const prevRt = this.seamless.mounted.get(beastOriginId);
         if (prevRt && prevRt.huntBeast === actor) prevRt.huntBeast = null;
         if (this.huntBeast === actor) this.huntBeast = null;
         actor.homeRegionId = dest;
@@ -17770,25 +18026,56 @@ export class World {
     return true;
   }
 
+  private resolveActiveHuntFootprint(): { fp: { pos: Vec2 }; ownerId: string; clear: () => void } | null {
+    if (this.huntFootprint) {
+      return {
+        fp: this.huntFootprint,
+        ownerId: this.zone.id,
+        clear: () => {
+          this.huntFootprint = null;
+          if (this.seamlessSurfaceActive) {
+            const rt = this.seamless?.mounted.get(this.zone.id);
+            if (rt) rt.huntFootprint = null;
+          }
+        },
+      };
+    }
+    if (this.seamlessSurfaceActive && this.seamless) {
+      let bestRt: MountedRegionRuntime | null = null;
+      let bestD = Infinity;
+      for (const rt of this.seamless.mounted.values()) {
+        if (!rt.huntFootprint) continue;
+        const d = dist(this.player.pos, rt.huntFootprint.pos);
+        if (d < bestD) { bestD = d; bestRt = rt; }
+      }
+      if (bestRt && bestRt.huntFootprint) {
+        return {
+          fp: bestRt.huntFootprint,
+          ownerId: bestRt.zoneId,
+          clear: () => { bestRt!.huntFootprint = null; },
+        };
+      }
+    }
+    return null;
+  }
+
   /** Footprint dwell-reveal + live-beast health sync — the Hunt's per-frame work. */
   private updateHunt(dt: number): void {
     const hf = this.sim.huntField;
     if (!hf) return;
-    if (this.huntFootprint && !this.player.dead && !this.player.downed) {
-      if (dist(this.player.pos, this.huntFootprint.pos) <= 50 + this.player.radius
-        && this.dwellReachable(this.player.pos, this.huntFootprint.pos, DWELL_CFG.reach, this.storyPair(this.player))) {
+    const fpRec = this.resolveActiveHuntFootprint();
+    if (fpRec && !this.player.dead && !this.player.downed) {
+      if (dist(this.player.pos, fpRec.fp.pos) <= 50 + this.player.radius
+        && this.dwellReachable(this.player.pos, fpRec.fp.pos, DWELL_CFG.reach, this.storyPair(this.player))) {
         this.huntFootprintDwell += dt;
         if (this.huntFootprintDwell >= hf.surge().dwellSeconds) {
-          this.huntFootprint = null;
+          fpRec.clear();
           this.huntFootprintDwell = 0;
           bumpLedger(this.ledger, 'hunt_seen');
-          // Read the trail: it either RELOCATES to an adjacent zone (more to follow)
-          // or LOCATES the beast in an adjacent zone (the final find → the unchanged
-          // beast flow takes over on entry). A dead-end zone locates the beast here.
           const step = hf.advanceTrail();
           const dest = this.pickHuntDest();
           if (step === 'locate' || !dest) {
-            const where = dest ?? this.zone.id;
+            const where = dest ?? fpRec.ownerId;
             hf.locateBeast(where);
             this.seamless?.reconcileRegion(where);
             this.notice(`Cornered · ${this.zoneMap[where]?.name ?? where}`, '#d8a83a', 16, 'events');
@@ -17803,13 +18090,18 @@ export class World {
       }
     }
     // Persist the live beast's health into the hunt's cross-zone remembrance.
-    if (this.huntBeast && !this.huntBeast.dead) {
-      hf.setLife(this.huntBeast.life / Math.max(1, this.huntBeast.maxLife()));
+    const liveBeast = this.huntBeast && !this.huntBeast.dead
+      ? this.huntBeast
+      : (this.seamlessSurfaceActive && this.seamless
+        ? ([...this.seamless.mounted.values()].map(rt => rt.huntBeast).find(b => b && !b.dead) ?? null)
+        : null);
+    if (liveBeast) {
+      hf.setLife(liveBeast.life / Math.max(1, liveBeast.maxLife()));
     }
   }
 
   /** The footprint object in this zone (for the renderer), or null. */
-  huntFootprintView(): { pos: Vec2 } | null { return this.huntFootprint; }
+  huntFootprintView(): { pos: Vec2 } | null { return this.resolveActiveHuntFootprint()?.fp ?? null; }
 
   /** The materialized hunt beast standing in this zone (for the attention
    *  fabric), or null — a pure read: the live actor's position and name while
@@ -17897,6 +18189,17 @@ export class World {
   /** Per-frame Fracture runtime: crawl the fissure (proximity-gated, timer paused
    *  while chasing), spew the chasm (timer ticking), seal + split + divert. */
   private updateFractures(dt: number): void {
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        if (!rt.fractureRun) continue;
+        this.withSeamlessRegionContext(rt, () => this.stepSingleFractureRun(dt));
+      }
+      return;
+    }
+    this.stepSingleFractureRun(dt);
+  }
+
+  private stepSingleFractureRun(dt: number): void {
     const ff = this.sim.fractureField;
     const run = this.fractureRun;
     if (!ff || !run) return;
@@ -17981,6 +18284,7 @@ export class World {
       ...(this.seamlessSurfaceActive ? { regionId: this.zone.id, regionTheme: this.zone.theme } : {}),
     };
     this.doodads.push(dood);
+    this.markDoodadsChanged(dood);
     run.chasmDoodad = dood;
     this.flashes.push({
       fx: worldMoment('chasmOpens'),
@@ -18107,11 +18411,12 @@ export class World {
    *  set the realm context (read on the boss kill), and spawn the capstone boss. */
   private enterFractureRift(fr: { id: string; pos: Vec2; faction: string; color: string; variant: string; level: number; cap: FractureCapstone }): void {
     const ownerId = this.seamlessSurfaceActive ? (this.seamless!.ownerOfObject(fr, fr.pos) ?? this.zone.id) : this.zone.id;
-    if (ownerId !== this.zone.id && this.zoneMap[ownerId]) this.zone = this.zoneMap[ownerId];
+    const ownerZone = this.zoneMap[ownerId] ?? this.zone;
     this.fractureRealmContext = { variant: fr.variant, faction: fr.faction, color: fr.color, rewardMul: fr.cap.rewardMul };
     bumpLedger(this.ledger, 'fracture_rifts_entered');
     this.enterRealmArena({
       caveId: `cave_fracture_${fr.id}`, // unique per rift → a fresh chamber each time
+      ownerZone,
       tileset: fr.cap.tileset,
       arena: fr.cap.arena,
       // Controlled ambient horde (minus the boss id, so the only champion is
@@ -18160,9 +18465,12 @@ export class World {
   private removeFractureChasmDoodad(): void {
     const run = this.fractureRun;
     if (!run?.chasmDoodad) return;
-    const i = this.doodads.indexOf(run.chasmDoodad);
+    const removed = run.chasmDoodad;
+    removed.gone = true;
+    const i = this.doodads.indexOf(removed);
     if (i >= 0) this.doodads.splice(i, 1);
     run.chasmDoodad = null;
+    this.markDoodadsChanged(removed);
   }
 
   /** Spawn n fracture foes from the variant's roster, uniformly inside a radius. */
@@ -18258,11 +18566,17 @@ export class World {
     let rec = this.arenaSinks.get(actor.id);
     if (rec) return rec;
     const anchor = actor.aiAnchor ?? vec(actor.pos.x, actor.pos.y);
+    const ownerRt = this.seamlessSurfaceActive && this.seamless
+      ? this.seamless.mounted.get(actor.homeRegionId ?? this.seamless.regionIdAt(anchor.x, anchor.y) ?? '')
+      : undefined;
+    const bossRun = ownerRt ? ownerRt.bossRun : this.bossRun;
     let rect: { x0: number; y0: number; x1: number; y1: number };
-    if (this.bossRun && actor.defId === this.bossRun.bossId) {
-      rect = { ...this.bossRun.rect };
+    if (bossRun && actor.defId === bossRun.bossId) {
+      rect = { ...bossRun.rect };
     } else {
-      const box = this.activeRegionBox();
+      const box = ownerRt
+        ? { ox: ownerRt.seat.originPx.x, oy: ownerRt.seat.originPx.y, w: ownerRt.seat.w, h: ownerRt.seat.h }
+        : this.activeRegionBox();
       const rr = rectRadius ?? 640;
       rect = {
         x0: Math.max(box.ox + 40, anchor.x - rr), y0: Math.max(box.oy + 40, anchor.y - rr),
@@ -18372,16 +18686,22 @@ export class World {
   /** RESTORE the sunken arena to solid ground (exits re-carved) — the
    *  victory beat (usually an onDeath rattle) and the safety fallback. */
   restoreArena(actor: Actor): void {
+    const ownerRt = this.seamlessSurfaceActive && this.seamless
+      ? this.seamless.mounted.get(actor.homeRegionId ?? this.seamless.regionIdAt(actor.pos.x, actor.pos.y) ?? '')
+      : undefined;
+    const bossRun = ownerRt ? ownerRt.bossRun : this.bossRun;
     const rec = this.arenaSinks.get(actor.id);
     const rect = rec?.rect
-      ?? (this.bossRun && actor.defId === this.bossRun.bossId ? this.bossRun.rect : null);
+      ?? (bossRun && actor.defId === bossRun.bossId ? bossRun.rect : null);
     this.arenaSinks.delete(actor.id);
     this.airPockets = [];
     const grid = isCellWalkField(this.walk) ? this.walk : null;
     if (grid && rect) {
       grid.fillRegion(rect.x0, rect.y0, rect.x1, rect.y1, 'ground');
-      for (const ex of this.activeExitAnchors()) grid.fillDisc(ex.pos.x, ex.pos.y, 110, 'ground');
+      const exits = ownerRt && this.seamless ? this.seamless.exitAnchorsFor(ownerRt.zoneId) : this.activeExitAnchors();
+      for (const ex of exits) grid.fillDisc(ex.pos.x, ex.pos.y, 110, 'ground');
     }
+    if (ownerRt?.bossRun && actor.defId === ownerRt.bossRun.bossId) ownerRt.bossRun = null;
     if (this.bossRun && actor.defId === this.bossRun.bossId) this.bossRun = null;
   }
 
@@ -18389,6 +18709,20 @@ export class World {
    *  death rattle (despawned, zone surgery), restore the floor so the victor
    *  can walk out. The CHOREOGRAPHY itself lives in BrainDef scripts now. */
   private updateBoss(): void {
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        const run = rt.bossRun;
+        if (!run) continue;
+        if (!this.actors.some(a => !a.dead && a.defId === run.bossId && (!a.homeRegionId || a.homeRegionId === rt.zoneId))) {
+          const ghost = new Actor('gone', 'enemy', vec(run.anchor.x, run.anchor.y));
+          ghost.defId = run.bossId;
+          ghost.homeRegionId = rt.zoneId;
+          this.restoreArena(ghost);
+          this.arenaWash = null;
+        }
+      }
+      return;
+    }
     const run = this.bossRun;
     if (!run) return;
     if (!this.actors.some(a => !a.dead && a.defId === run.bossId)) {
@@ -18445,24 +18779,29 @@ export class World {
   /** Resolve the rite once every cultist has fallen: pay the subdue reward, clear
    *  it from the overlay (so it won't re-materialize), and bump the ledger. */
   private updateRitualSite(): void {
-    const site = this.ritualSite;
-    if (!site || site.subdued) return;
-    let alive = 0;
-    for (const id of site.cultistIds) { const a = this.actorById(id); if (a && !a.dead) alive++; }
-    if (alive > 0) return;
-    site.subdued = true;
-    this.sim.conclaveField?.clearRitual(site.zoneId);
-    bumpLedger(this.ledger, 'rituals_subdued');
-    const cfg = this.sim.conclaveField?.surge().ritual;
-    if (cfg) {
-      this.grantXp(Math.round(cfg.clearReward.xpBase + this.zone.level * cfg.clearReward.xpPerLevel));
-      for (let i = 0; i < cfg.clearReward.gems; i++) this.dropGemAt(site.center);
+    const sites: (RitualSite | null)[] = this.seamlessSurfaceActive && this.seamless
+      ? [...this.seamless.mounted.values()].map(rt => rt.ritualSite as RitualSite | null)
+      : [this.ritualSite];
+    for (const site of sites) {
+      if (!site || site.subdued) continue;
+      let alive = 0;
+      for (const id of site.cultistIds) { const a = this.actorById(id); if (a && !a.dead) alive++; }
+      if (alive > 0) continue;
+      site.subdued = true;
+      this.sim.conclaveField?.clearRitual(site.zoneId);
+      bumpLedger(this.ledger, 'rituals_subdued');
+      const cfg = this.sim.conclaveField?.surge().ritual;
+      if (cfg) {
+        const zLvl = this.zoneMap[site.zoneId]?.level ?? this.zone.level;
+        this.grantXp(Math.round(cfg.clearReward.xpBase + zLvl * cfg.clearReward.xpPerLevel));
+        for (let i = 0; i < cfg.clearReward.gems; i++) this.dropGemAt(site.center);
+      }
+      this.flashes.push({
+        fx: worldMoment('ritualEnds'),
+        pos: vec(site.center.x, site.center.y), radius: (cfg?.pentagramRadius ?? 80) * 1.6,
+        color: '#a86ad8', life: 0.7, maxLife: 0.7,
+      });
     }
-    this.flashes.push({
-      fx: worldMoment('ritualEnds'),
-      pos: vec(site.center.x, site.center.y), radius: (cfg?.pentagramRadius ?? 80) * 1.6,
-      color: '#a86ad8', life: 0.7, maxLife: 0.7,
-    });
   }
 
   /** The live ritual site in this zone (for the renderer / tests), or null. */
@@ -18607,7 +18946,12 @@ export class World {
     if (barKind) {
       const barR = 13;
       for (let s = -(throat.mouthWidth / 2) + barR * 0.6; s <= throat.mouthWidth / 2 - barR * 0.6; s += barR * 1.5) {
-        const d: Doodad = { pos: vec(throat.inner.x + tx * s, throat.inner.y + ty * s), radius: barR, kind: barKind };
+        const d: Doodad = {
+          pos: vec(throat.inner.x + tx * s, throat.inner.y + ty * s),
+          radius: barR,
+          kind: barKind,
+          ...(this.seamlessSurfaceActive && !this.stagingSeamlessMount ? { regionId: def.id, regionTheme: def.theme } : {}),
+        };
         this.doodads.push(d);
         gateDoodads.push(d);
       }
@@ -18688,17 +19032,29 @@ export class World {
   /** Per-frame: if every warden of an UNPAID holdfast has fallen, resolve the slaughter
    *  — a low chance the gate bursts open (the gamble), else it's sealed for the run. */
   private updateHoldfastSite(): void {
-    const site = this.holdfastSite;
     const hf = this.sim.holdfastField;
-    if (!site || !hf || !hf.isLocked(site.zoneId, site.lockId)) return;
-    if (site.banditIds.some(id => { const a = this.actorById(id); return !!a && !a.dead; })) return;
-    const gdef = hf.def(site.defId);
-    if (gdef && chance(gdef.slaughterOpensChance)) {
-      this.openHoldfastExit('the wardens fall — the gate bursts open!');
-    } else {
-      hf.markFailed(site.zoneId); // sealed for the run — reroute
-      this.text(vec(this.player.pos.x, this.player.pos.y - 40), 'the wardens are dead — the gate stays shut', '#d05050', 14);
-      this.holdfastSite = null;
+    if (!hf) return;
+    const entries: { site: World['holdfastSite']; clear: () => void }[] = this.seamlessSurfaceActive && this.seamless
+      ? [...this.seamless.mounted.values()].map(rt => ({
+        site: rt.holdfastSite as World['holdfastSite'],
+        clear: () => {
+          rt.holdfastSite = null;
+          if (this.holdfastSite === rt.holdfastSite || this.zone.id === rt.zoneId) this.holdfastSite = null;
+        },
+      }))
+      : [{ site: this.holdfastSite, clear: () => { this.holdfastSite = null; } }];
+    for (const ent of entries) {
+      const site = ent.site;
+      if (!site || !hf.isLocked(site.zoneId, site.lockId)) continue;
+      if (site.banditIds.some(id => { const a = this.actorById(id); return !!a && !a.dead; })) continue;
+      const gdef = hf.def(site.defId);
+      if (gdef && chance(gdef.slaughterOpensChance)) {
+        this.openHoldfastExit('the wardens fall — the gate bursts open!', site);
+      } else {
+        hf.markFailed(site.zoneId); // sealed for the run — reroute
+        this.text(vec(this.player.pos.x, this.player.pos.y - 40), 'the wardens are dead — the gate stays shut', '#d05050', 14);
+        ent.clear();
+      }
     }
   }
 
@@ -18834,7 +19190,9 @@ export class World {
       this.markDoodadsChanged(site.gateDoodads);
     }
     const siteDef = this.zoneMap[site.zoneId] ?? this.zone;
-    const portal = this.exits.find(e => siteDef.exits[e.defIndex]?.lock === site.lockId);
+    const portal = this.exits.find(e =>
+      (!this.seamlessSurfaceActive || this.seamless!.ownerOfObject(e, e.pos) === site.zoneId)
+      && siteDef.exits[e.defIndex]?.lock === site.lockId);
     const at = portal ? portal.pos : this.player.pos;
     this.flashes.push({ fx: worldMoment('passageOpened'), pos: vec(at.x, at.y), radius: 90, color: '#9ad0e0', life: 0.8, maxLife: 0.8 });
     if (this.holdfastSite === site) this.holdfastSite = null;
@@ -18858,11 +19216,12 @@ export class World {
   holdfastTollPrompt(): { pos: Vec2; text: string } | null {
     const k = this.holdfastKeeper();
     if (!k || dist(this.player.pos, k.pos) > transitRadius('holdfast', 78) + 30) return null;
-    const site = this.holdfastSite;
+    const site = this.resolveActiveHoldfastSite(this.player?.pos);
     const gdef = site ? this.sim.holdfastField?.def(site.defId) : null;
     const u = gdef?.unlock;
+    const siteLevel = (site ? this.zoneMap[site.zoneId]?.level : undefined) ?? this.zone.level;
     const price = gdef && u?.kind === 'pay-currency' && u.currency === 'mortal'
-      ? holdfastTollLabel(gdef, this.zone.level)
+      ? holdfastTollLabel(gdef, siteLevel)
       : 'a Memory';
     const pitch = site ? this.holdfastPocketPitch(site.zoneId, site.lockId) : null;
     return {
@@ -19130,15 +19489,44 @@ export class World {
    *  composed source), granted skills/supports (riding the normal cast pipeline), a
    *  name woven from their epithets, Crowned, at the Bonewright's ring. Idempotent
    *  (skips if the boss already stands); health preserved across leaves. */
-  private riseAmalgamation(): void {
-    const site = this.amalgamSite;
+  private resolveActiveAmalgamSite(nearPos?: Vec2): AmalgamSite | null {
+    if (this.amalgamSite) return this.amalgamSite;
+    if (this.seamlessSurfaceActive && this.seamless) {
+      let best: AmalgamSite | null = null;
+      let bestD = Infinity;
+      for (const rt of this.seamless.mounted.values()) {
+        const cand = rt.amalgamSite as AmalgamSite | null;
+        if (!cand) continue;
+        if (!nearPos) return cand;
+        const d = dist(nearPos, cand.center);
+        if (d < bestD) { bestD = d; best = cand; }
+      }
+      return best;
+    }
+    return null;
+  }
+
+  private isAmalgamBonewright(actorId: number): boolean {
+    if (this.amalgamSite?.necroId === actorId) return true;
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        if ((rt.amalgamSite as AmalgamSite | null)?.necroId === actorId) return true;
+      }
+    }
+    return false;
+  }
+
+  private riseAmalgamation(explicitSite?: AmalgamSite): void {
+    const site = explicitSite ?? this.resolveActiveAmalgamSite(this.player?.pos);
     const af = this.sim.amalgamationField;
     if (!site || !af) return;
     if (site.bossId != null && this.actorById(site.bossId)) return; // already risen this visit
     const info = af.activeIn(site.zoneId);
     if (!info || info.quest !== 'boss') return;
     const cfg = af.surge();
-    const boss = this.createMonster(cfg.bossBaseId, Math.max(1, this.zone.level + 1), 'enemy');
+    const siteLevel = this.zoneMap[site.zoneId]?.level ?? this.zone.level;
+    const boss = this.createMonster(cfg.bossBaseId, Math.max(1, siteLevel + 1), 'enemy');
+    if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) boss.homeRegionId = site.zoneId;
     // Graft the chosen parts: stat mods (one source), skills + supports, a name.
     const partMods: Modifier[] = [];
     const skillLevel = 1 + Math.floor((boss.level - 1) / 4);
@@ -19185,13 +19573,23 @@ export class World {
    *  graft a part at one of the pick spots (quest 'choose'). Mirrors updateQuestGiver
    *  exactly (idle-gated, no keypress). Also syncs the risen boss's preserved HP. */
   private updateAmalgamation(dt: number): void {
-    const site = this.amalgamSite;
     const af = this.sim.amalgamationField;
-    if (!site || !af) { this.amalgamNecroDwell = 0; this.amalgamPickDwell = []; return; }
+    if (!af) { this.amalgamNecroDwell = 0; this.amalgamPickDwell = []; return; }
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        const s = rt.amalgamSite as AmalgamSite | null;
+        if (s?.bossId != null && af.activeIn(s.zoneId)) {
+          const b = this.actorById(s.bossId);
+          if (b && !b.dead) af.setBossLife(b.life / Math.max(1, b.maxLife()));
+        }
+      }
+    }
+    const site = this.resolveActiveAmalgamSite(this.player?.pos);
+    if (!site) { this.amalgamNecroDwell = 0; this.amalgamPickDwell = []; return; }
     const info = af.activeIn(site.zoneId);
     if (!info) return;
     // Health preservation across leaves (Hunt-style): sync the live boss each frame.
-    if (site.bossId != null) {
+    if (!this.seamlessSurfaceActive && site.bossId != null) {
       const boss = this.actorById(site.bossId);
       if (boss && !boss.dead) af.setBossLife(boss.life / Math.max(1, boss.maxLife()));
     }
@@ -19204,7 +19602,7 @@ export class World {
       if (necro && dist(necro.pos, this.player.pos) <= AMALGAM_RADIUS
         && this.dwellReachable(this.player.pos, necro.pos, npcDwellReach('bonewright'), this.storyPair(this.player, necro))) {
         this.amalgamNecroDwell += dt;
-        if (this.amalgamNecroDwell >= AMALGAM_DWELL) { this.amalgamNecroDwell = 0; this.acceptAmalgamHunt(); }
+        if (this.amalgamNecroDwell >= AMALGAM_DWELL) { this.amalgamNecroDwell = 0; this.acceptAmalgamHunt(site); }
       } else this.amalgamNecroDwell = 0;
     } else if (info.quest === 'choose') {
       this.amalgamNecroDwell = 0;
@@ -19216,7 +19614,7 @@ export class World {
           this.amalgamPickDwell[i] += dt;
           if (this.amalgamPickDwell[i] >= AMALGAM_PICK_DWELL) {
             this.amalgamPickDwell[i] = 0;
-            this.graftAmalgamPart(spots[i].partId);
+            this.graftAmalgamPart(spots[i].partId, site);
             break; // a pick mutates state — re-evaluate next frame
           }
         } else this.amalgamPickDwell[i] = 0;
@@ -19228,25 +19626,26 @@ export class World {
 
   /** Dwell-accept a hunt: pick a nearby (uncharted-biased) target zone + a miniboss
    *  def, and arm the overlay. The bone marker leads the player there. */
-  private acceptAmalgamHunt(): void {
-    const site = this.amalgamSite;
+  private acceptAmalgamHunt(explicitSite?: AmalgamSite): void {
+    const site = explicitSite ?? this.resolveActiveAmalgamSite(this.player?.pos);
     const af = this.sim.amalgamationField;
     if (!site || !af) return;
     const cfg = af.surge();
-    const zoneId = this.pickAmalgamMinibossZone();
+    const zoneId = this.pickAmalgamMinibossZone(site);
     if (!zoneId) { this.text(this.player.pos, 'The Bonewright finds no quarry nearby…', '#9ad0b0', 14); return; }
     const stage = af.peek()?.stage ?? 0;
     const rng = new Rng((packageSeed(this.manifest.seed, 'amalgamation') ^ hashStr(`${site.id}:def:${stage}`)) >>> 0);
     const defId = cfg.minibossIds[rng.int(0, cfg.minibossIds.length - 1)] ?? cfg.minibossIds[0];
     af.acceptQuest(zoneId, defId);
+    this.seamless?.reconcileRegion(zoneId);
     const zn = this.zoneMap[zoneId]?.name ?? 'the wilds';
     this.notice(`Slay the undead at ${zn}, then return. (M)`, '#9ad0b0', 16, 'civic');
   }
 
   /** Graft a chosen part: advance the build, flash the site, and — if it completed
    *  the build — raise the Amalgamation here and now. */
-  private graftAmalgamPart(partId: string): void {
-    const site = this.amalgamSite;
+  private graftAmalgamPart(partId: string, explicitSite?: AmalgamSite): void {
+    const site = explicitSite ?? this.resolveActiveAmalgamSite(this.player?.pos);
     const af = this.sim.amalgamationField;
     if (!site || !af) return;
     const part = af.partById(partId);
@@ -19255,13 +19654,13 @@ export class World {
     this.text(vec(site.center.x, site.center.y - 40),
       done ? `${part?.label ?? 'A part'} grafted — the Amalgamation stirs!` : `${part?.label ?? 'A part'} grafted.`,
       '#9ad0b0', 15);
-    if (done) this.riseAmalgamation();
+    if (done) this.riseAmalgamation(site);
   }
 
   /** Pick the hunt's target zone: a nearby node, preferring UNCHARTED ("pointing
    *  toward the uncharted"), excluding the Bonewright's own zone + caves/safe/owned. */
-  private pickAmalgamMinibossZone(): string | null {
-    const site = this.amalgamSite;
+  private pickAmalgamMinibossZone(explicitSite?: AmalgamSite): string | null {
+    const site = explicitSite ?? this.resolveActiveAmalgamSite(this.player?.pos);
     const af = this.sim.amalgamationField;
     if (!site || !af) return null;
     const here = this.zoneMap[site.zoneId];
@@ -19308,7 +19707,7 @@ export class World {
   /** The Bonewright's prompt above its head while the player is near (renderer). */
   amalgamPrompt(): string | null {
     const af = this.sim.amalgamationField;
-    const site = this.amalgamSite;
+    const site = this.resolveActiveAmalgamSite(this.player?.pos);
     if (!af || !site) return null;
     const info = af.activeIn(site.zoneId);
     if (!info) return null;
@@ -19323,7 +19722,7 @@ export class World {
   /** The live part-pick dwell spots ringing the Bonewright (renderer), or empty. */
   amalgamPickView(): { pos: Vec2; glyph: string; label: string; frac: number }[] {
     const af = this.sim.amalgamationField;
-    const site = this.amalgamSite;
+    const site = this.resolveActiveAmalgamSite(this.player?.pos);
     if (!af || !site) return [];
     const info = af.activeIn(site.zoneId);
     if (!info || info.quest !== 'choose') return [];
@@ -19941,7 +20340,15 @@ export class World {
   plantVent(fx: { bank: string; radius: number; duration: number }, at: Vec2, aoeScale: number, durScale: number, tier = 0): FogBank | null {
     const def = FOG_BANKS[fx.bank];
     if (!def) { console.warn(`[vent] unregistered fog bank '${fx.bank}'`); return null; }
-    const fog = this.fogEnsure();
+    let fog: FogField | null = null;
+    if (this.seamlessSurfaceActive && this.seamless) {
+      const rid = this.seamless.regionIdAt(at.x, at.y);
+      const rt = rid ? this.seamless.mounted.get(rid) : undefined;
+      if (rt) this.withSeamlessRegionContext(rt, () => { fog = this.fogEnsure(); });
+      else fog = this.fogEnsure();
+    } else {
+      fog = this.fogEnsure();
+    }
     if (!fog) return null;
     const bank = fog.plantBank(def, at, fx.radius * Math.sqrt(Math.max(0.01, aoeScale)), fx.duration * Math.max(0.1, durScale), tier); // the bank wears its caster's story
     this.flashes.push({
@@ -19955,6 +20362,12 @@ export class World {
   /** THE VAPOR RIDE's env hook (engine/los.ts OccEnv.opaqueAt): the zone's
    *  sight-occluding fog lobes. One integer read when no such bank stands. */
   opaqueAt(x: number, y: number): boolean {
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const f of this.seamless.mountedFogs()) {
+        if (f.occluders > 0 && f.occludesAt(x, y)) return true;
+      }
+      return false;
+    }
     return this.fog !== null && this.fog.occluders > 0 && this.fog.occludesAt(x, y);
   }
 
@@ -20254,13 +20667,18 @@ export class World {
     // the covered ground falls under THE DAYLOCK (below): the lamp holds,
     // it is never absolved.
     const biting = this.radianceCondHeld(cfg.bite);
-    const covered = skyOf(this.zone) !== 'sheltered' && gf.gloomOn(this.zone.id) > 0.001;
-    const target = covered && biting ? gf.gloomOn(this.zone.id) : 0;
-    // Ease toward the front's target — EXCEPT across a zone change: arriving
-    // in a gloomed zone is honest (the dark does not fade in politely).
-    if (this.gloomZone !== this.zone.id) {
-      this.gloomCur = target;
-      this.gloomZone = this.zone.id;
+    const activeZoneDef = this.seamlessSurfaceActive && this.player ? this.regionDefAt(this.player.pos) : this.zone;
+    const covered = skyOf(activeZoneDef) !== 'sheltered' && gf.gloomOn(activeZoneDef.id) > 0.001;
+    const target = covered && biting ? gf.gloomOn(activeZoneDef.id) : 0;
+    // Ease toward the front's target — EXCEPT across a discrete zone load: arriving
+    // in a gloomed discrete zone is honest, whereas walking across a seamless border eases!
+    if (this.gloomZone !== activeZoneDef.id) {
+      if (!this.seamlessSurfaceActive || !this.gloomZone) {
+        this.gloomCur = target;
+      } else {
+        this.gloomCur += (target - this.gloomCur) * Math.min(1, dt / Math.max(0.1, cfg.easeSec));
+      }
+      this.gloomZone = activeZoneDef.id;
       this.gloamWellTimer = cfg.wells.firstSec;
     } else {
       this.gloomCur += (target - this.gloomCur) * Math.min(1, dt / Math.max(0.1, cfg.easeSec));
@@ -20305,6 +20723,7 @@ export class World {
           const a = s.actor;
           const cur = a?.survival?.get('light');
           if (a && cur !== undefined) {
+            if (this.seamlessSurfaceActive && gf.gloomOn(this.regionDefAt(a.pos).id) > 0.001) continue;
             const max = survivalResource('light')?.max ?? 100;
             const next = Math.min(max, cur + cfg.recoverPerSec * dt);
             if (next >= max) a.survival!.delete('light');
@@ -20831,7 +21250,7 @@ export class World {
     if (!chance(eff.chance)) return;
     // Rule-row effects are authored once for every level — fold the zone in
     // (the heat_wash idiom) so the mend keeps pace with the pools it fills.
-    const amount = eff.power * (1 + this.zone.level * 0.08);
+    const amount = eff.power * (1 + this.regionDefAt(d.pos, d.regionId).level * 0.08);
     const healed = Math.min(amount, kin.maxLife() - kin.life);
     if (healed <= 0) return;
     kin.life = Math.min(kin.life + amount, kin.maxLife());
@@ -20901,7 +21320,7 @@ export class World {
       return;
     }
     // The bite: physical, through resistance, at the lip only.
-    const taken = (eff.power + this.zone.level * 0.9) * (1 - resistValue(victim, 'physical')) * victim.sheet.get('damageTaken');
+    const taken = (eff.power + this.regionDefAt(d.pos, d.regionId).level * 0.9) * (1 - resistValue(victim, 'physical')) * victim.sheet.get('damageTaken');
     debitLife(victim, taken, 'Maw', 'physical');
     victim.hitFlash = 0.15;
     victim.hitFlashType = 'physical';
@@ -20924,7 +21343,7 @@ export class World {
   private effectDescentTrap(d: Doodad, eff: DoodadEffect): void {
     const victim = this.nearestInReach(d.pos, eff.radius, x => this.isEffectTarget(x, eff, d));
     if (!victim || !chance(eff.chance)) return;
-    const taken = (eff.power + this.zone.level * 0.8) * (1 - resistValue(victim, 'chaos')) * victim.sheet.get('damageTaken');
+    const taken = (eff.power + this.regionDefAt(d.pos, d.regionId).level * 0.8) * (1 - resistValue(victim, 'chaos')) * victim.sheet.get('damageTaken');
     debitLife(victim, taken, 'Descent trap', 'chaos');
     victim.hitFlash = 0.15;
     victim.hitFlashType = 'chaos';
@@ -20955,7 +21374,7 @@ export class World {
     const ex = Math.cos(dir), ey = Math.sin(dir);
     // Beam visual (telegraph + strike in one — reuse facing for dir, radius for length).
     this.flashes.push({ pos: vec(d.pos.x, d.pos.y), radius: len, color: col, life: 0.32, maxLife: 0.32, beam: true, facing: dir });
-    const dmg = eff.power + this.zone.level * 1.2;
+    const dmg = eff.power + this.regionDefAt(d.pos, d.regionId).level * 1.2;
     for (const a of this.actors) {
       if (!this.isEffectTarget(a, eff, d)) continue;
       const rx = a.pos.x - d.pos.x, ry = a.pos.y - d.pos.y;
@@ -20993,9 +21412,10 @@ export class World {
       this.hazardCaster = c;
     }
     const caster = this.hazardCaster;
-    caster.level = Math.max(1, this.zone.level);
+    const zLvl = Math.max(1, this.regionDefAt(d.pos, d.regionId).level);
+    caster.level = zLvl;
     caster.pos = vec(d.pos.x, d.pos.y); // the vent is the source of the eruption
-    const inst = makeSkillInstance(skill, 1 + Math.floor(this.zone.level / 3));
+    const inst = makeSkillInstance(skill, 1 + Math.floor(zLvl / 3));
     const count = Math.max(1, eff.count ?? 1);
     const ring = eff.ringRadius ?? eff.radius; // distance from the vent the crown lands at
     const jitter = eff.jitter ?? 0;
@@ -21036,9 +21456,10 @@ export class World {
       this.hazardCaster = c;
     }
     const caster = this.hazardCaster;
-    caster.level = Math.max(1, this.zone.level);
+    const zLvl = Math.max(1, this.regionDefAt(at).level);
+    caster.level = zLvl;
     caster.pos = vec(at.x, at.y);
-    const inst = makeSkillInstance(skill, 1 + Math.floor(this.zone.level / 3));
+    const inst = makeSkillInstance(skill, 1 + Math.floor(zLvl / 3));
     const exp = (skill.delivery as { exposure?: number } | undefined)?.exposure;
     // The payload's own SIZE ENVELOPE rides the pop (venom_bloom's
     // contracting burst) — the cloud breathes exactly as the skill would.
@@ -21091,7 +21512,7 @@ export class World {
       const dd = dist(a.pos, d.pos);
       if (dd <= d.radius || dd > d.radius + eff.radius) continue;
       if (!chance(eff.chance)) continue;
-      const heat = eff.power * (1 + this.zone.level * 0.08)
+      const heat = eff.power * (1 + this.regionDefAt(d.pos, d.regionId).level * 0.08)
         * (1 - (resistValue(a, element) || 0));
       if (heat <= 0) continue;
       debitLife(a, heat, 'Heat wash', element);
@@ -21394,6 +21815,17 @@ export class World {
       if (e.tier) m.tier = e.tier; // the tier fabric: a deck body returns to its deck
       if (e.aiAwakened) m.aiAwakened = true; // the rouse latch — woken stays woken
       m.fromZoneGen = true;
+      if (m.tier >= 1 && !m.flying && this.walk?.regionAt) {
+        const reg = this.walk.regionAt(e.x, e.y);
+        const nearDeck = tierFloorAt(reg, m.tier)
+          || tierFloorAt(this.walk.regionAt(e.x + 24, e.y), m.tier)
+          || tierFloorAt(this.walk.regionAt(e.x - 24, e.y), m.tier)
+          || tierFloorAt(this.walk.regionAt(e.x, e.y + 24), m.tier)
+          || tierFloorAt(this.walk.regionAt(e.x, e.y - 24), m.tier);
+        if (!nearDeck) {
+          m.tier = landingTier(reg, m.tier);
+        }
+      }
       m.pos = this.clampPos(vec(e.x, e.y), m.radius, undefined, { mover: m });
       m.fillResources();
       m.life = Math.max(1, Math.min(m.maxLife(), e.life));
@@ -21564,7 +21996,8 @@ export class World {
       // Snapshot mounted regions FIRST so opened town (`safe`) doors are preserved in `zoneMemory`!
       this.seamless.snapshotMountedRegionsToMemory(false);
     }
-    if (this.zone.objective.kind !== 'safe') this.forgetMemoryOnLeave = true;
+    if (!this.seamlessSurfaceActive && this.zone.objective.kind !== 'safe') this.forgetMemoryOnLeave = true;
+    else this.forgetMemoryOnLeave = false;
     for (const id of [...this.zoneMemory.keys()]) {
       if ((this.zoneMap[id] ?? this.caveMap[id])?.objective.kind !== 'safe') this.zoneMemory.delete(id);
     }
@@ -21703,9 +22136,28 @@ export class World {
     const str = (s: string): void => { for (let i = 0; i < s.length; i++) mix(s.charCodeAt(i)); };
     str(z.id);
     str(z.map.x + ',' + z.map.y); mix(z.level * 16);
+    mix(z.size.w * 7 + z.size.h);
+    mix(z.fixtures?.length ?? 0);
     mix((z.veiled ? 1 : 0) | (z.quickened !== undefined ? 2 : 0)
       | (z.concealed ? 4 : 0) | (z.floating ? 8 : 0)
-      | (z.waypoint === undefined ? 0 : z.waypoint ? 16 : 32));
+      | (z.waypoint === undefined ? 0 : z.waypoint ? 16 : 32)
+      | (z.seamlessSeated ? 64 : 0)
+      | (z.seamlessSeat ? 128 : 0));
+    if (z.seamlessSeat) {
+      mix(z.seamlessSeat.x);
+      mix(z.seamlessSeat.y);
+      mix(z.seamlessSeat.w);
+      mix(z.seamlessSeat.h);
+    }
+    if (z.tiers) {
+      str(z.tiers.kind);
+      str(z.tiers.exposure);
+      if (z.tiers.lane) str(z.tiers.lane);
+      if (z.tiers.enclosure) str(z.tiers.enclosure);
+      if (z.tiers.label) str(z.tiers.label);
+      mix(((z.tiers.levels ?? 1) * 16) | (z.tiers.rimDuels ? 1 : 0)
+        | (z.tiers.interior ? 4 : 0) | (Math.round((z.tiers.packSplit ?? 0) * 1000) << 8));
+    }
     if (z.quickened) str(z.quickened.key + ':' + z.quickened.until);
     for (const e of z.exits) {
       str(e.to);
@@ -22313,8 +22765,19 @@ export class World {
         exactTier: typeof exact.tier === 'number' && Number.isFinite(exact.tier) ? Math.max(0, Math.floor(exact.tier)) : 0,
       });
     } else {
-      this.loadZone(exact.zoneId, from ?? savedEntryFrom);
+      let loadedAnchor = false;
+      if (exact.cave?.rungs?.length && this.seamless && isSeamlessSurfaceZone(this.zoneMap[exact.zoneId])) {
+        this.zone = this.zoneMap[exact.zoneId];
+        this.caveReturn = null;
+        this.caveStack.length = 0;
+      } else {
+        this.loadZone(exact.zoneId, from ?? savedEntryFrom);
+        loadedAnchor = true;
+      }
       const below = this.resumeCaveLadder(exact);
+      if (!below && !loadedAnchor && !this.seamlessSurfaceActive) {
+        this.loadZone(exact.zoneId, from ?? savedEntryFrom);
+      }
       const p0 = this.player;
       const landTarget = below ?? (exact.zoneId === START_ZONE && this.townLayoutChangedOnLoad
         ? { ...p0.pos }
@@ -22911,7 +23374,6 @@ export class World {
     if (!surge) return;
     const info = dfz?.invasionOn(ownerDef.id);
     if (!info || info.id !== invId) return; // invasion burned out / moved on — no stale realm
-    if (ownerDef !== this.zone) this.zone = ownerDef;
     const stageIdx = info.stageIdx;
     // An attributed strike's realm is its LORD'S demesne: the lord's marshal
     // holds it at the head of the lord's own host (the War Below's banner all
@@ -22924,6 +23386,7 @@ export class World {
     bumpLedger(this.ledger, 'demon_portals_opened'); // surfaces the Infernal Dominion tier
     this.enterRealmArena({
       caveId: `cave_realm_${invId}`, // 'cave_' prefix ⇒ off-graph + cave-return travel
+      ownerZone: ownerDef,
       tileset: surge.portal.tileset,
       arena: info.type.realm,
       // The realm is the strike faction's OWN turf — a controlled ambient horde
@@ -22951,6 +23414,7 @@ export class World {
    *  the boss at once. Callers set their own realm context + ledger first. */
   private enterRealmArena(o: {
     caveId: string;
+    ownerZone?: ZoneDef;
     /** Fallback tileset when the arena spec doesn't pin one. */
     tileset: string;
     arena?: ArenaSpec;
@@ -22965,12 +23429,13 @@ export class World {
     boss: ArenaBossSpec;
   }): void {
     const a = o.arena;
+    const hostZone = o.ownerZone ?? this.zone;
     if (!this.caveMap[o.caveId]) {
       const opts = a && (a.layoutType !== undefined || a.layoutParams !== undefined || a.name !== undefined
         || a.variant !== undefined || a.rollVariant)
         ? { layoutType: a.layoutType, layoutParams: a.layoutParams, name: a.name,
             variant: a.variant, rollVariant: a.rollVariant } : undefined;
-      const realm = mintCave(this.zone, (this.manifest.seed ^ hashStr(o.caveId)) >>> 0, o.caveId,
+      const realm = mintCave(hostZone, (this.manifest.seed ^ hashStr(o.caveId)) >>> 0, o.caveId,
         a?.tileset ?? o.tileset, opts);
       // OWNED GROUND, underground too: an event's realm arena is its own
       // stage — ambient cave systems (the Descent's Delver, any future
@@ -22985,8 +23450,8 @@ export class World {
       this.caveMap[o.caveId] = realm;
     }
     const retZoneId = this.seamlessSurfaceActive
-      ? (this.seamless!.regionIdAt(o.returnPos.x, o.returnPos.y) ?? this.zone.id)
-      : this.zone.id;
+      ? (this.seamless!.regionIdAt(o.returnPos.x, o.returnPos.y) ?? hostZone.id)
+      : hostZone.id;
     const retLocal = this.seamlessSurfaceActive
       ? this.seamless!.toLocal(retZoneId, o.returnPos)
       : vec(o.returnPos.x, o.returnPos.y);
@@ -26066,6 +26531,7 @@ export class World {
           ...(this.seamlessSurfaceActive ? { regionId: this.zone.id, regionTheme: this.zone.theme } : {}),
         };
         this.doodads.push(d);
+        this.markDoodadsChanged(d);
         placed.push(d);
         this.flashes.push({ fx: worldMoment('wallRises'), pos: vec(p.x, p.y), radius: 42, color: w.color, life: 0.35, maxLife: 0.35 });
       }
@@ -26079,6 +26545,7 @@ export class World {
         if (i >= 0) this.doodads.splice(i, 1);
         this.flashes.push({ fx: worldMoment('wallCrumbles'), pos: vec(d.pos.x, d.pos.y), radius: 44, color: '#8a7a5c', life: 0.5, maxLife: 0.5 });
       }
+      if (list.length) this.markDoodadsChanged(list);
       this.wbWalls.delete(key);
     }
   }
@@ -26249,7 +26716,6 @@ export class World {
       ? (this.seamless!.regionIdAt(portalPos.x, portalPos.y) ?? this.zone.id)
       : this.zone.id;
     const ownerDef = this.zoneMap[ownerId] ?? this.zone;
-    if (ownerDef !== this.zone) this.zone = ownerDef;
     const cfg = df.surge().necropolis;
     const id = `cave_necropolis_${n.id}`; // 'cave_' ⇒ off-graph + cave-return travel
     df.bindNecropolisZone(id);
@@ -26257,7 +26723,7 @@ export class World {
     this.necropolisPortals.length = 0;
     const faction = df.surge().faction ?? 'undead';
     this.enterRealmArena({
-      caveId: id, tileset: cfg.tileset,
+      caveId: id, ownerZone: ownerDef, tileset: cfg.tileset,
       arena: cfg.arena,
       packs: null, // boss + garrison placed by hand — no ambient packs
       rosterTable: df.surge().floodRoster,
@@ -26302,7 +26768,6 @@ export class World {
     const ownerDef = this.zoneMap[ownerId] ?? this.zone;
     const info = cf.crusadeOn(ownerDef.id);
     if (!info || info.crusadeId !== crusadeId) return; // crusade collapsed / moved — no stale realm
-    if (ownerDef !== this.zone) this.zone = ownerDef;
     const surge = cf.surge();
     const faction = cf.factionOf(crusadeId) ?? info.faction;
     const leaderId = this.sim.warlord.bossId(faction)
@@ -26310,7 +26775,7 @@ export class World {
     this.crusadeRealmContext = { crusadeId, faction, rewardMul: surge.sanctum.rewardMul };
     cf.markSanctumMinted(crusadeId);
     this.enterRealmArena({
-      caveId: `cave_crusade_${crusadeId}`, tileset: surge.sanctum.tileset,
+      caveId: `cave_crusade_${crusadeId}`, ownerZone: ownerDef, tileset: surge.sanctum.tileset,
       arena: surge.sanctum.arena,
       // The arena's population is AUTHORED on the sanctum config: null packs +
       // a [0,0] garrison is the true ONE-ON-ONE — the Leader alone on his
@@ -27297,7 +27762,10 @@ export class World {
 
   swapReadiness(seat: Seat, kind: 'unlearn' | 'socket' | 'unsocket', skillId?: string): import('./swapReadiness').SwapReadiness {
     const cfg = SWAP_DISCIPLINE_CFG;
-    if (cfg.sanctuaryWaives && this.zone.objective.kind === 'safe') return { reason: null };
+    const inSanctuary = this.seamlessSurfaceActive
+      ? (this.zone.objective.kind === 'safe' || this.seamlessIsSanctuaryAt(seat.actor.pos.x, seat.actor.pos.y))
+      : this.zone.objective.kind === 'safe';
+    if (cfg.sanctuaryWaives && inSanctuary) return { reason: null };
     const lastCombat = this.lastCombatAt;
     const remaining = cfg.calmSec - (this.time - lastCombat);
     if (remaining > 0) return { reason: 'the blood is still hot', remaining };
@@ -28219,12 +28687,16 @@ export class World {
     return n;
   }
 
+  private isTownMounted(): boolean {
+    return this.zone.id === START_ZONE || !!(this.seamlessSurfaceActive && this.seamless?.isMounted(START_ZONE));
+  }
+
   /** Is the player resting by the town campfire? (Feature owned + in town + near
    *  CAMPFIRE_SITE.) Drives the dwell-refresh and the renderer prompt. */
   nearCampfire(): boolean {
     const a = this.stationAnchor('campfire'); // THE ANCHORED DWELL: the fire itself
     return featureEnabled(this.account, FEATURE.CAMPFIRE)
-      && this.zone.id === START_ZONE && !!a
+      && this.isTownMounted() && !!a
       && dist(this.player.pos, a.pos) <= CAMPFIRE_RADIUS
       && this.dwellReachable(this.player.pos, a.pos, DWELL_CFG.reach, { from: this.player.tier ?? 0, to: a.tier });
   }
@@ -28279,17 +28751,27 @@ export class World {
    *  at every rung, probe-pinned. */
   townSeat(id: TownSiteId, dx = 0, dy = 0): Vec2 {
     const p = townSiteAt(this.townTierIdx, id);
+    const s = this.seamlessSurfaceActive
+      ? this.seamless?.seatOf(START_ZONE)
+      : undefined;
+    const ox = s ? s.originPx.x : 0;
+    const oy = s ? s.originPx.y : 0;
     if (!p) {
       console.warn(`[town] site '${id}' has no seat at tier ${this.townTierIdx}`);
-      return vec(this.arena.w / 2 + dx, this.arena.h / 2 + dy);
+      return vec(this.arena.w / 2 + dx + ox, this.arena.h / 2 + dy + oy);
     }
-    return vec(p.x + dx, p.y + dy);
+    return vec(p.x + dx + ox, p.y + dy + oy);
   }
 
   /** A town site's seat, or null where the tier does not raise it. */
   townSite(id: TownSiteId): Vec2 | null {
     const p = townSiteAt(this.townTierIdx, id);
-    return p ? vec(p.x, p.y) : null;
+    if (!p) return null;
+    if (this.seamlessSurfaceActive) {
+      const s = this.seamless?.seatOf(START_ZONE);
+      if (s) return vec(p.x + s.originPx.x, p.y + s.originPx.y);
+    }
+    return vec(p.x, p.y);
   }
 
   /** THE ANCHORED DWELL (2026-09-06): a town station's dwell centre is the
@@ -28309,7 +28791,7 @@ export class World {
   private stationAnchorMemo = new Map<TownSiteId, { doodad: Doodad; x: number; y: number }>();
 
   stationAnchor(site: TownSiteId): { pos: Vec2; tier: number; doodad: Doodad } | null {
-    if (this.zone.id !== START_ZONE) return null;
+    if (!this.isTownMounted()) return null;
     if (this.stationAnchorDoodads !== this.doodads
       || this.stationAnchorLen !== this.doodads.length
       || this.stationAnchorRev !== this.doodadsRev
@@ -28412,7 +28894,7 @@ export class World {
       else if (role === 'bonewright') { radius = AMALGAM_RADIUS; text = this.amalgamPrompt(); color = '#9ad0b0'; }
       else if (role === 'delver') { radius = DELVER_RADIUS; text = this.delverPrompt(); color = '#7fe0d8'; }
       else continue;
-      if (role === 'bonewright' && this.amalgamSite?.necroId !== a.id) continue;
+      if (role === 'bonewright' && !this.isAmalgamBonewright(a.id)) continue;
       if (role === 'delver' && (this.descentSite?.delverId !== a.id || this.descentRun)) continue;
       const distance = dist(seat.actor.pos, a.pos);
       if (distance > radius || !this.dwellReachable(seat.actor.pos, a.pos,
@@ -28646,7 +29128,7 @@ export class World {
   /** THE BENCH STANDS: owned + raised in this zone (the town), proximity
    *  aside — the suite's "genuinely unlocked" read (stationStands). */
   hasSalvage(): boolean {
-    return this.salvageUnlocked() && this.zone.id === START_ZONE;
+    return this.salvageUnlocked() && this.isTownMounted();
   }
 
   /** At the breaker's bench? (The bench stands + near SALVAGE_SITE.) */
@@ -28711,18 +29193,23 @@ export class World {
    *  service ladder seats). Board ids ARE home zone ids. */
   bountyBoardsHere(): { id: string; pos: Vec2; tier: number }[] {
     const out: { id: string; pos: Vec2; tier: number }[] = [];
-    if (this.bountyBoardUnlocked() && this.zone.id === START_ZONE) {
+    if (this.bountyBoardUnlocked() && this.isTownMounted()) {
       // THE ANCHORED DWELL: Lastlight's counter is the BOARD (the front's
       // N cell wears the anchor) — its live seat, and no board while none
       // stands.
       const a = this.stationAnchor('bounty_board');
       if (a) out.push({ id: BOUNTY_BOARD_CFG.boardId, pos: a.pos, tier: a.tier });
     }
-    if ((this.zone.holdAnchor || this.zone.complex?.bountyPassageBoard) && this.bountyBoardRoster().some(b => b.id === this.zone.id)) {
-      const boards = this.doodadSubsets().bountyBoards;
+    const roster = this.bountyBoardRoster();
+    const boardZones: ZoneDef[] = this.seamlessSurfaceActive && this.seamless
+      ? [...this.seamless.mounted.values()].map(rt => rt.def)
+      : [this.zone];
+    const boards = this.doodadSubsets().bountyBoards;
+    for (const bz of boardZones) {
+      if (!(bz.holdAnchor || bz.complex?.bountyPassageBoard) || !roster.some(b => b.id === bz.id)) continue;
       const d = boards.find(x => !x.gone && !x.felled
-        && (!this.seamlessSurfaceActive || !x.regionId || x.regionId === this.zone.id));
-      if (d) out.push({ id: this.zone.id, pos: vec(d.pos.x, d.pos.y), tier: d.tier ?? 0 });
+        && (!this.seamlessSurfaceActive || x.regionId === bz.id || (!x.regionId && bz.id === this.zone.id)));
+      if (d) out.push({ id: bz.id, pos: vec(d.pos.x, d.pos.y), tier: d.tier ?? 0 });
     }
     return out;
   }
@@ -30445,7 +30932,7 @@ export class World {
   nearTracker(seat: Seat = this.localSeat): boolean {
     const a = this.stationAnchor('tracker'); // THE ANCHORED DWELL: the Tracker's fire
     return featureEnabled(this.account, FEATURE.TRACKER)
-      && this.zone.id === START_ZONE && !!a
+      && this.isTownMounted() && !!a
       && dist(seat.actor.pos, a.pos) <= SALVAGE_CFG.stationRadius
       && this.dwellReachable(seat.actor.pos, a.pos, DWELL_CFG.reach, { from: seat.actor.tier ?? 0, to: a.tier });
   }
@@ -30475,7 +30962,7 @@ export class World {
   /** Among the standing stones? (Feature owned + in town + near ORACLE_SITE.) */
   /** THE STONE STANDS: owned + raised in this zone, proximity aside. */
   hasOracle(): boolean {
-    return featureEnabled(this.account, FEATURE.ORACLE_STONE) && this.zone.id === START_ZONE;
+    return featureEnabled(this.account, FEATURE.ORACLE_STONE) && this.isTownMounted();
   }
 
   nearOracle(seat: Seat = this.localSeat): boolean {
@@ -32613,24 +33100,50 @@ export class World {
    *  about, blood still warm. ONE predicate: the outpost dwell below fires
    *  on a null why and speaks the line otherwise; THE MENU BAR's
    *  Mercenaries page (data/menu.ts) seals on the same words. */
+  private resolveActiveMercOutpost(nearPos: Vec2): { post: NonNullable<World['mercOutpost']>; objectiveDone: boolean } | null {
+    if (this.seamlessSurfaceActive && this.seamless) {
+      let best: { post: NonNullable<World['mercOutpost']>; objectiveDone: boolean } | null = null;
+      let bestD = Infinity;
+      for (const rt of this.seamless.mounted.values()) {
+        const cand = rt.mercOutpost;
+        if (!cand || cand.captain.dead) continue;
+        const d = dist(cand.captain.pos, nearPos);
+        if (d < bestD) {
+          bestD = d;
+          best = { post: cand, objectiveDone: rt.objectiveDone || rt.def.objective.kind === 'safe' || this.completedObjectives.has(rt.zoneId) };
+        }
+      }
+      if (best) return best;
+    }
+    if (this.mercOutpost && !this.mercOutpost.captain.dead) {
+      return { post: this.mercOutpost, objectiveDone: this.objectiveDone };
+    }
+    return null;
+  }
+
   mercParley(seat: Seat = this.localSeat): { near: boolean; why: string | null } {
-    const post = this.mercOutpost;
-    if (!post || post.captain.dead) return { near: false, why: 'No captain stands here.' };
+    const resolved = this.resolveActiveMercOutpost(seat.actor.pos);
+    if (!resolved) return { near: false, why: 'No captain stands here.' };
+    const { post, objectiveDone } = resolved;
     const cfg = MERC_CFG.outpost;
     const near = dist(post.captain.pos, seat.actor.pos) <= cfg.radius
       && this.dwellReachable(seat.actor.pos, post.captain.pos, npcDwellReach('captain'), this.storyPair(seat.actor, post.captain));
     if (!near) return { near: false, why: 'Not within a captain’s hail.' };
-    if (!this.objectiveDone) return { near, why: 'Settle this ground’s business first.' };
-    const foeNear = this.actors.some(a =>
-      a.team === 'enemy' && !a.dead && !a.passive && !a.untargetable
-      && dist(a.pos, seat.actor.pos) <= cfg.enemyRadius);
-    if (foeNear) return { near, why: 'Not with company like that about.' };
-    if (this.time - this.lastCombatAt < cfg.calmSec) return { near, why: 'Let the blood cool a moment.' };
+    if (!objectiveDone) return { near, why: 'Settle this ground’s business first.' };
+    const inSanctuary = this.seamlessSurfaceActive && this.seamlessIsSanctuaryAt(post.captain.pos.x, post.captain.pos.y);
+    if (!inSanctuary) {
+      const foeNear = this.actors.some(a =>
+        a.team === 'enemy' && !a.dead && !a.passive && !a.untargetable
+        && dist(a.pos, seat.actor.pos) <= cfg.enemyRadius);
+      if (foeNear) return { near, why: 'Not with company like that about.' };
+      if (this.time - this.lastCombatAt < cfg.calmSec) return { near, why: 'Let the blood cool a moment.' };
+    }
     return { near, why: null };
   }
 
   private updateMercOutpost(dt: number): void {
-    const post = this.mercOutpost;
+    const resolved = this.resolveActiveMercOutpost(this.player.pos);
+    const post = resolved?.post ?? null;
     if (!post || post.captain.dead) return;
     if (this.player.dead || this.player.downed) { this.mercDwell = 0; return; }
     const cfg = MERC_CFG.outpost;
@@ -33270,7 +33783,7 @@ export class World {
   // clearing that zone's objective pays the reward and advances the chain.
 
   private getQuestGiver(defId?: string): Actor | null {
-    const pool = this.seamlessSurfaceActive ? this.seamlessAwakeActors : this.actors;
+    const pool = this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0 ? this.seamlessAwakeActors : this.actors;
     return pool.find(a =>
       a.team !== 'enemy' && !a.dead
       && (defId ? a.defId === defId : this.hasNpcRole(a, 'questgiver'))
@@ -33319,7 +33832,7 @@ export class World {
   /** Is the player near ANY quest-giving NPC (quartermaster, a secret
    *  vocation's shrine spirit, future field boards)? Registry-derived. */
   nearAnyQuestGiver(): boolean {
-    const pool = this.seamlessSurfaceActive ? this.seamlessAwakeActors : this.actors;
+    const pool = this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0 ? this.seamlessAwakeActors : this.actors;
     return pool.some(a => a.team !== 'enemy' && !a.dead && a.defId && QUEST_GIVER_IDS.has(a.defId)
       && dist(a.pos, this.player.pos) <= QUESTGIVER_RADIUS
       && this.dwellReachable(this.player.pos, a.pos, npcDwellReach('questgiver'), this.storyPair(this.player, a)));
@@ -35739,7 +36252,7 @@ export class World {
     if (story !== undefined) actor.tier = story;
     actor.pos = this.clampPos(vec(dest.x, dest.y), actor.radius, undefined,
       story !== undefined ? { ...(disp ? { disp } : {}), mover: actor }
-        : this.seamlessSurfaceActive ? { ...(disp ? { disp } : {}), tier: 0, mover: actor }
+        : this.seamlessSurfaceActive ? { ...(disp ? { disp } : {}), tier: actor.tier ?? 0, mover: actor }
         : disp ? { disp } : undefined);
     actor.dash = null;
     // Keep steered Caparison steed and seated dorsal crew synchronized with teleports/blinks!
@@ -35748,7 +36261,7 @@ export class World {
       if (story !== undefined) teleSteed.tier = story;
       teleSteed.pos = this.clampPos(vec(actor.pos.x, actor.pos.y), teleSteed.radius, undefined,
         story !== undefined ? { ...(disp ? { disp } : {}), mover: teleSteed }
-          : this.seamlessSurfaceActive ? { ...(disp ? { disp } : {}), tier: 0, mover: teleSteed }
+          : this.seamlessSurfaceActive ? { ...(disp ? { disp } : {}), tier: teleSteed.tier ?? 0, mover: teleSteed }
           : disp ? { disp } : undefined);
       teleSteed.dash = null;
       const slot = teleSteed.defId ? MONSTERS[teleSteed.defId]?.mountSlot : undefined;
@@ -35973,7 +36486,7 @@ export class World {
 
   /** Are two actors on opposing sides — counting faction diplomacy? */
   hostileTo(a: Actor, b: Actor, sourceTier = a.tier ?? 0): boolean {
-    if (sourceTier !== (b.tier ?? 0) && !this.tiersAt(a.pos)?.rimDuels && !this.tiersAt(b.pos)?.rimDuels) return false;
+    if (!this.canInteractAcrossStories(a.pos, sourceTier, b.pos, b.tier ?? 0)) return false;
     const rawHostile = a.team !== b.team
       || this.isPrey(a, b)
       || (a.team === 'enemy' && a.faction !== b.faction
@@ -37340,6 +37853,7 @@ export class World {
     body.tier = keeper.tier; // the keeper's story (the summon law's sibling)
     body.pos = this.clampPos(vec(pos.x, pos.y), body.radius, undefined, { mover: body });
     this.actors.push(body);
+    this.wakeSeamlessActor(body);
     return body;
   }
 
@@ -38670,11 +39184,16 @@ export class World {
       }
       if (!body) return null; // orphaned row: the disband sweep re-wilds it
     } else {
-      body = this.createMonster(k.defId, Math.max(1, this.zone.level),
+      const ownerDef = this.regionDefAt(pos);
+      body = this.createMonster(k.defId, Math.max(1, ownerDef.level),
         pool.team[i] === 1 ? 'player' : 'enemy');
+      if (this.seamlessSurfaceActive && !this.stagingSeamlessMount && body.team === 'enemy') {
+        body.homeRegionId = ownerDef.id;
+      }
       body.tier = pool.story[i]; // the row's story rides the promotion
       body.pos = this.clampPos(pos, body.radius, undefined, { mover: body });
       this.actors.push(body);
+      this.wakeSeamlessActor(body);
     }
     if (body.pliesMax > 0) body.plies = Math.max(1, body.pliesMax - spent);
     // A promotion is an INTERFERENCE (something reached into the collective)
@@ -39017,6 +39536,9 @@ export class World {
       if (kindIdx < 0) continue;
       const pk = this.litePockets.length;
       const p = this.litePocketPush(spec, kindIdx, a.pos.x, a.pos.y, spec.cap, a.id, spec.radius);
+      if (this.seamlessSurfaceActive) {
+        this.seamlessLitePocketRegions.set(p, a.homeRegionId ?? this.seamless?.regionIdAt(a.pos.x, a.pos.y) ?? this.zone.id);
+      }
       const seed = Math.min(p.cap,
         Math.round(p.cap * (spec.seedFrac ?? LITE_CFG.regen.seedFrac)));
       for (let s = 0; s < seed; s++) this.litePocketBirth(pk, p);
@@ -39036,7 +39558,18 @@ export class World {
       if (p.extinct) continue;
       // THE POUR'S HOUR (LiteSwarmRow.when → LitePocket.when): resolved
       // once per pocket per sweep — everything below branches on it.
-      const held = this.liteCondHeld(p.when);
+      let held: boolean;
+      const pReg = this.seamlessSurfaceActive ? this.seamlessLitePocketRegions.get(p) : undefined;
+      const pRt = pReg ? this.seamless?.mounted.get(pReg) : undefined;
+      if (pRt && pRt.zoneId !== this.zone.id) {
+        const prevZ = this.zone, prevG = this.geysers;
+        this.zone = pRt.def;
+        this.geysers = pRt.geysers;
+        try { held = this.liteCondHeld(p.when); }
+        finally { this.zone = prevZ; this.geysers = prevG; }
+      } else {
+        held = this.liteCondHeld(p.when);
+      }
       if (p.anchorId) {
         const anchor = this.actorById(p.anchorId);
         if (!anchor || anchor.dead) { this.litePocketExtinct(pk, p); continue; }
@@ -39117,8 +39650,13 @@ export class World {
       const d = rand(4, scatter);
       const bx = at.x + Math.cos(ang) * d, by = at.y + Math.sin(ang) * d;
       const open = this.liteOpenAt(bx, by);
-      if (this.lite.spawn(kindIdx, open ? bx : at.x, open ? by : at.y, team, owner,
-        plies0, pk) >= 0) {
+      const rowIdx = this.lite.spawn(kindIdx, open ? bx : at.x, open ? by : at.y, team, owner,
+        plies0, pk);
+      if (rowIdx >= 0) {
+        if (owner === 0 && this.seamlessSurfaceActive) {
+          const rid = caster.homeRegionId ?? this.seamless?.regionIdAt(at.x, at.y) ?? this.zone.id;
+          this.lite.regionTag[rowIdx] = this.internSeamlessLiteRegion(rid);
+        }
         made++;
         if (pk >= 0) {
           const p = this.litePockets[pk];
@@ -39996,11 +40534,13 @@ export class World {
     if (a.dead || a.untargetable || a.downed) return false;
     return this.hostileTo(actor, a, sourceTier)
       || (a.construct?.breakable !== undefined && a.owner === actor
-        && ((a.tier ?? 0) === sourceTier || !!this.tiersAt(actor.pos)?.rimDuels || !!this.tiersAt(a.pos)?.rimDuels));
+        && this.canInteractAcrossStories(actor.pos, sourceTier, a.pos, a.tier ?? 0));
   }
 
   enemiesOf(actor: Actor, sourceTier = actor.tier ?? 0): Actor[] {
-    const pool = this.seamlessSurfaceActive && !actor.seamlessSleep ? this.seamlessAwakeActors : this.actors;
+    const pool = this.seamlessSurfaceActive && !actor.seamlessSleep && this.seamlessAwakeActors.length > 0
+      ? this.seamlessAwakeActors
+      : this.actors;
     const out: Actor[] = [];
     for (let i = 0; i < pool.length; i++) {
       const a = pool[i];
@@ -45100,24 +45640,32 @@ export class World {
         if (st.markPos) {
           // Recall: if the mark sits in a seamless region that demoted while the caster roamed,
           // re-mount that region first so teleportActor lands on live walkable ground!
-          if (this.seamlessSurfaceActive && !this.seamless!.regionIdAt(st.markPos.x, st.markPos.y)) {
-            for (const [zid, s] of this.seamless!.atlas.seats) {
-              if (st.markPos.x >= s.plot.x0 && st.markPos.x <= s.plot.x1
-                && st.markPos.y >= s.plot.y0 && st.markPos.y <= s.plot.y1) {
-                this.seamless!.ensureMounted(zid);
-                break;
+          if (this.seamlessSurfaceActive) {
+            const markRegion = this.seamless!.regionIdAt(st.markPos.x, st.markPos.y);
+            if (markRegion) {
+              this.seamless!.ensureMounted(markRegion);
+            } else {
+              for (const [zid, s] of this.seamless!.atlas.seats) {
+                if (st.markPos.x >= s.plot.x0 && st.markPos.x <= s.plot.x1
+                  && st.markPos.y >= s.plot.y0 && st.markPos.y <= s.plot.y1) {
+                  this.seamless!.ensureMounted(zid);
+                  break;
+                }
               }
             }
           }
-          // Recall: one-way trip home, then re-arm Mark.
-          this.teleportActor(caster, vec(st.markPos.x, st.markPos.y), cosmeticColor, undefined, undefined, def.id);
+          // Recall: one-way trip home on the recorded story, then re-arm Mark.
+          const recallTier = typeof st.markTier === 'number' ? st.markTier : caster.tier;
+          this.teleportActor(caster, vec(st.markPos.x, st.markPos.y), cosmeticColor, undefined, recallTier, def.id);
           st.markPos = null;
+          st.markTier = undefined;
         } else {
           const dd = Math.min(dist(caster.pos, aim), d.castRange);
           const at = this.clampPos(vec(
             caster.pos.x + Math.cos(caster.facing) * dd,
             caster.pos.y + Math.sin(caster.facing) * dd), 10, undefined, { tier: effectTier });
           st.markPos = { x: at.x, y: at.y };
+          st.markTier = effectTier;
           this.flashes.push({ pos: vec(at.x, at.y), radius: 28, color: cosmeticColor, life: 0.4, maxLife: 0.4,
             fx: skillSelfVoice(def.id), recoveryCueTier: effectTier });
         }
@@ -45605,7 +46153,7 @@ export class World {
             const ang = caster.facing + Math.PI * 0.75 + i * 0.7;
             this.teleportActor(comp, vec(
               caster.pos.x + Math.cos(ang) * 40,
-              caster.pos.y + Math.sin(ang) * 40), '#a8d8a0', undefined, undefined, def.id);
+              caster.pos.y + Math.sin(ang) * 40), '#a8d8a0', undefined, caster.tier, def.id);
             this.showCompanionCue(comp, 'answer', caster);
           });
           this.companionBonds.whistle(caster, inst, aim);
@@ -49404,6 +49952,16 @@ export class World {
         self.doodads.push(d);
       },
       clampPos: (p, r, tier) => self.clampPos(p, r, undefined, tier !== undefined ? { tier } : undefined),
+      isWalkReachable: (from, to, tier) => {
+        const pf = self.pathField(tier);
+        if (!pf?.reachable) return true;
+        const sFrom = pf.isWalkable(from.x, from.y) ? from : pf.snapToWalkable(from);
+        const sTo = pf.isWalkable(to.x, to.y) ? to : pf.snapToWalkable(to);
+        if (!pf.isWalkable(sFrom.x, sFrom.y) || !pf.isWalkable(sTo.x, sTo.y)) return false;
+        return pf.reachable(sFrom, sTo);
+      },
+      pathStep: (from, to, tier) => self.pathField(tier)?.pathStep?.(from, to) ?? null,
+      noteActorsMutated: () => self.noteSeamlessActorsCompacted(),
       spoilStoryAt: p => self.spoilStoryAt(p),
       markDoodadsChanged: d => self.markDoodadsChanged(d),
       touchers: () => self.touchers(),
@@ -49598,7 +50156,8 @@ export class World {
       },
       emitCurioSurfaceBreak: (doodad, material, striker, strikeAt, withDebris = true) => {
         if (striker && !striker.dead) self.rollSurfaceProcs(striker);
-        if (self.occs.length) self.occDisturbs.push(vec(doodad.pos.x, doodad.pos.y));
+        if (self.hasAnyLiveOccs()) self.occDisturbs.push(vec(doodad.pos.x, doodad.pos.y));
+        if (self.seamlessSurfaceActive) self.seamless!.markRegionDirty(doodad.regionId ?? self.seamless!.regionIdAt(doodad.pos.x, doodad.pos.y));
         const spec = resolveDissolve({
           material,
           motion: 'shatter',
@@ -52454,10 +53013,15 @@ export class World {
     this.strikeSurfaces(null, pos, radius, undefined, undefined, sourceTier);
     // The ownerless lane carries its type in hand — a marching skin under
     // the blast drinks it directly (quench/feed, FrontSpec levers).
-    if (this.creep?.quenchable) this.creep.damageSkin(pos.x, pos.y, radius, { [type]: dmg }, sourceTier);
-    // THE IGNITION DIAL (FrontSpawnRow.ignition): the same blast KINDLES
-    // a lit lane's fuel under it — null-cost everywhere the dial is off.
-    if (this.creep?.ignitable) this.creep.igniteAt(pos.x, pos.y, radius, { [type]: dmg }, this.time, sourceTier);
+    const blastCreeps = this.seamlessSurfaceActive && this.seamless
+      ? this.seamless.mountedCreeps()
+      : (this.creep ? [this.creep] : []);
+    for (const cf of blastCreeps) {
+      if (cf.quenchable) cf.damageSkin(pos.x, pos.y, radius, { [type]: dmg }, sourceTier);
+      // THE IGNITION DIAL (FrontSpawnRow.ignition): the same blast KINDLES
+      // a lit lane's fuel under it — null-cost everywhere the dial is off.
+      if (cf.ignitable) cf.igniteAt(pos.x, pos.y, radius, { [type]: dmg }, this.time, sourceTier);
+    }
   }
 
   // --- DEATH BURST: the telegraphed coalesce → implode / tracking-orb on enemy death ---
@@ -52779,6 +53343,10 @@ export class World {
     fuseStealthed = false, damageElement?: DamageType,
   ): void {
     if (PERF_SLABS.active) PERF_SLABS.hitsResolved++;
+    if (target.seamlessSleep) this.wakeSeamlessActor(target);
+    if (this.seamlessSurfaceActive && target.team === 'enemy' && target.homeRegionId) {
+      this.seamless!.markRegionDirty(target.homeRegionId);
+    }
     if (this.traceEncounter && (caster.eliteAffixes?.length || target.eliteAffixes?.length)) {
       this.traceEncounter('elite impact', caster, inst.def?.id, target.pos, target.id);
     }
@@ -52818,7 +53386,7 @@ export class World {
     // The CALM clock: any blow involving the player's side is "recent combat"
     // for calm-gated dwells (the mercenary outpost's parley).
     if (caster.team === 'player' || target.team === 'player') {
-      if (!target.puzzleNode || puzzleContactHeatsCombat(this.puzzles.find(r => r.id === target.puzzleNode!.id), target)) {
+      if (!target.puzzleNode || puzzleContactHeatsCombat(this.resolvePuzzleRunByNodeId(target.puzzleNode!.id), target)) {
         this.lastCombatAt = this.time;
         if (caster.team !== target.team) {
           const victim = this.seatOf(target);
@@ -61308,105 +61876,7 @@ export class World {
     this.seamless?.update(dt);
     // Classify off-screen seamless actors for hibernation in ONE O(N) pass after
     // streaming updates so idle distant mobs pay ~0 CPU until approached or hit.
-    {
-      const awake = this.seamlessAwakeActors;
-      awake.length = 0;
-      let hasSegmented = false;
-      let hasMagicPack = false;
-      let hasEliteAffix = false;
-      const seamlessOn = this.seamlessSurfaceActive;
-      const sleepR2 = SEAMLESS_CFG.liveAiRadiusPx * SEAMLESS_CFG.liveAiRadiusPx;
-      const hardSleepR2 = 1850 * 1850;
-      const seatCount = this.seats.length;
-      const now = this.time;
-      const partyIds = this.seamlessPartyIds;
-      partyIds.clear();
-      if (seamlessOn) {
-        for (let si = 0; si < seatCount; si++) partyIds.add(this.seats[si].actor.id);
-        for (let i = 0; i < this.actors.length; i++) {
-          const pa = this.actors[i];
-          if (!pa.dead && pa.team === 'player') partyIds.add(pa.id);
-        }
-      }
-      let awakeMagicPacks: Set<number> | null = null;
-      let awakeEliteGroups: Set<number> | null = null;
-      let awakeEliteOwners: Set<number> | null = null;
-      for (let i = 0; i < this.actors.length; i++) {
-        const a = this.actors[i];
-        if (a.dead) { a.seamlessSleep = false; continue; }
-        if (a.worm?.hittable) hasSegmented = true;
-        const es = a.eliteState;
-        const hasInFlightElite = !!(es && (es.marks.length > 0 || es.spindles.length > 0 || es.shrines.length > 0 || es.bombs.length > 0 || es.sealWardLeft > 0));
-        let sleep = false;
-        if (seamlessOn && a.team === 'enemy' && !a.bossBarLive
-          && !(a.defId && MONSTERS[a.defId]?.boss) && a.tag !== 'hunt_beast'
-          && !hasInFlightElite
-          && !a.casting && !a.leap && !a.dash && !(a.aiHitAt > 0 && now - a.aiHitAt < 3)) {
-          let minD2 = Infinity;
-          for (let si = 0; si < seatCount; si++) {
-            const sp = this.seats[si].actor.pos;
-            const dx = a.pos.x - sp.x, dy = a.pos.y - sp.y;
-            const d2 = dx * dx + dy * dy;
-            if (d2 < minD2) minD2 = d2;
-          }
-          if (minD2 > sleepR2) {
-            const chasingParty = a.aiTargetId !== undefined && partyIds.has(a.aiTargetId);
-            if (!chasingParty) {
-              if (!a.aggroed && a.aiTargetId === undefined && !a.roamsCrossRegion && a.statuses.length === 0 && !a.aiFleeGoal && !a.burrow) {
-                sleep = true;
-              } else if (minD2 > hardSleepR2) {
-                // Distant faction-vs-faction brawlers / roamers beyond the 500px drowsy buffer
-                // hibernate cleanly instead of running 60Hz AI/LoS 2,000+ px off-screen!
-                sleep = true;
-              }
-            }
-          }
-        }
-        a.seamlessSleep = sleep;
-        if (!sleep) {
-          awake.push(a);
-          if (a.magicPack) {
-            hasMagicPack = true;
-            if (seamlessOn) (awakeMagicPacks ??= new Set()).add(a.magicPack.id);
-          }
-          if (a.eliteAffixes?.length || a.eliteGroup || a.elitePropOwnerId !== undefined) {
-            hasEliteAffix = true;
-            if (seamlessOn) {
-              if (a.eliteGroup) (awakeEliteGroups ??= new Set()).add(a.eliteGroup.id);
-              if (a.eliteAffixes?.length) (awakeEliteOwners ??= new Set()).add(a.id);
-              if (a.elitePropOwnerId !== undefined) (awakeEliteOwners ??= new Set()).add(a.elitePropOwnerId);
-            }
-          }
-          if (seamlessOn && a.magicPropPackId !== undefined) {
-            hasMagicPack = true;
-            (awakeMagicPacks ??= new Set()).add(a.magicPropPackId);
-          }
-          ensureMovementTether(a);
-        }
-      }
-      // Cohort wake propagation: if any member/prop of a Magic Pack or Elite Retinue is
-      // awake, wake its living cohort mates and props so tethers/links/auras never split.
-      if (seamlessOn && (awakeMagicPacks || awakeEliteGroups || awakeEliteOwners)) {
-        for (let i = 0; i < this.actors.length; i++) {
-          const a = this.actors[i];
-          if (a.dead || !a.seamlessSleep) continue;
-          const wakeMagic = !!(awakeMagicPacks && ((a.magicPack && awakeMagicPacks.has(a.magicPack.id))
-            || (a.magicPropPackId !== undefined && awakeMagicPacks.has(a.magicPropPackId))));
-          const wakeElite = !!((awakeEliteGroups && a.eliteGroup && awakeEliteGroups.has(a.eliteGroup.id))
-            || (awakeEliteOwners && (awakeEliteOwners.has(a.id) || (a.elitePropOwnerId !== undefined && awakeEliteOwners.has(a.elitePropOwnerId)))));
-          if (wakeMagic || wakeElite) {
-            a.seamlessSleep = false;
-            awake.push(a);
-            if (a.magicPack || a.magicPropPackId !== undefined) hasMagicPack = true;
-            if (a.eliteAffixes?.length || a.eliteGroup || a.elitePropOwnerId !== undefined) hasEliteAffix = true;
-            ensureMovementTether(a);
-          }
-        }
-      }
-      this.seamlessHasSegmented = hasSegmented;
-      this.seamlessHasActiveMagicPack = hasMagicPack;
-      this.seamlessHasActiveEliteAffixes = hasEliteAffix;
-    }
+    this.refreshSeamlessAwakeActorsNow();
     // A survived death's fade/wake sequence (character modes). The world keeps
     // simulating beneath the dark — the death itself was already banked.
     if (this.pendingRespawn) this.updateModeRespawn(dt);
@@ -62319,7 +62789,7 @@ export class World {
             // poured disc; the doodad ground keeps precedence where both
             // stand. Absent rows read undefined as before.
             groundKind: a.groundKind ?? a.gridRegion,
-            creepCover: this.creep ? (k, x, y) => this.creep!.coverOf(k, x, y) : undefined,
+            creepCover: (this.seamlessSurfaceActive || this.creep) ? (k, x, y) => this.creepCoverAt(k, x, y) : undefined,
           });
           if (on) a.rootedOffAt = 0;
           else if (a.rootedOffAt === 0) a.rootedOffAt = this.time;
@@ -64638,7 +65108,15 @@ export class World {
 
     // Fractures: RUN OVER the volatile fracture object (no dwell — it's twitchy)
     // to unleash the crawling fissure. No return; you keep playing as it crawls.
-    if (this.fractureRun && this.fractureRun.phase === 'dormant'
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        const fRun = rt.fractureRun as FractureRun | null;
+        if (fRun && fRun.phase === 'dormant'
+          && this.touchers().some(h => h.tier === 0 && dist(h.pos, fRun.origin) <= h.radius + 26)) {
+          this.withSeamlessRegionContext(rt, () => this.triggerFracture());
+        }
+      }
+    } else if (this.fractureRun && this.fractureRun.phase === 'dormant'
       && this.touchers().some(h => h.tier === 0
         && dist(h.pos, this.fractureRun!.origin) <= h.radius + 26)) {
       this.triggerFracture();
@@ -64687,8 +65165,12 @@ export class World {
         // Locked physical seam mouth hint: explain why a barricaded surface pass is sealed!
         for (const seam of this.seamless!.atlas.seamsFor(this.zone.id)) {
           if (!seam.locked) continue;
-          const mouth = seam.aId === this.zone.id ? seam.mouthA : seam.mouthB;
-          if (dist(this.player.pos, mouth) > 74) continue;
+          const ownMouth = seam.aId === this.zone.id ? seam.mouthA : seam.mouthB;
+          const otherMouth = seam.aId === this.zone.id ? seam.mouthB : seam.mouthA;
+          const mouth = dist(this.player.pos, ownMouth) <= 74
+            ? ownMouth
+            : (!seam.flush && dist(this.player.pos, otherMouth) <= 74 ? otherMouth : null);
+          if (!mouth) continue;
           this.lockHint = 1.5;
           const otherId = seam.aId === this.zone.id ? seam.bId : seam.aId;
           const ed = this.zone.exits.find(x => x.to === otherId && !x.crossDim);
@@ -64970,12 +65452,13 @@ export class World {
     }
     put(this.getMireille()?.pos, this.mireilleDwell / MIREILLE_DWELL, 'npc:innkeep');
     put(this.getQuestGiver()?.pos, this.questGiverDwell / QUESTGIVER_DWELL, 'npc:questgiver');
-    const necro = this.amalgamSite ? this.actorById(this.amalgamSite.necroId) : null;
+    const activeAmalgam = this.resolveActiveAmalgamSite(this.player.pos);
+    const necro = activeAmalgam ? this.actorById(activeAmalgam.necroId) : null;
     if (necro && !necro.dead && dist(necro.pos, this.player.pos) <= AMALGAM_RADIUS
       && this.dwellReachable(this.player.pos, necro.pos, npcDwellReach('bonewright'), this.storyPair(this.player, necro))) {
       put(necro.pos, this.amalgamNecroDwell / AMALGAM_DWELL, 'npc:bonewright');
     }
-    const post = this.mercOutpost;
+    const post = this.resolveActiveMercOutpost(this.player.pos)?.post ?? null;
     if (post && !post.captain.dead && this.mercParley().near) put(post.captain.pos, this.mercDwell / MERC_CFG.outpost.dwellSec, 'npc:captain');
     // THE REVIVE RINGS + the reclaim: downed bodies and a prior run's corpse
     // are dwell targets like any station's — the base ring where the reach
@@ -65023,32 +65506,49 @@ export class World {
     // The survey stones' charge rings — one per unfinished stone with any
     // banked charge (the 'beacon' transit row styles them; full stones are
     // lit monuments and need no gauge).
-    const bo = this.zone.objective;
-    if (bo.kind === 'beacon' && !this.objectiveDone && this.spires.length) {
-      const need = bo.chargeSec ?? transitDwell('beacon', BEACON_CFG.chargeSec);
-      for (const s of this.spires) {
-        if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'beacon' });
+    const holdRegionViews = this.seamlessSurfaceActive && this.seamless
+      ? [...this.seamless.mounted.values()].map(rt => ({
+        bo: rt.def.objective,
+        done: rt.objectiveDone || this.completedObjectives.has(rt.zoneId),
+        spires: rt.spires,
+        rifts: rt.rifts,
+        pyres: rt.pyres,
+        digs: rt.digs,
+      }))
+      : [{
+        bo: this.zone.objective,
+        done: this.objectiveDone,
+        spires: this.spires,
+        rifts: this.rifts,
+        pyres: this.pyres,
+        digs: this.digs,
+      }];
+    for (const rv of holdRegionViews) {
+      const bo = rv.bo;
+      if (rv.done) continue;
+      if (bo.kind === 'beacon' && rv.spires.length) {
+        const need = bo.chargeSec ?? transitDwell('beacon', BEACON_CFG.chargeSec);
+        for (const s of rv.spires) {
+          if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'beacon' });
+        }
       }
-    }
-    // The contest-law kin's progress rings — same law, their own transit
-    // styles (each family's row tints its ring; full fixtures are finished
-    // faces and need no gauge).
-    if (bo.kind === 'rifts' && !this.objectiveDone && this.rifts.length) {
-      const need = bo.sealSec ?? transitDwell('rift', RIFT_CFG.sealSec);
-      for (const s of this.rifts) {
-        if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'rift' });
+      if (bo.kind === 'rifts' && rv.rifts.length) {
+        const need = bo.sealSec ?? transitDwell('rift', RIFT_CFG.sealSec);
+        for (const s of rv.rifts) {
+          if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'rift' });
+        }
       }
-    }
-    if (bo.kind === 'pyres' && !this.objectiveDone && this.pyres.length) {
-      const need = bo.kindleSec ?? transitDwell('pyre', PYRE_CFG.kindleSec);
-      for (const s of this.pyres) {
-        if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'pyre' });
+      if (bo.kind === 'pyres' && rv.pyres.length) {
+        const need = bo.kindleSec ?? transitDwell('pyre', PYRE_CFG.kindleSec);
+        for (const s of rv.pyres) {
+          if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'pyre' });
+        }
       }
-    }
-    if (bo.kind === 'unearth' && !this.objectiveDone && this.digs.length) {
-      const need = bo.digSec ?? transitDwell('digsite', DIG_CFG.digSec);
-      for (const s of this.digs) {
-        if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'digsite' });
+      if (bo.kind === 'unearth' && rv.digs.length) {
+        const need = bo.digSec ?? transitDwell('digsite', DIG_CFG.digSec);
+        for (const s of rv.digs) {
+          if (s.charge < need) add({ pos: s.pos, frac: clamp(s.charge / Math.max(0.01, need), 0, 1), kind: 'digsite' });
+        }
       }
     }
     // The procession's rally ring while the dwell builds at the dormant cart.
@@ -65141,16 +65641,141 @@ export class World {
       && this.actors.some(a => !a.dead && a.tag === 'ley_siphon' && this.inActiveRegion(a));
   }
 
+  private readonly seamlessWakeAnchorsScratch: Actor[] = [];
+
+  refreshSeamlessAwakeActorsNow(): void {
+    const awake = this.seamlessAwakeActors;
+    awake.length = 0;
+    let hasSegmented = false;
+    let hasMagicPack = false;
+    let hasEliteAffix = false;
+    const seamlessOn = this.seamlessSurfaceActive;
+    const wakeR = SEAMLESS_CFG.liveAiRadiusPx;
+    const sleepR2 = wakeR * wakeR;
+    const hardSleepR2 = 1850 * 1850;
+    const seatCount = this.seats.length;
+    const now = this.time;
+    const partyIds = this.seamlessPartyIds;
+    const anchors = this.seamlessWakeAnchorsScratch;
+    partyIds.clear();
+    anchors.length = 0;
+    if (seamlessOn) {
+      for (let si = 0; si < seatCount; si++) {
+        const sa = this.seats[si].actor;
+        partyIds.add(sa.id);
+        anchors.push(sa);
+      }
+      for (let i = 0; i < this.actors.length; i++) {
+        const pa = this.actors[i];
+        if (!pa.dead && pa.team === 'player') {
+          partyIds.add(pa.id);
+          // Forward minions, totems/sentries, companions, and mercenaries wake nearby foes too!
+          if (!pa.passive && (!!pa.owner || pa.companion || pa.kind === 'mercenary') && !anchors.includes(pa)) {
+            anchors.push(pa);
+          }
+        }
+      }
+    }
+    const anchorCount = anchors.length;
+    let awakeMagicPacks: Set<number> | null = null;
+    let awakeEliteGroups: Set<number> | null = null;
+    let awakeEliteOwners: Set<number> | null = null;
+    for (let i = 0; i < this.actors.length; i++) {
+      const a = this.actors[i];
+      if (a.dead) { a.seamlessSleep = false; continue; }
+      if (a.worm?.hittable) hasSegmented = true;
+      const es = a.eliteState;
+      const hasInFlightElite = !!(es && (es.marks.length > 0 || es.spindles.length > 0 || es.shrines.length > 0 || es.bombs.length > 0 || es.sealWardLeft > 0));
+      let sleep = false;
+      if (seamlessOn && a.team === 'enemy' && !a.bossBarLive
+        && !(a.defId && MONSTERS[a.defId]?.boss) && a.tag !== 'hunt_beast'
+        && !hasInFlightElite
+        && a.statuses.length === 0 && a.lifespan <= 0
+        && !a.casting && !a.leap && !a.dash && !(a.aiHitAt > 0 && now - a.aiHitAt < 3)) {
+        let minD2 = Infinity;
+        for (let ai = 0; ai < anchorCount; ai++) {
+          const sp = anchors[ai].pos;
+          const dx = a.pos.x - sp.x, dy = a.pos.y - sp.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < minD2) minD2 = d2;
+        }
+        if (minD2 > sleepR2) {
+          const chasingParty = a.aiTargetId !== undefined && partyIds.has(a.aiTargetId);
+          if (!chasingParty) {
+            if (!a.aggroed && a.aiTargetId === undefined && !a.roamsCrossRegion && !a.aiFleeGoal && !a.burrow) {
+              sleep = true;
+            } else if (minD2 > hardSleepR2) {
+              sleep = true;
+            }
+          }
+        }
+      }
+      a.seamlessSleep = sleep;
+      if (!sleep) {
+        awake.push(a);
+        if (a.magicPack) {
+          hasMagicPack = true;
+          if (seamlessOn) (awakeMagicPacks ??= new Set()).add(a.magicPack.id);
+        }
+        if (a.eliteAffixes?.length || a.eliteGroup || a.elitePropOwnerId !== undefined) {
+          hasEliteAffix = true;
+          if (seamlessOn) {
+            if (a.eliteGroup) (awakeEliteGroups ??= new Set()).add(a.eliteGroup.id);
+            if (a.eliteAffixes?.length) (awakeEliteOwners ??= new Set()).add(a.id);
+            if (a.elitePropOwnerId !== undefined) (awakeEliteOwners ??= new Set()).add(a.elitePropOwnerId);
+          }
+        }
+        if (seamlessOn && a.magicPropPackId !== undefined) {
+          hasMagicPack = true;
+          (awakeMagicPacks ??= new Set()).add(a.magicPropPackId);
+        }
+        ensureMovementTether(a);
+      }
+    }
+    if (seamlessOn && (awakeMagicPacks || awakeEliteGroups || awakeEliteOwners)) {
+      for (let i = 0; i < this.actors.length; i++) {
+        const a = this.actors[i];
+        if (a.dead || !a.seamlessSleep) continue;
+        const wakeMagic = !!(awakeMagicPacks && ((a.magicPack && awakeMagicPacks.has(a.magicPack.id))
+          || (a.magicPropPackId !== undefined && awakeMagicPacks.has(a.magicPropPackId))));
+        const wakeElite = !!((awakeEliteGroups && a.eliteGroup && awakeEliteGroups.has(a.eliteGroup.id))
+          || (awakeEliteOwners && (awakeEliteOwners.has(a.id) || (a.elitePropOwnerId !== undefined && awakeEliteOwners.has(a.elitePropOwnerId)))));
+        if (wakeMagic || wakeElite) {
+          a.seamlessSleep = false;
+          awake.push(a);
+          if (a.magicPack || a.magicPropPackId !== undefined) hasMagicPack = true;
+          if (a.eliteAffixes?.length || a.eliteGroup || a.elitePropOwnerId !== undefined) hasEliteAffix = true;
+          ensureMovementTether(a);
+        }
+      }
+    }
+    anchors.length = 0;
+    this.seamlessHasSegmented = hasSegmented;
+    this.seamlessHasActiveMagicPack = hasMagicPack;
+    this.seamlessHasActiveEliteAffixes = hasEliteAffix;
+  }
+
   /** The live LEYLINE SIEGE ('leyline'), for the attention fabric + the
    *  renderer's tether: both ends of the drawn beam and the thief's name. */
   leylineView(): { waypoint: Vec2 | null; siphon: Vec2 | null; name: string; besieged: boolean } | null {
-    if (this.zone.objective.kind !== 'leyline') return null;
-    const s = this.actors.find(a => !a.dead && a.tag === 'ley_siphon' && this.inActiveRegion(a));
+    return this.leylineViewFor(this.zone.id);
+  }
+
+  leylineViewFor(zoneId: string): { waypoint: Vec2 | null; siphon: Vec2 | null; name: string; besieged: boolean } | null {
+    const def = zoneId === this.zone.id ? this.zone : this.zoneMap[zoneId];
+    if (!def || def.objective.kind !== 'leyline') return null;
+    const done = zoneId === this.zone.id
+      ? this.objectiveDone
+      : (this.completedObjectives.has(zoneId) || !!this.seamless?.runtimeOf(zoneId)?.objectiveDone);
+    const wp = zoneId === this.zone.id
+      ? this.waypointPos
+      : (this.seamless?.runtimeOf(zoneId)?.waypointPos ?? null);
+    const s = this.actors.find(a => !a.dead && a.tag === 'ley_siphon' && this.inRegion(a, zoneId));
     return {
-      waypoint: this.waypointPos ? vec(this.waypointPos.x, this.waypointPos.y) : null,
+      waypoint: wp ? vec(wp.x, wp.y) : null,
       siphon: s ? vec(s.pos.x, s.pos.y) : null,
       name: s?.name ?? '',
-      besieged: !this.objectiveDone && !!s,
+      besieged: !done && !!s,
     };
   }
 
@@ -65545,6 +66170,7 @@ export class World {
       d.door.open = true;
     }
     this.markDoodadsChanged(d); // doodadNavigation and sight caches follow free-standing doors too
+    if (this.seamlessSurfaceActive && d.regionId) this.seamless?.markRegionDirty(d.regionId);
     if (isCellWalkField(this.walk) && d.door.cells) {
       const c = d.door.cells;
       this.walk.fillRegion(c.x, c.y, c.x + c.w - 0.01, c.y + c.h - 0.01, 'ground');
@@ -65659,7 +66285,8 @@ export class World {
       this.text(this.player.pos, 'cannot waypoint while hunted', '#d05050', 13);
       return false;
     }
-    if (this.seamlessSurfaceActive && dest && isSeamlessSurfaceZone(dest)) {
+    const wasSeamless = this.seamlessSurfaceActive;
+    if (wasSeamless && dest && isSeamlessSurfaceZone(dest)) {
       this.seamless!.travelOnSurfaceTo(zoneId);
     } else {
       this.loadZone(zoneId);
@@ -65668,6 +66295,8 @@ export class World {
       const wp = this.waypointPos;
       if (!this.seamlessSurfaceActive) {
         this.landPartyAt(vec(wp.x, wp.y + 50), { spread: 80, band: [-10, 60] });
+      } else if (!wasSeamless) {
+        this.landPartyAtSeamless(vec(wp.x, wp.y + 50), 0);
       }
       // Spawns were scattered around the ENTRY, but the player lands at the
       // WAYPOINT — which may sit in the thick of them. Clear a safe bubble:
@@ -65676,6 +66305,7 @@ export class World {
       // positions (waypointing into a remembered zone shows it as you left it).
       for (const a of this.actors) {
         if (a.team === 'enemy' && !a.dead && a.owner !== this.player && !a.fromZoneGen
+          && (!this.seamlessSurfaceActive || this.inActiveRegion(a))
           && dist(a.pos, this.player.pos) < WAYPOINT_CLEAR) {
           a.pos = this.clampPos(this.farPoint(WAYPOINT_CLEAR), a.radius);
         }
@@ -67264,11 +67894,25 @@ export class World {
       if (a.dead || !a.defId || (a.creepPlanted && a.creepPumpAt === undefined)) continue;
       const cs = MONSTERS[a.defId]?.creepSource;
       if (!cs) continue;
+      let ownerRt: MountedRegionRuntime | undefined;
+      if (this.seamlessSurfaceActive && this.seamless) {
+        const rid = a.homeRegionId ?? this.seamless.regionIdAt(a.pos.x, a.pos.y);
+        ownerRt = rid ? this.seamless.mounted.get(rid) : undefined;
+        if (!ownerRt) continue; // wait until the heart's home region is mounted before latching `creepPlanted`!
+      }
+      const ensureHeartField = (): CreepField | null => {
+        if (ownerRt && ownerRt.zoneId !== this.zone.id) {
+          let f: CreepField | null = null;
+          this.withSeamlessRegionContext(ownerRt, () => { f = this.creepEnsure(); });
+          return f;
+        }
+        return this.creepEnsure();
+      };
       if (!a.creepPlanted) {
         a.creepPlanted = true;
         const def = CREEPS[cs.kind];
         if (!def) { console.warn(`[creep] '${a.defId}' names unknown creep kind '${cs.kind}'`); continue; }
-        const field = this.creepEnsure();
+        const field = ensureHeartField();
         if (!field) continue;
         const reach = cs.reach ? rand(cs.reach[0], cs.reach[1]) : undefined;
         field.addSource(def, a.pos.x, a.pos.y,
@@ -67286,7 +67930,7 @@ export class World {
         a.creepPumpAt = undefined;
         continue;
       }
-      const field = this.creepEnsure();
+      const field = ensureHeartField();
       if (!field) { a.creepPumpAt = undefined; continue; }
       const reach = cad.reach ? rand(cad.reach[0], cad.reach[1]) : undefined;
       // A cap-refused addFront (null) is transient: keep the clock beating.
@@ -67558,7 +68202,11 @@ export class World {
    *  each endpoint's story — passed tiers win, floors answer otherwise).
    *  undefined in untiered zones: castRay's legacy flat read, zero cost. */
   private rayElev(from: Vec2, to: Vec2, fromTier?: number, toTier?: number): RayElev | undefined {
-    if (!this.tiersAt(from) && !this.tiersAt(to)) return undefined;
+    if (this.seamlessSurfaceActive) {
+      if (!this.hasAnyMountedTiers()) return undefined;
+    } else if (!this.tiersAt(from) && !this.tiersAt(to)) {
+      return undefined;
+    }
     const eye = LOS_CFG.elev.eye;
     return {
       from: (fromTier ?? this.floorElevAt(from)) + eye,
@@ -67569,7 +68217,11 @@ export class World {
   /** The FLAT height a SHOT ray flies at (the flight law: a story-s flight
    *  crosses any floor at or below s — the projectile sweep's own rule). */
   private shotElev(from: Vec2, story?: number): RayElev | undefined {
-    if (!this.tiersAt(from)) return undefined;
+    if (this.seamlessSurfaceActive) {
+      if (!this.hasAnyMountedTiers()) return undefined;
+    } else if (!this.tiersAt(from)) {
+      return undefined;
+    }
     const h = (story ?? this.floorElevAt(from)) + LOS_CFG.elev.eye;
     return { from: h, to: h };
   }
@@ -68606,9 +69258,10 @@ export class World {
       this.stormCaster = c;
     }
     const caster = this.stormCaster;
-    caster.level = Math.max(1, this.zone.level);
+    const ventLvl = Math.max(1, this.regionDefAt(v.pos).level);
+    caster.level = ventLvl;
     caster.pos = vec(v.pos.x, v.pos.y);
-    const inst = makeSkillInstance(skill, 1 + Math.floor(this.zone.level / 3));
+    const inst = makeSkillInstance(skill, 1 + Math.floor(ventLvl / 3));
     const apex = vec(v.pos.x, v.pos.y - (GEYSER_CFG.classes[v.cls].columnR * 2.4 + 36));
     for (const c of rainFanOf(v, ventIdx, k, this.windAt(v.pos), countMul)) {
       const at = this.clampPos(vec(c.x, c.y), 10);
@@ -68652,7 +69305,18 @@ export class World {
     const R = GEYSER_CFG.runoff;
     const def = CREEPS[R.kind];
     if (!def?.front) return;
-    const field = this.creepEnsure();
+    let field: CreepField | null = null;
+    if (this.seamlessSurfaceActive && this.seamless) {
+      const rid = this.seamless.regionIdAt(v.pos.x, v.pos.y);
+      const rt = rid ? this.seamless.mounted.get(rid) : undefined;
+      if (rt) {
+        this.withSeamlessRegionContext(rt, () => { field = this.creepEnsure(); });
+      } else {
+        field = this.creepEnsure();
+      }
+    } else {
+      field = this.creepEnsure();
+    }
     if (!field) return;
     const off = GEYSER_CFG.mouthR[v.cls] * R.offset;
     const spill = ventSpill(v);
@@ -68694,14 +69358,13 @@ export class World {
    *  dweller with no vent in reach stands as an ordinary body (loud, once).
    *  Memory rides a WeakMap keyed by the actor — nothing persists, nothing
    *  leaks across zones; drawn == tested both ways by construction. */
-  private readonly ventDwellers = new WeakMap<Actor, { vent: number; phase: DwellerPhase | null; columnSeenAt: number }>();
+  private readonly ventDwellers = new WeakMap<Actor, { field: GeyserField | null; vent: number; phase: DwellerPhase | null; columnSeenAt: number }>();
   private ventDwellAcc = 0;
   private updateVentDwellers(dt: number): void {
     // SOVEREIGNTY: self — dwellers seat at their own vents (the derived census, probe_tiers RIG T).
     this.ventDwellAcc += dt;
     if (this.ventDwellAcc < VENT_DWELLER_CFG.sweepEvery) return;
     this.ventDwellAcc = 0;
-    const f = this.geysers;
     const SUB = VENT_DWELLER_CFG.submergedStatus, SINK = VENT_DWELLER_CFG.sinkingStatus;
     for (const a of this.actors) {
       if (a.dead) continue;
@@ -68709,6 +69372,9 @@ export class World {
       if (!spec) continue;
       let st = this.ventDwellers.get(a);
       if (!st) {
+        const f = this.seamlessSurfaceActive && this.seamless
+          ? (this.seamless.mounted.get(a.homeRegionId ?? this.seamless.regionIdAt(a.pos.x, a.pos.y) ?? '')?.geysers ?? this.geysers)
+          : this.geysers;
         // THE HOME VENT: the nearest vent in reach of the seat it was placed on.
         const reach = spec.reach ?? VENT_DWELLER_CFG.homeReach;
         let best = -1, bd = Infinity;
@@ -68718,10 +69384,10 @@ export class World {
             if (d <= reach && d < bd) { bd = d; best = i; }
           }
         }
-        st = { vent: best, phase: null, columnSeenAt: -Infinity };
+        st = { field: f, vent: best, phase: null, columnSeenAt: -Infinity };
         this.ventDwellers.set(a, st);
         if (best < 0) {
-          console.warn(`[ventDweller] '${a.defId}' in '${this.zone.id}' finds no vent within ${reach} of its seat — it stands as an ordinary body`);
+          console.warn(`[ventDweller] '${a.defId}' in '${a.homeRegionId ?? this.zone.id}' finds no vent within ${reach} of its seat — it stands as an ordinary body`);
           continue;
         }
         // ROOTED IN THE VENT: never walks off it, never shoved off it (its
@@ -68729,15 +69395,12 @@ export class World {
         a.anchored = true;
         const home = f!.vents[best];
         const read0 = ventReadAt(f!, home, this.time, this.geyserMode);
-        // THE SEEN COLUMN's first witness: the base clock's burst is a real
-        // burst by construction (a resume mid-window rises at once); a tide
-        // read (the surge hour's hand-offs can reset a count without a
-        // column) is trusted only once a beat is SEEN.
         st.columnSeenAt = read0.surge ? -Infinity : this.time - read0.sinceBurst;
-        for (const g of lintVentDweller(spec, read0.period, `${a.defId} @ ${this.zone.id}`, GEYSER_CFG.classes[home.cls].eruptSec)) {
+        for (const g of lintVentDweller(spec, read0.period, `${a.defId} @ ${a.homeRegionId ?? this.zone.id}`, GEYSER_CFG.classes[home.cls].eruptSec)) {
           console.warn(`[ventDweller] ${g}`);
         }
       }
+      const f = st.field;
       if (st.vent < 0 || !f) continue;
       const v = f.vents[st.vent];
       if (!v) continue;
@@ -68809,18 +69472,24 @@ export class World {
     const step = this.scaldHeatAcc;
     this.scaldHeatAcc = 0;
     // (1)+(2): the live vents — erupting columns and broiling mouths.
-    let hot: { x: number; y: number; r: number; perSec: number }[] | null = null;
-    const f = this.geysers;
-    if (f) {
-      for (const v of f.vents) {
-        const read = ventReadAt(f, v, this.time, this.geyserMode);
+    const hot: { x: number; y: number; r: number; perSec: number }[] = [];
+    const collectHotVents = (gf: GeyserField): void => {
+      for (const v of gf.vents) {
+        const read = ventReadAt(gf, v, this.time, this.geyserMode);
         if (read.phase === 'quiet') continue;
         if (read.phase === 'erupt') {
-          (hot ??= []).push({ x: v.pos.x, y: v.pos.y, r: GEYSER_CFG.classes[v.cls].columnR, perSec: SCALD_CFG.column[v.cls] });
+          hot.push({ x: v.pos.x, y: v.pos.y, r: GEYSER_CFG.classes[v.cls].columnR, perSec: SCALD_CFG.column[v.cls] });
         } else {
-          (hot ??= []).push({ x: v.pos.x, y: v.pos.y, r: GEYSER_CFG.mouthR[v.cls], perSec: SCALD_CFG.mouth.broilPerSec });
+          hot.push({ x: v.pos.x, y: v.pos.y, r: GEYSER_CFG.mouthR[v.cls], perSec: SCALD_CFG.mouth.broilPerSec });
         }
       }
+    };
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        if (rt.geysers) collectHotVents(rt.geysers);
+      }
+    } else if (this.geysers) {
+      collectHotVents(this.geysers);
     }
     // (3): the sulphur pools standing in this zone (the doodad list IS the
     // ground's truth — a planted pool counts the moment it stands).
@@ -68830,18 +69499,20 @@ export class World {
     // a great vent pours downstream): a body standing live cover warms on
     // the same seam (the downstream lane the brood clutches hatch on).
     const runoffKind = GEYSER_CFG.runoff.kind;
-    const runoff = this.creep && this.creep.sources.some(s => s.def.id === runoffKind && s.cur >= CREEP_CFG.minReach)
-      ? this.creep : null;
+    const runoffFields = (this.seamlessSurfaceActive && this.seamless
+      ? this.seamless.mountedCreeps()
+      : (this.creep ? [this.creep] : [])
+    ).filter(cf => cf.sources.some(s => s.def.id === runoffKind && s.cur >= CREEP_CFG.minReach));
     const runoffFloor = CREEPS[runoffKind]?.hitFloor ?? CREEP_CFG.hitFloor;
     for (const a of this.actors) {
       if (a.dead || a.downed) continue;
       if (a.tier !== 0) continue; // the basin's heat is the ground's (the sovereignty gate; a per-source story can follow)
-      if (!a.flying && (hot || pools || runoff)) {
+      if (!a.flying && (hot.length > 0 || pools || runoffFields.length > 0)) {
         let rate = 0;
-        if (runoff && runoff.coverOf(runoffKind, a.pos.x, a.pos.y, a.radius * 0.5) >= runoffFloor) {
+        if (runoffFields.some(rf => rf.coverOf(runoffKind, a.pos.x, a.pos.y, a.radius * 0.5) >= runoffFloor)) {
           rate += SCALD_CFG.runoff.perSec;
         }
-        if (hot) {
+        if (hot.length > 0) {
           for (const h of hot) {
             const reach = h.r + a.radius;
             if (Math.abs(a.pos.x - h.x) > reach || Math.abs(a.pos.y - h.y) > reach) continue;
@@ -68891,7 +69562,10 @@ export class World {
   private charRegrowAcc = 0;
   private charBorn: number | undefined;
   private updateCharRegrowth(dt: number): void {
-    if (!this.zone.theme.regrowth) return; // opt-in per theme (ZoneTheme.regrowth): elsewhere ash stays ash
+    const anyRegrowth = this.seamlessSurfaceActive && this.seamless
+      ? [...this.seamless.mounted.values()].some(rt => !!rt.def.theme.regrowth)
+      : !!this.zone.theme.regrowth;
+    if (!anyRegrowth) return; // opt-in per theme (ZoneTheme.regrowth): elsewhere ash stays ash
     this.charRegrowAcc += dt;
     if (this.charRegrowAcc < REGROWTH_CFG.sweepEvery) return;
     this.charRegrowAcc = 0;
@@ -68900,9 +69574,13 @@ export class World {
     for (const d of this.doodads) {
       if (budget <= 0) break;
       if (d.gone || d.evap) continue;
+      if (!(d.regionTheme ?? this.zone.theme).regrowth) continue;
       const stage = d.kind === R.ash ? 0 : d.kind === R.flush ? 1 : -1;
       if (stage < 0) continue;
-      const age = this.time - (d.laidAt ?? this.charBorn ?? this.time);
+      const dCharBorn = (this.seamlessSurfaceActive && d.regionId
+        ? this.seamless?.mounted.get(d.regionId)?.charBorn
+        : undefined) ?? this.charBorn;
+      const age = this.time - (d.laidAt ?? dCharBorn ?? this.time);
       if (stage === 0 && age >= R.flushAfter) {
         d.kind = R.flush as DoodadKind;
         this.markDoodadsChanged(d);
@@ -68925,6 +69603,7 @@ export class World {
             pos: vec(x, y), radius: rand(R.flora.radius[0], R.flora.radius[1]),
             kind: R.flora.kind as DoodadKind, rot: rand(0, Math.PI * 2),
             evap: { t: rand(R.flora.dwell[0], R.flora.dwell[1]), rate: R.flora.evapRate },
+            ...(d.regionId ? { regionId: d.regionId, regionTheme: d.regionTheme } : {}),
           };
           normalizeDoodadBound(f);
           this.doodads.push(f);
@@ -69824,9 +70503,14 @@ export class World {
       color, life: 0.32, maxLife: 0.32,
     });
     if (row.spawn && this.frontSpawned < CREEP_CFG.front.spawnMax && chance(row.spawn.chance)) {
-      const m = this.createMonster(row.spawn.monster, Math.max(1, this.zone.level), 'enemy');
+      const ownerDef = this.regionDefAt(at, d.regionId);
+      const m = this.createMonster(row.spawn.monster, Math.max(1, ownerDef.level), 'enemy');
+      if (this.seamlessSurfaceActive && !this.stagingSeamlessMount) {
+        m.homeRegionId = ownerDef.id;
+      }
       m.pos = this.clampPos(vec(at.x + rand(-20, 20), at.y + rand(-20, 20)), m.radius);
       this.actors.push(m);
+      this.wakeSeamlessActor(m);
       this.frontSpawned++;
     }
   }
@@ -69837,13 +70521,24 @@ export class World {
    *  site; null-cost while no live front carries a lever, and the roll is
    *  the ordinary one (the same dice a victim would see). */
   private frontSplash(caster: Actor | null, inst: SkillInstance | null | undefined, at: Vec2, reach: number, tier = caster?.tier ?? 0): void {
-    if (!caster || !inst || !this.creep || (!this.creep.quenchable && !this.creep.ignitable)) return;
+    if (!caster || !inst) return;
+    if (this.seamlessSurfaceActive && this.seamless) {
+      let rolled: Partial<Record<DamageType, number>> | null = null;
+      for (const rt of this.seamless.mounted.values()) {
+        const cf = rt.creep;
+        if (!cf || (!cf.quenchable && !cf.ignitable)) continue;
+        const s = rt.seat;
+        if (at.x + reach < s.originPx.x || at.x - reach > s.originPx.x + s.w
+          || at.y + reach < s.originPx.y || at.y - reach > s.originPx.y + s.h) continue;
+        rolled ??= rollSkillDamage(caster, inst).amounts;
+        if (cf.quenchable) cf.damageSkin(at.x, at.y, reach, rolled, tier);
+        if (cf.ignitable) cf.igniteAt(at.x, at.y, reach, rolled, this.time, tier);
+      }
+      return;
+    }
+    if (!this.creep || (!this.creep.quenchable && !this.creep.ignitable)) return;
     const amounts = rollSkillDamage(caster, inst).amounts;
     if (this.creep.quenchable) this.creep.damageSkin(at.x, at.y, reach, amounts, tier);
-    // THE IGNITION DIAL (FrontSpawnRow.ignition): sustained fire into a lit
-    // lane's FUEL births a section — authored per lane (the Char), null-
-    // cost everywhere the dial is off (the global default: player casts
-    // never ignite fronts).
     if (this.creep.ignitable) this.creep.igniteAt(at.x, at.y, reach, amounts, this.time, tier);
   }
 
@@ -70042,6 +70737,21 @@ export class World {
     // conversion pin), whichever holds more snow.
     const floor = Math.max(heat <= 0.05 ? SNOW_CFG.frozenBaseline : 0, this.snowFloor);
     this.snowCover = clamp(this.snowCover, floor, 1);
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        if (rt.zoneId === this.zone.id) {
+          rt.snowCover = this.snowCover;
+          continue;
+        }
+        const rHeat = rt.def.theme.heat ?? 0.5;
+        const rf = this.skyFront(rt.def);
+        if (rf?.kind === 'snow') rt.snowCover += dt * rf.intensity / SNOW_CFG.accumulateSec;
+        if (rHeat > 0.02) rt.snowCover -= dt * rHeat / SNOW_CFG.meltSecAtHeat1;
+        const dwFloor = this.sim.deepwinterField?.frostOn(rt.zoneId) ? this.sim.deepwinterField.surge().snow.floor : 0;
+        const rFloor = Math.max(rHeat <= 0.05 ? SNOW_CFG.frozenBaseline : 0, dwFloor);
+        rt.snowCover = clamp(rt.snowCover, rFloor, 1);
+      }
+    }
   }
 
   /** THE WEATHER DRESS reconcile (engine/weatherDress.ts): while the sky over
@@ -70511,6 +71221,7 @@ export class World {
     try {
       c.opened = true;
       c.openedAt = this.time; // M-SPILL: the lid swings (the renderer's own clock read)
+      if (this.seamlessSurfaceActive) this.seamless!.markRegionDirty(this.seamless!.ownerOfObject(c, c.pos));
       const { potency } = this.contentLootProfile(undefined, c.pos);
       if (!this.spoilsSealed()) {
         for (const result of resolveLootTable(selectContainerLoot('chest', this.zone), {
@@ -70565,6 +71276,7 @@ export class World {
           if (c.mimic) {
             // It was never a chest.
             const ownerId = this.seamless?.ownerOfObject(c, c.pos);
+            if (this.seamlessSurfaceActive) this.seamless!.markRegionDirty(ownerId);
             const mimicLvl = Math.max(1, (ownerId ? this.zoneMap[ownerId]?.level : undefined) ?? this.zone.level);
             const m = this.createMonster(FIXTURE_IDS.mimic, mimicLvl, 'enemy');
             m.fromZoneGen = true; // a revealed chest cannot respawn on a return trip
@@ -70594,6 +71306,7 @@ export class World {
       const p = hands.find(h => sameStory(h, s) && this.footprintEdgeDist(h, s.pos) <= 24);
       if (!p) continue;
       s.used = true;
+      if (this.seamlessSurfaceActive) this.seamless!.markRegionDirty(this.seamless!.ownerOfObject(s, s.pos));
       p.addBuff({ type: 'buff', id: 'shrine_' + s.def.id, label: s.def.name, duration: s.def.duration, mods: s.def.mods, buffLook:s.def.buffLook });
       this.flashes.push({ fx: worldMoment('shrineBlessing'), recoveryCueTier: s.tier ?? 0, pos: vec(s.pos.x, s.pos.y), radius: 60, color: s.def.color, life: 0.45, maxLife: 0.45 });
     }
@@ -72580,7 +73293,7 @@ export class World {
     this.orbs.push({
       pos: opts?.clamp === false ? p
         : this.clampPos(p, 8, undefined, story !== undefined && story >= 1 ? { tier: story } : undefined),
-      kind, amount: opts?.amount ?? orbAmount(def, this.zone.level),
+      kind, amount: opts?.amount ?? orbAmount(def, this.regionDefAt(at).level),
       bob: rand(0, Math.PI * 2), life: opts?.life ?? def.life ?? 12,
       homeTo: opts?.homeTo,
       flowFromTier: opts?.flowFromTier,
@@ -75939,20 +76652,55 @@ export class World {
 
   // ------------------------------------------------------------ the harvest --
 
+  private allLiveHarvestNodes(): HarvestNode[] {
+    if (this.seamlessSurfaceActive && this.seamless) {
+      const out: HarvestNode[] = [];
+      for (const rt of this.seamless.mounted.values()) {
+        for (const n of rt.harvestNodes) out.push(n);
+      }
+      return out;
+    }
+    return this.harvestNodes;
+  }
+
+  settleSeamlessHarvestForRegion(zoneId?: string): void {
+    for (let i = this.harvestSessions.length - 1; i >= 0; i--) {
+      const s = this.harvestSessions[i];
+      const owner = s.node.doodad.regionId ?? this.seamless?.ownerOfObject(s.node, s.node.pos);
+      if (!zoneId || owner === zoneId) {
+        this.harvestSettle(s, 'interrupted');
+      }
+    }
+    if (!zoneId) {
+      this.harvestDwell.clear();
+      this.harvestOffer.clear();
+    } else {
+      for (const [sid, d] of [...this.harvestDwell]) {
+        const owner = d.node.doodad.regionId ?? this.seamless?.ownerOfObject(d.node, d.node.pos);
+        if (owner === zoneId) this.harvestDwell.delete(sid);
+      }
+      for (const [sid, n] of [...this.harvestOffer]) {
+        const owner = n.doodad.regionId ?? this.seamless?.ownerOfObject(n, n.pos);
+        if (owner === zoneId) this.harvestOffer.delete(sid);
+      }
+    }
+  }
+
   /** Only a node the player could actually reach can offer or commit a rite. */
-  private harvestNodeInReach(seat: Seat): number {
+  private harvestNodeInReach(seat: Seat): HarvestNode | null {
     const a = seat.actor;
-    let best = Infinity, ix = -1;
-    for (let k = 0; k < this.harvestNodes.length; k++) {
-      const n = this.harvestNodes[k];
+    const nodes = this.allLiveHarvestNodes();
+    let best = Infinity, pickNode: HarvestNode | null = null;
+    for (let k = 0; k < nodes.length; k++) {
+      const n = nodes[k];
       if (n.spent || n.doodad.gone || (n.doodad.tier ?? 0) !== a.tier) continue;
       const gap = dist(a.pos, n.pos);
       if (gap >= best || gap > HARVEST_CFG.armRadius + a.radius) continue;
       if (!this.dwellReachable(a.pos, n.pos, DWELL_CFG.reach, this.storyPair(a, n.doodad))) continue;
       best = gap;
-      ix = k;
+      pickNode = n;
     }
-    return ix;
+    return pickNode;
   }
 
   private harvestBlocked(seat: Seat): boolean {
@@ -75981,7 +76729,8 @@ export class World {
 
   private updateHarvest(dt: number): void {
     this.harvestOffer.clear();
-    if (!this.harvestNodes.length || this.gameOver || this.timeflow.worldScale() <= 0) return;
+    const nodes = this.allLiveHarvestNodes();
+    if (!nodes.length || this.gameOver || this.timeflow.worldScale() <= 0) return;
     // THE ARMING SCAN: local human hands only — the hero's seat and couch
     // pads arm their own rites; mercs and remote peers never arm (no wire
     // prompt exists to speak their binds).
@@ -75998,29 +76747,24 @@ export class World {
         this.harvestDwell.delete(seat.id);
         continue;
       }
-      const ix = this.harvestNodeInReach(seat);
-      if (ix < 0) { this.harvestDwell.delete(seat.id); continue; }
+      const node = this.harvestNodeInReach(seat);
+      if (!node) { this.harvestDwell.delete(seat.id); continue; }
       const d = this.harvestDwell.get(seat.id);
       if (this.harvestBlocked(seat)) {
-        if (!d?.blocked || d.ix !== ix) this.harvestDwell.set(seat.id, { ix, t: 0, blocked: true });
+        if (!d?.blocked || d.node !== node) this.harvestDwell.set(seat.id, { node, t: 0, blocked: true });
         continue;
       }
-      // THE CONSENT DIAL (HARVEST_CFG.consent): 'press' stands an OFFER —
-      // the drawn ask names the live interact bind, and applyAction's
-      // pickup verb begins the rite (a one-shot commitment is a deliberate
-      // press; the probe fleet's frozen-rig class dies with the accident).
-      // 'dwell' is the commission's letter: armSec of standing begins it.
       if (HARVEST_CFG.consent === 'press') {
         this.harvestDwell.delete(seat.id);
-        this.harvestOffer.set(seat.id, ix);
+        this.harvestOffer.set(seat.id, node);
         continue;
       }
-      const t = (d && d.ix === ix ? d.t : 0) + dt;
+      const t = (d && d.node === node ? d.t : 0) + dt;
       if (t >= HARVEST_CFG.armSec) {
         this.harvestDwell.delete(seat.id);
-        this.harvestArm(seat, ix);
+        this.harvestArm(seat, node);
       } else {
-        this.harvestDwell.set(seat.id, { ix, t });
+        this.harvestDwell.set(seat.id, { node, t });
       }
     }
   }
@@ -76034,12 +76778,12 @@ export class World {
    *  verb): begin the offered rite for this seat. True = the press was the
    *  rite's (the gear pickup stays untouched elsewhere). */
   private harvestConsent(seat: Seat): boolean {
-    const ix = this.harvestOffer.get(seat.id);
-    if (ix === undefined) return false;
+    const node = this.harvestOffer.get(seat.id);
+    if (!node) return false;
     this.harvestOffer.delete(seat.id);
     if (HARVEST_CFG.consent !== 'press' || !this.harvestHandsReady(seat)
-      || this.harvestNodeInReach(seat) !== ix || this.harvestBlocked(seat)) return false;
-    this.harvestArm(seat, ix);
+      || this.harvestNodeInReach(seat) !== node || this.harvestBlocked(seat)) return false;
+    this.harvestArm(seat, node);
     return true;
   }
 
@@ -76050,8 +76794,8 @@ export class World {
    *  it, the 'harvest' surface (TIME_CFG.surfaces) freezes the world
    *  around the entry. In co-op the policy refuses and the rite runs
    *  UNPAUSED — the input law still holds through harvestFeed. */
-  private harvestArm(seat: Seat, ix: number): void {
-    const node = this.harvestNodes[ix];
+  private harvestArm(seat: Seat, nodeOrIndex: HarvestNode | number): void {
+    const node = typeof nodeOrIndex === 'number' ? this.harvestNodes[nodeOrIndex] : nodeOrIndex;
     if (!node || node.spent) return;
     node.spent = true;
     if (node.doodad.kind !== node.def.kind) {
@@ -76062,6 +76806,7 @@ export class World {
     const ownerId = this.seamlessSurfaceActive
       ? (node.doodad.regionId ?? this.seamless!.ownerOfObject(node, node.pos))
       : this.zone.id;
+    if (this.seamlessSurfaceActive) this.seamless!.markRegionDirty(ownerId);
     const ownerDef = this.zoneMap[ownerId] ?? this.zone;
     const localPos = this.seamlessSurfaceActive ? this.seamless!.toLocal(ownerId, node.pos) : node.pos;
     const seq = harvestSeqFor(this.manifest.seed, ownerDef.id, localPos, ownerDef.level);
@@ -76069,7 +76814,7 @@ export class World {
     const held = this.timeflow.allowHold({ id: 'harvest', scale: 0, kind: 'harvest' })
       && this.timeflow.holdSurface('harvest');
     this.harvestSessions.push({
-      seatId: seat.id, ix, seq, done: 0, misses: 0,
+      seatId: seat.id, node, ix: this.harvestNodes.indexOf(node), seq, done: 0, misses: 0,
       left: window, window, held, missT: 0,
     });
   }
@@ -76109,7 +76854,7 @@ export class World {
     this.harvestSessions.splice(at, 1);
     if (s.held) this.timeflow.release('harvest');
     this.harvestDwell.delete(s.seatId);
-    const node = this.harvestNodes[s.ix];
+    const node = s.node;
     if (!node) return;
     const d = node.doodad;
     const dissolveLook = { kind: d.kind, pos: vec(d.pos.x, d.pos.y), radius: d.radius, rot: d.rot, tier: d.tier };
@@ -76193,31 +76938,32 @@ export class World {
       left: number; window: number; accent: string; pad: boolean; missT: number;
     }[];
   } | null {
-    if (!this.harvestNodes.length && !this.harvestSessions.length) return null;
-    const arms = new Map<number, number>();
-    const blockedNodes = new Set<number>();
+    const nodes = this.allLiveHarvestNodes();
+    if (!nodes.length && !this.harvestSessions.length) return null;
+    const arms = new Map<HarvestNode, number>();
+    const blockedNodes = new Set<HarvestNode>();
     for (const d of this.harvestDwell.values()) {
-      if (d.blocked) blockedNodes.add(d.ix);
-      arms.set(d.ix, Math.max(arms.get(d.ix) ?? 0, d.t / HARVEST_CFG.armSec));
+      if (d.blocked) blockedNodes.add(d.node);
+      arms.set(d.node, Math.max(arms.get(d.node) ?? 0, d.t / HARVEST_CFG.armSec));
     }
     // Which nodes stand OFFERED, and whether the offering seat is a pad
     // (the couch guest's chip speaks its own device).
-    const offers = new Map<number, boolean>();
-    for (const [sid, ix] of this.harvestOffer) {
+    const offers = new Map<HarvestNode, boolean>();
+    for (const [sid, n] of this.harvestOffer) {
       const seat = this.seats.find(x => x.id === sid);
-      offers.set(ix, (offers.get(ix) ?? false) || !!seat?.couch);
+      offers.set(n, (offers.get(n) ?? false) || !!seat?.couch);
     }
     return {
-      nodes: this.harvestNodes.map((n, ix) => ({
+      nodes: nodes.map(n => ({
         x: n.pos.x, y: n.pos.y, r: n.doodad.radius, spent: n.spent,
-        accent: n.def.accent, armFrac: Math.min(1, arms.get(ix) ?? 0),
-        blocked: blockedNodes.has(ix) && !arms.get(ix) && !offers.has(ix),
-        offered: offers.has(ix), offeredPad: offers.get(ix) ?? false,
+        accent: n.def.accent, armFrac: Math.min(1, arms.get(n) ?? 0),
+        blocked: blockedNodes.has(n) && !arms.get(n) && !offers.has(n),
+        offered: offers.has(n), offeredPad: offers.get(n) ?? false,
       })),
       rites: this.harvestSessions.map(s => {
         const seat = this.seats.find(x => x.id === s.seatId);
         const a = seat?.actor ?? this.player;
-        const node = this.harvestNodes[s.ix];
+        const node = s.node;
         return {
           x: a.pos.x, y: a.pos.y - a.radius, steps: s.seq, done: s.done,
           left: s.left, window: s.window,
@@ -76310,7 +77056,8 @@ export class World {
     this.markDoodadsChanged(d);
     // in the ground — armed 'disturb' triggers hear it next sweep
     // (occurrences.ts; the ring drains there). Gated so quiet zones pay nothing.
-    if (this.occs.length) this.occDisturbs.push(vec(d.pos.x, d.pos.y));
+    if (this.hasAnyLiveOccs()) this.occDisturbs.push(vec(d.pos.x, d.pos.y));
+    if (this.seamlessSurfaceActive && d.regionId) this.seamless!.markRegionDirty(d.regionId);
     // SURFACE PROCS: the pop is a trigger of its own (procs.ts 'surface').
     // No skill instance exists at a pop, so the roll reads the striker's
     // SHEET alone (passives, affixes, sheet-granted proc stats) — a
@@ -77117,6 +77864,7 @@ export class World {
     if (cross && cross.rt.zoneId === this.zone.id) this.openedHollows.add(id);
     const ownerDef = cross ? cross.rt.def : this.zone;
     const ownerId = ownerDef.id;
+    if (this.seamlessSurfaceActive && !opts?.revive) this.seamless?.markRegionDirty(ownerId);
     const walk = isCellWalkField(this.walk) ? this.walk : null;
     if (walk) {
       const cs = walk.cell;
@@ -77233,6 +77981,7 @@ export class World {
     }
     const ownerId = mountedHit ? mountedHit.rt.zoneId : this.zone.id;
     const ownerDef = mountedHit ? mountedHit.rt.def : this.zone;
+    if (this.seamlessSurfaceActive && !opts?.revive) this.seamless?.markRegionDirty(ownerId);
     const pfx = `${ownerId}:`;
     const rawPieceId = targetId.startsWith(pfx) ? targetId.slice(pfx.length) : targetId;
     // FOUND IS FOUND (her ruling): the find outlives zone memory — the boot
@@ -77481,6 +78230,7 @@ export class World {
           // Hits/targeting untouched — a swing still swats what passes
           // overhead; it just can't be body-blocked.
           if (a.flying !== b.flying) continue;
+          if (a.seamlessSleep && b.seamlessSleep) continue;
           // A SQUISH PAIR never shoulders (engine/squish.ts): the boot goes
           // OVER the bug, not into it — parting them here would keep the
           // crunch from ever landing. The tread sweep (updateSquish, same
@@ -77643,8 +78393,11 @@ export class World {
     if (!c) return false;
     const f = this.pathField();
     if (!f || !f.reachable) return false;
-    if (!f.isWalkable(this.zoneEntry.x, this.zoneEntry.y)) return false;
-    return !f.reachable(this.zoneEntry, vec(c.x, c.y));
+    const entry = this.seamlessSurfaceActive && a.homeRegionId
+      ? (this.seamless?.runtimeOf(a.homeRegionId)?.zoneEntry ?? this.zoneEntry)
+      : this.zoneEntry;
+    if (!f.isWalkable(entry.x, entry.y)) return false;
+    return !f.reachable(entry, vec(c.x, c.y));
   }
 
   /** Living enemies that count toward objectives (caches and such don't). */
@@ -77884,6 +78637,16 @@ export class World {
 
   /** Advance whatever the zone is asking of the player. */
   private updateObjective(dt: number): void {
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const [zid, mRt] of this.seamless.mounted) {
+        if (zid === this.zone.id || mRt.objectiveDone || mRt.def.objective.kind !== 'puzzle') continue;
+        const pRun = mRt.puzzles.find(r => r.isObjective);
+        if (!pRun || pRun.done) {
+          mRt.objectiveDone = true;
+          this.completeMountedRegionObjective(mRt.def, `${pRun ? (pRun.spec.label ?? pRun.kind.label) : 'the riddle'} resolved!`);
+        }
+      }
+    }
     const o = this.zone.objective;
     switch (o.kind) {
       case 'safe':
@@ -78507,11 +79270,43 @@ export class World {
     }
   }
 
+  private hasAnyLiveOccs(): boolean {
+    if (this.occs.length > 0) return true;
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        if (rt.occs.length > 0) return true;
+      }
+    }
+    return false;
+  }
+
+  private resolvePuzzleRunByNodeId(nodeId: string): PuzzleRun | undefined {
+    const direct = this.puzzles.find(r => r.id === nodeId);
+    if (direct) return direct;
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        const found = rt.puzzles.find(r => r.id === nodeId);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  }
+
   /** THE OCCURRENCE SWEEP (engine/occurrences.ts): drive this zone's armed/
    *  sprung sites one frame, then drain the disturb ring. A siteless zone
    *  pays one length check. */
   private updateOccurrences(dt: number): void {
-    if (this.occs.length) driveOccSites(this.occHost(), this.occs, dt);
+    if (this.seamlessSurfaceActive && this.seamless) {
+      for (const rt of this.seamless.mounted.values()) {
+        if (!rt.occs.length) continue;
+        const prevSprung = rt.occs.reduce((n, o) => n + (o.state === 'sprung' ? 1 : 0), 0);
+        this.withSeamlessRegionContext(rt, () => driveOccSites(this.occHost(), rt.occs, dt));
+        const nextSprung = rt.occs.reduce((n, o) => n + (o.state === 'sprung' ? 1 : 0), 0);
+        if (nextSprung !== prevSprung) this.seamless.markRegionDirty(rt.zoneId);
+      }
+    } else if (this.occs.length) {
+      driveOccSites(this.occHost(), this.occs, dt);
+    }
     if (this.occDisturbs.length) this.occDisturbs.length = 0;
   }
 
@@ -79157,13 +79952,12 @@ export class World {
   pathField(story = 0): WalkField | null {
     if (this.walk) {
       if (!this.walk.pathStep) return null;
+      if (this.walk instanceof TiledWalkField) {
+        this.syncTiledNav(this.walk);
+      }
       const navTier = story >= 1 && (this.zone.tiers || this.seamlessSurfaceActive) && this.tierViews
         ? Math.min(story, this.tierViews.length - 1) : 0;
       const base = navTier >= 1 ? this.tierPathField(navTier) : this.walk;
-      if (base instanceof TiledWalkField && navTier === 0) {
-        this.syncTiledNav(base);
-        return base;
-      }
       return base instanceof GridWalkField ? doodadNavigation(this, base, navTier, NAV_CFG.pad, this.bridges) : base;
     }
     if (this.arena.boundless) return null;
@@ -79282,9 +80076,6 @@ export class World {
    *  floor (a wall niche elects nothing), or no seat serves — the caller
    *  falls back to the classic off-mesh snap. */
   tierLinkToward(a: Actor, goal: { x: number; y: number }, goalTier?: number): Vec2 | null {
-    const rid = this.seamlessSurfaceActive
-      ? (this.seamless!.regionIdAt(a.pos.x, a.pos.y) ?? this.seamless!.regionIdAt(goal.x, goal.y) ?? this.zone.id)
-      : undefined;
     if (!this.tiersAt(a.pos) && !this.tiersAt(goal)) return null;
     const pf = this.pathField(a.tier);
     if (!pf?.pathStep || !pf.regionAt || !pf.reachable) return null;
@@ -79296,18 +80087,26 @@ export class World {
     if (!away && pf.isWalkable(goal.x, goal.y)) return null; // own-floor goals field directly
     if (!away && tierElevOf(pf.regionAt(goal.x, goal.y)) === null) return null;
     let best: Vec2 | null = null, bestD = Infinity;
-    for (const s of this.tierLinkSeats(rid)) {
-      if (!pf.isWalkable(s.x, s.y) || !pf.reachable(a.pos, s)) continue;
-      // A known goal story prefers a crossing whose span touches it (the
-      // N-story ladder: a bench-to-summit stair is no road to the valley);
-      // with none in reach, distance decides as it always did.
-      let spanOk = true;
-      if (goalTier !== undefined) {
-        const rk = regionKind(pf.regionAt(s.x, s.y) ?? '');
-        if (rk?.tierLink) { const [lo, hi] = linkSpanOf(rk); spanOk = goalTier === lo || goalTier === hi; }
+    const checkSeats = (seats: readonly Vec2[]): void => {
+      for (const s of seats) {
+        if (!pf.isWalkable(s.x, s.y) || !pf.reachable!(a.pos, s)) continue;
+        let spanOk = true;
+        if (goalTier !== undefined) {
+          const rk = regionKind(pf.regionAt!(s.x, s.y) ?? '');
+          if (rk?.tierLink) { const [lo, hi] = linkSpanOf(rk); spanOk = goalTier === lo || goalTier === hi; }
+        }
+        const d = Math.hypot(s.x - a.pos.x, s.y - a.pos.y) + Math.hypot(goal.x - s.x, goal.y - s.y) + (spanOk ? 0 : 1e6);
+        if (d < bestD) { bestD = d; best = s; }
       }
-      const d = Math.hypot(s.x - a.pos.x, s.y - a.pos.y) + Math.hypot(goal.x - s.x, goal.y - s.y) + (spanOk ? 0 : 1e6);
-      if (d < bestD) { bestD = d; best = s; }
+    };
+    if (this.seamlessSurfaceActive) {
+      const ridA = this.seamless!.regionIdAt(a.pos.x, a.pos.y);
+      const ridB = this.seamless!.regionIdAt(goal.x, goal.y);
+      if (ridA) checkSeats(this.tierLinkSeats(ridA));
+      if (ridB && ridB !== ridA) checkSeats(this.tierLinkSeats(ridB));
+      if (!ridA && !ridB) checkSeats(this.tierLinkSeats(this.zone.id));
+    } else {
+      checkSeats(this.tierLinkSeats());
     }
     return best;
   }
@@ -79469,30 +80268,31 @@ export class World {
       const spans: Doodad[] = [];
       for (let i = 0; i < this.doodads.length; i++) {
         const d = this.doodads[i];
-        if (d.gone || (d.tier ?? 0) !== 0) continue;
+        const dt = d.tier ?? 0;
+        if (d.gone || dt < 0 || dt > 6) continue;
         const rule = doodadRuleOf(d.kind);
         if (rule.spans) { spans.push(d); continue; }
         if (!blocksMovement(d) || d.door?.cells || rule.brittle?.on.includes('hit')) continue;
         if (d.kind === 'chasm') {
-          this.stampTiledNavSurface(field, d, pad);
+          this.stampTiledNavSurface(field, d, pad, dt);
         } else {
           solids.push(d);
         }
       }
       for (let i = 0; i < spans.length; i++) {
         const s = spans[i];
-        field.clearNavDiscBridge(s.pos.x, s.pos.y, s.radius);
+        field.clearNavDiscBridge(s.pos.x, s.pos.y, s.radius, s.tier ?? 0);
       }
       for (let i = 0; i < solids.length; i++) {
-        this.stampTiledNavSurface(field, solids[i], pad);
+        this.stampTiledNavSurface(field, solids[i], pad, solids[i].tier ?? 0);
       }
     });
   }
 
-  private stampTiledNavSurface(field: TiledWalkField, d: Doodad, pad: number): void {
+  private stampTiledNavSurface(field: TiledWalkField, d: Doodad, pad: number, tier = 0): void {
     const s = hitSurfaceOf(d, 'move');
     if (s.kind === 'circle') {
-      field.stampNavDiscBlocked(d.pos.x, d.pos.y, s.r + pad, 1);
+      field.stampNavDiscBlocked(d.pos.x, d.pos.y, s.r + pad, 1, tier);
       return;
     }
     const { ex, ey } = shapeAabbHalf(s);
@@ -79502,7 +80302,7 @@ export class World {
     for (let cy = (Math.floor(y0 / step) + 0.5) * step; cy <= y1 + step * 0.5; cy += step) {
       for (let cx = (Math.floor(x0 / step) + 0.5) * step; cx <= x1 + step * 0.5; cx += step) {
         if (shapeDistance(s, d.pos.x, d.pos.y, cx, cy) < pad) {
-          field.setNavCellBlocked(cx, cy, 1);
+          field.setNavCellBlocked(cx, cy, 1, tier);
         }
       }
     }
@@ -79569,18 +80369,20 @@ export class World {
     // (the base grid is another layer's truth: a "free" spot judged on it
     // would strand an under-story runner off its own web). tier 0 (every
     // legacy caller) walks the identical path it always did.
-    const opts = tier >= 1 ? { tier } : undefined;
-    const walkAt = tier >= 1 && this.tierViews
-      ? this.tierViews[Math.min(tier, this.tierViews.length - 1)] ?? this.walk
+    const hasTiersForSpot = tier >= 1 && ((this.seamlessSurfaceActive || this.hasClientSeamlessSurface) ? !!this.tiersAt(at) : !!this.zone.tiers);
+    const effTier = hasTiersForSpot ? tier : 0;
+    const opts = effTier >= 1 ? { tier: effTier } : undefined;
+    const walkAt = effTier >= 1 && this.tierViews
+      ? this.tierViews[Math.min(effTier, this.tierViews.length - 1)] ?? this.walk
       : this.walk;
     const p = this.clampPos(vec(at.x, at.y), radius, undefined, opts);
-    if (!this.pointInSolid(p.x, p.y, radius * 0.4, tier)) return p;
+    if (!this.pointInSolid(p.x, p.y, radius * 0.4, effTier)) return p;
     for (let ring = 1; ring <= 7; ring++) {
       const rr = ring * 55;
       for (let k = 0; k < 10; k++) {
         const a = (k / 10) * Math.PI * 2 + ring * 0.73;
         const q = this.clampPos(vec(at.x + Math.cos(a) * rr, at.y + Math.sin(a) * rr), radius, undefined, opts);
-        if (this.pointInSolid(q.x, q.y, radius * 0.4, tier)) continue;
+        if (this.pointInSolid(q.x, q.y, radius * 0.4, effTier)) continue;
         if (walkAt && !walkAt.isWalkable(q.x, q.y)) continue;
         return q;
       }
@@ -79661,7 +80463,9 @@ export class World {
     // a storyless zone now walks the base grid instead.
     const moverTier = mvTier;
     let tierSwap: WalkField | null = null;
-    const hasTiersHere = !!this.zone.tiers || this.seamlessSurfaceActive;
+    const hasTiersHere = this.seamlessSurfaceActive
+      ? !!(this.tiersAt(out) || (from && this.tiersAt(from)))
+      : !!this.zone.tiers;
     if (moverTier >= 1 && hasTiersHere && this.tierViews && this.walk) {
       const view = this.tierViews[Math.min(moverTier, this.tierViews.length - 1)];
       if (view) { tierSwap = this.walk; this.walk = view as unknown as GridWalkField; }
@@ -79821,6 +80625,27 @@ export class World {
               for (let s = 0; s < 64 && pitAt(pits, this.bridges, px, py, home); s++) {
                 px += dx * PIT_CFG.sweepGran; py += dy * PIT_CFG.sweepGran;
               }
+              if (this.seamlessSurfaceActive && this.walk && !this.walk.isWalkable(px, py) && !this.isDeckedAt(px, py)) {
+                let foundDry = false;
+                const baseA = Math.atan2(dy, dx);
+                for (let ring = 0; ring < 12 && !foundDry; ring++) {
+                  const extra = ring * 18;
+                  for (let k = 1; k < 16; k++) {
+                    const off = ((k + 1) >> 1) * (k % 2 === 1 ? 1 : -1) * (Math.PI / 8);
+                    const ang = baseA + off;
+                    const qx = over0.x + Math.cos(ang) * (over0.r + radius + extra);
+                    const qy = over0.y + Math.sin(ang) * (over0.r + radius + extra);
+                    if ((this.walk.isWalkable(qx, qy) || this.isDeckedAt(qx, qy))
+                      && !pitAt(pits, this.bridges, qx, qy, home)) {
+                      px = qx; py = qy; foundDry = true; break;
+                    }
+                  }
+                }
+                if (!foundDry) {
+                  const s = this.walk.snapToWalkable(vec(px, py));
+                  px = s.x; py = s.y;
+                }
+              }
               out.x = px; out.y = py;
             }
           }
@@ -79947,7 +80772,7 @@ export class World {
           pos: vec(a.pos.x, a.pos.y), radius: 36,
           color: '#1a1014', life: 0.3, maxLife: 0.3,
         });
-        if (policy.to === 'lastNode') this.teleportActor(a, vec(pre.x, pre.y), '#3a3a4e');
+        if (policy.to === 'lastNode') this.teleportActor(a, vec(pre.x, pre.y), '#3a3a4e', undefined, a.tier);
         if (policy.damage) this.applyEnvDamage(a, policy.damage);
         return;
       }
@@ -79965,8 +80790,10 @@ export class World {
         return;
       }
       case 'teleport': {
-        const to = policy.to === 'waypoint' && this.waypointPos ? this.waypointPos : pre;
-        this.teleportActor(a, vec(to.x, to.y), '#6ac0f8');
+        const useWp = policy.to === 'waypoint' && !!this.waypointPos;
+        const to = useWp ? this.waypointPos! : pre;
+        const toStory = useWp ? 0 : a.tier;
+        this.teleportActor(a, vec(to.x, to.y), '#6ac0f8', undefined, toStory);
         return;
       }
     }
@@ -80343,6 +81170,13 @@ export class World {
     this.bridges = this.doodads.filter(d => doodadRuleOf(d.kind).spans);
     this.grounds = this.doodads.filter(d => GROUND_KINDS.includes(d.kind));
     this.navGroundRev++;
+  }
+
+  /** True when `(x, y)` stands on walkable floor or a spanning bridge on `tier`. */
+  pointWalkable(x: number, y: number, tier = 0): boolean {
+    const pf = this.pathField(tier);
+    if (!pf || pf.isWalkable(x, y)) return true;
+    return tier === 0 && this.bridges.some(b => dist({ x, y }, b.pos) <= b.radius);
   }
 
   /** Bind prediction and navigation to the same grid and stories as rendering.
@@ -80850,7 +81684,8 @@ export class World {
     }
     // SNOW DENSITY: standing cover is heavy going for every walker
     // (SNOW_CFG.slowAtFull at a full blanket). Boats don't wade snow.
-    const snowScale = this.sailing ? 1 : 1 - this.snowCover * SNOW_CFG.slowAtFull;
+    const snowAtFeet = this.seamlessSurfaceActive ? this.seamlessSnowCoverAt(a.pos.x, a.pos.y) : this.snowCover;
+    const snowScale = this.sailing ? 1 : 1 - snowAtFeet * SNOW_CFG.slowAtFull;
     // A held stance's own kit joins the read (Actor.stanceRead) — the
     // marching wall's 'guarding'-scoped speed rows live on the instance.
     const sc = a.stanceRead();
@@ -84648,7 +85483,8 @@ export class World {
         1 + dot * (dot < 0 ? WIND_CFG.headwind : WIND_CFG.tailwind),
         WIND_CFG.minScale, WIND_CFG.maxScale);
     }
-    const snowScale = this.sailing ? 1 : 1 - this.snowCover * SNOW_CFG.slowAtFull;
+    const steedSnow = this.seamlessSurfaceActive ? this.seamlessSnowCoverAt(steed.pos.x, steed.pos.y) : this.snowCover;
+    const snowScale = this.sailing ? 1 : 1 - steedSnow * SNOW_CFG.slowAtFull;
     const riderPace = rider.sheet.get('moveSpeed', sc?.tags, sc?.extra) * (1 + (capSpec?.saddleStrideBonus ?? 0.12));
     const baseSpeed = Math.max(steed.sheet.get('moveSpeed'), riderPace);
     const speed = baseSpeed * saddleStride * channelFactor * regionScale * windScale * snowScale;

@@ -433,6 +433,14 @@ function sanitizeZoneDef(raw: unknown): ZoneDef | null {
   delete z.exitRoads;
   delete z.exitMelds;
   if (z.devMinted !== undefined && typeof z.devMinted !== 'boolean') delete z.devMinted;
+  if (z.seamlessSeated !== undefined && typeof z.seamlessSeated !== 'boolean') delete z.seamlessSeated;
+  if (z.seamlessSeat !== undefined) {
+    const ss = z.seamlessSeat as unknown as { x?: unknown; y?: unknown; w?: unknown; h?: unknown } | null;
+    if (!ss || typeof ss !== 'object' || !isFiniteNum(ss.x) || !isFiniteNum(ss.y)
+      || !isFiniteNum(ss.w) || !isFiniteNum(ss.h) || ss.w < 200 || ss.h < 200) {
+      delete z.seamlessSeat;
+    }
+  }
   // KIND is IDENTITY, and live registries own identity: an authored zone
   // re-adopts its authored kind (a save minted before the town was kinded
   // still wakes wearing the ring), and a generated zone's saved kind must

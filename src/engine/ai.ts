@@ -125,7 +125,7 @@ function isWorldEnemyOf(world: World, actor: Actor, e: Actor, sourceTier: number
   if (e.dead || e.untargetable || e.downed) return false;
   return world.hostileTo(actor, e, sourceTier)
     || (e.construct?.breakable !== undefined && e.owner === actor
-      && ((e.tier ?? 0) === sourceTier || !!world.tiersAt(actor.pos)?.rimDuels || !!world.tiersAt(e.pos)?.rimDuels));
+      && world.canInteractAcrossStories(actor.pos, sourceTier, e.pos, e.tier ?? 0));
 }
 
 const squadLeaderCache = new WeakMap<Actor, Actor>();
@@ -193,7 +193,7 @@ function updateRecall(actor: Actor, world: World, dt: number): boolean {
     actor.lastProgress = undefined;
     const ang = rand(0, Math.PI * 2);
     world.teleportActor(actor, vec(
-      owner.pos.x + Math.cos(ang) * 50, owner.pos.y + Math.sin(ang) * 50), '#b8a0e0');
+      owner.pos.x + Math.cos(ang) * 50, owner.pos.y + Math.sin(ang) * 50), '#b8a0e0', undefined, owner.tier);
     return true;
   };
   if (dist(actor.pos, owner.pos) > RECALL.hardDist) return port();

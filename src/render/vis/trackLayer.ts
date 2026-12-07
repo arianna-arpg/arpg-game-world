@@ -181,6 +181,7 @@ export function drawTrackRiders(ctx: CanvasRenderingContext2D, world: World,
       const reach = r.def.surface.kind === 'circle'
         ? r.def.surface.r : Math.max(r.def.surface.hw, r.def.surface.hh);
       const d: Doodad = { pos: { x: pose.x, y: pose.y }, radius: reach, kind: r.def.kind, rot: pose.rot };
+      env.theme = world.seamlessThemeAt(pose.x, pose.y, true)?.primary ?? world.regionDefAt(d.pos).theme;
       // THE EPHEMERAL TAIL (fadeTail): the rider frays toward nothing over
       // the last fraction of its ARC — the ferry dissolving as the terminus
       // nears. Render-only; the surface stays honest to the end of the pass

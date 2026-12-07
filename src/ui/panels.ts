@@ -13921,7 +13921,8 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const view = mapViewport(this.mapBox, this.mapZoom, this.mapPan);
     const world = this.getWorld();
     const origin = (world.zone.dimension ?? 'surface') === this.mapDimension
-      ? world.zone.map : { x: view.cx, y: view.cy };
+      ? (world.seamlessSurfaceActive ? world.seamless!.liveMapPos() : world.zone.map)
+      : { x: view.cx, y: view.cy };
     this.setPanelHtml(layer, mapBearingsSvg(this.mapBearings, view, origin));
   }
 
