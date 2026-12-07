@@ -470,17 +470,23 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   check('Cross-Pillar: Amber Arc-Lash refracts off Silvered Speculum to stamp Austral Pole (−) around a 90-degree corner',
     cornerFoe.life < 8000 && cornerFoe.statuses.some(s => s.id === 'austral_pole'));
 
-  // 8c. Cross-Pillar: Voltaic Caryatid relays Siderite Lance from a second origin!
+  // 8c. A Manikin redirects this hybrid spell's whole magnetic projectile.
   const wArm = makeArena(4114);
   const ax = wArm.player.pos.x, ay = wArm.player.pos.y;
-  const caryInst = makeSkillInstance(SKILLS.voltaic_caryatid, 10);
+  const doll = makeSkillInstance(SKILLS.porcelain_manikin, 10);
   const lanceArm = makeSkillInstance(SKILLS.siderite_lance, 10);
-  wArm.player.skills[0] = caryInst;
+  wArm.player.skills[0] = doll;
   wArm.player.skills[1] = lanceArm;
-  wArm.executeSkill(wArm.player, caryInst, vec(ax, ay - 150));
+  wArm.executeSkill(wArm.player, doll, vec(ax, ay - 150));
+  const manikin = wArm.actors.find(a => a.owner === wArm.player && a.sourceSkillId === doll.def.id)!;
+  const prey = spawnFoe(wArm, 125, -150, 8000);
   wArm.executeSkill(wArm.player, lanceArm, vec(ax + 300, ay - 75));
-  check('Cross-Pillar: Voltaic Caryatid relays Siderite Lance for dual-origin magnetic crossfire',
-    wArm.projectiles.length === 2);
+  const [shot] = wArm.projectiles;
+  check('Cross-Pillar: one player-owned Siderite Lance leaves the spent Manikin',
+    manikin.dead && wArm.projectiles.length === 1 && shot.caster === wArm.player
+    && shot.inst.def.id === lanceArm.def.id && dist(shot.origin, manikin.pos) < 1);
+  step(wArm, .4);
+  check('The redirected lance retains its Boreal pole on hit', prey.statuses.some(s => s.id === 'boreal_pole'));
 }
 
 // ---------------------------------------------------------------------------
@@ -796,7 +802,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   // Place solid rock wall directly in front of player, deploy Armature above the wall, and place enemy past the Armature!
   wVent.doodads.push({ pos: vec(vx + 90, vy), radius: 36, kind: 'rock' });
   wVent.markDoodadsChanged();
-  const armInst = makeSkillInstance(SKILLS.voltaic_caryatid, 10);
+  const armInst = makeSkillInstance(SKILLS.iron_guignol, 10);
   const ventExpel = makeSkillInstance(SKILLS.declination_reversal, 12, 1);
   ventExpel.treeNodes = ['railgun_expulsion_pulse'];
   ventExpel.sockets[0] = { def: SUPPORTS.ventriloquist_rig, level: 3 };

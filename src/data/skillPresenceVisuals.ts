@@ -195,7 +195,6 @@ export const SKILL_PRESENCES: Readonly<Record<string, PresenceProfile>> = {
   dioptric_lens: c('orb', 'flame', 5, 'coil'),
   iron_guignol: c('pylon', 'blades', 5, 'split'),
   porcelain_manikin: c('bell', 'ice', 5, 'rise'),
-  voltaic_caryatid: c('pylon', 'sparks', 6, 'coil'),
   forest_of_iron: s('shafts', 'blades', 7, 'fall'),
   iron_terrella: c('orb', 'sparks', 5, 'coil'),
   citadel_of_raised_stone: c('rampart', 'shields', 8, 'rise'),

@@ -2121,7 +2121,8 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     world.tethers = []; // Replica links are paint, never reconstructed damage bands.
     world.remoteSkillTethers = sampleSurvivors(snap.tethers ?? [], previous?.tethers, alpha, tetherPose).map(t => ({
       ax: t.ax, ay: t.ay, bx: t.bx, by: t.by, color: t.c, width: t.w, fromSeat: t.fromSeat, toSeat: t.toSeat,
-      bend: t.bend, voice: t.voice, skillId: t.skillId, age: t.age ?? 1, fade: t.fade ?? 1, fromTier: t.fromTier, toTier: t.toTier,
+      ...(t.bend && { bend: { ...t.bend } }),
+      voice: t.voice, skillId: t.skillId, age: t.age ?? 1, fade: t.fade ?? 1, fromTier: t.fromTier, toTier: t.toTier,
     }));
     world.flashes = sampleSurvivors(snap.flashes, previous?.flashes, alpha, flashPose).map(f => ({ mechanicLink:f.mechanicLink && {...f.mechanicLink,
       from:POOL.get(f.mechanicLink.from)?.id ?? -1, to:POOL.get(f.mechanicLink.to)?.id ?? -1}, statusRelease: f.statusRelease && { ...f.statusRelease }, combatCue: f.combatCue ? { ...f.combatCue } : undefined, pos: { x: f.p[0], y: f.p[1] }, radius: f.radius, color: f.color, life: f.life, maxLife: f.maxLife,
