@@ -34,7 +34,7 @@
         capture.append(ring, row);
       }
       window.onerror = function (msg, src, line, col, err) {
-        if (!err && typeof msg === 'string' && /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/i.test(msg)) return;
+        if (capture.ignore(msg, err)) return;
         push('startup error', err || msg, src && src + ':' + line + ':' + col);
       };
       window.onunhandledrejection = function (ev) {

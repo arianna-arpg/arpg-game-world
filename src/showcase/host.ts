@@ -50,6 +50,7 @@ interface Mount {
   key: string;
   visible: boolean;
   shownAt: number;
+  resizeRaf: number;
   io: IntersectionObserver;
   ro: ResizeObserver;
 }
@@ -400,7 +401,7 @@ export function mountSkillShowcase(host: HTMLElement, spec: ShowcaseSpec): Skill
   host.appendChild(canvas);
   const ctx = canvas.getContext('2d')!;
   const m: Mount = {
-    host, canvas, ctx, spec, key: specKey(spec), visible: false, shownAt: 0,
+    host, canvas, ctx, spec, key: specKey(spec), visible: false, shownAt: 0, resizeRaf: 0,
     io: new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
       const vis = e.isIntersecting && e.intersectionRatio > 0;
@@ -410,12 +411,19 @@ export function mountSkillShowcase(host: HTMLElement, spec: ShowcaseSpec): Skill
     }),
     ro: new ResizeObserver((entries) => {
       const rect = entries[entries.length - 1]?.contentRect;
-      const cw = rect ? rect.width : host.clientWidth;
-      const ch = rect ? rect.height : host.clientHeight;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.min(SHOWCASE_CFG.render.w, Math.round(cw * dpr));
-      const h = Math.min(SHOWCASE_CFG.render.h, Math.round(ch * dpr));
-      if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
+      const cw = rect ? rect.width : 0;
+      const ch = rect ? rect.height : 0;
+      if (m.resizeRaf) cancelAnimationFrame(m.resizeRaf);
+      m.resizeRaf = requestAnimationFrame(() => {
+        m.resizeRaf = 0;
+        if (!canvas.isConnected) return;
+        const rw = cw > 0 ? cw : host.clientWidth;
+        const rh = ch > 0 ? ch : host.clientHeight;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = Math.min(SHOWCASE_CFG.render.w, Math.round(rw * dpr));
+        const h = Math.min(SHOWCASE_CFG.render.h, Math.round(rh * dpr));
+        if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
+      });
     }),
   };
   m.io.observe(host);
@@ -436,6 +444,7 @@ function handleOf(m: Mount): SkillShowcaseHandle {
       wake();
     },
     dispose(): void {
+      if (m.resizeRaf) { cancelAnimationFrame(m.resizeRaf); m.resizeRaf = 0; }
       m.io.disconnect(); m.ro.disconnect();
       m.canvas.width = 0; m.canvas.height = 0;
       m.canvas.remove();

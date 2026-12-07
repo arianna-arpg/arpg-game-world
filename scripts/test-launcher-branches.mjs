@@ -112,4 +112,21 @@ test('real packager round-trips nested assets and large bundles', t => {
   const installed = b.installBundle({home:path.join(tmp,'cache'),branch,commit:first,compressed:fs.readFileSync(file)});
   assert.equal(fs.statSync(path.join(installed.root,'assets','game.js')).size,12*1024*1024);
 });
+test('packager rejects stale commit, mismatched branch, or dirty dist stamps', t => {
+  const tmp = home(t), input = path.join(tmp, 'dist'), output = path.join(tmp, 'output');
+  fs.mkdirSync(input, { recursive: true });
+  const writeStamp = stamp => fs.writeFileSync(
+    path.join(input, 'index.html'),
+    `<head><meta name="hollow-wake-build" content="local"><script>window.__HOLLOW_WAKE_BUILD__=${JSON.stringify(stamp)};</script></head><body>game</body>`,
+  );
+  writeStamp({ branch, commit: first, version: '0.6.0', dirty: false });
+  assert.throws(() => packBuild({ directory: input, output, branch, commit: second, version: '0.6.0' }), /does not match requested commit/);
+  writeStamp({ branch: 'other-branch', commit: second, version: '0.6.0', dirty: false });
+  assert.throws(() => packBuild({ directory: input, output, branch, commit: second, version: '0.6.0' }), /does not match requested branch/);
+  writeStamp({ branch, commit: second, version: '0.6.0', dirty: true });
+  assert.throws(() => packBuild({ directory: input, output, branch, commit: second, version: '0.6.0' }), /dirty working tree/);
+  writeStamp({ branch: 'detached', commit: second, version: '0.6.0', dirty: false });
+  assert.ok(fs.existsSync(packBuild({ directory: input, output, branch, commit: second, version: '0.6.0' })));
+});
+
 

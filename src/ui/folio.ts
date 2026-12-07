@@ -641,6 +641,7 @@ interface StripSeatState {
   s: number;
   dirtyH: boolean;
   ro?: ResizeObserver;
+  roRaf?: number;
 }
 
 /** The tab strip: one root per multi-leaf book, seated on the front leaf's
@@ -690,7 +691,9 @@ export class FolioStrip {
     }
     for (const [key, root] of this.roots) {
       if (seen.has(key)) continue;
-      this.seats.get(key)?.ro?.disconnect();
+      const oldSeat = this.seats.get(key);
+      if (oldSeat?.roRaf) cancelAnimationFrame(oldSeat.roRaf);
+      oldSeat?.ro?.disconnect();
       this.seats.delete(key);
       root.remove();
       this.roots.delete(key);
@@ -713,20 +716,30 @@ export class FolioStrip {
     document.body.appendChild(root);
     const st: StripSeatState = { w: -1, h: 0, left: NaN, rawTop: NaN, top: NaN, s: -1, dirtyH: true };
     if (typeof ResizeObserver !== 'undefined') {
-      st.ro = new ResizeObserver(() => {
+      st.ro = new ResizeObserver((entries) => {
         const cur = this.seats.get(key);
         if (!cur || !root.isConnected) return;
-        const nh = root.offsetHeight;
-        if (nh > 0 && nh !== cur.h) {
-          cur.h = nh;
-          cur.dirtyH = false;
-          if (Number.isFinite(cur.rawTop) && cur.s > 0) {
-            const nextTop = Math.round(Math.max(0, cur.rawTop - nh * cur.s + this.cfg.strip.seamPx));
-            if (nextTop !== cur.top) {
-              cur.top = nextTop;
-              root.style.top = `${nextTop}px`;
+        const box = entries[entries.length - 1]?.borderBoxSize?.[0];
+        const approxH = box ? Math.round(box.blockSize) : 0;
+        if (approxH > 0 && approxH === cur.h && !cur.dirtyH) return;
+        cur.dirtyH = true;
+        if (!cur.roRaf) {
+          cur.roRaf = requestAnimationFrame(() => {
+            cur.roRaf = 0;
+            if (!root.isConnected || this.seats.get(key) !== cur) return;
+            const nh = root.offsetHeight;
+            if (nh > 0 && nh !== cur.h) {
+              cur.h = nh;
+              cur.dirtyH = false;
+              if (Number.isFinite(cur.rawTop) && cur.s > 0) {
+                const nextTop = Math.round(Math.max(0, cur.rawTop - nh * cur.s + this.cfg.strip.seamPx));
+                if (nextTop !== cur.top) {
+                  cur.top = nextTop;
+                  root.style.top = `${nextTop}px`;
+                }
+              }
             }
-          }
+          });
         }
       });
       st.ro.observe(root);

@@ -19,6 +19,23 @@ export function packBuild({ directory, output, branch, commit, version }) {
     }
   }
   walk(directory);
+  const entryFile = files.find(f => f.name === 'index.html');
+  if (entryFile) {
+    const html = Buffer.from(entryFile.data, 'base64').toString('utf8');
+    const m = /<script>window\.__HOLLOW_WAKE_BUILD__=(\{[^<]*?\});<\/script>/.exec(html);
+    if (m) {
+      const stamped = JSON.parse(m[1]);
+      if (stamped.commit !== commit) {
+        throw new Error(`Built dist/ commit (${stamped.commit}) does not match requested commit (${commit}) — rebuild dist/ first.`);
+      }
+      if (stamped.branch && stamped.branch !== 'detached' && stamped.branch !== branch) {
+        throw new Error(`Built dist/ branch (${stamped.branch}) does not match requested branch (${branch}).`);
+      }
+      if (stamped.dirty) {
+        throw new Error('Built dist/ was compiled from a dirty working tree — clean or commit before packaging.');
+      }
+    }
+  }
   const data = zlib.gzipSync(JSON.stringify({ format: 1, branch, commit, version, files }), { level: 9 });
   branches.decodeBundle(data, branch, commit);
   fs.mkdirSync(output, { recursive: true });

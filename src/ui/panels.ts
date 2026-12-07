@@ -10354,7 +10354,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         this.treeResizeRaf = requestAnimationFrame(() => {
           this.treeResizeRaf = 0;
           const current = this.observedTreeSvg;
-          if (!current || !this.treeOpen || !this.folioDrawn(this.passiveTree)) return;
+          if (!current || !this.treeOpen || (!this.treeFullWindow && !this.folioDrawn(this.passiveTree))) return;
           const cache = this.passiveTreeDomCache?.svg === current ? this.passiveTreeDomCache : null;
           cache?.stage?.invalidateViewportSize();
           const rect = this.treeViewBoxRect();

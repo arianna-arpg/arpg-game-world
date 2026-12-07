@@ -205,23 +205,28 @@ export function openPassiveFilm(panel: HTMLElement, signal: AbortSignal): Animat
   };
   fit();
   let frame = 0;
+  let fitRaf = 0;
   const draw = () => {
     paint?.(Number(film.effect?.getComputedTiming().progress ?? 0));
     frame = requestAnimationFrame(draw);
   };
   frame = requestAnimationFrame(draw);
-  const size = new ResizeObserver(fit);
+  const scheduleFit = () => {
+    if (!fitRaf) fitRaf = requestAnimationFrame(() => { fitRaf = 0; if (veil.isConnected) fit(); });
+  };
+  const size = new ResizeObserver(scheduleFit);
   size.observe(viewport);
   const skip = () => film.finish();
   // Controller and assistive activations can send a click without a pointer or key event.
   for (const event of ['pointerdown','wheel','keydown','click']) panel.addEventListener(event, skip, { capture:true, passive:true, signal });
   const mount = new MutationObserver(() => {
     if (!veil.isConnected) film.cancel();
-    else if (queryPortrait() !== portrait) fit();
+    else if (queryPortrait() !== portrait) scheduleFit();
   });
   mount.observe(panel,{ childList:true });
   if (svg) mount.observe(svg,{ childList:true });
   signal.addEventListener('abort', () => {
+    if (fitRaf) cancelAnimationFrame(fitRaf);
     cancelAnimationFrame(frame); size.disconnect(); mount.disconnect();
     veil.width = 0; veil.height = 0;
     veil.remove();

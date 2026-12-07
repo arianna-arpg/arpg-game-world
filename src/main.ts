@@ -185,6 +185,7 @@ let followingErrors = 0;
 const currentReport = () => window.__hwCrash.format(crashFatal!, crashRing, frozenScene, frozenDevice);
 function reportFatal(err: unknown, kind: string, source?: string): void {
   const recorder = window.__hwCrash;
+  if (kind === 'uncaught error' && recorder.ignore(err)) return;
   const entry = recorder.entry(kind, err, source);
   if (crashFatal) {
     // Bound archive writes during an error storm and keep the original scene.
@@ -216,7 +217,7 @@ function reportFatal(err: unknown, kind: string, source?: string): void {
 window.__gameBooted = true;
 if (window.__bootTrapTimer !== undefined) clearTimeout(window.__bootTrapTimer);
 window.onerror = (msg, src, line, col, err): void => {
-  if (!err && typeof msg === 'string' && /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/i.test(msg)) return;
+  if (window.__hwCrash.ignore(msg, err)) return;
   reportFatal(err ?? msg, 'uncaught error', src && `${src}:${line}:${col}`);
 };
 window.onunhandledrejection = (ev): void => { reportFatal(ev.reason, 'unhandled rejection'); };

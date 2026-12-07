@@ -471,9 +471,14 @@ export function bindTooltips(
       px = e.clientX; py = e.clientY;
       reading.activity();
     }, { passive: true, capture: true });
+    let roSyncRaf = 0;
     const sync = () => { if (activeAnchor) syncTipAutoScroll(tip); };
+    const scheduleRoSync = () => {
+      if (roSyncRaf) return;
+      roSyncRaf = requestAnimationFrame(() => { roSyncRaf = 0; sync(); });
+    };
     document.addEventListener('visibilitychange', sync);
-    new ResizeObserver(sync).observe(tip);
+    new ResizeObserver(scheduleRoSync).observe(tip);
     window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', sync);
   }
   const owner = {};
