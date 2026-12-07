@@ -7078,6 +7078,7 @@ export class World {
     this.throngLastKill.clear();
     this.liteOrders.clear();
     this.seamlessAwakeActors.length = 0;
+    this.seamlessAwakeLen = -1;
     this.seamlessHasSegmented = false;
     this.seamlessHasActiveMagicPack = false;
     this.seamlessHasActiveEliteAffixes = false;
@@ -15909,9 +15910,7 @@ export class World {
   private creeperCtxCache?: Parameters<Creepers['update']>[2] & { actorById: (id: number) => Actor | undefined };
 
   private carriedActorPool(): readonly Actor[] {
-    return (this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0)
-      ? this.seamlessAwakeActors
-      : this.actors;
+    return this.awakeActorPool();
   }
 
   /** Carried satellite geometry and hits share this host-only update. */
@@ -33858,7 +33857,7 @@ export class World {
   // clearing that zone's objective pays the reward and advances the chain.
 
   private getQuestGiver(defId?: string): Actor | null {
-    const pool = this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0 ? this.seamlessAwakeActors : this.actors;
+    const pool = this.awakeActorPool();
     return pool.find(a =>
       a.team !== 'enemy' && !a.dead
       && (defId ? a.defId === defId : this.hasNpcRole(a, 'questgiver'))
@@ -33907,7 +33906,7 @@ export class World {
   /** Is the player near ANY quest-giving NPC (quartermaster, a secret
    *  vocation's shrine spirit, future field boards)? Registry-derived. */
   nearAnyQuestGiver(): boolean {
-    const pool = this.seamlessSurfaceActive && this.seamlessAwakeActors.length > 0 ? this.seamlessAwakeActors : this.actors;
+    const pool = this.awakeActorPool();
     return pool.some(a => a.team !== 'enemy' && !a.dead && a.defId && QUEST_GIVER_IDS.has(a.defId)
       && dist(a.pos, this.player.pos) <= QUESTGIVER_RADIUS
       && this.dwellReachable(this.player.pos, a.pos, npcDwellReach('questgiver'), this.storyPair(this.player, a)));
@@ -40621,8 +40620,8 @@ export class World {
   }
 
   enemiesOf(actor: Actor, sourceTier = actor.tier ?? 0): Actor[] {
-    const pool = this.seamlessSurfaceActive && !actor.seamlessSleep && this.seamlessAwakeActors.length > 0
-      ? this.seamlessAwakeActors
+    const pool = this.seamlessSurfaceActive && !actor.seamlessSleep
+      ? this.awakeActorPool()
       : this.actors;
     const out: Actor[] = [];
     for (let i = 0; i < pool.length; i++) {
@@ -65950,6 +65949,25 @@ export class World {
   }
 
   private readonly seamlessWakeAnchorsScratch: Actor[] = [];
+  private seamlessAwakeRef: Actor[] | null = null;
+  private seamlessAwakeLen = -1;
+  private seamlessAwakeHead: Actor | null = null;
+  private seamlessAwakeTail: Actor | null = null;
+  private seamlessAwakeRev = -1;
+
+  private awakeActorPool(): readonly Actor[] {
+    if (!this.seamlessSurfaceActive) return this.actors;
+    const actors = this.actors;
+    const n = actors.length;
+    if (this.seamlessAwakeRef !== actors
+      || this.seamlessAwakeLen !== n
+      || this.seamlessAwakeHead !== (n > 0 ? actors[0] : null)
+      || this.seamlessAwakeTail !== (n > 0 ? actors[n - 1] : null)
+      || this.seamlessAwakeRev !== this.actorGridRev) {
+      this.refreshSeamlessAwakeActorsNow();
+    }
+    return this.seamlessAwakeActors.length > 0 ? this.seamlessAwakeActors : actors;
+  }
 
   refreshSeamlessAwakeActorsNow(): void {
     const awake = this.seamlessAwakeActors;
@@ -66061,6 +66079,13 @@ export class World {
     this.seamlessHasSegmented = hasSegmented;
     this.seamlessHasActiveMagicPack = hasMagicPack;
     this.seamlessHasActiveEliteAffixes = hasEliteAffix;
+    const curActors = this.actors;
+    const curLen = curActors.length;
+    this.seamlessAwakeRef = curActors;
+    this.seamlessAwakeLen = curLen;
+    this.seamlessAwakeHead = curLen > 0 ? curActors[0] : null;
+    this.seamlessAwakeTail = curLen > 0 ? curActors[curLen - 1] : null;
+    this.seamlessAwakeRev = this.actorGridRev;
   }
 
   /** The live LEYLINE SIEGE ('leyline'), for the attention fabric + the
@@ -77261,7 +77286,7 @@ export class World {
     this.harvestSessions.splice(at, 1);
     if (s.held) this.timeflow.release('harvest');
     this.harvestDwell.delete(s.seatId);
-    const node = s.node;
+    const node = s.node ?? this.harvestNodes[s.ix];
     if (!node) return;
     const d = node.doodad;
     const dissolveLook = { kind: d.kind, pos: vec(d.pos.x, d.pos.y), radius: d.radius, rot: d.rot, tier: d.tier };
@@ -77370,7 +77395,7 @@ export class World {
       rites: this.harvestSessions.map(s => {
         const seat = this.seats.find(x => x.id === s.seatId);
         const a = seat?.actor ?? this.player;
-        const node = s.node;
+        const node = s.node ?? this.harvestNodes[s.ix];
         return {
           x: a.pos.x, y: a.pos.y - a.radius, steps: s.seq, done: s.done,
           left: s.left, window: s.window,

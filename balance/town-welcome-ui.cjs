@@ -24,9 +24,13 @@ app.whenReady().then(async () => {
     await js(`(() => {
       __game.account().ledger.prologue_lived=1; __game.devStartRun('warrior'); __game.ui.hideAll();
       __game.settings().speechTyping=false;
-      const w=__game.world();w.zoneMap.lastlight.exits=[{to:'crossroads',side:'w'}];w.loadZone('lastlight');w.player.invulnerable=true;
-      const exit=w.exits.find(e=>e.to==='crossroads');if(!exit)throw Error('No Crossroads exit');
-      const center={x:w.arena.w/2,y:w.arena.h/2}, dx=center.x-exit.pos.x,dy=center.y-exit.pos.y,len=Math.hypot(dx,dy);
+      const w=__game.world();w.zoneMap.lastlight.exits=[{to:'crossroads',side:'w'}];
+      if(w.zoneMap.crossroads)w.zoneMap.crossroads.exits=w.zoneMap.crossroads.exits.map(e=>e.to==='lastlight'?{...e,side:'e'}:e);
+      w.seamless?.resetAll();w.loadZone('lastlight');w.player.invulnerable=true;
+      const rawExits=w.seamlessSurfaceActive?w.activeExitAnchors():w.exits;
+      const exit=rawExits.find(e=>e.to==='crossroads');if(!exit)throw Error('No Crossroads exit');
+      const rbox=w.activeRegionBox();
+      const center={x:rbox.cx,y:rbox.cy}, dx=center.x-exit.pos.x,dy=center.y-exit.pos.y,len=Math.hypot(dx,dy);
       const q=window.townQA={w,exit,point:d=>({x:exit.pos.x+dx/len*d,y:exit.pos.y+dy/len*d})};
       q.box=()=>{const r=document.getElementById('npc-dialogue');return {open:!r.hidden,name:r.querySelector('h2').textContent,text:r.querySelector('.dialogue-accessible').textContent,zone:w.zone.id,blocking:__game.ui.uiBlocking(),vendor:__game.ui.vendorOpen};};
       q.run=(n,pos)=>{for(let i=0;i<n;i++){if(pos)w.player.pos={...pos};w.player.tier=0;w.mireilleCd=999;__game.step(1);}return q.box();};
@@ -61,10 +65,19 @@ app.whenReady().then(async () => {
     await js('townQA.key("Escape")');
     box = await js('delete townQA.w.ledger["dialogue_seen:mireille_road_welcome"];townQA.w.npcDialogues.leaveZone();townQA.run(3,townQA.point(410));townQA.run(3,townQA.point(120))');
     assert.equal(box.open, true);
-    // Trigger the ordinary exit by actually stepping inside its travel radius.
-    box = await js(`(() => {for(let i=0;i<240 && townQA.w.zone.id==='lastlight';i++)townQA.run(1,townQA.exit.pos);return townQA.box();})()`);
-    assert.equal(box.zone, 'crossroads', 'ignoring the invitation leaves travel available');
-    assert.equal(box.open, false, 'town invitation ends on departure');
+    // Trigger the ordinary exit by actually stepping inside its travel radius (or across the seamless Sanctuary gate).
+    const seamlessDeparture = await js('townQA.w.seamlessSurfaceActive');
+    if (seamlessDeparture) {
+      box = await js(`(() => {for(let i=0;i<60 && townQA.w.zone.id==='lastlight';i++)townQA.run(1,townQA.w.clampPos(townQA.point(-140),townQA.w.player.radius));return townQA.box();})()`);
+      assert.equal(box.zone, 'crossroads', 'ignoring the invitation leaves travel available');
+      assert.equal(box.open, true, 'seamless Sanctuary gate crossing preserves admitted call-out reading lease');
+      box = await js('townQA.w.time+=17;townQA.run(2)');
+      assert.equal(box.open, false, 'admitted call-out expires after its reading lease');
+    } else {
+      box = await js(`(() => {for(let i=0;i<240 && townQA.w.zone.id==='lastlight';i++)townQA.run(1,townQA.exit.pos);return townQA.box();})()`);
+      assert.equal(box.zone, 'crossroads', 'ignoring the invitation leaves travel available');
+      assert.equal(box.open, false, 'town invitation ends on departure');
+    }
     box = await js(`(() => {
       const q=townQA,w=q.w;w.loadZone('lastlight');__game.ui.hideAll();
       q.smith=w.actors.find(a=>a.defId==='townsfolk_smith');if(!q.smith)throw Error('Brandt missing');

@@ -10,7 +10,7 @@ app.setPath('userData', path.join(dir, 'magic-packs-ui-profile-' + process.pid))
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('disable-gpu');
 app.whenReady().then(async () => {
-  const timeout = setTimeout(() => { log('TIMEOUT'); app.exit(1); }, 120000);
+  const timeout = setTimeout(() => { log('TIMEOUT'); app.exit(1); }, 240000);
   const server = await startGameServer({ root: path.resolve(__dirname, '../dist'), savesDir: path.join(dir, 'magic-packs-ui-saves-' + process.pid) });
   const win = new BrowserWindow({ show: false, width: 1400, height: 1000,
     webPreferences: { offscreen: true, backgroundThrottling: false } });

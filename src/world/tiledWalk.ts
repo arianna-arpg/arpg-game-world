@@ -152,8 +152,8 @@ function decodeU16Base64(b64: string, out: Uint16Array): void {
 export class TiledWalkField implements CellWalkField {
   readonly cellOcclusion = true as const;
   readonly cell: number;
-  readonly cols: undefined = undefined;
-  readonly rows: undefined = undefined;
+  readonly cols: number | undefined;
+  readonly rows: number | undefined;
 
   version = 0;
   readonly dirty: { x0: number; y0: number; x1: number; y1: number; v: number }[] = [];
@@ -198,12 +198,22 @@ export class TiledWalkField implements CellWalkField {
   private refreshesLeft = Infinity;
   private newBakesLeft = Infinity;
 
-  constructor(cell = DEFAULT_CELL, defaultKind = 'wall') {
-    this.cell = cell;
-    this.defaultKind = defaultKind;
-    this.kindList = [defaultKind];
-    this.kindIdx = new Map([[defaultKind, 0]]);
-    this.kindWalkable = new Uint8Array([regionKind(defaultKind)?.walkable ? 1 : 0]);
+  constructor(cellOrWidth = DEFAULT_CELL, defaultKindOrHeight: string | number = 'wall', legacyCell?: number) {
+    if (typeof defaultKindOrHeight === 'number') {
+      const resolvedCell = legacyCell ?? DEFAULT_CELL;
+      this.cell = resolvedCell;
+      this.cols = Math.max(1, Math.ceil(cellOrWidth / resolvedCell));
+      this.rows = Math.max(1, Math.ceil(defaultKindOrHeight / resolvedCell));
+      this.defaultKind = 'ground';
+    } else {
+      this.cell = cellOrWidth;
+      this.cols = undefined;
+      this.rows = undefined;
+      this.defaultKind = defaultKindOrHeight;
+    }
+    this.kindList = [this.defaultKind];
+    this.kindIdx = new Map([[this.defaultKind, 0]]);
+    this.kindWalkable = new Uint8Array([regionKind(this.defaultKind)?.walkable ? 1 : 0]);
   }
 
   get cellSize(): number { return this.cell; }

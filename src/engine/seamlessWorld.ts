@@ -1404,7 +1404,7 @@ export class SeamlessCoordinator {
 
   /** Remount an already-mounted region in place (e.g. when town layout grows,
    *  unvisited Odyssey/Quickening ground updates its level/packs, or Dev remints). */
-  remountRegionInPlace(zoneId: string, opts?: { forgetMemory?: boolean }): void {
+  remountRegionInPlace(zoneId: string, opts?: { forgetMemory?: boolean; preserveDrops?: boolean }): void {
     if (!this.active || !this.mounted.has(zoneId)) return;
     const wasActive = this.world.zone?.id === zoneId;
     const prevSeat = this.atlas.seats.get(zoneId);
@@ -1416,6 +1416,15 @@ export class SeamlessCoordinator {
       inTarget: this.regionIdAt(s.actor.pos.x, s.actor.pos.y) === zoneId,
       tier: s.actor.tier ?? 0,
     }));
+    if (opts?.preserveDrops) {
+      this.syncUntaggedEntities();
+    }
+    const rescuedDrops = opts?.preserveDrops
+      ? this.world.drops.filter(d => (this.itemRegion.get(d) ?? this.regionIdAt(d.pos.x, d.pos.y)) === zoneId)
+      : [];
+    const rescuedCorpses = opts?.preserveDrops
+      ? this.world.playerCorpses.filter(c => (this.itemRegion.get(c) ?? this.regionIdAt(c.pos.x, c.pos.y)) === zoneId)
+      : [];
     if (wasActive) {
       this.syncActiveRuntimeFromWorld();
     }
@@ -1437,6 +1446,16 @@ export class SeamlessCoordinator {
       const targetPos = s.inTarget ? vec(s.pos.x + shiftX, s.pos.y + shiftY) : s.pos;
       s.seat.actor.pos = this.world.clampPos(targetPos, s.seat.actor.radius, undefined, { tier: s.tier, mover: s.seat.actor });
     }
+    for (const d of rescuedDrops) {
+      d.pos = this.world.clampPos(vec(d.pos.x + shiftX, d.pos.y + shiftY), 8, undefined, { tier: d.tier ?? 0 });
+      this.itemRegion.set(d, zoneId);
+      if (!this.world.drops.includes(d)) this.world.drops.push(d);
+    }
+    for (const c of rescuedCorpses) {
+      c.pos = this.world.clampPos(vec(c.pos.x + shiftX, c.pos.y + shiftY), 10);
+      this.itemRegion.set(c, zoneId);
+      if (!this.world.playerCorpses.includes(c)) this.world.playerCorpses.push(c);
+    }
     if (shiftX !== 0 || shiftY !== 0 || (prevSeat && nextSeat && (prevSeat.w !== nextSeat.w || prevSeat.h !== nextSeat.h))) {
       const halo = SEAMLESS_CFG.blendBandPx * 0.55 + 220;
       if (prevSeat) {
@@ -1455,11 +1474,20 @@ export class SeamlessCoordinator {
     if (!rt) return;
     const nextSig = this.world.townSeamlessSignature();
     if (rt.townSignature === nextSig) return;
+    const layoutPrefix = (sig: string | undefined): string => {
+      if (!sig) return '';
+      const p0 = sig.indexOf('#');
+      if (p0 < 0) return sig;
+      const p1 = sig.indexOf('#', p0 + 1);
+      return p1 < 0 ? sig : sig.slice(0, p1);
+    };
     const prevW = rt.seat.w, prevH = rt.seat.h;
     const prevOx = rt.seat.originPx.x, prevOy = rt.seat.originPx.y;
     const layoutChanged = this.world.refoldTownForSeamless();
-    if (layoutChanged) {
-      this.remountRegionInPlace(START_ZONE, { forgetMemory: true });
+    const finalSig = this.world.townSeamlessSignature();
+    const stationOrTierChanged = !!rt.townSignature && layoutPrefix(rt.townSignature) !== layoutPrefix(finalSig);
+    if (layoutChanged || stationOrTierChanged) {
+      this.remountRegionInPlace(START_ZONE, { forgetMemory: true, preserveDrops: true });
       const freshRt = this.mounted.get(START_ZONE);
       if (freshRt) {
         freshRt.townSignature = this.world.townSeamlessSignature();
@@ -1472,7 +1500,7 @@ export class SeamlessCoordinator {
       }
       return;
     }
-    rt.townSignature = nextSig;
+    rt.townSignature = finalSig;
     this.world.reconcileSeamlessTownActors(rt);
     this.syncUntaggedEntities();
   }

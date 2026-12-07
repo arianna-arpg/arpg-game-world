@@ -5296,12 +5296,24 @@ export class Renderer {
   // Step under one and the whole structure's roofing fades to a sliver — the
   // interior (and whoever waits inside) reveals only when YOU are inside,
   // detached from any vision/light radius. Per-structure smoothed fade.
-  private roofFade = new WeakMap<PlacedStructure, number>();
+  private roofFade = new (class {
+    private readonly byStruct = new WeakMap<PlacedStructure, number>();
+    private readonly byId = new Map<string, number>();
+    clearFrameIds(): void { this.byId.clear(); }
+    get(key: PlacedStructure | string): number | undefined {
+      return typeof key === 'string' ? this.byId.get(key) : this.byStruct.get(key);
+    }
+    set(st: PlacedStructure, fade: number): void {
+      this.byStruct.set(st, fade);
+      this.byId.set(st.id, fade);
+    }
+  })();
   /** THE HULL LAW's per-frame roof-rect list (standing roofs — fed to the
    *  sight veil so their coverage reads solid from outside). Reused. */
   private hullRects: { x: number; y: number; w: number; h: number }[] = [];
 
   private updateRoofFades(world: World): void {
+    this.roofFade.clearFrameIds();
     const seats = world.localHumanSeats();
     const hero = world.player;
     const dt = this.frameDt;

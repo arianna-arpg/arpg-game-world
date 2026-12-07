@@ -5055,6 +5055,9 @@ export class UI {
       ?? (seat === this.getWorld().localSeat && !this.getWorld().clientActionHook
         ? this.getWorld().account.reliquary.items.find(i => i.uid === uid) ?? seat.meta.stash?.items.find(i => i.uid === uid) : undefined);
     if (!item) return null;
+    if (item.gem?.kind === 'support') {
+      return this.buildItemTooltipUncached(item, extended, seat, salv);
+    }
     const world = this.getWorld();
     const hero = world.seatHero(seat);
     const st = this.getSettings();
@@ -5062,9 +5065,7 @@ export class UI {
     const isWorn = !inBag && Object.values(seat.meta.equipped).includes(item);
     const seatNote = !item.gem && !item.mem ? this.containerPane.tooltipNote(item) : null;
     const gemSig = item.gem
-      ? (item.gem.kind === 'skill'
-        ? `s:${item.gem.skillId}:${item.gem.level}:${item.gem.rarity}:${empowermentRank(item.gem)}:${item.gem.sockets.map(s => s ? `${s.supportId}@${s.level}` : '').join(',')}`
-        : `g:${item.gem.supportId}:${item.gem.level}:${hero.skills.map(s => s ? s.def.id : '').join(',')}`)
+      ? `s:${item.gem.skillId}:${item.gem.level}:${item.gem.rarity}:${empowermentRank(item.gem)}:${item.gem.sockets.map(s => s ? `${s.supportId}@${s.level}` : '').join(',')}`
       : item.mem
         ? `m:${item.mem.length}`
         : `e:${item.rarity}:${item.craftedSockets ?? 0}:${item.sockets?.join(',') ?? ''}:${item.affixes.length}:${seatNote?.text ?? ''}`;

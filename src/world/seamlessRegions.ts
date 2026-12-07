@@ -83,6 +83,7 @@ export function isSeamlessSurfaceZone(def: ZoneDef | undefined | null): boolean 
   if (def.kind === 'port' || zoneKindOf(def)?.staticExits) return false;
   if (def.layoutType === 'unmade_vault' || def.layoutType === 'authored' || !!def.camera) return false;
   if (def.id === 'skill_showcase_stage' || def.id === 'sim_arena') return false;
+  if (def.id !== START_ZONE && def.exits.length === 0) return false;
   return true;
 }
 
