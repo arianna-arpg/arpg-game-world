@@ -14,7 +14,7 @@ import { seedGlobalRandom } from '../src/sim/rng';
 import { compatCensus, makeProbeSession, probePair } from '../src/sim/compat';
 import {
   instanceArmature, instanceCastCycle, instanceChannel, instanceChargeCost,
-  instanceDelivery, instanceEffects, makeSkillInstance,
+  instanceDelivery, instanceEffects, makeSkillInstance, supportFitsInst,
 } from '../src/engine/skills';
 import { previewSkill } from '../src/engine/skillPreview';
 import { forgeItem } from '../src/engine/itemgen';
@@ -170,7 +170,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     transitFoe.life < transitFoe.maxLife() && glideEndFoe.life < glideEndFoe.maxLife() && offPath.life === offPath.maxLife(),
     `transit=${transitFoe.life.toFixed(1)}, end=${glideEndFoe.life.toFixed(1)}`);
 
-  // Socket Twin-Crux Rigging (+1 armatureMaxCount): deploys 2nd Guignol, then 3rd & 4th presses alternate!
+  // Two Guignols form an ordered chain once the second has been placed.
   guignolInst.sockets[0] = { def: SUPPORTS.twin_strings, level: 5 };
   w.executeSkill(w.player, guignolInst, vec(w.player.pos.x - 180, w.player.pos.y));
   const twinList = w.actors.filter(a => !a.dead && a.sourceSkillId === 'iron_guignol');
@@ -184,9 +184,9 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   step(w, 0.25);
   const p1 = w.actors.find(a => a.id === firstId)!;
   const p2 = w.actors.find(a => a.id === secondId)!;
-  check('Successive re-presses at 2/2 capacity alternate cleanly across both Armatures',
-    dist(p1.pos, vec(w.player.pos.x, w.player.pos.y - 160)) < 25
-    && dist(p2.pos, vec(w.player.pos.x, w.player.pos.y + 160)) < 25);
+  check('Successive recasts move the same head forward and the tail into its previous square',
+    dist(p1.pos, vec(w.player.pos.x, w.player.pos.y + 160)) < 25
+    && dist(p2.pos, vec(w.player.pos.x, w.player.pos.y - 160)) < 25);
 }
 
 // Puppets redirect the player's paid delivery and carry its original targeting and sockets.
@@ -280,7 +280,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   check('The north construct departs while the next clockwise position still holds', dist(base, ring[0].pos) > 51 && dist(base, ring[1].pos) < 40);
 }
 
-// 6. Ventriloquist's Rig (armatureOrigin) Pure Proxy Origin Around Solid Stone Walls
+// 6. Selecting one vessel redirects the paid cast and the other vessel’s repeat.
 {
   const w = makeArena(3005);
   const px = w.player.pos.x, py = w.player.pos.y;
@@ -291,11 +291,15 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   w.player.skills[1] = novaInst;
 
   w.executeSkill(w.player, manikinInst, vec(px + 200, py));
-  w.doodads.push({ pos: vec(px + 110, py), radius: 40, kind: 'rock' });
+  manikinInst.sockets[0] = { def: SUPPORTS.twin_strings, level: 1 };
+  w.executeSkill(w.player, manikinInst, vec(px + 190, py + 80));
+  const dolls = w.actors.filter(a => !a.dead && a.owner === w.player && a.sourceSkillId === 'porcelain_manikin');
   const nearPlayerFoe = spawnFoe(w, 35, 0);
   const nearManikinFoe = spawnFoe(w, 245, 0);
 
-  w.executeSkill(w.player, novaInst, vec(nearManikinFoe.pos.x, nearManikinFoe.pos.y));
+  w.executeSkill(w.player, novaInst, dolls[0].pos);
+  const firstDamage = nearManikinFoe.maxLife() - nearManikinFoe.life; step(w, .18);
+  check('The selected Manikin survives and its partner repeats the spell at the selected body', !dolls[0].dead && dolls[1].dead && firstDamage > 0 && nearManikinFoe.maxLife() - nearManikinFoe.life > firstDamage);
   check("Ventriloquist's Rig originates Frost Nova directly out of Porcelain Manikin (hitting distant foe, not player feet)",
     nearManikinFoe.life < nearManikinFoe.maxLife() && nearPlayerFoe.life === nearPlayerFoe.maxLife());
 }
@@ -313,9 +317,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   check('Pas de Deux reads the two distinct Armature casts', p.buffs.has('taut_strings'));
   const cord = w.tethers.find(t => t.b === puppet)!;
   const reel = makeSkillInstance(SKILLS.reel_the_strings); p.skills[0] = reel;
-  const socketed = makeSkillInstance(SKILLS.reel_the_strings, 1, 1);
-  socketed.sockets[0] = { def: SUPPORTS.quicksilver_joints, level: 1 };
-  check('Quicksilver Joints quickens the actual Reel channel beat', p.speedFactor(socketed) > p.speedFactor(reel));
+  check('Quicksilver requires an Art with a movable subject', !supportFitsInst(SUPPORTS.quicksilver_joints, reel));
   p.useLock = 0; p.casting = null;
   assert.ok(w.useSkill(p, reel, at(100, 100), true));
   for (let i = 0; i < 25; i++) {
@@ -389,8 +391,110 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   const ratioGlobal = global50Dmg / baseDmg;
   check('Global armatureGain (+50%) applies 1.5x once without double-dipping (not 2.25x)',
     Math.abs(ratioGlobal - 1.5) < 0.04, `ratio=${ratioGlobal.toFixed(3)}`);
-  check('Skill-local Gilded Crux-Wire stacks multiplicatively on top of global armatureGain',
-    bothDmg > global50Dmg * 1.15, `both=${bothDmg.toFixed(1)} vs global50=${global50Dmg.toFixed(1)}`);
+  check('Gilded Eyelet leaves base puppet projection damage intact',
+    Math.abs(bothDmg - global50Dmg) < .001, `both=${bothDmg.toFixed(1)} vs global50=${global50Dmg.toFixed(1)}`);
+}
+
+// Placement, slack and hooks are spatial effects. Exercise them with moving endpoints.
+{
+  const w = makeArena(3042), p = w.player, base = { ...p.pos };
+  const at = (x: number, y = 0) => vec(base.x+x, base.y+y);
+  const totem = makeSkillInstance(SKILLS.flame_totem, 1, 5);
+  for (const [i, id] of ['transient_inferno','razor_catenary','long_skein','gilded_crux'].entries()) {
+    check(id + ' fits the fire-bond totem', supportFitsInst(SUPPORTS[id],totem));
+    totem.sockets[i] = { def: SUPPORTS[id], level: 1 };
+  }
+  p.skills[0] = totem; w.executeSkill(p,totem,at(150)); step(w,.2);
+  const band = w.tethers.find(t => t.visual === 'transient_inferno')!;
+  const firePost = w.actors.find(a => a.owner === p && a.summonInst === totem)!;
+  firePost.construct!.castInst = undefined; firePost.casting = null;
+  const mid = spanPoint(band.a.pos,band.b.pos,undefined,.5);
+  const hookCount = Math.min(6,Math.max(1,Math.round(dist(band.a.pos,band.b.pos)/42)));
+  const hook = spanPoint(band.a.pos,band.b.pos,undefined,.5/hookCount);
+  const foe = spawnFoe(w,hook.x-base.x,hook.y-base.y);
+  step(w,.15);
+  check('A fire-bond barb hooks a crossing foe', foe.statuses.some(s=>s.id==='barb_caught'));
+  foe.pos.y += 20; const heldLife=foe.life; step(w,.62);
+  check('Caught enemies keep receiving fire bond damage off the original line',foe.life<heldLife);
+  const hp=foe.life; foe.pos.y+=75; step(w,.035,.01);
+  check('Forcing a hooked enemy away deals the physical tear immediately',foe.life<hp);
+  const returning = spawnFoe(w, hook.x-base.x, hook.y-base.y);
+  step(w,.25);
+  check('A torn barb is dormant during regrowth', !returning.statuses.some(s=>s.id==='barb_caught'));
+  step(w,1.85);
+  check('A regrown barb can catch another enemy', returning.statuses.some(s=>s.id==='barb_caught'));
+  const oldFoe=spawnFoe(w,mid.x-base.x,mid.y-base.y);
+  p.pos = at(0,120); step(w,.2);
+  const oldHp=oldFoe.life; step(w,.62);
+  check('Slack carries the fire bond at its old position',oldFoe.life<oldHp);
+  // Slack unwinds; wait until the sampled span has expired.
+  step(w,1.35); const fadedHp=oldFoe.life; step(w,.55);
+  check('Expired slack stops applying the original contact damage',oldFoe.life===fadedHp,JSON.stringify({before:fadedHp,after:oldFoe.life,pos:oldFoe.pos,a:band.a.pos,b:band.b.pos,bend:band.bend,status:oldFoe.statuses.map(s=>s.id),radius:oldFoe.radius}));
+  // A second end at the old position gives the walker a stationary cord to cross.
+  const web = makeSkillInstance(SKILLS.leyline_web,1,1);
+  web.sockets[0]={def:SUPPORTS.gilded_crux,level:1}; p.skills[1]=web;
+  w.executeSkill(p,web,at(-55,70)); w.executeSkill(p,web,at(55,70)); step(w,.12);
+  p.pos=at(0,35); step(w,.04);
+  const pinned=w.tethers.find(t=>t.inst===web && t.bend);
+  check('Crossing a stationary web pins its bend at the crossing point',pinned?.bend && Math.abs(pinned.bend.y-at(0,70).y)<3);
+  const originalPin = { ...pinned!.bend! };
+  p.pos=at(35,35); step(w,.35); p.pos=at(35,95); step(w,.04);
+  check('A second crossing moves the existing eyelet',dist(originalPin,pinned!.bend!)>20);
+  const packet = serializeSnapshot(w, 3);
+  check('The peer snapshot carries the routed shape', packet.tethers.some(t => t.bend
+    && Math.abs(t.bend.x - pinned!.bend!.x) < .1));
+}
+{
+  const w=makeArena(3043), p=w.player, base={...p.pos}, at=(x:number,y=0)=>vec(base.x+x,base.y+y);
+  const bulb=makeSkillInstance(SKILLS.rootstock_bulb,1,3);
+  bulb.sockets[0]={def:SUPPORTS.tinkers_arsenal,level:1}; bulb.sockets[1]={def:SUPPORTS.twin_strings,level:1};
+  p.skills[0]=bulb;
+  for(const x of [45,85,125]) w.executeSkill(p,bulb,at(x));
+  const bodies=w.activeCultivarsOf(p).sort((a,b)=>a.id-b.id);
+  check('Tinker and Twin each add one plant',bodies.length===3);
+  bodies[0].construct!.cultivarGrowth=1.25;
+  w.executeSkill(p,bulb,at(155));
+  check('Snake placement keeps all identities, stages and predecessor positions',
+    bodies.every((b,i)=>!b.dead && dist(b.pos,at([155,45,85][i]))<2) && bodies[0].construct!.cultivarGrowth===1.25);
+}
+{
+  const w=makeArena(3044), p=w.player, base={...p.pos}, at=(x:number)=>vec(base.x+x,base.y);
+  const doll=makeSkillInstance(SKILLS.iron_guignol,1,2);
+  doll.sockets[0]={def:SUPPORTS.quicksilver_joints,level:1}; p.skills[0]=doll;
+  w.executeSkill(p,doll,at(45)); const body=w.actors.find(a => !a.dead && a.owner === p && a.summonInst === doll)!, foe=spawnFoe(w,115);
+  p.useLock=0; assert.ok(w.useMetaSkill(p,doll,body.pos));
+  for(let i=0;i<25;i++) {
+    w.applyInputs(new Map([[w.localSeat.id,{dx:0,dy:0,aim:at(175),edge:[],held:[true]}]]),.025); w.update(.025);
+  }
+  check('Holding Silver Leading moves the selected living puppet and deals contact damage',
+    !body.dead && body.pos.x>at(120).x && foe.life<foe.maxLife(),
+    JSON.stringify({x:body.pos.x-base.x,hp:foe.life,active:p.casting?.inst.def.id,held:p.casting?.held,aim:p.aimPos}));
+  w.applyInputs(new Map([[w.localSeat.id,{dx:0,dy:0,aim:at(220),edge:[],held:[]}]]),.04); step(w,.12);
+  const stopped={...body.pos}; step(w,.2); p.useLock=0;
+  check('Release leaves the puppet where it stopped and starts its command cooldown',
+    dist(stopped,body.pos)<1 && !w.useMetaSkill(p,doll,body.pos));
+}
+
+{
+  const w = makeArena(3045), p = w.player;
+  const summon = makeSkillInstance(SKILLS.summon_skeleton, 1, 1);
+  summon.sockets[0] = { def: SUPPORTS.quicksilver_joints, level: 1 };
+  p.skills[0] = summon;
+  w.executeSkill(p, summon, p.pos);
+  const body = w.actors.find(a => !a.dead && a.owner === p && a.summonInst === summon)!;
+  const goal = vec(body.pos.x + 90, body.pos.y + 30);
+  p.useLock = 0;
+  check('A summoned skeleton accepts the same held lead', w.useMetaSkill(p, summon, body.pos));
+  for (let i = 0; i < 24; i++) {
+    w.applyInputs(new Map([[w.localSeat.id, {dx:0,dy:0,aim:goal,edge:[],held:[true]}]]), .025);
+    w.update(.025);
+  }
+  check('The selected minion reaches the cursor while its own walking input is suppressed', dist(body.pos,goal)<6);
+  w.applyInputs(new Map([[w.localSeat.id,{dx:0,dy:0,aim:goal,edge:[],held:[]}]]),.04);
+  step(w,.12);
+  const old = { ...body.pos };
+  w.moveActor(body, 0, 1, .1);
+  check('Releasing the lead restores ordinary minion movement', dist(old,body.pos)>1);
 }
 
 // 9. Live previewSkill Rows & Co-op Snapshot Parity
@@ -495,7 +599,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   }
 }
 
-// 11. Census Hygiene & Live probePair Verification across all 6 Armature Inscriptions
+// 11. Socket compatibility and support payload coverage.
 {
   const census = compatCensus();
   const armSuspects = census.rows.filter(r =>
@@ -516,7 +620,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     ['iron_guignol', 'gilded_crux'],
     ['porcelain_manikin', 'twin_strings'],
     ['voltaic_caryatid', 'razor_catenary'],
-    ['crux_pirouette', 'long_skein'],
+    ['reel_the_strings', 'long_skein'],
     ['frost_nova', 'ventriloquist_rig'],
     ['iron_guignol', 'quicksilver_joints'],
     ['iron_guignol', 'conductive_wire'],
@@ -526,6 +630,8 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   for (const [skillId, supId] of pairs) {
     const row = census.rows.find(r => r.skillId === skillId && r.supportId === supId);
     check(`compatCensus fits ${skillId} + ${supId}`, Boolean(row && row.fit === 'host'));
+    // Spatial inscriptions are exercised with moving actors and deliberate aim above.
+    if ((ARMATURE_SUPPORTS as readonly string[]).includes(supId)) continue;
     const res = probePair(session, row!).result;
     check(`probePair('${skillId}', '${supId}') proves effective`,
       res.verdict === 'effective',

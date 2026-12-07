@@ -139,6 +139,7 @@ export const SKILL_SELFS: Readonly<Record<string, SelfProfile>> = {
   crushing_throw: p('claw', 'cracks', 5, 'snap'),
   revoke_writ: p('gate', 'runes', 6, 'snap'),
   reel_the_strings: p('claw', 'blades', 5, 'snap'),
+  silver_leading: p('claw', 'blades', 3, 'snap'),
   dismiss_puppets: p('claw', 'blades', 2, 'open'),
   voltaic_caryatid: p('coil', 'sparks', 3, 'open'),
   curtain_transposition: p('veil', 'souls', 5, 'twist'),

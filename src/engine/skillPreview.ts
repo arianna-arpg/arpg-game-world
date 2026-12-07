@@ -1009,6 +1009,9 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const pInt = Math.max(0.25, armature.pulseInterval / Math.max(0.4, get('constructCastRate')));
       push('armaturePulse', ['stat/armatureGain', 'stat/constructCastRate'], 'Stage pulse', `${pct((armature.pulseScale ?? 0.4) * gainMult)} / ${secs(pInt)}`, 'detail');
     }
+  } else if (socketSpec(inst, 'chosenProxy')) {
+    push('armatureOrigin', ['rule/boneArmature'], 'Cast origin', 'Aimed construct', 'headline',
+      'Aim at your construct to cast there at 80% damage. Other Manikins repeat a spell at that spot.');
   } else if (!def.tags.includes('armature') && get('armatureOrigin') > 0) {
     push('armatureOrigin', ['stat/armatureOrigin', 'rule/boneArmature'], 'Cast origin', 'Active Armature / Proxy', 'headline',
       'projects from active Armature or Echo proxy; falls back to caster');

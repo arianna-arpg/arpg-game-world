@@ -1061,6 +1061,7 @@ export const SKILL_ICON_CATALOG = {
   iron_guignol: ["figure","command","blades"],
   porcelain_manikin: ["masks","web","snowflake"],
   voltaic_caryatid: ["figure","web","lightning"],
+  silver_leading: ["hook","recall","star"],
   reel_the_strings: ["hook","recall","blades"],
   crux_pirouette: ["blades","orbit","figure"],
   curtain_transposition: ["masks","blink","void"],

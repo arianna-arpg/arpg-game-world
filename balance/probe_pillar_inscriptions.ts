@@ -269,7 +269,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
 
   const sweepFoe = spawnFoe(w,w.player.pos.x,w.player.pos.y-85,6000);
   const transInst=makeSkillInstance(SKILLS.curtain_transposition,10,2);
-  transInst.sockets[0]=makeSupportInstance(SUPPORTS.long_skein,5);
+  guigInst.sockets[0]=makeSupportInstance(SUPPORTS.long_skein,5);
   w.player.skills[1]=transInst;
   const start={...w.player.pos};
   w.executeSkill(w.player,transInst,start); step(w,1.3);
@@ -383,7 +383,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const ray = makeSkillInstance(SKILLS.heliostat_ray, 10, 2);
   ray.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
   ray.sockets[1] = makeSupportInstance(SUPPORTS.bipolar_imprint, 22);
-  w2.executeSkill(w2.player, ray, vec(w2.player.pos.x + 260, w2.player.pos.y + 120));
+  w2.executeSkill(w2.player, ray, w2.actors.find(a => !a.dead && a.owner === w2.player && a.sourceSkillId === 'iron_guignol')!.pos);
 
   const polarizedCount = [prismFoeTop, prismFoeMid, prismFoeBot].filter(f =>
     f.life < f.maxLife() && f.statuses.some(s => s.id === 'boreal_pole' || s.id === 'austral_pole')).length;
@@ -693,49 +693,31 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     }
     w.player.skills[0] = web;
     const wireFoe = spawnFoe(w, w.player.pos.x, w.player.pos.y, 12000);
-    // Place two nodes 390px apart (> 340 bare network radius, < 340 * 1.66 Long-Skein + Barbed Catenary span!)
-    w.executeSkill(w.player, web, vec(w.player.pos.x - 195, w.player.pos.y));
-    w.executeSkill(w.player, web, vec(w.player.pos.x + 195, w.player.pos.y));
-    step(w, 2.0);
-    return {
-      tethers: w.tethers.length,
-      dmg: wireFoe.maxLife() - wireFoe.life,
-      bled: wireFoe.statuses.some(s => s.id === 'bleed'),
-    };
+    w.executeSkill(w.player, web, vec(w.player.pos.x - 64, w.player.pos.y));
+    w.executeSkill(w.player, web, vec(w.player.pos.x + 64, w.player.pos.y));
+    step(w, .6);
+    return { tethers: w.tethers.length, caught: wireFoe.statuses.some(s => s.id === 'barb_caught') };
   };
-  const bareWeb = measureWeb(false);
-  const barbedWeb = measureWeb(true);
+  const bareWeb = measureWeb(false), barbedWeb = measureWeb(true);
   const tripTotem = makeSkillInstance(SKILLS.flame_totem, 10, 3);
   tripTotem.sockets[0] = makeSupportInstance(SUPPORTS.tripwire_web, 5);
-  check('Barbed Catenary & Long-Skein Spool extend Leyline Web span, boost wire DPS, inflict Bleed, and self-lift via Tripwire Web',
-    bareWeb.tethers === 0 && barbedWeb.tethers >= 1 && barbedWeb.dmg > 20 && barbedWeb.bled
-      && supportFitsInst(SUPPORTS.razor_catenary, tripTotem),
-    `tethers=${bareWeb.tethers}->${barbedWeb.tethers}, dmg=${barbedWeb.dmg.toFixed(1)}, bled=${barbedWeb.bled}`);
+  check('Barbs hook on native Leyline Web and fit a construct that gained Tripwire Web',
+    bareWeb.tethers > 0 && !bareWeb.caught && barbedWeb.caught && supportFitsInst(SUPPORTS.razor_catenary, tripTotem));
 
-  // (32) Ventriloquist's Rig grants 'armature', opens Gilded Crux-Wire & Long-Skein Spool, and projects from Shadow Clone
-  const measureCloneVent = (withCrux: boolean) => {
-    const w = makeArena(20261243);
-    const clone = makeSkillInstance(SKILLS.shadow_clone, 10, 2);
-    const nova = makeSkillInstance(SKILLS.frost_nova, 10, 3);
-    nova.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
-    if (withCrux) nova.sockets[1] = makeSupportInstance(SUPPORTS.gilded_crux, 5);
-    w.player.skills[0] = clone;
-    w.player.skills[1] = nova;
-    w.executeSkill(w.player, clone, vec(w.player.pos.x, w.player.pos.y));
-    const cloneActor = w.actors.find(a => !a.dead && a.owner === w.player && a.construct?.kind === 'echo')!;
-    cloneActor.pos = vec(w.player.pos.x - 240, w.player.pos.y); // far from player, right beside target!
-    const clonePrey = spawnFoe(w, cloneActor.pos.x + 30, cloneActor.pos.y, 12000);
-    w.executeSkill(w.player, nova, vec(clonePrey.pos.x, clonePrey.pos.y));
-    return {
-      cruxFits: supportFitsInst(SUPPORTS.gilded_crux, nova),
-      dmg: clonePrey.maxLife() - clonePrey.life,
-    };
-  };
-  const ventOnly = measureCloneVent(false);
-  const ventCrux = measureCloneVent(true);
-  check("Ventriloquist's Rig grants 'armature', opens Gilded Crux-Wire, projects Frost Nova from Shadow Clone, and compounds armatureGain",
-    ventOnly.cruxFits && ventOnly.dmg > 10 && ventCrux.dmg > ventOnly.dmg * 1.25,
-    `cruxFits=${ventOnly.cruxFits}, dmg=${ventOnly.dmg.toFixed(1)}->${ventCrux.dmg.toFixed(1)}`);
+  // An echo is also a selectable construct. Casting beside it uses the normal origin.
+  const wClone = makeArena(20261243);
+  const clone = makeSkillInstance(SKILLS.shadow_clone, 10, 2);
+  const nova = makeSkillInstance(SKILLS.frost_nova, 10, 3);
+  nova.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
+  wClone.player.skills = [clone, nova];
+  wClone.executeSkill(wClone.player, clone, wClone.player.pos);
+  const body = wClone.actors.find(a => a.owner === wClone.player && a.construct?.kind === 'echo')!;
+  body.pos = vec(wClone.player.pos.x - 220, wClone.player.pos.y);
+  const prey = spawnFoe(wClone, body.pos.x + 35, body.pos.y, 12000);
+  wClone.executeSkill(wClone.player, nova, prey.pos);
+  const ordinary = prey.life;
+  wClone.executeSkill(wClone.player, nova, body.pos);
+  check('The cast moves to the aimed echo only when directly selected', ordinary === prey.maxLife() && prey.life < ordinary);
 
   // (33) Dipolar Imprint + Lodestar Winding + Wide Meridian on Firebolt & Coercive Induction self-lifting via Battering Ram
   const measureTelluricBolt = (withLodestarAndMeridian: boolean) => {
@@ -882,7 +864,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // crosses 0 -> Equinox Transit!
   const sawWritTransit = wSyzCross.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
   const hpBeforeProjVespers = syzFoe.life;
-  wSyzCross.executeSkill(wSyzCross.player, vespers, vec(620, 400)); // projected from Iron Guignol!
+  wSyzCross.executeSkill(wSyzCross.player, vespers, wSyzCross.actors.find(a => !a.dead && a.owner === wSyzCross.player && a.sourceSkillId === 'iron_guignol')!.pos); // projected from Iron Guignol!
   step(wSyzCross, 0.25);
   check("Horologe Escapement + Weighted Bob drive Syzygy Pendulum on Cinder/Hoarfrost Writs, & Ventriloquist's Rig projects Equinox Vespers from Iron Guignol",
     supportFitsInst(SUPPORTS.lead_pendulum, cinderW)
@@ -1044,7 +1026,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   remBulb.construct!.cultivarStage = 'sapling';
   remBulb.construct!.cultivarPulseAt = wFourWay.time + 99;
   const snapPrey = spawnFoe(wFourWay, 625, 400, 40000); // Hit ONLY by the remote Bulb's Synchronized Briar Snap!
-  wFourWay.executeSkill(wFourWay.player, lash4, vec(700, 400));
+  wFourWay.executeSkill(wFourWay.player, lash4, wFourWay.actors.find(a => !a.dead && a.owner === wFourWay.player && a.sourceSkillId === 'iron_guignol')!.pos);
   check("Cross-Pillar 4-Way: Ventriloquist's Rig projects Cambium Lash (+Horologe Escapement) from Iron Guignol, stepping Syzygy needle & commanding distant Briar Snap",
     Math.abs(wFourWay.player.syzygyNeedle) >= 30
     && snapPrey.life < snapPrey.maxLife());

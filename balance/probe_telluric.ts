@@ -810,7 +810,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   wVent.executeSkill(wVent.player, armInst, vec(vx + 90, vy - 130));
   const farFoe = spawnFoe(wVent, 195, -130, 12000);
   const farX0 = farFoe.pos.x;
-  wVent.executeSkill(wVent.player, ventExpel, vec(farFoe.pos.x, farFoe.pos.y));
+  wVent.executeSkill(wVent.player, ventExpel, wVent.actors.find(a => !a.dead && a.owner === wVent.player && a.sourceSkillId === 'iron_guignol')!.pos);
   step(wVent, 0.2);
   check("Cross-Pillar: Ventriloquist's Rig projects Great Declination ('expel') directly from active Bone Armature",
     farFoe.life < 12000 && farFoe.pos.x > farX0 + 25,

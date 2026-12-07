@@ -166,6 +166,7 @@ export const DEBUFF_LOOKS: Partial<Record<string, DebuffLook>> = {
   bog_rot: skin('mushroom','Mottled bog rot and a fungal cap','#868a58',.17,{kind:'caps',color:'#a6ac79',scale:.68}),
   scalded: surface('kettle','Blister in addition to bank-scaled steam',{kind:'bloatSacs',color:'#eba985',x:.47,y:.3,scale:.68,params:{n:2}}),
   lamprey_flop: worn('leech','Curled flopping mark at the tail',{lean:.4,parts:[ink('leech','#dbb3bc',-.66,.16,.98)]}),
+  barb_caught: surface('web','A hooked cord at the ankle',{kind:'net',x:.35,y:.20,scale:1}),
   ensnared: surface('web','Netting snagged across the feet',{kind:'net',x:.35,y:.20,scale:1.55}),
   caulmired: surface('membrane','Clinging folds of membrane',ink('membrane','#b59aac',-.21,.58,1.08)),
   blightmired: surface('thorns','Thorny blight snagging the ankles',ink('thorns','#b0c884',.1,.59,1.22)),
