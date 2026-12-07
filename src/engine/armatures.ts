@@ -15,6 +15,8 @@ export type ArmatureKind = 'guignol' | 'manikin' | 'caryatid';
 
 export interface ArmatureSpec {
   kind: ArmatureKind;
+  /** Redirect one owned cast. Other apparatuses retain their authored relay behavior. */
+  puppet?: true;
   /** Base damage multiplier applied when the owner's direct offensive skills relay from this Armature. */
   relayGain: number;
   /** Base minimum seconds between relayed projections per Armature (default ARMATURE_CFG.relayInterval). */

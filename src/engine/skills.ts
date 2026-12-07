@@ -1902,6 +1902,8 @@ export interface ConeDelivery {
    *  mechanically; this makes them read that way (Umbral Lance,
    *  Sunpiercer). Pure visuals; the hit test is unchanged. */
   beamFx?: true;
+  /** Trace a finite ray. A thread arcs through the cursor and exits on its local tangent. */
+  rayPath?: 'straight' | 'thread';
   /** Terrain occlusion: 'blocked' (default — a wall EATS the ray/breath:
    *  victims without a firing line are spared and the beamFx line clips at
    *  the stone) or 'free' (burns through). `phasing` stat frees from data. */
@@ -2676,6 +2678,8 @@ export function instanceBirth(inst: SkillInstance): BirthEffect | undefined {
 }
 
 export interface ConstructDelivery {
+  /** Each living segment can anchor an Espalier vine. */
+  cultivarAnchor?: boolean;
   /** Ground-device arming and contact policy, shared with authored monster traps. */
   deviceTrigger?: import('./groundDevices').DeviceTriggerSpec;
   type: 'construct';
@@ -4624,7 +4628,7 @@ export interface OpticConvergenceEffect {
  *  positions with an active Armature in a dual-origin shatter ('transpose'). */
 export interface ArmatureCommandEffect {
   type: 'armatureCommand';
-  mode: 'reel' | 'pirouette' | 'transpose';
+  mode: 'reel' | 'pirouette' | 'transpose' | 'volt' | 'dismiss';
   /** Maximum reach for command destination or transpose target selection. */
   range: number;
   /** Burst damage multiplier unleashed around each Armature / focal intersection. */
@@ -6227,6 +6231,20 @@ export function treePickOpen(inst: SkillInstance): boolean {
 // ---------------------------------------------------------------------------
 
 export interface SupportDef {
+  inverseStages?: true;
+  polishedFace?: true;
+  parallelCut?: true;
+  sightlineArray?: true;
+  collimation?: true;
+  bankGuide?: true;
+  focalEmber?: true;
+  glintBore?: true;
+  chargeFloor?: true;
+  martialChain?: true;
+  vacuumAperture?: true;
+  guardRim?: true;
+  chiPoint?: true;
+  lightningWard?: number;
   /** Additional visual destinations for a mechanic whose scope is unique to this support. */
   presentation?: {
     roles?: readonly import('../data/supportVisuals').SupportRole[];
@@ -6773,8 +6791,13 @@ export function skillRarityFloor(weights: Partial<Record<SkillRarity, number>>):
 
 /** A skill as OWNED by an actor: definition + level + socketed supports. */
 export interface SkillInstance {
+  /** Charges committed to this cast copy by a successful manual tap sequence. */
+  leydenPaid?: number;
+  guardRimReduction?: number;
   /** Element imprinted on this cast of a field's emitted payload. */
   fieldElement?: DamageType;
+  opticalUse?: number;
+  prismComponent?: DamageType;
   summonSchools?: string[];
   summonArtCast?: SummonArtCast;
   frameCast?: FrameCast;
@@ -7010,7 +7033,7 @@ const SUPPORT_IDENTITY_FIELD_LIST = [
  *  of these never forwards to minions — whole-gem, no field surgery. It
  *  still sockets and works the summon skill itself by the ordinary rules. */
 const MINION_SEAT_BOUND_FIELD_LIST = [
-  'trigger', 'triggerPermit', 'overcharge', 'meta', 'strikeTiming',
+  'trigger', 'triggerPermit', 'overcharge', 'meta', 'strikeTiming', 'martialChain', 'chiPoint',
   'curseOnHit', 'curseField', 'auraDuration', 'reserveLife',
   'gate', 'chargeCost',
   // The granted shed is the KEEPER's orb economy (rollKillOrbs reads the
@@ -7053,6 +7076,7 @@ export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
  *  below is compile-checked: adding a SupportDef field without deciding
  *  its seat-bound-or-rides fate is a tsc error naming the field. */
 const MINION_RIDABLE_FIELD_LIST = [
+  'polishedFace', 'parallelCut', 'sightlineArray', 'collimation', 'bankGuide', 'focalEmber', 'glintBore',
   'mods', 'perLevel', 'levelBonus', 'levelBonusPer', 'grantsTags',
   'tether', 'aim', 'constructFx', 'devour',
   'fissureVolatile', 'fissureAftershock', 'fissureRoulette',
@@ -7063,7 +7087,7 @@ const MINION_RIDABLE_FIELD_LIST = [
   'trail', 'fissureTrail', 'targeting', 'turret', 'cascade', 'pulse',
   'followUp', 'zoneFollow', 'exposure', 'zoneGrow', 'zoneSizeOver',
   'cadence', 'pendulum', 'echo', 'summon', 'fuse', 'gather', 'shellGraft',
-  'variance', 'sequel', 'contagion',
+  'variance', 'sequel', 'contagion', 'inverseStages', 'chargeFloor', 'guardRim', 'vacuumAperture', 'lightningWard',
   // A minion spamming its one bolt ramps it honestly — the pile lives on
   // the minion's own instance and ticks in its own updateTimers.
   'selfStack',
@@ -7253,7 +7277,31 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     const d = instanceDelivery(inst);
     return d.type === 'construct' && ['totem', 'sentry'].includes(d.kind) && !!d.castSkillId;
   },
+  martialStrike: (inst, param) => {
+    const d = instanceDelivery(inst);
+    const form = inst.def.leyden?.kind;
+    const arc = d.type === 'melee' || d.type === 'cone' || (d.type === 'ground' && !!d.sweep);
+    if (param === 'chi') return arc || d.type === 'projectile';
+    if (param === 'chain') return arc && (form === 'knuckle' || form === 'heel' || form === 'needle'
+      || ((d.type === 'melee' || d.type === 'cone') && ['cast','perfect','timed','overcharge'].includes(instanceCastMode(inst))
+        && !inst.def.concentration && !inst.def.invokes && !instancePool(inst) && !inst.def.attackSequence));
+    return arc;
+  },
+  chargeConsumer: inst => [instanceChargeCost(inst), instanceSideFeast(inst)].some(cost => cost && cost.amount !== 0)
+    || ['needle','bolt'].includes(inst.def.leyden?.kind ?? ''),
   projectileFlight: inst => instanceDelivery(inst).type === 'projectile',
+  glasswork: (inst, mode) => {
+    const d = instanceDelivery(inst);
+    const flight = d.type === 'projectile';
+    if (mode === 'cut') return flight && !d.rehit && ((d.pierce ?? 0) > 0
+      || instanceMods(inst).some(mod => mod.stat === 'pierceCount' && mod.value > 0));
+    if (mode === 'solar') return flight || SUPPORT_MECHANISMS.beam(inst);
+    const fixture = (d.type === 'construct' && !d.follows && d.kind !== 'echo' && d.kind !== 'decoy' && !instanceArmature(inst))
+      || instanceEffects(inst).some(fx => fx.type === 'opticConvergence') || placedVessel(inst);
+    if (mode === 'array') return fixture && (d.type !== 'construct' || (d.aims ?? CONSTRUCT_KIND_AIMS[d.kind]));
+    if (mode === 'bore') return flight || fixture;
+    return fixture;
+  },
   stationaryObject: inst => {
     const d = instanceDelivery(inst);
     return (d.type === 'construct' && !d.follows && d.kind !== 'echo' && !instanceArmature(inst)) || placedVessel(inst);
@@ -7261,7 +7309,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   timedObject: inst => {
     const d = instanceDelivery(inst);
     return ((d.type === 'construct' || d.type === 'summon') && (d.duration ?? 0) > 0)
-      || (d.type === 'ground' && (d.lingerDuration ?? 0) > 0) || !!instanceWrit(inst) || placedVessel(inst);
+      || (d.type === 'ground' && !d.sweep && (d.lingerDuration ?? 0) > 0) || !!instanceWrit(inst) || placedVessel(inst);
   },
   stagedObject: inst => {
     const d = instanceDelivery(inst);
@@ -7272,7 +7320,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     const d = instanceDelivery(inst);
     return d.type === 'construct' && (
       (['totem', 'sentry', 'pylon'].includes(d.kind) && !!d.castSkillId)
-      || !!instanceArmature(inst)
+      || (!!instanceArmature(inst) && !instanceArmature(inst)?.puppet)
       || !!instanceOptic(inst)
       || instanceTelluric(inst)?.kind === 'terrella'
       || instanceSyzygy(inst)?.kind === 'orrery'
@@ -7550,7 +7598,8 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   /** Arts that string damaging catenary, tripwire, or lodged-arrow tethers (native or grafted). */
   tether: (inst, _param, asking) => {
     const d = instanceDelivery(inst);
-    return !!instanceArmature(inst)
+    return (!!instanceArmature(inst) && !instanceArmature(inst)?.puppet)
+      || inst.def.effects.some(e => e.type === 'armatureCommand' && (e.mode === 'volt' || e.mode === 'reel'))
       || !!inst.def.tether
       || (d.type === 'projectile' && !!d.plantOnLand?.embed?.beam)
       || hostSockets(inst).some(s => s.def !== asking && s.def.tether !== undefined);
@@ -7918,7 +7967,7 @@ export function supportMechanismsFit(sup: SupportDef, inst: SkillInstance): bool
  */
 export function supportFitsInst(sup: SupportDef, inst: SkillInstance, rolled?: SupportRolled): boolean {
   return supportFitsOwnInst(sup, inst, rolled)
-    || attackSequenceSweepInstances(inst).some(component => supportFitsOwnInst(sup, component, rolled));
+    || (!sup.martialChain && attackSequenceSweepInstances(inst).some(component => supportFitsOwnInst(sup, component, rolled)));
 }
 
 /** One delivery's gate. Component admission never widens the host's tags. */

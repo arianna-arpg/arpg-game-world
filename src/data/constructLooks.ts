@@ -203,6 +203,7 @@ export const CONSTRUCT_BODY_LOOKS: Record<string, LookDef> = {
   device_leyline_web: body([
     part('deviceArch', { scale: .76 }), gem(.62), part('silkAnchors', { scale: .74 }),
   ], .7),
+  device_witness_glass: body([plinth(), part('deviceArch'), part('gem', { scale: .65 })], .69),
   device_silvered_speculum: body([
     plinth(), part('deviceArch', { scale: .84 }), part('shield', { scale: .68 }), part('gem', { x: .16, scale: .32 }),
   ], .68),
@@ -220,10 +221,6 @@ export const CONSTRUCT_BODY_LOOKS: Record<string, LookDef> = {
     part('deviceCoffer', { scale: .76 }), part('votiveWing', { scale: .68, mirror: true }),
     part('orb', { x: .24, scale: .54 }), part('silkAnchors', { scale: .82 }),
   ], .7),
-  device_voltaic_caryatid: body([
-    part('deviceFork', { scale: .88 }), part('totemPost', { scale: .74, params: { rings: 2 } }),
-    part('boltCrest', { x: .22, scale: .66 }), part('silkAnchors', { scale: .78 }),
-  ], .72),
   device_iron_terrella: body([
     plinth(), part('deviceArch', { scale: .9, rot: Math.PI / 2 }),
     part('orb', { x: .08, scale: .74 }), part('boltCrest', { x: .24, scale: .46 }),
@@ -303,12 +300,6 @@ export const CONSTRUCT_BODY_LOOKS: Record<string, LookDef> = {
     part('barbs', { x: .2, scale: .9 }),
     part('silkAnchors', { scale: .92 }),
   ], .76),
-  device_leyden_bell: body([
-    plinth(),
-    part('deviceArch', { scale: .94 }),
-    part('bell', { scale: .92, params: { swing: 0 } }),
-    part('boltCrest', { x: .24, scale: .58 }),
-  ], .78),
 };
 
 /** Mature forms use the same palette and ownership mark as their planted body. */

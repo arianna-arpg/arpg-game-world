@@ -437,13 +437,20 @@ export function drawSkillBeam(ctx: CanvasRenderingContext2D, f: EffectVoiceFlash
   ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
   // Both the tapered cone and the wall-clipped endpoint constrain all ink.
   const half = Math.min(.45, (f.arc?.arcRad ?? .08) / 2);
-  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, len, -half, half); ctx.closePath(); ctx.clip();
+  ctx.beginPath();
+  if (kind === 'thread') ctx.rect(0, -2, len, 4);
+  else { ctx.moveTo(0, 0); ctx.arc(0, 0, len, -half, half); ctx.closePath(); }
+  ctx.clip();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.strokeStyle = withAlpha(f.color, .4 * t); ctx.lineWidth = 7;
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len, 0); ctx.stroke();
   ctx.strokeStyle = withAlpha(shade(f.color, .7), .9 * t); ctx.fillStyle = withAlpha(f.color, .7 * t); ctx.lineWidth = 1.6;
   const width = (x: number) => Math.min(12, x * Math.sin(half) * .7);
-  if (kind === 'lance') {
+  if (kind === 'thread') {
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(len * .52, width(len) * Math.sin(age * 5), len, 0);
+    ctx.stroke();
+  } else if (kind === 'lance') {
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len * .78, -width(len * .78) * .35);
     ctx.lineTo(len, 0); ctx.lineTo(len * .78, width(len * .78) * .35); ctx.closePath(); ctx.fill(); ctx.stroke();
   } else if (kind === 'braid') {

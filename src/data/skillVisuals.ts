@@ -216,7 +216,6 @@ export const SKILL_BURSTS: Readonly<Record<string, SkillBurstProfile>> = {
   red_strings_curtain_slash: p('blades', 'orbit', 11, 'blood', 3),
   ossuary_pact_quake: p('cracks', 'out', 11, 'teeth', 3),
   eternal_bough_briar_surge: p('petals', 'out', 11, 'ice', 3),
-  spell_sponge_mantle: p('shields', 'in', 9, 'arcs', 2),
 };
 
 /** Existing fx transport is enough: no new save or network identity field. */

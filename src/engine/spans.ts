@@ -73,6 +73,8 @@ export interface SpanRowSpec {
    *  sky-void the zone's holes are made of, so falls and visuals need no
    *  new vocabulary. */
   voidRegion?: string;
+  /** Solid ground exposed when a surface drains. It never produces a collapse or fall. */
+  bedRegion?: string;
 }
 
 export const SPAN_CFG = {
@@ -129,7 +131,7 @@ export class SpanField {
     for (const s of specs) {
       const cells = byKind.get(s.region) ?? [];
       if (!cells.length) continue; // the layout painted none of this kind here
-      for (const i of cells) this.mine.add(i);
+      if (!s.bedRegion) for (const i of cells) this.mine.add(i);
       this.rows.push({ spec: s, cells: Int32Array.from(cells), state: SpanState.Held, fadeLeft: 0 });
     }
     // TRUTH ON ARRIVAL: paint the honest state immediately — entering at
@@ -139,7 +141,7 @@ export class SpanField {
     }
   }
 
-  private voidKind(r: SpanRow): string { return r.spec.voidRegion ?? SPAN_CFG.voidRegion; }
+  private voidKind(r: SpanRow): string { return r.spec.bedRegion ?? r.spec.voidRegion ?? SPAN_CFG.voidRegion; }
   private fadeKind(r: SpanRow): string { return r.spec.fadeRegion ?? `${r.spec.region}_fading`; }
 
   private paint(r: SpanRow, kind: string): void {
@@ -182,6 +184,7 @@ export class SpanField {
         if (r.fadeLeft <= 0) {
           r.state = SpanState.Gone;
           this.paint(r, this.voidKind(r));
+          if (r.spec.bedRegion) continue;
           const { cols, cell } = this.walk;
           for (const i of r.cells) {
             events.voided.push({ x: this.ox + ((i % cols) + 0.5) * cell, y: this.oy + ((i / cols | 0) + 0.5) * cell });

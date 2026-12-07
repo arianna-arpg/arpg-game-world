@@ -39,6 +39,7 @@ const beamFields = {
   eye: { motif: 'runes', layout: 'rings', motion: 'breathe', count: 4 },
   fault: { motif: 'cracks', layout: 'roots', motion: 'out', count: 6 },
   prism: { motif: 'rays', layout: 'lattice', motion: 'rise', count: 7 },
+  thread: { motif: 'ice', layout: 'spiral', motion: 'in', count: 3 },
   heliostat: { motif: 'rays', layout: 'spokes', motion: 'out', count: 6, echo: 'facets' },
   zenith: { motif: 'rays', layout: 'rings', motion: 'orbit', count: 5 },
   amber: { motif: 'ice', layout: 'lattice', motion: 'breathe', count: 5 },
@@ -54,7 +55,6 @@ fields.armillary_escapement = { motif: 'rays', layout: 'rings', motion: 'orbit',
 fields.rootstock_bulb = { motif: 'petals', layout: 'roots', motion: 'breathe', count: 7, echo: 'spores' };
 fields.espalier_briar = { motif: 'flame', layout: 'lattice', motion: 'out', count: 7, echo: 'petals' };
 fields.nectar_censer = { motif: 'petals', layout: 'rings', motion: 'breathe', count: 7, echo: 'ice' };
-fields.leyden_bell = { motif: 'sparks', layout: 'rings', motion: 'in', count: 7, echo: 'shields' };
 fields.horologium_of_the_last_meridian = { motif: 'rays', layout: 'rings', motion: 'orbit', count: 8, echo: 'chimes' };
 fields.world_tree_overbloom = { motif: 'petals', layout: 'roots', motion: 'breathe', count: 8, echo: 'ice' };
 fields.archimedes_burning_heavens = { motif: 'flame', layout: 'spokes', motion: 'out', count: 8, echo: 'rays' };

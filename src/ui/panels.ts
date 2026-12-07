@@ -39,7 +39,7 @@ import { disposalFittingHtml } from './disposalFittings';
 import { presentInterfaceView } from './interfacePage';
 import { BUILD_PANEL_CFG, buildPanelSeat, buildRibbonSeat } from './buildPanels';
 import { InventoryEntrance, openPackFilm } from './inventoryEntrance';
-import { ArtsEngraving } from './artsEngraving';
+import { ArtsEngraving, decorateArtCard } from './artsEngraving';
 import { openArtsFilm } from './artsEntrance';
 import { openCharacterFilm } from './characterEntrance';
 import { openPassiveFilm } from './passiveEntrance';
@@ -144,7 +144,7 @@ import { FACTIONS, MONSTERS, defDensity, type MonsterDef } from '../data/monster
 import { heftTierOf } from '../engine/mass';
 import { DEFENSE_CFG } from '../engine/defense';
 import type { Actor } from '../engine/actor';
-import { formatPreviewMetric, previewSkill, type PreviewRow } from '../engine/skillPreview';
+import { formatPreviewMetric, previewSkill, type PreviewRow, type SkillPreview } from '../engine/skillPreview';
 import { SheetSkillInspector } from './sheetSkillDrawer';
 import { installUiPressGuard, uiPressHeld } from './uiPressGuard';
 import {
@@ -555,6 +555,10 @@ export class UI {
   private artsFlashSkillId: string | null = null;
   private readonly artsEngraving = new ArtsEngraving(this.buildPanel);
   private hoveredBagSupportUid: number | null = null;
+  private lastHoveredBagTileUid: number | null = null;
+  private artsMarqueeRaf = 0;
+  private artsResizeObserver?: ResizeObserver;
+  private readonly artHeadlineMemo = new WeakMap<SkillPreview, { lvl: number; html: string }>();
   private passiveTree = document.getElementById('passive-tree')!;
   private worldMap = document.getElementById('world-map')!;
   private caravanMenu = document.getElementById('caravan-menu')!;
@@ -688,6 +692,7 @@ export class UI {
   private treeSearch = '';
   private treeRefundMode = false;
   private treeResizeObserver?: ResizeObserver;
+  private treeResizeRaf = 0;
   private observedTreeSvg?: SVGSVGElement;
   private treeOpener: HTMLElement | null = null;
   /** Suppresses the trailing synthetic click after a handled pointer press
@@ -905,6 +910,7 @@ export class UI {
   private bountyPinnedZ = 1040;
   private bountyGestureActive = false;
   private bountyBoardResizeObs: ResizeObserver | null = null;
+  private bountyResizeRaf = 0;
   private bountyTornScraps: { boardId: string; nx: number; ny: number; rot: number }[] = [];
   sailOpen = false;
   holdOpen = false;
@@ -5710,7 +5716,7 @@ export class UI {
             }).join('')}
           </div>`;
     const gearBody = `
-      <div style="display:flex;gap:10px;align-items:flex-start">
+      <div class="bag-gear-row" style="display:flex;gap:10px;align-items:flex-start">
         <div data-pack-layer="equipment">
           <h3 class="folio-section-title">Equipped</h3>
           ${doll}
@@ -8259,16 +8265,232 @@ export class UI {
   /** The LEARNED-SKILLS list — the skill book's body AND the gear tab's
    *  Build flap render this same full-management view (one build, two
    *  vantages; every button works in both). */
-  private learnedListHtml(): string {
+  private buildArtCardContext(seat: Seat) {
     const world = this.getWorld();
-    const seat = this.panelSeat(this.inventory);
     const p = seat.actor;
     const m = seat.meta;
+    const graftSources = graftSourcesOf(m.allocated, m.choices, PASSIVE_NODES);
+    const wornRows = seat.wornGrafts ?? [];
+    const bar = world.seatHero(seat).skills;
+    const labels = this.slotLabels();
+    const unsocketWhy = world.swapRefusal(seat, 'unsocket');
+    const socketWhy = world.swapRefusal(seat, 'socket');
+    const barOrder = new Map(bar.flatMap((inst, slot) => inst ? [[inst.def.id, slot] as const] : []));
+    const wornBySkill = new Map<string, typeof wornRows>();
+    for (const r of wornRows) {
+      if (!r.skillId) continue;
+      let arr = wornBySkill.get(r.skillId);
+      if (!arr) { arr = []; wornBySkill.set(r.skillId, arr); }
+      arr.push(r);
+    }
+    return { world, seat, p, m, graftSources, wornRows, bar, labels, unsocketWhy, socketWhy, barOrder, wornBySkill };
+  }
+
+  private renderSingleArtCardHtml(
+    inst: SkillInstance,
+    isExpanded: boolean,
+    ctx: ReturnType<UI['buildArtCardContext']>,
+  ): string {
+    const { world, seat, p, m, graftSources, labels, unsocketWhy, socketWhy, barOrder, wornBySkill } = ctx;
+    const chevronDown = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+    const chevronUp = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+    const def = inst.def;
+    const maxLv = skillMaxLevel(def);
+    let crew: ReturnType<typeof world.summonCrewSkills> | undefined;
+    const getCrew = () => crew ??= world.summonCrewSkills(inst);
+    const doorOpen = crewBoardingOpen(inst);
+    const boardsCrew = (s: SupportInstance | null): boolean =>
+      !!s && crewSkillsServed(s.def, inst, getCrew()) !== null;
+    const crewMark = (s: SupportInstance | null): string => !boardsCrew(s) ? ''
+      : doorOpen ? ' ⤳' : ' <span style="opacity:0.55">⤳✕</span>';
+    const crewTip = (s: SupportInstance | null): string => !boardsCrew(s) ? ''
+      : doorOpen
+        ? ' — boards the crew: forwarded to the minions’ own arts; its costs bill your cast.'
+        : ' — DORMANT: would board the crew, but the door is closed. Inscribe Resonance to open it (no effect, no cost until then).';
+    const seatIdx = barOrder.get(def.id) ?? -1;
+    const keyPill = seatIdx >= 0
+      ? `<span class="arts-key-pill" data-drag="rackSeat:${seatIdx}"
+          title="Seated on ${labels[seatIdx]} — drag onto a rack seat above to reorder">${labels[seatIdx]}</span>`
+      : `<span class="arts-key-pill is-unseated"
+          title="Learned but not on the bar — drag onto a rack seat above">—</span>`;
+    const dispName = esc(skillInstanceName(inst));
+    const eff = effectiveSkillLevel(inst);
+    const toggleBtn = `<button type="button" class="arts-chevron-btn" data-arts-toggle="${def.id}"
+      aria-expanded="${isExpanded}" title="${isExpanded ? 'Collapse' : 'Expand'} ${dispName}">${isExpanded ? chevronUp : chevronDown}</button>`;
+    const flashCls = this.artsFlashSkillId === def.id ? ' is-flash' : '';
+
+    if (!isExpanded) {
+      const miniSockets = inst.sockets.map((s, i) => s
+        ? `<span class="gem-chip arts-mini-sup" style="--sup-col:${esc(s.def.color)};border-color:${esc(s.def.color)}"
+            data-drag="sockGem:${def.id}:${i}" data-drop="gemSlot:${def.id}:${i}"
+            data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /, ''))}">
+            ${skillIconSvg(supportIconFace(s.def), 20)}</span>`
+        : `<span class="gem-chip empty support-slot arts-mini-empty" data-drop="gemSlot:${def.id}:${i}" aria-label="Empty inscription slot"
+            title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
+            <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`
+      ).join('');
+      return `
+        <div class="skill-entry arts-card is-collapsed${flashCls}" data-tip="skill" data-skill-id="${def.id}" data-drop="gemSock:${def.id}" style="--art-col:${esc(def.color)}">
+          <span class="arts-spine-inlay" aria-hidden="true"></span>
+          ${toggleBtn}
+          <div class="arts-collapsed-row" data-arts-row-expand="${def.id}">
+            ${keyPill}
+            <span class="ability-icon-holder arts-art-icon" style="width:26px;height:26px">${skillIconSvg(def, 26)}</span>
+            <div class="arts-collapsed-mid">
+              <div class="arts-collapsed-line1">
+                <div class="name arts-collapsed-name">
+                  <span class="arts-name-ellipsis">${this.skillTreeLinkHtml(inst, dispName)}</span>
+                  <span class="arts-name-glider" aria-hidden="true">${dispName}</span>
+                </div>
+                <span class="arts-lv-inline">Lv ${inst.level}${eff > inst.level ? ` <span style="color:#8ad0ff">(+${eff - inst.level})</span>` : ''}</span>
+                ${this.rarityTagHtml(inst)}
+              </div>
+              <div class="tags">${instanceBaseTags(inst).join(' · ')}</div>
+            </div>
+            <div class="sockets arts-collapsed-sockets">${miniSockets}</div>
+          </div>
+        </div>`;
+    }
+
+    const sockets = inst.sockets.map((s, i) => s ? `
+      <span class="gem-chip arts-sup-capsule" style="--sup-col:${esc(s.def.color)};border-color:${esc(s.def.color)}"
+        data-drag="sockGem:${def.id}:${i}" data-drop="gemSlot:${def.id}:${i}"
+        data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /, ''))}">
+        <span class="arts-sup-icon">${skillIconSvg(supportIconFace(s.def), 21)}</span>
+        <span class="arts-sup-label">${esc(s.def.name)}${crewMark(s)} <b>L${s.level}</b></span>
+        <span class="arts-sup-actions"><button data-gemlvl="${def.id}:${i}"
+          ${!world.canAffordAbilityEssence(seat, supportLevelAbilityCost(s.level + 1)) || s.level >= supportMaxLevel(s.def) ? 'disabled' : ''}
+          title="Level up for ${supportLevelAbilityCost(s.level + 1).count}× ${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).label}">+${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).glyph}</button>
+        <button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${esc(unsocketWhy)}"` : `title="Remove ${esc(s.def.name)} to bag"`}>✕</button></span>
+      </span>` : `<span class="gem-chip empty support-slot arts-sup-empty" data-drop="gemSlot:${def.id}:${i}" aria-label="Empty inscription slot"
+        title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2 22 12 12 22 2 12Z M12 6.5 17.5 12 12 17.5 6.5 12Z"
+            fill="none" stroke="currentColor" stroke-width="1.35"/>
+        </svg></span>`).join('');
+    const nextThresh = def.thresholds?.find(t => eff < t.level);
+    const reached = def.thresholds?.filter(t => eff >= t.level) ?? [];
+    let grimoire = '';
+    if (def.delivery.type === 'summon' && def.delivery.grimoire) {
+      const form = inst.attunedForm ? MONSTERS[inst.attunedForm] : undefined;
+      const chip = form
+        ? `<span class="gem-chip" style="border-color:#a8d8a0" title="This copy summons ${form.name} outright, no corpse read. Rebind or release at the Tracker's book.">
+            ${this.monsterPortraitHtml(form, false, VIS_CFG.portrait.seats.spectreChip)} ${form.name}</span>`
+        : `<span style="color:#8a8678">unattuned: reads corpses</span>`;
+      grimoire = `<div style="margin-top:2px;font-size:10px">
+        <span style="color:#a8d8a0">Grimoire:</span> ${chip}
+        <span style="color:#6a6478">— binds at the Tracker's book</span></div>`;
+    }
+    let mimicRow = '';
+    if (def.mimic) {
+      const sel = p.mimicSel;
+      const chips = mimicEntries(p, world.time).map(e => {
+        const art = SKILLS[e.sid]; const src = MONSTERS[e.src];
+        if (!art || !src) return '';
+        return `<button class="gem-chip" data-mimicsel="${e.sid}"
+          style="border-color:${e.sid === sel ? art.color : '#4a4458'}"
+          title="${art.name}, learned from the ${src.name}. Click to take this form (shift-press the slot cycles).">
+          ${this.monsterPortraitHtml(src, false, VIS_CFG.portrait.seats.spectreChip)} ${art.name}${e.sid === sel ? ' ◈' : ''}</button>`;
+      }).join('');
+      mimicRow = `<div style="margin-top:2px;font-size:10px">
+        <span style="color:#c8a0e8">Repertoire:</span>
+        ${chips || `<span style="color:#8a8678">no arts captured: take a studied kind's blow</span>`}
+      </div>`;
+    }
+    let modeRow = empowermentRank(inst) && !hasEmpowermentPassive(def)
+      ? `<div style="font-size:10px">${this.empowermentBudgetHtml(inst)}<span style="color:#8a8678"> · banked until this art has a passive slot</span></div>` : '';
+    if (def.tree && !world.memorySecondaryRefusal(def.id)) {
+      const tree = def.tree;
+      const open = inst.level >= tree.level;
+      const spent = inst.treeNodes ?? [];
+      const budget = treePointBudget(inst).total;
+      const free = Math.max(0, budget - spent.length);
+      const committed = treeSpentBranch(inst);
+      const pip = free > 0
+        ? `<span title="${free} tree point${free === 1 ? '' : 's'} waiting" style="color:#ffd700">◉ ${free}</span>`
+        : '';
+      const firstOpenGlow = world.skillTreeFirstOpenGlow(seat, def.id);
+      modeRow = this.skillTreeLinkHtml(inst, `
+          <span>Tree:</span>
+          ${committed ? `<span style="color:${def.color}">${committed.name}</span>` : open ? '<span style="color:#8a8678">unchosen</span>' : ''}
+          <span style="margin-left:auto;color:#8a8678">${spent.length}/${budget} pt${budget === 1 ? '' : 's'} ${pip}</span>
+          ${this.treeLevelBarHtml(inst)}${this.empowermentBudgetHtml(inst)}
+        `, `tree-summary${free > 0 ? ' tree-summary-ready' : ''}${firstOpenGlow ? ' tut-glow' : ''}`);
+    }
+    const wornHere = wornBySkill.get(def.id) ?? [];
+    const graftRow = (inst.grafts?.length || wornHere.some(r => r.state !== 'live') || this.liftedGraftKey) ? `
+      <div class="grafts" style="margin-top:2px">
+        ${(inst.grafts ?? []).map(g => {
+          const src = graftSources.find(s => m.grafts[s.key] === def.id && SUPPORTS[s.graft.support] === g.def);
+          const worn = src ? undefined : wornHere.find(r => r.state === 'live' && r.def === g.def);
+          return `<span class="gem-chip graft-chip ${src && this.liftedGraftKey === src.key ? 'lifted' : ''}"${src ? ` data-graft-lift="${src.key}" data-drag="graftChip:${src.key}"` : ''} style="border-color:${g.def.color ?? '#b8a2e8'}"
+            title="${g.def.description} — grafted by ${src ? `${src.name} (drag onto another art or click to rebind)` : worn ? `your worn gear (Art Slot ${worn.slot + 1})` : 'a passive power'}; no inscription slot spent.">
+            ✦ ${g.def.name} <b>L${g.level}</b>${src ? `<button data-graft-unbind="${src.key}">✕</button>` : ''}</span>`;
+        }).join('')}
+        ${wornHere.filter(r => r.state !== 'live').map(r => `<span class="gem-chip graft-chip" style="border-color:#4a4458;opacity:0.62"
+          title="${r.def.description}
+Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
+            ? 'this Memory is already inscribed here; the worn copy yields.'
+            : 'it does not fit this art; an inscription granting the mechanism would wake it, or seat a fitting art here.'}">
+          ✦ ${r.def.name} <b>L${r.level}</b> — dormant</span>`).join('')}
+        ${this.liftedGraftKey ? `<button class="graft-land" data-graft-bind="${def.id}">⊕ graft here</button>` : ''}
+      </div>` : '';
+
+    return `
+      <div class="skill-entry arts-card is-expanded${flashCls}" data-tip="skill" data-skill-id="${def.id}" data-drop="gemSock:${def.id}" style="--art-col:${esc(def.color)}">
+        <span class="arts-spine-inlay" aria-hidden="true"></span>
+        ${toggleBtn}
+        <div class="arts-expanded-grid">
+          <div class="arts-col-main">
+            <div class="arts-expanded-head">
+              ${keyPill}
+              <span class="ability-icon-holder arts-art-icon" style="width:36px;height:36px">${skillIconSvg(def, 36)}</span>
+              <div class="arts-expanded-meta">
+                <div class="name arts-expanded-name">${this.skillTreeLinkHtml(inst, dispName)}</div>
+                <div class="arts-expanded-sub">
+                  <span style="color:#ffd700;font-weight:600">Lv ${inst.level}${eff > inst.level ? ` <span style="color:#8ad0ff">(+${eff - inst.level} → ${eff})</span>` : inst.level >= maxLv ? ' (max)' : ''}</span>
+                  ${this.rarityTagHtml(inst)}
+                  ${reached.map(t => `<span style="font-size:9px;padding:1px 5px;border-radius:7px;background:#2a2438;color:#c8a8ff"
+                    data-tip="skill-threshold" data-skill-id="${def.id}" data-threshold="${t.level}">${esc(t.label)}</span>`).join('')}
+                  ${nextThresh ? `<span style="font-size:9px;color:#8a8498"
+                    data-tip="skill-threshold" data-skill-id="${def.id}" data-threshold="${nextThresh.level}">Next Lv ${nextThresh.level}: ${esc(nextThresh.label)}</span>` : ''}
+                  ${replenishingDelivery(inst) ? `<span style="color:#8a8678;font-size:10px">${replenishingDelivery(inst)?.replenish?.toggle ? (inst.replenishmentPaused ? 'Toggle · paused' : 'Toggle · replenishing') : 'Passive · replenishes while seated'}</span>` : ''}
+                </div>
+                <div class="tags">${instanceBaseTags(inst).join(' · ')}</div>
+              </div>
+            </div>
+            <div class="arts-power-bar">
+              <span class="arts-metric">${this.artHeadlineMetricHtml(p, inst)}</span>
+              <div class="bind-btns">
+                ${inst.grantedBy
+                  ? `<span style="font-size:10px;color:#e8a860" title="Its level is the gear's to give; there is no Memory to unlearn — take the piece off instead.">◆ granted by ${esc(inst.grantedBy)}</span>`
+                  : this.abilityLevelBtn(`data-levelup="${def.id}"`, inst.level, inst.level >= maxLv)}
+              </div>
+            </div>
+            ${modeRow}
+            ${graftRow}
+            ${grimoire}
+            ${mimicRow}
+          </div>
+          <div class="arts-col-ins">
+            <div class="arts-ins-header">Inscriptions</div>
+            <div class="sockets arts-conduit-wrap">
+              ${inst.sockets.length > 1 ? '<span class="arts-conduit-line" aria-hidden="true"></span>' : ''}
+              ${sockets}
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  private learnedListHtml(): string {
+    const seat = this.panelSeat(this.inventory);
+    const ctx = this.buildArtCardContext(seat);
+    const { world, m, graftSources, wornRows, bar, labels, unsocketWhy, socketWhy, barOrder } = ctx;
     // THE GRAFT BANK (data/passiveChoices.ts GraftSpec): every bindable
     // power the tree has granted — bound chips name their carrier, unbound
     // ones lift on click and land on the next skill row clicked. Same
     // requestMeta routing as every other build mutation.
-    const graftSources = graftSourcesOf(m.allocated, m.choices, PASSIVE_NODES);
     const bankChips = graftSources.map(s => {
       const sup = SUPPORTS[s.graft.support];
       if (!sup) return '';
@@ -8287,7 +8509,6 @@ ${carrier ? `Bound to ${carrier.name}. Drag onto another art or click to rebind.
     // seat's gear/passives grant, incl. dormant copies and empty seats, so
     // the whole hand is legible in one place. Read-only chips — the "bind"
     // gesture is the bar itself.
-    const wornRows = seat.wornGrafts ?? [];
     const wornChips = wornRows.map(r => {
       const live = r.state === 'live';
       const word = live ? 'live on the art seated there'
@@ -8323,23 +8544,7 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
         ${wornRows.length ? `<span style="color:#b8a2e8;font-size:10px">Worn:</span> ${wornChips}` : ''}
         ${grantRows.length ? `<span style="color:#e8a860;font-size:10px">Granted:</span> ${grantChips}` : ''}
       </div>` : '';
-    // MIREILLE'S LESSON at SEAT grain: while the one 'learn' step pends,
-    // every EMPTY rack seat glows as the landing (teachSeat below) — the
-    // same live, latched read as the bag-tile and flap glows (the flap
-    // stops glowing once opened; these carry the gesture the rest of the
-    // way). Occupied seats stay dark on purpose: the lesson teaches a
-    // free seat, never an overwrite. Latch and step both live in the
-    // world (mireilleGiftLesson/mireilleLessonSkills), so a seated flask
-    // quiets the instant it lands, and a lived lesson never re-lights
-    // here over a later unseat.
     const lessonSkills = world.mireilleGiftLesson() !== null ? world.mireilleLessonSkills() : [];
-    // THE RACK OF EIGHT (2×4): each seated tile retains LMB top-left, explicit
-    // 24×24 ✕ unlearn top-right, painted Art icon + Art name on line 1, and
-    // Lv + colored inscription diamonds beneath. Left-clicking a seat navigates
-    // to & expands its Art card; right-clicking unlearns; dragging reorders or
-    // unlearns onto the bag grid.
-    const bar = world.seatHero(seat).skills;
-    const labels = this.slotLabels();
     const seatTiles = labels.map((label, slot) => {
       const seated = bar[slot] ?? null;
       if (!seated) {
@@ -8380,212 +8585,10 @@ ${boosted ? `+${r.level} levels to your equipped art from ${r.source}; its inscr
       </div>`;
     });
     const rackHtml = `<div class="arts-rack-grid">${seatTiles.join('')}</div>`;
-    const unsocketWhy = world.swapRefusal(seat, 'unsocket');
-    const socketWhy = world.swapRefusal(seat, 'socket');
-    const barOrder = new Map(bar.flatMap((inst, slot) => inst ? [[inst.def.id, slot] as const] : []));
-    const wornBySkill = new Map<string, typeof wornRows>();
-    for (const r of wornRows) {
-      if (!r.skillId) continue;
-      let arr = wornBySkill.get(r.skillId);
-      if (!arr) { arr = []; wornBySkill.set(r.skillId, arr); }
-      arr.push(r);
-    }
     const wielded = [...m.knownSkills.values(), ...(seat.grantedInsts?.values() ?? [])]
       .sort((a, b) => (barOrder.get(a.def.id) ?? bar.length) - (barOrder.get(b.def.id) ?? bar.length));
     const expandedSet = this.artsExpandedForSeat(seat, wielded, bar);
-    const flashId = this.artsFlashSkillId;
-    const chevronDown = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
-    const chevronUp = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
-    const rows = wielded.map(inst => {
-      const def = inst.def;
-      const maxLv = skillMaxLevel(def);
-      const isExpanded = expandedSet.has(def.id);
-      let crew: ReturnType<typeof world.summonCrewSkills> | undefined;
-      const getCrew = () => crew ??= world.summonCrewSkills(inst);
-      const doorOpen = crewBoardingOpen(inst);
-      const boardsCrew = (s: SupportInstance | null): boolean =>
-        !!s && crewSkillsServed(s.def, inst, getCrew()) !== null;
-      const crewMark = (s: SupportInstance | null): string => !boardsCrew(s) ? ''
-        : doorOpen ? ' ⤳' : ' <span style="opacity:0.55">⤳✕</span>';
-      const crewTip = (s: SupportInstance | null): string => !boardsCrew(s) ? ''
-        : doorOpen
-          ? ' — boards the crew: forwarded to the minions’ own arts; its costs bill your cast.'
-          : ' — DORMANT: would board the crew, but the door is closed. Inscribe Resonance to open it (no effect, no cost until then).';
-      const seatIdx = barOrder.get(def.id) ?? -1;
-      const keyPill = seatIdx >= 0
-        ? `<span class="arts-key-pill" data-drag="rackSeat:${seatIdx}"
-            title="Seated on ${labels[seatIdx]} — drag onto a rack seat above to reorder">${labels[seatIdx]}</span>`
-        : `<span class="arts-key-pill is-unseated"
-            title="Learned but not on the bar — drag onto a rack seat above">—</span>`;
-      const dispName = esc(skillInstanceName(inst));
-      const eff = effectiveSkillLevel(inst);
-      const toggleBtn = `<button type="button" class="arts-chevron-btn" data-arts-toggle="${def.id}"
-        aria-expanded="${isExpanded}" title="${isExpanded ? 'Collapse' : 'Expand'} ${dispName}">${isExpanded ? chevronUp : chevronDown}</button>`;
-      const flashCls = flashId === def.id ? ' is-flash' : '';
-
-      if (!isExpanded) {
-        const miniSockets = inst.sockets.map((s, i) => s
-          ? `<span class="gem-chip arts-mini-sup" style="--sup-col:${esc(s.def.color)};border-color:${esc(s.def.color)}"
-              data-drag="sockGem:${def.id}:${i}" data-drop="gemSlot:${def.id}:${i}"
-              data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /, ''))}">
-              ${skillIconSvg(supportIconFace(s.def), 20)}</span>`
-          : `<span class="gem-chip empty support-slot arts-mini-empty" data-drop="gemSlot:${def.id}:${i}" aria-label="Empty inscription slot"
-              title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
-              <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>`
-        ).join('');
-        return `
-          <div class="skill-entry arts-card is-collapsed${flashCls}" data-tip="skill" data-skill-id="${def.id}" data-drop="gemSock:${def.id}" style="--art-col:${esc(def.color)}">
-            <span class="arts-spine-inlay" aria-hidden="true"></span>
-            ${toggleBtn}
-            <div class="arts-collapsed-row" data-arts-row-expand="${def.id}">
-              ${keyPill}
-              <span class="ability-icon-holder arts-art-icon" style="width:26px;height:26px">${skillIconSvg(def, 26)}</span>
-              <div class="arts-collapsed-mid">
-                <div class="arts-collapsed-line1">
-                  <div class="name arts-collapsed-name">
-                    <span class="arts-name-ellipsis">${this.skillTreeLinkHtml(inst, dispName)}</span>
-                    <span class="arts-name-glider" aria-hidden="true">${dispName}</span>
-                  </div>
-                  <span class="arts-lv-inline">Lv ${inst.level}${eff > inst.level ? ` <span style="color:#8ad0ff">(+${eff - inst.level})</span>` : ''}</span>
-                  ${this.rarityTagHtml(inst)}
-                </div>
-                <div class="tags">${instanceBaseTags(inst).join(' · ')}</div>
-              </div>
-              <div class="sockets arts-collapsed-sockets">${miniSockets}</div>
-            </div>
-          </div>`;
-      }
-
-      const sockets = inst.sockets.map((s, i) => s ? `
-        <span class="gem-chip arts-sup-capsule" style="--sup-col:${esc(s.def.color)};border-color:${esc(s.def.color)}"
-          data-drag="sockGem:${def.id}:${i}" data-drop="gemSlot:${def.id}:${i}"
-          data-tip="socketed-support" data-skill-id="${def.id}" data-socket="${i}" data-crew="${esc(crewTip(s).replace(/^ — /, ''))}">
-          <span class="arts-sup-icon">${skillIconSvg(supportIconFace(s.def), 21)}</span>
-          <span class="arts-sup-label">${esc(s.def.name)}${crewMark(s)} <b>L${s.level}</b></span>
-          <span class="arts-sup-actions"><button data-gemlvl="${def.id}:${i}"
-            ${!this.getWorld().canAffordAbilityEssence(seat, supportLevelAbilityCost(s.level + 1)) || s.level >= supportMaxLevel(s.def) ? 'disabled' : ''}
-            title="Level up for ${supportLevelAbilityCost(s.level + 1).count}× ${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).label}">+${abilityEssenceOfTier(supportLevelAbilityCost(s.level + 1).tier).glyph}</button>
-          <button data-unsocket="${def.id}:${i}" ${unsocketWhy ? `disabled title="${esc(unsocketWhy)}"` : `title="Remove ${esc(s.def.name)} to bag"`}>✕</button></span>
-        </span>` : `<span class="gem-chip empty support-slot arts-sup-empty" data-drop="gemSlot:${def.id}:${i}" aria-label="Empty inscription slot"
-          title="${esc(socketWhy ?? 'Inscribe an inscription here by dragging an Inscription Memory onto this art.')}">
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2 22 12 12 22 2 12Z M12 6.5 17.5 12 12 17.5 6.5 12Z"
-              fill="none" stroke="currentColor" stroke-width="1.35"/>
-          </svg></span>`).join('');
-      const nextThresh = def.thresholds?.find(t => eff < t.level);
-      const reached = def.thresholds?.filter(t => eff >= t.level) ?? [];
-      let grimoire = '';
-      if (def.delivery.type === 'summon' && def.delivery.grimoire) {
-        const form = inst.attunedForm ? MONSTERS[inst.attunedForm] : undefined;
-        const chip = form
-          ? `<span class="gem-chip" style="border-color:#a8d8a0" title="This copy summons ${form.name} outright, no corpse read. Rebind or release at the Tracker's book.">
-              ${this.monsterPortraitHtml(form, false, VIS_CFG.portrait.seats.spectreChip)} ${form.name}</span>`
-          : `<span style="color:#8a8678">unattuned: reads corpses</span>`;
-        grimoire = `<div style="margin-top:2px;font-size:10px">
-          <span style="color:#a8d8a0">Grimoire:</span> ${chip}
-          <span style="color:#6a6478">— binds at the Tracker's book</span></div>`;
-      }
-      let mimicRow = '';
-      if (def.mimic) {
-        const sel = p.mimicSel;
-        const chips = mimicEntries(p, world.time).map(e => {
-          const art = SKILLS[e.sid]; const src = MONSTERS[e.src];
-          if (!art || !src) return '';
-          return `<button class="gem-chip" data-mimicsel="${e.sid}"
-            style="border-color:${e.sid === sel ? art.color : '#4a4458'}"
-            title="${art.name}, learned from the ${src.name}. Click to take this form (shift-press the slot cycles).">
-            ${this.monsterPortraitHtml(src, false, VIS_CFG.portrait.seats.spectreChip)} ${art.name}${e.sid === sel ? ' ◈' : ''}</button>`;
-        }).join('');
-        mimicRow = `<div style="margin-top:2px;font-size:10px">
-          <span style="color:#c8a0e8">Repertoire:</span>
-          ${chips || `<span style="color:#8a8678">no arts captured: take a studied kind's blow</span>`}
-        </div>`;
-      }
-      let modeRow = empowermentRank(inst) && !hasEmpowermentPassive(def)
-        ? `<div style="font-size:10px">${this.empowermentBudgetHtml(inst)}<span style="color:#8a8678"> · banked until this art has a passive slot</span></div>` : '';
-      if (def.tree && !world.memorySecondaryRefusal(def.id)) {
-        const tree = def.tree;
-        const open = inst.level >= tree.level;
-        const spent = inst.treeNodes ?? [];
-        const budget = treePointBudget(inst).total;
-        const free = Math.max(0, budget - spent.length);
-        const committed = treeSpentBranch(inst);
-        const pip = free > 0
-          ? `<span title="${free} tree point${free === 1 ? '' : 's'} waiting" style="color:#ffd700">◉ ${free}</span>`
-          : '';
-        const firstOpenGlow = world.skillTreeFirstOpenGlow(seat, def.id);
-        modeRow = this.skillTreeLinkHtml(inst, `
-            <span>Tree:</span>
-            ${committed ? `<span style="color:${def.color}">${committed.name}</span>` : open ? '<span style="color:#8a8678">unchosen</span>' : ''}
-            <span style="margin-left:auto;color:#8a8678">${spent.length}/${budget} pt${budget === 1 ? '' : 's'} ${pip}</span>
-            ${this.treeLevelBarHtml(inst)}${this.empowermentBudgetHtml(inst)}
-          `, `tree-summary${free > 0 ? ' tree-summary-ready' : ''}${firstOpenGlow ? ' tut-glow' : ''}`);
-      }
-      const wornHere = wornBySkill.get(def.id) ?? [];
-      const graftRow = (inst.grafts?.length || wornHere.some(r => r.state !== 'live') || this.liftedGraftKey) ? `
-        <div class="grafts" style="margin-top:2px">
-          ${(inst.grafts ?? []).map(g => {
-            const src = graftSources.find(s => m.grafts[s.key] === def.id && SUPPORTS[s.graft.support] === g.def);
-            const worn = src ? undefined : wornHere.find(r => r.state === 'live' && r.def === g.def);
-            return `<span class="gem-chip graft-chip ${src && this.liftedGraftKey === src.key ? 'lifted' : ''}"${src ? ` data-graft-lift="${src.key}" data-drag="graftChip:${src.key}"` : ''} style="border-color:${g.def.color ?? '#b8a2e8'}"
-              title="${g.def.description} — grafted by ${src ? `${src.name} (drag onto another art or click to rebind)` : worn ? `your worn gear (Art Slot ${worn.slot + 1})` : 'a passive power'}; no inscription slot spent.">
-              ✦ ${g.def.name} <b>L${g.level}</b>${src ? `<button data-graft-unbind="${src.key}">✕</button>` : ''}</span>`;
-          }).join('')}
-          ${wornHere.filter(r => r.state !== 'live').map(r => `<span class="gem-chip graft-chip" style="border-color:#4a4458;opacity:0.62"
-            title="${r.def.description}
-Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
-              ? 'this Memory is already inscribed here; the worn copy yields.'
-              : 'it does not fit this art; an inscription granting the mechanism would wake it, or seat a fitting art here.'}">
-            ✦ ${r.def.name} <b>L${r.level}</b> — dormant</span>`).join('')}
-          ${this.liftedGraftKey ? `<button class="graft-land" data-graft-bind="${def.id}">⊕ graft here</button>` : ''}
-        </div>` : '';
-
-      return `
-        <div class="skill-entry arts-card is-expanded${flashCls}" data-tip="skill" data-skill-id="${def.id}" data-drop="gemSock:${def.id}" style="--art-col:${esc(def.color)}">
-          <span class="arts-spine-inlay" aria-hidden="true"></span>
-          ${toggleBtn}
-          <div class="arts-expanded-grid">
-            <div class="arts-col-main">
-              <div class="arts-expanded-head">
-                ${keyPill}
-                <span class="ability-icon-holder arts-art-icon" style="width:36px;height:36px">${skillIconSvg(def, 36)}</span>
-                <div class="arts-expanded-meta">
-                  <div class="name arts-expanded-name">${this.skillTreeLinkHtml(inst, dispName)}</div>
-                  <div class="arts-expanded-sub">
-                    <span style="color:#ffd700;font-weight:600">Lv ${inst.level}${eff > inst.level ? ` <span style="color:#8ad0ff">(+${eff - inst.level} → ${eff})</span>` : inst.level >= maxLv ? ' (max)' : ''}</span>
-                    ${this.rarityTagHtml(inst)}
-                    ${reached.map(t => `<span style="font-size:9px;padding:1px 5px;border-radius:7px;background:#2a2438;color:#c8a8ff"
-                      data-tip="skill-threshold" data-skill-id="${def.id}" data-threshold="${t.level}">${esc(t.label)}</span>`).join('')}
-                    ${nextThresh ? `<span style="font-size:9px;color:#8a8498"
-                      data-tip="skill-threshold" data-skill-id="${def.id}" data-threshold="${nextThresh.level}">Next Lv ${nextThresh.level}: ${esc(nextThresh.label)}</span>` : ''}
-                    ${replenishingDelivery(inst) ? `<span style="color:#8a8678;font-size:10px">${replenishingDelivery(inst)?.replenish?.toggle ? (inst.replenishmentPaused ? 'Toggle · paused' : 'Toggle · replenishing') : 'Passive · replenishes while seated'}</span>` : ''}
-                  </div>
-                  <div class="tags">${instanceBaseTags(inst).join(' · ')}</div>
-                </div>
-              </div>
-              <div class="arts-power-bar">
-                <span class="arts-metric">${this.artHeadlineMetricHtml(p, inst)}</span>
-                <div class="bind-btns">
-                  ${inst.grantedBy
-                    ? `<span style="font-size:10px;color:#e8a860" title="Its level is the gear's to give; there is no Memory to unlearn — take the piece off instead.">◆ granted by ${esc(inst.grantedBy)}</span>`
-                    : this.abilityLevelBtn(`data-levelup="${def.id}"`, inst.level, inst.level >= maxLv)}
-                </div>
-              </div>
-              ${modeRow}
-              ${graftRow}
-              ${grimoire}
-              ${mimicRow}
-            </div>
-            <div class="arts-col-ins">
-              <div class="arts-ins-header">Inscriptions</div>
-              <div class="sockets arts-conduit-wrap">
-                ${inst.sockets.length > 1 ? '<span class="arts-conduit-line" aria-hidden="true"></span>' : ''}
-                ${sockets}
-              </div>
-            </div>
-          </div>
-        </div>`;
-    }).join('');
+    const rows = wielded.map(inst => this.renderSingleArtCardHtml(inst, expandedSet.has(inst.def.id), ctx)).join('');
     const storedHtml = storedSupportsHtml(m.items, unsocketWhy);
     return `<div class="build-rack">${rackHtml}</div><div class="build-scroll">${socketWhy
       ? `<div data-socket-readiness data-socket-refusal role="status" style="color:#e4b58b;font-size:11px;line-height:1.5;padding:8px">Inscription changes unavailable: ${esc(socketWhy)}.</div>` : `<div data-socket-readiness role="status" ${this.getSettings().supportReadyHint ? '' : 'hidden'} style="color:#a9bc9d;font-size:11px;line-height:1.5;padding:8px">${esc(swapReadinessText({ reason: null }, !world.clientActionHook, this.getSettings().supportReadyHint))}</div>`}${graftBank}${storedHtml}${rows
@@ -8633,18 +8636,26 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
 
   private artHeadlineMetricHtml(hero: Actor, inst: SkillInstance): string {
     const preview = previewSkill(hero, inst);
+    const eff = effectiveSkillLevel(inst);
+    const cached = this.artHeadlineMemo.get(preview);
+    if (cached && cached.lvl === eff) return cached.html;
+    let html: string;
     if (preview.estimatedHitDps !== undefined) {
-      return `Est. hit DPS <strong>≈ ${esc(formatPreviewMetric(preview.estimatedHitDps))}</strong>`;
+      html = `Est. hit DPS <strong>≈ ${esc(formatPreviewMetric(preview.estimatedHitDps))}</strong>`;
+    } else {
+      const rows = preview.rows;
+      const priority = ['minionCap', 'guardArtAbsorb', 'guardArtCapacity', 'guardSurge_protection', 'absorb', 'invocation_release', 'replenish', 'trigger'];
+      const feature = priority.map(k => rows.find(r => r.key === k)).find(Boolean)
+        ?? rows.find(r => r.key.startsWith('buff_'))
+        ?? rows.find(r => r.key === 'damage');
+      if (feature && !/\d+\s*mana\b|\d+(?:\.\d+)?s\s*cd\b/i.test(feature.value)) {
+        html = `${esc(feature.label)} <strong>${esc(feature.value)}</strong>`;
+      } else {
+        html = `Effective level <strong>Lv ${eff}</strong>`;
+      }
     }
-    const rows = preview.rows;
-    const priority = ['minionCap', 'guardArtAbsorb', 'guardArtCapacity', 'guardSurge_protection', 'absorb', 'invocation_release', 'replenish', 'trigger'];
-    const feature = priority.map(k => rows.find(r => r.key === k)).find(Boolean)
-      ?? rows.find(r => r.key.startsWith('buff_'))
-      ?? rows.find(r => r.key === 'damage');
-    if (feature && !/\d+\s*mana\b|\d+(?:\.\d+)?s\s*cd\b/i.test(feature.value)) {
-      return `${esc(feature.label)} <strong>${esc(feature.value)}</strong>`;
-    }
-    return `Effective level <strong>Lv ${effectiveSkillLevel(inst)}</strong>`;
+    this.artHeadlineMemo.set(preview, { lvl: eff, html });
+    return html;
   }
 
   private toggleArtCard(skillId: string): void {
@@ -8657,8 +8668,42 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     const offsetBefore = scrollEl && cardBefore
       ? cardBefore.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top
       : null;
-    if (st.expanded.has(skillId)) st.expanded.delete(skillId);
-    else st.expanded.add(skillId);
+    const nextExpanded = !st.expanded.has(skillId);
+    if (nextExpanded) st.expanded.add(skillId);
+    else st.expanded.delete(skillId);
+
+    const inst = m.knownSkills.get(skillId) ?? seat.grantedInsts?.get(skillId);
+    if (inst && cardBefore && cardBefore.isConnected && this.skillsOpen && this.folioDrawn(this.buildPanel)) {
+      const cardHtml = this.renderSingleArtCardHtml(inst, nextExpanded, this.buildArtCardContext(seat));
+      const tmp = document.createElement('div');
+      const marker = document.createComment('');
+      cardBefore.before(marker);
+      tmp.appendChild(cardBefore);
+      replaceAbilityPanelHtml(tmp, cardHtml);
+      const newCard = tmp.firstElementChild as HTMLElement | null;
+      if (newCard) {
+        marker.replaceWith(newCard);
+        this.panelHtml.delete(this.buildPanel);
+        this.panelHtmlRev++;
+        decorateInventoryPanel(this.buildPanel);
+        decorateArtCard(newCard, inst.def.name);
+        this.artsEngraving.restoreLive();
+        this.wireLearnedList(newCard, () => this.refreshInventory());
+        this.syncArtsMarquees(newCard);
+        this.paintPortraitsIn(newCard);
+        this.syncArtsSupportMask();
+        dndRefreshHover();
+        if (scrollEl && offsetBefore !== null && scrollEl.isConnected) {
+          const offsetAfter = newCard.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
+          if (Math.abs(offsetAfter - offsetBefore) > 0.5) {
+            scrollEl.scrollTop += (offsetAfter - offsetBefore);
+          }
+        }
+        return;
+      }
+      marker.remove();
+    }
+
     this.refreshInventory();
     if (offsetBefore !== null) {
       const nextScroll = this.buildPanel.querySelector<HTMLElement>('.build-scroll');
@@ -8671,27 +8716,34 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   }
 
   private syncArtsMarquees(container: HTMLElement): void {
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const slots = container.querySelectorAll<HTMLElement>('.arts-collapsed-name');
     if (!slots.length) return;
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) {
-      for (const slot of slots) slot.classList.remove('is-gliding');
+      for (const slot of slots) {
+        if (slot.classList.contains('is-gliding')) {
+          slot.classList.remove('is-gliding');
+          slot.style.removeProperty('--marquee-shift');
+          slot.style.removeProperty('--marquee-dur');
+        }
+      }
       return;
     }
-    const measured: { slot: HTMLElement; over: number }[] = [];
+    // Strict read pass first so setting custom properties / classes never interleaves forced reflows.
+    const updates: { slot: HTMLElement; over: number }[] = [];
     for (const slot of slots) {
       const glider = slot.querySelector<HTMLElement>('.arts-name-glider');
-      measured.push({ slot, over: glider ? glider.scrollWidth - slot.clientWidth : 0 });
+      updates.push({ slot, over: glider ? glider.scrollWidth - slot.clientWidth : 0 });
     }
-    for (let i = 0; i < measured.length; i++) {
-      const { slot, over } = measured[i];
+    for (let i = 0; i < updates.length; i++) {
+      const { slot, over } = updates[i];
       if (over > 2) {
-        const shift = Math.ceil(over + 8);
-        const dur = Math.max(4.5, shift / 24 + 2.4).toFixed(2);
-        slot.style.setProperty('--marquee-shift', `-${shift}px`);
-        slot.style.setProperty('--marquee-dur', `${dur}s`);
+        const shift = `-${Math.ceil(over + 8)}px`;
+        const dur = `${Math.max(4.5, Math.ceil(over + 8) / 24 + 2.4).toFixed(2)}s`;
+        if (slot.style.getPropertyValue('--marquee-shift') !== shift) slot.style.setProperty('--marquee-shift', shift);
+        if (slot.style.getPropertyValue('--marquee-dur') !== dur) slot.style.setProperty('--marquee-dur', dur);
         slot.classList.add('is-gliding');
-      } else {
+      } else if (slot.classList.contains('is-gliding')) {
         slot.classList.remove('is-gliding');
         slot.style.removeProperty('--marquee-shift');
         slot.style.removeProperty('--marquee-dur');
@@ -8757,6 +8809,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
     }
 
     if (!testFit) {
+      if (!panel.hasAttribute('data-sup-mask')) return;
       panel.removeAttribute('data-sup-mask');
       panel.style.removeProperty('--sup-mask-col');
       for (const el of panel.querySelectorAll('.is-sup-masked, .is-sup-fit')) {
@@ -8785,6 +8838,8 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       if (dndCarried()) return;
       const tile = (e.target as Element | null)?.closest<HTMLElement>('.bag-item-tile[data-item-uid]');
       const uid = tile ? Number(tile.dataset.itemUid) : null;
+      if (uid === this.lastHoveredBagTileUid) return;
+      this.lastHoveredBagTileUid = uid;
       const m = this.panelSeat(this.inventory).meta;
       const item = uid !== null ? m.items.find(i => i.uid === uid) : undefined;
       const next = item?.gem?.kind === 'support' ? item.uid : null;
@@ -8794,14 +8849,24 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       }
     });
     this.inventory.addEventListener('mouseleave', () => {
+      this.lastHoveredBagTileUid = null;
       if (this.hoveredBagSupportUid !== null) {
         this.hoveredBagSupportUid = null;
         this.syncArtsSupportMask();
       }
     });
-    window.addEventListener('resize', () => {
-      if (this.skillsOpen) this.syncArtsMarquees(this.buildPanel);
-    });
+    const scheduleMarqueeSync = (): void => {
+      if (!this.skillsOpen || this.artsMarqueeRaf) return;
+      this.artsMarqueeRaf = requestAnimationFrame(() => {
+        this.artsMarqueeRaf = 0;
+        if (this.skillsOpen) this.syncArtsMarquees(this.buildPanel);
+      });
+    };
+    window.addEventListener('resize', scheduleMarqueeSync);
+    if (typeof ResizeObserver === 'function') {
+      this.artsResizeObserver = new ResizeObserver(scheduleMarqueeSync);
+      this.artsResizeObserver.observe(this.buildPanel);
+    }
   }
 
   /** Wire the learned-list buttons in whichever container rendered it. */
@@ -9159,29 +9224,34 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   }
 
   private tickPassiveTreePrewarm(): void {
-    if (DEV.passiveTreeEditor || !this.startMenu.classList.contains('hidden') || !this.accountScreen.classList.contains('hidden') || this.escapeMenuOpen) return;
+    if (DEV.passiveTreeEditor || !this.startMenu.classList.contains('hidden') || !this.accountScreen.classList.contains('hidden') || this.escapeMenuOpen) {
+      this.passiveLivePlayFrames = 0;
+      return;
+    }
     const world = this.getWorld();
     if (!world.seats.length) return;
     if (!this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
       this.schedulePassiveDataSlice();
     }
-    if (this.passiveTreeDomCache || this.treeOpen) return;
+    if (this.passiveTreeDomCache || this.treeOpen || this.uiBlocking()) {
+      this.passiveLivePlayFrames = 0;
+      return;
+    }
     if (world.time !== this.passiveLastLiveWorldTime) {
       this.passiveLastLiveWorldTime = world.time;
       this.passiveLivePlayFrames++;
-    }
-    if (this.uiBlocking()) return;
-    if (this.passiveLivePlayFrames >= 12 && this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
-      this.passivePrewarmScheduled = true;
-      const schedule = typeof requestIdleCallback === 'function'
-        ? (cb: () => void) => requestIdleCallback(cb, { timeout: 600 })
-        : (cb: () => void) => setTimeout(cb, 32);
-      schedule(() => {
-        this.passivePrewarmScheduled = false;
-        if (DEV.passiveTreeEditor || this.passiveTreeDomCache || this.treeOpen || this.uiBlocking() || !this.startMenu.classList.contains('hidden')) return;
-        if (!this.getWorld().seats.length) return;
-        this.refreshTree(true);
-      });
+      if (this.passiveLivePlayFrames >= 20 && this.passiveDataPrewarmed && !this.passivePrewarmScheduled) {
+        this.passivePrewarmScheduled = true;
+        const schedule = typeof requestIdleCallback === 'function'
+          ? (cb: () => void) => requestIdleCallback(cb, { timeout: 250 })
+          : (cb: () => void) => setTimeout(cb, 16);
+        schedule(() => {
+          this.passivePrewarmScheduled = false;
+          if (DEV.passiveTreeEditor || this.passiveTreeDomCache || this.treeOpen || !this.startMenu.classList.contains('hidden') || this.escapeMenuOpen || this.uiBlocking()) return;
+          if (!this.getWorld().seats.length) return;
+          this.refreshTree(true);
+        });
+      }
     }
   }
 
@@ -9192,7 +9262,7 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       : (cb: () => void) => setTimeout(cb, 16);
     schedule(() => {
       this.passivePrewarmScheduled = false;
-      if (DEV.passiveTreeEditor || this.passiveDataPrewarmed) return;
+      if (DEV.passiveTreeEditor || this.passiveDataPrewarmed || this.escapeMenuOpen) return;
       const g = this.getStaticRealmGraph(MAIN_REALM);
       const end = Math.min(g.stdNodes.length, this.passivePrewarmNodeCursor + 800);
       for (let i = this.passivePrewarmNodeCursor; i < end; i++) {
@@ -10252,6 +10322,10 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
   private lastTreeFullWindow: boolean | null = null;
 
   private stopTreeResize(): void {
+    if (this.treeResizeRaf) {
+      cancelAnimationFrame(this.treeResizeRaf);
+      this.treeResizeRaf = 0;
+    }
     this.treeResizeObserver?.disconnect();
     this.observedTreeSvg = undefined;
   }
@@ -10276,21 +10350,25 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.stopTreeResize();
       this.observedTreeSvg = svg;
       this.treeResizeObserver ??= new ResizeObserver(() => {
-        const current = this.observedTreeSvg;
-        if (!current || !this.treeOpen || !this.folioDrawn(this.passiveTree)) return;
-        const cache = this.passiveTreeDomCache?.svg === current ? this.passiveTreeDomCache : null;
-        cache?.stage?.invalidateViewportSize();
-        const rect = this.treeViewBoxRect();
-        const box = this.formatTreeViewBox(rect);
-        if (box !== current.getAttribute('viewBox') || current.style.transform !== '') {
-          if (cache?.stage) cache.stage.commitViewBox(rect, box);
-          else {
-            current.setAttribute('viewBox', box);
-            current.parentElement?.querySelector(':scope > #tree-hover-svg')?.setAttribute('viewBox', box);
+        if (this.treeResizeRaf) return;
+        this.treeResizeRaf = requestAnimationFrame(() => {
+          this.treeResizeRaf = 0;
+          const current = this.observedTreeSvg;
+          if (!current || !this.treeOpen || !this.folioDrawn(this.passiveTree)) return;
+          const cache = this.passiveTreeDomCache?.svg === current ? this.passiveTreeDomCache : null;
+          cache?.stage?.invalidateViewportSize();
+          const rect = this.treeViewBoxRect();
+          const box = this.formatTreeViewBox(rect);
+          if (box !== current.getAttribute('viewBox') || current.style.transform !== '') {
+            if (cache?.stage) cache.stage.commitViewBox(rect, box);
+            else {
+              current.setAttribute('viewBox', box);
+              current.parentElement?.querySelector(':scope > #tree-hover-svg')?.setAttribute('viewBox', box);
+            }
+            this.closeChoicePopup();
+            hideTooltip();
           }
-          this.closeChoicePopup();
-          hideTooltip();
-        }
+        });
       });
       // SVG resize observations follow the artwork's bounds. The HTML viewport
       // changes with the window, UI scale and wrapped toolbar.
@@ -12189,10 +12267,18 @@ Worn inscription (Art Slot ${r.slot + 1}), DORMANT: ${r.state === 'duplicate'
       this.bountyBoardResizeObs.disconnect();
       this.bountyBoardResizeObs = null;
     }
+    if (this.bountyResizeRaf) {
+      cancelAnimationFrame(this.bountyResizeRaf);
+      this.bountyResizeRaf = 0;
+    }
     const boardEl = this.bountyMenu.querySelector<HTMLElement>('.bounty-corkboard');
     if (boardEl && typeof ResizeObserver !== 'undefined') {
       this.bountyBoardResizeObs = new ResizeObserver(() => {
-        if (this.bountiesOpen && !this.bountyGestureActive) this.layoutBountyBoardNotes();
+        if (this.bountyResizeRaf || !this.bountiesOpen || this.bountyGestureActive) return;
+        this.bountyResizeRaf = requestAnimationFrame(() => {
+          this.bountyResizeRaf = 0;
+          if (this.bountiesOpen && !this.bountyGestureActive) this.layoutBountyBoardNotes();
+        });
       });
       this.bountyBoardResizeObs.observe(boardEl);
     }

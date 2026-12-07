@@ -1396,9 +1396,14 @@ export function validateContent(): void {
         else if (!regionKind(row.region)?.walkable) warn(`${owner}: span region '${row.region}' is not walkable — a span IS ground`);
         const fadeK = row.fadeRegion ?? `${row.region}_fading`;
         if (!regionKind(fadeK)) warn(`${owner}: span fade region '${fadeK}' is not registered`);
-        const voidK = row.voidRegion ?? SPAN_CFG.voidRegion;
-        if (!regionKind(voidK)) warn(`${owner}: span void region '${voidK}' is not registered`);
-        else if (regionKind(voidK)?.walkable) warn(`${owner}: span void region '${voidK}' is walkable — a gone span must be a hole`);
+        if (row.bedRegion) {
+          if (row.voidRegion) warn(`${owner}: a span cannot expose both a bed and a void`);
+          if (!regionKind(row.bedRegion)?.walkable) warn(`${owner}: span bed '${row.bedRegion}' must be registered walkable ground`);
+        } else {
+          const voidK = row.voidRegion ?? SPAN_CFG.voidRegion;
+          if (!regionKind(voidK)) warn(`${owner}: span void region '${voidK}' is not registered`);
+          else if (regionKind(voidK)?.walkable) warn(`${owner}: span void region '${voidK}' is walkable — a gone span must be a hole`);
+        }
         for (const msg of validateRadianceCond(`${owner} span '${row.region}'`, row.when)) warn(msg);
         if (!row.when || (!row.when.radiance && !row.when.weather?.length && !row.when.phases?.length)) {
           warn(`${owner}: span '${row.region}' has no condition — permanent ground belongs to the layout, not the span fabric`);

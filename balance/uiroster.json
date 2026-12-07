@@ -84,6 +84,7 @@
   {"harness":"landslide-ui.cjs","status":"green"},
   {"harness":"layer-visual-ui.cjs","status":"green","commit":true},
   {"harness":"lighting-stability-ui.cjs","status":"green","commit":true},
+  {"harness":"leyden-input-ui.cjs","status":"green"},
   {"harness":"loading-cosmetics-ui.cjs","status":"green"},
   {"harness":"loading-isolation-ui.cjs","status":"green","commit":true},
   {"harness":"loading-screen-ui.cjs","status":"green","commit":true},

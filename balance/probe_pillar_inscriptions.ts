@@ -22,7 +22,7 @@ import {
 } from '../src/engine/skills';
 import { mod } from '../src/engine/stats';
 import { landLifeDamage } from '../src/engine/damage';
-import { vec } from '../src/core/math';
+import { dist, vec } from '../src/core/math';
 import { makeSimWorld } from '../src/sim/arena';
 import { compatCensus } from '../src/sim/compat';
 import { seedGlobalRandom } from '../src/sim/rng';
@@ -31,13 +31,13 @@ const makeSupportInstance = (def: SupportDef, level = 5): SupportInstance => ({ 
 
 const PILLAR_ARTS = [
   'fulgur_writ', 'cinder_writ', 'arraignment_writ', 'hoarfrost_writ', 'rot_writ', 'revoke_writ',
-  'silvered_speculum', 'achromatic_prism', 'dioptric_lens', 'heliostat_ray', 'noctilucent_lance', 'focal_convergence',
+  'silvered_speculum', 'achromatic_prism', 'dioptric_lens', 'heliostat_ray', 'noctilucent_lance', 'witness_glass', 'focal_convergence',
   'iron_guignol', 'porcelain_manikin', 'voltaic_caryatid', 'reel_the_strings', 'crux_pirouette', 'curtain_transposition',
   'siderite_lance', 'amber_discharge', 'iron_terrella', 'ferric_annulus', 'compass_hammer', 'declination_reversal',
   'bridled_destrier', 'brass_howdah', 'couched_lancetilt', 'parthian_salvo', 'peytral_cleave', 'cantle_vault',
   'heliacal_vesper', 'umbral_crescent', 'equinox_vespers', 'armillary_escapement', 'meridian_sunder', 'syzygy_culmination',
   'rootstock_bulb', 'espalier_briar', 'nectar_censer', 'seed_volley', 'cambium_lash', 'pruning_shears',
-  'vortex_palm', 'leyden_bell', 'capacitor_rebound', 'spell_sponge_mantle', 'recoil_piledriver', 'sovereign_discharge',
+  'vortex_palm', 'leyden_bell', 'capacitor_rebound', 'spell_sponge_mantle', 'recoil_piledriver', 'sovereign_discharge', 'leyden_needle',
 ] as const;
 
 const PILLAR_SUPPORTS = [
@@ -48,7 +48,7 @@ const PILLAR_SUPPORTS = [
   'scale_peytral', 'spurred_cantle', 'gilded_stirrups', 'ironshod_trample', 'outrider_reins', 'howdah_pulpit',
   'lead_pendulum', 'verge_escapement', 'diamond_ring_corona', 'prolonged_totality', 'vesper_pendulum', 'bimetallic_coil',
   'forcing_bell', 'scion_wax', 'runner_rhizome', 'thorned_bark', 'epiphyte_spores', 'alchemical_mulch',
-  'vacuum_aperture', 'overcharged_filament', 'auxiliary_jar_rack', 'dielectric_lining', 'vortex_guard_rim', 'galvanic_refirer',
+  'vacuum_aperture', 'overcharged_filament', 'auxiliary_jar_rack', 'dielectric_lining', 'vortex_guard_rim', 'galvanic_refirer', 'meridian_sight',
 ] as const;
 
 let passed = 0;
@@ -109,7 +109,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const baseOf = (hostId: string) => hostId.split('@')[0];
   const artSuspects = census.rows.filter(r => pillarArtSet.has(baseOf(r.skillId)) && r.suspect?.length);
   const supSuspects = census.rows.filter(r => pillarSupSet.has(r.supportId) && r.suspect?.length);
-  check('Zero compatCensus suspects across all 36 Pillar Arts and 36 Pillar Inscriptions',
+  check('Zero compatCensus suspects across all Pillar Arts and Inscriptions',
     artSuspects.length === 0 && supSuspects.length === 0,
     `artSuspects=${artSuspects.length}, supSuspects=${supSuspects.length}`);
 
@@ -236,25 +236,24 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   specInst.sockets[1] = makeSupportInstance(SUPPORTS.transient_inferno, 5);
   w.player.skills[0] = specInst;
 
-  // Rapidly re-cast Speculum 5 times at 0.25s intervals (exceeding maxActive=2):
-  // repositioning must NOT reset the ambient glint clock or sever Transient Inferno tethers!
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 6; k++) {
     w.executeSkill(w.player, specInst, vec(w.player.pos.x + 70 + k * 6, w.player.pos.y));
     step(w, 0.25);
   }
   const activeTethers = w.tethers.filter(t => t.owner === w.player).length;
-  check('Optical Apparatus targets passive Practice Dummy & preserves glint clock + tethers across rapid re-casts',
-    dummy.life < dummy.maxLife() && activeTethers > 0,
-    `dummyLost=${(dummy.maxLife() - dummy.life).toFixed(1)}, tethers=${activeTethers}`);
+  check('Repositioning the sixth mirror keeps five active and preserves Transient Inferno tethers',
+    w.activeOpticsOf(w.player).length === 5 && dummy.life === dummy.maxLife() && activeTethers > 0);
 
   // Focal Convergence + Seismic March (`cPlan.recasts`) marches forward focal ignitions
   const w2 = makeArena(20261220);
   w2.player.facing = 0;
-  const marchFoe = spawnFoe(w2, w2.player.pos.x + 250, w2.player.pos.y, 6000);
+  const marchFoe = spawnFoe(w2, w2.player.pos.x + 114, w2.player.pos.y, 6000);
   const convInst = makeSkillInstance(SKILLS.focal_convergence, 10, 2);
   convInst.sockets[0] = makeSupportInstance(SUPPORTS.seismic_march, 5);
+  w2.player.skills[0] = convInst;
   w2.executeSkill(w2.player, convInst, vec(w2.player.pos.x + 90, w2.player.pos.y));
-  check('Focal Convergence + Seismic March projects forward recast shockwaves into downrange foes',
+  step(w2, 1.2);
+  check('Focal Convergence + Seismic March projects delayed crossfire into downrange foes',
     marchFoe.life < marchFoe.maxLife(), `marchLost=${(marchFoe.maxLife() - marchFoe.life).toFixed(1)}`);
 }
 
@@ -268,35 +267,22 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   w.player.skills[0] = guigInst;
   w.executeSkill(w.player, guigInst, vec(w.player.pos.x + 150, w.player.pos.y));
 
-  const swapDepartFoe = spawnFoe(w, w.player.pos.x + 10, w.player.pos.y, 6000);
-  const swapArriveFoe = spawnFoe(w, w.player.pos.x + 155, w.player.pos.y, 6000);
-  const transInst = makeSkillInstance(SKILLS.curtain_transposition, 10, 2);
-  transInst.sockets[0] = makeSupportInstance(SUPPORTS.fire_walker, 5);
-  transInst.sockets[1] = makeSupportInstance(SUPPORTS.long_skein, 5);
-  w.player.skills[1] = transInst;
-  w.executeSkill(w.player, transInst, vec(w.player.pos.x + 150, w.player.pos.y));
-  const trailZones = w.zones.filter(z => z.inst === transInst).length;
-  step(w, 0.5);
-  check('Curtain Transposition + Fire Walker + Long Skein plants burning wakes at both swap ends',
-    trailZones >= 2 && swapDepartFoe.life < swapDepartFoe.maxLife() && swapArriveFoe.life < swapArriveFoe.maxLife(),
-    `trailZones=${trailZones}`);
-
-  // Reel the Strings & Declination Reversal + Seismic March (`cPlan.recasts` forward waves)
-  const w2 = makeArena(20261222);
-  w2.player.facing = 0;
-  const farReelFoe = spawnFoe(w2, w2.player.pos.x + 275, w2.player.pos.y, 6000);
-  const reelInst = makeSkillInstance(SKILLS.reel_the_strings, 10, 2);
-  reelInst.sockets[0] = makeSupportInstance(SUPPORTS.seismic_march, 5);
-  w2.executeSkill(w2.player, reelInst, vec(w2.player.pos.x + 100, w2.player.pos.y));
-
+  const sweepFoe = spawnFoe(w,w.player.pos.x,w.player.pos.y-85,6000);
+  const transInst=makeSkillInstance(SKILLS.curtain_transposition,10,2);
+  transInst.sockets[0]=makeSupportInstance(SUPPORTS.long_skein,5);
+  w.player.skills[1]=transInst;
+  const start={...w.player.pos};
+  w.executeSkill(w.player,transInst,start); step(w,1.3);
+  check('Curtain Call with Long Skein sweeps the enemy while the caster stays put',sweepFoe.life<sweepFoe.maxLife() && dist(start,w.player.pos)<5);
+  const w2=makeArena(20261222);
   const farDeclFoe = spawnFoe(w2, w2.player.pos.x + 285, w2.player.pos.y + 80, 6000);
   w2.player.pos = vec(w2.player.pos.x, w2.player.pos.y + 80);
   w2.player.facing = 0;
   const declInst = makeSkillInstance(SKILLS.declination_reversal, 10, 2);
   declInst.sockets[0] = makeSupportInstance(SUPPORTS.seismic_march, 5);
   w2.executeSkill(w2.player, declInst, vec(w2.player.pos.x + 100, w2.player.pos.y));
-  check('Reel the Strings & Declination Reversal + Seismic March execute cross-direction forward cascades',
-    farReelFoe.life < farReelFoe.maxLife() && farDeclFoe.life < farDeclFoe.maxLife());
+  check('Declination Reversal + Seismic March execute cross-direction forward cascades',
+    farDeclFoe.life < farDeclFoe.maxLife());
 
   // Lodestar Terrella rapid re-casting preserves periodic magnetic pulse clock + Square Sigil Ferric Annulus
   const w3 = makeArena(20261223);
@@ -387,7 +373,9 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   w2.player.skills[1] = prism;
   w2.executeSkill(w2.player, prism, vec(w2.player.pos.x + 110, w2.player.pos.y + 120));
 
-  const fanOff = Math.round(150 * Math.tan(SKILLS.achromatic_prism.optic?.spreadRad ?? 0.34));
+  w2.activeOpticsOf(w2.player)[0].facing = Math.PI / 2 - .001;
+  w2.player.sheet.setSource('spectrum', [mod('addedCold', 'flat', 5), mod('addedFire', 'flat', 5)]);
+  const fanOff = Math.round(150 * Math.tan(.19));
   const prismFoeTop = spawnFoe(w2, w2.player.pos.x + 260, w2.player.pos.y + 120 - fanOff, 8000);
   const prismFoeMid = spawnFoe(w2, w2.player.pos.x + 260, w2.player.pos.y + 120, 8000);
   const prismFoeBot = spawnFoe(w2, w2.player.pos.x + 260, w2.player.pos.y + 120 + fanOff, 8000);
@@ -478,13 +466,15 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     w.player.skills[1] = spec;
     w.useSkill(w.player, writ, vec(foeA.pos.x, foeA.pos.y), true);
     step(w, 0.8);
-    w.useSkill(w.player, spec, vec(w.player.pos.x + 70, w.player.pos.y + 80), true);
-    step(w, 2.2);
+    w.useSkill(w.player, spec, foeB.pos, true);
+    step(w, .7);
+    w.executeSkill(w.player, makeSkillInstance(SKILLS.heliostat_ray, 1), foeB.pos);
+    step(w, 1.5);
     return { writDmg: foeA.maxLife() - foeA.life, specDmg: foeB.maxLife() - foeB.life };
   };
   const bareMF = measureWritAndOptic(false);
   const fedMF = measureWritAndOptic(true);
-  check('Mana Feeder (costDamage_mana) scales autonomous Living Writ tolls and Silvered Speculum glint pulses',
+  check('Mana Feeder (costDamage_mana) scales autonomous Living Writ tolls and Silvered Speculum shatters',
     fedMF.writDmg > bareMF.writDmg * 1.25 && fedMF.specDmg > bareMF.specDmg * 1.25,
     `writ=${bareMF.writDmg.toFixed(1)}->${fedMF.writDmg.toFixed(1)}, spec=${bareMF.specDmg.toFixed(1)}->${fedMF.specDmg.toFixed(1)}`);
 
@@ -499,10 +489,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const deployedArm = wFlaw.actors.find(a => a.owner === wFlaw.player && a.sourceSkillId === 'iron_guignol')!;
   const wasBreakable = !deployedArm.invulnerable && !!deployedArm.construct?.breakable && !!deployedArm.construct?.deathBurst;
   const hpBeforeBreak = flawFoe.life;
-  // Over-cap recast detonates the first unstable Armature via deathBurst!
+  // The capped sweep preserves the figure. Its actual destruction still owns the burst.
   wFlaw.executeSkill(wFlaw.player, flawArm, vec(wFlaw.player.pos.x + 220, wFlaw.player.pos.y + 200));
+  assert.ok(!deployedArm.dead);
+  wFlaw.kill(deployedArm, true);
   const deathBurstDealt = hpBeforeBreak - flawFoe.life;
-  check('Load-Bearing Flaw (breakableGraft) makes Bone Armatures breakable and detonates deathBurst on eviction',
+  check('Load-Bearing Flaw (breakableGraft) makes Bone Armatures breakable and preserves them during a sweep and detonates on death',
     wasBreakable && deployedArm.dead && deathBurstDealt > 20,
     `wasBreakable=${wasBreakable}, dead=${deployedArm.dead}, deathBurstDealt=${deathBurstDealt.toFixed(1)}`);
 
@@ -655,7 +647,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   // (28) Zero unread payload rows across all 30 Pillar Inscriptions catalog-wide
   const pSupSet = new Set<string>(PILLAR_SUPPORTS);
   const unreadPillarRows = compatCensus().rows.filter(r => pSupSet.has(r.supportId) && r.unread?.length);
-  check('Zero unread GRAFT_READ_SITES rows across all 36 Pillar Inscriptions catalog-wide (including crews & branches)',
+  check('Zero unread GRAFT_READ_SITES rows across all tested Pillar Inscriptions catalog-wide (including crews & branches)',
     unreadPillarRows.length === 0,
     `unreadCount=${unreadPillarRows.length}`);
 
@@ -668,10 +660,10 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wObs.executeSkill(wObs.player, flameTotem, vec(wObs.player.pos.x + 90, wObs.player.pos.y + 40));
   const activeTotems = wObs.actors.filter(a => !a.dead && a.owner === wObs.player && a.sourceSkillId === 'flame_totem');
   const baseCap = SKILLS.flame_totem.delivery.type === 'construct' ? SKILLS.flame_totem.delivery.maxActive : 1;
-  check('Observatory Array works modularly on existing Flame Totem & Repulsor Beacon (+1 construct cap & faster clock)',
+  check('Observatory Array works modularly on existing Flame Totem & Repulsor Beacon (sightline fixtures at the ordinary cap)',
     supportFitsInst(SUPPORTS.observatory_array, flameTotem)
       && supportFitsInst(SUPPORTS.observatory_array, makeSkillInstance(SKILLS.repulsor_beacon, 10, 2))
-      && activeTotems.length === Math.min(2, baseCap + 1),
+      && activeTotems.length === Math.min(2, baseCap) && activeTotems.every(t => t.glass?.arrayLevel === 5),
     `activeTotems=${activeTotems.length}`);
 
   // (30) Focusing Ray + Collimated Aperture refracting through Silvered Speculum once narrowed into a beam
@@ -683,7 +675,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wFocus.player.skills[0] = spec;
   wFocus.player.skills[1] = focRay;
   wFocus.executeSkill(wFocus.player, spec, vec(wFocus.player.pos.x + 140, wFocus.player.pos.y));
-  const bankTarget = spawnFoe(wFocus, wFocus.player.pos.x + 140, wFocus.player.pos.y + 165, 9000);
+  wFocus.activeOpticsOf(wFocus.player)[0].facing = -Math.PI / 4;
+  const bankTarget = spawnFoe(wFocus, wFocus.player.pos.x + 140, wFocus.player.pos.y + 62, 9000);
   // Narrow Focusing Ray via arcMult (simulating converged channel focus) -> intercepts Silvered Speculum and banks 90°!
   wFocus.executeSkill(wFocus.player, focRay, vec(wFocus.player.pos.x + 140, wFocus.player.pos.y), { arcMult: 0.25 });
   check('Focusing Ray + Collimated Aperture refracts around corners through Silvered Speculum once converged',
@@ -980,13 +973,13 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   check("Catalog Supports (Spell Cascade, Buried Charge, No Man's Land, Aftershocks, Detonating Passage, Sundering Flight, Broodbearer) drive Grand Culmination & Nocturnal Crescent",
     syzNearPrey.life < syzNearPrey.maxLife() && syzFarPrey.life < syzFarPrey.maxLife() && lingerZ >= 2 && scatterZ >= 1 && broodCount >= 1);
 
-  // (39) 3-Way Cultivar Inscription × Art Sweep (Observatory Array + Creeping Stolon + Violent Genesis on Rootstock Bulb, Spell Echo + Symbiotic Foliar Feed on Fireball -> Cultivar Scion, & Epiphyte Seed-Coat on Whirlwind)
+  // (39) 3-Way Cultivar Inscription × Art Sweep (Polished Quicksilver + Creeping Stolon + Violent Genesis on Rootstock Bulb, Spell Echo + Symbiotic Foliar Feed on Fireball -> Cultivar Scion, & Epiphyte Seed-Coat on Whirlwind)
   const wCulMix = makeArena(20261254);
   wCulMix.player.pos = vec(400, 400);
   const culFoe = spawnFoe(wCulMix, 500, 400, 40000);
   const bulbMix = makeSkillInstance(SKILLS.rootstock_bulb, 10, 3);
   bulbMix.sockets[0] = makeSupportInstance(SUPPORTS.runner_rhizome, 5);
-  bulbMix.sockets[1] = makeSupportInstance(SUPPORTS.observatory_array, 5);
+  bulbMix.sockets[1] = makeSupportInstance(SUPPORTS.polished_quicksilver, 5);
   bulbMix.sockets[2] = makeSupportInstance(SUPPORTS.violent_genesis, 5);
   wCulMix.player.skills = [bulbMix];
   for (let i = 0; i < 7; i++) {
@@ -999,8 +992,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wCulMix.player.skills = [bulbMix, fbFeed];
   wCulMix.executeSkill(wCulMix.player, fbFeed, vec(700, 400));
   step(wCulMix, 1.3);
-  check('3-Way Cultivar × Catalog Inscriptions (Creeping Stolon + Observatory Array + Violent Genesis + Symbiotic Foliar Feed) expand cap, graft Pyre-Briar, & burst on recycle',
-    activeBulbs.length === 2
+  check('3-Way Cultivar × Catalog Inscriptions (Creeping Stolon + Polished Quicksilver + Violent Genesis + Symbiotic Foliar Feed) polish the surviving bulb, graft Pyre-Briar, & burst on recycle',
+    activeBulbs.length === 1 && activeBulbs.every(b => b.glass?.face !== undefined)
     && activeBulbs.some(b => b.construct?.cultivarStrain === 'pyre_thorn')
     && culFoe.life < culFoe.maxLife());
 
@@ -1056,28 +1049,19 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     Math.abs(wFourWay.player.syzygyNeedle) >= 30
     && snapPrey.life < snapPrey.maxLife());
 
-  // (42) 3-Way Leyden × Catalog Inscriptions: Spell Cascade + Square Sigil + Creeping Stolon on Leyden Catch-Bell, Multistrike + Vacuum Aperture on Vortex Palm, & Vortex Guard-Rim + Galvanic Re-Firer on Frost Nova!
-  const wLeyMix = makeArena(20261257);
-  wLeyMix.player.pos = vec(400, 400);
-  const leyFoe = spawnFoe(wLeyMix, 485, 400, 60000);
-  const bellCasc = makeSkillInstance(SKILLS.leyden_bell, 10, 3);
-  bellCasc.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
-  bellCasc.sockets[1] = makeSupportInstance(SUPPORTS.square_sigil, 5);
-  bellCasc.sockets[2] = makeSupportInstance(SUPPORTS.runner_rhizome, 5);
-  const fnBridge = makeSkillInstance(SKILLS.frost_nova, 10, 3);
-  fnBridge.sockets[0] = makeSupportInstance(SUPPORTS.vortex_guard_rim, 5);
-  fnBridge.sockets[1] = makeSupportInstance(SUPPORTS.galvanic_refirer, 5);
-  fnBridge.sockets[2] = makeSupportInstance(SUPPORTS.overcharged_filament, 5);
-  wLeyMix.player.skills = [bellCasc, fnBridge];
-  wLeyMix.recalcPlayer();
-  wLeyMix.spawnProjectile(leyFoe, makeSkillInstance(SKILLS.fireball, 10), vec(455, 400), Math.PI);
-  wLeyMix.executeSkill(wLeyMix.player, fnBridge, vec(485, 400));
-  wLeyMix.executeSkill(wLeyMix.player, bellCasc, vec(485, 400));
-  step(wLeyMix, 0.7);
-  check('3-Way Leyden × Catalog Inscriptions (Vortex Guard-Rim + Galvanic Re-Firer + Overcharged Filament on Frost Nova & Spell Cascade + Creeping Stolon on Leyden Catch-Bell) catch projectiles & amplify damage',
-    wLeyMix.projectiles.length === 0
-    && wLeyMix.player.leydenElement === 'fire'
-    && leyFoe.life < leyFoe.maxLife());
+  const station = makeArena(20261257);
+  station.player.pos = vec(400,400);
+  const briar = makeSkillInstance(SKILLS.espalier_briar,10,3);
+  briar.sockets[0] = makeSupportInstance(SUPPORTS.overcharged_filament,5);
+  briar.sockets[1] = makeSupportInstance(SUPPORTS.runner_rhizome,5);
+  const strike = makeSkillInstance(SKILLS.cleave,10,1);
+  strike.sockets[0] = makeSupportInstance(SUPPORTS.vortex_guard_rim,5);
+  station.player.skills = [briar,strike];
+  station.executeSkill(station.player,briar,vec(485,400));
+  station.executeSkill(station.player,strike,vec(448,400));
+  const plant = station.activeCultivarsOf(station.player)[0];
+  check('Reversing Filament matures a Creeping Stolon briar on placement while Cleave leaves a Guard-Rim',
+    plant.construct?.cultivarStage === 'canopy' && !!plant.garden && station.martial.marks().some(m => m.kind === 'rim'));
 }
 
 console.log(`\nALL ${passed} PILLAR INSCRIPTION × ART SYNERGY CHECKS PASSED!`);

@@ -1,23 +1,4 @@
-// ---------------------------------------------------------------------------
-// probe_armatures.ts
-// Comprehensive end-to-end QA & cross-game integration probe for Track A
-// Pillar #3 (Strings of the Bone Armature — Articulated Proxy-Casting Figures):
-//   - 6 Arts: iron_guignol, porcelain_manikin, voltaic_caryatid,
-//             reel_the_strings, crux_pirouette, curtain_transposition
-//   - 6 Inscriptions: gilded_crux, twin_strings, razor_catenary,
-//                     long_skein, ventriloquist_rig, quicksilver_joints
-//   - 6 Full 15-node Art Specialization Trees (ARMATURE_TREES, 48 leaf routes)
-//   - Deploy Arrival Slam, Live Catenary Wire-Shear, Re-Press Glide-Sweep,
-//     Alternating Twin-Crux Rotation & Leash Snap-Back
-//   - Dual-Origin Pincer Relay (Melee, Nova, Projectile, Ground, Writ)
-//   - Cross-Pillar Armature -> Optical Speculum Corner Refraction
-//   - Ventriloquist's Rig Pure Proxy Origin Around Solid Walls
-//   - Choreography Commands (Reel Scissor+Pull, Pirouette Cyclone+Overcharge,
-//     Curtain Transposition Body-Swap+Dual Shatter+Ward)
-//   - Global armatureGain Non-Double-Dip Law, Co-op Snapshot Parity,
-//     Save/Wire Roundtrips, Census Hygiene & Live probePair Verification
-// ---------------------------------------------------------------------------
-
+// Puppet deployment, spatial cast ownership, string control, co-op and specialization regressions.
 import assert from 'node:assert/strict';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
@@ -39,6 +20,8 @@ import { previewSkill } from '../src/engine/skillPreview';
 import { forgeItem } from '../src/engine/itemgen';
 import { mod, STAT_DEFS } from '../src/engine/stats';
 import { comboStat } from '../src/engine/sequence';
+import { GridWalkField } from '../src/world/gridWalk';
+import { spanInDisk, spanPoint } from '../src/engine/puppetStrings';
 import { dist, vec } from '../src/core/math';
 import { rebuildSkill, serializeCharacter } from '../src/meta/character';
 import { applySeatMeta, applySnapshot, serializeSeatMeta, serializeSnapshot } from '../src/net/snapshot';
@@ -158,6 +141,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   const wireFoe = spawnFoe(w, 110, 0);
   const transitFoe = spawnFoe(w, 220, 100);
   const glideEndFoe = spawnFoe(w, 220, 200);
+  const offPath = spawnFoe(w, 255, 200);
 
   const ok1 = w.executeSkill(w.player, guignolInst, vec(w.player.pos.x + 220, w.player.pos.y));
   check('Iron Guignol deploys and Arrival Slam damages target at placement point',
@@ -172,8 +156,8 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
 
   // Step 0.8s so Catenary Wire-Shear cuts wireFoe standing directly on the line between player and Guignol
   step(w, 0.8);
-  check('Live Catenary Wire shears enemies standing between caster and Armature',
-    wireFoe.life < wireFoe.maxLife(),
+  check('The idle puppet string deals no damage',
+    wireFoe.life === wireFoe.maxLife(),
     `wireFoe hp=${wireFoe.life.toFixed(1)}/${wireFoe.maxLife()}`);
 
   // Re-press while at 1/1 capacity: glides SAME actor across transitFoe onto glideEndFoe!
@@ -182,8 +166,8 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   const armAfter = w.actors.filter(a => !a.dead && a.sourceSkillId === 'iron_guignol');
   check('Re-pressing Iron Guignol at capacity preserves the existing actor and glides it to new mark',
     ok2 && armAfter.length === 1 && armAfter[0].id === armId && dist(armAfter[0].pos, vec(w.player.pos.x + 220, w.player.pos.y + 200)) < 20);
-  check('Armature glide-sweep carves enemies along the transit corridor AND slams at arrival',
-    transitFoe.life < transitFoe.maxLife() && glideEndFoe.life < glideEndFoe.maxLife(),
+  check('Armature glide-sweep carves enemies along the transit corridor without a second arrival slam',
+    transitFoe.life < transitFoe.maxLife() && glideEndFoe.life < glideEndFoe.maxLife() && offPath.life === offPath.maxLife(),
     `transit=${transitFoe.life.toFixed(1)}, end=${glideEndFoe.life.toFixed(1)}`);
 
   // Socket Twin-Crux Rigging (+1 armatureMaxCount): deploys 2nd Guignol, then 3rd & 4th presses alternate!
@@ -205,102 +189,95 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     && dist(p2.pos, vec(w.player.pos.x, w.player.pos.y + 160)) < 25);
 }
 
-// 3. Leash Span Snap-Back Law + Porcelain Manikin Stage-Rime Pulse
+// Puppets redirect the player's paid delivery and carry its original targeting and sockets.
 {
-  const w = makeArena(3002);
-  const manikinInst = makeSkillInstance(SKILLS.porcelain_manikin, 10, 3);
-  w.player.skills[0] = manikinInst;
-  const rimeFoe = spawnFoe(w, 180, 0);
-
-  w.executeSkill(w.player, manikinInst, vec(w.player.pos.x + 180, w.player.pos.y));
-  const hpAfterArrival = rimeFoe.life;
-  // Move rimeFoe slightly off the catenary line (at 180, 55 — within 100 pulseRadius, outside 14 catenaryWidth)
-  rimeFoe.pos.y = w.player.pos.y + 55;
-  step(w, 1.5);
-  check('Porcelain Manikin emits periodic Stage-Rime pulses that chill and damage nearby foes',
-    rimeFoe.life < hpAfterArrival && rimeFoe.statuses.some(s => s.id === 'chill'));
-
-  // Walk player 620px away (exceeding 520 leashRange) -> Manikin snaps back to shoulder!
-  const doll = w.actors.find(a => !a.dead && a.sourceSkillId === 'porcelain_manikin')!;
-  w.player.pos.x -= 620;
-  step(w, 0.1);
-  check('Walking beyond Catenary Span snaps Armature back to orbit caster shoulder',
-    dist(w.player.pos, doll.pos) < 85, `dist=${dist(w.player.pos, doll.pos).toFixed(1)}`);
+  const w = makeArena(3003), p = w.player;
+  const at = (x: number, y = 0) => vec(p.pos.x + x, p.pos.y + y);
+  const iron = makeSkillInstance(SKILLS.iron_guignol), doll = makeSkillInstance(SKILLS.porcelain_manikin, 1, 2);
+  p.skills[0] = iron; p.skills[1] = doll;
+  doll.sockets[0] = { def: SUPPORTS.twin_strings, level: 1 };
+  w.executeSkill(p, iron, at(180)); w.executeSkill(p, doll, at(-180)); w.executeSkill(p, doll, at(-180, 120));
+  const near = spawnFoe(w, 18), far = spawnFoe(w, 198);
+  w.executeSkill(p, makeSkillInstance(SKILLS.one_two), at(-250));
+  check('One-Two jabs only from the Guignol and chooses the foe near its fist', far.life < far.maxLife() && near.life === near.maxLife() && p.charges.get('fury') === 1);
+  w.executeSkill(p, makeSkillInstance(SKILLS.firebolt), at(250));
+  check('Firebolt leaves one Manikin, once, with player hit ownership', w.projectiles.length === 1 && w.projectiles[0].caster === p && dist(w.projectiles[0].origin, at(-180)) < 2
+    && w.actors.filter(a => !a.dead && a.sourceSkillId === 'porcelain_manikin').length === 1);
+  const second = w.actors.find(a => !a.dead && a.sourceSkillId === 'porcelain_manikin')!;
+  const prey = spawnFoe(w, -155, 120), life = prey.life; step(w, 1.4);
+  check('The waiting Manikin has no ambient pulse', prey.life === life);
+  const nearHP = near.life;
+  w.executeSkill(p, makeSkillInstance(SKILLS.frost_nova), near.pos);
+  check('The remaining Manikin casts the nova and breaks', second.dead && prey.life < life && near.life === nearHP);
+  w.useMetaSkill(p, iron, at(0)); step(w, .1);
+  check('Cut the Strings dismisses the iron troupe', !w.actors.some(a => !a.dead && a.sourceSkillId === 'iron_guignol'));
 }
 
-// 4. Dual-Origin Pincer Relay across Melee, Nova, Projectile, Ground & Living Writ
+// Moving attacks use the puppet's body, while the player owns the cast and its damage.
 {
-  const w = makeArena(3003);
-  const caryatidInst = makeSkillInstance(SKILLS.voltaic_caryatid, 10, 3);
-  const cleaveInst = makeSkillInstance(SKILLS.cleave, 10, 3);
-  const novaInst = makeSkillInstance(SKILLS.frost_nova, 10, 3);
-  const boltInst = makeSkillInstance(SKILLS.firebolt, 10, 3);
-  const writInst = makeSkillInstance(SKILLS.fulgur_writ, 10, 3);
-  w.player.skills[0] = caryatidInst;
-  w.player.skills[1] = cleaveInst;
-  w.player.skills[2] = novaInst;
-  w.player.skills[3] = boltInst;
-  w.player.skills[4] = writInst;
-
-  // Place Caryatid 320px North at (0, -320)
-  w.executeSkill(w.player, caryatidInst, vec(w.player.pos.x, w.player.pos.y - 320));
-  const localFoe = spawnFoe(w, 55, 0);
-  const proxyFoe = spawnFoe(w, 55, -320);
-
-  // 4a. Melee relay (Cleave)
-  w.executeSkill(w.player, cleaveInst, vec(w.player.pos.x + 120, w.player.pos.y - 320));
-  check('Direct Melee (Cleave) relays through distant Armature to strike enemies at Armature origin',
-    proxyFoe.life < proxyFoe.maxLife(), `proxyFoe hp=${proxyFoe.life.toFixed(1)}`);
-
-  // 4b. Nova relay (Frost Nova)
-  step(w, 0.45);
-  const localBeforeNova = localFoe.life;
-  const proxyBeforeNova = proxyFoe.life;
-  w.executeSkill(w.player, novaInst, vec(w.player.pos.x + 55, w.player.pos.y));
-  check('Direct Nova (Frost Nova) erupts simultaneously around both caster AND distant Armature',
-    localFoe.life < localBeforeNova && proxyFoe.life < proxyBeforeNova);
-
-  // 4c. Projectile pincer convergence (Firebolt)
-  step(w, 0.45);
-  const crossFoe = spawnFoe(w, 220, -160);
-  w.executeSkill(w.player, boltInst, vec(crossFoe.pos.x, crossFoe.pos.y));
-  const projs = w.projectiles.filter(p => p.inst === boltInst);
-  check('Direct Projectile (Firebolt) fires converging crossfire from both caster and Armature',
-    projs.length >= 2);
-  step(w, 0.9);
-  check('Converging Firebolt crossfire strikes target', crossFoe.life < crossFoe.maxLife());
-
-  // 4d. Living Writ relay (Fulgur Writ)
-  step(w, 0.45);
-  const farWritFoe = spawnFoe(w, 0, -560); // 560px North: beyond player's 460 castRange, inside Caryatid's 460 castRange!
-  w.executeSkill(w.player, writInst, vec(farWritFoe.pos.x, farWritFoe.pos.y));
-  step(w, 0.8);
-  check('Living Writ relayed through distant Armature reaches and binds foes beyond player castRange',
-    farWritFoe.life < farWritFoe.maxLife());
+  const w = makeArena(3030), p = w.player, start = { ...p.pos };
+  const at = (x: number, y = 0) => vec(start.x + x, start.y + y);
+  const iron = makeSkillInstance(SKILLS.iron_guignol), doll = makeSkillInstance(SKILLS.porcelain_manikin);
+  p.skills = [iron, doll];
+  w.executeSkill(p, iron, at(180));
+  const ironBody = w.actors.find(a => a.sourceSkillId === iron.def.id)!;
+  const far = spawnFoe(w, 260), life = far.life;
+  w.executeSkill(p, makeSkillInstance(SKILLS.panther_pounce), at(-160));
+  check('Panther Pounce launches the Guignol and leaves the player grounded', ironBody.leap && !p.leap);
+  step(w, .55);
+  check('The Guignol lands its attack on its nearest foe', far.life < life && dist(p.pos, start) < 1 && dist(ironBody.pos, at(260)) < 25);
+  w.executeSkill(p, doll, at(-160));
+  const porcelain = w.actors.find(a => a.sourceSkillId === doll.def.id)!;
+  w.executeSkill(p, makeSkillInstance(SKILLS.warp), at(-260));
+  check('A delayed Warp travels with the porcelain vessel', w.pendingBlinks.some(b => b.actor === porcelain) && !porcelain.dead);
+  step(w, 1.1);
+  check('The spent vessel breaks after arrival and leaves its caster in place', porcelain.dead && dist(p.pos, start) < 1);
 }
 
-// 5. Cross-Pillar Synergy: Armature Relay -> Silvered Speculum Corner Refraction!
 {
-  const w = makeArena(3004);
-  const px = w.player.pos.x, py = w.player.pos.y;
-  const caryatidInst = makeSkillInstance(SKILLS.voltaic_caryatid, 10, 3);
-  const specInst = makeSkillInstance(SKILLS.silvered_speculum, 10, 3);
-  const rayInst = makeSkillInstance(SKILLS.heliostat_ray, 10, 3);
-  w.player.skills[0] = caryatidInst;
-  w.player.skills[1] = specInst;
-  w.player.skills[2] = rayInst;
+  const w = makeArena(3031), p = w.player, start = { ...p.pos }, aim = vec(start.x + 300, start.y);
+  const doll = makeSkillInstance(SKILLS.porcelain_manikin, 1, 2), channel = makeSkillInstance(SKILLS.inferno);
+  doll.sockets[0] = { def: SUPPORTS.twin_strings, level: 1 };
+  p.skills = [channel, doll];
+  w.executeSkill(p, doll, vec(start.x + 140, start.y));
+  w.executeSkill(p, doll, vec(start.x - 140, start.y));
+  p.useLock = 0; assert.ok(w.useSkill(p, channel, aim, true));
+  const origins: number[] = [];
+  for (let i = 0; i < 32; i++) {
+    w.applyInputs(new Map([[w.localSeat.id, { dx: 0, dy: 0, aim, edge: [], held: [true] }]]), .02);
+    w.update(.02);
+    for (const shot of w.projectiles) origins.push(shot.origin.x);
+  }
+  check('Held Inferno keeps one Manikin origin for every pulse and spends only one vessel',
+    origins.length > 3 && origins.every(x => Math.abs(x - start.x - 140) < 2)
+    && w.actors.filter(a => a.sourceSkillId === doll.def.id && !a.dead).length === 1);
+}
 
-  // Deploy Caryatid at (0, -180), Speculum at (220, -180), solid stone rocks blocking player->Speculum and Caryatid->hiddenFoe!
-  w.executeSkill(w.player, caryatidInst, vec(px, py - 180));
-  w.executeSkill(w.player, specInst, vec(px + 220, py - 180));
-  w.doodads.push(
-    { pos: vec(px + 110, py - 290), radius: 52, kind: 'rock' },
-    { pos: vec(px + 110, py - 90), radius: 48, kind: 'rock' },
-  );
-  const hiddenFoe = spawnFoe(w, 220, -340);
-  w.executeSkill(w.player, rayInst, vec(px + 220, py - 180));
-  check('Cross-Pillar: Heliostat Ray relayed from Voltaic Caryatid refracts off Silvered Speculum around wall',
-    hiddenFoe.life < hiddenFoe.maxLife(), `hiddenFoe hp=${hiddenFoe.life.toFixed(1)}`);
+// One paid spin reaches every puppet. Curtain releases successive ring positions clockwise.
+{
+  const w = makeArena(3032), p = w.player, base = { ...p.pos };
+  const at = (x: number, y = 0) => vec(base.x + x, base.y + y);
+  const iron = makeSkillInstance(SKILLS.iron_guignol), doll = makeSkillInstance(SKILLS.porcelain_manikin, 1, 1);
+  doll.sockets[0] = { def: SUPPORTS.twin_strings, level: 1 };
+  p.skills = [iron, doll];
+  w.executeSkill(p, iron, at(150));
+  w.executeSkill(p, doll, at(-130, 70)); w.executeSkill(p, doll, at(-130, -70));
+  const bodies = w.actors.filter(a => a.owner === p && a.construct);
+  const foes = bodies.map(body => spawnFoe(w, body.pos.x - base.x + 7, body.pos.y - base.y));
+  const playerFoe = spawnFoe(w, 16);
+  w.executeSkill(p, makeSkillInstance(SKILLS.crux_pirouette), base);
+  check('Crux reaches every puppet, consumes each Manikin and spares the target at player feet',
+    bodies.length === 3 && foes.every(f => f.life < f.maxLife()) && playerFoe.life === playerFoe.maxLife()
+    && bodies.every(b => b.dead === (b.sourceSkillId === doll.def.id)));
+  const bulb = makeSkillInstance(SKILLS.rootstock_bulb); p.skills.push(bulb);
+  w.executeSkill(p, bulb, at(-150));
+  w.executeSkill(p, makeSkillInstance(SKILLS.curtain_transposition), base);
+  step(w, .4, .01);
+  const ring = w.actors.filter(a => a.construct && a.owner === p && !a.dead).sort((a, b) => a.pos.y - b.pos.y);
+  assert.equal(ring.length, 2);
+  check('Curtain gathers the Guignol and an independently placed Rootstock', ring.every(a => dist(base, a.pos) < 45));
+  step(w, .52, .01);
+  check('The north construct departs while the next clockwise position still holds', dist(base, ring[0].pos) > 51 && dist(base, ring[1].pos) < 40);
 }
 
 // 6. Ventriloquist's Rig (armatureOrigin) Pure Proxy Origin Around Solid Stone Walls
@@ -323,59 +300,73 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     nearManikinFoe.life < nearManikinFoe.maxLife() && nearPlayerFoe.life === nearPlayerFoe.maxLife());
 }
 
-// 7. Choreography Commands: Reel the Strings, Crux Pirouette, Curtain Transposition + Pas de Deux Combo
+// The same physical cords carry voltage, bow under the cursor, and retain their charged sections.
 {
-  const w = makeArena(3006);
-  w.player.sheet.setSource('combo_test', [mod(comboStat('pas_de_deux'), 'flat', 1)]);
-  const guignolInst = makeSkillInstance(SKILLS.iron_guignol, 10, 3);
-  guignolInst.sockets[0] = { def: SUPPORTS.twin_strings, level: 5 };
-  const reelInst = makeSkillInstance(SKILLS.reel_the_strings, 10, 3);
-  const pirouetteInst = makeSkillInstance(SKILLS.crux_pirouette, 10, 3);
-  const transposeInst = makeSkillInstance(SKILLS.curtain_transposition, 10, 3);
-  w.player.skills[0] = guignolInst;
-  w.player.skills[1] = reelInst;
-  w.player.skills[2] = pirouetteInst;
-  w.player.skills[3] = transposeInst;
+  const w = makeArena(3006), p = w.player, base = { ...p.pos }, at = (x: number, y = 0) => vec(base.x + x, base.y + y);
+  p.sheet.setSource('combo_test', [mod(comboStat('pas_de_deux'), 'flat', 1)]);
+  const iron = makeSkillInstance(SKILLS.iron_guignol), cast = (id: string, point = at(200)) => w.executeSkill(p, makeSkillInstance(SKILLS[id]), point);
+  p.skills[1] = iron; w.executeSkill(p, iron, at(200)); const puppet = w.actors.find(a => a.sourceSkillId === 'iron_guignol')!;
+  const wireFoe = spawnFoe(w, 150), near = spawnFoe(w, 32, 14);
+  cast('voltaic_caryatid'); const before = wireFoe.life;
+  step(w, .08, .01); assert.equal(wireFoe.life, before); step(w, .24, .01);
+  check('A traveling volt hits along the remote cord after the near enemy is tethered', wireFoe.life < before && near.life < near.maxLife());
+  check('Pas de Deux reads the two distinct Armature casts', p.buffs.has('taut_strings'));
+  const cord = w.tethers.find(t => t.b === puppet)!;
+  const reel = makeSkillInstance(SKILLS.reel_the_strings); p.skills[0] = reel;
+  const socketed = makeSkillInstance(SKILLS.reel_the_strings, 1, 1);
+  socketed.sockets[0] = { def: SUPPORTS.quicksilver_joints, level: 1 };
+  check('Quicksilver Joints quickens the actual Reel channel beat', p.speedFactor(socketed) > p.speedFactor(reel));
+  p.useLock = 0; p.casting = null;
+  assert.ok(w.useSkill(p, reel, at(100, 100), true));
+  for (let i = 0; i < 25; i++) {
+    w.applyInputs(new Map([[w.localSeat.id, { dx: 0, dy: 0, aim: at(100, 100), edge: [], held: [true] }]]), .02); w.update(.02);
+  }
+  check('Reel bends the puppet cord toward the held cursor within its displacement limit', cord.bend && cord.bend.y > base.y + 12 && cord.bend.y <= base.y + 49);
+  const bentSnapshot = serializeSnapshot(w, 1), bendY = cord.bend!.y;
+  w.applyInputs(new Map([[w.localSeat.id, { dx: 0, dy: 0, aim: at(0), edge: [], held: [] }]]), .02); step(w, 1);
+  const edge = spawnFoe(w, 175), outside = spawnFoe(w, 65);
+  cast('crux_pirouette'); const edgeHP = edge.life, outsideHP = outside.life; step(w, 1.3);
+  check('Only the segment of cosmetic cord inside the puppet spin keeps cutting', edge.life < edgeHP && outside.life === outsideHP);
+  const floor = new GridWalkField(1800, 1300, 24); floor.fillRegion(0, 0, 1799, 1299, 'ground');
+  floor.fillDisc(1100, 900, 36, 'wall'); w.walk = floor;
+  cast('curtain_transposition'); step(w, .35);
+  check('Curtain gathers the puppet and preserves the caster and terrain', dist(p.pos, base) < 1 && dist(p.pos, puppet.pos) < 52 && w.walk === floor);
+  step(w, .9); check('Curtain pushes the construct out after its gathering beat', dist(p.pos, puppet.pos) > 90);
+  const peer = makeArena(); applySnapshot(peer, bentSnapshot);
+  check('Co-op receives the same bent wire', peer.remoteSkillTethers?.some(t => t.bend && t.bend.y === bendY));
 
-  // Deploy 2 Guignols wide apart: (200, -140) and (200, +140)
-  w.executeSkill(w.player, guignolInst, vec(w.player.pos.x + 200, w.player.pos.y - 140));
-  w.executeSkill(w.player, guignolInst, vec(w.player.pos.x + 200, w.player.pos.y + 140));
+}
 
-  const dragFoe = spawnFoe(w, 200, -80);
-  const focalPt = vec(w.player.pos.x + 200, w.player.pos.y);
-  const distBefore = dist(dragFoe.pos, focalPt);
-
-  w.executeSkill(w.player, reelInst, focalPt);
-  const distAfter = dist(dragFoe.pos, focalPt);
-  check('Reel the Strings drags enemies along wire corridors toward focal intersection and deals Cross-Wire Scissor damage',
-    distAfter < distBefore && dragFoe.life < dragFoe.maxLife(),
-    `dist ${distBefore.toFixed(1)} -> ${distAfter.toFixed(1)}`);
-  check('Pas de Deux combo triggers taut_strings buff after casting two distinct Armature arts',
-    w.player.buffs.has('taut_strings'));
-
-  // Crux Pirouette: hits enemy near player AND enemy near Guignol, and overcharges Catenary Wires!
-  const playerSideFoe = spawnFoe(w, -60, 0);
-  const hpDragBeforePirouette = dragFoe.life;
-  w.executeSkill(w.player, pirouetteInst, focalPt);
-  const arms = w.actors.filter(a => !a.dead && a.sourceSkillId === 'iron_guignol');
-  check('Crux Pirouette whirls around both caster and active Armatures while overcharging Catenary Wires',
-    playerSideFoe.life < playerSideFoe.maxLife()
-    && dragFoe.life < hpDragBeforePirouette
-    && arms.every(a => (a.construct?.armatureOverchargeUntil ?? 0) > w.time));
-
-  // Curtain Transposition: swaps player with Armature closest to aim, shatters BOTH endpoints, grants Ward!
-  const startPlayerPos = vec(w.player.pos.x, w.player.pos.y);
-  const targetArm = arms[0];
-  const startArmPos = vec(targetArm.pos.x, targetArm.pos.y);
-  const hpPlayerSideBeforeSwap = playerSideFoe.life;
-  const hpDragBeforeSwap = dragFoe.life;
-  w.executeSkill(w.player, transposeInst, startArmPos);
-  check('Curtain Transposition exchanges positions between caster and active Armature',
-    dist(w.player.pos, startArmPos) < 20 && dist(targetArm.pos, startPlayerPos) < 20);
-  check('Curtain Transposition shatters enemies at both endpoints and grants Ward',
-    playerSideFoe.life < hpPlayerSideBeforeSwap
-    && dragFoe.life < hpDragBeforeSwap
-    && w.player.ward > 0);
+// Exercise real cultivar and network producers in one channel, including a sprung bend's own contacts.
+{
+  const w = makeArena(3007), p = w.player, at = (x: number, y = 0) => vec(p.pos.x + x, p.pos.y + y);
+  const bulb = makeSkillInstance(SKILLS.rootstock_bulb, 1, 1), briar = makeSkillInstance(SKILLS.espalier_briar);
+  const totem = makeSkillInstance(SKILLS.flame_totem, 1, 1), reel = makeSkillInstance(SKILLS.reel_the_strings);
+  bulb.sockets[0] = { def: SUPPORTS.runner_rhizome, level: 1 };
+  totem.sockets[0] = { def: SUPPORTS.tripwire_web, level: 1 };
+  p.skills = [reel, bulb, briar, totem];
+  w.executeSkill(p, bulb, at(90)); w.executeSkill(p, briar, at(130, 40));
+  p.sheet.setSource('extra_devices', [mod('constructMaxCount', 'flat', 1)]);
+  w.executeSkill(p, totem, at(-110, -50)); w.executeSkill(p, totem, at(-90, 55)); step(w, 3);
+  const plant = w.activeCultivarsOf(p, 0, 'rootstock_bulb')[0];
+  const vine = w.tethers.find(t => t.visual === 'espalier_briar'), network = w.tethers.find(t => t.link === 'network');
+  assert.ok(vine && network && plant.garden?.runners.length);
+  p.casting = null; p.useLock = 0;
+  const aim = at(5, -110); w.useSkill(p, reel, aim, true);
+  for (let i = 0; i < 24; i++) {
+    w.applyInputs(new Map([[w.localSeat.id, { dx: 0, dy: 0, aim, held: [true], edge: [] }]]), .02);
+    w.update(.02);
+  }
+  check('Reel steers an Espalier attachment, a totem tripwire and a live Creeping Stolon', vine.bend && network.bend && plant.garden!.runners.every(r => r.bend));
+  const tip = spawnFoe(w, 0, -75);
+  for (let i = 0; i < 24; i++) {
+    w.applyInputs(new Map([[w.localSeat.id, { dx: 0, dy: 0, aim, held: [true], edge: [] }]]), .02);
+    w.update(.02);
+  }
+  check('The hand-grown whip makes live contact along its cursor path', tip.life < tip.maxLife());
+  const ranges = spanInDisk(vec(0, 0), vec(100, 0), undefined, vec(50, 0), 10);
+  assert.equal(spanPoint(vec(0, 0), vec(200, 0), undefined, ranges[0][0]).x, 80);
+  assert.equal(spanPoint(vec(0, 0), vec(200, 0), undefined, ranges.at(-1)![1]).x, 120);
 }
 
 // 8. Global armatureGain Non-Double-Dip Law
@@ -387,13 +378,9 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     }
     const gInst = makeSkillInstance(SKILLS.iron_guignol, 1, 3);
     if (socketBonus) gInst.sockets[0] = { def: SUPPORTS.gilded_crux, level: 1 };
-    const nInst = makeSkillInstance(SKILLS.frost_nova, 1, 3);
-    w.player.skills[0] = gInst;
-    w.player.skills[1] = nInst;
-    w.executeSkill(w.player, gInst, vec(w.player.pos.x + 260, w.player.pos.y));
-    const foe = spawnFoe(w, 260, 45, 10000);
+    const foe=spawnFoe(w,260,0,10000);
     seedGlobalRandom(9999);
-    w.executeSkill(w.player, nInst, vec(foe.pos.x, foe.pos.y));
+    w.executeSkill(w.player,gInst,foe.pos);
     return foe.maxLife() - foe.life;
   }
   const baseDmg = measureRelayDamage(0, false);
@@ -413,9 +400,9 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
   gInst.sockets[0] = { def: SUPPORTS.twin_strings, level: 5 };
   w.player.skills[0] = gInst;
   const rows = previewSkill(w.player, gInst).rows.map(r => r.key);
-  check('previewSkill on Porcelain Manikin exposes cap, relay, arrival, sweep, catenary, span & stage pulse rows',
-    ['armatureCap', 'armatureRelay', 'armatureArrival', 'armatureSweep', 'armatureCatenary', 'armatureSpan', 'armaturePulse']
-      .every(k => rows.includes(k)), `keys=${rows.join(',')}`);
+  check('previewSkill on Porcelain Manikin exposes cap, relay, arrival, sweep and span',
+    ['armatureCap', 'armatureRelay', 'armatureArrival', 'armatureSweep', 'armatureSpan']
+      .every(k => rows.includes(k)) && !rows.includes('armaturePulse') && !rows.includes('armatureCatenary'), `keys=${rows.join(',')}`);
 
   const novaVent = makeSkillInstance(SKILLS.frost_nova, 10, 3);
   novaVent.sockets[0] = { def: SUPPORTS.ventriloquist_rig, level: 3 };
@@ -531,10 +518,10 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     ['voltaic_caryatid', 'razor_catenary'],
     ['crux_pirouette', 'long_skein'],
     ['frost_nova', 'ventriloquist_rig'],
-    ['reel_the_strings', 'quicksilver_joints'],
-    ['voltaic_caryatid', 'conductive_wire'],
+    ['iron_guignol', 'quicksilver_joints'],
+    ['iron_guignol', 'conductive_wire'],
     ['iron_guignol', 'siphoning_strand'],
-    ['voltaic_caryatid', 'overwound_mechanism'],
+    ['iron_terrella', 'overwound_mechanism'],
   ];
   for (const [skillId, supId] of pairs) {
     const row = census.rows.find(r => r.skillId === skillId && r.supportId === supId);
@@ -543,191 +530,6 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, dx: number, dy = 0, hpOver
     check(`probePair('${skillId}', '${supId}') proves effective`,
       res.verdict === 'effective',
       `verdict=${res.verdict}, moved=[${res.moved.map(m => m.key).join(',')}]`);
-  }
-}
-
-// 12. Deep Polish & Cross-System Integration Suite
-{
-  // 12a. Directional Ground Line Relay: Flame Wall relayed from flanking Armature aligns perpendicular to Armature->aim bearing!
-  {
-    const w = makeArena(5001);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const armInst = makeSkillInstance(SKILLS.iron_guignol, 10);
-    const wallInst = makeSkillInstance(SKILLS.flame_wall, 10);
-    w.player.skills[0] = armInst;
-    w.player.skills[1] = wallInst;
-    // Place Iron Guignol due NORTH of player (px, py - 200), then aim Flame Wall due EAST of the Guignol (px + 180, py - 200)
-    // Player->aim angle is ~-48 deg, whereas Guignol->aim angle is 0 deg (due East -> wall segments span North-South at x = px + 180!)
-    w.executeSkill(w.player, armInst, vec(px, py - 200));
-    w.executeSkill(w.player, wallInst, vec(px + 180, py - 200));
-    const wallZones = w.zones.filter(z => z.inst === wallInst);
-    const relayedSegs = wallZones.filter(z => Math.abs(z.pos.x - (px + 180)) < 25);
-    const ySpan = relayedSegs.length > 1
-      ? Math.max(...relayedSegs.map(z => z.pos.y)) - Math.min(...relayedSegs.map(z => z.pos.y))
-      : 0;
-    check('Relayed Flame Wall orients segments perpendicular to the Armature->aim bearing (not caster facing)',
-      relayedSegs.length >= 2 && ySpan > 35,
-      `relayedSegs=${relayedSegs.length}, ySpan=${ySpan.toFixed(1)}`);
-  }
-
-  // 12b. Summoned Minion Relay Isolation: Skeleton Archer casts never hijack the player's Armature relay cooldown!
-  {
-    const w = makeArena(5002);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const foe = spawnFoe(w, 260, -140, 5000);
-    const archerInst = makeSkillInstance(SKILLS.summon_skeleton_archer, 10);
-    const armInst = makeSkillInstance(SKILLS.voltaic_caryatid, 10);
-    w.player.skills[0] = archerInst;
-    w.player.skills[1] = armInst;
-    w.executeSkill(w.player, archerInst, vec(px + 40, py));
-    w.executeSkill(w.player, armInst, vec(px + 180, py - 140));
-    const skel = w.actors.find(a => a.owner === w.player && !a.construct && !a.dead)!;
-    const caryatid = w.actors.find(a => a.look === 'device_voltaic_caryatid')!;
-    w.executeSkill(skel, skel.skills[0]!, vec(foe.pos.x, foe.pos.y));
-    check('Summoned Skeleton Archer attacks do not consume the player\'s Armature relay cooldown',
-      (caryatid.construct?.armatureRelayReadyAt ?? 0) === 0);
-  }
-
-  // 12c. Shadow Clone + Bone Armature Simultaneous Triple-Origin Synergy (zero infinite recursion!)
-  {
-    const w = makeArena(5003);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const cloneInst = makeSkillInstance(SKILLS.shadow_clone, 10);
-    const armInst = makeSkillInstance(SKILLS.voltaic_caryatid, 10);
-    const fbInst = makeSkillInstance(SKILLS.firebolt, 10);
-    w.player.skills[0] = cloneInst;
-    w.player.skills[1] = armInst;
-    w.player.skills[2] = fbInst;
-    w.executeSkill(w.player, cloneInst, vec(px - 90, py));
-    w.executeSkill(w.player, armInst, vec(px + 90, py));
-    w.executeSkill(w.player, fbInst, vec(px, py - 240));
-    // Immediately: player shot + Armature relay shot = 2 projectiles; after 0.25s Shadow Clone fires its 3rd shot!
-    const immCount = w.projectiles.length;
-    step(w, 0.25, 0.05);
-    check('Shadow Clone + Bone Armature fire triple-origin crossfire cleanly with zero infinite recursion',
-      immCount === 2 && w.projectiles.length === 3,
-      `immediate=${immCount}, afterCloneEcho=${w.projectiles.length}`);
-  }
-
-  // 12d. Corpse-Consumer Safety & Structural Socket Gate on Ventriloquist's Rig
-  {
-    const ceRow = compatCensus().rows.find(r => r.skillId === 'corpse_explosion' && r.supportId === 'ventriloquist_rig');
-    check('Ventriloquist\'s Rig structurally refuses corpse-anchored Corpse Explosion',
-      Boolean(!ceRow || ceRow.fit === 'refused'));
-  }
-
-  // 12e. Tether Coexistence: Transient Inferno + Catenary Wire coexist without visual clobbering, and Siphoning Strand widens Catenary Wire!
-  {
-    const w = makeArena(5005);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const armInst = makeSkillInstance(SKILLS.iron_guignol, 10, 2);
-    armInst.sockets[0] = { def: SUPPORTS.transient_inferno, level: 3 };
-    armInst.sockets[1] = { def: SUPPORTS.siphoning_strand, level: 5 };
-    w.player.skills[0] = armInst;
-    w.executeSkill(w.player, armInst, vec(px + 200, py));
-    const catWire = w.tethers.find(t => t.visual === 'catenary_iron');
-    const infWire = w.tethers.find(t => t.visual === 'transient_inferno');
-    const prevRows = previewSkill(w.player, armInst).rows;
-    const catRow = prevRows.find(r => r.key === 'armatureCatenary');
-    check('Transient Inferno coexists beside Catenary Wire without visual clobbering, and Siphoning Strand widens Catenary Wire',
-      Boolean(catWire && infWire && catWire.width > 18 && catRow?.note?.includes('width')),
-      `catWidth=${catWire?.width.toFixed(1)}, hasInferno=${Boolean(infWire)}, note=${catRow?.note}`);
-  }
-
-  // 12f. Overwound Mechanism Compatibility on Both Bone Armatures & Optical Apparatuses
-  {
-    const cRows = compatCensus().rows;
-    const armFit = cRows.find(r => r.skillId === 'porcelain_manikin' && r.supportId === 'overwound_mechanism');
-    const optFit = cRows.find(r => r.skillId === 'silvered_speculum' && r.supportId === 'overwound_mechanism');
-    check('Overwound Mechanism boards both Porcelain Manikin and Silvered Speculum via periodicConstruct',
-      armFit?.fit === 'host' && optFit?.fit === 'host');
-  }
-
-  // 12g. Two-Beat Meta-Chain Combo: Iron Guignol + Shatterrite + Tinker's Arsenal -> Reel into Shatter Ordnance!
-  {
-    const w = makeArena(5007);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const foe = spawnFoe(w, 200, 60, 5000);
-    const armInst = makeSkillInstance(SKILLS.iron_guignol, 10, 2);
-    armInst.sockets[0] = { def: SUPPORTS.shatterrite, level: 3 };
-    armInst.sockets[1] = { def: SUPPORTS.tinkers_arsenal, level: 3 };
-    w.player.skills[0] = armInst;
-    w.executeSkill(w.player, armInst, vec(px + 200, py + 120));
-    const guignol = w.actors.find(a => a.look === 'device_iron_guignol')!;
-    const scaledLife = guignol.maxLife();
-    // Press Shift+Art (useMetaSkill): Beat 1 reels foe & Guignol to (px+200, py); Beat 2 shatters Guignol on top of foe!
-    w.useMetaSkill(w.player, armInst, vec(px + 200, py));
-    step(w, 0.45, 0.05);
-    const afterBeat1Life = foe.life;
-    step(w, 0.5, 0.05);
-    check('Shift-casting Iron Guignol + Shatterrite chains Reel the Strings -> Shatter Totem with minionLife-scaled ordnance',
-      scaledLife > 70 && afterBeat1Life < 5000 && foe.life < afterBeat1Life && guignol.dead,
-      `guignolLife=${scaledLife.toFixed(1)}, hpAfterReel=${afterBeat1Life.toFixed(1)}, hpAfterShatter=${foe.life.toFixed(1)}`);
-  }
-
-  // 12h. Violent Genesis Re-Press Glide Arrival + Cost-as-Damage flatBonus + Square Sigil & Aftershocks
-  {
-    const w = makeArena(5008);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const foe = spawnFoe(w, 220, 0, 5000);
-    const armInst = makeSkillInstance(SKILLS.iron_guignol, 10, 3);
-    armInst.sockets[0] = { def: SUPPORTS.violent_genesis, level: 3 };
-    armInst.sockets[1] = { def: SUPPORTS.square_sigil, level: 3 };
-    armInst.sockets[2] = { def: SUPPORTS.aftershocks, level: 3 };
-    w.player.skills[0] = armInst;
-    w.player.sheet.setSource('qa_cost_dmg', [mod('manaCostAsDamage', 'flat', 0.8)]);
-    // Deploy away from foe, then re-press onto foe with paidCost so glide landing triggers Arrival Slam + Violent Genesis + Aftershocks + flatBonus!
-    w.executeSkill(w.player, armInst, vec(px, py - 180));
-    const zonesBefore = w.zones.length;
-    w.executeSkill(w.player, armInst, vec(foe.pos.x, foe.pos.y), { paidCost: { mana: 60, life: 0 } });
-    step(w, 0.3, 0.02);
-    const vgFlashes = w.flashes.filter(f => f.fx === 'mechanic:summonImpact');
-    const sqSlams = w.flashes.filter(f => f.fx === 'mechanic:armatureSlam' && f.shape === 1);
-    check('Re-press glide arrival triggers Violent Genesis burst, Square Sigil geometry, Aftershocks zone, and paidCost flatBonus',
-      vgFlashes.length >= 1 && sqSlams.length >= 1 && w.zones.length > zonesBefore && foe.life < 4900,
-      `vgFlashes=${vgFlashes.length}, sqSlams=${sqSlams.length}, aftershockZones=${w.zones.length - zonesBefore}, foeHp=${foe.life.toFixed(1)}`);
-  }
-
-  // 12i. Reel the Strings + Spell Cascade + No Man's Land Multi-Point Cross-Wire Scissor & Linger Field
-  {
-    const w = makeArena(5009);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const foeNear = spawnFoe(w, 180, 0, 5000);
-    const foeFar = spawnFoe(w, 290, 0, 5000);
-    const armInst = makeSkillInstance(SKILLS.iron_guignol, 10);
-    const reelInst = makeSkillInstance(SKILLS.reel_the_strings, 10, 2);
-    reelInst.sockets[0] = { def: SUPPORTS.spell_cascade, level: 3 };
-    reelInst.sockets[1] = { def: SUPPORTS.no_mans_land, level: 3 };
-    w.player.skills[0] = armInst;
-    w.player.skills[1] = reelInst;
-    w.executeSkill(w.player, armInst, vec(px + 140, py - 100));
-    w.executeSkill(w.player, reelInst, vec(px + 180, py));
-    check('Reel the Strings + Spell Cascade + No Man\'s Land hits cascaded outer target and plants lingering field',
-      foeNear.life < 5000 && foeFar.life < 5000 && w.zones.length >= 1,
-      `nearHp=${foeNear.life.toFixed(1)}, farHp=${foeFar.life.toFixed(1)}, zones=${w.zones.length}`);
-  }
-
-  // 12j. Curtain Transposition + Dive Bomb + Afterspray + Walk/Dash Clear + Instant Tether Sync
-  {
-    const w = makeArena(5010);
-    const px = w.player.pos.x, py = w.player.pos.y;
-    const foeDepart = spawnFoe(w, 25, 0, 5000);
-    const foeArrive = spawnFoe(w, 225, 0, 5000);
-    const armInst = makeSkillInstance(SKILLS.porcelain_manikin, 10);
-    const swapInst = makeSkillInstance(SKILLS.curtain_transposition, 10, 2);
-    swapInst.sockets[0] = { def: SUPPORTS.dive_bomb, level: 3 };
-    swapInst.sockets[1] = { def: SUPPORTS.afterspray, level: 3 };
-    w.player.skills[0] = armInst;
-    w.player.skills[1] = swapInst;
-    w.executeSkill(w.player, armInst, vec(px + 200, py));
-    w.player.dash = { dir: Math.PI, speed: 300, remaining: 0.5 }; // Active dash state that swap should cleanly cancel!
-    w.executeSkill(w.player, swapInst, vec(px + 200, py));
-    const silkWire = w.tethers.find(t => t.visual === 'catenary_silk')!;
-    check('Curtain Transposition + Dive Bomb + Afterspray fires departure/arrival blasts, cancels stale dash, and syncs tether immediately',
-      w.player.dash === null
-      && Math.abs(silkWire.ax - w.player.pos.x) < 1
-      && foeDepart.life < 5000 && foeArrive.life < 5000,
-      `dash=${w.player.dash}, departHp=${foeDepart.life.toFixed(1)}, arriveHp=${foeArrive.life.toFixed(1)}`);
   }
 }
 

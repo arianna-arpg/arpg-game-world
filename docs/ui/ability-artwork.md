@@ -89,6 +89,15 @@ distinct from the single drum on Chambered Casting even in monochrome.
 
 ## Verification
 
+The December 6 review includes revised Glassworks, Cultivar and Leyden faces,
+Unique equipment portraits for the website, and Sovereign Mint artwork from
+local development. Its independent selection catalogue preserves the previous
+paintings for comparison. Reproduce that selection with
+`node scripts/import-site-icons.mjs "<asset-library-root>" concepts/skill-icons/december-visual-review-20261206/catalog.json`.
+The catalogue and its full-size originals live beside `batch.json` in the
+asset library. `scripts/fixtures/prepared-ability-artwork.json` records the
+exact ability IDs prepared ahead of registration.
+
 Run `node --import tsx scripts/audit-ability-icons.ts --strict` after importing
 paintings. It compares both live registries, including commander Arts registered
 at startup, to the selected website and game WebPs. It checks each stable ID,

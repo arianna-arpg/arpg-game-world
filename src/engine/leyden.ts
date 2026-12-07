@@ -1,28 +1,5 @@
-// ---------------------------------------------------------------------------
-// VESSELS OF THE LEYDEN-AEGIS — Projectile-Catching & Kinetic Re-Firing (engine/leyden.ts)
-//
-// Governs the player's orbiting Leyden Battery (`leydenCharges`, `leydenElement`,
-// `leydenStoredPotency`), hostile projectile interception & dissolution,
-// hit-sponge kinetic absorption, and manually aimed supercharged re-fire:
-//   1. Orbiting Leyden Vessel (`0 .. baseMaxCharges + leydenCap`):
-//      - Harvesting enemy projectiles (`Vortex Palm`, `Leyden Catch-Bell`,
-//        `Spell-Sponge Mantle`, or `Vortex Guard-Rim` `leydenBridge & 1`)
-//        dissolves the hostile flight (`p.dissolved = true`), banks Leyden
-//        Charges, and imprints the caught flight's dominant element onto
-//        your orbiting battery (`leydenElement`).
-//      - Absorbing enemy hits (`spongeMitigation` / active `Spell-Sponge Mantle`)
-//        shaves incoming damage before pool soak and converts the blow into
-//        banked Leyden Charges + elemental attunement.
-//      - Every harvesting Leyden Art also inducts guaranteed baseline charges
-//        on cast/hit so the kit remains 100% lethal against pure-melee foes
-//        and passive targets, while genuine projectile catches & hit absorbs
-//        stack extra `leydenStoredPotency` Overcharge.
-//   2. Manual Supercharged Re-Fire:
-//      - Banked Charges wait in orbit (holding steady for 8s before gentle
-//        out-of-combat bleed) until YOU manually aim and spend them via
-//        `Capacitor Rebound`, `Recoil Piledriver`, `Sovereign Discharge`, or
-//        any striking skill socketed with `Galvanic Re-Firer` (`leydenBridge & 2`).
-// ---------------------------------------------------------------------------
+// Leyden Battery holds combo points earned by deflections, ripostes and completed forms.
+// The legacy collector and discharge specifications below also serve socketed and granted effects.
 
 export const LEYDEN_CFG = {
   /** Base orbiting Leyden Charge cap before `leydenCap` (`5 .. 10`). */
@@ -63,7 +40,9 @@ export const LEYDEN_CFG = {
 
 export type LeydenElement = 'physical' | 'fire' | 'cold' | 'lightning' | 'chaos';
 
-export type LeydenKind =
+export type MartialForm = 'flow' | 'riposte' | 'bolt' | 'needle' | 'knuckle' | 'heel' | 'step';
+
+export type LeydenKind = MartialForm
   | 'palm'      // Vortex Palm (martial cone sweep + hostile projectile catcher + self-induction)
   | 'bell'      // Leyden Catch-Bell (deployable field construct intercepting projectiles into owner's battery + shock pulses)
   | 'rebound'   // Capacitor Rebound (manual re-aimed salvo spending banked Charges for extra captured-element projectiles)
@@ -283,4 +262,43 @@ export function stepLeydenIdleDecay(
     decayTimer: nextCharges > 0 ? rem : 0,
     storedPotency: nextCharges > 0 ? nextPot : 0,
   };
+}
+
+/** Inputs index the eight real bar slots. Slots 0/1 default to the mouse. */
+export interface LeydenSequence {
+  kind: 'bolt' | 'needle' | 'knuckle' | 'heel' | 'kata';
+  /** Native beats precede the two optional Kata inputs. */
+  nativeLength: number;
+  kata: boolean;
+  opening: number;
+  element: LeydenElement;
+  slots: number[];
+  matched: number;
+  closed: boolean;
+}
+
+export function openLeydenSequence(kind: LeydenKind | undefined, charges: number, element: LeydenElement, kataId?: string): LeydenSequence | undefined {
+  const native = kind === 'bolt' || kind === 'needle' || kind === 'knuckle' || kind === 'heel' ? kind : undefined;
+  if (!native && !kataId) return;
+  const slots = native === 'knuckle' ? [2, 3, 3] : native === 'heel' ? [3, 4, 5]
+    : native ? Array<number>(charges).fill(0) : [];
+  const nativeLength = slots.length;
+  if (kataId) slots.push(...kataRoute(kataId));
+  return { kind: native ?? 'kata', opening: charges, element, slots, nativeLength, kata: !!kataId, matched: 0, closed: false };
+}
+
+/** Stable save IDs keep a learned route across renames and catalogue additions. */
+export function kataRoute(skillId: string): [number, number] {
+  let hash = 2166136261;
+  for (const ch of skillId) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return [2 + hash % 6, 2 + Math.floor(hash / 6) % 6];
+}
+
+export function leydenSpender(kind?: LeydenKind | 'kata'): boolean { return kind === 'bolt' || kind === 'needle'; }
+
+export function feedLeydenSequence(seq: LeydenSequence, slot: number, castingSlot: number): void {
+  if (seq.closed || seq.matched >= seq.slots.length) return;
+  const correct = seq.slots[seq.matched] === slot || (seq.matched < seq.nativeLength && leydenSpender(seq.kind) && slot === castingSlot);
+  if (correct) seq.matched++;
+  else seq.closed = true;
 }

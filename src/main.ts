@@ -215,7 +215,10 @@ function reportFatal(err: unknown, kind: string, source?: string): void {
 }
 window.__gameBooted = true;
 if (window.__bootTrapTimer !== undefined) clearTimeout(window.__bootTrapTimer);
-window.onerror = (msg, src, line, col, err): void => { reportFatal(err ?? msg, 'uncaught error', src && `${src}:${line}:${col}`); };
+window.onerror = (msg, src, line, col, err): void => {
+  if (!err && typeof msg === 'string' && /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/i.test(msg)) return;
+  reportFatal(err ?? msg, 'uncaught error', src && `${src}:${line}:${col}`);
+};
 window.onunhandledrejection = (ev): void => { reportFatal(ev.reason, 'unhandled rejection'); };
 document.addEventListener('click', ev => {
   const button = ev.target instanceof Element && ev.target.closest('button[id]');
@@ -527,7 +530,7 @@ ui.disarmPadCapture = () => pad.disarmCapture();
 // all follow whichever device spoke last (the pad's recency window —
 // PAD_CFG.activeWindow). One arbiter, injected at the same altitude as the
 // settings getters: neither surface ever touches the device layer directly.
-const padActiveNow = (): boolean => pad.activeRecently(performance.now() / 1000);
+const padActiveNow = (): boolean => pad.activeAtLastPoll();
 renderer.getPadActive = padActiveNow;
 // A keyboard movement takes the prompt back until the controller speaks again.
 let padActivityAtKeyboardMove = -Infinity;
@@ -1362,7 +1365,7 @@ function readLocalInput(dt: number): PlayerInput | null {
   // local input-shaping, exactly like a keybind. Each co-op peer's setting
   // shapes only their own hands.
   if (world.harvestSymbolsActive(p)) return { dx, dy, breakawayAxis, aim, held, edge };
-  if (!settings.improvisedStrike) {
+  if (!settings.improvisedStrike && !p.casting?.leydenSequence) {
     for (let i = 0; i < held.length; i++) {
       if (!p.skills[i]) { held[i] = false; edge[i] = false; }
     }
@@ -1396,6 +1399,13 @@ function readLocalInput(dt: number): PlayerInput | null {
       if (ci >= 0) metaEdge[ci] = true;
     }
     return { dx, dy, breakawayAxis, aim, held, edge: [false, false, false, false, false, false, false, false], metaEdge };
+  }
+  if (p.casting?.leydenSequence && input.keyPresses.length > 1 && !barPress) {
+    const binds = [kb.skillSlot2, kb.skillSlot3, kb.skillSlot4, kb.skillSlot5, kb.skillSlot6, kb.skillSlot7];
+    const ordered = input.keyPresses.map(key => binds.indexOf(key)).filter(index => index >= 0).map(index => index + 2);
+    if (ordered.length > 1 && edge.every((on, slot) => !on || ordered.includes(slot))) {
+      return { dx, dy, breakawayAxis, aim, held, edge, comboPresses: ordered };
+    }
   }
   return { dx, dy, breakawayAxis, aim, held, edge };
 }

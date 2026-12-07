@@ -28,29 +28,58 @@ interface CueEffect {
   restore(): void;
   stop(): void;
 }
+const borderTemplateByScript = new Map<string, SVGSVGElement>();
+const plateTemplateByScript = new Map<string, SVGSVGElement>();
+let railTemplate: SVGSVGElement | null = null;
+
+function buildBorderTemplate(script: string): SVGSVGElement {
+  let tpl = borderTemplateByScript.get(script);
+  if (tpl) return tpl;
+  tpl = hidden(svg('svg', { class: 'engraved-border' }));
+  const motif = 'M1 15 1 8 7 2 26 2 M5 15 5 10 11 4 20 4 M29 2h5 M8 6l2-2 2 2-2 2Z';
+  for (const [x, y, sx, sy] of [[0, 0, 1, 1], ['100%', 0, -1, 1], [0, '100%', 1, -1], ['100%', '100%', -1, -1]]) {
+    const corner = svg('svg', { x, y, width: 1, height: 1, overflow: 'visible' });
+    corner.append(svg('path', { d: motif, transform: 'scale(' + sx + ' ' + sy + ')', stroke: 'currentColor', fill: 'none', 'stroke-width': '.8', opacity: '.8' }));
+    tpl.append(corner);
+  }
+  const ledge = svg('svg', { x: '68%', y: '100%', width: 1, height: 1, overflow: 'visible' });
+  ledge.append(svg('path', { d: 'M-72 -3h23l3 -2h8m76 0h8l3 2h23', fill: 'none', stroke: 'currentColor', opacity: '.65', 'stroke-width': '.65' }));
+  ledge.append(word(script.slice(0, 13), { y: -2, 'text-anchor': 'middle', 'font-size': 7, 'letter-spacing': 1.2, fill: 'currentColor', opacity: '.76' }));
+  tpl.append(ledge);
+  borderTemplateByScript.set(script, tpl);
+  return tpl;
+}
+
+function buildRailTemplate(): SVGSVGElement {
+  if (railTemplate) return railTemplate;
+  railTemplate = hidden(svg('svg', { viewBox: '0 0 90 8', preserveAspectRatio: 'none', class: 'engraved-rail' }));
+  railTemplate.append(svg('path', { d: 'M0 4h53l4 -2 4 2-4 2-4-2m8 0h20l3-2 3 2-3 2-3-2', fill: 'none', stroke: 'currentColor', 'stroke-width': '.75' }));
+  return railTemplate;
+}
+
+function buildPlateTemplate(script: string): SVGSVGElement {
+  let tpl = plateTemplateByScript.get(script);
+  if (!tpl) {
+    tpl = engravedPlate(script);
+    plateTemplateByScript.set(script, tpl);
+  }
+  return tpl;
+}
+
+export function decorateArtCard(card: HTMLElement, plainName: string): void {
+  decorate(card, encipher(plainName));
+}
+
 function decorate(card: HTMLElement, script: string) {
   const column = card.querySelector('.arts-col-ins');
   column?.classList.toggle('is-inscribed', !!column.querySelector('.arts-sup-capsule'));
   if (card.querySelector('.engraved-border'))
     return;
-  const border = hidden(svg('svg', { class: 'engraved-border' }));
-  const motif = 'M1 15 1 8 7 2 26 2 M5 15 5 10 11 4 20 4 M29 2h5 M8 6l2-2 2 2-2 2Z';
-  for (const [x, y, sx, sy] of [[0, 0, 1, 1], ['100%', 0, -1, 1], [0, '100%', 1, -1], ['100%', '100%', -1, -1]]) {
-    const corner = svg('svg', { x, y, width: 1, height: 1, overflow: 'visible' });
-    corner.append(svg('path', { d: motif, transform: 'scale(' + sx + ' ' + sy + ')', stroke: 'currentColor', fill: 'none', 'stroke-width': '.8', opacity: '.8' }));
-    border.append(corner);
-  }
-  const ledge = svg('svg', { x: '68%', y: '100%', width: 1, height: 1, overflow: 'visible' });
-  ledge.append(svg('path', { d: 'M-72 -3h23l3 -2h8m76 0h8l3 2h23', fill: 'none', stroke: 'currentColor', opacity: '.65', 'stroke-width': '.65' }));
-  ledge.append(word(script.slice(0, 13), { y: -2, 'text-anchor': 'middle', 'font-size': 7, 'letter-spacing': 1.2, fill: 'currentColor', opacity: '.76' }));
-  border.append(ledge);
-  card.prepend(border);
+  card.prepend(buildBorderTemplate(script).cloneNode(true));
   const head = card.querySelector('.arts-ins-header');
   if (head) {
-    const rail = hidden(svg('svg', { viewBox: '0 0 90 8', preserveAspectRatio: 'none', class: 'engraved-rail' }));
-    rail.append(svg('path', { d: 'M0 4h53l4 -2 4 2-4 2-4-2m8 0h20l3-2 3 2-3 2-3-2', fill: 'none', stroke: 'currentColor', 'stroke-width': '.75' }));
-    head.append(rail);
-    head.parentElement?.prepend(engravedPlate(script));
+    head.append(buildRailTemplate().cloneNode(true));
+    head.parentElement?.prepend(buildPlateTemplate(script).cloneNode(true));
   }
 }
 export function decorateArts(pane: HTMLElement, names: ReadonlyMap<string, string>): void {
@@ -296,10 +325,13 @@ export class ArtsEngraving {
     this.owner = seat.meta;
     this.arts = next;
     if (rebuilt)
-      for (const effect of this.live)
-        effect.restore();
+      this.restoreLive();
     if (events.length)
       light(this.pane, events, this.live);
+  }
+  restoreLive(): void {
+    for (const effect of this.live)
+      effect.restore();
   }
   hideTree(el: HTMLElement): void { this.trees.delete(el); }
   drawTree(el: HTMLElement, seat: Seat, inst: SkillInstance): void {

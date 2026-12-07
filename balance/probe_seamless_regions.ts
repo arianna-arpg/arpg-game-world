@@ -27,6 +27,7 @@ import { BOUNTY_BOARD_CFG, type BountyPosting } from '../src/data/bountyboard';
 import { HARVEST_NODES, harvestRowsFor } from '../src/data/harvest';
 import { FIXTURE_IDS, MONSTERS } from '../src/data/monsters';
 import { SKILLS } from '../src/data/skills';
+import { SUPPORTS } from '../src/data/supports';
 import { TRAINING_YARD } from '../src/data/trainingYard';
 import { TOWN_PORTAL_CFG } from '../src/data/townportals';
 import { START_ZONE, type ZoneDef } from '../src/data/zones';
@@ -36,7 +37,7 @@ import { expeditionMaps } from '../src/engine/authoredMaps';
 import { HARVEST_CFG, harvestSeqFor } from '../src/engine/harvest';
 import { forgeItem } from '../src/engine/itemgen';
 import { sceneBegin } from '../src/engine/scenes';
-import { makeSkillGem } from '../src/engine/skills';
+import { makeSkillGem, makeSkillInstance } from '../src/engine/skills';
 import { buildZoneSpans } from '../src/engine/spans';
 import { marchEndpoints } from '../src/engine/theater';
 import { World } from '../src/engine/world';
@@ -2726,6 +2727,88 @@ try {
           check('R19.5 Elevated teleportActor & Mark/Recall preserve tier=1, and serializeZone/applyZone replicates TiledWalkField + multi-region tiers/themes to co-op clients',
             teleKeptTier1 && recalledToTier1 && coopWalkOk,
             `teleTier=${teleKeptTier1} markRecall=${recalledToTier1} coopWalk=${coopWalkOk}`);
+
+          // 20.1 Glassworks on Seamless: `TiledWalkField` terrain bank reflection + long-range `mirrorRay` waking sleeping cross-border foes
+          w19Reload.devIgnoreSkillAttributes = true;
+          w19Reload.player.tier = 0;
+          const bankBasePos = vec(nSeat19.originPx.x + 620, nSeat19.originPx.y + 620);
+          sc19b.walk.fillRegion(bankBasePos.x - 150, bankBasePos.y - 150, bankBasePos.x + 150, bankBasePos.y + 150, 'ground', false, needlesId);
+          sc19b.walk.fillRegion(bankBasePos.x + 90, bankBasePos.y - 120, bankBasePos.x + 150, bankBasePos.y + 120, 'wall', false, needlesId);
+          w19Reload.markDoodadsChanged();
+          w19Reload.player.pos = vec(bankBasePos.x, bankBasePos.y);
+          const bankProjInst = makeSkillInstance(SKILLS.firebolt, 5, 1);
+          bankProjInst.sockets[0] = { def: SUPPORTS.catoptric_volley, level: 3 };
+          const bankSightMarks = (w19Reload as unknown as {
+            sightTerrainBank(a: typeof w19Reload.player, inst: typeof bankProjInst, aim: Vec2): typeof w19Reload.player.bankSight;
+          }).sightTerrainBank(w19Reload.player, bankProjInst, vec(bankBasePos.x + 140, bankBasePos.y + 45));
+          const bankSightOk = !!bankSightMarks?.length
+            && bankSightMarks[0].exit.x < bankSightMarks[0].hit.x
+            && bankSightMarks[0].exit.y > bankSightMarks[0].hit.y;
+          const bankSafePt = bankSightMarks?.length
+            ? vec(bankSightMarks[0].hit.x - 1, bankSightMarks[0].hit.y - 1)
+            : vec(bankBasePos.x + 76, bankBasePos.y);
+          const bankDir = (w19Reload as unknown as {
+            gridBankDirection(safe: Vec2, dir: number, tier: number): number;
+          }).gridBankDirection(bankSafePt, Math.PI * 0.25, 0);
+          // Striking a vertical (+X) wall at +45deg (dx>0, dy>0) reflects X while preserving +Y -> +135deg (+0.75*PI), NOT 180deg (-0.75*PI)!
+          const tiledBankReflectOk = Math.cos(bankDir) < -0.5 && Math.sin(bankDir) > 0.5;
+
+          // Long-range `mirrorRay` (`heliostat_ray` chained across `silvered_speculum`) hits & wakes a sleeping enemy beyond liveAiRadiusPx:
+          const rayCorridorY = nSeat19.originPx.y + 820;
+          sc19b.walk.fillRegion(nSeat19.originPx.x + 200, rayCorridorY - 60, nSeat19.originPx.x + 1660, rayCorridorY + 60, 'ground', false, needlesId);
+          w19Reload.markDoodadsChanged();
+          w19Reload.player.pos = vec(nSeat19.originPx.x + 240, rayCorridorY);
+          const farFoe = w19Reload.createMonster('zombie', 3, 'enemy');
+          farFoe.homeRegionId = needlesId;
+          farFoe.pos = vec(nSeat19.originPx.x + 1600, rayCorridorY);
+          farFoe.life = 9000;
+          w19Reload.actors.push(farFoe);
+          w19Reload.refreshSeamlessAwakeActorsNow();
+          const wasSleepingFar = !!farFoe.seamlessSleep;
+          const farLifeBefore = farFoe.life;
+          const helioInst = makeSkillGem(SKILLS.heliostat_ray, 10, 'common');
+          (w19Reload as unknown as {
+            mirrorRay(
+              caster: typeof w19Reload.player, inst: typeof helioInst, from: Vec2, dir: number, reach: number,
+              power: number, flat: undefined, tier: number, color: string, used: Set<number>, hit: Set<number>, phase: boolean,
+            ): boolean;
+          }).mirrorRay(w19Reload.player, helioInst, w19Reload.player.pos, 0, 1450, 2.0, undefined, 0, '#ffe484', new Set(), new Set(), true);
+          w19Reload.refreshSeamlessAwakeActorsNow();
+          const sleepingFoeStruckAndWoken = wasSleepingFar && farFoe.life < farLifeBefore && !farFoe.seamlessSleep;
+          farFoe.dead = true;
+          check('R20.1 Glassworks TiledWalkField terrain banking reflects wall normals accurately and long-range mirrorRay strikes & wakes sleeping Seamless foes',
+            tiledBankReflectOk && bankSightOk && sleepingFoeStruckAndWoken,
+            `bankReflect=${tiledBankReflectOk} sight=${bankSightOk} rayWake=${sleepingFoeStruckAndWoken}`);
+
+          // 20.2 Puppeteer on Seamless: `porcelain_manikin` redirection survives background neighbor staging & Curtain Call preserves `TiledWalkField`
+          const manikinInst = makeSkillGem(SKILLS.porcelain_manikin, 5, 'common');
+          const spellInst = makeSkillGem(SKILLS.firebolt, 5, 'common');
+          w19Reload.player.skills[1] = manikinInst;
+          w19Reload.player.skills[2] = spellInst;
+          w19Reload.player.pos = vec(bankBasePos.x - 40, bankBasePos.y);
+          w19Reload.player.mana = w19Reload.player.maxMana();
+          w19Reload.player.cooldowns.clear();
+          w19Reload.player.useLock = 0;
+          w19Reload.executeSkill(w19Reload.player, manikinInst, vec(bankBasePos.x + 20, bankBasePos.y));
+          for (let k = 0; k < 4; k++) w19Reload.update(0.05);
+          const liveManikin = w19Reload.actors.find(a => !a.dead && a.owner === w19Reload.player && a.sourceSkillId === 'porcelain_manikin');
+          // Force a background Seamless neighbor mount (`stageSeamlessRegionLoad` -> `loadZone` with `staging !== null`) while the puppet stands live!
+          sc19b.ensureMounted(HUB_ZONE);
+          sc19b.remountRegionInPlace(HUB_ZONE);
+          const puppetProxyAfterStaging = (w19Reload as unknown as {
+            puppetOrigin(caster: typeof w19Reload.player, inst: typeof spellInst, aim: Vec2, tier: number, commit: boolean): { pos: Vec2; body: typeof w19Reload.player } | undefined;
+          }).puppetOrigin(w19Reload.player, spellInst, vec(bankBasePos.x + 60, bankBasePos.y), 0, false);
+          const puppetSurvivedStaging = !!liveManikin && !liveManikin.dead && puppetProxyAfterStaging?.body === liveManikin;
+
+          const walkRefBeforeCurtain = w19Reload.walk;
+          const curtainInst = makeSkillGem(SKILLS.curtain_transposition, 5, 'common');
+          w19Reload.player.skills[3] = curtainInst;
+          w19Reload.executeSkill(w19Reload.player, curtainInst, vec(bankBasePos.x + 20, bankBasePos.y));
+          for (let k = 0; k < 10; k++) w19Reload.update(0.05);
+          const walkKeptTiled = w19Reload.walk === walkRefBeforeCurtain && w19Reload.walk instanceof TiledWalkField;
+          check('R20.2 Puppeteer Porcelain Manikin redirection survives background Seamless region staging and Curtain Transposition preserves TiledWalkField',
+            puppetSurvivedStaging && walkKeptTiled,
+            `puppetStaging=${puppetSurvivedStaging} walkTiled=${walkKeptTiled}`);
         }
       }
     }

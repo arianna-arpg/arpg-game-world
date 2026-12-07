@@ -1,3 +1,4 @@
+import { glassFace } from '../engine/optics';
 import { drawBeastPrint } from './vis/beastTracks';
 import { drawDeviceState } from './vis/deviceState';
 import { PERF_SLABS, REN_SLAB_IDX, perfSlabsAddRen, perfSlabsCommitRen } from '../engine/perfSlabs';
@@ -1401,7 +1402,49 @@ export class Renderer {
       // one composited sprite per body, no per-body state churn.
       this.drawLite(world, vw, vh);
       for (const a of this.visActors) if (a.worm) this.drawWormTail(a, world.time, world);
-      for (const a of this.visActors) this.drawActor(a, world);
+      for (const a of this.visActors) {
+        if (a.mirrorDepth === undefined && a.mirrorHeldBy === undefined) this.drawActor(a, world);
+        if ((a.glass || a.bankSight) && a.mirrorHeldBy === undefined && this.companionCuePointVisible(a.pos, a.tier, world))
+          this.drawGlassFixture(a, world);
+      }
+      // Draw captives above their pane regardless of actor insertion order. Use the same
+      // pose on either side of release, including the frame that destroys the pane.
+      for (const body of this.visActors) if (body.mirrorDepth !== undefined || body.mirrorHeldBy !== undefined) {
+        const depth = body.mirrorDepth ?? 1;
+        ctx.save();
+        ctx.translate(body.pos.x, body.pos.y);
+        ctx.scale(1 - .21 * depth, 1 - .16 * depth);
+        ctx.translate(-body.pos.x, -body.pos.y);
+        ctx.globalAlpha *= 1 - .22 * depth;
+        this.drawActor(body, world, true);
+        ctx.restore();
+      }
+      for (const mark of world.martial.marks()) {
+        if (!this.companionCuePointVisible(mark, mark.tier, world)) continue;
+        if (mark.kind === 'point' && !world.localHumanSeats().some(seat => seat.actor.id === mark.ownerId)) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mark.x, mark.y, mark.radius, mark.facing - mark.arc / 2, mark.facing + mark.arc / 2);
+        if (mark.kind === 'point') {
+          ctx.fillStyle = '#593462';
+          ctx.fill();
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = '#fff3a8';
+          ctx.stroke();
+          ctx.fillStyle = '#fff3a8';
+          ctx.fillRect(mark.x - 1, mark.y - 1, 2, 2);
+        } else {
+          ctx.strokeStyle = mark.kind === 'rim' ? 'rgba(157,243,212,.28)' : 'rgba(116,201,204,.35)';
+          ctx.lineWidth = mark.kind === 'rim' ? 5 : 2;
+          ctx.stroke();
+          if (mark.kind === 'rim') {
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = '#a8eedc';
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
       this.combatMeters.paint(ctx);
       // A local cast is input feedback even when its body is inside cover,
       // swallowed, or wearing a replacement form. Other actors keep native
@@ -4035,7 +4078,7 @@ export class Renderer {
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
       if (a.dead) continue;
-      if (a === p || a.worm || a.team === 'player') {
+      if (a === p || a.worm || a.team === 'player' || a.glass || a.bankSight) {
         out.push(a);
         continue;
       }
@@ -6442,12 +6485,21 @@ export class Renderer {
     });
   }
 
-  private drawFlash(f: { movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; arcRad?: number; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; color: string; life: number; maxLife: number; arc?: { facing: number; arcRad: number }; shape?: number; facing?: number; edgeFrac?: number; bolt?: boolean; meteor?: boolean; beam?: boolean; haze?: number; fx?: string; cosmeticMotif?: import('../engine/cosmetics').CosmeticMotif }, alreadyCulled = false): void {
+  private drawFlash(f: { taper?: [number, number]; movement?: import('../engine/skillMovementVisual').MovementTrail; lightning?: import('../engine/lightningVisual').LightningTrace; arcRad?: number; companionCue?: CompanionCueFlash; feedingCue?: FeedingTransfer; pos: Vec2; radius: number; color: string; life: number; maxLife: number; arc?: { facing: number; arcRad: number }; shape?: number; facing?: number; edgeFrac?: number; bolt?: boolean; meteor?: boolean; beam?: boolean; haze?: number; fx?: string; cosmeticMotif?: import('../engine/cosmetics').CosmeticMotif }, alreadyCulled = false): void {
     const { ctx } = this;
     if (!Number.isFinite(f.pos.x + f.pos.y + f.radius + f.life + f.maxLife)) return;
     const t = f.maxLife > 0 ? Math.max(0, Math.min(1, f.life / f.maxLife)) : 0;
     if (t <= 0 || f.radius <= 0) return;
     if (!alreadyCulled && !this.flashInView(f)) return;
+    if (f.taper) {
+      ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
+      ctx.globalAlpha *= t; ctx.fillStyle = f.color;
+      const [a, b] = f.taper;
+      ctx.beginPath(); ctx.moveTo(0, -a); ctx.lineTo(f.radius, -b);
+      ctx.lineTo(f.radius, b); ctx.lineTo(0, a); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#fffbed'; ctx.lineWidth = Math.max(.7, b * .5);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(f.radius, 0); ctx.stroke(); ctx.restore(); return;
+    }
     if (f.lightning) { drawLightningTrace(ctx, f.lightning, f.color, t); return; }
     if (f.movement) { drawMovementTrail(ctx, { ...f, movement: f.movement }, t); return; }
     if (f.companionCue) drawCompanionCueFlash(ctx, { ...f, companionCue: f.companionCue });
@@ -6853,7 +6905,103 @@ export class Renderer {
   private actorAdornLook?: BodyLook;
   private actorBodyCuesBuf?: StatusBodyCue[];
 
-  private drawActor(a: Actor, world: World): void {
+  private drawGlassFixture(a: Actor, world: World): void {
+    const ctx = this.ctx, g = a.glass;
+    ctx.save();
+    if (a.bankSight) {
+      ctx.strokeStyle = '#b7e4e7'; ctx.lineWidth = 1.3; ctx.fillStyle = '#e7ffff';
+      for (const { approach, hit, origin, exit } of a.bankSight) {
+        ctx.beginPath(); ctx.moveTo(approach.x, approach.y); ctx.lineTo(hit.x, hit.y);
+        if (origin) ctx.moveTo(origin.x, origin.y);
+        ctx.lineTo(exit.x, exit.y); ctx.stroke(); ctx.fillRect(hit.x - 1.5, hit.y - 1.5, 3, 3);
+      }
+    }
+    if (g?.partner) {
+      ctx.strokeStyle = '#85a7d6'; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
+      ctx.beginPath(); ctx.moveTo(a.pos.x, a.pos.y); ctx.lineTo(g.partner.x, g.partner.y); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (g?.ember && g.ember.until > world.time) {
+      const e = g.ember, r = 4 + Math.sin(world.time * 10);
+      ctx.save(); ctx.translate(e.pos.x, e.pos.y); ctx.rotate(e.angle);
+      ctx.strokeStyle = '#f09438'; ctx.fillStyle = '#ffde82';
+      ctx.beginPath(); ctx.ellipse(0, 0, r, r + 3, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(0, -2); ctx.lineTo(r, 0); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    if (g?.face !== undefined) {
+      const { center, span } = glassFace(a.pos, a.radius, g.face);
+      const dull = world.time < (g.dullUntil ?? 0);
+      ctx.translate(center.x, center.y); ctx.rotate(g.face);
+      ctx.strokeStyle = dull ? '#545e65' : '#d5ffff'; ctx.lineWidth = dull ? 2 : 3;
+      ctx.beginPath(); ctx.moveTo(-2,-span); ctx.lineTo(0,-span * .8); ctx.lineTo(0,span * .8); ctx.lineTo(-2,span); ctx.stroke();
+      if (!dull) {
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0,-4); ctx.lineTo(4,0);
+        ctx.lineTo(0,4); ctx.lineTo(-2,0); ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawMirrorPane(a: Actor, world: World): void {
+    const m = a.mirror!, ctx = this.ctx, w = m.span, d = m.depth;
+    ctx.save();
+    ctx.translate(a.pos.x, a.pos.y);
+    ctx.rotate(a.facing);
+    ctx.fillStyle = '#16202a';
+    ctx.strokeStyle = a.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (m.kind === 'prism') {
+      ctx.moveTo(-d, -w); ctx.lineTo(d, 0); ctx.lineTo(-d, w); ctx.closePath();
+    } else if (m.kind === 'lens' || m.kind === 'witness') {
+      ctx.ellipse(0, 0, d, w, 0, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(-d, -w * .8); ctx.lineTo(-d * .55, -w); ctx.lineTo(d, -w);
+      ctx.lineTo(d, w * .8); ctx.lineTo(d * .55, w); ctx.lineTo(-d, w); ctx.closePath();
+    }
+    ctx.fill(); ctx.stroke(); ctx.clip();
+    ctx.globalAlpha *= .35;
+    ctx.fillStyle = a.color;
+    ctx.fillRect(-d, -w, d * .55, w * 2);
+    ctx.globalAlpha /= .35;
+    ctx.lineWidth = 1.3;
+    if (m.prisoner !== undefined) {
+      const depth = world.actorById(m.prisoner)?.mirrorDepth ?? 0;
+      ctx.save(); ctx.globalAlpha *= .16 + .42 * depth; ctx.strokeStyle = '#e6f6ff';
+      for (const sign of [-1,1]) {
+        ctx.beginPath(); ctx.ellipse(0,0,d*.8,w*.85,0,sign*Math.PI/2-.7,sign*Math.PI/2+.7); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (m.kind === 'prism') {
+      for (const [i, tint] of ['#ffb875', '#a9dce7', '#dcafff'].entries()) {
+        ctx.strokeStyle = tint; ctx.beginPath(); ctx.moveTo(-d, (i - 1) * w * .6); ctx.lineTo(d, 0); ctx.stroke();
+      }
+    } else if (m.kind === 'lens') {
+      for (const offset of [0, .5]) {
+        const t = (world.time * .7 + offset) % 1;
+        ctx.beginPath(); ctx.ellipse(0, 0, d * (.17 + .8*t), w * (.17 + .8*t), 0, 0, Math.PI*2); ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(d * .25, -w * .22); ctx.lineTo(d * .86, 0); ctx.lineTo(d * .25, w * .22); ctx.stroke();
+    } else if (m.kind === 'witness') {
+      ctx.beginPath(); ctx.ellipse(0, 0, d*.65, w*.3, 0, 0, Math.PI*2); ctx.stroke();
+      ctx.fillRect(d * .12, -3, 3, 6);
+    } else if (m.kind === 'focus') {
+      const charge = 1 - Math.min(1, Math.max(0, ((m.fireAt ?? world.time) - world.time) / .95));
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(d * .7, side * w * (.9 - charge * .5));
+        ctx.lineTo(-d * .65, 0);
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath(); ctx.moveTo(-d*.55, -w); ctx.lineTo(d*.65, w); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawActor(a: Actor, world: World, reflection = false): void {
+    if (a.mirrorHeldBy !== undefined && !reflection) return;
     // A BURROWED body is underground: the dust line and the swelling
     // emergence telegraph (world-pushed flashes) carry the whole visual.
     if (a.burrow && !a.summonReform && !a.summonShell) return;
@@ -6948,6 +7096,10 @@ export class Renderer {
     if (!this.companionCuePointVisible(a.pos, a.tier, world)) return;
     if (a.throngWild !== undefined && !this.throngSightOf(world).has(a.throngWild)) return;
 
+    if (a.mirror && !a.mirror.apparatus && !a.dead) {
+      this.drawMirrorPane(a, world);
+      return;
+    }
     if (a.throngEgg) {
       if (canCull && !inViewChecked && !actorInView(a, world, this.cam.x, this.cam.y, vw, vh, shakePad)) return;
       ctx.save();
@@ -8212,6 +8364,20 @@ export class Renderer {
         }
         ctx.restore();
       }
+      const form = a.casting?.leydenSequence;
+      if (form?.slots.length && (a === world.player || world.seats.some(seat => seat.couch && seat.actor === a))) {
+        const keys = this.slotKeys(a !== world.player);
+        const sequence = form.slots.map((slot, i) => i < form.matched ? '✓' : keys[slot] || '—').join('  ');
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#192129';
+        ctx.fillStyle = form.closed ? '#e49986' : '#a8f4ef';
+        ctx.strokeText(sequence, a.pos.x, a.pos.y - a.radius - 29);
+        ctx.fillText(sequence, a.pos.x, a.pos.y - a.radius - 29);
+        ctx.restore();
+      }
       if (a.leydenWardCatchRadius > 0 || a.leydenCharges > 0) {
         const elemCol = leydenElementColor(a.leydenElement, '#78ecff');
         ctx.save();
@@ -9155,7 +9321,7 @@ export class Renderer {
       for (const runner of garden.runners) {
         const { from } = runner, to = runnerTip(runner, world.time);
         drawSkillTether(ctx, { ax: from.x, ay: from.y, bx: to.x, by: to.y, width: 3, color: '#83ad5b',
-          skillId: 'runner_rhizome', voice: 'creeping_stolon', age: 1, fade: 1 }, world.time);
+          bend: runner.bend, skillId: 'runner_rhizome', voice: 'creeping_stolon', age: 1, fade: 1 }, world.time);
       }
       if (garden.tip) {
         const { x, y } = garden.tip;

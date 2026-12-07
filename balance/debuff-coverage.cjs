@@ -23,6 +23,7 @@ const inspections = {
   '--world': { module:'world-moment-inspection', report:'world-moments' },
   '--interplay': { module:'effect-interplay-inspection', report:'effect-interplay' },
   '--releases': { module:'status-release-inspection', report:'status-releases' },
+  '--glassworks': { module:'glassworks-inspection', report:'glassworks-inscription-frames' },
   '--mechanics': { module:'mechanic-visual-inspection', report:'mechanic-coverage' },
   '--buffs': { module:'buff-presentation-inspection', report:'buff-coverage' },
 };

@@ -1,3 +1,4 @@
+import { socketSpec } from './skills';
 import { throngTravelProtected } from './throngEvolution';
 import { spendAbsorbLayers } from './absorb';
 import type { DefenseReading, WoundCause } from './deathRecap';
@@ -137,6 +138,7 @@ export const SLAYER_CFG = {
 
 export interface LifeWoundEvent { attacker: Actor; packet: DamagePacket; intercepted: number; }
 export interface DamagePacket {
+  leydenCounter?: boolean;
   /** Attributed voluntary life payments cannot be evaded, absorbed or waived by charge immunity. */
   resourceHit?: boolean;
   /** Transferred wounds never re-enter a cohort interception chain. */
@@ -379,7 +381,7 @@ function foldSkillDamage(
 export function rollSkillDamage(
   caster: Actor, inst: SkillInstance,
   flatBonus?: Partial<Record<DamageType, number>>,
-  vsTags?: readonly SkillTag[],
+  vsTags?: readonly SkillTag[], damageElement = inst.fieldElement,
 ): DamagePacket {
   const def = inst.def;
   const ctx = damageContext(caster, inst, vsTags);
@@ -706,8 +708,9 @@ export function rollSkillDamage(
       }
     }
   }
+  finalizeHitElements(inst, amounts, damageElement);
   return {
-    amounts, crit, tags: baseTags, sourceName: def.name, skillId: def.id, extra,
+    amounts, crit, tags: damageElement ? new Set([...baseTags, damageElement]) : baseTags, sourceName: def.name, skillId: def.id, extra,
     rollT: rollWeight > 0 ? rollAcc / rollWeight : undefined,
   };
 }
@@ -761,6 +764,19 @@ export function skillCostFlatBonus(
   return out;
 }
 
+/** Apply a field's elemental override before taxing the final lightning portion. */
+function finalizeHitElements(inst: SkillInstance, amounts: Partial<Record<DamageType, number>>, element = inst.fieldElement): void {
+  if (element) {
+    const total = sumAmounts(amounts);
+    for (const type of DAMAGE_TYPES) delete amounts[type];
+    amounts[element] = total;
+  }
+  if (inst.prismComponent) for (const type of DAMAGE_TYPES) {
+    if (type !== inst.prismComponent) delete amounts[type];
+  }
+  if (amounts.lightning && socketSpec(inst, 'lightningWard')) amounts.lightning *= .65;
+}
+
 export function skillDamageBands(
   caster: Actor, inst: SkillInstance,
   flatBonus?: Partial<Record<DamageType, number>>,
@@ -768,6 +784,8 @@ export function skillDamageBands(
   const ctx = damageContext(caster, inst);
   const loAmounts = foldSkillDamage(caster, inst, ctx, (lo) => lo, flatBonus);
   const hiAmounts = foldSkillDamage(caster, inst, ctx, (_lo, hi) => hi, flatBonus);
+  finalizeHitElements(inst, loAmounts);
+  finalizeHitElements(inst, hiAmounts);
   const bands: Partial<Record<DamageType, DamageBand>> = {};
   const total: DamageBand = { lo: 0, hi: 0 };
   for (const type of DAMAGE_TYPES) {
@@ -808,6 +826,7 @@ export interface HitResult extends WoundPools {
   blocked: boolean;
   /** Actual mitigated wound stopped by the passive guard, excluding seep. */
   blockedAmount?: number;
+  leydenCounter?: boolean;
   total: number;
   crit: boolean;
   /** THE PLY FABRIC ate this hit whole — one ply tore, no life moved
@@ -1720,6 +1739,8 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
   }
 
   const out: NonNullable<MitigateOpts['out']> = receipt ?? {};
+  const countered = !!packet.leydenCounter && !packet.redirected && !packet.resourceHit;
+  if (countered) scaleAmounts(packet.amounts, .4);
   let total = mitigateTyped(target, packet.amounts,
     { attacker, tags: packet.tags, extra: packet.extra, crit: packet.crit, out });
   // THE PLY GATE (plyEats above): runs AFTER mitigation so poise still
@@ -1735,6 +1756,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
       receivedAmounts: out.receivedAmounts,
     };
   }
+  if (countered) total = Math.min(total, Math.max(0, target.life - 1));
   const wound: LifeWoundEvent = { attacker, packet, intercepted: 0 };
   landLifeDamage(target, total, wound);
   total = Math.max(0, total - wound.intercepted);
@@ -1769,7 +1791,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
   let culled = false;
   // FELLING STRIKE (D2 Crushing Blow lane): attack hits may shear a fraction
   // of the victim's remaining life (halved vs empowered/boss rarities).
-  if (total > 0 && target.life > 0 && !target.invulnerable && packet.tags.has('attack')) {
+  if (!countered && total > 0 && target.life > 0 && !target.invulnerable && packet.tags.has('attack')) {
     const felling = attacker.sheet.get('fellingChance', packet.tags, packet.extra);
     if (felling > 0 && chance(felling)) {
       const frac = target.rarity && SLAYER_CFG.regicideRarities.includes(target.rarity) ? 0.04 : 0.08;
@@ -1782,7 +1804,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
       }
     }
   }
-  if (total > 0 && target.life > 0 && !target.invulnerable) {
+  if (!countered && total > 0 && target.life > 0 && !target.invulnerable) {
     const cull = attacker.sheet.get('cullThreshold', packet.tags, packet.extra);
     if (cull > 0 && target.life <= target.maxLife() * cull) {
       target.life = 0;
@@ -1872,7 +1894,7 @@ function applyHitCore(attacker: Actor, target: Actor, packet: DamagePacket, rece
   }
   return {
     evaded: false, immune: false, blocked: false, total, crit: packet.crit,
-    poiseBroke: out.poiseBroke, culled, clamped: out.clamped,
+    leydenCounter: countered || undefined, poiseBroke: out.poiseBroke, culled, clamped: out.clamped,
     gaugeStruck: out.gaugeStruck,
     receivedAmounts: out.receivedAmounts, mitigatedAmounts: out.mitigatedAmounts,
     shieldDealt: out.shieldDealt, manaPaid: out.manaPaid, deferred: out.deferred,

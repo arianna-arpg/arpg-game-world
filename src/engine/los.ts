@@ -81,6 +81,7 @@ export interface RayHit {
   d: number;
   /** What stopped it ('medium' = an opaque vapor sample — eyes only). */
   kind: 'doodad' | 'region' | 'medium';
+  surface?: Doodad;
 }
 
 /** The occlusion fabric's modular thresholds + delivery defaults (the
@@ -340,6 +341,7 @@ export function castRay(
   if (PERF_SLABS.active) PERF_SLABS.raysCast++;
   let bestT = Infinity;
   let kind: RayHit['kind'] = 'doodad';
+  let surface: Doodad | undefined;
   const band = LOS_CFG.elev.doodadBand;
   let coverCount = 0;
 
@@ -423,7 +425,7 @@ export function castRay(
         const h = elev.from + (elev.to - elev.from) * t;
         if (h < dT || h >= dT + band) continue;
       }
-      bestT = t; kind = 'doodad';
+      bestT = t; kind = 'doodad'; surface = o;
     }
   }
 
@@ -439,7 +441,7 @@ export function castRay(
   }
 
   if (bestT === Infinity) return null;
-  return { x: from.x + dx * bestT, y: from.y + dy * bestT, d: bestT * len, kind };
+  return { x: from.x + dx * bestT, y: from.y + dy * bestT, d: bestT * len, kind, surface: channel === 'shot' && kind === 'doodad' ? surface : undefined };
 }
 
 /** THE AFFORDANCE READ (the 'travel' attitude's corner forgiveness): judge

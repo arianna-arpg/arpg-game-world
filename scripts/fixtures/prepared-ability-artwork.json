@@ -1,5 +1,8 @@
 {
-  "source": "Hollow Wake Assets/sources/icon-catalogue-v1/art-sweep-2026-12-02.json",
+  "sources": [
+    "Hollow Wake Assets/sources/icon-catalogue-v1/art-sweep-2026-12-02.json",
+    "Hollow Wake Assets/concepts/skill-icons/december-visual-review-20261206/batch.json"
+  ],
   "pendingRegistration": [
     "skill:amber_sarcophagus",
     "skill:archimedes_burning_heavens",
@@ -85,6 +88,18 @@
     "support:vacuum_aperture",
     "support:verge_escapement",
     "support:vesper_pendulum",
-    "support:vortex_guard_rim"
+    "support:vortex_guard_rim",
+    "skill:coinshot_barrage",
+    "skill:letter_of_marque",
+    "skill:midas_touch",
+    "skill:paychest_coffer",
+    "skill:sovereign_flick",
+    "skill:sovereign_foreclosure",
+    "support:auric_edge",
+    "support:coinflip_primer",
+    "support:deep_strongbox",
+    "support:heavy_die_stamp",
+    "support:letters_of_retainer",
+    "support:molten_assay"
   ]
 }

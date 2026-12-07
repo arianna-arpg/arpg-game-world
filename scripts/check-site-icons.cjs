@@ -77,7 +77,13 @@ app.whenReady().then(async()=>{let win;const timeout=setTimeout(()=>{console.err
   check('nested database paths resolve to the site asset root',await js('[...document.querySelectorAll(".card img[src]")].every(img=>new URL(img.src).pathname.startsWith("/assets/art/icons/skill/"))'));
   await win.loadURL(base+'/database/?type=skill&id=shield_up');await until('document.querySelector("#drawer .hw-icon.is-ready")');
   check('deep-linked skill detail shows its selected icon and canonical description',await js('document.querySelector("#drawer-title").textContent==="Shield Up"&&document.querySelector("#drawer img").src.includes("/skill/shield_up.")&&document.querySelector("#drawer .desc").textContent.length>20'));
-  for(const [kind,id]of[['skill','elite_mirror_shard'],['support','quick_draw'],['skill','skeletal_rite_rupture'],['skill','court_reprisal'],['skill','gravefathers_lament'],['skill','arclight_rain'],['skill','impale_lance'],['skill','summon_skeleton_mage'],['support','spirit_totem'],['support','ritual_ground'],['skill','skeletal_rattling_arrow']]){
+  const reviewedIcons=[
+   ['skill','elite_mirror_shard'],['support','quick_draw'],['skill','skeletal_rite_rupture'],['skill','court_reprisal'],
+   ['skill','gravefathers_lament'],['skill','arclight_rain'],['skill','impale_lance'],['skill','summon_skeleton_mage'],
+   ['support','spirit_totem'],['support','ritual_ground'],['skill','skeletal_rattling_arrow'],
+   ['skill','leyden_bell'],['skill','witness_glass'],['support','dehiscent_husk'],['unique','bell_jar_of_wardian'],
+  ];
+  for(const [kind,id]of reviewedIcons){
    await win.loadURL(base+'/database/?type='+kind+'&id='+id);await until('document.querySelector("#drawer .hw-icon.is-ready")');
    const entry=selected.find(e=>e.key===kind+':'+id);
    check('current selected painting and label render for '+entry.name,await js(`document.querySelector('#drawer img').src.endsWith(${JSON.stringify('/'+entry.src)})&&document.querySelector('#drawer-title').textContent===${JSON.stringify(entry.name)}`));

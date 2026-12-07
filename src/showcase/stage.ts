@@ -15,7 +15,7 @@ import { SUPPORTS } from '../data/supports';
 import type { ZoneDef } from '../data/zones';
 import type { Actor } from '../engine/actor';
 import { updateAI } from '../engine/ai';
-import { makeSkillGem, type SkillInstance } from '../engine/skills';
+import { CAST_TIMING, makeSkillGem, type SkillInstance } from '../engine/skills';
 import type { Modifier } from '../engine/stats';
 import type { World } from '../engine/world';
 import type { PlayerInput } from '../net/intent';
@@ -124,6 +124,7 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
   // Only the stage's skills on the bar: the prep (if any) and the skill.
   for (let i = 0; i < p.skills.length; i++) p.skills[i] = null;
   const inst = seat(world, plan.skillId, level, 2, spec.supports);
+  const mirrorRay = inst.def.optic && !inst.def.ultimate ? seat(world, 'heliostat_ray', level, 0, []) : null;
   const prepInst = plan.prep && SKILLS[plan.prep.skill] ? seat(world, plan.prep.skill, level, 1, []) : null;
   const deep: Modifier[] = [
     { stat: 'accuracy', kind: 'flat', value: 100000 },
@@ -201,7 +202,14 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
     let aim = plan.aimMode === 'foe' ? aimOf() : pressAim ?? aimOf();
     const press = (k: number, a: StagePoint): void => { held[k] = true; edge[k] = true; pressAim = a; aim = a; };
     const acting = t >= plan.start && t < plan.stop;
-    if (acting && inst.def.delivery.type === 'construct' && inst.def.cultivar && !inst.def.ultimate && !plan.prep) {
+    if (acting && mirrorRay && primary) {
+      if (idle() && t - lastPress > .5) {
+        const pane = world.activeOpticsOf(p)[0];
+        if (pane) press(p.skills.indexOf(mirrorRay), { ...pane.pos });
+        else press(slot, { ...primary.pos });
+        lastPress = t;
+      }
+    } else if (acting && inst.def.delivery.type === 'construct' && inst.def.cultivar && !inst.def.ultimate && !plan.prep) {
       if (presses === 0) {
         press(slot, at(plan.aim));
         presses++;
@@ -217,6 +225,12 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
           if (distance < 7) flip = !flip;
           else return { dx: dx / distance, dy: dy / distance, aim, held, edge };
         }
+      }
+    } else if (acting && inst.def.leyden?.kind === 'riposte') {
+      const incoming = primary?.casting;
+      const windup = Math.max(CAST_TIMING.minBar, p.skillUseTime(inst));
+      if (incoming && idle() && incoming.total - incoming.elapsed <= windup + .15) {
+        press(slot, primary.pos);
       }
     } else if (acting && plan.prep && prepSlot >= 0) {
       // prep × presses → `then` after the last one leaves the hand → the
@@ -265,6 +279,11 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
       if (cs.mode === 'perfect' && frac >= 0.78) edge[slot] = true;
       if (cs.mode === 'timed' && cs.indicatorAt !== undefined && frac >= cs.indicatorAt - 0.05) edge[slot] = true;
     }
+    const form = cs?.leydenSequence;
+    if (cs && form && !form.closed && form.matched < form.slots.length
+      && cs.elapsed / cs.total >= (form.matched + 1) / (form.slots.length + 1)) {
+      edge[form.slots[form.matched]] = true;
+    }
     return { dx: 0, dy: 0, aim: { x: aim.x, y: aim.y }, held, edge };
   };
 
@@ -295,6 +314,11 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
         if ((st.gauge ?? 0) < eff.need) { st.gauge = eff.need; filled = true; }
         if ((st.gaugeLock ?? 0) > SHOWCASE_CFG.cooldownCap) st.gaugeLock = SHOWCASE_CFG.cooldownCap;
       }
+    }
+    if ((d.leyden?.kind === 'bolt' || d.leyden?.kind === 'needle') && !p.casting && !p.leydenCharges) {
+      p.leydenCharges = 3;
+      p.leydenHoldLeft = 8;
+      filled = true;
     }
     const cc = d.chargeCost;
     if (cc?.charge) {

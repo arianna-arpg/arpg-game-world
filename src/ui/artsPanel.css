@@ -25,6 +25,11 @@
 
 #skills-panel .build-rack {
   margin-bottom: 8px;
+  container: arts-rack / inline-size;
+}
+
+#skills-panel .build-scroll {
+  container: arts-list / inline-size;
 }
 
 #skills-panel .arts-rack-grid {
@@ -376,15 +381,9 @@
 
 #skills-panel .arts-expanded-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 182px;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  gap: 8px;
   align-items: stretch;
-}
-
-@media (max-width: 460px) {
-  #skills-panel .arts-expanded-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 #skills-panel .arts-col-main {
@@ -521,24 +520,15 @@
   flex-direction: column;
   justify-content: flex-start;
   border-left: 1px solid var(--folio-rule, var(--panel-border));
-  padding-left: 9px;
+  padding-left: 7px;
   min-width: 0;
-}
-
-@media (max-width: 460px) {
-  #skills-panel .arts-col-ins {
-    border-left: 0;
-    border-top: 1px solid var(--folio-rule, var(--panel-border));
-    padding-left: 0;
-    padding-top: 7px;
-  }
 }
 
 #skills-panel .arts-ins-header {
   height: 18px;
   line-height: 18px;
-  padding-right: 26px;
-  margin-bottom: 5px;
+  padding-right: 24px;
+  margin-bottom: 3px;
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -682,11 +672,106 @@
 /* --- Stored Arts Inscription Recovery Tray --- */
 
 #skills-panel section[data-stored-supports] {
-  margin-top: 8px;
-  padding: 8px 10px !important;
+  margin-top: 6px;
+  padding: 5px 8px !important;
   border-radius: 5px;
   border: 1px solid var(--folio-rule, var(--panel-border));
   background: rgba(0, 0, 0, 0.2);
+}
+
+/* --- Dynamic Container-Query Rescaling for Narrow / High-Scale Arts Panes --- */
+
+@container arts-rack (max-width: 340px) {
+  #skills-panel .arts-rack-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  #skills-panel .arts-rack-seat,
+  #skills-panel .arts-rack-empty {
+    height: 50px;
+  }
+  #skills-panel .arts-rack-top {
+    min-height: 15px;
+  }
+}
+
+@container arts-list (max-width: 425px) {
+  #skills-panel .skill-entry.arts-card {
+    padding: 7px 8px 7px 11px;
+  }
+  #skills-panel .arts-expanded-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  #skills-panel .arts-expanded-head {
+    padding-right: 26px;
+  }
+  #skills-panel .arts-col-ins {
+    border-left: 0;
+    border-top: 1px solid var(--folio-rule, var(--panel-border));
+    padding-left: 0;
+    padding-top: 5px;
+  }
+  #skills-panel .arts-ins-header {
+    height: 16px;
+    line-height: 16px;
+    padding-right: 0;
+    margin-bottom: 2px;
+  }
+  #skills-panel .arts-power-bar {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+  #skills-panel .arts-metric {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+
+@container arts-list (max-width: 365px) {
+  #skills-panel .arts-collapsed-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  #skills-panel .arts-collapsed-mid {
+    flex: 1 1 120px;
+  }
+  #skills-panel .arts-collapsed-sockets {
+    margin-left: auto;
+    gap: 4px !important;
+  }
+}
+
+@container arts-list (max-width: 320px) {
+  #skills-panel .arts-expanded-head {
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 5px;
+    padding-right: 26px;
+  }
+  #skills-panel .arts-expanded-meta {
+    flex: 1 0 100%;
+    padding-right: 0;
+  }
+}
+
+@media (max-width: 460px) {
+  #skills-panel .arts-expanded-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #skills-panel .arts-expanded-head {
+    padding-right: 26px;
+  }
+  #skills-panel .arts-col-ins {
+    border-left: 0;
+    border-top: 1px solid var(--folio-rule, var(--panel-border));
+    padding-left: 0;
+    padding-top: 5px;
+  }
+  #skills-panel .arts-ins-header {
+    padding-right: 0;
+  }
 }
 
 #skills-panel section[data-stored-supports] h3 {

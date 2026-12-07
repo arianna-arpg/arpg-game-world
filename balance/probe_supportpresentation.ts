@@ -38,7 +38,7 @@ for (const id of ['riposte','verdict']) {
 }
 const coveredFaces = new Set([...paintings.map(p=>p.id), ...Object.keys(ENGRAVED_SUPPORT_FACES)]);
 // The December paintings include named development supports queued for release.
-const prepared = JSON.parse(readFileSync('scripts/fixtures/ability-artwork-2026-12-02.json', 'utf8')) as { pendingRegistration: string[] };
+const prepared = JSON.parse(readFileSync('scripts/fixtures/prepared-ability-artwork.json', 'utf8')) as { pendingRegistration: string[] };
 const expectedFaces = new Set(defs.map(d=>d.id));
 for (const key of prepared.pendingRegistration) {
   if (key.startsWith('support:')) expectedFaces.add(key.slice('support:'.length));

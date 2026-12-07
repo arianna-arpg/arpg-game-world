@@ -129,18 +129,26 @@ export function openCharacterFilm(panel: HTMLElement, start: Partial<Attributes>
   // The sheet scrolls and can change height while open. Keep the engraving
   // inside its visible aperture without contributing to the sheet's layout.
   let lastHeight = initHeight;
+  let fitRaf = 0;
   layer.style.setProperty('--ce-height', initHeight + 'px');
   const fit = () => {
+    fitRaf = 0;
     const h = panel.clientHeight;
     if (h === lastHeight) return;
     lastHeight = h;
     layer.style.setProperty('--ce-height', h + 'px');
   };
   panel.prepend(layer);
-  const observer = new ResizeObserver(fit);
+  const observer = new ResizeObserver(() => {
+    if (!fitRaf) fitRaf = requestAnimationFrame(fit);
+  });
   observer.observe(panel);
   const skip = () => film.finish();
   for (const event of ['pointerdown','focusin','wheel']) panel.addEventListener(event, skip, { capture:true, passive:true, signal });
-  signal.addEventListener('abort', () => { observer.disconnect(); layer.remove(); }, { once:true });
+  signal.addEventListener('abort', () => {
+    if (fitRaf) cancelAnimationFrame(fitRaf);
+    observer.disconnect();
+    layer.remove();
+  }, { once:true });
   return film;
 }

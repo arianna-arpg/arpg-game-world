@@ -562,12 +562,15 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   step(w, 0.6);
   const py = w.player.pos.y;
   w.executeSkill(w.player, spec, vec(620, py));
-  const foe = spawnDummy(w, 730, py);
+  // A face-on pane sends the rider's lance back along its incoming line.
+  const foe = spawnDummy(w, 450, py);
   const hp0 = foe.life;
   w.executeSkill(w.player, lance, vec(620, py));
-  step(w, 0.5);
-  check("Cross-Pillar: Outrider's Bridle lets Siderite Lance fire from horseback through Silvered Speculum",
-    w.player.sheet.hasCondition('mounted') && foe.life < hp0 && foe.statuses.some(s => s.id === 'boreal_pole'));
+  const flight = w.projectiles.find(p => p.inst.def.id === lance.def.id)!;
+  step(w, 0.75, 0.01);
+  check("Cross-Pillar: a mounted Siderite Lance banks off Silvered Speculum and pole-stamps a foe behind the rider",
+    w.player.sheet.hasCondition('mounted') && flight.opticBounces === 1 && foe.life < hp0 && foe.statuses.some(s => s.id === 'boreal_pole'),
+    `rider=${w.player.pos.x}, bank=${flight.opticBounces}, flight=${flight.pos.x}, foe=${foe.life}`);
 }
 
 // ===========================================================================

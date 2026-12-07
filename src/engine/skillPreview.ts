@@ -48,7 +48,7 @@ import { TELLURIC_CFG, telluricFieldSpan, terrellaCapacity } from './telluric';
 import { CAPARISON_CFG, resolveBardingShare } from './caparisons';
 import { SYZYGY_CFG, armillaryCapacity } from './syzygy';
 import { CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult } from './cultivars';
-import { LEYDEN_CFG, computeLeydenSpendBonus, leydenBellCapacity, leydenCatchRadius, leydenChargeCapacity } from './leyden';
+import { LEYDEN_CFG, kataRoute, computeLeydenSpendBonus, leydenBellCapacity, leydenCatchRadius, leydenChargeCapacity } from './leyden';
 import { BESPOKE_ULT_CFG } from './bespokeUltimates';
 import { canPlantSkillTotem, constructCapacity, echoCapacity, gatheredCast, overchargeStageCap } from './supportBanks';
 import { costWard } from './costward';
@@ -186,7 +186,7 @@ function buildSkillPreviewStamp(caster: Actor, inst: SkillInstance): string {
   if (caster.summonToggles.size > 0 && instanceDelivery(inst).type === 'summon') {
     for (const [k, v] of caster.summonToggles) summonSig += `${k}=${v.slots},`;
   }
-  let pillarCapSig = '';
+  let pillarCapSig = instanceLeyden(inst) ? caster.leydenCharges + ':' + caster.leydenElement : '';
   if (instanceCultivar(inst) || instanceLeyden(inst)) {
     for (let i = 0; i < caster.skills.length; i++) {
       const sk = caster.skills[i];
@@ -942,7 +942,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     if (splits > 1) {
       push('opticSplits', ['stat/opticSplitCount', 'rule/catoptricOptics'], 'Refracted beams', `${splits}`, 'headline');
     }
-    if (d.type === 'construct' && d.interval) {
+    if (d.type === 'construct' && !def.ultimate) {
+      push('mirrorSize', ['stat/aoeRadius'], 'Mirror footprint', Math.round(64 * get('aoeRadius')) + ' × ' + Math.round(38 * get('aoeRadius')), 'headline',
+        'A fitting enemy is held for 1.6 seconds. A shot into occupied glass shatters it.');
+      if (optic.kind === 'prism') push('opticSpectrum', ['rule/catoptricOptics'], 'Spectrum', 'One ray per damage type', 'detail');
+    }
+    if (d.type === 'construct' && d.interval && def.ultimate) {
       const glintSec = d.interval / Math.max(0.2, get('constructCastRate'));
       push('opticGlintInterval', ['stat/constructCastRate', 'rule/catoptricOptics'], 'Glint interval', secs(glintSec), 'detail',
         Math.abs(glintSec - d.interval) > 0.005 ? `base ${secs(d.interval)}` : undefined);
@@ -952,8 +957,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const reachMult = Math.max(0.25, get('opticRange'));
     const aimReach = Math.round((optic.aimRadius ?? OPTIC_CFG.aimRadius) * reachMult);
     const placeReach = d.type === 'construct' && d.placeRange ? Math.round(d.placeRange * reachMult) : undefined;
-    push('opticReach', ['stat/opticRange', 'rule/catoptricOptics'], 'Aperture reach', String(aimReach), 'detail',
-      placeReach !== undefined ? `places up to ${placeReach}` : undefined);
+    push('opticReach', ['stat/opticRange', 'rule/catoptricOptics'], 'Placement reach', String(placeReach ?? aimReach), 'detail');
     const flare = (optic.flareScale ?? 0) + get('opticFlareDamage');
     if (flare > 0) {
       push('opticFlare', ['stat/opticFlareDamage', 'stat/aoeRadius'], 'Focal flare', pct(flare), 'detail',
@@ -981,7 +985,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       cap !== baseMax ? `base ${baseMax}` : undefined);
     const gainMult = Math.max(0.2, get('armatureGain'));
     const effRelay = armature.relayGain * gainMult;
-    push('armatureRelay', ['rule/boneArmature', 'stat/armatureGain'], 'Relay projection', pct(effRelay), 'headline',
+    if (armature.puppet) push('armatureRelay', ['rule/boneArmature'], 'Cast origin', armature.kind === 'manikin' ? 'Next spell' : 'Attacks', 'headline', 'from the puppet');
+    else push('armatureRelay', ['rule/boneArmature', 'stat/armatureGain'], 'Relay projection', pct(effRelay), 'headline',
       Math.abs(gainMult - 1) > 0.005 ? `base ${pct(armature.relayGain)}` : 'projects direct casts');
     const arrScale = (armature.arrivalScale ?? 1) * gainMult;
     const arrRad = Math.round((armature.arrivalRadius ?? ARMATURE_CFG.arrivalRadius) * get('aoeRadius'));
@@ -992,14 +997,15 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const catScale = (armature.catenaryScale ?? ARMATURE_CFG.catenaryScale) * catMult * gainMult;
     const catInt = Math.max(0.16, (armature.catenaryInterval ?? ARMATURE_CFG.catenaryInterval) / Math.max(0.4, get('constructCastRate')));
     const catWid = Math.round((armature.catenaryWidth ?? ARMATURE_CFG.catenaryWidth) * Math.max(0.5, get('aoeRadius')) * Math.max(0.5, get('tetherWidth')));
-    push('armatureCatenary', ['stat/catenaryDamage', 'stat/tetherDamage', 'stat/tetherWidth', 'stat/constructCastRate', 'rule/boneArmature'], 'Catenary wire', `${pct(catScale)} / ${secs(catInt)}`, 'detail',
+    if (!armature.puppet) push('armatureCatenary', ['stat/catenaryDamage', 'stat/tetherDamage', 'stat/tetherWidth', 'stat/constructCastRate', 'rule/boneArmature'], 'Catenary wire', `${pct(catScale)} / ${secs(catInt)}`, 'detail',
       `width ${catWid}`);
     const rangeMult = Math.max(0.25, get('armatureRange'));
     const leash = Math.round(armatureLeashSpan(armature, rangeMult));
     const placeReach = d.type === 'construct' && d.placeRange ? Math.round(d.placeRange * rangeMult) : undefined;
-    push('armatureSpan', ['stat/armatureRange', 'rule/boneArmature'], 'Tether span', String(leash), 'detail',
+    if (armature.puppet) push('armatureSpan', ['stat/armatureRange'], 'Placement range', String(placeReach), 'detail');
+    else push('armatureSpan', ['stat/armatureRange', 'rule/boneArmature'], 'Tether span', String(leash), 'detail',
       placeReach !== undefined ? `places up to ${placeReach}` : undefined);
-    if (armature.pulseInterval && (armature.pulseScale ?? 0) > 0) {
+    if (!armature.puppet && armature.pulseInterval && (armature.pulseScale ?? 0) > 0) {
       const pInt = Math.max(0.25, armature.pulseInterval / Math.max(0.4, get('constructCastRate')));
       push('armaturePulse', ['stat/armatureGain', 'stat/constructCastRate'], 'Stage pulse', `${pct((armature.pulseScale ?? 0.4) * gainMult)} / ${secs(pInt)}`, 'detail');
     }
@@ -1178,13 +1184,36 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   if (get('heartwoodHeal') > 0) push('heartwoodPollen', ['stat/heartwoodHeal'], 'Heartwood pollen', String(get('heartwoodHeal')), 'detail', 'life restored every 3–5 seconds; grants nearby objects a quarter stage');
   if (get('huskGrowth') > 0) push('seedfallGrowth', ['stat/huskGrowth'], 'Seedfall', pct(get('huskGrowth')), 'detail', 'stage progress on expiry or death');
   if (get('taprootDamage') > 0) push('huntingRoot', ['stat/taprootDamage'], 'Hunting root', String(get('taprootDamage')), 'detail', 'physical damage when the pursuing root erupts');
+  if (socketSpec(inst, 'martialChain')) {
+    const route = kataRoute(inst.def.id).map(slot => slot - 1).join(' → ');
+    push('martialKata', ['rule/leydenCrucible'], 'Kata hotbar sequence', route, 'headline',
+      'Numbered hotbar slots use your current binds. A native combo takes its own inputs first. Only the casting slot can also score Wandering Mark.');
+  }
+  if (socketSpec(inst, 'chargeFloor')) push('reserveVessel', ['rule/leydenCrucible'], 'Minimum effective spend', '1 charge', 'detail',
+    'Casting from empty starts an 8-second cooldown. Mana discounts count only real charges.');
+  if (socketSpec(inst, 'inverseStages')) push('inverseGrowth', ['stat/stageProgressRate'], 'Stage progression', 'Maximum → zero', 'detail',
+    'Stage progress runs backward at triple speed. Held Overcharge retains its top stage for the first 0.12 seconds.');
   const leyden = instanceLeyden(inst);
   if (leyden) {
     const leyGain = Math.max(0.2, get('leydenGain'));
     const catchStat = Math.max(0.35, get('catchRadius'));
     const reboundPot = Math.max(0.2, get('reboundPotency'));
     const aoeMul = Math.max(0.25, get('aoeRadius'));
-    const maxBank = leydenChargeCapacity(get('leydenCap'));
+    const maxBank = leydenChargeCapacity(caster.leydenCapacityBonus(inst));
+    push('leydenBattery', ['stat/leydenCap', 'rule/leydenCrucible'], 'Leyden Battery',
+      caster.leydenCharges + ' / ' + maxBank + (caster.leydenCharges ? ' · ' + caster.leydenElement : ''), 'headline', 'After 8 seconds charges fade one per 2 seconds. Palm deflections, ripostes and complete empty-bank forms earn charges.');
+    if (leyden.kind === 'bolt' || leyden.kind === 'needle') {
+      push('leydenTaps', ['stat/reboundPotency', 'rule/leydenCrucible'], 'Committed taps', String(caster.leydenCharges),
+        'headline', 'Tap primary or the casting bind once per charge. Each saves 2 base mana. Completing the sequence grants 14% more hit damage per charge, up to 95%.');
+    }
+    if (leyden.kind === 'riposte') push('leydenCounter', ['stat/thorns'], 'Riposte', (.28 * get('effectDuration')).toFixed(2) + ' s · ' + Math.round(54 * catchStat) + ' reach', 'headline',
+      'The first qualifying direct hit deals 60% less and cannot kill. Return 6 + Art level + Thorns as physical damage.');
+    if (leyden.kind === 'flow' && d.type === 'ground') {
+      push('leydenFlow', ['stat/catchRadius', 'rule/leydenCrucible'], 'Deflecting sweep',
+        Math.round(d.radius * catchStat * aoeMul) + ' reach', 'headline', 'Each touched projectile deals 65% less damage for the rest of its flight and banks one charge.');
+    }
+    if (leyden.kind === 'needle') push('leydenMeridian', ['stat/reboundPotency'], 'Healthy target bonus',
+      'up to 50% · 12% against special foes', 'detail', 'A fully charged strike scales with the fraction of life the target has left.');
     if (leyden.kind === 'palm') {
       const catchR = leydenCatchRadius(leyden.catchBaseRadius ?? 142, catchStat, aoeMul);
       push('leydenPalmCatch', ['stat/catchRadius', 'stat/leydenCap', 'rule/leydenCrucible'], 'Projectile catch reach',
@@ -1226,12 +1255,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const reboundPot = Math.max(0.2, get('reboundPotency'));
     if ((lMask & 1) !== 0 && !leyden) {
       const rimR = leydenCatchRadius(LEYDEN_CFG.guardRimCatchRadius, Math.max(0.35, get('catchRadius')), Math.max(0.4, get('aoeRadius')));
-      push('leydenGuardRimBridge', ['stat/leydenBridge', 'stat/catchRadius', 'rule/leydenCrucible'], 'Vortex guard-rim',
+      push('leydenGuardRimBridge', ['stat/leydenBridge', 'stat/catchRadius', 'rule/leydenCrucible'], 'Leyden projectile capture',
         `Catch radius ${Math.round(rimR)}`, 'headline', 'intercepts hostile projectiles into orbiting Leyden Charges');
     }
     if ((lMask & 2) !== 0) {
       const refireVal = LEYDEN_CFG.galvanicRefireScale * leyGain * reboundPot;
-      push('leydenRefireBridge', ['stat/leydenBridge', 'stat/reboundPotency', 'rule/leydenCrucible'], 'Galvanic re-firer',
+      push('leydenRefireBridge', ['stat/leydenBridge', 'stat/reboundPotency', 'rule/leydenCrucible'], 'Leyden charged burst',
         pct(refireVal), 'headline', `spends 1 Leyden Charge on hit (${secs(LEYDEN_CFG.galvanicRefireIcdSec)} cd) for captured-element burst`);
     }
   }
@@ -1373,14 +1402,18 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     if (fx.type === 'opticConvergence') {
       const convGain = Math.max(0.1, get('opticGain'));
       push('opticConvRay', ['rule/catoptricOptics', 'stat/opticGain'], 'Convergent ray', pct(fx.damageScale * convGain), 'headline',
-        'per active Optical Apparatus');
-      push('opticConvRange', ['rule/catoptricOptics', 'stat/opticRange'], 'Command reach',
-        String(Math.round(fx.range * Math.max(0.25, get('opticRange')))), 'detail');
+        def.ultimate ? 'per active Optical Apparatus' : 'per surviving pane, after 0.95 seconds');
+      push('opticConvRange', ['rule/catoptricOptics', 'stat/opticRange'], def.ultimate ? 'Command reach' : 'Formation radius',
+        String(Math.round(fx.range * Math.max(0.25, get('opticRange')) * (def.ultimate ? 1 : get('aoeRadius')))), 'detail');
     }
     if (fx.type === 'armatureCommand') {
       const cmdGain = Math.max(0.2, get('armatureGain'));
       const cmdReach = Math.round(fx.range * Math.max(0.25, get('armatureRange')));
-      if (fx.mode === 'reel') {
+      if (!def.ultimate && fx.mode !== 'dismiss') {
+        const label = fx.mode === 'volt' ? 'Traveling spark' : fx.mode === 'reel' ? 'Whip contact' : fx.mode === 'transpose' ? 'Outward sweep' : 'Puppet spin';
+        push('armatureCmdBurst', ['rule/boneArmature','stat/armatureGain'], label, pct(fx.damageScale * cmdGain), 'headline');
+        if (fx.overchargeSec) push('armatureCmdOvercharge', ['stat/effectDuration'], 'Charged wire', secs(fx.overchargeSec * durScale), 'detail', 'only the section inside the spin');
+      } else if (fx.mode === 'reel') {
         push('armatureCmdBurst', ['rule/boneArmature', 'stat/armatureGain'], 'Scissor burst', pct(fx.damageScale * cmdGain), 'headline',
           `+${pct(ARMATURE_CFG.scissorBonusPerExtra)} per extra Armature`);
         if (fx.pullDistance) {

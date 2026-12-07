@@ -45,6 +45,8 @@ export class Input {
   pressed = new Set<string>();   // keys pressed this frame (consumed by reader)
   /** Remember the keys a physical press supplied: releasing Shift before a
    * number must release both its typed symbol and its numeric slot alias. */
+  /** Preserve the order of rapid keyboard taps, including two release/press cycles in a render frame. */
+  readonly keyPresses: string[] = [];
   private physicalKeys = new Map<string, string[]>();
   /** Viewport CSS pixels stay valid while the renderer changes resolution. */
   clientMouse = { x: 0, y: 0 };
@@ -66,7 +68,10 @@ export class Input {
         ...(e.shiftKey && /^Digit[0-9]$/.test(e.code) ? [e.code.slice(5)] : [])])];
       this.physicalKeys.set(code, held);
       for (const key of held) {
-        if (!this.keys.has(key)) this.pressed.add(key);
+        if (!this.keys.has(key)) {
+          this.pressed.add(key);
+          this.keyPresses.push(key);
+        }
         this.keys.add(key);
       }
     });
@@ -76,7 +81,7 @@ export class Input {
       this.physicalKeys.delete(code);
       for (const key of held) if (![...this.physicalKeys.values()].some(keys => keys.includes(key))) this.keys.delete(key);
     });
-    window.addEventListener('blur', () => { this.physicalKeys.clear(); this.keys.clear(); this.lmb = false; this.rmb = false; });
+    window.addEventListener('blur', () => this.clearForLoading());
 
     const sampleMouse = (e: MouseEvent) => {
       if (isMenuMouseEvent(e)) return;
@@ -133,11 +138,13 @@ export class Input {
 
   /** A loading screen owns the hands; held presses cannot leak across it. */
   clearForLoading(): void {
+    this.keyPresses.length = 0;
     this.physicalKeys.clear(); this.keys.clear(); this.pressed.clear();
     this.lmb = this.rmb = this.lmbPressed = this.rmbPressed = false;
   }
 
   endFrame(): void {
+    this.keyPresses.length = 0;
     this.pressed.clear();
     this.lmbPressed = false;
     this.rmbPressed = false;

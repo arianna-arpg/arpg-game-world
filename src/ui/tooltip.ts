@@ -131,7 +131,7 @@ function syncTipAutoScroll(tip: HTMLElement, precomputedDist?: number): void {
     stopTipAutoScroll(tip, false);
     return;
   }
-  const dist = precomputedDist !== undefined ? precomputedDist : tip.scrollHeight - tip.clientHeight;
+  const dist = precomputedDist ?? (tip.scrollHeight - tip.clientHeight);
   if (dist < 2) { stopTipAutoScroll(tip); return; }
   if (scrollingTip === tip && tipAutoScrollDist === dist) return;
   reading.activity();
@@ -623,7 +623,7 @@ export function bindTooltips(
       if (html.includes('data-ability-key=')) replaceAbilityPanelHtml(tip, html);
       else tip.innerHTML = html;
     }
-    const hasRolls = !!tip.querySelector('.tt-roll-range');
+    const hasRolls = html.includes('tt-roll-range') && !!tip.querySelector('.tt-roll-range');
     tip.toggleAttribute('data-show-rolls', hasRolls && inspectionGestureHeld());
     syncInspectHost(tip);
     tip.classList.toggle('tt-linked-source', linkedSource);
