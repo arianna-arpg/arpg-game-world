@@ -4628,7 +4628,7 @@ export interface OpticConvergenceEffect {
  *  positions with an active Armature in a dual-origin shatter ('transpose'). */
 export interface ArmatureCommandEffect {
   type: 'armatureCommand';
-  mode: 'reel' | 'pirouette' | 'transpose' | 'volt' | 'dismiss';
+  mode: 'reel' | 'pirouette' | 'transpose' | 'volt' | 'dismiss' | 'lead';
   /** Maximum reach for command destination or transpose target selection. */
   range: number;
   /** Burst damage multiplier unleashed around each Armature / focal intersection. */
@@ -6239,6 +6239,11 @@ export interface SupportDef {
   bankGuide?: true;
   focalEmber?: true;
   glintBore?: true;
+  cordEyelet?: true;
+  cordBarbs?: true;
+  trailingSkein?: true;
+  snakeRig?: true;
+  chosenProxy?: true;
   chargeFloor?: true;
   martialChain?: true;
   vacuumAperture?: true;
@@ -7077,6 +7082,7 @@ export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
  *  its seat-bound-or-rides fate is a tsc error naming the field. */
 const MINION_RIDABLE_FIELD_LIST = [
   'polishedFace', 'parallelCut', 'sightlineArray', 'collimation', 'bankGuide', 'focalEmber', 'glintBore',
+  'cordEyelet', 'cordBarbs', 'trailingSkein', 'snakeRig', 'chosenProxy',
   'mods', 'perLevel', 'levelBonus', 'levelBonusPer', 'grantsTags',
   'tether', 'aim', 'constructFx', 'devour',
   'fissureVolatile', 'fissureAftershock', 'fissureRoulette',
@@ -7301,6 +7307,25 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     if (mode === 'array') return fixture && (d.type !== 'construct' || (d.aims ?? CONSTRUCT_KIND_AIMS[d.kind]));
     if (mode === 'bore') return flight || fixture;
     return fixture;
+  },
+  placedConstruct: inst => {
+    const d = instanceDelivery(inst);
+    return d.type === 'construct' && d.kind !== 'echo' && !instanceSummon(inst);
+  },
+  riggedPlacement: inst => {
+    const d = instanceDelivery(inst);
+    return d.type === 'construct' && !d.ring && (d.wallSegments ?? 1) === 1 && d.kind !== 'echo' && !instanceSummon(inst);
+  },
+  puppetSubject: inst => {
+    const d = instanceDelivery(inst);
+    return !!instanceSummon(inst) || d.type === 'summon' || (d.type === 'construct' && d.kind !== 'echo');
+  },
+  riggableCord: (inst, _param, asking) => {
+    const d = instanceDelivery(inst);
+    return !!instanceArmature(inst) || instanceCultivar(inst)?.kind === 'espalier'
+      || !!inst.def.tether || (d.type === 'projectile' && !!d.plantOnLand?.embed?.beam)
+      || inst.def.effects.some(e => e.type === 'armatureCommand' && (e.mode === 'volt' || e.mode === 'reel'))
+      || hostSockets(inst).some(s => s.def !== asking && (!!s.def.tether || s.def.mods.some(m => m.stat === 'stolonDamage')));
   },
   stationaryObject: inst => {
     const d = instanceDelivery(inst);

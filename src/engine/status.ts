@@ -1871,6 +1871,7 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
   // Eldritch tentacle-field grip: a heavy clutch while you stand in it (the brief
   // HARD immobilize on entry is a short `stun` the terrain applies — moveSpeed
   // floors, so a true root needs the stun path). Terrain-style short linger.
+  barb_caught: { label: 'Caught on a Barb', color: '#ca8176', duration: .2, mods: [mod('moveSpeed', 'more', -.25)] },
   ensnared: {
     label: 'Ensnared', color: '#7fce6a', duration: 0.7,
     mods: [mod('moveSpeed', 'more', -0.7), mod('attackSpeed', 'more', -0.2)],

@@ -15782,6 +15782,17 @@ export const SKILLS: Record<string, SkillDef> = {
 
   // --- Track A Pillar #3: Strings of the Bone Armature (Proxy-Casting Figures) ---
 
+  silver_leading: {
+    id: 'silver_leading', name: 'Silver Leading', noDrop: true,
+    description: 'Hold to draw a chosen construct or minion along the cursor, striking enemies it crosses.',
+    tags: ['armature', 'physical', 'channel', 'spell'], manaCost: 2, useTime: .18, cooldown: 12,
+    color: '#a8e5ee', baseDamage: { physical: [5, 8] }, castMode: 'channel',
+    channel: { interval: .32, windup: .04, trackAim: true, move: 'slowed', moveFactor: .4, cooldownOnEnd: true },
+    delivery: { type: 'self' },
+    effects: [{ type: 'damage' }, { type: 'armatureCommand', mode: 'lead', range: 260, damageScale: .7, burstRadius: 7 }],
+    leveling: { perLevel: [mod('addedPhysical', 'flat', 1)] },
+  },
+
   dismiss_puppets: {
     id: 'dismiss_puppets', name: 'Cut the Strings', noDrop: true,
     description: 'Dismiss all puppets belonging to this Art.',

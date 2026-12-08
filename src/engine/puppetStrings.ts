@@ -54,3 +54,22 @@ export function spanInDisk(a: Vec2, b: Vec2, bend: Vec2 | undefined, center: Vec
   }
   return out;
 }
+
+/** Test the walked path against the cord's previous position. On a cord tied to
+ * the walker, retracing the interior also counts; standing at the knot does not. */
+export function cordCrossing(from: Vec2, to: Vec2, a: Vec2, b: Vec2, bend?: Vec2): Vec2 | undefined {
+  const ends = bend ? [a, bend, b] : [a, b];
+  const dx = to.x - from.x, dy = to.y - from.y;
+  for (let i = 1; i < ends.length; i++) {
+    const p = ends[i-1], q = ends[i], sx = q.x-p.x, sy = q.y-p.y, len = Math.hypot(sx,sy);
+    if (len < 8) continue;
+    const det = dx*sy - dy*sx, px = p.x-from.x, py = p.y-from.y;
+    if (Math.abs(det) > .001) {
+      const t = (px*sy-py*sx)/det, u = (px*dy-py*dx)/det;
+      if (t > 0 && t <= 1 && u > .03 && u < .97) return { x: p.x+u*sx, y: p.y+u*sy };
+    }
+    const u = ((to.x-p.x)*sx+(to.y-p.y)*sy)/(len*len);
+    if (u > 0 && u < 1 && Math.min(dist(from,p),dist(from,q)) < 1 &&
+      pointSegDist(to.x,to.y,p.x,p.y,q.x,q.y) < .75) return { ...to };
+  }
+}

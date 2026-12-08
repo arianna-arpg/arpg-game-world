@@ -69,7 +69,7 @@ import { throngEvolution, throngTravelProtected, throngClusterPlies, THRONG_EVOL
 import { WRIT_CFG, writTollInterval, type WritSpec } from './writs';
 import { OPTIC_CFG, GLASS, glassFace, reflectedBearing, beamFraction, beamHalfWidth, opticFanAngles, fitsMirror, mirrorContact, type OpticSpec } from './optics';
 import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptions';
-import { spanInDisk, spanPoint, spanTouches, steerSpan, type StringSpan } from './puppetStrings';
+import { cordCrossing, spanInDisk, spanPoint, spanTouches, steerSpan, type StringSpan } from './puppetStrings';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, terrellaCapacity, type TelluricPole, type TelluricSpec } from './telluric';
 import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
@@ -1441,7 +1441,15 @@ interface PuppetCast {
   owner: Actor; inst: SkillInstance; tier: number; power: number; width: number; color: string;
   flat?: Partial<Record<DamageType, number>>;
 }
-interface StageCord { span: StringSpan; a: Vec2; b: Vec2; damaging: boolean; }
+interface StageCord { span: StringSpan; a: Vec2; b: Vec2; damaging: boolean; inst?: SkillInstance; slack?: boolean; }
+interface CordRig {
+  sample: StageCord;
+  previous?: StageCord;
+  history: { line: StageCord; until: number }[];
+  sampled: number;
+  barbs: { at: number; ready: number; caught?: Actor; slack?: { line: StageCord; until: number } }[];
+}
+
 interface Tether extends StringSpan {
   visual?: string;
   visualAge?: number;
@@ -3328,8 +3336,15 @@ export class World {
     }
     this.pendingBlinks.length = 0;
     if (this.conjured) this.conjured.puffs.length = 0;
+    this.channelRigTargets = new WeakMap();
     this.channelPuppet = new WeakMap();
     this.spentMovingPuppets.clear();
+    this.leads.clear();
+    this.rigOwners.clear();
+    this.rigFeet = new WeakMap();
+    this.cordRigs = new WeakMap();
+    this.eyelets = new WeakMap();
+    this.eyeletPins = new WeakSet();
     this.puppetOwners = new WeakSet();
     this.reels.clear();
     this.curtains.clear();
@@ -4730,6 +4745,7 @@ export class World {
     n: number; k: number; timer: number; interval: number; originPos?: Vec2; puppetBody?: Actor;
     dmgMult: number; aoeMult: number; scaleStep: number; retarget: boolean;
     chargesSpent?: number;
+    rigTier?: number; // A Manikin repeats at the marked construct on its original story.
     /** THE ECHO'S MARK (2026-09-30): a 'target' delivery strikes only what
      *  targeting RESOLVED, and the train kept only the aim point, so every
      *  echo of a targeted strike or mend landed on nobody. The press's
@@ -9035,8 +9051,15 @@ export class World {
     this.tethers = [];
     this.texts = [];
     if (!staging) {
+      this.channelRigTargets = new WeakMap();
       this.channelPuppet = new WeakMap();
       this.spentMovingPuppets.clear();
+      this.leads.clear();
+      this.rigOwners.clear();
+      this.rigFeet = new WeakMap();
+      this.cordRigs = new WeakMap();
+      this.eyelets = new WeakMap();
+      this.eyeletPins = new WeakSet();
       this.puppetOwners = new WeakSet();
       this.reels.clear(); this.curtains.clear(); this.settlingCords.clear(); this.chargedCords.clear(); this.voltages.length = 0;
       this.martial.clear();
@@ -40689,7 +40712,7 @@ export class World {
   private mintMetaInstance(caster: Actor, host: SkillInstance, skillId: string): SkillInstance {
     const key = host.def.id + ':' + skillId;
     let inst = caster.metaInsts.get(key);
-    const relocateConstruct = SKILLS[skillId].effects.some(fx => fx.type === 'relocateConstruct');
+    const relocateConstruct = skillId === 'silver_leading' || SKILLS[skillId].effects.some(fx => fx.type === 'relocateConstruct');
     if (!inst || inst.level !== effectiveSkillLevel(host)
       || (relocateConstruct && this.relocationHosts.get(inst) !== host)) {
       inst = makeSkillInstance(SKILLS[skillId], effectiveSkillLevel(host));
@@ -40799,7 +40822,16 @@ export class World {
     // per META_CHAIN_INTERVAL beat (the player curates the sequence by
     // arranging gems: Skeletal Strike before Self-Destruct = lunge, THEN
     // the bang). The first beat fires now; the rest queue.
-    const metas = instanceMetas(host).filter(m => SKILLS[m.skillId]);
+    let metas = instanceMetas(host).filter(m => SKILLS[m.skillId]);
+    if (metas.some(m => m.skillId === 'silver_leading')) {
+      const body = this.aimedRigBody(caster, aim, host);
+      if (body) {
+        // Holding the lead takes possession of this press, including on a host with Cut the Strings.
+        const lead = this.mintMetaInstance(caster, host, 'silver_leading');
+        return this.useSkill(caster, lead, aim);
+      }
+      metas = metas.filter(m => m.skillId !== 'silver_leading');
+    }
     if (!metas.length) return false;
     const native = metas[0].skillId === 'enrage_swarm' ? this.hivecallMeta(caster, host) : undefined;
     const ok = native ?? this.useSkill(caster, this.mintMetaInstance(caster, host, metas[0].skillId), aim);
@@ -41049,6 +41081,12 @@ export class World {
       }
     }
     for (const fx of instanceEffects(inst)) {
+      if (fx.type === 'armatureCommand' && fx.mode === 'lead') {
+        const host = this.relocationHosts.get(inst);
+        const body = host && this.aimedRigBody(caster, aim, host);
+        if (!body || !host || !instanceMetas(host).some(m => m.skillId === inst.def.id)) return false;
+        this.leadPicks.set(inst, body);
+      }
       if (fx.type === 'relocateConstruct' && !this.relocationTarget(caster, inst, fx.radius)) {
         this.refuseSkill(caster, inst, 'roster');
         return false;
@@ -41504,6 +41542,7 @@ export class World {
         strikeTimings: gTimings?.length ? gTimings : undefined,
         indicatorAt: gIndicator,
       };
+      if (socketSpec(inst, 'chosenProxy')) this.channelRigTargets.set(caster.casting, this.aimedRigBody(caster, aim) ?? null);
       return true;
     }
 
@@ -41885,11 +41924,18 @@ export class World {
     } = {},
   ): boolean {
     const effectTier = opts.tier ?? caster.tier;
+    if (this.hasCordInscription(inst)) this.rigOwners.set(caster, this.time + 3);
     if (!opts.originPos && !opts.fromArmature && !caster.owner && !caster.construct) {
       const projected = this.puppetOrigin(caster, inst, aim, effectTier);
       if (projected) {
         opts = { ...opts, originPos: projected.pos, puppetBody: projected.body, targetInfo: projected.target ?? (instanceTargeting(inst)?.target === 'enemy' ? undefined : opts.targetInfo), keepFacing: true };
         aim = projected.aim;
+        if (projected.rigged) {
+          opts.dmgMult = (opts.dmgMult ?? 1) * .8;
+          if (projected.copies) this.pendingRepeats.push({ caster, inst, aim: { ...aim }, originPos: { ...projected.pos }, rigTier: effectTier,
+            n: projected.copies, k: 1, timer: .12, interval: .12, dmgMult: opts.dmgMult, aoeMult: opts.aoeMult ?? 1,
+            scaleStep: 0, retarget: false, mark: projected.target?.actor });
+        }
       }
     }
     const seq = opts.leydenSequence;
@@ -47691,9 +47737,11 @@ export class World {
   private addTether(a: Actor, b: Actor, spec: TetherSpec, inst: SkillInstance, owner: Actor): void {
     if (a === b || a.dead || b.dead) return;
     const affects = spec.affects ?? 'enemies';
-    this.tethers = this.tethers.filter(t => !(t.skillId === inst.def.id
-      && t.link === spec.link && t.visual === spec.visual && t.affects === affects
-      && ((t.a === a && t.b === b) || (t.a === b && t.b === a))));
+    const previousIndex = this.tethers.findIndex(t => t.skillId === inst.def.id && t.link === spec.link
+      && t.visual === spec.visual && t.affects === affects && ((t.a === a && t.b === b) || (t.a === b && t.b === a)));
+    const current = this.tethers[previousIndex];
+    const rigged = this.hasCordInscription(inst);
+    if (rigged) this.rigOwners.set(owner, this.time + 3);
     const extra = instanceMods(inst);
     const type: DamageType = spec.damageType ?? 'physical';
     const tags = skillContextTags(inst, [type]);
@@ -47718,7 +47766,7 @@ export class World {
     for (const [k, v] of Object.entries(amounts)) {
       if ((v ?? 0) > domAmt) { domAmt = v ?? 0; domType = k as DamageType; }
     }
-    this.tethers.push({
+    const band: Tether = {
       a, b, owner, skillId: inst.def.id, link: spec.link, inst,
       visual: spec.visual, visualAge: 0,
       amounts, heal: spec.healPerSec ?? 0,
@@ -47730,7 +47778,17 @@ export class World {
       tickTimer: TETHER_TICK,
       color: spec.color ?? (domType ? DAMAGE_COLOR[domType] : '#7ec88a'),
       ax: a.pos.x, ay: a.pos.y, bx: b.pos.x, by: b.pos.y,
-    });
+    };
+    if (current && rigged && current.inst === inst) {
+      // Keep hooks and slack on their material end when a rig reconnects in reverse.
+      Object.assign(current, band, { a: current.a, b: current.b,
+        ax: current.a.pos.x, ay: current.a.pos.y, bx: current.b.pos.x, by: current.b.pos.y,
+        tickTimer: current.tickTimer, visualAge: current.visualAge });
+    } else if (current) {
+      this.tethers[previousIndex] = band;
+    } else {
+      this.tethers.push(band);
+    }
   }
 
   /** Attach a freshly-spawned object's tethers: caster-links back to its
@@ -47870,7 +47928,7 @@ export class World {
         // each candidate body's own point — geometry first, so a ray only
         // ever fires for a body actually standing in the band.
         const touch = bodyWhere(e, (bp, br, seg) =>
-          spanTouches(t.a.pos, t.b.pos, t.bend, bp, t.width + br)
+          this.cordContact(t, t.a.pos, t.b.pos, e, bp, t.width + br)
           && this.tetherSees(t, e, bp, seg));
         if (!touch) continue;
         const charged = hasDamage && this.onChargedString(t,t.a.pos,t.b.pos,touch.pos,e.radius+t.width);
@@ -49248,6 +49306,11 @@ export class World {
     if (d.kind !== 'echo') {
       const maxActive = constructCapacity(caster,sourceInst,d.maxActive);
       const existing = this.minionsOfSkill(caster, sourceInst.def.id);
+      if (existing.length >= maxActive && socketSpec(sourceInst, 'snakeRig') && existing.every(body => body.tier === tier)) {
+        const scale = Math.min(1, (d.placeRange ?? 100) / Math.max(1, dist(from, aim)));
+        const dest = at ?? vec(from.x + (aim.x - from.x) * scale, from.y + (aim.y - from.y) * scale);
+        return this.shiftRig(existing, this.clipShot(from, dest, tier));
+      }
       while (existing.length >= maxActive) {
         const oldest = existing.shift();
         if (oldest) this.kill(oldest, true, undefined, oldest.garden?.growth ? 'expire' : undefined);
@@ -67761,19 +67824,25 @@ export class World {
                 if (catMult !== 1) noteSupportStat(owner, c.summonInst, 'catenaryDamage', this.time, bTags);
                 const width = (spec.beam.width ?? 10) * owner.sheet.get('tetherWidth', bTags, bExtra);
                 const beamMult = (spec.beam.damageScale ?? 0.5) * owner.sheet.get('tetherDamage', bTags, bExtra) * catMult;
-                for (const e of this.enemiesOf(c)) {
-                  if (pointSegDist(e.pos.x, e.pos.y, c.pos.x, c.pos.y,
-                    kin.pos.x, kin.pos.y) > width + e.radius) continue;
-                  this.resolveHit(c, c.summonInst, e, beamMult, 1);
-                }
-                // The beam IS a moment-long tether (the discharge visual).
-                this.tethers.push({
+                const rigged = this.hasCordInscription(c.summonInst);
+                const prior = rigged && this.tethers.find(t => t.visual === 'embed' && t.a === c && t.b === kin);
+                const band: Tether = prior || {
                   a: c, b: kin, owner: c, skillId: '__embedbeam:' + c.id, link: 'zap',
                   visual: 'embed', visualAge: 0,
                   amounts: {}, heal: 0, affects: 'enemies', width,
-                  remaining: 0.15, tickTimer: 9, color: c.color,
+                  remaining: .15, tickTimer: 9, color: c.color, inst: c.summonInst,
                   ax: c.pos.x, ay: c.pos.y, bx: kin.pos.x, by: kin.pos.y,
-                });
+                };
+                if (rigged) {
+                  this.rigOwners.set(owner, this.time + 3);
+                  // Maintain the material between pulses, while damage keeps the embedded arrow's cadence.
+                  band.remaining = spec.beam.interval + .15;
+                }
+                if (!prior) this.tethers.push(band);
+                for (const e of this.enemiesOf(c)) {
+                  if (this.cordContact(band, c.pos, kin.pos, e, e.pos, width + e.radius))
+                    this.resolveHit(c, c.summonInst, e, beamMult, 1);
+                }
               }
             }
           }
@@ -67963,7 +68032,7 @@ export class World {
         }
       }
     }
-    this.deviceContacts.finish(this.actors.some(c => !c.dead && (c.construct?.kind === 'trap' || c.construct?.cultivarStage !== undefined || !!c.garden?.stolon)));
+    this.deviceContacts.finish(this.rigOwners.size > 0 || this.actors.some(c => !c.dead && (c.construct?.kind === 'trap' || c.construct?.cultivarStage !== undefined || !!c.garden?.stolon)));
   }
 
   /** THE STROBE STANCES (GroundDelivery.strobe — Restless Earth): toggled
@@ -72822,6 +72891,7 @@ export class World {
     }
     for (let i = this.pendingRepeats.length - 1; i >= 0; i--) {
       const r = this.pendingRepeats[i];
+      if (r.rigTier !== undefined && r.caster.tier !== r.rigTier) { this.pendingRepeats.splice(i, 1); continue; }
       if (repeatCasterGone(r.caster)) { this.pendingRepeats.splice(i, 1); continue; }
       const rDeliv = instanceDelivery(r.inst);
       const repeatBody = r.puppetBody ?? r.caster;
@@ -82001,6 +82071,7 @@ export class World {
   }
 
   moveActor(a: Actor, dx: number, dy: number, dt: number): void {
+    if (a.owner && this.leads.size && this.leading(a)) return;
     ensureMovementTether(a);
     if (refreshMovementTether(a, this)?.returning) return;
     if (this.movementLocked(a)) return;
@@ -83431,6 +83502,17 @@ export class World {
       aim = this.clipShot(target.pos, vec(target.pos.x + gap * Math.cos(dir), target.pos.y + gap * Math.sin(dir)), tier);
     }
     const existing = this.activeOpticsOf(caster, tier, inst.def.id);
+
+    const placeCap = (d.placeRange ?? 360) * rangeStat;
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
+    const reach = Math.min(rawDist, placeCap);
+    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
+    const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
+      ? this.clipShot(originPos, wantDest, tier)
+      : wantDest;
+    const dest = this.clampPos(clippedDest, 13, undefined, { tier, mover: caster });
+    if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
     let reused: Actor | null = null;
     if (existing.length >= maxActive) {
       if (hasDeathPayload || existing[0]?.garden?.growth) {
@@ -83446,16 +83528,6 @@ export class World {
         }
       }
     }
-
-    const placeCap = (d.placeRange ?? 360) * rangeStat;
-    const rawDist = dist(originPos, aim);
-    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
-    const reach = Math.min(rawDist, placeCap);
-    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
-    const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
-      ? this.clipShot(originPos, wantDest, tier)
-      : wantDest;
-    const dest = this.clampPos(clippedDest, 13, undefined, { tier, mover: caster });
 
     const rateStat = Math.max(0.25, caster.sheet.get('constructCastRate', tags, extra));
     if (rateStat > 1) noteSupportStat(caster, inst, 'constructCastRate', this.time, tags);
@@ -84465,6 +84537,11 @@ export class World {
       || caster.sheet.get('minionExplodeDeath', tags, extra) > 0;
 
     const existing = this.activeArmaturesOf(caster, tier, inst.def.id);
+    if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) {
+      this.shiftRig(existing, dest, (body, spot) =>
+        this.startArmatureGlide(caster, body, inst, spec, spot, useMult, aoeScale, tier, color, false, undefined, flatBonus));
+      return dest;
+    }
     if (existing.length >= maxActive && hasDeathPayload && !spec.puppet) {
       existing.sort((a, b) => (a.construct?.lastUseAt ?? 0) - (b.construct?.lastUseAt ?? 0));
       while (existing.length >= maxActive) {
@@ -84501,7 +84578,7 @@ export class World {
     // At capacity: glide-sweep the least-recently-moved Armature across the stage!
     existing.sort((a, b) => (a.construct?.lastUseAt ?? 0) - (b.construct?.lastUseAt ?? 0));
     const chosen = existing[0];
-    this.plantObjectGarden(chosen, caster, inst, dest);
+    if (!chosen.garden) this.plantObjectGarden(chosen, caster, inst, dest);
     chosen.lifespan = d.duration * caster.sheet.get('effectDuration', tags, extra);
     if (chosen.construct) {
       chosen.construct.lastUseAt = ++this.armatureMoveSeq;
@@ -84558,8 +84635,7 @@ export class World {
       g.fromX + (g.toX - g.fromX) * frac,
       g.fromY + (g.toY - g.fromY) * frac,
     ), armature.radius, undefined, { tier });
-    armature.pos.x = nextPos.x;
-    armature.pos.y = nextPos.y;
+    this.moveRigBody(armature, nextPos);
 
     const tags = skillContextTags(inst.def, grantedTags(inst));
     const extra = instanceMods(inst);
@@ -84695,18 +84771,37 @@ export class World {
   }
 
   private puppetOwners = new WeakSet<Actor>();
-  private channelPuppet = new WeakMap<NonNullable<Actor['casting']>, { pos: Vec2; body: Actor }>();
+  private channelRigTargets = new WeakMap<NonNullable<Actor['casting']>, Actor | null>();
+  private channelPuppet = new WeakMap<NonNullable<Actor['casting']>, { pos: Vec2; body: Actor; rigged?: boolean }>();
   // A single-use vessel must finish its physical journey before it breaks.
   private spentMovingPuppets = new Set<Actor>();
 
   private puppetOrigin(caster: Actor, inst: SkillInstance, aim: Vec2, tier: number, commit = true) {
-    if (!this.puppetOwners.has(caster)) return;
+    const rigged = !!socketSpec(inst, 'chosenProxy');
+    if (!rigged && !this.puppetOwners.has(caster)) return;
     const d = instanceDelivery(inst), tags = skillContextTags(inst);
     if (inst.def.armature || inst.def.effects.some(f => f.type === 'armatureCommand') || inst.def.pool || inst.def.invokes) return;
     const spatial = ['melee', 'projectile', 'cone', 'nova', 'ground', 'storm', 'target', 'construct', 'summon', 'self', 'aura', 'detonateProjectile', 'dash', 'blink', 'leap', 'carom', 'mark'].includes(d.type);
     if (!spatial || (!tags.has('spell') && !tags.has('attack') && !tags.has('melee'))) return;
     const channel = caster.casting?.inst.def.id === inst.def.id && instanceChannel(inst) ? caster.casting : undefined;
     let projection = channel && this.channelPuppet.get(channel);
+    let copies = 0;
+    if (!projection && rigged) {
+      const body = channel && this.channelRigTargets.has(channel) ? this.channelRigTargets.get(channel) : this.aimedRigBody(caster, aim);
+      if (body && !body.dead && body.owner === caster && body.tier === tier) {
+        projection = { pos: { ...body.pos }, body, rigged: true };
+        if (commit) {
+          this.presenceMoment(body, 'pulse');
+          if (channel) this.channelPuppet.set(channel, projection);
+          if (tags.has('spell')) for (const partner of this.activeArmaturesOf(caster, tier)) {
+            if (partner !== body && instanceArmature(partner.summonInst!)?.kind === 'manikin' && !this.spentMovingPuppets.has(partner)) {
+              this.kill(partner, true);
+              copies++;
+            }
+          }
+        }
+      }
+    }
     if (!projection) {
       const kind = tags.has('spell') ? 'manikin' : 'guignol';
       const puppet = this.activeArmaturesOf(caster, tier).find(a => {
@@ -84724,7 +84819,8 @@ export class World {
         }
       }
     }
-    const { pos, body } = projection;
+    const { body } = projection;
+    const pos = projection.rigged && !body.dead ? body.pos : projection.pos;
     const spec = instanceTargeting(inst);
     const reach = spec?.castRange ?? ('range' in d && typeof d.range === 'number' ? d.range
       : 'castRange' in d && typeof d.castRange === 'number' ? d.castRange
@@ -84739,7 +84835,7 @@ export class World {
     const resolved = spec?.target === 'enemy' ? this.resolveTargeting(caster, inst, pos, pos) : undefined;
     if (spec?.target === 'enemy') nearest = resolved?.actor;
     const castAim = nearest ? { ...nearest.pos } : vec(pos.x + Math.cos(direction) * reach, pos.y + Math.sin(direction) * reach);
-    return { pos, body, aim: castAim, target: resolved ?? (d.type === 'target' && nearest && !spec ? { pos: castAim, actor: nearest } : undefined) };
+    return { pos, body, copies, rigged: projection.rigged, aim: castAim, target: resolved ?? (d.type === 'target' && nearest && !spec ? { pos: castAim, actor: nearest } : undefined) };
   }
 
   private relayThroughArmatures(
@@ -84835,26 +84931,35 @@ export class World {
   private curtains = new Map<Actor, { cast: PuppetCast; ring: Vec2; out: Vec2; from: Vec2; age: number; release: number; struck: Set<number> }>();
 
   private *stageCords(owner: Actor, tier: number): IterableIterator<StageCord> {
+    for (const line of this.liveStageCords(owner, tier)) {
+      yield line;
+      for (const trail of this.cordRigs.get(line.span)?.history ?? []) if (trail.until > this.time) yield trail.line;
+    }
+  }
+
+  private *liveStageCords(owner: Actor, tier: number): IterableIterator<StageCord> {
     for (const t of this.tethers) {
       const embedded = t.visual === 'embed' && t.a.owner === owner;
       if ((!embedded && t.owner !== owner) || t.a.dead || t.b.dead || t.a.tier !== tier || t.b.tier !== tier
         || t.link === 'pack' || (t.link === 'zap' && !embedded)) continue;
-      yield { span: t, a: t.a.pos, b: t.b.pos, damaging: t.visual === 'espalier_briar' || Object.keys(t.amounts).length > 0 };
+      yield { span: t, a: t.a.pos, b: t.b.pos, inst: t.inst ?? t.a.summonInst ?? t.b.summonInst, damaging: t.visual === 'espalier_briar' || Object.keys(t.amounts).length > 0 };
     }
     this.syncProjActorScratches(false);
     for (const body of this.projRefractConstructsScratch) if (!body.dead && body.owner === owner && body.tier === tier && body.garden) {
       for (const runner of body.garden.runners)
-        yield { span: runner, a: runner.from, b: runnerTip(runner, this.time), damaging: true };
+        yield { span: runner, inst: body.summonInst, a: runner.from, b: runnerTip(runner, this.time), damaging: true };
     }
     const reel = this.reels.get(owner);
-    if (reel && reel.cast.tier === tier) yield { span: reel.span, a: owner.pos, b: reel.tip, damaging: true };
+    if (reel && reel.cast.tier === tier) yield { span: reel.span, inst: reel.cast.inst, a: owner.pos, b: reel.tip, damaging: true };
+  }
+
+  private rigThread(a: Vec2, b: Vec2, color: string, width: number, life: number, tier: number): void {
+    this.flashes.push({ pos: { ...a }, facing: angleTo(a, b), radius: dist(a, b), beam: true,
+      taper: [width, width * .7], color, life, maxLife: life, recoveryCueTier: tier });
   }
 
   private paintCord(cast: PuppetCast, a: Vec2, b: Vec2, width: number, life: number): void {
-    this.flashes.push({
-      pos: { ...a }, facing: angleTo(a, b), radius: dist(a, b), beam: true,
-      taper: [width, width * .75], color: cast.color, life, maxLife: life, recoveryCueTier: cast.tier
-    });
+    this.rigThread(a, b, cast.color, width, life, cast.tier);
   }
 
   private strikeCord(cast: PuppetCast, line: StageCord, lo: number, hi: number, struck: Set<number>, draw = true): void {
@@ -84868,7 +84973,9 @@ export class World {
     if (draw) this.paintCord(cast, from, to, cast.width, .12);
     for (const foe of this.enemiesOf(cast.owner, cast.tier)) {
       if (foe.invulnerable || struck.has(foe.id)) continue;
-      const body = bodyWhere(foe, (p, r) => spanTouches(from, to, undefined, p, r + cast.width) && this.lineOfFire(from, p, cast.tier));
+      const snag = this.cordRigs.get(span)?.barbs.some(barb => barb.caught === foe && barb.at >= lo && barb.at <= hi);
+      const body = bodyWhere(foe, (p, r) => (snag || spanTouches(from, to, undefined, p, r + cast.width))
+        && this.lineOfFire(from, p, cast.tier));
       if (!body) continue;
       struck.add(foe.id); noteBodyHit(foe, body.seg);
       this.resolveHit(cast.owner, cast.inst, foe, cast.power, 0, cast.flat, false, false, undefined, from, cast.tier);
@@ -84877,6 +84984,17 @@ export class World {
 
   private conductPuppets(cast: PuppetCast, aim: Vec2, fx: ArmatureCommandEffect, reach: number): Vec2 | null {
     const { owner, inst, tier } = cast;
+    if (fx.mode === 'lead') {
+      const body = this.leadPicks.get(inst);
+      if (!body || body.dead || body.owner !== owner || body.tier !== tier) return null;
+      const active = this.leads.get(owner);
+      if (!active || active.body !== body || active.session !== owner.casting) {
+        this.leads.set(owner, { body, cast, reach, session: owner.casting, struck: new Set(), aim });
+        this.curtains.delete(body);
+        if (body.construct) body.construct.armatureGlide = undefined;
+      }
+      return body.pos;
+    }
     if (fx.mode === 'dismiss') {
       for (const a of this.activeArmaturesOf(owner, tier, inst.hostSkillId)) if (instanceArmature(a.summonInst!)?.puppet) this.kill(a, true);
       return null;
@@ -84950,12 +85068,88 @@ export class World {
     return centers[0].pos;
   }
 
+  private moveRigBody(body: Actor, dest: Vec2): void {
+    if (body.garden) {
+      const garden = body.garden, dx = dest.x - garden.origin.x, dy = dest.y - garden.origin.y;
+      // Branches share joints. Translate each joint once when the crown moves.
+      const joints = new Set(garden.runners.flatMap(r => [r.from, r.to]));
+      for (const joint of joints) { joint.x += dx; joint.y += dy; }
+      for (const r of garden.runners) if (r.bend && !this.eyeletPins.has(r)) { r.bend.x += dx; r.bend.y += dy; }
+      garden.origin = { ...dest };
+    }
+    Object.assign(body.pos, dest);
+    this.actorGridRev++;
+  }
+
+  private shiftRig(bodies: Actor[], dest: Vec2, glide?: (a: Actor, p: Vec2) => void): Actor {
+    // Stable head and tail. Snapshot each predecessor before moving it.
+    const ordered = [...bodies].sort((a, b) => a.id - b.id);
+    let next = { ...dest };
+    for (const body of ordered) {
+      const previous = { ...body.pos };
+      const spot = this.clampPos(this.clipShot(previous, next, body.tier), body.radius, undefined, { mover: body, tier: body.tier });
+      if (glide) glide(body, spot);
+      else {
+        this.rigThread(previous, spot, '#cda278', 2, .18, body.tier);
+        this.moveRigBody(body, spot);
+      }
+      next = previous;
+    }
+    return ordered[0];
+  }
+
   private movingPuppetOwner(body: Actor): Actor {
     return body.owner && body.summonInst && instanceArmature(body.summonInst)?.puppet ? body.owner : body;
   }
 
+  private leading(body: Actor): boolean {
+    const owner = body.owner;
+    if (!owner) return false;
+    const lead = this.leads.get(owner);
+    return !!lead && lead.body === body && owner.casting === lead.session && !!owner.casting?.held;
+  }
+
+  private leadPicks = new WeakMap<SkillInstance, Actor>();
+  private leads = new Map<Actor, { body: Actor; cast: PuppetCast; reach: number; session: Actor['casting']; struck: Set<number>; aim: Vec2 }>();
+
+  private aimedRigBody(owner: Actor, aim: Vec2, host?: SkillInstance): Actor | undefined {
+    let best: Actor | undefined, nearest = Infinity;
+    for (const body of this.actors) {
+      if (body.dead || body.downed || body.owner !== owner || body.team !== owner.team || body.tier !== owner.tier
+        || (host ? body.summonInst !== host : !body.construct)) continue;
+      const distance = dist(body.pos, aim);
+      if (distance > body.radius + 5 || distance >= nearest || dist(owner.pos, body.pos) > (host ? 260 : 420)
+        || !this.lineOfFire(owner.pos, body.pos, owner.tier)) continue;
+      best = body; nearest = distance;
+    }
+    return best;
+  }
+
   private settlingCords = new Map<Actor, number>();
   private updatePuppetStage(dt: number): void {
+    for (const [owner, lead] of this.leads) {
+      const { body, cast } = lead;
+      if (!owner.casting || owner.casting !== lead.session || owner.dead || body.dead || body.owner !== owner
+        || owner.tier !== cast.tier || body.tier !== cast.tier || owner.casting.held === false
+        || !body.summonInst || !owner.skills.includes(body.summonInst) || !instanceMetas(body.summonInst).some(m => m.skillId === cast.inst.def.id)) {
+        this.leads.delete(owner); continue;
+      }
+      const aim = owner.aimPos ?? lead.aim;
+      const radius = Math.min(1, lead.reach / Math.max(1, dist(owner.pos, aim)));
+      const goal = vec(owner.pos.x + (aim.x - owner.pos.x) * radius, owner.pos.y + (aim.y - owner.pos.y) * radius);
+      const step = Math.min(1, 270 * dt / Math.max(.01, dist(body.pos, goal)));
+      const to = this.clampPos(this.clipShot(body.pos, vec(body.pos.x + (goal.x - body.pos.x) * step,
+        body.pos.y + (goal.y - body.pos.y) * step), cast.tier), body.radius, undefined, { mover: body, tier: cast.tier });
+      // Re-arm only after separation. Parking on an enemy never repeats the hit.
+      for (const id of lead.struck) {
+        const foe = this.actorById(id);
+        if (!foe || dist(body.pos, foe.pos) > body.radius + foe.radius + 8) lead.struck.delete(id);
+      }
+      if (dist(body.pos, to) > .5) this.strikeCord({ ...cast, width: body.radius }, { span: {}, a: body.pos, b: to, damaging: true }, 0, 1, lead.struck, false);
+      if (Math.floor(this.time * 10) !== Math.floor((this.time - dt) * 10))
+        this.rigThread(owner.pos, to, cast.color, 1.5, .14, cast.tier);
+      this.moveRigBody(body, to);
+    }
     for (const puppet of this.spentMovingPuppets) {
       if (!puppet.dead && (puppet.leap || puppet.dash || puppet.caromRun
         || this.pendingBlinks.some(b => b.actor === puppet) || this.pendingRepeats.some(r => r.puppetBody === puppet)
@@ -84970,15 +85164,7 @@ export class World {
       const from = pushing ? m.ring : m.from, to = pushing ? m.out : m.ring, ease = t * t * (3 - 2 * t);
       const dest = this.clampPos(this.clipShot(body.pos, vec(from.x + (to.x - from.x) * ease, from.y + (to.y - from.y) * ease), body.tier), body.radius, undefined, { tier: body.tier });
       if (pushing) this.strikeCord(m.cast, { a: body.pos, b: dest, span: {}, damaging: false }, 0, 1, m.struck, false);
-      if (body.garden) {
-        const garden = body.garden, dx = dest.x - garden.origin.x, dy = dest.y - garden.origin.y;
-        // Branches share joints. Translate each joint once when the crown moves.
-        const joints = new Set(garden.runners.flatMap(r => [r.from, r.to]));
-        for (const joint of joints) { joint.x += dx; joint.y += dy; }
-        for (const r of garden.runners) if (r.bend) { r.bend.x += dx; r.bend.y += dy; }
-        garden.origin = { ...dest };
-      }
-      Object.assign(body.pos, dest);
+      this.moveRigBody(body, dest);
       if (pushing && t >= 1) this.curtains.delete(body);
     }
     for (const [owner, r] of this.reels) {
@@ -84994,7 +85180,7 @@ export class World {
     for (const [owner, until] of this.settlingCords) {
       const reel = this.reels.get(owner);
       for (const line of this.stageCords(owner, owner.tier)) {
-        steerSpan(line.span, line.a, line.b, reel && (owner.aimPos ?? reel.aim), dt, (a, b) => this.clipShot(a, b, owner.tier));
+        if (!line.slack && !this.eyeletPins.has(line.span)) steerSpan(line.span, line.a, line.b, reel && (owner.aimPos ?? reel.aim), dt, (a, b) => this.clipShot(a, b, owner.tier));
         if (reel) this.strikeCord(reel.cast, line, 0, 1, reel.touched, false);
         if (reel && line.span === reel.span) {
           const mid = line.span.bend ?? spanPoint(line.a, line.b, undefined, .5);
@@ -85014,6 +85200,7 @@ export class World {
       }
       if (!active || v.cast.owner.dead || v.cast.owner.tier !== v.cast.tier) this.voltages.splice(i, 1);
     }
+    this.updateCordRigs(dt);
     if (!this.chargedCords.size) return;
     const live = new Set<StringSpan>();
     const owners = new Set([...this.chargedCords.values()].map(s => s.cast.owner));
@@ -85036,6 +85223,133 @@ export class World {
       if (tick) e.tick = this.time + .65;
     }
     for (const span of this.chargedCords.keys()) if (!live.has(span)) this.chargedCords.delete(span);
+  }
+
+  private hasCordInscription(inst: SkillInstance): boolean {
+    return !!(socketSpec(inst, 'cordEyelet') || socketSpec(inst, 'cordBarbs') || socketSpec(inst, 'trailingSkein'));
+  }
+
+  private rigOwners = new Map<Actor, number>();
+  private rigFeet = new WeakMap<Actor, Vec2>();
+  private cordRigs = new WeakMap<StringSpan, CordRig>();
+  private eyelets = new WeakMap<SkillInstance, { span: StringSpan; pos: Vec2; rearm: number }>();
+  private eyeletPins = new WeakSet<StringSpan>();
+
+  private freezeCord(line: StageCord): StageCord {
+    return { ...line, slack: true, a: { ...line.a }, b: { ...line.b }, span: { bend: line.span.bend && { ...line.span.bend } } };
+  }
+
+  private cordContact(span: StringSpan, a: Vec2, b: Vec2, foe: Actor, p: Vec2, radius: number): boolean {
+    if (spanTouches(a, b, span.bend, p, radius)) return true;
+    const rig = this.cordRigs.get(span);
+    return !!rig && (rig.barbs.some(barb => barb.caught === foe) || rig.history.some(({ line, until }) =>
+      until > this.time && spanTouches(line.a, line.b, line.span.bend, p, radius)));
+  }
+
+  private updateCordRigs(dt: number): void {
+    const draw = Math.floor(this.time * 8) !== Math.floor((this.time - dt) * 8);
+    for (const [owner, until] of this.rigOwners) {
+      if (owner.dead || owner.downed || !this.actors.includes(owner)) { this.rigOwners.delete(owner); continue; }
+      const last = this.rigFeet.get(owner) ?? owner.pos;
+      let active = false;
+      let foes: Actor[] | undefined;
+      for (const line of this.liveStageCords(owner, owner.tier)) {
+        const { span, a, b, inst } = line;
+        if (!inst) continue;
+        const gilded = socketSpec(inst, 'cordEyelet'), barbed = socketSpec(inst, 'cordBarbs'), spool = socketSpec(inst, 'trailingSkein');
+        if (!gilded && !barbed && !spool) continue;
+        active = true;
+        let rig = this.cordRigs.get(span);
+        if (!rig) {
+          const count = Math.min(6, Math.max(1, Math.round(dist(a, b) / 42)));
+          rig = { sample: this.freezeCord(line), sampled: this.time, history: [],
+            barbs: barbed ? Array.from({ length: count }, (_, i) => ({ at: (i + .5) / count, ready: 0 })) : [] };
+          this.cordRigs.set(span, rig);
+        }
+        const prev = rig.sample;
+        if (gilded && dist(last, owner.pos) > .15) {
+          const eye = this.eyelets.get(inst);
+          const prior = rig.previous ?? prev;
+          const cross = cordCrossing(last, owner.pos, prior.a, prior.b, prior.span.bend);
+          if (cross && (!eye || (this.time >= eye.rearm && dist(eye.pos, cross) > 10))) {
+            if (eye) { eye.span.bend = undefined; this.eyeletPins.delete(eye.span); }
+            this.eyelets.set(inst, { span, pos: cross, rearm: this.time + .28 });
+            span.bend = cross; span.strain = undefined; this.eyeletPins.add(span);
+          }
+        }
+        if (gilded) rig.previous = this.freezeCord(line);
+        if (draw && this.eyeletPins.has(span) && span.bend) {
+          const p = span.bend;
+          const tips = [vec(p.x - 3, p.y), vec(p.x, p.y - 4), vec(p.x + 3, p.y), vec(p.x, p.y + 2)];
+          for (let i = 0; i < tips.length; i++) this.rigThread(tips[i], tips[(i + 1) % tips.length], '#f5c456', 1.7, .16, owner.tier);
+        }
+        while (rig.history.length && rig.history[0].until <= this.time) rig.history.shift();
+        if (spool && this.time >= rig.sampled + .16 && Math.max(dist(a, prev.a), dist(b, prev.b),
+          dist(spanPoint(a, b, span.bend, .5), spanPoint(prev.a, prev.b, prev.span.bend, .5))) >= 9) {
+          rig.history.push({ line: prev, until: this.time + 1.3 });
+          rig.sample = this.freezeCord(line); rig.sampled = this.time;
+        }
+        if (draw) for (const { line: trail, until } of rig.history) {
+          const mid = spanPoint(trail.a, trail.b, trail.span.bend, .5), width = Math.min(1.7, (until - this.time) * 2);
+          this.rigThread(trail.a, mid, '#9cadc2', width, .15, owner.tier);
+          this.rigThread(mid, trail.b, '#9cadc2', width, .15, owner.tier);
+        }
+        for (const barb of rig.barbs) {
+          if (this.time < barb.ready) continue;
+          const live = spanPoint(a, b, span.bend, barb.at);
+          if (barb.slack && barb.slack.until <= this.time) barb.slack = undefined;
+          let p = barb.slack ? spanPoint(barb.slack.line.a, barb.slack.line.b, barb.slack.line.span.bend, barb.at) : live;
+          let foe = barb.caught;
+          if (foe && (foe.dead || !this.isEnemyOf(owner, foe, owner.tier))) {
+            barb.caught = undefined;
+            barb.slack = undefined;
+            foe = undefined;
+            p = live;
+          }
+          if (foe && dist(foe.pos, p) > 26 + foe.radius) {
+            const life = foe.life;
+            const hit = applyHit(owner, foe, { amounts: { physical: 5 + effectiveSkillLevel(inst) * 1.4 }, tags: new Set(['physical']), crit: false, sourceName: 'Barbed Catenary' });
+            this.recordIndirectDamage(foe, owner, life);
+            this.damageText(foe, hit.total + (hit.shieldDealt ?? 0), undefined, undefined, 'Barbed Catenary', foe.pos);
+            this.rigThread(p, foe.pos, '#ffb799', 2, .13, owner.tier);
+            if (foe.life <= 0 && !foe.dead) this.kill(foe, false, owner);
+            barb.caught = undefined;
+            barb.slack = undefined;
+            barb.ready = this.time + 2;
+            continue;
+          }
+          if (!foe) {
+            const nearby = foes ??= this.enemiesOf(owner, owner.tier);
+            const crossed = (tip: Vec2) => nearby.find(e => !e.invulnerable && !e.flying && !e.leap
+              && !rig.barbs.some(other => other.caught === e)
+              && (dist(e.pos, tip) <= e.radius + 4 || this.deviceContacts.crossesRunner(owner, e, tip, tip, 4))
+              && this.lineOfFire(tip, e.pos, owner.tier));
+            foe = crossed(live);
+            if (!foe) for (const slack of rig.history) {
+              const tip = spanPoint(slack.line.a, slack.line.b, slack.line.span.bend, barb.at);
+              foe = crossed(tip);
+              if (foe) { barb.slack = slack; p = tip; break; }
+            }
+            barb.caught = foe;
+          }
+          if (foe) {
+            if (draw || !foe.statuses.some(s => s.id === 'barb_caught')) foe.applyStatus('barb_caught', 0, 1, owner.name);
+            if (draw) this.rigThread(p, foe.pos, '#ca8176', 1.5, .16, owner.tier);
+          }
+          if (draw) {
+            if (!foe) for (const { line: slack } of rig.history) {
+              const tip = spanPoint(slack.a, slack.b, slack.span.bend, barb.at);
+              this.rigThread(vec(tip.x - 2, tip.y + 1), vec(tip.x + 1, tip.y - 2), '#917d80', 1, .15, owner.tier);
+            }
+            this.rigThread(vec(p.x - 3, p.y + 2), vec(p.x + 2, p.y - 3), '#dca696', 1.6, .16, owner.tier);
+            this.rigThread(vec(p.x + 2, p.y - 3), vec(p.x + 3, p.y), '#dca696', 1.6, .16, owner.tier);
+          }
+        }
+      }
+      this.rigFeet.set(owner, { ...owner.pos });
+      if (active) this.rigOwners.set(owner, this.time + 3);
+      else if (this.time > until) this.rigOwners.delete(owner);
+    }
   }
 
   private onChargedString(span: StringSpan, a: Vec2, b: Vec2, p: Vec2, radius: number): boolean {
@@ -85486,21 +85800,6 @@ export class World {
       || caster.sheet.get('minionExplodeDeath', tags, extra) > 0;
 
     const existing = this.activeTerrellasOf(caster, tier, inst.def.id);
-    let reused: Actor | null = null;
-    if (existing.length >= maxActive) {
-      if (hasDeathPayload || existing[0]?.garden?.growth) {
-        while (existing.length >= maxActive) {
-          const evicted = existing.shift();
-          if (evicted) this.kill(evicted, true, undefined, evicted.garden?.growth ? 'expire' : undefined);
-        }
-      } else {
-        reused = existing.shift() ?? null;
-        while (existing.length >= maxActive) {
-          const extraOld = existing.shift();
-          if (extraOld) this.kill(extraOld, true);
-        }
-      }
-    }
 
     // Choose pole: when 1+ Terrella already stands (Twin-Sphere Gimbal) or spec.pole === 'alternate',
     // automatically pick the underrepresented pole so 2 spheres form a live Bipolar Pinch Gate!
@@ -85525,6 +85824,22 @@ export class World {
       ? this.clipShot(originPos, wantDest, tier)
       : wantDest;
     const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: caster });
+    if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
+    let reused: Actor | null = null;
+    if (existing.length >= maxActive) {
+      if (hasDeathPayload || existing[0]?.garden?.growth) {
+        while (existing.length >= maxActive) {
+          const evicted = existing.shift();
+          if (evicted) this.kill(evicted, true, undefined, evicted.garden?.growth ? 'expire' : undefined);
+        }
+      } else {
+        reused = existing.shift() ?? null;
+        while (existing.length >= maxActive) {
+          const extraOld = existing.shift();
+          if (extraOld) this.kill(extraOld, true);
+        }
+      }
+    }
 
     const rateStat = Math.max(0.4, caster.sheet.get('constructCastRate', tags, extra));
     if (rateStat > 1) noteSupportStat(caster, inst, 'constructCastRate', this.time, tags);
@@ -87259,6 +87574,21 @@ export class World {
       || caster.sheet.get('minionExplodeDeath', tags, extra) > 0;
 
     const existing = this.activeArmillariesOf(caster, tier, inst.def.id);
+
+    const startPole: SyzygyPole = existing.length > 0
+      ? (existing[0].construct?.armillaryPole === 'solar' ? 'lunar' : 'solar')
+      : (caster.syzygyNeedle >= 0 ? 'lunar' : 'solar');
+
+    const placeCap = d.placeRange ?? 340;
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
+    const reach = Math.min(rawDist, placeCap);
+    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
+    const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
+      ? this.clipShot(originPos, wantDest, tier)
+      : wantDest;
+    const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: caster });
+    if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
     let reused: Actor | null = null;
     if (existing.length >= maxActive) {
       if (hasDeathPayload || existing[0]?.garden?.growth) {
@@ -87274,20 +87604,6 @@ export class World {
         }
       }
     }
-
-    const startPole: SyzygyPole = existing.length > 0
-      ? (existing[0].construct?.armillaryPole === 'solar' ? 'lunar' : 'solar')
-      : (caster.syzygyNeedle >= 0 ? 'lunar' : 'solar');
-
-    const placeCap = d.placeRange ?? 340;
-    const rawDist = dist(originPos, aim);
-    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
-    const reach = Math.min(rawDist, placeCap);
-    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
-    const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
-      ? this.clipShot(originPos, wantDest, tier)
-      : wantDest;
-    const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: caster });
 
     const rateStat = Math.max(0.4, caster.sheet.get('constructCastRate', tags, extra));
     if (rateStat > 1) noteSupportStat(caster, inst, 'constructCastRate', this.time, tags);
@@ -87611,6 +87927,7 @@ export class World {
   }
 
   private plantObjectGarden(body: Actor, owner: Actor, inst: SkillInstance, origin = body.pos): void {
+    if (this.hasCordInscription(inst)) this.rigOwners.set(owner, this.time + 3);
     const tags = skillContextTags(inst), mods = instanceMods(inst);
     const stat = (name: string) => owner.sheet.get(name, tags, mods);
     if (this.stationaryGlassHost(body)) {
@@ -87657,8 +87974,8 @@ export class World {
     }
     if (!g.stolon && !g.taproot) return;
     if (dist(body.pos, g.origin) > 1) {
-      // A moved or redeployed anchor leaves no damaging roots at its previous site.
-      g.origin = { ...body.pos }; g.runners.length = 0; g.tip = undefined;
+      if (body.summonInst && this.hasCordInscription(body.summonInst)) this.moveRigBody(body, body.pos);
+      else { g.origin = { ...body.pos }; g.runners.length = 0; g.tip = undefined; }
     }
     if (g.stolon && this.time >= g.nextRunner && g.runners.length < GARDEN.maxSegments) {
       const stage = body.construct?.cultivarStage;
@@ -87677,7 +87994,7 @@ export class World {
       if (!g.runners.length || this.time < (g.contacts.get(foe) ?? 0)) continue;
       const crossed = g.runners.find(runner => {
         const { from } = runner, to = runnerTip(runner, this.time);
-        return spanTouches(from, to, runner.bend, foe.pos, GARDEN.runnerWidth + foe.radius)
+        return this.cordContact(runner, from, to, foe, foe.pos, GARDEN.runnerWidth + foe.radius)
           || this.deviceContacts.crossesRunner(body, foe, from, runner.bend ?? to, GARDEN.runnerWidth)
           || (!!runner.bend && this.deviceContacts.crossesRunner(body, foe, runner.bend, to, GARDEN.runnerWidth));
       });
@@ -88206,6 +88523,17 @@ export class World {
       || owner.sheet.get('minionExplodeDeath', tags, extra) > 0;
 
     const existing = this.activeCultivarsOf(owner, tier, inst.def.id);
+
+    const placeCap = d.placeRange ?? 350;
+    const rawDist = dist(originPos, aim);
+    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
+    const reach = Math.min(rawDist, placeCap);
+    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
+    const clippedDest = this.skillOcclusion(owner, inst) === 'blocked'
+      ? this.clipShot(originPos, wantDest, tier)
+      : wantDest;
+    const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: owner });
+    if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
     let reused: Actor | null = null;
     if (existing.length >= maxActive) {
       if (hasDeathPayload || existing[0]?.garden?.growth) {
@@ -88221,16 +88549,6 @@ export class World {
         }
       }
     }
-
-    const placeCap = d.placeRange ?? 350;
-    const rawDist = dist(originPos, aim);
-    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
-    const reach = Math.min(rawDist, placeCap);
-    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
-    const clippedDest = this.skillOcclusion(owner, inst) === 'blocked'
-      ? this.clipShot(originPos, wantDest, tier)
-      : wantDest;
-    const dest = this.clampPos(clippedDest, 14, undefined, { tier, mover: owner });
 
     const rateStat = Math.max(0.4, owner.sheet.get('constructCastRate', tags, extra));
     if (rateStat > 1) noteSupportStat(owner, inst, 'constructCastRate', this.time, tags);
@@ -88507,7 +88825,7 @@ export class World {
           || !deviceContactEligible(flora, foe, foe.flying || !!foe.leap || this.levitating(foe))) continue;
         const body = nearestBody(foe, flora.pos);
         const touches = dist(flora.pos, body.pos) <= flora.radius + body.r || this.deviceContacts.crosses(flora, foe, flora.radius) || links.some(t =>
-          spanTouches(flora.pos, t.b.pos, t.bend, body.pos, body.r + t.width)
+          this.cordContact(t, flora.pos, t.b.pos, foe, body.pos, body.r + t.width)
           || this.deviceContacts.crossesRunner(flora, foe, flora.pos, t.bend ?? t.b.pos, t.width)
           || (!!t.bend && this.deviceContacts.crossesRunner(flora, foe, t.bend, t.b.pos, t.width)));
         if (!touches || !this.lineOfFire(flora.pos, body.pos, flora.tier)) continue;
@@ -89313,7 +89631,7 @@ export class World {
     const totalCapBonus = this.totalLeydenCapBonusOf(owner, inst);
     const cMaxStat = Math.max(0, Math.round(owner.sheet.get('constructMaxCount', tags, extra)));
     const maxCount = leydenBellCapacity(spec.maxBells ?? d.maxActive ?? LEYDEN_CFG.defaultMaxBells, totalCapBonus, cMaxStat);
-    const existing = this.activeLeydenBellsOf(owner, undefined, inst.def.id);
+    const existing = this.activeLeydenBellsOf(owner, socketSpec(inst, 'snakeRig') ? tier : undefined, inst.def.id);
 
     const durScale = owner.sheet.get('effectDuration', tags, extra);
     const cRate = Math.max(0.25, owner.sheet.get('constructCastRate', tags, extra));
@@ -89325,6 +89643,7 @@ export class World {
     const hasDeathPayload = isBreakable || !!d.deathBurst || !!d.healBurst
       || owner.sheet.get('minionExplodeDeath', tags, extra) > 0;
 
+    if (existing.length >= maxCount && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
     let reused: Actor | undefined;
     if (existing.length >= maxCount) {
       if (hasDeathPayload || existing[0]?.garden?.growth) {
