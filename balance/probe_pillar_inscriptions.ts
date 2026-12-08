@@ -275,7 +275,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   w.executeSkill(w.player,transInst,start); step(w,1.3);
   check('Curtain Call with Long Skein sweeps the enemy while the caster stays put',sweepFoe.life<sweepFoe.maxLife() && dist(start,w.player.pos)<5);
   const w2=makeArena(20261222);
-  const farDeclFoe = spawnFoe(w2, w2.player.pos.x + 285, w2.player.pos.y + 80, 6000);
+  const farDeclFoe = spawnFoe(w2, w2.player.pos.x + 165, w2.player.pos.y + 80, 6000);
   w2.player.pos = vec(w2.player.pos.x, w2.player.pos.y + 80);
   w2.player.facing = 0;
   const declInst = makeSkillInstance(SKILLS.declination_reversal, 10, 2);
@@ -284,40 +284,16 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   check('Declination Reversal + Seismic March execute cross-direction forward cascades',
     farDeclFoe.life < farDeclFoe.maxLife());
 
-  // Lodestar Terrella rapid re-casting preserves periodic magnetic pulse clock + Square Sigil Ferric Annulus
-  const w3 = makeArena(20261223);
-  w3.player.facing = 0;
-  const terrFoe = spawnFoe(w3, w3.player.pos.x + 130, w3.player.pos.y, 8000);
-  const terrInst = makeSkillInstance(SKILLS.iron_terrella, 10, 2);
-  terrInst.sockets[0] = makeSupportInstance(SUPPORTS.overwound_mechanism, 5);
-  terrInst.sockets[1] = makeSupportInstance(SUPPORTS.cryo_conduction, 5);
-  w3.player.skills[0] = terrInst;
-  for (let k = 0; k < 4; k++) {
-    w3.executeSkill(w3.player, terrInst, vec(w3.player.pos.x + 95, w3.player.pos.y));
-    step(w3, 0.3);
-  }
-  const terrStacks = terrFoe.statuses.find(s => s.id === 'boreal_pole' || s.id === 'austral_pole')?.stacks ?? 0;
-
-  // Ferric Annulus + Square Sigil hits diagonal corner target outside circular haloRadius
-  const haloR = SKILLS.ferric_annulus.telluric?.haloRadius ?? 115;
-  const hDiag = Math.round(haloR * 0.88);
-  const haloCircW = makeArena(20261223);
-  const haloCircInst = makeSkillInstance(SKILLS.ferric_annulus, 1, 2);
-  haloCircW.player.skills[0] = haloCircInst;
-  haloCircW.executeSkill(haloCircW.player, haloCircInst, vec(haloCircW.player.pos.x, haloCircW.player.pos.y));
-  const haloCircFoe = spawnFoe(haloCircW, haloCircW.player.pos.x + hDiag, haloCircW.player.pos.y + hDiag, 6000);
-  step(haloCircW, 0.85);
-
-  const haloSqW = makeArena(20261223);
-  const haloInst = makeSkillInstance(SKILLS.ferric_annulus, 1, 2);
-  haloInst.sockets[0] = makeSupportInstance(SUPPORTS.square_sigil, 1);
-  haloSqW.player.skills[0] = haloInst;
-  haloSqW.executeSkill(haloSqW.player, haloInst, vec(haloSqW.player.pos.x, haloSqW.player.pos.y));
-  const haloCornerFoe = spawnFoe(haloSqW, haloSqW.player.pos.x + hDiag, haloSqW.player.pos.y + hDiag, 6000);
-  step(haloSqW, 0.85);
-  check('Lodestar Terrella preserves pulse clock across rapid re-casts & Ferric Annulus honors Square Sigil',
-    terrStacks >= 2 && haloCircFoe.life === haloCircFoe.maxLife() && haloCornerFoe.life < haloCornerFoe.maxLife(),
-    `terrStacks=${terrStacks}, circLost=${(haloCircFoe.maxLife() - haloCircFoe.life).toFixed(1)}, sqLost=${(haloCornerFoe.maxLife() - haloCornerFoe.life).toFixed(1)}`);
+  const w3=makeArena(20261223), p=w3.player;
+  const primary=spawnFoe(w3,p.pos.x+75,p.pos.y,8000), secondary=spawnFoe(w3,p.pos.x+120,p.pos.y+45,8000);
+  const brand=makeSkillInstance(SKILLS.iron_terrella,10,2);
+  brand.sockets[0]=makeSupportInstance(SUPPORTS.twin_terrellas,5);
+  p.skills[0]=brand;
+  check('Twin-Sphere Gimbal brands two living enemies',w3.useSkill(p,brand,primary.pos));
+  step(w3,2.8);
+  check('Second brand starts',w3.useSkill(p,brand,secondary.pos));
+  step(w3,.65);
+  check('Each branded enemy has its own magnetic field',w3.magnetism.brands.has(primary) && w3.magnetism.brands.has(secondary));
 }
 
 // ===========================================================================
@@ -507,66 +483,18 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wMass.executeSkill(wMass.player, tauntManikin, vec(wMass.player.pos.x - 90, wMass.player.pos.y));
   const manikinActor = wMass.actors.find(a => a.owner === wMass.player && a.sourceSkillId === 'porcelain_manikin')!;
 
-  const unmooredTerrella = makeSkillInstance(SKILLS.iron_terrella, 10, 2);
-  unmooredTerrella.sockets[0] = makeSupportInstance(SUPPORTS.unmoored, 5);
-  wMass.player.skills[1] = unmooredTerrella;
-  wMass.executeSkill(wMass.player, unmooredTerrella, vec(wMass.player.pos.x - 120, wMass.player.pos.y));
-  const terrellaActor = wMass.actors.find(a => a.owner === wMass.player && a.sourceSkillId === 'iron_terrella')!;
-  const startTx = terrellaActor.pos.x;
-  const magnetFoe = spawnFoe(wMass, wMass.player.pos.x - 190, wMass.player.pos.y, 12000);
-  magnetFoe.applyStatus(terrellaActor.construct?.terrellaPole ?? 'boreal_pole', 0, 6, 'probe', { casterId: wMass.player.id });
-  step(wMass, 0.8);
-  const movedDist = Math.abs(terrellaActor.pos.x - startTx);
-  check('Beckoning turns Porcelain Manikin into a targetable decoy & Unmoored lets Iron Terrella surge under magnetic forces',
-    manikinActor.taunt === true && !manikinActor.invulnerable && !manikinActor.untargetable
-      && terrellaActor.construct?.massed === true && movedDist > 8,
-    `taunt=${manikinActor.taunt}, invuln=${manikinActor.invulnerable}, movedDist=${movedDist.toFixed(1)}`);
+  check('Beckoning turns Porcelain Manikin into a targetable decoy',
+    manikinActor.taunt === true && !manikinActor.invulnerable && !manikinActor.untargetable);
 
-  // (22) Slow Brew (chargeCost useMult) scaling Ferric Annulus orbiting ring
-  const measureHaloBrew = (brewStacks: number) => {
-    const w = makeArena(20261234);
-    const haloInst = makeSkillInstance(SKILLS.ferric_annulus, 10, 2);
-    haloInst.sockets[0] = makeSupportInstance(SUPPORTS.slow_brew, 5);
-    if (brewStacks > 0) w.player.charges.set('brew', brewStacks);
-    w.player.skills[0] = haloInst;
-    w.useSkill(w.player, haloInst, vec(w.player.pos.x + 60, w.player.pos.y), true);
-    step(w, 0.45); // finish windup & initial cast nova before spawning ringFoe
-    const haloScale = w.player.ferricHalo?.scale ?? 0;
-    // Spawn foe AFTER the initial cast nova and step 1 ring tick (0.75s, before 2nd-tick Dipolar Clash)
-    const ringFoe = spawnFoe(w, w.player.pos.x + 65, w.player.pos.y, 12000);
-    step(w, 0.75);
-    return { scale: haloScale, dmg: ringFoe.maxLife() - ringFoe.life };
-  };
-  const bareHaloRing = measureHaloBrew(0);
-  const brewedHaloRing = measureHaloBrew(5);
-  check('Slow Brew (chargeCost) multiplies Ferric Annulus persistent orbiting ring damage',
-    Math.abs(brewedHaloRing.scale / bareHaloRing.scale - 1.6) < 0.01 && brewedHaloRing.dmg > bareHaloRing.dmg * 1.30,
-    `scale=${bareHaloRing.scale.toFixed(3)}->${brewedHaloRing.scale.toFixed(3)}, dmg=${bareHaloRing.dmg.toFixed(1)}->${brewedHaloRing.dmg.toFixed(1)}`);
-
-  // (23) Carrier Strain (spreadOnHit) & Dominating Blow (dominate) top-level depth-0 riders on Ferric Annulus
-  const wStrain = makeArena(20261235);
-  const strainHalo = makeSkillInstance(SKILLS.ferric_annulus, 10, 2);
-  strainHalo.sockets[0] = makeSupportInstance(SUPPORTS.carrier_strain, 5);
-  strainHalo.sockets[1] = makeSupportInstance(SUPPORTS.dominating_blow, 5);
-  wStrain.player.skills[0] = strainHalo;
-  wStrain.executeSkill(wStrain.player, strainHalo, vec(wStrain.player.pos.x + 60, wStrain.player.pos.y));
-  const donors = [-24, -8, 8, 24].map(dy => {
-    const d = spawnFoe(wStrain, wStrain.player.pos.x + 65, wStrain.player.pos.y + dy, 9000);
-    d.applyStatus('poison', 15, 10, 'probe', { casterId: wStrain.player.id });
-    return d;
-  });
-  void donors;
-  const neighbor = spawnFoe(wStrain, wStrain.player.pos.x + 145, wStrain.player.pos.y, 9000); // outside halo radius, nearest untouched neighbor!
-  // Place frail 1-HP foes on the opposite (-x) side so Bipolar Clashes near donors don't pre-detonate them at depth > 0!
-  for (let k = 0; k < 10; k++) {
-    spawnFoe(wStrain, wStrain.player.pos.x - 65, wStrain.player.pos.y + (k - 5) * 8, 1);
-  }
-  step(wStrain, 4.8);
-  const spreadAffliction = neighbor.statuses.some(s => s.id === 'poison' || s.id === 'bleed' || s.id === 'boreal_pole' || s.id === 'austral_pole');
-  const raisedThralls = wStrain.actors.filter(a => !a.dead && a.owner === wStrain.player && a.sourceSkillId?.includes('ferric_annulus')).length;
-  check('Ferric Annulus orbiting ring triggers depth-0 Carrier Strain contagion and Dominating Blow thralls',
-    spreadAffliction && raisedThralls >= 1,
-    `spreadAffliction=${spreadAffliction} (${neighbor.statuses.map(s => s.id).join(',')}), raisedThralls=${raisedThralls}`);
+  // Ferric filings retain the socketed Art's normal projectile on-hit path.
+  const wShot=makeArena(20261235), shooter=wShot.player;
+  const filings=makeSkillInstance(SKILLS.ferric_annulus,10,2);
+  filings.sockets[0]=makeSupportInstance(SUPPORTS.cryo_conduction,5);
+  shooter.skills[0]=filings;
+  const enemy=spawnFoe(wShot,shooter.pos.x+55,shooter.pos.y,9000);
+  wShot.magnetism.collect(enemy.pos,shooter.tier);
+  wShot.executeSkill(shooter,filings,enemy.pos);step(wShot,.5);
+  check('Socketed filings land and stamp a neutral foe',enemy.life<enemy.maxLife() && enemy.statuses.some(s=>s.id.endsWith('_pole')));
 
   // (24) Ancestral Call (Forebear's Answer) on Compass Hammer
   const wAnc = makeArena(20261236);

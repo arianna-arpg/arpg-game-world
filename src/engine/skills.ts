@@ -3813,6 +3813,8 @@ export interface DamageEffect { type: 'damage'; }
 /** Chance to apply a status ailment to targets hit. */
 export interface StatusEffect {
   type: 'status';
+  /** Applied by a landed hit even when the casting origin is self. */
+  hitOnly?: boolean;
   status: string;         // id in STATUS_DEFS
   chance: number;         // 0..1, before the caster's statusChance stat
   /** For DoTs: fraction of the hit's damage dealt per second. For others, potency. */

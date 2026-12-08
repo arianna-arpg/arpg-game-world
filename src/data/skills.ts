@@ -15874,7 +15874,7 @@ export const SKILLS: Record<string, SkillDef> = {
     effects: [
       { type: 'damage' },
       { type: 'armatureCommand', mode: 'volt', range: 185, damageScale: .8, burstRadius: 9 },
-      { type: 'status', status: 'shock', chance: 0.4 },
+      { type: 'status', hitOnly: true, status: 'shock', chance: 0.4 },
     ],
     thresholds: [
       { level: 12, label: 'Induction Braid', mods: [mod('catenaryDamage', 'increased', 0.3)] },
@@ -15899,7 +15899,7 @@ export const SKILLS: Record<string, SkillDef> = {
     effects: [
       { type: 'damage' },
       { type: 'armatureCommand', mode: 'reel', range: 120, damageScale: .65, burstRadius: 4 },
-      { type: 'status', status: 'bleed', chance: 0.4, magnitude: 0.4 },
+      { type: 'status', hitOnly: true, status: 'bleed', chance: 0.4, magnitude: 0.4 },
     ],
     thresholds: [
       { level: 12, label: 'Taut Winch', mods: [mod('cooldownRecovery', 'increased', 0.25)] },
@@ -15959,15 +15959,29 @@ export const SKILLS: Record<string, SkillDef> = {
 
   // --- Track A Pillar #4: Irons of the Telluric Compass (Magnetism & Polarity Physics) ---
 
+  excite_lodestar: {
+    id: 'excite_lodestar', name: 'Excite Lodestar', noDrop: true,
+    description: "Excite your nearest branded enemy. The field takes its existing pole or starts Boreal. Repeated excitation reverses it.",
+    tags: ['spell', 'telluric', 'instant'], color: '#a4ddff', manaCost: 4, cooldown: 1, useTime: 0, reflex: true,
+    delivery: { type: 'self' }, effects: [],
+  },
+  ferrofluid_meniscus: {
+    id: 'ferrofluid_meniscus', name: 'Ferrofluid Meniscus',
+    description: "Raise a rippling iron ring for four seconds. Its rim lifts strips of lingering ground and surface material and carries them with you. When the ring settles, its contents stay in that shape. The center stays open.",
+    tags: ['spell', 'telluric', 'aoe', 'duration'], color: '#80b9ae',
+    manaCost: 16, cooldown: 9, useTime: .36, minDropLevel: 5,
+    delivery: { type: 'self' }, effects: [],
+    requirements: { intelligence: 10, strength: 8 }, ai: { range: 90, weight: 1.2 },
+  },
   siderite_lance: {
     tree: TELLURIC_TREES.siderite_lance,
     id: 'siderite_lance', name: 'Siderite Lance',
-    description: "Hurls a meteoric nickel-iron needle magnetized to Boreal Pole (+). Curves in flight toward Austral-stamped foes, rail-accelerates through Lodestar Terrella fields, and detonates a Flux Collapse when striking Austral prey.",
+    description: "Embed a Boreal needle where the lance lands. Embed up to six needles per enemy. Each lowers cold resistance by 3 percentage points for six seconds. Strike an exposed needle with Boreal force to break it and drive its host away.",
     tags: ['attack', 'spell', 'telluric', 'projectile', 'physical', 'cold'], color: '#7ab8ff',
     manaCost: 11, cooldown: 0, useTime: 0.42,
-    baseDamage: { physical: [11, 18], cold: [9, 15] },
-    delivery: { type: 'projectile', speed: 560, range: 600, radius: 7, count: 1, pierce: 2, shape: 'line' },
-    telluric: { kind: 'lance', pole: 'boreal_pole', lorentzTurnRate: 4.2 },
+    baseDamage: { physical: [6, 9], cold: [4, 7] },
+    delivery: { type: 'projectile', speed: 560, range: 600, radius: 3, count: 1, pierce: 0, shape: 'line' },
+    telluric: { kind: 'lance', pole: 'boreal_pole', lorentzTurnRate: 1.25 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'boreal_pole', chance: 1 },
@@ -15986,11 +16000,13 @@ export const SKILLS: Record<string, SkillDef> = {
   amber_discharge: {
     tree: TELLURIC_TREES.amber_discharge,
     id: 'amber_discharge', name: 'Amber Arc-Lash',
-    description: "Snaps a triboelectric amber-resin corona beam forward, stamping struck enemies with Austral Pole (−) and detonating a crackling Flux Collapse on any Boreal-stamped targets.",
-    tags: ['spell', 'telluric', 'lightning', 'physical', 'aoe'], color: '#ffaa58',
-    manaCost: 11, cooldown: 0, useTime: 0.4,
-    baseDamage: { lightning: [12, 20], physical: [7, 12] },
-    delivery: { type: 'cone', range: 285, arcDeg: 22, beamFx: true },
+    description: "Hold to draw an amber current for up to three seconds. Its tip chases your aim and leaves a brief sparking trace. Both the beam and the trace magnetize enemies Austral.",
+    tags: ['spell', 'telluric', 'lightning', 'physical', 'aoe', 'channel', 'duration'], color: '#ffaa58',
+    manaCost: 2, cooldown: 0, useTime: 0.4,
+    baseDamage: { lightning: [3, 5], physical: [1, 2] },
+    castMode: 'channel',
+    channel: { interval: .24, windup: .07, trackAim: true, move: 'slowed', moveFactor: .55, maxHold: 3 },
+    delivery: { type: 'cone', range: 174, arcDeg: 6, beamFx: true },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'austral_pole', chance: 1 },
@@ -16009,19 +16025,16 @@ export const SKILLS: Record<string, SkillDef> = {
   iron_terrella: {
     tree: TELLURIC_TREES.iron_terrella,
     id: 'iron_terrella', name: 'Lodestar Terrella',
-    description: "Anchors a magnetized lodestone sphere in brass meridian gimbals that pulses Boreal polarity, drags opposite-pole foes inward, repels like-pole foes into walls, and rail-accelerates friendly projectiles passing through its field. Two active Terrellas automatically alternate Boreal and Austral poles to form a Bipolar Pinch Gate!",
-    tags: ['spell', 'telluric', 'totem', 'physical', 'lightning', 'aoe', 'duration'], color: '#8ac4ff',
-    manaCost: 14, cooldown: 0, useTime: 0.42,
-    baseDamage: { physical: [10, 17], lightning: [8, 14] },
-    delivery: {
-      type: 'construct', kind: 'relic', look: 'device_iron_terrella', aims: false, invulnerable: true,
-      range: 340, duration: 16, maxActive: 1, placeRange: 420, life: 70,
-    },
-    telluric: { kind: 'terrella', pole: 'boreal_pole', fieldRadius: 105, pulseInterval: 1.15, pulseScale: 0.52 },
-    meta: { skillId: 'declination_reversal', label: 'Declination' },
+    description: "Brand an enemy for six seconds. Its magnetic field curves nearby projectiles toward it and repeatedly wounds the host. Use Excite Lodestar to give the field a full-strength pole. Opposing magnetic hits collapse an excited field in a small burst.",
+    tags: ['spell', 'telluric', 'physical', 'lightning', 'aoe', 'duration'], color: '#8ac4ff',
+    manaCost: 12, cooldown: 2, useTime: 0.42,
+    baseDamage: { physical: [3, 5], lightning: [3, 5] },
+    targeting: { target: 'enemy', castRange: 300 },
+    delivery: { type: 'target' },
+    telluric: { kind: 'terrella', pole: 'boreal_pole', fieldRadius: 66, pulseInterval: 1, pulseScale: .55 },
+    meta: { skillId: 'excite_lodestar', label: 'Excite Lodestar' },
     effects: [
       { type: 'damage' },
-      { type: 'status', status: 'boreal_pole', chance: 1 },
     ],
     thresholds: [
       { level: 12, label: 'Wound Brass Gimbal', mods: [mod('telluricRange', 'increased', 0.25)] },
@@ -16036,38 +16049,36 @@ export const SKILLS: Record<string, SkillDef> = {
   ferric_annulus: {
     tree: TELLURIC_TREES.ferric_annulus,
     id: 'ferric_annulus', name: 'Ferric Annulus',
-    description: "Unleashes an initial burst of razor iron filings and suspends a swirling magnetized shrapnel halo around you for 5.5s that stamps alternating Boreal and Austral poles while firing rail-splinters into nearby Flux Collapses and Bipolar Clashes.",
-    tags: ['attack', 'spell', 'telluric', 'physical', 'lightning', 'aoe', 'duration'], color: '#bcd6f2',
-    manaCost: 14, cooldown: 3.5, useTime: 0.36,
-    baseDamage: { physical: [11, 18], lightning: [7, 12] },
-    delivery: { type: 'nova', radius: 78 },
-    telluric: { kind: 'halo', pole: 'alternate', haloDuration: 5.5, haloInterval: 0.65, haloRadius: 76, haloScale: 0.45 },
+    description: "While equipped, gather up to six visible iron filings from nearby wall impacts, body slams and magnetic collisions. Cast to throw the stored filings in a fan. Each filing gives an unpolarized enemy a random pole.",
+    tags: ['attack', 'spell', 'telluric', 'physical', 'lightning', 'projectile'], color: '#bcd6f2',
+    manaCost: 8, cooldown: .8, useTime: 0.36,
+    baseDamage: { physical: [4, 6], lightning: [1, 3] },
+    delivery: { type: 'projectile', speed: 410, range: 240, radius: 3, count: 1, spreadDeg: 10 },
+    telluric: { kind: 'filings', pole: 'alternate', fieldRadius: 140 },
     effects: [
       { type: 'damage' },
-      { type: 'status', status: 'bleed', chance: 0.35, magnitude: 0.35 },
     ],
     thresholds: [
-      { level: 12, label: 'Sustained Gyre', mods: [mod('effectDuration', 'increased', 0.25)] },
+      { level: 12, label: 'Lodestone Reach', mods: [mod('telluricRange', 'increased', 0.25)] },
       { level: 21, label: 'Dense Iron Cloud', mods: [mod('telluricGain', 'increased', 0.22)] },
     ],
     requirements: { strength: 10, intelligence: 10 },
     minDropLevel: 5,
-    ai: { range: 72, weight: 2.1 },
+    ai: { range: 210, weight: 2.1 },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedPhysical', 'flat', 0.75), mod('addedLightning', 'flat', 0.55)] },
   },
 
   compass_hammer: {
     tree: TELLURIC_TREES.compass_hammer,
     id: 'compass_hammer', name: 'Compass Maul',
-    description: "Swings a magnetized siderite forge-maul in a wide arc. Pulls Boreal-stamped foes inward into a crushing Flux Collapse while violently hurling Austral-stamped foes outward into dungeon walls.",
+    description: "Pull Boreal enemies toward the swing and launch Austral enemies away. An uncharged enemy takes a random pole. The head breaks any embedded needles it crosses. Drive enemies into masonry or another body for the heavy impact.",
     tags: ['attack', 'telluric', 'melee', 'physical', 'lightning', 'aoe'], color: '#ffb870',
     manaCost: 10, cooldown: 0, useTime: 0.48,
-    baseDamage: { physical: [16, 26], lightning: [8, 14] },
-    delivery: { type: 'melee', range: 62, arcDeg: 90 },
+    baseDamage: { physical: [7, 11], lightning: [2, 4] },
+    delivery: { type: 'melee', range: 43, arcDeg: 78 },
     telluric: { kind: 'maul', pole: 'austral_pole', impulseScale: 1.15 },
     effects: [
       { type: 'damage' },
-      { type: 'status', status: 'austral_pole', chance: 1 },
       { type: 'status', status: 'stun', chance: 0.25 },
     ],
     thresholds: [
@@ -16083,15 +16094,14 @@ export const SKILLS: Record<string, SkillDef> = {
   declination_reversal: {
     tree: TELLURIC_TREES.declination_reversal,
     id: 'declination_reversal', name: 'Great Declination',
-    description: "Strikes the target meridian with a geomagnetic shockwave while inverting the magnetic polarity of every pole-stamped enemy and Lodestar Terrella in range, detonating simultaneous Flux Collapses and flipping repulsion into sudden attraction.",
+    description: "Send a compact magnetic shockwave through the aimed area. Reverse each charged enemy’s pole and inflict a small dissonance hit. Uncharged enemies acquire a random pole.",
     tags: ['spell', 'telluric', 'lightning', 'physical', 'aoe', 'instant'], color: '#ffe49e',
     manaCost: 11, cooldown: 3.5, useTime: 0, reflex: true,
-    baseDamage: { lightning: [11, 18], physical: [9, 15] },
-    delivery: { type: 'ground', castRange: 460, radius: 92 },
+    baseDamage: { lightning: [3, 5], physical: [1, 3] },
+    delivery: { type: 'ground', castRange: 300, radius: 42 },
     effects: [
       { type: 'damage' },
-      { type: 'telluricCommand', mode: 'invert', range: 460, damageScale: 1.35, burstRadius: 92, impulse: 270 },
-      { type: 'status', status: 'shock', chance: 0.4 },
+      { type: 'telluricCommand', mode: 'invert', range: 300, damageScale: .65, burstRadius: 42, impulse: 80 },
     ],
     thresholds: [
       { level: 12, label: 'Rapid Declination', mods: [mod('cooldownRecovery', 'increased', 0.25)] },

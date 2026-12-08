@@ -11,6 +11,8 @@ export const SKILL_SELFS: Readonly<Record<string, SelfProfile>> = {
   ascension_of_the_ashen_seraph: p('wing','flame',8,'rise'),
   carapace_of_the_chitin_queen: p('plate','teeth',7,'snap'),
   awakening_of_the_astral_behemoth: p('crystal','cracks',8,'open'),
+  ferrofluid_meniscus: p('coil','filings',6,'open'),
+  excite_lodestar: p('crystal','sparks',3,'twist'),
   doctrine_breach_call: p('horn','cracks',7,'open'),
   doctrine_pack_signal: p('horn','teeth',7,'snap'),
   doctrine_swarm_order: p('crown','spores',7,'twist'),

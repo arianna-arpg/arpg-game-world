@@ -77,7 +77,7 @@ import { replenishmentActive } from '../engine/replenishment';
 import { clamp, dist, mixHex, type Vec2 } from '../core/math';
 import { RENDER_SCALE_CFG } from './renderScale';
 import { DEFAULT_CURSOR_OPTIONS, drawAimReticle } from '../core/cursor';
-import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, instanceTelluric, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
+import { grantedTags, instanceChargeCost, instanceCultivar, instanceDelivery, instanceMeta, instanceMods, instanceSyzygy, metaFaceOf, instanceTriggerArmed, instanceUseCharges, poolReadOf, skillContextTags, SKILL_RARITIES, treeSpentBranch } from '../engine/skills';
 import { runnerTip } from '../engine/gardenInscriptions';
 import { cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor } from '../engine/cultivars';
 import { leydenElementColor } from '../engine/leyden';
@@ -1335,6 +1335,40 @@ export class Renderer {
         ctx.translate(-body.pos.x, -body.pos.y);
         ctx.globalAlpha *= 1 - .22 * depth;
         this.drawActor(body, world, true);
+        ctx.restore();
+      }
+      for (const mark of world.magnetism.marks()) {
+        const p = mark.points[0];
+        if (!p || !this.companionCuePointVisible(p,mark.tier,world)) continue;
+        ctx.save();
+        ctx.strokeStyle = ctx.fillStyle = mark.color;
+        ctx.beginPath();
+        if (mark.kind === 'field') {
+          ctx.lineWidth = 1.4;
+          for (let i=0;i<3;i++) {
+            const dir = world.time * 1.4 + i * Math.PI * 2/3;
+            ctx.beginPath(); ctx.arc(p.x,p.y,mark.size!,dir,dir+.72); ctx.stroke();
+            ctx.beginPath(); ctx.arc(p.x,p.y,8,dir-.7,dir+.55); ctx.stroke();
+          }
+        } else {
+          ctx.moveTo(p.x,p.y);
+          for (const q of mark.points.slice(1)) ctx.lineTo(q.x,q.y);
+          if (mark.kind === 'shard' || mark.kind === 'filing' || mark.kind === 'current') {
+            ctx.lineWidth = mark.kind === 'shard' ? 4 : 2.4;
+            ctx.stroke(); ctx.lineWidth=1; ctx.strokeStyle='#fff7e6'; ctx.stroke();
+            if (mark.kind==='current') {
+              const tip=mark.points[1];
+              ctx.beginPath();ctx.arc(tip.x,tip.y,2.8,0,Math.PI*2);ctx.fill();
+            }
+          } else {
+            ctx.closePath(); ctx.globalAlpha = mark.kind === 'cut' ? .75 : mark.kind === 'material' ? .69 : .18;
+            ctx.fill();
+            if (mark.kind === 'rim') {
+              ctx.globalAlpha=.8; ctx.beginPath();
+              ctx.moveTo(mark.points[1].x,mark.points[1].y); ctx.lineTo(mark.points[2].x,mark.points[2].y); ctx.stroke();
+            }
+          }
+        }
         ctx.restore();
       }
       for (const mark of world.martial.marks()) {
@@ -7625,32 +7659,6 @@ export class Renderer {
             linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
         }
       }
-      if (a.construct?.terrellaPole && a.summonInst && a.owner) {
-        const tSpec = instanceTelluric(a.summonInst);
-        if (tSpec?.kind === 'terrella') {
-          const tTags = skillContextTags(a.summonInst.def, grantedTags(a.summonInst));
-          const tExtra = instanceMods(a.summonInst);
-          const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', tTags, tExtra));
-          const rangeStat = Math.max(0.25, a.owner.sheet.get('telluricRange', tTags, tExtra));
-          const shape = a.owner.sheet.get('aoeShape', tTags, tExtra);
-          const r = (tSpec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
-          const color = a.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-          const pulse = 0.06 + 0.02 * Math.sin(t * 3.4);
-          ctx.globalAlpha = pulse;
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          this.traceAoe(a.pos.x, a.pos.y, r, shape, a.facing);
-          ctx.fill();
-          ctx.globalAlpha = 0.36;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          drawSkillField(ctx, { skillId: a.summonInst.def.id, pos: a.pos, radius: r,
-            color, shape, facing: a.facing, delay: 0, exploded: true,
-            linger: 1, tier: a.tier ?? 0, telegraph: 0 }, t);
-        }
-      }
       if (a.construct?.armillaryPole && a.summonInst && a.owner) {
         const oSpec = instanceSyzygy(a.summonInst);
         if (oSpec?.kind === 'orrery') {
@@ -9470,6 +9478,10 @@ export class Renderer {
           if (grant) {
             if(slot>=VIS_CFG.buffMagazine.minFaceWidth) drawSupportCounter(ctx,grant,{count:bank.count,cap},{x:x+2,y:by+1,w:Math.min(32,slot-14),h:15},cosmeticHotbarStyle);
           } else drawCountSeal(ctx,x+9,by+8,7,bank.count,'#ffe86a',cap);
+        }
+        if (def.telluric?.kind === 'filings') {
+          const count = world.magnetism.count(p);
+          drawCountSeal(ctx,x+9,by+8,7,count,'#e3cb93',6);
         }
         // UNLEASH SEAL tics (World.unleashSealsOf): banked ghost-repeats as
         // small diamonds along the BOTTOM edge — bright = a seal ready to

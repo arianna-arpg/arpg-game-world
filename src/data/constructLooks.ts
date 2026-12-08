@@ -221,10 +221,6 @@ export const CONSTRUCT_BODY_LOOKS: Record<string, LookDef> = {
     part('deviceCoffer', { scale: .76 }), part('votiveWing', { scale: .68, mirror: true }),
     part('orb', { x: .24, scale: .54 }), part('silkAnchors', { scale: .82 }),
   ], .7),
-  device_iron_terrella: body([
-    plinth(), part('deviceArch', { scale: .9, rot: Math.PI / 2 }),
-    part('orb', { x: .08, scale: .74 }), part('boltCrest', { x: .24, scale: .46 }),
-  ], .72),
   device_citadel_of_raised_stone: body([
     part('quarriedBlock', { scale: .94 }), part('deviceButtress', { scale: .82 }),
     part('shield', { x: .2, scale: .56 }),

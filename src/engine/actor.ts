@@ -445,10 +445,6 @@ export interface ConstructState {
   armatureCatenaryAt?: number;
   armaturePulseAt?: number;
   armatureOverchargeUntil?: number;
-  // IRONS OF THE TELLURIC COMPASS (engine/telluric.ts):
-  terrellaPole?: import('./telluric').TelluricPole;
-  terrellaPulseAt?: number;
-
   constructUseMult?: number;
 
   constructFlatBonus?: Partial<Record<DamageType, number>>;

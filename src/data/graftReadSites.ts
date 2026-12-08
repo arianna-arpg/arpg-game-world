@@ -164,7 +164,6 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     deliveries: ['ground', 'nova', 'melee', 'detonateProjectile', 'cone', 'leap'],
     defReads: def => def.optic?.kind === 'lens'
       || !!def.armature
-      || def.telluric?.kind === 'terrella'
       || def.syzygy?.kind === 'orrery'
       || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
       || def.leyden?.kind === 'bell'
@@ -181,7 +180,6 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     deliveries: ['ground', 'nova', 'melee', 'detonateProjectile', 'cone', 'leap', 'storm'],
     defReads: def => def.optic?.kind === 'lens'
       || !!def.armature
-      || def.telluric?.kind === 'terrella'
       || def.syzygy?.kind === 'orrery'
       || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
       || def.leyden?.kind === 'bell'
@@ -197,7 +195,6 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
     deliveries: ['ground', 'nova', 'melee', 'detonateProjectile'],
     defReads: def => def.optic?.kind === 'lens'
       || !!def.armature
-      || def.telluric?.kind === 'terrella'
       || def.syzygy?.kind === 'orrery'
       || (!!def.cultivar && ['bulb', 'espalier', 'censer'].includes(def.cultivar.kind))
       || def.leyden?.kind === 'bell'
@@ -327,7 +324,7 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   { kind: 'stat', key: 'telluricForce', deliveries: [], defReads: def => !!def.telluric || def.tags.includes('telluric') || def.tags.includes('throw') || def.effects.some(e => e.type === 'knockback' || e.type === 'pull' || e.type === 'grabThrow' || e.type === 'telluricCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.resolveHit / updateTelluricPhysics / executeTelluricCommand / knockback / pull / grabThrow (magnetic & shove impulse)' },
   { kind: 'stat', key: 'telluricRange', deliveries: [], defReads: def => !!def.telluric || def.tags.includes('telluric') || def.effects.some(e => e.type === 'telluricCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / updateTerrellaConstruct / steerProjectileInTelluricField / updateTelluricPhysics / updateFerricHalos / executeTelluricCommand (field & cast span)' },
   { kind: 'stat', key: 'fluxDischarge', deliveries: ['summon'], defReads: def => !!def.telluric || def.tags.includes('telluric') || def.effects.some(e => e.type === 'telluricCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.triggerFluxCollapse / detonateBipolarClash (opposite-pole discharge burst)' },
-  { kind: 'stat', key: 'telluricMaxPoles', deliveries: [], defReads: def => def.telluric?.kind === 'terrella', site: 'World.deployTerrella (active Lodestar Terrella capacity)' },
+  { kind: 'stat', key: 'telluricMaxPoles', deliveries: [], defReads: def => def.telluric?.kind === 'terrella', site: 'MagneticField.brand (simultaneously branded enemies)' },
   // REINS OF THE CAPARISON (engine/caparisons.ts): caparison* stats & outrider grafts read on Caparison arts,
   // bridled steeds, howdah-colossi, mounted riders, movement charges/slams, and Outrider's Bridle hosts.
   { kind: 'graft', key: 'caparisonOutrider', deliveries: ['summon'], defReads: def => def.caparison?.kind === 'steed', site: 'World.setupCaparisonSteed (dorsal Clockwork Outrider crew seat)' },

@@ -71,7 +71,8 @@ import { OPTIC_CFG, GLASS, glassFace, reflectedBearing, beamFraction, beamHalfWi
 import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptions';
 import { cordCrossing, spanInDisk, spanPoint, spanTouches, steerSpan, type StringSpan } from './puppetStrings';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
-import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, terrellaCapacity, type TelluricPole, type TelluricSpec } from './telluric';
+import { MagneticField } from './magneticField';
+import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
 import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
 import { SYZYGY_CFG, armillaryCapacity, counterweightMultiplier, resolveSyzygyPole, stepSyzygyNeedle, type SyzygyAspect, type SyzygyPole, type SyzygySpec } from './syzygy';
 import {
@@ -1284,8 +1285,6 @@ export interface Projectile {
   opticBounces?: number;
   /** CRUCIBLE RICOCHET CAGE (engine/bespokeUltimates.ts): perimeter rebounds already spent. */
   cageBounces?: number;
-  /** TELLURIC COMPASS (engine/telluric.ts): Terrella sphere IDs that already rail-boosted this flight. */
-  telluricVisits?: Set<number>;
   /** Eaten by a dome — dies without its explosion. */
   dissolved?: boolean;
   /** Ball Lightning's next-zap countdown. */
@@ -3256,6 +3255,10 @@ function procIndex(): ProcTriggerIndex {
 export interface NpcSpeechLine { a: Actor; text: string; color: string; seatId: string; delivery?: 'callout' }
 
 export class World {
+  readonly magnetism = new MagneticField(this);
+  private lanceContact?: { projectile: Projectile; victim: Actor };
+  private amberHits = new WeakMap<Actor, WeakMap<Actor, number>>();
+  private magneticContacts = new Set<string>();
   readonly martial = new MartialInscriptions(this);
   /** Optional browser crash trail. Observes committed actions without retaining engine objects. */
   traceEncounter?: (action: string, actor: Actor | null, skill: string | undefined, at: Vec2, target?: string | number) => void;
@@ -6799,6 +6802,8 @@ export class World {
     this.pendingRepeats = [];
     this.pendingSteps = [];
     this.martial.clear();
+    this.magnetism.clear();
+    this.magneticContacts.clear();
     this.pendingSalvos = [];
     this.pendingAmbushes = [];
     this.pendingMetas = [];
@@ -31863,6 +31868,7 @@ export class World {
         this.zones.splice(zi, 1);
       }
     }
+    this.magnetism.forget(p,inst);
     if (p.ferricHalo?.inst === inst) p.ferricHalo = undefined;
     if (instanceSyzygy(inst)?.kind === 'orrery' || instanceTelluric(inst)?.kind === 'terrella'
       || !!instanceCultivar(inst)
@@ -32285,7 +32291,7 @@ export class World {
       seen.add(inst);
       if (!seat.actor.skills.includes(inst)) {
         if (inst.def.tags.includes('flask')) this.clearTreeFields(seat.actor, inst);
-        if (inst.def.writ || inst.def.telluric?.kind === 'halo' || inst.def.telluric?.kind === 'terrella'
+        if (inst.def.writ || inst.def.telluric?.kind === 'filings' || inst.def.telluric?.kind === 'terrella'
           || inst.def.syzygy?.kind === 'orrery'
           || !!inst.def.cultivar
           || !!inst.def.leyden
@@ -37412,6 +37418,11 @@ export class World {
       if (seatPress) this.refuseSkill(caster, inst, 'locked');
       return false;
     }
+    if ((inst.def.telluric?.kind === 'filings' && !this.magnetism.count(caster))
+      || (inst.def.id === 'excite_lodestar' && !this.magnetism.closestBrand(caster, aim))) {
+      this.refuseSkill(caster, inst, 'bank');
+      return false;
+    }
     this.markSeatActed(caster); // a cast/attack interrupts THAT seat's dwell
     // HELD FAST (the grab fabric): a body in someone's grip cannot cast —
     // except the reflex lane (flasks are never locked out) — and every
@@ -40368,7 +40379,9 @@ export class World {
       case 'projectile': {
         // A volley shares its Solar primer. Keep the socketed Art's own resource clocks on its original instance.
         const opticalShot = socketSpec(inst, 'focalEmber') ? { ...inst, opticalUse: ++this.glassUseSerial } : inst;
-        let count = rollCount(d.count, Math.round(caster.sheet.get('projectileCount', tags, extra)))
+        const filings = inst.def.telluric?.kind === 'filings' ? this.magnetism.spend(caster) : undefined;
+        if (filings === 0) break;
+        let count = rollCount(filings ?? d.count, Math.round(caster.sheet.get('projectileCount', tags, extra)))
           + (instanceFissureTrail(inst) ? Math.round(caster.sheet.get('fissureCount', tags, extra)) : 0)
           + this.projectileArts.count(caster, inst)
           + (opts.bonusProjectiles ?? 0)
@@ -40983,6 +40996,24 @@ export class World {
       }
 
       case 'cone': {
+        if (def.id === 'amber_discharge') {
+          const range = d.range * aoeScale * caster.sheet.get('telluricRange', tags, extra);
+          const [from, tip] = this.magnetism.traceTip(caster, castPos, aim, range,
+            165 * caster.sheet.get('projectileSpeed', tags, extra), effectTier);
+          const dir = angleTo(castPos, tip), length = dist(castPos, tip);
+          this.mirrorRay(caster, inst, castPos, dir, length, useMult, flatBonus, effectTier, cosmeticColor,
+            new Set(), new Set(), this.skillOcclusion(caster, inst) === 'free', 0, {
+              total: length, start: 0, collimation: !!socketSpec(inst,'collimation'), use: ++this.glassUseSerial,
+              solar: this.glassLevel(inst,'focalEmber'), visits: new Set(),
+            });
+          const start = this.clipShot(tip, from, effectTier);
+          this.zones.push({ caster, inst, pos: {...tip}, tier: effectTier, seg: {ax:start.x,ay:start.y,bx:tip.x,by:tip.y},
+            radius: (d.arcDeg * 2/3) * aoeScale, color: cosmeticColor, delay: 0, exploded: true,
+            linger: 1.15 * caster.sheet.get('effectDuration',tags,extra), tickInterval: .32, tickTimer: .24,
+            shape: 0, facing: dir, dmgMult: useMult * .34, depth: 1, flatBonus });
+          fieldAt = tip;
+          break;
+        }
         const armConeSpan = tags.has('armature') ? Math.max(0.25, caster.sheet.get('armatureRange', tags, extra)) : 1;
         if (armConeSpan !== 1) noteSupportStat(caster, inst, 'armatureRange', this.time, tags);
         const telConeSpan = tags.has('telluric') ? Math.max(0.25, caster.sheet.get('telluricRange', tags, extra)) : 1;
@@ -41715,6 +41746,8 @@ export class World {
       }
 
       case 'self':
+        if (def.id === 'excite_lodestar') this.magnetism.excite(caster, aim);
+        if (def.id === 'ferrofluid_meniscus') this.magnetism.ring(caster, aoeScale, 4 * caster.sheet.get('effectDuration', tags, extra));
         this.showSkillArrival(caster, inst, castPos, caster.radius + 18, effectTier, true);
         // Rites already receipt their real payment. Destructive orders speak
         // at the body actually consumed below, never on an empty command.
@@ -42476,17 +42509,6 @@ export class World {
           );
           break;
         }
-        // IRONS OF THE TELLURIC COMPASS (engine/telluric.ts): deploys a magnetized
-        // Lodestar Terrella sphere up to terrellaCapacity, alternating Boreal/Austral
-        // polarity when multiple spheres stand to form a live Bipolar Pinch Gate!
-        const telConstruct = instanceTelluric(inst);
-        if (telConstruct?.kind === 'terrella') {
-          fieldAt = this.deployTerrella(
-            caster, inst, d, telConstruct, aim, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
-            castPos, castFacing,
-          );
-          break;
-        }
         // SCALES OF THE SYZYGY (engine/syzygy.ts): deploys a horological Armillary
         // Escapement orrery that alternates Solar/Lunar pulses and fires synchronized
         // Meridian beams whenever its owner crosses 0 or ignites Syzygy Totality!
@@ -43014,7 +43036,7 @@ export class World {
       const selfOrAura = d.type === 'self' || d.type === 'aura';
       const allyDelivery = d.type === 'target'
         || (d.type === 'nova' && (d.affects === 'allies' || d.affects === 'all'));
-      if (selfOrAura && fx.type === 'status') {
+      if (selfOrAura && fx.type === 'status' && !fx.hitOnly) {
         liveCaster().applyStatus(fx.status, 0, durScale, def.name);
       }
       if (!allyDelivery && fx.type === 'absorb') {
@@ -44663,6 +44685,8 @@ export class World {
   /** Zone containment: SEGMENT zones (fissure fractures) are CAPSULES —
    *  the crack line is the hitbox; everything else keeps the shaped test. */
   private zoneHas(z: { seg?: { ax: number; ay: number; bx: number; by: number }; pos: Vec2; radius: number; shape: number; facing: number; arcRad?: number }, pos: Vec2, radius: number): boolean {
+    const moved = this.magnetism.zoneContact(z,pos,radius);
+    if (moved !== undefined) return moved;
     if (z.seg) {
       const dx = z.seg.bx - z.seg.ax, dy = z.seg.by - z.seg.ay;
       const len2 = dx * dx + dy * dy;
@@ -47530,7 +47554,7 @@ export class World {
         : this.zoneHas(z, p, pr))
       && !zoneHoleSpares(z, p, pr)
       && this.zoneSees(z, p);
-    if (z.struck) this.martial.strikePoints(z.caster, z.inst, z.tier ?? z.caster.tier, within);
+    if (z.struck) this.martial.strikePoints(z.caster, z.inst, z.tier ?? z.caster.tier, within, z.facing);
     this.strikeSurfaces(z.caster, cAt, r, within, useStruck ? z.struck : undefined, z.tier ?? z.caster.tier);
   }
 
@@ -48134,6 +48158,7 @@ export class World {
       }
     }
     a.slamIcdUntil = this.time + MASS_CFG.impact.icdSec;
+    this.magnetism.collect(a.pos, a.tier);
     const out: { clamped?: boolean; shieldDealt?: number } = {};
     const taken = mitigateTyped(a, { physical: frac * a.maxLife() }, { out });
     debitLife(a, taken, 'Collision', 'physical', caster?.name, false, out.shieldDealt);
@@ -48204,6 +48229,7 @@ export class World {
       // heartbeat ago is still a wall, not a hole.
       if (this.time >= b.slamIcdUntil) {
         b.slamIcdUntil = this.time + MASS_CFG.impact.icdSec;
+        this.magnetism.collect(b.pos, b.tier);
         // The struck body's share of the mover's momentum — hostile-authored
         // (or the impact.casterless dial for authorless movers), mitigated,
         // credited where an author exists (a chain kill pays the original
@@ -48268,6 +48294,16 @@ export class World {
    * the chunk baker paints it, the wayfaring fields price it); the old
    * literal six-kind union was the registry's stale shadow.
    */
+  magneticTerrainLifetime(point: Vec2, tier: number, kind: string): number | undefined {
+    let remaining: number | undefined;
+    for (const item of this.tempGrounds) {
+      const d = item.doodad;
+      if ((d.tier ?? 0) === tier && d.kind === kind && dist(point,d.pos) <= d.radius)
+        remaining = Math.max(remaining ?? 0,item.remaining);
+    }
+    return remaining;
+  }
+
   addTempGround(pos: Vec2, kind: string, radius: number, duration: number,
     opts?: { tier?: number; shallow?: boolean; evaporate?: { rate?: number } }): void {
     const doodad: Doodad = {
@@ -49997,6 +50033,12 @@ export class World {
     hitOrigin?: Vec2, hitTier?: number,
     fuseStealthed = false, damageElement?: DamageType,
   ): void {
+    if (inst.def.id === 'amber_discharge') {
+      let hits = this.amberHits.get(caster);
+      if (!hits) this.amberHits.set(caster, hits = new WeakMap());
+      if (depth && (hits.get(target) ?? 0) > this.time) return;
+      hits.set(target, this.time + .27);
+    }
     if (PERF_SLABS.active) PERF_SLABS.hitsResolved++;
     if (this.traceEncounter && (caster.eliteAffixes?.length || target.eliteAffixes?.length)) {
       this.traceEncounter('elite impact', caster, inst.def?.id, target.pos, target.id);
@@ -53019,14 +53061,24 @@ export class World {
     // IRONS OF THE TELLURIC COMPASS — Alternating Halo Poles, Compass Maul Push/Pull & Dipolar Imprint:
     if (dealt >= 0 && depth <= 4 && !target.dead && !target.invulnerable && !target.construct?.breakable) {
       const telSpec = resolvedTelSpec;
+      if (telSpec?.kind === 'terrella' && depth === 0) this.magnetism.brand(caster,inst,target,dmgMult);
+      const lance = this.lanceContact;
+      if (telSpec?.kind === 'lance' && lance?.victim === target && depth === 0 && target.statuses.some(s=>s.id==='boreal_pole')) {
+        this.magnetism.embed(target,lance.projectile.dir,lance.projectile.pos,6*durScale);
+      }
+      if (!preHitPole && (telSpec?.kind === 'maul' || telSpec?.kind === 'filings')) {
+        const pole = chance(.5) ? 'boreal_pole' : 'austral_pole';
+        this.prepareTelluricPoleApplication(caster,inst,target,pole,tags,extra,target.tier,depth);
+        target.applyStatus(pole,0,durScale,caster.name,{casterId:caster.id,stacksBonus:stacksBonusFor(pole),power:potencyFor(pole)});
+      }
       if (telSpec?.kind === 'maul') {
         const forceStat = Math.max(0.2, caster.sheet.get('telluricForce', tags, extra));
         if (forceStat > 1) noteSupportStat(caster, inst, 'telluricForce', this.time, tags);
-        const baseImp = 115 * forceStat * (telSpec.impulseScale ?? 1);
+        const baseImp = 300 * forceStat * (telSpec.impulseScale ?? 1);
         const maulPole: TelluricPole = telSpec.pole === 'boreal_pole' ? 'boreal_pole' : 'austral_pole';
         const oppPole = oppositeTelluricPole(maulPole);
         if (preHitPole === oppPole) {
-          // Opposite pole on victim: drag violently INWARD toward caster!
+          // The target’s existing pole sets the direction of the shove.
           this.pushActor(target, angleTo(target.pos, caster.pos), baseImp * 0.85, caster, inst);
         } else {
           // Same pole (or freshly stamped): hurl OUTWARD toward walls!
@@ -53039,7 +53091,7 @@ export class World {
         }
       }
       const hadAuthoredPoleFx = effects.some(e => e.type === 'status' && isTelluricPole(e.status));
-      if (telSpec?.pole === 'alternate' && !hadAuthoredPoleFx) {
+      if (telSpec?.pole === 'alternate' && telSpec.kind !== 'filings' && telSpec.kind !== 'terrella' && !hadAuthoredPoleFx) {
         caster.dipolarFlip = !caster.dipolarFlip;
         const altPole: TelluricPole = caster.dipolarFlip ? 'boreal_pole' : 'austral_pole';
         this.prepareTelluricPoleApplication(caster, inst, target, altPole, tags, extra, target.tier, depth);
@@ -61083,6 +61135,20 @@ export class World {
     this.updateEvaporation(dt);
     this.updatePendingBursts();
     this.updatePendingContagions();
+    this.magnetism.update(dt, (foe,b) => {
+      const {bands}=skillDamageBands(b.caster,b.inst);
+      let total=0;
+      for(const type of DAMAGE_TYPES){
+        const band=bands[type];
+        if(!band) continue;
+        const damage=(band.lo+band.hi)*.5*b.scale*(1-resistValue(foe,type));
+        total+=applyDot(foe,damage,type,undefined,{effect:b.inst.def.name,source:b.caster.name,periodic:true});
+      }
+      if(total>0) this.damageText(foe,total,b.inst.def.color,undefined,b.inst.def.name,foe.pos,undefined,{attacker:b.caster,cadence:'dot'});
+      if(foe.life<=0 && !foe.dead) this.kill(foe,false,b.caster);
+    },
+      (z,p) => this.zoneHas(z,p,0) && !zoneHoleSpares(z,p,0)
+        && !(z.edgeFrac && dist(z.pos,p) < z.radius*z.edgeFrac));
     this.updateTerrainEffects(dt);
     this.updateScorch(dt);
     this.updateWindchill(dt);
@@ -63513,10 +63579,6 @@ export class World {
       const armSpec = c.summonInst ? instanceArmature(c.summonInst) : undefined;
       if (armSpec && c.summonInst) {
         this.updateArmatureConstruct(c, armSpec, dt);
-      }
-      const telSpec = c.summonInst ? instanceTelluric(c.summonInst) : undefined;
-      if (telSpec?.kind === 'terrella' && c.summonInst) {
-        this.updateTerrellaConstruct(c, telSpec, dt);
       }
       const syzOrrerySpec = c.summonInst ? instanceSyzygy(c.summonInst) : undefined;
       if (syzOrrerySpec?.kind === 'orrery' && c.summonInst) {
@@ -67190,7 +67252,8 @@ export class World {
       // GRID-sourced region (Phase 3: void/deep_water/air_pocket/…).
       if (hasGrid) {
         const sampled = this.walk!.regionAt?.(a.pos.x, a.pos.y);
-        const gk = (regionKind(sampled)?.tier ?? 0) === a.tier ? sampled : undefined;
+        const shifted = sampled && this.magnetism.displacedTerrain(a.pos,a.tier,sampled);
+        const gk = !shifted && (regionKind(sampled)?.tier ?? 0) === a.tier ? sampled : undefined;
         const prevR = a.gridRegion;
         a.gridRegion = gk;
         if (gk !== prevR) regionKind(prevR)?.onExit?.(a, this);
@@ -69168,6 +69231,7 @@ export class World {
     // allocation retires that stance without paying a release attack.
     if (caster.casting?.inst === inst) caster.casting = null;
     if (caster.shellGuard?.fromAura === inst.def.id) caster.shellGuard = undefined;
+    this.magnetism.forget(caster,inst);
     if (caster.ferricHalo?.inst === inst) caster.ferricHalo = undefined;
     const prevWrits = this.unboundWrits.length;
     this.unboundWrits = this.unboundWrits.filter(b => b.caster !== caster || !ownsTreePayload(b.inst));
@@ -71356,6 +71420,11 @@ export class World {
           }
         }
       }
+      if (!dead && this.magnetism.hasShards && this.isBorealStrike(p.caster,p.inst) &&
+          this.magnetism.breakShards(p.caster,p.inst,p.tier??p.caster.tier,p.dir,
+            (q,r)=>pointSegDist(q.x,q.y,prev.x,prev.y,p.pos.x,p.pos.y)<=r+p.radius,true,p.hits)) {
+        p.dissolved = true; dead = true;
+      }
       if (!dead) this.steerProjectileInTelluricField(p, dt);
       if (!dead) this.exchangeFieldElements(p, prev);
       if (!dead) {
@@ -72215,9 +72284,9 @@ export class World {
             : this.zoneVictims(z, z.pos.x, z.pos.y, aoeBoundRadius(pr, z.shape));
           for (const v of pulseVictims) {
             const nb = bodyWhere(v, (bp, br) =>
-              (z.seg
+              (this.magnetism.zoneContact(z,bp,br) ?? (z.seg
                 ? this.zoneHas(z, bp, br)
-                : inAoe(z.pos, pr, z.shape, z.facing, bp, br, z.arcRad))
+                : inAoe(z.pos, pr, z.shape, z.facing, bp, br, z.arcRad)))
               // EDGE BAND (the inheritance law): the quake keeps the eye.
               && !(z.edgeFrac && dist(z.pos, bp) + br < pr * z.edgeFrac)
               && !zoneHoleSpares(z, bp, br));
@@ -72469,7 +72538,7 @@ export class World {
             // monsters keep the exact classic test).
             const nb = bodyWhere(victim, (bp, br) =>
               this.zoneHas(z, bp, br)
-              && !(z.edge && dist(z.pos, bp) + br < z.radius * z.edge));
+              && (this.magnetism.zoneContact(z,bp,br) === true || !(z.edge && dist(z.pos, bp) + br < z.radius * z.edge)));
             if (!nb) continue;
             // The sky's wrath passes over the unroused (Zone.spareDormant) —
             // on the tick as at impact: a lingering eruption keeps the law.
@@ -72577,7 +72646,7 @@ export class World {
         mods = [...(mods ?? []), ...z.domain!.minionMods];
       }
       if (!mods?.length) continue;
-      if (!inAoe(z.pos, z.radius, z.shape, z.facing, a.pos, a.radius, z.arcRad)) continue;
+      if (!this.zoneHas(z,a.pos,a.radius)) continue;
       // FUME DOMAIN (GroundDelivery.exposureDomain): the dominion soaks in
       // with the breath — occupants wear the mods only past the exposure
       // dwell. Stripping stays instant at the rim: the accrual loop clears
@@ -72652,7 +72721,7 @@ export class World {
       qy = z.pos.y;
       qr = aoeBoundRadius(z.radius + extraReach, z.shape);
     }
-    const cands = Number.isFinite(qr)
+    const cands = !this.magnetism.warped(z) && Number.isFinite(qr)
       ? this.actorsNearWithSegs(qx, qy, qr, this.zoneNearScratch, this.zoneMergedScratch)
       : this.actors;
     // Indiscriminate hazards (storm lightning) catch the player and every real
@@ -72705,6 +72774,13 @@ export class World {
     const p = 'pos' in v ? v.pos : v;
     z.phase ??= !(LOS_CFG.zoneTickTypes[z.inst.def.delivery.type]
       && this.skillOcclusion(z.caster, z.inst) === 'blocked');
+    const bodyRadius = 'radius' in v ? v.radius : 0;
+    const transported = this.magnetism.zoneContact(z,p,bodyRadius);
+    if (transported !== undefined) {
+      if (!transported) return false;
+      const origin = this.magnetism.receivingPoint(z,p,bodyRadius);
+      return !!origin && (z.phase || this.lineOfFire(origin,p,z.tier??z.caster.tier));
+    }
     if (z.phase) return true;
     let ox = z.pos.x, oy = z.pos.y;
     if (z.seg) {
@@ -76764,6 +76840,8 @@ export class World {
   }
 
   groundAt(p: Vec2, tier = 0): { kind: string; deep: boolean } | null {
+    const material = this.magnetism.terrain(p,tier);
+    if (material !== undefined) return material;
     if (this.bridges.some(b => dist(p, b.pos) <= b.radius)) return null;
     // THE TIER FABRIC: ground belongs to its LAYER — a web laid on the
     // street cannot snare a body running the duct beneath it (and a duct's
@@ -79115,7 +79193,11 @@ export class World {
       }
     }
     this.martial.projectileContact(p, enemy, prev);
+    const priorLance = this.lanceContact;
+    this.lanceContact = instanceTelluric(p.inst)?.kind === 'lance' ? {projectile:p,victim:enemy} : undefined;
+    try {
     this.resolveHit(p.caster, this.projectileArts.contact(p), enemy, hitMult, 0, this.projectileHitFlat(p), false, false, undefined, p.inst.projectileCast ? this.projectileArts.impact(p) : p.origin, p.tier);
+    } finally { this.lanceContact = priorLance; }
   }
 
   private shatterOccupied(pane: Actor, impact: (victim: Actor) => void): boolean {
@@ -79223,7 +79305,7 @@ export class World {
       this.glassVisit(caster, tier, from, to, dir, path.use, path.visits, path.solar, undefined, contact?.pane);
     const crosses = (p: Vec2, r: number) => pointSegDist(p.x, p.y, from.x, from.y, to.x, to.y) <= r + width(p)
       && (phase || this.lineOfFire(from, p, tier));
-    this.martial.strikePoints(caster, inst, tier, crosses);
+    this.martial.strikePoints(caster, inst, tier, crosses, dir);
     this.healAlliesInArea(caster, inst, a => crosses(a.pos, a.radius), power, false, hit, tier);
     this.strikeSurfaces(caster, from, dist(from, to) + 2, crosses, hit, tier);
     for (const foe of this.enemiesOf(caster, tier)) {
@@ -79320,7 +79402,6 @@ export class World {
       shot.bankReturns = original.bankReturns && new Set(original.bankReturns);
       this.armBankReturn(shot);
       shot.opticVisits = new Set(used).add(out.exit);
-      if (original.telluricVisits) shot.telluricVisits = new Set(original.telluricVisits);
       if (original.refractedIds) shot.refractedIds = new Set(original.refractedIds);
       shot.opticBounces = (original.opticBounces ?? 0) + 1;
       shot.caromCount = (original.caromCount ?? 0) + 1;
@@ -80812,9 +80893,8 @@ export class World {
   private telluricFieldTimer = 0;
 
   private activePoleOf(a: Actor): { pole: TelluricPole; stacks: number; casterId?: number } | null {
-    if (a.construct?.terrellaPole) {
-      return { pole: a.construct.terrellaPole, stacks: 1, casterId: a.owner?.id };
-    }
+    const brand = this.magnetism.brands.get(a);
+    if (brand?.pole) return {pole:brand.pole, stacks:3, casterId:brand.caster.id};
     for (const s of a.statuses) {
       if (s.stacks > 0 && s.remaining > 0 && isTelluricPole(s.id)) {
         return { pole: s.id, stacks: s.stacks, casterId: s.casterId };
@@ -80823,16 +80903,12 @@ export class World {
     return null;
   }
 
-  private activeTerrellasOf(owner: Actor, tier?: number, skillId?: string): Actor[] {
-    const out: Actor[] = [];
-    for (const c of this.actors) {
-      if (c === owner || c.dead || !c.construct || c.owner !== owner || !c.summonInst) continue;
-      if (tier !== undefined && c.tier !== tier) continue;
-      if (skillId !== undefined && c.sourceSkillId !== skillId) continue;
-      if (instanceTelluric(c.summonInst)?.kind !== 'terrella') continue;
-      out.push(c);
-    }
-    return out;
+  isBorealStrike(caster: Actor, inst: SkillInstance): boolean {
+    const spec = instanceTelluric(inst);
+    if (spec?.kind === 'maul') return true;
+    if (spec?.kind === 'lance') return spec.pole === 'boreal_pole' || (spec.pole === 'alternate' && !caster.dipolarFlip);
+    return instanceEffects(inst).some(e=>e.type==='status' && e.status==='boreal_pole')
+      || (!caster.dipolarFlip && caster.sheet.get('dipolarOnHit',skillContextTags(inst),instanceMods(inst))>0);
   }
 
   private prepareTelluricPoleApplication(
@@ -80841,32 +80917,38 @@ export class World {
   ): void {
     target.telluricInst = inst;
     target.telluricOwner = caster.owner ?? caster;
+    const field = this.magnetism.brands.get(target);
+    if (field?.pole && field.pole !== incomingPole && this.time >= field.ready && depth <= 1 && inst.def.id !== 'declination_reversal') {
+      field.ready = this.time + .75;
+      this.dealMagneticReaction(caster, inst, target, 3, tags, extra, tier, true);
+    }
     const oppPole = oppositeTelluricPole(incomingPole);
     const oppStatus = target.statuses.find(s => s.id === oppPole && s.stacks > 0 && s.remaining > 0);
     if (!oppStatus) return;
     const oppStacks = oppStatus.stacks;
     target.endStatus(oppPole);
     if (depth <= 1 && !target.dead && !target.invulnerable) {
-      this.triggerFluxCollapse(caster, inst, target, oppStacks, tags, extra, tier);
+      this.dealMagneticReaction(caster, inst, target, oppStacks, tags, extra, tier);
     }
   }
 
-  private triggerFluxCollapse(
+  private dealMagneticReaction(
     caster: Actor, inst: SkillInstance, target: Actor, collapsedStacks: number,
-    tags: Set<SkillTag>, extra: Modifier[] | undefined, tier: number,
+    tags: Set<SkillTag>, extra: Modifier[] | undefined, tier: number, burst = false,
   ): void {
     const gainStat = Math.max(0.2, caster.sheet.get('telluricGain', tags, extra));
     if (gainStat > 1) noteSupportStat(caster, inst, 'telluricGain', this.time, tags);
     const fluxStat = Math.max(0, caster.sheet.get('fluxDischarge', tags, extra));
     if (fluxStat > 1) noteSupportStat(caster, inst, 'fluxDischarge', this.time, tags);
     const aoeScale = Math.max(0.25, caster.sheet.get('aoeRadius', tags, extra));
-    const colRadius = TELLURIC_CFG.collapseRadius * aoeScale;
+    const colRadius = burst ? TELLURIC_CFG.collapseRadius * aoeScale : target.radius * .6;
+    const name = burst ? 'Flux Collapse' : 'Flux Dissonance';
     const mult = TELLURIC_CFG.collapseScale
       * (1 + TELLURIC_CFG.collapsePerExtraStack * Math.max(0, collapsedStacks - 1))
       * gainStat * fluxStat;
 
     this.flashes.push({
-      fx: mechanicBurst('telluricCollapse'), recoveryCueTier: tier,
+      fx: mechanicBurst(burst ? 'telluricCollapse' : 'telluricDissonance'), recoveryCueTier: tier,
       pos: vec(target.pos.x, target.pos.y), radius: colRadius,
       color: '#ffd670', life: 0.25, maxLife: 0.25,
     });
@@ -80877,7 +80959,7 @@ export class World {
       : { lightning: 9 + caster.level * 1.6, physical: 9 + caster.level * 1.6 };
     const vsArmed = victimScopeArmed(caster.sheet, extraArr);
 
-    for (const foe of this.enemiesOf(caster, tier)) {
+    for (const foe of (burst ? this.enemiesOf(caster, tier) : [target])) {
       if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
       if (dist(target.pos, foe.pos) - foe.radius > colRadius) continue;
       if (foe !== target && !this.lineOfFire(target.pos, foe.pos, tier)) continue;
@@ -80892,8 +80974,8 @@ export class World {
         pkt.amounts[dt]! *= mult;
       }
       pkt.tags.add('telluric');
-      pkt.tags.add('aoe');
-      pkt.sourceName = 'Flux Collapse';
+      if (burst) pkt.tags.add('aoe');
+      pkt.sourceName = name;
       pkt.redirected = true;
       pkt.assaultGuaranteed = true;
 
@@ -80902,7 +80984,7 @@ export class World {
       const fluxPool = res.total + fluxShield;
       if (res.total > 0) {
         if (Math.round(fluxPool) >= 1) {
-          this.damageText(foe, fluxPool, undefined, undefined, 'Flux Collapse', foe.pos, undefined, {
+          this.damageText(foe, fluxPool, undefined, undefined, name, foe.pos, undefined, {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
             attacker: caster,
@@ -80910,10 +80992,10 @@ export class World {
         } else {
           void rand(-10, 10);
         }
-        foe.damagePoise(foe.maxPoise() * 0.14 * Math.min(2, gainStat), caster);
+        if (burst) foe.damagePoise(foe.maxPoise() * .06 * Math.min(2,gainStat),caster);
         if (foe.life <= 0 && !foe.dead) this.kill(foe, false, caster);
       } else if (!res.evaded && !res.blocked && !res.immune && Math.round(fluxPool) >= 1) {
-        this.damageText(foe, fluxPool, undefined, undefined, 'Flux Collapse', foe.pos,
+        this.damageText(foe, fluxPool, undefined, undefined, name, foe.pos,
           deterministicPopupJitter(foe.id, this.texts.length), {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
@@ -80923,7 +81005,7 @@ export class World {
       }
     }
 
-    this.fireFerricHaloSplinter(caster, target.pos, tier);
+
   }
 
   private fireFerricHaloSplinter(owner: Actor, at: Vec2, tier: number): void {
@@ -80951,280 +81033,13 @@ export class World {
     this.resolveHit(owner, hInst, best, splinterMult, 1, undefined, undefined, undefined, undefined, undefined, tier);
   }
 
-  private deployTerrella(
-    caster: Actor, inst: SkillInstance, d: ConstructDelivery, spec: TelluricSpec,
-    aim: Vec2, useMult: number, aoeScale: number, tier: number, _color: string,
-    flatBonus?: Partial<Record<DamageType, number>>,
-    originPos: Vec2 = caster.pos, originFacing: number = caster.facing,
-  ): Vec2 {
-    const tags = skillContextTags(inst.def, grantedTags(inst));
-    const extra = instanceMods(inst);
-    const rangeStat = Math.max(0.25, caster.sheet.get('telluricRange', tags, extra));
-    if (rangeStat > 1) noteSupportStat(caster, inst, 'telluricRange', this.time, tags);
-    const bonusPoles = Math.max(0, Math.round(caster.sheet.get('telluricMaxPoles', tags, extra)));
-    if (bonusPoles > 0) noteSupportStat(caster, inst, 'telluricMaxPoles', this.time, tags);
-    const bonusCon = Math.max(0, Math.round(caster.sheet.get('constructMaxCount', tags, extra)));
-    const maxActive = terrellaCapacity(d.maxActive ?? 1, bonusPoles, bonusCon);
-
-    const isBreakable = !!socketSpec(inst, 'breakableGraft') || !!d.breakable;
-    const isTaunt = !!d.taunt || caster.sheet.get('constructTaunt', tags, extra) > 0;
-    const hasDeathPayload = isBreakable || !!d.deathBurst || !!d.healBurst
-      || caster.sheet.get('minionExplodeDeath', tags, extra) > 0;
-
-    const existing = this.activeTerrellasOf(caster, tier, inst.def.id);
-
-    // Choose pole: when 1+ Terrella already stands (Twin-Sphere Gimbal) or spec.pole === 'alternate',
-    // automatically pick the underrepresented pole so 2 spheres form a live Bipolar Pinch Gate!
-    let chosenPole: TelluricPole;
-    if (existing.length > 0) {
-      const borealCount = existing.filter(e => e.construct?.terrellaPole === 'boreal_pole').length;
-      const australCount = existing.length - borealCount;
-      chosenPole = borealCount <= australCount ? 'boreal_pole' : 'austral_pole';
-    } else if (spec.pole === 'alternate') {
-      caster.dipolarFlip = !caster.dipolarFlip;
-      chosenPole = caster.dipolarFlip ? 'boreal_pole' : 'austral_pole';
-    } else {
-      chosenPole = spec.pole;
-    }
-
-    const placeCap = (d.placeRange ?? 420) * rangeStat;
-    const rawDist = dist(originPos, aim);
-    const ang = rawDist > 2 ? angleTo(originPos, aim) : originFacing;
-    const reach = Math.min(rawDist, placeCap);
-    const wantDest = vec(originPos.x + Math.cos(ang) * reach, originPos.y + Math.sin(ang) * reach);
-    const clippedDest = this.skillOcclusion(caster, inst) === 'blocked'
-      ? this.clipShot(originPos, wantDest, tier)
-      : wantDest;
-    const dest = this.clampPos(clippedDest, 14, undefined, { tier });
-    if (existing.length >= maxActive && socketSpec(inst, 'snakeRig')) { this.shiftRig(existing, dest); return dest; }
-    let reused: Actor | null = null;
-    if (existing.length >= maxActive) {
-      if (hasDeathPayload || existing[0]?.garden?.growth) {
-        while (existing.length >= maxActive) {
-          const evicted = existing.shift();
-          if (evicted) this.kill(evicted, true, undefined, evicted.garden?.growth ? 'expire' : undefined);
-        }
-      } else {
-        reused = existing.shift() ?? null;
-        while (existing.length >= maxActive) {
-          const extraOld = existing.shift();
-          if (extraOld) this.kill(extraOld, true);
-        }
-      }
-    }
-
-
-    const rateStat = Math.max(0.4, caster.sheet.get('constructCastRate', tags, extra));
-    if (rateStat > 1) noteSupportStat(caster, inst, 'constructCastRate', this.time, tags);
-    const pInterval = Math.max(0.25, (spec.pulseInterval ?? 1.15) / rateStat);
-
-    let spawned: Actor | null = reused;
-    if (reused && reused.construct) {
-      const idx = this.actors.indexOf(reused);
-      if (idx >= 0) { this.actors.splice(idx, 1); this.actors.push(reused); }
-      reused.summonInst = inst;
-      reused.lifespan = d.duration * caster.sheet.get('effectDuration', tags, extra);
-      this.plantObjectGarden(reused, caster, inst, dest);
-      reused.sheet.setSource('parentSkill', instanceInnateMods(inst));
-      reused.sheet.setSource('owner', [
-        mod('damage', 'more', caster.sheet.get('minionDamage', tags, extra) - 1),
-        mod('life', 'more', caster.sheet.get('minionLife', tags, extra) - 1),
-      ]);
-      reused.construct.terrellaPulseAt = Math.min(
-        reused.construct.terrellaPulseAt ?? (this.time + pInterval),
-        this.time + pInterval,
-      );
-    } else {
-      const spawnDef: ConstructDelivery = {
-        ...d,
-        life: d.life ?? 100,
-        maxActive: 99,
-        invulnerable: !isBreakable && !isTaunt,
-      };
-      spawned = this.spawnConstruct(caster, inst, spawnDef, dest, undefined, dest, 1, tier);
-      if (spawned?.construct) {
-        spawned.construct.terrellaPulseAt = this.time + Math.min(0.45, pInterval);
-      }
-    }
-    if (spawned && spawned.construct) {
-      spawned.pos = vec(dest.x, dest.y);
-      spawned.facing = ang;
-      spawned.color = chosenPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-      spawned.construct.terrellaPole = chosenPole;
-      spawned.construct.constructUseMult = useMult;
-      spawned.construct.constructFlatBonus = flatBonus;
-      if (reused) this.attachObjectTethers(spawned, inst, caster);
-
-      const gainStat = Math.max(0.2, caster.sheet.get('telluricGain', tags, extra));
-      if (gainStat > 1) noteSupportStat(caster, inst, 'telluricGain', this.time, tags);
-      const arrRadius = (spec.fieldRadius ?? 135) * 0.72 * Math.max(0.25, aoeScale);
-      const shape = caster.sheet.get('aoeShape', tags, extra);
-      const durScale = caster.sheet.get('effectDuration', tags, extra);
-      const stacksBonus = Math.round(caster.sheet.get('ailmentStacks', tags, extra));
-      const power = caster.sheet.get('statusMagnitude', tags, extra);
-
-      this.flashes.push({
-        fx: mechanicBurst('telluricDeclination'), recoveryCueTier: tier,
-        pos: vec(spawned.pos.x, spawned.pos.y), radius: arrRadius,
-        color: spawned.color, life: 0.28, maxLife: 0.28, shape, facing: ang,
-      });
-      const pinchSpan = telluricFieldSpan(TELLURIC_CFG.pairSpan, rangeStat);
-      for (const peer of this.activeTerrellasOf(caster, tier)) {
-        if (peer !== spawned && peer.construct?.terrellaPole && peer.construct.terrellaPole !== chosenPole
-          && dist(spawned.pos, peer.pos) <= pinchSpan) {
-          this.flashes.push(mechanicLink('telluricPinchLink', spawned, peer));
-        }
-      }
-      for (const foe of this.enemiesOf(caster, tier)) {
-        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-        const nb = inAoeBody(spawned.pos, arrRadius, shape, ang, foe, undefined,
-          (bp) => this.lineOfFire(spawned.pos, bp, tier));
-        if (!nb) continue;
-        noteBodyHit(foe, nb.seg);
-        this.resolveHit(caster, inst, foe, useMult * gainStat, 0, flatBonus, undefined, undefined, undefined, undefined, tier);
-        if (!foe.dead) {
-          this.prepareTelluricPoleApplication(caster, inst, foe, chosenPole, tags, extra, tier, 0);
-          foe.applyStatus(chosenPole, 0, durScale, caster.name, { casterId: caster.id, stacksBonus, power });
-        }
-      }
-      if (reused) {
-        const vgBurst = spawned.construct.fx?.burst;
-        if (vgBurst) {
-          const vgRad = vgBurst.radius * Math.max(0.25, aoeScale);
-          for (const foe of this.enemiesOf(spawned, tier)) {
-            if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-            if (dist(spawned.pos, foe.pos) - foe.radius > vgRad) continue;
-            this.resolveHit(spawned, inst, foe, vgBurst.damageScale ?? 0.5, 1, undefined, undefined, undefined, undefined, undefined, tier);
-          }
-          this.flashes.push({
-            fx: mechanicBurst('summonImpact'), recoveryCueTier: tier,
-            pos: vec(spawned.pos.x, spawned.pos.y), radius: vgRad,
-            color: spawned.color, life: 0.25, maxLife: 0.25,
-          });
-        }
-      }
-      this.spawnAftershocks(caster, inst, spawned.pos, arrRadius, shape, undefined, tier);
-      this.strikeSurfaces(caster, spawned.pos, arrRadius, undefined, undefined, tier);
-      this.armPillarPulseZone(caster, inst, spawned.pos, arrRadius, shape, ang, useMult * gainStat, tier, spawned.color);
-      this.eachPillarCascadePoint(caster, inst, spawned.pos, arrRadius * 1.25, 'axis', ang, tier, (clamped, stepMult) => {
-        const cascMult = useMult * gainStat * stepMult;
-        this.flashes.push({
-          fx: mechanicBurst('telluricDeclination'), recoveryCueTier: tier,
-          pos: vec(clamped.x, clamped.y), radius: arrRadius,
-          color: spawned.color, life: 0.24, maxLife: 0.24, shape, facing: ang,
-        });
-        for (const foe of this.enemiesOf(caster, tier)) {
-          if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-          const nb = inAoeBody(clamped, arrRadius, shape, ang, foe, undefined,
-            (bp) => this.lineOfFire(clamped, bp, tier));
-          if (!nb) continue;
-          noteBodyHit(foe, nb.seg);
-          this.resolveHit(caster, inst, foe, cascMult, 0, flatBonus, undefined, undefined, undefined, undefined, tier);
-        }
-        this.spawnAftershocks(caster, inst, clamped, arrRadius, shape, undefined, tier);
-        this.armPillarPulseZone(caster, inst, clamped, arrRadius, shape, ang, cascMult, tier, spawned.color);
-      });
-      return vec(spawned.pos.x, spawned.pos.y);
-    }
-    return dest;
-  }
-
-  private updateTerrellaConstruct(terrella: Actor, spec: TelluricSpec, dt: number): void {
-    void dt;
-    const owner = terrella.owner;
-    const inst = terrella.summonInst;
-    const st = terrella.construct;
-    if (!owner || owner.dead || !inst || !st) return;
-
-    const pole = st.terrellaPole ?? (spec.pole === 'austral_pole' ? 'austral_pole' : 'boreal_pole');
-    st.terrellaPole = pole;
-    terrella.color = pole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-
-    const tags = skillContextTags(inst.def, grantedTags(inst));
-    const extra = instanceMods(inst);
-    const rateStat = Math.max(0.4, owner.sheet.get('constructCastRate', tags, extra));
-    if (rateStat > 1) noteSupportStat(owner, inst, 'constructCastRate', this.time, tags);
-    const pInterval = Math.max(0.25, (spec.pulseInterval ?? 1.15) / rateStat);
-    st.terrellaPulseAt ??= this.time + pInterval;
-
-    if (this.time >= st.terrellaPulseAt) {
-      st.terrellaPulseAt = this.time + pInterval;
-      const aoeScale = Math.max(0.25, owner.sheet.get('aoeRadius', tags, extra));
-      const rangeStat = Math.max(0.25, owner.sheet.get('telluricRange', tags, extra));
-      const gainStat = Math.max(0.2, owner.sheet.get('telluricGain', tags, extra));
-      const durScale = owner.sheet.get('effectDuration', tags, extra);
-      const shape = owner.sheet.get('aoeShape', tags, extra);
-      const phase = this.skillOcclusion(owner, inst) === 'free';
-      const stacksBonus = Math.round(owner.sheet.get('ailmentStacks', tags, extra));
-      const power = owner.sheet.get('statusMagnitude', tags, extra);
-      const cUseMult = st.constructUseMult ?? 1;
-      const cFlat = st.constructFlatBonus;
-      const pulseR = (spec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
-      const pulseMult = (spec.pulseScale ?? 0.5) * gainStat * cUseMult;
-
-      let hitAny = false;
-      for (const foe of this.enemiesOf(owner, terrella.tier)) {
-        if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-        const nb = inAoeBody(terrella.pos, pulseR, shape, terrella.facing, foe, undefined,
-          (bp) => phase || this.lineOfFire(terrella.pos, bp, terrella.tier));
-        if (!nb) continue;
-        noteBodyHit(foe, nb.seg);
-        this.resolveHit(owner, inst, foe, pulseMult, 0, cFlat, undefined, undefined, undefined, undefined, terrella.tier);
-        if (!foe.dead) {
-          // Builds same-pole stacks (1 -> 2 -> 3+) on single-sphere setups, AND flips
-          // opposite poles for autonomous Flux Collapses inside a Twin-Terrella Pinch Gate!
-          this.prepareTelluricPoleApplication(owner, inst, foe, pole, tags, extra, terrella.tier, 0);
-          foe.applyStatus(pole, 0, durScale, owner.name, { casterId: owner.id, stacksBonus, power });
-        }
-        hitAny = true;
-      }
-      const pinchSpan = telluricFieldSpan(TELLURIC_CFG.pairSpan, rangeStat);
-      for (const peer of this.activeTerrellasOf(owner, terrella.tier)) {
-        if (peer !== terrella && peer.construct?.terrellaPole && peer.construct.terrellaPole !== pole
-          && dist(terrella.pos, peer.pos) <= pinchSpan && terrella.id < peer.id) {
-          this.flashes.push(mechanicLink('telluricPinchLink', terrella, peer));
-        }
-      }
-      if (hitAny) {
-        this.flashes.push({
-          fx: mechanicBurst('constructPulse'), recoveryCueTier: terrella.tier,
-          pos: vec(terrella.pos.x, terrella.pos.y), radius: pulseR,
-          color: terrella.color, life: 0.2, maxLife: 0.2, shape, facing: terrella.facing,
-        });
-        this.spawnAftershocks(owner, inst, terrella.pos, pulseR, shape, undefined, terrella.tier);
-        this.presenceMoment(terrella, 'pulse');
-      }
-    }
-  }
-
   private steerProjectileInTelluricField(p: World['projectiles'][number], dt: number): void {
     if (p.caster.dead || p.projectileOrbit) return;
     const rootOwner = p.caster.owner ?? p.caster;
     if (rootOwner.dead) return;
     const pTier = p.tier ?? 0;
 
-    // 1. Friendly Lodestar Terrella Rail-Boost: projectiles passing near an active Terrella
-    //    accelerate (1.32x speed) and gain rail-induced damage once per Terrella!
-    for (const c of this.actors) {
-      if (c === p.caster || c.dead || !c.construct?.terrellaPole || c.owner !== rootOwner || c.tier !== pTier) continue;
-      if (p.telluricVisits?.has(c.id) || !c.summonInst) continue;
-      const tSpec = instanceTelluric(c.summonInst);
-      if (tSpec?.kind !== 'terrella') continue;
-      const tTags = skillContextTags(c.summonInst.def, grantedTags(c.summonInst));
-      const tExtra = instanceMods(c.summonInst);
-      const tRange = Math.max(0.25, rootOwner.sheet.get('telluricRange', tTags, tExtra));
-      const railRad = Math.min(95, (tSpec.fieldRadius ?? 145) * 0.45 * tRange);
-      if (!this.projTouches(p, c.pos.x, c.pos.y, railRad)) continue;
-      (p.telluricVisits ??= new Set()).add(c.id);
-      const tGain = Math.max(0.2, rootOwner.sheet.get('telluricGain', tTags, tExtra));
-      p.speed *= TELLURIC_CFG.terrellaRailSpeedMult;
-      p.mult *= 1 + (TELLURIC_CFG.terrellaRailDmgMult - 1) * tGain;
-      this.flashes.push({
-        fx: mechanicBurst('telluricRepel'), recoveryCueTier: pTier,
-        pos: vec(c.pos.x, c.pos.y), radius: c.radius + 14,
-        color: c.color, life: 0.16, maxLife: 0.16,
-      });
-    }
+    this.magnetism.steer(p, dt);
 
     // 2. Lorentz Magnetic Homing: Siderite Lance / telluric flights curve onto opposite-pole prey!
     const lSpec = instanceTelluric(p.inst);
@@ -81332,9 +81147,12 @@ export class World {
         ?? a.owner
         ?? this.player;
       if (!applier || applier.dead) continue;
-      const inst = a.construct?.terrellaPole ? a.summonInst : a.telluricInst;
+      const field = this.magnetism.brands.get(a);
+      const inst = field?.pole ? field.inst : a.telluricInst;
       bodies.push({ actor: a, pole: pInfo.pole, stacks: pInfo.stacks, applier, inst });
     }
+    const previousContacts = this.magneticContacts;
+    this.magneticContacts = new Set();
     if (bodies.length < 2) return;
 
     for (let i = 0; i < bodies.length; i++) {
@@ -81358,10 +81176,10 @@ export class World {
 
         const maxSpan = telluricFieldSpan(TELLURIC_CFG.pairSpan, rangeStat);
         const d = dist(A.actor.pos, B.actor.pos);
-        if (d > maxSpan || d < 0.01) continue;
+        if (d > maxSpan || !this.lineOfFire(A.actor.pos,B.actor.pos,A.actor.tier)) continue;
 
         const stackScale = 1 + 0.14 * Math.max(0, A.stacks + B.stacks - 2);
-        const hasTerrella = Boolean(A.actor.construct?.terrellaPole || B.actor.construct?.terrellaPole);
+        const hasTerrella = Boolean(this.magnetism.brands.get(A.actor)?.pole || this.magnetism.brands.get(B.actor)?.pole);
         const baseStrength = (hasTerrella ? TELLURIC_CFG.terrellaImpulse : TELLURIC_CFG.pairImpulse) * forceStat * stackScale;
 
         if (A.pole === B.pole) {
@@ -81391,7 +81209,9 @@ export class World {
           this.flashes.push(mechanicLink('telluricAttractLink', A.actor, B.actor));
 
           const contact = A.actor.radius + B.actor.radius + TELLURIC_CFG.clashSlack;
-          if (d <= contact && this.time >= A.actor.telluricClashUntil && this.time >= B.actor.telluricClashUntil) {
+          const pair = Math.min(A.actor.id,B.actor.id) + '/' + Math.max(A.actor.id,B.actor.id);
+          if (d <= contact || (d <= contact + 3 && previousContacts.has(pair))) this.magneticContacts.add(pair);
+          if (d <= contact && !previousContacts.has(pair) && this.time >= A.actor.telluricClashUntil && this.time >= B.actor.telluricClashUntil) {
             A.actor.telluricClashUntil = this.time + TELLURIC_CFG.clashIcdSec;
             B.actor.telluricClashUntil = this.time + TELLURIC_CFG.clashIcdSec;
             this.detonateBipolarClash(owner, inst, A.actor, B.actor, A.stacks + B.stacks, tags, extra, A.actor.tier);
@@ -81431,7 +81251,7 @@ export class World {
 
     for (const foe of this.enemiesOf(owner, tier)) {
       if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-      if (dist(mid, foe.pos) - foe.radius > clashR) continue;
+      if (dist(mid, foe.pos) - foe.radius > clashR || !this.lineOfFire(mid,foe.pos,tier)) continue;
 
       const vs = vsArmed ? victimTags(foe, owner, { time: this.time }) : undefined;
       let pkt: DamagePacket;
@@ -81442,7 +81262,7 @@ export class World {
         }
         pkt.tags.add('telluric');
         pkt.tags.add('aoe');
-        pkt.sourceName = 'Bipolar Clash';
+        pkt.sourceName = 'Flux Collapse';
         pkt.redirected = true;
         pkt.assaultGuaranteed = true;
       } else {
@@ -81454,7 +81274,7 @@ export class World {
         };
         applyConversion(owner, amounts, fbTags, extraArr);
         pkt = {
-          amounts, crit: false, tags: fbTags, sourceName: 'Bipolar Clash',
+          amounts, crit: false, tags: fbTags, sourceName: 'Flux Collapse',
           extra: extraArr, redirected: true, assaultGuaranteed: true,
         };
       }
@@ -81464,7 +81284,7 @@ export class World {
       const clashPool = res.total + clashShield;
       if (res.total > 0) {
         if (Math.round(clashPool) >= 1) {
-          this.damageText(foe, clashPool, undefined, undefined, 'Bipolar Clash', foe.pos, undefined, {
+          this.damageText(foe, clashPool, undefined, undefined, 'Flux Collapse', foe.pos, undefined, {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
             attacker: owner,
@@ -81475,7 +81295,7 @@ export class World {
         foe.damagePoise(foe.maxPoise() * 0.18 * Math.min(2.2, impStat), owner);
         if (foe.life <= 0 && !foe.dead) this.kill(foe, false, owner);
       } else if (!res.evaded && !res.blocked && !res.immune && Math.round(clashPool) >= 1) {
-        this.damageText(foe, clashPool, undefined, undefined, 'Bipolar Clash', foe.pos,
+        this.damageText(foe, clashPool, undefined, undefined, 'Flux Collapse', foe.pos,
           deterministicPopupJitter(foe.id, this.texts.length), {
             amounts: res.mitigatedAmounts ?? res.receivedAmounts ?? pkt.amounts,
             crit: res.crit,
@@ -81484,7 +81304,8 @@ export class World {
           });
       }
     }
-    this.fireFerricHaloSplinter(owner, mid, tier);
+    this.fireFerricHaloSplinter(owner,mid,tier);
+    this.magnetism.collect(mid, tier);
   }
 
   private executeTelluricCommand(
@@ -81507,8 +81328,6 @@ export class World {
     const shape = caster.sheet.get('aoeShape', tags, extra);
     const stacksBonus = Math.round(caster.sheet.get('ailmentStacks', tags, extra));
     const power = caster.sheet.get('statusMagnitude', tags, extra);
-    const lord = caster.construct && caster.owner ? caster.owner : caster;
-
     const maxReach = fx.range * rangeStat;
     const burstR = fx.burstRadius * Math.max(0.25, aoeScale);
     const rawDist = dist(originPos, aim);
@@ -81524,42 +81343,7 @@ export class World {
     const baseImp = (fx.impulse ?? 140) * 0.55 * forceStat;
 
     const resolveAtPoint = (pt: Vec2, multScale: number): void => {
-      let poleCount = 0;
-      const scanR = fx.mode === 'converge' ? Math.max(burstR * 1.65, 250 * rangeStat) : burstR;
-
-      // Active Terrellas respond to Telluric Commands:
-      // - 'invert' flips their Boreal <-> Austral polarity (and jolts Unmoored spheres),
-      // - 'expel' rail-launches Unmoored spheres outward like magnetized bowling balls,
-      // - 'converge' draws Unmoored spheres inward to the meridian focal point!
-      for (const t of this.activeTerrellasOf(lord, tier)) {
-        const reachCheck = fx.mode === 'invert' ? burstR * 1.35 : scanR;
-        if (dist(pt, t.pos) > reachCheck) continue;
-        if (fx.mode === 'invert' && t.construct?.terrellaPole) {
-          t.construct.terrellaPole = oppositeTelluricPole(t.construct.terrellaPole);
-          t.color = t.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-          this.presenceMoment(t, 'pulse');
-          poleCount++;
-          if (t.construct.massed) {
-            const tMass = Math.max(1, t.effectiveWeight() * 0.75);
-            const joltDir = t.construct.terrellaPole === 'boreal_pole'
-              ? (dist(pt, t.pos) > 4 ? angleTo(pt, t.pos) : ang)
-              : (dist(t.pos, pt) > 4 ? angleTo(t.pos, pt) : ang + Math.PI);
-            this.pushActor(t, joltDir, baseImp * 0.9 * tMass, caster, inst);
-          }
-        } else if (fx.mode === 'expel' && t.construct?.massed) {
-          const tMass = Math.max(1, t.effectiveWeight() * 0.75);
-          const outDir = dist(originPos, t.pos) > 2 ? angleTo(originPos, t.pos) : ang;
-          this.pushActor(t, outDir, baseImp * 1.45 * tMass, caster, inst);
-          this.presenceMoment(t, 'pulse');
-          poleCount++;
-        } else if (fx.mode === 'converge' && t.construct?.massed) {
-          const tMass = Math.max(1, t.effectiveWeight() * 0.75);
-          const inDir = dist(t.pos, pt) > 2 ? angleTo(t.pos, pt) : ang + Math.PI;
-          this.pushActor(t, inDir, Math.min(baseImp * 1.15, dist(t.pos, pt)) * tMass, caster, inst);
-          this.presenceMoment(t, 'pulse');
-          poleCount++;
-        }
-      }
+      const scanR = fx.mode === 'converge' ? Math.max(burstR * 1.65, 90 * rangeStat) : burstR;
 
       const affected: { foe: Actor; hadPole: TelluricPole | null; stacks: number }[] = [];
       for (const foe of this.enemiesOf(caster, tier)) {
@@ -81572,12 +81356,10 @@ export class World {
           if (!nb) continue;
         }
         const pInfo = this.activePoleOf(foe);
-        if (pInfo) poleCount++;
         affected.push({ foe, hadPole: pInfo?.pole ?? null, stacks: pInfo?.stacks ?? 0 });
       }
 
-      const bonusMult = 1 + TELLURIC_CFG.declinationBonusPerExtra * Math.max(0, poleCount - 1);
-      const hitMult = useMult * fx.damageScale * bonusMult * gainStat * Math.max(0.5, Math.sqrt(fluxStat)) * multScale;
+      const hitMult = useMult * fx.damageScale * gainStat * Math.max(0.5, Math.sqrt(fluxStat)) * multScale;
 
       this.flashes.push({
         fx: mechanicBurst('telluricDeclination'), recoveryCueTier: tier,
@@ -81607,13 +81389,14 @@ export class World {
             this.pushActor(foe, outDir, baseImp * (hadPole ? 1.35 : 0.85), caster, inst);
           }
         } else {
-          // 'invert': detonate Declination Shockwave, trigger Flux Collapse on pole-stamped
-          // victims while flipping Boreal <-> Austral keeping full stacks, and launch along reversed field lines!
+          // Preserve existing stacks on reversal. Give a neutral body its first pole.
           const nextPole: TelluricPole = hadPole
             ? oppositeTelluricPole(hadPole)
-            : ((lord.dipolarFlip = !lord.dipolarFlip) ? 'boreal_pole' : 'austral_pole');
+            : (chance(.5) ? 'boreal_pole' : 'austral_pole');
           this.resolveHit(caster, inst, foe, hitMult * (hadPole ? 1 + 0.15 * stacks : 0.85), 0, flatBonus, undefined, undefined, undefined, undefined, tier);
           if (!foe.dead) {
+            const field = this.magnetism.brands.get(foe);
+            if (field?.pole) field.pole = nextPole;
             if (hadPole) {
               this.prepareTelluricPoleApplication(caster, inst, foe, nextPole, tags, extra, tier, 0);
             }

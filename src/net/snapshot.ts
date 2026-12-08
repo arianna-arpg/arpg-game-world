@@ -1,7 +1,7 @@
 import type { MartialMark } from '../engine/martialInscriptions';
 import { SHRINES } from "../data/shrines";
 import { ALTARS } from "../data/shrines";
-import { grantedTags, instanceCultivar, instanceDelivery, instanceMods, instanceSyzygy, instanceTelluric, skillContextTags } from '../engine/skills';
+import { grantedTags, instanceCultivar, instanceDelivery, instanceMods, instanceSyzygy, skillContextTags } from '../engine/skills';
 import { cultivarCodeToStage, cultivarCodeToStrain, cultivarRadiusMult, cultivarStageToCode, cultivarStrainColor, cultivarStrainToCode } from '../engine/cultivars';
 import { leydenCodeToElement, leydenElementToCode } from '../engine/leyden';
 import { isDoodadGround, SURVIVAL_DISTRESS_TAIL } from '../world/regions';
@@ -625,6 +625,7 @@ export function applySeatMeta(world: World, seat: Seat, w: SeatMetaW): void {
 
 /** The full render-state replace a client draws each frame. */
 export interface StateSnapshot {
+  magneticMarks?: import('../engine/magneticField').MagneticMark[];
   martialMarks?: MartialMark[];
   skillFields?: SkillFieldVisual[];
   satellites?: import('../engine/satellites').SatelliteVisual[];
@@ -1029,22 +1030,9 @@ function actorToW(a: Actor, world: World): ActorW {
     if (cs.bashArmAt !== undefined) cw.bashArmAt = cs.bashArmAt;
     w.cast = cw;
   }
-  if (a.activeAuras.size || (a.construct?.terrellaPole && a.summonInst) || (a.construct?.armillaryPole && a.summonInst) || (a.construct?.cultivarStage !== undefined && a.summonInst) || (a.construct?.leydenCatchRadius !== undefined && a.summonInst) || (a.ferricHalo && a.ferricHalo.until > world.time)) {
+  if (a.activeAuras.size || (a.construct?.armillaryPole && a.summonInst) || (a.construct?.cultivarStage !== undefined && a.summonInst) || (a.construct?.leydenCatchRadius !== undefined && a.summonInst) || (a.ferricHalo && a.ferricHalo.until > world.time)) {
     const auraRows: AuraW[] = [...a.activeAuras.values()].map(au => ({ skillId: au.inst.def.id,
       c: cosmeticSkillPaint(world, a, au.inst.def.id).color ?? au.inst.def.color, r: au.radius, sh: au.shape }));
-    if (a.construct?.terrellaPole && a.summonInst && a.owner) {
-      const tSpec = instanceTelluric(a.summonInst);
-      if (tSpec?.kind === 'terrella') {
-        const tTags = skillContextTags(a.summonInst.def, grantedTags(a.summonInst));
-        const tExtra = instanceMods(a.summonInst);
-        const aoeScale = Math.max(0.25, a.owner.sheet.get('aoeRadius', tTags, tExtra));
-        const rangeStat = Math.max(0.25, a.owner.sheet.get('telluricRange', tTags, tExtra));
-        const shape = a.owner.sheet.get('aoeShape', tTags, tExtra);
-        const r = (tSpec.fieldRadius ?? 145) * 0.78 * aoeScale * Math.sqrt(rangeStat);
-        const c = a.construct.terrellaPole === 'boreal_pole' ? '#7ab8ff' : '#ffaa58';
-        auraRows.push({ skillId: a.summonInst.def.id, c, r, sh: shape });
-      }
-    }
     if (a.construct?.armillaryPole && a.summonInst && a.owner) {
       const oSpec = instanceSyzygy(a.summonInst);
       if (oSpec?.kind === 'orrery') {
@@ -1194,6 +1182,7 @@ export function serializeSnapshot(world: World, tick: number): StateSnapshot {
       return b ? [[c.id, packContainerBoard(b)] as const] : [];
     })),
     actors: world.actors.filter(a => !a.dead || a.isPlayerKind()).map(a => ({ ...actorToW(a, world), cosmeticKind: a.cosmeticKind, cosmeticLoadout: cosmeticLoadoutFor(world, a) })),
+    magneticMarks: world.magnetism.marks(),
     martialMarks: world.martial.marks(),
     skillFields: world.zones.map(z => skillFieldVisual(z, world.time)),
     projectiles: world.projectiles.map(p => ({ motionId: flightMotionId(p), auraRadius: p.auraRadius, tier: p.tier ?? 0, skillId: p.skillVisualId ?? p.inst?.def.id, reflectedCue: p.parryDamage ? true : undefined, orbPaint: p.orbPaint ? { ...p.orbPaint } : undefined, p: v2(p.pos), d: p.dir, r: p.radius, c: p.color, sh: p.shape, a: p.age, cosmeticMotif: p.cosmeticMotif, cosmeticProjectile: p.cosmeticProjectile })),
@@ -2111,6 +2100,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
   world.creepers.visuals = (snap.creepers ?? []).map(v => ({ ...v, trail: v.trail.map(p => ({ ...p })) }));
   world.satellites.flights.visuals = (snap.satelliteFlights ?? []).map(v => ({ ...v, from: { ...v.from }, to: { ...v.to } }));
   if (currentRoom) {
+    world.magnetism.remote = snap.magneticMarks ?? [];
     world.martial.remoteMarks = snap.martialMarks ?? [];
     world.remoteSkillFields = sampleSkillFields(snap.skillFields ?? [], previous?.skillFields, alpha);
     world.projectiles = sampleSurvivors(snap.projectiles, previous?.projectiles, alpha, flightPose).map(p => ({ auraRadius: p.auraRadius, tier: p.tier ?? 0, skillVisualId: p.skillId, reflectedCue: p.reflectedCue,

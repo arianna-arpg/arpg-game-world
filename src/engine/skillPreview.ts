@@ -44,7 +44,7 @@ import { possessPowerFactor } from './possess';
 import { WRIT_CFG, writTollInterval } from './writs';
 import { OPTIC_CFG } from './optics';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan } from './armatures';
-import { TELLURIC_CFG, telluricFieldSpan, terrellaCapacity } from './telluric';
+import { TELLURIC_CFG, telluricFieldSpan } from './telluric';
 import { CAPARISON_CFG, resolveBardingShare } from './caparisons';
 import { SYZYGY_CFG, armillaryCapacity } from './syzygy';
 import { CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult } from './cultivars';
@@ -1023,19 +1023,16 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     const poleLabel = telluric.pole === 'boreal_pole' ? 'Boreal (+)'
       : telluric.pole === 'austral_pole' ? 'Austral (−)'
       : 'Alternating (+/−)';
-    push('telluricPole', ['rule/telluricMagnetism', 'status/boreal_pole', 'status/austral_pole'], 'Pole stamp', poleLabel, 'headline');
+    push('telluricPole', ['rule/telluricMagnetism', 'status/boreal_pole', 'status/austral_pole'], telluric.kind === 'terrella' ? 'Excitation' : 'Pole stamp', telluric.kind === 'filings' || telluric.kind === 'maul' ? 'Random on uncharged' : telluric.kind === 'terrella' ? 'Full-strength pole' : poleLabel, 'headline');
     if (telluric.kind === 'terrella') {
-      const baseMax = d.type === 'construct' ? (d.maxActive ?? 1) : 1;
-      const cap = terrellaCapacity(baseMax, get('telluricMaxPoles'), get('constructMaxCount'));
-      push('telluricCap', ['stat/telluricMaxPoles', 'stat/constructMaxCount', 'rule/telluricMagnetism'], 'Active terrellas', String(cap), 'headline',
-        cap > 1 ? 'auto-alternates Boreal/Austral pinch gate' : undefined);
-      const fieldRad = Math.round(telluricFieldSpan(telluric.fieldRadius ?? 150, rangeMult) * Math.max(0.4, get('aoeRadius')));
-      const railMult = 1 + (TELLURIC_CFG.terrellaRailDmgMult - 1) * gainMult;
-      push('telluricField', ['stat/telluricRange', 'stat/aoeRadius', 'rule/telluricMagnetism'], 'Field span', String(fieldRad), 'detail',
-        `rail-accelerates projectiles ×${Number(railMult.toFixed(2))}`);
-      const pInt = Math.max(0.25, (telluric.pulseInterval ?? 1.15) / Math.max(0.4, get('constructCastRate')));
-      const pScale = (telluric.pulseScale ?? 0.5) * gainMult;
-      push('telluricPulse', ['stat/telluricGain', 'stat/constructCastRate'], 'Inductive pulse', `${pct(pScale)} / ${secs(pInt)}`, 'detail');
+      const cap = 1 + Math.max(0, Math.round(get('telluricMaxPoles')));
+      push('telluricCap', ['stat/telluricMaxPoles','rule/telluricMagnetism'], 'Branded enemies', String(cap), 'headline');
+      push('telluricField', ['stat/telluricRange','stat/aoeRadius'], 'Projectile pull radius',
+        String(Math.round((telluric.fieldRadius ?? 66)*rangeMult*get('aoeRadius'))),'detail');
+      push('telluricPulse',['stat/constructCastRate'],'Brand tick',secs((telluric.pulseInterval ?? 1)/Math.max(.4,get('constructCastRate'))),'detail');
+    } else if (telluric.kind === 'filings') {
+      push('telluricHalo', ['rule/telluricMagnetism'], 'Stored filings','Up to 6','headline','Each nearby impact banks one aimed projectile.');
+      push('telluricHaloSplinter',['stat/telluricRange'],'Collection radius',String(Math.round((telluric.fieldRadius ?? 140)*rangeMult)),'detail');
     } else if (telluric.kind === 'halo') {
       const hDur = (telluric.haloDuration ?? 5.5) * durScale;
       const hInt = Math.max(0.2, (telluric.haloInterval ?? 0.65) / Math.max(0.5, caster.speedFactor(inst)));
@@ -1048,12 +1045,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       push('telluricLanceSeek', ['stat/telluricRange', 'rule/telluricMagnetism'], 'Opposite-pole homing', String(Math.round(telluricFieldSpan(TELLURIC_CFG.lorentzSpan, rangeMult))), 'detail',
         'curves onto opposite-pole prey');
     } else if (telluric.kind === 'maul') {
-      const imp = Math.round(115 * (telluric.impulseScale ?? 1) * Math.max(0.2, get('telluricForce')));
+      const imp = Math.round(300 * (telluric.impulseScale ?? 1) * Math.max(0.2, get('telluricForce')));
       push('telluricMaulForce', ['stat/telluricForce', 'stat/impactDamage', 'rule/telluricMagnetism'], 'Magnetic impulse', String(imp), 'detail',
         'pulls opposite pole, launches like pole');
     }
     const collapse = TELLURIC_CFG.collapseScale * Math.max(0.2, get('fluxDischarge')) * gainMult;
-    push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux collapse', pct(collapse), 'detail',
+    push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux dissonance', pct(collapse), 'detail',
       'on opposite-pole flip');
   } else {
     const poleFx = effects.find((e): e is Extract<typeof effects[number], { type: 'status' }> =>
@@ -1063,14 +1060,14 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const collapse = TELLURIC_CFG.collapseScale * Math.max(0.2, get('fluxDischarge')) * gainMult;
       push('telluricPole', ['rule/telluricMagnetism', 'status/' + poleFx.status], 'Pole stamp',
         poleFx.status === 'boreal_pole' ? 'Boreal (+)' : 'Austral (−)', 'headline');
-      push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux collapse', pct(collapse), 'detail',
+      push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux dissonance', pct(collapse), 'detail',
         'on opposite-pole flip');
     } else if (get('dipolarOnHit') > 0) {
       const gainMult = Math.max(0.2, get('telluricGain'));
       const collapse = TELLURIC_CFG.collapseScale * Math.max(0.2, get('fluxDischarge')) * gainMult;
       push('dipolarImprint', ['stat/dipolarOnHit', 'stat/fluxDischarge', 'rule/telluricMagnetism'], 'Pole stamp', 'Alternating (+/−)', 'headline',
-        'detonates Flux Collapse on flip');
-      push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux collapse', pct(collapse), 'detail',
+        'deals dissonance on flip');
+      push('telluricCollapse', ['stat/fluxDischarge', 'stat/telluricGain', 'rule/telluricMagnetism'], 'Flux dissonance', pct(collapse), 'detail',
         'on opposite-pole flip');
     }
   }
@@ -1442,7 +1439,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         : fx.mode === 'converge' ? 'Singularity collapse'
         : 'Expulsion wave';
       push('telluricCmdBurst', ['rule/telluricMagnetism', 'stat/telluricGain'], modeLabel, pct(fx.damageScale * cmdGain), 'headline',
-        fx.mode === 'invert' ? 'flips all poles & detonates Flux Collapses'
+        fx.mode === 'invert' ? 'reverses marked enemies and seeds uncharged enemies'
           : fx.mode === 'converge' ? 'drags polarized foes into focal center'
           : 'rail-launches nearby foes into walls');
       push('telluricCmdRange', ['rule/telluricMagnetism', 'stat/telluricRange'], 'Command reach', String(cmdReach), 'detail');

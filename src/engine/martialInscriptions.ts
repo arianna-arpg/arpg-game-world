@@ -103,10 +103,13 @@ export class MartialInscriptions {
         }
       }
     }
-    if (contact) this.strikePoints(actor, inst, tier, (p, r) => inside(p, r) && world.lineOfFire(origin, p, tier));
+    if (contact) this.strikePoints(actor, inst, tier, (p, r) => inside(p, r) && world.lineOfFire(origin, p, tier), facing);
   }
 
-  strikePoints(actor: Actor, inst: SkillInstance, tier: number, inside: (p: Vec2, r: number) => boolean): void {
+  strikePoints(actor: Actor, inst: SkillInstance, tier: number, inside: (p: Vec2, r: number) => boolean, facing: number): void {
+    if (this.world.magnetism.hasShards && this.world.isBorealStrike(actor,inst)) {
+      this.world.magnetism.breakShards(actor,inst,tier,facing,inside);
+    }
     if (this.studied.size && socketSpec(inst, 'chiPoint')) {
       for (const [target, study] of this.studied) {
         if (target.tier === tier && study.owner === actor && study.angle !== undefined) {

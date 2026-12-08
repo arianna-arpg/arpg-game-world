@@ -249,6 +249,7 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   voltaic_carbine: p('sparks','fork','steady',5,'rays'),
   barbed_grapple: p('teeth','links','steady',4,'blades'),
   glass_cathedral: { ...p('ice','links','weave',5,'rays'), body: 'star' },
+  ferric_annulus: p('blades','quills','tumble',3,'sparks'),
   siderite_lance: withWeapon(p('ice','rings','steady',4,'sparks'), 'lance'),
   iron_hundred_volley: withWeapon(p('blades','quills','steady',5,'shields'), 'lance'),
   corrida_banderilla_fan: withWeapon(p('blood','ribbon','weave',5,'blades'), 'thorn'),

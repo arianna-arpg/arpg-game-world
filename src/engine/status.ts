@@ -1947,21 +1947,15 @@ export const STATUS_DEFS: Record<string, StatusDef> = {
     label: 'Boreal Pole', color: '#7ab8ff', duration: 6,
     stacking: true, maxStacks: 3, modsPerStack: true,
     element: 'cold',
-    description: 'Stamped with a North-seeking telluric charge. Repels other Boreal bodies, attracts Austral bodies into Bipolar Clashes, and collapses when struck by an Austral pole.',
-    mods: [
-      mod('moveSpeed', 'increased', -0.05),
-      mod('coldRes', 'flat', -0.04),
-    ],
+    description: 'Attracts Austral bodies and repels Boreal bodies. Stronger charges move bodies harder. Opposite bodies collapse on contact.',
+    mods: [],
   },
   austral_pole: {
     label: 'Austral Pole', color: '#ffaa58', duration: 6,
     stacking: true, maxStacks: 3, modsPerStack: true,
     element: 'lightning',
-    description: 'Stamped with a South-seeking telluric charge. Repels other Austral bodies, attracts Boreal bodies into Bipolar Clashes, and collapses when struck by a Boreal pole.',
-    mods: [
-      mod('armor', 'increased', -0.06),
-      mod('lightningRes', 'flat', -0.04),
-    ],
+    description: 'Attracts Boreal bodies and repels Austral bodies. Reversing a pole deals Flux Dissonance to its bearer.',
+    mods: [],
   },
   hoof_trampled: {
     label: 'Hoof-Trampled', color: '#d8a45c', duration: 4.5,

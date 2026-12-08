@@ -5962,7 +5962,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   twin_terrellas: {
     id: 'twin_terrellas', name: 'Twin-Sphere Gimbal',
     presentation: {counter:'gimbals'},
-    description: "Inscribed Terrella arts gain +1 maximum active Lodestar Terrella (automatically alternating Boreal and Austral poles to form a Bipolar Pinch Gate) and 22% increased inductive pulse rate, at 14% less Telluric Field Magnitude and 16% more mana cost.",
+    description: "Lodestar Terrella can brand one additional enemy and its wounds tick 22% faster, at 14% less Telluric Field Magnitude and 16% more mana cost.",
     color: '#90d0ff', requiresTags: ['telluric'], excludeTags: ['minion'],
     requiresMechanisms: ['telluricConstruct'],
     mods: [

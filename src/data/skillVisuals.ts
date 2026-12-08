@@ -175,7 +175,6 @@ export const SKILL_BURSTS: Readonly<Record<string, SkillBurstProfile>> = {
   doom_bell_sanctuary: p('chimes', 'in', 10, 'petals', 3),
   last_rites_sanctuary: p('chimes', 'out', 9, 'petals', 2),
   martyrs_ledger_taunt: p('shields', 'out', 11, 'chimes', 2),
-  ferric_annulus: p('blades', 'orbit', 7, 'sparks', 1),
   spearhead_phalanx_crash: p('shields', 'out', 10, 'blades', 2),
   eight_gate_breaker: p('cracks', 'in', 9, 'flame', 2),
   crimson_maelstrom: p('blades', 'orbit', 11, 'blood', 2),

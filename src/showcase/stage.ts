@@ -169,6 +169,10 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
   const primary = ally ?? foes[0];
   // A gathered swarm (THE THRONG) arrives already claimed, ready to send.
   if (inst.def.throng) world.devThrongMint(inst.def.id, SHOWCASE_CFG.throng);
+  // Give the liquid rim a visible surface to lift on the Codex stage.
+  if (inst.def.id === 'ferrofluid_meniscus') {
+    world.addTempGround({x:p.pos.x+42,y:p.pos.y},'mud',17,SHOWCASE_CFG.lead+SHOWCASE_CFG.act+SHOWCASE_CFG.tail);
+  }
   // Corpse-fed skills find a body lying before each dummy, laid again
   // whenever one is spent.
   const graves = plan.corpse ? dummies.map(m => ({ x: m.pos.x - 34, y: m.pos.y })) : [];
@@ -314,6 +318,10 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
         if ((st.gauge ?? 0) < eff.need) { st.gauge = eff.need; filled = true; }
         if ((st.gaugeLock ?? 0) > SHOWCASE_CFG.cooldownCap) st.gaugeLock = SHOWCASE_CFG.cooldownCap;
       }
+    }
+    if (d.telluric?.kind === 'filings' && !p.casting && !world.magnetism.count(p)) {
+      world.magnetism.collect(p.pos,p.tier);
+      filled=true;
     }
     if ((d.leyden?.kind === 'bolt' || d.leyden?.kind === 'needle') && !p.casting && !p.leydenCharges) {
       p.leydenCharges = 3;

@@ -350,37 +350,33 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       `still=${wStill.toFixed(1)}, gallop=${wGallop.toFixed(1)}`);
   }
 
-  // (C) Optics × Telluric: Achromatic Prism splits Siderite Lance & independent telluricVisits rail-boosts all split siblings!
+  // Refracted projectiles retain their individual colors and bend toward the same branded host.
   {
-    const w = makeArena(9720);
-    w.player.pos = vec(380, 500);
-    const prism = makeSkillInstance(SKILLS.achromatic_prism, 12, 2);
-    const terrella = makeSkillInstance(SKILLS.iron_terrella, 12, 2);
-    terrella.sockets[0] = { def: SUPPORTS.twin_terrellas, level: 3 };
-    w.player.sheet.setSource('spectrum', [mod('addedCold', 'flat', 8), mod('addedFire', 'flat', 8)]);
-    const lance = makeSkillInstance(SKILLS.siderite_lance, 12, 2);
-    w.player.skills = [prism, terrella, lance];
-    // Terrella #1 BEFORE Prism (initializes p.telluricVisits!), Prism in middle, Terrella #2 AFTER Prism!
-    w.executeSkill(w.player, terrella, vec(450, 500));
-    w.executeSkill(w.player, prism, vec(540, 500));
-    w.activeOpticsOf(w.player)[0].facing = Math.PI / 2 - .001;
-    w.executeSkill(w.player, terrella, vec(630, 500));
-    // Keep Terrellas from pulsing foes directly during flight check
-    for (const c of w.actors) if (c.construct) c.construct.terrellaPulseAt = w.time + 99;
-    const fTop = spawnDummy(w, 680, 473);
-    const fMid = spawnDummy(w, 680, 500);
-    const fBot = spawnDummy(w, 680, 527);
-    w.executeSkill(w.player, lance, vec(540, 500));
-    let multiBoosted = 0;
-    for (let i = 0; i < 30; i++) {
-      w.update(0.02);
-      const boosted = w.projectiles.filter(p => (p.telluricVisits?.size ?? 0) >= 2).length;
-      if (boosted > multiBoosted) multiBoosted = boosted;
+    const w = makeArena(9720), player=w.player;
+    player.pos=vec(380,500);
+    const prism=makeSkillInstance(SKILLS.achromatic_prism,12,2);
+    const brand=makeSkillInstance(SKILLS.iron_terrella,12,2);
+    const lance=makeSkillInstance(SKILLS.siderite_lance,12,2);
+    player.sheet.setSource('spectrum',[mod('addedFire','flat',8)]);
+    player.skills=[prism,brand,lance];
+    w.executeSkill(player,prism,vec(465,500));
+    const pane=w.activeOpticsOf(player)[0];
+    pane.facing=0;
+    const carrier=spawnDummy(w,460,552);
+    assert.ok(w.useSkill(player,brand,carrier.pos));step(w,.7);
+    w.spawnProjectile(player,lance,vec(pane.pos.x-6,pane.pos.y),0);
+    let split=false,curved=false;
+    for(let n=0;n<40;n++) {
+      w.update(.01);
+      const siblings=w.projectiles.filter(p=>p.inst.prismComponent);
+      if(siblings.length>1)split=true;
+      for(const shot of siblings){
+        const before=shot.dir;
+        w.magnetism.steer(shot,.01);
+        if(shot.dir!==before)curved=true;
+      }
     }
-    const polarizedCount = [fTop, fMid, fBot].filter(f => f.statuses.some(s => s.id === 'boreal_pole')).length;
-    check('Cross-Pillar (Optics × Telluric): Prism-split Siderite Lances clone telluricVisits so multiple split rays rail-boost & polarize foes',
-      multiBoosted >= 2 && polarizedCount >= 2,
-      `multiBoosted=${multiBoosted}, polarizedFoes=${polarizedCount}`);
+    check('Prism splits magnetic flights and the branded carrier attracts their independent paths',split && curved);
   }
 
   // (D) Armature × Caparison: Mounted Curtain Transposition swaps entire Steed + Rider + Dorsal Outrider with Manikin!
@@ -456,14 +452,14 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   wRespec.meta.knownSkills.set('ferric_annulus', respecHalo);
   wRespec.player.skills = [respecWrit, respecHalo];
   wRespec.executeSkill(wRespec.player, respecWrit, vec(560, 500));
-  wRespec.executeSkill(wRespec.player, respecHalo, vec(500, 500));
-  assert.ok(wRespec.unboundWrits.length === 1 && !!wRespec.player.ferricHalo);
+  wRespec.magnetism.collect(wRespec.player.pos,0);
+  assert.ok(wRespec.unboundWrits.length === 1 && wRespec.magnetism.count(wRespec.player)>0);
   wRespec.pickTreeNode('fulgur_writ', 'forking_arraignment');
   wRespec.pickTreeNode('ferric_annulus', 'razor_shrapnel_gyre');
-  check('Tree allocation (clearTreeFields) immediately retires pre-respec Living Writs and Ferric Annulus halos',
-    !wRespec.unboundWrits.length && !wRespec.player.ferricHalo);
+  check('Tree allocation (clearTreeFields) immediately retires pre-respec Living Writs and banked Ferric filings',
+    !wRespec.unboundWrits.length && wRespec.magnetism.count(wRespec.player)===0);
 
-  // (27) Hotbar unbind (bindSkill) immediately retires active Living Writs and Ferric Annulus halos (anti-snapshot)
+  // (27) Hotbar unbind (bindSkill) immediately retires active Living Writs and banked Ferric filings (anti-snapshot)
   const wUnequip = makeArena(9744);
   wUnequip.player.pos = vec(500, 500);
   const barWrit = makeSkillInstance(SKILLS.fulgur_writ, 12, 2);
@@ -472,12 +468,12 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   wUnequip.meta.knownSkills.set('ferric_annulus', barHalo);
   wUnequip.player.skills = [barWrit, barHalo, null, null, null, null, null, null];
   wUnequip.executeSkill(wUnequip.player, barWrit, vec(560, 500));
-  wUnequip.executeSkill(wUnequip.player, barHalo, vec(500, 500));
-  assert.ok(wUnequip.unboundWrits.length === 1 && !!wUnequip.player.ferricHalo);
+  wUnequip.magnetism.collect(wUnequip.player.pos,0);
+  assert.ok(wUnequip.unboundWrits.length === 1 && wUnequip.magnetism.count(wUnequip.player)>0);
   wUnequip.bindSkill(0, null);
   wUnequip.bindSkill(1, null);
-  check('Unbinding Writ or Ferric Annulus from hotbar immediately retires active scrolls and orbiting shrapnel halo',
-    !wUnequip.unboundWrits.length && !wUnequip.player.ferricHalo);
+  check('Unbinding Writ or Ferric Annulus from hotbar immediately retires active scrolls and banked filings',
+    !wUnequip.unboundWrits.length && wUnequip.magnetism.count(wUnequip.player)===0);
 
   // (28) Live dorsal Clockwork Outrider boarding & retirement when socketing/unsocketing Twin-Seat Howdah while mounted
   const wLiveSeat = makeArena(9746);

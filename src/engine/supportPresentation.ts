@@ -12,7 +12,6 @@ import { gateOpen } from './buffPresentation';
 import { GLOBAL_SUPPORT_STATS, hostSockets, supportFitsInst, supportFitsOwnInst, crewSkillsServed, instanceChargeCost, instanceMetas, instanceCastMode, instanceBirth, instanceBrood, instanceEchoes, instanceCurseField, instanceTurret, instanceSummon, instanceWrit, instanceArmature, instanceTelluric, instanceCaparison, instanceCultivar, instanceGauge, socketSpec, instanceOvercharge, instanceSelfStack, instanceSideFeast,
   instanceTrigger, instanceTriggerArmed, useChargeSupport, instanceUseCharges, socketsWithGrafts, skillContextTags, grantedTags, type SkillInstance, type SupportInstance, type SupportDef } from './skills';
 import { WRIT_CFG } from './writs';
-import { terrellaCapacity } from './telluric';
 import { CULTIVAR_CFG, cultivarCapacity } from './cultivars';
 import type { Modifier, SkillTag } from './stats';
 import type { Actor } from './actor';
@@ -172,6 +171,7 @@ function buildBarSupportStamp(world: World, actor: Actor, includeReadout: boolea
   let needsBodyCensus = false;
   let needsZoneCensus = false;
   let s = `${includeReadout ? 1 : 0}|${actor.sheet.revision}:${actor.construct ? 1 : 0}:${actor.dead ? 1 : 0}:${actor.leydenCharges}|`;
+  for (const [foe,b] of world.magnetism.brands) if (b.caster===actor) s+=foe.id+',';
   if (actor.charges.size > 0) {
     for (const [id, c] of actor.charges) s += `${id}=${c},`;
   }
@@ -366,12 +366,10 @@ function addPopulationReadings(world:World,mark:SupportMark,view:ReturnType<type
       population(census('construct',actor,host),cap,'Active Armatures in this art’s roster');
     }
   }
-  if (view.mods.some(m=>m.stat==='telluricMaxPoles')) {
-    const del=instanceDelivery(inst);
-    if (del.type==='construct' && instanceTelluric(inst)?.kind==='terrella') {
-      const cap=terrellaCapacity(del.maxActive ?? 1,Math.max(0,Math.round(actor.sheet.get('telluricMaxPoles',tags,extra))),Math.max(0,Math.round(actor.sheet.get('constructMaxCount',tags,extra))));
-      population(census('construct',actor,host),cap,'Active Terrellas in this art’s roster');
-    }
+  if (view.mods.some(m=>m.stat==='telluricMaxPoles') && instanceTelluric(inst)?.kind==='terrella') {
+    const cap = Math.max(1,1 + Math.round(actor.sheet.get('telluricMaxPoles',tags,extra)));
+    const count = [...world.magnetism.brands.values()].filter(b=>b.caster===actor && b.inst.def.id===host).length;
+    population(count,cap,'Enemies carrying this Lodestar brand');
   }
   if (d.caparisonOutrider) {
     const cSpec=instanceCaparison(inst);

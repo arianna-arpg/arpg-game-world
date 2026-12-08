@@ -164,6 +164,7 @@ export const MECHANIC_BURSTS = {
   armatureScissor: burst('blades','in',8,'teeth'),
   armaturePirouette: burst('blades','orbit',8,'arcs'),
   armatureTranspose: burst('souls','out',6,'chimes'),
+  telluricDissonance: burst('filings','in',3,'sparks'),
   telluricClash: burst('arcs','in',8,'cracks'),
   telluricCollapse: burst('filings','in',7,'arcs'),
   telluricRepel: burst('rays','out',5,'shields'),
