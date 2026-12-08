@@ -73,6 +73,9 @@ and balance/loading-screen-ui.cjs after an isolated build.
 
 # CLAUDE.md — Hollow Wake (ARPG)
 
+The six Telluric inscriptions share cast, displacement, field and status application rules in
+[Compass inscriptions](docs/engine/compass-inscriptions.md). Verify with the Telluric and pillar inscription probes.
+
 Vocation symbols and silhouettes use `data/vocationNodeArt.ts` and the reusable
 `ui/passiveNodeConfig.ts` registry. All passive nodes share luminous unlearned
 and jeweled learned states; standard nodes stay circular with semantic symbols

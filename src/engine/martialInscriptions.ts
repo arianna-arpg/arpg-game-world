@@ -107,6 +107,7 @@ export class MartialInscriptions {
   }
 
   strikePoints(actor: Actor, inst: SkillInstance, tier: number, inside: (p: Vec2, r: number) => boolean, facing: number): void {
+    this.world.strikeCompassSparks(actor,inst,tier,inside);
     if (this.world.magnetism.hasShards && this.world.isBorealStrike(actor,inst)) {
       this.world.magnetism.breakShards(actor,inst,tier,facing,inside);
     }

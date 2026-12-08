@@ -247,6 +247,7 @@ import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
 import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
+import { drawCompassMark, drawMeridian } from './vis/compassInk';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
 import { drawProjectileHead } from './vis/projectileHead';
 import type { SkillFieldVisual } from '../engine/skillFieldVisual';
@@ -1343,6 +1344,7 @@ export class Renderer {
         ctx.save();
         ctx.strokeStyle = ctx.fillStyle = mark.color;
         ctx.beginPath();
+        if (drawCompassMark(ctx,mark,world.time)) { ctx.restore(); continue; }
         if (mark.kind === 'field') {
           ctx.lineWidth = 1.4;
           for (let i=0;i<3;i++) {
@@ -5491,6 +5493,7 @@ export class Renderer {
         scratch.pos = rz.pos;
         scratch.radius = rz.radius;
         scratch.color = rz.color;
+        scratch.meridian = rz.meridian;
         scratch.shape = rz.shape;
         scratch.facing = rz.facing;
         scratch.delay = rz.delay;
@@ -5534,6 +5537,10 @@ export class Renderer {
           }
           if (maxX < vx0 || minX > vx1 || maxY < vy0 || minY > vy1) continue;
         }
+      }
+      if (z.meridian) {
+        drawMeridian(ctx,z.pos,z.radius,z.color,z.meridian,world.time);
+        continue;
       }
       // FISSURE FRACTURES (Zone.seg): the crack IS the hitbox — a jagged
       // line the capsule's width, not a disc. The field's layout seed keeps every frame's crack the

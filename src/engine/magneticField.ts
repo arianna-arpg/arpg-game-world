@@ -41,7 +41,8 @@ type Brand = {
   ready: number;
 };
 export type MagneticMark = {
-  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current';
+  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint';
+  meridian?: import('./meridian').Meridian;
   points: Vec2[];
   color: string;
   tier: number;
@@ -392,7 +393,7 @@ export class MagneticField {
   marks(): MagneticMark[] {
     if (this.remote)
       return this.remote;
-    const marks: MagneticMark[] = [], t = this.world.time;
+    const marks = this.world.compassInk.marks(), t = this.world.time;
     for (const [a, tip] of this.tips)
       marks.push({ kind: 'current', points: [tip.follows ? a.pos : tip.origin, tip.pos],
         tier: tip.tier, color: '#f9b95b' });

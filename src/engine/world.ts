@@ -71,6 +71,8 @@ import { OPTIC_CFG, GLASS, glassFace, reflectedBearing, beamFraction, beamHalfWi
 import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptions';
 import { cordCrossing, spanInDisk, spanPoint, spanTouches, steerSpan, type StringSpan } from './puppetStrings';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
+import { CompassInscriptions } from './compassInscriptions';
+import { meridianContains, type Meridian } from './meridian';
 import { MagneticField } from './magneticField';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
 import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
@@ -1214,6 +1216,9 @@ const HAUNT_TAGS = new Set([
 ]);
 
 export interface Projectile {
+  railCast?: boolean;
+  gateReleased?: boolean;
+  railFrom?: Vec2;
   opticalUse?: number;
   solarLevel?: number;
   boreLevel?: number;
@@ -1532,6 +1537,7 @@ export interface MaddenBank {
 export const MADDEN_CFG = { epsilon: 1e-6 };
 
 interface Zone {
+  meridian?: Meridian;
   foliarElement?: DamageType;
   foliarBaseColor?: string;
   nativeElement?: DamageType;
@@ -3255,6 +3261,7 @@ function procIndex(): ProcTriggerIndex {
 export interface NpcSpeechLine { a: Actor; text: string; color: string; seatId: string; delivery?: 'callout' }
 
 export class World {
+  readonly compassInk = new CompassInscriptions(this);
   readonly magnetism = new MagneticField(this);
   private lanceContact?: { projectile: Projectile; victim: Actor };
   private amberHits = new WeakMap<Actor, WeakMap<Actor, number>>();
@@ -6803,6 +6810,7 @@ export class World {
     this.pendingSteps = [];
     this.martial.clear();
     this.magnetism.clear();
+    this.compassInk.clear();
     this.magneticContacts.clear();
     this.pendingSalvos = [];
     this.pendingAmbushes = [];
@@ -40378,7 +40386,11 @@ export class World {
     if (!curseFieldHandled) switch (d.type) {
       case 'projectile': {
         // A volley shares its Solar primer. Keep the socketed Art's own resource clocks on its original instance.
-        const opticalShot = socketSpec(inst, 'focalEmber') ? { ...inst, opticalUse: ++this.glassUseSerial } : inst;
+        const channel = caster.casting?.mode === 'channel' && caster.casting.inst.def.id === def.id ? caster.casting : undefined;
+        const railCast = !opts.noRepeat && !!socketSpec(inst,'coilCadence') && (channel
+          ? this.compassInk.channelWind(channel,caster,inst,aim,effectTier)
+          : !opts.noCooldown && this.compassInk.wind(caster,inst,aim,effectTier));
+        const opticalShot = railCast || socketSpec(inst, 'focalEmber') ? { ...inst, railCast, opticalUse: ++this.glassUseSerial } : inst;
         const filings = inst.def.telluric?.kind === 'filings' ? this.magnetism.spend(caster) : undefined;
         if (filings === 0) break;
         let count = rollCount(filings ?? d.count, Math.round(caster.sheet.get('projectileCount', tags, extra)))
@@ -40514,7 +40526,7 @@ export class World {
           if (count > 1) {
             this.pendingSalvos.push({
               tier: fixedOrigin ? effectTier : undefined,
-              caster, inst, aim: vec(aim.x, aim.y), origin: fixedOrigin,
+              caster, inst: opticalShot, aim: vec(aim.x, aim.y), origin: fixedOrigin,
               shots: count - 1, timer: interval, interval, mult: useMult,
               flat: flatBonus,
             });
@@ -40803,88 +40815,100 @@ export class World {
         // WALLS SHAPE BURSTS (occlusion): the wash reaches only what the
         // origin has a firing line to — cover is cover even inside the ring.
         const phase = this.skillOcclusion(caster, inst) === 'free';
-        let pool = d.affects === 'all'
-          ? this.actors.filter(a => !a.dead && !a.untargetable)
-          : d.affects === 'allies'
-            ? this.actors.filter(a => !a.dead && a.team === caster.team)
-            : this.enemiesOf(caster, effectTier);
-        // The author is not the audience (NovaDelivery.spareCaster): a burst
-        // wearing the spare never strikes its own caster — nor the caster's
-        // CARRIED PARTS (a wound to the horn is a wound to the horn-blower:
-        // part damage bleeds to the root, and a composite would break its
-        // own voice with its own verb).
-        if (d.spareCaster) pool = pool.filter(a => a !== caster && a.partLink?.root !== caster);
-        pool = pool.filter(v => v.tier === effectTier && !inst.frameExclusions?.has(v.id)); // a burst from the body touches its own story only (the sovereignty gate)
-        // Capped-target novas (Galvanic Reserve): the burst picks the
-        // NEAREST N instead of washing the whole room — walled-off bodies
-        // never consume a slot.
-        // SEGMENT FABRIC: containment, the edge band and the firing line
-        // all judge PER BODY — a coil in the burst is honestly struck while
-        // the head shelters behind stone, and the hollow of an edge-band
-        // nova spares only bodies wholly inside it. One contact per
-        // creature; plain monsters take the exact head-circle test.
-        const novaBody = (v: Actor): SegBody | null =>
-          inAoeBody(origin, radius, shape, castFacing, v, undefined,
-            (bp, br) =>
-              !(d.edgeOnly && dist(origin, bp) + br < radius * d.edgeOnly)
-              && (phase || v === caster || this.lineOfFire(origin, bp, effectTier)));
-        if (d.maxTargets !== undefined) {
-          pool = pool
-            .filter(v => novaBody(v) !== null)
-            .sort((a, b) => dist(origin, a.pos) - dist(origin, b.pos))
-            .slice(0, Math.max(1, d.maxTargets));
-        }
-        for (const victim of pool) {
-          // Status-gated novas (Soul Glut): only the afflicted are devoured.
-          if (d.requiresStatus
-            && !victim.statuses.some(s => d.requiresStatus!.includes(s.id))) continue;
-          const nb = novaBody(victim);
-          if (!nb) continue;
-          noteBodyHit(victim, nb.seg);
-          inst.frameReceipts?.add(victim.id);
-          this.resolveHit(caster, inst, victim, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
-          // LANCE VISUALS (Lancing Flurry): every victim is struck down a
-          // drawn line from the origin — simultaneous razor lances.
-          if (d.lanceFx) {
-            this.flashes.push({ recoveryCueTier: effectTier,
-              pos: vec(origin.x, origin.y),
-              radius: dist(origin, nb.pos) + nb.r,
-              color: cosmeticColor, life: 0.22, maxLife: 0.22,
-              beam: true, facing: angleTo(origin, nb.pos),
-            });
+        const meridian: Meridian | undefined = socketSpec(inst,'meridianBand') && !shape
+          ? {start:this.time,span:.28,bearing:castFacing} : undefined;
+        const center = {...origin};
+        const within = (p:Vec2,r:number) => meridian ? meridianContains(meridian,center,radius,this.time,p,r)
+          : inAoe(center,radius,shape,castFacing,p,r);
+        const landNova = () => {
+          let pool = d.affects === 'all'
+            ? this.actors.filter(a => !a.dead && !a.untargetable)
+            : d.affects === 'allies'
+              ? this.actors.filter(a => !a.dead && a.team === caster.team)
+              : this.enemiesOf(caster, effectTier);
+          // The author is not the audience (NovaDelivery.spareCaster): a burst
+          // wearing the spare never strikes its own caster — nor the caster's
+          // CARRIED PARTS (a wound to the horn is a wound to the horn-blower:
+          // part damage bleeds to the root, and a composite would break its
+          // own voice with its own verb).
+          if (d.spareCaster) pool = pool.filter(a => a !== caster && a.partLink?.root !== caster);
+          pool = pool.filter(v => v.tier === effectTier && !inst.frameExclusions?.has(v.id)); // a burst from the body touches its own story only (the sovereignty gate)
+          // Capped-target novas (Galvanic Reserve): the burst picks the
+          // NEAREST N instead of washing the whole room — walled-off bodies
+          // never consume a slot.
+          // SEGMENT FABRIC: containment, the edge band and the firing line
+          // all judge PER BODY — a coil in the burst is honestly struck while
+          // the head shelters behind stone, and the hollow of an edge-band
+          // nova spares only bodies wholly inside it. One contact per
+          // creature; plain monsters take the exact head-circle test.
+          const novaBody = (v: Actor): SegBody | null =>
+            bodyWhere(v,
+              (bp, br) =>
+                within(bp, br) && !(d.edgeOnly && dist(center, bp) + br < radius * d.edgeOnly)
+                && (phase || v === caster || this.lineOfFire(center, bp, effectTier)));
+          if (d.maxTargets !== undefined) {
+            pool = pool
+              .filter(v => novaBody(v) !== null)
+              .sort((a, b) => dist(center, a.pos) - dist(center, b.pos))
+              .slice(0, Math.max(1, d.maxTargets));
           }
-        }
-        this.flashes.push({ recoveryCueTier: effectTier,
-          pos: vec(origin.x, origin.y), radius, color: cosmeticColor,
-          life: 0.3, maxLife: 0.3, shape, facing: castFacing,
-          edgeFrac: d.edgeOnly,
-          fx: d.fx ?? skillBurstVoice(inst.def.id),
-        });
-        this.spawnAftershocks(caster, inst, origin, radius, shape, undefined, effectTier);
-        // The cascade family beyond ground: the burst's sequels (armed
-        // second detonations, marching ripples) mint off the strike area
-        // — EDGE BAND included (the inheritance law): a Shock Nova sequel
-        // is a ring with the same safe eye the nova itself keeps.
-        this.mintAftermath(caster, inst, origin, radius, shape,
-          castFacing, useMult, tags, extra, undefined, d.edgeOnly, undefined, effectTier);
-        fieldAt = vec(origin.x, origin.y);
-        // Enemy-facing novas with a mend side (Radiant Nova): allies in the
-        // burst are healed. Ally/'all' novas already resolved them above.
-        if (d.affects === undefined) {
-          this.healAlliesInArea(caster, inst, a =>
-            inAoe(origin, radius, shape, castFacing, a.pos, a.radius)
-            && !(d.edgeOnly && dist(origin, a.pos) + a.radius < radius * d.edgeOnly),
-            useMult, undefined, undefined, effectTier);
-          // THE MALLET: the burst's own footprint (shape, edge band, walls)
-          // rings bells and pops brittle scenery. Mend-washes ('allies')
-          // strike nothing — a blessing is not a blow — and 'all' bursts
-          // already reach the bell as a victim (resolveHit rings it).
-          this.frontSplash(caster, inst, origin, radius, effectTier);
-          this.strikeSurfaces(caster, origin, radius, (p, r) =>
-            inAoe(origin, radius, shape, castFacing, p, r)
-            && !(d.edgeOnly && dist(origin, p) + r < radius * d.edgeOnly)
-            && (phase || this.lineOfFire(origin, p, effectTier)), undefined, effectTier);
-        }
+          for (const victim of pool) {
+            // Status-gated novas (Soul Glut): only the afflicted are devoured.
+            if (d.requiresStatus
+              && !victim.statuses.some(s => d.requiresStatus!.includes(s.id))) continue;
+            const nb = novaBody(victim);
+            if (!nb) continue;
+            noteBodyHit(victim, nb.seg);
+            inst.frameReceipts?.add(victim.id);
+            this.resolveHit(caster, inst, victim, useMult, 0, flatBonus, undefined, undefined, undefined, undefined, effectTier);
+            // LANCE VISUALS (Lancing Flurry): every victim is struck down a
+            // drawn line from the center — simultaneous razor lances.
+            if (d.lanceFx) {
+              this.flashes.push({ recoveryCueTier: effectTier,
+                pos: vec(center.x, center.y),
+                radius: dist(center, nb.pos) + nb.r,
+                color: cosmeticColor, life: 0.22, maxLife: 0.22,
+                beam: true, facing: angleTo(center, nb.pos),
+              });
+            }
+          }
+          if (!meridian) this.flashes.push({ recoveryCueTier: effectTier,
+            pos: vec(center.x, center.y), radius, color: cosmeticColor,
+            life: 0.3, maxLife: 0.3, shape, facing: castFacing,
+            edgeFrac: d.edgeOnly,
+            fx: d.fx ?? skillBurstVoice(inst.def.id),
+          });
+          this.spawnAftershocks(caster, inst, center, radius, shape, undefined, effectTier);
+          // The cascade family beyond ground: the burst's sequels (armed
+          // second detonations, marching ripples) mint off the strike area
+          // — EDGE BAND included (the inheritance law): a Shock Nova sequel
+          // is a ring with the same safe eye the nova itself keeps.
+          this.mintAftermath(caster, inst, center, radius, shape,
+            castFacing, useMult, tags, extra, undefined, d.edgeOnly, undefined, effectTier);
+          // Enemy-facing novas with a mend side (Radiant Nova): allies in the
+          // burst are healed. Ally/'all' novas already resolved them above.
+          if (d.affects === undefined) {
+            this.healAlliesInArea(caster, inst, a =>
+              within(a.pos,a.radius)
+              && !(d.edgeOnly && dist(center, a.pos) + a.radius < radius * d.edgeOnly),
+              useMult, undefined, undefined, effectTier);
+            // THE MALLET: the burst's own footprint (shape, edge band, walls)
+            // rings bells and pops brittle scenery. Mend-washes ('allies')
+            // strike nothing — a blessing is not a blow — and 'all' bursts
+            // already reach the bell as a victim (resolveHit rings it).
+            this.strikeCompassSparks(caster,inst,effectTier,(p,r)=>within(p,r) && (phase || this.lineOfFire(center,p,effectTier)),flatBonus);
+            this.frontSplash(caster, inst, center, radius, effectTier);
+            this.strikeSurfaces(caster, center, meridian ? radius*2.1 : radius, (p, r) =>
+              within(p,r)
+              && !(d.edgeOnly && dist(center, p) + r < radius * d.edgeOnly)
+              && (phase || this.lineOfFire(center, p, effectTier)), undefined, effectTier);
+          }
+        };
+        if (meridian) {
+          this.compassInk.nova(caster,center,effectTier,cosmeticColor,radius,meridian,landNova);
+          noteSupportFired(inst,['wide_meridian'],this.time);
+        } else landNova();
+        fieldAt = center;
         break;
       }
 
@@ -40982,6 +41006,7 @@ export class World {
               }
             }
             // THE MALLET: the named strike's splash is a blast too.
+            this.strikeCompassSparks(caster,inst,effectTier,(p,r)=>dist(targetInfo.pos,p)<=splash+r,flatBonus);
             this.frontSplash(caster, inst, targetInfo.pos, splash, effectTier);
             this.strikeSurfaces(caster, targetInfo.pos, splash, undefined, undefined, effectTier);
           }
@@ -42549,6 +42574,7 @@ export class World {
           const center = targetInfo?.pos ?? this.clampPos(vec(
             castPos.x + Math.cos(castFacing) * reach,
             castPos.y + Math.sin(castFacing) * reach), 10, undefined, { tier: effectTier });
+          this.compassInk.placed(caster,inst,center,effectTier);
           const R = d.ring.radius * aoeScale;
           for (let i = 0; i < d.ring.segments; i++) {
             const ang = (i / d.ring.segments) * Math.PI * 2;
@@ -42565,6 +42591,7 @@ export class World {
             castPos.x + Math.cos(castFacing) * reach,
             castPos.y + Math.sin(castFacing) * reach);
           const perp = castFacing + Math.PI / 2;
+          this.compassInk.placed(caster,inst,base,effectTier);
           const spacing = 34;
           for (let i = 0; i < segs; i++) {
             const off = (i - (segs - 1) / 2) * spacing;
@@ -42574,8 +42601,9 @@ export class World {
         } else {
           // Charged constructs (Volcano) grow with the hold: useMult from
           // the charge release scales duration and spew rate.
-          this.spawnConstruct(caster, inst, d, aim, castInst, undefined,
+          const placed = this.spawnConstruct(caster, inst, d, aim, castInst, undefined,
             def.castMode === 'charge' ? useMult : 1, effectTier, castPos);
+          if (placed) this.compassInk.placed(caster,inst,placed.pos,effectTier);
         }
         break;
       }
@@ -42641,6 +42669,7 @@ export class World {
       }
     }
 
+    if (d.type === 'construct' && fieldAt) this.compassInk.placed(caster,inst,fieldAt,effectTier);
     // No Man's Land: the skill's area leaves a lingering damage field.
     if (fieldAt) this.dropLingerField(caster, inst, fieldAt, useMult);
 
@@ -43998,7 +44027,7 @@ export class World {
     const depth = opts?.depth ?? 0;
     const inh = opts?.inherit;
 
-    const speed = d.speed * caster.sheet.get('projectileSpeed', tags, extra);
+    const speed = d.speed * caster.sheet.get('projectileSpeed', tags, extra) * (inst.railCast && !depth ? 3 : 1);
     const size = caster.sheet.get('projectileSize', tags, extra);
     // DURATION-DRIVEN flight: the clock is the leash and RANGE FALLS OUT
     // of speed × time — accel gathers distance, decel forfeits it.
@@ -44059,7 +44088,7 @@ export class World {
       tier: opts?.tier ?? caster.tier,
       dir, guideDir: dir,
       guided: spiral > 0 || orbit > 0 || spin > 0 || weave > 0,
-      speed,
+      speed, railCast: !depth && inst.railCast,
       radius: initRadius,
       pulse: pulse > 0 ? pulse : undefined,
       pulsePhase,
@@ -44684,9 +44713,10 @@ export class World {
 
   /** Zone containment: SEGMENT zones (fissure fractures) are CAPSULES —
    *  the crack line is the hitbox; everything else keeps the shaped test. */
-  private zoneHas(z: { seg?: { ax: number; ay: number; bx: number; by: number }; pos: Vec2; radius: number; shape: number; facing: number; arcRad?: number }, pos: Vec2, radius: number): boolean {
+  private zoneHas(z: { meridian?: Meridian; seg?: { ax: number; ay: number; bx: number; by: number }; pos: Vec2; radius: number; shape: number; facing: number; arcRad?: number }, pos: Vec2, radius: number): boolean {
     const moved = this.magnetism.zoneContact(z,pos,radius);
     if (moved !== undefined) return moved;
+    if (z.meridian) return meridianContains(z.meridian,z.pos,z.radius,this.time,pos,radius);
     if (z.seg) {
       const dx = z.seg.bx - z.seg.ax, dy = z.seg.by - z.seg.ay;
       const len2 = dx * dx + dy * dy;
@@ -47550,10 +47580,11 @@ export class World {
     this.frontSplash(z.caster, z.inst, cAt, r, z.tier ?? z.caster.tier);
     const within = (p: Vec2, pr: number) =>
       (at !== undefined || radius !== undefined
-        ? inAoe(cAt, r, z.shape, z.facing, p, pr, z.arcRad)
+        ? (z.meridian ? meridianContains(z.meridian,cAt,r,this.time,p,pr) : inAoe(cAt, r, z.shape, z.facing, p, pr, z.arcRad))
         : this.zoneHas(z, p, pr))
       && !zoneHoleSpares(z, p, pr)
       && this.zoneSees(z, p);
+    if (!z.struck) this.strikeCompassSparks(z.caster,z.inst,z.tier ?? z.caster.tier,within,z.flatBonus,z.foliarElement);
     if (z.struck) this.martial.strikePoints(z.caster, z.inst, z.tier ?? z.caster.tier, within, z.facing);
     this.strikeSurfaces(z.caster, cAt, r, within, useStruck ? z.struck : undefined, z.tier ?? z.caster.tier);
   }
@@ -48116,6 +48147,7 @@ export class World {
     } else {
       target.push = { vx, vy, caster, inst };
     }
+    if (caster && inst && !opts?.noAuthority) this.compassInk.markShove(target,caster,inst);
   }
 
   /** Scratch for the bowling-lane slam sweep (actorsNear contract). */
@@ -50023,7 +50055,27 @@ export class World {
     }
   }
 
-  private resolveHit(
+  private readonly compassStatusReceipt = (target: Actor, id: string, casterId?: number): void => {
+    const art = target.statusArt;
+    const attributed = art && (casterId === undefined || casterId === art.owner.id);
+    this.compassInk.status(target,id,attributed ? art.owner : undefined,attributed ? art.inst : undefined);
+  };
+
+  withStatusArt<T>(caster:Actor, inst:SkillInstance, target:Actor, apply:()=>T):T {
+    if (!target.statusReceipt && !socketSpec(inst,'fluxImprint')) return apply();
+    target.statusReceipt = this.compassStatusReceipt;
+    const prior = target.statusArt;
+    target.statusArt = {owner:caster,inst};
+    try { return apply(); } finally { target.statusArt = prior; }
+  }
+
+  private resolveHit(...args: Parameters<World['resolveArtHit']>): void {
+    const [caster,inst,target] = args;
+    if (!target.statusReceipt && !socketSpec(inst,'fluxImprint')) return this.resolveArtHit(...args);
+    this.withStatusArt(caster,inst,target,()=>this.resolveArtHit(...args));
+  }
+
+  private resolveArtHit(
     caster: Actor, inst: SkillInstance, target: Actor,
     dmgMult = 1, depth = 0,
     flatBonus?: Partial<Record<DamageType, number>>,
@@ -50382,6 +50434,12 @@ export class World {
         && raw > 0 && sameStory(target, caster) && dist(target.pos, caster.pos) <= target.radius + caster.radius + 54 * target.sheet.get('catchRadius', skillContextTags(riposte.inst), instanceMods(riposte.inst))
         && this.lineOfFire(target.pos, caster.pos, target.tier)) packet.leydenCounter = true;
       const result = applyHit(caster, target, packet);
+      if (!result.evaded && !result.blocked && !result.immune && (result.total > 0 || result.shieldDealt)) {
+        if (def.delivery.type === 'target' && this.compassInk.hasSparks)
+          this.compassInk.strikeSparks(caster,inst,target.tier,(p,r)=>dist(p,target.pos)<=target.radius+r,
+            ()=>predominantDamageType(packet.amounts) === 'lightning');
+        this.compassInk.plantSpark(caster,inst,target,hitOrigin ?? caster.pos);
+      }
       const wardRate = socketSpec(inst, 'lightningWard');
       if (wardRate && !caster.dead && (packet.amounts.lightning ?? 0) > 0) {
         const typed = result.mitigatedAmounts ?? result.receivedAmounts ?? {};
@@ -58539,6 +58597,7 @@ export class World {
     let slabT = slabOn ? performance.now() : 0;
     this.time += dt;
     this.martial.update(dt);
+    this.compassInk.update();
     this.codexSightings.update(this, dt);
     this.summonPacts.update(dt);
     this.battleDoctrines.update();
@@ -61058,6 +61117,7 @@ export class World {
         // slams through — or is arrested by — bodies in its path. Swept
         // BEFORE the wall verdict so a plow that sheds speed below the
         // impact gate honestly arrives soft.
+        this.compassInk.moveShove(a,from,a.pos,speed,dt,PUSH_DAMPING);
         if (speed >= MASS_CFG.slam.minSpeed) this.sweepBodySlam(a, p, speed);
         // FORCED displacement (the shove in flight): the one lane a hostile
         // can truly be put past a pit's lip — the pitfall fabric's descend
@@ -70398,7 +70458,7 @@ export class World {
     if (p.accel) p.speed = Math.max(40, p.speed * (1 + p.accel * dt));
     // TORPOR (dome 'slow'): the stall is worn for ONE frame — the dome
     // re-stamps it every frame the flight stays inside its bubble.
-    const step = p.speed * (p.stall ?? 1) * dt;
+    const step = this.compassInk.gateTravel(p,p.speed * (p.stall ?? 1) * dt);
     p.stall = undefined;
     p.age += dt;
     p.traveled += step;
@@ -70561,30 +70621,41 @@ export class World {
     const pTier = p.tier ?? 0;
     // Square/triangle sigils extend slightly past circle radius (corners up to √2·r, apex up to 1.5·r).
     const queryR = bShape ? radius * 1.6 : radius;
-    const within = (pos: Vec2, r: number) => inAoe(at, radius, bShape, p.dir, pos, r);
-    const cands = this.actorsNear(at.x, at.y, queryR, this.projBlastScratch);
-    for (let i = 0; i < cands.length; i++) {
-      const e = cands[i];
-      if (e.id === exceptId || e.tier !== pTier) continue;
-      if (!this.isEnemyOf(p.caster, e, pTier)) continue;
-      if (!within(e.pos, e.radius)) continue;
-      if (p.parryDamage) this.resolveParryDamage(p.caster, e, p.parryDamage, scale, at);
-      else this.resolveHit(p.caster, p.inst, e, scale * p.mult, 1, p.flat, false, false, undefined, p.origin, p.tier);
-    }
-    this.strikeSurfaces(p.caster, at, queryR, within, undefined, pTier, true, exceptLiteRow);
-    const source = p.skillVisualId ?? p.inst.def.id;
-    this.flashes.push({ fx: d.explode.impactFx ?? projectileBurstVoice(source) ?? skillFieldImpactVoice(source)
-        ?? mechanicBurst(`burst_${skillBaseTypeOf(p.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: p.tier,
-      pos: vec(at.x, at.y), radius, color: p.color,
-      life: 0.3, maxLife: 0.3,
-      shape: bShape, facing: p.dir,
-    });
-    if (p.depth === 0 && !p.parryDamage) {
-      this.spawnAftershocks(p.caster, p.inst, at, radius, bShape, p.depth, pTier);
-      this.mintAftermath(p.caster, p.inst, at, radius, bShape, p.dir,
-        scale * p.mult, tags, extra, undefined, undefined, undefined, pTier);
-      this.dropLingerField(p.caster, p.inst, at, scale * p.mult);
-    }
+    const center = {...at}, bearing = p.dir;
+    const meridian: Meridian | undefined = !bShape && socketSpec(p.inst,'meridianBand')
+      ? {start:this.time,span:.28,bearing} : undefined;
+    const within = (pos: Vec2, r: number) => meridian ? meridianContains(meridian,center,radius,this.time,pos,r)
+      : inAoe(center, radius, bShape, bearing, pos, r);
+    const land = () => {
+      const cands = this.actorsNear(center.x, center.y, meridian ? queryR*2.1 : queryR, this.projBlastScratch);
+      for (let i = 0; i < cands.length; i++) {
+        const e = cands[i];
+        if (e.id === exceptId || e.tier !== pTier) continue;
+        if (!this.isEnemyOf(p.caster, e, pTier)) continue;
+        if (!within(e.pos, e.radius)) continue;
+        if (p.parryDamage) this.resolveParryDamage(p.caster, e, p.parryDamage, scale, center);
+        else this.resolveHit(p.caster, p.inst, e, scale * p.mult, 1, p.flat, false, false, undefined, p.origin, p.tier);
+      }
+      this.strikeCompassSparks(p.caster,p.inst,pTier,within,this.projectileHitFlat(p));
+      this.strikeSurfaces(p.caster, center, meridian ? queryR*2.1 : queryR, within, undefined, pTier, true, exceptLiteRow);
+      const source = p.skillVisualId ?? p.inst.def.id;
+      if (!meridian) this.flashes.push({ fx: d.explode!.impactFx ?? projectileBurstVoice(source) ?? skillFieldImpactVoice(source)
+          ?? mechanicBurst(`burst_${skillBaseTypeOf(p.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: p.tier,
+        pos: vec(at.x, at.y), radius, color: p.color,
+        life: 0.3, maxLife: 0.3,
+        shape: bShape, facing: p.dir,
+      });
+      if (p.depth === 0 && !p.parryDamage) {
+        this.spawnAftershocks(p.caster, p.inst, center, radius, bShape, p.depth, pTier);
+        this.mintAftermath(p.caster, p.inst, center, radius, bShape, bearing,
+          scale * p.mult, tags, extra, undefined, undefined, undefined, pTier);
+        this.dropLingerField(p.caster, p.inst, center, scale * p.mult);
+      }
+    };
+    if (meridian) {
+      this.compassInk.nova(p.caster,center,pTier,p.color,radius,meridian,land);
+      noteSupportFired(p.inst,['wide_meridian'],this.time);
+    } else land();
   }
 
   /** Does this flight's body touch the circle (cx, cy, cr)? THE projectile
@@ -70595,6 +70666,7 @@ export class World {
    *  delivery.hitForm: 'circle'. */
   private projTouches(p: Projectile, cx: number, cy: number, cr: number): boolean {
     if (p.projectileOrbit) return this.projectileArts.touches(p, cx, cy, cr);
+    if (p.railFrom && pointSegDist(cx,cy,p.railFrom.x,p.railFrom.y,p.pos.x,p.pos.y) <= p.radius+cr) return true;
     if ((p.inst.def.delivery as ProjectileDelivery).hitForm === 'circle') {
       const dx = cx - p.pos.x, dy = cy - p.pos.y;
       return dx * dx + dy * dy <= (p.radius + cr) * (p.radius + cr);
@@ -70685,7 +70757,9 @@ export class World {
     this.syncProjActorScratches(false);
     if (p.projectileOrbit) return this.actors;
     if (this.actorGridBuiltLen !== this.actors.length) this.actorGridRev++;
-    const near = this.actorsNear(p.pos.x, p.pos.y, p.radius * 2.5, this.projScratch);
+    const from = p.railFrom ?? p.pos;
+    const near = this.actorsNear((from.x+p.pos.x)/2,(from.y+p.pos.y)/2,
+      p.radius*2.5 + (p.railFrom ? dist(from,p.pos)/2 : 0),this.projScratch);
     const segs = this.projSegmentedScratch;
     if (segs.length === 0) return near;
     let hasLiveSeg = false;
@@ -70810,6 +70884,7 @@ export class World {
       this.attackSequences.flight(p);
       const prev = vec(p.pos.x, p.pos.y);
       p.pos = this.advanceProjectile(p, dt);
+      p.railFrom = p.railCast || p.gateReleased ? prev : undefined;
       // Keep `dir` pointing along actual motion for rendering & chains.
       if (p.guided && dist(prev, p.pos) > 0.5) p.dir = angleTo(prev, p.pos);
 
@@ -71427,9 +71502,12 @@ export class World {
       }
       if (!dead) this.steerProjectileInTelluricField(p, dt);
       if (!dead) this.exchangeFieldElements(p, prev);
+      if (!dead && this.compassInk.hasSparks) this.strikeCompassSparks(p.caster,p.inst,p.tier ?? p.caster.tier,
+        (q,r)=>pointSegDist(q.x,q.y,prev.x,prev.y,p.pos.x,p.pos.y)<=r+p.radius,this.projectileHitFlat(p));
       if (!dead) {
         const pTier = p.tier ?? 0;
-        const hitPool = this.projectileHitPool(p);
+        const hits = this.projectileHitPool(p);
+        const hitPool = p.railFrom ? [...hits].sort((a,b)=>dist(prev,a.pos)-dist(prev,b.pos)) : hits;
         for (let ci = 0; ci < hitPool.length; ci++) {
           const enemy = hitPool[ci];
           if (!this.isEnemyOf(p.caster, enemy, pTier)) continue;
@@ -72050,6 +72128,12 @@ export class World {
     try {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
+      if (!z.meridian && z.shape === 0 && !z.seg && !z.sweep && !z.arcRad && !z.edge && !z.edgeFrac
+        && socketSpec(z.inst,'meridianBand') && mechanismHolds('roundMeridian',z.inst)) {
+        if (!z.exploded && z.linger <= 0) z.delay = Math.max(.28,z.delay);
+        z.meridian = {start:this.time-dt,span:Math.max(.16,z.delay+z.linger),bearing:z.facing};
+        noteSupportFired(z.inst,['wide_meridian'],this.time);
+      }
       this.resolvingSyzygyPole = z.syzygyPole;
       this.resolvingSyzygyZoneInst = z.inst;
       if (z.attackPattern && (z.caster.dead || z.caster.aiSkillBans?.has(z.inst.def.id))) {
@@ -72063,7 +72147,7 @@ export class World {
           // telegraph was collapsed (Thundermark's ripple) stay honest.
           if (z.pulse) z.pulse.next = this.time + z.pulse.delay;
           for (const victim of this.zoneVictims(z)) {
-            if (!inAoe(z.pos, z.radius, z.shape, z.facing, victim.pos, victim.radius, z.arcRad)) continue;
+            if (!this.zoneHas(z,victim.pos,victim.radius)) continue;
             // THE GROUNDED STRIKE (StormDelivery.onGround — the crone's
             // boil): only a body whose own grid cell wears a named ground
             // is bitten — the same read the region-sense stamps (the cell
@@ -72098,7 +72182,7 @@ export class World {
           // THE MALLET: the placement's impact strikes the surfaces with
           // its victims' own gates (sweeps share the crossing ledger).
           this.strikeZoneSurfaces(z);
-          this.flashes.push({
+          if (!z.meridian) this.flashes.push({
             pos: vec(z.pos.x, z.pos.y), radius: z.radius, color: z.color,
             life: 0.35, maxLife: 0.35, shape: z.shape, facing: z.facing, arcRad: z.arcRad,
             edgeFrac: z.edgeFrac,
@@ -72286,7 +72370,7 @@ export class World {
             const nb = bodyWhere(v, (bp, br) =>
               (this.magnetism.zoneContact(z,bp,br) ?? (z.seg
                 ? this.zoneHas(z, bp, br)
-                : inAoe(z.pos, pr, z.shape, z.facing, bp, br, z.arcRad)))
+                : z.meridian ? meridianContains(z.meridian,z.pos,pr,this.time,bp,br) : inAoe(z.pos, pr, z.shape, z.facing, bp, br, z.arcRad)))
               // EDGE BAND (the inheritance law): the quake keeps the eye.
               && !(z.edgeFrac && dist(z.pos, bp) + br < pr * z.edgeFrac)
               && !zoneHoleSpares(z, bp, br));
@@ -72304,7 +72388,7 @@ export class World {
           // their own capsule, matching the victims' containment exactly.
           this.strikeZoneSurfaces(z, false,
             z.seg ? undefined : z.pos, z.seg ? undefined : pr);
-          this.flashes.push({
+          if (!z.meridian) this.flashes.push({
             pos: vec(z.pos.x, z.pos.y), radius: pr, color: z.color,
             life: 0.35, maxLife: 0.35, shape: z.shape, facing: z.facing, arcRad: z.arcRad,
             edgeFrac: z.edgeFrac,
@@ -72347,19 +72431,22 @@ export class World {
         if (z.pull) {
           const reach = z.pullRadius ?? z.radius * 1.35;
           const story = z.tier ?? z.caster.tier;
-          const pullCands = this.actorsNear(z.pos.x, z.pos.y, reach, this.zoneAuxScratch);
+          const pullCands = this.actorsNear(z.pos.x, z.pos.y, reach * (z.meridian ? 2.1 : 1), this.zoneAuxScratch);
+          const inductive = socketSpec(z.inst,'carryImpulse');
           for (let ci = 0; ci < pullCands.length; ci++) {
             const v = pullCands[ci];
             if (v.tier !== story || v.construct || v.leap || v.anchored || !this.isEnemyOf(z.caster, v, story)) continue;
             const dd = dist(z.pos, v.pos);
-            if (dd - v.radius > reach || dd < 6) continue;
+            if ((z.meridian ? !meridianContains(z.meridian,z.pos,reach,this.time,v.pos,v.radius) : dd-v.radius > reach) || dd < 6) continue;
             const stepIn = Math.min(z.pull * dt, dd - 4);
             const ang = angleTo(v.pos, z.pos);
             // Origin-aware confine (a MOVE): suction drags a victim along a
             // grid wall's face — never snapToWalkable's cell-center hop.
+            const from = v.pos;
             v.pos = this.clampPos(vec(
               v.pos.x + Math.cos(ang) * stepIn,
               v.pos.y + Math.sin(ang) * stepIn), v.radius, v.pos, { mover: v });
+            if (inductive) this.compassInk.drag(v,z.caster,z.inst,from,v.pos,z.pull,dt,PUSH_DAMPING);
           }
         }
         // Pillar of Flame: the cage closes — the safe center shrinks away.
@@ -72581,7 +72668,7 @@ export class World {
           if (z.endBurst) {
             const radius = z.radius * (z.endBurst.radiusScale ?? 1);
             for (const victim of this.zoneVictims(z, z.pos.x, z.pos.y, radius)) {
-              const nb = bodyWhere(victim, (bp, br) => dist(z.pos, bp) - br <= radius);
+              const nb = bodyWhere(victim, (bp, br) => z.meridian ? meridianContains(z.meridian,z.pos,radius,this.time,bp,br) : dist(z.pos, bp) - br <= radius);
               if (!nb) continue;
               noteBodyHit(victim, nb.seg);
               this.resolveHit(z.caster, z.inst, victim,
@@ -72590,8 +72677,10 @@ export class World {
             // THE MALLET: the dying breath is a plain-disc blast, exactly
             // as its victims see it.
             this.frontSplash(z.caster, z.inst, z.pos, radius, z.tier ?? z.caster.tier);
-            this.strikeSurfaces(z.caster, z.pos, radius, undefined, undefined, z.tier);
-            this.flashes.push({ fx: zoneImpactVoice(z) ?? mechanicBurst(`burst_${skillBaseTypeOf(z.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: z.hitAll ? undefined : z.tier,
+            const within = (p:Vec2,r:number) => z.meridian ? meridianContains(z.meridian,z.pos,radius,this.time,p,r) : dist(z.pos,p)<=radius+r;
+            this.strikeCompassSparks(z.caster,z.inst,z.tier ?? z.caster.tier,within,z.flatBonus,z.foliarElement);
+            this.strikeSurfaces(z.caster,z.pos,z.meridian ? 2.1*radius : radius,within,undefined,z.tier);
+            if (!z.meridian) this.flashes.push({ fx: zoneImpactVoice(z) ?? mechanicBurst(`burst_${skillBaseTypeOf(z.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: z.hitAll ? undefined : z.tier,
               pos: vec(z.pos.x, z.pos.y), radius, color: z.color,
               life: 0.35, maxLife: 0.35,
             });
@@ -72615,7 +72704,7 @@ export class World {
       const halfLen = Math.hypot(z.seg.bx - z.seg.ax, z.seg.by - z.seg.ay) * 0.5;
       near = this.actorsNear(mx, my, halfLen + z.radius + extraReach, out);
     } else {
-      near = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius + extraReach, z.shape), out);
+      near = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius + extraReach, z.shape) * (z.meridian ? 2.1 : 1), out);
     }
     let w = 0;
     for (let i = 0; i < near.length; i++) {
@@ -72634,7 +72723,7 @@ export class World {
     const inside = this.zoneDomainInsideScratch;
     inside.clear();
     const story = z.tier ?? z.caster.tier;
-    const cands = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius, z.shape), this.zoneAuxScratch);
+    const cands = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius, z.shape) * (z.meridian ? 2.1 : 1), this.zoneAuxScratch);
     for (let ci = 0; ci < cands.length; ci++) {
       const a = cands[ci];
       if (a.dead || a.downed || a.untargetable || a.construct) continue;
@@ -72721,6 +72810,7 @@ export class World {
       qy = z.pos.y;
       qr = aoeBoundRadius(z.radius + extraReach, z.shape);
     }
+    if (z.meridian) qr *= 2.1;
     const cands = !this.magnetism.warped(z) && Number.isFinite(qr)
       ? this.actorsNearWithSegs(qx, qy, qr, this.zoneNearScratch, this.zoneMergedScratch)
       : this.actors;
@@ -81342,13 +81432,15 @@ export class World {
     const focalPt = this.clampPos(clippedFocal, 12, undefined, { tier });
     const baseImp = (fx.impulse ?? 140) * 0.55 * forceStat;
 
-    const resolveAtPoint = (pt: Vec2, multScale: number): void => {
+    const landAtPoint = (pt: Vec2, multScale: number, meridian?: Meridian): void => {
       const scanR = fx.mode === 'converge' ? Math.max(burstR * 1.65, 90 * rangeStat) : burstR;
 
       const affected: { foe: Actor; hadPole: TelluricPole | null; stacks: number }[] = [];
       for (const foe of this.enemiesOf(caster, tier)) {
         if (foe.dead || foe.invulnerable || foe.construct?.breakable) continue;
-        if (fx.mode === 'converge') {
+        if (meridian) {
+          if (!bodyWhere(foe,(p,r)=>meridianContains(meridian,pt,scanR,this.time,p,r) && this.lineOfFire(pt,p,tier))) continue;
+        } else if (fx.mode === 'converge') {
           if (dist(pt, foe.pos) - foe.radius > scanR) continue;
         } else {
           const nb = inAoeBody(pt, scanR, shape, ang, foe, undefined,
@@ -81361,7 +81453,7 @@ export class World {
 
       const hitMult = useMult * fx.damageScale * gainStat * Math.max(0.5, Math.sqrt(fluxStat)) * multScale;
 
-      this.flashes.push({
+      if (!meridian) this.flashes.push({
         fx: mechanicBurst('telluricDeclination'), recoveryCueTier: tier,
         pos: vec(pt.x, pt.y), radius: burstR,
         color, life: 0.3, maxLife: 0.3, shape, facing: ang,
@@ -81404,7 +81496,7 @@ export class World {
               foe.telluricInst = inst;
               const keepStacks = Math.max(1, stacks);
               for (let k = 0; k < keepStacks; k++) {
-                foe.applyStatus(nextPole, 0, durScale, caster.name, { casterId: caster.id, stacksBonus, power });
+                this.withStatusArt(caster,inst,foe,()=>foe.applyStatus(nextPole, 0, durScale, caster.name, { casterId: caster.id, stacksBonus, power }));
               }
               const pushDir = nextPole === 'boreal_pole'
                 ? (dist(pt, foe.pos) > 4 ? angleTo(pt, foe.pos) : ang)
@@ -81416,7 +81508,16 @@ export class World {
       }
 
       this.spawnAftershocks(caster, inst, pt, burstR, shape, undefined, tier);
-      this.strikeSurfaces(caster, pt, burstR, undefined, undefined, tier);
+      const reaches = (p:Vec2,r:number) => (meridian ? meridianContains(meridian,pt,burstR,this.time,p,r)
+        : inAoe(pt,burstR,shape,ang,p,r)) && this.lineOfFire(pt,p,tier);
+      this.strikeCompassSparks(caster,inst,tier,reaches,flatBonus);
+      this.strikeSurfaces(caster,pt,meridian ? burstR*2.1 : burstR,reaches,undefined,tier);
+    };
+    const resolveAtPoint = (pt:Vec2, mult:number) => {
+      if (!socketSpec(inst,'meridianBand') || shape) return landAtPoint(pt,mult);
+      const meridian = {start:this.time,span:.28,bearing:ang};
+      this.compassInk.nova(caster,pt,tier,color,burstR,meridian,()=>landAtPoint(pt,mult,meridian));
+      noteSupportFired(inst,['wide_meridian'],this.time);
     };
 
     resolveAtPoint(focalPt, 1);
@@ -82844,12 +82945,22 @@ export class World {
   // GLASSHOUSES OF THE CULTIVAR — Alchemical Arboriculture & Scion Grafting (engine/cultivars.ts)
   // ---------------------------------------------------------------------------
 
+  strikeCompassSparks(caster:Actor,inst:SkillInstance,tier:number,inside:(p:Vec2,r:number)=>boolean,
+    flat?:Partial<Record<DamageType,number>>, forced?:DamageType):void {
+    if (this.compassInk.hasSparks) this.compassInk.strikeSparks(caster,inst,tier,inside,
+      ()=>predominantDamageType(rollSkillDamage(caster,inst,flat,undefined,forced).amounts) === 'lightning');
+  }
+
   ruptureChiPoint(target: Actor, owner: Actor, flat: number): void {
+    this.compassHit(target,owner,flat,'physical','Rupture');
+  }
+
+  compassHit(target:Actor,owner:Actor,flat:number,type:DamageType,label:string):void {
     const before = target.life;
-    const damage = mitigateTyped(target, { physical: flat }, { attacker: owner });
+    const damage = mitigateTyped(target, { [type]: flat }, { attacker: owner });
     landLifeDamage(target, damage);
     this.recordIndirectDamage(target, owner, before);
-    this.damageText(target, damage, undefined, DAMAGE_TEXT_CFG.sizes.secondary, 'Rupture', target.pos, undefined, { type: 'physical', attacker: owner });
+    this.damageText(target, damage, undefined, DAMAGE_TEXT_CFG.sizes.secondary, label, target.pos, undefined, { type, attacker: owner });
     if (target.life <= 0 && !target.dead) this.kill(target, false, owner);
   }
 

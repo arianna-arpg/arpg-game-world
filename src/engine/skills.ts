@@ -6241,6 +6241,12 @@ export interface SupportDef {
   bankGuide?: true;
   focalEmber?: true;
   glintBore?: true;
+  coilCadence?: true;
+  carryImpulse?: true;
+  sparkGap?: true;
+  meridianBand?: true;
+  fluxImprint?: true;
+  railGate?: true;
   cordEyelet?: true;
   cordBarbs?: true;
   trailingSkein?: true;
@@ -6803,6 +6809,7 @@ export interface SkillInstance {
   guardRimReduction?: number;
   /** Element imprinted on this cast of a field's emitted payload. */
   fieldElement?: DamageType;
+  railCast?: boolean;
   opticalUse?: number;
   prismComponent?: DamageType;
   summonSchools?: string[];
@@ -7083,6 +7090,7 @@ export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
  *  its seat-bound-or-rides fate is a tsc error naming the field. */
 const MINION_RIDABLE_FIELD_LIST = [
   'polishedFace', 'parallelCut', 'sightlineArray', 'collimation', 'bankGuide', 'focalEmber', 'glintBore',
+  'coilCadence', 'carryImpulse', 'sparkGap', 'meridianBand', 'fluxImprint', 'railGate',
   'cordEyelet', 'cordBarbs', 'trailingSkein', 'snakeRig', 'chosenProxy',
   'mods', 'perLevel', 'levelBonus', 'levelBonusPer', 'grantsTags',
   'tether', 'aim', 'constructFx', 'devour',
@@ -7296,6 +7304,19 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   },
   chargeConsumer: inst => [instanceChargeCost(inst), instanceSideFeast(inst)].some(cost => cost && cost.amount !== 0)
     || ['needle','bolt'].includes(inst.def.leyden?.kind ?? ''),
+  roundMeridian: inst => {
+    const d = instanceDelivery(inst);
+    if (instanceMods(inst).some(m => m.stat === 'aoeShape' && m.value !== 0) || instanceWrit(inst)) return false;
+    if (d.type === 'projectile') return !!d.explode;
+    if (d.type === 'nova') return !d.edgeOnly;
+    return d.type === 'ground' && (!d.shape || d.shape === 'circle') && !d.fissure && !d.line && !d.sweep
+      && !d.innerFraction && !d.fillFrom && !d.hitOnce && !instanceEffects(inst).some(e => e.type === 'conjure' || e.type === 'vent' || e.type === 'kindle');
+  },
+  hostileImprint: inst => instanceEffects(inst).some(e => (e.type === 'status' && !STATUS_DEFS[e.status]?.beneficial)
+      || (e.type === 'telluricCommand' && e.mode === 'invert'))
+    || instanceTelluric(inst)?.kind === 'filings'
+    || attackSequenceStatuses(inst).some(id => !STATUS_DEFS[id]?.beneficial)
+    || hostSockets(inst).some(s => s.def.mods.some(m => m.stat.startsWith('apply_') && m.value > 0 && !STATUS_DEFS[m.stat.slice(6)]?.beneficial)),
   projectileFlight: inst => instanceDelivery(inst).type === 'projectile',
   glasswork: (inst, mode) => {
     const d = instanceDelivery(inst);
@@ -7630,16 +7651,15 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
       || (d.type === 'projectile' && !!d.plantOnLand?.embed?.beam)
       || hostSockets(inst).some(s => s.def !== asking && s.def.tether !== undefined);
   },
-  /** Arts that shove, yank, hurl, or magnetically displace enemies (native or self-lifted via knockback/Dipolar Imprint). */
+  /** Arts that displace enemies through an impulse or a moving field. */
   shove: (inst, _param, asking) =>
-    !!instanceTelluric(inst)
-    || inst.def.tags.includes('telluric')
+    (instanceTelluric(inst)?.kind === 'lance' || instanceTelluric(inst)?.kind === 'maul')
+    || (instanceDelivery(inst).type === 'ground' && !!(instanceDelivery(inst) as GroundDelivery).pull)
     || inst.def.tags.includes('throw')
     || instanceEffects(inst).some(e => e.type === 'knockback' || e.type === 'pull' || e.type === 'grabThrow' || e.type === 'telluricCommand')
     || hostSockets(inst).some(s => s.def !== asking
-      && (s.def.grantsTags?.includes('telluric')
-        || [...s.def.mods, ...(s.def.perLevel ?? [])].some(m =>
-          (m.stat === 'knockback' && m.value > 0) || (m.stat === 'displaceForce' && m.value !== 0)))),
+      && [...s.def.mods, ...(s.def.perLevel ?? [])].some(m =>
+        (m.stat === 'knockback' && m.value > 0) || (m.stat === 'displaceForce' && m.value !== 0))),
   /** Directional aim-bearing strikes where AimSpec grafts (Wild Abandon,
    *  Alternating Strikes) rotate a real swing, cone, flight, lunge, or ground
    *  bearing; refuses radial/self/aura/construct/summon/target-locked skills. */

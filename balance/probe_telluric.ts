@@ -362,4 +362,138 @@ const pole = (a: ReturnType<typeof spawnFoe>) => a.statuses.find(s => s.id === '
     `suspects=${telluricSuspects.length}, unread=${telluricUnread.map(r => `${r.skillId}|${r.supportId}`).join(',')}`);
 
 }
+
+const inscribe = (w: ReturnType<typeof makeArena>, art: string, gem: string, slot = 0) => {
+  const inst = equip(w, art, slot);
+  inst.sockets[0] = { def: SUPPORTS[gem], level: 5 };
+  return inst;
+};
+{
+  const w = makeArena(), p = w.player, bolt = inscribe(w,'firebolt','lodestar_coil');
+  const aim = vec(p.pos.x+120,p.pos.y);
+  const cast = (at = aim) => { w.executeSkill(p,bolt,at); return w.projectiles[w.projectiles.length-1]; };
+  const ordinary = cast().speed;
+  cast(vec(aim.x,aim.y+100));
+  check('Distant casts restart Winding', !w.compassInk.marks().some(m=>m.kind==='winding' && m.size===8));
+  cast(vec(aim.x+3,aim.y+100));
+  check('Two nearby aim points visibly collapse the lodestar',w.compassInk.marks().some(m=>m.kind==='winding' && m.size===8));
+  const other = equip(w,'spark',1);
+  w.executeSkill(p,other,aim);
+  check('A different projectile spell leaves the charge ready',w.compassInk.marks().some(m=>m.kind==='winding' && m.size===8));
+  const rail=cast();
+  check('Only the following cast gets triple speed and keeps its normal damage multiplier', rail.speed === 3*ordinary && rail.mult === 1 && cast().speed===ordinary);
+  step(w,2.1);
+  cast();
+  check('Expired Winding primers cannot pair', !w.compassInk.marks().some(m=>m.kind==='winding' && m.size===8));
+}
+{
+  const w=makeArena(),p=w.player,root=inscribe(w,'rootstock_bulb','twin_terrellas');
+  const x=p.pos.x+85;
+  check('A one-cap cultivar plants the first gimbal pole', w.useSkill(p,root,vec(x,p.pos.y-24)));
+  step(w,5.7);
+  check('Its natural cooldown leaves time to replant',w.useSkill(p,root,vec(x,p.pos.y+24)));
+  step(w,.5);
+  check('Replanting opens one gate while keeping the cultivar limit',w.compassInk.marks().filter(m=>m.kind==='gate').length===1
+    && w.actors.filter(a=>!a.dead && a.owner===p && a.sourceSkillId==='rootstock_bulb').length===1);
+  const bolt=equip(w,'firebolt',1);
+  w.executeSkill(p,bolt,vec(x+140,p.pos.y));
+  const shot=w.projectiles[w.projectiles.length-1], base=shot.speed;
+  let slowed=false, boosted=false;
+  for(let i=0;i<330 && !boosted;i++){
+    const start=shot.pos.x; w.update(.002);
+    if (shot.pos.x-start < base*.002*.5 && shot.pos.x-start>0) slowed=true;
+    if(shot.speed>=base*2.99) boosted=true;
+  }
+  check('The same live projectile brakes inside the gate and accelerates upon clearing it',slowed && boosted);
+  const victim=spawnFoe(w,shot.pos.x-p.pos.x+29);
+  step(w,.05);
+  check('A rail flight can hit a body between frames',victim.life<victim.maxLife());
+  const foeBolt=makeSkillInstance(SKILLS.firebolt);
+  w.spawnProjectile(victim,foeBolt,vec(x+30,p.pos.y),Math.PI);
+  const hostile=w.projectiles[w.projectiles.length-1];
+  step(w,.18,.002);
+  check('A hostile shot crossing the same gate also receives its exit boost',hostile.gateReleased && hostile.speed===base*3);
+  const snap=serializeSnapshot(w,1);
+  check('Replicas receive the two physical gate endpoints',snap.magneticMarks?.some(m=>m.kind==='gate' && m.points.length===2));
+  step(w,4.1);
+  check('The gate expires independently of the remaining construct',!w.compassInk.marks().some(m=>m.kind==='gate'));
+}
+{
+  const w=makeArena(),p=w.player,foe=spawnFoe(w,64),fire=inscribe(w,'firebolt','voltaic_arc_gap');
+  w.executeSkill(p,fire,foe.pos);step(w,.23,.01);
+  const spark=w.compassInk.marks().find(m=>m.kind==='spark');
+  check('A landed non-lightning hit plants a hittable spark',!!spark);
+  foe.pos.y+=25;
+  const plain=equip(w,'firebolt',1),ray=equip(w,'heliostat_ray',2);
+  w.executeSkill(p,plain,spark!.points[0]);step(w,.24,.01);
+  check('A fire shot crossing the empty spark cannot detonate it',w.compassInk.hasSparks);
+  w.executeSkill(p,ray,spark!.points[0]);
+  check('A different lightning Art hits the object after its original host moves, wounding and pulling that host',!w.compassInk.hasSparks && !!foe.push);
+}
+{
+  const w=makeArena(),p=w.player,foe=spawnFoe(w,48),fire=inscribe(w,'firebolt','bipolar_imprint');
+  const shock=equip(w,'spark',1);
+  // Deterministic single-projectile hits keep the test about application order.
+  const guaranteed = (inst: typeof fire) => {
+    const delivery=inst.def.delivery;
+    inst.def={...inst.def,delivery:delivery.type==='projectile'?{...delivery,count:1,trajectory:undefined}:delivery,
+      effects:inst.def.effects.map(e=>e.type==='status'?{...e,chance:1}:e)};
+  };
+  guaranteed(fire);guaranteed(shock);
+  const pops:string[]=[];
+  const hit=w.compassHit.bind(w);
+  w.compassHit=(target,owner,flat,type,label)=>{if(label==='Resonant Imprint')pops.push(type);hit(target,owner,flat,type,label);};
+  let heat=0;
+  const cast=(inst:typeof fire)=>{
+    // Burning only accepts a stronger replacement. Give each Firebolt a hotter wound.
+    if(inst===fire) p.sheet.setSource('imprint-heat',[mod('addedFire','flat',heat+=22)]);
+    w.executeSkill(p,inst,foe.pos);step(w,.16,.01);
+  };
+  cast(fire);cast(shock);cast(fire);cast(fire);
+  check('An intervening uninscribed Shock breaks the three-burn sequence',pops.length===0);
+  cast(fire);
+  check('The next consecutive Burn pays one fire hit and grants neither pole',pops.join(',')==='fire' && !pole(foe));
+  cast(fire);
+  check('The payout consumes the three applications',pops.length===1);
+  p.sheet.removeSource('imprint-heat');
+  for(let i=0;i<3;i++){w.executeSkill(p,fire,foe.pos);step(w,.16,.01);}
+  check('Weaker ignites refused by a standing Burn cannot advance the imprint',pops.length===1);
+}
+{
+  const w=makeArena(),p=w.player,nova=inscribe(w,'frost_nova','wide_meridian');
+  const axial=spawnFoe(w,110), lateral=spawnFoe(w,0,57);
+  w.executeSkill(p,nova,axial.pos);
+  check('A Meridian nova shows its winding before contact',w.compassInk.marks().some(m=>m.kind==='meridian') && axial.life===axial.maxLife());
+  step(w,.32,.01);
+  check('The opened nova reaches past its old rim and spares the vacated flank',axial.life<axial.maxLife() && lateral.life===lateral.maxLife());
+  const ground=inscribe(w,'cold_vortex','wide_meridian',1);
+  w.executeSkill(p,ground,vec(p.pos.x+120,p.pos.y));step(w,.05);
+  const field=w.zones.find(z=>z.inst===ground);
+  check('A lingering field carries its own continuous uncoiling clock into the snapshot',!!field?.meridian && field.meridian.span>1 && serializeSnapshot(w,2).skillFields?.some(z=>!!z.meridian));
+}
+{
+  const w=makeArena(),p=w.player,blast=inscribe(w,'fireball','wide_meridian');
+  const host=spawnFoe(w,90), side=spawnFoe(w,90,48), beyond=spawnFoe(w,158);
+  w.executeSkill(p,blast,host.pos);step(w,.24,.01);
+  check('An explosive projectile keeps its direct hit while the impact field unwinds',
+    host.life<host.maxLife() && w.compassInk.marks().some(m=>m.kind==='meridian'));
+  step(w,.35,.01);
+  check('The projectile explosion resolves against its stretched footprint',beyond.life<beyond.maxLife() && side.life===side.maxLife());
+}
+{
+  const w=makeArena(),p=w.player,maul=inscribe(w,'compass_hammer','coercive_flux');
+  const body=spawnFoe(w,35), neighbor=spawnFoe(w,69,42), blocker=spawnFoe(w,96);
+  body.applyStatus('austral_pole',0,1,'test');
+  w.executeSkill(p,maul,body.pos);
+  const lane=neighbor.pos.y;
+  let transferred=false;
+  const push=w.pushActor.bind(w);
+  w.pushActor=(target,dir,strength,owner,inst,options)=>{
+    if(target===blocker && inst===maul && options?.noAuthority && strength>15) transferred=true;
+    push(target,dir,strength,owner,inst,options);
+  };
+  for(let i=0;i<40;i++) w.update(.008);
+  check('An inscribed shove pulls a passing neighbor sideways and sends momentum into a blocker', neighbor.pos.y<lane && transferred);
+}
+
 console.log(passed+" Telluric checks passed");

@@ -138,7 +138,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     Array.isArray(pulpitCrew) && pulpitCrew.some(sk => sk.id === 'piercing_arrow')
     && crewSkillsServed(SUPPORTS.splitting, bareDestrier, pulpitCrew) !== null
     && crewSkillsServed(SUPPORTS.catoptric_volley, bareDestrier, pulpitCrew) !== null
-    && crewSkillsServed(SUPPORTS.bipolar_imprint, bareDestrier, pulpitCrew) !== null);
+    && crewSkillsServed(SUPPORTS.voltaic_arc_gap, bareDestrier, pulpitCrew) !== null);
 
   // Ventriloquist's Rig & Outrider's Bridle exclude constructs/summons/minions cleanly
   const prismInst = makeSkillInstance(SKILLS.achromatic_prism, 10, 3);
@@ -152,20 +152,9 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     && supportFitsInst(SUPPORTS.outrider_reins, fireballInst)
     && supportFitsInst(SUPPORTS.ventriloquist_rig, fireballInst));
 
-  // Dipolar Imprint self-lifts status-requiring supports on status-less strikes
   const cleavePlain = makeSkillInstance(SKILLS.cleave, 10, 3);
-  const statusGems = Object.values(SUPPORTS).filter(s =>
-    s.requiresMechanisms?.some(m => m === 'status' || m === 'status:stacking')
-    && (!s.requiresTags || s.requiresTags.some(t => SKILLS.cleave.tags.includes(t)))
-    && (!s.excludeTags || !s.excludeTags.some(t => SKILLS.cleave.tags.includes(t))));
-  if (statusGems.length > 0) {
-    const gem = statusGems[0];
-    const fitsBefore = supportFitsInst(gem, cleavePlain);
-    cleavePlain.sockets[0] = makeSupportInstance(SUPPORTS.bipolar_imprint, 5);
-    const fitsAfter = supportFitsInst(gem, cleavePlain);
-    check(`Dipolar Imprint self-lifts status-gated support (${gem.id}) onto status-less strike`,
-      !fitsBefore && fitsAfter);
-  }
+  check('Resonant Imprint requires a real hostile status', !supportFitsInst(SUPPORTS.bipolar_imprint,cleavePlain)
+    && supportFitsInst(SUPPORTS.bipolar_imprint,makeSkillInstance(SKILLS.firebolt)));
 }
 
 // ===========================================================================
@@ -284,16 +273,9 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   check('Declination Reversal + Seismic March execute cross-direction forward cascades',
     farDeclFoe.life < farDeclFoe.maxLife());
 
-  const w3=makeArena(20261223), p=w3.player;
-  const primary=spawnFoe(w3,p.pos.x+75,p.pos.y,8000), secondary=spawnFoe(w3,p.pos.x+120,p.pos.y+45,8000);
-  const brand=makeSkillInstance(SKILLS.iron_terrella,10,2);
-  brand.sockets[0]=makeSupportInstance(SUPPORTS.twin_terrellas,5);
-  p.skills[0]=brand;
-  check('Twin-Sphere Gimbal brands two living enemies',w3.useSkill(p,brand,primary.pos));
-  step(w3,2.8);
-  check('Second brand starts',w3.useSkill(p,brand,secondary.pos));
-  step(w3,.65);
-  check('Each branded enemy has its own magnetic field',w3.magnetism.brands.has(primary) && w3.magnetism.brands.has(secondary));
+  check('Twin-Sphere Gimbal accepts a placed mirror and declines a brand',
+    supportFitsInst(SUPPORTS.twin_terrellas,makeSkillInstance(SKILLS.silvered_speculum))
+    && !supportFitsInst(SUPPORTS.twin_terrellas,makeSkillInstance(SKILLS.iron_terrella)));
 }
 
 // ===========================================================================
@@ -339,7 +321,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   check('Cantle Vault mounted stampede + Fire Walker + Stepped Ruin lays burning hoof-trails & cascaded blasts',
     vaultTrails >= 2, `vaultTrails=${vaultTrails}`);
 
-  // Cross-Pillar 3-Way Combo: Heliostat Ray + Ventriloquist's Rig + Dipolar Imprint cast from Iron Guignol through Achromatic Prism!
+  // Rigged rays refract from the chosen puppet and leave sparks at their impacts.
   const w2 = makeArena(20261225);
   w2.player.facing = 0;
   const guignol = makeSkillInstance(SKILLS.iron_guignol, 10, 1);
@@ -358,13 +340,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
 
   const ray = makeSkillInstance(SKILLS.heliostat_ray, 10, 2);
   ray.sockets[0] = makeSupportInstance(SUPPORTS.ventriloquist_rig, 5);
-  ray.sockets[1] = makeSupportInstance(SUPPORTS.bipolar_imprint, 22);
+  ray.sockets[1] = makeSupportInstance(SUPPORTS.voltaic_arc_gap, 5);
   w2.executeSkill(w2.player, ray, w2.actors.find(a => !a.dead && a.owner === w2.player && a.sourceSkillId === 'iron_guignol')!.pos);
 
-  const polarizedCount = [prismFoeTop, prismFoeMid, prismFoeBot].filter(f =>
-    f.life < f.maxLife() && f.statuses.some(s => s.id === 'boreal_pole' || s.id === 'austral_pole')).length;
-  check("Cross-Pillar 3-Way: Heliostat Ray + Ventriloquist's Rig + Dipolar Imprint fires from Iron Guignol & disperses 3 magnetized rays through Achromatic Prism",
-    polarizedCount === 3, `polarizedFoes=${polarizedCount}/3`);
+  const rayVictims = [prismFoeTop, prismFoeMid, prismFoeBot];
+  check('A rigged Heliostat refracts through the prism without borrowing either Telluric pole',
+    w2.compassInk.hasSparks && rayVictims.every(f => f.life < f.maxLife() && !f.statuses.some(s=>s.id==='boreal_pole'||s.id==='austral_pole')));
 
   // Cross-Pillar 3-Way Cavalry Execution: Mounted Siderite Lance + Outrider's Bridle + Summary Judgment into Writ-bound prey!
   const w3 = makeArena(20261226);
@@ -647,53 +628,14 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wClone.executeSkill(wClone.player, nova, body.pos);
   check('The cast moves to the aimed echo only when directly selected', ordinary === prey.maxLife() && prey.life < ordinary);
 
-  // (33) Dipolar Imprint + Lodestar Winding + Wide Meridian on Firebolt & Coercive Induction self-lifting via Battering Ram
-  const measureTelluricBolt = (withLodestarAndMeridian: boolean) => {
-    const w = makeArena(20261244);
-    w.player.facing = 0;
-    const bolt = makeSkillInstance(SKILLS.firebolt, 10, 3);
-    bolt.sockets[0] = makeSupportInstance(SUPPORTS.bipolar_imprint, 5);
-    if (withLodestarAndMeridian) {
-      bolt.sockets[1] = makeSupportInstance(SUPPORTS.lodestar_coil, 5);
-      bolt.sockets[2] = makeSupportInstance(SUPPORTS.wide_meridian, 5);
-    }
-    w.player.skills[0] = bolt;
-    const baseRange = SKILLS.firebolt.delivery.type === 'projectile' ? SKILLS.firebolt.delivery.range : 420;
-    const closeTarget = spawnFoe(w, w.player.pos.x + 120, w.player.pos.y, 12000);
-    w.executeSkill(w.player, bolt, vec(closeTarget.pos.x, closeTarget.pos.y));
-    step(w, 0.5);
-    const closeDmg = closeTarget.maxLife() - closeTarget.life;
-    w.kill(closeTarget, true);
-    const farTarget = spawnFoe(w, w.player.pos.x - Math.round(baseRange * 1.22), w.player.pos.y, 12000);
-    w.player.facing = Math.PI;
-    w.executeSkill(w.player, bolt, vec(farTarget.pos.x, farTarget.pos.y));
-    step(w, 2.2);
-    const farHit = farTarget.life < farTarget.maxLife();
-    return { closeDmg, farHit };
-  };
-  const dipBare = measureTelluricBolt(false);
-  const dipFull = measureTelluricBolt(true);
-  const measureRamCleaveShove = (withCoercive: boolean) => {
-    const w = makeArena(20261248);
-    w.player.facing = 0;
-    const cl = makeSkillInstance(SKILLS.cleave, 10, 3);
-    cl.sockets[0] = makeSupportInstance(SUPPORTS.battering_ram, 5);
-    if (withCoercive) cl.sockets[1] = makeSupportInstance(SUPPORTS.coercive_flux, 5);
-    w.player.skills[0] = cl;
-    const foe = spawnFoe(w, w.player.pos.x + 65, w.player.pos.y, 12000);
-    const x0 = foe.pos.x;
-    w.executeSkill(w.player, cl, vec(foe.pos.x, foe.pos.y));
-    step(w, 0.5);
-    return foe.pos.x - x0;
-  };
-  const ramCleave = makeSkillInstance(SKILLS.cleave, 10, 3);
-  ramCleave.sockets[0] = makeSupportInstance(SUPPORTS.battering_ram, 5);
-  const ramShove0 = measureRamCleaveShove(false);
-  const ramShove1 = measureRamCleaveShove(true);
-  check('Dipolar Imprint + Lodestar Winding + Wide Meridian scale Firebolt hit damage & range, and Battering Ram self-lifts Coercive Induction shove distance',
-    dipFull.closeDmg > dipBare.closeDmg * 1.25 && !dipBare.farHit && dipFull.farHit
-      && supportFitsInst(SUPPORTS.coercive_flux, ramCleave) && ramShove1 > ramShove0 * 1.35,
-    `closeDmg=${dipBare.closeDmg.toFixed(1)}->${dipFull.closeDmg.toFixed(1)}, farHit=${dipBare.farHit}->${dipFull.farHit}, ramShove=${ramShove0.toFixed(1)}->${ramShove1.toFixed(1)}`);
+  const ramCleave = makeSkillInstance(SKILLS.cleave,10,3);
+  ramCleave.sockets[0]=makeSupportInstance(SUPPORTS.battering_ram,5);
+  check('Battering Ram opens Coercive Induction on Cleave', supportFitsInst(SUPPORTS.coercive_flux,ramCleave));
+  check('Lodestar Winding fits projectile spells and Wide Meridian fits radial fields',
+    supportFitsInst(SUPPORTS.lodestar_coil,makeSkillInstance(SKILLS.firebolt))
+    && !supportFitsInst(SUPPORTS.lodestar_coil,makeSkillInstance(SKILLS.piercing_arrow))
+    && supportFitsInst(SUPPORTS.wide_meridian,makeSkillInstance(SKILLS.frost_nova))
+    && !supportFitsInst(SUPPORTS.wide_meridian,makeSkillInstance(SKILLS.firebolt)));
 
   // (34) Caltrop Horseshoes on Shield Charge & Mounted Movement Arts (Shield Charge, Riftstep, Crushing Leap) carrying Steed
   const wMountMove = makeArena(20261245);

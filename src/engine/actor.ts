@@ -3586,6 +3586,10 @@ export class Actor {
     this.sheet.setSource(key, mods);
   }
 
+  /** Scoped to the resolving hit so nested casts retain their own source. */
+  statusArt?: { owner: Actor; inst: SkillInstance };
+  statusReceipt?: (target: Actor, id: string, casterId?: number) => void;
+
   /** World-owned interception before any status effects land. */
   statusRelay?: (target: Actor, args: Parameters<Actor['applyStatus']>) => boolean;
 
@@ -3765,6 +3769,7 @@ export class Actor {
           ? def.mods.map(m => ({ ...m, value: m.value * power }))
           : def.mods);
       }
+      if (!def.beneficial) this.statusReceipt?.(this,id,opts?.casterId);
       opts?.transfer?.accepted(this);
       return true;
     }
@@ -3808,6 +3813,9 @@ export class Actor {
         }
       }
     }
+    const rejected = (def.stackPolicy === 'strongest' && !fixedFuse && !banking && dps <= (previousDps ?? 0))
+      || (def.independentStacks && existing.stacks === previousStacks);
+    if (!def.beneficial && !rejected) this.statusReceipt?.(this,id,opts?.casterId);
     opts?.transfer?.accepted(this);
     return true;
   }
