@@ -247,7 +247,7 @@ import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
 import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
-import { drawCompassMark, shapeMeridian } from './vis/compassInk';
+import { drawCompassMark, meridianOutline, shapeMeridian } from './vis/compassInk';
 import { meridianReach } from '../engine/meridian';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
 import { drawProjectileHead } from './vis/projectileHead';
@@ -1355,11 +1355,13 @@ export class Renderer {
           shapeMeridian(ctx,p,radius,mark.meridian,world.time,mark.color);
           ctx.lineWidth = 1.2;
           ctx.globalAlpha = .55;
-          ctx.beginPath(); ctx.arc(p.x,p.y,radius,0,Math.PI*2); ctx.stroke();
+          ctx.beginPath();
+          this.traceAoe(p.x,p.y,radius,mark.meridian.shape,mark.meridian.facing);
+          ctx.stroke();
           ctx.globalAlpha = .13; ctx.fill();
           ctx.globalAlpha = 1;
-          drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape ?? 0,
-            facing:mark.meridian.facing ?? mark.meridian.bearing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
+          drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape,
+            facing:mark.meridian.facing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
             exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
           ctx.restore();
           continue;
@@ -5731,21 +5733,6 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
       }
-      // ARMED PULSE (GroundDelivery.pulse): dormant ground CHARGES — a
-      // warning ring at the pulse's TRUE reach (radius × radiusMult, the
-      // honest-telegraph rule) stands faint the whole dormancy and
-      // brightens through the last 0.45s before the beat, in the lighter
-      // shade of the skill's own color (the armed-fissure grammar, disc
-      // edition — never a palette hijack).
-      if (z.exploded && z.pulse && z.pulse.left > 0 && z.linger > 0) {
-        const g = Math.max(0, Math.min(1, 1 - (z.pulse.next - world.time) / 0.45));
-        ctx.beginPath();
-        this.traceAoe(z.pos.x, z.pos.y, z.radius * z.pulse.radiusMult, z.shape, z.facing, z.arcRad);
-        ctx.strokeStyle = shade(z.color, 0.45);
-        ctx.globalAlpha = 0.14 + 0.55 * g;
-        ctx.lineWidth = 1.5 + 2.5 * g;
-        ctx.stroke();
-      }
       ctx.globalAlpha = 1;
       if (z.onGround && world.walk instanceof GridWalkField && (world.player?.tier ?? 0) === z.tier) {
         const cells = groundedCellsIn(world.walk, z.pos, z.radius, z.onGround);
@@ -5763,6 +5750,22 @@ export class Renderer {
         ctx.restore();
       } else drawSkillField(ctx, z, world.time);
       if (z.meridian) ctx.restore();
+      // Trace the next beat at its own radius, outside the opening slam's ink mask.
+      if (z.exploded && z.pulse && z.pulse.left > 0 && z.linger > 0) {
+        const g = Math.max(0, Math.min(1, 1 - (z.pulse.next - world.time) / 0.45));
+        const radius = z.radius * z.pulse.radiusMult;
+        ctx.save();
+        ctx.strokeStyle = shade(z.color, 0.45);
+        ctx.globalAlpha = 0.14 + 0.55 * g;
+        ctx.lineWidth = 1.5 + 2.5 * g;
+        if (z.meridian) ctx.stroke(meridianOutline(z.meridian, world.time, z.pos, radius));
+        else {
+          ctx.beginPath();
+          this.traceAoe(z.pos.x, z.pos.y, radius, z.shape, z.facing, z.arcRad);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   }
 

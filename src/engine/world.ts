@@ -40905,7 +40905,7 @@ export class World {
         };
         if (meridian) {
           this.compassInk.nova(caster,center,effectTier,cosmeticColor,radius,meridian,landNova,inst.def.id);
-          noteSupportFired(inst,['wide_meridian','counterwound_ribbon'],this.time);
+          this.noteFieldMorph(inst);
         } else landNova();
         fieldAt = center;
         break;
@@ -44708,6 +44708,11 @@ export class World {
         }
       }
     }
+  }
+
+  private noteFieldMorph(inst: SkillInstance): void {
+    const ids = hostSockets(inst).filter(gem => gem.def.fieldMorph).map(gem => gem.def.id);
+    noteSupportFired(inst, ids, this.time);
   }
 
   /** Zone containment: SEGMENT zones (fissure fractures) are CAPSULES —
@@ -70653,7 +70658,7 @@ export class World {
     };
     if (meridian) {
       this.compassInk.nova(p.caster,center,pTier,p.color,radius,meridian,land,p.skillVisualId ?? p.inst.def.id);
-      noteSupportFired(p.inst,['wide_meridian','counterwound_ribbon'],this.time);
+      this.noteFieldMorph(p.inst);
     } else land();
   }
 
@@ -72126,14 +72131,13 @@ export class World {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
       if (!z.meridian && !z.seg && !z.sweep && !z.arcRad && !z.edge && !z.edgeFrac
-        && ((z.shape === 0 && socketSpec(z.inst,'meridianBand') && mechanismHolds('roundMeridian',z.inst))
-          || (z.shape <= AOE_SHAPE.triangle && socketSpec(z.inst,'meridianRibbon') && mechanismHolds('roundMeridian:ribbon',z.inst)))) {
+        && z.shape <= AOE_SHAPE.triangle && socketSpec(z.inst,'fieldMorph') && mechanismHolds('areaMorph',z.inst)) {
         if (!z.exploded && z.linger <= 0) z.delay = Math.max(.28,z.delay);
         z.meridian = castMeridian(z.inst, this.time-dt, Math.max(.16,z.delay+z.linger), z.facing, z.shape);
-        if (z.meridian?.ribbon) z.pos = { ...z.pos };
-        noteSupportFired(z.inst,['wide_meridian','counterwound_ribbon'],this.time);
+        if (z.meridian?.turns) z.pos = { ...z.pos };
+        if (z.meridian) this.noteFieldMorph(z.inst);
       }
-      const anchoredRibbon = !!z.meridian?.ribbon;
+      const anchoredRibbon = !!z.meridian?.turns;
       if (!anchoredRibbon && z.anchor) z.tier = z.anchor.tier;
       else if (!anchoredRibbon && z.follow) z.tier = z.caster.tier;
       else z.tier ??= z.caster.tier;
@@ -81528,7 +81532,7 @@ export class World {
       const meridian = castMeridian(inst, this.time, .28, ang, shape);
       if (!meridian) return landAtPoint(pt,mult);
       this.compassInk.nova(caster,pt,tier,color,burstR,meridian,()=>landAtPoint(pt,mult,meridian),inst.def.id);
-      noteSupportFired(inst,['wide_meridian','counterwound_ribbon'],this.time);
+      this.noteFieldMorph(inst);
     };
 
     resolveAtPoint(focalPt, 1);

@@ -5912,14 +5912,14 @@ export const SUPPORTS: Record<string, SupportDef> = {
   },
   wide_meridian: {
     id: 'wide_meridian', name: 'Wide Meridian',
-    description: 'The circular field uncoils along your cast direction into a long, narrow band. A brief burst unwinds before striking. Lingering ground changes shape across its lifetime.',
-    color: '#a6d8ff', requiresMechanisms: ['roundMeridian'], meridianBand: true,
+    description: 'Stretch the field along your aim and squeeze it from the sides as it opens. This reshapes the whole field, including a sigil’s corners or an unwinding ribbon. Brief bursts stretch before striking.',
+    color: '#a6d8ff', requiresMechanisms: ['areaMorph'], fieldMorph: { stretch: { along: 2.1, across: .24 } },
     mods: [], weight: 5, minDropLevel: 5,
   },
   counterwound_ribbon: {
     id: 'counterwound_ribbon', name: 'Counterwound Ribbon',
-    description: 'Anchor a coiled ribbon where the Art lands. Its outer edge unrolls in one random direction while the core stays planted. Only the ribbon strikes. Square and Triangle Sigils shape the coil. Wide Meridian extends its reach.',
-    color: '#cfad84', requiresMechanisms: ['roundMeridian:ribbon'], meridianRibbon: true,
+    description: 'Anchor a coiled ribbon where the Art lands. Its outer edge unrolls in one random direction while the core stays planted. Only the ribbon strikes. Square and Triangle Sigils shape the coil.',
+    color: '#cfad84', requiresMechanisms: ['areaMorph'], fieldMorph: { unwind: { turns: 3, length: 3.3 } },
     mods: [], weight: 5, minDropLevel: 5,
   },
   bipolar_imprint: {

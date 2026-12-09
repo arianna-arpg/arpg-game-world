@@ -6244,8 +6244,12 @@ export interface SupportDef {
   coilCadence?: true;
   carryImpulse?: true;
   sparkGap?: true;
-  meridianBand?: true;
-  meridianRibbon?: true;
+  /** Local field geometry. Stretches multiply along/across the cast axis.
+   * Unwind contributions add turns and released length (in field radii). */
+  fieldMorph?: {
+    stretch?: { along: number; across: number };
+    unwind?: { turns: number; length: number };
+  };
   fluxImprint?: true;
   railGate?: true;
   cordEyelet?: true;
@@ -7091,7 +7095,7 @@ export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
  *  its seat-bound-or-rides fate is a tsc error naming the field. */
 const MINION_RIDABLE_FIELD_LIST = [
   'polishedFace', 'parallelCut', 'sightlineArray', 'collimation', 'bankGuide', 'focalEmber', 'glintBore',
-  'coilCadence', 'carryImpulse', 'sparkGap', 'meridianBand', 'meridianRibbon', 'fluxImprint', 'railGate',
+  'coilCadence', 'carryImpulse', 'sparkGap', 'fieldMorph', 'fluxImprint', 'railGate',
   'cordEyelet', 'cordBarbs', 'trailingSkein', 'snakeRig', 'chosenProxy',
   'mods', 'perLevel', 'levelBonus', 'levelBonusPer', 'grantsTags',
   'tether', 'aim', 'constructFx', 'devour',
@@ -7305,9 +7309,9 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   },
   chargeConsumer: inst => [instanceChargeCost(inst), instanceSideFeast(inst)].some(cost => cost && cost.amount !== 0)
     || ['needle','bolt'].includes(inst.def.leyden?.kind ?? ''),
-  roundMeridian: (inst, mode) => {
+  areaMorph: inst => {
     const d = instanceDelivery(inst);
-    const fitsShape = (shape: number) => shape === 0 || (mode === 'ribbon' && (shape === AOE_SHAPE.square || shape === AOE_SHAPE.triangle));
+    const fitsShape = (shape: number) => shape === AOE_SHAPE.circle || shape === AOE_SHAPE.square || shape === AOE_SHAPE.triangle;
     if (instanceMods(inst).some(m => m.stat === 'aoeShape' && !fitsShape(m.value)) || instanceWrit(inst)) return false;
     if (d.type === 'projectile') return !!d.explode;
     if (d.type === 'nova') return !d.edgeOnly;

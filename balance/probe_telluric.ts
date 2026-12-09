@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { castMeridian, meridianContains, meridianReach, ribbonFootprint } from '../src/engine/meridian';
+import { castMeridian, fieldFootprint, meridianContains, meridianReach } from '../src/engine/meridian';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { TELLURIC_TREES } from '../src/data/telluricTrees';
@@ -523,9 +523,9 @@ const inscribe = (w: ReturnType<typeof makeArena>, art: string, gem: string, slo
     let fixed = true, smooth = true, bounded = true;
     for (const bearing of [0,.72,2.8,5.31]) {
       const motion = { ...m, shape, bearing, facing: .91 };
-      let previous = ribbonFootprint(motion,0).lip.at(-1)!;
+      let previous = fieldFootprint(motion,0).lip.at(-1)!;
       for (let i=0; i<=120; i++) {
-        const { lip, outline } = ribbonFootprint(motion,i/120);
+        const { lip, outline } = fieldFootprint(motion,i/120);
         const tip = lip.at(-1)!;
         fixed &&= lip[0].x === 0 && lip[0].y === 0 && meridianContains(motion,vec(),100,i/120,vec(),0);
         const forwardStep = (tip.x-previous.x)*Math.cos(bearing) + (tip.y-previous.y)*Math.sin(bearing);
@@ -538,13 +538,22 @@ const inscribe = (w: ReturnType<typeof makeArena>, art: string, gem: string, slo
   }
   check('Each cast rolls a heading and snapshots reproduce the same halfway peel',
     castMeridian(ribbon,0,1,0)!.bearing !== m.bearing
-    && JSON.stringify(ribbonFootprint({...m},.5)) === JSON.stringify(ribbonFootprint(m,.5)));
+    && JSON.stringify(fieldFootprint({...m},.5)) === JSON.stringify(fieldFootprint(m,.5)));
   check('The impact holds the actual contact footprint through its fade',
-    JSON.stringify(ribbonFootprint({...m,landedAt:.63},1)) === JSON.stringify(ribbonFootprint(m,.63)));
+    JSON.stringify(fieldFootprint({...m,landedAt:.63},1)) === JSON.stringify(fieldFootprint(m,.63)));
   ribbon.sockets[1] = {def:SUPPORTS.wide_meridian,level:1};
-  const extended = castMeridian(ribbon,0,1,0)!;
-  check('Stacking Wide Meridian pays out a longer continuous strip',
-    dist(vec(),ribbonFootprint(extended,1).lip.at(-1)!) > dist(vec(),ribbonFootprint(m,1).lip.at(-1)!));
+  const stacked = castMeridian(ribbon,0,1,0)!;
+  for (const shape of [0,1,2]) {
+    const native = {...m, shape, facing: Math.PI / 2, bearing: .72};
+    const combined = {...stacked, shape, facing: native.facing, bearing: native.bearing};
+    for (const [t, open] of [[0,0],[.5,.5],[1,1]]) {
+      const original = fieldFootprint(native,t), result = fieldFootprint(combined,t);
+      check('Shape '+shape+' stretches both edges of the anchored strip at t='+t,
+        result.outline.length === original.outline.length && result.outline.every((p,i) =>
+          dist(p,vec(original.outline[i].x*(1-.76*open),original.outline[i].y*(1+1.1*open))) < 1e-8)
+        && meridianContains(combined,vec(),100,t,vec(),0));
+    }
+  }
 }
 {
   const w=makeArena(), p=w.player, ground=inscribe(w,'devouring_swarm','counterwound_ribbon');
@@ -584,7 +593,56 @@ for (const [sigil, shape] of [['square_sigil',1],['triangle_sigil',2]] as const)
   const sameBearing = {...field.meridian!, shape:0};
   const now = sameBearing.start;
   check(sigil+' cuts a distinct spiral into the starting silhouette',
-    JSON.stringify(ribbonFootprint(sameBearing,now)) !== JSON.stringify(ribbonFootprint(field.meridian!,now)));
+    JSON.stringify(fieldFootprint(sameBearing,now)) !== JSON.stringify(fieldFootprint(field.meridian!,now)));
+}
+for (const [sigil, shape] of [['',0],['square_sigil',1],['triangle_sigil',2]] as const) {
+  const wide = 'wide_meridian', ribbon = 'counterwound_ribbon';
+  const orders = sigil
+    ? [[sigil,wide],[wide,sigil],[wide,ribbon,sigil],[ribbon,wide,sigil],
+      [wide,sigil,ribbon],[ribbon,sigil,wide],[sigil,wide,ribbon],[sigil,ribbon,wide]]
+    : [[wide,ribbon],[ribbon,wide]];
+  const references = new Map<boolean,string>();
+  for (const order of orders) {
+    const w = makeArena(), quake = equip(w,'earthquake');
+    for (const [slot,id] of order.entries()) {
+      const gem = {def:SUPPORTS[id],level:1};
+      assert.ok(w.canSocketFitAt(quake,slot,gem), order.join(' → ')+' rejected '+id);
+      quake.sockets[slot] = gem;
+    }
+    w.executeSkill(w.player,quake,vec(w.player.pos.x+40,w.player.pos.y));
+    step(w,.02,.01);
+    const field = w.zones.find(z=>z.inst===quake)!;
+    const m = field.meridian!, snap = serializeSnapshot(w,1);
+    const peels = order.includes(ribbon);
+    assert.equal(m.shape,shape); assert.equal(m.along,2.1); assert.equal(m.across,.24);
+    assert.equal(m.turns,peels ? 3 : 0);
+    assert.deepEqual(Object.keys(quake.state?.supportFiredAt ?? {}).sort(),order.filter(id=>id===wide || id===ribbon).sort());
+    const halfway = JSON.stringify(fieldFootprint(m,m.start+m.span/2));
+    if (references.has(peels)) assert.equal(halfway,references.get(peels));
+    references.set(peels,halfway);
+
+    const pulse = field.pulse!, r = field.radius*pulse.radiusMult;
+    const landed = fieldFootprint(m,pulse.next);
+    // Sample inside the paid-out tail, or toward the stretched sigil corner.
+    const i = landed.lip.length - 5;
+    const a = peels ? landed.lip[i] : landed.outline[0];
+    const b = peels ? landed.outline[landed.outline.length-1-i] : vec();
+    const occupied = vec((a.x+b.x)/2,(a.y+b.y)/2);
+    const touching = spawnFoe(w,0), clear = spawnFoe(w,0);
+    touching.pos = vec(field.pos.x+r*occupied.x,field.pos.y+r*occupied.y);
+    clear.pos = vec(field.pos.x,field.pos.y+r*.82);
+    assert.ok(meridianContains(m,field.pos,r,pulse.next,touching.pos,touching.radius));
+    assert.ok(!meridianContains(m,field.pos,r,pulse.next,clear.pos,clear.radius));
+    step(w,1.02,.01);
+    const peer = makeArena();
+    applySnapshot(peer,JSON.parse(JSON.stringify(snap)));
+    assert.deepEqual(peer.remoteSkillFields?.find(z=>z.skillId==='earthquake')?.meridian,m);
+    applySnapshot(peer,JSON.parse(JSON.stringify(serializeSnapshot(w,2))));
+    const impact = peer.flashes.find(f=>f.fx==='skillFieldImpact:earthquake' && (f.meridian?.landedAt ?? 0)>=1);
+    check('Deep Tremor '+order.join(' → ')+' lands the visible aftershock on host and guest',
+      touching.life<touching.maxLife() && clear.life===clear.maxLife() && impact?.meridian
+      && JSON.stringify(fieldFootprint(impact.meridian,w.time))===JSON.stringify(fieldFootprint(m,impact.meridian.landedAt!)));
+  }
 }
 {
   const w=makeArena(),p=w.player,blast=inscribe(w,'fireball','wide_meridian');

@@ -1,36 +1,48 @@
-import { meridianAxes, ribbonFootprint, type Meridian } from '../../engine/meridian';
+import { fieldFootprint, fieldStretch, ribbonInkScale, type Meridian } from '../../engine/meridian';
 import type { MagneticMark } from '../../engine/magneticField';
 import type { Vec2 } from '../../core/math';
-/** Clip in world space before stretching the host Art's native circular artwork. */
+function fieldPath(points: Vec2[], center: Vec2, radius: number): Path2D {
+  const path = new Path2D();
+  path.moveTo(center.x + radius * points[0].x, center.y + radius * points[0].y);
+  for (let i = 1; i < points.length; i++) path.lineTo(center.x + radius * points[i].x, center.y + radius * points[i].y);
+  return path;
+}
+
+export function meridianOutline(m: Meridian, now: number, center: Vec2, radius: number): Path2D {
+  const path = fieldPath(fieldFootprint(m, now).outline, center, radius);
+  path.closePath();
+  return path;
+}
+
+/** Clip in world space before applying the same deformation to the Art's native ink. */
 export function shapeMeridian(ctx: CanvasRenderingContext2D, center: Vec2, radius: number, m: Meridian, now: number, color: string, opacity = 1): void {
   if (radius <= 0) return;
-  if (m.ribbon) {
-    const { outline, lip } = ribbonFootprint(m, now);
-    const trace = (points: Vec2[]): Path2D => {
-      const path = new Path2D();
-      path.moveTo(center.x + radius * points[0].x, center.y + radius * points[0].y);
-      for (let i = 1; i < points.length; i++) path.lineTo(center.x + radius * points[i].x, center.y + radius * points[i].y);
-      return path;
-    };
-    const mask = trace(outline);
-    mask.closePath();
+  if (m.turns || m.shape) {
+    const { lip } = fieldFootprint(m, now);
+    const mask = meridianOutline(m, now, center, radius);
     ctx.clip(mask, 'evenodd');
-    ctx.save();
-    ctx.fillStyle = ctx.strokeStyle = color;
-    ctx.globalAlpha *= .42 * opacity;
-    ctx.fill(mask, 'evenodd');
-    ctx.globalAlpha *= 2;
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(1, Math.min(2.5, radius * .035));
-    ctx.stroke(trace(lip));
-    ctx.restore();
+    if (lip.length) {
+      ctx.save();
+      ctx.fillStyle = ctx.strokeStyle = color;
+      ctx.globalAlpha *= .42 * opacity;
+      ctx.fill(mask, 'evenodd');
+      ctx.globalAlpha *= 2;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(1, Math.min(2.5, radius * .035));
+      ctx.stroke(fieldPath(lip, center, radius));
+      ctx.restore();
+    }
   }
-  const {long,short} = meridianAxes(m,1,now);
-  ctx.translate(center.x,center.y);
-  ctx.rotate(m.bearing);
-  ctx.scale(long,short);
-  ctx.rotate(-m.bearing);
-  ctx.translate(-center.x,-center.y);
+  const { xx, xy, yy } = fieldStretch(m, now);
+  ctx.translate(center.x, center.y);
+  ctx.transform(xx, xy, xy, yy, 0, 0);
+  if (m.turns) {
+    const ink = ribbonInkScale(m, now);
+    ctx.rotate(m.bearing);
+    ctx.scale(ink.along, ink.across);
+    ctx.rotate(-m.bearing);
+  }
+  ctx.translate(-center.x, -center.y);
 }
 
 export function drawCompassMark(ctx: CanvasRenderingContext2D, mark: MagneticMark, now: number): boolean {

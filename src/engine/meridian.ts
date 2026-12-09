@@ -1,52 +1,64 @@
 import { clamp, pointSegDist, rand, type Vec2 } from '../core/math';
-import { AOE_SHAPE, socketSpec, type SkillInstance } from './skills';
+import { AOE_SHAPE, hostSockets, type SkillInstance } from './skills';
 
 export interface Meridian {
   start: number;
   span: number;
   bearing: number;
-  shape?: number;
-  facing?: number;
-  ribbon?: boolean;
-  wide?: boolean;
+  shape: number;
+  facing: number;
+  along: number;
+  across: number;
+  turns: number;
+  length: number;
   /** Impacts keep the footprint that actually landed for their entire fade. */
   landedAt?: number;
 }
 
 export function castMeridian(inst: SkillInstance, start: number, span: number, facing: number, shape = 0): Meridian | undefined {
-  const wide = !!socketSpec(inst, 'meridianBand');
-  const ribbon = !!socketSpec(inst, 'meridianRibbon');
-  if (ribbon && (shape === 0 || shape === AOE_SHAPE.square || shape === AOE_SHAPE.triangle)) {
-    return { start, span, facing, shape, bearing: rand(0, 2 * Math.PI), wide, ribbon };
+  if (shape !== AOE_SHAPE.circle && shape !== AOE_SHAPE.square && shape !== AOE_SHAPE.triangle) return;
+  let along = 1, across = 1, turns = 0, length = 0;
+  for (const gem of hostSockets(inst)) {
+    const morph = gem.def.fieldMorph;
+    if (morph?.stretch) {
+      along *= morph.stretch.along;
+      across *= morph.stretch.across;
+    }
+    if (morph?.unwind) {
+      turns += morph.unwind.turns;
+      length += morph.unwind.length;
+    }
   }
-  return wide && shape === 0 ? { start, span, bearing: facing, wide } : undefined;
+  if (along === 1 && across === 1 && !turns) return;
+  return { start, span, facing, shape, bearing: turns ? rand(0, 2 * Math.PI) : facing, along, across, turns, length };
 }
 
 /** Furthest reach from the cast point in units of the original field radius. */
 export function meridianReach(m?: Meridian): number {
   if (!m) return 1;
-  if (m.ribbon) return m.wide ? 4 : 3.3;
-  return 2.1;
+  const rim = m.shape === AOE_SHAPE.square ? Math.SQRT2 : m.shape === AOE_SHAPE.triangle ? 1.25 : 1;
+  return Math.max(rim, m.length) * Math.max(1, m.along, m.across);
 }
 
-function unwindProgress(m: Meridian, now: number): number {
+function morphProgress(m: Meridian, now: number): number {
   const t = clamp(((m.landedAt ?? now) - m.start) / m.span, 0, 1);
   return t * t * (3 - 2 * t);
 }
 
-export function meridianAxes(m: Meridian, radius: number, now: number) {
-  const open = unwindProgress(m, now);
-  const reach = meridianReach(m);
-  const stretch = m.ribbon ? reach / sealRadius(m.shape, m.bearing, m.facing ?? m.bearing) : reach;
-  return { long: radius * (1 + (stretch - 1) * open), short: radius * (1 - .76 * open), open };
+/** World-space transform about the cast point, independent of the release bearing. */
+export function fieldStretch(m: Meridian, now: number) {
+  const open = morphProgress(m, now);
+  const along = 1 + (m.along - 1) * open, across = 1 + (m.across - 1) * open;
+  const c = Math.cos(m.facing), s = Math.sin(m.facing), delta = along - across;
+  return { xx: across + delta * c * c, xy: delta * c * s, yy: across + delta * s * s, along, across };
 }
 
-interface RibbonFootprint { outline: Vec2[]; lip: Vec2[]; minX: number; maxX: number; minY: number; maxY: number }
-const ribbonCache = new WeakMap<Meridian, { time: number; field: RibbonFootprint }>();
+interface FieldFootprint { outline: Vec2[]; lip: Vec2[]; minX: number; maxX: number; minY: number; maxY: number }
+const footprintCache = new WeakMap<Meridian, { time: number; field: FieldFootprint }>();
 
 // Distance to the original seal's perimeter along a radial spoke. The square
 // is world-aligned and the triangle's apex follows the cast, just like inAoe.
-function sealRadius(shape: number | undefined, angle: number, facing: number): number {
+function sealRadius(shape: number, angle: number, facing: number): number {
   if (shape === AOE_SHAPE.square) return 1 / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
   if (shape === AOE_SHAPE.triangle) {
     const sector = 2 * Math.PI / 3;
@@ -56,21 +68,23 @@ function sealRadius(shape: number | undefined, angle: number, facing: number): n
   return 1;
 }
 
-/** The same closed outline, in world axes and units of cast radius, is used
- * for contact, the edge lighting and the mask over the native Art painter. */
-export function ribbonFootprint(m: Meridian, now: number): RibbonFootprint {
-  const time = m.landedAt ?? now, cached = ribbonCache.get(m);
-  if (cached?.time === time) return cached.field;
-  const open = unwindProgress(m, time);
+/** Map the Art's ink along the strip before the whole field receives its aimed stretch. */
+export function ribbonInkScale(m: Meridian, now: number) {
+  const open = morphProgress(m, now);
+  return { along: 1 + (m.length / sealRadius(m.shape, m.bearing, m.facing) - 1) * open, across: 1 - .76 * open };
+}
+
+function peelRibbon(m: Meridian, open: number) {
   const remaining = 1 - open, heading = m.bearing;
   const dx = Math.cos(heading), dy = Math.sin(heading);
-  const payout = meridianReach(m) * open;
+  const payout = m.length * open;
   const outerAngle = heading - Math.PI / 2;
-  const facing = m.facing ?? heading;
+  const facing = m.facing;
   const lip: Vec2[] = [], underside: Vec2[] = [];
   // Sample back from the peel point in fixed angular increments. As turns
   // are released, vertices retire at the hub without shifting the seam.
-  const turns = 3 * remaining, steps = Math.max(1, Math.ceil(turns * 48));
+  const pitch = 1 / Math.max(2, m.turns);
+  const turns = m.turns * remaining, steps = Math.max(1, Math.ceil(turns * 48));
   let seamX = 0, seamY = 0, seamWidth = 0;
   for (let i = 0; i <= steps; i++) {
     const turnsFromSeam = Math.min(turns, (steps - i) / 48);
@@ -82,8 +96,8 @@ export function ribbonFootprint(m: Meridian, now: number): RibbonFootprint {
     // Measure the original strip from the hub. Cutting the outer material
     // off that same spiral gradually exposes its full thickness at the seam.
     const material = remaining * u;
-    const outer = Math.min(1, 1.5 * material);
-    const inner = clamp(1.5 * (material - 1 / 3) + .042, 0, outer);
+    const outer = Math.min(1, material / (1 - pitch));
+    const inner = clamp((material - pitch) / (1 - pitch) + .042, 0, outer);
     const r = perimeter * (outer + inner) / 2;
     const width = perimeter * (outer - inner) / 2 * remaining + .065 * open * u;
     const nx = Math.cos(angle), ny = Math.sin(angle);
@@ -109,23 +123,45 @@ export function ribbonFootprint(m: Meridian, now: number): RibbonFootprint {
       underside.push({ x: x - width * dy, y: y + width * dx });
     }
   }
-  const outline = lip.concat(underside.reverse());
+  return { outline: lip.concat(underside.reverse()), lip };
+}
+
+function sealOutline(m: Meridian): Vec2[] {
+  if (m.shape === AOE_SHAPE.square) return [{x:-1,y:-1}, {x:1,y:-1}, {x:1,y:1}, {x:-1,y:1}];
+  const count = m.shape === AOE_SHAPE.triangle ? 3 : 96;
+  const radius = count === 3 ? 1.25 : 1;
+  return Array.from({ length: count }, (_, i) => {
+    const a = m.facing + i * 2 * Math.PI / count;
+    return { x: radius * Math.cos(a), y: radius * Math.sin(a) };
+  });
+}
+
+/** Final silhouette in units of cast radius. Hit tests and paint use the
+ * same vertices, including the exposed lip of a partially unwound seal. */
+export function fieldFootprint(m: Meridian, now: number): FieldFootprint {
+  const time = m.landedAt ?? now, cached = footprintCache.get(m);
+  if (cached?.time === time) return cached.field;
+  const { outline, lip } = m.turns ? peelRibbon(m, morphProgress(m, time)) : { outline: sealOutline(m), lip: [] };
+  const { xx, xy, yy } = fieldStretch(m, time);
   const field = { outline, lip, minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
   for (const p of outline) {
+    const { x, y } = p;
+    p.x = xx * x + xy * y;
+    p.y = xy * x + yy * y;
     field.minX = Math.min(field.minX, p.x);
     field.maxX = Math.max(field.maxX, p.x);
     field.minY = Math.min(field.minY, p.y);
     field.maxY = Math.max(field.maxY, p.y);
   }
-  ribbonCache.set(m, { time, field });
+  footprintCache.set(m, { time, field });
   return field;
 }
 
 export function meridianContains(m: Meridian, center: Vec2, radius: number, now: number, p: Vec2, body: number): boolean {
   if (radius <= 0) return false;
   const x = p.x - center.x, y = p.y - center.y;
-  if (m.ribbon) {
-    const { outline, minX, maxX, minY, maxY } = ribbonFootprint(m, now);
+  if (m.turns || m.shape !== AOE_SHAPE.circle) {
+    const { outline, minX, maxX, minY, maxY } = fieldFootprint(m, now);
     const px = x / radius, py = y / radius, reach = body / radius;
     if (px < minX - reach || px > maxX + reach || py < minY - reach || py > maxY + reach) return false;
     let inside = false;
@@ -138,8 +174,8 @@ export function meridianContains(m: Meridian, center: Vec2, radius: number, now:
     }
     return inside;
   }
-  const { long, short } = meridianAxes(m, radius, now);
-  const c = Math.cos(m.bearing), s = Math.sin(m.bearing);
-  return ((x * c + y * s) / Math.max(.01, long + body)) ** 2
-    + ((y * c - x * s) / Math.max(.01, short + body)) ** 2 <= 1;
+  const { along, across } = fieldStretch(m, now);
+  const c = Math.cos(m.facing), s = Math.sin(m.facing);
+  return ((x * c + y * s) / Math.max(.01, radius * along + body)) ** 2
+    + ((y * c - x * s) / Math.max(.01, radius * across + body)) ** 2 <= 1;
 }

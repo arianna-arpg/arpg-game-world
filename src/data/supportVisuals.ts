@@ -31,7 +31,7 @@ type Metadata = 'id'|'name'|'color'|'description'|'requiresTags'|'excludeTags'|'
 /** New structural mechanics require a placement decision at compile time. Rolled axes are resolved separately. */
 export const FIELD_ROLES = {
   coilCadence:['sequence','flight'], carryImpulse:['target'], sparkGap:['field','hit'],
-  meridianBand:['field'], meridianRibbon:['field'], fluxImprint:['target','hit'], railGate:['field','flight'],
+  fieldMorph:['field'], fluxImprint:['target','hit'], railGate:['field','flight'],
   cordEyelet:['field'], cordBarbs:['field','target'], trailingSkein:['field'], snakeRig:['companion','sequence'], chosenProxy:['cast','companion'],
   inverseStages:['timing'], chargeFloor:['resource'], martialChain:['sequence'], vacuumAperture:['field'],
   guardRim:['field'], lightningWard:['recovery'], chiPoint:['field'],
