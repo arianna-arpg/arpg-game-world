@@ -164,7 +164,7 @@ export class MagneticField {
   get hasShards(): boolean { return this.shards.size > 0; }
   breakShards(caster: Actor, inst: SkillInstance, tier: number, dir: number, inside: (p: Vec2, r: number) => boolean, one = false, alreadyHit?: ReadonlyMap<number, number>): boolean {
     for (const [foe, shards] of this.shards) {
-      if (alreadyHit?.has(foe.id) || foe.dead || foe.tier !== tier || !this.world.hostileTo(caster, foe) || foe.invulnerable || foe.untargetable)
+      if (!this.world.actors.includes(foe) || alreadyHit?.has(foe.id) || foe.dead || foe.tier !== tier || !this.world.hostileTo(caster, foe) || foe.invulnerable || foe.untargetable)
         continue;
       let broke = false;
       for (let i = shards.length - 1; i >= 0; i--) {

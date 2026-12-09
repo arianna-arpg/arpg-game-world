@@ -41020,7 +41020,9 @@ export class World {
       }
 
       case 'cone': {
-        if (def.id === 'amber_discharge') {
+        const coneSigil = Math.round(caster.sheet.get('aoeShape', tags, extra));
+        const sigiled = coneSigil === 1 || coneSigil === 2;
+        if (def.id === 'amber_discharge' && !sigiled) {
           const range = d.range * aoeScale * caster.sheet.get('telluricRange', tags, extra);
           const [from, tip] = this.magnetism.traceTip(caster, castPos, aim, range,
             165 * caster.sheet.get('projectileSpeed', tags, extra), effectTier);
@@ -41055,8 +41057,6 @@ export class World {
         // range — the melee-ish figure, deliberately distinct from the
         // cone it replaces. The sigil replaces the wedge's WHOLE geometry
         // (edge bands included); drawn == tested through one mapping.
-        const coneSigil = Math.round(caster.sheet.get('aoeShape', tags, extra));
-        const sigiled = coneSigil === 1 || coneSigil === 2;
         // Triangle: inAoe's equilateral (apex toward facing, circumradius
         // = R×1.25) mapped so the APEX lands exactly at range and the
         // BASE SIDE passes through the caster's feet — center a third of
@@ -70752,6 +70752,7 @@ export class World {
   }
 
   private projectileHitPool(p: Projectile): readonly Actor[] {
+    // SOVEREIGNTY: census — broad-phase candidates only. Both impact loops test isEnemyOf against the projectile’s launch tier before contact.
     this.syncProjActorScratches(false);
     if (p.projectileOrbit) return this.actors;
     if (this.actorGridBuiltLen !== this.actors.length) this.actorGridRev++;
@@ -81148,7 +81149,7 @@ export class World {
     let bestFoe: Actor | null = null;
     let bestD = seekSpan;
     for (const foe of this.enemiesOf(p.caster, pTier)) {
-      if (foe.dead || foe.invulnerable || p.hits.has(foe.id)) continue;
+      if (foe.tier !== pTier || foe.dead || foe.invulnerable || p.hits.has(foe.id)) continue;
       if (!foe.statuses.some(s => s.id === wantPole)) continue;
       const dd = dist(p.pos, foe.pos);
       if (dd >= bestD) continue;
@@ -81438,7 +81439,8 @@ export class World {
     const baseImp = (fx.impulse ?? 140) * 0.55 * forceStat;
 
     const landAtPoint = (pt: Vec2, multScale: number, meridian?: Meridian): void => {
-      const scanR = fx.mode === 'converge' ? Math.max(burstR * 1.65, 90 * rangeStat) : burstR;
+      const convergeReach = tags.has('ultimate') ? maxReach : 90 * rangeStat;
+      const scanR = fx.mode === 'converge' ? Math.max(burstR * 1.65, convergeReach) : burstR;
 
       const affected: { foe: Actor; hadPole: TelluricPole | null; stacks: number }[] = [];
       for (const foe of this.enemiesOf(caster, tier)) {

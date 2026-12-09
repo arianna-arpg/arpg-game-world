@@ -1084,7 +1084,7 @@ export const SKILL_ICON_CATALOG = {
   supreme_indictment: ["scoreScroll","execute","crown"],
   supreme_indictment_foreclose: ["ledger","converge","crown"],
   grand_orrery: ["orbit","converge","prism"],
-  excite_lodestar: ["capacitor","orbit","lightning"],
+  excite_lodestar: ["orb","focus","capacitor"],
   ferrofluid_meniscus: ["blades","orbit","wave"],
   siderite_lance: ["spear","seek","snowflake"],
   amber_discharge: ["capacitor","beam","lightning"],
