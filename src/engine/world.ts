@@ -40815,7 +40815,7 @@ export class World {
         // WALLS SHAPE BURSTS (occlusion): the wash reaches only what the
         // origin has a firing line to — cover is cover even inside the ring.
         const phase = this.skillOcclusion(caster, inst) === 'free';
-        const meridian = !shape ? castMeridian(inst, this.time, .28, castFacing) : undefined;
+        const meridian = castMeridian(inst, this.time, .28, castFacing, shape);
         const center = {...origin};
         const within = (p:Vec2,r:number) => meridian ? meridianContains(meridian,center,radius,this.time,p,r)
           : inAoe(center,radius,shape,castFacing,p,r);
@@ -70621,7 +70621,7 @@ export class World {
     // Square/triangle sigils extend slightly past circle radius (corners up to √2·r, apex up to 1.5·r).
     const queryR = bShape ? radius * 1.6 : radius;
     const center = {...at}, bearing = p.dir;
-    const meridian = !bShape ? castMeridian(p.inst, this.time, .28, bearing) : undefined;
+    const meridian = castMeridian(p.inst, this.time, .28, bearing, bShape);
     const within = (pos: Vec2, r: number) => meridian ? meridianContains(meridian,center,radius,this.time,pos,r)
       : inAoe(center, radius, bShape, bearing, pos, r);
     const land = () => {
@@ -72127,10 +72127,11 @@ export class World {
     try {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
-      if (!z.meridian && z.shape === 0 && !z.seg && !z.sweep && !z.arcRad && !z.edge && !z.edgeFrac
-        && (socketSpec(z.inst,'meridianBand') || socketSpec(z.inst,'meridianRibbon')) && mechanismHolds('roundMeridian',z.inst)) {
+      if (!z.meridian && !z.seg && !z.sweep && !z.arcRad && !z.edge && !z.edgeFrac
+        && ((z.shape === 0 && socketSpec(z.inst,'meridianBand') && mechanismHolds('roundMeridian',z.inst))
+          || (z.shape <= AOE_SHAPE.triangle && socketSpec(z.inst,'meridianRibbon') && mechanismHolds('roundMeridian:ribbon',z.inst)))) {
         if (!z.exploded && z.linger <= 0) z.delay = Math.max(.28,z.delay);
-        z.meridian = castMeridian(z.inst, this.time-dt, Math.max(.16,z.delay+z.linger), z.facing);
+        z.meridian = castMeridian(z.inst, this.time-dt, Math.max(.16,z.delay+z.linger), z.facing, z.shape);
         noteSupportFired(z.inst,['wide_meridian','counterwound_ribbon'],this.time);
       }
       this.resolvingSyzygyPole = z.syzygyPole;
@@ -81521,7 +81522,7 @@ export class World {
       this.strikeSurfaces(caster,pt,meridian ? burstR*2.1 : burstR,reaches,undefined,tier);
     };
     const resolveAtPoint = (pt:Vec2, mult:number) => {
-      const meridian = !shape ? castMeridian(inst, this.time, .28, ang) : undefined;
+      const meridian = castMeridian(inst, this.time, .28, ang, shape);
       if (!meridian) return landAtPoint(pt,mult);
       this.compassInk.nova(caster,pt,tier,color,burstR,meridian,()=>landAtPoint(pt,mult,meridian),inst.def.id);
       noteSupportFired(inst,['wide_meridian','counterwound_ribbon'],this.time);

@@ -1288,7 +1288,7 @@ export class Renderer {
         if (f.companionCue?.from && !this.companionCuePointVisible(f.companionCue.from, f.companionCue.from.tier, world)) continue;
         if (f.meridian) {
           ctx.save();
-          shapeMeridian(ctx,f.pos,f.radius,f.meridian,world.time);
+          shapeMeridian(ctx,f.pos,f.radius,f.meridian,world.time,f.color,f.life / f.maxLife);
           this.drawTerrainFlash(f, world);
           ctx.restore();
         } else this.drawTerrainFlash(f, world);
@@ -1351,14 +1351,14 @@ export class Renderer {
         ctx.beginPath();
         if (mark.kind === 'meridian' && mark.meridian && mark.skillId) {
           const radius = mark.size!;
-          shapeMeridian(ctx,p,radius,mark.meridian,world.time);
+          shapeMeridian(ctx,p,radius,mark.meridian,world.time,mark.color);
           ctx.lineWidth = 1.2;
           ctx.globalAlpha = .55;
           ctx.beginPath(); ctx.arc(p.x,p.y,radius,0,Math.PI*2); ctx.stroke();
           ctx.globalAlpha = .13; ctx.fill();
           ctx.globalAlpha = 1;
-          drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:0,
-            facing:mark.meridian.bearing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
+          drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape ?? 0,
+            facing:mark.meridian.facing ?? mark.meridian.bearing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
             exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
           ctx.restore();
           continue;
@@ -5614,7 +5614,7 @@ export class Renderer {
       }
       if (z.meridian) {
         ctx.save();
-        shapeMeridian(ctx,z.pos,z.radius,z.meridian,world.time);
+        shapeMeridian(ctx,z.pos,z.radius,z.meridian,world.time,z.color);
       }
       ctx.beginPath();
       this.traceAoe(z.pos.x, z.pos.y, z.radius, z.shape, z.facing, z.arcRad);

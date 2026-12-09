@@ -1,31 +1,29 @@
-import { meridianAxes, ribbonStrands, ribbonThickness, type Meridian } from '../../engine/meridian';
+import { meridianAxes, ribbonFootprint, type Meridian } from '../../engine/meridian';
 import type { MagneticMark } from '../../engine/magneticField';
 import type { Vec2 } from '../../core/math';
 /** Clip in world space before stretching the host Art's native circular artwork. */
-export function shapeMeridian(ctx: CanvasRenderingContext2D, center: Vec2, radius: number, m: Meridian, now: number): void {
+export function shapeMeridian(ctx: CanvasRenderingContext2D, center: Vec2, radius: number, m: Meridian, now: number, color: string, opacity = 1): void {
   if (radius <= 0) return;
   if (m.ribbon) {
-    const mask = new Path2D();
-    const width = radius * ribbonThickness;
-    for (const strand of ribbonStrands(m, now)) {
-      let prev: Vec2 | undefined;
-      for (const uv of strand) {
-        const p = { x:center.x+radius*uv.x, y:center.y+radius*uv.y };
-        mask.moveTo(p.x+width,p.y);
-        mask.arc(p.x,p.y,width,0,Math.PI*2);
-        if (prev) {
-          const a = Math.atan2(p.y-prev.y,p.x-prev.x);
-          const nx = -Math.sin(a)*width, ny = Math.cos(a)*width;
-          mask.moveTo(prev.x-nx,prev.y-ny);
-          mask.lineTo(p.x-nx,p.y-ny);
-          mask.lineTo(p.x+nx,p.y+ny);
-          mask.lineTo(prev.x+nx,prev.y+ny);
-          mask.closePath();
-        }
-        prev = p;
-      }
-    }
-    ctx.clip(mask);
+    const { outline, lip } = ribbonFootprint(m, now);
+    const trace = (points: Vec2[]): Path2D => {
+      const path = new Path2D();
+      path.moveTo(center.x + radius * points[0].x, center.y + radius * points[0].y);
+      for (let i = 1; i < points.length; i++) path.lineTo(center.x + radius * points[i].x, center.y + radius * points[i].y);
+      return path;
+    };
+    const mask = trace(outline);
+    mask.closePath();
+    ctx.clip(mask, 'evenodd');
+    ctx.save();
+    ctx.fillStyle = ctx.strokeStyle = color;
+    ctx.globalAlpha *= .42 * opacity;
+    ctx.fill(mask, 'evenodd');
+    ctx.globalAlpha *= 2;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(1, Math.min(2.5, radius * .035));
+    ctx.stroke(trace(lip));
+    ctx.restore();
   }
   const {long,short} = meridianAxes(m,1,now);
   ctx.translate(center.x,center.y);

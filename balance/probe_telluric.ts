@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { castMeridian, meridianContains, ribbonStrands } from '../src/engine/meridian';
+import { castMeridian, meridianContains, ribbonFootprint } from '../src/engine/meridian';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { TELLURIC_TREES } from '../src/data/telluricTrees';
@@ -14,7 +14,7 @@ import { makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
 import { compatCensus } from '../src/sim/compat';
 import {
-  instanceEffects, instanceTelluric, makeSkillInstance,
+  instanceEffects, instanceTelluric, makeSkillInstance, supportFitsInst,
 } from '../src/engine/skills';
 import { previewSkill } from '../src/engine/skillPreview';
 import { forgeItem } from '../src/engine/itemgen';
@@ -510,16 +510,44 @@ const inscribe = (w: ReturnType<typeof makeArena>, art: string, gem: string, slo
   check('Deep Tremor keeps its native field and the stretching footprint on guests',!!field?.meridian);
   step(w,1.02,.01);
   check('Deep Tremor keeps its native aftershock and freezes its landed geometry',serializeSnapshot(w,2).flashes.some(f=>f.fx==='skillFieldImpact:earthquake' && (f.meridian?.landedAt ?? 0)>=1));
-  const ribbon=inscribe(w,'cold_vortex','counterwound_ribbon',1), m=castMeridian(ribbon,0,1,0)!;
-  const path=ribbonStrands(m,.5)[1];
-  const sample=path[8];
-  check('A winding strand hits on its painted spine',meridianContains(m,p.pos,100,.5,{x:p.pos.x+100*sample.x,y:p.pos.y+100*sample.y},0));
-  const end=ribbonStrands(m,1);
-  const gap=(end[0][16].x+end[1][0].x)/2;
-  check('The unwound ribbon has a real gap between strands',!meridianContains(m,p.pos,100,1,{x:p.pos.x+100*gap,y:p.pos.y},0));
-  ribbon.sockets[1]={def:SUPPORTS.wide_meridian,level:1};
-  const stacked=castMeridian(ribbon,0,1,0)!;
-  check('Wide Meridian increases ribbon reach without filling its gaps',ribbonStrands(stacked,1)[2][16].x>end[2][16].x && stacked.ribbon);
+  const ribbon = inscribe(w,'cold_vortex','counterwound_ribbon',1);
+  const m = castMeridian(ribbon,0,1,0)!;
+  const hit = (along: number, across: number, body = 0) => meridianContains(m,vec(),100,1,{
+    x: along * Math.cos(m.bearing) - across * Math.sin(m.bearing),
+    y: along * Math.sin(m.bearing) + across * Math.cos(m.bearing),
+  },body);
+  check('The released ribbon has a continuous damaging tail and clear flanks',
+    [-155,-100,0,50,125,160].every(x => hit(x,0)) && !hit(0,12) && hit(0,12,9));
+  check('Each cast rolls a heading and snapshots reproduce the same halfway peel',
+    castMeridian(ribbon,0,1,0)!.bearing !== m.bearing
+    && JSON.stringify(ribbonFootprint({...m},.5)) === JSON.stringify(ribbonFootprint(m,.5)));
+  check('The impact holds the actual contact footprint through its fade',
+    JSON.stringify(ribbonFootprint({...m,landedAt:.63},1)) === JSON.stringify(ribbonFootprint(m,.63)));
+  ribbon.sockets[1] = {def:SUPPORTS.wide_meridian,level:1};
+  const extended = castMeridian(ribbon,0,1,0)!;
+  check('Stacking Wide Meridian pays out a longer continuous strip',
+    dist(vec(),ribbonFootprint(extended,1).lip.at(-1)!) > dist(vec(),ribbonFootprint(m,1).lip.at(-1)!));
+}
+for (const [sigil, shape] of [['square_sigil',1],['triangle_sigil',2]] as const) {
+  const w = makeArena(), p = w.player;
+  const ground = inscribe(w,'cold_vortex',sigil);
+  check(sigil+' admits Ribbon after the sigil',supportFitsInst(SUPPORTS.counterwound_ribbon,ground));
+  ground.sockets[1] = {def:SUPPORTS.counterwound_ribbon,level:1};
+  w.executeSkill(p,ground,vec(p.pos.x+60,p.pos.y)); step(w,.03,.01);
+  const field = w.zones.find(z=>z.inst===ground)!;
+  const remote = serializeSnapshot(w,1).skillFields?.find(z=>z.skillId===ground.def.id)?.meridian;
+  check(sigil+' winding survives placement and replication',field.meridian?.shape===shape
+    && remote?.bearing===field.meridian.bearing && remote.shape===shape);
+  const nova = inscribe(w,'frost_nova','counterwound_ribbon',1);
+  check(sigil+' fits after Ribbon',supportFitsInst(SUPPORTS[sigil],nova));
+  nova.sockets[1] = {def:SUPPORTS[sigil],level:1};
+  w.executeSkill(p,nova,vec(p.pos.x,p.pos.y+60));
+  const wave = w.compassInk.marks().find(m=>m.kind==='meridian')?.meridian;
+  check(sigil+' burst telegraphs its own wound shape',wave?.shape===shape);
+  const sameBearing = {...field.meridian!, shape:0};
+  const now = sameBearing.start;
+  check(sigil+' cuts a distinct spiral into the starting silhouette',
+    JSON.stringify(ribbonFootprint(sameBearing,now)) !== JSON.stringify(ribbonFootprint(field.meridian!,now)));
 }
 {
   const w=makeArena(),p=w.player,blast=inscribe(w,'fireball','wide_meridian');

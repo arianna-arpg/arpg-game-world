@@ -7305,12 +7305,13 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   },
   chargeConsumer: inst => [instanceChargeCost(inst), instanceSideFeast(inst)].some(cost => cost && cost.amount !== 0)
     || ['needle','bolt'].includes(inst.def.leyden?.kind ?? ''),
-  roundMeridian: inst => {
+  roundMeridian: (inst, mode) => {
     const d = instanceDelivery(inst);
-    if (instanceMods(inst).some(m => m.stat === 'aoeShape' && m.value !== 0) || instanceWrit(inst)) return false;
+    const fitsShape = (shape: number) => shape === 0 || (mode === 'ribbon' && (shape === AOE_SHAPE.square || shape === AOE_SHAPE.triangle));
+    if (instanceMods(inst).some(m => m.stat === 'aoeShape' && !fitsShape(m.value)) || instanceWrit(inst)) return false;
     if (d.type === 'projectile') return !!d.explode;
     if (d.type === 'nova') return !d.edgeOnly;
-    return d.type === 'ground' && (!d.shape || d.shape === 'circle') && !d.fissure && !d.line && !d.sweep
+    return d.type === 'ground' && fitsShape(AOE_SHAPE[d.shape ?? 'circle']) && !d.fissure && !d.line && !d.sweep
       && !d.innerFraction && !d.fillFrom && !d.hitOnce && !instanceEffects(inst).some(e => e.type === 'conjure' || e.type === 'vent' || e.type === 'kindle');
   },
   hostileImprint: inst => instanceEffects(inst).some(e => (e.type === 'status' && !STATUS_DEFS[e.status]?.beneficial)
