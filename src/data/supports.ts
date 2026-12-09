@@ -5894,7 +5894,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   lodestar_coil: {
     id: 'lodestar_coil', name: 'Lodestar Winding',
-    description: 'Aim two casts within 64 units of one another in 2 seconds to collapse a lodestar. Your next cast of this spell within 4 seconds fires at triple projectile speed.',
+    description: 'Aim two casts within 64 units of one another in 2 seconds to collapse a lodestar. Aim this spell within 64 units of the collapsed lodestar within 4 seconds for triple projectile speed. A distant third cast starts a new cadence.',
     color: '#88c4ff', requiresTags: ['spell'], requiresMechanisms: ['projectileFlight'], coilCadence: true,
     mods: [], weight: 5, minDropLevel: 4,
   },
@@ -5914,6 +5914,12 @@ export const SUPPORTS: Record<string, SupportDef> = {
     id: 'wide_meridian', name: 'Wide Meridian',
     description: 'The circular field uncoils along your cast direction into a long, narrow band. A brief burst unwinds before striking. Lingering ground changes shape across its lifetime.',
     color: '#a6d8ff', requiresMechanisms: ['roundMeridian'], meridianBand: true,
+    mods: [], weight: 5, minDropLevel: 5,
+  },
+  counterwound_ribbon: {
+    id: 'counterwound_ribbon', name: 'Counterwound Ribbon',
+    description: 'Break a circular field into three strands of a spiral. Only the strands strike. As they unwind along your aim, the gaps travel with them. Wide Meridian stretches the ribbon further.',
+    color: '#cfad84', requiresMechanisms: ['roundMeridian'], meridianRibbon: true,
     mods: [], weight: 5, minDropLevel: 5,
   },
   bipolar_imprint: {

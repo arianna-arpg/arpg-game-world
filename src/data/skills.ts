@@ -16049,7 +16049,7 @@ export const SKILLS: Record<string, SkillDef> = {
   ferric_annulus: {
     tree: TELLURIC_TREES.ferric_annulus,
     id: 'ferric_annulus', name: 'Ferric Annulus',
-    description: "While equipped, gather up to six visible iron filings from nearby wall impacts, body slams and magnetic collisions. Cast to throw the stored filings in a fan. Each filing gives an unpolarized enemy a random pole.",
+    description: "While equipped, gather up to six visible iron filings from nearby wall impacts, body slams and magnetic collisions. Cast to throw the stored filings in a fan. An empty cast throws one starter filing. Each filing gives an unpolarized enemy a random pole.",
     tags: ['attack', 'spell', 'telluric', 'physical', 'lightning', 'projectile'], color: '#bcd6f2',
     manaCost: 8, cooldown: .8, useTime: 0.36,
     baseDamage: { physical: [4, 6], lightning: [1, 3] },
@@ -16071,12 +16071,12 @@ export const SKILLS: Record<string, SkillDef> = {
   compass_hammer: {
     tree: TELLURIC_TREES.compass_hammer,
     id: 'compass_hammer', name: 'Compass Maul',
-    description: "Pull Boreal enemies toward the swing and launch Austral enemies away. An uncharged enemy takes a random pole. The head breaks any embedded needles it crosses. Drive enemies into masonry or another body for the heavy impact.",
+    description: "Draw nearby foes toward the hammer tip, then launch Boreal enemies and pull Austral enemies. An uncharged enemy takes a random pole. While equipped, emit the opposite of your hotbar’s majority pole at close range. A balanced bar gives no aura. The head breaks any embedded needles it crosses. Drive enemies into masonry or another body for the heavy impact.",
     tags: ['attack', 'telluric', 'melee', 'physical', 'lightning', 'aoe'], color: '#ffb870',
     manaCost: 10, cooldown: 0, useTime: 0.48,
     baseDamage: { physical: [7, 11], lightning: [2, 4] },
     delivery: { type: 'melee', range: 43, arcDeg: 78 },
-    telluric: { kind: 'maul', pole: 'austral_pole', impulseScale: 1.15 },
+    telluric: { kind: 'maul', pole: 'boreal_pole', impulseScale: 1.15 },
     effects: [
       { type: 'damage' },
       { type: 'status', status: 'stun', chance: 0.25 },

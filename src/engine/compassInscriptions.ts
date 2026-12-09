@@ -39,6 +39,7 @@ type Impression = {
   count: number;
 };
 type Wave = Site & {
+  skillId: string;
   radius: number;
   color: string;
   meridian: Meridian;
@@ -71,6 +72,7 @@ function gateInterval(g: Gate, p: Vec2, dir: number, reach: number): [
     return [lo, hi];
 }
 export class CompassInscriptions {
+  private windingEchoes: (Site & { fired: boolean })[] = [];
   private windings: Winding[] = [];
   private placements: Site[] = [];
   private gates: Gate[] = [];
@@ -84,6 +86,7 @@ export class CompassInscriptions {
   constructor(private world: World) { }
   clear(): void {
     this.windings = [];
+    this.windingEchoes = [];
     this.placements = [];
     this.gates = [];
     this.sparks = [];
@@ -96,8 +99,11 @@ export class CompassInscriptions {
   }
   update(): void {
     const live = (s: Site) => !s.owner.dead && s.expires > this.world.time;
-    if (this.windings.length)
+    if (this.windingEchoes.length) this.windingEchoes = this.windingEchoes.filter(live);
+    if (this.windings.length) {
+      for (const star of this.windings) if (star.ready && !live(star) && !star.owner.dead) this.fadeWinding(star, false);
       this.windings = this.windings.filter(live);
+    }
     if (this.placements.length)
       this.placements = this.placements.filter(live);
     if (this.gates.length)
@@ -131,17 +137,23 @@ export class CompassInscriptions {
     const i = this.windings.findIndex(s => s.owner === owner && s.key === gem);
     const old = i >= 0 ? this.windings.splice(i, 1)[0] : undefined;
     if (old && old.expires > this.world.time && old.tier === tier) {
+      const nearby = dist(old.at, aim) <= 64;
       if (old.ready) {
-        noteSupportFired(inst, [gem.def.id], this.world.time);
-        return true;
-      }
-      if (dist(old.at, aim) <= 64) {
+        this.fadeWinding(old, nearby);
+        if (nearby) {
+          noteSupportFired(inst, [gem.def.id], this.world.time);
+          return true;
+        }
+      } else if (nearby) {
         this.windings.push({ ...old, at: midpoint(old.at, aim), ready: true, expires: this.world.time + 4 });
         return false;
       }
     }
     this.windings.push({ owner, key: gem, ready: false, at: { ...aim }, tier, expires: this.world.time + 2 });
     return false;
+  }
+  private fadeWinding(star: Winding, fired: boolean): void {
+    this.windingEchoes.push({ ...star, fired, expires: this.world.time + .32 });
   }
   placed(owner: Actor, inst: SkillInstance, pos: Vec2, tier: number): void {
     if (!socketSpec(inst, 'railGate'))
@@ -294,13 +306,15 @@ export class CompassInscriptions {
   private burst(pos: Vec2, tier: number, radius: number, color: string): void {
     this.world.flashes.push({ fx: mechanicBurst('telluricDissonance'), pos: { ...pos }, radius, color, life: .22, maxLife: .22, recoveryCueTier: tier });
   }
-  nova(owner: Actor, at: Vec2, tier: number, color: string, radius: number, meridian: Meridian, land: () => void): void {
-    this.waves.push({ owner, at: { ...at }, tier, color, radius, meridian, expires: meridian.start + meridian.span, land });
+  nova(owner: Actor, at: Vec2, tier: number, color: string, radius: number, meridian: Meridian, land: () => void, skillId: string): void {
+    this.waves.push({ skillId, owner, at: { ...at }, tier, color, radius, meridian, expires: meridian.start + meridian.span, land });
   }
   marks(): MagneticMark[] {
     const marks: MagneticMark[] = [];
     for (const s of this.sparks)
       marks.push({ kind: 'spark', points: [s.at], tier: s.tier, color: '#ffe181' });
+    for (const s of this.windingEchoes)
+      marks.push({ kind: s.fired ? 'windingRelease' : 'windingFade', points: [s.at], tier: s.tier, color: '#99d9ff', size: Math.max(0,(s.expires - this.world.time) / .32) });
     for (const s of this.windings)
       marks.push({ kind: 'winding', points: [s.at], tier: s.tier, color: '#99d9ff', size: s.ready ? 8 : 4 });
     for (const s of this.placements)
@@ -314,7 +328,7 @@ export class CompassInscriptions {
     for (const g of this.gates)
       marks.push({ kind: 'gate', points: [g.at, g.end], tier: g.tier, color: '#93e3e8' });
     for (const w of this.waves)
-      marks.push({ kind: 'meridian', points: [w.at], tier: w.tier, color: w.color, size: w.radius, meridian: w.meridian });
+      marks.push({ kind: 'meridian', skillId: w.skillId, points: [w.at], tier: w.tier, color: w.color, size: w.radius, meridian: w.meridian });
     for (const a of this.coils.keys())
       marks.push({ kind: 'coil', points: [a.pos], tier: a.tier, size: a.radius + 4, color: '#e9b26e' });
     for (const p of this.world.projectiles)

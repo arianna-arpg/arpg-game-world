@@ -1,7 +1,7 @@
 import { angleDiff, angleTo, clamp, dist, pointSegDist, type Vec2 } from '../core/math';
 import { mechanicBurst } from '../data/mechanicVisuals';
 import { mod } from './stats';
-import { instanceMods, instanceTelluric, skillContextTags, type SkillInstance } from './skills';
+import { instanceEffects, instanceMods, mechanismHolds, instanceTelluric, skillContextTags, type SkillInstance } from './skills';
 import { oppositeTelluricPole, type TelluricPole } from './telluric';
 import type { Actor } from './actor';
 import type { Projectile, World } from './world';
@@ -41,7 +41,8 @@ type Brand = {
   ready: number;
 };
 export type MagneticMark = {
-  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint';
+  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint' | 'windingRelease' | 'windingFade' | 'maulAura';
+  skillId?: string;
   meridian?: import('./meridian').Meridian;
   points: Vec2[];
   color: string;
@@ -116,6 +117,8 @@ export class MagneticField {
     expires: number;
   }[]>();
   private rings: Ring[] = [];
+  private auraPoll = 0;
+  private maulAuras = new Map<Actor, { pole: TelluricPole; radius: number; next: number }>();
   private patches: Patch[] = [];
   private zonePatches = new Map<object, Patch[]>();
   private filings = new Map<Actor, {
@@ -139,6 +142,8 @@ export class MagneticField {
     this.shards.clear();
     this.brands.clear();
     this.rings = [];
+    this.maulAuras.clear();
+    this.auraPoll = 0;
     this.patches = [];
     this.zonePatches.clear();
     this.filings.clear();
@@ -305,8 +310,65 @@ export class MagneticField {
       if (s.ground && s.tier === tier && contains(s.source, p))
         return null;
   }
+  private barPole(actor: Actor): TelluricPole | undefined {
+    let balance = 0;
+    for (const inst of new Set(actor.skills)) {
+      if (!inst) continue;
+      const spec = instanceTelluric(inst);
+      // Random, reversible and dual-pole Arts each contribute one to both sides.
+      if (spec?.kind === 'maul' || spec?.kind === 'filings' || spec?.kind === 'terrella' || spec?.pole === 'alternate'
+        || inst.def.id === 'excite_lodestar' || instanceEffects(inst).some(e => e.type === 'telluricCommand' && e.mode === 'invert')) continue;
+      const bears = (pole: TelluricPole) => spec?.pole === pole || instanceEffects(inst).some(e => e.type === 'status' && e.status === pole && e.chance > 0)
+        || mechanismHolds('status:' + pole, inst);
+      balance += Number(bears('boreal_pole')) - Number(bears('austral_pole'));
+    }
+    return balance > 0 ? 'austral_pole' : balance < 0 ? 'boreal_pole' : undefined;
+  }
+
+  private updateMaulAuras(): void {
+    const now = this.world.time;
+    if (now < this.auraPoll) return;
+    this.auraPoll = now + .2;
+    for (const actor of this.maulAuras.keys()) {
+      if (!this.world.seats.some(s => s.actor === actor)) this.maulAuras.delete(actor);
+    }
+    for (const { actor } of this.world.seats) {
+      const maul = !actor.dead && !actor.downed && actor.skills.find(s => s && instanceTelluric(s)?.kind === 'maul');
+      const pole = maul && this.barPole(actor);
+      if (!maul || !pole) { this.maulAuras.delete(actor); continue; }
+      let aura = this.maulAuras.get(actor);
+      const radius = 48 * actor.sheet.get('telluricRange', skillContextTags(maul), instanceMods(maul));
+      if (aura?.pole !== pole) {
+        aura = {pole, radius, next: now};
+        this.maulAuras.set(actor, aura);
+      }
+      aura.radius = radius;
+      if (aura.next > now) continue;
+      aura.next = now + 1;
+      for (const foe of this.world.enemiesOf(actor,actor.tier)) {
+        if (foe.dead || foe.invulnerable || foe.untargetable || dist(actor.pos,foe.pos) > radius + foe.radius
+          || !this.world.lineOfFire(actor.pos,foe.pos,actor.tier)) continue;
+        if (!foe.statuses.some(s => s.id === pole && s.remaining > 1.1)) this.world.applyMaulAura(actor, maul, foe, pole);
+      }
+    }
+  }
+
+  maulVacuum(caster: Actor, origin: Vec2, facing: number, reach: number, tier: number): void {
+    const tip = polar(origin, facing, reach - 3);
+    this.world.flashes.push({fx: mechanicBurst('telluricDissonance'), pos:tip, radius:18,
+      color:'#dfb688', recoveryCueTier:tier, life:.16, maxLife:.16});
+    for (const foe of this.world.enemiesOf(caster,tier)) {
+      const gap = dist(foe.pos,tip);
+      if (gap <= 1 || gap > 18 + foe.radius || foe.anchored || foe.heldBy !== undefined || foe.leap
+        || foe.invulnerable || foe.untargetable || !this.world.lineOfFire(tip,foe.pos,tier)) continue;
+      const draw = Math.min(gap, 12 / foe.effectiveWeight());
+      foe.pos = this.world.clampPos(polar(foe.pos,angleTo(foe.pos,tip),draw),foe.radius,foe.pos,{mover:foe});
+    }
+  }
+
   update(dt: number, hit: (actor: Actor, b: Brand) => void, zoneAt: (z: Zone, p: Vec2) => boolean): void {
     const w = this.world, now = w.time;
+    this.updateMaulAuras();
     for (const [a, tip] of this.tips) {
       if (!tip.state || a.casting !== tip.state || a.dead || a.tier !== tip.tier) {
         this.tips.delete(a);
@@ -394,6 +456,9 @@ export class MagneticField {
     if (this.remote)
       return this.remote;
     const marks = this.world.compassInk.marks(), t = this.world.time;
+    for (const [actor,aura] of this.maulAuras) {
+      marks.push({kind:'maulAura',points:[actor.pos],tier:actor.tier,size:aura.radius,color:aura.pole === 'boreal_pole' ? '#9fd9ff' : '#ffb568'});
+    }
     for (const [a, tip] of this.tips)
       marks.push({ kind: 'current', points: [tip.follows ? a.pos : tip.origin, tip.pos],
         tier: tip.tier, color: '#f9b95b' });

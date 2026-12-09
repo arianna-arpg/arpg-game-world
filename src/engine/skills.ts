@@ -6245,6 +6245,7 @@ export interface SupportDef {
   carryImpulse?: true;
   sparkGap?: true;
   meridianBand?: true;
+  meridianRibbon?: true;
   fluxImprint?: true;
   railGate?: true;
   cordEyelet?: true;
@@ -7090,7 +7091,7 @@ export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
  *  its seat-bound-or-rides fate is a tsc error naming the field. */
 const MINION_RIDABLE_FIELD_LIST = [
   'polishedFace', 'parallelCut', 'sightlineArray', 'collimation', 'bankGuide', 'focalEmber', 'glintBore',
-  'coilCadence', 'carryImpulse', 'sparkGap', 'meridianBand', 'fluxImprint', 'railGate',
+  'coilCadence', 'carryImpulse', 'sparkGap', 'meridianBand', 'meridianRibbon', 'fluxImprint', 'railGate',
   'cordEyelet', 'cordBarbs', 'trailingSkein', 'snakeRig', 'chosenProxy',
   'mods', 'perLevel', 'levelBonus', 'levelBonusPer', 'grantsTags',
   'tether', 'aim', 'constructFx', 'devour',

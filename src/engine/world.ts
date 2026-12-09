@@ -72,7 +72,7 @@ import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptio
 import { cordCrossing, spanInDisk, spanPoint, spanTouches, steerSpan, type StringSpan } from './puppetStrings';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
 import { CompassInscriptions } from './compassInscriptions';
-import { meridianContains, type Meridian } from './meridian';
+import { castMeridian, meridianContains, type Meridian } from './meridian';
 import { MagneticField } from './magneticField';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
 import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
@@ -1828,6 +1828,7 @@ function fieldImpactDetail(z: Zone, time: number, pulse = false): FieldImpactDet
 }
 
 interface Flash {
+  meridian?: Meridian;
   taper?: [number, number];
   /** Times the motion of this particular door or lever, including on a co-op client. */
   doorId?: string;
@@ -37426,8 +37427,7 @@ export class World {
       if (seatPress) this.refuseSkill(caster, inst, 'locked');
       return false;
     }
-    if ((inst.def.telluric?.kind === 'filings' && !this.magnetism.count(caster))
-      || (inst.def.id === 'excite_lodestar' && !this.magnetism.closestBrand(caster, aim))) {
+    if (inst.def.id === 'excite_lodestar' && !this.magnetism.closestBrand(caster, aim)) {
       this.refuseSkill(caster, inst, 'bank');
       return false;
     }
@@ -40392,8 +40392,7 @@ export class World {
           : !opts.noCooldown && this.compassInk.wind(caster,inst,aim,effectTier));
         const opticalShot = railCast || socketSpec(inst, 'focalEmber') ? { ...inst, railCast, opticalUse: ++this.glassUseSerial } : inst;
         const filings = inst.def.telluric?.kind === 'filings' ? this.magnetism.spend(caster) : undefined;
-        if (filings === 0) break;
-        let count = rollCount(filings ?? d.count, Math.round(caster.sheet.get('projectileCount', tags, extra)))
+        let count = rollCount(filings === undefined ? d.count : Math.max(1, filings), Math.round(caster.sheet.get('projectileCount', tags, extra)))
           + (instanceFissureTrail(inst) ? Math.round(caster.sheet.get('fissureCount', tags, extra)) : 0)
           + this.projectileArts.count(caster, inst)
           + (opts.bonusProjectiles ?? 0)
@@ -40600,6 +40599,7 @@ export class World {
         // keep the classic arc test — shape 0 is byte-identical bare).
         // The delivery's innate figure is the stat query's BASE (the ground
         // delivery's pattern) — a socketed sigil's override still wins.
+        if (instanceTelluric(inst)?.kind === 'maul') this.magnetism.maulVacuum(caster, castPos, castFacing, reach, effectTier);
         const swingShape = caster.sheet.get('aoeShape', tags, extra,
           AOE_SHAPE[d.shape ?? 'circle']);
         // THE CROSSING STRIP (AOE_SHAPE.band — the Cross Jab's figure): the
@@ -40815,8 +40815,7 @@ export class World {
         // WALLS SHAPE BURSTS (occlusion): the wash reaches only what the
         // origin has a firing line to — cover is cover even inside the ring.
         const phase = this.skillOcclusion(caster, inst) === 'free';
-        const meridian: Meridian | undefined = socketSpec(inst,'meridianBand') && !shape
-          ? {start:this.time,span:.28,bearing:castFacing} : undefined;
+        const meridian = !shape ? castMeridian(inst, this.time, .28, castFacing) : undefined;
         const center = {...origin};
         const within = (p:Vec2,r:number) => meridian ? meridianContains(meridian,center,radius,this.time,p,r)
           : inAoe(center,radius,shape,castFacing,p,r);
@@ -40872,7 +40871,7 @@ export class World {
               });
             }
           }
-          if (!meridian) this.flashes.push({ recoveryCueTier: effectTier,
+          this.flashes.push({ meridian: meridian && { ...meridian, landedAt: this.time }, recoveryCueTier: effectTier,
             pos: vec(center.x, center.y), radius, color: cosmeticColor,
             life: 0.3, maxLife: 0.3, shape, facing: castFacing,
             edgeFrac: d.edgeOnly,
@@ -40905,8 +40904,8 @@ export class World {
           }
         };
         if (meridian) {
-          this.compassInk.nova(caster,center,effectTier,cosmeticColor,radius,meridian,landNova);
-          noteSupportFired(inst,['wide_meridian'],this.time);
+          this.compassInk.nova(caster,center,effectTier,cosmeticColor,radius,meridian,landNova,inst.def.id);
+          noteSupportFired(inst,['wide_meridian','counterwound_ribbon'],this.time);
         } else landNova();
         fieldAt = center;
         break;
@@ -53135,7 +53134,7 @@ export class World {
         const baseImp = 300 * forceStat * (telSpec.impulseScale ?? 1);
         const maulPole: TelluricPole = telSpec.pole === 'boreal_pole' ? 'boreal_pole' : 'austral_pole';
         const oppPole = oppositeTelluricPole(maulPole);
-        if (preHitPole === oppPole) {
+        if ((preHitPole ?? target.statuses.find(s => isTelluricPole(s.id))?.id) === oppPole) {
           // The target’s existing pole sets the direction of the shove.
           this.pushActor(target, angleTo(target.pos, caster.pos), baseImp * 0.85, caster, inst);
         } else {
@@ -70622,8 +70621,7 @@ export class World {
     // Square/triangle sigils extend slightly past circle radius (corners up to √2·r, apex up to 1.5·r).
     const queryR = bShape ? radius * 1.6 : radius;
     const center = {...at}, bearing = p.dir;
-    const meridian: Meridian | undefined = !bShape && socketSpec(p.inst,'meridianBand')
-      ? {start:this.time,span:.28,bearing} : undefined;
+    const meridian = !bShape ? castMeridian(p.inst, this.time, .28, bearing) : undefined;
     const within = (pos: Vec2, r: number) => meridian ? meridianContains(meridian,center,radius,this.time,pos,r)
       : inAoe(center, radius, bShape, bearing, pos, r);
     const land = () => {
@@ -70639,7 +70637,7 @@ export class World {
       this.strikeCompassSparks(p.caster,p.inst,pTier,within,this.projectileHitFlat(p));
       this.strikeSurfaces(p.caster, center, meridian ? queryR*2.1 : queryR, within, undefined, pTier, true, exceptLiteRow);
       const source = p.skillVisualId ?? p.inst.def.id;
-      if (!meridian) this.flashes.push({ fx: d.explode!.impactFx ?? projectileBurstVoice(source) ?? skillFieldImpactVoice(source)
+      this.flashes.push({ meridian: meridian && { ...meridian, landedAt: this.time }, fx: d.explode!.impactFx ?? projectileBurstVoice(source) ?? skillFieldImpactVoice(source)
           ?? mechanicBurst(`burst_${skillBaseTypeOf(p.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: p.tier,
         pos: vec(at.x, at.y), radius, color: p.color,
         life: 0.3, maxLife: 0.3,
@@ -70653,8 +70651,8 @@ export class World {
       }
     };
     if (meridian) {
-      this.compassInk.nova(p.caster,center,pTier,p.color,radius,meridian,land);
-      noteSupportFired(p.inst,['wide_meridian'],this.time);
+      this.compassInk.nova(p.caster,center,pTier,p.color,radius,meridian,land,p.skillVisualId ?? p.inst.def.id);
+      noteSupportFired(p.inst,['wide_meridian','counterwound_ribbon'],this.time);
     } else land();
   }
 
@@ -72129,10 +72127,10 @@ export class World {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
       if (!z.meridian && z.shape === 0 && !z.seg && !z.sweep && !z.arcRad && !z.edge && !z.edgeFrac
-        && socketSpec(z.inst,'meridianBand') && mechanismHolds('roundMeridian',z.inst)) {
+        && (socketSpec(z.inst,'meridianBand') || socketSpec(z.inst,'meridianRibbon')) && mechanismHolds('roundMeridian',z.inst)) {
         if (!z.exploded && z.linger <= 0) z.delay = Math.max(.28,z.delay);
-        z.meridian = {start:this.time-dt,span:Math.max(.16,z.delay+z.linger),bearing:z.facing};
-        noteSupportFired(z.inst,['wide_meridian'],this.time);
+        z.meridian = castMeridian(z.inst, this.time-dt, Math.max(.16,z.delay+z.linger), z.facing);
+        noteSupportFired(z.inst,['wide_meridian','counterwound_ribbon'],this.time);
       }
       this.resolvingSyzygyPole = z.syzygyPole;
       this.resolvingSyzygyZoneInst = z.inst;
@@ -72182,7 +72180,7 @@ export class World {
           // THE MALLET: the placement's impact strikes the surfaces with
           // its victims' own gates (sweeps share the crossing ledger).
           this.strikeZoneSurfaces(z);
-          if (!z.meridian) this.flashes.push({
+          this.flashes.push({ meridian: z.meridian && { ...z.meridian, landedAt: this.time },
             pos: vec(z.pos.x, z.pos.y), radius: z.radius, color: z.color,
             life: 0.35, maxLife: 0.35, shape: z.shape, facing: z.facing, arcRad: z.arcRad,
             edgeFrac: z.edgeFrac,
@@ -72388,7 +72386,7 @@ export class World {
           // their own capsule, matching the victims' containment exactly.
           this.strikeZoneSurfaces(z, false,
             z.seg ? undefined : z.pos, z.seg ? undefined : pr);
-          if (!z.meridian) this.flashes.push({
+          this.flashes.push({ meridian: z.meridian && { ...z.meridian, landedAt: this.time },
             pos: vec(z.pos.x, z.pos.y), radius: pr, color: z.color,
             life: 0.35, maxLife: 0.35, shape: z.shape, facing: z.facing, arcRad: z.arcRad,
             edgeFrac: z.edgeFrac,
@@ -72680,7 +72678,7 @@ export class World {
             const within = (p:Vec2,r:number) => z.meridian ? meridianContains(z.meridian,z.pos,radius,this.time,p,r) : dist(z.pos,p)<=radius+r;
             this.strikeCompassSparks(z.caster,z.inst,z.tier ?? z.caster.tier,within,z.flatBonus,z.foliarElement);
             this.strikeSurfaces(z.caster,z.pos,z.meridian ? 2.1*radius : radius,within,undefined,z.tier);
-            if (!z.meridian) this.flashes.push({ fx: zoneImpactVoice(z) ?? mechanicBurst(`burst_${skillBaseTypeOf(z.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: z.hitAll ? undefined : z.tier,
+            this.flashes.push({ meridian: z.meridian && { ...z.meridian, landedAt: this.time }, fx: zoneImpactVoice(z) ?? mechanicBurst(`burst_${skillBaseTypeOf(z.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: z.hitAll ? undefined : z.tier,
               pos: vec(z.pos.x, z.pos.y), radius, color: z.color,
               life: 0.35, maxLife: 0.35,
             });
@@ -81001,6 +80999,13 @@ export class World {
       || (!caster.dipolarFlip && caster.sheet.get('dipolarOnHit',skillContextTags(inst),instanceMods(inst))>0);
   }
 
+  applyMaulAura(caster: Actor, inst: SkillInstance, target: Actor, pole: TelluricPole): void {
+    this.withStatusArt(caster, inst, target, () => {
+      this.prepareTelluricPoleApplication(caster, inst, target, pole, skillContextTags(inst), instanceMods(inst), target.tier, 0);
+      if (!target.dead) target.applyStatus(pole, 0, 1, caster.name, {casterId: caster.id});
+    });
+  }
+
   private prepareTelluricPoleApplication(
     caster: Actor, inst: SkillInstance, target: Actor, incomingPole: TelluricPole,
     tags: Set<SkillTag>, extra: Modifier[] | undefined, tier: number, depth: number,
@@ -81453,7 +81458,7 @@ export class World {
 
       const hitMult = useMult * fx.damageScale * gainStat * Math.max(0.5, Math.sqrt(fluxStat)) * multScale;
 
-      if (!meridian) this.flashes.push({
+      this.flashes.push({ meridian: meridian && { ...meridian, landedAt: this.time },
         fx: mechanicBurst('telluricDeclination'), recoveryCueTier: tier,
         pos: vec(pt.x, pt.y), radius: burstR,
         color, life: 0.3, maxLife: 0.3, shape, facing: ang,
@@ -81514,10 +81519,10 @@ export class World {
       this.strikeSurfaces(caster,pt,meridian ? burstR*2.1 : burstR,reaches,undefined,tier);
     };
     const resolveAtPoint = (pt:Vec2, mult:number) => {
-      if (!socketSpec(inst,'meridianBand') || shape) return landAtPoint(pt,mult);
-      const meridian = {start:this.time,span:.28,bearing:ang};
-      this.compassInk.nova(caster,pt,tier,color,burstR,meridian,()=>landAtPoint(pt,mult,meridian));
-      noteSupportFired(inst,['wide_meridian'],this.time);
+      const meridian = !shape ? castMeridian(inst, this.time, .28, ang) : undefined;
+      if (!meridian) return landAtPoint(pt,mult);
+      this.compassInk.nova(caster,pt,tier,color,burstR,meridian,()=>landAtPoint(pt,mult,meridian),inst.def.id);
+      noteSupportFired(inst,['wide_meridian','counterwound_ribbon'],this.time);
     };
 
     resolveAtPoint(focalPt, 1);

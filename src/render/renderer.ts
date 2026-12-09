@@ -247,7 +247,7 @@ import { drawPresenceBadge } from './vis/skillPresenceVoice';
 import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
 import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
-import { drawCompassMark, drawMeridian } from './vis/compassInk';
+import { drawCompassMark, shapeMeridian } from './vis/compassInk';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
 import { drawProjectileHead } from './vis/projectileHead';
 import type { SkillFieldVisual } from '../engine/skillFieldVisual';
@@ -1286,7 +1286,12 @@ export class Renderer {
         if (f.lightning?.discharge && f.lightning.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.movement && f.movement.points.some(p => !this.companionCuePointVisible(p, recoveryCueTier ?? 0, world))) continue;
         if (f.companionCue?.from && !this.companionCuePointVisible(f.companionCue.from, f.companionCue.from.tier, world)) continue;
-        this.drawTerrainFlash(f, world);
+        if (f.meridian) {
+          ctx.save();
+          shapeMeridian(ctx,f.pos,f.radius,f.meridian,world.time);
+          this.drawTerrainFlash(f, world);
+          ctx.restore();
+        } else this.drawTerrainFlash(f, world);
       }
     }
     this.drawCompanionCues(world);
@@ -1344,6 +1349,20 @@ export class Renderer {
         ctx.save();
         ctx.strokeStyle = ctx.fillStyle = mark.color;
         ctx.beginPath();
+        if (mark.kind === 'meridian' && mark.meridian && mark.skillId) {
+          const radius = mark.size!;
+          shapeMeridian(ctx,p,radius,mark.meridian,world.time);
+          ctx.lineWidth = 1.2;
+          ctx.globalAlpha = .55;
+          ctx.beginPath(); ctx.arc(p.x,p.y,radius,0,Math.PI*2); ctx.stroke();
+          ctx.globalAlpha = .13; ctx.fill();
+          ctx.globalAlpha = 1;
+          drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:0,
+            facing:mark.meridian.bearing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
+            exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
+          ctx.restore();
+          continue;
+        }
         if (drawCompassMark(ctx,mark,world.time)) { ctx.restore(); continue; }
         if (mark.kind === 'field') {
           ctx.lineWidth = 1.4;
@@ -5472,7 +5491,7 @@ export class Renderer {
         const tier = rz.tier ?? rz.caster.tier ?? 0;
         if (!rz.hitAll && !this.companionCuePointVisible(rz.pos, tier, world)) continue;
         if (canCull) {
-          const ext = rz.radius * Math.max(2, rz.pulse ? rz.pulse.radiusMult + 0.1 : 0) + 20;
+          const ext = rz.radius * (rz.meridian ? 2.1 : 1) * Math.max(2, rz.pulse ? rz.pulse.radiusMult + 0.1 : 0) + 20;
           let minX = rz.pos.x - ext, maxX = rz.pos.x + ext;
           let minY = rz.pos.y - ext - rz.radius * 0.7, maxY = rz.pos.y + ext;
           if (rz.seg) {
@@ -5520,7 +5539,7 @@ export class Renderer {
       if (remote) {
         if (!z.hitAll && !this.companionCuePointVisible(z.pos, z.tier, world)) continue;
         if (canCull) {
-          const ext = z.radius * Math.max(2, z.pulse ? z.pulse.radiusMult + 0.1 : 0) + 20;
+          const ext = z.radius * (z.meridian ? 2.1 : 1) * Math.max(2, z.pulse ? z.pulse.radiusMult + 0.1 : 0) + 20;
           let minX = z.pos.x - ext, maxX = z.pos.x + ext;
           let minY = z.pos.y - ext - z.radius * 0.7, maxY = z.pos.y + ext;
           if (z.seg) {
@@ -5537,10 +5556,6 @@ export class Renderer {
           }
           if (maxX < vx0 || minX > vx1 || maxY < vy0 || minY > vy1) continue;
         }
-      }
-      if (z.meridian) {
-        drawMeridian(ctx,z.pos,z.radius,z.color,z.meridian,world.time);
-        continue;
       }
       // FISSURE FRACTURES (Zone.seg): the crack IS the hitbox — a jagged
       // line the capsule's width, not a disc. The field's layout seed keeps every frame's crack the
@@ -5596,6 +5611,10 @@ export class Renderer {
         ctx.globalAlpha = 1;
         drawSkillField(ctx, z, world.time);
         continue;
+      }
+      if (z.meridian) {
+        ctx.save();
+        shapeMeridian(ctx,z.pos,z.radius,z.meridian,world.time);
       }
       ctx.beginPath();
       this.traceAoe(z.pos.x, z.pos.y, z.radius, z.shape, z.facing, z.arcRad);
@@ -5742,6 +5761,7 @@ export class Renderer {
         }
         ctx.restore();
       } else drawSkillField(ctx, z, world.time);
+      if (z.meridian) ctx.restore();
     }
   }
 

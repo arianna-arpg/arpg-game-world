@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { castMeridian, meridianContains, ribbonStrands } from '../src/engine/meridian';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { TELLURIC_TREES } from '../src/data/telluricTrees';
@@ -31,7 +32,7 @@ const TELLURIC_ARTS = [
 
 const TELLURIC_SUPPORTS = [
   'lodestar_coil', 'coercive_flux', 'voltaic_arc_gap',
-  'wide_meridian', 'bipolar_imprint', 'twin_terrellas',
+  'wide_meridian', 'counterwound_ribbon', 'bipolar_imprint', 'twin_terrellas',
 ] as const;
 
 const TELLURIC_STATS = [
@@ -172,7 +173,7 @@ const pole = (a: ReturnType<typeof spawnFoe>) => a.statuses.find(s => s.id === '
 }
 {
   const w = makeArena(), p = w.player, a = spawnFoe(w, 65), b = spawnFoe(w, 65 + a.radius * 2 + 1), inst = equip(w, 'ferric_annulus');
-  check('An empty Annulus refuses before spending mana', !w.useSkill(p, inst, a.pos));
+  check('A fresh Annulus starts with no banked filings', w.magnetism.count(p) === 0);
   a.applyStatus('boreal_pole', 0, 1, 'probe', { casterId: p.id });
   b.applyStatus('austral_pole', 0, 1, 'probe', { casterId: p.id });
   step(w, .05, .01);
@@ -208,6 +209,32 @@ const pole = (a: ReturnType<typeof spawnFoe>) => a.statuses.find(s => s.id === '
   check('Peer sees the same attached field', peer.magnetism.marks().some(m => m.kind === 'field' && m.color === '#9fd9ff'));
 }
 {
+  const w = makeArena(), p = w.player, bank = equip(w, 'ferric_annulus'), neutral = spawnFoe(w,65);
+  check('Empty Ferric Annulus accepts the normal hotbar cast', w.magnetism.count(p)===0 && w.useSkill(p,bank,neutral.pos));
+  step(w,1,.01);
+  check('The starter filing polarizes a neutral without another magnetic Art',!!pole(neutral) && w.magnetism.count(p)===0);
+}
+{
+  const w = makeArena(), p = w.player;
+  equip(w,'compass_hammer'); equip(w,'amber_discharge',1); equip(w,'ferric_annulus',2);
+  const near=spawnFoe(w,32), far=spawnFoe(w,98);
+  step(w,.1);
+  check('A majority Austral bar and a dual-pole Art radiate Boreal only at close range',pole(near)==='boreal_pole' && !pole(far));
+  equip(w,'siderite_lance',3); step(w,.25);
+  check('An even bar turns the aura off',!w.magnetism.marks().some(m=>m.kind==='maulAura'));
+  p.skills[1]=null; step(w,.25);
+  check('Removing the Austral Art reverses the aura',pole(near)==='austral_pole');
+  p.skills[0]=null; step(w,.25);
+  check('Removing Maul retires its aura',!w.magnetism.marks().some(m=>m.kind==='maulAura'));
+}
+{
+  const w=makeArena(),p=w.player,maul=equip(w,'compass_hammer'), edge=spawnFoe(w,1);
+  edge.pos.x=p.pos.x+p.radius+43+edge.radius+5;
+  edge.applyStatus('austral_pole',0,1,'test');
+  w.executeSkill(p,maul,edge.pos);
+  check('The tip draws a fringe target into the same swing and Austral pulls inward',edge.life<edge.maxLife() && !!edge.push && edge.push.vx<0);
+}
+{
   const w = makeArena(), p = w.player, maul = equip(w, 'compass_hammer'), decl = equip(w, 'declination_reversal', 1), a = spawnFoe(w, 29);
   w.executeSkill(p, maul, a.pos);
   check('Compass Maul can start a polarity on its own', !!pole(a));
@@ -218,7 +245,7 @@ const pole = (a: ReturnType<typeof spawnFoe>) => a.statuses.find(s => s.id === '
 {
   const w = makeArena(), p = w.player, maul = equip(w, 'compass_hammer'), bank = equip(w, 'ferric_annulus', 1);
   const struck = spawnFoe(w, 30), blocker = spawnFoe(w, 30 + 2 * struck.radius + 9);
-  struck.applyStatus('austral_pole', 0, 1, 'probe', { casterId: p.id });
+  struck.applyStatus('boreal_pole', 0, 1, 'probe', { casterId: p.id });
   w.executeSkill(p, maul, struck.pos);
   const direct = struck.maxLife() - struck.life;
   step(w, .3, .01);
@@ -380,7 +407,11 @@ const inscribe = (w: ReturnType<typeof makeArena>, art: string, gem: string, slo
   const other = equip(w,'spark',1);
   w.executeSkill(p,other,aim);
   check('A different projectile spell leaves the charge ready',w.compassInk.marks().some(m=>m.kind==='winding' && m.size===8));
-  const rail=cast();
+  const miss=cast();
+  check('A distant third cast misses the rail and the old lodestar visibly dissipates', miss.speed===ordinary && w.compassInk.marks().some(m=>m.kind==='windingFade'));
+  cast();
+  const rail=cast(vec(aim.x+64,aim.y));
+  check('A third aim on the boundary releases the collapsed star',w.compassInk.marks().some(m=>m.kind==='windingRelease'));
   check('Only the following cast gets triple speed and keeps its normal damage multiplier', rail.speed === 3*ordinary && rail.mult === 1 && cast().speed===ordinary);
   step(w,2.1);
   cast();
@@ -472,6 +503,25 @@ const inscribe = (w: ReturnType<typeof makeArena>, art: string, gem: string, slo
   check('A lingering field carries its own continuous uncoiling clock into the snapshot',!!field?.meridian && field.meridian.span>1 && serializeSnapshot(w,2).skillFields?.some(z=>!!z.meridian));
 }
 {
+  const w=makeArena(),p=w.player,quake=inscribe(w,'earthquake','wide_meridian');
+  w.executeSkill(p,quake,vec(p.pos.x+40,p.pos.y));
+  step(w,.06,.01);
+  const field=serializeSnapshot(w,1).skillFields?.find(z=>z.skillId==='earthquake');
+  check('Deep Tremor keeps its native field and the stretching footprint on guests',!!field?.meridian);
+  step(w,1.02,.01);
+  check('Deep Tremor keeps its native aftershock and freezes its landed geometry',serializeSnapshot(w,2).flashes.some(f=>f.fx==='skillFieldImpact:earthquake' && (f.meridian?.landedAt ?? 0)>=1));
+  const ribbon=inscribe(w,'cold_vortex','counterwound_ribbon',1), m=castMeridian(ribbon,0,1,0)!;
+  const path=ribbonStrands(m,.5)[1];
+  const sample=path[8];
+  check('A winding strand hits on its painted spine',meridianContains(m,p.pos,100,.5,{x:p.pos.x+100*sample.x,y:p.pos.y+100*sample.y},0));
+  const end=ribbonStrands(m,1);
+  const gap=(end[0][16].x+end[1][0].x)/2;
+  check('The unwound ribbon has a real gap between strands',!meridianContains(m,p.pos,100,1,{x:p.pos.x+100*gap,y:p.pos.y},0));
+  ribbon.sockets[1]={def:SUPPORTS.wide_meridian,level:1};
+  const stacked=castMeridian(ribbon,0,1,0)!;
+  check('Wide Meridian increases ribbon reach without filling its gaps',ribbonStrands(stacked,1)[2][16].x>end[2][16].x && stacked.ribbon);
+}
+{
   const w=makeArena(),p=w.player,blast=inscribe(w,'fireball','wide_meridian');
   const host=spawnFoe(w,90), side=spawnFoe(w,90,48), beyond=spawnFoe(w,158);
   w.executeSkill(p,blast,host.pos);step(w,.24,.01);
@@ -483,7 +533,7 @@ const inscribe = (w: ReturnType<typeof makeArena>, art: string, gem: string, slo
 {
   const w=makeArena(),p=w.player,maul=inscribe(w,'compass_hammer','coercive_flux');
   const body=spawnFoe(w,35), neighbor=spawnFoe(w,69,42), blocker=spawnFoe(w,96);
-  body.applyStatus('austral_pole',0,1,'test');
+  body.applyStatus('boreal_pole',0,1,'test');
   w.executeSkill(p,maul,body.pos);
   const lane=neighbor.pos.y;
   let transferred=false;

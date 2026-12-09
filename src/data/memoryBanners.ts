@@ -988,7 +988,7 @@ export const MEMORY_BANNERS: readonly MemoryBannerDef[] = [
       art('lodestone'), art('repulsor_beacon'), art('orb_of_storms'), art('sunder_maul'),
       art('worldbreaker_anvil'), art('lodestar_rail_cataclysm'),
       insc('lodestar_coil', true), insc('coercive_flux', true), insc('voltaic_arc_gap'),
-      insc('wide_meridian'), insc('bipolar_imprint', true), insc('twin_terrellas'),
+      insc('wide_meridian'), insc('counterwound_ribbon'), insc('bipolar_imprint', true), insc('twin_terrellas'),
       insc('capacitor'), insc('tempest_penetration'), insc('glacial_penetration'), insc('shatterrite'),
     ],
   },

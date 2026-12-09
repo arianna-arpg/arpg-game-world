@@ -52,6 +52,7 @@ export const ENGRAVED_SUPPORT_FACES: Readonly<Record<string, IconRecipe>> = {
   lodestar_coil: ['orb', 'empower', 'capacitor'],
   coercive_flux: ['maul', 'repel', 'orb'],
   voltaic_arc_gap: ['capacitor', 'shock', 'lightning'],
+  counterwound_ribbon: ['whip', 'weave', 'farReach'],
   wide_meridian: ['farReach', 'grow', 'orb'],
   bipolar_imprint: ['capacitor', 'reverse', 'snowflake'],
   twin_terrellas: ['orb', 'twin', 'capacitor'],

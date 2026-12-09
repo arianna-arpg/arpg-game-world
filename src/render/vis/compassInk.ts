@@ -1,40 +1,71 @@
-import { meridianAxes, type Meridian } from '../../engine/meridian';
+import { meridianAxes, ribbonStrands, ribbonThickness, type Meridian } from '../../engine/meridian';
 import type { MagneticMark } from '../../engine/magneticField';
 import type { Vec2 } from '../../core/math';
-export function drawMeridian(ctx: CanvasRenderingContext2D, center: Vec2, radius: number, color: string, m: Meridian, now: number): void {
-  const { long, short, open } = meridianAxes(m, radius, now);
-  ctx.save();
-  ctx.translate(center.x, center.y);
-  ctx.rotate(m.bearing);
-  ctx.fillStyle = ctx.strokeStyle = color;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, long, short, 0, 0, Math.PI * 2);
-  ctx.globalAlpha = .17;
-  ctx.fill();
-  ctx.globalAlpha = .88;
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-  // The inner winding straightens as the two ends of the field pull apart.
-  ctx.beginPath();
-  for (let i = 0; i <= 40; i++) {
-    const u = i / 40, a = u * Math.PI * 4 + open * Math.PI;
-    const x = long * ((1 - open) * Math.cos(a) * u + open * (2 * u - 1));
-    const y = short * (1 - open) * Math.sin(a) * u;
-    if (i)
-      ctx.lineTo(x, y);
-    else
-      ctx.moveTo(x, y);
+/** Clip in world space before stretching the host Art's native circular artwork. */
+export function shapeMeridian(ctx: CanvasRenderingContext2D, center: Vec2, radius: number, m: Meridian, now: number): void {
+  if (radius <= 0) return;
+  if (m.ribbon) {
+    const mask = new Path2D();
+    const width = radius * ribbonThickness;
+    for (const strand of ribbonStrands(m, now)) {
+      let prev: Vec2 | undefined;
+      for (const uv of strand) {
+        const p = { x:center.x+radius*uv.x, y:center.y+radius*uv.y };
+        mask.moveTo(p.x+width,p.y);
+        mask.arc(p.x,p.y,width,0,Math.PI*2);
+        if (prev) {
+          const a = Math.atan2(p.y-prev.y,p.x-prev.x);
+          const nx = -Math.sin(a)*width, ny = Math.cos(a)*width;
+          mask.moveTo(prev.x-nx,prev.y-ny);
+          mask.lineTo(p.x-nx,p.y-ny);
+          mask.lineTo(p.x+nx,p.y+ny);
+          mask.lineTo(prev.x+nx,prev.y+ny);
+          mask.closePath();
+        }
+        prev = p;
+      }
+    }
+    ctx.clip(mask);
   }
-  ctx.stroke();
-  ctx.restore();
+  const {long,short} = meridianAxes(m,1,now);
+  ctx.translate(center.x,center.y);
+  ctx.rotate(m.bearing);
+  ctx.scale(long,short);
+  ctx.rotate(-m.bearing);
+  ctx.translate(-center.x,-center.y);
 }
+
 export function drawCompassMark(ctx: CanvasRenderingContext2D, mark: MagneticMark, now: number): boolean {
   const [p, q] = mark.points;
   switch (mark.kind) {
-    case 'meridian':
-      if (mark.meridian)
-        drawMeridian(ctx, p, mark.size!, mark.color, mark.meridian, now);
+    case 'windingRelease':
+    case 'windingFade': {
+      const life = mark.size ?? 0, released = mark.kind === 'windingRelease';
+      ctx.globalAlpha = life;
+      const r = released ? 4 + (1-life)*12 : life*9;
+      ctx.lineWidth = released ? 1.7 : 1;
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + (released ? 0 : 1-life);
+        ctx.beginPath();
+        ctx.moveTo(p.x + Math.cos(a)*r,p.y + Math.sin(a)*r);
+        ctx.lineTo(p.x + Math.cos(a)*(r+4*life),p.y + Math.sin(a)*(r+4*life));
+        ctx.stroke();
+      }
       return true;
+    }
+    case 'maulAura': {
+      const r = mark.size ?? 48;
+      ctx.globalAlpha = .44;
+      ctx.lineWidth = 1.3;
+      for (let i=0; i<8; i++) {
+        const a = i*Math.PI/4 + .09*Math.sin(now*2);
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,r,a,a+.18);
+        ctx.lineTo(p.x+(r-3)*Math.cos(a+.18),p.y+(r-3)*Math.sin(a+.18));
+        ctx.stroke();
+      }
+      return true;
+    }
     case 'rail':
       ctx.globalAlpha = .85;
       ctx.lineWidth = 2;
