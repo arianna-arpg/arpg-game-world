@@ -117,7 +117,10 @@ total})` can display measured units. Omit counts for indeterminate progress. A l
 describes the actual preparation phase; the toy never implies loading speed.
 `fail(message, retry)` keeps the surface playable with explicit Retry and optional
 Cancel actions. Stale `update`, `fail` and `finish` calls do nothing. A fatal error
-closes the toy before the crash overlay takes ownership.
+closes the toy before the crash overlay takes ownership. If the optional Crossing
+frame fails or misses its 15-second paint acknowledgement, the parent presents
+a basic loading screen with the same status, retry and cancel actions. World
+preparation still waits for a real display opportunity and reports its own errors.
 
 On `main`, `withLoadingScreen` wraps the existing class/vessel entry, run-slot
 Continue and roster-slot Continue owners. It yields a paint before preparation
