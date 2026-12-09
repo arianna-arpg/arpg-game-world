@@ -72,7 +72,7 @@ import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptio
 import { cordCrossing, spanInDisk, spanPoint, spanTouches, steerSpan, type StringSpan } from './puppetStrings';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice, type ArmatureSpec } from './armatures';
 import { CompassInscriptions } from './compassInscriptions';
-import { castMeridian, meridianContains, type Meridian } from './meridian';
+import { castMeridian, meridianContains, meridianReach, type Meridian } from './meridian';
 import { MagneticField } from './magneticField';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
 import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
@@ -40897,7 +40897,7 @@ export class World {
             // already reach the bell as a victim (resolveHit rings it).
             this.strikeCompassSparks(caster,inst,effectTier,(p,r)=>within(p,r) && (phase || this.lineOfFire(center,p,effectTier)),flatBonus);
             this.frontSplash(caster, inst, center, radius, effectTier);
-            this.strikeSurfaces(caster, center, meridian ? radius*2.1 : radius, (p, r) =>
+            this.strikeSurfaces(caster, center, radius * meridianReach(meridian), (p, r) =>
               within(p,r)
               && !(d.edgeOnly && dist(center, p) + r < radius * d.edgeOnly)
               && (phase || this.lineOfFire(center, p, effectTier)), undefined, effectTier);
@@ -47585,7 +47585,7 @@ export class World {
       && this.zoneSees(z, p);
     if (!z.struck) this.strikeCompassSparks(z.caster,z.inst,z.tier ?? z.caster.tier,within,z.flatBonus,z.foliarElement);
     if (z.struck) this.martial.strikePoints(z.caster, z.inst, z.tier ?? z.caster.tier, within, z.facing);
-    this.strikeSurfaces(z.caster, cAt, r, within, useStruck ? z.struck : undefined, z.tier ?? z.caster.tier);
+    this.strikeSurfaces(z.caster, cAt, r * meridianReach(z.meridian), within, useStruck ? z.struck : undefined, z.tier ?? z.caster.tier);
   }
 
   /** Scatter an exploding area skill into smaller secondary explosions. */
@@ -70625,7 +70625,8 @@ export class World {
     const within = (pos: Vec2, r: number) => meridian ? meridianContains(meridian,center,radius,this.time,pos,r)
       : inAoe(center, radius, bShape, bearing, pos, r);
     const land = () => {
-      const cands = this.actorsNear(center.x, center.y, meridian ? queryR*2.1 : queryR, this.projBlastScratch);
+      const reach = meridian ? radius * meridianReach(meridian) : queryR;
+      const cands = this.actorsNear(center.x, center.y, reach, this.projBlastScratch);
       for (let i = 0; i < cands.length; i++) {
         const e = cands[i];
         if (e.id === exceptId || e.tier !== pTier) continue;
@@ -70635,11 +70636,11 @@ export class World {
         else this.resolveHit(p.caster, p.inst, e, scale * p.mult, 1, p.flat, false, false, undefined, p.origin, p.tier);
       }
       this.strikeCompassSparks(p.caster,p.inst,pTier,within,this.projectileHitFlat(p));
-      this.strikeSurfaces(p.caster, center, meridian ? queryR*2.1 : queryR, within, undefined, pTier, true, exceptLiteRow);
+      this.strikeSurfaces(p.caster, center, reach, within, undefined, pTier, true, exceptLiteRow);
       const source = p.skillVisualId ?? p.inst.def.id;
       this.flashes.push({ meridian: meridian && { ...meridian, landedAt: this.time }, fx: d.explode!.impactFx ?? projectileBurstVoice(source) ?? skillFieldImpactVoice(source)
           ?? mechanicBurst(`burst_${skillBaseTypeOf(p.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: p.tier,
-        pos: vec(at.x, at.y), radius, color: p.color,
+        pos: vec(center.x, center.y), radius, color: p.color,
         life: 0.3, maxLife: 0.3,
         shape: bShape, facing: p.dir,
       });
@@ -72089,9 +72090,6 @@ export class World {
       let releasing: Map<string, typeof this.zones> | null = null;
       for (const z of this.zones) {
         fieldLayoutSeed(z);
-        if (z.anchor) z.tier = z.anchor.tier;
-        else if (z.follow) z.tier = z.caster.tier;
-        else z.tier ??= z.caster.tier; // Unstamped legacy/test fields settle once.
         if (!z.armed) continue;
         const holding = !z.caster.dead && z.caster.casting?.mode === 'channel'
           && z.caster.casting.inst.def.id === z.inst.def.id;
@@ -72132,8 +72130,13 @@ export class World {
           || (z.shape <= AOE_SHAPE.triangle && socketSpec(z.inst,'meridianRibbon') && mechanismHolds('roundMeridian:ribbon',z.inst)))) {
         if (!z.exploded && z.linger <= 0) z.delay = Math.max(.28,z.delay);
         z.meridian = castMeridian(z.inst, this.time-dt, Math.max(.16,z.delay+z.linger), z.facing, z.shape);
+        if (z.meridian?.ribbon) z.pos = { ...z.pos };
         noteSupportFired(z.inst,['wide_meridian','counterwound_ribbon'],this.time);
       }
+      const anchoredRibbon = !!z.meridian?.ribbon;
+      if (!anchoredRibbon && z.anchor) z.tier = z.anchor.tier;
+      else if (!anchoredRibbon && z.follow) z.tier = z.caster.tier;
+      else z.tier ??= z.caster.tier;
       this.resolvingSyzygyPole = z.syzygyPole;
       this.resolvingSyzygyZoneInst = z.inst;
       if (z.attackPattern && (z.caster.dead || z.caster.aiSkillBans?.has(z.inst.def.id))) {
@@ -72219,7 +72222,7 @@ export class World {
         }
       } else {
         // Creeping zones advance along their facing.
-        if (z.drift && !z.seek) {
+        if (!anchoredRibbon && z.drift && !z.seek) {
           z.pos = this.clampPos(vec(
             z.pos.x + Math.cos(z.facing) * z.drift * dt,
             z.pos.y + Math.sin(z.facing) * z.drift * dt), 10, z.pos, { tier: z.tier });
@@ -72228,7 +72231,7 @@ export class World {
         // toward the nearest living enemy — a patch of winter with
         // intent. Nothing in reach, nothing moves; breakable furniture
         // is never prey. Where seek exists, drift's straight line yields.
-        if (z.seek) {
+        if (!anchoredRibbon && z.seek) {
           let prey: Actor | null = null;
           let bd = z.seek.range;
           const story = z.tier ?? z.caster.tier;
@@ -72252,13 +72255,13 @@ export class World {
           if (z.caster.dead || (z.toggled && instanceCurseField(z.inst)?.mode !== 'follow')) {
             this.expireZone(z); this.zones.splice(i, 1); continue;
           }
-          z.pos.x = z.caster.pos.x; z.pos.y = z.caster.pos.y;
+          if (!anchoredRibbon) { z.pos.x = z.caster.pos.x; z.pos.y = z.caster.pos.y; }
         }
         // ANCHORED fields ride an arbitrary actor and die with IT (Risen
         // Offering: shatter the turret and the incense disperses).
         if (z.anchor) {
           if (z.anchor.dead) { this.expireZone(z); this.zones.splice(i, 1); continue; }
-          z.pos.x = z.anchor.pos.x; z.pos.y = z.anchor.pos.y;
+          if (!anchoredRibbon) { z.pos.x = z.anchor.pos.x; z.pos.y = z.anchor.pos.y; }
         }
         // Per-CROSSING surfaces (rearmOnExit): victims who left the surface
         // re-arm — the wall hurts every walk-through, not once per life.
@@ -72431,7 +72434,7 @@ export class World {
         if (z.pull) {
           const reach = z.pullRadius ?? z.radius * 1.35;
           const story = z.tier ?? z.caster.tier;
-          const pullCands = this.actorsNear(z.pos.x, z.pos.y, reach * (z.meridian ? 2.1 : 1), this.zoneAuxScratch);
+          const pullCands = this.actorsNear(z.pos.x, z.pos.y, reach * meridianReach(z.meridian), this.zoneAuxScratch);
           const inductive = socketSpec(z.inst,'carryImpulse');
           for (let ci = 0; ci < pullCands.length; ci++) {
             const v = pullCands[ci];
@@ -72679,7 +72682,7 @@ export class World {
             this.frontSplash(z.caster, z.inst, z.pos, radius, z.tier ?? z.caster.tier);
             const within = (p:Vec2,r:number) => z.meridian ? meridianContains(z.meridian,z.pos,radius,this.time,p,r) : dist(z.pos,p)<=radius+r;
             this.strikeCompassSparks(z.caster,z.inst,z.tier ?? z.caster.tier,within,z.flatBonus,z.foliarElement);
-            this.strikeSurfaces(z.caster,z.pos,z.meridian ? 2.1*radius : radius,within,undefined,z.tier);
+            this.strikeSurfaces(z.caster,z.pos,radius * meridianReach(z.meridian),within,undefined,z.tier);
             this.flashes.push({ meridian: z.meridian && { ...z.meridian, landedAt: this.time }, fx: zoneImpactVoice(z) ?? mechanicBurst(`burst_${skillBaseTypeOf(z.inst.def.baseDamage) ?? 'physical'}`), recoveryCueTier: z.hitAll ? undefined : z.tier,
               pos: vec(z.pos.x, z.pos.y), radius, color: z.color,
               life: 0.35, maxLife: 0.35,
@@ -72704,7 +72707,7 @@ export class World {
       const halfLen = Math.hypot(z.seg.bx - z.seg.ax, z.seg.by - z.seg.ay) * 0.5;
       near = this.actorsNear(mx, my, halfLen + z.radius + extraReach, out);
     } else {
-      near = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius + extraReach, z.shape) * (z.meridian ? 2.1 : 1), out);
+      near = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius + extraReach, z.shape) * meridianReach(z.meridian), out);
     }
     let w = 0;
     for (let i = 0; i < near.length; i++) {
@@ -72723,7 +72726,7 @@ export class World {
     const inside = this.zoneDomainInsideScratch;
     inside.clear();
     const story = z.tier ?? z.caster.tier;
-    const cands = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius, z.shape) * (z.meridian ? 2.1 : 1), this.zoneAuxScratch);
+    const cands = this.actorsNear(z.pos.x, z.pos.y, aoeBoundRadius(z.radius, z.shape) * meridianReach(z.meridian), this.zoneAuxScratch);
     for (let ci = 0; ci < cands.length; ci++) {
       const a = cands[ci];
       if (a.dead || a.downed || a.untargetable || a.construct) continue;
@@ -72810,7 +72813,7 @@ export class World {
       qy = z.pos.y;
       qr = aoeBoundRadius(z.radius + extraReach, z.shape);
     }
-    if (z.meridian) qr *= 2.1;
+    qr *= meridianReach(z.meridian);
     const cands = !this.magnetism.warped(z) && Number.isFinite(qr)
       ? this.actorsNearWithSegs(qx, qy, qr, this.zoneNearScratch, this.zoneMergedScratch)
       : this.actors;
@@ -81519,7 +81522,7 @@ export class World {
       const reaches = (p:Vec2,r:number) => (meridian ? meridianContains(meridian,pt,burstR,this.time,p,r)
         : inAoe(pt,burstR,shape,ang,p,r)) && this.lineOfFire(pt,p,tier);
       this.strikeCompassSparks(caster,inst,tier,reaches,flatBonus);
-      this.strikeSurfaces(caster,pt,meridian ? burstR*2.1 : burstR,reaches,undefined,tier);
+      this.strikeSurfaces(caster,pt,burstR * meridianReach(meridian),reaches,undefined,tier);
     };
     const resolveAtPoint = (pt:Vec2, mult:number) => {
       const meridian = castMeridian(inst, this.time, .28, ang, shape);
@@ -83285,7 +83288,7 @@ export class World {
     if (p.conductive || p.foliarElement) for (const field of this.zones) {
       if (!field.exploded || field.linger <= 0 || field.caster.team !== owner.team || (field.tier ?? field.caster.tier) !== tier
         || p.exchanged?.has(field)) continue;
-      if (!field.seg && pointSegDist(field.pos.x, field.pos.y, from.x, from.y, p.pos.x, p.pos.y) > aoeBoundRadius(field.radius + p.radius, field.shape)) continue;
+      if (!field.seg && pointSegDist(field.pos.x, field.pos.y, from.x, from.y, p.pos.x, p.pos.y) > aoeBoundRadius(field.radius + p.radius, field.shape) * meridianReach(field.meridian)) continue;
       const at = firstTouch(pt => this.zoneHas(field, pt, p.radius)
         && (!field.edge || dist(field.pos, pt) + p.radius >= field.edge * field.radius), field.radius + p.radius);
       if (at >= 0) contacts.push({ at, object: field });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { castMeridian, meridianContains, ribbonFootprint } from '../src/engine/meridian';
+import { castMeridian, meridianContains, meridianReach, ribbonFootprint } from '../src/engine/meridian';
 import { SKILLS } from '../src/data/skills';
 import { SUPPORTS } from '../src/data/supports';
 import { TELLURIC_TREES } from '../src/data/telluricTrees';
@@ -516,8 +516,26 @@ const inscribe = (w: ReturnType<typeof makeArena>, art: string, gem: string, slo
     x: along * Math.cos(m.bearing) - across * Math.sin(m.bearing),
     y: along * Math.sin(m.bearing) + across * Math.cos(m.bearing),
   },body);
-  check('The released ribbon has a continuous damaging tail and clear flanks',
-    [-155,-100,0,50,125,160].every(x => hit(x,0)) && !hit(0,12) && hit(0,12,9));
+  check('The released ribbon keeps its length entirely forward of its anchor',
+    [1,50,125,200,300,326].every(x => hit(x,0)) && !hit(-30,0) && !hit(340,0)
+    && !hit(50,12) && hit(50,12,9));
+  for (const shape of [0,1,2]) {
+    let fixed = true, smooth = true, bounded = true;
+    for (const bearing of [0,.72,2.8,5.31]) {
+      const motion = { ...m, shape, bearing, facing: .91 };
+      let previous = ribbonFootprint(motion,0).lip.at(-1)!;
+      for (let i=0; i<=120; i++) {
+        const { lip, outline } = ribbonFootprint(motion,i/120);
+        const tip = lip.at(-1)!;
+        fixed &&= lip[0].x === 0 && lip[0].y === 0 && meridianContains(motion,vec(),100,i/120,vec(),0);
+        const forwardStep = (tip.x-previous.x)*Math.cos(bearing) + (tip.y-previous.y)*Math.sin(bearing);
+        smooth &&= forwardStep >= -1e-8 && dist(tip, previous) < .065;
+        bounded &&= outline.every(p => Math.hypot(p.x,p.y) <= meridianReach(motion)+1e-8);
+        previous = tip;
+      }
+    }
+    check('Shape '+shape+' pins its core throughout the unwind and advances the tip smoothly within combat reach',fixed && smooth && bounded);
+  }
   check('Each cast rolls a heading and snapshots reproduce the same halfway peel',
     castMeridian(ribbon,0,1,0)!.bearing !== m.bearing
     && JSON.stringify(ribbonFootprint({...m},.5)) === JSON.stringify(ribbonFootprint(m,.5)));
@@ -527,6 +545,25 @@ const inscribe = (w: ReturnType<typeof makeArena>, art: string, gem: string, slo
   const extended = castMeridian(ribbon,0,1,0)!;
   check('Stacking Wide Meridian pays out a longer continuous strip',
     dist(vec(),ribbonFootprint(extended,1).lip.at(-1)!) > dist(vec(),ribbonFootprint(m,1).lip.at(-1)!));
+}
+{
+  const w=makeArena(), p=w.player, ground=inscribe(w,'devouring_swarm','counterwound_ribbon');
+  w.executeSkill(p,ground,p.pos);
+  const field=w.zones.find(z=>z.inst===ground)!;
+  const placed={...field.pos}, tier=field.tier;
+  step(w,.06,.01);
+  p.pos.x+=90;
+  const target=spawnFoe(w,0);
+  const farSide=spawnFoe(w,0);
+  const m=field.meridian!, dx=Math.cos(m.bearing), dy=Math.sin(m.bearing);
+  target.pos=vec(placed.x+2.85*field.radius*dx,placed.y+2.85*field.radius*dy);
+  farSide.pos=vec(placed.x-2.85*field.radius*dx,placed.y-2.85*field.radius*dy);
+  step(w,3.92,.02);
+  const remote=serializeSnapshot(w,3).skillFields?.find(z=>z.skillId===ground.def.id);
+  check('A worn ground stays at its cast point on host and guest when the caster walks away',
+    dist(placed,field.pos)===0 && remote && dist(placed,remote.pos)===0 && remote.tier===tier);
+  check('A planted ground hits an enemy beyond the old search radius and spares the opposite side',
+    target.life<target.maxLife() && farSide.life===farSide.maxLife());
 }
 for (const [sigil, shape] of [['square_sigil',1],['triangle_sigil',2]] as const) {
   const w = makeArena(), p = w.player;

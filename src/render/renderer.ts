@@ -248,6 +248,7 @@ import { selfBankCuesOf } from '../engine/skillSelfVisual';
 import { drawSkillTether } from './vis/skillTargetVoice';
 import { predictedTetherPose, skillTetherVisual } from '../engine/skillTetherVisual';
 import { drawCompassMark, shapeMeridian } from './vis/compassInk';
+import { meridianReach } from '../engine/meridian';
 import { drawSkillFlightWake, drawFlightAura, drawSkillField, clipSkillField, fieldProfile } from './vis/skillFlightVoice';
 import { drawProjectileHead } from './vis/projectileHead';
 import type { SkillFieldVisual } from '../engine/skillFieldVisual';
@@ -1274,7 +1275,7 @@ export class Renderer {
           continue;
         }
         if (!f.projectileEnd && !f.lightning && !f.movement && !f.companionCue && !f.feedingCue) {
-          const basePad = Math.max((f.radius || 0) * 2.5, 96) + 24;
+          const basePad = Math.max((f.radius || 0) * Math.max(2.5, meridianReach(f.meridian)), 96) + 24;
           const padX = basePad + (f.meteor ? 160 : 0);
           const topPad = basePad + (f.bolt || f.meteor || f.fx ? 560 : 0);
           if (f.pos.x + padX < fx0 || f.pos.x - padX > fx1
@@ -5491,7 +5492,7 @@ export class Renderer {
         const tier = rz.tier ?? rz.caster.tier ?? 0;
         if (!rz.hitAll && !this.companionCuePointVisible(rz.pos, tier, world)) continue;
         if (canCull) {
-          const ext = rz.radius * (rz.meridian ? 2.1 : 1) * Math.max(2, rz.pulse ? rz.pulse.radiusMult + 0.1 : 0) + 20;
+          const ext = rz.radius * meridianReach(rz.meridian) * Math.max(2, rz.pulse ? rz.pulse.radiusMult + 0.1 : 0) + 20;
           let minX = rz.pos.x - ext, maxX = rz.pos.x + ext;
           let minY = rz.pos.y - ext - rz.radius * 0.7, maxY = rz.pos.y + ext;
           if (rz.seg) {
@@ -5539,7 +5540,7 @@ export class Renderer {
       if (remote) {
         if (!z.hitAll && !this.companionCuePointVisible(z.pos, z.tier, world)) continue;
         if (canCull) {
-          const ext = z.radius * (z.meridian ? 2.1 : 1) * Math.max(2, z.pulse ? z.pulse.radiusMult + 0.1 : 0) + 20;
+          const ext = z.radius * meridianReach(z.meridian) * Math.max(2, z.pulse ? z.pulse.radiusMult + 0.1 : 0) + 20;
           let minX = z.pos.x - ext, maxX = z.pos.x + ext;
           let minY = z.pos.y - ext - z.radius * 0.7, maxY = z.pos.y + ext;
           if (z.seg) {

@@ -22,10 +22,23 @@ export function castMeridian(inst: SkillInstance, start: number, span: number, f
   return wide && shape === 0 ? { start, span, bearing: facing, wide } : undefined;
 }
 
-export function meridianAxes(m: Meridian, radius: number, now: number) {
+/** Furthest reach from the cast point in units of the original field radius. */
+export function meridianReach(m?: Meridian): number {
+  if (!m) return 1;
+  if (m.ribbon) return m.wide ? 4 : 3.3;
+  return 2.1;
+}
+
+function unwindProgress(m: Meridian, now: number): number {
   const t = clamp(((m.landedAt ?? now) - m.start) / m.span, 0, 1);
-  const open = t * t * (3 - 2 * t);
-  return { long: radius * (1 + 1.1 * open), short: radius * (1 - .76 * open), open };
+  return t * t * (3 - 2 * t);
+}
+
+export function meridianAxes(m: Meridian, radius: number, now: number) {
+  const open = unwindProgress(m, now);
+  const reach = meridianReach(m);
+  const stretch = m.ribbon ? reach / sealRadius(m.shape, m.bearing, m.facing ?? m.bearing) : reach;
+  return { long: radius * (1 + (stretch - 1) * open), short: radius * (1 - .76 * open), open };
 }
 
 interface RibbonFootprint { outline: Vec2[]; lip: Vec2[]; minX: number; maxX: number; minY: number; maxY: number }
@@ -48,44 +61,52 @@ function sealRadius(shape: number | undefined, angle: number, facing: number): n
 export function ribbonFootprint(m: Meridian, now: number): RibbonFootprint {
   const time = m.landedAt ?? now, cached = ribbonCache.get(m);
   if (cached?.time === time) return cached.field;
-  const { open } = meridianAxes(m, 1, time);
+  const open = unwindProgress(m, time);
   const remaining = 1 - open, heading = m.bearing;
   const dx = Math.cos(heading), dy = Math.sin(heading);
-  const halfLength = m.wide ? 2 : 1.65;
-  const head = -halfLength * open;
+  const payout = meridianReach(m) * open;
   const outerAngle = heading - Math.PI / 2;
-  const twist = .42 * Math.sin(Math.PI * open);
+  const facing = m.facing ?? heading;
   const lip: Vec2[] = [], underside: Vec2[] = [];
-  // The outside pays out first. The cut stays tangent to the outgoing tail
-  // while the remaining turns rotate and shrink at the trailing end.
+  // Sample back from the peel point in fixed angular increments. As turns
+  // are released, vertices retire at the hub without shifting the seam.
   const turns = 3 * remaining, steps = Math.max(1, Math.ceil(turns * 48));
   let seamX = 0, seamY = 0, seamWidth = 0;
   for (let i = 0; i <= steps; i++) {
-    const u = i / steps;
-    const angle = outerAngle - 2 * Math.PI * turns * (1 - u);
-    const perimeter = sealRadius(m.shape, angle - twist, m.facing ?? heading);
+    const turnsFromSeam = Math.min(turns, (steps - i) / 48);
+    const u = turns > 0 ? 1 - turnsFromSeam / turns : i / steps;
+    const angle = outerAngle - 2 * Math.PI * turnsFromSeam;
+    const perimeter = sealRadius(m.shape, angle, facing);
     // The last lap follows the original rim. Its inner edge follows the
     // preceding lap, leaving a fine seam even at the square's corners.
-    const pitch = 1 / Math.max(turns, 2);
-    const outer = Math.min(1, u / (1 - pitch));
-    const inner = clamp((u - pitch) / (1 - pitch) + .042, 0, outer);
-    const r = remaining * perimeter * (outer + inner) / 2;
-    const width = remaining * perimeter * (outer - inner) / 2 + .065 * open;
+    // Measure the original strip from the hub. Cutting the outer material
+    // off that same spiral gradually exposes its full thickness at the seam.
+    const material = remaining * u;
+    const outer = Math.min(1, 1.5 * material);
+    const inner = clamp(1.5 * (material - 1 / 3) + .042, 0, outer);
+    const r = perimeter * (outer + inner) / 2;
+    const width = perimeter * (outer - inner) / 2 * remaining + .065 * open * u;
     const nx = Math.cos(angle), ny = Math.sin(angle);
-    seamX = head * dx + r * nx;
-    seamY = head * dy + r * ny;
+    seamX = r * nx;
+    seamY = r * ny;
     seamWidth = width;
     lip.push({ x: seamX + width * nx, y: seamY + width * ny });
     underside.push({ x: seamX - width * nx, y: seamY - width * ny });
   }
   if (open > 0) {
+    // Leave a polygon on the tangent of its current face. Ease the free
+    // length onto the release bearing as the roll empties and tension rises.
+    const seamRadius = sealRadius(m.shape, outerAngle, facing);
+    const slope = (sealRadius(m.shape, outerAngle - .01, facing) - sealRadius(m.shape, outerAngle + .01, facing)) / (.02 * seamRadius);
+    const bend = Math.hypot(seamX, seamY) * open;
     for (let i = 1; i <= 16; i++) {
       const u = i / 16;
-      const along = 2 * halfLength * open * u;
-      const belly = .075 * Math.sin(Math.PI * u) * Math.min(1, 6 * open) * remaining;
-      const width = seamWidth * (1 - u * u) + belly;
-      lip.push({ x: seamX + along * dx + width * dy, y: seamY + along * dy - width * dx });
-      underside.push({ x: seamX + along * dx - width * dy, y: seamY + along * dy + width * dx });
+      const along = payout * u;
+      const curve = bend * u * u * (3 - 2 * u) + payout * slope * remaining * u * (1 - u) ** 2;
+      const width = seamWidth * (1 - u * u);
+      const x = seamX + along * dx - curve * dy, y = seamY + along * dy + curve * dx;
+      lip.push({ x: x + width * dy, y: y - width * dx });
+      underside.push({ x: x - width * dy, y: y + width * dx });
     }
   }
   const outline = lip.concat(underside.reverse());

@@ -5918,7 +5918,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
   },
   counterwound_ribbon: {
     id: 'counterwound_ribbon', name: 'Counterwound Ribbon',
-    description: 'Wind the Art’s area into a single ribbon. Its outer edge peels away in a random direction as the coil shrinks. Only the ribbon strikes. Square and Triangle Sigils shape the coil. Wide Meridian extends its reach.',
+    description: 'Anchor a coiled ribbon where the Art lands. Its outer edge unrolls in one random direction while the core stays planted. Only the ribbon strikes. Square and Triangle Sigils shape the coil. Wide Meridian extends its reach.',
     color: '#cfad84', requiresMechanisms: ['roundMeridian:ribbon'], meridianRibbon: true,
     mods: [], weight: 5, minDropLevel: 5,
   },
