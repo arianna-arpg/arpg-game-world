@@ -2289,7 +2289,7 @@ export const STAT_DEFS: Record<string, StatDef> = {
   /** Multiplier on Equinox Transit (0-crossing) shockwave damage, ward, mana restore, and synchronized Armillary beams. */
   equinoxBurst:         { label: 'Equinox Transit Potency', base: 1, min: 0, percent: true },
   /** Additional Counterweight Rebound damage bonus at full opposing excursion when casting across the Meridian. */
-  counterweightBonus:   { label: 'Counterweight Rebound Bonus', base: 0, min: 0, max: 2, percent: true },
+  counterweightBonus:   { label: 'Meridian Crossing Damage', base: 0, min: 0, max: 2, percent: true },
   /** Multiplier on the duration and haste of Syzygy Totality (±100 Corona/Umbra overdrive). */
   totalityDuration:     { label: 'Syzygy Totality Duration', base: 1, min: 0.4, percent: true },
   /** Modular Escapement Bridge: 1 = bridges non-Syzygy elemental/physical strikes into Solar/Lunar swings; 2 = alternates +Solar and −Lunar per cast. */

@@ -6050,7 +6050,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   verge_escapement: {
     id: 'verge_escapement', name: 'Verge Escapement',
-    description: "Fits inscribed Syzygy attacks and spells with a short-arc verge pallet, granting +34% Counterweight Rebound Bonus and 14% increased attack and cast speed while narrowing Pendulum Swing Amplitude by 20% for rapid Meridian weaving.",
+    description: "Fits inscribed Syzygy attacks and spells with a short-arc verge pallet, granting +34% Meridian crossing damage and 14% increased attack and cast speed while narrowing Pendulum Swing Amplitude by 20% for rapid Meridian weaving.",
     color: '#e8c488', requiresTags: ['syzygy'], excludeTags: ['minion', 'construct'],
     mods: [
       mod('counterweightBonus', 'flat', 0.34),
@@ -6079,7 +6079,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   prolonged_totality: {
     id: 'prolonged_totality', name: 'Sustained Totality',
-    description: "Inscribed Syzygy arts gain 40% increased Syzygy Totality Duration, 18% increased Syzygy Magnitude, and 16% increased area of effect, at 12% more mana cost.",
+    description: "Inscribed Syzygy arts gain 40% increased Equinox Transit and ultimate Totality duration, 18% increased Syzygy Magnitude, and 16% increased area of effect, at 12% more mana cost.",
     color: '#9ec4ff', requiresTags: ['syzygy'], excludeTags: ['minion'],
     mods: [
       mod('totalityDuration', 'increased', 0.4),
@@ -6093,7 +6093,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   vesper_pendulum: {
     id: 'vesper_pendulum', name: 'Horologe Escapement',
-    description: "Grants the Syzygy tag to inscribed non-Syzygy elemental and chaos striking arts, coupling them into your Syzygy Pendulum (Fire/Lightning drive +Solar; Cold/Chaos drive −Lunar) while granting +18% Counterweight Rebound Bonus, 16% increased Syzygy Magnitude, and 14% more damage against penumbra-marked enemies, at 14% more mana cost.",
+    description: "Grants the Syzygy tag to inscribed non-Syzygy elemental and chaos striking arts, coupling them into your Syzygy Pendulum (Fire/Lightning drive +Solar; Cold/Chaos drive −Lunar) while granting +18% Meridian crossing damage, 16% increased Syzygy Magnitude, and 14% more damage against penumbra-marked enemies, at 14% more mana cost.",
     color: '#f2b866', requiresTags: ['fire', 'cold', 'lightning', 'chaos'],
     excludeTags: ['syzygy', 'aura', 'summon', 'minion', 'construct'],
     requiresMechanisms: ['strikes', 'activeStrike'],
@@ -6111,7 +6111,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   bimetallic_coil: {
     id: 'bimetallic_coil', name: 'Bimetallic Escapement',
-    description: "Grants the Syzygy tag and fits inscribed striking attacks and spells with a bimetallic balance spring that alternates +Solar and −Lunar swings on consecutive casts, crossing 0 every second cast to self-trigger Equinox Transits, while granting 24% increased Equinox Transit Potency and 15% increased Syzygy Magnitude, at 15% more mana cost.",
+    description: "Grants the Syzygy tag and fits inscribed striking attacks and spells with a bimetallic balance spring that alternates +Solar and −Lunar swings on consecutive casts, releasing a small wave whenever the needle passes through zero, while granting 24% increased Equinox Transit Potency and 15% increased Syzygy Magnitude, at 15% more mana cost.",
     color: '#b8d6ff', requiresTags: ['attack', 'spell'],
     excludeTags: ['aura', 'summon', 'minion', 'construct'],
     requiresMechanisms: ['strikes'],

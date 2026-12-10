@@ -7878,9 +7878,19 @@ export class Renderer {
       }
       const syzNeedle = a.syzygyNeedle ?? 0;
       const hasLiveTotality = (a.syzygyTotalityUntil ?? 0) > t || !!a.buffs?.has('syzygy_totality');
-      if (!a.dead && (syzNeedle !== 0 || hasLiveTotality)) {
+      if (!a.dead && a.syzygyStars) {
+        ctx.save();
+        ctx.fillStyle = '#ffdfa2';
+        for (let i=0;i<a.syzygyStars;i++) {
+          const ang=t*.6+i*Math.PI*2/a.syzygyStars;
+          const x=a.pos.x+Math.cos(ang)*(a.radius+6), y=a.pos.y+Math.sin(ang)*(a.radius+6);
+          ctx.beginPath(); ctx.moveTo(x,y-3.6); ctx.lineTo(x+2.1,y); ctx.lineTo(x,y+3.6); ctx.lineTo(x-2.1,y); ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (!a.dead && (syzNeedle !== 0 || a.syzygyOverload || hasLiveTotality || a.buffs?.has('equinox_transit'))) {
         const frac = Math.max(-1, Math.min(1, syzNeedle / 100));
-        const inTot = hasLiveTotality;
+        const inTot = hasLiveTotality || !!a.buffs?.has('equinox_transit');
         const dialR = (a.radius ?? 14) + 11;
         const meridianAng = Math.PI * 0.5;
         const halfSpan = Math.PI * 0.42;
@@ -7893,6 +7903,13 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(a.pos.x, a.pos.y, dialR, meridianAng - halfSpan, meridianAng + halfSpan);
         ctx.stroke();
+        // Each graduation is one unmodified Solar or Lunar spell.
+        for (const point of [-1,-.75,-.5,-.25,.25,.5,.75,1]) {
+          const angle=meridianAng-point*halfSpan, cs=Math.cos(angle), sn=Math.sin(angle);
+          ctx.strokeStyle=point<0?'#92b9ff':'#ffd17b'; ctx.beginPath();
+          ctx.moveTo(a.pos.x+cs*(dialR-2),a.pos.y+sn*(dialR-2));
+          ctx.lineTo(a.pos.x+cs*(dialR+2),a.pos.y+sn*(dialR+2)); ctx.stroke();
+        }
         // Meridian zero notch:
         ctx.beginPath();
         ctx.moveTo(a.pos.x, a.pos.y + dialR - 3);
@@ -7919,7 +7936,7 @@ export class Renderer {
         }
         // Syzygy Totality Corona / Umbra eclipse halo:
         if (inTot) {
-          const totCol = a.syzygyTotalityPole === 'lunar' ? '#9eb8ff' : '#ffd26a';
+          const totCol = !hasLiveTotality ? '#ffedb8' : a.syzygyTotalityPole === 'lunar' ? '#9eb8ff' : '#ffd26a';
           const haloR = (a.radius ?? 14) + 15 + 1.5 * Math.sin(t * 7);
           ctx.globalAlpha = 0.34 + 0.1 * Math.sin(t * 7);
           ctx.strokeStyle = totCol;
@@ -8739,6 +8756,8 @@ export class Renderer {
     const edgePad = 1 + 2 / this.zoom + Math.max(0, world.shake);
     for (const p of world.projectiles) {
       if (!this.companionCuePointVisible(p.pos, p.tier ?? 0, world)) continue;
+      const source = p.skillVisualId ?? p.inst?.def.id;
+      if (!p.cosmeticProjectile && (p.bodyPole || source === 'heliacal_vesper' || source === 'umbral_crescent' || source === 'meridian_sunder')) continue;
       const reflectedCue = !!p.parryDamage || !!p.reflectedCue;
       const bodyReach = Math.max(p.radius, reflectedCue ? 3 : 0) * Math.max(reachScale, cosmeticProjectileExtent(p.cosmeticProjectile), reflectedCue ? COMBAT_CUE_CFG.reflectedScale : 0);
       const reach = Math.max(bodyReach, p.auraRadius ?? 0) + edgePad;

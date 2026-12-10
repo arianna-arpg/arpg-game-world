@@ -46,6 +46,7 @@ import { OPTIC_CFG } from './optics';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan } from './armatures';
 import { TELLURIC_CFG, telluricFieldSpan } from './telluric';
 import { CAPARISON_CFG, resolveBardingShare } from './caparisons';
+import { starBucket, starCapacity } from './celestialArts';
 import { SYZYGY_CFG, armillaryCapacity } from './syzygy';
 import { CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult } from './cultivars';
 import { LEYDEN_CFG, kataRoute, computeLeydenSpendBonus, leydenBellCapacity, leydenCatchRadius, leydenChargeCapacity } from './leyden';
@@ -1072,7 +1073,22 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     }
   }
   const syzygy = instanceSyzygy(inst);
-  if (syzygy) {
+  if (syzygy && !def.ultimate) {
+    const rule = ['rule/syzygyEquilibrium'] as const;
+    if (syzygy.swing) {
+      const amount = Math.round(syzygy.swing*get('syzygySwing'));
+      const pole = syzygy.kind === 'blade' ? 'current pole' : syzygy.aspect === 'equinox' ? 'opposing pole' : syzygy.aspect;
+      push('syzygySwingRow',rule,'Corona per cast',amount+' '+pole,'headline','Cross through zero for a small shockwave. At either pole, bank Equinox Transit.');
+      push('syzygyTransitRow',rule,'Equinox Transit','8% max Mana','detail','Next corona spell releases a shockwave around you. The overloaded dial returns to neutral over 3s.');
+    } else if (syzygy.kind === 'orrery') {
+      push('syzygyOrreryCap',rule,'Active orreries',String(armillaryCapacity(syzygy.maxOrreries??1,get('constructMaxCount'))),'headline');
+      push('syzygyWell',rule,'Gravity well',Math.round((syzygy.wellRadius??70)*get('aoeRadius'))+' radius','detail','Launch inside the well to orbit. Faster shots penetrate deeper.');
+    } else if (syzygy.kind === 'vespers') {
+      push('syzygyDusk',rule,'Corona per enemy',((syzygy.feed??3)*get('syzygySwing')).toFixed(1)+'/s','headline','The first body held selects the pole. Up to four enemies contribute.');
+    } else if (syzygy.kind === 'stars') {
+      push('syzygyStars',rule,'Mana per star',String(starBucket(inst)),'headline','Bank up to '+starCapacity(inst)+' stars while equipped. Full corona grants 60% more volley damage.');
+    }
+  } else if (syzygy) {
     const syzGain = Math.max(0.2, get('syzygyGain'));
     const swingMult = Math.max(0.25, get('syzygySwing'));
     const eqMult = Math.max(0, get('equinoxBurst'));

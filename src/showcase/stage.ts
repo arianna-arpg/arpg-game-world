@@ -125,6 +125,8 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
   for (let i = 0; i < p.skills.length; i++) p.skills[i] = null;
   const inst = seat(world, plan.skillId, level, 2, spec.supports);
   const mirrorRay = inst.def.optic && !inst.def.ultimate ? seat(world, 'heliostat_ray', level, 0, []) : null;
+  const syzKind = inst.def.ultimate ? undefined : inst.def.syzygy?.kind;
+  const companionShot = syzKind === 'orrery' || syzKind === 'vespers' ? seat(world, 'heliacal_vesper', level, 0, []) : null;
   const prepInst = plan.prep && SKILLS[plan.prep.skill] ? seat(world, plan.prep.skill, level, 1, []) : null;
   const deep: Modifier[] = [
     { stat: 'accuracy', kind: 'flat', value: 100000 },
@@ -206,7 +208,13 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
     let aim = plan.aimMode === 'foe' ? aimOf() : pressAim ?? aimOf();
     const press = (k: number, a: StagePoint): void => { held[k] = true; edge[k] = true; pressAim = a; aim = a; };
     const acting = t >= plan.start && t < plan.stop;
-    if (acting && mirrorRay && primary) {
+    if (acting && companionShot && primary) {
+      if (idle() && t-lastPress>.65) {
+        if (presses++ === 0) press(slot,syzKind === 'orrery' ? {x:p.pos.x+32,y:p.pos.y} : primary.pos);
+        else press(p.skills.indexOf(companionShot),primary.pos);
+        lastPress=t;
+      }
+    } else if (acting && mirrorRay && primary) {
       if (idle() && t - lastPress > .5) {
         const pane = world.activeOpticsOf(p)[0];
         if (pane) press(p.skills.indexOf(mirrorRay), { ...pane.pos });

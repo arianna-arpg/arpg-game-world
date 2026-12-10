@@ -209,7 +209,7 @@ export interface ActorW {
    *  worn over the body; the client bakes them identically. */
   ep?: PartSpec[];
   rarity?: string;
-  syz?: [number, number];
+  syz?: [number, number, number?, number?];
   ley?: [number, number, number];
   /** BESPOKE GLASS CAGE (engine/bespokeUltimates.ts): [hp, maxHp, color] when encased. */
   gc?: [number, number, string];
@@ -884,10 +884,10 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.rarity) w.rarity = a.rarity;
   if (a.tone) w.tone = a.tone;
   if (a.caparisonSteed) w.cap = [a.caparisonSteed.inst.def.id, Math.round(a.caparisonSteed.bardingShare * 100) / 100];
-  if (a.syzygyNeedle !== 0 || a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality')) {
+  if (a.syzygyStars || a.syzygyOverload || a.syzygyNeedle !== 0 || a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality')) {
     const inTot = a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality');
     const totCode = inTot ? (a.syzygyTotalityPole === 'lunar' ? -1 : 1) : 0;
-    w.syz = [Math.round(a.syzygyNeedle), totCode];
+    w.syz = [Math.round(a.syzygyNeedle), totCode, a.syzygyStars, a.syzygyOverload];
   }
   if (a.leydenCharges > 0 || (a.leydenWardCatchRadius > 0 && a.buffs.has('spell_sponge_ward'))) {
     const wardR = a.buffs.has('spell_sponge_ward') ? Math.round(a.leydenWardCatchRadius) : 0;
@@ -1876,10 +1876,12 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       ? { inst: makeSkillInstance(SKILLS[aw.cap[0]], 1), bardingShare: aw.cap[1], jawAt: -999, trampleHits: new Map(), extraSeats: 0 }
       : undefined;
     if (aw.syz) {
+      a.syzygyStars = aw.syz[2] ?? 0; a.syzygyOverload = aw.syz[3] ?? 0;
       a.syzygyNeedle = aw.syz[0];
       a.syzygyTotalityUntil = aw.syz[1] !== 0 ? world.time + 1.0 : 0;
       a.syzygyTotalityPole = aw.syz[1] < 0 ? 'lunar' : aw.syz[1] > 0 ? 'solar' : undefined;
     } else {
+      a.syzygyStars = a.syzygyOverload = 0;
       a.syzygyNeedle = 0;
       a.syzygyTotalityUntil = 0;
       a.syzygyTotalityPole = undefined;

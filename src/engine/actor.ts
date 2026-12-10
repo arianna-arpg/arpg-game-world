@@ -2344,6 +2344,9 @@ export class Actor {
   };
   /** SCALES OF THE SYZYGY (engine/syzygy.ts): live Solar/Lunar pendulum needle in [-100, +100] (0 = Meridian). */
   syzygyNeedle = 0;
+  syzygyOverload = 0;
+  syzygyStars = 0;
+  syzygyStarMana = 0;
   /** Seconds elapsed since this actor last drove the Syzygy pendulum. */
   syzygyIdleFor = 0;
   /** World-time deadline until which Corona/Umbra Syzygy Totality remains active. */

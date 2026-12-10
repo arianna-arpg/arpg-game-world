@@ -108,7 +108,7 @@ export const SHOWCASE_SETUPS: Record<string, ShowcaseSetup> = {
   gilded_indictment: { foe: { id: 'skeleton_warrior' } },
   crucible_of_no_exit: { foe: { id: 'skeleton_warrior' } },
   constellation_of_driven_iron: { foe: { id: 'skeleton_warrior' }, hold: 0.8 },
-  syzygy_culmination: { prep: { skill: 'heliacal_vesper', presses: 2, then: 0.35 } },
+  syzygy_culmination: { prep: { skill: 'heliacal_vesper', presses: 4, then: 0.35 } },
   grand_syzygy_eclipse: { prep: { skill: 'heliacal_vesper', presses: 1, then: 0.35 } },
   horologium_of_the_last_meridian: { prep: { skill: 'armillary_escapement', presses: 1, then: 0.35 } },
   world_tree_overbloom: { prep: { skill: 'rootstock_bulb', presses: 2, then: 0.35 } },

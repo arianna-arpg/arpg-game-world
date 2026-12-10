@@ -76,7 +76,8 @@ import { castMeridian, meridianContains, meridianReach, type Meridian } from './
 import { MagneticField } from './magneticField';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
 import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
-import { SYZYGY_CFG, armillaryCapacity, counterweightMultiplier, resolveSyzygyPole, stepSyzygyNeedle, type SyzygyAspect, type SyzygyPole, type SyzygySpec } from './syzygy';
+import { CelestialArts } from './celestialArts';
+import { SYZYGY_CFG, armillaryCapacity, resolveSyzygyPole, type SyzygyAspect, type SyzygyPole, type SyzygySpec } from './syzygy';
 import {
   CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult, cultivarStageToCode,
   cultivarStrainColor, resolveCultivarStage, resolveScionFromTags, stepCultivarGrowth,
@@ -1216,6 +1217,13 @@ const HAUNT_TAGS = new Set([
 ]);
 
 export interface Projectile {
+  bodyPole?: SyzygyPole;
+  bodyRest?: number;
+  celestialTrap?: boolean;
+  heldByDusk?: Zone;
+  occluded?: Set<Projectile>;
+  occludedUntil?: number;
+  wellVelocity?: Vec2;
   railCast?: boolean;
   gateReleased?: boolean;
   railFrom?: Vec2;
@@ -1537,6 +1545,7 @@ export interface MaddenBank {
 export const MADDEN_CFG = { epsilon: 1e-6 };
 
 interface Zone {
+  duskBody?: Projectile;
   meridian?: Meridian;
   foliarElement?: DamageType;
   foliarBaseColor?: string;
@@ -3263,6 +3272,8 @@ export interface NpcSpeechLine { a: Actor; text: string; color: string; seatId: 
 
 export class World {
   readonly compassInk = new CompassInscriptions(this);
+  readonly celestial = new CelestialArts(this, (caster, inst, foe, mult, from, tier, flat) =>
+    this.resolveHit(caster,inst,foe,mult,1,flat,true,false,undefined,from,tier));
   readonly magnetism = new MagneticField(this);
   private lanceContact?: { projectile: Projectile; victim: Actor };
   private amberHits = new WeakMap<Actor, WeakMap<Actor, number>>();
@@ -6782,6 +6793,7 @@ export class World {
       a.procCuePulses.length = 0; a.procPopEvents.length = 0;
       a.restoreGains.length = 0; a.resourceFlows.length = 0; a.feedingMeal = undefined;
       a.writCount = 0; a.writRemain = 0;
+      a.syzygyOverload = a.syzygyStarMana = a.syzygyStars = 0; a.removeBuff('equinox_transit');
       a.syzygyNeedle = 0; a.syzygyIdleFor = 0; a.syzygyTotalityUntil = 0; a.syzygyTotalityPole = undefined;
       a.leydenRiposte = undefined; a.leydenCharges = 0; a.leydenStoredPotency = 0; a.leydenHoldLeft = 0; a.leydenDecayTimer = 0; a.leydenWardCatchRadius = 0;
       a.glassCage = undefined; a.glassCageJustShattered = undefined; a.endStatus('glassbound');
@@ -6810,6 +6822,7 @@ export class World {
     this.pendingRepeats = [];
     this.pendingSteps = [];
     this.martial.clear();
+    this.celestial.clear();
     this.magnetism.clear();
     this.compassInk.clear();
     this.magneticContacts.clear();
@@ -39943,8 +39956,9 @@ export class World {
     // Syzygy & Escapement-bridged casts (never double-dipping Armillary constructs,
     // Equinox Transits, Totality eruptions, or Grand Culmination commands, each of
     // which folds syzygyGain once at its own resolution site), then step the
-    // Solar/Lunar pendulum needle, Counterweight Rebound, Equinox Transit, & Totality!
-    const preSyzygyUseMult = useMult;
+    // signed corona dial and check the banked Transit on eligible casts.
+    const needleBeforeCast = pillarOwner.syzygyNeedle;
+    let bladePole: SyzygyPole | undefined;
     const syzSpec = instanceSyzygy(inst);
     const hasSyzygyCmd = instanceEffects(inst).some(fx => fx.type === 'syzygyCommand');
     if (tags.has('syzygy') && d.type !== 'construct' && (!hasSyzygyCmd || !!opts.syzygyDualEchoPole)) {
@@ -39952,95 +39966,21 @@ export class World {
       if (syzGain !== 1) noteSupportStat(pillarOwner, inst, 'syzygyGain', this.time, tags);
       useMult *= syzGain;
     }
-    let pendingSyzygyTransit: { transitScale: number } | null = null;
-    let pendingSyzygyTotality: SyzygyPole | null = null;
-    if (opts.syzygyDualEchoPole) {
-      caster.syzygyLastPole = opts.syzygyDualEchoPole;
-    } else if ((!opts.noRepeat || opts.isSkillRepeat) && !opts.fromArmature
-      && d.type !== 'construct' && !hasSyzygyCmd) {
-      const bridgeMode = Math.max(
-        caster.sheet.get('escapementBridge', tags, extra),
-        pillarOwner !== caster ? pillarOwner.sheet.get('escapementBridge', tags, extra) : 0,
-      );
-      if (syzSpec || bridgeMode > 0) {
-        if (bridgeMode > 0) noteSupportStat(pillarOwner, inst, 'escapementBridge', this.time, tags);
-        let effAspect: SyzygyAspect;
-        let baseSwing: number;
-        let reboundScale = 1;
-        let transitScale = 1;
-        let totalityReset: number = SYZYGY_CFG.totalityResetNeedle;
-        if (syzSpec) {
-          effAspect = bridgeMode >= 1.5 ? 'alternate' : syzSpec.aspect;
-          baseSwing = syzSpec.swing;
-          reboundScale = syzSpec.reboundScale ?? 1;
-          transitScale = syzSpec.transitScale ?? 1;
-          totalityReset = syzSpec.totalityReset ?? SYZYGY_CFG.totalityResetNeedle;
-        } else if (bridgeMode >= 1.5) {
-          effAspect = 'alternate';
-          baseSwing = SYZYGY_CFG.bridgeSwing;
-        } else {
-          const hasSolar = tags.has('fire') || tags.has('lightning') || (tags.has('physical') && !tags.has('cold') && !tags.has('chaos'));
-          const hasLunar = tags.has('cold') || tags.has('chaos');
-          effAspect = (hasSolar && hasLunar) ? 'equinox' : hasLunar ? 'lunar' : 'solar';
-          baseSwing = SYZYGY_CFG.bridgeSwing;
-        }
-        // Smooth channel & strobe beat pacing so rapid periodic beats weave the pendulum steadily:
-        if (caster.casting?.mode === 'channel' && caster.casting.inst === inst) {
-          const chSpec = instanceChannel(inst);
-          const chPace = clamp((chSpec?.interval ?? 0.25) / 0.50, 0.30, 1.0);
-          baseSwing *= chPace;
-          transitScale *= chPace;
-        } else if (d.type === 'ground' && d.strobe && caster.strobes.has(def.id)) {
-          const stPace = clamp(d.strobe.interval / 0.65, 0.35, 1.0);
-          baseSwing *= stPace;
-          transitScale *= stPace;
-        }
-        const swingStat = Math.max(0.25, pillarOwner.sheet.get('syzygySwing', tags, extra));
-        if (swingStat !== 1) noteSupportStat(pillarOwner, inst, 'syzygySwing', this.time, tags);
-        const cwBonus = Math.max(0, pillarOwner.sheet.get('counterweightBonus', tags, extra));
-        if (cwBonus > 0) noteSupportStat(pillarOwner, inst, 'counterweightBonus', this.time, tags);
-        if (caster.construct) {
-          if (pillarOwner !== caster) {
-            const pole = resolveSyzygyPole(effAspect, pillarOwner.syzygyNeedle, caster.syzygyEscapementFlip);
-            if (effAspect === 'alternate' || (effAspect === 'equinox' && pillarOwner.syzygyNeedle === 0)) {
-              caster.syzygyEscapementFlip = !caster.syzygyEscapementFlip;
-            }
-            useMult *= counterweightMultiplier(pillarOwner.syzygyNeedle, pole, cwBonus, reboundScale);
-            caster.syzygyLastInst = inst;
-            caster.syzygyLastPole = pole;
-            const feedSign = pole === 'solar' ? 1 : -1;
-            const feedDelta = feedSign * Math.max(1, Math.round(baseSwing * 0.5 * swingStat));
-            pillarOwner.syzygyNeedle = clamp(pillarOwner.syzygyNeedle + feedDelta, -95, 95);
-            pillarOwner.syzygyIdleFor = 0;
-          }
-        } else {
-          const inTotalityBefore = caster.syzygyTotalityUntil > this.time || caster.buffs.has('syzygy_totality');
-          const pole = resolveSyzygyPole(effAspect, caster.syzygyNeedle, caster.syzygyEscapementFlip);
-          caster.syzygyEscapementFlip = pole === 'solar';
-          const syzStep = stepSyzygyNeedle(
-            caster.syzygyNeedle, pole, baseSwing, swingStat, cwBonus, reboundScale, totalityReset,
-          );
-          useMult *= syzStep.reboundMult;
-          caster.syzygyNeedle = syzStep.nextNeedle;
-          caster.syzygyIdleFor = 0;
-          caster.syzygyLastInst = inst;
-          caster.syzygyLastPole = pole;
-          if (syzSpec && (syzSpec.aspect === 'equinox' || syzSpec.dualEchoScale !== undefined)
-            && (inTotalityBefore || syzStep.reachedTotality !== null)) {
-            // Twin-Aspect Equinox Manifestation during Syzygy Totality: calls down the opposing aspect echo!
-            this.pendingRepeats.push({
-          originPos: opts.originPos, puppetBody: opts.puppetBody,
-              caster, inst, aim: vec(aim.x, aim.y),
-              n: 1, k: 0, timer: 0.16, interval: 0.16,
-              dmgMult: prePillarUseMult * syzStep.reboundMult * (syzSpec.dualEchoScale ?? 0.65),
-              aoeMult: opts.aoeMult ?? 1,
-              scaleStep: 0, retarget: false,
-              syzygyDualEchoPole: pole === 'solar' ? 'lunar' : 'solar',
-            });
-          }
-          if (syzStep.crossedZero) pendingSyzygyTransit = { transitScale };
-          if (syzStep.reachedTotality) pendingSyzygyTotality = syzStep.reachedTotality;
-        }
+    if (syzSpec?.kind === 'blade') bladePole = needleBeforeCast === 0 ? (chance(.5) ? 'solar' : 'lunar') : needleBeforeCast > 0 ? 'solar' : 'lunar';
+    if ((!opts.noRepeat || opts.isSkillRepeat) && !opts.fromArmature && !opts.syzygyDualEchoPole && d.type !== 'construct' && !hasSyzygyCmd) {
+      const bridge = pillarOwner.sheet.get('escapementBridge',tags,extra);
+      const swing = syzSpec?.swing ?? (bridge > 0 ? SYZYGY_CFG.bridgeSwing : 0);
+      if (swing) {
+        const lunar = tags.has('cold') || tags.has('chaos'), solar = tags.has('fire') || tags.has('lightning');
+        const aspect = bridge >= 1.5 ? 'alternate' : syzSpec?.aspect ?? (lunar ? solar ? 'equinox' : 'lunar' : 'solar');
+        const pole = bladePole ?? resolveSyzygyPole(aspect,needleBeforeCast,caster.syzygyEscapementFlip);
+        caster.syzygyEscapementFlip = pole === 'solar';
+        const pace = caster.casting?.mode === 'channel' && caster.casting.inst === inst ? clamp((instanceChannel(inst)?.interval ?? .25)/.5,.3,1)
+          : d.type === 'ground' && d.strobe ? clamp(d.strobe.interval/.65,.35,1) : 1;
+        const swingStat = Math.max(.25,pillarOwner.sheet.get('syzygySwing',tags,extra));
+        this.celestial.drive(pillarOwner,inst,pole,swing*swingStat*pace*(caster.construct ? .5 : 1),tags.has('spell') && !caster.construct,useMult);
+        if (bridge) noteSupportStat(pillarOwner,inst,'escapementBridge',this.time,tags);
+        if (swingStat !== 1) noteSupportStat(pillarOwner,inst,'syzygySwing',this.time,tags);
       }
     }
     // GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts): fold cultivarGain once into
@@ -40385,6 +40325,9 @@ export class World {
     });
     if (!curseFieldHandled) switch (d.type) {
       case 'projectile': {
+        const constellation = syzSpec?.kind === 'stars' ? this.celestial.spend(caster) : undefined;
+        if (constellation && !constellation.count) break;
+        if (constellation) useMult *= constellation.power;
         // A volley shares its Solar primer. Keep the socketed Art's own resource clocks on its original instance.
         const channel = caster.casting?.mode === 'channel' && caster.casting.inst.def.id === def.id ? caster.casting : undefined;
         const railCast = !opts.noRepeat && !!socketSpec(inst,'coilCadence') && (channel
@@ -40392,7 +40335,7 @@ export class World {
           : !opts.noCooldown && this.compassInk.wind(caster,inst,aim,effectTier));
         const opticalShot = railCast || socketSpec(inst, 'focalEmber') ? { ...inst, railCast, opticalUse: ++this.glassUseSerial } : inst;
         const filings = inst.def.telluric?.kind === 'filings' ? this.magnetism.spend(caster) : undefined;
-        let count = rollCount(filings === undefined ? d.count : Math.max(1, filings), Math.round(caster.sheet.get('projectileCount', tags, extra)))
+        let count = rollCount(constellation?.count ?? (filings === undefined ? d.count : Math.max(1, filings)), Math.round(caster.sheet.get('projectileCount', tags, extra)))
           + (instanceFissureTrail(inst) ? Math.round(caster.sheet.get('fissureCount', tags, extra)) : 0)
           + this.projectileArts.count(caster, inst)
           + (opts.bonusProjectiles ?? 0)
@@ -40565,10 +40508,15 @@ export class World {
           const f = Math.min(1, dist(castPos, aim) / Math.max(1, d.spreadByAim.range));
           spreadBase = d.spreadByAim.near + (d.spreadByAim.far - d.spreadByAim.near) * f;
         }
+        const starTargets = constellation ? this.celestial.starTargets(caster,origin,effectTier,d.range) : undefined;
         const spread = (spreadBase * Math.PI / 180)
           * caster.sheet.get('spreadAngle', tags, extra);
         for (let i = 0; i < count; i++) {
           const off = count === 1 ? 0 : (i / (count - 1) - 0.5) * spread;
+          if (constellation) {
+            this.celestial.launchStar(caster,opticalShot,origin,castFacing,i,count,effectTier,useMult,flatBonus,starTargets);
+            continue;
+          }
           this.spawnProjectile(caster, opticalShot, origin, castFacing + off,
             { tier: effectTier, mult: useMult, flat: flatBonus, dest: vec(aim.x, aim.y) });
         }
@@ -40576,6 +40524,10 @@ export class World {
       }
 
       case 'melee': {
+        if (bladePole) {
+          this.celestial.crosscut(caster,inst,castPos,castFacing,d.range*aoeScale*caster.sheet.get('meleeReach',tags,extra),bladePole,needleBeforeCast,effectTier,useMult,flatBonus);
+          break;
+        }
         // SWEEPING BLOW (meleeSweep stat): the anchored arc LEAVES YOUR
         // HANDS — a crescent wave built from the cone's own geometry
         // travels forward, striking each enemy exactly once (surface
@@ -43567,21 +43519,6 @@ export class World {
       }
     }
 
-    // Fire deferred Syzygy Equinox Transit & Totality Eruption once per cast after effects!
-    const syzFocalAim = targetInfo?.pos ?? aim;
-    if (pendingSyzygyTransit) {
-      this.triggerEquinoxTransit(
-        caster, inst, castPos, syzFocalAim, preSyzygyUseMult, pendingSyzygyTransit.transitScale,
-        aoeScale, effectTier, cosmeticColor, flatBonus,
-      );
-    }
-    if (pendingSyzygyTotality) {
-      this.triggerSyzygyTotality(
-        caster, inst, pendingSyzygyTotality, castPos, syzFocalAim, preSyzygyUseMult,
-        aoeScale, effectTier, cosmeticColor, flatBonus,
-      );
-    }
-
     // Cambium Lash cultivates or commands plants within the actual swing.
     if (instanceCultivar(inst)?.kind === 'lash') {
       this.brushCultivarsFromCast(
@@ -43594,7 +43531,7 @@ export class World {
     // and Vortex Guard-Rim (`leydenBridge & 1`) projectile catching on cast:
     if (d.type !== 'construct' && !hasLeydenCmd) {
       this.processLeydenCastHarvest(
-        caster, inst, castPos, castFacing, fieldAt ?? syzFocalAim,
+        caster, inst, castPos, castFacing, fieldAt ?? targetInfo?.pos ?? aim,
         aoeScale, arcScale, effectTier, !!opts.noRepeat && !opts.isSkillRepeat,
       );
     }
@@ -44005,7 +43942,7 @@ export class World {
   spawnProjectile(caster: Actor, inst: SkillInstance, origin: Vec2, dir: number,
     opts?: {
     // SOVEREIGNTY: targeting — the aim assist picks through hostility (the derived census, probe_tiers RIG T).
-      tier?: number; inherit?: InheritedFlight; depth?: number; mult?: number;
+      celestialTrap?: SyzygyPole; tier?: number; inherit?: InheritedFlight; depth?: number; mult?: number;
       flat?: Partial<Record<DamageType, number>>;
       /** ARC-TO override: converge on this point (defaults to the aim). */
       dest?: Vec2;
@@ -44018,7 +43955,7 @@ export class World {
     // (Skill-mode audit: projectile-family fields — pierce/forks/fire —
     // are off the M1 whitelist; the piercing_arrow/fireball waves adopt
     // this read behind the view when they land.)
-    const resolvedProjectile = instanceDelivery(inst);
+    const resolvedProjectile = opts?.celestialTrap ? {type:'projectile',speed:0,range:0,radius:6} as ProjectileDelivery : instanceDelivery(inst);
     if (resolvedProjectile.type !== 'projectile') return;
     const d: ProjectileDelivery = resolvedProjectile;
     const tags = skillContextTags(inst);
@@ -44203,6 +44140,12 @@ export class World {
     if (caster.sheet.get('foliarExchange', tags, extra) > 0 || (Math.round(caster.sheet.get('verdantGraft', tags, extra)) & 2) !== 0) {
       projectile.foliarElement = this.dominantFieldElement(caster, inst, projectile.flat);
     }
+    const body = inst.def.syzygy?.kind;
+    projectile.bodyPole = opts?.celestialTrap ?? (body === 'ray' ? 'solar' : body === 'crescent' ? 'lunar' : undefined);
+    if (opts?.celestialTrap) {
+      projectile.celestialTrap = true;
+      projectile.bodyRest = 2 * caster.sheet.get('effectDuration',tags,extra);
+    } else this.celestial.launch(projectile);
     this.projectiles.push(projectile);
     this.projectileArts.configure(projectile);
   }
@@ -44717,7 +44660,7 @@ export class World {
 
   /** Zone containment: SEGMENT zones (fissure fractures) are CAPSULES —
    *  the crack line is the hitbox; everything else keeps the shaped test. */
-  private zoneHas(z: { meridian?: Meridian; seg?: { ax: number; ay: number; bx: number; by: number }; pos: Vec2; radius: number; shape: number; facing: number; arcRad?: number }, pos: Vec2, radius: number): boolean {
+  zoneHas(z: { meridian?: Meridian; seg?: { ax: number; ay: number; bx: number; by: number }; pos: Vec2; radius: number; shape: number; facing: number; arcRad?: number }, pos: Vec2, radius: number): boolean {
     const moved = this.magnetism.zoneContact(z,pos,radius);
     if (moved !== undefined) return moved;
     if (z.meridian) return meridianContains(z.meridian,z.pos,z.radius,this.time,pos,radius);
@@ -48003,8 +47946,6 @@ export class World {
     const bashExtra = instanceMods(inst);
     const power = a.sheet.get('bashPower', bashTags, bashExtra);
     let bashMult = 1;
-    let bashSyzygyTransit = false;
-    let bashSyzygyTotality: SyzygyPole | null = null;
     if (bashTags.has('syzygy')) {
       const syzGain = Math.max(0.2, a.sheet.get('syzygyGain', bashTags, bashExtra));
       if (syzGain !== 1) noteSupportStat(a, inst, 'syzygyGain', this.time, bashTags);
@@ -48021,14 +47962,7 @@ export class World {
         if (cwBonus > 0) noteSupportStat(a, inst, 'counterweightBonus', this.time, bashTags);
         const pole = resolveSyzygyPole(effAspect, a.syzygyNeedle, a.syzygyEscapementFlip);
         a.syzygyEscapementFlip = pole === 'solar';
-        const syzStep = stepSyzygyNeedle(a.syzygyNeedle, pole, SYZYGY_CFG.bridgeSwing, swingStat, cwBonus, 1, SYZYGY_CFG.totalityResetNeedle);
-        bashMult *= syzStep.reboundMult;
-        a.syzygyNeedle = syzStep.nextNeedle;
-        a.syzygyIdleFor = 0;
-        a.syzygyLastInst = inst;
-        a.syzygyLastPole = pole;
-        bashSyzygyTransit = syzStep.crossedZero;
-        bashSyzygyTotality = syzStep.reachedTotality;
+        this.celestial.drive(a,inst,pole,SYZYGY_CFG.bridgeSwing*swingStat,bashTags.has('spell'),bashMult);
       }
     }
     if (bashTags.has('cultivar')) {
@@ -48065,14 +47999,6 @@ export class World {
       if (!fullCircle
         && Math.abs(angleDiff(a.facing, angleTo(a.pos, e.pos))) > arcRad / 2) continue;
       this.resolveHit(a, inst, e, bashMult, 0, flat, true, false, hitEffects);
-    }
-    const bashAoeScale = Math.max(0.35, a.sheet.get('aoeRadius', bashTags, bashExtra));
-    const bashAim = vec(a.pos.x + Math.cos(a.facing) * Math.min(reach, 80), a.pos.y + Math.sin(a.facing) * Math.min(reach, 80));
-    if (bashSyzygyTransit) {
-      this.triggerEquinoxTransit(a, inst, a.pos, bashAim, 1, 1, bashAoeScale, a.tier, inst.def.color);
-    }
-    if (bashSyzygyTotality) {
-      this.triggerSyzygyTotality(a, inst, bashSyzygyTotality, a.pos, bashAim, 1, bashAoeScale, a.tier, inst.def.color);
     }
     this.flashes.push({
       pos: vec(a.pos.x, a.pos.y), radius: reach, color: inst.def.color,
@@ -49247,6 +49173,7 @@ export class World {
       life: caster.overdrive.life && caster.life <= cost.life ? 0 : Math.max(0, cost.life),
     };
     caster.payCost(cost);
+    if (paid.mana && !caster.construct) this.celestial.bank(caster,paid.mana);
     if (caster.construct || inst.def.castPolicy?.castReactions === false) return;
     if (paid.mana > 0) {
       const mtw = caster.sheet.get('manaSpentToWard', skillContextTags(inst), instanceMods(inst));
@@ -49292,7 +49219,7 @@ export class World {
    *  sympathy echo itself (an echo never re-events; chains die by
    *  construction). `tags` carry the source skill's tags so tag-filtered
    *  links (the flask bonds) read instant restores as they read pours. */
-  private applyRestore(
+  applyRestore(
     target: Actor,
     fx: { resource: 'life' | 'mana' | 'es' | 'poise'; amount: number; resetEsDelay?: boolean },
     opts?: { noEvent?: boolean; tags?: SkillTag[]; feedingCue?: import('../data/feedingCues').FeedingCueSpec | false },
@@ -53178,7 +53105,7 @@ export class World {
       }
       // SCALES OF THE SYZYGY — Adaptive Equinox & Alternating Blade status riders:
       const hitSyzSpec = instanceSyzygy(inst);
-      if (hitSyzSpec && (hitSyzSpec.kind === 'vespers' || hitSyzSpec.kind === 'blade')) {
+      if (inst.def.ultimate && hitSyzSpec && (hitSyzSpec.kind === 'vespers' || hitSyzSpec.kind === 'blade')) {
         const castPole = (this.resolvingSyzygyZoneInst === inst ? this.resolvingSyzygyPole : undefined)
           ?? caster.syzygyLastPole ?? 'solar';
         if (castPole === 'lunar' && !effects.some(e => e.type === 'status' && e.status === 'penumbra_marked' && e.chance === undefined)) {
@@ -61305,6 +61232,7 @@ export class World {
     // riders' seats still win the frame.
     this.updateMounts();
     this.updateCaparisons(dt);
+    this.celestial.tick();
     this.updateSyzygyPendulums(dt);
     this.updateLeydenVessels(dt);
     this.updateSummonShells();
@@ -63645,7 +63573,7 @@ export class World {
         this.updateArmatureConstruct(c, armSpec, dt);
       }
       const syzOrrerySpec = c.summonInst ? instanceSyzygy(c.summonInst) : undefined;
-      if (syzOrrerySpec?.kind === 'orrery' && c.summonInst) {
+      if (syzOrrerySpec?.kind === 'orrery' && !syzOrrerySpec.wellRadius && c.summonInst) {
         this.updateArmillaryConstruct(c, syzOrrerySpec, dt);
       }
       const culFloraSpec = c.summonInst ? instanceCultivar(c.summonInst) : undefined;
@@ -70462,7 +70390,9 @@ export class World {
     if (p.accel) p.speed = Math.max(40, p.speed * (1 + p.accel * dt));
     // TORPOR (dome 'slow'): the stall is worn for ONE frame — the dome
     // re-stamps it every frame the flight stays inside its bubble.
-    const step = this.compassInk.gateTravel(p,p.speed * (p.stall ?? 1) * dt);
+    const apogee = p.bodyPole === 'lunar' && !p.returnPhase ? clamp((p.traveled/p.range-.57)/.43,0,1) : 0;
+    let step = this.compassInk.gateTravel(p,p.speed * (1-.85*apogee*apogee*(3-2*apogee)) * (p.stall ?? 1) * dt);
+    if (p.bodyPole && !p.returnPhase) step = Math.min(step,Math.max(0,p.range-p.traveled));
     p.stall = undefined;
     p.age += dt;
     p.traveled += step;
@@ -70479,6 +70409,8 @@ export class World {
       }
       p.radius = p.radius0 * (1 + p.pulse * (p.pulseScale ?? 1) * Math.sin(nextPhase));
     }
+    const well = p.wellVelocity && this.celestial.orbit(p,dt,step);
+    if (well) return well;
     if (p.parallelShaft) return vec(p.pos.x + Math.cos(p.dir) * step, p.pos.y + Math.sin(p.dir) * step);
     const orbitalPosition = this.projectileArts.move(p, dt);
     if (orbitalPosition) return orbitalPosition;
@@ -70606,6 +70538,7 @@ export class World {
 
   /** A dying explosive projectile bursts (Fireball, magma globs). */
   private explodeProjectile(p: Projectile, exceptId?: number, exceptLiteRow?: number, at = p.pos): void {
+    if (p.bodyPole === 'solar' && (p.bodyRest === undefined || p.bodyRest > 0)) return;
     const d = p.inst.def.delivery;
     if (d.type !== 'projectile' || !d.explode || p.dissolved) return;
     const tags = skillContextTags(p.inst, grantedTags(p.inst));
@@ -70886,9 +70819,24 @@ export class World {
       if (ptf <= 0) continue;
       const elapsed = ptf === 1 ? flowDt : flowDt * ptf;
       const dt = p.inst.projectileCast && p.maxAge !== undefined ? Math.max(0, Math.min(elapsed, p.maxAge - p.age)) : elapsed;
+      if (p.heldByDusk) {
+        if (!p.dissolved && p.heldByDusk.linger > 0 && this.zones.includes(p.heldByDusk)) continue;
+        p.heldByDusk = undefined;
+      }
+      if (p.bodyRest !== undefined) {
+        p.bodyRest -= elapsed;
+        if (!p.dissolved && p.bodyRest > 0 && !(p.celestialTrap && this.celestial.trap(p))) continue;
+        if (!p.celestialTrap && !p.dissolved) this.finishFlight(p,false,false,'spent');
+        this.projectiles.splice(i,1); continue;
+      }
+      const travelBefore = p.traveled, ageBefore = p.age;
       this.attackSequences.flight(p);
       const prev = vec(p.pos.x, p.pos.y);
       p.pos = this.advanceProjectile(p, dt);
+      if (p.bodyPole && !p.dissolved) {
+        if (this.celestial.capture(p,prev,travelBefore,ageBefore)) p.anchor={...p.pos};
+        this.celestial.eclipse(p,prev);
+      }
       p.railFrom = p.railCast || p.gateReleased ? prev : undefined;
       // Keep `dir` pointing along actual motion for rendering & chains.
       if (p.guided && dist(prev, p.pos) > 0.5) p.dir = angleTo(prev, p.pos);
@@ -70968,7 +70916,7 @@ export class World {
       // unspent-end bloom below against double payment).
       let shrapnelBloomed = false;
       // Spent projectiles that return get a second life instead of dying.
-      const enteredReturn = dead && !p.projectileOrbit && !p.inst.projectileSpec?.flight && this.enterReturn(p);
+      const enteredReturn = dead && !p.wellVelocity && !p.projectileOrbit && !p.inst.projectileSpec?.flight && this.enterReturn(p);
       if (enteredReturn) dead = false;
       // Only real terminal misses leave a remnant. A new return leg, a caught
       // weapon, a body hit and an intercepted flight each have their own outcome.
@@ -71869,217 +71817,228 @@ export class World {
         // An interceptor consumed the flight and owns its feedback. This also
         // suppresses authored landing effects (plants, pools, lures and births).
         if (p.dissolved) { this.projectiles.splice(i, 1); continue; }
-        const delivery = instanceDelivery(p.inst);
-        const plants = !p.parallelShaft && delivery.type === 'projectile' && delivery.plantOnLand && !p.caster.dead;
-        if (endSurface && !plants) this.flashes.push(projectileEndFlash(p, endSurface, endPoint));
-        this.projectileArts.expire(p);
-        this.explodeProjectile(p, contactId, stoppedOnLite);
-        if (instanceCultivar(p.inst)?.kind === 'seedshot' && !p.caster.dead) {
-          this.germinateSeedshotSprout(p);
+        if (p.bodyPole === 'solar' && !diedOnBody) {
+          if (endPoint) p.pos = {...endPoint};
+          p.bodyRest = Math.max(.15,p.caster.sheet.get('effectDuration',skillContextTags(p.inst),instanceMods(p.inst)));
+          continue;
         }
-        // SHREDDING RETURN, THE UNSPENT END (2026-07-22): a flight that
-        // ends WITHOUT dying on a body — range spent, aged out, stopped by
-        // masonry, out of bounds — splinters where its road ends, exactly
-        // like the homecoming catch. A body-death SPENDS the flight (the
-        // blow was the payoff); returns already bloomed at the catch;
-        // dissolved flights (dome-eaten) leave nothing, as everywhere.
-        if (!diedOnBody && !shrapnelBloomed) {
-          this.shedFlightShrapnel(p);
-        }
-        // SUFFUSION delivery: the carried field re-blooms at the terminus.
-        if (p.suffuse) {
-          const sf = p.suffuse;
-          this.zones.push({ tier: p.tier ?? 0,
-            pos: vec(p.pos.x, p.pos.y),
-            radius: sf.radius * (sf.sizeOver?.from ?? 1),
-            caster: p.caster, inst: sf.inst, color: sf.color ?? sf.inst.def.color,
-            nativeElement: sf.nativeElement, foliarElement: sf.foliarElement, foliarBaseColor: sf.foliarBaseColor,
-            delay: 0, exploded: true,
-            linger: sf.linger, linger0: sf.linger,
-            tickInterval: sf.tickInterval, tickTimer: 0,
-            shape: sf.shape, arcRad: sf.arcRad, facing: p.dir,
-            dmgMult: sf.dmgMult, depth: 1,
-            healTick: sf.healTick,
-            forceDamage: sf.forceDamage,
-            sizeOver: sf.sizeOver,
-            radius0: sf.sizeOver ? sf.radius : undefined,
-            grow: sf.grow,
-            exposure: sf.exposureAfter !== undefined ? { after: sf.exposureAfter, dwell: new Map<number, number>() } : undefined,
-            exposureDomain: sf.exposureDomain ? true : undefined,
-            madden: sf.madden,
-            emit: sf.emit ? { ...sf.emit } : undefined,
-            emitStep: sf.emitStep,
-            domain: sf.domain, domainKey: sf.domainKey,
-            flatBonus: sf.flatBonus,
-            curseAllies: sf.curseAllies,
-          });
-        }
-        // END ZONE (Blightspear): the cloud blooms where the flight DIES —
-        // impact or spent range alike; the zone ticks the skill's roll.
-        {
-          const ez = delivery.type === 'projectile' ? delivery.endZone : undefined;
-          if (ez && !p.caster.dead) {
-            const zTags = skillContextTags(p.inst.def, grantedTags(p.inst));
-            const zExtra = instanceMods(p.inst);
-            // Drop-zone composables (DropZoneSpec): the bloom can breathe
-            // (sizeOver) and its linger can ride the DYING speed — a spent,
-            // stalled lob seeds a different pool than a hard impact.
-            const ezo = resolveSizeOver(ez.sizeOver);
-            const ezRadius = ez.radius * p.caster.sheet.get('aoeRadius', zTags, zExtra);
-            const ezLinger = ez.duration
-              * speedLingerMul(ez.durationBySpeed, p.speed)
-              * p.caster.sheet.get('effectDuration', zTags, zExtra);
-            this.zones.push({ tier: p.tier ?? 0,
-              pos: vec(p.pos.x, p.pos.y),
-              radius: ezRadius * (ezo?.from ?? 1),
-              caster: p.caster, inst: p.inst, color: p.color,
-              delay: 0, exploded: true,
-              linger: ezLinger, linger0: ezLinger,
-              tickInterval: ez.tickInterval ?? 0.5, tickTimer: 0,
-              shape: 0, facing: p.dir,
-              dmgMult: (ez.damageScale ?? 0.5) * p.mult, depth: 1,
-              // Creeping Frost: the bloom HUNTS (see GroundDelivery.seek).
-              seek: ez.seek ? { speed: ez.seek.speed, range: ez.seek.range ?? 420 } : undefined,
-              sizeOver: ezo,
-              radius0: ezo ? ezRadius : undefined,
-              flatBonus: p.flat,
-            });
-          }
-        }
-        // SEQUEL (SequelSpec): the completion is itself a CAST — the
-        // payload skill fires from the death point, aimed onward along
-        // the flight, at the host's effective level. The 'on' lever picks
-        // which ending counts; seqDepth lids authored cycles; dissolved
-        // flights (dome-eaten) leave nothing, as everywhere.
-        {
-          const seqDepth = p.inst.state?.seqDepth ?? 0;
-          if (!p.caster.dead && seqDepth < SEQUEL_CFG.maxDepth) {
-            for (const sq of instanceSequels(p.inst)) {
-              if (!SKILLS[sq.skillId]) continue;
-              if ((sq.on ?? 'any') === (diedOnBody ? 'expire' : 'hit')) continue;
-              if (!chance(sq.chance ?? 1)) continue;
-              const sdef = SKILLS[sq.skillId];
-              const minted = makeSkillInstance(sdef, effectiveSkillLevel(p.inst));
-              (minted.state ??= {}).seqDepth = seqDepth + 1;
-              // procCue: the terminal payload appears at its real landing site.
-              this.executeSkill(p.caster, minted, vec(
-                p.pos.x + Math.cos(p.dir) * 60, p.pos.y + Math.sin(p.dir) * 60), { tier: p.tier ?? 0,
-                targetInfo: { pos: vec(p.pos.x, p.pos.y) },
-                dmgMult: (sq.damageScale ?? 1) * p.mult,
-                noCooldown: true, noRepeat: true, noFollowUp: true, keepFacing: true,
-              });
-            }
-          }
-        }
-        // FISSURE TRAIL closing passes: the crack SNAPS SHUT — a pass
-        // zipping from the death point back HOME over the recorded chain,
-        // faster than it opened (the layFissure close-pass cadence). A
-        // socketed Restless Wound grants the pass where the skill brings
-        // none and rolls FURTHER re-closings, first miss ending the chain.
-        const freclose = socketSpec(p.inst, 'fissureReclose');
-        const fclose = p.fisSpec?.close
-          ?? (freclose ? { delay: freclose.interval, damageScale: freclose.damageScale } : undefined);
-        if (fclose && p.fisSpec && p.fisChain?.length && !p.caster.dead) {
-          const fs = p.fisSpec;
-          const fTags = skillContextTags(p.inst.def, grantedTags(p.inst));
-          const fExtra = instanceMods(p.inst);
-          const closeRadius = fs.radius * p.caster.sheet.get('aoeRadius', fTags, fExtra);
-          const beat = (fs.radius * 1.1) / (Math.max(60, p.speed) * 1.4);
-          const n = p.fisChain.length;
-          let passes = 1;
-          if (freclose) {
-            for (let k = 0; k < freclose.times && chance(freclose.chance); k++) passes++;
-          }
-          for (let pass = 0; pass < passes; pass++) {
-            const start = fclose.delay + pass * (beat * n + (freclose?.interval ?? 0.8));
-            const scale = pass === 0 ? fclose.damageScale : freclose!.damageScale;
-            for (let k = 0; k < n; k++) {
-              const pt = p.fisChain[n - 1 - k]; // far end first: zip home
-              this.zones.push({ tier: p.tier ?? 0,
-                pos: vec(pt.x, pt.y), radius: closeRadius,
-                caster: p.caster, inst: p.inst, color: p.color,
-                fx: mechanicBurst('fissureCloses'),
-                delay: start + beat * k, exploded: false,
-                linger: 0, tickInterval: 0.5, tickTimer: 0,
-                shape: 0, facing: p.dir,
-                dmgMult: scale * p.mult, depth: 1,
-                flatBonus: p.flat,
-              });
-            }
-          }
-        }
-        // A POURED SWARM on a flight (the 'litePour' effect — engine/
-        // lite.ts): the pod bursts where the flight ENDED — every honest
-        // end (range spent, wall, the body that stopped it), never at the
-        // hand. Cast-time deliveries pour in executeSkill's chain instead.
-        if (!p.caster.dead) {
-          for (const fx of instanceEffects(p.inst)) {
-            if (fx.type === 'litePour') this.litePourAt(p.caster, fx, p.pos);
-            // A PLANTED LURE on a flight: the false light stands where the
-            // flight ENDED (the litePour hook's twin — bait you can throw).
-            if (fx.type === 'lure') {
-              this.setLure(`skill#${p.caster.id}#${p.inst.def.id}`, p.pos, fx.radius,
-                fx.pace ?? 0.5, fx.standoff ?? 90, fx.sec, p.tier ?? 0);
-            }
-            // A LINGERING GROUND on a flight: the pool blooms where the
-            // flight ENDED (the litePour hook's kin — the lobbed rite
-            // pools on the ground it struck, never at the hand). Scales
-            // re-fold from the sheet exactly as executeSkill's cast-time
-            // spawnZone branch folds them — the two sites must agree.
-            if (fx.type === 'spawnZone') {
-              const zTags = skillContextTags(p.inst.def, grantedTags(p.inst));
-              const zExtra = instanceMods(p.inst);
-              this.zones.push({ tier: p.tier ?? 0,
-                pos: vec(p.pos.x, p.pos.y),
-                radius: fx.radius * p.caster.sheet.get('aoeRadius', zTags, zExtra),
-                caster: p.caster, inst: p.inst, color: p.color,
-                delay: 0, exploded: true,
-                linger: fx.duration * p.caster.sheet.get('effectDuration', zTags, zExtra),
-                tickInterval: fx.tickInterval ?? 0.5, tickTimer: 0,
-                shape: p.caster.sheet.get('aoeShape', zTags, zExtra),
-                facing: p.dir,
-                dmgMult: (fx.damageScale ?? 0.5) * p.mult, depth: 1,
-              });
-            }
-          }
-          // A BIRTH on a flight (THE CLUTCH FABRIC): bodies stand where the
-          // flight ENDED — every honest end, the litePour law. onHit rows
-          // wait for resolveHit's per-victim gate (the sprite bursts from
-          // the wound, never from a spent arrow in the dirt); a dissolved
-          // flight (eaten by a dome) births nothing, the sequel's own law.
-          {
-            const fb = instanceBirth(p.inst);
-            if (fb && !fb.onHit) this.birthAt(p.caster, p.inst, fb, p.pos);
-          }
-          // THE DIN (the watch fabric): a noisy flight RINGS where it ends —
-          // wall, floor, range's edge or the body that stopped it — so a
-          // thrown bolt is a LURE any watcher in earshot walks to (noiseAt
-          // caps at the search rung; the stat is the radius).
-          const din = p.caster.sheet.get('noiseOnHit',
-            skillContextTags(p.inst.def), instanceMods(p.inst));
-          if (din > 0) this.noiseAt(vec(p.pos.x, p.pos.y), din, p.caster);
-        }
-        // PLANT ON LAND (#17): the spent projectile stands where it fell —
-        // a small anchor object the rest of the kit interacts with
-        // (Tripwire Web fences between planted spears, gems willing).
-        const pd = delivery;
-        if (pd.type === 'projectile' && pd.plantOnLand && !p.caster.dead) {
-          // With an EmbedSpec the plant is a live EMBEDMENT (run-over
-          // triggers, emissions, sibling beams); bare plants stay barriers.
-          const planted = this.spawnConstruct(p.caster, p.inst, {
-            type: 'construct', kind: pd.plantOnLand.embed ? 'embed' : 'barrier',
-            look: pd.plantOnLand.look ?? SECONDARY_LOOKS.planted,
-            range: 0, duration: pd.plantOnLand.duration,
-            maxActive: pd.plantOnLand.embed ? 8 : 6,
-            life: pd.plantOnLand.life ?? 25,
-            placeRange: 9999,
-            embed: pd.plantOnLand.embed,
-          }, vec(p.pos.x, p.pos.y), undefined, vec(p.pos.x, p.pos.y), 1, p.tier ?? 0);
-          // Keep the actual final flight bearing, even if the owner turned away.
-          if (planted) planted.facing = planted.facingPrev = p.dir;
-        }
+        this.finishFlight(p, diedOnBody, shrapnelBloomed, endSurface, endPoint, contactId, stoppedOnLite);
         this.projectiles.splice(i, 1);
       }
+    }
+  }
+
+  /** All natural flight endings share the same payloads, including a sun finishing its stationary phase. */
+  private finishFlight(p: Projectile, diedOnBody = false, shrapnelBloomed = false, endSurface?: EndSurface,
+    endPoint?: Vec2, contactId?: number, stoppedOnLite?: number): void {
+    const delivery = instanceDelivery(p.inst);
+    const plants = !p.parallelShaft && delivery.type === 'projectile' && delivery.plantOnLand && !p.caster.dead;
+    if (endSurface && !plants) this.flashes.push(projectileEndFlash(p, endSurface, endPoint));
+    this.projectileArts.expire(p);
+    this.explodeProjectile(p, contactId, stoppedOnLite);
+    if (instanceCultivar(p.inst)?.kind === 'seedshot' && !p.caster.dead) {
+      this.germinateSeedshotSprout(p);
+    }
+    // SHREDDING RETURN, THE UNSPENT END (2026-07-22): a flight that
+    // ends WITHOUT dying on a body — range spent, aged out, stopped by
+    // masonry, out of bounds — splinters where its road ends, exactly
+    // like the homecoming catch. A body-death SPENDS the flight (the
+    // blow was the payoff); returns already bloomed at the catch;
+    // dissolved flights (dome-eaten) leave nothing, as everywhere.
+    if (!diedOnBody && !shrapnelBloomed) {
+      this.shedFlightShrapnel(p);
+    }
+    // SUFFUSION delivery: the carried field re-blooms at the terminus.
+    if (p.suffuse) {
+      const sf = p.suffuse;
+      this.zones.push({ tier: p.tier ?? 0,
+        pos: vec(p.pos.x, p.pos.y),
+        radius: sf.radius * (sf.sizeOver?.from ?? 1),
+        caster: p.caster, inst: sf.inst, color: sf.color ?? sf.inst.def.color,
+        nativeElement: sf.nativeElement, foliarElement: sf.foliarElement, foliarBaseColor: sf.foliarBaseColor,
+        delay: 0, exploded: true,
+        linger: sf.linger, linger0: sf.linger,
+        tickInterval: sf.tickInterval, tickTimer: 0,
+        shape: sf.shape, arcRad: sf.arcRad, facing: p.dir,
+        dmgMult: sf.dmgMult, depth: 1,
+        healTick: sf.healTick,
+        forceDamage: sf.forceDamage,
+        sizeOver: sf.sizeOver,
+        radius0: sf.sizeOver ? sf.radius : undefined,
+        grow: sf.grow,
+        exposure: sf.exposureAfter !== undefined ? { after: sf.exposureAfter, dwell: new Map<number, number>() } : undefined,
+        exposureDomain: sf.exposureDomain ? true : undefined,
+        madden: sf.madden,
+        emit: sf.emit ? { ...sf.emit } : undefined,
+        emitStep: sf.emitStep,
+        domain: sf.domain, domainKey: sf.domainKey,
+        flatBonus: sf.flatBonus,
+        curseAllies: sf.curseAllies,
+      });
+    }
+    // END ZONE (Blightspear): the cloud blooms where the flight DIES —
+    // impact or spent range alike; the zone ticks the skill's roll.
+    {
+      const ez = delivery.type === 'projectile' ? delivery.endZone : undefined;
+      if (ez && !p.caster.dead) {
+        const zTags = skillContextTags(p.inst.def, grantedTags(p.inst));
+        const zExtra = instanceMods(p.inst);
+        // Drop-zone composables (DropZoneSpec): the bloom can breathe
+        // (sizeOver) and its linger can ride the DYING speed — a spent,
+        // stalled lob seeds a different pool than a hard impact.
+        const ezo = resolveSizeOver(ez.sizeOver);
+        const ezRadius = ez.radius * p.caster.sheet.get('aoeRadius', zTags, zExtra);
+        const ezLinger = ez.duration
+          * speedLingerMul(ez.durationBySpeed, p.speed)
+          * p.caster.sheet.get('effectDuration', zTags, zExtra);
+        this.zones.push({ tier: p.tier ?? 0,
+          pos: vec(p.pos.x, p.pos.y),
+          radius: ezRadius * (ezo?.from ?? 1),
+          caster: p.caster, inst: p.inst, color: p.color,
+          delay: 0, exploded: true,
+          linger: ezLinger, linger0: ezLinger,
+          tickInterval: ez.tickInterval ?? 0.5, tickTimer: 0,
+          shape: 0, facing: p.dir,
+          dmgMult: (ez.damageScale ?? 0.5) * p.mult, depth: 1,
+          // Creeping Frost: the bloom HUNTS (see GroundDelivery.seek).
+          seek: ez.seek ? { speed: ez.seek.speed, range: ez.seek.range ?? 420 } : undefined,
+          sizeOver: ezo,
+          radius0: ezo ? ezRadius : undefined,
+          flatBonus: p.flat,
+        });
+      }
+    }
+    // SEQUEL (SequelSpec): the completion is itself a CAST — the
+    // payload skill fires from the death point, aimed onward along
+    // the flight, at the host's effective level. The 'on' lever picks
+    // which ending counts; seqDepth lids authored cycles; dissolved
+    // flights (dome-eaten) leave nothing, as everywhere.
+    {
+      const seqDepth = p.inst.state?.seqDepth ?? 0;
+      if (!p.caster.dead && seqDepth < SEQUEL_CFG.maxDepth) {
+        for (const sq of instanceSequels(p.inst)) {
+          if (!SKILLS[sq.skillId]) continue;
+          if ((sq.on ?? 'any') === (diedOnBody ? 'expire' : 'hit')) continue;
+          if (!chance(sq.chance ?? 1)) continue;
+          const sdef = SKILLS[sq.skillId];
+          const minted = makeSkillInstance(sdef, effectiveSkillLevel(p.inst));
+          (minted.state ??= {}).seqDepth = seqDepth + 1;
+          // procCue: the terminal payload appears at its real landing site.
+          this.executeSkill(p.caster, minted, vec(
+            p.pos.x + Math.cos(p.dir) * 60, p.pos.y + Math.sin(p.dir) * 60), { tier: p.tier ?? 0,
+            targetInfo: { pos: vec(p.pos.x, p.pos.y) },
+            dmgMult: (sq.damageScale ?? 1) * p.mult,
+            noCooldown: true, noRepeat: true, noFollowUp: true, keepFacing: true,
+          });
+        }
+      }
+    }
+    // FISSURE TRAIL closing passes: the crack SNAPS SHUT — a pass
+    // zipping from the death point back HOME over the recorded chain,
+    // faster than it opened (the layFissure close-pass cadence). A
+    // socketed Restless Wound grants the pass where the skill brings
+    // none and rolls FURTHER re-closings, first miss ending the chain.
+    const freclose = socketSpec(p.inst, 'fissureReclose');
+    const fclose = p.fisSpec?.close
+      ?? (freclose ? { delay: freclose.interval, damageScale: freclose.damageScale } : undefined);
+    if (fclose && p.fisSpec && p.fisChain?.length && !p.caster.dead) {
+      const fs = p.fisSpec;
+      const fTags = skillContextTags(p.inst.def, grantedTags(p.inst));
+      const fExtra = instanceMods(p.inst);
+      const closeRadius = fs.radius * p.caster.sheet.get('aoeRadius', fTags, fExtra);
+      const beat = (fs.radius * 1.1) / (Math.max(60, p.speed) * 1.4);
+      const n = p.fisChain.length;
+      let passes = 1;
+      if (freclose) {
+        for (let k = 0; k < freclose.times && chance(freclose.chance); k++) passes++;
+      }
+      for (let pass = 0; pass < passes; pass++) {
+        const start = fclose.delay + pass * (beat * n + (freclose?.interval ?? 0.8));
+        const scale = pass === 0 ? fclose.damageScale : freclose!.damageScale;
+        for (let k = 0; k < n; k++) {
+          const pt = p.fisChain[n - 1 - k]; // far end first: zip home
+          this.zones.push({ tier: p.tier ?? 0,
+            pos: vec(pt.x, pt.y), radius: closeRadius,
+            caster: p.caster, inst: p.inst, color: p.color,
+            fx: mechanicBurst('fissureCloses'),
+            delay: start + beat * k, exploded: false,
+            linger: 0, tickInterval: 0.5, tickTimer: 0,
+            shape: 0, facing: p.dir,
+            dmgMult: scale * p.mult, depth: 1,
+            flatBonus: p.flat,
+          });
+        }
+      }
+    }
+    // A POURED SWARM on a flight (the 'litePour' effect — engine/
+    // lite.ts): the pod bursts where the flight ENDED — every honest
+    // end (range spent, wall, the body that stopped it), never at the
+    // hand. Cast-time deliveries pour in executeSkill's chain instead.
+    if (!p.caster.dead) {
+      for (const fx of instanceEffects(p.inst)) {
+        if (fx.type === 'litePour') this.litePourAt(p.caster, fx, p.pos);
+        // A PLANTED LURE on a flight: the false light stands where the
+        // flight ENDED (the litePour hook's twin — bait you can throw).
+        if (fx.type === 'lure') {
+          this.setLure(`skill#${p.caster.id}#${p.inst.def.id}`, p.pos, fx.radius,
+            fx.pace ?? 0.5, fx.standoff ?? 90, fx.sec, p.tier ?? 0);
+        }
+        // A LINGERING GROUND on a flight: the pool blooms where the
+        // flight ENDED (the litePour hook's kin — the lobbed rite
+        // pools on the ground it struck, never at the hand). Scales
+        // re-fold from the sheet exactly as executeSkill's cast-time
+        // spawnZone branch folds them — the two sites must agree.
+        if (fx.type === 'spawnZone') {
+          const zTags = skillContextTags(p.inst.def, grantedTags(p.inst));
+          const zExtra = instanceMods(p.inst);
+          this.zones.push({ tier: p.tier ?? 0,
+            pos: vec(p.pos.x, p.pos.y),
+            radius: fx.radius * p.caster.sheet.get('aoeRadius', zTags, zExtra),
+            caster: p.caster, inst: p.inst, color: p.color,
+            delay: 0, exploded: true,
+            linger: fx.duration * p.caster.sheet.get('effectDuration', zTags, zExtra),
+            tickInterval: fx.tickInterval ?? 0.5, tickTimer: 0,
+            shape: p.caster.sheet.get('aoeShape', zTags, zExtra),
+            facing: p.dir,
+            dmgMult: (fx.damageScale ?? 0.5) * p.mult, depth: 1,
+          });
+        }
+      }
+      // A BIRTH on a flight (THE CLUTCH FABRIC): bodies stand where the
+      // flight ENDED — every honest end, the litePour law. onHit rows
+      // wait for resolveHit's per-victim gate (the sprite bursts from
+      // the wound, never from a spent arrow in the dirt); a dissolved
+      // flight (eaten by a dome) births nothing, the sequel's own law.
+      {
+        const fb = instanceBirth(p.inst);
+        if (fb && !fb.onHit) this.birthAt(p.caster, p.inst, fb, p.pos);
+      }
+      // THE DIN (the watch fabric): a noisy flight RINGS where it ends —
+      // wall, floor, range's edge or the body that stopped it — so a
+      // thrown bolt is a LURE any watcher in earshot walks to (noiseAt
+      // caps at the search rung; the stat is the radius).
+      const din = p.caster.sheet.get('noiseOnHit',
+        skillContextTags(p.inst.def), instanceMods(p.inst));
+      if (din > 0) this.noiseAt(vec(p.pos.x, p.pos.y), din, p.caster);
+    }
+    // PLANT ON LAND (#17): the spent projectile stands where it fell —
+    // a small anchor object the rest of the kit interacts with
+    // (Tripwire Web fences between planted spears, gems willing).
+    const pd = delivery;
+    if (pd.type === 'projectile' && pd.plantOnLand && !p.caster.dead) {
+      // With an EmbedSpec the plant is a live EMBEDMENT (run-over
+      // triggers, emissions, sibling beams); bare plants stay barriers.
+      const planted = this.spawnConstruct(p.caster, p.inst, {
+        type: 'construct', kind: pd.plantOnLand.embed ? 'embed' : 'barrier',
+        look: pd.plantOnLand.look ?? SECONDARY_LOOKS.planted,
+        range: 0, duration: pd.plantOnLand.duration,
+        maxActive: pd.plantOnLand.embed ? 8 : 6,
+        life: pd.plantOnLand.life ?? 25,
+        placeRange: 9999,
+        embed: pd.plantOnLand.embed,
+      }, vec(p.pos.x, p.pos.y), undefined, vec(p.pos.x, p.pos.y), 1, p.tier ?? 0);
+      // Keep the actual final flight bearing, even if the owner turned away.
+      if (planted) planted.facing = planted.facingPrev = p.dir;
     }
   }
 
@@ -72528,6 +72487,7 @@ export class World {
         }
         // DOMAIN zones dress and strip occupants as they cross the rim.
         if (z.domain && z.domainKey) this.updateZoneDomain(z);
+        if (z.duskBody) this.celestial.tickRing(z,dt);
         if (z.domain?.law && z.linger > 0) this.applyZoneDomainLaw(z, dt);
         // LINGERING FUME (GroundDelivery.exposure): breath before bite —
         // each occupant's CONTINUOUS dwell accrues per frame (the madden
@@ -72741,8 +72701,9 @@ export class World {
       if (a.team === z.caster.team && a.owner === z.caster && z.domain!.minionMods) {
         mods = [...(mods ?? []), ...z.domain!.minionMods];
       }
-      if (!mods?.length) continue;
-      if (!this.zoneHas(z,a.pos,a.radius)) continue;
+      const duskBlind = z.inst.def.syzygy?.kind === 'vespers' && !z.inst.def.ultimate && this.isEnemyOf(z.caster,a,story);
+      if (!mods?.length && !duskBlind) continue;
+      if (!this.zoneHas(z,a.pos,a.radius) || (duskBlind && !this.zoneSees(z,a))) continue;
       // FUME DOMAIN (GroundDelivery.exposureDomain): the dominion soaks in
       // with the breath — occupants wear the mods only past the exposure
       // dwell. Stripping stays instant at the rim: the accrual loop clears
@@ -72759,15 +72720,27 @@ export class World {
       inside.add(a);
       if (!set.has(a)) {
         set.add(a);
-        a.sheet.setSource(z.domainKey!, mods);
+        if (mods?.length) a.sheet.setSource(z.domainKey!, mods);
+      }
+      if (duskBlind) {
+        const blind = a.statuses.find(s=>s.id==='blind' && s.sourceKey===z.domainKey);
+        if (blind) blind.remaining = Math.max(.15,z.linger);
+        else a.applyStatus('blind',0,1,z.caster.name,{casterId:z.caster.id,skillId:z.inst.def.id,sourceKey:z.domainKey});
       }
     }
     for (const a of set) {
       if (!inside.has(a)) {
         set.delete(a);
-        a.sheet.removeSource(z.domainKey!);
+        this.stripDomain(a,z);
       }
     }
+  }
+
+  private stripDomain(a: Actor, z: Zone): void {
+    a.sheet.removeSource(z.domainKey!);
+    if (z.inst.def.syzygy?.kind !== 'vespers') return;
+    const blind = a.statuses.find(s=>s.id==='blind' && s.sourceKey===z.domainKey);
+    if (blind) a.removeStatusInstance(blind);
   }
 
   /** A zone leaves play: strip every occupant its domain dressed. */
@@ -72799,7 +72772,7 @@ export class World {
       }
     }
     if (!z.domainAffected || !z.domainKey) return;
-    for (const a of z.domainAffected) a.sheet.removeSource(z.domainKey);
+    for (const a of z.domainAffected) this.stripDomain(a,z);
     z.domainAffected.clear();
   }
 
@@ -82376,10 +82349,11 @@ export class World {
     return out;
   }
 
-  /** Settle out-of-combat Syzygy needles smoothly toward the Meridian (0) after SYZYGY_CFG.decayDelaySec. */
+  /** Advance corona settling and keep ultimate Totality in sync with cleanses. */
   private updateSyzygyPendulums(dt: number): void {
     if (dt <= 0) return;
     for (const a of this.actors) {
+      this.celestial.tickActor(a, dt);
       if (a.dead) {
         a.syzygyNeedle = 0;
         a.syzygyIdleFor = 0;
@@ -82392,15 +82366,6 @@ export class World {
         a.syzygyTotalityUntil = this.time + totBuff.remaining;
       } else if (a.syzygyTotalityUntil > 0 && !totBuff) {
         a.syzygyTotalityUntil = 0;
-      }
-      if (a.syzygyNeedle === 0) continue;
-      a.syzygyIdleFor += dt;
-      if (a.syzygyIdleFor < SYZYGY_CFG.decayDelaySec) continue;
-      const step = SYZYGY_CFG.decayPerSec * dt;
-      if (Math.abs(a.syzygyNeedle) <= step) {
-        a.syzygyNeedle = 0;
-      } else {
-        a.syzygyNeedle -= Math.sign(a.syzygyNeedle) * step;
       }
     }
   }
@@ -82570,7 +82535,7 @@ export class World {
     for (const orrery of orreries) {
       const oInst = orrery.summonInst;
       const oSpec = oInst ? instanceSyzygy(oInst) : undefined;
-      if (!oInst || !oSpec) continue;
+      if (!oInst || !oSpec || oSpec.wellRadius) continue;
       const oTags = skillContextTags(oInst, grantedTags(oInst));
       const oExtra = instanceMods(oInst);
       const oGain = Math.max(0.2, owner.sheet.get('syzygyGain', oTags, oExtra));
@@ -82693,6 +82658,11 @@ export class World {
       spawned.construct.constructUseMult = useMult;
       spawned.construct.constructFlatBonus = flatBonus;
       if (reused) this.attachObjectTethers(spawned, inst, caster);
+      if (spec.wellRadius) {
+        if (reused) this.constructArrivalBurst(spawned,caster,inst);
+        this.celestial.registerWell(spawned,spec.wellRadius*aoeScale);
+        return dest;
+      }
 
       const syzGain = Math.max(0.2, caster.sheet.get('syzygyGain', tags, extra));
       if (syzGain !== 1) noteSupportStat(caster, inst, 'syzygyGain', this.time, tags);
@@ -82813,7 +82783,7 @@ export class World {
 
     // Feed counterweight swing toward the opposite of owner's live needle (priming rebounds without capping at ±100):
     const feedBase = spec.orreryFeed ?? 8;
-    if (feedBase > 0) {
+    if (feedBase > 0 && owner.syzygyOverload <= 0) {
       const feedDir = owner.syzygyNeedle > 0 ? -1 : owner.syzygyNeedle < 0 ? 1 : (pole === 'solar' ? 1 : -1);
       owner.syzygyNeedle = clamp(owner.syzygyNeedle + feedDir * feedBase * swingStat, -95, 95);
       if (hitAny) owner.syzygyIdleFor = 0;
@@ -82866,7 +82836,7 @@ export class World {
     const nextPole: SyzygyPole = prevNeedle > 0 ? 'lunar' : prevNeedle < 0 ? 'solar' : (caster.syzygyEscapementFlip ? 'lunar' : 'solar');
     if (prevNeedle === 0) caster.syzygyEscapementFlip = !caster.syzygyEscapementFlip;
     const coldStartBridge = prevNeedle === 0 && bridgeMode > 0;
-    caster.syzygyNeedle = coldStartBridge
+    if (caster.syzygyOverload <= 0) caster.syzygyNeedle = coldStartBridge
       ? clamp((nextPole === 'solar' ? 1 : -1) * Math.round(SYZYGY_CFG.bridgeSwing * swingStat), -95, 95)
       : -prevNeedle;
     caster.syzygyIdleFor = 0;
@@ -82943,7 +82913,7 @@ export class World {
     // Snapping from deep excursion (>= 72) or collapsing >= 3 Penumbra stacks (or Eclipse horizon swing) ignites Syzygy Totality!
     if (absPrev >= SYZYGY_CFG.culminateTotalityThreshold
       || (isEclipseConsume && (collapsedPenumbra >= 3 || absPrev >= 50 || (fx.minEquivalentNeedle ?? 0) >= 50))) {
-      caster.syzygyNeedle = 0;
+      if (caster.syzygyOverload <= 0) caster.syzygyNeedle = 0;
       this.triggerSyzygyTotality(caster, inst, nextPole, originPos, focalPt, useMult, aoeScale, tier, col, flatBonus, isEclipseConsume);
     }
 

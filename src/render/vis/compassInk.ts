@@ -48,6 +48,40 @@ export function shapeMeridian(ctx: CanvasRenderingContext2D, center: Vec2, radiu
 export function drawCompassMark(ctx: CanvasRenderingContext2D, mark: MagneticMark, now: number): boolean {
   const [p, q] = mark.points;
   switch (mark.kind) {
+    case 'solarBody':
+    case 'lunarBody': {
+      const signed = mark.size ?? 6, r = Math.abs(signed);
+      ctx.lineWidth = 1.2;
+      if (mark.kind === 'lunarBody') {
+        ctx.arc(p.x,p.y,r,.62,Math.PI*1.8);
+        ctx.quadraticCurveTo(p.x-r*.72,p.y-r*.12,p.x+r*Math.cos(.62),p.y+r*Math.sin(.62));
+        ctx.closePath(); ctx.fill();
+      } else {
+        ctx.arc(p.x,p.y,r*.72,0,Math.PI*2); ctx.fill();
+        for (let k=0;k<8;k++) {
+          const a=k*Math.PI/4+now*.65;
+          ctx.beginPath(); ctx.moveTo(p.x+r*Math.cos(a),p.y+r*Math.sin(a));
+          ctx.lineTo(p.x+(r+2.4)*Math.cos(a),p.y+(r+2.4)*Math.sin(a)); ctx.stroke();
+        }
+        if (signed<0) { ctx.fillStyle='#2b1e36'; ctx.beginPath(); ctx.arc(p.x,p.y,r*.66,0,Math.PI*2); ctx.fill(); }
+      }
+      return true;
+    }
+    case 'duskRim':
+    case 'orreryWell': {
+      const r=Math.abs(mark.size??40), well=mark.kind==='orreryWell';
+      ctx.globalAlpha=well?.40:.68; ctx.lineWidth=well?1:1.6;
+      ctx.arc(p.x,p.y,r,0,2*Math.PI); ctx.stroke();
+      for(let i=0;i<4;i++) {
+        const a=i*Math.PI/2+(well?Math.sign(mark.size!)*now*1.6:Math.sin(now)*.12);
+        ctx.beginPath(); ctx.arc(p.x,p.y,well?r*.8:r-3,a,a+.31); ctx.stroke();
+        if(well){ctx.beginPath();ctx.arc(p.x+r*.8*Math.cos(a),p.y+r*.8*Math.sin(a),2,0,2*Math.PI);ctx.fill();}
+      }
+      return true;
+    }
+    case 'eclipticCut':
+      ctx.lineWidth=mark.size??3; ctx.lineCap='round'; ctx.globalAlpha=.76;
+      ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y); ctx.stroke(); return true;
     case 'windingRelease':
     case 'windingFade': {
       const life = mark.size ?? 0, released = mark.kind === 'windingRelease';

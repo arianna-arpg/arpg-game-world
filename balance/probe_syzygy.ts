@@ -7,13 +7,7 @@
 //   - 6 Inscriptions: lead_pendulum, verge_escapement, diamond_ring_corona,
 //                     prolonged_totality, vesper_pendulum, bimetallic_coil
 //   - 6 Full 15-node Art Specialization Trees (SYZYGY_TREES, 90 nodes, 48 leaf routes)
-//   - Solar (+) & Lunar (−) Pendulum Math, Counterweight Rebounds, & Meridian (0) Equinox Transits
-//   - ±100 Syzygy Totality Overdrive + Adaptive Equinox Vespers Twin-Aspect Echo
-//   - Armillary Escapement Orrery Cadence, Counterweight Feed, & Synchronized Meridian Beams
-//   - Perihelion Cleave Martial Alternation & Grand Culmination (culminate / eclipse / oscillate)
-//   - Modular Cross-Catalog Inscriptions (Horologe Escapement on Fireball/Frostbolt,
-//     Bimetallic Escapement on Cleave & Heliacal Ray, + self-lifted 'syzygy' support chaining)
-//   - Exact 1.500x syzygyGain Non-Double-Dip Law across all 6 Arts & Transits
+//   - Signed corona, overload and caster-centered waves, co-operative projectile bodies, gravity and mana banking.
 //   - Banner/Affix/Unique Gating, Co-op ActorW.syz Snapshot Sync, Census Hygiene, & 6/6 'effective' probePair
 // ---------------------------------------------------------------------------
 
@@ -53,7 +47,7 @@ import { treeGraph } from '../src/engine/skilltree';
 import { previewSkill } from '../src/engine/skillPreview';
 import { mod, STAT_DEFS } from '../src/engine/stats';
 import { STATUS_DEFS } from '../src/engine/status';
-import { SYZYGY_CFG, counterweightMultiplier, stepSyzygyNeedle } from '../src/engine/syzygy';
+import { starBucket } from '../src/engine/celestialArts';
 import { vec } from '../src/core/math';
 import { rebuildSkill, serializeCharacter } from '../src/meta/character';
 import { applySeatMeta, applySnapshot, serializeSeatMeta, serializeSnapshot } from '../src/net/snapshot';
@@ -226,206 +220,129 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 
   const rayInst = makeSkillInstance(SKILLS.heliacal_vesper, 20);
   rayInst.treeNodes = ['bimetallic_heliostat'];
-  check('Bimetallic Heliostat keystone folds aspect -> equinox onto Heliacal Ray',
-    instanceSyzygy(rayInst)?.aspect === 'equinox' && instanceSyzygy(rayInst)?.swing === 42);
+  check('Bimetallic Heliostat keystone folds aspect -> equinox onto Heliacal Sun',
+    instanceSyzygy(rayInst)?.aspect === 'equinox' && instanceSyzygy(rayInst)?.swing === 25);
 
   const culmInst = makeSkillInstance(SKILLS.syzygy_culmination, 20);
   culmInst.treeNodes = ['total_occultation'];
-  const culmFx = instanceEffects(culmInst).find(e => e.type === 'syzygyCommand');
-  check('Total Occultation keystone folds mode -> eclipse onto Grand Culmination',
-    culmFx?.type === 'syzygyCommand' && culmFx.mode === 'eclipse');
+  check('Total Occultation expands the bank from six to eight stars', instanceSyzygy(culmInst)?.starCapacity === 8);
 }
 
-// ===========================================================================
-// 3. PURE PENDULUM MATH, COUNTERWEIGHT REBOUND, EQUINOX TRANSIT & PASSIVE DECAY
-// ===========================================================================
+// Pendulum boundaries, banked Transit, and the difference between passing and touching zero.
 {
-  const cwSame = counterweightMultiplier(60, 'solar', 0.25);
-  const cwOpp = counterweightMultiplier(-80, 'solar', 0.25);
-  check('Counterweight Rebound is 1.0x on same-pole push and scales proportionally on opposing excursion',
-    cwSame === 1 && Math.abs(cwOpp - (1 + 0.8 * (SYZYGY_CFG.reboundMaxBonus + 0.25))) < 1e-6,
-    `same=${cwSame}, opp=${cwOpp.toFixed(4)}`);
-
-  const s1 = stepSyzygyNeedle(30, 'lunar', 45);
-  check('stepSyzygyNeedle detects Meridian (0) crossing cleanly',
-    s1.crossedZero && s1.nextNeedle === -15 && s1.reachedTotality === null);
-
-  const sTot = stepSyzygyNeedle(75, 'solar', 38);
-  check('stepSyzygyNeedle detects +100 Solar Totality and resets needle cleanly to 0',
-    sTot.reachedTotality === 'solar' && sTot.nextNeedle === 0);
-
-  // Live combat: Solar build-up -> Lunar Counterweight Rebound -> Meridian Crossing Equinox Transit!
-  const wBase = makeArena(20261208);
-  const foeBase = spawnDummy(wBase, 560, 400, 50000);
-  const cresBase = makeSkillInstance(SKILLS.umbral_crescent, 10);
-  wBase.executeSkill(wBase.player, cresBase, vec(560, 400));
-  step(wBase, 0.35); // hit on outbound leg only before return
-  const dmgFromZero = foeBase.maxLife() - foeBase.life;
-
-  const wReb = makeArena(20261208);
-  wReb.player.syzygyNeedle = 80; // deep Solar excursion!
-  const foeReb = spawnDummy(wReb, 560, 400, 50000);
-  const cresReb = makeSkillInstance(SKILLS.umbral_crescent, 10);
-  wReb.executeSkill(wReb.player, cresReb, vec(560, 400));
-  step(wReb, 0.35);
-  const dmgFromSolar80 = foeReb.maxLife() - foeReb.life;
-  check('Nocturnal Crescent cast from +80 Solar deals amplified Counterweight Rebound damage vs cast from 0',
-    dmgFromSolar80 > dmgFromZero * 1.28 && wReb.player.syzygyNeedle === 42,
-    `from0=${dmgFromZero.toFixed(1)}, from+80=${dmgFromSolar80.toFixed(1)}, needle=${wReb.player.syzygyNeedle}`);
-
-  // Second Nocturnal Crescent from +42 crosses 0 (+42 - 38 = +4, third crosses +4 - 38 = -34)!
-  wReb.executeSkill(wReb.player, cresReb, vec(560, 400)); // +42 -> +4
-  wReb.player.mana = wReb.player.maxMana() - 40;
-  const manaBeforeTransit = wReb.player.mana;
-  const wardBeforeTransit = wReb.player.ward;
-  wReb.executeSkill(wReb.player, cresReb, vec(560, 400)); // +4 -> -34 (CROSSES ZERO!)
-  const sawEquinoxBurst = wReb.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
-  const markedFoe = foeReb.statuses.some(s => s.id === 'penumbra_marked' && s.stacks > 0);
-  check('Crossing the Meridian (0) fires Equinox Transit burst, restores Mana + Ward, and stamps Penumbra Marked',
-    wReb.player.syzygyNeedle < 0
-    && sawEquinoxBurst
-    && wReb.player.mana > manaBeforeTransit
-    && wReb.player.ward > wardBeforeTransit
-    && markedFoe,
-    `needle=${wReb.player.syzygyNeedle}, ward=${wReb.player.ward.toFixed(1)}`);
-
-  // Passive decay after SYZYGY_CFG.decayDelaySec & zone load reset:
-  const needleAt3s = (step(wReb, 3.0), wReb.player.syzygyNeedle);
-  check('Syzygy needle holds steady during active combat window (< 6s)',
-    needleAt3s === -34);
-  step(wReb, 6.5);
-  check('Syzygy needle settles smoothly back to 0 after idle decay window',
-    wReb.player.syzygyNeedle === 0);
-
-  wReb.player.syzygyNeedle = 64;
-  wReb.loadZone(wReb.zone.id);
-  check('loadZone resets actor Syzygy needle cleanly to 0',
-    wReb.player.syzygyNeedle === 0 && wReb.player.syzygyTotalityUntil === 0);
+  const w=makeArena(), a=w.player, aim=vec(535,400);
+  const sun=makeSkillInstance(SKILLS.heliacal_vesper,1), moon=makeSkillInstance(SKILLS.umbral_crescent,1);
+  const cut=makeSkillInstance(SKILLS.meridian_sunder,1);
+  const waves=()=>w.flashes.filter(f=>f.fx==='mechanic:syzygyEquinox');
+  w.executeSkill(a,sun,aim); w.executeSkill(a,moon,aim);
+  check('Touching zero and moving away from zero do not release a wave',a.syzygyNeedle===0 && waves().length===0);
+  a.syzygyNeedle=10; a.mana=75;
+  const mana=a.mana, ward=a.ward, close=spawnDummy(w,410,400), distant=spawnDummy(w,535,400);
+  w.executeSkill(a,moon,aim);
+  check('A true crossing carries the remainder and strikes only near the caster, without resource gain',
+    a.syzygyNeedle===-15 && waves().length===1 && close.life<close.maxLife() && distant.life===distant.maxLife() && a.mana===mana && a.ward===ward);
+  a.syzygyNeedle=-75; w.flashes=[]; w.executeSkill(a,moon,aim);
+  check('Reaching the lunar pole arms Transit and starts the three-second drain',a.syzygyNeedle===-100 && a.buffs.has('equinox_transit') && !waves().length);
+  w.celestial.tickActor(a,1); const locked=a.syzygyNeedle;
+  w.executeSkill(a,cut,aim);
+  check('An attack leaves the banked spell and the locked dial intact',a.buffs.has('equinox_transit') && a.syzygyNeedle===locked);
+  const before=a.mana; w.executeSkill(a,sun,aim);
+  check('A qualifying spell spends Transit once during drain and restores eight percent maximum Mana',
+    !a.buffs.has('equinox_transit') && a.syzygyNeedle===locked && waves().length===1 && Math.abs(a.mana-before-a.maxMana()*.08)<.01);
+  w.celestial.tickActor(a,2.1); w.flashes=[]; w.executeSkill(a,sun,aim);
+  check('After overload a fresh cast gains 25 without a crossing',a.syzygyNeedle===25 && waves().length===0);
+  w.celestial.tickActor(a,.5); w.executeSkill(a,moon,aim); w.celestial.tickActor(a,.5); w.executeSkill(a,sun,aim);
+  check('Slight settling makes alternating equal spells cross twice',waves().length===2);
+  w.loadZone(w.zone.id);
+  check('Changing zones resets the dial, lock and bank',!a.syzygyNeedle && !a.syzygyOverload && !a.syzygyStars);
 }
 
-// ===========================================================================
-// 4. ±100 SYZYGY TOTALITY OVERDRIVE & EQUINOX VESPERS TWIN-ASPECT ECHO
-// ===========================================================================
+// A sun must survive a pierced enemy, hang, overlap a returning crescent and burst on expiry.
 {
-  const w = makeArena(20261209);
-  const foe = spawnDummy(w, 560, 400, 80000);
-  const ray = makeSkillInstance(SKILLS.heliacal_vesper, 10);
-  const baseCastSpeed = w.player.sheet.get('castSpeed');
-
-  w.executeSkill(w.player, ray, vec(560, 400)); // 0 -> +38
-  w.executeSkill(w.player, ray, vec(560, 400)); // +38 -> +76
-  w.flashes = [];
-  w.executeSkill(w.player, ray, vec(560, 400)); // +76 + 38 = +114 -> +100 SOLAR TOTALITY -> resets to 0!
-
-  check('Reaching +100 ignites Solar Corona Totality, grants syzygy_totality haste buff, & resets needle to 0',
-    w.player.syzygyNeedle === 0
-    && w.player.buffs.has('syzygy_totality')
-    && w.player.syzygyTotalityPole === 'solar'
-    && w.player.sheet.get('castSpeed') > baseCastSpeed
-    && w.flashes.some(f => f.fx === 'mechanic:syzygyCorona'));
-
-  // Cast Equinox Vespers DURING Syzygy Totality -> fires Twin-Aspect Echo (2 ground blasts from 1 cast)!
-  const hpBeforeVespers = foe.life;
-  const vespers = makeSkillInstance(SKILLS.equinox_vespers, 10);
-  w.executeSkill(w.player, vespers, vec(560, 400));
-  step(w, 0.2); // primary ground blast lands (delay 0.14s)
-  const hpAfterFirstRing = foe.life;
-  step(w, 0.35); // Twin-Aspect Echo repeat lands!
-  const hpAfterSecondRing = foe.life;
-  check('Equinox Vespers manifests Twin-Aspect secondary ring automatically during Syzygy Totality',
-    hpAfterFirstRing < hpBeforeVespers && hpAfterSecondRing < hpAfterFirstRing,
-    `firstDrop=${(hpBeforeVespers - hpAfterFirstRing).toFixed(1)}, echoDrop=${(hpAfterFirstRing - hpAfterSecondRing).toFixed(1)}`);
+  const w=makeArena(), a=w.player, aim=vec(600,400);
+  const sun=makeSkillInstance(SKILLS.heliacal_vesper,1), moon=makeSkillInstance(SKILLS.umbral_crescent,1);
+  const first=spawnDummy(w,455,400);
+  w.executeSkill(a,sun,aim);
+  const body=w.projectiles[0];
+  step(w,.45,.01);
+  const endpoint={...body.pos}, rim=spawnDummy(w,endpoint.x,endpoint.y+22);
+  check('The short piercing sun parks beyond its first target',first.life<first.maxLife() && !!body.bodyRest && endpoint.x>520 && endpoint.x<560);
+  w.executeSkill(a,moon,aim); const returning=w.projectiles.find(p=>p.bodyPole==='lunar')!;
+  let fast=0,slow=Infinity,cut=false;
+  for(let i=0;i<140;i++){
+    const old=returning.pos.x, outward=!returning.returnPhase;
+    w.update(.01);
+    if(outward && returning.pos.x>420 && returning.pos.x<485)fast=Math.max(fast,returning.pos.x-old);
+    if(outward && returning.pos.x>565 && returning.pos.x<581)slow=Math.min(slow,returning.pos.x-old);
+    if(returning.occluded?.has(body))cut=true;
+  }
+  check('Crescent slows at apogee and eclipses the sun on the return leg',fast>slow*2 && slow>0 && cut);
+  check('Only the terminal burst reaches the off-axis target',!w.projectiles.includes(body) && rim.life<rim.maxLife());
+}
+{
+  const w=makeArena(), a=w.player, center=vec(490,400);
+  const ring=makeSkillInstance(SKILLS.equinox_vespers,1), moon=makeSkillInstance(SKILLS.umbral_crescent,1);
+  const foe=spawnDummy(w,490,400), sight=foe.sheet.get('detectionRange');
+  w.executeSkill(a,ring,center); w.executeSkill(a,moon,vec(600,400));
+  const body=w.projectiles.find(p=>p.bodyPole==='lunar')!;
+  step(w,.32,.01); const parked={...body.pos}, travel=body.traveled;
+  check('Vespers intercepts the first body at the near rim and blinds enemies inside',!!body.heldByDusk && Math.abs(parked.x-442)<3 && foe.statuses.some(s=>s.id==='blind') && foe.sheet.get('detectionRange')<sight);
+  step(w,.7,.01);
+  check('Held bodies keep their travel budget and feed their own pole',body.traveled===travel && body.pos.x===parked.x && a.syzygyNeedle < -25);
+  foe.pos=vec(600,500); step(w,.1,.01);
+  check('Leaving the ring restores sight immediately',!foe.statuses.some(s=>s.id==='blind') && foe.sheet.get('detectionRange')===sight);
+  step(w,2.1,.01);
+  check('The same body resumes its remaining flight on release',!body.heldByDusk && body.traveled>travel && body.pos.x>parked.x);
+}
+{
+  const w=makeArena(), a=w.player, well=makeSkillInstance(SKILLS.armillary_escapement,1), shot=makeSkillInstance(SKILLS.fireball,1);
+  a.skills=[well,shot]; w.executeSkill(a,well,vec(445,400));w.executeSkill(a,well,vec(440,400));
+  const wells=()=>w.actors.filter(o=>!o.dead && o.summonInst===well);
+  check('Base placement reuses one orrery',wells().length===1);
+  well.treeNodes=['tri_ring_observatory'];w.executeSkill(a,well,vec(435,420));
+  check('Invested orreries coexist',wells().length===2);
+  w.spawnProjectile(a,shot,a.pos,0); const captured=w.projectiles.at(-1)!;
+  w.spawnProjectile(a,shot,vec(700,400),0);const outside=w.projectiles.at(-1)!;
+  const foe=spawnDummy(w,427,400); w.spawnProjectile(foe,shot,foe.pos,0);
+  check('Only owned projectiles launched inside enroll in gravity',!!captured.wellVelocity && !outside.wellVelocity && !w.projectiles.at(-1)!.wellVelocity);
+  w.projectiles=w.projectiles.filter(p=>p===captured);foe.pos=vec(880,700);
+  step(w,.16,.01);
+  check('The well bends an actual flight while its range budget runs down',Math.abs(captured.pos.y-400)>1 && captured.traveled>30,JSON.stringify({pos:captured.pos,traveled:captured.traveled,velocity:captured.wellVelocity,wells:wells().map(x=>x.pos)}));
+}
+{
+  const w=makeArena(), a=w.player, cut=makeSkillInstance(SKILLS.meridian_sunder,1), stars=makeSkillInstance(SKILLS.syzygy_culmination,1);
+  const near=spawnDummy(w,407,425), far=spawnDummy(w,460,400);
+  a.syzygyNeedle=-75; w.executeSkill(a,cut,vec(500,400));
+  const traps=w.projectiles.filter(p=>p.celestialTrap);
+  check('Crosscut is transverse and plants three lunar bodies at deep lunar corona',near.life<near.maxLife() && far.life===far.maxLife() && traps.length===3 && traps.every(p=>p.bodyPole==='lunar' && Math.abs(p.pos.x-407)<2) && a.syzygyNeedle===-85);
+  w.executeSkill(a,stars,far.pos);check('An empty constellation preserves corona',a.syzygyNeedle===-85);
+  const sun=makeSkillInstance(SKILLS.heliacal_vesper,1);
+  w.celestial.bank(a,100);check('A star bank requires Grand Culmination on the bar',a.syzygyStars===0);
+  a.skills=[sun,stars];w.useSkill(a,sun,far.pos,true);step(w,.6,.01);
+  check('Real mana payments charge the bank',a.syzygyStarMana>0 || a.syzygyStars>0);
+  w.celestial.bank(a,starBucket(stars)*2); const bank=a.syzygyStars;
+  a.syzygyNeedle=-50;w.flashes=[];w.executeSkill(a,stars,far.pos);
+  const volley=w.projectiles.filter(p=>p.inst===stars);
+  check('The volley spends stars and matching corona once, without a zero wave',bank>=2 && volley.length===bank && volley.every(p=>Math.abs(p.mult-1.3)<.001) && !a.syzygyStars && !a.syzygyNeedle && !w.flashes.some(f=>f.fx==='mechanic:syzygyEquinox'));
 }
 
-// ===========================================================================
-// 5. ARMILLARY ESCAPEMENT ORRERY, COUNTERWEIGHT FEED & MERIDIAN BEAMS
-// ===========================================================================
+// Different launch speeds settle at distinct orbit depths without adding lifetime.
 {
-  const w = makeArena(20261210);
-  const foe = spawnDummy(w, 510, 400, 80000);
-  const orreryInst = makeSkillInstance(SKILLS.armillary_escapement, 10);
-  w.player.skills[0] = orreryInst;
-
-  w.executeSkill(w.player, orreryInst, vec(480, 400));
-  w.executeSkill(w.player, orreryInst, vec(500, 430));
-  w.executeSkill(w.player, orreryInst, vec(500, 370)); // 3rd cast reuses oldest at cap 2!
-  const activeOrreries = w.actors.filter(a => !a.dead && a.construct && a.summonInst?.def.id === 'armillary_escapement');
-  check('Armillary Escapement enforces maxActive cap of 2 (and Tri-Ring Observatory raises cap to 3)',
-    activeOrreries.length === 2);
-
-  orreryInst.treeNodes = ['tri_ring_observatory'];
-  w.executeSkill(w.player, orreryInst, vec(500, 360));
-  const triOrreries = w.actors.filter(a => !a.dead && a.construct && a.summonInst?.def.id === 'armillary_escapement');
-  check('Tri-Ring Observatory keystone fields 3 simultaneous Armillary Escapements',
-    triOrreries.length === 3);
-
-  w.player.syzygyNeedle = 40;
-  const hpBeforePulse = foe.life;
-  step(w, 1.35);
-  check('Armillary Escapements pulse autonomously and feed opposing counterweight ticks toward 0',
-    foe.life < hpBeforePulse && w.player.syzygyNeedle < 40,
-    `needle=40 -> ${w.player.syzygyNeedle}`);
-
-  // Crossing 0 triggers Synchronized Meridian Beams from all active Armillaries!
-  w.player.syzygyNeedle = 18;
-  w.flashes = [];
-  const cres = makeSkillInstance(SKILLS.umbral_crescent, 10);
-  w.executeSkill(w.player, cres, vec(510, 400)); // +18 -> -20 (crosses 0!)
-  const meridianLinks = w.flashes.filter(f => f.mechanicLink?.kind === 'syzygyMeridianLink');
-  check('Active Armillary Escapements fire Synchronized Meridian Beams on owner Equinox Transit',
-    meridianLinks.length === 3, `beams=${meridianLinks.length}`);
-}
-
-// ===========================================================================
-// 6. PERIHELION CLEAVE ALTERNATION & GRAND CULMINATION (3 MODES)
-// ===========================================================================
-{
-  const w = makeArena(20261211);
-  const foe = spawnDummy(w, 465, 400, 90000);
-  const cleave = makeSkillInstance(SKILLS.meridian_sunder, 10);
-
-  w.executeSkill(w.player, cleave, vec(465, 400)); // 0 -> +42 (or -42)
-  const firstNeedle = w.player.syzygyNeedle;
-  w.flashes = [];
-  w.executeSkill(w.player, cleave, vec(465, 400)); // flips sign -> returns to 0 (>= 15 opposing excursion -> Equinox Transit!)
-  const secondNeedle = w.player.syzygyNeedle;
-  check('Perihelion Cleave alternates Solar and Lunar swings and triggers Equinox Transit on 2nd strike',
-    Math.abs(firstNeedle) === 42
-    && secondNeedle === 0
-    && w.flashes.some(f => f.fx === 'mechanic:syzygyEquinox'));
-
-  // Grand Culmination ('culminate') from +76 -> snaps across 0 & ignites instant Totality!
-  w.player.syzygyNeedle = 76;
-  w.player.buffs.clear();
-  w.player.syzygyTotalityUntil = 0;
-  const culm = makeSkillInstance(SKILLS.syzygy_culmination, 10);
-  const hpBeforeCulm = foe.life;
-  w.executeSkill(w.player, culm, vec(465, 400));
-  check('Grand Culmination from |needle| >= 72 detonates burst, fires Equinox Transit, & ignites Syzygy Totality',
-    foe.life < hpBeforeCulm && w.player.buffs.has('syzygy_totality'));
-
-  // Total Occultation ('eclipse') consumes Penumbra Marked stacks for amplified burst:
-  const wEcl = makeArena(20261212);
-  const foePlain = spawnDummy(wEcl, 470, 400, 90000);
-  const eclInst = makeSkillInstance(SKILLS.syzygy_culmination, 10);
-  eclInst.treeNodes = ['total_occultation'];
-  wEcl.player.syzygyNeedle = 40;
-  wEcl.executeSkill(wEcl.player, eclInst, vec(470, 400));
-  const plainDrop = foePlain.maxLife() - foePlain.life;
-
-  const wEcl3 = makeArena(20261212);
-  const foeMarked = spawnDummy(wEcl3, 470, 400, 90000);
-  for (let s = 0; s < 3; s++) foeMarked.applyStatus('penumbra_marked', 0, 1, 'qa'); // 3 stacks!
-  const eclInst3 = makeSkillInstance(SKILLS.syzygy_culmination, 10);
-  eclInst3.treeNodes = ['total_occultation'];
-  wEcl3.player.syzygyNeedle = 40;
-  wEcl3.executeSkill(wEcl3.player, eclInst3, vec(470, 400));
-  const markedDrop = foeMarked.maxLife() - foeMarked.life;
-  check('Total Occultation consumes Penumbra Marked stacks for massive bonus damage & ignites Totality at 3+ stacks',
-    markedDrop > plainDrop * 1.7
-    && !foeMarked.statuses.some(s => s.id === 'penumbra_marked')
-    && wEcl3.player.buffs.has('syzygy_totality'),
-    `plain=${plainDrop.toFixed(1)}, 3stacks=${markedDrop.toFixed(1)}`);
+  const w=makeArena(), a=w.player, inst=makeSkillInstance(SKILLS.armillary_escapement,1);
+  a.skills=[inst]; w.executeSkill(a,inst,vec(440,400));
+  const center=w.actors.find(e=>e.summonInst===inst)!.pos;
+  for(const speed of [110,640]) {
+    const fireball=SKILLS.fireball;
+    if(fireball.delivery.type!=='projectile') throw Error('Expected a projectile');
+    const shot=makeSkillInstance({...fireball,delivery:{...fireball.delivery,speed,range:speed*2}},1);
+    w.spawnProjectile(a,shot,a.pos,0);
+  }
+  const [slow,fast]=w.projectiles;
+  step(w,1.1,.01);
+  const radius=(p:typeof slow)=>Math.hypot(p.pos.x-center.x,p.pos.y-center.y);
+  check('A faster launch settles deeper than a slower launch into the same well',radius(fast)+8<radius(slow));
+  step(w,1.1,.01);
+  check('Orbiting shots expire on their native flight budget',!w.projectiles.includes(fast) && !w.projectiles.includes(slow));
 }
 
 // ===========================================================================
@@ -451,33 +368,36 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.executeSkill(w.player, fb, vec(540, 400)); // +68 Solar!
   w.executeSkill(w.player, frost, vec(540, 400)); // Frostbolt rebounds -34 -> +34!
   w.flashes = [];
+  w.celestial.tickActor(w.player,.1);
   w.executeSkill(w.player, frost, vec(540, 400)); // +34 -> 0 (Equinox Transit on classic Frostbolt!)
-  check('Horologe Escapement couples classic Fireball (+Solar) and Frostbolt (−Lunar) into Counterweight Rebounds & Equinox Transits',
+  check('Horologe Escapement couples classic Fireball (+Solar) and Frostbolt (−Lunar) into genuine zero crossings',
     afterFb === 34
-    && w.player.syzygyNeedle === 0
+    && w.player.syzygyNeedle < 0
     && w.flashes.some(f => f.fx === 'mechanic:syzygyEquinox'));
 
   // Classic Cleave + Bimetallic Escapement (bimetallic_coil) -> mono-skill self-oscillation!
   const cleave = makeSkillInstance(SKILLS.cleave, 10, 1);
   cleave.sockets = [{ def: SUPPORTS.bimetallic_coil, level: 5 }];
   w.player.pos = vec(480, 400);
+  w.player.syzygyNeedle=0;
   w.executeSkill(w.player, cleave, vec(540, 400));
-  const c1 = w.player.syzygyNeedle;
+  const c1 = w.player.syzygyNeedle; w.celestial.tickActor(w.player,.1);
   w.flashes = [];
   w.executeSkill(w.player, cleave, vec(540, 400));
   const c2 = w.player.syzygyNeedle;
   check('Bimetallic Escapement turns classic mono-skill Cleave into a self-oscillating Solar ↔ Lunar Equinox engine',
-    Math.abs(c1) === 34 && c2 === 0 && w.flashes.some(f => f.fx === 'mechanic:syzygyEquinox'));
+    Math.abs(c1) === 34 && c1*c2 < 0 && w.flashes.some(f => f.fx === 'mechanic:syzygyEquinox'));
 
-  // Mono-pole Heliacal Ray + Bimetallic Escapement -> overrides fixed Solar into alternating!
+  // Mono-pole Heliacal Sun + Bimetallic Escapement -> overrides fixed Solar into alternating!
+  w.player.syzygyNeedle=0;
   const altRay = makeSkillInstance(SKILLS.heliacal_vesper, 10, 1);
   altRay.sockets = [{ def: SUPPORTS.bimetallic_coil, level: 5 }];
   w.executeSkill(w.player, altRay, vec(540, 400));
   const r1 = w.player.syzygyNeedle;
   w.executeSkill(w.player, altRay, vec(540, 400));
   const r2 = w.player.syzygyNeedle;
-  check('Bimetallic Escapement also overrides mono-pole Heliacal Ray into alternating Solar ↔ Lunar swings',
-    Math.abs(r1) === 38 && r2 === 0);
+  check('Bimetallic Escapement also overrides mono-pole Heliacal Sun into alternating Solar ↔ Lunar swings',
+    Math.abs(r1) === 25 && r2 === 0);
   void foe;
 }
 
@@ -490,10 +410,10 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     if (gainBonus > 0) {
       w.player.sheet.setSource('qa_gain', [mod('syzygyGain', 'more', gainBonus)]);
     }
-    const foe = spawnDummy(w, 480, 400, 100000);
+    const foe = spawnDummy(w, artId === 'meridian_sunder' ? 407 : 480, 400, 100000);
     const inst = makeSkillInstance(SKILLS[artId], 1);
     w.player.skills[0] = inst;
-    if (artId === 'syzygy_culmination') w.player.syzygyNeedle = 50;
+    if (artId === 'syzygy_culmination') { w.player.syzygyNeedle = 50; w.player.syzygyStars = 2; }
     seedGlobalRandom(20261214);
     w.executeSkill(w.player, inst, vec(480, 400));
     step(w, artId === 'armillary_escapement' ? 1.4 : 0.3);
@@ -503,6 +423,9 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   for (const artId of SYZYGY_ARTS) {
     const base = measureArtDamage(artId, 0);
     const boosted = measureArtDamage(artId, 0.5);
+    if (artId === 'armillary_escapement' || artId === 'equinox_vespers') {
+      check('Unaided support placement deals zero damage on '+artId, base===0 && boosted===0); continue;
+    }
     const ratio = boosted / Math.max(1e-6, base);
     check(`Exact 1.500x syzygyGain scaling (zero double-dip) on '${artId}'`,
       base > 0 && Math.abs(ratio - 1.5) < 0.02,
@@ -533,7 +456,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 
   // Co-op ActorW.syz wire roundtrip:
   const host = makeArena(20261215);
-  host.player.syzygyNeedle = -62;
+  host.player.syzygyNeedle = -62; host.player.syzygyStars=3; host.player.syzygyOverload=1.5;
   host.player.syzygyTotalityUntil = host.time + 3.0;
   host.player.syzygyTotalityPole = 'lunar';
   const snap = serializeSnapshot(host, 1);
@@ -541,6 +464,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   applySnapshot(client, snap);
   check('Co-op snapshot replicates ActorW.syz needle and Totality pole accurately',
     client.player.syzygyNeedle === -62
+    && client.player.syzygyStars===3 && client.player.syzygyOverload===1.5
     && client.player.syzygyTotalityPole === 'lunar'
     && client.player.syzygyTotalityUntil > client.time);
 
@@ -571,14 +495,26 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const pairTargets: [string, string][] = [
     ['heliacal_vesper', 'lead_pendulum'],
     ['umbral_crescent', 'verge_escapement'],
-    ['equinox_vespers', 'diamond_ring_corona'],
-    ['armillary_escapement', 'prolonged_totality'],
+    ['heliacal_vesper', 'diamond_ring_corona'],
+    ['heliacal_vesper', 'prolonged_totality'],
     ['fireball', 'vesper_pendulum'],
     ['cleave', 'bimetallic_coil'],
   ];
   for (const [skId, spId] of pairTargets) {
     const row = census.rows.find(r => r.skillId === skId && r.supportId === spId)!;
     assert.ok(row && row.fit === 'host', `Expected ${skId}|${spId} to fit as host`);
+    if (spId === 'diamond_ring_corona') {
+      const w=makeArena(), sun=makeSkillInstance(SKILLS.heliacal_vesper,1,1), target=spawnDummy(w,415,400);
+      const crossing=(supported:boolean) => {
+        sun.sockets[0]=supported?{def:SUPPORTS.diamond_ring_corona,level:5}:null;
+        target.life=target.maxLife();target.statuses=[];w.player.syzygyNeedle=-10;
+        seedGlobalRandom(180);w.executeSkill(w.player,sun,vec(540,400));
+        return target.maxLife()-target.life;
+      };
+      const base=crossing(false);
+      check('Diamond Ring Corona strengthens an actual zero-crossing wave',base>0 && crossing(true)>base*1.3);
+      continue;
+    }
     const res = probePair(session, row).result;
     check(`probePair('${skId}', '${spId}') resolves 'effective'`,
       res.verdict === 'effective', `verdict=${res.verdict}`);
@@ -591,23 +527,12 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 {
   const gem = (id: keyof typeof SUPPORTS, level = 5) => ({ def: SUPPORTS[id], level });
 
-  // 10A. Grand Culmination + Bimetallic Escapement cold-starts needle from 0 & triggers Equinox Transit
-  const wCold = makeArena(20261220);
-  const foeCold = spawnDummy(wCold, 480, 400);
-  const culmCold = makeSkillInstance(SKILLS.syzygy_culmination, 10, 2);
-  culmCold.sockets[0] = gem('bimetallic_coil');
-  wCold.flashes = [];
-  wCold.executeSkill(wCold.player, culmCold, vec(480, 400));
-  check('Grand Culmination + Bimetallic Escapement cold-starts needle from 0 & fires Equinox Transit',
-    Math.abs(wCold.player.syzygyNeedle) >= 30
-    && wCold.flashes.some(f => f.fx === 'mechanic:syzygyEquinox')
-    && foeCold.life < foeCold.maxLife());
-
+  // An empty star bank is covered above, including the corona-preserving no-op.
   // 10B. Multistrike & Spell Echo step Syzygy pendulum per repeat WITH exact 1.500x syzygyGain (zero double-dip!)
   const measureMultistrikeSunder = (gainMore: number) => {
     const w = makeArena(20261221);
     if (gainMore > 0) w.player.sheet.setSource('qa_gain', [mod('syzygyGain', 'more', gainMore)]);
-    const f = spawnDummy(w, 465, 400, 200000);
+    const f = spawnDummy(w, 411, 429, 200000);
     const cl = makeSkillInstance(SKILLS.meridian_sunder, 1, 2);
     cl.sockets[0] = gem('multistrike');
     w.player.skills[0] = cl;
@@ -623,9 +548,9 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   };
   const ms0 = measureMultistrikeSunder(0);
   const ms50 = measureMultistrikeSunder(0.5);
-  check('Perihelion Cleave + Multistrike steps pendulum across repeats, fires Equinox Transit, & keeps exact 1.500x syzygyGain',
-    ms0.transits >= 1 && Math.abs(ms0.needle) === 42 && Math.abs(ms50.dmg / ms0.dmg - 1.5) < 0.02,
-    `ratio=${(ms50.dmg / ms0.dmg).toFixed(4)}x, transits=${ms0.transits}`);
+  check('Ecliptic Crosscut + Multistrike advances one pole across repeats, & keeps exact 1.500x syzygyGain',
+    ms0.transits === 0 && Math.abs(ms0.needle) > 18 && Math.abs(ms50.dmg / ms0.dmg - 1.5) < 0.02,
+    `ratio=${(ms50.dmg / ms0.dmg).toFixed(4)}x, needle=${ms0.needle}, transits=${ms0.transits}`);
 
   const measureEchoRay = (gainMore: number) => {
     const w = makeArena(20261222);
@@ -641,31 +566,9 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   };
   const er0 = measureEchoRay(0);
   const er50 = measureEchoRay(0.5);
-  check('Heliacal Ray + Spell Echo steps needle twice (+76) & keeps exact 1.500x syzygyGain',
-    er0.needle === 76 && Math.abs(er50.dmg / er0.dmg - 1.5) < 0.02,
+  check('Heliacal Sun + Spell Echo steps needle twice (+50 before settling) & keeps exact 1.500x syzygyGain',
+    er0.needle > 48 && er0.needle <= 50 && Math.abs(er50.dmg / er0.dmg - 1.5) < 0.02,
     `ratio=${(er50.dmg / er0.dmg).toFixed(4)}x`);
-
-  // 10C. Twin-Aspect Equinox Vespers preserves per-zone Solar (Burn) & Lunar (Penumbra) identities & upstream dmgMult
-  const wTwin = makeArena(20261223);
-  wTwin.player.sheet.setSource('qa_ail', [mod('statusChance', 'flat', 1.0)]);
-  const twinFoe = spawnDummy(wTwin, 520, 400, 200000);
-  const vespTwin = makeSkillInstance(SKILLS.equinox_vespers, 10, 2);
-  wTwin.player.syzygyTotalityUntil = wTwin.time + 5.0;
-  wTwin.player.syzygyTotalityPole = 'solar';
-  wTwin.player.addBuff({ type: 'buff', id: 'syzygy_totality', duration: 5.0, mods: [] });
-  wTwin.player.syzygyNeedle = -30;
-  wTwin.executeSkill(wTwin.player, vespTwin, vec(520, 400), { dmgMult: 2.5 });
-  step(wTwin, 0.18);
-  const burnedR1 = twinFoe.statuses.some(s => s.id === 'burn');
-  twinFoe.statuses = [];
-  const hpMid = twinFoe.life;
-  step(wTwin, 0.25);
-  const r2Dmg = hpMid - twinFoe.life;
-  check('Equinox Vespers Twin-Aspect Totality Echo isolates Ring 1 Solar Burn & Ring 2 Lunar Penumbra while preserving upstream mults',
-    burnedR1
-    && twinFoe.statuses.some(s => s.id === 'penumbra_marked')
-    && !twinFoe.statuses.some(s => s.id === 'burn')
-    && r2Dmg > 150);
 
   // 10D. Totemic Vessel (castAsTotem) & Forebear's Answer (Ancestral Call) inherit owner syzygyGain & feed owner needle
   const measureTotemRay = (gainMore: number) => {
@@ -682,7 +585,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   };
   const tot0 = measureTotemRay(0);
   const tot50 = measureTotemRay(0.5);
-  check('Totemic Vessel + Heliacal Ray inherits owner 1.500x syzygyGain & feeds pendulum ticks to owner',
+  check('Totemic Vessel + Heliacal Sun inherits owner 1.500x syzygyGain & feeds pendulum ticks to owner',
     tot0.dmg > 0 && tot0.ownerNeedle > 0 && Math.abs(tot50.dmg / tot0.dmg - 1.5) < 0.03,
     `ownerNeedle=${tot0.ownerNeedle}, ratio=${(tot50.dmg / tot0.dmg).toFixed(4)}x`);
 
@@ -693,11 +596,11 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   rayDur.sockets[0] = gem('prolonged_totality');
   wDur.player.syzygyNeedle = 80;
   wDur.executeSkill(wDur.player, rayDur, vec(520, 400));
-  const extDur = wDur.player.buffs.get('syzygy_totality')?.remaining ?? 0;
-  wDur.player.buffs.delete('syzygy_totality');
+  const extDur = wDur.player.buffs.get('equinox_transit')?.remaining ?? 0;
+  wDur.player.removeBuff('equinox_transit');
   step(wDur, 0.05);
-  check('Sustained Totality + effectDuration extends syzygy_totality (> 7.5s) & buff cleanse syncs syzygyTotalityUntil',
-    extDur > 7.5 && wDur.player.syzygyTotalityUntil === 0);
+  check('Transit duration investment extends readiness and cleansing leaves overload intact',
+    extDur > 7.5 && !wDur.player.buffs.has('equinox_transit') && wDur.player.syzygyOverload > 0);
 
   // 10F. Armillary Escapement + Violent Genesis recycle burst, Structural Flaw + Beckoning deathBurst, Shatterrite, & hotbar unbind cleanup
   const wArm = makeArena(20261226);

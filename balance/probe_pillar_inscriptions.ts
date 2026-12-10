@@ -733,14 +733,14 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // -Lunar rebound!
   wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // crosses 0 -> Equinox Transit!
   const sawWritTransit = wSyzCross.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
-  const hpBeforeProjVespers = syzFoe.life;
+  syzFoe.pos = vec(600,400);
   wSyzCross.executeSkill(wSyzCross.player, vespers, wSyzCross.actors.find(a => !a.dead && a.owner === wSyzCross.player && a.sourceSkillId === 'iron_guignol')!.pos); // projected from Iron Guignol!
   step(wSyzCross, 0.25);
   check("Horologe Escapement + Weighted Bob drive Syzygy Pendulum on Cinder/Hoarfrost Writs, & Ventriloquist's Rig projects Equinox Vespers from Iron Guignol",
     supportFitsInst(SUPPORTS.lead_pendulum, cinderW)
     && writSolarNeedle > 40
     && sawWritTransit
-    && syzFoe.life < hpBeforeProjVespers,
+    && syzFoe.statuses.some(s=>s.id==='blind' && s.skillId==='equinox_vespers'),
     `writSolarNeedle=${writSolarNeedle.toFixed(1)}, transit=${sawWritTransit}`);
 
   // (37) New Syzygy Inscriptions -> Old Catalog Arts across Channel, Movement, Targeted, Guard Bash, Spell Echo & Strobe deliveries!
@@ -781,6 +781,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wBash.player.facing = 0;
   wBash.guardBash(wBash.player, aegis, SKILLS.aegis_of_the_last_bastion.guard!.bash!, 120);
   wBash.flashes = [];
+  wBash.celestial.tickActor(wBash.player,.2);
   wBash.guardBash(wBash.player, aegis, SKILLS.aegis_of_the_last_bastion.guard!.bash!, 120);
   const bashTransit = wBash.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
 
@@ -805,25 +806,25 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wCatToSyz.player.pos = vec(400, 400);
   const syzNearPrey = spawnFoe(wCatToSyz, 500, 400, 50000);
   const syzFarPrey = spawnFoe(wCatToSyz, 640, 400, 50000);
-  const culmSuite = makeSkillInstance(SKILLS.syzygy_culmination, 10, 4);
-  culmSuite.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
-  culmSuite.sockets[1] = makeSupportInstance(SUPPORTS.buried_charge, 5);
-  culmSuite.sockets[2] = makeSupportInstance(SUPPORTS.no_mans_land, 5);
-  culmSuite.sockets[3] = makeSupportInstance(SUPPORTS.aftershocks, 5);
+  const culmSuite = makeSkillInstance(SKILLS.syzygy_culmination, 10, 2);
+  culmSuite.sockets[0] = makeSupportInstance(SUPPORTS.sundering_flight, 5);
+  wCatToSyz.player.skills = [culmSuite];
+  wCatToSyz.celestial.bank(wCatToSyz.player,200);
   wCatToSyz.player.syzygyNeedle = 50;
+  syzFarPrey.pos = vec(548,410);
   wCatToSyz.executeSkill(wCatToSyz.player, culmSuite, vec(500, 400));
-  const lingerZ = wCatToSyz.zones.filter(z => z.inst === culmSuite && z.linger > 0).length;
-  const scatterZ = wCatToSyz.zones.filter(z => z.inst === culmSuite && z.depth > 0).length;
+  const starTrails = wCatToSyz.projectiles.filter(p=>p.inst === culmSuite && p.fisSpec).length;
 
   const cresFlight = makeSkillInstance(SKILLS.umbral_crescent, 10, 3);
   cresFlight.sockets[0] = makeSupportInstance(SUPPORTS.detonating_passage, 5);
   cresFlight.sockets[1] = makeSupportInstance(SUPPORTS.sundering_flight, 5);
   cresFlight.sockets[2] = makeSupportInstance(SUPPORTS.broodbearer, 5);
+  wCatToSyz.player.skills.push(cresFlight);
   wCatToSyz.executeSkill(wCatToSyz.player, cresFlight, vec(540, 400));
-  step(wCatToSyz, 1.6);
+  step(wCatToSyz, 2.2,.015);
   const broodCount = wCatToSyz.actors.filter(a => !a.dead && a.owner === wCatToSyz.player && !a.construct).length;
-  check("Catalog Supports (Spell Cascade, Buried Charge, No Man's Land, Aftershocks, Detonating Passage, Sundering Flight, Broodbearer) drive Grand Culmination & Nocturnal Crescent",
-    syzNearPrey.life < syzNearPrey.maxLife() && syzFarPrey.life < syzFarPrey.maxLife() && lingerZ >= 2 && scatterZ >= 1 && broodCount >= 1);
+  check("Sundering Flight opens fissures behind banked stars while Crescent carries its flight and brood supports",
+    syzNearPrey.life < syzNearPrey.maxLife() && syzFarPrey.life < syzFarPrey.maxLife() && starTrails >= 2 && broodCount >= 1,JSON.stringify({near:syzNearPrey.maxLife()-syzNearPrey.life,far:syzFarPrey.maxLife()-syzFarPrey.life,starTrails,broodCount}));
 
   // (39) 3-Way Cultivar Inscription × Art Sweep (Polished Quicksilver + Creeping Stolon + Violent Genesis on Rootstock Bulb, Spell Echo + Symbiotic Foliar Feed on Fireball -> Cultivar Scion, & Epiphyte Seed-Coat on Whirlwind)
   const wCulMix = makeArena(20261254);

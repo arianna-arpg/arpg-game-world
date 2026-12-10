@@ -41,7 +41,7 @@ type Brand = {
   ready: number;
 };
 export type MagneticMark = {
-  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint' | 'windingRelease' | 'windingFade' | 'maulAura';
+  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint' | 'windingRelease' | 'windingFade' | 'maulAura' | 'solarBody' | 'lunarBody' | 'orreryWell' | 'duskRim' | 'eclipticCut';
   skillId?: string;
   meridian?: import('./meridian').Meridian;
   points: Vec2[];
@@ -456,6 +456,7 @@ export class MagneticField {
     if (this.remote)
       return this.remote;
     const marks = this.world.compassInk.marks(), t = this.world.time;
+    marks.push(...this.world.celestial.marks());
     for (const [actor,aura] of this.maulAuras) {
       marks.push({kind:'maulAura',points:[actor.pos],tier:actor.tier,size:aura.radius,color:aura.pole === 'boreal_pole' ? '#9fd9ff' : '#ffb568'});
     }
