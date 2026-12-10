@@ -44181,6 +44181,8 @@ export class World {
     projectile.bodyPole = opts?.celestialTrap ?? (body === 'ray' ? 'solar' : body === 'crescent' ? 'lunar' : undefined);
     if (opts?.celestialTrap) {
       projectile.celestialTrap = true;
+      projectile.skillVisualId = opts.celestialTrap === 'solar' ? 'heliacal_vesper' : 'umbral_crescent';
+      projectile.color = SKILLS[projectile.skillVisualId].color;
       projectile.bodyRest = 5 * caster.sheet.get('effectDuration',tags,extra);
     } else this.celestial.launch(projectile);
     this.projectiles.push(projectile);

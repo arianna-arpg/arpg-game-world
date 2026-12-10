@@ -107,6 +107,12 @@ export function planStage(def: SkillDef, setupRow?: ShowcaseSetup): StagePlan {
     spots = [{x:21,y:23},{x:21,y:-24},{x:55,y:0}];
     aim = {x:65,y:0}; aimMode = 'point';
     areas.push({x:21,y:0,r:74});
+  } else if (def.syzygy?.kind === 'orrery' && !def.ultimate) {
+    // Show a shot entering from outside, bending, and catching targets to either side.
+    aim = { x: 106, y: 0 };
+    aimMode = 'point';
+    spots = [{ x: 136, y: 0 }, { x: 106, y: 24 }, { x: 106, y: -24 }];
+    areas.push({ ...aim, r: def.syzygy.wellRadius ?? 70 });
   } else if (type === 'melee' || type === 'cone') {
     // the swing or the beam reaches forward: frame its far end, not a circle
     const length = num(d.range) || num(d.length) || reach || 60;

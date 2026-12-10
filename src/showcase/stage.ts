@@ -210,7 +210,7 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
     const acting = t >= plan.start && t < plan.stop;
     if (acting && companionShot && primary) {
       if (idle() && t-lastPress>.65) {
-        if (presses++ === 0) press(slot,syzKind === 'orrery' ? {x:p.pos.x+32,y:p.pos.y} : primary.pos);
+        if (presses++ === 0) press(slot,syzKind === 'orrery' ? at(plan.aim) : primary.pos);
         else press(p.skills.indexOf(companionShot),primary.pos);
         lastPress=t;
       }

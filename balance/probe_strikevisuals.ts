@@ -54,6 +54,14 @@ function rig() {
 for (const def of census) {
   const { w, p } = rig(), inst = makeSkillInstance(def);
   w.executeSkill(p, inst, { x: 800, y: 700 });
+  if (def.syzygy?.kind === 'blade') {
+    const cut = w.celestial.marks().find(m => m.kind === 'eclipticCut');
+    check(def.id + ': its painted cut crosses the facing axis ahead of the caster', cut &&
+      cut.points[0].x > p.pos.x && Math.abs(cut.points[0].x - cut.points[1].x) < .001 &&
+      (cut.points[0].y - p.pos.y) * (cut.points[1].y - p.pos.y) < 0);
+    assert.deepEqual(serializeSnapshot(w, 1).magneticMarks?.find(m => m.kind === 'eclipticCut'), cut);
+    continue;
+  }
   const fx = def.delivery.type === 'melee' ? def.delivery.fx ?? skillStrikeVoice(def.id) : skillStrikeVoice(def.id);
   check(def.id + ': native strike emits its intended voice', w.flashes.some(f => f.fx === fx));
 }

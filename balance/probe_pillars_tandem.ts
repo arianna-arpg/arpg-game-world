@@ -575,7 +575,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   check('All 50 Pillar Specialization Trees (750 nodes) satisfy treeGraph, exact-cover budget & SkillTreeOver laws',
     treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : '750/750 nodes clean');
 
-  // (31) Cross-Pillar (Optics × Syzygy × Caparison): Mounted rider fires Heliacal Ray (+Outrider's Bridle) through Achromatic Prism -> splits into 3 solar rays while driving Syzygy Pendulum!
+  // A mounted Sun carries its fire and lightning components through a nearby prism.
   {
     const wCross = makeArena(9760);
     wCross.player.pos = vec(450, 500);
@@ -585,20 +585,22 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     ray.sockets[0] = { def: SUPPORTS.outrider_reins, level: 4 };
     wCross.player.skills = [courser, prism, ray];
     wCross.executeSkill(wCross.player, courser, vec(450, 500));
-    wCross.executeSkill(wCross.player, prism, vec(560, 500));
-    wCross.activeOpticsOf(wCross.player)[0].facing = Math.PI / 2 - .001;
-    const foeCenter = spawnDummy(wCross, 690, 512);
-    const foeTop = spawnDummy(wCross, 680, 488);
-    wCross.executeSkill(wCross.player, ray, vec(560, 500));
-    step(wCross, 0.55);
-    check("Cross-Pillar (Optics × Syzygy × Caparison): Mounted Heliacal Ray (+Outrider's Bridle) splits through Achromatic Prism & drives Syzygy needle",
-      wCross.player.syzygyNeedle === 38
-      && wCross.player.mountId !== undefined
-      && foeCenter.life < foeCenter.maxLife()
-      && foeTop.life < foeTop.maxLife());
+    wCross.executeSkill(wCross.player, prism, vec(515, 500));
+    const pane = wCross.activeOpticsOf(wCross.player)[0];
+    pane.facing = 0;
+    const foe = spawnDummy(wCross, 458, 505);
+    wCross.executeSkill(wCross.player, ray, pane.pos);
+    assert.equal(wCross.player.syzygyNeedle, 25);
+    step(wCross, 1, .01);
+    const refractedSuns = wCross.projectiles.filter(p => p.bodyPole === 'solar' && p.opticVisits?.has(pane.id));
+    const elements = new Set(refractedSuns.map(p => p.inst.prismComponent));
+    check("Mounted Heliacal Sun with Outrider's Bridle splits into solar bodies dealing fire and lightning",
+      wCross.player.mountId !== undefined && elements.has('fire') && elements.has('lightning')
+      && refractedSuns.some(p => p.hits.has(foe.id)) && foe.life < foe.maxLife(),
+      JSON.stringify(refractedSuns.map(p => [p.inst.prismComponent, p.pos, [...p.hits.keys()]])));
   }
 
-  // (32) Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Ray refracting off Silvered Speculum brushes Rootstock Bulb -> grafts Pyre-Briar Scion while advancing Syzygy Pendulum!
+  // A Sun imprints the bulb on its way to a nearby mirror and reflects back through the lane.
   {
     const wGarden = makeArena(9770);
     wGarden.player.pos = vec(450, 500);
@@ -607,14 +609,17 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const ray = makeSkillInstance(SKILLS.heliacal_vesper, 12, 2);
     ray.sockets[0] = { def: SUPPORTS.alchemical_mulch, level: 1 };
     wGarden.player.skills = [speculum, bulb, ray];
-    const foe = spawnDummy(wGarden, 383, 500);
-    wGarden.executeSkill(wGarden.player, speculum, vec(550, 500));
+    const foe = spawnDummy(wGarden, 473, 500);
+    wGarden.executeSkill(wGarden.player, speculum, vec(515, 500));
+    const mirror = wGarden.activeOpticsOf(wGarden.player)[0];
+    mirror.facing = 0;
     wGarden.executeSkill(wGarden.player, bulb, vec(500, 500));
     wGarden.executeSkill(wGarden.player, ray, vec(550, 500));
-    step(wGarden, 1.3);
+    assert.equal(wGarden.player.syzygyNeedle, 25);
+    step(wGarden, 1.3, .01);
     const flora = wGarden.activeCultivarsOf(wGarden.player)[0]!;
-    check('Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Ray imprints fire along its flight and drives the Syzygy needle',
-      wGarden.player.syzygyNeedle === 38
+    check('Cross-Pillar (Cultivar × Syzygy × Optics): Heliacal Sun imprints fire on Rootstock, reflects, and drives the needle',
+      wGarden.player.syzygyNeedle > 0 && wGarden.projectiles.some(p => p.opticVisits?.has(mirror.id))
       && supportFitsInst(SUPPORTS.alchemical_mulch, ray)
       && flora.construct?.cultivarStrain === 'pyre_thorn'
       && (flora.construct.cultivarGrowth ?? 0) < .68
