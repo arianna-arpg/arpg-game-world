@@ -237,9 +237,9 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.executeSkill(a,sun,aim);
   check('True neutral departure emits no wave',waves().length === 0);
   w.executeSkill(a,moon,aim);
-  check('Equal opposite casts land on active neutral and release one weak wave',a.syzygyNeedle===0 && waves().length===1);
+  check('Landing exactly on zero emits no wave',a.syzygyNeedle===0 && waves().length===0);
   w.executeSkill(a,sun,aim);
-  check('The next alternating cast can swing away from active neutral',a.syzygyNeedle===25 && waves().length===2);
+  check('Leaving an exact landing on zero also emits no wave',a.syzygyNeedle===25 && waves().length===0);
   w.flashes=[];
   a.syzygyNeedle=10; a.mana=75;
   const mana=a.mana, ward=a.ward, close=spawnDummy(w,410,400), distant=spawnDummy(w,535,400);
@@ -262,6 +262,43 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   check('Changing zones resets the dial, lock and bank',!a.syzygyNeedle && !a.syzygyOverload && !a.syzygyStars);
 }
 
+// Real casts pay on press. Only the owner's actual payments in the last five seconds
+// contribute, including the spell that spends Transit even with no star bank equipped.
+{
+  const w = makeArena(), a = w.player, aim = vec(690, 400);
+  const sun = makeSkillInstance(SKILLS.heliacal_vesper, 1);
+  a.skills = [sun];
+  a.sheet.setSource('no_regen', [mod('manaRegen','override',0), mod('manaRegenPct','override',0)]);
+  a.mana = 550;
+  w.useSkill(a, sun, aim, true);
+  step(w, 5.1, .01);
+  const before = a.mana;
+  w.useSkill(a, sun, aim, true);
+  const price = before - a.mana;
+  step(w, .55, .01);
+  const other = spawnDummy(w, 780, 580);
+  w.celestial.bank(other, 200);
+  a.syzygyNeedle = 75;
+  w.executeSkill(a, sun, aim);
+  w.useSkill(a, sun, aim, true);
+  const afterPaying = a.mana;
+  step(w, .55, .01);
+  check('Full Transit counts the last two real payments including its own, excludes expired and foreign spend',
+    price > 0 && Math.abs(before - afterPaying - 2 * price) < .01 &&
+    Math.abs(a.mana - afterPaying - a.maxMana() * .08 - 2 * price * .10) < .01);
+}
+
+{
+  const w = makeArena(), a = w.player;
+  const sun = makeSkillInstance(SKILLS.heliacal_vesper, 1, 1);
+  assert.ok(supportFitsInst(SUPPORTS.smothering_spores, sun));
+  sun.sockets[0] = { def: SUPPORTS.smothering_spores, level: 1 };
+  w.executeSkill(a, sun, vec(600,400));
+  const body = w.projectiles[0];
+  for (let i = 0; i < 150 && body.bodyRest === undefined; i++) w.update(.01);
+  check('A duration inscription extends the four-second Sun', Math.abs((body.bodyRest ?? 0) - 4.8) < .01);
+}
+
 // A sun must survive a pierced enemy, hang, overlap a returning crescent and burst on expiry.
 {
   const w=makeArena(), a=w.player, aim=vec(600,400);
@@ -269,21 +306,26 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const first=spawnDummy(w,455,400);
   w.executeSkill(a,sun,aim);
   const body=w.projectiles[0];
-  step(w,.9,.01);
-  const endpoint={...body.pos}, rim=spawnDummy(w,endpoint.x,endpoint.y+22);
+  for (let i = 0; i < 150 && body.bodyRest === undefined; i++) w.update(.01);
+  check('The base Sun gets four full stationary seconds after its flight', body.bodyRest === 4);
+  const endpoint={...body.pos};
   check('The short piercing sun parks beyond its first target',first.life<first.maxLife() && !!body.bodyRest && endpoint.x>520 && endpoint.x<560);
   w.executeSkill(a,moon,aim); const returning=w.projectiles.find(p=>p.bodyPole==='lunar')!;
+  const apogee = returning.pos.x + returning.range;
   let fast=0,slow=Infinity,homeStart=Infinity,homeFast=0,cut=false;
   for(let i=0;i<315;i++){
     const old=returning.pos.x, outward=!returning.returnPhase;
     w.update(.01);
     if(outward && returning.pos.x>420 && returning.pos.x<485)fast=Math.max(fast,returning.pos.x-old);
-    if(outward && returning.pos.x>800 && returning.pos.x<819)slow=Math.min(slow,returning.pos.x-old);
-    if(!outward && old>810 && old>returning.pos.x)homeStart=Math.min(homeStart,old-returning.pos.x);
+    if(outward && returning.pos.x>apogee-12 && returning.pos.x<apogee)slow=Math.min(slow,returning.pos.x-old);
+    if(!outward && old>apogee-8 && old>returning.pos.x)homeStart=Math.min(homeStart,old-returning.pos.x);
     if(!outward && old<620 && old>500)homeFast=Math.max(homeFast,old-returning.pos.x);
     if(returning.occluded?.has(body))cut=true;
   }
-  check('Crescent slows at apogee and eclipses the sun on the return leg',fast>slow*2 && slow>0 && homeFast>homeStart*2 && cut, JSON.stringify({fast,slow,homeStart,homeFast,cut,lunar: returning.pos,range:returning.range,endpoint}));
+  check('Crescent slows at apogee and eclipses the sun on the return leg',returning.range0===390 && fast>slow*2 && slow>0 && slow<.2 && homeStart<.2 && homeFast>homeStart*2 && cut, JSON.stringify({fast,slow,homeStart,homeFast,cut,lunar: returning.pos,range:returning.range,endpoint}));
+  check('The Sun still holds its endpoint while the Crescent finishes', w.projectiles.includes(body) && body.pos.x===endpoint.x && body.pos.y===endpoint.y);
+  const rim=spawnDummy(w,endpoint.x,endpoint.y+22);
+  step(w,.90,.01);
   check('Only the terminal burst reaches the off-axis target',!w.projectiles.includes(body) && rim.life<rim.maxLife());
 }
 {
@@ -294,8 +336,10 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const body=w.projectiles.find(p=>p.bodyPole==='lunar')!;
   step(w,.32,.01); const parked={...body.pos}, travel=body.traveled;
   check('Vespers intercepts the first body at the near rim and blinds enemies inside',!!body.heldByDusk && Math.abs(parked.x-442)<3 && foe.statuses.some(s=>s.id==='blind') && foe.sheet.get('detectionRange')<sight);
+  a.syzygyNeedle = .5; w.flashes = [];
   step(w,.7,.01);
-  check('Held bodies keep their travel budget and feed their own pole',body.traveled===travel && body.pos.x===parked.x && a.syzygyNeedle < -25);
+  check('A held body feeding across zero cannot release a cast pulse', a.syzygyNeedle<0 && !w.flashes.some(f=>f.fx==='mechanic:syzygyEquinox'));
+  check('Held bodies keep their travel budget and feed their own pole',body.traveled===travel && body.pos.x===parked.x && a.syzygyNeedle < 0);
   foe.pos=vec(600,500); step(w,.1,.01);
   check('Leaving the ring restores sight immediately',!foe.statuses.some(s=>s.id==='blind') && foe.sheet.get('detectionRange')===sight);
   step(w,4.1,.01);

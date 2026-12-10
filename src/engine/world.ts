@@ -77,7 +77,7 @@ import { MagneticField } from './magneticField';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
 import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
 import { CelestialInscriptions } from './celestialInscriptions';
-import { CelestialArts } from './celestialArts';
+import { CelestialArts, crescentTravel } from './celestialArts';
 import { SYZYGY_CFG, armillaryCapacity, resolveSyzygyPole, type SyzygyPole, type SyzygySpec } from './syzygy';
 import {
   CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult, cultivarStageToCode,
@@ -34170,6 +34170,7 @@ export class World {
     const cost = meta.def.manaCost * caster.sheet.get('manaCost', skillContextTags(meta), instanceMods(meta));
     if (!swarm.length || caster.cooldowns.has('enrage_swarm') || caster.mana < cost) return false;
     caster.mana -= cost;
+    this.celestial.recordPayment(caster, cost);
     const cd = 8 / Math.max(0.01, caster.sheet.get('cooldownRecovery', skillContextTags(meta), instanceMods(meta)));
     caster.cooldowns.set('enrage_swarm', cd); caster.cooldownTotals.set('enrage_swarm', cd);
     for (const body of swarm) {
@@ -39995,7 +39996,7 @@ export class World {
         const pace = caster.casting?.mode === 'channel' && caster.casting.inst === inst ? clamp((instanceChannel(inst)?.interval ?? .25)/.5,.3,1)
           : d.type === 'ground' && d.strobe ? clamp(d.strobe.interval/.65,.35,1) : 1;
         const swingStat = Math.max(.25,pillarOwner.sheet.get('syzygySwing',tags,extra));
-        this.celestial.drive(pillarOwner,inst,pole,swing*swingStat*pace*(caster.construct ? .5 : 1),tags.has('spell') && !caster.construct,useMult);
+        this.celestial.drive(pillarOwner,inst,pole,swing*swingStat*pace*(caster.construct ? .5 : 1),tags.has('spell') && !caster.construct ? 'spell' : 'strike',useMult);
         if (bridge) noteSupportStat(pillarOwner,inst,'escapementBridge',this.time,tags);
         if (swingStat !== 1) noteSupportStat(pillarOwner,inst,'syzygySwing',this.time,tags);
       }
@@ -43473,7 +43474,7 @@ export class World {
           });
         }
       }
-      if (fx.type === 'guardSurge' && applyGuardSurge(caster, inst, fx)) {
+      if (fx.type === 'guardSurge' && applyGuardSurge(caster, inst, fx, paid => this.celestial.recordPayment(caster, paid))) {
         void rand(-10, 10);
         this.flashes.push({ fx: worldMoment('guardSurge'), recoveryCueTier: effectTier, pos: vec(caster.pos.x, caster.pos.y), radius: caster.radius + 16,
           color: '#8ab8d8', life: 0.3, maxLife: 0.3 });
@@ -46247,6 +46248,7 @@ export class World {
           continue;
         }
         a.mana -= bill;
+        this.celestial.recordPayment(a, bill);
       }
       // Running dry cashes the account — vent WITHOUT dropping the toggle.
       if (led.ventBelowMana !== undefined && led.lapse === 'ventMana'
@@ -47993,7 +47995,7 @@ export class World {
         else {
           const pole = resolveSyzygyPole('alternate',a.syzygyNeedle,a.syzygyEscapementFlip);
           a.syzygyEscapementFlip = pole === 'solar';
-          this.celestial.drive(a,inst,pole,SYZYGY_CFG.bridgeSwing*a.sheet.get('syzygySwing',bashTags,bashExtra),bashTags.has('spell'),bashMult);
+          this.celestial.drive(a,inst,pole,SYZYGY_CFG.bridgeSwing*a.sheet.get('syzygySwing',bashTags,bashExtra),bashTags.has('spell') ? 'spell' : 'strike',bashMult);
         }
       }
     }
@@ -59795,6 +59797,7 @@ export class World {
         const poolTotal = a.maxMana() + a.maxEs();
         let drain = poolTotal * drainPct;
         const fromMana = Math.min(a.mana, drain);
+        this.celestial.recordPayment(a, fromMana);
         a.mana -= fromMana; drain -= fromMana;
         const fromEs = Math.min(a.es, drain);
         a.es -= fromEs;
@@ -64062,7 +64065,9 @@ export class World {
             + (d.upkeep.manaPctMaxPerSec ? bearer.maxMana() * d.upkeep.manaPctMaxPerSec : 0)
             + (d.upkeep.manaPctCurPerSec ? bearer.mana * d.upkeep.manaPctCurPerSec : 0);
           if (manaDrain > 0) {
-            bearer.mana -= manaDrain * rampMul * dt;
+            const bill = Math.min(bearer.mana, manaDrain * rampMul * dt);
+            this.celestial.recordPayment(bearer, bill);
+            bearer.mana -= bill;
             if (bearer.mana <= 0) { bearer.mana = 0; this.deactivateAura(bearer, skillId); continue; }
           }
           if (d.upkeep.lifeFractionPerSec) {
@@ -70424,10 +70429,16 @@ export class World {
     if (p.accel) p.speed = Math.max(40, p.speed * (1 + p.accel * dt));
     // TORPOR (dome 'slow'): the stall is worn for ONE frame — the dome
     // re-stamps it every frame the flight stays inside its bubble.
-    const apogee = !p.bodyPole ? 0 : p.returnPhase
-      ? 1 - clamp(p.traveled / Math.max(1, (p.range0 ?? p.range) * .40), 0, 1)
-      : clamp((p.traveled / Math.max(1,p.range) - .60) / .40, 0, 1);
-    let step = this.compassInk.gateTravel(p,p.speed * (1-.85*apogee*apogee*(3-2*apogee)) * (p.stall ?? 1) * dt);
+    let travel = p.speed * (p.stall ?? 1) * dt;
+    if (p.bodyPole === 'lunar') {
+      travel = crescentTravel(p.traveled, (p.returnPhase ? p.range0 : undefined) ?? p.range, !!p.returnPhase, travel);
+    } else if (p.bodyPole === 'solar') {
+      const phase = p.returnPhase
+        ? 1 - clamp(p.traveled / Math.max(1, (p.range0 ?? p.range) * .40), 0, 1)
+        : clamp((p.traveled / Math.max(1, p.range) - .60) / .40, 0, 1);
+      travel *= 1 - .85 * phase * phase * (3 - 2 * phase);
+    }
+    let step = this.compassInk.gateTravel(p, travel);
     if ((p.bodyPole || p.vergePause) && !p.returnPhase) step = Math.min(step,Math.max(0,p.range-p.traveled));
     p.stall = undefined;
     p.age += dt;
@@ -70992,7 +71003,7 @@ export class World {
       // Spent projectiles that return get a second life instead of dying.
       const enteredReturn = dead && !p.dissolved && (!p.wellVelocity || p.bodyPole === 'lunar') && !p.projectileOrbit && !p.inst.projectileSpec?.flight && this.enterReturn(p);
       if (enteredReturn) {
-        if (p.wellVelocity && p.bodyPole === 'lunar') p.range = p.range0 ?? 420;
+        if (p.wellVelocity && p.bodyPole === 'lunar') p.range = p.range0!;
         dead = false;
       }
       // Only real terminal misses leave a remnant. A new return leg, a caught
@@ -71897,7 +71908,7 @@ export class World {
         if (p.dissolved) { this.projectiles.splice(i, 1); continue; }
         if (p.bodyPole === 'solar' && !diedOnBody && p.bodyRest === undefined) {
           if (endPoint) p.pos = {...endPoint};
-          p.bodyRest = Math.max(.15,3 * p.caster.sheet.get('effectDuration',skillContextTags(p.inst),instanceMods(p.inst)));
+          p.bodyRest = Math.max(.15, SYZYGY_CFG.sunHang * p.caster.sheet.get('effectDuration', skillContextTags(p.inst), instanceMods(p.inst)));
           continue;
         }
         this.finishFlight(p, diedOnBody, shrapnelBloomed, endSurface, endPoint, contactId, stoppedOnLite);
@@ -83336,7 +83347,7 @@ export class World {
     if (!this.skyInk.wind(caster)) return;
     const type = this.dominantFieldElement(caster,inst,flat);
     const amount = clamp(Math.round(caster.skillUseTime(inst) * 20), 1, 15);
-    this.celestial.drive(caster,inst,type === 'cold' || type === 'chaos' ? 'lunar' : 'solar',amount,true,mult);
+    this.celestial.drive(caster,inst,type === 'cold' || type === 'chaos' ? 'lunar' : 'solar',amount,'spell',mult);
     noteSupportStat(caster,inst,'escapementBridge',this.time,skillContextTags(inst));
   }
 

@@ -1,6 +1,8 @@
 // Solar and Lunar corona share a signed dial. CelestialArts owns its live clock and spend rules.
 // The command and synchronized beam parameters below also serve the two celestial ultimates.
 export const SYZYGY_CFG = {
+  /** Seconds a Heliacal Sun hangs after its outbound flight, before duration investment. */
+  sunHang: 4,
   /** Maximum Solar (+100) or Lunar (-100) needle excursion before Totality triggers. */
   maxNeedle: 100,
   /** Base Counterweight Rebound damage bonus at full opposing excursion (|prev| = 100). */

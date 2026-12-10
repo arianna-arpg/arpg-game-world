@@ -17,15 +17,57 @@ export const starBucket = (inst: SkillInstance) => Math.ceil((18 + 2 * (effectiv
 export const starCapacity = (inst: SkillInstance) => instanceSyzygy(inst)?.starCapacity ?? 6;
 const bankArt = (a: Actor) => a.skills.find(s => s?.def.syzygy?.kind === 'stars');
 
+/** A Crescent coasts into a constant deceleration, stops at apogee, then retraces
+ * the same speed curve. Integrating the distance keeps the turn smooth at any frame rate. */
+export function crescentTravel(traveled: number, range: number, returning: boolean, cruiseStep: number): number {
+  if (range <= 0 || cruiseStep <= 0) return 0;
+  const span = range * .54;
+  if (returning) {
+    if (traveled >= span) return cruiseStep;
+    const phase = Math.sqrt(traveled / span);
+    const budget = Math.min(cruiseStep, 2 * span * (1 - phase));
+    const next = phase + budget / (2 * span);
+    return span * (next * next - phase * phase) + (cruiseStep - budget);
+  }
+  const left = Math.max(0, range - traveled);
+  const coast = Math.min(cruiseStep, Math.max(0, left - span));
+  if (coast === cruiseStep) return coast;
+  const phase = Math.sqrt((left - coast) / span);
+  const next = Math.max(0, phase - (cruiseStep - coast) / (2 * span));
+  return left - span * next * next;
+}
+
 export class CelestialArts {
   private wells = new Map<Actor, { radius: number; spin: number }>();
   private strokes: { mark: MagneticMark; until: number }[] = [];
-  private neutral = new WeakMap<Actor, { pole: SyzygyPole; until: number }>();
+  private payments = new WeakMap<Actor, { time: number; mana: number }[]>();
   private barrage: { due: number; caster: Actor; tier: number; fire: () => void }[] = [];
   constructor(private world: World, private strike: Strike) { }
 
-  clear(): void { this.neutral = new WeakMap(); this.barrage.length = 0; this.wells.clear(); this.strokes.length = 0; }
+  clear(): void { this.payments = new WeakMap(); this.barrage.length = 0; this.wells.clear(); this.strokes.length = 0; }
+  private recentPayments(a: Actor) {
+    const entries = this.payments.get(a);
+    if (entries) {
+      const cutoff = this.world.time - 5;
+      let expired = 0;
+      while (expired < entries.length && entries[expired].time < cutoff) expired++;
+      if (expired) entries.splice(0, expired);
+    }
+    return entries;
+  }
+
+  recordPayment(a: Actor, paid: number): void {
+    if (paid <= 0 || a.construct) return;
+    const time = this.world.time;
+    const entries = this.recentPayments(a);
+    const last = entries?.at(-1);
+    if (last && last.time === time) last.mana += paid;
+    else if (entries) entries.push({ time, mana: paid });
+    else this.payments.set(a, [{ time, mana: paid }]);
+  }
+
   bank(a: Actor, paid: number): void {
+    this.recordPayment(a, paid);
     const inst = bankArt(a);
     if (!inst || paid <= 0) return;
     const bucket = starBucket(inst), cap = starCapacity(inst);
@@ -36,7 +78,7 @@ export class CelestialArts {
 
   tickActor(a: Actor, dt: number): void {
     if ((a.syzygyStars || a.syzygyStarMana) && (a.dead || !bankArt(a))) a.syzygyStars = a.syzygyStarMana = 0;
-    if (a.dead) { this.neutral.delete(a); a.syzygyNeedle = a.syzygyOverload = 0; return; }
+    if (a.dead) { this.payments.delete(a); a.syzygyNeedle = a.syzygyOverload = 0; return; }
     if (a.syzygyOverload > 0) {
       const left = Math.max(0, a.syzygyOverload - dt);
       a.syzygyNeedle *= left / a.syzygyOverload;
@@ -49,25 +91,23 @@ export class CelestialArts {
     }
   }
 
-  drive(a: Actor, inst: SkillInstance, pole: SyzygyPole, amount: number, canSpend: boolean, mult = 1): void {
+  drive(a: Actor, inst: SkillInstance, pole: SyzygyPole, amount: number, source: 'spell' | 'strike' | 'field', mult = 1): void {
     if (!amount || a.dead) return;
     const tags = skillContextTags(inst), mods = instanceMods(inst);
-    const full = canSpend && a.buffs.has('equinox_transit');
+    const full = source === 'spell' && a.buffs.has('equinox_transit');
     if (full) {
       a.removeBuff('equinox_transit');
-      this.world.applyRestore(a, { resource: 'mana', amount: a.maxMana() * .08 });
+      const spent = this.recentPayments(a)?.reduce((sum, entry) => sum + entry.mana, 0) ?? 0;
+      this.world.applyRestore(a, { resource: 'mana', amount: a.maxMana() * .08 + spent * .10 });
     }
     const prev = a.syzygyNeedle;
     a.syzygyLastInst = inst; a.syzygyLastPole = pole;
-    const remembered = this.neutral.get(a);
     let crossed = false;
     if (a.syzygyOverload <= 0) {
       a.syzygyIdleFor = 0;
       a.syzygyNeedle = clamp(prev + (pole === 'solar' ? amount : -amount), -100, 100);
       const next = a.syzygyNeedle;
-      crossed = prev !== 0 ? prev * next <= 0 : !!remembered && remembered.until >= this.world.time && remembered.pole !== pole;
-      this.neutral.delete(a);
-      if (next === 0 && prev !== 0) this.neutral.set(a, { pole, until: this.world.time + 2 });
+      crossed = source !== 'field' && prev * next < 0;
       if (Math.abs(a.syzygyNeedle) === 100) {
         a.syzygyOverload = 3;
         a.addBuff(buffWithSource({ type: 'buff', id: 'equinox_transit', duration: 6 * a.sheet.get('totalityDuration', tags, mods) * a.sheet.get('effectDuration', tags, mods), mods: [] }, inst));
@@ -77,10 +117,9 @@ export class CelestialArts {
     const radius = (full ? 40 : 30) * a.sheet.get('aoeRadius', tags, mods);
     const wave = full ? .8 : .32 * (1 + a.sheet.get('counterweightBonus', tags, mods));
     const scale = mult * wave * a.sheet.get('equinoxBurst', tags, mods);
-    this.world.flashes.push({ pos: { ...a.pos }, radius, fx: mechanicBurst('syzygyEquinox'), color: full ? '#fff4b4' : '#c5adc9', life: .28, maxLife: .28, recoveryCueTier: a.tier });
+    this.world.flashes.push({ pos: { ...a.pos }, radius, fx: mechanicBurst('syzygyEquinox'), color: full ? '#fff4b4' : ink[pole], life: .42, maxLife: .42, recoveryCueTier: a.tier });
     for (const foe of this.world.enemiesOf(a)) {
       if (this.world.hostileTo(a, foe) && dist(a.pos, foe.pos) <= radius + foe.radius && this.world.lineOfFire(a.pos, foe.pos, a.tier)) {
-        // A support field has no base damage. Its crossing borrows the captured luminary's hit.
         this.strike(a, inst, foe, scale, a.pos, a.tier);
       }
     }
@@ -88,7 +127,7 @@ export class CelestialArts {
 
   spend(a: Actor): { count: number; power: number } {
     const count = a.syzygyStars, power = 1 + Math.abs(a.syzygyNeedle) * .006;
-    if (count) { this.neutral.delete(a); a.syzygyStars = 0; a.syzygyNeedle = 0; }
+    if (count) { a.syzygyStars = 0; a.syzygyNeedle = 0; }
     return { count, power };
   }
   stagger(caster: Actor, tier: number, index: number, fire: () => void): void {
@@ -221,7 +260,7 @@ export class CelestialArts {
     const body = z.duskBody, n = z.domainAffected?.size ?? 0;
     if (body?.bodyPole && body.heldByDusk === z && !body.dissolved && z.linger > 0 && n && !z.caster.dead) {
       const spec = instanceSyzygy(z.inst), swing = z.caster.sheet.get('syzygySwing', skillContextTags(z.inst), instanceMods(z.inst));
-      this.drive(z.caster, body.inst, body.bodyPole, (spec?.feed ?? 3) * Math.min(n, 4) * swing * Math.min(dt, z.linger), false, body.mult);
+      this.drive(z.caster, body.inst, body.bodyPole, (spec?.feed ?? 3) * Math.min(n, 4) * swing * Math.min(dt, z.linger), 'field', body.mult);
     }
   }
   eclipse(p: Projectile, from: Vec2): void {

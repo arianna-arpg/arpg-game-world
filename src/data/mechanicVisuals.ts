@@ -173,7 +173,7 @@ export const MECHANIC_BURSTS = {
   caparisonVault: burst('shields','out',7,'sparks'),
   caparisonTrample: burst('tracks','out',4,'stoneChips'),
   caparisonFurnace: burst('flame','out',7,'cracks'),
-  syzygyEquinox: burst('crescent','orbit',4,'rays'),
+  syzygyEquinox: { ...burst('crescent','out',4,'rays'), rings:1, echoColor:'#ffe8ab' },
   syzygyCorona: burst('rays','out',9,'flame'),
   syzygyUmbra: burst('arcs','in',8,'souls'),
   cultivarBloom: burst('petals','out',6,'spores'),

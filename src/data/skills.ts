@@ -16274,8 +16274,8 @@ export const SKILLS: Record<string, SkillDef> = {
   heliacal_vesper: {
     tree: SYZYGY_TREES.heliacal_vesper,
     id: 'heliacal_vesper', name: 'Heliacal Sun',
-    description: "Send a piercing sun a short distance. It slows to a stop, hangs for three seconds, then bursts. Gain 25 Solar corona.",
-    tags: ['spell', 'projectile', 'aoe', 'fire', 'lightning', 'syzygy'], color: '#ffbe58',
+    description: "Send a piercing sun a short distance. It slows to a stop, hangs for four seconds, then bursts. Gain 25 Solar corona.",
+    tags: ['spell', 'projectile', 'aoe', 'duration', 'fire', 'lightning', 'syzygy'], color: '#ffbe58',
     manaCost: 15, cooldown: 0, useTime: 0.42,
     baseDamage: { fire: [5, 8], lightning: [2, 3] },
     delivery: { type: 'projectile', speed: 410, pierce: 999, radius: 8, range: 144, shape: 'line', explode: { radius: 30, damageScale: 0.85 } },
@@ -16299,7 +16299,7 @@ export const SKILLS: Record<string, SkillDef> = {
     tags: ['spell', 'projectile', 'cold', 'chaos', 'syzygy'], color: '#8ec4ff',
     manaCost: 15, cooldown: 0, useTime: 0.44,
     baseDamage: { cold: [4, 6], chaos: [2, 3] },
-    delivery: { type: 'projectile', speed: 610, pierce: 999, radius: 20, range: 420, shape: 'arc', returns: 'caster' },
+    delivery: { type: 'projectile', speed: 610, pierce: 999, radius: 20, range: 390, shape: 'arc', returns: 'caster' },
     syzygy: { kind: 'crescent', aspect: 'lunar', swing: 25 },
     effects: [{ type: 'damage' }],
     thresholds: [
@@ -16309,7 +16309,7 @@ export const SKILLS: Record<string, SkillDef> = {
     ],
     requirements: { intelligence: 8, willpower: 8 },
     minDropLevel: 2,
-    ai: { range: 400, weight: 2.0, autonomousMeta: true },
+    ai: { range: 370, weight: 2.0, autonomousMeta: true },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('syzygyGain', 'increased', 0.03)] },
   },
 

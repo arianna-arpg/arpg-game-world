@@ -1075,11 +1075,14 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   const syzygy = instanceSyzygy(inst);
   if (syzygy && !def.ultimate) {
     const rule = ['rule/syzygyEquilibrium'] as const;
+    if (syzygy.kind === 'ray') {
+      push('syzygySunHang', ['stat/effectDuration'], 'Sun hang time', secs(SYZYGY_CFG.sunHang * get('effectDuration')), 'detail', 'Begins when the sun finishes its outward flight.');
+    }
     if (syzygy.swing) {
       const amount = Math.round(syzygy.swing*get('syzygySwing'));
       const pole = syzygy.kind === 'blade' ? 'current pole' : syzygy.aspect === 'equinox' ? 'opposing pole' : syzygy.aspect;
-      push('syzygySwingRow',rule,'Corona per cast',amount+' '+pole,'headline','Reaching or crossing zero from the opposite pole releases a small shockwave. At either pole, bank Equinox Transit.');
-      push('syzygyTransitRow',rule,'Equinox Transit','8% max Mana','detail','Next corona spell releases a shockwave around you. The overloaded dial returns to neutral over 3s.');
+      push('syzygySwingRow',rule,'Corona per cast',amount+' '+pole,'headline','Casting across zero into the opposite pole releases a small shockwave at your feet. At either pole, bank Equinox Transit.');
+      push('syzygyTransitRow',rule,'Equinox Transit','8% max Mana + 10% spent','detail','Your next corona spell releases a shockwave around you and refunds 10% of Mana spent over the last 5s on top of the base recovery. The overloaded dial returns to neutral over 3s.');
     } else if (syzygy.kind === 'orrery') {
       push('syzygyOrreryCap',rule,'Active orreries',String(armillaryCapacity(syzygy.maxOrreries??1,get('constructMaxCount'))),'headline');
       push('syzygyWell',rule,'Gravity well',Math.round((syzygy.wellRadius??70)*get('aoeRadius'))+' radius','detail','Enter the well to orbit, even after launch. Faster shots penetrate deeper.');
