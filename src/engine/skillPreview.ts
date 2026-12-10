@@ -1078,11 +1078,11 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     if (syzygy.swing) {
       const amount = Math.round(syzygy.swing*get('syzygySwing'));
       const pole = syzygy.kind === 'blade' ? 'current pole' : syzygy.aspect === 'equinox' ? 'opposing pole' : syzygy.aspect;
-      push('syzygySwingRow',rule,'Corona per cast',amount+' '+pole,'headline','Cross through zero for a small shockwave. At either pole, bank Equinox Transit.');
+      push('syzygySwingRow',rule,'Corona per cast',amount+' '+pole,'headline','Reaching or crossing zero from the opposite pole releases a small shockwave. At either pole, bank Equinox Transit.');
       push('syzygyTransitRow',rule,'Equinox Transit','8% max Mana','detail','Next corona spell releases a shockwave around you. The overloaded dial returns to neutral over 3s.');
     } else if (syzygy.kind === 'orrery') {
       push('syzygyOrreryCap',rule,'Active orreries',String(armillaryCapacity(syzygy.maxOrreries??1,get('constructMaxCount'))),'headline');
-      push('syzygyWell',rule,'Gravity well',Math.round((syzygy.wellRadius??70)*get('aoeRadius'))+' radius','detail','Launch inside the well to orbit. Faster shots penetrate deeper.');
+      push('syzygyWell',rule,'Gravity well',Math.round((syzygy.wellRadius??70)*get('aoeRadius'))+' radius','detail','Enter the well to orbit, even after launch. Faster shots penetrate deeper.');
     } else if (syzygy.kind === 'vespers') {
       push('syzygyDusk',rule,'Corona per enemy',((syzygy.feed??3)*get('syzygySwing')).toFixed(1)+'/s','headline','The first body held selects the pole. Up to four enemies contribute.');
     } else if (syzygy.kind === 'stars') {
@@ -1119,14 +1119,10 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         pct(transitVal), 'detail', `+${Math.round(SYZYGY_CFG.transitWardBase * eqMult)} ward on crossing 0`);
     }
   } else if (!instanceEffects(inst).some(fx => fx.type === 'syzygyCommand') && get('escapementBridge') > 0) {
-    const bMode = get('escapementBridge');
-    const swingMult = Math.max(0.25, get('syzygySwing'));
-    const eqMult = Math.max(0, get('equinoxBurst'));
-    const syzGain = Math.max(0.2, get('syzygyGain'));
-    const swingPts = Math.round(SYZYGY_CFG.bridgeSwing * swingMult);
-    push('syzygyBridgeRow', ['stat/escapementBridge', 'stat/syzygySwing', 'rule/syzygyEquilibrium'], 'Escapement swing',
-      bMode >= 1.5 ? `Alternating (±${swingPts})` : `Elemental (±${swingPts})`, 'headline',
-      `Equinox transit ${pct(SYZYGY_CFG.transitBaseScale * eqMult * syzGain)}`);
+    const master = get('escapementBridge') >= 1.5;
+    const amount = master ? Math.round(SYZYGY_CFG.bridgeSwing*get('syzygySwing')) : Math.max(1,Math.min(15,Math.round(castTime*20)));
+    push('syzygyBridgeRow',['stat/escapementBridge','rule/syzygyEquilibrium'],'Corona per cast',String(amount),'headline',
+      master ? 'Master Escapement alternates Solar and Lunar.' : 'Once per half second. Cold or chaos winds Lunar. Other dominant damage types wind Solar.');
   }
   const cultivar = instanceCultivar(inst);
   if (cultivar) {

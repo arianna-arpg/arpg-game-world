@@ -30,6 +30,7 @@ type Metadata = 'id'|'name'|'color'|'description'|'requiresTags'|'excludeTags'|'
   |'weight'|'dropTags'|'minDropLevel'|'maxLevel'|'mods'|'perLevel'|'presentation';
 /** New structural mechanics require a placement decision at compile time. Rolled axes are resolved separately. */
 export const FIELD_ROLES = {
+  hookedStar:['cast','flight'], vergePause:['flight'], coronaBeads:['field','hit'], fieldSustain:['field'], colliderPair:['sequence','flight'],
   coilCadence:['sequence','flight'], carryImpulse:['target'], sparkGap:['field','hit'],
   fieldMorph:['field'], fluxImprint:['target','hit'], railGate:['field','flight'],
   cordEyelet:['field'], cordBarbs:['field','target'], trailingSkein:['field'], snakeRig:['companion','sequence'], chosenProxy:['cast','companion'],

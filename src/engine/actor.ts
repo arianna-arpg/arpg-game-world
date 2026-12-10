@@ -2353,7 +2353,7 @@ export class Actor {
   syzygyTotalityUntil = 0;
   /** Which pole ('solar' | 'lunar') ignited the current or most recent Syzygy Totality. */
   syzygyTotalityPole?: 'solar' | 'lunar';
-  /** Alternation toggle for 'alternate' Syzygy arts and Bimetallic Escapement (`escapementBridge >= 2`). */
+  /** Alternation toggle for 'alternate' Syzygy arts and Master Escapement (`escapementBridge >= 2`). */
   syzygyEscapementFlip = false;
   /** Armillary Escapement construct alternation state (`construct` actor field). */
   armillaryFlip = false;

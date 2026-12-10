@@ -8756,8 +8756,7 @@ export class Renderer {
     const edgePad = 1 + 2 / this.zoom + Math.max(0, world.shake);
     for (const p of world.projectiles) {
       if (!this.companionCuePointVisible(p.pos, p.tier ?? 0, world)) continue;
-      const source = p.skillVisualId ?? p.inst?.def.id;
-      if (!p.cosmeticProjectile && (p.bodyPole || source === 'heliacal_vesper' || source === 'umbral_crescent' || source === 'meridian_sunder')) continue;
+      if (!p.cosmeticProjectile && (p.celestialTrap || p.bodyRest !== undefined || p.heldByDusk || p.skillVisualId === 'meridian_sunder')) continue;
       const reflectedCue = !!p.parryDamage || !!p.reflectedCue;
       const bodyReach = Math.max(p.radius, reflectedCue ? 3 : 0) * Math.max(reachScale, cosmeticProjectileExtent(p.cosmeticProjectile), reflectedCue ? COMBAT_CUE_CFG.reflectedScale : 0);
       const reach = Math.max(bodyReach, p.auraRadius ?? 0) + edgePad;

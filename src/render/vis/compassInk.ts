@@ -63,7 +63,13 @@ export function drawCompassMark(ctx: CanvasRenderingContext2D, mark: MagneticMar
           ctx.beginPath(); ctx.moveTo(p.x+r*Math.cos(a),p.y+r*Math.sin(a));
           ctx.lineTo(p.x+(r+2.4)*Math.cos(a),p.y+(r+2.4)*Math.sin(a)); ctx.stroke();
         }
-        if (signed<0) { ctx.fillStyle='#2b1e36'; ctx.beginPath(); ctx.arc(p.x,p.y,r*.66,0,Math.PI*2); ctx.fill(); }
+        if (signed < 0) {
+          ctx.fillStyle = '#2b1e36';
+          ctx.beginPath(); ctx.arc(p.x,p.y,r*.7,0,Math.PI*2); ctx.fill();
+          ctx.strokeStyle = '#ffebbd'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(p.x,p.y,r*1.35,-.85,1.7); ctx.stroke();
+          ctx.beginPath(); ctx.arc(p.x,p.y,r*1.35,2.35,4.75); ctx.stroke();
+        }
       }
       return true;
     }
@@ -78,6 +84,23 @@ export function drawCompassMark(ctx: CanvasRenderingContext2D, mark: MagneticMar
         if(well){ctx.beginPath();ctx.arc(p.x+r*.8*Math.cos(a),p.y+r*.8*Math.sin(a),2,0,2*Math.PI);ctx.fill();}
       }
       return true;
+    }
+    case 'vergeHold': {
+      const r = mark.size ?? 7;
+      const arc = Math.PI * Math.max(.06, mark.remaining ?? 1);
+      ctx.lineWidth = 1.2;
+      for (const angle of [0,Math.PI]) {
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,r,angle-arc/2,angle+arc/2);
+        ctx.stroke();
+      }
+      return true;
+    }
+    case 'coronaBead': {
+      const r = mark.size ?? 2.6;
+      ctx.moveTo(p.x,p.y-r*1.8); ctx.quadraticCurveTo(p.x+.6,p.y-.6,p.x+r*1.5,p.y);
+      ctx.quadraticCurveTo(p.x+.6,p.y+.6,p.x,p.y+r*1.8); ctx.quadraticCurveTo(p.x-.6,p.y+.6,p.x-r*1.5,p.y);
+      ctx.quadraticCurveTo(p.x-.6,p.y-.6,p.x,p.y-r*1.8); ctx.fill(); return true;
     }
     case 'eclipticCut':
       ctx.lineWidth=mark.size??3; ctx.lineCap='round'; ctx.globalAlpha=.76;

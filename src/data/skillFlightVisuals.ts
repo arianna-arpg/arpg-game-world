@@ -265,6 +265,7 @@ export const SKILL_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
   masquerade_glass_dagger: withWeapon(p('souls','quills','weave',4,'chimes'), 'knife'),
   trinity_arc_chain: p('sparks','links','weave',5,'runes'),
   glacial_lance_volley: { ...p('ice','quills','steady',5,'blades'), core: { form: 'crystal', prongs: 2, width: 0.78, bound: true } },
+  syzygy_culmination: { ...p('rays','quills','weave',3,'sparks'), body:'star' },
   heliacal_vesper: p('rays','beads','steady',4,'flame'),
   umbral_crescent: p('souls','ribbon','tumble',4,'ice'),
   seed_volley: withWeapon(p('petals','quills','steady',3,'spores'), 'thorn'),

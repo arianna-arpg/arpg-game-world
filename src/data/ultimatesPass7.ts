@@ -93,7 +93,7 @@ export const ULTIMATE_PASS7_SKILLS: Record<string, SkillDef> = {
       + ' 0.85 seconds across a 210 radius, alternates Solar and Lunar counterweight feeds (±18),'
       + ' and fires 135%-scale Synchronized Meridian Beams whenever you cross 0 or enter Totality.'
       + ' Immediately triggers a 195%-scale Horologe Oscillation across all active Orreries and'
-      + ' grants Master Escapement for 10 seconds (Bimetallic Escapement so every attack or spell'
+      + ' grants Master Escapement for 10 seconds (every attack or spell'
       + ' alternates Solar/Lunar swings, +25% Swing Amplitude, and +24% construct cast rate).',
     tags: ['spell', 'construct', 'totem', 'lightning', 'cold', 'aoe', 'duration', 'syzygy', 'buff', 'ultimate'],
     color: '#ffe08a',

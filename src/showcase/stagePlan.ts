@@ -104,9 +104,9 @@ export function planStage(def: SkillDef, setupRow?: ShowcaseSetup): StagePlan {
     || (type === 'ground' && (num(d.castRange) === 0 || !!d.follow));
 
   if (def.syzygy?.kind === 'blade') {
-    spots = [{x:12,y:23},{x:12,y:-24},{x:55,y:0}];
+    spots = [{x:21,y:23},{x:21,y:-24},{x:55,y:0}];
     aim = {x:65,y:0}; aimMode = 'point';
-    areas.push({x:8,y:0,r:40});
+    areas.push({x:21,y:0,r:74});
   } else if (type === 'melee' || type === 'cone') {
     // the swing or the beam reaches forward: frame its far end, not a circle
     const length = num(d.range) || num(d.length) || reach || 60;

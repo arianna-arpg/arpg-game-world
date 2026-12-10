@@ -20,9 +20,11 @@ const bankArt = (a: Actor) => a.skills.find(s => s?.def.syzygy?.kind === 'stars'
 export class CelestialArts {
   private wells = new Map<Actor, { radius: number; spin: number }>();
   private strokes: { mark: MagneticMark; until: number }[] = [];
+  private neutral = new WeakMap<Actor, { pole: SyzygyPole; until: number }>();
+  private barrage: { due: number; caster: Actor; tier: number; fire: () => void }[] = [];
   constructor(private world: World, private strike: Strike) { }
 
-  clear(): void { this.wells.clear(); this.strokes.length = 0; }
+  clear(): void { this.neutral = new WeakMap(); this.barrage.length = 0; this.wells.clear(); this.strokes.length = 0; }
   bank(a: Actor, paid: number): void {
     const inst = bankArt(a);
     if (!inst || paid <= 0) return;
@@ -34,7 +36,7 @@ export class CelestialArts {
 
   tickActor(a: Actor, dt: number): void {
     if ((a.syzygyStars || a.syzygyStarMana) && (a.dead || !bankArt(a))) a.syzygyStars = a.syzygyStarMana = 0;
-    if (a.dead) { a.syzygyNeedle = a.syzygyOverload = 0; return; }
+    if (a.dead) { this.neutral.delete(a); a.syzygyNeedle = a.syzygyOverload = 0; return; }
     if (a.syzygyOverload > 0) {
       const left = Math.max(0, a.syzygyOverload - dt);
       a.syzygyNeedle *= left / a.syzygyOverload;
@@ -57,15 +59,21 @@ export class CelestialArts {
     }
     const prev = a.syzygyNeedle;
     a.syzygyLastInst = inst; a.syzygyLastPole = pole;
+    const remembered = this.neutral.get(a);
+    let crossed = false;
     if (a.syzygyOverload <= 0) {
       a.syzygyIdleFor = 0;
       a.syzygyNeedle = clamp(prev + (pole === 'solar' ? amount : -amount), -100, 100);
+      const next = a.syzygyNeedle;
+      crossed = prev !== 0 ? prev * next <= 0 : !!remembered && remembered.until >= this.world.time && remembered.pole !== pole;
+      this.neutral.delete(a);
+      if (next === 0 && prev !== 0) this.neutral.set(a, { pole, until: this.world.time + 2 });
       if (Math.abs(a.syzygyNeedle) === 100) {
         a.syzygyOverload = 3;
         a.addBuff(buffWithSource({ type: 'buff', id: 'equinox_transit', duration: 6 * a.sheet.get('totalityDuration', tags, mods) * a.sheet.get('effectDuration', tags, mods), mods: [] }, inst));
       }
     }
-    if (!full && prev * a.syzygyNeedle >= 0) return;
+    if (!full && !crossed) return;
     const radius = (full ? 40 : 30) * a.sheet.get('aoeRadius', tags, mods);
     const wave = full ? .8 : .32 * (1 + a.sheet.get('counterweightBonus', tags, mods));
     const scale = mult * wave * a.sheet.get('equinoxBurst', tags, mods);
@@ -80,12 +88,16 @@ export class CelestialArts {
 
   spend(a: Actor): { count: number; power: number } {
     const count = a.syzygyStars, power = 1 + Math.abs(a.syzygyNeedle) * .006;
-    if (count) { a.syzygyStars = 0; a.syzygyNeedle = 0; }
+    if (count) { this.neutral.delete(a); a.syzygyStars = 0; a.syzygyNeedle = 0; }
     return { count, power };
+  }
+  stagger(caster: Actor, tier: number, index: number, fire: () => void): void {
+    if (!index) fire();
+    else this.barrage.push({ caster, tier, due: this.world.time + index * .105, fire });
   }
   starTargets(a: Actor, origin: Vec2, tier: number, reach: number): Actor[] {
     return this.world.enemiesOf(a, tier).filter(e => this.world.hostileTo(a, e, tier)
-      && !e.invulnerable && dist(origin, e.pos) <= reach && this.world.lineOfFire(origin, e.pos, tier))
+      && !e.invulnerable && !e.untargetable && dist(origin, e.pos) <= reach && this.world.lineOfFire(origin, e.pos, tier))
       .sort((a, b) => dist(origin, a.pos) - dist(origin, b.pos));
   }
   launchStar(a: Actor, inst: SkillInstance, at: Vec2, facing: number, index: number, count: number,
@@ -96,18 +108,20 @@ export class CelestialArts {
   }
 
   private line(a: Actor, inst: SkillInstance, left: Vec2, right: Vec2, width: number, color: string, mult: number, tier: number, flat?: Flat): void {
-    this.strokes.push({ mark: { kind: 'eclipticCut', points: [left, right], size: width, color, tier }, until: this.world.time + .18 });
+    this.strokes.push({ mark: { kind: 'eclipticCut', points: [left, right], size: width, color, tier }, until: this.world.time + .28 });
     for (const foe of this.world.enemiesOf(a, tier)) {
       if (this.world.hostileTo(a, foe, tier) && pointSegDist(foe.pos.x, foe.pos.y, left.x, left.y, right.x, right.y) <= width + foe.radius && this.world.lineOfFire(
         { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 }, foe.pos, tier)) this.strike(a, inst, foe, mult, left, tier, flat);
     }
   }
   crosscut(a: Actor, inst: SkillInstance, at: Vec2, facing: number, half: number, pole: SyzygyPole, needle: number, tier: number, mult: number, flat?: Flat): void {
-    const mid = offset(at, facing, 7), axis = facing + Math.PI / 2;
+    const strength = Math.min(1, Math.abs(needle) / 100);
+    half *= 1 + .95 * strength;
+    const mid = offset(at, facing, 21), axis = facing + Math.PI / 2;
     const clip = (p: Vec2) => this.world.clipShot(at, p, tier);
     const left = clip(offset(mid, axis, -half)), right = clip(offset(mid, axis, half));
     this.line(a, inst, left, right, 4, ink[pole], mult, tier, flat);
-    const count = 1 + (instanceSyzygy(inst)?.extraBodies ?? 0) + Math.min(2, Math.floor(Math.abs(needle) / 35));
+    const count = 1 + (instanceSyzygy(inst)?.extraBodies ?? 0) + Math.floor(strength * 4.1);
     for (let i = 0; i < count; i++) {
       const t = (i + rand(.12, .88)) / count;
       const spot = { x: left.x + (right.x - left.x) * t, y: left.y + (right.y - left.y) * t };
@@ -118,12 +132,26 @@ export class CelestialArts {
   registerWell(a: Actor, radius: number): void {
     this.wells.set(a, { radius, spin: this.wells.get(a)?.spin ?? (rand(0, 1) < .5 ? -1 : 1) });
   }
-  launch(p: Projectile): void {
+  launch(p: Projectile, from = p.pos): void {
     if (!this.wells.size) return;
-    for (const [well, { radius }] of this.wells) {
-      if (!well.dead && well.owner === p.caster && well.tier === p.tier && dist(well.pos, p.pos) <= radius && this.world.lineOfFire(well.pos, p.pos, well.tier)) {
-        p.wellVelocity = { x: Math.cos(p.dir) * p.speed, y: Math.sin(p.dir) * p.speed }; break;
-      }
+    const dx = p.pos.x-from.x, dy = p.pos.y-from.y, length2 = dx*dx+dy*dy;
+    let entry: Vec2 | undefined, earliest = Infinity;
+    for (const [well,{radius}] of this.wells) {
+      if (well.dead || well.owner !== p.caster || well.tier !== p.tier) continue;
+      const wx = well.pos.x-from.x, wy = well.pos.y-from.y;
+      const closest = length2 ? clamp((wx*dx+wy*dy)/length2,0,1) : 0;
+      const x = from.x+closest*dx, y = from.y+closest*dy;
+      if (Math.hypot(x-well.pos.x,y-well.pos.y)>radius || closest>=earliest) continue;
+      // At very high speed a single frame can traverse the whole well.
+      // Keep that shot inside its first well rather than enrolling beyond the opposite rim.
+      const point = dist(well.pos,p.pos)<=radius ? p.pos : {x,y};
+      if (!this.world.lineOfFire(well.pos,point,well.tier) || !this.world.lineOfFire(from,point,well.tier)) continue;
+      earliest=closest; entry=point;
+    }
+    if (entry) {
+      p.pos = entry;
+      const speed = p.bodyRest === undefined ? p.speed : 0;
+      p.wellVelocity = {x:Math.cos(p.dir)*speed,y:Math.sin(p.dir)*speed};
     }
   }
   orbit(p: Projectile, dt: number, step: number): Vec2 | undefined {
@@ -136,18 +164,23 @@ export class CelestialArts {
       const r = dist(p.pos, well.pos);
       if (r > radius * 1.3 || !this.world.lineOfFire(well.pos, p.pos, well.tier)) continue;
       const a = r > .1 ? angleTo(well.pos, p.pos) : p.dir;
-      const rest = radius * clamp(.98 - p.speed / 1000, .22, .86);
-      const radial = clamp((rest - r) * 9, -p.speed, p.speed), tangent = Math.min(p.speed, rest * 4.5) * spin;
+      const speed = Math.max(100, p.speed);
+      const rest = radius * clamp(.98 - speed / 1000, .22, .86);
+      const angular = p.bodyRest !== undefined ? 1.8 : 4 + speed / 140;
+      const tangent = Math.min(speed, rest * angular) * spin;
+      // Feed the turn's inward acceleration into the velocity spring. Otherwise
+      // a fast moon flies wide and two very different speeds settle on parallel tracks.
+      const radial = clamp((rest - r) * 10 - tangent*tangent/(18*Math.max(8,r)), -speed, speed);
       const w = clamp(1.4 - r / radius, .1, 1);
       x += (Math.cos(a) * radial - Math.sin(a) * tangent) * w;
       y += (Math.sin(a) * radial + Math.cos(a) * tangent) * w;
       weight += w;
     }
     if (!weight) { p.wellVelocity = undefined; p.anchor = { ...p.pos }; return; }
-    const blend = 1 - Math.exp(-dt * 13);
+    const blend = 1 - Math.exp(-dt * 18);
     v.x += (x / weight - v.x) * blend; v.y += (y / weight - v.y) * blend;
     p.dir = p.guideDir = Math.atan2(v.y, v.x);
-    const elapsed = step / Math.max(1, p.speed);
+    const elapsed = p.bodyRest !== undefined || p.bodyPole ? dt : step / Math.max(1, p.speed);
     return { x: p.pos.x + v.x * elapsed, y: p.pos.y + v.y * elapsed };
   }
 
@@ -192,12 +225,15 @@ export class CelestialArts {
     }
   }
   eclipse(p: Projectile, from: Vec2): void {
-    if (p.bodyPole !== 'lunar' || !p.returnPhase) return;
+    if (p.bodyPole !== 'lunar' || (!p.returnPhase && !p.wellVelocity)) return;
+    for (const sun of p.occluded ?? []) {
+      if (sun.dissolved || dist(from, sun.pos) > sun.radius + p.radius + 5) p.occluded!.delete(sun);
+    }
     for (const sun of this.world.projectiles) {
       if (sun.bodyPole !== 'solar' || sun.caster !== p.caster || sun.tier !== p.tier || sun.dissolved || p.occluded?.has(sun)) continue;
       if (pointSegDist(sun.pos.x, sun.pos.y, from.x, from.y, p.pos.x, p.pos.y) > sun.radius + p.radius || !this.world.lineOfFire(from, sun.pos, p.tier)) continue;
-      (p.occluded ??= new Set()).add(sun); sun.occludedUntil = this.world.time + .23;
-      this.line(p.caster, p.inst, offset(sun.pos, p.dir, -15), offset(sun.pos, p.dir, 15), 3, '#eacfff', p.mult * .65, p.tier ?? p.caster.tier, p.flat);
+      (p.occluded ??= new Set()).add(sun); sun.occludedUntil = this.world.time + .4;
+      this.line(p.caster, p.inst, offset(sun.pos, p.dir, -30), offset(sun.pos, p.dir, 30), 6, '#eacfff', p.mult * .65, p.tier ?? p.caster.tier, p.flat);
     }
   }
   trap(p: Projectile): boolean {
@@ -208,6 +244,12 @@ export class CelestialArts {
     return true;
   }
   tick(): void {
+    for (let i = 0; i < this.barrage.length;) {
+      const shot = this.barrage[i];
+      if (shot.caster.dead || shot.caster.tier !== shot.tier) this.barrage.splice(i, 1);
+      else if (shot.due <= this.world.time) { this.barrage.splice(i, 1); shot.fire(); }
+      else i++;
+    }
     for (const well of this.wells.keys()) if (well.dead || !well.owner || well.owner.dead) this.wells.delete(well);
     if (this.strokes.length) this.strokes = this.strokes.filter(s => s.until > this.world.time);
   }
@@ -215,7 +257,11 @@ export class CelestialArts {
     const marks = this.strokes.map(s => s.mark);
     for (const [well, { radius, spin }] of this.wells) marks.push({ kind: 'orreryWell', points: [well.pos], tier: well.tier, size: radius * spin, color: '#e7c989' });
     for (const p of this.world.projectiles) {
-      if (!p.bodyPole || p.cosmeticProjectile || p.dissolved) continue;
+      if (p.vergeRemaining !== undefined && !p.dissolved) marks.push({
+        kind:'vergeHold', points:[p.pos], tier:p.tier ?? p.caster.tier,
+        size:Math.max(7,p.radius+3), remaining:p.vergeRemaining, color:'#e8c488',
+      });
+      if (!p.bodyPole || p.cosmeticProjectile || p.dissolved || (p.bodyRest === undefined && !p.heldByDusk && (p.occludedUntil ?? 0) <= this.world.time)) continue;
       const size = (p.occludedUntil ?? 0) > this.world.time ? -p.radius
         : p.bodyRest !== undefined ? p.radius + 2 + 1.5 * Math.sin(p.bodyRest * 12) : p.radius;
       marks.push({ kind: p.bodyPole === 'solar' ? 'solarBody' : 'lunarBody', points: [p.pos], tier: p.tier ?? p.caster.tier, size, color: ink[p.bodyPole] });

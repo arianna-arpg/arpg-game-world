@@ -729,77 +729,41 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wSyzCross.executeSkill(wSyzCross.player, guignol, vec(560, 400));
   wSyzCross.executeSkill(wSyzCross.player, cinderW, vec(620, 400)); // +Solar via Horologe Escapement + Weighted Bob!
   const writSolarNeedle = wSyzCross.player.syzygyNeedle;
+  step(wSyzCross,.55);
   wSyzCross.flashes = [];
-  wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // -Lunar rebound!
+  wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // First Lunar swing.
+  step(wSyzCross,.55);
   wSyzCross.executeSkill(wSyzCross.player, hoarW, vec(620, 400)); // crosses 0 -> Equinox Transit!
   const sawWritTransit = wSyzCross.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
   syzFoe.pos = vec(600,400);
   wSyzCross.executeSkill(wSyzCross.player, vespers, wSyzCross.actors.find(a => !a.dead && a.owner === wSyzCross.player && a.sourceSkillId === 'iron_guignol')!.pos); // projected from Iron Guignol!
   step(wSyzCross, 0.25);
-  check("Horologe Escapement + Weighted Bob drive Syzygy Pendulum on Cinder/Hoarfrost Writs, & Ventriloquist's Rig projects Equinox Vespers from Iron Guignol",
+  check("Horologe Escapement and Hooked Star share a socket host and drive Syzygy Pendulum on Cinder/Hoarfrost Writs, & Ventriloquist's Rig projects Equinox Vespers from Iron Guignol",
     supportFitsInst(SUPPORTS.lead_pendulum, cinderW)
-    && writSolarNeedle > 40
+    && writSolarNeedle > 0 && writSolarNeedle <= 15
     && sawWritTransit
     && syzFoe.statuses.some(s=>s.id==='blind' && s.skillId==='equinox_vespers'),
     `writSolarNeedle=${writSolarNeedle.toFixed(1)}, transit=${sawWritTransit}`);
 
   // (37) New Syzygy Inscriptions -> Old Catalog Arts across Channel, Movement, Targeted, Guard Bash, Spell Echo & Strobe deliveries!
-  const wOldDeliv = makeArena(20261249);
-  wOldDeliv.player.pos = vec(400, 400);
-  const oldFoe = spawnFoe(wOldDeliv, 445, 400, 50000);
-  const ww = makeSkillInstance(SKILLS.whirlwind, 10, 2);
-  ww.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
-  ww.sockets[1] = makeSupportInstance(SUPPORTS.lead_pendulum, 5);
-  wOldDeliv.player.skills[0] = ww;
-  wOldDeliv.useSkill(wOldDeliv.player, ww, vec(445, 400), true);
-  let wwTransits = 0;
-  for (let i = 0; i < 40; i++) {
-    wOldDeliv.flashes = [];
-    wOldDeliv.update(0.05);
-    if (wOldDeliv.player.casting) wOldDeliv.player.casting.held = true;
-    if (wOldDeliv.flashes.some(f => f.fx === 'mechanic:syzygyEquinox')) wwTransits++;
-  }
-
-  const wMv2 = makeArena(20261250);
-  wMv2.player.pos = vec(400, 400);
-  spawnFoe(wMv2, 540, 400, 20000);
-  const pDive = makeSkillInstance(SKILLS.phoenix_dive, 10, 1);
-  pDive.sockets[0] = makeSupportInstance(SUPPORTS.vesper_pendulum, 5);
-  const rStep = makeSkillInstance(SKILLS.riftstep, 10, 1);
-  rStep.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
-  wMv2.executeSkill(wMv2.player, pDive, vec(520, 400));
-  step(wMv2, 0.7);
-  wMv2.flashes = [];
-  wMv2.executeSkill(wMv2.player, rStep, vec(540, 400));
-  const mvTransit = wMv2.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
-
-  const wBash = makeArena(20261251);
-  wBash.player.pos = vec(400, 400);
-  const bashFoe = spawnFoe(wBash, 445, 400, 20000);
-  const aegis = makeSkillInstance(SKILLS.aegis_of_the_last_bastion, 10, 1);
-  aegis.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
-  wBash.player.facing = 0;
-  wBash.guardBash(wBash.player, aegis, SKILLS.aegis_of_the_last_bastion.guard!.bash!, 120);
-  wBash.flashes = [];
-  wBash.celestial.tickActor(wBash.player,.2);
-  wBash.guardBash(wBash.player, aegis, SKILLS.aegis_of_the_last_bastion.guard!.bash!, 120);
-  const bashTransit = wBash.flashes.some(f => f.fx === 'mechanic:syzygyEquinox');
-
-  const wFbEcho = makeArena(20261252);
-  wFbEcho.player.pos = vec(400, 400);
-  spawnFoe(wFbEcho, 560, 400, 20000);
-  const fbEcho = makeSkillInstance(SKILLS.fireball, 10, 2);
-  fbEcho.sockets[0] = makeSupportInstance(SUPPORTS.bimetallic_coil, 5);
-  fbEcho.sockets[1] = makeSupportInstance(SUPPORTS.spell_echo, 5);
-  wFbEcho.player.skills[0] = fbEcho;
-  wFbEcho.useSkill(wFbEcho.player, fbEcho, vec(560, 400), true);
-  let echoTransit = false;
-  for (let i = 0; i < 36; i++) {
-    wFbEcho.update(0.05);
-    if (wFbEcho.flashes.some(f => f.fx === 'mechanic:syzygyEquinox')) echoTransit = true;
-  }
-  check('Horologe & Bimetallic Escapements weave Equinox Transits across Channeled Whirlwind, Phoenix Dive -> Riftstep, Shield Bash, & Spell Echo Fireball',
-    wwTransits >= 1 && oldFoe.life < oldFoe.maxLife() && mvTransit && bashTransit && bashFoe.life < bashFoe.maxLife() && echoTransit);
+  const wOldDeliv=makeArena(20261249);
+  const hero=wOldDeliv.player, aim=vec(hero.pos.x+80,hero.pos.y);
+  const ww=makeSkillInstance(SKILLS.whirlwind,10,1);
+  ww.sockets[0]=makeSupportInstance(SUPPORTS.vesper_pendulum,5);
+  wOldDeliv.useSkill(hero,ww,aim,true);
+  for(let i=0;i<20;i++){wOldDeliv.update(.05); if(hero.casting) hero.casting.held=true;}
+  check('Horologe winds from striking channel beats at its shared cooldown',hero.syzygyNeedle>0 && hero.syzygyNeedle<=30);
+  const bash=makeSkillInstance(SKILLS.aegis_of_the_last_bastion,10,1);
+  bash.sockets[0]=makeSupportInstance(SUPPORTS.vesper_pendulum,5);
+  const wb=makeArena(); wb.player.syzygyNeedle=-.5;
+  wb.guardBash(wb.player,bash,bash.def.guard!.bash!,120);
+  check('A physical Horologe bash crosses from Lunar into Solar',wb.player.syzygyNeedle>0 && wb.flashes.some(f=>f.fx==='mechanic:syzygyEquinox'));
+  const echo=makeSkillInstance(SKILLS.fireball,5,2);
+  echo.sockets=[makeSupportInstance(SUPPORTS.bimetallic_coil,5),makeSupportInstance(SUPPORTS.spell_echo,5)];
+  const we=makeArena(); we.player.skills=[echo]; we.useSkill(we.player,echo,vec(600,400),true);
+  const speeds=new Set<number>();
+  for(let i=0;i<50;i++){we.update(.03);for(const shot of we.projectiles) if(shot.inst.def===echo.def)speeds.add(shot.speed);}
+  check('Spell Echo launches both speeds of the collider cadence',speeds.size>=2);
 
   // (38) Old Catalog Inscriptions -> New Syzygy Arts (Spell Cascade, Buried Charge, No Man's Land, Aftershocks, Structural Flaw, Beckoning, Shatterrite, Flight Wakes & Broodbearer)
   const wCatToSyz = makeArena(20261253);
@@ -813,7 +777,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wCatToSyz.player.syzygyNeedle = 50;
   syzFarPrey.pos = vec(548,410);
   wCatToSyz.executeSkill(wCatToSyz.player, culmSuite, vec(500, 400));
-  const starTrails = wCatToSyz.projectiles.filter(p=>p.inst === culmSuite && p.fisSpec).length;
+  step(wCatToSyz,.15,.01);
+  const starTrails = wCatToSyz.projectiles.filter(p=>p.inst.def === culmSuite.def && p.fisSpec).length;
 
   const cresFlight = makeSkillInstance(SKILLS.umbral_crescent, 10, 3);
   cresFlight.sockets[0] = makeSupportInstance(SUPPORTS.detonating_passage, 5);
@@ -821,7 +786,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   cresFlight.sockets[2] = makeSupportInstance(SUPPORTS.broodbearer, 5);
   wCatToSyz.player.skills.push(cresFlight);
   wCatToSyz.executeSkill(wCatToSyz.player, cresFlight, vec(540, 400));
-  step(wCatToSyz, 2.2,.015);
+  step(wCatToSyz, 3.4,.015);
   const broodCount = wCatToSyz.actors.filter(a => !a.dead && a.owner === wCatToSyz.player && !a.construct).length;
   check("Sundering Flight opens fissures behind banked stars while Crescent carries its flight and brood supports",
     syzNearPrey.life < syzNearPrey.maxLife() && syzFarPrey.life < syzFarPrey.maxLife() && starTrails >= 2 && broodCount >= 1,JSON.stringify({near:syzNearPrey.maxLife()-syzNearPrey.life,far:syzFarPrey.maxLife()-syzFarPrey.life,starTrails,broodCount}));
@@ -899,7 +864,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const snapPrey = spawnFoe(wFourWay, 625, 400, 40000); // Hit ONLY by the remote Bulb's Synchronized Briar Snap!
   wFourWay.executeSkill(wFourWay.player, lash4, wFourWay.actors.find(a => !a.dead && a.owner === wFourWay.player && a.sourceSkillId === 'iron_guignol')!.pos);
   check("Cross-Pillar 4-Way: Ventriloquist's Rig projects Cambium Lash (+Horologe Escapement) from Iron Guignol, stepping Syzygy needle & commanding distant Briar Snap",
-    Math.abs(wFourWay.player.syzygyNeedle) >= 30
+    Math.abs(wFourWay.player.syzygyNeedle) > 0 && Math.abs(wFourWay.player.syzygyNeedle) <= 15
     && snapPrey.life < snapPrey.maxLife());
 
   const station = makeArena(20261257);

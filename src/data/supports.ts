@@ -6035,95 +6035,41 @@ export const SUPPORTS: Record<string, SupportDef> = {
   // --- Scales of the Syzygy (Horological Duality & Eclipse Inscriptions) ------
 
   lead_pendulum: {
-    id: 'lead_pendulum', name: 'Weighted Bob',
-    description: "Loads inscribed Syzygy arts with a heavy plumb bob, granting 32% increased Pendulum Swing Amplitude to reach ±100 Syzygy Totality in fewer casts, 20% increased Syzygy Magnitude, and 12% more damage, at 14% more mana cost.",
-    color: '#ffd06b', requiresTags: ['syzygy'], excludeTags: ['minion'],
-    mods: [
-      mod('syzygySwing', 'increased', 0.32),
-      mod('syzygyGain', 'increased', 0.2),
-      mod('damage', 'more', 0.12),
-      mod('manaCost', 'more', 0.14),
-    ],
-    perLevel: [mod('syzygySwing', 'increased', 0.03), mod('syzygyGain', 'increased', 0.025)],
-    weight: 6, minDropLevel: 2,
+    id: 'lead_pendulum', name: 'Hooked Star',
+    description: 'Casting the Art has a 30% chance to sling a star behind your shoulder and around into your aim. The first enemy in its path takes 4 lightning damage plus 2 per inscription level.',
+    color: '#ffd06b', excludeTags: ['aura'], hookedStar: true, mods: [], weight: 6, minDropLevel: 2,
   },
 
   verge_escapement: {
     id: 'verge_escapement', name: 'Verge Escapement',
-    description: "Fits inscribed Syzygy attacks and spells with a short-arc verge pallet, granting +34% Meridian crossing damage and 14% increased attack and cast speed while narrowing Pendulum Swing Amplitude by 20% for rapid Meridian weaving.",
-    color: '#e8c488', requiresTags: ['syzygy'], excludeTags: ['minion', 'construct'],
-    mods: [
-      mod('counterweightBonus', 'flat', 0.34),
-      mod('attackSpeed', 'increased', 0.14),
-      mod('castSpeed', 'increased', 0.14),
-      mod('syzygySwing', 'increased', -0.2),
-    ],
-    perLevel: [mod('counterweightBonus', 'flat', 0.03), mod('syzygyGain', 'increased', 0.02)],
-    weight: 5, minDropLevel: 3,
+    description: 'A projectile that reaches the end of its flight untouched hangs for one second. An enemy touching it takes the hit and releases its payload. Returning shots pause at their turning point before flying home.',
+    color: '#e8c488', requiresMechanisms: ['projectileFlight'], vergePause: true, mods: [], weight: 5, minDropLevel: 3,
   },
 
   diamond_ring_corona: {
     id: 'diamond_ring_corona', name: "Baily's Corona",
-    description: "Inscribed striking Syzygy arts gain 38% increased Equinox Transit Potency, +35% chance to inflict Penumbra Marked on hit, and deal 18% more damage against penumbra-marked enemies, at 14% more mana cost.",
-    color: '#ffe89c', requiresTags: ['syzygy'], excludeTags: ['minion'],
-    requiresMechanisms: ['strikes'],
-    mods: [
-      mod('equinoxBurst', 'increased', 0.38),
-      mod('apply_penumbra_marked', 'flat', 0.35),
-      mod('damage', 'more', 0.18, ['vs:penumbraMarked']),
-      mod('manaCost', 'more', 0.14),
-    ],
-    perLevel: [mod('equinoxBurst', 'increased', 0.04), mod('damage', 'more', 0.015, ['vs:penumbraMarked'])],
-    weight: 5, minDropLevel: 4,
+    description: 'Bright beads form on the rim. Crossing a bead breaks it for 3 damage plus 1 per inscription level in the strongest damage type of the Art. Each bead grows back after two seconds while the rim persists.',
+    color: '#ffe89c', requiresMechanisms: ['beadedRim'], coronaBeads: true, mods: [], weight: 5, minDropLevel: 4,
   },
 
   prolonged_totality: {
     id: 'prolonged_totality', name: 'Sustained Totality',
-    description: "Inscribed Syzygy arts gain 40% increased Equinox Transit and ultimate Totality duration, 18% increased Syzygy Magnitude, and 16% increased area of effect, at 12% more mana cost.",
-    color: '#9ec4ff', requiresTags: ['syzygy'], excludeTags: ['minion'],
-    mods: [
-      mod('totalityDuration', 'increased', 0.4),
-      mod('syzygyGain', 'increased', 0.18),
-      mod('aoeRadius', 'increased', 0.16),
-      mod('manaCost', 'more', 0.12),
-    ],
-    perLevel: [mod('totalityDuration', 'increased', 0.04), mod('syzygyGain', 'increased', 0.025)],
-    weight: 5, minDropLevel: 4,
+    description: 'When a damaging field would fade, spend mana to keep its normal ticks going for up to twice its original duration again. Upkeep rises from one to five mana per second per field. The field ends when you cannot pay.',
+    color: '#9ec4ff', requiresMechanisms: ['tickingGround'], fieldSustain: true, mods: [], weight: 5, minDropLevel: 4,
   },
 
   vesper_pendulum: {
     id: 'vesper_pendulum', name: 'Horologe Escapement',
-    description: "Grants the Syzygy tag to inscribed non-Syzygy elemental and chaos striking arts, coupling them into your Syzygy Pendulum (Fire/Lightning drive +Solar; Cold/Chaos drive −Lunar) while granting +18% Meridian crossing damage, 16% increased Syzygy Magnitude, and 14% more damage against penumbra-marked enemies, at 14% more mana cost.",
-    color: '#f2b866', requiresTags: ['fire', 'cold', 'lightning', 'chaos'],
-    excludeTags: ['syzygy', 'aura', 'summon', 'minion', 'construct'],
-    requiresMechanisms: ['strikes', 'activeStrike'],
-    grantsTags: ['syzygy'],
-    mods: [
-      mod('escapementBridge', 'flat', 1),
-      mod('counterweightBonus', 'flat', 0.18),
-      mod('syzygyGain', 'increased', 0.16),
-      mod('damage', 'more', 0.14, ['vs:penumbraMarked']),
-      mod('manaCost', 'more', 0.14),
-    ],
-    perLevel: [mod('syzygyGain', 'increased', 0.025), mod('counterweightBonus', 'flat', 0.02)],
-    weight: 4, minDropLevel: 5,
+    description: 'Your strongest damage type winds the pendulum. Cold and chaos grant Lunar corona. Physical, fire and lightning grant Solar. Slower strikes grant more, up to 15 corona once per half second. These Arts can release a banked Equinox.',
+    color: '#f2b866', excludeTags: ['syzygy', 'aura', 'summon', 'minion', 'construct'],
+    requiresMechanisms: ['strikes', 'activeStrike'], grantsTags: ['syzygy'],
+    mods: [mod('escapementBridge', 'flat', 1)], weight: 4, minDropLevel: 5,
   },
 
   bimetallic_coil: {
-    id: 'bimetallic_coil', name: 'Bimetallic Escapement',
-    description: "Grants the Syzygy tag and fits inscribed striking attacks and spells with a bimetallic balance spring that alternates +Solar and −Lunar swings on consecutive casts, releasing a small wave whenever the needle passes through zero, while granting 24% increased Equinox Transit Potency and 15% increased Syzygy Magnitude, at 15% more mana cost.",
-    color: '#b8d6ff', requiresTags: ['attack', 'spell'],
-    excludeTags: ['aura', 'summon', 'minion', 'construct'],
-    requiresMechanisms: ['strikes'],
-    grantsTags: ['syzygy'],
-    mods: [
-      mod('escapementBridge', 'flat', 2),
-      mod('equinoxBurst', 'increased', 0.24),
-      mod('syzygyGain', 'increased', 0.15),
-      mod('manaCost', 'more', 0.15),
-    ],
-    perLevel: [mod('equinoxBurst', 'increased', 0.03), mod('syzygyGain', 'increased', 0.025)],
-    weight: 4, minDropLevel: 6,
+    id: 'bimetallic_coil', name: 'Bimetallic Collider',
+    description: 'Alternate half-speed and 50% faster shots. The faster shot seeks its partner. They spiral together and fuse into one larger projectile with 35% more hit damage, aimed at a random nearby enemy. After two seconds idle the next shot starts a new pair.',
+    color: '#b8d6ff', requiresMechanisms: ['projectileFlight'], colliderPair: true, mods: [], weight: 4, minDropLevel: 6,
   },
 
   // --- Track A Pillar #7: Glasshouses of the Cultivar (Alchemical Arboriculture) ---

@@ -41,13 +41,14 @@ type Brand = {
   ready: number;
 };
 export type MagneticMark = {
-  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint' | 'windingRelease' | 'windingFade' | 'maulAura' | 'solarBody' | 'lunarBody' | 'orreryWell' | 'duskRim' | 'eclipticCut';
+  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint' | 'windingRelease' | 'windingFade' | 'maulAura' | 'solarBody' | 'lunarBody' | 'orreryWell' | 'duskRim' | 'coronaBead' | 'vergeHold' | 'eclipticCut';
   skillId?: string;
   meridian?: import('./meridian').Meridian;
   points: Vec2[];
   color: string;
   tier: number;
   ownerId?: number;
+  remaining?: number;
   size?: number;
 };
 const slots = 24;
@@ -281,9 +282,13 @@ export class MagneticField {
     const next = polar(tip.pos, angleTo(tip.pos, goal), Math.min(dist(tip.pos, goal), dt * tip.speed));
     tip.pos = this.world.clipShot(origin, polar(origin, angleTo(origin, next), Math.min(tip.range, dist(origin, next))), tip.tier);
   }
-  ring(owner: Actor, scale: number, seconds: number): void {
+  ring(owner: Actor, scale: number, seconds: number, inst?: SkillInstance): void {
     this.rings = this.rings.filter(r => r.owner !== owner);
-    this.rings.push({ owner, tier: owner.tier, scale, expires: this.world.time + seconds, slots: Array(slots) });
+    const ring = { owner, tier: owner.tier, scale, expires: this.world.time + seconds, slots: Array(slots) };
+    this.rings.push(ring);
+    if (inst) this.world.skyInk.rim(owner,inst,{get pos(){return owner.pos;},radius:47*scale,shape:0,facing:0,
+      active:()=>this.rings.includes(ring),
+      outline:()=>Array.from({length:slots+1},(_,i)=>sector(ring,i%slots,this.world.time)[1])},owner.tier,'physical',undefined,seconds);
   }
   warped(z: object): boolean { return this.zonePatches.has(z); }
   zoneContact(z: object, p: Vec2, r: number): boolean | undefined {
@@ -456,7 +461,7 @@ export class MagneticField {
     if (this.remote)
       return this.remote;
     const marks = this.world.compassInk.marks(), t = this.world.time;
-    marks.push(...this.world.celestial.marks());
+    marks.push(...this.world.celestial.marks(), ...this.world.skyInk.marks());
     for (const [actor,aura] of this.maulAuras) {
       marks.push({kind:'maulAura',points:[actor.pos],tier:actor.tier,size:aura.radius,color:aura.pole === 'boreal_pole' ? '#9fd9ff' : '#ffb568'});
     }

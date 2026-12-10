@@ -76,8 +76,9 @@ import { castMeridian, meridianContains, meridianReach, type Meridian } from './
 import { MagneticField } from './magneticField';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
 import { CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
+import { CelestialInscriptions } from './celestialInscriptions';
 import { CelestialArts } from './celestialArts';
-import { SYZYGY_CFG, armillaryCapacity, resolveSyzygyPole, type SyzygyAspect, type SyzygyPole, type SyzygySpec } from './syzygy';
+import { SYZYGY_CFG, armillaryCapacity, resolveSyzygyPole, type SyzygyPole, type SyzygySpec } from './syzygy';
 import {
   CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult, cultivarStageToCode,
   cultivarStrainColor, resolveCultivarStage, resolveScionFromTags, stepCultivarGrowth,
@@ -182,7 +183,7 @@ import {
   supportFitsInstOrCrew, supportMaxLevel, supportRidesMinions, type SummonCrew,
   BAR_SLOTS, MAX_SUPPORT_LEVEL, parseSlotGraftStat, SLOTGRAFT_PREFIX, SWAP_DISCIPLINE_CFG,
   BLOOM_CFG, GRANT_CFG, parseSkillGrantStat, skillGrantStat, SKILLGRANT_PREFIX,
-  type AuraDelivery, type BuffEffect, type ChannelSpec, type ConstructDelivery, type GroundDelivery, type GroundCascadeSpec, type GroundPulseSpec, type GuardBashSpec,
+  isTickingGround, type AuraDelivery, type BuffEffect, type ChannelSpec, type ConstructDelivery, type GroundDelivery, type GroundCascadeSpec, type GroundPulseSpec, type GuardBashSpec,
   type LitePourEffect, type OpticConvergenceEffect, type ArmatureCommandEffect, type TelluricCommandEffect, instanceTelluric,
   type CaparisonCommandEffect, instanceCaparison,
   type SyzygyCommandEffect, instanceSyzygy,
@@ -1219,6 +1220,9 @@ const HAUNT_TAGS = new Set([
 export interface Projectile {
   bodyPole?: SyzygyPole;
   bodyRest?: number;
+  vergePause?: boolean;
+  vergeRemaining?: number;
+  vergeSpent?: boolean;
   celestialTrap?: boolean;
   heldByDusk?: Zone;
   occluded?: Set<Projectile>;
@@ -1751,6 +1755,8 @@ interface Zone {
    *  exactly once over the whole linger — no return stroke. */
   sweep?: { arc: number; base: number };
   /** Linger at birth (retract/pendulum clocks measure from it). */
+  beadsChecked?: boolean;
+  sustain?: { base: number; extra?: number };
   linger0?: number;
   /** EMITTER: the lingering zone casts a payload skill on a beat (see
    *  GroundDelivery.emit — fissure bursts, storm bolts, lashing tendrils;
@@ -3272,6 +3278,7 @@ export interface NpcSpeechLine { a: Actor; text: string; color: string; seatId: 
 
 export class World {
   readonly compassInk = new CompassInscriptions(this);
+  readonly skyInk = new CelestialInscriptions(this);
   readonly celestial = new CelestialArts(this, (caster, inst, foe, mult, from, tier, flat) =>
     this.resolveHit(caster,inst,foe,mult,1,flat,true,false,undefined,from,tier));
   readonly magnetism = new MagneticField(this);
@@ -6823,6 +6830,7 @@ export class World {
     this.pendingSteps = [];
     this.martial.clear();
     this.celestial.clear();
+    this.skyInk.clear();
     this.magnetism.clear();
     this.compassInk.clear();
     this.magneticContacts.clear();
@@ -35792,6 +35800,10 @@ export class World {
         this.liteNoteDeath(k, pool.team[i], p.caster);
         pool.free(i);
       }
+      if (p.vergePause) {
+        p.lastHitId ??= -1; // A pierced swarm body also spends the untouched-flight hang.
+        if (p.vergeRemaining !== undefined && !p.returnMode) { stopped=i; return true; }
+      }
       if (p.rehit || p.pierce > 0) {
         if (!p.rehit) {
           p.pierce--;
@@ -39966,10 +39978,15 @@ export class World {
       if (syzGain !== 1) noteSupportStat(pillarOwner, inst, 'syzygyGain', this.time, tags);
       useMult *= syzGain;
     }
+    if (!opts.noRepeat && !opts.fromArmature && !opts.fromFuse && !opts.multitudeSub
+      && !opts.syzygyDualEchoPole && !caster.construct && def.castPolicy?.castReactions !== false) {
+      this.skyInk.cast(caster,inst,castFacing,effectTier);
+    }
     if (syzSpec?.kind === 'blade') bladePole = needleBeforeCast === 0 ? (chance(.5) ? 'solar' : 'lunar') : needleBeforeCast > 0 ? 'solar' : 'lunar';
     if ((!opts.noRepeat || opts.isSkillRepeat) && !opts.fromArmature && !opts.syzygyDualEchoPole && d.type !== 'construct' && !hasSyzygyCmd) {
       const bridge = pillarOwner.sheet.get('escapementBridge',tags,extra);
-      const swing = syzSpec?.swing ?? (bridge > 0 ? SYZYGY_CFG.bridgeSwing : 0);
+      if (bridge > 0 && bridge < 1.5 && !syzSpec && !caster.construct) this.horologeSwing(caster,inst,useMult,flatBonus);
+      const swing = syzSpec?.swing ?? (bridge >= 1.5 ? SYZYGY_CFG.bridgeSwing : 0);
       if (swing) {
         const lunar = tags.has('cold') || tags.has('chaos'), solar = tags.has('fire') || tags.has('lightning');
         const aspect = bridge >= 1.5 ? 'alternate' : syzSpec?.aspect ?? (lunar ? solar ? 'equinox' : 'lunar' : 'solar');
@@ -40333,7 +40350,7 @@ export class World {
         const railCast = !opts.noRepeat && !!socketSpec(inst,'coilCadence') && (channel
           ? this.compassInk.channelWind(channel,caster,inst,aim,effectTier)
           : !opts.noCooldown && this.compassInk.wind(caster,inst,aim,effectTier));
-        const opticalShot = railCast || socketSpec(inst, 'focalEmber') ? { ...inst, railCast, opticalUse: ++this.glassUseSerial } : inst;
+        const opticalShot = constellation || railCast || socketSpec(inst, 'focalEmber') ? { ...inst, railCast, opticalUse: ++this.glassUseSerial, barrageIndex: constellation ? { next: 0 } : undefined } : inst;
         const filings = inst.def.telluric?.kind === 'filings' ? this.magnetism.spend(caster) : undefined;
         let count = rollCount(constellation?.count ?? (filings === undefined ? d.count : Math.max(1, filings)), Math.round(caster.sheet.get('projectileCount', tags, extra)))
           + (instanceFissureTrail(inst) ? Math.round(caster.sheet.get('fissureCount', tags, extra)) : 0)
@@ -40771,7 +40788,12 @@ export class World {
         const center = {...origin};
         const within = (p:Vec2,r:number) => meridian ? meridianContains(meridian,center,radius,this.time,p,r)
           : inAoe(center,radius,shape,castFacing,p,r);
+        if (meridian?.turns && socketSpec(inst,'coronaBeads')) this.skyInk.rim(caster,inst,
+          {pos:center,radius,shape,facing:castFacing,meridian},effectTier,this.dominantFieldElement(caster,inst,flatBonus));
         const landNova = () => {
+          if ((d.edgeOnly || shape === AOE_SHAPE.crescent) && socketSpec(inst,'coronaBeads')) {
+            this.skyInk.rim(caster,inst,{pos:center,radius,facing:castFacing,shape,meridian},effectTier,this.dominantFieldElement(caster,inst,flatBonus));
+          }
           let pool = d.affects === 'all'
             ? this.actors.filter(a => !a.dead && !a.untargetable)
             : d.affects === 'allies'
@@ -41000,6 +41022,9 @@ export class World {
           * caster.sheet.get('meleeReach', tags, extra) * armConeSpan * telConeSpan;
         const arcRad = Math.min(Math.PI * 2,
           (d.arcDeg * Math.PI / 180) * arcScale);
+        if (!sigiled && d.edgeOnly && socketSpec(inst,'coronaBeads')) {
+          this.skyInk.rim(caster,inst,{pos:{...castPos},radius:range,facing:castFacing,shape:0,arcRad},effectTier,this.dominantFieldElement(caster,inst,flatBonus));
+        }
         // THE INVERTED SIGILS (2026-07-22, minter round 2): a sigiled cone
         // abandons the wedge for the sigil's own figure — SQUARE fills the
         // wedge's near corners into a caster-anchored square of the cone's
@@ -41541,6 +41566,9 @@ export class World {
         // re-cast lane's clones alike (the inheritance law: a re-cast
         // point plays THIS cast, displaced).
         const prime = this.zones[this.zones.length - 1];
+        if (socketSpec(inst,'fieldSustain') && isTickingGround(inst) && !prime.emit) {
+          prime.sustain = { base: Math.min(prime.linger,(d.lingerDuration ?? 0)*caster.sheet.get('effectDuration',tags,extra)) };
+        }
         if (prime.linger > 0) prime.nativeElement = this.dominantFieldElement(caster, inst, flatBonus);
         // THE CLAP (GroundDelivery.sweep.converge): the mirrored RIGHT
         // hand closes from the other wing onto the same bearing — fresh
@@ -41723,7 +41751,7 @@ export class World {
 
       case 'self':
         if (def.id === 'excite_lodestar') this.magnetism.excite(caster, aim);
-        if (def.id === 'ferrofluid_meniscus') this.magnetism.ring(caster, aoeScale, 4 * caster.sheet.get('effectDuration', tags, extra));
+        if (def.id === 'ferrofluid_meniscus') this.magnetism.ring(caster, aoeScale, 4 * caster.sheet.get('effectDuration', tags, extra),inst);
         this.showSkillArrival(caster, inst, castPos, caster.radius + 18, effectTier, true);
         // Rites already receipt their real payment. Destructive orders speak
         // at the body actually consumed below, never on an empty command.
@@ -43949,6 +43977,13 @@ export class World {
       /** CAROMS: waypoints the flight cycles between for its whole life. */
       patrol?: Vec2[];
     }): void {
+    if (inst.barrageIndex) {
+      const index = inst.barrageIndex.next++, shot = { ...inst, barrageIndex: undefined };
+      const start = { ...origin }, at = { ...caster.pos }, tier = opts?.tier ?? caster.tier;
+      this.celestial.stagger(caster,tier,index,() => this.spawnProjectile(caster,shot,
+        { x: start.x + caster.pos.x - at.x, y: start.y + caster.pos.y - at.y },dir,opts));
+      return;
+    }
     const def = inst.def;
     this.lastStrikeContext = { actor: caster, inst, time: this.time };
     const cosmeticPaint = cosmeticSkillPaint(this, caster, def.id);
@@ -44016,6 +44051,7 @@ export class World {
     const grantedReturn = Math.round(caster.sheet.get('projReturn', tags, extra));
 
     const projectile: Projectile = {
+      vergePause: !!socketSpec(inst,'vergePause'),
       pos: vec(origin.x, origin.y),
       orbPaint: d.orbPaint,
       ending: d.ending,
@@ -44144,10 +44180,11 @@ export class World {
     projectile.bodyPole = opts?.celestialTrap ?? (body === 'ray' ? 'solar' : body === 'crescent' ? 'lunar' : undefined);
     if (opts?.celestialTrap) {
       projectile.celestialTrap = true;
-      projectile.bodyRest = 2 * caster.sheet.get('effectDuration',tags,extra);
+      projectile.bodyRest = 5 * caster.sheet.get('effectDuration',tags,extra);
     } else this.celestial.launch(projectile);
     this.projectiles.push(projectile);
     this.projectileArts.configure(projectile);
+    if (!depth && !projectile.celestialTrap) this.skyInk.pair(projectile);
   }
 
   /** The parent's resolved axes × its effective inherit fraction (the
@@ -47950,19 +47987,14 @@ export class World {
       const syzGain = Math.max(0.2, a.sheet.get('syzygyGain', bashTags, bashExtra));
       if (syzGain !== 1) noteSupportStat(a, inst, 'syzygyGain', this.time, bashTags);
       bashMult *= syzGain;
-      const bridgeMode = a.sheet.get('escapementBridge', bashTags, bashExtra);
-      if (!a.construct && instanceCastMode(inst) === 'guard' && (instanceSyzygy(inst) || bridgeMode > 0)) {
-        if (bridgeMode > 0) noteSupportStat(a, inst, 'escapementBridge', this.time, bashTags);
-        const effAspect: SyzygyAspect = bridgeMode >= 1.5 ? 'alternate'
-          : (bashTags.has('cold') || bashTags.has('chaos')) && !(bashTags.has('fire') || bashTags.has('lightning')) ? 'lunar'
-          : (bashTags.has('cold') || bashTags.has('chaos')) ? 'equinox' : 'solar';
-        const swingStat = Math.max(0.25, a.sheet.get('syzygySwing', bashTags, bashExtra));
-        if (swingStat !== 1) noteSupportStat(a, inst, 'syzygySwing', this.time, bashTags);
-        const cwBonus = Math.max(0, a.sheet.get('counterweightBonus', bashTags, bashExtra));
-        if (cwBonus > 0) noteSupportStat(a, inst, 'counterweightBonus', this.time, bashTags);
-        const pole = resolveSyzygyPole(effAspect, a.syzygyNeedle, a.syzygyEscapementFlip);
-        a.syzygyEscapementFlip = pole === 'solar';
-        this.celestial.drive(a,inst,pole,SYZYGY_CFG.bridgeSwing*swingStat,bashTags.has('spell'),bashMult);
+      const bridge = a.sheet.get('escapementBridge',bashTags,bashExtra);
+      if (!a.construct && instanceCastMode(inst) === 'guard' && bridge > 0) {
+        if (bridge < 1.5) this.horologeSwing(a,inst,bashMult);
+        else {
+          const pole = resolveSyzygyPole('alternate',a.syzygyNeedle,a.syzygyEscapementFlip);
+          a.syzygyEscapementFlip = pole === 'solar';
+          this.celestial.drive(a,inst,pole,SYZYGY_CFG.bridgeSwing*a.sheet.get('syzygySwing',bashTags,bashExtra),bashTags.has('spell'),bashMult);
+        }
       }
     }
     if (bashTags.has('cultivar')) {
@@ -48662,6 +48694,7 @@ export class World {
       caster, inst, color: healField ? '#8ae0a8' : inst.def.color,
       delay: 0, exploded: true,
       linger,
+      sustain: !healField && !zoneEmit && socketSpec(inst,'fieldSustain') ? { base: linger } : undefined,
       tickInterval: 0.5, tickTimer: 0.5,
       shape: caster.sheet.get('aoeShape', tags, extra),
       facing: caster.facing,
@@ -61233,6 +61266,7 @@ export class World {
     this.updateMounts();
     this.updateCaparisons(dt);
     this.celestial.tick();
+    this.skyInk.tick(dt);
     this.updateSyzygyPendulums(dt);
     this.updateLeydenVessels(dt);
     this.updateSummonShells();
@@ -70390,9 +70424,11 @@ export class World {
     if (p.accel) p.speed = Math.max(40, p.speed * (1 + p.accel * dt));
     // TORPOR (dome 'slow'): the stall is worn for ONE frame — the dome
     // re-stamps it every frame the flight stays inside its bubble.
-    const apogee = p.bodyPole === 'lunar' && !p.returnPhase ? clamp((p.traveled/p.range-.57)/.43,0,1) : 0;
+    const apogee = !p.bodyPole ? 0 : p.returnPhase
+      ? 1 - clamp(p.traveled / Math.max(1, (p.range0 ?? p.range) * .40), 0, 1)
+      : clamp((p.traveled / Math.max(1,p.range) - .60) / .40, 0, 1);
     let step = this.compassInk.gateTravel(p,p.speed * (1-.85*apogee*apogee*(3-2*apogee)) * (p.stall ?? 1) * dt);
-    if (p.bodyPole && !p.returnPhase) step = Math.min(step,Math.max(0,p.range-p.traveled));
+    if ((p.bodyPole || p.vergePause) && !p.returnPhase) step = Math.min(step,Math.max(0,p.range-p.traveled));
     p.stall = undefined;
     p.age += dt;
     p.traveled += step;
@@ -70412,6 +70448,8 @@ export class World {
     const well = p.wellVelocity && this.celestial.orbit(p,dt,step);
     if (well) return well;
     if (p.parallelShaft) return vec(p.pos.x + Math.cos(p.dir) * step, p.pos.y + Math.sin(p.dir) * step);
+    const paired = this.skyInk.flight(p,step,dt);
+    if (paired) return paired;
     const orbitalPosition = this.projectileArts.move(p, dt);
     if (orbitalPosition) return orbitalPosition;
     // CATCH-SPOT flight (Whirlaxe): once armed, the axe flies STRAIGHT to
@@ -70560,6 +70598,8 @@ export class World {
     const queryR = bShape ? radius * 1.6 : radius;
     const center = {...at}, bearing = p.dir;
     const meridian = castMeridian(p.inst, this.time, .28, bearing, bShape);
+    if (meridian?.turns && socketSpec(p.inst,'coronaBeads')) this.skyInk.rim(p.caster,p.inst,
+      {pos:center,radius,shape:bShape,facing:bearing,meridian},pTier,this.dominantFieldElement(p.caster,p.inst,p.flat));
     const within = (pos: Vec2, r: number) => meridian ? meridianContains(meridian,center,radius,this.time,pos,r)
       : inAoe(center, radius, bShape, bearing, pos, r);
     const land = () => {
@@ -70808,7 +70848,7 @@ export class World {
     const flowDt = dt; // the world-scaled frame; each flight bends it below
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      if ((p.inst.projectileCast || p.projectileOrbit) && (p.dissolved || !this.projectileArts.valid(p))) {
+      if (p.dissolved || ((p.inst.projectileCast || p.projectileOrbit) && !this.projectileArts.valid(p))) {
         this.projectiles.splice(i, 1); continue;
       }
       // THE TIMEFLOW BEND (engine/timeflow.ts): a projectile flies on its
@@ -70819,20 +70859,46 @@ export class World {
       if (ptf <= 0) continue;
       const elapsed = ptf === 1 ? flowDt : flowDt * ptf;
       const dt = p.inst.projectileCast && p.maxAge !== undefined ? Math.max(0, Math.min(elapsed, p.maxAge - p.age)) : elapsed;
+      if (p.vergeRemaining !== undefined && !p.dissolved) {
+        p.vergeRemaining -= elapsed;
+        if (p.returnMode && !p.returnPhase) {
+          if (p.vergeRemaining > 0) continue;
+          p.vergeRemaining = undefined;
+          this.enterReturn(p);
+        } else if (p.vergeRemaining <= 0) {
+          this.finishFlight(p,false,false,'spent');
+          this.projectiles.splice(i,1); continue;
+        }
+      }
       if (p.heldByDusk) {
         if (!p.dissolved && p.heldByDusk.linger > 0 && this.zones.includes(p.heldByDusk)) continue;
         p.heldByDusk = undefined;
       }
-      if (p.bodyRest !== undefined) {
+      if (p.bodyRest !== undefined && p.vergeRemaining === undefined) {
+        if (!p.wellVelocity) this.celestial.launch(p);
+        const drifting = p.wellVelocity && this.celestial.orbit(p,elapsed,0);
+        if (drifting) {
+          const from = p.pos;
+          p.pos = this.clipShot(from,drifting,p.tier ?? p.caster.tier);
+          if (this.celestial.capture(p,from,p.traveled,p.age)) continue;
+          this.celestial.eclipse(p,from);
+        }
         p.bodyRest -= elapsed;
         if (!p.dissolved && p.bodyRest > 0 && !(p.celestialTrap && this.celestial.trap(p))) continue;
+        if (!p.celestialTrap && p.vergePause && !p.vergeSpent && p.lastHitId === undefined) {
+          p.vergeSpent = true;
+          p.vergeRemaining = 1;
+          noteSupportFired(p.inst,['verge_escapement'],this.time);
+          continue;
+        }
         if (!p.celestialTrap && !p.dissolved) this.finishFlight(p,false,false,'spent');
         this.projectiles.splice(i,1); continue;
       }
       const travelBefore = p.traveled, ageBefore = p.age;
       this.attackSequences.flight(p);
       const prev = vec(p.pos.x, p.pos.y);
-      p.pos = this.advanceProjectile(p, dt);
+      p.pos = p.vergeRemaining !== undefined ? p.pos : this.advanceProjectile(p, dt);
+      if (!p.wellVelocity && !p.dissolved) this.celestial.launch(p,prev);
       if (p.bodyPole && !p.dissolved) {
         if (this.celestial.capture(p,prev,travelBefore,ageBefore)) p.anchor={...p.pos};
         this.celestial.eclipse(p,prev);
@@ -70903,7 +70969,15 @@ export class World {
       // otherwise kill every shot the instant the player roamed past the starter box.
       const pastEdge = !tethered && !this.arena.boundless
         && (p.pos.x < 0 || p.pos.x > this.arena.w || p.pos.y < 0 || p.pos.y > this.arena.h);
-      let dead = p.traveled >= p.range || (p.maxAge !== undefined && p.age >= p.maxAge) || pastEdge;
+      const atEnd = !p.heldByDusk && (p.traveled >= p.range || (p.maxAge !== undefined && p.age >= p.maxAge));
+      let dead = (atEnd && p.vergeRemaining === undefined) || pastEdge || !!p.dissolved;
+      if (dead && atEnd && !pastEdge && !p.dissolved && !p.heldByDusk && !p.vergeSpent && !p.returnPhase
+        && (p.returnMode || (p.lastHitId === undefined && p.bodyPole !== 'solar')) && p.vergePause) {
+        p.vergeSpent = true;
+        p.vergeRemaining = 1;
+        noteSupportFired(p.inst,['verge_escapement'],this.time);
+        dead = false;
+      }
       // Did a fatal end land ON A BODY (pierce spent, guarded stop) rather
       // than spend itself (range, walls, arrivals)? The SequelSpec
       // 'hit'|'expire' lever reads this at the death payout below.
@@ -70916,8 +70990,11 @@ export class World {
       // unspent-end bloom below against double payment).
       let shrapnelBloomed = false;
       // Spent projectiles that return get a second life instead of dying.
-      const enteredReturn = dead && !p.wellVelocity && !p.projectileOrbit && !p.inst.projectileSpec?.flight && this.enterReturn(p);
-      if (enteredReturn) dead = false;
+      const enteredReturn = dead && !p.dissolved && (!p.wellVelocity || p.bodyPole === 'lunar') && !p.projectileOrbit && !p.inst.projectileSpec?.flight && this.enterReturn(p);
+      if (enteredReturn) {
+        if (p.wellVelocity && p.bodyPole === 'lunar') p.range = p.range0 ?? 420;
+        dead = false;
+      }
       // Only real terminal misses leave a remnant. A new return leg, a caught
       // weapon, a body hit and an intercepted flight each have their own outcome.
       let endSurface: EndSurface | undefined = dead ? 'spent' : undefined;
@@ -70932,7 +71009,7 @@ export class World {
       }
       // Homeward arrival — CATCHABLE returns (Gyreblade) bank their charge
       // in the catcher's hand before fading.
-      if (!dead && !enteredReturn && p.returnPhase && dist(p.pos, this.returnTarget(p)) < 26) {
+      if (!dead && !enteredReturn && p.returnPhase && !p.wellVelocity && dist(p.pos, this.returnTarget(p)) < 26) {
         if ((p.returnPasses ?? 1) > 1) {
           // THE RE-THROW (kindred returns): a socketed return on a native
           // returner deepens the flight to a SECOND full pass — the blade
@@ -71583,6 +71660,7 @@ export class World {
                 break;
               }
             }
+            if (p.vergeRemaining !== undefined && !p.returnMode) { dead = true; diedOnBody = true; break; }
             // FULMINATE (projHitDetonate): an explosive payload detonates on
             // every hit the projectile SURVIVES — each rehit, pierce, and
             // chain — not just where the flight ends (which still bursts).
@@ -71817,9 +71895,9 @@ export class World {
         // An interceptor consumed the flight and owns its feedback. This also
         // suppresses authored landing effects (plants, pools, lures and births).
         if (p.dissolved) { this.projectiles.splice(i, 1); continue; }
-        if (p.bodyPole === 'solar' && !diedOnBody) {
+        if (p.bodyPole === 'solar' && !diedOnBody && p.bodyRest === undefined) {
           if (endPoint) p.pos = {...endPoint};
-          p.bodyRest = Math.max(.15,p.caster.sheet.get('effectDuration',skillContextTags(p.inst),instanceMods(p.inst)));
+          p.bodyRest = Math.max(.15,3 * p.caster.sheet.get('effectDuration',skillContextTags(p.inst),instanceMods(p.inst)));
           continue;
         }
         this.finishFlight(p, diedOnBody, shrapnelBloomed, endSurface, endPoint, contactId, stoppedOnLite);
@@ -72096,6 +72174,10 @@ export class World {
         if (z.meridian?.turns) z.pos = { ...z.pos };
         if (z.meridian) this.noteFieldMorph(z.inst);
       }
+      if (!z.beadsChecked && (z.meridian?.turns || z.edge || z.edgeFrac || z.shape === AOE_SHAPE.crescent || z.inst.def.syzygy?.kind === 'vespers')) {
+        z.beadsChecked = true;
+        if (socketSpec(z.inst,'coronaBeads')) this.skyInk.rim(z.caster,z.inst,z,z.tier ?? z.caster.tier,this.dominantFieldElement(z.caster,z.inst,z.flatBonus),z);
+      }
       const anchoredRibbon = !!z.meridian?.turns;
       if (!anchoredRibbon && z.anchor) z.tier = z.anchor.tier;
       else if (!anchoredRibbon && z.follow) z.tier = z.caster.tier;
@@ -72246,7 +72328,7 @@ export class World {
         // (toggled fields) holds the breath where it stands.
         if (z.sizeOver && z.radius0 !== undefined && (z.linger0 ?? 0) > 0) {
           if (z.grow) z.radius0 += z.grow * dt;
-          const t = ((z.linger0 ?? 1) - Math.max(0, z.linger)) / (z.linger0 ?? 1);
+          const t = z.sustain?.extra !== undefined ? 1 : ((z.linger0 ?? 1) - Math.max(0, z.linger)) / (z.linger0 ?? 1);
           const s = evalCurve(z.sizeOver.curve, t);
           z.radius = Math.max(0, z.radius0
             * (z.sizeOver.from + (z.sizeOver.to - z.sizeOver.from) * s));
@@ -72382,14 +72464,14 @@ export class World {
         // PENDULUM (the Metronome): the facing swings side-to-side across
         // the cast bearing — the wedge scythes east-west, not forward.
         if (z.pendulum) {
-          const lived = (z.linger0 ?? 0) - z.linger;
+          const lived = z.sustain?.extra !== undefined ? (z.linger0 ?? 0) + z.sustain.extra : (z.linger0 ?? 0) - z.linger;
           z.facing = z.pendulum.base
             + Math.sin((lived / z.pendulum.period) * Math.PI * 2) * (z.pendulum.arc / 2);
         }
         // ONE SWEEP (Reaver's Sweep): a single crossing over the whole
         // linger — the blade passes once and is done.
         if (z.sweep && (z.linger0 ?? 0) > 0) {
-          const prog = clamp(1 - z.linger / z.linger0!, 0, 1);
+          const prog = z.sustain?.extra !== undefined ? 1 : clamp(1 - z.linger / z.linger0!, 0, 1);
           z.facing = z.sweep.base - z.sweep.arc / 2 + z.sweep.arc * prog;
         }
         // Vortex zones drag victims toward their center — the suction may
@@ -72553,7 +72635,25 @@ export class World {
         }
         // TOGGLED fields (Miasma) freeze their clock — they end by choice
         // (re-press), by their caster's death, or with the zone itself.
-        if (!z.toggled && !z.carriedFieldBeats) z.linger -= dt;
+        if (!z.toggled && !z.carriedFieldBeats) {
+          const sustain = z.sustain;
+          z.linger -= dt;
+          if (sustain && (sustain.extra !== undefined || z.linger <= 0)) {
+            const elapsed = sustain.extra ?? 0;
+            const billable = Math.min(2*sustain.base-elapsed, sustain.extra === undefined ? -z.linger : dt);
+            // Integrate an upkeep rate rising linearly from 1 to 5 mana/second.
+            const bill = billable * (1 + (2*elapsed+billable)/sustain.base);
+            if (z.caster.dead || z.caster.tier !== z.tier || z.caster.mana < bill) z.linger = 0;
+            else {
+              if (sustain.extra === undefined) noteSupportFired(z.inst,['prolonged_totality'],this.time);
+              z.caster.mana -= bill;
+              if (!z.caster.construct) this.celestial.bank(z.caster,bill);
+              const total = elapsed + billable;
+              z.sustain = {base:sustain.base,extra:total};
+              z.linger = Math.max(0,2*sustain.base-total);
+            }
+          }
+        }
         z.tickTimer -= dt;
         let ticks = 0;
         if (z.tickTimer <= 0) { z.tickTimer = z.tickInterval; ticks++; }
@@ -82832,10 +82932,10 @@ export class World {
       : vec(originPos.x, originPos.y);
 
     // Invert the Syzygy needle straight across the Meridian (0) — or if cold-starting from 0
-    // with an Escapement Bridge (Bimetallic Escapement), kick-start an immediate Meridian swing!
+    // with Master Escapement, kick-start an immediate Meridian swing!
     const nextPole: SyzygyPole = prevNeedle > 0 ? 'lunar' : prevNeedle < 0 ? 'solar' : (caster.syzygyEscapementFlip ? 'lunar' : 'solar');
     if (prevNeedle === 0) caster.syzygyEscapementFlip = !caster.syzygyEscapementFlip;
-    const coldStartBridge = prevNeedle === 0 && bridgeMode > 0;
+    const coldStartBridge = prevNeedle === 0 && bridgeMode >= 1.5;
     if (caster.syzygyOverload <= 0) caster.syzygyNeedle = coldStartBridge
       ? clamp((nextPole === 'solar' ? 1 : -1) * Math.round(SYZYGY_CFG.bridgeSwing * swingStat), -95, 95)
       : -prevNeedle;
@@ -82904,7 +83004,7 @@ export class World {
       }
     }
 
-    // Crossing 0 from any non-zero offset (or cold-starting with Bimetallic Escapement / Eclipse) unleashes an Equinox Transit!
+    // Crossing 0 from any non-zero offset (or cold-starting with Master Escapement / Eclipse) unleashes an Equinox Transit!
     const isEclipseConsume = fx.mode === 'eclipse';
     if (absPrev > 0 || coldStartBridge || (isEclipseConsume && (fx.minEquivalentNeedle ?? 0) >= 50)) {
       this.triggerEquinoxTransit(caster, inst, originPos, focalPt, useMult, 1, aoeScale, tier, col, flatBonus, isEclipseConsume);
@@ -83230,6 +83330,14 @@ export class World {
   private projectileHitFlat(p: Projectile): Partial<Record<DamageType, number>> | undefined {
     if (!p.conductElem) return p.flat;
     return { ...p.flat, [p.conductElem]: (p.flat?.[p.conductElem] ?? 0) + 5 + p.inst.level * 2 };
+  }
+
+  private horologeSwing(caster: Actor, inst: SkillInstance, mult: number, flat?: Partial<Record<DamageType, number>>): void {
+    if (!this.skyInk.wind(caster)) return;
+    const type = this.dominantFieldElement(caster,inst,flat);
+    const amount = clamp(Math.round(caster.skillUseTime(inst) * 20), 1, 15);
+    this.celestial.drive(caster,inst,type === 'cold' || type === 'chaos' ? 'lunar' : 'solar',amount,true,mult);
+    noteSupportStat(caster,inst,'escapementBridge',this.time,skillContextTags(inst));
   }
 
   private dominantFieldElement(caster: Actor, inst: SkillInstance, flat?: Partial<Record<DamageType, number>>, seedOnly = false): DamageType {

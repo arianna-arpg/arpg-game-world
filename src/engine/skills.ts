@@ -6241,6 +6241,11 @@ export interface SupportDef {
   bankGuide?: true;
   focalEmber?: true;
   glintBore?: true;
+  hookedStar?: true;
+  vergePause?: true;
+  coronaBeads?: true;
+  fieldSustain?: true;
+  colliderPair?: true;
   coilCadence?: true;
   carryImpulse?: true;
   sparkGap?: true;
@@ -6814,6 +6819,7 @@ export interface SkillInstance {
   guardRimReduction?: number;
   /** Element imprinted on this cast of a field's emitted payload. */
   fieldElement?: DamageType;
+  barrageIndex?: { next: number };
   railCast?: boolean;
   opticalUse?: number;
   prismComponent?: DamageType;
@@ -7095,6 +7101,7 @@ export const MINION_SEAT_BOUND_SUPPORT_FIELDS: ReadonlySet<string> =
  *  its seat-bound-or-rides fate is a tsc error naming the field. */
 const MINION_RIDABLE_FIELD_LIST = [
   'polishedFace', 'parallelCut', 'sightlineArray', 'collimation', 'bankGuide', 'focalEmber', 'glintBore',
+  'hookedStar', 'vergePause', 'coronaBeads', 'fieldSustain', 'colliderPair',
   'coilCadence', 'carryImpulse', 'sparkGap', 'fieldMorph', 'fluxImprint', 'railGate',
   'cordEyelet', 'cordBarbs', 'trailingSkein', 'snakeRig', 'chosenProxy',
   'mods', 'perLevel', 'levelBonus', 'levelBonusPer', 'grantsTags',
@@ -7290,6 +7297,13 @@ function placedVessel(inst: SkillInstance): boolean {
   return hostSockets(inst).some(s => s.def.mods.some(m => m.stat === 'castAsTotem' && m.value > 0));
 }
 
+/** A finite native surface whose repeated damage belongs to the field itself. */
+export function isTickingGround(inst: SkillInstance): boolean {
+  const d = instanceDelivery(inst);
+  return d.type === 'ground' && (d.lingerDuration ?? 0) > 0 && Number.isFinite(d.tickInterval ?? .5)
+    && !d.hitOnce && !d.strobe && !d.emit && !d.domain && instanceEffects(inst).some(fx => fx.type === 'damage');
+}
+
 export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: string, asking?: SupportDef) => boolean> = {
   /** Autonomous aimed casters whose action clocks inherit constructCastRate.
    * Single-use traps, event-driven relics and passive domes cannot benefit. */
@@ -7323,6 +7337,20 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
     || instanceTelluric(inst)?.kind === 'filings'
     || attackSequenceStatuses(inst).some(id => !STATUS_DEFS[id]?.beneficial)
     || hostSockets(inst).some(s => s.def.mods.some(m => m.stat.startsWith('apply_') && m.value > 0 && !STATUS_DEFS[m.stat.slice(6)]?.beneficial)),
+  beadedRim: inst => {
+    const d = instanceDelivery(inst);
+    if (inst.def.id === 'ferrofluid_meniscus') return true;
+    if (hostSockets(inst).some(s => s.def.fieldMorph?.unwind) && mechanismHolds('areaMorph',inst)) return true;
+    const curved = instanceMods(inst).some(m => m.stat === 'aoeShape' && m.value === AOE_SHAPE.crescent);
+    if (d.type === 'melee') return instanceMods(inst).some(m => m.stat === 'meleeSweep' && m.value > 0);
+    if (d.type === 'cone') return !!d.edgeOnly;
+    if (d.type === 'nova') return !!d.edgeOnly || curved;
+    return d.type === 'ground' && (!!d.innerFraction || !!d.fillFrom || d.shape === 'crescent' || inst.def.syzygy?.kind === 'vespers' || curved);
+  },
+  tickingGround: inst => {
+    if (socketSpec(inst,'healField') || socketSpec(inst,'zoneEmit')) return false;
+    return isTickingGround(inst) || instanceMods(inst).some(m => m.stat === 'lingerField' && m.value > 0);
+  },
   projectileFlight: inst => instanceDelivery(inst).type === 'projectile',
   glasswork: (inst, mode) => {
     const d = instanceDelivery(inst);

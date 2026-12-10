@@ -16274,11 +16274,11 @@ export const SKILLS: Record<string, SkillDef> = {
   heliacal_vesper: {
     tree: SYZYGY_TREES.heliacal_vesper,
     id: 'heliacal_vesper', name: 'Heliacal Sun',
-    description: "Send a piercing sun a short distance. It hangs at the end of its flight for one second, then bursts. Gain 25 Solar corona.",
+    description: "Send a piercing sun a short distance. It slows to a stop, hangs for three seconds, then bursts. Gain 25 Solar corona.",
     tags: ['spell', 'projectile', 'aoe', 'fire', 'lightning', 'syzygy'], color: '#ffbe58',
     manaCost: 15, cooldown: 0, useTime: 0.42,
     baseDamage: { fire: [5, 8], lightning: [2, 3] },
-    delivery: { type: 'projectile', speed: 410, pierce: 999, radius: 6, range: 144, shape: 'line', explode: { radius: 30, damageScale: 0.85 } },
+    delivery: { type: 'projectile', speed: 410, pierce: 999, radius: 8, range: 144, shape: 'line', explode: { radius: 30, damageScale: 0.85 } },
     syzygy: { kind: 'ray', aspect: 'solar', swing: 25 },
     effects: [{ type: 'damage' }],
     thresholds: [
@@ -16295,11 +16295,11 @@ export const SKILLS: Record<string, SkillDef> = {
   umbral_crescent: {
     tree: SYZYGY_TREES.umbral_crescent,
     id: 'umbral_crescent', name: 'Nocturnal Crescent',
-    description: "Throw a piercing crescent. It slows near its turning point, then returns swiftly. On its return, crossing an owned sun cuts a narrow eclipse through nearby enemies. Gain 25 Lunar corona.",
+    description: "Throw a piercing crescent. It slows into its turn and gathers speed on the way home. Crossing one of your suns on the return or in an orbit cuts an eclipse through nearby enemies. Gain 25 Lunar corona.",
     tags: ['spell', 'projectile', 'cold', 'chaos', 'syzygy'], color: '#8ec4ff',
     manaCost: 15, cooldown: 0, useTime: 0.44,
     baseDamage: { cold: [4, 6], chaos: [2, 3] },
-    delivery: { type: 'projectile', speed: 525, pierce: 999, radius: 7, range: 184, shape: 'arc', returns: 'caster' },
+    delivery: { type: 'projectile', speed: 610, pierce: 999, radius: 20, range: 420, shape: 'arc', returns: 'caster' },
     syzygy: { kind: 'crescent', aspect: 'lunar', swing: 25 },
     effects: [{ type: 'damage' }],
     thresholds: [
@@ -16309,7 +16309,7 @@ export const SKILLS: Record<string, SkillDef> = {
     ],
     requirements: { intelligence: 8, willpower: 8 },
     minDropLevel: 2,
-    ai: { range: 175, weight: 2.0, autonomousMeta: true },
+    ai: { range: 400, weight: 2.0, autonomousMeta: true },
     leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('syzygyGain', 'increased', 0.03)] },
   },
 
@@ -16318,9 +16318,9 @@ export const SKILLS: Record<string, SkillDef> = {
     id: 'equinox_vespers', name: 'Equinox Vespers',
     description: "Place a dusk ring that dims enemy sight and accuracy. Its rim holds the first of your suns or moons to cross it. Enemies inside feed that pole until the ring releases the body.",
     tags: ['spell', 'aoe', 'duration', 'syzygy'], color: '#b8a0ca',
-    manaCost: 12, cooldown: 4, useTime: 0.38,
+    manaCost: 12, cooldown: 7, useTime: 0.38,
     baseDamage: {},
-    delivery: { type: 'ground', radius: 48, castRange: 230, noImpact: true, lingerDuration: 3, tickInterval: Infinity, domain: { enemyMods: [], stackGroup: 'vesperDusk' } },
+    delivery: { type: 'ground', radius: 48, castRange: 230, noImpact: true, lingerDuration: 5, tickInterval: Infinity, domain: { enemyMods: [], stackGroup: 'vesperDusk' } },
     syzygy: { kind: 'vespers', aspect: 'equinox', swing: 0, feed: 3 },
     effects: [],
     thresholds: [
@@ -16337,7 +16337,7 @@ export const SKILLS: Record<string, SkillDef> = {
   armillary_escapement: {
     tree: SYZYGY_TREES.armillary_escapement,
     id: 'armillary_escapement', name: 'Armillary Escapement',
-    description: "Place one orrery. Projectiles you launch inside its well spiral clockwise or counterclockwise until their flight expires. Faster shots orbit deeper. Overlapping wells exert their pull together.",
+    description: "Place one orrery. Your projectiles that enter its well, including parked suns, spiral clockwise or counterclockwise until their flight expires. Faster shots orbit deeper. Overlapping wells exert their pull together.",
     tags: ['spell', 'construct', 'totem', 'duration', 'aoe', 'cold', 'lightning', 'syzygy'], color: '#e6c878',
     manaCost: 13, cooldown: 2.5, useTime: 0.36,
     baseDamage: { lightning: [3, 5], cold: [2, 3] },
@@ -16358,7 +16358,7 @@ export const SKILLS: Record<string, SkillDef> = {
   meridian_sunder: {
     tree: SYZYGY_TREES.meridian_sunder,
     id: 'meridian_sunder', name: 'Ecliptic Crosscut',
-    description: "Cut a shallow line across your facing. Plant one to three short-lived suns or moons along it according to the depth of your current pole. They strike on contact. At neutral the pole is random. Gain 10 matching corona.",
+    description: "Cut a line just ahead of you. The deeper your corona, the longer the cut and the more bodies it plants, from one to five. They linger for five seconds. They strike on contact. At neutral the pole is random. Gain 10 matching corona.",
     tags: ['attack', 'melee', 'aoe', 'physical', 'fire', 'cold', 'syzygy'], color: '#f0b868',
     manaCost: 7, cooldown: 0.8, useTime: 0.36,
     baseDamage: { physical: [6, 9], fire: [1, 2], cold: [1, 2] },
@@ -16379,7 +16379,7 @@ export const SKILLS: Record<string, SkillDef> = {
   syzygy_culmination: {
     tree: SYZYGY_TREES.syzygy_culmination,
     id: 'syzygy_culmination', name: 'Grand Culmination',
-    description: "While equipped, bank up to six stars from mana actually spent. Cast to launch the stored stars toward nearby enemies. Spend the current corona to empower the volley. Emptying the pendulum releases no wave.",
+    description: "While equipped, bank up to six stars from mana actually spent. Cast to send the stored stars one after another toward nearby enemies. Spend the current corona to empower the volley. Emptying the pendulum releases no wave.",
     tags: ['spell', 'projectile', 'fire', 'chaos', 'syzygy'], color: '#ffcf7c',
     manaCost: 0, cooldown: 3, useTime: 0.24,
     baseDamage: { fire: [3, 5], chaos: [2, 3] },

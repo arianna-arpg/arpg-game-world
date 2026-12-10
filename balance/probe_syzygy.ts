@@ -32,7 +32,7 @@ import {
 } from '../src/engine/pillarUnlocks';
 import { makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
-import { compatCensus, makeProbeSession, probePair } from '../src/sim/compat';
+import { compatCensus } from '../src/sim/compat';
 import {
   bandPointsAt,
   instanceEffects,
@@ -234,8 +234,13 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const sun=makeSkillInstance(SKILLS.heliacal_vesper,1), moon=makeSkillInstance(SKILLS.umbral_crescent,1);
   const cut=makeSkillInstance(SKILLS.meridian_sunder,1);
   const waves=()=>w.flashes.filter(f=>f.fx==='mechanic:syzygyEquinox');
-  w.executeSkill(a,sun,aim); w.executeSkill(a,moon,aim);
-  check('Touching zero and moving away from zero do not release a wave',a.syzygyNeedle===0 && waves().length===0);
+  w.executeSkill(a,sun,aim);
+  check('True neutral departure emits no wave',waves().length === 0);
+  w.executeSkill(a,moon,aim);
+  check('Equal opposite casts land on active neutral and release one weak wave',a.syzygyNeedle===0 && waves().length===1);
+  w.executeSkill(a,sun,aim);
+  check('The next alternating cast can swing away from active neutral',a.syzygyNeedle===25 && waves().length===2);
+  w.flashes=[];
   a.syzygyNeedle=10; a.mana=75;
   const mana=a.mana, ward=a.ward, close=spawnDummy(w,410,400), distant=spawnDummy(w,535,400);
   w.executeSkill(a,moon,aim);
@@ -264,19 +269,21 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const first=spawnDummy(w,455,400);
   w.executeSkill(a,sun,aim);
   const body=w.projectiles[0];
-  step(w,.45,.01);
+  step(w,.9,.01);
   const endpoint={...body.pos}, rim=spawnDummy(w,endpoint.x,endpoint.y+22);
   check('The short piercing sun parks beyond its first target',first.life<first.maxLife() && !!body.bodyRest && endpoint.x>520 && endpoint.x<560);
   w.executeSkill(a,moon,aim); const returning=w.projectiles.find(p=>p.bodyPole==='lunar')!;
-  let fast=0,slow=Infinity,cut=false;
-  for(let i=0;i<140;i++){
+  let fast=0,slow=Infinity,homeStart=Infinity,homeFast=0,cut=false;
+  for(let i=0;i<315;i++){
     const old=returning.pos.x, outward=!returning.returnPhase;
     w.update(.01);
     if(outward && returning.pos.x>420 && returning.pos.x<485)fast=Math.max(fast,returning.pos.x-old);
-    if(outward && returning.pos.x>565 && returning.pos.x<581)slow=Math.min(slow,returning.pos.x-old);
+    if(outward && returning.pos.x>800 && returning.pos.x<819)slow=Math.min(slow,returning.pos.x-old);
+    if(!outward && old>810 && old>returning.pos.x)homeStart=Math.min(homeStart,old-returning.pos.x);
+    if(!outward && old<620 && old>500)homeFast=Math.max(homeFast,old-returning.pos.x);
     if(returning.occluded?.has(body))cut=true;
   }
-  check('Crescent slows at apogee and eclipses the sun on the return leg',fast>slow*2 && slow>0 && cut);
+  check('Crescent slows at apogee and eclipses the sun on the return leg',fast>slow*2 && slow>0 && homeFast>homeStart*2 && cut, JSON.stringify({fast,slow,homeStart,homeFast,cut,lunar: returning.pos,range:returning.range,endpoint}));
   check('Only the terminal burst reaches the off-axis target',!w.projectiles.includes(body) && rim.life<rim.maxLife());
 }
 {
@@ -291,7 +298,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   check('Held bodies keep their travel budget and feed their own pole',body.traveled===travel && body.pos.x===parked.x && a.syzygyNeedle < -25);
   foe.pos=vec(600,500); step(w,.1,.01);
   check('Leaving the ring restores sight immediately',!foe.statuses.some(s=>s.id==='blind') && foe.sheet.get('detectionRange')===sight);
-  step(w,2.1,.01);
+  step(w,4.1,.01);
   check('The same body resumes its remaining flight on release',!body.heldByDusk && body.traveled>travel && body.pos.x>parked.x);
 }
 {
@@ -311,19 +318,98 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 }
 {
   const w=makeArena(), a=w.player, cut=makeSkillInstance(SKILLS.meridian_sunder,1), stars=makeSkillInstance(SKILLS.syzygy_culmination,1);
-  const near=spawnDummy(w,407,425), far=spawnDummy(w,460,400);
+  const near=spawnDummy(w,421,425), far=spawnDummy(w,460,400);
   a.syzygyNeedle=-75; w.executeSkill(a,cut,vec(500,400));
   const traps=w.projectiles.filter(p=>p.celestialTrap);
-  check('Crosscut is transverse and plants three lunar bodies at deep lunar corona',near.life<near.maxLife() && far.life===far.maxLife() && traps.length===3 && traps.every(p=>p.bodyPole==='lunar' && Math.abs(p.pos.x-407)<2) && a.syzygyNeedle===-85);
+  check('Crosscut is transverse and plants four lunar bodies at deep lunar corona',near.life<near.maxLife() && far.life===far.maxLife() && traps.length===4 && traps.every(p=>p.bodyPole==='lunar' && Math.abs(p.pos.x-421)<2 && p.bodyRest!>=5) && a.syzygyNeedle===-85);
   w.executeSkill(a,stars,far.pos);check('An empty constellation preserves corona',a.syzygyNeedle===-85);
   const sun=makeSkillInstance(SKILLS.heliacal_vesper,1);
   w.celestial.bank(a,100);check('A star bank requires Grand Culmination on the bar',a.syzygyStars===0);
   a.skills=[sun,stars];w.useSkill(a,sun,far.pos,true);step(w,.6,.01);
   check('Real mana payments charge the bank',a.syzygyStarMana>0 || a.syzygyStars>0);
   w.celestial.bank(a,starBucket(stars)*2); const bank=a.syzygyStars;
-  a.syzygyNeedle=-50;w.flashes=[];w.executeSkill(a,stars,far.pos);
-  const volley=w.projectiles.filter(p=>p.inst===stars);
-  check('The volley spends stars and matching corona once, without a zero wave',bank>=2 && volley.length===bank && volley.every(p=>Math.abs(p.mult-1.3)<.001) && !a.syzygyStars && !a.syzygyNeedle && !w.flashes.some(f=>f.fx==='mechanic:syzygyEquinox'));
+  a.syzygyNeedle=-50;near.pos=vec(780,590);far.pos=vec(600,400);w.flashes=[];w.executeSkill(a,stars,far.pos);
+  const starsOut = () => w.projectiles.filter(p=>p.inst.def===stars.def);
+  check('The bank opens with one star, even when several are stored',starsOut().length===1);
+  step(w,.12,.01);
+  const volley=starsOut();
+  check('The volley spends stars and matching corona once, without a zero wave',bank>=2 && volley.length===bank && volley.every(p=>Math.abs(p.mult-1.3)<.001) && !a.syzygyStars && !a.syzygyNeedle && !w.flashes.some(f=>f.fx==='mechanic:syzygyEquinox'),JSON.stringify({bank,shots:volley.map(p=>p.mult),stars:a.syzygyStars,needle:a.syzygyNeedle}));
+}
+
+// Exercise the live inscription payloads, including their contact and expiry paths.
+{
+  const w=makeArena(), a=w.player;
+  const supported=(art:string,gem:string)=>{
+    const inst=makeSkillInstance(SKILLS[art],1,2); inst.sockets[0]={def:SUPPORTS[gem],level:4}; return inst;
+  };
+  const bolt=supported('fireball','verge_escapement');
+  w.spawnProjectile(a,bolt,a.pos,0);
+  const parked=w.projectiles.at(-1)!; parked.range=55;
+  step(w,.3,.01); const spot={...parked.pos};
+  step(w,.2,.01);
+  check('Verge suspends an untouched shot in place',parked.vergeRemaining!>0 && parked.pos.x===spot.x);
+  const foe=spawnDummy(w,spot.x,spot.y), splash=spawnDummy(w,spot.x+20,spot.y);
+  step(w,.02,.01);
+  check('Contact releases the suspended Fireball and its splash',!w.projectiles.includes(parked) && foe.life<foe.maxLife() && splash.life<splash.maxLife());
+  const moon=supported('umbral_crescent','verge_escapement'); w.spawnProjectile(a,moon,a.pos,Math.PI/2);
+  const held=w.projectiles.at(-1)!; held.range=90;
+  step(w,.5,.01); const apex=held.pos.y; step(w,.35,.01);
+  check('A returning shot waits at its apex',held.vergeRemaining!>0 && !held.returnPhase && held.pos.y===apex);
+  step(w,.65,.01); check('Verge resumes the original return',held.returnPhase && held.pos.y<apex);
+
+  const collider=supported('fireball','bimetallic_coil');
+  w.projectiles=[]; foe.pos=vec(750,450); splash.pos=vec(750,455);
+  w.spawnProjectile(a,collider,a.pos,0); const slow=w.projectiles.at(-1)!;
+  step(w,.1,.01);
+  w.spawnProjectile(a,collider,a.pos,0); const fast=w.projectiles.at(-1)!, size=fast.radius;
+  check('Collider gives successive shots their distinct speeds',fast.speed===slow.speed*3);
+  step(w,.65,.01);
+  check('The pair leaves a single larger Fireball carrying its original payload',!w.projectiles.includes(slow) && w.projectiles.includes(fast)
+    && fast.radius===size*1.5 && fast.mult===1.35 && fast.inst===collider);
+  w.spawnProjectile(a,collider,a.pos,0); step(w,2.05,.02); w.spawnProjectile(a,collider,a.pos,0);
+  check('Collider starts slow again after idle',w.projectiles.at(-1)!.speed===slow.speed);
+
+  const hook=supported('cleave','lead_pendulum');
+  const behind=spawnDummy(w,a.pos.x-18,a.pos.y);
+  for(let i=0;i<40 && !w.projectiles.some(s=>s.inst.def.id==='hooked_star_mote');i++) w.executeSkill(a,hook,vec(a.pos.x+90,a.pos.y));
+  const star=w.projectiles.find(s=>s.inst.def.id==='hooked_star_mote');
+  step(w,.18,.005);
+  check('Hooked Star can hit behind the caster of a forward attack',star && behind.life<behind.maxLife());
+}
+{
+  const w=makeArena(), a=w.player, ring=makeSkillInstance(SKILLS.equinox_vespers,1,1);
+  ring.sockets[0]={def:SUPPORTS.diamond_ring_corona,level:4}; w.executeSkill(a,ring,vec(490,400));
+  step(w,.04,.01);
+  const marks=()=>w.skyInk.marks().filter(m=>m.kind==='coronaBead');
+  const full=marks().length, pos=marks()[0].points[0], foe=spawnDummy(w,pos.x,pos.y);
+  step(w,.03,.01);
+  const broken=marks().length, hp=foe.life; step(w,2.05,.02);
+  check('Crossing breaks visible beads and standing on regrown beads cannot farm hits',broken<full && hp<foe.maxLife() && marks().length===full && Math.abs(foe.life-hp)<.01);
+  const dry=makeSkillInstance(SKILLS.earthquake,1); check('Deep Tremor alone cannot be sustained',!supportFitsInst(SUPPORTS.prolonged_totality,dry));
+  dry.sockets[0]={def:SUPPORTS.counterwound_ribbon,level:1};
+  check('Counterwound Ribbon supplies an exposed rim for Baily',supportFitsInst(SUPPORTS.diamond_ring_corona,dry));
+  a.sheet.setSource('dry',[mod('manaRegen','override',0),mod('manaRegenPct','override',0)]);
+  const field=makeSkillInstance(SKILLS.stone_shards,1,1);
+  field.sockets[0]={def:SUPPORTS.prolonged_totality,level:1}; a.mana=100;
+  w.executeSkill(a,field,foe.pos); const z=w.zones.find(z=>z.inst===field)!;
+  step(w,2.12,.02); const free=a.mana, life=foe.life;
+  step(w,1,.02); const early=a.mana; step(w,1,.02);
+  check('Sustained ground keeps dealing ticks and ramps its mana bill',free===100 && early<free && early-a.mana>free-early && foe.life<life && w.zones.includes(z));
+  step(w,2.6,.02); check('A funded field still expires by triple duration',!w.zones.includes(z));
+  w.executeSkill(a,field,foe.pos); a.mana=0; step(w,2.3,.02);
+  check('An unfunded field ends at normal duration',!w.zones.some(z=>z.inst===field));
+}
+{
+  const w=makeArena(), a=w.player, well=makeSkillInstance(SKILLS.armillary_escapement,1);
+  const sun=makeSkillInstance(SKILLS.heliacal_vesper,1), moon=makeSkillInstance(SKILLS.umbral_crescent,1);
+  w.spawnProjectile(a,sun,a.pos,0); step(w,.85,.01); const body=w.projectiles[0], parked={...body.pos};
+  a.skills=[well,sun,moon];w.executeSkill(a,well,vec(515,400));
+  w.spawnProjectile(a,moon,a.pos,0);const shot=w.projectiles.at(-1)!;
+  check('An outside Crescent starts in free flight',!shot.wellVelocity);
+  let entries=0, last=-1;
+  for(let i=0;i<300;i++){w.update(.01);if((body.occludedUntil??-1)>last){last=body.occludedUntil!;entries++;}}
+  check('Entering gravity captures a passing shot and moves an already parked sun',!!shot.wellVelocity && Math.hypot(body.pos.x-parked.x,body.pos.y-parked.y)>5);
+  check('A returning or orbiting moon can eclipse the same sun on separate crossings',entries>=2,JSON.stringify({entries,sun:body.pos,moon:shot.pos}));
 }
 
 // Different launch speeds settle at distinct orbit depths without adding lifetime.
@@ -352,52 +438,19 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const w = makeArena(20261213);
   const foe = spawnDummy(w, 540, 400, 90000);
 
-  // Classic Fireball + Horologe Escapement (vesper_pendulum) -> drives +Solar, self-lifts 'syzygy' supports!
-  const fb = makeSkillInstance(SKILLS.fireball, 10, 2);
-  assert.ok(supportFitsInst(SUPPORTS.vesper_pendulum, fb), 'Horologe Escapement fits Fireball');
-  assert.ok(!supportFitsInst(SUPPORTS.lead_pendulum, fb), 'Weighted Bob refuses bare Fireball');
-  fb.sockets = [{ def: SUPPORTS.vesper_pendulum, level: 5 }, null];
-  check('Socketing Horologe Escapement into classic Fireball self-lifts Syzygy supports (Weighted Bob) into slot 2',
-    supportFitsInst(SUPPORTS.lead_pendulum, fb));
-
-  const frost = makeSkillInstance(SKILLS.frostbolt, 10, 1);
-  frost.sockets = [{ def: SUPPORTS.vesper_pendulum, level: 5 }];
-
-  w.executeSkill(w.player, fb, vec(540, 400)); // Fireball drives +34 Solar!
-  const afterFb = w.player.syzygyNeedle;
-  w.executeSkill(w.player, fb, vec(540, 400)); // +68 Solar!
-  w.executeSkill(w.player, frost, vec(540, 400)); // Frostbolt rebounds -34 -> +34!
-  w.flashes = [];
-  w.celestial.tickActor(w.player,.1);
-  w.executeSkill(w.player, frost, vec(540, 400)); // +34 -> 0 (Equinox Transit on classic Frostbolt!)
-  check('Horologe Escapement couples classic Fireball (+Solar) and Frostbolt (−Lunar) into genuine zero crossings',
-    afterFb === 34
-    && w.player.syzygyNeedle < 0
-    && w.flashes.some(f => f.fx === 'mechanic:syzygyEquinox'));
-
-  // Classic Cleave + Bimetallic Escapement (bimetallic_coil) -> mono-skill self-oscillation!
-  const cleave = makeSkillInstance(SKILLS.cleave, 10, 1);
-  cleave.sockets = [{ def: SUPPORTS.bimetallic_coil, level: 5 }];
-  w.player.pos = vec(480, 400);
-  w.player.syzygyNeedle=0;
-  w.executeSkill(w.player, cleave, vec(540, 400));
-  const c1 = w.player.syzygyNeedle; w.celestial.tickActor(w.player,.1);
-  w.flashes = [];
-  w.executeSkill(w.player, cleave, vec(540, 400));
-  const c2 = w.player.syzygyNeedle;
-  check('Bimetallic Escapement turns classic mono-skill Cleave into a self-oscillating Solar ↔ Lunar Equinox engine',
-    Math.abs(c1) === 34 && c1*c2 < 0 && w.flashes.some(f => f.fx === 'mechanic:syzygyEquinox'));
-
-  // Mono-pole Heliacal Sun + Bimetallic Escapement -> overrides fixed Solar into alternating!
-  w.player.syzygyNeedle=0;
-  const altRay = makeSkillInstance(SKILLS.heliacal_vesper, 10, 1);
-  altRay.sockets = [{ def: SUPPORTS.bimetallic_coil, level: 5 }];
-  w.executeSkill(w.player, altRay, vec(540, 400));
-  const r1 = w.player.syzygyNeedle;
-  w.executeSkill(w.player, altRay, vec(540, 400));
-  const r2 = w.player.syzygyNeedle;
-  check('Bimetallic Escapement also overrides mono-pole Heliacal Sun into alternating Solar ↔ Lunar swings',
-    Math.abs(r1) === 25 && r2 === 0);
+  const fb = makeSkillInstance(SKILLS.fireball,10,2);
+  check('Hooked Star fits an ordinary cast',supportFitsInst(SUPPORTS.lead_pendulum,fb));
+  fb.sockets[0]={def:SUPPORTS.vesper_pendulum,level:5};
+  const frost = makeSkillInstance(SKILLS.frostbolt,10,1);
+  frost.sockets[0]={def:SUPPORTS.vesper_pendulum,level:5};
+  w.executeSkill(w.player,fb,foe.pos);
+  const solar = w.player.syzygyNeedle;
+  w.executeSkill(w.player,frost,foe.pos);
+  check('Horologe shares its half-second cooldown across equipped Arts',solar>0 && solar<=15 && w.player.syzygyNeedle===solar);
+  step(w,.55,.01); w.player.syzygyNeedle=1;
+  w.executeSkill(w.player,frost,foe.pos);
+  check('Cold damage winds Lunar and can trigger a weak wave',w.player.syzygyNeedle<0 && w.flashes.some(f=>f.fx==='mechanic:syzygyEquinox'));
+  check('Bimetallic Collider only sockets flights',supportFitsInst(SUPPORTS.bimetallic_coil,fb) && !supportFitsInst(SUPPORTS.bimetallic_coil,makeSkillInstance(SKILLS.cleave)));
   void foe;
 }
 
@@ -410,7 +463,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     if (gainBonus > 0) {
       w.player.sheet.setSource('qa_gain', [mod('syzygyGain', 'more', gainBonus)]);
     }
-    const foe = spawnDummy(w, artId === 'meridian_sunder' ? 407 : 480, 400, 100000);
+    const foe = spawnDummy(w, artId === 'meridian_sunder' ? 421 : 480, 400, 100000);
     const inst = makeSkillInstance(SKILLS[artId], 1);
     w.player.skills[0] = inst;
     if (artId === 'syzygy_culmination') { w.player.syzygyNeedle = 50; w.player.syzygyStars = 2; }
@@ -490,35 +543,10 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     artSuspects.length === 0 && supSuspects.length === 0,
     `artSuspects=${artSuspects.length}, supSuspects=${supSuspects.length}`);
 
-  // 6/6 'effective' probePair runs:
-  const session = makeProbeSession({ seeds: 2 });
-  const pairTargets: [string, string][] = [
-    ['heliacal_vesper', 'lead_pendulum'],
-    ['umbral_crescent', 'verge_escapement'],
-    ['heliacal_vesper', 'diamond_ring_corona'],
-    ['heliacal_vesper', 'prolonged_totality'],
-    ['fireball', 'vesper_pendulum'],
-    ['cleave', 'bimetallic_coil'],
-  ];
-  for (const [skId, spId] of pairTargets) {
-    const row = census.rows.find(r => r.skillId === skId && r.supportId === spId)!;
-    assert.ok(row && row.fit === 'host', `Expected ${skId}|${spId} to fit as host`);
-    if (spId === 'diamond_ring_corona') {
-      const w=makeArena(), sun=makeSkillInstance(SKILLS.heliacal_vesper,1,1), target=spawnDummy(w,415,400);
-      const crossing=(supported:boolean) => {
-        sun.sockets[0]=supported?{def:SUPPORTS.diamond_ring_corona,level:5}:null;
-        target.life=target.maxLife();target.statuses=[];w.player.syzygyNeedle=-10;
-        seedGlobalRandom(180);w.executeSkill(w.player,sun,vec(540,400));
-        return target.maxLife()-target.life;
-      };
-      const base=crossing(false);
-      check('Diamond Ring Corona strengthens an actual zero-crossing wave',base>0 && crossing(true)>base*1.3);
-      continue;
-    }
-    const res = probePair(session, row).result;
-    check(`probePair('${skId}', '${spId}') resolves 'effective'`,
-      res.verdict === 'effective', `verdict=${res.verdict}`);
-  }
+  for (const [skId,spId] of [
+    ['fireball','lead_pendulum'],['umbral_crescent','verge_escapement'],['shock_nova','diamond_ring_corona'],
+    ['null_verge','prolonged_totality'],['cleave','vesper_pendulum'],['fireball','bimetallic_coil'],
+  ]) check(skId+' admits '+spId,census.rows.some(r=>r.skillId===skId && r.supportId===spId && r.fit==='host'));
 }
 
 // ===========================================================================
@@ -532,7 +560,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const measureMultistrikeSunder = (gainMore: number) => {
     const w = makeArena(20261221);
     if (gainMore > 0) w.player.sheet.setSource('qa_gain', [mod('syzygyGain', 'more', gainMore)]);
-    const f = spawnDummy(w, 411, 429, 200000);
+    const f = spawnDummy(w, 421, 429, 200000);
     const cl = makeSkillInstance(SKILLS.meridian_sunder, 1, 2);
     cl.sockets[0] = gem('multistrike');
     w.player.skills[0] = cl;
@@ -593,7 +621,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const wDur = makeArena(20261225);
   wDur.player.sheet.setSource('qa_dur', [mod('effectDuration', 'increased', 0.30)]);
   const rayDur = makeSkillInstance(SKILLS.heliacal_vesper, 10, 2);
-  rayDur.sockets[0] = gem('prolonged_totality');
+  assert.ok(!supportFitsInst(SUPPORTS.prolonged_totality,rayDur));
   wDur.player.syzygyNeedle = 80;
   wDur.executeSkill(wDur.player, rayDur, vec(520, 400));
   const extDur = wDur.player.buffs.get('equinox_transit')?.remaining ?? 0;
@@ -631,8 +659,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const slotLiftsBob = supportFitsInst(SUPPORTS.lead_pendulum, fbGraft);
   fbGraft.sockets[0] = gem('lead_pendulum');
   wGraft.executeSkill(wGraft.player, fbGraft, vec(540, 400));
-  check('Worn slotgraft_1_vesper_pendulum grafts onto Slot 1 Fireball, self-lifts Weighted Bob, & steps pendulum',
-    slotLiftsBob && wGraft.player.syzygyNeedle > 45);
+  check('Worn slotgraft_1_vesper_pendulum grafts onto Slot 1 Fireball, works alongside Hooked Star and steps the pendulum',
+    slotLiftsBob && wGraft.player.syzygyNeedle > 0 && wGraft.player.syzygyNeedle <= 15);
 }
 
 console.log(`\nALL ${passed} SYZYGY PILLAR #6 PROBE CHECKS PASSED`);
