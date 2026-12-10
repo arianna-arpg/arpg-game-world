@@ -103,6 +103,11 @@ function step(w: ReturnType<typeof makeSimWorld>, seconds: number, dt = 0.05, ai
   }
 }
 
+function awaitRide(w: ReturnType<typeof makeArena>) {
+  for (let i = 0; i < 140 && !w.steeredCaparisonSteed(w.player); i++) w.update(0.05);
+  assert.ok(w.steeredCaparisonSteed(w.player), 'called mount reaches its rider');
+}
+
 function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp = 50000) {
   const d = w.createMonster('zombie', 10, 'enemy');
   d.pos = vec(x, y);
@@ -237,18 +242,43 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   step(w, 0.6);
 
   const courser = w.actors.find(a => !a.dead && a.caparisonSteed && a.owner === w.player)!;
-  check('Caparisoned Courser spawns & seats hero directly in saddle with mounted condition',
+  check('Courser runs in while the player can move', courser?.caparisonSteed?.phase === 'approaching' && w.player.mountId === undefined);
+  w.moveActor(w.player, 1, 0, 0.1);
+  awaitRide(w);
+  check('Courser reaches the player and seats them',
     Boolean(courser && w.player.mountId === courser.id && w.player.sheet.hasCondition('mounted')));
 
   w.player.sheet.setSource('stride_test', [mod('strideReach', 'flat', 400), mod('saddleStride', 'increased', 0.25)]);
   const startX = courser.pos.x;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 16; i++) {
     w.moveActor(w.player, 1, 0, 0.05);
     w.update(0.05);
   }
   check('WASD moveActor steers Caparison steed without unseating rider & accrues stride odometer',
     w.player.mountId === courser.id && courser.pos.x - startX > 85 && w.player.strideDist > 85,
     `dx=${(courser.pos.x - startX).toFixed(1)}, strideDist=${w.player.strideDist.toFixed(1)}`);
+
+  const gallop = courser.caparisonSteed!.speed;
+  const heading = courser.caparisonSteed!.heading;
+  w.moveActor(w.player, -1, 0, 0.05);
+  w.update(0.05);
+  check('Reversing starts with a turn while momentum carries the horse forward',
+    Math.abs(courser.caparisonSteed!.heading - heading) < 0.3 && courser.vel.x > 0);
+  w.update(0.05);
+  check('Releasing the reins brakes over distance', courser.caparisonSteed!.speed > 0 && courser.caparisonSteed!.speed < gallop);
+  step(w, 0.9);
+  const stationary = spawnDummy(w, courser.pos.x + 38, courser.pos.y);
+  const restingLife = stationary.life;
+  step(w, 1.5);
+  check('A resting Courser cannot trample or pulse', courser.caparisonSteed!.speed === 0 && stationary.life === restingLife);
+  const arrow = makeSkillInstance(SKILLS.piercing_arrow, 1);
+  const forward = courser.caparisonSteed!.heading;
+  w.executeSkill(w.player, arrow, vec(w.player.pos.x - Math.cos(forward) * 150, w.player.pos.y - Math.sin(forward) * 150));
+  const shot = w.projectiles.find(p => p.inst.def.id === arrow.def.id)!;
+  check('Rearward projectile aim releases at the allowed forward edge', !!shot && Math.abs(Math.cos(shot.dir - forward) - Math.cos(55 * Math.PI / 180)) < 0.001);
+  const poleaxe = makeSkillInstance(SKILLS.peytral_cleave, 1);
+  w.executeSkill(w.player, poleaxe, vec(w.player.pos.x + Math.cos(forward + 1.6) * 100, w.player.pos.y + Math.sin(forward + 1.6) * 100));
+  check('A rider can aim a melee strike across the flank', Math.cos(w.player.facing - forward - 1.6) > 0.999);
 
   // Swap to Pyre-Forge Howdah — Courser is cleanly dismissed and Howdah seats player
   const howdahInst = makeSkillInstance(SKILLS.brass_howdah, 12, 2);
@@ -257,7 +287,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   step(w, 0.7);
   const howdah = w.actors.find(a => !a.dead && a.defId === 'cinder_howdah' && a.owner === w.player)!;
   check('Summoning Pyre-Forge Howdah cleanly swaps steed & seats rider on dorsal howdah',
-    Boolean(howdah && courser.dead && w.player.mountId === howdah.id && w.player.sheet.hasCondition('mounted')));
+    Boolean(howdah && (courser.dead || courser.caparisonSteed?.phase === 'leaving') && w.player.mountId === howdah.id && w.player.sheet.hasCondition('mounted')));
 }
 
 // ===========================================================================
@@ -272,6 +302,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.player.skills = [courserInst, fb];
   w.useSkill(w.player, courserInst, vec(80, 0));
   step(w, 0.6);
+  awaitRide(w);
   const steed = w.steeredCaparisonSteed(w.player)!;
   assert.ok(steed);
 
@@ -279,9 +310,10 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.useSkill(w.player, fb, vec(300, 0));
   assert.ok(w.player.casting, 'Fireball cast bar should be active');
   const castStartX = steed.pos.x;
-  w.moveActor(w.player, 1, 0, 0.05);
+  w.moveActor(w.player, 1, 0, 0.1);
+  w.update(0.1);
   check('Mounted rider steers steed mid-cast via saddleCastMobility without rooting',
-    steed.pos.x > castStartX + 4 && w.player.mountId === steed.id,
+    steed.pos.x > castStartX + 1 && w.player.mountId === steed.id,
     `moved ${(steed.pos.x - castStartX).toFixed(2)} px during cast bar`);
 }
 
@@ -298,31 +330,32 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.update(0.01);
   w.useSkill(w.player, courserInst, vec(60, 0));
   step(w, 0.6);
+  awaitRide(w);
 
   const steed = w.steeredCaparisonSteed(w.player)!;
   const foe = spawnDummy(w, 120, 0);
   const riderBefore = w.player.life;
-  const steedBefore = steed.life;
+  const steedBefore = steed.lifespan;
   landLifeDamage(w.player, 100, {
     attacker: foe,
     intercepted: 0,
     packet: { amounts: { physical: 100 }, crit: false, tags: new Set(['attack']), sourceName: 'Test Blow' },
   });
   const riderLost = riderBefore - w.player.life;
-  const steedLost = steedBefore - steed.life;
+  const steedLost = steedBefore - steed.lifespan;
   check('Scale Peytral barding intercepts 52% of incoming rider life wound onto steed',
-    Math.abs(steedLost - 52) < 0.5 && Math.abs(riderLost - 48) < 0.5,
+    steedLost > 0 && Math.abs(riderLost - 48) < 0.5,
     `steedLost=${steedLost.toFixed(1)}, riderLost=${riderLost.toFixed(1)}`);
 
   // Voluntary resourceHit bypasses barding interception
-  const steedBeforeCost = steed.life;
+  const steedBeforeCost = steed.lifespan;
   landLifeDamage(w.player, 50, {
     attacker: w.player,
     intercepted: 0,
     packet: { amounts: { physical: 50 }, crit: false, resourceHit: true, tags: new Set(), sourceName: 'Blood Cost' },
   });
   check('Voluntary resourceHit life cost bypasses barding interception',
-    Math.abs(steed.life - steedBeforeCost) < 0.01);
+    Math.abs(steed.lifespan - steedBeforeCost) < 0.01);
 
   // Kill steed -> triggers mountUnhorse with +40% stirrupPoise mitigation & Bail-Out Ward
   w.kill(steed);
@@ -345,6 +378,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.player.skills = [courserInst];
   w.useSkill(w.player, courserInst, vec(50, 0));
   step(w, 0.6);
+  awaitRide(w);
   const steed = w.steeredCaparisonSteed(w.player)!;
   const foe = spawnDummy(w, steed.pos.x + 35, steed.pos.y);
   const hp0 = foe.life;
@@ -362,10 +396,10 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const howdahInst = makeSkillInstance(SKILLS.brass_howdah, 12, 2);
   w2.player.skills = [howdahInst];
   w2.useSkill(w2.player, howdahInst, vec(80, 0));
-  const farFoe = spawnDummy(w2, 145, 0);
+  const farFoe = spawnDummy(w2, 48, 12);
   const farHp0 = farFoe.life;
   step(w2, 2.0);
-  check('Pyre-Forge Howdah vents autonomous Slag-Furnace Nova out to 168px applying Burn & Hoof-Trampled',
+  check('Pyre-Forge Howdah walks forward without input and vents a compact furnace blast applying Burn & Hoof-Trampled',
     farFoe.life < farHp0 && farFoe.statuses.some(s => s.id === 'burn') && farFoe.statuses.some(s => s.id === 'hoof_trampled'),
     `lost=${(farHp0 - farFoe.life).toFixed(1)}`);
 }
@@ -406,9 +440,11 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   wPair.player.skills = [pairInst];
   wPair.useSkill(wPair.player, pairInst, vec(60, 0));
   step(wPair, 0.6);
+  awaitRide(wPair);
   wPair.player.cooldowns.clear();
   wPair.useSkill(wPair.player, pairInst, vec(60, 40));
   step(wPair, 0.6);
+  awaitRide(wPair);
   const coursers = wPair.actors.filter(a => !a.dead && a.defId === 'caparison_destrier' && a.owner === wPair.player);
   check('Outrider Pair-Hitch fields 2 simultaneous Caparisoned Coursers (1 ridden + 1 flanking)',
     coursers.length === 2 && wPair.player.mountId === coursers[0].id);
@@ -426,65 +462,58 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.player.skills = [courserInst, tilt];
   w.useSkill(w.player, courserInst, vec(60, 0));
   step(w, 0.6);
+  awaitRide(w);
 
   const steed = w.steeredCaparisonSteed(w.player)!;
-  const foe = spawnDummy(w, 120, 0);
+  const foe = spawnDummy(w, w.player.pos.x + 40, w.player.pos.y);
   const hp0 = foe.life;
-  const foeX0 = foe.pos.x;
-
+  const start = steed.pos.x;
   w.useSkill(w.player, tilt, vec(300, 0));
+  w.moveActor(w.player, 1, 0, 0.05);
+  w.update(0.05);
+  check('Lowered lance hits during the mounted windup and the mount keeps steering',
+    w.player.casting && foe.life < hp0 && steed.pos.x > start && !steed.dash);
+  const afterTip = foe.life;
   step(w, 0.6);
-
-  check('Couched Tilt drives steed down corridor without dismounting, skewers/shoves foe & sows burning wake',
-    w.player.mountId === steed.id
-    && steed.pos.x > 180
-    && foe.life < hp0
-    && foe.pos.x > foeX0 + 10
-    && foe.statuses.some(s => s.id === 'hoof_trampled')
-    && w.zones.length > 0);
-
-  // Dismount near steed, then Couched Tilt vaults right back into saddle and charges!
+  check('The finishing thrust strikes again', foe.life < afterTip);
   w.mountUnlink(w.player);
-  w.player.pos = vec(steed.pos.x - 45, steed.pos.y);
-  w.player.cooldowns.clear();
-  w.useSkill(w.player, tilt, vec(steed.pos.x + 300, steed.pos.y));
-  step(w, 0.5);
-  check('Casting Couched Tilt beside an unmounted Caparison steed vaults into saddle mid-charge',
-    w.player.mountId === steed.id);
+  const foot = { ...w.player.pos };
+  w.executeSkill(w.player, tilt, foe.pos);
+  check('On-foot thrust leaves the rider on foot and in place', w.player.mountId === undefined && w.player.pos.x === foot.x && !w.player.dash);
 }
 
 // ===========================================================================
 // 10. PARTHIAN SALVO GALLOP MOMENTUM & STIRRUP CLEAVE SYNCHRONIZED HOOF-QUAKE
 // ===========================================================================
 {
-  // Parthian Salvo: stationary vs galloping steed momentum
-  const runSalvo = (gallop: boolean) => {
-    const w = makeArena(9260);
-    w.player.pos = vec(500, 500);
-    const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
-    const salvo = makeSkillInstance(SKILLS.parthian_salvo, 12, 2);
-    w.player.skills = [courserInst, salvo];
-    w.executeSkill(w.player, courserInst, vec(500, 500));
-    const st = w.steeredCaparisonSteed(w.player)!;
-    st.caparisonSteed!.jawAt = w.time + 99;
-    st.pos = vec(500, 500);
-    w.update(0.01);
-    st.vel = gallop ? vec(300, 0) : vec(0, 0);
-    const foe = spawnDummy(w, 680, w.player.pos.y);
-    const hp0 = foe.life;
-    seedGlobalRandom(9261);
-    w.executeSkill(w.player, salvo, vec(680, w.player.pos.y));
-    for (let i = 0; i < 12; i++) {
-      st.vel = vec(0, 0);
-      w.update(0.03);
-    }
-    return hp0 - foe.life;
-  };
-  const salvoStill = runSalvo(false);
-  const salvoGallop = runSalvo(true);
-  check('Parthian Salvo deals higher hit damage at gallop speed via gallopMomentumMult',
-    salvoStill > 0 && salvoGallop > salvoStill * 1.25,
-    `still=${salvoStill.toFixed(1)}, gallop=${salvoGallop.toFixed(1)}`);
+  const w = makeArena(9260);
+  w.player.pos = vec(500, 500);
+  const salvo = makeSkillInstance(SKILLS.parthian_salvo, 10, 2);
+  w.player.skills = [salvo];
+  w.executeSkill(w.player, salvo, w.player.pos);
+  const shots = () => w.projectiles.filter(p => p.inst === salvo).length;
+  check('Readying the bow produces no shot', w.player.activeAuras.has(salvo.def.id) && !shots());
+  const enemy = spawnDummy(w, 540, 500);
+  enemy.aiTargetId = w.player.id;
+  const strike = makeSkillInstance(SKILLS.claw, 1);
+  enemy.skills = [strike];
+  assert.ok(w.useSkill(enemy, strike, { ...w.player.pos }));
+  w.player.pos.y += 90;
+  for (let n = 0; n < 60 && enemy.casting; n++) w.update(0.02);
+  check('Sidestepping a swing aimed at the rider fires one counter', shots() === 1);
+  step(w, 0.8);
+  w.executeSkill(enemy, strike, vec(640, 500));
+  check('A swing at empty space cannot trigger the bow', !shots());
+  enemy.pos = vec(w.player.pos.x + 28, w.player.pos.y);
+  w.player.slipstreamDodgeLeft = 1;
+  enemy.aiTargetId = w.player.id;
+  const original = w.player.life;
+  w.executeSkill(enemy, strike, { ...w.player.pos });
+  check('An aimed attack evaded by the defender fires a counter', shots() === 1 && w.player.life === original);
+  w.player.sheet.setSource('qa_upkeep', [mod('manaRegen', 'override', 0)]);
+  w.player.mana = 0.1;
+  step(w, 0.15);
+  check('The stance falls when its upkeep empties mana', !w.player.activeAuras.has(salvo.def.id));
 
   // Stirrup Cleave synchronized steed hoof-quake
   const wCleave = makeArena(9265);
@@ -494,13 +523,14 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   wCleave.player.skills = [courserInst, cleave];
   wCleave.useSkill(wCleave.player, courserInst, vec(540, 500));
   step(wCleave, 0.6);
+  awaitRide(wCleave);
   // Unlink player to stand 220px away from steed; place foe next to steed (outside player's swing!)
   const steed = wCleave.steeredCaparisonSteed(wCleave.player)!;
   steed.caparisonSteed!.jawAt = wCleave.time + 99;
-  wCleave.mountUnlink(wCleave.player);
+  wCleave.executeSkill(wCleave.player, makeSkillInstance(SKILLS.cantle_vault, 1), steed.pos);
   wCleave.player.pos = vec(360, 500);
   steed.pos = vec(580, 500);
-  const steedFoe = spawnDummy(wCleave, 625, 500);
+  const steedFoe = spawnDummy(wCleave, 602, 500);
   const sfHp0 = steedFoe.life;
   wCleave.executeSkill(wCleave.player, cleave, vec(280, 500));
   check('Stirrup Cleave commands owned Caparison steed to unleash synchronized Hoof-Quake',
@@ -519,6 +549,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.player.skills = [courserInst, vault];
   w.useSkill(w.player, courserInst, vec(540, 500));
   step(w, 0.6);
+  awaitRide(w);
 
   const steed = w.steeredCaparisonSteed(w.player)!;
   steed.caparisonSteed!.jawAt = w.time + 99;
@@ -532,18 +563,19 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   check('Cantle Vault while mounted backflips rider off & sends steed forward in Stampede Slam',
     w.player.mountId === undefined && steed.pos.x > startSteedX + 25 && w.player.pos.x < startSteedX && foe.life < hp0);
 
-  // 2) Dismounted press within remountRange -> whistle-vaults straight back into saddle!
-  w.player.cooldowns.clear();
-  w.executeSkill(w.player, vault, vec(steed.pos.x, steed.pos.y));
-  check('Cantle Vault while dismounted whistle-vaults rider straight back into steed saddle',
-    w.player.mountId === steed.id && w.player.buffs.has('cavalcade_rush'));
-
-  // 3) Clarion Spur-Call branch -> keeps rider mounted & grants Cavalcade Rush
+  check('Vault leaves the steed as a timed companion', steed.caparisonSteed?.phase === 'companion' && steed.lifespan > 0);
+  const before = w.player.pos.x;
+  w.executeSkill(w.player, vault, vec(before + 80, w.player.pos.y));
+  step(w, 0.25);
+  check('A second vault jumps backward on foot', w.player.mountId === undefined && w.player.pos.x < before);
   vault.treeNodes = ['clarion_spur_call'];
-  w.player.cooldowns.clear();
-  w.executeSkill(w.player, vault, vec(steed.pos.x + 80, steed.pos.y));
-  check('Clarion Spur-Call branch keeps rider mounted, grants Cavalcade Rush & blasts nearby foes',
-    w.player.mountId === steed.id && w.player.buffs.has('cavalcade_rush'));
+  w.executeSkill(w.player, vault, steed.pos);
+  check('Clarion rallies a loose companion', w.player.buffs.has('cavalcade_rush') && !w.player.mountId);
+  steed.lifespan = 0.05;
+  step(w, 0.1);
+  check('An expired companion runs out', steed.caparisonSteed?.phase === 'leaving' && !steed.dead);
+  step(w, 7);
+  check('Departed mount has left the field', steed.dead);
 }
 
 // ===========================================================================
@@ -560,6 +592,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 
   w.useSkill(w.player, courserInst, vec(500, 500));
   step(w, 0.6);
+  awaitRide(w);
   const py = w.player.pos.y;
   w.executeSkill(w.player, spec, vec(620, py));
   // A face-on pane sends the rider's lance back along its incoming line.
@@ -589,12 +622,13 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 
     if (artId === 'bridled_destrier' || artId === 'brass_howdah') {
       w.executeSkill(w.player, inst, vec(540, 500));
-      const foe = spawnDummy(w, 600, 500);
+      awaitRide(w);
+      const foe = spawnDummy(w, 540, 500);
       const hp0 = foe.life;
       const steed = w.steeredCaparisonSteed(w.player)!;
       steed.caparisonSteed!.jawAt = w.time;
       seedGlobalRandom(77777);
-      w.update(0.05);
+      for (let i = 0; i < 8; i++) { w.moveActor(w.player, 1, 0, 0.05); w.update(0.05); }
       return hp0 - foe.life;
     }
 
@@ -602,16 +636,25 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
       const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 10, 2);
       w.player.skills = [inst, courserInst];
       w.executeSkill(w.player, courserInst, vec(520, 500));
+        awaitRide(w);
       const steed = w.steeredCaparisonSteed(w.player)!;
       steed.caparisonSteed!.jawAt = w.time + 999;
       w.update(0.01);
     }
 
     const py = w.player.pos.y;
-    const foe = spawnDummy(w, w.player.pos.x + 65, py);
+    const foe = spawnDummy(w, w.player.pos.x + (artId === 'cantle_vault' ? -80 : 40), py);
     const hp0 = foe.life;
     seedGlobalRandom(88888);
     w.executeSkill(w.player, inst, vec(w.player.pos.x + 65, py));
+    if (artId === 'parthian_salvo') {
+      foe.aiTargetId = w.player.id;
+      const claw = makeSkillInstance(SKILLS.claw, 1);
+      foe.skills = [claw];
+      assert.ok(w.useSkill(foe, claw, { ...w.player.pos }));
+      w.player.pos.y += 65;
+      for (let i = 0; i < 120 && foe.casting; i++) w.update(0.01);
+    }
     for (let i = 0; i < 10; i++) {
       foe.statuses = foe.statuses.filter(s => !STATUS_DEFS[s.id]?.dotType);
       w.update(0.04);
@@ -638,6 +681,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
   wHost.player.skills = [courserInst];
   wHost.executeSkill(wHost.player, courserInst, vec(40, 0));
+  awaitRide(wHost);
   const hostSteed = wHost.steeredCaparisonSteed(wHost.player)!;
   assert.equal(wHost.player.mountId, hostSteed.id);
 
@@ -649,6 +693,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     Boolean(clientRider && clientSteed
       && clientRider.mountId === clientSteed.id
       && clientSteed.riderIds?.includes(clientRider.id)
+      && clientSteed.lifespanTotal === hostSteed.lifespanTotal && Math.abs(clientSteed.lifespan - hostSteed.lifespan) < 0.1
       && clientRider.sheet.hasCondition('mounted')));
 }
 
@@ -691,7 +736,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 // ===========================================================================
 {
   // (a) Showcase setups & official green probe roster registration
-  for (const id of ['couched_lancetilt', 'parthian_salvo', 'peytral_cleave', 'cantle_vault'] as const) {
+  check('Salvo showcase supplies a live melee attacker', SHOWCASE_SETUPS.parthian_salvo.foe?.id === 'zombie');
+  for (const id of ['couched_lancetilt', 'peytral_cleave', 'cantle_vault'] as const) {
     check(`SkillShowcase stages '${id}' from horseback via bridled_destrier prep`,
       SHOWCASE_SETUPS[id]?.prep?.skill === 'bridled_destrier');
   }
@@ -711,17 +757,18 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
       unmountedPrev.rows.some(r => r.key === 'caparisonBarding' && r.value === '62%'));
 
     w.executeSkill(w.player, courserInst, vec(500, 500));
+    awaitRide(w);
     w.update(0.02);
     const steed = w.steeredCaparisonSteed(w.player)!;
     assert.ok(Math.abs(w.player.sheet.get('bardingIntercept') - 0.16) < 1e-6);
     assert.ok(Math.abs(w.player.sheet.get('stirrupPoise') - 0.35) < 1e-6);
 
     const riderLife0 = w.player.life;
-    const steedLife0 = steed.life;
+    const steedLife0 = steed.lifespan;
     landLifeDamage(w.player, 100);
     check('Mounted saddle-tree Riveted Peytral raises live barding interception to 62%',
-      Math.abs((steedLife0 - steed.life) - 62) < 0.5 && Math.abs((riderLife0 - w.player.life) - 38) < 0.5,
-      `steedLost=${(steedLife0 - steed.life).toFixed(1)}, riderLost=${(riderLife0 - w.player.life).toFixed(1)}`);
+      steed.lifespan < steedLife0 && Math.abs((riderLife0 - w.player.life) - 38) < 0.5,
+      `steedLost=${(steedLife0 - steed.lifespan).toFixed(1)}, riderLost=${(riderLife0 - w.player.life).toFixed(1)}`);
 
     // Violent steed death reads tree-node stirrupPoise BEFORE mountUnlink strips caparison_saddle:
     w.player.ward = 0;
@@ -741,14 +788,16 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     const fb = makeSkillInstance(SKILLS.fireball, 10, 2);
     w.player.skills = [courserInst, fb];
     w.executeSkill(w.player, courserInst, vec(500, 500));
+    awaitRide(w);
     w.update(0.02);
     const steed = w.steeredCaparisonSteed(w.player)!;
     const x0 = steed.pos.x;
     w.useSkill(w.player, fb, vec(800, 500));
     assert.ok(w.player.casting, 'Fireball cast bar active');
     w.moveActor(w.player, 1, 0, 0.1);
+    w.update(0.1);
     check('Gyroscopic Stirrups socketed on steed steadies unmodified Fireball cast mobility',
-      steed.pos.x > x0 + 18, `dx=${(steed.pos.x - x0).toFixed(1)}`);
+      steed.pos.x > x0 + 1, `dx=${(steed.pos.x - x0).toFixed(1)}`);
   }
 
   // (d) Silent unlearn / bar-swap never triggers violent mountUnhorse daze

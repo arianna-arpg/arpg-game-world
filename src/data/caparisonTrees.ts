@@ -10,7 +10,7 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
       {
         caparison: {
           kind: 'steed', bardingShare: 0.46, saddleStrideBonus: 0.16,
-          trampleRadius: 34, trampleScale: 0.64, jawMode: 'bite', jawInterval: 1.15, jawScale: 0.92, jawRadius: 165,
+          trampleRadius: 18, trampleScale: 0.44,
         },
       }),
     [n('riveted_peytral', 'Riveted Peytral', '+16% Saddle Barding Interception and 25% increased minion life.',
@@ -33,11 +33,11 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
         summon: { maxActive: 2 },
         caparison: {
           kind: 'steed', bardingShare: 0.28, saddleStrideBonus: 0.24,
-          trampleRadius: 32, trampleScale: 0.56, jawMode: 'bite', jawInterval: 1.05, jawScale: 0.84, jawRadius: 165,
+          trampleRadius: 18, trampleScale: 0.44,
         },
       }),
-    [n('quick_buckle_cinch', 'Quick-Buckle Cinch', '28% increased cast speed, 22% increased cooldown recovery, and 20% reduced mana cost.',
-      [mod('castSpeed', 'increased', 0.28), mod('cooldownRecovery', 'increased', 0.22), mod('manaCost', 'increased', -0.2)]),
+    [n('quick_buckle_cinch', 'Quick-Buckle Cinch', '28% better mount handling, 22% faster cooldown recovery and 20% lower mana cost.',
+      [mod('mountHandling', 'increased', 0.28), mod('cooldownRecovery', 'increased', 0.22), mod('manaCost', 'increased', -0.2)]),
       n('spurred_outriders', 'Spurred Outriders', '20% increased Saddle Stride and 28% increased minion haste.',
         [mod('saddleStride', 'increased', 0.2), mod('minionHaste', 'increased', 0.28)]),
       n('frost_rime_hoofprints', 'Frost-Rime Hoofprints', 'Converts 50% of physical damage to cold damage and grants +30% chance to Chill.',
@@ -58,7 +58,7 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
       {
         caparison: {
           kind: 'steed', bardingShare: 0.42, saddleStrideBonus: 0.06,
-          trampleRadius: 38, trampleScale: 0.72, jawMode: 'furnace', jawInterval: 1.38, jawScale: 0.94, jawRadius: 168,
+          trampleRadius: 22, trampleScale: 0.39, jawMode: 'furnace', jawInterval: 2.4, jawScale: 0.55, jawRadius: 48,
           extraSeats: 1, outriderId: 'caparison_arbalist',
         },
       }),
@@ -81,7 +81,7 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
       {
         caparison: {
           kind: 'steed', bardingShare: 0.40, saddleStrideBonus: 0.16,
-          trampleRadius: 40, trampleScale: 0.76, jawMode: 'furnace', jawInterval: 1.30, jawScale: 0.96, jawRadius: 168,
+          trampleRadius: 22, trampleScale: 0.39, jawMode: 'furnace', jawInterval: 2.4, jawScale: 0.55, jawRadius: 48,
         },
       }),
     [n('glacial_tread_quake', 'Glacial Tread-Quake', '38% increased Trample Force and +25% chance to Freeze.',
@@ -101,9 +101,8 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
 
   couched_lancetilt: tree([
     n('grand_lists_skewering', 'Grand Lists Skewering',
-      'Extends the couched lance tilt to 280 distance, grants Phasing during the charge so you skewer clean through massed ranks, and deals 22% more damage against hoof-trampled enemies, at +0.8s cooldown.',
-      [mod('damage', 'more', 0.22, ['vs:trampled']), mod('addedCooldown', 'flat', 0.8)],
-      { dash: { distance: 280, speed: 650, width: 36, corridorScale: 1.0, phase: true } }),
+      'Lengthens the lance by 25%. Deal 22% more damage to trampled foes. Adds 0.8 seconds of cooldown.',
+      [mod('meleeReach', 'increased', 0.25), mod('damage', 'more', 0.22, ['vs:trampled']), mod('addedCooldown', 'flat', 0.8)]),
     [n('tourney_vamplate', 'Tourney Vamplate', '28% increased Caparison Mastery and +25% Stirrup Poise.',
       [mod('caparisonGain', 'increased', 0.28), mod('stirrupPoise', 'flat', 0.25)]),
       n('galvanized_pennon', 'Galvanized Pennon', 'Converts 50% of physical damage to lightning damage and grants +30% chance to Shock.',
@@ -118,20 +117,14 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
         [mod('damage', 'more', 0.2, undefined, 'mounted')])],
   ], [
     n('cinder_pennon_charge', 'Cinder-Pennon Charge',
-      'Converts 50% of physical damage to fire damage and sows a blazing hoof-wake of scorched ground along the entire tilt corridor.',
-      [mod(conversionStat('physical', 'fire'), 'flat', 0.5), mod('apply_burn', 'flat', 0.3)],
-      {
-        dash: {
-          distance: 210, speed: 620, width: 34, corridorScale: 1.0,
-          trailZone: { radius: 26, duration: 2.8, tickInterval: 0.4, damageScale: 0.36 },
-        },
-      }),
+      'Convert half the lance’s physical damage to fire and gain a 30% chance to burn.',
+      [mod(conversionStat('physical', 'fire'), 'flat', 0.5), mod('apply_burn', 'flat', 0.3)]),
     [n('swift_couched_rest', 'Swift-Couched Rest', '28% increased cooldown recovery and 25% reduced mana cost.',
       [mod('cooldownRecovery', 'increased', 0.28), mod('manaCost', 'increased', -0.25)]),
       n('scorched_hoof_wake', 'Scorched Hoof-Wake', 'Penetrates 14% fire resistance and grants 35% increased effect duration.',
         [mod('firePen', 'flat', 0.14), mod('effectDuration', 'increased', 0.35)]),
-      n('explosive_arrival', 'Explosive Tilt-Stop', 'Unleashes an arrival blast dealing 75% skill damage in an area when the charge finishes.',
-        [mod('moveExplode', 'flat', 0.75)])],
+      n('explosive_arrival', 'Flared Lancehead', 'A wider lance tip catches enemies just outside the shaft.',
+        [mod('aoeRadius', 'increased', 0.45)])],
     [n('serrated_lance_flukes', 'Serrated Lance-Flukes', '+35% chance to Bleed and 25% increased status magnitude.',
       [mod('apply_bleed', 'flat', 0.35), mod('statusMagnitude', 'increased', 0.25)]),
       n('spurred_lunge', 'Spurred Lunge', '22% increased Saddle Stride and 24% increased Caparison Mastery.',
@@ -143,7 +136,7 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
 
   parthian_salvo: tree([
     n('carbine_repeater_rack', 'Carbine Repeater Rack',
-      'Converts Parthian Salvo into a rapid-fire re-aimed Salvo with +2 additional projectiles and +1 pierce, at 16% less damage per shot.',
+      'Return three arrows in quick succession. Each pierces one extra target and deals 16% less damage.',
       [mod('fireSalvo', 'flat', 1), mod('projectileCount', 'flat', 2), mod('pierceCount', 'flat', 1), mod('damage', 'more', -0.16)]),
     [n('rifled_saddle_holster', 'Rifled Saddle-Holster', '30% increased projectile speed and 26% increased Caparison Mastery.',
       [mod('projectileSpeed', 'increased', 0.3), mod('caparisonGain', 'increased', 0.26)]),
@@ -159,8 +152,8 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
         [mod('attackSpeed', 'increased', 0.26), mod('manaCost', 'increased', -0.25)])],
   ], [
     n('cantabrian_wheel', 'Cantabrian Wheel',
-      'Fires +3 additional arrows splayed across a full 360-degree encirclement ring around your galloping steed, at 14% slower attack speed.',
-      [mod('projectileCount', 'flat', 3), mod('spreadAngle', 'more', 17), mod('attackSpeed', 'more', -0.14)]),
+      'Return four arrows in a broad fan. While mounted, the fan stays within your forward firing arc. Attack speed is 14% lower.',
+      [mod('projectileCount', 'flat', 3), mod('spreadAngle', 'more', 6), mod('attackSpeed', 'more', -0.14)]),
     [n('barbed_broadheads', 'Barbed Broadheads', '+35% chance to inflict Hoof-Trampled and +30% chance to Bleed.',
       [mod('apply_hoof_trampled', 'flat', 0.35), mod('apply_bleed', 'flat', 0.3)]),
       n('storm_fletched_shafts', 'Storm-Fletched Shafts', 'Converts 50% of physical damage to lightning damage and +1 projectile chain.',
@@ -178,11 +171,11 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
 
   peytral_cleave: tree([
     n('twin_flank_bardiche', 'Twin-Flank Bardiche',
-      'Sweeps both flanks in a wide 180-degree saddle arc while expanding your steed’s synchronized hoof-quake to 82 radius and 0.78x damage, at 12% slower attack speed.',
+      'Sweeps both flanks in a wide 180-degree saddle arc while expanding your steed’s synchronized hoof-quake to 34 radius and 0.45× damage, at 12% slower attack speed.',
       [mod('attackSpeed', 'more', -0.12)],
       {
         arcDeg: 180,
-        caparison: { kind: 'sweep', steedSyncRadius: 82, steedSyncScale: 0.78, impulseScale: 1.2 },
+        caparison: { kind: 'sweep', steedSyncRadius: 34, steedSyncScale: 0.45, impulseScale: 1.2 },
       }),
     [n('seismic_hoof_stamp', 'Seismic Hoof-Stamp', '40% increased Trample Force and 24% increased area of effect.',
       [mod('trampleForce', 'increased', 0.4), mod('aoeRadius', 'increased', 0.24)]),
@@ -202,7 +195,7 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
       [mod('damage', 'more', 0.28), mod('attackSpeed', 'increased', 0.2)],
       {
         arcDeg: 68,
-        caparison: { kind: 'sweep', steedSyncRadius: 60, steedSyncScale: 0.68, impulseScale: 0.9 },
+        caparison: { kind: 'sweep', steedSyncRadius: 24, steedSyncScale: 0.38, impulseScale: 0.9 },
       }),
     [n('galloping_tempo', 'Galloping Sabre-Tempo', '22% increased Saddle Stride, +45% Saddle Cast Mobility, and 25% reduced mana cost.',
       [mod('saddleStride', 'increased', 0.22), mod('saddleCastMobility', 'flat', 0.45), mod('manaCost', 'increased', -0.25)]),
@@ -221,9 +214,9 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
 
   cantle_vault: tree([
     n('clarion_spur_call', 'Clarion Spur-Call',
-      'Instead of dismounting, blows a brass cavalry clarion that seats or keeps you mounted, spurs you and your steeds into Cavalcade Rush (+28% move speed, +18% attack/cast speed), immediately resets steed strike timers, and unleashes a 78-radius shockwave.',
+      'Sound the horn to quicken yourself and your steeds for a short time. Ready their next vent and strike nearby foes.',
       [mod('cooldownRecovery', 'increased', 0.15)],
-      { caparisonCommand: { mode: 'spur', range: 260, damageScale: 1.32, burstRadius: 78, impulse: 165 } }),
+      { caparisonCommand: { mode: 'spur', range: 120, damageScale: 0.75, burstRadius: 36, impulse: 52 } }),
     [n('thundering_bugle', 'Thundering Bugle', '28% increased area of effect and 40% increased effect duration.',
       [mod('aoeRadius', 'increased', 0.28), mod('effectDuration', 'increased', 0.4)]),
       n('brazen_spur_rowels', 'Brazen Spur-Rowels', '30% increased Caparison Mastery and 22% increased Saddle Stride.',
@@ -238,9 +231,9 @@ export const CAPARISON_TREES: Record<string, SkillTreeSpec> = {
         [mod('damage', 'increased', 0.24, ['vs:trampled']), mod('trampleForce', 'increased', 0.35)])],
   ], [
     n('meteor_dismount', 'Meteor Dismount',
-      'Amplifies Cantle Vault into a devastating 1.60x damage sky-high vault that ripples +1 forward cascade shockwave down the stampede line.',
+      'Vault farther and send a second shockwave forward.',
       [mod('aoeCascade', 'flat', 1), mod('manaCost', 'increased', 0.15)],
-      { caparisonCommand: { mode: 'vault', range: 260, damageScale: 1.60, burstRadius: 76, impulse: 195 } }),
+      { caparisonCommand: { mode: 'vault', range: 134, damageScale: 0.85, burstRadius: 37, impulse: 60 } }),
     [n('acrobats_cantle_spring', "Acrobat's Cantle-Spring", '+45% Stirrup Poise and 28% increased cooldown recovery.',
       [mod('stirrupPoise', 'flat', 0.45), mod('cooldownRecovery', 'increased', 0.28)]),
       n('rime_shatter_landing', 'Rime-Shatter Vault', 'Converts 50% of physical damage to cold damage and grants +30% chance to Freeze.',

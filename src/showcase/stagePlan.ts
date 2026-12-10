@@ -175,6 +175,11 @@ export function planStage(def: SkillDef, setupRow?: ShowcaseSetup): StagePlan {
     }
   }
 
+  if (def.caparison?.counterUpkeep) {
+    spots = [{ x: 34, y: 0 }];
+    aimMode = 'foe';
+    aim = spots[0];
+  }
   const foes: StageFoe[] = spots.map(p => ({ ...p, id: cfg.foe, dummy: true }));
   if (setup.foe) foes[0] = { ...foes[0], id: setup.foe.id, dummy: false, lifeFrac: setup.foe.lifeFrac };
   const cluster: StagePoint = {

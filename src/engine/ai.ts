@@ -685,7 +685,7 @@ export function updateAI(actor: Actor, world: World, dt: number): void {
   if (actor.defId && MONSTERS[actor.defId]?.driven) return;
   // BRIDLED CAPARISON STEEDS (engine/caparisons.ts): while their owner sits in the
   // saddle, WASD/stick reins steer the steed directly; autonomous AI resumes afoot.
-  if (actor.caparisonSteed && actor.owner && actor.riderIds?.includes(actor.owner.id)) return;
+  if (actor.caparisonSteed && (actor.caparisonSteed.phase !== 'companion' || actor.dash)) return;
   // NEUTRAL-until-roused (Conclave cultists chanting in place, Migration herds ambling
   // through — wheeled by World.updateMigrants — and the Holdfast toll-wardens holding
   // the gate): dormant until a wounding hit sets aiAwakened (World.resolveHit). Per-

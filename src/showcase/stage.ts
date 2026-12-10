@@ -238,6 +238,26 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
           else return { dx: dx / distance, dy: dy / distance, aim, held, edge };
         }
       }
+    } else if (acting && inst.def.caparison?.counterUpkeep && primary) {
+      if (!presses && idle()) { press(slot, primary.pos); presses++; }
+      if (p.activeAuras.has(inst.def.id) && idle() && !primary.casting && !primary.useLock &&
+        Math.hypot(primary.pos.x - p.pos.x, primary.pos.y - p.pos.y) <= primary.radius + p.radius + 20) {
+        const swing = primary.skills.find(s => s?.def.delivery.type === 'melee');
+        if (swing) { primary.aiTargetId = p.id; world.useSkill(primary, swing, { ...p.pos }); }
+      }
+      if (p.activeAuras.has(inst.def.id) && primary.casting && Math.hypot(primary.pos.x - p.pos.x, primary.pos.y - p.pos.y) < 85) {
+        const angle = primary.facing + Math.PI * 0.5;
+        return { dx: Math.cos(angle), dy: Math.sin(angle), held, edge, aim: primary.pos };
+      }
+    } else if (acting && (inst.def.caparison?.kind === 'steed' || plan.prep?.skill === 'bridled_destrier') && primary) {
+      const mount = world.steeredCaparisonSteed(p);
+      if (!mount && !presses && idle()) { press(prepSlot >= 0 ? prepSlot : slot, primary.pos); presses++; }
+      if (mount) {
+        const dx = primary.pos.x - mount.pos.x, dy = primary.pos.y - mount.pos.y;
+        const gap = Math.hypot(dx, dy);
+        if (prepSlot >= 0 && idle() && gap < 74 && t - lastPress > 0.6) { press(slot, primary.pos); lastPress = t; }
+        return { dx: dx / Math.max(1, gap), dy: dy / Math.max(1, gap), aim: primary.pos, held, edge };
+      }
     } else if (acting && inst.def.leyden?.kind === 'riposte') {
       const incoming = primary?.casting;
       const windup = Math.max(CAST_TIMING.minBar, p.skillUseTime(inst));

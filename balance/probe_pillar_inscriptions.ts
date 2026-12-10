@@ -301,11 +301,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   steedInst.sockets.forEach(s => { if (s && s.def.id === 'stormbound_legion') s.level = 15; });
   w.player.skills[1] = steedInst;
   w.executeSkill(w.player, steedInst, vec(w.player.pos.x, w.player.pos.y));
+  for (let i = 0; i < 140 && w.player.mountId === undefined; i++) w.update(0.05);
 
   const outrider = w.actors.find(a => !a.dead && a.defId === 'caparison_arbalist' && a.owner === w.player);
   const arrowInst = outrider?.skills.find(sk => sk?.def.id === 'piercing_arrow');
   const forwardedIds = (arrowInst?.sockets ?? []).filter(Boolean).map(s => s!.def.id);
-  step(w, 2.2);
+  for (let i = 0; i < 14; i++) { w.moveActor(w.player, 1, 0, 0.05); w.update(0.05); }
   const shockedBySteed = nearSteedFoe.statuses.some(s => s.id === 'shock');
   check('Dorsal Clockwork Outrider boards Splitting + Catoptric Volley while steed applies Stormbound Legion Shock',
     !!outrider && forwardedIds.includes('splitting') && forwardedIds.includes('catoptric_volley') && shockedBySteed,
@@ -353,6 +354,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const steedA = makeSkillInstance(SKILLS.bridled_destrier, 10, 1);
   w3.player.skills[0] = steedA;
   w3.executeSkill(w3.player, steedA, vec(w3.player.pos.x, w3.player.pos.y));
+  for (let i = 0; i < 140 && w3.player.mountId === undefined; i++) w3.update(0.05);
   const writA = makeSkillInstance(SKILLS.fulgur_writ, 10, 1);
   const cavalryFoeA = spawnFoe(w3, w3.player.pos.x + 170, w3.player.pos.y, 12000);
   const bareLance = makeSkillInstance(SKILLS.siderite_lance, 10, 2);
@@ -365,7 +367,9 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const steedB = makeSkillInstance(SKILLS.bridled_destrier, 10, 1);
   w4.player.skills[0] = steedB;
   w4.executeSkill(w4.player, steedB, vec(w4.player.pos.x, w4.player.pos.y));
+  for (let i = 0; i < 140 && w4.player.mountId === undefined; i++) w4.update(0.05);
   const mountedActor = w4.steeredCaparisonSteed(w4.player)!;
+  mountedActor.caparisonSteed!.speed = 240;
   mountedActor.vel = vec(240, 0);
   mountedActor.velEst = vec(240, 0);
   const cavalryFoeB = spawnFoe(w4, w4.player.pos.x + 170, w4.player.pos.y, 12000);
@@ -500,9 +504,9 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     }
     w.player.skills[0] = howdah;
     w.executeSkill(w.player, howdah, vec(w.player.pos.x, w.player.pos.y));
-    const closeFoe = spawnFoe(w, w.player.pos.x + 90, w.player.pos.y, 12000);
-    const farFoe = spawnFoe(w, w.player.pos.x + 320, w.player.pos.y, 12000); // > 235 bare furnace reach, < 465 Eager Hunt furnace reach!
-    step(w, 2.0);
+    const closeFoe = spawnFoe(w, w.player.pos.x + 30, w.player.pos.y + 18, 12000);
+    const farFoe = spawnFoe(w, w.player.pos.x + 28, w.player.pos.y + 76, 12000);
+    step(w, 0.65);
     return { closeDmg: closeFoe.maxLife() - closeFoe.life, farBurn: farFoe.statuses.some(s => s.id === 'burn') };
   };
   const bareHowdah = measureHowdah(false);
@@ -525,12 +529,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   landLifeDamage(wCap.player, 100);
   const plyToreWithoutBleeding = pliesBefore >= 1 && steed.plies === pliesBefore - 1 && steed.life === steedHpBefore;
 
-  // Let furnace ignite frailFoes (within 168px jawRadius), then kill them beside bloomNeighbor (outside 168px furnace, inside 170px spread) -> burn spreads!
+  // Keep the first group inside the compact vent and its neighbor within death-spread range.
   const frailFoes = Array.from({ length: 5 }, (_, k) =>
-    spawnFoe(wCap, wCap.player.pos.x + 140, wCap.player.pos.y + (k - 2) * 8, 5000),
+    spawnFoe(wCap, wCap.player.pos.x + 32, wCap.player.pos.y + (k - 2) * 6, 5000),
   );
-  const bloomNeighbor = spawnFoe(wCap, wCap.player.pos.x + 250, wCap.player.pos.y, 5000);
-  step(wCap, 2.2);
+  const bloomNeighbor = spawnFoe(wCap, wCap.player.pos.x + 120, wCap.player.pos.y + 42, 5000);
+  step(wCap, 0.65);
   for (const ff of frailFoes) wCap.kill(ff, false, wCap.player);
   const bloomSpread = bloomNeighbor.statuses.some(s => s.id === 'burn');
   check('Chitinous Brood carapace plies absorb barding-intercepted blows & Final Bloom spreads Twin-Seat Howdah furnace burns',
@@ -650,6 +654,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wMountMove.player.skills[2] = riftstep;
   wMountMove.player.skills[3] = crushLeap;
   wMountMove.executeSkill(wMountMove.player, courser, vec(wMountMove.player.pos.x, wMountMove.player.pos.y));
+  for (let i = 0; i < 140 && wMountMove.player.mountId === undefined; i++) wMountMove.update(0.05);
   const cSteed = wMountMove.steeredCaparisonSteed(wMountMove.player)!;
   const startMx = cSteed.pos.x;
   const chgFoe = spawnFoe(wMountMove, startMx + 90, cSteed.pos.y, 12000);

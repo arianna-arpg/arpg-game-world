@@ -329,10 +329,11 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       writ.sockets[0] = { def: SUPPORTS.outrider_reins, level: 3 };
       w.player.skills = [courser, writ];
       w.executeSkill(w.player, courser, vec(500, 500));
+      for (let tick = 0; tick < 140 && w.player.mountId === undefined; tick++) w.update(0.05);
       const st = w.steeredCaparisonSteed(w.player)!;
       st.caparisonSteed!.jawAt = w.time + 99;
       w.update(0.01);
-      st.vel = gallop ? vec(320, 0) : vec(0, 0);
+      st.caparisonSteed!.speed = gallop ? 320 : 0;
       const foe = spawnDummy(w, 660, 500);
       const hp0 = foe.life;
       seedGlobalRandom(9711);
@@ -424,6 +425,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   const cinderWrit = makeSkillInstance(SKILLS.cinder_writ, 12, 2);
   wTransit.player.skills = [courser, cinderWrit];
   wTransit.executeSkill(wTransit.player, courser, vec(500, 500));
+  for (let tick = 0; tick < 140 && wTransit.player.mountId === undefined; tick++) wTransit.update(0.05);
   const foeZ1 = spawnDummy(wTransit, 560, 500);
   wTransit.executeSkill(wTransit.player, cinderWrit, vec(560, 500));
   step(wTransit, 0.2);
@@ -481,6 +483,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   const liveCourser = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
   wLiveSeat.player.skills = [liveCourser];
   wLiveSeat.executeSkill(wLiveSeat.player, liveCourser, vec(500, 500));
+  for (let tick = 0; tick < 140 && wLiveSeat.player.mountId === undefined; tick++) wLiveSeat.update(0.05);
   step(wLiveSeat, 0.1);
   const countOutriders = () => wLiveSeat.actors.filter(a => !a.dead && a.defId === 'caparison_arbalist' && a.owner === wLiveSeat.player).length;
   const beforeSocket = countOutriders();
@@ -524,6 +527,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const kind = SKILLS[id].leyden?.kind;
     const demonstrated = kind === 'step' ? travel >= 50 && rep.dealt === 0
       : kind === 'riposte' ? !!opponent && opponent.life < openingLife && sw.player.leydenCharges > 0
+      : SKILLS[id].caparison?.counterUpkeep ? !!opponent && opponent.life < openingLife
       : rep.dealt > 0;
     if (rep.casts <= 0 || !demonstrated) {
       showcaseFailures.push(`${id}(casts=${rep.casts},dealt=${rep.dealt.toFixed(1)})`);
@@ -585,6 +589,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     ray.sockets[0] = { def: SUPPORTS.outrider_reins, level: 4 };
     wCross.player.skills = [courser, prism, ray];
     wCross.executeSkill(wCross.player, courser, vec(450, 500));
+    for (let tick = 0; tick < 140 && wCross.player.mountId === undefined; tick++) wCross.update(0.05);
     wCross.executeSkill(wCross.player, prism, vec(515, 500));
     const pane = wCross.activeOpticsOf(wCross.player)[0];
     pane.facing = 0;

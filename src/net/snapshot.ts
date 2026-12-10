@@ -257,7 +257,7 @@ export interface ActorW {
   con?: { kind: string; domeRadius?: number; timer?: number; armingDuration?: number; detonationLeft?: number; overcharged?: number;
     cul?: [stage: number, strain: number, remaining?: number, total?: number]; ley?: number };
   fuse?: number;               // armed bomber fuse
-  leap?: { timer: number; total: number; vent?: number };  // airborne leap (body swell; `vent` = the vent-ride's column radius — the steam jet draws)
+  leap?: { timer: number; total: number; vent?: number; vault?: true };  // airborne leap (body swell; `vent` = the vent-ride's column radius — the steam jet draws)
   /** Snake/worm trailing segments. SEGMENT-FABRIC extras ride only when
    *  live (bosses, briefly): `ht` = hittable chain (solid draw + hitbox
    *  overlay truth), `wd` = torn-segment bitmask (torn draws/tests smaller),
@@ -267,7 +267,7 @@ export interface ActorW {
 
   tone?: import('../engine/stats').DamageType;
 
-  cap?: [string, number];
+  cap?: [string, number, NonNullable<Actor['caparisonSteed']>['phase']?, number?, number?, number?];
 
 
 
@@ -883,7 +883,8 @@ function actorToW(a: Actor, world: World): ActorW {
   if (a.extraParts?.length) w.ep = a.extraParts;
   if (a.rarity) w.rarity = a.rarity;
   if (a.tone) w.tone = a.tone;
-  if (a.caparisonSteed) w.cap = [a.caparisonSteed.inst.def.id, Math.round(a.caparisonSteed.bardingShare * 100) / 100];
+  if (a.caparisonSteed) w.cap = [a.caparisonSteed.inst.def.id, Math.round(a.caparisonSteed.bardingShare * 100) / 100,
+    a.caparisonSteed.phase, Math.round(a.lifespan * 10) / 10, Math.round(a.lifespanTotal * 10) / 10, Math.round(a.caparisonSteed.speed)];
   if (a.syzygyStars || a.syzygyOverload || a.syzygyNeedle !== 0 || a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality')) {
     const inTot = a.syzygyTotalityUntil > world.time || a.buffs.has('syzygy_totality');
     const totCode = inTot ? (a.syzygyTotalityPole === 'lunar' ? -1 : 1) : 0;
@@ -1095,6 +1096,7 @@ function actorToW(a: Actor, world: World): ActorW {
     w.leap = a.leap.vent
       ? { timer: a.leap.timer, total: a.leap.total, vent: a.leap.vent.columnR }
       : { timer: a.leap.timer, total: a.leap.total };
+    if (a.leap.vault) w.leap.vault = true;
   }
   if (a.worm) {
     w.worm = { seg: a.worm.segments.map(v2), taper: a.worm.taper };
@@ -1872,8 +1874,9 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
     }
     a.rarity = aw.rarity as Actor['rarity'];
     a.tone = aw.tone;
+    if (aw.cap) { a.lifespan = aw.cap[3] ?? 0; a.lifespanTotal = aw.cap[4] ?? 0; }
     a.caparisonSteed = aw.cap && SKILLS[aw.cap[0]]
-      ? { inst: makeSkillInstance(SKILLS[aw.cap[0]], 1), bardingShare: aw.cap[1], jawAt: -999, trampleHits: new Map(), extraSeats: 0 }
+      ? { phase: aw.cap[2] ?? 'ridden', speed: aw.cap[5] ?? 0, heading: a.facing, lastPos: { ...a.pos }, hoofSide: false, hoofDistance: 0, inst: makeSkillInstance(SKILLS[aw.cap[0]], 1), bardingShare: aw.cap[1], jawAt: -999, trampleHits: new Map(), extraSeats: 0 }
       : undefined;
     if (aw.syz) {
       a.syzygyStars = aw.syz[2] ?? 0; a.syzygyOverload = aw.syz[3] ?? 0;
@@ -1996,7 +1999,7 @@ export function applySnapshot(world: World, snap: StateSnapshot, prev?: StateSna
       : undefined;
     a.fuse = aw.fuse;
     a.leap = aw.leap
-      ? ({ timer: aw.leap.timer, total: aw.leap.total,
+      ? ({ timer: aw.leap.timer, total: aw.leap.total, vault: aw.leap.vault,
         vent: aw.leap.vent !== undefined ? { columnR: aw.leap.vent } : undefined } as unknown as LeapState)
       : undefined;
     if (aw.worm) {

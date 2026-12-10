@@ -146,6 +146,8 @@ export interface GainEvent {
 
 /** A cast in progress (also drives the cast bar above the actor's head). */
 export interface CastingState {
+  lanceHits?: Set<number>;
+  counterTarget?: Actor;
   /** Slot whose physical press opened this cast. */
   inputSlot?: number;
   leydenSequence?: import('./leyden').LeydenSequence;
@@ -625,6 +627,7 @@ export interface LeapState {
   inst: SkillInstance;
   dmgMult: number;
   flatBonus?: Partial<Record<DamageType, number>>;
+  vault?: boolean;
   wasUntargetable: boolean;
   /** CAST HONESTY (LeapDelivery.telegraph): the landing ring is painted at
    *  `dest` for the whole flight — drawn where it WILL land, read by the
@@ -2333,6 +2336,14 @@ export class Actor {
   };
   /** CAPARISON STEED STATE (engine/caparisons.ts): stamped on player-bridled war-steeds & howdah-colossi. */
   caparisonSteed?: {
+    phase: 'approaching' | 'ridden' | 'companion' | 'leaving';
+    heading: number;
+    speed: number;
+    intent?: Vec2;
+    lastPos: Vec2;
+    hoofDistance: number;
+    hoofSide: boolean;
+    departureTime?: number;
     inst: SkillInstance;
     bardingShare: number;
     jawAt: number;
@@ -5378,6 +5389,7 @@ export class Actor {
     // EXCEPT an overdrive toggle with debt outstanding: the mortgage LOCKS
     // until the pool is repaid ("I need this NOW" has a bill).
     const d0 = inst.def.delivery;
+    if (inst.def.caparison?.counterUpkeep && this.activeAuras.has(inst.def.id)) return true;
     if (d0.type === 'aura' && d0.mode === 'toggle' && this.activeAuras.has(inst.def.id)) {
       if (d0.overdrive && (this.overdrive[d0.overdrive.lane]?.debt ?? 0) > 0) return false;
       // Life-locked toggles (Berserk) hold fast while the host is healthy.

@@ -1350,7 +1350,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const bardingBonus = caster.sheet.get('bardingIntercept', tags, saddleLocal);
       const share = resolveBardingShare(capSpec.bardingShare ?? 0.25, bardingBonus);
       push('caparisonBarding', ['stat/bardingIntercept', 'rule/caparisonMounts'], 'Barding interception', pct(share), 'headline',
-        `diverts rider life wounds onto steed (cap ${pct(CAPARISON_CFG.maxBardingIntercept)})`);
+        `trades ride time for protection (cap ${pct(CAPARISON_CFG.maxBardingIntercept)})`);
       const strideMult = Math.max(0.25, caster.sheet.get('saddleStride', tags, saddleLocal));
       const stride = ((1 + (capSpec.saddleStrideBonus ?? 0.12)) * strideMult) - 1;
       push('caparisonStride', ['stat/saddleStride', 'rule/caparisonMounts'], 'Saddle stride bonus', `${stride >= 0 ? '+' : ''}${pct(stride)}`, 'detail');
@@ -1380,23 +1380,23 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
           MONSTERS[outriderId].name, 'headline', `${extraSeats} turret seat${extraSeats === 1 ? '' : 's'}`);
       }
     } else if (capSpec.kind === 'charge') {
-      push('caparisonTilt', ['stat/caparisonGain', 'stat/saddleStride', 'status/hoof_trampled'], 'Mounted tilt', '+18% more damage, +15% distance', 'headline',
-        'drives steed without dismounting');
+      push('caparisonCharge', ['rule/caparisonMounts'], 'Mounted charge', '+15% distance', 'headline', 'drives your steed forward');
+    } else if (capSpec.kind === 'lance') {
+      push('caparisonTilt', ['stat/meleeReach', 'rule/caparisonMounts'], 'Lowered lance', '32% hit during windup', 'headline', 'once per enemy while riding, then a sweeping thrust');
     } else if (capSpec.kind === 'sweep' && capSpec.steedSyncScale) {
       const syncMult = capSpec.steedSyncScale * capGain * (1 + Math.max(0, trampleF - 1) * 0.5);
       push('caparisonSync', ['stat/caparisonGain', 'stat/trampleForce', 'rule/caparisonMounts'], 'Synchronized hoof-quake',
         pct(syncMult), 'headline',
         `radius ${Math.round((capSpec.steedSyncRadius ?? 90) * get('aoeRadius'))} around owned steeds`);
-    } else if (capSpec.kind === 'volley') {
-      push('caparisonMomentum', ['stat/saddleStride', 'stat/saddleCastMobility', 'rule/caparisonMounts'], 'Gallop momentum',
-        `+${pct(CAPARISON_CFG.momentumPer100Speed)} per 100 speed`, 'detail', 'up to +60% while riding');
+    } else if (capSpec.counterUpkeep) {
+      push('caparisonCounter', ['rule/caparisonMounts'], 'Counter stance', `${capSpec.counterUpkeep} mana/s`, 'headline', 'shoot back after avoiding an aimed melee attack');
     }
     const saddleMob = get('saddleCastMobility');
     if (saddleMob > 0) {
       push('caparisonSaddleMob', ['stat/saddleCastMobility', 'rule/caparisonMounts'], 'Saddle cast mobility',
         pct(Math.min(1, 0.35 + saddleMob)), 'detail', 'steers steed during cast bars');
     }
-  } else if (tags.has('caparison')) {
+  } else if (tags.has('caparison') && !inst.def.tags.includes('caparison')) {
     push('caparisonMomentum', ['stat/caparisonGain', 'stat/saddleStride', 'rule/caparisonMounts'], 'Gallop momentum',
       `+${pct(CAPARISON_CFG.momentumPer100Speed)} per 100 speed`, 'detail', 'up to +60% while riding');
     const saddleMob = get('saddleCastMobility');
@@ -1464,8 +1464,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       const modeLabel = fx.mode === 'spur' ? 'Clarion spur shockwave' : 'Cantle vault slam';
       push('caparisonCmdBurst', ['rule/caparisonMounts', 'stat/caparisonGain', 'status/hoof_trampled'], modeLabel,
         pct(fx.damageScale * cmdGain), 'headline',
-        fx.mode === 'spur' ? 'keeps saddle, spurs Cavalcade Rush & resets steed strike' : 'dismount-stampedes or whistle-remounts');
-      push('caparisonCmdRange', ['rule/caparisonMounts', 'stat/aoeRadius'], 'Vault reach / blast',
+        fx.mode === 'spur' ? 'keeps saddle, spurs Cavalcade Rush & resets steed strike' : 'vaults backward and sends the mount forward');
+      push('caparisonCmdRange', ['rule/caparisonMounts', 'stat/aoeRadius'], 'Stampede reach / blast',
         `${Math.round(fx.range)} / ${Math.round(fx.burstRadius * get('aoeRadius'))}`, 'detail');
     }
     if (fx.type === 'syzygyCommand') {

@@ -1,26 +1,7 @@
 // ---------------------------------------------------------------------------
-// REINS OF THE CAPARISON — Player Cavalry & Howdah-Golem Mastery (engine/caparisons.ts)
-//
-// Exposes and deepens Hollow Wake's sovereign two-body saddle fabric
-// (engine/mounts.ts: Actor.mountId / Actor.riderIds, seatPos, mountSeatRider,
-// mountUnlink, mountUnhorse) for player builds:
-//   - Bridled War-Steeds & Howdah-Colossi ('steed'): summoned sovereign war
-//     bodies whose saddles accept their summoner (and optional outrider crew
-//     or co-op riders!). While seated, player WASD/stick reins steer the steed
-//     directly, saddleCastMobility keeps the steed striding during casts,
-//     bardingIntercept diverts a share of incoming rider life wounds onto the
-//     steed's hull, galloping tramples foes in path ('hoof_trampled'), and
-//     the steed autonomously lashes/vents on its own combat clock.
-//   - Cavalry Tilt Charges ('charge'): mounted lance charges that drive the
-//     steed down a trample corridor without dismounting (or vault straight
-//     into a nearby steed's saddle mid-lunge when cast afoot!).
-//   - Saddle Broadsides & Outrider Barrages ('sweep' / 'volley'): stirrup
-//     cleaves that command synchronized steed hoof/tread slams and mobile
-//     horse-archery / carbine volleys scaling with gallop momentum.
-//   - Cantle Vault Acrobatics ('vault'): instant dismount backflips (sending
-//     the steed crashing forward in a Stampede Slam) or whistle-remount vaults
-//     that leap straight back into the saddle from across the arena.
-// ---------------------------------------------------------------------------
+// Reins of the Caparison. Distances are world units, and turning rates are radians per second.
+export const COURSER_REINS = { pace: 1, turn: 3.6, accelerate: 2.25, brake: 2.9, idlePace: 0 };
+export const HOWDAH_REINS = { pace: 0.72, turn: 1.45, accelerate: 1.2, brake: 1.5, idlePace: 0.65 };
 
 export const CAPARISON_CFG = {
   /** Maximum total fraction of rider life wounds intercepted by steed barding. */
@@ -29,18 +10,18 @@ export const CAPARISON_CFG = {
   trampleMinSpeed: 75,
   /** Per-enemy cooldown (seconds) between passive gallop trample hits. */
   trampleIcdSec: 0.55,
-  /** Maximum range to whistle-vault onto a living Caparison steed on re-press or Vault. */
-  remountRange: 440,
   /** Ward granted per 1.0 stirrupPoise when dismounting or being unhorsed. */
   bailoutWardBase: 48,
   /** Bonus hit damage scale per 100 moveSpeed on gallop-momentum skills. */
   momentumPer100Speed: 0.12,
 } as const;
 
-export type CaparisonKind = 'steed' | 'charge' | 'sweep' | 'volley';
+export type CaparisonKind = 'steed' | 'lance' | 'charge' | 'sweep' | 'volley';
 
 export interface CaparisonSpec {
   kind: CaparisonKind;
+  /** Mana per second while waiting to counter a missed melee attack. */
+  counterUpkeep?: number;
   /** 'steed': base fraction of rider life hits redirected onto the steed's life pool (0..0.80). */
   bardingShare?: number;
   /** 'steed': passive gallop trample footprint radius around the steed's chest. */
@@ -70,7 +51,7 @@ export interface CaparisonSpec {
 
 export interface CaparisonCommandEffect {
   type: 'caparisonCommand';
-  /** 'vault': dynamic dismount-stampede / whistle-remount / solo springboard vault!
+  /** 'vault': backward leap and optional forward stampede.
    *  'spur': spurs steed into frenzied gallop + synchronized trample nova! */
   mode: 'vault' | 'spur';
   range: number;

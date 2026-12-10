@@ -252,7 +252,7 @@ export const SHEET_CATS: Record<string, SheetCategoryDef> = {
       // Irons of the Telluric Compass (engine/telluric.ts)
       'telluricGain', 'telluricForce', 'telluricRange', 'fluxDischarge', 'telluricMaxPoles', 'dipolarOnHit',
       // Reins of the Caparison (engine/caparisons.ts)
-      'caparisonGain', 'bardingIntercept', 'trampleForce', 'saddleStride', 'stirrupPoise', 'saddleCastMobility',
+      'caparisonGain', 'bardingIntercept', 'trampleForce', 'mountHandling', 'saddleStride', 'stirrupPoise', 'saddleCastMobility',
       // Scales of the Syzygy (engine/syzygy.ts)
       'syzygyGain', 'syzygySwing', 'equinoxBurst', 'counterweightBonus', 'totalityDuration', 'escapementBridge',
       // Glasshouses of the Cultivar (engine/cultivars.ts)
@@ -1231,10 +1231,11 @@ const STAT_BLURBS: Record<string, string> = {
   fluxDischarge: 'Scales Flux Dissonance on a reversal and Flux Collapse when opposite bodies collide or an excited Lodestar is struck by the opposite pole.',
   telluricMaxPoles: 'Increases the number of living enemies you can brand with Lodestar Terrella at once.',
   dipolarOnHit: 'Alternately applies Boreal and Austral charges on hit. Reversing a charge deals Flux Dissonance to its bearer.',
-  caparisonGain: 'Multiplies the damage of Caparison cavalry arts, steed forehoof shockwaves and slag-furnace novas, passive gallop tramples, synchronized stirrup cleaves, and Cantle Vault slams.',
-  bardingIntercept: 'Diverts an additional share of incoming Life wounds from a mounted rider onto their Caparison steed’s life pool.',
+  caparisonGain: 'Increases the damage of cavalry attacks, tramples and furnace vents.',
+  bardingIntercept: 'Protects a larger share of life damage while riding. Your mount loses ride time when its barding protects you.',
   trampleForce: 'Amplifies passive gallop trample damage, synchronized steed hoof-quake power, and the knockback impulse of Caparison charges, cleaves, and vaults.',
-  saddleStride: 'Multiplies the gallop movement speed and couched tilt pace of Caparison steeds you steer from the saddle.',
+  mountHandling: 'Improves turning, acceleration and braking in the saddle.',
+  saddleStride: 'Increases mounted travel speed.',
   stirrupPoise: 'Reduces Unhorsed daze duration and knockback if your steed falls beneath you, and grants protective Bail-Out Ward when unhorsed or dismounting via Cantle Vault.',
   saddleCastMobility: 'Increases the movement speed floor maintained by your Caparison steed while you cast or channel arts from the saddle.',
   syzygyGain: 'Scales the damage of Syzygy Arts and their waves.',

@@ -94,7 +94,7 @@ export const SHOWCASE_SETUPS: Record<string, ShowcaseSetup> = {
   grand_orrery: { prep: { skill: 'silvered_speculum', presses: 2, then: 0.35 } },
   declination_reversal: { prep: { skill: 'siderite_lance', presses: 1, then: 0.35 } },
   couched_lancetilt: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.35 } },
-  parthian_salvo: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.35 } },
+  parthian_salvo: { foe: { id: 'zombie' } },
   peytral_cleave: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.35 } },
   cantle_vault: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.35 } },
   thundering_hussar_charge: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.4 } },

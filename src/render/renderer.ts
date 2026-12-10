@@ -5924,6 +5924,14 @@ export class Renderer {
     const t = f.maxLife > 0 ? Math.max(0, Math.min(1, f.life / f.maxLife)) : 0;
     if (t <= 0 || f.radius <= 0) return;
     if (!alreadyCulled && !this.flashInView(f)) return;
+    if (f.fx === 'courserHoof' || f.fx === 'howdahTread') {
+      ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
+      ctx.strokeStyle = f.color; ctx.globalAlpha *= t * 0.68; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (f.fx === 'courserHoof') ctx.ellipse(0, 0, f.radius, f.radius * 0.72, 0, -2.2, 2.2);
+      else for (const x of [-2, 1.5]) { ctx.moveTo(x, -f.radius); ctx.lineTo(x + 1, f.radius); }
+      ctx.stroke(); ctx.restore(); return;
+    }
     if (f.taper) {
       ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
       ctx.globalAlpha *= t; ctx.fillStyle = f.color;
@@ -6629,12 +6637,20 @@ export class Renderer {
       ctx.translate(0, -(7 + Math.sin(world.time * 3.1 + a.id * 1.7) * 2.2));
     }
     // Airborne leapers swell along the arc.
+    const saddle = a.caparisonSteed ? a : a.mountId !== undefined ? world.riddenMountOf(a) : null;
+    if (saddle?.caparisonSteed && (saddle.caparisonSteed.phase === 'approaching' || saddle.caparisonSteed.speed > 5)) {
+      const heavy = saddle.defId === 'cinder_howdah';
+      const beat = Math.sin(world.time * (heavy ? 8 : 15) + saddle.id);
+      const weight = saddle.caparisonSteed.phase === 'approaching' ? 1 : Math.min(1, saddle.caparisonSteed.speed / 150);
+      ctx.translate(0, -(heavy ? 1.5 : 3.4) * weight * Math.max(0, beat));
+    }
     if (a.leap) {
       const t = 1 - a.leap.timer / a.leap.total;
       const s = 1 + 0.55 * Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
       // THE VENT-RIDE (LeapState.vent): the body RIDES THE COLUMN — lifted
       // screen-up along the arc (the traversal rise's lift, combat scale)
       // over its grounded shadow, so the flight reads as a launch, not a hop.
+      if (a.leap.vault) ctx.translate(0, -10 * Math.sin(Math.PI * t));
       if (a.leap.vent) ctx.translate(0, -VIS_CFG.ventRide.lift * Math.sin(Math.PI * Math.min(1, Math.max(0, t))));
       ctx.scale(s, s);
     }
@@ -7464,16 +7480,17 @@ export class Renderer {
     }
     // Cultivars keep the same clock width as their bodies grow.
     const isCultivar = a.construct?.cultivarStage !== undefined;
-    if (a !== world.player && !this.directorClean && a.owner && a.lifespan > 0 && (isCultivar || a.radius >= 14) && a.lifespanTotal > 0 && getReveal() > .05) {
+    const localRide = a.caparisonSteed?.phase === 'ridden' && a.owner === world.player;
+    if (a !== world.player && !this.directorClean && a.owner && a.lifespan > 0 && (isCultivar || a.radius >= 14) && a.lifespanTotal > 0 && (localRide || getReveal() > .05)) {
       const bw = isCultivar ? 30 : a.radius * 2.2;
       const fill = bw * clamp(a.remainingLifespan(world.time) / a.lifespanTotal, 0, 1);
       if (useMeterLayout) {
         this.combatMeters.add(a, { x: x - bw / 2, y: y - a.radius - 5.5, w: bw, h: 2.5 }, () => {
-          ctx.fillStyle = '#b8a0e0';
+          ctx.fillStyle = localRide ? '#e1b668' : '#b8a0e0';
           ctx.fillRect(x - bw / 2, y - a.radius - 5.5, fill, 2.5);
         });
       } else {
-        ctx.fillStyle = '#b8a0e0';
+        ctx.fillStyle = localRide ? '#e1b668' : '#b8a0e0';
         ctx.fillRect(x - bw / 2, y - a.radius - 5.5, fill, 2.5);
       }
     }

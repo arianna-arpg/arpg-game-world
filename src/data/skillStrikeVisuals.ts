@@ -34,6 +34,7 @@ export const SKILL_STRIKES: Readonly<Record<string, SkillStrikeProfile>> = {
   hingejaw_snap: p('jaws','shields',2,'in'),
   shard_waltz: p('cross','ice',4,'sweep','blades'),
   showstopper: p('crush','chimes',4,'recoil','cracks'),
+  couched_lancetilt: p('thrust','blades',2,'out','shields'),
   cleave: p('cut','blades',3,'sweep'),
   heavy_strike: p('crush','cracks',3,'recoil','blades'),
   frenzy: p('cross','blades',3,'recoil','blood'),
