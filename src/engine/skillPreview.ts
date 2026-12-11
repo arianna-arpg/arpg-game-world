@@ -1388,8 +1388,14 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       push('caparisonSync', ['stat/caparisonGain', 'stat/trampleForce', 'rule/caparisonMounts'], 'Synchronized hoof-quake',
         pct(syncMult), 'headline',
         `radius ${Math.round((capSpec.steedSyncRadius ?? 90) * get('aoeRadius'))} around owned steeds`);
+    } else if (capSpec.kind === 'hook') {
+      push('caparisonHook', ['stat/trampleForce'], 'Hook and throw', '1 foe', 'headline', 'release to throw along your mount’s heading, or trip on foot');
+    } else if (capSpec.kind === 'spur') {
+      push('caparisonBank', ['rule/caparisonMounts'], 'Banked turn', '60% of current speed spent', 'headline', 'a faster approach buys a sharper turn');
+    } else if (capSpec.kind === 'sabre') {
+      push('caparisonStroke', ['stat/meleeReach'], 'Drawn cut', '1 hit per foe per stroke', 'headline', 'the edge follows your aim while you move');
     } else if (capSpec.counterUpkeep) {
-      push('caparisonCounter', ['rule/caparisonMounts'], 'Counter stance', `${capSpec.counterUpkeep} mana/s`, 'headline', 'shoot back after avoiding an aimed melee attack');
+      push('caparisonCounter', ['rule/caparisonMounts'], 'Counter stance', `${capSpec.counterUpkeep} mana/s`, 'headline', 'shoot back in any direction after avoiding an aimed melee attack');
     }
     const saddleMob = get('saddleCastMobility');
     if (saddleMob > 0) {

@@ -533,11 +533,11 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       showcaseFailures.push(`${id}(casts=${rep.casts},dealt=${rep.dealt.toFixed(1)})`);
     }
   }
-  check('All 50 Pillar Arts demonstrate damage, movement or a timed counter in the Codex preview',
-    allPillarSkillIds.length === 50 && showcaseFailures.length === 0,
-    showcaseFailures.length ? showcaseFailures.join(', ') : '50/50 active');
+  check('All 52 Pillar Arts demonstrate damage, movement or a timed counter in the Codex preview',
+    allPillarSkillIds.length === 52 && showcaseFailures.length === 0,
+    showcaseFailures.length ? showcaseFailures.join(', ') : `${allPillarSkillIds.length} active`);
 
-  // (30) All 50 Pillar Specialization Trees (750 nodes) satisfy treeGraph, exact-cover budget, & SkillTreeOver laws
+  // (30) Check the graph, exact-cover budget and overrides of every Pillar tree.
   const ALLOWED_PILLAR_OVER = new Set([
     'arcDeg', 'spreadDeg', 'channel', 'summon', 'tags', 'chargeCost', 'ground', 'castCycle',
     'construct', 'reduceCooldowns', 'recallImpales', 'aura', 'invocation', 'dash',
@@ -576,8 +576,8 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       if (n.graft && !SUPPORTS[n.graft.support]) treeErrors.push(`${id}/${nid}:graft.${n.graft.support}`);
     }
   }
-  check('All 50 Pillar Specialization Trees (750 nodes) satisfy treeGraph, exact-cover budget & SkillTreeOver laws',
-    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : '750/750 nodes clean');
+  check('All Pillar specialization trees satisfy graph, budget and override checks',
+    treeErrors.length === 0, treeErrors.length ? treeErrors.join(', ') : `${allPillarSkillIds.length * 15} nodes clean`);
 
   // A mounted Sun carries its fire and lightning components through a nearby prism.
   {

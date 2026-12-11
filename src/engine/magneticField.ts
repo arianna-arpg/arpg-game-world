@@ -1,3 +1,4 @@
+import { advanceCursorTip } from './cursorStroke';
 import { angleDiff, angleTo, clamp, dist, pointSegDist, type Vec2 } from '../core/math';
 import { mechanicBurst } from '../data/mechanicVisuals';
 import { mod } from './stats';
@@ -278,9 +279,8 @@ export class MagneticField {
     speed: number;
     tier: number;
   }, origin: Vec2, aim: Vec2, dt: number): void {
-    const goal = polar(origin, angleTo(origin, aim), Math.min(tip.range, dist(origin, aim)));
-    const next = polar(tip.pos, angleTo(tip.pos, goal), Math.min(dist(tip.pos, goal), dt * tip.speed));
-    tip.pos = this.world.clipShot(origin, polar(origin, angleTo(origin, next), Math.min(tip.range, dist(origin, next))), tip.tier);
+    tip.pos = advanceCursorTip(tip.pos, origin, aim, tip.range, dt * tip.speed,
+      (a, b) => this.world.clipShot(a, b, tip.tier));
   }
   ring(owner: Actor, scale: number, seconds: number, inst?: SkillInstance): void {
     this.rings = this.rings.filter(r => r.owner !== owner);

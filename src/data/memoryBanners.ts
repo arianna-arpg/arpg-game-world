@@ -1005,6 +1005,7 @@ export const MEMORY_BANNERS: readonly MemoryBannerDef[] = [
     featured: [
       art('bridled_destrier', true), art('brass_howdah', true), art('couched_lancetilt', true),
       art('parthian_salvo', true), art('peytral_cleave'), art('cantle_vault', true),
+      art('spur_turn'), art('trailing_sabre'),
       art('shield_charge'), art('spearhead_phalanx'), art('banner_of_the_iron_hundred'), art('citadel_of_raised_stone'),
       art('cataphract_of_the_sun_throne'), art('thundering_hussar_charge'),
       art('convocation'),

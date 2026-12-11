@@ -96,6 +96,8 @@ export const SHOWCASE_SETUPS: Record<string, ShowcaseSetup> = {
   couched_lancetilt: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.35 } },
   parthian_salvo: { foe: { id: 'zombie' } },
   peytral_cleave: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.35 } },
+  spur_turn: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.35 } },
+  trailing_sabre: { hold: 1.45 },
   cantle_vault: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.35 } },
   thundering_hussar_charge: { prep: { skill: 'bridled_destrier', presses: 1, then: 0.4 } },
   covenant_of_the_dying_choir: { prep: { skill: 'summon_skeleton', presses: 1, then: 0.45 } },

@@ -16118,12 +16118,12 @@ export const SKILLS: Record<string, SkillDef> = {
   bridled_destrier: {
     tree: CAPARISON_TREES.bridled_destrier,
     id: 'bridled_destrier', name: 'Caparisoned Courser',
-    description: "Call a warhorse to your side. It picks you up on the run. Steer into enemies at a gallop to trample them. Its barding absorbs 30% of incoming life damage and shortens the ride.",
+    description: "Call a warhorse to pick you up for a 10-second ride. Gallop through enemies to trample them. Its barding absorbs 30% of incoming life damage and shortens the ride.",
     tags: ['summon', 'minion', 'caparison', 'physical'], color: '#e0b062',
     manaCost: 22, cooldown: 24, useTime: 0.3,
     baseDamage: { physical: [12, 19] },
     delivery: {
-      type: 'summon', monsterId: 'caparison_destrier', count: 1, maxActive: 1, duration: 16,
+      type: 'summon', monsterId: 'caparison_destrier', count: 1, maxActive: 1, duration: 10,
     },
     caparison: {
       kind: 'steed', bardingShare: 0.30, saddleStrideBonus: 0.22,
@@ -16144,12 +16144,12 @@ export const SKILLS: Record<string, SkillDef> = {
   brass_howdah: {
     tree: CAPARISON_TREES.brass_howdah,
     id: 'brass_howdah', name: 'Pyre-Forge Howdah',
-    description: "Ride a slow furnace beast that keeps walking when you release the reins. It crushes enemies underfoot and vents fire around itself. Its barding absorbs 42% of incoming life damage and shortens the ride.",
+    description: "Ride a furnace beast for 12 seconds. It keeps walking when you release the reins, crushing enemies and venting fire. Its barding absorbs 42% of incoming life damage and shortens the ride.",
     tags: ['summon', 'minion', 'caparison', 'fire', 'physical'], color: '#d87a3c',
     manaCost: 26, cooldown: 30, useTime: 0.55,
     baseDamage: { fire: [10, 16], physical: [7, 11] },
     delivery: {
-      type: 'summon', monsterId: 'cinder_howdah', count: 1, maxActive: 1, duration: 18,
+      type: 'summon', monsterId: 'cinder_howdah', count: 1, maxActive: 1, duration: 12,
     },
     caparison: {
       kind: 'steed', bardingShare: 0.42, saddleStrideBonus: 0.06,
@@ -16198,7 +16198,7 @@ export const SKILLS: Record<string, SkillDef> = {
   parthian_salvo: {
     tree: CAPARISON_TREES.parthian_salvo,
     id: 'parthian_salvo', name: 'Parthian Salvo',
-    description: "Keep a bow ready for 3 mana per second. When a melee attack aimed at you misses or you evade it, shoot back at the attacker. Use again to lower the bow.",
+    description: "Keep a bow ready for 3 mana per second. Avoid a melee attack aimed at you to shoot back, even over your shoulder while riding. Use again to lower the bow.",
     tags: ['attack', 'projectile', 'physical', 'caparison'], color: '#d8ba78',
     manaCost: 4, cooldown: 0, useTime: 0.18, castMove: 1,
     baseDamage: { physical: [6, 10] },
@@ -16218,26 +16218,53 @@ export const SKILLS: Record<string, SkillDef> = {
 
   peytral_cleave: {
     tree: CAPARISON_TREES.peytral_cleave,
-    id: 'peytral_cleave', name: 'Stirrup Cleave',
-    description: "Sweep your poleaxe across a flank. Each of your steeds stamps the ground around its feet.",
-    tags: ['attack', 'melee', 'aoe', 'physical', 'caparison'], color: '#cca05e',
-    manaCost: 11, cooldown: 0, useTime: 0.48, castMove: 0.7,
+    id: 'peytral_cleave', name: 'Cantle Hook',
+    description: "Hold a hook out on the aimed side. Ride past a foe to catch it, then release to throw it along your ride. Heavy foes resist the drag. On foot, sidestep and trip the first foe you hook.",
+    tags: ['attack', 'melee', 'physical', 'channel', 'caparison'], color: '#cca05e',
+    manaCost: 1, cooldown: 3.5, useTime: 0.2, castMode: 'channel',
+    channel: { interval: 0.22, windup: 0.025, trackAim: true, move: 'normal', maxHold: 1.3, cooldownOnEnd: true },
     baseDamage: { physical: [10, 16] },
-    delivery: { type: 'melee', range: 43, arcDeg: 105 },
-    caparison: { kind: 'sweep', steedSyncRadius: 26, steedSyncScale: 0.35, impulseScale: 0.65 },
-    effects: [
-      { type: 'damage' },
-      { type: 'status', status: 'hoof_trampled', chance: 0.5 },
-    ],
+    delivery: { type: 'melee', range: 43, arcDeg: 44 },
+    caparison: { kind: 'hook' },
+    effects: [{ type: 'damage' }],
     thresholds: [
-      { level: 12, label: 'Weighted Stirrup-Irons', mods: [mod('aoeRadius', 'increased', 0.2)] },
-      { level: 22, label: 'Synchronized Trample', mods: [mod('caparisonGain', 'increased', 0.24), mod('trampleForce', 'increased', 0.22)] },
+      { level: 12, label: 'Long Gaff', mods: [mod('meleeReach', 'increased', 0.2)] },
+      { level: 22, label: 'Casting Arm', mods: [mod('caparisonGain', 'increased', 0.24), mod('trampleForce', 'increased', 0.22)] },
       { level: 26, label: 'Cataphract Broadside', mods: [mod('damage', 'more', 0.15, ['vs:trampled'])] },
     ],
     requirements: { strength: 12, prowess: 8 },
     minDropLevel: 3,
     ai: { range: 43, weight: 2.6 },
     leveling: { perLevel: [mod('damage', 'increased', 0.11), mod('addedPhysical', 'flat', 1.1)] },
+  },
+
+  spur_turn: {
+    tree: CAPARISON_TREES.spur_turn,
+    id: 'spur_turn', name: 'Spur Turn',
+    description: "Spend riding speed to bank sharply toward the aimed side. The outside hind hoof kicks foes as it swings around. On foot, pivot and kick.",
+    tags: ['attack', 'melee', 'physical', 'caparison'], color: '#df9c63',
+    manaCost: 8, cooldown: 3, useTime: 0.16, castMove: 1,
+    baseDamage: { physical: [8, 13] },
+    delivery: { type: 'melee', range: 34, arcDeg: 80 },
+    caparison: { kind: 'spur' }, effects: [{ type: 'damage' }],
+    requirements: { strength: 10, dexterity: 10 }, minDropLevel: 3,
+    ai: { range: 38, weight: 2 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedPhysical', 'flat', 0.8)] },
+  },
+
+  trailing_sabre: {
+    tree: CAPARISON_TREES.trailing_sabre,
+    id: 'trailing_sabre', name: 'Trailing Sabre',
+    description: "Hold and draw with your aim. Your sabre tip follows within arm’s reach, leaving a brief cut along its path. Each foe can be cut once per stroke. You can walk or ride while drawing.",
+    tags: ['attack', 'melee', 'physical', 'channel', 'caparison'], color: '#b9dbdc',
+    manaCost: 1, cooldown: 1.4, useTime: 0.18, castMode: 'channel',
+    channel: { interval: 0.18, windup: 0.035, trackAim: true, move: 'normal', maxHold: 1.7, cooldownOnEnd: true },
+    baseDamage: { physical: [10, 16] },
+    delivery: { type: 'melee', range: 48, arcDeg: 12 },
+    caparison: { kind: 'sabre' }, effects: [{ type: 'damage' }],
+    requirements: { dexterity: 12, finesse: 8 }, minDropLevel: 4,
+    ai: { range: 50, weight: 2 },
+    leveling: { perLevel: [mod('damage', 'increased', 0.1), mod('addedPhysical', 'flat', 0.9)] },
   },
 
   cantle_vault: {

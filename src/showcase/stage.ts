@@ -249,13 +249,25 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
         const angle = primary.facing + Math.PI * 0.5;
         return { dx: Math.cos(angle), dy: Math.sin(angle), held, edge, aim: primary.pos };
       }
+    } else if (acting && inst.def.caparison?.kind === 'sabre' && primary) {
+      const sweep = (t - plan.start) * 4.2;
+      aim = { x: p.pos.x + 42 * Math.cos(sweep), y: p.pos.y + 42 * Math.sin(sweep) };
+      if (idle() && t - lastPress > 1.9) { press(slot, aim); lastPress = t; }
+      if (p.casting?.inst === inst) held[slot] = t - lastPress < 1.45;
     } else if (acting && (inst.def.caparison?.kind === 'steed' || plan.prep?.skill === 'bridled_destrier') && primary) {
       const mount = world.steeredCaparisonSteed(p);
       if (!mount && !presses && idle()) { press(prepSlot >= 0 ? prepSlot : slot, primary.pos); presses++; }
       if (mount) {
         const dx = primary.pos.x - mount.pos.x, dy = primary.pos.y - mount.pos.y;
         const gap = Math.hypot(dx, dy);
-        if (prepSlot >= 0 && idle() && gap < 74 && t - lastPress > 0.6) { press(slot, primary.pos); lastPress = t; }
+        const kind = inst.def.caparison?.kind;
+        if (kind === 'hook' || kind === 'spur') {
+          const age = t - lastPress;
+          if (idle() && gap < 64 && age > 2) { press(slot, primary.pos); lastPress = t; }
+          if (p.casting?.inst === inst && kind === 'hook') held[slot] = age < 0.75;
+          if (age < 1.0) return { dx: 0.35, dy: 1, aim: primary.pos, held, edge };
+        }
+        else if (prepSlot >= 0 && idle() && gap < 74 && t - lastPress > 0.6) { press(slot, primary.pos); lastPress = t; }
         return { dx: dx / Math.max(1, gap), dy: dy / Math.max(1, gap), aim: primary.pos, held, edge };
       }
     } else if (acting && inst.def.leyden?.kind === 'riposte') {

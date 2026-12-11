@@ -85,6 +85,9 @@ check(`B: the hand casts one skill of every delivery × cast mode (${groups.size
 
 // ── C. the setups and the gatekeeper ───────────────────────────────────────
 const staged: [string, string, (r: StageReport) => boolean][] = [
+  ['peytral_cleave', 'the hook catches a foe during the riding pass', r => r.casts > 0 && r.dealt > 0],
+  ['spur_turn', 'the spur banks during the riding pass', r => r.casts > 0],
+  ['trailing_sabre', 'the drawn blade cuts across the stage', r => r.casts > 0 && r.dealt > 0],
   ['tame_beast', 'a claim lands on a bled beast', r => r.casts >= 1],
   ['detonate_mines', 'the prep lays mines and the detonator sets them off', r => r.casts >= 1 && r.dealt > 0],
   ['cold_snap', 'a bolt in flight is snapped among the dummies', r => r.casts >= 1 && r.dealt > 0],

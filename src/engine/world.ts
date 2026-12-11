@@ -74,6 +74,7 @@ import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan, armatureTetherVoice,
 import { CompassInscriptions } from './compassInscriptions';
 import { castMeridian, meridianContains, meridianReach, type Meridian } from './meridian';
 import { MagneticField } from './magneticField';
+import { CavalryStrikes } from './cavalryStrikes';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
 import { COURSER_REINS, HOWDAH_REINS, CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
 import { CelestialInscriptions } from './celestialInscriptions';
@@ -3282,6 +3283,8 @@ export class World {
   readonly celestial = new CelestialArts(this, (caster, inst, foe, mult, from, tier, flat) =>
     this.resolveHit(caster,inst,foe,mult,1,flat,true,false,undefined,from,tier));
   readonly magnetism = new MagneticField(this);
+  private readonly cavalry = new CavalryStrikes(this, (actor, inst, foe, power, flat, origin, tier) =>
+    this.resolveHit(actor, inst, foe, power, 0, flat, false, false, undefined, origin, tier));
   private lanceContact?: { projectile: Projectile; victim: Actor };
   private amberHits = new WeakMap<Actor, WeakMap<Actor, number>>();
   private magneticContacts = new Set<string>();
@@ -6832,6 +6835,7 @@ export class World {
     this.celestial.clear();
     this.skyInk.clear();
     this.magnetism.clear();
+    this.cavalry.clear();
     this.compassInk.clear();
     this.magneticContacts.clear();
     this.pendingSalvos = [];
@@ -37170,7 +37174,7 @@ export class World {
       ? conjurer.id : undefined;
   }
 
-  private isEnemyOf(actor: Actor, a: Actor, sourceTier = actor.tier ?? 0): boolean {
+  isEnemyOf(actor: Actor, a: Actor, sourceTier = actor.tier ?? 0): boolean {
     if (a.dead || a.untargetable || a.downed || a.mirrorHeldBy !== undefined) return false;
     return this.hostileTo(actor, a, sourceTier)
       || (a.construct?.breakable !== undefined && a.owner === actor
@@ -40558,6 +40562,12 @@ export class World {
       }
 
       case 'melee': {
+        if (capSpec?.kind === 'hook' || capSpec?.kind === 'spur' || capSpec?.kind === 'sabre') {
+          this.cavalry.strike(capSpec.kind, caster, inst, castPos, aim, effectTier, useMult,
+            (caster.radius + d.range) * caster.sheet.get('meleeReach', tags, extra),
+            aoeScale, d.arcDeg * arcScale, flatBonus, opts.puppetBody);
+          break;
+        }
         if (capSpec?.kind === 'lance') {
           this.lancePass(caster, inst, castPos, castFacing, effectTier, useMult, !!this.riddenMountOf(caster), new Set(), flatBonus);
           break;
@@ -61289,6 +61299,7 @@ export class World {
     // riders' seats still win the frame.
     this.updateMounts();
     this.updateCaparisons(dt);
+    this.cavalry.update(dt);
     this.celestial.tick();
     this.skyInk.tick(dt);
     this.updateSyzygyPendulums(dt);
@@ -68161,6 +68172,7 @@ export class World {
         }
         if (!cs.held || a.dead) {
           this.channelFormations.release(a, cs);
+          if (cs.inst.def.caparison?.kind === 'hook' && !a.dead) this.cavalry.release(a, cs);
           if(!a.dead)this.frameArts.release(a,cs.inst);
           const rel = ch.release;
           const heldT = cs.channelTime ?? 0;
@@ -75861,7 +75873,7 @@ export class World {
 
   /** Spatial candidates near (x, y, r) merged with any live hittable-segment
    *  worms in exact `gridSeq` (`this.actors`) order, deduped. */
-  private actorsNearWithSegs(x: number, y: number, r: number, nearOut: Actor[], mergedOut: Actor[]): Actor[] {
+  actorsNearWithSegs(x: number, y: number, r: number, nearOut: Actor[], mergedOut: Actor[]): Actor[] {
     const near = this.actorsNear(x, y, r, nearOut);
     const segs = this.gridSegmentedActors;
     if (segs.length === 0) return near;
@@ -81722,7 +81734,7 @@ export class World {
     this.counterReady.set(rider, this.time + 0.45);
     const inst = aura.inst, d = instanceDelivery(inst);
     if (d.type !== 'projectile') return;
-    const angle = angleTo(rider.pos, this.saddleAim(rider, inst, attacker.pos));
+    const angle = angleTo(rider.pos, attacker.pos);
     const tags = skillContextTags(inst), extra = instanceMods(inst);
     const count = Math.max(1, rollCount(d.count, Math.round(rider.sheet.get('projectileCount', tags, extra))));
     const power = rider.sheet.get('caparisonGain', tags, extra);
@@ -81770,9 +81782,9 @@ export class World {
     }
   }
 
-  private saddleAim(caster: Actor, inst: SkillInstance, aim: Vec2): Vec2 {
+  saddleAim(caster: Actor, inst: SkillInstance, aim: Vec2): Vec2 {
     const mount = this.riddenMountOf(caster);
-    if (!mount) return aim;
+    if (!mount || instanceCaparison(inst)?.counterUpkeep) return aim;
     const delivery = instanceDelivery(inst);
     const half = delivery.type === 'projectile' || (delivery.type === 'cone' && (delivery.beamFx || delivery.rayPath)) ? 55
       : delivery.type === 'melee' || delivery.type === 'cone' ? 105 : 0;
@@ -82003,7 +82015,11 @@ export class World {
     }
     const input = Math.min(1, Math.hypot(dx, dy));
     const handling = rider.sheet.get('mountHandling');
-    if (input > 0.01) {
+    if (state.spurRemaining) {
+      const rotation = Math.sign(state.spurRemaining) * Math.min(Math.abs(state.spurRemaining), dt * 6.5 * handling);
+      state.heading += rotation;
+      state.spurRemaining -= rotation;
+    } else if (input > 0.01) {
       const delta = angleDiff(state.heading, Math.atan2(dy, dx));
       const rate = reins.turn * handling * dt;
       state.heading += clamp(delta, -rate, rate);

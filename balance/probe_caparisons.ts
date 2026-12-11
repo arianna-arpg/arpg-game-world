@@ -2,18 +2,16 @@
 // probe_caparisons.ts
 // Comprehensive end-to-end QA & cross-game integration probe for Track A
 // Pillar #5 (Reins of the Caparison — Player Cavalry & Howdah-Golem Mastery):
-//   - 6 Arts: bridled_destrier, brass_howdah, couched_lancetilt,
-//             parthian_salvo, peytral_cleave, cantle_vault
+//   - Eight Arts, including the save-compatible Cantle Hook (peytral_cleave).
 //   - 6 Inscriptions: scale_peytral, spurred_cantle, gilded_stirrups,
 //                     ironshod_trample, outrider_reins, howdah_pulpit
-//   - 6 Full 15-node Art Specialization Trees (CAPARISON_TREES, 90 nodes, 48 leaf routes)
+//   - Eight 15-node specialization trees and 64 leaf routes.
 //   - Sovereign Saddle Seating, 'mounted' condition, & WASD Reins Steering
 //   - Horseback Cast Mobility (saddleCastMobility), Barding Interception (bardingIntercept),
 //     and Stirrup Poise Unhorsed Mitigation + Bail-Out Ward (stirrupPoise)
 //   - Passive Gallop Trample, Forehoof Shockwaves, Slag-Furnace Novas, & vs:trampled
 //   - Twin-Seat Howdah Clockwork Outrider Crew + Lifeline Cleanup + Outrider Pair-Hitch
-//   - Couched Tilt Mounted Charge & Vault-Into-Saddle, Parthian Salvo Gallop Momentum,
-//     Stirrup Cleave Synchronized Steed Quake, & Cantle Vault 3-Way Acrobatics
+//   - Mounted lance windup, rearward Salvo, hook and throw, spur banking, cursor strokes and vaulting.
 //   - Outrider's Bridle Cross-Pillar Horseback Casting (Telluric & Optic from Saddle)
 //   - Global caparisonGain Exact 1.500x Non-Double-Dip Law across all 6 Arts
 //   - Co-op Snapshot Mount Parity (ActorW.mt), Census Hygiene, & 6/6 'effective' probePair
@@ -53,7 +51,7 @@ import { greenProbes } from './proberoster';
 
 const CAPARISON_ARTS = [
   'bridled_destrier', 'brass_howdah', 'couched_lancetilt',
-  'parthian_salvo', 'peytral_cleave', 'cantle_vault',
+  'parthian_salvo', 'peytral_cleave', 'cantle_vault', 'spur_turn', 'trailing_sabre',
 ] as const;
 
 const CAPARISON_SUPPORTS = [
@@ -208,8 +206,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
       }
     }
   }
-  check(`All 90 Caparison tree nodes & ${leafRoutes} leaf routes survive w.pickTreeNode, save & co-op wire roundtrips`,
-    totalNodes === 90 && leafRoutes === 48);
+  check(`All ${totalNodes} Caparison tree nodes & ${leafRoutes} leaf routes survive w.pickTreeNode, save & co-op wire roundtrips`,
+    totalNodes === 120 && leafRoutes === 64);
 }
 
 // ===========================================================================
@@ -515,7 +513,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   step(w, 0.15);
   check('The stance falls when its upkeep empties mana', !w.player.activeAuras.has(salvo.def.id));
 
-  // Stirrup Cleave synchronized steed hoof-quake
+  // Test the three Arts from the same saddle. Frame updates, cast holds and
+  // release follow the player entry points so the starting arc is meaningful.
   const wCleave = makeArena(9265);
   wCleave.player.pos = vec(500, 500);
   const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
@@ -524,18 +523,91 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   wCleave.useSkill(wCleave.player, courserInst, vec(540, 500));
   step(wCleave, 0.6);
   awaitRide(wCleave);
-  // Unlink player to stand 220px away from steed; place foe next to steed (outside player's swing!)
   const steed = wCleave.steeredCaparisonSteed(wCleave.player)!;
   steed.caparisonSteed!.jawAt = wCleave.time + 99;
-  wCleave.executeSkill(wCleave.player, makeSkillInstance(SKILLS.cantle_vault, 1), steed.pos);
-  wCleave.player.pos = vec(360, 500);
-  steed.pos = vec(580, 500);
-  const steedFoe = spawnDummy(wCleave, 602, 500);
-  const sfHp0 = steedFoe.life;
-  wCleave.executeSkill(wCleave.player, cleave, vec(280, 500));
-  check('Stirrup Cleave commands owned Caparison steed to unleash synchronized Hoof-Quake',
-    steedFoe.life < sfHp0 && steedFoe.statuses.some(s => s.id === 'hoof_trampled'),
-    `syncQuakeDmg=${(sfHp0 - steedFoe.life).toFixed(1)}`);
+  const p = wCleave.player;
+  const prey = spawnDummy(wCleave, p.pos.x, p.pos.y + 33);
+  const second = spawnDummy(wCleave, p.pos.x, p.pos.y + 54);
+  const hp0 = prey.life, hp1 = second.life;
+  p.aimPos = { ...prey.pos };
+  assert.ok(wCleave.useSkill(p, cleave, p.aimPos));
+  step(wCleave, 0.16, 0.02);
+  const old = { ...prey.pos };
+  for (let n = 0; n < 12; n++) { wCleave.moveActor(p, 1, 0.35, 0.02); wCleave.update(0.02); }
+  check('Hook catches the first foe alone and carries it on the moving flank',
+    prey.life < hp0 && second.life === hp1 && Math.hypot(prey.pos.x-old.x, prey.pos.y-old.y) > 5);
+  p.casting!.held = false;
+  wCleave.update(0.02);
+  check('Releasing the hook throws along the current heading', !!prey.push && prey.push.vx > 0 && prey.push.vy >= 0);
+  const spur = makeSkillInstance(SKILLS.spur_turn, 1);
+  const reins = steed.caparisonSteed!;
+  const speed = reins.speed, direction = reins.heading;
+  wCleave.executeSkill(p, spur, vec(p.pos.x, p.pos.y + 55));
+  check('Spur Turn spends actual speed up front', speed > 0 && Math.abs(reins.speed - speed * 0.4) < 0.001);
+  for (let n = 0; n < 8; n++) { wCleave.moveActor(p, 1, 0, 0.02); wCleave.update(0.02); }
+  check('A fast Spur Turn banks in the chosen direction over several frames', reins.heading > direction + 0.3);
+  const back = spawnDummy(wCleave, p.pos.x - Math.cos(reins.heading)*30, p.pos.y - Math.sin(reins.heading)*30);
+  p.skills.push(salvo);
+  wCleave.executeSkill(p, salvo, p.pos);
+  p.slipstreamDodgeLeft = 1;
+  back.aiTargetId = p.id;
+  wCleave.executeSkill(back, strike, { ...p.pos });
+  const rear = wCleave.projectiles.find(pr => pr.inst === salvo);
+  check('Salvo counters a rider’s attacker directly behind the saddle', !!rear && Math.cos(rear.dir - reins.heading) < -0.99);
+  for (const [id, ride, cooldown] of [['bridled_destrier',10,24], ['brass_howdah',12,30]] as const) {
+    const def = SKILLS[id];
+    check(`${def.name} keeps its tactical ride and cooldown`, def.delivery.type === 'summon' && def.delivery.duration === ride && def.cooldown === cooldown);
+  }
+}
+{
+  const w = makeArena(9266), p = w.player;
+  p.pos = vec(500, 500);
+  const blade = makeSkillInstance(SKILLS.trailing_sabre, 8);
+  p.skills = [blade];
+  const right = spawnDummy(w, 542, 500), top = spawnDummy(w, 500, 454), far = spawnDummy(w, 500, 380);
+  p.aimPos = { ...right.pos };
+  assert.ok(w.useSkill(p, blade, p.aimPos));
+  step(w, 0.4, 0.02);
+  const first = right.life;
+  check('The drawn edge hits within reach and leaves the opposite side untouched', first < right.maxLife() && top.life === top.maxLife());
+  p.aimPos = { ...far.pos };
+  step(w, 0.38, 0.02);
+  p.aimPos = { ...right.pos };
+  step(w, 0.42, 0.02);
+  check('Steering the same stroke hits a new target once and respects reach', top.life < top.maxLife() && right.life === first && far.life === far.maxLife());
+  const hook = makeSkillInstance(SKILLS.peytral_cleave, 1);
+  p.casting = null;
+  p.aimPos = { ...right.pos };
+  const foot = { ...p.pos };
+  w.executeSkill(p, hook, p.aimPos);
+  check('On foot the hook sidesteps and trips its first target', p.pos.y > foot.y && right.statuses.some(s => s.id === 'stun'));
+  right.dead = true;
+  const kick = makeSkillInstance(SKILLS.spur_turn, 1);
+  const heelTarget = spawnDummy(w, p.pos.x + 40, p.pos.y);
+  w.executeSkill(p, kick, heelTarget.pos);
+  const opening = p.facing;
+  step(w, 0.22, 0.015);
+  check('The on-foot heel pivots through its arc and hits a foe on the sweep',
+    p.facing > opening + 0.9 && heelTarget.life < heelTarget.maxLife());
+}
+{
+  const w = makeArena(9267), p = w.player;
+  p.pos = vec(500, 500);
+  const horse = makeSkillInstance(SKILLS.bridled_destrier, 1), blade = makeSkillInstance(SKILLS.trailing_sabre, 1);
+  p.skills = [horse, blade];
+  w.executeSkill(p, horse, vec(620, 500));
+  awaitRide(w);
+  const from = { ...p.pos };
+  const target = spawnDummy(w, from.x + 72, from.y + 44);
+  p.aimPos = vec(p.pos.x, p.pos.y + 46);
+  assert.ok(w.useSkill(p, blade, p.aimPos));
+  for (let i = 0; i < 42; i++) {
+    p.aimPos = vec(p.pos.x, p.pos.y + 46);
+    w.moveActor(p, 1, 0, 0.02);
+    w.update(0.02);
+  }
+  check('Riding draws a world-space sabre cut past a foe outside the original reach',
+    p.pos.x > from.x + 60 && target.life < target.maxLife() && target.pos.y > from.y + 35);
 }
 
 // ===========================================================================

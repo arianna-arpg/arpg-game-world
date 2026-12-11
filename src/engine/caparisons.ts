@@ -16,7 +16,7 @@ export const CAPARISON_CFG = {
   momentumPer100Speed: 0.12,
 } as const;
 
-export type CaparisonKind = 'steed' | 'lance' | 'charge' | 'sweep' | 'volley';
+export type CaparisonKind = 'steed' | 'lance' | 'charge' | 'sweep' | 'volley' | 'hook' | 'spur' | 'sabre';
 
 export interface CaparisonSpec {
   kind: CaparisonKind;

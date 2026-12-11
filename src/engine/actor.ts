@@ -2338,6 +2338,7 @@ export class Actor {
   caparisonSteed?: {
     phase: 'approaching' | 'ridden' | 'companion' | 'leaving';
     heading: number;
+    spurRemaining?: number;
     speed: number;
     intent?: Vec2;
     lastPos: Vec2;
