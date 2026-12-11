@@ -902,14 +902,22 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   if (writ) {
     const baseMax = writ.maxActive ?? WRIT_CFG.maxActive;
     const maxActive = Math.max(1, baseMax + Math.round(get('writMaxCount')));
-    push('writCap', ['rule/livingWrit', 'stat/writMaxCount'], 'Active writs', String(maxActive), 'headline',
+    push('writCap', ['rule/livingWrit', 'stat/writMaxCount'], 'Scrolls per Art', String(maxActive), 'headline',
       maxActive !== baseMax ? `base ${baseMax}` : undefined);
     const perHost = Math.max(1, (writ.maxPerTarget ?? WRIT_CFG.maxPerTarget) + Math.round(get('writPerTarget')));
     if (perHost > 1) {
       push('writPerHost', ['stat/writPerTarget', 'rule/livingWrit'], 'Writs per host', String(perHost), 'headline');
     }
     const tollSec = writTollInterval(writ.interval, caster.speedFactor(inst), get('writTickRate'));
-    push('writInterval', [speedTopic, 'stat/writTickRate'], 'Toll interval', secs(tollSec), 'headline',
+    const mode = writ.mode;
+    if (mode.kind === 'wax') {
+      push('writFuse', ['stat/effectDuration'], 'Seal melts in', secs(writ.boundDuration * durScale), 'headline',
+        'Meteor lands ' + secs(mode.delay) + ' later');
+    } else if ('maxStages' in mode && mode.kind !== 'ramp') {
+      const label = mode.kind === 'rod' ? 'Stored sparks' : mode.kind === 'frost' ? 'Inward shards' : 'Stamps per bearer';
+      push('writStages', ['rule/livingWrit'], label, String(mode.maxStages), 'headline');
+    }
+    if (mode.kind !== 'wax') push('writInterval', [speedTopic, 'stat/writTickRate'], 'maxStages' in mode ? 'Stage interval' : 'Toll interval', secs(tollSec), 'headline',
       Math.abs(tollSec - writ.interval) > 0.005 ? `base ${secs(writ.interval)}` : undefined);
     if (writ.mode.kind === 'ramp') {
       push('writVerdict', ['rule/livingWrit'], 'Indictment verdict', `At ${writ.mode.maxStages} stages`, 'headline',
@@ -1424,10 +1432,12 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
 
   for (const fx of effects) {
     if (fx.type === 'writRevoke') {
-      push('writRevokeRefresh', ['rule/livingWrit'], 'Restored duration', pct(fx.refreshFraction ?? WRIT_CFG.revokeRefresh), 'headline');
-      if ((fx.triggerPulse ?? 1) > 0) {
-        push('writRevokePulse', ['rule/livingWrit', 'stat/aoeRadius'], 'Arrival toll', pct(fx.triggerPulse ?? 1), 'headline',
-          'fires each revoked writ immediately');
+      if (def.id === 'revoke_writ') {
+        push('writRecall', ['rule/livingWrit'], 'Aim at a scroll', 'Recall one', 'headline', 'Aim at empty ground to recall all. With none active, place a random scroll.');
+      }
+      if ((fx.refreshFraction ?? WRIT_CFG.revokeRefresh) > 0) push('writRevokeRefresh', ['rule/livingWrit'], 'Restored duration', pct(fx.refreshFraction ?? WRIT_CFG.revokeRefresh), 'headline');
+      if ((fx.triggerPulse ?? 1) > 0 && (def.id !== 'revoke_writ' || fx.triggerPulse !== 1)) {
+        push('writRevokePulse', ['rule/livingWrit', 'stat/aoeRadius'], def.ultimate ? 'Arrival toll' : 'Recalled payload', pct(fx.triggerPulse ?? 1), 'headline');
       }
     }
     if (fx.type === 'opticConvergence') {

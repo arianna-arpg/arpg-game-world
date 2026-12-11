@@ -29,7 +29,7 @@ import {
   instanceEffects, instanceMods, instanceWrit, makeSkillInstance,
   skillContextTags, treeNodeRefusal,
 } from '../src/engine/skills';
-import { writTollInterval } from '../src/engine/writs';
+import { COMMON_WRITS, writTollInterval } from '../src/engine/writs';
 import { previewSkill } from '../src/engine/skillPreview';
 import { forgeItem } from '../src/engine/itemgen';
 import { mod, STAT_DEFS } from '../src/engine/stats';
@@ -37,7 +37,7 @@ import { rebuildSkill, serializeCharacter } from '../src/meta/character';
 import { applySeatMeta, applySnapshot, serializeSeatMeta, serializeSnapshot } from '../src/net/snapshot';
 
 const WRIT_ARTS = [
-  'fulgur_writ', 'cinder_writ', 'arraignment_writ', 'hoarfrost_writ', 'rot_writ', 'revoke_writ',
+  'fulgur_writ', 'cinder_writ', 'arraignment_writ', 'hoarfrost_writ', 'rot_writ', 'tolling_writ', 'arrester_writ', 'revoke_writ',
 ] as const;
 
 const WRIT_SUPPORTS = [
@@ -108,7 +108,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     writWarns.length === 0, writWarns.join(' | '));
 
   const writBanner = MEMORY_BANNERS.find(b => b.id === 'codex_of_writs');
-  check('Scrolls of the Living Writ banner exists and features all 6 arts and 6 inscriptions',
+  check('Scrolls of the Living Writ banner exists and features all 8 arts and 6 inscriptions',
     !!writBanner
     && WRIT_ARTS.every(id => writBanner.featured.some(f => f.kind === 'skill' && f.id === id))
     && WRIT_SUPPORTS.every(id => writBanner.featured.some(f => f.kind === 'support' && f.id === id)));
@@ -118,21 +118,21 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
 {
   // Unbound ground waiting -> binds when enemy enters bindRadius
   const w = makeArena(101);
-  const inst = makeSkillInstance(SKILLS.fulgur_writ, 5, 3);
+  const inst = makeSkillInstance(SKILLS.tolling_writ, 5, 3);
   w.player.skills[0] = inst;
   const castOk = w.useSkill(w.player, inst, { x: w.player.pos.x + 150, y: w.player.pos.y });
   step(w, 0.6);
-  check('fulgur_writ spawns an unbound waiting scroll on the ground',
+  check('Storm Bell spawns an unbound waiting scroll on the ground',
     castOk && w.unboundWrits.length === 1 && w.unboundWrits[0].host === null);
 
   const foe = spawnFoe(w, 'zombie', 155, 0, 800);
-  const foe2 = spawnFoe(w, 'zombie', 235, 0, 800);
+  const foe2 = spawnFoe(w, 'zombie', 215, 0, 800);
   step(w, 0.2);
   check('unbound writ binds onto foe entering bindRadius and sets writCount=1',
     w.unboundWrits[0]?.host === foe && foe.writCount === 1);
 
   step(w, 1.0);
-  check('fulgur_writ tolls bound host AND arcs to nearby enemy',
+  check('Storm Bell tolls bound host AND arcs to nearby enemy',
     foe.life < 800 && foe2.life < 800,
     `host=${foe.life.toFixed(1)} secondary=${foe2.life.toFixed(1)}`);
 
@@ -141,7 +141,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     const aw = makeArena(102);
     if (castInc > 0) aw.player.sheet.setSource('qa_speed', [mod('castSpeed', 'increased', castInc)]);
     const target = spawnFoe(aw, 'zombie', 140, 0, 5000);
-    const wInst = makeSkillInstance(SKILLS.hoarfrost_writ, 5, 2);
+    const wInst = makeSkillInstance(SKILLS.tolling_writ, 5, 2);
     if (socketFevered) wInst.sockets[0] = { def: SUPPORTS.fevered_clause, level: 3 };
     aw.player.skills[0] = wInst;
     aw.useSkill(aw.player, wInst, { ...target.pos });
@@ -162,10 +162,179 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     const mInst = makeSkillInstance(SKILLS[id], 5, 2);
     mw.player.skills[0] = mInst;
     mw.useSkill(mw.player, mInst, { ...target.pos });
-    step(mw, 3.0);
+    step(mw, 2);
+    if (id !== 'rot_writ') check(id + ' holds its damage while building', target.life === 2000);
+    step(mw, 4.2);
     check(`${id} binds, executes its autonomous mode, and deals damage`,
       target.life < 2000, `dealt=${(2000 - target.life).toFixed(1)}`);
   }
+}
+
+// Active seals exercise real projectile flight, collision, body contact and recasts.
+{
+  const w = makeArena(110);
+  const upper = spawnFoe(w, 'zombie', 135, -30, 3000);
+  const lower = spawnFoe(w, 'zombie', 135, 30, 3000);
+  const rod = makeSkillInstance(SKILLS.fulgur_writ);
+  const bolt = makeSkillInstance(SKILLS.firebolt);
+  w.executeSkill(w.player, rod, upper.pos);
+  w.executeSkill(w.player, rod, lower.pos);
+  step(w, 3.1);
+  check('both rods visibly bank three sparks without dealing passive damage',
+    w.magnetism.marks().filter(m => m.seal === 'rod' && m.stages === 3).length === 2 && upper.life === 3000 && lower.life === 3000);
+  w.spawnProjectile(w.player, bolt, { ...w.player.pos }, 0);
+  step(w, .1, .01);
+  check('an approaching projectile spends neither spark', w.unboundWrits.every(b => b.stages === 3));
+  step(w, .35, .01);
+  check('one clean miss between two bearers discharges each rod exactly once',
+    upper.life < 3000 && lower.life < 3000 && w.unboundWrits.every(b => b.stages === 2),
+    'sparks=' + w.unboundWrits.map(b => b.stages));
+}
+{
+  const w = makeArena(111);
+  const host = spawnFoe(w, 'zombie', 135, 0, 3000);
+  const rod = makeSkillInstance(SKILLS.fulgur_writ);
+  const bolt = makeSkillInstance(SKILLS.firebolt);
+  w.executeSkill(w.player, rod, host.pos);
+  step(w, 3.1);
+  w.spawnProjectile(w.player, bolt, { ...w.player.pos }, 0);
+  step(w, .5, .01);
+  check('a direct shot hits its bearer and leaves all three sparks intact', host.life < 3000 && w.unboundWrits[0].stages === 3);
+  const between = spawnFoe(w, 'zombie', 135, 42, 3000);
+  const end = spawnFoe(w, 'zombie', 135, 88, 3000);
+  const before = host.life;
+  w.unboundWrits[0].tickTimer = .8; // Isolate the discharge from the next natural recharge.
+  w.spawnProjectile(w.player, bolt, { x: end.pos.x - 24, y: end.pos.y }, 0);
+  step(w, .12, .01);
+  check('hitting a second foe draws lightning through both endpoints and the intervening body',
+    w.unboundWrits[0].stages === 2 && between.life < 3000 && end.life < 3000 && host.life < before, JSON.stringify({ sparks: w.unboundWrits[0].stages, between: between.life, end: end.life, host: host.life, before }));
+}
+{
+  const w = makeArena(112);
+  const cinder = makeSkillInstance(SKILLS.cinder_writ);
+  const host = spawnFoe(w, 'zombie', 190, 0, 2000);
+  w.player.sheet.setSource('short_fuse', [mod('effectDuration', 'more', -.5)]);
+  w.executeSkill(w.player, cinder, host.pos);
+  step(w, 1.5);
+  check('shortened wax fuse is still intact before 1.6 seconds', host.life === 2000 && w.unboundWrits.length === 1);
+  step(w, .2);
+  const landing = { ...host.pos };
+  host.pos.x += 120;
+  const catchMeteor = spawnFoe(w, 'zombie', landing.x - w.player.pos.x, 0, 2000);
+  step(w, .4);
+  check('the single meteor lands on the melt spot even when the former bearer moves',
+    catchMeteor.life < 2000 && host.life === 2000 && !w.unboundWrits.length);
+}
+{
+  const w = makeArena(113);
+  const frost = makeSkillInstance(SKILLS.hoarfrost_writ);
+  const host = spawnFoe(w, 'zombie', 140, 0, 2000);
+  w.executeSkill(w.player, frost, host.pos);
+  step(w, 4.52, .02);
+  check('Hoarfrost visibly banks five shards before any hit', host.life === 2000 && w.unboundWrits[0].stages === 5);
+  step(w, w.unboundWrits[0].remain + .01, .01);
+  check('expiry launches five real ice projectiles', w.projectiles.filter(p => p.skillVisualId === 'writ_ice_shard').length === 5, JSON.stringify({remaining: w.unboundWrits[0]?.remain, shots: w.projectiles.map(p => [p.inst.def.id,p.skillVisualId]), hp:host.life}));
+  step(w, .19, .01);
+  check('the converging shards damage and pin their bearer', host.life < 2000 && host.statuses.some(s => s.id === 'rooted'));
+}
+{
+  const w = makeArena(114);
+  const host = spawnFoe(w, 'zombie', 140, 0, 2000);
+  const frost = makeSkillInstance(SKILLS.hoarfrost_writ);
+  w.executeSkill(w.player, frost, host.pos);
+  step(w, 2.5);
+  const seal = w.unboundWrits[0];
+  seal.remain = .001;
+  w.kill(host, true);
+  step(w, .01, .01);
+  const shards = w.projectiles.filter(p => p.skillVisualId === 'writ_ice_shard');
+  check('simultaneous bearer death and expiry launches one inward volley, once', shards.length === 3 && !w.unboundWrits.length);
+  const flight = shards[0];
+  step(w, .30, .01);
+  check('an orphaned shard crosses the empty center', flight.pos.x < host.pos.x);
+}
+{
+  const w = makeArena(119);
+  const at = { x: w.player.pos.x + 160, y: w.player.pos.y };
+  w.executeSkill(w.player, makeSkillInstance(SKILLS.hoarfrost_writ), at);
+  step(w, w.unboundWrits[0].remain + .01, .01);
+  const shards = w.projectiles.filter(p => p.skillVisualId === 'writ_ice_shard');
+  check('a ground seal builds and releases five shards without a bearer', shards.length === 5);
+  step(w, .24, .01);
+  check('each shard flies past the empty seal to its opposite side', shards.every(p =>
+    (p.pos.x - at.x) * (p.origin.x - at.x) + (p.pos.y - at.y) * (p.origin.y - at.y) < 0));
+}
+for (const id of ['rot_writ', 'arrester_writ'] as const) {
+  const w = makeArena(115);
+  const first = spawnFoe(w, 'zombie', 140, 0, 3000);
+  const next = spawnFoe(w, 'zombie', 245, 0, 3000);
+  w.executeSkill(w.player, makeSkillInstance(SKILLS[id]), first.pos);
+  step(w, 1.85);
+  const seal = w.unboundWrits[0];
+  check(id + ' stays put until bodies touch', seal.host === first);
+  const firstMarks = seal.tallies?.get(first) ?? 0;
+  next.pos.x = first.pos.x + first.radius + next.radius - 1;
+  step(w, .15);
+  check(id + ' transfers once on contact and stays on its new bearer', seal.host === next);
+  first.pos.y += 110;
+  step(w, 1.1);
+  if (id === 'rot_writ') {
+    check('the previous bearer remains poisoned after separation', first.statuses.some(s => s.id === 'poison'));
+    continue;
+  }
+  check('separate tallies stay on both foes without tick damage', firstMarks > 1 && seal.tallies!.get(first) === firstMarks
+    && (seal.tallies!.get(next) ?? 0) >= 2 && first.life === 3000 && next.life === 3000);
+  w.executeSkill(w.player, makeSkillInstance(SKILLS.revoke_writ), next.pos);
+  check('recall cashes out both tallies at their own bearers', first.life < 3000 && next.life < 3000 && !seal.tallies);
+}
+{
+  const w = makeArena(116);
+  const a = spawnFoe(w, 'zombie', 135, -80, 3000);
+  const b = spawnFoe(w, 'zombie', 135, 80, 3000);
+  const rod = makeSkillInstance(SKILLS.fulgur_writ);
+  const frost = makeSkillInstance(SKILLS.hoarfrost_writ);
+  const revoke = makeSkillInstance(SKILLS.revoke_writ);
+  w.executeSkill(w.player, rod, a.pos);
+  w.executeSkill(w.player, rod, b.pos);
+  const mana = w.player.mana;
+  check('paid recasts at capacity leave both existing seals and mana intact',
+    !w.useSkill(w.player, rod, w.player.pos) && mana === w.player.mana && w.unboundWrits.length === 2);
+  w.executeSkill(w.player, frost, w.player.pos);
+  check('another Art has its own independent allowance', w.unboundWrits.length === 3);
+  check('the hotbar accepts a targeted recall', w.useSkill(w.player, revoke, a.pos));
+  check('aiming at a bearer recalls exactly its scroll', w.unboundWrits[0].host === null && w.unboundWrits[1].host === b);
+  w.executeSkill(w.player, revoke, { x: w.player.pos.x - 70, y: w.player.pos.y + 40 });
+  check('aiming at empty ground recalls every scroll', w.unboundWrits.every(s => s.host === null && s.pos.x === w.player.pos.x));
+}
+
+{
+  const w = makeArena(117);
+  const revoke = makeSkillInstance(SKILLS.revoke_writ);
+  const aim = { x: w.player.pos.x + 190, y: w.player.pos.y + 55 };
+  check('standalone Revoke casts into an empty encounter', w.useSkill(w.player, revoke, aim));
+  const fresh = w.unboundWrits[0];
+  check('standalone Revoke creates one ordinary fresh scroll at the aimed point', w.unboundWrits.length === 1
+    && COMMON_WRITS.some(id => id === fresh.inst.def.id) && fresh.host === null
+    && Math.hypot(fresh.pos.x - aim.x, fresh.pos.y - aim.y) < 1);
+  check('ordinary Writs have no innate recall', COMMON_WRITS.every(id => !SKILLS[id].meta));
+}
+{
+  const run = (seconds: number) => {
+    const w = makeArena(118);
+    const seal = makeSkillInstance(SKILLS.arraignment_writ);
+    const center = spawnFoe(w, 'zombie', 170, 0, 3000);
+    const rim = spawnFoe(w, 'zombie', 170, 52, 3000);
+    w.player.sheet.setSource('deterministic_verdict', [mod('critChance', 'override', 0)]);
+    w.executeSkill(w.player, seal, center.pos);
+    step(w, seconds);
+    const stages = w.unboundWrits[0].stages;
+    check('the ' + stages + '-stamp verdict deals no damage before recall', center.life === 3000 && rim.life === 3000);
+    w.executeSkill(w.player, makeSkillInstance(SKILLS.revoke_writ), center.pos);
+    return { stages, hit: 3000 - center.life, rim: 3000 - rim.life };
+  };
+  const early = run(1.1), late = run(4.0);
+  check('later verdicts hit harder and reach the outer foe', late.stages > early.stages && late.hit > early.hit
+    && early.rim === 0 && late.rim > 0, JSON.stringify({early, late}));
 }
 
 // 3. Host-Death Passage + Severance Toll + Double Indictment + Codicil Array + Bailiff's Hand + Summary Judgment
@@ -173,10 +342,10 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
   // Host-death passage + Severance Toll
   const runPassage = (withSeverance: boolean) => {
     const w = makeArena(201);
-    const frail = spawnFoe(w, 'zombie', 130, 0, 12);
+    const frail = spawnFoe(w, 'zombie', 130, 0, 2);
     const nextHost = spawnFoe(w, 'zombie', 210, 0, 1000);
     const bystander = spawnFoe(w, 'zombie', 145, 25, 1000);
-    const inst = makeSkillInstance(SKILLS.hoarfrost_writ, 5, 2);
+    const inst = makeSkillInstance(SKILLS.tolling_writ, 5, 2);
     if (withSeverance) inst.sockets[0] = { def: SUPPORTS.severance_toll, level: 3 };
     w.player.skills[0] = inst;
     w.useSkill(w.player, inst, { ...frail.pos });
@@ -201,6 +370,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     const boss = spawnFoe(w, 'zombie', 140, 0, 5000);
     const inst = makeSkillInstance(SKILLS.fulgur_writ, 5, 2);
     inst.sockets[0] = { def: SUPPORTS.double_indictment, level: 1 };
+    inst.sockets[1] = { def: SUPPORTS.codicil_array, level: 1 };
     w.player.skills[0] = inst;
     w.useSkill(w.player, inst, { ...boss.pos });
     step(w, 0.55);
@@ -220,15 +390,15 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
       w.useSkill(w.player, inst, { x: w.player.pos.x + 80 + i * 35, y: w.player.pos.y });
       step(w, 0.55);
     }
-    check('Open Codicil expands active Writ fleet cap from 3 to 4',
-      w.unboundWrits.length === 4, `active=${w.unboundWrits.length}`);
+    check('Open Codicil expands active Writ fleet cap from 2 to 3',
+      w.unboundWrits.length === 3, `active=${w.unboundWrits.length}`);
   }
 
   // Bailiff's Hand: unbound writ drifts across floor toward out-of-bind-range foe
   {
     const w = makeArena(207);
-    const distant = spawnFoe(w, 'zombie', 340, 0, 1000);
-    const inst = makeSkillInstance(SKILLS.hoarfrost_writ, 5, 2);
+    const distant = spawnFoe(w, 'zombie', 205, 0, 1000);
+    const inst = makeSkillInstance(SKILLS.tolling_writ, 5, 2);
     inst.sockets[0] = { def: SUPPORTS.bailiffs_hand, level: 3 };
     w.player.skills[0] = inst;
     w.useSkill(w.player, inst, { x: w.player.pos.x + 80, y: w.player.pos.y });
@@ -246,8 +416,8 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     w.player.skills[0] = inst;
     w.useSkill(w.player, inst, { x: w.player.pos.x + 150, y: w.player.pos.y });
     step(w, 0.9);
-    check('Spell Cascade inscribes 3 Living Writs from a single cast',
-      w.unboundWrits.length === 3, `active=${w.unboundWrits.length}`);
+    check('Spell Cascade respects the two-scroll cap on one cast',
+      w.unboundWrits.length === 2, `active=${w.unboundWrits.length}`);
   }
 
   // Summary Judgment amplifies secondary spell hits against a Writ-bound enemy
@@ -299,9 +469,9 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
   const wrRightAfterRevokeHost = w.unboundWrits[0]?.host;
   step(w, 0.1);
   const wr = w.unboundWrits[0];
-  check('Revoke Writ cashes out indictment stages on former host, unbinds at cast, refreshes duration, strikes near foes, and re-binds nearby prey',
+  check('Revoke Writ cashes out indictment stages on former host, unbinds at cast, carries remaining time home and rebinds without collateral',
     revoked && farFoe.life < farHpBefore && wrRightAfterRevokeHost === null
-    && wr.host === nearCasterFoe && wr.boundRemain > boundBefore && nearCasterFoe.life < 2000,
+    && wr.host === nearCasterFoe && wr.boundRemain <= boundBefore && nearCasterFoe.life === 2000,
     `farDelta=${(farHpBefore - farFoe.life).toFixed(1)} nearDelta=${(2000 - nearCasterFoe.life).toFixed(1)} boundRemain=${boundBefore.toFixed(2)}->${wr.boundRemain.toFixed(2)}`);
 }
 
@@ -361,7 +531,7 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
       }
     }
   }
-  check('all 48 Writ Art Tree leaf routes pass save & co-op wire roundtrips', leafRoutes === 48, `routes=${leafRoutes}`);
+  check('all 64 Writ Art Tree leaf routes pass save & co-op wire roundtrips', leafRoutes === 64, `routes=${leafRoutes}`);
 
   // Verify Singled Bailiff (0 arcs, 185% host damage) vs base Writ of Fulgur
   {
@@ -374,8 +544,8 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     w.pickTreeNode('fulgur_writ', 'singled_bailiff');
     w.useSkill(w.player, inst, { ...host.pos });
     step(w, 1.2);
-    check('Singled Bailiff keystone focuses all tolls onto the bound host with zero bystander arcs',
-      host.life < 2000 && bystander.life === 2000, `host=${host.life.toFixed(1)} bystander=${bystander.life.toFixed(1)}`);
+    check('Singled Bailiff stores stronger bearer discharges until triggered',
+      host.life === 2000 && bystander.life === 2000 && instanceWrit(inst)?.mode.hostMult === 1.45 && w.unboundWrits[0].stages > 0, `host=${host.life.toFixed(1)} bystander=${bystander.life.toFixed(1)}`);
   }
 
   // Verify Revoke Writ Bailiff's Zeal tree buff grants castSpeed buff on cast
@@ -419,8 +589,8 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
     w.player.sheet.get('writTickRate', skillContextTags(inst), instanceMods(inst)),
   );
   check('previewSkill dynamically reflects Writ capacity, per-host cap, verdict stages, toll interval, and passage burst',
-    cap0 === '3' && capWithCodicil === '4' && capWithBoth === '3' && perHost1 === '2'
-    && verdict0 === 'At 5 stages' && verdict1 === 'At 8 stages'
+    cap0 === '2' && capWithCodicil === '3' && capWithBoth === '2' && perHost1 === '2'
+    && verdict0 === 'At 6 stages' && verdict1 === 'At 8 stages'
     && !!interval0 && !!surge1 && expectedToll > 0,
     `cap=${cap0}->${capWithCodicil}->${capWithBoth}, perHost=${perHost1}, verdict=${verdict0}->${verdict1}, surge=${surge1}`);
 }
@@ -485,13 +655,13 @@ function spawnFoe(w: ReturnType<typeof makeSimWorld>, id: string, dx: number, dy
 
 // 9. Live compat.ts probePair Verification Across All 6 Writ Inscriptions
 {
-  const census = compatCensus('hoarfrost_writ', '');
+  const census = compatCensus('tolling_writ', '');
   const sess = makeProbeSession({ seeds: 2 });
   for (const supId of WRIT_SUPPORTS) {
-    const row = census.rows.find(r => r.skillId === 'hoarfrost_writ' && r.supportId === supId);
-    check(`compatCensus fits hoarfrost_writ + ${supId}`, !!row && row.fit === 'host');
+    const row = census.rows.find(r => r.skillId === 'tolling_writ' && r.supportId === supId);
+    check(`compatCensus fits tolling_writ + ${supId}`, !!row && row.fit === 'host');
     const res = probePair(sess, row!).result;
-    check(`probePair proves hoarfrost_writ + ${supId} is non-inert (${res.verdict})`,
+    check(`probePair proves tolling_writ + ${supId} is non-inert (${res.verdict})`,
       res.verdict === 'effective',
       `verdict=${res.verdict} moved=[${res.moved.map(m => m.key).join(',')}]`);
   }

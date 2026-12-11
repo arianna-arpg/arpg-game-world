@@ -1,3 +1,4 @@
+import { appendWritMarks } from './writs';
 import { advanceCursorTip } from './cursorStroke';
 import { angleDiff, angleTo, clamp, dist, pointSegDist, type Vec2 } from '../core/math';
 import { mechanicBurst } from '../data/mechanicVisuals';
@@ -42,7 +43,10 @@ type Brand = {
   ready: number;
 };
 export type MagneticMark = {
-  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint' | 'windingRelease' | 'windingFade' | 'maulAura' | 'solarBody' | 'lunarBody' | 'orreryWell' | 'duskRim' | 'coronaBead' | 'vergeHold' | 'eclipticCut';
+  kind: 'shard' | 'filing' | 'field' | 'rim' | 'cut' | 'material' | 'current' | 'spark' | 'gate' | 'gimbal' | 'winding' | 'rail' | 'meridian' | 'coil' | 'imprint' | 'windingRelease' | 'windingFade' | 'maulAura' | 'solarBody' | 'lunarBody' | 'orreryWell' | 'duskRim' | 'coronaBead' | 'vergeHold' | 'eclipticCut' | 'writSeal' | 'writTally';
+  seal?: import('./writs').WritMode['kind'];
+  stages?: number;
+  cap?: number;
   skillId?: string;
   meridian?: import('./meridian').Meridian;
   points: Vec2[];
@@ -462,6 +466,7 @@ export class MagneticField {
       return this.remote;
     const marks = this.world.compassInk.marks(), t = this.world.time;
     marks.push(...this.world.celestial.marks(), ...this.world.skyInk.marks());
+    appendWritMarks(marks, this.world.unboundWrits);
     for (const [actor,aura] of this.maulAuras) {
       marks.push({kind:'maulAura',points:[actor.pos],tier:actor.tier,size:aura.radius,color:aura.pole === 'boreal_pole' ? '#9fd9ff' : '#ffb568'});
     }

@@ -1,3 +1,4 @@
+import { writStageCap } from '../engine/writs';
 // ---------------------------------------------------------------------------
 // GRAFT READ-SITES — the one registry of "where the engine actually reads a
 // support payload". A support's only socket gate is its tag lists, but many
@@ -344,8 +345,8 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   // GLASSHOUSES OF THE CULTIVAR (engine/cultivars.ts): cultivar* & verdantGraft stats read on Cultivar flora,
   // Seed-Volleys, Cambium Lashes, Sovereign Harvests, periodic constructs, and Seed-Graft bridged hosts.
   { kind: 'stat', key: 'cultivarGain', deliveries: ['construct'], defReads: def => !!def.cultivar || def.tags.includes('cultivar') || def.effects.some(e => e.type === 'cultivarCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / deployCultivarFlora / updateCultivarConstruct / resolveHit / executeCultivarCommand' },
-  { kind: 'stat', key: 'stageProgressRate', deliveries: ['construct'], defReads: def => !!def.overcharge || def.writ?.mode.kind === 'ramp', site: 'World.advanceObjectStage' },
-  { kind: 'stat', key: 'stageEffect', deliveries: ['construct'], defReads: def => !!def.overcharge || def.writ?.mode.kind === 'ramp', site: 'World.pulseCultivar / kill' },
+  { kind: 'stat', key: 'stageProgressRate', deliveries: ['construct'], defReads: def => !!def.overcharge || !!writStageCap(def.writ), site: 'World.advanceObjectStage' },
+  { kind: 'stat', key: 'stageEffect', deliveries: ['construct'], defReads: def => !!def.overcharge || !!writStageCap(def.writ), site: 'World.pulseCultivar / kill' },
   { kind: 'stat', key: 'stolonDamage', deliveries: ['construct'], site: 'World.updateGardenObject' },
   { kind: 'stat', key: 'heartwoodHeal', deliveries: ['construct'], site: 'World.gardenPulse' },
   { kind: 'stat', key: 'foliarExchange', deliveries: ['projectile'], site: 'World.exchangeFieldElements' },

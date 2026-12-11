@@ -36,7 +36,7 @@ import type { ConjureGrant } from './flux';
 import type { ChronoSpec } from './timeflow';
 import type { UltimateSpec } from './ultimates';
 import type { ThrongSourceRow, ThrongSpec } from './throng';
-import type { WritSpec } from './writs';
+import { writStageCap, type WritSpec } from './writs';
 import type { OpticSpec } from './optics';
 import type { ArmatureSpec } from './armatures';
 import type { TelluricCommandEffect, TelluricSpec } from './telluric';
@@ -7419,7 +7419,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   },
   stagedObject: inst => {
     const d = instanceDelivery(inst);
-    return !!instanceOvercharge(inst) || instanceWrit(inst)?.mode.kind === 'ramp' || (d.type === 'construct' &&
+    return !!instanceOvercharge(inst) || !!writStageCap(instanceWrit(inst)) || (d.type === 'construct' &&
       (!!d.healBurst || ['bulb', 'espalier', 'censer'].includes(instanceCultivar(inst)?.kind ?? '')));
   },
   periodicConstruct: inst => {

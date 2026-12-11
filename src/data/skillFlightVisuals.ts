@@ -560,6 +560,8 @@ export const SKILL_FIELDS: Readonly<Record<string, SkillFieldProfile>> = {
   rimechill_hex: f('ice','rings','in',5,'runes'),
   fulgur_hex: f('sparks','spokes','orbit',5,'runes'),
   temporal_collapse: f('chimes','spiral','in',6,'runes'),
+  tolling_writ: f('chimes','rings','out',3,'runes'),
+  arrester_writ: f('runes','rings','in',4,'cracks'),
   fulgur_writ: f('arcs','spokes','orbit',6,'runes'),
   cinder_writ: f('flame','spokes','in',6,'runes'),
   arraignment_writ: f('rays','rings','in',7,'runes'),

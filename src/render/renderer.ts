@@ -1,3 +1,4 @@
+import { drawWritSeal } from './vis/writSeal';
 import { glassFace } from '../engine/optics';
 import { drawBeastPrint } from './vis/beastTracks';
 import { drawDeviceState } from './vis/deviceState';
@@ -1363,6 +1364,11 @@ export class Renderer {
           drawSkillField(ctx,{skillId:mark.skillId,pos:p,radius,color:mark.color,shape:mark.meridian.shape,
             facing:mark.meridian.facing,tier:mark.tier,delay:mark.meridian.start+mark.meridian.span-world.time,
             exploded:false,linger:0,telegraph:mark.meridian.span},world.time);
+          ctx.restore();
+          continue;
+        }
+        if (mark.kind === 'writSeal' || mark.kind === 'writTally') {
+          drawWritSeal(ctx, mark, world.time);
           ctx.restore();
           continue;
         }

@@ -87,7 +87,7 @@ export const SHOWCASE_SETUPS: Record<string, ShowcaseSetup> = {
   earthshaker_sky_suplex: { foe: { id: 'zombie' } },
   possession: { foe: { id: 'zombie', lifeFrac: 0.25 } },
   detonate_mines: { prep: { skill: 'fire_mine', presses: 3, then: 0.5 } },
-  revoke_writ: { prep: { skill: 'fulgur_writ', presses: 2, then: 0.4 } },
+  revoke_writ: { prep: { skill: 'hoarfrost_writ', presses: 1, then: 1.1 } },
   reel_the_strings: { prep: { skill: 'iron_guignol', presses: 1, then: 0.35 } },
   crux_pirouette: { prep: { skill: 'iron_guignol', presses: 1, then: 0.35 } },
   curtain_transposition: { prep: { skill: 'porcelain_manikin', presses: 1, then: 0.35 } },

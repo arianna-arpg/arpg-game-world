@@ -12,7 +12,7 @@ export const MECHANIC_MARKS = {
   hangover: {label:'Feral Hangover', subject:'wound', color:'#bb8980', detail:'Attack and cast speed reduced'},
   attrition: {label:'Abyssal Adaptation', subject:'fangs', color:'#ac9fdd', detail:'Deepest current attacker mark'},
   corrosion: {label:'Corrosive Dissolution', subject:'venom', color:'#bbdc79', detail:'Poison is melting defenses'},
-  writBound: {label:'Writ-Bound', subject:'scoreScroll', color:'#ffd966', detail:'Bound by a tolling arcane Writ'},
+  writBound: {label:'Writ-Bound', subject:'scoreScroll', color:'#ffd966', detail:'Bears a living scroll'},
 } satisfies Record<string,{label:string;subject:IconSubject;color:string;detail:string}>;
 export type MechanicMarkId = keyof typeof MECHANIC_MARKS;
 export interface MechanicMark {id:MechanicMarkId; stacks:number; remaining?:number; color?:string}

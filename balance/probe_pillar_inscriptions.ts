@@ -164,21 +164,21 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
 {
   const w = makeArena(20261216);
   const boss = spawnFoe(w, w.player.pos.x + 120, w.player.pos.y, 12000);
-  const bareWrit = makeSkillInstance(SKILLS.fulgur_writ, 10, 3);
+  const bareWrit = makeSkillInstance(SKILLS.tolling_writ, 10, 3);
   w.executeSkill(w.player, bareWrit, vec(boss.pos.x, boss.pos.y));
   step(w, 1.3);
   const bareLost = boss.maxLife() - boss.life;
 
   const w2 = makeArena(20261216);
   const boss2 = spawnFoe(w2, w2.player.pos.x + 120, w2.player.pos.y, 12000);
-  const richWrit = makeSkillInstance(SKILLS.fulgur_writ, 10, 3);
+  const richWrit = makeSkillInstance(SKILLS.tolling_writ, 10, 3);
   richWrit.sockets[0] = makeSupportInstance(SUPPORTS.severance_toll, 5);
   richWrit.sockets[1] = makeSupportInstance(SUPPORTS.buried_charge, 5);
   richWrit.sockets[2] = makeSupportInstance(SUPPORTS.aftershocks, 5);
   w2.executeSkill(w2.player, richWrit, vec(boss2.pos.x, boss2.pos.y));
   step(w2, 1.3);
   const richLost = boss2.maxLife() - boss2.life;
-  check('Fulgur Writ + Severance Toll + Buried Charge + Aftershocks compounds solo-target damage',
+  check('Storm Bell + Severance Toll + Buried Charge + Aftershocks compounds solo-target damage',
     richLost > bareLost * 1.35, `bare=${bareLost.toFixed(1)}, socketed=${richLost.toFixed(1)}`);
 
   // Square Sigil expands corner bind & strike envelope beyond circular radius
@@ -210,9 +210,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   revInst.sockets[0] = makeSupportInstance(SUPPORTS.spell_cascade, 5);
   revInst.sockets[1] = makeSupportInstance(SUPPORTS.no_mans_land, 5);
   w5.executeSkill(w5.player, revInst, vec(w5.player.pos.x + 80, w5.player.pos.y));
-  step(w5, 0.8);
-  check("Revoke Writ + Stepped Ruin + No Man's Land strikes near & cascaded foes and drops lingering ground",
-    nearFoe.life < nearFoe.maxLife() && farFoe.life < farFoe.maxLife() && w5.zones.length > 0);
+  check("An empty Revoke places a fresh scroll at the aim without an immediate gavel hit",
+    w5.unboundWrits.length === 1 && w5.unboundWrits[0].caster === w5.player && w5.unboundWrits[0].host === nearFoe && farFoe.life === farFoe.maxLife());
 }
 
 // ===========================================================================
@@ -417,7 +416,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
     w.player.facing = 0;
     const foeA = spawnFoe(w, w.player.pos.x + 140, w.player.pos.y - 80, 20000);
     const foeB = spawnFoe(w, w.player.pos.x + 140, w.player.pos.y + 80, 20000);
-    const writ = makeSkillInstance(SKILLS.fulgur_writ, 10, 2);
+    const writ = makeSkillInstance(SKILLS.tolling_writ, 10, 2);
     const spec = makeSkillInstance(SKILLS.silvered_speculum, 10, 2);
     if (withManaFeeder) {
       writ.sockets[0] = makeSupportInstance(SUPPORTS.mana_feeder, 10);

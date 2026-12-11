@@ -1045,6 +1045,8 @@ export const SKILL_ICON_CATALOG = {
   leyline_web: ["pylon","web","void"],
   summon_storm_acolyte: ["wisp","summon","lightning"],
   temporal_collapse: ["hourglass","collapse","void"],
+  tolling_writ: ["scoreScroll","pulse","bell"],
+  arrester_writ: ["scoreScroll","spread","gavel"],
   fulgur_writ: ["scoreScroll","chain","lightning"],
   cinder_writ: ["scoreScroll","rain","meteor"],
   arraignment_writ: ["scoreScroll","charge","gavel"],

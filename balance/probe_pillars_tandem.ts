@@ -315,7 +315,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       `writs=${w.unboundWrits.length}, mults=${w.unboundWrits.map(b => (b.useMult ?? 1).toFixed(2)).join(',')}`);
     step(w, 1.8);
     check('Cross-Pillar (Armature × Writ): The single player Writ binds its selected enemy',
-      foeA.life < foeA.maxLife() && foeB.life === foeB.maxLife());
+      w.unboundWrits[0]?.host === foeA && w.unboundWrits[0].stages > 0 && foeB.life === foeB.maxLife());
   }
 
   // (B) A steed carries the caster; a Writ retains its own damage rules.
@@ -324,7 +324,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       const w = makeArena(9710);
       w.player.pos = vec(500, 500);
       const courser = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
-      const writ = makeSkillInstance(SKILLS.fulgur_writ, 12, 2);
+      const writ = makeSkillInstance(SKILLS.tolling_writ, 12, 2);
       w.player.skills = [courser, writ];
       w.executeSkill(w.player, courser, vec(500, 500));
       for (let tick = 0; tick < 140 && w.player.mountId === undefined; tick++) w.update(0.05);
@@ -531,8 +531,8 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       showcaseFailures.push(`${id}(casts=${rep.casts},dealt=${rep.dealt.toFixed(1)})`);
     }
   }
-  check('All 52 Pillar Arts demonstrate damage, movement or a timed counter in the Codex preview',
-    allPillarSkillIds.length === 52 && showcaseFailures.length === 0,
+  check('All 54 Pillar Arts demonstrate damage, movement or a timed counter in the Codex preview',
+    allPillarSkillIds.length === 54 && showcaseFailures.length === 0,
     showcaseFailures.length ? showcaseFailures.join(', ') : `${allPillarSkillIds.length} active`);
 
   // (30) Check the graph, exact-cover budget and overrides of every Pillar tree.

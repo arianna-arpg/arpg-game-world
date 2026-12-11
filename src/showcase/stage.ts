@@ -124,6 +124,8 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
   // Only the stage's skills on the bar: the prep (if any) and the skill.
   for (let i = 0; i < p.skills.length; i++) p.skills[i] = null;
   const inst = seat(world, plan.skillId, level, 2, spec.supports);
+  const tallyRecall = inst.def.writ?.mode.kind === 'tally' ? seat(world, 'revoke_writ', level, 0, []) : null;
+  const rodShot = inst.def.writ?.mode.kind === 'rod' ? seat(world, 'firebolt', level, 0, []) : null;
   const mirrorRay = inst.def.optic && !inst.def.ultimate ? seat(world, 'heliostat_ray', level, 0, []) : null;
   const syzKind = inst.def.ultimate ? undefined : inst.def.syzygy?.kind;
   const companionShot = syzKind === 'orrery' || syzKind === 'vespers' ? seat(world, 'heliacal_vesper', level, 0, []) : null;
@@ -208,7 +210,24 @@ export function buildStage(world: World, plan: StagePlan, spec: ShowcaseSpec): S
     let aim = plan.aimMode === 'foe' ? aimOf() : pressAim ?? aimOf();
     const press = (k: number, a: StagePoint): void => { held[k] = true; edge[k] = true; pressAim = a; aim = a; };
     const acting = t >= plan.start && t < plan.stop;
-    if (acting && companionShot && primary) {
+    if (acting && tallyRecall && primary) {
+      if (idle() && t - lastPress > 1.65) {
+        const bearer = world.unboundWrits.find(b => b.inst === inst && b.host)?.host;
+        press(bearer ? p.skills.indexOf(tallyRecall) : slot, bearer?.pos ?? primary.pos);
+        lastPress = t;
+      }
+    } else if (acting && rodShot && primary) {
+      if (idle() && t - lastPress > 1.1) {
+        const seal = world.unboundWrits.find(b => b.inst === inst);
+        if (!seal) press(slot, primary.pos);
+        else if (seal.stages && seal.host) {
+          const a = Math.atan2(seal.host.pos.y - p.pos.y, seal.host.pos.x - p.pos.x);
+          const offset = seal.host.radius + 17;
+          press(p.skills.indexOf(rodShot), { x: seal.host.pos.x - Math.sin(a) * offset, y: seal.host.pos.y + Math.cos(a) * offset });
+        }
+        lastPress = t;
+      }
+    } else if (acting && companionShot && primary) {
       if (idle() && t-lastPress>.65) {
         if (presses++ === 0) press(slot,syzKind === 'orrery' ? at(plan.aim) : primary.pos);
         else press(p.skills.indexOf(companionShot),primary.pos);

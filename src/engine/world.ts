@@ -66,7 +66,7 @@ import { uniqueContainerRefusal } from './itemLimits';
 import { TitanRuntime } from './titans';
 import { resolveMinionInheritance, applyMinionPlyBonus, minionAreaAvoidanceOf } from './minionInheritance';
 import { throngEvolution, throngTravelProtected, throngClusterPlies, THRONG_EVOLUTION } from './throngEvolution';
-import { WRIT_CFG, writTollInterval, type WritSpec } from './writs';
+import { COMMON_WRITS, WRIT_CFG, writTollInterval, writStageCap, type WritSpec } from './writs';
 import { OPTIC_CFG, GLASS, glassFace, reflectedBearing, beamFraction, beamHalfWidth, opticFanAngles, fitsMirror, mirrorContact, type OpticSpec } from './optics';
 import { GARDEN, extendRunner, plantGarden, runnerTip } from './gardenInscriptions';
 import { cordCrossing, spanInDisk, spanPoint, spanTouches, steerSpan, type StringSpan } from './puppetStrings';
@@ -1245,6 +1245,7 @@ export interface Projectile {
   projectileOrbit?: ProjectileOrbit;
   /** Replica identity only; live flights resolve their originating instance. */
   skillVisualId?: string;
+  writShard?: { bearerId?: number; bearerPower: number };
   orbPaint?: ProjectileDelivery['orbPaint'];
   ending?: ProjectileDelivery['ending'];
   /** A parried flight carries a captured counter payload, not a new cast. */
@@ -3372,6 +3373,8 @@ export class World {
     replayAim?: Vec2; replayFacing?: number; replayOrigin?: Vec2;
   }[] = [];
   private sharedLedgerActive = false;
+  private writContactShot?: Projectile;
+  private dischargedWrits = new WeakMap<Projectile, Set<World['unboundWrits'][number]>>();
   /** BINDING & PASSING LIVING WRITS (engine/writs.ts): autonomous spell-scrolls waiting on ground (host=null) or bound onto enemies. */
   unboundWrits: {
     pos: Vec2;
@@ -3389,6 +3392,10 @@ export class World {
     maxUnbound: number;
     bindRadius: number;
     bindShape?: number;
+    areaScale?: number;
+    leftHosts?: Set<Actor>;
+    tallies?: Map<Actor, number>;
+    settled?: boolean;
     passRadius: number;
     tickTimer: number;
     stages: number;
@@ -37777,6 +37784,10 @@ export class World {
       }
     }
 
+    if (def.writ && this.writAtCapacity(caster, inst, instanceWrit(inst)!)) {
+      if (seatPress) this.refuseSkill(caster, inst, 'roster');
+      return false;
+    }
     // Toggling an active aura off: free, instant, no delivery execution.
     if (((def.delivery.type === 'aura' && def.delivery.mode === 'toggle') || instanceCaparison(inst)?.counterUpkeep)
       && caster.activeAuras.has(def.id)) {
@@ -43229,7 +43240,7 @@ export class World {
       if (fx.type === 'writRevoke') {
         const revFieldAt = this.revokeWrits(
           caster, inst, fx.refreshFraction ?? WRIT_CFG.revokeRefresh,
-          (fx.triggerPulse ?? 1) * useMult, useMult, aoeScale, effectTier, cosmeticColor, flatBonus,
+          (fx.triggerPulse ?? 1) * useMult, useMult, aoeScale, effectTier, cosmeticColor, flatBonus, aim,
         );
         if (!fieldAt && revFieldAt) {
           fieldAt = revFieldAt;
@@ -43954,7 +43965,7 @@ export class World {
   spawnProjectile(caster: Actor, inst: SkillInstance, origin: Vec2, dir: number,
     opts?: {
     // SOVEREIGNTY: targeting — the aim assist picks through hostility (the derived census, probe_tiers RIG T).
-      celestialTrap?: SyzygyPole; tier?: number; inherit?: InheritedFlight; depth?: number; mult?: number;
+      writShard?: Projectile['writShard']; celestialTrap?: SyzygyPole; tier?: number; inherit?: InheritedFlight; depth?: number; mult?: number;
       flat?: Partial<Record<DamageType, number>>;
       /** ARC-TO override: converge on this point (defaults to the aim). */
       dest?: Vec2;
@@ -44165,6 +44176,10 @@ export class World {
     }
     const body = inst.def.syzygy?.kind;
     projectile.bodyPole = opts?.celestialTrap ?? (body === 'ray' ? 'solar' : body === 'crescent' ? 'lunar' : undefined);
+    if (opts?.writShard) {
+      projectile.writShard = opts.writShard;
+      projectile.skillVisualId = 'writ_ice_shard';
+    }
     if (opts?.celestialTrap) {
       projectile.celestialTrap = true;
       projectile.skillVisualId = opts.celestialTrap === 'solar' ? 'heliacal_vesper' : 'umbral_crescent';
@@ -53416,6 +53431,7 @@ export class World {
     this.challenges.afterHit(caster, inst, target, dealt, depth, dmgMult);
     this.attackSequences.landed(caster, inst, target, dealt, packet.amounts.physical ?? 0, depth);
     if (dealt > 0) {
+      if (depth === 0 && this.unboundWrits.length && !inst.def.tags.includes('writ')) this.conductWritStrike(caster, target, this.writContactShot);
       if (depth === 0) this.companionBonds.onHit(caster, inst, target);
       const spentContext = [...skillContextTags(inst)];
       caster.spendBuffs('hit', spentContext, def.id);
@@ -71806,6 +71822,7 @@ export class World {
       }
       // The newly reflected flight starts its return on the next update;
       // never hit something on the stale, incoming movement segment.
+      if (!dead && !p.dissolved && this.unboundWrits.length) this.conductWritFlyby(p, prev);
       this.noteLightningTravel(p, prev);
       if (p.parryDamage) {
         if (dead) this.projectiles.splice(i, 1);
@@ -78388,12 +78405,12 @@ export class World {
 
   private findEligibleWritHost(
     caster: Actor, origin: Vec2, searchRadius: number, tier: number, maxPerTarget: number,
-    exclude?: Actor | null, shape = 0, facing = 0,
+    exclude?: Actor | null, shape = 0, facing = 0, avoid?: ReadonlySet<Actor>,
   ): Actor | null {
     let best: Actor | null = null;
     let bestD = Infinity;
     for (const foe of this.enemiesOf(caster, tier)) {
-      if (foe.dead || foe.invulnerable || foe.construct?.breakable || foe === exclude) continue;
+      if (foe.dead || foe.invulnerable || foe.construct?.breakable || foe === exclude || avoid?.has(foe)) continue;
       if (shape > 0) {
         if (!inAoeBody(origin, searchRadius, shape, facing, foe)) continue;
       } else if (dist(origin, foe.pos) - foe.radius > searchRadius) {
@@ -78433,6 +78450,12 @@ export class World {
     }
   }
 
+  private writAtCapacity(caster: Actor, inst: SkillInstance, spec: WritSpec): boolean {
+    const owner = caster.construct && caster.owner ? caster.owner : caster;
+    const limit = Math.max(1, (spec.maxActive ?? WRIT_CFG.maxActive) + Math.round(owner.sheet.get('writMaxCount', skillContextTags(inst), instanceMods(inst))));
+    return this.unboundWrits.filter(b => !b.settled && b.caster === owner && b.inst?.def.id === inst.def.id).length >= limit;
+  }
+
   private spawnWrit(
     caster: Actor, inst: SkillInstance, spec: WritSpec, at: Vec2,
     aoeScale: number, tier: number, color: string, useMult = 1, facing = caster.facing,
@@ -78452,22 +78475,9 @@ export class World {
     const shape = writOwner.sheet.get('aoeShape', tags, extra);
     const durScale = Math.max(0.1, writOwner.sheet.get('effectDuration', tags, extra));
     const rangeMult = Math.max(0.25, writOwner.sheet.get('writBindRange', tags, extra));
-    const maxActive = Math.max(1, (spec.maxActive ?? WRIT_CFG.maxActive)
-      + Math.round(writOwner.sheet.get('writMaxCount', tags, extra)));
+    if (this.writAtCapacity(caster, inst, spec)) return;
     const maxPerTarget = Math.max(1, (spec.maxPerTarget ?? WRIT_CFG.maxPerTarget)
       + Math.round(writOwner.sheet.get('writPerTarget', tags, extra)));
-
-    // Evict oldest active Writ(s) of this owner when exceeding maxActive.
-    while (true) {
-      const idx = this.unboundWrits.findIndex(eb => eb.caster === writOwner);
-      const count = this.unboundWrits.reduce((n, eb) => n + (eb.caster === writOwner ? 1 : 0), 0);
-      if (count < maxActive || idx < 0) break;
-      const [evicted] = this.unboundWrits.splice(idx, 1);
-      if (evicted && evicted.spec.mode.kind === 'ramp' && evicted.stages > 0 && !evicted.caster.dead) {
-        this.detonateWritVerdict(evicted, skillContextTags(evicted.inst), instanceMods(evicted.inst));
-      }
-    }
-
     const boundDur = spec.boundDuration * durScale;
     const unboundDur = (spec.unboundDuration ?? WRIT_CFG.unboundDuration) * durScale;
     const bindRadius = (spec.bindRadius ?? WRIT_CFG.bindRadius) * aoeScale * rangeMult;
@@ -78495,6 +78505,7 @@ export class World {
       remain: initialHost ? boundDur : unboundDur,
       radius: bindRadius,
       bindShape: shape,
+      areaScale: aoeScale,
       caster: writOwner,
       inst,
       spec,
@@ -78506,8 +78517,8 @@ export class World {
       maxUnbound: unboundDur,
       bindRadius,
       passRadius,
-      tickTimer: Math.min(WRIT_CFG.bindBeat, interval * 0.4),
-      stages: spec.mode.kind === 'ramp' && socketSpec(inst, 'inverseStages') ? spec.mode.maxStages : 0,
+      tickTimer: writStageCap(spec) ? interval : Math.min(WRIT_CFG.bindBeat, interval * 0.4),
+      stages: socketSpec(inst, 'inverseStages') ? writStageCap(spec) : 0,
       huskGrowth: writOwner.sheet.get('huskGrowth', tags, extra),
       cadenceScale: 1,
       useMult: effUseMult,
@@ -78515,21 +78526,23 @@ export class World {
     };
     this.unboundWrits.push(writEntry);
     if (initialHost) {
+      this.stampWritBearer(writEntry, initialHost);
       this.fireWritSurge(writEntry, tags, extra, pos, 0.35);
     }
     this.syncWritMarks();
   }
 
   private advanceWritStages(b: World['unboundWrits'][number], progress: number, tags: Set<SkillTag>, extra: Modifier[]): void {
-    if (b.spec.mode.kind !== 'ramp') return;
+    const cap = writStageCap(b.spec);
+    if (!cap) return;
     const reverse = socketSpec(b.inst, 'inverseStages');
     const total = (b.stageRemainder ?? 0) + progress * b.caster.sheet.get('stageProgressRate', tags, extra) * (reverse ? 3 : 1);
-    b.stages = clamp(b.stages + (reverse ? -1 : 1) * Math.floor(total), 0, b.spec.mode.maxStages);
+    b.stages = clamp(b.stages + (reverse ? -1 : 1) * Math.floor(total), 0, cap);
     b.stageRemainder = total % 1;
   }
 
   private detonateWritVerdict(
-    b: World['unboundWrits'][number], tags: Set<SkillTag>, extra: Modifier[],
+    b: World['unboundWrits'][number], tags: Set<SkillTag>, extra: Modifier[], power = 1,
   ): void {
     if (b.spec.mode.kind !== 'ramp' || b.stages <= 0 || b.caster.dead) return;
     const mode = b.spec.mode;
@@ -78538,8 +78551,8 @@ export class World {
     b.stageRemainder = 0;
     const aoe = Math.max(0.2, b.caster.sheet.get('aoeRadius', tags, extra));
     const shape = b.caster.sheet.get('aoeShape', tags, extra);
-    const rad = mode.radius * aoe;
-    const stageMult = mode.burstScale * (1 + mode.stageBonus * (stages - 1) * b.caster.sheet.get('stageEffect', tags, extra)) * (b.spec.damageScale ?? 1) * (b.useMult ?? 1);
+    const rad = mode.radius * aoe * (b.inst.def.ultimate ? 1 : 0.45 + 0.55 * stages / mode.maxStages);
+    const stageMult = power * mode.burstScale * (1 + mode.stageBonus * (stages - 1) * b.caster.sheet.get('stageEffect', tags, extra)) * (b.spec.damageScale ?? 1) * (b.useMult ?? 1);
     const hostBonus = (mode.hostMult ?? 1) * (1 + Math.max(-0.8, b.caster.sheet.get('writHostDamage', tags, extra)));
     const center = vec(b.pos.x, b.pos.y);
     this.flashes.push({
@@ -78590,6 +78603,21 @@ export class World {
     const center = vec(host.pos.x, host.pos.y);
 
     switch (b.spec.mode.kind) {
+      case 'wax': break;
+      case 'frost':
+      case 'rod':
+        this.advanceWritStages(b, 1, tags, extra);
+        break;
+      case 'tally': {
+        b.tallies ??= new Map();
+        b.stages = b.tallies.get(host) ?? 0;
+        this.advanceWritStages(b, 1, tags, extra);
+        b.tallies.set(host, b.stages);
+        break;
+      }
+      case 'rot':
+        this.resolveHit(b.caster, b.inst, host, baseScale * hostMult * 0.27, 1, b.flatBonus, false, false, undefined, center, b.tier);
+        break;
       case 'pulse': {
         const rad = b.spec.mode.radius * aoe;
         this.flashes.push({
@@ -78656,12 +78684,155 @@ export class World {
           fx: mechanicBurst('writStage'), recoveryCueTier: b.tier,
           pos: center, radius: host.radius + 14 + b.stages * 4, color: b.color, life: 0.20, maxLife: 0.20,
         });
-        this.resolveHit(b.caster, b.inst, host, baseScale * 0.35 * hostMult, 0, b.flatBonus, undefined, undefined, undefined, undefined, b.tier);
+        if (b.inst.def.ultimate) this.resolveHit(b.caster, b.inst, host, baseScale * 0.35 * hostMult, 0, b.flatBonus, undefined, undefined, undefined, undefined, b.tier);
         if (!host.dead && b.stages >= b.spec.mode.maxStages) {
           this.detonateWritVerdict(b, tags, extra);
+          if (!b.inst.def.ultimate) b.settled = true;
         }
         break;
       }
+    }
+  }
+
+  private passWrit(b: World['unboundWrits'][number], from: Actor, to: Actor): void {
+    this.flashes.push(mechanicLink('writPass', from, to, b.color));
+    b.host = to;
+    b.pos = { ...to.pos };
+    this.stampWritBearer(b, to);
+  }
+
+  private stampWritBearer(b: World['unboundWrits'][number], bearer: Actor): void {
+    if (b.spec.mode.kind !== 'tally') return;
+    const marks = b.tallies ??= new Map();
+    b.stages = marks.get(bearer) ?? (socketSpec(b.inst, 'inverseStages') ? b.spec.mode.maxStages : 1);
+    marks.set(bearer, b.stages);
+    b.stageRemainder = 0;
+  }
+
+  private releaseWritPayload(b: World['unboundWrits'][number], event: 'drop' | 'pass' | 'expiry' | 'recall', power = 1): void {
+    if (b.settled) return;
+    const { mode } = b.spec;
+    const { host, pos, tier } = b;
+    const tags = skillContextTags(b.inst), mods = instanceMods(b.inst);
+    const area = b.caster.sheet.get('aoeRadius', tags, mods);
+    const bearerPower = (mode.hostMult ?? 1) * (1 + b.caster.sheet.get('writHostDamage', tags, mods));
+    const sourcePower = (b.useMult ?? 1) * (b.spec.damageScale ?? 1) * power;
+    const stagePower = sourcePower * b.caster.sheet.get('stageEffect', tags, mods);
+    switch (mode.kind) {
+      case 'wax': {
+        if (event === 'drop') return; // The wax keeps melting as the scroll passes.
+        b.settled = true;
+        const radius = mode.radius * area;
+        this.flashes.push({ fx: mechanicBurst('writPulse'), recoveryCueTier: tier, pos: { ...pos },
+          radius, color: b.color, life: mode.delay, maxLife: mode.delay });
+        this.writMeteors.push({ pos: { ...pos }, radius, timer: mode.delay, caster: b.caster, inst: b.inst,
+          color: b.color, tier, baseScale: sourcePower, hostMult: bearerPower, pinnedHost: host, flatBonus: b.flatBonus });
+        break;
+      }
+      case 'frost': {
+        const count = b.stages;
+        b.stages = 0; b.stageRemainder = 0;
+        const radius = mode.radius * area + (host?.radius ?? 0);
+        const writShard = { bearerId: host?.id, bearerPower };
+        const shard: SkillInstance = { ...b.inst, procChainDepth: 1, def: { ...b.inst.def,
+          tags: [...b.inst.def.tags, 'projectile'], delivery: { type: 'projectile', shape: 'triangle',
+            radius: 3, range: radius * 2 + 15, speed: 220 }, } };
+        for (let i = 0; i < count; i++) {
+          const a = i * Math.PI * 2 / mode.maxStages;
+          const at = this.clipShot(pos, vec(pos.x + Math.cos(a)*radius, pos.y + Math.sin(a)*radius), tier);
+          this.spawnProjectile(b.caster, shard, at, angleTo(at, pos),
+            { tier, depth: 1, mult: stagePower, flat: b.flatBonus, writShard });
+        }
+        break;
+      }
+      case 'rod':
+        if (event === 'recall' && host && !host.dead && b.stages) {
+          const stored = b.stages; b.stages = 0;
+          this.resolveHit(b.caster, b.inst, host, stagePower * stored * 0.65, 1, b.flatBonus, false, false, undefined, pos, tier);
+        }
+        break;
+      case 'rot':
+        if (host && !host.dead && host.tier === tier) {
+          this.resolveHit(b.caster, b.inst, host, sourcePower * bearerPower, 1, b.flatBonus, false, false, undefined, pos, tier);
+        }
+        break;
+      case 'tally':
+        if (event === 'expiry' || event === 'recall') {
+          const marks = b.tallies;
+          b.tallies = undefined; b.stages = 0;
+          for (const [foe, count] of marks ?? []) {
+            if (!count || foe.dead || !this.isEnemyOf(b.caster, foe, tier)) continue;
+            this.flashes.push({ fx: mechanicBurst('writVerdictBurst'), recoveryCueTier: tier,
+              pos: { ...foe.pos }, radius: foe.radius + count * 3, color: b.color, life: .23, maxLife: .23 });
+            this.resolveHit(b.caster, b.inst, foe, stagePower * count * (foe === host ? bearerPower : 1), 1, b.flatBonus, false, false, undefined, foe.pos, tier);
+          }
+        }
+        break;
+      case 'ramp':
+        this.detonateWritVerdict(b, tags, mods, power);
+        break;
+      case 'arc':
+      case 'pulse':
+      case 'meteor':
+        if (event === 'recall' && host && !host.dead) this.activateWritOnHost(b, tags, mods, power);
+        break;
+    }
+  }
+
+  private conductWritStrike(caster: Actor, target: Actor, shot?: Projectile): void {
+    for (const b of this.unboundWrits) {
+      const mode = b.spec?.mode, host = b.host;
+      if (mode?.kind !== 'rod' || b.caster !== caster || !host || host.dead || host === target ||
+          !b.stages || target.tier !== b.tier || (shot && (shot.hits.has(host.id) || this.dischargedWrits.get(shot)?.has(b)))) continue;
+      const range = mode.radius * caster.sheet.get('aoeRadius', skillContextTags(b.inst), instanceMods(b.inst));
+      if (dist(host.pos, target.pos) > range + host.radius + target.radius || !this.lineOfFire(host.pos, target.pos, b.tier)) continue;
+      this.dischargeWrit(b, target.pos, true, shot);
+    }
+  }
+
+  private conductWritFlyby(p: Projectile, prev: Vec2): void {
+    if (p.inst.def.tags.includes('writ')) return;
+    const dx = p.pos.x - prev.x, dy = p.pos.y - prev.y;
+    const length2 = dx * dx + dy * dy;
+    if (!length2) return;
+    for (const b of this.unboundWrits) {
+      const host = b.host;
+      if (b.spec?.mode.kind !== 'rod' || b.caster !== p.caster || !b.stages || b.tier !== (p.tier ?? p.caster.tier)
+        || !host || host.dead || p.hits.has(host.id) || this.dischargedWrits.get(p)?.has(b)) continue;
+      // The perpendicular foot must fall inside this completed flight segment. An approaching shot cannot qualify.
+      const along = ((host.pos.x - prev.x) * dx + (host.pos.y - prev.y) * dy) / length2;
+      if (along < 0 || along >= 1) continue;
+      const foot = vec(prev.x + dx * along, prev.y + dy * along);
+      const clearance = dist(foot, host.pos) - host.radius - p.radius;
+      if (clearance <= 0 || clearance > 23 || !this.lineOfFire(foot, host.pos, b.tier)) continue;
+      if (segsHittable(host) && bodyWhere(host, (q, r) => pointSegDist(q.x, q.y, prev.x, prev.y, p.pos.x, p.pos.y) <= r + p.radius)) continue;
+      this.dischargeWrit(b, foot, false, p);
+    }
+  }
+
+  private dischargeWrit(b: World['unboundWrits'][number], at: Vec2, line: boolean, p?: Projectile): void {
+    const host = b.host!;
+    if (!this.isEnemyOf(b.caster, host, b.tier)) return;
+    if (p) {
+      let used = this.dischargedWrits.get(p);
+      if (!used) this.dischargedWrits.set(p, used = new Set());
+      used.add(b);
+    }
+    b.stages--;
+    const from = { ...host.pos }, to = { ...at };
+    this.flashes.push({ pos: to, radius: 3, color: b.color, life: .22, maxLife: .22, recoveryCueTier: b.tier,
+      lightning: { skillId: 'chain_lightning', width: 2.8, clock: 0, points: [{ ...from, at: 0 }, { ...to, at: 0 }] } });
+    const tags = skillContextTags(b.inst), extra = instanceMods(b.inst);
+    const power = (b.useMult ?? 1) * (b.spec.damageScale ?? 1) * b.caster.sheet.get('stageEffect', tags, extra);
+    const hostBonus = (b.spec.mode.hostMult ?? 1) * (1 + b.caster.sheet.get('writHostDamage', tags, extra));
+    this.resolveHit(b.caster, b.inst, host, power * hostBonus, 1, b.flatBonus, false, false, undefined, from, b.tier);
+    if (!line) return;
+    for (const foe of this.enemiesOf(b.caster, b.tier)) {
+      if (foe === host || foe.dead || foe.invulnerable) continue;
+      const body = bodyWhere(foe, (q,r) => pointSegDist(q.x,q.y,from.x,from.y,to.x,to.y) <= r + 3);
+      if (!body) continue;
+      noteBodyHit(foe, body.seg);
+      this.resolveHit(b.caster, b.inst, foe, power, 1, b.flatBonus, false, false, undefined, from, b.tier);
     }
   }
 
@@ -78699,14 +78870,14 @@ export class World {
     revokeAoeScale: number,
     tier: number,
     color: string,
-    flatBonus?: Partial<Record<DamageType, number>>,
+    flatBonus?: Partial<Record<DamageType, number>>, aim = caster.pos,
   ): Vec2 {
     const writOwner = caster.construct && caster.owner ? caster.owner : caster;
     const tags = skillContextTags(inst);
     const extra = instanceMods(inst);
     const shape = caster.sheet.get('aoeShape', tags, extra);
     const phase = this.skillOcclusion(caster, inst) === 'free';
-    const gavelR = 135 * Math.max(0.2, revokeAoeScale);
+    const gavelR = (inst.def.ultimate ? 135 : 38) * Math.max(0.2, revokeAoeScale);
     const origin = vec(caster.pos.x, caster.pos.y);
 
     const strikeGavelAt = (pt: Vec2, mult: number): void => {
@@ -78728,6 +78899,35 @@ export class World {
       this.armPillarPulseZone(caster, inst, pt, gavelR, shape, caster.facing, mult, tier, color);
     };
 
+    if (inst.def.id === 'revoke_writ') {
+      const owned = this.unboundWrits.filter(b => b.caster === writOwner && b.tier === tier && !b.settled);
+      const selection = owned.filter(b => dist(b.host?.pos ?? b.pos, aim) <= (b.host?.radius ?? 8) + 8)
+        .sort((a,b) => dist(a.host?.pos ?? a.pos, aim) - dist(b.host?.pos ?? b.pos, aim))[0];
+      if (!owned.length) {
+        const ray = angleTo(origin, aim), range = Math.min(350, dist(origin, aim));
+        const at = this.clipShot(origin, vec(origin.x + Math.cos(ray)*range, origin.y + Math.sin(ray)*range), tier);
+        const def = SKILLS[pick(COMMON_WRITS)];
+        const fresh = makeSkillInstance(def, inst.level);
+        this.spawnWrit(caster, fresh, def.writ!, at, revokeAoeScale, tier, def.color, useMult, caster.facing, flatBonus);
+        return at;
+      }
+      for (const b of selection ? [selection] : owned) {
+        const from = b.host?.pos ?? b.pos;
+        const source = { id: b.host?.id ?? caster.id, pos: { ...from } };
+        b.pos = { ...from };
+        this.releaseWritPayload(b, 'recall', triggerPulse / Math.max(.001, useMult));
+        this.fireWritSurge(b, skillContextTags(b.inst), instanceMods(b.inst), from);
+        this.flashes.push(mechanicLink('writRevokeLink', source, caster, b.color));
+        if (b.settled) { this.unboundWrits.splice(this.unboundWrits.indexOf(b), 1); continue; }
+        b.host = null;
+        b.leftHosts?.clear();
+        b.pos = { ...origin };
+        b.remain = b.unboundRemain = b.boundRemain = Math.min(b.maxBound, b.remain + b.maxBound * refreshFraction);
+        b.tickTimer = b.spec.interval;
+      }
+      this.syncWritMarks();
+      return origin;
+    }
     strikeGavelAt(origin, useMult);
     this.eachPillarCascadePoint(caster, inst, origin, gavelR * 1.25, 'axis', caster.facing, tier, (clamped, stepMult) => {
       strikeGavelAt(clamped, useMult * stepMult);
@@ -78742,8 +78942,12 @@ export class World {
       const bExtra = instanceMods(b.inst);
       const fromPos = vec(b.pos.x, b.pos.y);
       const fromId = b.host?.id ?? caster.id;
-      if (b.spec.mode.kind === 'ramp' && b.stages > 0) {
-        this.detonateWritVerdict(b, bTags, bExtra);
+      const committed = !b.inst.def.ultimate;
+      if (committed) this.releaseWritPayload(b, 'recall', triggerPulse / Math.max(.001, useMult));
+      else if (b.spec.mode.kind === 'ramp') this.detonateWritVerdict(b, bTags, bExtra);
+      if (b.settled) {
+        this.unboundWrits.splice(this.unboundWrits.indexOf(b), 1);
+        continue;
       }
       const ang = (i / owned.length) * Math.PI * 2;
       const dest = this.clampPos(vec(
@@ -78757,7 +78961,7 @@ export class World {
       b.unboundRemain = Math.min(b.maxUnbound, b.unboundRemain + b.maxUnbound * refreshFraction);
       b.remain = b.unboundRemain;
       b.radius = b.bindRadius;
-      if (triggerPulse > 0) {
+      if (!committed && triggerPulse > 0) {
         this.activateWritAtPoint(b, bTags, bExtra, triggerPulse, revokeAoeScale);
       }
       this.fireWritSurge(b, bTags, bExtra, dest);
@@ -78813,6 +79017,7 @@ export class World {
       const rangeMult = Math.max(0.25, b.caster.sheet.get('writBindRange', tags, extra));
       b.bindRadius = (b.spec.bindRadius ?? WRIT_CFG.bindRadius) * aoe * rangeMult;
       b.bindShape = shape;
+      b.areaScale = aoe;
       b.passRadius = (b.spec.passRadius ?? WRIT_CFG.passRadius) * aoe * rangeMult;
       const interval = writTollInterval(
         b.spec.interval,
@@ -78822,82 +79027,57 @@ export class World {
       const maxPerTarget = Math.max(1, (b.spec.maxPerTarget ?? WRIT_CFG.maxPerTarget)
         + Math.round(b.caster.sheet.get('writPerTarget', tags, extra)));
 
-      // Host died or left tier -> pass sentence onto a fresh host within passRadius, or drop to the ground!
-      if (b.host && (b.host.dead || b.host.tier !== b.tier)) {
-        const deadHost = b.host;
-        const deadPos = vec(b.pos.x, b.pos.y);
-        if (b.spec.mode.kind === 'ramp' && b.stages > 0) {
-          this.detonateWritVerdict(b, tags, extra);
-        }
-        this.fireWritSurge(b, tags, extra, deadPos);
-        const nextHost = this.findEligibleWritHost(b.caster, deadPos, b.passRadius, b.tier, maxPerTarget, deadHost, shape, b.caster.facing);
-        if (nextHost) {
-          this.flashes.push(mechanicLink('writPass', { id: deadHost.id, pos: deadPos }, nextHost, b.color));
-          b.host = nextHost;
-          b.pos.x = nextHost.pos.x;
-          b.pos.y = nextHost.pos.y;
-          b.remain = b.boundRemain;
-          b.tickTimer = Math.min(WRIT_CFG.bindBeat, interval * 0.45);
-        } else {
-          b.host = null;
-          b.remain = b.unboundRemain;
-          b.radius = b.bindRadius;
+      const mode = b.spec.mode;
+      const contactPass = mode.kind === 'rot' || mode.kind === 'tally';
+      const held = b.host;
+      if (held && held.tier === b.tier) b.pos = { ...held.pos };
+      if (held && (held.dead || held.tier !== b.tier)) {
+        this.releaseWritPayload(b, 'drop');
+        this.fireWritSurge(b, tags, extra, b.pos);
+        b.host = null;
+        if (!b.settled && !contactPass && (b.inst.def.ultimate || b.remain > dt)) {
+          const next = this.findEligibleWritHost(b.caster, b.pos, b.passRadius, b.tier, maxPerTarget, held, shape, b.caster.facing);
+          if (next) this.passWrit(b, held, next);
         }
       }
-
-      if (b.host) {
-        b.pos.x = b.host.pos.x;
-        b.pos.y = b.host.pos.y;
-        b.boundRemain -= dt;
-        b.remain = b.boundRemain;
-        if (b.boundRemain <= 0) {
-          if (b.spec.mode.kind === 'ramp' && b.stages > 0) {
-            this.detonateWritVerdict(b, tags, extra);
-          }
-          this.unboundWrits.splice(i, 1);
-          if (b.huskGrowth) this.gardenPulse(b.caster, b.pos, b.tier, GARDEN.seedfallRadius, b.huskGrowth, 0);
-          continue;
+      const committed = !b.inst.def.ultimate;
+      if (committed) {
+        b.remain -= dt;
+        b.boundRemain = b.unboundRemain = b.remain;
+      } else {
+        b.remain = b.host ? (b.boundRemain -= dt) : (b.unboundRemain -= dt);
+      }
+      if (b.remain <= 0 || b.settled) {
+        if (!b.settled) this.releaseWritPayload(b, 'expiry');
+        this.unboundWrits.splice(i, 1);
+        if (b.huskGrowth) this.gardenPulse(b.caster, b.pos, b.tier, GARDEN.seedfallRadius, b.huskGrowth, 0);
+        continue;
+      }
+      if (b.host && contactPass) {
+        const bearer = b.host;
+        b.leftHosts ??= new Set();
+        for (const prior of b.leftHosts) {
+          if (prior.dead || prior.tier !== b.tier || dist(prior.pos, bearer.pos) > prior.radius + bearer.radius + 5) b.leftHosts.delete(prior);
         }
+        const next = this.findEligibleWritHost(b.caster, bearer.pos, bearer.radius + 1, b.tier, maxPerTarget, bearer, 0, 0, b.leftHosts);
+        if (next) {
+          this.releaseWritPayload(b, 'pass');
+          b.leftHosts.add(bearer);
+          this.passWrit(b, bearer, next);
+          this.fireWritSurge(b, tags, extra, next.pos);
+        }
+      }
+      if (b.host || mode.kind === 'frost') {
         b.tickTimer -= dt;
         if (b.tickTimer <= 0) {
           const cadenceStep = socketSpec(b.inst, 'cadence')?.intervalStep;
-          if (cadenceStep !== undefined) {
-            b.cadenceScale = Math.min(4, Math.max(0.25, b.cadenceScale * cadenceStep));
-          }
+          if (cadenceStep !== undefined) b.cadenceScale = clamp(b.cadenceScale * cadenceStep, 0.25, 4);
           b.tickTimer += Math.max(WRIT_CFG.minInterval, interval * b.cadenceScale);
-          this.activateWritOnHost(b, tags, extra);
-          // If that toll killed the host, pass immediately rather than waiting a frame!
-          if (b.host && b.host.dead) {
-            const deadHost = b.host;
-            const deadPos = vec(b.pos.x, b.pos.y);
-            if (b.spec.mode.kind === 'ramp' && b.stages > 0) {
-              this.detonateWritVerdict(b, tags, extra);
-            }
-            this.fireWritSurge(b, tags, extra, deadPos);
-            const nextHost = this.findEligibleWritHost(b.caster, deadPos, b.passRadius, b.tier, maxPerTarget, deadHost, shape, b.caster.facing);
-            if (nextHost) {
-              this.flashes.push(mechanicLink('writPass', { id: deadHost.id, pos: deadPos }, nextHost, b.color));
-              b.host = nextHost;
-              b.pos.x = nextHost.pos.x;
-              b.pos.y = nextHost.pos.y;
-              b.remain = b.boundRemain;
-              b.tickTimer = Math.min(WRIT_CFG.bindBeat, interval * 0.45);
-            } else {
-              b.host = null;
-              b.remain = b.unboundRemain;
-              b.radius = b.bindRadius;
-            }
-          }
+          if (b.host) this.activateWritOnHost(b, tags, extra);
+          else this.advanceWritStages(b, 1, tags, extra);
         }
-      } else {
-        b.unboundRemain -= dt;
-        b.remain = b.unboundRemain;
-        b.radius = b.bindRadius;
-        if (b.unboundRemain <= 0) {
-          this.unboundWrits.splice(i, 1);
-          if (b.huskGrowth) this.gardenPulse(b.caster, b.pos, b.tier, GARDEN.seedfallRadius, b.huskGrowth, 0);
-          continue;
-        }
+      }
+      if (!b.host && !b.settled) {
         const seekSpeed = b.caster.sheet.get('writSeekSpeed', tags, extra);
         if (seekSpeed > 0) {
           const seekTarget = this.findEligibleWritHost(b.caster, b.pos, b.bindRadius * WRIT_CFG.seekRangeMult, b.tier, maxPerTarget);
@@ -78914,10 +79094,11 @@ export class World {
             this.flashes.push(mechanicLink('writPass', { id: b.caster.id, pos: vec(b.pos.x, b.pos.y) }, bindTarget, b.color));
           }
           b.host = bindTarget;
+          this.stampWritBearer(b, bindTarget);
           b.pos.x = bindTarget.pos.x;
           b.pos.y = bindTarget.pos.y;
           b.remain = b.boundRemain;
-          b.tickTimer = Math.min(WRIT_CFG.bindBeat, interval * 0.4);
+          if (!writStageCap(b.spec)) b.tickTimer = Math.min(WRIT_CFG.bindBeat, interval * 0.4);
           this.fireWritSurge(b, tags, extra, b.pos, 0.35);
         }
       }
@@ -79368,6 +79549,7 @@ export class World {
   private landProjectileContact(p: Projectile, enemy: Actor, prev: Vec2): void {
     this.attackSequences.beforeContact(p);
     let hitMult = p.mult * (p.bankReturns?.delete(enemy.id) ? GLASS.returnPower : 1);
+    if (p.writShard?.bearerId === enemy.id) hitMult *= p.writShard.bearerPower;
     {
       const cTags = skillContextTags(p.inst, grantedTags(p.inst));
       const cExtra = instanceMods(p.inst);
@@ -79391,11 +79573,16 @@ export class World {
       }
     }
     this.martial.projectileContact(p, enemy, prev);
+    const previousShot = this.writContactShot;
+    this.writContactShot = p;
     const priorLance = this.lanceContact;
     this.lanceContact = instanceTelluric(p.inst)?.kind === 'lance' ? {projectile:p,victim:enemy} : undefined;
     try {
-    this.resolveHit(p.caster, this.projectileArts.contact(p), enemy, hitMult, 0, this.projectileHitFlat(p), false, false, undefined, p.inst.projectileCast ? this.projectileArts.impact(p) : p.origin, p.tier);
-    } finally { this.lanceContact = priorLance; }
+      this.resolveHit(p.caster, this.projectileArts.contact(p), enemy, hitMult, 0, this.projectileHitFlat(p), false, false, undefined, p.inst.projectileCast ? this.projectileArts.impact(p) : p.origin, p.tier);
+    } finally {
+      this.lanceContact = priorLance;
+      this.writContactShot = previousShot;
+    }
   }
 
   private shatterOccupied(pane: Actor, impact: (victim: Actor) => void): boolean {
@@ -83375,11 +83562,15 @@ export class World {
       if (heal && ally.life < ally.maxLife()) ally.healBy(heal);
     }
     for (const b of this.unboundWrits) {
-      if (b.spec?.mode.kind !== 'ramp' || b.caster.dead || b.caster.team !== owner.team || b.tier !== tier
+      if (!writStageCap(b.spec) || b.settled || b.caster.dead || b.caster.team !== owner.team || b.tier !== tier
         || dist(pos, b.pos) > radius || !this.lineOfFire(pos, b.pos, tier)) continue;
       const tags = skillContextTags(b.inst), mods = instanceMods(b.inst);
       this.advanceWritStages(b, progress, tags, mods);
-      if (b.stages >= b.spec.mode.maxStages) this.detonateWritVerdict(b, tags, mods);
+      if (b.spec.mode.kind === 'tally' && b.host) (b.tallies ??= new Map()).set(b.host, b.stages);
+      if (b.spec.mode.kind === 'ramp' && b.stages >= b.spec.mode.maxStages) {
+        this.detonateWritVerdict(b, tags, mods);
+        if (!b.inst.def.ultimate) b.settled = true;
+      }
     }
   }
 
