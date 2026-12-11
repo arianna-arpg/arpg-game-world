@@ -63,6 +63,13 @@ for (const def of census) {
     continue;
   }
   const fx = def.delivery.type === 'melee' ? def.delivery.fx ?? skillStrikeVoice(def.id) : skillStrikeVoice(def.id);
+  if (def.caparison?.kind === 'spur') {
+    // On foot the heel paints the path it actually sweeps during the pivot.
+    w.update(1 / 60);
+    const heel = w.flashes.find(f => f.fx === fx);
+    check(def.id + ': the pivot paints a moving heel out at kicking range', heel?.taper && heel.radius > 0 &&
+      Math.hypot(heel.pos.x - p.pos.x, heel.pos.y - p.pos.y) > 20);
+  }
   check(def.id + ': native strike emits its intended voice', w.flashes.some(f => f.fx === fx));
 }
 function hitRun(id: string, plain: boolean, shape = 0) {

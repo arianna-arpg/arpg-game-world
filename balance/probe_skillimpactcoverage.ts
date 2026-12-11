@@ -7,7 +7,7 @@ import { skillSelfVoice } from '../src/data/skillSelfVisuals';
 import { makeSkillInstance, type SkillDef, type SkillInstance } from '../src/engine/skills';
 import { mod } from '../src/engine/stats';
 import { makeSimWorld } from '../src/sim/arena';
-import { arena, prepareSkill } from './skillVisualFixture';
+import { arena, prepareSkill, triggerCountershot } from './skillVisualFixture';
 import { runAIActions } from '../src/engine/aiActions';
 import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
 import '../src/render/renderer'; // Same painter registrations as a booted client.
@@ -19,6 +19,7 @@ type Sim = ReturnType<typeof makeSimWorld>;
 type Flash = Sim['flashes'][number];
 type Actor = Sim['player'];
 interface Clocks {
+  cavalry: Pick<import('../src/engine/cavalryStrikes').CavalryStrikes, 'update'>;
   executeProc(proc: ProcDef, caster: Actor, skill: SkillInstance, target: Actor): void;
   updatePendingBursts(): void;
   updateCasting(actor: Actor, dt: number): void;
@@ -68,11 +69,16 @@ function course(def: SkillDef) {
   };
   const presses = d.type === 'projectile' && d.caroms ? d.caroms.anchors + Number(!!d.caroms.hang) : 1;
   for (let i = 0; i < presses; i++) assert(w.executeSkill(p, inst, { x: target.pos.x + i * 18, y: target.pos.y }), def.id);
+  if (def.caparison?.counterUpkeep) {
+    triggerCountershot(w, target);
+    assert(w.projectiles.some(s => s.inst === inst), def.id + ' countered the avoided swing');
+  }
   const visible = w.zones.length || w.projectiles.length || w.actors.length !== startBodies ||
     p.activeAuras.size || w.tethers.length || p.leap || p.dash;
   const api = clocks(w);
   for (let i = 0; i < 40; i++) {
     w.time += .1;
+    api.cavalry.update(.1);
     api.updateDetonations(.1); api.updateRepeats(.1); api.updateProjectiles(.1);
     api.updateLeaps(.1); api.updateZones(.1); api.updateAuras(.1); api.updateConstructs(.1);
   }

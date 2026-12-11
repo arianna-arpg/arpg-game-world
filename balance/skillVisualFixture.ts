@@ -6,6 +6,17 @@ import { starBucket } from '../src/engine/celestialArts';
 import { makeSimWorld } from '../src/sim/arena';
 
 const seed = 78211;
+/** Exercise the countershot through an aimed melee attack and a real dodge. */
+export function triggerCountershot(w: ReturnType<typeof makeSimWorld>, attacker: typeof w.player) {
+  const rider = w.player;
+  attacker.aiTargetId = rider.id;
+  attacker.pos = { x: rider.pos.x + 28, y: rider.pos.y };
+  const previousDodge = rider.slipstreamDodgeLeft;
+  rider.slipstreamDodgeLeft = 1;
+  w.executeSkill(attacker, makeSkillInstance(SKILLS.claw), { ...rider.pos });
+  rider.slipstreamDodgeLeft = previousDodge;
+}
+
 export function arena() {
   seedGlobalRandom(seed);
   const w = makeSimWorld('warrior', seed), p = w.player;

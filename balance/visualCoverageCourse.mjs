@@ -1,7 +1,7 @@
 import { mechanicStudy } from './mechanicSilhouetteStudy.mjs';
 // Loaded only by the Electron QA entry. Never infer a native cast from a
 // registry swatch. Paint the objects its release and subsequent ticks leave.
-import { arena, prepareSkill } from './skillVisualFixture';
+import { arena, prepareSkill, triggerCountershot } from './skillVisualFixture';
 import { seedGlobalRandom } from '../src/sim/rng';
 import { SKILLS } from '../src/data/skills';
 import { PROCS } from '../src/data/procs';
@@ -263,6 +263,10 @@ function combat(group, id, nodes=[], treeTrial=false) {
       if (!w.executeSkill(p,inst,{x:target.pos.x+i*18,y:target.pos.y})) throw Error('Release refused');
       o.sample();
     }
+    if (def.caparison?.counterUpkeep) {
+      triggerCountershot(w, enemy);
+      if (!w.projectiles.some(s => s.inst === inst)) throw Error('The readied bow failed to counter');
+    }
   }
   o.sample(); o.sampleHud();
   const geometry = [w.projectiles.length, w.tethers.length, ...w.zones.map(z=>z.radius), ...w.projectiles.slice(0,4).map(s=>s.radius),
@@ -273,6 +277,7 @@ function combat(group, id, nodes=[], treeTrial=false) {
     for (const f of w.flashes) f.life-=.1;
     w.flashes=w.flashes.filter(f=>f.life>0);
     w.updatePendingBursts(); w.updateDetonations(.1); w.updateRepeats(.1); w.updateProjectiles(.1);
+    w.cavalry.update(.1);
     w.updateLeaps(.1); w.updateZones(.1); w.updateAuras(.1); w.updateConstructs(.1);
     if (w.emergences.length) w.updateEmergences(.1);
     if (passiveDelivery) w.updateReplenishment(.1);

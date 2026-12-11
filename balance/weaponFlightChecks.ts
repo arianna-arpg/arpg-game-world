@@ -9,6 +9,7 @@ import { drawSkillFlightHead, flightProfile } from '../src/render/vis/skillFligh
 import { makeSimWorld } from '../src/sim/arena';
 import { makeSkillInstance } from '../src/engine/skills';
 import { serializeSnapshot, applySnapshot } from '../src/net/snapshot';
+import { triggerCountershot } from './skillVisualFixture';
 
 export function checkWeaponFlights(): void {
   const w = makeSimWorld('warrior', 71928), p = w.player;
@@ -28,6 +29,12 @@ export function checkWeaponFlights(): void {
     }
     const presses = d.type === 'projectile' && d.caroms ? d.caroms.anchors + (d.caroms.hang ? 1 : 0) : 1;
     for (let i = 0; i < presses; i++) w.executeSkill(p, inst, { x: 880 + i * 35, y: 700 + i % 2 * 60 });
+    if (inst.def.caparison?.counterUpkeep) {
+      assert(!w.projectiles.some(shot => shot.inst === inst), id + ': readying the bow holds its shot');
+      const attacker = w.createMonster('zombie', 1, 'enemy');
+      w.actors.push(attacker);
+      triggerCountershot(w, attacker);
+    }
     const shot = w.projectiles.find(p => p.inst.def.id === id);
     assert(shot, id + ': real cast produced its projectile');
     assert.equal(flightProfile(shot)?.weapon, v.weapon, id + ': resolved anatomy');
