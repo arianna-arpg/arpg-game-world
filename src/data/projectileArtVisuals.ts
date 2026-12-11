@@ -3,6 +3,7 @@ import type { StatusDef } from '../engine/status';
 
 /** Optional component identities, separate from the base-skill visual census. */
 export const PROJECTILE_ART_FLIGHTS: Readonly<Record<string, SkillFlightProfile>> = {
+  howdah_crossbolt: { ...SKILL_FLIGHTS.piercing_arrow, wake: 'ribbon', echo: 'sparks' },
   hooked_star_mote: { head: 'rays', wake: 'ribbon', motion: 'steady', count: 3, echo: 'sparks', body: 'star' },
   ember_satellite: { head: 'flame', wake: 'beads', motion: 'tumble', count: 2, body: 'orb', echo: 'rays' },
 };

@@ -827,7 +827,7 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
 {
   const w = makeArena(9491), p = w.player;
   p.pos = vec(500,500);
-  const bond = makeSkillInstance(SKILLS.tame_beast,1,3);
+  const bond = makeSkillInstance(SKILLS.tame_beast,1,4);
   p.skills = [bond];
   const pet = w.createMonster('dire_wolf',1,'enemy');
   pet.pos = vec(720,500); w.actors.push(pet);
@@ -835,7 +835,9 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const full = pet.maxLife();
   bond.sockets[0] = {def: SUPPORTS.scale_peytral, level: 1};
   bond.sockets[1] = {def: SUPPORTS.outrider_reins, level: 1};
-  assert.ok(supportFitsInst(SUPPORTS.howdah_pulpit, bond));
+  check('Bridle opens both the Horseshoes and the gunner on Beastbond', supportFitsInst(SUPPORTS.howdah_pulpit, bond)
+    && supportFitsInst(SUPPORTS.ironshod_trample, bond));
+  bond.sockets[3] = {def: SUPPORTS.ironshod_trample, level: 1};
   bond.sockets[2] = {def: SUPPORTS.howdah_pulpit, level: 3};
   w.companionBonds.refresh();
   const before = pet.life, keeperLife = p.life;
@@ -856,18 +858,40 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   step(w,.02,.01);
   check('Whistle revives a bridled pet at its fallen body and starts the approach',
     !pet.downed && pet.caparisonSteed?.phase==='approaching' && Math.abs(pet.pos.x-fell.x)<24 && p.mountId===undefined);
+  check('The rush to the keeper leaves no caltrops', !w.flashes.some(f => f.fx === 'horseshoeCaltrop'));
   awaitRide(w);
   const crew = w.actors.find(a=>a.defId==='caparison_arbalist' && !a.dead);
   check('Revived companion takes the reins and only then gains its second seat',
-    p.mountId === pet.id && crew?.mountId === pet.id && pet.lifespanTotal===3.6);
-  step(w,4,.025);
+    p.mountId === pet.id && crew?.mountId === pet.id && pet.lifespanTotal === 4.5);
+  const rideTime = pet.lifespan, shelteredLife = pet.life;
+  const wound = (amount: number) => {
+    const old = p.life;
+    landLifeDamage(p, amount);
+    return old - p.life;
+  };
+  check('The sheltered mount absorbs the plated share while its rider takes the other 90%',
+    pet.invulnerable && !p.invulnerable && Math.abs(wound(100) - 90) < .001 && pet.life === shelteredLife && pet.lifespan === rideTime);
+  for (let i = 0; i < 16; i++) { w.moveActor(p,1,0,.05); w.update(.05); }
+  check('A moving bridled companion scatters Horseshoes behind its rider',
+    w.flashes.some(f => f.fx === 'horseshoeCaltrop' && f.pos.x < p.pos.x));
+  step(w, 2.3, .025);
+  const afterShelter = pet.life, remainingRide = pet.lifespan;
+  check('After shelter the same plate pays from companion life, once, without wearing the saddle',
+    !pet.invulnerable && Math.abs(wound(20)-18) < .001 && Math.abs(pet.life-afterShelter+2) < .001 && pet.lifespan === remainingRide);
+  step(w,1.6,.025);
   check('When the saddle expires the same pet survives, the gunner leaves, and the duration resets',
     !pet.dead && !pet.downed && !pet.caparisonSteed && p.mountId===undefined && !!crew?.dead && pet.lifespan===0);
   w.executeSkill(p,makeSkillInstance(SKILLS.companion_whistle),p.pos);
   check('Whistling for a healthy beast cannot refresh a ride', !pet.caparisonSteed);
+  bond.sockets[0] = null;
   w.kill(pet); w.reviveCompanion(pet);
   awaitRide(w);
+  const bareRide = pet.lifespan, bareLife = pet.life;
+  check('A hard hit against an unplated Bridle rider lands in full and leaves the ride intact',
+    wound(500) === 500 && pet.life === bareLife && pet.lifespan === bareRide && p.mountId === pet.id);
   bond.sockets[1] = null;
+  check('Removing the Bridle closes the Horseshoes and gunner sockets on the bond',
+    !supportFitsInst(SUPPORTS.ironshod_trample, bond) && !supportFitsInst(SUPPORTS.howdah_pulpit, bond));
   w.update(.025);
   check('Removing the Bridle releases its keeper and gunner and preserves the companion',
     !pet.dead && !pet.caparisonSteed && p.mountId===undefined && !w.actors.some(a=>!a.dead && a.defId==='caparison_arbalist'));
@@ -898,6 +922,41 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const steed=w.steeredCaparisonSteed(p)!;
   check('A galloping Courser leaves its caltrops in the pursuit lane',
     w.flashes.some(f=>f.fx==='horseshoeCaltrop' && f.pos.x<steed.pos.x-steed.radius/2 && Math.abs(f.pos.y-steed.pos.y)<5));
+}
+
+{
+  const w = makeArena(9493), p = w.player;
+  p.pos = vec(700, 500);
+  const aim = vec(820, 500), victim = spawnDummy(w, aim.x, aim.y);
+  const rain = makeSkillInstance(SKILLS.arrowfall, 1, 3);
+  rain.sockets = [SUPPORTS.howdah_pulpit, SUPPORTS.volley, SUPPORTS.piercing].map(def => ({ def, level: 1 }));
+  p.skills = [rain];
+  let calls = 0;
+  const fire = w.fireProjectilePattern.bind(w);
+  w.fireProjectilePattern = (...args) => {
+    if (args[1].def.id === 'howdah_crossbolt') calls++;
+    return fire(...args);
+  };
+  for (let i = 0; i < 24; i++) {
+    const before = calls;
+    assert.ok(w.useSkill(p, rain, aim));
+    assert.equal(calls, before);
+    for (let tick = 0; tick < 100 && p.casting; tick++) w.update(.02);
+    assert.ok(!p.casting);
+    const atRelease = calls;
+    assert.ok(atRelease - before <= 1);
+    if (atRelease > before) {
+      const bolts = w.projectiles.filter(b => b.inst.def.id === 'howdah_crossbolt');
+      assert.equal(bolts.length, 3);
+      assert.equal(new Set(bolts.map(b => b.dir)).size, 3);
+      assert.ok(bolts.every(b => b.pierce > 0 && b.radius < 4 && b.inst.sockets.every(g => !g?.def.caparisonOutrider)));
+    }
+    step(w,2.4,.04);
+    assert.equal(calls, atRelease, 'falling arrows must never call another gunner');
+    w.projectiles = [];
+  }
+  check('Arrowfall can call one three-bolt piercing volley at cast completion and storm impacts never reroll it',
+    calls > 0 && calls < 24 && victim.life < victim.maxLife());
 }
 
 // ===========================================================================

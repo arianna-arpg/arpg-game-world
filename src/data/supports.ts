@@ -5939,7 +5939,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   scale_peytral: {
     id: 'scale_peytral', name: "Scale Peytral", color: '#d8a85c',
-    description: 'Your bonded companion takes 10% of your life wounds and has 20% less maximum life. A ridden steed intercepts 10 additional percentage points and has 20% less ride time.',
+    description: 'Your bonded companion takes 10% of your life wounds and has 20% less maximum life. A summoned steed instead trades 20% of its ride time for 10 additional percentage points of interception.',
     requiresMechanisms: ['saddleHost:armour'],
     peytral: true,
     mods: [], weight: 5, minDropLevel: 3,
@@ -5963,15 +5963,15 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   ironshod_trample: {
     id: 'ironshod_trample', name: "Caltrop Horseshoes", color: '#c88c4e',
-    description: 'Scatter caltrops along your movement path or behind this steed as you ride. Each lasts 4 seconds. The first enemy to step on it takes physical damage and is slowed.',
-    requiresMechanisms: ['saddleHost:movement'],
+    description: 'Scatter caltrops along your movement path or behind your mount as you ride. Fits a bonded companion with Outrider’s Bridle. Each lasts 4 seconds. The first enemy to step on it takes physical damage and is slowed.',
+    requiresMechanisms: ['saddleHost:horseshoes'],
     shoeCaltrops: true,
     mods: [], weight: 5, minDropLevel: 4,
   },
 
   outrider_reins: {
     id: 'outrider_reins', name: "Outrider's Bridle", color: '#e0c07c',
-    description: 'When your bonded companion revives, it rushes from its body to meet you. Ride it for 4.5 seconds before it returns to your side.',
+    description: 'When your bonded companion revives, it rushes from its body to meet you. Ride it for 4.5 seconds. You still take hits. Its revival shelter protects the companion, including wounds shared by Scale Peytral.',
     requiresMechanisms: ['saddleHost:bond'],
     revivalBridle: true,
     mods: [], weight: 4, minDropLevel: 6,
@@ -5979,7 +5979,7 @@ export const SUPPORTS: Record<string, SupportDef> = {
 
   howdah_pulpit: {
     id: 'howdah_pulpit', name: "Twin-Seat Howdah", color: '#d27c44',
-    description: 'Projectile attacks have a 25% chance to call a crossbow bolt through your position. A ridden steed carries a gunner. Between rides, a bridled companion can call bolts with its own projectile attacks.',
+    description: 'Each completed projectile attack has a 25% chance to call a crossbow shot through your position. Compatible projectile inscriptions also shape its bolts. A ridden steed carries a gunner. Between rides, a bridled companion can call bolts with its own projectile attacks.',
     requiresMechanisms: ['saddleHost:gunner'],
     presentation: { counter: 'howdahs' }, caparisonOutrider: { extraSeats: 1, outriderId: 'caparison_arbalist' },
     mods: [], weight: 4, minDropLevel: 7,

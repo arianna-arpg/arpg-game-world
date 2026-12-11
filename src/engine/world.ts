@@ -4747,6 +4747,9 @@ export class World {
    *  each re-aimed at the caster's LIVE aim (the repeating crossbow tracks). */
   pendingSalvos: {
     caster: Actor; inst: SkillInstance; aim: Vec2; origin: Vec2 | null;
+    /** A supporting gunner keeps its aim on the keeper. */
+    aimBearer?: Actor;
+    depth?: number;
     /** Fixed firing points retain their floor; hand-fired later shots follow the caster. */
     tier?: number;
     /** Launch damage multiplier carried by every beat of the burst. */
@@ -33758,10 +33761,9 @@ export class World {
       const borrowed = { lifespan: a.lifespan, total: a.lifespanTotal, mountPaired: !!a.mountPaired,
         reins: reins ? { ...COURSER_REINS, ...reins } : COURSER_REINS };
       a.mountPaired = true;
-      const plated = !!socketSpec(host, 'peytral');
-      a.lifespan = a.lifespanTotal = SADDLE_INK.revivalRide * (plated ? SADDLE_INK.platedCapacity : 1);
-      a.caparisonSteed = { phase: 'approaching', heading: a.facing, speed: 0, inst: host, borrowed, plated,
-        bardingShare: SADDLE_INK.revivalBarding + (plated ? SADDLE_INK.woundShare : 0), jawAt: Infinity, lastPos: { ...a.pos },
+      a.lifespan = a.lifespanTotal = SADDLE_INK.revivalRide;
+      a.caparisonSteed = { phase: 'approaching', heading: a.facing, speed: 0, inst: host, borrowed,
+        bardingShare: 0, jawAt: Infinity, lastPos: { ...a.pos },
         hoofDistance: 0, hoofSide: false, trampleHits: new Map(), extraSeats: 0 };
       noteSupportFired(host, ['outrider_reins'], this.time);
     }
@@ -38885,6 +38887,11 @@ export class World {
     // the multitude train (the stepsFromBank law, spending all).
     const ventRounds = opts.ventRounds ?? 0;
     const ventCounts = def.delivery.type === 'storm' || def.delivery.type === 'projectile';
+    // A single use calls for supporting fire before any extra presses are replayed.
+    if (!opts.noRepeat && !opts.multitudeSub && !opts.fromArmature && !opts.fromFuse && !opts.syzygyDualEchoPole
+      && !caster.construct && def.castPolicy?.castReactions !== false && !instanceCaparison(inst)?.counterUpkeep) {
+      this.saddleInk.crossbow(caster, inst);
+    }
     // Multitude strikes: one full resolution per press (dispatched BEFORE AimSpec
     // so each strike plays its figure or random spread from the true base aim).
     const repeats = Math.max(1, opts.repeat ?? 1) + (ventCounts ? 0 : ventRounds);
@@ -40024,7 +40031,6 @@ export class World {
     if (!opts.noRepeat && !opts.fromArmature && !opts.fromFuse && !opts.multitudeSub
       && !opts.syzygyDualEchoPole && !caster.construct && def.castPolicy?.castReactions !== false) {
       this.skyInk.cast(caster,inst,castFacing,effectTier);
-      if (!capSpec?.counterUpkeep) this.saddleInk.crossbow(caster, inst);
       const mover = opts.puppetBody ?? (d.type === 'dash' ? this.steeredCaparisonSteed(caster) : undefined) ?? caster;
       this.saddleInk.startTrail(caster, mover, inst);
     }
@@ -40511,85 +40517,8 @@ export class World {
             castPos.x + Math.cos(ang) * reach,
             castPos.y + Math.sin(ang) * reach), d.radius, undefined, { tier: effectTier });
         }
-        // Nova Release: extra projectiles, and the whole volley rings out
-        // in a full circle around the origin instead of toward the aim.
-        // (It outranks the firing styles below — a ring is already a style.)
-        const nova = Math.round(caster.sheet.get('projNova', tags, extra));
-        if (nova > 0) {
-          const total = count + nova;
-          for (let i = 0; i < total; i++) {
-            this.spawnProjectile(caster, opticalShot, origin,
-              castFacing + (i / total) * Math.PI * 2, { tier: effectTier, mult: useMult, flat: flatBonus });
-          }
-          break;
-        }
-        // FIRING STYLE: innate delivery data, stat-converted by Rattling
-        // Salvo / Firing Line (salvo outranks volley when both are granted).
-        const style = caster.sheet.get('fireSalvo', tags, extra) > 0 ? 'salvo'
-          : caster.sheet.get('fireVolley', tags, extra) > 0 ? 'volley'
-          : (d.fire ?? 'fan');
-        if (style === 'salvo') {
-          // One shot NOW (the cast already wound up), the rest on the beat —
-          // re-aimed at the live cursor as they go. A canceled bar fired
-          // nothing; a resolved one commits the whole burst.
-          const interval = Math.max(0.03, (d.salvoInterval ?? 0.09) / caster.speedFactor(inst));
-          const fixedOrigin = origin !== caster.pos ? vec(origin.x, origin.y) : null;
-          this.spawnProjectile(caster, opticalShot, origin, castFacing, { tier: effectTier, mult: useMult, flat: flatBonus });
-          if (count > 1) {
-            this.pendingSalvos.push({
-              tier: fixedOrigin ? effectTier : undefined,
-              caster, inst: opticalShot, aim: vec(aim.x, aim.y), origin: fixedOrigin,
-              shots: count - 1, timer: interval, interval, mult: useMult,
-              flat: flatBonus,
-            });
-          }
-          break;
-        }
-        if (style === 'volley') {
-          // The firing squad: ranks fan outward from the center on the
-          // perpendicular (0, right, left, right…), all flying PARALLEL.
-          const gap = (d.volleySpacing ?? 34) * caster.sheet.get('volleySpacing', tags, extra);
-          const perp = castFacing + Math.PI / 2;
-          for (let i = 0; i < count; i++) {
-            const rank = i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 === 1 ? 1 : -1);
-            const at = this.clampPos(vec(
-              origin.x + Math.cos(perp) * gap * rank,
-              origin.y + Math.sin(perp) * gap * rank), d.radius, undefined, { tier: effectTier });
-            this.spawnProjectile(caster, opticalShot, at, castFacing, { tier: effectTier, mult: useMult, flat: flatBonus });
-          }
-          break;
-        }
-        // RING NOVA (ProjectileDelivery.ring): a full circle of EVENLY spaced
-        // rays; the whole ring rotates by a random phase within one slice per
-        // cast (unless pinned) — the D2 Poison Nova coverage lottery at range.
-        if (d.ring) {
-          const phase = d.ring.phaseJitter === false
-            ? 0 : rand(0, (Math.PI * 2) / Math.max(1, count));
-          for (let i = 0; i < count; i++) {
-            const ang = phase + (i / Math.max(1, count)) * Math.PI * 2;
-            this.spawnProjectile(caster, opticalShot, origin, ang, { tier: effectTier, mult: useMult, flat: flatBonus });
-          }
-          break;
-        }
-        // SPREAD BY AIM (Splayshot): the cone's width is AIMED — tight at
-        // the cursor's reach, splayed point-blank (or the reverse; data).
-        let spreadBase = d.spreadDeg ?? 14;
-        if (d.spreadByAim) {
-          const f = Math.min(1, dist(castPos, aim) / Math.max(1, d.spreadByAim.range));
-          spreadBase = d.spreadByAim.near + (d.spreadByAim.far - d.spreadByAim.near) * f;
-        }
-        const starTargets = constellation ? this.celestial.starTargets(caster,origin,effectTier,d.range) : undefined;
-        const spread = (spreadBase * Math.PI / 180)
-          * caster.sheet.get('spreadAngle', tags, extra);
-        for (let i = 0; i < count; i++) {
-          const off = count === 1 ? 0 : (i / (count - 1) - 0.5) * spread;
-          if (constellation) {
-            this.celestial.launchStar(caster,opticalShot,origin,castFacing,i,count,effectTier,useMult,flatBonus,starTargets);
-            continue;
-          }
-          this.spawnProjectile(caster, opticalShot, origin, castFacing + off,
-            { tier: effectTier, mult: useMult, flat: flatBonus, dest: vec(aim.x, aim.y) });
-        }
+        this.fireProjectilePattern(caster, opticalShot, origin, aim, castFacing, count,
+          { tier: effectTier, mult: useMult, flat: flatBonus }, castPos, !!constellation);
         break;
       }
 
@@ -68686,16 +68615,19 @@ export class World {
       c.dead && !(c.construct?.spentDevice && !c.owner?.dead);
     for (let i = this.pendingSalvos.length - 1; i >= 0; i--) {
       const s = this.pendingSalvos[i];
-      if (repeatCasterGone(s.caster)) { this.pendingSalvos.splice(i, 1); continue; }
+      if (repeatCasterGone(s.caster) || (s.aimBearer && (s.aimBearer.dead || s.aimBearer.tier !== s.tier))) {
+        this.pendingSalvos.splice(i, 1);
+        continue;
+      }
       // A held caster's train holds with it (engine/timeflow.ts) — a frozen
       // crossbowman's salvo does not keep firing around the freeze.
       s.timer -= dt * this.timeflow.actorScale(s.caster);
       if (s.timer > 0) continue;
       s.timer += s.interval;
-      const aim = this.channelEffectiveAim(s.caster) ?? s.caster.aimPos ?? s.aim;
+      const aim = s.aimBearer?.pos ?? this.channelEffectiveAim(s.caster) ?? s.caster.aimPos ?? s.aim;
       const from = s.origin ?? s.caster.pos;
       this.spawnProjectile(s.caster, s.inst, vec(from.x, from.y),
-        angleTo(from, aim), { tier: s.tier, mult: s.mult, flat: s.flat });
+        angleTo(from, aim), { tier: s.tier, mult: s.mult, flat: s.flat, depth: s.depth });
       if (--s.shots <= 0) this.pendingSalvos.splice(i, 1);
     }
     // Sequence steps (AimSpec.sequence): deliver each baked bearing on its
@@ -81764,6 +81696,64 @@ export class World {
     if (dist(caster.pos, target.pos) <= reach + target.radius + 12 && this.lineOfFire(caster.pos, target.pos, caster.tier)) return target;
   }
 
+  /** Shared release for ordinary shots and the off-screen crossbow. The caller owns the cast and shot count. */
+  fireProjectilePattern(caster: Actor, inst: SkillInstance, origin: Vec2, aim: Vec2, facing: number, count: number,
+    launch: { tier: number; mult: number; flat?: Partial<Record<DamageType, number>>; depth?: number; aimBearer?: Actor },
+    castPos = origin, constellation = false): void {
+    const d = instanceDelivery(inst);
+    if (d.type !== 'projectile') return;
+    const tags = skillContextTags(inst), extra = instanceMods(inst);
+    const get = (stat: string) => caster.sheet.get(stat, tags, extra);
+    const nova = Math.round(get('projNova'));
+    if (nova > 0) {
+      const total = count + nova;
+      for (let i = 0; i < total; i++) this.spawnProjectile(caster, inst, origin, facing + i / total * Math.PI * 2, launch);
+      return;
+    }
+    const style = get('fireSalvo') > 0 ? 'salvo' : get('fireVolley') > 0 ? 'volley' : (d.fire ?? 'fan');
+    if (style === 'salvo') {
+      this.spawnProjectile(caster, inst, origin, facing, launch);
+      if (count > 1) {
+        const interval = Math.max(.03, (d.salvoInterval ?? .09) / caster.speedFactor(inst));
+        const fixedOrigin = origin === caster.pos ? null : { ...origin };
+        this.pendingSalvos.push({ ...launch, caster, inst, aim: { ...aim }, origin: fixedOrigin,
+          tier: fixedOrigin ? launch.tier : undefined, shots: count - 1, timer: interval, interval });
+      }
+      return;
+    }
+    if (style === 'volley') {
+      const gap = (d.volleySpacing ?? 34) * get('volleySpacing');
+      const perp = facing + Math.PI / 2;
+      for (let i = 0; i < count; i++) {
+        const rank = i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 === 1 ? 1 : -1);
+        const at = this.clampPos(vec(origin.x + Math.cos(perp) * gap * rank, origin.y + Math.sin(perp) * gap * rank),
+          d.radius, undefined, { tier: launch.tier });
+        this.spawnProjectile(caster, inst, at, facing, launch);
+      }
+      return;
+    }
+    if (d.ring) {
+      const phase = d.ring.phaseJitter === false ? 0 : rand(0, 2 * Math.PI / count);
+      for (let i = 0; i < count; i++) this.spawnProjectile(caster, inst, origin, facing + i / count * Math.PI * 2 + phase, launch);
+      return;
+    }
+    let spreadDeg = d.spreadDeg ?? 14;
+    if (d.spreadByAim) {
+      const f = Math.min(1, dist(castPos, aim) / Math.max(1, d.spreadByAim.range));
+      spreadDeg = d.spreadByAim.near + (d.spreadByAim.far - d.spreadByAim.near) * f;
+    }
+    const spread = spreadDeg * Math.PI / 180 * get('spreadAngle');
+    const targets = constellation ? this.celestial.starTargets(caster, origin, launch.tier, d.range) : undefined;
+    for (let i = 0; i < count; i++) {
+      if (constellation) {
+        this.celestial.launchStar(caster, inst, origin, facing, i, count, launch.tier, launch.mult, launch.flat, targets);
+      } else {
+        const off = count === 1 ? 0 : (i / (count - 1) - .5) * spread;
+        this.spawnProjectile(caster, inst, origin, facing + off, { ...launch, dest: { ...aim } });
+      }
+    }
+  }
+
   private fireParthianCounter(rider: Actor, attacker: Actor): void {
     if (rider.dead || attacker.dead || !sameStory(rider, attacker) || !this.hostileTo(rider, attacker) ||
       (this.counterReady.get(rider) ?? 0) > this.time) return;
@@ -81876,12 +81866,16 @@ export class World {
     if (saddleTreeMods.length) rider.sheet.setSource('caparison_saddle', saddleTreeMods);
     else rider.sheet.removeSource('caparison_saddle');
 
-    (rider.lifeDamageInterceptors ??= new Map()).set('caparison', (incoming: number, event?: { packet?: { resourceHit?: boolean; redirected?: boolean } }) => {
+    const hooks: NonNullable<Actor['lifeDamageInterceptors']> = rider.lifeDamageInterceptors ??= new Map();
+    hooks.set('caparison', (incoming, event) => {
       if (incoming <= 0 || event?.packet?.resourceHit || event?.packet?.redirected) return incoming;
       const steed = rider.mountId !== undefined ? this.actorById(rider.mountId) : undefined;
       if (!steed || steed.dead || steed.life <= 0 || steed.team !== rider.team) return incoming;
       const bonus = rider.sheet.get('bardingIntercept');
-      const baseShare = steed.caparisonSteed?.bardingShare ?? 0;
+      const saddle = steed.caparisonSteed;
+      const baseShare = saddle?.borrowed
+        ? (socketSpec(saddle.inst, 'peytral') ? SADDLE_INK.woundShare : 0)
+        : saddle?.bardingShare ?? 0;
       const share = baseShare > 0 || bonus > 0 ? resolveBardingShare(baseShare, bonus) : 0;
       if (share <= 0) return incoming;
       if (bonus > 0 && steed.caparisonSteed && steed.owner === rider) {
@@ -81889,6 +81883,9 @@ export class World {
       }
       const rawDiverted = incoming * share;
       if (rawDiverted <= 0) return incoming;
+      // A borrowed saddle has a living companion underneath it. Explicit barding
+      // shares wounds with that body and respects its revival shelter.
+      if (saddle?.borrowed) return incoming - this.companionBonds.shareWound(rider, steed, rawDiverted, event);
       if (steed.plies > 0) {
         if (rawDiverted >= plyFloorOf(steed)) {
           steed.plies = Math.max(0, steed.plies - 1);
@@ -82281,7 +82278,7 @@ export class World {
         continue;
       }
       const plated = !!socketSpec(inst, 'peytral');
-      if (!!st.plated !== plated) {
+      if (!st.borrowed && !!st.plated !== plated) {
         const ratio = plated ? SADDLE_INK.platedCapacity : 1 / SADDLE_INK.platedCapacity;
         s.lifespan *= ratio;
         s.lifespanTotal *= ratio;

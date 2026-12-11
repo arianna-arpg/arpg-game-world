@@ -6,7 +6,7 @@ import type { Vec2 } from '../core/math';
 import { dist } from '../core/math';
 import { mod } from './stats';
 import { SADDLE_INK } from './caparisons';
-import { landLifeDamage } from './damage';
+import { landLifeDamage, type LifeWoundEvent } from './damage';
 import { makeSkillInstance, socketSpec, type SkillInstance } from './skills';
 import { resolveMinionInheritance, applyMinionPlyBonus } from './minionInheritance';
 import { syncAttributeBequests } from './bequests';
@@ -187,23 +187,30 @@ export class CompanionBonds {
       for (const [beast, state] of this.states) {
         if (beast.owner !== owner || beast.dead || beast.downed || beast.companionDormant || !beast.companion ||
           beast.tier !== owner.tier || !socketSpec(state.inst, 'peytral') || this.host(beast) !== state.inst) continue;
-        if (owner.mountId === beast.id) return amount; // its saddle already intercepts the share
+        if (owner.mountId === beast.id) return amount; // the ridden companion combines plate and barding into one share
         const gap = dist(beast.pos, owner.pos);
         if (gap < distance) { distance = gap; closest = beast; }
       }
       if (!closest) return amount;
-      const share = Math.min(closest.life, amount * SADDLE_INK.woundShare);
-      landLifeDamage(closest, share, event ? {
-        attacker: event.attacker, packet: { ...event.packet, redirected: true }, intercepted: 0,
-      } : undefined, { effect: 'Scale Peytral', source: owner.name });
-      closest.hitFlash = .12;
-      if (this.w.time - closest.caparisonLinkAt >= .2) {
-        closest.caparisonLinkAt = this.w.time;
-        this.w.flashes.push(mechanicLink('caparisonReinsLink', owner, closest));
-      }
-      if (closest.life <= 0) this.w.kill(closest);
-      return amount - share;
+      return amount - this.shareWound(owner, closest, amount * SADDLE_INK.woundShare, event);
     });
+  }
+
+  /** A sheltered beast can cover its entire share even at low life. Only the beast receives its immunity. */
+  shareWound(owner: Actor, beast: Actor, owed: number, event?: LifeWoundEvent): number {
+    const share = beast.invulnerable ? owed : Math.min(beast.life, owed);
+    if (!beast.invulnerable) {
+      landLifeDamage(beast, share, event && {
+        attacker: event.attacker, packet: { ...event.packet, redirected: true }, intercepted: 0,
+      }, { effect: 'Shared wound', source: owner.name });
+      if (beast.life <= 0) this.w.kill(beast);
+    }
+    beast.hitFlash = .12;
+    if (this.w.time - beast.caparisonLinkAt >= .2) {
+      beast.caparisonLinkAt = this.w.time;
+      this.w.flashes.push(mechanicLink('caparisonReinsLink', owner, beast));
+    }
+    return share;
   }
 
   refresh(): void {

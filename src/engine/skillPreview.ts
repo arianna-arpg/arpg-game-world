@@ -1339,14 +1339,14 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
   }
   const capSpec = instanceCaparison(inst);
   if (socketSpec(inst, 'revivalBridle')) push('revivalRide', ['rule/caparisonMounts'], 'Ride after revival',
-    secs(SADDLE_INK.revivalRide * (socketSpec(inst, 'peytral') ? SADDLE_INK.platedCapacity : 1)), 'headline', 'begins when your companion reaches you');
+    secs(SADDLE_INK.revivalRide), 'headline', 'begins when your companion reaches you');
   if (!capSpec && socketSpec(inst, 'peytral')) push('bondPlate', ['rule/caparisonMounts'], 'Companion interception', '10%', 'detail', '20% less companion life');
   if (socketSpec(inst, 'rowel')) push('rowelWindow', ['rule/caparisonMounts'], 'Extra use', 'First 3s of cooldown', 'detail');
   if (socketSpec(inst, 'castBallast')) push('castWeight', ['stat/weight'], 'Weight during windup', '×2', 'detail');
   for (const gem of hostSockets(inst)) {
     if (gem.def.shoeCaltrops) push('hoofSpikes', ['rule/caparisonMounts'], 'Caltrop', `${SADDLE_INK.caltropDamage(gem.level)} physical`, 'detail', 'lasts 4s and slows the first foe by 25% for 0.9s');
     if (gem.def.caparisonOutrider && capSpec?.kind !== 'steed') push('outriderBolt', ['rule/caparisonMounts'], 'Supporting bolt',
-      `${SADDLE_INK.boltDamage(gem.level)} physical`, 'detail', '25% chance per projectile attack');
+      `${SADDLE_INK.boltDamage(gem.level)} physical`, 'detail', '25% chance per completed projectile attack, including arrow storms');
   }
   if (capSpec) {
     const capGain = Math.max(0.2, get('caparisonGain'));

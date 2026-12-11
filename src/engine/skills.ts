@@ -7317,12 +7317,14 @@ export function isCrossbowHost(tags: readonly SkillTag[]): boolean {
 function saddleHostFits(inst: SkillInstance, tags: readonly SkillTag[], lane?: string): boolean {
   const steed = inst.def.caparison?.kind === 'steed';
   const bonded = inst.def.effects.some(f => f.type === 'tame');
+  const rideable = steed || (bonded && socketsWithGrafts(inst).some(g => g?.def.revivalBridle));
   switch (lane) {
     case 'bond': return bonded;
     case 'armour': return bonded || steed;
     case 'movement': return steed || tags.includes('movement');
+    case 'horseshoes': return tags.includes('movement') || rideable;
     case 'strike': return tags.includes('melee') && (inst.def.useTime > 0 || !!inst.def.channel);
-    case 'gunner': return steed || isCrossbowHost(tags) || (bonded && socketsWithGrafts(inst).some(g => g?.def.revivalBridle));
+    case 'gunner': return rideable || isCrossbowHost(tags);
     default: return false;
   }
 }
