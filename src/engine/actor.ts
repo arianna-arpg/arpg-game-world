@@ -2123,6 +2123,11 @@ export class Actor {
   /** The DURATION each running cooldown was set with — the HUD's sweep
    *  denominator (an Apotheosis-imposed clock has def.cooldown 0). */
   cooldownTotals = new Map<string, number>();
+  rowelWindows = new Map<string, number>();
+  rowelReuses = new Set<string>();
+  rowelReady(inst: SkillInstance): boolean {
+    return this.cooldowns.has(inst.def.id) && this.rowelWindows.has(inst.def.id) && !!socketSpec(inst, 'rowel');
+  }
   /** High-water mark of `lifespan` — the denominator for hire-clock bars
    *  (the Amalgam's deterioration sliver). Self-maintained in updateTimers
    *  so no lifespan assignment site needs to remember it. */
@@ -2338,6 +2343,10 @@ export class Actor {
   caparisonSteed?: {
     phase: 'approaching' | 'ridden' | 'companion' | 'leaving';
     heading: number;
+    /** Restore this bonded body when its temporary saddle is released. */
+    borrowed?: { lifespan: number; total: number; mountPaired: boolean; reins: import('./caparisons').ReinsProfile };
+    plated?: boolean;
+    caltropDistance?: number;
     spurRemaining?: number;
     speed: number;
     intent?: Vec2;
@@ -2905,10 +2914,15 @@ export class Actor {
    *  poised colossus holds its ground; break the bar and it moves. */
   effectiveWeight(): number {
     let w = this.sheet.get('weight');
+    if (this.bracedForStrike()) w *= 2;
     if (this.poise > 0 && !this.poiseBroken) {
       w *= 1 + this.poise * DEFENSE_CFG.weight.perPoise;
     }
     return Math.max(DEFENSE_CFG.weight.min, w);
+  }
+
+  bracedForStrike(): boolean {
+    return !!this.casting && !!socketSpec(this.casting.inst, 'castBallast');
   }
 
   /** Optional runtime observer of actual landed healing, including silent
@@ -4366,6 +4380,10 @@ export class Actor {
     // (hasTaggedMods is cached per source generation — null-cost until a
     // tag-scoped recovery grant actually exists).
     const cdr = this.sheet.get('cooldownRecovery');
+    for (const [id, time] of this.rowelWindows) {
+      if (time <= dt || !this.cooldowns.has(id)) this.rowelWindows.delete(id);
+      else this.rowelWindows.set(id, time - dt);
+    }
     const taggedCdr = this.sheet.hasTaggedMods('cooldownRecovery');
     for (const [id, t] of this.cooldowns) {
       const rate = this.cooldownTickRate(id, cdr, taggedCdr);
@@ -5383,7 +5401,7 @@ export class Actor {
     // already-paid bank through the clock (gatherReleasable holds the
     // whole law; a fresh or thin-bank press while cooling stays refused).
     if (this.skillRecoveryLocks.has(inst.def.id)) return false;
-    if (this.cooldowns.has(inst.def.id) && !this.gatherReleasable(inst)) return false;
+    if (this.cooldowns.has(inst.def.id) && !this.gatherReleasable(inst) && !this.rowelReady(inst)) return false;
     // Guard-locked skills (Transgression) demand a raised stance.
     if (inst.def.requiresGuard && this.casting?.mode !== 'guard') return false;
     // Toggling an active aura OFF must always be possible, even at 0 mana —

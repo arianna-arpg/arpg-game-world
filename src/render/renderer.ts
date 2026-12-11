@@ -5924,6 +5924,14 @@ export class Renderer {
     const t = f.maxLife > 0 ? Math.max(0, Math.min(1, f.life / f.maxLife)) : 0;
     if (t <= 0 || f.radius <= 0) return;
     if (!alreadyCulled && !this.flashInView(f)) return;
+    if (f.fx === 'horseshoeCaltrop') {
+      ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
+      ctx.globalAlpha *= Math.min(1, t * 6);
+      ctx.beginPath(); ctx.moveTo(-6, 3); ctx.lineTo(-1, 0); ctx.lineTo(-2, -6);
+      ctx.lineTo(1, -1); ctx.lineTo(6, 2); ctx.lineTo(1, 2); ctx.lineTo(-2, 5); ctx.closePath();
+      ctx.fillStyle = '#413c37'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = f.color; ctx.stroke();
+      ctx.restore(); return;
+    }
     if (f.fx === 'courserHoof' || f.fx === 'howdahTread') {
       ctx.save(); ctx.translate(f.pos.x, f.pos.y); ctx.rotate(f.facing ?? 0);
       ctx.strokeStyle = f.color; ctx.globalAlpha *= t * 0.68; ctx.lineWidth = 1.6;
@@ -6602,6 +6610,15 @@ export class Renderer {
     // A LIVE TRAVERSAL owns the traveler's pose: the geyser's rise swells the
     // body toward the camera over its pinned, thinning shadow; the fall
     // shrinks and spins it away into the hole (engine/traversal.ts eases).
+    if (a.bracedForStrike()) {
+      ctx.save(); ctx.strokeStyle = '#d8ba74'; ctx.lineWidth = 2;
+      for (const side of [-1, 1]) {
+        const heel = side * a.radius * .7;
+        ctx.beginPath(); ctx.moveTo(heel, a.radius * .45); ctx.lineTo(heel + side * 4, a.radius * .75);
+        ctx.lineTo(heel + side * 9, a.radius * .75); ctx.stroke();
+      }
+      ctx.restore();
+    }
     const tpose = a === world.player && world.traversal ? traversalPose(world.traversal) : null;
     // Grounding: the soft contact shadow under every body — drawn BEFORE the
     // leap swell so an airborne leaper's shadow stays put while the body rises.
@@ -9489,7 +9506,12 @@ export class Renderer {
         // Apotheosis-imposed cooldown sweeps too, not just innate ones).
         const cd = p.cooldowns.get(face.id);
         const cdTotal = p.cooldownTotals.get(face.id) ?? face.cooldown;
-        if (cd !== undefined && cdTotal > 0) {
+        if (cd !== undefined && cdTotal > 0 && face === def && p.rowelReady(inst)) {
+          const remaining = (p.rowelWindows.get(face.id) ?? 0) / 3;
+          ctx.strokeStyle = '#ffdc91'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(x + slot / 2, by + slot / 2, slot / 2 - 3, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * remaining);
+          ctx.stroke();
+        } else if (cd !== undefined && cdTotal > 0) {
           ctx.fillStyle = 'rgba(0,0,0,0.65)';
           const frac = clamp(cd / cdTotal, 0, 1);
           ctx.fillRect(x + 4, by + 4, slot - 8, (slot - 8) * frac);

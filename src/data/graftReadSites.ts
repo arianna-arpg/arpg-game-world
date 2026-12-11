@@ -327,7 +327,9 @@ export const GRAFT_READ_SITES: GraftReadRow[] = [
   { kind: 'stat', key: 'telluricMaxPoles', deliveries: [], defReads: def => def.telluric?.kind === 'terrella', site: 'MagneticField.brand (simultaneously branded enemies)' },
   // REINS OF THE CAPARISON (engine/caparisons.ts): caparison* stats & outrider grafts read on Caparison arts,
   // bridled steeds, howdah-colossi, mounted riders, movement charges/slams, and Outrider's Bridle hosts.
-  { kind: 'graft', key: 'caparisonOutrider', deliveries: ['summon'], defReads: def => def.caparison?.kind === 'steed', site: 'World.setupCaparisonSteed (dorsal Clockwork Outrider crew seat)' },
+  { kind: 'graft', key: 'caparisonOutrider', deliveries: ['projectile'], defReads: def => def.caparison?.kind === 'steed'
+    || def.effects.some(e => e.type === 'tame') || (def.tags.includes('attack') && def.tags.includes('projectile') && !def.tags.includes('spell')),
+    site: 'SaddleInscriptions.crossbow / World.updateCaparisons (supporting bolt or mounted crew)' },
   { kind: 'stat', key: 'caparisonGain', deliveries: [], defReads: def => !!def.caparison || def.tags.includes('caparison') || def.effects.some(e => e.type === 'caparisonCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.executeSkill / updateCaparisons / executeCaparisonCommand' },
   { kind: 'stat', key: 'trampleForce', deliveries: ['dash', 'leap', 'carom'], defReads: def => !!def.caparison || def.tags.includes('caparison') || def.tags.includes('movement') || def.effects.some(e => e.type === 'caparisonCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.updateCaparisons / triggerCaparisonSyncSlams / executeCaparisonCommand / updateDashes / updateLeaps / carom shove' },
   { kind: 'stat', key: 'saddleCastMobility', deliveries: [], defReads: def => !!def.caparison || def.tags.includes('caparison') || def.effects.some(e => e.type === 'caparisonCommand') || def.tags.includes('attack') || def.tags.includes('spell'), site: 'World.castMoveFactor / channelMobility while mounted' },

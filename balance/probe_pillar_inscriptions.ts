@@ -144,12 +144,13 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const prismInst = makeSkillInstance(SKILLS.achromatic_prism, 10, 3);
   const skelInst = makeSkillInstance(SKILLS.raise_spectre, 10, 3);
   const fireballInst = makeSkillInstance(SKILLS.fireball, 10, 3);
-  check("Ventriloquist's Rig & Outrider's Bridle refuse constructs/minions while fitting offensive player arts",
+  check("Rig admits offensive spells and Bridle admits revivable companions",
     !supportFitsInst(SUPPORTS.outrider_reins, prismInst)
     && !supportFitsInst(SUPPORTS.outrider_reins, skelInst)
     && !supportFitsInst(SUPPORTS.ventriloquist_rig, prismInst)
     && !supportFitsInst(SUPPORTS.ventriloquist_rig, skelInst)
-    && supportFitsInst(SUPPORTS.outrider_reins, fireballInst)
+    && !supportFitsInst(SUPPORTS.outrider_reins, fireballInst)
+    && supportFitsInst(SUPPORTS.outrider_reins, makeSkillInstance(SKILLS.tame_beast))
     && supportFitsInst(SUPPORTS.ventriloquist_rig, fireballInst));
 
   const cleavePlain = makeSkillInstance(SKILLS.cleave, 10, 3);
@@ -375,13 +376,12 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const cavalryFoeB = spawnFoe(w4, w4.player.pos.x + 170, w4.player.pos.y, 12000);
   w4.executeSkill(w4.player, writA, vec(cavalryFoeB.pos.x, cavalryFoeB.pos.y));
   const comboLance = makeSkillInstance(SKILLS.siderite_lance, 10, 2);
-  comboLance.sockets[0] = makeSupportInstance(SUPPORTS.outrider_reins, 5);
-  comboLance.sockets[1] = makeSupportInstance(SUPPORTS.summary_judgment, 5);
+  comboLance.sockets[0] = makeSupportInstance(SUPPORTS.summary_judgment, 5);
   w4.executeSkill(w4.player, comboLance, vec(cavalryFoeB.pos.x, cavalryFoeB.pos.y));
   step(w4, 0.45);
   const comboLanceLost = cavalryFoeB.maxLife() - cavalryFoeB.life;
-  check("Cross-Pillar 3-Way: Galloping Siderite Lance + Outrider's Bridle + Summary Judgment compounds against Fulgur Writ-bound prey",
-    cavalryFoeB.writCount >= 1 && comboLanceLost > bareLanceLost * 1.45,
+  check("Cross-Pillar 3-Way: Mounted Siderite Lance with Summary Judgment gains damage against Fulgur Writ-bound prey",
+    cavalryFoeB.writCount >= 1 && comboLanceLost > bareLanceLost,
     `bare=${bareLanceLost.toFixed(1)}, combo=${comboLanceLost.toFixed(1)}`);
 }
 
@@ -562,7 +562,7 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const unreadPillarRows = compatCensus().rows.filter(r => pSupSet.has(r.supportId) && r.unread?.length);
   check('Zero unread GRAFT_READ_SITES rows across all tested Pillar Inscriptions catalog-wide (including crews & branches)',
     unreadPillarRows.length === 0,
-    `unreadCount=${unreadPillarRows.length}`);
+    JSON.stringify(unreadPillarRows.map(r => [r.skillId,r.supportId,r.unread])));
 
   // (29) Observatory Array on existing non-Pillar constructs (Flame Totem & Repulsor Beacon)
   const wObs = makeArena(20261240);
@@ -699,9 +699,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   const wargHpBefore = friendlyWarg.life;
   landLifeDamage(wWarg.player, 100);
   const wargAbsorbed = friendlyWarg.life < wargHpBefore;
-  // Test Outrider's Bridle gallop momentum on Warg with classic Firebolt
+  // A spell cast from a warg still uses its own damage, regardless of the warg's speed.
   const bridleLance = makeSkillInstance(SKILLS.firebolt, 10, 2);
-  bridleLance.sockets[0] = makeSupportInstance(SUPPORTS.outrider_reins, 5);
   wWarg.player.facing = 0;
   friendlyWarg.vel = vec(0, 0);
   seedGlobalRandom(20261299);
@@ -714,8 +713,8 @@ function step(w: ReturnType<typeof makeArena>, sec: number, dt = 0.05) {
   wWarg.executeSkill(wWarg.player, bridleLance, vec(wargEnemy.pos.x, wargEnemy.pos.y));
   step(wWarg, 0.35);
   const wargGallopDmg = hpMid - wargEnemy.life;
-  check("Non-Caparison mounts (Warg) honor bardingIntercept gear/passives and Outrider's Bridle gallop momentum",
-    wargAbsorbed && wargGallopDmg > wargStillDmg * 1.25,
+  check("Non-Caparison mounts (Warg) honor barding gear and keep ordinary spell damage independent of gallop speed",
+    wargAbsorbed && wargStillDmg > 0 && Math.abs(wargGallopDmg-wargStillDmg)<1,
     `wargAbsorbed=${wargAbsorbed}, still=${wargStillDmg.toFixed(1)}->gallop=${wargGallopDmg.toFixed(1)}`);
 
   // (36) Inverse Modular Syzygy Inscriptions: Horologe Escapement on Living Writs (Cinder Writ + Hoarfrost Writ) & Ventriloquist's Rig projecting Equinox Vespers from Iron Guignol!

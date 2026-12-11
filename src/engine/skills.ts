@@ -6696,6 +6696,11 @@ export interface SupportDef {
   /** Twin-Seat Howdah graft: equips summoned Caparison steeds/howdahs with an
    *  extra dorsal turret seat staffed by an autonomous Clockwork Outrider. */
   caparisonOutrider?: { extraSeats: number; outriderId: string };
+  peytral?: true;
+  rowel?: true;
+  castBallast?: true;
+  shoeCaltrops?: true;
+  revivalBridle?: true;
   /** ULTIMATE GAUGE GRAFT (Soul-Priced Pact / Hour of the Martyr): grafts a
    *  GaugeSpec onto a gauge-less host Ultimate — either converting its base
    *  cooldown into a pure event-fed Soul Gauge (`!cooldownPer`) or attaching a
@@ -7083,8 +7088,8 @@ const MINION_SEAT_BOUND_FIELD_LIST = [
   // throng body would be dead weight, and throng bodies take no forwarded
   // gems anyway (the no-crew-forwarding law).
   'throngSource',
-  // Dorsal outrider crew is minted once by the keeper at steed summon time.
-  'caparisonOutrider',
+  // Saddle and bond inscriptions serve the host. A bridled beast reads its keeper's gunner directly.
+  'caparisonOutrider', 'peytral', 'rowel', 'castBallast', 'shoeCaltrops', 'revivalBridle',
   // Ultimate-scoped gauge conversion belongs to the seat's Ultimate bar.
   'ultimateGauge',
 ] as const satisfies readonly (keyof SupportDef)[];
@@ -7302,6 +7307,24 @@ export function isTickingGround(inst: SkillInstance): boolean {
   const d = instanceDelivery(inst);
   return d.type === 'ground' && (d.lingerDuration ?? 0) > 0 && Number.isFinite(d.tickInterval ?? .5)
     && !d.hitOnce && !d.strobe && !d.emit && !d.domain && instanceEffects(inst).some(fx => fx.type === 'damage');
+}
+
+export function isCrossbowHost(tags: readonly SkillTag[]): boolean {
+  return tags.includes('projectile') && tags.includes('attack') && !tags.includes('spell');
+}
+
+/** Pure so socket admission and restored, previously legal sockets agree before the instance memo exists. */
+function saddleHostFits(inst: SkillInstance, tags: readonly SkillTag[], lane?: string): boolean {
+  const steed = inst.def.caparison?.kind === 'steed';
+  const bonded = inst.def.effects.some(f => f.type === 'tame');
+  switch (lane) {
+    case 'bond': return bonded;
+    case 'armour': return bonded || steed;
+    case 'movement': return steed || tags.includes('movement');
+    case 'strike': return tags.includes('melee') && (inst.def.useTime > 0 || !!inst.def.channel);
+    case 'gunner': return steed || isCrossbowHost(tags) || (bonded && socketsWithGrafts(inst).some(g => g?.def.revivalBridle));
+    default: return false;
+  }
 }
 
 export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: string, asking?: SupportDef) => boolean> = {
@@ -7630,6 +7653,7 @@ export const SUPPORT_MECHANISMS: Record<string, (inst: SkillInstance, param?: st
   telluricConstruct: inst => inst.def.telluric?.kind === 'terrella',
   /** Player-bridled Caparison war-steed or howdah-colossus summons (SkillDef.caparison.kind === 'steed'). */
   caparisonSteed: inst => inst.def.caparison?.kind === 'steed',
+  saddleHost: (inst, lane) => saddleHostFits(inst, instanceBaseTags(inst), lane),
   /** Horological Armillary Escapement constructs (SkillDef.syzygy.kind === 'orrery'). */
   syzygyOrrery: inst => inst.def.syzygy?.kind === 'orrery',
   /** Native or Escapement-bridged Syzygy pendulum arts. */
@@ -8526,6 +8550,8 @@ function getInstStructure(inst: SkillInstance): InstMemo {
         for (let i = 0; i < rawSockets.length; i++) {
           const s = rawSockets[i];
           if (!s || admitted[i] || !supportFitsTags(s.def, pool)) continue;
+          const saddle = s.def.requiresMechanisms?.find(m => m.startsWith('saddleHost:'));
+          if (saddle && !saddleHostFits(inst, baseTags, saddle.slice(11))) continue;
           admitted[i] = true;
           if (s.def.grantsTags) { pool.push(...s.def.grantsTags); grew = true; }
         }

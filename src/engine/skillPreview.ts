@@ -45,7 +45,7 @@ import { WRIT_CFG, writTollInterval } from './writs';
 import { OPTIC_CFG } from './optics';
 import { ARMATURE_CFG, armatureCapacity, armatureLeashSpan } from './armatures';
 import { TELLURIC_CFG, telluricFieldSpan } from './telluric';
-import { CAPARISON_CFG, resolveBardingShare } from './caparisons';
+import { CAPARISON_CFG, SADDLE_INK, resolveBardingShare } from './caparisons';
 import { starBucket, starCapacity } from './celestialArts';
 import { SYZYGY_CFG, armillaryCapacity } from './syzygy';
 import { CULTIVAR_CFG, cultivarCapacity, cultivarRadiusMult, cultivarStageAndScionMult } from './cultivars';
@@ -1338,6 +1338,16 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
     }
   }
   const capSpec = instanceCaparison(inst);
+  if (socketSpec(inst, 'revivalBridle')) push('revivalRide', ['rule/caparisonMounts'], 'Ride after revival',
+    secs(SADDLE_INK.revivalRide * (socketSpec(inst, 'peytral') ? SADDLE_INK.platedCapacity : 1)), 'headline', 'begins when your companion reaches you');
+  if (!capSpec && socketSpec(inst, 'peytral')) push('bondPlate', ['rule/caparisonMounts'], 'Companion interception', '10%', 'detail', '20% less companion life');
+  if (socketSpec(inst, 'rowel')) push('rowelWindow', ['rule/caparisonMounts'], 'Extra use', 'First 3s of cooldown', 'detail');
+  if (socketSpec(inst, 'castBallast')) push('castWeight', ['stat/weight'], 'Weight during windup', '×2', 'detail');
+  for (const gem of hostSockets(inst)) {
+    if (gem.def.shoeCaltrops) push('hoofSpikes', ['rule/caparisonMounts'], 'Caltrop', `${SADDLE_INK.caltropDamage(gem.level)} physical`, 'detail', 'lasts 4s and slows the first foe by 25% for 0.9s');
+    if (gem.def.caparisonOutrider && capSpec?.kind !== 'steed') push('outriderBolt', ['rule/caparisonMounts'], 'Supporting bolt',
+      `${SADDLE_INK.boltDamage(gem.level)} physical`, 'detail', '25% chance per projectile attack');
+  }
   if (capSpec) {
     const capGain = Math.max(0.2, get('caparisonGain'));
     const trampleF = Math.max(0.2, get('trampleForce'));
@@ -1348,7 +1358,7 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
         ? (caster.sheet.hasCondition('mounted') ? [] : (instanceTreeMods(inst) ?? []))
         : instanceMods(inst);
       const bardingBonus = caster.sheet.get('bardingIntercept', tags, saddleLocal);
-      const share = resolveBardingShare(capSpec.bardingShare ?? 0.25, bardingBonus);
+      const share = resolveBardingShare(capSpec.bardingShare ?? 0.25, bardingBonus + (socketSpec(inst, 'peytral') ? SADDLE_INK.woundShare : 0));
       push('caparisonBarding', ['stat/bardingIntercept', 'rule/caparisonMounts'], 'Barding interception', pct(share), 'headline',
         `trades ride time for protection (cap ${pct(CAPARISON_CFG.maxBardingIntercept)})`);
       const strideMult = Math.max(0.25, caster.sheet.get('saddleStride', tags, saddleLocal));
@@ -1775,7 +1785,8 @@ function computePreviewSkill(caster: Actor, inst: SkillInstance): SkillPreview {
       push('replenish', ['rule/replenishment'], 'Passive replenishment', `${per} every ${secs(shape.interval)}`, 'headline', 'free while on your bar; pauses at the cap');
     } else if (per !== 1) push('minionPer', ['stat/summonCount'], d.channelFormation ? 'Summoned per pulse' : 'Summoned per cast', String(per), 'detail',
       d.fromCorpse ? 'Limited by nearby corpses and free minion slots.' : undefined);
-    push('minionDuration', ['rule/minionLifespan'], 'Minion lifespan', d.duration ? secs(d.duration * durScale) : 'Until destroyed', 'detail');
+    const rideScale = capSpec?.kind === 'steed' && socketSpec(inst, 'peytral') ? SADDLE_INK.platedCapacity : 1;
+    push('minionDuration', ['rule/minionLifespan'], capSpec?.kind === 'steed' ? 'Ride duration' : 'Minion lifespan', d.duration ? secs(d.duration * durScale * rideScale) : 'Until destroyed', 'detail');
     const plies = Math.round(get('minionPlies'));
     if (plies > 0) push('minionPlies', ['stat/minionPlies'], 'Minion plies', `+${plies}`, 'detail',
       'each ply eats one landed blow whole');

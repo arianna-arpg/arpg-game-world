@@ -76,7 +76,8 @@ import { castMeridian, meridianContains, meridianReach, type Meridian } from './
 import { MagneticField } from './magneticField';
 import { CavalryStrikes } from './cavalryStrikes';
 import { TELLURIC_CFG, isTelluricPole, oppositeTelluricPole, telluricFieldSpan, type TelluricPole } from './telluric';
-import { COURSER_REINS, HOWDAH_REINS, CAPARISON_CFG, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
+import { SaddleInscriptions } from './saddleInscriptions';
+import { COURSER_REINS, HOWDAH_REINS, CAPARISON_CFG, SADDLE_INK, gallopMomentumMult, resolveBardingShare, type CaparisonSpec } from './caparisons';
 import { CelestialInscriptions } from './celestialInscriptions';
 import { CelestialArts, crescentTravel } from './celestialArts';
 import { SYZYGY_CFG, armillaryCapacity, resolveSyzygyPole, type SyzygyPole, type SyzygySpec } from './syzygy';
@@ -3280,6 +3281,7 @@ export interface NpcSpeechLine { a: Actor; text: string; color: string; seatId: 
 export class World {
   readonly compassInk = new CompassInscriptions(this);
   readonly skyInk = new CelestialInscriptions(this);
+  readonly saddleInk = new SaddleInscriptions(this);
   readonly celestial = new CelestialArts(this, (caster, inst, foe, mult, from, tier, flat) =>
     this.resolveHit(caster,inst,foe,mult,1,flat,true,false,undefined,from,tier));
   readonly magnetism = new MagneticField(this);
@@ -5770,7 +5772,7 @@ export class World {
           const feeding = !!a.casting
             && (a.casting.inst === inst || a.casting.inst.hostSkillId === inst.def.id);
           if (!feeding) this.spendPress(seat, i);
-        } else if (toggle ? inp.edge[i] : held[i]) {
+        } else if ((toggle || a.rowelReady(inst)) ? inp.edge[i] : held[i]) {
           // The drill's count (engine/scenes.ts): the local hero's own
           // seat-pressed casts, at the one artery they all flow through.
           if (this.useSkill(a, inst, aim, true)) {
@@ -6836,6 +6838,7 @@ export class World {
     this.skyInk.clear();
     this.magnetism.clear();
     this.cavalry.clear();
+    this.saddleInk.clear();
     this.compassInk.clear();
     this.magneticContacts.clear();
     this.pendingSalvos = [];
@@ -14554,7 +14557,7 @@ export class World {
 
   /** Lowest free seat index on a steed (-1 = saddle full). */
   mountFreeSeat(m: Actor, slot: MountSlotSpec | undefined): number {
-    const cap = seatCount(slot);
+    const cap = m.caparisonSteed?.borrowed ? 1 + m.caparisonSteed.extraSeats : seatCount(slot);
     for (let i = 0; i < cap; i++) {
       let held = false;
       for (const id of m.riderIds ?? []) {
@@ -14573,7 +14576,8 @@ export class World {
    *  zone's story now). */
   mountUnlink(r: Actor, riderDied = false): void {
     const m = r.mountId !== undefined ? this.actorById(r.mountId) : undefined;
-    if (m?.caparisonSteed?.phase === 'ridden' && m.owner === r && !m.dead) {
+    if (m?.caparisonSteed?.borrowed && m.owner === r) this.restoreBridledCompanion(m);
+    else if (m?.caparisonSteed?.phase === 'ridden' && m.owner === r && !m.dead) {
       m.caparisonSteed.phase = 'leaving';
       m.caparisonSteed.departureTime = 0;
       m.lifespan = 0;
@@ -33604,6 +33608,10 @@ export class World {
     }
     if (cdSet <= 0) return;
     if (socketSpec(inst, 'chargeFloor') && (caster.cooldowns.get(inst.def.id) ?? 0) > cdSet) return;
+    if (socketSpec(inst, 'rowel')) {
+      if (caster.rowelReuses.has(inst.def.id)) return; // the paid reprise keeps the original clock
+      if (!caster.cooldowns.has(inst.def.id)) caster.rowelWindows.set(inst.def.id, SADDLE_INK.rowelWindow);
+    }
     caster.cooldowns.set(inst.def.id, cdSet);
     caster.cooldownTotals.set(inst.def.id, cdSet); // the HUD sweep's denominator
   }
@@ -33741,7 +33749,22 @@ export class World {
     a.companionReviveDwell = 0;
     this.recoverCompanion(a);
     a.life = Math.max(1, a.maxLife() * frac);
-    this.showRecoveryCue(a, 'revive', this.companionBonds.host(a));
+    const host = this.companionBonds.host(a);
+    this.showRecoveryCue(a, 'revive', host);
+    const owner = a.owner;
+    if (host && owner && !owner.dead && !owner.downed && owner.mountId === undefined && socketSpec(host, 'revivalBridle')
+      && !this.actors.some(m => m.owner === owner && m.caparisonSteed?.phase === 'approaching')) {
+      const reins = a.defId && MONSTERS[a.defId]?.revivalReins;
+      const borrowed = { lifespan: a.lifespan, total: a.lifespanTotal, mountPaired: !!a.mountPaired,
+        reins: reins ? { ...COURSER_REINS, ...reins } : COURSER_REINS };
+      a.mountPaired = true;
+      const plated = !!socketSpec(host, 'peytral');
+      a.lifespan = a.lifespanTotal = SADDLE_INK.revivalRide * (plated ? SADDLE_INK.platedCapacity : 1);
+      a.caparisonSteed = { phase: 'approaching', heading: a.facing, speed: 0, inst: host, borrowed, plated,
+        bardingShare: SADDLE_INK.revivalBarding + (plated ? SADDLE_INK.woundShare : 0), jawAt: Infinity, lastPos: { ...a.pos },
+        hoofDistance: 0, hoofSide: false, trampleHits: new Map(), extraSeats: 0 };
+      noteSupportFired(host, ['outrider_reins'], this.time);
+    }
   }
 
   /** Shared revival/Whistle recovery, equally useful on a living beast.
@@ -37920,6 +37943,12 @@ export class World {
     // GuardArts cast conversion shares this commitment read with scopes and fit.
     const mode = instanceCastMode(inst);
 
+    if (caster.rowelReady(inst)) {
+      caster.rowelReuses.add(def.id);
+      caster.rowelWindows.delete(def.id);
+      noteSupportFired(inst, ['spurred_cantle'], this.time);
+    } else caster.rowelReuses.delete(def.id);
+
     // USE-CHARGES: the press spends one round off the bank (canUse already
     // refused an empty one) — the pacing device for the cadence family.
     // stepsFromBank (Riftstep): the bank AT PRESS TIME is the step count —
@@ -39957,7 +39986,7 @@ export class World {
     // REINS OF THE CAPARISON (engine/caparisons.ts): fold caparisonGain once into
     // direct Caparison strikes (never double-dipping summon jaws or vault commands,
     // which apply caparisonGain at their own resolution site), plus gallop momentum
-    // on mobile horse-archery volleys and Outrider's Bridle casts across ANY mount!
+    // on applicable mobile attacks from any ridden mount.
     const capSpec = instanceCaparison(inst);
     if (tags.has('caparison') && d.type !== 'summon' && !instanceEffects(inst).some(fx => fx.type === 'caparisonCommand')) {
       const capGain = Math.max(0.2, pillarOwner.sheet.get('caparisonGain', tags, extra));
@@ -39995,6 +40024,9 @@ export class World {
     if (!opts.noRepeat && !opts.fromArmature && !opts.fromFuse && !opts.multitudeSub
       && !opts.syzygyDualEchoPole && !caster.construct && def.castPolicy?.castReactions !== false) {
       this.skyInk.cast(caster,inst,castFacing,effectTier);
+      if (!capSpec?.counterUpkeep) this.saddleInk.crossbow(caster, inst);
+      const mover = opts.puppetBody ?? (d.type === 'dash' ? this.steeredCaparisonSteed(caster) : undefined) ?? caster;
+      this.saddleInk.startTrail(caster, mover, inst);
     }
     if (syzSpec?.kind === 'blade') bladePole = needleBeforeCast === 0 ? (chance(.5) ? 'solar' : 'lunar') : needleBeforeCast > 0 ? 'solar' : 'lunar';
     if ((!opts.noRepeat || opts.isSkillRepeat) && !opts.fromArmature && !opts.syzygyDualEchoPole && d.type !== 'construct' && !hasSyzygyCmd) {
@@ -42337,6 +42369,7 @@ export class World {
         // Dive Bomb: erupt where you vanish... (THE DEPARTURE SPLASH — the
         // Afterspray support — pays at this end alone).
         this.moveBlast(caster, inst, mover.pos, 'depart');
+        this.saddleInk.plant(caster, inst, mover.pos, effectTier, castFacing);
         if (d.delay && d.delay > 0) {
           const visual: Flash = { pos: vec(dest.x, dest.y), radius: mover.radius * 1.6, color: cosmeticColor, life: d.delay, maxLife: d.delay,
             fx: skillMovementVoice(def.id, 'wait'), facing: castFacing, recoveryCueTier: effectTier };
@@ -42345,6 +42378,7 @@ export class World {
           this.flashes.push(visual);
         } else {
           this.teleportActor(mover, dest, cosmeticColor, undefined, effectTier, def.id);
+          this.saddleInk.plant(caster, inst, mover.pos, effectTier, castFacing);
           if (d.behindTarget && targetInfo?.actor) {
             // Arrival is an atomic turn; the ordinary turn-rate cap must not undo it.
             mover.facingPrev = mover.facing = angleTo(mover.pos, targetInfo.actor.pos);
@@ -42948,6 +42982,7 @@ export class World {
             if (comp.downed) this.reviveCompanion(comp, 1);
             else this.recoverCompanion(comp);
             comp.life = comp.maxLife();
+            if (comp.caparisonSteed?.borrowed) { this.showCompanionCue(comp, 'answer', caster); return; }
             const ang = caster.facing + Math.PI * 0.75 + i * 0.7;
             this.teleportActor(comp, vec(
               caster.pos.x + Math.cos(ang) * 40,
@@ -55582,6 +55617,7 @@ export class World {
     // body waits for a lingering ally or its keeper's whistle. Nothing in
     // the death ladder applies — no bounty, no rules, no corpse (it is not
     // a corpse). A deliberate release clears the flag first and dies plain.
+    if (actor.caparisonSteed?.borrowed) this.departSteed(actor);
     if (actor.companion && !silent) {
       actor.downed = true;
       actor.life = 0;
@@ -61300,6 +61336,7 @@ export class World {
     this.updateMounts();
     this.updateCaparisons(dt);
     this.cavalry.update(dt);
+    this.saddleInk.tick();
     this.celestial.tick();
     this.skyInk.tick(dt);
     this.updateSyzygyPendulums(dt);
@@ -68997,6 +69034,7 @@ export class World {
         // Delayed blinks (Warp) erupt on arrival too.
         if (pb.inst) {
           const source = this.movingPuppetOwner(pb.actor);
+          this.saddleInk.plant(source, pb.inst, pb.actor.pos, pb.actor.tier, pb.actor.facing);
           this.moveBlast(source, pb.inst, pb.actor.pos);
           this.dropLingerField(source, pb.inst, pb.actor.pos);
         }
@@ -81734,6 +81772,7 @@ export class World {
     this.counterReady.set(rider, this.time + 0.45);
     const inst = aura.inst, d = instanceDelivery(inst);
     if (d.type !== 'projectile') return;
+    this.saddleInk.crossbow(rider, inst);
     const angle = angleTo(rider.pos, attacker.pos);
     const tags = skillContextTags(inst), extra = instanceMods(inst);
     const count = Math.max(1, rollCount(d.count, Math.round(rider.sheet.get('projectileCount', tags, extra))));
@@ -81937,12 +81976,14 @@ export class World {
         Math.abs(vy) > 0.001 ? (yEdge - caster.pos.y) / vy : Infinity)) + minion.radius * 2;
       minion.pos = vec(caster.pos.x + Math.cos(back) * reach, caster.pos.y + Math.sin(back) * reach);
     }
+    const plated = !!socketSpec(inst, 'peytral');
+    if (plated) minion.lifespan *= SADDLE_INK.platedCapacity;
     minion.lifespanTotal = minion.lifespan;
     minion.caparisonSteed = {
       phase: approaching ? 'approaching' : 'companion', heading: caster.facing,
       speed: 0, lastPos: { ...minion.pos }, hoofDistance: 0, hoofSide: false,
       inst,
-      bardingShare: capSpec.bardingShare ?? 0.25,
+      plated, bardingShare: (capSpec.bardingShare ?? 0.25) + (plated ? SADDLE_INK.woundShare : 0),
       jawAt: this.time + Math.min(0.45, capSpec.jawInterval ?? 1.2),
       trampleHits: new Map(),
       extraSeats,
@@ -81963,7 +82004,7 @@ export class World {
         caster.refreshConditions();
       }
     }
-    if (extraSeats > 0 && outriderId && MONSTERS[outriderId]) {
+    if (minion.caparisonSteed.phase === 'ridden' && extraSeats > 0 && outriderId && MONSTERS[outriderId]) {
       const slot = minion.defId ? MONSTERS[minion.defId]?.mountSlot : undefined;
       for (let k = 0; k < extraSeats; k++) {
         if (this.mountFreeSeat(minion, slot) < 0) break;
@@ -81985,7 +82026,7 @@ export class World {
   /** Steer a player-bridled Caparison steed directly from the rider's WASD / stick intent. */
   private steerCaparisonSteed(rider: Actor, steed: Actor, dx: number, dy: number, dt: number): void {
     const state = steed.caparisonSteed!;
-    const reins = instanceCaparison(state.inst)?.jawMode === 'furnace' ? HOWDAH_REINS : COURSER_REINS;
+    const reins = state.borrowed?.reins ?? (instanceCaparison(state.inst)?.jawMode === 'furnace' ? HOWDAH_REINS : COURSER_REINS);
     if (dt <= 0 || steed.dash || steed.leap || rider.leap || steed.isStunned() || steed.anchored || steed.dead) return;
     for (const s of rider.statuses) {
       if (STATUS_DEFS[s.id]?.invertMove) { dx = -dx; dy = -dy; break; }
@@ -82166,10 +82207,38 @@ export class World {
     }
   }
 
+  /** Release only the temporary saddle and its hired crew. The bonded body survives. */
+  private restoreBridledCompanion(steed: Actor): void {
+    const saved = steed.caparisonSteed?.borrowed;
+    if (!saved) return;
+    steed.caparisonSteed = undefined;
+    steed.lifespan = saved.lifespan;
+    steed.lifespanTotal = saved.total;
+    steed.mountPaired = saved.mountPaired;
+    steed.vel = vec();
+    this.dismissSaddleGunners(steed);
+  }
+
+  private dismissSaddleGunners(steed: Actor): void {
+    for (const id of [...steed.riderIds ?? []]) {
+      const crew = this.actorById(id);
+      if (!crew || crew.lifelineId !== steed.id) continue;
+      this.mountUnlink(crew);
+      this.releaseContract(crew, false);
+      this.kill(crew, true);
+    }
+  }
+
   /** Unseat the owner before the untargetable mount runs off the field. */
   private departSteed(steed: Actor): void {
     const st = steed.caparisonSteed;
     if (!st || st.phase === 'leaving') return;
+    if (st.borrowed) {
+      if (steed.owner?.mountId === steed.id) this.mountUnlink(steed.owner);
+      else this.restoreBridledCompanion(steed);
+      return;
+    }
+    this.dismissSaddleGunners(steed);
     st.phase = 'leaving';
     st.departureTime = 0;
     steed.lifespan = 0;
@@ -82184,10 +82253,16 @@ export class World {
       if (s.dead || !s.caparisonSteed) continue;
       const owner = s.owner;
       if (!owner) continue;
-      if (owner.dead) this.departSteed(s);
       const st = s.caparisonSteed;
       const inst = st.inst;
-      const capSpec = instanceCaparison(inst);
+      if (st.borrowed && (owner.dead || owner.downed || s.downed || s.companionDormant || !s.companion ||
+        this.companionBonds.host(s) !== inst || !socketSpec(inst, 'revivalBridle') ||
+        (owner.mountId !== undefined && owner.mountId !== s.id))) {
+        this.departSteed(s);
+        continue;
+      }
+      if (owner.dead) this.departSteed(s);
+      const capSpec: CaparisonSpec | undefined = st.borrowed ? { kind: 'steed' } : instanceCaparison(inst);
       if (!capSpec || capSpec.kind !== 'steed') continue;
 
       if (st.phase === 'leaving') {
@@ -82205,6 +82280,14 @@ export class World {
         }
         continue;
       }
+      const plated = !!socketSpec(inst, 'peytral');
+      if (!!st.plated !== plated) {
+        const ratio = plated ? SADDLE_INK.platedCapacity : 1 / SADDLE_INK.platedCapacity;
+        s.lifespan *= ratio;
+        s.lifespanTotal *= ratio;
+        st.plated = plated;
+        st.bardingShare += (plated ? 1 : -1) * SADDLE_INK.woundShare;
+      }
       if (st.phase === 'approaching') {
         const gap = dist(s.pos, owner.pos);
         s.tier = owner.tier;
@@ -82221,7 +82304,8 @@ export class World {
           st.phase = 'ridden';
           this.syncCaparisonBarding(owner);
           owner.refreshConditions();
-        } else st.phase = 'companion';
+        } else if (st.borrowed) { this.restoreBridledCompanion(s); continue; }
+        else st.phase = 'companion';
       }
       if (st.phase === 'companion') st.heading = s.facing;
       if (st.phase === 'ridden') {
@@ -82233,6 +82317,7 @@ export class World {
       // A blink or zone transition moves the seat without a hoof crossing the intervening ground.
       const spd = traveled <= Math.max(55, 1000 * dt) ? traveled / Math.max(0.001, dt) : 0;
       st.lastPos = { ...s.pos };
+      if (spd > 0) this.saddleInk.mounted(s, traveled);
       st.hoofDistance += traveled;
       const furnace = capSpec.jawMode === 'furnace';
       if (st.hoofDistance >= (furnace ? 25 : 29)) {
@@ -82252,7 +82337,7 @@ export class World {
           supOutrider ??= gs.def.caparisonOutrider.outriderId;
         }
       }
-      const liveExtraSeats = (capSpec.extraSeats ?? 0) + supSeats;
+      const liveExtraSeats = (capSpec.extraSeats ?? 0) + (st.phase === 'ridden' ? supSeats : 0);
       const liveOutriderId = capSpec.outriderId ?? supOutrider;
       st.extraSeats = liveExtraSeats;
       st.outriderId = liveOutriderId;
@@ -82273,6 +82358,7 @@ export class World {
         for (let k = seatedCrew.length; k < liveExtraSeats; k++) {
           if (this.mountFreeSeat(s, slot) < 0) break;
           const crew = this.spawnMinion(owner, inst, {
+            delivery: st.borrowed ? { type: 'summon', monsterId: liveOutriderId, count: 1, maxActive: 1 } : undefined,
             monsterId: liveOutriderId,
             pos: vec(s.pos.x, s.pos.y),
             noReplace: true,
@@ -82479,6 +82565,7 @@ export class World {
       if (mountedSteed) {
         const launchOrigin = vec(mountedSteed.pos.x, mountedSteed.pos.y);
         const poise = Math.max(0, Math.min(0.85, caster.sheet.get('stirrupPoise', tags, extra)));
+        const forward = mountedSteed.caparisonSteed!.heading;
         mountedSteed.caparisonSteed!.phase = 'companion';
         this.mountUnlink(caster);
         if (poise > 0) {
@@ -82487,7 +82574,6 @@ export class World {
         }
         // The mount charges along its bearing as the rider leaps back from the aimed point.
         this.steppedClamp(caster, vec(launchOrigin.x - Math.cos(ang) * 68, launchOrigin.y - Math.sin(ang) * 68), caster.pos);
-        const forward = mountedSteed.caparisonSteed!.heading;
         mountedSteed.facing = forward;
         mountedSteed.dash = { dir: forward, speed: 350, remaining: fx.range / 350 };
         (mountedSteed as Actor & { dashSkill?: SkillInstance }).dashSkill = inst;

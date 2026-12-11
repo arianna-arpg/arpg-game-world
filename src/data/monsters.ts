@@ -872,6 +872,8 @@ export interface MonsterDef {
    *  saddle); `crew` makes the beast ARRIVE crewed. The D2 siege-beast
    *  pattern grown into true cavalry. */
   mountSlot?: MountSlotSpec;
+  /** Handling when temporarily ridden after a bonded revival. */
+  revivalReins?: Partial<import('../engine/caparisons').ReinsProfile>;
   /** ARRIVES MOUNTED (the rider-side pairing lever): spawning this body
    *  mints its steed beneath it — any spawn path, any tier (the lazy
    *  pairing sweep). `chance` fields the same def sometimes afoot. The

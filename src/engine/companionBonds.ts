@@ -1,11 +1,13 @@
-import { mechanicBurst } from '../data/mechanicVisuals';
+import { mechanicBurst, mechanicLink } from '../data/mechanicVisuals';
 import type { Actor } from './actor';
 import { buffWithSource } from './buffSource';
 import type { World } from './world';
 import type { Vec2 } from '../core/math';
 import { dist } from '../core/math';
 import { mod } from './stats';
-import { makeSkillInstance, type SkillInstance } from './skills';
+import { SADDLE_INK } from './caparisons';
+import { landLifeDamage } from './damage';
+import { makeSkillInstance, socketSpec, type SkillInstance } from './skills';
 import { resolveMinionInheritance, applyMinionPlyBonus } from './minionInheritance';
 import { syncAttributeBequests } from './bequests';
 import { companionBondOf, companionLevelOf, COMPANION_CFG, type CompanionBondSpec, type CompanionSaved } from './companionSpec';
@@ -129,6 +131,10 @@ export class CompanionBonds {
     }
     const inherited = resolveMinionInheritance(owner, inst, beast.defId);
     const mods = dormant ? [] : [...inherited.ownerMods, ...(spec.beastMods ?? [])];
+    if (!dormant && socketSpec(inst, 'peytral')) {
+      mods.push(mod('life', 'more', SADDLE_INK.platedCapacity - 1));
+      this.armPeytral(owner);
+    }
     const combatMods = dormant ? [] : inherited.combatMods;
     const sig = JSON.stringify([mods, combatMods]);
     if (state.sheet !== sig) {
@@ -169,6 +175,35 @@ export class CompanionBonds {
       state.granted.delete(id); beast.cooldowns.delete(id);
     }
     beast.skills = [...state.native, ...[...state.granted].filter(([id]) => !state.native.some(s => s?.def.id === id)).map(([, s]) => s)];
+  }
+
+  /** A pack shares one plate. Choose the closest eligible body at the instant of the wound. */
+  private armPeytral(owner: Actor): void {
+    const hooks: NonNullable<Actor['lifeDamageInterceptors']> = owner.lifeDamageInterceptors ??= new Map();
+    if (hooks.has('bondPeytral')) return;
+    hooks.set('bondPeytral', (amount, event) => {
+      if (amount <= 0 || event?.packet?.resourceHit || event?.packet?.redirected) return amount;
+      let closest: Actor | undefined, distance = Infinity;
+      for (const [beast, state] of this.states) {
+        if (beast.owner !== owner || beast.dead || beast.downed || beast.companionDormant || !beast.companion ||
+          beast.tier !== owner.tier || !socketSpec(state.inst, 'peytral') || this.host(beast) !== state.inst) continue;
+        if (owner.mountId === beast.id) return amount; // its saddle already intercepts the share
+        const gap = dist(beast.pos, owner.pos);
+        if (gap < distance) { distance = gap; closest = beast; }
+      }
+      if (!closest) return amount;
+      const share = Math.min(closest.life, amount * SADDLE_INK.woundShare);
+      landLifeDamage(closest, share, event ? {
+        attacker: event.attacker, packet: { ...event.packet, redirected: true }, intercepted: 0,
+      } : undefined, { effect: 'Scale Peytral', source: owner.name });
+      closest.hitFlash = .12;
+      if (this.w.time - closest.caparisonLinkAt >= .2) {
+        closest.caparisonLinkAt = this.w.time;
+        this.w.flashes.push(mechanicLink('caparisonReinsLink', owner, closest));
+      }
+      if (closest.life <= 0) this.w.kill(closest);
+      return amount - share;
+    });
   }
 
   refresh(): void {

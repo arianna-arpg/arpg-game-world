@@ -32,9 +32,9 @@ import { mechanicTopic } from '../src/meta/mechanics';
 import { makeSimWorld } from '../src/sim/arena';
 import { seedGlobalRandom } from '../src/sim/rng';
 import { updateAI } from '../src/engine/ai';
-import { compatCensus, makeProbeSession, probePair } from '../src/sim/compat';
+import { compatCensus } from '../src/sim/compat';
 import {
-  instanceCaparison, instanceEffects, makeSkillInstance,
+  instanceCaparison, instanceEffects, makeSkillInstance, supportFitsInst,
 } from '../src/engine/skills';
 import { previewSkill } from '../src/engine/skillPreview';
 import { compileItemMods, forgeItem } from '../src/engine/itemgen';
@@ -296,7 +296,6 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.player.pos = vec(0, 0);
   const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
   const fb = makeSkillInstance(SKILLS.fireball, 12, 2);
-  fb.sockets[0] = { def: SUPPORTS.outrider_reins, level: 3 };
   w.player.skills = [courserInst, fb];
   w.useSkill(w.player, courserInst, vec(80, 0));
   step(w, 0.6);
@@ -322,8 +321,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   const w = makeArena(9220);
   w.player.pos = vec(0, 0);
   const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
-  courserInst.sockets[0] = { def: SUPPORTS.scale_peytral, level: 1 }; // +22% bardingIntercept -> 30% + 22% = 52%
-  courserInst.sockets[1] = { def: SUPPORTS.gilded_stirrups, level: 1 }; // +40% stirrupPoise
+  courserInst.sockets[0] = { def: SUPPORTS.scale_peytral, level: 1 }; // 30% native + 10% from the plate
+  w.player.sheet.setSource('poiseFixture', [mod('stirrupPoise', 'flat', .4)]);
   w.player.skills = [courserInst];
   w.update(0.01);
   w.useSkill(w.player, courserInst, vec(60, 0));
@@ -341,8 +340,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   });
   const riderLost = riderBefore - w.player.life;
   const steedLost = steedBefore - steed.lifespan;
-  check('Scale Peytral barding intercepts 52% of incoming rider life wound onto steed',
-    steedLost > 0 && Math.abs(riderLost - 48) < 0.5,
+  check('Scale Peytral barding intercepts 40% of incoming rider life wound onto steed',
+    steedLost > 0 && Math.abs(riderLost - 60) < 0.5 && steed.lifespanTotal === 8,
     `steedLost=${steedLost.toFixed(1)}, riderLost=${riderLost.toFixed(1)}`);
 
   // Voluntary resourceHit bypasses barding interception
@@ -658,7 +657,6 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
   w.player.pos = vec(500, 500);
   const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
   const lance = makeSkillInstance(SKILLS.siderite_lance, 12, 2);
-  lance.sockets[0] = { def: SUPPORTS.outrider_reins, level: 3 };
   const spec = makeSkillInstance(SKILLS.silvered_speculum, 12, 2);
   w.player.skills = [courserInst, lance, spec];
 
@@ -784,23 +782,122 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     capSuspects.length === 0 && capUnread.length === 0,
     `suspects=${capSuspects.length}, unread=${capUnread.map(r => `${r.skillId}|${r.supportId}`).join(',')}`);
 
-  const session = makeProbeSession({ seeds: 2 });
-  const pairs: [string, string][] = [
-    ['bridled_destrier', 'scale_peytral'],
-    ['parthian_salvo', 'spurred_cantle'],
-    ['peytral_cleave', 'gilded_stirrups'],
-    ['couched_lancetilt', 'ironshod_trample'],
-    ['fireball', 'outrider_reins'],
-    ['brass_howdah', 'howdah_pulpit'],
-  ];
-  for (const [skillId, supportId] of pairs) {
-    const row = census.rows.find(r => r.skillId === skillId && r.supportId === supportId);
-    assert.ok(row && row.fit === 'host', `Expected ${skillId}|${supportId} to fit as host`);
-    const res = probePair(session, row).result;
-    check(`Live probePair('${skillId}', '${supportId}') === 'effective'`,
-      res.verdict === 'effective',
-      `verdict=${res.verdict}, dOut=${(res.dOutputRel * 100).toFixed(1)}%, moved=${res.moved.slice(0, 3).map(m => m.key).join(',')}`);
-  }
+  const fits = (gem: string, art: string) => supportFitsInst(SUPPORTS[gem], makeSkillInstance(SKILLS[art], 1, 2));
+  check('Companion plate accepts bonds and steeds and refuses ordinary minions',
+    fits('scale_peytral', 'tame_beast') && fits('scale_peytral', 'brass_howdah') && !fits('scale_peytral', 'raise_spectre'));
+  check('Movement sockets accept the vault and steeds, and refuse a stationary melee strike',
+    ['spurred_cantle', 'ironshod_trample'].every(g => fits(g, 'cantle_vault') && fits(g, 'bridled_destrier') && !fits(g, 'cleave')));
+  check('Stirrups fit a melee windup and refuse a steed or a projectile spell',
+    fits('gilded_stirrups', 'cleave') && !fits('gilded_stirrups', 'brass_howdah') && !fits('gilded_stirrups', 'firebolt'));
+  check('Gunner accepts arrows and steeds and refuses projectile spells and an unbridled bond',
+    fits('howdah_pulpit', 'piercing_arrow') && fits('howdah_pulpit', 'bridled_destrier') && !fits('howdah_pulpit', 'fireball')
+    && !fits('howdah_pulpit', 'tame_beast'));
+}
+
+{
+  const w = makeArena(9490), p = w.player;
+  p.pos = vec(500,500);
+  const vault = makeSkillInstance(SKILLS.cantle_vault, 1, 2);
+  vault.sockets = [{def: SUPPORTS.spurred_cantle, level: 1}, {def: SUPPORTS.ironshod_trample, level: 3}];
+  p.skills = [vault];
+  const aim = vec(680,500);
+  assert.ok(w.useSkill(p, vault, aim));
+  step(w,.75,.025);
+  const spikes = w.flashes.filter(f => f.fx === 'horseshoeCaltrop' && f.life > 0);
+  check('An on-foot backward Vault leaves separated caltrops only along the traveled path',
+    spikes.length >= 2 && spikes.every(f => f.pos.x < 500 && f.pos.x >= p.pos.x - 2));
+  const foe = spawnDummy(w,spikes[0].pos.x,spikes[0].pos.y);
+  const hp = foe.life;
+  step(w,.025,.025);
+  check('Stepping on a caltrop deals a hit, snares its victim, and spends the spike',
+    foe.life < hp && foe.buffs.has('caltrop_snare') && spikes[0].life <= 0);
+  const initial = p.cooldowns.get(vault.def.id)!;
+  const mana = p.mana;
+  assert.ok(w.useSkill(p,vault,aim));
+  check('Rowel charges normal mana for the reprise', p.mana < mana);
+  step(w,.7,.025);
+  check('Rowel allows exactly one reuse and keeps the original cooldown',
+    !w.useSkill(p,vault,aim) && p.cooldowns.get(vault.def.id)! < initial);
+  step(w,4);
+  assert.ok(w.useSkill(p,vault,aim));
+  step(w,3.5,.025);
+  check('The next Rowel opening closes after three seconds', p.cooldowns.has(vault.def.id) && !w.useSkill(p,vault,aim));
+}
+
+{
+  const w = makeArena(9491), p = w.player;
+  p.pos = vec(500,500);
+  const bond = makeSkillInstance(SKILLS.tame_beast,1,3);
+  p.skills = [bond];
+  const pet = w.createMonster('dire_wolf',1,'enemy');
+  pet.pos = vec(720,500); w.actors.push(pet);
+  w.tameCompanion(p,pet,bond.def.id);
+  const full = pet.maxLife();
+  bond.sockets[0] = {def: SUPPORTS.scale_peytral, level: 1};
+  bond.sockets[1] = {def: SUPPORTS.outrider_reins, level: 1};
+  assert.ok(supportFitsInst(SUPPORTS.howdah_pulpit, bond));
+  bond.sockets[2] = {def: SUPPORTS.howdah_pulpit, level: 3};
+  w.companionBonds.refresh();
+  const before = pet.life, keeperLife = p.life;
+  landLifeDamage(p,20);
+  check('The plate reduces actual companion maximum life and shares one keeper wound',
+    Math.abs(pet.maxLife()-full*.8)<.01 && Math.abs(pet.life-before+2)<.01 && Math.abs(p.life-keeperLife+18)<.01);
+  const arrow = makeSkillInstance(SKILLS.piercing_arrow,1,1);
+  for(let i=0;i<48;i++) w.executeSkill(pet,arrow,vec(800,500));
+  const bolts = w.projectiles.filter(shot=>shot.inst.def.id === 'howdah_crossbolt');
+  const frame = w.viewRectFor(p);
+  check('The unmounted companion calls supporting bolts from off-screen aimed through its keeper',
+    bolts.length > 0 && bolts.length < 48 && bolts.every(b => (b.pos.x < frame.x || b.pos.x > frame.x + frame.w ||
+      b.pos.y < frame.y || b.pos.y > frame.y + frame.h) && Math.abs(Math.sin(b.dir-Math.atan2(p.pos.y-b.pos.y,p.pos.x-b.pos.x)))<.001));
+  w.projectiles = [];
+  w.kill(pet);
+  const fell = {...pet.pos};
+  assert.ok(w.useSkill(p,bond,p.pos,true)); // the full bond casts its Whistle
+  step(w,.02,.01);
+  check('Whistle revives a bridled pet at its fallen body and starts the approach',
+    !pet.downed && pet.caparisonSteed?.phase==='approaching' && Math.abs(pet.pos.x-fell.x)<24 && p.mountId===undefined);
+  awaitRide(w);
+  const crew = w.actors.find(a=>a.defId==='caparison_arbalist' && !a.dead);
+  check('Revived companion takes the reins and only then gains its second seat',
+    p.mountId === pet.id && crew?.mountId === pet.id && pet.lifespanTotal===3.6);
+  step(w,4,.025);
+  check('When the saddle expires the same pet survives, the gunner leaves, and the duration resets',
+    !pet.dead && !pet.downed && !pet.caparisonSteed && p.mountId===undefined && !!crew?.dead && pet.lifespan===0);
+  w.executeSkill(p,makeSkillInstance(SKILLS.companion_whistle),p.pos);
+  check('Whistling for a healthy beast cannot refresh a ride', !pet.caparisonSteed);
+  w.kill(pet); w.reviveCompanion(pet);
+  awaitRide(w);
+  bond.sockets[1] = null;
+  w.update(.025);
+  check('Removing the Bridle releases its keeper and gunner and preserves the companion',
+    !pet.dead && !pet.caparisonSteed && p.mountId===undefined && !w.actors.some(a=>!a.dead && a.defId==='caparison_arbalist'));
+}
+
+{
+  const w = makeArena(9492), p = w.player;
+  p.pos = vec(500,500);
+  const bow = makeSkillInstance(SKILLS.piercing_arrow,1,1);
+  bow.sockets = [{def: SUPPORTS.howdah_pulpit, level: 4}];
+  const aim = vec(850,500);
+  for (let i=0;i<32;i++) w.executeSkill(p,bow,aim);
+  const shot = w.projectiles.find(s=>s.inst.def.id==='howdah_crossbolt');
+  assert.ok(shot);
+  const victim = spawnDummy(w, shot.pos.x+Math.cos(shot.dir)*40, shot.pos.y+Math.sin(shot.dir)*40);
+  w.projectiles = [shot];
+  step(w,.2,.01);
+  check('An off-screen gunner bolt deals a real physical hit along its approach', victim.life < victim.maxLife() && !shot.hits.has(p.id));
+
+  const courser = makeSkillInstance(SKILLS.bridled_destrier,1,1);
+  courser.sockets=[{def: SUPPORTS.ironshod_trample, level: 1}];
+  p.skills=[courser];
+  w.executeSkill(p,courser,p.pos);
+  awaitRide(w);
+  step(w,.3);
+  check('Caltrop Horseshoes stay quiet at rest and while the Courser approaches', !w.flashes.some(f=>f.fx==='horseshoeCaltrop'));
+  for(let i=0;i<16;i++){w.moveActor(p,1,0,.05);w.update(.05);}
+  const steed=w.steeredCaparisonSteed(p)!;
+  check('A galloping Courser leaves its caltrops in the pursuit lane',
+    w.flashes.some(f=>f.fx==='horseshoeCaltrop' && f.pos.x<steed.pos.x-steed.radius/2 && Math.abs(f.pos.y-steed.pos.y)<5));
 }
 
 // ===========================================================================
@@ -851,25 +948,17 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
       `ward=${w.player.ward.toFixed(1)}`);
   }
 
-  // (c) Steed-socketed Gyroscopic Stirrups steadies unmodified Fireball casts while mounted
+  // Gyroscopic Stirrups change the authoritative shove and grapple mass only during the strike.
   {
-    const w = makeArena(9510);
-    w.player.pos = vec(500, 500);
-    const courserInst = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
-    courserInst.sockets[0] = { def: SUPPORTS.gilded_stirrups, level: 3 };
-    const fb = makeSkillInstance(SKILLS.fireball, 10, 2);
-    w.player.skills = [courserInst, fb];
-    w.executeSkill(w.player, courserInst, vec(500, 500));
-    awaitRide(w);
-    w.update(0.02);
-    const steed = w.steeredCaparisonSteed(w.player)!;
-    const x0 = steed.pos.x;
-    w.useSkill(w.player, fb, vec(800, 500));
-    assert.ok(w.player.casting, 'Fireball cast bar active');
-    w.moveActor(w.player, 1, 0, 0.1);
-    w.update(0.1);
-    check('Gyroscopic Stirrups socketed on steed steadies unmodified Fireball cast mobility',
-      steed.pos.x > x0 + 1, `dx=${(steed.pos.x - x0).toFixed(1)}`);
+    const w = makeArena(9510), p = w.player;
+    const punch = makeSkillInstance(SKILLS.cleave,1,1);
+    punch.sockets[0]={def:SUPPORTS.gilded_stirrups,level:1};
+    p.skills=[punch];
+    const mass = p.effectiveWeight();
+    assert.ok(w.useSkill(p,punch,vec(p.pos.x+50,p.pos.y)));
+    check('Gyroscopic Stirrups double windup mass', Math.abs(p.effectiveWeight()-mass*2)<.001);
+    step(w,1);
+    check('Releasing the strike restores normal mass', Math.abs(p.effectiveWeight()-mass)<.001);
   }
 
   // (d) Silent unlearn / bar-swap never triggers violent mountUnhorse daze
@@ -934,10 +1023,8 @@ function spawnDummy(w: ReturnType<typeof makeSimWorld>, x: number, y: number, hp
     const w = makeArena(9540);
     w.player.pos = vec(500, 500);
     const fb = makeSkillInstance(SKILLS.fireball, 10, 2);
-    fb.sockets[0] = { def: SUPPORTS.outrider_reins, level: 3 };
-    const fbPrev = previewSkill(w.player, fb);
-    check("Outrider's Bridle surfaces Gallop momentum & Saddle cast mobility on non-Caparison spell preview",
-      fbPrev.rows.some(r => r.key === 'caparisonMomentum') && fbPrev.rows.some(r => r.key === 'caparisonSaddleMob'));
+    check("Bridle is reserved for a revivable bond", !supportFitsInst(SUPPORTS.outrider_reins,fb)
+      && supportFitsInst(SUPPORTS.outrider_reins,makeSkillInstance(SKILLS.tame_beast)));
 
     const howdahInst = makeSkillInstance(SKILLS.brass_howdah, 12, 2);
     w.player.skills = [howdahInst];

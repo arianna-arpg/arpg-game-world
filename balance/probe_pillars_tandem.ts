@@ -196,13 +196,12 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
   }
   check('All sampled Pillar #1-#7 gear & Reliquary affixes stay gated on fresh account & open statelessly', true);
 
-  // Slot-graft gating: un-unlocked Pillar support (`slotgraft_1_scale_peytral`) is gated until BOTH
-  // the support AND at least one 'caparison' Art are unlocked!
+  // The plate also serves ordinary companion bonds. Its graft follows the support unlock.
   const capGraft = ITEM_AFFIXES['slotgraft_1_scale_peytral'];
   assert.ok(capGraft);
   assert.equal(isAffixUnlockedForAccount(capGraft, freshAcc), false);
   freshAcc.unlockedSupports.add('scale_peytral');
-  assert.equal(isAffixUnlockedForAccount(capGraft, freshAcc), false, 'Support alone still waits for a Caparison Art');
+  assert.equal(isAffixUnlockedForAccount(capGraft, freshAcc), true, 'A discovered plate also serves non-Caparison companion builds');
   freshAcc.unlockedSkills.add('bridled_destrier');
   freshAcc.explicitSkillUnlocks.add('bridled_destrier');
   check('Unlocking bridled_destrier opens Caparison gear/relic affixes & slotgraft_1_scale_peytral while keeping other 4 Pillars gated',
@@ -319,14 +318,13 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
       foeA.life < foeA.maxLife() && foeB.life === foeB.maxLife());
   }
 
-  // (B) Caparison × Writ: Outrider's Bridle Fulgur Writ scales Writ toll damage with gallop speed!
+  // (B) A steed carries the caster; a Writ retains its own damage rules.
   {
     const runGallopWrit = (gallop: boolean) => {
       const w = makeArena(9710);
       w.player.pos = vec(500, 500);
       const courser = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
       const writ = makeSkillInstance(SKILLS.fulgur_writ, 12, 2);
-      writ.sockets[0] = { def: SUPPORTS.outrider_reins, level: 3 };
       w.player.skills = [courser, writ];
       w.executeSkill(w.player, courser, vec(500, 500));
       for (let tick = 0; tick < 140 && w.player.mountId === undefined; tick++) w.update(0.05);
@@ -346,8 +344,8 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     };
     const wStill = runGallopWrit(false);
     const wGallop = runGallopWrit(true);
-    check("Cross-Pillar (Caparison × Writ): Outrider's Bridle amplifies Living Writ tolls at gallop speed",
-      wStill > 0 && wGallop > wStill * 1.25,
+    check("Cross-Pillar (Caparison × Writ): mounted Living Writ tolls stay independent of gallop speed",
+      wStill > 0 && Math.abs(wGallop-wStill)<1,
       `still=${wStill.toFixed(1)}, gallop=${wGallop.toFixed(1)}`);
   }
 
@@ -586,7 +584,6 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     const courser = makeSkillInstance(SKILLS.bridled_destrier, 12, 2);
     const prism = makeSkillInstance(SKILLS.achromatic_prism, 12, 2);
     const ray = makeSkillInstance(SKILLS.heliacal_vesper, 12, 2);
-    ray.sockets[0] = { def: SUPPORTS.outrider_reins, level: 4 };
     wCross.player.skills = [courser, prism, ray];
     wCross.executeSkill(wCross.player, courser, vec(450, 500));
     for (let tick = 0; tick < 140 && wCross.player.mountId === undefined; tick++) wCross.update(0.05);
@@ -599,7 +596,7 @@ const step = (w: ReturnType<typeof makeArena>, sec: number, dt = 0.02) => {
     step(wCross, 1, .01);
     const refractedSuns = wCross.projectiles.filter(p => p.bodyPole === 'solar' && p.opticVisits?.has(pane.id));
     const elements = new Set(refractedSuns.map(p => p.inst.prismComponent));
-    check("Mounted Heliacal Sun with Outrider's Bridle splits into solar bodies dealing fire and lightning",
+    check("Mounted Heliacal Sun splits into solar bodies dealing fire and lightning",
       wCross.player.mountId !== undefined && elements.has('fire') && elements.has('lightning')
       && refractedSuns.some(p => p.hits.has(foe.id)) && foe.life < foe.maxLife(),
       JSON.stringify(refractedSuns.map(p => [p.inst.prismComponent, p.pos, [...p.hits.keys()]])));

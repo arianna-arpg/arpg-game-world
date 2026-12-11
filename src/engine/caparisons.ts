@@ -3,6 +3,14 @@
 export const COURSER_REINS = { pace: 1, turn: 3.6, accelerate: 2.25, brake: 2.9, idlePace: 0 };
 export const HOWDAH_REINS = { pace: 0.72, turn: 1.45, accelerate: 1.2, brake: 1.5, idlePace: 0.65 };
 
+/** A bonded species can override individual reins on revival. Unspecified handling follows the Courser. */
+export type ReinsProfile = typeof COURSER_REINS;
+export const SADDLE_INK = {
+  woundShare: .1, platedCapacity: .8, revivalRide: 4.5, revivalBarding: .2, rowelWindow: 3,
+  boltChance: .25, boltDamage: (level: number) => 6 + 2 * level,
+  caltropDamage: (level: number) => 4 + level,
+} as const;
+
 export const CAPARISON_CFG = {
   /** Maximum total fraction of rider life wounds intercepted by steed barding. */
   maxBardingIntercept: 0.80,

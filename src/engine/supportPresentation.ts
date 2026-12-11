@@ -373,9 +373,10 @@ function addPopulationReadings(world:World,mark:SupportMark,view:ReturnType<type
   }
   if (d.caparisonOutrider) {
     const cSpec=instanceCaparison(inst);
-    if (cSpec?.kind==='steed') {
-      const cap=(cSpec.extraSeats ?? 0)+hostSockets(inst).reduce((n,s)=>n+(s.def.caparisonOutrider?.extraSeats ?? 0),0);
-      const count=world.actors.reduce((n,a)=>n+(!a.dead && a.owner===actor && a.mountId!==undefined && a.defId===d.caparisonOutrider!.outriderId ? 1 : 0),0);
+    if (cSpec?.kind==='steed' || hostSockets(inst).some(s=>s.def.revivalBridle)) {
+      const cap=(cSpec?.extraSeats ?? 0)+hostSockets(inst).reduce((n,s)=>n+(s.def.caparisonOutrider?.extraSeats ?? 0),0);
+      const count=world.actors.reduce((n,a)=>n+(!a.dead && a.owner===actor && a.mountId!==undefined &&
+        a.sourceSkillId===inst.def.id && a.defId===d.caparisonOutrider!.outriderId ? 1 : 0),0);
       population(count,cap,'Mounted outriders');
     }
   }
