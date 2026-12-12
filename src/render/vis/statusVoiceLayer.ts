@@ -25,6 +25,8 @@ interface Accent { actor: Actor; voice: string; color: string; life: number; max
 
 const seen = new WeakMap<Actor, Set<string>>();
 let accents: Accent[] = [];
+const accentPosScratch = { x: 0, y: 0 };
+const accentFlashScratch = { pos: accentPosScratch, radius: 0, color: '#ffffff', life: 0, maxLife: 0 };
 
 /** Forget the live accents (zone/run boundaries). */
 export function resetStatusVoices(): void { accents = []; }
@@ -82,13 +84,24 @@ export function drawStatusVoices(ctx: CanvasRenderingContext2D, world: World, dt
     }
   }
   if (!accents.length) return;
-  for (let i = accents.length - 1; i >= 0; i--) {
+  let w = 0;
+  for (let i = 0; i < accents.length; i++) {
     const acc = accents[i];
     acc.life -= dt;
-    if (acc.life <= 0 || acc.actor.dead) { accents.splice(i, 1); continue; }
+    if (acc.life <= 0 || acc.actor.dead) continue;
+    accents[w++] = acc;
+  }
+  accents.length = w;
+  for (let i = accents.length - 1; i >= 0; i--) {
+    const acc = accents[i];
     const t = acc.life / acc.maxLife;
-    const f = { pos: { x: acc.actor.pos.x, y: acc.actor.pos.y }, radius: acc.actor.radius * STATUS_VOICE_CFG.radiusScale, color: acc.color, life: acc.life, maxLife: acc.maxLife };
-    drawEffectVoice(ctx, acc.voice, f, t);
+    accentPosScratch.x = acc.actor.pos.x;
+    accentPosScratch.y = acc.actor.pos.y;
+    accentFlashScratch.radius = acc.actor.radius * STATUS_VOICE_CFG.radiusScale;
+    accentFlashScratch.color = acc.color;
+    accentFlashScratch.life = acc.life;
+    accentFlashScratch.maxLife = acc.maxLife;
+    drawEffectVoice(ctx, acc.voice, accentFlashScratch, t);
     ctx.globalAlpha = 1;
   }
 }

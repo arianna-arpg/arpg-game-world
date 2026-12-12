@@ -1,5 +1,5 @@
 import type { Actor } from './actor';
-import type { SkillTag } from './stats';
+import { markImmutableTagSet, type SkillTag } from './stats';
 import type { Vec2 } from '../core/math';
 import type { SkillInstance } from './skills';
 import { carriedAllegiance, type CarriedEffectContext } from './carriedEffects';
@@ -11,7 +11,7 @@ const CREEPER_TAG_SETS = new Map<string, Set<SkillTag>>();
 function creeperTags(id: string): Set<SkillTag> {
   let s = CREEPER_TAG_SETS.get(id);
   if (!s) {
-    s = new Set<SkillTag>(CREEPERS[id]?.tags ?? []);
+    s = markImmutableTagSet(new Set<SkillTag>(CREEPERS[id]?.tags ?? []));
     CREEPER_TAG_SETS.set(id, s);
   }
   return s;
@@ -187,7 +187,7 @@ export class Creepers {
           const phase = c.age < def.arm ? 'arm' : c.bite ? 'windup' : c.flash > 0 ? 'strike' : c.mode;
           visuals.push({ owner: a.id, family: id, slot, tier: a.tier, x: c.pos.x, y: c.pos.y,
             angle: c.angle, radius: def.bodyRadius, phase,
-            progress: phase === 'arm' ? c.age / def.arm : c.bite ? c.bite.age / def.windup : c.flash > 0 ? 1 - c.flash / def.flash : 1,
+            progress: Math.max(0, Math.min(1, phase === 'arm' ? c.age / def.arm : c.bite ? c.bite.age / def.windup : c.flash > 0 ? 1 - c.flash / def.flash : 1)),
             strikeRadius: c.bite?.radius ?? c.strikeRadius, trail: c.trail.map(p => ({ ...p })) });
         }
       }

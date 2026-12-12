@@ -163,16 +163,24 @@ function blit(m: Mount, alpha: number): void {
 
 /** QA: what the host holds right now (the hidden harness reads this). */
 export function skillShowcaseStats(): { mounts: number; visible: number; engine: boolean; playing: string | null; running: boolean; blits: number } {
-  const all = [...mounts.values()];
+  let total = 0;
+  let visible = 0;
+  for (const m of mounts.values()) {
+    total++;
+    if (m.visible && m.host.isConnected) visible++;
+  }
   return {
-    mounts: all.length, visible: all.filter(m => m.visible && m.host.isConnected).length,
+    mounts: total, visible,
     engine: !!engine, playing, running: raf !== 0, blits,
   };
 }
 
 function loop(now: number): void {
   raf = 0;
-  const anyVisible = [...mounts.values()].some(m => m.visible && m.host.isConnected);
+  let anyVisible = false;
+  for (const m of mounts.values()) {
+    if (m.visible && m.host.isConnected) { anyVisible = true; break; }
+  }
   if (!anyVisible) { scheduleIdle(); return; }
   cancelIdle();
   raf = requestAnimationFrame(loop);

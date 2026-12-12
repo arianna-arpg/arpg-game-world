@@ -2533,7 +2533,7 @@ function pickTempoGate(
 
 function pickSkill(
   actor: Actor, world: World, best: number, tuning: BrainTuning,
-  target?: Actor,
+  target?: Actor, precomputedFire?: boolean,
 ): SkillInstance | null {
   if (actor.aiCooldown > 0) return null;
   // The shield hand has committed: no autonomous poke inside its bash tell.
@@ -2551,7 +2551,7 @@ function pickSkill(
   // keeps closing/pathing instead of pumping rays into stone. PER SKILL,
   // so a meteor caster ('free' occlusion) still bombards from behind its
   // wall while its rays wait. One lazy ray per pick.
-  let fire: boolean | undefined;
+  let fire: boolean | undefined = precomputedFire;
   // THE PACK TEMPO + CAST SLACK eligibility (mode-blind, like range and
   // cooldown — an ordered kit still respects the prey's budget; every lane
   // is time-bounded so no kit can deadlock): a desync-held body's BURST
@@ -2579,7 +2579,16 @@ function pickSkill(
     if (!world.pressUsable(actor, s) || (!s.def.ai.deployed && best > pickRange(actor, s, policy))) continue;
     if (!world.deviceCommandUseful(actor, s)) continue;
     if (s.def.delivery.type === 'aura' && actor.activeAuras.has(s.def.id)) continue;
-    if (world.aiNeedsFireLine(actor, s) && !(fire ??= !target || world.lineOfFire(actor.pos, target.pos, actor.tier))) continue;
+    if (world.aiNeedsFireLine(actor, s)) {
+      if (fire === undefined) {
+        fire = !target || world.lineOfFire(actor.pos, target.pos, actor.tier);
+        if (target && actor === sharedKernelCtx.a && target === sharedKernelCtx.target) {
+          sharedLofChecked = true;
+          sharedLofClear = fire;
+        }
+      }
+      if (!fire) continue;
+    }
     if (actor.team === 'enemy' && target && (world.pressBarred(actor, s) || !world.targetingFinds(actor, s, target.pos))) continue;
     if (!pickTempoGate(actor, world, s, policy, strike, burstHeld, budgetFull)) continue;
     usable.push(s);
@@ -3414,8 +3423,20 @@ function losStrafe(ctx: KernelCtx): boolean {
   }
   const implicit=!ctx.spec.losSeek && !!world.walk && needsFire;
   if(!ctx.spec.losSeek && !implicit)return false;
-  const clear=needsFire ? world.lineOfFire(a.pos,target.pos,a.tier)
-    : world.lineOfSight(a.pos,target.pos,a.tier,target.tier);
+  let clear: boolean;
+  if (needsFire) {
+    if (ctx === sharedKernelCtx) {
+      if (!sharedLofChecked) {
+        sharedLofClear = world.lineOfFire(a.pos, target.pos, a.tier);
+        sharedLofChecked = true;
+      }
+      clear = sharedLofClear;
+    } else {
+      clear = world.lineOfFire(a.pos, target.pos, a.tier);
+    }
+  } else {
+    clear = world.lineOfSight(a.pos, target.pos, a.tier, target.tier);
+  }
   if(clear){
     a.aiLosTimer = rand(1.4, 2.2); // Lane regained: reset the patience clock
     return false;
@@ -3675,6 +3696,10 @@ const DEFAULT_MOVE_SPEC: MoveSpec = { style: 'approach' };
 const sharedKernelGoal: Vec2 & { tier?: number } = { x: 0, y: 0, tier: undefined };
 let sharedPicked: SkillInstance | null | undefined;
 let sharedBeh: BehaviorSpec | undefined;
+let sharedLofChecked = false;
+let sharedLofClear = false;
+const crossfireNearScratch: Actor[] = [];
+const interposeNearScratch: Actor[] = [];
 
 const sharedKernelCtx: KernelCtx = {
   a: undefined as unknown as Actor,
@@ -3703,7 +3728,10 @@ const sharedKernelCtx: KernelCtx = {
     if (sharedBeh?.castArc !== undefined && Math.abs(angleDiff(
       actor.facingPrev ?? actor.facing,
       angleTo(actor.pos, target.pos))) > sharedBeh.castArc) return null;
-    sharedPicked = pickSkill(actor, world, sharedKernelCtx.d, sharedKernelCtx.tuning, target);
+    sharedPicked = pickSkill(
+      actor, world, sharedKernelCtx.d, sharedKernelCtx.tuning, target,
+      sharedLofChecked ? sharedLofClear : undefined,
+    );
     return sharedPicked;
   },
   cast(inst: SkillInstance): void {
@@ -3786,6 +3814,7 @@ function makeCtx(
   sharedKernelGoal.tier = target.tier; // the goal carries its story
   sharedPicked = undefined;
   sharedBeh = beh;
+  sharedLofChecked = false;
   sharedKernelCtx.a = actor;
   sharedKernelCtx.world = world;
   sharedKernelCtx.target = target;
@@ -3941,8 +3970,9 @@ function crossfireKernel(ctx: KernelCtx): void {
     world.clampPos(vec(a.pos.x - side.x, a.pos.y - side.y), a.radius),
   ];
   let ally: Actor | undefined, nearest = 520;
-  for (let mi = 0; mi < world.actors.length; mi++) {
-    const mate = world.actors[mi];
+  world.actorsNear(a.pos.x, a.pos.y, 520, crossfireNearScratch);
+  for (let mi = 0; mi < crossfireNearScratch.length; mi++) {
+    const mate = crossfireNearScratch[mi];
     if (mate === a || mate === target || mate.dead || mate.downed || mate.passive || mate.team !== a.team
       || mate.aiTargetId !== target.id
       || mate.tier !== a.tier || mate.faction !== a.faction || !hasPositiveKeep(mate)) continue;
@@ -4167,16 +4197,19 @@ function interposeKernel(ctx: KernelCtx): void {
   // above the line troops. Data decides who gets a bodyguard.
   const encounterWard = encounterOrderWard(a, world);
   let ward: Actor | null = encounterWard ?? null;
-  let bd = 600;
-  for (const x of world.actors) {
-    if (x === a || x.dead || x.team !== a.team || x.construct || x.passive) continue;
-    if (encounterWard) break;
-    if (a.faction && x.faction !== a.faction) continue;
-    const d = dist(a.pos, x.pos);
-    const worth = (x.defId ? MONSTERS[x.defId]?.wardPriority : undefined)
-      ?? (x.brain?.type === 'commander' ? 2 : x.brain?.type === 'caster' ? 1 : 0);
-    const priority = worth > 0 ? d * (1 - Math.min(0.5, worth * 0.25)) : d;
-    if (priority < bd) { bd = priority; ward = x; }
+  if (!encounterWard) {
+    let bd = 600;
+    world.actorsNear(a.pos.x, a.pos.y, 1200, interposeNearScratch);
+    for (let xi = 0; xi < interposeNearScratch.length; xi++) {
+      const x = interposeNearScratch[xi];
+      if (x === a || x.dead || x.team !== a.team || x.construct || x.passive) continue;
+      if (a.faction && x.faction !== a.faction) continue;
+      const d = dist(a.pos, x.pos);
+      const worth = (x.defId ? MONSTERS[x.defId]?.wardPriority : undefined)
+        ?? (x.brain?.type === 'commander' ? 2 : x.brain?.type === 'caster' ? 1 : 0);
+      const priority = worth > 0 ? d * (1 - Math.min(0.5, worth * 0.25)) : d;
+      if (priority < bd) { bd = priority; ward = x; }
+    }
   }
   if (ward) {
     // stand on the line between the threat and the ward

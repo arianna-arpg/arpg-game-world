@@ -646,6 +646,8 @@ export const VIS_CFG = {
      *  so entering a sealed forest converges over a few frames, burst-free. */
     bakeBudgetMs: 2.5,
     maxBakesPerFrame: 4,
+    /** Cap on cold crownSprite variant RenderTarget bakes per frame pass. */
+    maxColdCrownsPerFrame: 12,
     /** Global LRU cap on live slices (~0.8 MB each at 448²) — MUST exceed
      *  the worst-case visible chunk count (~24 at 1440p zoom 1.3) times the
      *  groups in view, or walking evicts and rebakes every frame (the

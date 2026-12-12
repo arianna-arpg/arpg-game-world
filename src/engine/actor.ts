@@ -30,7 +30,7 @@ import { DEFENSE_CFG } from './defense';
 import { SIM_TAP } from './tap';
 import {
   grantedTags, hostSockets, instanceMods, skillContextTags, instanceGates, instanceChargeCost, instanceSideFeast, instanceChargeGain, instanceCastMode,
-  instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods, wornSkillGlobalMods, instanceCostScaling, instancePool, instanceGauge,
+  instanceUseCharges, socketSpec, instanceSelfStack, instanceConduits, supportGlobalMods, wornSkillGlobalMods, instMayHaveEquipGlobals, instanceCostScaling, instancePool, instanceGauge,
   CONDUIT_CFG, REFLEX_CFG, FERMENT_CFG, skillCanFerment, skillCooldownSeconds,
   type SkillInstance, type BuffEffect, type CastMode, type ConstructKind, type AuraSpec,
   type EchoRiderSpec, type LedgerSpec, type ChannelSpec, type BrimSpec, type ConduitSpec,
@@ -2743,6 +2743,9 @@ export class Actor {
    *  fractional decay/drain accumulator, the per-second tap accumulator,
    *  and an active drain rate (Bloodlust's one-way burn). */
   private chargeState = new Map<string, { idle: number; acc: number; tick: number; drain?: number; gainBase?:number; gainSkillId?:string }>();
+  private chargeRegenTick = 0;
+  /** Internal fast-skip flag for `stepMagicPackMechanics` cleanup on non-magic-pack actors. */
+  magicPackTouched = false;
   clearTreeChargeClocks(inst: SkillInstance): void {
     for (const key of this.chargeState.keys()) if (key.startsWith('treeTap:' + inst.def.id + ':')) this.chargeState.delete(key);
   }
@@ -3425,39 +3428,45 @@ export class Actor {
    *  empties), unattended decay bleeds it, per-second taps feed it. */
   private updateCharges(dt: number): void {
     // Registry decay clocks (also covers charges with no live state yet).
-    for (const id in CHARGE_DEFS) {
-      const def = CHARGE_DEFS[id];
-      if (!def.decay || (this.charges.get(id) ?? 0) <= 0) continue;
-      const st = this.chargeState.get(id) ?? { idle: 0, acc: 0, tick: 0 };
-      this.chargeState.set(id, st);
-      if (st.drain === undefined) {
-        st.idle += dt;
-        if (st.idle >= (def.decay.delay ?? 0)) st.acc += def.decay.perSec * dt;
+    if (this.charges.size > 0) {
+      for (const [id, count] of this.charges) {
+        if (count <= 0) continue;
+        const def = CHARGE_DEFS[id];
+        if (!def?.decay) continue;
+        let st = this.chargeState.get(id);
+        if (!st) {
+          st = { idle: 0, acc: 0, tick: 0 };
+          this.chargeState.set(id, st);
+        }
+        if (st.drain === undefined) {
+          st.idle += dt;
+          if (st.idle >= (def.decay.delay ?? 0)) st.acc += def.decay.perSec * dt;
+        }
       }
     }
     // Drains burn regardless of decay clocks.
-    for (const [id, st] of this.chargeState) {
-      if (st.drain !== undefined) st.acc += st.drain * dt;
-      while (st.acc >= 1) {
-        st.acc -= 1;
-        const cur = this.charges.get(id) ?? 0;
-        if (cur > 0) this.charges.set(id, cur - 1);
+    if (this.chargeState.size > 0) {
+      for (const [id, st] of this.chargeState) {
+        if (st.drain !== undefined) st.acc += st.drain * dt;
+        while (st.acc >= 1) {
+          st.acc -= 1;
+          const cur = this.charges.get(id) ?? 0;
+          if (cur > 0) this.charges.set(id, cur - 1);
+        }
+        if (st.drain !== undefined && (this.charges.get(id) ?? 0) <= 0) {
+          st.drain = undefined; // spent: the valve reopens
+          st.acc = 0;
+        }
+        this.syncChargeMods(id);
       }
-      if (st.drain !== undefined && (this.charges.get(id) ?? 0) <= 0) {
-        st.drain = undefined; // spent: the valve reopens
-        st.acc = 0;
-      }
-      this.syncChargeMods(id);
     }
     // PASSIVE ACCRUAL (chargeRegen_<id>, charges per 10s — passive nodes,
     // affixes, buffs). Sampled on a 1s cadence so idle actors don't pay a
     // registry of stat queries every frame. Accrual without a bank banks
     // nothing: the cap is the def's baseCap plus invested chargeCap stats.
-    const rst = this.chargeState.get('__regen') ?? { idle: 0, acc: 0, tick: 0 };
-    this.chargeState.set('__regen', rst);
-    rst.tick += dt;
-    if (rst.tick >= 1) {
-      rst.tick -= 1;
+    this.chargeRegenTick += dt;
+    if (this.chargeRegenTick >= 1) {
+      this.chargeRegenTick -= 1;
       for (const id in CHARGE_DEFS) {
         const def = CHARGE_DEFS[id];
         // THE POOL CLOCK (engine/gauge.ts, the per-actor shape): the def's
@@ -3467,8 +3476,11 @@ export class Actor {
         const base = def.regen && (!def.regenNeedsSpender || this.spendsCharge(id)) ? def.regen : 0;
         const q = this.sheet.get('chargeRegen_' + id) + base;
         if (q <= 0) continue;
-        const st = this.chargeState.get(id + ':regen') ?? { idle: 0, acc: 0, tick: 0 };
-        this.chargeState.set(id + ':regen', st);
+        let st = this.chargeState.get(id + ':regen');
+        if (!st) {
+          st = { idle: 0, acc: 0, tick: 0 };
+          this.chargeState.set(id + ':regen', st);
+        }
         st.acc += q / 10;
         while (st.acc >= 1) {
           st.acc -= 1;
@@ -3480,7 +3492,8 @@ export class Actor {
     // lockout and banks its regen on the OWNER's own seconds — a frozen
     // caster's silence stands frozen. Skills with neither a regen clock
     // nor a standing lockout cost nothing here.
-    for (const inst of this.skills) {
+    for (let i = 0; i < this.skills.length; i++) {
+      const inst = this.skills[i];
       const gs = inst ? this.gaugeSpecOf(inst) : undefined;
       if (!gs || (!gs.regen && !(inst!.state?.gaugeLock))) continue;
       if (gs.cooldownPer && (this.cooldowns.get(inst!.def.id) ?? 0) > 0 && !(inst!.state?.gaugeLock)) continue;
@@ -3493,7 +3506,8 @@ export class Actor {
     // channelSecond clocks only advance while a channel/guard is HELD.
     const walked = this.moveAcc;
     let treeTapKeys: Set<string> | undefined;
-    for (const inst of this.skills) {
+    for (let i = 0; i < this.skills.length; i++) {
+      const inst = this.skills[i];
       if (!inst) continue;
       const specs = instanceChargeGain(inst);
       for (let si = 0; si < specs.length; si++) {
@@ -3508,8 +3522,11 @@ export class Actor {
         const key = isTreeTap ? 'treeTap:' + inst.def.id + ':' + JSON.stringify(spec)
           : spec.charge + ':' + spec.on + ':' + inst.def.id;
         if (isTreeTap) (treeTapKeys ??= new Set()).add(key);
-        const st = this.chargeState.get(key) ?? { idle: 0, acc: 0, tick: 0 };
-        this.chargeState.set(key, st);
+        let st = this.chargeState.get(key);
+        if (!st) {
+          st = { idle: 0, acc: 0, tick: 0 };
+          this.chargeState.set(key, st);
+        }
         if (spec.on === 'channelSecond') {
           // The meditative tap: the clock runs only while the hold is real
           // — and only while THIS skill is the one being held.
@@ -3527,9 +3544,11 @@ export class Actor {
         }
       }
     }
-    for (const key of this.chargeState.keys()) {
-      if (key.startsWith('treeTap:') && (!treeTapKeys || !treeTapKeys.has(key))) {
-        this.chargeState.delete(key);
+    if (this.chargeState.size > 0) {
+      for (const key of this.chargeState.keys()) {
+        if (key.startsWith('treeTap:') && (!treeTapKeys || !treeTapKeys.has(key))) {
+          this.chargeState.delete(key);
+        }
       }
     }
     this.moveAcc = 0;
@@ -4729,8 +4748,9 @@ export class Actor {
     // sockets carrying global-lane mods join the key.
     {
       let key = '';
-      for (const inst of this.skills) {
-        if (!inst) continue;
+      for (let i = 0; i < this.skills.length; i++) {
+        const inst = this.skills[i];
+        if (!inst || !instMayHaveEquipGlobals(inst)) continue;
         if (inst.def.equipMods) key += inst.def.id + ':' + inst.level + ';';
         if (wornSkillGlobalMods(inst).length) key += '~' + inst.def.id + ':' + inst.level + ':' + (inst.bonusLevels ?? 0) + ':' + (inst.treeNodes?.join(',') ?? '') + ';';
         for (const s of hostSockets(inst)) {
@@ -4743,8 +4763,9 @@ export class Actor {
           this.sheet.removeSource('equipped');
         } else {
           const merged: Modifier[] = [];
-          for (const inst of this.skills) {
-            if (!inst) continue;
+          for (let i = 0; i < this.skills.length; i++) {
+            const inst = this.skills[i];
+            if (!inst || !instMayHaveEquipGlobals(inst)) continue;
             if (inst.def.equipMods) merged.push(...inst.def.equipMods);
             merged.push(...wornSkillGlobalMods(inst));
             for (const s of hostSockets(inst)) merged.push(...supportGlobalMods(s));

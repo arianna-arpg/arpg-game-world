@@ -35,7 +35,10 @@ registerEffectVoice('summon_pact', (ctx, f) => {
   ctx.save(); ctx.translate(f.pos.x, f.pos.y);
   if (cue.kind === 'part') {
     ctx.fillStyle = '#1d151dc0'; ctx.beginPath(); ctx.ellipse(0, 5, 16, 8, 0, 0, TAU); ctx.fill();
-    ctx.shadowBlur = 8; ctx.shadowColor = f.color;
+    const prevA = ctx.globalAlpha;
+    ctx.globalAlpha = prevA * 0.25;
+    ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(0, 0, f.radius * 1.05, 0, TAU); ctx.fill();
+    ctx.globalAlpha = prevA;
     part(ctx, cue.shape ?? 'bone', f.radius * 0.8, f.color);
   } else if (cue.kind === 'graveyard') {
     ctx.fillStyle = c.soil + '99'; ctx.beginPath(); ctx.ellipse(0, 0, f.radius, f.radius * 0.55, 0, 0, TAU); ctx.fill();

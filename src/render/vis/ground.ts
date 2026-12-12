@@ -123,9 +123,14 @@ function edgeDistAt(f: EdgeField, gx: number, gy: number): number {
 /** One kind's full group + reach, gathered once per zone, for everything
  *  that is STATIC per zone and so bakes with the floor: terrain-meld blend
  *  beds and liquid bodies (rim/core/inner union fills). */
+const GROUND_CHUNK_OFF = 16384;
+const groundChunkKey = (cx: number, cy: number): number =>
+  (cx + GROUND_CHUNK_OFF) * 32768 + (cy + GROUND_CHUNK_OFF);
+
 interface StaticGroup {
   def: DoodadVisualDef; list: Doodad[]; pad: number;
   blend: boolean; body: boolean;
+  byChunk: Map<number, Doodad[]>;
 }
 
 /** One live chunk: its bake, the walk version + beds rev it reflects, and a
@@ -536,18 +541,30 @@ export class GroundRenderer {
       // Blob pad 1.4·maxR covers melt crust plates spilling into the union.
       const pad = (blend ? def.blend!.feather : 0)
         + maxR * (def.blend?.mode === 'path' ? 3.7 : 1.4) + 8; // +8: rim/core grow
+      const byChunk = new Map<number, Doodad[]>();
+      const C = VIS_CFG.ground.chunk;
+      for (let i = 0; i < list.length; i++) {
+        const d = list[i];
+        const reach = d.radius + pad;
+        const x0 = d.pos.x - reach, y0 = d.pos.y - reach;
+        const x1 = d.pos.x + reach, y1 = d.pos.y + reach;
+        next.set(d, { kind, x0, y0, x1, y1 });
+        const cx0 = Math.floor(x0 / C), cx1 = Math.floor(x1 / C);
+        const cy0 = Math.floor(y0 / C), cy1 = Math.floor(y1 / C);
+        for (let cy = cy0; cy <= cy1; cy++) {
+          for (let cx = cx0; cx <= cx1; cx++) {
+            const ck = groundChunkKey(cx, cy);
+            let bucket = byChunk.get(ck);
+            if (bucket) bucket.push(d);
+            else byChunk.set(ck, [d]);
+          }
+        }
+      }
       this.staticGroups.push({
         def, list, pad, blend,
         body: def.painter === 'liquid' && !liquidBodyIsLive(def),
+        byChunk,
       });
-      for (const d of list) {
-        const reach = d.radius + pad;
-        next.set(d, {
-          kind,
-          x0: d.pos.x - reach, y0: d.pos.y - reach,
-          x1: d.pos.x + reach, y1: d.pos.y + reach,
-        });
-      }
     }
     this.staticGroups.sort((a, b) => (a.def.order ?? 50) - (b.def.order ?? 50));
 
@@ -670,7 +687,10 @@ export class GroundRenderer {
     type Disc = { x: number; y: number; r: number };
     const near = (pad: number, want: (k: string) => boolean): Disc[] => {
       const out: Disc[] = [];
-      for (const d of world.doodads) {
+      const halfC = C * 0.5;
+      const cands = world.doodadsNear(ox + halfC, oy + halfC, halfC * Math.SQRT2 + pad);
+      for (let i = 0; i < cands.length; i++) {
+        const d = cands[i];
         if (!want(d.kind)) continue;
         if (d.pos.x + d.radius + pad < ox || d.pos.x - d.radius - pad > ox + C
           || d.pos.y + d.radius + pad < oy || d.pos.y - d.radius - pad > oy + C) continue;
@@ -818,21 +838,12 @@ export class GroundRenderer {
       ctx.save();
       ctx.translate(-ox, -oy);
       const env = { ctx, theme, time: 0, world };
-      for (const g of this.staticGroups) {
-        // ONLY the discs whose reach touches this chunk: pixels inside the
-        // chunk are identical either way, and a spiral's 3,000-disc lava
-        // pour must never be path-built (or clipped against) per chunk —
-        // that read as a multi-second bake spike on zone load. 'path' blend
-        // groups are the exception: pathBand needs the CHAIN intact (a
-        // filtered gap fakes a chain break), and roads stay small.
+      const ck = groundChunkKey(cx, cy);
+      for (let gi = 0; gi < this.staticGroups.length; gi++) {
+        const g = this.staticGroups[gi];
+        const sub = g.byChunk.get(ck);
+        if (!sub || !sub.length) continue;
         const wholeChain = g.blend && g.def.blend!.mode === 'path';
-        const sub: Doodad[] = [];
-        for (const d of g.list) {
-          if (d.pos.x + d.radius + g.pad < ox || d.pos.x - d.radius - g.pad > ox + C
-            || d.pos.y + d.radius + g.pad < oy || d.pos.y - d.radius - g.pad > oy + C) continue;
-          sub.push(d);
-        }
-        if (!sub.length) continue;
         if (g.blend) paintBlendUnderlay(env, wholeChain ? g.list : sub, g.def);
         if (g.body) paintLiquidStatics(env, sub, g.def);
       }
