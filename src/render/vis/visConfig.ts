@@ -33,8 +33,32 @@ export const VIS_CFG = {
     font: 'bold 11px Verdana', detailFont: '10px Verdana',
     background: 'rgba(12,16,20,.82)', text: '#e9e6dc', detail: '#b9c3c8' },
   /** Unassigned controls keep their hit areas and key labels while leaving
-   * the battlefield visible. Filled skills retain their native readability. */
-  hotbar: { emptyFillAlpha: .12, emptyBorderAlpha: .5 },
+   * the battlefield visible. Filled skills retain their native readability;
+   * cooling slots wear a crisp rising horizon lip and kindle an Art-tinted
+   * top-to-bottom border wrap when recovery finishes into a usable state. */
+  hotbar: {
+    emptyFillAlpha: .12,
+    emptyBorderAlpha: .5,
+    coolingBorderAlpha: .52,
+    coolingInsetShade: .45,
+    horizonWidth: 1.35,
+    horizonBaseAlpha: .48,
+    horizonFinalWindowFrac: .25,
+    horizonFinalAlpha: .86,
+    refresh: {
+      enabled: true,
+      minCooldownSec: .35,
+      durationSec: .68,
+      wrapPortion: .52,
+      crestLength: .30,
+      haloWidth: 4.4,
+      haloAlpha: .28,
+      rimWidth: 1.85,
+      rimAlpha: .88,
+      innerSheenAlpha: .32,
+      contrast: { minGap: .42, margin: .08 },
+    },
+  },
   /** Current player cast: actual work clock and owner, separate from cooldowns. */
   castReadout: { enabled: true, width: 44, height: 5, labelWidth: 104, nameHeight: 14,
     showName: false, showMovement: false, plantedText: 'Feet planted', movementHeight: 12,

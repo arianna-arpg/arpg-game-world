@@ -19,6 +19,11 @@ import { drawSupportCounter, counterGroupHint } from './vis/supportCounters';
 import { compactChargeCounters, drawCounterLinks } from './vis/supportCounterLayout';
 import { drawSupportRail, drawSupportMeter } from './vis/supportRail';
 import { drawCountSeal } from './vis/hotbarSeals';
+import {
+  HotbarCooldownTracker,
+  drawHotbarCooldownCurtainEdge,
+  drawHotbarCooldownRefresh,
+} from './vis/hotbarRefresh';
 import { buffIconRect, drawBuffTile, buffAuxiliaryLift } from './vis/buffIcons';
 import { buffAddendum } from './vis/buffAddendum';
 import { buffMantleRows, buffRows, buffRowDetails } from '../engine/buffPresentation';
@@ -64,7 +69,7 @@ import { ASSAULT, assaultOrbitPositions } from '../engine/assault';
 import { cosmeticPortalColor, drawCosmeticPortal, cosmeticProjectileExtent, cosmeticHotbar, drawCosmeticHotbar, hotbarFramePath } from './vis/cosmeticEffects';
 import { HIVECALL } from '../engine/hivecall';
 import { CosmeticTrails, cosmeticBody, cosmeticLoadoutFor, cosmeticPick, drawCosmeticMotif, drawCosmeticOrbit } from './vis/cosmetics';
-import { cosmeticSummonSkill, cosmeticSkillPaint } from '../meta/cosmetics';
+import { cosmeticSummonSkill, cosmeticSkillColor, cosmeticSkillPaint } from '../meta/cosmetics';
 import { COSMETIC_CFG } from '../data/cosmetics';
 // ---------------------------------------------------------------------------
 // Canvas renderer: world (camera-following) + HUD. Placeholder geometry art —
@@ -9221,6 +9226,7 @@ export class Renderer {
    *  maxLife+maxES. A full, untouched pool always tucks away; an
    *  un-invested one only surfaces the moment it actually acts. */
   private readonly poolWatch = new WeakMap<Actor, PoolHistory>();
+  private readonly hotbarRefresh = new HotbarCooldownTracker();
   private readonly quietHud = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
 
   private poolArcShown(kind: 'poise' | 'insight', p: Actor, world: World): boolean {
@@ -9464,6 +9470,11 @@ export class Renderer {
         || (inst.def.pool !== undefined && poolReadOf(p, inst)?.venting === true)
         || (hasZones && toggledZones.has(inst.def.id))
       ) : false;
+      const slotFace = inst ? world.slotFaceOf(p, inst) : undefined;
+      const cd = slotFace ? p.cooldowns.get(slotFace.id) : undefined;
+      const cdTotal = slotFace ? (p.cooldownTotals.get(slotFace.id) ?? slotFace.cooldown) : 0;
+      const rowelActive = Boolean(inst && slotFace && cd !== undefined && cdTotal > 0 && slotFace === inst.def && p.rowelReady(inst));
+      const isCooling = Boolean(inst && slotFace && cd !== undefined && cd > 0 && cdTotal > 0 && !rowelActive);
       ctx.fillStyle = cosmeticHotbarStyle?.fill ?? 'rgba(10,10,16,0.85)';
       ctx.strokeStyle = runningOn ? '#c8a84b' : cosmeticHotbarStyle?.border ?? '#3a3a52';
       ctx.lineWidth = runningOn ? 2.5 : 1.5;
@@ -9473,6 +9484,7 @@ export class Renderer {
       ctx.restore();
       ctx.save();
       if (!inst) ctx.globalAlpha *= VIS_CFG.hotbar.emptyBorderAlpha;
+      else if (isCooling && !runningOn) ctx.globalAlpha *= VIS_CFG.hotbar.coolingBorderAlpha;
       ctx.stroke();
       ctx.restore();
       // THE PRESSABLE BAR: publish this slot's rect (CSS px) for the press
@@ -9490,37 +9502,38 @@ export class Renderer {
           hotbarFramePath(ctx,cosmeticHotbarStyle,x+1.5,by+1.5,slot-3,slot-3); ctx.stroke();
         }
       }
-      if (inst) {
+      if (inst && slotFace) {
+        const face = slotFace;
         const def = inst.def;
         // THE SLOT'S FACE: a converted skill (SkillDef.convert — a full
         // Tame presses as the Whistle) presents the CONVERTED look: color,
         // shared visual icon, and the cooldown clock a press would actually answer to.
-        const face = world.slotFaceOf(p, inst);
         const cost = p.skillCost(inst);
         // GATED skills grey out hard: no fuel in the pool, no afflicted
         // target in range — the bar tells you before the button does.
         const gated = face === def && !world.skillUsable(p, inst);
+        const displayFace = inst.state?.markPos ? this.recallFaceOf(face) : face;
+        const artColor = cosmeticSkillColor(cosmeticLoadout, face.id) ?? displayFace.color;
+        const affordable = runningOn || (p.mana >= cost.mana && p.life > cost.life);
         ctx.fillStyle = face.color;
         // A toggled-ON contract is always bright: the off-press is free —
         // "unaffordable" dimming would lie about the one press that helps.
-        ctx.globalAlpha = gated ? 0.15
-          : (runningOn || (p.mana >= cost.mana && p.life > cost.life)) ? 0.9 : 0.3;
+        ctx.globalAlpha = gated ? 0.15 : affordable ? 0.9 : 0.3;
         // Recall and converted skills use the same visual vocabulary as Memories.
-        drawSkillIcon(ctx, inst.state?.markPos ? this.recallFaceOf(face) : face, x + 4, by + 4, slot - 8, false, us);
+        drawSkillIcon(ctx, displayFace, x + 4, by + 4, slot - 8, false, us);
         ctx.globalAlpha = 1;
         // Cooldown sweep — measured against the clock actually SET (an
         // Apotheosis-imposed cooldown sweeps too, not just innate ones).
-        const cd = p.cooldowns.get(face.id);
-        const cdTotal = p.cooldownTotals.get(face.id) ?? face.cooldown;
-        if (cd !== undefined && cdTotal > 0 && face === def && p.rowelReady(inst)) {
+        if (rowelActive) {
           const remaining = (p.rowelWindows.get(face.id) ?? 0) / 3;
           ctx.strokeStyle = '#ffdc91'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(x + slot / 2, by + slot / 2, slot / 2 - 3, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * remaining);
           ctx.stroke();
-        } else if (cd !== undefined && cdTotal > 0) {
+        } else if (isCooling && cd !== undefined) {
           ctx.fillStyle = 'rgba(0,0,0,0.65)';
           const frac = clamp(cd / cdTotal, 0, 1);
           ctx.fillRect(x + 4, by + 4, slot - 8, (slot - 8) * frac);
+          drawHotbarCooldownCurtainEdge(ctx, x, by, slot, frac, artColor, cosmeticHotbarStyle.fill);
         }
         // THE GAUGE (engine/gauge.ts): the bank RISES up the slot as an
         // ether meter — a full gauge wears a bright rim, a locked one reads
@@ -9546,10 +9559,13 @@ export class Renderer {
         // the live button; hollow pips already say why).
         const useCharges=instanceUseCharges(inst);
         const payloadBank = payloadCues.find(row => row.kind === 'ammo' && row.skillId === inst.def.id);
+        let isAmmoDepleted = false;
+        let chargeRechargePeriod = 0;
         if (payloadBank || useCharges) {
           const bank = payloadBank ?? p.skillChargeBank(inst);
           const cap = payloadBank?.cap ?? p.skillChargeCap(inst);
           if (bank.count <= 0 && face === def) {
+            isAmmoDepleted = true;
             ctx.fillStyle = 'rgba(0,0,0,0.6)';
             ctx.fillRect(x + 4, by + 4, slot - 8, slot - 8);
           }
@@ -9561,6 +9577,7 @@ export class Renderer {
             const mag = useCharges?.magazine;
             const period = useCharges?.recharge
               ?? (mag && mag !== true && mag.drip ? face.cooldown : 0);
+            chargeRechargePeriod = period;
             if (bank.count < cap && period > 0 && bank.timer > 0) {
               const rfrac = clamp(bank.timer / period, 0, 1);
               const ly = by + slot - 4 - (slot - 8) * rfrac;
@@ -9935,8 +9952,25 @@ export class Renderer {
           }
         }
         drawSupportRail(ctx,supports[i],x+3,by+slot-1,slot-6,cosmeticHotbarStyle,cosmeticLoadout?.hotbarSocketArt,us);
+        const refreshCue = this.hotbarRefresh.observeSlot({
+          seatId: seat.id,
+          actor: p,
+          slotIndex: i,
+          worldTime: world.time,
+          skillId: def.id,
+          faceId: face.id,
+          artColor,
+          isCooling,
+          isAmmoDepleted,
+          blockDuration: isCooling ? cdTotal : chargeRechargePeriod,
+          runningOn,
+          usableNow: !p.dead && !p.downed && !gated && affordable && !isCooling && !isAmmoDepleted,
+        });
+        drawHotbarCooldownRefresh(ctx, refreshCue, cosmeticHotbarStyle, x, by, slot, this.quietHud?.matches === true);
         drawCooldownReturn(ctx,procCues,inst.def.id,x,by,slot);
         drawHotbarSlotRefusal(ctx, p.skillRefusal, def.id, inst.hostSkillId, x, by, slot, time);
+      } else {
+        this.hotbarRefresh.observeSlot({ seatId: seat.id, actor: p, slotIndex: i, worldTime: world.time });
       }
       if (this.getSettings?.().castSlotHint === true) drawCastSlot(ctx, p, inst, x, by, slot);
       ctx.fillStyle = '#8a8678';
